@@ -227,32 +227,10 @@ class JointConstraintStepCache{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-MatrixSingle ComputePointEffectiveMass(
-    const f32 invMassA,
-    const f32 invMassB,
-    const MatrixSingle invIA,
-    const MatrixSingle invIB,
-    const VectorSingle rA,
-    const VectorSingle rB,
-    const u32 flagsA,
-    const u32 flagsB
-){
+MatrixSingle ComputePointEffectiveMass(const f32 invMassA, const f32 invMassB, const MatrixSingle invIA, const MatrixSingle invIB, const VectorSingle rA, const VectorSingle rB, const u32 flagsA, const u32 flagsB){
     VectorSingle kInv0 = VectorSingle(0.0f);
     VectorSingle kInv1 = VectorSingle(0.0f);
-    NwbPhysicsComputePointEffectiveMass(
-        invMassA,
-        invMassB,
-        Matrix3PackM0(invIA),
-        Matrix3PackM1(invIA),
-        Matrix3PackM0(invIB),
-        Matrix3PackM1(invIB),
-        rA,
-        rB,
-        flagsA,
-        flagsB,
-        kInv0,
-        kInv1
-    );
+    NwbPhysicsComputePointEffectiveMass(invMassA, invMassB, Matrix3PackM0(invIA), Matrix3PackM1(invIA), Matrix3PackM0(invIB), Matrix3PackM1(invIB), rA, rB, flagsA, flagsB, kInv0, kInv1);
     return Matrix3FromPackedSym(kInv0, kInv1);
 }
 
@@ -271,25 +249,7 @@ void ApplyLinearImpulsePair(
     mut VectorSingle vB,
     mut VectorSingle wB
 ){
-    NwbPhysicsApplyPointImpulse(
-        p,
-        rA,
-        rB,
-        invMassA,
-        invMassB,
-        Matrix3PackM0(invIA),
-        Matrix3PackM1(invIA),
-        Matrix3PackM0(invIB),
-        Matrix3PackM1(invIB),
-        true,
-        true,
-        flagsA,
-        flagsB,
-        vA,
-        wA,
-        vB,
-        wB
-    );
+    NwbPhysicsApplyPointImpulse(p, rA, rB, invMassA, invMassB, Matrix3PackM0(invIA), Matrix3PackM1(invIA), Matrix3PackM0(invIB), Matrix3PackM1(invIB), true, true, flagsA, flagsB, vA, wA, vB, wB);
     if((flagsA & 0x38u) != 0u)
         wA = ApplyAngularLocks(wA, flagsA);
     if((flagsB & 0x38u) != 0u)
@@ -322,25 +282,11 @@ VectorSingle ComputeWheelSteeredAxle(const JointConstraint jc, const VectorSingl
     return NwbPhysicsComputeWheelSteeredAxle(jc.localAxisB(), VectorSingle(jc.referenceRotation), qA, suspAxis, jc.steeringAngle);
 }
 
-void ComputeSphericalConeSwingAxisAndViolation(
-    const JointConstraint jc,
-    const VectorSingle qA,
-    const VectorSingle axisA,
-    const VectorSingle axisB,
-    mut VectorSingle outSwingAxis,
-    mut f32 outViolation
-){
+void ComputeSphericalConeSwingAxisAndViolation(const JointConstraint jc, const VectorSingle qA, const VectorSingle axisA, const VectorSingle axisB, mut VectorSingle outSwingAxis, mut f32 outViolation){
     NwbPhysicsComputeSphericalConeSwingAxisAndViolation(jc.localAxisA(), qA, axisA, axisB, jc.swingLimit, jc.swingLimitY, outSwingAxis, outViolation);
 }
 
-void EvaluatePathClosestPoint(
-    const JointExtraData extra,
-    const VectorSingle localPt,
-    mut VectorSingle outClosest,
-    mut VectorSingle outTangent,
-    mut f32 outArcPos,
-    mut f32 outTotalLen
-){
+void EvaluatePathClosestPoint(const JointExtraData extra, const VectorSingle localPt, mut VectorSingle outClosest, mut VectorSingle outTangent, mut f32 outArcPos, mut f32 outTotalLen){
     outClosest = VectorSingle(0.0f);
     outTangent = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
     outArcPos = 0.0f;
@@ -363,19 +309,7 @@ void EvaluatePathClosestPoint(
     for(usize si = 0u; si < segCount; ++si){
         const VectorSingle p0(extra.pathPoints[si], 0.0f);
         const VectorSingle segVecLen = VectorSingle(extra.pathSegVecs[si]);
-        NwbPhysicsTestPathSegmentLocal(
-            p0,
-            extra.pathSegCumLens[si],
-            VectorSingle(segVecLen, 0.0f),
-            segVecLen.w,
-            lp3,
-            cast<u32>(si),
-            bestDistSq,
-            bestSeg,
-            outClosest,
-            outTangent,
-            outArcPos
-        );
+        NwbPhysicsTestPathSegmentLocal(p0, extra.pathSegCumLens[si], VectorSingle(segVecLen, 0.0f), segVecLen.w, lp3, cast<u32>(si), bestDistSq, bestSeg, outClosest, outTangent, outArcPos);
     }
 }
 
@@ -508,23 +442,7 @@ void Solve3DAngularLockRow(
         mScale = soft.massScale;
         iScale = soft.impulseScale;
     }
-    NwbPhysicsSolve3DAngularLockRow(
-        Matrix3PackM0(invIA),
-        Matrix3PackM1(invIA),
-        Matrix3PackM0(invIB),
-        Matrix3PackM1(invIB),
-        qA,
-        qB,
-        refQ,
-        biasRate,
-        useBias,
-        mScale,
-        iScale,
-        0.0f,
-        inOutImpulse,
-        wA,
-        wB
-    );
+    NwbPhysicsSolve3DAngularLockRow(Matrix3PackM0(invIA), Matrix3PackM1(invIA), Matrix3PackM0(invIB), Matrix3PackM1(invIB), qA, qB, refQ, biasRate, useBias, mScale, iScale, 0.0f, inOutImpulse, wA, wB);
     if((flagsA & 0x38u) != 0u)
         wA = ApplyAngularLocks(wA, flagsA);
     if((flagsB & 0x38u) != 0u)
@@ -535,12 +453,7 @@ f32 WrapAnglePi(const f32 angle){
     return NwbPhysicsWrapAnglePi(angle);
 }
 
-void DecomposeSwingTwist(
-    const VectorSingle qIn,
-    const VectorSingle twistAxisUnit,
-    mut VectorSingle outSwing,
-    mut VectorSingle outTwist
-){
+void DecomposeSwingTwist(const VectorSingle qIn, const VectorSingle twistAxisUnit, mut VectorSingle outSwing, mut VectorSingle outTwist){
     NwbPhysicsDecomposeSwingTwist(qIn, twistAxisUnit, outSwing, outTwist);
 }
 
@@ -587,14 +500,7 @@ void SolveSlerpAngularDrive(
     extra.slerpImpulse = f32x4(slerpImp, 0.0f);
 }
 
-void ResolveSixDofSwingAxisLimits(
-    const SixDofAxisConfig cfg,
-    const SixDofSwingLimitMode swingMode,
-    const f32 swingLim,
-    mut JointMotion outMotion,
-    mut f32 outLo,
-    mut f32 outHi
-){
+void ResolveSixDofSwingAxisLimits(const SixDofAxisConfig cfg, const SixDofSwingLimitMode swingMode, const f32 swingLim, mut JointMotion outMotion, mut f32 outLo, mut f32 outHi){
     u32 axisMotion = cast<u32>(cfg.motion);
     outLo = cfg.lowerLimit;
     outHi = cfg.upperLimit;
@@ -602,28 +508,8 @@ void ResolveSixDofSwingAxisLimits(
     outMotion = cast<JointMotion>(axisMotion);
 }
 
-b8 ComputeSixDofConeSwingAxisAndViolation(
-    const VectorSingle e1,
-    const VectorSingle e2,
-    const VectorSingle swingVec,
-    const f32 swingY,
-    const f32 swingZ,
-    const JointExtraData extra,
-    mut VectorSingle outSwingDir,
-    mut f32 outViolation
-){
-    return NwbPhysicsComputeSixDofConeSwingAxisAndViolation(
-        e1,
-        e2,
-        swingVec,
-        swingY,
-        swingZ,
-        cast<u32>(extra.sixDofSwingLimitMode),
-        extra.sixDofSwingLimitY,
-        extra.sixDofSwingLimitZ,
-        outSwingDir,
-        outViolation
-    );
+b8 ComputeSixDofConeSwingAxisAndViolation(const VectorSingle e1, const VectorSingle e2, const VectorSingle swingVec, const f32 swingY, const f32 swingZ, const JointExtraData extra, mut VectorSingle outSwingDir, mut f32 outViolation){
+    return NwbPhysicsComputeSixDofConeSwingAxisAndViolation(e1, e2, swingVec, swingY, swingZ, cast<u32>(extra.sixDofSwingLimitMode), extra.sixDofSwingLimitY, extra.sixDofSwingLimitZ, outSwingDir, outViolation);
 }
 
 class GearRackSlotTerm{
@@ -652,15 +538,7 @@ class GearRackSlotTerm{
     }
 }
 
-void AppendGearRackBodyTerm(
-    const u32 stateIdx,
-    const f32 invMass,
-    const MatrixSingle invI,
-    const VectorSingle fVec,
-    const VectorSingle tVec,
-    mut Array<GearRackSlotTerm, 4u> outTerms,
-    mut u32 outCount
-){
+void AppendGearRackBodyTerm(const u32 stateIdx, const f32 invMass, const MatrixSingle invI, const VectorSingle fVec, const VectorSingle tVec, mut Array<GearRackSlotTerm, 4u> outTerms, mut u32 outCount){
     if(stateIdx == s_NullIndex)
         return;
     for(u32 i = 0u; i < outCount; ++i){
@@ -976,10 +854,7 @@ void PrepareJointConstraintWithExtra(
 
     const Body bodyA = bodies[bodyIdA];
     const Body bodyB = bodies[bodyIdB];
-    if(
-        bodyA.setIndex >= sets.size() || bodyA.localIndex >= sets[bodyA.setIndex].sims.size()
-        || bodyB.setIndex >= sets.size() || bodyB.localIndex >= sets[bodyB.setIndex].sims.size()
-    )
+    if(bodyA.setIndex >= sets.size() || bodyA.localIndex >= sets[bodyA.setIndex].sims.size() || bodyB.setIndex >= sets.size() || bodyB.localIndex >= sets[bodyB.setIndex].sims.size())
         return;
 
     const BodySim simA = sets[bodyA.setIndex].sims[bodyA.localIndex];
@@ -1036,40 +911,14 @@ void PrepareJointConstraintWithExtra(
     if(joint.type == JointType::Gear || joint.type == JointType::RackAndPinion){
         MatrixSingle invIRefA(0.0f);
         VectorSingle rRefA0(0.0f);
-        ResolveGearReferenceJoint(
-            bodies,
-            sets,
-            joints,
-            joint,
-            joint.referenceJointA,
-            bodyIdA,
-            worldAnchorA,
-            outConstraint.indexRefA,
-            outConstraint.invMassRefA,
-            invIRefA,
-            rRefA0,
-            outConstraint.hasRefA
-        );
+        ResolveGearReferenceJoint(bodies, sets, joints, joint, joint.referenceJointA, bodyIdA, worldAnchorA, outConstraint.indexRefA, outConstraint.invMassRefA, invIRefA, rRefA0, outConstraint.hasRefA);
         outConstraint.invIRefA = SymMat3FromMatrix3(invIRefA);
         outConstraint.rRefA0 = f32x4(rRefA0, 0.0f);
 
         MatrixSingle invIRefB(0.0f);
         f32 dummyInvMassRefB = 0.0f;
         VectorSingle dummyRRefB0(0.0f);
-        ResolveGearReferenceJoint(
-            bodies,
-            sets,
-            joints,
-            joint,
-            joint.referenceJointB,
-            bodyIdB,
-            worldAnchorB,
-            outConstraint.indexRefB,
-            dummyInvMassRefB,
-            invIRefB,
-            dummyRRefB0,
-            outConstraint.hasRefB
-        );
+        ResolveGearReferenceJoint(bodies, sets, joints, joint, joint.referenceJointB, bodyIdB, worldAnchorB, outConstraint.indexRefB, dummyInvMassRefB, invIRefB, dummyRRefB0, outConstraint.hasRefB);
         outConstraint.invIRefB = SymMat3FromMatrix3(invIRefB);
     }
 

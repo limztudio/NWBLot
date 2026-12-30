@@ -12,15 +12,7 @@
 
 class SurfelAgeFreePipeline{
     [numthreads(s_ShaderSurfelLinearGroupSize)]
-    public void compute(
-        const GpuConstant<NwbSurfelConstants> constantsBuffer,
-        mut GpuRWRawBuffer pool,
-        mut GpuBuffer<u32> counter,
-        mut GpuBuffer<u32> freeList,
-        mut GpuRWRawBuffer snapshotPool,
-        mut GpuBuffer<u32> cellHead,
-        const GpuBuffer<u32> touchedBuckets
-    ){
+    public void compute(const GpuConstant<NwbSurfelConstants> constantsBuffer, mut GpuRWRawBuffer pool, mut GpuBuffer<u32> counter, mut GpuBuffer<u32> freeList, mut GpuRWRawBuffer snapshotPool, mut GpuBuffer<u32> cellHead, const GpuBuffer<u32> touchedBuckets){
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32 surfelIndex = dispatchThreadID.x;
         const NwbSurfelConstants constants = constantsBuffer.loadUniform();

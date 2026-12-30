@@ -23,13 +23,7 @@ class OpaqueComputeEmulationPlanner : NoCopy{
     private b8 m_sharedOutputOwned = false;
     private b8 m_csgOutputOwned = false;
 
-    public OpaqueComputeEmulationPlanner(
-        mut RendererMaterialSystem materials,
-        const DeferredFrameTargets targets,
-        const borrow GraphicsPrefixTimingTicket ticket,
-        const borrow b8 meshReady,
-        const borrow b8 shadingReady
-    ){
+    public OpaqueComputeEmulationPlanner(mut RendererMaterialSystem materials, const DeferredFrameTargets targets, const borrow GraphicsPrefixTimingTicket ticket, const borrow b8 meshReady, const borrow b8 shadingReady){
         this.m_regularPayload = OpaqueRegularComputeEmulationGraphTaskPayload(materials, targets, ticket, meshReady, shadingReady);
         this.m_csgPayload = OpaqueCsgReceiverComputeEmulationGraphTaskPayload(materials, targets, ticket, meshReady, shadingReady);
     }
@@ -49,11 +43,7 @@ class OpaqueComputeEmulationPlanner : NoCopy{
     ){
         this.m_regularPayload.frameBindings = frameBindings;
         const b8 opaqueComputeEmulationPlanCaptured =
-            CanCaptureOpaqueRegularComputeEmulationPlan(
-                hasOpaqueDrawItems,
-                materialGeometryStatesGraphOwned,
-                gbufferMaterialSampledTexturesCollected
-            )
+            CanCaptureOpaqueRegularComputeEmulationPlan(hasOpaqueDrawItems, materialGeometryStatesGraphOwned, gbufferMaterialSampledTexturesCollected)
             && this.m_regularPayload.plan.capture(MaterialPassDrawItemsView(opaqueDrawItems.regular), false)
         ;
         if(opaqueComputeEmulationPlanCaptured){
@@ -73,13 +63,7 @@ class OpaqueComputeEmulationPlanner : NoCopy{
         gbufferPayload.regularComputeEmulationOutputStatesGraphOwned = this.m_regularOutputOwned;
 
         const b8 opaqueSharedComputeEmulationPlanCaptured =
-            CanCaptureOpaqueSharedComputeEmulationPlan(
-                hasOpaqueCsgFrameWork,
-                this.m_regularOutputOwned,
-                hasOpaqueDrawItems,
-                materialGeometryStatesGraphOwned,
-                gbufferMaterialSampledTexturesCollected
-            )
+            CanCaptureOpaqueSharedComputeEmulationPlan(hasOpaqueCsgFrameWork, this.m_regularOutputOwned, hasOpaqueDrawItems, materialGeometryStatesGraphOwned, gbufferMaterialSampledTexturesCollected)
             && this.m_sharedPlan.capture(MaterialPassDrawItemsView(opaqueDrawItems.regular), s_SharedComputeEmulationMaximumDrawCount)
         ;
         if(opaqueSharedComputeEmulationPlanCaptured){
@@ -98,13 +82,7 @@ class OpaqueComputeEmulationPlanner : NoCopy{
 
         this.m_csgPayload.frameBindings = frameBindings;
         const b8 opaqueCsgReceiverComputeEmulationPlanCaptured =
-            CanCaptureOpaqueCsgReceiverComputeEmulationPlan(
-                hasOpaqueCsgFrameWork,
-                hasCsgFrameGpuWork,
-                hasOpaqueDrawItems,
-                materialGeometryStatesGraphOwned,
-                gbufferMaterialSampledTexturesCollected
-            )
+            CanCaptureOpaqueCsgReceiverComputeEmulationPlan(hasOpaqueCsgFrameWork, hasCsgFrameGpuWork, hasOpaqueDrawItems, materialGeometryStatesGraphOwned, gbufferMaterialSampledTexturesCollected)
             && this.m_csgPayload.plan.capture(MaterialPassDrawItemsView(opaqueDrawItems.csgReceiverSurface), MaterialPassDrawItemsView(opaqueDrawItems.regular), CsgFrameGpuDataView(csgFrameData))
         ;
         if(opaqueCsgReceiverComputeEmulationPlanCaptured){
@@ -138,40 +116,16 @@ class OpaqueComputeEmulationPlanner : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 CanCaptureOpaqueRegularComputeEmulationPlan(
-    const b8 materialFrameStatesGraphOwned,
-    const b8 materialGeometryStatesGraphOwned,
-    const b8 gbufferMaterialSampledTexturesCollected
-){
+b8 CanCaptureOpaqueRegularComputeEmulationPlan(const b8 materialFrameStatesGraphOwned, const b8 materialGeometryStatesGraphOwned, const b8 gbufferMaterialSampledTexturesCollected){
     return materialFrameStatesGraphOwned && materialGeometryStatesGraphOwned && gbufferMaterialSampledTexturesCollected;
 }
 
-b8 CanCaptureOpaqueSharedComputeEmulationPlan(
-    const b8 hasOpaqueCsgFrameWork,
-    const b8 regularOutputOwned,
-    const b8 materialFrameStatesGraphOwned,
-    const b8 materialGeometryStatesGraphOwned,
-    const b8 gbufferMaterialSampledTexturesCollected
-){
-    return !hasOpaqueCsgFrameWork
-        && !regularOutputOwned
-        && materialFrameStatesGraphOwned
-        && materialGeometryStatesGraphOwned
-        && gbufferMaterialSampledTexturesCollected;
+b8 CanCaptureOpaqueSharedComputeEmulationPlan(const b8 hasOpaqueCsgFrameWork, const b8 regularOutputOwned, const b8 materialFrameStatesGraphOwned, const b8 materialGeometryStatesGraphOwned, const b8 gbufferMaterialSampledTexturesCollected){
+    return !hasOpaqueCsgFrameWork && !regularOutputOwned && materialFrameStatesGraphOwned && materialGeometryStatesGraphOwned && gbufferMaterialSampledTexturesCollected;
 }
 
-b8 CanCaptureOpaqueCsgReceiverComputeEmulationPlan(
-    const b8 hasOpaqueCsgFrameWork,
-    const b8 hasCsgFrameGpuWork,
-    const b8 materialFrameStatesGraphOwned,
-    const b8 materialGeometryStatesGraphOwned,
-    const b8 gbufferMaterialSampledTexturesCollected
-){
-    return hasOpaqueCsgFrameWork
-        && hasCsgFrameGpuWork
-        && materialFrameStatesGraphOwned
-        && materialGeometryStatesGraphOwned
-        && gbufferMaterialSampledTexturesCollected;
+b8 CanCaptureOpaqueCsgReceiverComputeEmulationPlan(const b8 hasOpaqueCsgFrameWork, const b8 hasCsgFrameGpuWork, const b8 materialFrameStatesGraphOwned, const b8 materialGeometryStatesGraphOwned, const b8 gbufferMaterialSampledTexturesCollected){
+    return hasOpaqueCsgFrameWork && hasCsgFrameGpuWork && materialFrameStatesGraphOwned && materialGeometryStatesGraphOwned && gbufferMaterialSampledTexturesCollected;
 }
 
 

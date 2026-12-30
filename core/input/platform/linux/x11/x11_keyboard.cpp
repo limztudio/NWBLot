@@ -132,10 +132,7 @@ void X11KeyboardInput::synchronizeSession(const TextInputSessionToken session)no
 }
 
 b8 X11KeyboardInput::isRetiredDuplicate(const XKeyEvent& event)const noexcept{
-    return m_filteredKeyHistory.isRetiredDuplicate(
-        static_cast<u32>(event.keycode), event.type == KeyRelease, static_cast<u32>(event.time),
-        static_cast<u32>(event.serial), event.send_event != False, DurationInMS<u64>(TimerNow())
-    );
+    return m_filteredKeyHistory.isRetiredDuplicate(static_cast<u32>(event.keycode), event.type == KeyRelease, static_cast<u32>(event.time), static_cast<u32>(event.serial), event.send_event != False, DurationInMS<u64>(TimerNow()));
 }
 
 void X11KeyboardInput::process(InputDispatcher& input, ITextInputService* const textInput, ::Display& display, const XKeyEvent& event, const b8 dispatchText){

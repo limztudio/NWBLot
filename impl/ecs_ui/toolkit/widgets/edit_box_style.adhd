@@ -135,12 +135,7 @@ class EditBoxOptions{
 
 class EditBoxState{
     public b8 matchesStamp(const TextAreaModelStamp stamp, const b8 expectedFocused)const{
-        return this.modelGeneration == stamp.instanceGeneration
-            && this.revision == stamp.revision
-            && this.selectionGeneration == stamp.selectionGeneration
-            && this.anchor == stamp.anchor
-            && this.caret == stamp.caret
-            && this.focused == expectedFocused;
+        return this.modelGeneration == stamp.instanceGeneration && this.revision == stamp.revision && this.selectionGeneration == stamp.selectionGeneration && this.anchor == stamp.anchor && this.caret == stamp.caret && this.focused == expectedFocused;
     }
 
     public void updateFromModel(const TextAreaModelStamp stamp, const b8 expectedFocused, const f32 deltaSeconds){
@@ -217,15 +212,7 @@ class TextAreaScrollSnapshot{
         this.readOnly = false;
     }
 
-    public TextAreaScrollSnapshot(
-        const WidgetId inOwner,
-        const PopupToken inPopup,
-        const u64 inDeclarationGeneration,
-        const u64 inStateRevision,
-        const TextAreaModelStamp inModel,
-        const b8 inEnabled,
-        const b8 inReadOnly
-    ){
+    public TextAreaScrollSnapshot(const WidgetId inOwner, const PopupToken inPopup, const u64 inDeclarationGeneration, const u64 inStateRevision, const TextAreaModelStamp inModel, const b8 inEnabled, const b8 inReadOnly){
         this.owner = inOwner;
         this.popup = inPopup;
         this.declarationGeneration = inDeclarationGeneration;
@@ -236,23 +223,11 @@ class TextAreaScrollSnapshot{
     }
 
     public b8 operator==(const TextAreaScrollSnapshot rhs)const{
-        return this.owner == rhs.owner
-            && this.popup == rhs.popup
-            && this.declarationGeneration == rhs.declarationGeneration
-            && this.stateRevision == rhs.stateRevision
-            && this.model == rhs.model
-            && this.enabled == rhs.enabled
-            && this.readOnly == rhs.readOnly;
+        return this.owner == rhs.owner && this.popup == rhs.popup && this.declarationGeneration == rhs.declarationGeneration && this.stateRevision == rhs.stateRevision && this.model == rhs.model && this.enabled == rhs.enabled && this.readOnly == rhs.readOnly;
     }
 
     public b8 operator!=(const TextAreaScrollSnapshot rhs)const{
-        return this.owner != rhs.owner
-            || this.popup != rhs.popup
-            || this.declarationGeneration != rhs.declarationGeneration
-            || this.stateRevision != rhs.stateRevision
-            || this.model != rhs.model
-            || this.enabled != rhs.enabled
-            || this.readOnly != rhs.readOnly;
+        return this.owner != rhs.owner || this.popup != rhs.popup || this.declarationGeneration != rhs.declarationGeneration || this.stateRevision != rhs.stateRevision || this.model != rhs.model || this.enabled != rhs.enabled || this.readOnly != rhs.readOnly;
     }
 
     public WidgetId owner;
@@ -265,12 +240,7 @@ class TextAreaScrollSnapshot{
 }
 
 b8 IsValidEditBoxMaskCodePoint(const u32 scalar){
-    return scalar >= s_TextUnicodeSpace
-        && scalar <= 0x10ffffu
-        && (scalar < 0xd800u || scalar > 0xdfffu)
-        && (scalar < s_TextUnicodeDelete || scalar > s_TextUnicodeC1Last)
-        && scalar != s_TextUnicodeLineSeparator
-        && scalar != s_TextUnicodeParagraphSeparator;
+    return scalar >= s_TextUnicodeSpace && scalar <= 0x10ffffu && (scalar < 0xd800u || scalar > 0xdfffu) && (scalar < s_TextUnicodeDelete || scalar > s_TextUnicodeC1Last) && scalar != s_TextUnicodeLineSeparator && scalar != s_TextUnicodeParagraphSeparator;
 }
 
 void ApplySkinPaletteToEditBoxStyle(const UiSkinPalette palette, mut EditBoxStyle style){

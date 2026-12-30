@@ -31,14 +31,7 @@ b8 ShouldExecuteFrameRecoveryTask(const b8 hasAcceptedPackets, const b8 timingNe
     return hasAcceptedPackets || timingNeedsRetirement;
 }
 
-b8 IsDeferredTransferTailAvailable(
-    const b8 finalPresentationValid,
-    const b8 deferredGraphScheduled,
-    const b8 tailTaskValid,
-    const b8 tailTaskCompiled,
-    const b8 queuePresent,
-    const b8 queueSupportsTransfer
-){
+b8 IsDeferredTransferTailAvailable(const b8 finalPresentationValid, const b8 deferredGraphScheduled, const b8 tailTaskValid, const b8 tailTaskCompiled, const b8 queuePresent, const b8 queueSupportsTransfer){
     return finalPresentationValid && deferredGraphScheduled && tailTaskValid && tailTaskCompiled && queuePresent && queueSupportsTransfer;
 }
 

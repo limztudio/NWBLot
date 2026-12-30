@@ -71,14 +71,7 @@ class RendererCsgSystem : NoCopy{
     private GpuKernelPipelineCache m_kernelPipelineCache;
     private GpuGraphicsPipelineCache m_graphicsPipelineCache;
 
-    public RendererCsgSystem(
-        mut World world,
-        mut GraphicsRuntime graphics,
-        mut CsgShapeRegistry csgShapeRegistry,
-        mut RendererCsgState csgState,
-        mut RendererShaderSystem shaderSystem,
-        mut RendererMeshSystem meshSystem
-    ){
+    public RendererCsgSystem(mut World world, mut GraphicsRuntime graphics, mut CsgShapeRegistry csgShapeRegistry, mut RendererCsgState csgState, mut RendererShaderSystem shaderSystem, mut RendererMeshSystem meshSystem){
         this.m_world = world;
         this.m_graphics = graphics;
         this.m_csgShapeRegistry = csgShapeRegistry;
@@ -137,13 +130,7 @@ class RendererCsgSystem : NoCopy{
     public b8 createCsgIntervalTargets(mut DeferredFrameTargets targets);
     public b8 createCsgIntervalResources(const DeferredFrameTargets targets);
     public b8 prepareRefractionIntervalCapResources(const DeferredFrameTargets targets);
-    public b8 dispatchCsgIntervalCombine(
-        mut CommandList commandList,
-        mut DeferredFrameTargets targets,
-        const CsgFrameGpuDataView csgFrameData,
-        const CsgGraphResourceSnapshot csgResources,
-        const MeshFrameBindingSnapshot frameBindings
-    );
+    public b8 dispatchCsgIntervalCombine(mut CommandList commandList, mut DeferredFrameTargets targets, const CsgFrameGpuDataView csgFrameData, const CsgGraphResourceSnapshot csgResources, const MeshFrameBindingSnapshot frameBindings);
     public b8 renderCsgIntervalCaps(mut CommandList commandList, mut DeferredFrameTargets targets, const CsgFrameGpuDataView csgFrameData, const CsgGraphResourceSnapshot csgResources);
     public b8 renderRefractionIntervalCaps(mut CommandList commandList, const DeferredFrameTargets targets, const CsgGraphResourceSnapshot csgResources, const Span<CsgRefractionCapDraw> capDraws);
     public b8 reserveCsgReceiverRangeBufferCapacity(const usize rangeCount);
@@ -157,23 +144,9 @@ class RendererCsgSystem : NoCopy{
         const MeshFrameBindingSnapshot frameBindings,
         const b8 transparentPass
     )const;
-    public Expected<CsgIntervalSampleStateGpuData> prepareCsgIntervalSampleStateData(
-        const DeferredFrameTargets targets,
-        const CsgFrameGpuDataView csgFrameData,
-        const CsgGraphResourceSnapshot csgResources,
-        const MeshFrameBindingSnapshot frameBindings
-    )const;
-    public Expected<CsgReceiverClipDrawInfo> resolveCsgReceiverClipDrawInfo(
-        const CsgFrameReceiverLookup receiverLookup,
-        const CsgReceiverDrawState receiverDrawState,
-        const NwbCsgBounds receiverBounds
-    )const;
-    public Expected<CsgReceiverClipDrawInfo> resolveCsgReceiverClipDrawInfo(
-        const CsgFrameReceiverLookup receiverLookup,
-        const CsgReceiverDrawState receiverDrawState,
-        const NwbCsgBounds receiverBounds,
-        const TransformComponent transform
-    )const;
+    public Expected<CsgIntervalSampleStateGpuData> prepareCsgIntervalSampleStateData(const DeferredFrameTargets targets, const CsgFrameGpuDataView csgFrameData, const CsgGraphResourceSnapshot csgResources, const MeshFrameBindingSnapshot frameBindings)const;
+    public Expected<CsgReceiverClipDrawInfo> resolveCsgReceiverClipDrawInfo(const CsgFrameReceiverLookup receiverLookup, const CsgReceiverDrawState receiverDrawState, const NwbCsgBounds receiverBounds)const;
+    public Expected<CsgReceiverClipDrawInfo> resolveCsgReceiverClipDrawInfo(const CsgFrameReceiverLookup receiverLookup, const CsgReceiverDrawState receiverDrawState, const NwbCsgBounds receiverBounds, const TransformComponent transform)const;
     public Expected<NwbCsgReceiverRange> appendCsgReceiverClipData(
         const CsgFrameReceiverLookup receiverLookup,
         const CsgReceiverDrawState receiverDrawState,

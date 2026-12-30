@@ -10,13 +10,11 @@
 
 const usize s_PhysicsDebugHullEdgePairCapacity = s_MaxHullEdges * 2u;
 
-b8 BuildPhysicsDebugLinearBasis(
-    const VectorSingle rot,
-    const VectorSingle localScale,
-    mut VectorSingle outCol0,
-    mut VectorSingle outCol1,
-    mut VectorSingle outCol2
-){
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 BuildPhysicsDebugLinearBasis(const VectorSingle rot, const VectorSingle localScale, mut VectorSingle outCol0, mut VectorSingle outCol1, mut VectorSingle outCol2){
     const b8 hasRot = !Vector3LessOrEqual(Abs(rot), VectorSingle(1.0e-5f));
     const b8 hasScale = !EcsVec3NearlyEqual(localScale, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), 1.0e-5f);
     outCol0 = VectorSingle(localScale.x, 0.0f, 0.0f, 0.0f);
@@ -27,14 +25,7 @@ b8 BuildPhysicsDebugLinearBasis(
     return hasRot || hasScale;
 }
 
-b8 AppendPhysicsDebugLinearBvhNodes<TSink : IPhysicsDebugLineSink>(
-    const Span<MeshBvhNode> nodes,
-    const VectorSingle xfPos,
-    const VectorSingle xfRot,
-    const VectorSingle localScale,
-    mut TSink sink,
-    mut PhysicsDebugPhaseBudget budget
-){
+b8 AppendPhysicsDebugLinearBvhNodes<TSink : IPhysicsDebugLineSink>(const Span<MeshBvhNode> nodes, const VectorSingle xfPos, const VectorSingle xfRot, const VectorSingle localScale, mut TSink sink, mut PhysicsDebugPhaseBudget budget){
     VectorSingle col0(0.0f);
     VectorSingle col1(0.0f);
     VectorSingle col2(0.0f);
@@ -398,15 +389,7 @@ void AppendPhysicsDebugMeshLines<TSink : IPhysicsDebugLineSink>(
     AppendPhysicsDebugMeshTriangleRange(mesh, 0u, mesh.triangles.size(), pos, col0, col1, col2, hasLinear, deduplicateEdges, color, seenEdges, sink, budget);
 }
 
-void AppendPhysicsDebugCapsuleShape<TSink : IPhysicsDebugLineSink>(
-    const VectorSingle p0,
-    const VectorSingle p1,
-    const f32 r0,
-    const f32 r1,
-    const VectorSingle color,
-    mut TSink sink,
-    mut PhysicsDebugPhaseBudget budget
-){
+void AppendPhysicsDebugCapsuleShape<TSink : IPhysicsDebugLineSink>(const VectorSingle p0, const VectorSingle p1, const f32 r0, const f32 r1, const VectorSingle color, mut TSink sink, mut PhysicsDebugPhaseBudget budget){
     if(IsPhysicsDebugPhaseFull(sink, budget))
         return;
     const VectorSingle delta = VectorSingle(p1 - p0, 0.0f);
@@ -476,15 +459,7 @@ void AppendPhysicsDebugCapsuleShape<TSink : IPhysicsDebugLineSink>(
     AppendPhysicsDebugLine(t0 - v0, t1 - v1, color, sink, budget);
 }
 
-void FillPhysicsDebugHeightfieldRow(
-    const HeightfieldShape hf,
-    const Span<u32> cols,
-    const u32 rz,
-    const VectorSingle rowBaseW,
-    const VectorSingle colStepW,
-    const VectorSingle upW,
-    mut Vector<f32x4> outRow
-){
+void FillPhysicsDebugHeightfieldRow(const HeightfieldShape hf, const Span<u32> cols, const u32 rz, const VectorSingle rowBaseW, const VectorSingle colStepW, const VectorSingle upW, mut Vector<f32x4> outRow){
     const usize rowOff = cast<usize>(rz) * cast<usize>(hf.cols);
     const usize colCount = cols.size();
     for(usize ci = 0u; ci < colCount; ++ci){
@@ -500,13 +475,7 @@ void FillPhysicsDebugHeightfieldRow(
     }
 }
 
-b8 IsHeightfieldSpanHole(
-    const HeightfieldShape hf,
-    const u32 cx,
-    const u32 nx,
-    const u32 rz,
-    const u32 nz
-){
+b8 IsHeightfieldSpanHole(const HeightfieldShape hf, const u32 cx, const u32 nx, const u32 rz, const u32 nz){
     if(nx == cx + 1u && nz == rz + 1u)
         return hf.isCellHole(cx, rz);
     if(hf.cellHoles.empty())
@@ -781,13 +750,51 @@ void AppendPhysicsDebugShapeGeomScaled<TSink : IPhysicsDebugLineSink>(
                     const CompoundSubShape ch = comp.children[ci];
                     const VectorSingle chPos = TransformPointValues(xfPos, xfRot, VectorSingle(ch.localTransform.position) * localScale);
                     const VectorSingle chRot = SafeNormalizeQuat(QuaternionMultiply(xfRot, SafeNormalizeQuat(VectorSingle(ch.localTransform.rotation))));
-                    AppendPhysicsDebugShapeGeomScaled(world, ch.type, VectorSingle(ch.geom0), VectorSingle(ch.geom1), ch.geometryIndex, chPos, chRot, localScale, depth + 1u, projector, useProjector, false, true, deduplicateMeshEdges, color, scratch, sink, budget);
+                    AppendPhysicsDebugShapeGeomScaled(
+                        world,
+                        ch.type,
+                        VectorSingle(ch.geom0),
+                        VectorSingle(ch.geom1),
+                        ch.geometryIndex,
+                        chPos,
+                        chRot,
+                        localScale,
+                        depth + 1u,
+                        projector,
+                        useProjector,
+                        false,
+                        true,
+                        deduplicateMeshEdges,
+                        color,
+                        scratch,
+                        sink,
+                        budget
+                    );
                 }
             }
             else if(shapeType == ShapeType::Scaled && cast<usize>(geometryIndex) < world.m_scaledShapes.size()){
                 const ScaledShape sc = world.m_scaledShapes[geometryIndex];
                 if(sc.isValid())
-                    AppendPhysicsDebugShapeGeomScaled(world, sc.childType, VectorSingle(sc.geom0), VectorSingle(sc.geom1), sc.childGeometryIndex, xfPos, xfRot, localScale * sc.scaleVec(), depth + 1u, projector, useProjector, false, true, deduplicateMeshEdges, color, scratch, sink, budget);
+                    AppendPhysicsDebugShapeGeomScaled(
+                        world,
+                        sc.childType,
+                        VectorSingle(sc.geom0),
+                        VectorSingle(sc.geom1),
+                        sc.childGeometryIndex,
+                        xfPos,
+                        xfRot,
+                        localScale * sc.scaleVec(),
+                        depth + 1u,
+                        projector,
+                        useProjector,
+                        false,
+                        true,
+                        deduplicateMeshEdges,
+                        color,
+                        scratch,
+                        sink,
+                        budget
+                    );
             }
             else if(shapeType == ShapeType::Chain && cast<usize>(geometryIndex) < world.m_chainShapes.size()){
                 const ChainShape chain = world.m_chainShapes[geometryIndex];
@@ -1038,7 +1045,26 @@ void AppendPhysicsDebugShapeGeomScaled<TSink : IPhysicsDebugLineSink>(
             const CompoundSubShape ch = comp.children[ci];
             const VectorSingle chPos = TransformPointValues(xfPos, xfRot, VectorSingle(ch.localTransform.position) * localScale);
             const VectorSingle chRot = SafeNormalizeQuat(QuaternionMultiply(xfRot, SafeNormalizeQuat(VectorSingle(ch.localTransform.rotation))));
-            AppendPhysicsDebugShapeGeomScaled(world, ch.type, VectorSingle(ch.geom0), VectorSingle(ch.geom1), ch.geometryIndex, chPos, chRot, localScale, depth + 1u, projector, useProjector, drawTriangles, drawMeshBvh, deduplicateMeshEdges, color, scratch, sink, budget);
+            AppendPhysicsDebugShapeGeomScaled(
+                world,
+                ch.type,
+                VectorSingle(ch.geom0),
+                VectorSingle(ch.geom1),
+                ch.geometryIndex,
+                chPos,
+                chRot,
+                localScale,
+                depth + 1u,
+                projector,
+                useProjector,
+                drawTriangles,
+                drawMeshBvh,
+                deduplicateMeshEdges,
+                color,
+                scratch,
+                sink,
+                budget
+            );
         }
     }
     else if(shapeType == ShapeType::Scaled){
@@ -1047,7 +1073,26 @@ void AppendPhysicsDebugShapeGeomScaled<TSink : IPhysicsDebugLineSink>(
         const ScaledShape sc = world.m_scaledShapes[geometryIndex];
         if(!sc.isValid())
             return;
-        AppendPhysicsDebugShapeGeomScaled(world, sc.childType, VectorSingle(sc.geom0), VectorSingle(sc.geom1), sc.childGeometryIndex, xfPos, xfRot, localScale * sc.scaleVec(), depth + 1u, projector, useProjector, drawTriangles, drawMeshBvh, deduplicateMeshEdges, color, scratch, sink, budget);
+        AppendPhysicsDebugShapeGeomScaled(
+            world,
+            sc.childType,
+            VectorSingle(sc.geom0),
+            VectorSingle(sc.geom1),
+            sc.childGeometryIndex,
+            xfPos,
+            xfRot,
+            localScale * sc.scaleVec(),
+            depth + 1u,
+            projector,
+            useProjector,
+            drawTriangles,
+            drawMeshBvh,
+            deduplicateMeshEdges,
+            color,
+            scratch,
+            sink,
+            budget
+        );
     }
     else if(shapeType == ShapeType::Chain){
         if(cast<usize>(geometryIndex) >= world.m_chainShapes.size())

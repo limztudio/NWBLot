@@ -18,16 +18,7 @@ const f32 s_BvhRayDirectionEpsilon = 1.0e-8f;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbBvhRayConservativeAabbInterval(
-    const VectorSingle origin,
-    const VectorSingle direction,
-    const f32 minimum,
-    const f32 maximum,
-    const VectorSingle boxMin,
-    const VectorSingle boxMax,
-    mut f32 entry,
-    mut f32 exitDistance
-){
+b8 NwbBvhRayConservativeAabbInterval(const VectorSingle origin, const VectorSingle direction, const f32 minimum, const f32 maximum, const VectorSingle boxMin, const VectorSingle boxMax, mut f32 entry, mut f32 exitDistance){
 #if NWB_BVH_CONSERVATIVE_AABB_DIRECT_DIV
     const f32 roundoff = 8.0f * s_FloatEpsilon;
     const VectorSingle zero = VectorSingle(0.0f);
@@ -63,11 +54,8 @@ b8 NwbBvhRayConservativeAabbInterval(
     const VectorSingle farAxis = Select(absDir >= minRecipDir, farSlab, VectorSingle(maximum));
     const VectorSingle parallelOrigin = Select(absDir < minRecipDir, origin, boxMin);
 #endif
-    const u32 inputsValidBits = cast<u32>(All(boxMin.xyz <= boxMax.xyz))
-        & cast<u32>(All(error.xyz <= maxVal.xyz))
-        & cast<u32>(All(Abs(direction).xyz <= maxVal.xyz));
-    const u32 parallelMissBits = cast<u32>(Any(parallelOrigin.xyz < (boxMin - error).xyz))
-        | cast<u32>(Any(parallelOrigin.xyz > (boxMax + error).xyz));
+    const u32 inputsValidBits = cast<u32>(All(boxMin.xyz <= boxMax.xyz)) & cast<u32>(All(error.xyz <= maxVal.xyz)) & cast<u32>(All(Abs(direction).xyz <= maxVal.xyz));
+    const u32 parallelMissBits = cast<u32>(Any(parallelOrigin.xyz < (boxMin - error).xyz)) | cast<u32>(Any(parallelOrigin.xyz > (boxMax + error).xyz));
     const f32 slabEntry = Max(Max(minimum, nearAxis.x), Max(nearAxis.y, nearAxis.z));
     const f32 slabExit = Min(Min(maximum, farAxis.x), Min(farAxis.y, farAxis.z));
     const b8 useSlab = (inputsValidBits & (parallelMissBits ^ 1u)) != 0u;
@@ -76,15 +64,7 @@ b8 NwbBvhRayConservativeAabbInterval(
     return ((inputsValidBits ^ 1u) | (cast<u32>(useSlab) & cast<u32>(slabEntry <= slabExit))) != 0u;
 }
 
-b8 NwbBvhRayConservativeAabb(
-    const VectorSingle origin,
-    const VectorSingle direction,
-    const f32 minimum,
-    const f32 maximum,
-    const VectorSingle boxMin,
-    const VectorSingle boxMax,
-    mut f32 entry
-){
+b8 NwbBvhRayConservativeAabb(const VectorSingle origin, const VectorSingle direction, const f32 minimum, const f32 maximum, const VectorSingle boxMin, const VectorSingle boxMax, mut f32 entry){
     f32 unusedExit = maximum;
     return NwbBvhRayConservativeAabbInterval(origin, direction, minimum, maximum, boxMin, boxMax, entry, unusedExit);
 }
@@ -102,25 +82,11 @@ f32 NwbBvhSafeDirLane(const f32 lane){
 }
 
 VectorSingle NwbBvhSafeInvDir(const VectorSingle direction){
-    const VectorSingle safe = VectorSingle(
-        NwbBvhSafeDirLane(direction.x),
-        NwbBvhSafeDirLane(direction.y),
-        NwbBvhSafeDirLane(direction.z),
-        1.0f
-    );
+    const VectorSingle safe = VectorSingle(NwbBvhSafeDirLane(direction.x), NwbBvhSafeDirLane(direction.y), NwbBvhSafeDirLane(direction.z), 1.0f);
     return VectorSingle((VectorSingle(1.0f) / safe).xyz, 0.0f);
 }
 
-b8 NwbBvhRayAabbIntervalPaddedFma(
-    const VectorSingle invDir,
-    const VectorSingle minBias,
-    const VectorSingle maxBias,
-    const f32 tMin,
-    const f32 tMax,
-    const VectorSingle boxMin,
-    const VectorSingle boxMax,
-    mut f32 outTEntry
-){
+b8 NwbBvhRayAabbIntervalPaddedFma(const VectorSingle invDir, const VectorSingle minBias, const VectorSingle maxBias, const f32 tMin, const f32 tMax, const VectorSingle boxMin, const VectorSingle boxMax, mut f32 outTEntry){
     const VectorSingle invDir3 = VectorSingle(invDir.xyz, 0.0f);
     const VectorSingle t0 = Fma(VectorSingle(boxMin.xyz, 0.0f), invDir3, VectorSingle(minBias.xyz, 0.0f));
     const VectorSingle t1 = Fma(VectorSingle(boxMax.xyz, 0.0f), invDir3, VectorSingle(maxBias.xyz, 0.0f));
@@ -132,15 +98,7 @@ b8 NwbBvhRayAabbIntervalPaddedFma(
     return tNear <= tFar;
 }
 
-b8 NwbBvhRayAabbIntervalFma(
-    const VectorSingle invDir,
-    const VectorSingle negOriginInvDir,
-    const f32 tMin,
-    const f32 tMax,
-    const VectorSingle boxMin,
-    const VectorSingle boxMax,
-    mut f32 outTEntry
-){
+b8 NwbBvhRayAabbIntervalFma(const VectorSingle invDir, const VectorSingle negOriginInvDir, const f32 tMin, const f32 tMax, const VectorSingle boxMin, const VectorSingle boxMax, mut f32 outTEntry){
     return NwbBvhRayAabbIntervalPaddedFma(invDir, negOriginInvDir, negOriginInvDir, tMin, tMax, boxMin, boxMax, outTEntry);
 }
 

@@ -218,12 +218,7 @@ class PhysicsDebugScreenProjector{
 
     public PhysicsDebugScreenProjector(){}
 
-    public PhysicsDebugScreenProjector(
-        const TransformComponent cameraTransform,
-        const CameraProjection projection,
-        const f32 viewportWidth,
-        const f32 viewportHeight
-    ){
+    public PhysicsDebugScreenProjector(const TransformComponent cameraTransform, const CameraProjection projection, const f32 viewportWidth, const f32 viewportHeight){
         this.init(cameraTransform, projection, viewportWidth, viewportHeight);
     }
 
@@ -235,12 +230,7 @@ class PhysicsDebugScreenProjector{
         return VectorSingle(this.m_planes[idx]);
     }
 
-    public void init(
-        const TransformComponent cameraTransform,
-        const CameraProjection projection,
-        const f32 viewportWidth,
-        const f32 viewportHeight
-    ){
+    public void init(const TransformComponent cameraTransform, const CameraProjection projection, const f32 viewportWidth, const f32 viewportHeight){
         this.m_valid =
             IsFinite(VectorSingle(viewportWidth, viewportHeight, projection.projectionParams.x, projection.projectionParams.y))
             && viewportWidth > 0.0f
@@ -355,10 +345,7 @@ class PhysicsDebugScreenProjector{
         return VectorSingle(this.m_projCol0) * worldP.x + VectorSingle(this.m_projCol1) * worldP.y + VectorSingle(this.m_projCol2) * worldP.z + VectorSingle(this.m_projCol3);
     }
 
-    public b8 projectPoint(
-        const VectorSingle worldP,
-        mut VectorSingle outScreenPosDepth
-    )const{
+    public b8 projectPoint(const VectorSingle worldP, mut VectorSingle outScreenPosDepth)const{
         if(!this.m_valid)
             return false;
         const VectorSingle v = this.projectPointToView(worldP);
@@ -377,11 +364,7 @@ class PhysicsDebugScreenProjector{
         return true;
     }
 
-    public b8 projectSegment(
-        const VectorSingle worldP0,
-        const VectorSingle worldP1,
-        mut VectorSingle outSegment
-    )const{
+    public b8 projectSegment(const VectorSingle worldP0, const VectorSingle worldP1, mut VectorSingle outSegment)const{
         if(!this.m_valid)
             return false;
 

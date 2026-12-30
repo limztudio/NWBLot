@@ -57,13 +57,7 @@ class RayTracingBuildPolicy{
         outSwBvhRefitsSinceRebuild = refitsAfterBuild;
     }
 
-    public void initializeCreatedMeshBlas(
-        mut b8 outBlasBuildPending,
-        mut b8 outBlasBuildAccepted,
-        mut u64 outBlasGeometryContentRevision,
-        mut b8 outBlasBackingFresh,
-        mut u32 outBlasRefitsSinceRebuild
-    )const{
+    public void initializeCreatedMeshBlas(mut b8 outBlasBuildPending, mut b8 outBlasBuildAccepted, mut u64 outBlasGeometryContentRevision, mut b8 outBlasBackingFresh, mut u32 outBlasRefitsSinceRebuild)const{
         outBlasBuildPending = true;
         outBlasBuildAccepted = false;
         outBlasGeometryContentRevision = 0u;
@@ -71,14 +65,7 @@ class RayTracingBuildPolicy{
         outBlasRefitsSinceRebuild = 0u;
     }
 
-    public void publishConfirmedSceneTlasBuild(
-        const b8 preparedTlasMatchesCurrent,
-        const b8 staticScene,
-        const u64 staticSceneHash,
-        mut u64 inOutTlasStaticSceneHash,
-        mut b8 outTlasStaticSceneHashValid,
-        mut b8 inOutTlasBackingFresh
-    )const{
+    public void publishConfirmedSceneTlasBuild(const b8 preparedTlasMatchesCurrent, const b8 staticScene, const u64 staticSceneHash, mut u64 inOutTlasStaticSceneHash, mut b8 outTlasStaticSceneHashValid, mut b8 inOutTlasBackingFresh)const{
         if(preparedTlasMatchesCurrent && staticScene){
             inOutTlasStaticSceneHash = staticSceneHash;
             outTlasStaticSceneHashValid = true;
@@ -89,34 +76,15 @@ class RayTracingBuildPolicy{
             inOutTlasBackingFresh = false;
     }
 
-    public void finalizeConfirmedMeshBlasBuilds(
-        const b8 allPlansCurrent,
-        const u64 staticSkipped,
-        const u64 firstBuilds,
-        const u64 refits,
-        const u64 rebuilds,
-        const u64 uploadedBytes,
-        mut b8 inOutTlasStaticSceneHashValid
-    )const{
+    public void finalizeConfirmedMeshBlasBuilds(const b8 allPlansCurrent, const u64 staticSkipped, const u64 firstBuilds, const u64 refits, const u64 rebuilds, const u64 uploadedBytes, mut b8 inOutTlasStaticSceneHashValid)const{
         if(!allPlansCurrent)
             inOutTlasStaticSceneHashValid = false;
-        info(
-            "RendererSystem: BLAS ownership staticSkipped={} firstBuilds={} refits={} rebuilds={} uploadedBytes={}"
-            , staticSkipped
-            , firstBuilds
-            , refits
-            , rebuilds
-            , uploadedBytes
-        );
+        info("RendererSystem: BLAS ownership staticSkipped={} firstBuilds={} refits={} rebuilds={} uploadedBytes={}", staticSkipped, firstBuilds, refits, rebuilds, uploadedBytes);
     }
 
     public b8 validateMeshSwBvhPrimitiveCount(const u32 primitiveCount)const{
         if(primitiveCount > s_BvhMaxPrimitivesPerMesh){
-            warning(
-                "RendererSystem: mesh exceeds software BVH primitive cap ({} > {}), shadows skipped"
-                , cast<u64>(primitiveCount)
-                , cast<u64>(s_BvhMaxPrimitivesPerMesh)
-            );
+            warning("RendererSystem: mesh exceeds software BVH primitive cap ({} > {}), shadows skipped", cast<u64>(primitiveCount), cast<u64>(s_BvhMaxPrimitivesPerMesh));
             return false;
         }
         return true;
@@ -124,26 +92,16 @@ class RayTracingBuildPolicy{
 
     public b8 validateSceneSwBvhNodeCount(const usize requiredNodeCount)const{
         if(requiredNodeCount > cast<usize>(s_BvhChildIndexMask) + 1u){
-            error(
-                "RendererSystem: software scene BVH requires {} nodes, exceeding the tagged child-index limit"
-                , cast<u64>(requiredNodeCount)
-            );
+            error("RendererSystem: software scene BVH requires {} nodes, exceeding the tagged child-index limit", cast<u64>(requiredNodeCount));
             return false;
         }
         return true;
     }
 
-    public void initializeCreatedSceneTlas(
-        const usize capacity,
-        mut b8 outTlasBackingFresh,
-        mut usize outTlasMaxInstances
-    )const{
+    public void initializeCreatedSceneTlas(const usize capacity, mut b8 outTlasBackingFresh, mut usize outTlasMaxInstances)const{
         outTlasBackingFresh = true;
         outTlasMaxInstances = capacity;
-        info(
-            "RendererSystem: created scene TLAS (capacity {} instances)"
-            , cast<u64>(capacity)
-        );
+        info("RendererSystem: created scene TLAS (capacity {} instances)", cast<u64>(capacity));
     }
 }
 

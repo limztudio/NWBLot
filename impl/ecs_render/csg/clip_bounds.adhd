@@ -8,12 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-CsgIntervalSampleStateGpuData ResolveCsgIntervalSampleState(
-    const CsgFrameWorkRegion workRegion,
-    const u32 frameWidth,
-    const u32 frameHeight,
-    const GpuConstant<NwbMeshViewBuffer> meshView
-){
+CsgIntervalSampleStateGpuData ResolveCsgIntervalSampleState(const CsgFrameWorkRegion workRegion, const u32 frameWidth, const u32 frameHeight, const GpuConstant<NwbMeshViewBuffer> meshView){
     const CsgWorkRect workRect = workRegion.resolveRect(frameWidth, frameHeight);
     CsgIntervalSampleStateGpuData state;
     state.workMinX = cast<u32>(Max(workRect.minX, 0));
@@ -129,10 +124,7 @@ b8 ResolveCsgClipWorkBoundsValues(
         || !Vector3LessOrEqual(cutterMinBounds, cutterMaxBounds)
     )
         return false;
-    if(
-        !Vector3LessOrEqual(cutterMinBounds, receiverMaxBounds)
-        || !Vector3LessOrEqual(receiverMinBounds, cutterMaxBounds)
-    )
+    if(!Vector3LessOrEqual(cutterMinBounds, receiverMaxBounds) || !Vector3LessOrEqual(receiverMinBounds, cutterMaxBounds))
         return false;
 
     const VectorSingle mergedMin = Max(receiverMinBounds, cutterMinBounds);
@@ -143,11 +135,7 @@ b8 ResolveCsgClipWorkBoundsValues(
     return true;
 }
 
-Expected<Span<u8>> TryResolveCsgCutterParameterBytes(
-    const u32 parameterByteSize,
-    const Span<u8> defaultParameterBytes,
-    const Span<u8> cutterParameterBytes
-){
+Expected<Span<u8>> TryResolveCsgCutterParameterBytes(const u32 parameterByteSize, const Span<u8> defaultParameterBytes, const Span<u8> cutterParameterBytes){
     Span<u8> resolved = cutterParameterBytes;
     if(cutterParameterBytes.empty())
         resolved = defaultParameterBytes;
@@ -168,14 +156,7 @@ b8 TryInvertCsgReceiverLocalToWorld(const b8 hasTransform, const MatrixSingle lo
     return true;
 }
 
-void LoadCsgReceiverWorldBoundsValuesFromMatrix(
-    const NwbCsgBounds receiverBounds,
-    const b8 hasTransform,
-    const MatrixSingle localToWorld,
-    mut b8 outValid,
-    mut VectorSingle outMinBounds,
-    mut VectorSingle outMaxBounds
-){
+void LoadCsgReceiverWorldBoundsValuesFromMatrix(const NwbCsgBounds receiverBounds, const b8 hasTransform, const MatrixSingle localToWorld, mut b8 outValid, mut VectorSingle outMinBounds, mut VectorSingle outMaxBounds){
     outValid = false;
     outMinBounds = VectorZero();
     outMaxBounds = VectorZero();
@@ -248,24 +229,13 @@ NwbCsgCutter BuildCsgReceiverCutterGpuDataAndExpandWorkRegion(
     return cutterGpuData;
 }
 
-void FinalizeCsgReceiverRangeWorkRegion(
-    const CsgFrameWorkRegion receiverWorkRegion,
-    const u32 frameWidth,
-    const u32 frameHeight,
-    mut NwbCsgReceiverRange inOutRange,
-    mut CsgFrameWorkRegion inOutFrameWorkRegion
-){
+void FinalizeCsgReceiverRangeWorkRegion(const CsgFrameWorkRegion receiverWorkRegion, const u32 frameWidth, const u32 frameHeight, mut NwbCsgReceiverRange inOutRange, mut CsgFrameWorkRegion inOutFrameWorkRegion){
     if(!receiverWorkRegion.fullFrame && !receiverWorkRegion.bounded()){
         inOutRange.screenWorkRect = u32x4(0u, 0u, 0u, 0u);
         return;
     }
     const CsgWorkRect receiverRect = receiverWorkRegion.resolveRect(frameWidth, frameHeight);
-    inOutRange.screenWorkRect = u32x4(
-        cast<u32>(receiverRect.minX),
-        cast<u32>(receiverRect.minY),
-        cast<u32>(receiverRect.maxX),
-        cast<u32>(receiverRect.maxY)
-    );
+    inOutRange.screenWorkRect = u32x4(cast<u32>(receiverRect.minX), cast<u32>(receiverRect.minY), cast<u32>(receiverRect.maxX), cast<u32>(receiverRect.maxY));
     if(receiverWorkRegion.fullFrame)
         inOutFrameWorkRegion.expandFull();
     else

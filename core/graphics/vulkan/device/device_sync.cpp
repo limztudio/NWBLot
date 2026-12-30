@@ -385,9 +385,7 @@ b8 Device::ensureCompletionWatcherStartedLocked(){
     m_completionWatcherWaitQueues.reserve(m_physicalQueues.size());
 
     m_completionWatcherStarted = true;
-    m_completionWatcherThread = JoiningThread([this](){
-        completionWatcherLoop();
-    });
+    m_completionWatcherThread = JoiningThread([this](){ completionWatcherLoop(); });
     return true;
 }
 

@@ -79,15 +79,7 @@ Expected<String> BuildCanonicalShaderVariantName(const ShaderDefineCombo combo){
 
 u64 ComputeShaderSourceChecksum(const ShaderCookEntry entry, const StringView signature, const u64 dependency, const u64 compiler, const StringView buildConfiguration, const b8 emitDebugInfo){
     ShaderSourceFingerprint fingerprint;
-    u64 checksum = fingerprint.beginSourceChecksum(
-        entry.name,
-        entry.stage,
-        entry.archiveStage,
-        ResolveAutomaticSlangOptimizationArgument(buildConfiguration, emitDebugInfo),
-        emitDebugInfo,
-        entry.entryPoint,
-        signature
-    );
+    u64 checksum = fingerprint.beginSourceChecksum(entry.name, entry.stage, entry.archiveStage, ResolveAutomaticSlangOptimizationArgument(buildConfiguration, emitDebugInfo), emitDebugInfo, entry.entryPoint, signature);
     if(entry.implicitDefines.size() <= 1u){
         for(const auto define : entry.implicitDefines){
             fingerprint.appendChecksumLine(define.first, checksum);
@@ -163,13 +155,7 @@ Expected<Vector<ShaderDefineCombo>> ExpandShaderDefineCombinations(const ShaderD
     return combinations;
 }
 
-b8 MergeAndSortShaderDefines(
-    const StringView ownerLabel,
-    const StringView shaderName,
-    const ShaderDefineCombo defines,
-    const HashMap<String, String> implicitDefines,
-    mut Vector<ShaderMacroDefinition> outArguments
-){
+b8 MergeAndSortShaderDefines(const StringView ownerLabel, const StringView shaderName, const ShaderDefineCombo defines, const HashMap<String, String> implicitDefines, mut Vector<ShaderMacroDefinition> outArguments){
     ShaderDefineCombo merged;
     merged.reserve(defines.size() + implicitDefines.size());
     for(const auto define : defines)
@@ -188,9 +174,7 @@ b8 MergeAndSortShaderDefines(
         macro.value = define.second;
         outArguments.push_back(macro);
     }
-    SortSequence<ShaderMacroDefinition>(outArguments, lambda[](const ShaderMacroDefinition lhs, const ShaderMacroDefinition rhs) -> b8{
-        return lhs.name < rhs.name;
-    });
+    SortSequence<ShaderMacroDefinition>(outArguments, lambda[](const ShaderMacroDefinition lhs, const ShaderMacroDefinition rhs) -> b8{ return lhs.name < rhs.name; });
     return true;
 }
 

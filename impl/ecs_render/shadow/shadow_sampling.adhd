@@ -50,12 +50,7 @@ VectorSingle NwbShadowLowDiscrepancy2D(const u32x2u pixel, const u32 frameIndex)
     const VectorSingle r2 = Frac(VectorSingle(s_ShadowR2Alpha1, s_ShadowR2Alpha2, 0.0f, 0.0f) * indexF);
 
     const u32 seed = NwbShadowSeed(pixel, frameIndex);
-    const VectorSingle offset = VectorSingle(
-        cast<f32>(seed & s_ShadowSampleFieldMask),
-        cast<f32>((seed >> s_ShadowSampleFieldBits) & s_ShadowSampleFieldMask),
-        0.0f,
-        0.0f
-    ) * (1.0f / s_ShadowSampleFieldRange);
+    const VectorSingle offset = VectorSingle(cast<f32>(seed & s_ShadowSampleFieldMask), cast<f32>((seed >> s_ShadowSampleFieldBits) & s_ShadowSampleFieldMask), 0.0f, 0.0f) * (1.0f / s_ShadowSampleFieldRange);
 
     const VectorSingle jitter = Frac(r2 + offset);
     return VectorSingle(jitter.x, jitter.y, 0.0f, 0.0f);

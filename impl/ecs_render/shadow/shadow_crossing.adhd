@@ -63,12 +63,7 @@ void NwbShadowAccumulateOpticalInterval(
             chord = 0.0f;
     }
 
-    const VectorSingle deltaDepth = VectorSingle(
-        cast<f32>(absorption.x),
-        cast<f32>(absorption.y),
-        cast<f32>(absorption.z),
-        0.0f
-    ) * chord;
+    const VectorSingle deltaDepth = VectorSingle(cast<f32>(absorption.x), cast<f32>(absorption.y), cast<f32>(absorption.z), 0.0f) * chord;
     opticalDepth = opticalDepth + VectorHalf(cast<f16>(deltaDepth.x), cast<f16>(deltaDepth.y), cast<f16>(deltaDepth.z), 0.0h);
     interfaceProduct = interfaceProduct * Lerp(1.0h, instanceTransmission, cast<f16>(SmoothStep(0.0f, s_ShadowInterfaceFadeDistance, chord)));
 }

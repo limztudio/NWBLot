@@ -173,18 +173,16 @@ b8 AppendPreparedDrawSampledTextures(
     return true;
 }
 
-Expected<Vector<TextureHandle>> GatherPreparedMaterialPassSampledTextures(
-    const HashMap<Name, MaterialSurfaceInfo> materials,
-    const RendererMaterialResourceState resources,
-    const Span<MaterialPassDrawItemsView> drawItemSets
-){
+Expected<Vector<TextureHandle>> GatherPreparedMaterialPassSampledTextures(const HashMap<Name, MaterialSurfaceInfo> materials, const RendererMaterialResourceState resources, const Span<MaterialPassDrawItemsView> drawItemSets){
     Vector<TextureHandle> textures;
     MaterialPassEmulationOutputIndex<Name> seenMaterials;
     MaterialSampledTextureCollector collector(textures);
     for(const MaterialPassDrawItemsView draws : drawItemSets){
-        if(!AppendPreparedDrawSampledTextures(materials, resources, draws.meshDrawItems, seenMaterials, collector)
+        if(
+            !AppendPreparedDrawSampledTextures(materials, resources, draws.meshDrawItems, seenMaterials, collector)
             || !AppendPreparedDrawSampledTextures(materials, resources, draws.indexedDrawItems, seenMaterials, collector)
-            || !AppendPreparedDrawSampledTextures(materials, resources, draws.computeDrawItems, seenMaterials, collector))
+            || !AppendPreparedDrawSampledTextures(materials, resources, draws.computeDrawItems, seenMaterials, collector)
+        )
             return MakeUnexpected(Failure());
     }
     return textures;

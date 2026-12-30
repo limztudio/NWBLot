@@ -52,13 +52,7 @@ b8 AddPayloadItemsBytes(mut usize inOutBytes, const usize count, const usize ele
 }
 
 b8 ValidVhacdParams(const u32 maxHulls, const u32 maxDepth, const u32 maxVerts, const f32 concavity, const f32 minVolRatio, const f32 mergeTol){
-    return maxHulls >= 1u
-        && maxDepth >= 1u
-        && maxVerts >= 4u
-        && IsFinite(VectorSingle(concavity, minVolRatio, mergeTol, 0.0f))
-        && concavity >= 0.0f
-        && minVolRatio >= 0.0f
-        && mergeTol >= 0.0f;
+    return maxHulls >= 1u && maxDepth >= 1u && maxVerts >= 4u && IsFinite(VectorSingle(concavity, minVolRatio, mergeTol, 0.0f)) && concavity >= 0.0f && minVolRatio >= 0.0f && mergeTol >= 0.0f;
 }
 
 
@@ -301,6 +295,10 @@ class CompoundAssetChildBinary{
 const u8 s_SixDofAxisFlagEnableMotor = 0x01u;
 const u8 s_SixDofAxisFlagEnableSpring = 0x02u;
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 b8 ValidateSixDofAxes(const Array<SixDofAxisConfig, 6u> axes){
     for(usize k = 0u; k < 6u; ++k){
         const SixDofAxisConfig cfg = axes[k];
@@ -316,17 +314,13 @@ b8 ValidateSixDofAxes(const Array<SixDofAxisConfig, 6u> axes){
     return true;
 }
 
-void PackSixDofAxisBinary(
-    const SixDofAxisConfig cfg,
-    const usize axisIndex,
-    mut u8 outMotion,
-    mut u8 outFlag,
-    mut Array<f32, 42u> outParams
-){
+void PackSixDofAxisBinary(const SixDofAxisConfig cfg, const usize axisIndex, mut u8 outMotion, mut u8 outFlag, mut Array<f32, 42u> outParams){
     outMotion = cast<u8>(cfg.motion);
     u8 axisFlags = 0u;
-    if(cfg.enableMotor) axisFlags |= s_SixDofAxisFlagEnableMotor;
-    if(cfg.enableSpring) axisFlags |= s_SixDofAxisFlagEnableSpring;
+    if(cfg.enableMotor)
+        axisFlags |= s_SixDofAxisFlagEnableMotor;
+    if(cfg.enableSpring)
+        axisFlags |= s_SixDofAxisFlagEnableSpring;
     outFlag = axisFlags;
     const usize pBase = axisIndex * 7u;
     outParams[pBase + 0u] = cfg.lowerLimit;
@@ -338,13 +332,7 @@ void PackSixDofAxisBinary(
     outParams[pBase + 6u] = cfg.springDampingRatio;
 }
 
-b8 UnpackSixDofAxisBinary(
-    const u8 motion,
-    const u8 flag,
-    const Array<f32, 42u> params,
-    const usize axisIndex,
-    mut SixDofAxisConfig outCfg
-){
+b8 UnpackSixDofAxisBinary(const u8 motion, const u8 flag, const Array<f32, 42u> params, const usize axisIndex, mut SixDofAxisConfig outCfg){
     if(motion >= cast<u8>(JointMotion::kCount) || (flag & 0xfcu) != 0u)
         return false;
     outCfg.motion = cast<JointMotion>(motion);
@@ -648,12 +636,7 @@ class PhysicsAssetBinaryCodec{
         }
         for(usize ei = 0u; ei < edgeCount; ++ei){
             const HalfEdge he = hull.halfEdges[ei];
-            if(
-                cast<usize>(he.tail) >= vCount
-                || cast<usize>(he.face) >= fCount
-                || cast<usize>(he.next) >= edgeCount
-                || cast<usize>(he.twin) >= edgeCount
-            )
+            if(cast<usize>(he.tail) >= vCount || cast<usize>(he.face) >= fCount || cast<usize>(he.next) >= edgeCount || cast<usize>(he.twin) >= edgeCount)
                 return false;
         }
         return true;
@@ -675,11 +658,7 @@ class PhysicsAssetBinaryCodec{
     }
 
     public b8 appendConvexHullBinary(const HullShape hull, mut Vector<u8> outBinary)const{
-        if(
-            hull.vertices.size() > cast<usize>(u32.max)
-            || hull.faceTopologies.size() > cast<usize>(u32.max)
-            || hull.halfEdges.size() > cast<usize>(u32.max)
-        )
+        if(hull.vertices.size() > cast<usize>(u32.max) || hull.faceTopologies.size() > cast<usize>(u32.max) || hull.halfEdges.size() > cast<usize>(u32.max))
             return false;
 
         static_assert(size_of<Plane3D>() == size_of<ConvexHullPlaneBinary>() && offset_of<Plane3D>(normalOffset) == offset_of<ConvexHullPlaneBinary>(normalOffset));
@@ -713,11 +692,7 @@ class PhysicsAssetBinaryCodec{
     }
 
     public b8 serializeConvexHullUnchecked(const HullShape hull, mut Vector<u8> outBinary)const{
-        if(
-            hull.vertices.size() > cast<usize>(u32.max)
-            || hull.faceTopologies.size() > cast<usize>(u32.max)
-            || hull.halfEdges.size() > cast<usize>(u32.max)
-        )
+        if(hull.vertices.size() > cast<usize>(u32.max) || hull.faceTopologies.size() > cast<usize>(u32.max) || hull.halfEdges.size() > cast<usize>(u32.max))
             return false;
 
         const usize totalBytes = this.convexHullSerializedBytes(hull);
@@ -885,13 +860,7 @@ class PhysicsAssetBinaryCodec{
     }
 
     public b8 validMeshShapeNonMaterialData(const MeshShape mesh)const{
-        if(
-            mesh.triangles.empty()
-            || mesh.nodes.empty()
-            || !IsFinite(VectorSingle(mesh.localAabbMinRadius))
-            || !IsFinite(VectorSingle(mesh.localAabbMaxMeta.x, mesh.localAabbMaxMeta.y, mesh.localAabbMaxMeta.z, 0.0f))
-            || mesh.radius() < 0.0f
-        )
+        if(mesh.triangles.empty() || mesh.nodes.empty() || !IsFinite(VectorSingle(mesh.localAabbMinRadius)) || !IsFinite(VectorSingle(mesh.localAabbMaxMeta.x, mesh.localAabbMaxMeta.y, mesh.localAabbMaxMeta.z, 0.0f)) || mesh.radius() < 0.0f)
             return false;
 
         const u32 bvhCount = mesh.bvhNodeCount();
@@ -904,12 +873,7 @@ class PhysicsAssetBinaryCodec{
 
         for(usize ti = 0u; ti < mesh.triangles.size(); ++ti){
             const MeshTriangle tri = mesh.triangles[ti];
-            if(
-                !IsValidPositionVec3(VectorSingle(tri.v0, 0.0f))
-                || !IsValidPositionVec3(VectorSingle(tri.v1, 0.0f))
-                || !IsValidPositionVec3(VectorSingle(tri.v2, 0.0f))
-                || !IsFinite(VectorSingle(tri.normal, 0.0f))
-            )
+            if(!IsValidPositionVec3(VectorSingle(tri.v0, 0.0f)) || !IsValidPositionVec3(VectorSingle(tri.v1, 0.0f)) || !IsValidPositionVec3(VectorSingle(tri.v2, 0.0f)) || !IsFinite(VectorSingle(tri.normal, 0.0f)))
                 return false;
         }
 
@@ -991,8 +955,7 @@ class PhysicsAssetBinaryCodec{
         if(!AppendBinaryVectorPayload(outBinary, mesh.nodes).has_value())
             return false;
         this.appendSurfaceMaterialList(mesh.materials, outBinary);
-        return AppendBinaryVectorPayload(outBinary, mesh.triangleMaterialIndices).has_value()
-            && AppendBinaryVectorPayload(outBinary, mesh.triangleUserData).has_value();
+        return AppendBinaryVectorPayload(outBinary, mesh.triangleMaterialIndices).has_value() && AppendBinaryVectorPayload(outBinary, mesh.triangleUserData).has_value();
     }
 
     public b8 serializeCollisionMeshUnchecked(const MeshShape mesh, mut Vector<u8> outBinary)const{
@@ -1058,10 +1021,7 @@ class PhysicsAssetBinaryCodec{
             return MakeUnexpected(Failure());
 
         static_assert(size_of<u16>() == 2u && size_of<u32>() == 4u);
-        if(
-            !ReadBinaryVectorPayload(binary, hdr.triMaterialCount, cursor, mesh.triangleMaterialIndices).has_value()
-            || !ReadBinaryVectorPayload(binary, hdr.triUserDataCount, cursor, mesh.triangleUserData).has_value()
-        )
+        if(!ReadBinaryVectorPayload(binary, hdr.triMaterialCount, cursor, mesh.triangleMaterialIndices).has_value() || !ReadBinaryVectorPayload(binary, hdr.triUserDataCount, cursor, mesh.triangleUserData).has_value())
             return MakeUnexpected(Failure());
 
         if(!this.validMeshShapeNonMaterialData(mesh)){
@@ -1205,14 +1165,7 @@ class PhysicsAssetBinaryCodec{
     }
 
     public b8 appendHeightfieldBinary(const HeightfieldShape hf, mut Vector<u8> outBinary)const{
-        static_assert(
-            size_of<HeightfieldHeaderBinary>() == 80u
-            && offset_of<HeightfieldHeaderBinary>(reserved4) == 76u
-            && size_of<HeightfieldMipLevelBinary>() == 8u
-            && size_of<f32x2u>() == 8u
-            && size_of<f32>() == size_of<u32>()
-            && size_of<u16>() == 2u
-        );
+        static_assert(size_of<HeightfieldHeaderBinary>() == 80u && offset_of<HeightfieldHeaderBinary>(reserved4) == 76u && size_of<HeightfieldMipLevelBinary>() == 8u && size_of<f32x2u>() == 8u && size_of<f32>() == size_of<u32>() && size_of<u16>() == 2u);
         if(!this.heightfieldSerializedBytes(hf).has_value())
             return false;
 
@@ -1273,16 +1226,7 @@ class PhysicsAssetBinaryCodec{
             return MakeUnexpected(Failure());
         }
         const HeightfieldHeaderBinary hdr = hdrRes.value();
-        if(
-            hdr.magic != s_HeightfieldMagic
-            || hdr.version != s_HeightfieldVersion
-            || hdr.reserved0 != 0u
-            || hdr.reserved1 != 0u
-            || hdr.reserved4 != 0u
-            || hdr.mipLevelCount == 0u
-            || hdr.mipLevelCount > 32u
-            || (hdr.flags & 0xfeu) != 0u
-        ){
+        if(hdr.magic != s_HeightfieldMagic || hdr.version != s_HeightfieldVersion || hdr.reserved0 != 0u || hdr.reserved1 != 0u || hdr.reserved4 != 0u || hdr.mipLevelCount == 0u || hdr.mipLevelCount > 32u || (hdr.flags & 0xfeu) != 0u){
             error("HeightfieldAsset::loadBinary failed: invalid header or unsupported version");
             return MakeUnexpected(Failure());
         }
@@ -1412,13 +1356,7 @@ class PhysicsAssetBinaryCodec{
         const VectorSingle bMax(sdf.boundsMax, 0.0f);
         const VectorSingle cell(sdf.cellSize, 0.0f);
         const VectorSingle invCell(sdf.invCellSize, 0.0f);
-        if(
-            !IsValidPositionVec3(bMin)
-            || !IsValidPositionVec3(bMax)
-            || !IsFinite(cell)
-            || !IsFinite(invCell)
-            || !IsFinite(VectorSingle(sdf.margin, sdf.cachedBuoyancyVolume, 0.0f, 0.0f))
-        )
+        if(!IsValidPositionVec3(bMin) || !IsValidPositionVec3(bMax) || !IsFinite(cell) || !IsFinite(invCell) || !IsFinite(VectorSingle(sdf.margin, sdf.cachedBuoyancyVolume, 0.0f, 0.0f)))
             return false;
         if(bMax.x <= bMin.x || bMax.y <= bMin.y || bMax.z <= bMin.z)
             return false;
@@ -1429,12 +1367,7 @@ class PhysicsAssetBinaryCodec{
         if(sdf.cachedBuoyancyVolume < 0.0f && sdf.cachedBuoyancyVolume != -1.0f)
             return false;
         const VectorSingle spanVec = VectorSingle((bMax - bMin).xyz, 0.0f);
-        const VectorSingle dimExtent(
-            cast<f32>(sdf.dimX - 1u),
-            cast<f32>(sdf.dimY - 1u),
-            cast<f32>(sdf.dimZ - 1u),
-            1.0f
-        );
+        const VectorSingle dimExtent(cast<f32>(sdf.dimX - 1u), cast<f32>(sdf.dimY - 1u), cast<f32>(sdf.dimZ - 1u), 1.0f);
         const VectorSingle expectedCell = spanVec / dimExtent;
         const VectorSingle cellTol = Max(expectedCell * 1.0e-3f, VectorSingle(1.0e-4f));
         if(!Vector3LessOrEqual(Abs(cell - expectedCell), cellTol))
@@ -1799,13 +1732,7 @@ class PhysicsAssetBinaryCodec{
 
         for(usize ci = 0u; ci < data.children.size(); ++ci){
             const CompoundAssetChild ch = data.children[ci];
-            if(
-                !IsValidPositionVec3(VectorSingle(ch.localTransform.position))
-                || !ValidPhysicsQuaternion(VectorSingle(ch.localTransform.rotation))
-                || !IsFinite(VectorSingle(ch.density))
-                || ch.density < 0.0f
-                || !ch.material.isValid()
-            )
+            if(!IsValidPositionVec3(VectorSingle(ch.localTransform.position)) || !ValidPhysicsQuaternion(VectorSingle(ch.localTransform.rotation)) || !IsFinite(VectorSingle(ch.density)) || ch.density < 0.0f || !ch.material.isValid())
                 return false;
 
             if(cast<u8>(ch.type) >= cast<u8>(ShapeType::kCount) || ch.type == ShapeType::Compound)
@@ -1817,11 +1744,7 @@ class PhysicsAssetBinaryCodec{
                 const VectorSingle absS = Abs(s);
                 if(!IsFinite(s.xyz) || absS.x <= 1.0e-4f || absS.y <= 1.0e-4f || absS.z <= 1.0e-4f)
                     return false;
-                if(
-                    cast<u8>(ch.scaledChildType) >= cast<u8>(ShapeType::kCount)
-                    || ch.scaledChildType == ShapeType::Compound
-                    || ch.scaledChildType == ShapeType::Scaled
-                )
+                if(cast<u8>(ch.scaledChildType) >= cast<u8>(ShapeType::kCount) || ch.scaledChildType == ShapeType::Compound || ch.scaledChildType == ShapeType::Scaled)
                     return false;
                 leafType = ch.scaledChildType;
             }

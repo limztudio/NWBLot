@@ -37,18 +37,7 @@ Expected<MeshletFrontierCandidate> FindBestDisconnectedMeshletCandidate(
 
     const usize searchCount = triangleCount - searchOffset;
     if(!CanSearchDisconnectedMeshletCandidatesParallel(isParallelEnabled, searchCount)){
-        return FindBestDisconnectedMeshletCandidateRangeFromPrecompute(
-            triangles,
-            triangleCalculations,
-            visitedTriangles,
-            searchOffset,
-            triangleCount,
-            scoreState,
-            meshlet,
-            localVertexCount,
-            vertexMeshletStamps,
-            currentMeshletStamp
-        );
+        return FindBestDisconnectedMeshletCandidateRangeFromPrecompute(triangles, triangleCalculations, visitedTriangles, searchOffset, triangleCount, scoreState, meshlet, localVertexCount, vertexMeshletStamps, currentMeshletStamp);
     }
 
     const usize chunkCount = ResolveMeshletDisconnectedCandidateChunkCount(searchCount, workerThreadCount);

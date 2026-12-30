@@ -18,7 +18,14 @@
 NWB_CORE_BEGIN
 
 
-b8 GpuTextureStateFanIn::MergeTransient(CommandListResourceStateHandoff& result, Alloc::ScratchArena& scratchArena, const CommandListResourceStateHandoff& base, const CommandListResourceStateHandoff* const* branches, const usize branchCount, const usize textureStateCapacity){
+b8 GpuTextureStateFanIn::MergeTransient(
+    CommandListResourceStateHandoff& result,
+    Alloc::ScratchArena& scratchArena,
+    const CommandListResourceStateHandoff& base,
+    const CommandListResourceStateHandoff* const* branches,
+    const usize branchCount,
+    const usize textureStateCapacity
+){
     using TextureState = CommandListResourceStateHandoff::TextureState;
     using TextureStateKey = TextureSubresourceStateKey;
     using TextureStateIndexMap = FixedIndexMap<TextureStateKey, Alloc::ScratchArena, TextureSubresourceStateKeyHasher, TextureSubresourceStateKeyEqualTo>;
@@ -52,12 +59,7 @@ b8 GpuTextureStateFanIn::MergeTransient(CommandListResourceStateHandoff& result,
 
         const TextureState* const baseState = *resultIndex < baseStateCount ? &base.m_textureStates[*resultIndex] : nullptr;
         TextureState& resultState = result.m_textureStates[*resultIndex];
-        if(
-            GraphicsBackend::AreTextureReadStatesCompatible(resultState.state, state.state)
-            && resultState.queueSharing == state.queueSharing
-            && resultState.ownerQueue == state.ownerQueue
-            && resultState.releaseDestinationQueue == state.releaseDestinationQueue
-        ){
+        if(GraphicsBackend::AreTextureReadStatesCompatible(resultState.state, state.state) && resultState.queueSharing == state.queueSharing && resultState.ownerQueue == state.ownerQueue && resultState.releaseDestinationQueue == state.releaseDestinationQueue){
             resultState.state |= state.state;
             return true;
         }
@@ -82,7 +84,14 @@ b8 GpuTextureStateFanIn::MergeTransient(CommandListResourceStateHandoff& result,
     return true;
 }
 
-b8 GpuTextureStateFanIn::MergePermanent(CommandListResourceStateHandoff& result, Alloc::ScratchArena& scratchArena, const CommandListResourceStateHandoff& base, const CommandListResourceStateHandoff* const* branches, const usize branchCount, const usize permanentTextureStateCapacity){
+b8 GpuTextureStateFanIn::MergePermanent(
+    CommandListResourceStateHandoff& result,
+    Alloc::ScratchArena& scratchArena,
+    const CommandListResourceStateHandoff& base,
+    const CommandListResourceStateHandoff* const* branches,
+    const usize branchCount,
+    const usize permanentTextureStateCapacity
+){
     using PermanentTextureState = CommandListResourceStateHandoff::PermanentTextureState;
     using PermanentTextureStateIndexMap = FixedIndexMap<Texture*, Alloc::ScratchArena, Hasher<Texture*>, EqualTo<Texture*>>;
     const auto samePermanentTextureState = [](const PermanentTextureState& lhs, const PermanentTextureState& rhs)noexcept{

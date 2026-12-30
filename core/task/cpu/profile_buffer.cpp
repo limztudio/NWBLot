@@ -18,7 +18,9 @@ NWB_CORE_BEGIN
 
 
 CpuTaskProfileBuffer::CpuTaskProfileBuffer(Alloc::GlobalArena& arena, const usize capacity)noexcept
-    : m_capacity(capacity), m_labels(arena), m_events(arena)
+    : m_capacity(capacity)
+    , m_labels(arena)
+    , m_events(arena)
 {}
 
 CpuTaskProfileLabel CpuTaskProfileBuffer::registerLabelLocked(const Name& name){

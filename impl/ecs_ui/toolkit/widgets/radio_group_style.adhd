@@ -80,23 +80,27 @@ class RadioGroupChoices{
 
 class RadioGroupSnapshot{
     public b8 operator==(const RadioGroupSnapshot rhs)const{
-        return this.instanceGeneration == rhs.instanceGeneration
+        return
+            this.instanceGeneration == rhs.instanceGeneration
             && this.inputGeneration == rhs.inputGeneration
             && this.revision == rhs.revision
             && this.selectedKey == rhs.selectedKey
             && this.cursorKey == rhs.cursorKey
             && this.sourceGeneration == rhs.sourceGeneration
-            && this.sourceRevision == rhs.sourceRevision;
+            && this.sourceRevision == rhs.sourceRevision
+        ;
     }
 
     public b8 operator!=(const RadioGroupSnapshot rhs)const{
-        return this.instanceGeneration != rhs.instanceGeneration
+        return
+            this.instanceGeneration != rhs.instanceGeneration
             || this.inputGeneration != rhs.inputGeneration
             || this.revision != rhs.revision
             || this.selectedKey != rhs.selectedKey
             || this.cursorKey != rhs.cursorKey
             || this.sourceGeneration != rhs.sourceGeneration
-            || this.sourceRevision != rhs.sourceRevision;
+            || this.sourceRevision != rhs.sourceRevision
+        ;
     }
 
     public u64 instanceGeneration = 0u;
@@ -215,19 +219,10 @@ u64 FindEnabledRadioGroupChoice(const RadioGroupChoices choices, const u32 start
 }
 
 b8 IsValidRadioGroupOptions(const RadioGroupOptions options){
-    return options.enabled
-        && IsValidLayoutSize(options.width)
-        && options.orientation < RadioGroupOrientation::kCount
-        && options.columns >= 1u;
+    return options.enabled && IsValidLayoutSize(options.width) && options.orientation < RadioGroupOrientation::kCount && options.columns >= 1u;
 }
 
-u64 ResolveRadioGroupNavigationTarget(
-    const RadioGroupChoices choices,
-    const u64 cursor,
-    const ControlActionKind kind,
-    const RadioGroupOrientation orientation,
-    const u32 columns
-){
+u64 ResolveRadioGroupNavigationTarget(const RadioGroupChoices choices, const u64 cursor, const ControlActionKind kind, const RadioGroupOrientation orientation, const u32 columns){
     if(choices.count == 0u || choices.rows.size() != cast<usize>(choices.count)){
         return 0u;
     }

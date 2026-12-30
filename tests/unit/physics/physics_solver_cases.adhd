@@ -403,9 +403,7 @@ void VerifyPhysicsEdgeCases_BulletToiContinuousAndCallbacks(){
         EXPECT_GT(physWorld.m_pairContactMap.size(), 0u);
 
         physWorld.destroyBody(bId);
-        physWorld.setCustomFilterCallback(lambda[const gShape](const ShapeId sA, const ShapeId sB) -> b8{
-            return !(sA == gShape || sB == gShape);
-        });
+        physWorld.setCustomFilterCallback(lambda[const gShape](const ShapeId sA, const ShapeId sB) -> b8{ return !(sA == gShape || sB == gShape); });
 
         BodyDef passBd;
         passBd.type = BodyType::Dynamic;
@@ -995,10 +993,7 @@ void VerifyPhysicsEdgeCases_CoreShapeQueriesMaterialsAndSolverDeterminism(){
         ASSERT_TRUE(child1Hit.hit);
         EXPECT_EQ(child1Hit.subShapeIndex, 1u);
 
-        compWorld.setSubShapeFilterCallback(
-            lambda[](const ShapeId sId, const u32 subIdx, const u32 triIdx) -> b8{
-                return subIdx != 1u;
-            });
+        compWorld.setSubShapeFilterCallback(lambda[](const ShapeId sId, const u32 subIdx, const u32 triIdx) -> b8{ return subIdx != 1u; });
         EXPECT_FALSE(compWorld.rayCastClosest(rHitChild1).hit);
     }
 

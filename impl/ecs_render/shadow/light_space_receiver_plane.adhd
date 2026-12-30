@@ -40,12 +40,7 @@ b8 NwbLightSpaceIntersectReceiverPlane(
     mut f32 outDenominatorError,
     mut f32 outDistance
 ){
-    outNdc = VectorSingle(
-        (cast<f32>(pixel.x) + 0.5f) * 2.0f / cast<f32>(view.map.x) - 1.0f,
-        1.0f - (cast<f32>(pixel.y) + 0.5f) * 2.0f / cast<f32>(view.map.y),
-        0.0f,
-        0.0f
-    );
+    outNdc = VectorSingle((cast<f32>(pixel.x) + 0.5f) * 2.0f / cast<f32>(view.map.x) - 1.0f, 1.0f - (cast<f32>(pixel.y) + 0.5f) * 2.0f / cast<f32>(view.map.y), 0.0f, 0.0f);
     outPoint = (view.light.w & s_ShaderLightSpaceFlagPoint) != 0u;
     outDirection = VectorSingle(0.0f);
     outRelativeAnchor = VectorSingle(0.0f);
@@ -141,9 +136,7 @@ b8 NwbLightSpaceReceiverDepth(
     const VectorSingle storedPosition = origin3 - normal3 * s_ShadowRayMinDistance;
     const VectorSingle positionError = NwbLightSpacePositionQuantization(storedPosition) + Abs(origin3) * roundoff + VectorSingle(normalError * s_ShadowRayMinDistance, normalError * s_ShadowRayMinDistance, normalError * s_ShadowRayMinDistance, 0.0f);
 #endif
-    const f32 planeError = Dot(Abs(normal3).xyz, positionError.xyz)
-        + normalError * Length(relativeHit.xyz)
-        + roundoff * (Length(relativeAnchor.xyz) + Abs(distance));
+    const f32 planeError = Dot(Abs(normal3).xyz, positionError.xyz) + normalError * Length(relativeHit.xyz) + roundoff * (Length(relativeAnchor.xyz) + Abs(distance));
     const f32 depthError = planeError / (Abs(denominator) - denominatorError);
     if(!IsFinite(depthError) || !IsFinite(footprint) || footprint <= 0.0f)
         return false;
@@ -189,13 +182,7 @@ b8 NwbLightSpaceReceiverDepth(
     return IsFinite(linearDepth) && linearDepth >= 0.0f;
 }
 
-b8 NwbLightSpaceReceiverEstimateDepth(
-    const LightSpaceViewGpu view,
-    const u32x2u pixel,
-    const VectorSingle origin,
-    const VectorSingle receiverNormal,
-    mut f32 linearDepth
-){
+b8 NwbLightSpaceReceiverEstimateDepth(const LightSpaceViewGpu view, const u32x2u pixel, const VectorSingle origin, const VectorSingle receiverNormal, mut f32 linearDepth){
     linearDepth = 0.0f;
     const VectorSingle origin3 = VectorSingle(origin.xyz, 0.0f);
     const VectorSingle normal3 = VectorSingle(receiverNormal.xyz, 0.0f);

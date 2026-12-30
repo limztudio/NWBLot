@@ -261,10 +261,12 @@ void VerifyMeshSource_SurfaceAndTetFormats(){
         const Path gmsh4BinPath = tempRoot / "tet41_bin.msh";
         Vector<u8> msh4;
         const StringView hdr4 = "$MeshFormat\n4.1 1 8\n";
-        for(usize i = 0u; i < hdr4.size(); ++i) msh4.push_back(cast<u8>(hdr4[i]));
+        for(usize i = 0u; i < hdr4.size(); ++i)
+            msh4.push_back(cast<u8>(hdr4[i]));
         AppendLe32Bytes(msh4, 1u);
         const StringView nodesHdr = "\n$EndMeshFormat\n$Nodes\n";
-        for(usize i = 0u; i < nodesHdr.size(); ++i) msh4.push_back(cast<u8>(nodesHdr[i]));
+        for(usize i = 0u; i < nodesHdr.size(); ++i)
+            msh4.push_back(cast<u8>(nodesHdr[i]));
         AppendLe64Bytes(msh4, 1ull);
         AppendLe64Bytes(msh4, 10ull);
         AppendLe64Bytes(msh4, 5000001ull);
@@ -283,7 +285,8 @@ void VerifyMeshSource_SurfaceAndTetFormats(){
             AppendLeF64Bytes(msh4, 0.5); AppendLeF64Bytes(msh4, 0.25); AppendLeF64Bytes(msh4, 0.25);
         }
         const StringView elemsHdr = "\n$EndNodes\n$Elements\n";
-        for(usize i = 0u; i < elemsHdr.size(); ++i) msh4.push_back(cast<u8>(elemsHdr[i]));
+        for(usize i = 0u; i < elemsHdr.size(); ++i)
+            msh4.push_back(cast<u8>(elemsHdr[i]));
         AppendLe64Bytes(msh4, 1ull);
         AppendLe64Bytes(msh4, 1ull);
         AppendLe64Bytes(msh4, 1ull);
@@ -296,7 +299,8 @@ void VerifyMeshSource_SurfaceAndTetFormats(){
         for(u64 tag = 5000001ull; tag <= 5000010ull; ++tag)
             AppendLe64Bytes(msh4, tag);
         const StringView endElems = "\n$EndElements\n";
-        for(usize i = 0u; i < endElems.size(); ++i) msh4.push_back(cast<u8>(endElems[i]));
+        for(usize i = 0u; i < endElems.size(); ++i)
+            msh4.push_back(cast<u8>(endElems[i]));
         ASSERT_TRUE(WriteBinaryFile(gmsh4BinPath, msh4));
         const auto gmsh4BinPathResult = ImportTetrahedra(gmsh4BinPath);
         ASSERT_TRUE(gmsh4BinPathResult.has_value());
@@ -330,20 +334,24 @@ void VerifyMeshSource_SurfaceAndTetFormats(){
         const Path vtkBinPath = tempRoot / "grid51_bin.vtk";
         Vector<u8> vtkBin;
         const StringView vtkBinHdr = "# vtk DataFile Version 5.1\ntet\nBINARY\nDATASET UNSTRUCTURED_GRID\nPOINTS 4 float\n";
-        for(usize i = 0u; i < vtkBinHdr.size(); ++i) vtkBin.push_back(cast<u8>(vtkBinHdr[i]));
+        for(usize i = 0u; i < vtkBinHdr.size(); ++i)
+            vtkBin.push_back(cast<u8>(vtkBinHdr[i]));
         AppendBeF32Bytes(vtkBin, 0.0f); AppendBeF32Bytes(vtkBin, 0.0f); AppendBeF32Bytes(vtkBin, 0.0f);
         AppendBeF32Bytes(vtkBin, 1.0f); AppendBeF32Bytes(vtkBin, 0.0f); AppendBeF32Bytes(vtkBin, 0.0f);
         AppendBeF32Bytes(vtkBin, 0.0f); AppendBeF32Bytes(vtkBin, 1.0f); AppendBeF32Bytes(vtkBin, 0.0f);
         AppendBeF32Bytes(vtkBin, 0.0f); AppendBeF32Bytes(vtkBin, 0.0f); AppendBeF32Bytes(vtkBin, 1.0f);
         const StringView vtkCellsHdr = "\nCELLS 2 4\nOFFSETS vtktypeint32\n";
-        for(usize i = 0u; i < vtkCellsHdr.size(); ++i) vtkBin.push_back(cast<u8>(vtkCellsHdr[i]));
+        for(usize i = 0u; i < vtkCellsHdr.size(); ++i)
+            vtkBin.push_back(cast<u8>(vtkCellsHdr[i]));
         AppendBe32Bytes(vtkBin, 0u);
         AppendBe32Bytes(vtkBin, 4u);
         const StringView vtkConnHdr = "\nCONNECTIVITY vtktypeint32\n";
-        for(usize i = 0u; i < vtkConnHdr.size(); ++i) vtkBin.push_back(cast<u8>(vtkConnHdr[i]));
+        for(usize i = 0u; i < vtkConnHdr.size(); ++i)
+            vtkBin.push_back(cast<u8>(vtkConnHdr[i]));
         AppendBe32Bytes(vtkBin, 0u); AppendBe32Bytes(vtkBin, 1u); AppendBe32Bytes(vtkBin, 2u); AppendBe32Bytes(vtkBin, 3u);
         const StringView vtkTypesHdr = "\nCELL_TYPES 1\n";
-        for(usize i = 0u; i < vtkTypesHdr.size(); ++i) vtkBin.push_back(cast<u8>(vtkTypesHdr[i]));
+        for(usize i = 0u; i < vtkTypesHdr.size(); ++i)
+            vtkBin.push_back(cast<u8>(vtkTypesHdr[i]));
         AppendBe32Bytes(vtkBin, 10u);
         vtkBin.push_back(cast<u8>('\n'));
         ASSERT_TRUE(WriteBinaryFile(vtkBinPath, vtkBin));
@@ -392,7 +400,10 @@ void VerifyMeshSource_SurfaceAndTetFormats(){
         AppendBase64Encoded(appB64, Span<u8>(typePay.data(), typePay.size()));
 
         String vtuZlibXml;
-        AppendStrBytes(vtuZlibXml, "<VTKFile type=\"UnstructuredGrid\" version=\"1.0\" byte_order=\"LittleEndian\" header_type=\"UInt32\" compressor=\"vtkZLibDataCompressor\"><UnstructuredGrid><Piece NumberOfPoints=\"10\" NumberOfCells=\"1\"><Points><DataArray type=\"Float32\" NumberOfComponents=\"3\" format=\"appended\" offset=\"");
+        AppendStrBytes(
+            vtuZlibXml,
+            "<VTKFile type=\"UnstructuredGrid\" version=\"1.0\" byte_order=\"LittleEndian\" header_type=\"UInt32\" compressor=\"vtkZLibDataCompressor\"><UnstructuredGrid><Piece NumberOfPoints=\"10\" NumberOfCells=\"1\"><Points><DataArray type=\"Float32\" NumberOfComponents=\"3\" format=\"appended\" offset=\""
+        );
         AppendDecUsize(vtuZlibXml, offPts);
         AppendStrBytes(vtuZlibXml, "\"/></Points><Cells><DataArray type=\"Int32\" Name=\"connectivity\" format=\"appended\" offset=\"");
         AppendDecUsize(vtuZlibXml, offConn);
@@ -501,8 +512,7 @@ void VerifyMeshSource_GmshTextBlocks(){
     const Path root = cwd.value() / "__nwb_mesh_gmsh_blocks";
     ASSERT_TRUE(EnsureEmptyDirectory(root).has_value());
     const Path path = root / "cells.msh";
-    const StringView source =
-        "$MeshFormat\n4.1 0 8\n$EndMeshFormat\n$Nodes\n1 4 12 41\n3 1 0 4\n41\n12\n19\n28\n0 0 0\n1 0 0\n0 1 0\n0 0 1\n$EndNodes\n$Elements\n2 2 1 2\n2 1 2 1\n1 12 19 28\n3 2 4 1\n2 41 19 12 28\n$EndElements\n";
+    const StringView source = "$MeshFormat\n4.1 0 8\n$EndMeshFormat\n$Nodes\n1 4 12 41\n3 1 0 4\n41\n12\n19\n28\n0 0 0\n1 0 0\n0 1 0\n0 0 1\n$EndNodes\n$Elements\n2 2 1 2\n2 1 2 1\n1 12 19 28\n3 2 4 1\n2 41 19 12 28\n$EndElements\n";
     ASSERT_TRUE(WriteTextFile(path, source));
 
 

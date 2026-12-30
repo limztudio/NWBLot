@@ -26,12 +26,7 @@ StringView ResolveBackendLabel(const ExecutionBackendUsed backend){
     return "None";
 }
 
-b8 VerifyExpectedPhysicsBackend(
-    const StringView caseName,
-    const b8 useGpuDispatcher,
-    const PhysicsBackendMode backendMode,
-    const WorldStepStats stats
-){
+b8 VerifyExpectedPhysicsBackend(const StringView caseName, const b8 useGpuDispatcher, const PhysicsBackendMode backendMode, const WorldStepStats stats){
     if(stats.awakeBodyCount == 0u){
         error("PhysicsStressSmoke: case '{}' has 0 awake bodies", caseName);
         return false;
@@ -39,41 +34,21 @@ b8 VerifyExpectedPhysicsBackend(
 
     if(!useGpuDispatcher || backendMode == PhysicsBackendMode::CpuOnly){
         if(stats.backendUsed != ExecutionBackendUsed::Cpu || stats.gpuSolvedBodyCount != 0u){
-            error(
-                "PhysicsStressSmoke: case '{}' expected Cpu backend, got backend={} gpu_bodies={}"
-                , caseName
-                , cast<u32>(stats.backendUsed)
-                , stats.gpuSolvedBodyCount
-            );
+            error("PhysicsStressSmoke: case '{}' expected Cpu backend, got backend={} gpu_bodies={}", caseName, cast<u32>(stats.backendUsed), stats.gpuSolvedBodyCount);
             return false;
         }
         return true;
     }
 
     if(stats.backendUsed != ExecutionBackendUsed::Gpu || stats.gpuSolvedBodyCount == 0u){
-        error(
-            "PhysicsStressSmoke: case '{}' expected Gpu backend, got backend={} cpu_bodies={} gpu_bodies={}"
-            , caseName
-            , cast<u32>(stats.backendUsed)
-            , stats.cpuSolvedBodyCount
-            , stats.gpuSolvedBodyCount
-        );
+        error("PhysicsStressSmoke: case '{}' expected Gpu backend, got backend={} cpu_bodies={} gpu_bodies={}", caseName, cast<u32>(stats.backendUsed), stats.cpuSolvedBodyCount, stats.gpuSolvedBodyCount);
         return false;
     }
 
     return true;
 }
 
-b8 RunPhysicsStressCase(
-    const StringView caseName,
-    const u32 dynamicCount,
-    const u32 warmupSteps,
-    const u32 measureSteps,
-    const b8 useGpuDispatcher,
-    const PhysicsBackendMode backendMode,
-    const b8 enableCpuParallel,
-    mut PhysicsGpuDispatcher gpuDispatcher
-){
+b8 RunPhysicsStressCase(const StringView caseName, const u32 dynamicCount, const u32 warmupSteps, const u32 measureSteps, const b8 useGpuDispatcher, const PhysicsBackendMode backendMode, const b8 enableCpuParallel, mut PhysicsGpuDispatcher gpuDispatcher){
     if(measureSteps == 0u)
         return false;
 
@@ -166,12 +141,7 @@ b8 RunPhysicsStressCase(
     return true;
 }
 
-b8 RunPhysicsGpuParitySmoke(
-    mut GraphicsRuntime graphics,
-    mut PhysicsGpuDispatcher gpuDispatcher,
-    mut RuntimeContext context,
-    const SceneContextRef activeSubsystems
-){
+b8 RunPhysicsGpuParitySmoke(mut GraphicsRuntime graphics, mut PhysicsGpuDispatcher gpuDispatcher, mut RuntimeContext context, const SceneContextRef activeSubsystems){
     f32 hullY = 0.0f;
     if(!RunGpuParityCoreSubtest(gpuDispatcher, hullY))
         return false;
@@ -203,14 +173,7 @@ b8 RunPhysicsGpuParitySmoke(
     return true;
 }
 
-b8 RunPhysicsStressTier(
-    const u32 dynamicCount,
-    const u32 warmupSteps,
-    const u32 measureSteps,
-    const b8 includeSingleThread,
-    mut PhysicsGpuDispatcher gpuDispatcher,
-    mut u32 inOutCaseCount
-){
+b8 RunPhysicsStressTier(const u32 dynamicCount, const u32 warmupSteps, const u32 measureSteps, const b8 includeSingleThread, mut PhysicsGpuDispatcher gpuDispatcher, mut u32 inOutCaseCount){
     if(includeSingleThread){
         const String n1 = StringFormat("cpu_1t_{}", dynamicCount);
         if(!RunPhysicsStressCase(StringView(n1), dynamicCount, warmupSteps, measureSteps, false, PhysicsBackendMode::CpuOnly, false, gpuDispatcher))

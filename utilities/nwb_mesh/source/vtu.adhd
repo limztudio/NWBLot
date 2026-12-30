@@ -13,16 +13,26 @@
 
 
 SourceScalar VtuScalar(const StringView kind){
-    if(kind == "Float32") return SourceScalar::F32;
-    if(kind == "Float64") return SourceScalar::F64;
-    if(kind == "Int32") return SourceScalar::I32;
-    if(kind == "UInt32") return SourceScalar::U32;
-    if(kind == "Int64") return SourceScalar::I64;
-    if(kind == "UInt64") return SourceScalar::U64;
-    if(kind == "Int16") return SourceScalar::I16;
-    if(kind == "UInt16") return SourceScalar::U16;
-    if(kind == "Int8") return SourceScalar::I8;
-    if(kind == "UInt8") return SourceScalar::U8;
+    if(kind == "Float32")
+        return SourceScalar::F32;
+    if(kind == "Float64")
+        return SourceScalar::F64;
+    if(kind == "Int32")
+        return SourceScalar::I32;
+    if(kind == "UInt32")
+        return SourceScalar::U32;
+    if(kind == "Int64")
+        return SourceScalar::I64;
+    if(kind == "UInt64")
+        return SourceScalar::U64;
+    if(kind == "Int16")
+        return SourceScalar::I16;
+    if(kind == "UInt16")
+        return SourceScalar::U16;
+    if(kind == "Int8")
+        return SourceScalar::I8;
+    if(kind == "UInt8")
+        return SourceScalar::U8;
     return SourceScalar::Unknown;
 }
 

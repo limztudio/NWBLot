@@ -75,14 +75,7 @@ b8 ReserveAssetVolumePackManifest(const u64 plannedFileCount, AssetVolumePackMan
     return true;
 }
 
-b8 AppendPayloadBytesToManifest(
-    AssetVolumePackManifest& manifest,
-    const Name& virtualPath,
-    const Span<const u8> payloadBytes,
-    const u64 cookKeyHash,
-    const Core::Assets::CookEntrySourceLocation location,
-    const NameHash assetTypeHash
-){
+b8 AppendPayloadBytesToManifest(AssetVolumePackManifest& manifest, const Name& virtualPath, const Span<const u8> payloadBytes, const u64 cookKeyHash, const Core::Assets::CookEntrySourceLocation location, const NameHash assetTypeHash){
     if(!ValidateManifestVirtualPath(virtualPath))
         return false;
     if(!payloadBytes.empty() && payloadBytes.data() == nullptr){

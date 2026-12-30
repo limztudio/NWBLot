@@ -144,19 +144,12 @@ SpatialMat6 SpatialInertiaMatrix(const f32 mass, const VectorSingle comLocal, co
     const MatrixSingle cSkewT = Matrix3Transpose(cSkew);
     const MatrixSingle mC = Matrix3Scale(cSkew, mass);
     const MatrixSingle mCT = Matrix3Scale(cSkewT, mass);
-    const MatrixSingle rotPart = Matrix3Add(
-        Matrix3FromSymMat3(inertiaLocal),
-        Matrix3Scale(Matrix3Mul(cSkew, cSkewT), mass)
-    );
+    const MatrixSingle rotPart = Matrix3Add(Matrix3FromSymMat3(inertiaLocal), Matrix3Scale(Matrix3Mul(cSkew, cSkewT), mass));
     SpatialMat6 m;
     m.tl = Mat3FromMatrix3(rotPart);
     m.tr = Mat3FromMatrix3(mC);
     m.bl = Mat3FromMatrix3(mCT);
-    m.br = Mat3(
-        VectorSingle(mass, 0.0f, 0.0f, 0.0f),
-        VectorSingle(0.0f, mass, 0.0f, 0.0f),
-        VectorSingle(0.0f, 0.0f, mass, 0.0f)
-    );
+    m.br = Mat3(VectorSingle(mass, 0.0f, 0.0f, 0.0f), VectorSingle(0.0f, mass, 0.0f, 0.0f), VectorSingle(0.0f, 0.0f, mass, 0.0f));
     return m;
 }
 
@@ -177,19 +170,11 @@ MatrixSingle MulSkewLeft(const VectorSingle r, const MatrixSingle m){
     const VectorSingle r0 = m[0u];
     const VectorSingle r1 = m[1u];
     const VectorSingle r2 = m[2u];
-    return MatrixSingle(
-        r2 * r.y - r1 * r.z,
-        r0 * r.z - r2 * r.x,
-        r1 * r.x - r0 * r.y
-    );
+    return MatrixSingle(r2 * r.y - r1 * r.z, r0 * r.z - r2 * r.x, r1 * r.x - r0 * r.y);
 }
 
 MatrixSingle MulSkewRight(const MatrixSingle m, const VectorSingle r){
-    return MatrixSingle(
-        Cross(m[0u], r),
-        Cross(m[1u], r),
-        Cross(m[2u], r)
-    );
+    return MatrixSingle(Cross(m[0u], r), Cross(m[1u], r), Cross(m[2u], r));
 }
 
 SpatialMat6 SpatialTransformInertiaC2P(const VectorSingle relPos, const VectorSingle relRot, const SpatialMat6 iaChild){
@@ -309,11 +294,7 @@ b8 InvertArticulationDMatrix(const Array<f32, 9u> dMat, const u32 dofCount, mut 
         outDInv[4u] = a00 * invDet;
         return true;
     }
-    const MatrixSingle m(
-        VectorSingle(dMat[0u], dMat[1u], dMat[2u], 0.0f),
-        VectorSingle(dMat[3u], dMat[4u], dMat[5u], 0.0f),
-        VectorSingle(dMat[6u], dMat[7u], dMat[8u], 0.0f)
-    );
+    const MatrixSingle m(VectorSingle(dMat[0u], dMat[1u], dMat[2u], 0.0f), VectorSingle(dMat[3u], dMat[4u], dMat[5u], 0.0f), VectorSingle(dMat[6u], dMat[7u], dMat[8u], 0.0f));
     MatrixSingle invM = MatrixSingle();
     if(!TryInvertSymmetricMat3Simd(m, invM))
         return false;
@@ -361,15 +342,7 @@ VectorSingle ArticulationRotVecFromQuat(const VectorSingle qIn){
     return v * (ang / vLen);
 }
 
-void DecomposeSwingTwistAroundAxis(
-    const VectorSingle qIn,
-    const VectorSingle twistAxis,
-    const VectorSingle swingAxisY,
-    const VectorSingle swingAxisZ,
-    mut f32 outTwistAngle,
-    mut f32 outSwingY,
-    mut f32 outSwingZ
-){
+void DecomposeSwingTwistAroundAxis(const VectorSingle qIn, const VectorSingle twistAxis, const VectorSingle swingAxisY, const VectorSingle swingAxisZ, mut f32 outTwistAngle, mut f32 outSwingY, mut f32 outSwingZ){
     VectorSingle qSwing(0.0f, 0.0f, 0.0f, 1.0f);
     VectorSingle qTwist(0.0f, 0.0f, 0.0f, 1.0f);
     DecomposeSwingTwist(qIn, twistAxis, qSwing, qTwist);

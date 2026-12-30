@@ -36,6 +36,10 @@ static_assert(s_UnaddressableMeshBoundsCount * s_MeshletBoundsStride > u32.max);
 
 const StringView s_MeshSource = "mesh asset;\nasset.positions = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]];\nasset.normals = [[0, 0, 1]];\nasset.tangents = [[1, 0, 0, 1]];\nasset.uv0 = [[0, 0]];\nasset.colors = [[1, 1, 1, 1]];\nasset.vertex_refs = [[0, 0, 0, 0, 0], [1, 0, 0, 0, 0], [2, 0, 0, 0, 0], [3, 0, 0, 0, 0]];\nasset.indices = [[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]];\n";
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 Expected<Vector<u8>> CookMeshBinary(){
     MetascriptDocumentWorkspace workspace(s_SolidCaseMeshSolidCodecCook);
     if(!workspace.document.parse(s_MeshSource))
@@ -169,12 +173,7 @@ void VerifyMeshSolidCodec_AdjacentBoundsPreserveFloatBitsAndRejectATruncatedLast
     Vector<MeshletBounds> bounds;
     bounds.resize(2u);
     for(usize index = 0u; index < bounds.size(); ++index){
-        bounds[index].sphere = f32x4u(
-            bit_cast<f32>(words[index * 5u + 0u]),
-            bit_cast<f32>(words[index * 5u + 1u]),
-            bit_cast<f32>(words[index * 5u + 2u]),
-            bit_cast<f32>(words[index * 5u + 3u])
-        );
+        bounds[index].sphere = f32x4u(bit_cast<f32>(words[index * 5u + 0u]), bit_cast<f32>(words[index * 5u + 1u]), bit_cast<f32>(words[index * 5u + 2u]), bit_cast<f32>(words[index * 5u + 3u]));
         bounds[index].conePacked = words[index * 5u + 4u];
     }
 

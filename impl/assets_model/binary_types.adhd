@@ -93,11 +93,7 @@ class ModelSkinnedMeshObject{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-ModelHeaderBinary MakeModelHeaderBinary(
-    const u64 skeletonObjectCount,
-    const u64 staticMeshObjectCount,
-    const u64 skinnedMeshObjectCount
-){
+ModelHeaderBinary MakeModelHeaderBinary(const u64 skeletonObjectCount, const u64 staticMeshObjectCount, const u64 skinnedMeshObjectCount){
     ModelHeaderBinary header;
     header.skeletonObjectCount = skeletonObjectCount;
     header.staticMeshObjectCount = staticMeshObjectCount;

@@ -206,14 +206,7 @@ class ListLayoutPreparer{
                 return candidate.value();
             }
             if(height != frame.rowHeight){
-                const f64 offset = ComputeListExpandedScrollOffset(
-                    candidate.value().placement.contentClip.y,
-                    candidate.value().placement.viewport.y,
-                    candidate.value().placement.offset,
-                    candidate.value().placement.firstRow,
-                    frame.rowHeight,
-                    height
-                );
+                const f64 offset = ComputeListExpandedScrollOffset(candidate.value().placement.contentClip.y, candidate.value().placement.viewport.y, candidate.value().placement.offset, candidate.value().placement.firstRow, frame.rowHeight, height);
                 if(!scroll.setOffset(offset))
                     return MakeUnexpected(Failure());
                 frame.rowHeight = height;

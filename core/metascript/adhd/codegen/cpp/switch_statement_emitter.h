@@ -19,7 +19,9 @@ NWB_ADHD_BEGIN
 
 class SwitchStatementEmitter final{
 public:
-    explicit SwitchStatementEmitter(const SourceEmitter& emitter)noexcept : m_emitter(emitter){}
+    explicit SwitchStatementEmitter(const SourceEmitter& emitter)noexcept
+        : m_emitter(emitter)
+    {}
 
 
 public:

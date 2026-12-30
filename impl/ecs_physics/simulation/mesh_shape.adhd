@@ -178,13 +178,7 @@ f32 MeshTriCentroidAxis(const Aabb3D box, const usize axis){
     return (VectorGetByIndex(VectorSingle(box.lowerBound), cast<isize>(axis)) + VectorGetByIndex(VectorSingle(box.upperBound), cast<isize>(axis))) * 0.5f;
 }
 
-void PartitionMeshBvhMedian(
-    const Span<Aabb3D> triAabbs,
-    const usize beginIdx,
-    const usize endIdx,
-    const usize axis,
-    mut Vector<u32> triOrder
-){
+void PartitionMeshBvhMedian(const Span<Aabb3D> triAabbs, const usize beginIdx, const usize endIdx, const usize axis, mut Vector<u32> triOrder){
     const usize count = endIdx - beginIdx;
     if(count <= 2u)
         return;
@@ -239,15 +233,7 @@ f32 MeshBvhBoxHalfArea(const VectorSingle bMin, const VectorSingle bMax){
     return e.x * e.y + e.y * e.z + e.z * e.x;
 }
 
-u32 BuildAabbBvhRecursive(
-    const Span<Aabb3D> itemAabbs,
-    const usize maxLeafItems,
-    const usize beginIdx,
-    const usize endIdx,
-    const u32 depth,
-    mut Vector<MeshBvhNode> outNodes,
-    mut Vector<u32> itemOrder
-){
+u32 BuildAabbBvhRecursive(const Span<Aabb3D> itemAabbs, const usize maxLeafItems, const usize beginIdx, const usize endIdx, const u32 depth, mut Vector<MeshBvhNode> outNodes, mut Vector<u32> itemOrder){
     const u32 nodeIdx = cast<u32>(outNodes.size());
     outNodes.push_back(MeshBvhNode());
 
@@ -446,13 +432,7 @@ void WeldMeshVerticesByPosition(const Span<f32x4> vertices, mut Vector<u32> outW
     }
 }
 
-void AccumulateTriangleMeshEdgeAdjacency(
-    const usize triIdx,
-    const u32 v0,
-    const u32 v1,
-    const u32 v2,
-    mut HashMap<MeshEdgeKey, MeshEdgeAdjacency> ioEdgeMap
-){
+void AccumulateTriangleMeshEdgeAdjacency(const usize triIdx, const u32 v0, const u32 v1, const u32 v2, mut HashMap<MeshEdgeKey, MeshEdgeAdjacency> ioEdgeMap){
     Array<u32, 3u> vIds;
     vIds[0u] = v0;
     vIds[1u] = v1;
@@ -490,13 +470,7 @@ void AccumulateTriangleMeshEdgeAdjacency(
     }
 }
 
-void ComputeMeshInternalEdgeFlags(
-    const Vector<MeshTriangle> triangles,
-    const Vector<u32x4> weldedTriIndices,
-    const Span<f32x4> vertices,
-    mut Vector<u8> outEdgeFlags,
-    mut b8 outClosedMesh
-){
+void ComputeMeshInternalEdgeFlags(const Vector<MeshTriangle> triangles, const Vector<u32x4> weldedTriIndices, const Span<f32x4> vertices, mut Vector<u8> outEdgeFlags, mut b8 outClosedMesh){
     HashMap<MeshEdgeKey, MeshEdgeAdjacency> edgeMap;
     edgeMap.reserve(triangles.size() * 2u);
     for(usize ti = 0u; ti < triangles.size(); ++ti){
@@ -868,13 +842,7 @@ Expected<MeshShape> MakeMeshShapeWithMaterials(
     return Expected<MeshShape>(mesh);
 }
 
-b8 MeshShape::refitBvhWithCache(
-    const Span<f32x4> newVertices,
-    const u32 cacheGen,
-    mut MeshRefitNeighborCache cache,
-    mut Vector<u8> edgeFlagsScratch,
-    mut Vector<u8> sharpVertsScratch
-){
+b8 MeshShape::refitBvhWithCache(const Span<f32x4> newVertices, const u32 cacheGen, mut MeshRefitNeighborCache cache, mut Vector<u8> edgeFlagsScratch, mut Vector<u8> sharpVertsScratch){
     const u32 bvhCount = this.bvhNodeCount();
     const usize tCount = this.triangles.size();
     const usize extraFlagSlots = (tCount + 7u) >> 3u;
@@ -1035,15 +1003,7 @@ Expected<MeshShape> MakeMeshShape(const Span<f32x4> vertices, const Span<u32> in
     Vector<SurfaceMaterial> emptyMats;
     Vector<u16> emptyMatIdx;
     Vector<u32> emptyUserData;
-    return MakeMeshShapeWithMaterials(
-        vertices,
-        indices,
-        radius,
-        MeshSidedness::DoubleSided,
-        Span<SurfaceMaterial>(emptyMats),
-        Span<u16>(emptyMatIdx),
-        Span<u32>(emptyUserData)
-    );
+    return MakeMeshShapeWithMaterials(vertices, indices, radius, MeshSidedness::DoubleSided, Span<SurfaceMaterial>(emptyMats), Span<u16>(emptyMatIdx), Span<u32>(emptyUserData));
 }
 
 void ComputeMeshAabbValues(const MeshShape mesh, const VectorSingle xfPos, const VectorSingle xfRot, mut VectorSingle outMin, mut VectorSingle outMax){

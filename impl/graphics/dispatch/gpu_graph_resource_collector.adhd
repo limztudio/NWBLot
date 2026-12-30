@@ -37,20 +37,9 @@ class GpuGraphResourceUseEntry{
 
 type GpuGraphResourceUseIndex = HashMap<GpuGraphResourceKey, GpuGraphResourceUseInfo>;
 
-b8 MergeGpuGraphResourceUse(
-    const ResourceStates state,
-    const GpuTaskResourceAccess access,
-    const b8 allowUavSrvMerge,
-    mut GpuGraphResourceUseInfo useInfo
-){
+b8 MergeGpuGraphResourceUse(const ResourceStates state, const GpuTaskResourceAccess access, const b8 allowUavSrvMerge, mut GpuGraphResourceUseInfo useInfo){
     if(useInfo.requiredState != state){
-        if(
-            allowUavSrvMerge
-            && (
-                (useInfo.requiredState == ResourceStates::UnorderedAccess && state == ResourceStates::ShaderResource)
-                || (useInfo.requiredState == ResourceStates::ShaderResource && state == ResourceStates::UnorderedAccess)
-            )
-        )
+        if(allowUavSrvMerge && ((useInfo.requiredState == ResourceStates::UnorderedAccess && state == ResourceStates::ShaderResource) || (useInfo.requiredState == ResourceStates::ShaderResource && state == ResourceStates::UnorderedAccess)))
             useInfo.requiredState = ResourceStates::UnorderedAccess;
         else
             return false;
@@ -60,10 +49,7 @@ b8 MergeGpuGraphResourceUse(
     return true;
 }
 
-GpuTaskResourceUse MakeGpuGraphResourceUse(
-    const GpuGraphResourceId resource,
-    const GpuGraphResourceUseInfo useInfo
-){
+GpuTaskResourceUse MakeGpuGraphResourceUse(const GpuGraphResourceId resource, const GpuGraphResourceUseInfo useInfo){
     GpuTaskResourceUse use = GpuTaskResourceUse();
     use.resource = resource;
     use.requiredState = useInfo.requiredState;

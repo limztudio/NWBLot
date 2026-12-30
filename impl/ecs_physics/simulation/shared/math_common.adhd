@@ -214,12 +214,7 @@ void NwbPhysicsRotateSymMat3(const VectorSingle q, const VectorSingle loc0, cons
     outW1 = VectorSingle(Dot(lx1.xyz, c2.xyz), Dot(lx2.xyz, c2.xyz), 0.0f, 0.0f);
 }
 
-void NwbPhysicsInvertSymmetric3(
-    const VectorSingle a0,
-    const VectorSingle a1,
-    mut VectorSingle inv0,
-    mut VectorSingle inv1
-){
+void NwbPhysicsInvertSymmetric3(const VectorSingle a0, const VectorSingle a1, mut VectorSingle inv0, mut VectorSingle inv1){
     const VectorSingle r0 = VectorSingle(a0.x, a0.y, a0.z, 0.0f);
     const VectorSingle r1 = VectorSingle(a0.y, a0.w, a1.x, 0.0f);
     const VectorSingle r2 = VectorSingle(a0.z, a1.x, a1.y, 0.0f);
@@ -288,15 +283,7 @@ void NwbPhysicsInvertSymmetric3(
     inv1 = VectorSingle(0.0f);
 }
 
-void NwbPhysicsInvertSymmetric2(
-    const f32 k00,
-    const f32 k01,
-    const f32 k11,
-    const f32 detTol,
-    mut f32 outM00,
-    mut f32 outM01,
-    mut f32 outM11
-){
+void NwbPhysicsInvertSymmetric2(const f32 k00, const f32 k01, const f32 k11, const f32 detTol, mut f32 outM00, mut f32 outM01, mut f32 outM11){
     const f32 det = k00 * k11 - k01 * k01;
     if(IsFinite(det) && det > detTol){
         const f32 invDet = 1.0f / det;
@@ -314,14 +301,7 @@ void NwbPhysicsInvertSymmetric2(
         outM11 = 1.0f / k11;
 }
 
-void NwbPhysicsMakeSoftness(
-    const f32 hertz,
-    const f32 zeta,
-    const f32 h,
-    mut f32 outBiasRate,
-    mut f32 outMassScale,
-    mut f32 outImpulseScale
-){
+void NwbPhysicsMakeSoftness(const f32 hertz, const f32 zeta, const f32 h, mut f32 outBiasRate, mut f32 outMassScale, mut f32 outImpulseScale){
     if(hertz <= 0.0f){
         outBiasRate = 0.0f;
         outMassScale = 0.0f;
@@ -392,8 +372,7 @@ void NwbPhysicsCombineShapeMaterials(
 }
 
 b8 NwbPhysicsAabbOverlaps(const VectorSingle minA, const VectorSingle maxA, const VectorSingle minB, const VectorSingle maxB){
-    const VectorSingle ok = Step(VectorSingle(minA.xyz, 0.0f), VectorSingle(maxB.xyz, 0.0f))
-        * Step(VectorSingle(minB.xyz, 0.0f), VectorSingle(maxA.xyz, 0.0f));
+    const VectorSingle ok = Step(VectorSingle(minA.xyz, 0.0f), VectorSingle(maxB.xyz, 0.0f)) * Step(VectorSingle(minB.xyz, 0.0f), VectorSingle(maxA.xyz, 0.0f));
     return Dot(ok.xyz, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f).xyz) > 2.5f;
 }
 
@@ -413,16 +392,7 @@ VectorSingle NwbPhysicsSafeInvDir(const VectorSingle dir){
     return VectorSingle(inv.xyz, 0.0f);
 }
 
-b8 NwbPhysicsRayAabbSlab(
-    const VectorSingle origin,
-    const VectorSingle invDir,
-    const VectorSingle bMin,
-    const VectorSingle bMax,
-    const f32 minFrac,
-    const f32 maxFrac,
-    mut f32 outTEnter,
-    mut f32 outTExit
-){
+b8 NwbPhysicsRayAabbSlab(const VectorSingle origin, const VectorSingle invDir, const VectorSingle bMin, const VectorSingle bMax, const f32 minFrac, const f32 maxFrac, mut f32 outTEnter, mut f32 outTExit){
     const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
     const VectorSingle d3 = VectorSingle(invDir.xyz, 0.0f);
     const VectorSingle t0 = (VectorSingle(bMin.xyz, 0.0f) - o3) * d3;
@@ -434,15 +404,7 @@ b8 NwbPhysicsRayAabbSlab(
     return outTEnter <= outTExit;
 }
 
-void NwbPhysicsProjectAnisotropicFrictionBasisAndScales(
-    const VectorSingle unitNormal,
-    const VectorSingle frictionDir,
-    const VectorSingle anisoScales,
-    mut VectorSingle outT1,
-    mut VectorSingle outT2,
-    mut f32 outScale1,
-    mut f32 outScale2
-){
+void NwbPhysicsProjectAnisotropicFrictionBasisAndScales(const VectorSingle unitNormal, const VectorSingle frictionDir, const VectorSingle anisoScales, mut VectorSingle outT1, mut VectorSingle outT2, mut f32 outScale1, mut f32 outScale2){
     const VectorSingle n3 = VectorSingle(unitNormal.xyz, 0.0f);
     const VectorSingle dir = VectorSingle(frictionDir.xyz, 0.0f);
     const VectorSingle proj = VectorSingle((dir - n3 * Dot(dir.xyz, n3.xyz)).xyz, 0.0f);
@@ -486,16 +448,7 @@ f32 NwbPhysicsQuatAngle(const VectorSingle q0, const VectorSingle q1){
     return 2.0f * ACos(d);
 }
 
-void NwbPhysicsEvalSweepPose(
-    const VectorSingle c0,
-    const VectorSingle c1,
-    const VectorSingle q0,
-    const VectorSingle q1,
-    const VectorSingle localCenter,
-    const f32 t,
-    mut VectorSingle outOrigin,
-    mut VectorSingle outRot
-){
+void NwbPhysicsEvalSweepPose(const VectorSingle c0, const VectorSingle c1, const VectorSingle q0, const VectorSingle q1, const VectorSingle localCenter, const f32 t, mut VectorSingle outOrigin, mut VectorSingle outRot){
     const VectorSingle c0v = VectorSingle(c0.xyz, 0.0f);
     const VectorSingle c1v = VectorSingle(c1.xyz, 0.0f);
     const VectorSingle c = VectorSingle((c0v + (c1v - c0v) * t).xyz, 0.0f);

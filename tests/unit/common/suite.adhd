@@ -422,9 +422,7 @@ void VerifyCommonLoggingBoundaries_LoggerMacrosBehaveAsSingleStatements(){
     LoggerRegistrationGuard guard(logger);
 
     b8 elseBranchRan = false;
-    UnbracedIfElse(false, WriteEssentialLog(PlatformTextLiteral("unreachable")), lambda[mut elseBranchRan]() -> void{
-        elseBranchRan = true;
-    });
+    UnbracedIfElse(false, WriteEssentialLog(PlatformTextLiteral("unreachable")), lambda[mut elseBranchRan]() -> void{ elseBranchRan = true; });
 
     EXPECT_TRUE(elseBranchRan);
     EXPECT_EQ(logger.messageCount(), 0u);
@@ -525,22 +523,11 @@ void VerifyCommonLoggingBoundaries_GuardTeardownInsideEnqueueWaitsForOtherReader
         TestAtomic<b8> unregistrationReturnedWhilePeerActive(false);
         TestAtomic<u32> callbackCount(0u);
 
-        CallbackUnregisterLogger callbackLogger(
-            nestedGuard,
-            bothEnteredGate,
-            unregistrationStarted,
-            peerStillInCallback,
-            unregistrationReturnedWhilePeerActive,
-            callbackCount
-        );
+        CallbackUnregisterLogger callbackLogger(nestedGuard, bothEnteredGate, unregistrationStarted, peerStillInCallback, unregistrationReturnedWhilePeerActive, callbackCount);
         RegisterCallbackLogger(nestedGuard, callbackLogger);
 
-        JoiningThread selfUnregisterThread(lambda[]() -> void{
-            WriteErrorLog(PlatformTextLiteral("self-unregister"));
-        });
-        JoiningThread peerReaderThread(lambda[]() -> void{
-            WriteErrorLog(PlatformTextLiteral("peer-reader"));
-        });
+        JoiningThread selfUnregisterThread(lambda[]() -> void{ WriteErrorLog(PlatformTextLiteral("self-unregister")); });
+        JoiningThread peerReaderThread(lambda[]() -> void{ WriteErrorLog(PlatformTextLiteral("peer-reader")); });
 
         selfUnregisterThread.join();
         peerReaderThread.join();

@@ -42,13 +42,7 @@ b8 GbufferGraphTask::record(mut CommandList commands)const{
         if(csgResourcesReady && csgReceiverSurfaceDrawResourcesReady && !opaqueDrawItems.csgReceiverSurface.empty()){
             ViewportState csgIntervalViewportState;
             csgIntervalViewportState.addViewport(this.targets.depthOnlyFramebuffer.deref().getFramebufferInfo().getViewport()).addScissorRect(ToCoreRect(csgFrameData.workRegion.resolveRect(this.targets.width, this.targets.height)));
-            MaterialPassDrawContext csgReceiverSurfaceDrawContext(
-                commands,
-                csgIntervalViewportState,
-                this.frameBindings,
-                MaterialPipelinePass::CsgReceiverSurface,
-                this.csgReceiverComputeEmulationOutputStatesGraphOwned
-            );
+            MaterialPassDrawContext csgReceiverSurfaceDrawContext(commands, csgIntervalViewportState, this.frameBindings, MaterialPipelinePass::CsgReceiverSurface, this.csgReceiverComputeEmulationOutputStatesGraphOwned);
             csgReceiverSurfaceDrawContext.setFramebuffer(this.targets.depthOnlyFramebuffer).setCsgResources(this.csgResources);
 
             this.materialSystem.drawRecorder().renderMaterialPassDrawItems(csgReceiverSurfaceDrawContext, opaqueDrawItems.csgReceiverSurface);
@@ -89,13 +83,7 @@ b8 GbufferGraphTask::record(mut CommandList commands)const{
     commands.beginRenderPass(this.targets.framebuffer.deref(), renderPassParameters);
 
     if(deferredResourcesReady){
-        MaterialPassDrawContext opaqueDrawContext(
-            commands,
-            deferredViewportState,
-            this.frameBindings,
-            MaterialPipelinePass::Opaque,
-            this.regularComputeEmulationOutputStatesGraphOwned
-        );
+        MaterialPassDrawContext opaqueDrawContext(commands, deferredViewportState, this.frameBindings, MaterialPipelinePass::Opaque, this.regularComputeEmulationOutputStatesGraphOwned);
         opaqueDrawContext.setFramebuffer(this.targets.framebuffer);
         if(regularDrawResourcesReady && !regularDrawItemsForGbuffer.empty())
             this.materialSystem.drawRecorder().renderMaterialPassDrawItems(opaqueDrawContext, regularDrawItemsForGbuffer);

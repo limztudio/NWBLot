@@ -18,6 +18,10 @@ const Name s_FrameGraphNameEcsRenderMaterialDrawBuffers = "ecs_render/material_d
 const Name s_FrameGraphNameEcsRenderCsgIntervalTargets = "ecs_render/csg_interval_targets";
 const Name s_FrameGraphNameEcsRenderAvboitTargets = "ecs_render/avboit_targets";
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 u64 ComputeSceneLightingContentHash(const NwbSceneShadingBuffer shading, const Span<NwbSceneLight> lights){
     const u32 lightCount = cast<u32>(lights.size());
     usize seed = HashValue(lightCount);
@@ -52,12 +56,7 @@ b8 FrameSetupReady(const b8 meshViewSetupReady, const b8 sceneShadingSetupReady)
     return meshViewSetupReady && sceneShadingSetupReady;
 }
 
-MeshFrameHeapSlots MakeMeshFrameHeapSlots(
-    const GpuBuffer<NwbMeshInstanceData> instance,
-    const GpuRawBuffer materialTyped,
-    const GpuConstant<NwbMeshViewBuffer> view,
-    const GpuBuffer<NwbMeshGeneratedVertex> generatedVertex
-){
+MeshFrameHeapSlots MakeMeshFrameHeapSlots(const GpuBuffer<NwbMeshInstanceData> instance, const GpuRawBuffer materialTyped, const GpuConstant<NwbMeshViewBuffer> view, const GpuBuffer<NwbMeshGeneratedVertex> generatedVertex){
     MeshFrameHeapSlots slots;
     slots.instance = instance;
     slots.materialTyped = materialTyped;
@@ -88,11 +87,7 @@ NwbMeshDrawPushConstants ResolveShaderDrivenPushConstants(
     return pushConstants;
 }
 
-NwbAvboitDrawPushConstants ResolveTransparentDrawPushConstants(
-    const NwbMeshDrawPushConstants meshPushConstants,
-    const NwbAvboitPushHeader avboitPushConstants,
-    const u32 csgContextHeapSlot
-){
+NwbAvboitDrawPushConstants ResolveTransparentDrawPushConstants(const NwbMeshDrawPushConstants meshPushConstants, const NwbAvboitPushHeader avboitPushConstants, const u32 csgContextHeapSlot){
     NwbAvboitDrawPushConstants pushConstants;
     pushConstants.mesh = meshPushConstants;
     pushConstants.avboit = avboitPushConstants;
@@ -141,13 +136,7 @@ NwbSceneLight MakeSceneLightGpuData(
     return dst;
 }
 
-b8 CanAcceptMeshFrameBindingCapacities(
-    const b8 bindingValid,
-    const usize instanceBufferCapacity,
-    const usize materialTypedBufferCapacity,
-    const usize instanceCount,
-    const usize materialTypedByteCount
-){
+b8 CanAcceptMeshFrameBindingCapacities(const b8 bindingValid, const usize instanceBufferCapacity, const usize materialTypedBufferCapacity, const usize instanceCount, const usize materialTypedByteCount){
     if(materialTypedByteCount == 0u || (materialTypedByteCount & 3u) != 0u)
         return false;
     return bindingValid && instanceBufferCapacity >= instanceCount && materialTypedBufferCapacity >= materialTypedByteCount;
@@ -175,12 +164,7 @@ b8 IsValidCompletedRendererTaskTimingSample(
     const b8 queueMatches,
     const f64 durationSeconds
 ){
-    return feedbackActive
-        && published
-        && sampleScopeName == expectedScopeName
-        && sampleSourceFrameIndex == expectedSourceFrameIndex
-        && queueMatches
-        && IsValidRendererTaskTimingSampleDuration(durationSeconds);
+    return feedbackActive && published && sampleScopeName == expectedScopeName && sampleSourceFrameIndex == expectedSourceFrameIndex && queueMatches && IsValidRendererTaskTimingSampleDuration(durationSeconds);
 }
 
 StringView ResolveTelemetryPhysicalQueueClassLabel(const CommandQueue queueClass){

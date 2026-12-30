@@ -52,14 +52,7 @@ b8 OpenExistingVolume(mut VolumeStorage storage, const VolumeOptions options){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 MountVolume(
-    mut VolumeStorage storage,
-    const CompactString name,
-    const Path directory,
-    const VolumeOptions options,
-    const VolumeUsage usage,
-    const b8 createIfMissing
-){
+b8 MountVolume(mut VolumeStorage storage, const CompactString name, const Path directory, const VolumeOptions options, const VolumeUsage usage, const b8 createIfMissing){
     MountGuard guard(storage);
     storage.name = name;
     if(!ValidVolumeName(name.view()))

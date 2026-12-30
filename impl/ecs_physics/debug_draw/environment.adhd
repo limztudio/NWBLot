@@ -268,14 +268,7 @@ void AppendEcsFluidDebugLineItem<TSink : IPhysicsDebugLineSink>(
         AppendPhysicsDebugArrow(flowCenter, flowCenter + flowArrow, 0.12f, 0.05f, VectorSingle(0.35f, 0.92f, 0.98f, 0.95f), sink, budget);
 }
 
-void AppendEcsForceFieldDebugLineItem<TSink : IPhysicsDebugLineSink>(
-    const ForceField field,
-    const PhysicsDebugScreenProjector projector,
-    const b8 useProjector,
-    const VectorSingle fieldCol,
-    mut TSink sink,
-    mut PhysicsDebugPhaseBudget budget
-){
+void AppendEcsForceFieldDebugLineItem<TSink : IPhysicsDebugLineSink>(const ForceField field, const PhysicsDebugScreenProjector projector, const b8 useProjector, const VectorSingle fieldCol, mut TSink sink, mut PhysicsDebugPhaseBudget budget){
     if(!field.enabled)
         return;
     VectorSingle occOrigin = VectorSingle(field.originOrDirection);
@@ -320,11 +313,7 @@ void AppendEcsForceFieldDebugLineItem<TSink : IPhysicsDebugLineSink>(
                 AppendPhysicsDebugAabbEdges(VectorSingle(field.bounds.lowerBound), VectorSingle(field.bounds.upperBound), fieldCol, sink, budget);
         }
     }
-    if(
-        field.type == ForceFieldType::PointGravity
-        || field.type == ForceFieldType::RadialImpulse
-        || field.type == ForceFieldType::Attractor
-    ){
+    if(field.type == ForceFieldType::PointGravity || field.type == ForceFieldType::RadialImpulse || field.type == ForceFieldType::Attractor){
         const VectorSingle c = VectorSingle(field.originOrDirection);
         if(!field.useBounds)
             occOrigin = c;
@@ -483,13 +472,7 @@ void AppendEcsForceFieldDebugLineItem<TSink : IPhysicsDebugLineSink>(
     }
 }
 
-void WithDebugResolvedFluidVolume<Callback>(
-    const EntityID ent,
-    const FluidVolumeComponent fvc,
-    const Callback callback,
-    mut World ecsWorld,
-    mut PhysicsDebugDrawScratch scratch
-){
+void WithDebugResolvedFluidVolume<Callback>(const EntityID ent, const FluidVolumeComponent fvc, const Callback callback, mut World ecsWorld, mut PhysicsDebugDrawScratch scratch){
     EcsWorldPose pose;
     if(ResolveEcsSubsystemWorldPoseCached(ent, true, ecsWorld, scratch.worldPoseCache, pose)){
         mut EcsEnvFluidSlotCache slotCache = scratch.fluidSlotCache.try_emplace(ent, EcsEnvFluidSlotCache()).first.value();
@@ -502,13 +485,7 @@ void WithDebugResolvedFluidVolume<Callback>(
     }
 }
 
-void WithDebugResolvedForceField<Callback>(
-    const EntityID ent,
-    const ForceFieldComponent ffc,
-    const Callback callback,
-    mut World ecsWorld,
-    mut PhysicsDebugDrawScratch scratch
-){
+void WithDebugResolvedForceField<Callback>(const EntityID ent, const ForceFieldComponent ffc, const Callback callback, mut World ecsWorld, mut PhysicsDebugDrawScratch scratch){
     EcsWorldPose pose;
     if(ResolveEcsSubsystemWorldPoseCached(ent, true, ecsWorld, scratch.worldPoseCache, pose)){
         mut EcsEnvForceFieldSlotCache slotCache = scratch.forceFieldSlotCache.try_emplace(ent, EcsEnvForceFieldSlotCache()).first.value();

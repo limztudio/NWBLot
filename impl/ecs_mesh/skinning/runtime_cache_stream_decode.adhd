@@ -19,20 +19,9 @@ Expected<MeshletRefTotalCounts> TrySumRuntimeMeshletRefCounts(const Span<Meshlet
     return counts;
 }
 
-Expected<MeshletPositionStreamRef> TryDecodeSourceMeshletPositionRef(
-    const Span<u8> positionRefDeltas,
-    const MeshletDesc sourceMeshlet,
-    const usize meshletIndex,
-    const u32 localPositionIndex,
-    const usize positionCount,
-    const usize skinCount
-){
+Expected<MeshletPositionStreamRef> TryDecodeSourceMeshletPositionRef(const Span<u8> positionRefDeltas, const MeshletDesc sourceMeshlet, const usize meshletIndex, const u32 localPositionIndex, const usize positionCount, const usize skinCount){
     const Expected<MeshletPositionStreamRef> sourceRef = TryDecodeMeshletPositionRef(positionRefDeltas, sourceMeshlet, localPositionIndex, false);
-    if(
-        !sourceRef.has_value()
-        || !MeshletPositionRefInRange(sourceRef.value(), positionCount, skinCount, false)
-        || cast<usize>(sourceRef.value().position) >= skinCount
-    ){
+    if(!sourceRef.has_value() || !MeshletPositionRefInRange(sourceRef.value(), positionCount, skinCount, false) || cast<usize>(sourceRef.value().position) >= skinCount){
         error("MeshSkinningRuntimeCache: source meshlet {} position ref {} is invalid", meshletIndex, localPositionIndex);
         return MakeUnexpected(Failure());
     }
@@ -50,10 +39,7 @@ Expected<MeshletAttributeStreamRef> TryDecodeSourceMeshletAttributeRef(
     const usize colorCount
 ){
     const Expected<MeshletAttributeStreamRef> sourceRef = TryDecodeMeshletAttributeRef(attributeRefDeltas, sourceMeshlet, localAttributeIndex);
-    if(
-        !sourceRef.has_value()
-        || !MeshletAttributeRefInRange(sourceRef.value(), normalCount, tangentCount, uv0Count, colorCount)
-    ){
+    if(!sourceRef.has_value() || !MeshletAttributeRefInRange(sourceRef.value(), normalCount, tangentCount, uv0Count, colorCount)){
         error("MeshSkinningRuntimeCache: source meshlet {} attribute ref {} is invalid", meshletIndex, localAttributeIndex);
         return MakeUnexpected(Failure());
     }
@@ -121,14 +107,7 @@ b8 TryDecodeRuntimeZippedMeshletStreams(
         outMeshlets.push_back(runtimeMeshlet);
 
         for(u32 localPositionIndex = 0u; localPositionIndex < MeshletPositionCount(sourceMeshlet); ++localPositionIndex){
-            const Expected<MeshletPositionStreamRef> sourceRef = TryDecodeSourceMeshletPositionRef(
-                sourcePositionRefDeltas,
-                sourceMeshlet,
-                meshletIndex,
-                localPositionIndex,
-                sourcePositions.size(),
-                skinStreamCount
-            );
+            const Expected<MeshletPositionStreamRef> sourceRef = TryDecodeSourceMeshletPositionRef(sourcePositionRefDeltas, sourceMeshlet, meshletIndex, localPositionIndex, sourcePositions.size(), skinStreamCount);
             if(!sourceRef.has_value())
                 return false;
 
@@ -139,16 +118,7 @@ b8 TryDecodeRuntimeZippedMeshletStreams(
         }
 
         for(u32 localAttributeIndex = 0u; localAttributeIndex < MeshletAttributeCount(sourceMeshlet); ++localAttributeIndex){
-            const Expected<MeshletAttributeStreamRef> sourceRef = TryDecodeSourceMeshletAttributeRef(
-                sourceAttributeRefDeltas,
-                sourceMeshlet,
-                meshletIndex,
-                localAttributeIndex,
-                sourceNormals.size(),
-                sourceTangents.size(),
-                sourceUv0Count,
-                sourceColorCount
-            );
+            const Expected<MeshletAttributeStreamRef> sourceRef = TryDecodeSourceMeshletAttributeRef(sourceAttributeRefDeltas, sourceMeshlet, meshletIndex, localAttributeIndex, sourceNormals.size(), sourceTangents.size(), sourceUv0Count, sourceColorCount);
             if(!sourceRef.has_value())
                 return false;
 
@@ -179,13 +149,7 @@ Expected<NwbRuntimeMeshBounds> TryBuildRuntimeMeshLocalBounds(const Name sourceN
         minBounds = Min(minBounds, p);
         maxBounds = Max(maxBounds, p);
     }
-    if(
-        !IsFinite(minBounds.xyz)
-        || !IsFinite(maxBounds.xyz)
-        || minBounds.x > maxBounds.x
-        || minBounds.y > maxBounds.y
-        || minBounds.z > maxBounds.z
-    ){
+    if(!IsFinite(minBounds.xyz) || !IsFinite(maxBounds.xyz) || minBounds.x > maxBounds.x || minBounds.y > maxBounds.y || minBounds.z > maxBounds.z){
         error("MeshSkinningRuntimeCache: skinning source '{}' has invalid runtime bounds", sourceName.resolvedText());
         return MakeUnexpected(Failure());
     }

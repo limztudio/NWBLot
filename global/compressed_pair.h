@@ -73,12 +73,7 @@ struct ImplementationTypes{
     typedef typename CallTraits<first_type>::const_reference first_const_reference;
     typedef typename CallTraits<second_type>::const_reference second_const_reference;
 
-    static constexpr b8 s_NothrowDefaultConstruct =
-        IsNothrowConstructible_V<first_type>
-        && IsNothrowConstructible_V<second_type>
-        && IsNothrowDestructible_V<first_type>
-        && IsNothrowDestructible_V<second_type>
-    ;
+    static constexpr b8 s_NothrowDefaultConstruct = IsNothrowConstructible_V<first_type> && IsNothrowConstructible_V<second_type> && IsNothrowDestructible_V<first_type> && IsNothrowDestructible_V<second_type>;
     static constexpr b8 s_NothrowBothConstruct =
         IsNothrowConstructible_V<first_type, typename AddLValueReference<first_param_type>::type>
         && IsNothrowConstructible_V<second_type, typename AddLValueReference<second_param_type>::type>

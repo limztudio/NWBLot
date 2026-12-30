@@ -26,14 +26,7 @@ Path GraphicsRepoPath(){
     return Path(s_CookTestRepoRoot).lexicallyNormal();
 }
 
-b8 BuildGraphicsRootsWithShadersAndConfiguration(
-    const Path root,
-    const Path output,
-    const Span<Path> assetRoots,
-    const Span<Path> shaderSources,
-    const u32 workers,
-    const StringView configuration
-){
+b8 BuildGraphicsRootsWithShadersAndConfiguration(const Path root, const Path output, const Span<Path> assetRoots, const Span<Path> shaderSources, const u32 workers, const StringView configuration){
     CpuTaskScheduler scheduler(workers);
     AssetBuildOptions options(scheduler);
     const Path normal = root.lexicallyNormal();
@@ -108,14 +101,7 @@ b8 GatherBuiltGraphicsDirectory(const Path built, const Path output, const Strin
     return GatherAssets(options);
 }
 
-b8 CookGraphicsRootsWithShadersAndConfiguration(
-    const Path root,
-    const Path output,
-    const Span<Path> assetRoots,
-    const Span<Path> shaderSources,
-    const u32 workers,
-    const StringView configuration
-){
+b8 CookGraphicsRootsWithShadersAndConfiguration(const Path root, const Path output, const Span<Path> assetRoots, const Span<Path> shaderSources, const u32 workers, const StringView configuration){
     String builtDirName("built_");
     builtDirName.append(configuration);
     const Path built = root / StringView(builtDirName);

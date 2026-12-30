@@ -99,14 +99,25 @@ b8 ObserveStorageComparison<T>(const T lhs, const T rhs, const usize count, cons
     return true;
 }
 
-b8 ObserveMxcsrEquality<T, const usize Count>(const u32 bits, const usize exceptional, const usize mismatch, const b8 compareZero, mut EqualityObservation strict, mut EqualityObservation actual, mut EqualityObservation defaultContext, mut EqualityObservation actualDefault){
+b8 ObserveMxcsrEquality<T, const usize Count>(
+    const u32 bits,
+    const usize exceptional,
+    const usize mismatch,
+    const b8 compareZero,
+    mut EqualityObservation strict,
+    mut EqualityObservation actual,
+    mut EqualityObservation defaultContext,
+    mut EqualityObservation actualDefault
+){
     T lhs = ZeroStorage<T>();
     T rhs = ZeroStorage<T>();
     PrepareStoragePair<T>(lhs, rhs, Count, bits, exceptional, mismatch, compareZero);
-    return ObserveStorageComparison<T>(lhs, rhs, Count, true, true, strict)
+    return
+        ObserveStorageComparison<T>(lhs, rhs, Count, true, true, strict)
         && ObserveStorageComparison<T>(lhs, rhs, Count, false, true, actual)
         && ObserveStorageComparison<T>(lhs, rhs, Count, true, false, defaultContext)
-        && ObserveStorageComparison<T>(lhs, rhs, Count, false, false, actualDefault);
+        && ObserveStorageComparison<T>(lhs, rhs, Count, false, false, actualDefault)
+    ;
 }
 
 void BooleanFallback<const usize Count>(const usize flip, mut b8 initial, mut b8 flipped, mut b8 strictComparison, mut b8 restored){

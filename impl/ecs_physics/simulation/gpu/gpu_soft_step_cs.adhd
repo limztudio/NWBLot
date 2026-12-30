@@ -85,10 +85,7 @@ void SoftPredictKernel(
                 const f32 dispM = fl.boundsMaxDensity.w * vCap;
                 VectorSingle flForce = VectorSingle(0.0f);
                 VectorSingle flUnusedCob = VectorSingle(0.0f);
-                NwbPhysicsSubsysComputeFluidDragLiftForce(
-                    fl, mass, frac, 3.1415926535897932f * pRad * pRad * frac, dispM, invH, grav, 1.0f,
-                    flowVel, curVel, localSurfN, flForce, flUnusedCob
-                );
+                NwbPhysicsSubsysComputeFluidDragLiftForce(fl, mass, frac, 3.1415926535897932f * pRad * pRad * frac, dispM, invH, grav, 1.0f, flowVel, curVel, localSurfN, flForce, flUnusedCob);
                 totalF += flForce;
             }
         }
@@ -103,13 +100,7 @@ void SoftPredictKernel(
 }
 
 [gpu_kernel(s_GpuWorkgroupSize)]
-void SoftDistanceColorKernel(
-    mut GpuBuffer<f32x4> particles,
-    mut GpuBuffer<GpuPhysicsSoftConstraint> constraints,
-    const u32 constraintOffset,
-    const u32 resetLambdaFlag,
-    const f32 invDeltaTime
-){
+void SoftDistanceColorKernel(mut GpuBuffer<f32x4> particles, mut GpuBuffer<GpuPhysicsSoftConstraint> constraints, const u32 constraintOffset, const u32 resetLambdaFlag, const f32 invDeltaTime){
     const u32 tid = GpuIndex();
     const u32 idx = constraintOffset + tid;
     const f32 invDt2 = invDeltaTime * invDeltaTime;
@@ -150,14 +141,7 @@ void SoftDistanceColorKernel(
         particles[i1] = VectorSingle(x1.xyz, p1.w);
 }
 
-void NwbPhysicsRunSoftQuadColorConstraint(
-    mut GpuBuffer<f32x4> particles,
-    mut GpuBuffer<GpuPhysicsSoftConstraint> constraints,
-    const u32 constraintOffset,
-    const u32 resetLambdaFlag,
-    const f32 invDeltaTime,
-    const b8 isBending
-){
+void NwbPhysicsRunSoftQuadColorConstraint(mut GpuBuffer<f32x4> particles, mut GpuBuffer<GpuPhysicsSoftConstraint> constraints, const u32 constraintOffset, const u32 resetLambdaFlag, const f32 invDeltaTime, const b8 isBending){
     const u32 tid = GpuIndex();
     const u32 idx = constraintOffset + tid;
     const f32 invDt2 = invDeltaTime * invDeltaTime;
@@ -205,24 +189,12 @@ void NwbPhysicsRunSoftQuadColorConstraint(
 }
 
 [gpu_kernel(s_GpuWorkgroupSize)]
-void SoftVolumeColorKernel(
-    mut GpuBuffer<f32x4> particles,
-    mut GpuBuffer<GpuPhysicsSoftConstraint> constraints,
-    const u32 constraintOffset,
-    const u32 resetLambdaFlag,
-    const f32 invDeltaTime
-){
+void SoftVolumeColorKernel(mut GpuBuffer<f32x4> particles, mut GpuBuffer<GpuPhysicsSoftConstraint> constraints, const u32 constraintOffset, const u32 resetLambdaFlag, const f32 invDeltaTime){
     NwbPhysicsRunSoftQuadColorConstraint(particles, constraints, constraintOffset, resetLambdaFlag, invDeltaTime, false);
 }
 
 [gpu_kernel(s_GpuWorkgroupSize)]
-void SoftBendingColorKernel(
-    mut GpuBuffer<f32x4> particles,
-    mut GpuBuffer<GpuPhysicsSoftConstraint> constraints,
-    const u32 constraintOffset,
-    const u32 resetLambdaFlag,
-    const f32 invDeltaTime
-){
+void SoftBendingColorKernel(mut GpuBuffer<f32x4> particles, mut GpuBuffer<GpuPhysicsSoftConstraint> constraints, const u32 constraintOffset, const u32 resetLambdaFlag, const f32 invDeltaTime){
     NwbPhysicsRunSoftQuadColorConstraint(particles, constraints, constraintOffset, resetLambdaFlag, invDeltaTime, true);
 }
 
@@ -281,12 +253,7 @@ void SoftAeroDragKernel(
 }
 
 [gpu_kernel(s_GpuWorkgroupSize)]
-void SoftVelUpdateKernel(
-    const GpuBuffer<f32x4> particles,
-    const u32 clearExtForceFlag,
-    const f32 invDeltaTime,
-    mut GpuBuffer<GpuPhysicsSoftParticleState> states
-){
+void SoftVelUpdateKernel(const GpuBuffer<f32x4> particles, const u32 clearExtForceFlag, const f32 invDeltaTime, mut GpuBuffer<GpuPhysicsSoftParticleState> states){
     const u32 tid = GpuIndex();
     const VectorSingle posInvMass = particles[tid];
     GpuPhysicsSoftParticleState st = states[tid];
@@ -302,13 +269,7 @@ void SoftVelUpdateKernel(
 }
 
 [gpu_kernel(s_GpuWorkgroupSize)]
-void SoftGoalsKernel(
-    mut GpuBuffer<f32x4> particles,
-    mut GpuBuffer<GpuPhysicsSoftParticleState> states,
-    const GpuBuffer<GpuPhysicsSoftGoal> goals,
-    const u32 particleCount,
-    const f32 deltaTime
-){
+void SoftGoalsKernel(mut GpuBuffer<f32x4> particles, mut GpuBuffer<GpuPhysicsSoftParticleState> states, const GpuBuffer<GpuPhysicsSoftGoal> goals, const u32 particleCount, const f32 deltaTime){
     const u32 tid = GpuIndex();
     const GpuPhysicsSoftGoal goal = goals[tid];
     const VectorSingle gTargetStiff = goal.targetPositionStiffness;
@@ -330,13 +291,7 @@ void SoftGoalsKernel(
 }
 
 [gpu_kernel(s_GpuWorkgroupSize)]
-void SoftTethersKernel(
-    mut GpuBuffer<f32x4> particles,
-    mut GpuBuffer<GpuPhysicsSoftConstraint> constraints,
-    const u32 constraintOffset,
-    const u32 resetLambdaFlag,
-    const f32 invDeltaTime
-){
+void SoftTethersKernel(mut GpuBuffer<f32x4> particles, mut GpuBuffer<GpuPhysicsSoftConstraint> constraints, const u32 constraintOffset, const u32 resetLambdaFlag, const f32 invDeltaTime){
     const u32 tid = GpuIndex();
     const u32 idx = constraintOffset + tid;
     const f32 invDt2 = invDeltaTime * invDeltaTime;

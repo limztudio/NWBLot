@@ -40,11 +40,7 @@ class PhysicsStressSubsystem : ISubsystem{
             return false;
         }
 
-        [essential] info(
-            "PhysicsStressSmoke: device='{}' cpu_workers={}"
-            , rt.graphics.getRendererString()
-            , rt.cpuTasks.workerThreadCount()
-        );
+        [essential] info("PhysicsStressSmoke: device='{}' cpu_workers={}", rt.graphics.getRendererString(), rt.cpuTasks.workerThreadCount());
 
         this.m_unfocusedPass = MakeUnique<TimingProbeUnfocusedPass>(rt.graphics);
         if(!this.m_unfocusedPass.valid())

@@ -26,9 +26,15 @@ b8 SimdConstructorEmitter::tryEmitLaneOperation(const b8 isDouble, const b8 isIn
             MStringView registerType;
             MStringView loadFunction;
             u32 sourceLanes = 4u;
-            if(!column[lane] || !SimdExpressionAnalysis::TryMatchSingleLaneAccess(column[lane], source, sourceLane) || !source || sourceLane != lane
+            if(
+                !column[lane]
+                || !SimdExpressionAnalysis::TryMatchSingleLaneAccess(column[lane], source, sourceLane)
+                || !source
+                || sourceLane != lane
                 || !SimdVectorSourceAnalysis::TryGetFloatVectorSourceInfo(*source, isDouble, registerType, loadFunction, sourceLanes)
-                || lane >= sourceLanes || (outSource && !SimdExpressionAnalysis::AreSamePureSimdExpr(*outSource, *source)))
+                || lane >= sourceLanes
+                || (outSource && !SimdExpressionAnalysis::AreSamePureSimdExpr(*outSource, *source))
+            )
                 return false;
             outSource = source;
         }

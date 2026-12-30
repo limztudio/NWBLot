@@ -35,9 +35,14 @@ Expected<AudioMusicCookEntry> ParseAudioMusicMetadata(const Name virtualPath, co
     AudioMusicCookEntry entry;
     if(!AssignCookEntryVirtualPath(virtualPath, file, s_AudioMusicDiagnostic, entry) || !CheckMetadataAssetMap(file, value, s_AudioMusicDiagnostic))
         return MakeUnexpected(Failure());
-    if(!ValidateMetadataAssetFields(file, value, s_AudioMusicDiagnostic, lambda[](const StringView key) -> b8{
-        return key == "bpm" || key == "beats_per_bar" || key == "beat_unit" || key == "intro_bars" || key == "layers" || key == "bus" || key == "priority" || key == "streaming";
-    }))
+    if(!ValidateMetadataAssetFields(
+        file,
+        value,
+        s_AudioMusicDiagnostic,
+        lambda[](const StringView key) -> b8{
+            return key == "bpm" || key == "beats_per_bar" || key == "beat_unit" || key == "intro_bars" || key == "layers" || key == "bus" || key == "priority" || key == "streaming";
+        }
+    ))
         return MakeUnexpected(Failure());
 
     const auto bpm = ReadMetadataFiniteF32Field(file, value, s_AudioMusicDiagnostic, "bpm", true);
@@ -74,9 +79,7 @@ Expected<AudioMusicCookEntry> ParseAudioMusicMetadata(const Name virtualPath, co
     for(const MetascriptValue item : layers.value()){
         if(!CheckMetadataAssetMap(file, item, s_AudioMusicDiagnostic))
             return MakeUnexpected(Failure());
-        if(!ValidateMetadataAssetFields(file, item, s_AudioMusicDiagnostic, lambda[](const StringView key) -> b8{
-            return key == "intro" || key == "loop" || key == "outro" || key == "low_gain" || key == "high_gain";
-        }))
+        if(!ValidateMetadataAssetFields(file, item, s_AudioMusicDiagnostic, lambda[](const StringView key) -> b8{ return key == "intro" || key == "loop" || key == "outro" || key == "low_gain" || key == "high_gain"; }))
             return MakeUnexpected(Failure());
         AudioMusicLayer layer;
         if(

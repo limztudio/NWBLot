@@ -83,23 +83,12 @@ class GpuGraphGraphicsPass : GpuGraphPassBase, IGpuGraphicsSpecializationTarget{
     private GpuGraphContextHooks<GpuGraphicsCommandContext> m_hooks;
     private GpuGraphicsPassStateConfig m_stateConfig;
 
-    public GpuGraphGraphicsPass(
-        const GpuTaskDesc desc,
-        mut GpuTaskGraph graph,
-        mut GraphicsRuntime graphics,
-        mut GpuGraphicsPipelineCache pipelineCache
-    ){
+    public GpuGraphGraphicsPass(const GpuTaskDesc desc, mut GpuTaskGraph graph, mut GraphicsRuntime graphics, mut GpuGraphicsPipelineCache pipelineCache){
         this.initPassBase(graph, graphics, pipelineCache, desc, Span<GpuTaskResourceUse>(), GpuQueueCapability::Graphics, false);
         this.m_pipelineCache = Optional<mut GpuGraphicsPipelineCache>(pipelineCache);
     }
 
-    public GpuGraphGraphicsPass(
-        const GpuTaskDesc desc,
-        const Span<GpuTaskResourceUse> extraUses,
-        mut GpuTaskGraph graph,
-        mut GraphicsRuntime graphics,
-        mut GpuGraphicsPipelineCache pipelineCache
-    ){
+    public GpuGraphGraphicsPass(const GpuTaskDesc desc, const Span<GpuTaskResourceUse> extraUses, mut GpuTaskGraph graph, mut GraphicsRuntime graphics, mut GpuGraphicsPipelineCache pipelineCache){
         this.initPassBase(graph, graphics, pipelineCache, desc, extraUses, GpuQueueCapability::Graphics, false);
         this.m_pipelineCache = Optional<mut GpuGraphicsPipelineCache>(pipelineCache);
     }
@@ -152,10 +141,7 @@ class GpuGraphGraphicsPass : GpuGraphPassBase, IGpuGraphicsSpecializationTarget{
         this.m_stateConfig.meshletLoadOptions.reset();
     }
 
-    public void restoreGraphicsLoadOptionsOpt(
-        const Optional<GpuGraphicsShaderLoadOptions> previousGraphics,
-        const Optional<GpuMeshletShaderLoadOptions> previousMeshlet
-    )override{
+    public void restoreGraphicsLoadOptionsOpt(const Optional<GpuGraphicsShaderLoadOptions> previousGraphics, const Optional<GpuMeshletShaderLoadOptions> previousMeshlet)override{
         this.m_stateConfig.graphicsLoadOptions = previousGraphics;
         this.m_stateConfig.meshletLoadOptions = previousMeshlet;
     }
@@ -169,8 +155,7 @@ class GpuGraphGraphicsPass : GpuGraphPassBase, IGpuGraphicsSpecializationTarget{
         GpuMeshletShaderLoadOptions nextMeshlet;
         if(previousMeshlet.has_value())
             nextMeshlet = previousMeshlet.value();
-        if(!ApplySpecializationsToGraphicsLoadOptions(nextGraphics, entries)
-            || !ApplySpecializationsToMeshletLoadOptions(nextMeshlet, entries)){
+        if(!ApplySpecializationsToGraphicsLoadOptions(nextGraphics, entries) || !ApplySpecializationsToMeshletLoadOptions(nextMeshlet, entries)){
             error("GpuGraphGraphicsPass: setSpecializations failed");
             this.markSpecializationConfigFailed();
         }
@@ -209,18 +194,10 @@ class GpuGraphGraphicsPass : GpuGraphPassBase, IGpuGraphicsSpecializationTarget{
     }
 
     public Expected<GpuTaskId> submitCpuCompletedBarrier(){
-        return this.submitCpuCompletedBarrierWith<GpuGraphicsPipelineCache, GpuGraphicsCommandContext>(
-            this.m_pipelineCache.value(),
-            this.m_hooks,
-            MakeGpuGraphicsGraphContextRunner()
-        );
+        return this.submitCpuCompletedBarrierWith<GpuGraphicsPipelineCache, GpuGraphicsCommandContext>(this.m_pipelineCache.value(), this.m_hooks, MakeGpuGraphicsGraphContextRunner());
     }
 
-    public Expected<GpuTaskId> submit<const usize N, LaunchFnT>(
-        const GpuResourceBindings<N> bindings,
-        const StringView variantName,
-        const LaunchFnT launchFn
-    ){
+    public Expected<GpuTaskId> submit<const usize N, LaunchFnT>(const GpuResourceBindings<N> bindings, const StringView variantName, const LaunchFnT launchFn){
         const GpuGraphicsPassStateConfig stateConfig = this.m_stateConfig;
         return this.submitWithBindings(
             this.m_pipelineCache.value(),
@@ -234,12 +211,7 @@ class GpuGraphGraphicsPass : GpuGraphPassBase, IGpuGraphicsSpecializationTarget{
             });
     }
 
-    public Expected<GpuTaskId> submitWithIndirect<const usize N, IndirectT, LaunchFnT>(
-        const GpuResourceBindings<N> bindings,
-        const IndirectT indirectBuf,
-        const StringView variantName,
-        const LaunchFnT launchFn
-    ){
+    public Expected<GpuTaskId> submitWithIndirect<const usize N, IndirectT, LaunchFnT>(const GpuResourceBindings<N> bindings, const IndirectT indirectBuf, const StringView variantName, const LaunchFnT launchFn){
         const GpuGraphicsPassStateConfig stateConfig = this.m_stateConfig;
         return this.submitWithIndirectBindings(
             this.m_pipelineCache.value(),
@@ -266,10 +238,7 @@ class GpuGraphGraphicsPass : GpuGraphPassBase, IGpuGraphicsSpecializationTarget{
             });
     }
 
-    public Expected<GpuTaskId> submitBatch<const usize N, BodyFnT>(
-        const GpuResourceBindings<N> bindings,
-        const BodyFnT bodyFn
-    ){
+    public Expected<GpuTaskId> submitBatch<const usize N, BodyFnT>(const GpuResourceBindings<N> bindings, const BodyFnT bodyFn){
         const GpuGraphicsPassStateConfig stateConfig = this.m_stateConfig;
         return this.submitBatchWithBindings(
             this.m_pipelineCache.value(),
@@ -293,23 +262,12 @@ class GpuGraphRayTracingPass : GpuGraphPassBase, IGpuRayTracingSpecializationTar
     private Optional<u64> m_stateKey;
     private Optional<GpuRayTracingShaderLoadOptions> m_rayTracingLoadOptions;
 
-    public GpuGraphRayTracingPass(
-        const GpuTaskDesc desc,
-        mut GpuTaskGraph graph,
-        mut GraphicsRuntime graphics,
-        mut GpuRayTracingPipelineCache pipelineCache
-    ){
+    public GpuGraphRayTracingPass(const GpuTaskDesc desc, mut GpuTaskGraph graph, mut GraphicsRuntime graphics, mut GpuRayTracingPipelineCache pipelineCache){
         this.initPassBase(graph, graphics, pipelineCache, desc, Span<GpuTaskResourceUse>(), GpuQueueCapability::Compute, false);
         this.m_pipelineCache = Optional<mut GpuRayTracingPipelineCache>(pipelineCache);
     }
 
-    public GpuGraphRayTracingPass(
-        const GpuTaskDesc desc,
-        const Span<GpuTaskResourceUse> extraUses,
-        mut GpuTaskGraph graph,
-        mut GraphicsRuntime graphics,
-        mut GpuRayTracingPipelineCache pipelineCache
-    ){
+    public GpuGraphRayTracingPass(const GpuTaskDesc desc, const Span<GpuTaskResourceUse> extraUses, mut GpuTaskGraph graph, mut GraphicsRuntime graphics, mut GpuRayTracingPipelineCache pipelineCache){
         this.initPassBase(graph, graphics, pipelineCache, desc, extraUses, GpuQueueCapability::Compute, false);
         this.m_pipelineCache = Optional<mut GpuRayTracingPipelineCache>(pipelineCache);
     }
@@ -380,18 +338,10 @@ class GpuGraphRayTracingPass : GpuGraphPassBase, IGpuRayTracingSpecializationTar
     }
 
     public Expected<GpuTaskId> submitCpuCompletedBarrier(){
-        return this.submitCpuCompletedBarrierWith<GpuRayTracingPipelineCache, GpuRayTracingCommandContext>(
-            this.m_pipelineCache.value(),
-            this.m_hooks,
-            MakeGpuRayTracingGraphContextRunner()
-        );
+        return this.submitCpuCompletedBarrierWith<GpuRayTracingPipelineCache, GpuRayTracingCommandContext>(this.m_pipelineCache.value(), this.m_hooks, MakeGpuRayTracingGraphContextRunner());
     }
 
-    public Expected<GpuTaskId> submit<const usize N, LaunchFnT>(
-        const GpuResourceBindings<N> bindings,
-        const StringView variantName,
-        const LaunchFnT launchFn
-    ){
+    public Expected<GpuTaskId> submit<const usize N, LaunchFnT>(const GpuResourceBindings<N> bindings, const StringView variantName, const LaunchFnT launchFn){
         const Optional<u64> stateKey = this.m_stateKey;
         const Optional<GpuRayTracingShaderLoadOptions> loadOptions = this.m_rayTracingLoadOptions;
         return this.submitWithBindings(
@@ -413,12 +363,7 @@ class GpuGraphRayTracingPass : GpuGraphPassBase, IGpuRayTracingSpecializationTar
             });
     }
 
-    public Expected<GpuTaskId> submitWithIndirect<const usize N, IndirectT, LaunchFnT>(
-        const GpuResourceBindings<N> bindings,
-        const IndirectT indirectBuf,
-        const StringView variantName,
-        const LaunchFnT launchFn
-    ){
+    public Expected<GpuTaskId> submitWithIndirect<const usize N, IndirectT, LaunchFnT>(const GpuResourceBindings<N> bindings, const IndirectT indirectBuf, const StringView variantName, const LaunchFnT launchFn){
         const Optional<u64> stateKey = this.m_stateKey;
         const Optional<GpuRayTracingShaderLoadOptions> loadOptions = this.m_rayTracingLoadOptions;
         return this.submitWithIndirectBindings(
@@ -461,10 +406,7 @@ class GpuGraphRayTracingPass : GpuGraphPassBase, IGpuRayTracingSpecializationTar
             });
     }
 
-    public Expected<GpuTaskId> submitBatch<const usize N, BodyFnT>(
-        const GpuResourceBindings<N> bindings,
-        const BodyFnT bodyFn
-    ){
+    public Expected<GpuTaskId> submitBatch<const usize N, BodyFnT>(const GpuResourceBindings<N> bindings, const BodyFnT bodyFn){
         const Optional<u64> stateKey = this.m_stateKey;
         const Optional<GpuRayTracingShaderLoadOptions> loadOptions = this.m_rayTracingLoadOptions;
         return this.submitBatchWithBindings(

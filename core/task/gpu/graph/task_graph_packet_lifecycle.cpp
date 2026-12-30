@@ -150,13 +150,7 @@ Expected<GpuCompiledPacketView> GpuTaskGraph::ResolveLeasedPacketView(const GpuC
     return *packetView;
 }
 
-Expected<GpuCompiledPacketView> GpuTaskGraph::ResolveAttemptPacketView(
-    const GpuCompiledGraph& compiledGraph,
-    const GpuCompiledGraph::ReadView& planAccess,
-    const GpuSubmissionPacketId packet,
-    const u64 recordingAttemptGeneration,
-    const b8 leaseValid
-)noexcept{
+Expected<GpuCompiledPacketView> GpuTaskGraph::ResolveAttemptPacketView(const GpuCompiledGraph& compiledGraph, const GpuCompiledGraph::ReadView& planAccess, const GpuSubmissionPacketId packet, const u64 recordingAttemptGeneration, const b8 leaseValid)noexcept{
     const auto packetView = ResolvePacketView(compiledGraph, planAccess, packet);
     if(!packetView || recordingAttemptGeneration == 0u || leaseValid)
         return MakeUnexpected(Failure{});
@@ -323,9 +317,7 @@ b8 GpuTaskGraph::beginPacketRecordingBatch(
         return false;
 
     for(usize packetIndex = 0u; packetIndex < packets.size(); ++packetIndex){
-        const b8 valid = validatePacketTasksWithinLock(planAccess, packets[packetIndex], [&](const GpuTaskNode& task)noexcept{
-            return task.lifecycleState() == TaskLifecycleState::Declared && task.lifecycleAttemptGeneration == recordingAttemptGeneration;
-        });
+        const b8 valid = validatePacketTasksWithinLock(planAccess, packets[packetIndex], [&](const GpuTaskNode& task)noexcept{ return task.lifecycleState() == TaskLifecycleState::Declared && task.lifecycleAttemptGeneration == recordingAttemptGeneration; });
         if(!valid)
             return false;
     }
@@ -363,12 +355,7 @@ b8 GpuTaskGraph::completePacketRecording(const GpuCompiledGraph& compiledGraph, 
     return completePacketRecordingBatch(compiledGraph, planAccess, Span<const GpuSubmissionPacketId>(&packet, 1u), &leasePtr);
 }
 
-b8 GpuTaskGraph::completePacketRecordingBatch(
-    const GpuCompiledGraph& compiledGraph,
-    const GpuCompiledGraph::ReadView& planAccess,
-    const Span<const GpuSubmissionPacketId> packets,
-    GpuPacketRecordingLease* const* const leases
-)const noexcept{
+b8 GpuTaskGraph::completePacketRecordingBatch(const GpuCompiledGraph& compiledGraph, const GpuCompiledGraph::ReadView& planAccess, const Span<const GpuSubmissionPacketId> packets, GpuPacketRecordingLease* const* const leases)const noexcept{
     if(!planAccess.validFor(compiledGraph) || packets.empty() || !leases)
         return false;
 
@@ -418,12 +405,7 @@ b8 GpuTaskGraph::completePacketRecordingBatch(
     return true;
 }
 
-void GpuTaskGraph::rollbackUnstartedPacketRecordingBatch(
-    const GpuCompiledGraph& compiledGraph,
-    const GpuCompiledGraph::ReadView& planAccess,
-    const Span<const GpuSubmissionPacketId> packets,
-    GpuPacketRecordingLease* const* const leases
-)const noexcept{
+void GpuTaskGraph::rollbackUnstartedPacketRecordingBatch(const GpuCompiledGraph& compiledGraph, const GpuCompiledGraph::ReadView& planAccess, const Span<const GpuSubmissionPacketId> packets, GpuPacketRecordingLease* const* const leases)const noexcept{
     if(!planAccess.validFor(compiledGraph) || packets.empty() || !leases)
         return;
 
@@ -435,10 +417,7 @@ void GpuTaskGraph::rollbackUnstartedPacketRecordingBatch(
         if(!leasePtr || !leasePtr->valid())
             continue;
         const GpuSubmissionPacketId packet = packets[packetIndex];
-        const b8 leaseMatches = leasePtr->m_packet == packet
-            && leasePtr->m_planGeneration == planGeneration
-            && matchesPacketAttemptWithinLock(compiledGraph, planGeneration, leasePtr->m_recordingAttemptGeneration)
-        ;
+        const b8 leaseMatches = leasePtr->m_packet == packet && leasePtr->m_planGeneration == planGeneration && matchesPacketAttemptWithinLock(compiledGraph, planGeneration, leasePtr->m_recordingAttemptGeneration);
         FOUNDATION_FATAL_ASSERT_MSG(leaseMatches, "unstarted packet recording rollback must retain its exact lease");
         const GpuCompiledPacketView packetView = planAccess.packetWithTasks(packet);
         FOUNDATION_FATAL_ASSERT_MSG(packetView.valid(), "unstarted packet recording rollback must retain its compiled packet");
@@ -498,7 +477,12 @@ b8 GpuTaskGraph::completePacketRecordingAbort(const GpuCompiledGraph& compiledGr
                 return false;
             const GpuTaskNode& task = m_tasks[tasks[taskIndex].index];
             const u16 lifecycleWord = task.loadLifecycleWord();
-            if(GpuTaskNode::DecodeLifecycleState(lifecycleWord) != TaskLifecycleState::Recording || task.lifecycleAttemptGeneration != abort.m_recordingAttemptGeneration || task.recordingClaimGeneration != abort.m_claimGeneration || GpuTaskNode::DecodeRecordThunkInProgress(lifecycleWord))
+            if(
+                GpuTaskNode::DecodeLifecycleState(lifecycleWord) != TaskLifecycleState::Recording
+                || task.lifecycleAttemptGeneration != abort.m_recordingAttemptGeneration
+                || task.recordingClaimGeneration != abort.m_claimGeneration
+                || GpuTaskNode::DecodeRecordThunkInProgress(lifecycleWord)
+            )
                 return false;
         }
         notification.activateWithinLock();

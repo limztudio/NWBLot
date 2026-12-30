@@ -83,6 +83,10 @@ namespace SIMDMatrixDoubleDetail{
 
 inline constexpr f64 s_DoubleMatrixDecomposeEpsilon = 1.0e-12;
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [[nodiscard]] FOUNDATION_INLINE SIMDVectorDouble CanonicalBasisVector(const usize index)noexcept{
     switch(index){
         case 0u: return s_DoubleSIMDIdentityR0;

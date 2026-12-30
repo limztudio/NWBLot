@@ -105,16 +105,7 @@ b8 RunCalibrationGpu(
     return device.waitForIdle();
 }
 
-void MeasureDispatch(
-    mut GraphicsRuntime graphics,
-    mut GpuKernelPipelineCache cache,
-    mut CommandList cmd,
-    const StringView mode,
-    const b8 graph,
-    const b8 staged,
-    const u32 count,
-    const u32 rounds
-){
+void MeasureDispatch(mut GraphicsRuntime graphics, mut GpuKernelPipelineCache cache, mut CommandList cmd, const StringView mode, const b8 graph, const b8 staged, const u32 count, const u32 rounds){
     Vector<u32> host(count, 0u);
     for(u32 i = 0u; i < count; ++i)
         host[i] = i + 1u;
@@ -219,14 +210,7 @@ NWB_ADHD_GTEST(EcsGraphics, DISABLED_AdhdDispatchCalibration, VerifyDispatchCali
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyDispatchMode(
-    mut GraphicsRuntime graphics,
-    mut GpuKernelPipelineCache cache,
-    mut CommandList cmd,
-    const StringView mode,
-    const b8 graph,
-    const b8 staged
-){
+void VerifyDispatchMode(mut GraphicsRuntime graphics, mut GpuKernelPipelineCache cache, mut CommandList cmd, const StringView mode, const b8 graph, const b8 staged){
     u32 observedCutoff = 0u;
     b8 reachedGpu = false;
     for(u32 count = 64u; count <= 131072u; count *= 2u){

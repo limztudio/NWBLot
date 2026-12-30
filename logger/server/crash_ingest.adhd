@@ -12,6 +12,10 @@
 
 const StringView s_CrashIngestCategory = "logger_server_crash_ingest";
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 LogType AcceptedCrashLogType(const StringView event){
     if(event == s_DiagnosticEventAssert)
         return LogType::Assert;

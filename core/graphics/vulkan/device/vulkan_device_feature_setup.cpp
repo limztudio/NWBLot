@@ -198,10 +198,7 @@ void VulkanDeviceFeatureSetup::Initialize(VulkanContext& context, const DeviceDe
         context.clusterAccelerationStructureFeatureEnabled = false;
     }
 
-    if(
-        context.extensions.nvCooperativeVector
-        && (!context.instanceDispatch.vkGetPhysicalDeviceCooperativeVectorPropertiesNV || !context.deviceDispatch.vkConvertCooperativeVectorMatrixNV || !context.deviceDispatch.vkCmdConvertCooperativeVectorMatrixNV)
-    ){
+    if(context.extensions.nvCooperativeVector && (!context.instanceDispatch.vkGetPhysicalDeviceCooperativeVectorPropertiesNV || !context.deviceDispatch.vkConvertCooperativeVectorMatrixNV || !context.deviceDispatch.vkCmdConvertCooperativeVectorMatrixNV)){
         NWB_LOGGER_WARNING(FOUNDATION_TEXT("Vulkan: Cooperative vector entry points are unavailable."));
         context.extensions.nvCooperativeVector = false;
         context.coopVecFeatures.cooperativeVector = VK_FALSE;

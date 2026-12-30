@@ -9,12 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 EraseSyncedTagIfUnused(
-    const EntityID entity,
-    const Name oldTag,
-    mut World world,
-    mut EcsScopedEntityNames scopedNames
-){
+b8 EraseSyncedTagIfUnused(const EntityID entity, const Name oldTag, mut World world, mut EcsScopedEntityNames scopedNames){
     if(oldTag == s_NameNone)
         return false;
     b8 stillInUse = false;
@@ -36,15 +31,7 @@ b8 EraseSyncedTagIfUnused(
     return scopedNames.eraseIfMatches(oldTag, entity);
 }
 
-b8 SyncComponentEntityTag(
-    const EntityID entity,
-    const Name entityTag,
-    const b8 needTagRecovery,
-    mut World world,
-    mut EcsScopedEntityNames scopedNames,
-    mut HashMap<EntityID, Name> syncedTags,
-    mut b8 outErasedTag
-){
+b8 SyncComponentEntityTag(const EntityID entity, const Name entityTag, const b8 needTagRecovery, mut World world, mut EcsScopedEntityNames scopedNames, mut HashMap<EntityID, Name> syncedTags, mut b8 outErasedTag){
     Name prevTag = s_NameNone;
     const auto prevIt = syncedTags.find(entity);
     if(prevIt != syncedTags.end())
@@ -99,21 +86,11 @@ b8 RestoreMissingNamedEntities(
     return restored;
 }
 
-b8 SyncEcsSceneEntityNames(
-    const b8 forceResync,
-    mut World world,
-    mut EcsScopedEntityNames scopedNames,
-    mut EcsPhysicsSyncScratch scratch
-){
+b8 SyncEcsSceneEntityNames(const b8 forceResync, mut World world, mut EcsScopedEntityNames scopedNames, mut EcsPhysicsSyncScratch scratch){
     const auto nameView = world.view<SceneEntityNameComponent>();
     const u64 curVer = world.componentMutationVersion<SceneEntityNameComponent>();
     const u64 curCount = cast<u64>(nameView.candidateCount());
-    if(
-        scratch.syncedSceneEntityNameVersionValid
-        && !forceResync
-        && curVer == scratch.syncedSceneEntityNameMutationVersion
-        && curCount == scratch.syncedSceneEntityNamePoolCount
-    )
+    if(scratch.syncedSceneEntityNameVersionValid && !forceResync && curVer == scratch.syncedSceneEntityNameMutationVersion && curCount == scratch.syncedSceneEntityNamePoolCount)
         return false;
 
     b8 anyChanged = false;
@@ -141,10 +118,7 @@ b8 SyncEcsSceneEntityNames(
 
     if(curCount > 0u){
         mut World worldMut = world;
-        nameView.each(lambda[mut worldMut, mut scopedNames, mut scratch, mut anyChanged](
-            const EntityID entity,
-            const SceneEntityNameComponent comp
-        ) -> void{
+        nameView.each(lambda[mut worldMut, mut scopedNames, mut scratch, mut anyChanged](const EntityID entity, const SceneEntityNameComponent comp) -> void{
             if(!worldMut.alive(entity))
                 return;
             b8 hasPhysScope = false;
@@ -260,11 +234,7 @@ b8 EcsColliderEntryIsDynamicIllegal(const ColliderShapeEntry entry, const Option
     if(entry.shapeType == ShapeType::Compound)
         return EcsCompoundSubShapesContainDynamicIllegal(entry.compoundSubShapes, assetManager) || EcsCompoundAssetContainsDynamicIllegal(entry.compoundShapeAsset, assetManager);
     if(entry.shapeType == ShapeType::Scaled){
-        if(
-            entry.scaledChildType == ShapeType::Mesh
-            || entry.scaledChildType == ShapeType::Heightfield
-            || entry.scaledChildType == ShapeType::Chain
-        )
+        if(entry.scaledChildType == ShapeType::Mesh || entry.scaledChildType == ShapeType::Heightfield || entry.scaledChildType == ShapeType::Chain)
             return true;
         if(entry.scaledChildType == ShapeType::Plane && (entry.halfExtents.x <= 0.0f || entry.halfExtents.z <= 0.0f))
             return true;
@@ -303,10 +273,7 @@ void ApplyEcsRigidBodyMassVelocitiesAndAwake(
         const u32 curFlags = curBody.flags;
         VectorSingle curLin(0.0f);
         VectorSingle curAng(0.0f);
-        if(
-            (curBody.setIndex == s_AwakeSetIndex || curBody.setIndex == s_DisabledSetIndex)
-            && curBody.localIndex < physicsWorld.m_solverSets[curBody.setIndex].states.size()
-        ){
+        if((curBody.setIndex == s_AwakeSetIndex || curBody.setIndex == s_DisabledSetIndex) && curBody.localIndex < physicsWorld.m_solverSets[curBody.setIndex].states.size()){
             const BodyState curState = physicsWorld.m_solverSets[curBody.setIndex].states[curBody.localIndex];
             curLin = VectorSingle(curState.linearVelocity);
             curAng = VectorSingle(curState.angularVelocity);
@@ -353,13 +320,7 @@ void ClearFailedColliderAssets(mut EcsEntityPhysicsRecord rec){
     rec.failedInlineSignature = 0u;
 }
 
-void DestroyEcsRecordColliderShapes(
-    mut PhysicsWorld physicsWorld,
-    mut Vector<EcsSlotOwner> shapeIndexToEntity,
-    mut HashMap<u64, EntityID> destroyedShapeOwners,
-    mut Vector<EcsColliderScaleCache> colliderScaleCache,
-    mut EcsEntityPhysicsRecord rec
-){
+void DestroyEcsRecordColliderShapes(mut PhysicsWorld physicsWorld, mut Vector<EcsSlotOwner> shapeIndexToEntity, mut HashMap<u64, EntityID> destroyedShapeOwners, mut Vector<EcsColliderScaleCache> colliderScaleCache, mut EcsEntityPhysicsRecord rec){
     if(rec.primaryShapeId.valid()){
         EraseColliderScaleCache(rec.primaryShapeId, colliderScaleCache);
         EraseSlotOwnerAndRecordDestroyed(rec.primaryShapeId.index, rec.primaryShapeId.generation, shapeIndexToEntity, destroyedShapeOwners);
@@ -400,11 +361,7 @@ void DestroyOwnedEntityPhysicsBody(
         physicsWorld.destroyBody(bodyId);
 }
 
-void PruneRemovedEcsComponentMap<TComp, TVal>(
-    mut World world,
-    mut HashMap<EntityID, TVal> map,
-    mut Vector<EntityID> deadScratch
-){
+void PruneRemovedEcsComponentMap<TComp, TVal>(mut World world, mut HashMap<EntityID, TVal> map, mut Vector<EntityID> deadScratch){
     if(map.empty())
         return;
     deadScratch.clear();
@@ -418,11 +375,7 @@ void PruneRemovedEcsComponentMap<TComp, TVal>(
     deadScratch.clear();
 }
 
-void PruneDeadEntityMapKeys<TVal>(
-    const World world,
-    mut HashMap<EntityID, TVal> map,
-    mut Vector<EntityID> deadScratch
-){
+void PruneDeadEntityMapKeys<TVal>(const World world, mut HashMap<EntityID, TVal> map, mut Vector<EntityID> deadScratch){
     if(map.empty())
         return;
     deadScratch.clear();
@@ -435,13 +388,7 @@ void PruneDeadEntityMapKeys<TVal>(
     deadScratch.clear();
 }
 
-void PruneSyncedEntityTags<TComp>(
-    mut World world,
-    mut HashMap<EntityID, Name> tagMap,
-    mut EcsScopedEntityNames scopedNames,
-    mut Vector<EntityID> staleScratch,
-    mut b8 outPrunedAny
-){
+void PruneSyncedEntityTags<TComp>(mut World world, mut HashMap<EntityID, Name> tagMap, mut EcsScopedEntityNames scopedNames, mut Vector<EntityID> staleScratch, mut b8 outPrunedAny){
     if(tagMap.empty())
         return;
     staleScratch.clear();
@@ -589,12 +536,7 @@ void PruneEntityPhysicsRecordsByFlags(
         PruneSyncedEntityTags<ColliderComponent>(world, syncedColliderTags, scopedNames, scratch.staleColTags, outPrunedAnyTag);
 }
 
-void DestroyTrackedEcsJoint(
-    const JointId jointId,
-    mut PhysicsWorld physicsWorld,
-    mut Vector<EcsSlotOwner> jointIndexToEntity,
-    mut EcsPhysicsSyncScratch scratch
-){
+void DestroyTrackedEcsJoint(const JointId jointId, mut PhysicsWorld physicsWorld, mut Vector<EcsSlotOwner> jointIndexToEntity, mut EcsPhysicsSyncScratch scratch){
     if(!jointId.valid())
         return;
     EraseSlotOwnerAndRecordDestroyed(jointId.index, jointId.generation, jointIndexToEntity, scratch.destroyedJointOwners);
@@ -636,30 +578,15 @@ void PruneRemovedPhysicsEntities(
     const u64 colCount = cast<u64>(world.view<ColliderComponent>().candidateCount());
     const u64 xfCount = cast<u64>(world.view<TransformComponent>().candidateCount());
 
-    const b8 jointAddOnly = scratch.mutationVersionsValid
-        && jointCount >= scratch.lastJointPoolCount
-        && jointVer >= scratch.lastJointMutationVersion
-        && (jointVer - scratch.lastJointMutationVersion) == (jointCount - scratch.lastJointPoolCount);
-    const b8 rbAddOnly = scratch.mutationVersionsValid
-        && rbCount >= scratch.lastRigidBodyPoolCount
-        && rbVer >= scratch.lastRigidBodyMutationVersion
-        && (rbVer - scratch.lastRigidBodyMutationVersion) == (rbCount - scratch.lastRigidBodyPoolCount);
-    const b8 colAddOnly = scratch.mutationVersionsValid
-        && colCount >= scratch.lastColliderPoolCount
-        && colVer >= scratch.lastColliderMutationVersion
-        && (colVer - scratch.lastColliderMutationVersion) == (colCount - scratch.lastColliderPoolCount);
-    const b8 xfAddOnly = scratch.mutationVersionsValid
-        && xfCount >= scratch.lastTransformPoolCount
-        && xfVer >= scratch.lastTransformMutationVersion
-        && (xfVer - scratch.lastTransformMutationVersion) == (xfCount - scratch.lastTransformPoolCount);
+    const b8 jointAddOnly = scratch.mutationVersionsValid && jointCount >= scratch.lastJointPoolCount && jointVer >= scratch.lastJointMutationVersion && (jointVer - scratch.lastJointMutationVersion) == (jointCount - scratch.lastJointPoolCount);
+    const b8 rbAddOnly = scratch.mutationVersionsValid && rbCount >= scratch.lastRigidBodyPoolCount && rbVer >= scratch.lastRigidBodyMutationVersion && (rbVer - scratch.lastRigidBodyMutationVersion) == (rbCount - scratch.lastRigidBodyPoolCount);
+    const b8 colAddOnly = scratch.mutationVersionsValid && colCount >= scratch.lastColliderPoolCount && colVer >= scratch.lastColliderMutationVersion && (colVer - scratch.lastColliderMutationVersion) == (colCount - scratch.lastColliderPoolCount);
+    const b8 xfAddOnly = scratch.mutationVersionsValid && xfCount >= scratch.lastTransformPoolCount && xfVer >= scratch.lastTransformMutationVersion && (xfVer - scratch.lastTransformMutationVersion) == (xfCount - scratch.lastTransformPoolCount);
 
     const b8 needJointPrune = !jointAddOnly;
     const b8 needShapePrune = !colAddOnly || !xfAddOnly;
     const b8 needBodyPrune = !rbAddOnly || !colAddOnly || !xfAddOnly;
-    const b8 needParentPrune = !scratch.mutationVersionsValid
-        || parentVer != scratch.lastPhysicsParentMutationVersion
-        || sceneParentVer != scratch.lastSceneParentMutationVersion
-        || localXfVer != scratch.lastLocalTransformMutationVersion;
+    const b8 needParentPrune = !scratch.mutationVersionsValid || parentVer != scratch.lastPhysicsParentMutationVersion || sceneParentVer != scratch.lastSceneParentMutationVersion || localXfVer != scratch.lastLocalTransformMutationVersion;
 
     if(needJointPrune && !entityJoints.empty()){
         scratch.deadJoints.clear();

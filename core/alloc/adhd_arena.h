@@ -116,46 +116,54 @@ template<typename TargetT, typename SrcT>
     if constexpr(::LeadingArenaConstructible<TargetT> && IsConstructible_V<TargetT, ::ArenaBase&, SrcT>){
         return TargetT(targetArena, Forward<SrcT>(src));
     }
-    else if constexpr(requires{
-        typename TargetT::allocator_type;
-        requires IsConstructible_V<typename TargetT::allocator_type, ::ArenaBase&>;
-        requires IsConstructible_V<TargetT, SrcT, typename TargetT::allocator_type>;
-        requires (
-            requires{ typename TargetT::traits_type; }
-            || !requires{ src.begin(); src.end(); }
-            || requires{
-                typename TargetT::value_type;
-                requires IsTriviallyCopyable_V<typename TargetT::value_type>;
-                requires !::LeadingArenaConstructible<typename TargetT::value_type>;
-            });
-    }){
+    else if constexpr(
+        requires{
+            typename TargetT::allocator_type;
+            requires IsConstructible_V<typename TargetT::allocator_type, ::ArenaBase&>;
+            requires IsConstructible_V<TargetT, SrcT, typename TargetT::allocator_type>;
+            requires (
+                requires{ typename TargetT::traits_type; }
+                || !requires{ src.begin(); src.end(); }
+                || requires{
+                    typename TargetT::value_type;
+                    requires IsTriviallyCopyable_V<typename TargetT::value_type>;
+                    requires !::LeadingArenaConstructible<typename TargetT::value_type>;
+                });
+        }
+    ){
         return TargetT(Forward<SrcT>(src), typename TargetT::allocator_type(targetArena));
     }
-    else if constexpr(requires{
-        typename TargetT::container_type::allocator_type;
-        requires IsConstructible_V<typename TargetT::container_type::allocator_type, ::ArenaBase&>;
-        requires IsConstructible_V<TargetT, SrcT, typename TargetT::container_type::allocator_type>;
-    }){
+    else if constexpr(
+        requires{
+            typename TargetT::container_type::allocator_type;
+            requires IsConstructible_V<typename TargetT::container_type::allocator_type, ::ArenaBase&>;
+            requires IsConstructible_V<TargetT, SrcT, typename TargetT::container_type::allocator_type>;
+        }
+    ){
         return TargetT(Forward<SrcT>(src), typename TargetT::container_type::allocator_type(targetArena));
     }
-    else if constexpr(requires{
-        typename TargetT::traits_type;
-        typename TargetT::allocator_type;
-        src.data();
-        src.size();
-        requires IsConstructible_V<typename TargetT::allocator_type, ::ArenaBase&>;
-        requires IsConstructible_V<TargetT, const typename TargetT::value_type*, usize, typename TargetT::allocator_type>;
-    }){
+    else if constexpr(
+        requires{
+            typename TargetT::traits_type;
+            typename TargetT::allocator_type;
+            src.data();
+            src.size();
+            requires IsConstructible_V<typename TargetT::allocator_type, ::ArenaBase&>;
+            requires IsConstructible_V<TargetT, const typename TargetT::value_type*, usize, typename TargetT::allocator_type>;
+        }
+    ){
         const typename TargetT::allocator_type outAlloc(targetArena);
         return TargetT(src.data(), src.size(), outAlloc);
     }
-    else if constexpr(requires{
-        typename TargetT::allocator_type;
-        src.begin();
-        src.end();
-        requires IsConstructible_V<typename TargetT::allocator_type, ::ArenaBase&>;
-        requires IsConstructible_V<TargetT, typename TargetT::allocator_type>;
-    }){
+    else if constexpr(
+        requires{
+            typename TargetT::allocator_type;
+            src.begin();
+            src.end();
+            requires IsConstructible_V<typename TargetT::allocator_type, ::ArenaBase&>;
+            requires IsConstructible_V<TargetT, typename TargetT::allocator_type>;
+        }
+    ){
         if constexpr(!IsLValueReference_V<SrcT> && IsSame_V<RemoveCVRef_T<SrcT>, TargetT>){
             if(src.get_allocator().arenaPtr() == &targetArena)
                 return TargetT(Forward<SrcT>(src));
@@ -254,11 +262,7 @@ template<typename TargetT, typename SrcT>
         }
     }
     else if constexpr(AdhdArenaDetail::IsFixedArray<TargetT>::value && IsSame_V<RemoveCVRef_T<SrcT>, TargetT>){
-        return AdhdArenaDetail::RebindConstructFixedArrayImpl<TargetT>(
-            targetArena,
-            Forward<SrcT>(src),
-            MakeIndexSequence<AdhdArenaDetail::IsFixedArray<TargetT>::s_Count>{}
-        );
+        return AdhdArenaDetail::RebindConstructFixedArrayImpl<TargetT>(targetArena, Forward<SrcT>(src), MakeIndexSequence<AdhdArenaDetail::IsFixedArray<TargetT>::s_Count>{});
     }
     else if constexpr(AdhdArenaDetail::IsBoundedFixedVector<TargetT>::value && IsSame_V<RemoveCVRef_T<SrcT>, TargetT>){
         using Elem = typename AdhdArenaDetail::IsBoundedFixedVector<TargetT>::Element;
@@ -281,19 +285,23 @@ template<typename TargetT>
     if constexpr(::LeadingArenaConstructible<TargetT> && IsConstructible_V<TargetT, ::ArenaBase&>){
         return TargetT(targetArena);
     }
-    else if constexpr(requires{
-        typename TargetT::allocator_type;
-        requires IsConstructible_V<typename TargetT::allocator_type, ::ArenaBase&>;
-        requires IsConstructible_V<TargetT, typename TargetT::allocator_type>;
-    }){
+    else if constexpr(
+        requires{
+            typename TargetT::allocator_type;
+            requires IsConstructible_V<typename TargetT::allocator_type, ::ArenaBase&>;
+            requires IsConstructible_V<TargetT, typename TargetT::allocator_type>;
+        }
+    ){
         const typename TargetT::allocator_type alloc(targetArena);
         return TargetT(alloc);
     }
-    else if constexpr(requires{
-        typename TargetT::container_type::allocator_type;
-        requires IsConstructible_V<typename TargetT::container_type::allocator_type, ::ArenaBase&>;
-        requires IsConstructible_V<TargetT, typename TargetT::container_type::allocator_type>;
-    }){
+    else if constexpr(
+        requires{
+            typename TargetT::container_type::allocator_type;
+            requires IsConstructible_V<typename TargetT::container_type::allocator_type, ::ArenaBase&>;
+            requires IsConstructible_V<TargetT, typename TargetT::container_type::allocator_type>;
+        }
+    ){
         const typename TargetT::container_type::allocator_type alloc(targetArena);
         return TargetT(alloc);
     }
@@ -312,9 +320,7 @@ template<typename TargetT>
 template<typename LhsT, typename RhsT>
 FOUNDATION_INLINE LhsT& AdhdAssign(LhsT& lhs, RhsT&& rhs){
     using RhsRaw = RemoveCVRef_T<RhsT>;
-    if constexpr(
-        requires{ typename LhsT::traits_type; lhs.get_allocator().arenaPtr(); lhs.assign(rhs.data(), rhs.size()); }
-    ){
+    if constexpr(requires{ typename LhsT::traits_type; lhs.get_allocator().arenaPtr(); lhs.assign(rhs.data(), rhs.size()); }){
         if constexpr(IsSame_V<LhsT, RhsRaw>){
             if(&lhs == &rhs)
                 return lhs;
@@ -326,10 +332,7 @@ FOUNDATION_INLINE LhsT& AdhdAssign(LhsT& lhs, RhsT&& rhs){
         lhs.assign(rhs.data(), rhs.size());
         return lhs;
     }
-    else if constexpr(
-        requires{ lhs.get_allocator().arena(); lhs.clear(); rhs.begin(); rhs.end(); }
-        && !requires{ typename LhsT::traits_type; }
-    ){
+    else if constexpr(requires{ lhs.get_allocator().arena(); lhs.clear(); rhs.begin(); rhs.end(); } && !requires{ typename LhsT::traits_type; }){
         if constexpr(IsSame_V<LhsT, RhsRaw>){
             if(&lhs == &rhs)
                 return lhs;
@@ -470,28 +473,36 @@ FOUNDATION_INLINE void AdhdSwapLocked(::Futex& mutex, LhsT& lhs, RhsT& rhs){
 
 template<typename OwnerT>
 [[nodiscard]] FOUNDATION_INLINE ::ArenaBase& AdhdResolveOwnerArena(const OwnerT& owner, ::ArenaBase& fallback)noexcept{
-    if constexpr(requires{
-        owner.__adhdOwnerArena();
-        requires IsConvertible_V<decltype(owner.__adhdOwnerArena()), ::ArenaBase&>;
-    }){
+    if constexpr(
+        requires{
+            owner.__adhdOwnerArena();
+            requires IsConvertible_V<decltype(owner.__adhdOwnerArena()), ::ArenaBase&>;
+        }
+    ){
         return owner.__adhdOwnerArena();
     }
-    else if constexpr(requires{
-        owner.get_allocator().arena();
-        requires IsConvertible_V<decltype(owner.get_allocator().arena()), ::ArenaBase&>;
-    }){
+    else if constexpr(
+        requires{
+            owner.get_allocator().arena();
+            requires IsConvertible_V<decltype(owner.get_allocator().arena()), ::ArenaBase&>;
+        }
+    ){
         return owner.get_allocator().arena();
     }
-    else if constexpr(requires{
-        owner->__adhdOwnerArena();
-        requires IsConvertible_V<decltype(owner->__adhdOwnerArena()), ::ArenaBase&>;
-    }){
+    else if constexpr(
+        requires{
+            owner->__adhdOwnerArena();
+            requires IsConvertible_V<decltype(owner->__adhdOwnerArena()), ::ArenaBase&>;
+        }
+    ){
         return owner->__adhdOwnerArena();
     }
-    else if constexpr(requires{
-        owner->get_allocator().arena();
-        requires IsConvertible_V<decltype(owner->get_allocator().arena()), ::ArenaBase&>;
-    }){
+    else if constexpr(
+        requires{
+            owner->get_allocator().arena();
+            requires IsConvertible_V<decltype(owner->get_allocator().arena()), ::ArenaBase&>;
+        }
+    ){
         return owner->get_allocator().arena();
     }
     else{
@@ -566,11 +577,13 @@ template<typename MapT, typename KeyT>
         else
             return it->second;
     }
-    else if constexpr(requires{
-        typename MappedT::allocator_type;
-        requires IsConstructible_V<typename MappedT::allocator_type, ::ArenaBase&>;
-        requires IsConstructible_V<MappedT, typename MappedT::allocator_type>;
-    }){
+    else if constexpr(
+        requires{
+            typename MappedT::allocator_type;
+            requires IsConstructible_V<typename MappedT::allocator_type, ::ArenaBase&>;
+            requires IsConstructible_V<MappedT, typename MappedT::allocator_type>;
+        }
+    ){
         const auto it = map.try_emplace(Forward<KeyT>(key), typename MappedT::allocator_type(mapArena)).first;
         if constexpr(requires{ it.value(); })
             return it.value();

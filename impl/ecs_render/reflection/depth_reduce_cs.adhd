@@ -354,17 +354,7 @@ class ReflectionDepthReduceMip0To2Pipeline{
     }
 }
 
-u32 NwbReflectionReduceChainSourceSpan(
-    const GpuRWTexture2D<f32x4> sourceTexture,
-    const u32 sourceWidth,
-    const u32 sourceHeight,
-    const u32 dst0Width,
-    const u32 dst0Height,
-    const u32 coordX,
-    const u32 coordY,
-    out f32 outMin,
-    out f32 outMax
-){
+u32 NwbReflectionReduceChainSourceSpan(const GpuRWTexture2D<f32x4> sourceTexture, const u32 sourceWidth, const u32 sourceHeight, const u32 dst0Width, const u32 dst0Height, const u32 coordX, const u32 coordY, out f32 outMin, out f32 outMax){
     u32 beginX = coordX * 2u;
     u32 spanX = 2u + (sourceWidth & 1u);
     if(sourceWidth == dst0Width){

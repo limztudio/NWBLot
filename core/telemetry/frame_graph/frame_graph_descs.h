@@ -120,9 +120,7 @@ using FrameGraphPacketSubmissionStatisticsRecords = Vector<FrameGraphPacketSubmi
 }
 
 [[nodiscard]] inline b8 RecordFrameGraph(Recorder& recorder, Alloc::ScratchArena& scratchArena, const u64 frameIndex, const Span<const FrameGraphNodeDesc> nodes, const Span<const FrameGraphEdgeDesc> edges, const u32 streamId = 0u){
-    return recorder.recordBuiltPayload(EventKind::FrameGraphFrame, frameIndex, streamId, [frameIndex, &scratchArena, nodes, edges](TelemetryArena&, TelemetryBytes& payload){
-        return BuildFrameGraphPayload(frameIndex, nodes, edges, scratchArena, payload);
-    });
+    return recorder.recordBuiltPayload(EventKind::FrameGraphFrame, frameIndex, streamId, [frameIndex, &scratchArena, nodes, edges](TelemetryArena&, TelemetryBytes& payload){ return BuildFrameGraphPayload(frameIndex, nodes, edges, scratchArena, payload); });
 }
 [[nodiscard]] inline b8 RecordFrameGraph(
     Recorder& recorder,

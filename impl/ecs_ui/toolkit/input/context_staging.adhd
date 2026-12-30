@@ -140,10 +140,7 @@ b8 TryAppendContextPartTarget(
     );
 }
 
-void ExtractContextCommitPopups(
-    const Span<ContextOwnedPopup> popups,
-    mut Vector<PopupScope> commitPopups
-){
+void ExtractContextCommitPopups(const Span<ContextOwnedPopup> popups, mut Vector<PopupScope> commitPopups){
     commitPopups.clear();
     for(const ContextOwnedPopup owned : popups)
         commitPopups.push_back(owned.scope);
@@ -183,15 +180,7 @@ b8 TryBeginContextFrame(
     return true;
 }
 
-b8 TryBeginContextRoot(
-    const b8 failed,
-    const u64 frameGeneration,
-    const b8 rootActive,
-    const WidgetRoot root,
-    mut WidgetRoot outRoot,
-    mut b8 outRootActive,
-    mut Vector<WidgetId> scopes
-){
+b8 TryBeginContextRoot(const b8 failed, const u64 frameGeneration, const b8 rootActive, const WidgetRoot root, mut WidgetRoot outRoot, mut b8 outRootActive, mut Vector<WidgetId> scopes){
     if(failed || frameGeneration == 0u || rootActive || root.generation == 0u)
         return false;
     const Expected<WidgetId> rootId = TryMakeRootId(root);
@@ -205,25 +194,14 @@ b8 TryBeginContextRoot(
     return true;
 }
 
-b8 TryEndContextRoot(
-    const b8 failed,
-    const usize popupDepth,
-    const PopupToken currentPopup,
-    mut b8 inOutRootActive,
-    mut Vector<WidgetId> scopes
-){
+b8 TryEndContextRoot(const b8 failed, const usize popupDepth, const PopupToken currentPopup, mut b8 inOutRootActive, mut Vector<WidgetId> scopes){
     const b8 valid = inOutRootActive && scopes.size() == 1u && popupDepth == 0u && !currentPopup.valid();
     inOutRootActive = false;
     scopes.clear();
     return valid && !failed;
 }
 
-b8 TryPushContextScope(
-    const b8 failed,
-    const b8 rootActive,
-    const StringView stableKey,
-    mut Vector<WidgetId> scopes
-){
+b8 TryPushContextScope(const b8 failed, const b8 rootActive, const StringView stableKey, mut Vector<WidgetId> scopes){
     if(failed || !rootActive || scopes.size() >= s_ContextMaxScopeDepth || scopes.size() == 0u)
         return false;
     const Expected<WidgetId> id = TryMakeWidgetId(scopes[scopes.size() - 1u], stableKey);
@@ -233,24 +211,14 @@ b8 TryPushContextScope(
     return true;
 }
 
-b8 TryPopContextScope(
-    const b8 failed,
-    const b8 rootActive,
-    mut Vector<WidgetId> scopes
-){
+b8 TryPopContextScope(const b8 failed, const b8 rootActive, mut Vector<WidgetId> scopes){
     if(!rootActive || scopes.size() <= 1u)
         return false;
     scopes.pop_back();
     return !failed;
 }
 
-b8 CanFinishContextFrame(
-    const b8 failed,
-    const u64 frameGeneration,
-    const b8 rootActive,
-    const usize popupDepth,
-    const PopupToken currentPopup
-){
+b8 CanFinishContextFrame(const b8 failed, const u64 frameGeneration, const b8 rootActive, const usize popupDepth, const PopupToken currentPopup){
     return !failed && frameGeneration != 0u && !rootActive && popupDepth == 0u && !currentPopup.valid();
 }
 
@@ -275,11 +243,7 @@ void ResetContextPopupAndTargetState(
     outReadyGeneration = 0u;
 }
 
-b8 TryClaimSmallContextState(
-    const ContextStateClaim claim,
-    mut Array<ContextStateClaim, s_SmallStateClaims> inOutSmallStateClaims,
-    mut usize inOutStateClaimCount
-){
+b8 TryClaimSmallContextState(const ContextStateClaim claim, mut Array<ContextStateClaim, s_SmallStateClaims> inOutSmallStateClaims, mut usize inOutStateClaimCount){
     for(usize index = 0u; index < inOutStateClaimCount; ++index){
         if(inOutSmallStateClaims[index] == claim)
             return false;
@@ -289,13 +253,7 @@ b8 TryClaimSmallContextState(
     return true;
 }
 
-b8 TryClaimContextState(
-    const WidgetKind kind,
-    const u64 instanceGeneration,
-    mut Array<ContextStateClaim, s_SmallStateClaims> inOutSmallStateClaims,
-    mut HashSet<ContextStateClaim> inOutStateClaims,
-    mut usize inOutStateClaimCount
-){
+b8 TryClaimContextState(const WidgetKind kind, const u64 instanceGeneration, mut Array<ContextStateClaim, s_SmallStateClaims> inOutSmallStateClaims, mut HashSet<ContextStateClaim> inOutStateClaims, mut usize inOutStateClaimCount){
     if(instanceGeneration == 0u || inOutStateClaimCount == s_InputMaxTargets)
         return false;
     ContextStateClaim claim;
@@ -317,11 +275,7 @@ b8 TryClaimContextState(
     return true;
 }
 
-void PrepareRetainedContextRoots(
-    const Span<WidgetRoot> roots,
-    mut HashSet<WidgetRoot> inOutRetainedRoots,
-    mut usize inOutRetainedRootCapacity
-){
+void PrepareRetainedContextRoots(const Span<WidgetRoot> roots, mut HashSet<WidgetRoot> inOutRetainedRoots, mut usize inOutRetainedRootCapacity){
     inOutRetainedRoots.clear();
     if(roots.size() > inOutRetainedRootCapacity){
         inOutRetainedRoots.reserve(roots.size());
@@ -331,12 +285,7 @@ void PrepareRetainedContextRoots(
         inOutRetainedRoots.insert(root);
 }
 
-void PruneUnretainedContextTargetsAndPopups(
-    const HashSet<WidgetRoot> retainedRoots,
-    mut Vector<HitTarget> inOutTargets,
-    mut Vector<WidgetRoot> inOutTargetRoots,
-    mut Vector<ContextOwnedPopup> inOutPopups
-){
+void PruneUnretainedContextTargetsAndPopups(const HashSet<WidgetRoot> retainedRoots, mut Vector<HitTarget> inOutTargets, mut Vector<WidgetRoot> inOutTargetRoots, mut Vector<ContextOwnedPopup> inOutPopups){
     usize keptTargets = 0u;
     for(usize index = 0u; index < inOutTargets.size(); ++index){
         if(retainedRoots.contains(inOutTargetRoots[index])){

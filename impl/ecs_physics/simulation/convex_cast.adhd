@@ -20,14 +20,7 @@ LocalRayHit RayCastSphere(const SphereShape sphere, const VectorSingle xfPos, co
     return hit;
 }
 
-LocalRayHit RayCastCapsule(
-    const CapsuleShape capsule,
-    const VectorSingle xfPos,
-    const VectorSingle xfRot,
-    const VectorSingle origin,
-    const VectorSingle translation,
-    const f32 maxFraction
-){
+LocalRayHit RayCastCapsule(const CapsuleShape capsule, const VectorSingle xfPos, const VectorSingle xfRot, const VectorSingle origin, const VectorSingle translation, const f32 maxFraction){
     LocalRayHit hit;
     const VectorSingle a = TransformPointValues(xfPos, xfRot, VectorSingle(capsule.center1Radius, 0.0f));
     const VectorSingle b = TransformPointValues(xfPos, xfRot, VectorSingle(capsule.center2, 0.0f));
@@ -40,14 +33,7 @@ LocalRayHit RayCastCapsule(
     return hit;
 }
 
-LocalRayHit RayCastHull(
-    const HullShape hull,
-    const VectorSingle xfPos,
-    const VectorSingle xfRot,
-    const VectorSingle origin,
-    const VectorSingle translation,
-    const f32 maxFraction
-){
+LocalRayHit RayCastHull(const HullShape hull, const VectorSingle xfPos, const VectorSingle xfRot, const VectorSingle origin, const VectorSingle translation, const f32 maxFraction){
     LocalRayHit hit;
     if(hull.facePlanes.empty())
         return hit;
@@ -308,13 +294,7 @@ DistanceOutput EvalSweepDistanceAtTime(
     return ShapeDistanceProxyViews(proxyA, posAt, rotAt, proxyB, posBt, rotBt, false, cache);
 }
 
-TimeOfImpactOutput BuildTimeOfImpactHitFromDistance(
-    const DistanceOutput dist,
-    const f32 radiusA,
-    const f32 radiusB,
-    const f32 t,
-    const u32 flags
-){
+TimeOfImpactOutput BuildTimeOfImpactHitFromDistance(const DistanceOutput dist, const f32 radiusA, const f32 radiusB, const f32 t, const u32 flags){
     TimeOfImpactOutput out;
     const VectorSingle n = dist.normal();
     const VectorSingle wA = dist.pointA() + n * radiusA;
@@ -324,16 +304,7 @@ TimeOfImpactOutput BuildTimeOfImpactHitFromDistance(
     return out;
 }
 
-TimeOfImpactOutput ComputeTimeOfImpactViewsWithBounds(
-    const ShapeProxyView proxyA,
-    const Sweep3D sweepA,
-    const ShapeProxyView proxyB,
-    const Sweep3D sweepB,
-    const f32 tMax,
-    const f32 targetPadding,
-    const f32 tolerance,
-    const f32 angSpeedBound
-){
+TimeOfImpactOutput ComputeTimeOfImpactViewsWithBounds(const ShapeProxyView proxyA, const Sweep3D sweepA, const ShapeProxyView proxyB, const Sweep3D sweepB, const f32 tMax, const f32 targetPadding, const f32 tolerance, const f32 angSpeedBound){
     TimeOfImpactOutput out;
     if(IsProxyViewEmpty(proxyA) || IsProxyViewEmpty(proxyB) || tMax <= 0.0f)
         return out;
@@ -353,14 +324,8 @@ TimeOfImpactOutput ComputeTimeOfImpactViewsWithBounds(
     const f32 targetDist = Max(totalRadius + targetPadding, 0.0f);
     const VectorSingle linDisp = VectorSingle(cB1 - cB0, 0.0f) - VectorSingle(cA1 - cA0, 0.0f);
 
-    const b8 staticA = (
-        sweepA.c0.x == sweepA.c1.x && sweepA.c0.y == sweepA.c1.y && sweepA.c0.z == sweepA.c1.z
-        && sweepA.q0.x == sweepA.q1.x && sweepA.q0.y == sweepA.q1.y && sweepA.q0.z == sweepA.q1.z && sweepA.q0.w == sweepA.q1.w
-    );
-    const b8 staticB = (
-        sweepB.c0.x == sweepB.c1.x && sweepB.c0.y == sweepB.c1.y && sweepB.c0.z == sweepB.c1.z
-        && sweepB.q0.x == sweepB.q1.x && sweepB.q0.y == sweepB.q1.y && sweepB.q0.z == sweepB.q1.z && sweepB.q0.w == sweepB.q1.w
-    );
+    const b8 staticA = (sweepA.c0.x == sweepA.c1.x && sweepA.c0.y == sweepA.c1.y && sweepA.c0.z == sweepA.c1.z && sweepA.q0.x == sweepA.q1.x && sweepA.q0.y == sweepA.q1.y && sweepA.q0.z == sweepA.q1.z && sweepA.q0.w == sweepA.q1.w);
+    const b8 staticB = (sweepB.c0.x == sweepB.c1.x && sweepB.c0.y == sweepB.c1.y && sweepB.c0.z == sweepB.c1.z && sweepB.q0.x == sweepB.q1.x && sweepB.q0.y == sweepB.q1.y && sweepB.q0.z == sweepB.q1.z && sweepB.q0.w == sweepB.q1.w);
     VectorSingle fixedPosA(0.0f);
     VectorSingle fixedRotA(0.0f, 0.0f, 0.0f, 1.0f);
     if(staticA)
@@ -431,15 +396,7 @@ TimeOfImpactOutput ComputeTimeOfImpactViewsWithBounds(
     return out;
 }
 
-TimeOfImpactOutput ComputeTimeOfImpactViewsWithPadding(
-    const ShapeProxyView proxyA,
-    const Sweep3D sweepA,
-    const ShapeProxyView proxyB,
-    const Sweep3D sweepB,
-    const f32 tMax,
-    const f32 targetPadding,
-    const f32 tolerance
-){
+TimeOfImpactOutput ComputeTimeOfImpactViewsWithPadding(const ShapeProxyView proxyA, const Sweep3D sweepA, const ShapeProxyView proxyB, const Sweep3D sweepB, const f32 tMax, const f32 targetPadding, const f32 tolerance){
     if(IsProxyViewEmpty(proxyA) || IsProxyViewEmpty(proxyB) || tMax <= 0.0f)
         return TimeOfImpactOutput();
 
@@ -453,24 +410,12 @@ TimeOfImpactOutput ComputeTimeOfImpactViewsWithPadding(
     return ComputeTimeOfImpactViewsWithBounds(proxyA, sweepA, proxyB, sweepB, tMax, targetPadding, tolerance, angSpeedBound);
 }
 
-TimeOfImpactOutput ComputeTimeOfImpactViews(
-    const ShapeProxyView proxyA,
-    const Sweep3D sweepA,
-    const ShapeProxyView proxyB,
-    const Sweep3D sweepB,
-    const f32 tMax
-){
+TimeOfImpactOutput ComputeTimeOfImpactViews(const ShapeProxyView proxyA, const Sweep3D sweepA, const ShapeProxyView proxyB, const Sweep3D sweepB, const f32 tMax){
     return ComputeTimeOfImpactViewsWithPadding(proxyA, sweepA, proxyB, sweepB, tMax, 0.25f * s_LinearSlop, 0.5f * s_LinearSlop);
 }
 
 
-TimeOfImpactOutput ComputeSensorTimeOfImpactViews(
-    const ShapeProxyView proxyA,
-    const Sweep3D sweepA,
-    const ShapeProxyView proxyB,
-    const Sweep3D sweepB,
-    const f32 tMax
-){
+TimeOfImpactOutput ComputeSensorTimeOfImpactViews(const ShapeProxyView proxyA, const Sweep3D sweepA, const ShapeProxyView proxyB, const Sweep3D sweepB, const f32 tMax){
     const f32 totalRadius = proxyA.radius + proxyB.radius;
     f32 tol = 1.0e-5f;
     if(totalRadius >= 1.0e-4f)

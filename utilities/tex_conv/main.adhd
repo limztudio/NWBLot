@@ -72,8 +72,17 @@ i32 RunConsole(const ConsoleArguments arguments){
     const auto payload = PrepareTexture(inputPaths, dimension, !linear, alpha);
     if(!payload.has_value() || !WriteOutputs(paths.value(), payload.value(), force))
         return s_TexConvExitFailure;
-    const String report = FormatTexConvCompletionReport(paths.value().metadata, paths.value().data, payload.value().width, payload.value().height,
-        payload.value().depth, dimension == TexturePayloadDimension::TextureCube, dimension == TexturePayloadDimension::Texture3D, payload.value().mipCount, payload.value().bytes.size());
+    const String report = FormatTexConvCompletionReport(
+        paths.value().metadata,
+        paths.value().data,
+        payload.value().width,
+        payload.value().height,
+        payload.value().depth,
+        dimension == TexturePayloadDimension::TextureCube,
+        dimension == TexturePayloadDimension::Texture3D,
+        payload.value().mipCount,
+        payload.value().bytes.size()
+    );
     [essential] info("{}", report);
     return s_TexConvExitSuccess;
 }

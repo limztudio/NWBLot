@@ -140,21 +140,7 @@ class ResidentToiReducePipeline{
                 }
                 if(fbSA == s_NullIndex)
                     fbSA = defaultShapeA;
-                NwbPhysicsEmitEvent(
-                    prepCounters,
-                    events,
-                    maxEvents,
-                    s_GpuEventCpuFallback,
-                    fbSA,
-                    fbSB,
-                    resSlot,
-                    VectorSingle(0.0f),
-                    VectorSingle(0.0f, 1.0f, 0.0f, 0.0f),
-                    resSlot,
-                    bIdx,
-                    0.0f,
-                    fbSB
-                );
+                NwbPhysicsEmitEvent(prepCounters, events, maxEvents, s_GpuEventCpuFallback, fbSA, fbSB, resSlot, VectorSingle(0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), resSlot, bIdx, 0.0f, fbSB);
             }
 
             const u32 winPi = s_ToiRedPi[0u];
@@ -403,26 +389,7 @@ void ResidentToiDynApplyKernel(
     f32 restThresh = s_RestitutionThreshold;
     if(restitutionThreshold >= 0.0f)
         restThresh = restitutionThreshold;
-    if(!NwbPhysicsResToiDynApplyItem(
-        tid,
-        bulletBaseOffset + tid,
-        residentBodyCount,
-        maxEvents,
-        deltaTime,
-        restThresh,
-        hitEventThreshold,
-        toiManifolds,
-        shapeMats,
-        shapes,
-        claims,
-        prevPoses,
-        bodySims,
-        bodyStates,
-        bodyOuts,
-        bulletMetas,
-        prepCounters,
-        events
-    ))
+    if(!NwbPhysicsResToiDynApplyItem(tid, bulletBaseOffset + tid, residentBodyCount, maxEvents, deltaTime, restThresh, hitEventThreshold, toiManifolds, shapeMats, shapes, claims, prevPoses, bodySims, bodyStates, bodyOuts, bulletMetas, prepCounters, events))
         return;
     if(toiCounters.valid())
         toiCounters.atomicAdd(s_GpuToiCounterDynamicBulletCountOff, 0xffffffffu);

@@ -81,11 +81,7 @@ VectorSingle NormalizeMeshletDirection3OrZero(const VectorSingle value){
     return VectorSingle(0.0f, 0.0f, 0.0f, 0.0f);
 }
 
-MeshletVertexCounts CountMeshletMissingVerticesStamped(
-    const Span<u32> vertexMeshletStamps,
-    const u32 currentMeshletStamp,
-    const MeshletTriangleData triangle
-){
+MeshletVertexCounts CountMeshletMissingVerticesStamped(const Span<u32> vertexMeshletStamps, const u32 currentMeshletStamp, const MeshletTriangleData triangle){
     MeshletVertexCounts counts;
     const u32 v0 = triangle.vertexRefs[0u];
     if(vertexMeshletStamps[cast<usize>(v0)] == currentMeshletStamp)
@@ -112,13 +108,7 @@ MeshletVertexCounts CountMeshletMissingVerticesStamped(
     return counts;
 }
 
-Expected<MeshletVertexCounts> TryMeshletCanFitTriangleStamped(
-    const UnpackedMeshletDesc meshlet,
-    const usize localVertexCount,
-    const Span<u32> vertexMeshletStamps,
-    const u32 currentMeshletStamp,
-    const MeshletTriangleData triangle
-){
+Expected<MeshletVertexCounts> TryMeshletCanFitTriangleStamped(const UnpackedMeshletDesc meshlet, const usize localVertexCount, const Span<u32> vertexMeshletStamps, const u32 currentMeshletStamp, const MeshletTriangleData triangle){
     if(MeshletPrimitiveCount(meshlet) + 1u > s_MeshMaxMeshletTriangles)
         return MakeUnexpected(Failure());
 
@@ -139,12 +129,7 @@ Expected<u32> TryFindNextUnvisitedMeshletTriangle(const Span<u8> visitedTriangle
     return MakeUnexpected(Failure());
 }
 
-void BuildMeshletPositionTriangleOffsets(
-    const Span<u32> indices,
-    const Span<MeshVertexRef> vertexRefs,
-    const usize positionCount,
-    mut Vector<u32> outOffsets
-){
+void BuildMeshletPositionTriangleOffsets(const Span<u32> indices, const Span<MeshVertexRef> vertexRefs, const usize positionCount, mut Vector<u32> outOffsets){
     outOffsets.clear();
     outOffsets.resize(positionCount + 1u, 0u);
     for(const u32 vertexRefIndex : indices){
@@ -155,14 +140,7 @@ void BuildMeshletPositionTriangleOffsets(
         outOffsets[positionIndex + 1u] += outOffsets[positionIndex];
 }
 
-void ComputeMeshletTriangleDataAndCalculation(
-    const Span<u32> indices,
-    const Span<MeshVertexRef> vertexRefs,
-    const Span<f32x3u> positions,
-    const usize triangleIndex,
-    mut MeshletTriangleData outTriangle,
-    mut MeshletTriangleCalculation outCalculation
-){
+void ComputeMeshletTriangleDataAndCalculation(const Span<u32> indices, const Span<MeshVertexRef> vertexRefs, const Span<f32x3u> positions, const usize triangleIndex, mut MeshletTriangleData outTriangle, mut MeshletTriangleCalculation outCalculation){
     const usize indexOffset = triangleIndex * cast<usize>(s_MeshletTriangleIndexCount);
     outTriangle.vertexRefs[0u] = indices[indexOffset + 0u];
     outTriangle.vertexRefs[1u] = indices[indexOffset + 1u];
@@ -218,14 +196,7 @@ void PrecomputeMeshletTriangleStreams(
     parallel_for(usize triangleIndex = 0u; triangleIndex < triangleCount; ++triangleIndex){
         MeshletTriangleData triangle;
         MeshletTriangleCalculation triangleCalculation;
-        ComputeMeshletTriangleDataAndCalculation(
-            indices,
-            vertexRefs,
-            positions,
-            triangleIndex,
-            triangle,
-            triangleCalculation
-        );
+        ComputeMeshletTriangleDataAndCalculation(indices, vertexRefs, positions, triangleIndex, triangle, triangleCalculation);
         outTriangles[triangleIndex] = triangle;
         outTriangleCalculations[triangleIndex] = triangleCalculation;
     }
@@ -259,17 +230,7 @@ b8 ValidateAndPrecomputeMeshletTriangleStreams(
         return false;
     }
 
-    PrecomputeMeshletTriangleStreams(
-        indices,
-        vertexRefs,
-        positions,
-        triangleCount,
-        outTriangles,
-        outTriangleCalculations,
-        outPositionTriangleOffsets,
-        outPositionTriangles,
-        outVisitedTriangles
-    );
+    PrecomputeMeshletTriangleStreams(indices, vertexRefs, positions, triangleCount, outTriangles, outTriangleCalculations, outPositionTriangleOffsets, outPositionTriangles, outVisitedTriangles);
     return true;
 }
 

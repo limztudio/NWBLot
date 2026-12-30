@@ -39,15 +39,7 @@ class PreparedSceneTlasBuild : NoCopy{
         const b8 useInstanceBuffer,
         const b8 staticScene
     );
-    public b8 capture(
-        const RendererRayTracingState state,
-        const b8 staticScene,
-        const u64 staticSceneHash,
-        const u64 topologyHash,
-        const b8 performUpdate,
-        const Span<RayTracingInstanceDesc> instances,
-        const Span<RayTracingAccelStructHandle> instanceBlases
-    );
+    public b8 capture(const RendererRayTracingState state, const b8 staticScene, const u64 staticSceneHash, const u64 topologyHash, const b8 performUpdate, const Span<RayTracingInstanceDesc> instances, const Span<RayTracingAccelStructHandle> instanceBlases);
     public b8 captureFromInstanceBuffer(
         const RendererRayTracingState state,
         const b8 staticScene,
@@ -94,10 +86,7 @@ class PreparedSceneTlasBuild : NoCopy{
 
 
 b8 IsPreparedSceneTlasStorageReady(const RendererRayTracingState state, const usize instanceCount){
-    return state.sceneBvh.m_tlas.valid()
-        && state.sceneBvh.m_tlas.deref().getBackingBufferHandle().valid()
-        && state.sceneBvh.m_tlasMaxInstances >= instanceCount
-        && IsDescriptorClass(state.sceneBvh.m_tlasHeapHandle, GpuDescriptorClass::AccelStruct);
+    return state.sceneBvh.m_tlas.valid() && state.sceneBvh.m_tlas.deref().getBackingBufferHandle().valid() && state.sceneBvh.m_tlasMaxInstances >= instanceCount && IsDescriptorClass(state.sceneBvh.m_tlasHeapHandle, GpuDescriptorClass::AccelStruct);
 }
 
 

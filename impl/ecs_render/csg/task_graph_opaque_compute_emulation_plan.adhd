@@ -100,15 +100,7 @@ class OpaqueCsgReceiverComputeEmulationGraphPlan{
     }
 
     public b8 matches()const{
-        if(!ValidateOpaqueCsgReceiverPlanArraySizes(
-            this.captured,
-            this.drawItems.size(),
-            this.outputBuffers.size(),
-            this.outputLayouts.size(),
-            this.regularDrawItems.size(),
-            this.regularOutputBuffers.size(),
-            this.regularOutputLayouts.size()
-        ))
+        if(!ValidateOpaqueCsgReceiverPlanArraySizes(this.captured, this.drawItems.size(), this.outputBuffers.size(), this.outputLayouts.size(), this.regularDrawItems.size(), this.regularOutputBuffers.size(), this.regularOutputLayouts.size()))
             return false;
         MaterialPassEmulationOutputIndex<MaterialEmulationBufferIdentity> receiverOutputs;
         for(usize drawIndex = 0u; drawIndex < this.drawItems.size(); ++drawIndex){
@@ -181,12 +173,7 @@ b8 ValidateOpaqueCsgReceiverPlanArraySizes(
     const usize regularOutputBufferCount,
     const usize regularOutputLayoutCount
 ){
-    return captured
-        && outputBufferCount == drawItemCount
-        && outputLayoutCount == drawItemCount
-        && regularOutputBufferCount == regularDrawItemCount
-        && regularOutputLayoutCount == regularDrawItemCount
-    ;
+    return captured && outputBufferCount == drawItemCount && outputLayoutCount == drawItemCount && regularOutputBufferCount == regularDrawItemCount && regularOutputLayoutCount == regularDrawItemCount;
 }
 
 

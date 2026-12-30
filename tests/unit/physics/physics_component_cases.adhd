@@ -432,11 +432,7 @@ void VerifyPhysicsEdgeCases_CodecsAndImportersRoundTrip(){
         EXPECT_EQ(StringView(artOut.articulationData().visualGeoms[0u].meshFilename), StringView("mesh.obj"));
 
         Vector<u8> badArtPayload = payload;
-        const usize geomTypeByte =
-            size_of<PhysicsRigAssetHeaderBinary>()
-            + size_of<ArticulationPayloadHeaderBinary>()
-            + size_of<ArticulationLinkFullBinary>()
-            + offset_of<ArticulationImportedGeomBinary>(geomType);
+        const usize geomTypeByte = size_of<PhysicsRigAssetHeaderBinary>() + size_of<ArticulationPayloadHeaderBinary>() + size_of<ArticulationLinkFullBinary>() + offset_of<ArticulationImportedGeomBinary>(geomType);
         badArtPayload[geomTypeByte] = cast<u8>(ArticulationGeomType::kCount);
         ArticulationAsset badArt(Name("physics/wave4b_art_bad"));
         EXPECT_FALSE(badArt.loadBinary(badArtPayload));

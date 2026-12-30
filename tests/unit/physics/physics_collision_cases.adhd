@@ -218,20 +218,7 @@ void VerifyPhysicsEdgeCases_MeshInternalEdgesClosedVolumeAndDualMesh(){
 
     Manifold dualMeshM;
     FixedVector<Manifold, s_MaxExtraManifoldsPerContact> extraDualM;
-    CollideMeshesMulti(
-        closedMesh,
-        VectorSingle(0.0f, 1.95f, 0.0f, 0.0f),
-        identRot,
-        closedMesh,
-        zeroPos,
-        identRot,
-        s_SpeculativeDistance,
-        ShapeId(),
-        ShapeId(),
-        noTriFilter,
-        dualMeshM,
-        extraDualM
-    );
+    CollideMeshesMulti(closedMesh, VectorSingle(0.0f, 1.95f, 0.0f, 0.0f), identRot, closedMesh, zeroPos, identRot, s_SpeculativeDistance, ShapeId(), ShapeId(), noTriFilter, dualMeshM, extraDualM);
     EXPECT_GE(dualMeshM.pointCount(), 1u);
 
     PhysicsWorld pw;
@@ -275,15 +262,7 @@ void VerifyPhysicsEdgeCases_MeshInternalEdgesClosedVolumeAndDualMesh(){
 void VerifyPhysicsEdgeCases_CoreCollisionLocksJointsAndEvents(){
     const CapsuleShape cap = MakeCapsuleShape(VectorSingle(-0.4f, 0.0f, 0.0f, 0.0f), VectorSingle(0.4f, 0.0f, 0.0f, 0.0f), 0.25f).value();
     const HullShape box = MakeBoxHull(1.0f, 0.5f, 1.0f, 0.0f).value();
-    const Manifold gapM = CollideCapsuleAndHull(
-        cap,
-        VectorSingle(0.0f, 0.77f, 0.0f, 0.0f),
-        QuaternionIdentity(),
-        box,
-        VectorSingle(0.0f),
-        QuaternionIdentity(),
-        0.05f
-    );
+    const Manifold gapM = CollideCapsuleAndHull(cap, VectorSingle(0.0f, 0.77f, 0.0f, 0.0f), QuaternionIdentity(), box, VectorSingle(0.0f), QuaternionIdentity(), 0.05f);
     ASSERT_GE(gapM.pointCount(), 1u);
     EXPECT_GT(gapM.points[0u].separation(), 0.0f);
     EXPECT_NEAR(gapM.points[0u].separation(), 0.02f, 1.0e-3f);
@@ -1337,10 +1316,7 @@ void VerifyPhysicsEdgeCases_CompoundLeafLayerFiltering(){
     ray.translation = f32x4(0.0f, -6.0f, 0.0f, 0.0f);
     ray.filter.maskBits = 4u;
     const ShapeProxy probe = MakeSphereProxy(sphere);
-    const CompoundShape nested = MakeCompoundShape(
-        Span<CompoundSubShape>(children.data(), 2u), world.m_hullShapes, world.m_meshShapes,
-        world.m_heightfieldShapes, world.m_compoundShapes, world.m_scaledShapes, world.m_chainShapes, world.m_sdfShapes
-    ).value();
+    const CompoundShape nested = MakeCompoundShape(Span<CompoundSubShape>(children.data(), 2u), world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_compoundShapes, world.m_scaledShapes, world.m_chainShapes, world.m_sdfShapes).value();
     const CompoundGeometryId geometry = world.createCompoundGeometry(nested).value();
     Array<CompoundSubShape, 1u> wrapper;
     wrapper[0u].type = ShapeType::Compound;
@@ -1516,10 +1492,7 @@ void VerifyPhysicsEdgeCases_SharedCompoundEditsReachEveryParent(){
     PhysicsWorld world;
     Array<CompoundSubShape, 1u> child;
     child[0u].setSphere(MakeSphereShape(VectorSingle(0.0f), 0.5f).value());
-    const CompoundShape single = MakeCompoundShape(
-        Span<CompoundSubShape>(child.data(), 1u), world.m_hullShapes, world.m_meshShapes,
-        world.m_heightfieldShapes, world.m_compoundShapes, world.m_scaledShapes, world.m_chainShapes, world.m_sdfShapes
-    ).value();
+    const CompoundShape single = MakeCompoundShape(Span<CompoundSubShape>(child.data(), 1u), world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_compoundShapes, world.m_scaledShapes, world.m_chainShapes, world.m_sdfShapes).value();
     const CompoundGeometryId recycled = world.createCompoundGeometry(single).value();
     const CompoundGeometryId geometry = world.createCompoundGeometry(single).value();
     ASSERT_TRUE(world.destroyCompoundGeometry(recycled));
@@ -1531,9 +1504,7 @@ void VerifyPhysicsEdgeCases_SharedCompoundEditsReachEveryParent(){
     const BodyId body = world.createBody(dynamicDef).value();
     const ShapeId nested = world.createCompoundShape(body, ShapeDef(), Span<CompoundSubShape>(wrapper.data(), 1u)).value();
     const f32 originalMass = world.tryGetBodyMass(body).value();
-    const ScaledShape scaled = MakeScaledShape(
-        ShapeType::Compound, VectorSingle(0.0f), VectorSingle(0.0f), geometry.index, VectorSingle(2.0f, 2.0f, 2.0f, 0.0f)
-    ).value();
+    const ScaledShape scaled = MakeScaledShape(ShapeType::Compound, VectorSingle(0.0f), VectorSingle(0.0f), geometry.index, VectorSingle(2.0f, 2.0f, 2.0f, 0.0f)).value();
     const ShapeId second = world.createScaledShape(world.createBody(BodyDef()).value(), ShapeDef(), scaled).value();
     RayCastInput ray;
     ray.origin = f32x4(0.0f, 2.0f, 0.0f, 0.0f);
@@ -1568,9 +1539,7 @@ void VerifyPhysicsEdgeCases_SharedCompoundEditsReachEveryParent(){
 void VerifyPhysicsEdgeCases_SharedMeshRefitThroughScaledCompound(){
     PhysicsWorld world;
     const MeshGeometryId mesh = world.createMeshGeometry(BuildClosedCubeMesh(0.5f).value()).value();
-    const ScaledShape scaled = MakeScaledShape(
-        ShapeType::Mesh, VectorSingle(0.0f), VectorSingle(0.0f), mesh.index, VectorSingle(2.0f, 1.0f, 1.0f, 0.0f)
-    ).value();
+    const ScaledShape scaled = MakeScaledShape(ShapeType::Mesh, VectorSingle(0.0f), VectorSingle(0.0f), mesh.index, VectorSingle(2.0f, 1.0f, 1.0f, 0.0f)).value();
     const ScaledGeometryId geometry = world.createScaledGeometry(scaled).value();
     Array<CompoundSubShape, 1u> wrapper;
     wrapper[0u].type = ShapeType::Scaled;
@@ -1659,10 +1628,7 @@ void VerifyPhysicsEdgeCases_NestedGeometryValidationIsAtomic(){
     EXPECT_FALSE(MakeScaledShape(ShapeType::Sphere, VectorSingle(child[0u].geom0), VectorSingle(0.0f), s_NullIndex, VectorSingle(1.0e20f)).has_value());
 
     for(u32 depth = 1u; depth <= 8u; ++depth){
-        const Expected<CompoundShape> nested = MakeCompoundShape(
-            children, world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes,
-            world.m_compoundShapes, world.m_scaledShapes, world.m_chainShapes, world.m_sdfShapes
-        );
+        const Expected<CompoundShape> nested = MakeCompoundShape(children, world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_compoundShapes, world.m_scaledShapes, world.m_chainShapes, world.m_sdfShapes);
         if(depth == 8u){
             EXPECT_FALSE(nested.has_value());
             break;

@@ -27,13 +27,7 @@ void SyncTrackedVehicleTrailerJoints(const VehicleController controller, mut Ecs
     state.syncedTrailerChainJointIds = controller.trailerChainJointIds;
 }
 
-void PruneRemovedEcsVehicleSyncStates(
-    const World world,
-    const b8 destroyAll,
-    mut PhysicsWorld physicsWorld,
-    mut HashMap<EntityID, EcsVehicleEventSyncState> vehicleStates,
-    mut Vector<EntityID> scratchRemove
-){
+void PruneRemovedEcsVehicleSyncStates(const World world, const b8 destroyAll, mut PhysicsWorld physicsWorld, mut HashMap<EntityID, EcsVehicleEventSyncState> vehicleStates, mut Vector<EntityID> scratchRemove){
     if(vehicleStates.empty())
         return;
     if(destroyAll){
@@ -122,13 +116,7 @@ CharacterControllerDef BuildScaledCharacterControllerDef(const CharacterControll
     return outDef;
 }
 
-void SyncEcsCharacterCustomAssets(
-    const Optional<mut AssetManager> assetManager,
-    mut PhysicsWorld physicsWorld,
-    mut EcsPhysicsAssetCache assetCache,
-    mut CharacterControllerComponent cc,
-    mut EcsCharacterControllerSyncState syncState
-){
+void SyncEcsCharacterCustomAssets(const Optional<mut AssetManager> assetManager, mut PhysicsWorld physicsWorld, mut EcsPhysicsAssetCache assetCache, mut CharacterControllerComponent cc, mut EcsCharacterControllerSyncState syncState){
     if(cc.customHullAsset.valid()){
         const Name wantHull = cc.customHullAsset.name();
         if(syncState.syncedHullAsset != wantHull || cc.dirty || !physicsWorld.isHullGeometryValid(cc.def.customHullGeometryId)){
@@ -295,22 +283,17 @@ u64 ComputeEcsVehicleLiveSyncSignature(const VehicleComponent vc, const VectorSi
 
 b8 IsSoftBodyPoseNonIdentity(const VectorSingle pos, const VectorSingle rot, const VectorSingle signedScale){
     const VectorSingle absScale = Abs(signedScale);
-    return !EcsVec4NearlyEqual(pos, VectorSingle(0.0f), 1.0e-5f)
+    return
+        !EcsVec4NearlyEqual(pos, VectorSingle(0.0f), 1.0e-5f)
         || !EcsVec4NearlyEqual(absScale, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), 1.0e-5f)
         || Abs(VectorSingle(1.0f) - Abs(VectorSingle(rot.w, rot.w, rot.w, 0.0f))).x > 1.0e-5f
-        || signedScale.x < 0.0f || signedScale.y < 0.0f || signedScale.z < 0.0f;
+        || signedScale.x < 0.0f
+        || signedScale.y < 0.0f
+        || signedScale.z < 0.0f
+    ;
 }
 
-void TransformSoftBodyPairRestLength(
-    const Span<SoftBodyParticle> particles,
-    const u32 p0,
-    const u32 p1,
-    const VectorSingle rot,
-    const VectorSingle signedScale,
-    const f32 fallbackScale,
-    const b8 toWorld,
-    mut f32 inOutRestLength
-){
+void TransformSoftBodyPairRestLength(const Span<SoftBodyParticle> particles, const u32 p0, const u32 p1, const VectorSingle rot, const VectorSingle signedScale, const f32 fallbackScale, const b8 toWorld, mut f32 inOutRestLength){
     if(p0 < particles.size() && p1 < particles.size()){
         const VectorSingle d = VectorSingle(particles[p1].position) - VectorSingle(particles[p0].position);
         const f32 oldLenSq = LengthSq(d.xyz);
@@ -331,14 +314,7 @@ VectorSingle TransformRodVector(const VectorSingle v, const VectorSingle rot, co
     return Vector3InverseRotate(v, rot) * scale;
 }
 
-VectorSingle TransformRodFrame(
-    const VectorSingle orientation,
-    const VectorSingle rot,
-    const VectorSingle scale,
-    const b8 toWorld,
-    mut f32 outStretch,
-    mut VectorSingle angularVelocity
-){
+VectorSingle TransformRodFrame(const VectorSingle orientation, const VectorSingle rot, const VectorSingle scale, const b8 toWorld, mut f32 outStretch, mut VectorSingle angularVelocity){
     const VectorSingle q = SafeNormalizeQuat(orientation);
     const VectorSingle z = Vector3Rotate(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), q);
     const VectorSingle x = Vector3Rotate(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), q);
@@ -361,13 +337,7 @@ VectorSingle TransformRodFrame(
     return QuatFromBasisCols(newX, newY, newZ);
 }
 
-void TransformSoftBodyRods(
-    const VectorSingle rot,
-    const VectorSingle scale,
-    const b8 toWorld,
-    const f32 newRadius,
-    mut SoftBody sb
-){
+void TransformSoftBodyRods(const VectorSingle rot, const VectorSingle scale, const b8 toWorld, const f32 newRadius, mut SoftBody sb){
     for(mut SoftBodyRodBendTwistConstraint bend : sb.rodBendTwistConstraints){
         if(bend.rodA >= sb.rodElements.size() || bend.rodB >= sb.rodElements.size())
             continue;
@@ -396,13 +366,7 @@ void TransformSoftBodyRods(
     }
 }
 
-void TransformSoftBodyPoseInPlace(
-    const VectorSingle pos,
-    const VectorSingle rot,
-    const VectorSingle signedScale,
-    const b8 toWorld,
-    mut SoftBody sb
-){
+void TransformSoftBodyPoseInPlace(const VectorSingle pos, const VectorSingle rot, const VectorSingle signedScale, const b8 toWorld, mut SoftBody sb){
     const usize pCount = sb.particles.size();
     const VectorSingle absScale = Abs(signedScale);
     const f32 maxS = Vector3MaxComponent(absScale).x;
@@ -550,12 +514,7 @@ void TransformSoftBodyPoseInPlace(
                 dbc.initialRestAngle = -dbc.initialRestAngle;
         }
         if(dbc.p0 < pCount && dbc.p1 < pCount && dbc.p2 < pCount && dbc.p3 < pCount){
-            dbc.restAngle = ComputeSoftBodyDihedralAngle(
-                VectorSingle(sb.particles[dbc.p0].position),
-                VectorSingle(sb.particles[dbc.p1].position),
-                VectorSingle(sb.particles[dbc.p2].position),
-                VectorSingle(sb.particles[dbc.p3].position)
-            );
+            dbc.restAngle = ComputeSoftBodyDihedralAngle(VectorSingle(sb.particles[dbc.p0].position), VectorSingle(sb.particles[dbc.p1].position), VectorSingle(sb.particles[dbc.p2].position), VectorSingle(sb.particles[dbc.p3].position));
         }
     }
     sb.particleRadius = newRadius;
@@ -587,10 +546,7 @@ void WriteBackEcsVehicleWheelPoses(
     const f32 alpha = Clamp(interpolationAlpha, 0.0f, 1.0f);
     const b8 doInterp = interpolateTransforms && (alpha < (1.0f - 1.0e-6f));
     vehicleView.each(
-        lambda[const physRef, const scopedRef, const snapsRef, const snapMetaRef, const doInterp, const alpha, const updateControllerWheelStates, const hasAnyPhysicsParents, mut world, mut scratch](
-            const EntityID entity,
-            mut VehicleComponent vc
-        ) -> void{
+        lambda[const physRef, const scopedRef, const snapsRef, const snapMetaRef, const doInterp, const alpha, const updateControllerWheelStates, const hasAnyPhysicsParents, mut world, mut scratch](const EntityID entity, mut VehicleComponent vc) -> void{
             if(!vc.enabled || !vc.initialized)
                 return;
             const BodyId chassisId = vc.controller.chassisBodyId;
@@ -679,7 +635,14 @@ void WriteBackEcsVehicleWheelPoses(
                 }
             }
             if(syncSkel && !scratch.skeletonMappedJointsScratch.empty())
-                WriteWorldJointTransformsToSkeleton(skelEnt, Span<u32>(scratch.skeletonMappedJointsScratch.data(), scratch.skeletonMappedJointsScratch.size()), Span<Transform3D>(scratch.skeletonMappedWorldXfsScratch.data(), scratch.skeletonMappedWorldXfsScratch.size()), hasAnyPhysicsParents, world, scratch);
+                WriteWorldJointTransformsToSkeleton(
+                    skelEnt,
+                    Span<u32>(scratch.skeletonMappedJointsScratch.data(), scratch.skeletonMappedJointsScratch.size()),
+                    Span<Transform3D>(scratch.skeletonMappedWorldXfsScratch.data(), scratch.skeletonMappedWorldXfsScratch.size()),
+                    hasAnyPhysicsParents,
+                    world,
+                    scratch
+                );
             if(!doInterp && isSleeping)
                 vehState.wroteSleepingPose = true;
             else if(!isSleeping)
@@ -687,13 +650,7 @@ void WriteBackEcsVehicleWheelPoses(
         });
 }
 
-void ApplyInterpolatedCharacterTransformsToEcs(
-    const HashMap<EntityID, EcsCharacterControllerSyncState> charSyncStates,
-    const f32 interpolationAlpha,
-    const b8 hasAnyPhysicsParents,
-    mut World world,
-    mut HashMap<EntityID, EcsWorldPose> poseCache
-){
+void ApplyInterpolatedCharacterTransformsToEcs(const HashMap<EntityID, EcsCharacterControllerSyncState> charSyncStates, const f32 interpolationAlpha, const b8 hasAnyPhysicsParents, mut World world, mut HashMap<EntityID, EcsWorldPose> poseCache){
     if(charSyncStates.empty())
         return;
     const auto charView = world.view<CharacterControllerComponent>();

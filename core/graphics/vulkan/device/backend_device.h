@@ -399,7 +399,14 @@ private:
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to create {}: {}"), operationName, ResultToString(res));
         return false;
     }
-    [[nodiscard]] b8 appendPipelineShaderStage(const Shader& shader, VkShaderStageFlagBits stage, TStringView operationName, PipelineSpecializationInfoVector& specializationInfos, PipelineRequiredSubgroupSizeInfoVector& subgroupSizeInfos, PipelineShaderStageVector& shaderStages)const;
+    [[nodiscard]] b8 appendPipelineShaderStage(
+        const Shader& shader,
+        VkShaderStageFlagBits stage,
+        TStringView operationName,
+        PipelineSpecializationInfoVector& specializationInfos,
+        PipelineRequiredSubgroupSizeInfoVector& subgroupSizeInfos,
+        PipelineShaderStageVector& shaderStages
+    )const;
     [[nodiscard]] b8 appendHostSignalWaits(Span<const GpuHostSignalToken> hostSignals, usize waitOffset, GraphicsVector<Queue::SubmissionWait>& localWaits);
     void detachHostSignalBridgeAnchor()noexcept;
     void destroyHostSignalSlots()noexcept;

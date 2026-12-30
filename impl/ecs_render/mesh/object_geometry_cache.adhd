@@ -27,12 +27,7 @@ class ObjectGeometryCacheSnapshot{
     public b8 requiresDecode = true;
 
     public b8 valid()const{
-        return this.buffer.valid()
-            && this.decoderPipeline.valid()
-            && this.heapHandle.valid()
-            && this.heapHandle.descriptorClass() == GpuDescriptorClass::StorageBuffer
-            && this.indexByteOffset != 0u
-            && this.indexCount != 0u;
+        return this.buffer.valid() && this.decoderPipeline.valid() && this.heapHandle.valid() && this.heapHandle.descriptorClass() == GpuDescriptorClass::StorageBuffer && this.indexByteOffset != 0u && this.indexCount != 0u;
     }
 }
 

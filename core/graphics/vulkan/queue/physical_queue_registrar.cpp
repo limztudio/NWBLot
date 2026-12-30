@@ -71,12 +71,7 @@ void Device::PhysicalQueueRegistrar::configureSharing()noexcept{
         const Queue* const queue = m_device.m_primaryQueues[static_cast<u32>(queueClass)];
         return queue ? queue->m_queueFamilyIndex : Limit<u32>::s_Max;
     };
-    const auto sharing = PhysicalQueueSharingPolicy::Resolve(
-        m_device.m_physicalQueueInfos,
-        primaryFamily(CommandQueue::Graphics),
-        primaryFamily(CommandQueue::Compute),
-        primaryFamily(CommandQueue::Transfer)
-    );
+    const auto sharing = PhysicalQueueSharingPolicy::Resolve(m_device.m_physicalQueueInfos, primaryFamily(CommandQueue::Graphics), primaryFamily(CommandQueue::Compute), primaryFamily(CommandQueue::Transfer));
     m_device.m_context.graphicsQueueFamilyIndex = sharing.graphics;
     m_device.m_context.auxiliaryGraphicsQueueFamilyIndex = sharing.auxiliaryGraphics;
     m_device.m_context.asyncComputeQueueFamilyIndex = sharing.compute;

@@ -97,15 +97,17 @@ namespace __hidden_last_use_move_analyzer{
 [[nodiscard]] b8 StmtMayRetainAlias(const Stmt* stmt, const MStringView alias, const SymbolTable& symbols)noexcept{
     if(!stmt)
         return false;
-    if((stmt->kind == StmtKind::ParallelBlock || stmt->kind == StmtKind::ParallelCall)
-        && StmtReferencesIdentifier(stmt, alias))
+    if((stmt->kind == StmtKind::ParallelBlock || stmt->kind == StmtKind::ParallelCall) && StmtReferencesIdentifier(stmt, alias))
         return true;
-    if(stmt->kind == StmtKind::VarDecl && stmt->name != alias && stmt->varType
+    if(
+        stmt->kind == StmtKind::VarDecl
+        && stmt->name != alias
+        && stmt->varType
         && (symbols.resolveRefMode(stmt->varType) != ParamPassingMode::None || symbols.isBorrowViewType(symbols.resolveBaseTypeName(stmt->varType->name)))
-        && StmtReferencesIdentifier(stmt, alias))
+        && StmtReferencesIdentifier(stmt, alias)
+    )
         return true;
-    if(ExprMayRetainAlias(stmt->expr, alias) || ExprMayRetainAlias(stmt->condition, alias) || ExprMayRetainAlias(stmt->stepExpr, alias)
-        || StmtMayRetainAlias(stmt->initStmt, alias, symbols))
+    if(ExprMayRetainAlias(stmt->expr, alias) || ExprMayRetainAlias(stmt->condition, alias) || ExprMayRetainAlias(stmt->stepExpr, alias) || StmtMayRetainAlias(stmt->initStmt, alias, symbols))
         return true;
     for(const Expr* arg : stmt->arguments){
         if(ExprMayRetainAlias(arg, alias))
@@ -130,24 +132,9 @@ namespace __hidden_last_use_move_analyzer{
     return false;
 }
 
-void ScanExprForMoveBatch(
-    const Expr* const expr,
-    const Span<const MStringView> candidateNames,
-    const u64 activeMask,
-    const SymbolTable& symbols,
-    u64& inOutRefMask,
-    u64& inOutPreventMask
-)noexcept;
+void ScanExprForMoveBatch(const Expr* const expr, const Span<const MStringView> candidateNames, const u64 activeMask, const SymbolTable& symbols, u64& inOutRefMask, u64& inOutPreventMask)noexcept;
 
-void ScanStmtForMoveBatch(
-    const Stmt* const stmt,
-    const Span<const MStringView> candidateNames,
-    const u64 activeMask,
-    const SymbolTable& symbols,
-    const Stmt* const endedScope,
-    u64& inOutRefMask,
-    u64& inOutPreventMask
-)noexcept{
+void ScanStmtForMoveBatch(const Stmt* const stmt, const Span<const MStringView> candidateNames, const u64 activeMask, const SymbolTable& symbols, const Stmt* const endedScope, u64& inOutRefMask, u64& inOutPreventMask)noexcept{
     if(!stmt || activeMask == 0ull)
         return;
 
@@ -212,14 +199,7 @@ void ScanStmtForMoveBatch(
     }
 }
 
-void ScanExprForMoveBatch(
-    const Expr* const expr,
-    const Span<const MStringView> candidateNames,
-    const u64 activeMask,
-    const SymbolTable& symbols,
-    u64& inOutRefMask,
-    u64& inOutPreventMask
-)noexcept{
+void ScanExprForMoveBatch(const Expr* const expr, const Span<const MStringView> candidateNames, const u64 activeMask, const SymbolTable& symbols, u64& inOutRefMask, u64& inOutPreventMask)noexcept{
     if(!expr || activeMask == 0ull)
         return;
 
@@ -301,15 +281,7 @@ void LastUseMoveAnalyzer::analyze(const Span<Stmt* const> statements, const Span
         for(usize s = 0u; s < statements.size() && activeMask != 0ull; ++s){
             u64 refMask = 0ull;
             u64 preventMask = 0ull;
-            __hidden_last_use_move_analyzer::ScanStmtForMoveBatch(
-                statements[s],
-                Span<const MStringView>(batchNames.data(), batchCount),
-                activeMask,
-                m_symbols,
-                nullptr,
-                refMask,
-                preventMask
-            );
+            __hidden_last_use_move_analyzer::ScanStmtForMoveBatch(statements[s], Span<const MStringView>(batchNames.data(), batchCount), activeMask, m_symbols, nullptr, refMask, preventMask);
             if(preventMask != 0ull){
                 for(usize k = 0u; k < batchCount; ++k){
                     const u64 bit = 1ull << k;
@@ -370,8 +342,7 @@ void LastUseMoveAnalyzer::analyze(const Span<Stmt* const> statements, const Span
                 continue;
             }
 
-            const b8 localUsesMotherArena = (local.type && TypeLayoutAnalyzer(m_symbols).requiresMotherArena(*local.type))
-                || (!m_symbols.hasTypeSymbol(localBaseType) && SymbolTable::IsArenaBackedContainer(localBaseType));
+            const b8 localUsesMotherArena = (local.type && TypeLayoutAnalyzer(m_symbols).requiresMotherArena(*local.type)) || (!m_symbols.hasTypeSymbol(localBaseType) && SymbolTable::IsArenaBackedContainer(localBaseType));
             if(localUsesMotherArena)
                 continue;
 

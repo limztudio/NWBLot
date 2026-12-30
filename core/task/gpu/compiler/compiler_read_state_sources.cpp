@@ -30,9 +30,7 @@ using namespace GpuTaskGraphCompilerDetail;
 
 
 [[nodiscard]] b8 ReadStatesCompatible(const GpuTaskGraphResourceView& resource, const ResourceStates::Mask lhs, const ResourceStates::Mask rhs)noexcept{
-    return lhs == rhs
-        || (resource.type == GpuGraphResourceType::Texture && GraphicsBackend::AreTextureReadStatesCompatible(lhs, rhs))
-        || (resource.type == GpuGraphResourceType::Buffer && GraphicsBackend::AreBufferReadStatesCompatible(lhs, rhs));
+    return lhs == rhs || (resource.type == GpuGraphResourceType::Texture && GraphicsBackend::AreTextureReadStatesCompatible(lhs, rhs)) || (resource.type == GpuGraphResourceType::Buffer && GraphicsBackend::AreBufferReadStatesCompatible(lhs, rhs));
 }
 
 [[nodiscard]] b8 NativeClosePreservesState(const GpuTaskGraph::DeclarationReadView& graph, const GpuTaskGraphResourceView& resource, const ResourceStates::Mask state)noexcept{
@@ -158,10 +156,7 @@ const TrackedCompiledResourceState* FindConcurrentReadStateSource(
             return static_cast<usize>(&queue - plan.topology.queues);
         return Limit<usize>::s_Max;
     };
-    const b8 usesConcurrent = precomputedShareInfo
-        ? precomputedShareInfo->isConcurrent
-        : (!resource.hasQueueAdmission ? plan.sharingLut.logicalUsesConcurrent(resource.queueSharing) : ResourceUsesConcurrentQueueSharing(resource, plan.topology))
-    ;
+    const b8 usesConcurrent = precomputedShareInfo ? precomputedShareInfo->isConcurrent : (!resource.hasQueueAdmission ? plan.sharingLut.logicalUsesConcurrent(resource.queueSharing) : ResourceUsesConcurrentQueueSharing(resource, plan.topology));
     if(!usesConcurrent)
         return nullptr;
 

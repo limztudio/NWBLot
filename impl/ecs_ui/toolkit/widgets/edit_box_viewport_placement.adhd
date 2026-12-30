@@ -28,12 +28,7 @@ Expected<EditBoxPlacement> TryComputeEditBoxViewportPlacement(
     const f32 left = viewport.x;
     const f32 top = viewport.y;
     const VectorSingle zeroVec(0.0f);
-    const VectorSingle scrollInputs(
-        (visualBounds.x + visualBounds.width) - logicalSize.x,
-        (visualBounds.width + caretWidth) - placement.content.width,
-        0.0f,
-        0.0f
-    );
+    const VectorSingle scrollInputs((visualBounds.x + visualBounds.width) - logicalSize.x, (visualBounds.width + caretWidth) - placement.content.width, 0.0f, 0.0f);
     const VectorSingle scrollMaxVec = VectorSelect(scrollInputs, zeroVec, VectorGreater(zeroVec, scrollInputs));
     const f32 overhangX = scrollMaxVec.x;
     const f32 maximumScroll = scrollMaxVec.y;
@@ -53,12 +48,7 @@ Expected<EditBoxPlacement> TryComputeEditBoxViewportPlacement(
         scrollX = 0.0f;
     placement.scroll = scrollX;
     if(textMode == EditTextMode::Multiline){
-        const VectorSingle verticalInputs(
-            (visualBounds.y + visualBounds.height) - logicalSize.y,
-            visualBounds.height - placement.content.height,
-            0.0f,
-            0.0f
-        );
+        const VectorSingle verticalInputs((visualBounds.y + visualBounds.height) - logicalSize.y, visualBounds.height - placement.content.height, 0.0f, 0.0f);
         const VectorSingle verticalMaxVec = VectorSelect(verticalInputs, zeroVec, VectorGreater(zeroVec, verticalInputs));
         const f32 overhangY = verticalMaxVec.x;
         const f32 maximumScrollY = verticalMaxVec.y;
@@ -105,7 +95,8 @@ b8 ValidateEditBoxArrangedSegments(const EditBoxPlacement placement, const f32 c
 }
 
 b8 IsValidEditBoxPaintStyle(const EditBoxStyle style){
-    return IsValidPaintColor(style.background)
+    return
+        IsValidPaintColor(style.background)
         && IsValidPaintColor(style.text)
         && IsValidPaintColor(style.disabledText)
         && IsValidPaintColor(style.placeholderText)
@@ -114,7 +105,8 @@ b8 IsValidEditBoxPaintStyle(const EditBoxStyle style){
         && IsValidPaintColor(style.caret)
         && IsValidPaintColor(style.preedit)
         && IsValidPaintColor(style.preeditTarget)
-        && IsValidPaintColor(style.preeditConverted);
+        && IsValidPaintColor(style.preeditConverted)
+    ;
 }
 
 Name ResolvePreferredEditBoxBackgroundName(const EditBoxStyle style, const EditBoxPaintFlags flags){
@@ -127,14 +119,7 @@ Name ResolvePreferredEditBoxBackgroundName(const EditBoxStyle style, const EditB
     return style.normal;
 }
 
-Expected<b8> ValidateTextAreaNavigationInputs(
-    const EditTextMode textMode,
-    const b8 compositionActive,
-    const EditNavigationDirection direction,
-    const f32 fontSize,
-    const f32 viewportHeight,
-    const EditNavigationSnapshot preferred
-){
+Expected<b8> ValidateTextAreaNavigationInputs(const EditTextMode textMode, const b8 compositionActive, const EditNavigationDirection direction, const f32 fontSize, const f32 viewportHeight, const EditNavigationSnapshot preferred){
     const b8 page = direction == EditNavigationDirection::PageUp || direction == EditNavigationDirection::PageDown;
     if(
         textMode != EditTextMode::Multiline

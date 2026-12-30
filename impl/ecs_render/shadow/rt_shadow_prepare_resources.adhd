@@ -290,9 +290,7 @@ b8 ShadowPrepareResourcePlanner::prepare(const ShadowPrepareResourceInputs input
     GpuGraphResourceSetId meshBlasGeometryBuildInputSet;
     if(meshBlasGeometryBuildInputStatesGraphOwned && !geometryResources.m_blasBuildInputs.empty()){
         GpuGraphResourceSetDesc setDesc;
-        setDesc.setIdentity(s_ShadowPrepareBlasGeometryBuildInputs)
-            .setMarkerLabel("Shadow Prepare BLAS Geometry Build Inputs")
-            .setMembers(geometryResources.m_blasBuildInputs);
+        setDesc.setIdentity(s_ShadowPrepareBlasGeometryBuildInputs).setMarkerLabel("Shadow Prepare BLAS Geometry Build Inputs").setMembers(geometryResources.m_blasBuildInputs);
         const auto meshBlasGeometryBuildInputSetResult = this.m_graph.importResourceSet(setDesc);
         if(meshBlasGeometryBuildInputSetResult.has_value())
             meshBlasGeometryBuildInputSet = meshBlasGeometryBuildInputSetResult.value();
@@ -314,9 +312,7 @@ b8 ShadowPrepareResourcePlanner::prepare(const ShadowPrepareResourceInputs input
     GpuGraphResourceSetId shadowPrepareTraceGeometrySet;
     if(!geometryResources.m_remainingTraceGeometry.empty()){
         GpuGraphResourceSetDesc setDesc;
-        setDesc.setIdentity(s_ShadowPrepareTraceGeometry)
-            .setMarkerLabel("Shadow Prepare Trace Geometry")
-            .setMembers(geometryResources.m_remainingTraceGeometry);
+        setDesc.setIdentity(s_ShadowPrepareTraceGeometry).setMarkerLabel("Shadow Prepare Trace Geometry").setMembers(geometryResources.m_remainingTraceGeometry);
         const auto shadowPrepareTraceGeometrySetResult = this.m_graph.importResourceSet(setDesc);
         if(shadowPrepareTraceGeometrySetResult.has_value())
             shadowPrepareTraceGeometrySet = shadowPrepareTraceGeometrySetResult.value();
@@ -339,9 +335,7 @@ b8 ShadowPrepareResourcePlanner::prepare(const ShadowPrepareResourceInputs input
     GpuGraphResourceSetId softwareBvhBuildStateSet;
     if(!inputs.softwareBvhBuildStateResources.empty()){
         GpuGraphResourceSetDesc setDesc;
-        setDesc.setIdentity(s_ShadowPrepareSoftwareBvhBuildState)
-            .setMarkerLabel("Shadow Prepare Software BVH Build State")
-            .setMembers(inputs.softwareBvhBuildStateResources);
+        setDesc.setIdentity(s_ShadowPrepareSoftwareBvhBuildState).setMarkerLabel("Shadow Prepare Software BVH Build State").setMembers(inputs.softwareBvhBuildStateResources);
         const auto softwareBvhBuildStateSetResult = this.m_graph.importResourceSet(setDesc);
         if(softwareBvhBuildStateSetResult.has_value())
             softwareBvhBuildStateSet = softwareBvhBuildStateSetResult.value();

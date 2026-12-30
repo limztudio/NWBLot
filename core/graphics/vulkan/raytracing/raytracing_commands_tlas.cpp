@@ -64,10 +64,26 @@ void CommandList::buildTopLevelAccelStruct(RayTracingAccelStruct* accelStructRes
         return;
 }
 
-void CommandList::buildTopLevelAccelStructFromBuffer(RayTracingAccelStruct* accelStructResource, Buffer* instanceBuffer, u64 instanceBufferOffset, usize numInstances, const Span<const RayTracingAccelStructHandle> referencedBlases, RayTracingAccelStructBuildFlags::Mask buildFlags){
+void CommandList::buildTopLevelAccelStructFromBuffer(
+    RayTracingAccelStruct* accelStructResource,
+    Buffer* instanceBuffer,
+    u64 instanceBufferOffset,
+    usize numInstances,
+    const Span<const RayTracingAccelStructHandle> referencedBlases,
+    RayTracingAccelStructBuildFlags::Mask buildFlags
+){
     constexpr TStringView s_BuildTlasFromBufferOperation = FOUNDATION_TEXT("build TLAS from buffer");
     VkBuildAccelerationStructureFlagsKHR vkBuildFlags = 0u;
-    if(!validateTopLevelAccelStructBuildPrefix(instanceBuffer, FOUNDATION_TEXT("instance buffer is null"), numInstances, buildFlags, FOUNDATION_TEXT("build top-level acceleration structure from buffer"), s_BuildTlasFromBufferOperation, accelStructResource, vkBuildFlags))
+    if(!validateTopLevelAccelStructBuildPrefix(
+        instanceBuffer,
+        FOUNDATION_TEXT("instance buffer is null"),
+        numInstances,
+        buildFlags,
+        FOUNDATION_TEXT("build top-level acceleration structure from buffer"),
+        s_BuildTlasFromBufferOperation,
+        accelStructResource,
+        vkBuildFlags
+    ))
         return;
 
     auto& as = *MakeNotNull(accelStructResource);

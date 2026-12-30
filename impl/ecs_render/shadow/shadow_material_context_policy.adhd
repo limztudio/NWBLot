@@ -8,14 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 MatchesPreparedShadowMaterialContextHash(
-    const PreparedShadowMaterialContextRoute route,
-    const b8 hwHashValid,
-    const u64 hwHash,
-    const b8 swHashValid,
-    const u64 swHash,
-    const u64 expectedHash
-){
+b8 MatchesPreparedShadowMaterialContextHash(const PreparedShadowMaterialContextRoute route, const b8 hwHashValid, const u64 hwHash, const b8 swHashValid, const u64 swHash, const u64 expectedHash){
     if(route == PreparedShadowMaterialContextRoute::Hardware)
         return hwHashValid && hwHash == expectedHash;
     if(route == PreparedShadowMaterialContextRoute::Software)
@@ -41,17 +34,7 @@ class ShadowMaterialContextPolicy{
         outMaterialTypedBytes.assign(materialTypedBytes.begin(), materialTypedBytes.end());
     }
 
-    public b8 publishAcceptedUpload(
-        const b8 ready,
-        const b8 uploadRequired,
-        const PreparedShadowMaterialContextRoute route,
-        const u64 hash,
-        const b8 staticScene,
-        mut u64 inOutHwHash,
-        mut b8 inOutHwHashValid,
-        mut u64 inOutSwHash,
-        mut b8 inOutSwHashValid
-    )const{
+    public b8 publishAcceptedUpload(const b8 ready, const b8 uploadRequired, const PreparedShadowMaterialContextRoute route, const u64 hash, const b8 staticScene, mut u64 inOutHwHash, mut b8 inOutHwHashValid, mut u64 inOutSwHash, mut b8 inOutSwHashValid)const{
         if(!ready || !uploadRequired)
             return false;
 
@@ -68,30 +51,12 @@ class ShadowMaterialContextPolicy{
         return true;
     }
 
-    public b8 softwareSnapshotCovers(
-        const b8 ready,
-        const PreparedShadowMaterialContextRoute route,
-        const usize instanceMaterialCount,
-        const usize instanceCount,
-        const usize sceneInstanceCount
-    )const{
-        return ready
-            && route == PreparedShadowMaterialContextRoute::Software
-            && instanceMaterialCount == sceneInstanceCount
-            && instanceCount == sceneInstanceCount;
+    public b8 softwareSnapshotCovers(const b8 ready, const PreparedShadowMaterialContextRoute route, const usize instanceMaterialCount, const usize instanceCount, const usize sceneInstanceCount)const{
+        return ready && route == PreparedShadowMaterialContextRoute::Software && instanceMaterialCount == sceneInstanceCount && instanceCount == sceneInstanceCount;
     }
 
-    public b8 softwareSnapshotAccepted(
-        const b8 uploadRequired,
-        const b8 staticScene,
-        const b8 swHashValid,
-        const u64 swHash,
-        const u64 expectedHash,
-        const usize sceneBvhInstanceCount,
-        const usize expectedInstanceCount
-    )const{
-        return uploadRequired
-            || (staticScene && swHashValid && swHash == expectedHash && sceneBvhInstanceCount == expectedInstanceCount);
+    public b8 softwareSnapshotAccepted(const b8 uploadRequired, const b8 staticScene, const b8 swHashValid, const u64 swHash, const u64 expectedHash, const usize sceneBvhInstanceCount, const usize expectedInstanceCount)const{
+        return uploadRequired || (staticScene && swHashValid && swHash == expectedHash && sceneBvhInstanceCount == expectedInstanceCount);
     }
 
     public b8 validateRetainStateForRoute(
@@ -135,14 +100,7 @@ class ShadowMaterialContextPolicy{
         }
         if(!uploadRequired){
             if(route == PreparedShadowMaterialContextRoute::Hardware){
-                if(
-                    !staticScene
-                    || !hwHashValid
-                    || hwHash != expectedHash
-                    || instanceMaterialByteCount != 0u
-                    || instanceByteCount != 0u
-                    || materialTypedByteCount != 0u
-                ){
+                if(!staticScene || !hwHashValid || hwHash != expectedHash || instanceMaterialByteCount != 0u || instanceByteCount != 0u || materialTypedByteCount != 0u){
                     error("RendererSystem: frozen hardware material-context cache identity is no longer accepted");
                     return false;
                 }

@@ -14,14 +14,7 @@ const Name s_GpuKernelDualReadbackDebugName = "AdhdGpuKernelDualReadbackBuffer";
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void ComputeAlignedDirtyUploadRange(
-    const usize dirtyBegin,
-    const usize dirtyEnd,
-    const usize elementByteSize,
-    out u64 outByteOffset,
-    out usize outElementOffset,
-    out usize outElementCount
-){
+void ComputeAlignedDirtyUploadRange(const usize dirtyBegin, const usize dirtyEnd, const usize elementByteSize, out u64 outByteOffset, out usize outElementOffset, out usize outElementCount){
     if(dirtyEnd <= dirtyBegin || elementByteSize == 0u){
         outByteOffset = 0u;
         outElementOffset = 0u;
@@ -64,11 +57,7 @@ class GpuSubmissionCompletionFrontier{
             return;
 
         for(mut GpuTokenCompletionEntry entry : this.m_entries){
-            if(
-                entry.token.physicalQueueIndex == token.physicalQueueIndex
-                && entry.token.deviceGeneration == token.deviceGeneration
-                && entry.token.queue == token.queue
-            ){
+            if(entry.token.physicalQueueIndex == token.physicalQueueIndex && entry.token.deviceGeneration == token.deviceGeneration && entry.token.queue == token.queue){
                 if(token.value <= entry.token.value)
                     return;
                 entry.token = token;
@@ -137,12 +126,7 @@ class GpuSubmissionCompletionFrontier{
             if(!token.valid() || !token.hasPhysicalQueueIdentity())
                 continue;
             for(mut GpuTokenCompletionEntry entry : this.m_entries){
-                if(
-                    entry.token.physicalQueueIndex == token.physicalQueueIndex
-                    && entry.token.deviceGeneration == token.deviceGeneration
-                    && entry.token.queue == token.queue
-                    && entry.token.value <= token.value
-                ){
+                if(entry.token.physicalQueueIndex == token.physicalQueueIndex && entry.token.deviceGeneration == token.deviceGeneration && entry.token.queue == token.queue && entry.token.value <= token.value){
                     entry.completed = true;
                     entry.completionTask = CpuTaskHandle();
                 }
@@ -308,12 +292,7 @@ class GpuReadbackHandle<T>{
         return this.m_tracker.rejectIfInFlightAndClearCompletedPending(device);
     }
 
-    public b8 ensureStagingCapacity(
-        mut Device device,
-        const u32 elementCount,
-        const ResourceQueueSharing sharing,
-        const Name debugName
-    ){
+    public b8 ensureStagingCapacity(mut Device device, const u32 elementCount, const ResourceQueueSharing sharing, const Name debugName){
         const u64 byteSize = cast<u64>(elementCount) * cast<u64>(size_of<T>());
         const u64 requiredBytes = Max<u64>(4u, AlignUp<u64>(byteSize, cast<u64>(4u)));
         if(this.m_stagingBuffer.valid() && this.m_capacityBytes >= requiredBytes){
@@ -328,12 +307,7 @@ class GpuReadbackHandle<T>{
         const u64 allocBytes = Max<u64>(requiredBytes, AlignUp<u64>(cast<u64>(grownBytes), cast<u64>(4u)));
 
         BufferDesc rbDesc;
-        rbDesc.setByteSize(allocBytes)
-            .setCpuAccess(CpuAccessMode::Read)
-            .setQueueSharing(sharing)
-            .setDebugName(debugName)
-            .enableAutomaticStateTracking(ResourceStates::CopyDest)
-        ;
+        rbDesc.setByteSize(allocBytes).setCpuAccess(CpuAccessMode::Read).setQueueSharing(sharing).setDebugName(debugName).enableAutomaticStateTracking(ResourceStates::CopyDest);
         const Expected<BufferHandle> rbRes = device.createBuffer(rbDesc);
         if(!rbRes.has_value())
             return false;
@@ -342,15 +316,7 @@ class GpuReadbackHandle<T>{
         return true;
     }
 
-    public b8 recordCopy(
-        mut Device device,
-        mut CommandList cmd,
-        mut Buffer srcBuffer,
-        const u32 elementCount,
-        const u64 srcOffsetBytes,
-        const ResourceQueueSharing sharing,
-        const Name debugName
-    ){
+    public b8 recordCopy(mut Device device, mut CommandList cmd, mut Buffer srcBuffer, const u32 elementCount, const u64 srcOffsetBytes, const ResourceQueueSharing sharing, const Name debugName){
         if(!this.rejectIfInFlightAndClearCompletedPending(device))
             return false;
         const u64 rawByteSize = cast<u64>(elementCount) * cast<u64>(size_of<T>());
@@ -397,13 +363,7 @@ class GpuReadbackHandle<T>{
 
         const u64 rawByteSize = cast<u64>(elementCount) * cast<u64>(size_of<T>());
         GpuReadbackBufferTaskDesc rbDesc;
-        rbDesc.setSource(sourceBuffer)
-            .setSourceOffsetBytes(srcOffsetBytes)
-            .setStagingBuffer(this.m_stagingBuffer)
-            .setDestinationOffsetBytes(0u)
-            .setDataSizeBytes(rawByteSize)
-            .setHooks(hooks)
-        ;
+        rbDesc.setSource(sourceBuffer).setSourceOffsetBytes(srcOffsetBytes).setStagingBuffer(this.m_stagingBuffer).setDestinationOffsetBytes(0u).setDataSizeBytes(rawByteSize).setHooks(hooks);
         const Expected<GpuTaskId> task = graph.addReadbackBufferTask(desc, rbDesc);
         if(!task.has_value())
             return task;
@@ -536,15 +496,7 @@ class GpuReadbackRing<T, const usize SlotCount>{
         return Optional<u32>();
     }
 
-    public Optional<u32> recordCopy(
-        mut Device device,
-        mut CommandList cmd,
-        mut Buffer srcBuffer,
-        const u32 elementCount,
-        const u64 srcOffsetBytes,
-        const ResourceQueueSharing sharing,
-        const Name debugName
-    ){
+    public Optional<u32> recordCopy(mut Device device, mut CommandList cmd, mut Buffer srcBuffer, const u32 elementCount, const u64 srcOffsetBytes, const ResourceQueueSharing sharing, const Name debugName){
         const Optional<u32> slotOpt = this.acquireWritableSlot(device);
         if(!slotOpt.has_value())
             return Optional<u32>();
@@ -679,7 +631,8 @@ class GpuTextureReadbackHandle<T>{
     }
 
     private b8 matchesCachedDesc(const TextureDesc desc)const{
-        return this.m_stagingTexture.valid()
+        return
+            this.m_stagingTexture.valid()
             && this.m_cachedDesc.width == desc.width
             && this.m_cachedDesc.height == desc.height
             && this.m_cachedDesc.depth == desc.depth
@@ -687,7 +640,8 @@ class GpuTextureReadbackHandle<T>{
             && this.m_cachedDesc.mipLevels == desc.mipLevels
             && this.m_cachedDesc.format == desc.format
             && this.m_cachedDesc.dimension == desc.dimension
-            && this.m_cachedDesc.queueSharing == desc.queueSharing;
+            && this.m_cachedDesc.queueSharing == desc.queueSharing
+        ;
     }
 
     private b8 rejectIfInFlightAndClearCompletedPending(mut Device device){
@@ -710,13 +664,7 @@ class GpuTextureReadbackHandle<T>{
         return true;
     }
 
-    public b8 recordCopy(
-        mut Device device,
-        mut CommandList cmd,
-        mut RhiTexture srcTexture,
-        const TextureDesc srcDesc,
-        const TextureSlice slice
-    ){
+    public b8 recordCopy(mut Device device, mut CommandList cmd, mut RhiTexture srcTexture, const TextureDesc srcDesc, const TextureSlice slice){
         if(!this.rejectIfInFlightAndClearCompletedPending(device))
             return false;
         if(!this.ensureStagingTexture(device, srcDesc))
@@ -743,14 +691,7 @@ class GpuTextureReadbackHandle<T>{
         return true;
     }
 
-    public Expected<GpuTaskId> scheduleGraphReadback(
-        const GpuTaskDesc desc,
-        const GpuGraphResourceId sourceTexture,
-        const TextureDesc srcDesc,
-        const TextureSlice slice,
-        mut GpuTaskGraph graph,
-        mut Device device
-    ){
+    public Expected<GpuTaskId> scheduleGraphReadback(const GpuTaskDesc desc, const GpuGraphResourceId sourceTexture, const TextureDesc srcDesc, const TextureSlice slice, mut GpuTaskGraph graph, mut Device device){
         if(!this.rejectIfInFlightAndClearCompletedPending(device))
             return MakeUnexpected(Failure());
         const TextureSlice resolved = slice.resolve(srcDesc);
@@ -761,11 +702,7 @@ class GpuTextureReadbackHandle<T>{
             return MakeUnexpected(Failure());
 
         GpuReadbackTextureTaskDesc rbDesc;
-        rbDesc.setSource(sourceTexture)
-            .setSourceSlice(slice)
-            .setStagingTexture(this.m_stagingTexture)
-            .setDestinationSlice(slice)
-        ;
+        rbDesc.setSource(sourceTexture).setSourceSlice(slice).setStagingTexture(this.m_stagingTexture).setDestinationSlice(slice);
         const Expected<GpuTaskId> task = graph.addReadbackTextureTask(desc, rbDesc);
         if(!task.has_value())
             return task;

@@ -60,13 +60,7 @@ class GpuRayTracingShaderTableBuilder{
         return this;
     }
 
-    public mut GpuRayTracingShaderTableBuilder addHitGroup(
-        const Name closestHitShaderId,
-        const Name anyHitShaderId,
-        const Name intersectionShaderId,
-        const StringView exportName,
-        const b8 isProcedural
-    ){
+    public mut GpuRayTracingShaderTableBuilder addHitGroup(const Name closestHitShaderId, const Name anyHitShaderId, const Name intersectionShaderId, const StringView exportName, const b8 isProcedural){
         GpuRayTracingHitGroupEntryDesc entry;
         entry.closestHitShaderId = closestHitShaderId;
         entry.anyHitShaderId = anyHitShaderId;
@@ -77,14 +71,7 @@ class GpuRayTracingShaderTableBuilder{
         return this;
     }
 
-    public mut GpuRayTracingShaderTableBuilder addHitGroupWithRecord<RecordT>(
-        const Name closestHitShaderId,
-        const Name anyHitShaderId,
-        const Name intersectionShaderId,
-        const StringView exportName,
-        const b8 isProcedural,
-        const RecordT record
-    ){
+    public mut GpuRayTracingShaderTableBuilder addHitGroupWithRecord<RecordT>(const Name closestHitShaderId, const Name anyHitShaderId, const Name intersectionShaderId, const StringView exportName, const b8 isProcedural, const RecordT record){
         GpuRayTracingHitGroupEntryDesc entry;
         entry.closestHitShaderId = closestHitShaderId;
         entry.anyHitShaderId = anyHitShaderId;
@@ -96,14 +83,7 @@ class GpuRayTracingShaderTableBuilder{
         return this;
     }
 
-    public mut GpuRayTracingShaderTableBuilder addHitGroupWithRecordBytes(
-        const Name closestHitShaderId,
-        const Name anyHitShaderId,
-        const Name intersectionShaderId,
-        const StringView exportName,
-        const b8 isProcedural,
-        const Span<u8> bytes
-    ){
+    public mut GpuRayTracingShaderTableBuilder addHitGroupWithRecordBytes(const Name closestHitShaderId, const Name anyHitShaderId, const Name intersectionShaderId, const StringView exportName, const b8 isProcedural, const Span<u8> bytes){
         GpuRayTracingHitGroupEntryDesc entry;
         entry.closestHitShaderId = closestHitShaderId;
         entry.anyHitShaderId = anyHitShaderId;
@@ -194,11 +174,7 @@ class GpuRayTracingShaderTableBuilder{
         return ComputeGpuRayTracingShaderTableLayoutKey(this.m_desc);
     }
 
-    public Expected<RayTracingShaderTableHandle> build<PathResolverT>(
-        const AssetManager assetManager,
-        mut GpuRayTracingPipelineCache pipelineCache,
-        mut PathResolverT shaderPathResolver
-    )const{
+    public Expected<RayTracingShaderTableHandle> build<PathResolverT>(const AssetManager assetManager, mut GpuRayTracingPipelineCache pipelineCache, mut PathResolverT shaderPathResolver)const{
         return pipelineCache.acquireShaderTable<PathResolverT>(this.m_desc, assetManager, shaderPathResolver);
     }
 }
@@ -214,17 +190,8 @@ class GpuRayTracingCommandContext : GpuCommandContextBase, IGpuRayTracingSpecial
     private u64 m_stateKey = 0u;
     private b8 m_hasExplicitStateKey = false;
 
-    public GpuRayTracingCommandContext(
-        mut GraphicsRuntime graphics,
-        mut GpuRayTracingPipelineCache pipelineCache,
-        mut CommandList commandList
-    ){
-        this.initCommandContextBase(
-            graphics,
-            pipelineCache,
-            commandList,
-            "GpuRayTracingCommandContext destroyed with unapplied pending write-backs"
-        );
+    public GpuRayTracingCommandContext(mut GraphicsRuntime graphics, mut GpuRayTracingPipelineCache pipelineCache, mut CommandList commandList){
+        this.initCommandContextBase(graphics, pipelineCache, commandList, "GpuRayTracingCommandContext destroyed with unapplied pending write-backs");
         this.m_pipelineCache = Optional<mut GpuRayTracingPipelineCache>(pipelineCache);
     }
 
@@ -274,17 +241,7 @@ class GpuRayTracingCommandContext : GpuCommandContextBase, IGpuRayTracingSpecial
         u64 effectiveStateKey = defaultStateKey;
         if(this.m_hasExplicitStateKey)
             effectiveStateKey = this.m_stateKey;
-        const Optional<RayTracingShaderTableHandle> tableOpt = this.m_pipelineCache.value().acquireOrFind(
-            rayGenShaderId,
-            missShaderId,
-            closestHitShaderId,
-            anyHitShaderId,
-            intersectionShaderId,
-            callableShaderId,
-            variantName,
-            effectiveStateKey,
-            loadOptions
-        );
+        const Optional<RayTracingShaderTableHandle> tableOpt = this.m_pipelineCache.value().acquireOrFind(rayGenShaderId, missShaderId, closestHitShaderId, anyHitShaderId, intersectionShaderId, callableShaderId, variantName, effectiveStateKey, loadOptions);
         if(!tableOpt.has_value()){
             this.m_boundShaderTable.reset();
             this.m_boundIndirectBufferIdentity = 0u;
@@ -305,17 +262,7 @@ class GpuRayTracingCommandContext : GpuCommandContextBase, IGpuRayTracingSpecial
         const StringView variantName,
         const u64 defaultStateKey
     ){
-        this.bindRayTracingPipelineWithOptions(
-            rayGenShaderId,
-            missShaderId,
-            closestHitShaderId,
-            anyHitShaderId,
-            intersectionShaderId,
-            callableShaderId,
-            variantName,
-            defaultStateKey,
-            this.m_loadOptions
-        );
+        this.bindRayTracingPipelineWithOptions(rayGenShaderId, missShaderId, closestHitShaderId, anyHitShaderId, intersectionShaderId, callableShaderId, variantName, defaultStateKey, this.m_loadOptions);
     }
 
     public void bindDeclaredRayTracingPipeline<PipelineT>(const StringView variantName){
@@ -325,11 +272,7 @@ class GpuRayTracingCommandContext : GpuCommandContextBase, IGpuRayTracingSpecial
         u64 effectiveStateKey = defaultStateKey;
         if(this.m_hasExplicitStateKey)
             effectiveStateKey = this.m_stateKey;
-        const Optional<RayTracingShaderTableHandle> tableOpt = this.m_pipelineCache.value().acquireDeclaredRayTracingPipeline<PipelineT>(
-            variantName,
-            effectiveStateKey,
-            effectiveLoadOptions
-        );
+        const Optional<RayTracingShaderTableHandle> tableOpt = this.m_pipelineCache.value().acquireDeclaredRayTracingPipeline<PipelineT>(variantName, effectiveStateKey, effectiveLoadOptions);
         if(!tableOpt.has_value()){
             this.m_boundShaderTable.reset();
             this.m_boundIndirectBufferIdentity = 0u;
@@ -360,11 +303,7 @@ class GpuRayTracingCommandContext : GpuCommandContextBase, IGpuRayTracingSpecial
         RayTracingState state;
         state.setShaderTable(shaderTable.deref());
         this.m_commandList.value().setRayTracingState(state);
-        this.m_graphics.value().getDevice().getDescriptorHeap().bindRayTracing(
-            this.m_commandList.value(),
-            shaderTable.deref().getPipeline(),
-            Span<GpuDescriptorHandle>(effectiveHandles)
-        );
+        this.m_graphics.value().getDevice().getDescriptorHeap().bindRayTracing(this.m_commandList.value(), shaderTable.deref().getPipeline(), Span<GpuDescriptorHandle>(effectiveHandles));
         this.m_boundAccelStructHandles = effectiveHandles;
         this.m_hasBoundAny = true;
     }
@@ -387,11 +326,7 @@ class GpuRayTracingCommandContext : GpuCommandContextBase, IGpuRayTracingSpecial
             RayTracingState state;
             state.setShaderTable(this.m_boundShaderTable.deref()).setIndirectParams(indirectBuffer.deref());
             this.m_commandList.value().setRayTracingState(state);
-            this.m_graphics.value().getDevice().getDescriptorHeap().bindRayTracing(
-                this.m_commandList.value(),
-                this.m_boundShaderTable.deref().getPipeline(),
-                Span<GpuDescriptorHandle>(this.m_boundAccelStructHandles)
-            );
+            this.m_graphics.value().getDevice().getDescriptorHeap().bindRayTracing(this.m_commandList.value(), this.m_boundShaderTable.deref().getPipeline(), Span<GpuDescriptorHandle>(this.m_boundAccelStructHandles));
             this.m_boundIndirectBufferIdentity = indirectIdentity;
         }
         this.m_commandList.value().dispatchRaysIndirect(byteOffset);

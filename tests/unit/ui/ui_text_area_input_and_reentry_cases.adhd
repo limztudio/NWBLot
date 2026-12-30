@@ -173,11 +173,7 @@ TextAreaOptions MakeUiTextAreaScrollOptions(){
 }
 
 b8 PrepareUiTextAreaScrollDocument(mut UiTextAreaInputScrollTests self, const Point scroll){
-    return self.m_model.setText(self.documentView())
-        && self.m_model.setSelection(1u, 1u)
-        && self.m_model.replaceSelection("b")
-        && self.m_model.setSelection(0u, 0u)
-        && self.m_state.scrollTo(scroll);
+    return self.m_model.setText(self.documentView()) && self.m_model.setSelection(1u, 1u) && self.m_model.replaceSelection("b") && self.m_model.setSelection(0u, 0u) && self.m_state.scrollTo(scroll);
 }
 
 b8 PrepareUiTextAreaScroll(mut UiTextAreaInputScrollTests self, const TextAreaOptions options, const Point scroll){

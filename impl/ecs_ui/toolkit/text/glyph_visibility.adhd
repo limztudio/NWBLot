@@ -11,7 +11,12 @@
 Optional<const BakedFontAtlas> BorrowSelectedAtlas(const borrow PlacedGlyph glyph, const f32 physicalSize){
     if(!glyph.face.valid() || !glyph.face.deref().valid())
         return Optional<const BakedFontAtlas>();
-    if(!glyph.face.deref().bakedAtlas().valid() || !glyph.face.deref().bakedAtlas().deref().valid() || !CanUseBakedFontAtlasAtPhysicalSize(glyph.face.deref().bakedAtlas().deref().bakePpem(), physicalSize) || !glyph.face.deref().bakedAtlas().deref().hasGlyph(glyph.glyphId))
+    if(
+        !glyph.face.deref().bakedAtlas().valid()
+        || !glyph.face.deref().bakedAtlas().deref().valid()
+        || !CanUseBakedFontAtlasAtPhysicalSize(glyph.face.deref().bakedAtlas().deref().bakePpem(), physicalSize)
+        || !glyph.face.deref().bakedAtlas().deref().hasGlyph(glyph.glyphId)
+    )
         return Optional<const BakedFontAtlas>();
     return Optional<const BakedFontAtlas>(glyph.face.deref().bakedAtlas().deref());
 }

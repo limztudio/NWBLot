@@ -119,6 +119,10 @@ inline constexpr u8 s_NumericGrammarComplete = 0u;
 inline constexpr u8 s_NumericGrammarIncomplete = 1u;
 inline constexpr u8 s_NumericGrammarInvalid = 2u;
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [[nodiscard]] inline u8 ClassifyIntegerGrammar(const AStringView text)noexcept{
     const usize begin = SkipNumericSign(text);
     if(begin == text.size())

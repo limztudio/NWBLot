@@ -167,10 +167,7 @@ class ResidentContactBuildPipeline{
                         const GpuPhysicsNarrowphaseManifold sensGm = manifolds[tid];
                         const VectorSingle pt0 = VectorSingle(sensGm.points[0u].anchorA, 0.0f);
                         const VectorSingle norm0 = VectorSingle(sensGm.normal, 0.0f);
-                        NwbPhysicsEmitEvent(
-                            prepCounters, events, maxEvents, s_GpuEventSensorOverlap, shapeA, shapeB, pointCount, pt0, norm0,
-                            bodyIdA, bodyIdB, 0.0f, NwbPhysicsPackEventGenerations(matA.shapeGeneration, matB.shapeGeneration)
-                        );
+                        NwbPhysicsEmitEvent(prepCounters, events, maxEvents, s_GpuEventSensorOverlap, shapeA, shapeB, pointCount, pt0, norm0, bodyIdA, bodyIdB, 0.0f, NwbPhysicsPackEventGenerations(matA.shapeGeneration, matB.shapeGeneration));
                     }
                 }
                 else{
@@ -218,10 +215,7 @@ class ResidentContactBuildPipeline{
                                     const u32 bodyIdB = matB.bodyId;
                                     const VectorSingle pt0 = VectorSingle(evGm.points[0u].anchorA, 0.0f);
                                     const VectorSingle norm0 = VectorSingle(evGm.normal, 0.0f);
-                                    NwbPhysicsEmitEvent(
-                                        prepCounters, events, maxEvents, s_GpuEventContactActive, shapeA, shapeB, pointCount, pt0, norm0,
-                                        bodyIdA, bodyIdB, 0.0f, NwbPhysicsPackEventGenerations(matA.shapeGeneration, matB.shapeGeneration)
-                                    );
+                                    NwbPhysicsEmitEvent(prepCounters, events, maxEvents, s_GpuEventContactActive, shapeA, shapeB, pointCount, pt0, norm0, bodyIdA, bodyIdB, 0.0f, NwbPhysicsPackEventGenerations(matA.shapeGeneration, matB.shapeGeneration));
                                 }
                             }
 
@@ -396,23 +390,7 @@ class ResidentContactBuildPipeline{
             f32 tanVel1 = tangentSpeed;
             f32 tanVel2 = 0.0f;
             if(((matFA | matFB) & (s_GpuMatFlagHasAnisoFriction | s_GpuMatFlagHasSurfaceVelocity)) != 0u){
-                NwbPhysicsResolveContactFrictionBasisAndSurfaceVel(
-                    shapeMats[shapeA],
-                    shapeMats[shapeB],
-                    matFA,
-                    matFB,
-                    rotA,
-                    rotB,
-                    fricMode,
-                    n,
-                    tangentSpeed,
-                    t1,
-                    t2,
-                    auxScale1,
-                    auxScale2,
-                    tanVel1,
-                    tanVel2
-                );
+                NwbPhysicsResolveContactFrictionBasisAndSurfaceVel(shapeMats[shapeA], shapeMats[shapeB], matFA, matFB, rotA, rotB, fricMode, n, tangentSpeed, t1, t2, auxScale1, auxScale2, tanVel1, tanVel2);
             }
 
             u32 auxFlags = 0u;
@@ -592,14 +570,7 @@ class ResidentContactBuildPipeline{
 }
 
 [gpu_kernel(s_GpuWorkgroupSize)]
-void ResidentContactPrefixColorsKernel(
-    mut GpuBuffer<GpuPhysicsPrepCounters> prepCounters,
-    mut GpuBuffer<u32> colorMeta,
-    out GpuBuffer<u32> colorIndirect,
-    const u32 residentBodyCount,
-    const u32 maxConstraints,
-    const u32 jointCount
-){
+void ResidentContactPrefixColorsKernel(mut GpuBuffer<GpuPhysicsPrepCounters> prepCounters, mut GpuBuffer<u32> colorMeta, out GpuBuffer<u32> colorIndirect, const u32 residentBodyCount, const u32 maxConstraints, const u32 jointCount){
     const u32 tid = GpuIndex();
     if(tid != 0u)
         return;

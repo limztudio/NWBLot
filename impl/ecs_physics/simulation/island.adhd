@@ -107,12 +107,7 @@ void RemoveBodyFromIsland(mut Vector<Body> bodies, mut Vector<Island> islands, c
     body.islandIndex = s_NullIndex;
 }
 
-void WakeIslandInSets(
-    mut Vector<Body> bodies,
-    mut Vector<Island> islands,
-    mut Vector<SolverSet> sets,
-    const u32 islandId
-){
+void WakeIslandInSets(mut Vector<Body> bodies, mut Vector<Island> islands, mut Vector<SolverSet> sets, const u32 islandId){
     if(islandId == s_NullIndex || islandId >= islands.size() || !islands[islandId].alive)
         return;
     const u32 oldSetIndex = islands[islandId].setIndex;
@@ -162,12 +157,7 @@ void MarkIslandDirtySplit(mut Vector<Island> islands, mut Vector<SolverSet> sets
         sets[s_AwakeSetIndex].dirtySplitIslands.push_back(islandId);
 }
 
-void WakeBodyWithIsland(
-    mut Vector<Body> bodies,
-    mut Vector<Island> islands,
-    mut Vector<SolverSet> sets,
-    const u32 bodyId
-){
+void WakeBodyWithIsland(mut Vector<Body> bodies, mut Vector<Island> islands, mut Vector<SolverSet> sets, const u32 bodyId){
     if(bodyId >= bodies.size() || !bodies[bodyId].alive)
         return;
     const u32 setIdx = bodies[bodyId].setIndex;
@@ -193,16 +183,7 @@ void WakeBodyWithIsland(
     }
 }
 
-u32 MergeIslandsInWorld(
-    mut Vector<Body> bodies,
-    mut Vector<Island> islands,
-    mut Vector<u32> freeIslandIds,
-    mut Vector<SolverSet> sets,
-    mut Vector<Contact> contacts,
-    mut Vector<Joint> joints,
-    const u32 islandIdA,
-    const u32 islandIdB
-){
+u32 MergeIslandsInWorld(mut Vector<Body> bodies, mut Vector<Island> islands, mut Vector<u32> freeIslandIds, mut Vector<SolverSet> sets, mut Vector<Contact> contacts, mut Vector<Joint> joints, const u32 islandIdA, const u32 islandIdB){
     if(islandIdA == islandIdB)
         return islandIdA;
     if(islandIdA == s_NullIndex)
@@ -263,14 +244,7 @@ u32 IslandLinkItemId(const JointLink link){
     return link.jointId;
 }
 
-void UnlinkFromIslandSwapPop<LinkT, ItemT>(
-    const u32 islandId,
-    mut Vector<Island> islands,
-    mut Vector<SolverSet> sets,
-    mut ItemT item,
-    mut Vector<LinkT> links,
-    mut Vector<ItemT> items
-){
+void UnlinkFromIslandSwapPop<LinkT, ItemT>(const u32 islandId, mut Vector<Island> islands, mut Vector<SolverSet> sets, mut ItemT item, mut Vector<LinkT> links, mut Vector<ItemT> items){
     const u32 idx = item.islandIndex;
     if(idx < links.size()){
         const u32 lastIdx = cast<u32>(links.size() - 1u);
@@ -348,16 +322,7 @@ void AppendJointReferenceBodies(const Joint j, const Vector<Joint> joints, mut A
     }
 }
 
-void SplitIslandInWorld(
-    mut Vector<Body> bodies,
-    mut Vector<Island> islands,
-    mut Vector<u32> freeIslandIds,
-    mut Vector<SolverSet> sets,
-    mut Vector<Contact> contacts,
-    mut Vector<Joint> joints,
-    mut IslandSplitScratch scratch,
-    const u32 baseIslandId
-){
+void SplitIslandInWorld(mut Vector<Body> bodies, mut Vector<Island> islands, mut Vector<u32> freeIslandIds, mut Vector<SolverSet> sets, mut Vector<Contact> contacts, mut Vector<Joint> joints, mut IslandSplitScratch scratch, const u32 baseIslandId){
     if(baseIslandId >= islands.size() || !islands[baseIslandId].alive)
         return;
     if(islands[baseIslandId].constraintRemoveCount == 0u || islands[baseIslandId].bodies.size() <= 1u){

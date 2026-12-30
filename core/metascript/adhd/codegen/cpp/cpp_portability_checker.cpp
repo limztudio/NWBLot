@@ -110,8 +110,7 @@ b8 CppPortabilityChecker::checkTypeRef(const TypeRef& typeRef, const SourceSpan&
         ReportAdhdDiagnostic(m_arena, errors, span, "Slang-only 'extern' type cannot be used in CPU code; add '[cpp_header]' / '[cpp_name]' to bind a C++ peer");
         ok = false;
     }
-    else if((cls && cls->isGpuOnly && !cls->isGpuPipeline) || (enumeration && enumeration->isGpuOnly)
-        || (iface && iface->isGpuOnly) || (alias && alias->isGpuOnly)){
+    else if((cls && cls->isGpuOnly && !cls->isGpuPipeline) || (enumeration && enumeration->isGpuOnly) || (iface && iface->isGpuOnly) || (alias && alias->isGpuOnly)){
         ReportAdhdDiagnostic(m_arena, errors, span, "GPU-only type cannot be used in CPU code");
         ok = false;
     }
@@ -344,9 +343,7 @@ b8 CppPortabilityChecker::checkExpr(const Expr& expr, MVector<ParseError>& error
         else if(expr.isUserCallableCall){
             const usize argCount = expr.arguments.size();
             if(const ClassDecl* cls = m_symbols.findClass(recvBase); cls && cls->isExtern){
-                const MethodDecl* m = (expr.resolvedCallee && expr.resolvedCallee->declaringClass == cls)
-                    ? expr.resolvedCallee
-                    : m_symbols.findClassMethod(*cls, expr.lhs->text, &argCount);
+                const MethodDecl* m = (expr.resolvedCallee && expr.resolvedCallee->declaringClass == cls) ? expr.resolvedCallee : m_symbols.findClassMethod(*cls, expr.lhs->text, &argCount);
                 if(m && m->isSlangExtern && !m->isCppExtern()){
                     ReportAdhdDiagnostic(m_arena, errors, expr.span, "Slang-only 'extern' method cannot be called from CPU code");
                     ok = false;
@@ -367,9 +364,7 @@ b8 CppPortabilityChecker::checkExpr(const Expr& expr, MVector<ParseError>& error
     }
     else if(expr.kind == ExprKind::Call && expr.isUserCallableCall && !(expr.isGpuHostIntrinsic()) && expr.lhs && expr.lhs->kind == ExprKind::Identifier){
         const usize argCount = expr.arguments.size();
-        const MethodDecl* fn = (expr.resolvedCallee && !expr.resolvedCallee->declaringClass)
-            ? expr.resolvedCallee
-            : m_symbols.findFreeFunction(expr.lhs->text, &argCount);
+        const MethodDecl* fn = (expr.resolvedCallee && !expr.resolvedCallee->declaringClass) ? expr.resolvedCallee : m_symbols.findFreeFunction(expr.lhs->text, &argCount);
         if(!fn)
             fn = m_symbols.findFreeFunction(expr.lhs->text);
         if(fn && (fn->isGpuOnly || (fn->isExtern && fn->isSlangExtern && !fn->isCppExtern()))){
@@ -380,9 +375,7 @@ b8 CppPortabilityChecker::checkExpr(const Expr& expr, MVector<ParseError>& error
     else if(expr.kind == ExprKind::Call && expr.isUserCallableCall && !(expr.isGpuHostIntrinsic()) && expr.lhs && expr.lhs->kind == ExprKind::ScopeAccess && expr.lhs->scopeChain.size() == 2u){
         const usize argCount = expr.arguments.size();
         if(const ClassDecl* cls = m_symbols.findClass(expr.lhs->scopeChain[0]); cls && cls->isExtern){
-            const MethodDecl* m = (expr.resolvedCallee && expr.resolvedCallee->declaringClass == cls)
-                ? expr.resolvedCallee
-                : m_symbols.findClassMethod(*cls, expr.lhs->scopeChain[1], &argCount);
+            const MethodDecl* m = (expr.resolvedCallee && expr.resolvedCallee->declaringClass == cls) ? expr.resolvedCallee : m_symbols.findClassMethod(*cls, expr.lhs->scopeChain[1], &argCount);
             if(m && m->isSlangExtern && !m->isCppExtern()){
                 ReportAdhdDiagnostic(m_arena, errors, expr.span, "Slang-only 'extern' static method cannot be called from CPU code");
                 ok = false;
@@ -400,9 +393,7 @@ b8 CppPortabilityChecker::checkExpr(const Expr& expr, MVector<ParseError>& error
         ok = false;
     if(expr.rhs && !checkExpr(*expr.rhs, errors))
         ok = false;
-    const b8 skipArg0 =
-        expr.gpuKernelCallKind == Expr::GpuKernelCallKind::SpecConstId
-        || expr.gpuKernelCallKind == Expr::GpuKernelCallKind::SpecConst;
+    const b8 skipArg0 = expr.gpuKernelCallKind == Expr::GpuKernelCallKind::SpecConstId || expr.gpuKernelCallKind == Expr::GpuKernelCallKind::SpecConst;
     const b8 skipGpuTargetArg = expr.isGpuHostIntrinsic();
     const usize gpuTargetIdx = skipGpuTargetArg ? expr.gpuTargetArgIndex() : Limit<usize>::s_Max;
     for(usize ai = 0u; ai < expr.arguments.size(); ++ai){

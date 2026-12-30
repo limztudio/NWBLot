@@ -171,12 +171,7 @@ b8 SnapWriteFractureClusterBody<TSink : ISnapshotSink>(const FractureClusterBody
         w.writeB8(b.broken);
     }
 
-    if(
-        !SnapWriteBodyIdVec(fc.anchoredBodies, w)
-        || !SnapWriteShapeIdVec(fc.anchoredShapes, w)
-        || !SnapWriteBodyIdVec(fc.detachedBodies, w)
-        || !SnapWriteShapeIdVec(fc.detachedShapes, w)
-    )
+    if(!SnapWriteBodyIdVec(fc.anchoredBodies, w) || !SnapWriteShapeIdVec(fc.anchoredShapes, w) || !SnapWriteBodyIdVec(fc.detachedBodies, w) || !SnapWriteShapeIdVec(fc.detachedShapes, w))
         return false;
 
     if(!w.writeCount(fc.subClusters.size()))
@@ -206,11 +201,7 @@ b8 SnapWriteFractureClusterBody<TSink : ISnapshotSink>(const FractureClusterBody
         SnapWriteHullGeometryId(w, cachedHulls[i]);
     w.writeB8(fc.enableProgressiveHierarchy);
     w.writeF32(fc.hierarchySplitImpulseRatio);
-    if(
-        !SnapshotWriteU32Vec(w, fc.chunkToCollectionNode)
-        || !SnapshotWriteU32Vec(w, fc.detachedSourceChunkIndices)
-        || !SnapWriteFractureCollection(fc.hierarchyCollection, w)
-    )
+    if(!SnapshotWriteU32Vec(w, fc.chunkToCollectionNode) || !SnapshotWriteU32Vec(w, fc.detachedSourceChunkIndices) || !SnapWriteFractureCollection(fc.hierarchyCollection, w))
         return false;
     if(!w.writeCount(fc.chunkVisualMeshes.size()))
         return false;
@@ -268,12 +259,7 @@ b8 SnapReadFractureClusterBody(const Span<u8> bytes, mut SnapshotByteReader r, m
             return false;
     }
 
-    if(
-        !SnapReadBodyIdVec(bytes, r, outFc.anchoredBodies)
-        || !SnapReadShapeIdVec(bytes, r, outFc.anchoredShapes)
-        || !SnapReadBodyIdVec(bytes, r, outFc.detachedBodies)
-        || !SnapReadShapeIdVec(bytes, r, outFc.detachedShapes)
-    )
+    if(!SnapReadBodyIdVec(bytes, r, outFc.anchoredBodies) || !SnapReadShapeIdVec(bytes, r, outFc.anchoredShapes) || !SnapReadBodyIdVec(bytes, r, outFc.detachedBodies) || !SnapReadShapeIdVec(bytes, r, outFc.detachedShapes))
         return false;
 
     u32 subCnt = 0u;
@@ -282,12 +268,7 @@ b8 SnapReadFractureClusterBody(const Span<u8> bytes, mut SnapshotByteReader r, m
     outFc.subClusters.resize(subCnt);
     for(u32 i = 0u; i < subCnt; ++i){
         mut FractureSubCluster sc = outFc.subClusters[i];
-        if(
-            !r.readBodyId(bytes, sc.bodyId)
-            || !r.readShapeId(bytes, sc.shapeId)
-            || !SnapshotReadU32Vec(bytes, r, sc.chunkIndices)
-            || !r.readB8(bytes, sc.isAnchored)
-        )
+        if(!r.readBodyId(bytes, sc.bodyId) || !r.readShapeId(bytes, sc.shapeId) || !SnapshotReadU32Vec(bytes, r, sc.chunkIndices) || !r.readB8(bytes, sc.isAnchored))
             return false;
     }
 
@@ -436,13 +417,7 @@ b8 SnapReadFractureCollection(const Span<u8> bytes, mut SnapshotByteReader r, mu
     outCol.nodes.resize(nodeCnt);
     for(u32 i = 0u; i < nodeCnt; ++i){
         mut FractureCollectionNode node = outCol.nodes[i];
-        if(
-            !r.readU32(bytes, node.parentIndex)
-            || !r.readU32(bytes, node.level)
-            || !SnapReadFractureChunkSpec(bytes, r, node.chunk)
-            || !SnapshotReadU32Vec(bytes, r, node.childIndices)
-            || !r.readB8(bytes, node.isLeaf)
-        )
+        if(!r.readU32(bytes, node.parentIndex) || !r.readU32(bytes, node.level) || !SnapReadFractureChunkSpec(bytes, r, node.chunk) || !SnapshotReadU32Vec(bytes, r, node.childIndices) || !r.readB8(bytes, node.isLeaf))
             return false;
     }
     u32 pairCnt = 0u;
@@ -451,12 +426,7 @@ b8 SnapReadFractureCollection(const Span<u8> bytes, mut SnapshotByteReader r, mu
     outCol.leafNeighborPairs.resize(pairCnt);
     for(u32 i = 0u; i < pairCnt; ++i){
         mut FractureNeighborPair pair = outCol.leafNeighborPairs[i];
-        if(
-            !r.readU32(bytes, pair.chunkA)
-            || !r.readU32(bytes, pair.chunkB)
-            || !r.readF32(bytes, pair.sharedArea)
-            || !r.readVec4F(bytes, pair.localSharedCentroid.x, pair.localSharedCentroid.y, pair.localSharedCentroid.z, pair.localSharedCentroid.w)
-        )
+        if(!r.readU32(bytes, pair.chunkA) || !r.readU32(bytes, pair.chunkB) || !r.readF32(bytes, pair.sharedArea) || !r.readVec4F(bytes, pair.localSharedCentroid.x, pair.localSharedCentroid.y, pair.localSharedCentroid.z, pair.localSharedCentroid.w))
             return false;
     }
     return true;

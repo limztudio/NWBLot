@@ -8,16 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 SmoothMeshContactNormal(
-    const VectorSingle v0,
-    const VectorSingle v1,
-    const VectorSingle v2,
-    const VectorSingle triN,
-    const u8 edgeFlags,
-    const VectorSingle closestPt,
-    const VectorSingle rawNormalMeshToOtherLocal,
-    mut VectorSingle outNormalLocal
-){
+b8 SmoothMeshContactNormal(const VectorSingle v0, const VectorSingle v1, const VectorSingle v2, const VectorSingle triN, const u8 edgeFlags, const VectorSingle closestPt, const VectorSingle rawNormalMeshToOtherLocal, mut VectorSingle outNormalLocal){
     return NwbPhysicsSmoothMeshNormal(triN, cast<u32>(edgeFlags), closestPt, v0, v1, v2, rawNormalMeshToOtherLocal, outNormalLocal);
 }
 
@@ -141,17 +132,7 @@ void CollideSphereAndMeshCore(
                     }
                     if(dist < bestSurfaceDist)
                         bestSurfaceDist = dist;
-                    PushMeshCandidateWithTris(
-                        (candWorldA + candWorldB) * 0.5f,
-                        candWorldA - posA,
-                        candWorldB - posB,
-                        candWorldN,
-                        sep,
-                        MakeFeatureId(2u, 0u, 3u, cast<u8>(ti & 0xffu)),
-                        s_NullIndex,
-                        ti,
-                        candidates
-                    );
+                    PushMeshCandidateWithTris((candWorldA + candWorldB) * 0.5f, candWorldA - posA, candWorldB - posB, candWorldN, sep, MakeFeatureId(2u, 0u, 3u, cast<u8>(ti & 0xffu)), s_NullIndex, ti, candidates);
                 }
                 else{
                     if(!foundHit || sep < bestSep){
@@ -201,17 +182,7 @@ void CollideSphereAndMeshCore(
                         bestSep = interiorSep;
                         chosenNormal = worldN;
                     }
-                    PushMeshCandidateWithTris(
-                        (candWorldA + candWorldB) * 0.5f,
-                        candWorldA - posA,
-                        candWorldB - posB,
-                        worldN,
-                        interiorSep,
-                        MakeFeatureId(2u, 0u, 3u, cast<u8>(closeTri & 0xffu)),
-                        s_NullIndex,
-                        closeTri,
-                        candidates
-                    );
+                    PushMeshCandidateWithTris((candWorldA + candWorldB) * 0.5f, candWorldA - posA, candWorldB - posB, worldN, interiorSep, MakeFeatureId(2u, 0u, 3u, cast<u8>(closeTri & 0xffu)), s_NullIndex, closeTri, candidates);
                 }
                 else if(!foundHit || interiorSep < bestSep){
                     foundHit = true;
@@ -254,13 +225,7 @@ Manifold CollideSphereAndMeshFiltered(
     return m;
 }
 
-b8 ClipSegmentAgainstTriangleEdgePlane(
-    const VectorSingle ev0,
-    const VectorSingle ev1,
-    const VectorSingle triNormal,
-    mut VectorSingle ioClip0,
-    mut VectorSingle ioClip1
-){
+b8 ClipSegmentAgainstTriangleEdgePlane(const VectorSingle ev0, const VectorSingle ev1, const VectorSingle triNormal, mut VectorSingle ioClip0, mut VectorSingle ioClip1){
     const VectorSingle sideN = NwbPhysicsSafeNormal(Cross(VectorSingle(ev1 - ev0, 0.0f), triNormal), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
     const f32 sideOff = Dot(sideN.xyz, ev0.xyz) + s_LinearSlop;
     f32 tMin = 0.0f;
@@ -495,11 +460,7 @@ void CollideCapsuleAndMeshCore(
                     if(hasValidSeg && Abs(Dot(nLocal.xyz, triN.xyz)) > 0.99f && Abs(Dot(segDir.xyz, triN.xyz)) < 0.08f){
                         VectorSingle clip0 = l1;
                         VectorSingle clip1 = l2;
-                        if(
-                            ClipSegmentAgainstTriangleEdgePlane(tv0, tv1, triN, clip0, clip1)
-                            && ClipSegmentAgainstTriangleEdgePlane(tv1, tv2, triN, clip0, clip1)
-                            && ClipSegmentAgainstTriangleEdgePlane(tv2, tv0, triN, clip0, clip1)
-                        ){
+                        if(ClipSegmentAgainstTriangleEdgePlane(tv0, tv1, triN, clip0, clip1) && ClipSegmentAgainstTriangleEdgePlane(tv1, tv2, triN, clip0, clip1) && ClipSegmentAgainstTriangleEdgePlane(tv2, tv0, triN, clip0, clip1)){
                             const b8 flippedSide = Dot(nLocal.xyz, triN.xyz) > 0.0f;
                             f32 d0 = Dot(triN.xyz, VectorSingle(clip0 - tv0, 0.0f).xyz);
                             if(flippedSide)
@@ -634,11 +595,7 @@ void CollideCapsuleAndMeshCore(
         if(hasValidSeg && Abs(Dot(chosenNormal.xyz, bTriWorldN.xyz)) > 0.99f && Abs(Dot(segDir.xyz, bTriN.xyz)) < 0.08f){
             VectorSingle clip0 = l1;
             VectorSingle clip1 = l2;
-            if(
-                ClipSegmentAgainstTriangleEdgePlane(bt0, bt1, bTriN, clip0, clip1)
-                && ClipSegmentAgainstTriangleEdgePlane(bt1, bt2, bTriN, clip0, clip1)
-                && ClipSegmentAgainstTriangleEdgePlane(bt2, bt0, bTriN, clip0, clip1)
-            ){
+            if(ClipSegmentAgainstTriangleEdgePlane(bt0, bt1, bTriN, clip0, clip1) && ClipSegmentAgainstTriangleEdgePlane(bt1, bt2, bTriN, clip0, clip1) && ClipSegmentAgainstTriangleEdgePlane(bt2, bt0, bTriN, clip0, clip1)){
                 const b8 flippedSide = Dot(chosenNormal.xyz, bTriWorldN.xyz) > 0.0f;
                 TryAppendCapsuleTriangleClipPoint(clip0, bt0, bTriN, flippedSide, totalR, capR, maxDistance, posA, posB, rotB, chosenNormal, bestTriIdx, emitted, outManifold);
                 if(LengthSq(VectorSingle(clip1 - clip0, 0.0f).xyz) > 2.5e-5f)

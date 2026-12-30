@@ -21,21 +21,13 @@ void EmitPaintSkinQuadWithTransform(
     mut PaintDrawList drawList
 ){
     if(!hasTransform){
-        EmitPaintQuadValidated(
-            recording, clip, rectangle, uv, tint, PaintMaterial::Skin, layer,
-            u32.max, u32.max, 0u, u32.max, u32.max,
-            drawList
-        );
+        EmitPaintQuadValidated(recording, clip, rectangle, uv, tint, PaintMaterial::Skin, layer, u32.max, u32.max, 0u, u32.max, u32.max, drawList);
         return;
     }
     if(!(rectangle.width > 0.0f) || !(rectangle.height > 0.0f) || !IsFinite(VectorSingle(rectangle.x + rectangle.width, rectangle.y + rectangle.height, 0.0f, 0.0f).xy))
         return;
     if(axisAlignedPositive){
-        EmitPaintQuadValidated(
-            recording, clip, ScaleAxisAlignedPaintRect(xf, rectangle), uv, tint, PaintMaterial::Skin, layer,
-            u32.max, u32.max, 0u, u32.max, u32.max,
-            drawList
-        );
+        EmitPaintQuadValidated(recording, clip, ScaleAxisAlignedPaintRect(xf, rectangle), uv, tint, PaintMaterial::Skin, layer, u32.max, u32.max, 0u, u32.max, u32.max, drawList);
         return;
     }
     Point p00 = Point();
@@ -43,11 +35,7 @@ void EmitPaintSkinQuadWithTransform(
     Point p11 = Point();
     Point p01 = Point();
     TransformPaintRectQuad(xf, rectangle, p00, p10, p11, p01);
-    EmitPaintTransformedQuad(
-        recording, clip, p00, p10, p11, p01, uv, tint, PaintMaterial::Skin, layer,
-        u32.max, u32.max, 0u, u32.max, u32.max,
-        drawList
-    );
+    EmitPaintTransformedQuad(recording, clip, p00, p10, p11, p01, uv, tint, PaintMaterial::Skin, layer, u32.max, u32.max, 0u, u32.max, u32.max, drawList);
 }
 
 void EmitPaintNineSliceCore(
@@ -104,16 +92,7 @@ void EmitPaintNineSliceCore(
             xVec = xVec * VectorSingle(xf.m00) + VectorSingle(xf.tx);
             yVec = yVec * VectorSingle(xf.m11) + VectorSingle(xf.ty);
         }
-        if(
-            !IsFinite(xVec)
-            || !IsFinite(yVec)
-            || xVec.w <= xVec.x
-            || yVec.w <= yVec.x
-            || xVec.w <= clip.rect.x
-            || yVec.w <= clip.rect.y
-            || xVec.x >= clip.right
-            || yVec.x >= clip.bottom
-        )
+        if(!IsFinite(xVec) || !IsFinite(yVec) || xVec.w <= xVec.x || yVec.w <= yVec.x || xVec.w <= clip.rect.x || yVec.w <= clip.rect.y || xVec.x >= clip.right || yVec.x >= clip.bottom)
             return;
 
         Array<f32, 4u> x;
@@ -238,11 +217,7 @@ void EmitPaintNineSliceCore(
                 drawList.appendQuadIndices(vertexBase);
             }
         }
-        AppendPaintCommand(
-            clip, firstIndex, cast<u32>(addedIndices), layer, PaintMaterial::Skin,
-            u32.max, u32.max, 0u, u32.max, u32.max,
-            drawList
-        );
+        AppendPaintCommand(clip, firstIndex, cast<u32>(addedIndices), layer, PaintMaterial::Skin, u32.max, u32.max, 0u, u32.max, u32.max, drawList);
         return;
     }
 
@@ -319,11 +294,7 @@ void EmitPaintNineSliceCore(
         drawList.vertices.push_back(Vertex(p01, Point(u0, v1), premultiplied));
         drawList.appendQuadIndices(vertexBase);
     }
-    AppendPaintCommand(
-        clip, firstIndex, cast<u32>(addedIndices), layer, PaintMaterial::Skin,
-        u32.max, u32.max, 0u, u32.max, u32.max,
-        drawList
-    );
+    AppendPaintCommand(clip, firstIndex, cast<u32>(addedIndices), layer, PaintMaterial::Skin, u32.max, u32.max, 0u, u32.max, u32.max, drawList);
 }
 
 void EmitPaintSkinRegionCore(
@@ -342,36 +313,11 @@ void EmitPaintSkinRegionCore(
     mut PaintDrawList drawList
 ){
     if(region.drawMode == UiSkinDrawMode::NineSlice){
-        EmitPaintNineSliceCore(
-            recording,
-            clip,
-            region,
-            rectangle,
-            tint,
-            atlasWidth,
-            atlasHeight,
-            referenceDensity,
-            hasTransform,
-            xf,
-            axisAlignedPositive,
-            layer,
-            drawList
-        );
+        EmitPaintNineSliceCore(recording, clip, region, rectangle, tint, atlasWidth, atlasHeight, referenceDensity, hasTransform, xf, axisAlignedPositive, layer, drawList);
     }
     else{
         const Rect uv = ResolveSkinRegionUv(region.rectangle, atlasWidth, atlasHeight);
-        EmitPaintSkinQuadWithTransform(
-            recording,
-            clip,
-            rectangle,
-            uv,
-            tint,
-            hasTransform,
-            xf,
-            axisAlignedPositive,
-            layer,
-            drawList
-        );
+        EmitPaintSkinQuadWithTransform(recording, clip, rectangle, uv, tint, hasTransform, xf, axisAlignedPositive, layer, drawList);
     }
 }
 
@@ -395,18 +341,7 @@ void EmitPaintSkinRegionSubRectCore(
     const VectorSingle subVec(uvSubRect.x, uvSubRect.y, uvSubRect.width, uvSubRect.height);
     const VectorSingle composed = VectorSingle(baseUv.x, baseUv.y, 0.0f, 0.0f) + (baseExtent * subVec);
     const Rect composedUv(composed.x, composed.y, composed.z, composed.w);
-    EmitPaintSkinQuadWithTransform(
-        recording,
-        clip,
-        rectangle,
-        composedUv,
-        tint,
-        hasTransform,
-        xf,
-        axisAlignedPositive,
-        layer,
-        drawList
-    );
+    EmitPaintSkinQuadWithTransform(recording, clip, rectangle, composedUv, tint, hasTransform, xf, axisAlignedPositive, layer, drawList);
 }
 
 u64 MakePaintCommandSortKey(const DrawCommand command){
@@ -422,23 +357,14 @@ b8 IsPaintDrawCommandBefore(const DrawCommand lhs, const DrawCommand rhs){
 }
 
 b8 IsValidPaintImageDrawRequest(const Rect rectangle, const Rect uv, const Color tint){
-    return IsValidUiRect(rectangle)
-        && IsValidPaintUvRect(uv)
-        && IsValidPaintColor(tint);
+    return IsValidUiRect(rectangle) && IsValidPaintUvRect(uv) && IsValidPaintColor(tint);
 }
 
 b8 IsPaintImageInvisible(const Rect rectangle, const Rect clip, const Color tint){
-    return !HasUiRectArea(rectangle)
-        || !HasUiRectArea(clip)
-        || tint.a == 0.0f
-        || !HasVisibleUiRectIntersection(rectangle, clip);
+    return !HasUiRectArea(rectangle) || !HasUiRectArea(clip) || tint.a == 0.0f || !HasVisibleUiRectIntersection(rectangle, clip);
 }
 
-void RefreshPaintBuilderSkinRegions(
-    const Span<UiSkinRegion> skinRegions,
-    mut Vector<UiSkinRegion> outRegions,
-    mut HashMap<Name, usize> outRegionLookup
-){
+void RefreshPaintBuilderSkinRegions(const Span<UiSkinRegion> skinRegions, mut Vector<UiSkinRegion> outRegions, mut HashMap<Name, usize> outRegionLookup){
     outRegions.clear();
     outRegions.reserve(skinRegions.size());
     outRegionLookup.clear();

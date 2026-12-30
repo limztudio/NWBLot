@@ -100,8 +100,7 @@ struct ResourceRange{
     void sliceOne(const Expr* offset, const Expr* count, const SymbolTable& symbols, const b8 fromEnd)noexcept{
         i64 start = 0;
         i64 length = 0;
-        if((offset && (!TryEvaluateExprConstant(offset, symbols, start) || start < 0))
-            || (count && (!TryEvaluateExprConstant(count, symbols, length) || length < 0))){
+        if((offset && (!TryEvaluateExprConstant(offset, symbols, start) || start < 0)) || (count && (!TryEvaluateExprConstant(count, symbols, length) || length < 0))){
             dynamic = true;
             return;
         }
@@ -151,17 +150,20 @@ struct ResourceRange{
 
 [[nodiscard]] b8 IsBorrowedBuffer(const MStringView type)noexcept{
     return
-        type == "Span" || type == "GpuSpan" || type == "GpuBuffer" || type == "GpuConstant" || type == "GpuRawBuffer" || type == "GpuRWRawBuffer"
-        || BuiltinTypeSemantics::IsGpuDualSpanTypeName(type) || BuiltinTypeSemantics::IsGpuDualBufferTypeName(type)
+        type == "Span"
+        || type == "GpuSpan"
+        || type == "GpuBuffer"
+        || type == "GpuConstant"
+        || type == "GpuRawBuffer"
+        || type == "GpuRWRawBuffer"
+        || BuiltinTypeSemantics::IsGpuDualSpanTypeName(type)
+        || BuiltinTypeSemantics::IsGpuDualBufferTypeName(type)
         || BuiltinTypeSemantics::IsGpuDualRawBufferTypeName(type)
     ;
 }
 
 [[nodiscard]] b8 IsTrackedBuffer(const MStringView type)noexcept{
-    return
-        IsHostContainer(type) || IsBorrowedBuffer(type) || BuiltinTypeSemantics::IsGpuOwnedDualBufferTypeName(type)
-        || BuiltinTypeSemantics::IsGpuOwnedDualRawBufferTypeName(type)
-    ;
+    return IsHostContainer(type) || IsBorrowedBuffer(type) || BuiltinTypeSemantics::IsGpuOwnedDualBufferTypeName(type) || BuiltinTypeSemantics::IsGpuOwnedDualRawBufferTypeName(type);
 }
 
 [[nodiscard]] b8 IsTrackedTexture(const MStringView name)noexcept{
@@ -273,8 +275,7 @@ struct CallBinding{
             }
             return ProjectMember(arena, view, baseResolved);
         }
-        if(localFallback && base->kind != ExprKind::ThisMember && base->kind != ExprKind::ScopeAccess
-            && !(base->kind == ExprKind::Identifier && !base->resolvedLocalDecl))
+        if(localFallback && base->kind != ExprKind::ThisMember && base->kind != ExprKind::ScopeAccess && !(base->kind == ExprKind::Identifier && !base->resolvedLocalDecl))
             return { localFallback };
         return view;
     }
@@ -359,8 +360,7 @@ struct CallBinding{
                 view.slice(nullptr, decl.arguments[1], symbols);
             return view;
         }
-        if(init && ((pointer && !IsHostContainer(type)) || symbols.resolveRefMode(decl.varType) != ParamPassingMode::None
-            || (IsBorrowedBuffer(type) && (!decl.isCtorInit || decl.arguments.size() == 1u) && ExprTypeName(*init, symbols) == type)))
+        if(init && ((pointer && !IsHostContainer(type)) || symbols.resolveRefMode(decl.varType) != ParamPassingMode::None || (IsBorrowedBuffer(type) && (!decl.isCtorInit || decl.arguments.size() == 1u) && ExprTypeName(*init, symbols) == type)))
             return trace(init, pointer);
         if(init && IsBorrowedBuffer(type) && init->kind == ExprKind::Call && init->lhs && init->lhs->kind == ExprKind::MemberAccess)
             return trace(init);
@@ -388,12 +388,10 @@ struct CallBinding{
     }
     if(expr->kind == ExprKind::Call && expr->lhs){
         const MethodDecl* callee = expr->resolvedCallee;
-        if(callee && callee->hasBody && !callee->body.empty() && callee->returnType
-            && (symbols.resolveRefMode(callee->returnType) != ParamPassingMode::None || IsBorrowedBuffer(ExprTypeName(*expr, symbols)))){
+        if(callee && callee->hasBody && !callee->body.empty() && callee->returnType && (symbols.resolveRefMode(callee->returnType) != ParamPassingMode::None || IsBorrowedBuffer(ExprTypeName(*expr, symbols)))){
             const ResourceRange returned = ReturnedRanges(*expr, symbols, pointer, active);
             const MStringView resultType = ExprTypeName(*expr, symbols);
-            if(returned.next && (BuiltinTypeSemantics::IsGpuGraphPassTypeName(resultType)
-                || resultType == "GpuKernelCommandContext" || resultType == "GpuGraphicsCommandContext" || resultType == "GpuRayTracingCommandContext"))
+            if(returned.next && (BuiltinTypeSemantics::IsGpuGraphPassTypeName(resultType) || resultType == "GpuKernelCommandContext" || resultType == "GpuGraphicsCommandContext" || resultType == "GpuRayTracingCommandContext"))
                 return { expr };
             return returned;
         }
@@ -406,8 +404,7 @@ struct CallBinding{
         }
         if(expr->lhs->kind == ExprKind::MemberAccess){
             const Expr* receiver = expr->lhs->lhs;
-            if(name == "data" || name == "borrowSpan" || name == "borrowBuffer" || name == "borrowRaw"
-                || ((name == "gpuSrv" || name == "gpuUav") && receiver && BuiltinTypeSemantics::IsGpuOwnedDualTextureTypeName(ExprTypeName(*receiver, symbols))))
+            if(name == "data" || name == "borrowSpan" || name == "borrowBuffer" || name == "borrowRaw" || ((name == "gpuSrv" || name == "gpuUav") && receiver && BuiltinTypeSemantics::IsGpuOwnedDualTextureTypeName(ExprTypeName(*receiver, symbols))))
                 return trace(receiver);
             if((name == "subspan" || name == "first" || name == "last") && !expr->arguments.empty()){
                 ResourceRange view = trace(receiver);
@@ -462,10 +459,7 @@ struct CallBinding{
     if(lhs->kind == ExprKind::Index && rhs->kind == ExprKind::Index){
         i64 left = 0;
         i64 right = 0;
-        return
-            TryEvaluateExprConstant(lhs->rhs, symbols, left) && TryEvaluateExprConstant(rhs->rhs, symbols, right)
-            && left == right && SameReceiver(lhs->lhs, rhs->lhs, symbols)
-        ;
+        return TryEvaluateExprConstant(lhs->rhs, symbols, left) && TryEvaluateExprConstant(rhs->rhs, symbols, right) && left == right && SameReceiver(lhs->lhs, rhs->lhs, symbols);
     }
     if(lhs->text != rhs->text)
         return false;
@@ -480,11 +474,7 @@ struct CallBinding{
         }
         return true;
     }
-    return
-        (lhs->kind == ExprKind::Identifier || lhs->kind == ExprKind::ThisMember)
-        && (rhs->kind == ExprKind::Identifier || rhs->kind == ExprKind::ThisMember)
-        && lhs->resolvedLocalDecl == rhs->resolvedLocalDecl
-    ;
+    return (lhs->kind == ExprKind::Identifier || lhs->kind == ExprKind::ThisMember) && (rhs->kind == ExprKind::Identifier || rhs->kind == ExprKind::ThisMember) && lhs->resolvedLocalDecl == rhs->resolvedLocalDecl;
 }
 
 [[nodiscard]] b8 ContainsOwner(const Expr* base, const Expr* child, const SymbolTable& symbols){
@@ -515,8 +505,7 @@ using LaunchCounts = Array<const Expr*, 3u>;
     const auto& desc = Expr::GetGpuKernelCallKindDesc(expr.gpuKernelCallKind);
     if(desc.isIndirect())
         return counts;
-    const usize first = expr.gpuTargetArgIndex() + 1u + (expr.hasGpuSpecConstArg ? 1u : 0u)
-        + (expr.gpuVariantAxisArgCount ? expr.gpuVariantAxisArgCount : (desc.isVariant ? 1u : 0u));
+    const usize first = expr.gpuTargetArgIndex() + 1u + (expr.hasGpuSpecConstArg ? 1u : 0u) + (expr.gpuVariantAxisArgCount ? expr.gpuVariantAxisArgCount : (desc.isVariant ? 1u : 0u));
     usize count = desc.isDraw() ? 2u : desc.pipelineTypedCastArgCount;
     if(expr.resolvedGpuKernel)
         count = expr.resolvedGpuKernel->gpuKernelDim;
@@ -544,10 +533,7 @@ void VisitWriteBacks(const Stmt& stmt, const Fn& visit){
         return true;
     const ResourceRange lhs = TraceRange(&source, symbols);
     const ResourceRange rhs = TraceRange(&target, symbols);
-    return
-        !lhs.next && !rhs.next && !lhs.dynamic && !rhs.dynamic && lhs.begin == rhs.begin && lhs.end == rhs.end
-        && SameReceiver(lhs.owner, rhs.owner, symbols)
-    ;
+    return !lhs.next && !rhs.next && !lhs.dynamic && !rhs.dynamic && lhs.begin == rhs.begin && lhs.end == rhs.end && SameReceiver(lhs.owner, rhs.owner, symbols);
 }
 
 void LinkGpuWriteBacks(const Span<Stmt* const> statements, const SymbolTable& symbols){
@@ -653,15 +639,12 @@ void CollectWriteBackWaits(const WriteBackBlock& site, const u32 slot, const Sym
     i64 first = 0;
     if(KnownBoolean(condition, symbols, first))
         return !first;
-    if(!condition || condition->kind != ExprKind::Binary || !condition->lhs || !condition->rhs
-        || !stmt.initStmt || !stmt.initStmt->varType || condition->lhs->resolvedLocalDecl != stmt.initStmt)
+    if(!condition || condition->kind != ExprKind::Binary || !condition->lhs || !condition->rhs || !stmt.initStmt || !stmt.initStmt->varType || condition->lhs->resolvedLocalDecl != stmt.initStmt)
         return false;
     const Expr* start = Initializer(*stmt.initStmt);
     const Expr* bound = condition->rhs;
     i64 last = 0;
-    if(!start || start->kind != ExprKind::IntegerLiteral || bound->kind != ExprKind::IntegerLiteral
-        || !TryEvaluateExprConstant(start, symbols, first) || !TryEvaluateExprConstant(bound, symbols, last)
-        || first < 0 || last < 0)
+    if(!start || start->kind != ExprKind::IntegerLiteral || bound->kind != ExprKind::IntegerLiteral || !TryEvaluateExprConstant(start, symbols, first) || !TryEvaluateExprConstant(bound, symbols, last) || first < 0 || last < 0)
         return false;
     const auto* type = BuiltinTypeSemantics::FindBuiltinScalarType(symbols.resolveBaseTypeName(stmt.initStmt->varType->name));
     if(!type || !type->isInteger || static_cast<u64>(first) > static_cast<u64>(type->maxIntValue))
@@ -678,12 +661,7 @@ void CollectWriteBackWaits(const WriteBackBlock& site, const u32 slot, const Sym
 }
 
 [[nodiscard]] const Expr* OptionalPresenceReceiver(const Expr& expr)noexcept{
-    return
-        expr.kind == ExprKind::Call && expr.lhs && expr.lhs->kind == ExprKind::MemberAccess
-        && expr.lhs->text == "has_value" && expr.arguments.empty()
-            ? expr.lhs->lhs
-            : nullptr
-    ;
+    return expr.kind == ExprKind::Call && expr.lhs && expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->text == "has_value" && expr.arguments.empty() ? expr.lhs->lhs : nullptr;
 }
 
 template<typename Fn>
@@ -853,10 +831,7 @@ struct WriteBackUse{
     }
 
     [[nodiscard]] b8 finishesBatch(const Expr* expr)const{
-        return
-            batch && expr && expr->kind == ExprKind::Call && expr->lhs && expr->lhs->kind == ExprKind::MemberAccess
-            && expr->lhs->text == "finish" && SameReceiver(range(expr->lhs->lhs).owner, batch, symbols)
-        ;
+        return batch && expr && expr->kind == ExprKind::Call && expr->lhs && expr->lhs->kind == ExprKind::MemberAccess && expr->lhs->text == "finish" && SameReceiver(range(expr->lhs->lhs).owner, batch, symbols);
     }
 
     [[nodiscard]] b8 invalidates(const Expr* receiver)const{
@@ -871,9 +846,7 @@ struct WriteBackUse{
     }
 
     [[nodiscard]] b8 touches(const ResourceRange& accessed)const{
-        return accessed.any([&](const ResourceRange& view){
-            return SameReceiver(view.owner, dst.owner, symbols) && !dst.disjoint(view);
-        });
+        return accessed.any([&](const ResourceRange& view){ return SameReceiver(view.owner, dst.owner, symbols) && !dst.disjoint(view); });
     }
 
     [[nodiscard]] u32 inspectCall(const Expr& expr)const{
@@ -899,9 +872,7 @@ struct WriteBackUse{
                 return Pending;
         }
         const auto relevant = [&](const Expr* value){
-            return range(value).any([&](const ResourceRange& view){
-                return ContainsOwner(view.owner, dst.owner, symbols) || ContainsOwner(view.owner, cmd, symbols) || (batch && ContainsOwner(view.owner, batch, symbols));
-            });
+            return range(value).any([&](const ResourceRange& view){ return ContainsOwner(view.owner, dst.owner, symbols) || ContainsOwner(view.owner, cmd, symbols) || (batch && ContainsOwner(view.owner, batch, symbols)); });
         };
         b8 involved = lambda || (expr.lhs && expr.lhs->kind == ExprKind::MemberAccess && relevant(expr.lhs->lhs));
         for(const Expr* arg : expr.arguments){
@@ -978,7 +949,8 @@ struct WriteBackUse{
                 source.resolvedLocalDecl = capture.resolvedDecl;
                 if(ExprTypeName(source, symbols) != "Span" && range(&source).any([&](const ResourceRange& view){
                     return ContainsOwner(view.owner, dst.owner, symbols);
-                }))
+                }
+                ))
                     return Conflicting;
             }
         }
@@ -1000,12 +972,12 @@ struct WriteBackUse{
             const Expr* receiver = expr->lhs->lhs;
             if(beforeFinish && finishesBatch(expr))
                 return Completed;
-            if((name == "executeAndSync" || name == "applyPendingWriteBacks" || name == "flushAndApplyWriteBacks")
-                && SameReceiver(SubmissionReceiver(range(receiver).owner, symbols), cmd, symbols))
+            if((name == "executeAndSync" || name == "applyPendingWriteBacks" || name == "flushAndApplyWriteBacks") && SameReceiver(SubmissionReceiver(range(receiver).owner, symbols), cmd, symbols))
                 return beforeFinish ? Premature : Completed;
-            if((name == "resize" || name == "reserve" || name == "clear" || name == "assign" || name == "shrink_to_fit"
-                || name == "push_back" || name == "emplace_back" || name == "pop_back" || name == "erase" || name == "insert"
-                || name == "emplace" || name == "swap") && invalidates(receiver))
+            if(
+                (name == "resize" || name == "reserve" || name == "clear" || name == "assign" || name == "shrink_to_fit" || name == "push_back" || name == "emplace_back" || name == "pop_back" || name == "erase" || name == "insert" || name == "emplace" || name == "swap")
+                && invalidates(receiver)
+            )
                 return Invalidated;
             if(name == "swap" && !expr->arguments.empty() && invalidates(expr->arguments[0]))
                 return Invalidated;
@@ -1032,8 +1004,7 @@ struct WriteBackUse{
             if(expr->lhs && ExprTypeName(*expr->lhs, symbols) != "Span" && touches(range(expr->rhs)))
                 return Conflicting;
         }
-        if((expr->kind == ExprKind::Identifier || expr->kind == ExprKind::MemberAccess || expr->kind == ExprKind::ThisMember)
-            && !IsHostContainer(ExprTypeName(*dst.owner, symbols)) && touches(range(expr)))
+        if((expr->kind == ExprKind::Identifier || expr->kind == ExprKind::MemberAccess || expr->kind == ExprKind::ThisMember) && !IsHostContainer(ExprTypeName(*dst.owner, symbols)) && touches(range(expr)))
             return Conflicting;
         const u32 lhs = expression(expr->lhs);
         if(lhs != Pending)
@@ -1227,9 +1198,7 @@ struct WriteBackUse{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 BorrowLifetimeAnalyzer::checkGpuAliasing(
-    const ClassDecl* owner, const Span<const GpuLaunchAccess> accesses, const GpuLaunchOverlapCheck*& checks, MVector<ParseError>& errors
-)const{
+b8 BorrowLifetimeAnalyzer::checkGpuAliasing(const ClassDecl* owner, const Span<const GpuLaunchAccess> accesses, const GpuLaunchOverlapCheck*& checks, MVector<ParseError>& errors)const{
     using namespace __hidden_adhd_borrow_lifetime;
     const SymbolTable& symbols = m_checker.m_symbols;
     checks = nullptr;
@@ -1264,11 +1233,9 @@ b8 BorrowLifetimeAnalyzer::checkGpuAliasing(
                 return;
             const MStringView name = symbols.resolveBaseTypeName(type->name);
             const GpuHandleKind::Enum kind = BuiltinTypeSemantics::ClassifyGpuHandleType(name);
-            const b8 array = name == "Array" && type->templateArgs.size() == 2u && type->templateArgs[0].type
-                && GpuPartitionAnalyzer::ContainsGpuHandleField(*type->templateArgs[0].type, symbols, false);
+            const b8 array = name == "Array" && type->templateArgs.size() == 2u && type->templateArgs[0].type && GpuPartitionAnalyzer::ContainsGpuHandleField(*type->templateArgs[0].type, symbols, false);
             if(!array && (IsTrackedBuffer(name) || IsTrackedTexture(name))){
-                const b8 write = BuiltinTypeSemantics::IsGpuInherentWritableHandleKind(kind)
-                    || (writable && (kind == GpuHandleKind::None || BuiltinTypeSemantics::IsGpuWritableHandleKind(kind)));
+                const b8 write = BuiltinTypeSemantics::IsGpuInherentWritableHandleKind(kind) || (writable && (kind == GpuHandleKind::None || BuiltinTypeSemantics::IsGpuWritableHandleKind(kind)));
                 resources.push_back({ access.index, InternArenaString(arena, MStringView(path.data(), path.size())), write });
                 nested |= !path.empty();
                 writes |= write;
@@ -1324,22 +1291,20 @@ b8 BorrowLifetimeAnalyzer::checkGpuAliasing(
             const ResourceRange& y = views[j];
             const FieldDecl* field = staticField(x.owner);
             const b8 alternatives = x.next || y.next;
-            const b8 same = !alternatives && (ContainsOwner(x.owner, y.owner, symbols) || ContainsOwner(y.owner, x.owner, symbols)
-                || (field && field == staticField(y.owner)));
+            const b8 same = !alternatives && (ContainsOwner(x.owner, y.owner, symbols) || ContainsOwner(y.owner, x.owner, symbols) || (field && field == staticField(y.owner)));
             if(same && x.disjoint(y))
                 continue;
-            if(same && ((!x.dynamic && !y.dynamic) || (SameReceiver(a.argument, b.argument, symbols)
-                && a.argument->resolvedLocalDecl && a.argument->resolvedLocalDecl == b.argument->resolvedLocalDecl))){
+            if(same && ((!x.dynamic && !y.dynamic) || (SameReceiver(a.argument, b.argument, symbols) && a.argument->resolvedLocalDecl && a.argument->resolvedLocalDecl == b.argument->resolvedLocalDecl))){
                 m_checker.reportError(errors, b.argument->span, "aliased GPU resource passed to multiple parameters in the same launch with at least one writable access");
                 ok = false;
                 continue;
             }
             const MStringView leftType = ExprTypeName(*a.argument, symbols);
             const MStringView rightType = ExprTypeName(*b.argument, symbols);
-            if(!nested && ((IsTrackedTexture(leftType) && IsTrackedTexture(rightType)) ||
-                (IsTrackedBuffer(leftType) && IsTrackedBuffer(rightType)
-                    && (alternatives || same || IsBorrowedBuffer(leftType) || IsBorrowedBuffer(rightType)
-                        || (!LocalStorage(x.owner, symbols) && !LocalStorage(y.owner, symbols)))))){
+            if(
+                !nested
+                && ((IsTrackedTexture(leftType) && IsTrackedTexture(rightType)) || (IsTrackedBuffer(leftType) && IsTrackedBuffer(rightType) && (alternatives || same || IsBorrowedBuffer(leftType) || IsBorrowedBuffer(rightType) || (!LocalStorage(x.owner, symbols) && !LocalStorage(y.owner, symbols)))))
+            ){
                 void* memory = arena.allocate(alignof(GpuLaunchOverlapCheck), sizeof(GpuLaunchOverlapCheck));
                 checks = ::new(memory) GpuLaunchOverlapCheck{ a.index, b.index, checks };
             }
@@ -1366,14 +1331,7 @@ b8 BorrowLifetimeAnalyzer::checkGpuWriteBackLifetimes(const Span<const MethodDec
     usize firstEffect = 0u;
     usize lastEffect = 0u;
     b8 ok = true;
-    const auto checkDestination = [&](
-        const WriteBackBlock& site,
-        const Expr& cmd,
-        const ResourceRange dst,
-        const Expr* call,
-        const LaunchCounts& counts,
-        const Span<const Stmt* const> waits = {}
-    ){
+    const auto checkDestination = [&](const WriteBackBlock& site, const Expr& cmd, const ResourceRange dst, const Expr* call, const LaunchCounts& counts, const Span<const Stmt* const> waits = {}){
         if(!dst.owner)
             return;
         for(const Expr* count : counts){
@@ -1400,8 +1358,7 @@ b8 BorrowLifetimeAnalyzer::checkGpuWriteBackLifetimes(const Span<const MethodDec
                 return;
             ResourceRange retainedRange = dst;
             for(const RetainedWrite& effect : retained){
-                if(effect.method != current || effect.lambda != currentLambda || effect.counts != counts || !SameReceiver(effect.cmd, command, symbols)
-                    || !SameReceiver(effect.dst.owner, dst.owner, symbols))
+                if(effect.method != current || effect.lambda != currentLambda || effect.counts != counts || !SameReceiver(effect.cmd, command, symbols) || !SameReceiver(effect.dst.owner, dst.owner, symbols))
                     continue;
                 if(effect.dst.begin <= dst.begin && effect.dst.end >= dst.end)
                     return;
@@ -1427,14 +1384,7 @@ b8 BorrowLifetimeAnalyzer::checkGpuWriteBackLifetimes(const Span<const MethodDec
         m_checker.reportError(errors, dst.owner->span, message);
         ok = false;
     };
-    const auto checkWrite = [&](
-        const WriteBackBlock& site,
-        const Expr& cmd,
-        const ResourceRange destinations,
-        const Expr* call,
-        const LaunchCounts& counts,
-        const Span<const Stmt* const> waits = {}
-    ){
+    const auto checkWrite = [&](const WriteBackBlock& site, const Expr& cmd, const ResourceRange destinations, const Expr* call, const LaunchCounts& counts, const Span<const Stmt* const> waits = {}){
         for(const ResourceRange* option = &destinations; option; option = option->next){
             ResourceRange single = *option;
             single.next = nullptr;
@@ -1583,8 +1533,7 @@ b8 BorrowLifetimeAnalyzer::isTemporaryOwnerExpr(const ClassDecl* ownerClass, con
                 if(const BuiltinReceiverMethodInfo* recvMethod = FindBuiltinReceiverMethod(recvBase, mName)){
                     if(recvMethod->returnsReference)
                         return isTemporaryOwnerExpr(ownerClass, method, *expr.lhs->lhs, scope);
-                    if(recvMethod->synthesizeTypeRef && recvMethod->returnTypeName.empty()
-                        && !recvMethod->isShaderOnly && !recvMethod->returnsFirstTypeArg && !recvMethod->returnsReceiverType)
+                    if(recvMethod->synthesizeTypeRef && recvMethod->returnTypeName.empty() && !recvMethod->isShaderOnly && !recvMethod->returnsFirstTypeArg && !recvMethod->returnsReceiverType)
                         return false;
                 }
             }
@@ -1781,8 +1730,7 @@ b8 BorrowLifetimeAnalyzer::borrowsLocalStringOwner(const ClassDecl* ownerClass, 
             if(!arg)
                 continue;
             const MStringView argBase = m_checker.inferExprBaseType(ownerClass, method, *arg, scope);
-            if(IsStringLikeType(argBase)
-                && borrowsLocalStringOwner(ownerClass, method, *arg, scope, outOwnerName, outOwnerScopeIndex)){
+            if(IsStringLikeType(argBase) && borrowsLocalStringOwner(ownerClass, method, *arg, scope, outOwnerName, outOwnerScopeIndex)){
                 return true;
             }
         }

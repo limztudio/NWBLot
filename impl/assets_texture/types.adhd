@@ -72,23 +72,11 @@ class PrimaryUastcSlice{
 
 
 b8 IsAllowedTextureMetadataField(const StringView fieldName, const b8 allowAlphaConstant){
-    return
-        fieldName == s_TextureFormatField
-        || fieldName == s_TextureDimensionField
-        || fieldName == s_TextureResolutionField
-        || fieldName == s_TextureAlphaModeField
-        || (allowAlphaConstant && fieldName == s_TextureAlphaConstantField)
-    ;
+    return fieldName == s_TextureFormatField || fieldName == s_TextureDimensionField || fieldName == s_TextureResolutionField || fieldName == s_TextureAlphaModeField || (allowAlphaConstant && fieldName == s_TextureAlphaConstantField);
 }
 
 Expected<UastcSliceLayout> TryComputeUastcSliceLayout(const TextureMipLevel mip, const u32 sliceIndex){
-    if(
-        mip.sliceCount == 0u
-        || sliceIndex >= mip.sliceCount
-        || (mip.sizeBytes % cast<u64>(mip.sliceCount)) != 0u
-        || mip.blockCountX == 0u
-        || mip.blockCountY == 0u
-    )
+    if(mip.sliceCount == 0u || sliceIndex >= mip.sliceCount || (mip.sizeBytes % cast<u64>(mip.sliceCount)) != 0u || mip.blockCountX == 0u || mip.blockCountY == 0u)
         return MakeUnexpected(Failure());
 
     const u64 blockCount = cast<u64>(mip.blockCountX) * cast<u64>(mip.blockCountY);
@@ -113,23 +101,11 @@ Expected<u64> TryComputeUastcSliceAbsoluteOffset(const TextureMipLevel mip, cons
     return mip.offsetBytes + layout.offsetBytes;
 }
 
-b8 IsUastcSliceRangeWithinPrimaryPayload(
-    const u64 sliceOffsetBytes,
-    const u64 sliceByteCount,
-    const u64 primaryPayloadByteCount,
-    const usize totalPayloadByteCount
-){
-    return primaryPayloadByteCount <= cast<u64>(totalPayloadByteCount)
-        && sliceOffsetBytes <= primaryPayloadByteCount
-        && sliceByteCount <= primaryPayloadByteCount - sliceOffsetBytes
-    ;
+b8 IsUastcSliceRangeWithinPrimaryPayload(const u64 sliceOffsetBytes, const u64 sliceByteCount, const u64 primaryPayloadByteCount, const usize totalPayloadByteCount){
+    return primaryPayloadByteCount <= cast<u64>(totalPayloadByteCount) && sliceOffsetBytes <= primaryPayloadByteCount && sliceByteCount <= primaryPayloadByteCount - sliceOffsetBytes;
 }
 
-Expected<TextureMipPitch> TryComputeTextureMipUploadPitchAndSliceBytes(
-    const u32 rowUnits,
-    const u64 bytesPerUnit,
-    const u32 rowCount
-){
+Expected<TextureMipPitch> TryComputeTextureMipUploadPitchAndSliceBytes(const u32 rowUnits, const u64 bytesPerUnit, const u32 rowCount){
     if(rowUnits != 0u && bytesPerUnit > u64.max / cast<u64>(rowUnits))
         return MakeUnexpected(Failure());
     const u64 rowPitch64 = cast<u64>(rowUnits) * bytesPerUnit;
@@ -148,10 +124,7 @@ Expected<TextureMipPitch> TryComputeTextureMipUploadPitchAndSliceBytes(
     return result;
 }
 
-Expected<usize> TryComputeTextureMipUploadTotalBytes(
-    const usize sliceByteCount,
-    const u32 sliceCount
-){
+Expected<usize> TryComputeTextureMipUploadTotalBytes(const usize sliceByteCount, const u32 sliceCount){
     if(sliceCount == 0u || sliceByteCount > usize.max / cast<usize>(sliceCount))
         return MakeUnexpected(Failure());
 
@@ -165,12 +138,7 @@ u64 ComputeTexturePrimaryPayloadByteCount(const Span<TextureMipLevel> mipLevels)
     return lastMip.offsetBytes + lastMip.sizeBytes;
 }
 
-Expected<PrimaryUastcSlice> TryGetPrimaryUastcSlice(
-    const Span<u8> payloadBytes,
-    const u64 primaryPayloadByteCount,
-    const TextureMipLevel mip,
-    const u32 sliceIndex
-){
+Expected<PrimaryUastcSlice> TryGetPrimaryUastcSlice(const Span<u8> payloadBytes, const u64 primaryPayloadByteCount, const TextureMipLevel mip, const u32 sliceIndex){
     const Expected<UastcSliceLayout> layout = TryComputeUastcSliceLayout(mip, sliceIndex);
     if(!layout.has_value()){
         error("TextureAssetLoader: invalid UASTC slice layout");
@@ -192,13 +160,7 @@ Expected<PrimaryUastcSlice> TryGetPrimaryUastcSlice(
     return slice;
 }
 
-Expected<Span<u8>> TryGetSeparateAlphaUastcSlice(
-    const Span<u8> payloadBytes,
-    const u64 primaryPayloadByteCount,
-    const b8 hasSeparateAlpha,
-    const TextureMipLevel mip,
-    const u32 sliceIndex
-){
+Expected<Span<u8>> TryGetSeparateAlphaUastcSlice(const Span<u8> payloadBytes, const u64 primaryPayloadByteCount, const b8 hasSeparateAlpha, const TextureMipLevel mip, const u32 sliceIndex){
     if(!hasSeparateAlpha){
         error("TextureAssetLoader: texture does not have a separate UASTC alpha stream");
         return MakeUnexpected(Failure());
@@ -213,10 +175,7 @@ Expected<Span<u8>> TryGetSeparateAlphaUastcSlice(
         error("TextureAssetLoader: UASTC alpha slice offset exceeds addressable memory");
         return MakeUnexpected(Failure());
     }
-    if(
-        !IsUastcSliceRangeWithinPrimaryPayload(alphaSliceOffsetBytes.value(), layout.value().byteCount, primaryPayloadByteCount, payloadBytes.size())
-        || primaryPayloadByteCount > cast<u64>(payloadBytes.size()) - primaryPayloadByteCount
-    ){
+    if(!IsUastcSliceRangeWithinPrimaryPayload(alphaSliceOffsetBytes.value(), layout.value().byteCount, primaryPayloadByteCount, payloadBytes.size()) || primaryPayloadByteCount > cast<u64>(payloadBytes.size()) - primaryPayloadByteCount){
         error("TextureAssetLoader: UASTC alpha slice is outside the texture payload");
         return MakeUnexpected(Failure());
     }
@@ -277,12 +236,7 @@ Expected<TextureMipUploadLayout> ValidateAndComputeHdrMipUploadLayout(const Text
     return result;
 }
 
-Expected<HdrUastcOutputLayout> ValidateHdrUastcTranscodeLayout(
-    const TextureMipLevel mip,
-    const PrimaryUastcSlice source,
-    const b8 compressedOutput,
-    const usize outUploadByteSize
-){
+Expected<HdrUastcOutputLayout> ValidateHdrUastcTranscodeLayout(const TextureMipLevel mip, const PrimaryUastcSlice source, const b8 compressedOutput, const usize outUploadByteSize){
     const u64 texelCount = cast<u64>(mip.width) * cast<u64>(mip.height);
     u64 outputElementCount = texelCount;
     u64 bytesPerElement = cast<u64>(s_TextureRgba16FloatBytesPerTexel);
@@ -292,11 +246,7 @@ Expected<HdrUastcOutputLayout> ValidateHdrUastcTranscodeLayout(
         bytesPerElement = s_TextureUastcBytesPerBlock;
         rowBlocksOrPixels = mip.blockCountX;
     }
-    if(
-        source.bytes.size() > cast<usize>(u32.max)
-        || outputElementCount > cast<u64>(u32.max)
-        || outputElementCount * bytesPerElement != cast<u64>(outUploadByteSize)
-    ){
+    if(source.bytes.size() > cast<usize>(u32.max) || outputElementCount > cast<u64>(u32.max) || outputElementCount * bytesPerElement != cast<u64>(outUploadByteSize)){
         error("TextureAssetLoader: HDR UASTC slice exceeds Basis transcoder limits");
         return MakeUnexpected(Failure());
     }
@@ -307,26 +257,16 @@ Expected<HdrUastcOutputLayout> ValidateHdrUastcTranscodeLayout(
 }
 
 b8 ValidateBc7UastcTranscodeLayout(const PrimaryUastcSlice source, const usize outUploadByteSize){
-    if(
-        source.bytes.size() > cast<usize>(u32.max)
-        || source.blockCount > cast<u64>(u32.max)
-        || source.blockCount * s_TextureUastcBytesPerBlock != cast<u64>(outUploadByteSize)
-    ){
+    if(source.bytes.size() > cast<usize>(u32.max) || source.blockCount > cast<u64>(u32.max) || source.blockCount * s_TextureUastcBytesPerBlock != cast<u64>(outUploadByteSize)){
         error("TextureAssetLoader: BC7 UASTC slice size is invalid");
         return false;
     }
     return true;
 }
 
-Expected<usize> ValidateHdrRgba16FloatAlphaMergeLayout(
-    const TextureMipLevel mip,
-    const usize outRgba16FloatByteSize
-){
+Expected<usize> ValidateHdrRgba16FloatAlphaMergeLayout(const TextureMipLevel mip, const usize outRgba16FloatByteSize){
     const u64 texelCount = cast<u64>(mip.width) * cast<u64>(mip.height);
-    if(
-        texelCount > cast<u64>(usize.max / cast<usize>(s_TextureRgba16FloatBytesPerTexel))
-        || texelCount * cast<u64>(s_TextureRgba16FloatBytesPerTexel) != cast<u64>(outRgba16FloatByteSize)
-    ){
+    if(texelCount > cast<u64>(usize.max / cast<usize>(s_TextureRgba16FloatBytesPerTexel)) || texelCount * cast<u64>(s_TextureRgba16FloatBytesPerTexel) != cast<u64>(outRgba16FloatByteSize)){
         error("TextureAssetLoader: HDR RGBA16_FLOAT alpha merge layout is invalid");
         return MakeUnexpected(Failure());
     }

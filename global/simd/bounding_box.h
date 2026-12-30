@@ -52,17 +52,31 @@ inline void FOUNDATION_SIMD_CALL BoundingDoubleBox::TransformBoxValue(SIMDVector
     const SIMDVectorDouble c = VectorDoubleAndInt(boxCenter, s_DoubleSIMDMask3);
     const SIMDVectorDouble e = VectorDoubleAndInt(VectorDoubleAbs(boxExtents), s_DoubleSIMDMask3);
     outCenter = VectorDoubleAndInt(VectorDoubleMultiplyAdd(columns.v[0], VectorDoubleSplatX(c), VectorDoubleMultiplyAdd(columns.v[1], VectorDoubleSplatY(c), VectorDoubleMultiplyAdd(columns.v[2], VectorDoubleSplatZ(c), columns.v[3]))), s_DoubleSIMDMask3);
-    outExtents = VectorDoubleAndInt(VectorDoubleMultiplyAdd(VectorDoubleAbs(columns.v[0]), VectorDoubleSplatX(e), VectorDoubleMultiplyAdd(VectorDoubleAbs(columns.v[1]), VectorDoubleSplatY(e), VectorDoubleMultiply(VectorDoubleAbs(columns.v[2]), VectorDoubleSplatZ(e)))), s_DoubleSIMDMask3);
+    outExtents = VectorDoubleAndInt(
+        VectorDoubleMultiplyAdd(VectorDoubleAbs(columns.v[0]), VectorDoubleSplatX(e), VectorDoubleMultiplyAdd(VectorDoubleAbs(columns.v[1]), VectorDoubleSplatY(e), VectorDoubleMultiply(VectorDoubleAbs(columns.v[2]), VectorDoubleSplatZ(e)))),
+        s_DoubleSIMDMask3
+    );
 }
 
-inline void FOUNDATION_SIMD_CALL BoundingDoubleBox::TransformBoxValue(SIMDVectorDouble boxCenter, SIMDVectorDouble boxExtents, f64 scale, SIMDVectorDouble rotation, SIMDVectorDouble translation, SIMDVectorDouble& outCenter, SIMDVectorDouble& outExtents)noexcept{
+inline void FOUNDATION_SIMD_CALL BoundingDoubleBox::TransformBoxValue(
+    SIMDVectorDouble boxCenter,
+    SIMDVectorDouble boxExtents,
+    f64 scale,
+    SIMDVectorDouble rotation,
+    SIMDVectorDouble translation,
+    SIMDVectorDouble& outCenter,
+    SIMDVectorDouble& outExtents
+)noexcept{
     const SIMDVectorDouble scaleVector = VectorDoubleReplicate(scale);
     outCenter = VectorDoubleAndInt(VectorDoubleAdd(VectorDouble3Rotate(VectorDoubleMultiply(VectorDoubleAndInt(boxCenter, s_DoubleSIMDMask3), scaleVector), rotation), translation), s_DoubleSIMDMask3);
     const SIMDVectorDouble absExtents = VectorDoubleAndInt(VectorDoubleAbs(VectorDoubleMultiply(boxExtents, scaleVector)), s_DoubleSIMDMask3);
     const SIMDVectorDouble axis0 = VectorDouble3Rotate(s_DoubleSIMDIdentityR0, rotation);
     const SIMDVectorDouble axis1 = VectorDouble3Rotate(s_DoubleSIMDIdentityR1, rotation);
     const SIMDVectorDouble axis2 = VectorDouble3Rotate(s_DoubleSIMDIdentityR2, rotation);
-    outExtents = VectorDoubleAndInt(VectorDoubleMultiplyAdd(VectorDoubleAbs(axis0), VectorDoubleSplatX(absExtents), VectorDoubleMultiplyAdd(VectorDoubleAbs(axis1), VectorDoubleSplatY(absExtents), VectorDoubleMultiply(VectorDoubleAbs(axis2), VectorDoubleSplatZ(absExtents)))), s_DoubleSIMDMask3);
+    outExtents = VectorDoubleAndInt(
+        VectorDoubleMultiplyAdd(VectorDoubleAbs(axis0), VectorDoubleSplatX(absExtents), VectorDoubleMultiplyAdd(VectorDoubleAbs(axis1), VectorDoubleSplatY(absExtents), VectorDoubleMultiply(VectorDoubleAbs(axis2), VectorDoubleSplatZ(absExtents)))),
+        s_DoubleSIMDMask3
+    );
 }
 
 
@@ -332,7 +346,12 @@ inline void BoundingDoubleBox::CreateFromPoints(BoundingDoubleBox& outBox, const
     return ContainmentType::Intersects;
 }
 
-[[nodiscard]] inline ContainmentType::Enum FOUNDATION_SIMD_CALL BoundingDoubleBox::containsBoxValues(const SIMDVectorDouble boxCenter, const SIMDVectorDouble boxExtents, const SIMDVectorDouble otherBoxCenter, const SIMDVectorDouble otherBoxExtents)const noexcept{
+[[nodiscard]] inline ContainmentType::Enum FOUNDATION_SIMD_CALL BoundingDoubleBox::containsBoxValues(
+    const SIMDVectorDouble boxCenter,
+    const SIMDVectorDouble boxExtents,
+    const SIMDVectorDouble otherBoxCenter,
+    const SIMDVectorDouble otherBoxExtents
+)const noexcept{
     SIMDVectorDouble minBounds{};
     SIMDVectorDouble maxBounds{};
     SIMDVectorDouble otherMin{};

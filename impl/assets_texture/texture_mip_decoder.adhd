@@ -77,6 +77,10 @@ const u32 s_TextureParallelStripMinBlockRows = 8u;
 const u32 s_TextureParallelStripTargetRows = 4u;
 const usize s_TextureParallelMaxStrips = 32u;
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 b8 ShouldParallelizeTextureStrips(const TextureMipLevel mip, const b8 allowParallel){
     if(!allowParallel || mip.blockCountY < s_TextureParallelStripMinBlockRows)
         return false;
@@ -104,14 +108,7 @@ b8 AllParallelFlagsSucceeded(const Vector<u8> flags){
     return true;
 }
 
-b8 DecodeUastcTexels(
-    const TextureMipLevel mip,
-    const Span<u8> source,
-    const b8 alphaOnly,
-    const usize offset,
-    const b8 allowStripParallel,
-    mut Span<u8> output
-){
+b8 DecodeUastcTexels(const TextureMipLevel mip, const Span<u8> source, const b8 alphaOnly, const usize offset, const b8 allowStripParallel, mut Span<u8> output){
     if(ShouldParallelizeTextureStrips(mip, allowStripParallel)){
         const usize stripCount = ComputeTextureParallelStripCount(mip.blockCountY);
         Vector<u8> stripOk;
@@ -127,13 +124,7 @@ b8 DecodeUastcTexels(
     return UnpackBasisRgbaSlice(mip.width, mip.height, mip.blockCountX, mip.blockCountY, source, alphaOnly, offset, output);
 }
 
-b8 TranscodeBasisAstcSliceMaybeParallel(
-    const TextureMipLevel mip,
-    const Span<u8> sourceBytes,
-    const usize offset,
-    const b8 allowStripParallel,
-    mut Span<u8> output
-){
+b8 TranscodeBasisAstcSliceMaybeParallel(const TextureMipLevel mip, const Span<u8> sourceBytes, const usize offset, const b8 allowStripParallel, mut Span<u8> output){
     if(ShouldParallelizeTextureStrips(mip, allowStripParallel)){
         const usize stripCount = ComputeTextureParallelStripCount(mip.blockCountY);
         const usize blocksX = cast<usize>(mip.blockCountX);
@@ -150,16 +141,7 @@ b8 TranscodeBasisAstcSliceMaybeParallel(
     return TranscodeBasisAstcSlice(sourceBytes, offset, output);
 }
 
-b8 TranscodeBasisImageMaybeParallel(
-    const TextureMipLevel mip,
-    const BasisTranscodeFormat target,
-    const BasisTranscodeLayout layout,
-    const Span<u8> sourceBytes,
-    const usize offset,
-    const usize count,
-    const b8 allowStripParallel,
-    mut Span<u8> output
-){
+b8 TranscodeBasisImageMaybeParallel(const TextureMipLevel mip, const BasisTranscodeFormat target, const BasisTranscodeLayout layout, const Span<u8> sourceBytes, const usize offset, const usize count, const b8 allowStripParallel, mut Span<u8> output){
     if(ShouldParallelizeTextureStrips(mip, allowStripParallel)){
         const usize stripCount = ComputeTextureParallelStripCount(mip.blockCountY);
         Vector<u8> stripOk;
@@ -175,12 +157,7 @@ b8 TranscodeBasisImageMaybeParallel(
     return TranscodeBasisImage(target, layout, sourceBytes, offset, count, output);
 }
 
-BasisTranscodeLayout MakeBasisTranscodeLayout(
-    const TextureMipLevel mip,
-    const u32 mipLevel,
-    const u32 elementCount,
-    const u32 rowPitch
-){
+BasisTranscodeLayout MakeBasisTranscodeLayout(const TextureMipLevel mip, const u32 mipLevel, const u32 elementCount, const u32 rowPitch){
     BasisTranscodeLayout layout;
     layout.width = mip.width;
     layout.height = mip.height;
@@ -269,17 +246,7 @@ b8 DecodeLdrTextureSlice(
     return true;
 }
 
-b8 MergeHdrAlpha(
-    const Texture asset,
-    const TextureMipLevel mip,
-    const u32 slice,
-    const usize offset,
-    const usize count,
-    const u32 blockRowBegin,
-    const u32 blockRowEnd,
-    const b8 allowStripParallel,
-    mut Span<u8> output
-){
+b8 MergeHdrAlpha(const Texture asset, const TextureMipLevel mip, const u32 slice, const usize offset, const usize count, const u32 blockRowBegin, const u32 blockRowEnd, const b8 allowStripParallel, mut Span<u8> output){
     const b8 fullSlice = blockRowBegin == 0u && blockRowEnd == mip.blockCountY;
     const Expected<usize> texels = ValidateHdrRgba16FloatAlphaMergeLayout(mip, count);
     if(!texels.has_value())
@@ -306,9 +273,7 @@ b8 MergeHdrAlpha(
         }
         return true;
     }
-    const Expected<Span<u8>> alpha = TryGetSeparateAlphaUastcSlice(
-        asset.payloadBytes(), asset.primaryPayloadByteCount(), !asset.alphaUastcBlocks().empty(), mip, slice
-    );
+    const Expected<Span<u8>> alpha = TryGetSeparateAlphaUastcSlice(asset.payloadBytes(), asset.primaryPayloadByteCount(), !asset.alphaUastcBlocks().empty(), mip, slice);
     if(!alpha.has_value())
         return false;
     assert(alpha.value().size() == cast<u64>(mip.blockCountX) * mip.blockCountY * s_TextureUastcBytesPerBlock);
@@ -385,17 +350,7 @@ b8 DecodeTextureMipSlice(
     return DecodeLdrTextureSlice(asset, mip, mipLevel, slice, format, offset, count, blockRowBegin, blockRowEnd, allowStripParallel, output);
 }
 
-b8 DecodeTextureMipSlices(
-    const b8 isHdr,
-    const Texture asset,
-    const TextureMipLevel mip,
-    const u32 mipLevel,
-    const Format format,
-    const usize sliceByteCount,
-    const usize totalBytes,
-    const b8 allowStripParallel,
-    mut Span<u8> outputBytes
-){
+b8 DecodeTextureMipSlices(const b8 isHdr, const Texture asset, const TextureMipLevel mip, const u32 mipLevel, const Format format, const usize sliceByteCount, const usize totalBytes, const b8 allowStripParallel, mut Span<u8> outputBytes){
     if(mip.sliceCount > 1u && totalBytes >= 65536u){
         Vector<u8> sliceOk;
         sliceOk.resize(cast<usize>(mip.sliceCount), 0u);
@@ -412,14 +367,7 @@ b8 DecodeTextureMipSlices(
     return true;
 }
 
-Expected<TextureDecodedMipUpload> DecodeTextureMip(
-    const b8 isHdr,
-    const Texture asset,
-    const TextureMipLevel mip,
-    const u32 mipLevel,
-    const Format format,
-    const b8 allowStripParallel
-){
+Expected<TextureDecodedMipUpload> DecodeTextureMip(const b8 isHdr, const Texture asset, const TextureMipLevel mip, const u32 mipLevel, const Format format, const b8 allowStripParallel){
     InitializeBasisTranscoder();
     Expected<TextureMipUploadLayout> layout = MakeUnexpected(Failure());
     if(isHdr){
@@ -452,12 +400,7 @@ Expected<TextureDecodedMipUpload> TextureMipDecoder::decodeHdr(const Texture ass
     return DecodeTextureMip(true, asset, mip, mipLevel, format, mip.sliceCount == 1u);
 }
 
-Expected<QueueSubmissionToken, TextureUploadFailure> TextureMipDecoder::decodeAndUploadStaticTextureMips(
-    const Texture asset,
-    const Format format,
-    const TextureHandle texture,
-    mut GraphicsRuntime graphics
-){
+Expected<QueueSubmissionToken, TextureUploadFailure> TextureMipDecoder::decodeAndUploadStaticTextureMips(const Texture asset, const Format format, const TextureHandle texture, mut GraphicsRuntime graphics){
     InitializeBasisTranscoder();
     const usize mipCount = asset.mipLevels().size();
     Vector<TextureDecodedMipUpload> decodedMips;

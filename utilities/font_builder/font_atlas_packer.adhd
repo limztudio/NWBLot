@@ -62,13 +62,7 @@ class FontAtlasPacker{
         return lhs.glyphId < rhs.glyphId;
     }
 
-    public Expected<ShelfPlacement> placeInShelves(
-        const u32 width,
-        const u32 height,
-        const u32 extent,
-        const u32 maxGroups,
-        mut Array<Shelf, s_MaxBakeShelfPages> inOutShelves
-    )const{
+    public Expected<ShelfPlacement> placeInShelves(const u32 width, const u32 height, const u32 extent, const u32 maxGroups, mut Array<Shelf, s_MaxBakeShelfPages> inOutShelves)const{
         const u32 pageCount = maxGroups * s_FontAtlasMaxChannelCount;
         for(u32 page = 0u; page < pageCount; ++page){
             const Expected<ShelfPosition> position = this.placeOnShelf(width, height, extent, inOutShelves[cast<usize>(page)]);
@@ -85,13 +79,7 @@ class FontAtlasPacker{
         return MakeUnexpected(Failure());
     }
 
-    public void copyGlyphToGroup(
-        const Span<u8> glyphPixels,
-        const u32 extent,
-        const ShelfPlacement placement,
-        mut FontAtlasGlyph inOutRecord,
-        mut Vector<u8> inOutGroupPixels
-    )const{
+    public void copyGlyphToGroup(const Span<u8> glyphPixels, const u32 extent, const ShelfPlacement placement, mut FontAtlasGlyph inOutRecord, mut Vector<u8> inOutGroupPixels)const{
         inOutRecord.group = placement.group;
         inOutRecord.channel = placement.channel;
         inOutRecord.x = placement.x;
@@ -104,13 +92,7 @@ class FontAtlasPacker{
         }
     }
 
-    public void compactGroupPixels(
-        const FontAtlasGroupCompactBounds bounds,
-        const u32 groupWidth,
-        const u32 groupChannelCount,
-        const Span<u8> groupPixels,
-        mut Vector<u8> outCompactPixels
-    )const{
+    public void compactGroupPixels(const FontAtlasGroupCompactBounds bounds, const u32 groupWidth, const u32 groupChannelCount, const Span<u8> groupPixels, mut Vector<u8> outCompactPixels)const{
         const usize size = cast<usize>(bounds.width) * cast<usize>(bounds.height) * cast<usize>(bounds.channelCount);
         if(outCompactPixels.size() < size)
             outCompactPixels.resize(size);

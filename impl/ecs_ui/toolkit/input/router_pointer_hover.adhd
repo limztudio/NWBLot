@@ -8,19 +8,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<usize> FindRouterPointerSourceIndex(
-    const PointerSourceTable pointerSources,
-    const InputSource source,
-    const PointerIntent intent
-){
+Expected<usize> FindRouterPointerSourceIndex(const PointerSourceTable pointerSources, const InputSource source, const PointerIntent intent){
     return pointerSources.findIndex(source, intent);
 }
 
-b8 OwnsRouterPointerSource(
-    const PointerSourceTable pointerSources,
-    const InputSource source,
-    const PointerIntent intent
-){
+b8 OwnsRouterPointerSource(const PointerSourceTable pointerSources, const InputSource source, const PointerIntent intent){
     const Expected<usize> found = pointerSources.findIndex(source, intent);
     return found.has_value() && pointerSources.at(found.value()).consumed;
 }
@@ -48,16 +40,7 @@ void TerminateRouterPointerSource(
     const b8 active = inOutActivePointerSource == source;
     const b8 unfinished = pointerSources.hasSource(source);
     if(active){
-        CancelRouterPointerPress(
-            pointerGestures,
-            inOutActiveGestureSequence,
-            inOutPointerSubmitArmed,
-            inOutSecondaryOwner,
-            inOutCapture,
-            inOutCapturePopup,
-            inOutCaptureDeclaration,
-            inOutCaptureControl
-        );
+        CancelRouterPointerPress(pointerGestures, inOutActiveGestureSequence, inOutPointerSubmitArmed, inOutSecondaryOwner, inOutCapture, inOutCapturePopup, inOutCaptureDeclaration, inOutCaptureControl);
         inOutPrimaryDown = false;
         inOutPointerSequenceConsumed = false;
         inOutSecondaryDown = false;
@@ -68,16 +51,7 @@ void TerminateRouterPointerSource(
     outUnfinishedHoverSource = unfinished && hoverPointerSource == source;
 }
 
-void UpdateRouterHoverTarget(
-    const Span<HitTarget> targets,
-    const Span<TargetLookup> lookup,
-    const Span<PopupRecord> popups,
-    const b8 hasHovered,
-    const HitTarget hovered,
-    mut HoverIdentity inOutHoverIdentity,
-    mut WidgetId outHover,
-    mut b8 outChangedOwner
-){
+void UpdateRouterHoverTarget(const Span<HitTarget> targets, const Span<TargetLookup> lookup, const Span<PopupRecord> popups, const b8 hasHovered, const HitTarget hovered, mut HoverIdentity inOutHoverIdentity, mut WidgetId outHover, mut b8 outChangedOwner){
     outChangedOwner = false;
     HoverIdentity identity;
     if(hasHovered){
@@ -89,12 +63,7 @@ void UpdateRouterHoverTarget(
         else
             identity = HoverIdentity(hovered.id, hovered.declarationGeneration, hovered.popup, hovered.control);
     }
-    if(
-        inOutHoverIdentity.owner != identity.owner
-        || inOutHoverIdentity.declarationGeneration != identity.declarationGeneration
-        || inOutHoverIdentity.popup != identity.popup
-        || inOutHoverIdentity.control != identity.control
-    )
+    if(inOutHoverIdentity.owner != identity.owner || inOutHoverIdentity.declarationGeneration != identity.declarationGeneration || inOutHoverIdentity.popup != identity.popup || inOutHoverIdentity.control != identity.control)
         outChangedOwner = true;
     inOutHoverIdentity = identity;
     if(hasHovered)
@@ -112,13 +81,7 @@ void ClearRouterHoverTarget(mut WidgetId outTarget, mut HoverIdentity outIdentit
     outIdentity = HoverIdentity();
 }
 
-void ForgetRouterHoverSource(
-    mut u64 inOutActivityGeneration,
-    mut WidgetId outTarget,
-    mut HoverIdentity outIdentity,
-    mut b8 outKnown,
-    mut InputSource outSource
-){
+void ForgetRouterHoverSource(mut u64 inOutActivityGeneration, mut WidgetId outTarget, mut HoverIdentity outIdentity, mut b8 outKnown, mut InputSource outSource){
     AdvanceRouterHoverActivity(inOutActivityGeneration);
     ClearRouterHoverTarget(outTarget, outIdentity);
     outKnown = false;
@@ -203,13 +166,7 @@ void RouteSecondaryPointer(
             inOutResult.pointerConsumed = inOutResult.pointerConsumed || pointerSequenceConsumed;
         else
             inOutResult.pointerConsumed = inOutResult.pointerConsumed || HasBlockingRouterPopup(popups) || hasHit;
-        if(
-            inOutSecondaryDown
-            && inOutSecondarySequenceConsumed
-            && hasAnchor
-            && anchor.id == inOutSecondaryOwner.target
-            && IsCurrentRouterContextMenuOwner(targets, lookup, popups, windowFocused, inOutSecondaryOwner)
-        )
+        if(inOutSecondaryDown && inOutSecondarySequenceConsumed && hasAnchor && anchor.id == inOutSecondaryOwner.target && IsCurrentRouterContextMenuOwner(targets, lookup, popups, windowFocused, inOutSecondaryOwner))
             AppendRouterContextMenu(anchor, layoutGeneration, inOutSecondaryPosition, InputActionSource::Pointer, event.source, contextMenuActions, inOutNextActionSequence, inOutResult);
         inOutSecondaryDown = false;
         inOutSecondarySequenceConsumed = false;

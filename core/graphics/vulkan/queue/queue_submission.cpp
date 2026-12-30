@@ -248,9 +248,7 @@ Queue::BatchSubmissionResult Queue::submitBatch(Span<SubmissionReceipt> outRecei
             if(tracked.m_recordingWorkerIndex == 0u)
                 ++batchDirectCmdCount;
             else{
-                const WorkerCommandArena* const workerArena = tracked.m_workerCommandArena
-                    ? static_cast<const WorkerCommandArena*>(tracked.m_workerCommandArena)
-                    : findWorkerCommandArena(tracked.m_recordingWorkerDomain, tracked.m_recordingWorkerIndex);
+                const WorkerCommandArena* const workerArena = tracked.m_workerCommandArena ? static_cast<const WorkerCommandArena*>(tracked.m_workerCommandArena) : findWorkerCommandArena(tracked.m_recordingWorkerDomain, tracked.m_recordingWorkerIndex);
                 if(!workerArena || workerArena->leasedCommandBufferCount.load(MemoryOrder::relaxed) == 0u){
                     NWB_LOGGER_CRITICAL_WARNING(FOUNDATION_TEXT("Vulkan: Native submission could not validate its worker command-buffer arena"));
                     return BatchSubmissionResult{ BatchSubmissionResult::Status::ValidationFailed, m_lastSubmittedID, VK_SUCCESS };
@@ -515,9 +513,7 @@ Queue::BatchSubmissionResult Queue::submitBatch(Span<SubmissionReceipt> outRecei
                     commitCommandBufferStateTransition(*tracked, TrackedCommandBufferArenaState::Pending);
             }
             else if(tracked->m_arenaState == TrackedCommandBufferArenaState::Leased){
-                WorkerCommandArena* const workerArena = tracked->m_workerCommandArena
-                    ? static_cast<WorkerCommandArena*>(tracked->m_workerCommandArena)
-                    : findWorkerCommandArena(tracked->m_recordingWorkerDomain, tracked->m_recordingWorkerIndex);
+                WorkerCommandArena* const workerArena = tracked->m_workerCommandArena ? static_cast<WorkerCommandArena*>(tracked->m_workerCommandArena) : findWorkerCommandArena(tracked->m_recordingWorkerDomain, tracked->m_recordingWorkerIndex);
                 if(!workerArena)
                     TerminateInvariant();
                 u32 batchIdx = 0u;
@@ -728,10 +724,7 @@ VkResult Queue::updateLastFinishedID(const u64 minimumCompletedValue){
         if(!observed.valid(minimumCompletedValue)){
             if(!m_device.requiresRecreation()){
                 m_device.quarantineDevice();
-                NWB_LOGGER_CRITICAL_WARNING(
-                    FOUNDATION_TEXT("Vulkan: Invalid queue {} timeline (completed={}, expected at least {}, submitted={}). Device recreation required."),
-                    m_physicalQueue.index, completedValue, minimumCompletedValue, m_lastSubmittedID
-                );
+                NWB_LOGGER_CRITICAL_WARNING(FOUNDATION_TEXT("Vulkan: Invalid queue {} timeline (completed={}, expected at least {}, submitted={}). Device recreation required."), m_physicalQueue.index, completedValue, minimumCompletedValue, m_lastSubmittedID);
             }
             return VK_ERROR_UNKNOWN;
         }
@@ -781,9 +774,7 @@ void Queue::recycleCommandBuffer(TrackedCommandBufferPtr cmdBuf){
         return;
     }
 
-    WorkerCommandArena* const workerArena = cmdBuf->m_workerCommandArena
-        ? static_cast<WorkerCommandArena*>(cmdBuf->m_workerCommandArena)
-        : findWorkerCommandArena(cmdBuf->m_recordingWorkerDomain, cmdBuf->m_recordingWorkerIndex);
+    WorkerCommandArena* const workerArena = cmdBuf->m_workerCommandArena ? static_cast<WorkerCommandArena*>(cmdBuf->m_workerCommandArena) : findWorkerCommandArena(cmdBuf->m_recordingWorkerDomain, cmdBuf->m_recordingWorkerIndex);
     if(!workerArena){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Cannot recycle command buffer because physical queue {} worker {}:{} no longer has a command arena"), m_physicalQueue.index, cmdBuf->m_recordingWorkerDomain, cmdBuf->m_recordingWorkerIndex);
         FOUNDATION_ASSERT_MSG(false, FOUNDATION_TEXT("Worker command buffer lost its owning command arena"));

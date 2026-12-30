@@ -214,14 +214,7 @@ class GamepadNavigationAdapter{
         return this.m_config.deviceBaseId + cast<u64>(gamepadIndex);
     }
 
-    private b8 queueCommand(
-        const u64 deviceId,
-        const u64 controlId,
-        const InputEventType type,
-        const InputCommand command,
-        const b8 repeat,
-        mut InputRouter router
-    ){
+    private b8 queueCommand(const u64 deviceId, const u64 controlId, const InputEventType type, const InputCommand command, const b8 repeat, mut InputRouter router){
         InputEvent ev;
         ev.type = type;
         ev.command = command;
@@ -288,13 +281,7 @@ class GamepadNavigationAdapter{
         return router.process().commandConsumed;
     }
 
-    public b8 stageAxis(
-        const u32 gamepadIndex,
-        const i32 axis,
-        const f32 value,
-        mut GamepadStickDirection outPrevDir,
-        mut GamepadStickDirection outNextDir
-    ){
+    public b8 stageAxis(const u32 gamepadIndex, const i32 axis, const f32 value, mut GamepadStickDirection outPrevDir, mut GamepadStickDirection outNextDir){
         outPrevDir = GamepadStickDirection::None;
         outNextDir = GamepadStickDirection::None;
         if(gamepadIndex >= s_MaxGamepadCount || axis < 0 || axis >= cast<i32>(GamepadAxis::kCount) || !IsFinite(VectorSingle(value)))
@@ -335,12 +322,7 @@ class GamepadNavigationAdapter{
         return nextDir != previous;
     }
 
-    public b8 commitAxisTransition(
-        const u32 gamepadIndex,
-        const GamepadStickDirection previous,
-        const GamepadStickDirection nextDir,
-        mut InputRouter router
-    ){
+    public b8 commitAxisTransition(const u32 gamepadIndex, const GamepadStickDirection previous, const GamepadStickDirection nextDir, mut InputRouter router){
         if(gamepadIndex >= s_MaxGamepadCount || nextDir == previous)
             return false;
 
@@ -402,9 +384,7 @@ class GamepadNavigationAdapter{
                     if(TryMapGamepadStickFocusDirection(dpadDir, focusDir)){
                         const u64 controlId = GamepadDpadControlForDirection(dpadDir);
                         const InputCommand cmd = ResolveGamepadDirectionCommand(router, focusDir);
-                        if(this.queueCommand(deviceId, controlId, InputEventType::CommandUp, cmd, false, router)
-                            && this.queueCommand(deviceId, controlId, InputEventType::CommandDown, cmd, false, router)
-                        )
+                        if(this.queueCommand(deviceId, controlId, InputEventType::CommandUp, cmd, false, router) && this.queueCommand(deviceId, controlId, InputEventType::CommandDown, cmd, false, router))
                             queuedAny = true;
                     }
                 }
@@ -421,9 +401,7 @@ class GamepadNavigationAdapter{
                     if(TryMapGamepadStickFocusDirection(stickDir, focusDir)){
                         const u64 controlId = s_GamepadStickControlBase + cast<u64>(stickDir);
                         const InputCommand cmd = ResolveGamepadDirectionCommand(router, focusDir);
-                        if(this.queueCommand(deviceId, controlId, InputEventType::CommandUp, cmd, false, router)
-                            && this.queueCommand(deviceId, controlId, InputEventType::CommandDown, cmd, false, router)
-                        )
+                        if(this.queueCommand(deviceId, controlId, InputEventType::CommandUp, cmd, false, router) && this.queueCommand(deviceId, controlId, InputEventType::CommandDown, cmd, false, router))
                             queuedAny = true;
                     }
                 }

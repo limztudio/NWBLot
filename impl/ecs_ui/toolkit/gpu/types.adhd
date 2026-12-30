@@ -63,30 +63,11 @@ b8 IsValidGpuRendererExtent(const u32 width, const u32 height){
     return width != 0u && height != 0u && width <= cast<u32>(i32.max) && height <= cast<u32>(i32.max);
 }
 
-b8 IsEmptyGpuSceneSnapshot(
-    const usize commandCount,
-    const usize vertexCount,
-    const usize indexCount,
-    const usize glyphPageCount,
-    const usize sdfPageCount,
-    const usize textureImageCount
-){
-    return commandCount == 0u
-        && vertexCount == 0u
-        && indexCount == 0u
-        && glyphPageCount == 0u
-        && sdfPageCount == 0u
-        && textureImageCount == 0u;
+b8 IsEmptyGpuSceneSnapshot(const usize commandCount, const usize vertexCount, const usize indexCount, const usize glyphPageCount, const usize sdfPageCount, const usize textureImageCount){
+    return commandCount == 0u && vertexCount == 0u && indexCount == 0u && glyphPageCount == 0u && sdfPageCount == 0u && textureImageCount == 0u;
 }
 
-void ExpandGpuSdfPagePixels(
-    const u32 width,
-    const u32 height,
-    const u32 sourceChannels,
-    const u32 uploadChannels,
-    const Span<u8> sourcePixels,
-    mut Vector<u8> outExpanded
-){
+void ExpandGpuSdfPagePixels(const u32 width, const u32 height, const u32 sourceChannels, const u32 uploadChannels, const Span<u8> sourcePixels, mut Vector<u8> outExpanded){
     const usize texels = cast<usize>(width) * cast<usize>(height);
     const usize srcCh = cast<usize>(sourceChannels);
     const usize dstCh = cast<usize>(uploadChannels);
@@ -99,12 +80,7 @@ void ExpandGpuSdfPagePixels(
     }
 }
 
-usize ComputeGpuGrowingBufferCapacity(
-    const usize currentCapacity,
-    const usize requiredCount,
-    const usize initialCapacity,
-    const usize elementBytes
-){
+usize ComputeGpuGrowingBufferCapacity(const usize currentCapacity, const usize requiredCount, const usize initialCapacity, const usize elementBytes){
     usize capacity = initialCapacity;
     if(currentCapacity > initialCapacity)
         capacity = currentCapacity;
@@ -122,16 +98,8 @@ usize ComputeGpuGrowingBufferCapacity(
     return capacity;
 }
 
-b8 IsValidGpuSnapshotBufferCounts(
-    const usize vertexCount,
-    const usize indexCount,
-    const usize vertexStride,
-    const usize indexStride
-){
-    return vertexCount != 0u
-        && indexCount != 0u
-        && vertexCount <= usize.max / vertexStride
-        && indexCount <= usize.max / indexStride;
+b8 IsValidGpuSnapshotBufferCounts(const usize vertexCount, const usize indexCount, const usize vertexStride, const usize indexStride){
+    return vertexCount != 0u && indexCount != 0u && vertexCount <= usize.max / vertexStride && indexCount <= usize.max / indexStride;
 }
 
 b8 IsValidGpuTextureImageResourceDesc(
@@ -154,7 +122,8 @@ b8 IsValidGpuTextureImageResourceDesc(
     const u32 descMipLevels,
     const usize textureMipCount
 ){
-    return isNormalizedOrFloat
+    return
+        isNormalizedOrFloat
         && !hasDepth
         && !hasStencil
         && hasAnyChannel
@@ -168,19 +137,11 @@ b8 IsValidGpuTextureImageResourceDesc(
         && formatMatches
         && descWidth == textureWidth
         && descHeight == textureHeight
-        && cast<usize>(descMipLevels) == textureMipCount;
+        && cast<usize>(descMipLevels) == textureMipCount
+    ;
 }
 
-void AssignGpuPaintMaterialParams(
-    const PaintMaterial material,
-    const GpuTexture2D<f32x4> texture,
-    const u32 sdfChannel,
-    const u32 sdfSpreadPixels,
-    const UiEffectBuffers effects,
-    const u32 effectIndex,
-    const u32 clipMaskIndex,
-    mut GpuPaintParams inOutPush
-){
+void AssignGpuPaintMaterialParams(const PaintMaterial material, const GpuTexture2D<f32x4> texture, const u32 sdfChannel, const u32 sdfSpreadPixels, const UiEffectBuffers effects, const u32 effectIndex, const u32 clipMaskIndex, mut GpuPaintParams inOutPush){
     inOutPush.material = cast<u32>(material);
     inOutPush.texture = texture;
     if(material == PaintMaterial::SdfGlyph){
@@ -215,20 +176,11 @@ b8 SameGpuPaintParams(const GpuPaintParams lhs, const GpuPaintParams rhs){
     return true;
 }
 
-b8 ShouldTrimGpuImageCache(
-    const usize glyphCount,
-    const usize sdfCount,
-    const usize textureCount,
-    const usize missingCount
-){
+b8 ShouldTrimGpuImageCache(const usize glyphCount, const usize sdfCount, const usize textureCount, const usize missingCount){
     return glyphCount + sdfCount + textureCount + missingCount > s_PaintMaxImages;
 }
 
-b8 ShouldEvictGpuImageCacheBeforeInsert(
-    const usize glyphCount,
-    const usize sdfCount,
-    const usize textureCount
-){
+b8 ShouldEvictGpuImageCacheBeforeInsert(const usize glyphCount, const usize sdfCount, const usize textureCount){
     return glyphCount + sdfCount + textureCount == s_PaintMaxImages;
 }
 
@@ -242,19 +194,17 @@ b8 IsValidGpuPresentationAttachments(
     const u32 targetHeight,
     const u32 backBufferSampleCount
 ){
-    return colorAttachmentCount == 1u
-        && colorTextureMatches
-        && !hasDepthAttachment
-        && backBufferWidth == targetWidth
-        && backBufferHeight == targetHeight
-        && backBufferSampleCount == 1u;
+    return colorAttachmentCount == 1u && colorTextureMatches && !hasDepthAttachment && backBufferWidth == targetWidth && backBufferHeight == targetHeight && backBufferSampleCount == 1u;
 }
 
 b8 MatchesGpuAcquiredPresentationFrame(const AcquiredPresentationFrame first, const AcquiredPresentationFrame second){
     return
-        first.valid() && second.valid()
-        && first.backBuffer.texture == second.backBuffer.texture && first.framebuffer == second.framebuffer
-        && first.backBuffer.index == second.backBuffer.index && first.backBuffer.nativeInitialState == second.backBuffer.nativeInitialState
+        first.valid()
+        && second.valid()
+        && first.backBuffer.texture == second.backBuffer.texture
+        && first.framebuffer == second.framebuffer
+        && first.backBuffer.index == second.backBuffer.index
+        && first.backBuffer.nativeInitialState == second.backBuffer.nativeInitialState
         && first.backBuffer.availabilityCompletion == second.backBuffer.availabilityCompletion
     ;
 }

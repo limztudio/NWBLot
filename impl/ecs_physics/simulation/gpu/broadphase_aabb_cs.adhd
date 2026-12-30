@@ -44,10 +44,7 @@ void NwbPhysicsBroadphaseEmitAabbRange(
 
 
 [gpu_kernel(s_GpuWorkgroupSize)]
-void BroadphaseGridClearKernel(
-    out GpuBuffer<u32> grid,
-    out GpuBuffer<u32> largeList
-){
+void BroadphaseGridClearKernel(out GpuBuffer<u32> grid, out GpuBuffer<u32> largeList){
     const u32 tid = GpuIndex();
     if(tid == 0u){
         largeList[0u] = 0u;
@@ -57,11 +54,7 @@ void BroadphaseGridClearKernel(
 }
 
 [gpu_kernel(s_GpuWorkgroupSize)]
-void BroadphaseFinalizeIndirectKernel(
-    mut GpuRWRawBuffer counters,
-    out GpuBuffer<u32> indirectArgs,
-    const u32 maxPairs
-){
+void BroadphaseFinalizeIndirectKernel(mut GpuRWRawBuffer counters, out GpuBuffer<u32> indirectArgs, const u32 maxPairs){
     const u32 tid = GpuIndex();
     if(tid != 0u)
         return;
@@ -103,12 +96,7 @@ void BroadphaseFinalizeIndirectKernel(
 }
 
 [gpu_kernel(s_GpuWorkgroupSize)]
-void BroadphaseFinalizeLargeIndirectKernel(
-    const GpuBuffer<u32> largeList,
-    const u32 totalShapeCount,
-    const u32 awakeShapeCount,
-    out GpuBuffer<u32> indirectArgs
-){
+void BroadphaseFinalizeLargeIndirectKernel(const GpuBuffer<u32> largeList, const u32 totalShapeCount, const u32 awakeShapeCount, out GpuBuffer<u32> indirectArgs){
     const u32 tid = GpuIndex();
     if(tid != 0u)
         return;
@@ -121,15 +109,7 @@ void BroadphaseFinalizeLargeIndirectKernel(
 }
 
 [gpu_kernel(s_GpuWorkgroupSize)]
-void BroadphaseGridInsertKernel(
-    mut GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
-    mut GpuBuffer<u32> grid,
-    mut GpuBuffer<u32> largeList,
-    const u32 totalShapeCount,
-    const u32 awakeShapeOffset,
-    const u32 gridTableSize,
-    const f32 invCellSize
-){
+void BroadphaseGridInsertKernel(mut GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs, mut GpuBuffer<u32> grid, mut GpuBuffer<u32> largeList, const u32 totalShapeCount, const u32 awakeShapeOffset, const u32 gridTableSize, const f32 invCellSize){
     const u32 tid = GpuIndex();
     const GpuPhysicsShapeAabb aabb = shapeAabbs[tid];
     const VectorSingle aabbMin = VectorSingle(aabb.minBounds, 0.0f);
@@ -150,14 +130,7 @@ void BroadphaseGridInsertKernel(
         const i32x3u cMax = i32x3u(cast<i32>(maxFl.x), cast<i32>(maxFl.y), cast<i32>(maxFl.z));
         span = i32x3u(cMax.x - cMin.x + 1, cMax.y - cMin.y + 1, cMax.z - cMin.z + 1);
         const i32 maxCells = cast<i32>(s_GpuGridMaxCellsPerShape);
-        isLarge = (
-            span.x <= 0
-            || span.y <= 0
-            || span.z <= 0
-            || span.x > maxCells
-            || span.y > maxCells
-            || span.z > maxCells
-        );
+        isLarge = (span.x <= 0 || span.y <= 0 || span.z <= 0 || span.x > maxCells || span.y > maxCells || span.z > maxCells);
         if(!isLarge){
             const u32 cellCount = cast<u32>(span.x) * cast<u32>(span.y) * cast<u32>(span.z);
             if(cellCount > s_GpuGridMaxCellsPerShape)

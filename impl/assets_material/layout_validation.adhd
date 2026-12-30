@@ -111,13 +111,7 @@ u64 ComputeMaterialTypedLayoutHash(const Span<MaterialTypedLayoutBlock> blocks, 
     return hash;
 }
 
-MaterialTypedLayoutValidationStatus ValidateMaterialTypedLayout(
-    const u64 layoutHash,
-    const Span<MaterialTypedLayoutBlock> blocks,
-    const Span<MaterialTypedLayoutField> fields,
-    const usize blockByteCount,
-    mut usize outFailureIndex
-){
+MaterialTypedLayoutValidationStatus ValidateMaterialTypedLayout(const u64 layoutHash, const Span<MaterialTypedLayoutBlock> blocks, const Span<MaterialTypedLayoutField> fields, const usize blockByteCount, mut usize outFailureIndex){
     outFailureIndex = 0u;
     if(blocks.empty() && fields.empty())
         return MaterialTypedLayoutValidationStatus::EmptyLayout;

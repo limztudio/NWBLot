@@ -35,12 +35,7 @@ namespace CppHeaderImporter{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] b8 ImportHeaders(
-    const CppHeaderImportOptions& options,
-    MetaArena& arena,
-    TranslationUnit& outUnit,
-    MVector<ParseError>& outErrors
-);
+[[nodiscard]] b8 ImportHeaders(const CppHeaderImportOptions& options, MetaArena& arena, TranslationUnit& outUnit, MVector<ParseError>& outErrors);
 
 [[nodiscard]] MString FormatExternAdhd(MetaArena& arena, const TranslationUnit& unit, MStringView siblingHeader = {});
 

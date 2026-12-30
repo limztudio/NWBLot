@@ -36,7 +36,7 @@ class UiProgressBuilderTests : WidgetFixture{
         RegionVector regions;
         for(const UiSkinRegion region : this.m_skin.regions())
             regions.push_back(region);
-        const Array<Name, 4u> names( Name(s_ProgressTrackRegion), Name(s_ProgressFillRegion), Name(s_ScrollbarTrackRegion), Name(s_ScrollbarThumbRegion));
+        const Array<Name, 4u> names(Name(s_ProgressTrackRegion), Name(s_ProgressFillRegion), Name(s_ScrollbarTrackRegion), Name(s_ScrollbarThumbRegion));
         for(u32 index = 0u; index < 4u; ++index){
             if((index < 2u && !preferred) || (index >= 2u && !fallback))
                 continue;

@@ -168,12 +168,7 @@ Expected<RadioGroupPlacement> PlaceRadioGroup(const Rect bounds, const Rect clip
     return candidate;
 }
 
-void ReconcileRadioGroupSelectionAndCursor(
-    const RadioGroupSnapshot snapshot,
-    const RadioGroupChoices candidate,
-    mut u64 outSelected,
-    mut u64 outCursor
-){
+void ReconcileRadioGroupSelectionAndCursor(const RadioGroupSnapshot snapshot, const RadioGroupChoices candidate, mut u64 outSelected, mut u64 outCursor){
     const b8 replacement = snapshot.sourceGeneration != 0u && snapshot.sourceGeneration != candidate.sourceGeneration;
     u64 selected = snapshot.selectedKey;
     u64 cursor = snapshot.cursorKey;
@@ -208,11 +203,7 @@ Expected<RadioGroupSelectionOutcome> TryApplyRadioGroupControlAction(
     RadioGroupSelectionOutcome outcome = RadioGroupSelectionOutcome();
     outcome.selected = currentSelected;
     outcome.cursor = currentCursor;
-    if(
-        !IsValidRadioGroupOptions(options) || !IsValidRadioGroupChoices(choices)
-        || !stateToken.valid() || stateToken != action.control
-        || choices.sourceGeneration != stateToken.contentGeneration || choices.sourceRevision != stateToken.contentRevision
-    )
+    if(!IsValidRadioGroupOptions(options) || !IsValidRadioGroupChoices(choices) || !stateToken.valid() || stateToken != action.control || choices.sourceGeneration != stateToken.contentGeneration || choices.sourceRevision != stateToken.contentRevision)
         return MakeUnexpected(Failure());
     u64 candidate = 0u;
     b8 activate = false;
@@ -258,15 +249,7 @@ Expected<RadioGroupSelectionOutcome> TryApplyRadioGroupControlAction(
     return outcome;
 }
 
-void ResolveRadioGroupIndicatorNames(
-    const RadioGroupStyle style,
-    const b8 checked,
-    const b8 enabled,
-    const b8 pressed,
-    const b8 hover,
-    mut Name outPreferred,
-    mut Name outFallback
-){
+void ResolveRadioGroupIndicatorNames(const RadioGroupStyle style, const b8 checked, const b8 enabled, const b8 pressed, const b8 hover, mut Name outPreferred, mut Name outFallback){
     if(checked)
         outPreferred = style.checked;
     else if(!enabled)
@@ -283,13 +266,7 @@ void ResolveRadioGroupIndicatorNames(
         outFallback = style.normal;
 }
 
-void ResetRadioGroupStateFields(
-    mut u64 outSelected,
-    mut u64 outCursor,
-    mut u64 outSourceGeneration,
-    mut u64 outSourceRevision,
-    mut RadioGroupPlacement outPlacement
-){
+void ResetRadioGroupStateFields(mut u64 outSelected, mut u64 outCursor, mut u64 outSourceGeneration, mut u64 outSourceRevision, mut RadioGroupPlacement outPlacement){
     outSelected = 0u;
     outCursor = 0u;
     outSourceGeneration = 0u;
@@ -318,13 +295,7 @@ void CommitRadioGroupReconcileState(
     inOutResult = candidateResult;
 }
 
-b8 ApplyRadioGroupControlAction(
-    const RadioGroupChoices choices,
-    const RadioGroupOptions options,
-    const ControlAction action,
-    mut RadioGroupState state,
-    mut RadioGroupResult result
-){
+b8 ApplyRadioGroupControlAction(const RadioGroupChoices choices, const RadioGroupOptions options, const ControlAction action, mut RadioGroupState state, mut RadioGroupResult result){
     if(state.m_reconciling){
         state.m_reentryObserved = true;
         return false;

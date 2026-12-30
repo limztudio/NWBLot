@@ -44,8 +44,7 @@ namespace __hidden_gpu_task_graph_telemetry{
         | GpuTaskQueueAssignmentModifier::SameClassLoadBalance
         | GpuTaskQueueAssignmentModifier::NonPrimaryRouting
         | GpuTaskQueueAssignmentModifier::TimingCalibration
-        | GpuTaskQueueAssignmentModifier::TimingFeedback
-    ;
+        | GpuTaskQueueAssignmentModifier::TimingFeedback;
     if((static_cast<u8>(modifiers) & static_cast<u8>(~s_KnownModifiers)) != 0u)
         return MakeUnexpected(Failure{});
 

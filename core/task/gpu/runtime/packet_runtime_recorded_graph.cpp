@@ -481,13 +481,7 @@ b8 GpuRecordedGraph::validForWithinArtifactOperation(
     const ArtifactOperation& artifactAccess
 )const noexcept{
     const ArtifactStorage* const storage = m_activeStorage.get();
-    return
-        declarationAccess.validFor(graph)
-        && planAccess.validFor(declarationAccess)
-        && validForWithinArtifactOperation(compiledGraph, planAccess, artifactAccess)
-        && storage->graphIdentity == &graph
-        && storage->recordingAttemptGeneration != 0u
-    ;
+    return declarationAccess.validFor(graph) && planAccess.validFor(declarationAccess) && validForWithinArtifactOperation(compiledGraph, planAccess, artifactAccess) && storage->graphIdentity == &graph && storage->recordingAttemptGeneration != 0u;
 }
 
 

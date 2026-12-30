@@ -63,10 +63,7 @@ b8 RendererFramePipeline::prepareDeferredGraphPacketEnvelopeMetrics(const GpuTas
         queueOutputs.push_back(output);
     }
 
-    return this.m_graphics.gpuTiming().preparePacketEnvelopeMetrics(
-        this.m_graphics.getFrameIndex(), Span<GpuPacketEnvelopeMetricScope>(packetScopes),
-        s_TimingScopeDeferredGraphQueueOverlap.identity, Span<GpuPacketEnvelopeMetricQueueOutput>(queueOutputs)
-    );
+    return this.m_graphics.gpuTiming().preparePacketEnvelopeMetrics(this.m_graphics.getFrameIndex(), Span<GpuPacketEnvelopeMetricScope>(packetScopes), s_TimingScopeDeferredGraphQueueOverlap.identity, Span<GpuPacketEnvelopeMetricQueueOutput>(queueOutputs));
 }
 
 b8 RendererFramePipeline::declareFrameTimingBeginTask(mut GpuTimingFrameTransaction frameTimingTransaction){
@@ -111,9 +108,7 @@ b8 RendererFramePipeline::scheduleDeferredLightingTaskGraphForExecution(){
         const auto analysis = this.m_deferredLightingTaskGraphAnalysis.diagnostic();
         const auto queue = this.m_deferredLightingTaskGraphQueueAssignments.diagnostic();
         DeferredFrameDiagnostics diagnostics;
-        diagnostics.logDeferredGraphSchedulingFailure(
-            cast<u32>(analysis.status), analysis.task.index, analysis.resource.index, cast<u32>(queue.status), queue.task.index
-        );
+        diagnostics.logDeferredGraphSchedulingFailure(cast<u32>(analysis.status), analysis.task.index, analysis.resource.index, cast<u32>(queue.status), queue.task.index);
         return false;
     }
 

@@ -91,12 +91,7 @@ class ForceField{
         return this.vectorFieldSamples.size() >= need;
     }
 
-    private void sampleVectorFieldCore(
-        const VectorSingle worldPos,
-        const b8 computeCurl,
-        mut VectorSingle outVel,
-        mut VectorSingle outCurl
-    )const{
+    private void sampleVectorFieldCore(const VectorSingle worldPos, const b8 computeCurl, mut VectorSingle outVel, mut VectorSingle outCurl)const{
         outVel = VectorSingle(0.0f);
         outCurl = VectorSingle(0.0f);
         if(!this.hasVectorFieldGrid())
@@ -163,31 +158,7 @@ class ForceField{
         const VectorSingle c101(this.vectorFieldSamples[base + strideZ + 1u]);
         const VectorSingle c011(this.vectorFieldSamples[base + strideZ + strideY]);
         const VectorSingle c111(this.vectorFieldSamples[base + strideZ + strideY + 1u]);
-        NwbPhysicsEvalVectorFieldTrilinearAndCurl(
-            c000,
-            c100,
-            c010,
-            c110,
-            c001,
-            c101,
-            c011,
-            c111,
-            tx,
-            ty,
-            tz,
-            localPos,
-            gridMin,
-            gridMax,
-            span,
-            nx,
-            ny,
-            nz,
-            isObb,
-            obbR,
-            computeCurl,
-            outVel,
-            outCurl
-        );
+        NwbPhysicsEvalVectorFieldTrilinearAndCurl(c000, c100, c010, c110, c001, c101, c011, c111, tx, ty, tz, localPos, gridMin, gridMax, span, nx, ny, nz, isObb, obbR, computeCurl, outVel, outCurl);
     }
 
     public VectorSingle sampleVectorFieldVelocity(const VectorSingle worldPos)const{
@@ -210,12 +181,7 @@ class ForceField{
 
     public void shiftOrigin(const VectorSingle negDelta){
         const VectorSingle d(negDelta, 0.0f);
-        if(
-            this.useBounds
-            || (this.type == ForceFieldType::VectorField && !this.vectorFieldSamples.empty())
-            || (this.shape == ForceFieldShape::Sphere && !this.m_hasExplicitCenter)
-            || (!this.m_hasExplicitCenter && this.radius > 0.0f)
-        ){
+        if(this.useBounds || (this.type == ForceFieldType::VectorField && !this.vectorFieldSamples.empty()) || (this.shape == ForceFieldShape::Sphere && !this.m_hasExplicitCenter) || (!this.m_hasExplicitCenter && this.radius > 0.0f)){
             this.bounds.lowerBound = f32x4(VectorSingle(this.bounds.lowerBound) + d, 0.0f);
             this.bounds.upperBound = f32x4(VectorSingle(this.bounds.upperBound) + d, 0.0f);
         }
@@ -223,24 +189,14 @@ class ForceField{
             this.obbCenter = f32x4(VectorSingle(this.obbCenter, 0.0f) + d, this.obbCenter.w);
         this.capsulePointA = f32x4(VectorSingle(this.capsulePointA, 0.0f) + d, this.capsulePointA.w);
         this.capsulePointB = f32x4(VectorSingle(this.capsulePointB, 0.0f) + d, this.capsulePointB.w);
-        if(
-            this.type == ForceFieldType::PointGravity
-            || this.type == ForceFieldType::Vortex
-            || this.type == ForceFieldType::RadialImpulse
-            || this.type == ForceFieldType::Attractor
-        )
+        if(this.type == ForceFieldType::PointGravity || this.type == ForceFieldType::Vortex || this.type == ForceFieldType::RadialImpulse || this.type == ForceFieldType::Attractor)
             this.originOrDirection = f32x4(VectorSingle(this.originOrDirection, 0.0f) + d, this.originOrDirection.w);
     }
 
     public VectorSingle sphereShapeCenter()const{
         if(this.m_hasExplicitCenter)
             return VectorSingle(this.obbCenter, 0.0f);
-        if(
-            this.type == ForceFieldType::PointGravity
-            || this.type == ForceFieldType::Vortex
-            || this.type == ForceFieldType::RadialImpulse
-            || this.type == ForceFieldType::Attractor
-        )
+        if(this.type == ForceFieldType::PointGravity || this.type == ForceFieldType::Vortex || this.type == ForceFieldType::RadialImpulse || this.type == ForceFieldType::Attractor)
             return VectorSingle(this.originOrDirection, 0.0f);
         return (VectorSingle(this.bounds.lowerBound) + VectorSingle(this.bounds.upperBound)) * 0.5f;
     }
@@ -256,16 +212,7 @@ class ForceField{
             capA = VectorSingle(this.capsulePointA, this.capsuleRadius);
             capB = VectorSingle(this.capsulePointB, 0.0f);
         }
-        return NwbPhysicsForceFieldContainsValues(
-            true,
-            cast<u32>(this.shape),
-            pos,
-            VectorSingle(this.bounds.lowerBound, 0.0f),
-            VectorSingle(this.bounds.upperBound, 0.0f),
-            capA,
-            capB,
-            VectorSingle(this.obbHalfExtents, 0.0f)
-        );
+        return NwbPhysicsForceFieldContainsValues(true, cast<u32>(this.shape), pos, VectorSingle(this.bounds.lowerBound, 0.0f), VectorSingle(this.bounds.upperBound, 0.0f), capA, capB, VectorSingle(this.obbHalfExtents, 0.0f));
     }
 }
 

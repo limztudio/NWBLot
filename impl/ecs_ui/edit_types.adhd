@@ -25,12 +25,7 @@ b8 ValidateUiTextEditPollSequence(const u64 eventSequence, const u64 lastSequenc
     return eventSequence > lastSequence && eventIndex < maxEvents;
 }
 
-EditWordRange ResolveUiEditWordDragSelection(
-    const usize wordPosition,
-    const usize wordDragStart,
-    const usize wordDragEnd,
-    const EditWordRange wordRange
-){
+EditWordRange ResolveUiEditWordDragSelection(const usize wordPosition, const usize wordDragStart, const usize wordDragEnd, const EditWordRange wordRange){
     EditWordRange selection;
     if(wordPosition < wordDragStart){
         selection.begin = wordDragEnd;
@@ -72,22 +67,18 @@ b8 ShouldResetUiEditNavigationAfterAction(
     const u64 afterSelectionGeneration,
     const u64 afterCompositionGeneration
 ){
-    return action == EditAction::Cancel
+    return
+        action == EditAction::Cancel
         || action == EditAction::Blur
         || action == EditAction::Abandon
         || afterRevision != beforeRevision
         || afterExternalRevision != beforeExternalRevision
         || afterSelectionGeneration != beforeSelectionGeneration
-        || afterCompositionGeneration != beforeCompositionGeneration;
+        || afterCompositionGeneration != beforeCompositionGeneration
+    ;
 }
 
-b8 CanAppendUiEditBoxEvent(
-    const usize currentEventCount,
-    const usize maxEvents,
-    const usize eventTextSize,
-    const usize queuedTextBytes,
-    const usize maxQueuedTextBytes
-){
+b8 CanAppendUiEditBoxEvent(const usize currentEventCount, const usize maxEvents, const usize eventTextSize, const usize queuedTextBytes, const usize maxQueuedTextBytes){
     return currentEventCount < maxEvents && eventTextSize <= maxQueuedTextBytes - queuedTextBytes;
 }
 
@@ -101,14 +92,7 @@ b8 IsCommittedByteOnGraphemeBoundary(const Span<usize> boundaries, const usize c
     return false;
 }
 
-usize ResolveUiEditSelectionAnchor(
-    const b8 eventDragging,
-    const b8 entryDragging,
-    const usize entryDragAnchor,
-    const b8 eventExtend,
-    const usize modelAnchor,
-    const usize eventPosition
-){
+usize ResolveUiEditSelectionAnchor(const b8 eventDragging, const b8 entryDragging, const usize entryDragAnchor, const b8 eventExtend, const usize modelAnchor, const usize eventPosition){
     if(eventDragging && entryDragging)
         return entryDragAnchor;
     if(eventExtend)
@@ -129,12 +113,7 @@ b8 MatchesUiEditNativeSurroundingState(
     const usize surroundingCaret,
     const b8 sessionMatches
 ){
-    return modelRevision == surroundingModelRevision
-        && externalRevision == geometryExternalRevision
-        && selectionGeneration == surroundingSelectionGeneration
-        && anchor == surroundingAnchor
-        && caret == surroundingCaret
-        && sessionMatches;
+    return modelRevision == surroundingModelRevision && externalRevision == geometryExternalRevision && selectionGeneration == surroundingSelectionGeneration && anchor == surroundingAnchor && caret == surroundingCaret && sessionMatches;
 }
 
 u64 AdvanceUiEditFocusGeneration(mut u64 inOutFocusGeneration){
@@ -142,17 +121,8 @@ u64 AdvanceUiEditFocusGeneration(mut u64 inOutFocusGeneration){
     return inOutFocusGeneration;
 }
 
-b8 HasPendingUiEditOwnerTransfer(
-    const UiTextEditOwner targetOwner,
-    const UiTextEditOwner sessionOwner,
-    const b8 clipboardPending,
-    const UiTextEditOwner clipboardOwner,
-    const b8 primaryPending,
-    const UiTextEditOwner primaryOwner
-){
-    return sessionOwner == targetOwner
-        || (clipboardPending && clipboardOwner == targetOwner)
-        || (primaryPending && primaryOwner == targetOwner);
+b8 HasPendingUiEditOwnerTransfer(const UiTextEditOwner targetOwner, const UiTextEditOwner sessionOwner, const b8 clipboardPending, const UiTextEditOwner clipboardOwner, const b8 primaryPending, const UiTextEditOwner primaryOwner){
+    return sessionOwner == targetOwner || (clipboardPending && clipboardOwner == targetOwner) || (primaryPending && primaryOwner == targetOwner);
 }
 
 

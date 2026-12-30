@@ -170,13 +170,7 @@ class GpuRenderer : IGpuTaskGraphOutputLayerContributor, NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 MatchesValidatedGpuRendererExtent(
-    const u32 currentWidth,
-    const u32 currentHeight,
-    const u32 requestedWidth,
-    const u32 requestedHeight,
-    const b8 hasSharedResources
-){
+b8 MatchesValidatedGpuRendererExtent(const u32 currentWidth, const u32 currentHeight, const u32 requestedWidth, const u32 requestedHeight, const b8 hasSharedResources){
     return currentWidth == requestedWidth && currentHeight == requestedHeight && hasSharedResources;
 }
 
@@ -184,12 +178,7 @@ b8 CanAcceptGpuSkinInput(const b8 validIdentity, const u64 skinGeneration, const
     return validIdentity && skinGeneration != 0u && hasSharedResources;
 }
 
-b8 CanSubmitGpuSnapshotState(
-    const b8 hasPending,
-    const b8 hasSharedResources,
-    const b8 hasSkin,
-    const u64 snapshotGeneration
-){
+b8 CanSubmitGpuSnapshotState(const b8 hasPending, const b8 hasSharedResources, const b8 hasSkin, const u64 snapshotGeneration){
     return !hasPending && hasSharedResources && hasSkin && snapshotGeneration != 0u;
 }
 

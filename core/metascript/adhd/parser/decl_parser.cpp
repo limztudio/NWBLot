@@ -73,6 +73,10 @@ inline constexpr Array<MStringView, 98> s_BuiltinAttributeNames = {{
     "attribute", "registration",
 }};
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [[nodiscard]] b8 IsBuiltinAttributeName(const MStringView name)noexcept{
     for(const MStringView entry : s_BuiltinAttributeNames){
         if(entry == name)
@@ -82,25 +86,50 @@ inline constexpr Array<MStringView, 98> s_BuiltinAttributeNames = {{
 }
 
 [[nodiscard]] b8 TryParseAttributeTargetBit(const MStringView text, AttributeTargetMask::Flag& outBit)noexcept{
-    if(text == "class"){ outBit = AttributeTargetMask::Class; return true; }
-    if(text == "interface"){ outBit = AttributeTargetMask::Interface; return true; }
-    if(text == "enum"){ outBit = AttributeTargetMask::Enum; return true; }
-    if(text == "field"){ outBit = AttributeTargetMask::Field; return true; }
-    if(text == "method"){ outBit = AttributeTargetMask::Method; return true; }
-    if(text == "function"){ outBit = AttributeTargetMask::Function; return true; }
+    if(text == "class"){
+        outBit = AttributeTargetMask::Class;
+        return true;
+    }
+    if(text == "interface"){
+        outBit = AttributeTargetMask::Interface;
+        return true;
+    }
+    if(text == "enum"){
+        outBit = AttributeTargetMask::Enum;
+        return true;
+    }
+    if(text == "field"){
+        outBit = AttributeTargetMask::Field;
+        return true;
+    }
+    if(text == "method"){
+        outBit = AttributeTargetMask::Method;
+        return true;
+    }
+    if(text == "function"){
+        outBit = AttributeTargetMask::Function;
+        return true;
+    }
     return false;
 }
 
 [[nodiscard]] b8 TryParseAttributeParamKind(const MStringView text, AttributeParamKind::Enum& outKind)noexcept{
-    if(text == "StringView" || text == "String"){ outKind = AttributeParamKind::String; return true; }
-    if(text == "i8" || text == "i16" || text == "i32" || text == "i64"
-        || text == "u8" || text == "u16" || text == "u32" || text == "u64"
-        || text == "usize" || text == "isize"){
+    if(text == "StringView" || text == "String"){
+        outKind = AttributeParamKind::String;
+        return true;
+    }
+    if(text == "i8" || text == "i16" || text == "i32" || text == "i64" || text == "u8" || text == "u16" || text == "u32" || text == "u64" || text == "usize" || text == "isize"){
         outKind = AttributeParamKind::Integer;
         return true;
     }
-    if(text == "f32" || text == "f64"){ outKind = AttributeParamKind::Float; return true; }
-    if(text == "b8"){ outKind = AttributeParamKind::Bool; return true; }
+    if(text == "f32" || text == "f64"){
+        outKind = AttributeParamKind::Float;
+        return true;
+    }
+    if(text == "b8"){
+        outKind = AttributeParamKind::Bool;
+        return true;
+    }
     return false;
 }
 
@@ -536,9 +565,7 @@ b8 DeclParser::tryParseExternAttribute(const ParsedAttribute& attr, const b8 isE
         b8 hadAngles = false;
         b8 hadQuotes = false;
         const MStringView strippedHdr = StripHeaderDelimiters(rawHdr, &hadAngles, &hadQuotes);
-        outAttrs.cppRequiredHeader = (hadAngles || hadQuotes)
-            ? rawHdr
-            : InternAngleBracketHeader(m_cursor.arena(), strippedHdr);
+        outAttrs.cppRequiredHeader = (hadAngles || hadQuotes) ? rawHdr : InternAngleBracketHeader(m_cursor.arena(), strippedHdr);
     }
     else if(info->kind == ExternAttributeKind::SlangName){
         if(!outAttrs.slangExportName.empty()){
@@ -557,9 +584,7 @@ b8 DeclParser::tryParseExternAttribute(const ParsedAttribute& attr, const b8 isE
         b8 hadAngles = false;
         b8 hadQuotes = false;
         const MStringView strippedHdr = StripHeaderDelimiters(rawHdr, &hadAngles, &hadQuotes);
-        outAttrs.slangRequiredHeader = (hadAngles || hadQuotes)
-            ? rawHdr
-            : InternQuotedHeader(m_cursor.arena(), strippedHdr);
+        outAttrs.slangRequiredHeader = (hadAngles || hadQuotes) ? rawHdr : InternQuotedHeader(m_cursor.arena(), strippedHdr);
         outAttrs.isSlangExtern = true;
     }
 
@@ -713,8 +738,7 @@ b8 DeclParser::parseRegistration(TranslationUnit& unit, const MVector<ParsedAttr
             arguments.push_back(InternArenaString(m_cursor.arena(), MStringView(qualified.data(), qualified.size())));
         }while(m_cursor.match(TokenType::Comma));
     }
-    if(!m_cursor.expect(TokenType::RightParen, "expected ')' after registration arguments")
-        || !m_cursor.expect(TokenType::Semicolon, "expected ';' after registration"))
+    if(!m_cursor.expect(TokenType::RightParen, "expected ')' after registration arguments") || !m_cursor.expect(TokenType::Semicolon, "expected ';' after registration"))
         return false;
 
     const RegistrationBinding* existing = FindIfPointer(unit.registrationBindings, [name](const RegistrationBinding& binding){ return binding.name == name; });
@@ -1004,9 +1028,11 @@ b8 DeclParser::parseTopLevelDeclaration(TranslationUnit& outUnit){
                     isSpecConst = true;
                     continue;
                 }
-                m_cursor.error(span.line, span.column, isExtern
-                    ? "unsupported attribute on 'extern const' declaration; only extern name/header attributes are permitted"
-                    : "attributes are not permitted on file-level 'const' declarations; only '[spec_const]' is supported");
+                m_cursor.error(
+                    span.line,
+                    span.column,
+                    isExtern ? "unsupported attribute on 'extern const' declaration; only extern name/header attributes are permitted" : "attributes are not permitted on file-level 'const' declarations; only '[spec_const]' is supported"
+                );
                 return false;
             }
         }
@@ -1129,9 +1155,7 @@ TypeAliasDecl* DeclParser::parseTypeAlias(const SourceSpan span, const Span<cons
         if(!tryParseExternAttribute(attr, isExtern, extAttrs, matchedExtern))
             return nullptr;
         if(!matchedExtern){
-            m_cursor.error(span.line, span.column, isExtern
-                ? "unsupported attribute on 'extern type' declaration; only extern name/header attributes are permitted"
-                : "attributes are not permitted on 'type' alias declarations");
+            m_cursor.error(span.line, span.column, isExtern ? "unsupported attribute on 'extern type' declaration; only extern name/header attributes are permitted" : "attributes are not permitted on 'type' alias declarations");
             return nullptr;
         }
     }
@@ -1229,9 +1253,7 @@ EnumDecl* DeclParser::parseEnumDecl(const SourceSpan span, const Span<const Pars
     }
     else{
         if(!m_cursor.match(TokenType::Less)){
-            m_cursor.error(isFlag
-                ? "'flag' must explicitly specify an integer size type: 'flag<u8|u16|u32|u64|i8|i16|i32|i64> Name'"
-                : "'enum' must explicitly specify an integer size type: 'enum<u8|u16|u32|u64|i8|i16|i32|i64> Name'");
+            m_cursor.error(isFlag ? "'flag' must explicitly specify an integer size type: 'flag<u8|u16|u32|u64|i8|i16|i32|i64> Name'" : "'enum' must explicitly specify an integer size type: 'enum<u8|u16|u32|u64|i8|i16|i32|i64> Name'");
             return nullptr;
         }
         if(!parseFixedWidthUnderlyingType(isFlag ? "expected integer size type inside 'flag<...>'" : "expected integer size type inside 'enum<...>'"))
@@ -1483,13 +1505,7 @@ b8 DeclParser::parseMethodOrOperatorName(MStringView& outName, b8& outIsOperator
     return false;
 }
 
-b8 DeclParser::initializeDestructorDecl(
-    const MStringView ownerName,
-    const MStringView missingLeftParenMsg,
-    MethodDecl& method,
-    MVector<MStringView>* const ownerTemplateParams,
-    MVector<TemplateParamDecl>* const ownerTemplateParamDecls
-){
+b8 DeclParser::initializeDestructorDecl(const MStringView ownerName, const MStringView missingLeftParenMsg, MethodDecl& method, MVector<MStringView>* const ownerTemplateParams, MVector<TemplateParamDecl>* const ownerTemplateParamDecls){
     method.ownerClassName = ownerName;
     if(ownerTemplateParams)
         method.ownerTemplateParams = Move(*ownerTemplateParams);
@@ -1504,12 +1520,7 @@ b8 DeclParser::initializeDestructorDecl(
     return parseDestructorEmptyParams(missingLeftParenMsg);
 }
 
-b8 DeclParser::initializeConstructorDecl(
-    const MStringView ownerName,
-    MethodDecl& method,
-    MVector<MStringView>* const ownerTemplateParams,
-    MVector<TemplateParamDecl>* const ownerTemplateParamDecls
-){
+b8 DeclParser::initializeConstructorDecl(const MStringView ownerName, MethodDecl& method, MVector<MStringView>* const ownerTemplateParams, MVector<TemplateParamDecl>* const ownerTemplateParamDecls){
     method.ownerClassName = ownerName;
     if(ownerTemplateParams)
         method.ownerTemplateParams = Move(*ownerTemplateParams);
@@ -1532,8 +1543,7 @@ b8 DeclParser::looksLikeCallableParamList(const b8 isExtern, const b8 checkAfter
     const ParserCursor::SuppressErrorsScope suppressErrors(m_cursor);
     m_cursor.advance();
 
-    b8 isCallable = m_cursor.check(TokenType::RightParen)
-        && (!checkAfterParenForDefinition || isExtern);
+    b8 isCallable = m_cursor.check(TokenType::RightParen) && (!checkAfterParenForDefinition || isExtern);
     b8 okSpeculativeAttrs = true;
     if(!isCallable){
         if(m_cursor.check(TokenType::LeftBracket)){
@@ -1544,9 +1554,7 @@ b8 DeclParser::looksLikeCallableParamList(const b8 isExtern, const b8 checkAfter
             if(m_cursor.check(TokenType::Identifier)){
                 const MStringView firstText = m_cursor.current().text;
                 const ParamPassingMode::Enum mode = KeywordSemantics::ParseParamPassingModeKeyword(firstText);
-                if(mode == ParamPassingMode::Const || mode == ParamPassingMode::Mut
-                    || (mode == ParamPassingMode::Out && m_cursor.peekNextToken().type == TokenType::Identifier)
-                    || firstText == KeywordSemantics::s_RetiredIn){
+                if(mode == ParamPassingMode::Const || mode == ParamPassingMode::Mut || (mode == ParamPassingMode::Out && m_cursor.peekNextToken().type == TokenType::Identifier) || firstText == KeywordSemantics::s_RetiredIn){
                     isCallable = true;
                 }
             }
@@ -1585,8 +1593,7 @@ b8 DeclParser::looksLikeCallableParamList(const b8 isExtern, const b8 checkAfter
             m_cursor.advance();
         }
         if(parenDepth == 0u){
-            if(m_cursor.check(TokenType::LeftBrace)
-                || (m_cursor.check(TokenType::Identifier) && KeywordSemantics::IsMethodQualifierKeyword(m_cursor.current().text))){
+            if(m_cursor.check(TokenType::LeftBrace) || (m_cursor.check(TokenType::Identifier) && KeywordSemantics::IsMethodQualifierKeyword(m_cursor.current().text))){
                 isCallable = true;
             }
         }

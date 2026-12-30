@@ -22,7 +22,9 @@ NWB_ASSETS_BEGIN
 template<typename FamilyT, typename PolicyT>
 class FamilyAssetCodec final : public IAssetCodec{
 public:
-    FamilyAssetCodec()noexcept : IAssetCodec(FamilyT::AssetTypeName()){}
+    FamilyAssetCodec()noexcept
+        : IAssetCodec(FamilyT::AssetTypeName())
+    {}
 
 
 public:

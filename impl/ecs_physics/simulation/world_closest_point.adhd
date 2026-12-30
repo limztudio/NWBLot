@@ -8,16 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 PhysicsWorld::closestPointChainFilteredInternal(
-    const ChainShape chain,
-    const VectorSingle localPt,
-    const ShapeId shapeId,
-    const u32 subShapeIdx,
-    const f32 maxDistSq,
-    mut VectorSingle outClosest,
-    mut VectorSingle outNormal,
-    mut u32 outSegIdx
-)const{
+b8 PhysicsWorld::closestPointChainFilteredInternal(const ChainShape chain, const VectorSingle localPt, const ShapeId shapeId, const u32 subShapeIdx, const f32 maxDistSq, mut VectorSingle outClosest, mut VectorSingle outNormal, mut u32 outSegIdx)const{
     outSegIdx = s_NullIndex;
     if(!chain.isValid())
         return false;
@@ -488,15 +479,7 @@ b8 PhysicsWorld::closestPointLocalForShape(
     return false;
 }
 
-ClosestPointHit PhysicsWorld::testClosestPointShapeAtFiltered(
-    const u32 shapeIdx,
-    const VectorSingle bodyPos,
-    const VectorSingle bodyRot,
-    const VectorSingle worldPoint,
-    const f32 maxDistance,
-    const Filter queryFilter,
-    const b8 useQueryFilter
-)const{
+ClosestPointHit PhysicsWorld::testClosestPointShapeAtFiltered(const u32 shapeIdx, const VectorSingle bodyPos, const VectorSingle bodyRot, const VectorSingle worldPoint, const f32 maxDistance, const Filter queryFilter, const b8 useQueryFilter)const{
     ClosestPointHit hit;
     hit.distance = maxDistance;
     if(shapeIdx >= this.m_shapes.size() || !this.m_shapes[shapeIdx].alive())
@@ -532,13 +515,7 @@ ClosestPointHit PhysicsWorld::testClosestPointShapeAtFiltered(
     return hit;
 }
 
-ClosestPointHit PhysicsWorld::testClosestPointShapeAt(
-    const u32 shapeIdx,
-    const VectorSingle bodyPos,
-    const VectorSingle bodyRot,
-    const VectorSingle worldPoint,
-    const f32 maxDistance
-)const{
+ClosestPointHit PhysicsWorld::testClosestPointShapeAt(const u32 shapeIdx, const VectorSingle bodyPos, const VectorSingle bodyRot, const VectorSingle worldPoint, const f32 maxDistance)const{
     return this.testClosestPointShapeAtFiltered(shapeIdx, bodyPos, bodyRot, worldPoint, maxDistance, Filter(), false);
 }
 

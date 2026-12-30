@@ -9,14 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void ComputePhysicsJointRefBasis(
-    const VectorSingle axisA,
-    const VectorSingle localAxisA,
-    const VectorSingle qTarget,
-    mut VectorSingle outRefU,
-    mut VectorSingle outRefV,
-    mut VectorSingle outLocalRefU
-){
+void ComputePhysicsJointRefBasis(const VectorSingle axisA, const VectorSingle localAxisA, const VectorSingle qTarget, mut VectorSingle outRefU, mut VectorSingle outRefV, mut VectorSingle outLocalRefU){
     VectorSingle localRefV(0.0f);
     ComputePhysicsDebugBasis(localAxisA, outLocalRefU, localRefV);
     const VectorSingle rotatedU = Vector3Rotate(outLocalRefU, qTarget);
@@ -44,12 +37,7 @@ VectorSingle ResolvePhysicsDebugHashColor(const u32 seed, const f32 alpha){
     return VectorSingle(cRgb.x, cRgb.y, cRgb.z, alpha);
 }
 
-VectorSingle ResolveDebugShapeColor(
-    const PhysicsWorld world,
-    const Shape shape,
-    const Body body,
-    const PhysicsDebugDrawOptions options
-){
+VectorSingle ResolveDebugShapeColor(const PhysicsWorld world, const Shape shape, const Body body, const PhysicsDebugDrawOptions options){
     if(body.setIndex == s_DisabledSetIndex)
         return VectorSingle(0.40f, 0.40f, 0.44f, 0.55f);
 
@@ -148,14 +136,7 @@ b8 ScaleAndClampDebugVector(const VectorSingle v, const f32 scale, const f32 min
     return true;
 }
 
-void ResolveDebugBodyTransformValues(
-    const PhysicsWorld world,
-    const Optional<const PhysicsSystem> physicsSystemOpt,
-    const u32 bodyIdx,
-    const Body body,
-    mut VectorSingle outPos,
-    mut VectorSingle outRot
-){
+void ResolveDebugBodyTransformValues(const PhysicsWorld world, const Optional<const PhysicsSystem> physicsSystemOpt, const u32 bodyIdx, const Body body, mut VectorSingle outPos, mut VectorSingle outRot){
     if(physicsSystemOpt.has_value()){
         const Transform3D xf = physicsSystemOpt.value().tryGetInterpolatedBodyTransform(bodyIdx, body.generation);
         outPos = VectorSingle(xf.position);
@@ -167,15 +148,7 @@ void ResolveDebugBodyTransformValues(
     outRot = VectorSingle(simXf.rotation);
 }
 
-void ResolveDebugBodyTransformValuesCached(
-    const PhysicsWorld world,
-    const Optional<const PhysicsSystem> physicsSystemOpt,
-    const u32 bodyIdx,
-    const Body body,
-    mut PhysicsDebugDrawScratch scratch,
-    mut VectorSingle outPos,
-    mut VectorSingle outRot
-){
+void ResolveDebugBodyTransformValuesCached(const PhysicsWorld world, const Optional<const PhysicsSystem> physicsSystemOpt, const u32 bodyIdx, const Body body, mut PhysicsDebugDrawScratch scratch, mut VectorSingle outPos, mut VectorSingle outRot){
     const usize idx = cast<usize>(bodyIdx);
     if(idx < scratch.cachedBodyStamp.size() && scratch.cachedBodyStamp[idx] == scratch.bodyPoseStamp){
         outPos = VectorSingle(scratch.cachedBodyPos[idx]);
@@ -190,15 +163,7 @@ void ResolveDebugBodyTransformValuesCached(
     }
 }
 
-b8 TryResolveDebugBodyPoseCached(
-    const PhysicsWorld physWorld,
-    const Optional<const PhysicsSystem> physOpt,
-    const BodyId bodyId,
-    const b8 allowDisabled,
-    mut PhysicsDebugDrawScratch scratch,
-    mut VectorSingle outPos,
-    mut VectorSingle outRot
-){
+b8 TryResolveDebugBodyPoseCached(const PhysicsWorld physWorld, const Optional<const PhysicsSystem> physOpt, const BodyId bodyId, const b8 allowDisabled, mut PhysicsDebugDrawScratch scratch, mut VectorSingle outPos, mut VectorSingle outRot){
     if(!bodyId.valid() || !physWorld.isValidBody(bodyId))
         return false;
     const Body b = physWorld.m_bodies[bodyId.index];
@@ -210,15 +175,7 @@ b8 TryResolveDebugBodyPoseCached(
     return true;
 }
 
-b8 TryResolveFirstValidDebugBodyPoseCached(
-    const PhysicsWorld physWorld,
-    const Optional<const PhysicsSystem> physOpt,
-    const Span<BodyId> bodyIds,
-    const b8 allowDisabled,
-    mut PhysicsDebugDrawScratch scratch,
-    mut VectorSingle outPos,
-    mut VectorSingle outRot
-){
+b8 TryResolveFirstValidDebugBodyPoseCached(const PhysicsWorld physWorld, const Optional<const PhysicsSystem> physOpt, const Span<BodyId> bodyIds, const b8 allowDisabled, mut PhysicsDebugDrawScratch scratch, mut VectorSingle outPos, mut VectorSingle outRot){
     for(usize i = 0u; i < bodyIds.size(); ++i){
         if(TryResolveDebugBodyPoseCached(physWorld, physOpt, bodyIds[i], allowDisabled, scratch, outPos, outRot))
             return true;
@@ -226,13 +183,7 @@ b8 TryResolveFirstValidDebugBodyPoseCached(
     return false;
 }
 
-void ComputePhysicsDebugSixDofBasis(
-    const Joint j,
-    const VectorSingle qA,
-    mut VectorSingle outE0,
-    mut VectorSingle outE1,
-    mut VectorSingle outE2
-){
+void ComputePhysicsDebugSixDofBasis(const Joint j, const VectorSingle qA, mut VectorSingle outE0, mut VectorSingle outE1, mut VectorSingle outE2){
     const VectorSingle axA = j.localAxisA();
     const VectorSingle axB = j.localAxisB();
     const VectorSingle defUp(0.0f, 1.0f, 0.0f, 0.0f);
@@ -259,10 +210,7 @@ void ComputePhysicsDebugSixDofBasis(
 }
 
 b8 IsValidBodyInverseInertia(const SymMat3 invI, const f32 invMass){
-    return invMass > 1.0e-8f
-        && IsFinite(VectorSingle(invMass))
-        && IsFinite(VectorSingle(invI.m00, invI.m01, invI.m02, invI.m11))
-        && IsFinite(VectorSingle(invI.m12, invI.m22, 0.0f, 0.0f).xy);
+    return invMass > 1.0e-8f && IsFinite(VectorSingle(invMass)) && IsFinite(VectorSingle(invI.m00, invI.m01, invI.m02, invI.m11)) && IsFinite(VectorSingle(invI.m12, invI.m22, 0.0f, 0.0f).xy);
 }
 
 f32 ComputeBodyInertiaCullBound(const SymMat3 invI, const f32 invMass){
@@ -278,15 +226,7 @@ f32 ComputeBodyInertiaCullBound(const SymMat3 invI, const f32 invMass){
     return 50.0f;
 }
 
-b8 ComputeBodyInertiaEllipsoidAxes(
-    const SymMat3 invI,
-    const f32 invMass,
-    const VectorSingle bodyRot,
-    mut VectorSingle outEx,
-    mut VectorSingle outEy,
-    mut VectorSingle outEz,
-    mut f32 outMaxSemiAxis
-){
+b8 ComputeBodyInertiaEllipsoidAxes(const SymMat3 invI, const f32 invMass, const VectorSingle bodyRot, mut VectorSingle outEx, mut VectorSingle outEy, mut VectorSingle outEz, mut f32 outMaxSemiAxis){
     if(!IsValidBodyInverseInertia(invI, invMass))
         return false;
     const f32 i00 = invI.m00;
@@ -405,13 +345,7 @@ b8 ComputeBodyInertiaEllipsoidAxes(
     return true;
 }
 
-void AppendPhysicsDebugBroadPhaseTrees<TSink : IPhysicsDebugLineSink>(
-    const PhysicsWorld world,
-    const PhysicsDebugScreenProjector projector,
-    const b8 useProjector,
-    mut TSink sink,
-    mut PhysicsDebugPhaseBudget budget
-){
+void AppendPhysicsDebugBroadPhaseTrees<TSink : IPhysicsDebugLineSink>(const PhysicsWorld world, const PhysicsDebugScreenProjector projector, const b8 useProjector, mut TSink sink, mut PhysicsDebugPhaseBudget budget){
     Array<f32x4, 3u> treeColors;
     treeColors[0u] = f32x4(0.45f, 0.55f, 0.85f, 0.40f);
     treeColors[1u] = f32x4(0.95f, 0.78f, 0.25f, 0.45f);
@@ -525,13 +459,7 @@ void AppendPhysicsDebugIslands<TSink : IPhysicsDebugLineSink>(
     }
 }
 
-void AppendPhysicsDebugMiniAxes<TSink : IPhysicsDebugLineSink>(
-    const VectorSingle origin,
-    const VectorSingle q,
-    const f32 axisLen,
-    mut TSink sink,
-    mut PhysicsDebugPhaseBudget budget
-){
+void AppendPhysicsDebugMiniAxes<TSink : IPhysicsDebugLineSink>(const VectorSingle origin, const VectorSingle q, const f32 axisLen, mut TSink sink, mut PhysicsDebugPhaseBudget budget){
     VectorSingle ax(0.0f);
     VectorSingle ay(0.0f);
     VectorSingle az(0.0f);
@@ -541,14 +469,7 @@ void AppendPhysicsDebugMiniAxes<TSink : IPhysicsDebugLineSink>(
     AppendPhysicsDebugLine(origin, origin + az, VectorSingle(0.30f, 0.50f, 0.98f, 0.95f), sink, budget);
 }
 
-void AppendPhysicsDebugSpringCoil<TSink : IPhysicsDebugLineSink>(
-    const VectorSingle p0,
-    const VectorSingle p1,
-    const f32 radius,
-    const VectorSingle color,
-    mut TSink sink,
-    mut PhysicsDebugPhaseBudget budget
-){
+void AppendPhysicsDebugSpringCoil<TSink : IPhysicsDebugLineSink>(const VectorSingle p0, const VectorSingle p1, const f32 radius, const VectorSingle color, mut TSink sink, mut PhysicsDebugPhaseBudget budget){
     const VectorSingle diff = VectorSingle(p1 - p0, 0.0f);
     const VectorSingle lenSq = VectorSingle(LengthSq(diff.xyz));
     if(!IsFinite(lenSq) || lenSq.x <= 1.0e-6f)

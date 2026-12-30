@@ -73,9 +73,7 @@ public:
             && noexcept(static_cast<b8>(DeclVal<Iterator&>() != DeclVal<Sentinel&>()))
             && noexcept(++DeclVal<Iterator&>())
             && noexcept(*DeclVal<Iterator&>())
-            && (copyElement
-                ? ((!IsReference_V<Returned> || IsNothrowConvertible_V<Returned, Value>) && IsNothrowDestructible_V<Value>)
-                : noexcept(DeclVal<void(*)(Item)noexcept>()(*DeclVal<Iterator&>())))
+            && (copyElement ? ((!IsReference_V<Returned> || IsNothrowConvertible_V<Returned, Value>) && IsNothrowDestructible_V<Value>) : noexcept(DeclVal<void(*)(Item)noexcept>()(*DeclVal<Iterator&>())))
         ;
     }
 };

@@ -65,9 +65,14 @@ b8 ResolveGltfView(const GltfData data, const JsonValue owner, const usize width
     usize start = 0u;
     usize length = 0u;
     usize stride = width;
-    if(!GltfUnsigned(view.field("buffer"), bufferIndex) || bufferIndex >= data.buffers.size()
-        || !GltfUnsigned(view.field("byteLength"), length) || !GltfOptionalSize(view, "byteOffset", start)
-        || (strided && !GltfOptionalSize(view, "byteStride", stride)) || stride < width)
+    if(
+        !GltfUnsigned(view.field("buffer"), bufferIndex)
+        || bufferIndex >= data.buffers.size()
+        || !GltfUnsigned(view.field("byteLength"), length)
+        || !GltfOptionalSize(view, "byteOffset", start)
+        || (strided && !GltfOptionalSize(view, "byteStride", stride))
+        || stride < width
+    )
         return false;
     const Span<u8> bytes = data.buffers[bufferIndex].view;
     if(start > bytes.size() || length > bytes.size() - start || offset > length)
@@ -100,9 +105,7 @@ b8 ResolveGltfAccessor(const GltfData data, const JsonValue reference, const b8 
         return false;
     const JsonValue accessor = data.root.field("accessors").at(index);
     const StringView shape = accessor.field("type").text();
-    if((scalar && shape != "SCALAR") || (!scalar && shape != "VEC3")
-        || !GltfUnsigned(accessor.field("count"), result.count) || result.count > u32.max
-        || !GltfComponent(accessor, scalar, result.component, result.width))
+    if((scalar && shape != "SCALAR") || (!scalar && shape != "VEC3") || !GltfUnsigned(accessor.field("count"), result.count) || result.count > u32.max || !GltfComponent(accessor, scalar, result.component, result.width))
         return false;
     if(result.count == 0u)
         return scalar;
@@ -124,10 +127,13 @@ b8 ResolveGltfAccessor(const GltfData data, const JsonValue reference, const b8 
         const JsonValue indices = sparse.field("indices");
         u32 indexKind = 0u;
         usize indexSize = 0u;
-        if(!GltfUnsigned(sparse.field("count"), result.patchCount) || result.patchCount > result.count
+        if(
+            !GltfUnsigned(sparse.field("count"), result.patchCount)
+            || result.patchCount > result.count
             || !GltfComponent(indices, true, indexKind, indexSize)
             || !ResolveGltfView(data, indices, indexSize, result.patchCount, false, result.indices)
-            || !ResolveGltfView(data, sparse.field("values"), elementBytes, result.patchCount, false, result.values))
+            || !ResolveGltfView(data, sparse.field("values"), elementBytes, result.patchCount, false, result.values)
+        )
             return false;
     }
     return true;
@@ -180,17 +186,15 @@ f32 GltfCoordinate(const Span<u8> bytes, const usize pos, const u32 kind){
 
 b8 ReadGltfPoint(const GltfAccessor accessor, const GltfView view, const usize index, mut VectorSingle result){
     const usize start = index * view.stride;
-    result = VectorSingle(
-        GltfCoordinate(view.bytes, start, accessor.component),
-        GltfCoordinate(view.bytes, start + accessor.width, accessor.component),
-        GltfCoordinate(view.bytes, start + 2u * accessor.width, accessor.component),
-        0.0f
-    );
+    result = VectorSingle(GltfCoordinate(view.bytes, start, accessor.component), GltfCoordinate(view.bytes, start + accessor.width, accessor.component), GltfCoordinate(view.bytes, start + 2u * accessor.width, accessor.component), 0.0f);
     if(accessor.normalized && accessor.component != s_GltfFloat){
         f32 limit = 65535.0f;
-        if(accessor.component == s_GltfByte) limit = 127.0f;
-        else if(accessor.component == s_GltfUbyte) limit = 255.0f;
-        else if(accessor.component == s_GltfShort) limit = 32767.0f;
+        if(accessor.component == s_GltfByte)
+            limit = 127.0f;
+        else if(accessor.component == s_GltfUbyte)
+            limit = 255.0f;
+        else if(accessor.component == s_GltfShort)
+            limit = 32767.0f;
         result = Max(result / VectorSingle(limit), VectorSingle(-1.0f));
     }
     return IsFinite(result);

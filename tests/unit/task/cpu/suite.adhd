@@ -40,7 +40,8 @@ class CallbackLoan{
     }
     public void retire(){
         this.m_retirements.fetch_add(1u, MemoryOrder::release);
-        if(!this.ownerAlive) this.m_lateRetirements.fetch_add(1u, MemoryOrder::release);
+        if(!this.ownerAlive)
+            this.m_lateRetirements.fetch_add(1u, MemoryOrder::release);
     }
 }
 
@@ -64,10 +65,12 @@ class ShutdownSubmittingCallbacks : ProjectShutdownListener{
             ThrowTestException<TerminalTaskError>(TerminalTaskError(s_LoaderShutdownFailure));
         }, MainThreadOptions());
         EXPECT_TRUE(first.has_value());
-        if(!first.has_value()) return;
+        if(!first.has_value())
+            return;
         const CallbackLoan loan(this.m_ownerAlive, this.m_retirements, this.m_lateRetirements);
         const auto second = SubmitAfter(this.m_scope, RetireAfterTask(loan, lambda[mut this](const CallbackLoan capture, const b8 active) -> void{
-            if(active && capture.ownerAlive) ++this.m_callbacks;
+            if(active && capture.ownerAlive)
+                ++this.m_callbacks;
         }), MainThreadOptions(), first.value());
         EXPECT_TRUE(second.has_value());
     }
@@ -83,9 +86,7 @@ void VerifyCpuTaskCancellationTests_OldGenerationsKeepDistinctResultsAcrossRepea
     CpuTaskScheduler scheduler(0u);
     for(usize index = 0u; index < count; ++index){
         CpuTaskScope scope(scheduler);
-        const auto historyTaskAdmission = SubmitCpuTaskForTest(scope, lambda[mut originalCallbacks]() -> void{
-            ++originalCallbacks;
-        });
+        const auto historyTaskAdmission = SubmitCpuTaskForTest(scope, lambda[mut originalCallbacks]() -> void{ ++originalCallbacks; });
         ASSERT_TRUE(historyTaskAdmission.has_value());
         history[index] = historyTaskAdmission.value();
         ASSERT_TRUE(history[index].valid());
@@ -98,9 +99,7 @@ void VerifyCpuTaskCancellationTests_OldGenerationsKeepDistinctResultsAcrossRepea
     EXPECT_EQ(originalCallbacks, cast<u32>(count / 2u));
     for(usize index = 0u; index < count; ++index){
         const u32 before = laterCallbacks;
-        const auto taskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut laterCallbacks]() -> void{
-            ++laterCallbacks;
-        }, history[index]);
+        const auto taskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut laterCallbacks]() -> void{ ++laterCallbacks; }, history[index]);
         ASSERT_TRUE(taskAdmission.has_value());
         const CpuTaskHandle task = taskAdmission.value();
         ASSERT_TRUE(task.valid());
@@ -125,14 +124,10 @@ void VerifyCpuTaskCancellationTests_CancellationIsIndexedBySlotAsWellAsGeneratio
     CpuTaskScope canceled(scheduler);
     CpuTaskScope completed(scheduler);
     for(usize index = 0u; index < count; ++index){
-        const auto rejectedTaskAdmission = SubmitCpuTaskForTest(canceled, lambda[mut canceledCallbacks]() -> void{
-            ++canceledCallbacks;
-        });
+        const auto rejectedTaskAdmission = SubmitCpuTaskForTest(canceled, lambda[mut canceledCallbacks]() -> void{ ++canceledCallbacks; });
         ASSERT_TRUE(rejectedTaskAdmission.has_value());
         rejected[index] = rejectedTaskAdmission.value();
-        const auto acceptedTaskAdmission = SubmitCpuTaskForTest(completed, lambda[mut completedCallbacks]() -> void{
-            ++completedCallbacks;
-        });
+        const auto acceptedTaskAdmission = SubmitCpuTaskForTest(completed, lambda[mut completedCallbacks]() -> void{ ++completedCallbacks; });
         ASSERT_TRUE(acceptedTaskAdmission.has_value());
         accepted[index] = acceptedTaskAdmission.value();
         ASSERT_TRUE(rejected[index].valid());
@@ -144,14 +139,10 @@ void VerifyCpuTaskCancellationTests_CancellationIsIndexedBySlotAsWellAsGeneratio
     canceled.wait();
     completed.wait();
     for(usize index = 0u; index < count; ++index){
-        const auto cpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut canceledCallbacks]() -> void{
-            ++canceledCallbacks;
-        }, rejected[index]);
+        const auto cpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut canceledCallbacks]() -> void{ ++canceledCallbacks; }, rejected[index]);
         ASSERT_TRUE(cpuTaskAdmission.has_value());
         ASSERT_TRUE(cpuTaskAdmission.value().valid());
-        const auto secondCpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut completedCallbacks]() -> void{
-            ++completedCallbacks;
-        }, accepted[index]);
+        const auto secondCpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut completedCallbacks]() -> void{ ++completedCallbacks; }, accepted[index]);
         ASSERT_TRUE(secondCpuTaskAdmission.has_value());
         ASSERT_TRUE(secondCpuTaskAdmission.value().valid());
     }
@@ -171,22 +162,16 @@ void VerifyCpuTaskCancellationTests_ParallelRangesPreserveHistoryInRecycledSlots
     CpuTaskScheduler scheduler(0u);
     CpuTaskScope canceled(scheduler);
     for(usize index = 0u; index < count; ++index){
-        const auto historyTaskAdmission = SubmitCpuTaskForTest(canceled, lambda[mut canceledCallbacks]() -> void{
-            ++canceledCallbacks;
-        });
+        const auto historyTaskAdmission = SubmitCpuTaskForTest(canceled, lambda[mut canceledCallbacks]() -> void{ ++canceledCallbacks; });
         ASSERT_TRUE(historyTaskAdmission.has_value());
         history[index] = historyTaskAdmission.value();
         ASSERT_TRUE(history[index].valid());
     }
     canceled.cancel();
     canceled.wait();
-    const auto firstRange = ParallelForCpuTaskForTest(scheduler, 0u, 1u, 1u, lambda[mut rangeCallbacks](const usize index) -> void{
-        ++rangeCallbacks;
-    });
+    const auto firstRange = ParallelForCpuTaskForTest(scheduler, 0u, 1u, 1u, lambda[mut rangeCallbacks](const usize index) -> void{ ++rangeCallbacks; });
     EXPECT_TRUE(firstRange.has_value());
-    const auto secondRange = ParallelForCpuTaskForTest(scheduler, 0u, 128u, 1u, lambda[mut rangeCallbacks](const usize index) -> void{
-        ++rangeCallbacks;
-    });
+    const auto secondRange = ParallelForCpuTaskForTest(scheduler, 0u, 128u, 1u, lambda[mut rangeCallbacks](const usize index) -> void{ ++rangeCallbacks; });
     EXPECT_TRUE(secondRange.has_value());
     CpuTaskScope interrupted(scheduler);
     const auto interruptedRange = ParallelForCpuTaskForTest(interrupted, 0u, 64u, 1u, lambda[mut interrupted, mut interruptedCallbacks](const usize index) -> void{
@@ -199,9 +184,7 @@ void VerifyCpuTaskCancellationTests_ParallelRangesPreserveHistoryInRecycledSlots
     interrupted.wait();
     const u64 canceledBeforeDependents = scheduler.statistics().canceledTasks;
     for(const CpuTaskHandle handle : history){
-        const auto cpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut canceledCallbacks]() -> void{
-            ++canceledCallbacks;
-        }, handle);
+        const auto cpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut canceledCallbacks]() -> void{ ++canceledCallbacks; }, handle);
         ASSERT_TRUE(cpuTaskAdmission.has_value());
         ASSERT_TRUE(cpuTaskAdmission.value().valid());
     }
@@ -518,9 +501,7 @@ void VerifyCpuTaskSchedulerTests_NestedLargeFanInAcceptsIndependentPredecessorsA
         ASSERT_TRUE(tail.valid());
     }
     for(usize index = 0u; index < fanIn; ++index){
-        const auto prerequisiteTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut predecessors]() -> void{
-            ++predecessors;
-        });
+        const auto prerequisiteTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut predecessors]() -> void{ ++predecessors; });
         ASSERT_TRUE(prerequisiteTaskAdmission.has_value());
         prerequisites[index] = prerequisiteTaskAdmission.value();
         ASSERT_TRUE(prerequisites[index].valid());
@@ -543,9 +524,7 @@ void VerifyCpuTaskSchedulerTests_NestedLargeFanInRejectsACycleAtTheEndOfTheDepen
     const CpuTaskOptions defaultOptions = CpuTaskOptions();
     CpuTaskScheduler scheduler(0u);
     const auto cpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut scheduler, mut invocations, mut rejected, const defaultOptions, mut prerequisites]() -> void{
-        const auto secondCpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut invocations]() -> void{
-            ++invocations;
-        }, defaultOptions, prerequisites.data(), prerequisites.size());
+        const auto secondCpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut invocations]() -> void{ ++invocations; }, defaultOptions, prerequisites.data(), prerequisites.size());
         rejected = !secondCpuTaskAdmission.has_value() || !secondCpuTaskAdmission.value().valid();
         ++invocations;
     });
@@ -553,18 +532,14 @@ void VerifyCpuTaskSchedulerTests_NestedLargeFanInRejectsACycleAtTheEndOfTheDepen
     CpuTaskHandle tail = cpuTaskAdmission.value();
     ASSERT_TRUE(tail.valid());
     for(usize index = 0u; index < fanIn; ++index){
-        const auto tailTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut invocations]() -> void{
-            ++invocations;
-        }, tail);
+        const auto tailTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut invocations]() -> void{ ++invocations; }, tail);
         ASSERT_TRUE(tailTaskAdmission.has_value());
         tail = tailTaskAdmission.value();
         ASSERT_TRUE(tail.valid());
     }
     prerequisites[fanIn] = tail;
     for(usize index = 0u; index < fanIn; ++index){
-        const auto prerequisiteTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut invocations]() -> void{
-            ++invocations;
-        });
+        const auto prerequisiteTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut invocations]() -> void{ ++invocations; });
         ASSERT_TRUE(prerequisiteTaskAdmission.has_value());
         prerequisites[index] = prerequisiteTaskAdmission.value();
         ASSERT_TRUE(prerequisites[index].valid());
@@ -586,9 +561,7 @@ void VerifyCpuTaskSchedulerTests_NestedDependencyAcceptsARetiredGenerationInTheA
     ASSERT_TRUE(completed.valid());
     scheduler.wait(completed);
     const auto cpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut scheduler, mut accepted, mut invoked, const completed]() -> void{
-        const auto secondCpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut invoked]() -> void{
-            invoked = true;
-        }, completed);
+        const auto secondCpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut invoked]() -> void{ invoked = true; }, completed);
         accepted = secondCpuTaskAdmission.has_value() && secondCpuTaskAdmission.value().valid();
     });
     ASSERT_TRUE(cpuTaskAdmission.has_value());

@@ -174,7 +174,8 @@ Expected<GraphicsBytes> ShaderArchive::SerializeIndex(const Span<const Record> r
             continue;
 
         if(__hidden_shader_archive::SameShaderVariantStage(*sortedRecords[i - 1], record)){
-            NWB_LOGGER_ERROR(FOUNDATION_TEXT("ShaderArchive::SerializeIndex failed: duplicate shader+variant+stage key detected (shader='{}', variant='{}', stage='{}')")
+            NWB_LOGGER_ERROR(
+                FOUNDATION_TEXT("ShaderArchive::SerializeIndex failed: duplicate shader+variant+stage key detected (shader='{}', variant='{}', stage='{}')")
                 , ConvertString(record.shaderName.resolvedText())
                 , ConvertString(AStringView(record.variantName))
                 , ConvertString(record.stage.resolvedText())

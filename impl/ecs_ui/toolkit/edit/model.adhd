@@ -120,16 +120,7 @@ class EditModel : NoCopy{
     }
 
     public TextAreaModelStamp stamp()const{
-        return TextAreaModelStamp(
-            this.m_instanceGeneration,
-            this.m_revision,
-            this.m_externalRevision,
-            this.m_selectionGeneration,
-            this.m_compositionGeneration,
-            this.m_anchor,
-            this.m_caret,
-            this.m_textMode
-        );
+        return TextAreaModelStamp(this.m_instanceGeneration, this.m_revision, this.m_externalRevision, this.m_selectionGeneration, this.m_compositionGeneration, this.m_anchor, this.m_caret, this.m_textMode);
     }
 
     public b8 matchesStamp(const TextAreaModelStamp expected)const{

@@ -201,10 +201,7 @@ class GpuOwnedSampler<HandleT>{
     }
 }
 
-Expected<GpuOwnedBuffer<HandleT>> WrapOwnedGpuBuffer<HandleT>(
-    const BufferHandle buffer,
-    const Expected<GpuTypedDescriptor<HandleT>> descRes
-){
+Expected<GpuOwnedBuffer<HandleT>> WrapOwnedGpuBuffer<HandleT>(const BufferHandle buffer, const Expected<GpuTypedDescriptor<HandleT>> descRes){
     if(!descRes.has_value())
         return MakeUnexpected(Failure());
     GpuOwnedBuffer<HandleT> owned;
@@ -213,10 +210,7 @@ Expected<GpuOwnedBuffer<HandleT>> WrapOwnedGpuBuffer<HandleT>(
     return owned;
 }
 
-Expected<GpuOwnedTexture<HandleT>> WrapOwnedGpuTexture<HandleT>(
-    const TextureHandle texture,
-    const Expected<GpuTypedDescriptor<HandleT>> descRes
-){
+Expected<GpuOwnedTexture<HandleT>> WrapOwnedGpuTexture<HandleT>(const TextureHandle texture, const Expected<GpuTypedDescriptor<HandleT>> descRes){
     if(!descRes.has_value())
         return MakeUnexpected(Failure());
     GpuOwnedTexture<HandleT> owned;
@@ -225,10 +219,7 @@ Expected<GpuOwnedTexture<HandleT>> WrapOwnedGpuTexture<HandleT>(
     return owned;
 }
 
-Expected<GpuOwnedSampler<HandleT>> WrapOwnedGpuSampler<HandleT>(
-    const SamplerHandle sampler,
-    const Expected<GpuTypedDescriptor<HandleT>> descRes
-){
+Expected<GpuOwnedSampler<HandleT>> WrapOwnedGpuSampler<HandleT>(const SamplerHandle sampler, const Expected<GpuTypedDescriptor<HandleT>> descRes){
     if(!descRes.has_value())
         return MakeUnexpected(Failure());
     GpuOwnedSampler<HandleT> owned;
@@ -237,10 +228,7 @@ Expected<GpuOwnedSampler<HandleT>> WrapOwnedGpuSampler<HandleT>(
     return owned;
 }
 
-Expected<GpuOwnedAccelStruct> WrapOwnedGpuAccelStruct(
-    const RayTracingAccelStructHandle accelStruct,
-    const Expected<GpuTypedDescriptor<GpuAccelStruct>> descRes
-){
+Expected<GpuOwnedAccelStruct> WrapOwnedGpuAccelStruct(const RayTracingAccelStructHandle accelStruct, const Expected<GpuTypedDescriptor<GpuAccelStruct>> descRes){
     if(!descRes.has_value())
         return MakeUnexpected(Failure());
     GpuOwnedAccelStruct owned;
@@ -534,11 +522,7 @@ class GpuOwnedTextureViewSet<SrvHandleT, UavHandleT>{
     }
 }
 
-Expected<GpuOwnedTextureViewSet<GpuTexture2D<T>, GpuRWTexture2D<T>>> CreateOwnedGpuTexture2DMipChain<T>(
-    mut Device device,
-    const TextureDesc desc,
-    const Format viewFormat
-){
+Expected<GpuOwnedTextureViewSet<GpuTexture2D<T>, GpuRWTexture2D<T>>> CreateOwnedGpuTexture2DMipChain<T>(mut Device device, const TextureDesc desc, const Format viewFormat){
     const Expected<TextureHandle> texRes = device.createTexture(desc);
     if(!texRes.has_value())
         return MakeUnexpected(Failure());
@@ -564,8 +548,7 @@ Expected<GpuOwnedTextureViewSet<GpuTexture2D<T>, GpuRWTexture2D<T>>> CreateOwned
     viewSet.mipUavSubresources.reserve(cast<usize>(mipCount));
     for(u32 mip = 0u; mip < mipCount; ++mip){
         const TextureSubresourceSet sub = MakeMipSliceSubresources(mip, 1u, 0u, 1u);
-        if(!viewSet.addSrvView(RegisterGpuTexture2D<T>(heap, tex, resolvedFmt, sub, TextureDimension::Texture2D), sub)
-            || !viewSet.addUavView(RegisterGpuRWTexture2D<T>(heap, tex, resolvedFmt, sub, TextureDimension::Texture2D), sub)){
+        if(!viewSet.addSrvView(RegisterGpuTexture2D<T>(heap, tex, resolvedFmt, sub, TextureDimension::Texture2D), sub) || !viewSet.addUavView(RegisterGpuRWTexture2D<T>(heap, tex, resolvedFmt, sub, TextureDimension::Texture2D), sub)){
             viewSet.release(heap);
             return MakeUnexpected(Failure());
         }
@@ -573,10 +556,7 @@ Expected<GpuOwnedTextureViewSet<GpuTexture2D<T>, GpuRWTexture2D<T>>> CreateOwned
     return viewSet;
 }
 
-Expected<GpuOwnedTextureViewSet<GpuTexture2D<T>, GpuRWTexture2D<T>>> CreateOwnedGpuTexture2DMipChain<T>(
-    mut Device device,
-    const TextureDesc desc
-){
+Expected<GpuOwnedTextureViewSet<GpuTexture2D<T>, GpuRWTexture2D<T>>> CreateOwnedGpuTexture2DMipChain<T>(mut Device device, const TextureDesc desc){
     return CreateOwnedGpuTexture2DMipChain<T>(device, desc, Format::UNKNOWN);
 }
 
@@ -600,12 +580,7 @@ class GpuGrowingBuffer<HandleT>{
         return this.owned.slot();
     }
 
-    public b8 adoptBuffer(
-        mut GpuDescriptorHeap heap,
-        const BufferHandle newBuffer,
-        const Expected<GpuTypedDescriptor<HandleT>> descRes,
-        const u32 newCapacity
-    ){
+    public b8 adoptBuffer(mut GpuDescriptorHeap heap, const BufferHandle newBuffer, const Expected<GpuTypedDescriptor<HandleT>> descRes, const u32 newCapacity){
         if(!descRes.has_value())
             return false;
         this.owned.release(heap);
@@ -649,13 +624,7 @@ class GpuGrowingRwBuffer<SrvHandleT, UavHandleT>{
         return this.owned.uavSlot();
     }
 
-    public b8 adoptBuffer(
-        mut GpuDescriptorHeap heap,
-        const BufferHandle newBuffer,
-        const Expected<GpuTypedDescriptor<SrvHandleT>> srvRes,
-        const Expected<GpuTypedDescriptor<UavHandleT>> uavRes,
-        const u32 newCapacity
-    ){
+    public b8 adoptBuffer(mut GpuDescriptorHeap heap, const BufferHandle newBuffer, const Expected<GpuTypedDescriptor<SrvHandleT>> srvRes, const Expected<GpuTypedDescriptor<UavHandleT>> uavRes, const u32 newCapacity){
         const Expected<GpuOwnedRwBuffer<SrvHandleT, UavHandleT>> wrapped = WrapOwnedGpuRwBuffer<SrvHandleT, UavHandleT>(heap, newBuffer, srvRes, uavRes);
         if(!wrapped.has_value())
             return false;
@@ -671,15 +640,7 @@ class GpuGrowingRwBuffer<SrvHandleT, UavHandleT>{
     }
 }
 
-b8 EnsureGrowingGpuStructuredBuffer<ElementT>(
-    mut Device device,
-    mut GpuGrowingBuffer<GpuBuffer<ElementT>> target,
-    const usize requiredCount,
-    const usize initialCapacity,
-    const Name debugName,
-    const b8 isWritable,
-    const ResourceQueueSharing queueSharing
-){
+b8 EnsureGrowingGpuStructuredBuffer<ElementT>(mut Device device, mut GpuGrowingBuffer<GpuBuffer<ElementT>> target, const usize requiredCount, const usize initialCapacity, const Name debugName, const b8 isWritable, const ResourceQueueSharing queueSharing){
     const usize clampedCount = Max<usize>(requiredCount, 1u);
     if(target.owned.valid() && clampedCount <= cast<usize>(target.capacity))
         return true;
@@ -689,13 +650,7 @@ b8 EnsureGrowingGpuStructuredBuffer<ElementT>(
         return false;
 
     BufferDesc desc;
-    desc.setByteSize(cast<u64>(grown * size_of<ElementT>()))
-        .setStructStride(cast<u32>(size_of<ElementT>()))
-        .setCanHaveUAVs(isWritable)
-        .setQueueSharing(queueSharing)
-        .setDebugName(debugName)
-        .enableAutomaticStateTracking(ResourceStates::Common)
-    ;
+    desc.setByteSize(cast<u64>(grown * size_of<ElementT>())).setStructStride(cast<u32>(size_of<ElementT>())).setCanHaveUAVs(isWritable).setQueueSharing(queueSharing).setDebugName(debugName).enableAutomaticStateTracking(ResourceStates::Common);
     const Expected<BufferHandle> bufRes = device.createBuffer(desc);
     if(!bufRes.has_value())
         return false;
@@ -706,33 +661,11 @@ b8 EnsureGrowingGpuStructuredBuffer<ElementT>(
     return target.adoptBuffer(heap, bufRes.value(), RegisterGpuBuffer<ElementT>(heap, bufRes.value()), cast<u32>(grown));
 }
 
-b8 EnsureGrowingGpuStructuredBuffer<ElementT>(
-    mut Device device,
-    mut GpuGrowingBuffer<GpuBuffer<ElementT>> target,
-    const usize requiredCount,
-    const usize initialCapacity,
-    const Name debugName,
-    const b8 isWritable
-){
-    return EnsureGrowingGpuStructuredBuffer<ElementT>(
-        device,
-        target,
-        requiredCount,
-        initialCapacity,
-        debugName,
-        isWritable,
-        ResourceQueueSharing::Exclusive
-    );
+b8 EnsureGrowingGpuStructuredBuffer<ElementT>(mut Device device, mut GpuGrowingBuffer<GpuBuffer<ElementT>> target, const usize requiredCount, const usize initialCapacity, const Name debugName, const b8 isWritable){
+    return EnsureGrowingGpuStructuredBuffer<ElementT>(device, target, requiredCount, initialCapacity, debugName, isWritable, ResourceQueueSharing::Exclusive);
 }
 
-b8 EnsureGrowingGpuRwStructuredBuffer<ElementT>(
-    mut Device device,
-    mut GpuGrowingRwBuffer<GpuBuffer<ElementT>, GpuBuffer<ElementT>> target,
-    const usize requiredCount,
-    const usize initialCapacity,
-    const Name debugName,
-    const ResourceQueueSharing queueSharing
-){
+b8 EnsureGrowingGpuRwStructuredBuffer<ElementT>(mut Device device, mut GpuGrowingRwBuffer<GpuBuffer<ElementT>, GpuBuffer<ElementT>> target, const usize requiredCount, const usize initialCapacity, const Name debugName, const ResourceQueueSharing queueSharing){
     const usize clampedCount = Max<usize>(requiredCount, 1u);
     if(target.owned.valid() && clampedCount <= cast<usize>(target.capacity))
         return true;
@@ -742,42 +675,17 @@ b8 EnsureGrowingGpuRwStructuredBuffer<ElementT>(
         return false;
 
     BufferDesc desc;
-    desc.setByteSize(cast<u64>(grown * size_of<ElementT>()))
-        .setStructStride(cast<u32>(size_of<ElementT>()))
-        .setCanHaveUAVs(true)
-        .setQueueSharing(queueSharing)
-        .setDebugName(debugName)
-        .enableAutomaticStateTracking(ResourceStates::Common)
-    ;
+    desc.setByteSize(cast<u64>(grown * size_of<ElementT>())).setStructStride(cast<u32>(size_of<ElementT>())).setCanHaveUAVs(true).setQueueSharing(queueSharing).setDebugName(debugName).enableAutomaticStateTracking(ResourceStates::Common);
     const Expected<BufferHandle> bufRes = device.createBuffer(desc);
     if(!bufRes.has_value())
         return false;
 
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
-    return target.adoptBuffer(
-        heap,
-        bufRes.value(),
-        RegisterGpuBuffer<ElementT>(heap, bufRes.value()),
-        RegisterGpuRWBuffer<ElementT>(heap, bufRes.value()),
-        cast<u32>(grown)
-    );
+    return target.adoptBuffer(heap, bufRes.value(), RegisterGpuBuffer<ElementT>(heap, bufRes.value()), RegisterGpuRWBuffer<ElementT>(heap, bufRes.value()), cast<u32>(grown));
 }
 
-b8 EnsureGrowingGpuRwStructuredBuffer<ElementT>(
-    mut Device device,
-    mut GpuGrowingRwBuffer<GpuBuffer<ElementT>, GpuBuffer<ElementT>> target,
-    const usize requiredCount,
-    const usize initialCapacity,
-    const Name debugName
-){
-    return EnsureGrowingGpuRwStructuredBuffer<ElementT>(
-        device,
-        target,
-        requiredCount,
-        initialCapacity,
-        debugName,
-        ResourceQueueSharing::Exclusive
-    );
+b8 EnsureGrowingGpuRwStructuredBuffer<ElementT>(mut Device device, mut GpuGrowingRwBuffer<GpuBuffer<ElementT>, GpuBuffer<ElementT>> target, const usize requiredCount, const usize initialCapacity, const Name debugName){
+    return EnsureGrowingGpuRwStructuredBuffer<ElementT>(device, target, requiredCount, initialCapacity, debugName, ResourceQueueSharing::Exclusive);
 }
 
 
@@ -832,28 +740,15 @@ Expected<GpuOwnedBuffer<GpuConstant<T>>> CreateOwnedGpuConstant<T>(mut Device de
     return CreateOwnedGpuConstant<T>(device, desc, s_EntireBuffer);
 }
 
-Expected<GpuOwnedRwBuffer<GpuBuffer<T>, GpuBuffer<T>>> CreateOwnedGpuRwBuffer<T>(
-    mut Device device,
-    const BufferDesc desc,
-    const BufferRange srvRange,
-    const BufferRange uavRange
-){
+Expected<GpuOwnedRwBuffer<GpuBuffer<T>, GpuBuffer<T>>> CreateOwnedGpuRwBuffer<T>(mut Device device, const BufferDesc desc, const BufferRange srvRange, const BufferRange uavRange){
     const Expected<BufferHandle> bufRes = device.createBuffer(desc);
     if(!bufRes.has_value())
         return MakeUnexpected(Failure());
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
-    return WrapOwnedGpuRwBuffer<GpuBuffer<T>, GpuBuffer<T>>(
-        heap,
-        bufRes.value(),
-        RegisterGpuBuffer<T>(heap, bufRes.value(), srvRange),
-        RegisterGpuRWBuffer<T>(heap, bufRes.value(), uavRange)
-    );
+    return WrapOwnedGpuRwBuffer<GpuBuffer<T>, GpuBuffer<T>>(heap, bufRes.value(), RegisterGpuBuffer<T>(heap, bufRes.value(), srvRange), RegisterGpuRWBuffer<T>(heap, bufRes.value(), uavRange));
 }
 
-Expected<GpuOwnedRwBuffer<GpuBuffer<T>, GpuBuffer<T>>> CreateOwnedGpuRwBuffer<T>(
-    mut Device device,
-    const BufferDesc desc
-){
+Expected<GpuOwnedRwBuffer<GpuBuffer<T>, GpuBuffer<T>>> CreateOwnedGpuRwBuffer<T>(mut Device device, const BufferDesc desc){
     return CreateOwnedGpuRwBuffer<T>(device, desc, s_EntireBuffer, s_EntireBuffer);
 }
 

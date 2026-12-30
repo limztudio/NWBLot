@@ -231,12 +231,14 @@ b8 QualifyProtectedRanges(){
     CandidateCopy<0u>(destination.upperGuard, 0u, 0u, source.lowerGuard);
     const ByteAddress lower = destination.lowerGuard;
     const ByteAddress upper = source.upperGuard;
-    if(!RejectedBeforeAccess(upper, 16u, 15u, lower)
+    if(
+        !RejectedBeforeAccess(upper, 16u, 15u, lower)
         || !RejectedBeforeAccess(upper, 16u, 16u, ByteAddress())
         || !RejectedBeforeAccess(ByteAddress(), 16u, 16u, lower)
         || !RejectedBeforeAccess(lower, 32u, 32u, lower)
         || !RejectedBeforeAccess(GuardAddress(lower, 16u), 32u, 32u, lower)
-        || !RejectedBeforeAccess(lower, 32u, 32u, GuardAddress(lower, 16u)))
+        || !RejectedBeforeAccess(lower, 32u, 32u, GuardAddress(lower, 16u))
+    )
         return false;
     for(usize offset = 1u; offset < 16u; ++offset){
         if(!RejectedBeforeAccess(upper, 16u, 16u, GuardAddress(lower, offset)) || !RejectedBeforeAccess(GuardAddress(upper, offset), 16u, 16u, lower))
@@ -333,18 +335,7 @@ void BenchMemoryCopy(const usize samples){
                             baselineNs = buffers.timeSample(false, bytes, sourceOffset, destinationOffset, iterations);
                         }
                         const f64 candidateOverBaseline = candidateNs / baselineNs;
-                        WriteProbeStdoutFlush(StringFormat(
-                            "{},{},{},{},{},{},{},{},{}\n",
-                            kindLabel,
-                            cacheLabel,
-                            bytes,
-                            sourceOffset,
-                            destinationOffset,
-                            sample,
-                            baselineNs,
-                            candidateNs,
-                            candidateOverBaseline
-                        ));
+                        WriteProbeStdoutFlush(StringFormat("{},{},{},{},{},{},{},{},{}\n", kindLabel, cacheLabel, bytes, sourceOffset, destinationOffset, sample, baselineNs, candidateNs, candidateOverBaseline));
                     }
                 }
             }
@@ -385,16 +376,7 @@ void BenchMemoryEquality(const usize samples, const b8 firstWord){
                         baselineNs = buffers.timeSample(false, firstWord, offset, s_EqualityIterations);
                     }
                     const f64 candidateOverBaseline = candidateNs / baselineNs;
-                    WriteProbeStdoutFlush(StringFormat(
-                        "equality,{},{},{},{},{},{},{}\n",
-                        cacheLabel,
-                        caseName,
-                        offset * s_U64ByteSize,
-                        sample,
-                        baselineNs,
-                        candidateNs,
-                        candidateOverBaseline
-                    ));
+                    WriteProbeStdoutFlush(StringFormat("equality,{},{},{},{},{},{},{}\n", cacheLabel, caseName, offset * s_U64ByteSize, sample, baselineNs, candidateNs, candidateOverBaseline));
                 }
             }
         }

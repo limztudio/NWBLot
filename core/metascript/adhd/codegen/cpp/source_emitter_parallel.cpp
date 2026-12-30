@@ -42,8 +42,7 @@ void AppendTaskOptions(MString& out, const Stmt& stmt){
 
 
 [[nodiscard]] b8 IsParallelGpuAutoDispatchExpr(const Expr& expr)noexcept{
-    if(expr.gpuKernelCallKind != Expr::GpuKernelCallKind::DispatchAuto
-        && expr.gpuKernelCallKind != Expr::GpuKernelCallKind::DispatchAutoVariant)
+    if(expr.gpuKernelCallKind != Expr::GpuKernelCallKind::DispatchAuto && expr.gpuKernelCallKind != Expr::GpuKernelCallKind::DispatchAutoVariant)
         return false;
     return (expr.resolvedGpuKernel && expr.resolvedGpuKernel->gpuCpuThresholdParallel) || (expr.resolvedGpuPipeline && expr.resolvedGpuPipeline->gpuCpuThresholdParallel);
 }
@@ -51,9 +50,7 @@ void AppendTaskOptions(MString& out, const Stmt& stmt){
 [[nodiscard]] b8 ExprUsesTaskScopeLambda(const Expr* const expr)noexcept{
     if(!expr)
         return false;
-    if((expr->kind == ExprKind::Lambda && expr->lambdaUsesTaskScope)
-        || expr->gpuKernelCallKind == Expr::GpuKernelCallKind::RunCpuParallel
-        || IsParallelGpuAutoDispatchExpr(*expr))
+    if((expr->kind == ExprKind::Lambda && expr->lambdaUsesTaskScope) || expr->gpuKernelCallKind == Expr::GpuKernelCallKind::RunCpuParallel || IsParallelGpuAutoDispatchExpr(*expr))
         return true;
     if(ExprUsesTaskScopeLambda(expr->lhs) || ExprUsesTaskScopeLambda(expr->rhs))
         return true;
@@ -203,9 +200,7 @@ b8 ParallelStatementEmitter::StmtUsesTaskScope(const Stmt& stmt, const b8 includ
             return true;
         break;
     case StmtKind::ExprStmt:
-        if(IsParallelWaitCallExpr(stmt.expr)
-            || (stmt.expr && stmt.expr->gpuKernelCallKind == Expr::GpuKernelCallKind::RunCpuParallel)
-            || (stmt.expr && __hidden_adhd_source_emitter_parallel::IsParallelGpuAutoDispatchExpr(*stmt.expr)))
+        if(IsParallelWaitCallExpr(stmt.expr) || (stmt.expr && stmt.expr->gpuKernelCallKind == Expr::GpuKernelCallKind::RunCpuParallel) || (stmt.expr && __hidden_adhd_source_emitter_parallel::IsParallelGpuAutoDispatchExpr(*stmt.expr)))
             return true;
         break;
     case StmtKind::Block:
@@ -217,8 +212,7 @@ b8 ParallelStatementEmitter::StmtUsesTaskScope(const Stmt& stmt, const b8 includ
             return true;
         break;
     case StmtKind::If:
-        if(StmtsUseTaskScope(stmt.statements, includeNestedLambdasAndGpuFor)
-            || StmtsUseTaskScope(stmt.elseStatements, includeNestedLambdasAndGpuFor))
+        if(StmtsUseTaskScope(stmt.statements, includeNestedLambdasAndGpuFor) || StmtsUseTaskScope(stmt.elseStatements, includeNestedLambdasAndGpuFor))
             return true;
         break;
     case StmtKind::Switch:
@@ -232,9 +226,7 @@ b8 ParallelStatementEmitter::StmtUsesTaskScope(const Stmt& stmt, const b8 includ
     }
     if(!includeNestedLambdasAndGpuFor)
         return false;
-    if(__hidden_adhd_source_emitter_parallel::ExprUsesTaskScopeLambda(stmt.expr)
-        || __hidden_adhd_source_emitter_parallel::ExprUsesTaskScopeLambda(stmt.condition)
-        || __hidden_adhd_source_emitter_parallel::ExprUsesTaskScopeLambda(stmt.stepExpr))
+    if(__hidden_adhd_source_emitter_parallel::ExprUsesTaskScopeLambda(stmt.expr) || __hidden_adhd_source_emitter_parallel::ExprUsesTaskScopeLambda(stmt.condition) || __hidden_adhd_source_emitter_parallel::ExprUsesTaskScopeLambda(stmt.stepExpr))
         return true;
     for(const Expr* const arg : stmt.arguments){
         if(__hidden_adhd_source_emitter_parallel::ExprUsesTaskScopeLambda(arg))
@@ -303,10 +295,7 @@ b8 ParallelStatementEmitter::NeedsLocalTaskScopeInList(const Span<const Stmt* co
     if(count == 0u)
         return false;
     const Stmt* const first = statements[firstIdx];
-    if(
-        count == 1u
-        && (first->kind == StmtKind::Block || first->kind == StmtKind::If || first->kind == StmtKind::Switch || IsSequentialLoopStmtKind(first->kind))
-    )
+    if(count == 1u && (first->kind == StmtKind::Block || first->kind == StmtKind::If || first->kind == StmtKind::Switch || IsSequentialLoopStmtKind(first->kind)))
         return false;
     outFirstTaskStmtIndex = firstIdx;
     return true;
@@ -477,9 +466,7 @@ void ParallelStatementEmitter::emitParallelStmt(MString& out, const Stmt& stmt, 
             }
             else if(stmt.stepExpr->op == TokenType::Equal && stmt.stepExpr->rhs && stmt.stepExpr->rhs->kind == ExprKind::Binary && stmt.stepExpr->rhs->op == TokenType::Plus){
                 const MStringView idxName = stmt.initStmt ? MStringView(stmt.initStmt->name.data(), stmt.initStmt->name.size()) : MStringView{};
-                const Expr* stepOperand = (stmt.stepExpr->rhs->rhs && stmt.stepExpr->rhs->rhs->kind == ExprKind::Identifier && stmt.stepExpr->rhs->rhs->text == idxName)
-                    ? stmt.stepExpr->rhs->lhs
-                    : stmt.stepExpr->rhs->rhs;
+                const Expr* stepOperand = (stmt.stepExpr->rhs->rhs && stmt.stepExpr->rhs->rhs->kind == ExprKind::Identifier && stmt.stepExpr->rhs->rhs->text == idxName) ? stmt.stepExpr->rhs->lhs : stmt.stepExpr->rhs->rhs;
                 out.append("static_cast<usize>(");
                 if(stepOperand)
                     m_emitter.emitExpr(out, *stepOperand);
@@ -603,12 +590,8 @@ void ParallelStatementEmitter::emitParallelStmt(MString& out, const Stmt& stmt, 
                 m_emitter.emitScratchArenaPrologue(out, indent + 2u, "parallel");
                 m_emitter.emitIndent(out, indent + 2u);
             }
-            const MStringView parallelCallee = (stmt.expr->lhs && stmt.expr->lhs->kind == ExprKind::Identifier)
-                ? stmt.expr->lhs->text
-                : MStringView{};
-            const MStringView baseParallelCallee = !parallelCallee.empty()
-                ? m_emitter.m_symbols.resolveBaseTypeName(parallelCallee)
-                : MStringView{};
+            const MStringView parallelCallee = (stmt.expr->lhs && stmt.expr->lhs->kind == ExprKind::Identifier) ? stmt.expr->lhs->text : MStringView{};
+            const MStringView baseParallelCallee = !parallelCallee.empty() ? m_emitter.m_symbols.resolveBaseTypeName(parallelCallee) : MStringView{};
             const b8 parallelArenaLast = !stmt.expr->isBuiltinCall
                 && !stmt.expr->isUserCallableCall
                 && !baseParallelCallee.empty()
@@ -616,9 +599,7 @@ void ParallelStatementEmitter::emitParallelStmt(MString& out, const Stmt& stmt, 
                 && SymbolTable::IsArenaBackedContainer(baseParallelCallee)
                 && !IsArenaFirstCtorType(baseParallelCallee);
             const b8 parallelArenaFirst = !parallelArenaLast;
-            const MStringView parallelArena = stmt.expr->injectClassArena
-                ? m_emitter.activeClassArenaExpr()
-                : (stmt.expr->injectScratchArena ? CodegenSymbols::s_ScratchArenaVar : MStringView{});
+            const MStringView parallelArena = stmt.expr->injectClassArena ? m_emitter.activeClassArenaExpr() : (stmt.expr->injectScratchArena ? CodegenSymbols::s_ScratchArenaVar : MStringView{});
             m_emitter.emitCallTargetExpr(out, stmt.expr->lhs, stmt.expr->isBuiltinCall, stmt.expr->isUserCallableCall, stmt.expr->callTemplateArgs);
             out.push_back('(');
             if(!parallelArena.empty() && parallelArenaFirst){

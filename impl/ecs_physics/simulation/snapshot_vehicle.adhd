@@ -198,11 +198,7 @@ b8 SnapWriteVehicleController<TSink : ISnapshotSink>(const VehicleController veh
 }
 
 b8 SnapReadVehicleController(const Span<u8> bytes, mut SnapshotByteReader r, mut VehicleController outVeh){
-    if(
-        !r.readBodyId(bytes, outVeh.chassisBodyId)
-        || !r.readBodyId(bytes, outVeh.trailerBodyId)
-        || !r.readJointId(bytes, outVeh.trailerJointId)
-    )
+    if(!r.readBodyId(bytes, outVeh.chassisBodyId) || !r.readBodyId(bytes, outVeh.trailerBodyId) || !r.readJointId(bytes, outVeh.trailerJointId))
         return false;
 
     mut VehicleEngineDef eng = outVeh.engine;
@@ -284,11 +280,7 @@ b8 SnapReadVehicleController(const Span<u8> bytes, mut SnapshotByteReader r, mut
         || !r.readF32(bytes, eng.motorcycleGyroGain)
     )
         return false;
-    if(
-        archetypeByte >= cast<u8>(VehicleArchetype::kCount)
-        || centerDiffByte >= cast<u8>(VehicleDifferentialMode::kCount)
-        || axleDiffByte >= cast<u8>(VehicleDifferentialMode::kCount)
-    )
+    if(archetypeByte >= cast<u8>(VehicleArchetype::kCount) || centerDiffByte >= cast<u8>(VehicleDifferentialMode::kCount) || axleDiffByte >= cast<u8>(VehicleDifferentialMode::kCount))
         return false;
     eng.archetype = cast<VehicleArchetype>(archetypeByte);
     eng.centerDifferentialMode = cast<VehicleDifferentialMode>(centerDiffByte);

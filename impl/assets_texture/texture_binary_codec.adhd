@@ -23,13 +23,7 @@ class TextureBinaryMetadata{
 }
 
 class TextureBinaryCodec{
-    private Expected<TextureBinaryFlags> readMipLevelsAndPayloadBytes(
-        const Span<u8> binary,
-        const TexturePayloadHeaderBinary header,
-        mut usize inOutCursor,
-        mut Vector<TextureMipLevel> outMipLevels,
-        mut Vector<u8> outPayloadBytes
-    )const{
+    private Expected<TextureBinaryFlags> readMipLevelsAndPayloadBytes(const Span<u8> binary, const TexturePayloadHeaderBinary header, mut usize inOutCursor, mut Vector<TextureMipLevel> outMipLevels, mut Vector<u8> outPayloadBytes)const{
         if(header.version != s_TextureVersion){
             error("Texture::loadBinary failed: unsupported texture payload version; recook required");
             return MakeUnexpected(Failure());
@@ -43,12 +37,7 @@ class TextureBinaryCodec{
         const TexturePayloadDimension dimension = cast<TexturePayloadDimension>(cast<u8>(header.dimension));
         const TextureAlphaMode alphaMode = cast<TextureAlphaMode>(cast<u8>(header.alphaInfo & s_AlphaInfoModeMask));
         const u8 alphaConstantUnorm8 = cast<u8>((header.alphaInfo & s_AlphaInfoConstantMask) >> s_AlphaInfoConstantShift);
-        if(
-            !IsValidTextureDimension(dimension)
-            || !IsValidTexturePayloadFormat(payloadFormat)
-            || !IsValidTextureAlphaMode(alphaMode)
-            || header.depth == 0u
-        ){
+        if(!IsValidTextureDimension(dimension) || !IsValidTexturePayloadFormat(payloadFormat) || !IsValidTextureAlphaMode(alphaMode) || header.depth == 0u){
             error("Texture::loadBinary failed: invalid texture payload dimensions");
             return MakeUnexpected(Failure());
         }
@@ -176,11 +165,7 @@ class TextureBinaryCodec{
         return true;
     }
 
-    public Expected<TextureBinaryMetadata> deserialize(
-        const Span<u8> binary,
-        mut Vector<TextureMipLevel> outMipLevels,
-        mut Vector<u8> outPayloadBytes
-    )const{
+    public Expected<TextureBinaryMetadata> deserialize(const Span<u8> binary, mut Vector<TextureMipLevel> outMipLevels, mut Vector<u8> outPayloadBytes)const{
         usize cursor = 0u;
         const Expected<TexturePayloadHeaderBinary> headerResult = ReadPOD<TexturePayloadHeaderBinary>(binary, cursor);
         if(!headerResult.has_value()){
@@ -192,13 +177,7 @@ class TextureBinaryCodec{
             error("Texture::loadBinary failed: invalid texture asset format; recook required");
             return MakeUnexpected(Failure());
         }
-        const Expected<TextureBinaryFlags> flags = this.readMipLevelsAndPayloadBytes(
-            binary,
-            header,
-            cursor,
-            outMipLevels,
-            outPayloadBytes
-        );
+        const Expected<TextureBinaryFlags> flags = this.readMipLevelsAndPayloadBytes(binary, header, cursor, outMipLevels, outPayloadBytes);
         if(!flags.has_value())
             return MakeUnexpected(Failure());
         if(!ReadCompletePayload(binary, cursor, "Texture::loadBinary"))

@@ -83,11 +83,7 @@ NWB_ADHD_BEGIN
     case ExprKind::Index:
         return !expr.isMutArg && expr.lhs && expr.rhs && SimdExpressionAnalysis::IsPureSimdAddressExpr(*expr.lhs) && SimdExpressionAnalysis::IsPureSimdAddressExpr(*expr.rhs);
     case ExprKind::Unary:
-        return
-            !expr.isMutArg && !expr.isPostfix
-            && (expr.op == TokenType::Minus || expr.op == TokenType::Plus || expr.op == TokenType::Tilde || expr.op == TokenType::Bang)
-            && expr.lhs && SimdExpressionAnalysis::IsPureSimdAddressExpr(*expr.lhs)
-        ;
+        return !expr.isMutArg && !expr.isPostfix && (expr.op == TokenType::Minus || expr.op == TokenType::Plus || expr.op == TokenType::Tilde || expr.op == TokenType::Bang) && expr.lhs && SimdExpressionAnalysis::IsPureSimdAddressExpr(*expr.lhs);
     case ExprKind::Cast:
         return !expr.isMutArg && expr.targetType && expr.targetType->refMode == ParamPassingMode::None && expr.targetType->templateArgs.empty() && expr.lhs && SimdExpressionAnalysis::IsPureSimdAddressExpr(*expr.lhs);
     default:
@@ -96,14 +92,7 @@ NWB_ADHD_BEGIN
 }
 
 [[nodiscard]] b8 SimdExpressionAnalysis::AreSamePureSimdExpr(const Expr& a, const Expr& b)noexcept{
-    if(
-        a.kind != b.kind
-        || a.text != b.text
-        || a.op != b.op
-        || a.isPostfix != b.isPostfix
-        || a.isSwizzle != b.isSwizzle
-        || a.isPointerMemberAccess != b.isPointerMemberAccess
-    ){
+    if(a.kind != b.kind || a.text != b.text || a.op != b.op || a.isPostfix != b.isPostfix || a.isSwizzle != b.isSwizzle || a.isPointerMemberAccess != b.isPointerMemberAccess){
         return false;
     }
     if((a.targetType != nullptr) != (b.targetType != nullptr))
@@ -148,12 +137,7 @@ NWB_ADHD_BEGIN
         if(!IsSingleSwizzleLane(expr->text, lane))
             return false;
     }
-    else if(
-        expr->kind == ExprKind::Index
-        && !expr->isMatrixRowIndex
-        && (expr->isVectorRawIndex || SymbolTable::IsSimdRegisterVectorType(expr->lhs->resolvedSimdType))
-        && expr->rhs
-    ){
+    else if(expr->kind == ExprKind::Index && !expr->isMatrixRowIndex && (expr->isVectorRawIndex || SymbolTable::IsSimdRegisterVectorType(expr->lhs->resolvedSimdType)) && expr->rhs){
         if(!SimdExpressionAnalysis::TryMatchConstLaneIndex(*expr->rhs, lane))
             return false;
     }

@@ -31,19 +31,7 @@ class UiSubsystem : ISubsystem{
             UiLayerPresentation presentation = UiLayerPresentation::Scene;
             if(this.standalone)
                 presentation = UiLayerPresentation::Standalone;
-            mut UiLayerSystem layer = world.addSystem<UiLayerSystem>(
-                world,
-                rt.graphics,
-                rt.input,
-                rt.clipboard,
-                rt.textInput,
-                rt.cursor,
-                rt.accessibility,
-                context.assetManager(),
-                rt.shaderPathResolver,
-                this.skin,
-                presentation
-            );
+            mut UiLayerSystem layer = world.addSystem<UiLayerSystem>(world, rt.graphics, rt.input, rt.clipboard, rt.textInput, rt.cursor, rt.accessibility, context.assetManager(), rt.shaderPathResolver, this.skin, presentation);
             layer.configureDefaults(Span<AssetRef<FontAtlas>>(this.basicFonts), this.basicSkin);
             const Optional<const ISceneContext> sceneOpt = context.scene();
             layer.setSceneContext(sceneOpt);

@@ -553,14 +553,7 @@ void MaterializeBuiltinSlangStructs(MetaArena& arena, TranslationUnit& unit);
 [[nodiscard]] b8 IsGpuPortableBuiltinOrScalarType(MStringView baseName)noexcept;
 
 template<typename UnwrapTypeFn, typename ResolveBaseNameFn, typename IsKnownPortableTypeFn, typename FindPortableClassFn>
-[[nodiscard]] constexpr b8 IsTypeGpuPortableWith(
-    const TypeRef* const tr,
-    UnwrapTypeFn&& unwrapType,
-    ResolveBaseNameFn&& resolveBaseName,
-    IsKnownPortableTypeFn&& isKnownPortableType,
-    FindPortableClassFn&& findPortableClass,
-    const u32 depth = 0u
-)noexcept{
+[[nodiscard]] constexpr b8 IsTypeGpuPortableWith(const TypeRef* const tr, UnwrapTypeFn&& unwrapType, ResolveBaseNameFn&& resolveBaseName, IsKnownPortableTypeFn&& isKnownPortableType, FindPortableClassFn&& findPortableClass, const u32 depth = 0u)noexcept{
     if(!tr || depth > 16u || tr->isAuto || tr->isFuncType || tr->refMode != ParamPassingMode::None)
         return false;
     const TypeRef* const eff = unwrapType(tr);
@@ -664,15 +657,7 @@ template<typename UnwrapTypeFn, typename ResolveBaseNameFn, typename IsKnownPort
 [[nodiscard]] SpecialMethodKind::Enum FindSpecialMethodSemantics(MStringView methodName)noexcept;
 
 template<typename ResolveTypeFn, typename ParseCountFn>
-[[nodiscard]] b8 ResolveInlineGenericLayout(
-    const BuiltinGenericTypeInfo& genericInfo,
-    const TypeRef& type,
-    const u32 depth,
-    const ResolveTypeFn& resolveType,
-    const ParseCountFn& parseCount,
-    usize& outSize,
-    usize& outAlign
-)noexcept{
+[[nodiscard]] b8 ResolveInlineGenericLayout(const BuiltinGenericTypeInfo& genericInfo, const TypeRef& type, const u32 depth, const ResolveTypeFn& resolveType, const ParseCountFn& parseCount, usize& outSize, usize& outAlign)noexcept{
     switch(genericInfo.inlineLayoutKind){
     case InlineLayoutKind::Atomic:{
         if(!type.templateArgs.empty() && type.templateArgs[0].type){
@@ -740,13 +725,7 @@ template<typename ResolveTypeFn, typename ParseCountFn>
 }
 
 template<typename ResolveFieldFn>
-void ComputeSequentialExternClassLayout(
-    const ClassDecl& classDecl,
-    const b8 hasVtablePointer,
-    const ResolveFieldFn& resolveField,
-    usize& outSize,
-    usize& outAlign
-)noexcept{
+void ComputeSequentialExternClassLayout(const ClassDecl& classDecl, const b8 hasVtablePointer, const ResolveFieldFn& resolveField, usize& outSize, usize& outAlign)noexcept{
     usize offset = hasVtablePointer ? 8u : 0u;
     usize maxAlign = offset > 0u ? 8u : 1u;
     b8 hasField = false;
@@ -776,12 +755,7 @@ void ComputeSequentialExternClassLayout(
 }
 
 template<typename OnMethodFn, typename OnImplicitDefaultFn>
-[[nodiscard]] inline b8 VisitNonStaticDefaultCtorClassFields(
-    const Span<const FieldDecl* const> fields,
-    const SymbolTable& symbols,
-    OnMethodFn&& onMethod,
-    OnImplicitDefaultFn&& onImplicitDefault
-){
+[[nodiscard]] inline b8 VisitNonStaticDefaultCtorClassFields(const Span<const FieldDecl* const> fields, const SymbolTable& symbols, OnMethodFn&& onMethod, OnImplicitDefaultFn&& onImplicitDefault){
     for(const FieldDecl* const field : fields){
         if(!field || field->isStatic || !field->type)
             continue;
@@ -799,9 +773,7 @@ template<typename OnMethodFn, typename OnImplicitDefaultFn>
             if(!method || !method->isConstructor)
                 continue;
             fieldHasUserCtor = true;
-            const b8 matches = field->hasCtorInit
-                ? (field->ctorArgs.size() >= method->minArgCount && field->ctorArgs.size() <= method->params.size())
-                : (field->defaultExpr != nullptr || method->minArgCount == 0u);
+            const b8 matches = field->hasCtorInit ? (field->ctorArgs.size() >= method->minArgCount && field->ctorArgs.size() <= method->params.size()) : (field->defaultExpr != nullptr || method->minArgCount == 0u);
             if(matches && !onMethod(*method))
                 return false;
         }

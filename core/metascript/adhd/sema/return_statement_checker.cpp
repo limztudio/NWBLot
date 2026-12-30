@@ -47,8 +47,7 @@ b8 ReturnStatementChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInfo
                     }
                     else if(!local->referenceOwnerName.empty()){
                         if(const ScopedVarInfo* owner = m_checker.FindScopedVar(scope, local->referenceOwnerName)){
-                            if(m_checker.isOwnedStackLocalVar(*owner)
-                                || (owner->isParam && !owner->retainsBorrow && owner->type && m_checker.m_symbols.isSmallValueType(owner->type->name))){
+                            if(m_checker.isOwnedStackLocalVar(*owner) || (owner->isParam && !owner->retainsBorrow && owner->type && m_checker.m_symbols.isSmallValueType(owner->type->name))){
                                 isDanglingReturn = true;
                             }
                         }
@@ -107,8 +106,7 @@ b8 ReturnStatementChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInfo
         if(!m_checker.adaptSimdInput(ownerClass, method, scope, baseRetTypeName, false, *stmt.expr, errors))
             ok = false;
         if(IsStringBorrowViewType(baseRetTypeName)){
-            if(BorrowLifetimeAnalyzer(m_checker).borrowsTemporaryStringOwner(ownerClass, &method, *stmt.expr, scope)
-                || BorrowLifetimeAnalyzer(m_checker).borrowsLocalStringOwner(ownerClass, &method, *stmt.expr, scope)){
+            if(BorrowLifetimeAnalyzer(m_checker).borrowsTemporaryStringOwner(ownerClass, &method, *stmt.expr, scope) || BorrowLifetimeAnalyzer(m_checker).borrowsLocalStringOwner(ownerClass, &method, *stmt.expr, scope)){
                 m_checker.reportError(errors, stmt.span, "cannot return 'StringView' borrowing a temporary or stack-local string");
                 ok = false;
             }

@@ -35,18 +35,42 @@ struct GpuCpuTextureCube{
         f32 tc = 0.0f;
         if(ax >= ay && ax >= az){
             ma = ax > 0.0f ? ax : 1.0f;
-            if(x >= 0.0f){ outFace = 0u; sc = -z; tc = -y; }
-            else         { outFace = 1u; sc =  z; tc = -y; }
+            if(x >= 0.0f){
+                outFace = 0u;
+                sc = -z;
+                tc = -y;
+            }
+            else{
+                outFace = 1u;
+                sc =  z;
+                tc = -y;
+            }
         }
         else if(ay >= az){
             ma = ay > 0.0f ? ay : 1.0f;
-            if(y >= 0.0f){ outFace = 2u; sc =  x; tc =  z; }
-            else         { outFace = 3u; sc =  x; tc = -z; }
+            if(y >= 0.0f){
+                outFace = 2u;
+                sc =  x;
+                tc =  z;
+            }
+            else{
+                outFace = 3u;
+                sc =  x;
+                tc = -z;
+            }
         }
         else{
             ma = az > 0.0f ? az : 1.0f;
-            if(z >= 0.0f){ outFace = 4u; sc =  x; tc = -y; }
-            else         { outFace = 5u; sc = -x; tc = -y; }
+            if(z >= 0.0f){
+                outFace = 4u;
+                sc =  x;
+                tc = -y;
+            }
+            else{
+                outFace = 5u;
+                sc = -x;
+                tc = -y;
+            }
         }
         const f32 inv2Ma = 0.5f / ma;
         outUv = Float2U(sc * inv2Ma + 0.5f, tc * inv2Ma + 0.5f);
@@ -96,9 +120,7 @@ struct GpuCpuTextureCube{
         const u64 minFaceStride = static_cast<u64>(rowPitchTexels) * static_cast<u64>(faceSize);
         if(static_cast<u64>(faceStrideTexels) < minFaceStride)
             return false;
-        const usize required = 5u * static_cast<usize>(faceStrideTexels)
-            + static_cast<usize>(faceSize - 1u) * static_cast<usize>(rowPitchTexels)
-            + static_cast<usize>(faceSize);
+        const usize required = 5u * static_cast<usize>(faceStrideTexels) + static_cast<usize>(faceSize - 1u) * static_cast<usize>(rowPitchTexels) + static_cast<usize>(faceSize);
         return texels.size() >= required;
     }
     [[nodiscard]] constexpr u32 mipCount()const noexcept{
@@ -150,16 +172,12 @@ struct GpuCpuTextureCube{
 
     template<typename DirT>
     [[nodiscard]] ValueT sample(const GpuCpuSampler& sampler, const DirT& dir)const noexcept{
-        return mipLevels.empty()
-            ? sampleSingleMip(sampler, dir)
-            : sampleLevel(sampler, dir, sampler.mipLodBias);
+        return mipLevels.empty() ? sampleSingleMip(sampler, dir) : sampleLevel(sampler, dir, sampler.mipLodBias);
     }
     template<typename DirT> [[nodiscard]] ValueT sampleUniform(const GpuCpuSampler& s, const DirT& dir)const noexcept{ return sample(s, dir); }
     template<typename DirT>
     [[nodiscard]] ValueT sampleLevel(const GpuCpuSampler& s, const DirT& dir, const f32 lod)const noexcept{
-        return GpuSpanDetail::SampleMipFiltered<ValueT>(*this, s, lod, [&](const GpuCpuTextureCube<T>& mv)noexcept{
-            return mv.sampleSingleMip(s, dir);
-        });
+        return GpuSpanDetail::SampleMipFiltered<ValueT>(*this, s, lod, [&](const GpuCpuTextureCube<T>& mv)noexcept{ return mv.sampleSingleMip(s, dir); });
     }
     template<typename DirT> [[nodiscard]] ValueT sampleLevelUniform(const GpuCpuSampler& s, const DirT& dir, const f32 lod)const noexcept{ return sampleLevel(s, dir, lod); }
     template<typename DirT, typename GradXT, typename GradYT>
@@ -330,9 +348,7 @@ struct GpuCpuTextureCubeArray{
     template<typename Coord4T> [[nodiscard]] ValueT sampleUniform(const GpuCpuSampler& s, const Coord4T& c)const noexcept{ return sample(s, c); }
     template<typename Coord4T>
     [[nodiscard]] ValueT sampleLevel(const GpuCpuSampler& s, const Coord4T& c, const f32 lod)const noexcept{
-        return GpuSpanDetail::SampleMipFiltered<ValueT>(*this, s, lod, [&](const GpuCpuTextureCubeArray<T>& mv)noexcept{
-            return mv.sampleSingleMip(s, c);
-        });
+        return GpuSpanDetail::SampleMipFiltered<ValueT>(*this, s, lod, [&](const GpuCpuTextureCubeArray<T>& mv)noexcept{ return mv.sampleSingleMip(s, c); });
     }
     template<typename Coord4T> [[nodiscard]] ValueT sampleLevelUniform(const GpuCpuSampler& s, const Coord4T& c, const f32 lod)const noexcept{ return sampleLevel(s, c, lod); }
     template<typename Coord4T, typename GradXT, typename GradYT>

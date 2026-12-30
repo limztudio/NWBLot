@@ -89,15 +89,7 @@ template<typename ArenaT>
     if(path.empty())
         return Optional<PathExistingFileIdentity>{};
 #if defined(FOUNDATION_PLATFORM_WINDOWS)
-    const HANDLE handle = CreateFile(
-        path.c_str(),
-        0u,
-        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-        nullptr,
-        OPEN_EXISTING,
-        FILE_FLAG_BACKUP_SEMANTICS,
-        nullptr
-    );
+    const HANDLE handle = CreateFile(path.c_str(), 0u, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
     if(handle == INVALID_HANDLE_VALUE){
         const ErrorCode error = LastSystemError();
         if(IsMissingOrInvalidPathLookupError(error))

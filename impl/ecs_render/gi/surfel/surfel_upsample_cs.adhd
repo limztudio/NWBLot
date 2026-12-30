@@ -23,13 +23,7 @@ const u32 s_SurfelUpsampleFullWorldTexels = s_SurfelUpsampleFullWorldSide * s_Su
 
 class SurfelUpsamplePipeline{
     [numthreads(s_ShaderSurfelUpsampleGroupSize, s_ShaderSurfelUpsampleGroupSize)]
-    public void compute(
-        const GpuConstant<NwbSurfelConstants> constantsBuffer,
-        const GpuTexture2D<f32x4> worldPositionTex,
-        const GpuTexture2D<f32x4> normalTex,
-        const GpuTexture2D<f32x4> halfIrradiance,
-        mut GpuRWTexture2D<f32x4> output
-    ){
+    public void compute(const GpuConstant<NwbSurfelConstants> constantsBuffer, const GpuTexture2D<f32x4> worldPositionTex, const GpuTexture2D<f32x4> normalTex, const GpuTexture2D<f32x4> halfIrradiance, mut GpuRWTexture2D<f32x4> output){
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32x3u groupThreadID = GpuLocalIndex3();
         const u32x3u groupId = GpuGroupId3();
@@ -70,15 +64,9 @@ class SurfelUpsamplePipeline{
         const u32 groupFullBaseX = groupId.x * s_ShaderSurfelUpsampleGroupSize;
         const u32 groupFullBaseY = groupId.y * s_ShaderSurfelUpsampleGroupSize;
         {
-            const i32x3u selfCoord = i32x3u(
-                cast<i32>(Min(groupFullBaseX + groupThreadID.x, fullWidth - 1u)),
-                cast<i32>(Min(groupFullBaseY + groupThreadID.y, fullHeight - 1u)),
-                0
-            );
+            const i32x3u selfCoord = i32x3u(cast<i32>(Min(groupFullBaseX + groupThreadID.x, fullWidth - 1u)), cast<i32>(Min(groupFullBaseY + groupThreadID.y, fullHeight - 1u)), 0);
             const VectorSingle selfWorldLoad = VectorSingle(worldPositionTex.loadUniform(selfCoord));
-            g_NwbSurfelUpsampleFullWorld[groupThreadID.y * s_SurfelUpsampleFullWorldSide + groupThreadID.x] = f16x4(
-                cast<f16>(selfWorldLoad.x), cast<f16>(selfWorldLoad.y), cast<f16>(selfWorldLoad.z), 0.0h
-            );
+            g_NwbSurfelUpsampleFullWorld[groupThreadID.y * s_SurfelUpsampleFullWorldSide + groupThreadID.x] = f16x4(cast<f16>(selfWorldLoad.x), cast<f16>(selfWorldLoad.y), cast<f16>(selfWorldLoad.z), 0.0h);
         }
         if(lane < s_ShaderSurfelUpsampleGroupSize * 2u){
             u32 bx = s_ShaderSurfelUpsampleGroupSize;
@@ -87,15 +75,9 @@ class SurfelUpsamplePipeline{
                 bx = lane - s_ShaderSurfelUpsampleGroupSize;
                 by = s_ShaderSurfelUpsampleGroupSize;
             }
-            const i32x3u borderCoord = i32x3u(
-                cast<i32>(Min(groupFullBaseX + bx, fullWidth - 1u)),
-                cast<i32>(Min(groupFullBaseY + by, fullHeight - 1u)),
-                0
-            );
+            const i32x3u borderCoord = i32x3u(cast<i32>(Min(groupFullBaseX + bx, fullWidth - 1u)), cast<i32>(Min(groupFullBaseY + by, fullHeight - 1u)), 0);
             const VectorSingle borderWorldLoad = VectorSingle(worldPositionTex.loadUniform(borderCoord));
-            g_NwbSurfelUpsampleFullWorld[by * s_SurfelUpsampleFullWorldSide + bx] = f16x4(
-                cast<f16>(borderWorldLoad.x), cast<f16>(borderWorldLoad.y), cast<f16>(borderWorldLoad.z), 0.0h
-            );
+            g_NwbSurfelUpsampleFullWorld[by * s_SurfelUpsampleFullWorldSide + bx] = f16x4(cast<f16>(borderWorldLoad.x), cast<f16>(borderWorldLoad.y), cast<f16>(borderWorldLoad.z), 0.0h);
         }
         GroupMemoryBarrierWithGroupSync();
 

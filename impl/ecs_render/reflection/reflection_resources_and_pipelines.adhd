@@ -97,11 +97,7 @@ b8 RendererReflectionSystem::prepareResources(const u32 width, const u32 height,
     const b8 hardwareWork = prepareHardware && settings.maxHardwareRaysPerFrame > 0u && traceHardware;
     const b8 csgHardwareWork = IsReflectionCsgHardwareWorkRequested(prepareCsgHardware, settings.maxHardwareRaysPerFrame, traceHardware);
     const b8 reuseTargets = this.m_resources.valid() && this.m_resources.parameters.width == width && this.m_resources.parameters.height == height;
-    if(
-        !reuseTargets
-        || (prepareHardware && !AreReflectionHardwareVariantsReady(this.m_kernelPipelineCache, false, csgOpticalMode))
-        || (csgHardwareWork && !AreReflectionHardwareVariantsReady(this.m_kernelPipelineCache, true, csgOpticalMode))
-    ){
+    if(!reuseTargets || (prepareHardware && !AreReflectionHardwareVariantsReady(this.m_kernelPipelineCache, false, csgOpticalMode)) || (csgHardwareWork && !AreReflectionHardwareVariantsReady(this.m_kernelPipelineCache, true, csgOpticalMode))){
         mut Device device = this.m_graphics.getDevice();
         mut GpuDescriptorHeap heap = device.getDescriptorHeap();
         if(!heap.isInitialized() || !this.m_pipelines.prepare(prepareHardware, csgHardwareWork, csgOpticalMode, this.m_kernelPipelineCache, this.m_resources))
@@ -134,11 +130,7 @@ b8 RendererReflectionSystem::prepareResources(const u32 width, const u32 height,
     }
     this.m_resources.parameters.queueCapacity = capacity;
     this.m_resources.glassParameters.queueCapacity = glassCapacity;
-    return
-        this.m_statistics.prepareResources()
-        && this.m_postprocess.prepareResources(width, height, settings, this.m_kernelPipelineCache)
-        && this.m_feedback.prepareResources(width, height, settings, settings.screenFeedbackEnabled)
-    ;
+    return this.m_statistics.prepareResources() && this.m_postprocess.prepareResources(width, height, settings, this.m_kernelPipelineCache) && this.m_feedback.prepareResources(width, height, settings, settings.screenFeedbackEnabled);
 }
 
 b8 RendererReflectionSystem::createTargets(const u32 width, const u32 height){
@@ -208,15 +200,7 @@ b8 RendererReflectionSystem::createTargets(const u32 width, const u32 height){
     if((device.queryFormatSupport(depthFormat) & depthSupport) != depthSupport)
         return false;
     TextureDesc depthDesc;
-    depthDesc
-        .setWidth(width)
-        .setHeight(height)
-        .setMipLevels(depthPyramid.mipCount)
-        .setFormat(depthFormat)
-        .setIsUAV(true)
-        .setName(s_ReflectionDepthPyramidName)
-        .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
-    ;
+    depthDesc.setWidth(width).setHeight(height).setMipLevels(depthPyramid.mipCount).setFormat(depthFormat).setIsUAV(true).setName(s_ReflectionDepthPyramidName).setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute);
     auto depthPyramidResult = CreateOwnedGpuTexture2DMipChain<f32x4>(device, depthDesc, depthFormat);
     if(!depthPyramidResult.has_value())
         return false;
@@ -298,9 +282,14 @@ ReflectionFrameSnapshot RendererReflectionSystem::snapshotFrameResources(
     const ReflectionSceneContentStamp stamp
 )const{
     if(
-        !this.m_resources.valid() || !view.bindingValid() || !ValidateReflectionSettings(settings) || !ValidateReflectionDebugOptions(debugOptions)
-        || targets.width != this.m_resources.parameters.width || targets.height != this.m_resources.parameters.height
-        || !targets.bindless.slotsBufferDescriptor.valid() || !targets.bindless.gbufferSpecularRoughness.valid()
+        !this.m_resources.valid()
+        || !view.bindingValid()
+        || !ValidateReflectionSettings(settings)
+        || !ValidateReflectionDebugOptions(debugOptions)
+        || targets.width != this.m_resources.parameters.width
+        || targets.height != this.m_resources.parameters.height
+        || !targets.bindless.slotsBufferDescriptor.valid()
+        || !targets.bindless.gbufferSpecularRoughness.valid()
         || !targets.bindless.slots.gbufferDepth.valid()
     )
         return ReflectionFrameSnapshot();
@@ -445,10 +434,7 @@ ReflectionFrameSnapshot RendererReflectionSystem::snapshotFrameResources(
     );
     if(parameters.hardwareEnabled != 0u && parameters.maxHardwareRays > 0u){
         const u64 requiredArgBytes = ReflectionIndirectArgumentsByteSize(1u, s_ReflectionIndirectArgumentBytes);
-        if(
-            snapshot.indirectArgs.deref().getCreationDescription().byteSize < requiredArgBytes
-            || snapshot.glassIndirectArgs.deref().getCreationDescription().byteSize < requiredArgBytes
-        )
+        if(snapshot.indirectArgs.deref().getCreationDescription().byteSize < requiredArgBytes || snapshot.glassIndirectArgs.deref().getCreationDescription().byteSize < requiredArgBytes)
             return ReflectionFrameSnapshot();
     }
     snapshot.postprocess.deferredResources = parameters.deferredResources;
@@ -459,17 +445,9 @@ ReflectionFrameSnapshot RendererReflectionSystem::snapshotFrameResources(
     if(parameters.hardwareEnabled != 0u)
         snapshot.scene = scene;
     if(CanEnableDebugRuntime() && debugOptions.diagnosticsEnabled){
-        snapshot.statistics = this.m_statistics.snapshot(MakeReflectionStatisticsMetadata(
-            settings,
-            debugOptions,
-            parameters,
-            frameIndex,
-            this.m_graphics.getFrameIndex(),
-            scene.csgTraceContextBuffer.valid(),
-            opticalTransport,
-            hardwareRequested,
-            selectedHardwareReady
-        ));
+        snapshot.statistics = this.m_statistics.snapshot(
+            MakeReflectionStatisticsMetadata(settings, debugOptions, parameters, frameIndex, this.m_graphics.getFrameIndex(), scene.csgTraceContextBuffer.valid(), opticalTransport, hardwareRequested, selectedHardwareReady)
+        );
     }
     return snapshot;
 }

@@ -12,16 +12,10 @@
 
 
 template<typename CacheT, typename RequestedT, typename TSameKey>
-[[nodiscard]] inline usize CountMissingCacheEntries(
-    const CacheT& cache,
-    const RequestedT& requested,
-    TSameKey&& sameKey
-){
+[[nodiscard]] inline usize CountMissingCacheEntries(const CacheT& cache, const RequestedT& requested, TSameKey&& sameKey){
     usize missing = 0u;
     for(const auto& item : requested){
-        const auto found = FindIf(cache.begin(), cache.end(), [&item, &sameKey](const auto& cached){
-            return sameKey(cached, item);
-        });
+        const auto found = FindIf(cache.begin(), cache.end(), [&item, &sameKey](const auto& cached){ return sameKey(cached, item); });
         if(found == cache.end())
             ++missing;
     }
@@ -29,16 +23,10 @@ template<typename CacheT, typename RequestedT, typename TSameKey>
 }
 
 template<typename CacheT, typename RequestedT, typename TSameKey>
-inline void RetainReferencedCacheEntries(
-    const RequestedT& requested,
-    TSameKey&& sameKey,
-    CacheT& cache
-){
+inline void RetainReferencedCacheEntries(const RequestedT& requested, TSameKey&& sameKey, CacheT& cache){
     for(usize index = 0u; index < cache.size();){
         const auto& cached = cache[index];
-        const auto found = FindIf(requested.begin(), requested.end(), [&cached, &sameKey](const auto& item){
-            return sameKey(cached, item);
-        });
+        const auto found = FindIf(requested.begin(), requested.end(), [&cached, &sameKey](const auto& item){ return sameKey(cached, item); });
         if(found == requested.end())
             cache.erase(cache.begin() + static_cast<isize>(index));
         else
@@ -96,10 +84,7 @@ template<typename Count, typename Predicate>
 
 
 template<typename T, typename Valid, typename Duplicate>
-[[nodiscard]] inline b8 AllValidAndDistinct(const Span<const T> items, Valid&& valid, Duplicate&& duplicate)noexcept(
-    noexcept(static_cast<b8>(!valid(DeclVal<const T&>())))
-    && noexcept(static_cast<b8>(duplicate(DeclVal<const T&>(), DeclVal<const T&>())))
-){
+[[nodiscard]] inline b8 AllValidAndDistinct(const Span<const T> items, Valid&& valid, Duplicate&& duplicate)noexcept(noexcept(static_cast<b8>(!valid(DeclVal<const T&>()))) && noexcept(static_cast<b8>(duplicate(DeclVal<const T&>(), DeclVal<const T&>())))){
     for(usize index = 0u; index < items.size(); ++index){
         if(!valid(items[index]))
             return false;

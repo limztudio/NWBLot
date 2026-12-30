@@ -464,15 +464,9 @@ void VerifyGlobal_TextReplacementsAndIdentifiersPreserveInputBoundaries(){
     String upperIdentifier = "prefix:";
     u32 upperSelected = 0u;
     u32 pascalSelected = 0u;
-    Array<TextEdit<usize>, 4u> edits = Array<TextEdit<usize>, 4u>(
-        TextEdit<usize>(1u, 3u, ""), TextEdit<usize>(6u, 6u, ">"),
-        TextEdit<usize>(4u, 6u, "XYZ"), TextEdit<usize>(0u, 0u, "<")
-    );
+    Array<TextEdit<usize>, 4u> edits = Array<TextEdit<usize>, 4u>(TextEdit<usize>(1u, 3u, ""), TextEdit<usize>(6u, 6u, ">"), TextEdit<usize>(4u, 6u, "XYZ"), TextEdit<usize>(0u, 0u, "<"));
     ApplyEdits(edits, editableText);
-    Array<TextEdit<ReplacementOffset>, 2u> proxies = Array<TextEdit<ReplacementOffset>, 2u>(
-        TextEdit<ReplacementOffset>(ReplacementOffset(4u), ReplacementOffset(6u), "Z"),
-        TextEdit<ReplacementOffset>(ReplacementOffset(1u), ReplacementOffset(3u), "X")
-    );
+    Array<TextEdit<ReplacementOffset>, 2u> proxies = Array<TextEdit<ReplacementOffset>, 2u>(TextEdit<ReplacementOffset>(ReplacementOffset(4u), ReplacementOffset(6u), "Z"), TextEdit<ReplacementOffset>(ReplacementOffset(1u), ReplacementOffset(3u), "X"));
     EXPECT_NO_THROW(ApplyEdits(proxies, proxyText));
     AppendAsciiUpperIdentifier(StringView("a-\0\x80\x62", 5u), "VALUE", upperIdentifier);
     PointerFallbackProbe upper;

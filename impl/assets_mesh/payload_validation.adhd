@@ -103,10 +103,7 @@ b8 ValidateMeshletPayload(
         }
         const usize encodedPositionBytes = encodedPositionLayout.value().byteCount;
         const usize encodedAttributeBytes = encodedAttributeLayout.value().byteCount;
-        if(
-            encodedPositionBytes > usize.max - expectedPositionRefByteCount
-            || encodedAttributeBytes > usize.max - expectedAttributeRefByteCount
-        ){
+        if(encodedPositionBytes > usize.max - expectedPositionRefByteCount || encodedAttributeBytes > usize.max - expectedAttributeRefByteCount){
             LogMeshletPayloadValidation(contextText, meshPathText, meshletIndex, "encoded ref byte counts overflow");
             return false;
         }
@@ -115,12 +112,7 @@ b8 ValidateMeshletPayload(
         expectedPositionRefByteCount += encodedPositionBytes;
         expectedAttributeRefByteCount += encodedAttributeBytes;
         expectedPrimitiveIndexCount += cast<usize>(primitiveCount) * cast<usize>(s_MeshletTriangleIndexCount);
-        if(
-            expectedLocalVertexRefCount > localVertexRefs.size()
-            || expectedPositionRefByteCount > positionRefDeltas.size()
-            || expectedAttributeRefByteCount > attributeRefDeltas.size()
-            || expectedPrimitiveIndexCount > meshletPrimitiveIndices.size()
-        ){
+        if(expectedLocalVertexRefCount > localVertexRefs.size() || expectedPositionRefByteCount > positionRefDeltas.size() || expectedAttributeRefByteCount > attributeRefDeltas.size() || expectedPrimitiveIndexCount > meshletPrimitiveIndices.size()){
             LogMeshletPayloadValidation(contextText, meshPathText, meshletIndex, "exceeds meshlet stream bounds");
             return false;
         }
@@ -159,12 +151,7 @@ b8 ValidateMeshletPayload(
         }
     }
 
-    if(
-        expectedLocalVertexRefCount != localVertexRefs.size()
-        || expectedPositionRefByteCount != positionRefDeltas.size()
-        || expectedAttributeRefByteCount != attributeRefDeltas.size()
-        || expectedPrimitiveIndexCount != meshletPrimitiveIndices.size()
-    ){
+    if(expectedLocalVertexRefCount != localVertexRefs.size() || expectedPositionRefByteCount != positionRefDeltas.size() || expectedAttributeRefByteCount != attributeRefDeltas.size() || expectedPrimitiveIndexCount != meshletPrimitiveIndices.size()){
         LogMeshPayloadValidation(contextText, meshPathText, "meshlet streams contain trailing data");
         return false;
     }
@@ -189,21 +176,7 @@ b8 ValidateSharedMeshPayload(
 ){
     return
         ValidateMeshStreams(positions, normals, tangents, uv0, colors, contextText, meshPathText)
-        && ValidateMeshletPayload(
-            positionRefDeltas,
-            attributeRefDeltas,
-            localVertexRefs,
-            meshlets,
-            meshletBounds,
-            meshletPrimitiveIndices,
-            positions.size(),
-            normals.size(),
-            tangents.size(),
-            uv0.size(),
-            colors.size(),
-            contextText,
-            meshPathText
-        )
+        && ValidateMeshletPayload(positionRefDeltas, attributeRefDeltas, localVertexRefs, meshlets, meshletBounds, meshletPrimitiveIndices, positions.size(), normals.size(), tangents.size(), uv0.size(), colors.size(), contextText, meshPathText)
     ;
 }
 
@@ -254,20 +227,7 @@ b8 ValidateMeshAssetPayload(
 ){
     const StringView meshPathText = ResolveMeshVirtualPathText(virtualPath);
 
-    if(HasIncompleteMeshGeometryPayload(
-        positions,
-        normals,
-        tangents,
-        uv0,
-        colors,
-        meshlets,
-        meshletBounds,
-        positionRefDeltas,
-        attributeRefDeltas,
-        localVertexRefs,
-        meshletPrimitiveIndices,
-        solidTriangleWords
-    )){
+    if(HasIncompleteMeshGeometryPayload(positions, normals, tangents, uv0, colors, meshlets, meshletBounds, positionRefDeltas, attributeRefDeltas, localVertexRefs, meshletPrimitiveIndices, solidTriangleWords)){
         error("Mesh::validatePayload failed: mesh '{}' has incomplete payload", meshPathText);
         return false;
     }
@@ -276,21 +236,7 @@ b8 ValidateMeshAssetPayload(
         return false;
     }
 
-    return ValidateSharedMeshPayload(
-        positions,
-        normals,
-        tangents,
-        uv0,
-        colors,
-        positionRefDeltas,
-        attributeRefDeltas,
-        localVertexRefs,
-        meshlets,
-        meshletBounds,
-        meshletPrimitiveIndices,
-        s_MeshValidatePayloadContextText,
-        meshPathText
-    );
+    return ValidateSharedMeshPayload(positions, normals, tangents, uv0, colors, positionRefDeltas, attributeRefDeltas, localVertexRefs, meshlets, meshletBounds, meshletPrimitiveIndices, s_MeshValidatePayloadContextText, meshPathText);
 }
 
 

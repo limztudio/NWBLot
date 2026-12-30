@@ -47,30 +47,13 @@ void ResetTestbedCameraForPhysicsScene(mut World world, const TestbedPhysicsScen
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void CreateDefaultPhysicsScene(
-    const TestbedPhysicsBackendChoice backendChoice,
-    const TestbedPrefabs prefabs,
-    const AssetManager assetManager,
-    mut World world,
-    mut EntityID outConfigEntity,
-    mut Vector<EntityID> outEntities
-){
+void CreateDefaultPhysicsScene(const TestbedPhysicsBackendChoice backendChoice, const TestbedPrefabs prefabs, const AssetManager assetManager, mut World world, mut EntityID outConfigEntity, mut Vector<EntityID> outEntities){
     outEntities.clear();
 
     outConfigEntity = CreateDefaultPhysicsWorldConfigEntity(world, backendChoice);
 
     for(u32 i = 0u; i < 4u; ++i){
-        outEntities.push_back(
-            SpawnPhysicsDynamicBox(
-                prefabs,
-                assetManager,
-                world,
-                VectorSingle(1.05f, 0.155f + cast<f32>(i) * 0.31f, -0.50f, 0.0f),
-                VectorSingle(0.30f, 0.30f, 0.30f, 0.0f),
-                0.6f,
-                0.05f
-            )
-        );
+        outEntities.push_back(SpawnPhysicsDynamicBox(prefabs, assetManager, world, VectorSingle(1.05f, 0.155f + cast<f32>(i) * 0.31f, -0.50f, 0.0f), VectorSingle(0.30f, 0.30f, 0.30f, 0.0f), 0.6f, 0.05f));
     }
 
     for(u32 i = 0u; i < 2u; ++i){
@@ -82,30 +65,11 @@ void CreateDefaultPhysicsScene(
             sy = 2.05f;
             sz = -0.56f;
         }
-        outEntities.push_back(
-            SpawnPhysicsDynamicSphere(
-                prefabs,
-                assetManager,
-                world,
-                VectorSingle(sx, sy, sz, 0.0f),
-                VectorSingle(0.28f, 0.28f, 0.28f, 0.0f),
-                VectorSingle(0.0f, 0.0f, 0.0f, 0.0f),
-                1.2f,
-                0.4f,
-                0.35f
-            )
-        );
+        outEntities.push_back(SpawnPhysicsDynamicSphere(prefabs, assetManager, world, VectorSingle(sx, sy, sz, 0.0f), VectorSingle(0.28f, 0.28f, 0.28f, 0.0f), VectorSingle(0.0f, 0.0f, 0.0f, 0.0f), 1.2f, 0.4f, 0.35f));
     }
 }
 
-void CreateStressPhysicsScene(
-    const TestbedPhysicsBackendChoice backendChoice,
-    const TestbedPrefabs prefabs,
-    const AssetManager assetManager,
-    mut World world,
-    mut EntityID outConfigEntity,
-    mut Vector<EntityID> outEntities
-){
+void CreateStressPhysicsScene(const TestbedPhysicsBackendChoice backendChoice, const TestbedPrefabs prefabs, const AssetManager assetManager, mut World world, mut EntityID outConfigEntity, mut Vector<EntityID> outEntities){
     outEntities.clear();
 
     outConfigEntity = CreateDefaultPhysicsWorldConfigEntity(world, backendChoice);
@@ -126,17 +90,7 @@ void CreateStressPhysicsScene(
                         const f32 px = baseX + (cast<f32>(bx) - 0.5f) * 0.38f;
                         const f32 py = 0.175f + cast<f32>(level) * 0.35f;
                         const f32 pz = baseZ + (cast<f32>(bz) - 0.5f) * 0.38f;
-                        outEntities.push_back(
-                            SpawnPhysicsDynamicBox(
-                                prefabs,
-                                assetManager,
-                                world,
-                                VectorSingle(px, py, pz, 0.0f),
-                                VectorSingle(0.34f, 0.34f, 0.34f, 0.0f),
-                                0.6f,
-                                0.05f
-                            )
-                        );
+                        outEntities.push_back(SpawnPhysicsDynamicBox(prefabs, assetManager, world, VectorSingle(px, py, pz, 0.0f), VectorSingle(0.34f, 0.34f, 0.34f, 0.0f), 0.6f, 0.05f));
                     }
                 }
             }
@@ -156,19 +110,7 @@ void CreateStressPhysicsScene(
         f32 vz = 0.25f;
         if((i & 1u) != 0u)
             vz = -0.25f;
-        outEntities.push_back(
-            SpawnPhysicsDynamicSphere(
-                prefabs,
-                assetManager,
-                world,
-                VectorSingle(sx, sy, sz, 0.0f),
-                VectorSingle(0.28f, 0.28f, 0.28f, 0.0f),
-                VectorSingle(vx, -1.5f, vz, 0.0f),
-                1.2f,
-                0.4f,
-                0.35f
-            )
-        );
+        outEntities.push_back(SpawnPhysicsDynamicSphere(prefabs, assetManager, world, VectorSingle(sx, sy, sz, 0.0f), VectorSingle(0.28f, 0.28f, 0.28f, 0.0f), VectorSingle(vx, -1.5f, vz, 0.0f), 1.2f, 0.4f, 0.35f));
     }
 
     for(u32 ci = 0u; ci < 6u; ++ci){
@@ -176,15 +118,7 @@ void CreateStressPhysicsScene(
         if(ci >= 3u)
             ax = 4.8f;
         const f32 az = -3.5f - cast<f32>(ci % 3u) * 2.0f;
-        const EntityID anchorId = SpawnPhysicsStaticBox(
-            prefabs,
-            assetManager,
-            world,
-            VectorSingle(ax, 3.2f, az, 0.0f),
-            VectorSingle(0.24f, 0.24f, 0.24f, 0.0f),
-            0.5f,
-            0.0f
-        );
+        const EntityID anchorId = SpawnPhysicsStaticBox(prefabs, assetManager, world, VectorSingle(ax, 3.2f, az, 0.0f), VectorSingle(0.24f, 0.24f, 0.24f, 0.0f), 0.5f, 0.0f);
         outEntities.push_back(anchorId);
 
         EntityID prevId = anchorId;
@@ -194,15 +128,7 @@ void CreateStressPhysicsScene(
         for(u32 linkIdx = 0u; linkIdx < 6u; ++linkIdx){
             const f32 lx = ax + signX * cast<f32>(linkIdx + 1u) * 0.08f;
             const f32 ly = 3.2f - cast<f32>(linkIdx + 1u) * 0.36f;
-            const EntityID linkId = SpawnPhysicsDynamicBox(
-                prefabs,
-                assetManager,
-                world,
-                VectorSingle(lx, ly, az, 0.0f),
-                VectorSingle(0.22f, 0.22f, 0.22f, 0.0f),
-                0.5f,
-                0.05f
-            );
+            const EntityID linkId = SpawnPhysicsDynamicBox(prefabs, assetManager, world, VectorSingle(lx, ly, az, 0.0f), VectorSingle(0.22f, 0.22f, 0.22f, 0.0f), 0.5f, 0.05f);
             outEntities.push_back(linkId);
 
             Entity jointEntity = world.createEntity();
@@ -227,16 +153,7 @@ void CreateStressPhysicsScene(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void SpawnShowcaseAnchorAndBody(
-    const TestbedPrefabs prefabs,
-    const AssetManager assetManager,
-    const VectorSingle anchorPos,
-    const VectorSingle bodyPos,
-    mut World world,
-    mut Vector<EntityID> outEntities,
-    mut EntityID outAnchor,
-    mut EntityID outBody
-){
+void SpawnShowcaseAnchorAndBody(const TestbedPrefabs prefabs, const AssetManager assetManager, const VectorSingle anchorPos, const VectorSingle bodyPos, mut World world, mut Vector<EntityID> outEntities, mut EntityID outAnchor, mut EntityID outBody){
     const VectorSingle smallScale(0.18f, 0.18f, 0.18f, 0.0f);
     const VectorSingle bodyScale(0.28f, 0.28f, 0.28f, 0.0f);
     outAnchor = SpawnPhysicsStaticBox(prefabs, assetManager, world, anchorPos, smallScale, 0.5f, 0.1f);
@@ -245,15 +162,7 @@ void SpawnShowcaseAnchorAndBody(
     outEntities.push_back(outBody);
 }
 
-void CreateShowcasePhysicsScene(
-    const TestbedPhysicsBackendChoice backendChoice,
-    const TestbedPrefabs prefabs,
-    const AssetManager assetManager,
-    mut World world,
-    mut EntityID outConfigEntity,
-    mut Vector<EntityID> outEntities,
-    mut TestbedShowcaseRefs outRefs
-){
+void CreateShowcasePhysicsScene(const TestbedPhysicsBackendChoice backendChoice, const TestbedPrefabs prefabs, const AssetManager assetManager, mut World world, mut EntityID outConfigEntity, mut Vector<EntityID> outEntities, mut TestbedShowcaseRefs outRefs){
     outEntities.clear();
     outRefs = TestbedShowcaseRefs();
 
@@ -677,17 +586,7 @@ void CreateShowcasePhysicsScene(
         Entity softEnt = world.createEntity();
         softEnt.addComponent<TransformComponent>();
         mut SoftBodyComponent sbc = softEnt.addComponent<SoftBodyComponent>();
-        sbc.softBody = CreateClothGrid(
-            VectorSingle(-2.0f, 2.5f, -7.8f, 0.0f),
-            VectorSingle(1.0f, 0.0f, 0.0f, 0.0f),
-            VectorSingle(0.0f, -1.0f, 0.0f, 0.0f),
-            6u,
-            5u,
-            0.25f,
-            0.25f,
-            0.0005f,
-            0.002f
-        );
+        sbc.softBody = CreateClothGrid(VectorSingle(-2.0f, 2.5f, -7.8f, 0.0f), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), VectorSingle(0.0f, -1.0f, 0.0f, 0.0f), 6u, 5u, 0.25f, 0.25f, 0.0005f, 0.002f);
         sbc.softBody.particles[0u].invMass = 0.0f;
         sbc.softBody.particles[0u].isFixed = true;
         sbc.softBody.particles[5u].invMass = 0.0f;

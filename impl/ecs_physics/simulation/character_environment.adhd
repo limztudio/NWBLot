@@ -309,8 +309,7 @@ void CharacterController::applyEnvironment(const PhysicsWorld world, const f32 d
             const f32 invRel = Rsqrt(VectorSingle(relSpeedSq)).x;
             const f32 relSpeed = relSpeedSq * invRel;
             const VectorSingle relDir = vRel * invRel;
-            const f32 rawDragMag = fv.linearDrag * relSpeed * subFrac * bodyMass
-                + 0.5f * Max(0.0f, fv.density) * fv.quadraticDrag * subArea * relSpeedSq;
+            const f32 rawDragMag = fv.linearDrag * relSpeed * subFrac * bodyMass + 0.5f * Max(0.0f, fv.density) * fv.quadraticDrag * subArea * relSpeedSq;
             const f32 clampedDragMag = Min(rawDragMag, bodyMass * relSpeed * invDt * 0.9f);
             totalFluidAcc = totalFluidAcc + (relDir * (clampedDragMag / bodyMass));
 

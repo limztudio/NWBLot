@@ -81,9 +81,7 @@ Expected<SkeletonOutputData> BuildSkeletonOutputData(const Span<UfbxNode> joints
     }
     const Span<u32> depths = Span<u32>(parentDepths);
     const Span<StringView> names = Span<StringView>(sortNames);
-    SortSequence<usize>(sortedJointIndices, lambda[const depths, const names](const usize lhs, const usize rhs) -> b8{
-        return IsBeforeFbxSkeletonJointSortKey(depths[lhs], depths[rhs], names[lhs], names[rhs], lhs, rhs);
-    });
+    SortSequence<usize>(sortedJointIndices, lambda[const depths, const names](const usize lhs, const usize rhs) -> b8{ return IsBeforeFbxSkeletonJointSortKey(depths[lhs], depths[rhs], names[lhs], names[rhs], lhs, rhs); });
 
     outData.oldToNewJointIndices.resize(joints.size(), 0u);
     outData.joints.reserve(joints.size());

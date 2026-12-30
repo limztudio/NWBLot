@@ -79,6 +79,10 @@ extern Expected<void, ProcessCaptureFailure> CaptureSymbolizerOutput(mut String 
 
 const StringView s_SymbolizerCategory = "logger_server_linux_symbols";
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 Expected<String> RunLinuxSymbolizer(const Span<StringView> arguments){
     SymbolizerWorkspace storage(s_SymbolizerStorageName);
     String output;
@@ -86,8 +90,15 @@ Expected<String> RunLinuxSymbolizer(const Span<StringView> arguments){
     const auto captured = CaptureSymbolizerOutput(output, storage, arguments);
     if(!captured.has_value()){
         const ProcessCaptureFailure failure = captured.error();
-        const String detail = StringFormat("Linux symbolizer capture failed: phase {}, native {}, completion {}, exit {}, signal {}, truncated {}",
-            cast<u32>(failure.kind), cast<i32>(failure.nativeError), cast<i32>(failure.completionError), failure.exitCode, failure.terminationSignal, failure.outputTruncated);
+        const String detail = StringFormat(
+            "Linux symbolizer capture failed: phase {}, native {}, completion {}, exit {}, signal {}, truncated {}",
+            cast<u32>(failure.kind),
+            cast<i32>(failure.nativeError),
+            cast<i32>(failure.completionError),
+            failure.exitCode,
+            failure.terminationSignal,
+            failure.outputTruncated
+        );
         CaptureDiagnosticEventAtCallSite(LogDiagnostic(s_SymbolizerCategory, detail));
         return MakeUnexpected(Failure());
     }

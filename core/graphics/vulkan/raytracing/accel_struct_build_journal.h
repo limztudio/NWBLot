@@ -93,7 +93,13 @@ public:
 
 
 private:
-    [[nodiscard]] b8 appendPendingAccelStructBuildCommit(AccelStruct& accelStruct, VkAccelerationStructureTypeKHR accelStructType, VkBuildAccelerationStructureFlagsKHR buildFlags, Span<const AccelStructGeometryBuildSignature> geometrySignatures, const TlasBuildReferences& buildReferences);
+    [[nodiscard]] b8 appendPendingAccelStructBuildCommit(
+        AccelStruct& accelStruct,
+        VkAccelerationStructureTypeKHR accelStructType,
+        VkBuildAccelerationStructureFlagsKHR buildFlags,
+        Span<const AccelStructGeometryBuildSignature> geometrySignatures,
+        const TlasBuildReferences& buildReferences
+    );
     [[nodiscard]] Expected<NotNull<const AccelStructBuildSignatureRole*>> getPendingAccelStructBuildSignature(const AccelStruct& accelStruct)const noexcept;
     [[nodiscard]] b8 validatePendingAccelStructBuildCommits()const noexcept;
     void commitPendingAccelStructBuildCommits()noexcept;

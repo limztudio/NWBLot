@@ -18,6 +18,10 @@ const StringView s_LinuxProcMapsMissingLine = "proc_maps=missing\n";
 const StringView s_LinuxClientCallstackDetail = "\ndetail=client callstack captured; module frames are symbolized with DWARF when symbols are reachable\n";
 const StringView s_LinuxModuleRelativeDetail = "\ndetail=module-relative crash address captured; full Linux callstack requires a Linux core artifact and DWARF resolver\n";
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 usize CountTextNewlinesPlusOne(const StringView text){
     usize count = 1u;
     for(usize i = 0u; i < text.size(); ++i){

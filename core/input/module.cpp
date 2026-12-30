@@ -83,9 +83,7 @@ b8 InputDispatcher::keyboardTextBlocked(const i32 scancode)const noexcept{
 }
 
 void InputDispatcher::keyboardCharInput(const u32 unicode, const i32 mods){
-    dispatchToHandlers([&](IInputEventHandler& handler){
-        return handler.keyboardCharInput(unicode, mods);
-    });
+    dispatchToHandlers([&](IInputEventHandler& handler){ return handler.keyboardCharInput(unicode, mods); });
 }
 
 void InputDispatcher::mousePosUpdate(f64 xpos, f64 ypos){
@@ -93,9 +91,7 @@ void InputDispatcher::mousePosUpdate(f64 xpos, f64 ypos){
     xpos = VectorDoubleGetX(position);
     ypos = VectorDoubleGetY(position);
 
-    dispatchToHandlers([&](IInputEventHandler& handler){
-        return handler.mousePosUpdate(xpos, ypos);
-    });
+    dispatchToHandlers([&](IInputEventHandler& handler){ return handler.mousePosUpdate(xpos, ypos); });
 }
 
 void InputDispatcher::mouseButtonUpdate(i32 button, i32 action, i32 mods){
@@ -109,9 +105,7 @@ void InputDispatcher::mouseButtonUpdate(i32 button, i32 action, i32 mods){
 }
 
 void InputDispatcher::mouseScrollUpdate(const f64 xoffset, const f64 yoffset){
-    dispatchToHandlers([&](IInputEventHandler& handler){
-        return handler.mouseScrollUpdate(xoffset, yoffset);
-    });
+    dispatchToHandlers([&](IInputEventHandler& handler){ return handler.mouseScrollUpdate(xoffset, yoffset); });
 }
 
 void InputDispatcher::gamepadConnectionUpdate(const u32 gamepadIndex, const b8 connected){
@@ -146,9 +140,7 @@ void InputDispatcher::gamepadAxisUpdate(const u32 gamepadIndex, const i32 axis, 
     const SIMDVectorSingle minVec = isTrigger ? VectorZero() : VectorReplicate(-1.0f);
     const f32 clamped = VectorGetX(VectorClamp(scalar, minVec, VectorSplatOne()));
 
-    dispatchToHandlers([&](IInputEventHandler& handler){
-        return handler.gamepadAxisUpdate(gamepadIndex, axis, clamped);
-    });
+    dispatchToHandlers([&](IInputEventHandler& handler){ return handler.gamepadAxisUpdate(gamepadIndex, axis, clamped); });
 }
 
 void InputDispatcher::queueOrApplyHandlerMutation(HandlerMutationType::Enum type, const NotNull<IInputEventHandler*> handler){

@@ -13,13 +13,7 @@
 const u32 s_CausticPrepareTileSide = s_ShaderCausticResolveGroupSize + 1u;
 [groupshared] Array<f16x4, s_CausticPrepareTileSide * s_CausticPrepareTileSide> g_NwbCausticPrepareGeom;
 
-f16x4 NwbCausticPrepareSampleGeom(
-    const NwbCausticResolveParams params,
-    const GpuTexture2D<f32x4> worldPositionTex,
-    const GpuTexture2D<f32x4> depthTex,
-    const u32 hx,
-    const u32 hy
-){
+f16x4 NwbCausticPrepareSampleGeom(const NwbCausticResolveParams params, const GpuTexture2D<f32x4> worldPositionTex, const GpuTexture2D<f32x4> depthTex, const u32 hx, const u32 hy){
     const i32 fx = Min(cast<i32>(hx) * 2, cast<i32>(params.width) - 1);
     const i32 fy = Min(cast<i32>(hy) * 2, cast<i32>(params.height) - 1);
     const i32x3u fullCoord = i32x3u(fx, fy, 0);

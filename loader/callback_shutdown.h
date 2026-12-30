@@ -52,9 +52,7 @@ public:
             return;
         }
 
-        ScopeExit drainOnFailure([&]()noexcept{
-            m_tasks.drain();
-        });
+        ScopeExit drainOnFailure([&]()noexcept{ m_tasks.drain(); });
 
         m_tasks.wait();
         m_callbacks.onShutdown();

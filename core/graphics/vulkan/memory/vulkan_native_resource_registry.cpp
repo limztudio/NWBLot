@@ -91,9 +91,7 @@ struct VulkanBdaTree{
     using Node = VulkanNativeResourceRegistry::BdaIntervalNode;
 
     [[nodiscard]] static u64 ComputeEndAddress(const u64 baseAddress, const u64 byteSize)noexcept{
-        return (baseAddress > Limit<u64>::s_Max - byteSize)
-            ? Limit<u64>::s_Max
-            : (baseAddress + byteSize);
+        return (baseAddress > Limit<u64>::s_Max - byteSize) ? Limit<u64>::s_Max : (baseAddress + byteSize);
     }
 
     [[nodiscard]] static i32 Height(const Node* node)noexcept{
@@ -306,13 +304,7 @@ b8 VulkanNativeResourceRegistry::resolveBufferDeviceAddress(const u64 deviceAddr
         const BdaIntervalNode* node = top.node;
         if(!top.rightVisited){
             top.rightVisited = true;
-            if(
-                deviceAddress >= node->baseAddress
-                && node->right
-                && deviceAddress >= node->right->minBaseAddress
-                && deviceAddress < node->right->maxEndAddress
-                && sp < (sizeof(stack) / sizeof(stack[0]))
-            ){
+            if(deviceAddress >= node->baseAddress && node->right && deviceAddress >= node->right->minBaseAddress && deviceAddress < node->right->maxEndAddress && sp < (sizeof(stack) / sizeof(stack[0]))){
                 stack[sp++] = Frame{ node->right, false };
                 continue;
             }
@@ -326,12 +318,7 @@ b8 VulkanNativeResourceRegistry::resolveBufferDeviceAddress(const u64 deviceAddr
                 return true;
             }
         }
-        if(
-            node->left
-            && deviceAddress >= node->left->minBaseAddress
-            && deviceAddress < node->left->maxEndAddress
-            && sp < (sizeof(stack) / sizeof(stack[0]))
-        ){
+        if(node->left && deviceAddress >= node->left->minBaseAddress && deviceAddress < node->left->maxEndAddress && sp < (sizeof(stack) / sizeof(stack[0]))){
             stack[sp++] = Frame{ node->left, false };
         }
     }

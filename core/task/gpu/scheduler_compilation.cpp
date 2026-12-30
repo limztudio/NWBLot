@@ -48,10 +48,7 @@ b8 GpuTaskScheduler::scheduleGraph(
     return scheduleGraph(graph, options, scratch, analysis, assignments, compiled, recorded, transaction);
 }
 
-b8 GpuTaskScheduler::executeGraph(
-    const GpuTaskGraphNormalExecutionDesc& desc, GpuTaskGraph& graph,
-    GpuCompiledGraph& compiled, GpuRecordedGraph& recorded, GpuGraphSubmissionTransaction& transaction
-)const{
+b8 GpuTaskScheduler::executeGraph(const GpuTaskGraphNormalExecutionDesc& desc, GpuTaskGraph& graph, GpuCompiledGraph& compiled, GpuRecordedGraph& recorded, GpuGraphSubmissionTransaction& transaction)const{
     Alloc::ScratchArena scratch;
     return executeGraph(desc, scratch, graph, compiled, recorded, transaction, nullptr);
 }
@@ -131,51 +128,22 @@ b8 GpuTaskScheduler::executeTask(
         });
 }
 
-b8 GpuTaskScheduler::executeGraphWithTiming(
-    const GpuTaskGraphNormalExecutionDesc& desc,
-    GpuTaskGraph& graph,
-    GpuCompiledGraph& compiled,
-    GpuRecordedGraph& recorded,
-    GpuGraphSubmissionTransaction& transaction,
-    GpuTimingRecorder& timing
-)const{
+b8 GpuTaskScheduler::executeGraphWithTiming(const GpuTaskGraphNormalExecutionDesc& desc, GpuTaskGraph& graph, GpuCompiledGraph& compiled, GpuRecordedGraph& recorded, GpuGraphSubmissionTransaction& transaction, GpuTimingRecorder& timing)const{
     Alloc::ScratchArena scratch;
     return executeGraph(desc, scratch, graph, compiled, recorded, transaction, &timing);
 }
 
-b8 GpuTaskScheduler::executeAcceptedFrontierTask(
-    const GpuCompiledGraph& compiled,
-    GpuTaskId task,
-    GpuTaskGraph& graph,
-    GpuRecordedGraph& recorded,
-    GpuGraphSubmissionTransaction& transaction,
-    GpuTimingRecorder& timing
-)const{
+b8 GpuTaskScheduler::executeAcceptedFrontierTask(const GpuCompiledGraph& compiled, GpuTaskId task, GpuTaskGraph& graph, GpuRecordedGraph& recorded, GpuGraphSubmissionTransaction& transaction, GpuTimingRecorder& timing)const{
     Alloc::ScratchArena scratch;
     return executeAcceptedFrontierTask(compiled, task, scratch, graph, recorded, transaction, &timing);
 }
 
-b8 GpuTaskScheduler::executeTask(
-    const GpuCompiledGraph& compiled,
-    GpuTaskId task,
-    const GpuTaskGraphTaskAcceptedCallback& onAccepted,
-    GpuTaskGraph& graph,
-    GpuRecordedGraph& recorded,
-    GpuGraphSubmissionTransaction& transaction,
-    GpuTimingRecorder& timing
-)const{
+b8 GpuTaskScheduler::executeTask(const GpuCompiledGraph& compiled, GpuTaskId task, const GpuTaskGraphTaskAcceptedCallback& onAccepted, GpuTaskGraph& graph, GpuRecordedGraph& recorded, GpuGraphSubmissionTransaction& transaction, GpuTimingRecorder& timing)const{
     Alloc::ScratchArena scratch;
     return executeTask(compiled, task, &onAccepted, scratch, graph, recorded, transaction, &timing);
 }
 
-b8 GpuTaskScheduler::executeTask(
-    const GpuCompiledGraph& compiled,
-    GpuTaskId task,
-    GpuTaskGraph& graph,
-    GpuRecordedGraph& recorded,
-    GpuGraphSubmissionTransaction& transaction,
-    GpuTimingRecorder& timing
-)const{
+b8 GpuTaskScheduler::executeTask(const GpuCompiledGraph& compiled, GpuTaskId task, GpuTaskGraph& graph, GpuRecordedGraph& recorded, GpuGraphSubmissionTransaction& transaction, GpuTimingRecorder& timing)const{
     Alloc::ScratchArena scratch;
     return executeTask(compiled, task, nullptr, scratch, graph, recorded, transaction, &timing);
 }
@@ -222,11 +190,7 @@ b8 GpuTaskScheduler::compileGraph(
 }
 
 template<typename Fn>
-b8 GpuTaskScheduler::executeWithinDeviceOperation(
-    GpuTimingRecorder* const timingRecorder,
-    GpuSubmissionPacketId* const outFailedPacket,
-    Fn&& fn
-)const{
+b8 GpuTaskScheduler::executeWithinDeviceOperation(GpuTimingRecorder* const timingRecorder, GpuSubmissionPacketId* const outFailedPacket, Fn&& fn)const{
     if(outFailedPacket)
         *outFailedPacket = {};
     DeviceOperation deviceOperation(*this);
@@ -247,13 +211,7 @@ namespace GpuTaskSubmissionDetail{
 
 
 template<typename TaskCallback>
-b8 TaskCallbackBindings<TaskCallback>::resolve(
-    const GpuTaskGraph::DeclarationReadView& declarations,
-    const GpuCompiledGraph::ReadView& plan,
-    const GpuSubmissionPacketRange& range,
-    const TaskCallback* const callbacks,
-    const usize callbackCount
-){
+b8 TaskCallbackBindings<TaskCallback>::resolve(const GpuTaskGraph::DeclarationReadView& declarations, const GpuCompiledGraph::ReadView& plan, const GpuSubmissionPacketRange& range, const TaskCallback* const callbacks, const usize callbackCount){
     m_callbacks = nullptr;
     m_callbackCount = 0u;
     m_generation = 0u;

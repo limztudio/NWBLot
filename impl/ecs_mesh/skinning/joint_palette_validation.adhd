@@ -8,12 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ValidateMeshSkinningInfluenceRecord(
-    const u64 handleValue,
-    const usize vertexIndex,
-    const u32 skeletonJointCount,
-    const SkinInfluence4 sourceSkin
-){
+b8 ValidateMeshSkinningInfluenceRecord(const u64 handleValue, const usize vertexIndex, const u32 skeletonJointCount, const SkinInfluence4 sourceSkin){
     if(!ValidSkinInfluenceWeights(VectorSingle(sourceSkin.weight)) || !SkinInfluenceFitsSkeleton(sourceSkin, skeletonJointCount)){
         error("MeshSkinningSystem: runtime mesh '{}' skin influence {} is invalid", handleValue, vertexIndex);
         return false;
@@ -21,14 +16,7 @@ b8 ValidateMeshSkinningInfluenceRecord(
     return true;
 }
 
-b8 ValidateSkinJointPaletteInputs(
-    const u64 handleValue,
-    const u32 skeletonJointCount,
-    const usize skinCount,
-    const usize sourceJointCount,
-    const usize inverseBindMatrixCount,
-    const u32 skinningMode
-){
+b8 ValidateSkinJointPaletteInputs(const u64 handleValue, const u32 skeletonJointCount, const usize skinCount, const usize sourceJointCount, const usize inverseBindMatrixCount, const u32 skinningMode){
     if(!ValidSkeletonSkinningMode(skinningMode)){
         error("MeshSkinningSystem: runtime mesh '{}' skinning mode {} is invalid", handleValue, skinningMode);
         return false;
@@ -46,21 +34,11 @@ b8 ValidateSkinJointPaletteInputs(
         return false;
     }
     if(sourceJointCount < cast<usize>(skeletonJointCount)){
-        error(
-            "MeshSkinningSystem: runtime mesh '{}' joint palette count {} is smaller than skeleton joint count {}"
-            , handleValue
-            , sourceJointCount
-            , skeletonJointCount
-        );
+        error("MeshSkinningSystem: runtime mesh '{}' joint palette count {} is smaller than skeleton joint count {}", handleValue, sourceJointCount, skeletonJointCount);
         return false;
     }
     if(inverseBindMatrixCount != 0u && sourceJointCount != inverseBindMatrixCount){
-        error(
-            "MeshSkinningSystem: runtime mesh '{}' joint palette count {} differs from inverse bind matrix count {}"
-            , handleValue
-            , sourceJointCount
-            , inverseBindMatrixCount
-        );
+        error("MeshSkinningSystem: runtime mesh '{}' joint palette count {} differs from inverse bind matrix count {}", handleValue, sourceJointCount, inverseBindMatrixCount);
         return false;
     }
     return true;
@@ -100,15 +78,7 @@ Expected<SkeletonJointMatrix> TryBuildSkinJointPaletteEntryValidated(
     }
     MatrixSingle resolvedJoint = sourceJoint;
     if(hasInverseBindMatrices){
-        if(!TryResolveSkinningJointMatrix3x4Prevalidated(
-            sourceJoint,
-            true,
-            true,
-            MatrixSingle(inverseBindMatrices[jointIndex]),
-            inverseBindValidated,
-            s_SkinValidationEpsilon,
-            resolvedJoint
-        )){
+        if(!TryResolveSkinningJointMatrix3x4Prevalidated(sourceJoint, true, true, MatrixSingle(inverseBindMatrices[jointIndex]), inverseBindValidated, s_SkinValidationEpsilon, resolvedJoint)){
             error("MeshSkinningSystem: runtime mesh '{}' joint palette entry {} is not a finite invertible affine matrix", handleValue, jointIndex);
             return MakeUnexpected(Failure());
         }
@@ -139,14 +109,7 @@ b8 BuildSkinJointPaletteToGlobalVectorValidated(
 
     if(skinCount == 0u || sourceJoints.empty())
         return true;
-    if(!ValidateSkinJointPaletteInputs(
-        handleValue,
-        skeletonJointCount,
-        skinCount,
-        sourceJoints.size(),
-        inverseBindMatrices.size(),
-        skinningMode
-    ))
+    if(!ValidateSkinJointPaletteInputs(handleValue, skeletonJointCount, skinCount, sourceJoints.size(), inverseBindMatrices.size(), skinningMode))
         return false;
 
     const usize jointCount = sourceJoints.size();
@@ -154,16 +117,7 @@ b8 BuildSkinJointPaletteToGlobalVectorValidated(
     const b8 hasInverseBindMatrices = !inverseBindMatrices.empty();
     outJointPalette.reserve(jointCount);
     for(usize jointIndex = 0u; jointIndex < jointCount; ++jointIndex){
-        const Expected<SkeletonJointMatrix> storedJointMatrix = TryBuildSkinJointPaletteEntryValidated(
-            handleValue,
-            jointIndex,
-            sourceJoints,
-            sourceJointsValidated,
-            hasInverseBindMatrices,
-            inverseBindMatrices,
-            inverseBindValidated,
-            useDualQuaternionPayload
-        );
+        const Expected<SkeletonJointMatrix> storedJointMatrix = TryBuildSkinJointPaletteEntryValidated(handleValue, jointIndex, sourceJoints, sourceJointsValidated, hasInverseBindMatrices, inverseBindMatrices, inverseBindValidated, useDualQuaternionPayload);
         if(!storedJointMatrix.has_value()){
             outJointPalette.clear();
             return false;
@@ -174,11 +128,7 @@ b8 BuildSkinJointPaletteToGlobalVectorValidated(
     return true;
 }
 
-b8 ValidateMeshSkinningInfluenceStream(
-    const u64 handleValue,
-    const u32 skeletonJointCount,
-    const Span<SkinInfluence4> skin
-){
+b8 ValidateMeshSkinningInfluenceStream(const u64 handleValue, const u32 skeletonJointCount, const Span<SkinInfluence4> skin){
     if(skin.empty())
         return true;
     if(!CanBuildMeshSkinningInfluences(skeletonJointCount, skin.size())){

@@ -188,8 +188,17 @@ b8 ShadowVisibilityGraphCoordinator::declareDeferredShadowVisibilityTask(
 
     this.resetDeferredShadowVisibilityTaskState();
     if(
-        !deferredTargets.valid() || !deferredTargets.bindless.valid() || !worldPosition.valid() || !normal.valid() || !depth.valid()
-        || !shadowVisibility.valid() || !currentBindlessSlots.valid() || !sceneShading.valid() || !lights.valid() || !prefixTask.valid() || !lightSpacePrefixTask.valid()
+        !deferredTargets.valid()
+        || !deferredTargets.bindless.valid()
+        || !worldPosition.valid()
+        || !normal.valid()
+        || !depth.valid()
+        || !shadowVisibility.valid()
+        || !currentBindlessSlots.valid()
+        || !sceneShading.valid()
+        || !lights.valid()
+        || !prefixTask.valid()
+        || !lightSpacePrefixTask.valid()
         || (hardwareTransparentTrace && !hardwareSceneReads.valid())
     )
         return false;
@@ -325,13 +334,7 @@ b8 ShadowVisibilityGraphCoordinator::declareDeferredShadowVisibilityTask(
     allLitClearScheduling.overlapPreferred = false;
     allLitClearScheduling.avoidQueueCrossing = true;
     GpuTaskDesc allLitClearDesc;
-    allLitClearDesc
-        .setIdentity(Name(s_ShadowPassAllLitClear))
-        .setMarkerLabel(s_ShadowVisibilityAllLitClearLabel)
-        .setScheduling(allLitClearScheduling)
-        .setDependency(shadowVisibilityDependency)
-        .setExternalDependencies(historyDependencies)
-    ;
+    allLitClearDesc.setIdentity(Name(s_ShadowPassAllLitClear)).setMarkerLabel(s_ShadowVisibilityAllLitClearLabel).setScheduling(allLitClearScheduling).setDependency(shadowVisibilityDependency).setExternalDependencies(historyDependencies);
     GpuClearTextureTaskDesc allLitClear;
     allLitClear.destination = shadowVisibility;
     allLitClear.subresources = s_ShadowVisibilitySubresources;
@@ -396,19 +399,17 @@ void ShadowVisibilityMergeValidator::validate(const GpuCompiledGraphReadView com
     const b8 hasAllLitClearTask = pipeline.m_shadowVisibilityGraph.m_deferredShadowVisibilityAllLitClearTask.valid();
     const b8 clearSharesPacket = hasAllLitClearTask && compiledPlan.tasksSharePacket(pipeline.m_shadowVisibilityGraph.m_deferredShadowVisibilityTask, pipeline.m_shadowVisibilityGraph.m_deferredShadowVisibilityAllLitClearTask);
     outResult.allLitClearMerged = ResolveAllLitShadowClearMerged(hasOpaqueSplitTask, hasAllLitClearTask, clearSharesPacket);
-    outResult.adaptivePrimitivesMerged = !pipeline.m_shadowVisibilityGraph.m_deferredShadowVisibilityAdaptiveCounterClearTask.valid() || compiledPlan.tasksSharePacket(pipeline.m_shadowVisibilityGraph.m_deferredShadowVisibilityTask, pipeline.m_shadowVisibilityGraph.m_deferredShadowVisibilityAdaptiveCounterClearTask);
+    outResult.adaptivePrimitivesMerged =
+        !pipeline.m_shadowVisibilityGraph.m_deferredShadowVisibilityAdaptiveCounterClearTask.valid()
+        || compiledPlan.tasksSharePacket(pipeline.m_shadowVisibilityGraph.m_deferredShadowVisibilityTask, pipeline.m_shadowVisibilityGraph.m_deferredShadowVisibilityAdaptiveCounterClearTask)
+    ;
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ImportShadowHardwareTransparentScratchBuffers(
-    const RayTracingDeferredGraphResourceSnapshot rayTracingResources,
-    const b8 appendResourceUses,
-    mut GpuTaskGraph graph,
-    mut ShadowVisibilityResourcePlan result
-){
+b8 ImportShadowHardwareTransparentScratchBuffers(const RayTracingDeferredGraphResourceSnapshot rayTracingResources, const b8 appendResourceUses, mut GpuTaskGraph graph, mut ShadowVisibilityResourcePlan result){
     Array<BufferHandle, 3u> buffers;
     buffers[0u] = rayTracingResources.hardwareTransparentCrossingsBuffer;
     buffers[1u] = rayTracingResources.hardwareTransparentOverflowListBuffer;
@@ -495,8 +496,14 @@ b8 ShadowVisibilityResourcePlanner::prepare(const ShadowVisibilityResourceInputs
     result.resourceUses.push_back(ReadUse(result.sceneGeometryDomain));
 
     b8 optionalResourcesImported =
-        (splitSoftTransparentFold || AppendShadowTemporalTexture(this.m_graph, result.resourceUses, inputs.deferredTargets.shadowCoarseTransmittance, Name(s_ShadowPassCoarseTransmittance),
-            s_ShadowCoarseTransmittanceLabel, ShadowTemporalResourceUseKind::UnorderedAccessWrite))
+        (splitSoftTransparentFold || AppendShadowTemporalTexture(
+            this.m_graph,
+            result.resourceUses,
+            inputs.deferredTargets.shadowCoarseTransmittance,
+            Name(s_ShadowPassCoarseTransmittance),
+            s_ShadowCoarseTransmittanceLabel,
+            ShadowTemporalResourceUseKind::UnorderedAccessWrite
+        ))
         && AppendShadowTemporalTexture(this.m_graph, result.resourceUses, inputs.deferredTargets.shadowSoftHalfA, Name(s_ShadowSoftHalfAName), s_ShadowSoftHalfALabel, ShadowTemporalResourceUseKind::UnorderedAccessWrite)
         && AppendShadowTemporalTexture(this.m_graph, result.resourceUses, inputs.deferredTargets.shadowSoftHalfB, Name(s_ShadowSoftHalfBName), s_ShadowSoftHalfBLabel, ShadowTemporalResourceUseKind::UnorderedAccessWrite)
         && AppendShadowTemporalTexture(this.m_graph, result.resourceUses, inputs.deferredTargets.shadowSoftGeometry, Name(s_ShadowSoftGeometryName), s_ShadowSoftGeometryLabel, ShadowTemporalResourceUseKind::UnorderedAccessWrite)

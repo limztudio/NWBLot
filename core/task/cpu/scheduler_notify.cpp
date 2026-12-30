@@ -124,19 +124,13 @@ void CpuTaskScheduler::takeRangeWakePlanLocked(const u32 maxWake, ParallelRangeG
     while(budget > 0u && m_totalIdleWorkers > 0u){
         b8 woke = false;
         if(cost == CpuTaskCost::Heavy){
-            woke = popIdleWorkerLocked(CpuAffinity::Performance, false, outPlan)
-                || popIdleWorkerLocked(CpuAffinity::Any, false, outPlan)
-                || (effCanRunHeavy && popIdleWorkerLocked(CpuAffinity::Efficiency, false, outPlan));
+            woke = popIdleWorkerLocked(CpuAffinity::Performance, false, outPlan) || popIdleWorkerLocked(CpuAffinity::Any, false, outPlan) || (effCanRunHeavy && popIdleWorkerLocked(CpuAffinity::Efficiency, false, outPlan));
         }
         else if(cost == CpuTaskCost::Light){
-            woke = popIdleWorkerLocked(CpuAffinity::Efficiency, false, outPlan)
-                || popIdleWorkerLocked(CpuAffinity::Any, false, outPlan)
-                || (perfCanRunLight && popIdleWorkerLocked(CpuAffinity::Performance, false, outPlan));
+            woke = popIdleWorkerLocked(CpuAffinity::Efficiency, false, outPlan) || popIdleWorkerLocked(CpuAffinity::Any, false, outPlan) || (perfCanRunLight && popIdleWorkerLocked(CpuAffinity::Performance, false, outPlan));
         }
         else{
-            woke = popIdleWorkerLocked(CpuAffinity::Any, false, outPlan)
-                || popIdleWorkerLocked(CpuAffinity::Performance, false, outPlan)
-                || popIdleWorkerLocked(CpuAffinity::Efficiency, false, outPlan);
+            woke = popIdleWorkerLocked(CpuAffinity::Any, false, outPlan) || popIdleWorkerLocked(CpuAffinity::Performance, false, outPlan) || popIdleWorkerLocked(CpuAffinity::Efficiency, false, outPlan);
         }
         if(!woke)
             break;

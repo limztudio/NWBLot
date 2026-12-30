@@ -128,13 +128,12 @@ b8 IsValidPlotSeriesSpan(const Span<PlotSeries> series){
 }
 
 b8 IsValidPlotOptions(const PlotOptions options){
-    return IsValidLayoutSize(options.width)
-        && IsValidLayoutSize(options.height)
-        && (options.autoScaleY || (IsFinite(VectorSingle(options.minY, options.maxY, 0.0f, 0.0f)) && options.maxY > options.minY));
+    return IsValidLayoutSize(options.width) && IsValidLayoutSize(options.height) && (options.autoScaleY || (IsFinite(VectorSingle(options.minY, options.maxY, 0.0f, 0.0f)) && options.maxY > options.minY));
 }
 
 b8 IsValidPlotStyle(const PlotStyle style){
-    return IsValidPaintColor(style.backgroundColor)
+    return
+        IsValidPaintColor(style.backgroundColor)
         && IsValidPaintColor(style.borderColor)
         && IsValidPaintColor(style.gridColor)
         && IsValidPaintColor(style.axisColor)
@@ -142,15 +141,15 @@ b8 IsValidPlotStyle(const PlotStyle style){
         && IsValidPaintColor(style.textColor)
         && IsBoundedUiPadding(style.padding)
         && IsFinite(VectorSingle(style.barGapFraction, style.areaFillAlpha, 0.0f, 0.0f))
-        && style.barGapFraction >= 0.0f && style.barGapFraction < 1.0f
-        && style.areaFillAlpha >= 0.0f && style.areaFillAlpha <= 1.0f;
+        && style.barGapFraction >= 0.0f
+        && style.barGapFraction < 1.0f
+        && style.areaFillAlpha >= 0.0f
+        && style.areaFillAlpha <= 1.0f
+    ;
 }
 
 b8 IsValidCanvasOptions(const CanvasOptions options){
-    return IsValidLayoutSize(options.width)
-        && IsValidLayoutSize(options.height)
-        && (!options.fillBackground || IsValidPaintColor(options.backgroundColor))
-        && (!options.drawBorder || IsValidPaintColor(options.borderColor));
+    return IsValidLayoutSize(options.width) && IsValidLayoutSize(options.height) && (!options.fillBackground || IsValidPaintColor(options.backgroundColor)) && (!options.drawBorder || IsValidPaintColor(options.borderColor));
 }
 
 b8 ComputePlotAutoRangeSimd(const Span<PlotSeries> series, mut f32 outMinY, mut f32 outMaxY){

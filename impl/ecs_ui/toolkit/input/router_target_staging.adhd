@@ -66,12 +66,8 @@ b8 StageRouterHitTargets(
     u64 previousIdValue = 0u;
     for(usize index = 0u; index < targets.size(); ++index){
         const HitTarget target = targets[index];
-        const b8 validRect = target.rectangle.width >= 0.0f
-            && target.rectangle.height >= 0.0f
-            && IsFinite(VectorSingle(target.rectangle.x, target.rectangle.y, 0.0f, 0.0f) + VectorSingle(target.rectangle.width, target.rectangle.height, 0.0f, 0.0f));
-        const b8 validClip = target.clip.width >= 0.0f
-            && target.clip.height >= 0.0f
-            && IsFinite(VectorSingle(target.clip.x, target.clip.y, 0.0f, 0.0f) + VectorSingle(target.clip.width, target.clip.height, 0.0f, 0.0f));
+        const b8 validRect = target.rectangle.width >= 0.0f && target.rectangle.height >= 0.0f && IsFinite(VectorSingle(target.rectangle.x, target.rectangle.y, 0.0f, 0.0f) + VectorSingle(target.rectangle.width, target.rectangle.height, 0.0f, 0.0f));
+        const b8 validClip = target.clip.width >= 0.0f && target.clip.height >= 0.0f && IsFinite(VectorSingle(target.clip.x, target.clip.y, 0.0f, 0.0f) + VectorSingle(target.clip.width, target.clip.height, 0.0f, 0.0f));
         const b8 gestureZero = target.gestureReference.x == 0.0f && target.gestureReference.y == 0.0f && target.gestureReference.width == 0.0f && target.gestureReference.height == 0.0f;
         const b8 validGestureRef = gestureZero || (
             target.gestureReference.width >= 0.0f
@@ -99,13 +95,7 @@ b8 StageRouterHitTargets(
         }
         else
             validControlProps = HasValidHitTargetControlProperties(target) && HasValidHitTargetCommandOwnerProperties(target);
-        if(
-            !target.id.valid() || target.declarationGeneration == 0u
-            || !validRect || !validClip || !validGestureRef
-            || !validPopup
-            || !validControlProps
-            || !HasValidHitTargetScrollOwnerProperties(target)
-        )
+        if(!target.id.valid() || target.declarationGeneration == 0u || !validRect || !validClip || !validGestureRef || !validPopup || !validControlProps || !HasValidHitTargetScrollOwnerProperties(target))
             return false;
         if(target.owner.valid())
             outHasOwners = true;
@@ -134,15 +124,7 @@ b8 StageRouterHitTargets(
     return true;
 }
 
-b8 ValidateSortedStagedRouterTargetsAndPopups(
-    const Span<HitTarget> stagedTargets,
-    const Span<TargetLookup> stagedLookup,
-    const Span<PopupRecord> stagedPopups,
-    const b8 hasOwners,
-    const b8 hasCommandOwners,
-    const b8 hasScrollOwners,
-    const b8 checkDuplicates
-){
+b8 ValidateSortedStagedRouterTargetsAndPopups(const Span<HitTarget> stagedTargets, const Span<TargetLookup> stagedLookup, const Span<PopupRecord> stagedPopups, const b8 hasOwners, const b8 hasCommandOwners, const b8 hasScrollOwners, const b8 checkDuplicates){
     if(checkDuplicates){
         for(usize index = 1u; index < stagedLookup.size(); ++index){
             if(stagedLookup[index - 1u].value == stagedLookup[index].value)
@@ -156,7 +138,17 @@ b8 ValidateSortedStagedRouterTargetsAndPopups(
                 if(!hostIndex.has_value())
                     return false;
                 const HitTarget host = stagedTargets[hostIndex.value()];
-                if(!host.enabled || !host.focusable || host.owner.valid() || host.control != target.control || host.popup != target.popup || host.layer != target.layer || host.zOrder != target.zOrder || host.windowId != target.windowId || host.windowDeclarationGeneration != target.windowDeclarationGeneration)
+                if(
+                    !host.enabled
+                    || !host.focusable
+                    || host.owner.valid()
+                    || host.control != target.control
+                    || host.popup != target.popup
+                    || host.layer != target.layer
+                    || host.zOrder != target.zOrder
+                    || host.windowId != target.windowId
+                    || host.windowDeclarationGeneration != target.windowDeclarationGeneration
+                )
                     return false;
             }
             if(target.commandOwner.valid()){
@@ -164,7 +156,18 @@ b8 ValidateSortedStagedRouterTargetsAndPopups(
                 if(!hostIndex.has_value())
                     return false;
                 const HitTarget host = stagedTargets[hostIndex.value()];
-                if(!host.enabled || !host.focusable || !host.navigable || host.owner.valid() || host.control != target.commandControl || host.popup != target.popup || host.layer != target.layer || host.zOrder != target.zOrder || host.windowId != target.windowId || host.windowDeclarationGeneration != target.windowDeclarationGeneration)
+                if(
+                    !host.enabled
+                    || !host.focusable
+                    || !host.navigable
+                    || host.owner.valid()
+                    || host.control != target.commandControl
+                    || host.popup != target.popup
+                    || host.layer != target.layer
+                    || host.zOrder != target.zOrder
+                    || host.windowId != target.windowId
+                    || host.windowDeclarationGeneration != target.windowDeclarationGeneration
+                )
                     return false;
             }
             if(target.scrollOwner.valid()){
@@ -172,7 +175,14 @@ b8 ValidateSortedStagedRouterTargetsAndPopups(
                 if(!scrollHostIndex.has_value())
                     return false;
                 const HitTarget scrollHost = stagedTargets[scrollHostIndex.value()];
-                if(scrollHost.owner.valid() || scrollHost.popup != target.popup || scrollHost.layer != target.layer || scrollHost.zOrder != target.zOrder || scrollHost.windowId != target.windowId || scrollHost.windowDeclarationGeneration != target.windowDeclarationGeneration)
+                if(
+                    scrollHost.owner.valid()
+                    || scrollHost.popup != target.popup
+                    || scrollHost.layer != target.layer
+                    || scrollHost.zOrder != target.zOrder
+                    || scrollHost.windowId != target.windowId
+                    || scrollHost.windowDeclarationGeneration != target.windowDeclarationGeneration
+                )
                     return false;
             }
         }
@@ -235,11 +245,7 @@ b8 EraseInvalidatedRouterTargets(const WidgetId id, const Span<TargetLookup> loo
     return true;
 }
 
-b8 EraseInvalidatedRouterTargetsBatch(
-    const Span<WidgetId> ids,
-    const Span<TargetLookup> lookup,
-    mut Vector<HitTarget> targets
-){
+b8 EraseInvalidatedRouterTargetsBatch(const Span<WidgetId> ids, const Span<TargetLookup> lookup, mut Vector<HitTarget> targets){
     HashSet<u64> invalidatedIds;
     for(const WidgetId id : ids){
         if(FindTargetIndexInTable(targets, lookup, id, 0u).has_value())

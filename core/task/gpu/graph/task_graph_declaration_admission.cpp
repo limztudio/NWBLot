@@ -25,6 +25,10 @@ namespace __hidden_gpu_task_graph_declaration_admission{
 
 static constexpr u32 s_WriterSpinIterations = 64u;
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 static void WaitForWriterRelease(Atomic<u64>& admissionState, u64& inOutState, const u64 writerBit, const u64 waiterBit)noexcept{
     for(u32 spin = 0u; spin < s_WriterSpinIterations; ++spin){
         MachinePause(1);
@@ -61,12 +65,7 @@ void GpuTaskGraph::DeclarationMutationScope::acquireSlow(const u32 threadId, u64
     const u64 writerValue = GpuTaskGraph::s_AdmissionWriterBit | static_cast<u64>(threadId);
     for(;;){
         if((state & GpuTaskGraph::s_AdmissionWriterBit) != 0u){
-            __hidden_gpu_task_graph_declaration_admission::WaitForWriterRelease(
-                m_graph.m_declarationAdmissionState,
-                state,
-                GpuTaskGraph::s_AdmissionWriterBit,
-                GpuTaskGraph::s_AdmissionWaiterBit
-            );
+            __hidden_gpu_task_graph_declaration_admission::WaitForWriterRelease(m_graph.m_declarationAdmissionState, state, GpuTaskGraph::s_AdmissionWriterBit, GpuTaskGraph::s_AdmissionWaiterBit);
             continue;
         }
         if((state & (GpuTaskGraph::s_AdmissionTeardownBit | GpuTaskGraph::s_AdmissionPlanActiveBit)) != 0u)
@@ -95,7 +94,10 @@ void GpuTaskGraph::DeclarationMutationScope::acquireSlow(const u32 threadId, u64
 }
 
 void GpuTaskGraph::DeclarationMutationScope::releaseSlow()noexcept{
-    const u64 previous = m_graph.m_declarationAdmissionState.fetch_and(~(GpuTaskGraph::s_AdmissionWriterBit | GpuTaskGraph::s_AdmissionWaiterBit | GpuTaskGraph::s_AdmissionReaderStripesDirtyBit | GpuTaskGraph::s_AdmissionWriterOwnerMask), MemoryOrder::acq_rel);
+    const u64 previous = m_graph.m_declarationAdmissionState.fetch_and(
+        ~(GpuTaskGraph::s_AdmissionWriterBit | GpuTaskGraph::s_AdmissionWaiterBit | GpuTaskGraph::s_AdmissionReaderStripesDirtyBit | GpuTaskGraph::s_AdmissionWriterOwnerMask),
+        MemoryOrder::acq_rel
+    );
     if((previous & GpuTaskGraph::s_AdmissionWriterBit) == 0u)
         FOUNDATION_FATAL_ASSERT_MSG(false, "GpuTaskGraph declaration mutation admission must retain its exact lifecycle claim");
     if((previous & GpuTaskGraph::s_AdmissionWaiterBit) != 0u)
@@ -123,12 +125,7 @@ GpuTaskGraphDeclarationReadView::GpuTaskGraphDeclarationReadView(const GpuTaskGr
         if((state & GpuTaskGraph::s_AdmissionTeardownBit) != 0u)
             return;
         if((state & GpuTaskGraph::s_AdmissionWriterBit) != 0u){
-            __hidden_gpu_task_graph_declaration_admission::WaitForWriterRelease(
-                graph.m_declarationAdmissionState,
-                state,
-                GpuTaskGraph::s_AdmissionWriterBit,
-                GpuTaskGraph::s_AdmissionWaiterBit
-            );
+            __hidden_gpu_task_graph_declaration_admission::WaitForWriterRelease(graph.m_declarationAdmissionState, state, GpuTaskGraph::s_AdmissionWriterBit, GpuTaskGraph::s_AdmissionWaiterBit);
             continue;
         }
         if((state & GpuTaskGraph::s_AdmissionReaderStripesDirtyBit) == 0u){
@@ -142,9 +139,7 @@ GpuTaskGraphDeclarationReadView::GpuTaskGraphDeclarationReadView(const GpuTaskGr
             return;
         }
         const u64 recheck = graph.m_declarationAdmissionState.load(MemoryOrder::seq_cst);
-        if((recheck & (GpuTaskGraph::s_AdmissionTeardownBit | GpuTaskGraph::s_AdmissionWriterBit)) == 0u
-            && (recheck & GpuTaskGraph::s_AdmissionReaderStripesDirtyBit) != 0u)
-        {
+        if((recheck & (GpuTaskGraph::s_AdmissionTeardownBit | GpuTaskGraph::s_AdmissionWriterBit)) == 0u && (recheck & GpuTaskGraph::s_AdmissionReaderStripesDirtyBit) != 0u){
             m_graph = &graph;
             m_taskCount = graph.m_publishedTaskCount;
             m_resourceCount = graph.m_publishedResourceCount;
@@ -188,9 +183,7 @@ void GpuTaskGraphDeclarationReadView::acquire(const GpuTaskGraph& graph)noexcept
             return;
         }
         const u64 recheck = graph.m_declarationAdmissionState.load(MemoryOrder::seq_cst);
-        if((recheck & (GpuTaskGraph::s_AdmissionTeardownBit | GpuTaskGraph::s_AdmissionWriterMask)) == 0u
-            && (recheck & GpuTaskGraph::s_AdmissionReaderStripesDirtyBit) != 0u)
-        {
+        if((recheck & (GpuTaskGraph::s_AdmissionTeardownBit | GpuTaskGraph::s_AdmissionWriterMask)) == 0u && (recheck & GpuTaskGraph::s_AdmissionReaderStripesDirtyBit) != 0u){
             m_graph = &graph;
             m_taskCount = graph.m_publishedTaskCount;
             m_resourceCount = graph.m_publishedResourceCount;

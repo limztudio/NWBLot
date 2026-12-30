@@ -20,7 +20,8 @@ class MaterialPassDrawRecorder : NoCopy{
     }
 
     public b8 materialPassDrawResourcesReady(const MaterialPassDrawItemsView drawItems, const MeshFrameBindingSnapshot frameBindings){
-        return this.meshMaterialPassDrawResourcesReady(drawItems.meshDrawItems, frameBindings)
+        return
+            this.meshMaterialPassDrawResourcesReady(drawItems.meshDrawItems, frameBindings)
             && this.indexedMaterialPassDrawResourcesReady(drawItems.indexedDrawItems, frameBindings)
             && this.computeMaterialPassDrawResourcesReady(drawItems.computeDrawItems, frameBindings)
         ;
@@ -35,10 +36,7 @@ class MaterialPassDrawRecorder : NoCopy{
     public b8 computeMaterialPassDrawResourcesReady(const Span<MaterialPassDrawItem> drawItems, const MeshFrameBindingSnapshot frameBindings);
 
     public b8 prepareMaterialPassResourceBindings(const MaterialPassDrawItemsView drawItems){
-        return this.prepareMeshMaterialPassResourceBindings(drawItems.meshDrawItems)
-            && this.prepareIndexedMaterialPassResourceBindings(drawItems.indexedDrawItems)
-            && this.prepareComputeMaterialPassResourceBindings(drawItems.computeDrawItems)
-        ;
+        return this.prepareMeshMaterialPassResourceBindings(drawItems.meshDrawItems) && this.prepareIndexedMaterialPassResourceBindings(drawItems.indexedDrawItems) && this.prepareComputeMaterialPassResourceBindings(drawItems.computeDrawItems);
     }
 
     public b8 prepareMeshMaterialPassResourceBindings(const Span<MaterialPassDrawItem> drawItems){

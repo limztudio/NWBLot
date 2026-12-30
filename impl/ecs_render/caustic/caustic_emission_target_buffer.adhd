@@ -41,15 +41,7 @@ class CausticEmissionTargetBuffer{
         }
         const usize requiredCount = Max<usize>(targetCount, s_CausticEmissionTargetInitialCapacity);
         const u32 previousCapacity = this.storage.capacity;
-        if(!EnsureGrowingGpuStructuredBuffer<CausticEmissionTarget>(
-            device,
-            this.storage,
-            requiredCount,
-            s_CausticEmissionTargetInitialCapacity,
-            s_RenderNameCausticEmissionTargets,
-            false,
-            ResourceQueueSharing::GraphicsAndAsyncCompute
-        )){
+        if(!EnsureGrowingGpuStructuredBuffer<CausticEmissionTarget>(device, this.storage, requiredCount, s_CausticEmissionTargetInitialCapacity, s_RenderNameCausticEmissionTargets, false, ResourceQueueSharing::GraphicsAndAsyncCompute)){
             error("RendererSystem: failed to create caustic emission-target buffer");
             return false;
         }

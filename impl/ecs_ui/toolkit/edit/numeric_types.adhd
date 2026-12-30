@@ -126,11 +126,7 @@ f64 ClampNumericValueToBounds(const f64 value, const FloatBounds bounds){
     return bounds.maximum;
 }
 
-NumericParseStatus EvaluateNumericBoundsStatus<ValueT, BoundsT>(
-    const b8 boundsValid,
-    const Expected<ValueT, NumericParseStatus> parsed,
-    const BoundsT bounds
-){
+NumericParseStatus EvaluateNumericBoundsStatus<ValueT, BoundsT>(const b8 boundsValid, const Expected<ValueT, NumericParseStatus> parsed, const BoundsT bounds){
     if(!boundsValid)
         return NumericParseStatus::Invalid;
     if(!parsed.has_value())

@@ -69,7 +69,9 @@ static_assert(::TryMultiply<i64>(Limit<i64>::s_Min, 1) && *::TryMultiply<i64>(Li
 struct ThrowingReplacementComparison{
 public:
     b8 value;
-    explicit ThrowingReplacementComparison(const b8 inValue)noexcept : value(inValue){}
+    explicit ThrowingReplacementComparison(const b8 inValue)noexcept
+        : value(inValue)
+    {}
     ThrowingReplacementComparison(const ThrowingReplacementComparison&){ throw RuntimeException("comparison copy failure"); }
     explicit operator b8()const noexcept{ return value; }
 };

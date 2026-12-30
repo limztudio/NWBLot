@@ -23,7 +23,9 @@ namespace Pipeline{
 class GatherMergeCallback final{
 public:
     GatherMergeCallback() = default;
-    GatherMergeCallback(Core::Assets::AssetGatherMergeFunction fn)noexcept : m_function(fn){}
+    GatherMergeCallback(Core::Assets::AssetGatherMergeFunction fn)noexcept
+        : m_function(fn)
+    {}
 
 
 public:

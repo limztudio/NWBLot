@@ -56,13 +56,7 @@ void OrderPlanarVerticesCcw(const VectorSingle normal, mut FixedVector<ClipVerte
     }
 }
 
-void BuildProxyPlanarPatchWorld(
-    const ShapeProxyView proxy,
-    const VectorSingle xfPos,
-    const VectorSingle xfRot,
-    const VectorSingle worldNormalOutward,
-    mut FixedVector<ClipVertex, s_MaxClipPoints> outPoly
-){
+void BuildProxyPlanarPatchWorld(const ShapeProxyView proxy, const VectorSingle xfPos, const VectorSingle xfRot, const VectorSingle worldNormalOutward, mut FixedVector<ClipVertex, s_MaxClipPoints> outPoly){
     outPoly.clear();
     const VectorSingle nOut = SafeNormalizeVec3(worldNormalOutward, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
     const VectorSingle rotLocalN = SafeNormalizeVec3(Vector3InverseRotate(nOut, xfRot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
@@ -218,14 +212,7 @@ void BuildProxyPlanarPatchWorld(
         OrderPlanarVerticesCcw(nOut, outPoly);
 }
 
-b8 ClipSegmentAgainstPolygonSidePlanes(
-    const VectorSingle segA,
-    const VectorSingle segB,
-    const FixedVector<ClipVertex, s_MaxClipPoints> poly,
-    const VectorSingle polyNormal,
-    mut VectorSingle outA,
-    mut VectorSingle outB
-){
+b8 ClipSegmentAgainstPolygonSidePlanes(const VectorSingle segA, const VectorSingle segB, const FixedVector<ClipVertex, s_MaxClipPoints> poly, const VectorSingle polyNormal, mut VectorSingle outA, mut VectorSingle outB){
     if(poly.size() < 3u)
         return false;
     const VectorSingle segD = VectorSingle(segB - segA, 0.0f);
@@ -401,15 +388,7 @@ Manifold CollideConvexProxyViewsFromGjk(
     return m;
 }
 
-Manifold CollideConvexProxyViews(
-    const ShapeProxyView proxyA,
-    const VectorSingle posA,
-    const VectorSingle rotA,
-    const ShapeProxyView proxyB,
-    const VectorSingle posB,
-    const VectorSingle rotB,
-    const f32 maxDistance
-){
+Manifold CollideConvexProxyViews(const ShapeProxyView proxyA, const VectorSingle posA, const VectorSingle rotA, const ShapeProxyView proxyB, const VectorSingle posB, const VectorSingle rotB, const f32 maxDistance){
     Manifold m;
     if(IsProxyViewEmpty(proxyA) || IsProxyViewEmpty(proxyB))
         return m;
@@ -462,15 +441,7 @@ Manifold CollideConvexProxyVsFinitePlaneSlab(
     return CollideConvexProxyViews(proxyA, posA, rotA, slabView, posB, QuaternionIdentity(), maxDistance);
 }
 
-Manifold CollideConvexProxyVsPlane(
-    const ShapeProxyView proxyA,
-    const VectorSingle posA,
-    const VectorSingle rotA,
-    const PlaneShape planeB,
-    const VectorSingle posB,
-    const VectorSingle rotB,
-    const f32 maxDistance
-){
+Manifold CollideConvexProxyVsPlane(const ShapeProxyView proxyA, const VectorSingle posA, const VectorSingle rotA, const PlaneShape planeB, const VectorSingle posB, const VectorSingle rotB, const f32 maxDistance){
     Manifold m;
     if(IsProxyViewEmpty(proxyA))
         return m;
@@ -750,17 +721,7 @@ void BuildConvexProxyAndMeshCandidates(
                         deepestSep = sep;
                         chosenNormal = candN;
                     }
-                    PushMeshCandidateWithTris(
-                        candPt,
-                        worldAncA,
-                        worldAncB,
-                        candN,
-                        sep,
-                        MakeFeatureId(5u, cast<u8>(pi), 3u, cast<u8>(ti & 0xffu)),
-                        s_NullIndex,
-                        ti,
-                        outCandidates
-                    );
+                    PushMeshCandidateWithTris(candPt, worldAncA, worldAncB, candN, sep, MakeFeatureId(5u, cast<u8>(pi), 3u, cast<u8>(ti & 0xffu)), s_NullIndex, ti, outCandidates);
                 }
             }
         }
@@ -784,17 +745,7 @@ void BuildConvexProxyAndMeshCandidates(
             const VectorSingle candAncB = (worldSurf + worldOutN * meshR) - posB;
             const f32 sep = -(centerDist + totalR);
             chosenNormal = nAtoBFallback;
-            PushMeshCandidateWithTris(
-                (worldCenter + worldSurf) * 0.5f,
-                candAncA,
-                candAncB,
-                nAtoBFallback,
-                sep,
-                MakeFeatureId(5u, 0u, 3u, cast<u8>(closeTri & 0xffu)),
-                s_NullIndex,
-                closeTri,
-                outCandidates
-            );
+            PushMeshCandidateWithTris((worldCenter + worldSurf) * 0.5f, candAncA, candAncB, nAtoBFallback, sep, MakeFeatureId(5u, 0u, 3u, cast<u8>(closeTri & 0xffu)), s_NullIndex, closeTri, outCandidates);
         }
     }
 
@@ -986,17 +937,7 @@ void CollideConvexProxyAndChainMultiWithScale(
                         deepestSep = sep;
                         chosenNormal = candN;
                     }
-                    PushMeshCandidateWithTris(
-                        candPt,
-                        candAncA,
-                        candAncB,
-                        candN,
-                        sep,
-                        MakeFeatureId(5u, cast<u8>(pi), 2u, cast<u8>(segIdx & 0xffu)),
-                        s_NullIndex,
-                        segIdx,
-                        candidates
-                    );
+                    PushMeshCandidateWithTris(candPt, candAncA, candAncB, candN, sep, MakeFeatureId(5u, cast<u8>(pi), 2u, cast<u8>(segIdx & 0xffu)), s_NullIndex, segIdx, candidates);
                 }
             }
         }
@@ -1060,17 +1001,7 @@ void PushSdfSampleCandidate(
         deepestSep = d;
         chosenNormal = nAtoB;
     }
-    PushMeshCandidateWithTris(
-        (worldPtA + worldPtB) * 0.5f,
-        worldPtA - posA,
-        worldPtB - posB,
-        nAtoB,
-        d,
-        featId,
-        s_NullIndex,
-        s_NullIndex,
-        candidates
-    );
+    PushMeshCandidateWithTris((worldPtA + worldPtB) * 0.5f, worldPtA - posA, worldPtB - posB, nAtoB, d, featId, s_NullIndex, s_NullIndex, candidates);
 }
 
 void CollideConvexProxyAndSdfMulti(
@@ -1121,17 +1052,7 @@ void CollideConvexProxyAndSdfMulti(
         const VectorSingle worldPtB = TransformPointValues(posB, rotB, surfLocal);
         deepestSep = usedSep;
         chosenNormal = nAtoB;
-        PushMeshCandidateWithTris(
-            (worldPtA + worldPtB) * 0.5f,
-            worldPtA - posA,
-            worldPtB - posB,
-            nAtoB,
-            usedSep,
-            MakeFeatureId(5u, 0u, 7u, 0u),
-            s_NullIndex,
-            s_NullIndex,
-            candidates
-        );
+        PushMeshCandidateWithTris((worldPtA + worldPtB) * 0.5f, worldPtA - posA, worldPtB - posB, nAtoB, usedSep, MakeFeatureId(5u, 0u, 7u, 0u), s_NullIndex, s_NullIndex, candidates);
     }
 
     if(proxyA.kind == ProxyKind::PointCloud){

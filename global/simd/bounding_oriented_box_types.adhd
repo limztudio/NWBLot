@@ -41,7 +41,17 @@ extern class BoundingOrientedBox{
 
 
 [cpp_name("::BoundingDoubleOrientedBox::ContainedByValue")]
-extern ContainmentType BoundingDoubleOrientedBoxContainedByValue(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const VectorDouble a3, const VectorDouble a4, const VectorDouble a5, const VectorDouble a6, const VectorDouble a7, const VectorDouble a8);
+extern ContainmentType BoundingDoubleOrientedBoxContainedByValue(
+    const VectorDouble a0,
+    const VectorDouble a1,
+    const VectorDouble a2,
+    const VectorDouble a3,
+    const VectorDouble a4,
+    const VectorDouble a5,
+    const VectorDouble a6,
+    const VectorDouble a7,
+    const VectorDouble a8
+);
 
 [cpp_name("::BoundingDoubleOrientedBox::ContainsPointValue")]
 extern ContainmentType BoundingDoubleOrientedBoxContainsPointValue(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const VectorDouble a3);
@@ -62,7 +72,17 @@ extern b8 BoundingDoubleOrientedBoxIntersectsTriangleValue(const VectorDouble a0
 extern void BoundingDoubleOrientedBoxTransformOrientedBoxValue(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const auto a3, const auto a4, const auto a5, mut VectorDouble a6, mut auto a7, const auto a8 = {});
 
 [cpp_name("::BoundingOrientedBox::ContainedByValue")]
-extern ContainmentType BoundingOrientedBoxContainedByValue(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const VectorSingle a3, const VectorSingle a4, const VectorSingle a5, const VectorSingle a6, const VectorSingle a7, const VectorSingle a8);
+extern ContainmentType BoundingOrientedBoxContainedByValue(
+    const VectorSingle a0,
+    const VectorSingle a1,
+    const VectorSingle a2,
+    const VectorSingle a3,
+    const VectorSingle a4,
+    const VectorSingle a5,
+    const VectorSingle a6,
+    const VectorSingle a7,
+    const VectorSingle a8
+);
 
 [cpp_name("::BoundingOrientedBox::ContainsPointValue")]
 extern ContainmentType BoundingOrientedBoxContainsPointValue(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const VectorSingle a3);

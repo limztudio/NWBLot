@@ -339,11 +339,7 @@ void NwbPhysicsCollideHeightfieldPair(
         otherRot = rotB;
     }
     const u32 otherType = otherP.bodyIndexTypeShape.y;
-    if(
-        otherType == cast<u32>(ShapeType::Heightfield)
-        || otherType == cast<u32>(ShapeType::Mesh)
-        || otherType == cast<u32>(ShapeType::Plane)
-    ){
+    if(otherType == cast<u32>(ShapeType::Heightfield) || otherType == cast<u32>(ShapeType::Mesh) || otherType == cast<u32>(ShapeType::Plane)){
         result.pairInfo.w = s_GpuManifoldFlagCpuFallback;
         return;
     }
@@ -597,13 +593,7 @@ void NwbPhysicsCollideSdfPair(
         otherRot = rotB;
     }
     const u32 otherType = otherP.bodyIndexTypeShape.y;
-    if(
-        otherType == cast<u32>(ShapeType::Sdf)
-        || otherType == cast<u32>(ShapeType::Heightfield)
-        || otherType == cast<u32>(ShapeType::Mesh)
-        || otherType == cast<u32>(ShapeType::Plane)
-        || otherType > cast<u32>(ShapeType::Segment)
-    ){
+    if(otherType == cast<u32>(ShapeType::Sdf) || otherType == cast<u32>(ShapeType::Heightfield) || otherType == cast<u32>(ShapeType::Mesh) || otherType == cast<u32>(ShapeType::Plane) || otherType > cast<u32>(ShapeType::Segment)){
         result.pairInfo.w = s_GpuManifoldFlagCpuFallback;
         return;
     }
@@ -684,7 +674,27 @@ void NwbPhysicsCollideSdfPair(
         faceOffsets[6u] = -az * h.z;
         for(u32 fi = 0u; fi < 7u; ++fi){
             const VectorSingle fOff = faceOffsets[fi];
-            NwbPhysicsSdfEvalSample(geomArena, sdfBase, sdf, sdfOrig, sdfRot, sdfIsA, cBox + VectorSingle(fOff.xyz, 0.0f), otherR, false, maxDist, NwbPhysicsMakeFeatureId(13u, 1u, 2u, fi), bestSep, chosenWorldN, candWA, candWB, candNorm, candSep, candFeat, candCount);
+            NwbPhysicsSdfEvalSample(
+                geomArena,
+                sdfBase,
+                sdf,
+                sdfOrig,
+                sdfRot,
+                sdfIsA,
+                cBox + VectorSingle(fOff.xyz, 0.0f),
+                otherR,
+                false,
+                maxDist,
+                NwbPhysicsMakeFeatureId(13u, 1u, 2u, fi),
+                bestSep,
+                chosenWorldN,
+                candWA,
+                candWB,
+                candNorm,
+                candSep,
+                candFeat,
+                candCount
+            );
         }
     }
     else if(otherType == cast<u32>(ShapeType::Hull)){
@@ -747,7 +757,27 @@ void NwbPhysicsCollideSdfPair(
             const VectorSingle basePt = baseC + ax * (cs.x * rCone) + az * (cs.y * rCone);
             NwbPhysicsSdfEvalSample(geomArena, sdfBase, sdf, sdfOrig, sdfRot, sdfIsA, basePt, otherR, false, maxDist, NwbPhysicsMakeFeatureId(13u, 1u, 5u, oi), bestSep, chosenWorldN, candWA, candWB, candNorm, candSep, candFeat, candCount);
             if((oi & 1u) == 0u){
-                NwbPhysicsSdfEvalSample(geomArena, sdfBase, sdf, sdfOrig, sdfRot, sdfIsA, 0.5f * (apex + basePt), otherR, false, maxDist, NwbPhysicsMakeFeatureId(13u, 2u, 5u, oi >> 1u), bestSep, chosenWorldN, candWA, candWB, candNorm, candSep, candFeat, candCount);
+                NwbPhysicsSdfEvalSample(
+                    geomArena,
+                    sdfBase,
+                    sdf,
+                    sdfOrig,
+                    sdfRot,
+                    sdfIsA,
+                    0.5f * (apex + basePt),
+                    otherR,
+                    false,
+                    maxDist,
+                    NwbPhysicsMakeFeatureId(13u, 2u, 5u, oi >> 1u),
+                    bestSep,
+                    chosenWorldN,
+                    candWA,
+                    candWB,
+                    candNorm,
+                    candSep,
+                    candFeat,
+                    candCount
+                );
             }
         }
     }
@@ -759,13 +789,7 @@ void NwbPhysicsCollideSdfPair(
     }
 }
 
-void NwbPhysicsEvalBulletShapePose(
-    const GpuPhysicsToiBodySweep body,
-    const GpuPhysicsShapeProxy proxy,
-    const f32 t,
-    mut VectorSingle outOrigin,
-    mut VectorSingle outRot
-){
+void NwbPhysicsEvalBulletShapePose(const GpuPhysicsToiBodySweep body, const GpuPhysicsShapeProxy proxy, const f32 t, mut VectorSingle outOrigin, mut VectorSingle outRot){
     const VectorSingle pos0 = body.pos0RotMaxRadius;
     const VectorSingle posInvMass = body.pos1InvMass;
     const VectorSingle q0 = body.rot0;
@@ -779,11 +803,7 @@ void NwbPhysicsEvalBulletShapePose(
     NwbPhysicsResolveShapeWorldPose(proxy, bOrigin, bRot, outOrigin, outRot);
 }
 
-void NwbPhysicsWriteBulletToiManifoldResult(
-    mut GpuBuffer<GpuPhysicsNarrowphaseManifold> manifolds,
-    const u32 pairIdx,
-    const GpuPhysicsNarrowphaseManifold result
-){
+void NwbPhysicsWriteBulletToiManifoldResult(mut GpuBuffer<GpuPhysicsNarrowphaseManifold> manifolds, const u32 pairIdx, const GpuPhysicsNarrowphaseManifold result){
     if(result.pairInfo.z > 0u){
         manifolds[pairIdx] = result;
     }

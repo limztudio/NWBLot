@@ -54,14 +54,7 @@ class RendererOpticalVolumeSelection : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void TryAppendCoincidentOpticalVolumeCandidate(
-    const MeshSystem meshSystem,
-    const EntityID entity,
-    const RendererComponent renderer,
-    mut World world,
-    mut IPreparedMaterialLookup materials,
-    mut Vector<CoincidentOpticalVolumeCandidate> candidates
-){
+void TryAppendCoincidentOpticalVolumeCandidate(const MeshSystem meshSystem, const EntityID entity, const RendererComponent renderer, mut World world, mut IPreparedMaterialLookup materials, mut Vector<CoincidentOpticalVolumeCandidate> candidates){
     if(!RendererComponentOpticalVolumeMergingEnabled(renderer))
         return;
     const Expected<mut MaterialSurfaceInfo> material = materials.findMaterialSurfaceInfo(renderer.material);

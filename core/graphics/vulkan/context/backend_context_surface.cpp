@@ -354,19 +354,18 @@ b8 BackendContext::createVulkanSwapChain(Alloc::ScratchArena& scratchArena){
     if(m_deviceParams.enableDebugRuntime){
         auto ss = VulkanDetail::ScratchStringStream(s_FileOpenWrite, scratchArena);
         ss << "Vulkan GPU debug: swap chain"
-           << "\n    extent: " << extent.width << "x" << extent.height
-           << "\n    format: " << VulkanDetail::SwapChainFormatToString(m_swapChainFormat.format)
-           << " (" << static_cast<i32>(m_swapChainFormat.format) << ")"
-           << "\n    color space: " << VulkanDetail::ColorSpaceToString(m_swapChainFormat.colorSpace)
-           << " (" << static_cast<i32>(m_swapChainFormat.colorSpace) << ")"
-           << "\n    output mode: " << (m_swapChainState.outputMode == SwapChainOutputMode::HDR10 ? "HDR10/PQ" : "SDR/sRGB")
-           << "\n    present mode: " << VulkanDetail::PresentModeToString(*selectedPresentMode)
-           << " (" << static_cast<i32>(*selectedPresentMode) << ")"
-           << "\n    requested images: " << m_deviceParams.swapChainBufferCount
-           << "\n    created images: " << imageCount
-           << "\n    readback: " << BoolToYesNoText(m_swapChainState.swapChainReadbackAvailable)
-           << "\n    queue sharing: " << (enableSwapChainSharing ? "concurrent" : "exclusive")
-        ;
+            << "\n    extent: " << extent.width << "x" << extent.height
+            << "\n    format: " << VulkanDetail::SwapChainFormatToString(m_swapChainFormat.format)
+            << " (" << static_cast<i32>(m_swapChainFormat.format) << ")"
+            << "\n    color space: " << VulkanDetail::ColorSpaceToString(m_swapChainFormat.colorSpace)
+            << " (" << static_cast<i32>(m_swapChainFormat.colorSpace) << ")"
+            << "\n    output mode: " << (m_swapChainState.outputMode == SwapChainOutputMode::HDR10 ? "HDR10/PQ" : "SDR/sRGB")
+            << "\n    present mode: " << VulkanDetail::PresentModeToString(*selectedPresentMode)
+            << " (" << static_cast<i32>(*selectedPresentMode) << ")"
+            << "\n    requested images: " << m_deviceParams.swapChainBufferCount
+            << "\n    created images: " << imageCount
+            << "\n    readback: " << BoolToYesNoText(m_swapChainState.swapChainReadbackAvailable)
+            << "\n    queue sharing: " << (enableSwapChainSharing ? "concurrent" : "exclusive");
         NWB_LOGGER_ESSENTIAL_INFO(ConvertString(ss.str()));
     }
 #endif

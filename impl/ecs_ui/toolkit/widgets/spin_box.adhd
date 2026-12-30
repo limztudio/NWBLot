@@ -50,7 +50,8 @@ class FloatSpinBoxOptions{
 
 
 b8 IsValidIntegerSpinBoxOptions(const IntegerSpinBoxOptions options){
-    return ValidateIntegerBounds(options.edit.bounds)
+    return
+        ValidateIntegerBounds(options.edit.bounds)
         && options.step > 0ll
         && options.fastStep >= options.step
         && IsFinite(VectorSingle(options.buttonWidth))
@@ -58,11 +59,13 @@ b8 IsValidIntegerSpinBoxOptions(const IntegerSpinBoxOptions options){
         && IsValidLayoutSize(options.width)
         && IsValidLayoutSize(options.height)
         && IsValidLayoutSize(options.edit.edit.width)
-        && IsValidLayoutSize(options.edit.edit.height);
+        && IsValidLayoutSize(options.edit.edit.height)
+    ;
 }
 
 b8 IsValidFloatSpinBoxOptions(const FloatSpinBoxOptions options){
-    return ValidateFloatBounds(options.edit.bounds)
+    return
+        ValidateFloatBounds(options.edit.bounds)
         && IsFinite(VectorDouble(options.step, options.fastStep, 0.0, 0.0))
         && options.step > 0.0
         && options.fastStep >= options.step
@@ -71,7 +74,8 @@ b8 IsValidFloatSpinBoxOptions(const FloatSpinBoxOptions options){
         && IsValidLayoutSize(options.width)
         && IsValidLayoutSize(options.height)
         && IsValidLayoutSize(options.edit.edit.width)
-        && IsValidLayoutSize(options.edit.edit.height);
+        && IsValidLayoutSize(options.edit.edit.height)
+    ;
 }
 
 Expected<i64> StepIntegerSpinBoxValue(const i64 current, const i64 deltaSteps, const i64 stepSize, const IntegerBounds bounds, const b8 wrap){

@@ -133,22 +133,8 @@ u32 ToggleSoftShadowHistoryFrontFlag(const u32 frontIsA){
     return 1u;
 }
 
-b8 CanRunSoftShadowCombinedTemporalMerge(
-    const b8 pipelineReady,
-    const b8 softShadowReady,
-    const b8 softTransparentReady,
-    const b8 softShadowTemporalReady,
-    const b8 softTransparentTemporalReady,
-    const b8 bindlessValid,
-    const u32 softShadowSlotMask
-){
-    return pipelineReady
-        && softShadowReady
-        && softTransparentReady
-        && softShadowTemporalReady
-        && softTransparentTemporalReady
-        && bindlessValid
-        && softShadowSlotMask != 0u;
+b8 CanRunSoftShadowCombinedTemporalMerge(const b8 pipelineReady, const b8 softShadowReady, const b8 softTransparentReady, const b8 softShadowTemporalReady, const b8 softTransparentTemporalReady, const b8 bindlessValid, const u32 softShadowSlotMask){
+    return pipelineReady && softShadowReady && softTransparentReady && softShadowTemporalReady && softTransparentTemporalReady && bindlessValid && softShadowSlotMask != 0u;
 }
 
 

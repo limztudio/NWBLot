@@ -38,12 +38,7 @@ class CachedSkinningPoseBucket{
     public b8 hasAttributeBuffer = false;
 }
 
-b8 AreMeshSkinningRuntimePipelinesReady(
-    const b8 skinningReady,
-    const b8 boundsReady,
-    const b8 hasAttributeBuffer,
-    const b8 repackReady
-){
+b8 AreMeshSkinningRuntimePipelinesReady(const b8 skinningReady, const b8 boundsReady, const b8 hasAttributeBuffer, const b8 repackReady){
     if(!skinningReady || !boundsReady)
         return false;
     if(hasAttributeBuffer && !repackReady)
@@ -95,13 +90,7 @@ class MeshSkinningSystem : IRenderPass, IRuntimeMeshProvider{
     private Vector<GpuTaskId> m_frameUploadTasks;
     private b8 m_runtimeSetupReady = false;
 
-    public MeshSkinningSystem(
-        mut World world,
-        mut GraphicsRuntime graphics,
-        mut AssetManager assetManager,
-        mut IRuntimeMeshRegistry runtimeMeshRegistry,
-        const ShaderArchivePathResolver shaderPathResolver
-    ){
+    public MeshSkinningSystem(mut World world, mut GraphicsRuntime graphics, mut AssetManager assetManager, mut IRuntimeMeshRegistry runtimeMeshRegistry, const ShaderArchivePathResolver shaderPathResolver){
         this.m_world = world;
         this.m_graphics = graphics;
         this.m_assetManager = assetManager;
@@ -184,21 +173,13 @@ class MeshSkinningSystem : IRenderPass, IRuntimeMeshProvider{
         this.m_kernelPipelineCache.setAutoAcquire(lambda[mut this](const Name shaderAssetId, const StringView variantName, const b8 includeAccelStruct, const ShaderLoadOptions loadOptions) -> Expected<ComputePipelineHandle>{
             if(!this.m_sceneContext.has_value() || !this.m_sceneContext.value().hasSubsystemByName(s_SubsystemNameSkinning))
                 return MakeUnexpected(Failure());
-            return this.m_kernelPipelineCache.acquire<ShaderArchivePathResolver>(
-                shaderAssetId,
-                variantName,
-                includeAccelStruct,
-                loadOptions,
-                this.m_assetManager,
-                this.m_shaderPathResolver
-            );
+            return this.m_kernelPipelineCache.acquire<ShaderArchivePathResolver>(shaderAssetId, variantName, includeAccelStruct, loadOptions, this.m_assetManager, this.m_shaderPathResolver);
         });
     }
 
     private b8 ensureSkinningPipelines();
     private b8 isKernelPipelineReady(const Name shaderAssetId)const{
-        return this.m_kernelPipelineCache.pushBindingLayout().valid()
-            && this.m_kernelPipelineCache.findPipeline(shaderAssetId, s_GpuKernelDefaultVariantName, false).has_value();
+        return this.m_kernelPipelineCache.pushBindingLayout().valid() && this.m_kernelPipelineCache.findPipeline(shaderAssetId, s_GpuKernelDefaultVariantName, false).has_value();
     }
     public b8 skinningPipelineReady()const;
     public b8 boundsPipelinesReady()const;

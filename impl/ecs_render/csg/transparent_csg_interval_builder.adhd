@@ -56,12 +56,7 @@ class TransparentCsgIntervalBuilder : NoCopy{
     private mut RendererCsgSystem m_csgSystem;
     private mut RendererAvboitSystem m_avboitSystem;
 
-    public TransparentCsgIntervalBuilder(
-        mut GpuTaskGraph graph,
-        mut RendererMaterialSystem materialSystem,
-        mut RendererCsgSystem csgSystem,
-        mut RendererAvboitSystem avboitSystem
-    ){
+    public TransparentCsgIntervalBuilder(mut GpuTaskGraph graph, mut RendererMaterialSystem materialSystem, mut RendererCsgSystem csgSystem, mut RendererAvboitSystem avboitSystem){
         this.m_graph = graph;
         this.m_materialSystem = materialSystem;
         this.m_csgSystem = csgSystem;

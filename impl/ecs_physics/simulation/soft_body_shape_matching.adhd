@@ -28,13 +28,7 @@ void SoftBody::ensureShapeMatchRestPositions(const usize pCount){
     this.m_shapeMatchQuat = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
 }
 
-void SoftBody::accumulateShapeMatchingSerial(
-    const usize pCount,
-    mut VectorSingle outCurCm,
-    mut VectorSingle outRow0,
-    mut VectorSingle outRow1,
-    mut VectorSingle outRow2
-){
+void SoftBody::accumulateShapeMatchingSerial(const usize pCount, mut VectorSingle outCurCm, mut VectorSingle outRow0, mut VectorSingle outRow1, mut VectorSingle outRow2){
     const VectorSingle refP = VectorSingle(this.particles[0u].position);
     VectorSingle sumMDp(0.0f);
     f32 sumM = 0.0f;

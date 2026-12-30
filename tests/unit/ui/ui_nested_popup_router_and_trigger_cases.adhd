@@ -371,7 +371,11 @@ class UiNestedPopupReentryTests : WidgetFixture{
     }
     public b8 beginParent(){ return this.begin(2u) && this.m_builder.beginPopup(s_ParentPopupKey, MakeNestedParentPopupOptions(), this.m_parent); }
     public b8 declareChild(){
-        return this.m_builder.beginPopup(s_ChildPopupKey, MakeNestedChildPopupOptions(), this.m_child) && this.m_builder.virtualList(s_UiNestedPopupRouterListKey, this.m_childSource, MakeLargeLoanListOptions(), this.m_childList).valid && this.m_builder.endPopup();
+        return
+            this.m_builder.beginPopup(s_ChildPopupKey, MakeNestedChildPopupOptions(), this.m_child)
+            && this.m_builder.virtualList(s_UiNestedPopupRouterListKey, this.m_childSource, MakeLargeLoanListOptions(), this.m_childList).valid
+            && this.m_builder.endPopup()
+        ;
     }
     public b8 declareSibling(){
         return this.m_builder.beginPopup("sibling", MakeNestedChildPopupOptions(), this.m_sibling) && this.m_builder.virtualList(s_UiNestedPopupRouterListKey, this.m_siblingSource, MakeLargeLoanListOptions(), this.m_siblingList).valid && this.m_builder.endPopup();

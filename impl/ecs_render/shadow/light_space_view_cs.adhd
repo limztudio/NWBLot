@@ -100,11 +100,7 @@ b8 NwbLightSpaceBuildView(
             const f32 len0 = Sqrt(len0Sq);
             const f32 len1 = Sqrt(len1Sq);
             const f32 len2 = Sqrt(len2Sq);
-            if(
-                Abs(Dot(row0.xyz, row1.xyz)) <= 1.0e-4f * len0 * len1
-                && Abs(Dot(row0.xyz, row2.xyz)) <= 1.0e-4f * len0 * len2
-                && Abs(Dot(row1.xyz, row2.xyz)) <= 1.0e-4f * len1 * len2
-            )
+            if(Abs(Dot(row0.xyz, row1.xyz)) <= 1.0e-4f * len0 * len1 && Abs(Dot(row0.xyz, row2.xyz)) <= 1.0e-4f * len0 * len2 && Abs(Dot(row1.xyz, row2.xyz)) <= 1.0e-4f * len1 * len2)
                 inverseNorm = Max(len0, Max(len1, len2));
             const VectorSingle outside = Max(Max(meshRootMin - origin, origin - meshRootMax), VectorSingle(0.0f));
             const f32 conservativeDistance = Length(outside.xyz) / inverseNorm;
@@ -172,10 +168,7 @@ b8 NwbLightSpaceBuildView(
             upper = Max(upper, projected);
         }
 
-        const VectorSingle padding = Max(
-            VectorSingle(s_LightSpaceFitPaddingMin, s_LightSpaceFitPaddingMin, s_LightSpaceFitPaddingMin, 0.0f),
-            Max(Abs(lower), Abs(upper)) * s_LightSpaceFitPaddingScale
-        );
+        const VectorSingle padding = Max(VectorSingle(s_LightSpaceFitPaddingMin, s_LightSpaceFitPaddingMin, s_LightSpaceFitPaddingMin, 0.0f), Max(Abs(lower), Abs(upper)) * s_LightSpaceFitPaddingScale);
         lower = VectorSingle((lower - padding).xyz, 0.0f);
         upper = VectorSingle((upper + padding).xyz, 0.0f);
         const VectorSingle extent = upper - lower;
@@ -392,11 +385,7 @@ class LightSpaceViewPipeline{
                     const f32 len0 = Sqrt(len0Sq);
                     const f32 len1 = Sqrt(len1Sq);
                     const f32 len2 = Sqrt(len2Sq);
-                    if(
-                        Abs(Dot(row0.xyz, row1.xyz)) <= 1.0e-4f * len0 * len1
-                        && Abs(Dot(row0.xyz, row2.xyz)) <= 1.0e-4f * len0 * len2
-                        && Abs(Dot(row1.xyz, row2.xyz)) <= 1.0e-4f * len1 * len2
-                    )
+                    if(Abs(Dot(row0.xyz, row1.xyz)) <= 1.0e-4f * len0 * len1 && Abs(Dot(row0.xyz, row2.xyz)) <= 1.0e-4f * len0 * len2 && Abs(Dot(row1.xyz, row2.xyz)) <= 1.0e-4f * len1 * len2)
                         inverseNorm = Max(len0, Max(len1, len2));
                     const VectorSingle outside = Max(Max(meshRootMin - origin, origin - meshRootMax), VectorSingle(0.0f));
                     const f32 conservativeDistance = Length(outside.xyz) / inverseNorm;
@@ -438,12 +427,18 @@ class LightSpaceViewPipeline{
                         faceMask = 0x3fu;
                     }
                     else{
-                        if(!(f0Behind || f0L || f0R || f0D || f0U)) faceMask |= 1u;
-                        if(!(f1Behind || f1L || f1R || f1D || f1U)) faceMask |= 2u;
-                        if(!(f2Behind || f2L || f2R || f2D || f2U)) faceMask |= 4u;
-                        if(!(f3Behind || f3L || f3R || f3D || f3U)) faceMask |= 8u;
-                        if(!(f4Behind || f4L || f4R || f4D || f4U)) faceMask |= 16u;
-                        if(!(f5Behind || f5L || f5R || f5D || f5U)) faceMask |= 32u;
+                        if(!(f0Behind || f0L || f0R || f0D || f0U))
+                            faceMask |= 1u;
+                        if(!(f1Behind || f1L || f1R || f1D || f1U))
+                            faceMask |= 2u;
+                        if(!(f2Behind || f2L || f2R || f2D || f2U))
+                            faceMask |= 4u;
+                        if(!(f3Behind || f3L || f3R || f3D || f3U))
+                            faceMask |= 8u;
+                        if(!(f4Behind || f4L || f4R || f4D || f4U))
+                            faceMask |= 16u;
+                        if(!(f5Behind || f5L || f5R || f5D || f5U))
+                            faceMask |= 32u;
                     }
                     if(faceMask != 0u){
                         const u32 distBits = AsUInt(conservativeDistance);

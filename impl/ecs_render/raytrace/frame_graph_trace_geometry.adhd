@@ -19,10 +19,7 @@ class FrameGraphSoftwareBvhBuildStateInputs{
         this.softwareTraceResourcesPrepared = false;
     }
 
-    public FrameGraphSoftwareBvhBuildStateInputs(
-        const RayTracingShadowPreparationResourceSnapshot inRayTracingShadowResources,
-        const b8 inSoftwareTraceResourcesPrepared
-    ){
+    public FrameGraphSoftwareBvhBuildStateInputs(const RayTracingShadowPreparationResourceSnapshot inRayTracingShadowResources, const b8 inSoftwareTraceResourcesPrepared){
         this.rayTracingShadowResources = inRayTracingShadowResources;
         this.softwareTraceResourcesPrepared = inSoftwareTraceResourcesPrepared;
     }

@@ -40,9 +40,7 @@ b8 SourceEmitter::tryEmitSimdRegisterCall(MString& out, const MStringView callee
 }
 
 b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
-    const BuiltinFunctionInfo* scopedFn = (expr.isBuiltinCall && expr.lhs && expr.lhs->kind == ExprKind::ScopeAccess && expr.lhs->scopeChain.size() == 2u)
-        ? FindBuiltinScopedFunction(expr.lhs->scopeChain[0], expr.lhs->scopeChain[1])
-        : nullptr;
+    const BuiltinFunctionInfo* scopedFn = (expr.isBuiltinCall && expr.lhs && expr.lhs->kind == ExprKind::ScopeAccess && expr.lhs->scopeChain.size() == 2u) ? FindBuiltinScopedFunction(expr.lhs->scopeChain[0], expr.lhs->scopeChain[1]) : nullptr;
     if(expr.isBuiltinCall && expr.lhs && (expr.lhs->kind == ExprKind::Identifier || scopedFn != nullptr)){
         const MStringView callee = (expr.lhs->kind == ExprKind::Identifier) ? expr.lhs->text : scopedFn->adhdName;
         if(m_emitter.m_inGpuCpuRunner){
@@ -196,9 +194,7 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
                 const SourceEmitter::CpuAtomicOp::Enum atomicOp = SourceEmitter::TryClassifyCpuAtomicOp(callee);
                 if(atomicOp != SourceEmitter::CpuAtomicOp::None){
                     const b8 isCas = (atomicOp == SourceEmitter::CpuAtomicOp::CompareExchange && expr.arguments.size() == 4u && expr.arguments[2] && expr.arguments[3]);
-                    const Expr* origOutExpr = isCas
-                        ? expr.arguments[3]
-                        : ((expr.arguments.size() == 3u && expr.arguments[2]) ? expr.arguments[2] : nullptr);
+                    const Expr* origOutExpr = isCas ? expr.arguments[3] : ((expr.arguments.size() == 3u && expr.arguments[2]) ? expr.arguments[2] : nullptr);
                     out.append("([](auto& __adhd_dest");
                     if(isCas)
                         out.append(", const auto __adhd_cmp, const auto __adhd_val");
@@ -207,17 +203,7 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
                     if(origOutExpr)
                         out.append(", auto& __adhd_orig");
                     out.append(")noexcept -> void { using __AdhdAtomT = ::RemoveReference_T<decltype(__adhd_dest)>; __AdhdAtomT __adhd_prev{}; ");
-                    SourceEmitter::EmitCpuAtomicBody(
-                        out,
-                        atomicOp,
-                        "__adhd_dest",
-                        "__AdhdAtomT",
-                        "__adhd_val",
-                        isCas ? MStringView("__adhd_cmp") : MStringView{},
-                        "__adhd_IsParallel",
-                        true,
-                        "__adhd_prev"
-                    );
+                    SourceEmitter::EmitCpuAtomicBody(out, atomicOp, "__adhd_dest", "__AdhdAtomT", "__adhd_val", isCas ? MStringView("__adhd_cmp") : MStringView{}, "__adhd_IsParallel", true, "__adhd_prev");
                     out.append(origOutExpr ? " __adhd_orig = __adhd_prev; }(" : " (void)__adhd_prev; }(");
                     m_emitter.emitExpr(out, *expr.arguments[0]);
                     out.append(", ");
@@ -285,9 +271,7 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
             if(TryGetStorageOrRegSimdInfo(vecType, simdInfo) && !simdInfo.isMatrix){
                 const b8 isDouble = simdInfo.isDouble;
                 const b8 isInt = simdInfo.isInt;
-                const u32 effLanes = SymbolTable::IsSimdRegisterVectorType(vecType)
-                    ? SimdMathOperandLanes(*expr.arguments[0])
-                    : simdInfo.lanes;
+                const u32 effLanes = SymbolTable::IsSimdRegisterVectorType(vecType) ? SimdMathOperandLanes(*expr.arguments[0]) : simdInfo.lanes;
                 const u8 activeMask = laneMask(effLanes);
                 const MStringView maskConst = SimdComponentMaskConstant(activeMask, isDouble);
                 out.append("(static_cast<::b8>((");
@@ -440,8 +424,7 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
             return true;
         }
         if(const BuiltinFunctionInfo* fnInfo = FindBuiltinFunction(callee)){
-            if(fnInfo->numeric.kind == SlangBuiltinCallKind::LaneVectorPass && expr.resolvedSimdType.empty()
-                && expr.resolvedScalarType == BuiltinTypeSemantics::Float16ScalarTypeName()){
+            if(fnInfo->numeric.kind == SlangBuiltinCallKind::LaneVectorPass && expr.resolvedSimdType.empty() && expr.resolvedScalarType == BuiltinTypeSemantics::Float16ScalarTypeName()){
                 out.append("::Float16(").append(fnInfo->cppExportName).append("<::f32>(");
                 for(usize i = 0u; i < expr.arguments.size(); ++i){
                     if(i > 0u)

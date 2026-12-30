@@ -26,52 +26,20 @@ namespace Tests::FontAtlasCases{
 
 
 [[nodiscard]] inline b8 VerifyFontAtlasAllocationUnwindContracts(){
-    static_assert(!noexcept(Impl::ValidateFontAtlasGroupGuardedOverlap(
-        DeclVal<const Span<const Impl::FontAtlasGlyph>&>(),
-        0u,
-        0u,
-        0u,
-        0u,
-        0u
-    )));
-    static_assert(!noexcept(Impl::DeserializeFontAtlasBinaryInto(
-        DeclVal<const Span<const u8>&>(),
-        DeclVal<Impl::FontAtlasPayload&>()
-    )));
-    static_assert(!noexcept(Impl::SerializeFontAtlasPayloadValidatedInto(
-        DeclVal<const Impl::FontAtlasPayload&>(),
-        DeclVal<Vector<u8, ArenaBase>&>()
-    )));
-    static_assert(!noexcept(Impl::CopyFontAtlasPositioningTables(
-        DeclVal<ArenaBase&>(),
-        DeclVal<const Span<const u8>&>(),
-        0u,
-        0u
-    )));
+    static_assert(!noexcept(Impl::ValidateFontAtlasGroupGuardedOverlap(DeclVal<const Span<const Impl::FontAtlasGlyph>&>(), 0u, 0u, 0u, 0u, 0u)));
+    static_assert(!noexcept(Impl::DeserializeFontAtlasBinaryInto(DeclVal<const Span<const u8>&>(), DeclVal<Impl::FontAtlasPayload&>())));
+    static_assert(!noexcept(Impl::SerializeFontAtlasPayloadValidatedInto(DeclVal<const Impl::FontAtlasPayload&>(), DeclVal<Vector<u8, ArenaBase>&>())));
+    static_assert(!noexcept(Impl::CopyFontAtlasPositioningTables(DeclVal<ArenaBase&>(), DeclVal<const Span<const u8>&>(), 0u, 0u)));
     static_assert(!noexcept(DeclVal<Impl::FontAtlas&>().loadBinary(DeclVal<const Span<const u8>&>())));
     static_assert(!noexcept(DeclVal<const Impl::FontAtlas&>().validatePayload()));
     static_assert(!noexcept(DeclVal<Impl::FontAtlas&>().setPayload(DeclVal<const Impl::FontAtlasPayload&>())));
-    static_assert(!noexcept(Impl::SerializeFontAtlasAsset(
-        DeclVal<const Impl::FontAtlas&>(),
-        DeclVal<Vector<u8, ArenaBase>&>()
-    )));
-    static_assert(!noexcept(Impl::BuildFontAtlasAsset(
-        DeclVal<ArenaBase&>(),
-        DeclVal<const Impl::FontAtlasCookEntry&>()
-    )));
-    static_assert(!noexcept(DeclVal<const Impl::FontAtlasAssetCodec&>().serialize(
-        DeclVal<const Core::Assets::IAsset&>(),
-        DeclVal<Core::Assets::AssetBytes&>()
-    )));
+    static_assert(!noexcept(Impl::SerializeFontAtlasAsset(DeclVal<const Impl::FontAtlas&>(), DeclVal<Vector<u8, ArenaBase>&>())));
+    static_assert(!noexcept(Impl::BuildFontAtlasAsset(DeclVal<ArenaBase&>(), DeclVal<const Impl::FontAtlasCookEntry&>())));
+    static_assert(!noexcept(DeclVal<const Impl::FontAtlasAssetCodec&>().serialize(DeclVal<const Core::Assets::IAsset&>(), DeclVal<Core::Assets::AssetBytes&>())));
     return true;
 }
 
-[[nodiscard]] inline b8 VerifyFontAtlasOomUnwindPreservesExistingAtlas(
-    const Impl::FontAtlasPayload& baselinePayload,
-    const Span<const u8> replacementBinary,
-    const Span<const u8> fontBytes,
-    const u32 sourceGlyphCount
-){
+[[nodiscard]] inline b8 VerifyFontAtlasOomUnwindPreservesExistingAtlas(const Impl::FontAtlasPayload& baselinePayload, const Span<const u8> replacementBinary, const Span<const u8> fontBytes, const u32 sourceGlyphCount){
     if(!VerifyFontAtlasAllocationUnwindContracts())
         return false;
 
@@ -100,23 +68,21 @@ namespace Tests::FontAtlasCases{
         arena.disarm();
 
         if(threw){
-            if(!hit || loaded
+            if(
+                !hit
+                || loaded
                 || atlas.payload().ascenderUnits != expectedAscenderUnits
                 || atlas.payload().glyphs.size() != expectedGlyphCount
                 || atlas.payload().groups.size() != expectedGroupCount
-                || atlas.payload().positioningTables.size() != expectedTableCount)
-            {
-                ADD_FAILURE() << "loadBinary OOM clobbered state at failAt=" << failAt
-                    << " hit=" << hit << " loaded=" << loaded
-                    << " ascender=" << atlas.payload().ascenderUnits
-                    << " glyphs=" << atlas.payload().glyphs.size();
+                || atlas.payload().positioningTables.size() != expectedTableCount
+            ){
+                ADD_FAILURE() << "loadBinary OOM clobbered state at failAt=" << failAt << " hit=" << hit << " loaded=" << loaded << " ascender=" << atlas.payload().ascenderUnits << " glyphs=" << atlas.payload().glyphs.size();
                 return false;
             }
             continue;
         }
         if(!loaded || !atlas.validatePayload()){
-            ADD_FAILURE() << "loadBinary completion failed at failAt=" << failAt
-                << " loaded=" << loaded;
+            ADD_FAILURE() << "loadBinary completion failed at failAt=" << failAt << " loaded=" << loaded;
             return false;
         }
         completedLoad = true;

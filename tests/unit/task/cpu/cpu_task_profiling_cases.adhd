@@ -19,15 +19,11 @@ void VerifyCpuTaskProfilingTests_ReadyAndExecutionEventsRetainTheirOwnFramesAndL
     scheduler.setProfiling(true, 7u);
     CpuTaskOptions labeledOptions = CpuTaskOptions();
     labeledOptions.profileLabel = taskLabel;
-    const auto taskAdmission = SubmitCpuTaskForTest(scope, lambda[]() -> void{
-        SleepMS(s_ProfilingPollIntervalMS);
-    }, labeledOptions);
+    const auto taskAdmission = SubmitCpuTaskForTest(scope, lambda[]() -> void{ SleepMS(s_ProfilingPollIntervalMS); }, labeledOptions);
     ASSERT_TRUE(taskAdmission.has_value());
     const CpuTaskHandle task = taskAdmission.value();
     ASSERT_TRUE(task.valid());
-    const auto cpuTaskAdmission = SubmitCpuTaskForTest(scope, lambda[]() -> void{
-        SleepMS(s_ProfilingPollIntervalMS);
-    });
+    const auto cpuTaskAdmission = SubmitCpuTaskForTest(scope, lambda[]() -> void{ SleepMS(s_ProfilingPollIntervalMS); });
     ASSERT_TRUE(cpuTaskAdmission.has_value());
     ASSERT_TRUE(cpuTaskAdmission.value().valid());
     SleepMS(s_ProfilingPollIntervalMS);
@@ -290,9 +286,7 @@ void VerifyCpuTaskProfilingTests_EmptyCompletedAndCanceledScopeJoinsRetainTheirP
     const CpuTaskHandle task = taskAdmission.value();
     ASSERT_TRUE(task.valid());
     scheduler.wait(task);
-    const auto cpuTaskAdmission = SubmitCpuTaskForTest(canceled, lambda[mut canceledCallbacks]() -> void{
-        ++canceledCallbacks;
-    });
+    const auto cpuTaskAdmission = SubmitCpuTaskForTest(canceled, lambda[mut canceledCallbacks]() -> void{ ++canceledCallbacks; });
     ASSERT_TRUE(cpuTaskAdmission.has_value());
     ASSERT_TRUE(cpuTaskAdmission.value().valid());
     canceled.cancel();

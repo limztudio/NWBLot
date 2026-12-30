@@ -57,8 +57,7 @@ VectorSingle NwbLightSpaceWorldPosition(const NwbMeshInstanceData transform, con
 b8 NwbLightSpaceEventBefore(const NwbLightSpaceEvent candidate, const NwbLightSpaceEvent current){
     const u32 candInst = candidate.instanceAndFacing & s_ShaderLightSpaceEventInstanceMask;
     const u32 curInst = current.instanceAndFacing & s_ShaderLightSpaceEventInstanceMask;
-    return candInst < curInst
-        || (candInst == curInst && (candidate.depth > current.depth || (candidate.depth == current.depth && candidate.primitive < current.primitive)));
+    return candInst < curInst || (candInst == curInst && (candidate.depth > current.depth || (candidate.depth == current.depth && candidate.primitive < current.primitive)));
 }
 
 void NwbLightSpaceSortEvents(mut GpuBuffer<u32> events, const LightSpaceViewGpu view, const u32x2u pixel, const u32 count){

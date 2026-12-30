@@ -50,8 +50,7 @@ class SrgbClearEdgeTask{
             return false;
         for(u32 index = 0u; index < 4u; ++index){
             const Array<f32, 4u> rgba = TextureSrgbClearEdgeColor(index);
-            commands.clearTextureRectFloat(this.destination.deref(), TextureSubresourceSet(0u, 1u, 0u, 1u),
-                Rect(cast<i32>(index + 1u), cast<i32>(index + 2u), 1, 3), Color(rgba[0u], rgba[1u], rgba[2u], rgba[3u]));
+            commands.clearTextureRectFloat(this.destination.deref(), TextureSubresourceSet(0u, 1u, 0u, 1u), Rect(cast<i32>(index + 1u), cast<i32>(index + 2u), 1, 3), Color(rgba[0u], rgba[1u], rgba[2u], rgba[3u]));
         }
         return !commands.commandRecordingFailed();
     }
@@ -120,8 +119,7 @@ u8 ExpectedSRGBClearByte(const f32 value, const b8 srgb){
 
 Expected<GpuTaskId> DeclareSrgbClearEdges(mut GpuTaskGraph graph, const TextureHandle destination, const StagingTextureHandle staging){
     GpuGraphResourceDesc textureDesc;
-    textureDesc.setIdentity(s_SmokeNameTestsSmokeTextureSrgbEdges).setMarkerLabel("sRGB clear edge texture")
-        .setType(GpuGraphResourceType::Texture).setInitialState(ResourceStates::Unknown);
+    textureDesc.setIdentity(s_SmokeNameTestsSmokeTextureSrgbEdges).setMarkerLabel("sRGB clear edge texture").setType(GpuGraphResourceType::Texture).setInitialState(ResourceStates::Unknown);
     const auto texture = graph.importTexture(destination, textureDesc);
     GpuGraphResourceDesc stagingDesc;
     stagingDesc.setIdentity(Name(s_TextureSrgbClearReadbackResourcePath)).setMarkerLabel("sRGB clear edge staging writes").setType(GpuGraphResourceType::HazardDomain);
@@ -193,15 +191,7 @@ b8 VerifyTextureSrgbClearPixels(const u32 formatCode, const b8 swapRb, const Spa
                 const usize byteOffset = cast<usize>(y) * rowPitch + cast<usize>(x) * cast<usize>(s_TextureSrgbClearEdgeBytesPerPixel) + cast<usize>(channel);
                 const u8 actual = bytes[byteOffset];
                 if(actual != expected[channel]){
-                    error(
-                        "TextureSmokeProject: sRGB bounded clear changed format {} pixel ({}, {}) channel {}: {} != {}"
-                        , formatCode
-                        , x
-                        , y
-                        , channel
-                        , actual
-                        , expected[channel]
-                    );
+                    error("TextureSmokeProject: sRGB bounded clear changed format {} pixel ({}, {}) channel {}: {} != {}", formatCode, x, y, channel, actual, expected[channel]);
                     return false;
                 }
             }

@@ -192,13 +192,7 @@ u64 HashMaterialTypedBytesFast(const Span<u8> bytes){
     return hash;
 }
 
-Expected<MaterialTypedByteRange> FindOrAppendMaterialConstantTypedByteRange(
-    const Name materialName,
-    const u64 typedLayoutHash,
-    const Span<u8> bytes,
-    mut Vector<u8> upload,
-    mut MaterialTypedConstantRangeMap ranges
-){
+Expected<MaterialTypedByteRange> FindOrAppendMaterialConstantTypedByteRange(const Name materialName, const u64 typedLayoutHash, const Span<u8> bytes, mut Vector<u8> upload, mut MaterialTypedConstantRangeMap ranges){
     MaterialTypedByteRangeKey key;
     key.materialName = materialName;
     key.typedLayoutHash = typedLayoutHash;

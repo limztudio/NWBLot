@@ -22,13 +22,7 @@ NWB_ASSETS_BEGIN
 class ReservedAssetRefParser{
 public:
     template<typename AssetT, typename PathArenaT>
-    [[nodiscard]] static Expected<AssetRef<AssetT>> ParseText(
-        const ::Path<PathArenaT>& nwbFilePath,
-        const AStringView diagnosticPrefix,
-        const AStringView fieldLabel,
-        const AStringView text,
-        Alloc::ScratchArena& scratchArena
-    ){
+    [[nodiscard]] static Expected<AssetRef<AssetT>> ParseText(const ::Path<PathArenaT>& nwbFilePath, const AStringView diagnosticPrefix, const AStringView fieldLabel, const AStringView text, Alloc::ScratchArena& scratchArena){
         if(TrimView(text).empty() || text != TrimView(text)){
             NWB_LOGGER_ERROR(FOUNDATION_TEXT("{} '{}': '{}' entry '{}' must be a non-empty trimmed virtual path"), ConvertString(diagnosticPrefix), PathToString<tchar>(nwbFilePath), ConvertString(fieldLabel), ConvertString(text));
             return MakeUnexpected(Failure{});
@@ -69,10 +63,7 @@ public:
     }
 
     template<typename AssetT, typename MetadataValue, typename PathArenaT>
-    [[nodiscard]] static Expected<AssetRef<AssetT>> ParseValue(
-        const ::Path<PathArenaT>& nwbFilePath, const AStringView diagnosticPrefix,
-        const AStringView fieldLabel, const MetadataValue& value, const AStringView nonStringErrorText
-    ){
+    [[nodiscard]] static Expected<AssetRef<AssetT>> ParseValue(const ::Path<PathArenaT>& nwbFilePath, const AStringView diagnosticPrefix, const AStringView fieldLabel, const MetadataValue& value, const AStringView nonStringErrorText){
         Alloc::ScratchArena scratchArena;
         return ParseValue<AssetT>(nwbFilePath, diagnosticPrefix, fieldLabel, value, nonStringErrorText, scratchArena);
     }

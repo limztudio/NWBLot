@@ -23,7 +23,10 @@ namespace Pipeline{
 class BuiltAssetReader final : NoCopy{
 public:
     explicit BuiltAssetReader(AssetCookWorkspace& workspace)
-        : m_workspace(workspace), m_source(workspace.arena), m_builtEntries(workspace.arena){}
+        : m_workspace(workspace)
+        , m_source(workspace.arena)
+        , m_builtEntries(workspace.arena)
+    {}
 
 
 public:

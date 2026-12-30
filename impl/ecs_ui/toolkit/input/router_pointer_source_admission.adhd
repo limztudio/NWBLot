@@ -13,13 +13,7 @@ class RouterPointerSourceAdmission{
         pointerSources.eraseAt(index);
     }
 
-    public void finishRelease(
-        const usize heldIndex,
-        const b8 primaryDown,
-        const b8 secondaryDown,
-        mut PointerSourceTable pointerSources,
-        mut InputSource inOutActivePointerSource
-    )const{
+    public void finishRelease(const usize heldIndex, const b8 primaryDown, const b8 secondaryDown, mut PointerSourceTable pointerSources, mut InputSource inOutActivePointerSource)const{
         this.eraseSource(heldIndex, pointerSources);
         if(!primaryDown && !secondaryDown)
             inOutActivePointerSource = InputSource();
@@ -61,20 +55,7 @@ class RouterPointerSourceAdmission{
                 outHit = targets[hitIndex.value()];
             hitResolved = true;
         }
-        ObserveRouterPointer(
-            targets,
-            lookup,
-            popups,
-            event,
-            outHasHit,
-            outHit,
-            inOutPointer,
-            inOutPointerKnown,
-            inOutHoverPointerSource,
-            inOutHoverIdentity,
-            inOutHover,
-            outAdvanceHoverActivity
-        );
+        ObserveRouterPointer(targets, lookup, popups, event, outHasHit, outHit, inOutPointer, inOutPointerKnown, inOutHoverPointerSource, inOutHoverIdentity, inOutHover, outAdvanceHoverActivity);
         PointerIntent intent = PointerIntent::Activate;
         if(event.type == InputEventType::SecondaryDown || event.type == InputEventType::SecondaryUp)
             intent = PointerIntent::ContextMenu;

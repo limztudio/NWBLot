@@ -28,12 +28,7 @@ Expected<GpuGraphResourceId> GpuResVersionAddBuffer(mut GpuTaskGraph graph, cons
     return AddResourceMetadata(graph, GpuGraphResourceType::Buffer, identity, "Resource Version Buffer");
 }
 
-Expected<GpuGraphResourceVersionId> GpuResVersionAddVersionRange(
-    mut GpuTaskGraph graph,
-    const GpuGraphResourceId resource,
-    const GpuGraphResourceVersionOriginEnum origin,
-    const GpuTaskResourceRange range
-){
+Expected<GpuGraphResourceVersionId> GpuResVersionAddVersionRange(mut GpuTaskGraph graph, const GpuGraphResourceId resource, const GpuGraphResourceVersionOriginEnum origin, const GpuTaskResourceRange range){
     GpuGraphResourceVersionDesc desc = GpuGraphResourceVersionDesc();
     desc.setResource(resource);
     desc.setRange(range);
@@ -41,20 +36,11 @@ Expected<GpuGraphResourceVersionId> GpuResVersionAddVersionRange(
     return graph.declareResourceVersion(desc);
 }
 
-Expected<GpuGraphResourceVersionId> GpuResVersionAddVersion(
-    mut GpuTaskGraph graph,
-    const GpuGraphResourceId resource,
-    const GpuGraphResourceVersionOriginEnum origin
-){
+Expected<GpuGraphResourceVersionId> GpuResVersionAddVersion(mut GpuTaskGraph graph, const GpuGraphResourceId resource, const GpuGraphResourceVersionOriginEnum origin){
     return GpuResVersionAddVersionRange(graph, resource, origin, GpuResVersionBufferRange(0u, 64u));
 }
 
-GpuTaskResourceUse GpuResVersionResourceUse(
-    const GpuGraphResourceId resource,
-    const GpuTaskResourceRange range,
-    const ResourceStatesMask state,
-    const GpuTaskResourceAccessEnum access
-){
+GpuTaskResourceUse GpuResVersionResourceUse(const GpuGraphResourceId resource, const GpuTaskResourceRange range, const ResourceStatesMask state, const GpuTaskResourceAccessEnum access){
     GpuTaskResourceUse use = GpuTaskResourceUse();
     use.resource = resource;
     use.range = range;
@@ -70,11 +56,7 @@ GpuTaskResourceVersionUse GpuResVersionUse(const GpuGraphResourceVersionId versi
     return use;
 }
 
-GpuResVersionUses GpuResVersionMakeProducerUsesRange(
-    const GpuGraphResourceId resource,
-    const GpuGraphResourceVersionId version,
-    const GpuTaskResourceRange range
-){
+GpuResVersionUses GpuResVersionMakeProducerUsesRange(const GpuGraphResourceId resource, const GpuGraphResourceVersionId version, const GpuTaskResourceRange range){
     GpuResVersionUses out = GpuResVersionUses();
     out.resourceUse = GpuResVersionResourceUse(resource, range, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Write);
     out.versionUse = GpuResVersionUse(version, GpuTaskResourceVersionRole::Produce);
@@ -85,11 +67,7 @@ GpuResVersionUses GpuResVersionMakeProducerUses(const GpuGraphResourceId resourc
     return GpuResVersionMakeProducerUsesRange(resource, version, GpuResVersionBufferRange(0u, 64u));
 }
 
-GpuResVersionUses GpuResVersionMakeConsumerUsesRange(
-    const GpuGraphResourceId resource,
-    const GpuGraphResourceVersionId version,
-    const GpuTaskResourceRange range
-){
+GpuResVersionUses GpuResVersionMakeConsumerUsesRange(const GpuGraphResourceId resource, const GpuGraphResourceVersionId version, const GpuTaskResourceRange range){
     GpuResVersionUses out = GpuResVersionUses();
     out.resourceUse = GpuResVersionResourceUse(resource, range, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read);
     out.versionUse = GpuResVersionUse(version, GpuTaskResourceVersionRole::Consume);
@@ -100,13 +78,7 @@ GpuResVersionUses GpuResVersionMakeConsumerUses(const GpuGraphResourceId resourc
     return GpuResVersionMakeConsumerUsesRange(resource, version, GpuResVersionBufferRange(0u, 64u));
 }
 
-b8 GpuResVersionCompile(
-    mut GpuTaskGraphAnalysis analysis,
-    mut GpuTaskGraphQueueAssignments assignments,
-    mut GpuCompiledGraph compiledGraph,
-    mut TestScratchArena scratch,
-    const GpuTaskGraph graph
-){
+b8 GpuResVersionCompile(mut GpuTaskGraphAnalysis analysis, mut GpuTaskGraphQueueAssignments assignments, mut GpuCompiledGraph compiledGraph, mut TestScratchArena scratch, const GpuTaskGraph graph){
     Array<GpuPhysicalQueueInfo, 1> queues = Array<GpuPhysicalQueueInfo, 1>();
     queues[0u] = GraphicsQueue();
     return Compile(analysis, assignments, compiledGraph, scratch, graph, MakeTopology(queues));
@@ -124,14 +96,7 @@ void GpuResVersionExpectClosedCycle(const GpuTaskGraphAnalysis analysis){
     }
 }
 
-b8 GpuResVersionHasEdge(
-    const GpuTaskGraphAnalysis analysis,
-    const GpuTaskId producer,
-    const GpuTaskId consumer,
-    const GpuGraphResourceId resource,
-    const GpuGraphResourceVersionId version,
-    const GpuTaskHazardTypeEnum hazard
-){
+b8 GpuResVersionHasEdge(const GpuTaskGraphAnalysis analysis, const GpuTaskId producer, const GpuTaskId consumer, const GpuGraphResourceId resource, const GpuGraphResourceVersionId version, const GpuTaskHazardTypeEnum hazard){
     const Span<GpuTaskDependencyEdge> edges = analysis.inferredEdges();
     for(const GpuTaskDependencyEdge edge : edges){
         if(edge.producer == producer && edge.consumer == consumer && edge.resource == resource && edge.resourceVersion == version && edge.hazard == hazard)
@@ -188,16 +153,7 @@ void GpuResVersionExpectInvalidBoundUse(
     resourceUses[0u] = GpuResVersionResourceUse(resource, physicalRange, state, access);
     Array<GpuTaskResourceVersionUse, 1> versionUses = Array<GpuTaskResourceVersionUse, 1>();
     versionUses[0u] = GpuResVersionUse(version, role);
-    const Expected<GpuTaskId> taskResult = AddTask(
-        identity,
-        "Resource Version Task",
-        Span<GpuTaskId>(),
-        resourceUses,
-        Span<GpuTaskResourceSetUse>(),
-        versionUses,
-        Span<GpuExternalCompletionId>(),
-        graph
-    );
+    const Expected<GpuTaskId> taskResult = AddTask(identity, "Resource Version Task", Span<GpuTaskId>(), resourceUses, Span<GpuTaskResourceSetUse>(), versionUses, Span<GpuExternalCompletionId>(), graph);
     ASSERT_TRUE(taskResult.has_value());
     const GpuTaskId task = taskResult.value();
     ASSERT_TRUE(resource.valid());

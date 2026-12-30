@@ -51,25 +51,14 @@ i32x2u NwbShadowUpsampleTileTap(const u32 index, const i32x2u tileExtent, const 
     return i32x2u(Clamp(minGroupBase.x + tileOffX, 0, maxHw), Clamp(minGroupBase.y + tileOffY, 0, maxHh));
 }
 
-void NwbShadowUpsampleStoreLit(
-    mut GpuRWTexture2DArray<f32x4> visibilityStorage,
-    const u32x2u pixel,
-    const u32 slot,
-    const u32 fold
-){
+void NwbShadowUpsampleStoreLit(mut GpuRWTexture2DArray<f32x4> visibilityStorage, const u32x2u pixel, const u32 slot, const u32 fold){
 #if NWB_SHADOW_RESOLVE_CHANNELS == 3
     if(fold == 0u)
 #endif
         visibilityStorage.storeUniform(u32x3u(pixel.x, pixel.y, slot), f32x4(1.0f, 1.0f, 1.0f, 1.0f));
 }
 
-void NwbShadowUpsampleStore(
-    mut GpuRWTexture2DArray<f32x4> visibilityStorage,
-    const u32x2u pixel,
-    const u32 slot,
-    const u32 fold,
-    const VectorSingle result
-){
+void NwbShadowUpsampleStore(mut GpuRWTexture2DArray<f32x4> visibilityStorage, const u32x2u pixel, const u32 slot, const u32 fold, const VectorSingle result){
 #if NWB_SHADOW_RESOLVE_CHANNELS == 3
     if(fold == 0u){
         visibilityStorage.storeUniform(u32x3u(pixel.x, pixel.y, slot), NwbShadowResolveStore(result));
@@ -77,12 +66,7 @@ void NwbShadowUpsampleStore(
     else{
         const VectorSingle priorSample = VectorSingle(visibilityStorage.loadUniform(u32x3u(pixel.x, pixel.y, slot)));
         const VectorHalf prior = VectorHalf(cast<f16>(priorSample.x), cast<f16>(priorSample.y), cast<f16>(priorSample.z), 0.0h);
-        visibilityStorage.storeUniform(u32x3u(pixel.x, pixel.y, slot), f32x4(
-            cast<f32>(prior.x) * result.x,
-            cast<f32>(prior.y) * result.y,
-            cast<f32>(prior.z) * result.z,
-            1.0f
-        ));
+        visibilityStorage.storeUniform(u32x3u(pixel.x, pixel.y, slot), f32x4(cast<f32>(prior.x) * result.x, cast<f32>(prior.y) * result.y, cast<f32>(prior.z) * result.z, 1.0f));
     }
 #else
     visibilityStorage.storeUniform(u32x3u(pixel.x, pixel.y, slot), NwbShadowResolveStore(result));
@@ -101,16 +85,7 @@ b8 NwbShadowUpsampleHasForeground(const b8 localForeground, const u32 lane, cons
     return g_NwbShadowUpsampleAnyForeground != 0u;
 }
 
-void NwbShadowUpsampleLoadTileGeometry(
-    const GpuTexture2D<f32x4> geometry,
-    const u32 lane,
-    const u32 threadCount,
-    const u32 tileTexels,
-    const i32x2u tileExtent,
-    const i32x2u minGroupBase,
-    const i32 maxHw,
-    const i32 maxHh
-){
+void NwbShadowUpsampleLoadTileGeometry(const GpuTexture2D<f32x4> geometry, const u32 lane, const u32 threadCount, const u32 tileTexels, const i32x2u tileExtent, const i32x2u minGroupBase, const i32 maxHw, const i32 maxHh){
     for(u32 index = lane; index < tileTexels; index += threadCount){
         const i32x2u tap = NwbShadowUpsampleTileTap(index, tileExtent, minGroupBase, maxHw, maxHh);
         const VectorHalf tapGeom = NwbShadowResolveGeomAtHalf(geometry, tap);
@@ -289,12 +264,7 @@ void NwbShadowUpsampleLoadCombinedSlot(
         return;
     }
     if(singleWaveTile){
-        resolvedAnchor = VectorHalf(
-            cast<f16>(WaveReadLaneFirst(cast<f32>(vis0.x))),
-            cast<f16>(WaveReadLaneFirst(cast<f32>(vis0.y))),
-            cast<f16>(WaveReadLaneFirst(cast<f32>(vis0.z))),
-            cast<f16>(WaveReadLaneFirst(cast<f32>(vis0.w)))
-        );
+        resolvedAnchor = VectorHalf(cast<f16>(WaveReadLaneFirst(cast<f32>(vis0.x))), cast<f16>(WaveReadLaneFirst(cast<f32>(vis0.y))), cast<f16>(WaveReadLaneFirst(cast<f32>(vis0.z))), cast<f16>(WaveReadLaneFirst(cast<f32>(vis0.w))));
         nonUniform = WaveActiveAnyTrue(lane < s_ShadowUpsampleMaxTileTexels && Any(vis0 != resolvedAnchor));
     }
     else{
@@ -348,12 +318,7 @@ void NwbShadowUpsampleLoadCombinedSlot(
         return;
     }
     if(singleWaveTile){
-        resolvedAnchor = VectorHalf(
-            cast<f16>(WaveReadLaneFirst(cast<f32>(vis0.x))),
-            cast<f16>(WaveReadLaneFirst(cast<f32>(vis0.y))),
-            cast<f16>(WaveReadLaneFirst(cast<f32>(vis0.z))),
-            cast<f16>(WaveReadLaneFirst(cast<f32>(vis0.w)))
-        );
+        resolvedAnchor = VectorHalf(cast<f16>(WaveReadLaneFirst(cast<f32>(vis0.x))), cast<f16>(WaveReadLaneFirst(cast<f32>(vis0.y))), cast<f16>(WaveReadLaneFirst(cast<f32>(vis0.z))), cast<f16>(WaveReadLaneFirst(cast<f32>(vis0.w))));
         const b8 localNonUniform = (lane < tileTexels && Any(vis0 != resolvedAnchor)) || (hasTap1 && Any(vis1 != resolvedAnchor));
         nonUniform = WaveActiveAnyTrue(localNonUniform);
     }
@@ -474,12 +439,7 @@ void NwbShadowGuidedUpsampleRun(
         [loop] for(u32 s = 0u; s < batchSlots; ++s){
             VectorHalf slotAnchor = VectorHalf(1.0h);
             b8 slotNonUniform = false;
-            NwbShadowUpsampleLoadCombinedSlot(
-                inputColor, slotBase + s, s * s_ShadowUpsampleMaxTileTexels,
-                tileExtent, minGroupBase, maxHw, maxHh, tileTexels,
-                lane, threadCount, singleWaveTile,
-                slotAnchor, slotNonUniform
-            );
+            NwbShadowUpsampleLoadCombinedSlot(inputColor, slotBase + s, s * s_ShadowUpsampleMaxTileTexels, tileExtent, minGroupBase, maxHw, maxHh, tileTexels, lane, threadCount, singleWaveTile, slotAnchor, slotNonUniform);
             const f16x4 packedAnchor = f16x4(slotAnchor.x, slotAnchor.y, slotAnchor.z, slotAnchor.w);
             if(s == 0u)
                 slotAnchor0 = packedAnchor;
@@ -752,22 +712,12 @@ void NwbShadowGuidedUpsampleRun(
 
         VectorHalf resolvedAnchor0 = VectorHalf(1.0h);
         b8 nonUniform0 = false;
-        NwbShadowUpsampleLoadCombinedSlot(
-            inputColor, slot0, 0u,
-            tileExtent, minGroupBase, maxHw, maxHh, tileTexels,
-            lane, threadCount, singleWaveTile,
-            resolvedAnchor0, nonUniform0
-        );
+        NwbShadowUpsampleLoadCombinedSlot(inputColor, slot0, 0u, tileExtent, minGroupBase, maxHw, maxHh, tileTexels, lane, threadCount, singleWaveTile, resolvedAnchor0, nonUniform0);
 
         VectorHalf resolvedAnchor1 = VectorHalf(1.0h);
         b8 nonUniform1 = false;
         if(hasSlot1){
-            NwbShadowUpsampleLoadCombinedSlot(
-                inputColor, slot1, s_ShadowUpsampleMaxTileTexels,
-                tileExtent, minGroupBase, maxHw, maxHh, tileTexels,
-                lane, threadCount, singleWaveTile,
-                resolvedAnchor1, nonUniform1
-            );
+            NwbShadowUpsampleLoadCombinedSlot(inputColor, slot1, s_ShadowUpsampleMaxTileTexels, tileExtent, minGroupBase, maxHw, maxHh, tileTexels, lane, threadCount, singleWaveTile, resolvedAnchor1, nonUniform1);
         }
 
         const b8 allLit0 = !nonUniform0 && !NwbShadowUpsampleAnyNonLit(resolvedAnchor0);
@@ -1132,12 +1082,7 @@ void NwbShadowGuidedUpsampleRun(
             g_NwbShadowUpsampleVis[lane] = f16x4(vis0.x, vis0.y, vis0.z, vis0.w);
         }
         if(singleWaveTile){
-            resolvedAnchor = VectorHalf(
-                cast<f16>(WaveReadLaneFirst(cast<f32>(vis0.x))),
-                cast<f16>(WaveReadLaneFirst(cast<f32>(vis0.y))),
-                cast<f16>(WaveReadLaneFirst(cast<f32>(vis0.z))),
-                cast<f16>(WaveReadLaneFirst(cast<f32>(vis0.w)))
-            );
+            resolvedAnchor = VectorHalf(cast<f16>(WaveReadLaneFirst(cast<f32>(vis0.x))), cast<f16>(WaveReadLaneFirst(cast<f32>(vis0.y))), cast<f16>(WaveReadLaneFirst(cast<f32>(vis0.z))), cast<f16>(WaveReadLaneFirst(cast<f32>(vis0.w))));
             b8 localNonUniform = lane < tileTexels && Any(vis0 != resolvedAnchor);
             for(u32 index = lane + threadCount; index < tileTexels; index += threadCount){
                 const i32x2u tap = NwbShadowUpsampleTileTap(index, tileExtent, minGroupBase, maxHw, maxHh);

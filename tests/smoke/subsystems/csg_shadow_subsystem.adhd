@@ -77,15 +77,7 @@ class CsgShadowSubsystem : ISubsystem{
         mut TransformComponent cameraTransform = world.entity(camera).getComponent<TransformComponent>();
         cameraTransform.position.x = cameraX;
 
-        const EntityID receiver = CreateTintedStaticMeshEntity(
-            s_CsgShadowPlaneMesh,
-            opaqueMaterial,
-            NameTextAscii(s_ShadowSmokeMaterialInterface),
-            VectorSet(1.0f, 1.0f, 1.0f, 1.0f),
-            VectorZero(),
-            VectorSet(4.0f, 1.0f, 3.0f, 0.0f),
-            world
-        );
+        const EntityID receiver = CreateTintedStaticMeshEntity(s_CsgShadowPlaneMesh, opaqueMaterial, NameTextAscii(s_ShadowSmokeMaterialInterface), VectorSet(1.0f, 1.0f, 1.0f, 1.0f), VectorZero(), VectorSet(4.0f, 1.0f, 3.0f, 0.0f), world);
         [essential] assert(receiver.valid(), "CsgShadowSmokeProject: camera/receiver creation failed");
         mut TransformComponent receiverTransform = world.entity(receiver).getComponent<TransformComponent>();
         receiverTransform.rotation = f32x4(QuaternionRotationRollPitchYawFromVector(VectorSingle(-s_HalfPi, 0.0f, 0.0f, 0.0f)));
@@ -115,13 +107,7 @@ class CsgShadowSubsystem : ISubsystem{
         u32 hwVal = 0u;
         if(hardware)
             hwVal = 1u;
-        [essential] info(
-            "CsgShadowSmokeProject: atlas arm={} light={} hardware={} camera_x={} caster_z_max=-5 receiver_z=0"
-            , cast<u32>(this.m_mode.arm)
-            , lightLabel
-            , hwVal
-            , cast<f64>(cameraX)
-        );
+        [essential] info("CsgShadowSmokeProject: atlas arm={} light={} hardware={} camera_x={} caster_z_max=-5 receiver_z=0", cast<u32>(this.m_mode.arm), lightLabel, hwVal, cast<f64>(cameraX));
 
         if(!ConfigureSmokeFramebufferCapture("CsgShadowSmokeProject", s_ShadowSmokeDefaultCaptureFrameCount, rt, this.m_capture))
             return false;
@@ -239,13 +225,7 @@ class CsgShadowSubsystem : ISubsystem{
         u32 expectedShaderCsg = 0u;
         if(receivers != 0u)
             expectedShaderCsg = 1u;
-        [essential] info(
-            "CsgCausticTiming: scene arm={} receivers={} cutters={} expected_shader_csg={} camera=960x720 light=directional capture=0"
-            , armLabel
-            , receivers
-            , cutters
-            , expectedShaderCsg
-        );
+        [essential] info("CsgCausticTiming: scene arm={} receivers={} cutters={} expected_shader_csg={} camera=960x720 light=directional capture=0", armLabel, receivers, cutters, expectedShaderCsg);
 
         const StringView outputView = StringView(output.value());
         StringView cpuOutputView = "";

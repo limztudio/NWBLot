@@ -94,9 +94,9 @@ inline void SymmetrizeCompactBitMatrix(const Span<u64> words, const Span<const u
             return
                 noexcept(DeclVal<const RowRanges&>()[DeclVal<const usize&>()])
                 && noexcept(
-                    DeclVal<const usize&>() < DeclVal<Range>().begin || DeclVal<const usize&>() >= DeclVal<Range>().end
-                    ? static_cast<u64>(0u)
-                    : DeclVal<const Span<u64>&>()[DeclVal<const Span<const usize>&>()[DeclVal<const usize&>()] + DeclVal<const usize&>() - DeclVal<Range>().begin]
+                DeclVal<const usize&>() < DeclVal<Range>().begin || DeclVal<const usize&>() >= DeclVal<Range>().end
+                ? static_cast<u64>(0u)
+                : DeclVal<const Span<u64>&>()[DeclVal<const Span<const usize>&>()[DeclVal<const usize&>()] + DeclVal<const usize&>() - DeclVal<Range>().begin]
                 )
             ;
         }()

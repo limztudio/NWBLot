@@ -79,14 +79,7 @@ Expected<Sha256Digest> ReadFontAtlasSha256Digest(const Span<u8> bytes, mut usize
 b8 CheckFontAtlasGuardedOverlap(const FontAtlasPayload payload){
     for(usize groupIndex = 0u; groupIndex < payload.groups.size(); ++groupIndex){
         const FontImageGroup group = payload.groups[groupIndex];
-        if(!ValidateFontAtlasGroupGuardedOverlap(
-            payload.glyphs,
-            cast<u32>(groupIndex),
-            group.width,
-            group.height,
-            group.channelCount,
-            payload.guardTexels
-        ))
+        if(!ValidateFontAtlasGroupGuardedOverlap(payload.glyphs, cast<u32>(groupIndex), group.width, group.height, group.channelCount, payload.guardTexels))
             return false;
     }
     return true;
@@ -111,15 +104,7 @@ b8 ValidateFontAtlasPayloadWithOptions(const FontAtlasPayload payload, const b8 
         return false;
     u64 pixelBytes = 0u;
     for(const FontImageGroup group : payload.groups){
-        if(!ValidateFontAtlasGroupPixelChunkWithDigestOption(
-            group.width,
-            group.height,
-            group.channelCount,
-            group.pixels,
-            group.sha256.bytes,
-            verifyPixelDigests,
-            pixelBytes
-        ))
+        if(!ValidateFontAtlasGroupPixelChunkWithDigestOption(group.width, group.height, group.channelCount, group.pixels, group.sha256.bytes, verifyPixelDigests, pixelBytes))
             return false;
     }
     const f32 unitsPerPixel = ComputeFontAtlasUnitsPerPixel(payload.unitsPerEm, payload.bakePpem);
@@ -140,14 +125,7 @@ b8 ValidateFontAtlasPayloadWithOptions(const FontAtlasPayload payload, const b8 
     u64 positioningBytes = 0u;
     u32 previousTag = 0u;
     for(const FontAtlasPositioningTable table : payload.positioningTables){
-        if(!ValidateFontAtlasPositioningTableEntry(
-            table.tag,
-            table.bytes,
-            table.sha256.bytes,
-            payload.sourceGlyphCount,
-            previousTag,
-            positioningBytes
-        ))
+        if(!ValidateFontAtlasPositioningTableEntry(table.tag, table.bytes, table.sha256.bytes, payload.sourceGlyphCount, previousTag, positioningBytes))
             return false;
     }
     return true;

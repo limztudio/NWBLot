@@ -105,22 +105,8 @@ class RefractionResolveHwShadePipeline{
             geometry.worldToObject = NwbOpticalWorldToObjectFromMaterial<true>(csgContextSlot, material, instanceSlot, rec.instance);
         }
 
-        const NwbMeshSurface surface = NwbRayTraceEvaluateGeometrySurface(
-            material,
-            instanceSlot,
-            materialTypedSlot,
-            view.slot,
-            VectorSingle(rec.position, 0.0f),
-            VectorSingle(rec.rayDirection, 0.0f),
-            geometry
-        );
-        const VectorHalf shaded = NwbRefractionHardwareShadeSurfaceHit(
-            sceneShading,
-            lightList,
-            surface,
-            VectorSingle(rec.position, 0.0f),
-            VectorSingle(rec.rayDirection, 0.0f)
-        );
+        const NwbMeshSurface surface = NwbRayTraceEvaluateGeometrySurface(material, instanceSlot, materialTypedSlot, view.slot, VectorSingle(rec.position, 0.0f), VectorSingle(rec.rayDirection, 0.0f), geometry);
+        const VectorHalf shaded = NwbRefractionHardwareShadeSurfaceHit(sceneShading, lightList, surface, VectorSingle(rec.position, 0.0f), VectorSingle(rec.rayDirection, 0.0f));
         const VectorHalf combined = shaded * VectorHalf(rec.contAtten);
         outputImage.storeUniform(pixel, f32x4(cast<f32>(combined.x), cast<f32>(combined.y), cast<f32>(combined.z), 1.0f));
     }

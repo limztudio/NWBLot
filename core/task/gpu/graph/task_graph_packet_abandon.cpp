@@ -91,11 +91,7 @@ b8 GpuTaskGraph::abandonUnacceptedPacketWithoutCallbacks(
         const GpuTaskNode& task = m_tasks[tasks[taskIndex].index];
         const u16 lifecycleWord = task.loadLifecycleWord();
         const TaskLifecycleState::Enum state = GpuTaskNode::DecodeLifecycleState(lifecycleWord);
-        if(
-            (state != TaskLifecycleState::Declared && state != TaskLifecycleState::Recorded && state != TaskLifecycleState::Discarded)
-            || task.lifecycleAttemptGeneration != recordingAttemptGeneration
-            || GpuTaskNode::DecodeRecordThunkInProgress(lifecycleWord)
-        )
+        if((state != TaskLifecycleState::Declared && state != TaskLifecycleState::Recorded && state != TaskLifecycleState::Discarded) || task.lifecycleAttemptGeneration != recordingAttemptGeneration || GpuTaskNode::DecodeRecordThunkInProgress(lifecycleWord))
             return false;
     }
     discardPacketTasksWithinLock(Span<const GpuTaskId>(tasks, packetPlan.taskCount));

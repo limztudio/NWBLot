@@ -19,7 +19,9 @@ NWB_ADHD_BEGIN
 
 class CallableArgumentChecker final{
 public:
-    explicit CallableArgumentChecker(TypeChecker& checker)noexcept : m_checker(checker){}
+    explicit CallableArgumentChecker(TypeChecker& checker)noexcept
+        : m_checker(checker)
+    {}
 
 
 public:

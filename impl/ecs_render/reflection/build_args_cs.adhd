@@ -27,12 +27,7 @@ class ReflectionBuildArgsPipeline{
             const u32 tilesX = (params.width + s_ShaderReflectionFeedbackGroupSize - 1u) / s_ShaderReflectionFeedbackGroupSize;
             const u32 tilesY = (params.height + s_ShaderReflectionFeedbackGroupSize - 1u) / s_ShaderReflectionFeedbackGroupSize;
             GpuRWRawBuffer feedbackBuffer = params.feedbackWrite;
-            feedbackBuffer.storeU32x4(0u, u32x4(
-                counters.loadU32(s_ShaderReflectionCounterPotentialReceivers),
-                params.feedbackProbeIndex,
-                tilesX * tilesY,
-                s_ShaderReflectionFeedbackHeaderValid
-            ));
+            feedbackBuffer.storeU32x4(0u, u32x4(counters.loadU32(s_ShaderReflectionCounterPotentialReceivers), params.feedbackProbeIndex, tilesX * tilesY, s_ShaderReflectionFeedbackHeaderValid));
         }
     }
 }

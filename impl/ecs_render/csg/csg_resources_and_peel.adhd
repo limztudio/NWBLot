@@ -18,14 +18,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 CreateCsgTargetTexture(
-    mut TextureDesc desc,
-    const Format format,
-    const Name name,
-    const u32 layerCount,
-    mut TextureHandle target,
-    mut GraphicsRuntime graphics
-){
+b8 CreateCsgTargetTexture(mut TextureDesc desc, const Format format, const Name name, const u32 layerCount, mut TextureHandle target, mut GraphicsRuntime graphics){
     desc.setArraySize(layerCount).setFormat(format).setName(name);
     const Expected<TextureHandle> result = graphics.createTexture(desc);
     if(!result.has_value()){
@@ -77,7 +70,10 @@ b8 RendererCsgSystem::createCsgIntervalTargets(mut DeferredFrameTargets targets)
         .enableAutomaticStateTracking(ResourceStates::UnorderedAccess)
     ;
     const Expected<BufferHandle> overflowPixels = this.m_graphics.createBuffer(overflowPixelsDesc);
-    if(!overflowPixels.has_value()){ ResetCsgIntervalTargets(targets); return false; }
+    if(!overflowPixels.has_value()){
+        ResetCsgIntervalTargets(targets);
+        return false;
+    }
     targets.csgCombineOverflowPixels = overflowPixels.value();
     BufferDesc overflowArgsDesc;
     overflowArgsDesc
@@ -91,7 +87,10 @@ b8 RendererCsgSystem::createCsgIntervalTargets(mut DeferredFrameTargets targets)
         .enableAutomaticStateTracking(ResourceStates::UnorderedAccess)
     ;
     const Expected<BufferHandle> overflowArgs = this.m_graphics.createBuffer(overflowArgsDesc);
-    if(!overflowArgs.has_value()){ ResetCsgIntervalTargets(targets); return false; }
+    if(!overflowArgs.has_value()){
+        ResetCsgIntervalTargets(targets);
+        return false;
+    }
     targets.csgCombineOverflowArgs = overflowArgs.value();
     return true;
 }
@@ -180,13 +179,7 @@ b8 RendererCsgSystem::prepareRefractionIntervalCapResources(const DeferredFrameT
     return true;
 }
 
-b8 RendererCsgSystem::dispatchCsgIntervalCombine(
-    mut CommandList commandList,
-    mut DeferredFrameTargets targets,
-    const CsgFrameGpuDataView csgFrameData,
-    const CsgGraphResourceSnapshot csgResources,
-    const MeshFrameBindingSnapshot frameBindings
-){
+b8 RendererCsgSystem::dispatchCsgIntervalCombine(mut CommandList commandList, mut DeferredFrameTargets targets, const CsgFrameGpuDataView csgFrameData, const CsgGraphResourceSnapshot csgResources, const MeshFrameBindingSnapshot frameBindings){
     if(!csgFrameData.hasWork())
         return true;
     const CsgCutterClassification cutters = ClassifyCsgCutters(csgFrameData.cutters);
@@ -247,17 +240,7 @@ b8 RendererCsgSystem::dispatchCsgIntervalCombine(
     commandList.setBufferState(overflowArgsBuf.deref(), ResourceStates::ShaderResource | ResourceStates::IndirectArgument);
     commandList.setBufferState(overflowPixelsBuf.deref(), ResourceStates::ShaderResource);
     commandList.commitBarriers();
-    return GpuDispatchIndirectVariant(
-        ctx,
-        CsgIntervalCombineOverflowPipeline,
-        overflowAxis,
-        overflowArgsBuf,
-        0u,
-        pushConstants,
-        overflowPixelsSlot,
-        overflowArgsSlot,
-        overflowCapacity
-    );
+    return GpuDispatchIndirectVariant(ctx, CsgIntervalCombineOverflowPipeline, overflowAxis, overflowArgsBuf, 0u, pushConstants, overflowPixelsSlot, overflowArgsSlot, overflowCapacity);
 }
 
 b8 RendererCsgSystem::renderCsgIntervalCaps(mut CommandList commandList, mut DeferredFrameTargets targets, const CsgFrameGpuDataView csgFrameData, const CsgGraphResourceSnapshot csgResources){

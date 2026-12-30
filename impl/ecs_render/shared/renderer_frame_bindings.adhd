@@ -23,12 +23,7 @@ class MaterialPassBufferSnapshot{
         this.materialTypedBufferCapacity = 0u;
     }
 
-    public MaterialPassBufferSnapshot(
-        const BufferHandle instanceBufferIn,
-        const BufferHandle materialTypedBufferIn,
-        const usize instanceBufferCapacityIn,
-        const usize materialTypedBufferCapacityIn
-    ){
+    public MaterialPassBufferSnapshot(const BufferHandle instanceBufferIn, const BufferHandle materialTypedBufferIn, const usize instanceBufferCapacityIn, const usize materialTypedBufferCapacityIn){
         this.instanceBuffer = instanceBufferIn;
         this.materialTypedBuffer = materialTypedBufferIn;
         this.instanceBufferCapacity = instanceBufferCapacityIn;

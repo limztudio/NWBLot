@@ -21,10 +21,7 @@ void SimdConstructorEmitter::emit()const{
         const auto* storage = FindBuiltinUnalignedVectorType(expr.resolvedUnalignedType);
         return storage && storage->isHalfFloat;
     };
-    const b8 narrow = m_simdType == "VectorHalf" && !m_arguments.empty() && !(m_arguments.size() == 1u
-        && m_arguments[0] && (m_arguments[0]->resolvedSimdType == "VectorHalf"
-            || m_arguments[0]->resolvedScalarType == "f16"
-            || isHalfStorage(*m_arguments[0])));
+    const b8 narrow = m_simdType == "VectorHalf" && !m_arguments.empty() && !(m_arguments.size() == 1u && m_arguments[0] && (m_arguments[0]->resolvedSimdType == "VectorHalf" || m_arguments[0]->resolvedScalarType == "f16" || isHalfStorage(*m_arguments[0])));
     if(narrow)
         m_output.append("::Half4::FromFloatVec(");
     emitLanes();
@@ -141,10 +138,7 @@ void SimdConstructorEmitter::emitLanes()const{
     }
     const auto requiresNumericConversion = [&](const Expr& arg){
         StorageVectorSimdInfo source{};
-        return
-            TryGetStorageOrRegSimdInfo(GetExprVectorOrMatrixType(arg), source) && !source.isMatrix
-            && (source.isInt != isInt || (isInt && source.isDouble != isDouble))
-        ;
+        return TryGetStorageOrRegSimdInfo(GetExprVectorOrMatrixType(arg), source) && !source.isMatrix && (source.isInt != isInt || (isInt && source.isDouble != isDouble));
     };
     if(arguments.size() == 1u && arguments[0] && !requiresNumericConversion(*arguments[0])){
         const Expr& arg0 = *arguments[0];
@@ -159,9 +153,7 @@ void SimdConstructorEmitter::emitLanes()const{
         }
         StorageVectorSimdInfo src{};
         const BuiltinSimdVectorInfo* vec = FindBuiltinSimdVectorType(arg0.resolvedSimdType);
-        const b8 convertPrecision = vec && vec->isMixed
-            ? vec->isDoubleReg != isDouble
-            : TryGetStorageOrRegSimdInfo(GetExprVectorOrMatrixType(arg0), src) && !src.isInt && !src.isMatrix && src.isDouble != isDouble;
+        const b8 convertPrecision = vec && vec->isMixed ? vec->isDoubleReg != isDouble : TryGetStorageOrRegSimdInfo(GetExprVectorOrMatrixType(arg0), src) && !src.isInt && !src.isMatrix && src.isDouble != isDouble;
         if(!isInt && convertPrecision){
             out.append(isDouble ? "::ConvertVectorSingleToDouble(" : "::ConvertVectorDoubleToSingle(");
             SimdConstructorEmitter(m_emitter, out, FindFloatSimdRegisterTypeName(!isDouble), arguments).emit();
@@ -188,8 +180,7 @@ void SimdConstructorEmitter::emitLanes()const{
             SimdEmissionFragments::EmitSimdVecWithReplacedWLane(m_emitter, simdType, *arguments[0], {}, 4u, *arguments[1], out);
             return;
         }
-        if(!isInt && (SymbolTable::IsSimdRegisterVectorType(arguments[0]->resolvedSimdType)
-            || SimdVectorSourceAnalysis::TryGetStorageVectorLoadInfo(*arguments[0], !isDouble, loadFn, srcLanes))){
+        if(!isInt && (SymbolTable::IsSimdRegisterVectorType(arguments[0]->resolvedSimdType) || SimdVectorSourceAnalysis::TryGetStorageVectorLoadInfo(*arguments[0], !isDouble, loadFn, srcLanes))){
             out.append(isDouble ? "::VectorDoubleSetW(" : "::VectorSetW(");
             SimdConstructorEmitter(m_emitter, out, FindFloatSimdRegisterTypeName(isDouble), Span<const Expr* const>(arguments.data(), 1u)).emit();
             out.append(isDouble ? ", static_cast<f64>(" : ", static_cast<f32>(");
@@ -203,8 +194,14 @@ void SimdConstructorEmitter::emitLanes()const{
         const MStringView t1 = GetExprVectorOrMatrixType(*arguments[1]);
         StorageVectorSimdInfo i0{}, i1{};
         if(
-            TryGetStorageOrRegSimdInfo(t0, i0) && !i0.isMatrix && i0.isInt == isInt && i0.isDouble == isDouble
-            && TryGetStorageOrRegSimdInfo(t1, i1) && !i1.isMatrix && i1.isInt == isInt && i1.isDouble == isDouble
+            TryGetStorageOrRegSimdInfo(t0, i0)
+            && !i0.isMatrix
+            && i0.isInt == isInt
+            && i0.isDouble == isDouble
+            && TryGetStorageOrRegSimdInfo(t1, i1)
+            && !i1.isMatrix
+            && i1.isInt == isInt
+            && i1.isDouble == isDouble
             && SimdConstantAnalysis::InferEffectiveSimdLanes(*arguments[0], &m_emitter.m_symbols) == 2u
             && SimdConstantAnalysis::InferEffectiveSimdLanes(*arguments[1], &m_emitter.m_symbols) == 2u
         ){

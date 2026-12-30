@@ -71,8 +71,7 @@ b8 ReadTet(const Span<u8> bytes, mut Tetrahedra mesh){
     TextCursor second(lines[1u]);
     u64 points = 0ul;
     u64 cells = 0ul;
-    if(!first.readUint(points) || !second.readUint(cells) || points < 4u || points > u32.max || cells == 0u
-        || points > lines.size() - 2u || cells > lines.size() - 2u - points)
+    if(!first.readUint(points) || !second.readUint(cells) || points < 4u || points > u32.max || cells == 0u || points > lines.size() - 2u || cells > lines.size() - 2u - points)
         return false;
     mesh.vertices.reserve(cast<usize>(points));
     mesh.indices.reserve(cast<usize>(cells) * 4u);

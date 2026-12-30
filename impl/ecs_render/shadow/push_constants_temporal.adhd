@@ -9,13 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NwbShadowCombinedTemporalParams MakeShadowCombinedTemporalParams(
-    const MatrixSingle prevWorldToClip,
-    const u32 receiverFactor,
-    const u32 lightSlotCount,
-    const b8 opaqueHistoryValid,
-    const b8 transparentHistoryValid
-){
+NwbShadowCombinedTemporalParams MakeShadowCombinedTemporalParams(const MatrixSingle prevWorldToClip, const u32 receiverFactor, const u32 lightSlotCount, const b8 opaqueHistoryValid, const b8 transparentHistoryValid){
     NwbShadowCombinedTemporalParams params;
     params.prevWorldToClip = f32x4x4u(prevWorldToClip);
     params.receiverFactor = receiverFactor;
@@ -27,16 +21,7 @@ NwbShadowCombinedTemporalParams MakeShadowCombinedTemporalParams(
     return params;
 }
 
-NwbShadowReprojectMergeParams MakeShadowReprojectMergeParams(
-    const MatrixSingle prevWorldToClip,
-    const u32 width,
-    const u32 height,
-    const u32 halfWidth,
-    const u32 halfHeight,
-    const u32 lightSlotCount,
-    const u32 historyValid,
-    const u32 receiverFactor
-){
+NwbShadowReprojectMergeParams MakeShadowReprojectMergeParams(const MatrixSingle prevWorldToClip, const u32 width, const u32 height, const u32 halfWidth, const u32 halfHeight, const u32 lightSlotCount, const u32 historyValid, const u32 receiverFactor){
     NwbShadowReprojectMergeParams params;
     params.prevWorldToClip = f32x4x4u(prevWorldToClip);
     params.width = width;
@@ -50,16 +35,7 @@ NwbShadowReprojectMergeParams MakeShadowReprojectMergeParams(
     return params;
 }
 
-NwbSwTransparentSoftParams MakeSwTransparentSoftParams(
-    const MatrixSingle prevWorldToClip,
-    const u32 width,
-    const u32 height,
-    const u32 instanceCount,
-    const u32 frameIndex,
-    const u32 softSampleCount,
-    const b8 historyValid,
-    const u32 receiverFactor
-){
+NwbSwTransparentSoftParams MakeSwTransparentSoftParams(const MatrixSingle prevWorldToClip, const u32 width, const u32 height, const u32 instanceCount, const u32 frameIndex, const u32 softSampleCount, const b8 historyValid, const u32 receiverFactor){
     NwbSwTransparentSoftParams params;
     params.prevWorldToClip = f32x4x4u(prevWorldToClip);
     params.width = width;

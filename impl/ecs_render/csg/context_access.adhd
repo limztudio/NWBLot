@@ -14,17 +14,11 @@ u32 NwbCsgIntervalDispatchContextHeapSlot(const CsgIntervalDispatchPushConstants
 }
 
 u32x2u NwbCsgIntervalDispatchWorkOffset(const CsgIntervalDispatchPushConstants push){
-    return u32x2u(
-        push.workOffsetX,
-        push.workOffsetY
-    );
+    return u32x2u(push.workOffsetX, push.workOffsetY);
 }
 
 u32x2u NwbCsgIntervalDispatchWorkExtent(const CsgIntervalDispatchPushConstants push){
-    return u32x2u(
-        push.workExtentX,
-        push.workExtentY
-    );
+    return u32x2u(push.workExtentX, push.workExtentY);
 }
 
 CsgClipContextSlots NwbHeapCsgClipContextSlots(const u32 slot){

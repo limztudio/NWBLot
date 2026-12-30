@@ -24,22 +24,10 @@ namespace AstCloneDetail{
 
 
 template<typename SubTypeFn, typename SubConstIdentFn>
-[[nodiscard]] Stmt* CloneStmtImpl(
-    const Stmt& src,
-    SubTypeFn&& subType,
-    SubConstIdentFn&& subConstIdent,
-    MetaArena& arena,
-    MVector<MStringView>& shadowedLocals
-);
+[[nodiscard]] Stmt* CloneStmtImpl(const Stmt& src, SubTypeFn&& subType, SubConstIdentFn&& subConstIdent, MetaArena& arena, MVector<MStringView>& shadowedLocals);
 
 template<typename SubTypeFn, typename SubConstIdentFn>
-[[nodiscard]] Expr* CloneExprImpl(
-    const Expr& src,
-    SubTypeFn&& subType,
-    SubConstIdentFn&& subConstIdent,
-    MetaArena& arena,
-    MVector<MStringView>& shadowedLocals
-){
+[[nodiscard]] Expr* CloneExprImpl(const Expr& src, SubTypeFn&& subType, SubConstIdentFn&& subConstIdent, MetaArena& arena, MVector<MStringView>& shadowedLocals){
     if(src.kind == ExprKind::Identifier){
         if(Expr* replacement = subConstIdent(src.text, shadowedLocals))
             return replacement;
@@ -107,13 +95,7 @@ template<typename SubTypeFn, typename SubConstIdentFn>
 }
 
 template<typename SubTypeFn, typename SubConstIdentFn>
-[[nodiscard]] Stmt* CloneStmtImpl(
-    const Stmt& src,
-    SubTypeFn&& subType,
-    SubConstIdentFn&& subConstIdent,
-    MetaArena& arena,
-    MVector<MStringView>& shadowedLocals
-){
+[[nodiscard]] Stmt* CloneStmtImpl(const Stmt& src, SubTypeFn&& subType, SubConstIdentFn&& subConstIdent, MetaArena& arena, MVector<MStringView>& shadowedLocals){
     Stmt* dst = AllocateAstNode<Stmt>(arena);
     dst->kind = src.kind;
     dst->span = src.span;
@@ -307,24 +289,12 @@ template<typename SubTypeFn, typename SubConstIdentFn>
 }
 
 template<typename SubTypeFn, typename SubConstIdentFn>
-[[nodiscard]] inline Expr* CloneExprAstWithSubstitution(
-    const Expr& src,
-    SubTypeFn&& subType,
-    SubConstIdentFn&& subConstIdent,
-    MetaArena& arena,
-    MVector<MStringView>& shadowedLocals
-){
+[[nodiscard]] inline Expr* CloneExprAstWithSubstitution(const Expr& src, SubTypeFn&& subType, SubConstIdentFn&& subConstIdent, MetaArena& arena, MVector<MStringView>& shadowedLocals){
     return AstCloneDetail::CloneExprImpl(src, subType, subConstIdent, arena, shadowedLocals);
 }
 
 template<typename SubTypeFn, typename SubConstIdentFn>
-[[nodiscard]] inline Stmt* CloneStmtAstWithSubstitution(
-    const Stmt& src,
-    SubTypeFn&& subType,
-    SubConstIdentFn&& subConstIdent,
-    MetaArena& arena,
-    MVector<MStringView>& shadowedLocals
-){
+[[nodiscard]] inline Stmt* CloneStmtAstWithSubstitution(const Stmt& src, SubTypeFn&& subType, SubConstIdentFn&& subConstIdent, MetaArena& arena, MVector<MStringView>& shadowedLocals){
     return AstCloneDetail::CloneStmtImpl(src, subType, subConstIdent, arena, shadowedLocals);
 }
 

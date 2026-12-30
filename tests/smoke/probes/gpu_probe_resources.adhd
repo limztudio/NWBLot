@@ -17,15 +17,7 @@ class GpuProbeProgress{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<GpuTaskId> DeclareTrackedProbeTask<TaskT>(
-    const Name probeName,
-    const StringView label,
-    const Span<GpuTaskResourceUse> uses,
-    const TaskT payload,
-    const Optional<GpuTaskId> dependency,
-    mut GpuTaskGraph graph,
-    mut GpuProbeProgress progress
-){
+Expected<GpuTaskId> DeclareTrackedProbeTask<TaskT>(const Name probeName, const StringView label, const Span<GpuTaskResourceUse> uses, const TaskT payload, const Optional<GpuTaskId> dependency, mut GpuTaskGraph graph, mut GpuProbeProgress progress){
     progress.stage = "task declaration";
     GpuTaskDesc desc;
     desc.setIdentity(probeName).setMarkerLabel(label).setResourceUses(uses);
@@ -74,8 +66,7 @@ class ProbeBufferImport{
 
     public Expected<GpuTaskResourceUse> importUse(mut GpuTaskGraph graph)const{
         GpuGraphResourceDesc desc;
-        desc.setIdentity(this.buffer.deref().getCreationDescription().debugName).setMarkerLabel(this.label).setType(GpuGraphResourceType::Buffer)
-            .setInitialState(this.state).setExternalFinalState(this.state);
+        desc.setIdentity(this.buffer.deref().getCreationDescription().debugName).setMarkerLabel(this.label).setType(GpuGraphResourceType::Buffer).setInitialState(this.state).setExternalFinalState(this.state);
         const auto resource = graph.importBuffer(this.buffer, desc);
         if(!resource.has_value())
             return MakeUnexpected(Failure());
@@ -123,7 +114,8 @@ Expected<BufferHandle> CreateGpuProbeWordBuffer(mut GraphicsRuntime graphics, co
     BufferDesc desc;
     desc.setDebugName(name).setByteSize(wordCount * size_of<u32>()).setStructStride(size_of<u32>()).setCanHaveUAVs(true)
         .setIsDrawIndirectArgs(indirect).setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer)
-        .enableAutomaticStateTracking(ResourceStates::CopyDest);
+        .enableAutomaticStateTracking(ResourceStates::CopyDest)
+    ;
     return graphics.createBuffer(desc);
 }
 

@@ -68,10 +68,7 @@ class AudioToolOptions{
             return false;
         if(!IsFinite(VectorSingle(cast<f32>(this.intensity), cast<f32>(this.value), cast<f32>(this.gain), 0.0f)))
             return false;
-        return
-            this.intensity >= 0.0 && this.intensity <= 1.0 && this.value >= 0.0 && this.value <= 1.0
-            && this.gain >= 0.0 && this.gain <= 4.0 && (!hasFrames || (this.frames > 0u && this.frames <= s_MaxPreviewFrames))
-        ;
+        return this.intensity >= 0.0 && this.intensity <= 1.0 && this.value >= 0.0 && this.value <= 1.0 && this.gain >= 0.0 && this.gain <= 4.0 && (!hasFrames || (this.frames > 0u && this.frames <= s_MaxPreviewFrames));
     }
 }
 

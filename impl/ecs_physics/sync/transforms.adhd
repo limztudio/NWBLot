@@ -31,6 +31,10 @@ void ClearMovedStaticBodies(mut Vector<u8> movedFlags, mut Vector<u32> movedIndi
 
 const u32 s_EcsSnapshotValidBit = 0x80000000u;
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 u32 PackEcsSnapshotMeta(const u16 generation){
     return s_EcsSnapshotValidBit | cast<u32>(generation);
 }
@@ -43,13 +47,7 @@ b8 EcsSnapshotMetaMatches(const u32 meta, const u16 generation){
     return meta == PackEcsSnapshotMeta(generation);
 }
 
-void PushDrivenKinematicEntry(
-    const EntityID entity,
-    const BodyId bodyId,
-    const b8 hasPhysicsParent,
-    mut Vector<EcsDrivenKinematicEntry> outEntries,
-    mut b8 outHasDrivenKinematic
-){
+void PushDrivenKinematicEntry(const EntityID entity, const BodyId bodyId, const b8 hasPhysicsParent, mut Vector<EcsDrivenKinematicEntry> outEntries, mut b8 outHasDrivenKinematic){
     EcsDrivenKinematicEntry entry;
     entry.entity = entity;
     entry.bodyId = bodyId;
@@ -95,17 +93,10 @@ b8 EcsTransformMatchesSynced(const TransformComponent xf, const Transform3D sync
     return qDot >= 0.99999f;
 }
 
-b8 EcsTransformMatchesSyncedRawOrNormalized(
-    const TransformComponent xf,
-    const Transform3D syncedXf,
-    mut Transform3D outNormalizedXf
-){
+b8 EcsTransformMatchesSyncedRawOrNormalized(const TransformComponent xf, const Transform3D syncedXf, mut Transform3D outNormalizedXf){
     const VectorSingle rawQ = VectorSingle(xf.rotation);
     const VectorSingle synQ = VectorSingle(syncedXf.rotation);
-    if(
-        EcsVec3NearlyEqual(VectorSingle(xf.position), VectorSingle(syncedXf.position), 1.0e-5f)
-        && (EcsVec4NearlyEqual(rawQ, synQ, 1.0e-5f) || EcsVec4NearlyEqual(rawQ, -synQ, 1.0e-5f))
-    ){
+    if(EcsVec3NearlyEqual(VectorSingle(xf.position), VectorSingle(syncedXf.position), 1.0e-5f) && (EcsVec4NearlyEqual(rawQ, synQ, 1.0e-5f) || EcsVec4NearlyEqual(rawQ, -synQ, 1.0e-5f))){
         outNormalizedXf = syncedXf;
         return true;
     }
@@ -113,48 +104,31 @@ b8 EcsTransformMatchesSyncedRawOrNormalized(
     return EcsTransformsNearlyEqual(syncedXf, outNormalizedXf);
 }
 
-b8 MatchesPhysicsBodyTypeAndEnabled(
-    const PhysicsWorld physicsWorld,
-    const BodyId id,
-    const BodyType expectedType,
-    const b8 expectedEnabled
-){
+b8 MatchesPhysicsBodyTypeAndEnabled(const PhysicsWorld physicsWorld, const BodyId id, const BodyType expectedType, const b8 expectedEnabled){
     if(!id.valid() || id.worldIndex != physicsWorld.m_worldIndex || id.index >= cast<u32>(physicsWorld.m_bodies.size()))
         return false;
     const Body b = physicsWorld.m_bodies[id.index];
-    return b.alive
-        && b.generation == id.generation
-        && b.type == expectedType
-        && ((b.setIndex != s_DisabledSetIndex) == expectedEnabled);
+    return b.alive && b.generation == id.generation && b.type == expectedType && ((b.setIndex != s_DisabledSetIndex) == expectedEnabled);
 }
 
 b8 JointStructuralSnapshotsEqual(const EcsJointStructuralSnapshot a, const EcsJointStructuralSnapshot b){
-    return a.type == b.type
+    return
+        a.type == b.type
         && a.useReferenceRotation == b.useReferenceRotation
         && (a.referenceJointA == b.referenceJointA)
         && (a.referenceJointB == b.referenceJointB)
         && EcsVec4NearlyEqual(VectorSingle(a.scaledAnchorA), VectorSingle(b.scaledAnchorA), 1.0e-5f)
         && EcsVec4NearlyEqual(VectorSingle(a.scaledAnchorB), VectorSingle(b.scaledAnchorB), 1.0e-5f)
         && EcsVec4NearlyEqual(VectorSingle(a.localAxisA), VectorSingle(b.localAxisA), 1.0e-5f)
-        && EcsVec4NearlyEqual(VectorSingle(a.localAxisB), VectorSingle(b.localAxisB), 1.0e-5f);
+        && EcsVec4NearlyEqual(VectorSingle(a.localAxisB), VectorSingle(b.localAxisB), 1.0e-5f)
+    ;
 }
 
-void InsertSlotOwner(
-    const u32 slotIndex,
-    const u16 generation,
-    const EntityID entity,
-    mut Vector<EcsSlotOwner> slotTable
-){
+void InsertSlotOwner(const u32 slotIndex, const u16 generation, const EntityID entity, mut Vector<EcsSlotOwner> slotTable){
     InsertBodySlotOwner(slotIndex, generation, entity, false, slotTable);
 }
 
-void InsertBodySlotOwner(
-    const u32 slotIndex,
-    const u16 generation,
-    const EntityID entity,
-    const b8 hasPhysicsParent,
-    mut Vector<EcsSlotOwner> slotTable
-){
+void InsertBodySlotOwner(const u32 slotIndex, const u16 generation, const EntityID entity, const b8 hasPhysicsParent, mut Vector<EcsSlotOwner> slotTable){
     if(slotIndex >= cast<u32>(slotTable.size()))
         slotTable.resize(cast<usize>(slotIndex) + 1u);
     slotTable[slotIndex].entity = entity;
@@ -162,11 +136,7 @@ void InsertBodySlotOwner(
     slotTable[slotIndex].hasPhysicsParent = hasPhysicsParent;
 }
 
-void EraseSlotOwnerIfMatches(
-    const u32 slotIndex,
-    const u16 generation,
-    mut Vector<EcsSlotOwner> slotTable
-){
+void EraseSlotOwnerIfMatches(const u32 slotIndex, const u16 generation, mut Vector<EcsSlotOwner> slotTable){
     if(slotIndex >= cast<u32>(slotTable.size()))
         return;
     if(slotTable[slotIndex].entity.valid() && slotTable[slotIndex].generation == generation){
@@ -180,12 +150,7 @@ u64 PackEcsSlotKey(const u32 slotIndex, const u16 generation){
     return (cast<u64>(generation) << 32u) | cast<u64>(slotIndex);
 }
 
-void EraseSlotOwnerAndRecordDestroyed(
-    const u32 slotIndex,
-    const u16 generation,
-    mut Vector<EcsSlotOwner> slotTable,
-    mut HashMap<u64, EntityID> destroyedOwners
-){
+void EraseSlotOwnerAndRecordDestroyed(const u32 slotIndex, const u16 generation, mut Vector<EcsSlotOwner> slotTable, mut HashMap<u64, EntityID> destroyedOwners){
     if(slotIndex >= cast<u32>(slotTable.size()))
         return;
     if(slotTable[slotIndex].entity.valid() && slotTable[slotIndex].generation == generation){
@@ -205,7 +170,8 @@ void ClearDestroyedSlotOwners(mut EcsPhysicsSyncScratch scratch){
 b8 EntityHasAnyPhysicsParticipation(const World world, const EntityID entity){
     if(!entity.valid() || !world.alive(entity))
         return false;
-    return world.hasComponent<RigidBodyComponent>(entity)
+    return
+        world.hasComponent<RigidBodyComponent>(entity)
         || world.hasComponent<ColliderComponent>(entity)
         || world.hasComponent<JointComponent>(entity)
         || world.hasComponent<FluidVolumeComponent>(entity)
@@ -216,25 +182,14 @@ b8 EntityHasAnyPhysicsParticipation(const World world, const EntityID entity){
         || world.hasComponent<ArticulationComponent>(entity)
         || world.hasComponent<RagdollComponent>(entity)
         || world.hasComponent<FractureComponent>(entity)
-        || world.hasComponent<GpuRenderTransformExportComponent>(entity);
+        || world.hasComponent<GpuRenderTransformExportComponent>(entity)
+    ;
 }
 
-void WriteLocalPoseFromWorldAndParent(
-    const Transform3D worldXf,
-    const EcsWorldPose parentPose,
-    const b8 inheritScale,
-    mut LocalTransformComponent outLocal
-){
+void WriteLocalPoseFromWorldAndParent(const Transform3D worldXf, const EcsWorldPose parentPose, const b8 inheritScale, mut LocalTransformComponent outLocal){
     VectorSingle localPos(0.0f);
     VectorSingle localRot(0.0f, 0.0f, 0.0f, 1.0f);
-    RelativeTransformValues(
-        VectorSingle(parentPose.transform.position),
-        VectorSingle(parentPose.transform.rotation),
-        VectorSingle(worldXf.position),
-        VectorSingle(worldXf.rotation),
-        localPos,
-        localRot
-    );
+    RelativeTransformValues(VectorSingle(parentPose.transform.position), VectorSingle(parentPose.transform.rotation), VectorSingle(worldXf.position), VectorSingle(worldXf.rotation), localPos, localRot);
     if(inheritScale){
         const VectorSingle safeScale = VectorSingle(parentPose.scale, 1.0f);
         const VectorSingle denom = VectorSelect(VectorSingle(1.0f), safeScale, VectorGreater(Abs(safeScale), VectorSingle(1.0e-5f)));
@@ -382,11 +337,7 @@ b8 RefreshPhysicsHierarchyCache(mut World world, mut EcsPhysicsSyncScratch scrat
         u32 maxChildDepth = 0u;
         mut World worldMut = world;
         world.view<LocalTransformComponent, TransformComponent>().each(
-            lambda[mut worldMut, mut scratch, mut hasAny, mut hasDynamicBodyWithParent, mut maxChildDepth, mut disableCache](
-                const EntityID entity,
-                const LocalTransformComponent local,
-                const TransformComponent xf
-            ) -> void{
+            lambda[mut worldMut, mut scratch, mut hasAny, mut hasDynamicBodyWithParent, mut maxChildDepth, mut disableCache](const EntityID entity, const LocalTransformComponent local, const TransformComponent xf) -> void{
                 if(!EntityUsesLocalHierarchyTransform(worldMut, entity))
                     return;
                 const b8 isPhysicsParticipant = EntityHasAnyPhysicsParticipation(worldMut, entity) || worldMut.hasComponent<PhysicsParentComponent>(entity);
@@ -413,11 +364,7 @@ b8 RefreshPhysicsHierarchyCache(mut World world, mut EcsPhysicsSyncScratch scrat
     return hasAny;
 }
 
-VectorSingle ResolveEntityWorldScaleFast(
-    const EntityID entity,
-    const HashMap<EntityID, EcsWorldPose> poseCache,
-    mut World world
-){
+VectorSingle ResolveEntityWorldScaleFast(const EntityID entity, const HashMap<EntityID, EcsWorldPose> poseCache, mut World world){
     if(!entity.valid() || !world.alive(entity))
         return VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
     const b8 hasCache = !poseCache.empty();
@@ -491,11 +438,7 @@ MassData BuildCustomMassData(const RigidBodyComponent rb, const VectorSingle sca
     const f32 ixy = rb.customInertiaOffDiag.x;
     const f32 ixz = rb.customInertiaOffDiag.y;
     const f32 iyz = rb.customInertiaOffDiag.z;
-    md.inertia = Mat3(
-        VectorSingle(ixx, ixy, ixz, 0.0f),
-        VectorSingle(ixy, iyy, iyz, 0.0f),
-        VectorSingle(ixz, iyz, izz, 0.0f)
-    );
+    md.inertia = Mat3(VectorSingle(ixx, ixy, ixz, 0.0f), VectorSingle(ixy, iyy, iyz, 0.0f), VectorSingle(ixz, iyz, izz, 0.0f));
     return md;
 }
 
@@ -508,14 +451,7 @@ EntityID ResolveEcsBodyOwnerEntity(const BodyId bodyId, const Vector<EcsSlotOwne
     return owner.entity;
 }
 
-void RefreshEcsBodyMassRespectingCustomMass(
-    const EntityID bodyOwnerEntity,
-    const BodyId bodyId,
-    const b8 usePoseCache,
-    mut World world,
-    mut PhysicsWorld physicsWorld,
-    mut HashMap<EntityID, EcsWorldPose> poseCache
-){
+void RefreshEcsBodyMassRespectingCustomMass(const EntityID bodyOwnerEntity, const BodyId bodyId, const b8 usePoseCache, mut World world, mut PhysicsWorld physicsWorld, mut HashMap<EntityID, EcsWorldPose> poseCache){
     if(!bodyId.valid() || !physicsWorld.isValidBody(bodyId))
         return;
     const Expected<BodyType> btRes = physicsWorld.tryGetBodyType(bodyId);
@@ -545,12 +481,7 @@ void RefreshEcsBodyMassRespectingCustomMass(
     physicsWorld.updateBodyMass(bodyId);
 }
 
-void SetBodyTransformSnapshotBoth(
-    const BodyId bodyId,
-    const Transform3D xf,
-    mut Vector<EcsBodyTransformSnapshot> snapshots,
-    mut Vector<u32> snapshotMeta
-){
+void SetBodyTransformSnapshotBoth(const BodyId bodyId, const Transform3D xf, mut Vector<EcsBodyTransformSnapshot> snapshots, mut Vector<u32> snapshotMeta){
     if(!bodyId.valid())
         return;
     if(bodyId.index >= cast<u32>(snapshots.size()))
@@ -563,23 +494,14 @@ void SetBodyTransformSnapshotBoth(
     snapshotMeta[bodyId.index] = PackEcsSnapshotMeta(bodyId.generation);
 }
 
-void ClearBodyTransformSnapshotIfMatches(
-    const BodyId bodyId,
-    mut Vector<EcsBodyTransformSnapshot> snapshots,
-    mut Vector<u32> snapshotMeta
-){
+void ClearBodyTransformSnapshotIfMatches(const BodyId bodyId, mut Vector<EcsBodyTransformSnapshot> snapshots, mut Vector<u32> snapshotMeta){
     if(!bodyId.valid() || bodyId.index >= cast<u32>(snapshots.size()) || bodyId.index >= cast<u32>(snapshotMeta.size()))
         return;
     if(EcsSnapshotMetaMatches(snapshotMeta[bodyId.index], bodyId.generation))
         snapshotMeta[bodyId.index] = 0u;
 }
 
-void SetStaticBodyPoseCache(
-    const BodyId bodyId,
-    const EntityID entity,
-    const Transform3D xf,
-    mut Vector<EcsStaticBodyPoseCache> caches
-){
+void SetStaticBodyPoseCache(const BodyId bodyId, const EntityID entity, const Transform3D xf, mut Vector<EcsStaticBodyPoseCache> caches){
     if(!bodyId.valid())
         return;
     if(bodyId.index >= cast<u32>(caches.size()))
@@ -591,10 +513,7 @@ void SetStaticBodyPoseCache(
     cache.valid = true;
 }
 
-void ClearStaticBodyPoseCacheIfMatches(
-    const BodyId bodyId,
-    mut Vector<EcsStaticBodyPoseCache> caches
-){
+void ClearStaticBodyPoseCacheIfMatches(const BodyId bodyId, mut Vector<EcsStaticBodyPoseCache> caches){
     if(!bodyId.valid() || bodyId.index >= cast<u32>(caches.size()))
         return;
     mut EcsStaticBodyPoseCache cache = caches[bodyId.index];
@@ -605,14 +524,7 @@ void ClearStaticBodyPoseCacheIfMatches(
     }
 }
 
-void StoreColliderScaleCache(
-    const ShapeId shapeId,
-    const VectorSingle worldScale,
-    const usize extraShapeCount,
-    const u64 fallbackMeshSig,
-    const b8 usesMeshFallback,
-    mut Vector<EcsColliderScaleCache> caches
-){
+void StoreColliderScaleCache(const ShapeId shapeId, const VectorSingle worldScale, const usize extraShapeCount, const u64 fallbackMeshSig, const b8 usesMeshFallback, mut Vector<EcsColliderScaleCache> caches){
     if(!shapeId.valid())
         return;
     if(shapeId.index >= cast<u32>(caches.size()))
@@ -630,10 +542,7 @@ void StoreColliderScaleCache(
     cache.parentEntity = s_InvalidEntityId;
 }
 
-void EraseColliderScaleCache(
-    const ShapeId shapeId,
-    mut Vector<EcsColliderScaleCache> caches
-){
+void EraseColliderScaleCache(const ShapeId shapeId, mut Vector<EcsColliderScaleCache> caches){
     if(!shapeId.valid() || shapeId.index >= cast<u32>(caches.size()))
         return;
     mut EcsColliderScaleCache cache = caches[shapeId.index];
@@ -707,13 +616,7 @@ void TryCacheAttachedChildColliderFastPath(
     StoreAttachedColliderFastCache(col.runtimeShapeId, parentBodyId, parentBodyEntity, inheritScale, childWorldXf, childLocalXf, parentXf, colliderScaleCache);
 }
 
-void CheckAndUpdateBodySyncedScale(
-    const BodyId bodyId,
-    const VectorSingle worldScale,
-    const b8 trackChange,
-    mut Vector<EcsBodySyncedPose> poses,
-    mut b8 outScaleChanged
-){
+void CheckAndUpdateBodySyncedScale(const BodyId bodyId, const VectorSingle worldScale, const b8 trackChange, mut Vector<EcsBodySyncedPose> poses, mut b8 outScaleChanged){
     if(!bodyId.valid())
         return;
     if(bodyId.index >= cast<u32>(poses.size())){
@@ -734,11 +637,7 @@ void CheckAndUpdateBodySyncedScale(
     }
 }
 
-void SetBodySyncedPose(
-    const BodyId bodyId,
-    const Transform3D physXf,
-    mut Vector<EcsBodySyncedPose> poses
-){
+void SetBodySyncedPose(const BodyId bodyId, const Transform3D physXf, mut Vector<EcsBodySyncedPose> poses){
     if(!bodyId.valid())
         return;
     if(bodyId.index >= cast<u32>(poses.size()))
@@ -750,12 +649,7 @@ void SetBodySyncedPose(
     pose.hasInterpolatedRenderTransform = false;
 }
 
-void SetBodySyncedPoseWithScale(
-    const BodyId bodyId,
-    const Transform3D physXf,
-    const VectorSingle worldScale,
-    mut Vector<EcsBodySyncedPose> poses
-){
+void SetBodySyncedPoseWithScale(const BodyId bodyId, const Transform3D physXf, const VectorSingle worldScale, mut Vector<EcsBodySyncedPose> poses){
     if(!bodyId.valid())
         return;
     if(bodyId.index >= cast<u32>(poses.size()))
@@ -768,14 +662,7 @@ void SetBodySyncedPoseWithScale(
     pose.hasInterpolatedRenderTransform = false;
 }
 
-void UpdateBodySyncedWriteBackPose(
-    const u32 bodyIdx,
-    const u16 bodyGen,
-    const Transform3D physXf,
-    const Transform3D renderXf,
-    const b8 wasInterpolated,
-    mut Vector<EcsBodySyncedPose> poses
-){
+void UpdateBodySyncedWriteBackPose(const u32 bodyIdx, const u16 bodyGen, const Transform3D physXf, const Transform3D renderXf, const b8 wasInterpolated, mut Vector<EcsBodySyncedPose> poses){
     if(bodyIdx >= cast<u32>(poses.size()))
         poses.resize(cast<usize>(bodyIdx) + 1u);
     mut EcsBodySyncedPose pose = poses[bodyIdx];
@@ -786,10 +673,7 @@ void UpdateBodySyncedWriteBackPose(
     pose.hasInterpolatedRenderTransform = wasInterpolated;
 }
 
-void ClearBodySyncedPoseIfMatches(
-    const BodyId bodyId,
-    mut Vector<EcsBodySyncedPose> poses
-){
+void ClearBodySyncedPoseIfMatches(const BodyId bodyId, mut Vector<EcsBodySyncedPose> poses){
     if(!bodyId.valid() || bodyId.index >= cast<u32>(poses.size()))
         return;
     mut EcsBodySyncedPose pose = poses[bodyId.index];
@@ -800,12 +684,7 @@ void ClearBodySyncedPoseIfMatches(
     }
 }
 
-b8 TryGetBodySyncedCompareTransform(
-    const BodyId bodyId,
-    const Vector<EcsBodySyncedPose> poses,
-    const b8 useRenderIfInterpolated,
-    mut Transform3D outTransform
-){
+b8 TryGetBodySyncedCompareTransform(const BodyId bodyId, const Vector<EcsBodySyncedPose> poses, const b8 useRenderIfInterpolated, mut Transform3D outTransform){
     if(!bodyId.valid() || bodyId.index >= cast<u32>(poses.size()))
         return false;
     const EcsBodySyncedPose pose = poses[bodyId.index];
@@ -849,10 +728,7 @@ void SetJointFastCache(
     cache.valid = true;
 }
 
-void ClearJointFastCacheIfMatches(
-    const JointId jointId,
-    mut Vector<EcsJointFastCache> caches
-){
+void ClearJointFastCacheIfMatches(const JointId jointId, mut Vector<EcsJointFastCache> caches){
     if(!jointId.valid() || jointId.index >= cast<u32>(caches.size()))
         return;
     mut EcsJointFastCache cache = caches[jointId.index];
@@ -915,12 +791,7 @@ void PreparePrevEcsBodyTransformSnapshots(
     dirtyPrevBodyIndices.clear();
 }
 
-void CommitCurrEcsBodyTransformSnapshots(
-    const PhysicsWorld physicsWorld,
-    mut Vector<u32> dirtyPrevBodyIndices,
-    mut Vector<EcsBodyTransformSnapshot> snapshots,
-    mut Vector<u32> snapshotMeta
-){
+void CommitCurrEcsBodyTransformSnapshots(const PhysicsWorld physicsWorld, mut Vector<u32> dirtyPrevBodyIndices, mut Vector<EcsBodyTransformSnapshot> snapshots, mut Vector<u32> snapshotMeta){
     const Span<BodyMoveEvent> moves = physicsWorld.bodyMoveEvents();
     const usize targetSize = Max(snapshots.size(), physicsWorld.m_bodies.size());
     if(snapshots.size() < targetSize)

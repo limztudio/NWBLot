@@ -3,13 +3,45 @@
 
 
 [cpp_name("::FrustumTests::ContainedBy")]
-extern ContainmentType FrustumContainedBy(const VectorSingle a0, const VectorSingle a1, const f32 a2, const f32 a3, const f32 a4, const f32 a5, const f32 a6, const f32 a7, const VectorSingle a8, const VectorSingle a9, const VectorSingle a10, const VectorSingle a11, const VectorSingle a12, const VectorSingle a13);
+extern ContainmentType FrustumContainedBy(
+    const VectorSingle a0,
+    const VectorSingle a1,
+    const f32 a2,
+    const f32 a3,
+    const f32 a4,
+    const f32 a5,
+    const f32 a6,
+    const f32 a7,
+    const VectorSingle a8,
+    const VectorSingle a9,
+    const VectorSingle a10,
+    const VectorSingle a11,
+    const VectorSingle a12,
+    const VectorSingle a13
+);
 
 [cpp_name("::FrustumTests::ContainsBox")]
 extern ContainmentType FrustumContainsBox(const VectorSingle a0, const VectorSingle a1, const f32 a2, const f32 a3, const f32 a4, const f32 a5, const f32 a6, const f32 a7, const VectorSingle a8, const VectorSingle a9);
 
 [cpp_name("::FrustumTests::ContainsFrustum")]
-extern ContainmentType FrustumContainsFrustum(const VectorSingle a0, const VectorSingle a1, const f32 a2, const f32 a3, const f32 a4, const f32 a5, const f32 a6, const f32 a7, const VectorSingle a8, const VectorSingle a9, const f32 a10, const f32 a11, const f32 a12, const f32 a13, const f32 a14, const f32 a15);
+extern ContainmentType FrustumContainsFrustum(
+    const VectorSingle a0,
+    const VectorSingle a1,
+    const f32 a2,
+    const f32 a3,
+    const f32 a4,
+    const f32 a5,
+    const f32 a6,
+    const f32 a7,
+    const VectorSingle a8,
+    const VectorSingle a9,
+    const f32 a10,
+    const f32 a11,
+    const f32 a12,
+    const f32 a13,
+    const f32 a14,
+    const f32 a15
+);
 
 [cpp_name("::FrustumTests::ContainsOrientedBox")]
 extern ContainmentType FrustumContainsOrientedBox(const VectorSingle a0, const VectorSingle a1, const f32 a2, const f32 a3, const f32 a4, const f32 a5, const f32 a6, const f32 a7, const VectorSingle a8, const VectorSingle a9, const VectorSingle a10);
@@ -24,13 +56,45 @@ extern ContainmentType FrustumContainsSphere(const VectorSingle a0, const Vector
 extern ContainmentType FrustumContainsTriangle(const VectorSingle a0, const VectorSingle a1, const f32 a2, const f32 a3, const f32 a4, const f32 a5, const f32 a6, const f32 a7, const VectorSingle a8, const VectorSingle a9, const VectorSingle a10);
 
 [cpp_name("::FrustumDoubleTests::ContainedBy")]
-extern ContainmentType FrustumDoubleContainedBy(const VectorDouble a0, const VectorDouble a1, const f64 a2, const f64 a3, const f64 a4, const f64 a5, const f64 a6, const f64 a7, const VectorDouble a8, const VectorDouble a9, const VectorDouble a10, const VectorDouble a11, const VectorDouble a12, const VectorDouble a13);
+extern ContainmentType FrustumDoubleContainedBy(
+    const VectorDouble a0,
+    const VectorDouble a1,
+    const f64 a2,
+    const f64 a3,
+    const f64 a4,
+    const f64 a5,
+    const f64 a6,
+    const f64 a7,
+    const VectorDouble a8,
+    const VectorDouble a9,
+    const VectorDouble a10,
+    const VectorDouble a11,
+    const VectorDouble a12,
+    const VectorDouble a13
+);
 
 [cpp_name("::FrustumDoubleTests::ContainsBox")]
 extern ContainmentType FrustumDoubleContainsBox(const VectorDouble a0, const VectorDouble a1, const f64 a2, const f64 a3, const f64 a4, const f64 a5, const f64 a6, const f64 a7, const VectorDouble a8, const VectorDouble a9);
 
 [cpp_name("::FrustumDoubleTests::ContainsFrustum")]
-extern ContainmentType FrustumDoubleContainsFrustum(const VectorDouble a0, const VectorDouble a1, const f64 a2, const f64 a3, const f64 a4, const f64 a5, const f64 a6, const f64 a7, const VectorDouble a8, const VectorDouble a9, const f64 a10, const f64 a11, const f64 a12, const f64 a13, const f64 a14, const f64 a15);
+extern ContainmentType FrustumDoubleContainsFrustum(
+    const VectorDouble a0,
+    const VectorDouble a1,
+    const f64 a2,
+    const f64 a3,
+    const f64 a4,
+    const f64 a5,
+    const f64 a6,
+    const f64 a7,
+    const VectorDouble a8,
+    const VectorDouble a9,
+    const f64 a10,
+    const f64 a11,
+    const f64 a12,
+    const f64 a13,
+    const f64 a14,
+    const f64 a15
+);
 
 [cpp_name("::FrustumDoubleTests::ContainsOrientedBox")]
 extern ContainmentType FrustumDoubleContainsOrientedBox(const VectorDouble a0, const VectorDouble a1, const f64 a2, const f64 a3, const f64 a4, const f64 a5, const f64 a6, const f64 a7, const VectorDouble a8, const VectorDouble a9, const VectorDouble a10);
@@ -48,7 +112,24 @@ extern ContainmentType FrustumDoubleContainsTriangle(const VectorDouble a0, cons
 extern b8 FrustumDoubleIntersectsBox(const VectorDouble a0, const VectorDouble a1, const f64 a2, const f64 a3, const f64 a4, const f64 a5, const f64 a6, const f64 a7, const VectorDouble a8, const VectorDouble a9);
 
 [cpp_name("::FrustumDoubleTests::IntersectsFrustum")]
-extern b8 FrustumDoubleIntersectsFrustum(const VectorDouble a0, const VectorDouble a1, const f64 a2, const f64 a3, const f64 a4, const f64 a5, const f64 a6, const f64 a7, const VectorDouble a8, const VectorDouble a9, const f64 a10, const f64 a11, const f64 a12, const f64 a13, const f64 a14, const f64 a15);
+extern b8 FrustumDoubleIntersectsFrustum(
+    const VectorDouble a0,
+    const VectorDouble a1,
+    const f64 a2,
+    const f64 a3,
+    const f64 a4,
+    const f64 a5,
+    const f64 a6,
+    const f64 a7,
+    const VectorDouble a8,
+    const VectorDouble a9,
+    const f64 a10,
+    const f64 a11,
+    const f64 a12,
+    const f64 a13,
+    const f64 a14,
+    const f64 a15
+);
 
 [cpp_name("::FrustumDoubleTests::IntersectsOrientedBox")]
 extern b8 FrustumDoubleIntersectsOrientedBox(const VectorDouble a0, const VectorDouble a1, const f64 a2, const f64 a3, const f64 a4, const f64 a5, const f64 a6, const f64 a7, const VectorDouble a8, const VectorDouble a9, const VectorDouble a10);
@@ -63,16 +144,71 @@ extern Expected<f64> FrustumDoubleIntersectsRay(const VectorDouble a0, const Vec
 extern b8 FrustumDoubleIntersectsSphere(const VectorDouble a0, const VectorDouble a1, const auto a2, const auto a3, const auto a4, const auto a5, const auto a6, const auto a7, const VectorDouble a8);
 
 [cpp_name("::FrustumDoubleTests::Transform")]
-extern void FrustumDoubleTransformMatrix(const VectorDouble a0, const VectorDouble a1, const f64 a2, const f64 a3, const f64 a4, const f64 a5, const f64 a6, const f64 a7, const MatrixDouble a8, mut VectorDouble a9, mut VectorDouble a10, mut f64 a11, mut f64 a12, mut f64 a13, mut f64 a14, mut f64 a15, mut f64 a16);
+extern void FrustumDoubleTransformMatrix(
+    const VectorDouble a0,
+    const VectorDouble a1,
+    const f64 a2,
+    const f64 a3,
+    const f64 a4,
+    const f64 a5,
+    const f64 a6,
+    const f64 a7,
+    const MatrixDouble a8,
+    mut VectorDouble a9,
+    mut VectorDouble a10,
+    mut f64 a11,
+    mut f64 a12,
+    mut f64 a13,
+    mut f64 a14,
+    mut f64 a15,
+    mut f64 a16
+);
 
 [cpp_name("::FrustumDoubleTests::Transform")]
-extern void FrustumDoubleTransformSrt(const VectorDouble a0, const VectorDouble a1, const f64 a2, const f64 a3, const f64 a4, const f64 a5, const f64 a6, const f64 a7, const f64 a8, const VectorDouble a9, const VectorDouble a10, mut VectorDouble a11, mut VectorDouble a12, mut f64 a13, mut f64 a14, mut f64 a15, mut f64 a16, mut f64 a17, mut f64 a18);
+extern void FrustumDoubleTransformSrt(
+    const VectorDouble a0,
+    const VectorDouble a1,
+    const f64 a2,
+    const f64 a3,
+    const f64 a4,
+    const f64 a5,
+    const f64 a6,
+    const f64 a7,
+    const f64 a8,
+    const VectorDouble a9,
+    const VectorDouble a10,
+    mut VectorDouble a11,
+    mut VectorDouble a12,
+    mut f64 a13,
+    mut f64 a14,
+    mut f64 a15,
+    mut f64 a16,
+    mut f64 a17,
+    mut f64 a18
+);
 
 [cpp_name("::FrustumTests::IntersectsBox")]
 extern b8 FrustumIntersectsBox(const VectorSingle a0, const VectorSingle a1, const f32 a2, const f32 a3, const f32 a4, const f32 a5, const f32 a6, const f32 a7, const VectorSingle a8, const VectorSingle a9);
 
 [cpp_name("::FrustumTests::IntersectsFrustum")]
-extern b8 FrustumIntersectsFrustum(const VectorSingle a0, const VectorSingle a1, const f32 a2, const f32 a3, const f32 a4, const f32 a5, const f32 a6, const f32 a7, const VectorSingle a8, const VectorSingle a9, const f32 a10, const f32 a11, const f32 a12, const f32 a13, const f32 a14, const f32 a15);
+extern b8 FrustumIntersectsFrustum(
+    const VectorSingle a0,
+    const VectorSingle a1,
+    const f32 a2,
+    const f32 a3,
+    const f32 a4,
+    const f32 a5,
+    const f32 a6,
+    const f32 a7,
+    const VectorSingle a8,
+    const VectorSingle a9,
+    const f32 a10,
+    const f32 a11,
+    const f32 a12,
+    const f32 a13,
+    const f32 a14,
+    const f32 a15
+);
 
 [cpp_name("::FrustumTests::IntersectsOrientedBox")]
 extern b8 FrustumIntersectsOrientedBox(const VectorSingle a0, const VectorSingle a1, const f32 a2, const f32 a3, const f32 a4, const f32 a5, const f32 a6, const f32 a7, const VectorSingle a8, const VectorSingle a9, const VectorSingle a10);
@@ -87,10 +223,48 @@ extern Expected<f32> FrustumIntersectsRay(const VectorSingle a0, const VectorSin
 extern b8 FrustumIntersectsSphere(const VectorSingle a0, const VectorSingle a1, const auto a2, const auto a3, const auto a4, const auto a5, const auto a6, const auto a7, const VectorSingle a8);
 
 [cpp_name("::FrustumTests::Transform")]
-extern void FrustumTransformMatrix(const VectorSingle a0, const VectorSingle a1, const f32 a2, const f32 a3, const f32 a4, const f32 a5, const f32 a6, const f32 a7, const MatrixSingle a8, mut VectorSingle a9, mut VectorSingle a10, mut f32 a11, mut f32 a12, mut f32 a13, mut f32 a14, mut f32 a15, mut f32 a16);
+extern void FrustumTransformMatrix(
+    const VectorSingle a0,
+    const VectorSingle a1,
+    const f32 a2,
+    const f32 a3,
+    const f32 a4,
+    const f32 a5,
+    const f32 a6,
+    const f32 a7,
+    const MatrixSingle a8,
+    mut VectorSingle a9,
+    mut VectorSingle a10,
+    mut f32 a11,
+    mut f32 a12,
+    mut f32 a13,
+    mut f32 a14,
+    mut f32 a15,
+    mut f32 a16
+);
 
 [cpp_name("::FrustumTests::Transform")]
-extern void FrustumTransformSrt(const VectorSingle a0, const VectorSingle a1, const f32 a2, const f32 a3, const f32 a4, const f32 a5, const f32 a6, const f32 a7, const f32 a8, const VectorSingle a9, const VectorSingle a10, mut VectorSingle a11, mut VectorSingle a12, mut f32 a13, mut f32 a14, mut f32 a15, mut f32 a16, mut f32 a17, mut f32 a18);
+extern void FrustumTransformSrt(
+    const VectorSingle a0,
+    const VectorSingle a1,
+    const f32 a2,
+    const f32 a3,
+    const f32 a4,
+    const f32 a5,
+    const f32 a6,
+    const f32 a7,
+    const f32 a8,
+    const VectorSingle a9,
+    const VectorSingle a10,
+    mut VectorSingle a11,
+    mut VectorSingle a12,
+    mut f32 a13,
+    mut f32 a14,
+    mut f32 a15,
+    mut f32 a16,
+    mut f32 a17,
+    mut f32 a18
+);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

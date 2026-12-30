@@ -116,7 +116,12 @@ class TextBakedTests{
             glyph.height = 2u;
             glyph.planeLeft = -125.0f;
             glyph.planeTop = -875.0f;
-            const VectorSingle planeEnd = VectorSingle(glyph.planeLeft, glyph.planeTop, 0.0f, 0.0f) + VectorSingle(cast<f32>(glyph.width * payload.unitsPerEm), cast<f32>(glyph.height * payload.unitsPerEm), 0.0f, 0.0f) / VectorSingle(cast<f32>(payload.bakePpem));
+            const VectorSingle planeEnd = VectorSingle(glyph.planeLeft, glyph.planeTop, 0.0f, 0.0f) + VectorSingle(
+                cast<f32>(glyph.width * payload.unitsPerEm),
+                cast<f32>(glyph.height * payload.unitsPerEm),
+                0.0f,
+                0.0f
+            ) / VectorSingle(cast<f32>(payload.bakePpem));
             glyph.planeRight = planeEnd.x;
             glyph.planeBottom = planeEnd.y;
         }
@@ -289,9 +294,7 @@ b8 StartUiTextAreaScrollThumb(mut UiTextAreaScrollLifetimeTests self, const Widg
         return false;
     const Point origin = CenterUiRect(thumb.value().rectangle);
     const Point destination = Point(origin.x, origin.y + 24.0f);
-    return self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, origin)).pointerConsumed
-        && self.send(MakeUiPointerEvent(InputEventType::PointerMove, destination)).pointerConsumed
-        && self.m_context.input().capture() == thumbId;
+    return self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, origin)).pointerConsumed && self.send(MakeUiPointerEvent(InputEventType::PointerMove, destination)).pointerConsumed && self.m_context.input().capture() == thumbId;
 }
 
 b8 PrepareUiTextAreaViewDense(mut UiTextAreaViewTests self){

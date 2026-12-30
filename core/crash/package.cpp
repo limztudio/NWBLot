@@ -165,10 +165,7 @@ b8 WriteCrashPackage(const CrashRequest& request){
 #if defined(FOUNDATION_PLATFORM_WINDOWS)
     if(request.platform == PlatformKind::Windows){
         const b8 dumpWritten = WriteWindowsMinidump(arena, request);
-        if(!WriteTextFile(
-            RequestPendingDirectory(arena, request) / PackageNames::s_SymbolicationFileName,
-            dumpWritten ? "minidump captured; server-side PDB symbolication pending\n" : "minidump capture failed; metadata package only\n"
-        ))
+        if(!WriteTextFile(RequestPendingDirectory(arena, request) / PackageNames::s_SymbolicationFileName, dumpWritten ? "minidump captured; server-side PDB symbolication pending\n" : "minidump capture failed; metadata package only\n"))
             return false;
     }
 #elif defined(FOUNDATION_PLATFORM_LINUX) && !defined(FOUNDATION_PLATFORM_ANDROID)
@@ -183,10 +180,7 @@ b8 WriteCrashPackage(const CrashRequest& request){
         CopyProcFile(arena, request, PackageNames::s_ProcStatusName, PackageNames::s_ProcStatusFileName);
         CopyFileToPackage(arena, request, PackageNames::s_LinuxCorePatternPath, PackageNames::s_LinuxCorePatternFileName);
         CopyFileToPackage(arena, request, PackageNames::s_LinuxCoreUsesPidPath, PackageNames::s_LinuxCoreUsesPidFileName);
-        if(!WriteTextFile(
-            RequestPendingDirectory(arena, request) / PackageNames::s_SymbolicationFileName,
-            "linux crash package captured; OS core policy remains authoritative; server-side DWARF symbolication uses reachable module symbols\n"
-        ))
+        if(!WriteTextFile(RequestPendingDirectory(arena, request) / PackageNames::s_SymbolicationFileName, "linux crash package captured; OS core policy remains authoritative; server-side DWARF symbolication uses reachable module symbols\n"))
             return false;
     }
 #else

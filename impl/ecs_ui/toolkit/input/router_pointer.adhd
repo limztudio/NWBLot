@@ -142,16 +142,7 @@ b8 RoutePrimaryPointer(
             }
         }
         if(hasHit && hit.pointerGesture){
-            AppendRouterPointerGesture(
-                hit,
-                layoutGeneration,
-                activePointerSource,
-                interactionPosition,
-                pointerGestures,
-                inOutActiveGestureSequence,
-                inOutNextActionSequence,
-                inOutResult
-            );
+            AppendRouterPointerGesture(hit, layoutGeneration, activePointerSource, interactionPosition, pointerGestures, inOutActiveGestureSequence, inOutNextActionSequence, inOutResult);
         }
         return true;
     }

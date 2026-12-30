@@ -82,10 +82,7 @@ class FlickerTestSubsystem : ISubsystem{
         SyncSmokeModelRuntimes(world);
         const EntityID meshEntity = FindSpawnedModelObject(this.m_transparentOwner, s_SmokeNameMesh, ModelObjectKind::SkinnedMesh, world);
 
-        const EntityID directionalLight = CreateSmokeDirectionalLight(
-            s_FlickerDirectionalLightPitch, s_FlickerDirectionalLightYaw, 0.0f,
-            VectorSingle(1.0f, 0.96f, 0.88f, 0.0f), s_FlickerDirectionalLightIntensity, world
-        );
+        const EntityID directionalLight = CreateSmokeDirectionalLight(s_FlickerDirectionalLightPitch, s_FlickerDirectionalLightYaw, 0.0f, VectorSingle(1.0f, 0.96f, 0.88f, 0.0f), s_FlickerDirectionalLightIntensity, world);
         const EntityID pointLight = CreateSmokePointLight(VectorSingle(0.8f, s_FlickerPointLightHeight, -0.6f, 0.0f), VectorSingle(0.60f, 0.76f, 1.00f, 0.0f), s_FlickerPointLightIntensity, s_FlickerPointLightRange, world);
         if(disableCaustics){
             Array<EntityID, 2u> lightEntities = Array<EntityID, 2u>();
@@ -98,17 +95,11 @@ class FlickerTestSubsystem : ISubsystem{
                 }
             }
         }
-        if(
-            !world.hasComponent<RendererComponent>(meshEntity)
-            || world.getComponent<RendererComponent>(meshEntity).opticalBoundaryMode != OpticalBoundaryMode::ClosedNested
-        ){
+        if(!world.hasComponent<RendererComponent>(meshEntity) || world.getComponent<RendererComponent>(meshEntity).opticalBoundaryMode != OpticalBoundaryMode::ClosedNested){
             error("FlickerTestSmokeProject: closed refractor renderer is unavailable");
             return false;
         }
-        [essential] assert(
-            activeCamera.valid() && this.m_groundEntity.valid() && this.m_opaqueOwner.valid() && this.m_transparentOwner.valid(),
-            "FlickerTestSmokeProject failed to create all scene entities"
-        );
+        [essential] assert(activeCamera.valid() && this.m_groundEntity.valid() && this.m_opaqueOwner.valid() && this.m_transparentOwner.valid(), "FlickerTestSmokeProject failed to create all scene entities");
         [essential] info("FlickerTestSmokeProject: spawned one opaque + one transparent character over an opaque ground plane, directional + point light");
         return true;
     }

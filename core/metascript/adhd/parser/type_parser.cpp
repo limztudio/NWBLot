@@ -27,12 +27,7 @@ namespace __hidden_adhd_type_parser{
 
 
 [[nodiscard]] b8 IsTemplateConstantExprStartToken(const Token& tok)noexcept{
-    if(tok.type == TokenType::IntegerLiteral
-        || tok.type == TokenType::LeftParen
-        || tok.type == TokenType::Minus
-        || tok.type == TokenType::Plus
-        || tok.type == TokenType::Tilde
-        || tok.type == TokenType::Bang)
+    if(tok.type == TokenType::IntegerLiteral || tok.type == TokenType::LeftParen || tok.type == TokenType::Minus || tok.type == TokenType::Plus || tok.type == TokenType::Tilde || tok.type == TokenType::Bang)
         return true;
     if(tok.type != TokenType::Identifier)
         return false;
@@ -69,12 +64,7 @@ ParamPassingMode::Enum MatchParamPassingMode(ParserCursor& cursor){
     return ParamPassingMode::None;
 }
 
-Expected<b8, MStringView> ParseShaderIoAttribute(
-    const ParsedAttribute& attr,
-    const b8 allowIoAttributes,
-    MStringView& inOutSemantic,
-    u8& inOutInterpMask
-)noexcept{
+Expected<b8, MStringView> ParseShaderIoAttribute(const ParsedAttribute& attr, const b8 allowIoAttributes, MStringView& inOutSemantic, u8& inOutInterpMask)noexcept{
     if(attr.name == KeywordSemantics::s_Semantic){
         if(!allowIoAttributes || attr.arguments.size() != 1u || AttributeParser::HasNamedArguments(attr) || attr.arguments[0].kind != TokenType::StringLiteral || attr.arguments[0].text.empty()){
             return MakeUnexpected(MStringView("'[semantic(\"...\")]' expects one non-empty string literal argument"));
@@ -124,9 +114,7 @@ TypeRef* TypeParser::parseType(const b8 allowRefMode, const b8 allowAuto, const 
     const SourceSpan startSpan{m_cursor.current().line, m_cursor.current().column, m_cursor.current().fileIndex};
 
     if(allowRefMode){
-        const ParamPassingMode::Enum mode = (m_cursor.check(TokenType::Identifier))
-            ? KeywordSemantics::ParseParamPassingModeKeyword(m_cursor.current().text)
-            : ParamPassingMode::None;
+        const ParamPassingMode::Enum mode = (m_cursor.check(TokenType::Identifier)) ? KeywordSemantics::ParseParamPassingModeKeyword(m_cursor.current().text) : ParamPassingMode::None;
         if(mode == ParamPassingMode::Out){
             if(m_cursor.peekNextToken().type == TokenType::Identifier){
                 m_cursor.error("'out' is only permitted on callable parameters");
@@ -147,9 +135,7 @@ TypeRef* TypeParser::parseType(const b8 allowRefMode, const b8 allowAuto, const 
         }
         const ParamPassingMode::Enum extraMode = KeywordSemantics::ParseParamPassingModeKeyword(m_cursor.current().text);
         if(extraMode == ParamPassingMode::Const || extraMode == ParamPassingMode::Mut){
-            m_cursor.error(allowRefMode
-                ? MStringView("duplicate or conflicting reference qualifier ('const'/'mut') in type")
-                : MStringView("reference qualifier ('const' or 'mut') is not permitted in this type position"));
+            m_cursor.error(allowRefMode ? MStringView("duplicate or conflicting reference qualifier ('const'/'mut') in type") : MStringView("reference qualifier ('const' or 'mut') is not permitted in this type position"));
             return nullptr;
         }
         if(extraMode == ParamPassingMode::Out && m_cursor.peekNextToken().type == TokenType::Identifier){
@@ -249,28 +235,16 @@ TypeRef* TypeParser::parseType(const b8 allowRefMode, const b8 allowAuto, const 
             m_cursor.advance();
             const MStringView memberName = m_cursor.current().text;
             m_cursor.advance();
-            type->nestedMemberName = type->nestedMemberName.empty()
-                ? memberName
-                : JoinScopedCppName(m_cursor.arena(), type->nestedMemberName, memberName);
+            type->nestedMemberName = type->nestedMemberName.empty() ? memberName : JoinScopedCppName(m_cursor.arena(), type->nestedMemberName, memberName);
         }
     }
 
     if(m_pendingRightAngles == 0u){
-        const b8 canBeTemplateConstInfix = allowTemplateConstOp
-            && type->refMode == ParamPassingMode::None
-            && !type->isFuncType
-            && type->templateArgs.empty()
-            && (m_cursor.check(TokenType::Star) || m_cursor.check(TokenType::Ampersand));
+        const b8 canBeTemplateConstInfix = allowTemplateConstOp && type->refMode == ParamPassingMode::None && !type->isFuncType && type->templateArgs.empty() && (m_cursor.check(TokenType::Star) || m_cursor.check(TokenType::Ampersand));
         b8 suppressPointerOrRefError = false;
         if(canBeTemplateConstInfix){
             const TokenType::Enum afterOp = m_cursor.peekNextToken().type;
-            if(afterOp != TokenType::Comma
-                && afterOp != TokenType::Greater
-                && afterOp != TokenType::GreaterGreater
-                && afterOp != TokenType::EndOfFile
-                && afterOp != TokenType::Star
-                && afterOp != TokenType::Ampersand
-            ){
+            if(afterOp != TokenType::Comma && afterOp != TokenType::Greater && afterOp != TokenType::GreaterGreater && afterOp != TokenType::EndOfFile && afterOp != TokenType::Star && afterOp != TokenType::Ampersand){
                 suppressPointerOrRefError = true;
             }
         }
@@ -535,8 +509,7 @@ b8 TypeParser::parseParamList(MVector<ParamDecl>& outParams, usize* outMinArgCou
                 u32 braceDepth = 0u;
                 b8 consumedAny = false;
                 while(!m_cursor.check(TokenType::EndOfFile)){
-                    if(parenDepth == 0u && bracketDepth == 0u && braceDepth == 0u
-                        && (m_cursor.check(TokenType::Comma) || m_cursor.check(TokenType::RightParen)))
+                    if(parenDepth == 0u && bracketDepth == 0u && braceDepth == 0u && (m_cursor.check(TokenType::Comma) || m_cursor.check(TokenType::RightParen)))
                         break;
                     if(m_cursor.check(TokenType::LeftParen))
                         ++parenDepth;

@@ -18,14 +18,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbLightSpaceHwTrackCut8(
-    const f32 t,
-    const i32 wDelta,
-    mut u32 hits,
-    mut i32 cutW,
-    mut VectorSingle seenA,
-    mut VectorSingle seenB
-){
+b8 NwbLightSpaceHwTrackCut8(const f32 t, const i32 wDelta, mut u32 hits, mut i32 cutW, mut VectorSingle seenA, mut VectorSingle seenB){
     if(hits >= 8u)
         return false;
     b8 sameTie = false;
@@ -176,16 +169,7 @@ u32 NwbLightSpaceHwTryOpaqueOccludedStreamPreloaded(
     return 0u;
 }
 
-u32 NwbLightSpaceHwDirectStreamTraceRay(
-    const u32 contextSlot,
-    const u32 materialSlot,
-    const GpuAccelStruct tlas,
-    const VectorSingle origin,
-    const VectorSingle direction,
-    const f32 minimum,
-    const f32 maximum,
-    const b8 slabOnly
-){
+u32 NwbLightSpaceHwDirectStreamTraceRay(const u32 contextSlot, const u32 materialSlot, const GpuAccelStruct tlas, const VectorSingle origin, const VectorSingle direction, const f32 minimum, const f32 maximum, const b8 slabOnly){
     f32 opqEntry = minimum;
     f32 opqExit = maximum;
     if(!NwbCsgRayHitsOpaqueReceiversSegment(g_NwbHwFastCsgHeader, origin, direction, minimum, maximum, opqEntry, opqExit))
@@ -300,10 +284,7 @@ u32 NwbLightSpaceHwDirectStreamTraceRay(
     f32 c0 = 0.0f;
     f32 c1 = 0.0f;
     if(cInterval.y > cInterval.x){
-        const u32 nearBoundary = cast<u32>(NwbCsgRaySameDistance(cInterval.x, minimum))
-            | cast<u32>(NwbCsgRaySameDistance(cInterval.y, minimum))
-            | cast<u32>(NwbCsgRaySameDistance(cInterval.x, maximum))
-            | cast<u32>(NwbCsgRaySameDistance(cInterval.y, maximum));
+        const u32 nearBoundary = cast<u32>(NwbCsgRaySameDistance(cInterval.x, minimum)) | cast<u32>(NwbCsgRaySameDistance(cInterval.y, minimum)) | cast<u32>(NwbCsgRaySameDistance(cInterval.x, maximum)) | cast<u32>(NwbCsgRaySameDistance(cInterval.y, maximum));
         if(nearBoundary != 0u)
             return 2u;
         if(cInterval.y > minimum && cInterval.x < maximum){
@@ -513,15 +494,27 @@ class LightSpaceDirectHwStreamPipeline{
             VectorSingle position = VectorSingle(0.0f);
             VectorSingle normal = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
             VectorSingle positionError = VectorSingle(0.0f);
-            const b8 receiverValid = NwbLightSpaceLoadReceiverWithHeader<false, false>(deferred, receiverView, receiverCsgSampleState, g_NwbHwFastCsgHeader, params.width, params.height, receiverFactor, params.csgFlags, pixel, fullExtent, unusedBackground, position, normal, positionError);
+            const b8 receiverValid = NwbLightSpaceLoadReceiverWithHeader<false, false>(
+                deferred,
+                receiverView,
+                receiverCsgSampleState,
+                g_NwbHwFastCsgHeader,
+                params.width,
+                params.height,
+                receiverFactor,
+                params.csgFlags,
+                pixel,
+                fullExtent,
+                unusedBackground,
+                position,
+                normal,
+                positionError
+            );
             const u32 sampleCount = Clamp(params.sampleCount, 1u, s_ShaderSwShadowTransparentSpp);
             const u32 lightCount = Min(NwbLightSpaceSceneLightCount(deferred), s_ShaderMaxSceneLights);
             const GpuBuffer<NwbSceneLight> lights = NwbLightSpaceSceneLights(deferred);
             const u32 materialSlot = materialContextSlots.loadUniform().instanceMaterial.slot;
-            const b8 fastCapable = NwbCsgRaySupportsGlobalFastPath(g_NwbHwFastCsgHeader)
-                && g_NwbHwFastHasActiveBounds != 0u
-                && (params.csgFlags & s_ShaderCsgShadowFlagCurrentPose) != 0u
-                && NwbCsgShadowHardwareCompose(params.csgFlags);
+            const b8 fastCapable = NwbCsgRaySupportsGlobalFastPath(g_NwbHwFastCsgHeader) && g_NwbHwFastHasActiveBounds != 0u && (params.csgFlags & s_ShaderCsgShadowFlagCurrentPose) != 0u && NwbCsgShadowHardwareCompose(params.csgFlags);
 
             [loop] for(u32 index = 0u; index < lightCount; ++index){
                 const NwbSceneLight light = lights.loadUniform(index);

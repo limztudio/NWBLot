@@ -43,14 +43,7 @@ usize ResolveMeshletDisconnectedCandidateChunkCount(const usize searchCount, con
     return Min(searchCount, maxChunkCount);
 }
 
-void ResolveMeshletDisconnectedCandidateChunkRange(
-    const usize searchOffset,
-    const usize searchCount,
-    const usize chunkCount,
-    const usize chunkIndex,
-    mut usize outChunkBegin,
-    mut usize outChunkEnd
-){
+void ResolveMeshletDisconnectedCandidateChunkRange(const usize searchOffset, const usize searchCount, const usize chunkCount, const usize chunkIndex, mut usize outChunkBegin, mut usize outChunkEnd){
     const usize chunkSize = searchCount / chunkCount;
     const usize remainder = searchCount % chunkCount;
     usize extraOffset = remainder;
@@ -82,17 +75,7 @@ void UpdateBestMeshletCandidateFromPrecompute(
     if(!vertexCounts.has_value())
         return;
 
-    const Expected<f32> score = TryScoreMeshletCandidateBetterThanBound(
-        triangleCalculations,
-        scoreState,
-        triangleIndex,
-        vertexCounts.value().shared,
-        vertexCounts.value().missing,
-        disconnected,
-        found,
-        outCandidate.score,
-        outCandidate.triangleIndex
-    );
+    const Expected<f32> score = TryScoreMeshletCandidateBetterThanBound(triangleCalculations, scoreState, triangleIndex, vertexCounts.value().shared, vertexCounts.value().missing, disconnected, found, outCandidate.score, outCandidate.triangleIndex);
     if(!score.has_value())
         return;
     if(!IsBetterMeshletCandidate(score.value(), triangleIndex, found, outCandidate))
@@ -118,20 +101,7 @@ Expected<MeshletFrontierCandidate> FindBestMeshletFrontierCandidateFromPrecomput
     MeshletFrontierCandidate candidate;
     for(usize frontierOffset = 0u; frontierOffset < frontier.size(); ++frontierOffset){
         const u32 triangleIndex = frontier[frontierOffset];
-        UpdateBestMeshletCandidateFromPrecompute(
-            triangles,
-            triangleCalculations,
-            scoreState,
-            meshlet,
-            localVertexCount,
-            vertexMeshletStamps,
-            currentMeshletStamp,
-            frontierOffset,
-            triangleIndex,
-            false,
-            found,
-            candidate
-        );
+        UpdateBestMeshletCandidateFromPrecompute(triangles, triangleCalculations, scoreState, meshlet, localVertexCount, vertexMeshletStamps, currentMeshletStamp, frontierOffset, triangleIndex, false, found, candidate);
     }
 
     if(!found)
@@ -157,20 +127,7 @@ Expected<MeshletFrontierCandidate> FindBestDisconnectedMeshletCandidateRangeFrom
         if(visitedTriangles[triangleIndex] != 0u)
             continue;
 
-        UpdateBestMeshletCandidateFromPrecompute(
-            triangles,
-            triangleCalculations,
-            scoreState,
-            meshlet,
-            localVertexCount,
-            vertexMeshletStamps,
-            currentMeshletStamp,
-            0u,
-            cast<u32>(triangleIndex),
-            true,
-            found,
-            candidate
-        );
+        UpdateBestMeshletCandidateFromPrecompute(triangles, triangleCalculations, scoreState, meshlet, localVertexCount, vertexMeshletStamps, currentMeshletStamp, 0u, cast<u32>(triangleIndex), true, found, candidate);
     }
 
     if(!found)

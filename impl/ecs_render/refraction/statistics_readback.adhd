@@ -112,12 +112,7 @@ b8 ResolveAcceptedRefractionCsgHardwareEnabled(const b8 csgHardwareEnabled, cons
     return csgHardwareEnabled && hardwareReady;
 }
 
-b8 CanSnapshotRefractionStatisticsReadback(
-    const b8 hasControl,
-    const b8 hasCounters,
-    const b8 counterDescriptorValid,
-    const b8 hasPrimaryReadbackBuffer
-){
+b8 CanSnapshotRefractionStatisticsReadback(const b8 hasControl, const b8 hasCounters, const b8 counterDescriptorValid, const b8 hasPrimaryReadbackBuffer){
     return hasControl && hasCounters && counterDescriptorValid && hasPrimaryReadbackBuffer;
 }
 

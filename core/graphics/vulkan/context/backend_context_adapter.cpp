@@ -249,9 +249,7 @@ b8 BackendContext::pickPhysicalDevice(Alloc::ScratchArena& scratchArena){
         }
 
         if(deviceIsGood){
-            const VulkanDetail::PhysicalDeviceFeatureQueryOptions featureQueryOptions{
-                .descriptorBufferExtensionAvailable = VulkanDetail::PhysicalDeviceCapabilities::HasExtension(deviceExtensions, VK_EXT_DESCRIPTOR_BUFFER_EXTENSION_NAME),
-            };
+            const VulkanDetail::PhysicalDeviceFeatureQueryOptions featureQueryOptions{ .descriptorBufferExtensionAvailable = VulkanDetail::PhysicalDeviceCapabilities::HasExtension(deviceExtensions, VK_EXT_DESCRIPTOR_BUFFER_EXTENSION_NAME), };
             VulkanDetail::PhysicalDeviceFeatureSupport featureSupport;
             VulkanDetail::PhysicalDeviceCapabilities::QueryFeatureSupport(m_instanceDispatch, dev, featureQueryOptions, featureSupport);
             if(const AStringView missingFeature = VulkanDetail::PhysicalDeviceCapabilities::FindMissingFeature(featureSupport); !missingFeature.empty()){

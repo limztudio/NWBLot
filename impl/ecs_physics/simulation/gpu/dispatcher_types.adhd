@@ -346,8 +346,14 @@ static_assert(s_GpuShapeFlagEnlargeAabb != 0u && s_GpuShapeFlagEnlargeAabb != s_
 static_assert(s_GpuShapeFlagHasLocalTransform != 0u && (s_GpuShapeFlagHasLocalTransform & (s_GpuShapeFlagEnlargeAabb | s_GpuShapeFlagHasNonCollideJoint | s_GpuShapeFlagFastOrBullet)) == 0u, "ShapeFlag HasLocalTransform distinct bit");
 static_assert(s_GpuSolverFlagHasHitEvents != 0u && (s_GpuSolverFlagHasHitEvents & (s_GpuSolverFlagWarmStart | s_GpuSolverFlagSerialLoop | s_GpuSolverFlagFirstSubstep)) == 0u, "SolverFlag HasHitEvents distinct bit");
 static_assert(s_GpuSolverFlagIndirectSlice != 0u && (s_GpuSolverFlagIndirectSlice & (s_GpuSolverFlagWarmStart | s_GpuSolverFlagSerialLoop | s_GpuSolverFlagFirstSubstep | s_GpuSolverFlagHasHitEvents)) == 0u, "SolverFlag IndirectSlice distinct bit");
-static_assert(s_GpuSolverFlagBlockSolver != 0u && (s_GpuSolverFlagBlockSolver & (s_GpuSolverFlagWarmStart | s_GpuSolverFlagSerialLoop | s_GpuSolverFlagFirstSubstep | s_GpuSolverFlagHasHitEvents | s_GpuSolverFlagIndirectSlice | s_GpuSolverFlagFusedColors)) == 0u, "SolverFlag BlockSolver distinct bit");
-static_assert(s_GpuSolverFlagCheckJointBreak != 0u && (s_GpuSolverFlagCheckJointBreak & (s_GpuSolverFlagWarmStart | s_GpuSolverFlagSerialLoop | s_GpuSolverFlagFirstSubstep | s_GpuSolverFlagHasHitEvents | s_GpuSolverFlagIndirectSlice | s_GpuSolverFlagFusedColors | s_GpuSolverFlagBlockSolver | s_GpuSolverFlagSkipTotalImpulse)) == 0u, "SolverFlag CheckJointBreak distinct bit");
+static_assert(
+    s_GpuSolverFlagBlockSolver != 0u && (s_GpuSolverFlagBlockSolver & (s_GpuSolverFlagWarmStart | s_GpuSolverFlagSerialLoop | s_GpuSolverFlagFirstSubstep | s_GpuSolverFlagHasHitEvents | s_GpuSolverFlagIndirectSlice | s_GpuSolverFlagFusedColors)) == 0u,
+    "SolverFlag BlockSolver distinct bit"
+);
+static_assert(
+    s_GpuSolverFlagCheckJointBreak != 0u && (s_GpuSolverFlagCheckJointBreak & (s_GpuSolverFlagWarmStart | s_GpuSolverFlagSerialLoop | s_GpuSolverFlagFirstSubstep | s_GpuSolverFlagHasHitEvents | s_GpuSolverFlagIndirectSlice | s_GpuSolverFlagFusedColors | s_GpuSolverFlagBlockSolver | s_GpuSolverFlagSkipTotalImpulse)) == 0u,
+    "SolverFlag CheckJointBreak distinct bit"
+);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -367,12 +373,7 @@ class SoftBodyColorScratch{
     public Vector<GpuPhysicsSoftConstraint> constraintSrc;
 }
 
-void ExpandParticleColorMaskWords(
-    mut Vector<u32> masks,
-    mut u32 wordsPerParticle,
-    const u32 particleCount,
-    const u32 minWordsNeeded
-){
+void ExpandParticleColorMaskWords(mut Vector<u32> masks, mut u32 wordsPerParticle, const u32 particleCount, const u32 minWordsNeeded){
     if(minWordsNeeded <= wordsPerParticle)
         return;
     const u32 oldWords = wordsPerParticle;
@@ -394,15 +395,7 @@ void ExpandParticleColorMaskWords(
     wordsPerParticle = newWords;
 }
 
-void AssignSoftBodyConstraintColors(
-    const Span<u32> flatVertices,
-    const u32 stride,
-    const u32 constraintCount,
-    const u32 particleCount,
-    mut Vector<u32> outConstraintColors,
-    mut Vector<SoftBodyColorSlice> outSlices,
-    mut SoftBodyColorScratch scratch
-){
+void AssignSoftBodyConstraintColors(const Span<u32> flatVertices, const u32 stride, const u32 constraintCount, const u32 particleCount, mut Vector<u32> outConstraintColors, mut Vector<SoftBodyColorSlice> outSlices, mut SoftBodyColorScratch scratch){
     outConstraintColors.clear();
     outSlices.clear();
     if(constraintCount == 0u || particleCount == 0u || stride == 0u)
@@ -460,15 +453,7 @@ void AssignSoftBodyConstraintColors(
     }
 }
 
-void ScatterColoredSoftBodyConstraints<T>(
-    const Vector<u32> flatVerts,
-    const u32 stride,
-    const u32 particleCount,
-    const Vector<T> src,
-    mut Vector<T> outOrdered,
-    mut Vector<SoftBodyColorSlice> outSlices,
-    mut SoftBodyColorScratch scratch
-){
+void ScatterColoredSoftBodyConstraints<T>(const Vector<u32> flatVerts, const u32 stride, const u32 particleCount, const Vector<T> src, mut Vector<T> outOrdered, mut Vector<SoftBodyColorSlice> outSlices, mut SoftBodyColorScratch scratch){
     if(src.empty())
         return;
 
@@ -486,17 +471,7 @@ void ScatterColoredSoftBodyConstraints<T>(
     }
 }
 
-void AppendSoftBodyEdgeConstraint(
-    const u32 p0,
-    const u32 p1,
-    const f32 restLength,
-    const f32 compliance,
-    const f32 lambdaVal,
-    const u32 kindFlag,
-    const SoftBody softBody,
-    const u32 particleCount,
-    mut SoftBodyColorScratch scratch
-){
+void AppendSoftBodyEdgeConstraint(const u32 p0, const u32 p1, const f32 restLength, const f32 compliance, const f32 lambdaVal, const u32 kindFlag, const SoftBody softBody, const u32 particleCount, mut SoftBodyColorScratch scratch){
     if(p0 >= particleCount || p1 >= particleCount || p0 == p1)
         return;
     const SoftBodyParticle pt0 = softBody.particles[p0];
@@ -511,15 +486,7 @@ void AppendSoftBodyEdgeConstraint(
     scratch.constraintSrc.push_back(gc);
 }
 
-b8 TryAppendSoftBodyQuadVertices(
-    const u32 p0,
-    const u32 p1,
-    const u32 p2,
-    const u32 p3,
-    const SoftBody softBody,
-    const u32 particleCount,
-    mut SoftBodyColorScratch scratch
-){
+b8 TryAppendSoftBodyQuadVertices(const u32 p0, const u32 p1, const u32 p2, const u32 p3, const SoftBody softBody, const u32 particleCount, mut SoftBodyColorScratch scratch){
     if(p0 >= particleCount || p1 >= particleCount || p2 >= particleCount || p3 >= particleCount)
         return false;
     if(p0 == p1 || p0 == p2 || p0 == p3 || p1 == p2 || p1 == p3 || p2 == p3)
@@ -528,12 +495,7 @@ b8 TryAppendSoftBodyQuadVertices(
     const SoftBodyParticle pt1 = softBody.particles[p1];
     const SoftBodyParticle pt2 = softBody.particles[p2];
     const SoftBodyParticle pt3 = softBody.particles[p3];
-    if(
-        (pt0.isFixed || pt0.invMass <= 0.0f)
-        && (pt1.isFixed || pt1.invMass <= 0.0f)
-        && (pt2.isFixed || pt2.invMass <= 0.0f)
-        && (pt3.isFixed || pt3.invMass <= 0.0f)
-    )
+    if((pt0.isFixed || pt0.invMass <= 0.0f) && (pt1.isFixed || pt1.invMass <= 0.0f) && (pt2.isFixed || pt2.invMass <= 0.0f) && (pt3.isFixed || pt3.invMass <= 0.0f))
         return false;
     scratch.flatVerts.push_back(p0);
     scratch.flatVerts.push_back(p1);
@@ -542,12 +504,7 @@ b8 TryAppendSoftBodyQuadVertices(
     return true;
 }
 
-void BuildSoftBodyDistanceConstraintColors(
-    const SoftBody softBody,
-    mut Vector<GpuPhysicsSoftConstraint> outOrdered,
-    mut Vector<SoftBodyColorSlice> outSlices,
-    mut SoftBodyColorScratch scratch
-){
+void BuildSoftBodyDistanceConstraintColors(const SoftBody softBody, mut Vector<GpuPhysicsSoftConstraint> outOrdered, mut Vector<SoftBodyColorSlice> outSlices, mut SoftBodyColorScratch scratch){
     outOrdered.clear();
     outSlices.clear();
     const u32 particleCount = cast<u32>(softBody.particles.size());
@@ -573,13 +530,7 @@ void BuildSoftBodyDistanceConstraintColors(
     ScatterColoredSoftBodyConstraints<GpuPhysicsSoftConstraint>(scratch.flatVerts, 2u, particleCount, scratch.constraintSrc, outOrdered, outSlices, scratch);
 }
 
-b8 TryBuildSoftBodyQuadGpuConstraint(
-    const SoftBodyVolumeConstraint vc,
-    const SoftBody softBody,
-    const u32 particleCount,
-    mut SoftBodyColorScratch scratch,
-    mut GpuPhysicsSoftConstraint outGc
-){
+b8 TryBuildSoftBodyQuadGpuConstraint(const SoftBodyVolumeConstraint vc, const SoftBody softBody, const u32 particleCount, mut SoftBodyColorScratch scratch, mut GpuPhysicsSoftConstraint outGc){
     if(!TryAppendSoftBodyQuadVertices(vc.p0, vc.p1, vc.p2, vc.p3, softBody, particleCount, scratch))
         return false;
     outGc.indices = u32x4(vc.p0, vc.p1, vc.p2, vc.p3);
@@ -587,13 +538,7 @@ b8 TryBuildSoftBodyQuadGpuConstraint(
     return true;
 }
 
-b8 TryBuildSoftBodyQuadGpuConstraint(
-    const SoftBodyDihedralBendingConstraint dbc,
-    const SoftBody softBody,
-    const u32 particleCount,
-    mut SoftBodyColorScratch scratch,
-    mut GpuPhysicsSoftConstraint outGc
-){
+b8 TryBuildSoftBodyQuadGpuConstraint(const SoftBodyDihedralBendingConstraint dbc, const SoftBody softBody, const u32 particleCount, mut SoftBodyColorScratch scratch, mut GpuPhysicsSoftConstraint outGc){
     if(!TryAppendSoftBodyQuadVertices(dbc.p0, dbc.p1, dbc.p2, dbc.p3, softBody, particleCount, scratch))
         return false;
     outGc.indices = u32x4(dbc.p0, dbc.p1, dbc.p2, dbc.p3);
@@ -601,13 +546,7 @@ b8 TryBuildSoftBodyQuadGpuConstraint(
     return true;
 }
 
-void BuildSoftBodyQuadConstraintColors<ConstraintT>(
-    const SoftBody softBody,
-    const Span<ConstraintT> constraints,
-    mut Vector<GpuPhysicsSoftConstraint> outOrdered,
-    mut Vector<SoftBodyColorSlice> outSlices,
-    mut SoftBodyColorScratch scratch
-){
+void BuildSoftBodyQuadConstraintColors<ConstraintT>(const SoftBody softBody, const Span<ConstraintT> constraints, mut Vector<GpuPhysicsSoftConstraint> outOrdered, mut Vector<SoftBodyColorSlice> outSlices, mut SoftBodyColorScratch scratch){
     outOrdered.clear();
     outSlices.clear();
     const u32 particleCount = cast<u32>(softBody.particles.size());
@@ -628,42 +567,15 @@ void BuildSoftBodyQuadConstraintColors<ConstraintT>(
     ScatterColoredSoftBodyConstraints<GpuPhysicsSoftConstraint>(scratch.flatVerts, 4u, particleCount, scratch.constraintSrc, outOrdered, outSlices, scratch);
 }
 
-void BuildSoftBodyVolumeConstraintColors(
-    const SoftBody softBody,
-    mut Vector<GpuPhysicsSoftConstraint> outOrdered,
-    mut Vector<SoftBodyColorSlice> outSlices,
-    mut SoftBodyColorScratch scratch
-){
-    BuildSoftBodyQuadConstraintColors<SoftBodyVolumeConstraint>(
-        softBody,
-        Span<SoftBodyVolumeConstraint>(softBody.volumeConstraints),
-        outOrdered,
-        outSlices,
-        scratch
-    );
+void BuildSoftBodyVolumeConstraintColors(const SoftBody softBody, mut Vector<GpuPhysicsSoftConstraint> outOrdered, mut Vector<SoftBodyColorSlice> outSlices, mut SoftBodyColorScratch scratch){
+    BuildSoftBodyQuadConstraintColors<SoftBodyVolumeConstraint>(softBody, Span<SoftBodyVolumeConstraint>(softBody.volumeConstraints), outOrdered, outSlices, scratch);
 }
 
-void BuildSoftBodyBendingConstraintColors(
-    const SoftBody softBody,
-    mut Vector<GpuPhysicsSoftConstraint> outOrdered,
-    mut Vector<SoftBodyColorSlice> outSlices,
-    mut SoftBodyColorScratch scratch
-){
-    BuildSoftBodyQuadConstraintColors<SoftBodyDihedralBendingConstraint>(
-        softBody,
-        Span<SoftBodyDihedralBendingConstraint>(softBody.dihedralBendingConstraints),
-        outOrdered,
-        outSlices,
-        scratch
-    );
+void BuildSoftBodyBendingConstraintColors(const SoftBody softBody, mut Vector<GpuPhysicsSoftConstraint> outOrdered, mut Vector<SoftBodyColorSlice> outSlices, mut SoftBodyColorScratch scratch){
+    BuildSoftBodyQuadConstraintColors<SoftBodyDihedralBendingConstraint>(softBody, Span<SoftBodyDihedralBendingConstraint>(softBody.dihedralBendingConstraints), outOrdered, outSlices, scratch);
 }
 
-void BuildSoftBodyTetherConstraintColors(
-    const SoftBody softBody,
-    mut Vector<GpuPhysicsSoftConstraint> outOrdered,
-    mut Vector<SoftBodyColorSlice> outSlices,
-    mut SoftBodyColorScratch scratch
-){
+void BuildSoftBodyTetherConstraintColors(const SoftBody softBody, mut Vector<GpuPhysicsSoftConstraint> outOrdered, mut Vector<SoftBodyColorSlice> outSlices, mut SoftBodyColorScratch scratch){
     outOrdered.clear();
     outSlices.clear();
     const u32 particleCount = cast<u32>(softBody.particles.size());
@@ -707,12 +619,7 @@ GpuPhysicsForceField PackGpuForceField(const ForceField field, mut Vector<f32x4>
         enabledBounds |= 1u;
     if(field.useBounds)
         enabledBounds |= 2u;
-    const u32 packedMeta =
-        (cast<u32>(field.type) & 0xffu)
-        | ((cast<u32>(field.shape) & 0xffu) << 8u)
-        | ((cast<u32>(field.falloffMode) & 0xffu) << 16u)
-        | ((enabledBounds & 0xffu) << 24u)
-    ;
+    const u32 packedMeta = (cast<u32>(field.type) & 0xffu) | ((cast<u32>(field.shape) & 0xffu) << 8u) | ((cast<u32>(field.falloffMode) & 0xffu) << 16u) | ((enabledBounds & 0xffu) << 24u);
     outField.boundsMin = f32x3u(field.bounds.lowerBound.x, field.bounds.lowerBound.y, field.bounds.lowerBound.z);
     outField.packedMeta = packedMeta;
     outField.boundsMaxSuction = f32x4(field.bounds.upperBound.x, field.bounds.upperBound.y, field.bounds.upperBound.z, field.inwardSuction);
@@ -745,11 +652,7 @@ GpuPhysicsForceField PackGpuForceField(const ForceField field, mut Vector<f32x4>
         for(usize si = 0u; si < sampleCount; ++si)
             outVecFieldGrid[cast<usize>(gridOff) + si] = field.vectorFieldSamples[si];
         outField.vecGridOffset = gridOff;
-        gridDims =
-            (field.vectorFieldDimX & 0xffu)
-            | ((field.vectorFieldDimY & 0xffu) << 8u)
-            | ((field.vectorFieldDimZ & 0xffu) << 16u)
-        ;
+        gridDims = (field.vectorFieldDimX & 0xffu) | ((field.vectorFieldDimY & 0xffu) << 8u) | ((field.vectorFieldDimZ & 0xffu) << 16u);
     }
     outField.filterCategoryBits = cast<u32>(field.filter.categoryBits);
     outField.filterMaskBits = cast<u32>(field.filter.maskBits);
@@ -758,11 +661,7 @@ GpuPhysicsForceField PackGpuForceField(const ForceField field, mut Vector<f32x4>
     return outField;
 }
 
-GpuPhysicsFluidGerstnerWave PackGpuFluidGerstnerWave(
-    const FluidGerstnerWave w,
-    const VectorSingle surfN,
-    const VectorSingle waveT1
-){
+GpuPhysicsFluidGerstnerWave PackGpuFluidGerstnerWave(const FluidGerstnerWave w, const VectorSingle surfN, const VectorSingle waveT1){
     GpuPhysicsFluidGerstnerWave outW;
     const VectorSingle rawDir(w.directionAndSteepness.x, w.directionAndSteepness.y, w.directionAndSteepness.z, 0.0f);
     const VectorSingle projDir = SafeNormalizeVec3(rawDir - surfN * Dot(rawDir.xyz, surfN.xyz), waveT1);
@@ -775,13 +674,7 @@ GpuPhysicsFluidGerstnerWave PackGpuFluidGerstnerWave(
     return outW;
 }
 
-GpuPhysicsFluidVolume PackGpuFluidVolume(
-    const FluidVolume fluid,
-    const u32 gerstnerOffset,
-    const u32 gerstnerCount,
-    const f32 gerstnerMaxAmp,
-    const u32 fluidIndex
-){
+GpuPhysicsFluidVolume PackGpuFluidVolume(const FluidVolume fluid, const u32 gerstnerOffset, const u32 gerstnerCount, const f32 gerstnerMaxAmp, const u32 fluidIndex){
     GpuPhysicsFluidVolume outFluid;
     outFluid.surfaceNormalOffset = fluid.surfaceNormalOffset;
     outFluid.boundsMin = f32x3u(fluid.bounds.lowerBound.x, fluid.bounds.lowerBound.y, fluid.bounds.lowerBound.z);
@@ -811,19 +704,11 @@ GpuPhysicsFluidVolume PackGpuFluidVolume(
     return outFluid;
 }
 
-GpuPhysicsShapeMaterial PackGpuShapeMaterial(
-    const Shape shape,
-    const u32 resBodySlot,
-    const VectorSingle worldRot,
-    const b8 isCpuSleeping,
-    const b8 preRotateToWorld
-){
+GpuPhysicsShapeMaterial PackGpuShapeMaterial(const Shape shape, const u32 resBodySlot, const VectorSingle worldRot, const b8 isCpuSleeping, const b8 preRotateToWorld){
     f32 statFric = shape.material.friction;
     if(shape.material.staticFriction >= 0.0f)
         statFric = shape.material.staticFriction;
-    u32 matFlags = (cast<u32>(shape.material.frictionCombineMode) & 7u)
-        | ((cast<u32>(shape.material.restitutionCombineMode) & 7u) << 3u)
-    ;
+    u32 matFlags = (cast<u32>(shape.material.frictionCombineMode) & 7u) | ((cast<u32>(shape.material.restitutionCombineMode) & 7u) << 3u);
     if(shape.isSensor())
         matFlags |= s_GpuMatFlagIsSensor;
     if(shape.enableHitEvents())

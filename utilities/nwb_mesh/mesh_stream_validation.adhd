@@ -66,20 +66,8 @@ b8 SameEmittedStreamValue(const Vec4 lhs, const Vec4 rhs){
     return SameEmittedF32(lhs.x, rhs.x) && SameEmittedF32(lhs.y, rhs.y) && SameEmittedF32(lhs.z, rhs.z) && SameEmittedF32(lhs.w, rhs.w);
 }
 
-b8 ValidateSourceMeshGeometryStreams(
-    const SourceMeshStreamCounts counts,
-    const Span<SourceVertexRef> vertexRefs,
-    const Span<u32> indices,
-    const StringView context
-){
-    if(
-        counts.positions == 0u
-        || counts.normals == 0u
-        || counts.uv0 == 0u
-        || counts.colors == 0u
-        || vertexRefs.empty()
-        || indices.empty()
-    ){
+b8 ValidateSourceMeshGeometryStreams(const SourceMeshStreamCounts counts, const Span<SourceVertexRef> vertexRefs, const Span<u32> indices, const StringView context){
+    if(counts.positions == 0u || counts.normals == 0u || counts.uv0 == 0u || counts.colors == 0u || vertexRefs.empty() || indices.empty()){
         error("{}: mesh payload is incomplete", context);
         return false;
     }
@@ -119,11 +107,7 @@ b8 ValidateSourceMeshGeometryStreams(
     return true;
 }
 
-b8 ValidateSkinnedModelSourceMeshRefs(
-    const SourceMeshStreamCounts counts,
-    const Span<SourceVertexRef> vertexRefs,
-    const Span<u32> indices
-){
+b8 ValidateSkinnedModelSourceMeshRefs(const SourceMeshStreamCounts counts, const Span<SourceVertexRef> vertexRefs, const Span<u32> indices){
     if(!ValidateSourceMeshGeometryStreams(counts, vertexRefs, indices, s_WriteNwbModelContext))
         return false;
     if(counts.skin == 0u){
@@ -137,11 +121,7 @@ b8 ValidateSkinnedModelSourceMeshRefs(
     return true;
 }
 
-b8 ValidatePlainMeshSourceSkin(
-    const SourceMeshStreamCounts counts,
-    const Span<SourceVertexRef> vertexRefs,
-    const Span<u32> indices
-){
+b8 ValidatePlainMeshSourceSkin(const SourceMeshStreamCounts counts, const Span<SourceVertexRef> vertexRefs, const Span<u32> indices){
     if(!ValidateSourceMeshGeometryStreams(counts, vertexRefs, indices, s_WriteNwbMeshContext))
         return false;
     if(counts.skin != 0u){
@@ -155,38 +135,15 @@ b8 ValidatePlainMeshSourceSkin(
     return true;
 }
 
-b8 IsFiniteSourceTriangleCornerValues(
-    const VectorSingle position,
-    const VectorSingle normal,
-    const SourceTriangleCorner corner,
-    const b8 wantsSkinning
-){
-    if(
-        !IsFinite(position.xyz)
-        || !IsFinite(normal.xyz)
-        || !IsFinite(VectorSingle(corner.uv0.x, corner.uv0.y, 0.0f, 0.0f))
-        || !IsFinite(VectorSingle(corner.color.x, corner.color.y, corner.color.z, corner.color.w))
-    )
+b8 IsFiniteSourceTriangleCornerValues(const VectorSingle position, const VectorSingle normal, const SourceTriangleCorner corner, const b8 wantsSkinning){
+    if(!IsFinite(position.xyz) || !IsFinite(normal.xyz) || !IsFinite(VectorSingle(corner.uv0.x, corner.uv0.y, 0.0f, 0.0f)) || !IsFinite(VectorSingle(corner.color.x, corner.color.y, corner.color.z, corner.color.w)))
         return false;
-    if(
-        corner.hasTangent
-        && !IsFinite(VectorSingle(corner.tangent.x, corner.tangent.y, corner.tangent.z, corner.tangent.w))
-    )
+    if(corner.hasTangent && !IsFinite(VectorSingle(corner.tangent.x, corner.tangent.y, corner.tangent.z, corner.tangent.w)))
         return false;
-    return !wantsSkinning
-        || IsFinite(VectorSingle(corner.skin.weight[0u], corner.skin.weight[1u], corner.skin.weight[2u], corner.skin.weight[3u]));
+    return !wantsSkinning || IsFinite(VectorSingle(corner.skin.weight[0u], corner.skin.weight[1u], corner.skin.weight[2u], corner.skin.weight[3u]));
 }
 
-SourceMeshStreamCounts MakeSourceMeshStreamCounts(
-    const usize positions,
-    const usize normals,
-    const usize tangents,
-    const usize uv0,
-    const usize colors,
-    const usize skin,
-    const usize vertexRefs,
-    const usize indices
-){
+SourceMeshStreamCounts MakeSourceMeshStreamCounts(const usize positions, const usize normals, const usize tangents, const usize uv0, const usize colors, const usize skin, const usize vertexRefs, const usize indices){
     SourceMeshStreamCounts counts;
     counts.positions = positions;
     counts.normals = normals;

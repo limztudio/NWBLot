@@ -22,14 +22,7 @@ const i32 s_SurfelResolveInvalidMax = -0x7fffffff;
 
 class SurfelResolvePipeline{
     [numthreads(s_ShaderSurfelResolveGroupSize, s_ShaderSurfelResolveGroupSize)]
-    public void compute(
-        const GpuConstant<NwbSurfelConstants> constantsBuffer,
-        const GpuBuffer<NwbSurfel> pool,
-        const GpuBuffer<u32> cellHead,
-        const GpuTexture2D<f32x4> worldPositionTex,
-        const GpuTexture2D<f32x4> normalTex,
-        mut GpuRWTexture2D<f32x4> output
-    ){
+    public void compute(const GpuConstant<NwbSurfelConstants> constantsBuffer, const GpuBuffer<NwbSurfel> pool, const GpuBuffer<u32> cellHead, const GpuTexture2D<f32x4> worldPositionTex, const GpuTexture2D<f32x4> normalTex, mut GpuRWTexture2D<f32x4> output){
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32 lane = GpuGroupIndex();
         const NwbSurfelConstants constants = constantsBuffer.loadUniform();
@@ -109,9 +102,7 @@ class SurfelResolvePipeline{
                 spanY = tileMaxY - tileMinY + 1;
                 spanZ = tileMaxZ - tileMinZ + 1;
             }
-            b8 canUseTile = tileOrdered
-                && spanX <= 16 && spanY <= 16 && spanZ <= 16
-                && (spanX * spanY * spanZ) <= 128;
+            b8 canUseTile = tileOrdered && spanX <= 16 && spanY <= 16 && spanZ <= 16 && (spanX * spanY * spanZ) <= 128;
             i32 c0MinX = tileMinX;
             i32 c0MinY = tileMinY;
             i32 c0MinZ = tileMinZ;
@@ -215,10 +206,7 @@ class SurfelResolvePipeline{
                     const i32 s1X = c1MaxX - c1MinX + 1;
                     const i32 s1Y = c1MaxY - c1MinY + 1;
                     const i32 s1Z = c1MaxZ - c1MinZ + 1;
-                    if(
-                        s0X <= 16 && s0Y <= 16 && s0Z <= 16
-                        && s1X <= 16 && s1Y <= 16 && s1Z <= 16
-                    ){
+                    if(s0X <= 16 && s0Y <= 16 && s0Z <= 16 && s1X <= 16 && s1Y <= 16 && s1Z <= 16){
                         const i32 n0 = s0X * s0Y * s0Z;
                         const i32 n1 = s1X * s1Y * s1Z;
                         if(n0 + n1 <= 128){
@@ -351,12 +339,7 @@ class SurfelResolvePipeline{
                                             const VectorSingle shR = NwbUnpackHalf4(u32x2u(sh0.x, sh0.y));
                                             const VectorSingle shG = NwbUnpackHalf4(u32x2u(sh0.z, sh0.w));
                                             const VectorSingle shB = NwbUnpackHalf4(sh1);
-                                            const VectorSingle rec = VectorSingle(
-                                                Max(Dot(shR, shBasis), 0.0f),
-                                                Max(Dot(shG, shBasis), 0.0f),
-                                                Max(Dot(shB, shBasis), 0.0f),
-                                                0.0f
-                                            );
+                                            const VectorSingle rec = VectorSingle(Max(Dot(shR, shBasis), 0.0f), Max(Dot(shG, shBasis), 0.0f), Max(Dot(shB, shBasis), 0.0f), 0.0f);
                                             irradianceSum = irradianceSum + rec * weight;
                                             totalWeight = totalWeight + weight;
                                         }

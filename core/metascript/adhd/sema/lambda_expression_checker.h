@@ -19,7 +19,9 @@ NWB_ADHD_BEGIN
 
 class LambdaExpressionChecker final{
 public:
-    explicit LambdaExpressionChecker(TypeChecker& checker)noexcept : m_checker(checker){}
+    explicit LambdaExpressionChecker(TypeChecker& checker)noexcept
+        : m_checker(checker)
+    {}
 
 
 public:

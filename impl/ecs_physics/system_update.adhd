@@ -15,8 +15,7 @@ b8 HasPendingRigidBodyEdit(const RigidBodyComponent rb, const TransformComponent
     if(rb.type != BodyType::Static || !rb.runtimeBodyId.valid())
         return false;
     Transform3D synced;
-    return TryGetBodySyncedCompareTransform(rb.runtimeBodyId, scratch.bodySyncedPoses, false, synced)
-        && !EcsTransformMatchesSynced(xf, synced);
+    return TryGetBodySyncedCompareTransform(rb.runtimeBodyId, scratch.bodySyncedPoses, false, synced) && !EcsTransformMatchesSynced(xf, synced);
 }
 
 b8 HasPendingColliderEdit(const ColliderComponent col, const TransformComponent xf, const EcsPhysicsSyncScratch scratch){
@@ -25,8 +24,7 @@ b8 HasPendingColliderEdit(const ColliderComponent col, const TransformComponent 
     if(!col.runtimeShapeId.valid() || col.runtimeShapeId.index >= scratch.colliderScaleCache.size())
         return false;
     const EcsColliderScaleCache cache = scratch.colliderScaleCache[col.runtimeShapeId.index];
-    return cache.valid && !cache.attachedToParentBody
-        && (cache.syncedExtraShapeCount != col.extraShapes.size() || !EcsVec3NearlyEqual(VectorSingle(cache.worldScale), VectorSingle(xf.scale), 1.0e-5f));
+    return cache.valid && !cache.attachedToParentBody && (cache.syncedExtraShapeCount != col.extraShapes.size() || !EcsVec3NearlyEqual(VectorSingle(cache.worldScale), VectorSingle(xf.scale), 1.0e-5f));
 }
 
 b8 HasPendingPhysicsWorldEdits(const EcsPhysicsSyncScratch scratch, mut World world){
@@ -110,15 +108,7 @@ Expected<void, CpuTaskAdmissionError> PhysicsSystem::update(mut World world, con
     const b8 collisionLayerMatrixDirty = this.m_syncScratch.collisionLayerMatrixChanged;
     b8 hasAnyPhysicsParents = false;
     b8 hasDrivenKinematic = false;
-    SyncEcsCsgColliderDeforms(
-        this.m_assetManager,
-        this.m_scopedNames,
-        RefreshPhysicsHierarchyCache(world, this.m_syncScratch),
-        this.m_assetCache,
-        this.m_csgShapeRegistry,
-        world,
-        this.m_syncScratch
-    );
+    SyncEcsCsgColliderDeforms(this.m_assetManager, this.m_scopedNames, RefreshPhysicsHierarchyCache(world, this.m_syncScratch), this.m_assetCache, this.m_csgShapeRegistry, world, this.m_syncScratch);
     if(this.m_gpuDispatcher.isGpuResidentDirtyCpu() && HasPendingPhysicsWorldEdits(this.m_syncScratch, world)){
         this.m_gpuDispatcher.syncGpuResidentToWorld(this.m_physicsWorld);
         if(this.m_gpuDispatcher.isGpuResidentDirtyCpu())
@@ -145,35 +135,10 @@ Expected<void, CpuTaskAdmissionError> PhysicsSystem::update(mut World world, con
         hasAnyPhysicsParents,
         hasDrivenKinematic
     );
-    SyncEcsSkinnedMeshColliders(
-        this.m_assetManager,
-        this.m_scopedNames,
-        hasAnyPhysicsParents,
-        this.m_entityRecords,
-        this.m_assetCache,
-        world,
-        this.m_physicsWorld,
-        this.m_syncScratch
-    );
+    SyncEcsSkinnedMeshColliders(this.m_assetManager, this.m_scopedNames, hasAnyPhysicsParents, this.m_entityRecords, this.m_assetCache, world, this.m_physicsWorld, this.m_syncScratch);
     this.m_hasAnyPhysicsParents = hasAnyPhysicsParents;
-    PruneRemovedEcsRagdolls(
-        world,
-        this.m_physicsWorld,
-        this.m_activeRagdolls,
-        this.m_bodyIndexToEntity,
-        this.m_shapeIndexToEntity,
-        this.m_jointIndexToEntity,
-        this.m_syncScratch.deadRagdolls
-    );
-    PruneRemovedEcsFractures(
-        world,
-        this.m_physicsWorld,
-        this.m_activeFractures,
-        this.m_bodyIndexToEntity,
-        this.m_shapeIndexToEntity,
-        this.m_syncScratch.fractureChunkEntityToBody,
-        this.m_syncScratch.deadRagdolls
-    );
+    PruneRemovedEcsRagdolls(world, this.m_physicsWorld, this.m_activeRagdolls, this.m_bodyIndexToEntity, this.m_shapeIndexToEntity, this.m_jointIndexToEntity, this.m_syncScratch.deadRagdolls);
+    PruneRemovedEcsFractures(world, this.m_physicsWorld, this.m_activeFractures, this.m_bodyIndexToEntity, this.m_shapeIndexToEntity, this.m_syncScratch.fractureChunkEntityToBody, this.m_syncScratch.deadRagdolls);
 
     const b8 runSingleStep = this.m_pendingSingleStep;
     this.m_pendingSingleStep = false;
@@ -231,17 +196,8 @@ Expected<void, CpuTaskAdmissionError> PhysicsSystem::update(mut World world, con
 
     this.m_interpolateTransforms = interpolateTransforms;
     const b8 useCollectedEnv = plannedSteps > 1u;
-    const b8 gpuResidentBaseEligible =
-        this.m_physicsWorld.m_def.gpuResidentMode
-        && this.m_physicsWorld.m_backendMode != PhysicsBackendMode::CpuOnly
-        && CanGpuHandleResidentWorldStep(this.m_physicsWorld)
-    ;
-    b8 gpuResidentNoReadbackEligible =
-        gpuResidentBaseEligible
-        && !this.m_preStepCallback.has_value()
-        && !hasLogicFixedUpdate
-        && !this.m_syncScratch.cachedHasDynamicBodyWithParent
-    ;
+    const b8 gpuResidentBaseEligible = this.m_physicsWorld.m_def.gpuResidentMode && this.m_physicsWorld.m_backendMode != PhysicsBackendMode::CpuOnly && CanGpuHandleResidentWorldStep(this.m_physicsWorld);
+    b8 gpuResidentNoReadbackEligible = gpuResidentBaseEligible && !this.m_preStepCallback.has_value() && !hasLogicFixedUpdate && !this.m_syncScratch.cachedHasDynamicBodyWithParent;
     if(gpuResidentNoReadbackEligible){
         if(
             HasAnyEnabledEcsComponent<CharacterControllerComponent>(world)
@@ -323,7 +279,15 @@ Expected<void, CpuTaskAdmissionError> PhysicsSystem::update(mut World world, con
 
         const b8 isFinalStep = ((stepsExecuted + 1u) == plannedSteps);
         if(isFinalStep && !gpuResidentNoReadbackActive)
-            PreparePrevEcsBodyTransformSnapshots(this.m_physicsWorld, this.bodyMoveEvents(), this.m_syncScratch.dirtyPrevSnapshotBodyIndices, this.m_syncScratch.snapshotBodyStamps, this.m_syncScratch.snapshotStamp, this.m_bodyTransformSnapshots, this.m_bodyTransformSnapshotMeta);
+            PreparePrevEcsBodyTransformSnapshots(
+                this.m_physicsWorld,
+                this.bodyMoveEvents(),
+                this.m_syncScratch.dirtyPrevSnapshotBodyIndices,
+                this.m_syncScratch.snapshotBodyStamps,
+                this.m_syncScratch.snapshotStamp,
+                this.m_bodyTransformSnapshots,
+                this.m_bodyTransformSnapshotMeta
+            );
         b8 usedResidentKinematicPatch = false;
         if(hasDrivenKinematic){
             const b8 canPatchLiveResidentKinematics =
@@ -350,12 +314,7 @@ Expected<void, CpuTaskAdmissionError> PhysicsSystem::update(mut World world, con
                 );
                 if(!kinFallbackNeeded){
                     if(!this.m_syncScratch.residentKinematicPatchesScratch.empty()){
-                        this.m_gpuDispatcher.queueResidentKinematicVelocityPatches(
-                            Span<GpuPhysicsKinematicVelocityPatch>(
-                                this.m_syncScratch.residentKinematicPatchesScratch.data(),
-                                this.m_syncScratch.residentKinematicPatchesScratch.size()
-                            )
-                        );
+                        this.m_gpuDispatcher.queueResidentKinematicVelocityPatches(Span<GpuPhysicsKinematicVelocityPatch>(this.m_syncScratch.residentKinematicPatchesScratch.data(), this.m_syncScratch.residentKinematicPatchesScratch.size()));
                     }
                     usedResidentKinematicPatch = true;
                 }
@@ -492,15 +451,7 @@ Expected<void, CpuTaskAdmissionError> PhysicsSystem::update(mut World world, con
         }
         this.m_lastStepMs = DurationInMS<f64>(TimerNow(), stepStart);
 
-        ProcessEcsFracturePostStepHits(
-            world,
-            this.m_physicsWorld,
-            this.m_gpuDispatcher,
-            this.m_bodyIndexToEntity,
-            this.m_shapeIndexToEntity,
-            this.m_activeFractures,
-            this.m_syncScratch
-        );
+        ProcessEcsFracturePostStepHits(world, this.m_physicsWorld, this.m_gpuDispatcher, this.m_bodyIndexToEntity, this.m_shapeIndexToEntity, this.m_activeFractures, this.m_syncScratch);
 
         this.recordBrokenJointOwnersFromWorld();
         if(plannedSteps == 1u)
@@ -543,17 +494,7 @@ Expected<void, CpuTaskAdmissionError> PhysicsSystem::update(mut World world, con
                 ApplyInterpolatedCharacterTransformsToEcs(this.m_syncScratch.characterSyncStates, this.m_interpolationAlpha, hasAnyPhysicsParents, world, this.m_syncScratch.writeBackPoseCache);
         }
         else if(HasAnyEnabledEcsComponent<ArticulationComponent>(world)){
-            WriteBackEcsArticulationPoses(
-                this.m_physicsWorld,
-                this.m_scopedNames,
-                this.m_bodyIndexToEntity,
-                interpolateTransforms,
-                this.m_interpolationAlpha,
-                true,
-                hasAnyPhysicsParents,
-                world,
-                this.m_syncScratch
-            );
+            WriteBackEcsArticulationPoses(this.m_physicsWorld, this.m_scopedNames, this.m_bodyIndexToEntity, interpolateTransforms, this.m_interpolationAlpha, true, hasAnyPhysicsParents, world, this.m_syncScratch);
         }
     }
     else{
@@ -561,31 +502,12 @@ Expected<void, CpuTaskAdmissionError> PhysicsSystem::update(mut World world, con
         this.m_physicsWorld.consumePendingWakeEvents(this.m_frameBodyWakeEvents);
         if(interpolateTransforms){
             if(!this.m_gpuDispatcher.isGpuResidentDirtyCpu()){
-                ApplyInterpolatedRenderTransformsToEcs(
-                    this.m_physicsWorld,
-                    this.m_bodyIndexToEntity,
-                    hasAnyPhysicsParents,
-                    this.m_interpolationAlpha,
-                    this.m_bodyTransformSnapshots,
-                    this.m_bodyTransformSnapshotMeta,
-                    world,
-                    this.m_syncScratch
-                );
+                ApplyInterpolatedRenderTransformsToEcs(this.m_physicsWorld, this.m_bodyIndexToEntity, hasAnyPhysicsParents, this.m_interpolationAlpha, this.m_bodyTransformSnapshots, this.m_bodyTransformSnapshotMeta, world, this.m_syncScratch);
                 ApplyInterpolatedCharacterTransformsToEcs(this.m_syncScratch.characterSyncStates, this.m_interpolationAlpha, hasAnyPhysicsParents, world, this.m_syncScratch.writeBackPoseCache);
                 this.writeBackSubsystemPoses(true, this.m_interpolationAlpha, false, hasAnyPhysicsParents, world);
             }
             else if(HasAnyEnabledEcsComponent<ArticulationComponent>(world)){
-                WriteBackEcsArticulationPoses(
-                    this.m_physicsWorld,
-                    this.m_scopedNames,
-                    this.m_bodyIndexToEntity,
-                    true,
-                    this.m_interpolationAlpha,
-                    false,
-                    hasAnyPhysicsParents,
-                    world,
-                    this.m_syncScratch
-                );
+                WriteBackEcsArticulationPoses(this.m_physicsWorld, this.m_scopedNames, this.m_bodyIndexToEntity, true, this.m_interpolationAlpha, false, hasAnyPhysicsParents, world, this.m_syncScratch);
             }
         }
     }

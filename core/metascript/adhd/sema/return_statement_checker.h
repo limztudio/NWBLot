@@ -19,7 +19,9 @@ NWB_ADHD_BEGIN
 
 class ReturnStatementChecker final{
 public:
-    explicit ReturnStatementChecker(TypeChecker& checker)noexcept : m_checker(checker){}
+    explicit ReturnStatementChecker(TypeChecker& checker)noexcept
+        : m_checker(checker)
+    {}
 
 
 public:

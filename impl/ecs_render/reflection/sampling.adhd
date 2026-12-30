@@ -21,12 +21,7 @@ VectorSingle NwbReflectionSample2D(const u32x2u pixel, const u32x2u sampleBase, 
     const u32 pixelSeed = NwbHashU32(pixel.x ^ NwbHashU32(pixel.y ^ seed));
     const u32 first = sampleBase.x ^ NwbHashU32(pixelSeed);
     const u32 second = sampleBase.y ^ NwbHashU32(pixelSeed ^ s_ReflectionSamplingGoldenRatioSeed);
-    const VectorSingle sampleCoord = (VectorSingle(
-        cast<f32>(first >> s_ReflectionSamplingUnitDroppedBits),
-        cast<f32>(second >> s_ReflectionSamplingUnitDroppedBits),
-        0.0f,
-        0.0f
-    ) + VectorSingle(0.5f)) * s_ReflectionSamplingUnitScale;
+    const VectorSingle sampleCoord = (VectorSingle(cast<f32>(first >> s_ReflectionSamplingUnitDroppedBits), cast<f32>(second >> s_ReflectionSamplingUnitDroppedBits), 0.0f, 0.0f) + VectorSingle(0.5f)) * s_ReflectionSamplingUnitScale;
     return VectorSingle(sampleCoord.x, sampleCoord.y, 0.0f, 0.0f);
 }
 
@@ -34,15 +29,7 @@ VectorSingle NwbReflectionSample2D(const u32x2u pixel, const u32x2u sampleBase, 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void NwbReflectionSampleGgx(
-    const VectorSingle normal,
-    const VectorSingle viewDirection,
-    const VectorHalf f0,
-    const f16 roughness,
-    const VectorSingle random,
-    mut VectorSingle direction,
-    mut VectorHalf throughput
-){
+void NwbReflectionSampleGgx(const VectorSingle normal, const VectorSingle viewDirection, const VectorHalf f0, const f16 roughness, const VectorSingle random, mut VectorSingle direction, mut VectorHalf throughput){
     const VectorSingle n3 = VectorSingle(normal.xyz, 0.0f);
     const VectorSingle v3 = VectorSingle(viewDirection.xyz, 0.0f);
     direction = VectorSingle(Reflect((-v3).xyz, n3.xyz).xyz, 0.0f);

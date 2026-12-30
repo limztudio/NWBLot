@@ -57,11 +57,7 @@ b8 IsFullImageUvRect(const Rect uv){
 }
 
 b8 IsValidImageOptions(const ImageOptions options){
-    return IsValidLayoutSize(options.width)
-        && IsValidLayoutSize(options.height)
-        && IsValidUiColor(options.tint)
-        && IsValidPaintUvRect(options.uvRect)
-        && cast<u8>(options.fitMode) <= cast<u8>(ImageFitMode::Cover);
+    return IsValidLayoutSize(options.width) && IsValidLayoutSize(options.height) && IsValidUiColor(options.tint) && IsValidPaintUvRect(options.uvRect) && cast<u8>(options.fitMode) <= cast<u8>(ImageFitMode::Cover);
 }
 
 Expected<ImageMetrics> MeasureImage(const ImageOptions options, const UiSkinRegion region, const f32 density){
@@ -104,13 +100,7 @@ Expected<ImageMetrics> MeasureImage(const ImageOptions options, const ImageSourc
 }
 
 Expected<ImagePlacement> PlaceImage(const Rect bounds, const Rect clip, const Point sourceSize, const Rect uvRect, const ImageFitMode fitMode){
-    if(
-        !IsBoundedUiRect(bounds)
-        || !IsBoundedUiRect(clip)
-        || !IsValidUiExtent(sourceSize)
-        || !IsValidPaintUvRect(uvRect)
-        || cast<u8>(fitMode) > cast<u8>(ImageFitMode::Cover)
-    )
+    if(!IsBoundedUiRect(bounds) || !IsBoundedUiRect(clip) || !IsValidUiExtent(sourceSize) || !IsValidPaintUvRect(uvRect) || cast<u8>(fitMode) > cast<u8>(ImageFitMode::Cover))
         return MakeUnexpected(Failure());
     const Expected<Rect> intersection = TryIntersectUiRects(bounds, clip, UiRectPrecision::EmptyPaint);
     if(!intersection.has_value())

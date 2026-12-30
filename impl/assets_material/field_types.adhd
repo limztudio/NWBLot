@@ -13,6 +13,10 @@ const usize s_MaterialTypedLayoutBlockBytes = size_of<MaterialTypedLayoutBlockBi
 const usize s_MaterialTypedLayoutFieldBytes = size_of<MaterialTypedLayoutFieldBinary>();
 const usize s_MaterialResourceReferenceBytes = size_of<MaterialResourceReferenceBinary>();
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 b8 IsValidMaterialBlockClass(const MaterialBlockClass blockClass){
     return blockClass == MaterialBlockClass::MaterialConstant || blockClass == MaterialBlockClass::MaterialMutable;
 }

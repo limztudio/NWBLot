@@ -125,9 +125,7 @@ template<typename SetupFn, typename MutateFn, typename RecoverFn>
         const CapturedEditModelState before = CaptureState(support.arena, model);
         arena.arm(failAt);
         b8 succeeded = false;
-        const b8 threw = static_cast<b8>(ThrowsException<AllocationException>([&](){
-            succeeded = mutate(model, support.arena);
-        }));
+        const b8 threw = static_cast<b8>(ThrowsException<AllocationException>([&](){ succeeded = mutate(model, support.arena); }));
         const b8 hit = arena.hit();
         arena.disarm();
 
@@ -237,9 +235,7 @@ template<typename SetupFn, typename MutateFn, typename RecoverFn>
         AString<::ArenaBase> big(320u, 'm', support.arena);
         arena.arm(failAt);
         b8 ok = false;
-        const b8 threw = static_cast<b8>(ThrowsException<AllocationException>([&](){
-            ok = model.replaceSelection(AStringView(big));
-        }));
+        const b8 threw = static_cast<b8>(ThrowsException<AllocationException>([&](){ ok = model.replaceSelection(AStringView(big)); }));
         const b8 hit = arena.hit();
         arena.disarm();
 
@@ -359,9 +355,7 @@ template<typename SetupFn, typename MutateFn, typename RecoverFn>
         AString<::ArenaBase> badDraft(120u, 'w', support.arena);
         arena.arm(failAt);
         b8 ok = false;
-        const b8 threw = static_cast<b8>(ThrowsException<AllocationException>([&](){
-            ok = model.setDraft(AStringView(badDraft));
-        }));
+        const b8 threw = static_cast<b8>(ThrowsException<AllocationException>([&](){ ok = model.setDraft(AStringView(badDraft)); }));
         const b8 hit = arena.hit();
         arena.disarm();
 
@@ -428,9 +422,7 @@ template<typename SetupFn, typename MutateFn, typename RecoverFn>
 
         arena.arm(failAt);
         b8 ok = false;
-        const b8 threw = static_cast<b8>(ThrowsException<AllocationException>([&](){
-            ok = model.setValue(99);
-        }));
+        const b8 threw = static_cast<b8>(ThrowsException<AllocationException>([&](){ ok = model.setValue(99); }));
         const b8 hit = arena.hit();
         arena.disarm();
 

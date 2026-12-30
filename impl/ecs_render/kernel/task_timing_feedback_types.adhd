@@ -12,14 +12,7 @@
 class RendererTaskTimingFeedbackState : NoCopy{
     private Vector<RendererTaskTimingPendingSample> m_pendingSamples;
 
-    public b8 trackSample(
-        const GpuTimingSampleAttribution attribution,
-        const Name scopeName,
-        const GpuTaskTimingKey key,
-        const GpuPhysicalQueueId expectedQueue,
-        const u64 sourceFrameIndex,
-        const b8 recordsNonCommittingTimingSample
-    ){
+    public b8 trackSample(const GpuTimingSampleAttribution attribution, const Name scopeName, const GpuTaskTimingKey key, const GpuPhysicalQueueId expectedQueue, const u64 sourceFrameIndex, const b8 recordsNonCommittingTimingSample){
         return TrackRendererTaskTimingSample(attribution, scopeName, key, expectedQueue, sourceFrameIndex, recordsNonCommittingTimingSample, this.m_pendingSamples);
     }
 

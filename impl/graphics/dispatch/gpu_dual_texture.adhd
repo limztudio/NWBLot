@@ -212,13 +212,7 @@ b8 ScheduleOwnedDualTextureReadback<T>(const b8 isValid, const TextureHandle gpu
     return ObserveOwnedDualTextureReadback<GpuDualTextureSyncState<T>>(syncState, cmd);
 }
 
-b8 FinishOwnedDualTextureReadback<T>(
-    const b8 isValid,
-    const Shared<GpuDualTextureSyncState<T>> syncState,
-    const b8 wait,
-    mut Device device,
-    mut Vector<T> cpuData
-){
+b8 FinishOwnedDualTextureReadback<T>(const b8 isValid, const Shared<GpuDualTextureSyncState<T>> syncState, const b8 wait, mut Device device, mut Vector<T> cpuData){
     if(!isValid || !syncState.valid())
         return false;
     mut GpuDualTextureSyncState<T> sync = syncState.deref();
@@ -286,10 +280,7 @@ class GpuOwnedDualTexture2D<T> : MoveOnly{
 
     public b8 valid()const{
         const u64 expectedCount = cast<u64>(this.width) * cast<u64>(this.height);
-        return this.m_gpu.resource.valid()
-            && this.width > 0u
-            && this.height > 0u
-            && cast<u64>(this.m_cpuData.size()) == expectedCount;
+        return this.m_gpu.resource.valid() && this.width > 0u && this.height > 0u && cast<u64>(this.m_cpuData.size()) == expectedCount;
     }
 
     public void initializeCpu(const usize count){
@@ -497,11 +488,7 @@ class GpuOwnedDualTexture3D<T> : MoveOnly{
 
     public b8 valid()const{
         const u64 expectedCount = cast<u64>(this.width) * cast<u64>(this.height) * cast<u64>(this.depth);
-        return this.m_gpu.resource.valid()
-            && this.width > 0u
-            && this.height > 0u
-            && this.depth > 0u
-            && cast<u64>(this.m_cpuData.size()) == expectedCount;
+        return this.m_gpu.resource.valid() && this.width > 0u && this.height > 0u && this.depth > 0u && cast<u64>(this.m_cpuData.size()) == expectedCount;
     }
 
     public void initializeCpu(const usize count){
@@ -731,13 +718,7 @@ Expected<GpuOwnedDualTexture2D<T>> CreateOwnedGpuDualTexture2D<T>(mut Device dev
     return dual;
 }
 
-Expected<GpuOwnedDualTexture2D<T>> CreateOwnedGpuDualTexture2D<T>(
-    mut Device device,
-    const u32 width,
-    const u32 height,
-    const Format format,
-    const Name debugName
-){
+Expected<GpuOwnedDualTexture2D<T>> CreateOwnedGpuDualTexture2D<T>(mut Device device, const u32 width, const u32 height, const Format format, const Name debugName){
     TextureDesc desc;
     desc.setWidth(width)
         .setHeight(height)

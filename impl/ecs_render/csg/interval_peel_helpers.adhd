@@ -46,13 +46,7 @@ f32 NwbCsgWorldToDepth(const MatrixSingle worldToClip, const VectorSingle worldP
     return clipPosition.z / NwbCsgSafeHomogeneousW(clipPosition.w);
 }
 
-void NwbCsgBuildPixelRay(
-    const NwbMeshViewBuffer viewBuffer,
-    const u32x2u pixel,
-    const u32x2u extent,
-    mut VectorSingle outRayBegin,
-    mut VectorSingle outRayEnd
-){
+void NwbCsgBuildPixelRay(const NwbMeshViewBuffer viewBuffer, const u32x2u pixel, const u32x2u extent, mut VectorSingle outRayBegin, mut VectorSingle outRayEnd){
     NwbMeshViewRayBasis basis;
     basis.horizontal = f32x3u(viewBuffer.worldToClip[0u].x, viewBuffer.worldToClip[0u].y, viewBuffer.worldToClip[0u].z);
     basis.vertical = f32x3u(viewBuffer.worldToClip[1u].x, viewBuffer.worldToClip[1u].y, viewBuffer.worldToClip[1u].z);

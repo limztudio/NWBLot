@@ -221,7 +221,10 @@ void CommandList::convertCoopVecMatrices(CooperativeVectorConvertMatrixLayoutDes
         VkComponentTypeKHR dstComponentType = VulkanDetail::ConvertCoopVecDataType(convertDesc.dst.type);
         VkCooperativeVectorMatrixLayoutNV srcLayout = VulkanDetail::ConvertCoopVecMatrixLayout(convertDesc.src.layout);
         VkCooperativeVectorMatrixLayoutNV dstLayout = VulkanDetail::ConvertCoopVecMatrixLayout(convertDesc.dst.layout);
-        if(!CooperativeVectorMatrixPolicy::IsComponentTypeSupported(srcComponentType, cooperativeVectorProperties.data(), cooperativeVectorPropertyCount) || !CooperativeVectorMatrixPolicy::IsComponentTypeSupported(dstComponentType, cooperativeVectorProperties.data(), cooperativeVectorPropertyCount)){
+        if(
+            !CooperativeVectorMatrixPolicy::IsComponentTypeSupported(srcComponentType, cooperativeVectorProperties.data(), cooperativeVectorPropertyCount)
+            || !CooperativeVectorMatrixPolicy::IsComponentTypeSupported(dstComponentType, cooperativeVectorProperties.data(), cooperativeVectorPropertyCount)
+        ){
             rejectCommandRecording(s_OperationName, FOUNDATION_TEXT("a matrix component type is unsupported"));
             return;
         }

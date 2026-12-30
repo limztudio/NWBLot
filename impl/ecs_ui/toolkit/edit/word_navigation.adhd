@@ -92,15 +92,7 @@ Expected<EditWordRange> ResolveEditLineRangeAt(const StringView text, const Span
     return range;
 }
 
-Expected<usize> TryResolveEditMoveTarget(
-    const StringView text,
-    const Span<usize> boundaries,
-    const EditTextMode textMode,
-    const usize anchor,
-    const usize caret,
-    const EditMove movement,
-    const b8 extend
-){
+Expected<usize> TryResolveEditMoveTarget(const StringView text, const Span<usize> boundaries, const EditTextMode textMode, const usize anchor, const usize caret, const EditMove movement, const b8 extend){
     if(cast<u8>(movement) > cast<u8>(EditMove::DocumentEnd))
         return MakeUnexpected(Failure());
     usize target = caret;

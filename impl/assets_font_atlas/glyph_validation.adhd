@@ -17,14 +17,7 @@ class FontAtlasGuardedRect{
     public u32 glyphId = 0u;
 }
 
-FontAtlasGroupCompactBounds ComputeFontAtlasGroupCompactBounds(
-    const Span<FontAtlasGlyph> glyphs,
-    const u32 groupIndex,
-    const u32 groupWidth,
-    const u32 groupHeight,
-    const u32 groupChannelCount,
-    const u32 guardTexels
-){
+FontAtlasGroupCompactBounds ComputeFontAtlasGroupCompactBounds(const Span<FontAtlasGlyph> glyphs, const u32 groupIndex, const u32 groupWidth, const u32 groupHeight, const u32 groupChannelCount, const u32 guardTexels){
     u32 firstX = groupWidth;
     u32 firstY = groupHeight;
     u32 endX = 0u;
@@ -58,18 +51,8 @@ void OffsetFontAtlasGroupGlyph(const u32 groupIndex, const u32 firstX, const u32
     }
 }
 
-b8 ValidateFontAtlasGlyphRecord(
-    const FontAtlasGlyph glyph,
-    const usize expectedIndex,
-    const usize groupCount,
-    const f32 unitsPerPixel
-){
-    if(
-        cast<usize>(glyph.glyphId) != expectedIndex
-        || glyph.drawable > 1u
-        || !IsFinite(VectorSingle(glyph.advanceUnits, glyph.planeLeft, glyph.planeTop, glyph.planeRight))
-        || !IsFinite(VectorSingle(glyph.planeBottom))
-    ){
+b8 ValidateFontAtlasGlyphRecord(const FontAtlasGlyph glyph, const usize expectedIndex, const usize groupCount, const f32 unitsPerPixel){
+    if(cast<usize>(glyph.glyphId) != expectedIndex || glyph.drawable > 1u || !IsFinite(VectorSingle(glyph.advanceUnits, glyph.planeLeft, glyph.planeTop, glyph.planeRight)) || !IsFinite(VectorSingle(glyph.planeBottom))){
         error("FontAtlas validation failed: invalid glyph ID, flags, or metrics at {}", expectedIndex);
         return false;
     }
@@ -80,13 +63,7 @@ b8 ValidateFontAtlasGlyphRecord(
         }
         return true;
     }
-    if(
-        cast<usize>(glyph.group) >= groupCount
-        || glyph.width == 0u
-        || glyph.height == 0u
-        || glyph.planeLeft >= glyph.planeRight
-        || glyph.planeTop >= glyph.planeBottom
-    ){
+    if(cast<usize>(glyph.group) >= groupCount || glyph.width == 0u || glyph.height == 0u || glyph.planeLeft >= glyph.planeRight || glyph.planeTop >= glyph.planeBottom){
         error("FontAtlas validation failed: invalid glyph {} page or padded bounds", expectedIndex);
         return false;
     }
@@ -98,14 +75,7 @@ b8 ValidateFontAtlasGlyphRecord(
 }
 
 
-b8 ValidateFontAtlasGroupGuardedOverlap(
-    const Span<FontAtlasGlyph> glyphs,
-    const u32 groupIndex,
-    const u32 groupWidth,
-    const u32 groupHeight,
-    const u32 groupChannelCount,
-    const u32 guardTexels
-){
+b8 ValidateFontAtlasGroupGuardedOverlap(const Span<FontAtlasGlyph> glyphs, const u32 groupIndex, const u32 groupWidth, const u32 groupHeight, const u32 groupChannelCount, const u32 guardTexels){
     if(!IsValidFontAtlasGroupDimensions(groupWidth, groupHeight, groupChannelCount))
         return false;
     Vector<FontAtlasGuardedRect> rects;
@@ -163,13 +133,7 @@ b8 ValidateFontAtlasHeaderParameters(
     const f32 lineGapUnits,
     const usize groupCount
 ){
-    if(
-        unitsPerEm < s_FontAtlasMinUnitsPerEm
-        || unitsPerEm > s_FontAtlasMaxUnitsPerEm
-        || sourceGlyphCount == 0u
-        || sourceGlyphCount > s_FontAtlasMaxGlyphCount
-        || glyphCount != cast<usize>(sourceGlyphCount)
-    ){
+    if(unitsPerEm < s_FontAtlasMinUnitsPerEm || unitsPerEm > s_FontAtlasMaxUnitsPerEm || sourceGlyphCount == 0u || sourceGlyphCount > s_FontAtlasMaxGlyphCount || glyphCount != cast<usize>(sourceGlyphCount)){
         error("FontAtlas validation failed: invalid face metrics or incomplete all-glyph policy");
         return false;
     }

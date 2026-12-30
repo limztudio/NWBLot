@@ -124,14 +124,7 @@ Expected<Name> DeriveIndexedScopeName(const Name prefix, const usize scopeIndex)
     return DeriveName(prefix, suffix);
 }
 
-void RecordCorrelatorTimestampRange(
-    const Name name,
-    const u64 frameIndex,
-    const GpuComparableTimestampRange range,
-    mut GpuTimingMetricCorrelator correlator,
-    mut ScratchStorage scratch,
-    mut GpuTimingSinkSampleVector samples
-){
+void RecordCorrelatorTimestampRange(const Name name, const u64 frameIndex, const GpuComparableTimestampRange range, mut GpuTimingMetricCorrelator correlator, mut ScratchStorage scratch, mut GpuTimingSinkSampleVector samples){
     correlator.recordTimestampRange(name, frameIndex, range, scratch, samples);
 }
 
@@ -359,9 +352,7 @@ void VerifyGpuTimingPacketEnvelopeMetrics_PublishesNoPartialFrameWhenOutputRegis
     Array<GpuPacketEnvelopeMetricQueueOutput, 2> outputs = Array<GpuPacketEnvelopeMetricQueueOutput, 2>();
     outputs[0u] = MakeEnvelopeOutput(firstQueue, s_GpuTimingCaseThrowingIdle0);
     outputs[1u] = MakeEnvelopeOutput(secondQueue, s_GpuTimingCaseThrowingIdle1);
-    EXPECT_TRUE(ThrowsException<RegistrationSentinel>(lambda[mut context, const scopes, const overlapScope, const outputs]() -> void{
-        EXPECT_TRUE(context.correlator.preparePacketEnvelopeMetrics(73u, scopes, overlapScope, outputs));
-    }));
+    EXPECT_TRUE(ThrowsException<RegistrationSentinel>(lambda[mut context, const scopes, const overlapScope, const outputs]() -> void{ EXPECT_TRUE(context.correlator.preparePacketEnvelopeMetrics(73u, scopes, overlapScope, outputs)); }));
     EXPECT_TRUE(context.correlator.hasOutputRole(overlapScope));
     EXPECT_TRUE(context.correlator.hasOutputRole(outputs[0u].internalIdleScopeName));
     EXPECT_FALSE(context.correlator.hasOutputRole(outputs[1u].internalIdleScopeName));

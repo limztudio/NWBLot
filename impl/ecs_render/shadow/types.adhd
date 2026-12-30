@@ -241,8 +241,7 @@ class LightSpaceShadowGraph{
     public b8 directOpaqueCsg = false;
 
     public b8 valid()const{
-        return this.counts.valid() && this.events.valid() && this.views.valid() && this.ready.valid()
-            && ((this.directOpaqueCsg && this.csgContext.valid()) || (!this.directOpaqueCsg && this.depth.valid()));
+        return this.counts.valid() && this.events.valid() && this.views.valid() && this.ready.valid() && ((this.directOpaqueCsg && this.csgContext.valid()) || (!this.directOpaqueCsg && this.depth.valid()));
     }
 }
 
@@ -373,13 +372,7 @@ class SoftwareTransparentSamplingState{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void ResetSoftShadowTemporalHistoryState(
-    mut b8 outSoftShadowTemporalSeeded,
-    mut b8 outSoftTransparentTemporalSeeded,
-    mut b8 outSoftShadowTemporalHistoryAdvancePending,
-    mut b8 outPrevWorldToClipValid,
-    mut u32 outSoftShadowHistoryFrontIsA
-){
+void ResetSoftShadowTemporalHistoryState(mut b8 outSoftShadowTemporalSeeded, mut b8 outSoftTransparentTemporalSeeded, mut b8 outSoftShadowTemporalHistoryAdvancePending, mut b8 outPrevWorldToClipValid, mut u32 outSoftShadowHistoryFrontIsA){
     outSoftShadowTemporalSeeded = false;
     outSoftTransparentTemporalSeeded = false;
     outSoftShadowTemporalHistoryAdvancePending = false;

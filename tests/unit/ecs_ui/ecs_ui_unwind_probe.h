@@ -34,9 +34,7 @@ inline void TriggerProbeOom(){
 }
 
 [[nodiscard]] inline b8 ExecuteSchedulerExpectingOom(Core::ECS::SystemScheduler& scheduler, Core::ECS::World& world){
-    return static_cast<b8>(ThrowsException<AllocationException>([&](){
-        return scheduler.execute(world, 0.016f).has_value();
-    }));
+    return static_cast<b8>(ThrowsException<AllocationException>([&](){ return scheduler.execute(world, 0.016f).has_value(); }));
 }
 
 [[nodiscard]] inline b8 VerifyUiEditBoxHostEditOom(Core::ITextInputService& textInput, Core::IClipboardService& clipboard){
@@ -158,9 +156,7 @@ inline void TriggerProbeOom(){
         return false;
 
     hostArena.arm(1u);
-    const b8 threwExisting = static_cast<b8>(ThrowsException<AllocationException>([&](){
-        return host.edit(*widget2.value(), options, growingModel).valid;
-    }));
+    const b8 threwExisting = static_cast<b8>(ThrowsException<AllocationException>([&](){ return host.edit(*widget2.value(), options, growingModel).valid; }));
     const b8 hitExisting = hostArena.hit();
     hostArena.disarm();
     if(!threwExisting || !hitExisting)

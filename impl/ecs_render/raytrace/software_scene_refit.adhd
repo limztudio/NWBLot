@@ -24,11 +24,7 @@ type SoftwareSceneRefitHandle = Shared<SoftwareSceneRefitSnapshot>;
 
 class SoftwareSceneBvhValidationPolicy{
     public b8 validateSceneRefitCounts(const usize instanceCount, const usize meshNodeCount, const u32 nodeCount)const{
-        return instanceCount != 0u
-            && meshNodeCount != 0u
-            && meshNodeCount <= instanceCount
-            && instanceCount <= cast<usize>(u32.max) / cast<usize>(s_ShaderSceneBvhRefitInstanceBytes)
-            && ComputeBinaryBvhNodeCount(instanceCount) == cast<usize>(nodeCount);
+        return instanceCount != 0u && meshNodeCount != 0u && meshNodeCount <= instanceCount && instanceCount <= cast<usize>(u32.max) / cast<usize>(s_ShaderSceneBvhRefitInstanceBytes) && ComputeBinaryBvhNodeCount(instanceCount) == cast<usize>(nodeCount);
     }
 
     public b8 validateSceneNodeBufferBytes(const u32 nodeCount, const u64 sceneByteSize)const{
@@ -57,9 +53,18 @@ class SoftwareSceneBvhValidationPolicy{
         const usize indexHandleCount,
         const usize attributeHandleCount
     )const{
-        return swShadowMeshCount == cast<u32>(preparedMeshCount) && sceneBvhInstanceCount == preparedInstanceCount
-            && nodeBufferCount == preparedMeshCount && positionBufferCount == preparedMeshCount && indexBufferCount == preparedMeshCount && attributeBufferCount == preparedMeshCount
-            && nodeHandleCount == preparedMeshCount && positionHandleCount == preparedMeshCount && indexHandleCount == preparedMeshCount && attributeHandleCount == preparedMeshCount;
+        return
+            swShadowMeshCount == cast<u32>(preparedMeshCount)
+            && sceneBvhInstanceCount == preparedInstanceCount
+            && nodeBufferCount == preparedMeshCount
+            && positionBufferCount == preparedMeshCount
+            && indexBufferCount == preparedMeshCount
+            && attributeBufferCount == preparedMeshCount
+            && nodeHandleCount == preparedMeshCount
+            && positionHandleCount == preparedMeshCount
+            && indexHandleCount == preparedMeshCount
+            && attributeHandleCount == preparedMeshCount
+        ;
     }
 }
 
@@ -197,7 +202,8 @@ class SoftwareSceneRefitResources : NoCopy{
         if(
             !validationPolicy.validateSceneRefitCounts(instanceCount, meshNodes.size(), nodeCount)
             || instanceEntityIds.size() != instanceCount
-            || !sceneNodes.valid() || !IsDescriptorClass(sceneDescriptor, GpuDescriptorClass::StorageBuffer)
+            || !sceneNodes.valid()
+            || !IsDescriptorClass(sceneDescriptor, GpuDescriptorClass::StorageBuffer)
             || !this.ensurePipeline(shaderSystem)
         )
             return MakeUnexpected(Failure());
@@ -208,18 +214,12 @@ class SoftwareSceneRefitResources : NoCopy{
         if(this.m_input.owned.buffer.valid() && this.m_input.owned.buffer.deref().getDeviceGeneration() != device.getDeviceGeneration())
             return MakeUnexpected(Failure());
         const usize prevInputIdentity = this.m_input.owned.buffer.identity();
-        if(!EnsureGrowingGpuRwStructuredBuffer<NwbSceneRefitInstance>(
-            device,
-            this.m_input,
-            instanceCount,
-            64u,
-            Name(s_SoftwareSceneRefitInputsName),
-            ResourceQueueSharing::GraphicsAndAsyncCompute
-        ))
+        if(!EnsureGrowingGpuRwStructuredBuffer<NwbSceneRefitInstance>(device, this.m_input, instanceCount, 64u, Name(s_SoftwareSceneRefitInputsName), ResourceQueueSharing::GraphicsAndAsyncCompute))
             return MakeUnexpected(Failure());
         if(this.m_input.owned.buffer.identity() != prevInputIdentity)
             this.m_inputUploadValid = false;
-        if((this.m_parents.owned.buffer.valid() && this.m_parents.owned.buffer.deref().getDeviceGeneration() != device.getDeviceGeneration())
+        if(
+            (this.m_parents.owned.buffer.valid() && this.m_parents.owned.buffer.deref().getDeviceGeneration() != device.getDeviceGeneration())
             || (this.m_visitCounters.owned.buffer.valid() && this.m_visitCounters.owned.buffer.deref().getDeviceGeneration() != device.getDeviceGeneration())
             || !EnsureGrowingGpuStructuredBuffer<u32>(device, this.m_parents, cast<usize>(nodeCount), 64u, Name(s_SoftwareSceneRefitParentsName), true, ResourceQueueSharing::GraphicsAndAsyncCompute)
             || !EnsureGrowingGpuStructuredBuffer<u32>(device, this.m_visitCounters, cast<usize>(nodeCount), 64u, Name(s_SoftwareSceneRefitVisitsName), true, ResourceQueueSharing::GraphicsAndAsyncCompute)
@@ -249,13 +249,7 @@ class SoftwareSceneRefitResources : NoCopy{
             && this.m_visitsBufferIdentity == this.m_visitCounters.owned.buffer.identity()
             && this.m_parentsNodeCount == nodeCount
         );
-        const b8 needsInputUpload = !(
-            staticScene
-            && this.m_inputUploadValid
-            && this.m_inputUploadBufferIdentity == this.m_input.owned.buffer.identity()
-            && this.m_inputUploadHash == inputHash
-            && this.m_inputUploadPatchMembershipSig == patchMembershipSig
-        );
+        const b8 needsInputUpload = !(staticScene && this.m_inputUploadValid && this.m_inputUploadBufferIdentity == this.m_input.owned.buffer.identity() && this.m_inputUploadHash == inputHash && this.m_inputUploadPatchMembershipSig == patchMembershipSig);
         snapshot.deref().inputs.clear();
         snapshot.deref().instanceEntityIds.clear();
         snapshot.deref().meshNodes.clear();
@@ -296,13 +290,7 @@ class SoftwareSceneRefitResources : NoCopy{
     private b8 ensurePipeline(mut RendererShaderSystem shaderSystem){
         mut Device device = this.m_graphics.getDevice();
         ConfigureRendererComputeAutoAcquire(RendererComputeSubsystem::Bvh, this.m_kernelPipelineCache, device, shaderSystem);
-        return RegisterRendererComputePipeline(s_SubsystemNameBvh, this.m_kernelPipelineCache,
-            device,
-            shaderSystem,
-            GpuShaderId(SceneRefitPipeline, "compute"),
-            s_DefaultVariant,
-            false
-        );
+        return RegisterRendererComputePipeline(s_SubsystemNameBvh, this.m_kernelPipelineCache, device, shaderSystem, GpuShaderId(SceneRefitPipeline, "compute"), s_DefaultVariant, false);
     }
 }
 
@@ -426,20 +414,7 @@ Expected<SoftwareSceneRefitGraphTasks> DeclareSoftwareSceneRefit(
                 return GpuGraphPassGuardResult::Fail;
             return GpuGraphPassGuardResult::Proceed;
         });
-        const auto initResult = GpuGraphDispatchGroups(
-            initPass,
-            SceneRefitPipeline,
-            groupCount,
-            1u,
-            1u,
-            refitInputsHandle,
-            nodeCount,
-            instanceCount,
-            s_ShaderSceneBvhRefitModeInitParents,
-            sceneNodesHandle,
-            parentsHandle,
-            visitCountersHandle
-        );
+        const auto initResult = GpuGraphDispatchGroups(initPass, SceneRefitPipeline, groupCount, 1u, 1u, refitInputsHandle, nodeCount, instanceCount, s_ShaderSceneBvhRefitModeInitParents, sceneNodesHandle, parentsHandle, visitCountersHandle);
         if(!initResult.has_value())
             return MakeUnexpected(initResult.error());
         refitDependency = initResult.value();
@@ -455,20 +430,7 @@ Expected<SoftwareSceneRefitGraphTasks> DeclareSoftwareSceneRefit(
             return GpuGraphPassGuardResult::Fail;
         return GpuGraphPassGuardResult::Proceed;
     });
-    const auto refitResult = GpuGraphDispatchGroups(
-        refitPass,
-        SceneRefitPipeline,
-        groupCount,
-        1u,
-        1u,
-        refitInputsHandle,
-        nodeCount,
-        instanceCount,
-        s_ShaderSceneBvhRefitModeRefit,
-        sceneNodesHandle,
-        parentsHandle,
-        visitCountersHandle
-    );
+    const auto refitResult = GpuGraphDispatchGroups(refitPass, SceneRefitPipeline, groupCount, 1u, 1u, refitInputsHandle, nodeCount, instanceCount, s_ShaderSceneBvhRefitModeRefit, sceneNodesHandle, parentsHandle, visitCountersHandle);
     if(!refitResult.has_value())
         return MakeUnexpected(refitResult.error());
     result.refit = refitResult.value();

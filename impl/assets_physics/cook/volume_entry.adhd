@@ -85,13 +85,7 @@ class PhysicsFractureDepEntry{
     public AssetRef<FractureAsset> fractureAsset;
 }
 
-Expected<PhysicsDepCheckEntry> ParsePhysicsDepEntryWithPrefix(
-    const Name virtualPath,
-    const Path file,
-    const MetascriptValue value,
-    const StringView diagnosticPrefix,
-    const b8 requireMap
-){
+Expected<PhysicsDepCheckEntry> ParsePhysicsDepEntryWithPrefix(const Name virtualPath, const Path file, const MetascriptValue value, const StringView diagnosticPrefix, const b8 requireMap){
     PhysicsDepCheckEntry entry;
     b8 validMap = false;
     if(requireMap)
@@ -103,11 +97,7 @@ Expected<PhysicsDepCheckEntry> ParsePhysicsDepEntryWithPrefix(
     return entry;
 }
 
-b8 ExtractSimplePhysicsDepEntry(
-    const CookDependencyItemContext context,
-    const StringView diagnosticPrefix,
-    const b8 requireMap
-){
+b8 ExtractSimplePhysicsDepEntry(const CookDependencyItemContext context, const StringView diagnosticPrefix, const b8 requireMap){
     return ReadCookDependencyWith<PhysicsDepCheckEntry>(
         context,
         diagnosticPrefix,
@@ -117,26 +107,14 @@ b8 ExtractSimplePhysicsDepEntry(
     ).has_value();
 }
 
-b8 ReadOptionalPhysicsDepRef<T>(
-    const Path file,
-    const MetascriptValue mapVal,
-    const StringView diagnosticPrefix,
-    const StringView key,
-    mut AssetRef<T> outRef
-){
+b8 ReadOptionalPhysicsDepRef<T>(const Path file, const MetascriptValue mapVal, const StringView diagnosticPrefix, const StringView key, mut AssetRef<T> outRef){
     const Optional<const MetascriptValue> fieldOpt = mapVal.borrowField(key);
     if(!fieldOpt.has_value())
         return true;
     return ReadPhysicsAssetRefValue<T>(file, fieldOpt.value(), diagnosticPrefix, key, outRef);
 }
 
-b8 ReadOptionalPhysicsDepRefList<T>(
-    const Path file,
-    const MetascriptValue mapVal,
-    const StringView diagnosticPrefix,
-    const StringView key,
-    mut Vector<AssetRef<T>> outRefs
-){
+b8 ReadOptionalPhysicsDepRefList<T>(const Path file, const MetascriptValue mapVal, const StringView diagnosticPrefix, const StringView key, mut Vector<AssetRef<T>> outRefs){
     const Optional<const MetascriptValue> fieldOpt = mapVal.borrowField(key);
     if(!fieldOpt.has_value())
         return true;
@@ -150,11 +128,7 @@ b8 ReadOptionalPhysicsDepRefList<T>(
     return true;
 }
 
-b8 ReadColliderExtraShapeAssetDeps(
-    const Path file,
-    const MetascriptValue shapeMap,
-    mut PhysicsColliderDepEntry outEntry
-){
+b8 ReadColliderExtraShapeAssetDeps(const Path file, const MetascriptValue shapeMap, mut PhysicsColliderDepEntry outEntry){
     AssetRef<Mesh> extraMesh;
     AssetRef<PhysicsMaterialAsset> extraMat;
     AssetRef<ConvexHullAsset> extraHull;
@@ -176,24 +150,28 @@ b8 ReadColliderExtraShapeAssetDeps(
         || !ReadOptionalPhysicsDepRef<CompoundShapeAsset>(file, shapeMap, s_ColliderComponentDiagnosticPrefix, "compound_shape_asset", extraCompoundShape)
     )
         return false;
-    if(extraMesh.valid()) outEntry.extraMeshAssets.push_back(extraMesh);
-    if(extraMat.valid()) outEntry.extraMaterialAssets.push_back(extraMat);
-    if(extraHull.valid()) outEntry.extraConvexHullAssets.push_back(extraHull);
-    if(extraCompoundHull.valid()) outEntry.extraCompoundHullAssets.push_back(extraCompoundHull);
-    if(extraCollisionMesh.valid()) outEntry.extraCollisionMeshAssets.push_back(extraCollisionMesh);
-    if(extraHeightfield.valid()) outEntry.extraHeightfieldAssets.push_back(extraHeightfield);
-    if(extraSdf.valid()) outEntry.extraSdfAssets.push_back(extraSdf);
-    if(extraChain.valid()) outEntry.extraChainAssets.push_back(extraChain);
-    if(extraCompoundShape.valid()) outEntry.extraCompoundShapeAssets.push_back(extraCompoundShape);
+    if(extraMesh.valid())
+        outEntry.extraMeshAssets.push_back(extraMesh);
+    if(extraMat.valid())
+        outEntry.extraMaterialAssets.push_back(extraMat);
+    if(extraHull.valid())
+        outEntry.extraConvexHullAssets.push_back(extraHull);
+    if(extraCompoundHull.valid())
+        outEntry.extraCompoundHullAssets.push_back(extraCompoundHull);
+    if(extraCollisionMesh.valid())
+        outEntry.extraCollisionMeshAssets.push_back(extraCollisionMesh);
+    if(extraHeightfield.valid())
+        outEntry.extraHeightfieldAssets.push_back(extraHeightfield);
+    if(extraSdf.valid())
+        outEntry.extraSdfAssets.push_back(extraSdf);
+    if(extraChain.valid())
+        outEntry.extraChainAssets.push_back(extraChain);
+    if(extraCompoundShape.valid())
+        outEntry.extraCompoundShapeAssets.push_back(extraCompoundShape);
     return true;
 }
 
-b8 CollectCompoundSubShapeDepsWithDepth(
-    const Path file,
-    const MetascriptValue mapVal,
-    const u32 depth,
-    mut PhysicsColliderDepEntry entry
-){
+b8 CollectCompoundSubShapeDepsWithDepth(const Path file, const MetascriptValue mapVal, const u32 depth, mut PhysicsColliderDepEntry entry){
     const Optional<const MetascriptValue> subsOpt = mapVal.borrowField("compound_sub_shapes");
     if(!subsOpt.has_value())
         return true;
@@ -234,7 +212,8 @@ b8 ReadColliderShapeMapAssetDeps(
     mut AssetRef<CompoundShapeAsset> outCompoundShape,
     mut PhysicsColliderDepEntry outEntry
 ){
-    return ReadOptionalPhysicsDepRef<Mesh>(file, shapeMap, s_ColliderComponentDiagnosticPrefix, "mesh_asset", outMesh)
+    return
+        ReadOptionalPhysicsDepRef<Mesh>(file, shapeMap, s_ColliderComponentDiagnosticPrefix, "mesh_asset", outMesh)
         && ReadOptionalPhysicsDepRef<PhysicsMaterialAsset>(file, shapeMap, s_ColliderComponentDiagnosticPrefix, "material_asset", outMaterial)
         && ReadOptionalPhysicsDepRef<ConvexHullAsset>(file, shapeMap, s_ColliderComponentDiagnosticPrefix, "convex_hull_asset", outHull)
         && ReadOptionalPhysicsDepRef<CompoundHullAsset>(file, shapeMap, s_ColliderComponentDiagnosticPrefix, "compound_hull_asset", outCompoundHull)
@@ -245,30 +224,17 @@ b8 ReadColliderShapeMapAssetDeps(
         && ReadOptionalPhysicsDepRef<CompoundShapeAsset>(file, shapeMap, s_ColliderComponentDiagnosticPrefix, "compound_shape_asset", outCompoundShape)
         && ReadOptionalPhysicsDepRefList<PhysicsMaterialAsset>(file, shapeMap, s_ColliderComponentDiagnosticPrefix, "heightfield_material_assets", outEntry.extraMaterialAssets)
         && ReadOptionalPhysicsDepRefList<PhysicsMaterialAsset>(file, shapeMap, s_ColliderComponentDiagnosticPrefix, "chain_material_assets", outEntry.extraMaterialAssets)
-        && CollectCompoundSubShapeDepsWithDepth(file, shapeMap, 0u, outEntry);
+        && CollectCompoundSubShapeDepsWithDepth(file, shapeMap, 0u, outEntry)
+    ;
 }
 
 Expected<PhysicsColliderDepEntry> ParseColliderDepEntry(const Name virtualPath, const Path file, const MetascriptValue value){
     PhysicsColliderDepEntry entry;
-    if(!ValidateOptionalSceneMetadataMap(file, value, s_ColliderComponentDiagnosticPrefix)
-        || !AssignCookEntryVirtualPath(virtualPath, file, s_ColliderComponentDiagnosticPrefix, entry))
+    if(!ValidateOptionalSceneMetadataMap(file, value, s_ColliderComponentDiagnosticPrefix) || !AssignCookEntryVirtualPath(virtualPath, file, s_ColliderComponentDiagnosticPrefix, entry))
         return MakeUnexpected(Failure());
     if(!value.isMap())
         return entry;
-    if(!ReadColliderShapeMapAssetDeps(
-        file,
-        value,
-        entry.meshAsset,
-        entry.materialAsset,
-        entry.convexHullAsset,
-        entry.compoundHullAsset,
-        entry.collisionMeshAsset,
-        entry.heightfieldAsset,
-        entry.sdfAsset,
-        entry.chainAsset,
-        entry.compoundShapeAsset,
-        entry
-    ))
+    if(!ReadColliderShapeMapAssetDeps(file, value, entry.meshAsset, entry.materialAsset, entry.convexHullAsset, entry.compoundHullAsset, entry.collisionMeshAsset, entry.heightfieldAsset, entry.sdfAsset, entry.chainAsset, entry.compoundShapeAsset, entry))
         return MakeUnexpected(Failure());
     const Optional<const MetascriptValue> extraOpt = value.borrowField("extra_shapes");
     if(extraOpt.has_value()){
@@ -297,8 +263,7 @@ Expected<PhysicsColliderDepEntry> ParseColliderDepEntry(const Name virtualPath, 
 
 Expected<PhysicsWorldConfigDepEntry> ParsePhysicsWorldConfigDepEntry(const Name virtualPath, const Path file, const MetascriptValue value){
     PhysicsWorldConfigDepEntry entry;
-    if(!ValidateOptionalSceneMetadataMap(file, value, s_PhysicsWorldConfigComponentDiagnosticPrefix)
-        || !AssignCookEntryVirtualPath(virtualPath, file, s_PhysicsWorldConfigComponentDiagnosticPrefix, entry))
+    if(!ValidateOptionalSceneMetadataMap(file, value, s_PhysicsWorldConfigComponentDiagnosticPrefix) || !AssignCookEntryVirtualPath(virtualPath, file, s_PhysicsWorldConfigComponentDiagnosticPrefix, entry))
         return MakeUnexpected(Failure());
     if(!value.isMap())
         return entry;
@@ -309,8 +274,7 @@ Expected<PhysicsWorldConfigDepEntry> ParsePhysicsWorldConfigDepEntry(const Name 
 
 Expected<PhysicsVehicleDepEntry> ParseVehicleDepEntry(const Name virtualPath, const Path file, const MetascriptValue value){
     PhysicsVehicleDepEntry entry;
-    if(!ValidateOptionalSceneMetadataMap(file, value, s_VehicleComponentDiagnosticPrefix)
-        || !AssignCookEntryVirtualPath(virtualPath, file, s_VehicleComponentDiagnosticPrefix, entry))
+    if(!ValidateOptionalSceneMetadataMap(file, value, s_VehicleComponentDiagnosticPrefix) || !AssignCookEntryVirtualPath(virtualPath, file, s_VehicleComponentDiagnosticPrefix, entry))
         return MakeUnexpected(Failure());
     if(!value.isMap())
         return entry;
@@ -321,8 +285,7 @@ Expected<PhysicsVehicleDepEntry> ParseVehicleDepEntry(const Name virtualPath, co
 
 Expected<PhysicsRagdollDepEntry> ParseRagdollDepEntry(const Name virtualPath, const Path file, const MetascriptValue value){
     PhysicsRagdollDepEntry entry;
-    if(!ValidateOptionalSceneMetadataMap(file, value, s_RagdollComponentDiagnosticPrefix)
-        || !AssignCookEntryVirtualPath(virtualPath, file, s_RagdollComponentDiagnosticPrefix, entry))
+    if(!ValidateOptionalSceneMetadataMap(file, value, s_RagdollComponentDiagnosticPrefix) || !AssignCookEntryVirtualPath(virtualPath, file, s_RagdollComponentDiagnosticPrefix, entry))
         return MakeUnexpected(Failure());
     if(!value.isMap())
         return entry;
@@ -338,8 +301,7 @@ Expected<PhysicsRagdollDepEntry> ParseRagdollDepEntry(const Name virtualPath, co
 
 Expected<PhysicsCharacterControllerDepEntry> ParseCharacterControllerDepEntry(const Name virtualPath, const Path file, const MetascriptValue value){
     PhysicsCharacterControllerDepEntry entry;
-    if(!ValidateOptionalSceneMetadataMap(file, value, s_CharacterControllerComponentDiagnosticPrefix)
-        || !AssignCookEntryVirtualPath(virtualPath, file, s_CharacterControllerComponentDiagnosticPrefix, entry))
+    if(!ValidateOptionalSceneMetadataMap(file, value, s_CharacterControllerComponentDiagnosticPrefix) || !AssignCookEntryVirtualPath(virtualPath, file, s_CharacterControllerComponentDiagnosticPrefix, entry))
         return MakeUnexpected(Failure());
     if(!value.isMap())
         return entry;
@@ -353,8 +315,7 @@ Expected<PhysicsCharacterControllerDepEntry> ParseCharacterControllerDepEntry(co
 
 Expected<PhysicsArticulationDepEntry> ParseArticulationDepEntry(const Name virtualPath, const Path file, const MetascriptValue value){
     PhysicsArticulationDepEntry entry;
-    if(!ValidateOptionalSceneMetadataMap(file, value, s_ArticulationComponentDiagnosticPrefix)
-        || !AssignCookEntryVirtualPath(virtualPath, file, s_ArticulationComponentDiagnosticPrefix, entry))
+    if(!ValidateOptionalSceneMetadataMap(file, value, s_ArticulationComponentDiagnosticPrefix) || !AssignCookEntryVirtualPath(virtualPath, file, s_ArticulationComponentDiagnosticPrefix, entry))
         return MakeUnexpected(Failure());
     if(!value.isMap())
         return entry;
@@ -369,8 +330,7 @@ Expected<PhysicsArticulationDepEntry> ParseArticulationDepEntry(const Name virtu
 
 Expected<PhysicsSoftBodyDepEntry> ParseSoftBodyDepEntry(const Name virtualPath, const Path file, const MetascriptValue value){
     PhysicsSoftBodyDepEntry entry;
-    if(!ValidateOptionalSceneMetadataMap(file, value, s_SoftBodyComponentDiagnosticPrefix)
-        || !AssignCookEntryVirtualPath(virtualPath, file, s_SoftBodyComponentDiagnosticPrefix, entry))
+    if(!ValidateOptionalSceneMetadataMap(file, value, s_SoftBodyComponentDiagnosticPrefix) || !AssignCookEntryVirtualPath(virtualPath, file, s_SoftBodyComponentDiagnosticPrefix, entry))
         return MakeUnexpected(Failure());
     if(!value.isMap())
         return entry;
@@ -384,8 +344,7 @@ Expected<PhysicsSoftBodyDepEntry> ParseSoftBodyDepEntry(const Name virtualPath, 
 
 Expected<PhysicsFractureDepEntry> ParseFractureDepEntry(const Name virtualPath, const Path file, const MetascriptValue value){
     PhysicsFractureDepEntry entry;
-    if(!ValidateOptionalSceneMetadataMap(file, value, s_FractureComponentDiagnosticPrefix)
-        || !AssignCookEntryVirtualPath(virtualPath, file, s_FractureComponentDiagnosticPrefix, entry))
+    if(!ValidateOptionalSceneMetadataMap(file, value, s_FractureComponentDiagnosticPrefix) || !AssignCookEntryVirtualPath(virtualPath, file, s_FractureComponentDiagnosticPrefix, entry))
         return MakeUnexpected(Failure());
     if(!value.isMap())
         return entry;
@@ -447,7 +406,8 @@ b8 ExtractColliderComponentDependencies(const CookDependencyItemContext context,
     if(!entryRes.has_value())
         return false;
     const PhysicsColliderDepEntry dep = entryRes.value();
-    return CollectColliderAssetDependencies(dep.meshAsset, dep.materialAsset, dep.convexHullAsset, dep.compoundHullAsset, dep.collisionMeshAsset, dep.heightfieldAsset, dep.sdfAsset, dep.chainAsset, dep.compoundShapeAsset, collector)
+    return
+        CollectColliderAssetDependencies(dep.meshAsset, dep.materialAsset, dep.convexHullAsset, dep.compoundHullAsset, dep.collisionMeshAsset, dep.heightfieldAsset, dep.sdfAsset, dep.chainAsset, dep.compoundShapeAsset, collector)
         && AddAssetRefListDeps<Mesh>(dep.extraMeshAssets, Mesh::AssetTypeName(), collector)
         && AddAssetRefListDeps<PhysicsMaterialAsset>(dep.extraMaterialAssets, PhysicsMaterialAsset::AssetTypeName(), collector)
         && AddAssetRefListDeps<ConvexHullAsset>(dep.extraConvexHullAssets, ConvexHullAsset::AssetTypeName(), collector)
@@ -456,7 +416,8 @@ b8 ExtractColliderComponentDependencies(const CookDependencyItemContext context,
         && AddAssetRefListDeps<HeightfieldAsset>(dep.extraHeightfieldAssets, HeightfieldAsset::AssetTypeName(), collector)
         && AddAssetRefListDeps<SdfAsset>(dep.extraSdfAssets, SdfAsset::AssetTypeName(), collector)
         && AddAssetRefListDeps<ChainShapeAsset>(dep.extraChainAssets, ChainShapeAsset::AssetTypeName(), collector)
-        && AddAssetRefListDeps<CompoundShapeAsset>(dep.extraCompoundShapeAssets, CompoundShapeAsset::AssetTypeName(), collector);
+        && AddAssetRefListDeps<CompoundShapeAsset>(dep.extraCompoundShapeAssets, CompoundShapeAsset::AssetTypeName(), collector)
+    ;
 }
 
 b8 ExtractJointComponentDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
@@ -464,11 +425,7 @@ b8 ExtractJointComponentDependencies(const CookDependencyItemContext context, mu
 }
 
 b8 ExtractPhysicsWorldConfigComponentDependencies(const CookDependencyItemContext context, mut ICookDependencyCollector collector){
-    const Expected<PhysicsWorldConfigDepEntry> entryRes = ReadCookDependencyEntry<PhysicsWorldConfigDepEntry>(
-        context,
-        s_PhysicsWorldConfigComponentDiagnosticPrefix,
-        ParsePhysicsWorldConfigDepEntry
-    );
+    const Expected<PhysicsWorldConfigDepEntry> entryRes = ReadCookDependencyEntry<PhysicsWorldConfigDepEntry>(context, s_PhysicsWorldConfigComponentDiagnosticPrefix, ParsePhysicsWorldConfigDepEntry);
     if(!entryRes.has_value())
         return false;
     const AssetRef<CollisionLayerMatrixAsset> matrixAsset = entryRes.value().collisionLayerMatrixAsset;
@@ -624,7 +581,8 @@ b8 ExtractVehicleDependencies(const CookDependencyItemContext context, mut ICook
 }
 
 b8 RegisterPhysicsComponentCookDependencies(mut CookDependencyRegistry registry){
-    return registry.registerType(RigidBodyComponentAsset::AssetTypeName(), ExtractRigidBodyComponentDependencies, IComponent::AssetTypeName())
+    return
+        registry.registerType(RigidBodyComponentAsset::AssetTypeName(), ExtractRigidBodyComponentDependencies, IComponent::AssetTypeName())
         && registry.registerType(ColliderComponentAsset::AssetTypeName(), ExtractColliderComponentDependencies, IComponent::AssetTypeName())
         && registry.registerType(JointComponentAsset::AssetTypeName(), ExtractJointComponentDependencies, IComponent::AssetTypeName())
         && registry.registerType(PhysicsWorldConfigComponentAsset::AssetTypeName(), ExtractPhysicsWorldConfigComponentDependencies, IComponent::AssetTypeName())
@@ -651,7 +609,8 @@ b8 RegisterPhysicsComponentCookDependencies(mut CookDependencyRegistry registry)
         && registry.registerType(SoftBodyAsset::AssetTypeName(), ExtractSoftBodyDependencies)
         && registry.registerType(RagdollAsset::AssetTypeName(), ExtractRagdollDependencies)
         && registry.registerType(ArticulationAsset::AssetTypeName(), ExtractArticulationDependencies)
-        && registry.registerType(VehicleAsset::AssetTypeName(), ExtractVehicleDependencies);
+        && registry.registerType(VehicleAsset::AssetTypeName(), ExtractVehicleDependencies)
+    ;
 }
 
 
@@ -664,34 +623,16 @@ void BuildPhysicsCookEntryIndexMap<T>(const Span<T> entries, mut HashMap<Name, u
         outMap.insert_or_assign(entries[i].virtualPath, i);
 }
 
-b8 CheckScenePhysicsEntityName(
-    const Name scenePath,
-    const Name componentPath,
-    const StringView fieldName,
-    const Name targetName,
-    const HashSet<NameHash> sceneEntityNames
-){
+b8 CheckScenePhysicsEntityName(const Name scenePath, const Name componentPath, const StringView fieldName, const Name targetName, const HashSet<NameHash> sceneEntityNames){
     if(targetName == s_NameNone)
         return true;
     if(sceneEntityNames.find(targetName.hash()) != sceneEntityNames.end())
         return true;
-    error(
-        "Physics scene validation '{}': component '{}' field '{}' references unknown entity '{}'"
-        , scenePath.resolvedText()
-        , componentPath.resolvedText()
-        , fieldName
-        , targetName.resolvedText()
-    );
+    error("Physics scene validation '{}': component '{}' field '{}' references unknown entity '{}'", scenePath.resolvedText(), componentPath.resolvedText(), fieldName, targetName.resolvedText());
     return false;
 }
 
-b8 CheckScenePhysicsEntityNameList(
-    const Name scenePath,
-    const Name componentPath,
-    const StringView fieldName,
-    const Vector<Name> targetNames,
-    const HashSet<NameHash> sceneEntityNames
-){
+b8 CheckScenePhysicsEntityNameList(const Name scenePath, const Name componentPath, const StringView fieldName, const Vector<Name> targetNames, const HashSet<NameHash> sceneEntityNames){
     b8 allValid = true;
     for(usize i = 0u; i < targetNames.size(); ++i){
         if(!CheckScenePhysicsEntityName(scenePath, componentPath, fieldName, targetNames[i], sceneEntityNames))
@@ -700,12 +641,7 @@ b8 CheckScenePhysicsEntityNameList(
     return allValid;
 }
 
-b8 CheckSceneJointEntryEntityNames(
-    const Name scenePath,
-    const Name componentPath,
-    const JointEntry joint,
-    const HashSet<NameHash> sceneEntityNames
-){
+b8 CheckSceneJointEntryEntityNames(const Name scenePath, const Name componentPath, const JointEntry joint, const HashSet<NameHash> sceneEntityNames){
     b8 allValid = true;
     if(!CheckScenePhysicsEntityName(scenePath, componentPath, "body_entity_a", joint.bodyEntityNameA, sceneEntityNames))
         allValid = false;
@@ -886,29 +822,22 @@ b8 ValidateScenePhysicsEntityReferences(
 
 
 b8 IsPhysicsExternalSourceKey(const StringView key){
-    return IsPhysicsGeometrySourceKey(key)
-        || key == "source_material"
-        || key == "urdf_file"
-        || key == "mjcf_file"
-        || key == "source_skeleton";
+    return IsPhysicsGeometrySourceKey(key) || key == "source_material" || key == "urdf_file" || key == "mjcf_file" || key == "source_skeleton";
 }
 
 b8 MetaTextMayContainExternalPhysicsSource(const StringView metaText){
-    return metaText.find("source_mesh") != usize.max
+    return
+        metaText.find("source_mesh") != usize.max
         || metaText.find("source_heightmap") != usize.max
         || metaText.find("source_material") != usize.max
         || metaText.find("source_tet_mesh") != usize.max
         || metaText.find("urdf_file") != usize.max
         || metaText.find("mjcf_file") != usize.max
-        || metaText.find("source_skeleton") != usize.max;
+        || metaText.find("source_skeleton") != usize.max
+    ;
 }
 
-b8 CollectExternalPathsFromMetascriptValue(
-    const GlobalPath ownerNwbFile,
-    const MetascriptValue value,
-    mut CookExternalSourceOutput output,
-    mut b8 canUseCache
-){
+b8 CollectExternalPathsFromMetascriptValue(const GlobalPath ownerNwbFile, const MetascriptValue value, mut CookExternalSourceOutput output, mut b8 canUseCache){
     if(value.isMap()){
         return value.forEachMapEntry(lambda[const ownerNwbFile, mut output, mut canUseCache](const StringView key, const MetascriptValue fieldVal) -> b8{
             if(IsPhysicsExternalSourceKey(key)){
@@ -1018,15 +947,7 @@ b8 ValidateStaticEntityPhysicsComponents(
     AppendScenePhysicsEntityTagEntries<ColliderComponentCookEntry>(colliders, entityTagCompMap);
 
     HashSet<Name> dynamicComponentPaths;
-    dynamicComponentPaths.reserve(
-        characterControllers.size()
-        + vehicles.size()
-        + ragdolls.size()
-        + articulations.size()
-        + softBodies.size()
-        + fractures.size()
-        + fluidVolumes.size()
-    );
+    dynamicComponentPaths.reserve(characterControllers.size() + vehicles.size() + ragdolls.size() + articulations.size() + softBodies.size() + fractures.size() + fluidVolumes.size());
     for(usize i = 0u; i < characterControllers.size(); ++i)
         dynamicComponentPaths.insert(characterControllers[i].virtualPath);
     for(usize i = 0u; i < vehicles.size(); ++i)
@@ -1308,7 +1229,13 @@ registration ComponentCookEntry(ForceFieldComponentCookEntry, ForceFieldComponen
 registration ComponentCookEntry(ArticulationComponentCookEntry, ArticulationComponentAsset, ArticulationComponentCodec, s_ArticulationComponentDiagnosticPrefix, ParseArticulationComponentCookMetadata);
 registration ComponentCookEntry(SoftBodyComponentCookEntry, SoftBodyComponentAsset, SoftBodyComponentCodec, s_SoftBodyComponentDiagnosticPrefix, ParseSoftBodyComponentCookMetadata);
 registration ComponentCookEntry(FractureComponentCookEntry, FractureComponentAsset, FractureComponentCodec, s_FractureComponentDiagnosticPrefix, ParseFractureComponentCookMetadata);
-registration ComponentCookEntry(GpuRenderTransformExportComponentCookEntry, GpuRenderTransformExportComponentAsset, GpuRenderTransformExportComponentCodec, s_GpuRenderTransformExportComponentDiagnosticPrefix, ParseGpuRenderTransformExportComponentCookMetadata);
+registration ComponentCookEntry(
+    GpuRenderTransformExportComponentCookEntry,
+    GpuRenderTransformExportComponentAsset,
+    GpuRenderTransformExportComponentCodec,
+    s_GpuRenderTransformExportComponentDiagnosticPrefix,
+    ParseGpuRenderTransformExportComponentCookMetadata
+);
 
 registration CookEntry(PhysicsMaterialCookEntry, PhysicsMaterialAsset, PhysicsMaterialAssetCodec, s_PhysicsMaterialDiagnosticPrefix, true, "physics_material", true, ParsePhysicsMaterialCookMetadata, BuildPhysicsMaterialAsset);
 registration CookEntry(CollisionLayerMatrixCookEntry, CollisionLayerMatrixAsset, CollisionLayerMatrixAssetCodec, s_CollisionLayerMatrixDiagnosticPrefix, true, "collision_layer_matrix", true, ParseCollisionLayerMatrixCookMetadata, BuildCollisionLayerMatrixAsset);

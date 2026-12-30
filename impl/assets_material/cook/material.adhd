@@ -11,11 +11,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<MaterialInterfaceEntry> LoadMaterialInterfaceEntry(
-    const Path file,
-    const StringView expectedNickname,
-    const Span<Path> includeDirectories
-){
+Expected<MaterialInterfaceEntry> LoadMaterialInterfaceEntry(const Path file, const StringView expectedNickname, const Span<Path> includeDirectories){
     MaterialInterfaceEntry entry;
     entry.source.assign(StringView(PathToString(file)));
     String errMsg;

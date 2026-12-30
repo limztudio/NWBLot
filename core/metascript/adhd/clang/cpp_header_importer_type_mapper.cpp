@@ -147,8 +147,10 @@ b8 StartsWithCaseInsensitivePrefix(const MStringView fullPath, const MStringView
     for(usize i = 0u; i < prefix.size(); ++i){
         char a = fullPath[i];
         char b = prefix[i];
-        if(a >= 'A' && a <= 'Z') a = static_cast<char>(a - 'A' + 'a');
-        if(b >= 'A' && b <= 'Z') b = static_cast<char>(b - 'A' + 'a');
+        if(a >= 'A' && a <= 'Z')
+            a = static_cast<char>(a - 'A' + 'a');
+        if(b >= 'A' && b <= 'Z')
+            b = static_cast<char>(b - 'A' + 'a');
         if(a != b)
             return false;
     }
@@ -205,13 +207,7 @@ MStringView MapRawBuiltinScalarKind(const CXTypeKind kind)noexcept{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-TypeRef* ImporterContext::mapGenericContainerType(
-    CXType type,
-    CXType canonical,
-    const ParamPassingMode::Enum refMode,
-    const u32 depth,
-    b8& outWasGenericContainer
-){
+TypeRef* ImporterContext::mapGenericContainerType(CXType type, CXType canonical, const ParamPassingMode::Enum refMode, const u32 depth, b8& outWasGenericContainer){
     outWasGenericContainer = false;
 
     CXCursor canonDecl = ::clang_getTypeDeclaration(canonical);
@@ -222,10 +218,7 @@ TypeRef* ImporterContext::mapGenericContainerType(
 
     const MString declName = ConsumeClangString(m_arena, ::clang_getCursorSpelling(canonDecl));
     const MString topNs = __hidden_cpp_header_importer_type_mapper::ExtractTopLevelNamespace(m_arena, canonDecl);
-    const MStringView adhdName = CppImporterSemantics::FindCanonicalContainer(
-        MStringView(topNs.data(), topNs.size()),
-        MStringView(declName.data(), declName.size())
-    );
+    const MStringView adhdName = CppImporterSemantics::FindCanonicalContainer(MStringView(topNs.data(), topNs.size()), MStringView(declName.data(), declName.size()));
     if(adhdName.empty())
         return nullptr;
 
@@ -370,9 +363,7 @@ TypeRef* ImporterContext::mapTypeUncached(CXType type, const b8 isParamContext, 
     }
 
     if(dk == CXCursor_StructDecl || dk == CXCursor_ClassDecl || dk == CXCursor_EnumDecl){
-        if(::clang_Type_getNumTemplateArguments(canonical) > 0
-            || ::clang_Type_getNumTemplateArguments(type) > 0
-            || ::clang_Cursor_getNumTemplateArguments(declCursor) > 0)
+        if(::clang_Type_getNumTemplateArguments(canonical) > 0 || ::clang_Type_getNumTemplateArguments(type) > 0 || ::clang_Cursor_getNumTemplateArguments(declCursor) > 0)
             return nullptr;
         MStringView adhdName;
         MStringView dummyNs;
@@ -392,7 +383,8 @@ TypeRef* ImporterContext::mapTypeUncached(CXType type, const b8 isParamContext, 
         const MStringView spellView(unqualSpell.data(), unqualSpell.size());
         if(spellView.find(CppImporterSemantics::s_VariadicPackToken) != MStringView::npos)
             return nullptr;
-        if(IsAsciiIdentifier(spellView)
+        if(
+            IsAsciiIdentifier(spellView)
             && !CppImporterSemantics::IsInternalIdentifierName(spellView)
             && FindBuiltinGenericType(spellView) == nullptr
             && !CppImporterSemantics::IsUnmappedCppKeyword(spellView)

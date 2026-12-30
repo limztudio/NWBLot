@@ -313,11 +313,7 @@ class Context : NoCopy{
             if(hitTarget.has_value() && hitTarget.value().focusable)
                 this.m_input.setFocus(id);
             InputCommand command = InputCommand::None;
-            if(action.kind == AccessibilityActionKind::Invoke
-                || action.kind == AccessibilityActionKind::Toggle
-                || action.kind == AccessibilityActionKind::Select
-                || action.kind == AccessibilityActionKind::Expand
-            )
+            if(action.kind == AccessibilityActionKind::Invoke || action.kind == AccessibilityActionKind::Toggle || action.kind == AccessibilityActionKind::Select || action.kind == AccessibilityActionKind::Expand)
                 command = InputCommand::Activate;
             else if(action.kind == AccessibilityActionKind::Collapse){
                 if(a11yNode.has_value() && (a11yNode.value().role == AccessibilityRole::ToggleButton || a11yNode.value().role == AccessibilityRole::TreeItem))
@@ -457,7 +453,11 @@ class Context : NoCopy{
             this.m_nextFocusRight = WidgetId();
             this.m_hasNextFocusNeighbors = false;
         }
-        if(this.m_failed || !this.currentDeclaration(state) || !TryAppendContextTarget(state, this.m_currentPopup, this.m_popupLayer, this.m_windowZOrder, this.m_activeWindowId, this.m_activeWindowDeclarationGeneration, scrollOwnerId, scrollOwnerGen, resolved, this.m_targets, this.m_targetRoots)){
+        if(
+            this.m_failed
+            || !this.currentDeclaration(state)
+            || !TryAppendContextTarget(state, this.m_currentPopup, this.m_popupLayer, this.m_windowZOrder, this.m_activeWindowId, this.m_activeWindowDeclarationGeneration, scrollOwnerId, scrollOwnerGen, resolved, this.m_targets, this.m_targetRoots)
+        ){
             this.fail();
             return false;
         }
@@ -480,7 +480,11 @@ class Context : NoCopy{
                 resolved.trapDirectionalFocus = this.m_nextTargetTrapDirectional;
             }
         }
-        if(this.m_failed || !this.currentDeclaration(owner) || !TryAppendContextPartTarget(owner, part, this.m_currentPopup, this.m_popupLayer, this.m_windowZOrder, this.m_activeWindowId, this.m_activeWindowDeclarationGeneration, scrollOwnerId, scrollOwnerGen, resolved, this.m_targets, this.m_targetRoots)){
+        if(
+            this.m_failed
+            || !this.currentDeclaration(owner)
+            || !TryAppendContextPartTarget(owner, part, this.m_currentPopup, this.m_popupLayer, this.m_windowZOrder, this.m_activeWindowId, this.m_activeWindowDeclarationGeneration, scrollOwnerId, scrollOwnerGen, resolved, this.m_targets, this.m_targetRoots)
+        ){
             this.fail();
             return false;
         }
@@ -666,16 +670,7 @@ class Context : NoCopy{
         this.clearNextTargetOverrides();
         this.clearNextAccessibleOverride();
         this.m_windowPromotions.clear();
-        ResetContextPopupAndTargetState(
-            this.m_targets,
-            this.m_targetRoots,
-            this.m_popups,
-            this.m_currentPopup,
-            this.m_popupDepth,
-            this.m_popupStack,
-            this.m_popupLayer,
-            this.m_readyGeneration
-        );
+        ResetContextPopupAndTargetState(this.m_targets, this.m_targetRoots, this.m_popups, this.m_currentPopup, this.m_popupDepth, this.m_popupStack, this.m_popupLayer, this.m_readyGeneration);
     }
     public void retainRoots(const Span<WidgetRoot> roots){
         if(this.m_states.entries().empty() && this.m_targets.empty() && this.m_popups.empty())

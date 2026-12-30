@@ -21,10 +21,7 @@ b8 VulkanViewportPolicy::IsViewportValid(const Viewport& viewport, const VkPhysi
     if(viewport.maxX <= viewport.minX || viewport.maxY < viewport.minY || viewport.minZ < 0.0f || viewport.minZ > 1.0f || viewport.maxZ < 0.0f || viewport.maxZ > 1.0f)
         return false;
 
-    const SIMDVectorSingle extent = VectorSubtract(
-        VectorSet(viewport.maxX, viewport.maxY, viewport.maxX, viewport.maxY),
-        VectorSet(viewport.minX, viewport.minY, viewport.minX, viewport.minY)
-    );
+    const SIMDVectorSingle extent = VectorSubtract(VectorSet(viewport.maxX, viewport.maxY, viewport.maxX, viewport.maxY), VectorSet(viewport.minX, viewport.minY, viewport.minX, viewport.minY));
     const SIMDVectorDouble dimensions = ConvertVectorSingleToDouble(extent);
     const SIMDVectorDouble maxDimensions = VectorDoubleSet(
         static_cast<f64>(limits.maxViewportDimensions[0u]),
@@ -52,11 +49,7 @@ b8 VulkanViewportPolicy::IsImplicitScissorValid(const Viewport& viewport)noexcep
     const SIMDVectorDouble minBounds = VectorDoubleSwizzle<0u, 2u, 0u, 2u>(clampedBounds);
     const SIMDVectorDouble maxBounds = VectorDoubleSwizzle<1u, 3u, 1u, 3u>(clampedBounds);
     const SIMDVectorDouble maxLimit = VectorDoubleReplicate(static_cast<f64>(Limit<i32>::s_Max));
-    return
-        VectorDouble4GreaterOrEqual(minBounds, VectorDoubleZero())
-        && VectorDouble4GreaterOrEqual(maxBounds, minBounds)
-        && VectorDouble4LessOrEqual(maxBounds, maxLimit)
-    ;
+    return VectorDouble4GreaterOrEqual(minBounds, VectorDoubleZero()) && VectorDouble4GreaterOrEqual(maxBounds, minBounds) && VectorDouble4LessOrEqual(maxBounds, maxLimit);
 }
 
 Expected<VkRect2D> VulkanViewportPolicy::BuildImplicitScissor(const Viewport& viewport)noexcept{

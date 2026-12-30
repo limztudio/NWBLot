@@ -22,14 +22,7 @@ void ReportStagedFilePairEntries(const StringView toolPrefix, const StagedFilePa
         }
 
         if(result.backedUp[index] && (result.removalErrors[index].value() != 0 || result.restorationErrors[index].value() != 0)){
-            error(
-                "{}: failed to restore '{}'; previous output retained at '{}' (remove {}, restore {})"
-                , toolPrefix
-                , PathToString(output)
-                , PathToString(backup)
-                , result.removalErrors[index].value()
-                , result.restorationErrors[index].value()
-            );
+            error("{}: failed to restore '{}'; previous output retained at '{}' (remove {}, restore {})", toolPrefix, PathToString(output), PathToString(backup), result.removalErrors[index].value(), result.restorationErrors[index].value());
         }
         else{
             if(result.removalErrors[index].value() != 0)
@@ -42,13 +35,7 @@ void ReportStagedFilePairEntries(const StringView toolPrefix, const StagedFilePa
     }
 }
 
-void ReportStagedFilePairValidationFailure(
-    const StringView toolPrefix,
-    const StagedFilePairPaths paths,
-    const StagedFilePairResult result,
-    const StringView overwriteOption,
-    const StringView pairedFilesLabel
-){
+void ReportStagedFilePairValidationFailure(const StringView toolPrefix, const StagedFilePairPaths paths, const StagedFilePairResult result, const StringView overwriteOption, const StringView pairedFilesLabel){
     const auto path = FailedStagedFilePairPath(paths, result);
     const String errorMessage = ErrorCodeMessage(result.error);
     const StagedFilePairFailureStage stage = result.failureStage;

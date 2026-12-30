@@ -201,15 +201,7 @@ class VolumePromotion : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 PublishStagedVolume(
-    const StagedDirectoryPaths paths,
-    const Path directory,
-    const StringView volumeName,
-    const usize segmentCount,
-    mut VolumePublicationState state,
-    mut StagedDirectoryCleanupGuard stage,
-    mut StagedDirectoryCleanupGuard backup
-){
+b8 PublishStagedVolume(const StagedDirectoryPaths paths, const Path directory, const StringView volumeName, const usize segmentCount, mut VolumePublicationState state, mut StagedDirectoryCleanupGuard stage, mut StagedDirectoryCleanupGuard backup){
     if(segmentCount == 0u){
         error("Filesystem volume publish: staged volume '{}' did not produce any segments", volumeName);
         return false;

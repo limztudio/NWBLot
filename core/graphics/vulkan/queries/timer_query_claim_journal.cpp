@@ -63,11 +63,7 @@ TimerQueryClaimJournal::OwnerMatches TimerQueryClaimJournal::resolveTimerQueryCl
     };
 }
 
-b8 TimerQueryClaimJournal::validateTimerQueryRecordingClaims(
-    const Queue& submissionQueue,
-    const Span<const QueueSubmissionWait> localWaits,
-    const Span<const NotNull<TrackedCommandBuffer*>> precedingCommandBuffers
-)const noexcept{
+b8 TimerQueryClaimJournal::validateTimerQueryRecordingClaims(const Queue& submissionQueue, const Span<const QueueSubmissionWait> localWaits, const Span<const NotNull<TrackedCommandBuffer*>> precedingCommandBuffers)const noexcept{
     for(const Claim& claim : m_claims){
         TimerQuery& query = *claim.query;
         if(claim.queryIncarnation == 0u || query.m_incarnation != claim.queryIncarnation || claim.recordingID == 0u || claim.recordingID != m_owner.m_recordingID || claim.queue != submissionQueue.m_physicalQueue)
@@ -87,14 +83,7 @@ b8 TimerQueryClaimJournal::validateTimerQueryRecordingClaims(
                 !ownerMatches.beginOwnerMatches
                 || query.m_cycleInvalidated
                 || query.m_cycleQueue != claim.queue
-                || (
-                    claim.consumesResetAuthorization
-                    && (
-                        !query.m_resetAuthorizationAvailable
-                        || query.m_resetAuthorizationGeneration != claim.consumedResetAuthorizationGeneration
-                        || query.m_resetAuthorizationSubmission != claim.resetAuthorizationSubmission
-                    )
-                )
+                || (claim.consumesResetAuthorization && (!query.m_resetAuthorizationAvailable || query.m_resetAuthorizationGeneration != claim.consumedResetAuthorizationGeneration || query.m_resetAuthorizationSubmission != claim.resetAuthorizationSubmission))
             )
         )
             return false;

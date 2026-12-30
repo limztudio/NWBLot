@@ -184,13 +184,10 @@ template<typename Container>
 using GpuContiguousElement_T = RemoveCV_T<RemovePointer_T<decltype(static_cast<const RemoveCVRef_T<Container>*>(nullptr)->data())>>;
 
 template<typename Container>
-concept GpuContiguousPodContainer = GpuContiguousContainer<Container>
-    && !IsSame_V<void, GpuContiguousElement_T<Container>>
-    && IsTriviallyCopyable_V<GpuContiguousElement_T<Container>>;
+concept GpuContiguousPodContainer = GpuContiguousContainer<Container> && !IsSame_V<void, GpuContiguousElement_T<Container>> && IsTriviallyCopyable_V<GpuContiguousElement_T<Container>>;
 
 template<typename Container, typename Element>
-concept GpuContiguousTypedContainer = GpuContiguousContainer<Container>
-    && IsSame_V<GpuContiguousElement_T<Container>, Element>;
+concept GpuContiguousTypedContainer = GpuContiguousContainer<Container> && IsSame_V<GpuContiguousElement_T<Container>, Element>;
 
 template<typename Container>
 concept GpuMutableContiguousPodContainer = GpuContiguousPodContainer<Container>

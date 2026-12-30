@@ -21,12 +21,7 @@ class RendererDeferredSystem : NoCopy{
     private GpuKernelPipelineCache m_kernelPipelineCache;
     private GpuGraphicsPipelineCache m_graphicsPipelineCache;
 
-    public RendererDeferredSystem(
-        mut World world,
-        mut GraphicsRuntime graphics,
-        mut RendererDeferredState deferredState,
-        mut RendererShaderSystem shaderSystem
-    ){
+    public RendererDeferredSystem(mut World world, mut GraphicsRuntime graphics, mut RendererDeferredState deferredState, mut RendererShaderSystem shaderSystem){
         this.m_world = world;
         this.m_graphics = graphics;
         this.m_deferredState = deferredState;
@@ -68,7 +63,17 @@ class RendererDeferredSystem : NoCopy{
     public void confirmSceneShadingBufferUploads(const Span<NwbSceneLight> lights, const b8 lightUploadRequired, const NwbSceneShadingBuffer sceneShadingState, const b8 sceneShadingUploadRequired);
     public b8 createDeferredLightingResources();
     public b8 createDeferredLightingPipeline();
-    public Expected<GpuTaskId> declareDeferredLightingTask(const GpuTaskDesc desc, const b8 useLaggedLightingHistory, const b8 surfelFusedUpsample, const b8 causticFusedUpsample, const GpuBuffer<u32> causticActivityDescriptor, const borrow b8 causticProducerDispatched, mut GpuTaskGraph graph, mut DeferredFrameTargets targets, mut GpuTimingSubmissionTicket timingTicket);
+    public Expected<GpuTaskId> declareDeferredLightingTask(
+        const GpuTaskDesc desc,
+        const b8 useLaggedLightingHistory,
+        const b8 surfelFusedUpsample,
+        const b8 causticFusedUpsample,
+        const GpuBuffer<u32> causticActivityDescriptor,
+        const borrow b8 causticProducerDispatched,
+        mut GpuTaskGraph graph,
+        mut DeferredFrameTargets targets,
+        mut GpuTimingSubmissionTicket timingTicket
+    );
     public Expected<DeferredFrameTargets> createDeferredFrameTargets(const u32 width, const u32 height, const b8 csgEnabled);
     public b8 createDeferredFrameTargetResources(mut DeferredFrameTargets targets, mut RhiSampler avboitLinearSampler);
     public b8 createDeferredCompositeResources();
@@ -76,11 +81,35 @@ class RendererDeferredSystem : NoCopy{
     public b8 createDeferredDebugLinePipelines(mut Framebuffer debugFramebuffer, mut Framebuffer colorOnlyFramebuffer);
     public b8 createDeferredPresentPipeline(mut Framebuffer presentationFramebuffer);
     public void resetDeferredFrameTargets(mut DeferredFrameTargets targets);
-    public Expected<GpuTaskId> declareDeferredCompositeTask(const GpuTaskDesc desc, const b8 avboitForegroundEmpty, const b8 avboitAccumEmpty, const ReflectionCompositeInputs reflectionInputs, mut GpuTaskGraph graph, mut DeferredFrameTargets targets, mut GpuTimingSubmissionTicket timingTicket);
-    public Expected<Optional<GpuTaskId>> declareDeferredDebugLinesTasks(const GpuGraphResourceId compositeColor, const GpuGraphResourceId depth, const GpuTaskId compositeTask, const MatrixSingle viewProj, mut GpuTaskGraph graph, mut DeferredFrameTargets targets, mut IDebugLineProvider provider);
+    public Expected<GpuTaskId> declareDeferredCompositeTask(
+        const GpuTaskDesc desc,
+        const b8 avboitForegroundEmpty,
+        const b8 avboitAccumEmpty,
+        const ReflectionCompositeInputs reflectionInputs,
+        mut GpuTaskGraph graph,
+        mut DeferredFrameTargets targets,
+        mut GpuTimingSubmissionTicket timingTicket
+    );
+    public Expected<Optional<GpuTaskId>> declareDeferredDebugLinesTasks(
+        const GpuGraphResourceId compositeColor,
+        const GpuGraphResourceId depth,
+        const GpuTaskId compositeTask,
+        const MatrixSingle viewProj,
+        mut GpuTaskGraph graph,
+        mut DeferredFrameTargets targets,
+        mut IDebugLineProvider provider
+    );
     public b8 renderDeferredDebugLines(mut GpuGraphicsCommandContext ctx, mut DeferredFrameTargets targets, const MatrixSingle viewProj, const u32 depthVertexCount, const u32 overlayVertexCount);
     public b8 renderDeferredPresent(mut CommandList commandList, mut DeferredFrameTargets targets, const AcquiredPresentationFrame presentationFrame, const GpuDescriptorHandle outputLayerImage);
-    public b8 renderDeferredDirectPresent(mut CommandList commandList, mut DeferredFrameTargets targets, const b8 avboitForegroundEmpty, const b8 avboitAccumEmpty, const ReflectionCompositeInputs reflectionInputs, const AcquiredPresentationFrame presentationFrame, const GpuDescriptorHandle outputLayerImage);
+    public b8 renderDeferredDirectPresent(
+        mut CommandList commandList,
+        mut DeferredFrameTargets targets,
+        const b8 avboitForegroundEmpty,
+        const b8 avboitAccumEmpty,
+        const ReflectionCompositeInputs reflectionInputs,
+        const AcquiredPresentationFrame presentationFrame,
+        const GpuDescriptorHandle outputLayerImage
+    );
 
     private b8 ensureDeferredDebugLineVertexBuffer(const usize requiredVertices);
 

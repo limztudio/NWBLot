@@ -62,11 +62,7 @@ void AppendFrameGraphCompileRuntimeStatisticsJson(const FrameGraphCompileRuntime
         statistics.payloadObjectBytes,
         statistics.uploadBlobCount
     );
-    StringAppendFormat(
-        out,
-        ", \"uploadBlobBytes\": {}",
-        statistics.uploadBlobBytes
-    );
+    StringAppendFormat(out, ", \"uploadBlobBytes\": {}", statistics.uploadBlobBytes);
     StringAppendFormat(
         out,
         ", \"declarationSeconds\": {:.9}, \"analysisSeconds\": {:.9}, \"validationSeconds\": {:.9}, \"dependencyAnalysisSeconds\": {:.9}, \"hazardAnalysisSeconds\": {:.9}, \"topologicalOrderSeconds\": {:.9}",

@@ -113,15 +113,7 @@ void RemoveContactFromGraph(const Vector<Body> bodies, const u32 contactId, mut 
     contact.localIndex = s_NullIndex;
 }
 
-void WakeIslandWithGraph(
-    mut ConstraintGraph graph,
-    mut Vector<Body> bodies,
-    mut Vector<Island> islands,
-    mut Vector<SolverSet> sets,
-    mut Vector<u32> freeSolverSetIds,
-    mut Vector<Contact> contacts,
-    const u32 islandId
-){
+void WakeIslandWithGraph(mut ConstraintGraph graph, mut Vector<Body> bodies, mut Vector<Island> islands, mut Vector<SolverSet> sets, mut Vector<u32> freeSolverSetIds, mut Vector<Contact> contacts, const u32 islandId){
     if(islandId == s_NullIndex || islandId >= islands.size() || !islands[islandId].alive)
         return;
     const u32 oldSetIndex = islands[islandId].setIndex;
@@ -146,15 +138,7 @@ void WakeIslandWithGraph(
     }
 }
 
-void WakeBodyWithGraph(
-    mut ConstraintGraph graph,
-    mut Vector<Body> bodies,
-    mut Vector<Island> islands,
-    mut Vector<SolverSet> sets,
-    mut Vector<u32> freeSolverSetIds,
-    mut Vector<Contact> contacts,
-    const u32 bodyId
-){
+void WakeBodyWithGraph(mut ConstraintGraph graph, mut Vector<Body> bodies, mut Vector<Island> islands, mut Vector<SolverSet> sets, mut Vector<u32> freeSolverSetIds, mut Vector<Contact> contacts, const u32 bodyId){
     if(bodyId >= bodies.size() || !bodies[bodyId].alive)
         return;
     const u32 setIdx = bodies[bodyId].setIndex;
@@ -294,15 +278,7 @@ void LinkJointToIslandWithGraph(
     island.joints.push_back(link);
 }
 
-void SleepIslandWithGraph(
-    mut ConstraintGraph graph,
-    mut Vector<Body> bodies,
-    mut Vector<Island> islands,
-    mut Vector<SolverSet> sets,
-    mut Vector<u32> freeSolverSetIds,
-    mut Vector<Contact> contacts,
-    const u32 islandId
-){
+void SleepIslandWithGraph(mut ConstraintGraph graph, mut Vector<Body> bodies, mut Vector<Island> islands, mut Vector<SolverSet> sets, mut Vector<u32> freeSolverSetIds, mut Vector<Contact> contacts, const u32 islandId){
     if(islandId == s_NullIndex || islandId >= islands.size() || !islands[islandId].alive)
         return;
     if(islands[islandId].setIndex != s_AwakeSetIndex)

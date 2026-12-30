@@ -8,14 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<usize> ValidateScenePayloadSlice(
-    const Span<u8> binary,
-    const u64 rawCount,
-    const usize strideBytes,
-    const StringView context,
-    const StringView label,
-    mut usize inOutOffset
-){
+Expected<usize> ValidateScenePayloadSlice(const Span<u8> binary, const u64 rawCount, const usize strideBytes, const StringView context, const StringView label, mut usize inOutOffset){
     if(rawCount > cast<u64>(usize.max / strideBytes)){
         error("{} failed: '{}' payload byte size overflows", context, label);
         return MakeUnexpected(Failure());
@@ -30,14 +23,7 @@ Expected<usize> ValidateScenePayloadSlice(
     return count;
 }
 
-b8 ReadSceneAssetRefList<TAsset>(
-    const Span<u8> binary,
-    const usize count,
-    const StringView context,
-    const StringView label,
-    mut usize cursor,
-    mut Vector<AssetRef<TAsset>> outRefs
-){
+b8 ReadSceneAssetRefList<TAsset>(const Span<u8> binary, const usize count, const StringView context, const StringView label, mut usize cursor, mut Vector<AssetRef<TAsset>> outRefs){
     outRefs.clear();
     outRefs.reserve(count);
     for(usize i = 0u; i < count; ++i){
@@ -90,14 +76,7 @@ b8 ReadSceneSubsystemOverride(const Span<u8> binary, mut usize cursor, mut Scene
         if(listHeader.reserved != 0u)
             return false;
         usize listEnd = cursor;
-        const Expected<usize> refCount = ValidateScenePayloadSlice(
-            binary,
-            cast<u64>(listHeader.refCount),
-            s_NameHashBinaryBytes,
-            "SceneAsset::loadBinary",
-            "subsystem asset ref list",
-            listEnd
-        );
+        const Expected<usize> refCount = ValidateScenePayloadSlice(binary, cast<u64>(listHeader.refCount), s_NameHashBinaryBytes, "SceneAsset::loadBinary", "subsystem asset ref list", listEnd);
         if(!refCount.has_value())
             return false;
         outEntry.assetRefList.reserve(refCount.value());
@@ -116,13 +95,7 @@ b8 ReadSceneSubsystemOverride(const Span<u8> binary, mut usize cursor, mut Scene
 }
 
 class SceneAssetBinaryCodec{
-    private ProjectHeaderBinary makeProjectHeader(
-        const NameHash startSceneHash,
-        const u16 windowWidth,
-        const u16 windowHeight,
-        const u32 flags,
-        const u32 windowTitleBytes
-    )const{
+    private ProjectHeaderBinary makeProjectHeader(const NameHash startSceneHash, const u16 windowWidth, const u16 windowHeight, const u32 flags, const u32 windowTitleBytes)const{
         ProjectHeaderBinary header;
         header.startSceneHash = startSceneHash;
         header.windowWidth = windowWidth;
@@ -193,16 +166,7 @@ class SceneAssetBinaryCodec{
         return true;
     }
 
-    public b8 serializeProject(
-        const NameHash startSceneHash,
-        const StringView windowTitle,
-        const u16 windowWidth,
-        const u16 windowHeight,
-        const b8 hdr10,
-        const b8 swapChainReadback,
-        const b8 asyncCompute,
-        mut Vector<u8> outBinary
-    )const{
+    public b8 serializeProject(const NameHash startSceneHash, const StringView windowTitle, const u16 windowWidth, const u16 windowHeight, const b8 hdr10, const b8 swapChainReadback, const b8 asyncCompute, mut Vector<u8> outBinary)const{
         static_assert(size_of<ProjectHeaderBinary>() == s_ProjectHeaderBinaryBytes);
         if(windowTitle.size() > cast<usize>(u32.max)){
             error("ProjectAssetCodec::serialize failed: window_title byte size overflows");
@@ -220,13 +184,7 @@ class SceneAssetBinaryCodec{
             flags |= s_ProjectFlagSwapChainReadback;
         if(asyncCompute)
             flags |= s_ProjectFlagAsyncCompute;
-        const ProjectHeaderBinary header = this.makeProjectHeader(
-            startSceneHash,
-            windowWidth,
-            windowHeight,
-            flags,
-            cast<u32>(windowTitle.size())
-        );
+        const ProjectHeaderBinary header = this.makeProjectHeader(startSceneHash, windowWidth, windowHeight, flags, cast<u32>(windowTitle.size()));
         outBinary.clear();
         outBinary.reserve(reserveBytes);
         AppendPOD(outBinary, header);
@@ -235,11 +193,7 @@ class SceneAssetBinaryCodec{
         return true;
     }
 
-    public b8 serializeScene<TEntity>(
-        const Span<SceneSubsystemConfig> subsystems,
-        const Span<AssetRef<TEntity>> entities,
-        mut Vector<u8> outBinary
-    )const{
+    public b8 serializeScene<TEntity>(const Span<SceneSubsystemConfig> subsystems, const Span<AssetRef<TEntity>> entities, mut Vector<u8> outBinary)const{
         static_assert(size_of<SceneHeaderBinary>() == s_SceneHeaderBinaryBytes);
         static_assert(size_of<NameHash>() == s_NameHashBinaryBytes);
         static_assert(size_of<SceneSubsystemEntryHeaderBinary>() == s_SceneSubsystemEntryHeaderBinaryBytes);
@@ -300,26 +254,10 @@ class SceneAssetBinaryCodec{
         return true;
     }
 
-    public b8 deserializeProject(
-        const Span<u8> binary,
-        mut NameHash outStartSceneHash,
-        mut String outWindowTitle,
-        mut u16 outWindowWidth,
-        mut u16 outWindowHeight,
-        mut b8 outHdr10,
-        mut b8 outSwapChainReadback,
-        mut b8 outAsyncCompute
-    )const{
+    public b8 deserializeProject(const Span<u8> binary, mut NameHash outStartSceneHash, mut String outWindowTitle, mut u16 outWindowWidth, mut u16 outWindowHeight, mut b8 outHdr10, mut b8 outSwapChainReadback, mut b8 outAsyncCompute)const{
         static_assert(size_of<ProjectHeaderBinary>() == s_ProjectHeaderBinaryBytes);
         usize cursor = 0u;
-        const Expected<ProjectHeaderBinary> headerResult = ReadMagicVersionHeaderPayload<ProjectHeaderBinary>(
-            binary,
-            s_ProjectMagic,
-            s_ProjectVersion,
-            "ProjectAsset::loadBinary",
-            "project",
-            cursor
-        );
+        const Expected<ProjectHeaderBinary> headerResult = ReadMagicVersionHeaderPayload<ProjectHeaderBinary>(binary, s_ProjectMagic, s_ProjectVersion, "ProjectAsset::loadBinary", "project", cursor);
         if(!headerResult.has_value())
             return false;
         const ProjectHeaderBinary header = headerResult.value();
@@ -348,22 +286,10 @@ class SceneAssetBinaryCodec{
         return true;
     }
 
-    public b8 deserializeEntity<TComponent>(
-        const Span<u8> binary,
-        mut Vector<AssetRef<TComponent>> outComponents,
-        mut Name outEntityName,
-        mut b8 outIsStatic
-    )const{
+    public b8 deserializeEntity<TComponent>(const Span<u8> binary, mut Vector<AssetRef<TComponent>> outComponents, mut Name outEntityName, mut b8 outIsStatic)const{
         static_assert(size_of<NameHash>() == s_NameHashBinaryBytes);
         usize cursor = 0u;
-        const Expected<EntityHeaderBinary> headerResult = ReadMagicVersionHeaderPayload<EntityHeaderBinary>(
-            binary,
-            s_EntityMagic,
-            s_EntityVersion,
-            "EntityAsset::loadBinary",
-            "entity",
-            cursor
-        );
+        const Expected<EntityHeaderBinary> headerResult = ReadMagicVersionHeaderPayload<EntityHeaderBinary>(binary, s_EntityMagic, s_EntityVersion, "EntityAsset::loadBinary", "entity", cursor);
         if(!headerResult.has_value())
             return false;
         const EntityHeaderBinary header = headerResult.value();
@@ -377,14 +303,7 @@ class SceneAssetBinaryCodec{
         }
 
         usize payloadEnd = cursor;
-        const Expected<usize> componentCount = ValidateScenePayloadSlice(
-            binary,
-            header.componentCount,
-            s_NameHashBinaryBytes,
-            "EntityAsset::loadBinary",
-            "components",
-            payloadEnd
-        );
+        const Expected<usize> componentCount = ValidateScenePayloadSlice(binary, header.componentCount, s_NameHashBinaryBytes, "EntityAsset::loadBinary", "components", payloadEnd);
         if(!componentCount.has_value())
             return false;
         if(!CanStoreValueCount(outComponents, componentCount.value())){
@@ -404,21 +323,10 @@ class SceneAssetBinaryCodec{
         return true;
     }
 
-    public b8 deserializePrefab<TComponent>(
-        const Span<u8> binary,
-        mut Vector<AssetRef<TComponent>> outComponents,
-        mut b8 outIsStatic
-    )const{
+    public b8 deserializePrefab<TComponent>(const Span<u8> binary, mut Vector<AssetRef<TComponent>> outComponents, mut b8 outIsStatic)const{
         static_assert(size_of<NameHash>() == s_NameHashBinaryBytes);
         usize cursor = 0u;
-        const Expected<PrefabHeaderBinary> headerResult = ReadMagicVersionHeaderPayload<PrefabHeaderBinary>(
-            binary,
-            s_PrefabMagic,
-            s_PrefabVersion,
-            "PrefabAsset::loadBinary",
-            "prefab",
-            cursor
-        );
+        const Expected<PrefabHeaderBinary> headerResult = ReadMagicVersionHeaderPayload<PrefabHeaderBinary>(binary, s_PrefabMagic, s_PrefabVersion, "PrefabAsset::loadBinary", "prefab", cursor);
         if(!headerResult.has_value())
             return false;
         const PrefabHeaderBinary header = headerResult.value();
@@ -432,14 +340,7 @@ class SceneAssetBinaryCodec{
         }
 
         usize payloadEnd = cursor;
-        const Expected<usize> componentCount = ValidateScenePayloadSlice(
-            binary,
-            header.componentCount,
-            s_NameHashBinaryBytes,
-            "PrefabAsset::loadBinary",
-            "components",
-            payloadEnd
-        );
+        const Expected<usize> componentCount = ValidateScenePayloadSlice(binary, header.componentCount, s_NameHashBinaryBytes, "PrefabAsset::loadBinary", "components", payloadEnd);
         if(!componentCount.has_value())
             return false;
         if(!CanStoreValueCount(outComponents, componentCount.value())){
@@ -455,37 +356,19 @@ class SceneAssetBinaryCodec{
         return true;
     }
 
-    public b8 deserializeScene<TEntity>(
-        const Span<u8> binary,
-        mut Vector<SceneSubsystemConfig> outSubsystems,
-        mut Vector<AssetRef<TEntity>> outEntities
-    )const{
+    public b8 deserializeScene<TEntity>(const Span<u8> binary, mut Vector<SceneSubsystemConfig> outSubsystems, mut Vector<AssetRef<TEntity>> outEntities)const{
         static_assert(size_of<SceneHeaderBinary>() == s_SceneHeaderBinaryBytes);
         static_assert(size_of<NameHash>() == s_NameHashBinaryBytes);
         static_assert(size_of<SceneSubsystemEntryHeaderBinary>() == s_SceneSubsystemEntryHeaderBinaryBytes);
         static_assert(size_of<AssetRefListHeaderBinary>() == s_AssetRefListHeaderBinaryBytes);
         usize cursor = 0u;
-        const Expected<SceneHeaderBinary> headerResult = ReadMagicVersionHeaderPayload<SceneHeaderBinary>(
-            binary,
-            s_SceneMagic,
-            s_SceneVersion,
-            "SceneAsset::loadBinary",
-            "scene",
-            cursor
-        );
+        const Expected<SceneHeaderBinary> headerResult = ReadMagicVersionHeaderPayload<SceneHeaderBinary>(binary, s_SceneMagic, s_SceneVersion, "SceneAsset::loadBinary", "scene", cursor);
         if(!headerResult.has_value())
             return false;
         const SceneHeaderBinary header = headerResult.value();
 
         usize checkCursor = cursor;
-        const Expected<usize> subsystemCount = ValidateScenePayloadSlice(
-            binary,
-            header.subsystemCount,
-            s_SceneSubsystemEntryHeaderBinaryBytes,
-            "SceneAsset::loadBinary",
-            "subsystems",
-            checkCursor
-        );
+        const Expected<usize> subsystemCount = ValidateScenePayloadSlice(binary, header.subsystemCount, s_SceneSubsystemEntryHeaderBinaryBytes, "SceneAsset::loadBinary", "subsystems", checkCursor);
         if(!subsystemCount.has_value())
             return false;
         if(!CanStoreValueCount(outSubsystems, subsystemCount.value())){
@@ -525,14 +408,7 @@ class SceneAssetBinaryCodec{
         }
 
         usize payloadEnd = cursor;
-        const Expected<usize> entityCount = ValidateScenePayloadSlice(
-            binary,
-            header.entityCount,
-            s_NameHashBinaryBytes,
-            "SceneAsset::loadBinary",
-            "entities",
-            payloadEnd
-        );
+        const Expected<usize> entityCount = ValidateScenePayloadSlice(binary, header.entityCount, s_NameHashBinaryBytes, "SceneAsset::loadBinary", "entities", payloadEnd);
         if(!entityCount.has_value())
             return false;
         if(!CanStoreValueCount(outEntities, entityCount.value())){

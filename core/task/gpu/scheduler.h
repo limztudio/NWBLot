@@ -108,13 +108,7 @@ private:
 
     class CompositeSubmissionOperationScope final : NoCopy{
     public:
-        CompositeSubmissionOperationScope(
-            GpuTaskGraph& graph,
-            GpuGraphSubmissionTransaction& transaction,
-            const GpuCompiledGraph& compiledGraph,
-            GpuRecordedGraph& recordedGraph,
-            GpuSubmissionPacketId* outFailedPacket = nullptr
-        )noexcept
+        CompositeSubmissionOperationScope(GpuTaskGraph& graph, GpuGraphSubmissionTransaction& transaction, const GpuCompiledGraph& compiledGraph, GpuRecordedGraph& recordedGraph, GpuSubmissionPacketId* outFailedPacket = nullptr)noexcept
             : m_exceptionFinalizer(graph, transaction, compiledGraph, recordedGraph)
             , m_planAccess(compiledGraph)
         {
@@ -173,12 +167,7 @@ public:
     [[nodiscard]] Expected<CpuTaskHandle, CpuTaskAdmissionError::Enum> createGraphCompletionTask(const GpuGraphSubmissionTransaction& transaction, CpuTaskScope* scope = nullptr)const;
 
     template<typename Func>
-    [[nodiscard]] Expected<CpuTaskHandle, CpuTaskAdmissionError::Enum> submitAfter(
-        const QueueSubmissionToken& token,
-        Func&& function,
-        CpuTaskOptions options = {},
-        CpuTaskScope* scope = nullptr
-    )const{
+    [[nodiscard]] Expected<CpuTaskHandle, CpuTaskAdmissionError::Enum> submitAfter(const QueueSubmissionToken& token, Func&& function, CpuTaskOptions options = {}, CpuTaskScope* scope = nullptr)const{
         DeviceOperation operation(*this);
         if(!operation.m_admitted)
             return MakeUnexpected(CpuTaskAdmissionError::Aborting);
@@ -189,9 +178,7 @@ public:
         if(!completion)
             return MakeUnexpected(completion.error());
         const CpuTaskHandle dependency = *completion;
-        const auto result = scope
-            ? scope->submit(Forward<Func>(function), options, &dependency, 1u)
-            : cpuScheduler->submit(Forward<Func>(function), options, &dependency, 1u);
+        const auto result = scope ? scope->submit(Forward<Func>(function), options, &dependency, 1u) : cpuScheduler->submit(Forward<Func>(function), options, &dependency, 1u);
         if(!result){
             if(!cpuScheduler->completeExternalTask(dependency, true))
                 NWB_LOGGER_WARNING(FOUNDATION_TEXT("GpuTaskScheduler: Failed to cancel external task dependency after submission failure"));
@@ -206,10 +193,7 @@ public:
         const GpuTaskGraph& graph, const GpuTaskGraphCompileOptions& options, GpuTaskGraphAnalysis& analysis,
         GpuTaskGraphQueueAssignments& assignments, GpuCompiledGraph& compiled, GpuRecordedGraph& recorded, GpuGraphSubmissionTransaction& transaction
     )const;
-    [[nodiscard]] b8 executeGraph(
-        const GpuTaskGraphNormalExecutionDesc& desc, GpuTaskGraph& graph,
-        GpuCompiledGraph& compiled, GpuRecordedGraph& recorded, GpuGraphSubmissionTransaction& transaction
-    )const;
+    [[nodiscard]] b8 executeGraph(const GpuTaskGraphNormalExecutionDesc& desc, GpuTaskGraph& graph, GpuCompiledGraph& compiled, GpuRecordedGraph& recorded, GpuGraphSubmissionTransaction& transaction)const;
     [[nodiscard]] b8 scheduleGraph(
         const GpuTaskGraph& graph,
         const GpuTaskGraphCompileOptions& compileOptions,
@@ -252,39 +236,10 @@ public:
         GpuSubmissionPacketId* outFailedPacket = nullptr
     )const;
 
-    [[nodiscard]] b8 executeGraphWithTiming(
-        const GpuTaskGraphNormalExecutionDesc& desc,
-        GpuTaskGraph& graph,
-        GpuCompiledGraph& compiled,
-        GpuRecordedGraph& recorded,
-        GpuGraphSubmissionTransaction& transaction,
-        GpuTimingRecorder& timing
-    )const;
-    [[nodiscard]] b8 executeAcceptedFrontierTask(
-        const GpuCompiledGraph& compiled,
-        GpuTaskId task,
-        GpuTaskGraph& graph,
-        GpuRecordedGraph& recorded,
-        GpuGraphSubmissionTransaction& transaction,
-        GpuTimingRecorder& timing
-    )const;
-    [[nodiscard]] b8 executeTask(
-        const GpuCompiledGraph& compiled,
-        GpuTaskId task,
-        const GpuTaskGraphTaskAcceptedCallback& onAccepted,
-        GpuTaskGraph& graph,
-        GpuRecordedGraph& recorded,
-        GpuGraphSubmissionTransaction& transaction,
-        GpuTimingRecorder& timing
-    )const;
-    [[nodiscard]] b8 executeTask(
-        const GpuCompiledGraph& compiled,
-        GpuTaskId task,
-        GpuTaskGraph& graph,
-        GpuRecordedGraph& recorded,
-        GpuGraphSubmissionTransaction& transaction,
-        GpuTimingRecorder& timing
-    )const;
+    [[nodiscard]] b8 executeGraphWithTiming(const GpuTaskGraphNormalExecutionDesc& desc, GpuTaskGraph& graph, GpuCompiledGraph& compiled, GpuRecordedGraph& recorded, GpuGraphSubmissionTransaction& transaction, GpuTimingRecorder& timing)const;
+    [[nodiscard]] b8 executeAcceptedFrontierTask(const GpuCompiledGraph& compiled, GpuTaskId task, GpuTaskGraph& graph, GpuRecordedGraph& recorded, GpuGraphSubmissionTransaction& transaction, GpuTimingRecorder& timing)const;
+    [[nodiscard]] b8 executeTask(const GpuCompiledGraph& compiled, GpuTaskId task, const GpuTaskGraphTaskAcceptedCallback& onAccepted, GpuTaskGraph& graph, GpuRecordedGraph& recorded, GpuGraphSubmissionTransaction& transaction, GpuTimingRecorder& timing)const;
+    [[nodiscard]] b8 executeTask(const GpuCompiledGraph& compiled, GpuTaskId task, GpuTaskGraph& graph, GpuRecordedGraph& recorded, GpuGraphSubmissionTransaction& transaction, GpuTimingRecorder& timing)const;
 
 
 private:
@@ -336,11 +291,7 @@ private:
 
 private:
     template<typename Fn>
-    [[nodiscard]] b8 executeWithinDeviceOperation(
-        GpuTimingRecorder* timingRecorder,
-        GpuSubmissionPacketId* outFailedPacket,
-        Fn&& fn
-    )const;
+    [[nodiscard]] b8 executeWithinDeviceOperation(GpuTimingRecorder* timingRecorder, GpuSubmissionPacketId* outFailedPacket, Fn&& fn)const;
 
     [[nodiscard]] Device& device()const noexcept;
     [[nodiscard]] CpuTaskScheduler* attachedCpuScheduler()const noexcept;

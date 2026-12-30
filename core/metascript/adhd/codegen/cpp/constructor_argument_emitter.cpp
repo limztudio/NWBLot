@@ -17,8 +17,7 @@ NWB_ADHD_BEGIN
 void ConstructorArgumentEmitter::emit(MString& out, const MStringView baseTypeName, const Span<const Expr* const> arguments, const MStringView injectedArenaName, const b8 useBracesForList, const b8 emptyUsesBraces)const{
     const BuiltinUnalignedVectorInfo* unaligned = FindBuiltinUnalignedVectorType(baseTypeName);
     const auto emitArgument = [&](const Expr& value){
-        const b8 encodeHalf = unaligned && unaligned->isHalfFloat && unaligned->laneScalarType == "u16"
-            && BuiltinTypeSemantics::IsFloatScalarType(value.resolvedScalarType);
+        const b8 encodeHalf = unaligned && unaligned->isHalfFloat && unaligned->laneScalarType == "u16" && BuiltinTypeSemantics::IsFloatScalarType(value.resolvedScalarType);
         if(encodeHalf)
             out.append("static_cast<::Float16>(");
         m_emitter.emitExpr(out, value);
@@ -86,8 +85,7 @@ void ConstructorArgumentEmitter::emit(MString& out, const MStringView baseTypeNa
     }
 
     u32 ctorVecLanes = 0u;
-    const b8 isStorageOrUnalignedVecCtor = !baseTypeName.empty()
-        && SymbolTable::IsSimdStorageOrUnalignedVectorType(baseTypeName, ctorVecLanes);
+    const b8 isStorageOrUnalignedVecCtor = !baseTypeName.empty() && SymbolTable::IsSimdStorageOrUnalignedVectorType(baseTypeName, ctorVecLanes);
     if(isStorageOrUnalignedVecCtor){
         b8 allZeroVecArgs = true;
         for(const Expr* arg : arguments){

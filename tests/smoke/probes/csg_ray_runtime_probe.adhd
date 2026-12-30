@@ -44,14 +44,7 @@ class CsgRayReadbackCopyTask{
     }
 }
 
-Expected<GpuTaskId> DeclareCsgRayProbe(
-    const BufferHandle output,
-    const BufferHandle readback,
-    mut GpuBuffer<u32> outputBuffer,
-    mut GraphicsRuntime graphics,
-    mut GpuKernelPipelineCache pipelineCache,
-    mut GpuTaskGraph graph
-){
+Expected<GpuTaskId> DeclareCsgRayProbe(const BufferHandle output, const BufferHandle readback, mut GpuBuffer<u32> outputBuffer, mut GraphicsRuntime graphics, mut GpuKernelPipelineCache pipelineCache, mut GpuTaskGraph graph){
     const Array<ProbeBufferImport, 2u> buffers(
         ProbeBufferImport(output, "CSG ray probe output", ResourceStates::CopyDest, GpuTaskResourceAccess::ReadWrite),
         ProbeBufferImport(readback, "CSG ray probe readback", ResourceStates::CopyDest, GpuTaskResourceAccess::Write)
@@ -76,10 +69,7 @@ Expected<GpuTaskId> DeclareCsgRayProbe(
     if(!dispatchTask.has_value() || !dispatchTask.value().valid())
         return MakeUnexpected(Failure());
 
-    const Array<GpuTaskResourceUse, 2u> copyUses(
-        ProbeReadUse(outputId, ResourceStates::CopySource),
-        ProbeWriteUse(readbackId, ResourceStates::CopyDest)
-    );
+    const Array<GpuTaskResourceUse, 2u> copyUses(ProbeReadUse(outputId, ResourceStates::CopySource), ProbeWriteUse(readbackId, ResourceStates::CopyDest));
     GpuTaskDesc copyDesc;
     copyDesc.setIdentity(Name("tests/csg_ray/readback")).setMarkerLabel("CSG ray edge probe readback").setDependency(dispatchTask.value()).setResourceUses(copyUses);
     const auto copyTask = graph.addPayloadTask(copyDesc, CsgRayReadbackCopyTask(output, readback));
@@ -93,13 +83,7 @@ Expected<void> RunCsgRayRuntimeProbe(mut RuntimeContext context){
     mut Device device = graphics.getDevice();
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
     GpuKernelPipelineCache pipelineCache(graphics);
-    const auto pipelineResult = pipelineCache.acquire<ShaderArchivePathResolver>(
-        GpuShaderId(CsgRayProbePipeline, "compute"),
-        s_DefaultVariant,
-        false,
-        context.assetManager,
-        context.shaderPathResolver
-    );
+    const auto pipelineResult = pipelineCache.acquire<ShaderArchivePathResolver>(GpuShaderId(CsgRayProbePipeline, "compute"), s_DefaultVariant, false, context.assetManager, context.shaderPathResolver);
     if(!pipelineResult.has_value())
         return MakeUnexpected(Failure());
     pipelineCache.beginFrame();

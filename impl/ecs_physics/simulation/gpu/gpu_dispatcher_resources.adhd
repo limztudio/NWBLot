@@ -8,11 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void PhysicsGpuDispatcherState::attachRuntime(
-    mut GraphicsRuntime graphics,
-    mut AssetManager assetManager,
-    const ShaderArchivePathResolver shaderPathResolver
-){
+void PhysicsGpuDispatcherState::attachRuntime(mut GraphicsRuntime graphics, mut AssetManager assetManager, const ShaderArchivePathResolver shaderPathResolver){
     this.invalidateResources();
     this.m_graphics = Optional<mut GraphicsRuntime>(graphics);
     this.m_assetManager = Optional<mut AssetManager>(assetManager);
@@ -29,14 +25,7 @@ void PhysicsGpuDispatcherState::installPipelineAutoAcquire(){
                 return MakeUnexpected(Failure());
             if(!this.m_sceneContext.has_value() || !this.m_sceneContext.value().hasSubsystemByName(s_SubsystemNamePhysics))
                 return MakeUnexpected(Failure());
-            return this.m_pipelineCache.deref().acquire<ShaderArchivePathResolver>(
-                shaderId,
-                variantName,
-                includeAccelStruct,
-                loadOptions,
-                this.m_assetManager.value(),
-                this.m_shaderPathResolver
-            );
+            return this.m_pipelineCache.deref().acquire<ShaderArchivePathResolver>(shaderId, variantName, includeAccelStruct, loadOptions, this.m_assetManager.value(), this.m_shaderPathResolver);
         });
 }
 
@@ -112,15 +101,12 @@ void PhysicsGpuDispatcherState::packToiShapeSlot(const PhysicsWorld world, const
     VectorSingle localMin(0.0f);
     VectorSingle localMax(0.0f);
     ComputeShapeLocalAabbCachedValues(sh, world.m_hullShapes, world.m_hullLocalAabbs, world.m_meshShapes, world.m_heightfieldShapes, world.m_compoundShapes, world.m_scaledShapes, world.m_chainShapes, world.m_sdfShapes, localMin, localMax);
-    this.m_gpuShapesScratch.push_back(PackGpuShapeProxyWithLocalBounds(sh, world.m_bodies[bId], world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_sdfShapes, localMin, localMax, this.m_toiBodyToSlotScratch[bId], sId, s_MaxAabbMargin, off, meta, 0u));
+    this.m_gpuShapesScratch.push_back(
+        PackGpuShapeProxyWithLocalBounds(sh, world.m_bodies[bId], world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_sdfShapes, localMin, localMax, this.m_toiBodyToSlotScratch[bId], sId, s_MaxAabbMargin, off, meta, 0u)
+    );
 }
 
-void PhysicsGpuDispatcherState::packToiResidentBodySlot(
-    const PhysicsWorld world,
-    const u32 bId,
-    const b8 allowStaticFallback,
-    const u32 resCount
-){
+void PhysicsGpuDispatcherState::packToiResidentBodySlot(const PhysicsWorld world, const u32 bId, const b8 allowStaticFallback, const u32 resCount){
     if(this.m_toiBodyToSlotScratch[bId] != s_NullIndex)
         return;
     this.m_toiBodyToSlotScratch[bId] = cast<u32>(this.m_gpuToiSweepsScratch.size());
@@ -846,28 +832,25 @@ b8 PhysicsGpuDispatcherState::ensurePipeline(const Name shaderId, const StringVi
         return false;
     if(!this.m_sceneContext.has_value() || !this.m_sceneContext.value().hasSubsystemByName(s_SubsystemNamePhysics))
         return false;
-    return this.m_pipelineCache.deref().acquire<ShaderArchivePathResolver>(
-        shaderId,
-        variant,
-        false,
-        this.m_assetManager.value(),
-        this.m_shaderPathResolver
-    ).has_value();
+    return this.m_pipelineCache.deref().acquire<ShaderArchivePathResolver>(shaderId, variant, false, this.m_assetManager.value(), this.m_shaderPathResolver).has_value();
 }
 
 b8 PhysicsGpuDispatcherState::ensureBroadphasePipelines(){
-    return this.ensurePipeline(GpuShaderId(BroadphaseUpdateAabbsKernel), s_PhysicsShaderDefaultVariant)
+    return
+        this.ensurePipeline(GpuShaderId(BroadphaseUpdateAabbsKernel), s_PhysicsShaderDefaultVariant)
         && this.ensurePipeline(GpuShaderId(BroadphaseGridClearKernel), s_PhysicsShaderDefaultVariant)
         && this.ensurePipeline(GpuShaderId(BroadphaseGridInsertKernel), s_PhysicsShaderDefaultVariant)
         && this.ensurePipeline(GpuShaderId(BroadphaseGridEmitPairsPipeline, "compute"), s_PhysicsShaderDefaultVariant)
         && this.ensurePipeline(GpuShaderId(BroadphaseFinalizeLargeIndirectKernel), s_PhysicsShaderDefaultVariant)
         && this.ensurePipeline(GpuShaderId(BroadphaseGridEmitLargePairsPipeline, "compute"), s_PhysicsShaderDefaultVariant)
         && this.ensurePipeline(GpuShaderId(BroadphaseEmitPairsKernel), s_PhysicsShaderDefaultVariant)
-        && this.ensurePipeline(GpuShaderId(BroadphaseFinalizeIndirectKernel), s_PhysicsShaderDefaultVariant);
+        && this.ensurePipeline(GpuShaderId(BroadphaseFinalizeIndirectKernel), s_PhysicsShaderDefaultVariant)
+    ;
 }
 
 b8 PhysicsGpuDispatcherState::ensureLbvhPipelines(){
-    return this.ensurePipeline(GpuShaderId(LbvhClearBoundsKernel), s_PhysicsShaderDefaultVariant)
+    return
+        this.ensurePipeline(GpuShaderId(LbvhClearBoundsKernel), s_PhysicsShaderDefaultVariant)
         && this.ensurePipeline(GpuShaderId(LbvhComputeBoundsPipeline, "compute"), s_PhysicsShaderDefaultVariant)
         && this.ensurePipeline(GpuShaderId(LbvhComputeMortonKernel), s_PhysicsShaderDefaultVariant)
         && this.ensurePipeline(GpuShaderId(LbvhBitonicSortLocalPipeline, "compute"), s_PhysicsShaderDefaultVariant)
@@ -876,11 +859,13 @@ b8 PhysicsGpuDispatcherState::ensureLbvhPipelines(){
         && this.ensurePipeline(GpuShaderId(LbvhRadixScatterPipeline, "compute"), s_PhysicsShaderDefaultVariant)
         && this.ensurePipeline(GpuShaderId(LbvhBuildTreeKernel), s_PhysicsShaderDefaultVariant)
         && this.ensurePipeline(GpuShaderId(LbvhRefitAabbsPipeline, "compute"), s_PhysicsShaderDefaultVariant)
-        && this.ensurePipeline(GpuShaderId(LbvhQueryPairsKernel), s_PhysicsShaderDefaultVariant);
+        && this.ensurePipeline(GpuShaderId(LbvhQueryPairsKernel), s_PhysicsShaderDefaultVariant)
+    ;
 }
 
 b8 PhysicsGpuDispatcherState::ensureResidentStepPipelines(){
-    return this.ensurePipeline(GpuShaderId(ResidentSyncPosesKernel), s_PhysicsShaderDefaultVariant)
+    return
+        this.ensurePipeline(GpuShaderId(ResidentSyncPosesKernel), s_PhysicsShaderDefaultVariant)
         && this.ensurePipeline(GpuShaderId(ResidentCommitStepKernel), s_PhysicsShaderDefaultVariant)
         && this.ensurePipeline(GpuShaderId(ResidentContactClearKernel), s_PhysicsShaderDefaultVariant)
         && this.ensurePipeline(GpuShaderId(ResidentContactBuildPipeline, "compute"), s_PhysicsShaderDefaultVariant)
@@ -889,11 +874,13 @@ b8 PhysicsGpuDispatcherState::ensureResidentStepPipelines(){
         && this.ensurePipeline(GpuShaderId(ResidentContactStoreWarmKernel), s_PhysicsShaderDefaultVariant)
         && this.ensurePipeline(GpuShaderId(ResidentWakeBodiesKernel), s_PhysicsShaderDefaultVariant)
         && this.ensurePipeline(GpuShaderId(ResidentSleepInitKernel), s_PhysicsShaderDefaultVariant)
-        && this.ensurePipeline(GpuShaderId(ResidentPropagateSleepWakePipeline, "compute"), s_PhysicsShaderDefaultVariant);
+        && this.ensurePipeline(GpuShaderId(ResidentPropagateSleepWakePipeline, "compute"), s_PhysicsShaderDefaultVariant)
+    ;
 }
 
 b8 PhysicsGpuDispatcherState::ensureResidentToiPipelines(){
-    return this.ensurePipeline(GpuShaderId(ResidentSyncPosesKernel), s_PhysicsShaderDefaultVariant)
+    return
+        this.ensurePipeline(GpuShaderId(ResidentSyncPosesKernel), s_PhysicsShaderDefaultVariant)
         && this.ensurePipeline(GpuShaderId(ResidentToiBuildBodySimsKernel), s_PhysicsShaderDefaultVariant)
         && this.ensurePipeline(GpuShaderId(ResidentToiEmitPairsPipeline, "compute"), s_PhysicsShaderDefaultVariant)
         && this.ensurePipeline(GpuShaderId(ResidentToiFinalizeIndirectKernel), s_PhysicsShaderDefaultVariant)
@@ -902,39 +889,46 @@ b8 PhysicsGpuDispatcherState::ensureResidentToiPipelines(){
         && this.ensurePipeline(GpuShaderId(ResidentToiDynClearKernel), s_PhysicsShaderDefaultVariant)
         && this.ensurePipeline(GpuShaderId(ResidentToiDynClaimKernel), s_PhysicsShaderDefaultVariant)
         && this.ensurePipeline(GpuShaderId(ResidentToiDynApplyKernel), s_PhysicsShaderDefaultVariant)
-        && this.ensurePipeline(GpuShaderId(ResidentToiDynWorkgroupPipeline, "compute"), s_PhysicsShaderDefaultVariant);
+        && this.ensurePipeline(GpuShaderId(ResidentToiDynWorkgroupPipeline, "compute"), s_PhysicsShaderDefaultVariant)
+    ;
 }
 
 b8 PhysicsGpuDispatcherState::ensureSoftStepPipelines(){
-    return this.ensurePipeline(GpuShaderId(SoftPredictKernel), s_PhysicsShaderDefaultVariant)
+    return
+        this.ensurePipeline(GpuShaderId(SoftPredictKernel), s_PhysicsShaderDefaultVariant)
         && this.ensurePipeline(GpuShaderId(SoftDistanceColorKernel), s_PhysicsShaderDefaultVariant)
         && this.ensurePipeline(GpuShaderId(SoftVolumeColorKernel), s_PhysicsShaderDefaultVariant)
         && this.ensurePipeline(GpuShaderId(SoftBendingColorKernel), s_PhysicsShaderDefaultVariant)
         && this.ensurePipeline(GpuShaderId(SoftAeroDragKernel), s_PhysicsShaderDefaultVariant)
         && this.ensurePipeline(GpuShaderId(SoftVelUpdateKernel), s_PhysicsShaderDefaultVariant)
         && this.ensurePipeline(GpuShaderId(SoftGoalsKernel), s_PhysicsShaderDefaultVariant)
-        && this.ensurePipeline(GpuShaderId(SoftTethersKernel), s_PhysicsShaderDefaultVariant);
+        && this.ensurePipeline(GpuShaderId(SoftTethersKernel), s_PhysicsShaderDefaultVariant)
+    ;
 }
 
 b8 PhysicsGpuDispatcherState::ensureSoftGlobalPipelines(){
-    return this.ensurePipeline(GpuShaderId(SoftShapeMatchReducePipeline, "compute"), s_PhysicsShaderDefaultVariant)
+    return
+        this.ensurePipeline(GpuShaderId(SoftShapeMatchReducePipeline, "compute"), s_PhysicsShaderDefaultVariant)
         && this.ensurePipeline(GpuShaderId(SoftShapeMatchMergePipeline, "compute"), s_PhysicsShaderDefaultVariant)
         && this.ensurePipeline(GpuShaderId(SoftShapeMatchApplyKernel), s_PhysicsShaderDefaultVariant)
         && this.ensurePipeline(GpuShaderId(SoftPressureReducePipeline, "compute"), s_PhysicsShaderDefaultVariant)
         && this.ensurePipeline(GpuShaderId(SoftPressureMergePipeline, "compute"), s_PhysicsShaderDefaultVariant)
         && this.ensurePipeline(GpuShaderId(SoftPressureApplyKernel), s_PhysicsShaderDefaultVariant)
-        && this.ensurePipeline(GpuShaderId(SoftComputeStatsPipeline, "compute"), s_PhysicsShaderDefaultVariant);
+        && this.ensurePipeline(GpuShaderId(SoftComputeStatsPipeline, "compute"), s_PhysicsShaderDefaultVariant)
+    ;
 }
 
 b8 PhysicsGpuDispatcherState::ensureSoftPairwiseCollidePipelines(){
-    return this.ensurePipeline(GpuShaderId(SoftSelfClearKernel), s_PhysicsShaderDefaultVariant)
+    return
+        this.ensurePipeline(GpuShaderId(SoftSelfClearKernel), s_PhysicsShaderDefaultVariant)
         && this.ensurePipeline(GpuShaderId(SoftSelfInsertKernel), s_PhysicsShaderDefaultVariant)
         && this.ensurePipeline(GpuShaderId(SoftPairParticleSolveKernel), s_PhysicsShaderDefaultVariant)
         && this.ensurePipeline(GpuShaderId(SoftPairClearDeltaKernel), s_PhysicsShaderDefaultVariant)
         && this.ensurePipeline(GpuShaderId(SoftPairApplyDeltaKernel), s_PhysicsShaderDefaultVariant)
         && this.ensurePipeline(GpuShaderId(SoftPairPointTriPipeline, "compute"), s_PhysicsShaderDefaultVariant)
         && this.ensurePipeline(GpuShaderId(SoftPairEdgeEdgePipeline, "compute"), s_PhysicsShaderDefaultVariant)
-        && this.ensurePipeline(GpuShaderId(SoftComputeStatsPipeline, "compute"), s_PhysicsShaderDefaultVariant);
+        && this.ensurePipeline(GpuShaderId(SoftComputeStatsPipeline, "compute"), s_PhysicsShaderDefaultVariant)
+    ;
 }
 
 void PhysicsGpuDispatcherState::bindRetiredPendingDeferredBatchToken(const QueueSubmissionToken token){
@@ -962,10 +956,7 @@ void PhysicsGpuDispatcherState::reclaimRetiredComputeBuffers(mut Device device, 
     const u16 activeDevGen = device.getDeviceGeneration();
     for(usize i = 0u; i < this.m_retiredComputeBuffers.size(); ++i){
         RetiredPhysicsGpuComputeBuffer entry = this.m_retiredComputeBuffers[i];
-        const b8 canFree =
-            !entry.waitForPendingDeferredBatch
-            && this.isRetirementTokenDone(device, activeDevGen, entry.retireAfterToken)
-            && this.isRetirementTokenDone(device, activeDevGen, entry.retireAfterConsumerToken);
+        const b8 canFree = !entry.waitForPendingDeferredBatch && this.isRetirementTokenDone(device, activeDevGen, entry.retireAfterToken) && this.isRetirementTokenDone(device, activeDevGen, entry.retireAfterConsumerToken);
         if(canFree){
             if(entry.secondaryDescriptor != GpuDescriptorHandleInvalid())
                 heap.free(entry.secondaryDescriptor);

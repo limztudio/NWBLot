@@ -63,14 +63,7 @@ class MeshSkinningDeformationState{
 
     public Expected<u64> stage(const MeshSkinningDeformationInputs inputs, const Span<SkeletonJointMatrix> joints){
         this.invalidateCurrent();
-        const Expected<u64> candidate = TryStageMeshSkinningDeformationCandidate(
-            inputs.skinnedPositionBuffer.valid(),
-            joints,
-            !joints.empty(),
-            this.m_acceptedRevision,
-            this.m_candidateSerial,
-            this.m_pendingJoints
-        );
+        const Expected<u64> candidate = TryStageMeshSkinningDeformationCandidate(inputs.skinnedPositionBuffer.valid(), joints, !joints.empty(), this.m_acceptedRevision, this.m_candidateSerial, this.m_pendingJoints);
         if(!candidate.has_value())
             return MakeUnexpected(Failure());
         this.m_pendingInputs = inputs;

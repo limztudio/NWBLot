@@ -7,6 +7,10 @@ const StringView s_AssetCacheDirectory = "__asset_cache";
 const Name s_AssetBuilderArena = "pipeline/asset_builder";
 const u32 s_MinParallelCoreCount = 1u;
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 u32 ComputeWorkerCoreCount(const u32 cores){
     if(cores > s_MinParallelCoreCount)
         return cores - s_MinParallelCoreCount;

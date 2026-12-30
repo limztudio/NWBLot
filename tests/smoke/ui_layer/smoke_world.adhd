@@ -177,15 +177,9 @@ b8 CheckUiLayerSmokePersistentState(mut RuntimeContext context){
     GpuTaskGraphNormalExecutionDesc executionDesc();
 
     GpuGraphResourceDesc firstDesc();
-    firstDesc.setIdentity(Name("tests/ui_layer/persistent_state_first"))
-        .setMarkerLabel("UI Smoke Persistent First")
-        .setType(GpuGraphResourceType::Buffer)
-        .setInitialState(ResourceStates::Unknown);
+    firstDesc.setIdentity(Name("tests/ui_layer/persistent_state_first")).setMarkerLabel("UI Smoke Persistent First").setType(GpuGraphResourceType::Buffer).setInitialState(ResourceStates::Unknown);
     GpuGraphResourceDesc secondDesc();
-    secondDesc.setIdentity(Name("tests/ui_layer/persistent_state_second"))
-        .setMarkerLabel("UI Smoke Persistent Second")
-        .setType(GpuGraphResourceType::Buffer)
-        .setInitialState(ResourceStates::Unknown);
+    secondDesc.setIdentity(Name("tests/ui_layer/persistent_state_second")).setMarkerLabel("UI Smoke Persistent Second").setType(GpuGraphResourceType::Buffer).setInitialState(ResourceStates::Unknown);
 
     const auto firstFrame0 = graph.importBuffer(first.value(), firstDesc);
     const auto secondFrame0 = graph.importBuffer(second.value(), secondDesc);
@@ -223,10 +217,7 @@ b8 CheckUiLayerSmokePersistentState(mut RuntimeContext context){
     graph.reset();
 
     GpuGraphResourceDesc readbackResourceDesc();
-    readbackResourceDesc.setIdentity(Name("tests/ui_layer/persistent_state_readback_res"))
-        .setMarkerLabel("UI Smoke Persistent Readback")
-        .setType(GpuGraphResourceType::Buffer)
-        .setInitialState(ResourceStates::Unknown);
+    readbackResourceDesc.setIdentity(Name("tests/ui_layer/persistent_state_readback_res")).setMarkerLabel("UI Smoke Persistent Readback").setType(GpuGraphResourceType::Buffer).setInitialState(ResourceStates::Unknown);
     const auto firstFrame1 = graph.importBuffer(first.value(), firstDesc);
     const auto secondFrame1 = graph.importBuffer(second.value(), secondDesc);
     const auto readbackFrame1 = graph.importBuffer(readback.value(), readbackResourceDesc);
@@ -342,11 +333,7 @@ b8 InstallUiSmokePaint<T : IUiSmokeScene>(mut UiPaintSlot slot, const Expected<S
     return true;
 }
 
-Expected<Shared<UiSmokeInputSubscription<T>>> SubscribeUiSmokeInput<T : IUiSmokeInputScene>(
-    const SharedPool pool,
-    const Expected<Shared<T>> created,
-    mut InputDispatcher input
-){
+Expected<Shared<UiSmokeInputSubscription<T>>> SubscribeUiSmokeInput<T : IUiSmokeInputScene>(const SharedPool pool, const Expected<Shared<T>> created, mut InputDispatcher input){
     if(!created.has_value())
         return MakeUnexpected(Failure());
     return pool.make<UiSmokeInputSubscription<T>>(created.value(), input);
@@ -460,14 +447,7 @@ b8 ConfigureUiLayerSmokeSystem(mut UiLayerSystem layer, const b8 alternateSkin, 
     return true;
 }
 
-b8 ConfigureUiLayerSmokeStartup(
-    mut RuntimeContext context,
-    mut World world,
-    mut UiLayerResizeRenderPass resizeRenderPass,
-    mut b8 outResizeRenderPassRegistered,
-    mut u64 outResizePresentationBaseline,
-    mut UniquePtr<FramebufferCapture> outFramebufferCapture
-){
+b8 ConfigureUiLayerSmokeStartup(mut RuntimeContext context, mut World world, mut UiLayerResizeRenderPass resizeRenderPass, mut b8 outResizeRenderPassRegistered, mut u64 outResizePresentationBaseline, mut UniquePtr<FramebufferCapture> outFramebufferCapture){
     Optional<mut UiLayerSystem> layer = world.borrowSystem<UiLayerSystem>();
     if(!layer.has_value())
         return false;

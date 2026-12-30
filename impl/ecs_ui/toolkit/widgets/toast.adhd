@@ -164,14 +164,12 @@ class ToastState : NoCopy{
 
 
 b8 IsValidToastOptions(const ToastOptions options){
-    return options.corner < ToastCorner::kCount
-        && options.maxVisible > 0u
-        && IsFinite(VectorSingle(options.defaultDuration))
-        && options.defaultDuration >= 0.0f;
+    return options.corner < ToastCorner::kCount && options.maxVisible > 0u && IsFinite(VectorSingle(options.defaultDuration)) && options.defaultDuration >= 0.0f;
 }
 
 b8 IsValidToastStyle(const ToastStyle style){
-    return IsValidPaintColor(style.backgroundColor)
+    return
+        IsValidPaintColor(style.backgroundColor)
         && IsValidPaintColor(style.borderColor)
         && IsValidPaintColor(style.infoAccent)
         && IsValidPaintColor(style.successAccent)
@@ -188,7 +186,8 @@ b8 IsValidToastStyle(const ToastStyle style){
         && style.cornerRadius >= 0.0f
         && style.closeButtonSize > 0.0f
         && style.gap >= 0.0f
-        && style.margin >= 0.0f;
+        && style.margin >= 0.0f
+    ;
 }
 
 Color ResolveToastAccentColor(const ToastStyle style, const ToastSeverity severity){
@@ -205,12 +204,7 @@ Color ResolveToastAccentColor(const ToastStyle style, const ToastSeverity severi
 }
 
 b8 IsPointInsideRect(const Point pt, const Rect rect){
-    return rect.width > 0.0f
-        && rect.height > 0.0f
-        && pt.x >= rect.x
-        && pt.x < rect.x + rect.width
-        && pt.y >= rect.y
-        && pt.y < rect.y + rect.height;
+    return rect.width > 0.0f && rect.height > 0.0f && pt.x >= rect.x && pt.x < rect.x + rect.width && pt.y >= rect.y && pt.y < rect.y + rect.height;
 }
 
 b8 IsToastHoveredByPointer(const ToastState state, const u64 id, const b8 pointerKnown, const Point pointerPos){
@@ -223,16 +217,7 @@ b8 IsToastHoveredByPointer(const ToastState state, const u64 id, const b8 pointe
     return false;
 }
 
-void AdvanceToastTimers(
-    const f32 deltaSeconds,
-    const b8 pauseOnHover,
-    const b8 pointerKnown,
-    const Point pointerPos,
-    const u32 maxVisible,
-    mut ToastState state,
-    mut u32 outExpiredCount,
-    mut u64 outLastExpiredId
-){
+void AdvanceToastTimers(const f32 deltaSeconds, const b8 pauseOnHover, const b8 pointerKnown, const Point pointerPos, const u32 maxVisible, mut ToastState state, mut u32 outExpiredCount, mut u64 outLastExpiredId){
     if(!(deltaSeconds > 0.0f) || !IsFinite(VectorSingle(deltaSeconds)) || state.m_items.empty())
         return;
     const usize activeLimit = Min(cast<usize>(maxVisible), state.m_items.size());

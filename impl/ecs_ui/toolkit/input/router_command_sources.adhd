@@ -8,11 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<InputEvent> TryResolveRouterSourceEvent(
-    const Span<InputKeyBinding> keyBindings,
-    const InputEvent event,
-    mut Vector<BoundSource> boundSources
-){
+Expected<InputEvent> TryResolveRouterSourceEvent(const Span<InputKeyBinding> keyBindings, const InputEvent event, mut Vector<BoundSource> boundSources){
     InputEvent resolved = event;
     const b8 physical = event.type == InputEventType::KeyDown || event.type == InputEventType::KeyUp;
     const b8 command = event.type == InputEventType::CommandDown || event.type == InputEventType::CommandUp;
@@ -55,15 +51,7 @@ Expected<InputEvent> TryResolveRouterSourceEvent(
             return MakeUnexpected(Failure());
         if(physical){
             const i32 modifiers = BuildInputEventModifierMask(event);
-            const InputCommandIntent intent = ResolveInputKeyBinding(
-                keyBindings,
-                event.key,
-                modifiers,
-                IsValidInputKeyCode(event.key),
-                s_InputBindingModifierMask,
-                s_InputLockModifierMask,
-                s_InputModifierShift
-            );
+            const InputCommandIntent intent = ResolveInputKeyBinding(keyBindings, event.key, modifiers, IsValidInputKeyCode(event.key), s_InputBindingModifierMask, s_InputLockModifierMask, s_InputModifierShift);
             resolved.command = intent.command;
             resolved.extend = intent.extend;
             resolved.edit = intent.edit;
@@ -206,10 +194,7 @@ void RouteActiveCommandAction(
         inOutSource.submitArmed = true;
 }
 
-b8 OwnsRouterCommandSource(
-    const Span<CommandSource> commandSources,
-    const InputSource source
-){
+b8 OwnsRouterCommandSource(const Span<CommandSource> commandSources, const InputSource source){
     const Expected<usize> found = FindRouterCommandSourceIndex(commandSources, source);
     return found.has_value() && commandSources[found.value()].consumed;
 }

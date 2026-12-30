@@ -42,12 +42,7 @@ void FinalizeTestDebugCollectorLines(const GpuDebugLineCollector collector, mut 
     AppendTestDebugLineVertices(collector.overlayVertices(), outLines);
 }
 
-PhysicsDebugDrawStats CollectPhysicsDebugLinesForTest(
-    const PhysicsWorld world,
-    const PhysicsDebugDrawOptions options,
-    const PhysicsDebugScreenProjector projector,
-    mut Vector<TestPhysicsDebugLine> outLines
-){
+PhysicsDebugDrawStats CollectPhysicsDebugLinesForTest(const PhysicsWorld world, const PhysicsDebugDrawOptions options, const PhysicsDebugScreenProjector projector, mut Vector<TestPhysicsDebugLine> outLines){
     GpuDebugLineCollector collector;
     PhysicsGpuDebugLineSink sink(collector, options.maxLines, options.depthTest, ResolvePhysicsDebugLineThickness(options), MatrixIdentity());
     PhysicsDebugDrawScratch scratch;
@@ -56,21 +51,11 @@ PhysicsDebugDrawStats CollectPhysicsDebugLinesForTest(
     return stats;
 }
 
-PhysicsDebugDrawStats CollectPhysicsDebugLinesForTest(
-    const PhysicsWorld world,
-    const PhysicsDebugDrawOptions options,
-    mut Vector<TestPhysicsDebugLine> outLines
-){
+PhysicsDebugDrawStats CollectPhysicsDebugLinesForTest(const PhysicsWorld world, const PhysicsDebugDrawOptions options, mut Vector<TestPhysicsDebugLine> outLines){
     return CollectPhysicsDebugLinesForTest(world, options, PhysicsDebugScreenProjector(), outLines);
 }
 
-PhysicsDebugDrawStats CollectEcsPhysicsDebugLinesForTest(
-    const PhysicsSystem physicsSystem,
-    const PhysicsDebugDrawOptions options,
-    const PhysicsDebugScreenProjector projector,
-    mut World ecsWorld,
-    mut Vector<TestPhysicsDebugLine> outLines
-){
+PhysicsDebugDrawStats CollectEcsPhysicsDebugLinesForTest(const PhysicsSystem physicsSystem, const PhysicsDebugDrawOptions options, const PhysicsDebugScreenProjector projector, mut World ecsWorld, mut Vector<TestPhysicsDebugLine> outLines){
     GpuDebugLineCollector collector;
     PhysicsGpuDebugLineSink sink(collector, options.maxLines, options.depthTest, ResolvePhysicsDebugLineThickness(options), MatrixIdentity());
     PhysicsDebugDrawScratch scratch;
@@ -96,13 +81,7 @@ void CollectPhysicsDebugBoxEdgesForTest(
     FinalizeTestDebugCollectorLines(collector, outLines);
 }
 
-Entity AddTestPhysicsWorldConfig(
-    mut World world,
-    const VectorSingle gravity,
-    const f32 fixedDeltaTime,
-    const u32 subStepCount,
-    const b8 interpolateTransforms
-){
+Entity AddTestPhysicsWorldConfig(mut World world, const VectorSingle gravity, const f32 fixedDeltaTime, const u32 subStepCount, const b8 interpolateTransforms){
     Entity cfgEnt = world.createEntity();
     mut PhysicsWorldConfigComponent cfg = cfgEnt.addComponent<PhysicsWorldConfigComponent>();
     cfg.gravity = f32x4(gravity, 0.0f);

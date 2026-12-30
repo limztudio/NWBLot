@@ -27,8 +27,7 @@ b8 HasBufferDeviceWriteState(const ResourceStates::Mask states)noexcept{
         | ResourceStates::AccelStructWrite
         | ResourceStates::AccelStructBuildBlas
         | ResourceStates::OpacityMicromapWrite
-        | ResourceStates::ConvertCoopVecMatrixOutput
-    ;
+        | ResourceStates::ConvertCoopVecMatrixOutput;
     return (states & s_BufferDeviceWriteStates) != ResourceStates::Unknown;
 }
 

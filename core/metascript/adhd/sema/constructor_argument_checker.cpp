@@ -63,28 +63,15 @@ const TypeRef* ConstructorArgumentChecker::defaultClassType(const TypeRef* type,
     return element;
 }
 
-b8 ConstructorArgumentChecker::check(
-    const TypeRef* targetType,
-    const SourceSpan errorSpan,
-    ClassDecl* ownerClass,
-    const Span<ScopedVarInfo> scope,
-    MethodDecl& method,
-    MVector<Expr*>& arguments,
-    MVector<ParseError>& errors,
-    const MethodDecl** outConstructor
-){
+b8 ConstructorArgumentChecker::check(const TypeRef* targetType, const SourceSpan errorSpan, ClassDecl* ownerClass, const Span<ScopedVarInfo> scope, MethodDecl& method, MVector<Expr*>& arguments, MVector<ParseError>& errors, const MethodDecl** outConstructor){
     b8 ok = true;
     const TypeRef* resolvedTargetType = targetType ? m_checker.m_symbols.unwrapTypeAlias(targetType) : nullptr;
     if(resolvedTargetType && resolvedTargetType->name == "Array" && arguments.empty()){
         if(const TypeRef* element = defaultClassType(resolvedTargetType, ownerClass))
             resolvedTargetType = element;
     }
-    const MStringView baseTargetName = resolvedTargetType
-        ? m_checker.m_symbols.resolveBaseTypeName(resolvedTargetType->name)
-        : MStringView{};
-    const ClassDecl* ctorCls = !baseTargetName.empty()
-        ? m_checker.m_symbols.findClassForTypeRef(*resolvedTargetType)
-        : nullptr;
+    const MStringView baseTargetName = resolvedTargetType ? m_checker.m_symbols.resolveBaseTypeName(resolvedTargetType->name) : MStringView{};
+    const ClassDecl* ctorCls = !baseTargetName.empty() ? m_checker.m_symbols.findClassForTypeRef(*resolvedTargetType) : nullptr;
     const MethodDecl* matchedCtor = nullptr;
     if(ctorCls){
         MVector<MStringView> argTypeHints(m_checker.m_arena);
@@ -102,23 +89,7 @@ b8 ConstructorArgumentChecker::check(
     }
     if(outConstructor)
         *outConstructor = matchedCtor;
-    if(!CallableArgumentChecker(m_checker).check(
-        ownerClass,
-        scope,
-        method,
-        arguments,
-        errors,
-        matchedCtor,
-        ctorCls,
-        resolvedTargetType,
-        nullptr,
-        false,
-        true,
-        {},
-        nullptr,
-        nullptr,
-        MStringView{}
-    )){
+    if(!CallableArgumentChecker(m_checker).check(ownerClass, scope, method, arguments, errors, matchedCtor, ctorCls, resolvedTargetType, nullptr, false, true, {}, nullptr, nullptr, MStringView{})){
         ok = false;
     }
     if(resolvedTargetType && m_checker.wrappedReferenceType(resolvedTargetType) && arguments.size() == 1u && arguments[0]){

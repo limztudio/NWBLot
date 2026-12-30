@@ -387,10 +387,7 @@ struct GraphStateResetScope final : NoCopy{
     clearMip0.subresources = Core::TextureSubresourceSet{ 0u, 1u, 0u, 1u };
     clearMip0.valueType = Core::GpuClearTextureTaskValueType::Float;
     clearMip0.floatValue = Core::Color(1.f, 0.f, 0.f, 1.f);
-    if(!graph.addClearTextureTask(
-        Core::GpuTaskDesc().setIdentity(Name("tests/gpu_persistent_state/clear_mip0")).setMarkerLabel(AStringView("Clear Mip0")),
-        clearMip0
-    ))
+    if(!graph.addClearTextureTask(Core::GpuTaskDesc().setIdentity(Name("tests/gpu_persistent_state/clear_mip0")).setMarkerLabel(AStringView("Clear Mip0")), clearMip0))
         return false;
 
     Core::GpuClearTextureTaskDesc clearMip1;
@@ -398,10 +395,7 @@ struct GraphStateResetScope final : NoCopy{
     clearMip1.subresources = Core::TextureSubresourceSet{ 1u, 1u, 0u, 1u };
     clearMip1.valueType = Core::GpuClearTextureTaskValueType::Float;
     clearMip1.floatValue = Core::Color(0.f, 1.f, 0.f, 1.f);
-    if(!graph.addClearTextureTask(
-        Core::GpuTaskDesc().setIdentity(Name("tests/gpu_persistent_state/clear_mip1")).setMarkerLabel(AStringView("Clear Mip1")),
-        clearMip1
-    ))
+    if(!graph.addClearTextureTask(Core::GpuTaskDesc().setIdentity(Name("tests/gpu_persistent_state/clear_mip1")).setMarkerLabel(AStringView("Clear Mip1")), clearMip1))
         return false;
 
     if(!ScheduleAndExecuteFrame(scheduler, graph, analysis, assignments, compiled, recorded, transaction))
@@ -455,32 +449,19 @@ struct GraphStateResetScope final : NoCopy{
 
     if(!graph.addReadbackBufferTask(
         Core::GpuTaskDesc().setIdentity(Name("tests/gpu_persistent_state/rb_buf_f2")).setMarkerLabel(AStringView("Readback Buf F2")),
-        Core::GpuReadbackBufferTaskDesc()
-            .setSource(*bufResFrame2)
-            .setSourceOffsetBytes(0u)
-            .setStagingBuffer(*rbBuf)
-            .setDestinationOffsetBytes(0u)
-            .setDataSizeBytes(s_TotalBytes)
+        Core::GpuReadbackBufferTaskDesc().setSource(*bufResFrame2).setSourceOffsetBytes(0u).setStagingBuffer(*rbBuf).setDestinationOffsetBytes(0u).setDataSizeBytes(s_TotalBytes)
     ))
         return false;
 
     if(!graph.addReadbackTextureTask(
         Core::GpuTaskDesc().setIdentity(Name("tests/gpu_persistent_state/rb_mip0_f2")).setMarkerLabel(AStringView("Readback Mip0 F2")),
-        Core::GpuReadbackTextureTaskDesc()
-            .setSource(*texResFrame2)
-            .setSourceSlice(Core::TextureSlice())
-            .setStagingTexture(*rbMip0Tex)
-            .setDestinationSlice(Core::TextureSlice())
+        Core::GpuReadbackTextureTaskDesc().setSource(*texResFrame2).setSourceSlice(Core::TextureSlice()).setStagingTexture(*rbMip0Tex).setDestinationSlice(Core::TextureSlice())
     ))
         return false;
 
     if(!graph.addReadbackTextureTask(
         Core::GpuTaskDesc().setIdentity(Name("tests/gpu_persistent_state/rb_mip1_f2")).setMarkerLabel(AStringView("Readback Mip1 F2")),
-        Core::GpuReadbackTextureTaskDesc()
-            .setSource(*texResFrame2)
-            .setSourceSlice(Core::TextureSlice().setMipLevel(1u))
-            .setStagingTexture(*rbMip1Tex)
-            .setDestinationSlice(Core::TextureSlice())
+        Core::GpuReadbackTextureTaskDesc().setSource(*texResFrame2).setSourceSlice(Core::TextureSlice().setMipLevel(1u)).setStagingTexture(*rbMip1Tex).setDestinationSlice(Core::TextureSlice())
     ))
         return false;
 
@@ -521,10 +502,7 @@ struct GraphStateResetScope final : NoCopy{
         return false;
 
     constexpr u64 s_BufBytes = 64u;
-    const Core::ResourceQueueSharing::Mask concurrentSharing =
-        Core::ResourceQueueSharing::Graphics
-        | Core::ResourceQueueSharing::AsyncCompute
-        | Core::ResourceQueueSharing::Transfer;
+    const Core::ResourceQueueSharing::Mask concurrentSharing = Core::ResourceQueueSharing::Graphics | Core::ResourceQueueSharing::AsyncCompute | Core::ResourceQueueSharing::Transfer;
 
     Core::BufferDesc bufDesc;
     bufDesc.setByteSize(s_BufBytes).setQueueSharing(concurrentSharing).setDebugName(Name("tests/gpu_persistent_state/mq_buf"));
@@ -625,13 +603,7 @@ struct GraphStateResetScope final : NoCopy{
         Core::GpuClearBufferTaskDesc overwriteClear;
         overwriteClear.destination = *bufRes;
         overwriteClear.clearValue = 0xDEADBEEFu;
-        const auto overwriteTask = graph.addClearBufferTask(
-            Core::GpuTaskDesc()
-                .setIdentity(Name("tests/gpu_persistent_state/overwrite_task"))
-                .setMarkerLabel(AStringView("Overwrite Task"))
-                .setScheduling(firstHint),
-            overwriteClear
-        );
+        const auto overwriteTask = graph.addClearBufferTask(Core::GpuTaskDesc().setIdentity(Name("tests/gpu_persistent_state/overwrite_task")).setMarkerLabel(AStringView("Overwrite Task")).setScheduling(firstHint), overwriteClear);
         if(!overwriteTask)
             return false;
 

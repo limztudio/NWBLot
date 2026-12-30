@@ -199,15 +199,7 @@ void PhysicsWorld::drainWakeTargetsFrom(const usize baseOffset, const b8 directG
     for(usize wi = baseOffset; wi < endOffset; ++wi){
         const u32 targetIdx = this.m_cpuScratch.wakeTargets[wi];
         if(directGraphWake){
-            WakeBodyWithGraph(
-                this.m_graph,
-                this.m_bodies,
-                this.m_islands,
-                this.m_solverSets,
-                this.m_freeSolverSetIds,
-                this.m_contacts,
-                targetIdx
-            );
+            WakeBodyWithGraph(this.m_graph, this.m_bodies, this.m_islands, this.m_solverSets, this.m_freeSolverSetIds, this.m_contacts, targetIdx);
         }
         else{
             this.wakeBody(this.makeBodyId(targetIdx));
@@ -249,15 +241,11 @@ ShapeBroadPhaseFilter PhysicsWorld::shapeBroadPhaseFilter(const Shape shape)cons
 }
 
 b8 PhysicsWorld::shouldCollideShapeWithFilter(const Shape shape, const Filter queryFilter)const{
-    return this.anyLeafFilter(shape, lambda[const this, const queryFilter](const Filter filter) -> b8{
-        return ShouldCollideFiltersWithLayers(queryFilter, filter, this.m_def.broadPhaseLayerMasks);
-    });
+    return this.anyLeafFilter(shape, lambda[const this, const queryFilter](const Filter filter) -> b8{ return ShouldCollideFiltersWithLayers(queryFilter, filter, this.m_def.broadPhaseLayerMasks); });
 }
 
 b8 PhysicsWorld::shouldCollideShapePair(const Shape shapeA, const Shape shapeB)const{
-    return this.anyLeafFilter(shapeB, lambda[const this, const shapeA](const Filter filter) -> b8{
-        return this.shouldCollideShapeWithFilter(shapeA, filter);
-    });
+    return this.anyLeafFilter(shapeB, lambda[const this, const shapeA](const Filter filter) -> b8{ return this.shouldCollideShapeWithFilter(shapeA, filter); });
 }
 
 void PhysicsWorld::wakeBodyNeighbors(const u32 bodyIdx){
@@ -358,11 +346,7 @@ void PhysicsWorld::refreshShapeContactEventFlags(const u32 shapeIdx){
         if(c.shapeIdA == shapeIdx || c.shapeIdB == shapeIdx){
             const Shape sA = this.m_shapes[c.shapeIdA];
             const Shape sB = this.m_shapes[c.shapeIdB];
-            const u32 cEvtMask =
-                cast<u32>(ContactFlags::EnableContactEvents)
-                | cast<u32>(ContactFlags::EnableHitEvents)
-                | cast<u32>(ContactFlags::EnableSensorEvents)
-            ;
+            const u32 cEvtMask = cast<u32>(ContactFlags::EnableContactEvents) | cast<u32>(ContactFlags::EnableHitEvents) | cast<u32>(ContactFlags::EnableSensorEvents);
             c.flags &= ~cEvtMask;
             if(sA.enableContactEvents() || sB.enableContactEvents())
                 c.flags |= cast<u32>(ContactFlags::EnableContactEvents);
@@ -551,14 +535,7 @@ b8 PhysicsWorld::isSurfaceMaterialCustomized(const SurfaceMaterial mat)const{
     ;
 }
 
-SurfaceMaterial PhysicsWorld::resolveMaterialForNode(
-    const ShapeType shapeType,
-    const u32 geometryIndex,
-    const u32 featureTriIdx,
-    const u32 subShapeIdx,
-    const SurfaceMaterial fallback,
-    const u32 depth
-)const{
+SurfaceMaterial PhysicsWorld::resolveMaterialForNode(const ShapeType shapeType, const u32 geometryIndex, const u32 featureTriIdx, const u32 subShapeIdx, const SurfaceMaterial fallback, const u32 depth)const{
     if(depth >= 8u)
         return fallback;
     if(shapeType == ShapeType::Mesh){
@@ -601,13 +578,7 @@ SurfaceMaterial PhysicsWorld::resolveMaterialForNode(
 }
 
 b8 PhysicsWorld::shapeHasDynamicMaterial(const Shape shape)const{
-    return
-        shape.type == ShapeType::Mesh
-        || shape.type == ShapeType::Heightfield
-        || shape.type == ShapeType::Chain
-        || shape.type == ShapeType::Compound
-        || shape.type == ShapeType::Scaled
-    ;
+    return shape.type == ShapeType::Mesh || shape.type == ShapeType::Heightfield || shape.type == ShapeType::Chain || shape.type == ShapeType::Compound || shape.type == ShapeType::Scaled;
 }
 
 void PhysicsWorld::applyMaterialCombineCallbackToFields(
@@ -667,11 +638,7 @@ void PhysicsWorld::applyMaterialCombineCallbackToFields(
         ioFlags &= ~cast<u32>(ContactFlags::HasSurfaceVelocity);
     }
 
-    if(
-        customRes.hasAnisotropicFriction
-        && IsFinite(VectorSingle(customRes.anisotropicFriction).xyz)
-        && IsFinite(VectorSingle(customRes.frictionDirection).xyz)
-    ){
+    if(customRes.hasAnisotropicFriction && IsFinite(VectorSingle(customRes.anisotropicFriction).xyz) && IsFinite(VectorSingle(customRes.frictionDirection).xyz)){
         ioAnisotropicFriction = VectorSingle(VectorSingle(customRes.anisotropicFriction), 0.0f);
         ioFrictionDirection = SafeNormalizeVec3(VectorSingle(customRes.frictionDirection, 0.0f), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
         ioFlags |= cast<u32>(ContactFlags::HasAnisotropicFriction);
@@ -706,21 +673,7 @@ void PhysicsWorld::resolveAndApplyCombinedMaterialFields(
     const SurfaceMaterial matB = this.resolveShapeContactMaterial(shapeB, materialTriangleB, materialSubShapeB);
     const VectorSingle effRotA = this.computeEffectiveShapeWorldRotation(shapeA, rotA);
     const VectorSingle effRotB = this.computeEffectiveShapeWorldRotation(shapeB, rotB);
-    CombineResolvedSurfaceMaterialsCore(
-        matA,
-        effRotA,
-        matB,
-        effRotB,
-        outFriction,
-        outStaticFriction,
-        outRestitution,
-        outRollingResistance,
-        outTangentSpeed,
-        ioSv,
-        ioAf,
-        ioFd,
-        ioFlags
-    );
+    CombineResolvedSurfaceMaterialsCore(matA, effRotA, matB, effRotB, outFriction, outStaticFriction, outRestitution, outRollingResistance, outTangentSpeed, ioSv, ioAf, ioFd, ioFlags);
     const u32 dynMatBit = cast<u32>(ContactFlags::DynamicMaterial);
     const u32 dynFlagBits = cast<u32>(ContactFlags::HasSurfaceVelocity) | cast<u32>(ContactFlags::HasAnisotropicFriction);
     const b8 shapeDynMat = this.shapeHasDynamicMaterial(shapeA) || this.shapeHasDynamicMaterial(shapeB);
@@ -728,32 +681,10 @@ void PhysicsWorld::resolveAndApplyCombinedMaterialFields(
         ioFlags |= dynMatBit;
     else
         ioFlags &= ~dynMatBit;
-    this.applyMaterialCombineCallbackToFields(
-        this.makeShapeId(shapeA.id),
-        this.makeShapeId(shapeB.id),
-        matA,
-        matB,
-        outFriction,
-        outStaticFriction,
-        outRestitution,
-        outRollingResistance,
-        outTangentSpeed,
-        ioSv,
-        ioAf,
-        ioFd,
-        ioFlags
-    );
+    this.applyMaterialCombineCallbackToFields(this.makeShapeId(shapeA.id), this.makeShapeId(shapeB.id), matA, matB, outFriction, outStaticFriction, outRestitution, outRollingResistance, outTangentSpeed, ioSv, ioAf, ioFd, ioFlags);
 }
 
-void PhysicsWorld::applyCombinedMaterialParams(
-    const Shape shapeA,
-    const VectorSingle rotA,
-    const Shape shapeB,
-    const VectorSingle rotB,
-    const Manifold manifold,
-    mut ContactSolverMaterialParams outMat,
-    mut u32 ioFlags
-)const{
+void PhysicsWorld::applyCombinedMaterialParams(const Shape shapeA, const VectorSingle rotA, const Shape shapeB, const VectorSingle rotB, const Manifold manifold, mut ContactSolverMaterialParams outMat, mut u32 ioFlags)const{
     VectorSingle sv(outMat.surfaceVelocity);
     VectorSingle af(outMat.anisotropicFriction);
     VectorSingle fd(outMat.frictionDirection);

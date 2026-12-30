@@ -34,15 +34,13 @@ Transform3D Articulation::computeJointTransform(const usize idx)const{
 
 b8 Articulation::canReuseRelativeTransforms()const{
     const usize count = this.linkDefs.size();
-    if(this.m_cachesDirty || this.m_fkDirty || !this.m_fkValid || this.m_relP2C.size() != count
-        || this.m_syncedQ3.size() != count || this.m_syncedJointRot.size() != count)
+    if(this.m_cachesDirty || this.m_fkDirty || !this.m_fkValid || this.m_relP2C.size() != count || this.m_syncedQ3.size() != count || this.m_syncedJointRot.size() != count)
         return false;
     for(usize i = 1u; i < count; ++i){
         const ArticulationLinkState state = this.linkStates[i];
         if(LengthSq((VectorSingle(state.q3) - VectorSingle(this.m_syncedQ3[i])).xyz) > 0.0f)
             return false;
-        if(this.linkDefs[i].jointType == ArticulationJointType::Spherical
-            && LengthSq(VectorSingle(state.jointRotation) - VectorSingle(this.m_syncedJointRot[i])) > 0.0f)
+        if(this.linkDefs[i].jointType == ArticulationJointType::Spherical && LengthSq(VectorSingle(state.jointRotation) - VectorSingle(this.m_syncedJointRot[i])) > 0.0f)
             return false;
     }
     return true;
@@ -61,8 +59,7 @@ Transform3D Articulation::relativeTransformForDynamics(const usize idx, const b8
             prevAngles = VectorSingle(this.m_syncedQ3[idx]);
             prevRotation = VectorSingle(this.m_syncedJointRot[idx]);
         }
-        if(LengthSq((VectorSingle(state.q3) - prevAngles).xyz) > 1.0e-10f
-            && LengthSq(VectorSingle(state.jointRotation) - prevRotation) <= 1.0e-10f){
+        if(LengthSq((VectorSingle(state.q3) - prevAngles).xyz) > 1.0e-10f && LengthSq(VectorSingle(state.jointRotation) - prevRotation) <= 1.0e-10f){
             VectorSingle a0(0.0f);
             VectorSingle a1(0.0f);
             VectorSingle a2(0.0f);
@@ -119,26 +116,11 @@ void Articulation::recomputeLinkFkTransform(const usize i){
     this.m_relP2C[i] = jRel;
     this.linkStates[i].worldTransform = ComposeTransform(this.linkStates[d.parentIndex].worldTransform, jRel);
     if(this.m_hasPoseDependentSubspace && i < this.m_linkSubspaces.size() && (d.jointType == ArticulationJointType::Universal || d.jointType == ArticulationJointType::Planar)){
-        this.m_linkSubspaces[i] = this.computeJointSubspaceFromBasis(
-            i,
-            VectorSingle(this.m_linkBasisAxis0[i]),
-            VectorSingle(this.m_linkBasisAxis1[i]),
-            VectorSingle(this.m_linkBasisAxis2[i])
-        );
+        this.m_linkSubspaces[i] = this.computeJointSubspaceFromBasis(i, VectorSingle(this.m_linkBasisAxis0[i]), VectorSingle(this.m_linkBasisAxis1[i]), VectorSingle(this.m_linkBasisAxis2[i]));
     }
 }
 
-b8 Articulation::evaluateEllipticSwingLimit(
-    const ArticulationLinkDef d,
-    const f32 swingY,
-    const f32 swingZ,
-    mut f32 outClampedY,
-    mut f32 outClampedZ,
-    mut f32 outInvR,
-    mut b8 outHasGradNorm,
-    mut f32 outNormY,
-    mut f32 outNormZ
-)const{
+b8 Articulation::evaluateEllipticSwingLimit(const ArticulationLinkDef d, const f32 swingY, const f32 swingZ, mut f32 outClampedY, mut f32 outClampedZ, mut f32 outInvR, mut b8 outHasGradNorm, mut f32 outNormY, mut f32 outNormZ)const{
     outClampedY = swingY;
     outClampedZ = swingZ;
     outInvR = 1.0f;
@@ -189,15 +171,7 @@ b8 Articulation::evaluateEllipticSwingLimit(
     return true;
 }
 
-void Articulation::resolveAxisDriveParams(
-    const ArticulationLinkDef d,
-    const u32 dofIdx,
-    mut f32 outPos,
-    mut f32 outVel,
-    mut f32 outStiffness,
-    mut f32 outDamping,
-    mut f32 outMaxForce
-)const{
+void Articulation::resolveAxisDriveParams(const ArticulationLinkDef d, const u32 dofIdx, mut f32 outPos, mut f32 outVel, mut f32 outStiffness, mut f32 outDamping, mut f32 outMaxForce)const{
     outPos = this.readLinkDofVal(VectorSingle(d.driveTargetPos3), dofIdx);
     outVel = this.readLinkDofVal(VectorSingle(d.driveTargetVel3), dofIdx);
     outStiffness = this.readLinkDofVal(VectorSingle(d.driveStiffness3), dofIdx);

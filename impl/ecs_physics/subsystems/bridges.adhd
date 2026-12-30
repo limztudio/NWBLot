@@ -132,7 +132,21 @@ b8 StepEcsPhysicsSubsystemBridges(
                         }
                         else{
                             EnsureEnvVectorSlot<ForceField>(slotIdx, scratch.envForceFieldStepScratch);
-                            StepEcsTransformedForceField(ent, ffc, activeTimeSec, dt, hasAnyPhysicsParents, collisionLayerMatrix, false, gravEpoch, world, physicsWorld, scratch, scratch.envForceFieldSlotCache[slotIdx], scratch.envForceFieldStepScratch[slotIdx]);
+                            StepEcsTransformedForceField(
+                                ent,
+                                ffc,
+                                activeTimeSec,
+                                dt,
+                                hasAnyPhysicsParents,
+                                collisionLayerMatrix,
+                                false,
+                                gravEpoch,
+                                world,
+                                physicsWorld,
+                                scratch,
+                                scratch.envForceFieldSlotCache[slotIdx],
+                                scratch.envForceFieldStepScratch[slotIdx]
+                            );
                         }
                     });
             }
@@ -254,10 +268,7 @@ b8 StepEcsPhysicsSubsystemBridges(
                     ecsEv.event = ce;
                     scratch.frameCharacterEvents.push_back(ecsEv);
                 }
-                const b8 groundChanged = !syncState.hasPrevGroundState
-                    || (cc.controller.groundState != syncState.prevGroundState)
-                    || !(cc.controller.groundBodyId == syncState.prevGroundBodyId)
-                    || (cc.controller.hitCeiling && !syncState.prevHitCeiling);
+                const b8 groundChanged = !syncState.hasPrevGroundState || (cc.controller.groundState != syncState.prevGroundState) || !(cc.controller.groundBodyId == syncState.prevGroundBodyId) || (cc.controller.hitCeiling && !syncState.prevHitCeiling);
                 if(groundChanged){
                     const EntityID gEnt = ResolveEcsBodyOrShapeOwnerEntity(cc.controller.groundBodyId, cc.controller.groundShapeId, charBodyOwnersRef, charShapeOwnersRef);
                     EcsCharacterGroundChangedEvent ev;
@@ -302,12 +313,7 @@ b8 StepEcsPhysicsSubsystemBridges(
                 const EntityID entA = entryA.entity;
                 for(usize j = i + 1u; j < pwCharCount; ++j){
                     mut EcsCharacterPairwiseEntry entryB = scratch.characterPairwiseEntriesScratch[j];
-                    if(!AabbOverlapsValues(
-                        VectorSingle(entryA.worldAabb.lowerBound),
-                        VectorSingle(entryA.worldAabb.upperBound),
-                        VectorSingle(entryB.worldAabb.lowerBound),
-                        VectorSingle(entryB.worldAabb.upperBound)
-                    ))
+                    if(!AabbOverlapsValues(VectorSingle(entryA.worldAabb.lowerBound), VectorSingle(entryA.worldAabb.upperBound), VectorSingle(entryB.worldAabb.lowerBound), VectorSingle(entryB.worldAabb.upperBound)))
                         continue;
                     const EntityID entB = entryB.entity;
                     mut CharacterControllerComponent ccA = world.getComponent<CharacterControllerComponent>(entA);
@@ -396,11 +402,7 @@ b8 StepEcsPhysicsSubsystemBridges(
                     vehEvState.failedVehicleAsset = s_NameNone;
                 }
                 BodyId chassisId = vc.controller.chassisBodyId;
-                b8 chassisValid = chassisId.valid()
-                    && chassisId.index < ownerCount
-                    && ownersRef[chassisId.index].entity == entity
-                    && ownersRef[chassisId.index].generation == chassisId.generation
-                    && physicsWorld.isValidBody(chassisId);
+                b8 chassisValid = chassisId.valid() && chassisId.index < ownerCount && ownersRef[chassisId.index].entity == entity && ownersRef[chassisId.index].generation == chassisId.generation && physicsWorld.isValidBody(chassisId);
                 if(!chassisValid){
                     const Optional<mut RigidBodyComponent> rbOpt = world.borrowComponent<RigidBodyComponent>(entity);
                     if(rbOpt.has_value()){
@@ -585,7 +587,22 @@ b8 StepEcsPhysicsSubsystemBridges(
                         if(failIt != scratch.failedRagdollAssets.end() && failIt.value() == rc.ragdollAsset.name())
                             return;
                     }
-                    RebuildEcsRagdollComponent(entity, hasAnyPhysicsParents, collisionLayerMatrix, ragdollScopedRef, ragdollAssetManagerRef, assetCache, world, physicsWorld, activeRagdolls, bodyIndexToEntity, shapeIndexToEntity, jointIndexToEntity, scratch, rc);
+                    RebuildEcsRagdollComponent(
+                        entity,
+                        hasAnyPhysicsParents,
+                        collisionLayerMatrix,
+                        ragdollScopedRef,
+                        ragdollAssetManagerRef,
+                        assetCache,
+                        world,
+                        physicsWorld,
+                        activeRagdolls,
+                        bodyIndexToEntity,
+                        shapeIndexToEntity,
+                        jointIndexToEntity,
+                        scratch,
+                        rc
+                    );
                 }
                 else{
                     if(trackedIt != activeRagdolls.end()){
@@ -609,8 +626,7 @@ b8 StepEcsPhysicsSubsystemBridges(
                             tr.syncedKinematic = rc.kinematic;
                             tr.syncedKinematicMask = rc.boneKinematicMask;
                         }
-                        const b8 selfColChanged = (rc.enableSelfCollision != tr.syncedEnableSelfCollision)
-                            || !RagdollSelfCollisionPairsEqual(rc.disabledSelfCollisionPairs, tr.syncedDisabledSelfCollisionPairs);
+                        const b8 selfColChanged = (rc.enableSelfCollision != tr.syncedEnableSelfCollision) || !RagdollSelfCollisionPairsEqual(rc.disabledSelfCollisionPairs, tr.syncedDisabledSelfCollisionPairs);
                         if(selfColChanged){
                             rc.instance.enableSelfCollision = rc.enableSelfCollision;
                             if(!rc.enableSelfCollision)
@@ -673,12 +689,7 @@ b8 StepEcsPhysicsSubsystemBridges(
                         }
                         else{
                             if(!rc.boneKinematicMask.empty()){
-                                rc.instance.applyKinematicMaskPose(
-                                    physicsWorld,
-                                    Span<Transform3D>(scratch.ragdollWorldTargetPoseScratch.data(), scratch.ragdollWorldTargetPoseScratch.size()),
-                                    rc.boneKinematicMask,
-                                    true
-                                );
+                                rc.instance.applyKinematicMaskPose(physicsWorld, Span<Transform3D>(scratch.ragdollWorldTargetPoseScratch.data(), scratch.ragdollWorldTargetPoseScratch.size()), rc.boneKinematicMask, true);
                             }
                             if((rc.driveToPose || rc.driveFromSkeleton) && dt > 0.0f)
                                 rc.instance.driveToPose(physicsWorld, Span<Transform3D>(scratch.ragdollWorldTargetPoseScratch.data(), scratch.ragdollWorldTargetPoseScratch.size()), rc.driveStrengthMultiplier, dt);
@@ -843,10 +854,7 @@ b8 StepEcsPhysicsSubsystemBridges(
                     scaledImportedRoot.position = f32x4(VectorSetW(VectorSingle(scaledImportedRoot.position) * signedScale, 0.0f));
                     const VectorSingle rootPos(rootXf.position);
                     const VectorSingle rootRot = SafeNormalizeQuat(VectorSingle(rootXf.rotation));
-                    rootXf = Transform3D(
-                        TransformPointValues(rootPos, rootRot, VectorSingle(scaledImportedRoot.position)),
-                        SafeNormalizeQuat(QuaternionMultiply(rootRot, SafeNormalizeQuat(VectorSingle(scaledImportedRoot.rotation))))
-                    );
+                    rootXf = Transform3D(TransformPointValues(rootPos, rootRot, VectorSingle(scaledImportedRoot.position)), SafeNormalizeQuat(QuaternionMultiply(rootRot, SafeNormalizeQuat(VectorSingle(scaledImportedRoot.rotation)))));
                 }
 
                 const b8 proxyToggleChanged = live.hasSyncedImportedProxies && (live.syncedCreateImportedCollisionProxies != ac.createImportedCollisionProxies);
@@ -1006,12 +1014,7 @@ b8 StepEcsPhysicsSubsystemBridges(
                 const EntityID entA = entryA.entity;
                 for(usize j = i + 1u; j < pwArtCount; ++j){
                     mut EcsArticulationPairwiseEntry entryB = scratch.articulationPairwiseEntriesScratch[j];
-                    if(entryA.hasAabb && entryB.hasAabb && !AabbOverlapsValues(
-                        VectorSingle(entryA.worldAabb.lowerBound),
-                        VectorSingle(entryA.worldAabb.upperBound),
-                        VectorSingle(entryB.worldAabb.lowerBound),
-                        VectorSingle(entryB.worldAabb.upperBound)
-                    ))
+                    if(entryA.hasAabb && entryB.hasAabb && !AabbOverlapsValues(VectorSingle(entryA.worldAabb.lowerBound), VectorSingle(entryA.worldAabb.upperBound), VectorSingle(entryB.worldAabb.lowerBound), VectorSingle(entryB.worldAabb.upperBound)))
                         continue;
                     const EntityID entB = entryB.entity;
                     mut ArticulationComponent acA = world.getComponent<ArticulationComponent>(entA);
@@ -1169,10 +1172,7 @@ b8 StepEcsPhysicsSubsystemBridges(
                             syncState.appliedWorldScale = f32x4(signedScale);
                             syncState.hasAppliedWorldPose = true;
                         }
-                        else if(
-                            !EcsTransformsNearlyEqual(syncState.appliedWorldPose, worldPose.transform)
-                            || !EcsVec4NearlyEqual(VectorSingle(syncState.appliedWorldScale), signedScale, 1.0e-5f)
-                        ){
+                        else if(!EcsTransformsNearlyEqual(syncState.appliedWorldPose, worldPose.transform) || !EcsVec4NearlyEqual(VectorSingle(syncState.appliedWorldScale), signedScale, 1.0e-5f)){
                             if(!gpuDispatcher.prepareSoftBodyCpuWrite(entity.id, sb.softBody)){
                                 softBodySyncFailed = true;
                                 return;
@@ -1223,13 +1223,7 @@ b8 StepEcsPhysicsSubsystemBridges(
                                 att.bodyId = BodyId();
                                 continue;
                             }
-                            if(
-                                att.bodyId.valid()
-                                && att.bodyId.index < softOwnerCount
-                                && softOwnersRef[att.bodyId.index].entity == targetEnt
-                                && softOwnersRef[att.bodyId.index].generation == att.bodyId.generation
-                                && physicsWorld.isValidBody(att.bodyId)
-                            )
+                            if(att.bodyId.valid() && att.bodyId.index < softOwnerCount && softOwnersRef[att.bodyId.index].entity == targetEnt && softOwnersRef[att.bodyId.index].generation == att.bodyId.generation && physicsWorld.isValidBody(att.bodyId))
                                 continue;
                             BodyId resolvedBody;
                             const auto rIt = softRecordsRef.find(targetEnt);
@@ -1362,18 +1356,10 @@ b8 StepEcsPhysicsSubsystemBridges(
                         continue;
                     mut SoftBodyComponent sbA = sbAOpt.value();
                     mut SoftBodyComponent sbB = sbBOpt.value();
-                    const MaterialCombineMode fricMode = ResolveMaterialCombineMode(
-                        entryA.frictionCombineMode,
-                        entryB.frictionCombineMode,
-                        MaterialCombineMode::GeometricMean
-                    );
+                    const MaterialCombineMode fricMode = ResolveMaterialCombineMode(entryA.frictionCombineMode, entryB.frictionCombineMode, MaterialCombineMode::GeometricMean);
                     const f32 combFric = Clamp(CombineMaterialWithMode(Max(entryA.friction, 0.0f), Max(entryB.friction, 0.0f), fricMode), 0.0f, 1.0f);
                     const f32 combStiff = Clamp(0.5f * (entryA.selfCollisionStiffness + entryB.selfCollisionStiffness), 0.1f, 1.0f);
-                    if(
-                        entryA.steppedOnGpu
-                        && entryB.steppedOnGpu
-                        && gpuDispatcher.collideSoftBodiesGpu(entryA.entity.id, entryB.entity.id, combFric, combStiff, sbA.softBody, sbB.softBody)
-                    ){
+                    if(entryA.steppedOnGpu && entryB.steppedOnGpu && gpuDispatcher.collideSoftBodiesGpu(entryA.entity.id, entryB.entity.id, combFric, combStiff, sbA.softBody, sbB.softBody)){
                         entryA.isSleeping = sbA.softBody.isSleeping;
                         entryB.isSleeping = sbB.softBody.isSleeping;
                         continue;
@@ -1440,13 +1426,7 @@ b8 StepEcsPhysicsSubsystemBridges(
                     ev.fluidIndex = scratch.envFluidEntitiesScratch[fi].id;
                 scratch.ecsFluidSplashScratch.push_back(ev);
             }
-            EmitEcsFluidSplashBatch(
-                Span<FluidSplashEvent>(scratch.ecsFluidSplashScratch.data(), scratch.ecsFluidSplashScratch.size()),
-                scratch.activeFluidEntitiesById,
-                bodyIndexToEntity,
-                scratch.frameFluidSplashEvents,
-                scratch.frameFluidVolumeEvents
-            );
+            EmitEcsFluidSplashBatch(Span<FluidSplashEvent>(scratch.ecsFluidSplashScratch.data(), scratch.ecsFluidSplashScratch.size()), scratch.activeFluidEntitiesById, bodyIndexToEntity, scratch.frameFluidSplashEvents, scratch.frameFluidVolumeEvents);
             scratch.ecsFluidSplashScratch.clear();
             envScratch.stepSplashEvents.clear();
         }
@@ -1470,11 +1450,8 @@ b8 StepEcsPhysicsSubsystemBridges(
                 const auto trackedIt = activeFractures.find(entity);
                 const Name wantFracAsset = fc.fractureAsset.name();
                 const b8 assetChanged = (trackedIt != activeFractures.end() && trackedIt.value().syncedFractureAsset != wantFracAsset);
-                const b8 layerChanged = (collisionLayerMatrixChanged && fc.collisionLayer != s_NameNone)
-                    || (trackedIt != activeFractures.end() && trackedIt.value().syncedCollisionLayer != fc.collisionLayer);
-                const b8 anyClusterLive = physicsWorld.isValidBody(fc.cluster.rootBodyId)
-                    || !fc.cluster.detachedBodies.empty()
-                    || !fc.cluster.anchoredBodies.empty();
+                const b8 layerChanged = (collisionLayerMatrixChanged && fc.collisionLayer != s_NameNone) || (trackedIt != activeFractures.end() && trackedIt.value().syncedCollisionLayer != fc.collisionLayer);
+                const b8 anyClusterLive = physicsWorld.isValidBody(fc.cluster.rootBodyId) || !fc.cluster.detachedBodies.empty() || !fc.cluster.anchoredBodies.empty();
                 SurfaceMaterial effMat = fc.material;
                 if(fc.materialAsset.valid())
                     TryResolveEcsPhysicsMaterialAsset(fc.materialAsset, fracAssetManagerRef, assetCache, effMat);
@@ -1571,10 +1548,7 @@ b8 StepEcsPhysicsSubsystemBridges(
                                 for(usize vi = 0u; vi < fc.customHull.vertices.size(); ++vi)
                                     scaledHullVerts[vi] = f32x4(VectorSetW(VectorSingle(fc.customHull.vertices[vi]) * absScale, 0.0f));
                                 const f32 maxS = Vector3MaxComponent(absScale).x;
-                                const Expected<HullShape> scaledHullRes = BuildConvexHull(
-                                    Span<f32x4>(scaledHullVerts.data(), scaledHullVerts.size()),
-                                    Max(Max(fc.customHull.radius(), fc.convexRadius) * maxS, 0.0f)
-                                );
+                                const Expected<HullShape> scaledHullRes = BuildConvexHull(Span<f32x4>(scaledHullVerts.data(), scaledHullVerts.size()), Max(Max(fc.customHull.radius(), fc.convexRadius) * maxS, 0.0f));
                                 if(scaledHullRes.has_value())
                                     srcHull = scaledHullRes.value();
                                 else
@@ -1584,12 +1558,7 @@ b8 StepEcsPhysicsSubsystemBridges(
                         }
                         else{
                             const VectorSingle ext = Max(VectorSingle(fc.boxHalfExtents, 0.0f) * absScale, VectorSingle(1.0e-3f));
-                            const Expected<HullShape> boxHullRes = MakeBoxHull(
-                                ext.x,
-                                ext.y,
-                                ext.z,
-                                Max(0.0f, fc.convexRadius)
-                            );
+                            const Expected<HullShape> boxHullRes = MakeBoxHull(ext.x, ext.y, ext.z, Max(0.0f, fc.convexRadius));
                             if(boxHullRes.has_value()){
                                 srcHull = boxHullRes.value();
                                 hasHull = true;

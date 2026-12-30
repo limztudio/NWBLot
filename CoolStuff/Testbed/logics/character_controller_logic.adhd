@@ -20,12 +20,7 @@ class CharacterControllerLogic : ILogic{
     private b8 m_jumpPressed = false;
     private b8 m_controlActive = false;
 
-    public void setControlInput(
-        const VectorSingle moveAxes,
-        const b8 jumpPressed,
-        const VectorSingle camForward,
-        const VectorSingle camRight
-    ){
+    public void setControlInput(const VectorSingle moveAxes, const b8 jumpPressed, const VectorSingle camForward, const VectorSingle camRight){
         this.m_moveAxes = f32x4(moveAxes, 0.0f);
         this.m_camForward = f32x4(camForward, 0.0f);
         this.m_camRight = f32x4(camRight, 0.0f);
@@ -47,16 +42,7 @@ class CharacterControllerLogic : ILogic{
         if(!IsTestbedControlTarget(world, entityId, TestbedControlMode::Character))
             return;
         mut CharacterControllerComponent cc = world.getComponent<CharacterControllerComponent>(entityId);
-        ApplyTestbedCharacterInput(
-            cc,
-            VectorSingle(this.m_moveAxes),
-            this.m_jumpPressed,
-            VectorSingle(this.m_camForward),
-            VectorSingle(this.m_camRight),
-            this.moveSpeed,
-            this.jumpSpeed,
-            this.groundedSnapVelocity
-        );
+        ApplyTestbedCharacterInput(cc, VectorSingle(this.m_moveAxes), this.m_jumpPressed, VectorSingle(this.m_camForward), VectorSingle(this.m_camRight), this.moveSpeed, this.jumpSpeed, this.groundedSnapVelocity);
     }
 }
 

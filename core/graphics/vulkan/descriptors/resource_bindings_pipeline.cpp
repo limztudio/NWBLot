@@ -167,11 +167,7 @@ b8 Device::appendPipelineShaderStage(
         const b8 isPow2 = (reqWaveSize & (reqWaveSize - 1u)) == 0u;
         const u32 minSize = m_context.subgroupSizeControlProperties.minSubgroupSize;
         const u32 maxSize = m_context.subgroupSizeControlProperties.maxSubgroupSize;
-        if(!m_context.subgroupSizeControlFeatureEnabled
-            || !isPow2
-            || reqWaveSize < minSize
-            || reqWaveSize > maxSize
-            || (m_context.subgroupSizeControlProperties.requiredSubgroupSizeStages & static_cast<VkShaderStageFlags>(stage)) == 0u){
+        if(!m_context.subgroupSizeControlFeatureEnabled || !isPow2 || reqWaveSize < minSize || reqWaveSize > maxSize || (m_context.subgroupSizeControlProperties.requiredSubgroupSizeStages & static_cast<VkShaderStageFlags>(stage)) == 0u){
             NWB_LOGGER_ERROR(
                 FOUNDATION_TEXT("Vulkan: Failed to create {}: shader '{}' requests unsupported requiredWaveSize={} (controlEnabled={}, range=[{}, {}], stageMask={:#x}).")
                 , operationName
@@ -184,9 +180,7 @@ b8 Device::appendPipelineShaderStage(
             );
             return false;
         }
-        auto subgroupInfo = VulkanDetail::MakeVkStruct<VkPipelineShaderStageRequiredSubgroupSizeCreateInfo>(
-            VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_REQUIRED_SUBGROUP_SIZE_CREATE_INFO
-        );
+        auto subgroupInfo = VulkanDetail::MakeVkStruct<VkPipelineShaderStageRequiredSubgroupSizeCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_REQUIRED_SUBGROUP_SIZE_CREATE_INFO);
         subgroupInfo.requiredSubgroupSize = reqWaveSize;
         subgroupSizeInfos.push_back(subgroupInfo);
         stageInfo.pNext = &subgroupSizeInfos.back();

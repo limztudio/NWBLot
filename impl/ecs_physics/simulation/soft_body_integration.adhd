@@ -181,13 +181,7 @@ void SoftBody::prepareCandShapeCacheForAabb(const Aabb3D sbAabb, const SurfaceMa
         shape.worldTransformValues(VectorSingle(bodyXf.position), VectorSingle(bodyXf.rotation), wPos, wRot);
         entry.worldXf = Transform3D(wPos, wRot);
         entry.shapeWorldRot = f32x4(wRot);
-        entry.hasSubShapeMaterials =
-            (shape.type == ShapeType::Mesh)
-            || (shape.type == ShapeType::Heightfield)
-            || (shape.type == ShapeType::Chain)
-            || (shape.type == ShapeType::Compound)
-            || (shape.type == ShapeType::Scaled)
-        ;
+        entry.hasSubShapeMaterials = (shape.type == ShapeType::Mesh) || (shape.type == ShapeType::Heightfield) || (shape.type == ShapeType::Chain) || (shape.type == ShapeType::Compound) || (shape.type == ShapeType::Scaled);
         ResolveSoftBodyContactMaterial(world, sId, softMaterial, shape.material, wRot, entry.defaultContactMat);
         entry.bodyCenter = f32x4(bSim.center(), 0.0f);
         entry.bodyLinVel = bState.linearVelocity;
@@ -257,10 +251,7 @@ void SoftBody::ensureCandShapeCacheForSubstep(const SurfaceMaterial softMaterial
     const Aabb3D curAabb = this.computeWorldAabb();
     const VectorSingle curMin = VectorSingle(curAabb.lowerBound);
     const VectorSingle curMax = VectorSingle(curAabb.upperBound);
-    if(
-        this.m_cachedStepQueryValid
-        && AabbContainsValues(VectorSingle(this.m_cachedStepQueryAabb.lowerBound), VectorSingle(this.m_cachedStepQueryAabb.upperBound), curMin, curMax)
-    ){
+    if(this.m_cachedStepQueryValid && AabbContainsValues(VectorSingle(this.m_cachedStepQueryAabb.lowerBound), VectorSingle(this.m_cachedStepQueryAabb.upperBound), curMin, curMax)){
         this.refreshCandShapeVelocities(world);
         return;
     }
@@ -453,10 +444,7 @@ b8 SoftBody::checkAndResetWakeOrSleepWithAabb(const PhysicsWorld world, const Op
                 if(bd.type == BodyType::Static || bd.setIndex != s_AwakeSetIndex)
                     continue;
                 const BodyState bSt = world.m_solverSets[bd.setIndex].states[bd.localIndex];
-                if(
-                    LengthSq(VectorSingle(bSt.linearVelocity).xyz) > 1.0e-6f
-                    || LengthSq(VectorSingle(bSt.angularVelocity).xyz) > 1.0e-6f
-                ){
+                if(LengthSq(VectorSingle(bSt.linearVelocity).xyz) > 1.0e-6f || LengthSq(VectorSingle(bSt.angularVelocity).xyz) > 1.0e-6f){
                     this.wake();
                     return false;
                 }
@@ -615,16 +603,7 @@ void SoftBody::prepareStepSubstepParams(
     outPSphere.centerRadius = f32x4(0.0f, 0.0f, 0.0f, this.particleRadius);
 }
 
-void SoftBody::collideParticlesSerial(
-    const usize pCount,
-    const SurfaceMaterial softMaterial,
-    const f32 hStep,
-    const f32 invDtCol,
-    const ShapeProxyView pView,
-    const SphereShape pSphere,
-    const VectorSingle identRot,
-    mut PhysicsWorld world
-){
+void SoftBody::collideParticlesSerial(const usize pCount, const SurfaceMaterial softMaterial, const f32 hStep, const f32 invDtCol, const ShapeProxyView pView, const SphereShape pSphere, const VectorSingle identRot, mut PhysicsWorld world){
     CollideSoftBodyParticlesRange(
         world,
         this.m_scratchCandCache,

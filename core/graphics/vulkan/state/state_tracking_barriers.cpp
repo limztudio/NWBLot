@@ -124,12 +124,7 @@ void AppendTextureStateBarriersBefore(
 namespace __hidden_state_tracking_barriers{
 
 [[nodiscard]] constexpr b8 HasTextureWriteState(const ResourceStates::Mask states)noexcept{
-    constexpr ResourceStates::Mask s_TextureWriteStates = ResourceStates::RenderTarget
-        | ResourceStates::DepthWrite
-        | ResourceStates::UnorderedAccess
-        | ResourceStates::CopyDest
-        | ResourceStates::ResolveDest
-    ;
+    constexpr ResourceStates::Mask s_TextureWriteStates = ResourceStates::RenderTarget | ResourceStates::DepthWrite | ResourceStates::UnorderedAccess | ResourceStates::CopyDest | ResourceStates::ResolveDest;
     return (states & s_TextureWriteStates) != ResourceStates::Unknown;
 }
 
@@ -164,14 +159,7 @@ struct MergedTextureUse{
     b8 updateState = false;
 };
 
-void InsertMergedBufferUse(
-    Vector<MergedBufferUse, Alloc::ScratchArena>& bufferUses,
-    Alloc::ScratchArena& scratchArena,
-    Buffer* const targetBuffer,
-    const BufferRange incomingRange,
-    const ResourceStates::Mask incomingTargetState,
-    const b8 incomingIsWrite
-){
+void InsertMergedBufferUse(Vector<MergedBufferUse, Alloc::ScratchArena>& bufferUses, Alloc::ScratchArena& scratchArena, Buffer* const targetBuffer, const BufferRange incomingRange, const ResourceStates::Mask incomingTargetState, const b8 incomingIsWrite){
     if(!targetBuffer || !incomingRange.hasExtent())
         return;
 
@@ -222,12 +210,7 @@ void InsertMergedBufferUse(
                 segWrite = segWrite || u.isWrite;
                 segReadStates |= u.readStates;
             }
-            if(
-                hasPendingEmit
-                && pendingEmit.range.end() == segBegin
-                && pendingEmit.isWrite == segWrite
-                && pendingEmit.readStates == segReadStates
-            ){
+            if(hasPendingEmit && pendingEmit.range.end() == segBegin && pendingEmit.isWrite == segWrite && pendingEmit.readStates == segReadStates){
                 pendingEmit.range.byteSize += (segEnd - segBegin);
                 return;
             }
@@ -241,7 +224,8 @@ void InsertMergedBufferUse(
                 false
             };
             hasPendingEmit = true;
-        }))
+        }
+    ))
         return;
     if(hasPendingEmit)
         bufferUses.push_back(pendingEmit);
@@ -303,25 +287,17 @@ void InsertMergedTextureUse(
                 cellWrite = cellWrite || u.isWrite;
                 cellReadStates |= u.readStates;
             }
-            const MipLevel numMips = (m1 == Limit<u64>::s_Max)
-                ? TextureSubresourceSet::s_AllMipLevels
-                : static_cast<MipLevel>(Min<u64>(m1 - m0, static_cast<u64>(Limit<u32>::s_Max - 1u)));
-            const ArraySlice numSlices = (s1 == Limit<u64>::s_Max)
-                ? TextureSubresourceSet::s_AllArraySlices
-                : static_cast<ArraySlice>(Min<u64>(s1 - s0, static_cast<u64>(Limit<u32>::s_Max - 1u)));
+            const MipLevel numMips = (m1 == Limit<u64>::s_Max) ? TextureSubresourceSet::s_AllMipLevels : static_cast<MipLevel>(Min<u64>(m1 - m0, static_cast<u64>(Limit<u32>::s_Max - 1u)));
+            const ArraySlice numSlices = (s1 == Limit<u64>::s_Max) ? TextureSubresourceSet::s_AllArraySlices : static_cast<ArraySlice>(Min<u64>(s1 - s0, static_cast<u64>(Limit<u32>::s_Max - 1u)));
             textureUses.push_back(MergedTextureUse{
                 texture,
-                TextureSubresourceSet(
-                    static_cast<MipLevel>(m0),
-                    numMips,
-                    static_cast<ArraySlice>(s0),
-                    numSlices
-                ),
+                TextureSubresourceSet(static_cast<MipLevel>(m0), numMips, static_cast<ArraySlice>(s0), numSlices),
                 cellReadStates,
                 cellWrite,
                 false
             });
-        }))
+        }
+    ))
         return;
 }
 
@@ -378,7 +354,18 @@ void CommandList::setTextureState(Texture* textureResource, TextureSubresourceSe
         retainResource(&texture);
         ResourceStates::Mask subresourceOldState = ResourceStates::Unknown;
         b8 subresourceOldComputeOnly = false;
-        if(!m_stateTracker.tryTransitionSingleSubresourceTransientTexture(resolvedSubresources.baseMipLevel, resolvedSubresources.baseArraySlice, stateBits, false, uavBarrierEnabled, forceMemoryDependency, dstComputeOnly, texture, subresourceOldState, subresourceOldComputeOnly))
+        if(!m_stateTracker.tryTransitionSingleSubresourceTransientTexture(
+            resolvedSubresources.baseMipLevel,
+            resolvedSubresources.baseArraySlice,
+            stateBits,
+            false,
+            uavBarrierEnabled,
+            forceMemoryDependency,
+            dstComputeOnly,
+            texture,
+            subresourceOldState,
+            subresourceOldComputeOnly
+        ))
             return;
 
         VkImageMemoryBarrier2 barrier = VulkanStateTrackingDetail::BuildTextureStateBarrier(texture.m_image, texture.m_aspectMask, resolvedSubresources, subresourceOldState, stateBits, rayTracingStageAvailable, subresourceOldComputeOnly, dstComputeOnly);
@@ -417,7 +404,20 @@ void CommandList::setTextureState(Texture* textureResource, TextureSubresourceSe
                 firstBarrierIndex = m_pendingImageBarriers.size();
                 ::ContainerDetail::ReserveAdditionalCapacity(m_pendingImageBarriers, subresourceCount);
                 if(VulkanStateTrackingDetail::NeedsResourceStateBarrier(oldState, stateBits, uavBarrierEnabled, forceMemoryDependency)){
-                    VulkanStateTrackingDetail::AppendTextureStateBarriersBefore(m_pendingImageBarriers, texture.m_image, texture.m_aspectMask, resolvedSubresources, mipEnd, arraySlice, mipLevel, oldState, stateBits, rayTracingStageAvailable, oldComputeOnly, dstComputeOnly);
+                    VulkanStateTrackingDetail::AppendTextureStateBarriersBefore(
+                        m_pendingImageBarriers,
+                        texture.m_image,
+                        texture.m_aspectMask,
+                        resolvedSubresources,
+                        mipEnd,
+                        arraySlice,
+                        mipLevel,
+                        oldState,
+                        stateBits,
+                        rayTracingStageAvailable,
+                        oldComputeOnly,
+                        dstComputeOnly
+                    );
                 }
             }
 
@@ -512,38 +512,20 @@ void CommandList::transitionBindlessResources(const GpuDescriptorHeap& heap, con
         }
         const BufferRange resolvedIndirectRange = indirectRange.resolve(indirectBuffer->m_creationDesc);
         if(resolvedIndirectRange.hasExtent()){
-            __hidden_state_tracking_barriers::InsertMergedBufferUse(
-                bufferUses,
-                scratchArena,
-                indirectBuffer,
-                resolvedIndirectRange,
-                ResourceStates::IndirectArgument,
-                false
-            );
+            __hidden_state_tracking_barriers::InsertMergedBufferUse(bufferUses, scratchArena, indirectBuffer, resolvedIndirectRange, ResourceStates::IndirectArgument, false);
         }
     }
 
     for(const GpuDescriptorHeap::ResolvedBindlessResource& entry : resolved){
         if(entry.kind == GpuDescriptorHeap::ResolvedBindlessResource::Kind::Buffer || entry.kind == GpuDescriptorHeap::ResolvedBindlessResource::Kind::AccelStruct){
-            Buffer* const targetBuffer = entry.kind == GpuDescriptorHeap::ResolvedBindlessResource::Kind::AccelStruct
-                ? (entry.accelStruct ? entry.accelStruct->getBackingBuffer() : nullptr)
-                : entry.buffer.get();
+            Buffer* const targetBuffer = entry.kind == GpuDescriptorHeap::ResolvedBindlessResource::Kind::AccelStruct ? (entry.accelStruct ? entry.accelStruct->getBackingBuffer() : nullptr) : entry.buffer.get();
             if(!targetBuffer)
                 continue;
-            const BufferRange targetRange = entry.kind == GpuDescriptorHeap::ResolvedBindlessResource::Kind::AccelStruct
-                ? BufferRange(0u, targetBuffer->m_creationDesc.byteSize)
-                : entry.bufferRange.resolve(targetBuffer->m_creationDesc);
+            const BufferRange targetRange = entry.kind == GpuDescriptorHeap::ResolvedBindlessResource::Kind::AccelStruct ? BufferRange(0u, targetBuffer->m_creationDesc.byteSize) : entry.bufferRange.resolve(targetBuffer->m_creationDesc);
             if(!targetRange.hasExtent())
                 continue;
 
-            __hidden_state_tracking_barriers::InsertMergedBufferUse(
-                bufferUses,
-                scratchArena,
-                targetBuffer,
-                targetRange,
-                entry.targetState,
-                entry.isWrite
-            );
+            __hidden_state_tracking_barriers::InsertMergedBufferUse(bufferUses, scratchArena, targetBuffer, targetRange, entry.targetState, entry.isWrite);
             if(entry.kind == GpuDescriptorHeap::ResolvedBindlessResource::Kind::AccelStruct && entry.accelStruct)
                 retainResource(entry.accelStruct.get());
             continue;
@@ -552,14 +534,7 @@ void CommandList::transitionBindlessResources(const GpuDescriptorHeap& heap, con
         if(entry.kind == GpuDescriptorHeap::ResolvedBindlessResource::Kind::Texture && entry.texture){
             Texture* const texture = entry.texture.get();
             const TextureSubresourceSet resolvedSubresources = entry.textureSubresources.resolve(texture->m_creationDesc, TextureSubresourceMipResolve::Range);
-            __hidden_state_tracking_barriers::InsertMergedTextureUse(
-                textureUses,
-                scratchArena,
-                texture,
-                resolvedSubresources,
-                entry.targetState,
-                entry.isWrite
-            );
+            __hidden_state_tracking_barriers::InsertMergedTextureUse(textureUses, scratchArena, texture, resolvedSubresources, entry.targetState, entry.isWrite);
         }
     }
 
@@ -598,10 +573,7 @@ void CommandList::transitionBindlessResources(const GpuDescriptorHeap& heap, con
         const auto inspectPiece = [&](const BufferRange piece, const ResourceStates::Mask oldState, const b8 oldDirtyWrite, const b8 oldComputeOnly){
             if(!piece.hasExtent())
                 return;
-            const b8 piecePreserved = !use.isWrite
-                && oldState != ResourceStates::Unknown
-                && !VulkanDetail::HasBufferDeviceWriteState(oldState)
-                && (oldState & targetState) == targetState;
+            const b8 piecePreserved = !use.isWrite && oldState != ResourceStates::Unknown && !VulkanDetail::HasBufferDeviceWriteState(oldState) && (oldState & targetState) == targetState;
             if(piecePreserved){
                 if(!dstComputeOnly && oldComputeOnly)
                     needDirtyUpdate = true;
@@ -690,10 +662,7 @@ void CommandList::transitionBindlessResources(const GpuDescriptorHeap& heap, con
                     uniformOldState = false;
                 }
 
-                const b8 preserved = !use.isWrite
-                    && sub.state != ResourceStates::Unknown
-                    && !__hidden_state_tracking_barriers::HasTextureWriteState(sub.state)
-                    && (sub.state & targetState) == targetState;
+                const b8 preserved = !use.isWrite && sub.state != ResourceStates::Unknown && !__hidden_state_tracking_barriers::HasTextureWriteState(sub.state) && (sub.state & targetState) == targetState;
                 if(preserved){
                     if(!dstComputeOnly && sub.computeOnlyAccess)
                         anyStateChangeNeeded = true;
@@ -715,10 +684,7 @@ void CommandList::transitionBindlessResources(const GpuDescriptorHeap& heap, con
                 for(ArraySlice arraySlice = use.subresources.baseArraySlice; arraySlice < arrayEnd; ++arraySlice){
                     for(MipLevel mipLevel = use.subresources.baseMipLevel; mipLevel < mipEnd; ++mipLevel){
                         const StateTracker::TextureSubresourceState sub = m_stateTracker.getResolvedTransientTextureSubresourceState(texture, arraySlice, mipLevel);
-                        const b8 preserved = !use.isWrite
-                            && sub.state != ResourceStates::Unknown
-                            && !__hidden_state_tracking_barriers::HasTextureWriteState(sub.state)
-                            && (sub.state & targetState) == targetState;
+                        const b8 preserved = !use.isWrite && sub.state != ResourceStates::Unknown && !__hidden_state_tracking_barriers::HasTextureWriteState(sub.state) && (sub.state & targetState) == targetState;
                         if(preserved)
                             continue;
                         if((sub.state != targetState) || (use.isWrite && sub.dirtyWrite && uavBarrierEnabled))

@@ -561,13 +561,7 @@ Token Lexer::readCharLiteral()noexcept{
     return tok;
 }
 
-Expected<void, Token> Lexer::consumeUnicodeEscape(
-    const MChar esc,
-    const u32 startLine,
-    const u32 startColumn,
-    const MStringView invalidHexMsg,
-    const MStringView invalidCodePointMsg
-)noexcept{
+Expected<void, Token> Lexer::consumeUnicodeEscape(const MChar esc, const u32 startLine, const u32 startColumn, const MStringView invalidHexMsg, const MStringView invalidCodePointMsg)noexcept{
     const usize expectedHex = (esc == 'u') ? 4u : 8u;
     u32 codePoint = 0u;
     for(usize h = 0u; h < expectedHex; ++h){

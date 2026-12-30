@@ -144,12 +144,14 @@ class InputCommandIntent{
 
 
 b8 IsValidInputKeyBinding(const InputKeyBinding binding, const b8 validKey, const i32 modifierMask){
-    return validKey
+    return
+        validKey
         && binding.command != InputCommand::None
         && binding.command <= s_InputCommandMax
         && binding.selection <= InputSelectionPolicy::Shift
         && ((binding.modifiers | binding.ignoredModifiers) & ~modifierMask) == 0
-        && (binding.modifiers & binding.ignoredModifiers) == 0;
+        && (binding.modifiers & binding.ignoredModifiers) == 0
+    ;
 }
 
 b8 InputKeyBindingsOverlap(const InputKeyBinding first, const InputKeyBinding second, const i32 modifierMask){
@@ -177,12 +179,19 @@ InputCommandIntent ResolveInputKeyBinding(const Span<InputKeyBinding> bindings, 
 
 b8 IsValidInputKeyCode(const i32 key){
     return
-        key == s_InputKeySpace || key == s_InputKeyApostrophe || (key >= s_InputKeyComma && key <= s_InputKeyNumber9)
-        || key == s_InputKeySemicolon || key == s_InputKeyEqual || (key >= s_InputKeyA && key <= s_InputKeyRightBracket)
-        || key == s_InputKeyGraveAccent || (key >= s_InputKeyWorld1 && key <= s_InputKeyWorld2)
+        key == s_InputKeySpace
+        || key == s_InputKeyApostrophe
+        || (key >= s_InputKeyComma && key <= s_InputKeyNumber9)
+        || key == s_InputKeySemicolon
+        || key == s_InputKeyEqual
+        || (key >= s_InputKeyA && key <= s_InputKeyRightBracket)
+        || key == s_InputKeyGraveAccent
+        || (key >= s_InputKeyWorld1 && key <= s_InputKeyWorld2)
         || (key >= s_InputKeyEscape && key <= s_InputKeyEnd)
-        || (key >= s_InputKeyCapsLock && key <= s_InputKeyPause) || (key >= s_InputKeyF1 && key <= s_InputKeyF25)
-        || (key >= s_InputKeyKeypad0 && key <= s_InputKeyKeypadEqual) || (key >= s_InputKeyLeftShift && key <= s_InputKeyMenu)
+        || (key >= s_InputKeyCapsLock && key <= s_InputKeyPause)
+        || (key >= s_InputKeyF1 && key <= s_InputKeyF25)
+        || (key >= s_InputKeyKeypad0 && key <= s_InputKeyKeypadEqual)
+        || (key >= s_InputKeyLeftShift && key <= s_InputKeyMenu)
     ;
 }
 
@@ -201,15 +210,7 @@ b8 ValidateInputKeyBindingProfile(const Span<InputKeyBinding> bindings, const i3
     return true;
 }
 
-InputKeyBinding MakeInputKeyBinding(
-    const i32 key,
-    const i32 modifiers,
-    const i32 ignoredModifiers,
-    const InputCommand command,
-    const InputSelectionPolicy selection,
-    const b8 edit,
-    const b8 allowText
-){
+InputKeyBinding MakeInputKeyBinding(const i32 key, const i32 modifiers, const i32 ignoredModifiers, const InputCommand command, const InputSelectionPolicy selection, const b8 edit, const b8 allowText){
     InputKeyBinding binding;
     binding.key = key;
     binding.modifiers = modifiers;

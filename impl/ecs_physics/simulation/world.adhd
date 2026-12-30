@@ -8,12 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void InitOverlapQueryFastPath(
-    const ShapeProxyView queryView,
-    mut SphereShape outSphere,
-    mut CapsuleShape outCapsule,
-    mut u8 outQueryKind
-){
+void InitOverlapQueryFastPath(const ShapeProxyView queryView, mut SphereShape outSphere, mut CapsuleShape outCapsule, mut u8 outQueryKind){
     outQueryKind = 0u;
     if(queryView.kind == ProxyKind::PointCloud && queryView.scaleMinMargin.w < 0.0f){
         if(queryView.points.size() == 1u){
@@ -321,14 +316,7 @@ class PhysicsWorld{
     private void refreshBroadPhaseLayersContactsAndBroadphase(const u32 affectedLayerMask);
     private void refreshCustomFilterContactsAndBroadphase();
     private b8 isSurfaceMaterialCustomized(const SurfaceMaterial mat)const;
-    private SurfaceMaterial resolveMaterialForNode(
-        const ShapeType shapeType,
-        const u32 geometryIndex,
-        const u32 featureTriIdx,
-        const u32 subShapeIdx,
-        const SurfaceMaterial fallback,
-        const u32 depth
-    )const;
+    private SurfaceMaterial resolveMaterialForNode(const ShapeType shapeType, const u32 geometryIndex, const u32 featureTriIdx, const u32 subShapeIdx, const SurfaceMaterial fallback, const u32 depth)const;
 
     public SurfaceMaterial resolveShapeContactMaterial(const Shape shape, const u32 featureTriIdx, const u32 subShapeIdx)const{
         return this.resolveMaterialForNode(shape.type, shape.geometryIndex, featureTriIdx, subShapeIdx, shape.material, 0u);
@@ -375,15 +363,7 @@ class PhysicsWorld{
         mut VectorSingle ioFd,
         mut u32 ioFlags
     )const;
-    private void applyCombinedMaterialParams(
-        const Shape shapeA,
-        const VectorSingle rotA,
-        const Shape shapeB,
-        const VectorSingle rotB,
-        const Manifold manifold,
-        mut ContactSolverMaterialParams outMat,
-        mut u32 ioFlags
-    )const;
+    private void applyCombinedMaterialParams(const Shape shapeA, const VectorSingle rotA, const Shape shapeB, const VectorSingle rotB, const Manifold manifold, mut ContactSolverMaterialParams outMat, mut u32 ioFlags)const;
 
     public void applyCombinedContactMaterials(const Shape shapeA, const VectorSingle rotA, const Shape shapeB, const VectorSingle rotB, mut Contact contact)const{
         this.applyCombinedMaterialParams(shapeA, rotA, shapeB, rotB, contact.manifold, contact.material, contact.flags);
@@ -817,13 +797,7 @@ class PhysicsWorld{
     public Expected<ShapeId> createSdfShapeFromGeometry(const BodyId bodyId, const ShapeDef def, const SdfGeometryId id);
     public Expected<ShapeId> createHullShape(const BodyId bodyId, const ShapeDef def, const HullShape hull);
     public Expected<ShapeId> createHullShapeFromGeometry(const BodyId bodyId, const ShapeDef def, const HullGeometryId id);
-    public Expected<Vector<ShapeId>> createCompoundHullShapesFromMesh(
-        const BodyId bodyId,
-        const ShapeDef def,
-        const Span<f32x4> vertices,
-        const Span<u32> indices,
-        const VhacdParams params
-    );
+    public Expected<Vector<ShapeId>> createCompoundHullShapesFromMesh(const BodyId bodyId, const ShapeDef def, const Span<f32x4> vertices, const Span<u32> indices, const VhacdParams params);
     public Expected<ShapeId> createMeshShape(const BodyId bodyId, const ShapeDef def, const MeshShape mesh);
     public Expected<ShapeId> createMeshShapeFromGeometry(const BodyId bodyId, const ShapeDef def, const MeshGeometryId id);
     public Expected<ShapeId> createHeightfieldShape(const BodyId bodyId, const ShapeDef def, const HeightfieldShape hf);
@@ -1792,15 +1766,7 @@ class PhysicsWorld{
         return true;
     }
 
-    private b8 passesQueryShapeFilter(
-        const u32 shapeIdx,
-        const Filter filter,
-        const BodyId ignoreBodyId,
-        const ShapeId ignoreShapeId,
-        const b8 hitSensors,
-        const b8 useCustomFilter,
-        const Optional<ShapeQueryFilterCallback> queryFilter
-    )const;
+    private b8 passesQueryShapeFilter(const u32 shapeIdx, const Filter filter, const BodyId ignoreBodyId, const ShapeId ignoreShapeId, const b8 hitSensors, const b8 useCustomFilter, const Optional<ShapeQueryFilterCallback> queryFilter)const;
     public Optional<TriangleFilterCallback> makeEffectiveTriangleFilter(const u32 subShapeIdx)const;
 
     private b8 passesSubShapeFilterLeaf(const ShapeId shapeId, const u32 subShapeIdx, const u32 leafIdx)const{
@@ -1819,22 +1785,9 @@ class PhysicsWorld{
     }
 
     private b8 unwrapScaledShapeForQuery(const Shape inShape, mut Shape outLeafShape, mut VectorSingle outScale, mut VectorSingle outInvScale)const;
-    private usize computeAdaptiveSweepSubstepCount(
-        const ShapeProxyView view,
-        const VectorSingle trans,
-        const b8 hasRotation,
-        const VectorSingle q0,
-        const VectorSingle q1,
-        const f32 maxFraction
-    )const;
+    private usize computeAdaptiveSweepSubstepCount(const ShapeProxyView view, const VectorSingle trans, const b8 hasRotation, const VectorSingle q0, const VectorSingle q1, const f32 maxFraction)const;
     private b8 isIsotropicSameSignScale(const VectorSingle s)const;
-    private void bakeScaledQueryViewAtRotation(
-        const ShapeProxyView view,
-        const VectorSingle relRot,
-        const VectorSingle invS,
-        mut FixedVector<f32x3u, s_MaxHullVertices> outPts,
-        mut ShapeProxyView outView
-    )const;
+    private void bakeScaledQueryViewAtRotation(const ShapeProxyView view, const VectorSingle relRot, const VectorSingle invS, mut FixedVector<f32x3u, s_MaxHullVertices> outPts, mut ShapeProxyView outView)const;
     private LocalRayHit rayCastChainFilteredInternal(
         const ChainShape chain,
         const VectorSingle xfPos,
@@ -1864,15 +1817,7 @@ class PhysicsWorld{
         mut VectorSingle outBarycentrics
     )const;
     public RayCastHit rayCastShape(const ShapeId shapeId, const RayCastInput input)const;
-    public RayCastHit testRayCastShapeAt(
-        const u32 shapeIdx,
-        const VectorSingle bodyPos,
-        const VectorSingle bodyRot,
-        const VectorSingle origin,
-        const VectorSingle translation,
-        const f32 maxFraction,
-        const b8 cullBackFaces
-    )const;
+    public RayCastHit testRayCastShapeAt(const u32 shapeIdx, const VectorSingle bodyPos, const VectorSingle bodyRot, const VectorSingle origin, const VectorSingle translation, const f32 maxFraction, const b8 cullBackFaces)const;
 
     private b8 isAwakeShapeDuringDirtyTree(const usize treeIdx, const u32 shapeIdx)const{
         if(!this.m_cpuBroadphaseDirty || treeIdx == s_TreeStatic)
@@ -1882,22 +1827,10 @@ class PhysicsWorld{
         return this.m_bodies[this.m_shapes[shapeIdx].bodyId].setIndex == s_AwakeSetIndex;
     }
 
-    private f32 evalRayCastClosestShape(
-        const u32 shapeIdx,
-        const RayCastInput inputRef,
-        const Optional<ShapeQueryFilterCallback> filterRef,
-        const VectorSingle origin,
-        const VectorSingle translation,
-        const f32 maxFraction,
-        mut RayCastHit best
-    )const;
+    private f32 evalRayCastClosestShape(const u32 shapeIdx, const RayCastInput inputRef, const Optional<ShapeQueryFilterCallback> filterRef, const VectorSingle origin, const VectorSingle translation, const f32 maxFraction, mut RayCastHit best)const;
     public RayCastHit rayCastClosestInCandidates(const RayCastInput input, const Span<u32> candidateShapeIds)const;
 
-    private void rayCastTraverseImpl<EvalFn>(
-        const RayCastInput input,
-        const EvalFn evalShape,
-        mut f32 ioMaxFraction
-    )const{
+    private void rayCastTraverseImpl<EvalFn>(const RayCastInput input, const EvalFn evalShape, mut f32 ioMaxFraction)const{
         const VectorSingle origin = VectorSingle(input.origin);
         const VectorSingle translation = VectorSingle(input.translation);
         if(!IsValidPositionVec3(origin) || !IsFinite(translation.xyz))
@@ -1944,11 +1877,7 @@ class PhysicsWorld{
                 u32 shapeIdx = body.headShapeId;
                 while(shapeIdx != s_NullIndex){
                     const Shape shape = this.m_shapes[shapeIdx];
-                    if(
-                        shape.alive()
-                        && ((queryMask == u64.max && queryLayerMask == u32.max) || this.shapeBroadPhaseFilter(shape).matches(queryMask, queryLayerMask))
-                        && (reqNodeFlags == 0u || !shape.isSensor())
-                    ){
+                    if(shape.alive() && ((queryMask == u64.max && queryLayerMask == u32.max) || this.shapeBroadPhaseFilter(shape).matches(queryMask, queryLayerMask)) && (reqNodeFlags == 0u || !shape.isSensor())){
                         f32 tAabb = 0.0f;
                         if(AabbRayCastValues(VectorSingle(shape.aabb.lowerBound), VectorSingle(shape.aabb.upperBound), origin, rayInvDir, rayMask, ioMaxFraction, tAabb)){
                             evalShape(shapeIdx, ioMaxFraction, stopTraversal);
@@ -1974,15 +1903,7 @@ class PhysicsWorld{
         return this.rayCastClosestImpl(input, queryFilter);
     }
 
-    private f32 evalRayCastAnyShape(
-        const u32 shapeIdx,
-        const RayCastInput inputRef,
-        const Optional<ShapeQueryFilterCallback> filterRef,
-        const VectorSingle origin,
-        const VectorSingle translation,
-        const f32 maxFraction,
-        mut b8 anyHit
-    )const;
+    private f32 evalRayCastAnyShape(const u32 shapeIdx, const RayCastInput inputRef, const Optional<ShapeQueryFilterCallback> filterRef, const VectorSingle origin, const VectorSingle translation, const f32 maxFraction, mut b8 anyHit)const;
     private b8 rayCastAnyImpl(const RayCastInput input, const Optional<ShapeQueryFilterCallback> queryFilter)const;
 
     public b8 rayCastAny(const RayCastInput input)const{
@@ -1995,14 +1916,7 @@ class PhysicsWorld{
         return this.rayCastAnyImpl(input, queryFilter);
     }
 
-    private void evalRayCastAllShape(
-        const u32 shapeIdx,
-        const RayCastInput inputRef,
-        const Optional<ShapeQueryFilterCallback> filterRef,
-        const VectorSingle origin,
-        const VectorSingle translation,
-        mut Vector<RayCastHit> outHits
-    )const{
+    private void evalRayCastAllShape(const u32 shapeIdx, const RayCastInput inputRef, const Optional<ShapeQueryFilterCallback> filterRef, const VectorSingle origin, const VectorSingle translation, mut Vector<RayCastHit> outHits)const{
         if(!this.passesQueryShapeFilter(shapeIdx, inputRef.filter, inputRef.ignoreBodyId, inputRef.ignoreShapeId, inputRef.hitSensors, inputRef.useCustomFilter, filterRef))
             return;
 
@@ -2013,7 +1927,23 @@ class PhysicsWorld{
         u32 subIdx = s_NullIndex;
         u32 segIdx = s_NullIndex;
         VectorSingle bary(0.0f);
-        const LocalRayHit localHit = this.rayCastShapeInternal(shape, this.makeShapeId(shapeIdx), VectorSingle(xf.position), VectorSingle(xf.rotation), origin, translation, 1.0f, inputRef.cullBackFaces, inputRef.filter, true, s_NullIndex, triIdx, subIdx, segIdx, bary);
+        const LocalRayHit localHit = this.rayCastShapeInternal(
+            shape,
+            this.makeShapeId(shapeIdx),
+            VectorSingle(xf.position),
+            VectorSingle(xf.rotation),
+            origin,
+            translation,
+            1.0f,
+            inputRef.cullBackFaces,
+            inputRef.filter,
+            true,
+            s_NullIndex,
+            triIdx,
+            subIdx,
+            segIdx,
+            bary
+        );
         if(localHit.hit()){
             RayCastHit hit;
             hit.hit = true;
@@ -2044,9 +1974,7 @@ class PhysicsWorld{
             },
             maxFrac
         );
-        SortSequence<RayCastHit>(outHits, lambda[](const RayCastHit lhs, const RayCastHit rhs) -> b8{
-            return lhs.fraction < rhs.fraction;
-        });
+        SortSequence<RayCastHit>(outHits, lambda[](const RayCastHit lhs, const RayCastHit rhs) -> b8{ return lhs.fraction < rhs.fraction; });
     }
 
     public void rayCastAll(const RayCastInput input, mut Vector<RayCastHit> outHits)const{
@@ -2061,14 +1989,7 @@ class PhysicsWorld{
 
     private void executeCastBatch<THit, CastFn>(const usize count, const CastFn castAt, mut Vector<THit> outHits)const{
         outHits.resize(count);
-        if(
-            count >= 128u
-            && this.m_enableParallelCpu
-            && !this.m_customFilterCallback.has_value()
-            && !this.m_triangleFilterCallback.has_value()
-            && !this.m_subShapeFilterCallback.has_value()
-            && SharedCpuTaskScheduler().isParallelEnabled()
-        ){
+        if(count >= 128u && this.m_enableParallelCpu && !this.m_customFilterCallback.has_value() && !this.m_triangleFilterCallback.has_value() && !this.m_subShapeFilterCallback.has_value() && SharedCpuTaskScheduler().isParallelEnabled()){
             mut Span<THit> hits(outHits);
             const usize grain = ComputePhysicsGrain(count, 16u);
             parallel_for(usize i = 0u; i < count; i += grain){
@@ -2081,9 +2002,7 @@ class PhysicsWorld{
     }
 
     public void rayCastBatch(const Span<RayCastInput> inputs, mut Vector<RayCastHit> outHits)const{
-        this.executeCastBatch(inputs.size(), lambda[const this, const inputs](const usize i) -> RayCastHit{
-            return this.rayCastClosest(inputs[i]);
-        }, outHits);
+        this.executeCastBatch(inputs.size(), lambda[const this, const inputs](const usize i) -> RayCastHit{ return this.rayCastClosest(inputs[i]); }, outHits);
     }
 
     private f32 evalRayCastCollectShape(
@@ -2248,24 +2167,8 @@ class PhysicsWorld{
         return this.validateShapeQueryProxyView(MakeShapeProxyView(queryProxy));
     }
 
-    private void computeQuerySweepViewAabbValues(
-        const ShapeProxyView queryView,
-        const ShapeCastInput input,
-        mut VectorSingle outOriginPos,
-        mut VectorSingle outOriginRot,
-        mut VectorSingle outEndRot,
-        mut VectorSingle outMin,
-        mut VectorSingle outMax
-    )const;
-    private void computeQuerySweepAabbValues(
-        const ShapeProxy queryProxy,
-        const ShapeCastInput input,
-        mut VectorSingle outOriginPos,
-        mut VectorSingle outOriginRot,
-        mut VectorSingle outEndRot,
-        mut VectorSingle outMin,
-        mut VectorSingle outMax
-    )const;
+    private void computeQuerySweepViewAabbValues(const ShapeProxyView queryView, const ShapeCastInput input, mut VectorSingle outOriginPos, mut VectorSingle outOriginRot, mut VectorSingle outEndRot, mut VectorSingle outMin, mut VectorSingle outMax)const;
+    private void computeQuerySweepAabbValues(const ShapeProxy queryProxy, const ShapeCastInput input, mut VectorSingle outOriginPos, mut VectorSingle outOriginRot, mut VectorSingle outEndRot, mut VectorSingle outMin, mut VectorSingle outMax)const;
     private LocalRayHit shapeCastChainFilteredInternal(
         const ChainShape ch,
         const VectorSingle effPos,
@@ -2301,15 +2204,7 @@ class PhysicsWorld{
         mut u32 outSegIdx,
         mut VectorSingle outBary
     )const;
-    public ShapeCastHit testSphereCastShapeAt(
-        const u32 shapeIdx,
-        const VectorSingle bodyPos,
-        const VectorSingle bodyRot,
-        const VectorSingle origin,
-        const f32 radius,
-        const VectorSingle translation,
-        const f32 maxFraction
-    )const;
+    public ShapeCastHit testSphereCastShapeAt(const u32 shapeIdx, const VectorSingle bodyPos, const VectorSingle bodyRot, const VectorSingle origin, const f32 radius, const VectorSingle translation, const f32 maxFraction)const;
     public ShapeCastHit testShapeCastShapeAt(
         const u32 shapeIdx,
         const VectorSingle bodyPos,
@@ -2322,14 +2217,7 @@ class PhysicsWorld{
         const VectorSingle endRot,
         const f32 maxFraction
     )const;
-    public Manifold testOverlapShapeAt(
-        const u32 shapeIdx,
-        const VectorSingle bodyPos,
-        const VectorSingle bodyRot,
-        const ShapeProxyView queryView,
-        const VectorSingle queryPos,
-        const VectorSingle queryRot
-    )const;
+    public Manifold testOverlapShapeAt(const u32 shapeIdx, const VectorSingle bodyPos, const VectorSingle bodyRot, const ShapeProxyView queryView, const VectorSingle queryPos, const VectorSingle queryRot)const;
 
     public void queryAwakeShapesAabb<Callback>(const VectorSingle queryMin, const VectorSingle queryMax, const u64 queryMask, const u32 queryLayerMask, const u8 reqNodeFlags, const Callback callback)const{
         if(!this.m_cpuBroadphaseDirty || s_AwakeSetIndex >= this.m_solverSets.size())
@@ -2368,15 +2256,7 @@ class PhysicsWorld{
         mut ShapeCastHit best
     )const;
 
-    public void gatherCandidateShapesAabb(
-        const VectorSingle queryMin,
-        const VectorSingle queryMax,
-        const Filter filter,
-        const b8 hitSensors,
-        const BodyId ignoreBodyId,
-        const ShapeId ignoreShapeId,
-        mut Vector<u32> outShapeIds
-    )const{
+    public void gatherCandidateShapesAabb(const VectorSingle queryMin, const VectorSingle queryMax, const Filter filter, const b8 hitSensors, const BodyId ignoreBodyId, const ShapeId ignoreShapeId, mut Vector<u32> outShapeIds)const{
         outShapeIds.clear();
         const u64 queryMask = this.broadPhaseQueryMask(filter);
         const u32 queryLayerMask = this.broadPhaseQueryLayerMask(filter);
@@ -2414,24 +2294,10 @@ class PhysicsWorld{
             });
     }
 
-    public ShapeCastHit shapeCastClosestInCandidates(
-        const ShapeProxyView queryView,
-        const ShapeCastInput input,
-        const Span<u32> candidateShapeIds,
-        const Span<u32> excludedShapeIndices
-    )const;
-    private ShapeCastHit shapeCastClosestImplWithMaxFraction(
-        const ShapeProxyView queryView,
-        const ShapeCastInput input,
-        const f32 maxFraction,
-        const Optional<ShapeQueryFilterCallback> queryFilter
-    )const;
+    public ShapeCastHit shapeCastClosestInCandidates(const ShapeProxyView queryView, const ShapeCastInput input, const Span<u32> candidateShapeIds, const Span<u32> excludedShapeIndices)const;
+    private ShapeCastHit shapeCastClosestImplWithMaxFraction(const ShapeProxyView queryView, const ShapeCastInput input, const f32 maxFraction, const Optional<ShapeQueryFilterCallback> queryFilter)const;
 
-    private ShapeCastHit shapeCastClosestImpl(
-        const ShapeProxyView queryView,
-        const ShapeCastInput input,
-        const Optional<ShapeQueryFilterCallback> queryFilter
-    )const{
+    private ShapeCastHit shapeCastClosestImpl(const ShapeProxyView queryView, const ShapeCastInput input, const Optional<ShapeQueryFilterCallback> queryFilter)const{
         return this.shapeCastClosestImplWithMaxFraction(queryView, input, 1.0f, queryFilter);
     }
 
@@ -2466,11 +2332,7 @@ class PhysicsWorld{
         const VectorSingle trans,
         mut b8 anyHit
     )const;
-    private b8 shapeCastAnyImpl(
-        const ShapeProxy queryProxy,
-        const ShapeCastInput input,
-        const Optional<ShapeQueryFilterCallback> queryFilter
-    )const;
+    private b8 shapeCastAnyImpl(const ShapeProxy queryProxy, const ShapeCastInput input, const Optional<ShapeQueryFilterCallback> queryFilter)const;
 
     public b8 shapeCastAny(const ShapeProxy queryProxy, const ShapeCastInput input)const{
         const Optional<ShapeQueryFilterCallback> emptyFilter = Optional<ShapeQueryFilterCallback>();
@@ -2482,12 +2344,7 @@ class PhysicsWorld{
         return this.shapeCastAnyImpl(queryProxy, input, queryFilter);
     }
 
-    private void shapeCastAllViewImpl(
-        const ShapeProxyView queryView,
-        const ShapeCastInput input,
-        const Optional<ShapeQueryFilterCallback> queryFilter,
-        mut Vector<ShapeCastHit> outHits
-    )const{
+    private void shapeCastAllViewImpl(const ShapeProxyView queryView, const ShapeCastInput input, const Optional<ShapeQueryFilterCallback> queryFilter, mut Vector<ShapeCastHit> outHits)const{
         outHits.clear();
         f32 maxFraction = 1.0f;
         this.shapeCastCollectViewImpl(
@@ -2500,17 +2357,10 @@ class PhysicsWorld{
             },
             maxFraction
         );
-        SortSequence<ShapeCastHit>(outHits, lambda[](const ShapeCastHit lhs, const ShapeCastHit rhs) -> b8{
-            return lhs.fraction < rhs.fraction;
-        });
+        SortSequence<ShapeCastHit>(outHits, lambda[](const ShapeCastHit lhs, const ShapeCastHit rhs) -> b8{ return lhs.fraction < rhs.fraction; });
     }
 
-    private void shapeCastAllImpl(
-        const ShapeProxy queryProxy,
-        const ShapeCastInput input,
-        const Optional<ShapeQueryFilterCallback> queryFilter,
-        mut Vector<ShapeCastHit> outHits
-    )const{
+    private void shapeCastAllImpl(const ShapeProxy queryProxy, const ShapeCastInput input, const Optional<ShapeQueryFilterCallback> queryFilter, mut Vector<ShapeCastHit> outHits)const{
         this.shapeCastAllViewImpl(MakeShapeProxyView(queryProxy), input, queryFilter, outHits);
     }
 
@@ -2525,9 +2375,7 @@ class PhysicsWorld{
     }
 
     public void shapeCastBatch(const Span<ShapeProxy> queryProxies, const Span<ShapeCastInput> inputs, mut Vector<ShapeCastHit> outHits)const{
-        this.executeCastBatch(Min(queryProxies.size(), inputs.size()), lambda[const this, const queryProxies, const inputs](const usize i) -> ShapeCastHit{
-            return this.shapeCastClosest(queryProxies[i], inputs[i]);
-        }, outHits);
+        this.executeCastBatch(Min(queryProxies.size(), inputs.size()), lambda[const this, const queryProxies, const inputs](const usize i) -> ShapeCastHit{ return this.shapeCastClosest(queryProxies[i], inputs[i]); }, outHits);
     }
 
     private b8 evalShapeCastCollectCandidate(
@@ -2543,19 +2391,8 @@ class PhysicsWorld{
         mut f32 curMaxFrac,
         mut b8 stopped
     )const;
-    private void shapeCastCollectViewImpl(
-        const ShapeProxyView queryView,
-        const ShapeCastInput input,
-        const Optional<ShapeQueryFilterCallback> queryFilter,
-        const ShapeCastCollectorCallback collector,
-        mut f32 curMaxFrac
-    )const;
-    private void shapeCastCollectImpl(
-        const ShapeProxy queryProxy,
-        const ShapeCastInput input,
-        const Optional<ShapeQueryFilterCallback> queryFilter,
-        const ShapeCastCollectorCallback collector
-    )const;
+    private void shapeCastCollectViewImpl(const ShapeProxyView queryView, const ShapeCastInput input, const Optional<ShapeQueryFilterCallback> queryFilter, const ShapeCastCollectorCallback collector, mut f32 curMaxFrac)const;
+    private void shapeCastCollectImpl(const ShapeProxy queryProxy, const ShapeCastInput input, const Optional<ShapeQueryFilterCallback> queryFilter, const ShapeCastCollectorCallback collector)const;
 
     public void shapeCastCollect(const ShapeProxy queryProxy, const ShapeCastInput input, const ShapeCastCollectorCallback collector)const{
         const Optional<ShapeQueryFilterCallback> emptyFilter = Optional<ShapeQueryFilterCallback>();
@@ -2567,14 +2404,7 @@ class PhysicsWorld{
         this.shapeCastCollectImpl(queryProxy, input, queryFilter, collector);
     }
 
-    public b8 collectConvexQueryLeavesRecursive(
-        const Shape shape,
-        const Transform3D relXf,
-        const VectorSingle relScale,
-        const u32 depth,
-        mut Vector<ShapeProxy> outProxies,
-        mut Vector<Transform3D> outTransforms
-    )const{
+    public b8 collectConvexQueryLeavesRecursive(const Shape shape, const Transform3D relXf, const VectorSingle relScale, const u32 depth, mut Vector<ShapeProxy> outProxies, mut Vector<Transform3D> outTransforms)const{
         if(depth >= 8u)
             return false;
         if(IsConvexTypeForProxy(shape.type)){
@@ -2648,12 +2478,7 @@ class PhysicsWorld{
         return false;
     }
 
-    public ShapeCastInput makeSubShapeCastInput(
-        const ShapeCastInput baseInput,
-        const Transform3D relXf,
-        mut FixedVector<f32x3u, s_MaxHullVertices> shiftedPoints,
-        mut ShapeProxyView view
-    )const;
+    public ShapeCastInput makeSubShapeCastInput(const ShapeCastInput baseInput, const Transform3D relXf, mut FixedVector<f32x3u, s_MaxHullVertices> shiftedPoints, mut ShapeProxyView view)const;
 
     private b8 gatherCastQueryLeavesForShapeId(const ShapeId queryShapeId, mut Vector<ShapeProxy> outProxies, mut Vector<Transform3D> outTransforms)const{
         outProxies.clear();
@@ -2714,14 +2539,7 @@ class PhysicsWorld{
         mut VectorSingle outCastHalfExtent,
         mut Shape outEffQuery
     )const;
-    private void populateNonConvexShapeCastHit(
-        const Shape candShape,
-        const ShapeId sId,
-        const LocalRayHit castHit,
-        const u32 triIdx,
-        const u32 subIdx,
-        mut ShapeCastHit outHit
-    )const;
+    private void populateNonConvexShapeCastHit(const Shape candShape, const ShapeId sId, const LocalRayHit castHit, const u32 triIdx, const u32 subIdx, mut ShapeCastHit outHit)const;
     private ShapeCastHit shapeCastClosestShapeImpl(const ShapeId queryShapeId, const ShapeCastInput input, const Optional<ShapeQueryFilterCallback> queryFilter)const;
 
     public ShapeCastHit shapeCastClosestShape(const ShapeId queryShapeId, const ShapeCastInput input)const{
@@ -2750,12 +2568,7 @@ class PhysicsWorld{
         return collector(hit);
     }
 
-    private void shapeCastCollectShapeImpl(
-        const ShapeId queryShapeId,
-        const ShapeCastInput input,
-        const Optional<ShapeQueryFilterCallback> queryFilter,
-        const ShapeCastCollectorCallback collector
-    )const;
+    private void shapeCastCollectShapeImpl(const ShapeId queryShapeId, const ShapeCastInput input, const Optional<ShapeQueryFilterCallback> queryFilter, const ShapeCastCollectorCallback collector)const;
     public b8 shapeCastAnyShape(const ShapeId queryShapeId, const ShapeCastInput input)const;
     public b8 shapeCastAnyShape(const ShapeId queryShapeId, const ShapeCastInput input, const ShapeQueryFilterCallback filterCallback)const;
 
@@ -2770,9 +2583,7 @@ class PhysicsWorld{
                 outHits.push_back(hit);
                 return 1.0f;
             });
-        SortSequence<ShapeCastHit>(outHits, lambda[](const ShapeCastHit lhs, const ShapeCastHit rhs) -> b8{
-            return lhs.fraction < rhs.fraction;
-        });
+        SortSequence<ShapeCastHit>(outHits, lambda[](const ShapeCastHit lhs, const ShapeCastHit rhs) -> b8{ return lhs.fraction < rhs.fraction; });
     }
 
     public void shapeCastAllShape(const ShapeId queryShapeId, const ShapeCastInput input, const ShapeQueryFilterCallback filterCallback, mut Vector<ShapeCastHit> outHits)const{
@@ -2786,9 +2597,7 @@ class PhysicsWorld{
                 outHits.push_back(hit);
                 return 1.0f;
             });
-        SortSequence<ShapeCastHit>(outHits, lambda[](const ShapeCastHit lhs, const ShapeCastHit rhs) -> b8{
-            return lhs.fraction < rhs.fraction;
-        });
+        SortSequence<ShapeCastHit>(outHits, lambda[](const ShapeCastHit lhs, const ShapeCastHit rhs) -> b8{ return lhs.fraction < rhs.fraction; });
     }
 
     public void shapeCastCollectShape(const ShapeId queryShapeId, const ShapeCastInput input, const ShapeCastCollectorCallback collector)const{
@@ -2811,14 +2620,7 @@ class PhysicsWorld{
         return flipped;
     }
 
-    private Expected<DistanceOutput> computeAlternatingClosestPairDistance(
-        const Shape sA,
-        const VectorSingle posA,
-        const VectorSingle rotA,
-        const Shape sB,
-        const VectorSingle posB,
-        const VectorSingle rotB
-    )const;
+    private Expected<DistanceOutput> computeAlternatingClosestPairDistance(const Shape sA, const VectorSingle posA, const VectorSingle rotA, const Shape sB, const VectorSingle posB, const VectorSingle rotB)const;
     private Expected<DistanceOutput> projectClosestShapePair(
         const Shape sA,
         const VectorSingle posA,
@@ -2830,33 +2632,9 @@ class PhysicsWorld{
         const VectorSingle seedMax,
         const f32 lowerBoundSq
     )const;
-    private b8 evalCompoundChildDistance(
-        const CompoundSubShape ch,
-        const VectorSingle posA,
-        const VectorSingle rotA,
-        const Shape sB,
-        const VectorSingle posB,
-        const VectorSingle rotB,
-        mut b8 ioFound,
-        mut DistanceOutput ioBestOut
-    )const;
-    private Expected<DistanceOutput> shapePairDistanceInternal(
-        const Shape sA,
-        const VectorSingle posA,
-        const VectorSingle rotA,
-        const Shape sB,
-        const VectorSingle posB,
-        const VectorSingle rotB
-    )const;
-    private Expected<DistanceOutput> shapeConvexVsMeshDistance(
-        const Shape convexShape,
-        const VectorSingle convexPos,
-        const VectorSingle convexRot,
-        const Shape meshShapeWrap,
-        const VectorSingle meshPos,
-        const VectorSingle meshRot,
-        const b8 flipOrder
-    )const;
+    private b8 evalCompoundChildDistance(const CompoundSubShape ch, const VectorSingle posA, const VectorSingle rotA, const Shape sB, const VectorSingle posB, const VectorSingle rotB, mut b8 ioFound, mut DistanceOutput ioBestOut)const;
+    private Expected<DistanceOutput> shapePairDistanceInternal(const Shape sA, const VectorSingle posA, const VectorSingle rotA, const Shape sB, const VectorSingle posB, const VectorSingle rotB)const;
+    private Expected<DistanceOutput> shapeConvexVsMeshDistance(const Shape convexShape, const VectorSingle convexPos, const VectorSingle convexRot, const Shape meshShapeWrap, const VectorSingle meshPos, const VectorSingle meshRot, const b8 flipOrder)const;
     private Expected<DistanceOutput> shapeProxyViewVsHeightfieldDistanceWithRel(
         const ShapeProxyView pConvex,
         const VectorSingle posConvexInHf,
@@ -2924,25 +2702,8 @@ class PhysicsWorld{
         const f32 initialBestSurfDist,
         const f32 initialCoreBoundSq
     )const;
-    private Expected<DistanceOutput> shapeProxyViewVsMeshDistance(
-        const ShapeProxyView pConvex,
-        const VectorSingle convexPos,
-        const VectorSingle convexRot,
-        const MeshShape mesh,
-        const VectorSingle meshPos,
-        const VectorSingle meshRot,
-        const b8 flipOrder
-    )const;
-    private b8 closestPointChainFilteredInternal(
-        const ChainShape chain,
-        const VectorSingle localPt,
-        const ShapeId shapeId,
-        const u32 subShapeIdx,
-        const f32 maxDistSq,
-        mut VectorSingle outClosest,
-        mut VectorSingle outNormal,
-        mut u32 outSegIdx
-    )const;
+    private Expected<DistanceOutput> shapeProxyViewVsMeshDistance(const ShapeProxyView pConvex, const VectorSingle convexPos, const VectorSingle convexRot, const MeshShape mesh, const VectorSingle meshPos, const VectorSingle meshRot, const b8 flipOrder)const;
+    private b8 closestPointChainFilteredInternal(const ChainShape chain, const VectorSingle localPt, const ShapeId shapeId, const u32 subShapeIdx, const f32 maxDistSq, mut VectorSingle outClosest, mut VectorSingle outNormal, mut u32 outSegIdx)const;
     private void evalCompoundSubShapeClosest(
         const Filter parentFilter,
         const CompoundSubShape ch,
@@ -2974,22 +2735,8 @@ class PhysicsWorld{
         mut u32 outSubIdx,
         mut u32 outSegIdx
     )const;
-    private ClosestPointHit testClosestPointShapeAtFiltered(
-        const u32 shapeIdx,
-        const VectorSingle bodyPos,
-        const VectorSingle bodyRot,
-        const VectorSingle worldPoint,
-        const f32 maxDistance,
-        const Filter queryFilter,
-        const b8 useQueryFilter
-    )const;
-    public ClosestPointHit testClosestPointShapeAt(
-        const u32 shapeIdx,
-        const VectorSingle bodyPos,
-        const VectorSingle bodyRot,
-        const VectorSingle worldPoint,
-        const f32 maxDistance
-    )const;
+    private ClosestPointHit testClosestPointShapeAtFiltered(const u32 shapeIdx, const VectorSingle bodyPos, const VectorSingle bodyRot, const VectorSingle worldPoint, const f32 maxDistance, const Filter queryFilter, const b8 useQueryFilter)const;
+    public ClosestPointHit testClosestPointShapeAt(const u32 shapeIdx, const VectorSingle bodyPos, const VectorSingle bodyRot, const VectorSingle worldPoint, const f32 maxDistance)const;
     private b8 evalClosestPointCandidate(
         const u32 shapeIdx,
         const VectorSingle worldPoint,
@@ -3341,7 +3088,16 @@ class PhysicsWorld{
         this.overlapShapeImpl(queryProxy, queryTransform, filter, hitSensors, ignoreBodyId, ShapeId(), true, emptyFilter, outShapes);
     }
 
-    public void overlapShape(const ShapeProxy queryProxy, const Transform3D queryTransform, const Filter filter, const b8 hitSensors, const BodyId ignoreBodyId, const ShapeId ignoreShapeId, const ShapeQueryFilterCallback filterCallback, mut Vector<ShapeId> outShapes)const{
+    public void overlapShape(
+        const ShapeProxy queryProxy,
+        const Transform3D queryTransform,
+        const Filter filter,
+        const b8 hitSensors,
+        const BodyId ignoreBodyId,
+        const ShapeId ignoreShapeId,
+        const ShapeQueryFilterCallback filterCallback,
+        mut Vector<ShapeId> outShapes
+    )const{
         const Optional<ShapeQueryFilterCallback> queryFilter(filterCallback);
         this.overlapShapeImpl(queryProxy, queryTransform, filter, hitSensors, ignoreBodyId, ignoreShapeId, true, queryFilter, outShapes);
     }
@@ -3378,14 +3134,7 @@ class PhysicsWorld{
         mut ShapeOverlapHit outHit,
         mut b8 outHasHit
     )const;
-    private ShapeOverlapHit buildOverlapManifoldHit(
-        const ShapeId shapeId,
-        const ShapeType shapeType,
-        const VectorSingle posA,
-        const VectorSingle posB,
-        const Manifold m,
-        const b8 flipOrder
-    )const;
+    private ShapeOverlapHit buildOverlapManifoldHit(const ShapeId shapeId, const ShapeType shapeType, const VectorSingle posA, const VectorSingle posB, const Manifold m, const b8 flipOrder)const;
 
     public void overlapSingleShapePoint(
         const ShapeId shapeId,
@@ -3428,15 +3177,7 @@ class PhysicsWorld{
         }
     }
 
-    public void overlapSingleShapeView(
-        const ShapeId shapeId,
-        const VectorSingle posB,
-        const VectorSingle rotB,
-        const ShapeProxyView queryView,
-        const VectorSingle queryPos,
-        const VectorSingle queryRot,
-        mut Vector<ShapeOverlapHit> outHits
-    )const{
+    public void overlapSingleShapeView(const ShapeId shapeId, const VectorSingle posB, const VectorSingle rotB, const ShapeProxyView queryView, const VectorSingle queryPos, const VectorSingle queryRot, mut Vector<ShapeOverlapHit> outHits)const{
         const Shape shape = this.m_shapes[shapeId.index];
         Manifold m;
         u32 subIdx = s_NullIndex;
@@ -3530,15 +3271,7 @@ class PhysicsWorld{
         }
     }
 
-    public void overlapShapeCollectView(
-        const ShapeProxyView queryView,
-        const Transform3D queryTransform,
-        const Filter filter,
-        const b8 hitSensors,
-        const BodyId ignoreBodyId,
-        const ShapeId ignoreShapeId,
-        const OverlapCollectorCallback collector
-    )const;
+    public void overlapShapeCollectView(const ShapeProxyView queryView, const Transform3D queryTransform, const Filter filter, const b8 hitSensors, const BodyId ignoreBodyId, const ShapeId ignoreShapeId, const OverlapCollectorCallback collector)const;
 
     public void overlapShapeDetailed(const ShapeProxy queryProxy, const Transform3D queryTransform, const Filter filter, const b8 hitSensors, const b8 useCustomFilter, mut Vector<ShapeOverlapHit> outHits)const{
         const Optional<ShapeQueryFilterCallback> emptyFilter = Optional<ShapeQueryFilterCallback>();
@@ -3560,7 +3293,16 @@ class PhysicsWorld{
         this.overlapShapeDetailedImpl(MakeShapeProxyView(queryProxy), queryTransform, filter, hitSensors, ignoreBodyId, ignoreShapeId, true, emptyFilter, outHits);
     }
 
-    public void overlapShapeDetailed(const ShapeProxy queryProxy, const Transform3D queryTransform, const Filter filter, const b8 hitSensors, const BodyId ignoreBodyId, const ShapeId ignoreShapeId, const ShapeQueryFilterCallback filterCallback, mut Vector<ShapeOverlapHit> outHits)const{
+    public void overlapShapeDetailed(
+        const ShapeProxy queryProxy,
+        const Transform3D queryTransform,
+        const Filter filter,
+        const b8 hitSensors,
+        const BodyId ignoreBodyId,
+        const ShapeId ignoreShapeId,
+        const ShapeQueryFilterCallback filterCallback,
+        mut Vector<ShapeOverlapHit> outHits
+    )const{
         const Optional<ShapeQueryFilterCallback> queryFilter(filterCallback);
         this.overlapShapeDetailedImpl(MakeShapeProxyView(queryProxy), queryTransform, filter, hitSensors, ignoreBodyId, ignoreShapeId, true, queryFilter, outHits);
     }
@@ -3736,15 +3478,7 @@ class PhysicsWorld{
                 if(collectAll && stopped)
                     return;
             }
-            this.queryAwakeShapesAabb(
-                qMin,
-                qMax,
-                queryMask,
-                queryLayerMask,
-                reqNodeFlags,
-                lambda[const evalOverlapCand](const u32 candShapeIdx) -> b8{
-                    return evalOverlapCand(candShapeIdx);
-                });
+            this.queryAwakeShapesAabb(qMin, qMax, queryMask, queryLayerMask, reqNodeFlags, lambda[const evalOverlapCand](const u32 candShapeIdx) -> b8{ return evalOverlapCand(candShapeIdx); });
             return;
         }
         const VectorSingle rootPos(queryTransform.position);
@@ -3918,7 +3652,16 @@ class PhysicsWorld{
         this.overlapShapeCollectImpl(MakeShapeProxyView(queryProxy), queryTransform, filter, hitSensors, ignoreBodyId, ignoreShapeId, true, emptyFilter, collector);
     }
 
-    public void overlapShapeCollect(const ShapeProxy queryProxy, const Transform3D queryTransform, const Filter filter, const b8 hitSensors, const BodyId ignoreBodyId, const ShapeId ignoreShapeId, const ShapeQueryFilterCallback filterCallback, const OverlapCollectorCallback collector)const{
+    public void overlapShapeCollect(
+        const ShapeProxy queryProxy,
+        const Transform3D queryTransform,
+        const Filter filter,
+        const b8 hitSensors,
+        const BodyId ignoreBodyId,
+        const ShapeId ignoreShapeId,
+        const ShapeQueryFilterCallback filterCallback,
+        const OverlapCollectorCallback collector
+    )const{
         const Optional<ShapeQueryFilterCallback> queryFilter(filterCallback);
         this.overlapShapeCollectImpl(MakeShapeProxyView(queryProxy), queryTransform, filter, hitSensors, ignoreBodyId, ignoreShapeId, true, queryFilter, collector);
     }
@@ -4019,9 +3762,7 @@ class PhysicsWorld{
     }
 
     public void rayCastBatchDouble(const Span<RayCastDoubleInput> inputs, mut Vector<RayCastDoubleHit> outHits)const{
-        this.executeCastBatch(inputs.size(), lambda[const this, const inputs](const usize i) -> RayCastDoubleHit{
-            return this.rayCastClosestDouble(inputs[i]);
-        }, outHits);
+        this.executeCastBatch(inputs.size(), lambda[const this, const inputs](const usize i) -> RayCastDoubleHit{ return this.rayCastClosestDouble(inputs[i]); }, outHits);
     }
 
     public b8 rayCastAnyDouble(const RayCastDoubleInput input)const{
@@ -4042,9 +3783,7 @@ class PhysicsWorld{
                 outHits.push_back(this.toDoubleRayCastHit(h));
                 return 1.0f;
             });
-        SortSequence<RayCastDoubleHit>(outHits, lambda[](const RayCastDoubleHit lhs, const RayCastDoubleHit rhs) -> b8{
-            return lhs.fraction < rhs.fraction;
-        });
+        SortSequence<RayCastDoubleHit>(outHits, lambda[](const RayCastDoubleHit lhs, const RayCastDoubleHit rhs) -> b8{ return lhs.fraction < rhs.fraction; });
     }
 
     public void rayCastCollectDouble(const RayCastDoubleInput input, const RayCastDoubleCollectorCallback collector)const;
@@ -4057,9 +3796,7 @@ class PhysicsWorld{
     }
 
     public void shapeCastBatchDouble(const Span<ShapeProxy> queryProxies, const Span<ShapeCastDoubleInput> inputs, mut Vector<ShapeCastDoubleHit> outHits)const{
-        this.executeCastBatch(Min(queryProxies.size(), inputs.size()), lambda[const this, const queryProxies, const inputs](const usize i) -> ShapeCastDoubleHit{
-            return this.shapeCastClosestDouble(queryProxies[i], inputs[i]);
-        }, outHits);
+        this.executeCastBatch(Min(queryProxies.size(), inputs.size()), lambda[const this, const queryProxies, const inputs](const usize i) -> ShapeCastDoubleHit{ return this.shapeCastClosestDouble(queryProxies[i], inputs[i]); }, outHits);
     }
 
     public b8 shapeCastAnyDouble(const ShapeProxy queryProxy, const ShapeCastDoubleInput input)const{
@@ -4081,9 +3818,7 @@ class PhysicsWorld{
                 outHits.push_back(this.toDoubleShapeCastHit(h));
                 return 1.0f;
             });
-        SortSequence<ShapeCastDoubleHit>(outHits, lambda[](const ShapeCastDoubleHit lhs, const ShapeCastDoubleHit rhs) -> b8{
-            return lhs.fraction < rhs.fraction;
-        });
+        SortSequence<ShapeCastDoubleHit>(outHits, lambda[](const ShapeCastDoubleHit lhs, const ShapeCastDoubleHit rhs) -> b8{ return lhs.fraction < rhs.fraction; });
     }
 
     public void shapeCastCollectDouble(const ShapeProxy queryProxy, const ShapeCastDoubleInput input, const ShapeCastDoubleCollectorCallback collector)const;
@@ -4106,9 +3841,7 @@ class PhysicsWorld{
             outHits.push_back(hit);
             return 1.0f;
         });
-        SortSequence<ShapeCastDoubleHit>(outHits, lambda[](const ShapeCastDoubleHit lhs, const ShapeCastDoubleHit rhs) -> b8{
-            return lhs.fraction < rhs.fraction;
-        });
+        SortSequence<ShapeCastDoubleHit>(outHits, lambda[](const ShapeCastDoubleHit lhs, const ShapeCastDoubleHit rhs) -> b8{ return lhs.fraction < rhs.fraction; });
     }
 
     public void shapeCastCollectShapeDouble(const ShapeId queryShapeId, const ShapeCastDoubleInput input, const ShapeCastDoubleCollectorCallback collector)const;

@@ -27,15 +27,7 @@ public:
     static void EmitSimdMatrixUnaryRowInitSuffix(MString& out, MStringView matRegType, MStringView fnPrefix, MStringView fnSuffix);
     static void EmitSimdIntTwosComplementNegatePrefix(MString& out, b8 isDouble);
     static void EmitSimdIntTwosComplementNegateSuffix(MString& out, b8 isDouble);
-    static void EmitSimdVecWithReplacedWLane(
-        const SourceEmitter& emitter,
-        MStringView simdType,
-        const Expr& baseVec,
-        MStringView explicitLoadFn,
-        u32 baseZeroedAbove,
-        const Expr& wArg,
-        MString& out
-    );
+    static void EmitSimdVecWithReplacedWLane(const SourceEmitter& emitter, MStringView simdType, const Expr& baseVec, MStringView explicitLoadFn, u32 baseZeroedAbove, const Expr& wArg, MString& out);
 };
 
 

@@ -8,14 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ReadPhysicsWorldSnapshotPayloadWithSpansFiltered(
-    const Span<u8> bytes,
-    const u32 skipPoolMask,
-    const SnapshotWorldProvenance prov,
-    mut SnapshotByteReader r,
-    mut PhysicsWorld tmp,
-    mut SnapshotWorldSectionSpans outSpans
-){
+b8 ReadPhysicsWorldSnapshotPayloadWithSpansFiltered(const Span<u8> bytes, const u32 skipPoolMask, const SnapshotWorldProvenance prov, mut SnapshotByteReader r, mut PhysicsWorld tmp, mut SnapshotWorldSectionSpans outSpans){
     u32 magic = 0u;
     u32 version = 0u;
     if(!r.readU32(bytes, magic) || !r.readU32(bytes, version))
@@ -224,13 +217,7 @@ b8 ReadPhysicsWorldSnapshotPayload(const Span<u8> bytes, mut SnapshotByteReader 
     return ReadPhysicsWorldSnapshotPayloadWithSpansFiltered(bytes, 0u, unusedProv, r, tmp, unusedSpans);
 }
 
-b8 ValidateShapePoolMeta(
-    const usize poolSize,
-    const Vector<u32> refCounts,
-    const Vector<u16> generations,
-    const Vector<u8> ownedByUser,
-    const Vector<u32> freeIds
-){
+b8 ValidateShapePoolMeta(const usize poolSize, const Vector<u32> refCounts, const Vector<u16> generations, const Vector<u8> ownedByUser, const Vector<u32> freeIds){
     if(refCounts.size() != poolSize || generations.size() != poolSize || ownedByUser.size() != poolSize)
         return false;
     for(usize i = 0u; i < freeIds.size(); ++i){
@@ -241,11 +228,7 @@ b8 ValidateShapePoolMeta(
 }
 
 b8 ValidateRestoredShapeGeometry(const PhysicsWorld world, const ShapeType type, const VectorSingle geom0, const VectorSingle geom1, const u32 index){
-    return ValidateShapeGeometryNode(
-        type, geom0, geom1, index, s_NullIndex, 0u,
-        world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_compoundShapes,
-        world.m_scaledShapes, world.m_chainShapes, world.m_sdfShapes
-    );
+    return ValidateShapeGeometryNode(type, geom0, geom1, index, s_NullIndex, 0u, world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_compoundShapes, world.m_scaledShapes, world.m_chainShapes, world.m_sdfShapes);
 }
 
 b8 ValidateRestoredPhysicsWorld(const PhysicsWorld tmp){
@@ -410,10 +393,7 @@ b8 ValidateRestoredPhysicsWorld(const PhysicsWorld tmp){
             continue;
         if(j.jointId != cast<u32>(ji) || j.referenceJointA.index == ji || j.referenceJointB.index == ji)
             return false;
-        if(
-            !ValidJointReference(tmp.m_joints, j.type, j.referenceJointA, j.edges[0u].bodyId)
-            || !ValidJointReference(tmp.m_joints, j.type, j.referenceJointB, j.edges[1u].bodyId)
-        )
+        if(!ValidJointReference(tmp.m_joints, j.type, j.referenceJointA, j.edges[0u].bodyId) || !ValidJointReference(tmp.m_joints, j.type, j.referenceJointB, j.edges[1u].bodyId))
             return false;
         if(j.edges[0u].bodyId >= bodyCap || !tmp.m_bodies[j.edges[0u].bodyId].alive)
             return false;
@@ -467,12 +447,7 @@ b8 ValidateRestoredPhysicsWorld(const PhysicsWorld tmp){
             return false;
     }
     for(const auto entry : tmp.m_extraContactManifolds){
-        if(
-            entry.first >= contactCap
-            || (tmp.m_contacts[entry.first].flags & cAliveBit) == 0u
-            || entry.second.empty()
-            || entry.second.size() > cast<usize>(s_MaxExtraManifoldsPerContact)
-        )
+        if(entry.first >= contactCap || (tmp.m_contacts[entry.first].flags & cAliveBit) == 0u || entry.second.empty() || entry.second.size() > cast<usize>(s_MaxExtraManifoldsPerContact))
             return false;
         for(usize ei = 0u; ei < entry.second.size(); ++ei){
             if(entry.second[ei].manifold.pointCount() > cast<u32>(s_MaxManifoldPoints))
@@ -649,12 +624,7 @@ void CommitRestoredPhysicsWorld(mut PhysicsWorld tmp, mut PhysicsWorld world){
     world.m_inStep = false;
 }
 
-b8 VerifySnapshotChecksumAndInitReader(
-    const Span<u8> bytes,
-    const usize minBytes,
-    mut SnapshotByteReader outReader,
-    mut usize outPayloadEnd
-){
+b8 VerifySnapshotChecksumAndInitReader(const Span<u8> bytes, const usize minBytes, mut SnapshotByteReader outReader, mut usize outPayloadEnd){
     if(bytes.size() < minBytes)
         return false;
     outPayloadEnd = bytes.size() - 8u;
@@ -670,13 +640,7 @@ b8 VerifySnapshotChecksumAndInitReader(
     return true;
 }
 
-b8 VerifyWorldSnapshotChecksumAndProvenance(
-    const Span<u8> bytes,
-    mut SnapshotByteReader outReader,
-    mut usize outPayloadEnd,
-    mut u64 outPayloadHash,
-    mut SnapshotWorldProvenance outProv
-){
+b8 VerifyWorldSnapshotChecksumAndProvenance(const Span<u8> bytes, mut SnapshotByteReader outReader, mut usize outPayloadEnd, mut u64 outPayloadHash, mut SnapshotWorldProvenance outProv){
     if(bytes.size() < 144u)
         return false;
     const usize provOffset = bytes.size() - 128u;

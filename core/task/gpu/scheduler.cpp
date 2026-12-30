@@ -109,10 +109,7 @@ b8 GpuTaskScheduler::submitGraphWithinDeviceOperation(
     if(desc.taskCompletionBindingCount != 0u && !desc.taskCompletionBindings)
         return false;
     if(desc.taskCompletionBindingCount != 0u && desc.taskCompletionBindings){
-        mergedCompletionBindings.assign(
-            desc.taskCompletionBindings,
-            desc.taskCompletionBindings + desc.taskCompletionBindingCount
-        );
+        mergedCompletionBindings.assign(desc.taskCompletionBindings, desc.taskCompletionBindings + desc.taskCompletionBindingCount);
     }
 
     struct UnattachedCompletionBindingsGuard final : NoCopy{
@@ -138,10 +135,7 @@ b8 GpuTaskScheduler::submitGraphWithinDeviceOperation(
             }
         }
     };
-    UnattachedCompletionBindingsGuard completionGuard(
-        device().getCpuScheduler(),
-        mergedCompletionBindings
-    );
+    UnattachedCompletionBindingsGuard completionGuard(device().getCpuScheduler(), mergedCompletionBindings);
 
     CompositeSubmissionOperationScope compositeScope(graph, transaction, compiledGraph, recordedGraph, outFailedPacket);
     if(!compositeScope.valid())
@@ -164,21 +158,12 @@ b8 GpuTaskScheduler::submitGraphWithinDeviceOperation(
         normalRange = *range;
         compositeScope.setFailedPacket(normalRange.first);
         graph.takeTaskCompletionBindingsForPacketRange(planAccess, normalRange, mergedCompletionBindings, device().getCpuScheduler());
-        const Span<const GpuTaskGraphTaskCompletionBinding> completionBindingsSpan(
-            mergedCompletionBindings.data(),
-            mergedCompletionBindings.size()
-        );
+        const Span<const GpuTaskGraphTaskCompletionBinding> completionBindingsSpan(mergedCompletionBindings.data(), mergedCompletionBindings.size());
         if(
             (desc.taskTimingTicketCount != 0u && !desc.taskTimingTickets)
             || (desc.taskAcceptedCallbackCount != 0u && !desc.taskAcceptedCallbacks)
             || (desc.taskSubmissionHookCount != 0u && !desc.taskSubmissionHooks)
-            || !completionBindings.resolve(
-                declarationAccess,
-                planAccess,
-                normalRange,
-                device().getCpuScheduler().domainIdentity(),
-                completionBindingsSpan
-            )
+            || !completionBindings.resolve(declarationAccess, planAccess, normalRange, device().getCpuScheduler().domainIdentity(), completionBindingsSpan)
         )
             return false;
         completionGuard.resolvedBindings = &completionBindings;

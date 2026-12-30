@@ -479,7 +479,9 @@ private:
 
 public:
     ReentryArrayStorage(S& storage, usize count)
-        : m_arena(storage.arena), m_count(count), m_memory(m_arena.template allocate<ArrayReentryProbe>(count))
+        : m_arena(storage.arena)
+        , m_count(count)
+        , m_memory(m_arena.template allocate<ArrayReentryProbe>(count))
     {
         if(m_memory)
             m_unowned.emplace(m_arena, count, MakeNotNull(m_memory), m_elements);

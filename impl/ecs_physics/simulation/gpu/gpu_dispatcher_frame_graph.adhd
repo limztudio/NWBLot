@@ -33,13 +33,7 @@ b8 PhysicsGpuDispatcherState::importPhysicsBufferForGraph(
     if(bDesc.debugName == s_NameNone)
         return false;
     GpuGraphResourceDesc resDesc;
-    resDesc.setIdentity(bDesc.debugName)
-        .setMarkerLabel(label)
-        .setType(GpuGraphResourceType::Buffer)
-        .setInitialState(initialAndFinalState)
-        .setExternalFinalState(initialAndFinalState)
-        .setQueueSharing(bDesc.queueSharing)
-    ;
+    resDesc.setIdentity(bDesc.debugName).setMarkerLabel(label).setType(GpuGraphResourceType::Buffer).setInitialState(initialAndFinalState).setExternalFinalState(initialAndFinalState).setQueueSharing(bDesc.queueSharing);
     if(initialAvailability.has_value())
         resDesc.setInitialAvailabilityCompletion(initialAvailability.value());
     const auto importRes = graph.importBuffer(buffer, resDesc);
@@ -88,12 +82,7 @@ u32 PhysicsGpuDispatcherState::countQueuedSoftStatsReadbacks(const u64 softBodyI
     return count;
 }
 
-b8 PhysicsGpuDispatcherState::appendDeferredUploadRaw(
-    const BufferHandle dst,
-    const Span<u8> bytes,
-    const u64 dstOffsetBytes,
-    const ResourceStates finalState
-){
+b8 PhysicsGpuDispatcherState::appendDeferredUploadRaw(const BufferHandle dst, const Span<u8> bytes, const u64 dstOffsetBytes, const ResourceStates finalState){
     if(!dst.valid())
         return false;
     if(bytes.empty())
@@ -117,10 +106,7 @@ b8 PhysicsGpuDispatcherState::appendDeferredUploadRaw(
     return true;
 }
 
-void PhysicsGpuDispatcherState::appendDeferredClear(
-    const BufferHandle dst,
-    const u32 clearValue
-){
+void PhysicsGpuDispatcherState::appendDeferredClear(const BufferHandle dst, const u32 clearValue){
     if(!dst.valid())
         return;
     PhysicsDeferredBufferClear entry;
@@ -129,12 +115,7 @@ void PhysicsGpuDispatcherState::appendDeferredClear(
     this.m_deferredClears.push_back(entry);
 }
 
-void PhysicsGpuDispatcherState::appendDeferredUse(
-    const BufferHandle buf,
-    const ResourceStates initialAndFinalState,
-    const ResourceStates requiredState,
-    const GpuTaskResourceAccess access
-){
+void PhysicsGpuDispatcherState::appendDeferredUse(const BufferHandle buf, const ResourceStates initialAndFinalState, const ResourceStates requiredState, const GpuTaskResourceAccess access){
     if(!buf.valid())
         return;
     PhysicsDeferredBufferUse entry;
@@ -145,14 +126,7 @@ void PhysicsGpuDispatcherState::appendDeferredUse(
     this.m_deferredComputeUses.push_back(entry);
 }
 
-b8 PhysicsGpuDispatcherState::appendDeferredStaticGeomTailUploads(
-    const u32 hullUpOff,
-    const u32 nodeUpOff,
-    const u32 triUpOff,
-    const b8 uploadHulls,
-    const b8 uploadNodes,
-    const b8 uploadTris
-){
+b8 PhysicsGpuDispatcherState::appendDeferredStaticGeomTailUploads(const u32 hullUpOff, const u32 nodeUpOff, const u32 triUpOff, const b8 uploadHulls, const b8 uploadNodes, const b8 uploadTris){
     if(uploadHulls){
         const Span<u8> geomSpan(this.m_cachedGeomArenaBytes.data() + cast<usize>(hullUpOff), this.m_cachedGeomArenaBytes.size() - cast<usize>(hullUpOff));
         if(!this.appendDeferredUploadRaw(this.m_geomArenaSlot.buffer(), geomSpan, cast<u64>(hullUpOff), ResourceStates::Common))
@@ -217,11 +191,7 @@ void PhysicsGpuDispatcherState::onDeferredFrameBatchAccepted(const QueueSubmissi
     this.clearPendingDeferredQueue();
 }
 
-b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
-    const b8 isStandaloneFlush,
-    mut GpuTaskGraph graph,
-    mut GpuTaskId outTerminalTask
-){
+b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(const b8 isStandaloneFlush, mut GpuTaskGraph graph, mut GpuTaskId outTerminalTask){
     outTerminalTask = GpuTaskId();
     if(this.m_pendingDeferredOps.empty())
         return true;
@@ -316,10 +286,7 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
             upSched.allowPacketMerge = true;
             upSched.mergeWithPrevious = chainDep.valid();
             GpuTaskDesc upTaskDesc;
-            upTaskDesc.setIdentity(upNameRes.value())
-                .setMarkerLabel("Physics upload buffer")
-                .setScheduling(upSched)
-            ;
+            upTaskDesc.setIdentity(upNameRes.value()).setMarkerLabel("Physics upload buffer").setScheduling(upSched);
             if(chainDep.valid())
                 upTaskDesc.setDependency(chainDep);
             else if(!appliedExtWaits && !extWaits.empty()){
@@ -363,10 +330,7 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
             clrSched.allowPacketMerge = true;
             clrSched.mergeWithPrevious = chainDep.valid();
             GpuTaskDesc clrTaskDesc;
-            clrTaskDesc.setIdentity(clrNameRes.value())
-                .setMarkerLabel("Physics clear buffer")
-                .setScheduling(clrSched)
-            ;
+            clrTaskDesc.setIdentity(clrNameRes.value()).setMarkerLabel("Physics clear buffer").setScheduling(clrSched);
             if(chainDep.valid())
                 clrTaskDesc.setDependency(chainDep);
             else if(!appliedExtWaits && !extWaits.empty()){
@@ -413,11 +377,7 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
             compSched.allowPacketMerge = true;
             compSched.mergeWithPrevious = chainDep.valid();
             GpuTaskDesc compDesc;
-            compDesc.setIdentity(computeNameRes.value())
-                .setMarkerLabel(op.markerLabel)
-                .setScheduling(compSched)
-                .setResourceUses(collector.span())
-            ;
+            compDesc.setIdentity(computeNameRes.value()).setMarkerLabel(op.markerLabel).setScheduling(compSched).setResourceUses(collector.span());
             if(chainDep.valid())
                 compDesc.setDependency(chainDep);
             else if(!appliedExtWaits && !extWaits.empty()){
@@ -427,14 +387,9 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
             GpuGraphComputePass computePass(compDesc, graph, graphics, this.m_pipelineCache.deref());
             computePass.setRequiresPrimaryGraphicsQueue(false);
             if(isStandaloneFlush && (op.hasSoftBodyWrite || op.kind == PhysicsDeferredOpKind::ResidentFreeStep || op.kind == PhysicsDeferredOpKind::ResidentFullStep)){
-                computePass.setAccepted(lambda[mut this](const QueueSubmissionToken token) -> void{
-                    this.m_uncommittedSimulationStep = token;
-                });
+                computePass.setAccepted(lambda[mut this](const QueueSubmissionToken token) -> void{ this.m_uncommittedSimulationStep = token; });
             }
-            const Expected<GpuTaskId> compTaskRes = computePass.submitBatch(
-                lambda[const this, const opIdx](mut GpuKernelCommandContext ctx, const GpuTaskRecordContext recordContext) -> b8{
-                    return this.executeDeferredComputeOp(opIdx, ctx);
-                });
+            const Expected<GpuTaskId> compTaskRes = computePass.submitBatch(lambda[const this, const opIdx](mut GpuKernelCommandContext ctx, const GpuTaskRecordContext recordContext) -> b8{ return this.executeDeferredComputeOp(opIdx, ctx); });
             if(!compTaskRes.has_value()){
                 failed = true;
                 break;
@@ -460,19 +415,11 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
             }
             const u32 slotIdx = slotOpt.value();
             GpuTaskLifecycleHooks counterHooks;
-            counterHooks.setAccepted(lambda[mut this, const slotIdx](const QueueSubmissionToken token) -> void{
-                this.m_resEventReadbackRing.acceptCounterSlot(slotIdx, token);
-            });
-            counterHooks.setDiscarded(lambda[mut this, const slotIdx]() -> void{
-                this.m_resEventReadbackRing.discardSlot(slotIdx);
-            });
+            counterHooks.setAccepted(lambda[mut this, const slotIdx](const QueueSubmissionToken token) -> void{ this.m_resEventReadbackRing.acceptCounterSlot(slotIdx, token); });
+            counterHooks.setDiscarded(lambda[mut this, const slotIdx]() -> void{ this.m_resEventReadbackRing.discardSlot(slotIdx); });
             GpuTaskLifecycleHooks eventHooks;
-            eventHooks.setAccepted(lambda[mut this, const slotIdx](const QueueSubmissionToken token) -> void{
-                this.m_resEventReadbackRing.acceptEventSlot(slotIdx, token);
-            });
-            eventHooks.setDiscarded(lambda[mut this, const slotIdx]() -> void{
-                this.m_resEventReadbackRing.discardSlot(slotIdx);
-            });
+            eventHooks.setAccepted(lambda[mut this, const slotIdx](const QueueSubmissionToken token) -> void{ this.m_resEventReadbackRing.acceptEventSlot(slotIdx, token); });
+            eventHooks.setDiscarded(lambda[mut this, const slotIdx]() -> void{ this.m_resEventReadbackRing.discardSlot(slotIdx); });
             GpuTaskId rbLastTask;
             if(!this.m_resEventReadbackRing.scheduleGraphReadbackSlot(
                 slotIdx,
@@ -514,19 +461,11 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
             }
             const u32 slotIdx = slotOpt.value();
             GpuTaskLifecycleHooks counterHooks;
-            counterHooks.setAccepted(lambda[mut this, const slotIdx](const QueueSubmissionToken token) -> void{
-                this.m_envSplashReadbackRing.acceptCounterSlot(slotIdx, token);
-            });
-            counterHooks.setDiscarded(lambda[mut this, const slotIdx]() -> void{
-                this.m_envSplashReadbackRing.discardSlot(slotIdx);
-            });
+            counterHooks.setAccepted(lambda[mut this, const slotIdx](const QueueSubmissionToken token) -> void{ this.m_envSplashReadbackRing.acceptCounterSlot(slotIdx, token); });
+            counterHooks.setDiscarded(lambda[mut this, const slotIdx]() -> void{ this.m_envSplashReadbackRing.discardSlot(slotIdx); });
             GpuTaskLifecycleHooks eventHooks;
-            eventHooks.setAccepted(lambda[mut this, const slotIdx](const QueueSubmissionToken token) -> void{
-                this.m_envSplashReadbackRing.acceptEventSlot(slotIdx, token);
-            });
-            eventHooks.setDiscarded(lambda[mut this, const slotIdx]() -> void{
-                this.m_envSplashReadbackRing.discardSlot(slotIdx);
-            });
+            eventHooks.setAccepted(lambda[mut this, const slotIdx](const QueueSubmissionToken token) -> void{ this.m_envSplashReadbackRing.acceptEventSlot(slotIdx, token); });
+            eventHooks.setDiscarded(lambda[mut this, const slotIdx]() -> void{ this.m_envSplashReadbackRing.discardSlot(slotIdx); });
             GpuTaskId rbLastTask;
             if(!this.m_envSplashReadbackRing.scheduleGraphReadbackSlot(
                 slotIdx,
@@ -565,10 +504,7 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
             rbSched.cost = GpuTaskCostHint::Tiny;
             rbSched.allowPacketMerge = false;
             GpuTaskDesc rbTaskDesc;
-            rbTaskDesc.setIdentity(rbNameRes.value())
-                .setMarkerLabel("Physics body output readback")
-                .setScheduling(rbSched)
-            ;
+            rbTaskDesc.setIdentity(rbNameRes.value()).setMarkerLabel("Physics body output readback").setScheduling(rbSched);
             if(chainDep.valid())
                 rbTaskDesc.setDependency(chainDep);
             GpuTaskLifecycleHooks boHooks;
@@ -613,12 +549,8 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
             }
             const u32 slotIdx = slotOpt.value();
             GpuTaskLifecycleHooks asyncBoHooks;
-            asyncBoHooks.setAccepted(lambda[mut this, const slotIdx](const QueueSubmissionToken token) -> void{
-                this.m_resAsyncBodyOutReadbackRing.acceptSlot(slotIdx, token);
-            });
-            asyncBoHooks.setDiscarded(lambda[mut this, const slotIdx]() -> void{
-                this.m_resAsyncBodyOutReadbackRing.discardSlot(slotIdx);
-            });
+            asyncBoHooks.setAccepted(lambda[mut this, const slotIdx](const QueueSubmissionToken token) -> void{ this.m_resAsyncBodyOutReadbackRing.acceptSlot(slotIdx, token); });
+            asyncBoHooks.setDiscarded(lambda[mut this, const slotIdx]() -> void{ this.m_resAsyncBodyOutReadbackRing.discardSlot(slotIdx); });
             GpuTaskId asyncBoTask;
             if(!this.m_resAsyncBodyOutReadbackRing.scheduleGraphReadbackSlot(
                 slotIdx,
@@ -673,17 +605,7 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
                     cbIt.value().statsRing.discardSlot(slotIdx);
             });
             GpuTaskId statsTask;
-            if(!inst.statsRing.scheduleGraphReadbackSlot(
-                slotIdx,
-                statsRes,
-                rbNameRes.value(),
-                chainDep,
-                this.nextUniqueBufferDebugName(Name("physics/gpu/soft_stats_rb")),
-                statsHooks,
-                device,
-                graph,
-                statsTask
-            )){
+            if(!inst.statsRing.scheduleGraphReadbackSlot(slotIdx, statsRes, rbNameRes.value(), chainDep, this.nextUniqueBufferDebugName(Name("physics/gpu/soft_stats_rb")), statsHooks, device, graph, statsTask)){
                 failed = true;
                 break;
             }
@@ -725,17 +647,7 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
                     cbItB.value().statsRing.discardSlot(slotIdxB);
             });
             GpuTaskId statsTaskB;
-            if(!instB.statsRing.scheduleGraphReadbackSlot(
-                slotIdxB,
-                statsResB,
-                rbNameResB.value(),
-                chainDep,
-                this.nextUniqueBufferDebugName(Name("physics/gpu/soft_stats_b_rb")),
-                statsHooksB,
-                device,
-                graph,
-                statsTaskB
-            )){
+            if(!instB.statsRing.scheduleGraphReadbackSlot(slotIdxB, statsResB, rbNameResB.value(), chainDep, this.nextUniqueBufferDebugName(Name("physics/gpu/soft_stats_b_rb")), statsHooksB, device, graph, statsTaskB)){
                 failed = true;
                 break;
             }
@@ -755,10 +667,7 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
             commitSched.allowPacketMerge = true;
             commitSched.mergeWithPrevious = chainDep.valid();
             GpuTaskDesc commitDesc;
-            commitDesc.setIdentity(commitNameRes.value())
-                .setMarkerLabel("Physics frame batch commit")
-                .setScheduling(commitSched)
-            ;
+            commitDesc.setIdentity(commitNameRes.value()).setMarkerLabel("Physics frame batch commit").setScheduling(commitSched);
             if(chainDep.valid())
                 commitDesc.setDependency(chainDep);
             else if(!appliedExtWaits && !extWaits.empty()){
@@ -766,9 +675,7 @@ b8 PhysicsGpuDispatcherState::declarePendingFrameGraphTasks(
                 appliedExtWaits = true;
             }
             GpuTaskLifecycleHooks commitHooks;
-            commitHooks.setAccepted(lambda[mut this](const QueueSubmissionToken token) -> void{
-                this.onDeferredFrameBatchAccepted(token);
-            });
+            commitHooks.setAccepted(lambda[mut this](const QueueSubmissionToken token) -> void{ this.onDeferredFrameBatchAccepted(token); });
             const Expected<GpuTaskId> commitRes = graph.addBarrierTask(commitDesc, GpuTaskCommandRequirements(), commitHooks);
             if(!commitRes.has_value())
                 failed = true;
@@ -905,10 +812,7 @@ b8 PhysicsGpuDispatcherState::appendStandaloneGraphUploadBytes(
     sched.mergeWithPrevious = inOutChainDep.valid();
 
     GpuTaskDesc taskDesc;
-    taskDesc.setIdentity(upNameRes.value())
-        .setMarkerLabel(markerLabel)
-        .setScheduling(sched)
-    ;
+    taskDesc.setIdentity(upNameRes.value()).setMarkerLabel(markerLabel).setScheduling(sched);
     if(inOutChainDep.valid())
         taskDesc.setDependency(inOutChainDep);
     else if(!inOutAppliedExtWaits && !extWaits.empty()){
@@ -955,10 +859,7 @@ b8 PhysicsGpuDispatcherState::appendStandaloneGraphClear(
     sched.mergeWithPrevious = inOutChainDep.valid();
 
     GpuTaskDesc taskDesc;
-    taskDesc.setIdentity(clrNameRes.value())
-        .setMarkerLabel(markerLabel)
-        .setScheduling(sched)
-    ;
+    taskDesc.setIdentity(clrNameRes.value()).setMarkerLabel(markerLabel).setScheduling(sched);
     if(inOutChainDep.valid())
         taskDesc.setDependency(inOutChainDep);
     else if(!inOutAppliedExtWaits && !extWaits.empty()){

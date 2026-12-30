@@ -36,12 +36,7 @@ u32x4u MaterialTypedValueToLayoutValue(const MaterialTypedValueData parameter){
 
 u32x4 PackMaterialTypedValueMeta(const StringView key, const MaterialParameterType type){
     const u64 keyHash = ComputeFnv64AsciiLowerText(key);
-    return u32x4(
-        cast<u32>(keyHash & s_MaterialParameterKeyHashLowWordMask),
-        cast<u32>(keyHash >> s_MaterialParameterKeyHashHighWordBitShift),
-        cast<u32>(type.valueType),
-        type.componentCount
-    );
+    return u32x4(cast<u32>(keyHash & s_MaterialParameterKeyHashLowWordMask), cast<u32>(keyHash >> s_MaterialParameterKeyHashHighWordBitShift), cast<u32>(type.valueType), type.componentCount);
 }
 
 Expected<MaterialTypedValueData> StoreMaterialTypedValueComponent(const MaterialParameterValueType valueType, const u32 componentIndex, const u32 value, const MaterialTypedValueData parameter){

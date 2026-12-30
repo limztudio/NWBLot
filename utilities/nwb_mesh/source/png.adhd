@@ -18,11 +18,18 @@ const usize s_PngHeaderLength = 13u;
 const usize s_PngDepthOffset = 2u * sizeof(u32);
 const usize s_PngHeaderSize = s_PngSignatureSize + s_PngChunkPrefix + s_PngHeaderLength + s_PngCrcSize;
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 b8 IsPng16(const Span<u8> bytes){
-    return bytes.size() >= s_PngHeaderSize && SourceU64(bytes, 0u, true) == 0x89504e470d0a1a0aul
+    return
+        bytes.size() >= s_PngHeaderSize
+        && SourceU64(bytes, 0u, true) == 0x89504e470d0a1a0aul
         && SourceU32(bytes, s_PngSignatureSize, true) == s_PngHeaderLength
         && SourceText(bytes).substr(s_PngSignatureSize + sizeof(u32), s_PngChunkTagSize) == "IHDR"
-        && bytes[s_PngSignatureSize + s_PngChunkPrefix + s_PngDepthOffset] == 16u;
+        && bytes[s_PngSignatureSize + s_PngChunkPrefix + s_PngDepthOffset] == 16u
+    ;
 }
 
 u8 PngPaeth(const u8 left, const u8 above, const u8 corner){
@@ -96,11 +103,16 @@ class Png16 : NoCopy{
             return false;
         this.m_interlaced = data[12u] == 1u;
         const u8 color = data[9u];
-        if(color == 0u) this.channels = 1u;
-        else if(color == 2u) this.channels = 3u;
-        else if(color == 4u) this.channels = 2u;
-        else if(color == 6u) this.channels = 4u;
-        else return false;
+        if(color == 0u)
+            this.channels = 1u;
+        else if(color == 2u)
+            this.channels = 3u;
+        else if(color == 4u)
+            this.channels = 2u;
+        else if(color == 6u)
+            this.channels = 4u;
+        else
+            return false;
         return true;
     }
 

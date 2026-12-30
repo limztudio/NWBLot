@@ -19,7 +19,9 @@ NWB_ADHD_BEGIN
 
 class SimdBinaryEmitter final{
 public:
-    explicit SimdBinaryEmitter(const SourceEmitter& emitter)noexcept : m_emitter(emitter){}
+    explicit SimdBinaryEmitter(const SourceEmitter& emitter)noexcept
+        : m_emitter(emitter)
+    {}
 
 
 public:

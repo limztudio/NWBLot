@@ -52,15 +52,7 @@ void ComputeJustifyOffsetsF64(const LayoutJustify justify, const f64 freeSpace, 
     }
 }
 
-b8 TryUpdateScrollContainerBox(
-    const LayoutNodeDesc description,
-    const VectorDouble contentOrigin,
-    const VectorDouble contentExtent,
-    const Rect inheritedClip,
-    const Point contentSize,
-    mut LayoutBox inoutBox,
-    mut Rect outChildClip
-){
+b8 TryUpdateScrollContainerBox(const LayoutNodeDesc description, const VectorDouble contentOrigin, const VectorDouble contentExtent, const Rect inheritedClip, const Point contentSize, mut LayoutBox inoutBox, mut Rect outChildClip){
     inoutBox.contentSize = contentSize;
     if(description.scrollable){
         b8 hasHorizontal = false;
@@ -91,18 +83,10 @@ b8 TryUpdateScrollContainerBox(
         f64 maxScrollY = 0.0;
         if(description.verticalScrollbar != ScrollbarPolicy::Never)
             maxScrollY = Max(0.0, cast<f64>(inoutBox.contentSize.y) - cast<f64>(inoutBox.content.height));
-        inoutBox.scrollOffset = Point(
-            cast<f32>(Min(cast<f64>(description.scrollOffset.x), maxScrollX)),
-            cast<f32>(Min(cast<f64>(description.scrollOffset.y), maxScrollY))
-        );
+        inoutBox.scrollOffset = Point(cast<f32>(Min(cast<f64>(description.scrollOffset.x), maxScrollX)), cast<f32>(Min(cast<f64>(description.scrollOffset.y), maxScrollY)));
     }
     else{
-        inoutBox.content = Rect(
-            cast<f32>(contentOrigin.x),
-            cast<f32>(contentOrigin.y),
-            cast<f32>(contentExtent.x),
-            cast<f32>(contentExtent.y)
-        );
+        inoutBox.content = Rect(cast<f32>(contentOrigin.x), cast<f32>(contentOrigin.y), cast<f32>(contentExtent.x), cast<f32>(contentExtent.y));
         inoutBox.scrollOffset = Point();
     }
     inoutBox.clip = IntersectLayoutRectsScalar(inoutBox.rectangle, inheritedClip);
@@ -116,27 +100,13 @@ b8 TryUpdateScrollContainerBox(
     return true;
 }
 
-b8 TryComputeFlowChildEffectiveMeasured(
-    const Span<LayoutTreeNode> nodes,
-    const Span<LayoutBox> boxes,
-    const u32 child,
-    const b8 parentIsRow,
-    const f64 parentCrossExtent,
-    mut LayoutScratch scratch,
-    mut f64 outMain,
-    mut f64 outCross
-){
+b8 TryComputeFlowChildEffectiveMeasured(const Span<LayoutTreeNode> nodes, const Span<LayoutBox> boxes, const u32 child, const b8 parentIsRow, const f64 parentCrossExtent, mut LayoutScratch scratch, mut f64 outMain, mut f64 outCross){
     const LayoutNodeDesc childDesc = nodes[cast<usize>(child)].description;
     const Point baseMeasured = boxes[cast<usize>(child)].measuredSize;
     if(parentIsRow){
         outMain = cast<f64>(baseMeasured.x);
         outCross = cast<f64>(baseMeasured.y);
-        if(
-            childDesc.height.policy == LayoutSizePolicy::Stretch
-            && childDesc.width.policy == LayoutSizePolicy::Content
-            && childDesc.direction == LayoutDirection::Column
-            && childDesc.flexWrap
-        ){
+        if(childDesc.height.policy == LayoutSizePolicy::Stretch && childDesc.width.policy == LayoutSizePolicy::Content && childDesc.direction == LayoutDirection::Column && childDesc.flexWrap){
             const f64 marginY = cast<f64>(childDesc.margin.top) + cast<f64>(childDesc.margin.bottom);
             const f64 borderH = ClampLayoutAxisF64(Max(0.0, parentCrossExtent - marginY), childDesc.minHeight, childDesc.maxHeight);
             const f64 innerH = Max(0.0, (borderH - cast<f64>(childDesc.padding.top)) - cast<f64>(childDesc.padding.bottom));
@@ -156,11 +126,7 @@ b8 TryComputeFlowChildEffectiveMeasured(
     }
     outMain = cast<f64>(baseMeasured.y);
     outCross = cast<f64>(baseMeasured.x);
-    if(
-        childDesc.width.policy == LayoutSizePolicy::Stretch
-        && childDesc.height.policy == LayoutSizePolicy::Content
-        && (childDesc.direction == LayoutDirection::Grid || (childDesc.direction == LayoutDirection::Row && childDesc.flexWrap))
-    ){
+    if(childDesc.width.policy == LayoutSizePolicy::Stretch && childDesc.height.policy == LayoutSizePolicy::Content && (childDesc.direction == LayoutDirection::Grid || (childDesc.direction == LayoutDirection::Row && childDesc.flexWrap))){
         const f64 marginX = cast<f64>(childDesc.margin.left) + cast<f64>(childDesc.margin.right);
         const f64 borderW = ClampLayoutAxisF64(Max(0.0, parentCrossExtent - marginX), childDesc.minWidth, childDesc.maxWidth);
         const f64 innerW = Max(0.0, (borderW - cast<f64>(childDesc.padding.left)) - cast<f64>(childDesc.padding.right));
@@ -384,14 +350,7 @@ b8 TryArrangeFlexLineChildren(
     return true;
 }
 
-b8 TryArrangeAbsoluteLayoutChild(
-    const Rect parentContent,
-    const Rect childClip,
-    const LayoutNodeDesc childDesc,
-    const Point childMeasured,
-    mut LayoutBox outChildBox,
-    mut Rect outChildClip
-){
+b8 TryArrangeAbsoluteLayoutChild(const Rect parentContent, const Rect childClip, const LayoutNodeDesc childDesc, const Point childMeasured, mut LayoutBox outChildBox, mut Rect outChildClip){
     const f64 marginW = cast<f64>(childDesc.margin.left) + cast<f64>(childDesc.margin.right);
     const f64 marginH = cast<f64>(childDesc.margin.top) + cast<f64>(childDesc.margin.bottom);
     const b8 pinSpanX = childDesc.pinLeft && childDesc.pinRight && childDesc.width.policy != LayoutSizePolicy::Fixed;
@@ -419,17 +378,9 @@ b8 TryArrangeAbsoluteLayoutChild(
         x = (cast<f64>(parentContent.x) + cast<f64>(parentContent.width)) - cast<f64>(childDesc.absoluteInsets.right) - cast<f64>(childDesc.margin.right) - size.x;
     }
     else{
-        if(
-            childDesc.anchor == LayoutAnchor::TopCenter
-            || childDesc.anchor == LayoutAnchor::Center
-            || childDesc.anchor == LayoutAnchor::BottomCenter
-        )
+        if(childDesc.anchor == LayoutAnchor::TopCenter || childDesc.anchor == LayoutAnchor::Center || childDesc.anchor == LayoutAnchor::BottomCenter)
             x += (availW - size.x) * 0.5;
-        else if(
-            childDesc.anchor == LayoutAnchor::TopRight
-            || childDesc.anchor == LayoutAnchor::CenterRight
-            || childDesc.anchor == LayoutAnchor::BottomRight
-        )
+        else if(childDesc.anchor == LayoutAnchor::TopRight || childDesc.anchor == LayoutAnchor::CenterRight || childDesc.anchor == LayoutAnchor::BottomRight)
             x += availW - size.x;
     }
     x += cast<f64>(childDesc.absoluteOffset.x);
@@ -441,17 +392,9 @@ b8 TryArrangeAbsoluteLayoutChild(
         y = (cast<f64>(parentContent.y) + cast<f64>(parentContent.height)) - cast<f64>(childDesc.absoluteInsets.bottom) - cast<f64>(childDesc.margin.bottom) - size.y;
     }
     else{
-        if(
-            childDesc.anchor == LayoutAnchor::CenterLeft
-            || childDesc.anchor == LayoutAnchor::Center
-            || childDesc.anchor == LayoutAnchor::CenterRight
-        )
+        if(childDesc.anchor == LayoutAnchor::CenterLeft || childDesc.anchor == LayoutAnchor::Center || childDesc.anchor == LayoutAnchor::CenterRight)
             y += (availH - size.y) * 0.5;
-        else if(
-            childDesc.anchor == LayoutAnchor::BottomLeft
-            || childDesc.anchor == LayoutAnchor::BottomCenter
-            || childDesc.anchor == LayoutAnchor::BottomRight
-        )
+        else if(childDesc.anchor == LayoutAnchor::BottomLeft || childDesc.anchor == LayoutAnchor::BottomCenter || childDesc.anchor == LayoutAnchor::BottomRight)
             y += availH - size.y;
     }
     y += cast<f64>(childDesc.absoluteOffset.y);
@@ -511,10 +454,7 @@ b8 TryArrangeGridContainer(
             return false;
         if(!description.scrollable)
             break;
-        const Point nextContentSize(
-            cast<f32>(Max(gridExtentX, cast<f64>(description.intrinsicSize.x))),
-            cast<f32>(Max(gridExtentY, cast<f64>(description.intrinsicSize.y)))
-        );
+        const Point nextContentSize(cast<f32>(Max(gridExtentX, cast<f64>(description.intrinsicSize.x))), cast<f32>(Max(gridExtentY, cast<f64>(description.intrinsicSize.y))));
         const Point prevContentSize = boxes[cast<usize>(index)].contentSize;
         if(nextContentSize.x == prevContentSize.x && nextContentSize.y == prevContentSize.y)
             break;
@@ -574,13 +514,7 @@ b8 TryArrangeGridContainer(
         f64 rawH = cast<f64>(childMeasured.y);
         if(stretchY)
             rawH = availCellH;
-        const VectorDouble size = ResolveLayoutConstrainedSizeF64(
-            childDesc,
-            rawW,
-            rawH,
-            stretchX || childDesc.width.policy == LayoutSizePolicy::Fixed,
-            stretchY || childDesc.height.policy == LayoutSizePolicy::Fixed
-        );
+        const VectorDouble size = ResolveLayoutConstrainedSizeF64(childDesc, rawW, rawH, stretchX || childDesc.width.policy == LayoutSizePolicy::Fixed, stretchY || childDesc.height.policy == LayoutSizePolicy::Fixed);
         const f64 rectX = cellX + cast<f64>(childDesc.margin.left);
         f64 rectY = cellY + cast<f64>(childDesc.margin.top);
         if(alignY == LayoutAlign::Center)
@@ -596,13 +530,7 @@ b8 TryArrangeGridContainer(
     return true;
 }
 
-b8 ArrangeLayoutTreeNodeAt(
-    const Span<LayoutTreeNode> nodes,
-    const u32 index,
-    mut LayoutScratch scratch,
-    mut Vector<LayoutBox> boxes,
-    mut Vector<Rect> inheritedClips
-){
+b8 ArrangeLayoutTreeNodeAt(const Span<LayoutTreeNode> nodes, const u32 index, mut LayoutScratch scratch, mut Vector<LayoutBox> boxes, mut Vector<Rect> inheritedClips){
     if(!IsValidUiRect(boxes[cast<usize>(index)].rectangle))
         return false;
     const LayoutTreeNode node = nodes[cast<usize>(index)];
@@ -668,24 +596,7 @@ b8 ArrangeLayoutTreeNodeAt(
                 }
                 f64 unusedMain = 0.0;
                 f64 unusedCross = 0.0;
-                if(!TryArrangeFlexLineChildren(
-                    nodes,
-                    childClip,
-                    row,
-                    description,
-                    mainStart,
-                    mainExt,
-                    crossStart,
-                    crossExt,
-                    Span<u32>(flowChildren),
-                    Span<f64>(measuredMain),
-                    Span<f64>(measuredCross),
-                    scratch,
-                    boxes,
-                    inheritedClips,
-                    unusedMain,
-                    unusedCross
-                ))
+                if(!TryArrangeFlexLineChildren(nodes, childClip, row, description, mainStart, mainExt, crossStart, crossExt, Span<u32>(flowChildren), Span<f64>(measuredMain), Span<f64>(measuredCross), scratch, boxes, inheritedClips, unusedMain, unusedCross))
                     return false;
             }
             else{
@@ -795,10 +706,7 @@ b8 ArrangeLayoutTreeNodeAt(
                         wrapContentX = maxUsedMain;
                         wrapContentY = totalUsedCross;
                     }
-                    const Point nextContentSize(
-                        cast<f32>(Max(wrapContentX, cast<f64>(description.intrinsicSize.x))),
-                        cast<f32>(Max(wrapContentY, cast<f64>(description.intrinsicSize.y)))
-                    );
+                    const Point nextContentSize(cast<f32>(Max(wrapContentX, cast<f64>(description.intrinsicSize.x))), cast<f32>(Max(wrapContentY, cast<f64>(description.intrinsicSize.y))));
                     const Point prevContentSize = boxes[cast<usize>(index)].contentSize;
                     if(nextContentSize.x == prevContentSize.x && nextContentSize.y == prevContentSize.y)
                         break;
@@ -831,13 +739,7 @@ b8 ArrangeLayoutTreeNodeAt(
             f64 rawH = cast<f64>(boxes[cast<usize>(child)].measuredSize.y);
             if(stretchY)
                 rawH = availH;
-            const VectorDouble size = ResolveLayoutConstrainedSizeF64(
-                childDesc,
-                rawW,
-                rawH,
-                stretchX || childDesc.width.policy == LayoutSizePolicy::Fixed,
-                stretchY || childDesc.height.policy == LayoutSizePolicy::Fixed
-            );
+            const VectorDouble size = ResolveLayoutConstrainedSizeF64(childDesc, rawW, rawH, stretchX || childDesc.width.policy == LayoutSizePolicy::Fixed, stretchY || childDesc.height.policy == LayoutSizePolicy::Fixed);
             f64 x = cast<f64>(scrolled.x) + cast<f64>(childDesc.margin.left);
             if(description.justifyContent == LayoutJustify::Center)
                 x += (availW - size.x) * 0.5;
@@ -870,15 +772,7 @@ b8 ArrangeLayoutTreeNodeAt(
     return true;
 }
 
-b8 ArrangeLayoutTree(
-    const Span<LayoutTreeNode> nodes,
-    const b8 buildFailed,
-    const Rect viewport,
-    mut LayoutScratch scratch,
-    mut Vector<Rect> inheritedClips,
-    mut Vector<LayoutBox> stagedBoxes,
-    mut Vector<LayoutBox> boxes
-){
+b8 ArrangeLayoutTree(const Span<LayoutTreeNode> nodes, const b8 buildFailed, const Rect viewport, mut LayoutScratch scratch, mut Vector<Rect> inheritedClips, mut Vector<LayoutBox> stagedBoxes, mut Vector<LayoutBox> boxes){
     if(buildFailed || nodes.empty() || !IsValidUiRect(viewport))
         return false;
     stagedBoxes.clear();
@@ -895,13 +789,7 @@ b8 ArrangeLayoutTree(
     f64 rawH = cast<f64>(measured.y);
     if(root.height.policy == LayoutSizePolicy::Stretch)
         rawH = Max(0.0, (cast<f64>(viewport.height) - cast<f64>(root.margin.top)) - cast<f64>(root.margin.bottom));
-    const VectorDouble rootSize = ResolveLayoutConstrainedSizeF64(
-        root,
-        rawW,
-        rawH,
-        root.width.policy != LayoutSizePolicy::Content,
-        root.height.policy != LayoutSizePolicy::Content
-    );
+    const VectorDouble rootSize = ResolveLayoutConstrainedSizeF64(root, rawW, rawH, root.width.policy != LayoutSizePolicy::Content, root.height.policy != LayoutSizePolicy::Content);
     if(rootSize.x > s_UiMaxFloatF64 || rootSize.y > s_UiMaxFloatF64)
         return false;
     const f64 rootX = cast<f64>(viewport.x) + cast<f64>(root.margin.left);

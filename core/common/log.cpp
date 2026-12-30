@@ -114,22 +114,13 @@ LoggerRegistrationLease::~LoggerRegistrationLease()noexcept{
         __hidden_common_log::s_LeaseReleaseSequence.notify_all();
 }
 
-void RegisterLogger(
-    LoggerRegistration& registration,
-    ILogger& logger,
-    void* const callbackContext,
-    const LoggerBreakPolicy::Enum* const breakPolicyOverride,
-    const LoggerRegistrationCallback beforePublish
-)noexcept{
+void RegisterLogger(LoggerRegistration& registration, ILogger& logger, void* const callbackContext, const LoggerBreakPolicy::Enum* const breakPolicyOverride, const LoggerRegistrationCallback beforePublish)noexcept{
     NothrowScopedLock lock(__hidden_common_log::s_RegistrationMutex);
     LoggerRegistration* const previous = __hidden_common_log::s_LoggerRegistration;
     ILogger* const previousLogger = previous ? previous->logger.get() : nullptr;
 
     registration.logger = NotNull(&logger);
-    registration.breakPolicy = breakPolicyOverride
-        ? *breakPolicyOverride
-        : (previous ? previous->breakPolicy : LoggerBreakPolicy::BreakOnErrorAndFatal)
-    ;
+    registration.breakPolicy = breakPolicyOverride ? *breakPolicyOverride : (previous ? previous->breakPolicy : LoggerBreakPolicy::BreakOnErrorAndFatal);
     registration.previousLogger = previousLogger;
     if(beforePublish)
         beforePublish(callbackContext, previousLogger);
@@ -144,26 +135,14 @@ void RegisterLogger(
     __hidden_common_log::s_LoggerRegistration = &registration;
 }
 
-void UnregisterLogger(
-    LoggerRegistration& registration,
-    void* const callbackContext,
-    const LoggerRegistrationCallback afterUnpublish
-)noexcept{
+void UnregisterLogger(LoggerRegistration& registration, void* const callbackContext, const LoggerRegistrationCallback afterUnpublish)noexcept{
     const void* const currentThreadTag = __hidden_common_log::CurrentThreadTag();
     __hidden_common_log::s_RegistrationMutex.lock();
     __hidden_common_log::UnlinkRegistration(registration);
 
     const auto hasActiveExternalLease = [&registration, currentThreadTag]()noexcept{
-        for(
-            const LoggerRegistrationLease* lease = __hidden_common_log::s_ActiveLeasesHead;
-            lease != nullptr;
-            lease = lease->m_next
-        ){
-            if(
-                lease->m_threadTag != currentThreadTag
-                && lease->m_acquireEpoch >= registration.registerEpoch
-                && lease->m_acquireEpoch < registration.unregisterEpoch
-            )
+        for(const LoggerRegistrationLease* lease = __hidden_common_log::s_ActiveLeasesHead; lease != nullptr; lease = lease->m_next){
+            if(lease->m_threadTag != currentThreadTag && lease->m_acquireEpoch >= registration.registerEpoch && lease->m_acquireEpoch < registration.unregisterEpoch)
                 return true;
         }
         return false;

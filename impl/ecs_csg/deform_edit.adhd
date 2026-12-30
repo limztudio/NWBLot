@@ -38,23 +38,12 @@ Expected<CsgDeformStats, CsgDeformFailure> PreviewCsgDeformCuts(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-CsgDeformViability CheckCsgDeformCutsViability(
-    const Span<CsgDeformVertex> inputVertices,
-    const Span<CsgDeformTriangle> inputTriangles,
-    const Span<CsgDeformCutDesc> cuts,
-    const CsgDeformBuildOptions options
-){
+CsgDeformViability CheckCsgDeformCutsViability(const Span<CsgDeformVertex> inputVertices, const Span<CsgDeformTriangle> inputTriangles, const Span<CsgDeformCutDesc> cuts, const CsgDeformBuildOptions options){
     CsgDeformRebuild rebuild = CsgDeformRebuild();
     return rebuild.viability(inputVertices, inputTriangles, cuts, options);
 }
 
-CsgDeformViability CheckCsgDeformCutsViability(
-    const Span<CsgDeformVertex> inputVertices,
-    const Span<CsgDeformTriangle> inputTriangles,
-    const Span<CsgDeformCutDesc> cuts,
-    const CsgDeformBuildOptions options,
-    const CsgShapeRegistry registry
-){
+CsgDeformViability CheckCsgDeformCutsViability(const Span<CsgDeformVertex> inputVertices, const Span<CsgDeformTriangle> inputTriangles, const Span<CsgDeformCutDesc> cuts, const CsgDeformBuildOptions options, const CsgShapeRegistry registry){
     CsgDeformRebuild rebuild = CsgDeformRebuild();
     rebuild.bindRegistry(registry, cuts);
     return rebuild.viability(inputVertices, inputTriangles, cuts, options);

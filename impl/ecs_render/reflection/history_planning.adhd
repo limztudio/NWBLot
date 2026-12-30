@@ -114,18 +114,8 @@ ReflectionHistoryOutcome ResolveReflectionHistoryOutcome(const ReflectionHistory
     return result;
 }
 
-b8 CanReserveReflectionHistoryPlan(
-    const u16 deviceGeneration,
-    const u64 reservedSequence,
-    const u64 currentGeneration,
-    const u64 currentAcceptedSequence,
-    const ReflectionHistoryPlan plan
-){
-    return deviceGeneration != 0u
-        && reservedSequence == 0u
-        && plan.generation == currentGeneration
-        && plan.sequence != 0u
-        && plan.acceptedSequence == currentAcceptedSequence;
+b8 CanReserveReflectionHistoryPlan(const u16 deviceGeneration, const u64 reservedSequence, const u64 currentGeneration, const u64 currentAcceptedSequence, const ReflectionHistoryPlan plan){
+    return deviceGeneration != 0u && reservedSequence == 0u && plan.generation == currentGeneration && plan.sequence != 0u && plan.acceptedSequence == currentAcceptedSequence;
 }
 
 void ApplyAcceptedReflectionHistoryPlan(
@@ -159,10 +149,7 @@ void ApplyAcceptedReflectionHistoryPlan(
     outResourcesChanged = false;
 }
 
-void ApplyReflectionStatisticsHistoryOutcome(
-    const ReflectionHistoryOutcome history,
-    mut ReflectionStatistics inOutMetadata
-){
+void ApplyReflectionStatisticsHistoryOutcome(const ReflectionHistoryOutcome history, mut ReflectionStatistics inOutMetadata){
     inOutMetadata.historyEpoch = history.epoch;
     inOutMetadata.historyStartGraphicsFrame = history.historyStartGraphicsFrame;
     inOutMetadata.historySampleCount = history.sampleCount;

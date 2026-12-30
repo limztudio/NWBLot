@@ -9,7 +9,8 @@
 
 
 b8 SceneLightsBitEqual(const NwbSceneLight lhs, const NwbSceneLight rhs){
-    return EqualF32x4Bits(VectorSingle(lhs.position), VectorSingle(rhs.position))
+    return
+        EqualF32x4Bits(VectorSingle(lhs.position), VectorSingle(rhs.position))
         && EqualF32x4Bits(VectorSingle(lhs.direction), VectorSingle(rhs.direction))
         && EqualF32x4Bits(VectorSingle(lhs.colorIntensity), VectorSingle(rhs.colorIntensity))
         && EqualF32x4Bits(VectorSingle(lhs.params), VectorSingle(rhs.params))
@@ -18,12 +19,7 @@ b8 SceneLightsBitEqual(const NwbSceneLight lhs, const NwbSceneLight rhs){
 }
 
 class SceneShadingUploadTracker{
-    public b8 lightUploadRequired(
-        const b8 valid,
-        const u32 storedLightCount,
-        const Span<NwbSceneLight> storedLights,
-        const Span<NwbSceneLight> lights
-    )const{
+    public b8 lightUploadRequired(const b8 valid, const u32 storedLightCount, const Span<NwbSceneLight> storedLights, const Span<NwbSceneLight> lights)const{
         const u32 lightCount = cast<u32>(lights.size());
         assert(lights.size() <= storedLights.size());
         b8 lightDataUnchanged = false;
@@ -39,11 +35,7 @@ class SceneShadingUploadTracker{
         return !lightDataUnchanged && !lights.empty();
     }
 
-    public b8 shadingUploadRequired(
-        const b8 valid,
-        const NwbSceneShadingBuffer storedShadingState,
-        const NwbSceneShadingBuffer sceneShadingState
-    )const{
+    public b8 shadingUploadRequired(const b8 valid, const NwbSceneShadingBuffer storedShadingState, const NwbSceneShadingBuffer sceneShadingState)const{
         if(!valid)
             return true;
         return !EqualF32x4Bits(VectorSingle(storedShadingState.cameraPosition), VectorSingle(sceneShadingState.cameraPosition));

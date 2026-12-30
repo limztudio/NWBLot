@@ -41,12 +41,7 @@ b8 ScaleCompoundAssetChildGeometry(
     }
     if(childType == ShapeType::Cylinder){
         const f32 radialS = Max(absScale.x, absScale.z);
-        const Expected<CylinderShape> res = MakeCylinderShape(
-            VectorSetW(geom0 * signedScale, 0.0f),
-            Max(geom1.x * absScale.y, 1.0e-3f),
-            Max(geom0.w * radialS, 1.0e-3f),
-            Max(geom1.z * maxS, 0.0f)
-        );
+        const Expected<CylinderShape> res = MakeCylinderShape(VectorSetW(geom0 * signedScale, 0.0f), Max(geom1.x * absScale.y, 1.0e-3f), Max(geom0.w * radialS, 1.0e-3f), Max(geom1.z * maxS, 0.0f));
         if(!res.has_value())
             return false;
         outChild.setCylinder(res.value());
@@ -54,24 +49,14 @@ b8 ScaleCompoundAssetChildGeometry(
     }
     if(childType == ShapeType::Cone){
         const f32 radialS = Max(absScale.x, absScale.z);
-        const Expected<ConeShape> res = MakeConeShape(
-            VectorSetW(geom0 * signedScale, 0.0f),
-            Max(geom1.x * absScale.y, 1.0e-3f),
-            Max(geom0.w * radialS, 1.0e-3f),
-            Max(geom1.z * maxS, 0.0f)
-        );
+        const Expected<ConeShape> res = MakeConeShape(VectorSetW(geom0 * signedScale, 0.0f), Max(geom1.x * absScale.y, 1.0e-3f), Max(geom0.w * radialS, 1.0e-3f), Max(geom1.z * maxS, 0.0f));
         if(!res.has_value())
             return false;
         outChild.setCone(res.value());
         return true;
     }
     if(childType == ShapeType::TaperedCapsule){
-        const Expected<TaperedCapsuleShape> res = MakeTaperedCapsuleShape(
-            VectorSetW(geom0 * signedScale, 0.0f),
-            VectorSetW(geom1 * signedScale, 0.0f),
-            Max(geom0.w * maxS, 1.0e-3f),
-            Max(geom1.w * maxS, 1.0e-3f)
-        );
+        const Expected<TaperedCapsuleShape> res = MakeTaperedCapsuleShape(VectorSetW(geom0 * signedScale, 0.0f), VectorSetW(geom1 * signedScale, 0.0f), Max(geom0.w * maxS, 1.0e-3f), Max(geom1.w * maxS, 1.0e-3f));
         if(!res.has_value())
             return false;
         outChild.setTaperedCapsule(res.value());
@@ -90,11 +75,7 @@ b8 ScaleCompoundAssetChildGeometry(
         return true;
     }
     if(childType == ShapeType::Segment){
-        const Expected<SegmentShape> res = MakeSegmentShape(
-            VectorSetW(geom0 * signedScale, 0.0f),
-            VectorSetW(geom1 * signedScale, 0.0f),
-            Max(geom0.w * maxS, 0.0f)
-        );
+        const Expected<SegmentShape> res = MakeSegmentShape(VectorSetW(geom0 * signedScale, 0.0f), VectorSetW(geom1 * signedScale, 0.0f), Max(geom0.w * maxS, 0.0f));
         if(!res.has_value())
             return false;
         outChild.setSegment(res.value());
@@ -203,11 +184,7 @@ b8 ResolveOrCreateCachedCompoundGeometry(
         const usize listCount = found.value().size();
         for(usize i = 0u; i < listCount; ++i){
             const EcsCachedCompoundShapeGeometry item = found.value()[i];
-            if(
-                item.materialHash == materialHash
-                && EcsF32x3BitEqual(VectorSingle(item.signedScale), signedScale)
-                && physicsWorld.isCompoundGeometryValid(item.geometryId)
-            ){
+            if(item.materialHash == materialHash && EcsF32x3BitEqual(VectorSingle(item.signedScale), signedScale) && physicsWorld.isCompoundGeometryValid(item.geometryId)){
                 outGeometryId = item.geometryId;
                 return true;
             }
@@ -229,10 +206,7 @@ b8 ResolveOrCreateCachedCompoundGeometry(
     for(usize ci = 0u; ci < data.children.size(); ++ci){
         const CompoundAssetChild ch = data.children[ci];
         CompoundSubShape cs;
-        cs.localTransform = Transform3D(
-            VectorSetW(VectorSingle(ch.localTransform.position) * signedScale, 0.0f),
-            SafeNormalizeQuat(VectorSingle(ch.localTransform.rotation))
-        );
+        cs.localTransform = Transform3D(VectorSetW(VectorSingle(ch.localTransform.position) * signedScale, 0.0f), SafeNormalizeQuat(VectorSingle(ch.localTransform.rotation)));
         cs.density = Max(ch.density, 0.0f);
         cs.material = parentMat;
         if(ch.overrideMaterial)
@@ -244,13 +218,7 @@ b8 ResolveOrCreateCachedCompoundGeometry(
                 CompoundSubShape dummyChild;
                 u32 childGeomIdx = s_NullIndex;
                 b8 leafOk = true;
-                if(
-                    ch.scaledChildType == ShapeType::Hull
-                    || ch.scaledChildType == ShapeType::Mesh
-                    || ch.scaledChildType == ShapeType::Heightfield
-                    || ch.scaledChildType == ShapeType::Chain
-                    || ch.scaledChildType == ShapeType::Sdf
-                )
+                if(ch.scaledChildType == ShapeType::Hull || ch.scaledChildType == ShapeType::Mesh || ch.scaledChildType == ShapeType::Heightfield || ch.scaledChildType == ShapeType::Chain || ch.scaledChildType == ShapeType::Sdf)
                     leafOk = ScaleCompoundAssetChildGeometry(data, ch.scaledChildType, ch.geometryPoolIndex, VectorSingle(ch.geom0), VectorSingle(ch.geom1), unitScale, physicsWorld, localTemp, dummyChild, childGeomIdx);
                 if(leafOk){
                     const VectorSingle combinedScale = VectorSetW(VectorSingle(ch.scale) * signedScale, 0.0f);
@@ -321,13 +289,7 @@ VhacdParams BuildEcsVhacdParams(const ColliderShapeEntry entry, const f32 skinRa
     return params;
 }
 
-SurfaceMaterial BuildEcsSubShapeSurfaceMaterial(
-    const CompoundSubShapeEntry sub,
-    const SurfaceMaterial parentMat,
-    const Optional<mut AssetManager> assetManager,
-    mut EcsPhysicsAssetCache assetCache,
-    mut b8 outMatFailed
-){
+SurfaceMaterial BuildEcsSubShapeSurfaceMaterial(const CompoundSubShapeEntry sub, const SurfaceMaterial parentMat, const Optional<mut AssetManager> assetManager, mut EcsPhysicsAssetCache assetCache, mut b8 outMatFailed){
     outMatFailed = false;
     if(!sub.overrideMaterial)
         return parentMat;
@@ -452,15 +414,7 @@ b8 ResolveOrCreateSubOrScaledHeightfieldGeometry(
     Vector<SurfaceMaterial> resolvedHfMats;
     if(!TryResolveEcsMaterialAssetList(entry.heightfieldMaterialAssets, heightfieldMaterials, assetManager, assetCache, resolvedHfMats))
         return false;
-    const Expected<HeightfieldShape> hfRes = BuildEcsHeightfieldShape(
-        entry,
-        heightfieldHeights,
-        Span<SurfaceMaterial>(resolvedHfMats.data(), resolvedHfMats.size()),
-        heightfieldCellMaterialIndices,
-        heightfieldCellHoles,
-        scale,
-        isScaled
-    );
+    const Expected<HeightfieldShape> hfRes = BuildEcsHeightfieldShape(entry, heightfieldHeights, Span<SurfaceMaterial>(resolvedHfMats.data(), resolvedHfMats.size()), heightfieldCellMaterialIndices, heightfieldCellHoles, scale, isScaled);
     if(!hfRes.has_value())
         return false;
     const Expected<HeightfieldGeometryId> idRes = physicsWorld.createHeightfieldGeometry(hfRes.value());
@@ -611,10 +565,7 @@ b8 BuildEcsCompoundSubShapesWithDepth(
             }
             const ColliderShapeEntry tmpEntry = MakeColliderShapeEntryFromCompoundSub(sub);
             CompoundSubShape cs;
-            cs.localTransform = Transform3D(
-                VectorSetW(VectorSingle(sub.localPosition) * signedScale, 0.0f),
-                SafeNormalizeQuat(VectorSingle(sub.localRotation))
-            );
+            cs.localTransform = Transform3D(VectorSetW(VectorSingle(sub.localPosition) * signedScale, 0.0f), SafeNormalizeQuat(VectorSingle(sub.localRotation)));
             cs.material = subMat;
             cs.density = Max(sub.density, 0.0f);
 
@@ -664,16 +615,7 @@ b8 BuildEcsCompoundSubShapesWithDepth(
             }
             else if(sub.shapeType == ShapeType::Hull){
                 u32 geomIdx = s_NullIndex;
-                if(ResolveOrCreateSubOrScaledHullGeometry(
-                    tmpEntry,
-                    Span<f32x4>(sub.hullPoints.data(), sub.hullPoints.size()),
-                    signedScale,
-                    assetManager,
-                    physicsWorld,
-                    assetCache,
-                    outTempGeoms,
-                    geomIdx
-                )){
+                if(ResolveOrCreateSubOrScaledHullGeometry(tmpEntry, Span<f32x4>(sub.hullPoints.data(), sub.hullPoints.size()), signedScale, assetManager, physicsWorld, assetCache, outTempGeoms, geomIdx)){
                     cs.type = ShapeType::Hull;
                     cs.geometryIndex = geomIdx;
                     subOk = true;
@@ -772,19 +714,7 @@ b8 BuildEcsCompoundSubShapesWithDepth(
             }
             else if(sub.shapeType == ShapeType::Chain){
                 u32 geomIdx = s_NullIndex;
-                if(ResolveOrCreateSubOrScaledChainGeometry(
-                    tmpEntry,
-                    Span<f32x4>(),
-                    signedScale,
-                    false,
-                    false,
-                    subMat,
-                    assetManager,
-                    physicsWorld,
-                    assetCache,
-                    outTempGeoms,
-                    geomIdx
-                )){
+                if(ResolveOrCreateSubOrScaledChainGeometry(tmpEntry, Span<f32x4>(), signedScale, false, false, subMat, assetManager, physicsWorld, assetCache, outTempGeoms, geomIdx)){
                     cs.type = ShapeType::Chain;
                     cs.geometryIndex = geomIdx;
                     subOk = true;
@@ -792,18 +722,7 @@ b8 BuildEcsCompoundSubShapesWithDepth(
             }
             else if(sub.shapeType == ShapeType::Sdf){
                 u32 geomIdx = s_NullIndex;
-                if(ResolveOrCreateSubOrScaledSdfGeometry(
-                    tmpEntry,
-                    Span<f32x4>(),
-                    Span<u32>(),
-                    signedScale,
-                    false,
-                    assetManager,
-                    physicsWorld,
-                    assetCache,
-                    outTempGeoms,
-                    geomIdx
-                )){
+                if(ResolveOrCreateSubOrScaledSdfGeometry(tmpEntry, Span<f32x4>(), Span<u32>(), signedScale, false, assetManager, physicsWorld, assetCache, outTempGeoms, geomIdx)){
                     cs.type = ShapeType::Sdf;
                     cs.geometryIndex = geomIdx;
                     subOk = true;
@@ -864,11 +783,7 @@ b8 BuildEcsCompoundSubShapesWithDepth(
         }
 
         const VhacdParams params = BuildEcsVhacdParams(entry, prep.skinRadius);
-        const Expected<VhacdResult> decompRes = ComputeConvexDecomposition(
-            ResolvePreparedMeshVertsSpan(prep, meshVertices),
-            ResolvePreparedMeshIndicesSpan(prep, meshIndices),
-            params
-        );
+        const Expected<VhacdResult> decompRes = ComputeConvexDecomposition(ResolvePreparedMeshVertsSpan(prep, meshVertices), ResolvePreparedMeshIndicesSpan(prep, meshIndices), params);
         if(!decompRes.has_value() || decompRes.value().hulls.empty())
             return false;
 
@@ -908,16 +823,23 @@ b8 BuildEcsCompoundSubShapes(
     mut EcsTempSubShapeGeometries outTempGeoms,
     mut Vector<CompoundSubShape> outChildren
 ){
-    return BuildEcsCompoundSubShapesWithDepth(entry, Span<CompoundSubShapeEntry>(entry.compoundSubShapes.data(), entry.compoundSubShapes.size()), meshVertices, meshIndices, signedScale, parentMat, assetManager, 0u, physicsWorld, assetCache, outTempGeoms, outChildren);
+    return BuildEcsCompoundSubShapesWithDepth(
+        entry,
+        Span<CompoundSubShapeEntry>(entry.compoundSubShapes.data(), entry.compoundSubShapes.size()),
+        meshVertices,
+        meshIndices,
+        signedScale,
+        parentMat,
+        assetManager,
+        0u,
+        physicsWorld,
+        assetCache,
+        outTempGeoms,
+        outChildren
+    );
 }
 
-Expected<SdfShape> BuildEcsSdfShape(
-    const ColliderShapeEntry entry,
-    const Span<f32x4> meshVertices,
-    const Span<u32> meshIndices,
-    const VectorSingle signedScale,
-    const Optional<mut AssetManager> assetManager
-){
+Expected<SdfShape> BuildEcsSdfShape(const ColliderShapeEntry entry, const Span<f32x4> meshVertices, const Span<u32> meshIndices, const VectorSingle signedScale, const Optional<mut AssetManager> assetManager){
     const VectorSingle absScale = Abs(signedScale);
     const f32 rmsScale = Length(absScale.xyz) * 0.577350269f;
     if(!IsFinite(VectorSingle(entry.sdfMargin, entry.sdfPadding, rmsScale, 0.0f)) || entry.sdfMargin < 0.0f || entry.sdfPadding < 0.0f || rmsScale <= 0.0f)
@@ -1047,90 +969,22 @@ b8 BuildEcsScaledShapeWithDepth(
         }
     }
     else if(effChildType == ShapeType::Hull){
-        builtOk = ResolveOrCreateSubOrScaledHullGeometry(
-            childEntry,
-            hullPoints,
-            unitScale,
-            assetManager,
-            physicsWorld,
-            assetCache,
-            outTempGeoms,
-            childGeomIdx
-        );
+        builtOk = ResolveOrCreateSubOrScaledHullGeometry(childEntry, hullPoints, unitScale, assetManager, physicsWorld, assetCache, outTempGeoms, childGeomIdx);
     }
     else if(effChildType == ShapeType::Mesh){
-        builtOk = ResolveOrCreateSubOrScaledMeshGeometry(
-            childEntry,
-            meshVertices,
-            meshIndices,
-            unitScale,
-            assetManager,
-            physicsWorld,
-            assetCache,
-            outTempGeoms,
-            childGeomIdx
-        );
+        builtOk = ResolveOrCreateSubOrScaledMeshGeometry(childEntry, meshVertices, meshIndices, unitScale, assetManager, physicsWorld, assetCache, outTempGeoms, childGeomIdx);
     }
     else if(effChildType == ShapeType::Heightfield){
-        builtOk = ResolveOrCreateSubOrScaledHeightfieldGeometry(
-            childEntry,
-            heightfieldHeights,
-            heightfieldMaterials,
-            heightfieldCellMaterialIndices,
-            heightfieldCellHoles,
-            unitScale,
-            true,
-            assetManager,
-            physicsWorld,
-            assetCache,
-            outTempGeoms,
-            childGeomIdx
-        );
+        builtOk = ResolveOrCreateSubOrScaledHeightfieldGeometry(childEntry, heightfieldHeights, heightfieldMaterials, heightfieldCellMaterialIndices, heightfieldCellHoles, unitScale, true, assetManager, physicsWorld, assetCache, outTempGeoms, childGeomIdx);
     }
     else if(effChildType == ShapeType::Chain){
-        builtOk = ResolveOrCreateSubOrScaledChainGeometry(
-            childEntry,
-            chainPoints,
-            unitScale,
-            true,
-            true,
-            defaultMat,
-            assetManager,
-            physicsWorld,
-            assetCache,
-            outTempGeoms,
-            childGeomIdx
-        );
+        builtOk = ResolveOrCreateSubOrScaledChainGeometry(childEntry, chainPoints, unitScale, true, true, defaultMat, assetManager, physicsWorld, assetCache, outTempGeoms, childGeomIdx);
     }
     else if(effChildType == ShapeType::Compound){
-        builtOk = ResolveOrCreateSubOrScaledCompoundGeometry(
-            childEntry,
-            compoundSubShapes,
-            meshVertices,
-            meshIndices,
-            unitScale,
-            defaultMat,
-            assetManager,
-            depth + 1u,
-            physicsWorld,
-            assetCache,
-            outTempGeoms,
-            childGeomIdx
-        );
+        builtOk = ResolveOrCreateSubOrScaledCompoundGeometry(childEntry, compoundSubShapes, meshVertices, meshIndices, unitScale, defaultMat, assetManager, depth + 1u, physicsWorld, assetCache, outTempGeoms, childGeomIdx);
     }
     else if(effChildType == ShapeType::Sdf){
-        builtOk = ResolveOrCreateSubOrScaledSdfGeometry(
-            childEntry,
-            meshVertices,
-            meshIndices,
-            unitScale,
-            true,
-            assetManager,
-            physicsWorld,
-            assetCache,
-            outTempGeoms,
-            childGeomIdx
-        );
+        builtOk = ResolveOrCreateSubOrScaledSdfGeometry(childEntry, meshVertices, meshIndices, unitScale, true, assetManager, physicsWorld, assetCache, outTempGeoms, childGeomIdx);
     }
 
     if(!builtOk){

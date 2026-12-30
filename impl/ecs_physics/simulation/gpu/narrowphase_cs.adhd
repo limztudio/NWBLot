@@ -208,10 +208,7 @@ class NarrowphasePipeline<const PhysicsNarrowphaseProfile Profile>{
                                     if(sep <= maxDist){
                                         const VectorSingle n = (pB - pA) / dist;
                                         b8 handled = false;
-                                        if(
-                                            (typeA == cast<u32>(ShapeType::Capsule) || typeB == cast<u32>(ShapeType::Capsule))
-                                            && (typeA == cast<u32>(ShapeType::Hull) || typeB == cast<u32>(ShapeType::Hull))
-                                        ){
+                                        if((typeA == cast<u32>(ShapeType::Capsule) || typeB == cast<u32>(ShapeType::Capsule)) && (typeA == cast<u32>(ShapeType::Hull) || typeB == cast<u32>(ShapeType::Hull))){
                                             const b8 capIsA = (typeA == cast<u32>(ShapeType::Capsule));
                                             GpuPhysicsShapeProxy pC = proxyB;
                                             GpuPhysicsShapeProxy pH = proxyA;
@@ -308,10 +305,7 @@ class NarrowphasePipeline<const PhysicsNarrowphaseProfile Profile>{
                     }
                 }
                 else if(Profile == PhysicsNarrowphaseProfile::Terrain){
-                    if(
-                        (typeA > cast<u32>(ShapeType::Segment) && typeA != cast<u32>(ShapeType::Sdf))
-                        || (typeB > cast<u32>(ShapeType::Segment) && typeB != cast<u32>(ShapeType::Sdf))
-                    ){
+                    if((typeA > cast<u32>(ShapeType::Segment) && typeA != cast<u32>(ShapeType::Sdf)) || (typeB > cast<u32>(ShapeType::Segment) && typeB != cast<u32>(ShapeType::Sdf))){
                         result.pairInfo.w = s_GpuManifoldFlagCpuFallback;
                     }
                     else{

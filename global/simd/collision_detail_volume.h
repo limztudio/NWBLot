@@ -126,15 +126,7 @@ template<usize PointCount, usize PlaneCount, typename PointAtFn, typename PlaneA
     return Vector4AllTrue(anyIntersecting) ? ContainmentType::Intersects : ContainmentType::Contains;
 }
 
-[[nodiscard]] inline SIMDVectorSingle FrustumLocalPlane(
-    const f32 rightSlope,
-    const f32 leftSlope,
-    const f32 topSlope,
-    const f32 bottomSlope,
-    const f32 nearPlane,
-    const f32 farPlane,
-    const usize planeIndex
-)noexcept{
+[[nodiscard]] inline SIMDVectorSingle FrustumLocalPlane(const f32 rightSlope, const f32 leftSlope, const f32 topSlope, const f32 bottomSlope, const f32 nearPlane, const f32 farPlane, const usize planeIndex)noexcept{
     switch(planeIndex){
         case FrustumPlaneIndex::Near:
             return VectorXorInt(VectorSet(0.0f, 0.0f, 1.0f, nearPlane), s_SIMDFlipW);
@@ -491,15 +483,7 @@ template<usize PointCount, usize PlaneCount, typename PointAtFn, typename PlaneA
     return VectorDouble4AllTrue(anyIntersecting) ? ContainmentType::Intersects : ContainmentType::Contains;
 }
 
-[[nodiscard]] inline SIMDVectorDouble FrustumLocalPlane(
-    const f64 rightSlope,
-    const f64 leftSlope,
-    const f64 topSlope,
-    const f64 bottomSlope,
-    const f64 nearPlane,
-    const f64 farPlane,
-    const usize planeIndex
-)noexcept{
+[[nodiscard]] inline SIMDVectorDouble FrustumLocalPlane(const f64 rightSlope, const f64 leftSlope, const f64 topSlope, const f64 bottomSlope, const f64 nearPlane, const f64 farPlane, const usize planeIndex)noexcept{
     switch(planeIndex){
         case FrustumPlaneIndex::Near:
             return VectorDoubleXorInt(VectorDoubleSet(0.0, 0.0, 1.0, nearPlane), VectorDoubleAndInt(s_DoubleSIMDNegativeZero, s_DoubleSIMDMaskW));

@@ -30,16 +30,7 @@ VectorSingle ComputeVisibleSpatialBounds(const HitTarget target){
     return VectorSingle(minCorner.x, minCorner.y, clampedMax.x, clampedMax.y);
 }
 
-b8 TryComputeVisibleInteractiveSpatialBounds(
-    const Span<HitTarget> targets,
-    const Span<TargetLookup> lookup,
-    const Span<PopupRecord> popups,
-    const HitTarget cand,
-    mut f32 outMinX,
-    mut f32 outMinY,
-    mut f32 outMaxX,
-    mut f32 outMaxY
-){
+b8 TryComputeVisibleInteractiveSpatialBounds(const Span<HitTarget> targets, const Span<TargetLookup> lookup, const Span<PopupRecord> popups, const HitTarget cand, mut f32 outMinX, mut f32 outMinY, mut f32 outMaxX, mut f32 outMaxY){
     if(!cand.enabled || !cand.focusable)
         return false;
     if(!IsFinite(LoadRect(cand.rectangle)) || !IsFinite(LoadRect(cand.clip)))
@@ -187,11 +178,7 @@ b8 TryMoveRouterSpatialFocus(
                 score = primaryDelta + Max(0.0f, -overlap) * 3.0f + perpAbs * 1.5f;
             }
 
-            if(!hasBest
-                || tier < bestTier
-                || (tier == bestTier && score < bestScore)
-                || (tier == bestTier && score == bestScore && cand.paintOrder < bestPaintOrder)
-            ){
+            if(!hasBest || tier < bestTier || (tier == bestTier && score < bestScore) || (tier == bestTier && score == bestScore && cand.paintOrder < bestPaintOrder)){
                 hasBest = true;
                 bestIndex = index;
                 bestTier = tier;

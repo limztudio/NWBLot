@@ -9,26 +9,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ValidOpticalUploadRecordState(
-    const b8 hasDestination,
-    const b8 hasUpload,
-    const b8 hasBytes,
-    const usize blobByteSize,
-    const usize uploadByteSize,
-    const b8 reservationValid,
-    const b8 commandIrCapture,
-    const b8 matchesQueue
-){
-    return
-        hasDestination
-        && hasUpload
-        && hasBytes
-        && blobByteSize != 0u
-        && blobByteSize == uploadByteSize
-        && reservationValid
-        && !commandIrCapture
-        && matchesQueue
-    ;
+b8 ValidOpticalUploadRecordState(const b8 hasDestination, const b8 hasUpload, const b8 hasBytes, const usize blobByteSize, const usize uploadByteSize, const b8 reservationValid, const b8 commandIrCapture, const b8 matchesQueue){
+    return hasDestination && hasUpload && hasBytes && blobByteSize != 0u && blobByteSize == uploadByteSize && reservationValid && !commandIrCapture && matchesQueue;
 }
 
 void LogInvalidAcceptedOpticalUploadProvenance(){
@@ -44,8 +26,10 @@ Expected<RayTracingOpticalSceneGraphBuffer> ImportOpticalSceneUpload(const RayTr
     const BufferDesc bufferDesc = uploadBuffer.deref().getCreationDescription();
     const usize byteSize = resources.upload.deref().bytes.size();
     if(
-        !bufferDesc.debugName || !OpticalUploadByteSizeFits(byteSize, bufferDesc.byteSize, size_of<u32>())
-        || !bufferDesc.keepInitialState || bufferDesc.initialState != ResourceStates::Common
+        !bufferDesc.debugName
+        || !OpticalUploadByteSizeFits(byteSize, bufferDesc.byteSize, size_of<u32>())
+        || !bufferDesc.keepInitialState
+        || bufferDesc.initialState != ResourceStates::Common
         || uploadBuffer.deref().resolveTaskGraphImportInitialState() != ResourceStates::Common
     )
         return MakeUnexpected(Failure());
@@ -92,11 +76,7 @@ Expected<RayTracingOpticalSceneGraphBuffer> ImportOpticalSceneUpload(const RayTr
     scheduling.mergeWithPrevious = true;
     scheduling.allowMergeAcrossConsumerFrontier = true;
     GpuTaskDesc desc;
-    desc
-        .setIdentity(Name(s_RenderNameRenderRaytraceOpticalSceneUpload))
-        .setMarkerLabel("Ray Optical Scene Upload")
-        .setScheduling(scheduling)
-    ;
+    desc.setIdentity(Name(s_RenderNameRenderRaytraceOpticalSceneUpload)).setMarkerLabel("Ray Optical Scene Upload").setScheduling(scheduling);
     if(priorReadersDrained.valid())
         desc.setDependency(priorReadersDrained);
     GpuUploadBufferTaskDesc uploadDesc;
@@ -111,24 +91,13 @@ Expected<RayTracingOpticalSceneGraphBuffer> ImportOpticalSceneUpload(const RayTr
     GpuTaskLifecycleHooks hooks;
     hooks
         .setRecord(lambda[const reservation, const expectedQueue](mut CommandList commandList, const GpuTaskRecordContext context) -> b8{
-            return ValidOpticalUploadRecordState(
-                true,
-                true,
-                true,
-                1u,
-                1u,
-                reservation.deref().valid(),
-                context.commandIrCapture,
-                context.queue == expectedQueue
-            );
+            return ValidOpticalUploadRecordState(true, true, true, 1u, 1u, reservation.deref().valid(), context.commandIrCapture, context.queue == expectedQueue);
         })
         .setAccepted(lambda[const reservation](const QueueSubmissionToken token) -> void{
             if(!reservation.deref().accept(token))
                 LogInvalidAcceptedOpticalUploadProvenance();
         })
-        .setDiscarded(lambda[const reservation]() -> void{
-            reservation.deref().discard();
-        })
+        .setDiscarded(lambda[const reservation]() -> void{ reservation.deref().discard(); })
     ;
     uploadDesc.setHooks(hooks);
     const auto uploadTaskResult = graph.addUploadBufferTask(desc, uploadDesc);

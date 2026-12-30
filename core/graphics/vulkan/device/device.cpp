@@ -111,10 +111,7 @@ Device::Device(const DeviceDesc& desc)
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Physical-device queue-family enumeration returned an invalid count."));
         return;
     }
-    const auto canonicalQueueValidation = PhysicalQueueRegistrationPolicy::ValidateCanonical(
-        { desc.nativeQueues, desc.nativeQueueCount },
-        { physicalQueueFamilies.data(), physicalQueueFamilyCount }
-    );
+    const auto canonicalQueueValidation = PhysicalQueueRegistrationPolicy::ValidateCanonical({ desc.nativeQueues, desc.nativeQueueCount }, { physicalQueueFamilies.data(), physicalQueueFamilyCount });
     if(canonicalQueueValidation == PhysicalQueueRegistrationPolicy::Result::Invalid){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Refusing invalid canonical native queue registry entry."));
         return;

@@ -21,12 +21,7 @@ public:
 
 public:
     [[nodiscard]] static Result::Enum ValidateCanonical(Span<const VulkanNativeQueueDesc> nativeQueues, Span<const VkQueueFamilyProperties> families)noexcept;
-    [[nodiscard]] static Result::Enum Validate(
-        const VulkanPhysicalQueueDesc& desc,
-        const NativeQueueState& nativeQueue,
-        Span<const GpuPhysicalQueueInfo> existingQueues,
-        const Array<b8, static_cast<u32>(CommandQueue::kCount)>& primaryQueues
-    )noexcept;
+    [[nodiscard]] static Result::Enum Validate(const VulkanPhysicalQueueDesc& desc, const NativeQueueState& nativeQueue, Span<const GpuPhysicalQueueInfo> existingQueues, const Array<b8, static_cast<u32>(CommandQueue::kCount)>& primaryQueues)noexcept;
 };
 
 

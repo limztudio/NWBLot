@@ -157,16 +157,7 @@ class TreeState : NoCopy{
     }
 
     public void select(const u64 key){
-        SelectListKey(
-            key,
-            this.m_inputGeneration,
-            this.m_selectedKeys,
-            this.m_selectedKeySet,
-            this.m_selected,
-            this.m_cursor,
-            this.m_anchor,
-            this.m_ensureCursor
-        );
+        SelectListKey(key, this.m_inputGeneration, this.m_selectedKeys, this.m_selectedKeySet, this.m_selected, this.m_cursor, this.m_anchor, this.m_ensureCursor);
     }
 
     public void clearSelection(){
@@ -179,7 +170,8 @@ class TreeState : NoCopy{
 
 
 b8 IsValidTreeStyle(const TreeStyle style){
-    return IsBoundedUiPadding(style.list.row.padding)
+    return
+        IsBoundedUiPadding(style.list.row.padding)
         && IsValidUiPadding(style.list.padding)
         && IsFinite(VectorSingle(style.list.scrollbarWidth, style.list.minimumThumb, style.indentWidth, style.toggleExtent))
         && IsFinite(VectorSingle(style.toggleGap, 0.0f, 0.0f, 0.0f))
@@ -190,21 +182,15 @@ b8 IsValidTreeStyle(const TreeStyle style){
         && style.toggleGap >= 0.0f
         && IsValidPaintColor(style.toggleColor)
         && IsValidPaintColor(style.toggleHoverColor)
-        && IsValidPaintColor(style.guideLineColor);
+        && IsValidPaintColor(style.guideLineColor)
+    ;
 }
 
 b8 MatchesTreeSource(const ITreeDataSource source, const u64 generation, const u64 revision){
     return source.instanceGeneration() == generation && source.revision() == revision;
 }
 
-b8 RebuildTreeVisibleNodes(
-    const ITreeDataSource source,
-    const u64 generation,
-    const u64 revision,
-    const HashSet<u64> expandedKeys,
-    mut Vector<TreeVisibleNode> outNodes,
-    mut HashMap<u64, u64> outIndexByKey
-){
+b8 RebuildTreeVisibleNodes(const ITreeDataSource source, const u64 generation, const u64 revision, const HashSet<u64> expandedKeys, mut Vector<TreeVisibleNode> outNodes, mut HashMap<u64, u64> outIndexByKey){
     if(!MatchesTreeSource(source, generation, revision))
         return false;
     Vector<TreeVisibleNode> nodes;
@@ -288,10 +274,7 @@ b8 ReconcileTreeState(mut TreeState state, const ITreeDataSource source, const u
     if(generation == 0u || revision == 0u)
         return false;
     const b8 replacement = state.m_sourceGeneration != 0u && state.m_sourceGeneration != generation;
-    const b8 needRebuild = replacement
-        || state.m_sourceGeneration != generation
-        || state.m_sourceRevision != revision
-        || state.m_cachedExpandRevision != state.m_expandRevision;
+    const b8 needRebuild = replacement || state.m_sourceGeneration != generation || state.m_sourceRevision != revision || state.m_cachedExpandRevision != state.m_expandRevision;
     if(!needRebuild && collapsedAnchorKey == 0u && state.m_reconciledInputGeneration == inputGeneration){
         if(!MatchesTreeSource(source, generation, revision) || state.m_inputGeneration != inputGeneration)
             return false;
@@ -454,15 +437,7 @@ void CollectEnabledTreeRangeKeys(const Span<TreeVisibleNode> nodes, const u64 st
     }
 }
 
-b8 ApplyTreeSelectionCandidate(
-    const TreeOptions options,
-    const b8 activate,
-    const b8 extend,
-    const b8 toggle,
-    const u64 candidate,
-    mut TreeState state,
-    mut TreeResult result
-){
+b8 ApplyTreeSelectionCandidate(const TreeOptions options, const b8 activate, const b8 extend, const b8 toggle, const u64 candidate, mut TreeState state, mut TreeResult result){
     if(candidate == 0u){
         result.valid = true;
         return true;
@@ -529,14 +504,7 @@ b8 ApplyTreeSelectionCandidate(
     return true;
 }
 
-b8 ApplyTreeControlAction(
-    const ITreeDataSource source,
-    const TreeOptions options,
-    const ControlAction action,
-    const b8 isToggleAction,
-    mut TreeState state,
-    mut TreeResult result
-){
+b8 ApplyTreeControlAction(const ITreeDataSource source, const TreeOptions options, const ControlAction action, const b8 isToggleAction, mut TreeState state, mut TreeResult result){
     const u64 inputGeneration = state.m_inputGeneration;
     if(!IsValidScrollableSelectionOptions(options) || !options.enabled || action.control.empty())
         return false;

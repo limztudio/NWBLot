@@ -64,11 +64,7 @@ using RegistryObjectBucketManifestVector = Vector<RegistryObjectBucketManifest, 
 
 class AssetVolumeObjectCacheWriter final : public Core::Assets::ICookedAssetWriter{
 public:
-    AssetVolumeObjectCacheWriter(
-        Core::Assets::AssetArena& arena,
-        const AStringView configurationSafeName,
-        AssetsVolumeCookDetail::AssetVolumePackManifest& manifest
-    )noexcept
+    AssetVolumeObjectCacheWriter(Core::Assets::AssetArena& arena, const AStringView configurationSafeName, AssetsVolumeCookDetail::AssetVolumePackManifest& manifest)noexcept
         : m_configurationSafeName(configurationSafeName)
         , m_manifest(manifest)
         , m_payloadBinary(arena)
@@ -76,13 +72,7 @@ public:
 
 
 public:
-    virtual b8 writeCookedAsset(
-        const TStringView assetKind,
-        const Name& virtualPath,
-        const Core::Assets::IAsset& asset,
-        const Core::Assets::IAssetCodec& codec,
-        const Core::Assets::CookEntrySourceLocation& location
-    )override{
+    virtual b8 writeCookedAsset(const TStringView assetKind, const Name& virtualPath, const Core::Assets::IAsset& asset, const Core::Assets::IAssetCodec& codec, const Core::Assets::CookEntrySourceLocation& location)override{
         m_payloadBinary.clear();
         if(!codec.serialize(asset, m_payloadBinary)){
             NWB_LOGGER_ERROR(FOUNDATION_TEXT("AssetVolume: failed to serialize {} '{}'"), assetKind, ConvertString(virtualPath.resolvedText()));

@@ -9,16 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void SelectListKey(
-    const u64 key,
-    mut u64 outInputGeneration,
-    mut Vector<u64> outSelectedKeys,
-    mut HashSet<u64> outSelectedKeySet,
-    mut u64 outSelected,
-    mut u64 outCursor,
-    mut u64 outAnchor,
-    mut b8 outEnsureCursor
-){
+void SelectListKey(const u64 key, mut u64 outInputGeneration, mut Vector<u64> outSelectedKeys, mut HashSet<u64> outSelectedKeySet, mut u64 outSelected, mut u64 outCursor, mut u64 outAnchor, mut b8 outEnsureCursor){
     outInputGeneration = AllocateServiceIdentity();
     outSelectedKeys.clear();
     outSelectedKeySet.clear();
@@ -32,13 +23,7 @@ void SelectListKey(
     outEnsureCursor = key != 0u;
 }
 
-void ClearListSelection(
-    mut u64 outInputGeneration,
-    mut Vector<u64> outSelectedKeys,
-    mut HashSet<u64> outSelectedKeySet,
-    mut u64 outSelected,
-    mut u64 outAnchor
-){
+void ClearListSelection(mut u64 outInputGeneration, mut Vector<u64> outSelectedKeys, mut HashSet<u64> outSelectedKeySet, mut u64 outSelected, mut u64 outAnchor){
     outInputGeneration = AllocateServiceIdentity();
     outSelectedKeys.clear();
     outSelectedKeySet.clear();
@@ -46,16 +31,7 @@ void ClearListSelection(
     outAnchor = 0u;
 }
 
-b8 ApplyListWheelScroll(
-    const ControlAction action,
-    const u64 expectedInputGeneration,
-    const b8 allowHorizontal,
-    const b8 allowZeroDeltaY,
-    const u64 currentInputGeneration,
-    mut ScrollState inOutScroll,
-    mut ScrollState inOutScrollX,
-    mut b8 outEnsureCursor
-){
+b8 ApplyListWheelScroll(const ControlAction action, const u64 expectedInputGeneration, const b8 allowHorizontal, const b8 allowZeroDeltaY, const u64 currentInputGeneration, mut ScrollState inOutScroll, mut ScrollState inOutScrollX, mut b8 outEnsureCursor){
     f64 nextY = inOutScroll.offset();
     b8 scrolled = false;
     if(action.delta != 0.0 || (allowZeroDeltaY && action.deltaX == 0.0)){
@@ -126,11 +102,7 @@ Expected<ListScrollPlacementResult> PlaceListScrollWithCursor(
     const u64 cursorIndex
 ){
     f64 scrollY = initialScrollY;
-    auto placed = CalculateListScrollPlacement(
-        bounds, clip, padding, scrollbarWidth, minimumThumb,
-        rowCount, rowHeight, rowOffsets, contentWidth, scrollX, scrollY,
-        horizontalScrollbar, verticalScrollbar
-    );
+    auto placed = CalculateListScrollPlacement(bounds, clip, padding, scrollbarWidth, minimumThumb, rowCount, rowHeight, rowOffsets, contentWidth, scrollX, scrollY, horizontalScrollbar, verticalScrollbar);
     if(!placed.has_value())
         return MakeUnexpected(Failure());
     if(hasCursorIndex){
@@ -141,11 +113,7 @@ Expected<ListScrollPlacementResult> PlaceListScrollWithCursor(
             return MakeUnexpected(Failure());
         if(ensured.value() != scrollY){
             scrollY = ensured.value();
-            placed = CalculateListScrollPlacement(
-                bounds, clip, padding, scrollbarWidth, minimumThumb,
-                rowCount, rowHeight, rowOffsets, contentWidth, scrollX, scrollY,
-                horizontalScrollbar, verticalScrollbar
-            );
+            placed = CalculateListScrollPlacement(bounds, clip, padding, scrollbarWidth, minimumThumb, rowCount, rowHeight, rowOffsets, contentWidth, scrollX, scrollY, horizontalScrollbar, verticalScrollbar);
             if(!placed.has_value())
                 return MakeUnexpected(Failure());
         }
@@ -266,16 +234,7 @@ class ListState : NoCopy{
     }
 
     public void select(const u64 key){
-        SelectListKey(
-            key,
-            this.m_inputGeneration,
-            this.m_selectedKeys,
-            this.m_selectedKeySet,
-            this.m_selected,
-            this.m_cursor,
-            this.m_anchor,
-            this.m_ensureCursor
-        );
+        SelectListKey(key, this.m_inputGeneration, this.m_selectedKeys, this.m_selectedKeySet, this.m_selected, this.m_cursor, this.m_anchor, this.m_ensureCursor);
     }
 
     public void setSelected(const u64 key, const b8 selected){
@@ -369,22 +328,16 @@ b8 ValidateListEnabledSearchIndex(const u64 index, const u64 count, const u64 st
 }
 
 b8 ValidateListControlActionHeader(const ListOptions options, const ControlToken token, const ControlAction action){
-    return IsValidListOptions(options)
+    return
+        IsValidListOptions(options)
         && token.valid()
         && action.control == token
         && cast<u8>(action.kind) <= cast<u8>(ControlActionKind::Right)
-        && !((action.kind == ControlActionKind::PageUp || action.kind == ControlActionKind::PageDown) && action.pageRows == 0u);
+        && !((action.kind == ControlActionKind::PageUp || action.kind == ControlActionKind::PageDown) && action.pageRows == 0u)
+    ;
 }
 
-void ApplyListCandidateSelection(
-    const ListOptions options,
-    const b8 activate,
-    const u64 candidate,
-    mut u64 inOutSelected,
-    mut u64 outCursor,
-    mut b8 outEnsureCursor,
-    mut ListResult inOutResult
-){
+void ApplyListCandidateSelection(const ListOptions options, const b8 activate, const u64 candidate, mut u64 inOutSelected, mut u64 outCursor, mut b8 outEnsureCursor, mut ListResult inOutResult){
     if(candidate != 0u){
         outCursor = candidate;
         outEnsureCursor = true;
@@ -404,14 +357,7 @@ u64 ComputeListHostPageRows(const f32 viewportHeight, const f32 rowHeight, const
     return Max(cast<u64>(1u), cast<u64>(page));
 }
 
-f64 ComputeListExpandedScrollOffset(
-    const f32 contentClipY,
-    const f32 viewportY,
-    const f64 candidateOffset,
-    const u64 candidateFirstRow,
-    const f32 oldRowHeight,
-    const f32 newRowHeight
-){
+f64 ComputeListExpandedScrollOffset(const f32 contentClipY, const f32 viewportY, const f64 candidateOffset, const u64 candidateFirstRow, const f32 oldRowHeight, const f32 newRowHeight){
     const f64 clippedTop = cast<f64>(contentClipY) - cast<f64>(viewportY);
     const f64 firstRow = cast<f64>(candidateFirstRow);
     const f64 within = (candidateOffset + clippedTop) - (firstRow * cast<f64>(oldRowHeight));
@@ -419,13 +365,7 @@ f64 ComputeListExpandedScrollOffset(
     return Max(0.0, offset);
 }
 
-f64 ComputeListRescaledScrollOffset(
-    const f32 contentClipY,
-    const f32 viewportY,
-    const f64 scrollOffset,
-    const f32 oldRowHeight,
-    const f32 newRowHeight
-){
+f64 ComputeListRescaledScrollOffset(const f32 contentClipY, const f32 viewportY, const f64 scrollOffset, const f32 oldRowHeight, const f32 newRowHeight){
     const f64 clippedTop = cast<f64>(contentClipY) - cast<f64>(viewportY);
     const f64 anchor = Max(0.0, scrollOffset + clippedTop) / cast<f64>(oldRowHeight);
     return Max(0.0, anchor * cast<f64>(newRowHeight) - clippedTop);
@@ -513,21 +453,7 @@ Expected<ListMeasureKey> TryBuildListMeasureKey(
     const StringView textLanguage,
     const TextDirection textDirection
 ){
-    return TryBuildListMeasureKey(
-        sourceGeneration,
-        sourceRevision,
-        rowCount,
-        textIdentity,
-        textGeneration,
-        fontSize,
-        display,
-        metrics,
-        scriptTag,
-        textLanguage,
-        textDirection,
-        0u,
-        false
-    );
+    return TryBuildListMeasureKey(sourceGeneration, sourceRevision, rowCount, textIdentity, textGeneration, fontSize, display, metrics, scriptTag, textLanguage, textDirection, 0u, false);
 }
 
 Rect ResolveListProbeRect(const UiSkinRegion background, const Insets padding, const f32 scrollbarWidth, const f32 rowHeight){
@@ -593,18 +519,7 @@ void ApplySingleSelectionResult(
     mut b8 outValid
 ){
     ListResult listResult;
-    ApplySingleListSelection(
-        selectOnNavigate,
-        activate,
-        candidate,
-        selectedKeys,
-        selectedKeySet,
-        selected,
-        cursor,
-        anchor,
-        ensureCursor,
-        listResult
-    );
+    ApplySingleListSelection(selectOnNavigate, activate, candidate, selectedKeys, selectedKeySet, selected, cursor, anchor, ensureCursor, listResult);
     outSelectionChanged = outSelectionChanged || listResult.selectionChanged;
     if(activate){
         outActivated = true;
@@ -613,15 +528,7 @@ void ApplySingleSelectionResult(
     outValid = true;
 }
 
-b8 ResolveMultiSelectionAnchor(
-    const u64 anchorKey,
-    const u64 cursorKey,
-    const u64 candidateKey,
-    const u64 candidateIdx,
-    const Func<64u, Expected<Optional<u64>>(const u64)> tryResolveEnabledIndex,
-    mut u64 outNextAnchor,
-    mut u64 outAnchorIdx
-){
+b8 ResolveMultiSelectionAnchor(const u64 anchorKey, const u64 cursorKey, const u64 candidateKey, const u64 candidateIdx, const Func<64u, Expected<Optional<u64>>(const u64)> tryResolveEnabledIndex, mut u64 outNextAnchor, mut u64 outAnchorIdx){
     u64 resolvedAnchorKey = anchorKey;
     u64 anchorIdx = candidateIdx;
     b8 haveAnchor = false;

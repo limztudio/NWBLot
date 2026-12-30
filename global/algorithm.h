@@ -23,7 +23,10 @@ constexpr InputIt FindIf(InputIt first, InputIt last, Predicate&& pred){
 }
 
 template<typename TContainer, typename TPredicate>
-[[nodiscard]] inline auto FindIfPointer(TContainer& sources, TPredicate&& predicate)noexcept(noexcept(FindIf(sources.begin(), sources.end(), Forward<TPredicate>(predicate))) && noexcept(sources.end()) && noexcept(&*sources.begin())) -> decltype(&*sources.begin()){
+[[nodiscard]] inline auto FindIfPointer(
+    TContainer& sources,
+    TPredicate&& predicate
+)noexcept(noexcept(FindIf(sources.begin(), sources.end(), Forward<TPredicate>(predicate))) && noexcept(sources.end()) && noexcept(&*sources.begin())) -> decltype(&*sources.begin()){
     const auto found = FindIf(sources.begin(), sources.end(), Forward<TPredicate>(predicate));
     return found == sources.end() ? nullptr : &*found;
 }
@@ -62,9 +65,7 @@ void TopologicallySortPointers(const Span<const T* const> items, const Predicate
 }
 
 template<typename Container>
-void CompactByMask(const Span<const u8> selected, Container& values)noexcept(
-    noexcept(values.size()) && noexcept(values[usize{}] = Move(values[usize{}])) && noexcept(values.erase(values.begin() + usize{}, values.end()))
-){
+void CompactByMask(const Span<const u8> selected, Container& values)noexcept(noexcept(values.size()) && noexcept(values[usize{}] = Move(values[usize{}])) && noexcept(values.erase(values.begin() + usize{}, values.end()))){
     usize next = 0u;
     for(usize i = 0u; i < values.size(); ++i){
         if(!selected[i])

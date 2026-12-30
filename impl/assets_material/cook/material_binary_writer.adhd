@@ -154,16 +154,7 @@ class MaterialBinaryWriter{
         const AssetRef<PixelShader> avboitRefractionCapturePixelShader,
         mut Vector<u8> outBinary
     )const{
-        this.appendHeaderAndTypedLayout(
-            materialInterface,
-            typedLayoutHash,
-            typedLayoutBlocks,
-            typedLayoutFields,
-            typedBlockBytes,
-            resourceReferences,
-            stageShaderCount,
-            outBinary
-        );
+        this.appendHeaderAndTypedLayout(materialInterface, typedLayoutHash, typedLayoutBlocks, typedLayoutFields, typedBlockBytes, resourceReferences, stageShaderCount, outBinary);
 
         for(usize shaderIndex = 0u; shaderIndex < s_MaterialShaderStageCount; ++shaderIndex){
             if(!stageShaders[shaderIndex].valid())
@@ -175,17 +166,7 @@ class MaterialBinaryWriter{
             AppendPOD(outBinary, stageShaders[shaderIndex].name().hash());
         }
 
-        this.appendFooter(
-            transparent,
-            twoSided,
-            refractive,
-            shadingModelId,
-            surfaceDispatchId,
-            avboitAccumulatePixelShader,
-            avboitOccupancyPixelShader,
-            avboitRefractionCapturePixelShader,
-            outBinary
-        );
+        this.appendFooter(transparent, twoSided, refractive, shadingModelId, surfaceDispatchId, avboitAccumulatePixelShader, avboitOccupancyPixelShader, avboitRefractionCapturePixelShader, outBinary);
         return true;
     }
 }

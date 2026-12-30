@@ -283,14 +283,7 @@ class SoftBody{
     }
 
     private void resetRuntimeCaches();
-    public void finalizeSnapshotRestore(
-        const VectorSingle shapeMatchQ,
-        const b8 pressureShellTorn,
-        const f32 sleepTimer,
-        const VectorSingle prevInertialRefPos,
-        const VectorSingle prevInertialRefRot,
-        const b8 hasInertialRef
-    );
+    public void finalizeSnapshotRestore(const VectorSingle shapeMatchQ, const b8 pressureShellTorn, const f32 sleepTimer, const VectorSingle prevInertialRefPos, const VectorSingle prevInertialRefRot, const b8 hasInertialRef);
     public Aabb3D computeWorldAabb()const;
 
     private void solveDistancePair(const u32 i0, const u32 i1, const f32 restLen, const f32 compliance, const f32 invDt2, mut f32 lambdaVal){
@@ -310,13 +303,7 @@ class SoftBody{
     private f32 accumulateSurfaceTrianglePressureGradients(const VectorSingle shift);
     private void solvePressureConstraint(const f32 invDt2);
     private void ensureShapeMatchRestPositions(const usize pCount);
-    private void accumulateShapeMatchingSerial(
-        const usize pCount,
-        mut VectorSingle outCurCm,
-        mut VectorSingle outRow0,
-        mut VectorSingle outRow1,
-        mut VectorSingle outRow2
-    );
+    private void accumulateShapeMatchingSerial(const usize pCount, mut VectorSingle outCurCm, mut VectorSingle outRow0, mut VectorSingle outRow1, mut VectorSingle outRow2);
     public f32 computeShapeMatchFixedBlend(const f32 stiffness, const f32 h)const;
     private u32 nextParSafeEpoch(const usize pCount);
     public void buildShapeMatchClusters(const u32 targetClusterCount);
@@ -372,14 +359,7 @@ class SoftBody{
         }
     }
 
-    private void buildFixedNodeColorBuckets<TConstraint, GetNodesFn>(
-        const Vector<TConstraint> constraints,
-        const usize nodeArity,
-        const GetNodesFn getNodes,
-        const usize pCount,
-        mut Vector<u32> outOffsets,
-        mut Vector<u32> outIndices
-    ){
+    private void buildFixedNodeColorBuckets<TConstraint, GetNodesFn>(const Vector<TConstraint> constraints, const usize nodeArity, const GetNodesFn getNodes, const usize pCount, mut Vector<u32> outOffsets, mut Vector<u32> outIndices){
         outOffsets.clear();
         outIndices.clear();
         const usize cCount = constraints.size();
@@ -457,12 +437,7 @@ class SoftBody{
         this.finalizeConstraintColorBuckets(maxColor, cCount, outOffsets, outIndices);
     }
 
-    private void buildTwoNodeColorBuckets<TConstraint>(
-        const Vector<TConstraint> constraints,
-        const usize pCount,
-        mut Vector<u32> outOffsets,
-        mut Vector<u32> outIndices
-    ){
+    private void buildTwoNodeColorBuckets<TConstraint>(const Vector<TConstraint> constraints, const usize pCount, mut Vector<u32> outOffsets, mut Vector<u32> outIndices){
         this.buildFixedNodeColorBuckets(
             constraints,
             2u,
@@ -476,12 +451,7 @@ class SoftBody{
         );
     }
 
-    private void buildTriNodeColorBuckets<TConstraint>(
-        const Vector<TConstraint> constraints,
-        const usize pCount,
-        mut Vector<u32> outOffsets,
-        mut Vector<u32> outIndices
-    ){
+    private void buildTriNodeColorBuckets<TConstraint>(const Vector<TConstraint> constraints, const usize pCount, mut Vector<u32> outOffsets, mut Vector<u32> outIndices){
         this.buildFixedNodeColorBuckets(
             constraints,
             3u,
@@ -496,12 +466,7 @@ class SoftBody{
         );
     }
 
-    private void buildFourNodeColorBuckets<TConstraint>(
-        const Vector<TConstraint> constraints,
-        const usize pCount,
-        mut Vector<u32> outOffsets,
-        mut Vector<u32> outIndices
-    ){
+    private void buildFourNodeColorBuckets<TConstraint>(const Vector<TConstraint> constraints, const usize pCount, mut Vector<u32> outOffsets, mut Vector<u32> outIndices){
         this.buildFixedNodeColorBuckets(
             constraints,
             4u,
@@ -519,12 +484,7 @@ class SoftBody{
 
     private void rebuildConstraintColorsIfNeeded();
 
-    private void solveDistanceColorBuckets<TConstraint>(
-        const Vector<u32> colorOffsets,
-        const Vector<u32> colorIndices,
-        const f32 invDt2,
-        mut Vector<TConstraint> constraints
-    ){
+    private void solveDistanceColorBuckets<TConstraint>(const Vector<u32> colorOffsets, const Vector<u32> colorIndices, const f32 invDt2, mut Vector<TConstraint> constraints){
         const usize colorBuckets = colorOffsets.size();
         mut Span<SoftBodyParticle> partsSpan(this.particles);
         for(usize cb = 0u; cb + 1u < colorBuckets; ++cb){
@@ -554,14 +514,7 @@ class SoftBody{
     private void commitAttachmentImpulses(const f32 h, mut PhysicsWorld world);
     private void solveBackstops();
     public b8 hasValidRodTopology()const;
-    public b8 initRodChain(
-        const Span<f32x4> points,
-        const f32 massPerNode,
-        const f32 radius,
-        const f32 stretchCompliance,
-        const f32 bendCompliance,
-        const f32 twistCompliance
-    );
+    public b8 initRodChain(const Span<f32x4> points, const f32 massPerNode, const f32 radius, const f32 stretchCompliance, const f32 bendCompliance, const f32 twistCompliance);
     private void predictRodOrientations(const f32 h);
     private void solveRodConstraints(const f32 invDt2);
     private void finalizeRodVelocities(const f32 invH, const f32 dampScale);
@@ -569,27 +522,8 @@ class SoftBody{
     private void solveSubstepConstraintsAndAttachmentsParallel(const f32 h, const f32 invDt2, const u32 iterCount, mut PhysicsWorld world);
     private void ensureSurfaceTriangleColors();
     private void applySweptParticleCcd(const SurfaceMaterial softMaterial, const f32 hStep, const f32 invDtCol, mut PhysicsWorld world);
-    private void collideSurfaceTrianglesWithCandCache(
-        const SurfaceMaterial softMaterial,
-        const f32 hStep,
-        const f32 invDtCol,
-        const VectorSingle identRot,
-        const b8 allowParallel,
-        mut PhysicsWorld world
-    );
-    private void resolveSelfTriangleContact(
-        const usize pi,
-        const usize ti,
-        const f32 wp,
-        const f32 minDist,
-        const f32 minDistSq,
-        const f32 stiff,
-        const f32 selfFric,
-        const VectorSingle pPrev,
-        const b8 preFiltered,
-        mut VectorSingle pCur,
-        mut b8 pMoved
-    );
+    private void collideSurfaceTrianglesWithCandCache(const SurfaceMaterial softMaterial, const f32 hStep, const f32 invDtCol, const VectorSingle identRot, const b8 allowParallel, mut PhysicsWorld world);
+    private void resolveSelfTriangleContact(const usize pi, const usize ti, const f32 wp, const f32 minDist, const f32 minDistSq, const f32 stiff, const f32 selfFric, const VectorSingle pPrev, const b8 preFiltered, mut VectorSingle pCur, mut b8 pMoved);
     private void resolveSelfEdgePairContact(
         const usize e0,
         const usize e1,
@@ -608,68 +542,16 @@ class SoftBody{
         mut VectorSingle a1
     );
     private void ensureSelfConnectedCsr();
-    private void resolveSelfParticlePairLoaded(
-        const f32 wi,
-        const f32 minDist,
-        const f32 minDistSq,
-        const f32 stiff,
-        const f32 selfFric,
-        const VectorSingle p0Prev,
-        mut SoftBodyParticle pj,
-        mut VectorSingle p0,
-        mut b8 p0Moved
-    );
-    private void resolveSelfParticlePairContact(
-        const usize i,
-        const usize j,
-        const f32 minDist,
-        const f32 minDistSq,
-        const f32 stiff,
-        const f32 selfFric
-    );
-    private void computeSelfTriBvhAabb(
-        const usize ti,
-        const usize pCount,
-        const b8 contSelf,
-        const VectorSingle invMin,
-        const VectorSingle invMax
-    );
+    private void resolveSelfParticlePairLoaded(const f32 wi, const f32 minDist, const f32 minDistSq, const f32 stiff, const f32 selfFric, const VectorSingle p0Prev, mut SoftBodyParticle pj, mut VectorSingle p0, mut b8 p0Moved);
+    private void resolveSelfParticlePairContact(const usize i, const usize j, const f32 minDist, const f32 minDistSq, const f32 stiff, const f32 selfFric);
+    private void computeSelfTriBvhAabb(const usize ti, const usize pCount, const b8 contSelf, const VectorSingle invMin, const VectorSingle invMax);
     private void prepareSelfTriBvh(const usize pCount, const b8 allowParallel);
     private void computeSelfEdgeBvhAabb(const usize ei, const usize pCount, const b8 contSelf, const VectorSingle invMin, const VectorSingle invMax);
     private void prepareSelfEdgeBvh(const usize pCount, const b8 allowParallel);
-    private void solveSelfParticleHashSerial(
-        const usize pCount,
-        const usize tableMask,
-        const f32 minDist,
-        const f32 minDistSq,
-        const f32 stiff,
-        const f32 selfFric
-    );
-    private void solveSelfTriBvhSerial(
-        const usize pCount,
-        const VectorSingle minDVec,
-        const f32 minDist,
-        const f32 minDistSq,
-        const f32 stiff,
-        const f32 selfFric
-    );
-    private void solveSelfEdgeBvhSerial(
-        const usize pCount,
-        const usize distCount,
-        const VectorSingle minDVec,
-        const f32 minDist,
-        const f32 minDistSq,
-        const f32 stiff,
-        const f32 selfFric
-    );
-    private b8 prepareSelfCollisionsCommon(
-        mut usize outPCount,
-        mut f32 outMinDist,
-        mut f32 outMinDistSq,
-        mut f32 outStiff,
-        mut f32 outSelfFric,
-        mut usize outTableMask
-    );
+    private void solveSelfParticleHashSerial(const usize pCount, const usize tableMask, const f32 minDist, const f32 minDistSq, const f32 stiff, const f32 selfFric);
+    private void solveSelfTriBvhSerial(const usize pCount, const VectorSingle minDVec, const f32 minDist, const f32 minDistSq, const f32 stiff, const f32 selfFric);
+    private void solveSelfEdgeBvhSerial(const usize pCount, const usize distCount, const VectorSingle minDVec, const f32 minDist, const f32 minDistSq, const f32 stiff, const f32 selfFric);
+    private b8 prepareSelfCollisionsCommon(mut usize outPCount, mut f32 outMinDist, mut f32 outMinDistSq, mut f32 outStiff, mut f32 outSelfFric, mut usize outTableMask);
     private void solveSelfCollisions(const b8 allowParallel);
 
     private b8 isSoftBodyConstraintEdgeTorn(const u32 a, const u32 b)const{
@@ -679,19 +561,8 @@ class SoftBody{
     private void recordTornEdge(const u32 a, const u32 b, const f32 restLen);
     private void remapCageBindingsAfterTear(const usize prevVolCount);
     private void tearOverstretchedConstraints(const b8 restMatricesReady);
-    public u32 cutByPlane(
-        const VectorSingle planeOrigin,
-        const VectorSingle planeNormal,
-        const VectorSingle bladeStart,
-        const VectorSingle bladeEnd,
-        const f32 bladeRadius
-    );
-    private void applyTornTopologyAndVertexSplits(
-        const usize prevVolCount,
-        const b8 checkBendOverstretch,
-        const b8 hasExplicitSplitPlane,
-        const VectorSingle expPlaneNorm
-    );
+    public u32 cutByPlane(const VectorSingle planeOrigin, const VectorSingle planeNormal, const VectorSingle bladeStart, const VectorSingle bladeEnd, const f32 bladeRadius);
+    private void applyTornTopologyAndVertexSplits(const usize prevVolCount, const b8 checkBendOverstretch, const b8 hasExplicitSplitPlane, const VectorSingle expPlaneNorm);
 
     public void computeSurfaceNormals(mut Vector<f32x4> outNormals)const{
         const usize pCount = this.particles.size();
@@ -809,40 +680,10 @@ class SoftBody{
         mut Array<f32x3u, 1u> outPtPts,
         mut SphereShape outPSphere
     );
-    private void collideParticlesSerial(
-        const usize pCount,
-        const SurfaceMaterial softMaterial,
-        const f32 hStep,
-        const f32 invDtCol,
-        const ShapeProxyView pView,
-        const SphereShape pSphere,
-        const VectorSingle identRot,
-        mut PhysicsWorld world
-    );
+    private void collideParticlesSerial(const usize pCount, const SurfaceMaterial softMaterial, const f32 hStep, const f32 invDtCol, const ShapeProxyView pView, const SphereShape pSphere, const VectorSingle identRot, mut PhysicsWorld world);
     private void stepSerialBody(mut PhysicsWorld world, const f32 dt);
-    private void resolveParticlePairAgainst(
-        const f32 wa,
-        const VectorSingle pAPrev,
-        const usize ib,
-        const f32 minDist,
-        const f32 minDistSq,
-        const f32 stiff,
-        const f32 fric,
-        mut VectorSingle pA,
-        mut b8 aMoved,
-        mut b8 outSelfMoved
-    );
-    public void collideParticlesWithSpatialHash(
-        const Aabb3D ptBox,
-        const Aabb3D selfBox,
-        const f32 minDist,
-        const f32 minDistSq,
-        const f32 stiff,
-        const f32 fric,
-        mut SoftBody ptBody,
-        mut b8 outPtMoved,
-        mut b8 outSelfMoved
-    );
+    private void resolveParticlePairAgainst(const f32 wa, const VectorSingle pAPrev, const usize ib, const f32 minDist, const f32 minDistSq, const f32 stiff, const f32 fric, mut VectorSingle pA, mut b8 aMoved, mut b8 outSelfMoved);
+    public void collideParticlesWithSpatialHash(const Aabb3D ptBox, const Aabb3D selfBox, const f32 minDist, const f32 minDistSq, const f32 stiff, const f32 fric, mut SoftBody ptBody, mut b8 outPtMoved, mut b8 outSelfMoved);
     private void resolveExternalPointTriangle(
         const f32 wp,
         const VectorSingle pPrev,
@@ -857,17 +698,7 @@ class SoftBody{
         mut b8 pMoved,
         mut b8 outSelfMoved
     );
-    public void resolvePointTriangleAgainst(
-        const Aabb3D ptBox,
-        const Aabb3D selfBox,
-        const f32 minDist,
-        const f32 minDistSq,
-        const f32 stiff,
-        const f32 fric,
-        mut SoftBody ptBody,
-        mut b8 outPtMoved,
-        mut b8 outSelfMoved
-    );
+    public void resolvePointTriangleAgainst(const Aabb3D ptBox, const Aabb3D selfBox, const f32 minDist, const f32 minDistSq, const f32 stiff, const f32 fric, mut SoftBody ptBody, mut b8 outPtMoved, mut b8 outSelfMoved);
     private void resolveExternalEdgePair(
         const SoftBody edgeBody,
         const SoftBodyDistanceConstraint edc,
@@ -887,17 +718,7 @@ class SoftBody{
         mut b8 aMoved,
         mut b8 outSelfMoved
     );
-    public void resolveEdgeEdgeAgainst(
-        const Aabb3D edgeBox,
-        const Aabb3D selfBox,
-        const f32 minDist,
-        const f32 minDistSq,
-        const f32 stiff,
-        const f32 fric,
-        mut SoftBody edgeBody,
-        mut b8 outEdgeMoved,
-        mut b8 outSelfMoved
-    );
+    public void resolveEdgeEdgeAgainst(const Aabb3D edgeBox, const Aabb3D selfBox, const f32 minDist, const f32 minDistSq, const f32 stiff, const f32 fric, mut SoftBody edgeBody, mut b8 outEdgeMoved, mut b8 outSelfMoved);
     public void step(mut PhysicsWorld world, const f32 dt);
 }
 

@@ -19,7 +19,9 @@ NWB_VULKAN_BEGIN
 
 class GpuDescriptorHeap::DescriptorBufferWriter final : NoCopy{
 public:
-    explicit DescriptorBufferWriter(GpuDescriptorHeap& heap)noexcept : m_heap(heap){}
+    explicit DescriptorBufferWriter(GpuDescriptorHeap& heap)noexcept
+        : m_heap(heap)
+    {}
 
 
 public:

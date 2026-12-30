@@ -42,12 +42,7 @@ b8 EmitPaintPolylineJoinPreNormalized(
         joinPad = maxHalfW * miterLimit;
     }
     joinPad += aaPad;
-    if(
-        currPt.x + joinPad <= clipEntry.rect.x
-        || currPt.y + joinPad <= clipEntry.rect.y
-        || currPt.x - joinPad >= clipEntry.right
-        || currPt.y - joinPad >= clipEntry.bottom
-    )
+    if(currPt.x + joinPad <= clipEntry.rect.x || currPt.y + joinPad <= clipEntry.rect.y || currPt.x - joinPad >= clipEntry.right || currPt.y - joinPad >= clipEntry.bottom)
         return true;
 
     f32 side = 1.0f;
@@ -57,10 +52,7 @@ b8 EmitPaintPolylineJoinPreNormalized(
     const Point n1(-uy1 * side, ux1 * side);
 
     if(style.join == PaintLineJoin::Round){
-        return EmitPaintArcWedgesNormalized(
-            clipEntry, currPt, n0, n1, Point(ux0 - ux1, uy0 - uy1), halfW0, halfW1, premultiplied, style.antiAlias, effAa,
-            drawList, inOutEmittedIndices
-        );
+        return EmitPaintArcWedgesNormalized(clipEntry, currPt, n0, n1, Point(ux0 - ux1, uy0 - uy1), halfW0, halfW1, premultiplied, style.antiAlias, effAa, drawList, inOutEmittedIndices);
     }
 
     const Point pA(currPt.x + n0.x * halfW0, currPt.y + n0.y * halfW0);
@@ -241,13 +233,7 @@ void EmitPaintPolyline(
     }
     if(points.size() < 2u)
         return;
-    if(
-        !(clipEntry.rect.width > 0.0f)
-        || !(clipEntry.rect.height > 0.0f)
-        || !IsFinite(VectorSingle(clipEntry.right, clipEntry.bottom, style.thickness, 0.0f).xyz)
-        || color.a <= 0.0f
-        || style.thickness <= 0.0f
-    )
+    if(!(clipEntry.rect.width > 0.0f) || !(clipEntry.rect.height > 0.0f) || !IsFinite(VectorSingle(clipEntry.right, clipEntry.bottom, style.thickness, 0.0f).xyz) || color.a <= 0.0f || style.thickness <= 0.0f)
         return;
 
     if(hasTransform){
@@ -309,10 +295,7 @@ void EmitPaintPolyline(
     usize firstValidSeg = segCount;
     usize lastValidSeg = 0u;
     if(!isLoop){
-        ResolvePolylineValidEndpoints(
-            points, Span<Point>(transformedPointsScratch), segCount, hasTransform, xf, uniformScale, uniformThicknessValid, style.thickness,
-            firstValidSeg, lastValidSeg
-        );
+        ResolvePolylineValidEndpoints(points, Span<Point>(transformedPointsScratch), segCount, hasTransform, xf, uniformScale, uniformThicknessValid, style.thickness, firstValidSeg, lastValidSeg);
     }
 
     const b8 useDash = IsFinite(VectorSingle(style.dashLength, style.gapLength, 0.0f, 0.0f).xy) && style.dashLength > 0.0f && style.gapLength > 0.0f;
@@ -637,11 +620,7 @@ void EmitPaintPolyline(
         }
     }
 
-    AppendPaintCommand(
-        clipEntry, firstIndex, emittedIndices, layer, PaintMaterial::Solid,
-        u32.max, u32.max, 0u, u32.max, u32.max,
-        drawList
-    );
+    AppendPaintCommand(clipEntry, firstIndex, emittedIndices, layer, PaintMaterial::Solid, u32.max, u32.max, 0u, u32.max, u32.max, drawList);
 }
 
 

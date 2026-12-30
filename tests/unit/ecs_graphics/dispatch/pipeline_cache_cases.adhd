@@ -143,9 +143,7 @@ void VerifyPipelineStateKeyHashingAndRayTracingConfig(){
         mut GraphicsRuntime graphics = testCtx.session.graphics();
         mut Device device = testCtx.session.device();
         CommandListParameters cmdParams;
-        cmdParams.setQueueType(CommandQueue::Graphics)
-            .setPhysicalQueue(device.getPrimaryPhysicalQueue(CommandQueue::Graphics))
-        ;
+        cmdParams.setQueueType(CommandQueue::Graphics).setPhysicalQueue(device.getPrimaryPhysicalQueue(CommandQueue::Graphics));
         const Expected<CommandListHandle> cmdRes = device.createCommandList(cmdParams);
         ASSERT_TRUE(cmdRes.has_value() && cmdRes.value().valid());
         mut CommandList cmd = cmdRes.value().deref();
@@ -298,9 +296,7 @@ void VerifyRayTracingSbtBuilderAndIndirectDispatch(){
         }
 
         CommandListParameters cmdParams;
-        cmdParams.setQueueType(CommandQueue::Graphics)
-            .setPhysicalQueue(device.getPrimaryPhysicalQueue(CommandQueue::Graphics))
-        ;
+        cmdParams.setQueueType(CommandQueue::Graphics).setPhysicalQueue(device.getPrimaryPhysicalQueue(CommandQueue::Graphics));
         const Expected<CommandListHandle> cmdRes = device.createCommandList(cmdParams);
         ASSERT_TRUE(cmdRes.has_value() && cmdRes.value().valid());
         mut CommandList cmd = cmdRes.value().deref();
@@ -626,9 +622,7 @@ void VerifySpecializationConstantsAndWaveSizeRuntime(){
         mut GraphicsRuntime graphics = ctx.session.graphics();
         mut Device sessionDevice = ctx.session.device();
         CommandListParameters cmdParams;
-        cmdParams.setQueueType(CommandQueue::Graphics)
-            .setPhysicalQueue(sessionDevice.getPrimaryPhysicalQueue(CommandQueue::Graphics))
-        ;
+        cmdParams.setQueueType(CommandQueue::Graphics).setPhysicalQueue(sessionDevice.getPrimaryPhysicalQueue(CommandQueue::Graphics));
         const Expected<CommandListHandle> cmdRes = sessionDevice.createCommandList(cmdParams);
         ASSERT_TRUE(cmdRes.has_value() && cmdRes.value().valid());
         CommandListHandle cmdHandle = cmdRes.value();
@@ -679,7 +673,10 @@ void VerifySpecializationConstantsAndWaveSizeRuntime(){
         const GraphicsPipelineHandle gOpt = gOptResult.value();
         ASSERT_TRUE(gfxCache.registerGraphics(vsId, s_NameNone, s_NameNone, s_NameNone, psId, "default", 11u, gBase, false, 0u));
         ASSERT_TRUE(gfxCache.registerGraphics(vsId, s_NameNone, s_NameNone, s_NameNone, psId, "default", 11u, gOpt, false, gfxOptsA.cacheKey()));
-        EXPECT_NE(gfxCache.findGraphics(vsId, s_NameNone, s_NameNone, s_NameNone, psId, "default", 11u, false, 0u).value().identity(), gfxCache.findGraphics(vsId, s_NameNone, s_NameNone, s_NameNone, psId, "default", 11u, false, gfxOptsA.cacheKey()).value().identity());
+        EXPECT_NE(
+            gfxCache.findGraphics(vsId, s_NameNone, s_NameNone, s_NameNone, psId, "default", 11u, false, 0u).value().identity(),
+            gfxCache.findGraphics(vsId, s_NameNone, s_NameNone, s_NameNone, psId, "default", 11u, false, gfxOptsA.cacheKey()).value().identity()
+        );
 
         u64 observedGfxOptKey = 0u;
         gfxCache.setAutoAcquireGraphics(lambda[mut observedGfxOptKey](const Name vs, const Name hs, const Name ds, const Name gs, const Name fs, const StringView v, const u64 sk, const b8 includeAs, const GpuGraphicsShaderLoadOptions loadOptions) -> Expected<GraphicsPipelineHandle>{

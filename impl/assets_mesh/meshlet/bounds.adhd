@@ -15,14 +15,7 @@ const f32 s_MeshletScaledDirectionEpsilon = 1.0e-12f;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 TryComputeMeshletFaceNormal(
-    const VectorSingle p0,
-    const VectorSingle p1,
-    const VectorSingle p2,
-    const f32 invRadiusSq,
-    mut VectorSingle outScaledAreaNormal,
-    mut VectorSingle outUnitNormal
-){
+b8 TryComputeMeshletFaceNormal(const VectorSingle p0, const VectorSingle p1, const VectorSingle p2, const f32 invRadiusSq, mut VectorSingle outScaledAreaNormal, mut VectorSingle outUnitNormal){
     const VectorSingle edge1 = VectorSingle((p1 - p0).xyz, 0.0f);
     const VectorSingle edge2 = VectorSingle((p2 - p0).xyz, 0.0f);
     const f32 maxEdgeSq = Max(LengthSq(edge1.xyz), LengthSq(edge2.xyz));
@@ -84,14 +77,7 @@ void BuildMeshletBoundingSphereAndAabb(
     outRadius = Sqrt(radiusSquaredLanes);
 }
 
-MeshletBounds FinalizeMeshletBoundsCone(
-    const VectorSingle center,
-    const VectorSingle radius,
-    const VectorSingle areaWeightedNormal,
-    const Array<f32x4, s_MeshMaxMeshletTriangles> unitNormals,
-    const u32 validFaceNormalCount,
-    const u32 primitiveCount
-){
+MeshletBounds FinalizeMeshletBoundsCone(const VectorSingle center, const VectorSingle radius, const VectorSingle areaWeightedNormal, const Array<f32x4, s_MeshMaxMeshletTriangles> unitNormals, const u32 validFaceNormalCount, const u32 primitiveCount){
     const f32 axisLenSq = LengthSq(areaWeightedNormal.xyz);
     const b8 coneAxisValid = IsFinite(axisLenSq) && axisLenSq > s_MeshletScaledDirectionEpsilon;
     VectorSingle coneAxis(0.0f);

@@ -301,11 +301,7 @@ MassData ComputeSphereMass(const SphereShape sphere, const f32 density){
     const f32 iCenter = 0.4f * mass * r * r;
 
     outMass.setCenterMass(sphere.center(), mass);
-    outMass.inertia = Mat3(
-        VectorSingle(iCenter, 0.0f, 0.0f, 0.0f),
-        VectorSingle(0.0f, iCenter, 0.0f, 0.0f),
-        VectorSingle(0.0f, 0.0f, iCenter, 0.0f)
-    );
+    outMass.inertia = Mat3(VectorSingle(iCenter, 0.0f, 0.0f, 0.0f), VectorSingle(0.0f, iCenter, 0.0f, 0.0f), VectorSingle(0.0f, 0.0f, iCenter, 0.0f));
     return outMass;
 }
 
@@ -330,10 +326,7 @@ MassData ComputeCapsuleMass(const CapsuleShape capsule, const f32 density){
     const VectorSingle c = VectorSingle((p1 + p2) * 0.5f, 0.0f);
     const f32 halfLen = 0.5f * length;
     const f32 iAxis = 0.5f * cylMass * rr + 0.4f * sphMass * rr;
-    const f32 iPerp =
-        cylMass * (0.25f * rr + (1.0f / 12.0f) * length * length)
-        + sphMass * (0.4f * rr + halfLen * halfLen + 0.75f * r * halfLen)
-    ;
+    const f32 iPerp = cylMass * (0.25f * rr + (1.0f / 12.0f) * length * length) + sphMass * (0.4f * rr + halfLen * halfLen + 0.75f * r * halfLen);
 
     const VectorSingle axis = SafeNormalizeVec3(d, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
     const f32 deltaI = iAxis - iPerp;
@@ -346,11 +339,7 @@ MassData ComputeCapsuleMass(const CapsuleShape capsule, const f32 density){
     const f32 c12 = deltaI * axis.y * axis.z;
 
     outMass.setCenterMass(c, totalMass);
-    outMass.inertia = Mat3(
-        VectorSingle(c00, c01, c02, 0.0f),
-        VectorSingle(c01, c11, c12, 0.0f),
-        VectorSingle(c02, c12, c22, 0.0f)
-    );
+    outMass.inertia = Mat3(VectorSingle(c00, c01, c02, 0.0f), VectorSingle(c01, c11, c12, 0.0f), VectorSingle(c02, c12, c22, 0.0f));
     return outMass;
 }
 
@@ -360,10 +349,7 @@ f32 ComputeRoundedBoxVolume(const VectorSingle he, const f32 r){
     const f32 coreVol = 8.0f * clHe.x * clHe.y * clHe.z;
     if(clR <= 0.0f)
         return coreVol;
-    return coreVol
-        + 8.0f * clR * (clHe.x * clHe.y + clHe.y * clHe.z + clHe.z * clHe.x)
-        + 2.0f * s_Pi * clR * clR * (clHe.x + clHe.y + clHe.z)
-        + (4.0f / 3.0f) * s_Pi * clR * clR * clR;
+    return coreVol + 8.0f * clR * (clHe.x * clHe.y + clHe.y * clHe.z + clHe.z * clHe.x) + 2.0f * s_Pi * clR * clR * (clHe.x + clHe.y + clHe.z) + (4.0f / 3.0f) * s_Pi * clR * clR * clR;
 }
 
 f32 ComputeRoundedBoxAxisSecondMomentIntegral(const f32 a, const f32 b, const f32 c, const f32 r){
@@ -395,11 +381,7 @@ MassData ComputeHullMass(const HullShape hull, const f32 density){
         const f32 mx = ComputeRoundedBoxAxisSecondMomentIntegral(hx, hy, hz, r);
         const f32 my = ComputeRoundedBoxAxisSecondMomentIntegral(hy, hx, hz, r);
         const f32 mz = ComputeRoundedBoxAxisSecondMomentIntegral(hz, hx, hy, r);
-        const MatrixSingle localI(
-            VectorSingle(density * (my + mz), 0.0f, 0.0f, 0.0f),
-            VectorSingle(0.0f, density * (mx + mz), 0.0f, 0.0f),
-            VectorSingle(0.0f, 0.0f, density * (mx + my), 0.0f)
-        );
+        const MatrixSingle localI(VectorSingle(density * (my + mz), 0.0f, 0.0f, 0.0f), VectorSingle(0.0f, density * (mx + mz), 0.0f, 0.0f), VectorSingle(0.0f, 0.0f, density * (mx + my), 0.0f));
         const MatrixSingle rotI = RotateSymMatrix3(SafeNormalizeQuat(VectorSingle(hull.boxRotation)), localI);
         outMass.setCenterMass(hull.centroid(), mass);
         outMass.inertia = Mat3(rotI[0u], rotI[1u], rotI[2u]);
@@ -454,11 +436,7 @@ MassData ComputeHullMass(const HullShape hull, const f32 density){
         const f32 capMass = density * (4.0f / 3.0f) * s_Pi * r * r * r;
         const f32 iSph = 0.4f * capMass * r * r;
         outMass.setCenterMass(c, capMass);
-        outMass.inertia = Mat3(
-            VectorSingle(iSph, 0.0f, 0.0f, 0.0f),
-            VectorSingle(0.0f, iSph, 0.0f, 0.0f),
-            VectorSingle(0.0f, 0.0f, iSph, 0.0f)
-        );
+        outMass.inertia = Mat3(VectorSingle(iSph, 0.0f, 0.0f, 0.0f), VectorSingle(0.0f, iSph, 0.0f, 0.0f), VectorSingle(0.0f, 0.0f, iSph, 0.0f));
         return outMass;
     }
 
@@ -525,11 +503,7 @@ MassData ComputeHullMass(const HullShape hull, const f32 density){
     const VectorSingle finalLocalCom = VectorSingle(finalWorldCom - refPoint, 0.0f);
     AddParallelAxisInertiaShift(r0, r1, r2, -totalMass, finalLocalCom);
     outMass.setCenterMass(finalWorldCom, totalMass);
-    outMass.inertia = Mat3(
-        VectorSingle(r0.xyz, 0.0f),
-        VectorSingle(r1.xyz, 0.0f),
-        VectorSingle(r2.xyz, 0.0f)
-    );
+    outMass.inertia = Mat3(VectorSingle(r0.xyz, 0.0f), VectorSingle(r1.xyz, 0.0f), VectorSingle(r2.xyz, 0.0f));
     return outMass;
 }
 
@@ -748,11 +722,7 @@ MassData ComputeCylinderMass(const CylinderShape cyl, const f32 density){
     const f32 iy = 0.5f * mass * rr;
     const f32 ix = mass * (3.0f * rr + h * h) / 12.0f;
     outMass.setCenterMass(cyl.center(), mass);
-    outMass.inertia = Mat3(
-        VectorSingle(ix, 0.0f, 0.0f, 0.0f),
-        VectorSingle(0.0f, iy, 0.0f, 0.0f),
-        VectorSingle(0.0f, 0.0f, ix, 0.0f)
-    );
+    outMass.inertia = Mat3(VectorSingle(ix, 0.0f, 0.0f, 0.0f), VectorSingle(0.0f, iy, 0.0f, 0.0f), VectorSingle(0.0f, 0.0f, ix, 0.0f));
     return outMass;
 }
 
@@ -769,11 +739,7 @@ MassData ComputeConeMass(const ConeShape cone, const f32 density){
     const f32 ix = mass * (0.15f * rr + 0.0375f * h * h);
     const VectorSingle com = cone.center() + VectorSingle(0.0f, -0.5f * hh, 0.0f, 0.0f);
     outMass.setCenterMass(com, mass);
-    outMass.inertia = Mat3(
-        VectorSingle(ix, 0.0f, 0.0f, 0.0f),
-        VectorSingle(0.0f, iy, 0.0f, 0.0f),
-        VectorSingle(0.0f, 0.0f, ix, 0.0f)
-    );
+    outMass.inertia = Mat3(VectorSingle(ix, 0.0f, 0.0f, 0.0f), VectorSingle(0.0f, iy, 0.0f, 0.0f), VectorSingle(0.0f, 0.0f, ix, 0.0f));
     return outMass;
 }
 
@@ -880,11 +846,7 @@ MassData ComputeTaperedCapsuleMass(const TaperedCapsuleShape tc, const f32 densi
     const f32 comY = momentY / totalVol;
     const f32 iAxis = density * iAxisVol;
     const f32 iPerp = Max(1.0e-6f * iAxis, density * iPerpOriginVol - totalMass * comY * comY);
-    const MatrixSingle localI(
-        VectorSingle(iPerp, 0.0f, 0.0f, 0.0f),
-        VectorSingle(0.0f, iAxis, 0.0f, 0.0f),
-        VectorSingle(0.0f, 0.0f, iPerp, 0.0f)
-    );
+    const MatrixSingle localI(VectorSingle(iPerp, 0.0f, 0.0f, 0.0f), VectorSingle(0.0f, iAxis, 0.0f, 0.0f), VectorSingle(0.0f, 0.0f, iPerp, 0.0f));
     const VectorSingle qAxis = QuatFromUnitYToVec(u);
     const MatrixSingle rotI = RotateSymMatrix3(qAxis, localI);
     outMass.setCenterMass(mid + u * comY, totalMass);
@@ -914,11 +876,7 @@ MassData ComputePlaneMass(const PlaneShape plane, const f32 density){
     VectorSingle t2(0.0f);
     ComputeTangentBasisFromUnitNormal(n, t1, t2);
     outMass.setCenterMass(n * (plane.offset() - hy), mass);
-    outMass.inertia = Mat3(
-        t1 * (ix * t1.x) + n * (iy * n.x) + t2 * (iz * t2.x),
-        t1 * (ix * t1.y) + n * (iy * n.y) + t2 * (iz * t2.y),
-        t1 * (ix * t1.z) + n * (iy * n.z) + t2 * (iz * t2.z)
-    );
+    outMass.inertia = Mat3(t1 * (ix * t1.x) + n * (iy * n.x) + t2 * (iz * t2.x), t1 * (ix * t1.y) + n * (iy * n.y) + t2 * (iz * t2.y), t1 * (ix * t1.z) + n * (iy * n.z) + t2 * (iz * t2.z));
     return outMass;
 }
 
@@ -942,11 +900,7 @@ MassData ComputeSegmentMass(const SegmentShape seg, const f32 density){
     const f32 iPerp = (1.0f / 12.0f) * mass * len * len;
     const f32 iAxis = 1.0e-6f * mass;
     const VectorSingle u = d * (1.0f / len);
-    const MatrixSingle localI(
-        VectorSingle(iPerp, 0.0f, 0.0f, 0.0f),
-        VectorSingle(0.0f, iAxis, 0.0f, 0.0f),
-        VectorSingle(0.0f, 0.0f, iPerp, 0.0f)
-    );
+    const MatrixSingle localI(VectorSingle(iPerp, 0.0f, 0.0f, 0.0f), VectorSingle(0.0f, iAxis, 0.0f, 0.0f), VectorSingle(0.0f, 0.0f, iPerp, 0.0f));
     const MatrixSingle rotI = RotateSymMatrix3(QuatFromUnitYToVec(u), localI);
     outMass.setCenterMass((p1 + p2) * 0.5f, mass);
     outMass.inertia = Mat3(rotI[0u], rotI[1u], rotI[2u]);

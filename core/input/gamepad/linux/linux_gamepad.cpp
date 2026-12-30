@@ -53,6 +53,9 @@ static constexpr Array<const char*, s_MaxGamepadCount> s_JoystickPaths = {{
 }};
 
 
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 static i32 MapJoystickButton(const u8 number)noexcept{
     switch(number){
     case 0u: return GamepadButton::A;
@@ -85,13 +88,7 @@ static f32 NormalizeTriggerAxis(const i16 rawValue)noexcept{
     return VectorGetX(VectorClamp(unit, VectorZero(), VectorSplatOne()));
 }
 
-static void EmitAxisIfChanged(
-    InputDispatcher& input,
-    const u32 slotIndex,
-    const i32 axisIndex,
-    const f32 nextValue,
-    Array<f32, static_cast<usize>(GamepadAxis::kCount)>& cachedAxes
-){
+static void EmitAxisIfChanged(InputDispatcher& input, const u32 slotIndex, const i32 axisIndex, const f32 nextValue, Array<f32, static_cast<usize>(GamepadAxis::kCount)>& cachedAxes){
     const usize idx = static_cast<usize>(axisIndex);
     const f32 delta = VectorGetX(VectorAbs(VectorSubtract(VectorReplicate(nextValue), VectorReplicate(cachedAxes[idx]))));
     if(delta > s_AxisChangeEpsilon){
@@ -113,9 +110,7 @@ static b8 IsGamepadDevice(const i32 fd)noexcept{
     if(::ioctl(fd, JSIOCGBTNMAP, buttonMap.data()) < 0)
         return false;
 
-    const u32 clampedCount = static_cast<u32>(buttonCount) < static_cast<u32>(buttonMap.size())
-        ? static_cast<u32>(buttonCount)
-        : static_cast<u32>(buttonMap.size());
+    const u32 clampedCount = static_cast<u32>(buttonCount) < static_cast<u32>(buttonMap.size()) ? static_cast<u32>(buttonCount) : static_cast<u32>(buttonMap.size());
     for(u32 idx = 0u; idx < clampedCount; ++idx){
         if(IsGamepadButtonCode(buttonMap[idx]))
             return true;

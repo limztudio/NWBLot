@@ -60,9 +60,7 @@ Expected<Vector<PipelineAssetRoot>> ResolvePipelineAssetRoots(const Path repo, c
 Expected<Vector<Path>> ResolvePipelineScriptRoots(const Path repo, const Vector<String> specs, const StringView tool, const StringView kind){
     if(specs.empty())
         return Vector<Path>();
-    return ResolveCookScriptRoots(repo, specs, lambda[const tool, const kind](const StringView input) -> void{
-        error("{}: failed to resolve {} root from '{}'", tool, kind, input);
-    });
+    return ResolveCookScriptRoots(repo, specs, lambda[const tool, const kind](const StringView input) -> void{ error("{}: failed to resolve {} root from '{}'", tool, kind, input); });
 }
 
 void LogCookInputSelectionFailure(const CookInputSelectionError failure, const StringView tool){

@@ -110,9 +110,7 @@ b8 SimdStorageEmitter::tryEmit(MString& out, const MStringView storageTypeName, 
         return false;
 
     const auto emitStoreVecWithReplacementW = [&](const Expr& baseVec, const u32 baseZeroedAbove, const Expr& wArg){
-        const MStringView baseSimdType = SymbolTable::IsSimdRegisterVectorType(baseVec.resolvedSimdType)
-            ? baseVec.resolvedSimdType
-            : FindFloatSimdRegisterTypeName(isDouble);
+        const MStringView baseSimdType = SymbolTable::IsSimdRegisterVectorType(baseVec.resolvedSimdType) ? baseVec.resolvedSimdType : FindFloatSimdRegisterTypeName(isDouble);
         out.append(storeFn.data(), storeFn.size());
         out.push_back('(');
         SimdEmissionFragments::EmitSimdVecWithReplacedWLane(m_emitter, baseSimdType, baseVec, {}, baseZeroedAbove, wArg, out);

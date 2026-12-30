@@ -186,22 +186,14 @@ Expected<DiagnosticPayload> ParseDiagnosticPayload(const void* const payload, co
 }
 
 b8 RecordDiagnostic(Recorder& recorder, const DiagnosticEventRecord& record, const u64 frameIndex, const u32 streamId){
-    return recorder.recordBuiltPayload(EventKind::Diagnostic, frameIndex, streamId, [&record](TelemetryArena& arena, TelemetryBytes& payload){
-        return BuildDiagnosticPayload(record, arena, payload);
-    });
+    return recorder.recordBuiltPayload(EventKind::Diagnostic, frameIndex, streamId, [&record](TelemetryArena& arena, TelemetryBytes& payload){ return BuildDiagnosticPayload(record, arena, payload); });
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-DiagnosticCaptureGuard::DiagnosticCaptureGuard(
-    Recorder& recorder,
-    const u64 frameIndex,
-    const u32 streamId,
-    const Atomic<u64>* const sharedFrameIndex,
-    const Atomic<u32>* const sharedStreamId
-)
+DiagnosticCaptureGuard::DiagnosticCaptureGuard(Recorder& recorder, const u64 frameIndex, const u32 streamId, const Atomic<u64>* const sharedFrameIndex, const Atomic<u32>* const sharedStreamId)
     : m_recorder(recorder)
     , m_frameIndex(frameIndex)
     , m_streamId(streamId)

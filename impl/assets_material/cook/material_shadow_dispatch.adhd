@@ -16,13 +16,7 @@ b8 ValidateUniqueDeferredBxdfSlot(const u32 shadingModelId, const StringView exi
     return false;
 }
 
-b8 ValidateUniqueShadowSurfaceDispatchSlot(
-    const u32 surfaceDispatchId,
-    const StringView existingSurface,
-    const StringView incomingSurface,
-    const StringView existingInterface,
-    const StringView incomingInterface
-){
+b8 ValidateUniqueShadowSurfaceDispatchSlot(const u32 surfaceDispatchId, const StringView existingSurface, const StringView incomingSurface, const StringView existingInterface, const StringView incomingInterface){
     if(!existingSurface.empty() && existingSurface != incomingSurface){
         error("Shadow surface dispatch: model id {} maps to multiple surface sources", surfaceDispatchId);
         return false;

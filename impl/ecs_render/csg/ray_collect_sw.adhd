@@ -34,14 +34,7 @@ NwbCsgRayCollection NwbCsgRayCollectCrossingsSw<const u32 StackSize, T : NwbCsgR
         walkMax = segment.y;
     }
     NwbBvhRayIterator<StackSize> iterator;
-    NwbBvhRayBeginConservativeWalk<StackSize>(
-        material.nodes,
-        localOrigin,
-        localDirection,
-        walkMin,
-        walkMax,
-        iterator
-    );
+    NwbBvhRayBeginConservativeWalk<StackSize>(material.nodes, localOrigin, localDirection, walkMin, walkMax, iterator);
     const NwbWoopRay woopRay = NwbMakeWoopRay(VectorSingle(iterator.origin, 0.0f), VectorSingle(iterator.direction, 0.0f));
     u32 primitive = 0u;
     while(NwbBvhRayNextLeaf<StackSize, true, true>(iterator, primitive)){

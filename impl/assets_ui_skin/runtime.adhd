@@ -22,31 +22,12 @@ b8 ValidateUiSkinRuntimePayload(
 ){
     if(!hasValidVirtualPath)
         return false;
-    return ValidateUiSkinPayloadData(
-        texture,
-        atlasWidth,
-        atlasHeight,
-        referenceDensity,
-        regions,
-        regionIndex,
-        palette,
-        typography
-    );
+    return ValidateUiSkinPayloadData(texture, atlasWidth, atlasHeight, referenceDensity, regions, regionIndex, palette, typography);
 }
 
 b8 UiSkin::loadBinary(const Span<u8> binary){
     UiSkin candidate(this.virtualPath());
-    if(!UiSkinBinaryCodec().deserialize(
-        binary,
-        candidate.m_texture,
-        candidate.m_atlasWidth,
-        candidate.m_atlasHeight,
-        candidate.m_referenceDensity,
-        candidate.m_regions,
-        candidate.m_regionIndex,
-        candidate.m_palette,
-        candidate.m_typography
-    ))
+    if(!UiSkinBinaryCodec().deserialize(binary, candidate.m_texture, candidate.m_atlasWidth, candidate.m_atlasHeight, candidate.m_referenceDensity, candidate.m_regions, candidate.m_regionIndex, candidate.m_palette, candidate.m_typography))
         return false;
 
     if(!candidate.validatePayload())
@@ -73,16 +54,7 @@ b8 UiSkin::validatePayload()const{
 b8 UiSkin::validateTexture(const Texture texture)const{
     if(!this.validatePayload())
         return false;
-    return ValidateUiSkinAtlasTextureParameters(
-        texture.virtualPath(),
-        this.m_texture.name(),
-        texture.dimension() == TexturePayloadDimension::Texture2D,
-        texture.depth(),
-        texture.width(),
-        texture.height(),
-        this.m_atlasWidth,
-        this.m_atlasHeight
-    );
+    return ValidateUiSkinAtlasTextureParameters(texture.virtualPath(), this.m_texture.name(), texture.dimension() == TexturePayloadDimension::Texture2D, texture.depth(), texture.width(), texture.height(), this.m_atlasWidth, this.m_atlasHeight);
 }
 
 

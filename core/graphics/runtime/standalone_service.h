@@ -89,9 +89,7 @@ public:
 public:
     [[nodiscard]] Expected<BufferHandle> setupBuffer(const BufferSetupDesc& desc)const;
     [[nodiscard]] Expected<QueueSubmissionToken> uploadTextureBatch(const TextureUploadBatchDesc& desc)const;
-    [[nodiscard]] Expected<QueueSubmissionToken> uploadTextureBatch(
-        const TextureHandle& destination, const Span<const TextureUploadRegion> regions, const ResourceStates::Mask finalState, const ResourceStates::Mask initialState
-    )const{
+    [[nodiscard]] Expected<QueueSubmissionToken> uploadTextureBatch(const TextureHandle& destination, const Span<const TextureUploadRegion> regions, const ResourceStates::Mask finalState, const ResourceStates::Mask initialState)const{
         return uploadTextureBatch(TextureUploadBatchDesc{
             .destination = destination, .regions = regions.data(), .regionCount = regions.size(), .finalState = finalState, .physicalInitialState = initialState,
             .hasPhysicalInitialState = true,
@@ -110,29 +108,21 @@ public:
     }
 
     template<typename Declare>
-    [[nodiscard]] Expected<QueueSubmissionToken> submitStandaloneTaskGraphWithTiming(
-        Declare&& declare, GpuPhysicalQueueId requiredTerminalQueue, GpuTimingRecorder& timingRecorder, GpuTimingFrameTransaction& frameTimingTransaction
-    )const{
+    [[nodiscard]] Expected<QueueSubmissionToken> submitStandaloneTaskGraphWithTiming(Declare&& declare, GpuPhysicalQueueId requiredTerminalQueue, GpuTimingRecorder& timingRecorder, GpuTimingFrameTransaction& frameTimingTransaction)const{
         return submitCallable(requiredTerminalQueue, declare, &timingRecorder, &frameTimingTransaction);
     }
 
     template<typename Declare>
-    [[nodiscard]] Expected<QueueSubmissionToken> submitStandaloneTaskGraphWithTiming(
-        Declare&& declare, GpuPhysicalQueueId requiredTerminalQueue, GpuTimingRecorder& timingRecorder
-    )const{
+    [[nodiscard]] Expected<QueueSubmissionToken> submitStandaloneTaskGraphWithTiming(Declare&& declare, GpuPhysicalQueueId requiredTerminalQueue, GpuTimingRecorder& timingRecorder)const{
         return submitCallable(requiredTerminalQueue, declare, &timingRecorder, nullptr);
     }
 
 
 private:
     template<typename Declare>
-    [[nodiscard]] Expected<QueueSubmissionToken> submitCallable(
-        GpuPhysicalQueueId queue, Declare& declare, GpuTimingRecorder* timingRecorder, GpuTimingFrameTransaction* frameTimingTransaction
-    )const{
+    [[nodiscard]] Expected<QueueSubmissionToken> submitCallable(GpuPhysicalQueueId queue, Declare& declare, GpuTimingRecorder* timingRecorder, GpuTimingFrameTransaction* frameTimingTransaction)const{
         auto invoke = [&declare](GpuTaskGraph& graph){ return declare(graph); };
-        return submitStandaloneTaskGraph([](void* context, GpuTaskGraph& graph){
-            return (*static_cast<decltype(invoke)*>(context))(graph);
-        }, queue, &invoke, timingRecorder, frameTimingTransaction);
+        return submitStandaloneTaskGraph([](void* context, GpuTaskGraph& graph){ return (*static_cast<decltype(invoke)*>(context))(graph); }, queue, &invoke, timingRecorder, frameTimingTransaction);
     }
 
 

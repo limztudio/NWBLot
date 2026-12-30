@@ -43,15 +43,11 @@ template<typename AllocateFunc>
 }
 
 [[nodiscard]] NotNull<void*> InternalOperatorNew(const usize size){
-    return RetryOperatorNew([size]()noexcept{
-        return NWB::Core::Alloc::CoreAlloc(size);
-    });
+    return RetryOperatorNew([size]()noexcept{ return NWB::Core::Alloc::CoreAlloc(size); });
 }
 
 [[nodiscard]] NotNull<void*> InternalOperatorNew(const usize size, const usize alignment){
-    return RetryOperatorNew([size, alignment]()noexcept{
-        return NWB::Core::Alloc::CoreAllocAligned(size, alignment);
-    });
+    return RetryOperatorNew([size, alignment]()noexcept{ return NWB::Core::Alloc::CoreAllocAligned(size, alignment); });
 }
 
 

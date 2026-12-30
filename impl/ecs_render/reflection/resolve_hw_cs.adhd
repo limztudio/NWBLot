@@ -417,11 +417,7 @@ void NwbReflectionRecordOpticalDiagnostics(const GpuConstant<ReflectionFramePara
         NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterMediumOverflowPaths, 1u);
     else if(result.termination == s_ShaderOpticalTerminationAmbiguous)
         NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterAmbiguousPaths, 1u);
-    else if(
-        result.termination == s_ShaderOpticalTerminationQueryLimit
-        || result.termination == s_ShaderOpticalTerminationEventLimit
-        || result.termination == s_ShaderOpticalTerminationRange
-    )
+    else if(result.termination == s_ShaderOpticalTerminationQueryLimit || result.termination == s_ShaderOpticalTerminationEventLimit || result.termination == s_ShaderOpticalTerminationRange)
         NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterLimitedPaths, 1u);
 #endif
 }
@@ -434,13 +430,7 @@ void NwbReflectionRecordOpticalDiagnostics(const GpuConstant<ReflectionFramePara
 
 
 #if NWB_REFLECTION_OPTICAL_FAST && NWB_REFLECTION_DEFERRED_SHADE
-f32 NwbReflectionEscapeAabbDistance(
-    const VectorSingle origin,
-    const VectorSingle dir,
-    const VectorSingle boundsMin,
-    const VectorSingle boundsMax,
-    const f32 pad
-){
+f32 NwbReflectionEscapeAabbDistance(const VectorSingle origin, const VectorSingle dir, const VectorSingle boundsMin, const VectorSingle boundsMax, const f32 pad){
     const VectorSingle d3 = VectorSingle(dir.xyz, 1.0f);
     const VectorSingle absD = Abs(d3);
     const VectorSingle eps = VectorSingle(1.0e-6f);
@@ -458,10 +448,7 @@ f32 NwbReflectionEscapeAabbDistance(
 [shader_define("NWB_REFLECTION_HW_VARIANT", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21")]
 class ReflectionResolveHwPipeline{
     [numthreads(s_ShaderReflectionTraceGroupSize)]
-    public void compute(
-        const ReflectionCsgDispatchPushConstants push,
-        const GpuAccelStruct tlas
-    ){
+    public void compute(const ReflectionCsgDispatchPushConstants push, const GpuAccelStruct tlas){
         const u32x3u groupId = GpuGroupId3();
         const u32x3u groupThreadId = GpuLocalIndex3();
     const GpuConstant<ReflectionFrameParameters> frameParameters = push.frameParameters;
@@ -664,11 +651,7 @@ class ReflectionResolveHwPipeline{
                             originOutsideBounds = true;
                             originOutsideUncutTransparent = !originStrictlyCut;
                         }
-                        else if(
-                            (cast<u32>(All(Abs(singleMin).xyz <= maxValRefl.xyz))
-                                & cast<u32>(All(Abs(singleMax).xyz <= maxValRefl.xyz))
-                                & cast<u32>(All(singleMin.xyz <= singleMax.xyz))) != 0u
-                        ){
+                        else if((cast<u32>(All(Abs(singleMin).xyz <= maxValRefl.xyz)) & cast<u32>(All(Abs(singleMax).xyz <= maxValRefl.xyz)) & cast<u32>(All(singleMin.xyz <= singleMax.xyz))) != 0u){
                             if(containCount == 1u && singleInst < opticalInstanceCount){
                                 const NwbOpticalInstance singleOpt = NwbOpticalLoadInstanceRecord(opticalSceneHeapSlot, singleInst);
                                 if(singleOpt.mode == s_ShaderRtOpticalBoundaryClosedNested || singleOpt.mode == s_ShaderRtOpticalBoundaryClosedPriority){
@@ -705,8 +688,7 @@ class ReflectionResolveHwPipeline{
                             u32 escapeTraced = 0u;
                             const VectorSingle loadedCameraPos = VectorSingle(view.cameraPosition);
                             const VectorSingle cameraPos = VectorSingle(loadedCameraPos.xyz, 0.0f);
-                            const b8 camEligible = (cast<u32>(All(Abs(cameraPos).xyz <= maxValRefl.xyz))
-                                & (cast<u32>(Any(cameraPos.xyz < escapeBoundsMin.xyz)) | cast<u32>(Any(cameraPos.xyz > escapeBoundsMax.xyz)))) != 0u;
+                            const b8 camEligible = (cast<u32>(All(Abs(cameraPos).xyz <= maxValRefl.xyz)) & (cast<u32>(Any(cameraPos.xyz < escapeBoundsMin.xyz)) | cast<u32>(Any(cameraPos.xyz > escapeBoundsMax.xyz)))) != 0u;
                             const VectorSingle toMin = traceOrigin - escapeBoundsMin;
                             const VectorSingle toMax = escapeBoundsMax - traceOrigin;
                             f32 bestDist = toMin.x;
@@ -846,9 +828,15 @@ class ReflectionResolveHwPipeline{
                             while(query.Proceed()){}
                             if(query.CommittedStatus() != COMMITTED_TRIANGLE_HIT){
 #if NWB_CSG_RAY_USE_LDS_HEADER
-                                const b8 missCertified = (fastReflMask & (s_ShaderRtCsgOpaqueInstanceMask | s_ShaderRtCsgTransparentInstanceMask)) == 0u || NwbCsgRayMissCertified(materialContext.csgContext.slot, g_NwbCsgRayLdsHeader, traceOrigin, direction, minDistance, maxDistance);
+                                const b8 missCertified =
+                                    (fastReflMask & (s_ShaderRtCsgOpaqueInstanceMask | s_ShaderRtCsgTransparentInstanceMask)) == 0u
+                                    || NwbCsgRayMissCertified(materialContext.csgContext.slot, g_NwbCsgRayLdsHeader, traceOrigin, direction, minDistance, maxDistance)
+                                ;
 #else
-                                const b8 missCertified = (fastReflMask & (s_ShaderRtCsgOpaqueInstanceMask | s_ShaderRtCsgTransparentInstanceMask)) == 0u || NwbCsgRayMissCertified(materialContext.csgContext.slot, csgHeader, traceOrigin, direction, minDistance, maxDistance);
+                                const b8 missCertified =
+                                    (fastReflMask & (s_ShaderRtCsgOpaqueInstanceMask | s_ShaderRtCsgTransparentInstanceMask)) == 0u
+                                    || NwbCsgRayMissCertified(materialContext.csgContext.slot, csgHeader, traceOrigin, direction, minDistance, maxDistance)
+                                ;
 #endif
                                 if(!missCertified){
                                     deferToOpticalStream = true;
@@ -926,11 +914,7 @@ class ReflectionResolveHwPipeline{
                                     else{
                                         const VectorSingle hitPosition = traceOrigin + direction * hitT;
                                         const f32 segmentDistance = Length((hitPosition - traceOrigin).xyz);
-                                        const u32 shadeHitOk = cast<u32>(hitT > 0.0f)
-                                            & cast<u32>(hitT <= s_FloatMax)
-                                            & cast<u32>(All(Abs(hitPosition).xyz <= maxValRefl.xyz))
-                                            & cast<u32>(segmentDistance > 0.0f)
-                                            & cast<u32>(segmentDistance <= maxDistance);
+                                        const u32 shadeHitOk = cast<u32>(hitT > 0.0f) & cast<u32>(hitT <= s_FloatMax) & cast<u32>(All(Abs(hitPosition).xyz <= maxValRefl.xyz)) & cast<u32>(segmentDistance > 0.0f) & cast<u32>(segmentDistance <= maxDistance);
                                         if(shadeHitOk == 0u){
                                             deferToOpticalStream = true;
                                         }
@@ -1132,24 +1116,13 @@ class ReflectionResolveHwPipeline{
                 const u32 transparentCount = header.transparentCount;
                 const VectorSingle boundsMin = VectorSingle(header.boundsMin, 0.0f);
                 const VectorSingle boundsMax = VectorSingle(header.boundsMax, 0.0f);
-                if(
-                    !IsFinite(direction)
-                    || !IsFinite(directionLengthSquared)
-                    || directionLengthSquared <= 0.0f
-                    || (headerFlags & s_ShaderRtOpticalSceneFlagBoundsValid) == 0u
-                    || !IsFinite(boundsMin)
-                    || !IsFinite(boundsMax)
-                    || Any(boundsMin > boundsMax)
-                ){
+                if(!IsFinite(direction) || !IsFinite(directionLengthSquared) || directionLengthSquared <= 0.0f || (headerFlags & s_ShaderRtOpticalSceneFlagBoundsValid) == 0u || !IsFinite(boundsMin) || !IsFinite(boundsMax) || Any(boundsMin > boundsMax)){
                     deferToOptical = true;
                 }
                 else{
                     b8 originOutsideBounds = transparentCount == 0u || Any(traceOrigin < boundsMin) || Any(traceOrigin > boundsMax);
 #if NWB_RT_CSG_ENABLED
-                    if(
-                        !originOutsideBounds
-                        && NwbCsgRayPointOutsideOrStrictlyCutTransparent(materialContext.csgContext.slot, csgHeader, instanceMaterialHeapSlot, traceOrigin, 0.0f, s_ShaderCsgRayInvalidIndex)
-                    )
+                    if(!originOutsideBounds && NwbCsgRayPointOutsideOrStrictlyCutTransparent(materialContext.csgContext.slot, csgHeader, instanceMaterialHeapSlot, traceOrigin, 0.0f, s_ShaderCsgRayInvalidIndex))
                         originOutsideBounds = true;
 #endif
 #if NWB_REFLECTION_DIAGNOSTICS
@@ -1350,14 +1323,7 @@ class ReflectionResolveHwPipeline{
                                     else{
                                         const VectorSingle hitPosition = traceOrigin + direction * hitT;
                                         const f32 segmentDistance = Length((hitPosition - traceOrigin).xyz);
-                                        if(
-                                            !IsFinite(hitT)
-                                            || !IsFinite(hitPosition)
-                                            || hitT <= 0.0f
-                                            || !IsFinite(segmentDistance)
-                                            || segmentDistance <= 0.0f
-                                            || segmentDistance > maxDistance
-                                        ){
+                                        if(!IsFinite(hitT) || !IsFinite(hitPosition) || hitT <= 0.0f || !IsFinite(segmentDistance) || segmentDistance <= 0.0f || segmentDistance > maxDistance){
                                             deferToOptical = true;
                                         }
                                         else{

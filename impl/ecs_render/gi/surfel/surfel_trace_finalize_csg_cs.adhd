@@ -13,18 +13,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void NwbSurfelAccumulateGuideBin(
-    const u32 bin,
-    const f32 obs,
-    mut VectorSingle obs0,
-    mut VectorSingle obs1,
-    mut VectorSingle obs2,
-    mut VectorSingle obs3,
-    mut VectorSingle cnt0,
-    mut VectorSingle cnt1,
-    mut VectorSingle cnt2,
-    mut VectorSingle cnt3
-){
+void NwbSurfelAccumulateGuideBin(const u32 bin, const f32 obs, mut VectorSingle obs0, mut VectorSingle obs1, mut VectorSingle obs2, mut VectorSingle obs3, mut VectorSingle cnt0, mut VectorSingle cnt1, mut VectorSingle cnt2, mut VectorSingle cnt3){
     const u32 laneGroup = bin >> s_ShaderSurfelGuideFloat4BinShift;
     const u32 comp = bin & s_ShaderSurfelGuideFloat4BinMask;
     const VectorSingle laneMask = Select(VectorSingle(0.0f, 1.0f, 2.0f, 3.0f) == VectorSingle(cast<f32>(comp)), VectorSingle(1.0f), VectorSingle(0.0f));

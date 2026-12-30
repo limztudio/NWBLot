@@ -295,14 +295,7 @@ void ReflectionEmitter::emitAssetDependencyMethods(MString& out, const Span<cons
         }
         case AssetDependencyFieldKind::LinearContainer:
         case AssetDependencyFieldKind::MapContainer:{
-            __hidden_adhd_reflection_emitter::EmitContainerAssetDependencyLoop(
-                out,
-                field->name,
-                dep.elementTypeName,
-                containerDerefPrefix,
-                dep.isOptional,
-                dep.kind == AssetDependencyFieldKind::MapContainer
-            );
+            __hidden_adhd_reflection_emitter::EmitContainerAssetDependencyLoop(out, field->name, dep.elementTypeName, containerDerefPrefix, dep.isOptional, dep.kind == AssetDependencyFieldKind::MapContainer);
             break;
         }
         default:

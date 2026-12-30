@@ -146,9 +146,7 @@ b8 BackendContext::createVulkanDevice(Alloc::ScratchArena& scratchArena){
 
     constexpr usize s_OptionalDeviceFeatureCount = static_cast<usize>(DeviceExtensionFeature::kCount);
 
-    const VulkanDetail::PhysicalDeviceFeatureQueryOptions featureQueryOptions{
-        .descriptorBufferExtensionAvailable = isDeviceExtensionEnabled(VK_EXT_DESCRIPTOR_BUFFER_EXTENSION_NAME),
-    };
+    const VulkanDetail::PhysicalDeviceFeatureQueryOptions featureQueryOptions{ .descriptorBufferExtensionAvailable = isDeviceExtensionEnabled(VK_EXT_DESCRIPTOR_BUFFER_EXTENSION_NAME), };
     VulkanDetail::PhysicalDeviceFeatureSupport featureSupport;
     VulkanDetail::PhysicalDeviceCapabilities::QueryFeatureSupport(m_instanceDispatch, m_vulkanPhysicalDevice, featureQueryOptions, featureSupport);
     if(const AStringView missingFeature = VulkanDetail::PhysicalDeviceCapabilities::FindMissingFeature(featureSupport); !missingFeature.empty()){
@@ -220,10 +218,7 @@ b8 BackendContext::createVulkanDevice(Alloc::ScratchArena& scratchArena){
         constexpr AStringView s_MeshShaderExtensionName = VK_EXT_MESH_SHADER_EXTENSION_NAME;
         const auto meshShaderIt = m_enabledExtensions.device.find(s_MeshShaderExtensionName);
         if(meshShaderIt != m_enabledExtensions.device.end() && physicalDeviceProperties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU){
-            NWB_LOGGER_INFO(FOUNDATION_TEXT("Vulkan: Disabling device extension '{}' on CPU Vulkan device '{}' so native mesh-shader support is not reported.")
-                , ConvertString(s_MeshShaderExtensionName)
-                , ConvertString(physicalDeviceProperties.deviceName)
-            );
+            NWB_LOGGER_INFO(FOUNDATION_TEXT("Vulkan: Disabling device extension '{}' on CPU Vulkan device '{}' so native mesh-shader support is not reported."), ConvertString(s_MeshShaderExtensionName), ConvertString(physicalDeviceProperties.deviceName));
             m_enabledExtensions.device.erase(s_MeshShaderExtensionName);
         }
     }
@@ -372,8 +367,7 @@ b8 BackendContext::createVulkanDevice(Alloc::ScratchArena& scratchArena){
             VK_DEVICE_DIAGNOSTICS_CONFIG_ENABLE_SHADER_DEBUG_INFO_BIT_NV
             | VK_DEVICE_DIAGNOSTICS_CONFIG_ENABLE_RESOURCE_TRACKING_BIT_NV
             | VK_DEVICE_DIAGNOSTICS_CONFIG_ENABLE_AUTOMATIC_CHECKPOINTS_BIT_NV
-            | VK_DEVICE_DIAGNOSTICS_CONFIG_ENABLE_SHADER_ERROR_REPORTING_BIT_NV
-        ;
+            | VK_DEVICE_DIAGNOSTICS_CONFIG_ENABLE_SHADER_ERROR_REPORTING_BIT_NV;
         VulkanDetail::AppendFeatureStruct(pNext, diagnosticsConfigCreateInfo);
     }
 

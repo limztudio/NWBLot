@@ -143,13 +143,7 @@ void AppendFormattedDiagnostic(CXDiagnostic diag, const SourceSpan span, MetaAre
     ReportAdhdDiagnostic(arena, outErrors, span, MStringView(msg.data(), msg.size()));
 }
 
-[[nodiscard]] MString BuildImportCacheKey(
-    MetaArena& arena,
-    const MStringView virtualTuPath,
-    const MStringView syntheticSource,
-    const Span<const MString> argStorage,
-    const CppHeaderImportOptions& options
-){
+[[nodiscard]] MString BuildImportCacheKey(MetaArena& arena, const MStringView virtualTuPath, const MStringView syntheticSource, const Span<const MString> argStorage, const CppHeaderImportOptions& options){
     MString key(arena);
     key.reserve(256u + virtualTuPath.size() + syntheticSource.size() + argStorage.size() * 32u);
     key.append(virtualTuPath.data(), virtualTuPath.size());
@@ -694,13 +688,7 @@ void FinalizeRecordSpecialMemberTraits(CppRecordSpecialMemberTraits& traits)noex
     }
 }
 
-b8 InspectRecordCommonSpecialMemberChild(
-    const CXCursor child,
-    const b8 isBasePass,
-    const b8 accessible,
-    const b8 markDeclaredCopyMoveOnBase,
-    CppRecordSpecialMemberTraits& traits
-)noexcept{
+b8 InspectRecordCommonSpecialMemberChild(const CXCursor child, const b8 isBasePass, const b8 accessible, const b8 markDeclaredCopyMoveOnBase, CppRecordSpecialMemberTraits& traits)noexcept{
     const CXCursorKind ck = ::clang_getCursorKind(child);
     if(ck == CXCursor_CXXFinalAttr){
         if(!isBasePass)
@@ -755,13 +743,7 @@ b8 InspectRecordCommonSpecialMemberChild(
     return false;
 }
 
-void BuildClangArguments(
-    const CppHeaderImportOptions& options,
-    MetaArena& arena,
-    MVector<MString>& argStorage,
-    MVector<MString>& normalizedIncludeRoots,
-    MVector<const char*>& outArgPtrs
-){
+void BuildClangArguments(const CppHeaderImportOptions& options, MetaArena& arena, MVector<MString>& argStorage, MVector<MString>& normalizedIncludeRoots, MVector<const char*>& outArgPtrs){
     auto pushArg = [&](const MStringView text){
         if(text.empty())
             return;
@@ -875,11 +857,7 @@ MString BuildFreeFunctionSigKey(MetaArena& arena, const MethodDecl& decl){
     return sigKey;
 }
 
-void ImporterContext::run(
-    CXTranslationUnit tu,
-    const Span<const MString> normalizedIncludeRoots,
-    const Span<const ImportedHeaderOrigin> headerOrigins
-){
+void ImporterContext::run(CXTranslationUnit tu, const Span<const MString> normalizedIncludeRoots, const Span<const ImportedHeaderOrigin> headerOrigins){
     for(const MString& root : normalizedIncludeRoots)
         m_includeRoots.push_back(root);
     for(const ImportedHeaderOrigin& origin : headerOrigins){
@@ -1096,8 +1074,10 @@ void ImporterContext::extractEnum(CXCursor enumCursor){
         decl->sizeTypeName = sizeRef->name;
         const long long sz = ::clang_Type_getSizeOf(intType);
         const long long al = ::clang_Type_getAlignOf(intType);
-        if(sz > 0) decl->underlyingSize = static_cast<usize>(sz);
-        if(al > 0) decl->underlyingAlign = static_cast<usize>(al);
+        if(sz > 0)
+            decl->underlyingSize = static_cast<usize>(sz);
+        if(al > 0)
+            decl->underlyingAlign = static_cast<usize>(al);
     }
 
     if(isNew){
@@ -1142,16 +1122,16 @@ void ImporterContext::extractTypeAlias(CXCursor aliasCursor){
     if(!formatDeclName(aliasCursor, adhdName, cppNs, cppExportName, dummyDirect, dummyFlag))
         return;
 
-    if(!CppImporterSemantics::MapDirectTypeName(adhdName).empty()
+    if(
+        !CppImporterSemantics::MapDirectTypeName(adhdName).empty()
         || BuiltinTypeSemantics::IsScalarType(adhdName)
         || BuiltinTypeSemantics::IsVoidTypeName(adhdName)
         || FindBuiltinGenericType(adhdName) != nullptr
-        || FindStaticBuiltinObjectType(adhdName) != nullptr)
+        || FindStaticBuiltinObjectType(adhdName) != nullptr
+    )
         return;
 
-    if(m_aliasByName.find(adhdName) != m_aliasByName.end()
-        || FindExistingDeclForMerge(m_classByExportName, m_classByName, adhdName, {}) != nullptr
-        || m_enumByName.find(adhdName) != m_enumByName.end())
+    if(m_aliasByName.find(adhdName) != m_aliasByName.end() || FindExistingDeclForMerge(m_classByExportName, m_classByName, adhdName, {}) != nullptr || m_enumByName.find(adhdName) != m_enumByName.end())
         return;
 
     const CXType underlying = ::clang_getTypedefDeclUnderlyingType(aliasCursor);
@@ -1300,12 +1280,7 @@ void ImporterContext::visitScopeCursor(CXCursor parentCursor){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 CppHeaderImporter::ImportHeaders(
-    const CppHeaderImportOptions& options,
-    MetaArena& arena,
-    TranslationUnit& outUnit,
-    MVector<ParseError>& outErrors
-){
+b8 CppHeaderImporter::ImportHeaders(const CppHeaderImportOptions& options, MetaArena& arena, TranslationUnit& outUnit, MVector<ParseError>& outErrors){
     if(options.headers.empty())
         return true;
 
@@ -1363,11 +1338,7 @@ b8 CppHeaderImporter::ImportHeaders(
         }
     }
 
-    CacheDetail::InFlightCacheGuard<__hidden_cpp_header_importer::HeaderImportCache, __hidden_cpp_header_importer::CachedHeaderImport> inFlightGuard(
-        cache,
-        cacheKeyView,
-        __hidden_cpp_header_importer::HeaderImportCache::s_MaxEntries
-    );
+    CacheDetail::InFlightCacheGuard<__hidden_cpp_header_importer::HeaderImportCache, __hidden_cpp_header_importer::CachedHeaderImport> inFlightGuard(cache, cacheKeyView, __hidden_cpp_header_importer::HeaderImportCache::s_MaxEntries);
     inFlightGuard.entry = Move(acquired);
 
     CXUnsavedFile unsavedFile{};
@@ -1382,16 +1353,7 @@ b8 CppHeaderImporter::ImportHeaders(
     }
 
     CXTranslationUnit tu = nullptr;
-    const CXErrorCode parseResult = ::clang_parseTranslationUnit2(
-        index,
-        virtualTuPath.c_str(),
-        argPtrs.data(),
-        static_cast<int>(argPtrs.size()),
-        &unsavedFile,
-        1u,
-        CXTranslationUnit_SkipFunctionBodies | CXTranslationUnit_IgnoreNonErrorsFromIncludedFiles,
-        &tu
-    );
+    const CXErrorCode parseResult = ::clang_parseTranslationUnit2(index, virtualTuPath.c_str(), argPtrs.data(), static_cast<int>(argPtrs.size()), &unsavedFile, 1u, CXTranslationUnit_SkipFunctionBodies | CXTranslationUnit_IgnoreNonErrorsFromIncludedFiles, &tu);
 
     if(parseResult != CXError_Success || !tu){
         ::clang_disposeIndex(index);

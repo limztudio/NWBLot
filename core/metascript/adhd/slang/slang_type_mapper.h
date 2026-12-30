@@ -18,19 +18,11 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] TypeRef* MapSlangTypeToAdhd(
-    b8 preferRegisterVectorOrMatrix,
-    slang::TypeReflection* slangType,
-    MetaArena& arena
-);
+[[nodiscard]] TypeRef* MapSlangTypeToAdhd(b8 preferRegisterVectorOrMatrix, slang::TypeReflection* slangType, MetaArena& arena);
 
 [[nodiscard]] MStringView MapSlangScalarToAdhdName(slang::TypeReflection::ScalarType scalar)noexcept;
 
-[[nodiscard]] b8 AreAdhdAndSlangTypesCompatible(
-    const TypeRef& adhdType,
-    const SymbolTable& symbols,
-    slang::TypeReflection* slangType
-)noexcept;
+[[nodiscard]] b8 AreAdhdAndSlangTypesCompatible(const TypeRef& adhdType, const SymbolTable& symbols, slang::TypeReflection* slangType)noexcept;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

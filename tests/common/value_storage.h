@@ -30,8 +30,12 @@ template<typename T>
 template<typename T>
 class TestObserved final : NoCopy{
 public:
-    explicit TestObserved(::ArenaBase& arena) : m_value(::AdhdDefaultConstructInArena<T>(arena)){}
-    TestObserved(::ArenaBase& arena, const T& initial) : m_value(::AdhdRebindConstruct<T>(arena, initial)){}
+    explicit TestObserved(::ArenaBase& arena)
+        : m_value(::AdhdDefaultConstructInArena<T>(arena))
+    {}
+    TestObserved(::ArenaBase& arena, const T& initial)
+        : m_value(::AdhdRebindConstruct<T>(arena, initial))
+    {}
 
 
 public:

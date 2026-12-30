@@ -17,14 +17,7 @@ class NwbMeshRasterVertex{
     [semantic("TEXCOORD1")] public f32x4 worldPosition = f32x4(0.0f);
 }
 
-NwbMeshRasterVertex NwbMeshBuildRasterVertex(
-    const VectorSingle position,
-    const VectorHalf color,
-    const VectorHalf normal,
-    const VectorHalf tangent,
-    const f32x2u uv0,
-    const VectorSingle worldPosition
-){
+NwbMeshRasterVertex NwbMeshBuildRasterVertex(const VectorSingle position, const VectorHalf color, const VectorHalf normal, const VectorHalf tangent, const f32x2u uv0, const VectorSingle worldPosition){
     NwbMeshRasterVertex vertex;
     vertex.position = f32x4(position);
     vertex.color = f32x4(cast<f32>(color.x), cast<f32>(color.y), cast<f32>(color.z), cast<f32>(color.w));

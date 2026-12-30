@@ -80,7 +80,8 @@ class AvboitFrameTargets{
     public BufferHandle refractionCsgDeferredArgs;
 
     public b8 csgRefractionBuffersValid()const{
-        return this.refractionCsgDeferredPixels.valid()
+        return
+            this.refractionCsgDeferredPixels.valid()
             && this.refractionCsgStreamArgs.valid()
             && this.refractionCsgTirArgs.valid()
             && this.refractionCsgStreamDispatchArgs.valid()
@@ -89,7 +90,8 @@ class AvboitFrameTargets{
             && this.refractionCsgStreamArgsDescriptor.valid()
             && this.refractionCsgTirArgsDescriptor.valid()
             && this.refractionCsgStreamDispatchArgsDescriptor.valid()
-            && this.refractionCsgDeferredArgsDescriptor.valid();
+            && this.refractionCsgDeferredArgsDescriptor.valid()
+        ;
     }
 
     public b8 valid()const;
@@ -136,20 +138,8 @@ u32 AvboitTargetsDeferredSlotsBufferSlot(const AvboitFrameTargets targets){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 AreAvboitTargetDimensionsValid(
-    const u32 fullWidth,
-    const u32 fullHeight,
-    const u32 lowWidth,
-    const u32 lowHeight,
-    const u32 virtualSliceCount,
-    const u32 physicalSliceCount
-){
-    return fullWidth > 0u
-        && fullHeight > 0u
-        && lowWidth > 0u
-        && lowHeight > 0u
-        && virtualSliceCount > 0u
-        && physicalSliceCount > 0u;
+b8 AreAvboitTargetDimensionsValid(const u32 fullWidth, const u32 fullHeight, const u32 lowWidth, const u32 lowHeight, const u32 virtualSliceCount, const u32 physicalSliceCount){
+    return fullWidth > 0u && fullHeight > 0u && lowWidth > 0u && lowHeight > 0u && virtualSliceCount > 0u && physicalSliceCount > 0u;
 }
 
 

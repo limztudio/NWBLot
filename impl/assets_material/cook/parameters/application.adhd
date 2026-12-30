@@ -17,12 +17,7 @@ b8 LessMaterialResourceReferenceOffset(const MaterialResourceReference lhs, cons
 
 
 class MaterialTypedParameterApplication{
-    public Expected<u32x4u> tryParseMaterialTypedLayoutParameterValue(
-        const Name materialName,
-        const StringView parameterName,
-        const StringView parameterValue,
-        const MaterialTypedLayoutField field
-    ){
+    public Expected<u32x4u> tryParseMaterialTypedLayoutParameterValue(const Name materialName, const StringView parameterName, const StringView parameterValue, const MaterialTypedLayoutField field){
         const Expected<MaterialTypedValueData> parameter = ParseMaterialTypedValue(parameterName, parameterValue);
         if(!parameter.has_value()){
             error("Material typed layout: parameter '{}' for '{}' has invalid value '{}'", parameterName, materialName.resolvedText(), parameterValue);
@@ -49,12 +44,7 @@ class MaterialTypedParameterApplication{
         mut Vector<u8> inOutBlockBytes
     ){
         if(!parameterLookup.contains(parameterName)){
-            error(
-                "Material typed layout: typed parameter '{}' is not declared by interface '{}' for '{}'"
-                , parameterName.view()
-                , interfacePath
-                , materialName.resolvedText()
-            );
+            error("Material typed layout: typed parameter '{}' is not declared by interface '{}' for '{}'", parameterName.view(), interfacePath, materialName.resolvedText());
             return false;
         }
         const MaterialTypedLayoutParameterLookupEntry parameterEntry = parameterLookup.at(parameterName);
@@ -108,16 +98,7 @@ class MaterialTypedParameterApplication{
     ){
         outResourceReferences.clear();
         for(const auto entry : parameters){
-            if(!this.applyMaterialTypedLayoutParameterValueToStorage(
-                interfacePath,
-                parameterLookup,
-                typedLayoutFields,
-                materialName,
-                entry.first,
-                entry.second.view(),
-                outResourceReferences,
-                inOutBlockBytes
-            ))
+            if(!this.applyMaterialTypedLayoutParameterValueToStorage(interfacePath, parameterLookup, typedLayoutFields, materialName, entry.first, entry.second.view(), outResourceReferences, inOutBlockBytes))
                 return false;
         }
 

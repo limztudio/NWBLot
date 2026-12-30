@@ -29,6 +29,10 @@ namespace __hidden_gpu_command_ir_replay_lowering{
 inline constexpr u8 s_BufferResourceKind = 1u;
 inline constexpr u8 s_TextureResourceKind = 2u;
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 template<u8 ResourceKind, typename ResourceT>
 [[nodiscard]] static GpuCommandIrReplayError::Enum ValidateCachedBuiltinResource(
     const GpuGraphResourceId resourceID,
@@ -48,12 +52,7 @@ template<u8 ResourceKind, typename ResourceT>
     const usize slotIndex = resourceID.index & (GpuCommandIrDetail::BuiltinBackendResourceCache::s_SlotCount - 1u);
     const u16 slotBit = static_cast<u16>(1u << slotIndex);
     auto& slot = resourceCache.slots[slotIndex];
-    const b8 matchesSlot =
-        (resourceCache.populatedMask & slotBit) != 0u
-        && slot.resourceIndex == resourceID.index
-        && slot.resourceGeneration == resourceID.generation
-        && slot.resourceKind == ResourceKind
-    ;
+    const b8 matchesSlot = (resourceCache.populatedMask & slotBit) != 0u && slot.resourceIndex == resourceID.index && slot.resourceGeneration == resourceID.generation && slot.resourceKind == ResourceKind;
     if(matchesSlot){
         if(slot.hasValidatedState && slot.validatedState == requiredState)
             return GpuCommandIrReplayError::None;
@@ -192,14 +191,7 @@ namespace __hidden_gpu_command_ir_replay_lowering{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-static b8 LowerBuiltinWireOperation(
-    const GpuCommandIrWireOpcode::Enum opcode,
-    const u8* const recordPtr,
-    const u64 graphGeneration,
-    const BinaryByteView blobBytes,
-    const GpuTaskGraphDeclarationReadView& graph,
-    CommandList& commandList
-){
+static b8 LowerBuiltinWireOperation(const GpuCommandIrWireOpcode::Enum opcode, const u8* const recordPtr, const u64 graphGeneration, const BinaryByteView blobBytes, const GpuTaskGraphDeclarationReadView& graph, CommandList& commandList){
     switch(opcode){
     case GpuCommandIrWireOpcode::CopyBuffer:{
         const auto wire = GpuCommandIrDetail::ReadWirePod<GpuCommandIrCopyBufferRecord>(recordPtr);
@@ -290,16 +282,7 @@ static b8 LowerBuiltinWireOperation(
     const GpuSubmissionPacketId packet,
     CommandList& commandList
 ){
-    const GpuCommandIrReplayResult result = GpuCommandIrDetail::PreflightGpuCommandIrPacketStream(
-        primaryBytes,
-        secondaryBlobBytes,
-        splitBuffers,
-        owners,
-        graph,
-        compiledGraph,
-        packet,
-        &commandList
-    );
+    const GpuCommandIrReplayResult result = GpuCommandIrDetail::PreflightGpuCommandIrPacketStream(primaryBytes, secondaryBlobBytes, splitBuffers, owners, graph, compiledGraph, packet, &commandList);
     if(!result.valid())
         return result;
 
@@ -372,13 +355,7 @@ static b8 LowerBuiltinWireOperation(
             case GpuCommandIrWireOpcode::SetGraphicsState:{
                 const auto wire = GpuCommandIrDetail::ReadWirePod<GpuCommandIrSetGraphicsStateRecord>(recordPtr);
                 const GpuCommandIrRasterStateOwner* const owner = owners.rasterStateOwner(wire.framebufferOwnerIndex);
-                if(
-                    !owner
-                    || !owner->pipeline
-                    || !owner->framebuffer
-                    || owner->vertexBuffers.size() != wire.vertexBindingCount
-                    || (wire.indexResourceIndex != Limit<u32>::s_Max && !owner->indexBuffer)
-                )
+                if(!owner || !owner->pipeline || !owner->framebuffer || owner->vertexBuffers.size() != wire.vertexBindingCount || (wire.indexResourceIndex != Limit<u32>::s_Max && !owner->indexBuffer))
                     return GpuCommandIrDetail::ReplayFailure(GpuCommandIrReplayError::StreamChangedDuringReplay, result.streamValidation, recordIndex);
                 GpuCommandIrDetail::LowerSetGraphicsStateWireRecord(recordPtr, *owner, cursor.blobBytes(), commandList, reusableGraphicsState);
                 break;

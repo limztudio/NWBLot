@@ -83,14 +83,7 @@ class OpaqueCsgIntervalFrameSnapshot{
     public b8 csgReceiverSurfaceDrawResourcesReady = false;
     public b8 captured = false;
 
-    public void capture(
-        const CsgFrameGpuDataView frame,
-        const usize instanceCount,
-        const usize typedByteCount,
-        const b8 hasDeferredDrawItems,
-        const b8 csgReceiverSurfaceEmpty,
-        const b8 csgReceiverSurfaceDrawResourcesReady
-    ){
+    public void capture(const CsgFrameGpuDataView frame, const usize instanceCount, const usize typedByteCount, const b8 hasDeferredDrawItems, const b8 csgReceiverSurfaceEmpty, const b8 csgReceiverSurfaceDrawResourcesReady){
         AssignVector(this.m_receiverRanges, frame.receiverRanges);
         AssignVector(this.m_cutters, frame.cutters);
         this.m_workRegion = frame.workRegion;

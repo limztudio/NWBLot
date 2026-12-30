@@ -30,21 +30,11 @@ b8 SnapVec2BitsEqual(const f32 ax, const f32 ay, const f32 bx, const f32 by){
 }
 
 b8 SnapVec4BitsEqual(const VectorSingle a, const VectorSingle b){
-    return
-        SnapF32BitsEqual(a.x, b.x)
-        && SnapF32BitsEqual(a.y, b.y)
-        && SnapF32BitsEqual(a.z, b.z)
-        && SnapF32BitsEqual(a.w, b.w)
-    ;
+    return SnapF32BitsEqual(a.x, b.x) && SnapF32BitsEqual(a.y, b.y) && SnapF32BitsEqual(a.z, b.z) && SnapF32BitsEqual(a.w, b.w);
 }
 
 b8 SnapVec3U32BitsEqual(const f32 ax, const f32 ay, const f32 az, const u32 aw, const f32 bx, const f32 by, const f32 bz, const u32 bw){
-    return
-        SnapF32BitsEqual(ax, bx)
-        && SnapF32BitsEqual(ay, by)
-        && SnapF32BitsEqual(az, bz)
-        && aw == bw
-    ;
+    return SnapF32BitsEqual(ax, bx) && SnapF32BitsEqual(ay, by) && SnapF32BitsEqual(az, bz) && aw == bw;
 }
 
 b8 SnapU32x4Equal(const u32 ax, const u32 ay, const u32 az, const u32 aw, const u32 bx, const u32 by, const u32 bz, const u32 bw){
@@ -60,14 +50,7 @@ b8 SnapAabb3DBitsEqual(const Aabb3D a, const Aabb3D b){
 }
 
 b8 SnapSymMat3BitsEqual(const SymMat3 a, const SymMat3 b){
-    return
-        SnapF32BitsEqual(a.m00, b.m00)
-        && SnapF32BitsEqual(a.m01, b.m01)
-        && SnapF32BitsEqual(a.m02, b.m02)
-        && SnapF32BitsEqual(a.m11, b.m11)
-        && SnapF32BitsEqual(a.m12, b.m12)
-        && SnapF32BitsEqual(a.m22, b.m22)
-    ;
+    return SnapF32BitsEqual(a.m00, b.m00) && SnapF32BitsEqual(a.m01, b.m01) && SnapF32BitsEqual(a.m02, b.m02) && SnapF32BitsEqual(a.m11, b.m11) && SnapF32BitsEqual(a.m12, b.m12) && SnapF32BitsEqual(a.m22, b.m22);
 }
 
 b8 SnapFilterEqual(const Filter a, const Filter b){
@@ -352,19 +335,11 @@ b8 SnapIslandsEqual(const Island a, const Island b){
             return false;
     }
     for(usize k = 0u; k < a.contacts.size(); ++k){
-        if(
-            a.contacts[k].contactId != b.contacts[k].contactId
-            || a.contacts[k].bodyIdA != b.contacts[k].bodyIdA
-            || a.contacts[k].bodyIdB != b.contacts[k].bodyIdB
-        )
+        if(a.contacts[k].contactId != b.contacts[k].contactId || a.contacts[k].bodyIdA != b.contacts[k].bodyIdA || a.contacts[k].bodyIdB != b.contacts[k].bodyIdB)
             return false;
     }
     for(usize k = 0u; k < a.joints.size(); ++k){
-        if(
-            a.joints[k].jointId != b.joints[k].jointId
-            || a.joints[k].bodyIdA != b.joints[k].bodyIdA
-            || a.joints[k].bodyIdB != b.joints[k].bodyIdB
-        )
+        if(a.joints[k].jointId != b.joints[k].jointId || a.joints[k].bodyIdA != b.joints[k].bodyIdA || a.joints[k].bodyIdB != b.joints[k].bodyIdB)
             return false;
     }
     return true;
@@ -450,14 +425,7 @@ b8 SnapEmitWorldBlobDeltaFromSlice<WriteFn>(
     return true;
 }
 
-b8 SnapWriteSparseArrayDelta<TElem, EqualFn, WriteFn>(
-    const Vector<TElem> baseV,
-    const Vector<TElem> curV,
-    const EqualFn equalElem,
-    const WriteFn writeElem,
-    mut DeltaSnapshotScratch sc,
-    mut SnapshotDirectByteWriter w
-){
+b8 SnapWriteSparseArrayDelta<TElem, EqualFn, WriteFn>(const Vector<TElem> baseV, const Vector<TElem> curV, const EqualFn equalElem, const WriteFn writeElem, mut DeltaSnapshotScratch sc, mut SnapshotDirectByteWriter w){
     if(baseV.size() == curV.size()){
         sc.dirtyIndices.clear();
         for(usize i = 0u; i < curV.size(); ++i){
@@ -491,13 +459,7 @@ b8 SnapWriteSparseArrayDelta<TElem, EqualFn, WriteFn>(
     return true;
 }
 
-b8 SnapReadSparseArrayDelta<TElem, ReadFn>(
-    const Span<u8> bytes,
-    const usize minBytesPerItem,
-    const ReadFn readElem,
-    mut SnapshotByteReader r,
-    mut Vector<TElem> ioV
-){
+b8 SnapReadSparseArrayDelta<TElem, ReadFn>(const Span<u8> bytes, const usize minBytesPerItem, const ReadFn readElem, mut SnapshotByteReader r, mut Vector<TElem> ioV){
     u8 mode = 0u;
     if(!r.readU8(bytes, mode))
         return false;
@@ -547,11 +509,7 @@ b8 SnapWriteSolverSetsDelta(const Vector<SolverSet> baseV, const Vector<SolverSe
         for(usize si = 0u; si < curV.size(); ++si){
             const SolverSet bSet = baseV[si];
             const SolverSet cSet = curV[si];
-            b8 hdrSame =
-                bSet.setIndex == cSet.setIndex
-                && bSet.membershipVersion == cSet.membershipVersion
-                && bSet.islands.size() == cSet.islands.size()
-            ;
+            b8 hdrSame = bSet.setIndex == cSet.setIndex && bSet.membershipVersion == cSet.membershipVersion && bSet.islands.size() == cSet.islands.size();
             if(hdrSame){
                 for(usize k = 0u; k < cSet.islands.size(); ++k){
                     if(bSet.islands[k] != cSet.islands[k]){
@@ -570,10 +528,7 @@ b8 SnapWriteSolverSetsDelta(const Vector<SolverSet> baseV, const Vector<SolverSe
                 if(!SnapshotWriteU32Vec(w, cSet.islands))
                     return false;
             }
-            if(
-                !SnapWriteSparseArrayDelta(bSet.sims, cSet.sims, equalSim, writeSim, sc, w)
-                || !SnapWriteSparseArrayDelta(bSet.states, cSet.states, equalState, writeState, sc, w)
-            )
+            if(!SnapWriteSparseArrayDelta(bSet.sims, cSet.sims, equalSim, writeSim, sc, w) || !SnapWriteSparseArrayDelta(bSet.states, cSet.states, equalState, writeState, sc, w))
                 return false;
         }
         return true;
@@ -608,10 +563,7 @@ b8 SnapReadSolverSetsDelta(const Span<u8> bytes, mut SnapshotByteReader r, mut V
                 if(!r.readU32(bytes, ss.setIndex) || !r.readU64(bytes, ss.membershipVersion) || !SnapshotReadU32Vec(bytes, r, ss.islands))
                     return false;
             }
-            if(
-                !SnapReadSparseArrayDelta(bytes, 64u, readSim, r, ss.sims)
-                || !SnapReadSparseArrayDelta(bytes, 48u, readState, r, ss.states)
-            )
+            if(!SnapReadSparseArrayDelta(bytes, 64u, readSim, r, ss.sims) || !SnapReadSparseArrayDelta(bytes, 48u, readState, r, ss.states))
                 return false;
         }
         return true;
@@ -634,11 +586,7 @@ b8 SnapWriteDynamicTreeDelta(const DynamicTree baseTree, const DynamicTree curTr
     const Vector<TreeNode> cNodes = curTree.nodes();
     const Vector<u32> bMoves = baseTree.moveIndices();
     const Vector<u32> cMoves = curTree.moveIndices();
-    const b8 metaSame =
-        baseTree.root() == curTree.root()
-        && baseTree.freeList() == curTree.freeList()
-        && baseTree.nodeCount() == curTree.nodeCount()
-    ;
+    const b8 metaSame = baseTree.root() == curTree.root() && baseTree.freeList() == curTree.freeList() && baseTree.nodeCount() == curTree.nodeCount();
     if(bNodes.size() == cNodes.size() && bMoves.size() == cMoves.size() && bMoves.size() == cNodes.size()){
         sc.dirtyIndices.clear();
         for(usize k = 0u; k < cNodes.size(); ++k){
@@ -903,12 +851,7 @@ b8 CreatePhysicsWorldDeltaSnapshot(const PhysicsWorld world, const Span<u8> base
     return true;
 }
 
-b8 ReadDeltaSnapshotHeader(
-    const Span<u8> bytes,
-    mut SnapshotByteReader r,
-    mut u64 outBaseHash,
-    mut u64 outTargetHash
-){
+b8 ReadDeltaSnapshotHeader(const Span<u8> bytes, mut SnapshotByteReader r, mut u64 outBaseHash, mut u64 outTargetHash){
     u32 magic = 0u;
     u32 version = 0u;
     if(!r.readU32(bytes, magic) || !r.readU32(bytes, version) || !r.readU64(bytes, outBaseHash) || !r.readU64(bytes, outTargetHash))
@@ -925,16 +868,7 @@ b8 SnapApplyWorldBlobDelta<ReadFn>(const Span<u8> bytes, const ReadFn readSectio
     return readSection(bytes, r, tmp);
 }
 
-b8 SnapApplyWorldPoolDelta<ReadFn>(
-    const Span<u8> bytes,
-    const u32 poolBit,
-    const b8 preserveGeometry,
-    const ReadFn readSection,
-    mut SnapshotByteReader r,
-    mut PhysicsWorld backupWorld,
-    mut u32 restoredPoolMask,
-    mut PhysicsWorld tmp
-){
+b8 SnapApplyWorldPoolDelta<ReadFn>(const Span<u8> bytes, const u32 poolBit, const b8 preserveGeometry, const ReadFn readSection, mut SnapshotByteReader r, mut PhysicsWorld backupWorld, mut u32 restoredPoolMask, mut PhysicsWorld tmp){
     u8 changed = 0u;
     if(!r.readU8(bytes, changed))
         return false;
@@ -947,14 +881,7 @@ b8 SnapApplyWorldPoolDelta<ReadFn>(
     return readSection(bytes, r, tmp);
 }
 
-b8 ApplyPhysicsWorldDeltaBody(
-    const Span<u8> deltaBytes,
-    const b8 preserveGeometry,
-    mut SnapshotByteReader r,
-    mut PhysicsWorld backupWorld,
-    mut u32 restoredPoolMask,
-    mut PhysicsWorld tmp
-){
+b8 ApplyPhysicsWorldDeltaBody(const Span<u8> deltaBytes, const b8 preserveGeometry, mut SnapshotByteReader r, mut PhysicsWorld backupWorld, mut u32 restoredPoolMask, mut PhysicsWorld tmp){
     const auto readBodyFn = lambda[](const Span<u8> b, mut SnapshotByteReader sr, mut Body e) -> b8{ return SnapReadBody(b, sr, e); };
     const auto readShapeFn = lambda[](const Span<u8> b, mut SnapshotByteReader sr, mut Shape e) -> b8{ return SnapReadShape(b, sr, e); };
     const auto readContactFn = lambda[](const Span<u8> b, mut SnapshotByteReader sr, mut Contact e) -> b8{ return SnapReadContact(b, sr, e); };
@@ -1010,29 +937,14 @@ b8 ApplyPhysicsWorldDeltaBody(
     return true;
 }
 
-b8 ApplyPhysicsWorldDeltaPayload(
-    const Span<u8> deltaBytes,
-    const usize payloadEnd,
-    const u64 baseHash,
-    const u64 targetHash,
-    const b8 verifyBaseHash,
-    const b8 preserveGeometry,
-    mut SnapshotByteReader r,
-    mut PhysicsWorld backupWorld,
-    mut PhysicsWorld tmp
-){
+b8 ApplyPhysicsWorldDeltaPayload(const Span<u8> deltaBytes, const usize payloadEnd, const u64 baseHash, const u64 targetHash, const b8 verifyBaseHash, const b8 preserveGeometry, mut SnapshotByteReader r, mut PhysicsWorld backupWorld, mut PhysicsWorld tmp){
     if(verifyBaseHash && ComputePhysicsWorldStateHash(tmp) != baseHash){
         if(preserveGeometry)
             RestoreUnchangedPhysicsWorldGeometryPools(tmp, backupWorld, 0u);
         return false;
     }
     u32 restoredPoolMask = 0u;
-    if(
-        !ApplyPhysicsWorldDeltaBody(deltaBytes, preserveGeometry, r, backupWorld, restoredPoolMask, tmp)
-        || r.cursor != payloadEnd
-        || !ValidateRestoredPhysicsWorld(tmp)
-        || ComputePhysicsWorldStateHash(tmp) != targetHash
-    ){
+    if(!ApplyPhysicsWorldDeltaBody(deltaBytes, preserveGeometry, r, backupWorld, restoredPoolMask, tmp) || r.cursor != payloadEnd || !ValidateRestoredPhysicsWorld(tmp) || ComputePhysicsWorldStateHash(tmp) != targetHash){
         if(preserveGeometry)
             RestoreUnchangedPhysicsWorldGeometryPools(tmp, backupWorld, restoredPoolMask);
         return false;

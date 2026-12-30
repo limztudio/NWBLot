@@ -21,17 +21,7 @@ Expected<u32, CsgDeformViabilityReason> ApplyCsgDeformCutStep(
     mut Vector<CsgDeformVertex> inOutVertices,
     mut Vector<CsgDeformTriangle> inOutTriangles
 ){
-    const Expected<b8, CsgDeformViabilityReason> clipped = ClipCsgDeformWallShell(
-        shape,
-        boundaryEpsilon,
-        registryParameterByteSize,
-        registryDistanceCallback,
-        edgeSplits,
-        scratchKept,
-        scratchDistances,
-        inOutVertices,
-        inOutTriangles
-    );
+    const Expected<b8, CsgDeformViabilityReason> clipped = ClipCsgDeformWallShell(shape, boundaryEpsilon, registryParameterByteSize, registryDistanceCallback, edgeSplits, scratchKept, scratchDistances, inOutVertices, inOutTriangles);
     if(!clipped.has_value())
         return MakeUnexpected(clipped.error());
 

@@ -286,7 +286,8 @@ b8 BackendContext::createDevice(){
             m_rhiDevice = nullptr;
             return false;
         }
-        NWB_LOGGER_ESSENTIAL_INFO(FOUNDATION_TEXT("Vulkan: hardware ray tracing policy=disabled; RayQuery={} RayTracingPipeline={} RayTracingAccelStruct={} AccelStructDescriptors={} AccelStructLayout={}")
+        NWB_LOGGER_ESSENTIAL_INFO(
+            FOUNDATION_TEXT("Vulkan: hardware ray tracing policy=disabled; RayQuery={} RayTracingPipeline={} RayTracingAccelStruct={} AccelStructDescriptors={} AccelStructLayout={}")
             , static_cast<u32>(rayQuery)
             , static_cast<u32>(rayTracingPipeline)
             , static_cast<u32>(accelerationStructure)

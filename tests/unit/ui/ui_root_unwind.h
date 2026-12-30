@@ -42,8 +42,30 @@ namespace Tests::UiRootFailure{
     b8 ready = true;
     arena.rejectAllocations();
     const b8 propagated = static_cast<b8>(ThrowsException<AllocationException>([&](){
-        return Impl::Ui::EditBoxSnapshotBuilder().commit("abc", Span<const usize>(boundaries), composition, mode, 0u, 0u, 0u, 1u, false, Impl::Ui::s_EditBoxDefaultMaskCodePoint,
-            display, mapping, selection, preedit, preeditClauses, replacement, caret, committedBytes, revision, mode, composing, ready);
+        return Impl::Ui::EditBoxSnapshotBuilder().commit(
+            "abc",
+            Span<const usize>(boundaries),
+            composition,
+            mode,
+            0u,
+            0u,
+            0u,
+            1u,
+            false,
+            Impl::Ui::s_EditBoxDefaultMaskCodePoint,
+            display,
+            mapping,
+            selection,
+            preedit,
+            preeditClauses,
+            replacement,
+            caret,
+            committedBytes,
+            revision,
+            mode,
+            composing,
+            ready
+        );
     }));
     return propagated && display == "old" && mapping.empty() && caret == 7u && committedBytes == 8u && revision == 9u && ready;
 }
@@ -71,8 +93,30 @@ namespace Tests::UiRootFailure{
     b8 composing = false;
     b8 ready = true;
     const b8 propagated = static_cast<b8>(ThrowsException<AllocationException>([&](){
-        return Impl::Ui::EditBoxSnapshotBuilder().commit(AStringView(input), Span<const usize>(boundaries), composition, mode, 0u, 0u, 0u, 1u, false, Impl::Ui::s_EditBoxDefaultMaskCodePoint,
-            display, mapping, selection, preedit, preeditClauses, replacement, caret, committedBytes, revision, mode, composing, ready);
+        return Impl::Ui::EditBoxSnapshotBuilder().commit(
+            AStringView(input),
+            Span<const usize>(boundaries),
+            composition,
+            mode,
+            0u,
+            0u,
+            0u,
+            1u,
+            false,
+            Impl::Ui::s_EditBoxDefaultMaskCodePoint,
+            display,
+            mapping,
+            selection,
+            preedit,
+            preeditClauses,
+            replacement,
+            caret,
+            committedBytes,
+            revision,
+            mode,
+            composing,
+            ready
+        );
     }));
     return propagated && display == "old" && mapping.empty() && caret == 7u && committedBytes == 8u && revision == 9u && ready;
 }
@@ -88,9 +132,7 @@ namespace Tests::UiRootFailure{
     stored.generation = 9u;
     b8 active = false;
     arena.rejectAllocations();
-    const b8 propagated = static_cast<b8>(ThrowsException<AllocationException>([&](){
-        return Impl::Ui::TryBeginContextRoot(false, 1u, false, requested, stored, active, scopes);
-    }));
+    const b8 propagated = static_cast<b8>(ThrowsException<AllocationException>([&](){ return Impl::Ui::TryBeginContextRoot(false, 1u, false, requested, stored, active, scopes); }));
     return propagated && stored.value == 37u && stored.generation == 9u && !active && scopes.empty();
 }
 

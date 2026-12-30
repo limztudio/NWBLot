@@ -29,10 +29,7 @@ b8 NwbCausticFastCheckSingleBoundary(
     outEntering = false;
     const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
     const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);
-    const f32 tolerance = s_OpticsPositionToleranceScale * Max(
-        NwbOpticsPositionUncertainty(o3),
-        NwbOpticsPositionUncertainty(VectorSingle(hitWorldPos.xyz, 0.0f))
-    );
+    const f32 tolerance = s_OpticsPositionToleranceScale * Max(NwbOpticsPositionUncertainty(o3), NwbOpticsPositionUncertainty(VectorSingle(hitWorldPos.xyz, 0.0f)));
     RayDesc ray;
     ray.Origin = o3.xyz;
     ray.Direction = d3.xyz;
@@ -57,10 +54,7 @@ b8 NwbCausticFastCheckSingleBoundary(
         const NwbOpticalInstance opticalRecord = NwbOpticalLoadInstanceRecord(opticalSceneHeapSlot, instance);
         const u32 mode = opticalRecord.mode;
         const u32 flags = opticalRecord.flags;
-        if(
-            (mode != s_ShaderRtOpticalBoundaryClosedNested && mode != s_ShaderRtOpticalBoundaryClosedPriority)
-            || ((flags & s_ShaderRtOpticalInstanceFlagTransparent) != 0u && (flags & s_ShaderRtOpticalInstanceFlagBoundsValid) == 0u)
-        ){
+        if((mode != s_ShaderRtOpticalBoundaryClosedNested && mode != s_ShaderRtOpticalBoundaryClosedPriority) || ((flags & s_ShaderRtOpticalInstanceFlagTransparent) != 0u && (flags & s_ShaderRtOpticalInstanceFlagBoundsValid) == 0u)){
             query.Abort();
             return false;
         }
@@ -80,14 +74,7 @@ b8 NwbCausticFastCheckSingleBoundary(
     return hasFirst;
 }
 
-void NwbCausticFastTracePhoton(
-    const GpuAccelStruct tlas,
-    const NwbRayTraceMaterialContextSlots slots,
-    const NwbCausticPhotonParams params,
-    const NwbCausticPhoton photon,
-    mut NwbCausticFastSplat outSplat,
-    mut b8 outDefer
-){
+void NwbCausticFastTracePhoton(const GpuAccelStruct tlas, const NwbRayTraceMaterialContextSlots slots, const NwbCausticPhotonParams params, const NwbCausticPhoton photon, mut NwbCausticFastSplat outSplat, mut b8 outDefer){
     outSplat = NwbCausticFastSplat();
     outDefer = false;
     const VectorSingle initOrigin = VectorSingle(photon.origin, 0.0f);

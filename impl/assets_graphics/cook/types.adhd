@@ -151,33 +151,17 @@ b8 ValidateMaterialCookPixelShaderInterface(
     const Name parsedMaterialInterface
 ){
     if(shaderMaterialInterface == s_NameNone){
-        error(
-            "Material '{}' declares interface '{}' but pixel shader '{}' does not include a material interface"
-            , materialVirtualPath
-            , materialInterfaceText
-            , pixelShaderName.resolvedText()
-        );
+        error("Material '{}' declares interface '{}' but pixel shader '{}' does not include a material interface", materialVirtualPath, materialInterfaceText, pixelShaderName.resolvedText());
         return false;
     }
     if(shaderMaterialInterface != parsedMaterialInterface){
-        error(
-            "Material '{}' declares interface '{}' but pixel shader '{}' includes material interface '{}'"
-            , materialVirtualPath
-            , materialInterfaceText
-            , pixelShaderName.resolvedText()
-            , shaderMaterialInterfacePath
-        );
+        error("Material '{}' declares interface '{}' but pixel shader '{}' includes material interface '{}'", materialVirtualPath, materialInterfaceText, pixelShaderName.resolvedText(), shaderMaterialInterfacePath);
         return false;
     }
     return true;
 }
 
-b8 ValidateMaterialCookStagePresence(
-    const StringView materialVirtualPath,
-    const StringView materialInterfaceText,
-    const b8 hasShaderStage,
-    const b8 hasInterfaceStage
-){
+b8 ValidateMaterialCookStagePresence(const StringView materialVirtualPath, const StringView materialInterfaceText, const b8 hasShaderStage, const b8 hasInterfaceStage){
     if(!hasShaderStage){
         error("Material '{}' has no shader stages", materialVirtualPath);
         return false;
@@ -218,12 +202,7 @@ b8 IsAllowedSkinnedMeshBindingComponentMetadataField(const StringView field){
 }
 
 b8 IsAllowedCsgMeshReceiverMetadataField(const StringView field){
-    return
-        field == s_CsgReceiverGroupField
-        || field == s_CsgReceiverEnabledField
-        || field == s_CsgReceiverAffectOpaquePassField
-        || field == s_CsgReceiverAffectTransparentPassField
-    ;
+    return field == s_CsgReceiverGroupField || field == s_CsgReceiverEnabledField || field == s_CsgReceiverAffectOpaquePassField || field == s_CsgReceiverAffectTransparentPassField;
 }
 
 b8 IsAllowedCsgCutterComponentMetadataField(const StringView field){
@@ -255,12 +234,7 @@ b8 ValidateShaderDoesNotUseImplicitDefine(const StringView entryName, const Stri
     return false;
 }
 
-b8 TryAccumulateShaderDefineVariantCount(
-    const StringView entryName,
-    const StringView defineName,
-    const u64 valueCount,
-    mut u64 inOutVariantCount
-){
+b8 TryAccumulateShaderDefineVariantCount(const StringView entryName, const StringView defineName, const u64 valueCount, mut u64 inOutVariantCount){
     if(valueCount == 0u){
         error("GraphicsCook: entry '{}' has define '{}' with no values", entryName, defineName);
         return false;
@@ -273,10 +247,7 @@ b8 TryAccumulateShaderDefineVariantCount(
     return true;
 }
 
-b8 ValidateShaderReservedImplicitDefines(
-    const StringView entryName,
-    const b8 hasCsgClipDefine
-){
+b8 ValidateShaderReservedImplicitDefines(const StringView entryName, const b8 hasCsgClipDefine){
     return ValidateShaderDoesNotUseImplicitDefine(entryName, s_CsgClipImplicitDefineName, hasCsgClipDefine);
 }
 

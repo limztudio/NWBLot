@@ -12,14 +12,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void ApplyColliderBodyMassUpdate(
-    const BodyId targetBodyId,
-    const b8 useCustomMass,
-    const BodyType targetBodyType,
-    const Optional<mut RigidBodyComponent> rbOpt,
-    const VectorSingle worldScale,
-    mut PhysicsWorld physicsWorld
-){
+void ApplyColliderBodyMassUpdate(const BodyId targetBodyId, const b8 useCustomMass, const BodyType targetBodyType, const Optional<mut RigidBodyComponent> rbOpt, const VectorSingle worldScale, mut PhysicsWorld physicsWorld){
     if(useCustomMass && targetBodyType == BodyType::Dynamic && rbOpt.has_value()){
         const RigidBodyComponent rbRef = rbOpt.value();
         physicsWorld.setBodyMassData(targetBodyId, BuildCustomMassData(rbRef, worldScale));
@@ -29,26 +22,12 @@ void ApplyColliderBodyMassUpdate(
     }
 }
 
-b8 PrepareEcsExtraColliderShapeEntry(
-    const EntityID entity,
-    const ColliderShapeEntry extraSrc,
-    const b8 hasCsgEntity,
-    const Span<EcsCsgColliderState> csgExtras,
-    const usize extraIdx,
-    const World world,
-    mut ColliderShapeEntry outEntry
-){
+b8 PrepareEcsExtraColliderShapeEntry(const EntityID entity, const ColliderShapeEntry extraSrc, const b8 hasCsgEntity, const Span<EcsCsgColliderState> csgExtras, const usize extraIdx, const World world, mut ColliderShapeEntry outEntry){
     outEntry = extraSrc;
     const AssetRef<Mesh> extraFallback = ResolveEcsShapeEntryFallbackMeshAsset(entity, extraSrc, world);
     if(extraFallback.valid() && !outEntry.meshAsset.valid())
         outEntry.meshAsset = extraFallback;
-    if(
-        extraSrc.syncCsgCuts
-        && extraSrc.shapeType == ShapeType::Mesh
-        && hasCsgEntity
-        && extraIdx < csgExtras.size()
-        && csgExtras[extraIdx].hasCarvedGeometry
-    ){
+    if(extraSrc.syncCsgCuts && extraSrc.shapeType == ShapeType::Mesh && hasCsgEntity && extraIdx < csgExtras.size() && csgExtras[extraIdx].hasCarvedGeometry){
         outEntry.collisionMeshAsset = AssetRef<CollisionMeshAsset>();
         outEntry.meshAsset = AssetRef<Mesh>();
         outEntry.compoundHullAsset = AssetRef<CompoundHullAsset>();
@@ -64,14 +43,7 @@ class EcsResolvedExtraColliderCsg{
     public b8 hasActiveExtraCsg = false;
 }
 
-EcsResolvedExtraColliderCsg ResolveExtraColliderCsgEntryAndSpans(
-    const EntityID entity,
-    const ColliderShapeEntry extraSrc,
-    const b8 hasCsgEntity,
-    const Span<EcsCsgColliderState> csgExtras,
-    const usize ei,
-    mut World world
-){
+EcsResolvedExtraColliderCsg ResolveExtraColliderCsgEntryAndSpans(const EntityID entity, const ColliderShapeEntry extraSrc, const b8 hasCsgEntity, const Span<EcsCsgColliderState> csgExtras, const usize ei, mut World world){
     EcsResolvedExtraColliderCsg res;
     res.hasActiveExtraCsg = PrepareEcsExtraColliderShapeEntry(entity, extraSrc, hasCsgEntity, csgExtras, ei, world, res.entry);
     if(res.hasActiveExtraCsg){
@@ -415,11 +387,7 @@ void SyncEntityColliderRecord(
     }
 }
 
-void CollectAttachablePhysicsAncestors(
-    const EntityID childEntity,
-    mut World world,
-    mut Vector<EntityID> outAncestors
-){
+void CollectAttachablePhysicsAncestors(const EntityID childEntity, mut World world, mut Vector<EntityID> outAncestors){
     outAncestors.clear();
     if(!childEntity.valid() || !world.alive(childEntity))
         return;
@@ -497,14 +465,7 @@ b8 ResolveAncestorRigidBody(
             outAncestorUsesCustomMass = ancCustomMass;
             VectorSingle relPos(0.0f);
             VectorSingle relRot(0.0f, 0.0f, 0.0f, 1.0f);
-            RelativeTransformValues(
-                VectorSingle(ancPose.transform.position),
-                VectorSingle(ancPose.transform.rotation),
-                VectorSingle(childPose.transform.position),
-                VectorSingle(childPose.transform.rotation),
-                relPos,
-                relRot
-            );
+            RelativeTransformValues(VectorSingle(ancPose.transform.position), VectorSingle(ancPose.transform.rotation), VectorSingle(childPose.transform.position), VectorSingle(childPose.transform.rotation), relPos, relRot);
             outRelativeTransform = Transform3D(relPos, relRot);
             outChildWorldScale = VectorSingle(childPose.scale);
             return true;
@@ -513,13 +474,7 @@ b8 ResolveAncestorRigidBody(
     return false;
 }
 
-void InsertNewRigidBodyEntityRecord(
-    const EntityID entity,
-    const BodyId bodyId,
-    const b8 useCustomMass,
-    const b8 hasParentNow,
-    mut HashMap<EntityID, EcsEntityPhysicsRecord> entityRecords
-){
+void InsertNewRigidBodyEntityRecord(const EntityID entity, const BodyId bodyId, const b8 useCustomMass, const b8 hasParentNow, mut HashMap<EntityID, EcsEntityPhysicsRecord> entityRecords){
     EcsEntityPhysicsRecord newRec;
     newRec.bodyId = bodyId;
     newRec.syncedUseCustomMass = useCustomMass;
@@ -634,13 +589,7 @@ b8 HasAttachablePhysicsAncestor(const EntityID childEntity, mut World world){
     return false;
 }
 
-b8 AreExtraShapeOwnersValid(
-    const EntityID entity,
-    const Span<ShapeId> extraShapeIds,
-    const Vector<EcsSlotOwner> shapeIndexToEntity,
-    const b8 shapeHandlesTrusted,
-    const PhysicsWorld physicsWorld
-){
+b8 AreExtraShapeOwnersValid(const EntityID entity, const Span<ShapeId> extraShapeIds, const Vector<EcsSlotOwner> shapeIndexToEntity, const b8 shapeHandlesTrusted, const PhysicsWorld physicsWorld){
     for(usize ei = 0u; ei < extraShapeIds.size(); ++ei){
         const ShapeId extraId = extraShapeIds[ei];
         if(
@@ -700,15 +649,7 @@ b8 CreateStaticColliderEntityBody(
     return true;
 }
 
-void RefreshAttachedParentCustomMass(
-    const b8 useCustomMass,
-    const BodyType targetBodyType,
-    const EntityID parentBodyEntity,
-    const BodyId targetBodyId,
-    mut World world,
-    mut PhysicsWorld physicsWorld,
-    mut HashMap<EntityID, EcsWorldPose> poseCache
-){
+void RefreshAttachedParentCustomMass(const b8 useCustomMass, const BodyType targetBodyType, const EntityID parentBodyEntity, const BodyId targetBodyId, mut World world, mut PhysicsWorld physicsWorld, mut HashMap<EntityID, EcsWorldPose> poseCache){
     if(useCustomMass && targetBodyType == BodyType::Dynamic){
         const Optional<mut RigidBodyComponent> ancRbOpt = world.borrowComponent<RigidBodyComponent>(parentBodyEntity);
         if(ancRbOpt.has_value())
@@ -716,13 +657,7 @@ void RefreshAttachedParentCustomMass(
     }
 }
 
-u64 ResolveEcsColliderFallbackSigCached(
-    const EntityID entity,
-    const ColliderComponent col,
-    const World world,
-    mut b8 inOutHasSig,
-    mut u64 inOutSig
-){
+u64 ResolveEcsColliderFallbackSigCached(const EntityID entity, const ColliderComponent col, const World world, mut b8 inOutHasSig, mut u64 inOutSig){
     if(!inOutHasSig){
         inOutSig = ComputeEcsColliderFallbackSignature(entity, col, world);
         inOutHasSig = true;
@@ -730,12 +665,7 @@ u64 ResolveEcsColliderFallbackSigCached(
     return inOutSig;
 }
 
-void ResolveEcsColliderSyncFlagsCached(
-    const ColliderComponent col,
-    mut b8 inOutHasFlags,
-    mut b8 inOutHasCsgSync,
-    mut b8 inOutHasSkinnedSync
-){
+void ResolveEcsColliderSyncFlagsCached(const ColliderComponent col, mut b8 inOutHasFlags, mut b8 inOutHasCsgSync, mut b8 inOutHasSkinnedSync){
     if(!inOutHasFlags){
         inOutHasCsgSync = EcsColliderHasAnyCsgSync(col);
         inOutHasSkinnedSync = EcsColliderHasAnySkinnedSync(col);
@@ -891,11 +821,7 @@ b8 SyncSingleColliderEntity(
             && (shapeHandlesTrusted || physicsWorld.isValidBody(scaleCache.parentBodyId))
         ){
             ResolveEcsColliderSyncFlagsCached(col, hasSyncFlags, hasCsgSync, hasSkinnedSync);
-            if(
-                !hasCsgSync
-                && !hasSkinnedSync
-                && (!scaleCache.usesMeshFallback || scaleCache.fallbackMeshSig == ResolveEcsColliderFallbackSigCached(entity, col, world, hasFallbackSig, fallbackSigCache))
-            ){
+            if(!hasCsgSync && !hasSkinnedSync && (!scaleCache.usesMeshFallback || scaleCache.fallbackMeshSig == ResolveEcsColliderFallbackSigCached(entity, col, world, hasFallbackSig, fallbackSigCache))){
                 const Optional<mut PhysicsParentComponent> selfPpOpt = world.borrowComponent<PhysicsParentComponent>(entity);
                 EntityID dirParent = s_InvalidEntityId;
                 b8 inheritScale = false;
@@ -978,19 +904,7 @@ b8 SyncSingleColliderEntity(
         b8 ancCustomMass = false;
         Transform3D ancRelXf;
         VectorSingle ancChildScale(1.0f, 1.0f, 1.0f, 0.0f);
-        const b8 foundAncestorRb = wantsAttachToParent && ResolveAncestorRigidBody(
-            entity,
-            entityRecords,
-            physicsWorld,
-            world,
-            scratch.writeBackPoseCache,
-            ancEnt,
-            ancBodyId,
-            ancBodyType,
-            ancCustomMass,
-            ancRelXf,
-            ancChildScale
-        );
+        const b8 foundAncestorRb = wantsAttachToParent && ResolveAncestorRigidBody(entity, entityRecords, physicsWorld, world, scratch.writeBackPoseCache, ancEnt, ancBodyId, ancBodyType, ancCustomMass, ancRelXf, ancChildScale);
 
         if(wantsAttachToParent && !foundAncestorRb && allowDefer)
             return false;

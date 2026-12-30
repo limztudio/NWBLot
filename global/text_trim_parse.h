@@ -24,6 +24,9 @@ inline constexpr u32 s_UnicodeNextLine = 0x85u;
 inline constexpr u32 s_UnicodeC1Last = 0x9Fu;
 
 
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 template<typename CharT>
 [[nodiscard]] inline b8 IsAsciiSpace(const CharT ch)noexcept(IsArithmetic_V<CharT>){
     return ch == CharT(' ') || ch == CharT('\t') || ch == CharT('\n') || ch == CharT('\r') || ch == CharT('\f') || ch == CharT('\v');
@@ -108,17 +111,13 @@ template<typename CharT, usize N>
 
 template<StringViewConvertible TextT, StringViewConvertible ExpectedT>
     requires SameAs<typename TextT::value_type, typename ExpectedT::value_type>
-[[nodiscard]] inline constexpr b8 Contains(const TextT& text, const ExpectedT& expected)noexcept(
-    noexcept(AsBasicStringView(text)) && noexcept(AsBasicStringView(expected)) && IsArithmetic_V<typename TextT::value_type>
-){
+[[nodiscard]] inline constexpr b8 Contains(const TextT& text, const ExpectedT& expected)noexcept(noexcept(AsBasicStringView(text)) && noexcept(AsBasicStringView(expected)) && IsArithmetic_V<typename TextT::value_type>){
     using CharT = typename TextT::value_type;
     return AsBasicStringView(text).find(AsBasicStringView(expected)) != BasicStringView<CharT>::npos;
 }
 
 template<StringViewConvertible TextT, usize N>
-[[nodiscard]] inline constexpr b8 Contains(const TextT& text, const typename TextT::value_type (&expected)[N])noexcept(
-    noexcept(AsBasicStringView(text)) && IsArithmetic_V<typename TextT::value_type>
-){
+[[nodiscard]] inline constexpr b8 Contains(const TextT& text, const typename TextT::value_type (&expected)[N])noexcept(noexcept(AsBasicStringView(text)) && IsArithmetic_V<typename TextT::value_type>){
     using CharT = typename TextT::value_type;
     return AsBasicStringView(text).find(BasicStringView<CharT>(expected, N > 0u ? N - 1u : 0u)) != BasicStringView<CharT>::npos;
 }
@@ -174,7 +173,8 @@ inline void NormalizeLineEndingsInPlace(StringT& inOutText, const b8 useCrlf)noe
         && noexcept(DeclVal<StringT&>()[DeclVal<usize>()] = DeclVal<const CharT&>())
         && noexcept(DeclVal<StringT&>()[DeclVal<usize&>()] = CharT('\n'))
         && noexcept(DeclVal<StringT&>()[DeclVal<usize&>()] = DeclVal<const CharT&>())
-        && noexcept(DeclVal<StringT&>().resize(DeclVal<usize&>())) && noexcept(DeclVal<StringT&>().resize(DeclVal<usize>()))
+        && noexcept(DeclVal<StringT&>().resize(DeclVal<usize&>()))
+        && noexcept(DeclVal<StringT&>().resize(DeclVal<usize>()))
         && IsNothrowDestructible_V<CharT>
     ;
 }()){

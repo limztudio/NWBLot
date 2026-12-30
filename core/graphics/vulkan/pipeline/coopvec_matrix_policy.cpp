@@ -41,7 +41,13 @@ b8 CooperativeVectorMatrixPolicy::IsTypeConversionSupported(const VkComponentTyp
     return false;
 }
 
-Expected<CooperativeVectorMatrixPolicy::StandardMatrixLayout> CooperativeVectorMatrixPolicy::StandardLayoutSize(const usize elementByteSize, const u32 numRows, const u32 numColumns, const CooperativeVectorMatrixLayout::Enum layout, const usize requestedStride)noexcept{
+Expected<CooperativeVectorMatrixPolicy::StandardMatrixLayout> CooperativeVectorMatrixPolicy::StandardLayoutSize(
+    const usize elementByteSize,
+    const u32 numRows,
+    const u32 numColumns,
+    const CooperativeVectorMatrixLayout::Enum layout,
+    const usize requestedStride
+)noexcept{
     const usize minorElementCount = layout == CooperativeVectorMatrixLayout::RowMajor ? static_cast<usize>(numColumns) : static_cast<usize>(numRows);
     const usize majorElementCount = layout == CooperativeVectorMatrixLayout::RowMajor ? static_cast<usize>(numRows) : static_cast<usize>(numColumns);
     const auto minorByteSize = TryMultiply<usize>(minorElementCount, elementByteSize);

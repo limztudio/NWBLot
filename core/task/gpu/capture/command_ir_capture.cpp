@@ -373,13 +373,7 @@ b8 GpuCommandIrCapture::append(const GpuCommandIrBuiltinTaskRecord& record){
         return false;
 
     const usize nextRecordCount = m_recordEndOffsets.size() + 1u;
-    if(
-        nextRecordCount == 0u
-        || m_nextSerial == Limit<u64>::s_Max
-        || !CanStoreValueCount(m_recordEndOffsets, nextRecordCount)
-        || !CanStoreValueCount(m_blobEndOffsets, nextRecordCount)
-        || !CanStoreValueCount(m_recordSerials, nextRecordCount)
-    )
+    if(nextRecordCount == 0u || m_nextSerial == Limit<u64>::s_Max || !CanStoreValueCount(m_recordEndOffsets, nextRecordCount) || !CanStoreValueCount(m_blobEndOffsets, nextRecordCount) || !CanStoreValueCount(m_recordSerials, nextRecordCount))
         return false;
 
     ContainerDetail::ReserveGrowingCapacity(m_recordEndOffsets, nextRecordCount);

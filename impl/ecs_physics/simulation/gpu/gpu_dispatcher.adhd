@@ -499,11 +499,7 @@ class PhysicsGpuDispatcherState{
         this.m_sceneContext = SceneContextRef();
     }
 
-    public PhysicsGpuDispatcherState(
-        mut GraphicsRuntime graphics,
-        mut AssetManager assetManager,
-        const ShaderArchivePathResolver shaderPathResolver
-    ){
+    public PhysicsGpuDispatcherState(mut GraphicsRuntime graphics, mut AssetManager assetManager, const ShaderArchivePathResolver shaderPathResolver){
         this.m_graphics = Optional<mut GraphicsRuntime>(graphics);
         this.m_assetManager = Optional<mut AssetManager>(assetManager);
         this.m_shaderPathResolver = shaderPathResolver;
@@ -515,11 +511,7 @@ class PhysicsGpuDispatcherState{
         this.invalidateResources();
     }
 
-    public void attachRuntime(
-        mut GraphicsRuntime graphics,
-        mut AssetManager assetManager,
-        const ShaderArchivePathResolver shaderPathResolver
-    );
+    public void attachRuntime(mut GraphicsRuntime graphics, mut AssetManager assetManager, const ShaderArchivePathResolver shaderPathResolver);
 
     public void setSceneContext(const SceneContextRef sceneContext){
         this.m_sceneContext = sceneContext;
@@ -535,12 +527,7 @@ class PhysicsGpuDispatcherState{
     private void resetStaticGeomSlotCaches();
     private void resetToiPackScratch(const usize bodyCount, const usize shapeCount, const usize totalPairCount);
     private void packToiShapeSlot(const PhysicsWorld world, const u32 sId, const u32 bId);
-    private void packToiResidentBodySlot(
-        const PhysicsWorld world,
-        const u32 bId,
-        const b8 allowStaticFallback,
-        const u32 resCount
-    );
+    private void packToiResidentBodySlot(const PhysicsWorld world, const u32 bId, const b8 allowStaticFallback, const u32 resCount);
 
     private void packToiShapePairAndPush(const PhysicsWorld world, const u32 sIdA, const u32 sIdB, const u32 bIdA, const u32 bIdB){
         this.packToiShapeSlot(world, sIdA, bIdA);
@@ -550,14 +537,7 @@ class PhysicsGpuDispatcherState{
         this.m_toiPairsScratch.push_back(pairOut);
     }
 
-    private b8 copySlotToReadbackAndRead<T>(
-        const Name rbName,
-        const u32 elementCount,
-        const PhysicsGpuTypedSlot<T> slot,
-        mut Device device,
-        mut GpuReadbackHandle<T> handle,
-        mut Vector<T> outValues
-    ){
+    private b8 copySlotToReadbackAndRead<T>(const Name rbName, const u32 elementCount, const PhysicsGpuTypedSlot<T> slot, mut Device device, mut GpuReadbackHandle<T> handle, mut Vector<T> outValues){
         if(elementCount == 0u){
             outValues.clear();
             return true;
@@ -593,30 +573,13 @@ class PhysicsGpuDispatcherState{
                 sched.cost = GpuTaskCostHint::Tiny;
                 sched.allowPacketMerge = false;
                 GpuTaskDesc desc;
-                desc.setIdentity(taskIdentity)
-                    .setMarkerLabel("Physics slot readback")
-                    .setScheduling(sched)
-                ;
+                desc.setIdentity(taskIdentity).setMarkerLabel("Physics slot readback").setScheduling(sched);
                 if(!extWaits.empty())
                     desc.setExternalDependencies(Span<GpuExternalCompletionId>(extWaits));
                 GpuTaskLifecycleHooks hooks;
-                hooks.setAccepted(lambda[mut handle](const QueueSubmissionToken acceptedToken) -> void{
-                    handle.attachToken(acceptedToken);
-                });
-                hooks.setDiscarded(lambda[mut handle]() -> void{
-                    handle.cancel();
-                });
-                return handle.scheduleGraphReadback(
-                    desc,
-                    srcRes,
-                    elementCount,
-                    0u,
-                    ResourceQueueSharing::GraphicsAsyncComputeAndTransfer,
-                    rbName,
-                    hooks,
-                    graph,
-                    device
-                );
+                hooks.setAccepted(lambda[mut handle](const QueueSubmissionToken acceptedToken) -> void{ handle.attachToken(acceptedToken); });
+                hooks.setDiscarded(lambda[mut handle]() -> void{ handle.cancel(); });
+                return handle.scheduleGraphReadback(desc, srcRes, elementCount, 0u, ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, rbName, hooks, graph, device);
             },
             GpuPhysicalQueueId()
         );
@@ -648,8 +611,7 @@ class PhysicsGpuDispatcherState{
     private b8 ensurePipeline(const Name shaderId, const StringView variant);
 
     private b8 ensureExportRenderTransformsPipelines(){
-        return this.ensurePipeline(GpuShaderId(ExportRenderTransformsBodyOutPatchKernel), s_PhysicsShaderDefaultVariant)
-            && this.ensurePipeline(GpuShaderId(ExportRenderTransformsBodyPosePatchKernel), s_PhysicsShaderDefaultVariant);
+        return this.ensurePipeline(GpuShaderId(ExportRenderTransformsBodyOutPatchKernel), s_PhysicsShaderDefaultVariant) && this.ensurePipeline(GpuShaderId(ExportRenderTransformsBodyPosePatchKernel), s_PhysicsShaderDefaultVariant);
     }
 
     private b8 ensureBroadphasePipelines();
@@ -660,11 +622,13 @@ class PhysicsGpuDispatcherState{
     private b8 ensureSoftGlobalPipelines();
 
     private b8 ensureSoftCollidePipelines(){
-        return this.ensurePipeline(GpuShaderId(SoftCollideWorldPipeline, "compute"), s_PhysicsShaderDefaultVariant)
+        return
+            this.ensurePipeline(GpuShaderId(SoftCollideWorldPipeline, "compute"), s_PhysicsShaderDefaultVariant)
             && this.ensurePipeline(GpuShaderId(SoftSelfClearKernel), s_PhysicsShaderDefaultVariant)
             && this.ensurePipeline(GpuShaderId(SoftSelfInsertKernel), s_PhysicsShaderDefaultVariant)
             && this.ensurePipeline(GpuShaderId(SoftSelfSolveKernel), s_PhysicsShaderDefaultVariant)
-            && this.ensurePipeline(GpuShaderId(SoftBackstopKernel), s_PhysicsShaderDefaultVariant);
+            && this.ensurePipeline(GpuShaderId(SoftBackstopKernel), s_PhysicsShaderDefaultVariant)
+        ;
     }
 
     private b8 ensureSoftPairwiseCollidePipelines();
@@ -679,12 +643,7 @@ class PhysicsGpuDispatcherState{
     private void releaseRetiredPendingDeferredBatchWait();
     private void reclaimRetiredComputeBuffers(mut Device device, mut GpuDescriptorHeap heap);
 
-    private void retireTypedSlotWithTokens<T>(
-        mut GpuDescriptorHeap heap,
-        mut PhysicsGpuTypedSlot<T> slot,
-        const QueueSubmissionToken primaryToken,
-        const QueueSubmissionToken consumerToken
-    ){
+    private void retireTypedSlotWithTokens<T>(mut GpuDescriptorHeap heap, mut PhysicsGpuTypedSlot<T> slot, const QueueSubmissionToken primaryToken, const QueueSubmissionToken consumerToken){
         if(!slot.hasAnyStorage())
             return;
         const b8 hasPending = !this.m_pendingDeferredOps.empty();
@@ -826,12 +785,7 @@ class PhysicsGpuDispatcherState{
         return true;
     }
 
-    private b8 ensureReadbackHandle<T>(
-        const Name debugName,
-        const u32 requiredCount,
-        mut Device device,
-        mut GpuReadbackHandle<T> handle
-    ){
+    private b8 ensureReadbackHandle<T>(const Name debugName, const u32 requiredCount, mut Device device, mut GpuReadbackHandle<T> handle){
         if(!this.m_retiredComputeBuffers.empty()){
             mut GpuDescriptorHeap heap = device.getDescriptorHeap();
             this.reclaimRetiredComputeBuffers(device, heap);
@@ -862,15 +816,7 @@ class PhysicsGpuDispatcherState{
         return baseName;
     }
 
-    private b8 ensureTypedBuffer<T>(
-        const Name debugName,
-        const u32 requiredCount,
-        const b8 isIndirectArgs,
-        mut GraphicsRuntime graphics,
-        mut Device device,
-        mut GpuDescriptorHeap heap,
-        mut PhysicsGpuTypedSlot<T> slot
-    ){
+    private b8 ensureTypedBuffer<T>(const Name debugName, const u32 requiredCount, const b8 isIndirectArgs, mut GraphicsRuntime graphics, mut Device device, mut GpuDescriptorHeap heap, mut PhysicsGpuTypedSlot<T> slot){
         if(!this.m_retiredComputeBuffers.empty())
             this.reclaimRetiredComputeBuffers(device, heap);
 
@@ -888,16 +834,7 @@ class PhysicsGpuDispatcherState{
         return AllocatePhysicsGpuTypedBuffer<T>(this.nextUniqueBufferDebugName(debugName), newCap, isIndirectArgs, graphics, heap, slot);
     }
 
-    private b8 ensureTrackedTypedBuffer<T>(
-        const Name debugName,
-        const u32 requiredCount,
-        const b8 gpuCacheValid,
-        mut GraphicsRuntime graphics,
-        mut Device device,
-        mut GpuDescriptorHeap heap,
-        mut PhysicsGpuTypedSlot<T> slot,
-        mut b8 outNeedsUpload
-    ){
+    private b8 ensureTrackedTypedBuffer<T>(const Name debugName, const u32 requiredCount, const b8 gpuCacheValid, mut GraphicsRuntime graphics, mut Device device, mut GpuDescriptorHeap heap, mut PhysicsGpuTypedSlot<T> slot, mut b8 outNeedsUpload){
         const u32 prevCap = slot.capacity;
         const b8 prevUav = slot.hasValidUav();
         if(!this.ensureTypedBuffer<T>(debugName, requiredCount, false, graphics, device, heap, slot))
@@ -907,14 +844,7 @@ class PhysicsGpuDispatcherState{
         return true;
     }
 
-    private b8 ensureAtomicBuffer<T>(
-        const Name debugName,
-        const u32 requiredCount,
-        mut GraphicsRuntime graphics,
-        mut Device device,
-        mut GpuDescriptorHeap heap,
-        mut PhysicsGpuAtomicSlot<T> slot
-    ){
+    private b8 ensureAtomicBuffer<T>(const Name debugName, const u32 requiredCount, mut GraphicsRuntime graphics, mut Device device, mut GpuDescriptorHeap heap, mut PhysicsGpuAtomicSlot<T> slot){
         if(!this.m_retiredComputeBuffers.empty())
             this.reclaimRetiredComputeBuffers(device, heap);
 
@@ -932,15 +862,7 @@ class PhysicsGpuDispatcherState{
         return AllocatePhysicsGpuAtomicBuffer<T>(this.nextUniqueBufferDebugName(debugName), newCap, graphics, heap, slot);
     }
 
-    private b8 ensureRawBuffer<HandleT>(
-        const Name debugName,
-        const u32 requiredBytes,
-        const b8 isReadWrite,
-        mut GraphicsRuntime graphics,
-        mut Device device,
-        mut GpuDescriptorHeap heap,
-        mut PhysicsGpuRawSlot<HandleT> slot
-    ){
+    private b8 ensureRawBuffer<HandleT>(const Name debugName, const u32 requiredBytes, const b8 isReadWrite, mut GraphicsRuntime graphics, mut Device device, mut GpuDescriptorHeap heap, mut PhysicsGpuRawSlot<HandleT> slot){
         if(!this.m_retiredComputeBuffers.empty())
             this.reclaimRetiredComputeBuffers(device, heap);
 
@@ -1005,13 +927,7 @@ class PhysicsGpuDispatcherState{
         outTokens.push_back(tok);
     }
 
-    private b8 importPhysicsExternalWaits(
-        const Name prefix,
-        const Span<QueueSubmissionToken> extraTokens,
-        mut Device device,
-        mut GpuTaskGraph graph,
-        mut Vector<GpuExternalCompletionId> outCompletions
-    ){
+    private b8 importPhysicsExternalWaits(const Name prefix, const Span<QueueSubmissionToken> extraTokens, mut Device device, mut GpuTaskGraph graph, mut Vector<GpuExternalCompletionId> outCompletions){
         outCompletions.clear();
         const u16 activeDevGen = device.getDeviceGeneration();
         Vector<QueueSubmissionToken> mergedTokens;
@@ -1027,10 +943,7 @@ class PhysicsGpuDispatcherState{
             if(!waitNameRes.has_value())
                 return false;
             GpuExternalCompletionDesc extDesc;
-            extDesc.setIdentity(waitNameRes.value())
-                .setMarkerLabel("Physics External Wait")
-                .setToken(mergedTokens[wi])
-            ;
+            extDesc.setIdentity(waitNameRes.value()).setMarkerLabel("Physics External Wait").setToken(mergedTokens[wi]);
             const auto extRes = graph.importExternalCompletion(extDesc);
             if(!extRes.has_value())
                 return false;
@@ -1039,14 +952,7 @@ class PhysicsGpuDispatcherState{
         return true;
     }
 
-    private b8 importPhysicsBufferForGraph(
-        const BufferHandle buffer,
-        const StringView label,
-        const ResourceStates initialAndFinalState,
-        const Optional<GpuExternalCompletionId> initialAvailability,
-        mut GpuTaskGraph graph,
-        mut GpuGraphResourceId outRes
-    )const;
+    private b8 importPhysicsBufferForGraph(const BufferHandle buffer, const StringView label, const ResourceStates initialAndFinalState, const Optional<GpuExternalCompletionId> initialAvailability, mut GpuTaskGraph graph, mut GpuGraphResourceId outRes)const;
 
     private b8 addPhysicsBufferUse<const usize Capacity>(
         const BufferHandle buffer,
@@ -1096,49 +1002,20 @@ class PhysicsGpuDispatcherState{
         this.m_deferredUploadBytes.clear();
     }
 
-    private b8 appendDeferredUploadRaw(
-        const BufferHandle dst,
-        const Span<u8> bytes,
-        const u64 dstOffsetBytes,
-        const ResourceStates finalState
-    );
+    private b8 appendDeferredUploadRaw(const BufferHandle dst, const Span<u8> bytes, const u64 dstOffsetBytes, const ResourceStates finalState);
 
-    private b8 appendDeferredUploadTyped<T>(
-        const BufferHandle dst,
-        const Span<T> data,
-        const u64 dstOffsetBytes,
-        const ResourceStates finalState
-    ){
+    private b8 appendDeferredUploadTyped<T>(const BufferHandle dst, const Span<T> data, const u64 dstOffsetBytes, const ResourceStates finalState){
         if(data.empty())
             return true;
         return this.appendDeferredUploadRaw(dst, PodArrayBytes<T>(data), dstOffsetBytes, finalState);
     }
 
-    private void appendDeferredClear(
-        const BufferHandle dst,
-        const u32 clearValue
-    );
-    private void appendDeferredUse(
-        const BufferHandle buf,
-        const ResourceStates initialAndFinalState,
-        const ResourceStates requiredState,
-        const GpuTaskResourceAccess access
-    );
-    private b8 appendDeferredStaticGeomTailUploads(
-        const u32 hullUpOff,
-        const u32 nodeUpOff,
-        const u32 triUpOff,
-        const b8 uploadHulls,
-        const b8 uploadNodes,
-        const b8 uploadTris
-    );
+    private void appendDeferredClear(const BufferHandle dst, const u32 clearValue);
+    private void appendDeferredUse(const BufferHandle buf, const ResourceStates initialAndFinalState, const ResourceStates requiredState, const GpuTaskResourceAccess access);
+    private b8 appendDeferredStaticGeomTailUploads(const u32 hullUpOff, const u32 nodeUpOff, const u32 triUpOff, const b8 uploadHulls, const b8 uploadNodes, const b8 uploadTris);
     private b8 executeDeferredComputeOp(const usize opIndex, mut GpuKernelCommandContext ctx)const;
     private void onDeferredFrameBatchAccepted(const QueueSubmissionToken token);
-    public b8 declarePendingFrameGraphTasks(
-        const b8 isStandaloneFlush,
-        mut GpuTaskGraph graph,
-        mut GpuTaskId outTerminalTask
-    );
+    public b8 declarePendingFrameGraphTasks(const b8 isStandaloneFlush, mut GpuTaskGraph graph, mut GpuTaskId outTerminalTask);
     public b8 flushPendingFrameGraphTasksStandalone();
     private b8 appendStandaloneGraphUploadBytes(
         const BufferHandle dst,
@@ -1169,19 +1046,7 @@ class PhysicsGpuDispatcherState{
     )const{
         if(data.empty())
             return true;
-        return this.appendStandaloneGraphUploadBytes(
-            dst,
-            PodArrayBytes<T>(data),
-            dstOffsetBytes,
-            finalState,
-            identityPrefix,
-            taskOrdinal,
-            markerLabel,
-            extWaits,
-            graph,
-            inOutAppliedExtWaits,
-            inOutChainDep
-        );
+        return this.appendStandaloneGraphUploadBytes(dst, PodArrayBytes<T>(data), dstOffsetBytes, finalState, identityPrefix, taskOrdinal, markerLabel, extWaits, graph, inOutAppliedExtWaits, inOutChainDep);
     }
 
     private b8 appendStandaloneGraphClear(
@@ -1197,10 +1062,7 @@ class PhysicsGpuDispatcherState{
     )const;
     private void applyOutBodiesScratchToWorld(mut PhysicsWorld world);
 
-    private void applyStandaloneStepEventsToWorld(
-        mut PhysicsWorld world,
-        const Vector<GpuPhysicsEvent> events
-    ){
+    private void applyStandaloneStepEventsToWorld(mut PhysicsWorld world, const Vector<GpuPhysicsEvent> events){
         world.m_inStep = true;
         world.m_contactBeginEvents.clear();
         world.m_contactEndEvents.clear();
@@ -1214,12 +1076,7 @@ class PhysicsGpuDispatcherState{
         world.consumePendingEndEvents(world.m_contactEndEvents, world.m_sensorEndEvents);
         world.consumePendingWakeEvents(world.m_bodyWakeEvents);
 
-        ApplyGpuResidentEventsToWorld(
-            Span<GpuPhysicsEvent>(events),
-            Span<u32>(this.m_residentSlotToBodyIdScratch),
-            world,
-            this.m_stepEventDecoder
-        );
+        ApplyGpuResidentEventsToWorld(Span<GpuPhysicsEvent>(events), Span<u32>(this.m_residentSlotToBodyIdScratch), world, this.m_stepEventDecoder);
 
         world.m_inStep = false;
         for(usize wi = 0u; wi < this.m_stepEventDecoder.pendingCpuWakeBodies.size(); ++wi){
@@ -1248,44 +1105,14 @@ class PhysicsGpuDispatcherState{
         this.m_staticGeomDirtyUpload = false;
     }
 
-    private b8 ensureStaticGeometry(
-        const PhysicsWorld world,
-        mut GraphicsRuntime graphics,
-        mut GpuDescriptorHeap heap
-    );
+    private b8 ensureStaticGeometry(const PhysicsWorld world, mut GraphicsRuntime graphics, mut GpuDescriptorHeap heap);
     private f32 computeBodyMaxRadiusForToi(const PhysicsWorld world, const Body body, const VectorSingle localCenter)const;
     private void refreshNonCollideBodyFlagsCache(const PhysicsWorld world);
-    private void refreshStaticAndSleepingPoseCaches(
-        const PhysicsWorld world,
-        const u64 staticVersion,
-        const u64 sleepingMemberSum,
-        mut b8 outStaticCacheValid,
-        mut b8 outSleepingCacheValid
-    );
-    private void refreshNonCollidePairHashCache(
-        const PhysicsWorld world,
-        const u64 staticVersion,
-        const u64 sleepingMemberSum,
-        const u64 awakeVersion,
-        const u32 staticBodyCount,
-        const u32 sleepingBodyCount,
-        const u32 awakeBodyOffset
-    );
-    private void buildCollisionBufferGroup(
-        const b8 useLbvh,
-        const u32 shapeCount,
-        mut PhysicsCollisionBufferGroup outBufs
-    )const;
+    private void refreshStaticAndSleepingPoseCaches(const PhysicsWorld world, const u64 staticVersion, const u64 sleepingMemberSum, mut b8 outStaticCacheValid, mut b8 outSleepingCacheValid);
+    private void refreshNonCollidePairHashCache(const PhysicsWorld world, const u64 staticVersion, const u64 sleepingMemberSum, const u64 awakeVersion, const u32 staticBodyCount, const u32 sleepingBodyCount, const u32 awakeBodyOffset);
+    private void buildCollisionBufferGroup(const b8 useLbvh, const u32 shapeCount, mut PhysicsCollisionBufferGroup outBufs)const;
 
-    private u32 appendBodyShapesToGpuList(
-        const PhysicsWorld world,
-        const Body body,
-        const u32 gpuBodyIdx,
-        const u32 bodyExtraShapeFlags,
-        mut Vector<GpuPhysicsShapeProxy> outShapes,
-        mut f32 inOutExtentAccum,
-        mut u32 inOutExtentCount
-    )const{
+    private u32 appendBodyShapesToGpuList(const PhysicsWorld world, const Body body, const u32 gpuBodyIdx, const u32 bodyExtraShapeFlags, mut Vector<GpuPhysicsShapeProxy> outShapes, mut f32 inOutExtentAccum, mut u32 inOutExtentCount)const{
         u32 buckets = 0u;
         u32 sId = body.headShapeId;
         while(sId != s_NullIndex){
@@ -1307,7 +1134,9 @@ class PhysicsGpuDispatcherState{
                     dataOffset = this.m_shapeDataOffset[sId];
                     dataMeta = this.m_shapeDataMeta[sId];
                 }
-                outShapes.push_back(PackGpuShapeProxyWithLocalBounds(shape, body, world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_sdfShapes, localMin, localMax, gpuBodyIdx, sId, s_MaxAabbMargin, dataOffset, dataMeta, bodyExtraShapeFlags));
+                outShapes.push_back(
+                    PackGpuShapeProxyWithLocalBounds(shape, body, world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_sdfShapes, localMin, localMax, gpuBodyIdx, sId, s_MaxAabbMargin, dataOffset, dataMeta, bodyExtraShapeFlags)
+                );
                 const u32x4 meta = outShapes.back().bodyIndexTypeShape;
                 buckets |= 1u << NwbPhysicsBroadphaseShapeBucket(meta.y, meta.w);
             }
@@ -1336,18 +1165,9 @@ class PhysicsGpuDispatcherState{
         mut GpuDescriptorHeap heap,
         mut PhysicsWorld world
     );
-    public b8 stepGpuResidentBodies(
-        mut PhysicsWorld world,
-        const f32 dt,
-        const u32 subStepCount,
-        const PhysicsResidentBodyOutReadbackMode bodyOutReadbackMode
-    );
+    public b8 stepGpuResidentBodies(mut PhysicsWorld world, const f32 dt, const u32 subStepCount, const PhysicsResidentBodyOutReadbackMode bodyOutReadbackMode);
 
-    private void consumeResidentPrepAndEvents(
-        const Vector<GpuPhysicsPrepCounters> prepCounters,
-        const Vector<GpuPhysicsEvent> stepEvents,
-        mut Vector<GpuPhysicsEvent> outEvents
-    ){
+    private void consumeResidentPrepAndEvents(const Vector<GpuPhysicsPrepCounters> prepCounters, const Vector<GpuPhysicsEvent> stepEvents, mut Vector<GpuPhysicsEvent> outEvents){
         if(prepCounters.empty())
             return;
         const GpuPhysicsPrepCounters c = prepCounters[0u];
@@ -1407,10 +1227,7 @@ class PhysicsGpuDispatcherState{
         return false;
     }
 
-    public b8 pollGpuResidentAsyncBodyOut(
-        mut Vector<GpuPhysicsBodyOut> outBodies,
-        mut Vector<u32> outSlotToBodyIds
-    ){
+    public b8 pollGpuResidentAsyncBodyOut(mut Vector<GpuPhysicsBodyOut> outBodies, mut Vector<u32> outSlotToBodyIds){
         outBodies.clear();
         outSlotToBodyIds.clear();
         if(!this.validateResources() || !this.isReady())
@@ -1450,14 +1267,7 @@ class PhysicsGpuDispatcherState{
     }
 
     public b8 stepGpuBulletToiResident(mut PhysicsWorld world, const f32 dt, const PhysicsResidentBodyOutReadbackMode bodyOutReadbackMode);
-    private void populateQueryBodyIdToGpuSlotMap(
-        const PhysicsWorld world,
-        const u32 queryStaticBodyCount,
-        const u32 queryAwakeBodyOffset,
-        const b8 residentDirtyActive,
-        const u32 resSyncCount,
-        const u32 awakeSetIdx
-    );
+    private void populateQueryBodyIdToGpuSlotMap(const PhysicsWorld world, const u32 queryStaticBodyCount, const u32 queryAwakeBodyOffset, const b8 residentDirtyActive, const u32 resSyncCount, const u32 awakeSetIdx);
 
     private GpuPhysicsSpatialQueryResult resolveSpatialQueryCpuFallback(
         const PhysicsWorld world,
@@ -2426,7 +2236,8 @@ class PhysicsGpuDispatcherState{
     private u32 acquireSpatialQueryReadbacks();
 
     private b8 ownsSpatialQueryReadbacks(const PhysicsBatchSpatialQueryPending pending)const{
-        return pending.readbackSlot < this.m_spatialQueryReadbacks.size()
+        return
+            pending.readbackSlot < this.m_spatialQueryReadbacks.size()
             && this.m_spatialQueryReadbacks[pending.readbackSlot] == pending.readbacks
             && pending.readbacks.deref().results.pending()
             && pending.readbacks.deref().results.elementCount() == pending.queryCount
@@ -2435,12 +2246,7 @@ class PhysicsGpuDispatcherState{
 
     public b8 isSpatialQueryBatchReady(const PhysicsBatchSpatialQueryPending pending);
 
-    public b8 collectBatchSpatialQueries(
-        const PhysicsWorld world,
-        mut PhysicsBatchSpatialQueryPending pending,
-        mut Vector<GpuPhysicsSpatialQueryResult> outResults,
-        mut Vector<GpuPhysicsSpatialQueryResult> outMultiHits
-    ){
+    public b8 collectBatchSpatialQueries(const PhysicsWorld world, mut PhysicsBatchSpatialQueryPending pending, mut Vector<GpuPhysicsSpatialQueryResult> outResults, mut Vector<GpuPhysicsSpatialQueryResult> outMultiHits){
         if(pending.queryCount == 0u){
             if(!pending.valid)
                 return false;
@@ -2514,14 +2320,7 @@ class PhysicsGpuDispatcherState{
         b8 hasResidentFallback = false;
         this.m_queryFallbackResTreeScratch.clear();
         this.m_queryFallbackResEntriesScratch.clear();
-        if(
-            anyCpuFallback
-            && pending.residentDirtyActive
-            && pending.residentSyncCount > 0u
-            && this.m_graphics.has_value()
-            && this.m_bodyOutSlot.hasValidUav()
-            && this.m_residentSlotToBodyIdScratch.size() >= cast<usize>(pending.residentSyncCount)
-        ){
+        if(anyCpuFallback && pending.residentDirtyActive && pending.residentSyncCount > 0u && this.m_graphics.has_value() && this.m_bodyOutSlot.hasValidUav() && this.m_residentSlotToBodyIdScratch.size() >= cast<usize>(pending.residentSyncCount)){
             mut GraphicsRuntime graphicsFb = this.m_graphics.value();
             mut Device deviceFb = graphicsFb.getDevice();
             if(this.copySlotToReadbackAndRead<GpuPhysicsBodyOut>(Name("physics/gpu/body_outputs_rb"), pending.residentSyncCount, this.m_bodyOutSlot, deviceFb, this.m_bodyOutReadback, this.m_queryFallbackOutBodiesScratch)){
@@ -2560,13 +2359,7 @@ class PhysicsGpuDispatcherState{
                                 if(sh.isSensor())
                                     nodeFlags = s_TreeNodeHasSensor;
                                 const ShapeBroadPhaseFilter broadFilter = world.shapeBroadPhaseFilter(sh);
-                                this.m_queryFallbackResTreeScratch.createProxyWithFlags(
-                                    entry.aabb,
-                                    broadFilter.categoryBits,
-                                    broadFilter.layerBits,
-                                    nodeFlags,
-                                    entryIdx
-                                );
+                                this.m_queryFallbackResTreeScratch.createProxyWithFlags(entry.aabb, broadFilter.categoryBits, broadFilter.layerBits, nodeFlags, entryIdx);
                             }
                             sId = sh.nextShapeId;
                         }
@@ -2712,22 +2505,13 @@ class PhysicsGpuDispatcherState{
         return this.collectBatchSpatialQueries(world, pending, outResults, outMultiHits);
     }
 
-    public b8 dispatchBatchSpatialQueries(
-        const PhysicsWorld world,
-        const Span<GpuPhysicsSpatialQuery> queries,
-        mut Vector<GpuPhysicsSpatialQueryResult> outResults
-    ){
+    public b8 dispatchBatchSpatialQueries(const PhysicsWorld world, const Span<GpuPhysicsSpatialQuery> queries, mut Vector<GpuPhysicsSpatialQueryResult> outResults){
         this.m_queryFallbackMultiHitScratch.clear();
         return this.dispatchBatchSpatialQueriesEx(world, queries, Span<GpuPhysicsSpatialQueryAux>(), Span<Filter>(), 0u, outResults, this.m_queryFallbackMultiHitScratch);
     }
 
     private void resetSpatialQueryBatchScratch(const usize n, const b8 reserveEndRotations);
-    public PhysicsBatchSpatialQueryPending submitCastShapeBatchGpuAsync(
-        const PhysicsWorld world,
-        const Span<ShapeProxy> queryProxies,
-        const Span<ShapeCastInput> inputs,
-        const u32 maxHitsPerQuery
-    );
+    public PhysicsBatchSpatialQueryPending submitCastShapeBatchGpuAsync(const PhysicsWorld world, const Span<ShapeProxy> queryProxies, const Span<ShapeCastInput> inputs, const u32 maxHitsPerQuery);
 
     private b8 castShapeBatchGpuInternal(
         const PhysicsWorld world,
@@ -2743,12 +2527,7 @@ class PhysicsGpuDispatcherState{
         return this.collectBatchSpatialQueries(world, pending, outResults, outMultiHits);
     }
 
-    public b8 castShapeBatchGpu(
-        const PhysicsWorld world,
-        const Span<ShapeProxy> queryProxies,
-        const Span<ShapeCastInput> inputs,
-        mut Vector<GpuPhysicsSpatialQueryResult> outResults
-    ){
+    public b8 castShapeBatchGpu(const PhysicsWorld world, const Span<ShapeProxy> queryProxies, const Span<ShapeCastInput> inputs, mut Vector<GpuPhysicsSpatialQueryResult> outResults){
         this.m_queryFallbackMultiHitScratch.clear();
         return this.castShapeBatchGpuInternal(world, queryProxies, inputs, 0u, outResults, this.m_queryFallbackMultiHitScratch);
     }
@@ -2764,12 +2543,7 @@ class PhysicsGpuDispatcherState{
         return this.castShapeBatchGpuInternal(world, queryProxies, inputs, maxHitsPerQuery, outResults, outMultiHits);
     }
 
-    public b8 castShapeAnyBatchGpu(
-        const PhysicsWorld world,
-        const Span<ShapeProxy> queryProxies,
-        const Span<ShapeCastInput> inputs,
-        mut Vector<u8> outHits
-    ){
+    public b8 castShapeAnyBatchGpu(const PhysicsWorld world, const Span<ShapeProxy> queryProxies, const Span<ShapeCastInput> inputs, mut Vector<u8> outHits){
         this.m_queryAnyResultsScratch.clear();
         if(!this.castShapeBatchGpu(world, queryProxies, inputs, this.m_queryAnyResultsScratch))
             return false;
@@ -2890,11 +2664,7 @@ class PhysicsGpuDispatcherState{
         }
     }
 
-    public b8 rayCastBatchGpuDouble(
-        const PhysicsWorld world,
-        const Span<RayCastDoubleInput> inputs,
-        mut Vector<RayCastDoubleHit> outHits
-    ){
+    public b8 rayCastBatchGpuDouble(const PhysicsWorld world, const Span<RayCastDoubleInput> inputs, mut Vector<RayCastDoubleHit> outHits){
         if(inputs.empty()){
             outHits.clear();
             return true;
@@ -2962,12 +2732,7 @@ class PhysicsGpuDispatcherState{
         return true;
     }
 
-    public b8 castShapeBatchGpuDouble(
-        const PhysicsWorld world,
-        const Span<ShapeProxy> queryProxies,
-        const Span<ShapeCastDoubleInput> inputs,
-        mut Vector<ShapeCastDoubleHit> outHits
-    ){
+    public b8 castShapeBatchGpuDouble(const PhysicsWorld world, const Span<ShapeProxy> queryProxies, const Span<ShapeCastDoubleInput> inputs, mut Vector<ShapeCastDoubleHit> outHits){
         if(queryProxies.size() != inputs.size())
             return false;
         if(queryProxies.empty()){
@@ -3005,13 +2770,7 @@ class PhysicsGpuDispatcherState{
         return true;
     }
 
-    private void appendExportRenderTransformSpans(
-        const PhysicsWorld world,
-        const Span<GpuPhysicsRenderTransformBinding> bindings,
-        const Span<GpuPhysicsExportPose> customPoses,
-        const u32 poseBaseOffset,
-        mut u32 outMaxDstCount
-    );
+    private void appendExportRenderTransformSpans(const PhysicsWorld world, const Span<GpuPhysicsRenderTransformBinding> bindings, const Span<GpuPhysicsExportPose> customPoses, const u32 poseBaseOffset, mut u32 outMaxDstCount);
 
     private void retireExportSlot<T>(const usize ringIdx, const b8 tokenBoundToUsingGraph, mut PhysicsGpuTypedSlot<T> slot){
         if(!slot.hasAnyStorage())
@@ -3106,10 +2865,7 @@ class PhysicsGpuDispatcherState{
         return this.m_lastResEventBatchHadOverflow;
     }
 
-    public b8 syncGpuResidentToWorldAndReadbackEvents(
-        mut PhysicsWorld world,
-        mut Vector<GpuPhysicsEvent> outEvents
-    ){
+    public b8 syncGpuResidentToWorldAndReadbackEvents(mut PhysicsWorld world, mut Vector<GpuPhysicsEvent> outEvents){
         outEvents.clear();
         this.m_lastResEventBatchHadOverflow = false;
         if(!this.validateResources() || !this.isReady())
@@ -3187,15 +2943,7 @@ class PhysicsGpuDispatcherState{
         mut b8 outImportedFresh
     );
 
-    private b8 importExportTrackerWaits(
-        const Name taskPrefix,
-        const StringView suffixPrefix,
-        const u16 activeDevGen,
-        const Span<QueueSubmissionToken> tokens,
-        mut Device device,
-        mut GpuTaskGraph graph,
-        mut Vector<GpuExternalCompletionId> outWaits
-    ){
+    private b8 importExportTrackerWaits(const Name taskPrefix, const StringView suffixPrefix, const u16 activeDevGen, const Span<QueueSubmissionToken> tokens, mut Device device, mut GpuTaskGraph graph, mut Vector<GpuExternalCompletionId> outWaits){
         outWaits.clear();
         for(usize ti = 0u; ti < tokens.size(); ++ti){
             const QueueSubmissionToken tok = tokens[ti];
@@ -3207,10 +2955,7 @@ class PhysicsGpuDispatcherState{
             if(!waitId.has_value())
                 return false;
             GpuExternalCompletionDesc extDesc;
-            extDesc.setIdentity(waitId.value())
-                .setMarkerLabel("Physics External Readiness")
-                .setToken(tok)
-            ;
+            extDesc.setIdentity(waitId.value()).setMarkerLabel("Physics External Readiness").setToken(tok);
             const auto extRes = graph.importExternalCompletion(extDesc);
             if(!extRes.has_value())
                 return false;
@@ -3232,14 +2977,7 @@ class PhysicsGpuDispatcherState{
         mut GpuTaskGraph graph,
         mut GpuTaskId outTaskId
     );
-    private b8 ensureResidentBodyBuffers(
-        const u32 awakeCount,
-        mut PhysicsWorld world,
-        mut GraphicsRuntime graphics,
-        mut Device device,
-        mut GpuDescriptorHeap heap,
-        mut b8 outNeedUploadInit
-    );
+    private b8 ensureResidentBodyBuffers(const u32 awakeCount, mut PhysicsWorld world, mut GraphicsRuntime graphics, mut Device device, mut GpuDescriptorHeap heap, mut b8 outNeedUploadInit);
     private usize acquireSoftTopoCacheSlot(
         const u64 topoKey,
         const u64 topoVersion,
@@ -3253,29 +2991,9 @@ class PhysicsGpuDispatcherState{
         mut GpuDescriptorHeap heap,
         mut b8 outHit
     );
-    private usize acquireAndPopulateSoftBodyTopoSlot(
-        mut GpuDescriptorHeap heap,
-        mut SoftBody softBody,
-        const u32 particleCount,
-        const u64 fixedHash
-    );
-    public b8 stepSoftBodyGpu(
-        const u64 instanceId,
-        const PhysicsWorld world,
-        const Optional<const PhysicsEnvironment> env,
-        const f32 dt,
-        const b8 constraintsPrevalidated,
-        mut SoftBody softBody,
-        mut Aabb3D outWorldAabb
-    );
-    public b8 collideSoftBodiesGpu(
-        const u64 idA,
-        const u64 idB,
-        const f32 friction,
-        const f32 stiffness,
-        mut SoftBody sbA,
-        mut SoftBody sbB
-    );
+    private usize acquireAndPopulateSoftBodyTopoSlot(mut GpuDescriptorHeap heap, mut SoftBody softBody, const u32 particleCount, const u64 fixedHash);
+    public b8 stepSoftBodyGpu(const u64 instanceId, const PhysicsWorld world, const Optional<const PhysicsEnvironment> env, const f32 dt, const b8 constraintsPrevalidated, mut SoftBody softBody, mut Aabb3D outWorldAabb);
+    public b8 collideSoftBodiesGpu(const u64 idA, const u64 idB, const f32 friction, const f32 stiffness, mut SoftBody sbA, mut SoftBody sbB);
     private void packResidentBodyVolumes(const PhysicsWorld world, const u32 awakeCount);
     private b8 prepareEnvBodyTables(
         const PhysicsWorld world,
@@ -3292,38 +3010,11 @@ class PhysicsGpuDispatcherState{
     private u32 beginWakeSleepingBodyStampPass(const usize bodyCount);
     private void flushWokenSleepingBodies(mut PhysicsWorld world);
     private void wakeSleepingBodiesForEnvironment(mut PhysicsWorld world, const PhysicsEnvironment env);
-    private void wakeSleepingBodiesForExplosion(
-        mut PhysicsWorld world,
-        const VectorSingle origin,
-        const f32 maxRadius,
-        const Filter filter
-    );
-    private b8 appendDeferredEnvUploads(
-        const b8 needUploadInit,
-        const b8 uploadFilters,
-        const b8 uploadVols,
-        const b8 uploadFields,
-        const b8 uploadVecGrid,
-        const b8 uploadFluids,
-        const b8 uploadWaves
-    );
-    private void commitResidentEnvCacheState(
-        const PhysicsWorld world,
-        const u32 awakeCount,
-        const b8 needUploadInit,
-        const u32 bodyFilterVec4Count,
-        const b8 markEnvBodyVolValid,
-        const b8 markResidentDirtyCpu
-    );
-    public b8 applyEnvironmentGpu(
-        mut PhysicsWorld world,
-        const PhysicsEnvironment env,
-        const f32 dt
-    );
-    public b8 applyExplosionDefGpu(
-        mut PhysicsWorld world,
-        const ExplosionDef def
-    );
+    private void wakeSleepingBodiesForExplosion(mut PhysicsWorld world, const VectorSingle origin, const f32 maxRadius, const Filter filter);
+    private b8 appendDeferredEnvUploads(const b8 needUploadInit, const b8 uploadFilters, const b8 uploadVols, const b8 uploadFields, const b8 uploadVecGrid, const b8 uploadFluids, const b8 uploadWaves);
+    private void commitResidentEnvCacheState(const PhysicsWorld world, const u32 awakeCount, const b8 needUploadInit, const u32 bodyFilterVec4Count, const b8 markEnvBodyVolValid, const b8 markResidentDirtyCpu);
+    public b8 applyEnvironmentGpu(mut PhysicsWorld world, const PhysicsEnvironment env, const f32 dt);
+    public b8 applyExplosionDefGpu(mut PhysicsWorld world, const ExplosionDef def);
     public PhysicsGpuStepResult stepWorldGpu(mut PhysicsWorld world, const f32 dt, const u32 subStepCount);
 }
 
@@ -3337,11 +3028,7 @@ class PhysicsGpuDispatcher : MoveOnly{
     public PhysicsGpuDispatcher(){
     }
 
-    public PhysicsGpuDispatcher(
-        mut GraphicsRuntime graphics,
-        mut AssetManager assetManager,
-        const ShaderArchivePathResolver shaderPathResolver
-    ){
+    public PhysicsGpuDispatcher(mut GraphicsRuntime graphics, mut AssetManager assetManager, const ShaderArchivePathResolver shaderPathResolver){
         this.m_state = MakeUnique<PhysicsGpuDispatcherState>(graphics, assetManager, shaderPathResolver);
     }
 
@@ -3354,11 +3041,7 @@ class PhysicsGpuDispatcher : MoveOnly{
         return true;
     }
 
-    public void attachRuntime(
-        mut GraphicsRuntime graphics,
-        mut AssetManager assetManager,
-        const ShaderArchivePathResolver shaderPathResolver
-    ){
+    public void attachRuntime(mut GraphicsRuntime graphics, mut AssetManager assetManager, const ShaderArchivePathResolver shaderPathResolver){
         if(!this.ensureState())
             return;
         this.m_state.deref().attachRuntime(graphics, assetManager, shaderPathResolver);
@@ -3404,21 +3087,13 @@ class PhysicsGpuDispatcher : MoveOnly{
         return this.m_state.deref().residentSlotToBodyIdSpan();
     }
 
-    public b8 stepGpuResidentBodies(
-        mut PhysicsWorld world,
-        const f32 dt,
-        const u32 subStepCount,
-        const PhysicsResidentBodyOutReadbackMode bodyOutReadbackMode
-    ){
+    public b8 stepGpuResidentBodies(mut PhysicsWorld world, const f32 dt, const u32 subStepCount, const PhysicsResidentBodyOutReadbackMode bodyOutReadbackMode){
         if(!this.m_state.valid())
             return false;
         return this.m_state.deref().stepGpuResidentBodies(world, dt, subStepCount, bodyOutReadbackMode);
     }
 
-    public b8 pollGpuResidentAsyncBodyOut(
-        mut Vector<GpuPhysicsBodyOut> outBodies,
-        mut Vector<u32> outSlotToBodyIds
-    ){
+    public b8 pollGpuResidentAsyncBodyOut(mut Vector<GpuPhysicsBodyOut> outBodies, mut Vector<u32> outSlotToBodyIds){
         if(!this.m_state.valid()){
             outBodies.clear();
             outSlotToBodyIds.clear();
@@ -3459,19 +3134,7 @@ class PhysicsGpuDispatcher : MoveOnly{
     ){
         if(!this.ensureState())
             return PhysicsBatchSpatialQueryPending();
-        return this.m_state.deref().submitBatchSpatialQueriesAsyncWithShapes(
-            world,
-            queries,
-            queryAux,
-            queryShapes,
-            extraQueryHullVerts,
-            cpuQueryShapes,
-            cpuQueryTransforms,
-            cpuQueryEndRotations,
-            cpuQueryHasRotation,
-            Span<Filter>(),
-            maxHitsPerQuery
-        );
+        return this.m_state.deref().submitBatchSpatialQueriesAsyncWithShapes(world, queries, queryAux, queryShapes, extraQueryHullVerts, cpuQueryShapes, cpuQueryTransforms, cpuQueryEndRotations, cpuQueryHasRotation, Span<Filter>(), maxHitsPerQuery);
     }
 
     public b8 isSpatialQueryBatchReady(const PhysicsBatchSpatialQueryPending pending){
@@ -3480,44 +3143,25 @@ class PhysicsGpuDispatcher : MoveOnly{
         return this.m_state.deref().isSpatialQueryBatchReady(pending);
     }
 
-    public b8 collectBatchSpatialQueries(
-        const PhysicsWorld world,
-        mut PhysicsBatchSpatialQueryPending pending,
-        mut Vector<GpuPhysicsSpatialQueryResult> outResults,
-        mut Vector<GpuPhysicsSpatialQueryResult> outMultiHits
-    ){
+    public b8 collectBatchSpatialQueries(const PhysicsWorld world, mut PhysicsBatchSpatialQueryPending pending, mut Vector<GpuPhysicsSpatialQueryResult> outResults, mut Vector<GpuPhysicsSpatialQueryResult> outMultiHits){
         if(!this.ensureState())
             return false;
         return this.m_state.deref().collectBatchSpatialQueries(world, pending, outResults, outMultiHits);
     }
 
-    public b8 dispatchBatchSpatialQueries(
-        const PhysicsWorld world,
-        const Span<GpuPhysicsSpatialQuery> queries,
-        mut Vector<GpuPhysicsSpatialQueryResult> outResults
-    ){
+    public b8 dispatchBatchSpatialQueries(const PhysicsWorld world, const Span<GpuPhysicsSpatialQuery> queries, mut Vector<GpuPhysicsSpatialQueryResult> outResults){
         if(!this.ensureState())
             return false;
         return this.m_state.deref().dispatchBatchSpatialQueries(world, queries, outResults);
     }
 
-    public PhysicsBatchSpatialQueryPending submitCastShapeBatchGpuAsync(
-        const PhysicsWorld world,
-        const Span<ShapeProxy> queryProxies,
-        const Span<ShapeCastInput> inputs,
-        const u32 maxHitsPerQuery
-    ){
+    public PhysicsBatchSpatialQueryPending submitCastShapeBatchGpuAsync(const PhysicsWorld world, const Span<ShapeProxy> queryProxies, const Span<ShapeCastInput> inputs, const u32 maxHitsPerQuery){
         if(!this.ensureState())
             return PhysicsBatchSpatialQueryPending();
         return this.m_state.deref().submitCastShapeBatchGpuAsync(world, queryProxies, inputs, maxHitsPerQuery);
     }
 
-    public b8 castShapeBatchGpu(
-        const PhysicsWorld world,
-        const Span<ShapeProxy> queryProxies,
-        const Span<ShapeCastInput> inputs,
-        mut Vector<GpuPhysicsSpatialQueryResult> outResults
-    ){
+    public b8 castShapeBatchGpu(const PhysicsWorld world, const Span<ShapeProxy> queryProxies, const Span<ShapeCastInput> inputs, mut Vector<GpuPhysicsSpatialQueryResult> outResults){
         if(!this.ensureState())
             return false;
         return this.m_state.deref().castShapeBatchGpu(world, queryProxies, inputs, outResults);
@@ -3536,12 +3180,7 @@ class PhysicsGpuDispatcher : MoveOnly{
         return this.m_state.deref().castShapeAllBatchGpu(world, queryProxies, inputs, maxHitsPerQuery, outResults, outMultiHits);
     }
 
-    public b8 castShapeAnyBatchGpu(
-        const PhysicsWorld world,
-        const Span<ShapeProxy> queryProxies,
-        const Span<ShapeCastInput> inputs,
-        mut Vector<u8> outHits
-    ){
+    public b8 castShapeAnyBatchGpu(const PhysicsWorld world, const Span<ShapeProxy> queryProxies, const Span<ShapeCastInput> inputs, mut Vector<u8> outHits){
         if(!this.ensureState())
             return false;
         return this.m_state.deref().castShapeAnyBatchGpu(world, queryProxies, inputs, outHits);
@@ -3561,36 +3200,16 @@ class PhysicsGpuDispatcher : MoveOnly{
     ){
         if(!this.ensureState())
             return false;
-        return this.m_state.deref().overlapShapeBatchGpu(
-            world,
-            queryProxies,
-            queryTransforms,
-            filter,
-            hitSensors,
-            ignoreBodyIds,
-            ignoreShapeIds,
-            maxHitsPerQuery,
-            outResults,
-            outMultiHits
-        );
+        return this.m_state.deref().overlapShapeBatchGpu(world, queryProxies, queryTransforms, filter, hitSensors, ignoreBodyIds, ignoreShapeIds, maxHitsPerQuery, outResults, outMultiHits);
     }
 
-    public b8 rayCastBatchGpuDouble(
-        const PhysicsWorld world,
-        const Span<RayCastDoubleInput> inputs,
-        mut Vector<RayCastDoubleHit> outHits
-    ){
+    public b8 rayCastBatchGpuDouble(const PhysicsWorld world, const Span<RayCastDoubleInput> inputs, mut Vector<RayCastDoubleHit> outHits){
         if(!this.ensureState())
             return false;
         return this.m_state.deref().rayCastBatchGpuDouble(world, inputs, outHits);
     }
 
-    public b8 castShapeBatchGpuDouble(
-        const PhysicsWorld world,
-        const Span<ShapeProxy> queryProxies,
-        const Span<ShapeCastDoubleInput> inputs,
-        mut Vector<ShapeCastDoubleHit> outHits
-    ){
+    public b8 castShapeBatchGpuDouble(const PhysicsWorld world, const Span<ShapeProxy> queryProxies, const Span<ShapeCastDoubleInput> inputs, mut Vector<ShapeCastDoubleHit> outHits){
         if(!this.ensureState())
             return false;
         return this.m_state.deref().castShapeBatchGpuDouble(world, queryProxies, inputs, outHits);
@@ -3664,10 +3283,7 @@ class PhysicsGpuDispatcher : MoveOnly{
         return this.m_state.deref().lastResidentEventBatchHadOverflow();
     }
 
-    public b8 syncGpuResidentToWorldAndReadbackEvents(
-        mut PhysicsWorld world,
-        mut Vector<GpuPhysicsEvent> outEvents
-    ){
+    public b8 syncGpuResidentToWorldAndReadbackEvents(mut PhysicsWorld world, mut Vector<GpuPhysicsEvent> outEvents){
         if(!this.m_state.valid())
             return false;
         return this.m_state.deref().syncGpuResidentToWorldAndReadbackEvents(world, outEvents);
@@ -3698,51 +3314,16 @@ class PhysicsGpuDispatcher : MoveOnly{
     ){
         if(!this.m_state.valid())
             return false;
-        return this.m_state.deref().declareBatchExportRenderTransformsTasks(
-            world,
-            packedBindings,
-            customPoses,
-            targets,
-            passIdentityPrefix,
-            mergeWithPrevious,
-            allowMergeAcrossConsumerFrontier,
-            interpolationAlpha,
-            dependency,
-            graph,
-            outTaskId
-        );
+        return this.m_state.deref().declareBatchExportRenderTransformsTasks(world, packedBindings, customPoses, targets, passIdentityPrefix, mergeWithPrevious, allowMergeAcrossConsumerFrontier, interpolationAlpha, dependency, graph, outTaskId);
     }
 
-    public b8 stepSoftBodyGpu(
-        const u64 instanceId,
-        const PhysicsWorld world,
-        const Optional<const PhysicsEnvironment> env,
-        const f32 dt,
-        const b8 constraintsPrevalidated,
-        mut SoftBody softBody,
-        mut Aabb3D outWorldAabb
-    ){
+    public b8 stepSoftBodyGpu(const u64 instanceId, const PhysicsWorld world, const Optional<const PhysicsEnvironment> env, const f32 dt, const b8 constraintsPrevalidated, mut SoftBody softBody, mut Aabb3D outWorldAabb){
         if(!this.m_state.valid())
             return false;
-        return this.m_state.deref().stepSoftBodyGpu(
-            instanceId,
-            world,
-            env,
-            dt,
-            constraintsPrevalidated,
-            softBody,
-            outWorldAabb
-        );
+        return this.m_state.deref().stepSoftBodyGpu(instanceId, world, env, dt, constraintsPrevalidated, softBody, outWorldAabb);
     }
 
-    public b8 collideSoftBodiesGpu(
-        const u64 idA,
-        const u64 idB,
-        const f32 friction,
-        const f32 stiffness,
-        mut SoftBody sbA,
-        mut SoftBody sbB
-    ){
+    public b8 collideSoftBodiesGpu(const u64 idA, const u64 idB, const f32 friction, const f32 stiffness, mut SoftBody sbA, mut SoftBody sbB){
         if(!this.m_state.valid())
             return false;
         return this.m_state.deref().collideSoftBodiesGpu(idA, idB, friction, stiffness, sbA, sbB);
@@ -3793,11 +3374,7 @@ class PhysicsGpuDispatcher : MoveOnly{
             this.m_state.deref().invalidateAllSoftBodyGpuInstances();
     }
 
-    public b8 applyEnvironmentGpu(
-        mut PhysicsWorld world,
-        const PhysicsEnvironment env,
-        const f32 dt
-    ){
+    public b8 applyEnvironmentGpu(mut PhysicsWorld world, const PhysicsEnvironment env, const f32 dt){
         if(!this.m_state.valid())
             return false;
         return this.m_state.deref().applyEnvironmentGpu(world, env, dt);
@@ -3832,10 +3409,7 @@ class PhysicsGpuDispatcher : MoveOnly{
         return this.m_state.deref().flushPendingFrameGraphTasksStandalone();
     }
 
-    public b8 applyExplosionDefGpu(
-        mut PhysicsWorld world,
-        const ExplosionDef def
-    ){
+    public b8 applyExplosionDefGpu(mut PhysicsWorld world, const ExplosionDef def){
         if(!this.m_state.valid())
             return false;
         return this.m_state.deref().applyExplosionDefGpu(world, def);
@@ -3846,12 +3420,7 @@ b8 CanRetryPhysicsStepOnCpu(const PhysicsGpuStepResult result, const b8 dirtyCpu
     return result == PhysicsGpuStepResult::Unavailable && !dirtyCpu;
 }
 
-b8 StepWorldWithGpu(
-    mut PhysicsWorld world,
-    mut PhysicsGpuDispatcher gpuDispatcher,
-    const f32 dt,
-    const u32 subStepCount
-){
+b8 StepWorldWithGpu(mut PhysicsWorld world, mut PhysicsGpuDispatcher gpuDispatcher, const f32 dt, const u32 subStepCount){
     const PhysicsGpuStepResult result = gpuDispatcher.stepWorldGpu(world, dt, subStepCount);
     if(result == PhysicsGpuStepResult::Completed){
         world.dispatchEventListeners();

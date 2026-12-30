@@ -31,12 +31,7 @@ class NwbLightSpaceCaptureTransformPtrView{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NwbLightSpaceCaptureVertex NwbLightSpaceCaptureVertexMain(
-    const u32 vertex,
-    const u32 primitiveBase,
-    const GpuBuffer<LightSpaceCaptureTransformGpu> captureTransforms,
-    const NwbLightSpaceCaptureParams params
-){
+NwbLightSpaceCaptureVertex NwbLightSpaceCaptureVertexMain(const u32 vertex, const u32 primitiveBase, const GpuBuffer<LightSpaceCaptureTransformGpu> captureTransforms, const NwbLightSpaceCaptureParams params){
     NwbLightSpaceCaptureVertex output;
     output.position = s_LightSpaceCaptureCulledClipPosition;
     u32 instIdx = params.instanceIndex;
@@ -53,15 +48,7 @@ NwbLightSpaceCaptureVertex NwbLightSpaceCaptureVertexMain(
         return output;
 
     const f32x3u local = xform.positionsPtr[vertex];
-    const VectorSingle clip = Fma(
-        VectorSingle(xform.col0),
-        VectorSingle(local.x),
-        Fma(
-            VectorSingle(xform.col1),
-            VectorSingle(local.y),
-            Fma(VectorSingle(xform.col2), VectorSingle(local.z), VectorSingle(xform.col3))
-        )
-    );
+    const VectorSingle clip = Fma(VectorSingle(xform.col0), VectorSingle(local.x), Fma(VectorSingle(xform.col1), VectorSingle(local.y), Fma(VectorSingle(xform.col2), VectorSingle(local.z), VectorSingle(xform.col3))));
     output.position = f32x4(clip.x, clip.y, clip.z, clip.w);
     output.packedInstPrim = primitiveBase;
     return output;
@@ -69,12 +56,7 @@ NwbLightSpaceCaptureVertex NwbLightSpaceCaptureVertexMain(
 
 [raster(cull = "None", depth_clip = true), depth_stencil(test = true, write = true, func = "Less"), depth_format("D32")]
 class LightSpaceCaptureVertexPipeline{
-    public NwbLightSpaceCaptureVertex vertex(
-        [semantic("SV_VertexID")] const u32 vertex,
-        [semantic("SV_StartInstanceLocation")] const u32 primitiveBase,
-        const GpuBuffer<LightSpaceCaptureTransformGpu> captureTransforms,
-        const NwbLightSpaceCaptureParams params
-    ){
+    public NwbLightSpaceCaptureVertex vertex([semantic("SV_VertexID")] const u32 vertex, [semantic("SV_StartInstanceLocation")] const u32 primitiveBase, const GpuBuffer<LightSpaceCaptureTransformGpu> captureTransforms, const NwbLightSpaceCaptureParams params){
         return NwbLightSpaceCaptureVertexMain(vertex, primitiveBase, captureTransforms, params);
     }
 }

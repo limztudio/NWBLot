@@ -11,16 +11,7 @@
 
 BlendStateRenderTarget BuildAdditiveBlendTarget(const ColorMask colorWriteMask){
     BlendStateRenderTarget target;
-    target
-        .enableBlend()
-        .setSrcBlend(BlendFactor::One)
-        .setDestBlend(BlendFactor::One)
-        .setBlendOp(BlendOp::Add)
-        .setSrcBlendAlpha(BlendFactor::One)
-        .setDestBlendAlpha(BlendFactor::One)
-        .setBlendOpAlpha(BlendOp::Add)
-        .setColorWriteMask(colorWriteMask)
-    ;
+    target.enableBlend().setSrcBlend(BlendFactor::One).setDestBlend(BlendFactor::One).setBlendOp(BlendOp::Add).setSrcBlendAlpha(BlendFactor::One).setDestBlendAlpha(BlendFactor::One).setBlendOpAlpha(BlendOp::Add).setColorWriteMask(colorWriteMask);
     return target;
 }
 
@@ -94,12 +85,7 @@ RenderState BuildRendererAvboitRefractionCaptureRenderState(){
     return renderState;
 }
 
-b8 AreAvboitTargetFormatsSupported(
-    const b8 lowRasterKnown,
-    const b8 accumColorKnown,
-    const b8 accumExtinctionKnown,
-    const b8 transmittanceKnown
-){
+b8 AreAvboitTargetFormatsSupported(const b8 lowRasterKnown, const b8 accumColorKnown, const b8 accumExtinctionKnown, const b8 transmittanceKnown){
     return lowRasterKnown && accumColorKnown && accumExtinctionKnown && transmittanceKnown;
 }
 

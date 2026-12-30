@@ -48,7 +48,16 @@ Expected<ExpandedAssetMetadataVector> ExpandRegisteredBunch(mut BunchFixture fix
     return result.value();
 }
 
-void PrepareCacheRecordHelper(const GraphicsTestPath root, const DiscoveredNwbFile discovered, const StringView metadataText, const Sha256Digest producer, mut GraphicsScratchArena scratch, mut ScratchString sourcePath, mut ScratchString cacheName, mut NwbFileAssetCacheRecord outRecord){
+void PrepareCacheRecordHelper(
+    const GraphicsTestPath root,
+    const DiscoveredNwbFile discovered,
+    const StringView metadataText,
+    const Sha256Digest producer,
+    mut GraphicsScratchArena scratch,
+    mut ScratchString sourcePath,
+    mut ScratchString cacheName,
+    mut NwbFileAssetCacheRecord outRecord
+){
     PrepareGraphicsCacheRecord(JoinGraphicsPath(root, s_CacheDirectory), discovered, metadataText, producer, scratch.arena, sourcePath, cacheName, outRecord);
 }
 

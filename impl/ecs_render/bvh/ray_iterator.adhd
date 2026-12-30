@@ -39,14 +39,7 @@ class NwbBvhRayIterator<const u32 capacity>{
     public b8 overflow = false;
 }
 
-void NwbBvhInitWalkState(
-    const GpuBuffer<NwbBvhNode> nodes,
-    const VectorSingle origin,
-    const VectorSingle direction,
-    const f32 minimum,
-    const f32 maximum,
-    mut NwbBvhRayWalkState state
-){
+void NwbBvhInitWalkState(const GpuBuffer<NwbBvhNode> nodes, const VectorSingle origin, const VectorSingle direction, const f32 minimum, const f32 maximum, mut NwbBvhRayWalkState state){
     const VectorSingle origin3 = VectorSingle(origin.xyz, 0.0f);
     const VectorSingle direction3 = VectorSingle(direction.xyz, 0.0f);
     const VectorSingle invDir = NwbBvhSafeInvDir(direction3);
@@ -64,15 +57,7 @@ void NwbBvhInitWalkState(
     state.overflow = false;
 }
 
-void NwbBvhApplyConservativeWalkParams(
-    const NwbBvhNode root,
-    const VectorSingle origin,
-    const VectorSingle direction,
-    mut VectorSingle ioInvDir,
-    mut VectorSingle ioMinBias,
-    mut VectorSingle ioMaxBias,
-    mut b8 ioPadded
-){
+void NwbBvhApplyConservativeWalkParams(const NwbBvhNode root, const VectorSingle origin, const VectorSingle direction, mut VectorSingle ioInvDir, mut VectorSingle ioMinBias, mut VectorSingle ioMaxBias, mut b8 ioPadded){
     const VectorSingle boxMin = VectorSingle(root.aabbMin, 0.0f);
     const VectorSingle boxMax = VectorSingle(root.aabbMax, 0.0f);
     const VectorSingle rayOrigin = VectorSingle(origin.xyz, 0.0f);
@@ -97,12 +82,7 @@ void NwbBvhApplyConservativeWalkParams(
     ioPadded = true;
 }
 
-void NwbBvhApplyConservativeToState(
-    const GpuBuffer<NwbBvhNode> nodes,
-    const VectorSingle origin,
-    const VectorSingle direction,
-    mut NwbBvhRayWalkState state
-){
+void NwbBvhApplyConservativeToState(const GpuBuffer<NwbBvhNode> nodes, const VectorSingle origin, const VectorSingle direction, mut NwbBvhRayWalkState state){
     VectorSingle invDir = VectorSingle(state.inverseDirection, 0.0f);
     VectorSingle minBias = VectorSingle(state.minBias, 0.0f);
     VectorSingle maxBias = VectorSingle(state.maxBias, 0.0f);
@@ -145,27 +125,12 @@ void NwbBvhBeginWalkState<const u32 capacity>(
     stackEntryT[0u] = minimum;
 }
 
-void NwbBvhBeginWalkStackOnly<const u32 capacity>(
-    const GpuBuffer<NwbBvhNode> nodes,
-    const VectorSingle origin,
-    const VectorSingle direction,
-    const f32 minimum,
-    const f32 maximum,
-    mut NwbBvhRayWalkState state,
-    mut Array<u32, capacity> stack
-){
+void NwbBvhBeginWalkStackOnly<const u32 capacity>(const GpuBuffer<NwbBvhNode> nodes, const VectorSingle origin, const VectorSingle direction, const f32 minimum, const f32 maximum, mut NwbBvhRayWalkState state, mut Array<u32, capacity> stack){
     NwbBvhInitWalkState(nodes, origin, direction, minimum, maximum, state);
     stack[0u] = 0u;
 }
 
-void NwbBvhRayBeginConservativeWalk<const u32 capacity>(
-    const GpuBuffer<NwbBvhNode> nodes,
-    const VectorSingle origin,
-    const VectorSingle direction,
-    const f32 minimum,
-    const f32 maximum,
-    mut NwbBvhRayIterator<capacity> iterator
-){
+void NwbBvhRayBeginConservativeWalk<const u32 capacity>(const GpuBuffer<NwbBvhNode> nodes, const VectorSingle origin, const VectorSingle direction, const f32 minimum, const f32 maximum, mut NwbBvhRayIterator<capacity> iterator){
     NwbBvhRayWalkState state;
     NwbBvhInitWalkState(nodes, origin, direction, minimum, maximum, state);
     NwbBvhApplyConservativeToState(nodes, origin, direction, state);
@@ -282,12 +247,7 @@ b8 NwbBvhRayRootHit<const b8 conservative>(
     return NwbBvhRayAabbIntervalFma(inverseDirection, minBias, minimum, maximum, VectorSingle(node.aabbMin, 0.0f), VectorSingle(node.aabbMax, 0.0f), entry);
 }
 
-b8 NwbBvhRayNextLeafWithStack<const u32 capacity, const b8 conservative, const b8 fixedInterval>(
-    mut NwbBvhRayWalkState state,
-    mut Array<u32, capacity> stack,
-    mut Array<f32, capacity> stackEntryT,
-    mut u32 primitive
-){
+b8 NwbBvhRayNextLeafWithStack<const u32 capacity, const b8 conservative, const b8 fixedInterval>(mut NwbBvhRayWalkState state, mut Array<u32, capacity> stack, mut Array<f32, capacity> stackEntryT, mut u32 primitive){
     primitive = 0u;
     const VectorSingle origin = VectorSingle(state.origin, 0.0f);
     const VectorSingle direction = VectorSingle(state.direction, 0.0f);
@@ -332,11 +292,7 @@ b8 NwbBvhRayNextLeafWithStack<const u32 capacity, const b8 conservative, const b
     return false;
 }
 
-b8 NwbBvhRayNextLeafStackOnly<const u32 capacity, const b8 conservative>(
-    mut NwbBvhRayWalkState state,
-    mut Array<u32, capacity> stack,
-    mut u32 primitive
-){
+b8 NwbBvhRayNextLeafStackOnly<const u32 capacity, const b8 conservative>(mut NwbBvhRayWalkState state, mut Array<u32, capacity> stack, mut u32 primitive){
     primitive = 0u;
     const VectorSingle origin = VectorSingle(state.origin, 0.0f);
     const VectorSingle direction = VectorSingle(state.direction, 0.0f);

@@ -20,6 +20,11 @@ namespace SimdBenchmarkAbi{
 #if defined(FOUNDATION_PLATFORM_LINUX)
 inline constexpr b8 s_HasPosixFpTraps = true;
 inline volatile sig_atomic_t g_TrapExitCodeBase = 0;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 inline void FloatTrapExit(int, siginfo_t* information, void*)noexcept{ _exit(g_TrapExitCodeBase + information->si_code); }
 inline b8 InstallFloatTrapExit(const i32 offset)noexcept{
     g_TrapExitCodeBase = offset;
@@ -31,6 +36,11 @@ inline b8 InstallFloatTrapExit(const i32 offset)noexcept{
 inline b8 EnableFloatTraps(const i32 mask)noexcept{ return feenableexcept(mask) >= 0; }
 #else
 inline constexpr b8 s_HasPosixFpTraps = false;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 inline b8 InstallFloatTrapExit(i32)noexcept{ return false; }
 inline b8 EnableFloatTraps(i32)noexcept{ return false; }
 #endif

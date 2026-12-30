@@ -219,14 +219,7 @@ void CommandList::dispatchRaysIndirect(const u32 offsetBytes){
     if(!resolveShaderTableRegions(s_DispatchRaysIndirectOperation, *shaderTable, raygenRegion, missRegion, hitRegion, callableRegion))
         return;
 
-    m_context.deviceDispatch.vkCmdTraceRaysIndirectKHR(
-        m_currentCmdBuf->m_cmdBuf,
-        &raygenRegion,
-        &missRegion,
-        &hitRegion,
-        &callableRegion,
-        buffer.m_deviceAddress + static_cast<u64>(offsetBytes)
-    );
+    m_context.deviceDispatch.vkCmdTraceRaysIndirectKHR(m_currentCmdBuf->m_cmdBuf, &raygenRegion, &missRegion, &hitRegion, &callableRegion, buffer.m_deviceAddress + static_cast<u64>(offsetBytes));
 }
 
 b8 CommandList::resolveShaderTableRegions(

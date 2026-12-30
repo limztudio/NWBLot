@@ -18,11 +18,7 @@ class CausticLightSelector{
         return light.params.w >= s_CausticSlotEnabledThreshold;
     }
 
-    public u32 assignSlots(
-        const Span<f32> causticImportance,
-        const u32 refractiveInstanceCount,
-        mut Span<NwbSceneLight> lights
-    )const{
+    public u32 assignSlots(const Span<f32> causticImportance, const u32 refractiveInstanceCount, mut Span<NwbSceneLight> lights)const{
         const u32 lightCount = cast<u32>(lights.size());
         if(refractiveInstanceCount == 0u || lightCount == 0u || causticImportance.size() < cast<usize>(lightCount))
             return 0u;

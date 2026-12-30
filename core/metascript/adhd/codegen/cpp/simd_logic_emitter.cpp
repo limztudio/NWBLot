@@ -71,14 +71,7 @@ void CollectLogicChainTerms(const Expr& expr, const TokenType::Enum op, MVector<
     }
 }
 
-[[nodiscard]] b8 TryMatchSimdLaneComparisonTerm(
-    const Expr* term,
-    TokenType::Enum& outCmpOp,
-    const Expr*& outLhsBase,
-    const Expr*& outRhsBase,
-    const Expr*& outRhsScalar,
-    u32& outLane
-)noexcept{
+[[nodiscard]] b8 TryMatchSimdLaneComparisonTerm(const Expr* term, TokenType::Enum& outCmpOp, const Expr*& outLhsBase, const Expr*& outRhsBase, const Expr*& outRhsScalar, u32& outLane)noexcept{
     if(!term || term->kind != ExprKind::Binary || !OperatorSemantics::IsRelationalOrEqualityOperatorToken(term->op) || !term->lhs || !term->rhs)
         return false;
 
@@ -86,14 +79,8 @@ void CollectLogicChainTerms(const Expr& expr, const TokenType::Enum op, MVector<
     u32 lhsLane = 0u;
     const Expr* rhsBase = nullptr;
     u32 rhsLane = 0u;
-    const b8 lhsIsLane = SimdExpressionAnalysis::TryMatchSingleLaneAccess(term->lhs, lhsBase, lhsLane)
-        && lhsBase
-        && IsFloatSimdRegisterVectorType(lhsBase->resolvedSimdType)
-        && SimdExpressionAnalysis::IsPureSimdAddressExpr(*lhsBase);
-    const b8 rhsIsLane = SimdExpressionAnalysis::TryMatchSingleLaneAccess(term->rhs, rhsBase, rhsLane)
-        && rhsBase
-        && IsFloatSimdRegisterVectorType(rhsBase->resolvedSimdType)
-        && SimdExpressionAnalysis::IsPureSimdAddressExpr(*rhsBase);
+    const b8 lhsIsLane = SimdExpressionAnalysis::TryMatchSingleLaneAccess(term->lhs, lhsBase, lhsLane) && lhsBase && IsFloatSimdRegisterVectorType(lhsBase->resolvedSimdType) && SimdExpressionAnalysis::IsPureSimdAddressExpr(*lhsBase);
+    const b8 rhsIsLane = SimdExpressionAnalysis::TryMatchSingleLaneAccess(term->rhs, rhsBase, rhsLane) && rhsBase && IsFloatSimdRegisterVectorType(rhsBase->resolvedSimdType) && SimdExpressionAnalysis::IsPureSimdAddressExpr(*rhsBase);
 
     if(lhsIsLane && rhsIsLane){
         if(lhsLane != rhsLane || lhsBase->resolvedSimdType != rhsBase->resolvedSimdType)
@@ -150,8 +137,7 @@ b8 SimdLogicEmitter::tryEmit(MString& out, const Expr& expr, const b8 omitOuterB
         const Expr* scalar = nullptr;
         TokenType::Enum comparison = TokenType::EndOfFile;
         u32 lane = 0u;
-        if(TryMatchIsFiniteLaneTerm(term, expr.op == TokenType::PipePipe, base, lane)
-            || TryMatchSimdLaneComparisonTerm(term, comparison, lhs, rhs, scalar, lane)){
+        if(TryMatchIsFiniteLaneTerm(term, expr.op == TokenType::PipePipe, base, lane) || TryMatchSimdLaneComparisonTerm(term, comparison, lhs, rhs, scalar, lane)){
             hasSimdLaneTerm = true;
             break;
         }

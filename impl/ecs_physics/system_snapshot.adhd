@@ -81,32 +81,17 @@ void PhysicsSystem::shiftOrigin(const VectorDouble delta){
             if(!world.hasComponent<TransformComponent>(entity))
                 fc.field.shiftOrigin(negDelta);
         });
-    world.view<CharacterControllerComponent>().each(
-        lambda[const negDelta](const EntityID entity, mut CharacterControllerComponent cc) -> void{
-            cc.controller.shiftOrigin(negDelta);
-        });
-    world.view<VehicleComponent>().each(
-        lambda[const negDelta](const EntityID entity, mut VehicleComponent vc) -> void{
-            vc.controller.shiftOrigin(negDelta);
-        });
-    world.view<RagdollComponent>().each(
-        lambda[const negDelta](const EntityID entity, mut RagdollComponent rc) -> void{
-            rc.instance.shiftOrigin(negDelta);
-        });
-    world.view<ArticulationComponent>().each(
-        lambda[const negDelta](const EntityID entity, mut ArticulationComponent ac) -> void{
-            ac.articulation.shiftOrigin(negDelta);
-        });
+    world.view<CharacterControllerComponent>().each(lambda[const negDelta](const EntityID entity, mut CharacterControllerComponent cc) -> void{ cc.controller.shiftOrigin(negDelta); });
+    world.view<VehicleComponent>().each(lambda[const negDelta](const EntityID entity, mut VehicleComponent vc) -> void{ vc.controller.shiftOrigin(negDelta); });
+    world.view<RagdollComponent>().each(lambda[const negDelta](const EntityID entity, mut RagdollComponent rc) -> void{ rc.instance.shiftOrigin(negDelta); });
+    world.view<ArticulationComponent>().each(lambda[const negDelta](const EntityID entity, mut ArticulationComponent ac) -> void{ ac.articulation.shiftOrigin(negDelta); });
     world.view<SoftBodyComponent>().each(
         lambda[const negDelta, mut world](const EntityID entity, mut SoftBodyComponent sb) -> void{
             if(sb.softBody.isWorldSpaceBaked() || !world.hasComponent<TransformComponent>(entity))
                 sb.softBody.shiftOrigin(negDelta);
         });
     this.m_gpuDispatcher.invalidateAllSoftBodyGpuInstances();
-    world.view<FractureComponent>().each(
-        lambda[const negDelta](const EntityID entity, mut FractureComponent fc) -> void{
-            fc.cluster.shiftOrigin(negDelta);
-        });
+    world.view<FractureComponent>().each(lambda[const negDelta](const EntityID entity, mut FractureComponent fc) -> void{ fc.cluster.shiftOrigin(negDelta); });
 
     for(usize i = 0u; i < this.m_bodyTransformSnapshots.size(); ++i){
         mut EcsBodyTransformSnapshot snap = this.m_bodyTransformSnapshots[i];
@@ -169,59 +154,11 @@ void PhysicsSystem::shiftOrigin(const VectorDouble delta){
     this.m_syncScratch.writeBackPoseCache.clear();
 }
 
-void PhysicsSystem::writeBackSubsystemPoses(
-    const b8 interpolateTransforms,
-    const f32 alpha,
-    const b8 syncVehicleArticulation,
-    const b8 hasAnyPhysicsParents,
-    mut World world
-){
-    WriteBackEcsRagdollRootPoses(
-        this.m_physicsWorld,
-        this.m_scopedNames,
-        this.m_bodyTransformSnapshots,
-        this.m_bodyTransformSnapshotMeta,
-        interpolateTransforms,
-        alpha,
-        hasAnyPhysicsParents,
-        this.m_activeRagdolls,
-        world,
-        this.m_syncScratch
-    );
-    WriteBackEcsVehicleWheelPoses(
-        this.m_physicsWorld,
-        this.m_scopedNames,
-        this.m_bodyTransformSnapshots,
-        this.m_bodyTransformSnapshotMeta,
-        interpolateTransforms,
-        alpha,
-        syncVehicleArticulation,
-        hasAnyPhysicsParents,
-        world,
-        this.m_syncScratch
-    );
-    WriteBackEcsArticulationPoses(
-        this.m_physicsWorld,
-        this.m_scopedNames,
-        this.m_bodyIndexToEntity,
-        interpolateTransforms,
-        alpha,
-        syncVehicleArticulation,
-        hasAnyPhysicsParents,
-        world,
-        this.m_syncScratch
-    );
-    WriteBackEcsFracturePoses(
-        this.m_physicsWorld,
-        this.m_bodyTransformSnapshots,
-        this.m_bodyTransformSnapshotMeta,
-        interpolateTransforms,
-        alpha,
-        hasAnyPhysicsParents,
-        this.m_activeFractures,
-        world,
-        this.m_syncScratch
-    );
+void PhysicsSystem::writeBackSubsystemPoses(const b8 interpolateTransforms, const f32 alpha, const b8 syncVehicleArticulation, const b8 hasAnyPhysicsParents, mut World world){
+    WriteBackEcsRagdollRootPoses(this.m_physicsWorld, this.m_scopedNames, this.m_bodyTransformSnapshots, this.m_bodyTransformSnapshotMeta, interpolateTransforms, alpha, hasAnyPhysicsParents, this.m_activeRagdolls, world, this.m_syncScratch);
+    WriteBackEcsVehicleWheelPoses(this.m_physicsWorld, this.m_scopedNames, this.m_bodyTransformSnapshots, this.m_bodyTransformSnapshotMeta, interpolateTransforms, alpha, syncVehicleArticulation, hasAnyPhysicsParents, world, this.m_syncScratch);
+    WriteBackEcsArticulationPoses(this.m_physicsWorld, this.m_scopedNames, this.m_bodyIndexToEntity, interpolateTransforms, alpha, syncVehicleArticulation, hasAnyPhysicsParents, world, this.m_syncScratch);
+    WriteBackEcsFracturePoses(this.m_physicsWorld, this.m_bodyTransformSnapshots, this.m_bodyTransformSnapshotMeta, interpolateTransforms, alpha, hasAnyPhysicsParents, this.m_activeFractures, world, this.m_syncScratch);
 }
 
 b8 PhysicsSystem::restoreWorldSnapshot(const Span<u8> bytes){
@@ -267,10 +204,7 @@ b8 PhysicsSystem::restoreWorldSnapshot(const Span<u8> bytes){
     const b8 restoredWarm = this.m_physicsWorld.m_enableWarmStarting;
     const f32 restoredSplashThreshold = this.m_environmentScratch.splashImpulseThreshold;
     this.m_world.view<PhysicsWorldConfigComponent>().each(
-        lambda[const restoredDef, const restoredBackend, const restoredGpuThresh, const restoredWarm, const restoredSplashThreshold](
-            const EntityID entity,
-            mut PhysicsWorldConfigComponent cfg
-        ) -> void{
+        lambda[const restoredDef, const restoredBackend, const restoredGpuThresh, const restoredWarm, const restoredSplashThreshold](const EntityID entity, mut PhysicsWorldConfigComponent cfg) -> void{
             cfg.gravity = restoredDef.gravity;
             cfg.restitutionThreshold = restoredDef.restitutionThreshold;
             cfg.hitEventThreshold = restoredDef.hitEventThreshold;
@@ -555,15 +489,7 @@ b8 PhysicsSystem::restoreWorldSnapshot(const Span<u8> bytes){
             rc.dirty = false;
             EcsTrackedRagdoll tracked;
             InitTrackedRagdollFromComponent(rc, tracked);
-            RegisterTrackedRagdollSlots(
-                entity,
-                rc.instance,
-                this.m_physicsWorld,
-                this.m_bodyIndexToEntity,
-                this.m_shapeIndexToEntity,
-                this.m_jointIndexToEntity,
-                tracked
-            );
+            RegisterTrackedRagdollSlots(entity, rc.instance, this.m_physicsWorld, this.m_bodyIndexToEntity, this.m_shapeIndexToEntity, this.m_jointIndexToEntity, tracked);
             this.m_activeRagdolls.insert_or_assign(entity, tracked);
         }
         else{
@@ -580,11 +506,7 @@ b8 PhysicsSystem::restoreWorldSnapshot(const Span<u8> bytes){
         if(!vcOpt.has_value())
             continue;
         mut VehicleComponent vc = vcOpt.value();
-        if(
-            vi < bundle.vehicles.size()
-            && bundle.vehicles[vi].chassisBodyId.valid()
-            && this.m_physicsWorld.isValidBody(bundle.vehicles[vi].chassisBodyId)
-        ){
+        if(vi < bundle.vehicles.size() && bundle.vehicles[vi].chassisBodyId.valid() && this.m_physicsWorld.isValidBody(bundle.vehicles[vi].chassisBodyId)){
             vc.controller = bundle.vehicles[vi];
             vc.initialized = true;
             vc.dirty = false;
@@ -738,14 +660,7 @@ b8 PhysicsSystem::restoreWorldSnapshot(const Span<u8> bytes){
             EcsTrackedFracture tracked;
             tracked.syncedCollisionLayer = fc.collisionLayer;
             tracked.syncedFractureAsset = fc.fractureAsset.name();
-            RegisterTrackedFractureSlots(
-                entity,
-                fc.cluster,
-                this.m_physicsWorld,
-                this.m_bodyIndexToEntity,
-                this.m_shapeIndexToEntity,
-                tracked
-            );
+            RegisterTrackedFractureSlots(entity, fc.cluster, this.m_physicsWorld, this.m_bodyIndexToEntity, this.m_shapeIndexToEntity, tracked);
             SyncFractureDetachedChunkEntities(this.m_physicsWorld, entity, this.m_world, tracked, fc, this.m_syncScratch.fractureChunkEntityToBody);
             this.m_activeFractures.insert_or_assign(entity, tracked);
         }
@@ -762,11 +677,7 @@ b8 PhysicsSystem::restoreWorldSnapshot(const Span<u8> bytes){
         const Joint j = this.m_physicsWorld.m_joints[ji];
         if(!j.alive())
             continue;
-        const b8 owned =
-            (ji < this.m_jointIndexToEntity.size())
-            && this.m_jointIndexToEntity[ji].entity.valid()
-            && this.m_jointIndexToEntity[ji].generation == j.generation
-        ;
+        const b8 owned = (ji < this.m_jointIndexToEntity.size()) && this.m_jointIndexToEntity[ji].entity.valid() && this.m_jointIndexToEntity[ji].generation == j.generation;
         if(!owned)
             this.m_physicsWorld.destroyJoint(this.m_physicsWorld.makeJointId(cast<u32>(ji)));
     }
@@ -776,11 +687,7 @@ b8 PhysicsSystem::restoreWorldSnapshot(const Span<u8> bytes){
         const Body b = this.m_physicsWorld.m_bodies[bi];
         if(!b.alive)
             continue;
-        const b8 owned =
-            (bi < this.m_bodyIndexToEntity.size())
-            && this.m_bodyIndexToEntity[bi].entity.valid()
-            && this.m_bodyIndexToEntity[bi].generation == b.generation
-        ;
+        const b8 owned = (bi < this.m_bodyIndexToEntity.size()) && this.m_bodyIndexToEntity[bi].entity.valid() && this.m_bodyIndexToEntity[bi].generation == b.generation;
         if(!owned)
             this.m_physicsWorld.destroyBody(this.m_physicsWorld.makeBodyId(cast<u32>(bi)));
     }

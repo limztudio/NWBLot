@@ -45,10 +45,10 @@ namespace BlendOp{
     static constexpr u8 s_BlendOpAddBase = 1;
     enum Enum : u8{
         Add = s_BlendOpAddBase,
-       Subtract,
-       ReverseSubtract,
-       Min,
-       Max,
+        Subtract,
+        ReverseSubtract,
+        Min,
+        Max,
     };
 };
 

@@ -268,11 +268,7 @@ NwbCsgRayTriangleIntersection NwbCsgRayTriangleIntersectionWoop<const b8 deferEx
     if(deferExactTies)
         result.owned = true;
     else
-        result.owned = !closed || (
-            (sign0 != 0 || NwbCsgRayOwnsEdge(p1, p2, orientation))
-            && (sign1 != 0 || NwbCsgRayOwnsEdge(p2, p0, orientation))
-            && (sign2 != 0 || NwbCsgRayOwnsEdge(p0, p1, orientation))
-        );
+        result.owned = !closed || ((sign0 != 0 || NwbCsgRayOwnsEdge(p1, p2, orientation)) && (sign1 != 0 || NwbCsgRayOwnsEdge(p2, p0, orientation)) && (sign2 != 0 || NwbCsgRayOwnsEdge(p0, p1, orientation)));
 
     const VectorSingle projectedMagnitude = Max(Abs(VectorSingle(p0.x, p0.y, 0.0f, 0.0f)), Max(Abs(VectorSingle(p1.x, p1.y, 0.0f, 0.0f)), Abs(VectorSingle(p2.x, p2.y, 0.0f, 0.0f))));
     const f32 scale = AsFloat(Max(AsUInt(Max(projectedMagnitude.x, projectedMagnitude.y)) & 0x7f800000u, s_FloatMinNormalBits));

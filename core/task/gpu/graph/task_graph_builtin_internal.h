@@ -170,13 +170,7 @@ template<typename VectorT>
 }
 
 template<typename VectorT>
-[[nodiscard]] inline b8 AppendTextureTransferResourceUse(
-    VectorT& resourceUses,
-    const GpuGraphResourceId resource,
-    const TextureSubresourceSet& subresources,
-    const ResourceStates::Mask state,
-    const GpuTaskResourceAccess::Enum access
-)noexcept{
+[[nodiscard]] inline b8 AppendTextureTransferResourceUse(VectorT& resourceUses, const GpuGraphResourceId resource, const TextureSubresourceSet& subresources, const ResourceStates::Mask state, const GpuTaskResourceAccess::Enum access)noexcept{
     for(const GpuTaskResourceUse& existing : resourceUses){
         if(existing.resource != resource)
             continue;
@@ -199,12 +193,7 @@ template<typename VectorT>
     return true;
 }
 
-[[nodiscard]] inline b8 ValidateAndCopyPushConstants(
-    const void* const data,
-    const usize sizeBytes,
-    Array<u8, s_MaxPushConstantSize>& outBytes,
-    u32& outSizeBytes
-)noexcept{
+[[nodiscard]] inline b8 ValidateAndCopyPushConstants(const void* const data, const usize sizeBytes, Array<u8, s_MaxPushConstantSize>& outBytes, u32& outSizeBytes)noexcept{
     outSizeBytes = 0u;
     if(sizeBytes == 0u)
         return data == nullptr;

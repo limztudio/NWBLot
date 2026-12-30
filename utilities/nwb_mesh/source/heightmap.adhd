@@ -43,12 +43,7 @@ VectorSingle PngPixel(const Span<u8> row, const usize x, const usize channels){
 VectorSingle PngChannel4(const Span<u8> row, const usize x, const usize channels, const usize channel){
     const usize step = channels * sizeof(u16);
     const usize pos = x * step + channel * sizeof(u16);
-    return VectorSingle(
-        cast<f32>(SourceU16(row, pos, true)),
-        cast<f32>(SourceU16(row, pos + step, true)),
-        cast<f32>(SourceU16(row, pos + 2u * step, true)),
-        cast<f32>(SourceU16(row, pos + 3u * step, true))
-    );
+    return VectorSingle(cast<f32>(SourceU16(row, pos, true)), cast<f32>(SourceU16(row, pos + step, true)), cast<f32>(SourceU16(row, pos + 2u * step, true)), cast<f32>(SourceU16(row, pos + 3u * step, true)));
 }
 
 VectorSingle PngSamples4(const Span<u8> row, const usize x, const usize channels, const u32 mode){
@@ -96,9 +91,7 @@ class HeightImage : NoCopy{
     }
 
     private VectorSingle hdrGroup(const u32 x, const u32 y, const u32 mode)const{
-        const MatrixSingle channels = Transpose(MatrixSingle(
-            this.m_hdr.pixel(x, y), this.m_hdr.pixel(x + 1u, y), this.m_hdr.pixel(x + 2u, y), this.m_hdr.pixel(x + 3u, y)
-        ));
+        const MatrixSingle channels = Transpose(MatrixSingle(this.m_hdr.pixel(x, y), this.m_hdr.pixel(x + 1u, y), this.m_hdr.pixel(x + 2u, y), this.m_hdr.pixel(x + 3u, y)));
         if(mode < 4u)
             return channels[mode];
         const VectorSingle luminance = Luminance4(channels[0u], channels[1u], channels[2u]);

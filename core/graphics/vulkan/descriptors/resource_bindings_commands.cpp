@@ -281,10 +281,7 @@ void CommandList::bindDescriptorBufferHeapNative(GpuDescriptorHeap& heap, const 
     BindingLayout* const samplerLayout = heap.m_samplerLayout.get();
     BindingLayout* const accelStructLayout = heap.m_accelStructLayout.get();
     if(heap.m_initialized.load(MemoryOrder::relaxed) && heap.m_staticBindingContractValid && heap.m_descriptorBufferGeneration != 0u){
-        if(
-            (bindAccelStruct && !accelStructLayout)
-            || !__hidden_vulkan_resource_bindings_commands::PipelineMatchesHeapLayouts(pipelineBindings, resourceLayout, samplerLayout, accelStructLayout, abi, bindAccelStruct)
-        ){
+        if((bindAccelStruct && !accelStructLayout) || !__hidden_vulkan_resource_bindings_commands::PipelineMatchesHeapLayouts(pipelineBindings, resourceLayout, samplerLayout, accelStructLayout, abi, bindAccelStruct)){
             rejectCommandRecording(operationName, FOUNDATION_TEXT("pipeline creation layouts do not exactly match the heap ABI"));
             return;
         }
@@ -359,10 +356,7 @@ void CommandList::bindDescriptorBufferHeapNative(GpuDescriptorHeap& heap, const 
 
     const DescriptorBufferSegment resourceBlock = heap.m_resourceBufferBlock;
     const DescriptorBufferSegment samplerBlock = heap.m_samplerBufferBlock;
-    if(
-        resourceBlock.sizeBytes != resourceLayout->m_descriptorBufferSetSizeBytes
-        || samplerBlock.sizeBytes != samplerLayout->m_descriptorBufferSetSizeBytes
-    ){
+    if(resourceBlock.sizeBytes != resourceLayout->m_descriptorBufferSetSizeBytes || samplerBlock.sizeBytes != samplerLayout->m_descriptorBufferSetSizeBytes){
         rejectCommandRecording(operationName, FOUNDATION_TEXT("persistent heap blocks are not exact live manager allocations"));
         return;
     }
@@ -370,10 +364,7 @@ void CommandList::bindDescriptorBufferHeapNative(GpuDescriptorHeap& heap, const 
     {
         ScopedLock resourceStorageLock(manager->m_resourceSegment.mutex);
         ScopedLock samplerStorageLock(manager->m_samplerSegment.mutex);
-        if(
-            !manager->isLiveSegmentLocked(manager->m_resourceSegment, resourceBlock, DescriptorBufferSegmentKind::Resource)
-            || !manager->isLiveSegmentLocked(manager->m_samplerSegment, samplerBlock, DescriptorBufferSegmentKind::Sampler)
-        ){
+        if(!manager->isLiveSegmentLocked(manager->m_resourceSegment, resourceBlock, DescriptorBufferSegmentKind::Resource) || !manager->isLiveSegmentLocked(manager->m_samplerSegment, samplerBlock, DescriptorBufferSegmentKind::Sampler)){
             rejectCommandRecording(operationName, FOUNDATION_TEXT("persistent heap blocks are not exact live manager allocations"));
             return;
         }
@@ -416,12 +407,7 @@ void CommandList::bindDescriptorBufferHeapNative(GpuDescriptorHeap& heap, const 
             }
             AccelStruct* const accelStruct = heap.m_accelStructResources[slot].get();
             Buffer* const backingBuffer = accelStruct ? accelStruct->getBackingBuffer() : nullptr;
-            if(
-                !m_device.isAccelStructReadyForGpuUse(accelStruct)
-                || !backingBuffer
-                || !isBufferAdmittedToCommandQueue(*backingBuffer)
-                || !accelStruct->m_isTopLevelAtCreation
-            ){
+            if(!m_device.isAccelStructReadyForGpuUse(accelStruct) || !backingBuffer || !isBufferAdmittedToCommandQueue(*backingBuffer) || !accelStruct->m_isTopLevelAtCreation){
                 rejectCommandRecording(operationName, FOUNDATION_TEXT("retained top-level acceleration structure is not live or ready"));
                 return;
             }

@@ -125,10 +125,7 @@ void NwbPhysicsPushMeshCand(
         const VectorSingle c1 = Cross((q2 - q0).xyz, (q1 - q3).xyz);
         const VectorSingle c2 = Cross((q3 - q0).xyz, (q1 - q2).xyz);
         const f32 areaSq = Max(Dot(c0.xyz, c0.xyz), Max(Dot(c1.xyz, c1.xyz), Dot(c2.xyz, c2.xyz)));
-        if(
-            dropAligned < bestDropAligned
-            || (dropAligned == bestDropAligned && (areaSq > bestAreaSq || (areaSq == bestAreaSq && seps[skip] > seps[bestDrop])))
-        ){
+        if(dropAligned < bestDropAligned || (dropAligned == bestDropAligned && (areaSq > bestAreaSq || (areaSq == bestAreaSq && seps[skip] > seps[bestDrop])))){
             bestDropAligned = dropAligned;
             bestAreaSq = areaSq;
             bestDrop = skip;

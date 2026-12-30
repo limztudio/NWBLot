@@ -81,11 +81,7 @@ struct PendingScannedAttribute final{
     Core::Metascript::MStringView firstArgText;
 };
 
-static void ScanScriptSource(
-    const AStringView source,
-    AssetArena& arena,
-    Vector<ScannedClassAttribute, AssetArena>& outAttributes
-){
+static void ScanScriptSource(const AStringView source, AssetArena& arena, Vector<ScannedClassAttribute, AssetArena>& outAttributes){
     using namespace Core::Metascript;
 
     outAttributes.clear();
@@ -323,11 +319,7 @@ private:
         if(!ReadTextFile(scratchPath, sourceText))
             return;
         entry.readOk = true;
-        ScanScriptSource(
-            AStringView(sourceText.data(), sourceText.size()),
-            m_arena,
-            entry.classAttributes
-        );
+        ScanScriptSource(AStringView(sourceText.data(), sourceText.size()), m_arena, entry.classAttributes);
     }
 
 
@@ -405,9 +397,7 @@ static void CollectScriptFiles(const Span<const Path> roots, ScratchArena& scrat
         }
     }
 
-    Sort(outFiles.begin(), outFiles.end(), [](const DiscoveredScriptEntry& lhs, const DiscoveredScriptEntry& rhs)noexcept{
-        return lhs.canonicalKey < rhs.canonicalKey;
-    });
+    Sort(outFiles.begin(), outFiles.end(), [](const DiscoveredScriptEntry& lhs, const DiscoveredScriptEntry& rhs)noexcept{ return lhs.canonicalKey < rhs.canonicalKey; });
 }
 
 
@@ -434,13 +424,7 @@ b8 IsReservedScriptNicknameName(const Name nickname)noexcept{
     return false;
 }
 
-Expected<Path> ResolveAttributedScriptPathByName(
-    const Span<const Path> roots,
-    const AStringView attributeName,
-    const Name nickname,
-    AssetArena& arena,
-    Alloc::ScratchArena& scratchArena
-){
+Expected<Path> ResolveAttributedScriptPathByName(const Span<const Path> roots, const AStringView attributeName, const Name nickname, AssetArena& arena, Alloc::ScratchArena& scratchArena){
     if(roots.empty() || attributeName.empty() || IsReservedScriptNicknameName(nickname))
         return MakeUnexpected(Failure{});
 
@@ -459,12 +443,7 @@ Expected<Path> ResolveAttributedScriptPathByName(
         const auto& cached = cache.loadOrRefreshLocked(AStringView(file.canonicalKey), file.diskPath, file.fileSize, file.mtimeLow, file.mtimeHigh);
         const auto match = __hidden_script_nickname_index::EvaluateCachedFileAttribute(cached, attributeName);
         if(!match){
-            NWB_LOGGER_ERROR(
-                FOUNDATION_TEXT("AssetCook: invalid '[{}]' script '{}': {}"),
-                ConvertString(attributeName),
-                PathToString<tchar>(cached.diskPath),
-                ConvertString(match.error())
-            );
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("AssetCook: invalid '[{}]' script '{}': {}"), ConvertString(attributeName), PathToString<tchar>(cached.diskPath), ConvertString(match.error()));
             return MakeUnexpected(Failure{});
         }
         if(!*match)
@@ -472,11 +451,11 @@ Expected<Path> ResolveAttributedScriptPathByName(
         if((*match)->nicknameName == nickname){
             if(found){
                 NWB_LOGGER_ERROR(
-                    FOUNDATION_TEXT("AssetCook: duplicate '[{}]' nickname '{}' declared in '{}' and '{}'"),
-                    ConvertString(attributeName),
-                    ConvertString(AStringView((*match)->nickname)),
-                    PathToString<tchar>(matchedPath),
-                    PathToString<tchar>(cached.diskPath)
+                    FOUNDATION_TEXT("AssetCook: duplicate '[{}]' nickname '{}' declared in '{}' and '{}'")
+                    , ConvertString(attributeName)
+                    , ConvertString(AStringView((*match)->nickname))
+                    , PathToString<tchar>(matchedPath)
+                    , PathToString<tchar>(cached.diskPath)
                 );
                 return MakeUnexpected(Failure{});
             }
@@ -490,12 +469,7 @@ Expected<Path> ResolveAttributedScriptPathByName(
     return matchedPath;
 }
 
-Expected<Vector<Path, AssetArena>> CollectAttributedScriptPaths(
-    const Span<const Path> roots,
-    const AStringView attributeName,
-    AssetArena& arena,
-    Alloc::ScratchArena& scratchArena
-){
+Expected<Vector<Path, AssetArena>> CollectAttributedScriptPaths(const Span<const Path> roots, const AStringView attributeName, AssetArena& arena, Alloc::ScratchArena& scratchArena){
     if(attributeName.empty())
         return MakeUnexpected(Failure{});
 
@@ -523,12 +497,7 @@ Expected<Vector<Path, AssetArena>> CollectAttributedScriptPaths(
         const auto& cached = cache.loadOrRefreshLocked(AStringView(file.canonicalKey), file.diskPath, file.fileSize, file.mtimeLow, file.mtimeHigh);
         const auto match = __hidden_script_nickname_index::EvaluateCachedFileAttribute(cached, attributeName);
         if(!match){
-            NWB_LOGGER_ERROR(
-                FOUNDATION_TEXT("AssetCook: invalid '[{}]' script '{}': {}"),
-                ConvertString(attributeName),
-                PathToString<tchar>(cached.diskPath),
-                ConvertString(match.error())
-            );
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("AssetCook: invalid '[{}]' script '{}': {}"), ConvertString(attributeName), PathToString<tchar>(cached.diskPath), ConvertString(match.error()));
             return MakeUnexpected(Failure{});
         }
         if(!*match)
@@ -536,11 +505,11 @@ Expected<Vector<Path, AssetArena>> CollectAttributedScriptPaths(
         for(const SeenNicknameEntry& entry : seen){
             if(entry.nickname == (*match)->nicknameName){
                 NWB_LOGGER_ERROR(
-                    FOUNDATION_TEXT("AssetCook: duplicate '[{}]' nickname '{}' declared in '{}' and '{}'"),
-                    ConvertString(attributeName),
-                    ConvertString(AStringView((*match)->nickname)),
-                    PathToString<tchar>(*entry.diskPath),
-                    PathToString<tchar>(cached.diskPath)
+                    FOUNDATION_TEXT("AssetCook: duplicate '[{}]' nickname '{}' declared in '{}' and '{}'")
+                    , ConvertString(attributeName)
+                    , ConvertString(AStringView((*match)->nickname))
+                    , PathToString<tchar>(*entry.diskPath)
+                    , PathToString<tchar>(cached.diskPath)
                 );
                 return MakeUnexpected(Failure{});
             }
@@ -552,13 +521,7 @@ Expected<Vector<Path, AssetArena>> CollectAttributedScriptPaths(
     return result;
 }
 
-Expected<Path> ResolveAttributedScriptPath(
-    const Span<const Path> roots,
-    const AStringView attributeName,
-    const AStringView nickname,
-    AssetArena& arena,
-    Alloc::ScratchArena& scratchArena
-){
+Expected<Path> ResolveAttributedScriptPath(const Span<const Path> roots, const AStringView attributeName, const AStringView nickname, AssetArena& arena, Alloc::ScratchArena& scratchArena){
     if(attributeName.empty() || !IsValidScriptNickname(nickname))
         return MakeUnexpected(Failure{});
     const auto parsed = Name::FromText(nickname);
@@ -567,11 +530,7 @@ Expected<Path> ResolveAttributedScriptPath(
     return ResolveAttributedScriptPathByName(roots, attributeName, *parsed, arena, scratchArena);
 }
 
-b8 HasAttributedScriptNicknameByName(
-    const Span<const Path> roots,
-    const AStringView attributeName,
-    const Name nickname
-){
+b8 HasAttributedScriptNicknameByName(const Span<const Path> roots, const AStringView attributeName, const Name nickname){
     if(roots.empty() || attributeName.empty() || IsReservedScriptNicknameName(nickname))
         return false;
 
@@ -595,11 +554,7 @@ b8 HasAttributedScriptNicknameByName(
     return false;
 }
 
-b8 HasAttributedScriptNickname(
-    const Span<const Path> roots,
-    const AStringView attributeName,
-    const AStringView nickname
-){
+b8 HasAttributedScriptNickname(const Span<const Path> roots, const AStringView attributeName, const AStringView nickname){
     if(attributeName.empty() || !IsValidScriptNickname(nickname))
         return false;
     const auto parsed = Name::FromText(nickname);
@@ -608,10 +563,7 @@ b8 HasAttributedScriptNickname(
     return HasAttributedScriptNicknameByName(roots, attributeName, *parsed);
 }
 
-b8 ContainsAnyLogicNicknameToken(
-    const Span<const Path> logicRoots,
-    const AStringView rawText
-){
+b8 ContainsAnyLogicNicknameToken(const Span<const Path> logicRoots, const AStringView rawText){
     if(logicRoots.empty() || rawText.empty())
         return false;
 

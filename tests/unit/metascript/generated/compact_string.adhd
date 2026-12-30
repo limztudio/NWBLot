@@ -186,10 +186,7 @@ usize StepSubstrArg(mut i32 argCounter, const usize value){
 }
 
 String ExtractLongStringSubstrOnce(mut i32 recvCounter, mut i32 posCounter, mut i32 countCounter){
-    auto sub = StepAndMakeLongString(recvCounter).substr(
-        StepSubstrArg(posCounter, 10u),
-        StepSubstrArg(countCounter, 72u)
-    );
+    auto sub = StepAndMakeLongString(recvCounter).substr(StepSubstrArg(posCounter, 10u), StepSubstrArg(countCounter, 72u));
     return sub;
 }
 

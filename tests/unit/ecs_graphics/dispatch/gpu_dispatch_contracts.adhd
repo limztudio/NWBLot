@@ -8,36 +8,19 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<GpuTaskId> TryAddKernelTaskForCompilation(
-    const GpuResourceBindings<1> bindings,
-    mut GpuTaskGraph graph,
-    mut GraphicsRuntime graphics,
-    mut GpuKernelPipelineCache pipelineCache
-){
+Expected<GpuTaskId> TryAddKernelTaskForCompilation(const GpuResourceBindings<1> bindings, mut GpuTaskGraph graph, mut GraphicsRuntime graphics, mut GpuKernelPipelineCache pipelineCache){
     pipelineCache.beginFrame();
     GpuTaskDesc desc;
     desc.identity = Name("unit.wave4.kernel");
     GpuGraphComputePass pass(desc, graph, graphics, pipelineCache);
-    return pass.submit(bindings, "default", lambda[](mut GpuKernelCommandContext ctx, const StringView variantName) -> void{
-        ctx.bindKernel(Name("unit.wave4.kernel"), variantName, 0u);
-    });
+    return pass.submit(bindings, "default", lambda[](mut GpuKernelCommandContext ctx, const StringView variantName) -> void{ ctx.bindKernel(Name("unit.wave4.kernel"), variantName, 0u); });
 }
 
-b8 TryCollectBindlessResourceUsesForCompilation(
-    const GpuDescriptorHeap heap,
-    const GpuResourceBindings<2> bindings,
-    mut GpuTaskGraph graph,
-    mut Vector<GpuTaskResourceUse> outUses
-){
+b8 TryCollectBindlessResourceUsesForCompilation(const GpuDescriptorHeap heap, const GpuResourceBindings<2> bindings, mut GpuTaskGraph graph, mut Vector<GpuTaskResourceUse> outUses){
     return graph.collectBindlessResourceUses(outUses, heap, bindings);
 }
 
-Expected<GpuTaskId> TryAddGraphicsTaskForCompilation(
-    const GpuResourceBindings<1> bindings,
-    mut GpuTaskGraph graph,
-    mut GraphicsRuntime graphics,
-    mut GpuGraphicsPipelineCache pipelineCache
-){
+Expected<GpuTaskId> TryAddGraphicsTaskForCompilation(const GpuResourceBindings<1> bindings, mut GpuTaskGraph graph, mut GraphicsRuntime graphics, mut GpuGraphicsPipelineCache pipelineCache){
     pipelineCache.beginFrame();
     GpuTaskDesc desc;
     desc.identity = Name("unit.wave5.graphics");
@@ -56,12 +39,7 @@ Expected<GpuTaskId> TryAddGraphicsTaskForCompilation(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<b8> TryCompileUnifiedGraphImports(
-    mut Device device,
-    mut GpuTaskGraph graph,
-    const GpuGraphResourceDesc desc,
-    const RayTracingAccelStructDesc accelDesc
-){
+Expected<b8> TryCompileUnifiedGraphImports(mut Device device, mut GpuTaskGraph graph, const GpuGraphResourceDesc desc, const RayTracingAccelStructDesc accelDesc){
     GpuOwnedBuffer<GpuRawBuffer> ownedBuf;
     GpuOwnedTexture<GpuTexture2D<f32x4>> ownedTex;
     const auto createdAs = CreateOwnedGpuAccelStruct(device, accelDesc);
@@ -73,18 +51,11 @@ Expected<b8> TryCompileUnifiedGraphImports(
     const auto texBind = ownedTex.importToGraph(graph, desc);
     const auto asBind = ownedAs.importToGraph(graph, desc);
     ownedAs.clearGraphBinding();
-    return bufBind.has_value()
-        && texBind.has_value()
-        && asBind.has_value();
+    return bufBind.has_value() && texBind.has_value() && asBind.has_value();
 }
 
 
-Expected<GpuTaskId> TryAddMeshIndirectAndRayTracingTasksForCompilation(
-    const GpuResourceBindings<1> bindings,
-    mut GpuTaskGraph graph,
-    mut GraphicsRuntime graphics,
-    mut GpuGraphicsPipelineCache gfxCache
-){
+Expected<GpuTaskId> TryAddMeshIndirectAndRayTracingTasksForCompilation(const GpuResourceBindings<1> bindings, mut GpuTaskGraph graph, mut GraphicsRuntime graphics, mut GpuGraphicsPipelineCache gfxCache){
     gfxCache.beginFrame();
 
     GpuTaskDesc gfxDesc;
@@ -100,11 +71,7 @@ Expected<GpuTaskId> TryAddMeshIndirectAndRayTracingTasksForCompilation(
         });
 }
 
-void TryRecordRayTracingContextForCompilation(
-    mut GraphicsRuntime graphics,
-    mut GpuRayTracingPipelineCache rtCache,
-    mut CommandList commandList
-){
+void TryRecordRayTracingContextForCompilation(mut GraphicsRuntime graphics, mut GpuRayTracingPipelineCache rtCache, mut CommandList commandList){
     rtCache.beginFrame();
     GpuRayTracingCommandContext ctx(graphics, rtCache, commandList);
     GpuResourceBindings<1> rtBindings;
@@ -119,14 +86,7 @@ void TryRecordRayTracingContextForCompilation(
 
 
 [gpu_kernel(4)]
-void OwnedCoherentTestKernel(
-    const GpuSpan<u32> roSpan,
-    const GpuBuffer<u32> roBuf,
-    const GpuRawBuffer roRaw,
-    const GpuConstant<u32> cfg,
-    out GpuSpan<u32> outSpan,
-    mut GpuRWRawBuffer rwRaw
-){
+void OwnedCoherentTestKernel(const GpuSpan<u32> roSpan, const GpuBuffer<u32> roBuf, const GpuRawBuffer roRaw, const GpuConstant<u32> cfg, out GpuSpan<u32> outSpan, mut GpuRWRawBuffer rwRaw){
     const u32 idx = GpuIndex();
     if(idx >= roSpan.size() || idx >= outSpan.size())
         return;
@@ -135,12 +95,7 @@ void OwnedCoherentTestKernel(
     rwRaw.storeU32(idx * 4u, val + 1u);
 }
 
-b8 TryCompileOwnedDualResourceUploads(
-    mut Device device,
-    mut GpuKernelCommandContext cmdCtx,
-    const Span<u32> hostData,
-    const Span<u8> hostBytes
-){
+b8 TryCompileOwnedDualResourceUploads(mut Device device, mut GpuKernelCommandContext cmdCtx, const Span<u32> hostData, const Span<u8> hostBytes){
     const GpuSpan<u32> uploadedSpan = cmdCtx.uploadReadOnlySpan<u32>(hostData);
     const GpuBuffer<u32> uploadedBuf = cmdCtx.uploadReadOnlyBuffer<u32>(hostData);
     const GpuRawBuffer uploadedRaw = cmdCtx.uploadReadOnlyRaw(hostBytes);
@@ -170,13 +125,7 @@ b8 TryCompileOwnedDualResourceUploads(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 TryCompileDispatcherPipelineBindings(
-    mut GraphicsRuntime graphics,
-    mut Device device,
-    mut CommandList cmd,
-    const BufferDesc bufDesc,
-    const GpuDescriptorHandle accelHandle
-){
+b8 TryCompileDispatcherPipelineBindings(mut GraphicsRuntime graphics, mut Device device, mut CommandList cmd, const BufferDesc bufDesc, const GpuDescriptorHandle accelHandle){
     GpuKernelPipelineCache kernelCache(graphics);
     kernelCache.setAutoAcquire(lambda[mut graphics](const Name shaderId, const StringView variantName, const b8 includeAccelStruct, const ShaderLoadOptions loadOptions) -> Expected<ComputePipelineHandle>{
         if(graphics.getDevice().getDescriptorHeap().isInitialized())
@@ -218,22 +167,14 @@ b8 TryCompileDispatcherPipelineBindings(
 [shader_define("MODE", "default", "custom")]
 class GraphDispatchTestPipeline{
     [numthreads(8)]
-    public void compute(
-        const GpuSpan<u32> src,
-        const u32 addend,
-        mut GpuSpan<u32> dst
-    ){
+    public void compute(const GpuSpan<u32> src, const u32 addend, mut GpuSpan<u32> dst){
         const u32x3u tid = GpuIndex3();
         dst[tid.x] = src[tid.x] + addend;
     }
 }
 
 
-Expected<GpuTaskId> TryCompileComputePassHooksAndSentinelBindings(
-    mut GpuTaskGraph graph,
-    mut GraphicsRuntime graphics,
-    mut GpuKernelPipelineCache kernelCache
-){
+Expected<GpuTaskId> TryCompileComputePassHooksAndSentinelBindings(mut GpuTaskGraph graph, mut GraphicsRuntime graphics, mut GpuKernelPipelineCache kernelCache){
     Array<GpuTaskResourceUse, 1u> baseUses;
     baseUses[0u].resource.index = 3u;
     baseUses[0u].resource.generation = 1u;
@@ -267,9 +208,7 @@ Expected<GpuTaskId> TryCompileComputePassHooksAndSentinelBindings(
             return GpuGraphPassGuardResult::Fail;
         return GpuGraphPassGuardResult::Proceed;
     });
-    pass.setBeforeLaunch(lambda[](mut GpuKernelCommandContext cmdCtx) -> void{
-        cmdCtx.clearAccelStructHandle();
-    });
+    pass.setBeforeLaunch(lambda[](mut GpuKernelCommandContext cmdCtx) -> void{ cmdCtx.clearAccelStructHandle(); });
     pass.setAfterLaunch(lambda[](mut GpuKernelCommandContext cmdCtx) -> void{
     });
     pass.setAccepted(lambda[](const QueueSubmissionToken token) -> void{
@@ -297,17 +236,7 @@ Expected<GpuTaskId> TryCompileGraphReadbackAndRayTracingPass(
     GpuTaskDesc bufRbTaskDesc;
     bufRbTaskDesc.setIdentity(Name("unit.wave3.buf_rb"));
     GpuReadbackHandle<u32> bufRb;
-    const Expected<GpuTaskId> bufRbTask = bufRb.scheduleGraphReadback(
-        bufRbTaskDesc,
-        bufRes,
-        4u,
-        0u,
-        ResourceQueueSharing::Exclusive,
-        Name("unit.wave3.buf_rb.staging"),
-        GpuTaskLifecycleHooks(),
-        graph,
-        device
-    );
+    const Expected<GpuTaskId> bufRbTask = bufRb.scheduleGraphReadback(bufRbTaskDesc, bufRes, 4u, 0u, ResourceQueueSharing::Exclusive, Name("unit.wave3.buf_rb.staging"), GpuTaskLifecycleHooks(), graph, device);
     if(!bufRbTask.has_value())
         return bufRbTask;
 
@@ -316,14 +245,7 @@ Expected<GpuTaskId> TryCompileGraphReadbackAndRayTracingPass(
     GpuTaskDesc texRbTaskDesc;
     texRbTaskDesc.setIdentity(Name("unit.wave3.tex_rb"));
     GpuTextureReadbackHandle<u32> texRb;
-    const Expected<GpuTaskId> texRbTask = texRb.scheduleGraphReadback(
-        texRbTaskDesc,
-        texRes,
-        texDesc,
-        TextureSlice(),
-        graph,
-        device
-    );
+    const Expected<GpuTaskId> texRbTask = texRb.scheduleGraphReadback(texRbTaskDesc, texRes, texDesc, TextureSlice(), graph, device);
     if(!texRbTask.has_value())
         return texRbTask;
 

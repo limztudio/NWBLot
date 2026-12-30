@@ -86,9 +86,7 @@ void CpuTaskScheduler::runWaitSchedulerLoop(){
                     const u32 epoch = m_joinEpoch.load(MemoryOrder::relaxed);
                     ++m_joinWaiters;
                     m_joinWaitersAtomic.store(m_joinWaiters, MemoryOrder::seq_cst);
-                    ScopeExit unregisterWaiter([this]()noexcept{
-                        m_joinWaitersAtomic.store(--m_joinWaiters, MemoryOrder::release);
-                    });
+                    ScopeExit unregisterWaiter([this]()noexcept{ m_joinWaitersAtomic.store(--m_joinWaiters, MemoryOrder::release); });
                     if(m_activeFastRanges.load(MemoryOrder::seq_cst) == 0u && m_outstanding == 0u)
                         return;
                     lock.unlock();
@@ -142,9 +140,7 @@ void CpuTaskScheduler::runWaitTaskLoop(const TaskHandle handle){
                     awaited->hasHandleWaiter = true;
                     ++m_joinWaiters;
                     m_joinWaitersAtomic.store(m_joinWaiters, MemoryOrder::seq_cst);
-                    ScopeExit unregisterWaiter([this]()noexcept{
-                        m_joinWaitersAtomic.store(--m_joinWaiters, MemoryOrder::release);
-                    });
+                    ScopeExit unregisterWaiter([this]()noexcept{ m_joinWaitersAtomic.store(--m_joinWaiters, MemoryOrder::release); });
                     lock.unlock();
                     waitJoinEpoch(epoch);
                     lock.lock();
@@ -207,9 +203,7 @@ void CpuTaskScheduler::runWaitScopeLoop(CpuTaskScope& scope)noexcept(!Validate){
                     const u32 epoch = m_joinEpoch.load(MemoryOrder::relaxed);
                     ++m_joinWaiters;
                     m_joinWaitersAtomic.store(m_joinWaiters, MemoryOrder::seq_cst);
-                    ScopeExit unregisterWaiter([this]()noexcept{
-                        m_joinWaitersAtomic.store(--m_joinWaiters, MemoryOrder::release);
-                    });
+                    ScopeExit unregisterWaiter([this]()noexcept{ m_joinWaitersAtomic.store(--m_joinWaiters, MemoryOrder::release); });
                     lock.unlock();
                     waitJoinEpoch(epoch);
                     lock.lock();

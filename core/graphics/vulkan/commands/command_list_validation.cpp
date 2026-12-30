@@ -176,7 +176,8 @@ b8 CommandList::validateCommandRecordingScopeSlow(const TStringView operationNam
     if(validRecordingScope && validExactQueue)
         return true;
 
-    NWB_LOGGER_CRITICAL_WARNING(FOUNDATION_TEXT("Vulkan: Cannot record {} on exact physical queue {}:{} (descriptor class {}, exact class {}, recording {})")
+    NWB_LOGGER_CRITICAL_WARNING(
+        FOUNDATION_TEXT("Vulkan: Cannot record {} on exact physical queue {}:{} (descriptor class {}, exact class {}, recording {})")
         , !operationName.empty() ? operationName : __hidden_command_list_validation::s_UnnamedCommandName
         , m_creationDesc.physicalQueue.index
         , m_creationDesc.physicalQueue.deviceGeneration
@@ -209,7 +210,8 @@ b8 CommandList::recordAndValidateCommandCapabilitySlow(const GpuQueueCapability:
     if(supported)
         return true;
 
-    NWB_LOGGER_CRITICAL_WARNING(FOUNDATION_TEXT("Vulkan: Cannot record {} on exact physical queue {}:{} (descriptor class {}, exact class {}, required mask {}, available mask {}, recording {})")
+    NWB_LOGGER_CRITICAL_WARNING(
+        FOUNDATION_TEXT("Vulkan: Cannot record {} on exact physical queue {}:{} (descriptor class {}, exact class {}, required mask {}, available mask {}, recording {})")
         , !operationName.empty() ? operationName : __hidden_command_list_validation::s_UnnamedCommandName
         , m_creationDesc.physicalQueue.index
         , m_creationDesc.physicalQueue.deviceGeneration
@@ -251,7 +253,11 @@ void CommandList::rejectCommandRecording(const TStringView operationName, const 
     if(!publicCommandStateAccessible())
         return;
     if(!m_commandRecordingFailed){
-        NWB_LOGGER_CRITICAL_WARNING(FOUNDATION_TEXT("Vulkan: Rejecting {} command recording: {}"), !operationName.empty() ? operationName : __hidden_command_list_validation::s_UnnamedCommandName, !reason.empty() ? reason : FOUNDATION_TEXT("invalid command semantics"));
+        NWB_LOGGER_CRITICAL_WARNING(
+            FOUNDATION_TEXT("Vulkan: Rejecting {} command recording: {}")
+            , !operationName.empty() ? operationName : __hidden_command_list_validation::s_UnnamedCommandName
+            , !reason.empty() ? reason : FOUNDATION_TEXT("invalid command semantics")
+        );
     }
     invalidateCommandRecording();
 }

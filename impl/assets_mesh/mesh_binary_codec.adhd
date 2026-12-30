@@ -134,21 +134,7 @@ class MeshBinaryCodec{
 
         outBinary.clear();
         outBinary.reserve(reserveBytes);
-        return this.appendStreams(
-            positions,
-            normals,
-            tangents,
-            uv0,
-            colors,
-            meshlets,
-            meshletBounds,
-            meshletPositionRefDeltas,
-            meshletAttributeRefDeltas,
-            meshletLocalVertexRefs,
-            meshletPrimitiveIndices,
-            solidTriangleWords,
-            outBinary
-        );
+        return this.appendStreams(positions, normals, tangents, uv0, colors, meshlets, meshletBounds, meshletPositionRefDeltas, meshletAttributeRefDeltas, meshletLocalVertexRefs, meshletPrimitiveIndices, solidTriangleWords, outBinary);
     }
 }
 

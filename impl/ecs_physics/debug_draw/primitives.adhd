@@ -49,13 +49,7 @@ interface IPhysicsDebugLineSink{
     b8 emit(const VectorSingle p0, const VectorSingle p1, const VectorSingle color);
 }
 
-b8 EmitPhysicsDebugWorldSegmentBudgeted<TSink : IPhysicsDebugLineSink>(
-    const VectorSingle p0,
-    const VectorSingle p1,
-    const VectorSingle color,
-    mut TSink sink,
-    mut PhysicsDebugPhaseBudget budget
-){
+b8 EmitPhysicsDebugWorldSegmentBudgeted<TSink : IPhysicsDebugLineSink>(const VectorSingle p0, const VectorSingle p1, const VectorSingle color, mut TSink sink, mut PhysicsDebugPhaseBudget budget){
     if(budget.limitReached() || sink.full()){
         budget.noteOverflow();
         return false;
@@ -69,13 +63,7 @@ b8 EmitPhysicsDebugWorldSegmentBudgeted<TSink : IPhysicsDebugLineSink>(
     return true;
 }
 
-void EmitPhysicsDebugWorldLoop<TSink : IPhysicsDebugLineSink>(
-    const Span<f32x4> points,
-    const b8 closed,
-    const VectorSingle color,
-    mut TSink sink,
-    mut PhysicsDebugPhaseBudget budget
-){
+void EmitPhysicsDebugWorldLoop<TSink : IPhysicsDebugLineSink>(const Span<f32x4> points, const b8 closed, const VectorSingle color, mut TSink sink, mut PhysicsDebugPhaseBudget budget){
     if(points.size() < 2u)
         return;
     for(usize i = 0u; i + 1u < points.size(); ++i){
@@ -86,13 +74,7 @@ void EmitPhysicsDebugWorldLoop<TSink : IPhysicsDebugLineSink>(
         EmitPhysicsDebugWorldSegmentBudgeted(VectorSingle(points[points.size() - 1u]), VectorSingle(points[0u]), color, sink, budget);
 }
 
-void EmitPhysicsDebugWorldIndexedEdges<TSink : IPhysicsDebugLineSink>(
-    const Span<f32x4> points,
-    const Span<u32> edgePairs,
-    const VectorSingle color,
-    mut TSink sink,
-    mut PhysicsDebugPhaseBudget budget
-){
+void EmitPhysicsDebugWorldIndexedEdges<TSink : IPhysicsDebugLineSink>(const Span<f32x4> points, const Span<u32> edgePairs, const VectorSingle color, mut TSink sink, mut PhysicsDebugPhaseBudget budget){
     for(usize ei = 0u; ei + 1u < edgePairs.size(); ei += 2u){
         const u32 i0 = edgePairs[ei];
         const u32 i1 = edgePairs[ei + 1u];
@@ -113,13 +95,7 @@ class PhysicsGpuDebugLineSink : IPhysicsDebugLineSink{
     private f32x4 m_viewProjRow3;
     private u32 m_emittedLines = 0u;
 
-    public PhysicsGpuDebugLineSink(
-        mut GpuDebugLineCollector collector,
-        const u32 maxLines,
-        const b8 depthTest,
-        const f32 lineThickness,
-        const MatrixSingle viewProj
-    ){
+    public PhysicsGpuDebugLineSink(mut GpuDebugLineCollector collector, const u32 maxLines, const b8 depthTest, const f32 lineThickness, const MatrixSingle viewProj){
         this.m_collector = collector;
         this.m_maxLines = maxLines;
         this.m_depthTest = depthTest;
@@ -216,13 +192,7 @@ b8 CheckPhysicsDebugPhaseOverflow<TSink : IPhysicsDebugLineSink>(const TSink sin
     return true;
 }
 
-void AppendPhysicsDebugLine<TSink : IPhysicsDebugLineSink>(
-    const VectorSingle p0,
-    const VectorSingle p1,
-    const VectorSingle color,
-    mut TSink sink,
-    mut PhysicsDebugPhaseBudget budget
-){
+void AppendPhysicsDebugLine<TSink : IPhysicsDebugLineSink>(const VectorSingle p0, const VectorSingle p1, const VectorSingle color, mut TSink sink, mut PhysicsDebugPhaseBudget budget){
     EmitPhysicsDebugWorldSegmentBudgeted(p0, p1, color, sink, budget);
 }
 
@@ -265,38 +235,15 @@ void AppendPhysicsDebugArrowWithBarbs<TSink : IPhysicsDebugLineSink>(
     }
 }
 
-void AppendPhysicsDebugArrow<TSink : IPhysicsDebugLineSink>(
-    const VectorSingle start,
-    const VectorSingle end,
-    const f32 headLen,
-    const f32 headHalfWidth,
-    const VectorSingle color,
-    mut TSink sink,
-    mut PhysicsDebugPhaseBudget budget
-){
+void AppendPhysicsDebugArrow<TSink : IPhysicsDebugLineSink>(const VectorSingle start, const VectorSingle end, const f32 headLen, const f32 headHalfWidth, const VectorSingle color, mut TSink sink, mut PhysicsDebugPhaseBudget budget){
     AppendPhysicsDebugArrowWithBarbs(start, end, headLen, headHalfWidth, true, color, sink, budget);
 }
 
-void AppendPhysicsDebugCompactArrow<TSink : IPhysicsDebugLineSink>(
-    const VectorSingle start,
-    const VectorSingle end,
-    const f32 headLen,
-    const f32 headHalfWidth,
-    const VectorSingle color,
-    mut TSink sink,
-    mut PhysicsDebugPhaseBudget budget
-){
+void AppendPhysicsDebugCompactArrow<TSink : IPhysicsDebugLineSink>(const VectorSingle start, const VectorSingle end, const f32 headLen, const f32 headHalfWidth, const VectorSingle color, mut TSink sink, mut PhysicsDebugPhaseBudget budget){
     AppendPhysicsDebugArrowWithBarbs(start, end, headLen, headHalfWidth, false, color, sink, budget);
 }
 
-void AppendPhysicsDebugCircleAxes<TSink : IPhysicsDebugLineSink>(
-    const VectorSingle center,
-    const VectorSingle uR,
-    const VectorSingle vR,
-    const VectorSingle color,
-    mut TSink sink,
-    mut PhysicsDebugPhaseBudget budget
-){
+void AppendPhysicsDebugCircleAxes<TSink : IPhysicsDebugLineSink>(const VectorSingle center, const VectorSingle uR, const VectorSingle vR, const VectorSingle color, mut TSink sink, mut PhysicsDebugPhaseBudget budget){
     if(CheckPhysicsDebugPhaseOverflow(sink, budget))
         return;
     const f32 c30 = 0.86602540378f;
@@ -323,37 +270,36 @@ void AppendPhysicsDebugCircleAxes<TSink : IPhysicsDebugLineSink>(
     const VectorSingle p10 = center - d4;
     const VectorSingle p11 = center - d5;
 
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(p0, p1, color, sink, budget)) return;
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(p1, p2, color, sink, budget)) return;
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(p2, p3, color, sink, budget)) return;
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(p3, p4, color, sink, budget)) return;
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(p4, p5, color, sink, budget)) return;
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(p5, p6, color, sink, budget)) return;
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(p6, p7, color, sink, budget)) return;
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(p7, p8, color, sink, budget)) return;
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(p8, p9, color, sink, budget)) return;
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(p9, p10, color, sink, budget)) return;
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(p10, p11, color, sink, budget)) return;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(p0, p1, color, sink, budget))
+        return;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(p1, p2, color, sink, budget))
+        return;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(p2, p3, color, sink, budget))
+        return;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(p3, p4, color, sink, budget))
+        return;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(p4, p5, color, sink, budget))
+        return;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(p5, p6, color, sink, budget))
+        return;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(p6, p7, color, sink, budget))
+        return;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(p7, p8, color, sink, budget))
+        return;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(p8, p9, color, sink, budget))
+        return;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(p9, p10, color, sink, budget))
+        return;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(p10, p11, color, sink, budget))
+        return;
     EmitPhysicsDebugWorldSegmentBudgeted(p11, p0, color, sink, budget);
 }
 
-void AppendPhysicsDebugCircle<TSink : IPhysicsDebugLineSink>(
-    const VectorSingle center,
-    const VectorSingle axisU,
-    const VectorSingle axisV,
-    const f32 radius,
-    const VectorSingle color,
-    mut TSink sink,
-    mut PhysicsDebugPhaseBudget budget
-){
+void AppendPhysicsDebugCircle<TSink : IPhysicsDebugLineSink>(const VectorSingle center, const VectorSingle axisU, const VectorSingle axisV, const f32 radius, const VectorSingle color, mut TSink sink, mut PhysicsDebugPhaseBudget budget){
     AppendPhysicsDebugCircleAxes(center, axisU * radius, axisV * radius, color, sink, budget);
 }
 
-void ComputePhysicsDebugBasisFromUnitAxis(
-    const VectorSingle axis,
-    mut VectorSingle outU,
-    mut VectorSingle outV
-){
+void ComputePhysicsDebugBasisFromUnitAxis(const VectorSingle axis, mut VectorSingle outU, mut VectorSingle outV){
     VectorSingle refAxis(1.0f, 0.0f, 0.0f, 0.0f);
     if(Abs(Dot(axis.xyz, refAxis.xyz)) > 0.9f)
         refAxis = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
@@ -361,25 +307,12 @@ void ComputePhysicsDebugBasisFromUnitAxis(
     outV = VectorSingle(Cross(axis, outU), 0.0f);
 }
 
-void ComputePhysicsDebugBasis(
-    const VectorSingle rawAxis,
-    mut VectorSingle outU,
-    mut VectorSingle outV
-){
+void ComputePhysicsDebugBasis(const VectorSingle rawAxis, mut VectorSingle outU, mut VectorSingle outV){
     const VectorSingle axis = SafeNormalizeVec3(rawAxis, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
     ComputePhysicsDebugBasisFromUnitAxis(axis, outU, outV);
 }
 
-void BuildPhysicsDebugArcPoints8(
-    const VectorSingle center,
-    const VectorSingle uR,
-    const VectorSingle vR,
-    const f32 startSin,
-    const f32 startCos,
-    const f32 stepSin,
-    const f32 stepCos,
-    mut Array<f32x4, 9u> outPts
-){
+void BuildPhysicsDebugArcPoints8(const VectorSingle center, const VectorSingle uR, const VectorSingle vR, const f32 startSin, const f32 startCos, const f32 stepSin, const f32 stepCos, mut Array<f32x4, 9u> outPts){
     f32 s = startSin;
     f32 c = startCos;
     outPts[0u] = f32x4(center + uR * c + vR * s, 0.0f);
@@ -472,16 +405,7 @@ void AppendPhysicsDebugArcAxesWithEndpoints<TSink : IPhysicsDebugLineSink>(
     EmitPhysicsDebugWorldLoop(Span<f32x4>(pts.data(), 9u), false, color, sink, budget);
 }
 
-void AppendPhysicsDebugArcAxes<TSink : IPhysicsDebugLineSink>(
-    const VectorSingle center,
-    const VectorSingle uR,
-    const VectorSingle vR,
-    const f32 startAngle,
-    const f32 endAngle,
-    const VectorSingle color,
-    mut TSink sink,
-    mut PhysicsDebugPhaseBudget budget
-){
+void AppendPhysicsDebugArcAxes<TSink : IPhysicsDebugLineSink>(const VectorSingle center, const VectorSingle uR, const VectorSingle vR, const f32 startAngle, const f32 endAngle, const VectorSingle color, mut TSink sink, mut PhysicsDebugPhaseBudget budget){
     VectorSingle startPt(0.0f);
     VectorSingle endPt(0.0f);
     AppendPhysicsDebugArcAxesWithEndpoints(center, uR, vR, startAngle, endAngle, color, sink, budget, startPt, endPt);
@@ -517,28 +441,14 @@ void AppendPhysicsDebugArc<TSink : IPhysicsDebugLineSink>(
     AppendPhysicsDebugArcAxes(center, axisU * radius, axisV * radius, startAngle, endAngle, color, sink, budget);
 }
 
-void ExtractScaledBasisAxes(
-    const VectorSingle q,
-    const VectorSingle scale,
-    mut VectorSingle outEx,
-    mut VectorSingle outEy,
-    mut VectorSingle outEz
-){
+void ExtractScaledBasisAxes(const VectorSingle q, const VectorSingle scale, mut VectorSingle outEx, mut VectorSingle outEy, mut VectorSingle outEz){
     const MatrixSingle m = MatrixRotationQuaternion(q);
     outEx = VectorSingle(m[0u].x, m[1u].x, m[2u].x, 0.0f) * scale.x;
     outEy = VectorSingle(m[0u].y, m[1u].y, m[2u].y, 0.0f) * scale.y;
     outEz = VectorSingle(m[0u].z, m[1u].z, m[2u].z, 0.0f) * scale.z;
 }
 
-void AppendPhysicsDebugOrientedBoxEdges<TSink : IPhysicsDebugLineSink>(
-    const VectorSingle center,
-    const VectorSingle ex,
-    const VectorSingle ey,
-    const VectorSingle ez,
-    const VectorSingle color,
-    mut TSink sink,
-    mut PhysicsDebugPhaseBudget budget
-){
+void AppendPhysicsDebugOrientedBoxEdges<TSink : IPhysicsDebugLineSink>(const VectorSingle center, const VectorSingle ex, const VectorSingle ey, const VectorSingle ez, const VectorSingle color, mut TSink sink, mut PhysicsDebugPhaseBudget budget){
     if(CheckPhysicsDebugPhaseOverflow(sink, budget))
         return;
     const VectorSingle c0 = center - ex - ey - ez;
@@ -549,59 +459,42 @@ void AppendPhysicsDebugOrientedBoxEdges<TSink : IPhysicsDebugLineSink>(
     const VectorSingle c5 = center + ex - ey + ez;
     const VectorSingle c6 = center - ex + ey + ez;
     const VectorSingle c7 = center + ex + ey + ez;
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(c0, c1, color, sink, budget)) return;
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(c2, c3, color, sink, budget)) return;
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(c4, c5, color, sink, budget)) return;
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(c6, c7, color, sink, budget)) return;
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(c0, c2, color, sink, budget)) return;
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(c1, c3, color, sink, budget)) return;
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(c4, c6, color, sink, budget)) return;
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(c5, c7, color, sink, budget)) return;
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(c0, c4, color, sink, budget)) return;
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(c1, c5, color, sink, budget)) return;
-    if(!EmitPhysicsDebugWorldSegmentBudgeted(c2, c6, color, sink, budget)) return;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(c0, c1, color, sink, budget))
+        return;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(c2, c3, color, sink, budget))
+        return;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(c4, c5, color, sink, budget))
+        return;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(c6, c7, color, sink, budget))
+        return;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(c0, c2, color, sink, budget))
+        return;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(c1, c3, color, sink, budget))
+        return;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(c4, c6, color, sink, budget))
+        return;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(c5, c7, color, sink, budget))
+        return;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(c0, c4, color, sink, budget))
+        return;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(c1, c5, color, sink, budget))
+        return;
+    if(!EmitPhysicsDebugWorldSegmentBudgeted(c2, c6, color, sink, budget))
+        return;
     EmitPhysicsDebugWorldSegmentBudgeted(c3, c7, color, sink, budget);
 }
 
-void AppendPhysicsDebugSphereWireframeAxes<TSink : IPhysicsDebugLineSink>(
-    const VectorSingle center,
-    const VectorSingle rx,
-    const VectorSingle ry,
-    const VectorSingle rz,
-    const VectorSingle color,
-    mut TSink sink,
-    mut PhysicsDebugPhaseBudget budget
-){
+void AppendPhysicsDebugSphereWireframeAxes<TSink : IPhysicsDebugLineSink>(const VectorSingle center, const VectorSingle rx, const VectorSingle ry, const VectorSingle rz, const VectorSingle color, mut TSink sink, mut PhysicsDebugPhaseBudget budget){
     AppendPhysicsDebugCircleAxes(center, rx, ry, color, sink, budget);
     AppendPhysicsDebugCircleAxes(center, ry, rz, color, sink, budget);
     AppendPhysicsDebugCircleAxes(center, rx, rz, color, sink, budget);
 }
 
-void AppendPhysicsDebugAxisAlignedSphereWireframe<TSink : IPhysicsDebugLineSink>(
-    const VectorSingle center,
-    const f32 radius,
-    const VectorSingle color,
-    mut TSink sink,
-    mut PhysicsDebugPhaseBudget budget
-){
-    AppendPhysicsDebugSphereWireframeAxes(
-        center,
-        VectorSingle(radius, 0.0f, 0.0f, 0.0f),
-        VectorSingle(0.0f, radius, 0.0f, 0.0f),
-        VectorSingle(0.0f, 0.0f, radius, 0.0f),
-        color,
-        sink,
-        budget
-    );
+void AppendPhysicsDebugAxisAlignedSphereWireframe<TSink : IPhysicsDebugLineSink>(const VectorSingle center, const f32 radius, const VectorSingle color, mut TSink sink, mut PhysicsDebugPhaseBudget budget){
+    AppendPhysicsDebugSphereWireframeAxes(center, VectorSingle(radius, 0.0f, 0.0f, 0.0f), VectorSingle(0.0f, radius, 0.0f, 0.0f), VectorSingle(0.0f, 0.0f, radius, 0.0f), color, sink, budget);
 }
 
-void AppendPhysicsDebugCrossMarker<TSink : IPhysicsDebugLineSink>(
-    const VectorSingle center,
-    const f32 halfExtent,
-    const VectorSingle color,
-    mut TSink sink,
-    mut PhysicsDebugPhaseBudget budget
-){
+void AppendPhysicsDebugCrossMarker<TSink : IPhysicsDebugLineSink>(const VectorSingle center, const f32 halfExtent, const VectorSingle color, mut TSink sink, mut PhysicsDebugPhaseBudget budget){
     const VectorSingle dx(halfExtent, 0.0f, 0.0f, 0.0f);
     const VectorSingle dy(0.0f, halfExtent, 0.0f, 0.0f);
     const VectorSingle dz(0.0f, 0.0f, halfExtent, 0.0f);
@@ -610,15 +503,7 @@ void AppendPhysicsDebugCrossMarker<TSink : IPhysicsDebugLineSink>(
     AppendPhysicsDebugLine(center - dz, center + dz, color, sink, budget);
 }
 
-void AppendPhysicsDebugCylinderWireframe<TSink : IPhysicsDebugLineSink>(
-    const VectorSingle capA,
-    const VectorSingle capB,
-    const VectorSingle radialU,
-    const VectorSingle radialV,
-    const VectorSingle color,
-    mut TSink sink,
-    mut PhysicsDebugPhaseBudget budget
-){
+void AppendPhysicsDebugCylinderWireframe<TSink : IPhysicsDebugLineSink>(const VectorSingle capA, const VectorSingle capB, const VectorSingle radialU, const VectorSingle radialV, const VectorSingle color, mut TSink sink, mut PhysicsDebugPhaseBudget budget){
     AppendPhysicsDebugCircleAxes(capA, radialU, radialV, color, sink, budget);
     AppendPhysicsDebugCircleAxes(capB, radialU, radialV, color, sink, budget);
     AppendPhysicsDebugLine(capA + radialU, capB + radialU, color, sink, budget);
@@ -641,8 +526,10 @@ void AppendPhysicsDebugSwingCone<TSink : IPhysicsDebugLineSink>(
 ){
     f32 sy = swingY;
     f32 sz = swingZ;
-    if(sy <= 0.0f) sy = sz;
-    if(sz <= 0.0f) sz = sy;
+    if(sy <= 0.0f)
+        sy = sz;
+    if(sz <= 0.0f)
+        sz = sy;
     if(sy <= 0.0f && sz <= 0.0f)
         return;
     const VectorSingle clampedSwing = Clamp(VectorSingle(sy, sz, 0.0f, 0.0f), VectorSingle(0.0f), VectorSingle(s_Pi * 0.95f));
@@ -660,26 +547,12 @@ void AppendPhysicsDebugSwingCone<TSink : IPhysicsDebugLineSink>(
     AppendPhysicsDebugLine(anchorA, coneCenter - radialV, color, sink, budget);
 }
 
-void AppendPhysicsDebugAabbEdges<TSink : IPhysicsDebugLineSink>(
-    const VectorSingle lo,
-    const VectorSingle hi,
-    const VectorSingle color,
-    mut TSink sink,
-    mut PhysicsDebugPhaseBudget budget
-){
+void AppendPhysicsDebugAabbEdges<TSink : IPhysicsDebugLineSink>(const VectorSingle lo, const VectorSingle hi, const VectorSingle color, mut TSink sink, mut PhysicsDebugPhaseBudget budget){
     if(IsPhysicsDebugPhaseFull(sink, budget))
         return;
     const VectorSingle center = (lo + hi) * 0.5f;
     const VectorSingle half = (hi - lo) * 0.5f;
-    AppendPhysicsDebugOrientedBoxEdges(
-        center,
-        VectorSingle(half.x, 0.0f, 0.0f, 0.0f),
-        VectorSingle(0.0f, half.y, 0.0f, 0.0f),
-        VectorSingle(0.0f, 0.0f, half.z, 0.0f),
-        color,
-        sink,
-        budget
-    );
+    AppendPhysicsDebugOrientedBoxEdges(center, VectorSingle(half.x, 0.0f, 0.0f, 0.0f), VectorSingle(0.0f, half.y, 0.0f, 0.0f), VectorSingle(0.0f, 0.0f, half.z, 0.0f), color, sink, budget);
 }
 
 VectorSingle TransformDebugPoint(const VectorSingle xfPos, const VectorSingle xfRot, const VectorSingle localPoint){
@@ -688,13 +561,7 @@ VectorSingle TransformDebugPoint(const VectorSingle xfPos, const VectorSingle xf
     return TransformPointValues(xfPos, xfRot, localPoint);
 }
 
-void ComputeDebugTransformedVerticesAabb(
-    const Span<f32x4> localVerts,
-    const VectorSingle xPos,
-    const VectorSingle xRot,
-    mut VectorSingle outBMin,
-    mut VectorSingle outBMax
-){
+void ComputeDebugTransformedVerticesAabb(const Span<f32x4> localVerts, const VectorSingle xPos, const VectorSingle xRot, mut VectorSingle outBMin, mut VectorSingle outBMax){
     outBMin = TransformPointValues(xPos, xRot, VectorSingle(localVerts[0u], 0.0f));
     outBMax = outBMin;
     for(usize vi = 1u; vi < localVerts.size(); ++vi){

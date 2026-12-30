@@ -32,47 +32,16 @@ VectorSingle NwbPhysicsSubsysResolveFieldRefCenter(const GpuPhysicsForceField f,
 
 b8 NwbPhysicsSubsysForceFieldContains(const GpuPhysicsForceField f, const u32 fieldShape, const VectorSingle pos){
     const VectorSingle boundsMaxSuction = f.boundsMaxSuction;
-    return NwbPhysicsForceFieldContainsValues(
-        true,
-        fieldShape,
-        pos,
-        VectorSingle(f.boundsMin, 0.0f),
-        VectorSingle(boundsMaxSuction.xyz, 0.0f),
-        VectorSingle(f.shapeCenterOrCapA),
-        VectorSingle(f.shapeRotOrCapB),
-        VectorSingle(f.shapeHalfExtents, 0.0f)
-    );
+    return NwbPhysicsForceFieldContainsValues(true, fieldShape, pos, VectorSingle(f.boundsMin, 0.0f), VectorSingle(boundsMaxSuction.xyz, 0.0f), VectorSingle(f.shapeCenterOrCapA), VectorSingle(f.shapeRotOrCapB), VectorSingle(f.shapeHalfExtents, 0.0f));
 }
 
-f32 NwbPhysicsSubsysZoneFieldFalloff(
-    const GpuPhysicsForceField f,
-    const u32 fieldShape,
-    const u32 falloffMode,
-    const VectorSingle pos,
-    mut b8 outOutside
-){
+f32 NwbPhysicsSubsysZoneFieldFalloff(const GpuPhysicsForceField f, const u32 fieldShape, const u32 falloffMode, const VectorSingle pos, mut b8 outOutside){
     const VectorSingle refPt = NwbPhysicsSubsysResolveFieldRefCenter(f, fieldShape);
     const VectorSingle minDistFalloffTurb = f.minDistFalloffTurb;
-    return NwbPhysicsZoneFieldFalloffValues(
-        falloffMode,
-        minDistFalloffTurb.x,
-        minDistFalloffTurb.y,
-        f.axisRadius.w,
-        refPt,
-        pos,
-        outOutside
-    );
+    return NwbPhysicsZoneFieldFalloffValues(falloffMode, minDistFalloffTurb.x, minDistFalloffTurb.y, f.axisRadius.w, refPt, pos, outOutside);
 }
 
-b8 NwbPhysicsSubsysSampleVectorField(
-    const GpuPhysicsForceField f,
-    const u32 fieldShape,
-    const GpuBuffer<f32x4> vecGrids,
-    const VectorSingle pos,
-    const b8 computeCurl,
-    mut VectorSingle outVel,
-    mut VectorSingle outCurl
-){
+b8 NwbPhysicsSubsysSampleVectorField(const GpuPhysicsForceField f, const u32 fieldShape, const GpuBuffer<f32x4> vecGrids, const VectorSingle pos, const b8 computeCurl, mut VectorSingle outVel, mut VectorSingle outCurl){
     outVel = VectorSingle(0.0f);
     outCurl = VectorSingle(0.0f);
     if(!vecGrids.valid())
@@ -139,31 +108,7 @@ b8 NwbPhysicsSubsysSampleVectorField(
     const VectorSingle c101 = VectorSingle(VectorSingle(vecGrids[gridOff + z1 * sliceStride + y0 * rowStride + x1]).xyz, 0.0f);
     const VectorSingle c011 = VectorSingle(VectorSingle(vecGrids[gridOff + z1 * sliceStride + y1 * rowStride + x0]).xyz, 0.0f);
     const VectorSingle c111 = VectorSingle(VectorSingle(vecGrids[gridOff + z1 * sliceStride + y1 * rowStride + x1]).xyz, 0.0f);
-    NwbPhysicsEvalVectorFieldTrilinearAndCurl(
-        c000,
-        c100,
-        c010,
-        c110,
-        c001,
-        c101,
-        c011,
-        c111,
-        tx,
-        ty,
-        tz,
-        localPos,
-        gridMin,
-        gridMax,
-        span,
-        nx,
-        ny,
-        nz,
-        isObb,
-        obbQ,
-        computeCurl,
-        outVel,
-        outCurl
-    );
+    NwbPhysicsEvalVectorFieldTrilinearAndCurl(c000, c100, c010, c110, c001, c101, c011, c111, tx, ty, tz, localPos, gridMin, gridMax, span, nx, ny, nz, isObb, obbQ, computeCurl, outVel, outCurl);
     return true;
 }
 
@@ -275,14 +220,7 @@ VectorSingle NwbPhysicsSubsysEvalForceField(
     return outForce;
 }
 
-f32 NwbPhysicsSubsysFluidWaveOffset(
-    const GpuPhysicsFluidVolume fl,
-    const VectorSingle pos,
-    const VectorSingle t1,
-    const VectorSingle t2,
-    const f32 timeSec,
-    mut VectorSingle outSlope
-){
+f32 NwbPhysicsSubsysFluidWaveOffset(const GpuPhysicsFluidVolume fl, const VectorSingle pos, const VectorSingle t1, const VectorSingle t2, const f32 timeSec, mut VectorSingle outSlope){
     const VectorSingle dragLiftWaveAmpFreq = fl.dragLiftWaveAmpFreq;
     return NwbPhysicsFluidWaveOffsetValues(dragLiftWaveAmpFreq.z, dragLiftWaveAmpFreq.w, fl.waveSpeed, 0.0f, 0.0f, pos, t1, t2, timeSec, outSlope);
 }
@@ -452,12 +390,7 @@ void NwbPhysicsSubsysComputeFluidDragLiftForce(
     );
 }
 
-b8 NwbPhysicsSubsysFluidCoarseMayOverlap(
-    const GpuPhysicsFluidVolume fl,
-    const VectorSingle center,
-    const VectorSingle surfN,
-    const f32 boundRadius
-){
+b8 NwbPhysicsSubsysFluidCoarseMayOverlap(const GpuPhysicsFluidVolume fl, const VectorSingle center, const VectorSingle surfN, const f32 boundRadius){
     const VectorSingle surfaceNormalOffset = fl.surfaceNormalOffset;
     const VectorSingle boundsMaxDensity = fl.boundsMaxDensity;
     const VectorSingle dragLiftWaveAmpFreq = fl.dragLiftWaveAmpFreq;
@@ -510,21 +443,7 @@ void NwbPhysicsSubsysCommitResidentForceTorque(
             bodyStates[tid] = st;
             const VectorSingle simInvI1 = sim.invInertiaWorld1;
             sim.invInertiaWorld1 = VectorSingle(simInvI1.xyz, 0.0f);
-            NwbPhysicsEmitEvent(
-                prepCounters,
-                events,
-                maxEvents,
-                s_GpuEventBodyWake,
-                tid,
-                0u,
-                0u,
-                VectorSingle(0.0f),
-                VectorSingle(0.0f, 1.0f, 0.0f, 0.0f),
-                tid,
-                0u,
-                0.0f,
-                0u
-            );
+            NwbPhysicsEmitEvent(prepCounters, events, maxEvents, s_GpuEventBodyWake, tid, 0u, 0u, VectorSingle(0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), tid, 0u, 0.0f, 0u);
         }
         bodySims[tid] = sim;
     }

@@ -33,6 +33,10 @@ inline constexpr Array<AStringView, 8u> s_ReservedScriptNicknames = {{
     "subsystem",
 }};
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [[nodiscard]] constexpr b8 IsReservedScriptNickname(const AStringView nickname)noexcept{
     for(const AStringView reserved : s_ReservedScriptNicknames){
         if(nickname == reserved)

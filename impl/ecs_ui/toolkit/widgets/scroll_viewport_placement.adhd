@@ -22,11 +22,17 @@ Expected<ScrollViewportPlacement> CalculateScrollViewportPlacementCoreF64(
     const ScrollbarPolicy verticalPolicy
 ){
     if(
-        !IsValidUiRect(bounds) || !IsValidUiRect(clip) || !IsValidUiPadding(padding)
+        !IsValidUiRect(bounds)
+        || !IsValidUiRect(clip)
+        || !IsValidUiPadding(padding)
         || !IsFinite(VectorDouble(contentWidth, contentHeight, previousScrollX, previousScrollY))
-        || contentWidth < 0.0 || contentHeight < 0.0 || previousScrollX < 0.0 || previousScrollY < 0.0
+        || contentWidth < 0.0
+        || contentHeight < 0.0
+        || previousScrollX < 0.0
+        || previousScrollY < 0.0
         || !IsFinite(VectorSingle(thickness, minThumb, 0.0f, 0.0f))
-        || thickness < 0.0f || minThumb < 0.0f
+        || thickness < 0.0f
+        || minThumb < 0.0f
         || horizontalPolicy > ScrollbarPolicy::Never
         || verticalPolicy > ScrollbarPolicy::Never
     )
@@ -41,19 +47,7 @@ Expected<ScrollViewportPlacement> CalculateScrollViewportPlacementCoreF64(
     b8 vertical = false;
     f64 barWidth = 0.0;
     f64 barHeight = 0.0;
-    ReserveScrollViewportAxes(
-        availableWidth,
-        availableHeight,
-        contentWidth,
-        contentHeight,
-        cast<f64>(thickness),
-        horizontalPolicy,
-        verticalPolicy,
-        horizontal,
-        vertical,
-        barWidth,
-        barHeight
-    );
+    ReserveScrollViewportAxes(availableWidth, availableHeight, contentWidth, contentHeight, cast<f64>(thickness), horizontalPolicy, verticalPolicy, horizontal, vertical, barWidth, barHeight);
     ScrollViewportPlacement candidate;
     const f64 paddedX = cast<f64>(padded.x);
     const f64 paddedY = cast<f64>(padded.y);
@@ -130,19 +124,7 @@ Expected<ScrollViewportPlacement> CalculateScrollViewportPlacementCore(
 ){
     if(!IsValidUiExtent(previousScroll))
         return MakeUnexpected(Failure());
-    return CalculateScrollViewportPlacementCoreF64(
-        bounds,
-        clip,
-        padding,
-        contentWidth,
-        contentHeight,
-        cast<f64>(previousScroll.x),
-        cast<f64>(previousScroll.y),
-        thickness,
-        minThumb,
-        horizontalPolicy,
-        verticalPolicy
-    );
+    return CalculateScrollViewportPlacementCoreF64(bounds, clip, padding, contentWidth, contentHeight, cast<f64>(previousScroll.x), cast<f64>(previousScroll.y), thickness, minThumb, horizontalPolicy, verticalPolicy);
 }
 
 Expected<ScrollViewportPlacement> CalculateScrollViewportPlacementWithPolicies(
@@ -158,44 +140,22 @@ Expected<ScrollViewportPlacement> CalculateScrollViewportPlacementWithPolicies(
 ){
     if(!IsValidUiExtent(contentMeasure))
         return MakeUnexpected(Failure());
-    return CalculateScrollViewportPlacementCore(
-        bounds,
-        clip,
-        padding,
-        cast<f64>(contentMeasure.x),
-        cast<f64>(contentMeasure.y),
-        previousScroll,
-        thickness,
-        minThumb,
-        horizontalPolicy,
-        verticalPolicy
-    );
+    return CalculateScrollViewportPlacementCore(bounds, clip, padding, cast<f64>(contentMeasure.x), cast<f64>(contentMeasure.y), previousScroll, thickness, minThumb, horizontalPolicy, verticalPolicy);
 }
 
 Expected<ScrollViewportPlacement> CalculateScrollViewportPlacement(const Rect bounds, const Rect clip, const Insets padding, const Point contentMeasure, const f32 caretWidth, const Point previousScroll, const f32 thickness, const f32 minThumb){
-    if(
-        !IsValidUiExtent(contentMeasure)
-        || !IsFinite(VectorSingle(caretWidth)) || caretWidth <= 0.0f
-    )
+    if(!IsValidUiExtent(contentMeasure) || !IsFinite(VectorSingle(caretWidth)) || caretWidth <= 0.0f)
         return MakeUnexpected(Failure());
     const VectorDouble contentExtent = VectorDouble(cast<f64>(contentMeasure.x), cast<f64>(contentMeasure.y), 0.0, 0.0) + VectorDouble(cast<f64>(caretWidth), 0.0, 0.0, 0.0);
-    return CalculateScrollViewportPlacementCore(
-        bounds,
-        clip,
-        padding,
-        contentExtent.x,
-        contentExtent.y,
-        previousScroll,
-        thickness,
-        minThumb,
-        ScrollbarPolicy::Auto,
-        ScrollbarPolicy::Auto
-    );
+    return CalculateScrollViewportPlacementCore(bounds, clip, padding, contentExtent.x, contentExtent.y, previousScroll, thickness, minThumb, ScrollbarPolicy::Auto, ScrollbarPolicy::Auto);
 }
 
 b8 TryUpdateScrollViewportOffsets(const Point scroll, mut ScrollViewportPlacement placement){
     if(
-        !IsValidUiExtent(scroll) || !IsValidUiRect(placement.viewport) || !IsValidUiRect(placement.contentClip) || !IsValidUiRect(placement.corner)
+        !IsValidUiExtent(scroll)
+        || !IsValidUiRect(placement.viewport)
+        || !IsValidUiRect(placement.contentClip)
+        || !IsValidUiRect(placement.corner)
         || placement.horizontal.viewportExtent != cast<f64>(placement.viewport.width)
         || placement.vertical.viewportExtent != cast<f64>(placement.viewport.height)
         || !IsValidScrollbarPlacement(placement.horizontal, ScrollAxis::Horizontal)
@@ -275,13 +235,7 @@ Name ResolveScrollbarThumbRegionName(const ScrollbarStyle style, const b8 enable
     return style.thumb;
 }
 
-void ResolveScrollTrackBeforeAfterRects(
-    const Rect track,
-    const Rect thumb,
-    const b8 horizontal,
-    mut Rect outBeforeRect,
-    mut Rect outAfterRect
-){
+void ResolveScrollTrackBeforeAfterRects(const Rect track, const Rect thumb, const b8 horizontal, mut Rect outBeforeRect, mut Rect outAfterRect){
     f32 start = track.y;
     f32 thumbStart = thumb.y;
     f32 trackExtent = track.height;
@@ -293,12 +247,7 @@ void ResolveScrollTrackBeforeAfterRects(
         thumbExtent = thumb.width;
     }
     const VectorSingle zeroVec(0.0f);
-    const VectorSingle marginInputs(
-        thumbStart - start,
-        ((start + trackExtent) - thumbStart) - thumbExtent,
-        0.0f,
-        0.0f
-    );
+    const VectorSingle marginInputs(thumbStart - start, ((start + trackExtent) - thumbStart) - thumbExtent, 0.0f, 0.0f);
     const VectorSingle clampedMargins = VectorSelect(marginInputs, zeroVec, VectorGreater(zeroVec, marginInputs));
     const f32 before = clampedMargins.x;
     const f32 after = clampedMargins.y;
@@ -316,23 +265,11 @@ void ResolveScrollTrackBeforeAfterRects(
     }
 }
 
-void ResolveScrollbarBeforeAfterRects(
-    const ScrollbarPlacement bar,
-    const b8 horizontal,
-    mut Rect outBeforeRect,
-    mut Rect outAfterRect
-){
+void ResolveScrollbarBeforeAfterRects(const ScrollbarPlacement bar, const b8 horizontal, mut Rect outBeforeRect, mut Rect outAfterRect){
     ResolveScrollTrackBeforeAfterRects(bar.track, bar.thumb, horizontal, outBeforeRect, outAfterRect);
 }
 
-u8 SelectNextScrollInputStream(
-    const b8 haveHorizontal,
-    const u64 horizontalSequence,
-    const b8 haveVertical,
-    const u64 verticalSequence,
-    const b8 haveAction,
-    const u64 actionSequence
-){
+u8 SelectNextScrollInputStream(const b8 haveHorizontal, const u64 horizontalSequence, const b8 haveVertical, const u64 verticalSequence, const b8 haveAction, const u64 actionSequence){
     if(haveHorizontal && (!haveVertical || horizontalSequence <= verticalSequence) && (!haveAction || horizontalSequence <= actionSequence))
         return 0u;
     if(haveVertical && (!haveAction || verticalSequence <= actionSequence))
@@ -355,23 +292,10 @@ Expected<ListScrollPlacementResult> CalculateListScrollPlacement(
     const ScrollbarPolicy horizontalPolicy,
     const ScrollbarPolicy verticalPolicy
 ){
-    if(
-        (!rowOffsets.empty() && rowOffsets.size() != cast<usize>(rowCount) + 1u)
-        || !IsFinite(VectorDouble(contentWidth, offsetX, offsetY, 0.0))
-        || contentWidth < 0.0 || offsetX < 0.0 || offsetY < 0.0
-    )
+    if((!rowOffsets.empty() && rowOffsets.size() != cast<usize>(rowCount) + 1u) || !IsFinite(VectorDouble(contentWidth, offsetX, offsetY, 0.0)) || contentWidth < 0.0 || offsetX < 0.0 || offsetY < 0.0)
         return MakeUnexpected(Failure());
     if(horizontalPolicy == ScrollbarPolicy::Never && verticalPolicy == ScrollbarPolicy::Auto && rowOffsets.empty()){
-        const Expected<ScrollPlacement> uniform = CalculateScrollPlacement(
-            bounds,
-            inheritedClip,
-            padding,
-            scrollbarWidth,
-            minimumThumb,
-            rowCount,
-            rowHeight,
-            offsetY
-        );
+        const Expected<ScrollPlacement> uniform = CalculateScrollPlacement(bounds, inheritedClip, padding, scrollbarWidth, minimumThumb, rowCount, rowHeight, offsetY);
         if(!uniform.has_value())
             return MakeUnexpected(Failure());
         ListScrollPlacementResult result;
@@ -398,19 +322,7 @@ Expected<ListScrollPlacementResult> CalculateListScrollPlacement(
         contentHeight = rowOffsets[cast<usize>(rowCount)];
     if(!IsFinite(VectorDouble(contentHeight)) || contentHeight < 0.0)
         return MakeUnexpected(Failure());
-    const Expected<ScrollViewportPlacement> scrollbarsOpt = CalculateScrollViewportPlacementCoreF64(
-        bounds,
-        inheritedClip,
-        padding,
-        contentWidth,
-        contentHeight,
-        offsetX,
-        offsetY,
-        scrollbarWidth,
-        minimumThumb,
-        horizontalPolicy,
-        verticalPolicy
-    );
+    const Expected<ScrollViewportPlacement> scrollbarsOpt = CalculateScrollViewportPlacementCoreF64(bounds, inheritedClip, padding, contentWidth, contentHeight, offsetX, offsetY, scrollbarWidth, minimumThumb, horizontalPolicy, verticalPolicy);
     if(!scrollbarsOpt.has_value())
         return MakeUnexpected(Failure());
     const ScrollViewportPlacement sb = scrollbarsOpt.value();

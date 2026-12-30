@@ -59,15 +59,7 @@ class ReflectionSmokeSubsystem : ISubsystem, ISmokeCapturePredicate{
         this.m_spatialOwnerProbe = MakeUnique<ReflectionSpatialOwnerProbe>(rt);
         this.m_csgContextProbe = MakeUnique<ReflectionCsgContextProbe>(rt.objectArena, rt);
         this.m_cpuTimingProbe = MakeUnique<ReflectionCpuTimingProbe>(rt.objectArena, rt);
-        if(
-            !this.m_timingRenderPass.valid()
-            || !this.m_fpsProbe.valid()
-            || !this.m_gpuPassTimingProbe.valid()
-            || !this.m_roughnessScene.valid()
-            || !this.m_spatialOwnerProbe.valid()
-            || !this.m_csgContextProbe.valid()
-            || !this.m_cpuTimingProbe.valid()
-        )
+        if(!this.m_timingRenderPass.valid() || !this.m_fpsProbe.valid() || !this.m_gpuPassTimingProbe.valid() || !this.m_roughnessScene.valid() || !this.m_spatialOwnerProbe.valid() || !this.m_csgContextProbe.valid() || !this.m_cpuTimingProbe.valid())
             return false;
 
         const Expected<String> caseText = ReadSmokeEnvironmentString(s_ReflectionSmokeCaseEnv);
@@ -78,23 +70,12 @@ class ReflectionSmokeSubsystem : ISubsystem, ISmokeCapturePredicate{
         this.m_feedbackCase = caseName.starts_with("feedback_");
         this.m_opticalCase = caseName.starts_with("optical_");
         this.m_csgOpticalCase = caseName.starts_with("optical_csg_") && caseName != "optical_csg_reference";
-        this.m_extendedCase = this.m_feedbackCase
-            || this.m_opticalCase
-            || caseName.starts_with(s_ReflectionRoughCase)
-            || caseName.starts_with("temporal_");
+        this.m_extendedCase = this.m_feedbackCase || this.m_opticalCase || caseName.starts_with(s_ReflectionRoughCase) || caseName.starts_with("temporal_");
         this.m_opticalTir = caseName == "optical_tir";
         this.m_furnace = caseName == "rough_furnace";
         this.m_glassRoughnessCase = caseName == "rough_glass";
 
-        if(!this.m_configuration.configure(
-            renderer,
-            rt.graphics,
-            this.m_extendedCase,
-            this.m_feedbackCase,
-            this.m_opticalCase,
-            this.m_furnace,
-            this.m_opticalTir
-        ))
+        if(!this.m_configuration.configure(renderer, rt.graphics, this.m_extendedCase, this.m_feedbackCase, this.m_opticalCase, this.m_furnace, this.m_opticalTir))
             return false;
 
         b8 cpuDiagnostics = false;
@@ -131,25 +112,13 @@ class ReflectionSmokeSubsystem : ISubsystem, ISmokeCapturePredicate{
                 return false;
             }
             const StringView selectionView = StringView(spatialOwnerSelection.value());
-            if(
-                !this.m_spatialOwnerProbe.deref().configure(selectionView, this.m_configuration.debugOptionsData, this.m_configuration.settingsData)
-                || !renderer.setReflectionSettings(this.m_configuration.settingsData)
-            )
+            if(!this.m_spatialOwnerProbe.deref().configure(selectionView, this.m_configuration.debugOptionsData, this.m_configuration.settingsData) || !renderer.setReflectionSettings(this.m_configuration.settingsData))
                 return false;
             this.m_hasSpatialOwnerProbe = true;
         }
 
-        const b8 screenCase = caseName == "onscreen"
-            || caseName == s_ReflectionOnscreenMovedCase
-            || caseName == s_ReflectionBoundaryCase
-            || caseName == s_ReflectionFloorCase;
-        if(
-            caseName != s_ReflectionOffscreenCase
-            && caseName != s_ReflectionMovedCase
-            && caseName != s_ReflectionOpaqueGlassCase
-            && !screenCase
-            && !this.m_extendedCase
-        ){
+        const b8 screenCase = caseName == "onscreen" || caseName == s_ReflectionOnscreenMovedCase || caseName == s_ReflectionBoundaryCase || caseName == s_ReflectionFloorCase;
+        if(caseName != s_ReflectionOffscreenCase && caseName != s_ReflectionMovedCase && caseName != s_ReflectionOpaqueGlassCase && !screenCase && !this.m_extendedCase){
             error("ReflectionSmokeProject: unknown case '{}'", caseName);
             return false;
         }
@@ -202,11 +171,7 @@ class ReflectionSmokeSubsystem : ISubsystem, ISmokeCapturePredicate{
             const b8 onscreenMoved = caseName == s_ReflectionOnscreenMovedCase;
             const b8 boundary = caseName == s_ReflectionBoundaryCase;
             const b8 moved = caseName == s_ReflectionMovedCase;
-            ReflectionReferenceScene referenceScene = ReflectionReferenceScene(
-                world,
-                this.m_glassRoughnessCase,
-                this.m_configuration.authoredRoughness()
-            );
+            ReflectionReferenceScene referenceScene = ReflectionReferenceScene(world, this.m_glassRoughnessCase, this.m_configuration.authoredRoughness());
             if(opaqueGlass)
                 referenceScene.createOpaqueGlassScene();
             else if(floorCase)
@@ -255,12 +220,7 @@ class ReflectionSmokeSubsystem : ISubsystem, ISmokeCapturePredicate{
         }
         else{
             UpdateSmokeFramebufferCapture(this.m_framebufferCapture);
-            if(this.m_hasSpatialOwnerProbe && !this.m_spatialOwnerProbe.deref().update(
-                latestBefore,
-                rt.gpuTimingView(),
-                this.m_configuration.settingsData,
-                renderer
-            ))
+            if(this.m_hasSpatialOwnerProbe && !this.m_spatialOwnerProbe.deref().update(latestBefore, rt.gpuTimingView(), this.m_configuration.settingsData, renderer))
                 return false;
         }
 
@@ -318,8 +278,7 @@ class ReflectionSmokeSubsystem : ISubsystem, ISmokeCapturePredicate{
                 return false;
             if(this.m_configuration.postResetSamples() == 1u)
                 return graphicsFrame == this.m_mutationGraphicsFrame;
-            return latest.historyStartGraphicsFrame == this.m_mutationGraphicsFrame
-                && latest.historySampleCount >= this.m_configuration.postResetSamples();
+            return latest.historyStartGraphicsFrame == this.m_mutationGraphicsFrame && latest.historySampleCount >= this.m_configuration.postResetSamples();
         }
         const b8 roughDeforming = this.m_hasRoughnessScene && this.m_roughnessScene.valid() && this.m_roughnessScene.deref().deforming();
         if(this.m_configuration.settings().temporalEnabled && !roughDeforming)
@@ -358,12 +317,7 @@ class ReflectionSmokeSubsystem : ISubsystem, ISmokeCapturePredicate{
         u32 freshVal = 0u;
         if(this.m_configuration.freshFinalState())
             freshVal = 1u;
-        [essential] info(
-            "ReflectionSmokeMutation: graphics_frame={} fresh_final={} seed={}"
-            , this.m_mutationGraphicsFrame
-            , freshVal
-            , this.m_configuration.requestedSeed()
-        );
+        [essential] info("ReflectionSmokeMutation: graphics_frame={} fresh_final={} seed={}", this.m_mutationGraphicsFrame, freshVal, this.m_configuration.requestedSeed());
     }
 
     private void updateFeedbackScene(mut RuntimeContext rt, mut World world, mut RendererSystem renderer){
@@ -373,10 +327,7 @@ class ReflectionSmokeSubsystem : ISubsystem, ISmokeCapturePredicate{
             return;
 
         const ReflectionStatistics latest = this.m_statisticsReporter.latest();
-        if(
-            latest.feedbackSequence < this.m_configuration.targetSamples()
-            || (!this.m_configuration.freshFinalState() && !this.m_statisticsReporter.feedbackObservedBypass())
-        )
+        if(latest.feedbackSequence < this.m_configuration.targetSamples() || (!this.m_configuration.freshFinalState() && !this.m_statisticsReporter.feedbackObservedBypass()))
             return;
 
         this.m_mutationGraphicsFrame = rt.graphics.getFrameIndex();
@@ -438,11 +389,7 @@ class ReflectionSmokeSubsystem : ISubsystem, ISmokeCapturePredicate{
             options = MakeSmokeCaptureOptions(this, 0u, 0u, false);
         }
         SmokeCaptureFactory captureFactory = SmokeCaptureFactory(rt);
-        Expected<UniquePtr<FramebufferCapture>> capture = captureFactory.configure(
-            ReflectionSmokeProjectName(),
-            s_ReflectionDefaultCaptureFrameCount,
-            options
-        );
+        Expected<UniquePtr<FramebufferCapture>> capture = captureFactory.configure(ReflectionSmokeProjectName(), s_ReflectionDefaultCaptureFrameCount, options);
         if(!capture.has_value())
             return false;
         MoveSmokeFramebufferCapture(capture.value(), this.m_framebufferCapture);

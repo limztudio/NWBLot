@@ -89,15 +89,7 @@ MatrixSingle MultiplyAffineJointMatrix3x4(const MatrixSingle lhs, const MatrixSi
     return Mul(lhs, rhs);
 }
 
-b8 TryResolveSkinningJointMatrix3x4Prevalidated(
-    const MatrixSingle poseJoint,
-    const b8 poseValidated,
-    const b8 hasInverseBind,
-    const MatrixSingle inverseBind,
-    const b8 inverseBindValidated,
-    const f32 inverseBindDeterminantEpsilon,
-    mut MatrixSingle outMatrix
-){
+b8 TryResolveSkinningJointMatrix3x4Prevalidated(const MatrixSingle poseJoint, const b8 poseValidated, const b8 hasInverseBind, const MatrixSingle inverseBind, const b8 inverseBindValidated, const f32 inverseBindDeterminantEpsilon, mut MatrixSingle outMatrix){
     if(!poseValidated && !IsInvertibleAffineJointMatrix3x4(poseJoint, s_SkeletonJointDeterminantEpsilon))
         return false;
     if(!hasInverseBind){
@@ -134,11 +126,7 @@ b8 TryEvaluateSkeletonPoseJointMatrix(const SkeletonPoseComponent pose, const u3
     return true;
 }
 
-Expected<SkeletonJointMatrix> TryResolveSkeletonPoseJointMatrixAt(
-    const SkeletonPoseComponent pose,
-    const usize jointIndex,
-    const Span<SkeletonJointMatrix> resolvedJoints
-){
+Expected<SkeletonJointMatrix> TryResolveSkeletonPoseJointMatrixAt(const SkeletonPoseComponent pose, const usize jointIndex, const Span<SkeletonJointMatrix> resolvedJoints){
     const MatrixSingle localJoint(pose.localJoints[jointIndex]);
     if(!IsInvertibleAffineJointMatrix3x4(localJoint, s_SkeletonJointDeterminantEpsilon))
         return MakeUnexpected(Failure());
@@ -151,10 +139,7 @@ Expected<SkeletonJointMatrix> TryResolveSkeletonPoseJointMatrixAt(
     return SkeletonJointMatrix(combined);
 }
 
-Expected<u32> TryBuildStoredJointPaletteVectorFromSkeletonPose(
-    const SkeletonPoseComponent pose,
-    mut Vector<SkeletonJointMatrix> outJointPalette
-){
+Expected<u32> TryBuildStoredJointPaletteVectorFromSkeletonPose(const SkeletonPoseComponent pose, mut Vector<SkeletonJointMatrix> outJointPalette){
     outJointPalette.clear();
     if(!HasSkeletonPoseData(pose))
         return cast<u32>(SkeletonSkinningMode::LinearBlend);

@@ -26,45 +26,21 @@ LogRowColorPair SelectAlternateLogRowColorPair(const b8 alternate, const LogRowC
 
 LogRowColorPair ResolveLogRowColorsByType(const u8 logType, const b8 alternate){
     if(logType == 2u){
-        return SelectAlternateLogRowColorPair(
-            alternate,
-            MakeLogRowColorPair(0u, 0u, 0u, 170u, 170u, 0u),
-            MakeLogRowColorPair(60u, 60u, 60u, 200u, 200u, 0u)
-        );
+        return SelectAlternateLogRowColorPair(alternate, MakeLogRowColorPair(0u, 0u, 0u, 170u, 170u, 0u), MakeLogRowColorPair(60u, 60u, 60u, 200u, 200u, 0u));
     }
     if(logType == 3u){
-        return SelectAlternateLogRowColorPair(
-            alternate,
-            MakeLogRowColorPair(240u, 240u, 240u, 170u, 80u, 0u),
-            MakeLogRowColorPair(255u, 255u, 255u, 200u, 100u, 0u)
-        );
+        return SelectAlternateLogRowColorPair(alternate, MakeLogRowColorPair(240u, 240u, 240u, 170u, 80u, 0u), MakeLogRowColorPair(255u, 255u, 255u, 200u, 100u, 0u));
     }
     if(logType == 6u){
-        return SelectAlternateLogRowColorPair(
-            alternate,
-            MakeLogRowColorPair(200u, 200u, 200u, 120u, 0u, 160u),
-            MakeLogRowColorPair(255u, 255u, 255u, 145u, 20u, 190u)
-        );
+        return SelectAlternateLogRowColorPair(alternate, MakeLogRowColorPair(200u, 200u, 200u, 120u, 0u, 160u), MakeLogRowColorPair(255u, 255u, 255u, 145u, 20u, 190u));
     }
     if(logType == 4u){
-        return SelectAlternateLogRowColorPair(
-            alternate,
-            MakeLogRowColorPair(200u, 200u, 200u, 170u, 0u, 0u),
-            MakeLogRowColorPair(255u, 255u, 255u, 200u, 0u, 0u)
-        );
+        return SelectAlternateLogRowColorPair(alternate, MakeLogRowColorPair(200u, 200u, 200u, 170u, 0u, 0u), MakeLogRowColorPair(255u, 255u, 255u, 200u, 0u, 0u));
     }
     if(logType == 5u){
-        return SelectAlternateLogRowColorPair(
-            alternate,
-            MakeLogRowColorPair(200u, 200u, 0u, 220u, 0u, 0u),
-            MakeLogRowColorPair(255u, 255u, 0u, 250u, 0u, 0u)
-        );
+        return SelectAlternateLogRowColorPair(alternate, MakeLogRowColorPair(200u, 200u, 0u, 220u, 0u, 0u), MakeLogRowColorPair(255u, 255u, 0u, 250u, 0u, 0u));
     }
-    return SelectAlternateLogRowColorPair(
-        alternate,
-        MakeLogRowColorPair(0u, 0u, 0u, 230u, 230u, 230u),
-        MakeLogRowColorPair(80u, 80u, 80u, 255u, 255u, 255u)
-    );
+    return SelectAlternateLogRowColorPair(alternate, MakeLogRowColorPair(0u, 0u, 0u, 230u, 230u, 230u), MakeLogRowColorPair(80u, 80u, 80u, 255u, 255u, 255u));
 }
 
 

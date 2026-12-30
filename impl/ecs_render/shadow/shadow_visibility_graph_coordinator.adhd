@@ -17,12 +17,7 @@ class ShadowVisibilityGraphContext{
     public mut RendererRayTracingSystem rayTracing;
     public const b8 shadowPrepared;
 
-    public ShadowVisibilityGraphContext(
-        mut GraphicsRuntime graphics,
-        mut GpuTaskGraph graph,
-        mut RendererRayTracingSystem rayTracing,
-        const borrow b8 shadowPrepared
-    ){
+    public ShadowVisibilityGraphContext(mut GraphicsRuntime graphics, mut GpuTaskGraph graph, mut RendererRayTracingSystem rayTracing, const borrow b8 shadowPrepared){
         this.graphics = graphics;
         this.graph = graph;
         this.rayTracing = rayTracing;

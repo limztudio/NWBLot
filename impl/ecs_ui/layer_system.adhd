@@ -232,12 +232,7 @@ b8 ShouldBlockRoutedCommandText(const b8 isCommandDown, const b8 hasCommand, con
     return isCommandDown && hasCommand && !allowText;
 }
 
-u8 ResolveUiPointerPressOwner(
-    const b8 nativeActive,
-    const b8 wouldConsumePointer,
-    const b8 hasPopup,
-    const b8 hitTargetValid
-){
+u8 ResolveUiPointerPressOwner(const b8 nativeActive, const b8 wouldConsumePointer, const b8 hasPopup, const b8 hitTargetValid){
     b8 consumed = hasPopup || hitTargetValid;
     if(nativeActive)
         consumed = wouldConsumePointer;
@@ -521,12 +516,7 @@ void UiLayerSystem::gamepadConnectionUpdate(const u32 gamepadIndex, const b8 con
 }
 
 void UiLayerSystem::synchronizeGamepadOutputs(const b8 consumed, const WidgetId prevFocus, const WidgetId prevHover, const WidgetId prevCapture){
-    if(
-        consumed
-        || this.m_context.input().focus() != prevFocus
-        || this.m_context.input().hover() != prevHover
-        || this.m_context.input().capture() != prevCapture
-    ){
+    if(consumed || this.m_context.input().focus() != prevFocus || this.m_context.input().hover() != prevHover || this.m_context.input().capture() != prevCapture){
         this.synchronizeCursor();
         this.synchronizeAccessibility();
     }
@@ -897,21 +887,10 @@ void UiLayerSystem::synchronizeAccessibility(){
         tree.updateInteractionState(focused, hovered, pressed);
 
     const u64 contentRev = tree.contentRevision();
-    const b8 treeDirty =
-        contentRev != this.m_lastPublishedA11yRevision
-        || this.m_display.pixelScaleX != this.m_lastPublishedA11yScaleX
-        || this.m_display.pixelScaleY != this.m_lastPublishedA11yScaleY
-    ;
+    const b8 treeDirty = contentRev != this.m_lastPublishedA11yRevision || this.m_display.pixelScaleX != this.m_lastPublishedA11yScaleX || this.m_display.pixelScaleY != this.m_lastPublishedA11yScaleY;
     b8 publishedOk = true;
     if(treeDirty){
-        publishedOk = this.m_accessibility.publishTree(
-            Span<AccessibilityNodeData>(tree.nodes()),
-            tree.textStorage(),
-            focused.value,
-            gen,
-            this.m_display.pixelScaleX,
-            this.m_display.pixelScaleY
-        );
+        publishedOk = this.m_accessibility.publishTree(Span<AccessibilityNodeData>(tree.nodes()), tree.textStorage(), focused.value, gen, this.m_display.pixelScaleX, this.m_display.pixelScaleY);
         if(publishedOk){
             this.m_lastPublishedA11yRevision = contentRev;
             this.m_lastPublishedA11yFocus = focused;

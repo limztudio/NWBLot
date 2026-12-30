@@ -23,7 +23,10 @@ namespace Pipeline{
 
 class AssetCookWorkspace final : NoCopy{
 public:
-    explicit AssetCookWorkspace(const Name scope) : arena(scope), scratch(scope){}
+    explicit AssetCookWorkspace(const Name scope)
+        : arena(scope)
+        , scratch(scope)
+    {}
 
 
 public:
@@ -80,7 +83,10 @@ template<typename A, typename Inputs, typename OnError>
 class CookFileCatalog final : NoCopy{
 public:
     explicit CookFileCatalog(AssetCookWorkspace& workspace)
-        : m_workspace(workspace), paths(workspace.arena), files(workspace.arena){}
+        : m_workspace(workspace)
+        , paths(workspace.arena)
+        , files(workspace.arena)
+    {}
 
 
 public:

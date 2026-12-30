@@ -225,9 +225,7 @@ void NwbPhysicsSolveBulletToi(
     const VectorSingle dispA = VectorSingle(aPosInvMass.xyz, 0.0f) - VectorSingle(aPos0.xyz, 0.0f);
     const VectorSingle dispB = VectorSingle(bPosInvMass.xyz, 0.0f) - VectorSingle(bPos0.xyz, 0.0f);
     const VectorSingle linDisp = dispB - dispA;
-    const f32 angSpeedBound =
-        NwbPhysicsQuatAngle(aRot0, aRot) * aPos0.w
-        + NwbPhysicsQuatAngle(bRot0, bRot) * bPos0.w;
+    const f32 angSpeedBound = NwbPhysicsQuatAngle(aRot0, aRot) * aPos0.w + NwbPhysicsQuatAngle(bRot0, bRot) * bPos0.w;
 
     const b8 bMovedCommon = Any(VectorSingle(bPos0.xyz, 0.0f) != VectorSingle(bPosInvMass.xyz, 0.0f)) || Any(bRot0 != bRot);
 
@@ -385,7 +383,34 @@ void NwbPhysicsSolveBulletToi(
                     if(!NwbPhysicsAabbOverlaps(Min(tv0, Min(tv1, tv2)), Max(tv0, Max(tv1, tv2)), queryMin, queryMax))
                         continue;
 
-                    NwbPhysicsSweepBulletConvexVsTri(bodyA, proxyA, rA, bodyB, proxyB, rB, totalRadius, targetDist, tolerance, linearSlop, linDisp, angSpeedBound, staticOB, staticRB, bMovedCommon, geomArena, tv0, tv1, tv2, firstTri + ti, dummyMeshCache, curMax, hasHit, queryMin, queryMax, result);
+                    NwbPhysicsSweepBulletConvexVsTri(
+                        bodyA,
+                        proxyA,
+                        rA,
+                        bodyB,
+                        proxyB,
+                        rB,
+                        totalRadius,
+                        targetDist,
+                        tolerance,
+                        linearSlop,
+                        linDisp,
+                        angSpeedBound,
+                        staticOB,
+                        staticRB,
+                        bMovedCommon,
+                        geomArena,
+                        tv0,
+                        tv1,
+                        tv2,
+                        firstTri + ti,
+                        dummyMeshCache,
+                        curMax,
+                        hasHit,
+                        queryMin,
+                        queryMax,
+                        result
+                    );
                 }
             }
             else{
@@ -489,7 +514,34 @@ void NwbPhysicsSolveBulletToi(
                     if(!NwbPhysicsAabbOverlaps(Min(tv0, Min(tv1, tv2)), Max(tv0, Max(tv1, tv2)), queryMin, queryMax))
                         continue;
 
-                    NwbPhysicsSweepBulletConvexVsTri(bodyA, proxyA, rA, bodyB, proxyB, hfThickness, hfTotalRadius, hfTargetDist, tolerance, linearSlop, linDisp, angSpeedBound, staticOB, staticRB, bMovedCommon, geomArena, tv0, tv1, tv2, cellIdx, dummyHfCache, curMax, hasHit, queryMin, queryMax, result);
+                    NwbPhysicsSweepBulletConvexVsTri(
+                        bodyA,
+                        proxyA,
+                        rA,
+                        bodyB,
+                        proxyB,
+                        hfThickness,
+                        hfTotalRadius,
+                        hfTargetDist,
+                        tolerance,
+                        linearSlop,
+                        linDisp,
+                        angSpeedBound,
+                        staticOB,
+                        staticRB,
+                        bMovedCommon,
+                        geomArena,
+                        tv0,
+                        tv1,
+                        tv2,
+                        cellIdx,
+                        dummyHfCache,
+                        curMax,
+                        hasHit,
+                        queryMin,
+                        queryMax,
+                        result
+                    );
                 }
             }
         }

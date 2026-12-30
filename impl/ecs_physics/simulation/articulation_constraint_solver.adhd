@@ -8,14 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 Articulation::tryStorePgsUnitResponse(
-    const usize n,
-    const b8 useActiveLinks,
-    const usize maxUnitEntries,
-    mut usize unitEntriesUsed,
-    mut usize outOffset,
-    mut u32 outCount
-){
+b8 Articulation::tryStorePgsUnitResponse(const usize n, const b8 useActiveLinks, const usize maxUnitEntries, mut usize unitEntriesUsed, mut usize outOffset, mut u32 outCount){
     if(n == 0u || this.m_impU3.size() < n || this.m_impDv.size() < n)
         return false;
     usize count = 0u;
@@ -64,14 +57,7 @@ b8 Articulation::tryStorePgsUnitResponse(
     return true;
 }
 
-void Articulation::applyDynamicHitBodyImpulse(
-    mut PhysicsWorld world,
-    const BodyId bodyId,
-    const VectorSingle impOnLink,
-    const VectorSingle rBCom,
-    const f32 massScaleB,
-    const f32 inertiaScaleB
-)const{
+void Articulation::applyDynamicHitBodyImpulse(mut PhysicsWorld world, const BodyId bodyId, const VectorSingle impOnLink, const VectorSingle rBCom, const f32 massScaleB, const f32 inertiaScaleB)const{
     if(Max(massScaleB, inertiaScaleB) <= 0.0f)
         return;
     const VectorSingle impB = -impOnLink;
@@ -81,24 +67,8 @@ void Articulation::applyDynamicHitBodyImpulse(
         world.applyAngularImpulse(bodyId, Cross(rBCom, impB) * inertiaScaleB, true);
 }
 
-void Articulation::computeArticulationTangentBasisAndScales(
-    const ArticulationContactConstraint c,
-    const VectorSingle nOut,
-    mut VectorSingle outT1,
-    mut VectorSingle outT2,
-    mut f32 outScale1,
-    mut f32 outScale2
-)const{
-    ComputeAnisotropicFrictionBasisAndScales(
-        c.useAnisotropicFriction,
-        nOut,
-        VectorSingle(c.frictionDirection, 0.0f),
-        VectorSingle(c.anisotropicFriction),
-        outT1,
-        outT2,
-        outScale1,
-        outScale2
-    );
+void Articulation::computeArticulationTangentBasisAndScales(const ArticulationContactConstraint c, const VectorSingle nOut, mut VectorSingle outT1, mut VectorSingle outT2, mut f32 outScale1, mut f32 outScale2)const{
+    ComputeAnisotropicFrictionBasisAndScales(c.useAnisotropicFriction, nOut, VectorSingle(c.frictionDirection, 0.0f), VectorSingle(c.anisotropicFriction), outT1, outT2, outScale1, outScale2);
 }
 
 void Articulation::clampFrictionEllipse(const f32 c1, const f32 c2, const f32 lim1, const f32 lim2, mut f32 out1, mut f32 out2)const{

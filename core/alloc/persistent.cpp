@@ -277,13 +277,7 @@ FOUNDATION_INLINE void SplitUsedBlock(Array<void*, s_FreeBinCount>& bins, u64& b
     InsertFreeBlock(bins, binMask, tail);
 }
 
-[[nodiscard]] FOUNDATION_NOINLINE b8 FindFreeBlockSameLargeBin(
-    const Array<void*, s_FreeBinCount>& bins,
-    const usize b0,
-    const u64 higherMask,
-    const AllocationLayout& normalLayout,
-    FreeBlockSelection& outSelection
-)noexcept{
+[[nodiscard]] FOUNDATION_NOINLINE b8 FindFreeBlockSameLargeBin(const Array<void*, s_FreeBinCount>& bins, const usize b0, const u64 higherMask, const AllocationLayout& normalLayout, FreeBlockSelection& outSelection)noexcept{
     usize selectedSlackBytes = 0u;
     usize probed = 0u;
     outSelection.block = nullptr;
@@ -307,13 +301,7 @@ FOUNDATION_INLINE void SplitUsedBlock(Array<void*, s_FreeBinCount>& bins, u64& b
     return outSelection.block != nullptr;
 }
 
-[[nodiscard]] FOUNDATION_NOINLINE b8 FindFreeBlockOverAligned(
-    const Array<void*, s_FreeBinCount>& bins,
-    const u64 binMask,
-    const usize alignment,
-    const usize requestedBytes,
-    FreeBlockSelection& outSelection
-)noexcept{
+[[nodiscard]] FOUNDATION_NOINLINE b8 FindFreeBlockOverAligned(const Array<void*, s_FreeBinCount>& bins, const u64 binMask, const usize alignment, const usize requestedBytes, FreeBlockSelection& outSelection)noexcept{
     if(AddOverflows<usize>(sizeof(Block*), requestedBytes))
         return false;
     const auto minSpan = ::AlignUpPowerOfTwoChecked(sizeof(Block*) + requestedBytes, s_BlockAlignment);
@@ -356,13 +344,7 @@ FOUNDATION_INLINE void SplitUsedBlock(Array<void*, s_FreeBinCount>& bins, u64& b
     return false;
 }
 
-[[nodiscard]] FOUNDATION_INLINE b8 FindFreeBlock(
-    const Array<void*, s_FreeBinCount>& bins,
-    const u64 binMask,
-    const usize alignment,
-    const usize requestedBytes,
-    FreeBlockSelection& outSelection
-)noexcept{
+[[nodiscard]] FOUNDATION_INLINE b8 FindFreeBlock(const Array<void*, s_FreeBinCount>& bins, const u64 binMask, const usize alignment, const usize requestedBytes, FreeBlockSelection& outSelection)noexcept{
     if(binMask == 0ull) [[unlikely]]
         return false;
     if(alignment != s_BlockAlignment) [[unlikely]]
@@ -398,11 +380,7 @@ FOUNDATION_INLINE void SplitUsedBlock(Array<void*, s_FreeBinCount>& bins, u64& b
     return true;
 }
 
-FOUNDATION_INLINE void DeallocateBlockLockedImpl(
-    Array<void*, s_FreeBinCount>& freeBins,
-    u64& nonEmptyBinMask,
-    Block& block
-)noexcept{
+FOUNDATION_INLINE void DeallocateBlockLockedImpl(Array<void*, s_FreeBinCount>& freeBins, u64& nonEmptyBinMask, Block& block)noexcept{
     block.requestedBytes = 0u;
 
     Block* merged = &block;

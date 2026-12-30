@@ -16,16 +16,7 @@ f32 NwbBvhFitAxisComponent(const VectorSingle v, const u32 axis){
     return v.z;
 }
 
-b8 NwbBvhFitCertifyQuadCorner(
-    const VectorSingle v,
-    const u32 uAx,
-    const u32 vAx,
-    const f32 minU,
-    const f32 maxU,
-    const f32 minW,
-    const f32 maxW,
-    mut u32 outMask
-){
+b8 NwbBvhFitCertifyQuadCorner(const VectorSingle v, const u32 uAx, const u32 vAx, const f32 minU, const f32 maxU, const f32 minW, const f32 maxW, mut u32 outMask){
     const f32 u = NwbBvhFitAxisComponent(v, uAx);
     const f32 w = NwbBvhFitAxisComponent(v, vAx);
     const b8 uLo = Abs(u - minU) <= 1.0e-5f;
@@ -43,28 +34,36 @@ b8 NwbBvhFitCertifyQuadCorner(
     return true;
 }
 
-u32 NwbBvhComputePlanarQuadRootTag(
-    const u32 prim0,
-    const u32 prim1,
-    const VectorSingle minV,
-    const VectorSingle maxV,
-    const GpuBuffer<u32> indices,
-    const GpuBuffer<f32x3u> positions
-){
+u32 NwbBvhComputePlanarQuadRootTag(const u32 prim0, const u32 prim1, const VectorSingle minV, const VectorSingle maxV, const GpuBuffer<u32> indices, const GpuBuffer<f32x3u> positions){
     if(!IsFinite(minV) || !IsFinite(maxV))
         return 0u;
     const VectorSingle span = maxV - minV;
     u32 flatCount = 0u;
     u32 ax = 0u;
-    if(span.x <= 1.0e-5f){ ++flatCount; ax = 0u; }
-    if(span.y <= 1.0e-5f){ ++flatCount; ax = 1u; }
-    if(span.z <= 1.0e-5f){ ++flatCount; ax = 2u; }
+    if(span.x <= 1.0e-5f){
+        ++flatCount;
+        ax = 0u;
+    }
+    if(span.y <= 1.0e-5f){
+        ++flatCount;
+        ax = 1u;
+    }
+    if(span.z <= 1.0e-5f){
+        ++flatCount;
+        ax = 2u;
+    }
     if(flatCount != 1u)
         return 0u;
     u32 uAx = 0u;
     u32 vAx = 1u;
-    if(ax == 0u){ uAx = 1u; vAx = 2u; }
-    else if(ax == 1u){ uAx = 0u; vAx = 2u; }
+    if(ax == 0u){
+        uAx = 1u;
+        vAx = 2u;
+    }
+    else if(ax == 1u){
+        uAx = 0u;
+        vAx = 2u;
+    }
     if(NwbBvhFitAxisComponent(span, uAx) <= 1.0e-4f || NwbBvhFitAxisComponent(span, vAx) <= 1.0e-4f)
         return 0u;
     VectorSingle a0 = VectorSingle(0.0f);
@@ -81,14 +80,8 @@ u32 NwbBvhComputePlanarQuadRootTag(
     const f32 maxW = NwbBvhFitAxisComponent(maxV, vAx);
     u32 mask0 = 0u;
     u32 mask1 = 0u;
-    const b8 ok0 =
-        NwbBvhFitCertifyQuadCorner(a0, uAx, vAx, minU, maxU, minW, maxW, mask0)
-        && NwbBvhFitCertifyQuadCorner(a1, uAx, vAx, minU, maxU, minW, maxW, mask0)
-        && NwbBvhFitCertifyQuadCorner(a2, uAx, vAx, minU, maxU, minW, maxW, mask0);
-    const b8 ok1 =
-        NwbBvhFitCertifyQuadCorner(b0, uAx, vAx, minU, maxU, minW, maxW, mask1)
-        && NwbBvhFitCertifyQuadCorner(b1, uAx, vAx, minU, maxU, minW, maxW, mask1)
-        && NwbBvhFitCertifyQuadCorner(b2, uAx, vAx, minU, maxU, minW, maxW, mask1);
+    const b8 ok0 = NwbBvhFitCertifyQuadCorner(a0, uAx, vAx, minU, maxU, minW, maxW, mask0) && NwbBvhFitCertifyQuadCorner(a1, uAx, vAx, minU, maxU, minW, maxW, mask0) && NwbBvhFitCertifyQuadCorner(a2, uAx, vAx, minU, maxU, minW, maxW, mask0);
+    const b8 ok1 = NwbBvhFitCertifyQuadCorner(b0, uAx, vAx, minU, maxU, minW, maxW, mask1) && NwbBvhFitCertifyQuadCorner(b1, uAx, vAx, minU, maxU, minW, maxW, mask1) && NwbBvhFitCertifyQuadCorner(b2, uAx, vAx, minU, maxU, minW, maxW, mask1);
     if(!ok0 || !ok1 || (mask0 | mask1) != 15u || CountSetBits(mask0) != 3u || CountSetBits(mask1) != 3u)
         return 0u;
     return (ax + 1u) << s_BvhMeshRootPlanarAxisShift;

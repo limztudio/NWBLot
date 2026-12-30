@@ -116,8 +116,7 @@ b8 NwbLightSpaceSelectView(const GpuBuffer<LightSpaceViewGpu> views, const NwbLi
     if(face >= viewSet.count)
         return false;
     view = views.loadUniform(viewSet.first + face);
-    return view.light.x == viewSet.lightIndex && view.light.z == face && view.depthRange.w != 0.0f
-        && (view.light.w & s_ShaderLightSpaceFlagEligible) != 0u;
+    return view.light.x == viewSet.lightIndex && view.light.z == face && view.depthRange.w != 0.0f && (view.light.w & s_ShaderLightSpaceFlagEligible) != 0u;
 }
 
 u32 NwbLightSpaceAddress(const LightSpaceViewGpu view, const VectorSingle world, mut u32x2u pixel, mut f32 projectedDepth){
@@ -141,10 +140,7 @@ u32 NwbLightSpaceAddress(const LightSpaceViewGpu view, const VectorSingle world,
         return s_LightSpaceAddressInvalid;
 
     const u32x2u clampedMax = u32x2u(view.map.x - 1u, view.map.y - 1u);
-    pixel = u32x2u(
-        Min(cast<u32>(uv.x * cast<f32>(view.map.x)), clampedMax.x),
-        Min(cast<u32>(uv.y * cast<f32>(view.map.y)), clampedMax.y)
-    );
+    pixel = u32x2u(Min(cast<u32>(uv.x * cast<f32>(view.map.x)), clampedMax.x), Min(cast<u32>(uv.y * cast<f32>(view.map.y)), clampedMax.y));
     projectedDepth = ndc.z;
     return s_LightSpaceAddressSample;
 }
@@ -157,12 +153,7 @@ f32 NwbLightSpaceOpaqueDepth(const GpuTexture2DArray<f32x4> depthTex, const Ligh
         return depth * view.depthRange.y;
 
     const f32 viewZ = view.depthRange.x * view.depthRange.y / (view.depthRange.y - depth * (view.depthRange.y - view.depthRange.x));
-    const VectorSingle ndc = VectorSingle(
-        (cast<f32>(pixel.x) + 0.5f) / cast<f32>(view.map.x) * 2.0f - 1.0f,
-        (cast<f32>(pixel.y) + 0.5f) / cast<f32>(view.map.y) * 2.0f - 1.0f,
-        0.0f,
-        0.0f
-    );
+    const VectorSingle ndc = VectorSingle((cast<f32>(pixel.x) + 0.5f) / cast<f32>(view.map.x) * 2.0f - 1.0f, (cast<f32>(pixel.y) + 0.5f) / cast<f32>(view.map.y) * 2.0f - 1.0f, 0.0f, 0.0f);
     return viewZ * Sqrt(1.0f + Dot(ndc.xy, ndc.xy));
 }
 
@@ -300,12 +291,24 @@ b8 NwbLightSpaceSample(
             const b8 atUp = coord.y == maxCoord.y && maxCoord.y >= 2;
             i32 xA = Max(coord.x - 1, 0);
             i32 xB = Min(coord.x + 1, maxCoord.x);
-            if(atLeft){ xA = 1; xB = 2; }
-            else if(atRight){ xA = maxCoord.x - 2; xB = maxCoord.x - 1; }
+            if(atLeft){
+                xA = 1;
+                xB = 2;
+            }
+            else if(atRight){
+                xA = maxCoord.x - 2;
+                xB = maxCoord.x - 1;
+            }
             i32 yA = Max(coord.y - 1, 0);
             i32 yB = Min(coord.y + 1, maxCoord.y);
-            if(atDown){ yA = 1; yB = 2; }
-            else if(atUp){ yA = maxCoord.y - 2; yB = maxCoord.y - 1; }
+            if(atDown){
+                yA = 1;
+                yB = 2;
+            }
+            else if(atUp){
+                yA = maxCoord.y - 2;
+                yB = maxCoord.y - 1;
+            }
             const u32 idx0 = NwbLightSpacePixelIndex(view, u32x2u(cast<u32>(xA), cast<u32>(coord.y)));
             const u32 idx1 = NwbLightSpacePixelIndex(view, u32x2u(cast<u32>(xB), cast<u32>(coord.y)));
             const u32 idx2 = NwbLightSpacePixelIndex(view, u32x2u(cast<u32>(coord.x), cast<u32>(yA)));
@@ -315,10 +318,18 @@ b8 NwbLightSpaceSample(
             const f32 n2 = NwbCsgShadowOpaqueDepth(csgOpaqueDepth, idx2);
             const f32 n3 = NwbCsgShadowOpaqueDepth(csgOpaqueDepth, idx3);
             if(
-                csgOpaqueDepth.loadUniform(idx0) == 0u || !IsFinite(n0) || n0 > maxDepth
-                || csgOpaqueDepth.loadUniform(idx1) == 0u || !IsFinite(n1) || n1 > maxDepth
-                || csgOpaqueDepth.loadUniform(idx2) == 0u || !IsFinite(n2) || n2 > maxDepth
-                || csgOpaqueDepth.loadUniform(idx3) == 0u || !IsFinite(n3) || n3 > maxDepth
+                csgOpaqueDepth.loadUniform(idx0) == 0u
+                || !IsFinite(n0)
+                || n0 > maxDepth
+                || csgOpaqueDepth.loadUniform(idx1) == 0u
+                || !IsFinite(n1)
+                || n1 > maxDepth
+                || csgOpaqueDepth.loadUniform(idx2) == 0u
+                || !IsFinite(n2)
+                || n2 > maxDepth
+                || csgOpaqueDepth.loadUniform(idx3) == 0u
+                || !IsFinite(n3)
+                || n3 > maxDepth
             )
                 return false;
             f32 csgKinkX = Abs((n0 + n1) - 2.0f * csgDepth);
@@ -342,12 +353,24 @@ b8 NwbLightSpaceSample(
     const b8 atUp = coord.y == maxCoord.y && maxCoord.y >= 2;
     i32 xA = Max(coord.x - 1, 0);
     i32 xB = Min(coord.x + 1, maxCoord.x);
-    if(atLeft){ xA = 1; xB = 2; }
-    else if(atRight){ xA = maxCoord.x - 2; xB = maxCoord.x - 1; }
+    if(atLeft){
+        xA = 1;
+        xB = 2;
+    }
+    else if(atRight){
+        xA = maxCoord.x - 2;
+        xB = maxCoord.x - 1;
+    }
     i32 yA = Max(coord.y - 1, 0);
     i32 yB = Min(coord.y + 1, maxCoord.y);
-    if(atDown){ yA = 1; yB = 2; }
-    else if(atUp){ yA = maxCoord.y - 2; yB = maxCoord.y - 1; }
+    if(atDown){
+        yA = 1;
+        yB = 2;
+    }
+    else if(atUp){
+        yA = maxCoord.y - 2;
+        yB = maxCoord.y - 1;
+    }
     const f32 n0 = depthTex.load(i32x4u(xA, coord.y, slice, 0)).x;
     const f32 n1 = depthTex.load(i32x4u(xB, coord.y, slice, 0)).x;
     const f32 n2 = depthTex.load(i32x4u(coord.x, yA, slice, 0)).x;
@@ -385,9 +408,7 @@ b8 NwbLightSpaceSample(
             }
             return false;
         }
-        const b8 receiverInCsgMap = NwbCsgShadowEnabled(csgFlags)
-            && !csgEmpty
-            && csgDepth <= receiverDepth + 2.0f * receiverDepthError + 8.0f * linearScale;
+        const b8 receiverInCsgMap = NwbCsgShadowEnabled(csgFlags) && !csgEmpty && csgDepth <= receiverDepth + 2.0f * receiverDepthError + 8.0f * linearScale;
         if(receiverInCsgMap){
             if(depth < projectedDepth){
                 if(kink > 0.25f * ndcScale && projectedDepth - depth <= 12.0f * ndcScale)
@@ -686,12 +707,7 @@ void NwbLightSpaceResolveDispatch(
     if(groupIndex < initLightCount){
         const NwbSceneLight initLight = NwbLightSpaceSceneLights(initDeferred).loadUniform(groupIndex);
         const NwbLightSpaceViewSet initViewSet = NwbLightSpaceFindViewSet(views, params.viewCount, groupIndex, initLight);
-        g_NwbLightSpaceViewSets[groupIndex] = u32x4u(
-            NwbPackU16x2(initViewSet.first, initViewSet.count),
-            AsUInt(initViewSet.origin.x),
-            AsUInt(initViewSet.origin.y),
-            AsUInt(initViewSet.origin.z)
-        );
+        g_NwbLightSpaceViewSets[groupIndex] = u32x4u(NwbPackU16x2(initViewSet.first, initViewSet.count), AsUInt(initViewSet.origin.x), AsUInt(initViewSet.origin.y), AsUInt(initViewSet.origin.z));
     }
     GroupMemoryBarrierWithGroupSync();
 #endif
@@ -699,10 +715,7 @@ void NwbLightSpaceResolveDispatch(
     const u32x2u pixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
     const u32x2u fullExtent = u32x2u(params.width, params.height);
     const u32 receiverFactor = params.receiverFactor;
-    const u32x2u halfExtent = u32x2u(
-        (fullExtent.x + receiverFactor - 1u) / receiverFactor,
-        (fullExtent.y + receiverFactor - 1u) / receiverFactor
-    );
+    const u32x2u halfExtent = u32x2u((fullExtent.x + receiverFactor - 1u) / receiverFactor, (fullExtent.y + receiverFactor - 1u) / receiverFactor);
     b8 anyRequiresFallback = false;
     if(pixel.x < halfExtent.x && pixel.y < halfExtent.y){
         const DeferredBindlessResourceSlots deferred = NwbLightSpaceDeferredResources(deferredResources);
@@ -714,16 +727,76 @@ void NwbLightSpaceResolveDispatch(
 #if NWB_LIGHT_SPACE_CSG_ENABLED
         const NwbCsgRayContextHeader csgHeader = g_NwbLightSpaceCsgHeader;
 #if NWB_LIGHT_SPACE_OCCLUDER == 0
-        const b8 receiverValid = NwbLightSpaceLoadReceiverWithHeader<true, true>(deferred, receiverView, receiverCsgSampleState, csgHeader, params.width, params.height, receiverFactor, params.csgFlags, pixel, fullExtent, background, position, normal, positionError);
+        const b8 receiverValid = NwbLightSpaceLoadReceiverWithHeader<true, true>(
+            deferred,
+            receiverView,
+            receiverCsgSampleState,
+            csgHeader,
+            params.width,
+            params.height,
+            receiverFactor,
+            params.csgFlags,
+            pixel,
+            fullExtent,
+            background,
+            position,
+            normal,
+            positionError
+        );
 #else
-        const b8 receiverValid = NwbLightSpaceLoadReceiverWithHeader<true, false>(deferred, receiverView, receiverCsgSampleState, csgHeader, params.width, params.height, receiverFactor, params.csgFlags, pixel, fullExtent, background, position, normal, positionError);
+        const b8 receiverValid = NwbLightSpaceLoadReceiverWithHeader<true, false>(
+            deferred,
+            receiverView,
+            receiverCsgSampleState,
+            csgHeader,
+            params.width,
+            params.height,
+            receiverFactor,
+            params.csgFlags,
+            pixel,
+            fullExtent,
+            background,
+            position,
+            normal,
+            positionError
+        );
 #endif
 #else
         const NwbCsgRayContextHeader csgHeader = NwbCsgRayContextHeader();
 #if NWB_LIGHT_SPACE_OCCLUDER == 0
-        const b8 receiverValid = NwbLightSpaceLoadReceiver<true, true>(deferred, receiverView, receiverCsgSampleState, csgContext.slot, params.width, params.height, receiverFactor, params.csgFlags, pixel, fullExtent, background, position, normal, positionError);
+        const b8 receiverValid = NwbLightSpaceLoadReceiver<true, true>(
+            deferred,
+            receiverView,
+            receiverCsgSampleState,
+            csgContext.slot,
+            params.width,
+            params.height,
+            receiverFactor,
+            params.csgFlags,
+            pixel,
+            fullExtent,
+            background,
+            position,
+            normal,
+            positionError
+        );
 #else
-        const b8 receiverValid = NwbLightSpaceLoadReceiver<true, false>(deferred, receiverView, receiverCsgSampleState, csgContext.slot, params.width, params.height, receiverFactor, params.csgFlags, pixel, fullExtent, background, position, normal, positionError);
+        const b8 receiverValid = NwbLightSpaceLoadReceiver<true, false>(
+            deferred,
+            receiverView,
+            receiverCsgSampleState,
+            csgContext.slot,
+            params.width,
+            params.height,
+            receiverFactor,
+            params.csgFlags,
+            pixel,
+            fullExtent,
+            background,
+            position,
+            normal,
+            positionError
+        );
 #endif
 #endif
         const u32 sampleCount = Clamp(params.sampleCount, 1u, s_ShaderSwShadowTransparentSpp);
@@ -858,7 +931,27 @@ void NwbLightSpaceResolveDispatch(
                 b8 hasCenterVisibility = false;
                 VectorHalf centerVisibility = VectorHalf(1.0h);
                 if(mapReady && soft)
-                    mapReady = NwbLightSpaceBlockerDistance(views, contextSlots, counts, events, depthTex, csgContext, csgHeader, csgOpaqueDepth, viewSet, params.csgFlags, params.instanceCount, origin, normal, positionError, light, centerView, blockerDistance, hasCenterVisibility, centerVisibility);
+                    mapReady = NwbLightSpaceBlockerDistance(
+                        views,
+                        contextSlots,
+                        counts,
+                        events,
+                        depthTex,
+                        csgContext,
+                        csgHeader,
+                        csgOpaqueDepth,
+                        viewSet,
+                        params.csgFlags,
+                        params.instanceCount,
+                        origin,
+                        normal,
+                        positionError,
+                        light,
+                        centerView,
+                        blockerDistance,
+                        hasCenterVisibility,
+                        centerVisibility
+                    );
                 result = VectorHalf(0.0h);
 #if NWB_LIGHT_SPACE_CSG_ENABLED
                 const b8 allowSampleMask = !compose && sampleCount <= 8u;
@@ -877,7 +970,10 @@ void NwbLightSpaceResolveDispatch(
                             const b8 centered = blockerDistance == 0.0f && IsFinite(direction);
                             if(centered && hasCenterVisibility)
                                 visibility = centerVisibility;
-                            else if(mapReady && NwbLightSpaceEvaluate(views, contextSlots, counts, events, depthTex, csgContext, csgHeader, csgOpaqueDepth, viewSet, params.csgFlags, params.instanceCount, origin, normal, positionError, direction, blockerDistance, visibility)){
+                            else if(
+                                mapReady
+                                && NwbLightSpaceEvaluate(views, contextSlots, counts, events, depthTex, csgContext, csgHeader, csgOpaqueDepth, viewSet, params.csgFlags, params.instanceCount, origin, normal, positionError, direction, blockerDistance, visibility)
+                            ){
                                 if(centered){
                                     hasCenterVisibility = true;
                                     centerVisibility = visibility;

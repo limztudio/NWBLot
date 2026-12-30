@@ -194,10 +194,8 @@ struct GpuCpuRWRawBuffer{
 
     template<typename WordT>
     [[nodiscard]] u8* alignedBytePtr(const u32 byteOffset)const noexcept{
-        constexpr usize s_ReqAlign = (alignof(WordT) > ::AtomicRef<WordT>::required_alignment)
-            ? alignof(WordT) : ::AtomicRef<WordT>::required_alignment;
-        if(data.data() == nullptr || static_cast<usize>(byteOffset) + sizeof(WordT) > data.size()
-            || (reinterpret_cast<usize>(data.data() + byteOffset) & (s_ReqAlign - 1u)) != 0u)
+        constexpr usize s_ReqAlign = (alignof(WordT) > ::AtomicRef<WordT>::required_alignment) ? alignof(WordT) : ::AtomicRef<WordT>::required_alignment;
+        if(data.data() == nullptr || static_cast<usize>(byteOffset) + sizeof(WordT) > data.size() || (reinterpret_cast<usize>(data.data() + byteOffset) & (s_ReqAlign - 1u)) != 0u)
             return nullptr;
         return data.data() + byteOffset;
     }

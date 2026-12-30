@@ -26,15 +26,9 @@ Expected<GpuTaskId> DeclareSurfelInitializationTask(mut RendererRayTracingSystem
     mut RendererRayTracingSystem systemRef = system;
     GpuTaskLifecycleHooks hooks;
     hooks
-        .setRecord(lambda[mut systemRef](mut CommandList commandList, const GpuTaskRecordContext context) -> b8{
-            return systemRef.recordSurfelResourceInitializationLifecycle();
-        })
-        .setAccepted(lambda[mut systemRef](const QueueSubmissionToken token) -> void{
-            systemRef.finalizeSurfelResourceInitialization();
-        })
-        .setDiscarded(lambda[mut systemRef]() -> void{
-            systemRef.discardSurfelResourceInitialization();
-        })
+        .setRecord(lambda[mut systemRef](mut CommandList commandList, const GpuTaskRecordContext context) -> b8{ return systemRef.recordSurfelResourceInitializationLifecycle(); })
+        .setAccepted(lambda[mut systemRef](const QueueSubmissionToken token) -> void{ systemRef.finalizeSurfelResourceInitialization(); })
+        .setDiscarded(lambda[mut systemRef]() -> void{ systemRef.discardSurfelResourceInitialization(); })
     ;
     return graph.addBarrierTask(desc, GpuTaskCommandRequirements(), hooks);
 }
@@ -54,17 +48,11 @@ Expected<GpuTaskId> DeclareSurfelPhaseTask(
     GpuGraphComputePass phasePass(desc, graph, system.graphics(), system.kernelPipelineCache());
     phasePass.setTimingTicket(timingTicket);
     if(phase == SurfelGraphPhase::Trace || phase == SurfelGraphPhase::TraceStream || phase == SurfelGraphPhase::TraceDeferred){
-        phasePass.setAccepted(
-            lambda[mut systemRef](const QueueSubmissionToken token) -> void{
-                systemRef.confirmRayTraceContextReadSubmission(token);
-            });
+        phasePass.setAccepted(lambda[mut systemRef](const QueueSubmissionToken token) -> void{ systemRef.confirmRayTraceContextReadSubmission(token); });
     }
     if(timingOpt.has_value()){
         mut Optional<GpuTimingMeasure> timingRef = timingOpt.value();
-        phasePass.setDiscarded(
-            lambda[mut timingRef]() -> void{
-                DiscardGpuTimingMeasure(timingRef);
-            });
+        phasePass.setDiscarded(lambda[mut timingRef]() -> void{ DiscardGpuTimingMeasure(timingRef); });
     }
     return phasePass.submitBatch(
         lambda[mut systemRef, mut targetsRef, const lighting, const timingOpt, const phase](mut GpuKernelCommandContext cmdContext, const GpuTaskRecordContext context) -> b8{
@@ -103,13 +91,7 @@ Expected<GpuTaskId> DeclareSurfelPhaseTask(
         });
 }
 
-Expected<GpuTaskId> SurfelGiTaskBuilder::declarePhaseTask(
-    const GpuTaskDesc desc,
-    const DeferredLightingGraphResources deferredLightingResources,
-    const SurfelGraphPhase phase,
-    mut DeferredFrameTargets targets,
-    mut GpuTimingSubmissionTicket timingTicket
-){
+Expected<GpuTaskId> SurfelGiTaskBuilder::declarePhaseTask(const GpuTaskDesc desc, const DeferredLightingGraphResources deferredLightingResources, const SurfelGraphPhase phase, mut DeferredFrameTargets targets, mut GpuTimingSubmissionTicket timingTicket){
     return DeclareSurfelPhaseTask(desc, deferredLightingResources, phase, Optional<mut Optional<GpuTimingMeasure>>(), this.m_graph, this.m_system, targets, timingTicket);
 }
 

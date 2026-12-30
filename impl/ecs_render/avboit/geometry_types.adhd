@@ -71,13 +71,15 @@ class AvboitUploadedStreamState{
     }
 
     public b8 matchesCsg(const u64 streamToken, const u32 fbWidth, const u32 fbHeight, const CsgFrameGpuDataView csgFrameData)const{
-        return this.csgStreamsUploaded
+        return
+            this.csgStreamsUploaded
             && this.matchesMaterial(streamToken)
             && this.csgFramebufferWidth == fbWidth
             && this.csgFramebufferHeight == fbHeight
             && this.csgReceiverCount == csgFrameData.receiverRanges.size()
             && this.csgCutterCount == csgFrameData.cutters.size()
-            && EqualCsgFrameWorkRegion(this.csgWorkRegion, csgFrameData.workRegion);
+            && EqualCsgFrameWorkRegion(this.csgWorkRegion, csgFrameData.workRegion)
+        ;
     }
 
     public void markMaterialUploaded(const u64 streamToken){
@@ -122,11 +124,7 @@ class AvboitGeneratedGeometryReuse : NoCopy{
 
 
 b8 EqualCsgFrameWorkRegion(const CsgFrameWorkRegion lhs, const CsgFrameWorkRegion rhs){
-    return lhs.minX == rhs.minX
-        && lhs.minY == rhs.minY
-        && lhs.maxX == rhs.maxX
-        && lhs.maxY == rhs.maxY
-        && lhs.fullFrame == rhs.fullFrame;
+    return lhs.minX == rhs.minX && lhs.minY == rhs.minY && lhs.maxX == rhs.maxX && lhs.maxY == rhs.maxY && lhs.fullFrame == rhs.fullFrame;
 }
 
 b8 CanPublishAvboitReusableGeometryProducer(const b8 captured, const b8 taskValid){

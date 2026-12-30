@@ -46,10 +46,7 @@ Expected<SharedSdfAtlasPage> CreateSdfAtlasPage(const SharedPool pool, const Fon
     if(groupIndex >= payload.groups.size())
         return MakeUnexpected(Failure());
     const FontImageGroup group = payload.groups[groupIndex];
-    const SdfAtlasPageBindingRecord<Font> binding = MakeSdfAtlasPageGroupBinding<Font>(
-        payload.font, payload.fontSha256, fontGeneration, atlasIdentity, groupIndex,
-        group.width, group.height, group.channelCount, payload.spreadPixels
-    );
+    const SdfAtlasPageBindingRecord<Font> binding = MakeSdfAtlasPageGroupBinding<Font>(payload.font, payload.fontSha256, fontGeneration, atlasIdentity, groupIndex, group.width, group.height, group.channelCount, payload.spreadPixels);
     return CopySdfAtlasPage(pool, binding, Span<u8>(group.pixels));
 }
 

@@ -322,9 +322,7 @@ StateTracker::TextureSubresourceState StateTracker::getResolvedTransientTextureS
             return existing.value();
     }
 
-    const ResourceStates::Mask fallbackState = (texture.m_creationDesc.keepInitialState && texture.isRetainedSubresourceStateKnown(arraySlice, mipLevel))
-        ? texture.m_creationDesc.initialState
-        : ResourceStates::Unknown;
+    const ResourceStates::Mask fallbackState = (texture.m_creationDesc.keepInitialState && texture.isRetainedSubresourceStateKnown(arraySlice, mipLevel)) ? texture.m_creationDesc.initialState : ResourceStates::Unknown;
     return TextureSubresourceState{ fallbackState, false };
 }
 
@@ -347,9 +345,7 @@ void StateTracker::markTextureSubresourcesDirtyWrite(Texture& texture, const Tex
             if(existing != m_textureStates.end())
                 existing.value().dirtyWrite = dirtyWrite;
             else{
-                const ResourceStates::Mask fallbackState = (texture.m_creationDesc.keepInitialState && texture.isRetainedSubresourceStateKnown(arraySlice, mipLevel))
-                    ? texture.m_creationDesc.initialState
-                    : ResourceStates::Unknown;
+                const ResourceStates::Mask fallbackState = (texture.m_creationDesc.keepInitialState && texture.isRetainedSubresourceStateKnown(arraySlice, mipLevel)) ? texture.m_creationDesc.initialState : ResourceStates::Unknown;
                 m_textureStates.emplace(key, TextureSubresourceState{ fallbackState, dirtyWrite });
             }
         }

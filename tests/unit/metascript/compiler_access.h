@@ -129,12 +129,7 @@ public:
         , finalInsts(inArena)
     {}
 
-    void addInterfaceDispatchEntry(
-        const MetaApi::MStringView interfaceName,
-        const u32 dispatchId,
-        const MetaApi::MStringView className,
-        const MetaApi::MStringView sourceFilePath
-    ){
+    void addInterfaceDispatchEntry(const MetaApi::MStringView interfaceName, const u32 dispatchId, const MetaApi::MStringView className, const MetaApi::MStringView sourceFilePath){
         CompilerDispatchTableSpec* target = nullptr;
         for(CompilerDispatchTableSpec& tbl : tableStorage){
             if(MetaApi::MStringView(tbl.interfaceName.data(), tbl.interfaceName.size()) == interfaceName){
@@ -154,12 +149,7 @@ public:
         e.sourceFilePath.assign(sourceFilePath.data(), sourceFilePath.size());
     }
 
-    void addProgrammaticGpuInstantiation(
-        const MetaApi::MStringView targetName,
-        const MetaApi::MVector<MetaApi::MString>& templateArgs,
-        const MetaApi::MVector<MetaApi::MString>& extraModulePaths,
-        const MetaApi::MStringView shaderCustomName
-    ){
+    void addProgrammaticGpuInstantiation(const MetaApi::MStringView targetName, const MetaApi::MVector<MetaApi::MString>& templateArgs, const MetaApi::MVector<MetaApi::MString>& extraModulePaths, const MetaApi::MStringView shaderCustomName){
         instStorage.emplace_back(arena);
         CompilerProgrammaticInstSpec& spec = instStorage.back();
         spec.targetName.assign(targetName.data(), targetName.size());
@@ -218,12 +208,7 @@ inline void SetImplReservedShaderDefines(CompilerApi::Compiler::CompileOptions& 
     }};
     options.reservedShaderDefines = Span<const MetaApi::MStringView>(s_ImplReserved.data(), s_ImplReserved.size());
 }
-inline void SetSlangImportDirsAndOutput(
-    const MetaApi::MVector<MetaApi::MString>& cppIncludeDirs,
-    const MetaApi::MVector<MetaApi::MString>& slangIncludeDirs,
-    CompilerApi::Compiler::CompileOptions& options,
-    MetaApi::MString& emittedSlangExterns
-)noexcept{
+inline void SetSlangImportDirsAndOutput(const MetaApi::MVector<MetaApi::MString>& cppIncludeDirs, const MetaApi::MVector<MetaApi::MString>& slangIncludeDirs, CompilerApi::Compiler::CompileOptions& options, MetaApi::MString& emittedSlangExterns)noexcept{
     options.cppIncludeDirectories = Span<const MetaApi::MString>(cppIncludeDirs.data(), cppIncludeDirs.size());
     options.slangIncludeDirectories = Span<const MetaApi::MString>(slangIncludeDirs.data(), slangIncludeDirs.size());
     options.outEmittedSlangExterns = &emittedSlangExterns;
@@ -259,7 +244,9 @@ inline void SetConstantType(CompilerApi::TemplateParamDecl& parameter, CompilerA
 
 class MacroMap : public MetaApi::Preprocessor::MacroMap{
 public:
-    explicit MacroMap(MetaApi::MetaArena& arena) : MetaApi::Preprocessor::MacroMap(0u, TransparentStringHash<MetaApi::MString>(), TransparentStringEqual<MetaApi::MString>(), arena){}
+    explicit MacroMap(MetaApi::MetaArena& arena)
+        : MetaApi::Preprocessor::MacroMap(0u, TransparentStringHash<MetaApi::MString>(), TransparentStringEqual<MetaApi::MString>(), arena)
+    {}
 
 
 public:
@@ -286,13 +273,7 @@ public:
     {}
 };
 
-inline void RunExtractShaderMetadataImpl(
-    const Span<const MetaApi::MString> sources,
-    const Span<const MetaApi::MString> relPaths,
-    MetaApi::IIncludeResolver* const includeResolver,
-    MetaApi::MetaArena& arena,
-    ShaderMetadataTestResult& out
-){
+inline void RunExtractShaderMetadataImpl(const Span<const MetaApi::MString> sources, const Span<const MetaApi::MString> relPaths, MetaApi::IIncludeResolver* const includeResolver, MetaApi::MetaArena& arena, ShaderMetadataTestResult& out){
     out.summary.clear();
     out.firstError.clear();
     out.entryCount = 0u;
@@ -316,14 +297,7 @@ inline void RunExtractShaderMetadataImpl(
     for(usize i = 0u; i < sources.size(); ++i){
         MetaApi::MVector<CompilerApi::ExtractedShaderEntry> entries(arena);
         MetaApi::MVector<MetaApi::ParseError> errors(arena);
-        if(!CompilerApi::ShaderMetadataExtractor::ExtractFromSource(
-            arena,
-            entries,
-            errors,
-            MetaApi::MStringView(sources[i].data(), sources[i].size()),
-            MetaApi::MStringView(relPaths[i].data(), relPaths[i].size()),
-            metaOpts
-        )){
+        if(!CompilerApi::ShaderMetadataExtractor::ExtractFromSource(arena, entries, errors, MetaApi::MStringView(sources[i].data(), sources[i].size()), MetaApi::MStringView(relPaths[i].data(), relPaths[i].size()), metaOpts)){
             if(!errors.empty())
                 out.firstError.assign(errors[0].message.data(), errors[0].message.size());
             return;
@@ -357,22 +331,11 @@ inline void RunExtractShaderMetadataImpl(
     out.ok = true;
 }
 
-inline void RunExtractShaderMetadata(
-    const Span<const MetaApi::MString> sources,
-    const Span<const MetaApi::MString> relPaths,
-    MetaApi::MetaArena& arena,
-    ShaderMetadataTestResult& out
-){
+inline void RunExtractShaderMetadata(const Span<const MetaApi::MString> sources, const Span<const MetaApi::MString> relPaths, MetaApi::MetaArena& arena, ShaderMetadataTestResult& out){
     RunExtractShaderMetadataImpl(sources, relPaths, nullptr, arena, out);
 }
 
-inline void RunExtractShaderMetadataWithResolver(
-    const Span<const MetaApi::MString> sources,
-    const Span<const MetaApi::MString> relPaths,
-    MetaApi::IIncludeResolver& resolver,
-    MetaApi::MetaArena& arena,
-    ShaderMetadataTestResult& out
-){
+inline void RunExtractShaderMetadataWithResolver(const Span<const MetaApi::MString> sources, const Span<const MetaApi::MString> relPaths, MetaApi::IIncludeResolver& resolver, MetaApi::MetaArena& arena, ShaderMetadataTestResult& out){
     RunExtractShaderMetadataImpl(sources, relPaths, &resolver, arena, out);
 }
 
@@ -391,12 +354,7 @@ public:
     {}
 };
 
-inline void RunExtractMaterialMetadata(
-    const MetaApi::MStringView source,
-    const MetaApi::MStringView virtualPath,
-    MetaApi::MetaArena& arena,
-    MaterialMetadataTestResult& out
-){
+inline void RunExtractMaterialMetadata(const MetaApi::MStringView source, const MetaApi::MStringView virtualPath, MetaApi::MetaArena& arena, MaterialMetadataTestResult& out){
     out.summary.clear();
     out.firstError.clear();
     out.interfaceCount = 0u;
@@ -405,15 +363,7 @@ inline void RunExtractMaterialMetadata(
 
     MetaApi::MVector<CompilerApi::ExtractedMaterialInterface> interfaces(arena);
     MetaApi::MVector<MetaApi::ParseError> errors(arena);
-    const b8 extracted = CompilerApi::MaterialMetadataExtractor::ExtractFromSource(
-        arena,
-        interfaces,
-        errors,
-        source,
-        virtualPath,
-        {},
-        false
-    );
+    const b8 extracted = CompilerApi::MaterialMetadataExtractor::ExtractFromSource(arena, interfaces, errors, source, virtualPath, {}, false);
     out.errorCount = errors.size();
     if(!errors.empty())
         out.firstError.assign(errors[0].message.data(), errors[0].message.size());
@@ -469,11 +419,7 @@ inline void RunExtractMaterialMetadata(
     out.ok = true;
 }
 
-inline void RunScanInterfaceDispatchUsages(
-    const MetaApi::MStringView source,
-    MetaApi::MetaArena& arena,
-    MetaApi::MString& outJoined
-){
+inline void RunScanInterfaceDispatchUsages(const MetaApi::MStringView source, MetaApi::MetaArena& arena, MetaApi::MString& outJoined){
     outJoined.clear();
     MetaApi::MVector<MetaApi::MString> names(arena);
     if(!CompilerApi::ShaderMetadataExtractor::ScanInterfaceDispatchUsages(source, arena, names))
@@ -485,12 +431,7 @@ inline void RunScanInterfaceDispatchUsages(
     }
 }
 
-inline void RunExtractShaderMetadataShadows(
-    const Span<const MetaApi::MString> sources,
-    const Span<const MetaApi::MString> relPaths,
-    MetaApi::MetaArena& arena,
-    ShaderMetadataTestResult& out
-){
+inline void RunExtractShaderMetadataShadows(const Span<const MetaApi::MString> sources, const Span<const MetaApi::MString> relPaths, MetaApi::MetaArena& arena, ShaderMetadataTestResult& out){
     RunExtractShaderMetadataImpl(sources, relPaths, nullptr, arena, out);
     if(!out.ok)
         return;
@@ -509,14 +450,7 @@ inline void RunExtractShaderMetadataShadows(
     for(usize i = 0u; i < count; ++i){
         MetaApi::MVector<CompilerApi::ExtractedShaderEntry> entries(arena);
         MetaApi::MVector<MetaApi::ParseError> errors(arena);
-        if(!CompilerApi::ShaderMetadataExtractor::ExtractFromSource(
-            arena,
-            entries,
-            errors,
-            MetaApi::MStringView(sources[i].data(), sources[i].size()),
-            MetaApi::MStringView(relPaths[i].data(), relPaths[i].size()),
-            metaOpts
-        )){
+        if(!CompilerApi::ShaderMetadataExtractor::ExtractFromSource(arena, entries, errors, MetaApi::MStringView(sources[i].data(), sources[i].size()), MetaApi::MStringView(relPaths[i].data(), relPaths[i].size()), metaOpts)){
             out.ok = false;
             return;
         }
@@ -553,13 +487,7 @@ public:
     {}
 };
 
-inline void RunExtractScriptMetadata(
-    const CompilerApi::ScriptMetadataKind::Enum kind,
-    const MetaApi::MStringView source,
-    const MetaApi::MStringView virtualPath,
-    MetaApi::MetaArena& arena,
-    ScriptMetadataTestResult& out
-){
+inline void RunExtractScriptMetadata(const CompilerApi::ScriptMetadataKind::Enum kind, const MetaApi::MStringView source, const MetaApi::MStringView virtualPath, MetaApi::MetaArena& arena, ScriptMetadataTestResult& out){
     out.className.clear();
     out.parentTypeNamesSummary.clear();
     out.summary.clear();
@@ -571,15 +499,7 @@ inline void RunExtractScriptMetadata(
 
     CompilerApi::ExtractedScriptClassMetadata meta(arena);
     MetaApi::MVector<MetaApi::ParseError> errors(arena);
-    const b8 extracted = CompilerApi::ScriptMetadataExtractor::ExtractFromSource(
-        kind,
-        source,
-        virtualPath,
-        nullptr,
-        arena,
-        meta,
-        errors
-    );
+    const b8 extracted = CompilerApi::ScriptMetadataExtractor::ExtractFromSource(kind, source, virtualPath, nullptr, arena, meta, errors);
     out.errorCount = errors.size();
     if(!errors.empty())
         out.firstError.assign(errors[0].message.data(), errors[0].message.size());
@@ -654,11 +574,7 @@ public:
     {}
 };
 
-inline void RunExtractClassMetadata(
-    const MetaApi::MStringView source,
-    MetaApi::MetaArena& arena,
-    ClassMetadataTestResult& out
-){
+inline void RunExtractClassMetadata(const MetaApi::MStringView source, MetaApi::MetaArena& arena, ClassMetadataTestResult& out){
     out.summary.clear();
     out.firstError.clear();
     out.classCount = 0u;

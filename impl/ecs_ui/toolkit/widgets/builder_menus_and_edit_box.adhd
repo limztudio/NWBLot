@@ -24,12 +24,7 @@ enum<u8> ContextMenuReconcileSourceAction{
     ResetSelectionAndScroll = 2,
 }
 
-ContextMenuReconcileSourceAction ClassifyContextMenuSourceChange(
-    const u64 previousGeneration,
-    const u64 currentGeneration,
-    const u64 previousRevision,
-    const u64 currentRevision
-){
+ContextMenuReconcileSourceAction ClassifyContextMenuSourceChange(const u64 previousGeneration, const u64 currentGeneration, const u64 previousRevision, const u64 currentRevision){
     if(previousGeneration != 0u && previousGeneration != currentGeneration)
         return ContextMenuReconcileSourceAction::CloseOnNewGeneration;
     if(previousRevision != 0u && previousRevision != currentRevision)
@@ -109,14 +104,7 @@ b8 Builder::applySliderInput(mut SliderFrame frame, const SliderPlacement placem
             trackSequence = trackGesture.value().updateSequence;
         if(hasThumb)
             thumbSequence = thumbGesture.value().updateSequence;
-        const u8 stream = SelectNextSliderInputStream(
-            hasControl,
-            controlSequence,
-            hasTrack,
-            trackSequence,
-            hasThumb,
-            thumbSequence
-        );
+        const u8 stream = SelectNextSliderInputStream(hasControl, controlSequence, hasTrack, trackSequence, hasThumb, thumbSequence);
         if(stream == 0u){
             if(control.value().control != frame.m_token || !ApplySliderControlAction(frame.m_options, control.value(), frame.m_state, frame.m_result))
                 return false;
@@ -180,16 +168,7 @@ ContextMenuResult Builder::contextMenu(const StringView stableKey, const StringV
     frame.options = options;
     frame.options.enabled = options.enabled && anchor.enabled;
     const b8 previouslyOpen = state.isOpen();
-    if(DidContextMenuBindingChange(
-        widget.value().id,
-        widget.value().declarationGeneration,
-        anchor.state.id,
-        anchor.state.declarationGeneration,
-        state.m_owner,
-        state.m_ownerDeclaration,
-        state.m_anchorWidget,
-        state.m_anchorDeclaration
-    )){
+    if(DidContextMenuBindingChange(widget.value().id, widget.value().declarationGeneration, anchor.state.id, anchor.state.declarationGeneration, state.m_owner, state.m_ownerDeclaration, state.m_anchorWidget, state.m_anchorDeclaration)){
         if(state.m_owner.valid())
             state.close();
         state.m_owner = widget.value().id;
@@ -319,17 +298,7 @@ b8 Builder::applyContextMenuInput(mut BuilderContextMenuFrame frame, mut Context
     const ListInputMatches matches = lambda[const this, mut frame]() -> b8{ return this.contextMenuMatches(frame); };
     b8 activated = false;
     u64 key = 0u;
-    if(!this.applyPopupMenuListInput(
-        frame.rows,
-        frame.listToken,
-        frame.popupToken,
-        frame.options.wheelRows,
-        frame.source.value(),
-        matches,
-        frame.state.value().m_list,
-        activated,
-        key
-    ))
+    if(!this.applyPopupMenuListInput(frame.rows, frame.listToken, frame.popupToken, frame.options.wheelRows, frame.source.value(), matches, frame.state.value().m_list, activated, key))
         return false;
     if(activated){
         result.activated = true;
@@ -375,20 +344,7 @@ b8 Builder::paintContextMenuPopup(mut BuilderContextMenuFrame frame){
     const PopupOptions options = BuildContextMenuPopupOptions(frame.state.value().m_anchor, frame.options.size);
     const ListInputMatches checkMatches = lambda[const this, mut frame]() -> b8{ return this.contextMenuMatches(frame); };
     PopupPlacement placement;
-    const b8 ok = this.paintPopupListOverlay(
-        frame.popup,
-        frame.rows,
-        frame.list,
-        frame.options.enabled,
-        frame.popupToken,
-        frame.parentToken,
-        options,
-        frame.popupStyle,
-        background.value(),
-        true,
-        checkMatches,
-        placement
-    );
+    const b8 ok = this.paintPopupListOverlay(frame.popup, frame.rows, frame.list, frame.options.enabled, frame.popupToken, frame.parentToken, options, frame.popupStyle, background.value(), true, checkMatches, placement);
     if(ok)
         frame.state.value().m_popup.m_placement = placement;
     return ok;
@@ -425,10 +381,16 @@ b8 Builder::contextMenuStateMatches(const BuilderContextMenuFrame frame)const{
 
 b8 Builder::contextMenuMatches(const BuilderContextMenuFrame frame)const{
     return
-        frame.source.has_value() && this.contextMenuStateMatches(frame)
-        && frame.listToken.contentGeneration != 0u && frame.listToken.contentRevision != 0u && frame.source.value().instanceGeneration() == frame.listToken.contentGeneration && this.contextMenuStateMatches(frame)
-        && frame.source.value().revision() == frame.listToken.contentRevision && this.contextMenuStateMatches(frame)
-        && frame.source.value().rowCount() == frame.rowCount && this.contextMenuStateMatches(frame)
+        frame.source.has_value()
+        && this.contextMenuStateMatches(frame)
+        && frame.listToken.contentGeneration != 0u
+        && frame.listToken.contentRevision != 0u
+        && frame.source.value().instanceGeneration() == frame.listToken.contentGeneration
+        && this.contextMenuStateMatches(frame)
+        && frame.source.value().revision() == frame.listToken.contentRevision
+        && this.contextMenuStateMatches(frame)
+        && frame.source.value().rowCount() == frame.rowCount
+        && this.contextMenuStateMatches(frame)
     ;
 }
 
@@ -593,11 +555,7 @@ b8 Builder::prepareEditBox(
             shapeRequest.maxWidth = effectiveWrapWidth;
         shapeRequest.tabStopSpaces = tabStopSpaces;
         shapeRequest.preserveWrapSpaces = preserveWrapSpaces;
-        if(
-            !cached.view.snapshot(model, password, maskCodePoint)
-            || cached.view.shape(this.m_text, shapeRequest) != TextLayoutStatus::Success
-            || !cached.view.measure(this.m_text, display)
-        ){
+        if(!cached.view.snapshot(model, password, maskCodePoint) || cached.view.shape(this.m_text, shapeRequest) != TextLayoutStatus::Success || !cached.view.measure(this.m_text, display)){
             this.m_context.fail();
             return false;
         }
@@ -667,15 +625,7 @@ b8 Builder::paintEditBox(const BuilderItem item, const LayoutBox box, const Opti
     return published && this.numericEditMatches(item);
 }
 
-void Builder::emitTextInputAccessibleNode(
-    const BuilderItem item,
-    const LayoutBox box,
-    const Rect clip,
-    const BuilderEditBoxFrame editFrame,
-    const EditBoxView view,
-    const AccessibilityRole role,
-    const u32 extraStateBits
-){
+void Builder::emitTextInputAccessibleNode(const BuilderItem item, const LayoutBox box, const Rect clip, const BuilderEditBoxFrame editFrame, const EditBoxView view, const AccessibilityRole role, const u32 extraStateBits){
     u32 a11yState = ResolveAccessibleVisibilityStateBits(editFrame.editOptions.enabled, clip) | s_AccessibilityStateFocusable | extraStateBits;
     if(editFrame.editOptions.readOnly)
         a11yState |= s_AccessibilityStateReadOnly;
@@ -692,15 +642,7 @@ void Builder::emitTextInputAccessibleNode(
         a11yActions |= s_AccessibilityActionSetValue;
     if(item.contextMenu)
         a11yActions |= s_AccessibilityActionContextMenu;
-    this.emitAccessibleNode(
-        item.state,
-        role,
-        box.rectangle,
-        a11yName,
-        a11yValue,
-        a11yState,
-        a11yActions
-    );
+    this.emitAccessibleNode(item.state, role, box.rectangle, a11yName, a11yValue, a11yState, a11yActions);
 }
 
 

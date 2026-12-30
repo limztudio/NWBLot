@@ -10,12 +10,7 @@
 
 class CausticAccumulatorDecayPipeline{
     [numthreads(s_ShaderCausticResolveGroupSize, s_ShaderCausticResolveGroupSize)]
-    public void compute(
-        mut GpuRWTexture2DArray<u32> accumulator,
-        const u32 width,
-        const u32 height,
-        const f32 decayFactor
-    ){
+    public void compute(mut GpuRWTexture2DArray<u32> accumulator, const u32 width, const u32 height, const f32 decayFactor){
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32x2u texel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
         if(texel.x >= width || texel.y >= height)

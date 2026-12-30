@@ -57,13 +57,7 @@ b8 InvokeBarrierCallback(const GpuTaskGraphTaskAcceptedCallback callback){
     return callback.notify(token);
 }
 
-void CheckReorderedCallbackBindings<TCallback>(
-    const GpuTaskGraphDeclarationReadView declarations,
-    const GpuCompiledGraphReadView plan,
-    const Span<GpuTaskId> tasks,
-    const usize callbackCount,
-    mut ScratchStorage scratch
-){
+void CheckReorderedCallbackBindings<TCallback>(const GpuTaskGraphDeclarationReadView declarations, const GpuCompiledGraphReadView plan, const Span<GpuTaskId> tasks, const usize callbackCount, mut ScratchStorage scratch){
     ScratchStorageVector<u32> order(scratch);
     order.reserve(callbackCount);
     GpuBarrierCallbackInvocationState state(order, true);
@@ -112,14 +106,7 @@ void ExpectBindingRejectionAndReset<TCallback>(
     EXPECT_TRUE(bindings.findCallback(saved.task).has_value());
 }
 
-void CheckInvalidCallbackBindings<TCallback>(
-    const GpuTaskGraphDeclarationReadView declarations,
-    const GpuCompiledGraphReadView plan,
-    const GpuSubmissionPacketRange range,
-    const Span<GpuTaskId> tasks,
-    const usize callbackCount,
-    mut ScratchStorage scratch
-){
+void CheckInvalidCallbackBindings<TCallback>(const GpuTaskGraphDeclarationReadView declarations, const GpuCompiledGraphReadView plan, const GpuSubmissionPacketRange range, const Span<GpuTaskId> tasks, const usize callbackCount, mut ScratchStorage scratch){
     ScratchStorageVector<u32> order(scratch);
     GpuBarrierCallbackInvocationState state(order, false);
     ScratchStorageVector<GpuBarrierCallbackContext> contexts(scratch);
@@ -161,11 +148,7 @@ void CheckInvalidCallbackBindings<TCallback>(
 }
 
 
-GpuTaskResourceUse GpuBarrier_MakeResourceUse(
-    const GpuGraphResourceId resource,
-    const ResourceStates requiredState,
-    const GpuTaskResourceAccess access
-){
+GpuTaskResourceUse GpuBarrier_MakeResourceUse(const GpuGraphResourceId resource, const ResourceStates requiredState, const GpuTaskResourceAccess access){
     GpuTaskResourceUse use = GpuTaskResourceUse();
     use.resource = resource;
     use.requiredState = requiredState;
@@ -189,13 +172,7 @@ Optional<GpuCompiledBarrier> GpuBarrier_FindResourceBarrier(const Span<GpuCompil
     return Optional<GpuCompiledBarrier>();
 }
 
-GpuTaskResourceUse GpuBarrier_BufferUse(
-    const GpuGraphResourceId resource,
-    const u64 offset,
-    const u64 size,
-    const ResourceStates state,
-    const GpuTaskResourceAccess access
-){
+GpuTaskResourceUse GpuBarrier_BufferUse(const GpuGraphResourceId resource, const u64 offset, const u64 size, const ResourceStates state, const GpuTaskResourceAccess access){
     GpuTaskResourceUse use = GpuTaskResourceUse();
     use.resource = resource;
     use.range.bufferRange = BufferRange(offset, size);
@@ -222,11 +199,7 @@ Expected<GpuTaskId> GpuBarrier_AddRangeTask(mut GpuTaskGraph graph, const Name i
     return GpuBarrier_AddRangeTask(graph, identity, uses, false);
 }
 
-Optional<GpuCompiledBarrier> GpuBarrier_FindRangeBarrier(
-    const Span<GpuCompiledBarrier> barriers,
-    const BufferRange range,
-    const GpuCompiledBarrierTypeEnum type
-){
+Optional<GpuCompiledBarrier> GpuBarrier_FindRangeBarrier(const Span<GpuCompiledBarrier> barriers, const BufferRange range, const GpuCompiledBarrierTypeEnum type){
     for(const GpuCompiledBarrier barrier : barriers){
         if(barrier.type == type && barrier.range.bufferRange == range)
             return Optional<GpuCompiledBarrier>(barrier);
@@ -654,14 +627,7 @@ void VerifyGpuBarrier_PlansGraphInitialStateForUncoveredLaterTextureSubresources
     EXPECT_TRUE(hasTailInitialBarrier);
 }
 
-Expected<GpuTaskId> GpuBarrier_AddBoundaryReadTask(
-    const Name identity,
-    const StringView label,
-    const GpuGraphResourceId resource,
-    const GpuTaskCommandRequirements commands,
-    const b8 hasIndependentStateSource,
-    mut GpuTaskGraph graph
-){
+Expected<GpuTaskId> GpuBarrier_AddBoundaryReadTask(const Name identity, const StringView label, const GpuGraphResourceId resource, const GpuTaskCommandRequirements commands, const b8 hasIndependentStateSource, mut GpuTaskGraph graph){
     GpuTaskSchedulingHint scheduling = GpuTaskSchedulingHint();
     scheduling.forceSubmissionBoundary = true;
     scheduling.allowPacketMerge = false;
@@ -682,25 +648,13 @@ void VerifyGpuBarrier_AllowsIndependentConcurrentReadStateSources(){
     TestArena testArena = TestArena();
     GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
 
-    const auto concurrentTextureResult = AddResourceMetadata(graph, GpuGraphResourceType::Texture, s_BarrierPlanningConcurrentReadOnly,
-        "Concurrent Read Only",
-        ResourceStates::ShaderResource,
-        ResourceQueueSharing::GraphicsAndAsyncCompute
-    );
+    const auto concurrentTextureResult = AddResourceMetadata(graph, GpuGraphResourceType::Texture, s_BarrierPlanningConcurrentReadOnly, "Concurrent Read Only", ResourceStates::ShaderResource, ResourceQueueSharing::GraphicsAndAsyncCompute);
     ASSERT_TRUE(concurrentTextureResult.has_value());
     const GpuGraphResourceId concurrentTexture = concurrentTextureResult.value();
-    const auto defaultConcurrentTextureResult = AddResourceMetadata(graph, GpuGraphResourceType::Texture, s_BarrierPlanningDefaultConcurrentReadOnly,
-        "Default Concurrent Read Only",
-        ResourceStates::Common,
-        ResourceQueueSharing::GraphicsAndAsyncCompute
-    );
+    const auto defaultConcurrentTextureResult = AddResourceMetadata(graph, GpuGraphResourceType::Texture, s_BarrierPlanningDefaultConcurrentReadOnly, "Default Concurrent Read Only", ResourceStates::Common, ResourceQueueSharing::GraphicsAndAsyncCompute);
     ASSERT_TRUE(defaultConcurrentTextureResult.has_value());
     const GpuGraphResourceId defaultConcurrentTexture = defaultConcurrentTextureResult.value();
-    const auto exclusiveTextureResult = AddResourceMetadata(graph, GpuGraphResourceType::Texture, s_BarrierPlanningExclusiveReadOnly,
-        "Exclusive Read Only",
-        ResourceStates::Common,
-        ResourceQueueSharing::Exclusive
-    );
+    const auto exclusiveTextureResult = AddResourceMetadata(graph, GpuGraphResourceType::Texture, s_BarrierPlanningExclusiveReadOnly, "Exclusive Read Only", ResourceStates::Common, ResourceQueueSharing::Exclusive);
     ASSERT_TRUE(exclusiveTextureResult.has_value());
     const GpuGraphResourceId exclusiveTexture = exclusiveTextureResult.value();
     ASSERT_TRUE(concurrentTexture.valid());
@@ -709,64 +663,22 @@ void VerifyGpuBarrier_AllowsIndependentConcurrentReadStateSources(){
 
     const GpuTaskCommandRequirements graphicsCommands = GraphicsCommands();
     const GpuTaskCommandRequirements computeCommands = ComputeCommands();
-    const auto concurrentGraphicsResult = GpuBarrier_AddBoundaryReadTask(
-        s_BarrierPlanningConcurrentReadGraphics,
-        "Concurrent Graphics Read",
-        concurrentTexture,
-        graphicsCommands,
-        false,
-        graph
-    );
+    const auto concurrentGraphicsResult = GpuBarrier_AddBoundaryReadTask(s_BarrierPlanningConcurrentReadGraphics, "Concurrent Graphics Read", concurrentTexture, graphicsCommands, false, graph);
     ASSERT_TRUE(concurrentGraphicsResult.has_value());
     const GpuTaskId concurrentGraphics = concurrentGraphicsResult.value();
-    const auto concurrentComputeResult = GpuBarrier_AddBoundaryReadTask(
-        s_BarrierPlanningConcurrentReadCompute,
-        "Concurrent Compute Read",
-        concurrentTexture,
-        computeCommands,
-        true,
-        graph
-    );
+    const auto concurrentComputeResult = GpuBarrier_AddBoundaryReadTask(s_BarrierPlanningConcurrentReadCompute, "Concurrent Compute Read", concurrentTexture, computeCommands, true, graph);
     ASSERT_TRUE(concurrentComputeResult.has_value());
     const GpuTaskId concurrentCompute = concurrentComputeResult.value();
-    const auto defaultConcurrentGraphicsResult = GpuBarrier_AddBoundaryReadTask(
-        s_BarrierPlanningDefaultConcurrentReadGraphics,
-        "Default Concurrent Graphics Read",
-        defaultConcurrentTexture,
-        graphicsCommands,
-        false,
-        graph
-    );
+    const auto defaultConcurrentGraphicsResult = GpuBarrier_AddBoundaryReadTask(s_BarrierPlanningDefaultConcurrentReadGraphics, "Default Concurrent Graphics Read", defaultConcurrentTexture, graphicsCommands, false, graph);
     ASSERT_TRUE(defaultConcurrentGraphicsResult.has_value());
     const GpuTaskId defaultConcurrentGraphics = defaultConcurrentGraphicsResult.value();
-    const auto defaultConcurrentComputeResult = GpuBarrier_AddBoundaryReadTask(
-        s_BarrierPlanningDefaultConcurrentReadCompute,
-        "Default Concurrent Compute Read",
-        defaultConcurrentTexture,
-        computeCommands,
-        false,
-        graph
-    );
+    const auto defaultConcurrentComputeResult = GpuBarrier_AddBoundaryReadTask(s_BarrierPlanningDefaultConcurrentReadCompute, "Default Concurrent Compute Read", defaultConcurrentTexture, computeCommands, false, graph);
     ASSERT_TRUE(defaultConcurrentComputeResult.has_value());
     const GpuTaskId defaultConcurrentCompute = defaultConcurrentComputeResult.value();
-    const auto exclusiveGraphicsResult = GpuBarrier_AddBoundaryReadTask(
-        s_BarrierPlanningExclusiveReadGraphics,
-        "Exclusive Graphics Read",
-        exclusiveTexture,
-        graphicsCommands,
-        false,
-        graph
-    );
+    const auto exclusiveGraphicsResult = GpuBarrier_AddBoundaryReadTask(s_BarrierPlanningExclusiveReadGraphics, "Exclusive Graphics Read", exclusiveTexture, graphicsCommands, false, graph);
     ASSERT_TRUE(exclusiveGraphicsResult.has_value());
     const GpuTaskId exclusiveGraphics = exclusiveGraphicsResult.value();
-    const auto exclusiveComputeResult = GpuBarrier_AddBoundaryReadTask(
-        s_BarrierPlanningExclusiveReadCompute,
-        "Exclusive Compute Read",
-        exclusiveTexture,
-        computeCommands,
-        true,
-        graph
-    );
+    const auto exclusiveComputeResult = GpuBarrier_AddBoundaryReadTask(s_BarrierPlanningExclusiveReadCompute, "Exclusive Compute Read", exclusiveTexture, computeCommands, true, graph);
     ASSERT_TRUE(exclusiveComputeResult.has_value());
     const GpuTaskId exclusiveCompute = exclusiveComputeResult.value();
     ASSERT_TRUE(concurrentGraphics.valid());
@@ -897,15 +809,7 @@ void VerifyGpuBarrier_AllowsIndependentConcurrentReadStateSources(){
     EXPECT_EQ(sameFamilyDeps[0u].producer, sameFamilyGraphicsPacket);
 }
 
-Expected<GpuTaskId> GpuBarrier_AddSeededReadTask(
-    const Name identity,
-    const StringView label,
-    const GpuGraphResourceId resource,
-    const GpuTaskCommandRequirements commands,
-    const ResourceStates state,
-    const borrow GpuTaskId dependency,
-    mut GpuTaskGraph graph
-){
+Expected<GpuTaskId> GpuBarrier_AddSeededReadTask(const Name identity, const StringView label, const GpuGraphResourceId resource, const GpuTaskCommandRequirements commands, const ResourceStates state, const borrow GpuTaskId dependency, mut GpuTaskGraph graph){
     GpuTaskSchedulingHint scheduling = GpuTaskSchedulingHint();
     scheduling.forceSubmissionBoundary = true;
     scheduling.allowPacketMerge = false;
@@ -926,51 +830,20 @@ void VerifyGpuBarrier_ConcurrentCompatibleReadStateSeedSkipsSameStateBarrier(){
     TestArena testArena = TestArena();
     GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
 
-    const auto bufferResult = AddResourceMetadata(
-        graph,
-        GpuGraphResourceType::Buffer,
-        s_BarrierPlanningSeededBuffer,
-        "Seeded Concurrent Read Buffer",
-        ResourceStates::Common,
-        ResourceQueueSharing::GraphicsAndAsyncCompute
-    );
+    const auto bufferResult = AddResourceMetadata(graph, GpuGraphResourceType::Buffer, s_BarrierPlanningSeededBuffer, "Seeded Concurrent Read Buffer", ResourceStates::Common, ResourceQueueSharing::GraphicsAndAsyncCompute);
     ASSERT_TRUE(bufferResult.has_value());
     const GpuGraphResourceId buffer = bufferResult.value();
 
     const GpuTaskId noDep = GpuTaskId();
-    const auto firstGraphicsResult = GpuBarrier_AddSeededReadTask(
-        s_BarrierPlanningSeededGraphicsShaderRead,
-        "Seed Source Shader Read",
-        buffer,
-        GraphicsCommands(),
-        ResourceStates::ShaderResource,
-        noDep,
-        graph
-    );
+    const auto firstGraphicsResult = GpuBarrier_AddSeededReadTask(s_BarrierPlanningSeededGraphicsShaderRead, "Seed Source Shader Read", buffer, GraphicsCommands(), ResourceStates::ShaderResource, noDep, graph);
     ASSERT_TRUE(firstGraphicsResult.has_value());
     const GpuTaskId firstGraphics = firstGraphicsResult.value();
 
-    const auto indexGraphicsResult = GpuBarrier_AddSeededReadTask(
-        s_BarrierPlanningSeededGraphicsIndexRead,
-        "Graphics Index Read",
-        buffer,
-        GraphicsCommands(),
-        ResourceStates::ShaderResource | ResourceStates::IndexBuffer,
-        firstGraphics,
-        graph
-    );
+    const auto indexGraphicsResult = GpuBarrier_AddSeededReadTask(s_BarrierPlanningSeededGraphicsIndexRead, "Graphics Index Read", buffer, GraphicsCommands(), ResourceStates::ShaderResource | ResourceStates::IndexBuffer, firstGraphics, graph);
     ASSERT_TRUE(indexGraphicsResult.has_value());
     const GpuTaskId indexGraphics = indexGraphicsResult.value();
 
-    const auto computeResult = GpuBarrier_AddSeededReadTask(
-        s_BarrierPlanningSeededComputeShaderRead,
-        "Async Compute Shader Read",
-        buffer,
-        ComputeCommands(),
-        ResourceStates::ShaderResource,
-        indexGraphics,
-        graph
-    );
+    const auto computeResult = GpuBarrier_AddSeededReadTask(s_BarrierPlanningSeededComputeShaderRead, "Async Compute Shader Read", buffer, ComputeCommands(), ResourceStates::ShaderResource, indexGraphics, graph);
     ASSERT_TRUE(computeResult.has_value());
     const GpuTaskId computeTask = computeResult.value();
 
@@ -1419,12 +1292,7 @@ void VerifyGpuBarrier_GroupsLateOwnershipAndTerminalExportsInTaskAndDiscoveryOrd
     EXPECT_FALSE(HasEpilogueBarriersPtr(emptyView));
 }
 
-b8 GpuBarrier_PrepareCallbackGraph(
-    mut GpuTaskGraph graph,
-    mut SingleQueueCompile compilation,
-    mut Vector<GpuTaskId> tasks,
-    const usize taskCount
-){
+b8 GpuBarrier_PrepareCallbackGraph(mut GpuTaskGraph graph, mut SingleQueueCompile compilation, mut Vector<GpuTaskId> tasks, const usize taskCount){
     tasks.reserve(taskCount);
     for(usize index = 0u; index < taskCount; ++index){
         GpuTaskSchedulingHint scheduling = GpuTaskSchedulingHint();
@@ -1435,15 +1303,7 @@ b8 GpuBarrier_PrepareCallbackGraph(
         FixedVector<GpuTaskId, 1> deps = FixedVector<GpuTaskId, 1>();
         if(scheduling.mergeWithPrevious)
             deps.push_back(tasks.back());
-        const auto taskResult = AddTaskWithCommands(
-            derivedNameResult.value(),
-            "Callback Binding Task",
-            GraphicsCommands(),
-            scheduling,
-            GpuTaskTimingMetadata(),
-            deps,
-            graph
-        );
+        const auto taskResult = AddTaskWithCommands(derivedNameResult.value(), "Callback Binding Task", GraphicsCommands(), scheduling, GpuTaskTimingMetadata(), deps, graph);
         if(!taskResult.has_value())
             return false;
         const GpuTaskId task = taskResult.value();
@@ -1466,11 +1326,7 @@ b8 GpuBarrier_PrepareCallbackGraph(
     return tasks.size() == taskCount;
 }
 
-void GpuBarrier_CheckReorderedBindings(
-    mut TestArena testArena,
-    mut ScratchStorage scratch,
-    const usize callbackCount
-){
+void GpuBarrier_CheckReorderedBindings(mut TestArena testArena, mut ScratchStorage scratch, const usize callbackCount){
     GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
     SingleQueueCompile compilation = SingleQueueCompile(testArena);
     Vector<GpuTaskId> tasks = Vector<GpuTaskId>();
@@ -1482,11 +1338,7 @@ void GpuBarrier_CheckReorderedBindings(
     CheckReorderedCallbackBindings<GpuTaskGraphTaskAcceptedCallback>(declarations, plan, tasks, callbackCount, scratch);
 }
 
-void GpuBarrier_CheckInvalidBindings(
-    mut TestArena testArena,
-    mut ScratchStorage scratch,
-    const usize callbackCount
-){
+void GpuBarrier_CheckInvalidBindings(mut TestArena testArena, mut ScratchStorage scratch, const usize callbackCount){
     GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
     SingleQueueCompile compilation = SingleQueueCompile(testArena);
     Vector<GpuTaskId> tasks = Vector<GpuTaskId>();
@@ -1494,10 +1346,7 @@ void GpuBarrier_CheckInvalidBindings(
     const GpuTaskGraphDeclarationReadView declarations = GpuTaskGraphDeclarationReadView(graph);
     const GpuCompiledGraphReadView plan = GpuCompiledGraphReadView(compilation.compiledGraph);
     ASSERT_GT(plan.packetCount(), 1u);
-    const GpuSubmissionPacketRange range = plan.packetRange(
-        plan.packetIdAt(0u),
-        plan.packetIdAt(plan.packetCount() - s_GpuBarrierExcludedPacketCount - 1u)
-    );
+    const GpuSubmissionPacketRange range = plan.packetRange(plan.packetIdAt(0u), plan.packetIdAt(plan.packetCount() - s_GpuBarrierExcludedPacketCount - 1u));
 
     CheckInvalidCallbackBindings<GpuTaskGraphTaskAcceptedCallback>(declarations, plan, range, tasks, callbackCount, scratch);
 }

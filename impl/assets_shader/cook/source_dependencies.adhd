@@ -47,13 +47,7 @@ Expected<b8> CheckShaderIncludeCandidateCached(const Path candidate, mut ShaderS
     return MakeUnexpected(Failure());
 }
 
-Expected<Path> ResolveShaderIncludeFileCached<Directories>(
-    const StringView includeName,
-    const IncludeKind kind,
-    const Path sourceDirectory,
-    const Directories directories,
-    mut ShaderSourceFileCache cache
-){
+Expected<Path> ResolveShaderIncludeFileCached<Directories>(const StringView includeName, const IncludeKind kind, const Path sourceDirectory, const Directories directories, mut ShaderSourceFileCache cache){
     if(kind == IncludeKind::Relative){
         const Path localCandidate = (sourceDirectory / includeName).lexicallyNormal();
         const Expected<b8> local = CheckShaderIncludeCandidateCached(localCandidate, cache);
@@ -74,12 +68,7 @@ Expected<Path> ResolveShaderIncludeFileCached<Directories>(
     return MakeUnexpected(Failure());
 }
 
-Expected<usize> EnsureShaderSourceFileEntryCached(
-    const Path normalizedPath,
-    const b8 parseIncludes,
-    mut ShaderSourceFileCache cache,
-    mut String scratchText
-){
+Expected<usize> EnsureShaderSourceFileEntryCached(const Path normalizedPath, const b8 parseIncludes, mut ShaderSourceFileCache cache, mut String scratchText){
     const String pathKey = NativePathComparisonKey(normalizedPath);
     b8 hasExisting = false;
     usize entryIndex = 0u;
@@ -136,13 +125,7 @@ Expected<usize> EnsureShaderSourceFileEntryCached(
     return entryIndex;
 }
 
-b8 GatherShaderSourceDependenciesAndDispatchesCached<Directories, Dependencies>(
-    const Path sourcePath,
-    const Directories directories,
-    mut ShaderSourceFileCache cache,
-    mut Vector<Dependencies> dependencies,
-    mut Vector<String> outDispatchInterfaces
-){
+b8 GatherShaderSourceDependenciesAndDispatchesCached<Directories, Dependencies>(const Path sourcePath, const Directories directories, mut ShaderSourceFileCache cache, mut Vector<Dependencies> dependencies, mut Vector<String> outDispatchInterfaces){
     dependencies.clear();
     outDispatchInterfaces.clear();
     HashSet<String> visited;
@@ -198,21 +181,12 @@ b8 GatherShaderSourceDependenciesAndDispatchesCached<Directories, Dependencies>(
     return true;
 }
 
-b8 GatherShaderSourceDependenciesCached<Directories, Dependencies>(
-    const Path sourcePath,
-    const Directories directories,
-    mut ShaderSourceFileCache cache,
-    mut Vector<Dependencies> dependencies
-){
+b8 GatherShaderSourceDependenciesCached<Directories, Dependencies>(const Path sourcePath, const Directories directories, mut ShaderSourceFileCache cache, mut Vector<Dependencies> dependencies){
     Vector<String> unusedDispatches;
     return GatherShaderSourceDependenciesAndDispatchesCached(sourcePath, directories, cache, dependencies, unusedDispatches);
 }
 
-b8 GatherShaderSourceDependencies<Directories, Dependencies>(
-    const Path sourcePath,
-    const Directories directories,
-    mut Vector<Dependencies> dependencies
-){
+b8 GatherShaderSourceDependencies<Directories, Dependencies>(const Path sourcePath, const Directories directories, mut Vector<Dependencies> dependencies){
     ShaderSourceFileCache localCache;
     return GatherShaderSourceDependenciesCached(sourcePath, directories, localCache, dependencies);
 }

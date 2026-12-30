@@ -206,11 +206,7 @@ void VerifyAudioDevice_RecoverableStartupKeepsTheMixerAliveWhileWaitingForTheFir
         const auto serviced = audio.serviceDevice();
         const auto switched = audio.selectDevice(0ul);
         const auto suspended = audio.suspendDevice();
-        const b8 protectedState =
-            !serviced.has_value() && serviced.error() == AudioError::WrongThread
-            && !switched.has_value() && switched.error() == AudioError::WrongThread
-            && !suspended.has_value() && suspended.error() == AudioError::WrongThread
-        ;
+        const b8 protectedState = !serviced.has_value() && serviced.error() == AudioError::WrongThread && !switched.has_value() && switched.error() == AudioError::WrongThread && !suspended.has_value() && suspended.error() == AudioError::WrongThread;
         refused.store(protectedState, MemoryOrder::release);
     });
     other.join();

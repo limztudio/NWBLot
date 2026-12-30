@@ -22,10 +22,7 @@ class EditBoxSnapshotSizes{
 }
 
 class EditBoxSnapshotBuilder{
-    private Expected<EditBoxSnapshotSizes> resolveSizes(
-        const usize committedBytes,
-        const EditCompositionView composition
-    )const{
+    private Expected<EditBoxSnapshotSizes> resolveSizes(const usize committedBytes, const EditCompositionView composition)const{
         EditBoxSnapshotSizes sizes = EditBoxSnapshotSizes();
         if(composition.active){
             sizes.replaced = composition.replacementEnd - composition.replacementStart;
@@ -44,13 +41,7 @@ class EditBoxSnapshotBuilder{
         return item;
     }
 
-    private b8 appendMaskedCluster(
-        const StringView source,
-        const usize clusterStart,
-        const StringView maskUtf8,
-        const EditTextMode textMode,
-        mut String outDisplay
-    )const{
+    private b8 appendMaskedCluster(const StringView source, const usize clusterStart, const StringView maskUtf8, const EditTextMode textMode, mut String outDisplay)const{
         StringView piece = maskUtf8;
         if(textMode == EditTextMode::Multiline && source[clusterStart] == '\n')
             piece = "\n";
@@ -60,14 +51,7 @@ class EditBoxSnapshotBuilder{
         return true;
     }
 
-    private Expected<usize> buildInto(
-        const StringView committed,
-        const Span<usize> graphemeBoundaries,
-        const EditCompositionView composition,
-        const EditTextMode textMode,
-        mut String outDisplay,
-        mut Vector<EditCaretMapping> outStops
-    )const{
+    private Expected<usize> buildInto(const StringView committed, const Span<usize> graphemeBoundaries, const EditCompositionView composition, const EditTextMode textMode, mut String outDisplay, mut Vector<EditCaretMapping> outStops)const{
         const Expected<EditBoxSnapshotSizes> sizes = this.resolveSizes(committed.size(), composition);
         if(!sizes.has_value())
             return MakeUnexpected(Failure());
@@ -333,17 +317,7 @@ class EditBoxSnapshotBuilder{
         outDisplay.assign(display);
         AssignTriviallyCopyableVector(outMapping, Span<EditCaretMapping>(stops));
         outComposing = composition.active;
-        this.resolveRanges(
-            composition,
-            preeditBytes.value(),
-            selectionStart,
-            selectionEnd,
-            modelCaret,
-            outPreedit,
-            outReplacement,
-            outSelection,
-            outCaret
-        );
+        this.resolveRanges(composition, preeditBytes.value(), selectionStart, selectionEnd, modelCaret, outPreedit, outReplacement, outSelection, outCaret);
         outPreeditClauses.clear();
         if(composition.active && !composition.clauses.empty()){
             outPreeditClauses.reserve(composition.clauses.size());

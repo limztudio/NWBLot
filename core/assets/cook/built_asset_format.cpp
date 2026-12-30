@@ -75,13 +75,7 @@ using VirtualPathToken = Array<char, NameHashTextCodec::s_TextLength + 1u>;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 EncodeBuiltAssetBytes(
-    const u32 flags,
-    const Sha256Digest& paramSha256,
-    const AStringView sourcePathText,
-    const Span<const BuiltAssetEncodeEntry> entries,
-    Vector<u8, ScratchArena>& outBytes
-){
+b8 EncodeBuiltAssetBytes(const u32 flags, const Sha256Digest& paramSha256, const AStringView sourcePathText, const Span<const BuiltAssetEncodeEntry> entries, Vector<u8, ScratchArena>& outBytes){
     outBytes.clear();
     if(!ValidArtifactSource(flags, sourcePathText) || entries.empty() || entries.size() > static_cast<usize>(Limit<u32>::s_Max))
         return false;
@@ -136,11 +130,7 @@ b8 EncodeBuiltAssetBytes(
     return true;
 }
 
-b8 DecodeBuiltAssetBytes(
-    const Span<const u8> bytes,
-    DecodedBuiltAssetFileView& outFile,
-    Vector<DecodedBuiltAssetEntryView, ScratchArena>& outEntries
-){
+b8 DecodeBuiltAssetBytes(const Span<const u8> bytes, DecodedBuiltAssetFileView& outFile, Vector<DecodedBuiltAssetEntryView, ScratchArena>& outEntries){
     outEntries.clear();
     outFile = {};
 

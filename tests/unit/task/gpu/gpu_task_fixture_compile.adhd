@@ -312,11 +312,7 @@ Expected<Name> IndexedName(const Name prefix, const usize index){
     return DeriveName(prefix, text);
 }
 
-GpuQueueCapabilityMask QueueCapabilities(
-    const GpuQueueCapabilityMask first,
-    const GpuQueueCapabilityMask second,
-    const GpuQueueCapabilityMask third
-){
+GpuQueueCapabilityMask QueueCapabilities(const GpuQueueCapabilityMask first, const GpuQueueCapabilityMask second, const GpuQueueCapabilityMask third){
     return CombineQueueCapabilities(first, second, third);
 }
 
@@ -341,10 +337,7 @@ GpuPhysicalQueueInfo GraphicsQueue(const u16 index, const GpuQueueCapabilityMask
 }
 
 GpuPhysicalQueueInfo GraphicsQueue(const u16 index){
-    return GraphicsQueue(
-        index,
-        QueueCapabilities(GpuQueueCapability::Graphics, GpuQueueCapability::Compute, GpuQueueCapability::Transfer)
-    );
+    return GraphicsQueue(index, QueueCapabilities(GpuQueueCapability::Graphics, GpuQueueCapability::Compute, GpuQueueCapability::Transfer));
 }
 
 GpuPhysicalQueueInfo GraphicsQueue(){
@@ -383,26 +376,13 @@ GpuPhysicalQueueInfo DedicatedTransferQueue(){
     return DedicatedTransferQueue(2u);
 }
 
-b8 Assign(
-    mut GpuTaskGraphQueueAssignments assignments,
-    mut TestScratchArena scratch,
-    const GpuTaskGraph graph,
-    const GpuTaskGraphAnalysis analysis,
-    const GpuPhysicalQueueTopology topology,
-    const GpuTaskGraphQueueAssignmentOptions options
-){
+b8 Assign(mut GpuTaskGraphQueueAssignments assignments, mut TestScratchArena scratch, const GpuTaskGraph graph, const GpuTaskGraphAnalysis analysis, const GpuPhysicalQueueTopology topology, const GpuTaskGraphQueueAssignmentOptions options){
     const GpuTaskGraphCompiler compiler = GpuTaskGraphCompiler();
     const GpuTaskGraphDeclarationReadView declarations = GpuTaskGraphDeclarationReadView(graph);
     return compiler.assignQueues(declarations, analysis, topology, options, scratch.scratchArena, assignments);
 }
 
-b8 Assign(
-    mut GpuTaskGraphQueueAssignments assignments,
-    mut TestScratchArena scratch,
-    const GpuTaskGraph graph,
-    const GpuTaskGraphAnalysis analysis,
-    const GpuPhysicalQueueTopology topology
-){
+b8 Assign(mut GpuTaskGraphQueueAssignments assignments, mut TestScratchArena scratch, const GpuTaskGraph graph, const GpuTaskGraphAnalysis analysis, const GpuPhysicalQueueTopology topology){
     const GpuTaskGraphQueueAssignmentOptions options = GpuTaskGraphQueueAssignmentOptions();
     return Assign(assignments, scratch, graph, analysis, topology, options);
 }
@@ -423,14 +403,7 @@ b8 Compile(
     return compiler.compile(declarations, topology, metadataOptions, scratch.scratchArena, analysis, assignments, compiledGraph);
 }
 
-b8 Compile(
-    mut GpuTaskGraphAnalysis analysis,
-    mut GpuTaskGraphQueueAssignments assignments,
-    mut GpuCompiledGraph compiledGraph,
-    mut TestScratchArena scratch,
-    const GpuTaskGraph graph,
-    const GpuPhysicalQueueTopology topology
-){
+b8 Compile(mut GpuTaskGraphAnalysis analysis, mut GpuTaskGraphQueueAssignments assignments, mut GpuCompiledGraph compiledGraph, mut TestScratchArena scratch, const GpuTaskGraph graph, const GpuPhysicalQueueTopology topology){
     const GpuTaskGraphCompileOptions options = GpuTaskGraphCompileOptions();
     return Compile(analysis, assignments, compiledGraph, scratch, graph, topology, options);
 }
@@ -468,23 +441,12 @@ b8 CompileWithSeparatedCommandQueues(
     return Compile(analysis, assignments, compiledGraph, scratch, graph, MakeTopology(queues), options);
 }
 
-b8 CompileWithSeparatedCommandQueues(
-    mut GpuTaskGraphAnalysis analysis,
-    mut GpuTaskGraphQueueAssignments assignments,
-    mut GpuCompiledGraph compiledGraph,
-    mut TestScratchArena scratch,
-    const GpuTaskGraph graph,
-    const GpuPhysicalQueueTopology topology
-){
+b8 CompileWithSeparatedCommandQueues(mut GpuTaskGraphAnalysis analysis, mut GpuTaskGraphQueueAssignments assignments, mut GpuCompiledGraph compiledGraph, mut TestScratchArena scratch, const GpuTaskGraph graph, const GpuPhysicalQueueTopology topology){
     const GpuTaskGraphCompileOptions options = GpuTaskGraphCompileOptions();
     return CompileWithSeparatedCommandQueues(analysis, assignments, compiledGraph, scratch, graph, topology, options);
 }
 
-Optional<GpuTaskDependencyEdge> TryFindEdge(
-    const GpuTaskGraphAnalysis analysis,
-    const GpuTaskId producer,
-    const GpuTaskId consumer
-){
+Optional<GpuTaskDependencyEdge> TryFindEdge(const GpuTaskGraphAnalysis analysis, const GpuTaskId producer, const GpuTaskId consumer){
     const Span<GpuTaskDependencyEdge> edges = analysis.edges();
     for(usize i = 0u; i < edges.size(); ++i){
         const GpuTaskDependencyEdge edge = edges[i];
@@ -604,13 +566,7 @@ b8 Analyze(const GpuTaskGraph graph, mut TestScratchArena scratch, mut GpuTaskGr
     return compiler.analyze(declarations, scratch.scratchArena, analysis);
 }
 
-b8 HasInferredHazard(
-    const GpuTaskGraphAnalysis analysis,
-    const GpuTaskId producer,
-    const GpuTaskId consumer,
-    const GpuGraphResourceId resource,
-    const GpuTaskHazardTypeEnum hazard
-){
+b8 HasInferredHazard(const GpuTaskGraphAnalysis analysis, const GpuTaskId producer, const GpuTaskId consumer, const GpuGraphResourceId resource, const GpuTaskHazardTypeEnum hazard){
     const Span<GpuTaskDependencyEdge> edges = analysis.inferredEdges();
     for(usize i = 0u; i < edges.size(); ++i){
         const GpuTaskDependencyEdge edge = edges[i];

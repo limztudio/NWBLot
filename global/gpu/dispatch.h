@@ -141,8 +141,7 @@ namespace GpuSpanDetail{
             if(slot == other.slot)
                 return device.overlaps(other.device);
             if constexpr(requires{ cmd.graphics().getDevice().getDescriptorHeap().resourceViewsOverlap(slot, device.start, device.size, other.slot, other.device.start, other.device.size); }){
-                return cmd.graphics().getDevice().getDescriptorHeap().resourceViewsOverlap(
-                    slot, device.start, device.size, other.slot, other.device.start, other.device.size);
+                return cmd.graphics().getDevice().getDescriptorHeap().resourceViewsOverlap(slot, device.start, device.size, other.slot, other.device.start, other.device.size);
             }
             return false;
         }
@@ -154,7 +153,8 @@ namespace GpuSpanDetail{
 
         template<typename T>
         LaunchAccess(const T& resource, const b8 write)noexcept
-            : storage(LaunchStorage::From(resource)), writable(write)
+            : storage(LaunchStorage::From(resource))
+            , writable(write)
         {}
     };
 };

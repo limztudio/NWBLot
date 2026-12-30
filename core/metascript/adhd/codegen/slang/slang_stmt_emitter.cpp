@@ -124,8 +124,7 @@ void SlangStmtEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent
         if(stmt.isConst)
             out.append("const ");
         if(effectiveType){
-            if((effectiveType->isAuto || (stmt.isConst && effOrUnwrapped.isFuncType))
-                && stmt.expr && (stmt.expr->kind == ExprKind::Lambda || (stmt.expr->kind == ExprKind::Identifier && stmt.expr->resolvedCallee))){
+            if((effectiveType->isAuto || (stmt.isConst && effOrUnwrapped.isFuncType)) && stmt.expr && (stmt.expr->kind == ExprKind::Lambda || (stmt.expr->kind == ExprKind::Identifier && stmt.expr->resolvedCallee))){
                 m_exprEmitter.emitCallableTypeName(out, *stmt.expr);
             }
             else if(stmt.isConst && BuiltinTypeSemantics::IsGpuBufferSpanOrPtr(varHk)){
@@ -250,19 +249,14 @@ void SlangStmtEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent
         const TypeRef* containerType = stmt.expr ? symbols.unwrapTypeAlias(stmt.expr->cachedTypeRef) : nullptr;
         const MStringView containerBase = containerType ? symbols.resolveBaseTypeName(containerType->name) : MStringView{};
         const b8 isGpuSpanRange = (BuiltinTypeSemantics::ClassifyGpuHandleType(containerBase) == GpuHandleKind::Span);
-        const TypeRef* elemType = (containerType && !containerType->templateArgs.empty() && containerType->templateArgs[0].type)
-            ? containerType->templateArgs[0].type
-            : stmt.varType;
+        const TypeRef* elemType = (containerType && !containerType->templateArgs.empty() && containerType->templateArgs[0].type) ? containerType->templateArgs[0].type : stmt.varType;
         const b8 isMutRange = (stmt.rangeMode == ParamPassingMode::Mut);
         const u32 idxId = m_forRangeCounter++;
         MString idxName(m_arena);
         idxName.append("__adhd_idx_");
         AppendUnsignedDecimal(idxName, idxId);
 
-        const b8 cacheRangeExpr = (containerType != nullptr)
-            && stmt.expr
-            && stmt.expr->kind != ExprKind::Identifier
-            && (!isMutRange || isGpuSpanRange);
+        const b8 cacheRangeExpr = (containerType != nullptr) && stmt.expr && stmt.expr->kind != ExprKind::Identifier && (!isMutRange || isGpuSpanRange);
         MString cachedRangeName(m_arena);
         if(cacheRangeExpr){
             cachedRangeName.append("__adhd_rng_");
@@ -648,8 +642,7 @@ void SlangStmtEmitter::emitIfChainStatements(MString& out, const Span<const Stmt
         const b8 isTrailingBreak = (child->kind == StmtKind::Break) && (i + 1u == statements.size());
         if(isTrailingBreak)
             continue;
-        const b8 isLastInChain = (i + 1u == statements.size())
-            || (i + 2u == statements.size() && statements.back() && statements.back()->kind == StmtKind::Break);
+        const b8 isLastInChain = (i + 1u == statements.size()) || (i + 2u == statements.size() && statements.back() && statements.back()->kind == StmtKind::Break);
         if(child->kind == StmtKind::Block){
             EmitCodegenIndent(out, indent);
             out.append("{\r\n");
@@ -701,9 +694,7 @@ void SlangStmtEmitter::emitSwitchStmt(MString& out, const Stmt& stmt, const u32 
                 hasOuterContinue = true;
         }
         const b8 needsDoWhileWrap = needsEarlyBreakLowering;
-        const b8 cacheSubject = stmt.expr
-            && stmt.expr->kind != ExprKind::Identifier
-            && stmt.expr->kind != ExprKind::ThisMember;
+        const b8 cacheSubject = stmt.expr && stmt.expr->kind != ExprKind::Identifier && stmt.expr->kind != ExprKind::ThisMember;
         MString subjectVar(m_arena);
         if(cacheSubject){
             subjectVar.append("__adhd_sw_");

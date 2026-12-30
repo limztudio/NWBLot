@@ -42,13 +42,7 @@ static_assert(size_of<SkeletonJointMatrix>() == 48u);
 
 
 b8 ValidSkinInfluenceWeights(const VectorSingle weights){
-    if(
-        !IsFinite(weights)
-        || weights.x < 0.0f
-        || weights.y < 0.0f
-        || weights.z < 0.0f
-        || weights.w < 0.0f
-    )
+    if(!IsFinite(weights) || weights.x < 0.0f || weights.y < 0.0f || weights.z < 0.0f || weights.w < 0.0f)
         return false;
     const VectorSingle sum = VectorSingle(Dot(weights, VectorSingle(1.0f)));
     if(!IsFinite(sum))
@@ -79,12 +73,7 @@ b8 ValidInverseBindMatrixCount(const usize inverseBindMatrixCount, const u32 ske
     return skeletonJointCount != 0u && inverseBindMatrixCount == cast<usize>(skeletonJointCount);
 }
 
-b8 ValidateSkinAssetHeaderAndCounts(
-    const b8 meshValid,
-    const b8 skeletonValid,
-    const usize influenceCount,
-    const usize inverseBindMatrixCount
-){
+b8 ValidateSkinAssetHeaderAndCounts(const b8 meshValid, const b8 skeletonValid, const usize influenceCount, const usize inverseBindMatrixCount){
     if(!meshValid){
         error("Skin::validatePayload failed: mesh reference is empty");
         return false;
@@ -124,12 +113,7 @@ b8 IsFiniteSkinJointRow(const VectorSingle row){
 }
 
 b8 IsValidSkinInverseBindMatrix(const MatrixSingle matrix){
-    if(
-        !IsFiniteSkinJointRow(matrix[0u])
-        || !IsFiniteSkinJointRow(matrix[1u])
-        || !IsFiniteSkinJointRow(matrix[2u])
-        || !IsFiniteSkinJointRow(matrix[3u])
-    )
+    if(!IsFiniteSkinJointRow(matrix[0u]) || !IsFiniteSkinJointRow(matrix[1u]) || !IsFiniteSkinJointRow(matrix[2u]) || !IsFiniteSkinJointRow(matrix[3u]))
         return false;
     const VectorSingle row3Diff = Abs(matrix[3u] - VectorSingle(0.0f, 0.0f, 0.0f, 1.0f));
     if(!Vector4LessOrEqual(row3Diff, VectorSingle(s_SkinValidationEpsilon)))
@@ -156,12 +140,7 @@ b8 ValidateSkinInverseBindMatrixStream(const Span<SkeletonJointMatrix> inverseBi
     return true;
 }
 
-b8 ValidateSkinAssetPayload(
-    const b8 meshValid,
-    const b8 skeletonValid,
-    const Span<SkinInfluence4> influences,
-    const Span<SkeletonJointMatrix> inverseBindMatrices
-){
+b8 ValidateSkinAssetPayload(const b8 meshValid, const b8 skeletonValid, const Span<SkinInfluence4> influences, const Span<SkeletonJointMatrix> inverseBindMatrices){
     if(!ValidateSkinAssetHeaderAndCounts(meshValid, skeletonValid, influences.size(), inverseBindMatrices.size()))
         return false;
     if(!ValidateSkinInfluenceStream(influences, cast<u32>(inverseBindMatrices.size())))
@@ -169,11 +148,7 @@ b8 ValidateSkinAssetPayload(
     return ValidateSkinInverseBindMatrixStream(inverseBindMatrices);
 }
 
-b8 ValidateSkinCookInfluenceJointIndices(
-    const StringView nwbFilePathText,
-    const usize inverseBindMatrixCount,
-    const Span<SkinInfluence4> influences
-){
+b8 ValidateSkinCookInfluenceJointIndices(const StringView nwbFilePathText, const usize inverseBindMatrixCount, const Span<SkinInfluence4> influences){
     if(inverseBindMatrixCount > cast<usize>(u16.max) + 1u){
         error("Skin meta '{}': inverse_bind_matrices count exceeds u16 joint index range", nwbFilePathText);
         return false;

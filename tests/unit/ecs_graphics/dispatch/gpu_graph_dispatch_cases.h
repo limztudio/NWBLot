@@ -20,11 +20,7 @@ namespace Tests::EcsGraphics{
 
 
 template<typename BindFnT, typename CompleteFnT, typename FlushFnT>
-[[nodiscard]] inline b8 ExecuteAsyncExternalCompletionTest(
-    const BindFnT& bindFn,
-    const CompleteFnT& onCompleteFn,
-    const FlushFnT& flushFn
-){
+[[nodiscard]] inline b8 ExecuteAsyncExternalCompletionTest(const BindFnT& bindFn, const CompleteFnT& onCompleteFn, const FlushFnT& flushFn){
     auto& sched = Core::SharedCpuTaskScheduler();
     const auto extRes = sched.createExternalTask();
     if(!extRes.has_value())

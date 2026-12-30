@@ -435,8 +435,7 @@ GeometryIntersection SelectGeometryImplementation(const u32 implementation){
 }
 
 b8 EvaluateGeometryPair(const GeometryIntersection implementation, const TrianglePair pair){
-    return implementation(VectorDouble(pair.first[0u]), VectorDouble(pair.first[1u]), VectorDouble(pair.first[2u]),
-        VectorDouble(pair.second[0u]), VectorDouble(pair.second[1u]), VectorDouble(pair.second[2u]));
+    return implementation(VectorDouble(pair.first[0u]), VectorDouble(pair.first[1u]), VectorDouble(pair.first[2u]), VectorDouble(pair.second[0u]), VectorDouble(pair.second[1u]), VectorDouble(pair.second[2u]));
 }
 
 u64 RunGeometryBatchKernel(const u32 implId, const Span<TrianglePair> pairs, const u32 passes){
@@ -513,9 +512,7 @@ b8 CheckExceptionEquivalence(const TrianglePair pair){
 }
 
 b8 CheckTrianglePairPermutationsKernel(const TrianglePair pair, const b8 expected){
-    const Array<Array<u32, 3>, 6> permutations(
-        Array<u32, 3>(0u, 1u, 2u), Array<u32, 3>(0u, 2u, 1u), Array<u32, 3>(1u, 0u, 2u),
-        Array<u32, 3>(1u, 2u, 0u), Array<u32, 3>(2u, 0u, 1u), Array<u32, 3>(2u, 1u, 0u));
+    const Array<Array<u32, 3>, 6> permutations(Array<u32, 3>(0u, 1u, 2u), Array<u32, 3>(0u, 2u, 1u), Array<u32, 3>(1u, 0u, 2u), Array<u32, 3>(1u, 2u, 0u), Array<u32, 3>(2u, 0u, 1u), Array<u32, 3>(2u, 1u, 0u));
     b8 valid = true;
     for(const auto firstOrder : permutations){
         for(const auto secondOrder : permutations){
@@ -607,19 +604,40 @@ b8 ValidateGeometryContainmentAndTrapsKernel(const TrianglePair fixture0, const 
                 valid = false;
             }
             else{
-                const b8 candidate = GeometryZeroAxis(VectorDouble(signaling.first[0]), VectorDouble(signaling.first[1]), VectorDouble(signaling.first[2]), VectorDouble(signaling.second[0]), VectorDouble(signaling.second[1]), VectorDouble(signaling.second[2]));
+                const b8 candidate = GeometryZeroAxis(
+                    VectorDouble(signaling.first[0]),
+                    VectorDouble(signaling.first[1]),
+                    VectorDouble(signaling.first[2]),
+                    VectorDouble(signaling.second[0]),
+                    VectorDouble(signaling.second[1]),
+                    VectorDouble(signaling.second[2])
+                );
                 const i32 candidateExceptions = TestFloatingPointExceptions(FE_ALL_EXCEPT);
                 if(!ClearFloatingPointExceptions(FE_ALL_EXCEPT)){
                     valid = false;
                 }
                 else{
-                    const b8 production = DoubleTrianglesIntersect(VectorDouble(signaling.first[0]), VectorDouble(signaling.first[1]), VectorDouble(signaling.first[2]), VectorDouble(signaling.second[0]), VectorDouble(signaling.second[1]), VectorDouble(signaling.second[2]));
+                    const b8 production = DoubleTrianglesIntersect(
+                        VectorDouble(signaling.first[0]),
+                        VectorDouble(signaling.first[1]),
+                        VectorDouble(signaling.first[2]),
+                        VectorDouble(signaling.second[0]),
+                        VectorDouble(signaling.second[1]),
+                        VectorDouble(signaling.second[2])
+                    );
                     const i32 productionExceptions = TestFloatingPointExceptions(FE_ALL_EXCEPT);
                     if(!ClearFloatingPointExceptions(FE_ALL_EXCEPT)){
                         valid = false;
                     }
                     else{
-                        const b8 hoisted = GeometryAbsHoisted(VectorDouble(signaling.first[0]), VectorDouble(signaling.first[1]), VectorDouble(signaling.first[2]), VectorDouble(signaling.second[0]), VectorDouble(signaling.second[1]), VectorDouble(signaling.second[2]));
+                        const b8 hoisted = GeometryAbsHoisted(
+                            VectorDouble(signaling.first[0]),
+                            VectorDouble(signaling.first[1]),
+                            VectorDouble(signaling.first[2]),
+                            VectorDouble(signaling.second[0]),
+                            VectorDouble(signaling.second[1]),
+                            VectorDouble(signaling.second[2])
+                        );
                         const i32 hoistedExceptions = TestFloatingPointExceptions(FE_ALL_EXCEPT);
                         if(!SetFloatingPointEnvironment(environment.value()))
                             valid = false;

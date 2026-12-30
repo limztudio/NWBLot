@@ -45,10 +45,7 @@ static_assert(sizeof(StringLiteralRecordHeader) == s_RecordHeaderBytes);
 static_assert(alignof(StringLiteralRecordHeader) <= s_RecordMinAlignment);
 
 [[nodiscard]] constexpr uint8_t ComputeMaskByte(const uint64_t seed, const size_t index)noexcept{
-    return static_cast<uint8_t>(
-        (seed >> ((index & s_MaskSeedByteIndexMask) * s_MaskSeedByteBits))
-        ^ (index * s_MaskIndexMultiplier + (index >> s_MaskIndexFoldShift))
-    );
+    return static_cast<uint8_t>((seed >> ((index & s_MaskSeedByteIndexMask) * s_MaskSeedByteBits)) ^ (index * s_MaskIndexMultiplier + (index >> s_MaskIndexFoldShift)));
 }
 
 

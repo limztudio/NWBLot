@@ -278,7 +278,8 @@ b8 GpuDescriptorHeap::initialize(const GpuDescriptorHeapDesc& desc){
             .setStructStride(sizeof(u64))
             .setCpuAccess(CpuAccessMode::Write)
             .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
-            .enableAutomaticStateTracking(ResourceStates::ShaderResource);
+            .enableAutomaticStateTracking(ResourceStates::ShaderResource)
+        ;
         auto table = m_device.createBuffer(tableDesc);
         if(!table){
             NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to create the TLAS address table."));
@@ -375,7 +376,8 @@ b8 GpuDescriptorHeap::initialize(const GpuDescriptorHeapDesc& desc){
     syncDynamicReadinessFlagLocked();
     publishBindingFastVersionLocked();
 
-    NWB_LOGGER_INFO(FOUNDATION_TEXT("Vulkan: GpuDescriptorHeap initialized (descriptor buffer): resource capacity {}, sampler capacity {} (sets {}/{}).")
+    NWB_LOGGER_INFO(
+        FOUNDATION_TEXT("Vulkan: GpuDescriptorHeap initialized (descriptor buffer): resource capacity {}, sampler capacity {} (sets {}/{}).")
         , resourceCapacity
         , samplerCapacity
         , m_desc.bindlessHeapAbi.resourceSetIndex

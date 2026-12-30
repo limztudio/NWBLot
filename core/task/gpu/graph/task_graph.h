@@ -283,13 +283,7 @@ private:
 
     [[nodiscard]] static Expected<GpuCompiledPacketView> ResolvePacketView(const GpuCompiledGraph& compiledGraph, const GpuCompiledGraph::ReadView& planAccess, GpuSubmissionPacketId packet)noexcept;
     [[nodiscard]] static Expected<GpuCompiledPacketView> ResolveLeasedPacketView(const GpuCompiledGraph& compiledGraph, const GpuCompiledGraph::ReadView& planAccess, GpuSubmissionPacketId packet, const GpuPacketRecordingLease& lease)noexcept;
-    [[nodiscard]] static Expected<GpuCompiledPacketView> ResolveAttemptPacketView(
-        const GpuCompiledGraph& compiledGraph,
-        const GpuCompiledGraph::ReadView& planAccess,
-        GpuSubmissionPacketId packet,
-        u64 recordingAttemptGeneration,
-        b8 leaseValid
-    )noexcept;
+    [[nodiscard]] static Expected<GpuCompiledPacketView> ResolveAttemptPacketView(const GpuCompiledGraph& compiledGraph, const GpuCompiledGraph::ReadView& planAccess, GpuSubmissionPacketId packet, u64 recordingAttemptGeneration, b8 leaseValid)noexcept;
 
     template<typename TaskT>
     static b8 RecordTaskPayload(const void* const payload, const GpuTaskRecordContext& context, CommandList& commandList)noexcept(IsSame_V<decltype(TaskT::Record(*static_cast<const typename TaskT::Payload*>(payload), context, commandList)), b8>
@@ -505,12 +499,7 @@ public:
     }
 
     template<typename Payload, typename BufferUpload, typename TextureUpload>
-    [[nodiscard]] Expected<GpuTaskId> addPayloadTaskWithUploads(
-        const GpuTaskDesc& desc,
-        Payload&& payload,
-        const Span<BufferUpload> bufferUploads,
-        const Span<TextureUpload> textureUploads
-    ) requires (!IsLValueReference<Payload>::value){
+    [[nodiscard]] Expected<GpuTaskId> addPayloadTaskWithUploads(const GpuTaskDesc& desc, Payload&& payload, const Span<BufferUpload> bufferUploads, const Span<TextureUpload> textureUploads) requires (!IsLValueReference<Payload>::value){
         if(bufferUploads.empty() && textureUploads.empty())
             return addPayloadTask(desc, Move(payload));
 
@@ -606,23 +595,10 @@ public:
     [[nodiscard]] b8 declarePresentEndpoint(const GpuPresentEndpoint& endpoint);
 
     template<typename VectorT>
-    [[nodiscard]] b8 collectBindlessResourceUses(
-        VectorT& outUses,
-        const GpuDescriptorHeap& heap,
-        const Span<const GpuResourceBinding> bindings,
-        const Buffer* const indirectBuffer = nullptr,
-        const BufferRange indirectRange = s_EntireBuffer
-    )const{
+    [[nodiscard]] b8 collectBindlessResourceUses(VectorT& outUses, const GpuDescriptorHeap& heap, const Span<const GpuResourceBinding> bindings, const Buffer* const indirectBuffer = nullptr, const BufferRange indirectRange = s_EntireBuffer)const{
         Alloc::ScratchArena scratchArena(s_DeclarationScratchArena);
         Vector<GpuTaskResourceUse, Alloc::ScratchArena> merged(scratchArena);
-        if(!collectBindlessResourceUsesImpl(
-            heap,
-            bindings,
-            indirectBuffer,
-            indirectRange,
-            Span<const GpuTaskResourceUse>(outUses.data(), outUses.size()),
-            merged
-        ))
+        if(!collectBindlessResourceUsesImpl(heap, bindings, indirectBuffer, indirectRange, Span<const GpuTaskResourceUse>(outUses.data(), outUses.size()), merged))
             return false;
         outUses.clear();
         outUses.reserve(merged.size());
@@ -632,49 +608,23 @@ public:
     }
 
     template<typename VectorT>
-    [[nodiscard]] b8 collectBindlessResourceUses(
-        VectorT& outUses,
-        const GpuDescriptorHeap& heap,
-        const Span<const GpuResourceBinding> bindings,
-        const Buffer& indirectBuffer,
-        const BufferRange indirectRange = s_EntireBuffer
-    )const{
+    [[nodiscard]] b8 collectBindlessResourceUses(VectorT& outUses, const GpuDescriptorHeap& heap, const Span<const GpuResourceBinding> bindings, const Buffer& indirectBuffer, const BufferRange indirectRange = s_EntireBuffer)const{
         return collectBindlessResourceUses(outUses, heap, bindings, &indirectBuffer, indirectRange);
     }
 
     template<usize N, typename VectorT>
-    [[nodiscard]] b8 collectBindlessResourceUses(
-        VectorT& outUses,
-        const GpuDescriptorHeap& heap,
-        const GpuResourceBindings<N>& bindings,
-        const Buffer* const indirectBuffer = nullptr,
-        const BufferRange indirectRange = s_EntireBuffer
-    )const{
+    [[nodiscard]] b8 collectBindlessResourceUses(VectorT& outUses, const GpuDescriptorHeap& heap, const GpuResourceBindings<N>& bindings, const Buffer* const indirectBuffer = nullptr, const BufferRange indirectRange = s_EntireBuffer)const{
         return collectBindlessResourceUses(outUses, heap, Span<const GpuResourceBinding>(bindings.data(), N), indirectBuffer, indirectRange);
     }
 
     template<usize N, typename VectorT>
-    [[nodiscard]] b8 collectBindlessResourceUses(
-        VectorT& outUses,
-        const GpuDescriptorHeap& heap,
-        const GpuResourceBindings<N>& bindings,
-        const Buffer& indirectBuffer,
-        const BufferRange indirectRange = s_EntireBuffer
-    )const{
+    [[nodiscard]] b8 collectBindlessResourceUses(VectorT& outUses, const GpuDescriptorHeap& heap, const GpuResourceBindings<N>& bindings, const Buffer& indirectBuffer, const BufferRange indirectRange = s_EntireBuffer)const{
         return collectBindlessResourceUses(outUses, heap, Span<const GpuResourceBinding>(bindings.data(), N), &indirectBuffer, indirectRange);
     }
 
-    [[nodiscard]] Expected<b8> hasPendingResourceHazard(
-        const GpuDescriptorHeap& heap,
-        Span<const GpuResourceBinding> bindings,
-        Span<const GpuTaskResourceUse> pendingUses = {}
-    )const;
+    [[nodiscard]] Expected<b8> hasPendingResourceHazard(const GpuDescriptorHeap& heap, Span<const GpuResourceBinding> bindings, Span<const GpuTaskResourceUse> pendingUses = {})const;
     template<usize N>
-    [[nodiscard]] Expected<b8> hasPendingResourceHazard(
-        const GpuDescriptorHeap& heap,
-        const GpuResourceBindings<N>& bindings,
-        const Span<const GpuTaskResourceUse> pendingUses = {}
-    )const{
+    [[nodiscard]] Expected<b8> hasPendingResourceHazard(const GpuDescriptorHeap& heap, const GpuResourceBindings<N>& bindings, const Span<const GpuTaskResourceUse> pendingUses = {})const{
         return hasPendingResourceHazard(heap, Span<const GpuResourceBinding>(bindings.data(), N), pendingUses);
     }
 
@@ -777,13 +727,7 @@ private:
             GpuTaskPayloadDestroyThunk destroy = nullptr;
             b8 usePool = false;
 
-            UnappendedStorageGuard(
-                GraphicsArena& inArena,
-                void* const inRaw,
-                Payload* const inObject,
-                const GpuTaskPayloadDestroyThunk inDestroy,
-                const b8 inUsePool
-            )noexcept
+            UnappendedStorageGuard(GraphicsArena& inArena, void* const inRaw, Payload* const inObject, const GpuTaskPayloadDestroyThunk inDestroy, const b8 inUsePool)noexcept
                 : arena(inArena)
                 , raw(inRaw)
                 , object(inObject)
@@ -803,9 +747,7 @@ private:
                 return released;
             }
         };
-        constexpr GpuTaskPayloadDestroyThunk s_DestroyThunk = s_UsePool
-            ? (IsTriviallyDestructible_V<Payload> ? nullptr : &DestroyPooledTaskPayload<Payload>)
-            : &DestroyTaskPayload<Payload>;
+        constexpr GpuTaskPayloadDestroyThunk s_DestroyThunk = s_UsePool ? (IsTriviallyDestructible_V<Payload> ? nullptr : &DestroyPooledTaskPayload<Payload>) : &DestroyTaskPayload<Payload>;
         UnappendedStorageGuard guard{ m_arena, rawStorage, nullptr, s_DestroyThunk, s_UsePool };
         payloadObject = constructAt(rawStorage);
         guard.object = payloadObject;
@@ -833,7 +775,13 @@ private:
 
     [[nodiscard]] u64 recordingAttemptGeneration()const noexcept;
     [[nodiscard]] b8 beginRecordingAttempt(const GpuCompiledGraph& compiledGraph, GpuSubmissionPacketId packet, const DeclarationReadView& declarationAccess, const GpuCompiledGraph::ReadView& planAccess, GpuRecordingAttemptScope& outAttempt)const noexcept;
-    [[nodiscard]] b8 beginRecordingAttemptRange(const GpuCompiledGraph& compiledGraph, const GpuSubmissionPacketRange& range, const DeclarationReadView& declarationAccess, const GpuCompiledGraph::ReadView& planAccess, GpuRecordingAttemptScope& outAttempt)const noexcept;
+    [[nodiscard]] b8 beginRecordingAttemptRange(
+        const GpuCompiledGraph& compiledGraph,
+        const GpuSubmissionPacketRange& range,
+        const DeclarationReadView& declarationAccess,
+        const GpuCompiledGraph::ReadView& planAccess,
+        GpuRecordingAttemptScope& outAttempt
+    )const noexcept;
     void cancelRecordingAttempt(GpuRecordingAttemptScope& attempt)const noexcept;
     void completeRecordingPreparation(GpuRecordingAttemptScope& attempt)const noexcept;
     [[nodiscard]] b8 matchesRecordingAttempt(const GpuCompiledGraph& compiledGraph, u64 recordingAttemptGeneration)const noexcept;
@@ -880,15 +828,7 @@ private:
     }
 
     [[nodiscard]] b8 tryAcquireTeardownWithinLock(b8 requireActivityFlagForScan)noexcept;
-    [[nodiscard]] b8 bindBuiltinIndirectBuffer(
-        GpuGraphResourceId indirectParams,
-        u64 indirectOffsetBytes,
-        usize strideBytes,
-        u32 drawCount,
-        BufferHandle& outIndirectBuffer,
-        u32& outIndirectOffsetBytes,
-        GraphicsVector<GpuTaskResourceUse>& resourceUses
-    );
+    [[nodiscard]] b8 bindBuiltinIndirectBuffer(GpuGraphResourceId indirectParams, u64 indirectOffsetBytes, usize strideBytes, u32 drawCount, BufferHandle& outIndirectBuffer, u32& outIndirectOffsetBytes, GraphicsVector<GpuTaskResourceUse>& resourceUses);
 
     [[nodiscard]] b8 matchesPacketAttemptWithinLock(const GpuCompiledGraph& compiledGraph, const u64 planGeneration, const u64 recordingAttemptGeneration)const noexcept{
         return
@@ -920,18 +860,8 @@ private:
         GpuPacketRecordingAccess* outAccesses
     )const noexcept;
     [[nodiscard]] b8 completePacketRecording(const GpuCompiledGraph& compiledGraph, const GpuCompiledGraph::ReadView& planAccess, GpuSubmissionPacketId packet, GpuPacketRecordingLease& lease)const noexcept;
-    [[nodiscard]] b8 completePacketRecordingBatch(
-        const GpuCompiledGraph& compiledGraph,
-        const GpuCompiledGraph::ReadView& planAccess,
-        Span<const GpuSubmissionPacketId> packets,
-        GpuPacketRecordingLease* const* leases
-    )const noexcept;
-    void rollbackUnstartedPacketRecordingBatch(
-        const GpuCompiledGraph& compiledGraph,
-        const GpuCompiledGraph::ReadView& planAccess,
-        Span<const GpuSubmissionPacketId> packets,
-        GpuPacketRecordingLease* const* leases
-    )const noexcept;
+    [[nodiscard]] b8 completePacketRecordingBatch(const GpuCompiledGraph& compiledGraph, const GpuCompiledGraph::ReadView& planAccess, Span<const GpuSubmissionPacketId> packets, GpuPacketRecordingLease* const* leases)const noexcept;
+    void rollbackUnstartedPacketRecordingBatch(const GpuCompiledGraph& compiledGraph, const GpuCompiledGraph::ReadView& planAccess, Span<const GpuSubmissionPacketId> packets, GpuPacketRecordingLease* const* leases)const noexcept;
     [[nodiscard]] b8 deferPacketRecordingAbort(const GpuCompiledGraph& compiledGraph, const GpuCompiledGraph::ReadView& planAccess, GpuSubmissionPacketId packet, GpuPacketRecordingLease& lease, GpuPacketRecordingAbort& outAbort)const noexcept;
     [[nodiscard]] b8 completePacketRecordingAbort(const GpuCompiledGraph& compiledGraph, const GpuCompiledGraph::ReadView& planAccess, GpuPacketRecordingAbort& abort)const;
     [[nodiscard]] b8 abandonPacketRecordingWithoutCallbacks(const GpuCompiledGraph& compiledGraph, const GpuCompiledGraph::ReadView& planAccess, GpuSubmissionPacketId packet, GpuPacketRecordingLease& lease)const noexcept;
@@ -959,7 +889,13 @@ private:
         GpuPacketSubmissionLease* const* outLeases
     )const noexcept;
     void beginPacketSubmissionAcceptance(const GpuCompiledGraph& compiledGraph, const GpuCompiledGraph::ReadView& planAccess, GpuSubmissionPacketId packet, const QueueSubmissionToken& token, GpuPacketSubmissionLease& lease)const noexcept;
-    void beginPacketSubmissionAcceptanceBatch(const GpuCompiledGraph& compiledGraph, const GpuCompiledGraph::ReadView& planAccess, Span<const GpuSubmissionPacketId> packets, const QueueSubmissionReceipt* receipts, GpuPacketSubmissionLease* const* leases)const noexcept;
+    void beginPacketSubmissionAcceptanceBatch(
+        const GpuCompiledGraph& compiledGraph,
+        const GpuCompiledGraph::ReadView& planAccess,
+        Span<const GpuSubmissionPacketId> packets,
+        const QueueSubmissionReceipt* receipts,
+        GpuPacketSubmissionLease* const* leases
+    )const noexcept;
     void notifyPacketSubmissionAccepted(const GpuCompiledGraph& compiledGraph, const GpuCompiledGraph::ReadView& planAccess, GpuSubmissionPacketId packet, const QueueSubmissionToken& token, const GpuPacketSubmissionLease& lease)const;
     void completePacketSubmissionAcceptance(const GpuCompiledGraph& compiledGraph, const GpuCompiledGraph::ReadView& planAccess, GpuSubmissionPacketId packet, GpuPacketSubmissionLease& lease)const noexcept;
     void completePacketSubmissionAcceptanceBatch(const GpuCompiledGraph& compiledGraph, const GpuCompiledGraph::ReadView& planAccess, Span<const GpuSubmissionPacketId> packets, GpuPacketSubmissionLease* const* leases)const noexcept;
@@ -999,13 +935,16 @@ private:
         Span<const GpuCompiledBarrier> barriers,
         CommandList& commandList
     )const;
-    [[nodiscard]] b8 applyCompiledBarrierValidated(
+    [[nodiscard]] b8 applyCompiledBarrierValidated(const GpuCompiledGraph::ReadView& planAccess, const GpuCompiledBarrier& barrier, CommandList& commandList)const;
+    [[nodiscard]] b8 seedTaskRetainedResourceStates(const GpuCompiledGraph& compiledGraph, const GpuCompiledGraph::ReadView& planAccess, const GpuPacketRecordingAccess& recordingAccess, const GpuTaskId& taskID, CommandList& commandList)const;
+    [[nodiscard]] b8 reconcileTaskExitResourceStates(
+        const GpuCompiledGraph& compiledGraph,
         const GpuCompiledGraph::ReadView& planAccess,
-        const GpuCompiledBarrier& barrier,
+        const GpuPacketRecordingAccess& recordingAccess,
+        const GpuTaskId& taskID,
+        Span<const GpuCompiledBarrier> epilogueBarriers,
         CommandList& commandList
     )const;
-    [[nodiscard]] b8 seedTaskRetainedResourceStates(const GpuCompiledGraph& compiledGraph, const GpuCompiledGraph::ReadView& planAccess, const GpuPacketRecordingAccess& recordingAccess, const GpuTaskId& taskID, CommandList& commandList)const;
-    [[nodiscard]] b8 reconcileTaskExitResourceStates(const GpuCompiledGraph& compiledGraph, const GpuCompiledGraph::ReadView& planAccess, const GpuPacketRecordingAccess& recordingAccess, const GpuTaskId& taskID, Span<const GpuCompiledBarrier> epilogueBarriers, CommandList& commandList)const;
 
 
 private:
@@ -1110,16 +1049,8 @@ private:
         const DeclarationMutationScope& mutation,
         const GpuUploadBlobNode*& outSource
     )const noexcept;
-    [[nodiscard]] Expected<GpuGraphResourceId> importTextureWithinMutation(
-        const TextureHandle& texture,
-        const GpuGraphResourceDesc& desc,
-        const DeclarationMutationScope& mutation
-    );
-    [[nodiscard]] Expected<GpuGraphResourceId> importBufferWithinMutation(
-        const BufferHandle& buffer,
-        const GpuGraphResourceDesc& desc,
-        const DeclarationMutationScope& mutation
-    );
+    [[nodiscard]] Expected<GpuGraphResourceId> importTextureWithinMutation(const TextureHandle& texture, const GpuGraphResourceDesc& desc, const DeclarationMutationScope& mutation);
+    [[nodiscard]] Expected<GpuGraphResourceId> importBufferWithinMutation(const BufferHandle& buffer, const GpuGraphResourceDesc& desc, const DeclarationMutationScope& mutation);
     [[nodiscard]] b8 collectBindlessResourceUsesImpl(
         const GpuDescriptorHeap& heap,
         Span<const GpuResourceBinding> bindings,

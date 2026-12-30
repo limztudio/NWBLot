@@ -30,6 +30,10 @@ namespace __hidden_gpu_packet_runtime_recorded_graph_statistics{
 
 inline constexpr usize s_MinOverlapPacketCount = 2u;
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 template<typename StatisticsT>
 static void AccumulatePacketRecordingCounts(const GpuRecordedPacket& recordedPacket, const b8 overlaps, StatisticsT& inOutStatistics, SIMDVectorDouble& inOutRecordingSeconds)noexcept{
     ++inOutStatistics.packetCount;
@@ -159,13 +163,7 @@ void GpuRecordedGraph::addReadyFrontierStatistics(const f64 elapsedSeconds, cons
     m_activeStorage->readyFrontierWorkerCapacitySeconds = VectorDoubleGetZ(total);
 }
 
-void GpuRecordedGraph::cachePacketRecordingOverlaps(
-    const GpuCompiledGraph& compiledGraph,
-    const GpuCompiledGraph::ReadView& planAccess,
-    const Span<const u32> packetIndices,
-    const ArtifactOperation& artifactAccess,
-    Alloc::ScratchArena& scratchArena
-){
+void GpuRecordedGraph::cachePacketRecordingOverlaps(const GpuCompiledGraph& compiledGraph, const GpuCompiledGraph::ReadView& planAccess, const Span<const u32> packetIndices, const ArtifactOperation& artifactAccess, Alloc::ScratchArena& scratchArena){
     using IntervalEntry = __hidden_gpu_packet_runtime_recorded_graph_statistics::PacketRecordingIntervalEntry;
     const b8 artifactAccessValid = planAccess.validFor(compiledGraph) && artifactAccess.exclusiveFor(*this) && m_activeStorage && m_activeStorage->valid;
     FOUNDATION_FATAL_ASSERT_MSG(artifactAccessValid, "Packet overlap caching requires its exact valid artifact writer");

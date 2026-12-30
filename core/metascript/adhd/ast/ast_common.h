@@ -383,6 +383,10 @@ inline constexpr Array<SwizzleComponentInfo, 4> s_SwizzleComponents = {{
     { .xyzwChar = 'w', .rgbaChar = 'a', .laneIndex = 3u, .cppLaneCallSuffix = "W(" },
 }};
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [[nodiscard]] constexpr b8 TryMapSwizzleCharToLane(const MChar c, u32& outLane, b8* outIsRgba = nullptr)noexcept{
     for(const SwizzleComponentInfo& entry : s_SwizzleComponents){
         if(c == entry.xyzwChar || c == entry.rgbaChar){
@@ -397,17 +401,16 @@ inline constexpr Array<SwizzleComponentInfo, 4> s_SwizzleComponents = {{
 
 inline constexpr MStringView s_ProhibitedCStyleArrayError = "C-style arrays ('T name[N]') are prohibited in adhd; use 'Array<T, N>' or 'Vector<T>'";
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 inline void ReportAdhdDiagnostic(MetaArena& arena, MVector<ParseError>& errors, const SourceSpan span, const MStringView message){
     errors.push_back(ParseError{span.line, span.column, MString(message.data(), message.size(), arena)});
 }
 
 inline void ReportAdhdDiagnosticClamped(MetaArena& arena, MVector<ParseError>& errors, const SourceSpan span, const MStringView message){
-    ReportAdhdDiagnostic(
-        arena,
-        errors,
-        SourceSpan{ .line = span.line == 0u ? 1u : span.line, .column = span.column == 0u ? 1u : span.column },
-        message
-    );
+    ReportAdhdDiagnostic(arena, errors, SourceSpan{ .line = span.line == 0u ? 1u : span.line, .column = span.column == 0u ? 1u : span.column }, message);
 }
 
 

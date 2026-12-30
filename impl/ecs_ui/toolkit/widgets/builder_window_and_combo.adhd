@@ -31,6 +31,10 @@ const Array<StringView, 7u> s_WindowResizeEdgeKeys(
     s_WindowChromeResizeBottomLeftKey
 );
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 WindowResizeEdge ResolveWindowResizeEdgeBySlot(const usize slot){
     switch(slot){
     case 0u: return WindowResizeEdge::Left;
@@ -44,15 +48,7 @@ WindowResizeEdge ResolveWindowResizeEdgeBySlot(const usize slot){
     }
 }
 
-b8 ApplyWindowEdgeResizeGestures(
-    const WidgetState target,
-    const b8 enabled,
-    const Point minimumSize,
-    const Point maximumSize,
-    const WindowResizeEdge edge,
-    mut Context context,
-    mut WindowState candidate
-){
+b8 ApplyWindowEdgeResizeGestures(const WidgetState target, const b8 enabled, const Point minimumSize, const Point maximumSize, const WindowResizeEdge edge, mut Context context, mut WindowState candidate){
     while(true){
         auto gesture = context.takePointerGesture(target, enabled);
         if(!gesture.has_value())
@@ -63,14 +59,7 @@ b8 ApplyWindowEdgeResizeGestures(
     return true;
 }
 
-b8 AddWindowResizeEdgeTarget(
-    const WidgetState target,
-    const WindowState state,
-    const WindowMetrics metrics,
-    const WindowResizeEdge edge,
-    const Rect clip,
-    mut Context context
-){
+b8 AddWindowResizeEdgeTarget(const WidgetState target, const WindowState state, const WindowMetrics metrics, const WindowResizeEdge edge, const Rect clip, mut Context context){
     const Rect handle = ResolveWindowResizeEdgeBounds(state, metrics, edge);
     if(handle.width <= 0.0f || handle.height <= 0.0f)
         return true;
@@ -193,15 +182,7 @@ b8 Builder::beginWindow(const StringView stableKey, const StringView title, cons
         }
     }
     const b8 resizeEnabled = options.resizable && candidate.open && !candidate.collapsed;
-    if(!ApplyWindowEdgeResizeGestures(
-        this.m_scope.value().m_window.resizeState,
-        resizeEnabled,
-        this.m_scope.value().m_window.metrics.minimumSize,
-        this.m_scope.value().m_window.metrics.maximumSize,
-        WindowResizeEdge::BottomRight,
-        this.m_context,
-        candidate
-    )){
+    if(!ApplyWindowEdgeResizeGestures(this.m_scope.value().m_window.resizeState, resizeEnabled, this.m_scope.value().m_window.metrics.minimumSize, this.m_scope.value().m_window.metrics.maximumSize, WindowResizeEdge::BottomRight, this.m_context, candidate)){
         this.m_context.fail();
         return false;
     }
@@ -256,23 +237,13 @@ b8 Builder::endWindow(){
     if(state.open){
         if(!state.collapsed){
             const DisplayMetrics display = this.m_paint.displayMetrics();
-            const b8 needsContentProbe =
-                this.m_scope.value().m_window.firstUse
-                && (this.m_scope.value().m_window.options.contentWidthFirstUse || this.m_scope.value().m_window.options.contentHeightFirstUse);
+            const b8 needsContentProbe = this.m_scope.value().m_window.firstUse && (this.m_scope.value().m_window.options.contentWidthFirstUse || this.m_scope.value().m_window.options.contentHeightFirstUse);
             if(needsContentProbe){
                 const Rect viewport = ResolveWindowFirstUseViewport(this.m_scope.value().m_bounds, display);
                 arranged = this.m_scope.value().m_layout.arrange(viewport);
                 const Optional<LayoutBox> root = this.m_scope.value().m_layout.box(0u);
                 if(arranged && root.has_value()){
-                    arranged = TryFinalizeWindowFirstUseArrangement(
-                        this.m_scope.value().m_window.options,
-                        this.m_scope.value().m_window.metrics,
-                        root.value().rectangle,
-                        this.m_scope.value().m_window.firstUse,
-                        display,
-                        state,
-                        this.m_scope.value().m_bounds
-                    );
+                    arranged = TryFinalizeWindowFirstUseArrangement(this.m_scope.value().m_window.options, this.m_scope.value().m_window.metrics, root.value().rectangle, this.m_scope.value().m_window.firstUse, display, state, this.m_scope.value().m_bounds);
                     if(arranged)
                         arranged = this.m_scope.value().m_layout.arrange(this.m_scope.value().m_bounds);
                 }
@@ -327,15 +298,7 @@ b8 Builder::paintWindow(){
         winState |= s_AccessibilityStateCollapsed;
     else
         winState |= s_AccessibilityStateExpanded;
-    this.emitAccessibleNode(
-        this.m_scope.value().m_panelState,
-        AccessibilityRole::Window,
-        bounds,
-        titleName,
-        StringView(),
-        winState,
-        s_AccessibilityActionFocus
-    );
+    this.emitAccessibleNode(this.m_scope.value().m_panelState, AccessibilityRole::Window, bounds, titleName, StringView(), winState, s_AccessibilityActionFocus);
     const b8 pushedParent = this.m_context.pushAccessibleParent(this.m_scope.value().m_panelState.id);
     if(!this.paintWindowTitle()){
         if(pushedParent)
@@ -421,15 +384,7 @@ b8 Builder::paintWindowTitle(){
             collapseStateBits |= s_AccessibilityStateCollapsed;
         else
             collapseStateBits |= s_AccessibilityStateExpanded;
-        this.emitAccessibleNode(
-            this.m_scope.value().m_window.collapseState,
-            AccessibilityRole::ToggleButton,
-            collapseRect,
-            StringView("Collapse"),
-            StringView(),
-            collapseStateBits,
-            s_AccessibilityActionToggle | s_AccessibilityActionFocus
-        );
+        this.emitAccessibleNode(this.m_scope.value().m_window.collapseState, AccessibilityRole::ToggleButton, collapseRect, StringView("Collapse"), StringView(), collapseStateBits, s_AccessibilityActionToggle | s_AccessibilityActionFocus);
     }
     if(options.closable){
         const Rect closeRect = ResolveWindowCloseBounds(state, metrics);
@@ -771,13 +726,23 @@ b8 Builder::comboStateMatches(const BuilderComboFrame frame)const{
 
 b8 Builder::comboMatches(const BuilderComboFrame frame)const{
     return
-        frame.source.has_value() && this.comboStateMatches(frame) && (!frame.searchSource.has_value() || (frame.results.has_value() && SameAddress(frame.searchSource.value().filtered(), frame.results.value()))) && this.comboStateMatches(frame)
-        && frame.source.value().instanceGeneration() == frame.token.contentGeneration && this.comboStateMatches(frame)
-        && frame.source.value().revision() == frame.token.contentRevision && this.comboStateMatches(frame)
-        && frame.source.value().rowCount() == frame.rowCount && this.comboStateMatches(frame)
-        && frame.results.has_value() && frame.results.value().instanceGeneration() == frame.listToken.contentGeneration && this.comboStateMatches(frame)
-        && frame.results.value().revision() == frame.listToken.contentRevision && this.comboStateMatches(frame)
-        && frame.results.value().rowCount() == frame.resultCount && this.comboStateMatches(frame)
+        frame.source.has_value()
+        && this.comboStateMatches(frame)
+        && (!frame.searchSource.has_value() || (frame.results.has_value() && SameAddress(frame.searchSource.value().filtered(), frame.results.value())))
+        && this.comboStateMatches(frame)
+        && frame.source.value().instanceGeneration() == frame.token.contentGeneration
+        && this.comboStateMatches(frame)
+        && frame.source.value().revision() == frame.token.contentRevision
+        && this.comboStateMatches(frame)
+        && frame.source.value().rowCount() == frame.rowCount
+        && this.comboStateMatches(frame)
+        && frame.results.has_value()
+        && frame.results.value().instanceGeneration() == frame.listToken.contentGeneration
+        && this.comboStateMatches(frame)
+        && frame.results.value().revision() == frame.listToken.contentRevision
+        && this.comboStateMatches(frame)
+        && frame.results.value().rowCount() == frame.resultCount
+        && this.comboStateMatches(frame)
     ;
 }
 
@@ -867,15 +832,7 @@ b8 Builder::applyComboListInput(mut BuilderComboFrame frame, mut ComboResult res
         this.m_context.input().closePopup(frame.popupToken);
         return ListActionOutcome::Stop;
     };
-    return inputs.consume(
-        frame.rows,
-        frame.listToken,
-        true,
-        frame.popupToken,
-        matches,
-        apply,
-        state.m_list
-    );
+    return inputs.consume(frame.rows, frame.listToken, true, frame.popupToken, matches, apply, state.m_list);
 }
 
 
@@ -894,22 +851,10 @@ b8 Builder::paintCombo(const BuilderItem item, const LayoutBox box){
     const b8 focused = input.focus() == item.state.id;
     const b8 hovered = input.hover() == item.state.id;
     const Rect clip = this.visibleClip(box.clip);
-    if(!painter.paintComboFieldVisual(
-        this.m_paint,
-        this.m_text,
-        frame.style,
-        this.itemWidgetStyle(item),
-        item.text.deref(),
-        item.textBounds,
-        item.padding,
-        frame.arrowExtent,
-        box.rectangle,
-        clip,
-        item.enabled,
-        frame.open,
-        focused,
-        hovered
-    ) || !this.comboMatches(frame))
+    if(
+        !painter.paintComboFieldVisual(this.m_paint, this.m_text, frame.style, this.itemWidgetStyle(item), item.text.deref(), item.textBounds, item.padding, frame.arrowExtent, box.rectangle, clip, item.enabled, frame.open, focused, hovered)
+        || !this.comboMatches(frame)
+    )
         return false;
     const HitTarget target = targets.makeComboFieldHitTarget(box.rectangle, clip, item.enabled, item.contextMenu, frame.token, frame.focusOnCommit);
     if(!this.m_context.addTarget(item.state, target))
@@ -926,15 +871,7 @@ b8 Builder::paintCombo(const BuilderItem item, const LayoutBox box){
     }
     if(item.contextMenu)
         comboActions |= s_AccessibilityActionContextMenu;
-    this.emitAccessibleNode(
-        item.state,
-        AccessibilityRole::ComboBox,
-        box.rectangle,
-        StringView(),
-        item.text.deref().utf8(),
-        comboState,
-        comboActions
-    );
+    this.emitAccessibleNode(item.state, AccessibilityRole::ComboBox, box.rectangle, StringView(), item.text.deref().utf8(), comboState, comboActions);
     frame.state.value().m_bounds = box.rectangle;
     frame.visibleField = IntersectUiRectsBounds(box.rectangle, clip);
     return true;
@@ -989,15 +926,7 @@ b8 Builder::paintComboPopup(mut BuilderComboFrame frame){
     const HitTarget barrier = targets.makeBarrierHitTarget(placement.value().bounds, placement.value().viewport);
     b8 painted = backgroundPainted && clipPopped && this.m_context.addTarget(frame.popup, barrier);
     if(painted){
-        this.emitAccessibleNode(
-            frame.popup,
-            AccessibilityRole::Menu,
-            placement.value().bounds,
-            StringView(),
-            StringView(),
-            ResolveAccessibleVisibilityStateBits(frame.options.enabled, placement.value().bounds),
-            s_AccessibilityActionNone
-        );
+        this.emitAccessibleNode(frame.popup, AccessibilityRole::Menu, placement.value().bounds, StringView(), StringView(), ResolveAccessibleVisibilityStateBits(frame.options.enabled, placement.value().bounds), s_AccessibilityActionNone);
         const b8 pushedParent = this.m_context.pushAccessibleParent(frame.popup.id);
         auto listItem = this.makeItem();
         listItem.state = frame.rows;

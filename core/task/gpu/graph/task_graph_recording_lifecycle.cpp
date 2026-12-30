@@ -27,7 +27,13 @@ b8 GpuTaskGraph::beginRecordingAttempt(const GpuCompiledGraph& compiledGraph, co
     return beginRecordingAttemptRange(compiledGraph, GpuSubmissionPacketRange{ packet, 1u }, declarationAccess, planAccess, outAttempt);
 }
 
-b8 GpuTaskGraph::beginRecordingAttemptRange(const GpuCompiledGraph& compiledGraph, const GpuSubmissionPacketRange& range, const DeclarationReadView& declarationAccess, const GpuCompiledGraph::ReadView& planAccess, GpuRecordingAttemptScope& outAttempt)const noexcept{
+b8 GpuTaskGraph::beginRecordingAttemptRange(
+    const GpuCompiledGraph& compiledGraph,
+    const GpuSubmissionPacketRange& range,
+    const DeclarationReadView& declarationAccess,
+    const GpuCompiledGraph::ReadView& planAccess,
+    GpuRecordingAttemptScope& outAttempt
+)const noexcept{
     if(!declarationAccess.validFor(*this) || !planAccess.validFor(compiledGraph) || !range.valid())
         return false;
 
@@ -78,13 +84,7 @@ b8 GpuTaskGraph::beginRecordingAttemptRange(const GpuCompiledGraph& compiledGrap
                 if(task.lifecycleAttemptGeneration != activeAttemptGeneration)
                     return false;
                 const TaskLifecycleState::Enum state = task.lifecycleState();
-                if(
-                    state == TaskLifecycleState::Recording
-                    || state == TaskLifecycleState::Recorded
-                    || state == TaskLifecycleState::Submitting
-                    || state == TaskLifecycleState::Accepting
-                    || state == TaskLifecycleState::Accepted
-                )
+                if(state == TaskLifecycleState::Recording || state == TaskLifecycleState::Recorded || state == TaskLifecycleState::Submitting || state == TaskLifecycleState::Accepting || state == TaskLifecycleState::Accepted)
                     return false;
                 if(state == TaskLifecycleState::Discarded)
                     selectedTaskWasDiscarded = true;
@@ -228,7 +228,13 @@ b8 GpuTaskGraph::matchesRecordingAttempt(const GpuCompiledGraph& compiledGraph, 
 b8 GpuTaskGraph::resolveRecordingAttemptIfTerminal(const GpuCompiledGraph& compiledGraph, const u64 recordingAttemptGeneration)const noexcept{
     NothrowScopedLock lock(m_lifecycleMutex);
     const u64 activePlanGeneration = m_activeRecordingPlanGeneration.load(MemoryOrder::relaxed);
-    if(isTeardownInProgress(MemoryOrder::relaxed) || m_activeCompiledGraph != &compiledGraph || activePlanGeneration == 0u || m_activeRecordingAttemptGeneration.load(MemoryOrder::relaxed) != recordingAttemptGeneration || m_activeRecordingPreparationSerial != 0u)
+    if(
+        isTeardownInProgress(MemoryOrder::relaxed)
+        || m_activeCompiledGraph != &compiledGraph
+        || activePlanGeneration == 0u
+        || m_activeRecordingAttemptGeneration.load(MemoryOrder::relaxed) != recordingAttemptGeneration
+        || m_activeRecordingPreparationSerial != 0u
+    )
         return false;
     if(m_submissionBindingState != SubmissionBindingState::None)
         return true;
@@ -352,7 +358,12 @@ b8 GpuTaskGraph::waitForSubmissionExceptionRecordingClaims(const GpuCompiledGrap
         u32 activeClaimCount = 0u;
         {
             NothrowScopedLock lock(m_lifecycleMutex);
-            const b8 exactBinding = !isTeardownInProgress(MemoryOrder::relaxed) && m_activeCompiledGraph == &compiledGraph && m_activeRecordingAttemptGeneration.load(MemoryOrder::relaxed) == recordingAttemptGeneration && m_activeSubmissionBinding == submissionBinding;
+            const b8 exactBinding =
+                !isTeardownInProgress(MemoryOrder::relaxed)
+                && m_activeCompiledGraph == &compiledGraph
+                && m_activeRecordingAttemptGeneration.load(MemoryOrder::relaxed) == recordingAttemptGeneration
+                && m_activeSubmissionBinding == submissionBinding
+            ;
             if(!exactBinding){
                 releaseWaiterWithinLock();
                 return false;

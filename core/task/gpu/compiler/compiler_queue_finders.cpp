@@ -53,17 +53,12 @@ namespace GpuTaskGraphCompilerDetail{
     const Optional<GpuTaskGraphTaskView> taskView = legalityCache ? Optional<GpuTaskGraphTaskView>{} : Optional<GpuTaskGraphTaskView>{ graph.taskAt(taskId.index) };
     for(usize queueIndex = 0u; queueIndex < topology.queueCount; ++queueIndex){
         const GpuPhysicalQueueInfo& candidate = topology.queues[queueIndex];
-        const b8 legal = legalityCache
-            ? legalityCache->isLegal(graph, topology, taskId, queueIndex)
-            : IsLegalQueueAssignmentCandidate(graph, topology, *taskView, candidate);
+        const b8 legal = legalityCache ? legalityCache->isLegal(graph, topology, taskId, queueIndex) : IsLegalQueueAssignmentCandidate(graph, topology, *taskView, candidate);
         if(candidate.queueClass != baseQueue.queueClass || (!allowCrossFamilyRouting && candidate.familyIndex != baseQueue.familyIndex) || !legal)
             continue;
 
         u64 load = prefixQueueCosts[queueIndex];
-        const u64 externalQueueLoad = !scoringData.externalQueueLoadsByIndex.empty()
-            ? scoringData.externalQueueLoadByIndex(queueIndex)
-            : scoringData.externalQueueLoad(candidate.id)
-        ;
+        const u64 externalQueueLoad = !scoringData.externalQueueLoadsByIndex.empty() ? scoringData.externalQueueLoadByIndex(queueIndex) : scoringData.externalQueueLoad(candidate.id);
         load = AddSaturating<u64>(load, externalQueueLoad);
         const b8 candidateIsNonPrimary = candidate.id != baseQueue.id;
         const b8 resultIsNonPrimary = result && result->id != baseQueue.id;
@@ -106,9 +101,7 @@ namespace GpuTaskGraphCompilerDetail{
         FOUNDATION_ASSERT(assignment.task.generation == taskId.generation && assignment.task.index == producerTaskIndex);
         auto& candidate = *MakeNotNull(FindPhysicalQueueInfo(topology, assignment.queue));
         const usize queueIndex = static_cast<usize>(&candidate - topology.queues);
-        const b8 legal = legalityCache
-            ? legalityCache->isLegal(graph, topology, taskId, queueIndex)
-            : IsLegalQueueAssignmentCandidate(graph, topology, *taskView, candidate);
+        const b8 legal = legalityCache ? legalityCache->isLegal(graph, topology, taskId, queueIndex) : IsLegalQueueAssignmentCandidate(graph, topology, *taskView, candidate);
         if(candidate.queueClass != baseQueue.queueClass || (!allowCrossFamilyRouting && candidate.familyIndex != baseQueue.familyIndex) || !legal)
             continue;
         if(!result || producerAssignmentIndex > resultAssignmentIndex){
@@ -160,9 +153,7 @@ namespace GpuTaskGraphCompilerDetail{
         return false;
     if(candidate.queueClass == incumbent.queueClass ? !task.scheduling.allowSameClassQueueRouting : !task.scheduling.allowCrossClassTimingFeedbackRouting)
         return false;
-    return legalityCache
-        ? legalityCache->isLegal(graph, topology, task, queueIndex)
-        : IsLegalQueueAssignmentCandidate(graph, topology, task, candidate);
+    return legalityCache ? legalityCache->isLegal(graph, topology, task, queueIndex) : IsLegalQueueAssignmentCandidate(graph, topology, task, candidate);
 }
 
 [[nodiscard]] const GpuPhysicalQueueInfo* FindTimingFeedbackQueueCached(
@@ -252,22 +243,7 @@ namespace GpuTaskGraphCompilerDetail{
     const GpuTaskTimingFeedbackPolicy& policy,
     const u64 frameIndex
 )noexcept{
-    return FindTimingFeedbackQueueCached(
-        graph,
-        analysis,
-        assignments,
-        assignmentIndicesByTask,
-        topology,
-        schedulingReachability,
-        scoringData,
-        task,
-        incumbent,
-        key,
-        historySnapshot,
-        policy,
-        frameIndex,
-        nullptr
-    );
+    return FindTimingFeedbackQueueCached(graph, analysis, assignments, assignmentIndicesByTask, topology, schedulingReachability, scoringData, task, incumbent, key, historySnapshot, policy, frameIndex, nullptr);
 }
 
 [[nodiscard]] const GpuPhysicalQueueInfo* FindTimingFeedbackCalibrationQueue(

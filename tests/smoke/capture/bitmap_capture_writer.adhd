@@ -130,10 +130,7 @@ b8 IsBitmapBgraFormat(const Format format){
 }
 
 b8 IsSupportedFramebufferSdrFormat(const Format format){
-    return format == Format::RGBA8_UNORM
-        || format == Format::RGBA8_UNORM_SRGB
-        || format == Format::BGRA8_UNORM
-        || format == Format::BGRA8_UNORM_SRGB;
+    return format == Format::RGBA8_UNORM || format == Format::RGBA8_UNORM_SRGB || format == Format::BGRA8_UNORM || format == Format::BGRA8_UNORM_SRGB;
 }
 
 

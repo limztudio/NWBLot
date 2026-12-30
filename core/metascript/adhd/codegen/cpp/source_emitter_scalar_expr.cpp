@@ -17,8 +17,7 @@ NWB_ADHD_BEGIN
 
 
 b8 SourceEmitter::tryEmitScalarFloatExpr(MString& out, const Expr& expr)const{
-    if(expr.kind == ExprKind::Unary && expr.lhs && expr.lhs->resolvedScalarType == BuiltinTypeSemantics::Float16ScalarTypeName()
-        && (expr.op == TokenType::PlusPlus || expr.op == TokenType::MinusMinus)){
+    if(expr.kind == ExprKind::Unary && expr.lhs && expr.lhs->resolvedScalarType == BuiltinTypeSemantics::Float16ScalarTypeName() && (expr.op == TokenType::PlusPlus || expr.op == TokenType::MinusMinus)){
         out.append("([](::Float16& __adhd_value)").append(lambdaExceptionSpec()).append("{ ");
         if(expr.isPostfix)
             out.append("const auto __adhd_old = __adhd_value; ");

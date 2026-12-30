@@ -255,14 +255,7 @@ void Device::unmapStagingTexture(StagingTexture& staging){
     }
 }
 
-b8 Device::readStagingTextureBytes(
-    StagingTexture& staging,
-    void* const outBytes,
-    const TextureSlice& slice,
-    const usize byteSize,
-    const usize dstRowPitch,
-    const usize dstRowCount
-){
+b8 Device::readStagingTextureBytes(StagingTexture& staging, void* const outBytes, const TextureSlice& slice, const usize byteSize, const usize dstRowPitch, const usize dstRowCount){
     if(byteSize > 0u && !outBytes){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to read staging texture: output destination is null"));
         return false;
@@ -301,12 +294,7 @@ b8 Device::readStagingTextureBytes(
         return false;
     }
     for(usize row = 0u; row < dstRowCount; ++row){
-        FOUNDATION_MEMCPY(
-            static_cast<u8*>(outBytes) + row * dstRowPitch,
-            dstRowPitch,
-            srcBytes.data() + row * mapped->rowPitch,
-            copyRowBytes
-        );
+        FOUNDATION_MEMCPY(static_cast<u8*>(outBytes) + row * dstRowPitch, dstRowPitch, srcBytes.data() + row * mapped->rowPitch, copyRowBytes);
     }
     unmapStagingTexture(staging);
     return true;

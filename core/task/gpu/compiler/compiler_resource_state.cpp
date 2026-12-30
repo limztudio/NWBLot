@@ -406,7 +406,8 @@ struct CrossPacketSeedResult{
                     .queue = compiledTask.queue,
                     .readStateSourceIndex = readStateSourceIndex,
                     .isGraphEntryReadChain = allFragmentsGraphEntryRead,
-                }))
+                }
+                ))
                     return false;
                 continue;
             }
@@ -462,7 +463,20 @@ struct CrossPacketSeedResult{
             const b8 needsUavDependency = needsSameStateDependency && ResourceStates::HasUnorderedAccess(before);
             if(previousState && previousState->access == GpuTaskResourceAccess::Read && before != use.requiredState && !AppendOverlappingReaderDependencies(plan, resource, (*plannedRange), *previousState, compiledTask.packet))
                 return false;
-            const Expected<CrossPacketSeedResult> stateSeed = previousState ? PlanCrossPacketResourceStateSeed(plan, resource, shareInfo, use, use.range, (*plannedRange), *previousState, *stateSource, readStateSource, compiledTask, before, needsSameStateDependency) : Expected<CrossPacketSeedResult>(CrossPacketSeedResult{});
+            const Expected<CrossPacketSeedResult> stateSeed = previousState ? PlanCrossPacketResourceStateSeed(
+                plan,
+                resource,
+                shareInfo,
+                use,
+                use.range,
+                (*plannedRange),
+                *previousState,
+                *stateSource,
+                readStateSource,
+                compiledTask,
+                before,
+                needsSameStateDependency
+            ) : Expected<CrossPacketSeedResult>(CrossPacketSeedResult{});
             if(!stateSeed)
                 return false;
             const b8 isGraphEntryAccelStruct = !previousState && !hasInitialOwnerStateSeed && resource.hasBackendResource;

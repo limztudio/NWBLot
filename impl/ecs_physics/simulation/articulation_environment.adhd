@@ -74,26 +74,7 @@ b8 Articulation::applyFluidVolumeInternal(const PhysicsWorld world, const FluidV
                 if(!ShouldCollideFilters(s.filter, fluid.filter))
                     continue;
                 const Aabb3D sBox = this.m_selfColShapeAabbsScratch[slot];
-                AccumulateShapeSubmersion(
-                    world,
-                    s,
-                    posL,
-                    rotL,
-                    VectorSingle(1.0f, 1.0f, 1.0f, 0.0f),
-                    sBox,
-                    fluid,
-                    surfNorm,
-                    waveT1,
-                    waveT2,
-                    timeSec,
-                    trustCache,
-                    0u,
-                    this.m_buoyancyScratch,
-                    totalVol,
-                    subVol,
-                    weightedCob,
-                    areaEst
-                );
+                AccumulateShapeSubmersion(world, s, posL, rotL, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), sBox, fluid, surfNorm, waveT1, waveT2, timeSec, trustCache, 0u, this.m_buoyancyScratch, totalVol, subVol, weightedCob, areaEst);
             }
         }
 
@@ -152,12 +133,7 @@ b8 Articulation::applyFluidVolumeInternal(const PhysicsWorld world, const FluidV
         const f32 effRatio = d.mass / Max(1.0e-4f, d.mass + addedMass);
         const VectorSingle totalForce = (buoyForce + dragForce + liftForce) * effRatio - grav * (addedMass * effRatio);
         const VectorSingle torqueCom = Cross(cobW - comW, totalForce);
-        if(
-            this.isSleeping
-            && !wokeOnce
-            && Length(totalForce.xyz) / Max(1.0e-3f, d.mass) < tol
-            && Length(torqueCom.xyz) / Max(1.0e-3f, d.mass) < tol
-        )
+        if(this.isSleeping && !wokeOnce && Length(totalForce.xyz) / Max(1.0e-3f, d.mass) < tol && Length(torqueCom.xyz) / Max(1.0e-3f, d.mass) < tol)
             continue;
         wokeOnce = true;
         const VectorSingle fLocal = Vector3InverseRotate(totalForce * dt, rotL);

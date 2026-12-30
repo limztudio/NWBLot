@@ -99,8 +99,7 @@ class DeferredLightingStageBuilder : NoCopy{
             uploadScheduling.forceSubmissionBoundary = false;
             uploadScheduling.allowPacketMerge = true;
             GpuTaskDesc uploadDesc;
-            uploadDesc.setIdentity(s_RenderNameRenderLaggedLightingBindlessSlotsUpload).setMarkerLabel("Lagged Lighting Bindless Slots Upload")
-                .setScheduling(uploadScheduling).setDependency(inputs.graphicsPrefixTask);
+            uploadDesc.setIdentity(s_RenderNameRenderLaggedLightingBindlessSlotsUpload).setMarkerLabel("Lagged Lighting Bindless Slots Upload").setScheduling(uploadScheduling).setDependency(inputs.graphicsPrefixTask);
             GpuUploadBufferTaskDesc upload;
             upload.source = blob.value();
             upload.destination = inputs.bindlessSlots;
@@ -169,7 +168,17 @@ class DeferredLightingStageBuilder : NoCopy{
             .setExternalDependencies(external)
             .setResourceUses(Span<GpuTaskResourceUse>(resourceUses.data(), resourceUses.size()))
         ;
-        const auto lighting = this.m_deferredSystem.declareDeferredLightingTask(desc, useLaggedLightingHistory, inputs.surfelFusedUpsample, inputs.causticFusedUpsample, inputs.causticActivityDescriptor, inputs.causticProducerDispatched, this.m_graph, inputs.targets, timingTicket);
+        const auto lighting = this.m_deferredSystem.declareDeferredLightingTask(
+            desc,
+            useLaggedLightingHistory,
+            inputs.surfelFusedUpsample,
+            inputs.causticFusedUpsample,
+            inputs.causticActivityDescriptor,
+            inputs.causticProducerDispatched,
+            this.m_graph,
+            inputs.targets,
+            timingTicket
+        );
         if(!lighting.has_value())
             return MakeUnexpected(Failure());
         result.lightingTask = lighting.value();

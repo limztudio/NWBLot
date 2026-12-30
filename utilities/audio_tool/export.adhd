@@ -212,8 +212,14 @@ b8 PublishPreview(const AudioToolOptions options, mut AudioPreview preview){
     svg.commit();
 
     [essential] info(
-        "Rendered {} frames at {} Hz. Peak L/R {:.4f} / {:.4f}, RMS L/R {:.4f} / {:.4f}. Frames over full scale {}.",
-        preview.frames, s_AudioSampleRate, levels.heldLeft, levels.heldRight, levels.integratedRmsLeft, levels.integratedRmsRight, levels.overFrames
+        "Rendered {} frames at {} Hz. Peak L/R {:.4f} / {:.4f}, RMS L/R {:.4f} / {:.4f}. Frames over full scale {}."
+        , preview.frames
+        , s_AudioSampleRate
+        , levels.heldLeft
+        , levels.heldRight
+        , levels.integratedRmsLeft
+        , levels.integratedRmsRight
+        , levels.overFrames
     );
     return true;
 }

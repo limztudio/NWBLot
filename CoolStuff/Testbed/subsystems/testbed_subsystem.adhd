@@ -241,18 +241,9 @@ class TestbedSubsystem : ISubsystem, IInputEventHandler, IProjectUiLayerPainter,
         if(this.m_pendingSpawn){
             this.m_pendingSpawn = false;
             const EntityID previous = this.m_selectedEntity;
-            SpawnTestbedItem(
-                this.m_pendingSpawnKind,
-                this.testbedPrefabs(),
-                this.m_assetManager.value(),
-                this.m_world.value(),
-                this.m_showcaseRefs,
-                this.m_physicsEntities,
-                this.m_selectedEntity
-            );
+            SpawnTestbedItem(this.m_pendingSpawnKind, this.testbedPrefabs(), this.m_assetManager.value(), this.m_world.value(), this.m_showcaseRefs, this.m_physicsEntities, this.m_selectedEntity);
             const World world = this.m_world.value();
-            if(CanEnableDebugRuntime() && this.m_selectedEntity != previous && this.m_selectedEntity.valid()
-                && world.alive(this.m_selectedEntity) && !world.hasComponent<ModelComponent>(this.m_selectedEntity)){
+            if(CanEnableDebugRuntime() && this.m_selectedEntity != previous && this.m_selectedEntity.valid() && world.alive(this.m_selectedEntity) && !world.hasComponent<ModelComponent>(this.m_selectedEntity)){
                 this.m_showPhysicsDebug = true;
                 if(world.hasComponent<ColliderComponent>(this.m_selectedEntity))
                     this.m_physicsDebugOptions.drawShapes = true;
@@ -433,12 +424,7 @@ class TestbedSubsystem : ISubsystem, IInputEventHandler, IProjectUiLayerPainter,
 
     public b8 mouseButtonUpdate(const i32 button, const i32 action, const i32 mods)override{
         const b8 wantsPointer = WantsUiPointer(this.m_world.value());
-        this.m_cameraInput.updateButton(
-            wantsPointer,
-            button == cast<i32>(MouseButton::Right),
-            action == s_InputActionPress,
-            action == s_InputActionReleaseBase
-        );
+        this.m_cameraInput.updateButton(wantsPointer, button == cast<i32>(MouseButton::Right), action == s_InputActionPress, action == s_InputActionReleaseBase);
         if(button == cast<i32>(MouseButton::Left)){
             if(action == s_InputActionPress && !wantsPointer)
                 this.m_pendingGrabBegin = true;
@@ -475,16 +461,7 @@ class TestbedSubsystem : ISubsystem, IInputEventHandler, IProjectUiLayerPainter,
         this.m_lastViewportH = context.display.logicalHeight;
         if(this.m_showPhysicsDebug || this.m_grabState.active || (this.m_selectedEntity.valid() && this.m_world.value().alive(this.m_selectedEntity))){
             const b8 prevTruncated = this.m_lastDebugDrawStats.truncated;
-            this.m_lastDebugDrawStats = PaintPhysicsDebugOverlay(
-                this.m_physicsDebugOptions,
-                this.m_showPhysicsDebug,
-                this.m_grabState,
-                this.m_selectedEntity,
-                this.m_world.value(),
-                context,
-                this.m_softBodyCentroidCache,
-                this.m_physicsDebugScratch
-            );
+            this.m_lastDebugDrawStats = PaintPhysicsDebugOverlay(this.m_physicsDebugOptions, this.m_showPhysicsDebug, this.m_grabState, this.m_selectedEntity, this.m_world.value(), context, this.m_softBodyCentroidCache, this.m_physicsDebugScratch);
             if(this.m_lastDebugDrawStats.truncated != prevTruncated)
                 this.m_uiWindow.requestContentRefit();
         }
@@ -752,26 +729,14 @@ class TestbedSubsystem : ISubsystem, IInputEventHandler, IProjectUiLayerPainter,
             ++this.m_historyCount;
     }
 
-    private void paintRingSparkline(
-        const Rect box,
-        const Span<f32> history,
-        const f32 maxVal,
-        const PaintLineStyle lineStyle,
-        const Color color,
-        mut Array<Point, 96u> pts,
-        mut UiPaintContext context
-    )const{
+    private void paintRingSparkline(const Rect box, const Span<f32> history, const f32 maxVal, const PaintLineStyle lineStyle, const Color color, mut Array<Point, 96u> pts, mut UiPaintContext context)const{
         const usize n = cast<usize>(this.m_historyCount);
         const VectorSingle boxOrigin(box.x + 6.0f, box.y + box.height - 6.0f, 0.0f, 0.0f);
         const VectorSingle boxSpan(box.width - 12.0f, -(box.height - 12.0f), 0.0f, 0.0f);
         const f32 invCountMinusOne = 1.0f / cast<f32>(n - 1u);
         for(usize i = 0u; i < n; ++i){
             const usize ringIdx = this.hudHistoryIndex(i);
-            const VectorSingle frac = Clamp(
-                VectorSingle(cast<f32>(i) * invCountMinusOne, history[ringIdx] / maxVal, 0.0f, 0.0f),
-                VectorSingle(0.0f),
-                VectorSingle(1.0f)
-            );
+            const VectorSingle frac = Clamp(VectorSingle(cast<f32>(i) * invCountMinusOne, history[ringIdx] / maxVal, 0.0f, 0.0f), VectorSingle(0.0f), VectorSingle(1.0f));
             const VectorSingle pt = boxOrigin + frac * boxSpan;
             pts[i] = Point(pt.x, pt.y);
         }
@@ -1031,8 +996,7 @@ class TestbedSubsystem : ISubsystem, IInputEventHandler, IProjectUiLayerPainter,
 
                 declared = context.ui.beginRow("physics_mode_row") && declared;
                 WidgetOptions modeOptions = btnOpts;
-                modeOptions.enabled = this.m_controlMode != TestbedControlMode::Camera
-                    || this.m_showcaseRefs.nextControlMode(this.m_world.value(), this.m_controlMode) != TestbedControlMode::Camera;
+                modeOptions.enabled = this.m_controlMode != TestbedControlMode::Camera || this.m_showcaseRefs.nextControlMode(this.m_world.value(), this.m_controlMode) != TestbedControlMode::Camera;
                 if(context.ui.button("ctrl_mode_btn", this.controlModeLabel(), modeOptions))
                     this.cycleControlMode();
                 WidgetOptions cameraOptions = btnOpts;
@@ -1262,19 +1226,28 @@ class TestbedSubsystem : ISubsystem, IInputEventHandler, IProjectUiLayerPainter,
                 }
                 else{
                     StringView kindStr = "RigidBody";
-                    if(info.subsystemTag == 1u) kindStr = "Character";
-                    else if(info.subsystemTag == 2u) kindStr = "Vehicle";
-                    else if(info.subsystemTag == 3u) kindStr = "Ragdoll";
-                    else if(info.subsystemTag == 4u) kindStr = "Articulation";
-                    else if(info.subsystemTag == 5u) kindStr = "SoftBody";
-                    else if(info.subsystemTag == 6u) kindStr = "Fluid";
-                    else if(info.subsystemTag == 7u) kindStr = "ForceField";
+                    if(info.subsystemTag == 1u)
+                        kindStr = "Character";
+                    else if(info.subsystemTag == 2u)
+                        kindStr = "Vehicle";
+                    else if(info.subsystemTag == 3u)
+                        kindStr = "Ragdoll";
+                    else if(info.subsystemTag == 4u)
+                        kindStr = "Articulation";
+                    else if(info.subsystemTag == 5u)
+                        kindStr = "SoftBody";
+                    else if(info.subsystemTag == 6u)
+                        kindStr = "Fluid";
+                    else if(info.subsystemTag == 7u)
+                        kindStr = "ForceField";
 
                     b8 iOk = this.m_cachedTempLine.assign(kindStr);
                     if(info.hasBody){
                         StringView typeStr = "Static";
-                        if(info.bodyType == BodyType::Dynamic) typeStr = "Dyn";
-                        else if(info.bodyType == BodyType::Kinematic) typeStr = "Kin";
+                        if(info.bodyType == BodyType::Dynamic)
+                            typeStr = "Dyn";
+                        else if(info.bodyType == BodyType::Kinematic)
+                            typeStr = "Kin";
                         iOk = this.m_cachedTempLine.append(" [") && iOk;
                         iOk = this.m_cachedTempLine.append(typeStr) && iOk;
                         if(info.isAwake)

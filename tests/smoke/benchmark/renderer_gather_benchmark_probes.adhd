@@ -58,12 +58,7 @@ const Array<StringView, s_GatherBenchmarkGpuScopeCount> s_GatherBenchmarkGpuScop
     "render.reflection_spatial"
 );
 
-const Array<StringView, s_GatherBenchmarkArenaScopeCount> s_GatherBenchmarkArenaScopes(
-    "gatherDraws",
-    "prepareTransparentMaterialPassesImpl",
-    "buildDeferredLightingTaskGraph",
-    "impl/ecs_render/task_graph"
-);
+const Array<StringView, s_GatherBenchmarkArenaScopeCount> s_GatherBenchmarkArenaScopes("gatherDraws", "prepareTransparentMaterialPassesImpl", "buildDeferredLightingTaskGraph", "impl/ecs_render/task_graph");
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -120,10 +115,7 @@ class RendererCompilerStatisticsProbe : IRenderPass{
             return "invalid_snapshot";
         for(usize previous = 0u; previous < index; ++previous){
             const RendererCompilerSample prior = this.m_samples[previous];
-            if(
-                prior.valid && prior.compile.graphGeneration == sample.compile.graphGeneration
-                && prior.compile.planGeneration == sample.compile.planGeneration && prior.compile.deviceGeneration == sample.compile.deviceGeneration
-            )
+            if(prior.valid && prior.compile.graphGeneration == sample.compile.graphGeneration && prior.compile.planGeneration == sample.compile.planGeneration && prior.compile.deviceGeneration == sample.compile.deviceGeneration)
                 return "duplicate_plan";
         }
         const Array<f64, 12u> durations = CompileDurations(sample.compile);
@@ -148,8 +140,14 @@ class RendererCompilerStatisticsProbe : IRenderPass{
             StringAppendFormat(output, "{{\"type\":\"compiler_statistics\",\"sequence\":{},\"source_frame\":{},\"status\":\"{}\"", index, sample.sourceFrame, status);
             if(status == "valid"){
                 const GpuTaskGraphCompileStatistics stats = sample.compile;
-                StringAppendFormat(output, ",\"identity\":{{\"graph_generation\":{},\"plan_generation\":{},\"device_generation\":{},\"recording_attempt_generation\":{}}},\"seconds\":{{",
-                    stats.graphGeneration, stats.planGeneration, stats.deviceGeneration, sample.recordingAttempt);
+                StringAppendFormat(
+                    output,
+                    ",\"identity\":{{\"graph_generation\":{},\"plan_generation\":{},\"device_generation\":{},\"recording_attempt_generation\":{}}},\"seconds\":{{",
+                    stats.graphGeneration,
+                    stats.planGeneration,
+                    stats.deviceGeneration,
+                    sample.recordingAttempt
+                );
                 StringAppendFormat(output, "\"declaration\":{:.17g},\"analysis\":{:.17g},\"validation\":{:.17g}", stats.declarationSeconds, stats.analysisSeconds, stats.validationSeconds);
                 StringAppendFormat(output, ",\"dependency_analysis\":{:.17g},\"hazard_analysis\":{:.17g},\"topological_order\":{:.17g}", stats.dependencyAnalysisSeconds, stats.hazardAnalysisSeconds, stats.topologicalOrderSeconds);
                 StringAppendFormat(output, ",\"queue_assignment\":{:.17g},\"planning\":{:.17g},\"total\":{:.17g}", stats.queueAssignmentSeconds, stats.planningSeconds, stats.totalSeconds);
@@ -162,8 +160,7 @@ class RendererCompilerStatisticsProbe : IRenderPass{
                 StringAppendFormat(output, ",\"prologue_state_seed\":{},\"prologue_barrier\":{},\"epilogue_barrier\":{}", stats.prologueStateSeedCount, stats.prologueBarrierCount, stats.epilogueBarrierCount);
                 StringAppendFormat(output, ",\"state_export_barrier\":{},\"resource_set\":{},\"direct_resource_use\":{}", stats.stateExportBarrierCount, stats.resourceSetCount, stats.directResourceUseCount);
                 StringAppendFormat(output, ",\"expanded_resource_set_member_use\":{}", stats.expandedResourceSetMemberUseCount);
-                StringAppendFormat(output, "}},\"submission\":{{\"accepted_packets\":{},\"accepted_tasks\":{},\"rejected_packets\":{},\"rejected_tasks\":{}}}",
-                    sample.acceptedPackets, sample.acceptedTasks, sample.rejectedPackets, sample.rejectedTasks);
+                StringAppendFormat(output, "}},\"submission\":{{\"accepted_packets\":{},\"accepted_tasks\":{},\"rejected_packets\":{},\"rejected_tasks\":{}}}", sample.acceptedPackets, sample.acceptedTasks, sample.rejectedPackets, sample.rejectedTasks);
             }
             else{
                 ++invalid;
@@ -172,8 +169,7 @@ class RendererCompilerStatisticsProbe : IRenderPass{
         }
         const u64 overflow = this.m_attempts - this.m_samples.size();
         const b8 complete = !this.m_samples.empty() && overflow == 0u;
-        StringAppendFormat(output, "{{\"type\":\"compiler_statistics_complete\",\"attempts\":{},\"stored\":{},\"overflow\":{},\"invalid\":{},\"complete\":{}}}\n",
-            this.m_attempts, this.m_samples.size(), overflow, invalid, complete);
+        StringAppendFormat(output, "{{\"type\":\"compiler_statistics_complete\",\"attempts\":{},\"stored\":{},\"overflow\":{},\"invalid\":{},\"complete\":{}}}\n", this.m_attempts, this.m_samples.size(), overflow, invalid, complete);
         return WritePlatformTextFile(Path(this.m_output), output, false) == FileWriteStatus::Success && complete;
     }
 
@@ -258,13 +254,7 @@ class RendererGatherBenchmarkProbe{
             if(!scopeName.has_value())
                 return false;
             const TimingStats timing = report.cpuTiming.stats(scopeName.value());
-            if(
-                !timing.valid()
-                || timing.sampleCount != 1u
-                || timing.publishFrameIndex != publishFrame
-                || timing.firstSampleFrameIndex != sourceFrame
-                || timing.lastSampleFrameIndex != sourceFrame
-            )
+            if(!timing.valid() || timing.sampleCount != 1u || timing.publishFrameIndex != publishFrame || timing.firstSampleFrameIndex != sourceFrame || timing.lastSampleFrameIndex != sourceFrame)
                 return false;
             sample.milliseconds[scope] = timing.seconds;
         }
@@ -325,15 +315,7 @@ class RendererGatherBenchmarkProbe{
         return this.m_successfulFrames;
     }
 
-    public b8 write(
-        const StringView path,
-        const StringView workload,
-        const b8 memoryEnabled,
-        const u32 renderers,
-        const u32 runtimeRenderers,
-        const u32 transparentRenderers,
-        const u32 runtimeOwners
-    )const{
+    public b8 write(const StringView path, const StringView workload, const b8 memoryEnabled, const u32 renderers, const u32 runtimeRenderers, const u32 transparentRenderers, const u32 runtimeOwners)const{
         const b8 complete = this.finished() && this.m_cpu.size() == s_GatherBenchmarkSampleFrames;
         StringView modeText = "timing";
         if(memoryEnabled)

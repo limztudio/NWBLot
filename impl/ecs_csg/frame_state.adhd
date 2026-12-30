@@ -141,11 +141,7 @@ class CsgFrameReceiverLookup : NoCopy{
         return cutters.subspan(drawState.firstCutter, drawState.cutterCount);
     }
 
-    public void resolveCutterTransforms(
-        const CsgFrameCutterRef cutterRef,
-        mut MatrixSingle outWorldToShape,
-        mut MatrixSingle outShapeToWorld
-    )const{
+    public void resolveCutterTransforms(const CsgFrameCutterRef cutterRef, mut MatrixSingle outWorldToShape, mut MatrixSingle outShapeToWorld)const{
         ResolveCsgCutterWorldTransforms(this.m_world, cutterRef.entity, cutterRef.cutter, outWorldToShape, outShapeToWorld);
     }
 
@@ -236,37 +232,20 @@ b8 IsFastAnalyticCsgCutterTransform(const TransformComponent transform){
     return IsFinite(invScale);
 }
 
-b8 TryComputeCsgCutterMatricesFromTransform(
-    const TransformComponent transform,
-    mut MatrixSingle outWorldToShape,
-    mut MatrixSingle outShapeToWorld
-){
+b8 TryComputeCsgCutterMatricesFromTransform(const TransformComponent transform, mut MatrixSingle outWorldToShape, mut MatrixSingle outShapeToWorld){
     if(IsFastAnalyticCsgCutterTransform(transform)){
         const VectorSingle scale(transform.scale);
         const VectorSingle rotation(transform.rotation);
         const VectorSingle t = VectorSetW(VectorSingle(transform.position), 0.0f);
         const MatrixSingle rot = MatrixRotationQuaternion(rotation);
-        const MatrixSingle shapeToWorld(
-            VectorSetW(rot[0u] * scale, t.x),
-            VectorSetW(rot[1u] * scale, t.y),
-            VectorSetW(rot[2u] * scale, t.z),
-            VectorSingle(0.0f, 0.0f, 0.0f, 1.0f)
-        );
+        const MatrixSingle shapeToWorld(VectorSetW(rot[0u] * scale, t.x), VectorSetW(rot[1u] * scale, t.y), VectorSetW(rot[2u] * scale, t.z), VectorSingle(0.0f, 0.0f, 0.0f, 1.0f));
         const MatrixSingle rotT = Transpose(rot);
         const VectorSingle invScale = VectorSingle(1.0f) / VectorSetW(scale, 1.0f);
         const VectorSingle row0 = VectorSetW(rotT[0u] * VectorSingle(invScale.x), 0.0f);
         const VectorSingle row1 = VectorSetW(rotT[1u] * VectorSingle(invScale.y), 0.0f);
         const VectorSingle row2 = VectorSetW(rotT[2u] * VectorSingle(invScale.z), 0.0f);
-        const MatrixSingle worldToShape(
-            VectorSetW(row0, -Dot(row0, t)),
-            VectorSetW(row1, -Dot(row1, t)),
-            VectorSetW(row2, -Dot(row2, t)),
-            VectorSingle(0.0f, 0.0f, 0.0f, 1.0f)
-        );
-        if(
-            IsFinite(shapeToWorld[0u]) && IsFinite(shapeToWorld[1u]) && IsFinite(shapeToWorld[2u])
-            && IsFinite(worldToShape[0u]) && IsFinite(worldToShape[1u]) && IsFinite(worldToShape[2u])
-        ){
+        const MatrixSingle worldToShape(VectorSetW(row0, -Dot(row0, t)), VectorSetW(row1, -Dot(row1, t)), VectorSetW(row2, -Dot(row2, t)), VectorSingle(0.0f, 0.0f, 0.0f, 1.0f));
+        if(IsFinite(shapeToWorld[0u]) && IsFinite(shapeToWorld[1u]) && IsFinite(shapeToWorld[2u]) && IsFinite(worldToShape[0u]) && IsFinite(worldToShape[1u]) && IsFinite(worldToShape[2u])){
             outShapeToWorld = shapeToWorld;
             outWorldToShape = worldToShape;
             return true;
@@ -288,13 +267,7 @@ b8 TryComputeCsgCutterMatricesFromTransform(
     return true;
 }
 
-void ResolveCsgCutterWorldTransforms(
-    const World world,
-    const EntityID entity,
-    const CsgCutterComponent cutter,
-    mut MatrixSingle outWorldToShape,
-    mut MatrixSingle outShapeToWorld
-){
+void ResolveCsgCutterWorldTransforms(const World world, const EntityID entity, const CsgCutterComponent cutter, mut MatrixSingle outWorldToShape, mut MatrixSingle outShapeToWorld){
     if(cutter.syncFromTransform && world.hasComponent<TransformComponent>(entity)){
         if(TryComputeCsgCutterMatricesFromTransform(world.getComponent<TransformComponent>(entity), outWorldToShape, outShapeToWorld))
             return;
@@ -339,13 +312,7 @@ CsgPrecomputedCutter BuildPrecomputedCsgCutter(const World world, const EntityID
     return out;
 }
 
-void GatherCsgReceiverState<ReceiverT>(
-    const CsgReceiverKind kind,
-    const CsgFrameReceiverLookup lookup,
-    const CsgFrameBuildDesc desc,
-    mut World world,
-    mut CsgFrameState state
-){
+void GatherCsgReceiverState<ReceiverT>(const CsgReceiverKind kind, const CsgFrameReceiverLookup lookup, const CsgFrameBuildDesc desc, mut World world, mut CsgFrameState state){
     for(const auto row : world.view<ReceiverT>()){
         const EntityID entity = Get<0>(row);
         if(kind == CsgReceiverKind::Skinned && world.hasComponent<StaticCsgMeshComponent>(entity))

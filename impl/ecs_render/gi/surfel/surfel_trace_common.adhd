@@ -60,29 +60,14 @@ const u32 s_SurfelCachedHitFastPrimary = 2u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorHalf NwbSurfelBounceGather(
-    const NwbSurfelConstants constants,
-    const GpuBuffer<NwbSurfel> snapshotPool,
-    const GpuBuffer<u32> snapshotCellHead,
-    const VectorSingle worldPosition,
-    const VectorSingle queryNormal
-){
+VectorHalf NwbSurfelBounceGather(const NwbSurfelConstants constants, const GpuBuffer<NwbSurfel> snapshotPool, const GpuBuffer<u32> snapshotCellHead, const VectorSingle worldPosition, const VectorSingle queryNormal){
     const u32 poolCapacity = constants.poolCapacity;
     VectorHalf irradiance = VectorHalf(0.0h);
     NwbSurfelGatherField<true>(snapshotPool, snapshotCellHead, constants, worldPosition, queryNormal, poolCapacity, irradiance);
     return irradiance;
 }
 
-void NwbSurfelResolveRayCounts(
-    const u32 sampleCount,
-    const u32 maximumRayCount,
-    const u32 frameIndex,
-    const u32 updateDivisor,
-    const u32 rawGroup,
-    out u32 outRayCount,
-    out u32 outUniformRayCount,
-    out b8 outUpdateGuide
-){
+void NwbSurfelResolveRayCounts(const u32 sampleCount, const u32 maximumRayCount, const u32 frameIndex, const u32 updateDivisor, const u32 rawGroup, out u32 outRayCount, out u32 outUniformRayCount, out b8 outUpdateGuide){
     u32 rayCount = maximumRayCount;
     if(sampleCount >= s_ShaderSurfelConvergedSampleCount)
         rayCount = Min(rayCount, s_ShaderSurfelConvergedRaysPerSurfel);
@@ -94,11 +79,7 @@ void NwbSurfelResolveRayCounts(
     outUpdateGuide = sampleCount <= s_ShaderSurfelConvergedSampleCount || ((frameIndex / updateDivisor + rawGroup) % s_ShaderSurfelGuideMatureUpdateInterval == 0u);
 }
 
-void NwbSurfelBuildOrthonormalBasis(
-    const VectorSingle n,
-    out VectorSingle outTangent,
-    out VectorSingle outBitangent
-){
+void NwbSurfelBuildOrthonormalBasis(const VectorSingle n, out VectorSingle outTangent, out VectorSingle outBitangent){
     VectorSingle up = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
     if(Abs(n.z) < s_FrameFallbackAxisZMax)
         up = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
@@ -270,27 +251,7 @@ u32 NwbSurfelTraceAndWriteRay<T : INwbGiTraceBackend>(
     f32x4 shB = f32x4(0.0f);
     f32 obs = 0.0f;
     NwbGiTraceHit traceHit;
-    const u32 outcome = NwbSurfelTracePreparedRay<T>(
-        constants,
-        snapshotPool,
-        snapshotCellHead,
-        sceneShading,
-        lightList,
-        materialContextSlots,
-        pos,
-        n,
-        rayDir,
-        inversePdf,
-        false,
-        false,
-        backend,
-        traceHit,
-        counter,
-        shR,
-        shG,
-        shB,
-        obs
-    );
+    const u32 outcome = NwbSurfelTracePreparedRay<T>(constants, snapshotPool, snapshotCellHead, sceneShading, lightList, materialContextSlots, pos, n, rayDir, inversePdf, false, false, backend, traceHit, counter, shR, shG, shB, obs);
 #if NWB_GI_CSG_FAST
     if(outcome == 2u){
         u32 clearBit = 0u;
@@ -323,12 +284,7 @@ u32 NwbSurfelTraceAndWriteRay<T : INwbGiTraceBackend>(
     return outcome;
 }
 
-f32 NwbSurfelComputeUpdatedGuideBin(
-    const u32 binIndex,
-    const u32 obsStart,
-    const u32 rayCount,
-    const u32 guideBase
-){
+f32 NwbSurfelComputeUpdatedGuideBin(const u32 binIndex, const u32 obsStart, const u32 rayCount, const u32 guideBase){
     f32 observed = 0.0f;
     u32 observations = 0u;
     [loop] for(u32 sampleIndex = 0u; sampleIndex < rayCount; ++sampleIndex){
@@ -384,30 +340,17 @@ void NwbSurfelWriteSurfelResult(
     if(updateGuide){
         [loop] for(u32 guideLane = 0u; guideLane < s_ShaderSurfelGuideFloat4sPerSurfel; ++guideLane){
             const u32 guideBin = guideUpdatedBase + guideLane * s_ShaderSurfelGuideBinsPerFloat4;
-            guidePool.storeUniform(surfelIndex * s_ShaderSurfelGuideFloat4sPerSurfel + guideLane, f32x4(
-                g_NwbSurfelGuideUpdated[guideBin + 0u],
-                g_NwbSurfelGuideUpdated[guideBin + 1u],
-                g_NwbSurfelGuideUpdated[guideBin + 2u],
-                g_NwbSurfelGuideUpdated[guideBin + 3u]
-            ));
+            guidePool.storeUniform(
+                surfelIndex * s_ShaderSurfelGuideFloat4sPerSurfel + guideLane,
+                f32x4(g_NwbSurfelGuideUpdated[guideBin + 0u], g_NwbSurfelGuideUpdated[guideBin + 1u], g_NwbSurfelGuideUpdated[guideBin + 2u], g_NwbSurfelGuideUpdated[guideBin + 3u])
+            );
         }
     }
 }
 
 #if NWB_GI_CSG_FAST
-void NwbSurfelComputePartialGuideLane(
-    const u32 obsStart,
-    const u32 rayCount,
-    const u32 baseBin,
-    out f32x4 outObs,
-    out u32x4u outCount
-){
-    const VectorSingle targetBins = VectorSingle(
-        cast<f32>(baseBin),
-        cast<f32>(baseBin + 1u),
-        cast<f32>(baseBin + 2u),
-        cast<f32>(baseBin + 3u)
-    );
+void NwbSurfelComputePartialGuideLane(const u32 obsStart, const u32 rayCount, const u32 baseBin, out f32x4 outObs, out u32x4u outCount){
+    const VectorSingle targetBins = VectorSingle(cast<f32>(baseBin), cast<f32>(baseBin + 1u), cast<f32>(baseBin + 2u), cast<f32>(baseBin + 3u));
     VectorSingle obsVec = VectorSingle(0.0f);
     VectorSingle cntVec = VectorSingle(0.0f);
     [loop] for(u32 sampleIndex = 0u; sampleIndex < rayCount; ++sampleIndex){
@@ -420,12 +363,7 @@ void NwbSurfelComputePartialGuideLane(
         cntVec = cntVec + binMatch;
     }
     outObs = obsVec.xyzw;
-    outCount = u32x4u(
-        cast<u32>(cntVec.x),
-        cast<u32>(cntVec.y),
-        cast<u32>(cntVec.z),
-        cast<u32>(cntVec.w)
-    );
+    outCount = u32x4u(cast<u32>(cntVec.x), cast<u32>(cntVec.y), cast<u32>(cntVec.z), cast<u32>(cntVec.w));
 }
 
 void NwbSurfelEmitPartialSurfel(
@@ -804,10 +742,7 @@ void NwbSurfelTraceDispatch<T : INwbGiTraceBackend>(
             else
 #endif
             {
-                NwbSurfelWriteSurfelResult(
-                    constants, surfelIndex, g_NwbSurfelSlotSampleCount[slot],
-                    rayCount, updateGuide, shRSum, shGSum, shBSum, guideOutStart, pool, guidePool
-                );
+                NwbSurfelWriteSurfelResult(constants, surfelIndex, g_NwbSurfelSlotSampleCount[slot], rayCount, updateGuide, shRSum, shGSum, shBSum, guideOutStart, pool, guidePool);
             }
         }
         if(!isNarrowPass || wideMask != 0u)
@@ -906,27 +841,7 @@ b8 NwbSurfelTraceIndexedRay<T : INwbGiTraceBackend>(
     f32x4 shG = f32x4(0.0f);
     f32x4 shB = f32x4(0.0f);
     f32 obs = 0.0f;
-    const u32 outcome = NwbSurfelTracePreparedRay<T>(
-        constants,
-        snapshotPool,
-        snapshotCellHead,
-        sceneShading,
-        lightList,
-        materialContextSlots,
-        pos,
-        n,
-        rayDir,
-        inversePdf,
-        primaryKnownCertified,
-        useCachedHit,
-        backend,
-        cachedHit,
-        counter,
-        shR,
-        shG,
-        shB,
-        obs
-    );
+    const u32 outcome = NwbSurfelTracePreparedRay<T>(constants, snapshotPool, snapshotCellHead, sceneShading, lightList, materialContextSlots, pos, n, rayDir, inversePdf, primaryKnownCertified, useCachedHit, backend, cachedHit, counter, shR, shG, shB, obs);
 #if NWB_GI_CSG_STREAM
     if(shadowClearHint)
         backend.setShadowNonCsgClear(false);
@@ -998,10 +913,7 @@ void NwbSurfelTraceStreamRayDispatch<T : INwbGiTraceBackend>(
 
     b8 ambiguous = false;
     if(globalRayIdx < itemCount){
-        ambiguous = NwbSurfelTraceIndexedRay<T>(
-            backend, constants, snapshotPool, snapshotCellHead, sceneShading, lightList, materialContextSlots,
-            pool, guidePool, streamRayList, partialStates, globalRayIdx, false, counter, streamRayResults
-        );
+        ambiguous = NwbSurfelTraceIndexedRay<T>(backend, constants, snapshotPool, snapshotCellHead, sceneShading, lightList, materialContextSlots, pool, guidePool, streamRayList, partialStates, globalRayIdx, false, counter, streamRayResults);
     }
 
     if(ambiguous){
@@ -1067,10 +979,7 @@ void NwbSurfelTraceDeferredRayDispatch<T : INwbGiTraceBackend>(
         return;
 
     const u32 globalRayIdx = fallbackRayList[itemIdx];
-    NwbSurfelTraceIndexedRay<T>(
-        backend, constants, snapshotPool, snapshotCellHead, sceneShading, lightList, materialContextSlots,
-        pool, guidePool, streamRayList, partialStates, globalRayIdx, true, counter, streamRayResults
-    );
+    NwbSurfelTraceIndexedRay<T>(backend, constants, snapshotPool, snapshotCellHead, sceneShading, lightList, materialContextSlots, pool, guidePool, streamRayList, partialStates, globalRayIdx, true, counter, streamRayResults);
 }
 #endif
 

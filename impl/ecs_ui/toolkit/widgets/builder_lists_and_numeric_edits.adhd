@@ -74,12 +74,7 @@ class NumericEditActions : IEditActionSink{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NeedsListScrollOffsetRescale(
-    const f32 scrollRowHeight,
-    const u64 scrollSourceGeneration,
-    const u64 measureSourceGeneration,
-    const f32 rowHeight
-){
+b8 NeedsListScrollOffsetRescale(const f32 scrollRowHeight, const u64 scrollSourceGeneration, const u64 measureSourceGeneration, const f32 rowHeight){
     return scrollRowHeight > 0.0f && scrollSourceGeneration == measureSourceGeneration && scrollRowHeight != rowHeight;
 }
 
@@ -167,13 +162,7 @@ b8 Builder::prepareListMetrics(mut BuilderListFrame frame){
         }
     }
     if(!hasVariableHeights && NeedsListScrollOffsetRescale(state.m_scrollRowHeight, state.m_scrollSourceGeneration, key.sourceGeneration, resolvedRowHeight)){
-        const f64 offset = ComputeListRescaledScrollOffset(
-            state.m_placement.contentClip.y,
-            state.m_placement.viewport.y,
-            state.scrollOffset(),
-            state.m_scrollRowHeight,
-            resolvedRowHeight
-        );
+        const f64 offset = ComputeListRescaledScrollOffset(state.m_placement.contentClip.y, state.m_placement.viewport.y, state.scrollOffset(), state.m_scrollRowHeight, resolvedRowHeight);
         if(!state.m_scroll.setOffset(offset))
             return false;
     }
@@ -212,11 +201,7 @@ Optional<const UiSkinRegion> Builder::declareVirtualListPreamble(
     mut BuilderListFrame outFrame,
     mut ListResult outResult
 ){
-    if(
-        this.itemDeclarationBlocked()
-        || (checkScopeDepth && this.m_scope.value().m_stack.size() >= s_ContextMaxScopeDepth)
-        || !IsValidVirtualListDeclarationOptions(options)
-    ){
+    if(this.itemDeclarationBlocked() || (checkScopeDepth && this.m_scope.value().m_stack.size() >= s_ContextMaxScopeDepth) || !IsValidVirtualListDeclarationOptions(options)){
         this.m_context.fail();
         return Optional<const UiSkinRegion>();
     }
@@ -255,14 +240,7 @@ Optional<const UiSkinRegion> Builder::declareVirtualListPreamble(
             return ListActionOutcome::Continue;
         return ListActionOutcome::Failed;
     };
-    if(!input.consume(
-        outWidget,
-        token,
-        options.enabled,
-        matches,
-        apply,
-        state
-    )){
+    if(!input.consume(outWidget, token, options.enabled, matches, apply, state)){
         this.m_context.fail();
         outResult.valid = false;
         return Optional<const UiSkinRegion>();
@@ -276,13 +254,7 @@ Optional<const UiSkinRegion> Builder::declareVirtualListPreamble(
     return background;
 }
 
-ListResult Builder::declareVirtualList(
-    const StringView stableKey,
-    const borrow IListDataSource source,
-    const Optional<const IListRowHeightProvider> rowHeights,
-    const ListOptions options,
-    mut ListState state
-){
+ListResult Builder::declareVirtualList(const StringView stableKey, const borrow IListDataSource source, const Optional<const IListRowHeightProvider> rowHeights, const ListOptions options, mut ListState state){
     ListResult result;
     BuilderOperationEnd finish(this.m_declaring);
     WidgetState widget;
@@ -341,14 +313,7 @@ b8 Builder::beginVirtualList(const StringView stableKey, const borrow IListDataS
     return this.beginVirtualListInternal(stableKey, source, Optional<const IListRowHeightProvider>(rowHeights), options, state, outResult);
 }
 
-b8 Builder::beginVirtualListInternal(
-    const StringView stableKey,
-    const borrow IListDataSource source,
-    const Optional<const IListRowHeightProvider> rowHeights,
-    const ListOptions options,
-    mut ListState state,
-    mut ListResult outResult
-){
+b8 Builder::beginVirtualListInternal(const StringView stableKey, const borrow IListDataSource source, const Optional<const IListRowHeightProvider> rowHeights, const ListOptions options, mut ListState state, mut ListResult outResult){
     outResult = ListResult();
     BuilderOperationEnd finish(this.m_declaring);
     WidgetState widget;
@@ -427,9 +392,7 @@ b8 Builder::beginVirtualListInternal(
         }
         VectorDouble span(0.0);
         ScrollState revealScroll;
-        if(!TryResolveListCursorScrollSpan(cursorIndex, frame.rowHeight, rowOffsets, span)
-            || !revealScroll.setOffset(placed.value().placement.offset)
-            || !revealScroll.ensureVisible(span.x, span.y, cast<f64>(placed.value().placement.viewport.height))){
+        if(!TryResolveListCursorScrollSpan(cursorIndex, frame.rowHeight, rowOffsets, span) || !revealScroll.setOffset(placed.value().placement.offset) || !revealScroll.ensureVisible(span.x, span.y, cast<f64>(placed.value().placement.viewport.height))){
             this.m_context.fail();
             outResult.valid = false;
             return false;
@@ -615,11 +578,7 @@ b8 Builder::beginVirtualListRow(const u64 index){
 }
 
 b8 Builder::endVirtualListRow(){
-    if(
-        this.declarationBlocked()
-        || !this.m_scope.value().canPopChildScope(BuilderScopeKind::VirtualListRow)
-        || this.m_context.failed()
-    ){
+    if(this.declarationBlocked() || !this.m_scope.value().canPopChildScope(BuilderScopeKind::VirtualListRow) || this.m_context.failed()){
         this.m_context.fail();
         return false;
     }
@@ -628,11 +587,7 @@ b8 Builder::endVirtualListRow(){
 }
 
 b8 Builder::endVirtualList(){
-    if(
-        this.declarationBlocked()
-        || !this.m_scope.value().canPopChildScope(BuilderScopeKind::VirtualList)
-        || this.m_context.failed()
-    ){
+    if(this.declarationBlocked() || !this.m_scope.value().canPopChildScope(BuilderScopeKind::VirtualList) || this.m_context.failed()){
         this.m_context.fail();
         return false;
     }
@@ -823,7 +778,10 @@ b8 Builder::paintListRows(const BuilderItem item, const BuilderListFrame frame, 
         flags.selected = frame.state.value().isSelected(key);
         flags.hover = this.m_context.input().hover() == part.value();
         flags.focused = focused && frame.state.value().cursorKey() == key;
-        if(!row.text.valid() || !PaintSelectable(this.m_paint, this.m_text, row.text.deref(), row.textBounds, frame.style.row.padding, rectangle.value(), placement.contentClip, frame.style.row, flags, frame.widgetStyle.text, frame.widgetStyle.disabledText, horizontalScroll))
+        if(
+            !row.text.valid()
+            || !PaintSelectable(this.m_paint, this.m_text, row.text.deref(), row.textBounds, frame.style.row.padding, rectangle.value(), placement.contentClip, frame.style.row, flags, frame.widgetStyle.text, frame.widgetStyle.disabledText, horizontalScroll)
+        )
             return false;
         if(item.enabled){
             const HitTarget target = targets.makeActivatablePartHitTarget(rectangle.value(), placement.contentClip, enabled, frame.token, key);
@@ -833,18 +791,7 @@ b8 Builder::paintListRows(const BuilderItem item, const BuilderListFrame frame, 
         u32 rowState = ResolveAccessibleVisibilityStateBits(enabled, placement.contentClip) | s_AccessibilityStateFocusable;
         if(flags.selected)
             rowState |= s_AccessibilityStateSelected;
-        this.emitAccessiblePartNode(
-            part.value(),
-            item.state.id,
-            AccessibilityRole::ListItem,
-            rectangle.value(),
-            row.text.deref().utf8(),
-            rowState,
-            s_AccessibilityActionSelect | s_AccessibilityActionFocus,
-            cast<i32>(index + 1u),
-            cast<i32>(frame.rowCount),
-            0
-        );
+        this.emitAccessiblePartNode(part.value(), item.state.id, AccessibilityRole::ListItem, rectangle.value(), row.text.deref().utf8(), rowState, s_AccessibilityActionSelect | s_AccessibilityActionFocus, cast<i32>(index + 1u), cast<i32>(frame.rowCount), 0);
     }
     return this.listMatches(frame);
 }
@@ -917,15 +864,7 @@ b8 Builder::paintVirtualListBegin(const BuilderItem item, const LayoutBox box){
     u32 vlistActions = s_AccessibilityActionFocus;
     if(item.contextMenu)
         vlistActions |= s_AccessibilityActionContextMenu;
-    this.emitAccessibleNode(
-        item.state,
-        AccessibilityRole::List,
-        box.rectangle,
-        StringView(),
-        StringView(),
-        ResolveAccessibleVisibilityStateBits(item.enabled, clip) | s_AccessibilityStateFocusable,
-        vlistActions
-    );
+    this.emitAccessibleNode(item.state, AccessibilityRole::List, box.rectangle, StringView(), StringView(), ResolveAccessibleVisibilityStateBits(item.enabled, clip) | s_AccessibilityStateFocusable, vlistActions);
     if(!this.m_context.pushScrollOwner(item.state))
         return false;
     this.m_context.pushAccessibleParent(item.state.id);
@@ -975,18 +914,7 @@ b8 Builder::paintVirtualListRow(const BuilderItem item, const LayoutBox box){
     u32 vrowState = ResolveAccessibleVisibilityStateBits(enabled, rowClip) | s_AccessibilityStateFocusable;
     if(selected)
         vrowState |= s_AccessibilityStateSelected;
-    this.emitAccessiblePartNode(
-        part.value(),
-        item.state.id,
-        AccessibilityRole::ListItem,
-        box.rectangle,
-        StringView(),
-        vrowState,
-        s_AccessibilityActionSelect | s_AccessibilityActionFocus,
-        cast<i32>(row.index + 1u),
-        cast<i32>(frame.rowCount),
-        0
-    );
+    this.emitAccessiblePartNode(part.value(), item.state.id, AccessibilityRole::ListItem, box.rectangle, StringView(), vrowState, s_AccessibilityActionSelect | s_AccessibilityActionFocus, cast<i32>(row.index + 1u), cast<i32>(frame.rowCount), 0);
     return this.listMatches(frame);
 }
 

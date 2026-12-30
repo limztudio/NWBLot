@@ -50,12 +50,7 @@ void NwbShadowMergeCombinedTiles(
     const f16 curOpaqueHalf = centerSoft.x;
     const f32 curOpaque = cast<f32>(curOpaqueHalf);
     const VectorHalf currentVisibilitySample = VectorHalf(centerSoft.y, centerSoft.z, centerSoft.w, 0.0h);
-    const VectorSingle curTrans = VectorSingle(
-        cast<f32>(currentVisibilitySample.x),
-        cast<f32>(currentVisibilitySample.y),
-        cast<f32>(currentVisibilitySample.z),
-        0.0f
-    );
+    const VectorSingle curTrans = VectorSingle(cast<f32>(currentVisibilitySample.x), cast<f32>(currentVisibilitySample.y), cast<f32>(currentVisibilitySample.z), 0.0f);
     const f16 lumaCur = NwbShadowMergeLuminance(currentVisibilitySample);
 
     if(!valid){
@@ -121,12 +116,7 @@ void NwbShadowMergeCombinedTiles(
         if(needOpaqueClamp)
             histOpaque = cast<f32>(cast<f16>(historySample.w));
         if(needTransClamp){
-            histTrans = VectorSingle(
-                cast<f32>(cast<f16>(historySample.x)),
-                cast<f32>(cast<f16>(historySample.y)),
-                cast<f32>(cast<f16>(historySample.z)),
-                0.0f
-            );
+            histTrans = VectorSingle(cast<f32>(cast<f16>(historySample.x)), cast<f32>(cast<f16>(historySample.y)), cast<f32>(cast<f16>(historySample.z)), 0.0f);
         }
     }
 
@@ -288,10 +278,7 @@ class ShadowReprojectMergeCombinedPipeline{
         const i32x2u texel = i32x2u(cast<i32>(h.x), cast<i32>(h.y));
         const u32 lane = groupThreadID.y * s_ShaderShadowResolveGroupSize + groupThreadID.x;
         const u32 threadCount = s_ShaderShadowResolveGroupSize * s_ShaderShadowResolveGroupSize;
-        const i32x2u tileOrigin = i32x2u(
-            cast<i32>(groupID.x * s_ShaderShadowResolveGroupSize) - 1,
-            cast<i32>(groupID.y * s_ShaderShadowResolveGroupSize) - 1
-        );
+        const i32x2u tileOrigin = i32x2u(cast<i32>(groupID.x * s_ShaderShadowResolveGroupSize) - 1, cast<i32>(groupID.y * s_ShaderShadowResolveGroupSize) - 1);
 
         const i32x2u clampedTexel = i32x2u(Clamp(texel.x, 0, hw - 1), Clamp(texel.y, 0, hh - 1));
         const b8 singleWave = WaveGetLaneCount() >= threadCount;
@@ -373,17 +360,9 @@ class ShadowReprojectMergeCombinedPipeline{
                 anyHistoryValid = 1u;
             const VectorSingle currentNormal = NwbOctDecodeNormal(VectorSingle(cast<f32>(gc.x), cast<f32>(gc.y), 0.0f, 0.0f));
             const f32 currentCameraDistance = cast<f32>(gc.z);
-            const i32x2u full = i32x2u(
-                cast<i32>(Min(h.x * params.receiverFactor, fullWidth - 1u)),
-                cast<i32>(Min(h.y * params.receiverFactor, fullHeight - 1u))
-            );
+            const i32x2u full = i32x2u(cast<i32>(Min(h.x * params.receiverFactor, fullWidth - 1u)), cast<i32>(Min(h.y * params.receiverFactor, fullHeight - 1u)));
             const VectorSingle worldPositionSample = VectorSingle(worldPosition.loadUniform(i32x3u(full.x, full.y, 0)));
-            const VectorSingle currentWorldPosition = VectorSingle(
-                cast<f32>(cast<f16>(worldPositionSample.x)),
-                cast<f32>(cast<f16>(worldPositionSample.y)),
-                cast<f32>(cast<f16>(worldPositionSample.z)),
-                0.0f
-            );
+            const VectorSingle currentWorldPosition = VectorSingle(cast<f32>(cast<f16>(worldPositionSample.x)), cast<f32>(cast<f16>(worldPositionSample.y)), cast<f32>(cast<f16>(worldPositionSample.z)), 0.0f);
             reprojection = NwbShadowReprojectHistory(currentWorldPosition, MatrixSingle(params.prevWorldToClip), anyHistoryValid, halfWidth, halfHeight);
             historyAccepted = NwbShadowMergeHistoryAccepted(reprojection, true, geometryPrev, currentNormal, currentCameraDistance);
         }

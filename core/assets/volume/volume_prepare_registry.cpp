@@ -51,13 +51,7 @@ b8 RegisterAutoCollectedAssetVolumePreparers(AssetVolumePrepareContext& context)
     );
 }
 
-b8 VisitCachedBuiltAssetEntriesOfTypesRaw(
-    const ParsedAssetMetadata& parsedMetadata,
-    ScratchArena& scratchArena,
-    const Span<const Name> assetTypes,
-    void* const user,
-    b8(* const visitor)(void*, Name, Name, Span<const u8>)
-){
+b8 VisitCachedBuiltAssetEntriesOfTypesRaw(const ParsedAssetMetadata& parsedMetadata, ScratchArena& scratchArena, const Span<const Name> assetTypes, void* const user, b8(* const visitor)(void*, Name, Name, Span<const u8>)){
     if(assetTypes.empty() || !visitor)
         return true;
 

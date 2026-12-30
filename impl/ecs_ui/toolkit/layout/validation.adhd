@@ -86,6 +86,9 @@ b8 IsValidLayoutSize(const LayoutSize size){
 const u32 s_ScrollbarReservationPassLimit = 3u;
 
 
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 void ApplyLayoutItemOptions(const LayoutItemOptions item, mut LayoutNodeDesc description){
     description.minWidth = item.minWidth;
     description.maxWidth = item.maxWidth;
@@ -114,13 +117,7 @@ f64 ClampLayoutAxisF64(const f64 value, const f32 minimum, const f32 maximum){
     return result;
 }
 
-VectorDouble ResolveLayoutConstrainedSizeF64(
-    const LayoutNodeDesc description,
-    const f64 rawWidth,
-    const f64 rawHeight,
-    const b8 widthDriven,
-    const b8 heightDriven
-){
+VectorDouble ResolveLayoutConstrainedSizeF64(const LayoutNodeDesc description, const f64 rawWidth, const f64 rawHeight, const b8 widthDriven, const b8 heightDriven){
     f64 width = ClampLayoutAxisF64(rawWidth, description.minWidth, description.maxWidth);
     f64 height = ClampLayoutAxisF64(rawHeight, description.minHeight, description.maxHeight);
     if(description.aspectRatio > 0.0f){
@@ -181,7 +178,9 @@ f64 ResolveLayoutCrossGapF64(const LayoutNodeDesc description){
 
 b8 IsValidLayoutNodeDesc(const LayoutNodeDesc description){
     return
-        description.direction <= LayoutDirection::Grid && IsValidLayoutSize(description.width) && IsValidLayoutSize(description.height)
+        description.direction <= LayoutDirection::Grid
+        && IsValidLayoutSize(description.width)
+        && IsValidLayoutSize(description.height)
         && description.horizontalScrollbar <= ScrollbarPolicy::Never
         && description.verticalScrollbar <= ScrollbarPolicy::Never
         && description.alignItems <= LayoutAlign::Stretch
@@ -196,13 +195,19 @@ b8 IsValidLayoutNodeDesc(const LayoutNodeDesc description){
         && IsFinite(VectorSingle(description.minWidth, description.maxWidth, description.minHeight, description.maxHeight))
         && IsFinite(VectorSingle(description.absoluteInsets.left, description.absoluteInsets.top, description.absoluteInsets.right, description.absoluteInsets.bottom))
         && IsFinite(VectorSingle(description.absoluteOffset.x, description.absoluteOffset.y, 0.0f, 0.0f))
-        && description.minWidth >= 0.0f && description.maxWidth >= 0.0f
+        && description.minWidth >= 0.0f
+        && description.maxWidth >= 0.0f
         && (description.maxWidth == 0.0f || description.maxWidth >= description.minWidth)
-        && description.minHeight >= 0.0f && description.maxHeight >= 0.0f
+        && description.minHeight >= 0.0f
+        && description.maxHeight >= 0.0f
         && (description.maxHeight == 0.0f || description.maxHeight >= description.minHeight)
         && description.aspectRatio >= 0.0f
-        && description.gap >= 0.0f && description.crossGap >= 0.0f && description.scrollbarThickness >= 0.0f
-        && description.gridColumns >= 1u && description.gridColumnSpan >= 1u && description.gridRowSpan >= 1u
+        && description.gap >= 0.0f
+        && description.crossGap >= 0.0f
+        && description.scrollbarThickness >= 0.0f
+        && description.gridColumns >= 1u
+        && description.gridColumnSpan >= 1u
+        && description.gridRowSpan >= 1u
         && IsValidUiExtent(description.scrollOffset)
         && IsValidUiExtent(description.intrinsicSize)
     ;
@@ -264,13 +269,7 @@ void ReserveScrollViewportAxes(
 
 Expected<Rect> TryMakeUiRect(const f64 x, const f64 y, const f64 width, const f64 height, const UiRectPrecision precision){
     const VectorDouble rectangle(x, y, width, height);
-    if(
-        !IsFinite(rectangle)
-        || x < -s_UiMaxFloatF64 || x > s_UiMaxFloatF64
-        || y < -s_UiMaxFloatF64 || y > s_UiMaxFloatF64
-        || width < 0.0 || width > s_UiMaxFloatF64
-        || height < 0.0 || height > s_UiMaxFloatF64
-    )
+    if(!IsFinite(rectangle) || x < -s_UiMaxFloatF64 || x > s_UiMaxFloatF64 || y < -s_UiMaxFloatF64 || y > s_UiMaxFloatF64 || width < 0.0 || width > s_UiMaxFloatF64 || height < 0.0 || height > s_UiMaxFloatF64)
         return MakeUnexpected(Failure());
     if(precision != UiRectPrecision::RoundedEndpoints){
         const VectorDouble end = VectorDouble(x, y, x, y) + VectorDouble(width, height, width, height);

@@ -66,10 +66,7 @@ void CopyMaterialInterface(const CompilerMaterialInterface source, mut AdhdExtra
     }
 }
 
-b8 ReadAdhdMaterialInterface(
-    const Path sourcePath, const Span<Path> includeDirectories, const b8 required,
-    mut b8 found, mut AdhdExtractedMaterialInterface result, mut String message
-){
+b8 ReadAdhdMaterialInterface(const Path sourcePath, const Span<Path> includeDirectories, const b8 required, mut b8 found, mut AdhdExtractedMaterialInterface result, mut String message){
     found = false;
     result.name.clear();
     result.constantByteSize = 0u;

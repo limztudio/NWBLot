@@ -86,14 +86,7 @@ b8 XmlReadAttribute(const StringView tagBody, const StringView attrName, mut Str
             break;
 
         const usize nameStart = pos;
-        while(
-            pos < tagBody.size()
-            && !IsXmlWhitespaceByte(cast<u8>(tagBody[pos]))
-            && tagBody[pos] != '='
-            && tagBody[pos] != '/'
-            && tagBody[pos] != '"'
-            && tagBody[pos] != '\''
-        )
+        while(pos < tagBody.size() && !IsXmlWhitespaceByte(cast<u8>(tagBody[pos])) && tagBody[pos] != '=' && tagBody[pos] != '/' && tagBody[pos] != '"' && tagBody[pos] != '\'')
             ++pos;
         const StringView name = tagBody.substr(nameStart, pos - nameStart);
         if(name.empty()){

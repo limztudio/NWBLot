@@ -78,13 +78,7 @@ class ShadowOccluderMaterialGather{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void EvaluateShadowOccluderMaterialCompleteness(
-    const b8 hasMaterialInfo,
-    const b8 transparent,
-    const u32 surfaceDispatchId,
-    mut b8 inOutContentComplete,
-    mut b8 outMarkOpticalSceneIncomplete
-){
+void EvaluateShadowOccluderMaterialCompleteness(const b8 hasMaterialInfo, const b8 transparent, const u32 surfaceDispatchId, mut b8 inOutContentComplete, mut b8 outMarkOpticalSceneIncomplete){
     if(!hasMaterialInfo || surfaceDispatchId == u32.max)
         inOutContentComplete = false;
     outMarkOpticalSceneIncomplete = !hasMaterialInfo || (transparent && surfaceDispatchId == u32.max);

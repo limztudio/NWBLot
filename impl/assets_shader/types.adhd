@@ -52,22 +52,14 @@ BytecodeValidationFailure ValidateBytecode(const Span<u8> binary){
     if(!IsValidBytecodeSize(binary.size()))
         return BytecodeValidationFailure::InvalidSize;
 
-    const u32 magic =
-        cast<u32>(binary[0u])
-        | (cast<u32>(binary[1u]) << 8u)
-        | (cast<u32>(binary[2u]) << 16u)
-        | (cast<u32>(binary[3u]) << 24u)
-    ;
+    const u32 magic = cast<u32>(binary[0u]) | (cast<u32>(binary[1u]) << 8u) | (cast<u32>(binary[2u]) << 16u) | (cast<u32>(binary[3u]) << 24u);
     if(magic != s_SpvMagic)
         return BytecodeValidationFailure::InvalidMagic;
 
     return BytecodeValidationFailure::None;
 }
 
-Expected<usize> TryComputeShaderAssetPayloadByteCount(
-    const usize entryPointByteLength,
-    const usize bytecodeByteLength
-){
+Expected<usize> TryComputeShaderAssetPayloadByteCount(const usize entryPointByteLength, const usize bytecodeByteLength){
     usize entryPointBytes = 4u + entryPointByteLength;
     if(entryPointBytes < entryPointByteLength || entryPointBytes > usize.max - s_AssetPayloadHeaderBytes)
         return MakeUnexpected(Failure());
@@ -94,11 +86,7 @@ void ReportShaderAssetPayloadDecodeFailure(const AssetPayloadDecodeFailure failu
     }
 }
 
-AssetPayloadEncodeFailure EncodeAssetPayload(
-    const StringView entryPoint,
-    const Span<u8> bytecode,
-    mut Vector<u8> outPayload
-){
+AssetPayloadEncodeFailure EncodeAssetPayload(const StringView entryPoint, const Span<u8> bytecode, mut Vector<u8> outPayload){
     if(entryPoint.empty() || entryPoint.size() > s_MaxShaderEntryPointBytes)
         return AssetPayloadEncodeFailure::InvalidEntryPoint;
     if(ValidateBytecode(bytecode) != BytecodeValidationFailure::None)
@@ -119,11 +107,7 @@ AssetPayloadEncodeFailure EncodeAssetPayload(
     return AssetPayloadEncodeFailure::None;
 }
 
-b8 SerializeShaderAssetPayload(
-    const StringView entryPoint,
-    const Span<u8> bytecode,
-    mut Vector<u8> outBinary
-){
+b8 SerializeShaderAssetPayload(const StringView entryPoint, const Span<u8> bytecode, mut Vector<u8> outBinary){
     switch(EncodeAssetPayload(entryPoint, bytecode, outBinary)){
     case AssetPayloadEncodeFailure::None:
         return true;

@@ -359,10 +359,7 @@ public:
     {}
 };
 
-[[nodiscard]] static Core::Metascript::MVector<ResolvedIncludeDirectory> BuildResolvedIncludeDirectories(
-    const Span<const Core::Metascript::MString> includeDirs,
-    Core::Metascript::MetaArena& arena
-){
+[[nodiscard]] static Core::Metascript::MVector<ResolvedIncludeDirectory> BuildResolvedIncludeDirectories(const Span<const Core::Metascript::MString> includeDirs, Core::Metascript::MetaArena& arena){
     using namespace Core::Metascript;
 
     MVector<ResolvedIncludeDirectory> resolved(arena);
@@ -390,10 +387,7 @@ public:
     return resolved;
 }
 
-[[nodiscard]] inline Core::Metascript::MStringView TryStripCanonicalPrefix(
-    const Core::Metascript::MStringView fullView,
-    Core::Metascript::MStringView dirGeneric
-)noexcept{
+[[nodiscard]] inline Core::Metascript::MStringView TryStripCanonicalPrefix(const Core::Metascript::MStringView fullView, Core::Metascript::MStringView dirGeneric)noexcept{
     while(dirGeneric.size() > 1u && dirGeneric.back() == '/')
         dirGeneric.remove_suffix(1u);
     if(dirGeneric.empty() || fullView.size() <= dirGeneric.size() + 1u)
@@ -422,8 +416,7 @@ public:
     const auto considerCandidate = [&](const MStringView candidateRelView)noexcept{
         if(candidateRelView.empty())
             return;
-        const b8 better = bestRelView.empty()
-            || (preferLongest ? (candidateRelView.size() > bestRelView.size()) : (candidateRelView.size() < bestRelView.size()));
+        const b8 better = bestRelView.empty() || (preferLongest ? (candidateRelView.size() > bestRelView.size()) : (candidateRelView.size() < bestRelView.size()));
         if(better)
             bestRelView = candidateRelView;
     };
@@ -642,11 +635,7 @@ public:
     {}
 };
 
-void EmitParseErrors(
-    Core::Metascript::MetaArena& arena,
-    const Core::Metascript::MStringView input,
-    const Span<const Core::Metascript::ParseError> errors
-){
+void EmitParseErrors(Core::Metascript::MetaArena& arena, const Core::Metascript::MStringView input, const Span<const Core::Metascript::ParseError> errors){
     using namespace Core::Metascript;
     struct Diagnostic{
         u32 line;
@@ -673,19 +662,10 @@ void EmitParseErrors(
 
 inline void EmitIncludeResolveError(const IncludeResolveError& err){
     if(err.kind == ResolveErrorKind::ResolveFailed){
-        NWB_LOGGER_ERROR(
-            FOUNDATION_TEXT("AdhdCompiler: failed to resolve include '{}' from '{}': {}")
-            , ConvertString(err.pathText)
-            , ConvertString(err.auxText)
-            , ConvertString(err.error.message())
-        );
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: failed to resolve include '{}' from '{}': {}"), ConvertString(err.pathText), ConvertString(err.auxText), ConvertString(err.error.message()));
     }
     else if(err.kind == ResolveErrorKind::ReadFailed){
-        NWB_LOGGER_ERROR(
-            FOUNDATION_TEXT("AdhdCompiler: failed to read include '{}': {}")
-            , ConvertString(err.pathText)
-            , ConvertString(err.error.message())
-        );
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: failed to read include '{}': {}"), ConvertString(err.pathText), ConvertString(err.error.message()));
     }
 }
 
@@ -780,9 +760,7 @@ public:
 
         MString content(callerArena);
         const auto directory = IsDirectory(*candidate);
-        const auto read = !directory || *directory
-            ? Expected<void, ErrorCode>(MakeUnexpected(directory ? MakeErrorCode(ErrorCondition::is_a_directory) : directory.error()))
-            : ReadTextFile(*candidate, content);
+        const auto read = !directory || *directory ? Expected<void, ErrorCode>(MakeUnexpected(directory ? MakeErrorCode(ErrorCondition::is_a_directory) : directory.error())) : ReadTextFile(*candidate, content);
         lock.lock();
         if(const auto cached = m_lookupCache.find(lookup); cached != m_lookupCache.end())
             return copyResultLocked(cached.value(), callerArena);
@@ -825,11 +803,7 @@ private:
             FOUNDATION_ASSERT(false);
             return ReadFailure(MStringView(path.key), MakeErrorCode(ErrorCondition::io_error), arena);
         }
-        return ResolvedInclude{
-            .key = MString(path.key.data(), path.key.size(), arena),
-            .parentDirectory = MString(path.parentDirectory.data(), path.parentDirectory.size(), arena),
-            .content = MString(content.value().data(), content.value().size(), arena)
-        };
+        return ResolvedInclude{ .key = MString(path.key.data(), path.key.size(), arena), .parentDirectory = MString(path.parentDirectory.data(), path.parentDirectory.size(), arena), .content = MString(content.value().data(), content.value().size(), arena) };
     }
 
     [[nodiscard]] Result publishLocked(const Core::Metascript::MStringView key, LookupEntry entry, Core::Metascript::MetaArena& arena){
@@ -969,11 +943,7 @@ public:
             return {};
         return Core::Metascript::MStringView(it.value().data(), it.value().size());
     }
-    [[nodiscard]] virtual Core::Metascript::MString resolveSiblingCppHeader(
-        const Core::Metascript::MStringView sourceFile,
-        Core::Metascript::MetaArena& arena,
-        Core::Metascript::MString& outDiskPath
-    )const override{
+    [[nodiscard]] virtual Core::Metascript::MString resolveSiblingCppHeader(const Core::Metascript::MStringView sourceFile, Core::Metascript::MetaArena& arena, Core::Metascript::MString& outDiskPath)const override{
         return Core::Metascript::Adhd::ResolvePhysicalSiblingCppHeader(*this, sourceFile.empty() ? m_inputPath : sourceFile, m_cppIncludeDirs, arena, outDiskPath);
     }
 
@@ -1064,11 +1034,7 @@ public:
     [[nodiscard]] b8 addInput(const Path<Core::Metascript::MetaArena>& inputPath){
         auto identity = ResolvePathOutputIdentity(inputPath, m_arena);
         if(!identity){
-            NWB_LOGGER_ERROR(
-                FOUNDATION_TEXT("AdhdCompiler: failed to compute identity for '{}': {}")
-                , PathToString<tchar>(inputPath)
-                , ConvertString(identity.error().message())
-            );
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: failed to compute identity for '{}': {}"), PathToString<tchar>(inputPath), ConvertString(identity.error().message()));
             return false;
         }
         const u64 hashValue = identity->hashValue;
@@ -1082,11 +1048,7 @@ public:
     [[nodiscard]] b8 addOutput(const Path<Core::Metascript::MetaArena>& outputPath){
         auto identity = ResolvePathOutputIdentity(outputPath, m_arena);
         if(!identity){
-            NWB_LOGGER_ERROR(
-                FOUNDATION_TEXT("AdhdCompiler: failed to compute identity for '{}': {}")
-                , PathToString<tchar>(outputPath)
-                , ConvertString(identity.error().message())
-            );
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: failed to compute identity for '{}': {}"), PathToString<tchar>(outputPath), ConvertString(identity.error().message()));
             return false;
         }
         if(conflictsWithBucket(outputPath, *identity, m_outputPaths, m_outputIdentities, m_outputBuckets))
@@ -1105,11 +1067,7 @@ public:
     [[nodiscard]] b8 conflictsWithOutputs(const Path<Core::Metascript::MetaArena>& candidatePath){
         auto identity = ResolvePathOutputIdentity(candidatePath, m_arena);
         if(!identity){
-            NWB_LOGGER_ERROR(
-                FOUNDATION_TEXT("AdhdCompiler: failed to compute identity for '{}': {}")
-                , PathToString<tchar>(candidatePath)
-                , ConvertString(identity.error().message())
-            );
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: failed to compute identity for '{}': {}"), PathToString<tchar>(candidatePath), ConvertString(identity.error().message()));
             return true;
         }
         return conflictsWithBucket(candidatePath, *identity, m_outputPaths, m_outputIdentities, m_outputBuckets);
@@ -1141,20 +1099,11 @@ private:
         for(const usize existingIdx : it.value()){
             const auto same = existingIdentities[existingIdx].sameAs(candidateIdentity);
             if(!same){
-                NWB_LOGGER_ERROR(
-                    FOUNDATION_TEXT("AdhdCompiler: failed to compare '{}' and '{}': {}")
-                    , PathToString<tchar>(candidatePath)
-                    , PathToString<tchar>(existingPaths[existingIdx])
-                    , ConvertString(same.error().message())
-                );
+                NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: failed to compare '{}' and '{}': {}"), PathToString<tchar>(candidatePath), PathToString<tchar>(existingPaths[existingIdx]), ConvertString(same.error().message()));
                 return true;
             }
             if(*same){
-                NWB_LOGGER_ERROR(
-                    FOUNDATION_TEXT("AdhdCompiler: paths '{}' and '{}' have the same output name")
-                    , PathToString<tchar>(candidatePath)
-                    , PathToString<tchar>(existingPaths[existingIdx])
-                );
+                NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: paths '{}' and '{}' have the same output name"), PathToString<tchar>(candidatePath), PathToString<tchar>(existingPaths[existingIdx]));
                 return true;
             }
         }
@@ -1231,6 +1180,10 @@ public:
 
 inline constexpr Name s_CompileWorkerArena("pipeline/adhd_compiler/worker");
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [[nodiscard]] inline b8 CompileSingleAdhdInput(
     const AdhdCompileOptions& options,
     const Span<const Core::Metascript::MStringView> reservedDefineViews,
@@ -1286,16 +1239,7 @@ inline constexpr Name s_CompileWorkerArena("pipeline/adhd_compiler/worker");
     if(!inputParentText.empty())
         slangIncludeDirs.push_back(inputParentText);
 
-    FilesystemIncludeResolver resolver(
-        MStringView(inputParentText.data(), inputParentText.size()),
-        resolvedIncludeDirs,
-        activeNamespaceMap,
-        includeCache,
-        fileArena,
-        resolverErrors,
-        MStringView(inputPathText.data(), inputPathText.size()),
-        cppIncludeDirs
-    );
+    FilesystemIncludeResolver resolver(MStringView(inputParentText.data(), inputParentText.size()), resolvedIncludeDirs, activeNamespaceMap, includeCache, fileArena, resolverErrors, MStringView(inputPathText.data(), inputPathText.size()), cppIncludeDirs);
 
     Adhd::ShaderMetadataOptions preMetaOpts;
     preMetaOpts.reservedDefines = reservedDefineViews;
@@ -1304,14 +1248,7 @@ inline constexpr Name s_CompileWorkerArena("pipeline/adhd_compiler/worker");
 
     MVector<Adhd::ExtractedShaderEntry> preEntries(fileArena);
     MVector<ParseError> preErrors(fileArena);
-    const b8 preOk = Adhd::ShaderMetadataExtractor::ExtractFromSource(
-        fileArena,
-        preEntries,
-        preErrors,
-        MStringView(sourceContent.data(), sourceContent.size()),
-        MStringView(shaderVirtualPath.data(), shaderVirtualPath.size()),
-        preMetaOpts
-    );
+    const b8 preOk = Adhd::ShaderMetadataExtractor::ExtractFromSource(fileArena, preEntries, preErrors, MStringView(sourceContent.data(), sourceContent.size()), MStringView(shaderVirtualPath.data(), shaderVirtualPath.size()), preMetaOpts);
 
     MVector<MString> baseShaderVariantDefines(fileArena);
 
@@ -1340,9 +1277,7 @@ inline constexpr Name s_CompileWorkerArena("pipeline/adhd_compiler/worker");
         const Span<const MString> cliMacros(options.macroDefinitions.data(), options.macroDefinitions.size());
         MStringMap<usize> axisIndexByName(fileArena);
         for(const Adhd::ExtractedShaderEntry& e : preEntries){
-            if(!e.meshComputeShadowEntryPoint.empty()
-                && !options.meshEmulationDefine.empty()
-                && !hasMacroNameInList(cliMacros, options.meshEmulationDefine))
+            if(!e.meshComputeShadowEntryPoint.empty() && !options.meshEmulationDefine.empty() && !hasMacroNameInList(cliMacros, options.meshEmulationDefine))
                 needsMeshEmulationShadowCheck = true;
             MVector<usize> thisEntryAxes(fileArena);
             for(const Adhd::ExtractedShaderDefine& axis : e.defines){
@@ -1648,12 +1583,7 @@ inline constexpr Name s_CompileWorkerArena("pipeline/adhd_compiler/worker");
                     ++pairwiseCount;
                 }
             }
-            NWB_LOGGER_WARNING(
-                FOUNDATION_TEXT("AdhdCompiler: shader variant combination count exceeds full Cartesian limit ({}) for '{}'; verifying {} pairwise 2-way variants")
-                , s_MaxFullCartesianShaderVariants
-                , ConvertString(virtualPath)
-                , pairwiseCount
-            );
+            NWB_LOGGER_WARNING(FOUNDATION_TEXT("AdhdCompiler: shader variant combination count exceeds full Cartesian limit ({}) for '{}'; verifying {} pairwise 2-way variants"), s_MaxFullCartesianShaderVariants, ConvertString(virtualPath), pairwiseCount);
         };
 
         for(const MVector<usize>& entryAxes : entryAxisIndicesList)
@@ -1935,14 +1865,7 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
                     const Path<MetaArena> resolvedInput(fileArena, inputPaths[inputIndex].native());
                     const MString virtualPath = __hidden_compile::DeriveShaderVirtualPath(inputPath, resolvedInput, inputView, resolvedIncludeDirs, fileArena);
                     const MString parentDirGeneric = PathToGenericString<MChar>(fileArena, resolvedInput.parentPath());
-                    __hidden_compile::FilesystemIncludeResolver incResolver(
-                        MStringView(parentDirGeneric.data(), parentDirGeneric.size()),
-                        resolvedIncludeDirs,
-                        nullptr,
-                        includeCache,
-                        fileArena,
-                        nullptr
-                    );
+                    __hidden_compile::FilesystemIncludeResolver incResolver(MStringView(parentDirGeneric.data(), parentDirGeneric.size()), resolvedIncludeDirs, nullptr, includeCache, fileArena, nullptr);
                     Adhd::ShaderMetadataOptions workerMetaOpts;
                     workerMetaOpts.reservedDefines = reservedDefineViews;
                     workerMetaOpts.meshComputeEmulationDefine = options.meshEmulationDefine;
@@ -1950,14 +1873,7 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
 
                     MVector<Adhd::ExtractedShaderEntry> fileEntries(fileArena);
                     MVector<ParseError> extractErrors(fileArena);
-                    b8 ok = Adhd::ShaderMetadataExtractor::ExtractFromSource(
-                        fileArena,
-                        fileEntries,
-                        extractErrors,
-                        MStringView(sourceContent.data(), sourceContent.size()),
-                        MStringView(virtualPath.data(), virtualPath.size()),
-                        workerMetaOpts
-                    );
+                    b8 ok = Adhd::ShaderMetadataExtractor::ExtractFromSource(fileArena, fileEntries, extractErrors, MStringView(sourceContent.data(), sourceContent.size()), MStringView(virtualPath.data(), virtualPath.size()), workerMetaOpts);
 
                     MVector<MString> localIncludedFiles(fileArena);
                     if(ok && !options.depfilePath.empty()){
@@ -2355,11 +2271,7 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
                 if(!ok){
                     slot.parseErrors.reserve(result.errors.size());
                     for(const ParseError& err : result.errors){
-                        ParseError copied{
-                            err.line,
-                            err.column,
-                            MString(err.message.data(), err.message.size(), arena)
-                        };
+                        ParseError copied{ err.line, err.column, MString(err.message.data(), err.message.size(), arena) };
                         slot.parseErrors.push_back(Move(copied));
                     }
                     continue;

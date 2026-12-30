@@ -121,13 +121,7 @@ b8 IsBufferUsageSupportedByDevice(const VulkanContext& context, const VkBufferUs
     const VkBufferUsageFlags micromapUsage = VK_BUFFER_USAGE_MICROMAP_BUILD_INPUT_READ_ONLY_BIT_EXT | VK_BUFFER_USAGE_MICROMAP_STORAGE_BIT_EXT;
     if(
         (usage & micromapUsage)
-        && (
-            !context.extensions.extOpacityMicromap
-            || !context.opacityMicromapFeatureEnabled
-            || !context.extensions.khrAccelerationStructure
-            || !context.accelerationStructureFeatureEnabled
-            || !(usage & VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT)
-        )
+        && (!context.extensions.extOpacityMicromap || !context.opacityMicromapFeatureEnabled || !context.extensions.khrAccelerationStructure || !context.accelerationStructureFeatureEnabled || !(usage & VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT))
     )
         return false;
 

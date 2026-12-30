@@ -16,7 +16,9 @@ class Framebuffer;
 
 class FramebufferRenderingPreparation final{
 public:
-    explicit FramebufferRenderingPreparation(CommandList& commandList)noexcept : m_commandList(commandList){}
+    explicit FramebufferRenderingPreparation(CommandList& commandList)noexcept
+        : m_commandList(commandList)
+    {}
 
 
 public:

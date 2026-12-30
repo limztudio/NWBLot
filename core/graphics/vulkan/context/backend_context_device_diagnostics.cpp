@@ -32,14 +32,13 @@ void BackendContext::logVulkanDebugDeviceConfiguration(
 
         auto ss = VulkanDetail::ScratchStringStream(s_FileOpenWrite, scratchArena);
         ss << "Vulkan GPU debug: selected device"
-           << "\n    name: " << physicalDeviceProperties.deviceName
-           << "\n    type: " << VulkanDetail::PhysicalDeviceTypeToString(physicalDeviceProperties.deviceType)
-           << "\n    vendor/device id: 0x" << StreamHex << physicalDeviceProperties.vendorID << "/0x" << physicalDeviceProperties.deviceID << StreamDec
-           << "\n    Vulkan API: " << VulkanDetail::VulkanVersionToString(scratchArena, physicalDeviceProperties.apiVersion)
-           << "\n    driver version: " << physicalDeviceProperties.driverVersion
-           << "\n    device-local memory: " << deviceLocalMemoryMiB << " MiB"
-           << "\n    queue families: graphics=" << m_graphicsQueueFamily
-        ;
+            << "\n    name: " << physicalDeviceProperties.deviceName
+            << "\n    type: " << VulkanDetail::PhysicalDeviceTypeToString(physicalDeviceProperties.deviceType)
+            << "\n    vendor/device id: 0x" << StreamHex << physicalDeviceProperties.vendorID << "/0x" << physicalDeviceProperties.deviceID << StreamDec
+            << "\n    Vulkan API: " << VulkanDetail::VulkanVersionToString(scratchArena, physicalDeviceProperties.apiVersion)
+            << "\n    driver version: " << physicalDeviceProperties.driverVersion
+            << "\n    device-local memory: " << deviceLocalMemoryMiB << " MiB"
+            << "\n    queue families: graphics=" << m_graphicsQueueFamily;
 
         if(m_deviceParams.headlessDevice)
             ss << " present=headless";
@@ -62,23 +61,22 @@ void BackendContext::logVulkanDebugDeviceConfiguration(
             ss << " auxiliaryTransfer=" << secondaryTransferQueueFamily;
 
         ss << "\n    key features: dynamicRendering=yes synchronization2=yes"
-           << " bufferDeviceAddress=" << BoolToYesNoText(m_bufferDeviceAddressSupported)
-           << " descriptorBuffer=" << BoolToYesNoText(isDeviceExtensionEnabled(VK_EXT_DESCRIPTOR_BUFFER_EXTENSION_NAME))
-           << " meshTaskShader=" << BoolToYesNoText(m_meshTaskShaderSupported)
-           << " maintenance4=" << BoolToYesNoText(maintenance4Supported)
-           << "\n    optional paths: meshShaderRequested=" << BoolToYesNoText(m_deviceParams.enableNativeMeshShaders)
-           << " meshShader=" << BoolToYesNoText(m_meshShaderFeatureEnabled)
-           << " hardwareRayTracingRequested=" << BoolToYesNoText(m_deviceParams.hardwareRayTracingPolicy == HardwareRayTracingPolicy::Automatic)
-           << " accelerationStructure=" << BoolToYesNoText(m_accelerationStructureFeatureEnabled)
-           << " rayTracingPipeline=" << BoolToYesNoText(m_rayTracingPipelineFeatureEnabled)
-           << " rayTracingIndirectDispatch=" << BoolToYesNoText(m_rayTracingPipelineTraceRaysIndirectFeatureEnabled)
-           << " rayQuery=" << BoolToYesNoText(m_rayQueryFeatureEnabled)
-           << " shaderExecutionReordering=" << BoolToYesNoText(isDeviceExtensionEnabled(VK_EXT_RAY_TRACING_INVOCATION_REORDER_EXTENSION_NAME) || isDeviceExtensionEnabled(VK_NV_RAY_TRACING_INVOCATION_REORDER_EXTENSION_NAME))
-           << " spheres=" << BoolToYesNoText(m_rayTracingSpheresSupported)
-           << " linearSweptSpheres=" << BoolToYesNoText(m_rayTracingLinearSweptSpheresSupported)
-           << " cooperativeVector=" << BoolToYesNoText(m_cooperativeVectorFeatureEnabled)
-           << "\n    enabled device extensions: " << m_enabledExtensions.device.size()
-        ;
+            << " bufferDeviceAddress=" << BoolToYesNoText(m_bufferDeviceAddressSupported)
+            << " descriptorBuffer=" << BoolToYesNoText(isDeviceExtensionEnabled(VK_EXT_DESCRIPTOR_BUFFER_EXTENSION_NAME))
+            << " meshTaskShader=" << BoolToYesNoText(m_meshTaskShaderSupported)
+            << " maintenance4=" << BoolToYesNoText(maintenance4Supported)
+            << "\n    optional paths: meshShaderRequested=" << BoolToYesNoText(m_deviceParams.enableNativeMeshShaders)
+            << " meshShader=" << BoolToYesNoText(m_meshShaderFeatureEnabled)
+            << " hardwareRayTracingRequested=" << BoolToYesNoText(m_deviceParams.hardwareRayTracingPolicy == HardwareRayTracingPolicy::Automatic)
+            << " accelerationStructure=" << BoolToYesNoText(m_accelerationStructureFeatureEnabled)
+            << " rayTracingPipeline=" << BoolToYesNoText(m_rayTracingPipelineFeatureEnabled)
+            << " rayTracingIndirectDispatch=" << BoolToYesNoText(m_rayTracingPipelineTraceRaysIndirectFeatureEnabled)
+            << " rayQuery=" << BoolToYesNoText(m_rayQueryFeatureEnabled)
+            << " shaderExecutionReordering=" << BoolToYesNoText(isDeviceExtensionEnabled(VK_EXT_RAY_TRACING_INVOCATION_REORDER_EXTENSION_NAME) || isDeviceExtensionEnabled(VK_NV_RAY_TRACING_INVOCATION_REORDER_EXTENSION_NAME))
+            << " spheres=" << BoolToYesNoText(m_rayTracingSpheresSupported)
+            << " linearSweptSpheres=" << BoolToYesNoText(m_rayTracingLinearSweptSpheresSupported)
+            << " cooperativeVector=" << BoolToYesNoText(m_cooperativeVectorFeatureEnabled)
+            << "\n    enabled device extensions: " << m_enabledExtensions.device.size();
         NWB_LOGGER_ESSENTIAL_INFO(ConvertString(ss.str()));
     }
 }
@@ -102,7 +100,8 @@ void BackendContext::finalizeVulkanQueueConfiguration(const b8 createComputeQueu
             ? m_secondaryGraphicsQueueFamily != m_graphicsQueueFamily ? "cross-family and/or primary-family Graphics queues selected" : "additional queues from the Graphics family selected"
             : m_deviceParams.enableCrossFamilySameClassQueueRouting ? "no alternate Graphics family or additional Graphics queues" : "Graphics family exposes no additional queues"
     ;
-    NWB_LOGGER_INFO(FOUNDATION_TEXT("Vulkan: same-class graphics queue requested={} crossFamilyRequested={} effective={} count={} graphicsFamily={} auxiliaryGraphicsFamily={} ({})")
+    NWB_LOGGER_INFO(
+        FOUNDATION_TEXT("Vulkan: same-class graphics queue requested={} crossFamilyRequested={} effective={} count={} graphicsFamily={} auxiliaryGraphicsFamily={} ({})")
         , ConvertString(BoolToYesNoText(m_deviceParams.enableSameClassMultiQueue))
         , ConvertString(BoolToYesNoText(m_deviceParams.enableCrossFamilySameClassQueueRouting))
         , ConvertString(BoolToYesNoText(m_sameClassGraphicsQueueEnabled))
@@ -125,7 +124,8 @@ void BackendContext::finalizeVulkanQueueConfiguration(const b8 createComputeQueu
 #if !defined(NWB_FINAL)
     const b8 asyncComputeLaneEffective = m_asyncComputeLaneEnabled;
     const AStringView asyncComputeLaneReason = !m_deviceParams.enableAsyncComputeLane ? VulkanDetail::s_DisabledQueueReason : asyncComputeLaneEffective ? "dedicated compute family selected" : "no dedicated compute-only family";
-    NWB_LOGGER_INFO(FOUNDATION_TEXT("Vulkan: async compute lane requested={} effective={} graphicsFamily={} computeFamily={} ({})")
+    NWB_LOGGER_INFO(
+        FOUNDATION_TEXT("Vulkan: async compute lane requested={} effective={} graphicsFamily={} computeFamily={} ({})")
         , ConvertString(BoolToYesNoText(m_deviceParams.enableAsyncComputeLane))
         , ConvertString(BoolToYesNoText(asyncComputeLaneEffective))
         , m_graphicsQueueFamily
@@ -139,7 +139,8 @@ void BackendContext::finalizeVulkanQueueConfiguration(const b8 createComputeQueu
             ? m_secondaryComputeQueueFamily != schedulerComputeQueueFamily ? "cross-family and/or primary-family Compute queues selected" : "additional queues from the Compute family selected"
                 : m_deviceParams.enableCrossFamilySameClassQueueRouting ? "no alternate dedicated Compute family or additional Compute queues" : "Compute family exposes no additional queues"
     ;
-    NWB_LOGGER_INFO(FOUNDATION_TEXT("Vulkan: same-class compute queue requested={} crossFamilyRequested={} effective={} count={} computeFamily={} auxiliaryComputeFamily={} ({})")
+    NWB_LOGGER_INFO(
+        FOUNDATION_TEXT("Vulkan: same-class compute queue requested={} crossFamilyRequested={} effective={} count={} computeFamily={} auxiliaryComputeFamily={} ({})")
         , ConvertString(BoolToYesNoText(m_deviceParams.enableSameClassMultiQueue))
         , ConvertString(BoolToYesNoText(m_deviceParams.enableCrossFamilySameClassQueueRouting))
         , ConvertString(BoolToYesNoText(m_sameClassComputeQueueEnabled))
@@ -161,7 +162,8 @@ void BackendContext::finalizeVulkanQueueConfiguration(const b8 createComputeQueu
 #if !defined(NWB_FINAL)
     const b8 transferQueueEffective = m_transferQueueEnabled;
     const AStringView transferQueueReason = !m_deviceParams.enableTransferQueue ? VulkanDetail::s_DisabledQueueReason : transferQueueEffective ? "dedicated transfer-only family selected" : "no dedicated transfer-only family";
-    NWB_LOGGER_INFO(FOUNDATION_TEXT("Vulkan: transfer queue requested={} effective={} graphicsFamily={} computeFamily={} transferFamily={} ({})")
+    NWB_LOGGER_INFO(
+        FOUNDATION_TEXT("Vulkan: transfer queue requested={} effective={} graphicsFamily={} computeFamily={} transferFamily={} ({})")
         , ConvertString(BoolToYesNoText(m_deviceParams.enableTransferQueue))
         , ConvertString(BoolToYesNoText(transferQueueEffective))
         , m_graphicsQueueFamily
@@ -176,7 +178,8 @@ void BackendContext::finalizeVulkanQueueConfiguration(const b8 createComputeQueu
                 ? m_secondaryTransferQueueFamily != m_transferQueueFamily ? "cross-family and/or primary-family Transfer queues selected" : "additional queues from the Transfer family selected"
                 : m_deviceParams.enableCrossFamilySameClassQueueRouting ? "no alternate dedicated Transfer family or additional Transfer queues" : "Transfer family exposes no additional queues"
     ;
-    NWB_LOGGER_INFO(FOUNDATION_TEXT("Vulkan: same-class transfer queue requested={} crossFamilyRequested={} effective={} count={} transferFamily={} auxiliaryTransferFamily={} ({})")
+    NWB_LOGGER_INFO(
+        FOUNDATION_TEXT("Vulkan: same-class transfer queue requested={} crossFamilyRequested={} effective={} count={} transferFamily={} auxiliaryTransferFamily={} ({})")
         , ConvertString(BoolToYesNoText(m_deviceParams.enableSameClassMultiQueue))
         , ConvertString(BoolToYesNoText(m_deviceParams.enableCrossFamilySameClassQueueRouting))
         , ConvertString(BoolToYesNoText(m_sameClassTransferQueueEnabled))

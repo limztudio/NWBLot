@@ -99,13 +99,7 @@ VectorSingle QuatFromMjcfTagAttributes(const StringView tag, const f32 angleScal
     return VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
 }
 
-void MjcfAccumulateSteinerInertia(
-    mut SymMat3 accumI,
-    const SymMat3 localI,
-    const VectorSingle offsetPos,
-    const f32 mass,
-    const f32 sign
-){
+void MjcfAccumulateSteinerInertia(mut SymMat3 accumI, const SymMat3 localI, const VectorSingle offsetPos, const f32 mass, const f32 sign){
     const f32 x = offsetPos.x;
     const f32 y = offsetPos.y;
     const f32 z = offsetPos.z;
@@ -118,12 +112,7 @@ void MjcfAccumulateSteinerInertia(
     accumI.m12 = accumI.m12 + sign * localI.m12 - mS * (y * z);
 }
 
-void MjcfComputeGeomMassAndDiagInertia(
-    const ArticulationImportedGeom g,
-    const StringView tag,
-    mut f32 outMass,
-    mut SymMat3 outDiagI
-){
+void MjcfComputeGeomMassAndDiagInertia(const ArticulationImportedGeom g, const StringView tag, mut f32 outMass, mut SymMat3 outDiagI){
     outMass = 0.0f;
     outDiagI = SymMat3(0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
     if(g.geomType == ArticulationGeomType::Plane)
@@ -255,10 +244,7 @@ usize MjcfFindNamedJoint(const Vector<MjcfNamedJoint> namedJoints, const StringV
     return s_NullIndex;
 }
 
-b8 ParseMjcfArticulation(
-    const StringView mjcfXml,
-    mut ArticulationImportResult outResult
-){
+b8 ParseMjcfArticulation(const StringView mjcfXml, mut ArticulationImportResult outResult){
     outResult.links.clear();
     outResult.collisionGeoms.clear();
     outResult.visualGeoms.clear();
@@ -1156,12 +1142,7 @@ b8 ParseMjcfArticulation(
     return true;
 }
 
-u32 AttachImportedArticulationProxyShapesWithMeshResolver(
-    const ArticulationImportResult imported,
-    const Optional<ArticulationMeshGeomResolverCallback> meshResolver,
-    mut PhysicsWorld world,
-    mut Articulation art
-){
+u32 AttachImportedArticulationProxyShapesWithMeshResolver(const ArticulationImportResult imported, const Optional<ArticulationMeshGeomResolverCallback> meshResolver, mut PhysicsWorld world, mut Articulation art){
     const usize n = art.linkDefs.size();
     if(n == 0u || art.linkStates.size() != n)
         return 0u;
@@ -1218,22 +1199,12 @@ u32 AttachImportedArticulationProxyShapesWithMeshResolver(
                 ++attachedCount;
         }
         else if(g.geomType == ArticulationGeomType::Ellipsoid){
-            const Expected<ScaledShape> ellip = MakeScaledShape(
-                ShapeType::Sphere,
-                VectorSingle(0.0f, 0.0f, 0.0f, 1.0f),
-                VectorSingle(0.0f),
-                0u,
-                VectorSingle(Max(1.0e-3f, g.size.x), Max(1.0e-3f, g.size.y), Max(1.0e-3f, g.size.z), 0.0f)
-            );
+            const Expected<ScaledShape> ellip = MakeScaledShape(ShapeType::Sphere, VectorSingle(0.0f, 0.0f, 0.0f, 1.0f), VectorSingle(0.0f), 0u, VectorSingle(Max(1.0e-3f, g.size.x), Max(1.0e-3f, g.size.y), Max(1.0e-3f, g.size.z), 0.0f));
             if(ellip.has_value() && world.createScaledShape(bId, sd, ellip.value()).has_value())
                 ++attachedCount;
         }
         else if(g.geomType == ArticulationGeomType::Plane){
-            const Expected<PlaneShape> pl = MakePlaneShape(
-                VectorSingle(0.0f, 1.0f, 0.0f, 0.0f),
-                0.0f,
-                VectorSingle(Max(1.0e-3f, g.size.x), 0.0f, Max(1.0e-3f, g.size.y), 0.0f)
-            );
+            const Expected<PlaneShape> pl = MakePlaneShape(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), 0.0f, VectorSingle(Max(1.0e-3f, g.size.x), 0.0f, Max(1.0e-3f, g.size.y), 0.0f));
             sd.localTransform.rotation = f32x4(SafeNormalizeQuat(QuaternionMultiply(VectorSingle(sd.localTransform.rotation), cylYToZ)));
             if(pl.has_value() && world.createPlaneShape(bId, sd, pl.value()).has_value())
                 ++attachedCount;
@@ -1258,12 +1229,7 @@ u32 AttachImportedArticulationProxyShapesWithMeshResolver(
                 }
             }
             if(!resolved){
-                const Expected<HullShape> fallbackHull = MakeBoxHull(
-                    Max(0.05f, 0.25f * Max(1.0e-3f, g.size.x)),
-                    Max(0.05f, 0.25f * Max(1.0e-3f, g.size.y)),
-                    Max(0.05f, 0.25f * Max(1.0e-3f, g.size.z)),
-                    0.0f
-                );
+                const Expected<HullShape> fallbackHull = MakeBoxHull(Max(0.05f, 0.25f * Max(1.0e-3f, g.size.x)), Max(0.05f, 0.25f * Max(1.0e-3f, g.size.y)), Max(0.05f, 0.25f * Max(1.0e-3f, g.size.z)), 0.0f);
                 if(fallbackHull.has_value() && world.createHullShape(bId, sd, fallbackHull.value()).has_value())
                     ++attachedCount;
             }

@@ -26,12 +26,7 @@ class OpaqueGbufferResourceUseInputs{
 }
 
 
-void AppendOpaqueGbufferResourceUses(
-    const DeferredGraphResourceImportResult resources,
-    const OpaqueGbufferResourceUseInputs inputs,
-    const OpaqueGbufferPass pass,
-    mut Vector<GpuTaskResourceUse> uses
-){
+void AppendOpaqueGbufferResourceUses(const DeferredGraphResourceImportResult resources, const OpaqueGbufferResourceUseInputs inputs, const OpaqueGbufferPass pass, mut Vector<GpuTaskResourceUse> uses){
     usize count = 1u;
     if(inputs.hasOpaqueDrawItems)
         count += s_OpaqueCsgMaterialBufferResourceUseCount;

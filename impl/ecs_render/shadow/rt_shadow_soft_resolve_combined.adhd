@@ -30,32 +30,14 @@ b8 CanRenderSoftShadowTerminalUpsample(
     const b8 softTransparentReady,
     const b8 shadowSoftHalfAReady
 ){
-    if(
-        !pipelineReady
-        || !softShadowReady
-        || softShadowSlotMask == 0u
-        || opaquePassCount != 1u
-        || transparentPassCount != 1u
-        || !lightingResourcesValid
-        || !bindlessValid
-        || !baseTargetsReady
-    )
+    if(!pipelineReady || !softShadowReady || softShadowSlotMask == 0u || opaquePassCount != 1u || transparentPassCount != 1u || !lightingResourcesValid || !bindlessValid || !baseTargetsReady)
         return false;
     if(transparentReady && (!softTransparentReady || !shadowSoftHalfAReady))
         return false;
     return true;
 }
 
-void ResolveSoftShadowCombinedHalfExtentsAndGroups(
-    const u32 width,
-    const u32 height,
-    const u32 receiverFactor,
-    const u32 groupSize,
-    mut u32 outHalfWidth,
-    mut u32 outHalfHeight,
-    mut u32 outGroupsX,
-    mut u32 outGroupsY
-){
+void ResolveSoftShadowCombinedHalfExtentsAndGroups(const u32 width, const u32 height, const u32 receiverFactor, const u32 groupSize, mut u32 outHalfWidth, mut u32 outHalfHeight, mut u32 outGroupsX, mut u32 outGroupsY){
     const u32 halfWidth = DivideUp(width, receiverFactor);
     const u32 halfHeight = DivideUp(height, receiverFactor);
     outHalfWidth = halfWidth;
@@ -109,16 +91,7 @@ b8 RendererRayTracingSystem::renderSoftShadowCombinedTemporalMerge(mut GpuKernel
     u32 halfHeight = 0u;
     u32 groupsX = 0u;
     u32 groupsY = 0u;
-    ResolveSoftShadowCombinedHalfExtentsAndGroups(
-        targets.width,
-        targets.height,
-        targets.shadowReceiverFactor,
-        cast<u32>(s_ShaderShadowResolveGroupSize),
-        halfWidth,
-        halfHeight,
-        groupsX,
-        groupsY
-    );
+    ResolveSoftShadowCombinedHalfExtentsAndGroups(targets.width, targets.height, targets.shadowReceiverFactor, cast<u32>(s_ShaderShadowResolveGroupSize), halfWidth, halfHeight, groupsX, groupsY);
     mut CommandList commandList = cmdCtx.commandList();
     GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeShadowCombinedTemporal, this.m_graphics.getDevice(), commandList);
 
@@ -170,16 +143,7 @@ b8 RendererRayTracingSystem::renderSoftShadowCombinedWavelet(mut GpuKernelComman
     u32 halfHeight = 0u;
     u32 groupsX = 0u;
     u32 groupsY = 0u;
-    ResolveSoftShadowCombinedHalfExtentsAndGroups(
-        targets.width,
-        targets.height,
-        cast<u32>(targets.shadowReceiverFactor),
-        cast<u32>(s_ShaderShadowResolveGroupSize),
-        halfWidth,
-        halfHeight,
-        groupsX,
-        groupsY
-    );
+    ResolveSoftShadowCombinedHalfExtentsAndGroups(targets.width, targets.height, cast<u32>(targets.shadowReceiverFactor), cast<u32>(s_ShaderShadowResolveGroupSize), halfWidth, halfHeight, groupsX, groupsY);
     const DeferredBindlessFrameResources bindless = targets.bindless;
     GpuTexture2DArray<f32x4> transparentInput = bindless.transparentHistA;
     GpuTexture2DArray<f32x4> transparentMoments = bindless.transparentMomentsA;
@@ -189,24 +153,8 @@ b8 RendererRayTracingSystem::renderSoftShadowCombinedWavelet(mut GpuKernelComman
         transparentMoments = bindless.transparentMomentsB;
         opaqueMoments = bindless.shadowMomentsB;
     }
-    const NwbShadowCombinedWaveletParams params = MakeShadowCombinedWaveletParams(
-        halfWidth,
-        halfHeight,
-        ResolveSoftShadowLightSlotRangeCount(this.m_rayTracingState.softShadow.m_softShadowSlotMask)
-    );
-    return GpuDispatchGroups(
-        cmdCtx,
-        ShadowResolveWaveletCombinedPipeline,
-        groupsX,
-        groupsY,
-        1u,
-        bindless.shadowSoftGeometry,
-        transparentInput,
-        opaqueMoments,
-        transparentMoments,
-        params,
-        bindless.shadowSoftHalfAStorage
-    );
+    const NwbShadowCombinedWaveletParams params = MakeShadowCombinedWaveletParams(halfWidth, halfHeight, ResolveSoftShadowLightSlotRangeCount(this.m_rayTracingState.softShadow.m_softShadowSlotMask));
+    return GpuDispatchGroups(cmdCtx, ShadowResolveWaveletCombinedPipeline, groupsX, groupsY, 1u, bindless.shadowSoftGeometry, transparentInput, opaqueMoments, transparentMoments, params, bindless.shadowSoftHalfAStorage);
 }
 
 b8 RendererRayTracingSystem::renderSoftShadowTerminalUpsample(mut GpuKernelCommandContext cmdCtx, mut DeferredFrameTargets targets, const DeferredLightingGraphResources deferredLightingResources, const b8 transparentReady){
@@ -216,12 +164,7 @@ b8 RendererRayTracingSystem::renderSoftShadowTerminalUpsample(mut GpuKernelComma
             this.m_kernelPipelineCache.findPipeline(GpuShaderId(ShadowResolveCombinedPipeline, "compute"), GpuVariantName(ShadowResolveCombinedPipeline, ShadowResolveCombinedPipeline::NwbShadowUpsampleFactor4::V0), false).has_value()
             && this.m_kernelPipelineCache.findPipeline(GpuShaderId(ShadowResolveCombinedPipeline, "compute"), GpuVariantName(ShadowResolveCombinedPipeline, ShadowResolveCombinedPipeline::NwbShadowUpsampleFactor4::V1), false).has_value();
     }
-    const b8 baseTargetsReady = targets.depth.valid()
-        && targets.worldPosition.valid()
-        && targets.normal.valid()
-        && targets.shadowSoftHalfB.valid()
-        && targets.shadowSoftGeometry.valid()
-        && targets.shadowVisibility.valid();
+    const b8 baseTargetsReady = targets.depth.valid() && targets.worldPosition.valid() && targets.normal.valid() && targets.shadowSoftHalfB.valid() && targets.shadowSoftGeometry.valid() && targets.shadowVisibility.valid();
     if(!CanRenderSoftShadowTerminalUpsample(
         pipelineReady,
         this.m_rayTracingState.softShadow.m_softShadowReady,

@@ -8,16 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-f32 VehicleController::prepareSuspensionSupport(
-    const usize i,
-    const Body gb,
-    const BodySim gsim,
-    const VectorSingle gravity,
-    const VectorSingle axis,
-    const u32 subStep,
-    const f32 dt,
-    mut VectorSingle gVel
-){
+f32 VehicleController::prepareSuspensionSupport(const usize i, const Body gb, const BodySim gsim, const VectorSingle gravity, const VectorSingle axis, const u32 subStep, const f32 dt, mut VectorSingle gVel){
     mut VehicleSuspensionConstraint row = this.m_suspensionRows[i];
     const VehicleWheelState wState = this.wheelStates[i];
     const MatrixSingle invI = Matrix3MaskAngularLocks(Matrix3FromSymMat3(gsim.invInertiaWorld), gb.flags);
@@ -543,11 +534,7 @@ void VehicleController::finishVehicleStep(
             const f32 tcRevRpm = Lerp(VectorSingle(this.engine.idleRpm), VectorSingle(stallRpm), VectorSingle(rpmThrottleDemand)).x;
             targetRpm = Max(wheelMappedRpm, tcRevRpm);
             const f32 speedRatio = Clamp(wheelMappedRpm / Max(Max(1.0f, this.engine.idleRpm), this.engineRpm), 0.0f, 1.0f);
-            const f32 tcMult = Lerp(
-                VectorSingle(Max(1.0f, this.engine.torqueConverterMaxTorqueRatio)),
-                VectorSingle(1.0f),
-                VectorSingle(Clamp(speedRatio / 0.85f, 0.0f, 1.0f))
-            ).x;
+            const f32 tcMult = Lerp(VectorSingle(Max(1.0f, this.engine.torqueConverterMaxTorqueRatio)), VectorSingle(1.0f), VectorSingle(Clamp(speedRatio / 0.85f, 0.0f, 1.0f))).x;
             this.clutchSlip = 1.0f - speedRatio;
             totalDriveTorque = rawEngineTorque * gearRatio * this.engine.finalDriveRatio * tcMult * clutchEngagement;
         }
@@ -680,15 +667,10 @@ void VehicleController::finishVehicleStep(
     const f32 deltaAvg = frontAvg - rearAvg;
     const f32 vFwdAbs = Abs(VectorSingle(this.currentSpeedMps)).x;
     const f32 maxGripYaw = (0.85f * Max(0.1f, gravMag)) / Max(1.0f, vFwdAbs);
-    const f32 desiredYawRate = Clamp(
-        (this.currentSpeedMps / Max(0.5f, this.engine.wheelbase)) * Tan(VectorSingle(Clamp(deltaAvg, -1.2f, 1.2f))).x,
-        -maxGripYaw,
-        maxGripYaw
-    );
+    const f32 desiredYawRate = Clamp((this.currentSpeedMps / Max(0.5f, this.engine.wheelbase)) * Tan(VectorSingle(Clamp(deltaAvg, -1.2f, 1.2f))).x, -maxGripYaw, maxGripYaw);
     const f32 actualYawRate = Dot(chassisAngVel.xyz, chassisUp.xyz);
     const f32 yawError = actualYawRate - desiredYawRate;
-    const b8 espActive = this.engine.enableEsp && this.engine.espStrength > 0.0f && this.engine.espMaxBrakeTorque > 0.0f
-        && vFwdAbs > 2.0f && Abs(VectorSingle(yawError)).x > 0.08f;
+    const b8 espActive = this.engine.enableEsp && this.engine.espStrength > 0.0f && this.engine.espMaxBrakeTorque > 0.0f && vFwdAbs > 2.0f && Abs(VectorSingle(yawError)).x > 0.08f;
 
     const f32 groundedShareF = Max(1.0f, cast<f32>(groundedCount));
     for(usize i = 0u; i < wheelCount; ++i){
@@ -782,10 +764,7 @@ void VehicleController::finishVehicleStep(
                     brakeForceDir = 1.0f;
                 const f32 yawBrakeSign = Dot(Cross(arm, fwdTan * brakeForceDir).xyz, chassisUp.xyz);
                 if(yawBrakeSign * yawError < 0.0f){
-                    stabilityBrakeTorque = Min(
-                        this.engine.espMaxBrakeTorque,
-                        Abs(VectorSingle(yawError)).x * this.engine.espStrength * this.engine.espMaxBrakeTorque
-                    );
+                    stabilityBrakeTorque = Min(this.engine.espMaxBrakeTorque, Abs(VectorSingle(yawError)).x * this.engine.espStrength * this.engine.espMaxBrakeTorque);
                     wheelDriveTorque *= 0.25f;
                 }
             }
@@ -1083,11 +1062,7 @@ void VehicleController::finishVehicleStep(
                 swRay.ignoreBodyId = swOwnerBody;
                 RayCastHit swHit;
                 if(hasSwOther){
-                    swHit = world.rayCastClosest(
-                        swRay,
-                        lambda[const swShapes, const swOtherIdx](const ShapeId sId) -> b8{
-                            return !(sId.index < swShapes.size() && swShapes[sId.index].bodyId == swOtherIdx);
-                        });
+                    swHit = world.rayCastClosest(swRay, lambda[const swShapes, const swOtherIdx](const ShapeId sId) -> b8{ return !(sId.index < swShapes.size() && swShapes[sId.index].bodyId == swOtherIdx); });
                 }
                 else{
                     swHit = world.rayCastClosest(swRay);
@@ -1195,14 +1170,7 @@ void VehicleController::finishVehicleStep(
             if(i < this.m_frameRotWrapAccum.size())
                 this.m_frameRotWrapAccum[i] += turns;
         }
-        wState.worldTransform = BuildVehicleWheelWorldTransformVectors(
-            attachW,
-            suspDirW,
-            wheelRot,
-            VectorSingle(this.m_axleAxisNorm[i]),
-            wState.suspensionLength,
-            wState.rotationAngle
-        );
+        wState.worldTransform = BuildVehicleWheelWorldTransformVectors(attachW, suspDirW, wheelRot, VectorSingle(this.m_axleAxisNorm[i]), wState.suspensionLength, wState.rotationAngle);
     }
 
     if(isMoto && groundedCount > 0u){

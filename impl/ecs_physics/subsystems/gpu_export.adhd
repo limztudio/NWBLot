@@ -10,12 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorSingle ResolveEcsExportEntityScale(
-    const EntityID entity,
-    const b8 hasAnyPhysicsParents,
-    mut World world,
-    mut HashMap<EntityID, EcsWorldPose> poseCache
-){
+VectorSingle ResolveEcsExportEntityScale(const EntityID entity, const b8 hasAnyPhysicsParents, mut World world, mut HashMap<EntityID, EcsWorldPose> poseCache){
     if(hasAnyPhysicsParents && EntityUsesLocalHierarchyTransform(world, entity))
         return ResolveEntityWorldScaleFast(entity, poseCache, world);
     const Optional<mut TransformComponent> xfOpt = world.borrowComponent<TransformComponent>(entity);
@@ -24,13 +19,7 @@ VectorSingle ResolveEcsExportEntityScale(
     return VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
 }
 
-void ReadEcsBodyVelAndSleep(
-    const PhysicsWorld physicsWorld,
-    const BodyId bodyId,
-    mut VectorSingle outLinVel,
-    mut VectorSingle outAngVel,
-    mut f32 outSleepTime
-){
+void ReadEcsBodyVelAndSleep(const PhysicsWorld physicsWorld, const BodyId bodyId, mut VectorSingle outLinVel, mut VectorSingle outAngVel, mut f32 outSleepTime){
     outLinVel = VectorSingle(0.0f);
     outAngVel = VectorSingle(0.0f);
     outSleepTime = 0.0f;
@@ -67,11 +56,7 @@ void EmitCustomGpuRenderTransformBinding(
     outBinding.scalePad = f32x4(entityScale * localScale, 0.0f);
 }
 
-BodyId ResolveFractureExportBody(
-    const FractureComponent fc,
-    const u32 subTargetIndex,
-    const PhysicsWorld physicsWorld
-){
+BodyId ResolveFractureExportBody(const FractureComponent fc, const u32 subTargetIndex, const PhysicsWorld physicsWorld){
     if(subTargetIndex == 0u){
         if(fc.cluster.rootBodyId.valid() && physicsWorld.isValidBody(fc.cluster.rootBodyId))
             return fc.cluster.rootBodyId;
@@ -122,15 +107,7 @@ class EcsGpuExportEnv{
     }
 }
 
-b8 TryResolveGpuResidentModelBodyOffset(
-    const EntityID entity,
-    const EcsGpuExportEnv env,
-    const World world,
-    mut BodyId outBodyId,
-    mut VectorSingle outRelPos,
-    mut VectorSingle outRelRot,
-    mut VectorSingle outWorldScale
-){
+b8 TryResolveGpuResidentModelBodyOffset(const EntityID entity, const EcsGpuExportEnv env, const World world, mut BodyId outBodyId, mut VectorSingle outRelPos, mut VectorSingle outRelRot, mut VectorSingle outWorldScale){
     if(!world.hasComponent<ModelObjectComponent>(entity))
         return false;
     const EntityID owner = world.getComponent<ModelObjectComponent>(entity).owner;
@@ -138,19 +115,14 @@ b8 TryResolveGpuResidentModelBodyOffset(
         return false;
     const RigidBodyComponent rb = world.getComponent<RigidBodyComponent>(owner);
     const BodyId id = rb.runtimeBodyId;
-    if(!rb.isEnabled || rb.type == BodyType::Static || !id.valid() || !env.physicsWorld.isValidBody(id)
-        || !env.gpuDispatcher.hasLiveResidentBodyFast(id.index))
+    if(!rb.isEnabled || rb.type == BodyType::Static || !id.valid() || !env.physicsWorld.isValidBody(id) || !env.gpuDispatcher.hasLiveResidentBodyFast(id.index))
         return false;
     if(!world.hasComponent<TransformComponent>(owner) || !world.hasComponent<TransformComponent>(entity))
         return false;
 
     const TransformComponent root = world.getComponent<TransformComponent>(owner);
     const TransformComponent child = world.getComponent<TransformComponent>(entity);
-    RelativeTransformValues(
-        VectorSingle(root.position), SafeNormalizeQuat(VectorSingle(root.rotation)),
-        VectorSingle(child.position), SafeNormalizeQuat(VectorSingle(child.rotation)),
-        outRelPos, outRelRot
-    );
+    RelativeTransformValues(VectorSingle(root.position), SafeNormalizeQuat(VectorSingle(root.rotation)), VectorSingle(child.position), SafeNormalizeQuat(VectorSingle(child.rotation)), outRelPos, outRelRot);
     outBodyId = id;
     outWorldScale = VectorSingle(child.scale);
     return true;
@@ -204,12 +176,7 @@ b8 TryResolveGpuResidentRigidBodyAncestorOffset(
         const Optional<mut RigidBodyComponent> ancRbOpt = world.borrowComponent<RigidBodyComponent>(parent);
         if(ancRbOpt.has_value()){
             const RigidBodyComponent ancRb = ancRbOpt.value();
-            if(
-                ancRb.type != BodyType::Static
-                && ancRb.isEnabled
-                && ancRb.runtimeBodyId.valid()
-                && env.gpuDispatcher.hasLiveResidentBodyFast(ancRb.runtimeBodyId.index)
-            ){
+            if(ancRb.type != BodyType::Static && ancRb.isEnabled && ancRb.runtimeBodyId.valid() && env.gpuDispatcher.hasLiveResidentBodyFast(ancRb.runtimeBodyId.index)){
                 outAncestorBodyId = ancRb.runtimeBodyId;
                 rbAncestor = parent;
             }
@@ -283,10 +250,7 @@ b8 TryFinalizeRegularBodyExportBinding(
 ){
     if(!bodyId.valid())
         return false;
-    const b8 bodyOwnerMatches = env.bodyHandlesTrusted
-        && bodyId.index < cast<u32>(env.bodyIndexToEntity.size())
-        && env.bodyIndexToEntity[bodyId.index].entity == entity
-        && env.bodyIndexToEntity[bodyId.index].generation == bodyId.generation;
+    const b8 bodyOwnerMatches = env.bodyHandlesTrusted && bodyId.index < cast<u32>(env.bodyIndexToEntity.size()) && env.bodyIndexToEntity[bodyId.index].entity == entity && env.bodyIndexToEntity[bodyId.index].generation == bodyId.generation;
     if(!bodyOwnerMatches && !env.physicsWorld.isValidBody(bodyId))
         return false;
     if(!hasExportComponent && (!env.hasLiveResident || !env.gpuDispatcher.hasLiveResidentBodyFast(bodyId.index)))
@@ -316,7 +280,21 @@ b8 TryExportEcsRagdollBoneBinding(
     const usize idx = cast<usize>(subTargetIndex);
     if(rc.mode == RagdollMode::Articulation && idx < rc.instance.articulation.linkStates.size() && !rc.instance.articulation.isLinkDetached(idx)){
         const ArticulationLinkState lState = rc.instance.articulation.linkStates[idx];
-        return EmitArticulationPoseGpuRenderBinding(entity, hasExportComponent, lState.worldTransform, VectorSingle(lState.spatialVelocity.lin), rc.instance.articulation.isSleeping, destIndex, exportFlags, localScale, env.hasAnyPhysicsParents, world, poseCache, outCustomPoses, outBinding);
+        return EmitArticulationPoseGpuRenderBinding(
+            entity,
+            hasExportComponent,
+            lState.worldTransform,
+            VectorSingle(lState.spatialVelocity.lin),
+            rc.instance.articulation.isSleeping,
+            destIndex,
+            exportFlags,
+            localScale,
+            env.hasAnyPhysicsParents,
+            world,
+            poseCache,
+            outCustomPoses,
+            outBinding
+        );
     }
     if(idx >= rc.instance.boneBodies.size())
         return false;
@@ -348,10 +326,38 @@ b8 TryExportEcsArticulationLinkBinding(
                 return TryFinalizeRegularBodyExportBinding(env, entity, proxyId, destIndex, exportFlags, localScale, hasExportComponent, world, poseCache, outBinding);
         }
         const ArticulationLinkState lState = ac.articulation.linkStates[idx];
-        return EmitArticulationPoseGpuRenderBinding(entity, hasExportComponent, lState.worldTransform, VectorSingle(lState.spatialVelocity.lin), ac.articulation.isSleeping, destIndex, exportFlags, localScale, env.hasAnyPhysicsParents, world, poseCache, outCustomPoses, outBinding);
+        return EmitArticulationPoseGpuRenderBinding(
+            entity,
+            hasExportComponent,
+            lState.worldTransform,
+            VectorSingle(lState.spatialVelocity.lin),
+            ac.articulation.isSleeping,
+            destIndex,
+            exportFlags,
+            localScale,
+            env.hasAnyPhysicsParents,
+            world,
+            poseCache,
+            outCustomPoses,
+            outBinding
+        );
     }
     if(allowBaseFallback && subTargetIndex == 0u && ac.articulation.linkStates.empty())
-        return EmitArticulationPoseGpuRenderBinding(entity, hasExportComponent, ac.articulation.baseTransform, VectorSingle(ac.articulation.baseVelocity.lin), ac.articulation.isSleeping, destIndex, exportFlags, localScale, env.hasAnyPhysicsParents, world, poseCache, outCustomPoses, outBinding);
+        return EmitArticulationPoseGpuRenderBinding(
+            entity,
+            hasExportComponent,
+            ac.articulation.baseTransform,
+            VectorSingle(ac.articulation.baseVelocity.lin),
+            ac.articulation.isSleeping,
+            destIndex,
+            exportFlags,
+            localScale,
+            env.hasAnyPhysicsParents,
+            world,
+            poseCache,
+            outCustomPoses,
+            outBinding
+        );
     return false;
 }
 
@@ -500,8 +506,7 @@ b8 TryBuildEcsGpuRenderTransformBinding(
         VectorSingle relPos(0.0f);
         VectorSingle relRot(0.0f, 0.0f, 0.0f, 1.0f);
         VectorSingle childWorldScale(1.0f, 1.0f, 1.0f, 0.0f);
-        const b8 hasAncestor = env.hasAnyPhysicsParents && EntityUsesLocalHierarchyTransform(world, entity)
-            && TryResolveGpuResidentRigidBodyAncestorOffset(entity, env, world, poseCache, ancestorBodyId, relPos, relRot, childWorldScale);
+        const b8 hasAncestor = env.hasAnyPhysicsParents && EntityUsesLocalHierarchyTransform(world, entity) && TryResolveGpuResidentRigidBodyAncestorOffset(entity, env, world, poseCache, ancestorBodyId, relPos, relRot, childWorldScale);
         if(hasAncestor || TryResolveGpuResidentModelBodyOffset(entity, env, world, ancestorBodyId, relPos, relRot, childWorldScale)){
             outBinding.bodyDestFlags = u32x4(ancestorBodyId.index, destIndex, entity.index(), exportFlags);
             outBinding.scalePad = f32x4(childWorldScale * localScale, 0.0f);
@@ -655,9 +660,7 @@ b8 AllEnabledFracturesGpuCoexistEligible(mut World world, const PhysicsWorld phy
                 eligible = false;
                 return;
             }
-            const b8 anyClusterLive = physRef.isValidBody(fc.cluster.rootBodyId)
-                || !fc.cluster.detachedBodies.empty()
-                || !fc.cluster.anchoredBodies.empty();
+            const b8 anyClusterLive = physRef.isValidBody(fc.cluster.rootBodyId) || !fc.cluster.detachedBodies.empty() || !fc.cluster.anchoredBodies.empty();
             if(!anyClusterLive)
                 eligible = false;
         });
@@ -700,14 +703,7 @@ b8 AllEnabledArticulationsGpuCoexistEligible(mut World world){
         lambda[mut eligible](const EntityID ent, const ArticulationComponent ac) -> void{
             if(!eligible || !ac.enabled)
                 return;
-            if(
-                !ac.initialized
-                || ac.dirty
-                || ac.enableContactCoupling
-                || !ac.rigidBodyConstraints.empty()
-                || (ac.createImportedCollisionProxies && !ac.importedCollisionGeoms.empty())
-                || !ac.proxyEntityNames.empty()
-            )
+            if(!ac.initialized || ac.dirty || ac.enableContactCoupling || !ac.rigidBodyConstraints.empty() || (ac.createImportedCollisionProxies && !ac.importedCollisionGeoms.empty()) || !ac.proxyEntityNames.empty())
                 eligible = false;
         });
     return eligible;

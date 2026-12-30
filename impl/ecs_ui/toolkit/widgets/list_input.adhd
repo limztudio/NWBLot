@@ -31,11 +31,7 @@ class FuncScrollInputSink : IScrollInputSink{
     private const ScrollGestureApplyFn m_applyVertical;
     private const ScrollActionApplyFn m_applyAction;
 
-    public FuncScrollInputSink(
-        const ScrollGestureApplyFn applyHorizontal,
-        const ScrollGestureApplyFn applyVertical,
-        const ScrollActionApplyFn applyAction
-    ){
+    public FuncScrollInputSink(const ScrollGestureApplyFn applyHorizontal, const ScrollGestureApplyFn applyVertical, const ScrollActionApplyFn applyAction){
         this.m_applyHorizontal = applyHorizontal;
         this.m_applyVertical = applyVertical;
         this.m_applyAction = applyAction;
@@ -72,17 +68,7 @@ Expected<ControlAction> NextScrollActionStream(mut Context context, const Widget
     return context.takeControlAction(owner, enabled, token);
 }
 
-b8 ConsumeScrollInputStreams(
-    const WidgetState owner,
-    const WidgetId horizontalThumb,
-    const WidgetId verticalThumb,
-    const ControlToken token,
-    const b8 enabled,
-    const b8 inPopup,
-    const PopupToken popup,
-    mut Context context,
-    mut IScrollInputSink sink
-){
+b8 ConsumeScrollInputStreams(const WidgetState owner, const WidgetId horizontalThumb, const WidgetId verticalThumb, const ControlToken token, const b8 enabled, const b8 inPopup, const PopupToken popup, mut Context context, mut IScrollInputSink sink){
     Expected<PointerGesture> horizontal = NextScrollGestureStream(context, owner, horizontalThumb, enabled, inPopup);
     b8 haveH = horizontal.has_value() && horizontal.value().control == token && (!inPopup || horizontal.value().popup == popup);
     Expected<PointerGesture> vertical = NextScrollGestureStream(context, owner, verticalThumb, enabled, inPopup);
@@ -160,14 +146,7 @@ class ListScrollInputSink : IScrollInputSink{
     private mut ListState m_state;
     private mut IListActionHandler m_handler;
 
-    public ListScrollInputSink(
-        const WidgetId vBeforeId,
-        const WidgetId vAfterId,
-        const WidgetId hBeforeId,
-        const WidgetId hAfterId,
-        mut ListState state,
-        mut IListActionHandler handler
-    ){
+    public ListScrollInputSink(const WidgetId vBeforeId, const WidgetId vAfterId, const WidgetId hBeforeId, const WidgetId hAfterId, mut ListState state, mut IListActionHandler handler){
         this.m_vBeforeId = vBeforeId;
         this.m_vAfterId = vAfterId;
         this.m_hBeforeId = hBeforeId;
@@ -246,15 +225,7 @@ class ListInput{
         this.m_context = context;
     }
 
-    private b8 consumeQueued(
-        const WidgetState rows,
-        const ControlToken token,
-        const b8 enabled,
-        const b8 inPopup,
-        const PopupToken popup,
-        mut ListState state,
-        mut IListActionHandler handler
-    ){
+    private b8 consumeQueued(const WidgetState rows, const ControlToken token, const b8 enabled, const b8 inPopup, const PopupToken popup, mut ListState state, mut IListActionHandler handler){
         const Expected<WidgetId> vThumb = TryMakeWidgetId(rows.id, s_WidgetPartScrollbar);
         const Expected<WidgetId> hThumb = TryMakeWidgetId(rows.id, s_WidgetPartScrollHorizontalThumb);
         const Expected<WidgetId> vBefore = TryMakeWidgetId(rows.id, s_WidgetPartScrollVerticalBefore);

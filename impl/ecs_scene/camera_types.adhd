@@ -84,13 +84,7 @@ f32 ResolveCameraAspectRatio(const f32 cameraAspectRatio, const f32 fallbackAspe
     return resolvedFallback;
 }
 
-b8 CameraProjectionValuesValid(
-    const VectorSingle projectionParams,
-    const f32 aspectRatio,
-    const f32 tanHalfVerticalFov,
-    const f32 nearPlane,
-    const f32 farPlane
-){
+b8 CameraProjectionValuesValid(const VectorSingle projectionParams, const f32 aspectRatio, const f32 tanHalfVerticalFov, const f32 nearPlane, const f32 farPlane){
     const VectorSingle aspectAndTan(aspectRatio, tanHalfVerticalFov, aspectRatio, tanHalfVerticalFov);
     return
         IsFinite(projectionParams)
@@ -105,13 +99,7 @@ b8 CameraProjectionValuesValid(
     ;
 }
 
-Expected<CameraProjection> TryBuildCameraProjection(
-    const f32 verticalFovRadians,
-    const f32 nearPlane,
-    const f32 farPlane,
-    const f32 cameraAspectRatio,
-    const f32 fallbackAspectRatio
-){
+Expected<CameraProjection> TryBuildCameraProjection(const f32 verticalFovRadians, const f32 nearPlane, const f32 farPlane, const f32 cameraAspectRatio, const f32 fallbackAspectRatio){
     const Expected<f32> tanHalfFov = TryComputeCameraTanHalfVerticalFov(verticalFovRadians);
     if(!tanHalfFov.has_value() || !CameraClipRangeValid(nearPlane, farPlane))
         return MakeUnexpected(Failure());
@@ -129,13 +117,7 @@ Expected<CameraProjection> TryBuildCameraProjection(
 }
 
 CameraProjection StoreDefaultCameraProjection(const f32 fallbackAspectRatio){
-    const Expected<CameraProjection> defaultProjection = TryBuildCameraProjection(
-        s_CameraVerticalFovRadians,
-        s_CameraNearPlane,
-        s_CameraFarPlane,
-        s_CameraAutoAspectRatio,
-        fallbackAspectRatio
-    );
+    const Expected<CameraProjection> defaultProjection = TryBuildCameraProjection(s_CameraVerticalFovRadians, s_CameraNearPlane, s_CameraFarPlane, s_CameraAutoAspectRatio, fallbackAspectRatio);
     if(defaultProjection.has_value())
         return defaultProjection.value();
 
@@ -150,22 +132,8 @@ b8 IsValidCameraTransformVectors(const VectorSingle position, const VectorSingle
     return IsFinite(rotationLengthSquared) && Abs(rotationLengthSquared - 1.0f) <= s_CameraRotationUnitLengthSquaredTolerance;
 }
 
-b8 IsValidSceneCameraViewProjection(
-    const EntityID entity,
-    const b8 hasComponents,
-    const CameraProjection projection
-){
-    return
-        entity.valid()
-        && hasComponents
-        && CameraProjectionValuesValid(
-            VectorSingle(projection.projectionParams),
-            projection.aspectRatio,
-            projection.tanHalfVerticalFov,
-            projection.nearPlane,
-            projection.farPlane
-        )
-    ;
+b8 IsValidSceneCameraViewProjection(const EntityID entity, const b8 hasComponents, const CameraProjection projection){
+    return entity.valid() && hasComponents && CameraProjectionValuesValid(VectorSingle(projection.projectionParams), projection.aspectRatio, projection.tanHalfVerticalFov, projection.nearPlane, projection.farPlane);
 }
 
 

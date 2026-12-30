@@ -64,8 +64,7 @@ b8 LambdaCaptureAnalyzer::bindFuncTarget(const TypeRef* const targetType, Expr* 
                         continue;
                     b8 match = true;
                     for(usize pi = 0u; pi < funcType->funcParams.size(); ++pi){
-                        if(cand->params[pi].mode != funcType->funcParams[pi].mode
-                            || !comparator.areEquivalentIgnoringRefMode(cand->params[pi].type, funcType->funcParams[pi].type)){
+                        if(cand->params[pi].mode != funcType->funcParams[pi].mode || !comparator.areEquivalentIgnoringRefMode(cand->params[pi].type, funcType->funcParams[pi].type)){
                             match = false;
                             break;
                         }
@@ -79,14 +78,7 @@ b8 LambdaCaptureAnalyzer::bindFuncTarget(const TypeRef* const targetType, Expr* 
                     fn = matches[0];
                 }
                 else{
-                    ReportAdhdDiagnostic(
-                        m_arena,
-                        errors,
-                        rhs->span,
-                        matches.empty()
-                            ? "no overload of free function matches target 'Func' signature"
-                            : "ambiguous overloaded free function conversion to 'Func'"
-                    );
+                    ReportAdhdDiagnostic(m_arena, errors, rhs->span, matches.empty() ? "no overload of free function matches target 'Func' signature" : "ambiguous overloaded free function conversion to 'Func'");
                     return false;
                 }
             }
@@ -102,13 +94,7 @@ b8 LambdaCaptureAnalyzer::bindFuncTarget(const TypeRef* const targetType, Expr* 
 
     if(rhs->kind == ExprKind::Call){
         const TypeRef* const unwrappedTarget = m_symbols.unwrapTypeAlias(targetType);
-        if(
-            unwrappedTarget
-            && unwrappedTarget != funcType
-            && rhs->lhs
-            && rhs->lhs->kind == ExprKind::Identifier
-            && IsOptionalOrExpectedGenericType(m_symbols.resolveBaseTypeName(rhs->lhs->text))
-        ){
+        if(unwrappedTarget && unwrappedTarget != funcType && rhs->lhs && rhs->lhs->kind == ExprKind::Identifier && IsOptionalOrExpectedGenericType(m_symbols.resolveBaseTypeName(rhs->lhs->text))){
             b8 ok = true;
             for(Expr* const arg : rhs->arguments){
                 if(arg && !bindFuncTarget(targetType, arg, errors))

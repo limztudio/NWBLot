@@ -28,15 +28,7 @@ class UploadStagingLease final : public RefCounter<GraphicsResource>{
 
 
 public:
-    UploadStagingLease(
-        CpuTaskScheduler& pool,
-        Alloc::GlobalArena& arena,
-        BufferHandle chunkBuffer,
-        GraphUploadStagingPool* owner,
-        u64 chunkSizeBytes,
-        usize physicalQueueCount,
-        u16 generation
-    )
+    UploadStagingLease(CpuTaskScheduler& pool, Alloc::GlobalArena& arena, BufferHandle chunkBuffer, GraphUploadStagingPool* owner, u64 chunkSizeBytes, usize physicalQueueCount, u16 generation)
         : RefCounter<GraphicsResource>(pool)
         , m_objectArena(arena)
         , m_buffer(Move(chunkBuffer))

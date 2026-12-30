@@ -49,17 +49,7 @@ b8 AreAllAvboitClearResourcesValid(
     const b8 extinctionOverflowValid,
     const b8 transmittanceDirtyStartValid
 ){
-    return accumColorValid
-        && accumExtinctionValid
-        && foregroundColorValid
-        && foregroundExtinctionValid
-        && transmittanceValid
-        && coverageValid
-        && depthWarpValid
-        && controlValid
-        && extinctionValid
-        && extinctionOverflowValid
-        && transmittanceDirtyStartValid;
+    return accumColorValid && accumExtinctionValid && foregroundColorValid && foregroundExtinctionValid && transmittanceValid && coverageValid && depthWarpValid && controlValid && extinctionValid && extinctionOverflowValid && transmittanceDirtyStartValid;
 }
 
 
@@ -155,13 +145,7 @@ Expected<FrameGraphAvboitStageResult> FrameGraphAvboitStage::declare(const Frame
     TransparentCsgIntervalBuilder transparentCsgIntervalBuilder(this.m_graph, this.m_materialSystem, this.m_csgSystem, this.m_avboitSystem);
     TransparentCsgIntervalProducerInputs transparentCsgInputs(inputs.targets, inputs.csgFrameState, inputs.frameBindings, inputs.csgResources, inputs.meshViewState, inputs.resources, inputs.prefixTask, inputs.hasTransparentRenderers);
     transparentCsgInputs.instanceTransformPatchContributor = inputs.instanceTransformPatchContributor;
-    const auto transparentCsgIntervalResult = transparentCsgIntervalBuilder.declare(
-        transparentCsgInputs,
-        avboitPrePayload,
-        avboitCsgIntervalCombinePayload,
-        timing.transparentCsgIntervalClearTimingState,
-        uploadedStreams
-    );
+    const auto transparentCsgIntervalResult = transparentCsgIntervalBuilder.declare(transparentCsgInputs, avboitPrePayload, avboitCsgIntervalCombinePayload, timing.transparentCsgIntervalClearTimingState, uploadedStreams);
     if(!transparentCsgIntervalResult.has_value()){
         this.m_avboitSystem.taskGraphStage().reset();
         warning("RendererSystem: could not declare transparent CSG interval producer");
@@ -313,9 +297,7 @@ Expected<FrameGraphAvboitStageResult> FrameGraphAvboitStage::declare(const Frame
     const b8 refractionHasPartialRenderArea = !refFullClearRequired && IsNonEmptyRect(refractionRenderArea) && !RectIsFullScreen(refractionRenderArea, targetW, targetH);
     const b8 refractionSkipEmpty = !refFullClearRequired && !IsNonEmptyRect(refractionRenderArea);
 
-    const b8 accumFullClearRequired = !canCull
-        || this.m_avboitSystem.avboitAccumNeedsFullClear()
-        || (!avboitForegroundEmpty && this.m_avboitSystem.avboitForegroundNeedsFullClear());
+    const b8 accumFullClearRequired = !canCull || this.m_avboitSystem.avboitAccumNeedsFullClear() || (!avboitForegroundEmpty && this.m_avboitSystem.avboitForegroundNeedsFullClear());
     Rect avboitAccumRenderArea = fullScreenRect;
     if(!accumFullClearRequired)
         avboitAccumRenderArea = AlignRectToTile64(UnionNonEmptyRects(curAvboitRect, this.m_avboitSystem.prevAvboitAccumRenderRect()), targetW, targetH);
@@ -377,12 +359,7 @@ Expected<FrameGraphAvboitStageResult> FrameGraphAvboitStage::declare(const Frame
     const GpuTaskId refractionCaptureTask = refractionCaptureTaskResult.value();
     this.m_avboitSystem.taskGraphStage().m_emptyChainSkipped = false;
     this.m_avboitSystem.taskGraphStage().m_refractionCaptureTask = GpuTaskId();
-    const b8 skipEmptyAvboitChain = inputs.hasTransparentRenderers
-        && !inputs.clearTargets
-        && avboitAccumEmpty
-        && avboitSkipEmpty
-        && avboitForegroundEmpty
-        && !this.m_avboitSystem.extinctionBuffersNeedClear();
+    const b8 skipEmptyAvboitChain = inputs.hasTransparentRenderers && !inputs.clearTargets && avboitAccumEmpty && avboitSkipEmpty && avboitForegroundEmpty && !this.m_avboitSystem.extinctionBuffersNeedClear();
     if(skipEmptyAvboitChain){
         this.m_avboitSystem.taskGraphStage().markEmptyChainSkipped(refractionCaptureTask);
         FrameGraphAvboitStageResult skippedResult;
@@ -423,12 +400,7 @@ Expected<FrameGraphAvboitStageResult> FrameGraphAvboitStage::declare(const Frame
     );
     clearInputs.clearAccumulationTargets = !inputs.hasTransparentRenderers;
     clearInputs.clearExtinctionBuffers = this.m_avboitSystem.extinctionBuffersNeedClear();
-    const auto avboitClearChainResult = DeclareAvboitClearChain(
-        clearInputs,
-        this.m_graph,
-        this.m_avboitSystem.taskGraphStage(),
-        timing.clearTimingState
-    );
+    const auto avboitClearChainResult = DeclareAvboitClearChain(clearInputs, this.m_graph, this.m_avboitSystem.taskGraphStage(), timing.clearTimingState);
     if(!avboitClearChainResult.has_value()){
         this.m_avboitSystem.taskGraphStage().reset();
         warning("RendererSystem: could not declare graph-owned AVBOIT clear chain");

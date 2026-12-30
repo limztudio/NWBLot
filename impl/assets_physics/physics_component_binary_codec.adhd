@@ -124,10 +124,7 @@ class PhysicsComponentBinaryCodec{
             return false;
         if(c.linearDamping < 0.0f || c.angularDamping < 0.0f || c.sleepThreshold < 0.0f)
             return false;
-        if(!IsFinite(VectorSingle(c.customMass))
-            || !IsFinite(VectorSingle(c.customCenterOfMass))
-            || !IsFinite(VectorSingle(c.customInertiaDiag))
-            || !IsFinite(VectorSingle(c.customInertiaOffDiag)))
+        if(!IsFinite(VectorSingle(c.customMass)) || !IsFinite(VectorSingle(c.customCenterOfMass)) || !IsFinite(VectorSingle(c.customInertiaDiag)) || !IsFinite(VectorSingle(c.customInertiaOffDiag)))
             return false;
         return !c.useCustomMass || IsValidCustomMass(c.customMass, VectorSingle(c.customInertiaDiag), VectorSingle(c.customInertiaOffDiag));
     }
@@ -279,15 +276,7 @@ class PhysicsComponentBinaryCodec{
     private b8 validCompoundSubShapeDataWithDepth(const CompoundSubShapeEntry sub, const u32 depth)const{
         if(depth >= 7u)
             return false;
-        if(!this.validCompoundSubShapeHeaderFields(
-            sub,
-            sub.hullPoints.size(),
-            sub.meshVertices.size(),
-            sub.meshIndices.size(),
-            sub.heightfieldHeights.size(),
-            sub.heightfieldCellHoles.size(),
-            sub.compoundSubShapes.size()
-        ))
+        if(!this.validCompoundSubShapeHeaderFields(sub, sub.hullPoints.size(), sub.meshVertices.size(), sub.meshIndices.size(), sub.heightfieldHeights.size(), sub.heightfieldCellHoles.size(), sub.compoundSubShapes.size()))
             return false;
         return this.validCompoundSubShapeArrayFields(sub, depth, true);
     }
@@ -330,11 +319,7 @@ class PhysicsComponentBinaryCodec{
             || sub.compoundSubShapes.size() > cast<usize>(u32.max)
         )
             return false;
-        static_assert(
-            size_of<CompoundSubShapeEntryBinary>() == 864u
-            && offset_of<CompoundSubShapeEntryBinary>(reserved2) == 848u
-            && offset_of<CompoundSubShapeEntryBinary>(reserved3) == 856u
-        );
+        static_assert(size_of<CompoundSubShapeEntryBinary>() == 864u && offset_of<CompoundSubShapeEntryBinary>(reserved2) == 848u && offset_of<CompoundSubShapeEntryBinary>(reserved3) == 856u);
         const PhysicsAssetBinaryCodec assetCodec = PhysicsAssetBinaryCodec();
         CompoundSubShapeEntryBinary bin;
         bin.localPosition = sub.localPosition;
@@ -372,10 +357,14 @@ class PhysicsComponentBinaryCodec{
         bin.shapeType = cast<u8>(sub.shapeType);
         bin.scaledChildType = cast<u8>(sub.scaledChildType);
         u8 flags = 0u;
-        if(sub.isBox) flags |= s_CompoundSubFlagIsBox;
-        if(sub.overrideMaterial) flags |= s_CompoundSubFlagOverrideMaterial;
-        if(sub.cullBackfaces) flags |= s_CompoundSubFlagCullBackfaces;
-        if(sub.heightfieldFlipDiagonal) flags |= s_CompoundSubFlagHeightfieldFlipDiagonal;
+        if(sub.isBox)
+            flags |= s_CompoundSubFlagIsBox;
+        if(sub.overrideMaterial)
+            flags |= s_CompoundSubFlagOverrideMaterial;
+        if(sub.cullBackfaces)
+            flags |= s_CompoundSubFlagCullBackfaces;
+        if(sub.heightfieldFlipDiagonal)
+            flags |= s_CompoundSubFlagHeightfieldFlipDiagonal;
         bin.flags = flags;
         AppendPOD(outPayload, bin);
 
@@ -402,13 +391,7 @@ class PhysicsComponentBinaryCodec{
         if(!res.has_value())
             return false;
         const CompoundSubShapeEntryBinary bin = res.value();
-        if(
-            bin.reserved0 != 0u
-            || bin.reserved1 != 0u
-            || bin.reserved2 != 0u
-            || bin.reserved3 != 0u
-            || (bin.flags & 0xf0u) != 0u
-        )
+        if(bin.reserved0 != 0u || bin.reserved1 != 0u || bin.reserved2 != 0u || bin.reserved3 != 0u || (bin.flags & 0xf0u) != 0u)
             return false;
         const PhysicsAssetBinaryCodec assetCodec = PhysicsAssetBinaryCodec();
         const Expected<SurfaceMaterial> matRes = assetCodec.unpackSurfaceMaterialFields(bin.material);
@@ -819,41 +802,9 @@ class PhysicsComponentBinaryCodec{
             return false;
         if(!IsFinite(VectorSingle(s.sixDofSwingLimitY, s.sixDofSwingLimitZ, 0.0f, 0.0f)))
             return false;
-        if(!(s.lowerLimit <= s.upperLimit
-            && s.length >= 0.0f
-            && s.minLength >= 0.0f
-            && s.maxLength >= s.minLength
-            && s.maxMotorForce >= 0.0f
-            && s.hertz >= 0.0f
-            && s.dampingRatio >= 0.0f
-            && s.correctionFactor >= 0.0f
-            && s.correctionFactor <= 1.0f
-            && s.maxTorque >= 0.0f
-            && s.swingLimit >= 0.0f
-            && s.swingLimitY >= 0.0f
-            && s.suspensionHertz >= 0.0f
-            && s.suspensionDampingRatio >= 0.0f
-            && s.suspensionRestLength >= 0.0f
-            && s.breakForce >= 0.0f
-            && s.breakTorque >= 0.0f
-            && s.projectionLinearTolerance >= 0.0f
-            && s.projectionAngularTolerance >= 0.0f
-            && s.invMassScaleA >= 0.0f
-            && s.invMassScaleB >= 0.0f
-            && s.invInertiaScaleA >= 0.0f
-            && s.invInertiaScaleB >= 0.0f
-            && s.limitRestitution >= 0.0f
-            && s.limitRestitution <= 1.0f
-            && s.limitHertz >= 0.0f
-            && s.limitDampingRatio >= 0.0f
-            && s.lengthA >= 0.0f
-            && s.lengthB >= 0.0f
-            && s.slerpHertz >= 0.0f
-            && s.slerpDampingRatio >= 0.0f
-            && s.slerpMaxTorque >= 0.0f
-            && s.sixDofSwingLimitY >= 0.0f
-            && s.sixDofSwingLimitZ >= 0.0f
-        ))
+        if(
+            !(s.lowerLimit <= s.upperLimit && s.length >= 0.0f && s.minLength >= 0.0f && s.maxLength >= s.minLength && s.maxMotorForce >= 0.0f && s.hertz >= 0.0f && s.dampingRatio >= 0.0f && s.correctionFactor >= 0.0f && s.correctionFactor <= 1.0f && s.maxTorque >= 0.0f && s.swingLimit >= 0.0f && s.swingLimitY >= 0.0f && s.suspensionHertz >= 0.0f && s.suspensionDampingRatio >= 0.0f && s.suspensionRestLength >= 0.0f && s.breakForce >= 0.0f && s.breakTorque >= 0.0f && s.projectionLinearTolerance >= 0.0f && s.projectionAngularTolerance >= 0.0f && s.invMassScaleA >= 0.0f && s.invMassScaleB >= 0.0f && s.invInertiaScaleA >= 0.0f && s.invInertiaScaleB >= 0.0f && s.limitRestitution >= 0.0f && s.limitRestitution <= 1.0f && s.limitHertz >= 0.0f && s.limitDampingRatio >= 0.0f && s.lengthA >= 0.0f && s.lengthB >= 0.0f && s.slerpHertz >= 0.0f && s.slerpDampingRatio >= 0.0f && s.slerpMaxTorque >= 0.0f && s.sixDofSwingLimitY >= 0.0f && s.sixDofSwingLimitZ >= 0.0f)
+        )
             return false;
         if((s.type == JointType::Gear || s.type == JointType::RackAndPinion) && Abs(VectorSingle(s.ratio)).x <= 1.0e-7f)
             return false;
@@ -867,22 +818,8 @@ class PhysicsComponentBinaryCodec{
         }
         if(s.type == JointType::Path && j.pathPoints.size() < 2u)
             return false;
-        const b8 needsAxisA =
-            (s.type == JointType::Spherical)
-            || (s.type == JointType::Revolute)
-            || (s.type == JointType::Prismatic)
-            || (s.type == JointType::Wheel)
-            || (s.type == JointType::Gear)
-            || (s.type == JointType::RackAndPinion)
-        ;
-        const b8 needsAxisB =
-            (s.type == JointType::Spherical)
-            || (s.type == JointType::Revolute)
-            || (s.type == JointType::Wheel)
-            || (s.type == JointType::Gear)
-            || (s.type == JointType::RackAndPinion)
-            || (s.type == JointType::Path && s.pathLockRotation)
-        ;
+        const b8 needsAxisA = (s.type == JointType::Spherical) || (s.type == JointType::Revolute) || (s.type == JointType::Prismatic) || (s.type == JointType::Wheel) || (s.type == JointType::Gear) || (s.type == JointType::RackAndPinion);
+        const b8 needsAxisB = (s.type == JointType::Spherical) || (s.type == JointType::Revolute) || (s.type == JointType::Wheel) || (s.type == JointType::Gear) || (s.type == JointType::RackAndPinion) || (s.type == JointType::Path && s.pathLockRotation);
         if(needsAxisA && !ValidPhysicsVec3NonZero(VectorSingle(localAxisA, 0.0f)))
             return false;
         if(needsAxisB && !ValidPhysicsVec3NonZero(VectorSingle(localAxisB, 0.0f)))
@@ -911,7 +848,17 @@ class PhysicsComponentBinaryCodec{
             return false;
         if(!IsFinite(VectorSingle(w.splashImpulseThreshold)) || w.splashImpulseThreshold < 0.0f)
             return false;
-        return w.restitutionThreshold >= 0.0f && w.hitEventThreshold >= 0.0f && w.fixedDeltaTime > 0.0f && w.subStepCount >= 1u && w.maxSubStepsPerFrame >= 1u && w.contactHertz > 0.0f && w.contactDampingRatio >= 0.0f && w.maxLinearVelocity > 0.0f && w.timeToSleep > 0.0f;
+        return
+            w.restitutionThreshold >= 0.0f
+            && w.hitEventThreshold >= 0.0f
+            && w.fixedDeltaTime > 0.0f
+            && w.subStepCount >= 1u
+            && w.maxSubStepsPerFrame >= 1u
+            && w.contactHertz > 0.0f
+            && w.contactDampingRatio >= 0.0f
+            && w.maxLinearVelocity > 0.0f
+            && w.timeToSleep > 0.0f
+        ;
     }
 
     public b8 validateRigidBody(const RigidBodyComponent c, const Name virtualPath)const{
@@ -931,15 +878,24 @@ class PhysicsComponentBinaryCodec{
         bin.minVelocityIterations = c.minVelocityIterations;
         bin.minPositionIterations = c.minPositionIterations;
         u16 flags = 0u;
-        if(c.enableSleep) flags |= s_RigidBodyFlagEnableSleep;
-        if(c.isAwake) flags |= s_RigidBodyFlagIsAwake;
-        if(c.isBullet) flags |= s_RigidBodyFlagIsBullet;
-        if(c.isEnabled) flags |= s_RigidBodyFlagIsEnabled;
-        if(c.allowFastRotation) flags |= s_RigidBodyFlagAllowFastRotation;
-        if(c.enableGyroscopicTorque) flags |= s_RigidBodyFlagEnableGyroscopic;
-        if(c.driveKinematicFromTransform) flags |= s_RigidBodyFlagDriveKinematic;
-        if(c.useCustomMass) flags |= s_RigidBodyFlagUseCustomMass;
-        if(c.hasCustomMaxAngularVelocity) flags |= s_RigidBodyFlagHasCustomMaxAngVel;
+        if(c.enableSleep)
+            flags |= s_RigidBodyFlagEnableSleep;
+        if(c.isAwake)
+            flags |= s_RigidBodyFlagIsAwake;
+        if(c.isBullet)
+            flags |= s_RigidBodyFlagIsBullet;
+        if(c.isEnabled)
+            flags |= s_RigidBodyFlagIsEnabled;
+        if(c.allowFastRotation)
+            flags |= s_RigidBodyFlagAllowFastRotation;
+        if(c.enableGyroscopicTorque)
+            flags |= s_RigidBodyFlagEnableGyroscopic;
+        if(c.driveKinematicFromTransform)
+            flags |= s_RigidBodyFlagDriveKinematic;
+        if(c.useCustomMass)
+            flags |= s_RigidBodyFlagUseCustomMass;
+        if(c.hasCustomMaxAngularVelocity)
+            flags |= s_RigidBodyFlagHasCustomMaxAngVel;
         bin.flags = flags;
         bin.motionLocks = cast<u32>(c.motionLocks);
         bin.linearVelocity = c.linearVelocity;
@@ -1107,30 +1063,54 @@ class PhysicsComponentBinaryCodec{
         hdr.vhacdMergeVolumeTolerance = e.vhacdMergeVolumeTolerance;
         hdr.heightfieldCellHoleByteCount = cast<u32>(e.heightfieldCellHoles.size());
         u32 flags = 0u;
-        if(e.isBox) flags |= s_ColliderFlagIsBox;
-        if(e.isSensor) flags |= s_ColliderFlagIsSensor;
-        if(e.enableContactEvents) flags |= s_ColliderFlagContactEvents;
-        if(e.enableHitEvents) flags |= s_ColliderFlagHitEvents;
-        if(e.enableSensorEvents) flags |= s_ColliderFlagSensorEvents;
-        if(e.enablePreSolveEvents) flags |= s_ColliderFlagPreSolveEvents;
-        if(e.enablePostSolveEvents) flags |= s_ColliderFlagPostSolveEvents;
-        if(e.invokeContactCreation) flags |= s_ColliderFlagInvokeCreation;
-        if(e.cullBackfaces) flags |= s_ColliderFlagCullBackfaces;
-        if(e.autoConvexDecompose) flags |= s_ColliderFlagAutoConvexDecompose;
-        if(e.chainClosed) flags |= s_ColliderFlagChainClosed;
-        if(e.chainHasGhostStart) flags |= s_ColliderFlagChainHasGhostStart;
-        if(e.chainHasGhostEnd) flags |= s_ColliderFlagChainHasGhostEnd;
-        if(e.heightfieldFlipDiagonal) flags |= s_ColliderFlagHeightfieldFlipDiagonal;
-        if(e.vhacdEnableArbitraryPlanes) flags |= s_ColliderFlagVhacdEnableArbitraryPlanes;
-        if(e.vhacdEnableHullMerging) flags |= s_ColliderFlagVhacdEnableHullMerging;
-        if(e.syncCsgCuts) flags |= s_ColliderFlagSyncCsgCuts;
-        if(e.useMeshComponentFallback) flags |= s_ColliderFlagUseMeshComponentFallback;
-        if(e.sdfIsClosed) flags |= s_ColliderFlagSdfIsClosed;
-        if(e.sdfBuildFromMesh) flags |= s_ColliderFlagSdfBuildFromMesh;
-        if(e.syncSkinnedMesh) flags |= s_ColliderFlagSyncSkinnedMesh;
-        if(e.updateBodyMass) flags |= s_ColliderFlagUpdateBodyMass;
-        if(e.hasSurfaceVelocity) flags |= s_ColliderFlagHasSurfaceVelocity;
-        if(e.hasAnisotropicFriction) flags |= s_ColliderFlagHasAnisotropicFriction;
+        if(e.isBox)
+            flags |= s_ColliderFlagIsBox;
+        if(e.isSensor)
+            flags |= s_ColliderFlagIsSensor;
+        if(e.enableContactEvents)
+            flags |= s_ColliderFlagContactEvents;
+        if(e.enableHitEvents)
+            flags |= s_ColliderFlagHitEvents;
+        if(e.enableSensorEvents)
+            flags |= s_ColliderFlagSensorEvents;
+        if(e.enablePreSolveEvents)
+            flags |= s_ColliderFlagPreSolveEvents;
+        if(e.enablePostSolveEvents)
+            flags |= s_ColliderFlagPostSolveEvents;
+        if(e.invokeContactCreation)
+            flags |= s_ColliderFlagInvokeCreation;
+        if(e.cullBackfaces)
+            flags |= s_ColliderFlagCullBackfaces;
+        if(e.autoConvexDecompose)
+            flags |= s_ColliderFlagAutoConvexDecompose;
+        if(e.chainClosed)
+            flags |= s_ColliderFlagChainClosed;
+        if(e.chainHasGhostStart)
+            flags |= s_ColliderFlagChainHasGhostStart;
+        if(e.chainHasGhostEnd)
+            flags |= s_ColliderFlagChainHasGhostEnd;
+        if(e.heightfieldFlipDiagonal)
+            flags |= s_ColliderFlagHeightfieldFlipDiagonal;
+        if(e.vhacdEnableArbitraryPlanes)
+            flags |= s_ColliderFlagVhacdEnableArbitraryPlanes;
+        if(e.vhacdEnableHullMerging)
+            flags |= s_ColliderFlagVhacdEnableHullMerging;
+        if(e.syncCsgCuts)
+            flags |= s_ColliderFlagSyncCsgCuts;
+        if(e.useMeshComponentFallback)
+            flags |= s_ColliderFlagUseMeshComponentFallback;
+        if(e.sdfIsClosed)
+            flags |= s_ColliderFlagSdfIsClosed;
+        if(e.sdfBuildFromMesh)
+            flags |= s_ColliderFlagSdfBuildFromMesh;
+        if(e.syncSkinnedMesh)
+            flags |= s_ColliderFlagSyncSkinnedMesh;
+        if(e.updateBodyMass)
+            flags |= s_ColliderFlagUpdateBodyMass;
+        if(e.hasSurfaceVelocity)
+            flags |= s_ColliderFlagHasSurfaceVelocity;
+        if(e.hasAnisotropicFriction)
+            flags |= s_ColliderFlagHasAnisotropicFriction;
         hdr.flags = flags;
         hdr.shapeType = cast<u8>(e.shapeType);
         hdr.scaledChildType = cast<u8>(e.scaledChildType);
@@ -1156,11 +1136,7 @@ class PhysicsComponentBinaryCodec{
             return false;
         assetCodec.appendSurfaceMaterialList(e.chainMaterials, outPayload);
         AppendAssetRefList<PhysicsMaterialAsset>(e.chainMaterialAssets, outPayload);
-        if(
-            !AppendBinaryVectorPayload(outPayload, e.chainSegmentMaterialIndices).has_value()
-            || !AppendBinaryVectorPayload(outPayload, e.heightfieldCellHoles).has_value()
-            || !AppendBinaryVectorPayload(outPayload, e.sdfDistances).has_value()
-        )
+        if(!AppendBinaryVectorPayload(outPayload, e.chainSegmentMaterialIndices).has_value() || !AppendBinaryVectorPayload(outPayload, e.heightfieldCellHoles).has_value() || !AppendBinaryVectorPayload(outPayload, e.sdfDistances).has_value())
             return false;
         for(usize si = 0u; si < e.compoundSubShapes.size(); ++si){
             if(!this.appendCompoundSubShapeWithDepth(e.compoundSubShapes[si], 0u, outPayload))
@@ -1300,12 +1276,7 @@ class PhysicsComponentBinaryCodec{
         ))
             return false;
 
-        static_assert(
-            size_of<f32x4>() == 16u
-            && size_of<u32>() == 4u
-            && size_of<f32>() == size_of<u32>()
-            && size_of<u16>() == 2u
-        );
+        static_assert(size_of<f32x4>() == 16u && size_of<u32>() == 4u && size_of<f32>() == size_of<u32>() && size_of<u16>() == 2u);
         if(
             !ReadBinaryVectorPayload(payload, hdr.hullPointCount, inOutCursor, outEntry.hullPoints).has_value()
             || !ReadBinaryVectorPayload(payload, hdr.meshVertexCount, inOutCursor, outEntry.meshVertices).has_value()
@@ -1320,10 +1291,7 @@ class PhysicsComponentBinaryCodec{
         if(!ReadAssetRefList<PhysicsMaterialAsset>(payload, hdr.heightfieldMaterialAssetCount, inOutCursor, outEntry.heightfieldMaterialAssets))
             return false;
 
-        if(
-            !ReadBinaryVectorPayload(payload, hdr.heightfieldCellMaterialCount, inOutCursor, outEntry.heightfieldCellMaterialIndices).has_value()
-            || !ReadBinaryVectorPayload(payload, hdr.chainPointCount, inOutCursor, outEntry.chainPoints).has_value()
-        )
+        if(!ReadBinaryVectorPayload(payload, hdr.heightfieldCellMaterialCount, inOutCursor, outEntry.heightfieldCellMaterialIndices).has_value() || !ReadBinaryVectorPayload(payload, hdr.chainPointCount, inOutCursor, outEntry.chainPoints).has_value())
             return false;
 
         if(!assetCodec.readSurfaceMaterialList(payload, hdr.chainMaterialCount, inOutCursor, outEntry.chainMaterials))
@@ -1367,8 +1335,7 @@ class PhysicsComponentBinaryCodec{
         ColliderComponentPayloadHeaderBinary rootHdr;
         rootHdr.extraShapeCount = cast<u32>(c.extraShapes.size());
         rootHdr.entityTagHash = c.entityTag.hash();
-        usize totalBytes = size_of<ColliderComponentPayloadHeaderBinary>()
-            + this.colliderEntrySerializedBytes(c.primaryShape);
+        usize totalBytes = size_of<ColliderComponentPayloadHeaderBinary>() + this.colliderEntrySerializedBytes(c.primaryShape);
         for(usize i = 0u; i < c.extraShapes.size(); ++i){
             const usize entryBytes = this.colliderEntrySerializedBytes(c.extraShapes[i]);
             if(entryBytes > usize.max - totalBytes)
@@ -1458,17 +1425,28 @@ class PhysicsComponentBinaryCodec{
         bin.jointType = cast<u8>(s.type);
         bin.sixDofSwingLimitMode = cast<u8>(s.sixDofSwingLimitMode);
         u16 flags = 0u;
-        if(s.useReferenceRotation) flags |= s_JointFlagUseRefRotation;
-        if(s.enableLimit) flags |= s_JointFlagEnableLimit;
-        if(s.enableMotor) flags |= s_JointFlagEnableMotor;
-        if(s.enableSpring) flags |= s_JointFlagEnableSpring;
-        if(s.collideConnected) flags |= s_JointFlagCollideConnected;
-        if(s.enabled) flags |= s_JointFlagEnabled;
-        if(s.enableProjection) flags |= s_JointFlagEnableProjection;
-        if(s.pathClosed) flags |= s_JointFlagPathClosed;
-        if(s.pathLockRotation) flags |= s_JointFlagPathLockRotation;
-        if(s.enableTwistLimit) flags |= s_JointFlagEnableTwistLimit;
-        if(s.enableSlerpDrive) flags |= s_JointFlagEnableSlerpDrive;
+        if(s.useReferenceRotation)
+            flags |= s_JointFlagUseRefRotation;
+        if(s.enableLimit)
+            flags |= s_JointFlagEnableLimit;
+        if(s.enableMotor)
+            flags |= s_JointFlagEnableMotor;
+        if(s.enableSpring)
+            flags |= s_JointFlagEnableSpring;
+        if(s.collideConnected)
+            flags |= s_JointFlagCollideConnected;
+        if(s.enabled)
+            flags |= s_JointFlagEnabled;
+        if(s.enableProjection)
+            flags |= s_JointFlagEnableProjection;
+        if(s.pathClosed)
+            flags |= s_JointFlagPathClosed;
+        if(s.pathLockRotation)
+            flags |= s_JointFlagPathLockRotation;
+        if(s.enableTwistLimit)
+            flags |= s_JointFlagEnableTwistLimit;
+        if(s.enableSlerpDrive)
+            flags |= s_JointFlagEnableSlerpDrive;
         bin.flags = flags;
         bin.localAnchorA = s.localAnchorA;
         bin.localAnchorB = s.localAnchorB;
@@ -1529,12 +1507,7 @@ class PhysicsComponentBinaryCodec{
         return AppendBinaryVectorPayload(outBinary, Span<f32x4>(j.pathPoints.data(), j.pathPoints.size())).has_value();
     }
 
-    private b8 deserializeJointEntryBody(
-        const Span<u8> payload,
-        const JointComponentPayloadBinary bin,
-        mut usize inOutCursor,
-        mut JointEntry outEntry
-    )const{
+    private b8 deserializeJointEntryBody(const Span<u8> payload, const JointComponentPayloadBinary bin, mut usize inOutCursor, mut JointEntry outEntry)const{
         if(
             bin.reserved0 != 0u
             || bin.reserved1 != 0u
@@ -1625,12 +1598,7 @@ class PhysicsComponentBinaryCodec{
         return this.validJointEntry(outEntry);
     }
 
-    private b8 deserializePrimaryJointEntry(
-        const Span<u8> payload,
-        mut usize inOutCursor,
-        mut JointEntry outEntry,
-        mut u32 outExtraJointCount
-    )const{
+    private b8 deserializePrimaryJointEntry(const Span<u8> payload, mut usize inOutCursor, mut JointEntry outEntry, mut u32 outExtraJointCount)const{
         outEntry = JointEntry();
         outExtraJointCount = 0u;
         const Expected<JointComponentPayloadBinary> res = ReadPOD<JointComponentPayloadBinary>(payload, inOutCursor);
@@ -1641,11 +1609,7 @@ class PhysicsComponentBinaryCodec{
         return this.deserializeJointEntryBody(payload, bin, inOutCursor, outEntry);
     }
 
-    private b8 deserializeExtraJointEntry(
-        const Span<u8> payload,
-        mut usize inOutCursor,
-        mut JointEntry outEntry
-    )const{
+    private b8 deserializeExtraJointEntry(const Span<u8> payload, mut usize inOutCursor, mut JointEntry outEntry)const{
         outEntry = JointEntry();
         const Expected<JointComponentPayloadBinary> res = ReadPOD<JointComponentPayloadBinary>(payload, inOutCursor);
         if(!res.has_value())
@@ -1754,28 +1718,50 @@ class PhysicsComponentBinaryCodec{
         bin.contactCompliance = w.contactCompliance;
         bin.broadPhaseLayerMasks = w.broadPhaseLayerMasks;
         u32 flags = 0u;
-        if(w.enableSleep) flags |= s_WorldCfgFlagEnableSleep;
-        if(w.enableContinuous) flags |= s_WorldCfgFlagEnableContinuous;
-        if(w.enableContactSoftening) flags |= s_WorldCfgFlagContactSoftening;
-        if(w.enableWarmStarting) flags |= s_WorldCfgFlagWarmStarting;
-        if(w.paused) flags |= s_WorldCfgFlagPaused;
-        if(w.enableGpuCollision) flags |= s_WorldCfgFlagEnableGpuCollision;
-        if(w.forceGpuCollision) flags |= s_WorldCfgFlagForceGpuCollision;
-        if(w.gpuResidentMode) flags |= s_WorldCfgFlagGpuResidentMode;
-        if(w.useGpuLbvhBroadphase) flags |= s_WorldCfgFlagUseGpuLbvhBroadphase;
-        if(w.interpolateTransforms) flags |= s_WorldCfgFlagInterpolateTransforms;
-        if(w.publishEventsToMessageBus) flags |= s_WorldCfgFlagPublishEventsToMessageBus;
-        if(w.publishContinuousEventsToMessageBus) flags |= s_WorldCfgFlagPublishContinuousEventsToMessageBus;
-        if(w.enableBlockSolver) flags |= s_WorldCfgFlagEnableBlockSolver;
-        if(w.enableShockPropagation) flags |= s_WorldCfgFlagEnableShockPropagation;
-        if(w.deterministicMode) flags |= s_WorldCfgFlagDeterministicMode;
-        if(w.enableGlobalCcd) flags |= s_WorldCfgFlagEnableGlobalCcd;
-        if(w.enablePerPointFriction) flags |= s_WorldCfgFlagEnablePerPointFriction;
-        if(w.enableDoublePrecisionPositions) flags |= s_WorldCfgFlagEnableDoublePrecisionPositions;
-        if(w.enableSplitImpulse) flags |= s_WorldCfgFlagEnableSplitImpulse;
-        if(w.enableXpbdContacts) flags |= s_WorldCfgFlagEnableXpbdContacts;
-        if(w.enableStaticStaticSensorEvents) flags |= s_WorldCfgFlagEnableStaticStaticSensorEvents;
-        if(w.enableKinematicStaticContacts) flags |= s_WorldCfgFlagEnableKinematicStaticContacts;
+        if(w.enableSleep)
+            flags |= s_WorldCfgFlagEnableSleep;
+        if(w.enableContinuous)
+            flags |= s_WorldCfgFlagEnableContinuous;
+        if(w.enableContactSoftening)
+            flags |= s_WorldCfgFlagContactSoftening;
+        if(w.enableWarmStarting)
+            flags |= s_WorldCfgFlagWarmStarting;
+        if(w.paused)
+            flags |= s_WorldCfgFlagPaused;
+        if(w.enableGpuCollision)
+            flags |= s_WorldCfgFlagEnableGpuCollision;
+        if(w.forceGpuCollision)
+            flags |= s_WorldCfgFlagForceGpuCollision;
+        if(w.gpuResidentMode)
+            flags |= s_WorldCfgFlagGpuResidentMode;
+        if(w.useGpuLbvhBroadphase)
+            flags |= s_WorldCfgFlagUseGpuLbvhBroadphase;
+        if(w.interpolateTransforms)
+            flags |= s_WorldCfgFlagInterpolateTransforms;
+        if(w.publishEventsToMessageBus)
+            flags |= s_WorldCfgFlagPublishEventsToMessageBus;
+        if(w.publishContinuousEventsToMessageBus)
+            flags |= s_WorldCfgFlagPublishContinuousEventsToMessageBus;
+        if(w.enableBlockSolver)
+            flags |= s_WorldCfgFlagEnableBlockSolver;
+        if(w.enableShockPropagation)
+            flags |= s_WorldCfgFlagEnableShockPropagation;
+        if(w.deterministicMode)
+            flags |= s_WorldCfgFlagDeterministicMode;
+        if(w.enableGlobalCcd)
+            flags |= s_WorldCfgFlagEnableGlobalCcd;
+        if(w.enablePerPointFriction)
+            flags |= s_WorldCfgFlagEnablePerPointFriction;
+        if(w.enableDoublePrecisionPositions)
+            flags |= s_WorldCfgFlagEnableDoublePrecisionPositions;
+        if(w.enableSplitImpulse)
+            flags |= s_WorldCfgFlagEnableSplitImpulse;
+        if(w.enableXpbdContacts)
+            flags |= s_WorldCfgFlagEnableXpbdContacts;
+        if(w.enableStaticStaticSensorEvents)
+            flags |= s_WorldCfgFlagEnableStaticStaticSensorEvents;
+        if(w.enableKinematicStaticContacts)
+            flags |= s_WorldCfgFlagEnableKinematicStaticContacts;
         bin.flags = flags;
         bin.backendMode = cast<u8>(w.backendMode);
         outBinary.reserve(outBinary.size() + reqBytes);
@@ -1859,8 +1845,10 @@ class PhysicsComponentBinaryCodec{
             return false;
         PhysicsParentComponentPayloadBinary bin;
         u8 flags = 0u;
-        if(p.inheritScale) flags |= s_PhysicsParentFlagInheritScale;
-        if(p.attachColliderToParentBody) flags |= s_PhysicsParentFlagAttachColliderToParent;
+        if(p.inheritScale)
+            flags |= s_PhysicsParentFlagInheritScale;
+        if(p.attachColliderToParentBody)
+            flags |= s_PhysicsParentFlagAttachColliderToParent;
         bin.flags = flags;
         bin.parentEntityNameHash = p.parentEntityName.hash();
         outBinary.reserve(outBinary.size() + size_of<PhysicsParentComponentPayloadBinary>());

@@ -31,11 +31,7 @@ void AppendNwbRefreshCountLine(const StringView name, const usize beforeCount, c
     outReport.append(s_ReportLineEndText);
 }
 
-String FormatNwbRefreshReport(
-    const StringView outputText,
-    const StringView inputText,
-    const SourceMeshCanonicalizeReport canonicalizeReport
-){
+String FormatNwbRefreshReport(const StringView outputText, const StringView inputText, const SourceMeshCanonicalizeReport canonicalizeReport){
     String report;
     report.reserve(256u + outputText.size() + inputText.size());
     report.append("Refreshed ");

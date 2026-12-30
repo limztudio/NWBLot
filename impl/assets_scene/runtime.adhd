@@ -13,22 +13,16 @@
 
 const StringView s_ActiveSceneSubsystemsDiagnosticOwner = "ActiveSceneSubsystems";
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 void LogSceneDuplicateSubsystemType(const Name subsystemType, const Name sceneName){
-    error(
-        "{}: duplicate subsystem type '{}' in scene '{}'"
-        , s_ActiveSceneSubsystemsDiagnosticOwner
-        , subsystemType.resolvedText()
-        , sceneName.resolvedText()
-    );
+    error("{}: duplicate subsystem type '{}' in scene '{}'", s_ActiveSceneSubsystemsDiagnosticOwner, subsystemType.resolvedText(), sceneName.resolvedText());
 }
 
 void LogSceneComponentLoadFailed(const Name componentName, const Name entityName){
-    error(
-        "{}: failed to load component asset '{}' for entity '{}'"
-        , s_ActiveSceneSubsystemsDiagnosticOwner
-        , componentName.resolvedText()
-        , entityName.resolvedText()
-    );
+    error("{}: failed to load component asset '{}' for entity '{}'", s_ActiveSceneSubsystemsDiagnosticOwner, componentName.resolvedText(), entityName.resolvedText());
 }
 
 void LogSceneAssetNotComponent(const Name componentName){
@@ -36,12 +30,7 @@ void LogSceneAssetNotComponent(const Name componentName){
 }
 
 void LogSceneDuplicateComponentType(const Name componentType, const Name entityName){
-    error(
-        "{}: duplicate component type '{}' on entity '{}'"
-        , s_ActiveSceneSubsystemsDiagnosticOwner
-        , componentType.resolvedText()
-        , entityName.resolvedText()
-    );
+    error("{}: duplicate component type '{}' on entity '{}'", s_ActiveSceneSubsystemsDiagnosticOwner, componentType.resolvedText(), entityName.resolvedText());
 }
 
 b8 ValidateSceneEntityInstantiationReady(const b8 sceneValid){
@@ -122,16 +111,7 @@ b8 ProjectAsset::loadBinary(const Span<u8> binary){
     b8 hdr10 = false;
     b8 swapChainReadback = false;
     b8 asyncCompute = true;
-    if(!SceneAssetBinaryCodec().deserializeProject(
-        binary,
-        startSceneHash,
-        windowTitle,
-        windowWidth,
-        windowHeight,
-        hdr10,
-        swapChainReadback,
-        asyncCompute
-    ))
+    if(!SceneAssetBinaryCodec().deserializeProject(binary, startSceneHash, windowTitle, windowWidth, windowHeight, hdr10, swapChainReadback, asyncCompute))
         return false;
     const SceneRef startScene(Name(startSceneHash));
     ProjectAsset candidate(this.virtualPath());
@@ -361,13 +341,7 @@ b8 LogicComponentAsset::appendValidatedComponentPayload(mut Vector<u8> outBinary
     return ComponentAssetBinaryCodec().appendLogicComponent(this.script, this.enabled, Span<LogicFieldOverride>(this.overrides), outBinary);
 }
 
-b8 LoadEntityComponentsFromAsset(
-    const EntityRef ref,
-    const AssetManager assetManager,
-    mut Name outName,
-    mut b8 outIsStatic,
-    mut LoadedComponentVector outComponents
-){
+b8 LoadEntityComponentsFromAsset(const EntityRef ref, const AssetManager assetManager, mut Name outName, mut b8 outIsStatic, mut LoadedComponentVector outComponents){
     const auto loadedEntity = LoadTypedAssetSync<EntityAsset>(assetManager, ref.name(), s_ActiveSceneSubsystemsDiagnosticOwner);
     if(!loadedEntity.has_value())
         return false;
@@ -400,14 +374,7 @@ b8 LoadEntityComponentsFromAsset(
     return true;
 }
 
-EntityID InstantiateSceneLoadedEntityWithOptionalTransform(
-    const Name entityName,
-    const b8 isStatic,
-    const Span<UniquePtr<IComponent>> components,
-    const b8 hasInitialTransform,
-    const TransformComponent initialTransform,
-    mut World world
-){
+EntityID InstantiateSceneLoadedEntityWithOptionalTransform(const Name entityName, const b8 isStatic, const Span<UniquePtr<IComponent>> components, const b8 hasInitialTransform, const TransformComponent initialTransform, mut World world){
     if(!ValidateSceneLoadedEntityHasComponents(!components.empty(), entityName))
         return s_InvalidEntityId;
     Entity entity = world.createEntity();
@@ -460,10 +427,7 @@ register_asset LogicComponentAsset using TypedComponentAutoRegistrar<LogicCompon
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ApplySceneSubsystemOverrides(
-    const SceneSubsystemConfig config,
-    mut ISubsystem subsystem
-){
+b8 ApplySceneSubsystemOverrides(const SceneSubsystemConfig config, mut ISubsystem subsystem){
     for(usize i = 0u; i < config.overrides.size(); ++i){
         const SceneSubsystemFieldOverride ov = config.overrides[i];
         const StringView fieldName = ov.fieldName.view();
@@ -483,14 +447,7 @@ b8 ApplySceneSubsystemOverrides(
     return true;
 }
 
-b8 VisitSceneSubsystemGraph(
-    const Name subsystemTypeName,
-    const Name sceneName,
-    const HashMap<Name, usize> configIndexByTypeName,
-    const Span<SceneSubsystemConfig> configs,
-    mut HashMap<NameHash, u8> visitState,
-    mut LoadedSubsystemVector outSubsystems
-){
+b8 VisitSceneSubsystemGraph(const Name subsystemTypeName, const Name sceneName, const HashMap<Name, usize> configIndexByTypeName, const Span<SceneSubsystemConfig> configs, mut HashMap<NameHash, u8> visitState, mut LoadedSubsystemVector outSubsystems){
     const auto foundState = visitState.find(subsystemTypeName.hash());
     if(foundState != visitState.end()){
         if(foundState.value() == 1u){
@@ -694,14 +651,7 @@ b8 ActiveSceneSubsystems::loadScene(const SceneRef scene, const AssetManager ass
     visitState.reserve(sceneAsset.subsystems().size());
     next.subsystems.reserve(sceneAsset.subsystems().size());
     for(usize i = 0u; i < sceneAsset.subsystems().size(); ++i){
-        if(!VisitSceneSubsystemGraph(
-            sceneAsset.subsystems()[i].script,
-            scene.name(),
-            configIndexByTypeName,
-            Span<SceneSubsystemConfig>(sceneAsset.subsystems()),
-            visitState,
-            next.subsystems
-        ))
+        if(!VisitSceneSubsystemGraph(sceneAsset.subsystems()[i].script, scene.name(), configIndexByTypeName, Span<SceneSubsystemConfig>(sceneAsset.subsystems()), visitState, next.subsystems))
             return false;
     }
 

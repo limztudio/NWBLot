@@ -125,7 +125,9 @@ template<typename AssetT>
 template<typename CodecT>
 class AssetCodecRegistration final : NoCopy{
 public:
-    AssetCodecRegistration()noexcept : m_registrar(&CreateAssetCodec<CodecT>){}
+    AssetCodecRegistration()noexcept
+        : m_registrar(&CreateAssetCodec<CodecT>)
+    {}
 
 private:
     AssetCodecAutoRegistrar m_registrar;

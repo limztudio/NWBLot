@@ -455,10 +455,7 @@ b8 VehicleController::beginVehicleStepFrame(const f32 dt, mut PhysicsWorld world
     return true;
 }
 
-void VehicleController::castWheels(
-    const PhysicsWorld world,
-    const usize wheelCount
-){
+void VehicleController::castWheels(const PhysicsWorld world, const usize wheelCount){
     if(world.isCpuParallelEnabled() && wheelCount >= 4u){
         parallel_for(usize wi = 0u; wi < wheelCount; ++wi){
             this.m_castResults[wi] = CastSingleVehicleWheel(
@@ -478,13 +475,7 @@ void VehicleController::castWheels(
     this.castWheelsSerial(world, wheelCount);
 }
 
-void VehicleController::stepCoreLoop(
-    const VehicleInput input,
-    const f32 dt,
-    const usize wheelCount,
-    const Transform3D initChassisXf,
-    mut PhysicsWorld world
-){
+void VehicleController::stepCoreLoop(const VehicleInput input, const f32 dt, const usize wheelCount, const Transform3D initChassisXf, mut PhysicsWorld world){
     const u32 steps = Clamp(this.engine.subSteps, 1u, 16u);
     const f32 stepsF = cast<f32>(steps);
     const f32 subDt = dt / stepsF;

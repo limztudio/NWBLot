@@ -33,7 +33,9 @@ public:
 struct LerpMoveOnlyOperand{
     i32 value = 10;
     LerpMoveOnlyOperand() = default;
-    explicit LerpMoveOnlyOperand(const i32 v) : value(v){}
+    explicit LerpMoveOnlyOperand(const i32 v)
+        : value(v)
+    {}
     LerpMoveOnlyOperand(const LerpMoveOnlyOperand&) = delete;
     LerpMoveOnlyOperand(LerpMoveOnlyOperand&&) = default;
     LerpMoveOnlyOperand operator-(const LerpMoveOnlyOperand& rhs)&&{ return LerpMoveOnlyOperand(value - rhs.value); }
@@ -68,6 +70,10 @@ inline constexpr b8 s_CountsMoveAssignable = IsAssignable_V<OwnedCounts&, OwnedC
 inline constexpr b8 s_ReadyNothrow = noexcept(DeclVal<const CppUnwindCallback&>().ready());
 inline constexpr b8 s_ConcreteRecordNothrow = noexcept(DeclVal<const CppUnwindCallback&>().record(DeclVal<InplaceFunction<0u, u32()>&>()));
 inline constexpr b8 s_VirtualRecordNothrow = noexcept(DeclVal<const IUnwindCallback&>().record(DeclVal<InplaceFunction<0u, u32()>&>()));
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
 
 template<typename PathT>
 [[nodiscard]] DiagnosticEventText FormatOwnedDiagnosticPath(const PathT& path, ArenaBase& storage){

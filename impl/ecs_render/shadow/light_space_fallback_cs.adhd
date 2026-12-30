@@ -77,7 +77,22 @@ class LightSpaceFallbackPipeline{
         VectorSingle position = VectorSingle(0.0f);
         VectorSingle normal = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
         VectorSingle positionError = VectorSingle(0.0f);
-        const b8 receiverValid = NwbLightSpaceLoadReceiver<false, false>(deferred, receiverView, receiverCsgSampleState, csgContext.slot, params.width, params.height, receiverFactor, params.csgFlags, pixel, fullExtent, unusedBackground, position, normal, positionError);
+        const b8 receiverValid = NwbLightSpaceLoadReceiver<false, false>(
+            deferred,
+            receiverView,
+            receiverCsgSampleState,
+            csgContext.slot,
+            params.width,
+            params.height,
+            receiverFactor,
+            params.csgFlags,
+            pixel,
+            fullExtent,
+            unusedBackground,
+            position,
+            normal,
+            positionError
+        );
         const u32 sampleCount = Clamp(params.sampleCount, 1u, s_ShaderSwShadowTransparentSpp);
         const u32 lightCount = Min(NwbLightSpaceSceneLightCount(deferred), s_ShaderMaxSceneLights);
         const GpuBuffer<NwbSceneLight> lights = NwbLightSpaceSceneLights(deferred);
@@ -134,14 +149,7 @@ class LightSpaceFallbackPipeline{
                     }
                 }
 #else
-                const VectorHalf visibility = NwbSwShadowLightVisible<NWB_LIGHT_SPACE_OCCLUDER_CLASS, NWB_LIGHT_SPACE_SKIP_CSG>(
-                    materialContextSlots,
-                    params.instanceCount,
-                    position,
-                    normal,
-                    light,
-                    jitter
-                );
+                const VectorHalf visibility = NwbSwShadowLightVisible<NWB_LIGHT_SPACE_OCCLUDER_CLASS, NWB_LIGHT_SPACE_SKIP_CSG>(materialContextSlots, params.instanceCount, position, normal, light, jitter);
 #endif
                 result = result + visibility / cast<f16>(sampleCount);
             }

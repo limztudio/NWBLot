@@ -108,8 +108,7 @@ class StressTestSubsystem : ISubsystem{
         }
         ReflectionDebugOptions reflectionDebugOptions = ReflectionDebugOptions();
         reflectionDebugOptions.diagnosticsEnabled = this.m_reflectionDiagnosticsEnabled;
-        if(!ApplyReflectionQualitySmokeSettings(reflectionSettings, renderer)
-            || !renderer.setReflectionDebugOptions(reflectionDebugOptions))
+        if(!ApplyReflectionQualitySmokeSettings(reflectionSettings, renderer) || !renderer.setReflectionDebugOptions(reflectionDebugOptions))
             return false;
         if(this.m_reflectionDiagnosticsEnabled)
             [essential] info("StressTestSmokeProject: reflection diagnostics enabled");
@@ -303,25 +302,11 @@ class StressTestSubsystem : ISubsystem{
             return true;
 
         const PresentationFpsSample interval = this.m_fpsProbe.interval();
-        [essential] info(
-            "StressTestSmokeProject: presentation fps avg={} presentations={} seconds={} first={} last={}"
-            , interval.averageFps()
-            , interval.presentations()
-            , interval.wallSeconds
-            , interval.firstPresentationCount
-            , interval.lastPresentationCount
-        );
+        [essential] info("StressTestSmokeProject: presentation fps avg={} presentations={} seconds={} first={} last={}", interval.averageFps(), interval.presentations(), interval.wallSeconds, interval.firstPresentationCount, interval.lastPresentationCount);
         if(status == PresentationFpsStatus::Complete){
             const PresentationFpsSample total = this.m_fpsProbe.total();
             const PresentationPacingSummary pacingSummary = this.m_pacingRing.summarize();
-            [essential] info(
-                "StressTestSmokeProject: presentation pacing samples={} p50ms={} p95ms={} maxms={} stalls50ms={}"
-                , pacingSummary.samples
-                , pacingSummary.p50Ms
-                , pacingSummary.p95Ms
-                , pacingSummary.maxMs
-                , pacingSummary.stallsOver50Ms
-            );
+            [essential] info("StressTestSmokeProject: presentation pacing samples={} p50ms={} p95ms={} maxms={} stalls50ms={}", pacingSummary.samples, pacingSummary.p50Ms, pacingSummary.p95Ms, pacingSummary.maxMs, pacingSummary.stallsOver50Ms);
             this.m_timingComplete = true;
             [essential] info(
                 "StressTestSmokeProject: presentation measurement complete fps={} presentations={} seconds={} first={} last={}"

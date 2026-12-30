@@ -47,32 +47,20 @@ void VerifyUiAdvancedLayoutTests_MinMaxConstraintsStretchRedistributionMarginAnd
     }
 
     tree.reset();
-    LayoutNodeDesc rootDesc = MakeAdvLayoutBox(
-        LayoutDirection::Row,
-        LayoutSize(LayoutSizePolicy::Stretch, 1.0f),
-        LayoutSize(LayoutSizePolicy::Stretch, 1.0f)
-    );
+    LayoutNodeDesc rootDesc = MakeAdvLayoutBox(LayoutDirection::Row, LayoutSize(LayoutSizePolicy::Stretch, 1.0f), LayoutSize(LayoutSizePolicy::Stretch, 1.0f));
     rootDesc.padding = Insets(10.0f, 10.0f, 10.0f, 10.0f);
     const Expected<u32> rootRes = tree.addNode(s_LayoutNoParent, rootDesc);
     ASSERT_TRUE(rootRes.has_value());
     const u32 root = rootRes.value();
 
-    LayoutNodeDesc cappedStretch = MakeAdvLayoutBox(
-        LayoutDirection::Leaf,
-        LayoutSize(LayoutSizePolicy::Stretch, 1.0f),
-        LayoutSize(LayoutSizePolicy::Fixed, 20.0f)
-    );
+    LayoutNodeDesc cappedStretch = MakeAdvLayoutBox(LayoutDirection::Leaf, LayoutSize(LayoutSizePolicy::Stretch, 1.0f), LayoutSize(LayoutSizePolicy::Fixed, 20.0f));
     cappedStretch.maxWidth = 60.0f;
     cappedStretch.margin = Insets(5.0f, 2.0f, 5.0f, 4.0f);
     const Expected<u32> childARes = tree.addNode(root, cappedStretch);
     ASSERT_TRUE(childARes.has_value());
     const u32 childA = childARes.value();
 
-    const LayoutNodeDesc freeStretch = MakeAdvLayoutBox(
-        LayoutDirection::Leaf,
-        LayoutSize(LayoutSizePolicy::Stretch, 1.0f),
-        LayoutSize(LayoutSizePolicy::Fixed, 20.0f)
-    );
+    const LayoutNodeDesc freeStretch = MakeAdvLayoutBox(LayoutDirection::Leaf, LayoutSize(LayoutSizePolicy::Stretch, 1.0f), LayoutSize(LayoutSizePolicy::Fixed, 20.0f));
     const Expected<u32> childBRes = tree.addNode(root, freeStretch);
     ASSERT_TRUE(childBRes.has_value());
     const u32 childB = childBRes.value();
@@ -82,23 +70,12 @@ void VerifyUiAdvancedLayoutTests_MinMaxConstraintsStretchRedistributionMarginAnd
     ExpectUiRect(tree.box(childB).value().rectangle, Rect(80.0f, 10.0f, 130.0f, 20.0f));
 
     tree.reset();
-    const Expected<u32> minRootRes = tree.addNode(
-        s_LayoutNoParent,
-        MakeAdvLayoutBox(LayoutDirection::Row, LayoutSize(LayoutSizePolicy::Stretch, 1.0f), LayoutSize(LayoutSizePolicy::Stretch, 1.0f))
-    );
+    const Expected<u32> minRootRes = tree.addNode(s_LayoutNoParent, MakeAdvLayoutBox(LayoutDirection::Row, LayoutSize(LayoutSizePolicy::Stretch, 1.0f), LayoutSize(LayoutSizePolicy::Stretch, 1.0f)));
     ASSERT_TRUE(minRootRes.has_value());
     const u32 minRoot = minRootRes.value();
-    LayoutNodeDesc minClampStretch = MakeAdvLayoutBox(
-        LayoutDirection::Leaf,
-        LayoutSize(LayoutSizePolicy::Stretch, 1.0f),
-        LayoutSize(LayoutSizePolicy::Fixed, 10.0f)
-    );
+    LayoutNodeDesc minClampStretch = MakeAdvLayoutBox(LayoutDirection::Leaf, LayoutSize(LayoutSizePolicy::Stretch, 1.0f), LayoutSize(LayoutSizePolicy::Fixed, 10.0f));
     minClampStretch.minWidth = 70.0f;
-    const LayoutNodeDesc minFreeStretch = MakeAdvLayoutBox(
-        LayoutDirection::Leaf,
-        LayoutSize(LayoutSizePolicy::Stretch, 1.0f),
-        LayoutSize(LayoutSizePolicy::Fixed, 10.0f)
-    );
+    const LayoutNodeDesc minFreeStretch = MakeAdvLayoutBox(LayoutDirection::Leaf, LayoutSize(LayoutSizePolicy::Stretch, 1.0f), LayoutSize(LayoutSizePolicy::Fixed, 10.0f));
     const Expected<u32> minChildARes = tree.addNode(minRoot, minClampStretch);
     const Expected<u32> minChildBRes = tree.addNode(minRoot, minFreeStretch);
     ASSERT_TRUE(minChildARes.has_value());
@@ -108,37 +85,21 @@ void VerifyUiAdvancedLayoutTests_MinMaxConstraintsStretchRedistributionMarginAnd
     ExpectUiRect(tree.box(minChildBRes.value()).value().rectangle, Rect(70.0f, 0.0f, 30.0f, 10.0f));
 
     tree.reset();
-    LayoutNodeDesc arRoot = MakeAdvLayoutBox(
-        LayoutDirection::Row,
-        LayoutSize(LayoutSizePolicy::Stretch, 1.0f),
-        LayoutSize(LayoutSizePolicy::Stretch, 1.0f)
-    );
+    LayoutNodeDesc arRoot = MakeAdvLayoutBox(LayoutDirection::Row, LayoutSize(LayoutSizePolicy::Stretch, 1.0f), LayoutSize(LayoutSizePolicy::Stretch, 1.0f));
     arRoot.gap = 10.0f;
     const Expected<u32> arParentRes = tree.addNode(s_LayoutNoParent, arRoot);
     ASSERT_TRUE(arParentRes.has_value());
     const u32 arParent = arParentRes.value();
 
-    LayoutNodeDesc arFixedW = MakeAdvLayoutBox(
-        LayoutDirection::Leaf,
-        LayoutSize(LayoutSizePolicy::Fixed, 100.0f),
-        LayoutSize(LayoutSizePolicy::Content, 0.0f)
-    );
+    LayoutNodeDesc arFixedW = MakeAdvLayoutBox(LayoutDirection::Leaf, LayoutSize(LayoutSizePolicy::Fixed, 100.0f), LayoutSize(LayoutSizePolicy::Content, 0.0f));
     arFixedW.aspectRatio = 2.0f;
     const Expected<u32> ar0Res = tree.addNode(arParent, arFixedW);
 
-    LayoutNodeDesc arFixedH = MakeAdvLayoutBox(
-        LayoutDirection::Leaf,
-        LayoutSize(LayoutSizePolicy::Content, 0.0f),
-        LayoutSize(LayoutSizePolicy::Fixed, 40.0f)
-    );
+    LayoutNodeDesc arFixedH = MakeAdvLayoutBox(LayoutDirection::Leaf, LayoutSize(LayoutSizePolicy::Content, 0.0f), LayoutSize(LayoutSizePolicy::Fixed, 40.0f));
     arFixedH.aspectRatio = 1.5f;
     const Expected<u32> ar1Res = tree.addNode(arParent, arFixedH);
 
-    LayoutNodeDesc arStretchMaxH = MakeAdvLayoutBox(
-        LayoutDirection::Leaf,
-        LayoutSize(LayoutSizePolicy::Stretch, 1.0f),
-        LayoutSize(LayoutSizePolicy::Content, 0.0f)
-    );
+    LayoutNodeDesc arStretchMaxH = MakeAdvLayoutBox(LayoutDirection::Leaf, LayoutSize(LayoutSizePolicy::Stretch, 1.0f), LayoutSize(LayoutSizePolicy::Content, 0.0f));
     arStretchMaxH.aspectRatio = 2.0f;
     arStretchMaxH.maxHeight = 40.0f;
     const Expected<u32> ar2Res = tree.addNode(arParent, arStretchMaxH);

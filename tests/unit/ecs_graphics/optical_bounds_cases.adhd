@@ -93,9 +93,12 @@ class OpticalBoundsInput{
     public OpticalBoundsInput(){}
 
     public MatrixSingle matrix(const VectorSingle fourthRow)const{
-        return MatrixSingle(VectorSingle(this.transform[0u], this.transform[1u], this.transform[2u], this.transform[3u]),
+        return MatrixSingle(
+            VectorSingle(this.transform[0u], this.transform[1u], this.transform[2u], this.transform[3u]),
             VectorSingle(this.transform[4u], this.transform[5u], this.transform[6u], this.transform[7u]),
-            VectorSingle(this.transform[8u], this.transform[9u], this.transform[10u], this.transform[11u]), fourthRow);
+            VectorSingle(this.transform[8u], this.transform[9u], this.transform[10u], this.transform[11u]),
+            fourthRow
+        );
     }
     public VectorSingle minimum()const{ return VectorSingle(this.low[0u], this.low[1u], this.low[2u], this.low[3u]); }
     public VectorSingle maximum()const{ return VectorSingle(this.high[0u], this.high[1u], this.high[2u], this.high[3u]); }

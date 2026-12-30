@@ -67,9 +67,7 @@ b8 CallableArgumentChecker::check(
         b8 paramIsMut = false;
         const TypeRef* expectedParamTypeRef = nullptr;
         MStringView expectedParamType;
-        const BuiltinFunctionInfo* builtinFnInfo = (!recvTypeRef && !builtinReceiverSignature && !calledMemberName.empty())
-            ? FindBuiltinFunction(calledMemberName)
-            : nullptr;
+        const BuiltinFunctionInfo* builtinFnInfo = (!recvTypeRef && !builtinReceiverSignature && !calledMemberName.empty()) ? FindBuiltinFunction(calledMemberName) : nullptr;
         const BuiltinFunctionArgRuleInfo* builtinArgRule = (builtinReceiverSignature && i < builtinReceiverSignature->argRules.size())
             ? FindBuiltinFunctionArgRule(builtinReceiverSignature->argRules[i])
             : ((builtinFnInfo && i < builtinFnInfo->argRules.size()) ? FindBuiltinFunctionArgRule(builtinFnInfo->argRules[i]) : nullptr);
@@ -182,20 +180,10 @@ b8 CallableArgumentChecker::check(
         }
         if(!calleeSignatureKnown && m_checker.isPotentiallyMutableLvalueExpr(ownerClass, method, *arg, scope))
             paramIsMut = true;
-        const b8 wrapContainerRefElement = !targetCallable
-            && !invokedFuncType
-            && !localCallable
-            && expectedParamTypeRef
-            && m_checker.m_symbols.resolveRefMode(expectedParamTypeRef) != ParamPassingMode::None;
+        const b8 wrapContainerRefElement = !targetCallable && !invokedFuncType && !localCallable && expectedParamTypeRef && m_checker.m_symbols.resolveRefMode(expectedParamTypeRef) != ParamPassingMode::None;
         arg->isMutArg = paramIsMut || m_checker.m_symbols.isBorrowViewType(expectedParamType);
-        const b8 expectsPlatformLiteral = (i < 32u) && (
-            (builtinFnInfo && ((builtinFnInfo->platformLiteralArgMask & (1u << i)) != 0u))
-            || (targetCallable && targetCallable->isExtern && ((targetCallable->platformLiteralArgMask & (1u << i)) != 0u))
-        );
-        const b8 lowersByteView = (i < 32u) && (
-            (builtinFnInfo && ((builtinFnInfo->byteViewArgMask & (1u << i)) != 0u))
-            || (targetCallable && targetCallable->isExtern && ((targetCallable->byteViewArgMask & (1u << i)) != 0u))
-        );
+        const b8 expectsPlatformLiteral = (i < 32u) && ((builtinFnInfo && ((builtinFnInfo->platformLiteralArgMask & (1u << i)) != 0u)) || (targetCallable && targetCallable->isExtern && ((targetCallable->platformLiteralArgMask & (1u << i)) != 0u)));
+        const b8 lowersByteView = (i < 32u) && ((builtinFnInfo && ((builtinFnInfo->byteViewArgMask & (1u << i)) != 0u)) || (targetCallable && targetCallable->isExtern && ((targetCallable->byteViewArgMask & (1u << i)) != 0u)));
         if(expectsPlatformLiteral){
             if(arg->kind != ExprKind::StringLiteral){
                 m_checker.reportError(errors, arg->span, "platform text requires a string literal");
@@ -212,13 +200,10 @@ b8 CallableArgumentChecker::check(
         if(!m_checker.checkExpr(paramIsMut, ownerClass, scope, method, *arg, errors))
             ok = false;
         if(paramIsMut && m_checker.isConstGpuHandleFieldExpr(ownerClass, method, *arg, scope)){
-            m_checker.reportError(errors, arg->span, arg->isReadOnlyGpuView
-                ? "cannot pass a read-only GPU view to a 'mut' or 'out' parameter"
-                : "cannot pass 'const' GPU handle field to a 'mut' or 'out' parameter");
+            m_checker.reportError(errors, arg->span, arg->isReadOnlyGpuView ? "cannot pass a read-only GPU view to a 'mut' or 'out' parameter" : "cannot pass 'const' GPU handle field to a 'mut' or 'out' parameter");
             ok = false;
         }
-        else if(paramIsMut && arg->kind == ExprKind::Call && arg->lhs && arg->lhs->kind == ExprKind::MemberAccess
-            && arg->lhs->text == "subspan" && m_checker.inferExprBaseType(ownerClass, &method, *arg, scope) == "GpuSpan"){
+        else if(paramIsMut && arg->kind == ExprKind::Call && arg->lhs && arg->lhs->kind == ExprKind::MemberAccess && arg->lhs->text == "subspan" && m_checker.inferExprBaseType(ownerClass, &method, *arg, scope) == "GpuSpan"){
             m_checker.reportError(errors, arg->span, "bind the GPU subspan to a mutable variable before passing it to a 'mut' or 'out' parameter");
             ok = false;
         }
@@ -233,7 +218,10 @@ b8 CallableArgumentChecker::check(
         if(!m_checker.adaptSimdInput(ownerClass, method, scope, expectedParamType, paramIsMut, *arg, errors))
             ok = false;
         m_checker.markSimdResultWrapperAdaptation(expectedParamTypeRef, *arg);
-        if(builtinFnInfo && (builtinFnInfo->returnRule == BuiltinFunctionReturnRule::PromoteSimd || builtinFnInfo->returnRule == BuiltinFunctionReturnRule::LaneScalar || builtinFnInfo->returnRule == BuiltinFunctionReturnRule::MatrixMultiply || builtinFnInfo->rejectsSimdStorage)){
+        if(
+            builtinFnInfo
+            && (builtinFnInfo->returnRule == BuiltinFunctionReturnRule::PromoteSimd || builtinFnInfo->returnRule == BuiltinFunctionReturnRule::LaneScalar || builtinFnInfo->returnRule == BuiltinFunctionReturnRule::MatrixMultiply || builtinFnInfo->rejectsSimdStorage)
+        ){
             const MStringView actualArgType = m_checker.inferExprBaseType(ownerClass, &method, *arg, scope);
             if(calledMemberName == "Inverse" && !actualArgType.empty() && !TypeChecker::FindTemplateParam(ownerClass, &method, actualArgType)){
                 const BuiltinSimdMatrixInfo* matInfo = FindBuiltinSimdMatrixType(actualArgType);
@@ -242,12 +230,8 @@ b8 CallableArgumentChecker::check(
                     ok = false;
                 }
             }
-            const b8 isBoolVecMaskForMaskFn =
-                (calledMemberName == "All" || calledMemberName == "Any" || calledMemberName == "Select")
-                && (actualArgType == "b8x2" || actualArgType == "b8x3" || actualArgType == "b8x4");
-            const b8 isSquare3x3ForInverse =
-                (calledMemberName == "Inverse")
-                && (actualArgType == "f32x3x3u" || actualArgType == "f64x3x3" || actualArgType == "f64x3x3u");
+            const b8 isBoolVecMaskForMaskFn = (calledMemberName == "All" || calledMemberName == "Any" || calledMemberName == "Select") && (actualArgType == "b8x2" || actualArgType == "b8x3" || actualArgType == "b8x4");
+            const b8 isSquare3x3ForInverse = (calledMemberName == "Inverse") && (actualArgType == "f32x3x3u" || actualArgType == "f64x3x3" || actualArgType == "f64x3x3u");
             if(!isBoolVecMaskForMaskFn && !isSquare3x3ForInverse && SymbolTable::IsSimdOrUnalignedStorageType(actualArgType)){
                 m_checker.reportError(errors, arg->span, "SIMD math intrinsics require 'VectorHalf', 'VectorSingle', 'VectorDouble', 'MatrixSingle', or 'MatrixDouble'; load memory-layout values first");
                 ok = false;
@@ -277,9 +261,11 @@ b8 CallableArgumentChecker::check(
             }
             else if(!targetCallable && !localCallable && !invokedFuncType && i > 0u && arguments[0] && (calledMemberName == "ModF" || calledMemberName == "SinCos")){
                 const MStringView inputType = m_checker.inferExprBaseType(ownerClass, &method, *arguments[0], scope);
-                if(inputType != actualArgType
+                if(
+                    inputType != actualArgType
                     && (BuiltinTypeSemantics::IsFloatScalarType(inputType) || SymbolTable::IsSimdRegisterVectorType(inputType))
-                    && (BuiltinTypeSemantics::IsFloatScalarType(actualArgType) || SymbolTable::IsSimdRegisterVectorType(actualArgType))){
+                    && (BuiltinTypeSemantics::IsFloatScalarType(actualArgType) || SymbolTable::IsSimdRegisterVectorType(actualArgType))
+                ){
                     m_checker.reportError(errors, arg->span, "SinCos and ModF require output types to match the input type");
                     ok = false;
                 }
@@ -312,8 +298,7 @@ b8 CallableArgumentChecker::check(
         if(builtinArgRule && !builtinArgRule->errorMessage.empty()){
             const TypeRef* actualRef = nullptr;
             const MStringView actualArgType = m_checker.inferExprBaseType(ownerClass, &method, *arg, scope, &actualRef);
-            const b8 isKnownAdhdType = !actualArgType.empty()
-                && (BuiltinTypeSemantics::IsBuiltinTypeName(actualArgType) || m_checker.m_symbols.hasTypeSymbol(actualArgType));
+            const b8 isKnownAdhdType = !actualArgType.empty() && (BuiltinTypeSemantics::IsBuiltinTypeName(actualArgType) || m_checker.m_symbols.hasTypeSymbol(actualArgType));
             b8 exactTypeMismatch = !builtinArgRule->requiredExactType.empty() && isKnownAdhdType && actualArgType != builtinArgRule->requiredExactType;
             if(exactTypeMismatch && m_checker.m_symbols.isPolymorphicBaseBuiltinType(builtinArgRule->requiredExactType)){
                 TypeRef required(m_checker.m_arena);
@@ -325,10 +310,8 @@ b8 CallableArgumentChecker::check(
             }
             b8 typeMismatch = exactTypeMismatch
                 || (builtinArgRule->requiresStringLike && isKnownAdhdType && !(builtinArgRule->isMut ? IsOwningStringType(actualArgType) : IsStringLikeType(actualArgType)))
-                || (builtinArgRule->rule == BuiltinFunctionArgRule::HalfBitPattern && isKnownAdhdType
-                    && !BuiltinTypeSemantics::IsIntegerScalarType(actualArgType) && BuiltinTypeSemantics::HalfConversionVectorResult(actualArgType, false).empty())
-                || (builtinArgRule->rule == BuiltinFunctionArgRule::HalfSource && isKnownAdhdType
-                    && !BuiltinTypeSemantics::IsNumericScalarType(actualArgType) && BuiltinTypeSemantics::HalfConversionVectorResult(actualArgType, true).empty())
+                || (builtinArgRule->rule == BuiltinFunctionArgRule::HalfBitPattern && isKnownAdhdType && !BuiltinTypeSemantics::IsIntegerScalarType(actualArgType) && BuiltinTypeSemantics::HalfConversionVectorResult(actualArgType, false).empty())
+                || (builtinArgRule->rule == BuiltinFunctionArgRule::HalfSource && isKnownAdhdType && !BuiltinTypeSemantics::IsNumericScalarType(actualArgType) && BuiltinTypeSemantics::HalfConversionVectorResult(actualArgType, true).empty())
                 || (builtinArgRule->requiresIntegerScalar && isKnownAdhdType && !BuiltinTypeSemantics::IsIntegerScalarType(actualArgType))
                 || (builtinArgRule->requiresUnsignedIntegerScalar && isKnownAdhdType && !BuiltinTypeSemantics::IsUnsignedIntegerScalarType(actualArgType));
             if(const BuiltinContainerArgConstraintInfo* constraint = FindContainerArgConstraint(builtinArgRule->rule); !typeMismatch && constraint){
@@ -399,16 +382,7 @@ b8 CallableArgumentChecker::check(
             }
         }
         if(!expectedParamType.empty() && m_checker.m_symbols.findInterface(expectedParamType)){
-            if(!m_checker.verifyConcreteClassImplementsInterface(
-                ownerClass,
-                method,
-                *arg,
-                expectedParamTypeRef,
-                scope,
-                arg->span,
-                "cannot pass concrete class to interface parameter: class does not implement the interface",
-                errors
-            )){
+            if(!m_checker.verifyConcreteClassImplementsInterface(ownerClass, method, *arg, expectedParamTypeRef, scope, arg->span, "cannot pass concrete class to interface parameter: class does not implement the interface", errors)){
                 ok = false;
             }
         }
@@ -434,19 +408,8 @@ b8 CallableArgumentChecker::check(
                     for(const TypeRef* boundRef : tp.interfaceBounds){
                         if(!boundRef)
                             continue;
-                        const TypeRef* effectiveBound = singleArg.type
-                            ? m_checker.m_symbols.substituteTypeParams(*boundRef, Span<const TemplateParamDecl>(&singleParam, 1u), singleArgList)
-                            : boundRef;
-                        if(!m_checker.verifyConcreteClassImplementsInterface(
-                            ownerClass,
-                            method,
-                            *arg,
-                            effectiveBound,
-                            scope,
-                            arg->span,
-                            "template type argument does not implement required interface bound",
-                            errors
-                        )){
+                        const TypeRef* effectiveBound = singleArg.type ? m_checker.m_symbols.substituteTypeParams(*boundRef, Span<const TemplateParamDecl>(&singleParam, 1u), singleArgList) : boundRef;
+                        if(!m_checker.verifyConcreteClassImplementsInterface(ownerClass, method, *arg, effectiveBound, scope, arg->span, "template type argument does not implement required interface bound", errors)){
                             ok = false;
                         }
                     }
@@ -525,22 +488,13 @@ b8 CallableArgumentChecker::requiresRetainedClassTemporary(const TypeRef& expect
             continue;
         const TypeRef* input = symbols.substituteTypeParams(ctor->params.front().type, targetClass->templateParams, target);
         input = symbols.unwrapTypeAlias(input);
-        if(input && ((input->name == source->name && types.areTemplateArgListsEqual(input->templateArgs, source->templateArgs))
-            || (sourceClass && m_checker.classImplementsInterface(*sourceClass, source, *input))))
+        if(input && ((input->name == source->name && types.areTemplateArgListsEqual(input->templateArgs, source->templateArgs)) || (sourceClass && m_checker.classImplementsInterface(*sourceClass, source, *input))))
             return true;
     }
     return false;
 }
 
-b8 CallableArgumentChecker::checkBuiltinVisitor(
-    ClassDecl* const ownerClass,
-    MethodDecl& method,
-    Expr& arg,
-    MVector<ParseError>& errors,
-    const Span<const ScopedVarInfo> scope,
-    const BuiltinVisitorRuleInfo& rule,
-    const b8 receiverIsConst
-){
+b8 CallableArgumentChecker::checkBuiltinVisitor(ClassDecl* const ownerClass, MethodDecl& method, Expr& arg, MVector<ParseError>& errors, const Span<const ScopedVarInfo> scope, const BuiltinVisitorRuleInfo& rule, const b8 receiverIsConst){
     const Expr* lambda = arg.kind == ExprKind::Lambda ? &arg : nullptr;
     const MethodDecl* function = nullptr;
     const TypeRef* callableType = m_checker.m_symbols.unwrapTypeAlias(m_checker.inferExprTypeRef(ownerClass, &method, arg, scope));

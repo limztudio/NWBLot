@@ -21,22 +21,7 @@ class TextAreaScrollState{
         const ScrollViewportPlacement placement,
         const Point step
     ){
-        return PrepareTextAreaScrollState(
-            widget,
-            popup,
-            stateGeneration,
-            stateRevision,
-            modelStamp,
-            enabled,
-            readOnly,
-            placement,
-            step,
-            this.snapshot,
-            this.placement,
-            this.step,
-            this.revision,
-            this.prepared
-        );
+        return PrepareTextAreaScrollState(widget, popup, stateGeneration, stateRevision, modelStamp, enabled, readOnly, placement, step, this.snapshot, this.placement, this.step, this.revision, this.prepared);
     }
 
     public void retire(){
@@ -54,12 +39,7 @@ class TextAreaScrollState{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 TryApplyTextAreaScrollControlAction(
-    const ControlAction action,
-    const ScrollViewportPlacement accepted,
-    mut Point inOutScroll,
-    mut b8 inOutManual
-){
+b8 TryApplyTextAreaScrollControlAction(const ControlAction action, const ScrollViewportPlacement accepted, mut Point inOutScroll, mut b8 inOutManual){
     Point next = inOutScroll;
     if(action.kind == ControlActionKind::Wheel){
         const Expected<f32> nextX = TryStepScrollbarOffset(cast<f64>(inOutScroll.x), action.deltaX, action.stepX, action.maximumX);
@@ -70,11 +50,7 @@ b8 TryApplyTextAreaScrollControlAction(
         next.y = nextY.value();
         inOutManual = true;
     }
-    else if(
-        action.kind == ControlActionKind::Activate
-        && action.value >= cast<u64>(s_TextAreaScrollHorizontalBefore)
-        && action.value <= cast<u64>(s_TextAreaScrollVerticalAfter)
-    ){
+    else if(action.kind == ControlActionKind::Activate && action.value >= cast<u64>(s_TextAreaScrollHorizontalBefore) && action.value <= cast<u64>(s_TextAreaScrollVerticalAfter)){
         const b8 x = action.value <= cast<u64>(s_TextAreaScrollHorizontalAfter);
         f64 direction = 1.0;
         if(action.value == cast<u64>(s_TextAreaScrollHorizontalBefore) || action.value == cast<u64>(s_TextAreaScrollVerticalBefore))
@@ -166,20 +142,8 @@ ControlToken PrepareTextAreaScrollState(
     mut u64 inOutRevision,
     mut b8 inOutPrepared
 ){
-    const TextAreaScrollSnapshot next(
-        widget.id,
-        popup,
-        widget.declarationGeneration,
-        stateRevision,
-        modelStamp,
-        enabled,
-        readOnly
-    );
-    if(
-        !inOutPrepared || next != inOutSnapshot
-        || !SameScrollViewportPlacementGeometry(placement, inOutPlacement)
-        || step.x != inOutStep.x || step.y != inOutStep.y
-    )
+    const TextAreaScrollSnapshot next(widget.id, popup, widget.declarationGeneration, stateRevision, modelStamp, enabled, readOnly);
+    if(!inOutPrepared || next != inOutSnapshot || !SameScrollViewportPlacementGeometry(placement, inOutPlacement) || step.x != inOutStep.x || step.y != inOutStep.y)
         ++inOutRevision;
     inOutSnapshot = next;
     inOutPlacement = placement;
@@ -188,13 +152,7 @@ ControlToken PrepareTextAreaScrollState(
     return ControlToken(stateGeneration, next.model.instanceGeneration, inOutRevision);
 }
 
-void RetireTextAreaScrollState(
-    mut TextAreaScrollSnapshot outSnapshot,
-    mut ScrollViewportPlacement outPlacement,
-    mut Point outStep,
-    mut u64 inOutRevision,
-    mut b8 outPrepared
-){
+void RetireTextAreaScrollState(mut TextAreaScrollSnapshot outSnapshot, mut ScrollViewportPlacement outPlacement, mut Point outStep, mut u64 inOutRevision, mut b8 outPrepared){
     ++inOutRevision;
     outPrepared = false;
     outSnapshot = TextAreaScrollSnapshot();

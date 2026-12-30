@@ -17,15 +17,7 @@ const u32 s_GpuSubsysWaveSlotsDoubled = 32u;
 [groupshared] Array<f32x3u, s_GpuSubsysWaveSlots> s_SoftVec2;
 [groupshared] Array<f32, s_GpuSubsysWaveSlots> s_SoftScalar0;
 
-void NwbPhysicsSubsysReduceShapeMatchWorkgroup(
-    const u32 gtid,
-    mut VectorSingle sumMassRelPos,
-    mut f32 sumMass,
-    mut VectorSingle sumR,
-    mut VectorSingle col0,
-    mut VectorSingle col1,
-    mut VectorSingle col2
-){
+void NwbPhysicsSubsysReduceShapeMatchWorkgroup(const u32 gtid, mut VectorSingle sumMassRelPos, mut f32 sumMass, mut VectorSingle sumR, mut VectorSingle col0, mut VectorSingle col1, mut VectorSingle col2){
     const VectorSingle wPos = WaveActiveSum(sumMassRelPos);
     const f32 wMass = WaveActiveSum(sumMass);
     const VectorSingle wSumR = WaveActiveSum(sumR);
@@ -78,11 +70,7 @@ void NwbPhysicsSubsysReduceShapeMatchWorkgroup(
     }
 }
 
-void NwbPhysicsSubsysReducePressureWorkgroup(
-    const u32 gtid,
-    mut f32 sumVol,
-    mut f32 sumDenom
-){
+void NwbPhysicsSubsysReducePressureWorkgroup(const u32 gtid, mut f32 sumVol, mut f32 sumDenom){
     const f32 wVol = WaveActiveSum(sumVol);
     const f32 wDenom = WaveActiveSum(sumDenom);
     const u32 laneCnt = WaveGetLaneCount();
@@ -106,13 +94,7 @@ void NwbPhysicsSubsysReducePressureWorkgroup(
     }
 }
 
-void NwbPhysicsSubsysSolveShapeMatchQuat(
-    mut GpuBuffer<f32x4> shapeOut,
-    const VectorSingle com,
-    const VectorSingle a0,
-    const VectorSingle a1,
-    const VectorSingle a2
-){
+void NwbPhysicsSubsysSolveShapeMatchQuat(mut GpuBuffer<f32x4> shapeOut, const VectorSingle com, const VectorSingle a0, const VectorSingle a1, const VectorSingle a2){
     const VectorSingle qRaw = shapeOut[s_GpuSoftReduceHeaderQuatIndex];
     const f32 qLenSq = Dot(qRaw, qRaw);
     VectorSingle q = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
@@ -123,40 +105,18 @@ void NwbPhysicsSubsysSolveShapeMatchQuat(
     shapeOut[s_GpuSoftReduceHeaderQuatIndex] = q;
 }
 
-void NwbPhysicsSubsysFinalizeShapeMatch(
-    mut GpuBuffer<f32x4> shapeOut,
-    const VectorSingle pRef,
-    const VectorSingle sumMassRelPos,
-    const f32 sumMass,
-    const VectorSingle sumR,
-    const VectorSingle col0,
-    const VectorSingle col1,
-    const VectorSingle col2
-){
+void NwbPhysicsSubsysFinalizeShapeMatch(mut GpuBuffer<f32x4> shapeOut, const VectorSingle pRef, const VectorSingle sumMassRelPos, const f32 sumMass, const VectorSingle sumR, const VectorSingle col0, const VectorSingle col1, const VectorSingle col2){
     if(sumMass <= 1.0e-12f){
         shapeOut[s_GpuSoftReduceHeaderComOrPressureIndex] = VectorSingle(0.0f, 0.0f, 0.0f, 0.0f);
         shapeOut[s_GpuSoftReduceHeaderQuatIndex] = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
     }
     else{
         const VectorSingle relCom = sumMassRelPos / sumMass;
-        NwbPhysicsSubsysSolveShapeMatchQuat(
-            shapeOut,
-            pRef + relCom,
-            col0 - relCom * sumR.x,
-            col1 - relCom * sumR.y,
-            col2 - relCom * sumR.z
-        );
+        NwbPhysicsSubsysSolveShapeMatchQuat(shapeOut, pRef + relCom, col0 - relCom * sumR.x, col1 - relCom * sumR.y, col2 - relCom * sumR.z);
     }
 }
 
-void NwbPhysicsSubsysFinalizePressure(
-    mut GpuBuffer<f32x4> shapeOut,
-    const f32 sumVol,
-    const f32 sumDenom,
-    const f32 targetVol,
-    const f32 alphaTilde,
-    const b8 resetLam
-){
+void NwbPhysicsSubsysFinalizePressure(mut GpuBuffer<f32x4> shapeOut, const f32 sumVol, const f32 sumDenom, const f32 targetVol, const f32 alphaTilde, const b8 resetLam){
     const f32 curVol = Abs(sumVol);
     f32 gradSign = 1.0f;
     if(sumVol < 0.0f)
@@ -177,14 +137,7 @@ void NwbPhysicsSubsysFinalizePressure(
 
 class SoftShapeMatchReducePipeline{
     [numthreads(s_GpuWorkgroupSize)]
-    public void compute(
-        const u32 itemCount,
-        const u32 workgroupCount,
-        const u32 isPartial,
-        const GpuBuffer<f32x4> particles,
-        const GpuBuffer<f32x4> restRel,
-        mut GpuBuffer<f32x4> shapeOut
-    ){
+    public void compute(const u32 itemCount, const u32 workgroupCount, const u32 isPartial, const GpuBuffer<f32x4> particles, const GpuBuffer<f32x4> restRel, mut GpuBuffer<f32x4> shapeOut){
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32x3u groupThreadID = GpuLocalIndex3();
         const u32x3u groupID = GpuGroupId3();
@@ -245,11 +198,7 @@ class SoftShapeMatchReducePipeline{
 
 class SoftShapeMatchMergePipeline{
     [numthreads(s_GpuWorkgroupSize)]
-    public void compute(
-        const u32 partialCount,
-        const GpuBuffer<f32x4> particles,
-        mut GpuBuffer<f32x4> shapeOut
-    ){
+    public void compute(const u32 partialCount, const GpuBuffer<f32x4> particles, mut GpuBuffer<f32x4> shapeOut){
         const u32x3u groupThreadID = GpuLocalIndex3();
         const u32x3u groupID = GpuGroupId3();
         const u32 gtid = groupThreadID.x;
@@ -290,13 +239,7 @@ class SoftShapeMatchMergePipeline{
 }
 
 [gpu_kernel(s_GpuWorkgroupSize)]
-void SoftShapeMatchApplyKernel(
-    mut GpuBuffer<f32x4> particles,
-    const GpuBuffer<f32x4> restRel,
-    const GpuBuffer<f32x4> shapeOut,
-    const f32 shapeMatchBlend,
-    const f32 complianceDt2
-){
+void SoftShapeMatchApplyKernel(mut GpuBuffer<f32x4> particles, const GpuBuffer<f32x4> restRel, const GpuBuffer<f32x4> shapeOut, const f32 shapeMatchBlend, const f32 complianceDt2){
     const u32 tid = GpuIndex();
     const f32 compDt2 = Max(complianceDt2, 0.0f);
     const VectorSingle posInvMass = particles[tid];
@@ -409,13 +352,7 @@ class SoftPressureReducePipeline{
 
 class SoftPressureMergePipeline{
     [numthreads(s_GpuWorkgroupSize)]
-    public void compute(
-        const u32 partialCount,
-        const u32 resetLambda,
-        const f32 targetVolume,
-        const f32 pressureAlphaTilde,
-        mut GpuBuffer<f32x4> shapeOut
-    ){
+    public void compute(const u32 partialCount, const u32 resetLambda, const f32 targetVolume, const f32 pressureAlphaTilde, mut GpuBuffer<f32x4> shapeOut){
         const u32x3u groupThreadID = GpuLocalIndex3();
         const u32x3u groupID = GpuGroupId3();
         const u32 gtid = groupThreadID.x;
@@ -440,11 +377,7 @@ class SoftPressureMergePipeline{
 }
 
 [gpu_kernel(s_GpuWorkgroupSize)]
-void SoftPressureApplyKernel(
-    mut GpuBuffer<f32x4> particles,
-    const GpuBuffer<f32x4> grads,
-    const GpuBuffer<f32x4> shapeOut
-){
+void SoftPressureApplyKernel(mut GpuBuffer<f32x4> particles, const GpuBuffer<f32x4> grads, const GpuBuffer<f32x4> shapeOut){
     const u32 tid = GpuIndex();
     const VectorSingle posInvMass = particles[tid];
     if(posInvMass.w <= 0.0f)
@@ -460,12 +393,7 @@ void SoftPressureApplyKernel(
 
 class SoftComputeStatsPipeline{
     [numthreads(s_GpuWorkgroupSize)]
-    public void compute(
-        const u32 particleCount,
-        const GpuBuffer<f32x4> particles,
-        const GpuBuffer<GpuPhysicsSoftParticleState> states,
-        mut GpuBuffer<f32x4> statsOut
-    ){
+    public void compute(const u32 particleCount, const GpuBuffer<f32x4> particles, const GpuBuffer<GpuPhysicsSoftParticleState> states, mut GpuBuffer<f32x4> statsOut){
         const u32x3u groupThreadID = GpuLocalIndex3();
         const u32x3u groupID = GpuGroupId3();
         [groupshared] Array<f32x4, s_GpuSubsysWaveSlots> s_StatsMinVel;

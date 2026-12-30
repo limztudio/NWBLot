@@ -32,15 +32,7 @@ RenderState PaintRenderStateForBlendMode(const PaintBlendMode mode){
         srcBlend = BlendFactor::Zero;
         srcBlendAlpha = BlendFactor::Zero;
     }
-    state.blendState.targets[s_ShaderUiColorTargetLocation]
-        .enableBlend()
-        .setSrcBlend(srcBlend)
-        .setDestBlend(destBlend)
-        .setBlendOp(BlendOp::Add)
-        .setSrcBlendAlpha(srcBlendAlpha)
-        .setDestBlendAlpha(BlendFactor::InvSrcAlpha)
-        .setBlendOpAlpha(BlendOp::Add)
-    ;
+    state.blendState.targets[s_ShaderUiColorTargetLocation].enableBlend().setSrcBlend(srcBlend).setDestBlend(destBlend).setBlendOp(BlendOp::Add).setSrcBlendAlpha(srcBlendAlpha).setDestBlendAlpha(BlendFactor::InvSrcAlpha).setBlendOpAlpha(BlendOp::Add);
     return state;
 }
 
@@ -73,9 +65,7 @@ b8 GpuRendererState::createResources(){
     for(usize modeIndex = 0u; modeIndex < s_PaintBlendModeCount; ++modeIndex){
         GraphicsPipelineDesc baseDesc = GpuBuildPipelineDesc(UiPaintPipeline);
         baseDesc.setRenderState(PaintRenderStateForBlendMode(cast<PaintBlendMode>(modeIndex)));
-        const Expected<GraphicsPipelineHandle> acquired = resources.deref().m_pipelineCache.acquireGraphics(
-            paintVsId, paintPsId, s_DefaultVariant, cast<u64>(modeIndex), baseDesc, targetInfo, this.m_assets, this.m_resolver
-        );
+        const Expected<GraphicsPipelineHandle> acquired = resources.deref().m_pipelineCache.acquireGraphics(paintVsId, paintPsId, s_DefaultVariant, cast<u64>(modeIndex), baseDesc, targetInfo, this.m_assets, this.m_resolver);
         if(!acquired.has_value())
             return false;
     }
@@ -91,9 +81,7 @@ b8 GpuRendererState::prepareOutputPipeline(const FramebufferInfo info){
     if(existing.has_value() && existing.value().deref().getFramebufferInfo() == info)
         return true;
     const GraphicsPipelineDesc description = GpuBuildPipelineDesc(UiOutputPipeline);
-    const Expected<GraphicsPipelineHandle> acquired = this.m_resources.deref().m_pipelineCache.acquireDeclaredGraphics(
-        outputVsId, outputPsId, s_DefaultVariant, GpuPipelineStateKey(UiOutputPipeline), description, info, this.m_assets, this.m_resolver
-    );
+    const Expected<GraphicsPipelineHandle> acquired = this.m_resources.deref().m_pipelineCache.acquireDeclaredGraphics(outputVsId, outputPsId, s_DefaultVariant, GpuPipelineStateKey(UiOutputPipeline), description, info, this.m_assets, this.m_resolver);
     return acquired.has_value();
 }
 

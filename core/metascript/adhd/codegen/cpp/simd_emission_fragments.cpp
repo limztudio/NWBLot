@@ -58,15 +58,7 @@ void SimdEmissionFragments::EmitSimdIntTwosComplementNegateSuffix(MString& out, 
     out.append(isDouble ? ", ::VectorDoubleTrueInt()), ::VectorDoubleReplicateInt(1ull))" : ", ::VectorTrueInt()), ::VectorReplicateInt(1u))");
 }
 
-void SimdEmissionFragments::EmitSimdVecWithReplacedWLane(
-    const SourceEmitter& emitter,
-    const MStringView simdType,
-    const Expr& baseVec,
-    const MStringView explicitLoadFn,
-    const u32 baseZeroedAbove,
-    const Expr& wArg,
-    MString& out
-){
+void SimdEmissionFragments::EmitSimdVecWithReplacedWLane(const SourceEmitter& emitter, const MStringView simdType, const Expr& baseVec, const MStringView explicitLoadFn, const u32 baseZeroedAbove, const Expr& wArg, MString& out){
     const b8 isDouble = IsDoubleSimdType(simdType);
     const b8 isInt = IsIntSimdType(simdType);
     const auto emitBaseVec = [&](){
@@ -93,7 +85,8 @@ void SimdEmissionFragments::EmitSimdVecWithReplacedWLane(
             return;
         }
         if(explicitLoadFn.empty()){
-            if(const Expr* negInner = SimdOptimizationAnalysis::TryUnwrapSimdNegatedVecExpr(baseVec, simdType, emitter.m_symbols);
+            if(
+                const Expr* negInner = SimdOptimizationAnalysis::TryUnwrapSimdNegatedVecExpr(baseVec, simdType, emitter.m_symbols);
                 negInner && negInner->resolvedSimdType == simdType && SimdLaneZeroAnalysis::InferSimdRegZeroedAboveLane(*negInner, isDouble, &emitter.m_symbols, emitter.activeLocalVarDecls()) <= 3u
             ){
                 out.append(isDouble ? "::VectorDoubleXorInt(" : "::VectorXorInt(");

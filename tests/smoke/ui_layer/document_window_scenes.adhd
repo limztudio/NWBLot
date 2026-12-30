@@ -24,10 +24,7 @@ const f32 s_UiWindowSmokeSeparatorHeight = 1.0f;
 const f32 s_UiWindowSmokeControlHeight = 26.0f;
 const f32 s_UiWindowSmokeControlWidth = 80.0f;
 const f32 s_UiWindowSmokeGap = 4.0f;
-const Array<StringView, 16u> s_UiTextAreaSmokeRectNames(
-    "bounds", "content", "clip", "caret", "reset", "long", "readonly", "enabled", "viewport", "clipboard", "outside", "x_track", "x_thumb", "y_track", "y_thumb",
-    "corner"
-);
+const Array<StringView, 16u> s_UiTextAreaSmokeRectNames("bounds", "content", "clip", "caret", "reset", "long", "readonly", "enabled", "viewport", "clipboard", "outside", "x_track", "x_thumb", "y_track", "y_thumb", "corner");
 const Array<StringView, 17u> s_UiTextureImageSmokeRectNames(
     "before", "after", "default_tile", "alternate_tile", "tinted", "zero_alpha", "frozen", "external", "external_clip", "default_atlas", "alternate_atlas",
     "skin_fill", "parent_image", "child_image", "parent", "child", "builder_image"
@@ -161,13 +158,7 @@ b8 PollSmokeClipboardSeed(mut IClipboardService clipRef, mut ClipboardRequestTok
     const ClipboardPollResultEnum status = clipRef.poll(token, completion);
     if(status == ClipboardPollResult::Pending)
         return true;
-    if(
-        status == ClipboardPollResult::Completed
-        && completion.token == token
-        && completion.operation == ClipboardOperation::WriteText
-        && completion.channel == ClipboardChannel::Clipboard
-        && completion.status == ClipboardStatus::Success
-    ){
+    if(status == ClipboardPollResult::Completed && completion.token == token && completion.operation == ClipboardOperation::WriteText && completion.channel == ClipboardChannel::Clipboard && completion.status == ClipboardStatus::Success){
         token = ClipboardRequestToken();
         outSeeded = true;
         return true;
@@ -175,15 +166,7 @@ b8 PollSmokeClipboardSeed(mut IClipboardService clipRef, mut ClipboardRequestTok
     return false;
 }
 
-b8 ExtractTextAreaSmokeCaretGeometry(
-    const EditCaretGeometry geometry,
-    const usize displayCaret,
-    const EditBoxRange selectionRange,
-    const EditBoxPlacement placement,
-    mut UiTextAreaSnapshot current,
-    mut Rect outLocalCaret,
-    mut u64 outLineCount
-){
+b8 ExtractTextAreaSmokeCaretGeometry(const EditCaretGeometry geometry, const usize displayCaret, const EditBoxRange selectionRange, const EditBoxPlacement placement, mut UiTextAreaSnapshot current, mut Rect outLocalCaret, mut u64 outLineCount){
     const Expected<Rect> localCaret = geometry.caretRect(displayCaret);
     const usize lineCount = geometry.lines().size();
     if(!localCaret.has_value() || lineCount > 32u)
@@ -206,31 +189,14 @@ b8 ExtractTextAreaSmokeCaretGeometry(
     return true;
 }
 
-b8 ShapeAndExtractTextAreaSmokeGeometry(
-    const EditModel model,
-    const DisplayMetrics display,
-    const EditBoxPlacement placement,
-    mut EditBoxView observed,
-    mut TextService text,
-    mut UiTextAreaSnapshot current,
-    mut Rect outLocalCaret,
-    mut u64 outLineCount
-){
+b8 ShapeAndExtractTextAreaSmokeGeometry(const EditModel model, const DisplayMetrics display, const EditBoxPlacement placement, mut EditBoxView observed, mut TextService text, mut UiTextAreaSnapshot current, mut Rect outLocalCaret, mut u64 outLineCount){
     if(!observed.snapshot(model))
         return false;
     ShapeRequest request();
     request.fontSize = 16.0f;
     if(observed.shape(text, request) != TextLayoutStatus::Success || !observed.measure(text, display))
         return false;
-    return ExtractTextAreaSmokeCaretGeometry(
-        observed.caretGeometry(),
-        observed.displayCaret(),
-        observed.selectionRange(),
-        placement,
-        current,
-        outLocalCaret,
-        outLineCount
-    );
+    return ExtractTextAreaSmokeCaretGeometry(observed.caretGeometry(), observed.displayCaret(), observed.selectionRange(), placement, current, outLocalCaret, outLineCount);
 }
 
 u8 SmokeStepRampUnorm8(const u32 x){
@@ -251,13 +217,7 @@ u8 SmokeChannelUnorm8(const u32 channel, const u32 x){
     return 255u;
 }
 
-b8 InitUiTextSmokeSamples(
-    mut Label latin,
-    mut Label korean,
-    mut Label clipped,
-    mut SharedGlyphPage coverage,
-    mut Array<SharedSdfAtlasPage, 4u> sdf
-){
+b8 InitUiTextSmokeSamples(mut Label latin, mut Label korean, mut Label clipped, mut SharedGlyphPage coverage, mut Array<SharedSdfAtlasPage, 4u> sdf){
     Array<u8, 48u> coveragePixels;
     for(u32 y = 0u; y < 4u; ++y){
         for(u32 x = 0u; x < 12u; ++x)
@@ -291,9 +251,7 @@ b8 InitUiTextSmokeSamples(
     koreanRequest.fontSize = 22.0f;
     koreanRequest.scriptTag = PackFourCharTag('H', 'a', 'n', 'g');
 
-    const b8 configured = latin.setText(latinRequest) == TextLayoutStatus::Success
-        && clipped.setText(clippedRequest) == TextLayoutStatus::Success
-        && korean.setText(koreanRequest) == TextLayoutStatus::Success;
+    const b8 configured = latin.setText(latinRequest) == TextLayoutStatus::Success && clipped.setText(clippedRequest) == TextLayoutStatus::Success && korean.setText(koreanRequest) == TextLayoutStatus::Success;
     return configured && atlasesCreated;
 }
 
@@ -306,13 +264,7 @@ Rect TextureSmokeUv24(const f32 x, const f32 y){
     return TextureSmokeUv(x, y, 24.0f);
 }
 
-void InitUiTextureImageSmokeSources(
-    mut AssetManager assets,
-    mut SharedImageSource defaultSource,
-    mut SharedImageSource alternateSource,
-    mut SharedImageSource replacementSource,
-    mut b8 sourcesValid
-){
+void InitUiTextureImageSmokeSources(mut AssetManager assets, mut SharedImageSource defaultSource, mut SharedImageSource alternateSource, mut SharedImageSource replacementSource, mut b8 sourcesValid){
     UiSmokeImageAssetLoader loader();
     loader.load(assets, AssetRef<UiSkin>(s_SmokeAlternateSkinPath), defaultSource, alternateSource);
     replacementSource = defaultSource;
@@ -325,12 +277,7 @@ void InitUiTextureImageSmokeSources(
         && defaultSource.deref().generation() != alternateSource.deref().generation();
 }
 
-b8 ReplaceUiTextureImageSmokeSource(
-    const b8 replacementAlternate,
-    const SharedImageSource defaultSource,
-    const SharedImageSource alternateSource,
-    mut SharedImageSource replacementSource
-){
+b8 ReplaceUiTextureImageSmokeSource(const b8 replacementAlternate, const SharedImageSource defaultSource, const SharedImageSource alternateSource, mut SharedImageSource replacementSource){
     if(!defaultSource.valid() || !alternateSource.valid() || !replacementSource.valid())
         return false;
     SharedImageSource payloadSource = alternateSource;
@@ -340,12 +287,7 @@ b8 ReplaceUiTextureImageSmokeSource(
     if(!next.valid())
         return false;
     const u64 nextGeneration = next.deref().generation();
-    if(
-        nextGeneration == replacementSource.deref().generation()
-        || nextGeneration == defaultSource.deref().generation()
-        || nextGeneration == alternateSource.deref().generation()
-        || next.deref().identity().name() != defaultSource.deref().identity().name()
-    )
+    if(nextGeneration == replacementSource.deref().generation() || nextGeneration == defaultSource.deref().generation() || nextGeneration == alternateSource.deref().generation() || next.deref().identity().name() != defaultSource.deref().identity().name())
         return false;
     replacementSource = next;
     return true;
@@ -370,13 +312,7 @@ Name SmokeImageSourceName(const SharedImageSource source){
     return Name();
 }
 
-void ReadSmokeTextureGenerations(
-    const SharedImageSource defaultSource,
-    const SharedImageSource alternateSource,
-    const SharedImageSource replacementSource,
-    mut Array<u64, 3u> generations,
-    mut u32 outSameIdentity
-){
+void ReadSmokeTextureGenerations(const SharedImageSource defaultSource, const SharedImageSource alternateSource, const SharedImageSource replacementSource, mut Array<u64, 3u> generations, mut u32 outSameIdentity){
     generations[0u] = SmokeImageSourceGeneration(defaultSource);
     generations[1u] = SmokeImageSourceGeneration(alternateSource);
     generations[2u] = SmokeImageSourceGeneration(replacementSource);
@@ -612,15 +548,7 @@ b8 UiTextAreaSmokeScene::observeState(mut UiPaintContext context){
     LogSmokeRectangles(s_UiTextAreaSmokeTag, current.sequence, s_UiTextAreaSmokeRectNames, current.rectangles);
     for(u32 index = 0u; index < current.selectionCount; ++index){
         const Rect rectangle = current.selections[index];
-        [essential] info(
-            "UiTextAreaSmoke: geometry sequence={} selection_{}={},{},{},{}"
-            , current.sequence
-            , index
-            , rectangle.x
-            , rectangle.y
-            , rectangle.width
-            , rectangle.height
-        );
+        [essential] info("UiTextAreaSmoke: geometry sequence={} selection_{}={},{},{},{}", current.sequence, index, rectangle.x, rectangle.y, rectangle.width, rectangle.height);
     }
     return true;
 }
@@ -819,9 +747,7 @@ b8 UiTextureImageSmokeScene::paintImages(mut UiPaintContext context, const f32 w
     const b8 popped = context.paint.popClip();
     if(!clipped || !popped)
         return false;
-    return context.paint.drawImage(this.m_default, this.m_declared.rectangles[9u])
-        && context.paint.drawImage(this.m_alternate, this.m_declared.rectangles[10u])
-        && context.paint.drawRegion(s_UiSmokeNameProgressFill, this.m_declared.rectangles[11u]);
+    return context.paint.drawImage(this.m_default, this.m_declared.rectangles[9u]) && context.paint.drawImage(this.m_alternate, this.m_declared.rectangles[10u]) && context.paint.drawRegion(s_UiSmokeNameProgressFill, this.m_declared.rectangles[11u]);
 }
 
 b8 UiTextureImageSmokeScene::paintBuilderImages(mut Builder ui, const Rect bounds){
@@ -919,17 +845,7 @@ b8 UiTextureImageSmokeScene::paintPopups(mut UiPaintContext context, const f32 r
 void UiTextureImageSmokeScene::observeState(mut UiPaintContext context){
     UiTextureImageSnapshot current = this.m_declared;
     current.display = context.display;
-    const PassiveSmokeTargetObservation observation = ObservePassiveSmokeTargets(
-        context.ui.input(),
-        this.m_parent.instanceGeneration(),
-        this.m_child.instanceGeneration(),
-        2u,
-        current.rectangles.size(),
-        8u,
-        14u,
-        15u,
-        current.rectangles
-    );
+    const PassiveSmokeTargetObservation observation = ObservePassiveSmokeTargets(context.ui.input(), this.m_parent.instanceGeneration(), this.m_child.instanceGeneration(), 2u, current.rectangles.size(), 8u, 14u, 15u, current.rectangles);
     current.values[0u] = cast<u64>(this.m_phase);
     current.values[1u] = cast<u64>(observation.focusCode);
     current.values[2u] = cast<u64>(this.m_beforeClicks);
@@ -945,8 +861,7 @@ void UiTextureImageSmokeScene::observeState(mut UiPaintContext context){
     u32 sameIdentity = 0u;
     ReadSmokeTextureGenerations(this.m_default, this.m_alternate, this.m_replacement, current.generations, sameIdentity);
 
-    const b8 stateChanged = current.values != this.m_snapshot.values
-        || current.generations != this.m_snapshot.generations;
+    const b8 stateChanged = current.values != this.m_snapshot.values || current.generations != this.m_snapshot.generations;
     const PassiveSmokeSnapshotUpdate update = PublishPassiveSmokeSnapshot(stateChanged, current, this.m_snapshot);
     if(!update.published)
         return;
@@ -954,14 +869,7 @@ void UiTextureImageSmokeScene::observeState(mut UiPaintContext context){
         LogSmokeDisplay(s_UiTextureImageSmokeTag, current.display);
     }
     LogSmokeValues(s_UiTextureImageSmokeTag, current.sequence, current.values);
-    [essential] info(
-        "UiTextureImageSmoke: sources sequence={} generations={},{},{} same_identity={}"
-        , current.sequence
-        , current.generations[0u]
-        , current.generations[1u]
-        , current.generations[2u]
-        , sameIdentity
-    );
+    [essential] info("UiTextureImageSmoke: sources sequence={} generations={},{},{} same_identity={}", current.sequence, current.generations[0u], current.generations[1u], current.generations[2u], sameIdentity);
     LogSmokeRectangles(s_UiTextureImageSmokeTag, current.sequence, s_UiTextureImageSmokeRectNames, current.rectangles);
 }
 
@@ -1035,17 +943,7 @@ void UiWindowSmokeScene::observeState(const WindowMetrics metrics){
     this.m_lastCount = this.m_count;
     this.m_lastLocked = this.m_locked;
     this.m_displayChanged = false;
-    [essential] info(
-        "UiWindowSmoke: state sequence={} bounds={},{},{},{} collapsed={} locked={} count={}"
-        , this.m_sequence
-        , bounds.x
-        , bounds.y
-        , bounds.width
-        , bounds.height
-        , cast<u32>(this.m_window.collapsed)
-        , cast<u32>(this.m_locked)
-        , this.m_count
-    );
+    [essential] info("UiWindowSmoke: state sequence={} bounds={},{},{},{} collapsed={} locked={} count={}", this.m_sequence, bounds.x, bounds.y, bounds.width, bounds.height, cast<u32>(this.m_window.collapsed), cast<u32>(this.m_locked), this.m_count);
     const Rect title(bounds.x, bounds.y, bounds.width, metrics.titleHeight);
     const Rect collapse = ResolveWindowCollapseBounds(this.m_window, metrics);
     const Rect resize = ResolveWindowResizeBounds(this.m_window, metrics);
@@ -1089,13 +987,7 @@ void UiWindowSmokeScene::observeState(const WindowMetrics metrics){
 
 void UiWindowSmokeScene::logAction(const StringView action){
     ++this.m_actions;
-    [essential] info(
-        "UiWindowSmoke: action={} count={} locked={} actions={}"
-        , action
-        , this.m_count
-        , cast<u32>(this.m_locked)
-        , this.m_actions
-    );
+    [essential] info("UiWindowSmoke: action={} count={} locked={} actions={}", action, this.m_count, cast<u32>(this.m_locked), this.m_actions);
 }
 
 void UiWindowSmokeScene::paintMarkers(mut UiPaintContext context, const WindowMetrics metrics)const{

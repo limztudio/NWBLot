@@ -154,11 +154,7 @@ void CommandBufferResourceReferences::retainMember(MembershipEntry& membership){
 }
 
 template<b8 Own, typename Resource>
-void CommandBufferResourceReferences::trackTypedResourceSlow(
-    Resource& resource,
-    Vector<NotNull<Resource*>, Alloc::GlobalArena>& tracked,
-    Resource*& lastRetained
-){
+void CommandBufferResourceReferences::trackTypedResourceSlow(Resource& resource, Vector<NotNull<Resource*>, Alloc::GlobalArena>& tracked, Resource*& lastRetained){
     using namespace __hidden_command_buffer_resource_references;
     constexpr u8 typeFlag = IsSame_V<Resource, Buffer> ? s_FlagBuffer : s_FlagTexture;
     GraphicsResource* const key = &resource;
@@ -325,10 +321,7 @@ b8 CommandBufferResourceReferences::requiresCloseValidation(Resource& resource, 
         m_hasDynamicReadinessResources = true;
         return true;
     }
-    return sharingMode == VK_SHARING_MODE_CONCURRENT
-        || &resource.m_context != &m_context
-        || !resource.m_gpuReady.load(MemoryOrder::acquire)
-        || !resource.getQueueAdmissionSnapshot().valid();
+    return sharingMode == VK_SHARING_MODE_CONCURRENT || &resource.m_context != &m_context || !resource.m_gpuReady.load(MemoryOrder::acquire) || !resource.getQueueAdmissionSnapshot().valid();
 }
 
 void CommandBufferResourceReferences::pushRetained(Buffer& buffer){

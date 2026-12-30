@@ -25,11 +25,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32 NwbCausticSwFastRemapPhotonIndex(
-    const NwbCausticPhotonParams params,
-    const u32 causticLightCount,
-    const u32 dispatchIndex
-){
+u32 NwbCausticSwFastRemapPhotonIndex(const NwbCausticPhotonParams params, const u32 causticLightCount, const u32 dispatchIndex){
     if(dispatchIndex >= params.photonCount || params.emissionTargetCount == 0u || causticLightCount == 0u)
         return dispatchIndex;
 

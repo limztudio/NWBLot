@@ -47,12 +47,7 @@ class MeshGeometryBufferPolicy{
         return outLayout;
     }
 
-    public b8 requiresObjectCacheDecode(
-        const b8 acceptedContent,
-        const b8 runtimeMesh,
-        const u64 runtimeGeometryContentRevision,
-        const u64 acceptedContentRevision
-    )const{
+    public b8 requiresObjectCacheDecode(const b8 acceptedContent, const b8 runtimeMesh, const u64 runtimeGeometryContentRevision, const u64 acceptedContentRevision)const{
         return !acceptedContent || (runtimeMesh && (runtimeGeometryContentRevision == 0u || acceptedContentRevision != runtimeGeometryContentRevision));
     }
 

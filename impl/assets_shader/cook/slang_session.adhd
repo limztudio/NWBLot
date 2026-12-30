@@ -11,20 +11,34 @@
 
 
 NativeSlangStage ResolveSlangStage(const StringView stage){
-    if(stage == s_SlangStageVertex) return NativeSlangStage::SLANG_STAGE_VERTEX;
-    if(stage == s_SlangStageHull) return NativeSlangStage::SLANG_STAGE_HULL;
-    if(stage == s_SlangStageDomain) return NativeSlangStage::SLANG_STAGE_DOMAIN;
-    if(stage == s_SlangStageGeometry) return NativeSlangStage::SLANG_STAGE_GEOMETRY;
-    if(stage == s_SlangStageFragment) return NativeSlangStage::SLANG_STAGE_FRAGMENT;
-    if(stage == s_SlangStageCompute) return NativeSlangStage::SLANG_STAGE_COMPUTE;
-    if(stage == s_SlangStageAmplification) return NativeSlangStage::SLANG_STAGE_AMPLIFICATION;
-    if(stage == s_SlangStageMesh) return NativeSlangStage::SLANG_STAGE_MESH;
-    if(stage == s_SlangStageRayGeneration) return NativeSlangStage::SLANG_STAGE_RAY_GENERATION;
-    if(stage == s_SlangStageAnyHit) return NativeSlangStage::SLANG_STAGE_ANY_HIT;
-    if(stage == s_SlangStageClosestHit) return NativeSlangStage::SLANG_STAGE_CLOSEST_HIT;
-    if(stage == s_SlangStageMiss) return NativeSlangStage::SLANG_STAGE_MISS;
-    if(stage == s_SlangStageIntersection) return NativeSlangStage::SLANG_STAGE_INTERSECTION;
-    if(stage == s_SlangStageCallable) return NativeSlangStage::SLANG_STAGE_CALLABLE;
+    if(stage == s_SlangStageVertex)
+        return NativeSlangStage::SLANG_STAGE_VERTEX;
+    if(stage == s_SlangStageHull)
+        return NativeSlangStage::SLANG_STAGE_HULL;
+    if(stage == s_SlangStageDomain)
+        return NativeSlangStage::SLANG_STAGE_DOMAIN;
+    if(stage == s_SlangStageGeometry)
+        return NativeSlangStage::SLANG_STAGE_GEOMETRY;
+    if(stage == s_SlangStageFragment)
+        return NativeSlangStage::SLANG_STAGE_FRAGMENT;
+    if(stage == s_SlangStageCompute)
+        return NativeSlangStage::SLANG_STAGE_COMPUTE;
+    if(stage == s_SlangStageAmplification)
+        return NativeSlangStage::SLANG_STAGE_AMPLIFICATION;
+    if(stage == s_SlangStageMesh)
+        return NativeSlangStage::SLANG_STAGE_MESH;
+    if(stage == s_SlangStageRayGeneration)
+        return NativeSlangStage::SLANG_STAGE_RAY_GENERATION;
+    if(stage == s_SlangStageAnyHit)
+        return NativeSlangStage::SLANG_STAGE_ANY_HIT;
+    if(stage == s_SlangStageClosestHit)
+        return NativeSlangStage::SLANG_STAGE_CLOSEST_HIT;
+    if(stage == s_SlangStageMiss)
+        return NativeSlangStage::SLANG_STAGE_MISS;
+    if(stage == s_SlangStageIntersection)
+        return NativeSlangStage::SLANG_STAGE_INTERSECTION;
+    if(stage == s_SlangStageCallable)
+        return NativeSlangStage::SLANG_STAGE_CALLABLE;
     return NativeSlangStage::SLANG_STAGE_NONE;
 }
 
@@ -38,10 +52,7 @@ void AppendSlangSearchPath(const StringView path, mut GlobalAllocator storage, m
     paths.emplace_back(path, storage);
 }
 
-void SetSlangMacro(
-    const StringView name, const StringView definition, mut GlobalAllocator storage,
-    mut AdhdCompilerList<GlobalString> names, mut AdhdCompilerList<GlobalString> values
-){
+void SetSlangMacro(const StringView name, const StringView definition, mut GlobalAllocator storage, mut AdhdCompilerList<GlobalString> names, mut AdhdCompilerList<GlobalString> values){
     if(name.empty())
         return;
     StringView value = definition;

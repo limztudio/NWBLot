@@ -125,15 +125,7 @@ void CommandList::setGraphicsState(const GraphicsState& state){
         && sameFramebuffer
         && m_graphicsBuffersValidatedInPass
         && !indirectParamsChanged
-        && (
-            !pipelineChanged
-            || (
-                state.framebuffer->m_staticStructureValid
-                && state.framebuffer->m_allAttachmentsManagedNonVirtual
-                && state.framebuffer->m_allAttachmentsExclusiveSharing
-                && !m_stateTracker.hasPermanentTextureStates()
-            )
-        );
+        && (!pipelineChanged || (state.framebuffer->m_staticStructureValid && state.framebuffer->m_allAttachmentsManagedNonVirtual && state.framebuffer->m_allAttachmentsExclusiveSharing && !m_stateTracker.hasPermanentTextureStates()));
     b8 onlyVertexOffsetsChanged = false;
     if(!canFastHandleBuffers && samePassFastEligible){
         const auto bufferReadyNoBarrier = [&](Buffer* const buffer, const ResourceStates::Mask requiredState)noexcept -> b8{
@@ -365,15 +357,7 @@ void CommandList::setGraphicsState(const GraphicsState& state){
     m_hasBoundGraphicsState = true;
     m_graphicsBuffersValidatedInPass = m_renderPassActive;
 
-    applyRasterPipelineAndDynamicState(
-        state.pipeline,
-        pipelineChanged,
-        state.blendConstantColor,
-        blendConstantsChanged,
-        state.dynamicStencilRefValue,
-        dynamicStencilRefChanged,
-        true
-    );
+    applyRasterPipelineAndDynamicState(state.pipeline, pipelineChanged, state.blendConstantColor, blendConstantsChanged, state.dynamicStencilRefValue, dynamicStencilRefChanged, true);
 
     if(updateViewport || updateScissor)
         setViewportState(state.viewport, updateViewport, updateScissor);
@@ -492,7 +476,12 @@ void CommandList::setRasterDynamicState(const RenderState& renderState, const Co
         m_context.deviceDispatch.vkCmdSetDepthBounds(commandBuffer, 0.f, 1.f);
         m_cachedDynamicGraphicsState.staticDefaultsBound = true;
     }
-    if(!m_cachedDynamicGraphicsState.valid || m_cachedDynamicGraphicsState.depthBiasConstant != depthBiasConstant || m_cachedDynamicGraphicsState.depthBiasClamp != rasterState.depthBiasClamp || m_cachedDynamicGraphicsState.depthBiasSlope != rasterState.slopeScaledDepthBias){
+    if(
+        !m_cachedDynamicGraphicsState.valid
+        || m_cachedDynamicGraphicsState.depthBiasConstant != depthBiasConstant
+        || m_cachedDynamicGraphicsState.depthBiasClamp != rasterState.depthBiasClamp
+        || m_cachedDynamicGraphicsState.depthBiasSlope != rasterState.slopeScaledDepthBias
+    ){
         m_context.deviceDispatch.vkCmdSetDepthBias(commandBuffer, depthBiasConstant, rasterState.depthBiasClamp, rasterState.slopeScaledDepthBias);
         m_cachedDynamicGraphicsState.depthBiasConstant = depthBiasConstant;
         m_cachedDynamicGraphicsState.depthBiasClamp = rasterState.depthBiasClamp;
@@ -590,9 +579,7 @@ void CommandList::bindVertexBuffersNative(const Span<const VertexBufferBinding> 
     sortedBindings.resize(vertexBuffers.size());
     for(usize i = 0u; i < vertexBuffers.size(); ++i)
         sortedBindings.data()[i] = vertexBuffers[i];
-    Sort(sortedBindings.begin(), sortedBindings.end(), [](const VertexBufferBinding& lhs, const VertexBufferBinding& rhs)noexcept{
-        return lhs.slot < rhs.slot;
-    });
+    Sort(sortedBindings.begin(), sortedBindings.end(), [](const VertexBufferBinding& lhs, const VertexBufferBinding& rhs)noexcept{ return lhs.slot < rhs.slot; });
     emitBindings(sortedBindings.data(), sortedBindings.size());
 }
 
@@ -644,10 +631,7 @@ b8 CommandList::beginDynamicRendering(Framebuffer& framebuffer, const RenderPass
         auto& depthTex = *MakeNotNull(fbDesc.depthAttachment.texture);
         VkImageView depthViewHandle = VK_NULL_HANDLE;
         if(hasDefaultCache){
-            depthViewHandle = (depthTex.m_aspectMask & VK_IMAGE_ASPECT_DEPTH_BIT) != 0
-                ? framebuffer.m_cachedDefaultDepthAttachment.imageView
-                : framebuffer.m_cachedDefaultStencilAttachment.imageView
-            ;
+            depthViewHandle = (depthTex.m_aspectMask & VK_IMAGE_ASPECT_DEPTH_BIT) != 0 ? framebuffer.m_cachedDefaultDepthAttachment.imageView : framebuffer.m_cachedDefaultStencilAttachment.imageView;
         }
         else{
             const auto depthView = framebuffer.resolveDepthAttachmentView();
@@ -685,11 +669,7 @@ b8 CommandList::beginDynamicRendering(Framebuffer& framebuffer, const RenderPass
         if(!framebuffer.m_allViewsCached.load(MemoryOrder::relaxed))
             framebuffer.m_allViewsCached.store(true, MemoryOrder::release);
         u8 expectedCacheState = 0u;
-        if(
-            !hasDefaultCache
-            && framebuffer.m_defaultRenderingCacheState.load(MemoryOrder::relaxed) == 0u
-            && framebuffer.m_defaultRenderingCacheState.compare_exchange_strong(expectedCacheState, 1u, MemoryOrder::acq_rel, MemoryOrder::relaxed)
-        ){
+        if(!hasDefaultCache && framebuffer.m_defaultRenderingCacheState.load(MemoryOrder::relaxed) == 0u && framebuffer.m_defaultRenderingCacheState.compare_exchange_strong(expectedCacheState, 1u, MemoryOrder::acq_rel, MemoryOrder::relaxed)){
             for(u32 i = 0u; i < numColorAttachments; ++i){
                 VkRenderingAttachmentInfo& cachedColor = framebuffer.m_cachedDefaultColorAttachments[i];
                 cachedColor = VulkanDetail::MakeVkStruct<VkRenderingAttachmentInfo>(VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO);

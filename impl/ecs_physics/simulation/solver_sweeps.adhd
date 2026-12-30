@@ -566,10 +566,7 @@ b8 SweepHeightfieldNonConvexPair(
     f32 otherSweepRad = 0.0f;
     if(otherType == ShapeType::Mesh){
         const VectorSingle lcOther = VectorSingle(otherSweep.localCenter);
-        const VectorSingle meshExt = Max(
-            Abs(VectorSingle(otherLocalBox.lowerBound) - lcOther),
-            Abs(VectorSingle(otherLocalBox.upperBound) - lcOther)
-        );
+        const VectorSingle meshExt = Max(Abs(VectorSingle(otherLocalBox.lowerBound) - lcOther), Abs(VectorSingle(otherLocalBox.upperBound) - lcOther));
         otherSweepRad = Length(meshExt.xyz);
     }
     else{
@@ -679,21 +676,7 @@ b8 SweepHeightfieldNonConvexPair(
                     );
                 }
                 else{
-                    toi = ComputeHeightfieldTimeOfImpactViewsPrecomputed(
-                        triView,
-                        hfSweep,
-                        heightfieldShapes[otherGeom],
-                        otherSweep,
-                        curBest,
-                        forSensor,
-                        otherShapeId,
-                        triFilter,
-                        angHf,
-                        angOther,
-                        otherSweepRad,
-                        sampleRelToiPos,
-                        sampleRelToiRot
-                    );
+                    toi = ComputeHeightfieldTimeOfImpactViewsPrecomputed(triView, hfSweep, heightfieldShapes[otherGeom], otherSweep, curBest, forSensor, otherShapeId, triFilter, angHf, angOther, otherSweepRad, sampleRelToiPos, sampleRelToiRot);
                 }
                 if(toi.hit() && !toi.initialOverlap() && toi.fraction() < curBest){
                     curBest = toi.fraction();
@@ -719,16 +702,7 @@ b8 SweepHeightfieldNonConvexPair(
     return anyHit;
 }
 
-f32 EvalInfinitePlanePairDistAt(
-    const Shape sA,
-    const Sweep3D sweepA,
-    const Shape sB,
-    const Sweep3D sweepB,
-    const Vector<MeshShape> meshShapes,
-    const Vector<HeightfieldShape> heightfieldShapes,
-    const f32 t,
-    mut b8 outValid
-){
+f32 EvalInfinitePlanePairDistAt(const Shape sA, const Sweep3D sweepA, const Shape sB, const Sweep3D sweepB, const Vector<MeshShape> meshShapes, const Vector<HeightfieldShape> heightfieldShapes, const f32 t, mut b8 outValid){
     outValid = false;
     VectorSingle pA(0.0f);
     VectorSingle rA(0.0f, 0.0f, 0.0f, 1.0f);
@@ -782,16 +756,7 @@ f32 EvalInfinitePlanePairDistAt(
     return 0.0f;
 }
 
-b8 TrySweepInfinitePlaneNonConvex(
-    const Shape sA,
-    const Sweep3D sweepA,
-    const Shape sB,
-    const Sweep3D sweepB,
-    const Vector<MeshShape> meshShapes,
-    const Vector<HeightfieldShape> heightfieldShapes,
-    const f32 hitThreshold,
-    mut f32 outFrac
-){
+b8 TrySweepInfinitePlaneNonConvex(const Shape sA, const Sweep3D sweepA, const Shape sB, const Sweep3D sweepB, const Vector<MeshShape> meshShapes, const Vector<HeightfieldShape> heightfieldShapes, const f32 hitThreshold, mut f32 outFrac){
     outFrac = 0.0f;
     b8 valid0 = false;
     const f32 d0 = EvalInfinitePlanePairDistAt(sA, sweepA, sB, sweepB, meshShapes, heightfieldShapes, 0.0f, valid0);
@@ -870,10 +835,7 @@ void AdjustSweptManifoldToStartTransform(
     }
 }
 
-Optional<TriangleFilterCallback> MakeEffectiveLeafTriangleFilter(
-    const Optional<TriangleFilterCallback> triFilter,
-    const Optional<SubShapeFilterCallback> subShapeFilter
-){
+Optional<TriangleFilterCallback> MakeEffectiveLeafTriangleFilter(const Optional<TriangleFilterCallback> triFilter, const Optional<SubShapeFilterCallback> subShapeFilter){
     if(!subShapeFilter.has_value())
         return triFilter;
     const borrow Optional<TriangleFilterCallback> triOpt = triFilter;
@@ -1045,12 +1007,7 @@ b8 TrySweepExtendedShapePairDetailed(
     const f32 minDim = Min(minDimA, minDimB);
     const f32 maxDim = Max(Max(extA.x, Max(extA.y, extA.z)), Max(extB.x, Max(extB.y, extB.z)));
     const f32 relTravel = Length(VectorSingle(sweptDispB - sweptDispA, 0.0f).xyz) * maxFrac;
-    const VectorSingle qDots = Abs(VectorSingle(
-        Dot(VectorSingle(bodySweepA.q0), VectorSingle(bodySweepA.q1)),
-        Dot(VectorSingle(bodySweepB.q0), VectorSingle(bodySweepB.q1)),
-        0.0f,
-        0.0f
-    ));
+    const VectorSingle qDots = Abs(VectorSingle(Dot(VectorSingle(bodySweepA.q0), VectorSingle(bodySweepA.q1)), Dot(VectorSingle(bodySweepB.q0), VectorSingle(bodySweepB.q1)), 0.0f, 0.0f));
     const f32 minQDot = Min(qDots.xxxx, qDots.yyyy).x;
     const f32 rotTravel = Sqrt(Max(VectorSingle(0.0f), VectorSingle(1.0f - minQDot))).x * maxDim * maxFrac;
     const f32 estSteps = ((relTravel + rotTravel) / (0.5f * minDim)) + 8.0f;
@@ -1168,7 +1125,36 @@ b8 TrySweepExtendedShapePair(
 ){
     b8 initialOverlap = false;
     Manifold hitManifold;
-    return TrySweepExtendedShapePairDetailed(sA, effPosA, effRotA, sweptDispA, bodySweepA, sB, effPosB, effRotB, sweptDispB, bodySweepB, hasRotAny, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes, shapeIdA, shapeIdB, triFilter, subShapeFilter, broadPhaseLayerMasks, maxDist, maxFrac, outCastHit, initialOverlap, hitManifold);
+    return TrySweepExtendedShapePairDetailed(
+        sA,
+        effPosA,
+        effRotA,
+        sweptDispA,
+        bodySweepA,
+        sB,
+        effPosB,
+        effRotB,
+        sweptDispB,
+        bodySweepB,
+        hasRotAny,
+        hullShapes,
+        meshShapes,
+        heightfieldShapes,
+        compoundShapes,
+        scaledShapes,
+        chainShapes,
+        sdfShapes,
+        shapeIdA,
+        shapeIdB,
+        triFilter,
+        subShapeFilter,
+        broadPhaseLayerMasks,
+        maxDist,
+        maxFrac,
+        outCastHit,
+        initialOverlap,
+        hitManifold
+    );
 }
 
 b8 IsPointWithinPlaneExtent(const PlaneShape planeB, const VectorSingle planePos, const VectorSingle planeRot, const VectorSingle worldPt){
@@ -1182,14 +1168,7 @@ b8 IsPointWithinPlaneExtent(const PlaneShape planeB, const VectorSingle planePos
     return Vector3LessOrEqual(Abs(VectorSingle(Dot(rel.xyz, t1.xyz), Dot(rel.xyz, t2.xyz), 0.0f, 0.0f)), VectorSingle(planeB.halfExtent.x + 1.0e-3f, planeB.halfExtent.z + 1.0e-3f, 1.0f, 1.0f));
 }
 
-TimeOfImpactOutput ComputePlaneTimeOfImpactViewsWithThreshold(
-    const ShapeProxyView proxyA,
-    const Sweep3D sweepA,
-    const PlaneShape planeB,
-    const Sweep3D sweepB,
-    const f32 tMax,
-    const f32 hitThreshold
-){
+TimeOfImpactOutput ComputePlaneTimeOfImpactViewsWithThreshold(const ShapeProxyView proxyA, const Sweep3D sweepA, const PlaneShape planeB, const Sweep3D sweepB, const f32 tMax, const f32 hitThreshold){
     TimeOfImpactOutput out;
     if(IsProxyViewEmpty(proxyA) || tMax <= 0.0f)
         return out;
@@ -1197,10 +1176,7 @@ TimeOfImpactOutput ComputePlaneTimeOfImpactViewsWithThreshold(
     const VectorSingle qA1 = VectorSingle(sweepA.q1);
     const VectorSingle qB0 = VectorSingle(sweepB.q0);
     const VectorSingle qB1 = VectorSingle(sweepB.q1);
-    const b8 hasRot =
-        qA0.x != qA1.x || qA0.y != qA1.y || qA0.z != qA1.z || qA0.w != qA1.w
-        || qB0.x != qB1.x || qB0.y != qB1.y || qB0.z != qB1.z || qB0.w != qB1.w
-    ;
+    const b8 hasRot = qA0.x != qA1.x || qA0.y != qA1.y || qA0.z != qA1.z || qA0.w != qA1.w || qB0.x != qB1.x || qB0.y != qB1.y || qB0.z != qB1.z || qB0.w != qB1.w;
     VectorSingle posA0(0.0f);
     VectorSingle rotA0(0.0f, 0.0f, 0.0f, 1.0f);
     NwbPhysicsEvalSweepPose(VectorSingle(sweepA.c0), VectorSingle(sweepA.c1), qA0, qA1, VectorSingle(sweepA.localCenter), 0.0f, posA0, rotA0);
@@ -1313,13 +1289,7 @@ TimeOfImpactOutput ComputePlaneTimeOfImpactViewsWithThreshold(
     return out;
 }
 
-TimeOfImpactOutput ComputePlaneTimeOfImpactViews(
-    const ShapeProxyView proxyA,
-    const Sweep3D sweepA,
-    const PlaneShape planeB,
-    const Sweep3D sweepB,
-    const f32 tMax
-){
+TimeOfImpactOutput ComputePlaneTimeOfImpactViews(const ShapeProxyView proxyA, const Sweep3D sweepA, const PlaneShape planeB, const Sweep3D sweepB, const f32 tMax){
     return ComputePlaneTimeOfImpactViewsWithThreshold(proxyA, sweepA, planeB, sweepB, tMax, s_LinearSlop);
 }
 

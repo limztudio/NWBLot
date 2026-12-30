@@ -62,12 +62,7 @@ void NwbLightSpaceOrderEvents(mut NwbLightSpaceEvent first, mut NwbLightSpaceEve
 
 class LightSpaceClearCountsPipeline{
     [numthreads(s_ShaderLightSpaceShadeGroupSize)]
-    public void compute(
-        const GpuBuffer<LightSpaceViewGpu> views,
-        const GpuBuffer<u32> activeTexels,
-        const GpuBuffer<u32> activeShadeArgs,
-        mut GpuBuffer<u32> counts
-    ){
+    public void compute(const GpuBuffer<LightSpaceViewGpu> views, const GpuBuffer<u32> activeTexels, const GpuBuffer<u32> activeShadeArgs, mut GpuBuffer<u32> counts){
         const u32 index = GpuIndex3().x;
         const u32 count = activeShadeArgs.loadUniform(3u);
         if(index >= count)
@@ -412,9 +407,7 @@ class LightSpaceShadePipeline{
                             if((view.light.w & s_ShaderLightSpaceFlagPoint) != 0u)
                                 towardLight = VectorSingle(Normalize((VectorSingle(VectorSingle(view.originOrDirection).xyz, 0.0f) - world).xyz).xyz, 0.0f);
                             const VectorSingle objectDirection = NwbSwBvhTransformVector(instance, towardLight);
-                            const VectorSingle interpUv = VectorSingle(a0.uv0.x, a0.uv0.y, 0.0f, 0.0f) * weights.x
-                                + VectorSingle(a1.uv0.x, a1.uv0.y, 0.0f, 0.0f) * weights.y
-                                + VectorSingle(a2.uv0.x, a2.uv0.y, 0.0f, 0.0f) * weights.z;
+                            const VectorSingle interpUv = VectorSingle(a0.uv0.x, a0.uv0.y, 0.0f, 0.0f) * weights.x + VectorSingle(a1.uv0.x, a1.uv0.y, 0.0f, 0.0f) * weights.y + VectorSingle(a2.uv0.x, a2.uv0.y, 0.0f, 0.0f) * weights.z;
                             const VectorSingle worldNormal = NwbSwShadowTransformNormal(instance, normal);
 
                             NwbShadowHit hit;
@@ -575,11 +568,7 @@ class LightSpaceShadePipeline{
                                     range = NwbCsgRayReceiverRangeFromHeader(csgContext.slot, g_NwbShadeCsgHeader, inst);
                                 curActive = (range.z & s_ShaderCsgRayReceiverActive) != 0u;
                                 if(curActive){
-                                    const b8 supported = range.x <= cutterCount
-                                        && range.y <= cutterCount - range.x
-                                        && range.y <= s_ShaderCsgRayMaxCutters
-                                        && (range.z & s_ShaderCsgRayReceiverUnsupported) == 0u
-                                        && range.w != 0u;
+                                    const b8 supported = range.x <= cutterCount && range.y <= cutterCount - range.x && range.y <= s_ShaderCsgRayMaxCutters && (range.z & s_ShaderCsgRayReceiverUnsupported) == 0u && range.w != 0u;
                                     if(!supported){
                                         needsCut = true;
                                         break;

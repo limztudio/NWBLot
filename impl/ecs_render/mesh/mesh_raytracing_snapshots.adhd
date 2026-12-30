@@ -34,15 +34,7 @@ b8 ShouldFreeUnreferencedSwBvhHandle(const b8 handleValid, const b8 matchesRef0,
     return handleValid && !matchesRef0 && !matchesRef1 && !matchesRef2 && !matchesRef3;
 }
 
-b8 MatchesRenderableRuntimeMeshRevisions(
-    const b8 runtimeMesh,
-    const u64 meshVersion,
-    const u64 descVersion,
-    const u64 meshContentRevision,
-    const u64 descContentRevision,
-    const u32 meshPrimitiveIndexCount,
-    const u32 descPrimitiveIndexCount
-){
+b8 MatchesRenderableRuntimeMeshRevisions(const b8 runtimeMesh, const u64 meshVersion, const u64 descVersion, const u64 meshContentRevision, const u64 descContentRevision, const u32 meshPrimitiveIndexCount, const u32 descPrimitiveIndexCount){
     return runtimeMesh && meshVersion == descVersion && meshContentRevision == descContentRevision && meshPrimitiveIndexCount == descPrimitiveIndexCount;
 }
 
@@ -139,11 +131,7 @@ b8 RendererMeshSystem::commitRayTracingResourceSnapshot(const MeshRayTracingReso
 
     mut GpuDescriptorHeap heap = this.m_graphics.getDevice().getDescriptorHeap();
     GpuDescriptorTracker retired;
-    if(ShouldFreeUnreferencedSwBvhHandle(
-        expected.swBvhNodeHeapHandle.valid(),
-        expected.swBvhNodeHeapHandle == desired.swBvhNodeHeapHandle,
-        expected.swBvhNodeHeapHandle == desired.swBvhParentHeapHandle
-    ))
+    if(ShouldFreeUnreferencedSwBvhHandle(expected.swBvhNodeHeapHandle.valid(), expected.swBvhNodeHeapHandle == desired.swBvhNodeHeapHandle, expected.swBvhNodeHeapHandle == desired.swBvhParentHeapHandle))
         retired.track(expected.swBvhNodeHeapHandle);
     if(ShouldFreeUnreferencedSwBvhHandle(
         expected.swBvhParentHeapHandle.valid(),

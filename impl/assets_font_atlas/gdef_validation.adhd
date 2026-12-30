@@ -46,10 +46,7 @@ b8 ValidateFontAtlasGdefTableBytes(const Span<u8> bytes, const u32 glyphCount){
                     if(
                         format < 1u
                         || cast<u32>(format) > s_FontAtlasCaretValueDeviceFormat
-                        || (
-                            cast<u32>(format) == s_FontAtlasCaretValueDeviceFormat
-                            && (!reader.range(target, s_FontAtlasCaretValueDeviceBytes) || !reader.device(target, cast<u32>(reader.u16At(target + s_FontAtlasCaretValueDeviceOffset))))
-                        )
+                        || (cast<u32>(format) == s_FontAtlasCaretValueDeviceFormat && (!reader.range(target, s_FontAtlasCaretValueDeviceBytes) || !reader.device(target, cast<u32>(reader.u16At(target + s_FontAtlasCaretValueDeviceOffset)))))
                     )
                         return false;
                 }

@@ -37,12 +37,7 @@ void AppendTypeRefExternText(MString& out, const TypeRef& type, const b8 include
 
 MString CppHeaderImporter::FormatExternAdhd(MetaArena& arena, const TranslationUnit& unit, const MStringView siblingHeader){
     MString out(arena);
-    const usize estimatedSize = 4096u
-        + unit.enums.size() * 256u
-        + unit.typeAliases.size() * 96u
-        + unit.globalConstants.size() * 96u
-        + unit.classes.size() * 512u
-        + unit.freeFunctions.size() * 128u;
+    const usize estimatedSize = 4096u + unit.enums.size() * 256u + unit.typeAliases.size() * 96u + unit.globalConstants.size() * 96u + unit.classes.size() * 512u + unit.freeFunctions.size() * 128u;
     out.reserve(estimatedSize);
     out.append(CppHeaderImportDetail::CppImporterSemantics::s_EmitExternsBanner.data(), CppHeaderImportDetail::CppImporterSemantics::s_EmitExternsBanner.size());
 

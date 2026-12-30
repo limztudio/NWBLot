@@ -276,15 +276,7 @@ class ShapedGlyphRecord<TFace>{
         this.byteEnd = 0u;
     }
 
-    public ShapedGlyphRecord(
-        const TFace inFace,
-        const u32 inGlyphId,
-        const u32 inByteBegin,
-        const u32 inByteEnd,
-        const Point inOffset,
-        const Point inAdvance,
-        const Rect inInk
-    ){
+    public ShapedGlyphRecord(const TFace inFace, const u32 inGlyphId, const u32 inByteBegin, const u32 inByteEnd, const Point inOffset, const Point inAdvance, const Rect inInk){
         this.face = inFace;
         this.glyphId = inGlyphId;
         this.byteBegin = inByteBegin;
@@ -294,16 +286,7 @@ class ShapedGlyphRecord<TFace>{
         this.ink = inInk;
     }
 
-    public ShapedGlyphRecord(
-        const TFace inFace,
-        const u32 inGlyphId,
-        const u32 inByteBegin,
-        const u32 inByteEnd,
-        const Point inOffset,
-        const Point inAdvance,
-        const Rect inInk,
-        const GlyphCoverageBounds inCoverage
-    ){
+    public ShapedGlyphRecord(const TFace inFace, const u32 inGlyphId, const u32 inByteBegin, const u32 inByteEnd, const Point inOffset, const Point inAdvance, const Rect inInk, const GlyphCoverageBounds inCoverage){
         this.face = inFace;
         this.glyphId = inGlyphId;
         this.byteBegin = inByteBegin;

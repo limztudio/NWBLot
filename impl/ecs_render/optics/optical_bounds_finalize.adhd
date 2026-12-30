@@ -117,14 +117,7 @@ class OpticalBoundsFinalizePipeline{
     }
 
     [numthreads(s_ShaderOpticalBoundsFinalizeGroupSize)]
-    public void compute(
-        const GpuRawBuffer sourceScene,
-        const GpuBuffer<NwbOpticalRuntimeInput> runtimeInputs,
-        const u32 instanceCount,
-        const u32 runtimeCount,
-        const u32 staticBoundsComplete,
-        out GpuRWRawBuffer outputScene
-    ){
+    public void compute(const GpuRawBuffer sourceScene, const GpuBuffer<NwbOpticalRuntimeInput> runtimeInputs, const u32 instanceCount, const u32 runtimeCount, const u32 staticBoundsComplete, out GpuRWRawBuffer outputScene){
         const u32x3u groupThreadId = GpuLocalIndex3();
         [groupshared] Array<f32x3u, s_ShaderOpticalBoundsFinalizeGroupSize> s_OpticalMinimum;
         [groupshared] Array<f32x3u, s_ShaderOpticalBoundsFinalizeGroupSize> s_OpticalMaximum;
@@ -335,7 +328,8 @@ class RayTracingOpticalBoundsFinalizeResources : NoCopy{
     public Expected<RayTracingOpticalBoundsFinalizeHandle> prepare(const RayTracingOpticalSceneGather gather, const GpuRawBuffer sourceDescriptor, mut RendererShaderSystem shaderSystem){
         this.m_kernelPipelineCache.beginFrame();
         if(
-            gather.runtimeBounds.empty() || !sourceDescriptor.valid()
+            gather.runtimeBounds.empty()
+            || !sourceDescriptor.valid()
             || !OpticalRuntimeInputCountFits(gather.runtimeBounds.size(), size_of<NwbOpticalRuntimeInput>())
             || !OpticalSceneInstanceCountFits(gather.instances.size())
             || !this.ensurePipeline(shaderSystem)
@@ -420,13 +414,7 @@ class RayTracingOpticalBoundsFinalizeResources : NoCopy{
     private b8 ensurePipeline(mut RendererShaderSystem shaderSystem){
         mut Device device = this.m_graphics.getDevice();
         ConfigureRendererComputeAutoAcquire(RendererComputeSubsystem::Transparent, this.m_kernelPipelineCache, device, shaderSystem);
-        if(!RegisterRendererComputePipeline(s_SubsystemNameTransparent, this.m_kernelPipelineCache,
-            device,
-            shaderSystem,
-            GpuShaderId(OpticalBoundsFinalizePipeline, "compute"),
-            s_DefaultVariant,
-            false
-        )){
+        if(!RegisterRendererComputePipeline(s_SubsystemNameTransparent, this.m_kernelPipelineCache, device, shaderSystem, GpuShaderId(OpticalBoundsFinalizePipeline, "compute"), s_DefaultVariant, false)){
             error("Ray optical bounds: failed to create finalize pipeline");
             return false;
         }

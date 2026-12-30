@@ -5,15 +5,11 @@
 const Name s_AvboitTransmittanceVolumeTargetName = "engine/avboit/transmittance_volume";
 const u32 s_AvboitU32WordByteSize = 4u;
 
-Expected<TextureHandle> CreateAvboitRenderTarget(
-    mut GraphicsRuntime graphics,
-    const u32 width,
-    const u32 height,
-    const Format format,
-    const Name debugName,
-    const Color clearValue,
-    const b8 shareWithAsyncCompute
-){
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<TextureHandle> CreateAvboitRenderTarget(mut GraphicsRuntime graphics, const u32 width, const u32 height, const Format format, const Name debugName, const Color clearValue, const b8 shareWithAsyncCompute){
     TextureDesc desc = TextureDesc();
     desc.setWidth(width).setHeight(height).setFormat(format).setIsRenderTarget(true).setName(debugName).setClearValue(clearValue);
     if(shareWithAsyncCompute)
@@ -21,14 +17,7 @@ Expected<TextureHandle> CreateAvboitRenderTarget(
     return graphics.createTexture(desc);
 }
 
-Expected<TextureHandle> CreateAvboitRenderTarget(
-    mut GraphicsRuntime graphics,
-    const u32 width,
-    const u32 height,
-    const Format format,
-    const Name debugName,
-    const Color clearValue
-){
+Expected<TextureHandle> CreateAvboitRenderTarget(mut GraphicsRuntime graphics, const u32 width, const u32 height, const Format format, const Name debugName, const Color clearValue){
     return CreateAvboitRenderTarget(graphics, width, height, format, debugName, clearValue, false);
 }
 
@@ -50,14 +39,7 @@ Expected<TextureHandle> CreateAvboitTransmittanceVolume(mut GraphicsRuntime grap
 
 Expected<BufferHandle> CreateAvboitU32Buffer(mut GraphicsRuntime graphics, const u64 byteSize, const Name debugName){
     BufferDesc desc = BufferDesc();
-    desc
-        .setByteSize(byteSize)
-        .setStructStride(s_AvboitU32WordByteSize)
-        .setCanHaveUAVs(true)
-        .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
-        .setDebugName(debugName)
-        .enableAutomaticStateTracking(ResourceStates::UnorderedAccess)
-    ;
+    desc.setByteSize(byteSize).setStructStride(s_AvboitU32WordByteSize).setCanHaveUAVs(true).setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setDebugName(debugName).enableAutomaticStateTracking(ResourceStates::UnorderedAccess);
     return graphics.createBuffer(desc);
 }
 

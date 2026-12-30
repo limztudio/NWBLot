@@ -42,11 +42,7 @@ struct SweepEvent{
     return lhs.itemIndex < rhs.itemIndex;
 }
 
-inline void ActivateSweepItem(
-    const u32 itemIndex,
-    Vector<u32, Alloc::ScratchArena>& activeItems,
-    Vector<u32, Alloc::ScratchArena>& activeSlots
-){
+inline void ActivateSweepItem(const u32 itemIndex, Vector<u32, Alloc::ScratchArena>& activeItems, Vector<u32, Alloc::ScratchArena>& activeSlots){
     u32& slot = activeSlots[itemIndex];
     if(slot == Limit<u32>::s_Max){
         slot = static_cast<u32>(activeItems.size());
@@ -54,11 +50,7 @@ inline void ActivateSweepItem(
     }
 }
 
-inline void DeactivateSweepItem(
-    const u32 itemIndex,
-    Vector<u32, Alloc::ScratchArena>& activeItems,
-    Vector<u32, Alloc::ScratchArena>& activeSlots
-)noexcept{
+inline void DeactivateSweepItem(const u32 itemIndex, Vector<u32, Alloc::ScratchArena>& activeItems, Vector<u32, Alloc::ScratchArena>& activeSlots)noexcept{
     u32& slot = activeSlots[itemIndex];
     if(slot == Limit<u32>::s_Max)
         return;
@@ -93,11 +85,7 @@ template<typename EmitFn, typename... Args>
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] inline b8 TryCombineTextureResourceStates(
-    const ResourceStates::Mask lhs,
-    const ResourceStates::Mask rhs,
-    ResourceStates::Mask& outState
-)noexcept{
+[[nodiscard]] inline b8 TryCombineTextureResourceStates(const ResourceStates::Mask lhs, const ResourceStates::Mask rhs, ResourceStates::Mask& outState)noexcept{
     if(lhs == rhs){
         outState = lhs;
         return true;
@@ -133,12 +121,7 @@ template<typename EmitFn, typename... Args>
 }
 
 template<typename GetRangeFn, typename EmitSegmentFn>
-[[nodiscard]] inline b8 PartitionBufferIntervals(
-    Alloc::ScratchArena& scratchArena,
-    const usize itemCount,
-    GetRangeFn&& getRange,
-    EmitSegmentFn&& emitSegment
-){
+[[nodiscard]] inline b8 PartitionBufferIntervals(Alloc::ScratchArena& scratchArena, const usize itemCount, GetRangeFn&& getRange, EmitSegmentFn&& emitSegment){
     if(itemCount == 0u)
         return true;
 
@@ -178,12 +161,7 @@ template<typename GetRangeFn, typename EmitSegmentFn>
         }
         if(ei < events.size() && !activeItems.empty()){
             const u64 nextCoord = events[ei].coord;
-            if(!ResourceRangePartitionDetail::InvokePartitionCallback(
-                emitSegment,
-                coord,
-                nextCoord,
-                Span<const u32>(activeItems.data(), activeItems.size())
-            ))
+            if(!ResourceRangePartitionDetail::InvokePartitionCallback(emitSegment, coord, nextCoord, Span<const u32>(activeItems.data(), activeItems.size())))
                 return false;
         }
     }
@@ -191,12 +169,7 @@ template<typename GetRangeFn, typename EmitSegmentFn>
 }
 
 template<typename GetSubresourcesFn, typename EmitRectFn>
-[[nodiscard]] inline b8 PartitionTextureSubresourceRects(
-    Alloc::ScratchArena& scratchArena,
-    const usize itemCount,
-    GetSubresourcesFn&& getSubresources,
-    EmitRectFn&& emitRect
-){
+[[nodiscard]] inline b8 PartitionTextureSubresourceRects(Alloc::ScratchArena& scratchArena, const usize itemCount, GetSubresourcesFn&& getSubresources, EmitRectFn&& emitRect){
     if(itemCount == 0u)
         return true;
 
@@ -270,14 +243,7 @@ template<typename GetSubresourcesFn, typename EmitRectFn>
             }
             if(mi < mipEvents.size() && !activeMips.empty()){
                 const u64 mEnd = mipEvents[mi].coord;
-                if(!ResourceRangePartitionDetail::InvokePartitionCallback(
-                    emitRect,
-                    mBegin,
-                    mEnd,
-                    sBegin,
-                    sEnd,
-                    Span<const u32>(activeMips.data(), activeMips.size())
-                ))
+                if(!ResourceRangePartitionDetail::InvokePartitionCallback(emitRect, mBegin, mEnd, sBegin, sEnd, Span<const u32>(activeMips.data(), activeMips.size())))
                     return false;
             }
         }

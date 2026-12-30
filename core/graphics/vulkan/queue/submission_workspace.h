@@ -19,7 +19,10 @@ NWB_VULKAN_BEGIN
 
 class Device::SubmissionWorkspace final : NoCopy{
 public:
-    SubmissionWorkspace(Device& device, Queue& queue)noexcept : m_device(device), m_queue(queue){}
+    SubmissionWorkspace(Device& device, Queue& queue)noexcept
+        : m_device(device)
+        , m_queue(queue)
+    {}
 
 
 public:

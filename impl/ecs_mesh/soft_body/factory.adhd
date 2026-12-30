@@ -25,22 +25,13 @@ b8 TryExtractSoftBodySourceTriangles(const Mesh sourceMesh, const StringView cal
     return true;
 }
 
-Expected<SoftBody> CreateSoftBodyFromMesh(
-    const Mesh sourceMesh,
-    const SoftBodyMeshCreateParams params,
-    mut Vector<u32> outSourcePositionToParticle
-){
+Expected<SoftBody> CreateSoftBodyFromMesh(const Mesh sourceMesh, const SoftBodyMeshCreateParams params, mut Vector<u32> outSourcePositionToParticle){
     outSourcePositionToParticle.clear();
     Vector<u32> indices;
     if(!TryExtractSoftBodySourceTriangles(sourceMesh, "CreateSoftBodyFromMesh", indices))
         return MakeUnexpected(Failure());
 
-    SoftBody sb = CreateSoftBodyFromTriangles(
-        Span<f32x3u>(sourceMesh.positionStream()),
-        Span<u32>(indices),
-        params,
-        outSourcePositionToParticle
-    );
+    SoftBody sb = CreateSoftBodyFromTriangles(Span<f32x3u>(sourceMesh.positionStream()), Span<u32>(indices), params, outSourcePositionToParticle);
     if(sb.particles.empty() || sb.surfaceTriangles.empty()){
         error("CreateSoftBodyFromMesh: source mesh produced empty soft body surface");
         return MakeUnexpected(Failure());

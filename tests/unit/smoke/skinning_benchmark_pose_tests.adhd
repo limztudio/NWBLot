@@ -19,9 +19,7 @@ const u32 s_SkinningBenchmarkTestJointCount = 64u;
 
 
 b8 JointMatrixBitsEqual(const MatrixSingle a, const MatrixSingle b){
-    return EqualF32x4Bits(a[0u], b[0u])
-        && EqualF32x4Bits(a[1u], b[1u])
-        && EqualF32x4Bits(a[2u], b[2u]);
+    return EqualF32x4Bits(a[0u], b[0u]) && EqualF32x4Bits(a[1u], b[1u]) && EqualF32x4Bits(a[2u], b[2u]);
 }
 
 void AnimateSkinningBenchmarkTestEntities(mut EcsTestWorld context, const Span<EntityID> entities, const Span<f32x3x4> bindJoints, const f32 timeSeconds, const b8 staticPreview){

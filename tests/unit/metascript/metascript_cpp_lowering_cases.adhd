@@ -30,12 +30,9 @@ void VerifyAdhdCompiler_EnforcesUnresolvedParallelMutSafety(){
     ExpectCompileFails(arena, "void BadParMethod(mut Vector<i32> items){\r\n    parallel_for(usize i = 0u; i < 4u; ++i){\r\n        items.unknownMutMethod();\r\n    }\r\n}\r\n", "impl/sim/bad_par_unknown_method.adhd");
 
     CompileResult safeInRes = CompileResult(arena.arena);
-    EXPECT_TRUE(Compile(
-        "void GoodParIn(const Vector<i32> items){\r\n    parallel_for(usize i = 0u; i < 4u; ++i){\r\n        items.unknownConstMethod();\r\n        UnknownRead(items);\r\n    }\r\n}\r\n",
-        "impl/sim/good_par_unknown_in.adhd",
-        arena.arena,
-        safeInRes
-    ));
+    EXPECT_TRUE(
+        Compile("void GoodParIn(const Vector<i32> items){\r\n    parallel_for(usize i = 0u; i < 4u; ++i){\r\n        items.unknownConstMethod();\r\n        UnknownRead(items);\r\n    }\r\n}\r\n", "impl/sim/good_par_unknown_in.adhd", arena.arena, safeInRes)
+    );
 
     CompileResult safeLocalRes = CompileResult(arena.arena);
     EXPECT_TRUE(Compile(
@@ -175,36 +172,11 @@ void VerifyAdhdCompiler_ProhibitsMoveOnlyAttributeAndSupportsMoveOnlyBaseClass()
         "impl/test_bad_move_only_attr.adhd",
         "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'logic(\"...\")', 'subsystem(\"...\")', 'subsystem_depends(\"...\")', 'gpu_pipeline', pipeline state attributes, 'material_*', 'asset(\"...\")', 'system(\"...\")', or 'component(\"...\")'"
     );
-    ExpectCompileFailsWithMessage(
-        arena,
-        "class BadBoth : NoCopy, MoveOnly {\r\n    public u32 x = 0u;\r\n}\r\n",
-        "impl/test_bad_both_nocopy_moveonly.adhd",
-        "class cannot inherit from both 'NoCopy' and 'MoveOnly'"
-    );
-    ExpectCompileFailsWithMessage(
-        arena,
-        "interface IBad : MoveOnly {\r\n    void ping();\r\n}\r\n",
-        "impl/test_bad_iface_moveonly.adhd",
-        "'MoveOnly' cannot be used as a base of an 'interface'; use 'NoCopy'"
-    );
-    ExpectCompileFailsWithMessage(
-        arena,
-        "[arena]\r\nclass BadArenaMoveOnly : MoveOnly {\r\n    public u32 x = 0u;\r\n}\r\n",
-        "impl/test_bad_arena_moveonly.adhd",
-        "'MoveOnly' requires an ordinary value class"
-    );
-    ExpectCompileFailsWithMessage(
-        arena,
-        "[serialize]\r\nclass BadSerializeMoveOnly : MoveOnly {\r\n    public u32 x = 0u;\r\n}\r\n",
-        "impl/test_bad_serialize_moveonly.adhd",
-        "'MoveOnly' requires an ordinary value class"
-    );
-    ExpectCompileFailsWithMessage(
-        arena,
-        "[extensible]\r\nclass BadExtensibleMoveOnly : MoveOnly {\r\n    public u32 x = 0u;\r\n}\r\n",
-        "impl/test_bad_extensible_moveonly.adhd",
-        "authored concrete bases require ordinary non-template classes"
-    );
+    ExpectCompileFailsWithMessage(arena, "class BadBoth : NoCopy, MoveOnly {\r\n    public u32 x = 0u;\r\n}\r\n", "impl/test_bad_both_nocopy_moveonly.adhd", "class cannot inherit from both 'NoCopy' and 'MoveOnly'");
+    ExpectCompileFailsWithMessage(arena, "interface IBad : MoveOnly {\r\n    void ping();\r\n}\r\n", "impl/test_bad_iface_moveonly.adhd", "'MoveOnly' cannot be used as a base of an 'interface'; use 'NoCopy'");
+    ExpectCompileFailsWithMessage(arena, "[arena]\r\nclass BadArenaMoveOnly : MoveOnly {\r\n    public u32 x = 0u;\r\n}\r\n", "impl/test_bad_arena_moveonly.adhd", "'MoveOnly' requires an ordinary value class");
+    ExpectCompileFailsWithMessage(arena, "[serialize]\r\nclass BadSerializeMoveOnly : MoveOnly {\r\n    public u32 x = 0u;\r\n}\r\n", "impl/test_bad_serialize_moveonly.adhd", "'MoveOnly' requires an ordinary value class");
+    ExpectCompileFailsWithMessage(arena, "[extensible]\r\nclass BadExtensibleMoveOnly : MoveOnly {\r\n    public u32 x = 0u;\r\n}\r\n", "impl/test_bad_extensible_moveonly.adhd", "authored concrete bases require ordinary non-template classes");
     ExpectCompileFailsWithMessage(
         arena,
         "[cpp_name(\"::MyNs::ExtMoveOnly\"), cpp_header(\"<my_ns/types.h>\")]\r\nextern class ExtMoveOnly : MoveOnly {\r\n    ExtMoveOnly();\r\n};\r\nvoid BadExtCopy(const ExtMoveOnly src) {\r\n    ExtMoveOnly copy = src;\r\n}\r\n",
@@ -339,12 +311,7 @@ void VerifyAdhdCompiler_ProhibitsManualCpuTaskSchedulerCalls(){
     const StringView manualMsg = "manual CPU task scheduling calls ('submit*'/'parallelFor*'/'parallelRange') on 'CpuTaskScheduler'/'CpuTaskScope' are prohibited in adhd; use 'parallel', 'parallel_for', and 'wait' syntax instead";
     const StringView parallelEachMsg = "manual 'parallelEach' task scheduling call is prohibited in adhd; use 'parallel_for' with 'eachRange' instead";
 
-    ExpectCompileFailsWithMessage(
-        arena,
-        "void BadSubmit(){\r\n    CpuTaskScheduler scheduler(0u);\r\n    const auto res = scheduler.submit(lambda[]() -> void{});\r\n}\r\n",
-        "impl/edge_cases/bad_scheduler_submit.adhd",
-        manualMsg
-    );
+    ExpectCompileFailsWithMessage(arena, "void BadSubmit(){\r\n    CpuTaskScheduler scheduler(0u);\r\n    const auto res = scheduler.submit(lambda[]() -> void{});\r\n}\r\n", "impl/edge_cases/bad_scheduler_submit.adhd", manualMsg);
     ExpectCompileFailsWithMessage(
         arena,
         "void BadSubmitDetached(const CpuTaskHandle dep){\r\n    CpuTaskScheduler scheduler(0u);\r\n    CpuTaskOptions opts = CpuTaskOptions();\r\n    const Array<CpuTaskHandle, 1u> deps(dep);\r\n    const auto res = scheduler.submitDetached(lambda[]() -> void{}, opts, deps.data(), deps.size());\r\n}\r\n",
@@ -357,18 +324,8 @@ void VerifyAdhdCompiler_ProhibitsManualCpuTaskSchedulerCalls(){
         "impl/edge_cases/bad_scheduler_parallel_for.adhd",
         manualMsg
     );
-    ExpectCompileFailsWithMessage(
-        arena,
-        "void BadSharedSubmit(){\r\n    const auto res = SharedCpuTaskScheduler().submit(lambda[]() -> void{});\r\n}\r\n",
-        "impl/edge_cases/bad_shared_submit.adhd",
-        manualMsg
-    );
-    ExpectCompileFailsWithMessage(
-        arena,
-        "void BadSharedParallelFor(){\r\n    const auto res = SharedCpuTaskScheduler().parallelFor(0u, 4u, lambda[](const usize idx) -> void{});\r\n}\r\n",
-        "impl/edge_cases/bad_shared_parallel_for.adhd",
-        manualMsg
-    );
+    ExpectCompileFailsWithMessage(arena, "void BadSharedSubmit(){\r\n    const auto res = SharedCpuTaskScheduler().submit(lambda[]() -> void{});\r\n}\r\n", "impl/edge_cases/bad_shared_submit.adhd", manualMsg);
+    ExpectCompileFailsWithMessage(arena, "void BadSharedParallelFor(){\r\n    const auto res = SharedCpuTaskScheduler().parallelFor(0u, 4u, lambda[](const usize idx) -> void{});\r\n}\r\n", "impl/edge_cases/bad_shared_parallel_for.adhd", manualMsg);
     ExpectCompileFailsWithMessage(
         arena,
         "void BadScopeSubmit(){\r\n    CpuTaskScheduler scheduler(0u);\r\n    CpuTaskScope scope(scheduler);\r\n    const auto res = scope.submit(lambda[]() -> void{});\r\n}\r\n",
@@ -411,12 +368,7 @@ void VerifyAdhdCompiler_ProhibitsManualCpuTaskSchedulerCalls(){
         "impl/edge_cases/bad_scope_parallel_range.adhd",
         manualMsg
     );
-    ExpectCompileFailsWithMessage(
-        arena,
-        "void BadWorldScopeSubmit(mut World world){\r\n    const auto res = world.taskScope().submit(lambda[]() -> void{});\r\n}\r\n",
-        "impl/edge_cases/bad_world_scope_submit.adhd",
-        manualMsg
-    );
+    ExpectCompileFailsWithMessage(arena, "void BadWorldScopeSubmit(mut World world){\r\n    const auto res = world.taskScope().submit(lambda[]() -> void{});\r\n}\r\n", "impl/edge_cases/bad_world_scope_submit.adhd", manualMsg);
     ExpectCompileFailsWithMessage(
         arena,
         "void BadWorldScopeParallelFor(mut World world){\r\n    const auto res = world.taskScope().parallelFor(0u, 4u, lambda[](const usize idx) -> void{});\r\n}\r\n",
@@ -473,10 +425,8 @@ void VerifyAdhdCompiler_LowersArenaBackedSwapSafelyAcrossScratchScopes(){
     ));
     const StringView swapSrcView = GeneratedSourceView(swapRes);
     const StringView swapHdrView = GeneratedHeaderView(swapRes);
-    const b8 foundVecSwap = (swapHdrView.find("::AdhdSwap(outVec, scratchVec)") != usize.max)
-        || (swapSrcView.find("::AdhdSwap(outVec, scratchVec)") != usize.max);
-    const b8 foundStrSwap = (swapHdrView.find("::AdhdSwap(outStr, scratchStr)") != usize.max)
-        || (swapSrcView.find("::AdhdSwap(outStr, scratchStr)") != usize.max);
+    const b8 foundVecSwap = (swapHdrView.find("::AdhdSwap(outVec, scratchVec)") != usize.max) || (swapSrcView.find("::AdhdSwap(outVec, scratchVec)") != usize.max);
+    const b8 foundStrSwap = (swapHdrView.find("::AdhdSwap(outStr, scratchStr)") != usize.max) || (swapSrcView.find("::AdhdSwap(outStr, scratchStr)") != usize.max);
     EXPECT_TRUE(foundVecSwap);
     EXPECT_TRUE(foundStrSwap);
     EXPECT_EQ(swapHdrView.find("::Move(scratchVec)"), usize.max);

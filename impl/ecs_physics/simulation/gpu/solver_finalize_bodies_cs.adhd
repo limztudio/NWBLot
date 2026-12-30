@@ -23,14 +23,7 @@ void SolverFinalizeBodiesKernel(
     const u32 idx = GpuIndex();
     const GpuPhysicsBodySim sim = bodySims[idx];
     const GpuPhysicsBodyState state = bodyStates[idx];
-    bodyOuts[idx] = NwbPhysicsFinalizeBodyStateToOut(
-        sim,
-        state,
-        subStepCount,
-        deltaTime,
-        maxLinearVelocity,
-        VectorSingle(gravityX, gravityY, gravityZ, 0.0f)
-    );
+    bodyOuts[idx] = NwbPhysicsFinalizeBodyStateToOut(sim, state, subStepCount, deltaTime, maxLinearVelocity, VectorSingle(gravityX, gravityY, gravityZ, 0.0f));
 }
 
 

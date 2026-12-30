@@ -89,10 +89,7 @@ void GpuTaskQueueLegalityCache::build(const GpuTaskGraph::DeclarationReadView& g
 
     const GpuPresentEndpoint* const presentEndpoint = CompilerGraphAccess::PresentEndpoint(graph);
     const GpuPhysicalQueueInfo* const primaryGraphics = FindDefaultGraphicsQueue(topology);
-    primaryGraphicsMask = primaryGraphics
-        ? BitMask<u64>(static_cast<u32>(static_cast<usize>(primaryGraphics - topology.queues)))
-        : 0u
-    ;
+    primaryGraphicsMask = primaryGraphics ? BitMask<u64>(static_cast<u32>(static_cast<usize>(primaryGraphics - topology.queues))) : 0u;
 
     const usize taskCount = CompilerGraphAccess::TaskCount(graph);
     const usize resourceCount = CompilerGraphAccess::ResourceCount(graph);
@@ -275,18 +272,9 @@ GpuQueueAssignmentScore BuildTaskQueueAssignmentScore(
     const usize ignoredAssignmentOffset = exclusions.assignmentOffset;
     const usize ignoredAssignmentCount = exclusions.assignmentCount;
     const b8 hasTopologyCandidateIndex = topology.queues && &candidate >= topology.queues && &candidate < topology.queues + topology.queueCount;
-    const usize candidateQueueIndex = hasTopologyCandidateIndex
-        ? static_cast<usize>(&candidate - topology.queues)
-        : scoringData.findAssignedQueueIndex(candidate.id)
-    ;
-    const usize assignedQueueIndex = hasTopologyCandidateIndex && scoringData.assignedQueueLoads.size() == topology.queueCount
-        ? candidateQueueIndex
-        : scoringData.findAssignedQueueIndex(candidate.id)
-    ;
-    const u64 assignedQueueCost = assignedQueueIndex < scoringData.assignedQueueLoads.size()
-        ? scoringData.assignedQueueLoads[assignedQueueIndex].estimatedCost
-        : 0u
-    ;
+    const usize candidateQueueIndex = hasTopologyCandidateIndex ? static_cast<usize>(&candidate - topology.queues) : scoringData.findAssignedQueueIndex(candidate.id);
+    const usize assignedQueueIndex = hasTopologyCandidateIndex && scoringData.assignedQueueLoads.size() == topology.queueCount ? candidateQueueIndex : scoringData.findAssignedQueueIndex(candidate.id);
+    const u64 assignedQueueCost = assignedQueueIndex < scoringData.assignedQueueLoads.size() ? scoringData.assignedQueueLoads[assignedQueueIndex].estimatedCost : 0u;
     FOUNDATION_ASSERT(assignedQueueCost >= exclusions.candidateQueueCost);
     u64 queueLoad = assignedQueueCost - exclusions.candidateQueueCost;
     const u32 taskAssignmentIndex = assignmentIndicesByTask[taskId.index];
@@ -313,10 +301,7 @@ GpuQueueAssignmentScore BuildTaskQueueAssignmentScore(
             }
         }
     }
-    const u64 externalQueueLoad = hasTopologyCandidateIndex && !scoringData.externalQueueLoadsByIndex.empty()
-        ? scoringData.externalQueueLoadByIndex(candidateQueueIndex)
-        : scoringData.externalQueueLoad(candidate.id)
-    ;
+    const u64 externalQueueLoad = hasTopologyCandidateIndex && !scoringData.externalQueueLoadsByIndex.empty() ? scoringData.externalQueueLoadByIndex(candidateQueueIndex) : scoringData.externalQueueLoad(candidate.id);
     queueLoad = AddSaturating<u64>(queueLoad, externalQueueLoad);
     score.overlap = SaturateU64ToI32(overlap);
     score.queueLoad = SaturateU64ToI32(queueLoad);
@@ -369,18 +354,8 @@ GpuQueueAssignmentScore BuildTaskQueueAssignmentScore(
                 ++ownershipTransfers;
             continue;
         }
-        const GpuPhysicalQueueInfo* const producerQueue = edge.producerIndex == taskId.index
-            ? &candidate
-            : producerAssignmentIndex < assignments.size()
-                ? FindPhysicalQueueInfo(topology, assignments[producerAssignmentIndex].queue)
-                : nullptr
-        ;
-        const GpuPhysicalQueueInfo* const consumerQueue = edge.consumerIndex == taskId.index
-            ? &candidate
-            : consumerAssignmentIndex < assignments.size()
-                ? FindPhysicalQueueInfo(topology, assignments[consumerAssignmentIndex].queue)
-                : nullptr
-        ;
+        const GpuPhysicalQueueInfo* const producerQueue = edge.producerIndex == taskId.index ? &candidate : producerAssignmentIndex < assignments.size() ? FindPhysicalQueueInfo(topology, assignments[producerAssignmentIndex].queue) : nullptr;
+        const GpuPhysicalQueueInfo* const consumerQueue = edge.consumerIndex == taskId.index ? &candidate : consumerAssignmentIndex < assignments.size() ? FindPhysicalQueueInfo(topology, assignments[consumerAssignmentIndex].queue) : nullptr;
         if(!producerQueue || !consumerQueue || producerQueue->familyIndex == consumerQueue->familyIndex)
             continue;
 
@@ -409,20 +384,7 @@ GpuQueueAssignmentScore BuildQueueAssignmentScore(
     const GpuTaskQueueScoreExclusions& exclusions,
     const b8 computeOverlap
 )noexcept{
-    return BuildTaskQueueAssignmentScore(
-        graph,
-        analysis,
-        assignments,
-        assignmentIndicesByTask,
-        topology,
-        schedulingReachability,
-        scoringData,
-        task.id,
-        task.scheduling,
-        candidate,
-        exclusions,
-        computeOverlap
-    );
+    return BuildTaskQueueAssignmentScore(graph, analysis, assignments, assignmentIndicesByTask, topology, schedulingReachability, scoringData, task.id, task.scheduling, candidate, exclusions, computeOverlap);
 }
 
 void BuildSingleTaskQueueCandidateScores(
@@ -460,28 +422,16 @@ void BuildSingleTaskQueueCandidateScores(
         const GpuPhysicalQueueInfo& candidate = *candidates[c];
         const b8 hasTopologyCandidateIndex = topology.queues && &candidate >= topology.queues && &candidate < topology.queues + topology.queueCount;
         allHaveTopologyIndex = allHaveTopologyIndex && hasTopologyCandidateIndex;
-        const usize candidateQueueIndex = hasTopologyCandidateIndex
-            ? static_cast<usize>(&candidate - topology.queues)
-            : scoringData.findAssignedQueueIndex(candidate.id)
-        ;
-        const usize assignedQueueIndex = hasTopologyCandidateIndex && scoringData.assignedQueueLoads.size() == topology.queueCount
-            ? candidateQueueIndex
-            : scoringData.findAssignedQueueIndex(candidate.id)
-        ;
+        const usize candidateQueueIndex = hasTopologyCandidateIndex ? static_cast<usize>(&candidate - topology.queues) : scoringData.findAssignedQueueIndex(candidate.id);
+        const usize assignedQueueIndex = hasTopologyCandidateIndex && scoringData.assignedQueueLoads.size() == topology.queueCount ? candidateQueueIndex : scoringData.findAssignedQueueIndex(candidate.id);
         candidateQueueIndices[c] = candidateQueueIndex;
         assignedQueueIndices[c] = assignedQueueIndex;
 
-        const u64 assignedQueueCost = assignedQueueIndex < scoringData.assignedQueueLoads.size()
-            ? scoringData.assignedQueueLoads[assignedQueueIndex].estimatedCost
-            : 0u
-        ;
+        const u64 assignedQueueCost = assignedQueueIndex < scoringData.assignedQueueLoads.size() ? scoringData.assignedQueueLoads[assignedQueueIndex].estimatedCost : 0u;
         const u64 excludedCandidateCost = ownAssignment && ownAssignment->queue == candidate.id ? ownCost : 0u;
         FOUNDATION_ASSERT(assignedQueueCost >= excludedCandidateCost);
         u64 queueLoad = assignedQueueCost - excludedCandidateCost;
-        const u64 externalQueueLoad = hasTopologyCandidateIndex && !scoringData.externalQueueLoadsByIndex.empty()
-            ? scoringData.externalQueueLoadByIndex(candidateQueueIndex)
-            : scoringData.externalQueueLoad(candidate.id)
-        ;
+        const u64 externalQueueLoad = hasTopologyCandidateIndex && !scoringData.externalQueueLoadsByIndex.empty() ? scoringData.externalQueueLoadByIndex(candidateQueueIndex) : scoringData.externalQueueLoad(candidate.id);
         queueLoadByCandidate[c] = AddSaturating<u64>(queueLoad, externalQueueLoad);
 
         u64 overlap = 0u;
@@ -558,14 +508,8 @@ void BuildSingleTaskQueueCandidateScores(
         const GpuTaskGraphDetail::GpuGraphResourceNode& resource = CompilerGraphAccess::ResourceNode(graph, edge.resourceIndex);
         if(resource.type == GpuGraphResourceType::HazardDomain)
             continue;
-        const GpuPhysicalQueueInfo* const fixedProducer = edge.producerIndex != taskId.index && producerAssignmentIndex < assignments.size()
-            ? FindPhysicalQueueInfo(topology, assignments[producerAssignmentIndex].queue)
-            : nullptr
-        ;
-        const GpuPhysicalQueueInfo* const fixedConsumer = edge.consumerIndex != taskId.index && consumerAssignmentIndex < assignments.size()
-            ? FindPhysicalQueueInfo(topology, assignments[consumerAssignmentIndex].queue)
-            : nullptr
-        ;
+        const GpuPhysicalQueueInfo* const fixedProducer = edge.producerIndex != taskId.index && producerAssignmentIndex < assignments.size() ? FindPhysicalQueueInfo(topology, assignments[producerAssignmentIndex].queue) : nullptr;
+        const GpuPhysicalQueueInfo* const fixedConsumer = edge.consumerIndex != taskId.index && consumerAssignmentIndex < assignments.size() ? FindPhysicalQueueInfo(topology, assignments[consumerAssignmentIndex].queue) : nullptr;
         for(usize c = 0u; c < candidateCount; ++c){
             const GpuPhysicalQueueInfo* const producerQueue = edge.producerIndex == taskId.index ? candidates[c] : fixedProducer;
             const GpuPhysicalQueueInfo* const consumerQueue = edge.consumerIndex == taskId.index ? candidates[c] : fixedConsumer;

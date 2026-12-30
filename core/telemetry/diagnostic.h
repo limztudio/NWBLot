@@ -73,13 +73,7 @@ struct DiagnosticPayload{
 
 class DiagnosticCaptureGuard final : NoCopy{
 public:
-    explicit DiagnosticCaptureGuard(
-        Recorder& recorder,
-        u64 frameIndex = 0u,
-        u32 streamId = 0u,
-        const Atomic<u64>* sharedFrameIndex = nullptr,
-        const Atomic<u32>* sharedStreamId = nullptr
-    );
+    explicit DiagnosticCaptureGuard(Recorder& recorder, u64 frameIndex = 0u, u32 streamId = 0u, const Atomic<u64>* sharedFrameIndex = nullptr, const Atomic<u32>* sharedStreamId = nullptr);
     DiagnosticCaptureGuard(DiagnosticCaptureGuard&&) = delete;
     ~DiagnosticCaptureGuard()noexcept;
 

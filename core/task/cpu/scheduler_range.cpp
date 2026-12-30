@@ -16,7 +16,15 @@ NWB_CORE_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<void, CpuTaskAdmissionError::Enum> CpuTaskScheduler::parallelRange(const usize begin, const usize end, const usize grainSize, const CpuTaskOptions options, const NotNull<const void*> context, const NotNull<RangeFunction> invoke, CpuTaskScope* const callerScope){
+Expected<void, CpuTaskAdmissionError::Enum> CpuTaskScheduler::parallelRange(
+    const usize begin,
+    const usize end,
+    const usize grainSize,
+    const CpuTaskOptions options,
+    const NotNull<const void*> context,
+    const NotNull<RangeFunction> invoke,
+    CpuTaskScope* const callerScope
+){
     if(options.cost > CpuTaskCost::Light || options.priority > CpuTaskPriority::Background || options.target > CpuTaskTarget::MainThread)
         return MakeUnexpected(CpuTaskAdmissionError::InvalidOptions);
 
@@ -305,10 +313,7 @@ Expected<void, CpuTaskAdmissionError::Enum> CpuTaskScheduler::parallelRange(cons
     const usize chunkCount = Min(chunkGroups, Max(static_cast<usize>(m_workerCount), static_cast<usize>(1u)) * s_ChunksPerWorker);
     const usize chunkSize = count / chunkCount;
     const usize remainder = count % chunkCount;
-    const usize workerCapacity = (options.target == CpuTaskTarget::MainThread || m_workerCount == 0u)
-        ? static_cast<usize>(1u)
-        : (runFirstInline ? static_cast<usize>(1u) + static_cast<usize>(m_workerCount) : static_cast<usize>(m_workerCount))
-    ;
+    const usize workerCapacity = (options.target == CpuTaskTarget::MainThread || m_workerCount == 0u) ? static_cast<usize>(1u) : (runFirstInline ? static_cast<usize>(1u) + static_cast<usize>(m_workerCount) : static_cast<usize>(m_workerCount));
     const usize taskCount = Min(chunkCount, workerCapacity);
     alignas(64) Atomic<usize> nextChunk{ 0u };
 

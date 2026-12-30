@@ -271,24 +271,10 @@ void PhysicsWorld::releaseChildGeometryRef(const ShapeType type, const u32 geomI
 }
 
 void PhysicsWorld::releaseShapeGeometry(mut Shape shape){
-    if(
-        shape.type == ShapeType::Mesh
-        && shape.bodyId < this.m_bodies.size()
-        && this.m_bodies[shape.bodyId].alive
-        && this.m_bodies[shape.bodyId].type == BodyType::Dynamic
-        && this.m_dynamicMeshShapeCount > 0u
-    )
+    if(shape.type == ShapeType::Mesh && shape.bodyId < this.m_bodies.size() && this.m_bodies[shape.bodyId].alive && this.m_bodies[shape.bodyId].type == BodyType::Dynamic && this.m_dynamicMeshShapeCount > 0u)
         --this.m_dynamicMeshShapeCount;
     if(
-        (
-            shape.type == ShapeType::Hull
-            || shape.type == ShapeType::Mesh
-            || shape.type == ShapeType::Heightfield
-            || shape.type == ShapeType::Compound
-            || shape.type == ShapeType::Scaled
-            || shape.type == ShapeType::Chain
-            || shape.type == ShapeType::Sdf
-        )
+        (shape.type == ShapeType::Hull || shape.type == ShapeType::Mesh || shape.type == ShapeType::Heightfield || shape.type == ShapeType::Compound || shape.type == ShapeType::Scaled || shape.type == ShapeType::Chain || shape.type == ShapeType::Sdf)
         && shape.geometryIndex != s_NullIndex
     ){
         this.releaseChildGeometryRef(shape.type, shape.geometryIndex);
@@ -732,7 +718,8 @@ void PhysicsWorld::freeSdfShape(const u32 slot){
 }
 
 b8 PhysicsWorld::isHullGeometryValid(const HullGeometryId id)const{
-    return id.valid()
+    return
+        id.valid()
         && id.worldIndex == this.m_worldIndex
         && id.index < this.m_hullShapes.size()
         && id.index < this.m_hullGenerations.size()
@@ -764,7 +751,8 @@ b8 PhysicsWorld::destroyHullGeometry(const HullGeometryId id){
 }
 
 b8 PhysicsWorld::isMeshGeometryValid(const MeshGeometryId id)const{
-    return id.valid()
+    return
+        id.valid()
         && id.worldIndex == this.m_worldIndex
         && id.index < this.m_meshShapes.size()
         && id.index < this.m_meshGenerations.size()
@@ -796,7 +784,8 @@ b8 PhysicsWorld::destroyMeshGeometry(const MeshGeometryId id){
 }
 
 b8 PhysicsWorld::isHeightfieldGeometryValid(const HeightfieldGeometryId id)const{
-    return id.valid()
+    return
+        id.valid()
         && id.worldIndex == this.m_worldIndex
         && id.index < this.m_heightfieldShapes.size()
         && id.index < this.m_heightfieldGenerations.size()
@@ -828,7 +817,8 @@ b8 PhysicsWorld::destroyHeightfieldGeometry(const HeightfieldGeometryId id){
 }
 
 b8 PhysicsWorld::isCompoundGeometryValid(const CompoundGeometryId id)const{
-    return id.valid()
+    return
+        id.valid()
         && id.worldIndex == this.m_worldIndex
         && id.index < this.m_compoundShapes.size()
         && id.index < this.m_compoundGenerations.size()
@@ -928,11 +918,7 @@ b8 PhysicsWorld::refreshGeometryDependents(const ShapeType sourceType, const u32
         const Shape shape = this.m_shapes[si];
         if(!shape.alive() || !affected.visit(this, shape.type, shape.geometryIndex))
             continue;
-        if(
-            structureChanged
-            && this.m_bodies[shape.bodyId].type == BodyType::Dynamic
-            && !this.shapeAllowsDynamicBody(shape.type, VectorSingle(shape.geom0), VectorSingle(shape.geom1), shape.geometryIndex, 0u)
-        )
+        if(structureChanged && this.m_bodies[shape.bodyId].type == BodyType::Dynamic && !this.shapeAllowsDynamicBody(shape.type, VectorSingle(shape.geom0), VectorSingle(shape.geom1), shape.geometryIndex, 0u))
             return false;
         shapeSlots.push_back(cast<u32>(si));
     }
@@ -948,16 +934,9 @@ b8 PhysicsWorld::refreshGeometryDependents(const ShapeType sourceType, const u32
         u32 child = s_NullIndex;
         if(index == slot && sourceType == ShapeType::Compound)
             child = movedChild;
-        BuildCompoundShapeBvh(
-            this.m_hullShapes, this.m_meshShapes, this.m_heightfieldShapes,
-            this.m_compoundShapes, this.m_scaledShapes, this.m_chainShapes, this.m_sdfShapes,
-            child, compound
-        );
+        BuildCompoundShapeBvh(this.m_hullShapes, this.m_meshShapes, this.m_heightfieldShapes, this.m_compoundShapes, this.m_scaledShapes, this.m_chainShapes, this.m_sdfShapes, child, compound);
         if(movedChild == s_NullIndex){
-            compound.cachedBuoyancyVolume = ComputeCompoundGeometricVolume(
-                compound, this.m_hullShapes, this.m_meshShapes, this.m_heightfieldShapes,
-                this.m_compoundShapes, this.m_scaledShapes, this.m_sdfShapes, this.m_chainShapes
-            );
+            compound.cachedBuoyancyVolume = ComputeCompoundGeometricVolume(compound, this.m_hullShapes, this.m_meshShapes, this.m_heightfieldShapes, this.m_compoundShapes, this.m_scaledShapes, this.m_sdfShapes, this.m_chainShapes);
         }
     }
     if(!affected.compoundOrder.empty())
@@ -1056,7 +1035,8 @@ b8 PhysicsWorld::refitCompoundShape(const ShapeId shapeId, const b8 updateBodyMa
 }
 
 b8 PhysicsWorld::isScaledGeometryValid(const ScaledGeometryId id)const{
-    return id.valid()
+    return
+        id.valid()
         && id.worldIndex == this.m_worldIndex
         && id.index < this.m_scaledShapes.size()
         && id.index < this.m_scaledGenerations.size()
@@ -1089,7 +1069,8 @@ b8 PhysicsWorld::destroyScaledGeometry(const ScaledGeometryId id){
 }
 
 b8 PhysicsWorld::isChainGeometryValid(const ChainGeometryId id)const{
-    return id.valid()
+    return
+        id.valid()
         && id.worldIndex == this.m_worldIndex
         && id.index < this.m_chainShapes.size()
         && id.index < this.m_chainGenerations.size()
@@ -1121,7 +1102,8 @@ b8 PhysicsWorld::destroyChainGeometry(const ChainGeometryId id){
 }
 
 b8 PhysicsWorld::isSdfGeometryValid(const SdfGeometryId id)const{
-    return id.valid()
+    return
+        id.valid()
         && id.worldIndex == this.m_worldIndex
         && id.index < this.m_sdfShapes.size()
         && id.index < this.m_sdfGenerations.size()

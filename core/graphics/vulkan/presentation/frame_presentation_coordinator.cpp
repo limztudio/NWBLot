@@ -20,7 +20,14 @@ NWB_VULKAN_BEGIN
 
 QueueSubmissionPreSubmitHook FramePresentationCoordinator::claimFramePresentationSignal()noexcept{
     NothrowScopedLock presentationLock(m_framePresentationMutex);
-    if(!m_framePresentationClaimsEnabled || !m_context.m_rhiDevice || !m_context.m_frameAcquired || m_framePresentationSignalState != FramePresentationSignalState::Idle || !m_context.m_swapChain || m_context.m_swapChainIndex >= m_context.m_presentSemaphores.size())
+    if(
+        !m_framePresentationClaimsEnabled
+        || !m_context.m_rhiDevice
+        || !m_context.m_frameAcquired
+        || m_framePresentationSignalState != FramePresentationSignalState::Idle
+        || !m_context.m_swapChain
+        || m_context.m_swapChainIndex >= m_context.m_presentSemaphores.size()
+    )
         return {};
 
     const VkSemaphore semaphore = m_context.m_presentSemaphores[m_context.m_swapChainIndex];
@@ -194,9 +201,7 @@ b8 FramePresentationCoordinator::cancelFramePresentationSignalDeferred(const Que
         )
     )
         return false;
-    m_framePresentationCondition.wait(presentationLock, [this]()noexcept{
-        return m_framePresentationSignalState != FramePresentationSignalState::Queued;
-    });
+    m_framePresentationCondition.wait(presentationLock, [this]()noexcept{ return m_framePresentationSignalState != FramePresentationSignalState::Queued; });
     if(claim && (claim->identity != m_framePresentationClaimIdentity || claim->invoke != &BackendContext::InvokeFramePresentationSignalPreparation || claim->resolved != &BackendContext::InvokeFramePresentationSignalResolution))
         return false;
     if(m_framePresentationSignalState == FramePresentationSignalState::Idle)

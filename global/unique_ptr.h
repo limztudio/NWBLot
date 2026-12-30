@@ -208,11 +208,7 @@ public:
         !IsArray<U>::value && IsConvertible<typename UniquePtr<U, E>::pointer, pointer>::value
         && (
             IsAssignable<deleter_type&, E&&>::value
-            || (
-                SmartPtrDetail::IsArenaDeleterConversion_V<E, deleter_type>
-                && IsConstructible_V<RemoveReference_T<deleter_type>, E&, typename UniquePtr<U, E>::pointer>
-                && IsAssignable_V<deleter_type&, RemoveReference_T<deleter_type>&&>
-            )
+            || (SmartPtrDetail::IsArenaDeleterConversion_V<E, deleter_type> && IsConstructible_V<RemoveReference_T<deleter_type>, E&, typename UniquePtr<U, E>::pointer> && IsAssignable_V<deleter_type&, RemoveReference_T<deleter_type>&&>)
         )
         , this_type&
     >::type operator=(UniquePtr<U, E>&& u)noexcept{

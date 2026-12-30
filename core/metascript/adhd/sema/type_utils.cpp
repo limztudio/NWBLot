@@ -186,8 +186,7 @@ public:
             m_fieldByKey.emplace(StringViewPair{ info.receiverTypeName, info.fieldName }, &info);
             const auto vIt = m_simdVectorByName.find(info.fieldTypeName);
             const auto mIt = m_simdMatrixByName.find(info.fieldTypeName);
-            const b8 isSimdReg = (vIt != m_simdVectorByName.end() && vIt->second->cppExportName == vIt->second->regCppType)
-                || (mIt != m_simdMatrixByName.end() && mIt->second->cppExportName == mIt->second->regCppType);
+            const b8 isSimdReg = (vIt != m_simdVectorByName.end() && vIt->second->cppExportName == vIt->second->regCppType) || (mIt != m_simdMatrixByName.end() && mIt->second->cppExportName == mIt->second->regCppType);
             if(isSimdReg)
                 m_simdRegisterFieldReceivers.insert(info.receiverTypeName);
         }
@@ -637,11 +636,7 @@ public:
         return FindPairInMap(m_receiverSignatures, m_receiverSigByKey, receiverTypeName, methodName);
     }
 
-    [[nodiscard]] const BuiltinReceiverSignatureInfo* findReceiverSignature(
-        const MStringView receiverTypeName,
-        const MStringView methodName,
-        const usize argCount
-    )const noexcept{
+    [[nodiscard]] const BuiltinReceiverSignatureInfo* findReceiverSignature(const MStringView receiverTypeName, const MStringView methodName, const usize argCount)const noexcept{
         const auto it = m_receiverSigByKey.find(StringViewPair{ receiverTypeName, methodName });
         if(it == m_receiverSigByKey.end())
             return nullptr;
@@ -748,10 +743,7 @@ public:
                     return false;
                 if(s->kind == StmtKind::GpuFor)
                     return true;
-                if(selfExpr(selfExpr, selfStmt, s->expr, depth + 1u)
-                    || selfExpr(selfExpr, selfStmt, s->condition, depth + 1u)
-                    || selfExpr(selfExpr, selfStmt, s->stepExpr, depth + 1u)
-                    || selfStmt(selfExpr, selfStmt, s->initStmt, depth + 1u))
+                if(selfExpr(selfExpr, selfStmt, s->expr, depth + 1u) || selfExpr(selfExpr, selfStmt, s->condition, depth + 1u) || selfExpr(selfExpr, selfStmt, s->stepExpr, depth + 1u) || selfStmt(selfExpr, selfStmt, s->initStmt, depth + 1u))
                     return true;
                 for(const Expr* arg : s->arguments){
                     if(selfExpr(selfExpr, selfStmt, arg, depth + 1u))
@@ -1230,9 +1222,7 @@ private:
     }
 
     [[nodiscard]] BuiltinFunctionArgRule::Enum allocRuleId()const noexcept{
-        return static_cast<BuiltinFunctionArgRule::Enum>(
-            static_cast<usize>(BuiltinFunctionArgRule::StaticCount) + m_argRules.size()
-        );
+        return static_cast<BuiltinFunctionArgRule::Enum>(static_cast<usize>(BuiltinFunctionArgRule::StaticCount) + m_argRules.size());
     }
 
     [[nodiscard]] BuiltinFunctionArgRule::Enum resolveArgRule(const ParamDecl& param){
@@ -1339,9 +1329,7 @@ private:
 
         const BuiltinFunctionArgRule::Enum ruleId = allocRuleId();
         const MStringView ownedType = ownString(tname);
-        const MStringView msgPrefix = isMut
-            ? MStringView("built-in function argument must be a mutable ")
-            : MStringView("built-in function argument must be ");
+        const MStringView msgPrefix = isMut ? MStringView("built-in function argument must be a mutable ") : MStringView("built-in function argument must be ");
         const MStringView msgSuffix = isMut ? MStringView(" variable") : MStringView{};
         MString msg(m_arena);
         msg.reserve(msgPrefix.size() + ownedType.size() + msgSuffix.size());
@@ -1602,11 +1590,14 @@ private:
                 if(method->returnType && !classTplName.empty() && method->returnType->templateArgs.empty() && method->returnType->name == classTplName){
                     rm.returnsFirstTypeArg = true;
                 }
-                else if(method->returnType && !classTplName.empty() && !method->returnType->templateArgs.empty()
+                else if(
+                    method->returnType
+                    && !classTplName.empty()
+                    && !method->returnType->templateArgs.empty()
                     && method->returnType->templateArgs[0].type
                     && method->returnType->templateArgs[0].type->templateArgs.empty()
-                    && method->returnType->templateArgs[0].type->name == classTplName)
-                {
+                    && method->returnType->templateArgs[0].type->name == classTplName
+                ){
                     rm.returnsFirstTypeArg = true;
                     rm.returnTypeName = ownString(method->returnType->name);
                     rm.returnTypeArgRefMode = method->returnType->templateArgs[0].type->refMode;
@@ -1948,13 +1939,7 @@ private:
             u64 expectedMtimeHigh = 0u;
             b8 fromRoot = false;
             b8 hadSiblingHeader = false;
-            if(!reader.readRawStringView(relPath)
-                || !reader.readValue(expectedSize)
-                || !reader.readValue(expectedMtimeLow)
-                || !reader.readValue(expectedMtimeHigh)
-                || !reader.readBool(fromRoot)
-                || !reader.readBool(hadSiblingHeader)
-            )
+            if(!reader.readRawStringView(relPath) || !reader.readValue(expectedSize) || !reader.readValue(expectedMtimeLow) || !reader.readValue(expectedMtimeHigh) || !reader.readBool(fromRoot) || !reader.readBool(hadSiblingHeader))
                 return false;
             if(hadSiblingHeader != !FindPreludeSiblingHeader(relPath, fromRoot, scratchArena).empty())
                 return false;
@@ -1992,8 +1977,7 @@ private:
         const auto readTypeRefAndPopulate = [&]() -> b8{
             u32 typeRefCount = 0u;
             u32 exprCount = 0u;
-            if(!reader.readValue(typeRefCount) || typeRefCount > 65536u
-                || !reader.readValue(exprCount) || exprCount > 65536u)
+            if(!reader.readValue(typeRefCount) || typeRefCount > 65536u || !reader.readValue(exprCount) || exprCount > 65536u)
                 return false;
             m_ownedTypeRefs.reserve(typeRefCount);
             for(u32 i = 0u; i < typeRefCount; ++i)
@@ -2009,7 +1993,8 @@ private:
                 i32 funcRetIdx = -1;
                 u32 tplArgCount = 0u;
                 u32 funcParamCount = 0u;
-                if(!reader.readStringRef(m_sourceText, tr.name)
+                if(
+                    !reader.readStringRef(m_sourceText, tr.name)
                     || !reader.readValue(refModeByte)
                     || !reader.readValue(captureBytes)
                     || !reader.readValue(tr.span)
@@ -2054,7 +2039,8 @@ private:
                 i32 targetTypeIdx = -1;
                 u32 scopeCount = 0u;
                 u32 argCount = 0u;
-                if(!reader.readValue(kindByte)
+                if(
+                    !reader.readValue(kindByte)
                     || !reader.readValue(layoutByte)
                     || !reader.readValue(opVal)
                     || !reader.readBool(isPostfix)
@@ -2108,12 +2094,7 @@ private:
                     TemplateParamDecl& tp = list.back();
                     i32 constTypeIdx = -1;
                     u32 boundCount = 0u;
-                    if(!reader.readStringRef(m_sourceText, tp.name)
-                        || !reader.readValue(constTypeIdx)
-                        || !reader.readValue(tp.span)
-                        || !reader.readValue(boundCount)
-                        || boundCount > 1024u
-                    )
+                    if(!reader.readStringRef(m_sourceText, tp.name) || !reader.readValue(constTypeIdx) || !reader.readValue(tp.span) || !reader.readValue(boundCount) || boundCount > 1024u)
                         return false;
                     tp.constValueType = resolveTypePtr(constTypeIdx);
                     tp.interfaceBounds.reserve(boundCount);
@@ -2142,7 +2123,8 @@ private:
         for(u32 i = 0u; i < objCount; ++i){
             BuiltinObjectTypeInfo obj{};
             i32 tplListIdx = -1;
-            if(!reader.readStringRef(m_sourceText, obj.adhdName)
+            if(
+                !reader.readStringRef(m_sourceText, obj.adhdName)
                 || !reader.readStringRef(m_sourceText, obj.cppExportName)
                 || !reader.readStringRef(m_sourceText, obj.requiredHeader)
                 || !reader.readValue(obj.byteSize)
@@ -2182,7 +2164,8 @@ private:
         m_enums.reserve(enumCount);
         for(u32 i = 0u; i < enumCount; ++i){
             BuiltinEnumInfo en{};
-            if(!reader.readStringRef(m_sourceText, en.adhdName)
+            if(
+                !reader.readStringRef(m_sourceText, en.adhdName)
                 || !reader.readStringRef(m_sourceText, en.cppTypeName)
                 || !reader.readStringRef(m_sourceText, en.cppScopeName)
                 || !reader.readStringRef(m_sourceText, en.requiredHeader)
@@ -2220,7 +2203,8 @@ private:
         for(u32 i = 0u; i < fieldCount; ++i){
             BuiltinFieldInfo field{};
             i32 countExprIdx = -1;
-            if(!reader.readStringRef(m_sourceText, field.receiverTypeName)
+            if(
+                !reader.readStringRef(m_sourceText, field.receiverTypeName)
                 || !reader.readStringRef(m_sourceText, field.fieldName)
                 || !reader.readStringRef(m_sourceText, field.fieldTypeName)
                 || !reader.readStringRef(m_sourceText, field.elemTypeName)
@@ -2243,7 +2227,8 @@ private:
             BuiltinReceiverMethodInfo rm{};
             u8 retRefModeByte = 0u;
             u8 retArgRefModeByte = 0u;
-            if(!reader.readStringRef(m_sourceText, rm.receiverTypeName)
+            if(
+                !reader.readStringRef(m_sourceText, rm.receiverTypeName)
                 || !reader.readStringRef(m_sourceText, rm.methodName)
                 || !reader.readStringRef(m_sourceText, rm.returnTypeName)
                 || !reader.readStringRef(m_sourceText, rm.returnTypeArgName)
@@ -2286,7 +2271,8 @@ private:
                 }
                 r = static_cast<BuiltinFunctionArgRule::Enum>(rv);
             }
-            if(!reader.readValue(sig.arity)
+            if(
+                !reader.readValue(sig.arity)
                 || !reader.readValue(sig.minArity)
                 || sig.minArity > sig.arity
                 || sig.arity > sig.argRules.size()
@@ -2309,7 +2295,8 @@ private:
         for(u32 i = 0u; i < ruleCount; ++i){
             BuiltinFunctionArgRuleInfo r{};
             u16 rv = 0u;
-            if(!reader.readValue(rv)
+            if(
+                !reader.readValue(rv)
                 || !reader.readStringRef(m_sourceText, r.expectedParamType)
                 || !reader.readStringRef(m_sourceText, r.requiredExactType)
                 || !reader.readStringRef(m_sourceText, r.errorMessage)
@@ -2334,19 +2321,14 @@ private:
             BuiltinVisitorRuleInfo vr{};
             u16 rv = 0u;
             u8 paramCount = 0u;
-            if(!reader.readValue(rv)
-                || !reader.readValue(paramCount)
-                || paramCount > BuiltinVisitorRuleInfo::s_MaxParams
-            ){
+            if(!reader.readValue(rv) || !reader.readValue(paramCount) || paramCount > BuiltinVisitorRuleInfo::s_MaxParams){
                 resetRegistryState();
                 return false;
             }
             vr.rule = static_cast<BuiltinFunctionArgRule::Enum>(rv);
             vr.paramCount = paramCount;
             for(u8 p = 0u; p < paramCount; ++p){
-                if(!reader.readStringRef(m_sourceText, vr.paramTypes[p])
-                    || !reader.readBool(vr.paramMutable[p])
-                ){
+                if(!reader.readStringRef(m_sourceText, vr.paramTypes[p]) || !reader.readBool(vr.paramMutable[p])){
                     resetRegistryState();
                     return false;
                 }
@@ -2365,7 +2347,8 @@ private:
             u64 minArity = 0u;
             u64 arity = 0u;
             u8 retRuleByte = 0u;
-            if(!reader.readStringRef(m_sourceText, fn.adhdName)
+            if(
+                !reader.readStringRef(m_sourceText, fn.adhdName)
                 || !reader.readStringRef(m_sourceText, fn.cppExportName)
                 || !reader.readStringRef(m_sourceText, fn.returnTypeName)
                 || !reader.readStringRef(m_sourceText, fn.returnTypeArgName)
@@ -2397,11 +2380,7 @@ private:
                 }
                 r = static_cast<BuiltinFunctionArgRule::Enum>(rv);
             }
-            if(!reader.readValue(fn.retainedArgMask)
-                || !reader.readValue(fn.explicitTypeParamMask)
-                || !reader.readValue(fn.byteViewArgMask)
-                || !reader.readValue(fn.platformLiteralArgMask)
-            ){
+            if(!reader.readValue(fn.retainedArgMask) || !reader.readValue(fn.explicitTypeParamMask) || !reader.readValue(fn.byteViewArgMask) || !reader.readValue(fn.platformLiteralArgMask)){
                 resetRegistryState();
                 return false;
             }
@@ -2416,11 +2395,7 @@ private:
         m_globalConstants.reserve(gcCount);
         for(u32 i = 0u; i < gcCount; ++i){
             BuiltinGlobalConstantInfo gc{};
-            if(!reader.readStringRef(m_sourceText, gc.adhdName)
-                || !reader.readStringRef(m_sourceText, gc.cppExportName)
-                || !reader.readStringRef(m_sourceText, gc.adhdTypeName)
-                || !reader.readStringRef(m_sourceText, gc.requiredHeader)
-            ){
+            if(!reader.readStringRef(m_sourceText, gc.adhdName) || !reader.readStringRef(m_sourceText, gc.cppExportName) || !reader.readStringRef(m_sourceText, gc.adhdTypeName) || !reader.readStringRef(m_sourceText, gc.requiredHeader)){
                 resetRegistryState();
                 return false;
             }
@@ -2436,11 +2411,7 @@ private:
         for(u32 i = 0u; i < regCount; ++i){
             RegistrationBinding reg{};
             u64 paramCount = 0u;
-            if(!reader.readStringRef(m_sourceText, reg.name)
-                || !reader.readStringRef(m_sourceText, reg.cppName)
-                || !reader.readStringRef(m_sourceText, reg.header)
-                || !reader.readValue(paramCount)
-            ){
+            if(!reader.readStringRef(m_sourceText, reg.name) || !reader.readStringRef(m_sourceText, reg.cppName) || !reader.readStringRef(m_sourceText, reg.header) || !reader.readValue(paramCount)){
                 resetRegistryState();
                 return false;
             }
@@ -2459,7 +2430,8 @@ private:
             MethodDecl* const method = m_polymorphicMethods.back().get();
             i32 returnTypeIdx = -1;
             u32 paramCount = 0u;
-            if(!reader.readStringRef(m_sourceText, method->name)
+            if(
+                !reader.readStringRef(m_sourceText, method->name)
                 || !reader.readBool(method->isConst)
                 || !reader.readBool(method->isVariadic)
                 || !reader.readBool(method->allowsCppUnwind)
@@ -2476,11 +2448,7 @@ private:
                 ParamDecl param{};
                 u8 modeByte = 0u;
                 i32 paramTypeIdx = -1;
-                if(!reader.readValue(modeByte)
-                    || !reader.readStringRef(m_sourceText, param.name)
-                    || !reader.readValue(paramTypeIdx)
-                    || !reader.readBool(param.cppConstReference)
-                ){
+                if(!reader.readValue(modeByte) || !reader.readStringRef(m_sourceText, param.name) || !reader.readValue(paramTypeIdx) || !reader.readBool(param.cppConstReference)){
                     resetRegistryState();
                     return false;
                 }
@@ -2501,7 +2469,8 @@ private:
             ClassDecl* const cls = m_polymorphicDecls.back().get();
             u32 methodCount = 0u;
             u32 baseCtorCount = 0u;
-            if(!reader.readStringRef(m_sourceText, cls->name)
+            if(
+                !reader.readStringRef(m_sourceText, cls->name)
                 || !reader.readBool(cls->isExtern)
                 || !reader.readBool(cls->isPolymorphicBase)
                 || !reader.readValue(methodCount)
@@ -2525,21 +2494,14 @@ private:
             for(u32 bi = 0u; bi < baseCtorCount; ++bi){
                 ClassDecl::ExternBaseCtorInfo bc(m_arena);
                 u32 bcParamCount = 0u;
-                if(!reader.readValue(bc.minArgs)
-                    || !reader.readBool(bc.isNothrow)
-                    || !reader.readValue(bcParamCount)
-                    || bcParamCount > 1024u
-                ){
+                if(!reader.readValue(bc.minArgs) || !reader.readBool(bc.isNothrow) || !reader.readValue(bcParamCount) || bcParamCount > 1024u){
                     resetRegistryState();
                     return false;
                 }
                 bc.params.reserve(bcParamCount);
                 for(u32 pi = 0u; pi < bcParamCount; ++pi){
                     ClassDecl::ExternBaseCtorParam bp{};
-                    if(!reader.readStringRef(m_sourceText, bp.canonicalType)
-                        || !reader.readBool(bp.isConst)
-                        || !reader.readBool(bp.isReference)
-                    ){
+                    if(!reader.readStringRef(m_sourceText, bp.canonicalType) || !reader.readBool(bp.isConst) || !reader.readBool(bp.isReference)){
                         resetRegistryState();
                         return false;
                     }
@@ -2560,7 +2522,8 @@ private:
             u64 totalSize64 = 0u;
             u64 totalAlign64 = 0u;
             u32 fieldCount = 0u;
-            if(!reader.readStringRef(m_sourceText, rec.name)
+            if(
+                !reader.readStringRef(m_sourceText, rec.name)
                 || !reader.readStringRef(m_sourceText, rec.cppExportName)
                 || !reader.readStringRef(m_sourceText, rec.cppNamespace)
                 || !reader.readStringRef(m_sourceText, rec.requiredHeader)
@@ -2589,10 +2552,7 @@ private:
             for(u32 fi = 0u; fi < fieldCount; ++fi){
                 BuiltinSlangStructField f{};
                 i32 fieldTypeIdx = -1;
-                if(!reader.readStringRef(m_sourceText, f.name)
-                    || !reader.readValue(fieldTypeIdx)
-                    || !reader.readBool(f.isConst)
-                ){
+                if(!reader.readStringRef(m_sourceText, f.name) || !reader.readValue(fieldTypeIdx) || !reader.readBool(f.isConst)){
                     resetRegistryState();
                     return false;
                 }
@@ -3095,10 +3055,7 @@ private:
             for(const MString& absCppPath : includedCppHeaders){
                 MStringView relView(absCppPath.data(), absCppPath.size());
                 b8 fromRoot = false;
-                if(!projectRootNorm.empty() && relView.size() > projectRootNorm.size() + 1u
-                    && relView.starts_with(MStringView(projectRootNorm.data(), projectRootNorm.size()))
-                    && relView[projectRootNorm.size()] == '/'
-                ){
+                if(!projectRootNorm.empty() && relView.size() > projectRootNorm.size() + 1u && relView.starts_with(MStringView(projectRootNorm.data(), projectRootNorm.size())) && relView[projectRootNorm.size()] == '/'){
                     relView = relView.substr(projectRootNorm.size() + 1u);
                     fromRoot = true;
                 }
@@ -3212,11 +3169,7 @@ b8 HasBuiltinEnumEntry(const MStringView enumName, const MStringView entryName)n
 }
 
 b8 IsArenaFirstCtorType(const MStringView name)noexcept{
-    return MatchObjectOrGenericType(
-        name,
-        [](const BuiltinObjectTypeInfo& info)noexcept{ return info.arenaCtorMode == ArenaCtorMode::First; },
-        [](const BuiltinGenericTypeInfo& genericInfo)noexcept{ return genericInfo.arenaFirstInCtor; }
-    );
+    return MatchObjectOrGenericType(name, [](const BuiltinObjectTypeInfo& info)noexcept{ return info.arenaCtorMode == ArenaCtorMode::First; }, [](const BuiltinGenericTypeInfo& genericInfo)noexcept{ return genericInfo.arenaFirstInCtor; });
 }
 
 b8 OmitsArenaInCtorType(const MStringView name)noexcept{
@@ -3349,17 +3302,14 @@ GpuOperationSupport GpuReceiverSupport(const MStringView recvBase, const MString
     if(!info->isShaderOnly)
         return { true, true, true };
     const b8 cpuMirror =
-        ((recvHk == GpuHandleKind::Span || recvHk == GpuHandleKind::Buffer)
-            && (mName == "loadUniform" || mName == "storeUniform" || BuiltinTypeSemantics::IsGpuAtomicMethodName(mName)))
+        ((recvHk == GpuHandleKind::Span || recvHk == GpuHandleKind::Buffer) && (mName == "loadUniform" || mName == "storeUniform" || BuiltinTypeSemantics::IsGpuAtomicMethodName(mName)))
         || (recvHk == GpuHandleKind::Ptr
             && (mName == "valid" || mName == "raw" || mName == "byteOffset" || mName == "offset"
                 || mName == "load" || mName == "loadUniform" || mName == "store" || mName == "storeUniform"
                 || mName == "rawPtr" || BuiltinTypeSemantics::IsGpuAtomicMethodName(mName)))
-        || ((recvHk == GpuHandleKind::RawBuffer || recvHk == GpuHandleKind::RWRawBuffer)
-            && BuiltinTypeSemantics::IsGpuRawBufferMethodCpuCompatible(mName))
+        || ((recvHk == GpuHandleKind::RawBuffer || recvHk == GpuHandleKind::RWRawBuffer) && BuiltinTypeSemantics::IsGpuRawBufferMethodCpuCompatible(mName))
         || (recvHk == GpuHandleKind::Constant && (mName == "load" || mName == "loadUniform" || mName == "valid"))
-        || (BuiltinTypeSemantics::IsGpuHandleCpuTextureCompatible(recvHk)
-            && BuiltinTypeSemantics::IsGpuTextureMethodCpuCompatible(mName))
+        || (BuiltinTypeSemantics::IsGpuHandleCpuTextureCompatible(recvHk) && BuiltinTypeSemantics::IsGpuTextureMethodCpuCompatible(mName))
         || ((recvHk == GpuHandleKind::Sampler || recvHk == GpuHandleKind::SamplerComparison) && mName == "valid")
         || (recvHk == GpuHandleKind::AccelStruct && (mName == "get" || mName == "getUniform" || mName == "valid"))
         || recvBase == "RayQuery";
@@ -3486,37 +3436,21 @@ b8 IsShaderBuiltinVarExpr(const MStringView adhdName)noexcept{
 }
 
 b8 IsBorrowViewType(const MStringView name)noexcept{
-    return MatchObjectOrGenericType(
-        name,
-        [](const BuiltinObjectTypeInfo& objInfo)noexcept{ return objInfo.isBorrowView; },
-        [](const BuiltinGenericTypeInfo& info)noexcept{ return info.isBorrowView; }
-    );
+    return MatchObjectOrGenericType(name, [](const BuiltinObjectTypeInfo& objInfo)noexcept{ return objInfo.isBorrowView; }, [](const BuiltinGenericTypeInfo& info)noexcept{ return info.isBorrowView; });
 }
 
 b8 IsNonSerializableBuiltinType(const MStringView name)noexcept{
     if(SymbolTable::IsSimdRegisterType(name))
         return true;
-    return MatchObjectOrGenericType(
-        name,
-        [](const BuiltinObjectTypeInfo& objInfo)noexcept{ return !objInfo.isBinarySerializable; },
-        [](const BuiltinGenericTypeInfo& info)noexcept{ return !info.isBinarySerializable; }
-    );
+    return MatchObjectOrGenericType(name, [](const BuiltinObjectTypeInfo& objInfo)noexcept{ return !objInfo.isBinarySerializable; }, [](const BuiltinGenericTypeInfo& info)noexcept{ return !info.isBinarySerializable; });
 }
 
 b8 IsSingleValueCtorBuiltinType(const MStringView name)noexcept{
-    return MatchObjectOrGenericType(
-        name,
-        [](const BuiltinObjectTypeInfo& objInfo)noexcept{ return objInfo.isSingleValueCtor; },
-        [](const BuiltinGenericTypeInfo& info)noexcept{ return info.isSingleValueCtor; }
-    );
+    return MatchObjectOrGenericType(name, [](const BuiltinObjectTypeInfo& objInfo)noexcept{ return objInfo.isSingleValueCtor; }, [](const BuiltinGenericTypeInfo& info)noexcept{ return info.isSingleValueCtor; });
 }
 
 b8 NeedsBraceDefaultFieldInit(const MStringView name)noexcept{
-    return MatchObjectOrGenericType(
-        name,
-        [](const BuiltinObjectTypeInfo& objInfo)noexcept{ return objInfo.emitsBraceFieldInit; },
-        [](const BuiltinGenericTypeInfo& info)noexcept{ return info.emitsBraceFieldInit; }
-    );
+    return MatchObjectOrGenericType(name, [](const BuiltinObjectTypeInfo& objInfo)noexcept{ return objInfo.emitsBraceFieldInit; }, [](const BuiltinGenericTypeInfo& info)noexcept{ return info.emitsBraceFieldInit; });
 }
 
 b8 IsStringLikeType(const MStringView name)noexcept{
@@ -3588,11 +3522,7 @@ b8 DoesImplicitConversionPropagateFirstTypeArg(const MStringView fromTypeName, c
 }
 
 b8 IsNonThreadSafeContainer(const MStringView typeName)noexcept{
-    return MatchObjectOrGenericType(
-        typeName,
-        [](const BuiltinObjectTypeInfo& objInfo)noexcept{ return objInfo.isNonThreadSafeContainer; },
-        [](const BuiltinGenericTypeInfo& info)noexcept{ return info.isNonThreadSafeContainer; }
-    );
+    return MatchObjectOrGenericType(typeName, [](const BuiltinObjectTypeInfo& objInfo)noexcept{ return objInfo.isNonThreadSafeContainer; }, [](const BuiltinGenericTypeInfo& info)noexcept{ return info.isNonThreadSafeContainer; });
 }
 
 b8 IsFixedArrayContainerType(const MStringView name)noexcept{

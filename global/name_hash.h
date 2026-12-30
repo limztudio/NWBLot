@@ -89,17 +89,7 @@ template<typename CharT>
     return static_cast<u64>(static_cast<u8>(Canonicalize(ch)));
 }
 
-FOUNDATION_INLINE constexpr void MixCanonicalNameLanes(
-    u64& h0,
-    u64& h1,
-    u64& h2,
-    u64& h3,
-    u64& h4,
-    u64& h5,
-    u64& h6,
-    u64& h7,
-    const u64 byte
-)noexcept{
+FOUNDATION_INLINE constexpr void MixCanonicalNameLanes(u64& h0, u64& h1, u64& h2, u64& h3, u64& h4, u64& h5, u64& h6, u64& h7, const u64 byte)noexcept{
     h0 = (h0 ^ byte) * s_Fnv64Prime;
     h1 = (h1 ^ byte) * s_Fnv64Prime;
     h2 = (h2 ^ byte) * s_Fnv64Prime;

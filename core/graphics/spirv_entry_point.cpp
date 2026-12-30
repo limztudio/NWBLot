@@ -303,11 +303,7 @@ AStringView SpirvShaderFeatures::missingFrom(const SpirvShaderFeatures& enabled)
 b8 ValidateAndNormalizeSpirvModule(const Span<u32> words, SpirvShaderFeatures& required)noexcept{
     __hidden_spirv_entry_point::StorageAccess access;
     b8 hasEntryPoint = false;
-    if(!__hidden_spirv_entry_point::ScanSpirvEntryPoints(
-        __hidden_spirv_entry_point::SpirvWordSource{ words },
-        [&](const __hidden_spirv_entry_point::SpirvEntryPointInstruction&)noexcept{ hasEntryPoint = true; },
-        &access
-    ))
+    if(!__hidden_spirv_entry_point::ScanSpirvEntryPoints(__hidden_spirv_entry_point::SpirvWordSource{ words }, [&](const __hidden_spirv_entry_point::SpirvEntryPointInstruction&)noexcept{ hasEntryPoint = true; }, &access))
         return false;
     if(!hasEntryPoint || words[3u] == 0u || words[4u] != 0u)
         return false;
@@ -328,11 +324,7 @@ Expected<AStringView, SpirvEntryPointLookupResult::Enum> ResolveSpirvEntryPointN
 }
 
 Expected<AStringView, SpirvEntryPointLookupResult::Enum> ResolveSpirvEntryPointName(const BinaryByteView bytecode, const AStringView entryName, const ShaderType::Mask shaderType)noexcept{
-    if(
-        bytecode.data() != nullptr
-        && (bytecode.size() % sizeof(u32)) == 0u
-        && (reinterpret_cast<usize>(bytecode.data()) % alignof(u32)) == 0u
-    ){
+    if(bytecode.data() != nullptr && (bytecode.size() % sizeof(u32)) == 0u && (reinterpret_cast<usize>(bytecode.data()) % alignof(u32)) == 0u){
         const Span<const u32> alignedWords(reinterpret_cast<const u32*>(bytecode.data()), bytecode.size() / sizeof(u32));
         return __hidden_spirv_entry_point::ResolveEntryPointName(__hidden_spirv_entry_point::SpirvWordSource{ alignedWords }, entryName, shaderType);
     }

@@ -66,10 +66,7 @@ class ReflectionFrameSnapshot{
     }
 
     public b8 usesSplitCsgOpticalHardware()const{
-        return this.usesSplitOpticalHardware()
-            && this.opticalFastHardwareVariant.has_value()
-            && this.opticalStreamHardwareVariant.has_value()
-            && this.shadePipelineReady;
+        return this.usesSplitOpticalHardware() && this.opticalFastHardwareVariant.has_value() && this.opticalStreamHardwareVariant.has_value() && this.shadePipelineReady;
     }
 
     public ReflectionFrameSnapshot withGlassScratch()const{
@@ -89,7 +86,8 @@ class ReflectionFrameSnapshot{
     }
 
     public b8 valid()const{
-        return this.parameters.width > 0u
+        return
+            this.parameters.width > 0u
             && this.parameters.height > 0u
             && this.opaqueRadiance.valid()
             && this.glassRadiance.valid()
@@ -119,7 +117,8 @@ class ReflectionFrameSnapshot{
             && this.glassParameters.deferredQueue.valid()
             && this.classifyPipelineReady
             && this.buildArgsPipelineReady
-            && this.depthPyramid.valid();
+            && this.depthPyramid.valid()
+        ;
     }
 }
 

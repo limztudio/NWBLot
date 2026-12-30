@@ -95,15 +95,7 @@ template<typename VectorT>
 }
 
 template<typename VectorT>
-[[nodiscard]] FOUNDATION_INLINE VectorT SelectPlane6(
-    const usize index,
-    const VectorT plane0,
-    const VectorT plane1,
-    const VectorT plane2,
-    const VectorT plane3,
-    const VectorT plane4,
-    const VectorT plane5
-)noexcept{
+[[nodiscard]] FOUNDATION_INLINE VectorT SelectPlane6(const usize index, const VectorT plane0, const VectorT plane1, const VectorT plane2, const VectorT plane3, const VectorT plane4, const VectorT plane5)noexcept{
     switch(index){
         case 0u: return plane0;
         case 1u: return plane1;

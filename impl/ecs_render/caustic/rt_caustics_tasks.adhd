@@ -59,12 +59,7 @@ Expected<HardwareCausticsStageResult> HardwareCausticsStageBuilder::declare(cons
 
     b8 optionalResourcesImported =
         AppendCausticReadBuffer(this.m_graph, hardwarePhotonResourceUses, inputs.meshViewSnapshot.buffer, Name(s_MeshViewName), s_MeshViewLabel, ResourceStates::ConstantBuffer)
-        && AppendCausticReadBuffer(this.m_graph, hardwarePhotonResourceUses,
-            inputs.rayTracingResources.shadowInstanceMaterialBuffer,
-            Name(s_SceneShadowInstanceMaterialName),
-            s_SceneShadowInstanceMaterialLabel,
-            ResourceStates::ShaderResource
-        )
+        && AppendCausticReadBuffer(this.m_graph, hardwarePhotonResourceUses, inputs.rayTracingResources.shadowInstanceMaterialBuffer, Name(s_SceneShadowInstanceMaterialName), s_SceneShadowInstanceMaterialLabel, ResourceStates::ShaderResource)
         && AppendCausticReadBuffer(this.m_graph, hardwarePhotonResourceUses, inputs.rayTracingResources.shadowMaterialTypedBuffer, Name(s_SceneShadowMaterialTypedName), s_SceneShadowMaterialTypedLabel, ResourceStates::ShaderResource)
         && AppendCausticReadBuffer(this.m_graph, hardwarePhotonResourceUses, inputs.rayTracingResources.shadowInstanceBuffer, Name(s_SceneShadowInstancesName), s_SceneShadowInstancesLabel, ResourceStates::ShaderResource)
         && AppendCausticReadBuffer(this.m_graph, hardwarePhotonResourceUses, inputs.rayTracingResources.causticEmissionTargetBuffer, Name(s_HardwareCausticEmissionTargetsName), s_CausticEmissionTargetsLabel, ResourceStates::ShaderResource)
@@ -87,12 +82,7 @@ Expected<HardwareCausticsStageResult> HardwareCausticsStageBuilder::declare(cons
         if(tlas.has_value())
             hardwarePhotonResourceUses.push_back(ReadUse(tlas.value(), ResourceStates::AccelStructRead));
     }
-    optionalResourcesImported = optionalResourcesImported && AppendCurrentCsgRayGeometry(
-        inputs.rayTracingResources.csgTraceContextBuffer,
-        inputs.rayTracingResources.csgTraceBoundsBuffers,
-        this.m_graph,
-        hardwarePhotonResourceUses
-    );
+    optionalResourcesImported = optionalResourcesImported && AppendCurrentCsgRayGeometry(inputs.rayTracingResources.csgTraceContextBuffer, inputs.rayTracingResources.csgTraceBoundsBuffers, this.m_graph, hardwarePhotonResourceUses);
     if(!optionalResourcesImported){
         warning("RendererSystem: could not import a hardware-caustics dynamic resource");
         return MakeUnexpected(Failure());
@@ -211,10 +201,7 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareCausticAccumulatorDecayTask
                 return GpuGraphPassGuardResult::Skip;
             return GpuGraphPassGuardResult::Proceed;
         });
-    decayPass.setDiscarded(
-        lambda[mut timingRef]() -> void{
-            DiscardGpuTimingMeasure(timingRef);
-        });
+    decayPass.setDiscarded(lambda[mut timingRef]() -> void{ DiscardGpuTimingMeasure(timingRef); });
     return decayPass.submitBatch(
         lambda[mut rtRef, mut targetsRef, mut timingRef](mut GpuKernelCommandContext cmdCtx, const GpuTaskRecordContext context) -> b8{
             DiscardGpuTimingMeasure(timingRef);
@@ -266,12 +253,7 @@ Expected<GpuTaskId> DeclareSplitCausticPhotonTasks(
     argsUploadScheduling.allowParallelRecording = true;
     const GpuTaskId initialDependency = photonDependency;
     GpuTaskDesc argsUploadDesc;
-    argsUploadDesc
-        .setIdentity(Name("render.caustics.deferred_args_upload"))
-        .setMarkerLabel("Caustic Deferred Args Upload")
-        .setScheduling(argsUploadScheduling)
-        .setDependency(initialDependency)
-    ;
+    argsUploadDesc.setIdentity(Name("render.caustics.deferred_args_upload")).setMarkerLabel("Caustic Deferred Args Upload").setScheduling(argsUploadScheduling).setDependency(initialDependency);
     GpuTaskCommandRequirements argsUploadCmds;
     argsUploadCmds.requiredCapabilities = GpuQueueCapability::Compute | GpuQueueCapability::Transfer;
     GpuUploadBufferTaskDesc argsUploadTaskDesc;
@@ -298,14 +280,7 @@ Expected<GpuTaskId> DeclareSplitCausticPhotonTasks(
     mut b8 dispatchedRef = causticProducerDispatched;
 
     GpuTaskDesc fastDesc;
-    fastDesc
-        .setIdentity(Name("render.caustics.photons_fast"))
-        .setMarkerLabel("Caustic Photons Fast")
-        .setScheduling(desc.scheduling)
-        .setDependency(argsUploadTaskResult.value())
-        .setResourceUses(fastUses)
-        .setResourceSetUses(resourceSetUses)
-    ;
+    fastDesc.setIdentity(Name("render.caustics.photons_fast")).setMarkerLabel("Caustic Photons Fast").setScheduling(desc.scheduling).setDependency(argsUploadTaskResult.value()).setResourceUses(fastUses).setResourceSetUses(resourceSetUses);
     GpuGraphComputePass fastPass(fastDesc, graph, rtSystem.graphics(), rtSystem.kernelPipelineCache());
     fastPass.setTimingTicket(timingTicket);
     fastPass.setDiscarded(
@@ -544,10 +519,7 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareCausticGeometryDownsampleTa
                 return GpuGraphPassGuardResult::Skip;
             return GpuGraphPassGuardResult::Proceed;
         });
-    geometryPass.setDiscarded(
-        lambda[mut timingRef]() -> void{
-            DiscardGpuTimingMeasure(timingRef);
-        });
+    geometryPass.setDiscarded(lambda[mut timingRef]() -> void{ DiscardGpuTimingMeasure(timingRef); });
     return geometryPass.submitBatch(
         lambda[mut rtRef, mut targetsRef, mut timingRef](mut GpuKernelCommandContext cmdCtx, const GpuTaskRecordContext context) -> b8{
             mut GraphicsRuntime gfx = rtRef.graphics();
@@ -560,13 +532,7 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareCausticGeometryDownsampleTa
         });
 }
 
-Expected<GpuTaskId> RendererRayTracingSystem::declareCausticResolveTask(
-    const GpuTaskDesc desc,
-    const borrow b8 causticProducerDispatched,
-    mut GpuTaskGraph graph,
-    mut GpuTimingSubmissionTicket timingTicket,
-    mut Optional<GpuTimingMeasure> causticResolveTiming
-){
+Expected<GpuTaskId> RendererRayTracingSystem::declareCausticResolveTask(const GpuTaskDesc desc, const borrow b8 causticProducerDispatched, mut GpuTaskGraph graph, mut GpuTimingSubmissionTicket timingTicket, mut Optional<GpuTimingMeasure> causticResolveTiming){
     const borrow b8 producerDispatchedRef = causticProducerDispatched;
     mut GpuTimingSubmissionTicket ticketRef = timingTicket;
     mut Optional<GpuTimingMeasure> timingRef = causticResolveTiming;
@@ -584,9 +550,7 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareCausticResolveTask(
             timingRef.reset();
             return true;
         })
-        .setDiscarded(lambda[mut timingRef]() -> void{
-            DiscardGpuTimingMeasure(timingRef);
-        })
+        .setDiscarded(lambda[mut timingRef]() -> void{ DiscardGpuTimingMeasure(timingRef); })
     ;
     return graph.addBarrierTask(desc, GpuTaskCommandRequirements(), hooks);
 }

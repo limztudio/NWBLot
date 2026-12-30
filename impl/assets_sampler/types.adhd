@@ -120,22 +120,8 @@ b8 IsAllowedSamplerMetadataField(const StringView fieldName){
     ;
 }
 
-b8 IsValidSamplerScalarParameters(
-    const f32 borderColorR,
-    const f32 borderColorG,
-    const f32 borderColorB,
-    const f32 borderColorA,
-    const f32 maxAnisotropy,
-    const f32 mipBias
-){
-    return
-        borderColorR == 0.0f
-        && borderColorG == 0.0f
-        && borderColorB == 0.0f
-        && borderColorA == 0.0f
-        && IsFinite(VectorSingle(maxAnisotropy, mipBias, 0.0f, 0.0f))
-        && maxAnisotropy >= 1.0f
-    ;
+b8 IsValidSamplerScalarParameters(const f32 borderColorR, const f32 borderColorG, const f32 borderColorB, const f32 borderColorA, const f32 maxAnisotropy, const f32 mipBias){
+    return borderColorR == 0.0f && borderColorG == 0.0f && borderColorB == 0.0f && borderColorA == 0.0f && IsFinite(VectorSingle(maxAnisotropy, mipBias, 0.0f, 0.0f)) && maxAnisotropy >= 1.0f;
 }
 
 b8 IsValidSamplerAddressModeValue(const u32 addressMode){
@@ -159,14 +145,7 @@ b8 IsValidSamplerDescriptionParameters(
     const u32 reductionType
 ){
     return
-        IsValidSamplerScalarParameters(
-            borderColorR,
-            borderColorG,
-            borderColorB,
-            borderColorA,
-            maxAnisotropy,
-            mipBias
-        )
+        IsValidSamplerScalarParameters(borderColorR, borderColorG, borderColorB, borderColorA, maxAnisotropy, mipBias)
         && IsValidSamplerAddressModeValue(addressU)
         && IsValidSamplerAddressModeValue(addressV)
         && IsValidSamplerAddressModeValue(addressW)
@@ -187,18 +166,7 @@ b8 ValidateSamplerDescriptionPayload(
     const u32 addressW,
     const u32 reductionType
 ){
-    if(IsValidSamplerDescriptionParameters(
-        borderColorR,
-        borderColorG,
-        borderColorB,
-        borderColorA,
-        maxAnisotropy,
-        mipBias,
-        addressU,
-        addressV,
-        addressW,
-        reductionType
-    ))
+    if(IsValidSamplerDescriptionParameters(borderColorR, borderColorG, borderColorB, borderColorA, maxAnisotropy, mipBias, addressU, addressV, addressW, reductionType))
         return true;
 
     error("Sampler::validatePayload failed: sampler '{}' has an invalid description", virtualPath.resolvedText());
@@ -221,21 +189,7 @@ void SerializeSamplerBinaryPayload(
     const u32 reductionType,
     mut Vector<u8> outBinary
 ){
-    const SamplerBinaryHeader header = MakeSamplerBinaryHeader(
-        borderColorR,
-        borderColorG,
-        borderColorB,
-        borderColorA,
-        maxAnisotropy,
-        mipBias,
-        minFilter,
-        magFilter,
-        mipFilter,
-        addressU,
-        addressV,
-        addressW,
-        reductionType
-    );
+    const SamplerBinaryHeader header = MakeSamplerBinaryHeader(borderColorR, borderColorG, borderColorB, borderColorA, maxAnisotropy, mipBias, minFilter, magFilter, mipFilter, addressU, addressV, addressW, reductionType);
 
     outBinary.clear();
     outBinary.reserve(s_SamplerHeaderBinaryByteSize);
@@ -244,9 +198,7 @@ void SerializeSamplerBinaryPayload(
 
 Expected<SamplerBinaryHeader> DeserializeSamplerBinaryHeader(const Span<u8> binary){
     usize cursor = 0u;
-    const Expected<SamplerBinaryHeader> headerResult = ReadMagicVersionHeaderPayload<SamplerBinaryHeader>(
-        binary, s_SamplerBinaryMagic, s_SamplerBinaryVersion, "Sampler::loadBinary", "sampler", cursor
-    );
+    const Expected<SamplerBinaryHeader> headerResult = ReadMagicVersionHeaderPayload<SamplerBinaryHeader>(binary, s_SamplerBinaryMagic, s_SamplerBinaryVersion, "Sampler::loadBinary", "sampler", cursor);
     if(!headerResult.has_value())
         return MakeUnexpected(Failure());
     const SamplerBinaryHeader header = headerResult.value();
@@ -254,18 +206,7 @@ Expected<SamplerBinaryHeader> DeserializeSamplerBinaryHeader(const Span<u8> bina
         error("Sampler::loadBinary failed: sampler header contains invalid flags");
         return MakeUnexpected(Failure());
     }
-    if(!IsValidSamplerDescriptionParameters(
-        header.borderColorR,
-        header.borderColorG,
-        header.borderColorB,
-        header.borderColorA,
-        header.maxAnisotropy,
-        header.mipBias,
-        header.addressU,
-        header.addressV,
-        header.addressW,
-        header.reductionType
-    )){
+    if(!IsValidSamplerDescriptionParameters(header.borderColorR, header.borderColorG, header.borderColorB, header.borderColorA, header.maxAnisotropy, header.mipBias, header.addressU, header.addressV, header.addressW, header.reductionType)){
         error("Sampler::loadBinary failed: sampler description is invalid");
         return MakeUnexpected(Failure());
     }

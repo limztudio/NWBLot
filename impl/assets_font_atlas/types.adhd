@@ -40,15 +40,7 @@ b8 IsValidFontAtlasMetrics(const f32 ascenderUnits, const f32 descenderUnits, co
 }
 
 b8 IsValidFontAtlasGlyphGroupRect(const FontAtlasGlyph glyph, const u32 groupWidth, const u32 groupHeight, const u32 groupChannelCount, const u32 guardTexels){
-    return
-        glyph.channel < groupChannelCount
-        && glyph.x >= guardTexels
-        && glyph.y >= guardTexels
-        && glyph.x < groupWidth
-        && glyph.y < groupHeight
-        && glyph.width < groupWidth - glyph.x
-        && glyph.height < groupHeight - glyph.y
-    ;
+    return glyph.channel < groupChannelCount && glyph.x >= guardTexels && glyph.y >= guardTexels && glyph.x < groupWidth && glyph.y < groupHeight && glyph.width < groupWidth - glyph.x && glyph.height < groupHeight - glyph.y;
 }
 
 u64 PackFontAtlasQword(const u32 low, const u32 high){
@@ -64,18 +56,7 @@ u32 UnpackFontAtlasHighWord(const u64 qword){
 }
 
 b8 IsValidNondrawableFontAtlasGlyph(const FontAtlasGlyph glyph){
-    return
-        glyph.group == 0u
-        && glyph.channel == 0u
-        && glyph.x == 0u
-        && glyph.y == 0u
-        && glyph.width == 0u
-        && glyph.height == 0u
-        && glyph.planeLeft == 0.0f
-        && glyph.planeTop == 0.0f
-        && glyph.planeRight == 0.0f
-        && glyph.planeBottom == 0.0f
-    ;
+    return glyph.group == 0u && glyph.channel == 0u && glyph.x == 0u && glyph.y == 0u && glyph.width == 0u && glyph.height == 0u && glyph.planeLeft == 0.0f && glyph.planeTop == 0.0f && glyph.planeRight == 0.0f && glyph.planeBottom == 0.0f;
 }
 
 f32 ComputeFontAtlasUnitsPerPixel(const u32 unitsPerEm, const u32 bakePpem){
@@ -113,14 +94,7 @@ b8 IsValidFontAtlasGlyphPlaneBounds(const FontAtlasGlyph glyph, const f32 unitsP
 }
 
 b8 IsValidFontAtlasGroupDimensions(const u32 width, const u32 height, const u32 channelCount){
-    return
-        width > 0u
-        && width <= s_FontAtlasMaxExtent
-        && height > 0u
-        && height <= s_FontAtlasMaxExtent
-        && channelCount > 0u
-        && channelCount <= s_FontAtlasMaxChannelCount
-    ;
+    return width > 0u && width <= s_FontAtlasMaxExtent && height > 0u && height <= s_FontAtlasMaxExtent && channelCount > 0u && channelCount <= s_FontAtlasMaxChannelCount;
 }
 
 b8 IsValidFontAtlasBakeParameters(const u32 bakePpem, const u32 spreadPixels, const u32 guardTexels, const FontAtlasRasterMode rasterMode){
@@ -176,13 +150,7 @@ Expected<FontFaceSfntMetrics> TryReadFontFaceMetricsFromSfnt(const Span<u8> font
             hasMaxp = true;
         }
     }
-    if(
-        !hasHead
-        || !hasMaxp
-        || unitsPerEm < s_FontAtlasMinUnitsPerEm
-        || unitsPerEm > s_FontAtlasMaxUnitsPerEm
-        || sourceGlyphCount == 0u
-    )
+    if(!hasHead || !hasMaxp || unitsPerEm < s_FontAtlasMinUnitsPerEm || unitsPerEm > s_FontAtlasMaxUnitsPerEm || sourceGlyphCount == 0u)
         return MakeUnexpected(Failure());
     FontFaceSfntMetrics out;
     out.unitsPerEm = unitsPerEm;

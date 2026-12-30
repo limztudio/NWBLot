@@ -223,14 +223,7 @@ b8 SnapWriteIsland<TSink : ISnapshotSink>(const Island isl, mut TSink w){
 }
 
 b8 SnapReadIsland(const Span<u8> bytes, mut SnapshotByteReader r, mut Island isl){
-    if(
-        !r.readU32(bytes, isl.setIndex)
-        || !r.readU32(bytes, isl.localIndex)
-        || !r.readU32(bytes, isl.islandId)
-        || !r.readU32(bytes, isl.constraintRemoveCount)
-        || !r.readB8(bytes, isl.alive)
-        || !SnapshotReadU32Vec(bytes, r, isl.bodies)
-    )
+    if(!r.readU32(bytes, isl.setIndex) || !r.readU32(bytes, isl.localIndex) || !r.readU32(bytes, isl.islandId) || !r.readU32(bytes, isl.constraintRemoveCount) || !r.readB8(bytes, isl.alive) || !SnapshotReadU32Vec(bytes, r, isl.bodies))
         return false;
     u32 cc = 0u;
     if(!r.readCount(bytes, 12u, cc))
@@ -397,9 +390,7 @@ b8 SnapWriteIgnoredPairs<TSink : ISnapshotSink>(const PhysicsWorld world, mut TS
     for(const u64 key : world.m_ignoredBodyPairs)
         ignKeys.push_back(key);
     if(ignKeys.size() > 1u){
-        SortSequence<u64>(ignKeys, lambda[](const u64 lhs, const u64 rhs) -> b8{
-            return lhs < rhs;
-        });
+        SortSequence<u64>(ignKeys, lambda[](const u64 lhs, const u64 rhs) -> b8{ return lhs < rhs; });
     }
     if(!w.writeCount(ignKeys.size()))
         return false;
@@ -431,11 +422,7 @@ void SnapWriteExtraManifoldRecord<TSink : ISnapshotSink>(const ExtraManifoldReco
 }
 
 b8 SnapReadExtraManifoldRecord(const Span<u8> bytes, mut SnapshotByteReader r, mut ExtraManifoldRecord outRec){
-    return
-        SnapReadManifold(bytes, r, outRec.manifold)
-        && SnapReadMaterialParams(bytes, r, outRec.material, outRec.material.flags)
-        && r.readB8(bytes, outRec.hasMaterialOverride)
-    ;
+    return SnapReadManifold(bytes, r, outRec.manifold) && SnapReadMaterialParams(bytes, r, outRec.material, outRec.material.flags) && r.readB8(bytes, outRec.hasMaterialOverride);
 }
 
 b8 SnapWriteExtraManifoldList<TSink : ISnapshotSink>(const u32 cId, const FixedVector<ExtraManifoldRecord, s_MaxExtraManifoldsPerContact> list, mut TSink w){
@@ -453,9 +440,7 @@ b8 SnapWriteExtraManifolds<TSink : ISnapshotSink>(const PhysicsWorld world, mut 
     for(const auto entry : world.m_extraContactManifolds)
         extraKeys.push_back(entry.first);
     if(extraKeys.size() > 1u){
-        SortSequence<u32>(extraKeys, lambda[](const u32 lhs, const u32 rhs) -> b8{
-            return lhs < rhs;
-        });
+        SortSequence<u32>(extraKeys, lambda[](const u32 lhs, const u32 rhs) -> b8{ return lhs < rhs; });
     }
     if(!w.writeCount(extraKeys.size()))
         return false;
@@ -503,11 +488,7 @@ void RebuildDirtyMassBodyIds(mut PhysicsWorld tmp){
     }
 }
 
-b8 SerializePhysicsWorldSnapshotPayloadWithPoolBytes<TSink : ISnapshotSink>(
-    const PhysicsWorld world,
-    mut TSink w,
-    mut SnapshotWorldProvenance outProv
-){
+b8 SerializePhysicsWorldSnapshotPayloadWithPoolBytes<TSink : ISnapshotSink>(const PhysicsWorld world, mut TSink w, mut SnapshotWorldProvenance outProv){
     w.writeU32(s_SnapshotMagic);
     w.writeU32(s_SnapshotVersion);
 
@@ -613,11 +594,7 @@ b8 SerializePhysicsWorldSnapshotPayloadWithPoolBytes<TSink : ISnapshotSink>(
     if(!SnapshotWriteU32Vec(w, world.m_broadPhase.moveArray))
         return false;
 
-    return
-        SnapWritePendingEvents(world, w)
-        && SnapWriteIgnoredPairs(world, w)
-        && SnapWriteExtraManifolds(world, w)
-    ;
+    return SnapWritePendingEvents(world, w) && SnapWriteIgnoredPairs(world, w) && SnapWriteExtraManifolds(world, w);
 }
 
 b8 SerializePhysicsWorldSnapshotPayload<TSink : ISnapshotSink>(const PhysicsWorld world, mut TSink w){

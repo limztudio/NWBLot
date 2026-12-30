@@ -12,40 +12,45 @@ b8 SoftBody::hasValidRodTopology()const{
     for(const SoftBodyRodElement element : this.rodElements){
         const f32 qLengthSq = LengthSq(VectorSingle(element.orientation));
         if(
-            element.p0 >= this.particles.size() || element.p1 >= this.particles.size() || element.p0 == element.p1
+            element.p0 >= this.particles.size()
+            || element.p1 >= this.particles.size()
+            || element.p0 == element.p1
             || !IsFinite(VectorSingle(qLengthSq, element.restLength, element.invInertia, element.stretchShearCompliance))
             || !IsFinite(VectorSingle(element.angularVelocity))
-            || qLengthSq <= s_NormalizeEpsilonSq || element.restLength <= 0.0f
-            || element.invInertia < 0.0f || element.stretchShearCompliance < 0.0f
+            || qLengthSq <= s_NormalizeEpsilonSq
+            || element.restLength <= 0.0f
+            || element.invInertia < 0.0f
+            || element.stretchShearCompliance < 0.0f
         )
             return false;
     }
     for(const SoftBodyRodBendTwistConstraint bend : this.rodBendTwistConstraints){
         const f32 qLengthSq = LengthSq(VectorSingle(bend.restDarboux));
         if(
-            bend.rodA >= this.rodElements.size() || bend.rodB >= this.rodElements.size() || bend.rodA == bend.rodB
+            bend.rodA >= this.rodElements.size()
+            || bend.rodB >= this.rodElements.size()
+            || bend.rodA == bend.rodB
             || !IsFinite(VectorSingle(qLengthSq, bend.bendCompliance, bend.twistCompliance, 0.0f))
-            || qLengthSq <= s_NormalizeEpsilonSq || bend.bendCompliance < 0.0f || bend.twistCompliance < 0.0f
+            || qLengthSq <= s_NormalizeEpsilonSq
+            || bend.bendCompliance < 0.0f
+            || bend.twistCompliance < 0.0f
         )
             return false;
     }
     return true;
 }
 
-b8 SoftBody::initRodChain(
-    const Span<f32x4> points,
-    const f32 massPerNode,
-    const f32 radius,
-    const f32 stretchCompliance,
-    const f32 bendCompliance,
-    const f32 twistCompliance
-){
+b8 SoftBody::initRodChain(const Span<f32x4> points, const f32 massPerNode, const f32 radius, const f32 stretchCompliance, const f32 bendCompliance, const f32 twistCompliance){
     if(
-        points.size() < 2u || points.size() > cast<usize>(u32.max)
+        points.size() < 2u
+        || points.size() > cast<usize>(u32.max)
         || !IsFinite(VectorSingle(massPerNode, radius, stretchCompliance, bendCompliance))
         || !IsFinite(VectorSingle(twistCompliance))
-        || massPerNode <= 0.0f || radius <= 0.0f
-        || stretchCompliance < 0.0f || bendCompliance < 0.0f || twistCompliance < 0.0f
+        || massPerNode <= 0.0f
+        || radius <= 0.0f
+        || stretchCompliance < 0.0f
+        || bendCompliance < 0.0f
+        || twistCompliance < 0.0f
     )
         return false;
     for(usize i = 0u; i < points.size(); ++i){

@@ -28,14 +28,7 @@ struct TextureUploadLayout{
     usize requiredBytes = 0u;
 };
 
-[[nodiscard]] Expected<TextureUploadLayout, TStringView> ResolveTextureUploadLayout(
-    const TextureDesc& desc,
-    u32 arraySlice,
-    u32 mipLevel,
-    usize rowPitch,
-    usize depthPitch,
-    TextureUploadAspect::Enum aspect
-)noexcept;
+[[nodiscard]] Expected<TextureUploadLayout, TStringView> ResolveTextureUploadLayout(const TextureDesc& desc, u32 arraySlice, u32 mipLevel, usize rowPitch, usize depthPitch, TextureUploadAspect::Enum aspect)noexcept;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

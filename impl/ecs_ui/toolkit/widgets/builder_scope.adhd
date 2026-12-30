@@ -163,7 +163,8 @@ class CachedEditBoxView : MoveOnly{
         const u32 tabSpaces,
         const b8 keepWrapSpaces
     )const{
-        return this.valid
+        return
+            this.valid
             && this.modelStamp == stamp
             && this.textIdentity == textId
             && this.textGeneration == textGen
@@ -176,14 +177,12 @@ class CachedEditBoxView : MoveOnly{
             && this.wrapWidthBits == wrapBits
             && this.tabStopSpaces == tabSpaces
             && this.preserveWrapSpaces == keepWrapSpaces
-            && StringView(this.language) == lang;
+            && StringView(this.language) == lang
+        ;
     }
 
     public b8 matchesMeasure(const u32 scaleXBits, const u32 scaleYBits, const u64 atlasId, const usize atlasGlyphs)const{
-        return this.pixelScaleXBits == scaleXBits
-            && this.pixelScaleYBits == scaleYBits
-            && this.atlasIdentity == atlasId
-            && this.atlasGlyphCount == atlasGlyphs;
+        return this.pixelScaleXBits == scaleXBits && this.pixelScaleYBits == scaleYBits && this.atlasIdentity == atlasId && this.atlasGlyphCount == atlasGlyphs;
     }
 }
 
@@ -675,9 +674,7 @@ class BuilderScopeFrame : NoCopy{
     }
 
     private b8 popupVisible()const{
-        return this.m_popupState.has_value() && this.m_popupState.value().isOpen()
-            && this.m_popupState.value().instanceGeneration() == this.m_popupToken.instanceGeneration
-            && this.m_popupState.value().openGeneration() == this.m_popupToken.openGeneration;
+        return this.m_popupState.has_value() && this.m_popupState.value().isOpen() && this.m_popupState.value().instanceGeneration() == this.m_popupToken.instanceGeneration && this.m_popupState.value().openGeneration() == this.m_popupToken.openGeneration;
     }
 
     private b8 popupAncestorsVisible(const Context context)const{
@@ -703,11 +700,17 @@ class BuilderScopeFrame : NoCopy{
     }
 
     private b8 listMatches(const Context context, const BuilderListFrame frame)const{
-        return frame.source.has_value() && this.listStateMatches(context, frame)
-            && frame.source.value().instanceGeneration() == frame.token.contentGeneration && this.listStateMatches(context, frame)
-            && frame.source.value().revision() == frame.token.contentRevision && this.listStateMatches(context, frame)
-            && frame.source.value().rowCount() == frame.rowCount && this.listStateMatches(context, frame)
-            && (!frame.rowHeights.has_value() || !frame.measureKey.variableRowHeights || (frame.rowHeights.value().rowHeightRevision() == frame.measureKey.rowHeightRevision && this.listStateMatches(context, frame)));
+        return
+            frame.source.has_value()
+            && this.listStateMatches(context, frame)
+            && frame.source.value().instanceGeneration() == frame.token.contentGeneration
+            && this.listStateMatches(context, frame)
+            && frame.source.value().revision() == frame.token.contentRevision
+            && this.listStateMatches(context, frame)
+            && frame.source.value().rowCount() == frame.rowCount
+            && this.listStateMatches(context, frame)
+            && (!frame.rowHeights.has_value() || !frame.measureKey.variableRowHeights || (frame.rowHeights.value().rowHeightRevision() == frame.measureKey.rowHeightRevision && this.listStateMatches(context, frame)))
+        ;
     }
 
     private b8 treeStateMatches(const Context context, const BuilderTreeFrame frame)const{
@@ -715,10 +718,15 @@ class BuilderScopeFrame : NoCopy{
     }
 
     private b8 treeMatches(const Context context, const BuilderTreeFrame frame)const{
-        return frame.source.has_value() && this.treeStateMatches(context, frame)
-            && frame.source.value().instanceGeneration() == frame.token.contentGeneration && this.treeStateMatches(context, frame)
-            && frame.source.value().revision() == frame.token.contentRevision && this.treeStateMatches(context, frame)
-            && frame.state.value().visibleCount() == frame.visibleCount;
+        return
+            frame.source.has_value()
+            && this.treeStateMatches(context, frame)
+            && frame.source.value().instanceGeneration() == frame.token.contentGeneration
+            && this.treeStateMatches(context, frame)
+            && frame.source.value().revision() == frame.token.contentRevision
+            && this.treeStateMatches(context, frame)
+            && frame.state.value().visibleCount() == frame.visibleCount
+        ;
     }
 
     private b8 tableStateMatches(const Context context, const BuilderTableFrame frame)const{
@@ -726,20 +734,28 @@ class BuilderScopeFrame : NoCopy{
     }
 
     private b8 tableMatches(const Context context, const BuilderTableFrame frame)const{
-        return frame.source.has_value() && this.tableStateMatches(context, frame)
-            && frame.source.value().instanceGeneration() == frame.token.contentGeneration && this.tableStateMatches(context, frame)
-            && frame.source.value().revision() == frame.token.contentRevision && this.tableStateMatches(context, frame)
-            && frame.source.value().rowCount() == frame.rowCount && this.tableStateMatches(context, frame);
+        return
+            frame.source.has_value()
+            && this.tableStateMatches(context, frame)
+            && frame.source.value().instanceGeneration() == frame.token.contentGeneration
+            && this.tableStateMatches(context, frame)
+            && frame.source.value().revision() == frame.token.contentRevision
+            && this.tableStateMatches(context, frame)
+            && frame.source.value().rowCount() == frame.rowCount
+            && this.tableStateMatches(context, frame)
+        ;
     }
 
     public b8 canPopChildScope(const BuilderScopeKind expectedKind)const{
-        return this.m_panelActive
+        return
+            this.m_panelActive
             && this.m_stack.size() > 1u
             && this.m_scrollAreaStack.size() == this.m_stack.size()
             && this.m_scopeKinds.size() == this.m_stack.size()
             && this.m_virtualListStack.size() == this.m_stack.size()
             && this.m_splitterStack.size() == this.m_stack.size()
-            && this.m_scopeKinds.back() == expectedKind;
+            && this.m_scopeKinds.back() == expectedKind
+        ;
     }
 
     public void popChildScopeStacks(){

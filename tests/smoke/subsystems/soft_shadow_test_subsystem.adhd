@@ -59,8 +59,7 @@ class SoftShadowTestSubsystem : ISubsystem{
             return false;
 
         if(this.m_timingEnabled){
-            const b8 hardwareAvailable = rt.graphics.queryFeatureSupport(Feature::RayTracingAccelStruct)
-                && rt.graphics.queryFeatureSupport(Feature::RayQuery);
+            const b8 hardwareAvailable = rt.graphics.queryFeatureSupport(Feature::RayTracingAccelStruct) && rt.graphics.queryFeatureSupport(Feature::RayQuery);
             StringView routeLabel = "software";
             if(hardwareAvailable)
                 routeLabel = "hardware";

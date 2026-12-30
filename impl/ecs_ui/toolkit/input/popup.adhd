@@ -83,10 +83,7 @@ class PopupRecord{
 b8 HasValidPopupScopeGeometry(const PopupScope scope){
     const VectorSingle boundsVec(scope.bounds.x, scope.bounds.y, scope.bounds.width, scope.bounds.height);
     const VectorSingle viewportVec(scope.viewport.x, scope.viewport.y, scope.viewport.width, scope.viewport.height);
-    if(
-        !IsFinite(boundsVec) || !IsFinite(viewportVec)
-        || scope.bounds.width <= 0.0f || scope.bounds.height <= 0.0f || scope.viewport.width <= 0.0f || scope.viewport.height <= 0.0f
-    )
+    if(!IsFinite(boundsVec) || !IsFinite(viewportVec) || scope.bounds.width <= 0.0f || scope.bounds.height <= 0.0f || scope.viewport.width <= 0.0f || scope.viewport.height <= 0.0f)
         return false;
     const VectorSingle ends = VectorSingle(scope.bounds.x, scope.bounds.y, scope.viewport.x, scope.viewport.y) + VectorSingle(scope.bounds.width, scope.bounds.height, scope.viewport.width, scope.viewport.height);
     return IsFinite(ends) && scope.bounds.x >= scope.viewport.x && scope.bounds.y >= scope.viewport.y && ends.x <= ends.z && ends.y <= ends.w;
@@ -142,8 +139,10 @@ b8 ValidateStagedPopupScopes(const Span<PopupScope> scopes, const Span<PopupReco
     for(usize index = 0u; index < count; ++index){
         const PopupScope scope = scopes[index];
         if(
-            !scope.token.valid() || !HasValidPopupScopeGeometry(scope)
-            || scope.layer == 0u || (index != 0u && scope.layer <= scopes[index - 1u].layer)
+            !scope.token.valid()
+            || !HasValidPopupScopeGeometry(scope)
+            || scope.layer == 0u
+            || (index != 0u && scope.layer <= scopes[index - 1u].layer)
             || (scope.dismissFocusTraversal && (!scope.focusAnchor.valid() || scope.focusAnchorDeclarationGeneration == 0u))
         )
             return false;
@@ -166,14 +165,7 @@ b8 ValidateStagedPopupScopes(const Span<PopupScope> scopes, const Span<PopupReco
     return true;
 }
 
-void BindPopupParentState(
-    const PopupToken parent,
-    const u64 openGeneration,
-    mut b8 inOutOpen,
-    mut b8 inOutParentBound,
-    mut PopupToken inOutParent,
-    mut u64 inOutParentOpenGeneration
-){
+void BindPopupParentState(const PopupToken parent, const u64 openGeneration, mut b8 inOutOpen, mut b8 inOutParentBound, mut PopupToken inOutParent, mut u64 inOutParentOpenGeneration){
     if(inOutParentBound && inOutParent != parent && inOutParentOpenGeneration == openGeneration)
         inOutOpen = false;
     inOutParent = parent;

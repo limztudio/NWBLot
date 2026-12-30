@@ -167,15 +167,7 @@ class MeshContactCandidate{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void SetManifoldPoint(
-    mut Manifold m,
-    const u32 index,
-    const VectorSingle pt,
-    const VectorSingle aA,
-    const VectorSingle aB,
-    const f32 sep,
-    const u32 id
-){
+void SetManifoldPoint(mut Manifold m, const u32 index, const VectorSingle pt, const VectorSingle aA, const VectorSingle aB, const f32 sep, const u32 id){
     m.points[index].pointSeparation = f32x4(pt, sep);
     m.points[index].anchorANormalImpulse = f32x4(aA, 0.0f);
     m.points[index].anchorBTotalImpulse = f32x4(aB, 0.0f);
@@ -187,28 +179,11 @@ u32 MakeFeatureId(const u8 owner1, const u8 index1, const u8 owner2, const u8 in
 }
 
 
-void ClosestPointsBetweenSegments(
-    const VectorSingle p1,
-    const VectorSingle q1,
-    const VectorSingle p2,
-    const VectorSingle q2,
-    mut f32 outS,
-    mut f32 outT,
-    mut VectorSingle outC1,
-    mut VectorSingle outC2
-){
+void ClosestPointsBetweenSegments(const VectorSingle p1, const VectorSingle q1, const VectorSingle p2, const VectorSingle q2, mut f32 outS, mut f32 outT, mut VectorSingle outC1, mut VectorSingle outC2){
     NwbPhysicsClosestPointsSegments(p1, q1, p2, q2, outS, outT, outC1, outC2);
 }
 
-Manifold PopulateManifoldFromPrimitiveResult(
-    const VectorSingle posA,
-    const VectorSingle posB,
-    const VectorSingle normal,
-    const u32 count,
-    const Array<f32x4, 4u> worldASep,
-    const Array<f32x4, 4u> worldB,
-    const Array<u32, 4u> features
-){
+Manifold PopulateManifoldFromPrimitiveResult(const VectorSingle posA, const VectorSingle posB, const VectorSingle normal, const u32 count, const Array<f32x4, 4u> worldASep, const Array<f32x4, 4u> worldB, const Array<u32, 4u> features){
     Manifold m;
     if(count == 0u)
         return m;
@@ -223,15 +198,7 @@ Manifold PopulateManifoldFromPrimitiveResult(
     return m;
 }
 
-Manifold CollideSpheres(
-    const SphereShape sphereA,
-    const VectorSingle posA,
-    const VectorSingle rotA,
-    const SphereShape sphereB,
-    const VectorSingle posB,
-    const VectorSingle rotB,
-    const f32 maxDistance
-){
+Manifold CollideSpheres(const SphereShape sphereA, const VectorSingle posA, const VectorSingle rotA, const SphereShape sphereB, const VectorSingle posB, const VectorSingle rotB, const f32 maxDistance){
     const VectorSingle pA = TransformPointValues(posA, rotA, sphereA.center());
     const VectorSingle pB = TransformPointValues(posB, rotB, sphereB.center());
     VectorSingle normal(0.0f, 1.0f, 0.0f, 0.0f);
@@ -244,15 +211,7 @@ Manifold CollideSpheres(
     return PopulateManifoldFromPrimitiveResult(posA, posB, normal, count, worldASep, worldB, features);
 }
 
-Manifold CollideSphereAndCapsule(
-    const SphereShape sphereA,
-    const VectorSingle posA,
-    const VectorSingle rotA,
-    const CapsuleShape capsuleB,
-    const VectorSingle posB,
-    const VectorSingle rotB,
-    const f32 maxDistance
-){
+Manifold CollideSphereAndCapsule(const SphereShape sphereA, const VectorSingle posA, const VectorSingle rotA, const CapsuleShape capsuleB, const VectorSingle posB, const VectorSingle rotB, const f32 maxDistance){
     const VectorSingle pA = TransformPointValues(posA, rotA, sphereA.center());
     const VectorSingle b1 = TransformPointValues(posB, rotB, capsuleB.center1());
     const VectorSingle b2 = TransformPointValues(posB, rotB, capsuleB.center2Vec());
@@ -266,15 +225,7 @@ Manifold CollideSphereAndCapsule(
     return PopulateManifoldFromPrimitiveResult(posA, posB, normal, count, worldASep, worldB, features);
 }
 
-Manifold CollideCapsules(
-    const CapsuleShape capsuleA,
-    const VectorSingle posA,
-    const VectorSingle rotA,
-    const CapsuleShape capsuleB,
-    const VectorSingle posB,
-    const VectorSingle rotB,
-    const f32 maxDistance
-){
+Manifold CollideCapsules(const CapsuleShape capsuleA, const VectorSingle posA, const VectorSingle rotA, const CapsuleShape capsuleB, const VectorSingle posB, const VectorSingle rotB, const f32 maxDistance){
     const VectorSingle a1 = TransformPointValues(posA, rotA, capsuleA.center1());
     const VectorSingle a2 = TransformPointValues(posA, rotA, capsuleA.center2Vec());
     const VectorSingle b1 = TransformPointValues(posB, rotB, capsuleB.center1());
@@ -289,15 +240,7 @@ Manifold CollideCapsules(
     return PopulateManifoldFromPrimitiveResult(posA, posB, normal, count, worldASep, worldB, features);
 }
 
-Manifold CollideSphereAndHull(
-    const SphereShape sphereA,
-    const VectorSingle posA,
-    const VectorSingle rotA,
-    const HullShape hullB,
-    const VectorSingle posB,
-    const VectorSingle rotB,
-    const f32 maxDistance
-){
+Manifold CollideSphereAndHull(const SphereShape sphereA, const VectorSingle posA, const VectorSingle rotA, const HullShape hullB, const VectorSingle posB, const VectorSingle rotB, const f32 maxDistance){
     Manifold m;
     if(hullB.facePlanes.empty())
         return m;
@@ -433,15 +376,7 @@ b8 TryClipSegmentAgainstHullFace(
     return count > 0u;
 }
 
-Manifold CollideCapsuleAndHull(
-    const CapsuleShape capsuleA,
-    const VectorSingle posA,
-    const VectorSingle rotA,
-    const HullShape hullB,
-    const VectorSingle posB,
-    const VectorSingle rotB,
-    const f32 maxDistance
-){
+Manifold CollideCapsuleAndHull(const CapsuleShape capsuleA, const VectorSingle posA, const VectorSingle rotA, const HullShape hullB, const VectorSingle posB, const VectorSingle rotB, const f32 maxDistance){
     Manifold m;
     if(hullB.facePlanes.empty())
         return m;

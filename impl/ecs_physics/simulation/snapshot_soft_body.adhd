@@ -377,12 +377,7 @@ b8 SnapReadSoftBody(const Span<u8> bytes, mut SnapshotByteReader r, mut SoftBody
     outSb.attachments.resize(attCount);
     for(u32 i = 0u; i < attCount; ++i){
         mut SoftBodyAttachment a = outSb.attachments[i];
-        if(
-            !r.readU32(bytes, a.particleIndex)
-            || !r.readBodyId(bytes, a.bodyId)
-            || !r.readVec4F(bytes, a.localAnchor.x, a.localAnchor.y, a.localAnchor.z, a.localAnchor.w)
-            || !r.readF32(bytes, a.compliance)
-        )
+        if(!r.readU32(bytes, a.particleIndex) || !r.readBodyId(bytes, a.bodyId) || !r.readVec4F(bytes, a.localAnchor.x, a.localAnchor.y, a.localAnchor.z, a.localAnchor.w) || !r.readF32(bytes, a.compliance))
             return false;
     }
 
@@ -408,12 +403,7 @@ b8 SnapReadSoftBody(const Span<u8> bytes, mut SnapshotByteReader r, mut SoftBody
     outSb.goalConstraints.resize(goalCount);
     for(u32 i = 0u; i < goalCount; ++i){
         mut SoftBodyGoalConstraint c = outSb.goalConstraints[i];
-        if(
-            !r.readU32(bytes, c.particleIndex)
-            || !r.readVec4F(bytes, c.targetPosition.x, c.targetPosition.y, c.targetPosition.z, c.targetPosition.w)
-            || !r.readF32(bytes, c.stiffness)
-            || !r.readF32(bytes, c.damping)
-        )
+        if(!r.readU32(bytes, c.particleIndex) || !r.readVec4F(bytes, c.targetPosition.x, c.targetPosition.y, c.targetPosition.z, c.targetPosition.w) || !r.readF32(bytes, c.stiffness) || !r.readF32(bytes, c.damping))
             return false;
     }
 
@@ -450,13 +440,7 @@ b8 SnapReadSoftBody(const Span<u8> bytes, mut SnapshotByteReader r, mut SoftBody
     outSb.tetherConstraints.resize(tetherCount);
     for(u32 i = 0u; i < tetherCount; ++i){
         mut SoftBodyTetherConstraint c = outSb.tetherConstraints[i];
-        if(
-            !r.readU32(bytes, c.anchorIndex)
-            || !r.readU32(bytes, c.particleIndex)
-            || !r.readF32(bytes, c.maxDistance)
-            || !r.readF32(bytes, c.compliance)
-            || !r.readF32(bytes, c.lambda)
-        )
+        if(!r.readU32(bytes, c.anchorIndex) || !r.readU32(bytes, c.particleIndex) || !r.readF32(bytes, c.maxDistance) || !r.readF32(bytes, c.compliance) || !r.readF32(bytes, c.lambda))
             return false;
     }
 
@@ -466,10 +450,7 @@ b8 SnapReadSoftBody(const Span<u8> bytes, mut SnapshotByteReader r, mut SoftBody
     outSb.cageBinding.bindings.resize(cageCount);
     for(u32 i = 0u; i < cageCount; ++i){
         mut SoftBodyTetBindWeight bw = outSb.cageBinding.bindings[i];
-        if(
-            !r.readU32(bytes, bw.tetIndex)
-            || !r.readVec4F(bytes, bw.baryWeights.x, bw.baryWeights.y, bw.baryWeights.z, bw.baryWeights.w)
-        )
+        if(!r.readU32(bytes, bw.tetIndex) || !r.readVec4F(bytes, bw.baryWeights.x, bw.baryWeights.y, bw.baryWeights.z, bw.baryWeights.w))
             return false;
     }
 
@@ -569,13 +550,7 @@ b8 SnapReadSoftBody(const Span<u8> bytes, mut SnapshotByteReader r, mut SoftBody
     outSb.rodBendTwistConstraints.resize(rodBtCount);
     for(u32 bi = 0u; bi < rodBtCount; ++bi){
         mut SoftBodyRodBendTwistConstraint bt = outSb.rodBendTwistConstraints[bi];
-        if(
-            !r.readU32(bytes, bt.rodA)
-            || !r.readU32(bytes, bt.rodB)
-            || !r.readVec4F(bytes, bt.restDarboux.x, bt.restDarboux.y, bt.restDarboux.z, bt.restDarboux.w)
-            || !r.readF32(bytes, bt.bendCompliance)
-            || !r.readF32(bytes, bt.twistCompliance)
-        )
+        if(!r.readU32(bytes, bt.rodA) || !r.readU32(bytes, bt.rodB) || !r.readVec4F(bytes, bt.restDarboux.x, bt.restDarboux.y, bt.restDarboux.z, bt.restDarboux.w) || !r.readF32(bytes, bt.bendCompliance) || !r.readF32(bytes, bt.twistCompliance))
             return false;
     }
     if(
@@ -595,14 +570,7 @@ b8 SnapReadSoftBody(const Span<u8> bytes, mut SnapshotByteReader r, mut SoftBody
 
     if(!outSb.hasValidRodTopology())
         return false;
-    outSb.finalizeSnapshotRestore(
-        VectorSingle(qx, qy, qz, qw),
-        pressureShellTorn,
-        sleepTimer,
-        VectorSingle(rpx, rpy, rpz, rpw),
-        VectorSingle(rrx, rry, rrz, rrw),
-        hasInertialRef
-    );
+    outSb.finalizeSnapshotRestore(VectorSingle(qx, qy, qz, qw), pressureShellTorn, sleepTimer, VectorSingle(rpx, rpy, rpz, rpw), VectorSingle(rrx, rry, rrz, rrw), hasInertialRef);
     return true;
 }
 

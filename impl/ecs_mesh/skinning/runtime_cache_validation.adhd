@@ -63,12 +63,7 @@ b8 ValidateRuntimeMeshUploadPayloadStreams(
         }
         for(u32 localAttributeIndex = 0u; localAttributeIndex < MeshletAttributeCount(meshlet); ++localAttributeIndex){
             const Expected<MeshletAttributeStreamRef> ref = TryDecodeMeshletAttributeRef(meshletAttributeRefDeltas, meshlet, localAttributeIndex);
-            if(
-                ref.has_value()
-                && MeshletAttributeRefInRange(ref.value(), restNormalCount, restTangentCount, uv0Count, colorCount)
-                && logicalAttributeRefIndex < attributeSkins.size()
-                && cast<usize>(attributeSkins[logicalAttributeRefIndex]) < skinCount
-            ){
+            if(ref.has_value() && MeshletAttributeRefInRange(ref.value(), restNormalCount, restTangentCount, uv0Count, colorCount) && logicalAttributeRefIndex < attributeSkins.size() && cast<usize>(attributeSkins[logicalAttributeRefIndex]) < skinCount){
                 ++logicalAttributeRefIndex;
                 continue;
             }
@@ -85,10 +80,7 @@ b8 ValidateRuntimeMeshUploadPayloadStreams(
     return true;
 }
 
-Expected<u64> TryAllocateRuntimeMeshHandleValue(
-    const HashMap<u64, EntityID> handleToEntity,
-    mut u64 inOutNextHandleValue
-){
+Expected<u64> TryAllocateRuntimeMeshHandleValue(const HashMap<u64, EntityID> handleToEntity, mut u64 inOutNextHandleValue){
     while(inOutNextHandleValue != 0u){
         const u64 candidate = inOutNextHandleValue;
         ++inOutNextHandleValue;
@@ -100,10 +92,7 @@ Expected<u64> TryAllocateRuntimeMeshHandleValue(
     return MakeUnexpected(Failure());
 }
 
-Expected<EntityID> TryFindRuntimeMeshEntityByHandle(
-    const HashMap<u64, EntityID> handleToEntity,
-    const u64 handleValue
-){
+Expected<EntityID> TryFindRuntimeMeshEntityByHandle(const HashMap<u64, EntityID> handleToEntity, const u64 handleValue){
     const auto found = handleToEntity.find(handleValue);
     if(found == handleToEntity.end())
         return MakeUnexpected(Failure());

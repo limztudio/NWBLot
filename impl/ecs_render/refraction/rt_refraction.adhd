@@ -35,15 +35,7 @@ b8 CanEnableRefractionHardwareTracing(
     const b8 tlasHandleValid,
     const b8 hasMaterialContextSlotsBuffer
 ){
-    return hardwareTracingEnabled
-        && shadowVisibilityHardwareSupported
-        && traceResourcesPreflighted
-        && backendPipelinePreflighted
-        && rayQuerySupported
-        && hasAccelStructLayout
-        && hasTlas
-        && tlasHandleValid
-        && hasMaterialContextSlotsBuffer;
+    return hardwareTracingEnabled && shadowVisibilityHardwareSupported && traceResourcesPreflighted && backendPipelinePreflighted && rayQuerySupported && hasAccelStructLayout && hasTlas && tlasHandleValid && hasMaterialContextSlotsBuffer;
 }
 
 
@@ -70,7 +62,8 @@ StringView ResolveRefractionVariant(const b8 hardware, const b8 diagnostics, con
 }
 
 b8 RequireRefractionTilePipelines<PipelineSet : IRendererComputePipelines>(mut PipelineSet pipelines){
-    return pipelines.require(GpuShaderId(RefractionClassifyTilesPipeline, "compute"), s_ShaderArchiveDefaultVariant, false)
+    return
+        pipelines.require(GpuShaderId(RefractionClassifyTilesPipeline, "compute"), s_ShaderArchiveDefaultVariant, false)
         && pipelines.require(GpuShaderId(RefractionClassifyPixelsPipeline, "compute"), s_ShaderArchiveDefaultVariant, false)
         && pipelines.require(GpuShaderId(RefractionFinalizeTilesPipeline, "compute"), s_ShaderArchiveDefaultVariant, false)
     ;
@@ -101,10 +94,7 @@ b8 RequireRefractionFastCsgPipelines<PipelineSet : IRendererComputePipelines>(mu
         || !pipelines.require(streamId, GpuVariantName(RefractionResolveHwStreamCsgPipeline, RefractionResolveHwStreamCsgPipeline::NwbCsgStreamSingleCutter::V1), true)
     )
         return false;
-    if(
-        !pipelines.require(GpuShaderId(RefractionResolveHwShadePipeline, "compute"), s_ShaderArchiveDefaultVariant, false)
-        || !pipelines.require(GpuShaderId(RefractionResolveHwScreenFallbackPipeline, "compute"), s_ShaderArchiveDefaultVariant, false)
-    )
+    if(!pipelines.require(GpuShaderId(RefractionResolveHwShadePipeline, "compute"), s_ShaderArchiveDefaultVariant, false) || !pipelines.require(GpuShaderId(RefractionResolveHwScreenFallbackPipeline, "compute"), s_ShaderArchiveDefaultVariant, false))
         return false;
 
     const Name deferredId = GpuShaderId(RefractionResolveHwDeferredCsgPipeline, "compute");
@@ -223,15 +213,7 @@ RayTracingRefractionGraphResources RefractionRenderer::snapshotRefractionGraphRe
         resources.fastCsgPipelinesReady = csg && !diagnosticsEnabled && RequireRefractionFastCsgPipelines(pipelines);
     }
     if(diagnosticsEnabled){
-        const RefractionStatistics metadata = MakeRefractionSnapshotMetadata(
-            frameIndex,
-            this.m_system.m_graphics.getFrameIndex(),
-            width,
-            height,
-            refractionState.m_refractionHardwareTracingEnabled,
-            resources.usesHardwareTrace,
-            csg
-        );
+        const RefractionStatistics metadata = MakeRefractionSnapshotMetadata(frameIndex, this.m_system.m_graphics.getFrameIndex(), width, height, refractionState.m_refractionHardwareTracingEnabled, resources.usesHardwareTrace, csg);
         resources.statistics = this.m_statistics.snapshot(metadata);
     }
     if(resources.usesHardwareTrace){
@@ -806,7 +788,12 @@ b8 RefractionRenderer::recordRefractionResolveStreamCsg(mut GpuKernelCommandCont
 }
 
 b8 RefractionRenderer::recordRefractionResolveFinishCsg(mut GpuKernelCommandContext ctx, const DeferredFrameTargets targets, const RayTracingRefractionGraphResources resources)const{
-    if(!CanRecordRefractionPass(resources.valid(), targets.bindless.valid(), targets.width, targets.height) || !resources.usesHardwareTrace || !targets.avboit.refractionCsgDeferredArgsDescriptor.valid() || !targets.avboit.refractionCsgDeferredPixelsDescriptor.valid())
+    if(
+        !CanRecordRefractionPass(resources.valid(), targets.bindless.valid(), targets.width, targets.height)
+        || !resources.usesHardwareTrace
+        || !targets.avboit.refractionCsgDeferredArgsDescriptor.valid()
+        || !targets.avboit.refractionCsgDeferredPixelsDescriptor.valid()
+    )
         return false;
 
     u32 flags = 0u;

@@ -211,12 +211,7 @@ VectorHalf NwbRefractionResolveFastTwoStep(
                                 if(NwbCsgFastCutterClearOnWindow(camera, entryIncident, cutter, entryDistance - winEps, entryDistance + winEps))
                                     continue;
                                 const b8 isBuiltInAnalytic = (NwbUnpackU16Hi(cutter.localHalfExtentsZFlags) & (s_ShaderCsgCutterFlagExactBox | s_ShaderCsgCutterFlagExactSphere | s_ShaderCsgCutterFlagExactCapsule)) != 0u;
-                                if(
-                                    entry.capBoundary
-                                    && isBuiltInAnalytic
-                                    && !foundCapCutter
-                                    && NwbCsgFastCutterClearOnWindow(camera, entryIncident, cutter, entryDistance + winEps, s_FloatMax)
-                                ){
+                                if(entry.capBoundary && isBuiltInAnalytic && !foundCapCutter && NwbCsgFastCutterClearOnWindow(camera, entryIncident, cutter, entryDistance + winEps, s_FloatMax)){
                                     foundCapCutter = true;
                                 }
                                 else{
@@ -335,13 +330,7 @@ VectorHalf NwbRefractionResolveFastTwoStep(
                         && (pRange.z & (s_ShaderCsgRayReceiverAllClosed | s_ShaderCsgRayReceiverTransparent)) == (s_ShaderCsgRayReceiverAllClosed | s_ShaderCsgRayReceiverTransparent)
                         && ((validPrimaryExit && primaryCrossIsolated) || NwbCsgRayPointOutsideOpaqueReceivers(csgH, exitOrigin + dir0 * entryBias, s_ShaderCsgBoundsEpsilon))
                     );
-                if(
-                    canCheckOwnCutters
-                    && (pRange.z & s_ShaderCsgRayReceiverUnsupported) == 0u
-                    && pRange.x <= csgH.cutterCount
-                    && pRange.y <= csgH.cutterCount - pRange.x
-                    && pRange.y <= s_ShaderCsgRayMaxCutters
-                ){
+                if(canCheckOwnCutters && (pRange.z & s_ShaderCsgRayReceiverUnsupported) == 0u && pRange.x <= csgH.cutterCount && pRange.y <= csgH.cutterCount - pRange.x && pRange.y <= s_ShaderCsgRayMaxCutters){
                     const f32 pastEps = s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Max(Abs(entryBias), Abs(checkT)), s_CsgRayDistanceMagnitudeMin);
                     const f32 clearMin = entryBias - pastEps;
                     const f32 clearMax = checkT + s_ShaderCsgBoundsEpsilon;
@@ -724,13 +713,7 @@ VectorHalf NwbRefractionResolveFastTir(
                 else if(exitGeom.instance == primaryInstance && primaryInstance < csgH.instanceCount){
                     const b8 sharedClosedTransExit = validPrimaryExit && NwbCsgRayHasSharedClosedTransparentSlice(csgH);
                     const b8 canCheckOwnCutters = (pRange.z & s_ShaderCsgRayReceiverIsolated) != 0u || (((pRange.z & s_ShaderCsgRayReceiverClassIsolated) != 0u || sharedClosedTransExit) && !opqCutsPossible);
-                    if(
-                        canCheckOwnCutters
-                        && (pRange.z & s_ShaderCsgRayReceiverUnsupported) == 0u
-                        && pRange.x <= csgH.cutterCount
-                        && pRange.y <= csgH.cutterCount - pRange.x
-                        && pRange.y <= s_ShaderCsgRayMaxCutters
-                    ){
+                    if(canCheckOwnCutters && (pRange.z & s_ShaderCsgRayReceiverUnsupported) == 0u && pRange.x <= csgH.cutterCount && pRange.y <= csgH.cutterCount - pRange.x && pRange.y <= s_ShaderCsgRayMaxCutters){
                         const f32 pastEps = s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Max(Abs(entryBias), Abs(checkT)), s_CsgRayDistanceMagnitudeMin);
                         const f32 clearMin = entryBias - pastEps;
                         const f32 clearMax = checkT + s_ShaderCsgBoundsEpsilon;
@@ -760,7 +743,23 @@ VectorHalf NwbRefractionResolveFastTir(
         }
         if(!exitCertified){
             NwbRefractionStreamState st;
-            NwbRefractionPopulateStreamState(s_ShaderRefractionStreamModeCsg, bounce + queryOffset, bounce, true, primaryInstance, false, false, segOrigin, dir, pathLength, entryBias, NwbPackHalf2x16(cast<f32>(entryIor), cast<f32>(rec.entryCosine)), VectorHalf(0.0h), exitGeom, st);
+            NwbRefractionPopulateStreamState(
+                s_ShaderRefractionStreamModeCsg,
+                bounce + queryOffset,
+                bounce,
+                true,
+                primaryInstance,
+                false,
+                false,
+                segOrigin,
+                dir,
+                pathLength,
+                entryBias,
+                NwbPackHalf2x16(cast<f32>(entryIor), cast<f32>(rec.entryCosine)),
+                VectorHalf(0.0h),
+                exitGeom,
+                st
+            );
             NwbRefractionPackStreamStateWords(st, outWords);
             outOutcome = s_ShaderRefractionOutcomeDeferNextCsg;
             return VectorHalf(0.0h);
@@ -843,15 +842,7 @@ class RefractionResolveHwFastTirPipeline{
             packed = rec.packedPixel;
             const u32x2u pixel = NwbUnpackU16x2(packed);
             if(pixel.x < width && pixel.y < height){
-                const VectorHalf resolved = NwbRefractionResolveFastTir(
-                    tlas,
-                    materialContext,
-                    refractionNormalIor,
-                    pixel,
-                    rec,
-                    outWords,
-                    outcome
-                );
+                const VectorHalf resolved = NwbRefractionResolveFastTir(tlas, materialContext, refractionNormalIor, pixel, rec, outWords, outcome);
                 if(outcome == s_ShaderRefractionOutcomeResolved)
                     outputImage.storeUniform(pixel, f32x4(cast<f32>(resolved.x), cast<f32>(resolved.y), cast<f32>(resolved.z), cast<f32>(resolved.w)));
             }

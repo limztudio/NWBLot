@@ -108,14 +108,7 @@ void MatchManifoldImpulses(const Manifold oldManifold, const b8 enableWarmStarti
     }
 }
 
-ClipVertex MakeInterpolatedClipVertex(
-    const ClipVertex prev,
-    const ClipVertex cur,
-    const f32 prevDist,
-    const f32 curDist,
-    const u8 id0,
-    const u8 id1
-){
+ClipVertex MakeInterpolatedClipVertex(const ClipVertex prev, const ClipVertex cur, const f32 prevDist, const f32 curDist, const u8 id0, const u8 id1){
     const f32 t = NwbPhysicsClipSegmentParam(prevDist, curDist);
     ClipVertex interp;
     const VectorSingle p0(prev.position, 0.0f);
@@ -126,13 +119,7 @@ ClipVertex MakeInterpolatedClipVertex(
     return interp;
 }
 
-u32 ClipPolygonAgainstPlane(
-    const FixedVector<ClipVertex, s_MaxClipPoints> inVerts,
-    const VectorSingle planeNormal,
-    const f32 planeOffset,
-    const u8 edgeTag,
-    mut FixedVector<ClipVertex, s_MaxClipPoints> outVerts
-){
+u32 ClipPolygonAgainstPlane(const FixedVector<ClipVertex, s_MaxClipPoints> inVerts, const VectorSingle planeNormal, const f32 planeOffset, const u8 edgeTag, mut FixedVector<ClipVertex, s_MaxClipPoints> outVerts){
     outVerts.clear();
     if(inVerts.empty())
         return 0u;
@@ -253,13 +240,7 @@ void ReduceContactPointsTo4(const VectorSingle refNormal, mut FixedVector<ClipVe
     candidates.push_back(c3);
 }
 
-void ReduceSinglePlaneMeshCandidatesWithScratch(
-    const VectorSingle normal,
-    const FixedVector<MeshContactCandidate, s_MaxClipPoints> candidates,
-    const b8 requireMatch,
-    mut FixedVector<ClipVertex, s_MaxClipPoints> verts,
-    mut Manifold outManifold
-){
+void ReduceSinglePlaneMeshCandidatesWithScratch(const VectorSingle normal, const FixedVector<MeshContactCandidate, s_MaxClipPoints> candidates, const b8 requireMatch, mut FixedVector<ClipVertex, s_MaxClipPoints> verts, mut Manifold outManifold){
     if(candidates.empty())
         return;
 
@@ -300,35 +281,16 @@ void ReduceSinglePlaneMeshCandidatesWithScratch(
     for(u32 i = 0u; i < cast<u32>(verts.size()); ++i){
         const usize src = cast<usize>(verts[i].id0);
         const MeshContactCandidate c = candidates[src];
-        SetManifoldPoint(
-            outManifold,
-            i,
-            VectorSingle(c.pointSep, 0.0f),
-            VectorSingle(c.anchorA, 0.0f),
-            VectorSingle(c.anchorB, 0.0f),
-            c.pointSep.w,
-            c.featureId
-        );
+        SetManifoldPoint(outManifold, i, VectorSingle(c.pointSep, 0.0f), VectorSingle(c.anchorA, 0.0f), VectorSingle(c.anchorB, 0.0f), c.pointSep.w, c.featureId);
     }
 }
 
-void ReduceSinglePlaneMeshCandidates(
-    const VectorSingle normal,
-    const FixedVector<MeshContactCandidate, s_MaxClipPoints> candidates,
-    const b8 requireMatch,
-    mut Manifold outManifold
-){
+void ReduceSinglePlaneMeshCandidates(const VectorSingle normal, const FixedVector<MeshContactCandidate, s_MaxClipPoints> candidates, const b8 requireMatch, mut Manifold outManifold){
     FixedVector<ClipVertex, s_MaxClipPoints> verts;
     ReduceSinglePlaneMeshCandidatesWithScratch(normal, candidates, requireMatch, verts, outManifold);
 }
 
-void ReduceMeshCandidatesMultiManifold(
-    const VectorSingle normal,
-    const FixedVector<MeshContactCandidate, s_MaxClipPoints> candidates,
-    const f32 maxDistance,
-    mut Manifold outManifold,
-    mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds
-){
+void ReduceMeshCandidatesMultiManifold(const VectorSingle normal, const FixedVector<MeshContactCandidate, s_MaxClipPoints> candidates, const f32 maxDistance, mut Manifold outManifold, mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> outExtraManifolds){
     outManifold = Manifold();
     outExtraManifolds.clear();
     if(candidates.empty())
@@ -425,15 +387,7 @@ void PushMeshCandidateWithTris(
         candidates[worstIdx] = c;
 }
 
-void PushMeshCandidate(
-    const VectorSingle pt,
-    const VectorSingle anchorA,
-    const VectorSingle anchorB,
-    const VectorSingle normal,
-    const f32 sep,
-    const u32 featureId,
-    mut FixedVector<MeshContactCandidate, s_MaxClipPoints> candidates
-){
+void PushMeshCandidate(const VectorSingle pt, const VectorSingle anchorA, const VectorSingle anchorB, const VectorSingle normal, const f32 sep, const u32 featureId, mut FixedVector<MeshContactCandidate, s_MaxClipPoints> candidates){
     PushMeshCandidateWithTris(pt, anchorA, anchorB, normal, sep, featureId, s_NullIndex, s_NullIndex, candidates);
 }
 

@@ -8,15 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbSurfelGather(
-    const GpuBuffer<NwbSurfel> pool,
-    const GpuBuffer<u32> cellHead,
-    const NwbSurfelConstants constants,
-    const VectorSingle worldPosition,
-    const VectorSingle normal,
-    mut VectorHalf outIrradiance,
-    mut f16 outCoverage
-){
+b8 NwbSurfelGather(const GpuBuffer<NwbSurfel> pool, const GpuBuffer<u32> cellHead, const NwbSurfelConstants constants, const VectorSingle worldPosition, const VectorSingle normal, mut VectorHalf outIrradiance, mut f16 outCoverage){
     return NwbSurfelGatherField<false>(pool, cellHead, constants, worldPosition, normal, 0u, outIrradiance, outCoverage);
 }
 

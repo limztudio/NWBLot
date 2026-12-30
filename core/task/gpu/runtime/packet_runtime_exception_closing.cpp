@@ -69,13 +69,7 @@ Expected<GpuGraphSubmissionTransaction::SubmissionExceptionClosing> GpuGraphSubm
     return SubmissionExceptionClosing{ m_exceptionClosingRecordingAttemptGeneration, m_exceptionClosingBinding };
 }
 
-void GpuGraphSubmissionTransaction::armSubmissionExceptionClosingWithinSubmissionOperation(
-    const GpuCompiledGraph& compiledGraph,
-    GpuTaskGraph& graph,
-    b8& inoutArmed,
-    u64& outRecordingAttemptGeneration,
-    GpuGraphSubmissionBinding& outSubmissionBinding
-)noexcept{
+void GpuGraphSubmissionTransaction::armSubmissionExceptionClosingWithinSubmissionOperation(const GpuCompiledGraph& compiledGraph, GpuTaskGraph& graph, b8& inoutArmed, u64& outRecordingAttemptGeneration, GpuGraphSubmissionBinding& outSubmissionBinding)noexcept{
     if(inoutArmed)
         return;
 

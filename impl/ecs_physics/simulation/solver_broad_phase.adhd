@@ -26,15 +26,7 @@ usize ComputePhysicsBucketCount(const usize componentCount){
     return Min(componentCount, workerCount * 2u);
 }
 
-void AssignComponentsToBucketsLpt(
-    const Span<u32> compScores,
-    const usize compCount,
-    const usize bucketCount,
-    mut Vector<usize> compOrder,
-    mut Vector<usize> overflowOrder,
-    mut Vector<Vector<usize>> buckets,
-    mut Vector<u64> bucketLoads
-){
+void AssignComponentsToBucketsLpt(const Span<u32> compScores, const usize compCount, const usize bucketCount, mut Vector<usize> compOrder, mut Vector<usize> overflowOrder, mut Vector<Vector<usize>> buckets, mut Vector<u64> bucketLoads){
     Array<u32, 256u> binCounts;
     for(usize bi = 0u; bi < 256u; ++bi)
         binCounts[bi] = 0u;
@@ -224,9 +216,7 @@ void ConsumeBroadPhaseCandidateKeys(mut PhysicsWorld world, mut Vector<u64> keys
     if(keys.empty())
         return;
     if(keys.size() > 1u){
-        SortSequence<u64>(keys, lambda[](const u64 lhs, const u64 rhs) -> b8{
-            return lhs < rhs;
-        });
+        SortSequence<u64>(keys, lambda[](const u64 lhs, const u64 rhs) -> b8{ return lhs < rhs; });
     }
     u64 prevKey = u64.max;
     for(usize i = 0u; i < keys.size(); ++i){
@@ -330,15 +320,7 @@ VectorSingle ComputePredictedBodyRotationEnd(const Body b, const VectorSingle ro
     return SafeNormalizeQuat(QuaternionMultiply(IntegrateDeltaQuaternion(QuaternionIdentity(), w, dt), rot));
 }
 
-void ApplyBodyEnlargeFlags(
-    mut Body body,
-    mut BodySim sim,
-    mut BodyState state,
-    const b8 isFast,
-    const u32 fastBit,
-    const u32 speedCapBit,
-    const u32 toiBit
-){
+void ApplyBodyEnlargeFlags(mut Body body, mut BodySim sim, mut BodyState state, const b8 isFast, const u32 fastBit, const u32 speedCapBit, const u32 toiBit){
     u32 bFlags = body.flags & ~(toiBit | speedCapBit | fastBit);
     u32 sFlags = sim.flags & ~(toiBit | speedCapBit | fastBit);
     u32 stFlags = state.flags() & ~(toiBit | speedCapBit | fastBit);
@@ -355,12 +337,7 @@ void ApplyBodyEnlargeFlags(
         state.setFlags(stFlags);
 }
 
-void UpdateEnlargedBodyShapes(
-    mut PhysicsWorld world,
-    mut Body body,
-    const b8 enlarge,
-    const VectorSingle disp
-){
+void UpdateEnlargedBodyShapes(mut PhysicsWorld world, mut Body body, const b8 enlarge, const VectorSingle disp){
     const u32 hasEnlargedBit = cast<u32>(BodyFlags::HasEnlargedShapeAabb);
     if(enlarge)
         body.flags |= hasEnlargedBit;
@@ -382,18 +359,7 @@ void UpdateEnlargedBodyShapes(
     }
 }
 
-b8 EvaluateAndApplyBodyEnlargeStep(
-    const VectorSingle gravity,
-    const f32 dt,
-    const b8 canEnlarge,
-    const b8 globalCcd,
-    mut Body body,
-    mut BodySim sim,
-    mut BodyState state,
-    mut b8 outIsFastOrBullet,
-    mut b8 outHadEnlarged,
-    mut VectorSingle outDisp
-){
+b8 EvaluateAndApplyBodyEnlargeStep(const VectorSingle gravity, const f32 dt, const b8 canEnlarge, const b8 globalCcd, mut Body body, mut BodySim sim, mut BodyState state, mut b8 outIsFastOrBullet, mut b8 outHadEnlarged, mut VectorSingle outDisp){
     const u32 fastBit = cast<u32>(BodyFlags::IsFast);
     const u32 speedCapBit = cast<u32>(BodyFlags::IsSpeedCapped);
     const u32 toiBit = cast<u32>(BodyFlags::HadTimeOfImpact);

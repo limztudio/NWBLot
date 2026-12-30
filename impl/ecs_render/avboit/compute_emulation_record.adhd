@@ -27,10 +27,7 @@ class AvboitComputeEmulationRecordTrait{
     public GpuTimingScopeDefinition timingScope;
     public AvboitTargetFramebufferKind framebufferKind;
 
-    public AvboitComputeEmulationRecordTrait(
-        const GpuTimingScopeDefinition inTimingScope,
-        const AvboitTargetFramebufferKind inFramebufferKind
-    ){
+    public AvboitComputeEmulationRecordTrait(const GpuTimingScopeDefinition inTimingScope, const AvboitTargetFramebufferKind inFramebufferKind){
         this.timingScope = inTimingScope;
         this.framebufferKind = inFramebufferKind;
     }
@@ -92,12 +89,7 @@ class AvboitRasterPassTaskPayload{
     public b8 avboitForegroundEmpty = false;
     public b8 avboitSkipEmptyRenderPass = false;
 
-    public AvboitRasterPassTaskPayload(
-        mut RendererAvboitSystem avboitSystem,
-        mut DeferredFrameTargets targets,
-        mut GpuTimingSubmissionTicket timingTicket,
-        const MaterialPipelinePass pass
-    ){
+    public AvboitRasterPassTaskPayload(mut RendererAvboitSystem avboitSystem, mut DeferredFrameTargets targets, mut GpuTimingSubmissionTicket timingTicket, const MaterialPipelinePass pass){
         this.avboitSystem = avboitSystem;
         this.targets = targets;
         this.timingTicket = timingTicket;

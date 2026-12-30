@@ -124,12 +124,7 @@ b8 BuildProgrammaticHotReloadEntry(const ShaderHotReloadProgrammaticEntry prog, 
     for(const String arg : prog.instantiation.templateArgs)
         templateArgViews.push_back(StringView(arg));
     String ep;
-    if(!FormatAdhdProgrammaticPipelineEntryPoint(
-        StringView(prog.instantiation.targetName),
-        Span<StringView>(templateArgViews),
-        slangStage,
-        ep
-    ))
+    if(!FormatAdhdProgrammaticPipelineEntryPoint(StringView(prog.instantiation.targetName), Span<StringView>(templateArgViews), slangStage, ep))
         return false;
     outEntry = ShaderCookEntry();
     outEntry.name.assign(StringView(prog.shaderName));
@@ -142,11 +137,7 @@ b8 BuildProgrammaticHotReloadEntry(const ShaderHotReloadProgrammaticEntry prog, 
     return true;
 }
 
-b8 ExpandHotReloadEntryVariantCombos(
-    const ShaderCookEntry entry,
-    const Span<ShaderOwnedMacroDefinition> optionalVariantDefines,
-    mut Vector<ShaderDefineCombo> outCombos
-){
+b8 ExpandHotReloadEntryVariantCombos(const ShaderCookEntry entry, const Span<ShaderOwnedMacroDefinition> optionalVariantDefines, mut Vector<ShaderDefineCombo> outCombos){
     outCombos.clear();
     const Expected<Vector<ShaderDefineCombo>> expanded = ExpandShaderDefineCombinations(entry.defineValues);
     if(!expanded.has_value())
@@ -470,14 +461,7 @@ class ShaderHotReloader : IShaderHotReloader, NoCopy{
     }
 
     private void finalizeWatchedSource(mut ShaderHotReloadWatchedSource watched, mut ShaderHotReloadSnapshot snapshot){
-        GatherShaderHotReloadDependencies(
-            watched.sourcePath,
-            watched.programmaticEntry.programmaticInstantiation,
-            this.m_includeDirectories,
-            Span<ShaderInterfaceDispatchTable>(this.m_dispatchTables),
-            watched.dependencies,
-            watched.dispatchTables
-        );
+        GatherShaderHotReloadDependencies(watched.sourcePath, watched.programmaticEntry.programmaticInstantiation, this.m_includeDirectories, Span<ShaderInterfaceDispatchTable>(this.m_dispatchTables), watched.dependencies, watched.dispatchTables);
         snapshot.capture(watched.dependencies, watched.fingerprints);
         CaptureShaderHotReloadLoweredHashes(
             this.m_repoRoot,
@@ -493,13 +477,7 @@ class ShaderHotReloader : IShaderHotReloader, NoCopy{
         );
     }
 
-    public b8 init(
-        const Path repoRoot,
-        const Span<Path> includeDirectories,
-        const Path compositionManifestPath,
-        const Span<Path> shaderFiles,
-        const b8 emitDebugInfo
-    )override{
+    public b8 init(const Path repoRoot, const Span<Path> includeDirectories, const Path compositionManifestPath, const Span<Path> shaderFiles, const b8 emitDebugInfo)override{
         this.reset();
         const Expected<u64> fingerprintResult = ComputeSlangCompilerFingerprint();
         if(!fingerprintResult.has_value())
@@ -593,14 +571,7 @@ class ShaderHotReloader : IShaderHotReloader, NoCopy{
             if(!snapshot.changed(watched.dependencies, watched.fingerprints))
                 continue;
 
-            const b8 gathered = GatherShaderHotReloadDependencies(
-                watched.sourcePath,
-                watched.programmaticEntry.programmaticInstantiation,
-                this.m_includeDirectories,
-                Span<ShaderInterfaceDispatchTable>(this.m_dispatchTables),
-                refreshedDeps,
-                refreshedTables
-            );
+            const b8 gathered = GatherShaderHotReloadDependencies(watched.sourcePath, watched.programmaticEntry.programmaticInstantiation, this.m_includeDirectories, Span<ShaderInterfaceDispatchTable>(this.m_dispatchTables), refreshedDeps, refreshedTables);
             if(gathered){
                 watched.dispatchTables = refreshedTables;
                 watched.dependencies = refreshedDeps;

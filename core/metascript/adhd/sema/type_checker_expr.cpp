@@ -53,9 +53,7 @@ b8 TypeChecker::checkExprImpl(const b8 isMutationTarget, const b8 isCallTarget, 
     case ExprKind::Identifier:{
         const ScopedVarInfo* local = FindScopedVar(scope, expr.text);
         expr.resolvedLocalDecl = local ? local->declStmt : nullptr;
-        const Stmt* globalConstDecl = (!local && !HasConstValueTemplateParam(ownerClass, &method, expr.text))
-            ? m_symbols.findGlobalConstant(expr.text)
-            : nullptr;
+        const Stmt* globalConstDecl = (!local && !HasConstValueTemplateParam(ownerClass, &method, expr.text)) ? m_symbols.findGlobalConstant(expr.text) : nullptr;
         if(globalConstDecl){
             expr.isNamespaceScopedSymbol = true;
             expr.resolvedCppNamespace = globalConstDecl->cppNamespace;
@@ -71,9 +69,7 @@ b8 TypeChecker::checkExprImpl(const b8 isMutationTarget, const b8 isCallTarget, 
             if(shaderGlobalDecl->type)
                 recordBuiltinTypeHeader(shaderGlobalDecl->type->name);
         }
-        const BuiltinGlobalConstantInfo* builtinConst = (!local && !globalConstDecl && !shaderGlobalDecl && !HasConstValueTemplateParam(ownerClass, &method, expr.text))
-            ? FindBuiltinGlobalConstant(expr.text)
-            : nullptr;
+        const BuiltinGlobalConstantInfo* builtinConst = (!local && !globalConstDecl && !shaderGlobalDecl && !HasConstValueTemplateParam(ownerClass, &method, expr.text)) ? FindBuiltinGlobalConstant(expr.text) : nullptr;
         expr.isBuiltinConstant = (builtinConst != nullptr);
         if(builtinConst){
             recordRequiredHeader(builtinConst->requiredHeader);
@@ -140,8 +136,7 @@ b8 TypeChecker::checkExprImpl(const b8 isMutationTarget, const b8 isCallTarget, 
         const FieldDecl* field = SymbolTable::FindClassField(*ownerClass, expr.text);
         const MethodDecl* memberMethod = m_symbols.findClassMethod(*ownerClass, expr.text);
         const b8 isInheritedBuiltinMethod = m_symbols.findInheritedBuiltinReceiverMethod(ownerClass, nullptr, expr.text) != nullptr;
-        if((field && !m_symbols.canAccessMember(*ownerClass, ownerClass, field->declaringClass, field->access))
-            || (memberMethod && !m_symbols.canAccessMember(*ownerClass, ownerClass, memberMethod->declaringClass, memberMethod->access))){
+        if((field && !m_symbols.canAccessMember(*ownerClass, ownerClass, field->declaringClass, field->access)) || (memberMethod && !m_symbols.canAccessMember(*ownerClass, ownerClass, memberMethod->declaringClass, memberMethod->access))){
             reportError(errors, expr.span, "cannot access an inherited private member");
             ok = false;
         }
@@ -242,10 +237,7 @@ b8 TypeChecker::checkExprImpl(const b8 isMutationTarget, const b8 isCallTarget, 
                 if(scSize == 2u && !expr.hasLeadingScope)
                     qualifiedEnumDecl = m_symbols.findEnum(expr.scopeChain[0]);
                 else
-                    qualifiedEnumDecl = m_symbols.findEnumQualified(
-                        SymbolTable::JoinScopeQualifier(Span<const MStringView>(expr.scopeChain.data(), scSize - 2u), expr.hasLeadingScope, m_arena),
-                        expr.scopeChain[scSize - 2u]
-                    );
+                    qualifiedEnumDecl = m_symbols.findEnumQualified(SymbolTable::JoinScopeQualifier(Span<const MStringView>(expr.scopeChain.data(), scSize - 2u), expr.hasLeadingScope, m_arena), expr.scopeChain[scSize - 2u]);
             }
             else if(expr.scopeChain.size() >= 1u){
                 qualifiedEnumDecl = m_symbols.findEnum(expr.scopeChain[0]);
@@ -302,48 +294,26 @@ b8 TypeChecker::checkExprImpl(const b8 isMutationTarget, const b8 isCallTarget, 
                     }
                 }
             }
-            else if(
-                !hadVarOrMemberLhs
-                && expr.scopeChain.size() == 2u
-                && isUnshadowedTypeScopeAccess(scope, expr.scopeChain[0])
-                && !m_symbols.hasTypeSymbol(expr.scopeChain[0])
-                && FindBuiltinScopedConstant(expr.scopeChain[0], expr.scopeChain[1]) != nullptr
-            ){
+            else if(!hadVarOrMemberLhs && expr.scopeChain.size() == 2u && isUnshadowedTypeScopeAccess(scope, expr.scopeChain[0]) && !m_symbols.hasTypeSymbol(expr.scopeChain[0]) && FindBuiltinScopedConstant(expr.scopeChain[0], expr.scopeChain[1]) != nullptr){
                 const BuiltinGlobalConstantInfo* scopedConst = FindBuiltinScopedConstant(expr.scopeChain[0], expr.scopeChain[1]);
                 expr.isBuiltinConstant = true;
                 recordBuiltinTypeHeader(expr.scopeChain[0]);
                 recordRequiredHeader(scopedConst->requiredHeader);
                 recordBuiltinTypeHeader(scopedConst->adhdTypeName);
             }
-            else if(
-                !hadVarOrMemberLhs
-                && expr.scopeChain.size() == 2u
-                && isUnshadowedTypeScopeAccess(scope, expr.scopeChain[0])
-                && !m_symbols.hasTypeSymbol(expr.scopeChain[0])
-                && FindBuiltinScopedFunction(expr.scopeChain[0], expr.scopeChain[1]) != nullptr
-            ){
+            else if(!hadVarOrMemberLhs && expr.scopeChain.size() == 2u && isUnshadowedTypeScopeAccess(scope, expr.scopeChain[0]) && !m_symbols.hasTypeSymbol(expr.scopeChain[0]) && FindBuiltinScopedFunction(expr.scopeChain[0], expr.scopeChain[1]) != nullptr){
                 const BuiltinFunctionInfo* scopedFn = FindBuiltinScopedFunction(expr.scopeChain[0], expr.scopeChain[1]);
                 recordBuiltinTypeHeader(expr.scopeChain[0]);
                 recordRequiredHeader(scopedFn->requiredHeader);
             }
-            else if(
-                !hadVarOrMemberLhs
-                && expr.scopeChain.size() == 2u
-                && !m_symbols.resolveRoleScopeMemberType(expr.scopeChain[0], expr.scopeChain[1], true).empty()
-            ){
+            else if(!hadVarOrMemberLhs && expr.scopeChain.size() == 2u && !m_symbols.resolveRoleScopeMemberType(expr.scopeChain[0], expr.scopeChain[1], true).empty()){
                 expr.resolvedCppNamespace = m_symbols.findTypeNamespace(expr.scopeChain[0]);
             }
             else if(
-                const GpuVariantTargetInfo* vt = (!hadVarOrMemberLhs && expr.scopeChain.size() >= 2u
-                    && (expr.scopeChain.size() > 2u || expr.hasLeadingScope || isUnshadowedTypeScopeAccess(scope, expr.scopeChain[0])))
-                    ? m_symbols.findGpuVariantTargetQualified(
-                        SymbolTable::JoinScopeQualifier(Span<const MStringView>(expr.scopeChain.data(), expr.scopeChain.size() - 2u), expr.hasLeadingScope, m_arena),
-                        expr.scopeChain[expr.scopeChain.size() - 2u])
+                const GpuVariantTargetInfo* vt = (!hadVarOrMemberLhs && expr.scopeChain.size() >= 2u && (expr.scopeChain.size() > 2u || expr.hasLeadingScope || isUnshadowedTypeScopeAccess(scope, expr.scopeChain[0])))
+                    ? m_symbols.findGpuVariantTargetQualified(SymbolTable::JoinScopeQualifier(Span<const MStringView>(expr.scopeChain.data(), expr.scopeChain.size() - 2u), expr.hasLeadingScope, m_arena), expr.scopeChain[expr.scopeChain.size() - 2u])
                     : nullptr;
-                vt && (
-                    expr.scopeChain.back() == "VariantName"
-                    || m_symbols.findGpuVariantStage(*vt, expr.scopeChain.back()) != nullptr
-                )
+                vt && (expr.scopeChain.back() == "VariantName" || m_symbols.findGpuVariantStage(*vt, expr.scopeChain.back()) != nullptr)
             ){
                 const MStringView memberName = expr.scopeChain.back();
                 recordRequiredHeader(vt->requiredHeader);
@@ -363,8 +333,7 @@ b8 TypeChecker::checkExprImpl(const b8 isMutationTarget, const b8 isCallTarget, 
                 }
             }
             else if(
-                const ClassDecl* scopedTypeCls = (!hadVarOrMemberLhs && expr.scopeChain.size() >= 2u
-                    && (expr.scopeChain.size() > 2u || expr.hasLeadingScope || isUnshadowedTypeScopeAccess(scope, expr.scopeChain[0])))
+                const ClassDecl* scopedTypeCls = (!hadVarOrMemberLhs && expr.scopeChain.size() >= 2u && (expr.scopeChain.size() > 2u || expr.hasLeadingScope || isUnshadowedTypeScopeAccess(scope, expr.scopeChain[0])))
                     ? m_symbols.findClassQualified(
                         SymbolTable::JoinScopeQualifier(Span<const MStringView>(expr.scopeChain.data(), expr.scopeChain.size() - 2u), expr.hasLeadingScope, m_arena),
                         JoinScopedCppName(m_arena, expr.scopeChain[expr.scopeChain.size() - 2u], expr.scopeChain.back()))
@@ -378,8 +347,7 @@ b8 TypeChecker::checkExprImpl(const b8 isMutationTarget, const b8 isCallTarget, 
                     expr.resolvedCppExportName = scopedTypeCls->cppExportName;
             }
             else if(
-                const ClassDecl* staticCls = (!hadVarOrMemberLhs && expr.scopeChain.size() >= 2u
-                    && (expr.scopeChain.size() > 2u || expr.hasLeadingScope || isUnshadowedTypeScopeAccess(scope, expr.scopeChain[0])))
+                const ClassDecl* staticCls = (!hadVarOrMemberLhs && expr.scopeChain.size() >= 2u && (expr.scopeChain.size() > 2u || expr.hasLeadingScope || isUnshadowedTypeScopeAccess(scope, expr.scopeChain[0])))
                     ? m_symbols.findClassQualified(
                         SymbolTable::JoinScopeQualifier(Span<const MStringView>(expr.scopeChain.data(), expr.scopeChain.size() - 2u), expr.hasLeadingScope, m_arena),
                         expr.scopeChain.size() == 2u && !expr.hasLeadingScope ? m_symbols.resolveBaseTypeName(expr.scopeChain[0]) : expr.scopeChain[expr.scopeChain.size() - 2u])
@@ -420,9 +388,7 @@ b8 TypeChecker::checkExprImpl(const b8 isMutationTarget, const b8 isCallTarget, 
             }
             else if(
                 const Stmt* scopedConst = (!hadVarOrMemberLhs && expr.scopeChain.size() >= 2u)
-                    ? m_symbols.findGlobalConstantQualified(
-                        SymbolTable::JoinScopeQualifier(Span<const MStringView>(expr.scopeChain.data(), expr.scopeChain.size() - 1u), expr.hasLeadingScope, m_arena),
-                        expr.scopeChain.back())
+                    ? m_symbols.findGlobalConstantQualified(SymbolTable::JoinScopeQualifier(Span<const MStringView>(expr.scopeChain.data(), expr.scopeChain.size() - 1u), expr.hasLeadingScope, m_arena), expr.scopeChain.back())
                     : nullptr;
                 scopedConst != nullptr
             ){
@@ -443,9 +409,7 @@ b8 TypeChecker::checkExprImpl(const b8 isMutationTarget, const b8 isCallTarget, 
             const MStringView resolvedBaseType = m_symbols.resolveBaseTypeName(expr.lhs->text);
             const TemplateParamDecl* const scalarTp = FindTemplateParam(ownerClass, &method, expr.lhs->text);
             const b8 isDeferredScalarLimit = scalarTp && canDeferTemplateOperator(ownerClass, method, *scalarTp);
-            if((BuiltinTypeSemantics::IsNumericScalarType(resolvedBaseType) || isDeferredScalarLimit)
-                && expr.lhs->callTemplateArgs.empty()
-                && BuiltinTypeSemantics::TryMapScalarLimitMember(expr.text)){
+            if((BuiltinTypeSemantics::IsNumericScalarType(resolvedBaseType) || isDeferredScalarLimit) && expr.lhs->callTemplateArgs.empty() && BuiltinTypeSemantics::TryMapScalarLimitMember(expr.text)){
                 if(isMutationTarget){
                     reportError(errors, expr.span, "cannot mutate a scalar type limit constant");
                     ok = false;
@@ -458,8 +422,7 @@ b8 TypeChecker::checkExprImpl(const b8 isMutationTarget, const b8 isCallTarget, 
                 break;
             }
         }
-        const b8 writesThroughBorrow = isMutationTarget
-            && m_symbols.resolveRefMode(inferExprTypeRef(ownerClass, &method, expr, scope)) == ParamPassingMode::Mut;
+        const b8 writesThroughBorrow = isMutationTarget && m_symbols.resolveRefMode(inferExprTypeRef(ownerClass, &method, expr, scope)) == ParamPassingMode::Mut;
         if(expr.lhs && expr.lhs->kind == ExprKind::Call && expr.lhs->lhs && expr.lhs->lhs->kind == ExprKind::Identifier && expr.lhs->lhs->text == "GpuDispatchInterface"){
             reportError(errors, expr.span, "'GpuDispatchInterface<IInterface>(dispatchId, fallback).method' must be invoked as a method call");
             return false;
@@ -532,8 +495,10 @@ b8 TypeChecker::checkExprImpl(const b8 isMutationTarget, const b8 isCallTarget, 
                     ok = false;
                 }
             }
-            else if(const ClassDecl* foundCls = (!lhsTypeRef || lhsTypeRef->nestedMemberName.empty()) ? m_symbols.findClass(baseType) : m_symbols.findClassForTypeRef(*lhsTypeRef);
-                foundCls || (baseType == "ConstantBuffer" && lhsTypeRef && !lhsTypeRef->templateArgs.empty() && lhsTypeRef->templateArgs[0].type)){
+            else if(
+                const ClassDecl* foundCls = (!lhsTypeRef || lhsTypeRef->nestedMemberName.empty()) ? m_symbols.findClass(baseType) : m_symbols.findClassForTypeRef(*lhsTypeRef);
+                foundCls || (baseType == "ConstantBuffer" && lhsTypeRef && !lhsTypeRef->templateArgs.empty() && lhsTypeRef->templateArgs[0].type)
+            ){
                 const TypeRef* effectiveLhsTypeRef = lhsTypeRef;
                 const ClassDecl* targetCls = foundCls;
                 if(!targetCls && lhsTypeRef && !lhsTypeRef->templateArgs.empty() && lhsTypeRef->templateArgs[0].type){
@@ -589,8 +554,7 @@ b8 TypeChecker::checkExprImpl(const b8 isMutationTarget, const b8 isCallTarget, 
                 }
                 else if(!isCallTarget && !FindTemplateParam(ownerClass, &method, baseType)){
                     isMethodAccess = FindBuiltinReceiverMethod(baseType, expr.text)
-                        || (FindBuiltinMemberMethod(expr.text) && (IsReflectedLinearContainerType(baseType) || IsReflectedMapContainerType(baseType)
-                            || IsOptionalOrExpectedGenericType(baseType) || IsStringLikeType(baseType)));
+                        || (FindBuiltinMemberMethod(expr.text) && (IsReflectedLinearContainerType(baseType) || IsReflectedMapContainerType(baseType) || IsOptionalOrExpectedGenericType(baseType) || IsStringLikeType(baseType)));
                 }
             }
         }
@@ -603,9 +567,7 @@ b8 TypeChecker::checkExprImpl(const b8 isMutationTarget, const b8 isCallTarget, 
         b8 lhsNeedsMut = isMutationTarget && elemRefMode != ParamPassingMode::Mut;
         b8 rhsNeedsMut = false;
         const TypeRef* containerTypeRef = nullptr;
-        const MStringView lhsBaseType = expr.lhs
-            ? inferExprBaseType(ownerClass, &method, *expr.lhs, scope, &containerTypeRef)
-            : MStringView{};
+        const MStringView lhsBaseType = expr.lhs ? inferExprBaseType(ownerClass, &method, *expr.lhs, scope, &containerTypeRef) : MStringView{};
         expr.isGpuHandleIndex = BuiltinTypeSemantics::IsGpuIndexableHandleKind(BuiltinTypeSemantics::ClassifyGpuHandleType(lhsBaseType));
         const BuiltinGenericTypeInfo* genericInfo = m_symbols.hasTypeSymbol(lhsBaseType) ? nullptr : FindBuiltinGenericType(lhsBaseType);
         const BuiltinReceiverMethodInfo* builtinOpIdx = m_symbols.hasTypeSymbol(lhsBaseType) ? nullptr : FindBuiltinReceiverMethod(lhsBaseType, OperatorSemantics::s_SubscriptSymbol);
@@ -727,8 +689,7 @@ b8 TypeChecker::checkExprImpl(const b8 isMutationTarget, const b8 isCallTarget, 
                 reportError(errors, expr.span, "cannot write through a 'const' GPU handle field");
                 ok = false;
             }
-            else if(expr.isGpuHandleIndex && expr.lhs && expr.lhs->kind == ExprKind::Call
-                && expr.lhs->lhs && expr.lhs->lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs->text == "subspan"){
+            else if(expr.isGpuHandleIndex && expr.lhs && expr.lhs->kind == ExprKind::Call && expr.lhs->lhs && expr.lhs->lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs->text == "subspan"){
                 reportError(errors, expr.span, "bind the GPU subspan to a mutable variable before writing through its index");
                 ok = false;
             }
@@ -795,7 +756,14 @@ b8 TypeChecker::checkExprImpl(const b8 isMutationTarget, const b8 isCallTarget, 
                 else if(expr.op == TokenType::Bang && (lhsType == "b8x2" || lhsType == "b8x3" || lhsType == "b8x4")){
                     expr.isVectorBoolOp = true;
                 }
-                else if(expr.op == TokenType::Minus && !lhsType.empty() && lhsType != "CoopVec" && !BuiltinTypeSemantics::IsNumericScalarType(lhsType) && !SymbolTable::IsSimdRegisterType(lhsType) && ConcreteTypeAnalyzer(m_symbols).isKnownConcreteTypeName(lhsType)){
+                else if(
+                    expr.op == TokenType::Minus
+                    && !lhsType.empty()
+                    && lhsType != "CoopVec"
+                    && !BuiltinTypeSemantics::IsNumericScalarType(lhsType)
+                    && !SymbolTable::IsSimdRegisterType(lhsType)
+                    && ConcreteTypeAnalyzer(m_symbols).isKnownConcreteTypeName(lhsType)
+                ){
                     reportError(errors, expr.span, "unary '-' requires a numeric scalar or SIMD operand");
                     ok = false;
                 }
@@ -803,7 +771,15 @@ b8 TypeChecker::checkExprImpl(const b8 isMutationTarget, const b8 isCallTarget, 
                     reportError(errors, expr.span, "increment and decrement operators require a numeric scalar operand");
                     ok = false;
                 }
-                else if(expr.op == TokenType::Tilde && !lhsType.empty() && !m_symbols.findEnum(lhsType) && !FindBuiltinEnum(lhsType) && !BuiltinTypeSemantics::IsIntegerScalarType(lhsType) && !SymbolTable::IsSimdRegisterVectorType(lhsType) && ConcreteTypeAnalyzer(m_symbols).isKnownConcreteTypeName(lhsType)){
+                else if(
+                    expr.op == TokenType::Tilde
+                    && !lhsType.empty()
+                    && !m_symbols.findEnum(lhsType)
+                    && !FindBuiltinEnum(lhsType)
+                    && !BuiltinTypeSemantics::IsIntegerScalarType(lhsType)
+                    && !SymbolTable::IsSimdRegisterVectorType(lhsType)
+                    && ConcreteTypeAnalyzer(m_symbols).isKnownConcreteTypeName(lhsType)
+                ){
                     reportError(errors, expr.span, "bitwise '~' requires an integer, SIMD, or 'flag' operand");
                     ok = false;
                 }
@@ -955,9 +931,17 @@ b8 TypeChecker::checkExprImpl(const b8 isMutationTarget, const b8 isCallTarget, 
                 expr.resolvedScalarType = inferredType;
         }
     }
-    else if(expr.kind == ExprKind::Call && expr.isBuiltinCall && expr.lhs && expr.lhs->kind == ExprKind::Identifier
-        && !expr.arguments.empty() && expr.arguments[0] && !expr.arguments[0]->resolvedScalarType.empty()
-        && FindBuiltinFunction(expr.lhs->text) && FindBuiltinFunction(expr.lhs->text)->returnRule == BuiltinFunctionReturnRule::PromoteSimd){
+    else if(
+        expr.kind == ExprKind::Call
+        && expr.isBuiltinCall
+        && expr.lhs
+        && expr.lhs->kind == ExprKind::Identifier
+        && !expr.arguments.empty()
+        && expr.arguments[0]
+        && !expr.arguments[0]->resolvedScalarType.empty()
+        && FindBuiltinFunction(expr.lhs->text)
+        && FindBuiltinFunction(expr.lhs->text)->returnRule == BuiltinFunctionReturnRule::PromoteSimd
+    ){
         expr.resolvedScalarType = expr.arguments[0]->resolvedScalarType;
         const SpecialFunctionKind::Enum specialFn = FindSpecialFunctionKind(expr.lhs->text);
         if(specialFn == SpecialFunctionKind::Lerp){

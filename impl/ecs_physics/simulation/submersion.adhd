@@ -420,20 +420,7 @@ b8 TryComputeExactPlaneSubmersionForShape(
                 const u32 i0 = boxTris[ti * 3u + 0u];
                 const u32 i1 = boxTris[ti * 3u + 1u];
                 const u32 i2 = boxTris[ti * 3u + 2u];
-                ClipAndAccumulateSubmergedTriangle(
-                    VectorSingle(corners[i0]),
-                    VectorSingle(corners[i1]),
-                    VectorSingle(corners[i2]),
-                    cornerDepths[i0],
-                    cornerDepths[i1],
-                    cornerDepths[i2],
-                    apex,
-                    true,
-                    0.0f,
-                    accVol,
-                    accCob,
-                    accArea
-                );
+                ClipAndAccumulateSubmergedTriangle(VectorSingle(corners[i0]), VectorSingle(corners[i1]), VectorSingle(corners[i2]), cornerDepths[i0], cornerDepths[i1], cornerDepths[i2], apex, true, 0.0f, accVol, accCob, accArea);
             }
         }
         else{
@@ -518,10 +505,7 @@ b8 TryComputeExactPlaneSubmersionForShape(
                 f32 vol6 = 0.0f;
                 for(usize ti = 0u; ti < mesh.triangles.size(); ++ti){
                     const MeshTriangle tri = mesh.triangles[ti];
-                    vol6 += Dot(
-                        (VectorSingle(tri.v0, 0.0f) * shapeScale - refLocal).xyz,
-                        Cross(VectorSingle(tri.v1, 0.0f) * shapeScale - refLocal, VectorSingle(tri.v2, 0.0f) * shapeScale - refLocal).xyz
-                    );
+                    vol6 += Dot((VectorSingle(tri.v0, 0.0f) * shapeScale - refLocal).xyz, Cross(VectorSingle(tri.v1, 0.0f) * shapeScale - refLocal, VectorSingle(tri.v2, 0.0f) * shapeScale - refLocal).xyz);
                 }
                 if(vol6 < 0.0f){
                     flipWinding = true;
@@ -535,11 +519,7 @@ b8 TryComputeExactPlaneSubmersionForShape(
         VectorSingle accCob(0.0f);
         f32 accArea = 0.0f;
         const f32 sheetThickness = Max(2.0f * mesh.radius(), 0.02f);
-        const b8 usePlanarBvhCull = (
-            !fluid.hasSurfaceCallback()
-            && !fluid.hasDynamicWaveGrid()
-            && (fluid.shape == FluidVolumeShape::HalfSpacePlane || fluid.shape == FluidVolumeShape::GerstnerOcean)
-        );
+        const b8 usePlanarBvhCull = (!fluid.hasSurfaceCallback() && !fluid.hasDynamicWaveGrid() && (fluid.shape == FluidVolumeShape::HalfSpacePlane || fluid.shape == FluidVolumeShape::GerstnerOcean));
         if(usePlanarBvhCull && !mesh.nodes.empty()){
             const f32 ampPad = fluid.resolveWaveMaxAmplitude(trustPreparedCache);
             const f32 maxPlaneDepthPad = fluid.surfaceNormalOffset.w + ampPad + 1.0e-5f;
@@ -1108,9 +1088,12 @@ void AccumulateShapeSubmersion(
                 f32 cx = scMin.x;
                 f32 cy = scMin.y;
                 f32 cz = scMin.z;
-                if((mask & 1u) != 0u) cx = scMax.x;
-                if((mask & 2u) != 0u) cy = scMax.y;
-                if((mask & 4u) != 0u) cz = scMax.z;
+                if((mask & 1u) != 0u)
+                    cx = scMax.x;
+                if((mask & 2u) != 0u)
+                    cy = scMax.y;
+                if((mask & 4u) != 0u)
+                    cz = scMax.z;
                 const VectorSingle wp = TransformPointValues(xfPos, xfRot, VectorSingle(cx, cy, cz, 0.0f));
                 cMin = Min(cMin, wp);
                 cMax = Max(cMax, wp);
@@ -1250,13 +1233,7 @@ void AccumulateShapeSubmersion(
 
     const f32 faceAreaAvg = (span.x * span.z + span.x * span.y + span.y * span.z) * (1.0f / 3.0f);
 
-    if(
-        !fluid.hasSurfaceCallback()
-        && !fluid.hasDynamicWaveGrid()
-        && fluid.waveAmplitude == 0.0f
-        && (fluid.shape == FluidVolumeShape::BoxAabb || fluid.shape == FluidVolumeShape::Obb)
-        && shape.type == ShapeType::Hull
-    ){
+    if(!fluid.hasSurfaceCallback() && !fluid.hasDynamicWaveGrid() && fluid.waveAmplitude == 0.0f && (fluid.shape == FluidVolumeShape::BoxAabb || fluid.shape == FluidVolumeShape::Obb) && shape.type == ShapeType::Hull){
         f32 exactVol = 0.0f;
         VectorSingle exactCob(0.0f);
         f32 exactArea = 0.0f;
@@ -1271,14 +1248,7 @@ void AccumulateShapeSubmersion(
     }
     else if(
         (shape.type == ShapeType::Hull || shape.type == ShapeType::Mesh || shape.type == ShapeType::Heightfield)
-        && (
-            fluid.hasSurfaceCallback()
-            || fluid.hasDynamicWaveGrid()
-            || fluid.shape == FluidVolumeShape::HalfSpacePlane
-            || fluid.shape == FluidVolumeShape::GerstnerOcean
-            || fluid.shape == FluidVolumeShape::BoxAabb
-            || fluid.shape == FluidVolumeShape::Obb
-        )
+        && (fluid.hasSurfaceCallback() || fluid.hasDynamicWaveGrid() || fluid.shape == FluidVolumeShape::HalfSpacePlane || fluid.shape == FluidVolumeShape::GerstnerOcean || fluid.shape == FluidVolumeShape::BoxAabb || fluid.shape == FluidVolumeShape::Obb)
     ){
         f32 exactVol = 0.0f;
         VectorSingle exactCob(0.0f);
@@ -1462,11 +1432,7 @@ FluidSubmersionResult ComputeBodySubmersionEstimateWithNormalAndBasisScratch(
                 const VectorSingle fMax = VectorSingle(fluid.bounds.upperBound) + VectorSingle(0.0f, wp, 0.0f, 0.0f);
                 if(!AabbOverlapsValues(bMin, bMax, fMin, fMax))
                     dry = true;
-                else if(
-                    bMin.x > fMin.x && bMax.x < fMax.x
-                    && bMin.y > fMin.y && bMax.y < fluid.bounds.upperBound.y - wp
-                    && bMin.z > fMin.z && bMax.z < fMax.z
-                )
+                else if(bMin.x > fMin.x && bMax.x < fMax.x && bMin.y > fMin.y && bMax.y < fluid.bounds.upperBound.y - wp && bMin.z > fMin.z && bMax.z < fMax.z)
                     fullSub = true;
             }
             else if(fluid.shape == FluidVolumeShape::Sphere && dynWavePad <= 0.0f){
@@ -1521,26 +1487,7 @@ FluidSubmersionResult ComputeBodySubmersionEstimateWithNormalAndBasisScratch(
             continue;
         }
 
-        AccumulateShapeSubmersion(
-            world,
-            shape,
-            bodyPos,
-            bodyRot,
-            VectorSingle(1.0f, 1.0f, 1.0f, 0.0f),
-            shape.aabb,
-            fluid,
-            surfNorm,
-            waveT1,
-            waveT2,
-            timeSec,
-            trustPreparedCache,
-            0u,
-            scratch,
-            totalVol,
-            subVol,
-            weightedCob,
-            areaEst
-        );
+        AccumulateShapeSubmersion(world, shape, bodyPos, bodyRot, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), shape.aabb, fluid, surfNorm, waveT1, waveT2, timeSec, trustPreparedCache, 0u, scratch, totalVol, subVol, weightedCob, areaEst);
     }
 
     if(subVol <= 1.0e-7f)
@@ -1590,13 +1537,7 @@ FluidSubmersionResult ComputeBodySubmersionEstimateWithNormal(const PhysicsWorld
     return ComputeBodySubmersionEstimateWithNormalAndBasisScratch(world, bodyIdx, fluid, surfNorm, waveT1, waveT2, timeSec, false, scratch);
 }
 
-void GatherDynamicEnvironmentCandidateBodyIds(
-    mut PhysicsWorld world,
-    const Aabb3D queryBox,
-    const u64 queryMask,
-    const u32 queryLayerMask,
-    const u8 reqNodeFlags
-){
+void GatherDynamicEnvironmentCandidateBodyIds(mut PhysicsWorld world, const Aabb3D queryBox, const u64 queryMask, const u32 queryLayerMask, const u8 reqNodeFlags){
     world.ensureCpuBroadphaseSynced();
     mut Vector<u32> candBodyIds = world.m_cpuScratch.envCandidateBodies;
     candBodyIds.clear();
@@ -1646,10 +1587,7 @@ b8 TryBuildFluidQueryAabb(const FluidVolume fluid, const VectorSingle surfNorm, 
     wavePad += fluid.dynamicWaveMaxAmplitudePad();
 
     if(fluid.shape == FluidVolumeShape::BoxAabb){
-        outQueryBox = Aabb3D(
-            VectorSingle(fluid.bounds.lowerBound),
-            VectorSingle(fluid.bounds.upperBound) + VectorSingle(0.0f, wavePad, 0.0f, 0.0f)
-        );
+        outQueryBox = Aabb3D(VectorSingle(fluid.bounds.lowerBound), VectorSingle(fluid.bounds.upperBound) + VectorSingle(0.0f, wavePad, 0.0f, 0.0f));
         return true;
     }
     if(fluid.shape == FluidVolumeShape::Sphere){
@@ -1721,48 +1659,30 @@ b8 TryBuildFluidQueryAabb(const FluidVolume fluid, const VectorSingle surfNorm, 
     if(absNorm.y >= 0.999999f && absNorm.x <= 1.0e-6f && absNorm.z <= 1.0e-6f){
         const f32 planeCoord = d / surfNorm.y;
         if(surfNorm.y > 0.0f){
-            outQueryBox = Aabb3D(
-                VectorSingle(-hugeBound, -hugeBound, -hugeBound, 0.0f),
-                VectorSingle(hugeBound, planeCoord + wavePad, hugeBound, 0.0f)
-            );
+            outQueryBox = Aabb3D(VectorSingle(-hugeBound, -hugeBound, -hugeBound, 0.0f), VectorSingle(hugeBound, planeCoord + wavePad, hugeBound, 0.0f));
         }
         else{
-            outQueryBox = Aabb3D(
-                VectorSingle(-hugeBound, planeCoord - wavePad, -hugeBound, 0.0f),
-                VectorSingle(hugeBound, hugeBound, hugeBound, 0.0f)
-            );
+            outQueryBox = Aabb3D(VectorSingle(-hugeBound, planeCoord - wavePad, -hugeBound, 0.0f), VectorSingle(hugeBound, hugeBound, hugeBound, 0.0f));
         }
         return true;
     }
     if(absNorm.x >= 0.999999f && absNorm.y <= 1.0e-6f && absNorm.z <= 1.0e-6f){
         const f32 planeCoord = d / surfNorm.x;
         if(surfNorm.x > 0.0f){
-            outQueryBox = Aabb3D(
-                VectorSingle(-hugeBound, -hugeBound, -hugeBound, 0.0f),
-                VectorSingle(planeCoord + wavePad, hugeBound, hugeBound, 0.0f)
-            );
+            outQueryBox = Aabb3D(VectorSingle(-hugeBound, -hugeBound, -hugeBound, 0.0f), VectorSingle(planeCoord + wavePad, hugeBound, hugeBound, 0.0f));
         }
         else{
-            outQueryBox = Aabb3D(
-                VectorSingle(planeCoord - wavePad, -hugeBound, -hugeBound, 0.0f),
-                VectorSingle(hugeBound, hugeBound, hugeBound, 0.0f)
-            );
+            outQueryBox = Aabb3D(VectorSingle(planeCoord - wavePad, -hugeBound, -hugeBound, 0.0f), VectorSingle(hugeBound, hugeBound, hugeBound, 0.0f));
         }
         return true;
     }
     if(absNorm.z >= 0.999999f && absNorm.x <= 1.0e-6f && absNorm.y <= 1.0e-6f){
         const f32 planeCoord = d / surfNorm.z;
         if(surfNorm.z > 0.0f){
-            outQueryBox = Aabb3D(
-                VectorSingle(-hugeBound, -hugeBound, -hugeBound, 0.0f),
-                VectorSingle(hugeBound, hugeBound, planeCoord + wavePad, 0.0f)
-            );
+            outQueryBox = Aabb3D(VectorSingle(-hugeBound, -hugeBound, -hugeBound, 0.0f), VectorSingle(hugeBound, hugeBound, planeCoord + wavePad, 0.0f));
         }
         else{
-            outQueryBox = Aabb3D(
-                VectorSingle(-hugeBound, -hugeBound, planeCoord - wavePad, 0.0f),
-                VectorSingle(hugeBound, hugeBound, hugeBound, 0.0f)
-            );
+            outQueryBox = Aabb3D(VectorSingle(-hugeBound, -hugeBound, planeCoord - wavePad, 0.0f), VectorSingle(hugeBound, hugeBound, hugeBound, 0.0f));
         }
         return true;
     }

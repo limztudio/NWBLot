@@ -106,8 +106,7 @@ Expected<TexConvAlphaTransport> DeriveAlphaTransport(const Vector<TextureMipPlan
             }
         }
     }
-    return TryResolveTexConvAlphaTransport(accumulator.found, accumulator.opaque, format == TexturePayloadFormat::UastcLdr4x4,
-        accumulator.constant, accumulator.firstAlpha, s_OpaqueAlphaUnorm8);
+    return TryResolveTexConvAlphaTransport(accumulator.found, accumulator.opaque, format == TexturePayloadFormat::UastcLdr4x4, accumulator.constant, accumulator.firstAlpha, s_OpaqueAlphaUnorm8);
 }
 
 
@@ -122,9 +121,22 @@ b8 AppendEncodedMip(const BasisMipEncoder encoder, const TextureMipLevelLayout m
     const u64 planeByteCount = ComputeTexConvMipPlaneByteCount(mip.sizeBytes, mip.sliceCount);
     for(u32 index = 0u; index < mip.sliceCount; ++index){
         const auto desc = encoder.slice(index);
-        if(!IsValidTexConvEncodedSliceDesc(desc.sourceIndex, desc.mipIndex, desc.width, desc.height, desc.blocksX, desc.blocksY,
-            encoder.sliceBytes(index).size(), mip.sliceCount, mip.width, mip.height, mip.blockCountX, mip.blockCountY, planeByteCount,
-            SelectTexConvSliceEntry(desc.sourceIndex, mip.sliceCount, slices)))
+        if(!IsValidTexConvEncodedSliceDesc(
+            desc.sourceIndex,
+            desc.mipIndex,
+            desc.width,
+            desc.height,
+            desc.blocksX,
+            desc.blocksY,
+            encoder.sliceBytes(index).size(),
+            mip.sliceCount,
+            mip.width,
+            mip.height,
+            mip.blockCountX,
+            mip.blockCountY,
+            planeByteCount,
+            SelectTexConvSliceEntry(desc.sourceIndex, mip.sliceCount, slices)
+        ))
             return false;
         slices[desc.sourceIndex] = index;
     }
@@ -137,14 +149,7 @@ b8 AppendEncodedMip(const BasisMipEncoder encoder, const TextureMipLevelLayout m
     return true;
 }
 
-b8 EncodeMip(
-    const TextureMipPlanes mip,
-    const TexturePayloadDimension dimension,
-    const TexturePayloadFormat format,
-    const b8 alphaOnly,
-    const TextureMipLevelLayout layout,
-    mut Vector<u8> bytes
-){
+b8 EncodeMip(const TextureMipPlanes mip, const TexturePayloadDimension dimension, const TexturePayloadFormat format, const b8 alphaOnly, const TextureMipLevelLayout layout, mut Vector<u8> bytes){
     const b8 hdr = ResolveTexConvMipHdrMode(alphaOnly, IsHdrTexturePayloadFormat(format));
     BasisMipEncoder encoder(s_EncoderWorkerCount, hdr, dimension);
     for(u32 index = 0u; index < mip.planes.size(); ++index){

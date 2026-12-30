@@ -135,13 +135,7 @@ Expected<u32> TryDecodeMeshletRefChannelValue(const Span<u8> bytes, const usize 
     return base + delta.value();
 }
 
-Expected<MeshletPositionStreamRef> TryDecodeMeshletPositionRefWithLayout(
-    const Span<u8> bytes,
-    const MeshletDesc meshlet,
-    const MeshletPositionRefEncodingLayout layout,
-    const u32 localPositionIndex,
-    const b8 skinRequired
-){
+Expected<MeshletPositionStreamRef> TryDecodeMeshletPositionRefWithLayout(const Span<u8> bytes, const MeshletDesc meshlet, const MeshletPositionRefEncodingLayout layout, const u32 localPositionIndex, const b8 skinRequired){
     MeshletPositionStreamRef refValue;
     const Expected<u32> position = TryDecodeMeshletRefChannelValue(bytes, layout.positionByteOffset, layout.positionWidth, meshlet.positionBase, localPositionIndex);
     if(!position.has_value())
@@ -173,12 +167,7 @@ Expected<MeshletPositionStreamRef> TryDecodeMeshletPositionRef(const Span<u8> by
     return TryDecodeMeshletPositionRefWithLayout(bytes, meshlet, layout.value(), localPositionIndex, skinRequired);
 }
 
-Expected<MeshletAttributeStreamRef> TryDecodeMeshletAttributeRefWithLayout(
-    const Span<u8> bytes,
-    const MeshletDesc meshlet,
-    const MeshletAttributeRefEncodingLayout layout,
-    const u32 localAttributeIndex
-){
+Expected<MeshletAttributeStreamRef> TryDecodeMeshletAttributeRefWithLayout(const Span<u8> bytes, const MeshletDesc meshlet, const MeshletAttributeRefEncodingLayout layout, const u32 localAttributeIndex){
     MeshletAttributeStreamRef refValue;
     const Expected<u32> normal = TryDecodeMeshletRefChannelValue(bytes, layout.normalByteOffset, layout.normalWidth, meshlet.normalBase, localAttributeIndex);
     if(!normal.has_value())
@@ -214,14 +203,7 @@ Expected<MeshletAttributeStreamRef> TryDecodeMeshletAttributeRef(const Span<u8> 
 
 static_assert(s_MeshMaxMeshletVertices <= 128u);
 
-b8 DecodeMeshletTriangleIndicesInto(
-    const Span<MeshletDesc> meshlets,
-    const Span<MeshletLocalVertexRef> localVertexRefs,
-    const Span<u8> positionRefDeltas,
-    const Span<u8> primitiveIndices,
-    const usize positionCount,
-    mut Span<u32> outIndices
-){
+b8 DecodeMeshletTriangleIndicesInto(const Span<MeshletDesc> meshlets, const Span<MeshletLocalVertexRef> localVertexRefs, const Span<u8> positionRefDeltas, const Span<u8> primitiveIndices, const usize positionCount, mut Span<u32> outIndices){
     if(outIndices.size() < primitiveIndices.size())
         return false;
     Array<u32, s_MeshMaxMeshletVertices> decodedPositions;

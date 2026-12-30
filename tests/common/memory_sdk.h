@@ -49,7 +49,9 @@ template<typename T>
 class TestArrayData{
 public:
     constexpr TestArrayData()noexcept = default;
-    explicit constexpr TestArrayData(Span<const T> data)noexcept : m_data(data.data()){}
+    explicit constexpr TestArrayData(Span<const T> data)noexcept
+        : m_data(data.data())
+    {}
 
 
 public:
@@ -67,7 +69,9 @@ private:
 template<typename Allocator, typename Tag = void>
 class TestStorage{
 public:
-    TestStorage() : arena(Name("tests/common/test_arena")){}
+    TestStorage()
+        : arena(Name("tests/common/test_arena"))
+    {}
 
 
 public:
@@ -80,7 +84,9 @@ public:
 public:
     template<typename... Args>
         requires (sizeof...(Args) > 0u && !(sizeof...(Args) == 1u && (IsSame_V<RemoveCVRef_T<Args>, TestStorage> || ...)) && IsConstructible_V<Allocator, Args&&...>)
-    explicit TestStorage(Args&&... args) : arena(Forward<Args>(args)...){}
+    explicit TestStorage(Args&&... args)
+        : arena(Forward<Args>(args)...)
+    {}
     template<typename T, typename... Args>
     [[nodiscard]] T makeValue(Args&&... args){ return T(arena, Forward<Args>(args)...); }
 
@@ -111,11 +117,7 @@ using TestArena = TestStorage<Core::Alloc::GlobalArena, Tag>;
 
 class NthFailArena final : public ArenaBase{
 public:
-    explicit NthFailArena(
-        const Name name = Name("tests/common/nth_fail"),
-        const Name backingName = Name("tests/common/nth_fail_backing"),
-        const b8 throwOnFailure = false
-    )
+    explicit NthFailArena(const Name name = Name("tests/common/nth_fail"), const Name backingName = Name("tests/common/nth_fail_backing"), const b8 throwOnFailure = false)
         : ArenaBase(name)
         , m_backing(backingName)
         , m_throwOnFailure(throwOnFailure)

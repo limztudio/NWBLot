@@ -34,13 +34,7 @@ type PhysicsParentComponentCodec = TypedComponentAssetCodec<PhysicsParentCompone
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ReadPhysicsU32Value(
-    const Path file,
-    const MetascriptValue fieldVal,
-    const StringView prefix,
-    const StringView field,
-    mut u32 outVal
-){
+b8 ReadPhysicsU32Value(const Path file, const MetascriptValue fieldVal, const StringView prefix, const StringView field, mut u32 outVal){
     if(fieldVal.isInteger()){
         const i64 integerValue = fieldVal.asInteger();
         if(integerValue < 0 || integerValue > cast<i64>(u32.max)){
@@ -64,13 +58,7 @@ b8 ReadPhysicsU32Value(
     return true;
 }
 
-b8 ReadPhysicsU64Value(
-    const Path file,
-    const MetascriptValue fieldVal,
-    const StringView prefix,
-    const StringView field,
-    mut u64 outVal
-){
+b8 ReadPhysicsU64Value(const Path file, const MetascriptValue fieldVal, const StringView prefix, const StringView field, mut u64 outVal){
     if(fieldVal.isInteger()){
         const i64 integerValue = fieldVal.asInteger();
         if(integerValue < 0){
@@ -94,13 +82,7 @@ b8 ReadPhysicsU64Value(
     return true;
 }
 
-b8 ReadPhysicsU64BitMaskValue(
-    const Path file,
-    const MetascriptValue fieldVal,
-    const StringView prefix,
-    const StringView field,
-    mut u64 outVal
-){
+b8 ReadPhysicsU64BitMaskValue(const Path file, const MetascriptValue fieldVal, const StringView prefix, const StringView field, mut u64 outVal){
     if(fieldVal.isInteger()){
         outVal = bit_cast<u64>(fieldVal.asInteger());
         return true;
@@ -108,13 +90,7 @@ b8 ReadPhysicsU64BitMaskValue(
     return ReadPhysicsU64Value(file, fieldVal, prefix, field, outVal);
 }
 
-b8 ReadPhysicsI32Value(
-    const Path file,
-    const MetascriptValue fieldVal,
-    const StringView prefix,
-    const StringView field,
-    mut i32 outVal
-){
+b8 ReadPhysicsI32Value(const Path file, const MetascriptValue fieldVal, const StringView prefix, const StringView field, mut i32 outVal){
     if(!fieldVal.isInteger()){
         error("{} '{}': field '{}' must be an integer", prefix, PathToString(file), field);
         return false;
@@ -128,13 +104,7 @@ b8 ReadPhysicsI32Value(
     return true;
 }
 
-b8 ReadPhysicsF32Value(
-    const Path file,
-    const MetascriptValue fieldVal,
-    const StringView prefix,
-    const StringView field,
-    mut f32 outVal
-){
+b8 ReadPhysicsF32Value(const Path file, const MetascriptValue fieldVal, const StringView prefix, const StringView field, mut f32 outVal){
     const Expected<f32> parsed = ReadMetadataFiniteF32Value(file, fieldVal, prefix, field);
     if(!parsed.has_value())
         return false;
@@ -142,13 +112,7 @@ b8 ReadPhysicsF32Value(
     return true;
 }
 
-b8 ReadPhysicsBoolValue(
-    const Path file,
-    const MetascriptValue fieldVal,
-    const StringView prefix,
-    const StringView field,
-    mut b8 outVal
-){
+b8 ReadPhysicsBoolValue(const Path file, const MetascriptValue fieldVal, const StringView prefix, const StringView field, mut b8 outVal){
     const Expected<b8> parsed = ParseMetadataBoolField(file, prefix, fieldVal, field, "must be 0 or 1");
     if(!parsed.has_value())
         return false;
@@ -156,12 +120,7 @@ b8 ReadPhysicsBoolValue(
     return true;
 }
 
-Expected<StringView> ReadPhysicsStringValue(
-    const Path file,
-    const MetascriptValue fieldVal,
-    const StringView prefix,
-    const StringView field
-){
+Expected<StringView> ReadPhysicsStringValue(const Path file, const MetascriptValue fieldVal, const StringView prefix, const StringView field){
     if(!fieldVal.isString()){
         error("{} '{}': field '{}' must be a string", prefix, PathToString(file), field);
         return MakeUnexpected(Failure());
@@ -174,13 +133,7 @@ Expected<StringView> ReadPhysicsStringValue(
     return text;
 }
 
-b8 ReadPhysicsNameValue(
-    const Path file,
-    const MetascriptValue fieldVal,
-    const StringView prefix,
-    const StringView field,
-    mut Name outName
-){
+b8 ReadPhysicsNameValue(const Path file, const MetascriptValue fieldVal, const StringView prefix, const StringView field, mut Name outName){
     const Expected<StringView> text = ReadPhysicsStringValue(file, fieldVal, prefix, field);
     if(!text.has_value())
         return false;
@@ -193,13 +146,7 @@ b8 ReadPhysicsNameValue(
     return true;
 }
 
-b8 DecodePhysicsFloat3Value(
-    const Path file,
-    const MetascriptValue listVal,
-    const StringView prefix,
-    const StringView field,
-    mut VectorSingle outValue
-){
+b8 DecodePhysicsFloat3Value(const Path file, const MetascriptValue listVal, const StringView prefix, const StringView field, mut VectorSingle outValue){
     if(!listVal.isList()){
         error("{} '{}': field '{}' must be a 3-element numeric list", prefix, PathToString(file), field);
         return false;
@@ -222,13 +169,7 @@ b8 DecodePhysicsFloat3Value(
     return true;
 }
 
-Expected<f32x4> ReadPhysicsFloat3AsF32x4(
-    const Path file,
-    const MetascriptValue listVal,
-    const StringView prefix,
-    const StringView field,
-    const f32 wValue
-){
+Expected<f32x4> ReadPhysicsFloat3AsF32x4(const Path file, const MetascriptValue listVal, const StringView prefix, const StringView field, const f32 wValue){
     VectorSingle v(0.0f);
     if(!DecodePhysicsFloat3Value(file, listVal, prefix, field, v))
         return MakeUnexpected(Failure());
@@ -270,13 +211,7 @@ b8 TryReadPhysicsRotationField(
     return true;
 }
 
-b8 ReadPhysicsFloat3ArrayValue(
-    const Path file,
-    const MetascriptValue listVal,
-    const StringView prefix,
-    const StringView field,
-    mut Vector<f32x4> outPoints
-){
+b8 ReadPhysicsFloat3ArrayValue(const Path file, const MetascriptValue listVal, const StringView prefix, const StringView field, mut Vector<f32x4> outPoints){
     if(!listVal.isList()){
         error("{} '{}': field '{}' must be a list of 3-element float lists", prefix, PathToString(file), field);
         return false;
@@ -293,13 +228,7 @@ b8 ReadPhysicsFloat3ArrayValue(
     return true;
 }
 
-b8 ReadPhysicsU32ArrayValue(
-    const Path file,
-    const MetascriptValue listVal,
-    const StringView prefix,
-    const StringView field,
-    mut Vector<u32> outIndices
-){
+b8 ReadPhysicsU32ArrayValue(const Path file, const MetascriptValue listVal, const StringView prefix, const StringView field, mut Vector<u32> outIndices){
     if(!listVal.isList()){
         error("{} '{}': field '{}' must be a list of u32 integers", prefix, PathToString(file), field);
         return false;
@@ -316,13 +245,7 @@ b8 ReadPhysicsU32ArrayValue(
     return true;
 }
 
-b8 ReadPhysicsU16ArrayValue(
-    const Path file,
-    const MetascriptValue listVal,
-    const StringView prefix,
-    const StringView field,
-    mut Vector<u16> outIndices
-){
+b8 ReadPhysicsU16ArrayValue(const Path file, const MetascriptValue listVal, const StringView prefix, const StringView field, mut Vector<u16> outIndices){
     if(!listVal.isList()){
         error("{} '{}': field '{}' must be a list of integers", prefix, PathToString(file), field);
         return false;
@@ -343,13 +266,7 @@ b8 ReadPhysicsU16ArrayValue(
     return true;
 }
 
-b8 ReadPhysicsF32OrNaNValue(
-    const Path file,
-    const MetascriptValue fieldVal,
-    const StringView prefix,
-    const StringView field,
-    mut f32 outVal
-){
+b8 ReadPhysicsF32OrNaNValue(const Path file, const MetascriptValue fieldVal, const StringView prefix, const StringView field, mut f32 outVal){
     if(fieldVal.isString()){
         const StringView text = fieldVal.asString();
         if(text == "nan"){
@@ -369,15 +286,7 @@ b8 ReadPhysicsF32OrNaNValue(
     return ReadPhysicsF32Value(file, fieldVal, prefix, field, outVal);
 }
 
-b8 ParseHeightfieldCellHolesValue(
-    const Path file,
-    const MetascriptValue fieldVal,
-    const StringView prefix,
-    const StringView field,
-    const u32 cols,
-    const u32 rows,
-    mut Vector<u8> outCellHoles
-){
+b8 ParseHeightfieldCellHolesValue(const Path file, const MetascriptValue fieldVal, const StringView prefix, const StringView field, const u32 cols, const u32 rows, mut Vector<u8> outCellHoles){
     if(!fieldVal.isList()){
         error("{} '{}': field '{}' must be a list", prefix, PathToString(file), field);
         return false;
@@ -417,75 +326,79 @@ b8 ParseHeightfieldCellHolesValue(
     return true;
 }
 
-Expected<MaterialCombineMode> ParseMaterialCombineModeValue(
-    const Path file,
-    const MetascriptValue fieldVal,
-    const StringView prefix,
-    const StringView field
-){
+Expected<MaterialCombineMode> ParseMaterialCombineModeValue(const Path file, const MetascriptValue fieldVal, const StringView prefix, const StringView field){
     const Expected<StringView> textRes = ReadPhysicsStringValue(file, fieldVal, prefix, field);
     if(!textRes.has_value())
         return MakeUnexpected(Failure());
     const StringView text = textRes.value();
-    if(text == "average") return MaterialCombineMode::Average;
-    if(text == "min") return MaterialCombineMode::Min;
-    if(text == "multiply") return MaterialCombineMode::Multiply;
-    if(text == "max") return MaterialCombineMode::Max;
-    if(text == "geometric_mean") return MaterialCombineMode::GeometricMean;
+    if(text == "average")
+        return MaterialCombineMode::Average;
+    if(text == "min")
+        return MaterialCombineMode::Min;
+    if(text == "multiply")
+        return MaterialCombineMode::Multiply;
+    if(text == "max")
+        return MaterialCombineMode::Max;
+    if(text == "geometric_mean")
+        return MaterialCombineMode::GeometricMean;
     error("{} '{}': field '{}' must be 'average', 'min', 'multiply', 'max', or 'geometric_mean'", prefix, PathToString(file), field);
     return MakeUnexpected(Failure());
 }
 
-b8 ParseSurfaceMaterialMap(
-    const Path file,
-    const MetascriptValue mapVal,
-    const StringView prefix,
-    mut SurfaceMaterial outMaterial
-){
+b8 ParseSurfaceMaterialMap(const Path file, const MetascriptValue mapVal, const StringView prefix, mut SurfaceMaterial outMaterial){
     SurfaceMaterial mat;
-    if(!mapVal.forEachMapEntry(lambda[const file, const prefix, mut mat](const StringView key, const MetascriptValue fieldVal) -> b8{
-        if(key == "friction") return ReadPhysicsF32Value(file, fieldVal, prefix, key, mat.friction);
-        if(key == "static_friction") return ReadPhysicsF32Value(file, fieldVal, prefix, key, mat.staticFriction);
-        if(key == "restitution") return ReadPhysicsF32Value(file, fieldVal, prefix, key, mat.restitution);
-        if(key == "rolling_resistance") return ReadPhysicsF32Value(file, fieldVal, prefix, key, mat.rollingResistance);
-        if(key == "tangent_speed") return ReadPhysicsF32Value(file, fieldVal, prefix, key, mat.tangentSpeed);
-        if(key == "surface_velocity"){
-            VectorSingle v(0.0f);
-            if(!DecodePhysicsFloat3Value(file, fieldVal, prefix, key, v))
-                return false;
-            mat.setSurfaceVelocity(v);
-            return true;
+    if(!mapVal.forEachMapEntry(
+        lambda[const file, const prefix, mut mat](const StringView key, const MetascriptValue fieldVal) -> b8{
+            if(key == "friction")
+                return ReadPhysicsF32Value(file, fieldVal, prefix, key, mat.friction);
+            if(key == "static_friction")
+                return ReadPhysicsF32Value(file, fieldVal, prefix, key, mat.staticFriction);
+            if(key == "restitution")
+                return ReadPhysicsF32Value(file, fieldVal, prefix, key, mat.restitution);
+            if(key == "rolling_resistance")
+                return ReadPhysicsF32Value(file, fieldVal, prefix, key, mat.rollingResistance);
+            if(key == "tangent_speed")
+                return ReadPhysicsF32Value(file, fieldVal, prefix, key, mat.tangentSpeed);
+            if(key == "surface_velocity"){
+                VectorSingle v(0.0f);
+                if(!DecodePhysicsFloat3Value(file, fieldVal, prefix, key, v))
+                    return false;
+                mat.setSurfaceVelocity(v);
+                return true;
+            }
+            if(key == "anisotropic_friction"){
+                const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, prefix, key, 0.0f);
+                if(!v.has_value())
+                    return false;
+                mat.anisotropicFriction = v.value();
+                mat.hasAnisotropicFriction = true;
+                return true;
+            }
+            if(key == "friction_direction"){
+                const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, prefix, key, 0.0f);
+                if(!v.has_value())
+                    return false;
+                mat.frictionDirection = v.value();
+                return true;
+            }
+            if(key == "friction_combine_mode"){
+                const Expected<MaterialCombineMode> mode = ParseMaterialCombineModeValue(file, fieldVal, prefix, key);
+                if(!mode.has_value())
+                    return false;
+                mat.frictionCombineMode = mode.value();
+                return true;
+            }
+            if(key == "restitution_combine_mode"){
+                const Expected<MaterialCombineMode> mode = ParseMaterialCombineModeValue(file, fieldVal, prefix, key);
+                if(!mode.has_value())
+                    return false;
+                mat.restitutionCombineMode = mode.value();
+                return true;
+            }
+            error("{} '{}': unsupported asset field '{}'", prefix, PathToString(file), key);
+            return false;
         }
-        if(key == "anisotropic_friction"){
-            const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, prefix, key, 0.0f);
-            if(!v.has_value()) return false;
-            mat.anisotropicFriction = v.value();
-            mat.hasAnisotropicFriction = true;
-            return true;
-        }
-        if(key == "friction_direction"){
-            const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, prefix, key, 0.0f);
-            if(!v.has_value()) return false;
-            mat.frictionDirection = v.value();
-            return true;
-        }
-        if(key == "friction_combine_mode"){
-            const Expected<MaterialCombineMode> mode = ParseMaterialCombineModeValue(file, fieldVal, prefix, key);
-            if(!mode.has_value())
-                return false;
-            mat.frictionCombineMode = mode.value();
-            return true;
-        }
-        if(key == "restitution_combine_mode"){
-            const Expected<MaterialCombineMode> mode = ParseMaterialCombineModeValue(file, fieldVal, prefix, key);
-            if(!mode.has_value())
-                return false;
-            mat.restitutionCombineMode = mode.value();
-            return true;
-        }
-        error("{} '{}': unsupported asset field '{}'", prefix, PathToString(file), key);
-        return false;
-    }))
+    ))
         return false;
     if(!mat.isValid()){
         error("{} '{}': invalid surface material parameters", prefix, PathToString(file));
@@ -495,13 +408,7 @@ b8 ParseSurfaceMaterialMap(
     return true;
 }
 
-b8 ParsePhysicsSurfaceMaterialList(
-    const Path file,
-    const MetascriptValue listVal,
-    const StringView prefix,
-    const StringView fieldName,
-    mut Vector<SurfaceMaterial> outMaterials
-){
+b8 ParsePhysicsSurfaceMaterialList(const Path file, const MetascriptValue listVal, const StringView prefix, const StringView fieldName, mut Vector<SurfaceMaterial> outMaterials){
     if(!listVal.isList()){
         error("{} '{}': field '{}' must be a list of material maps", prefix, PathToString(file), fieldName);
         return false;
@@ -520,13 +427,7 @@ b8 ParsePhysicsSurfaceMaterialList(
     return true;
 }
 
-b8 ReadPhysicsAssetRefValue<T>(
-    const Path file,
-    const MetascriptValue fieldVal,
-    const StringView prefix,
-    const StringView key,
-    mut AssetRef<T> outRef
-){
+b8 ReadPhysicsAssetRefValue<T>(const Path file, const MetascriptValue fieldVal, const StringView prefix, const StringView key, mut AssetRef<T> outRef){
     const Expected<StringView> refText = ReadPhysicsStringValue(file, fieldVal, prefix, key);
     if(!refText.has_value())
         return false;
@@ -537,13 +438,7 @@ b8 ReadPhysicsAssetRefValue<T>(
     return true;
 }
 
-b8 ReadPhysicsBroadPhaseLayerValue(
-    const Path file,
-    const MetascriptValue fieldVal,
-    const StringView prefix,
-    const StringView field,
-    mut u8 outLayer
-){
+b8 ReadPhysicsBroadPhaseLayerValue(const Path file, const MetascriptValue fieldVal, const StringView prefix, const StringView field, mut u8 outLayer){
     u32 val = 0u;
     if(!ReadPhysicsU32Value(file, fieldVal, prefix, field, val))
         return false;
@@ -555,13 +450,7 @@ b8 ReadPhysicsBroadPhaseLayerValue(
     return true;
 }
 
-b8 ReadPhysicsAssetRefListValue<T>(
-    const Path file,
-    const MetascriptValue listVal,
-    const StringView prefix,
-    const StringView field,
-    mut Vector<AssetRef<T>> outRefs
-){
+b8 ReadPhysicsAssetRefListValue<T>(const Path file, const MetascriptValue listVal, const StringView prefix, const StringView field, mut Vector<AssetRef<T>> outRefs){
     if(!listVal.isList()){
         error("{} '{}': field '{}' must be a list of asset paths", prefix, PathToString(file), field);
         return false;
@@ -587,30 +476,38 @@ b8 ReadPhysicsAssetRefListValue<T>(
     return true;
 }
 
-b8 ParsePhysicsShapeTypeName(
-    const Path file,
-    const MetascriptValue fieldVal,
-    const StringView prefix,
-    const StringView field,
-    mut ShapeType outType
-){
+b8 ParsePhysicsShapeTypeName(const Path file, const MetascriptValue fieldVal, const StringView prefix, const StringView field, mut ShapeType outType){
     const Expected<StringView> text = ReadPhysicsStringValue(file, fieldVal, prefix, field);
     if(!text.has_value())
         return false;
-    if(text.value() == "sphere") outType = ShapeType::Sphere;
-    else if(text.value() == "capsule") outType = ShapeType::Capsule;
-    else if(text.value() == "hull") outType = ShapeType::Hull;
-    else if(text.value() == "mesh") outType = ShapeType::Mesh;
-    else if(text.value() == "cylinder") outType = ShapeType::Cylinder;
-    else if(text.value() == "cone") outType = ShapeType::Cone;
-    else if(text.value() == "tapered_capsule") outType = ShapeType::TaperedCapsule;
-    else if(text.value() == "heightfield") outType = ShapeType::Heightfield;
-    else if(text.value() == "plane") outType = ShapeType::Plane;
-    else if(text.value() == "segment") outType = ShapeType::Segment;
-    else if(text.value() == "compound") outType = ShapeType::Compound;
-    else if(text.value() == "scaled") outType = ShapeType::Scaled;
-    else if(text.value() == "chain") outType = ShapeType::Chain;
-    else if(text.value() == "sdf") outType = ShapeType::Sdf;
+    if(text.value() == "sphere")
+        outType = ShapeType::Sphere;
+    else if(text.value() == "capsule")
+        outType = ShapeType::Capsule;
+    else if(text.value() == "hull")
+        outType = ShapeType::Hull;
+    else if(text.value() == "mesh")
+        outType = ShapeType::Mesh;
+    else if(text.value() == "cylinder")
+        outType = ShapeType::Cylinder;
+    else if(text.value() == "cone")
+        outType = ShapeType::Cone;
+    else if(text.value() == "tapered_capsule")
+        outType = ShapeType::TaperedCapsule;
+    else if(text.value() == "heightfield")
+        outType = ShapeType::Heightfield;
+    else if(text.value() == "plane")
+        outType = ShapeType::Plane;
+    else if(text.value() == "segment")
+        outType = ShapeType::Segment;
+    else if(text.value() == "compound")
+        outType = ShapeType::Compound;
+    else if(text.value() == "scaled")
+        outType = ShapeType::Scaled;
+    else if(text.value() == "chain")
+        outType = ShapeType::Chain;
+    else if(text.value() == "sdf")
+        outType = ShapeType::Sdf;
     else{
         error("{} '{}': unsupported '{}' value '{}'", prefix, PathToString(file), field, text.value());
         return false;
@@ -618,19 +515,16 @@ b8 ParsePhysicsShapeTypeName(
     return true;
 }
 
-b8 ParsePhysicsBodyTypeValue(
-    const Path file,
-    const MetascriptValue fieldVal,
-    const StringView prefix,
-    const StringView key,
-    mut BodyType outType
-){
+b8 ParsePhysicsBodyTypeValue(const Path file, const MetascriptValue fieldVal, const StringView prefix, const StringView key, mut BodyType outType){
     const Expected<StringView> text = ReadPhysicsStringValue(file, fieldVal, prefix, key);
     if(!text.has_value())
         return false;
-    if(text.value() == "static") outType = BodyType::Static;
-    else if(text.value() == "kinematic") outType = BodyType::Kinematic;
-    else if(text.value() == "dynamic") outType = BodyType::Dynamic;
+    if(text.value() == "static")
+        outType = BodyType::Static;
+    else if(text.value() == "kinematic")
+        outType = BodyType::Kinematic;
+    else if(text.value() == "dynamic")
+        outType = BodyType::Dynamic;
     else{
         error("{} '{}': field '{}' must be 'static', 'kinematic', or 'dynamic'", prefix, PathToString(file), key);
         return false;
@@ -652,63 +546,87 @@ b8 ReadPhysicsU8Value(const Path file, const MetascriptValue value, const String
 
 Expected<RigidBodyComponentCookEntry> ParseRigidBodyComponentCookMetadata(const Name virtualPath, const Path file, const MetascriptValue value){
     RigidBodyComponentCookEntry entry;
-    if(!ValidateOptionalSceneMetadataMap(file, value, s_RigidBodyComponentDiagnosticPrefix)
-        || !AssignCookEntryVirtualPath(virtualPath, file, s_RigidBodyComponentDiagnosticPrefix, entry))
+    if(!ValidateOptionalSceneMetadataMap(file, value, s_RigidBodyComponentDiagnosticPrefix) || !AssignCookEntryVirtualPath(virtualPath, file, s_RigidBodyComponentDiagnosticPrefix, entry))
         return MakeUnexpected(Failure());
 
     b8 explicitCustomMaxAngVel = false;
     if(value.isMap()){
-        if(!value.forEachMapEntry(lambda[const file, mut entry, mut explicitCustomMaxAngVel](const StringView key, const MetascriptValue fieldVal) -> b8{
-            if(key == "type") return ParsePhysicsBodyTypeValue(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.type);
-            if(key == "linear_velocity" || key == "angular_velocity" || key == "custom_center_of_mass" || key == "custom_inertia_diag" || key == "custom_inertia_off_diag"){
-                const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, 0.0f);
-                if(!v.has_value())
-                    return false;
-                if(key == "linear_velocity") entry.component.linearVelocity = v.value();
-                else if(key == "angular_velocity") entry.component.angularVelocity = v.value();
-                else if(key == "custom_center_of_mass") entry.component.customCenterOfMass = v.value();
-                else if(key == "custom_inertia_diag") entry.component.customInertiaDiag = v.value();
-                else entry.component.customInertiaOffDiag = v.value();
-                return true;
+        if(!value.forEachMapEntry(
+            lambda[const file, mut entry, mut explicitCustomMaxAngVel](const StringView key, const MetascriptValue fieldVal) -> b8{
+                if(key == "type")
+                    return ParsePhysicsBodyTypeValue(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.type);
+                if(key == "linear_velocity" || key == "angular_velocity" || key == "custom_center_of_mass" || key == "custom_inertia_diag" || key == "custom_inertia_off_diag"){
+                    const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, 0.0f);
+                    if(!v.has_value())
+                        return false;
+                    if(key == "linear_velocity")
+                        entry.component.linearVelocity = v.value();
+                    else if(key == "angular_velocity")
+                        entry.component.angularVelocity = v.value();
+                    else if(key == "custom_center_of_mass")
+                        entry.component.customCenterOfMass = v.value();
+                    else if(key == "custom_inertia_diag")
+                        entry.component.customInertiaDiag = v.value();
+                    else
+                        entry.component.customInertiaOffDiag = v.value();
+                    return true;
+                }
+                if(key == "linear_damping")
+                    return ReadPhysicsF32Value(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.linearDamping);
+                if(key == "angular_damping")
+                    return ReadPhysicsF32Value(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.angularDamping);
+                if(key == "gravity_scale")
+                    return ReadPhysicsF32Value(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.gravityScale);
+                if(key == "sleep_threshold")
+                    return ReadPhysicsF32Value(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.sleepThreshold);
+                if(key == "max_angular_velocity"){
+                    if(!ReadPhysicsF32Value(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.maxAngularVelocity))
+                        return false;
+                    if(!explicitCustomMaxAngVel)
+                        entry.component.hasCustomMaxAngularVelocity = (entry.component.maxAngularVelocity > 0.0f);
+                    return true;
+                }
+                if(key == "has_custom_max_angular_velocity"){
+                    explicitCustomMaxAngVel = true;
+                    return ReadPhysicsBoolValue(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.hasCustomMaxAngularVelocity);
+                }
+                if(key == "motion_locks"){
+                    u32 rawLocks = 0u;
+                    if(!ReadPhysicsU32Value(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, rawLocks))
+                        return false;
+                    entry.component.motionLocks = cast<MotionLockFlags>(rawLocks);
+                    return true;
+                }
+                if(key == "user_data")
+                    return ReadPhysicsU64BitMaskValue(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.userData);
+                if(key == "entity_tag")
+                    return ReadPhysicsNameValue(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.entityTag);
+                if(key == "use_custom_mass")
+                    return ReadPhysicsBoolValue(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.useCustomMass);
+                if(key == "custom_mass")
+                    return ReadPhysicsF32Value(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.customMass);
+                if(key == "enable_sleep")
+                    return ReadPhysicsBoolValue(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.enableSleep);
+                if(key == "is_awake")
+                    return ReadPhysicsBoolValue(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.isAwake);
+                if(key == "is_bullet")
+                    return ReadPhysicsBoolValue(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.isBullet);
+                if(key == "is_enabled")
+                    return ReadPhysicsBoolValue(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.isEnabled);
+                if(key == "allow_fast_rotation")
+                    return ReadPhysicsBoolValue(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.allowFastRotation);
+                if(key == "enable_gyroscopic_torque")
+                    return ReadPhysicsBoolValue(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.enableGyroscopicTorque);
+                if(key == "drive_kinematic_from_transform")
+                    return ReadPhysicsBoolValue(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.driveKinematicFromTransform);
+                if(key == "min_velocity_iterations")
+                    return ReadPhysicsU8Value(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.minVelocityIterations);
+                if(key == "min_position_iterations")
+                    return ReadPhysicsU8Value(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.minPositionIterations);
+                error("{} '{}': unsupported asset field '{}'", s_RigidBodyComponentDiagnosticPrefix, PathToString(file), key);
+                return false;
             }
-            if(key == "linear_damping") return ReadPhysicsF32Value(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.linearDamping);
-            if(key == "angular_damping") return ReadPhysicsF32Value(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.angularDamping);
-            if(key == "gravity_scale") return ReadPhysicsF32Value(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.gravityScale);
-            if(key == "sleep_threshold") return ReadPhysicsF32Value(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.sleepThreshold);
-            if(key == "max_angular_velocity"){
-                if(!ReadPhysicsF32Value(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.maxAngularVelocity))
-                    return false;
-                if(!explicitCustomMaxAngVel)
-                    entry.component.hasCustomMaxAngularVelocity = (entry.component.maxAngularVelocity > 0.0f);
-                return true;
-            }
-            if(key == "has_custom_max_angular_velocity"){
-                explicitCustomMaxAngVel = true;
-                return ReadPhysicsBoolValue(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.hasCustomMaxAngularVelocity);
-            }
-            if(key == "motion_locks"){
-                u32 rawLocks = 0u;
-                if(!ReadPhysicsU32Value(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, rawLocks))
-                    return false;
-                entry.component.motionLocks = cast<MotionLockFlags>(rawLocks);
-                return true;
-            }
-            if(key == "user_data") return ReadPhysicsU64BitMaskValue(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.userData);
-            if(key == "entity_tag") return ReadPhysicsNameValue(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.entityTag);
-            if(key == "use_custom_mass") return ReadPhysicsBoolValue(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.useCustomMass);
-            if(key == "custom_mass") return ReadPhysicsF32Value(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.customMass);
-            if(key == "enable_sleep") return ReadPhysicsBoolValue(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.enableSleep);
-            if(key == "is_awake") return ReadPhysicsBoolValue(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.isAwake);
-            if(key == "is_bullet") return ReadPhysicsBoolValue(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.isBullet);
-            if(key == "is_enabled") return ReadPhysicsBoolValue(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.isEnabled);
-            if(key == "allow_fast_rotation") return ReadPhysicsBoolValue(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.allowFastRotation);
-            if(key == "enable_gyroscopic_torque") return ReadPhysicsBoolValue(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.enableGyroscopicTorque);
-            if(key == "drive_kinematic_from_transform") return ReadPhysicsBoolValue(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.driveKinematicFromTransform);
-            if(key == "min_velocity_iterations") return ReadPhysicsU8Value(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.minVelocityIterations);
-            if(key == "min_position_iterations") return ReadPhysicsU8Value(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.minPositionIterations);
-            error("{} '{}': unsupported asset field '{}'", s_RigidBodyComponentDiagnosticPrefix, PathToString(file), key);
-            return false;
-        }))
+        ))
             return MakeUnexpected(Failure());
     }
 
@@ -717,14 +635,7 @@ Expected<RigidBodyComponentCookEntry> ParseRigidBodyComponentCookMetadata(const 
     return entry;
 }
 
-b8 ReadPhysicsF32ArrayValue(
-    const Path file,
-    const MetascriptValue listVal,
-    const StringView prefix,
-    const StringView field,
-    const b8 allowNaN,
-    mut Vector<f32> outValues
-){
+b8 ReadPhysicsF32ArrayValue(const Path file, const MetascriptValue listVal, const StringView prefix, const StringView field, const b8 allowNaN, mut Vector<f32> outValues){
     if(!listVal.isList()){
         error("{} '{}': field '{}' must be a list of numbers", prefix, PathToString(file), field);
         return false;
@@ -746,12 +657,7 @@ b8 ReadPhysicsF32ArrayValue(
     return true;
 }
 
-Expected<f32x4> DecodePhysicsFloat4Value(
-    const Path file,
-    const MetascriptValue listVal,
-    const StringView prefix,
-    const StringView field
-){
+Expected<f32x4> DecodePhysicsFloat4Value(const Path file, const MetascriptValue listVal, const StringView prefix, const StringView field){
     if(!listVal.isList() || listVal.listView().size() != 4u){
         error("{} '{}': field '{}' must be a 4-element numeric list", prefix, PathToString(file), field);
         return MakeUnexpected(Failure());
@@ -761,10 +667,7 @@ Expected<f32x4> DecodePhysicsFloat4Value(
     f32 y = 0.0f;
     f32 z = 0.0f;
     f32 w = 0.0f;
-    if(!ReadPhysicsF32Value(file, items[0u], prefix, field, x)
-        || !ReadPhysicsF32Value(file, items[1u], prefix, field, y)
-        || !ReadPhysicsF32Value(file, items[2u], prefix, field, z)
-        || !ReadPhysicsF32Value(file, items[3u], prefix, field, w))
+    if(!ReadPhysicsF32Value(file, items[0u], prefix, field, x) || !ReadPhysicsF32Value(file, items[1u], prefix, field, y) || !ReadPhysicsF32Value(file, items[2u], prefix, field, z) || !ReadPhysicsF32Value(file, items[3u], prefix, field, w))
         return MakeUnexpected(Failure());
     return f32x4(x, y, z, w);
 }
@@ -777,152 +680,173 @@ b8 ParseCompoundSubShapeEntryMapWithDepth(const Path file, const MetascriptValue
     outSub = CompoundSubShapeEntry();
     u32 rotFieldCount = 0u;
     b8 explicitOverrideMat = false;
-    if(!mapVal.forEachMapEntry(lambda[const file, const depth, mut outSub, mut rotFieldCount, mut explicitOverrideMat](const StringView key, const MetascriptValue fieldVal) -> b8{
-        if(key == "shape_type")
-            return ParsePhysicsShapeTypeName(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.shapeType);
-        if(key == "scaled_child_type"){
-            if(!ParsePhysicsShapeTypeName(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.scaledChildType))
-                return false;
-            if(outSub.scaledChildType == ShapeType::Scaled){
-                error("{} '{}': compound sub-shape 'scaled_child_type' cannot be scaled", s_ColliderComponentDiagnosticPrefix, PathToString(file));
-                return false;
-            }
-            return true;
-        }
-        if(key == "scaled_factor"){
-            const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, 0.0f);
-            if(!v.has_value()) return false;
-            outSub.scaledFactor = v.value();
-            return true;
-        }
-        if(key == "local_position"){
-            const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, 0.0f);
-            if(!v.has_value()) return false;
-            outSub.localPosition = v.value();
-            return true;
-        }
-        VectorSingle q(0.0f, 0.0f, 0.0f, 1.0f);
-        b8 rotOk = false;
-        if(TryReadPhysicsRotationField(file, key, fieldVal, s_ColliderComponentDiagnosticPrefix, "local_rotation", "local_rotation_euler", "local_rotation_euler_degrees", rotFieldCount, q, rotOk)){
-            if(rotOk)
-                outSub.localRotation = f32x4(q);
-            return rotOk;
-        }
-        if(key == "center"){
-            const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, 0.0f);
-            if(!v.has_value()) return false;
-            outSub.center = v.value();
-            return true;
-        }
-        if(key == "center2"){
-            const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, 0.0f);
-            if(!v.has_value()) return false;
-            outSub.center2 = v.value();
-            return true;
-        }
-        if(key == "half_extents"){
-            const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, 0.0f);
-            if(!v.has_value()) return false;
-            outSub.halfExtents = v.value();
-            return true;
-        }
-        if(key == "plane_normal_offset"){
-            const Expected<f32x4> v = DecodePhysicsFloat4Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key);
-            if(!v.has_value())
-                return false;
-            outSub.planeNormalOffset = v.value();
-            return true;
-        }
-        if(key == "radius") return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.radius);
-        if(key == "top_radius") return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.topRadius);
-        if(key == "cylinder_half_height") return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.cylinderHalfHeight);
-        if(key == "skin_radius") return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.skinRadius);
-        if(key == "is_box") return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.isBox);
-        if(key == "density") return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.density);
-        if(key == "override_material"){
-            explicitOverrideMat = true;
-            return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.overrideMaterial);
-        }
-        if(key == "material"){
-            if(!fieldVal.isMap()){
-                error("{} '{}': field 'material' must be a map", s_ColliderComponentDiagnosticPrefix, PathToString(file));
-                return false;
-            }
-            if(!ParseSurfaceMaterialMap(file, fieldVal, s_ColliderComponentDiagnosticPrefix, outSub.material))
-                return false;
-            if(!explicitOverrideMat)
-                outSub.overrideMaterial = true;
-            return true;
-        }
-        if(key == "material_asset") return ReadPhysicsAssetRefValue<PhysicsMaterialAsset>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.materialAsset);
-        if(key == "hull_points") return ReadPhysicsFloat3ArrayValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.hullPoints);
-        if(key == "convex_hull_asset") return ReadPhysicsAssetRefValue<ConvexHullAsset>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.convexHullAsset);
-        if(key == "mesh_vertices") return ReadPhysicsFloat3ArrayValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.meshVertices);
-        if(key == "mesh_indices") return ReadPhysicsU32ArrayValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.meshIndices);
-        if(key == "mesh_asset") return ReadPhysicsAssetRefValue<Mesh>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.meshAsset);
-        if(key == "collision_mesh_asset") return ReadPhysicsAssetRefValue<CollisionMeshAsset>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.collisionMeshAsset);
-        if(key == "chain_asset") return ReadPhysicsAssetRefValue<ChainShapeAsset>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.chainAsset);
-        if(key == "sdf_asset") return ReadPhysicsAssetRefValue<SdfAsset>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.sdfAsset);
-        if(key == "heightfield_asset") return ReadPhysicsAssetRefValue<HeightfieldAsset>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.heightfieldAsset);
-        if(key == "heightfield_heights") return ReadPhysicsF32ArrayValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, true, outSub.heightfieldHeights);
-        if(key == "heightfield_rows") return ReadPhysicsU32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.heightfieldRows);
-        if(key == "heightfield_cols") return ReadPhysicsU32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.heightfieldCols);
-        if(key == "heightfield_scale"){
-            const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, 0.0f);
-            if(!v.has_value()) return false;
-            outSub.heightfieldScale = v.value();
-            return true;
-        }
-        if(key == "heightfield_thickness") return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.heightfieldThickness);
-        if(key == "heightfield_flip_diagonal") return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.heightfieldFlipDiagonal);
-        if(key == "heightfield_cell_holes") return true;
-        if(key == "compound_shape_asset") return ReadPhysicsAssetRefValue<CompoundShapeAsset>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.compoundShapeAsset);
-        if(key == "compound_hull_asset") return ReadPhysicsAssetRefValue<CompoundHullAsset>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.compoundHullAsset);
-        if(key == "compound_sub_shapes"){
-            if(!fieldVal.isList()){
-                error("{} '{}': field 'compound_sub_shapes' must be a list of sub-shape maps", s_ColliderComponentDiagnosticPrefix, PathToString(file));
-                return false;
-            }
-            const Span<MetascriptValue> items = fieldVal.listView();
-            outSub.compoundSubShapes.clear();
-            outSub.compoundSubShapes.resize(items.size());
-            for(usize i = 0u; i < items.size(); ++i){
-                if(!items[i].isMap()){
-                    error("{} '{}': 'compound_sub_shapes[{}]' must be a map", s_ColliderComponentDiagnosticPrefix, PathToString(file), i);
+    if(!mapVal.forEachMapEntry(
+        lambda[const file, const depth, mut outSub, mut rotFieldCount, mut explicitOverrideMat](const StringView key, const MetascriptValue fieldVal) -> b8{
+            if(key == "shape_type")
+                return ParsePhysicsShapeTypeName(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.shapeType);
+            if(key == "scaled_child_type"){
+                if(!ParsePhysicsShapeTypeName(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.scaledChildType))
+                    return false;
+                if(outSub.scaledChildType == ShapeType::Scaled){
+                    error("{} '{}': compound sub-shape 'scaled_child_type' cannot be scaled", s_ColliderComponentDiagnosticPrefix, PathToString(file));
                     return false;
                 }
-                if(!ParseCompoundSubShapeEntryMapWithDepth(file, items[i], depth + 1u, outSub.compoundSubShapes[i]))
-                    return false;
+                return true;
             }
-            return true;
+            if(key == "scaled_factor"){
+                const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, 0.0f);
+                if(!v.has_value())
+                    return false;
+                outSub.scaledFactor = v.value();
+                return true;
+            }
+            if(key == "local_position"){
+                const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, 0.0f);
+                if(!v.has_value())
+                    return false;
+                outSub.localPosition = v.value();
+                return true;
+            }
+            VectorSingle q(0.0f, 0.0f, 0.0f, 1.0f);
+            b8 rotOk = false;
+            if(TryReadPhysicsRotationField(file, key, fieldVal, s_ColliderComponentDiagnosticPrefix, "local_rotation", "local_rotation_euler", "local_rotation_euler_degrees", rotFieldCount, q, rotOk)){
+                if(rotOk)
+                    outSub.localRotation = f32x4(q);
+                return rotOk;
+            }
+            if(key == "center"){
+                const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, 0.0f);
+                if(!v.has_value())
+                    return false;
+                outSub.center = v.value();
+                return true;
+            }
+            if(key == "center2"){
+                const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, 0.0f);
+                if(!v.has_value())
+                    return false;
+                outSub.center2 = v.value();
+                return true;
+            }
+            if(key == "half_extents"){
+                const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, 0.0f);
+                if(!v.has_value())
+                    return false;
+                outSub.halfExtents = v.value();
+                return true;
+            }
+            if(key == "plane_normal_offset"){
+                const Expected<f32x4> v = DecodePhysicsFloat4Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key);
+                if(!v.has_value())
+                    return false;
+                outSub.planeNormalOffset = v.value();
+                return true;
+            }
+            if(key == "radius")
+                return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.radius);
+            if(key == "top_radius")
+                return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.topRadius);
+            if(key == "cylinder_half_height")
+                return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.cylinderHalfHeight);
+            if(key == "skin_radius")
+                return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.skinRadius);
+            if(key == "is_box")
+                return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.isBox);
+            if(key == "density")
+                return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.density);
+            if(key == "override_material"){
+                explicitOverrideMat = true;
+                return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.overrideMaterial);
+            }
+            if(key == "material"){
+                if(!fieldVal.isMap()){
+                    error("{} '{}': field 'material' must be a map", s_ColliderComponentDiagnosticPrefix, PathToString(file));
+                    return false;
+                }
+                if(!ParseSurfaceMaterialMap(file, fieldVal, s_ColliderComponentDiagnosticPrefix, outSub.material))
+                    return false;
+                if(!explicitOverrideMat)
+                    outSub.overrideMaterial = true;
+                return true;
+            }
+            if(key == "material_asset")
+                return ReadPhysicsAssetRefValue<PhysicsMaterialAsset>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.materialAsset);
+            if(key == "hull_points")
+                return ReadPhysicsFloat3ArrayValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.hullPoints);
+            if(key == "convex_hull_asset")
+                return ReadPhysicsAssetRefValue<ConvexHullAsset>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.convexHullAsset);
+            if(key == "mesh_vertices")
+                return ReadPhysicsFloat3ArrayValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.meshVertices);
+            if(key == "mesh_indices")
+                return ReadPhysicsU32ArrayValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.meshIndices);
+            if(key == "mesh_asset")
+                return ReadPhysicsAssetRefValue<Mesh>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.meshAsset);
+            if(key == "collision_mesh_asset")
+                return ReadPhysicsAssetRefValue<CollisionMeshAsset>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.collisionMeshAsset);
+            if(key == "chain_asset")
+                return ReadPhysicsAssetRefValue<ChainShapeAsset>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.chainAsset);
+            if(key == "sdf_asset")
+                return ReadPhysicsAssetRefValue<SdfAsset>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.sdfAsset);
+            if(key == "heightfield_asset")
+                return ReadPhysicsAssetRefValue<HeightfieldAsset>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.heightfieldAsset);
+            if(key == "heightfield_heights")
+                return ReadPhysicsF32ArrayValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, true, outSub.heightfieldHeights);
+            if(key == "heightfield_rows")
+                return ReadPhysicsU32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.heightfieldRows);
+            if(key == "heightfield_cols")
+                return ReadPhysicsU32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.heightfieldCols);
+            if(key == "heightfield_scale"){
+                const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, 0.0f);
+                if(!v.has_value())
+                    return false;
+                outSub.heightfieldScale = v.value();
+                return true;
+            }
+            if(key == "heightfield_thickness")
+                return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.heightfieldThickness);
+            if(key == "heightfield_flip_diagonal")
+                return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.heightfieldFlipDiagonal);
+            if(key == "heightfield_cell_holes")
+                return true;
+            if(key == "compound_shape_asset")
+                return ReadPhysicsAssetRefValue<CompoundShapeAsset>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.compoundShapeAsset);
+            if(key == "compound_hull_asset")
+                return ReadPhysicsAssetRefValue<CompoundHullAsset>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.compoundHullAsset);
+            if(key == "compound_sub_shapes"){
+                if(!fieldVal.isList()){
+                    error("{} '{}': field 'compound_sub_shapes' must be a list of sub-shape maps", s_ColliderComponentDiagnosticPrefix, PathToString(file));
+                    return false;
+                }
+                const Span<MetascriptValue> items = fieldVal.listView();
+                outSub.compoundSubShapes.clear();
+                outSub.compoundSubShapes.resize(items.size());
+                for(usize i = 0u; i < items.size(); ++i){
+                    if(!items[i].isMap()){
+                        error("{} '{}': 'compound_sub_shapes[{}]' must be a map", s_ColliderComponentDiagnosticPrefix, PathToString(file), i);
+                        return false;
+                    }
+                    if(!ParseCompoundSubShapeEntryMapWithDepth(file, items[i], depth + 1u, outSub.compoundSubShapes[i]))
+                        return false;
+                }
+                return true;
+            }
+            if(key == "cull_backfaces")
+                return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.cullBackfaces);
+            error("{} '{}': unsupported compound sub-shape field '{}'", s_ColliderComponentDiagnosticPrefix, PathToString(file), key);
+            return false;
         }
-        if(key == "cull_backfaces") return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outSub.cullBackfaces);
-        error("{} '{}': unsupported compound sub-shape field '{}'", s_ColliderComponentDiagnosticPrefix, PathToString(file), key);
-        return false;
-    }))
+    ))
         return false;
 
     const Optional<const MetascriptValue> holesOpt = mapVal.borrowField("heightfield_cell_holes");
     if(holesOpt.has_value()){
-        if(!ParseHeightfieldCellHolesValue(
-            file,
-            holesOpt.value(),
-            s_ColliderComponentDiagnosticPrefix,
-            "heightfield_cell_holes",
-            outSub.heightfieldCols,
-            outSub.heightfieldRows,
-            outSub.heightfieldCellHoles
-        ))
+        if(!ParseHeightfieldCellHolesValue(file, holesOpt.value(), s_ColliderComponentDiagnosticPrefix, "heightfield_cell_holes", outSub.heightfieldCols, outSub.heightfieldRows, outSub.heightfieldCellHoles))
             return false;
     }
     return true;
 }
 
-b8 ValidateCookCompoundSubShapesWithDepth(
-    const Path file,
-    const Span<CompoundSubShapeEntry> subs,
-    const u32 depth
-){
+b8 ValidateCookCompoundSubShapesWithDepth(const Path file, const Span<CompoundSubShapeEntry> subs, const u32 depth){
     if(depth >= 7u){
         error("{} '{}': compound_sub_shapes recursion depth exceeds limit", s_ColliderComponentDiagnosticPrefix, PathToString(file));
         return false;
@@ -988,14 +912,7 @@ b8 ValidateCookCompoundSubShapesWithDepth(
 }
 
 b8 ValidateCookColliderEntryGeometry(const Path file, const ColliderShapeEntry e){
-    if(!ValidVhacdParams(
-        e.vhacdMaxHulls,
-        e.vhacdMaxRecursionDepth,
-        e.vhacdMaxVerticesPerHull,
-        e.vhacdConcavityThreshold,
-        e.vhacdMinVolumeRatio,
-        e.vhacdMergeVolumeTolerance
-    )){
+    if(!ValidVhacdParams(e.vhacdMaxHulls, e.vhacdMaxRecursionDepth, e.vhacdMaxVerticesPerHull, e.vhacdConcavityThreshold, e.vhacdMinVolumeRatio, e.vhacdMergeVolumeTolerance)){
         error("{} '{}': invalid VHACD parameters", s_ColliderComponentDiagnosticPrefix, PathToString(file));
         return false;
     }
@@ -1205,16 +1122,9 @@ b8 ValidateCookColliderEntryGeometry(const Path file, const ColliderShapeEntry e
     return true;
 }
 
-b8 ApplyColliderShapeField(
-    const Path file,
-    const StringView key,
-    const MetascriptValue fieldVal,
-    mut ColliderShapeEntry outEntry,
-    mut u32 inOutRotFieldCount,
-    mut b8 inOutExplicitGhostStart,
-    mut b8 inOutExplicitGhostEnd
-){
-    if(key == "shape_type") return ParsePhysicsShapeTypeName(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.shapeType);
+b8 ApplyColliderShapeField(const Path file, const StringView key, const MetascriptValue fieldVal, mut ColliderShapeEntry outEntry, mut u32 inOutRotFieldCount, mut b8 inOutExplicitGhostStart, mut b8 inOutExplicitGhostEnd){
+    if(key == "shape_type")
+        return ParsePhysicsShapeTypeName(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.shapeType);
     if(key == "scaled_child_type"){
         ShapeType childType = ShapeType::Hull;
         if(!ParsePhysicsShapeTypeName(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, childType))
@@ -1228,37 +1138,43 @@ b8 ApplyColliderShapeField(
     }
     if(key == "center"){
         const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, 0.0f);
-        if(!v.has_value()) return false;
+        if(!v.has_value())
+            return false;
         outEntry.center = v.value();
         return true;
     }
     if(key == "center2"){
         const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, 0.0f);
-        if(!v.has_value()) return false;
+        if(!v.has_value())
+            return false;
         outEntry.center2 = v.value();
         return true;
     }
     if(key == "half_extents"){
         const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, 0.0f);
-        if(!v.has_value()) return false;
+        if(!v.has_value())
+            return false;
         outEntry.halfExtents = v.value();
         return true;
     }
     if(key == "scaled_factor"){
         const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, 0.0f);
-        if(!v.has_value()) return false;
+        if(!v.has_value())
+            return false;
         outEntry.scaledFactor = v.value();
         return true;
     }
     if(key == "sdf_bounds_min"){
         const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, 0.0f);
-        if(!v.has_value()) return false;
+        if(!v.has_value())
+            return false;
         outEntry.sdfBoundsMin = v.value();
         return true;
     }
     if(key == "sdf_bounds_max"){
         const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, 0.0f);
-        if(!v.has_value()) return false;
+        if(!v.has_value())
+            return false;
         outEntry.sdfBoundsMax = v.value();
         return true;
     }
@@ -1269,31 +1185,42 @@ b8 ApplyColliderShapeField(
             outEntry.localRotation = f32x4(q);
         return rotOk;
     }
-    if(key == "radius") return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.radius);
-    if(key == "skin_radius") return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.skinRadius);
-    if(key == "density") return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.density);
-    if(key == "friction") return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.friction);
-    if(key == "static_friction") return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.staticFriction);
-    if(key == "restitution") return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.restitution);
-    if(key == "rolling_resistance") return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.rollingResistance);
-    if(key == "tangent_speed") return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.tangentSpeed);
+    if(key == "radius")
+        return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.radius);
+    if(key == "skin_radius")
+        return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.skinRadius);
+    if(key == "density")
+        return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.density);
+    if(key == "friction")
+        return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.friction);
+    if(key == "static_friction")
+        return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.staticFriction);
+    if(key == "restitution")
+        return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.restitution);
+    if(key == "rolling_resistance")
+        return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.rollingResistance);
+    if(key == "tangent_speed")
+        return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.tangentSpeed);
     if(key == "anisotropic_friction"){
         const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, 0.0f);
-        if(!v.has_value()) return false;
+        if(!v.has_value())
+            return false;
         outEntry.anisotropicFriction = v.value();
         outEntry.hasAnisotropicFriction = true;
         return true;
     }
     if(key == "surface_velocity"){
         const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, 0.0f);
-        if(!v.has_value()) return false;
+        if(!v.has_value())
+            return false;
         outEntry.surfaceVelocity = v.value();
         outEntry.hasSurfaceVelocity = true;
         return true;
     }
     if(key == "friction_direction"){
         const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, 0.0f);
-        if(!v.has_value()) return false;
+        if(!v.has_value())
+            return false;
         outEntry.frictionDirection = v.value();
         return true;
     }
@@ -1311,21 +1238,36 @@ b8 ApplyColliderShapeField(
         outEntry.restitutionCombineMode = mode.value();
         return true;
     }
-    if(key == "cull_backfaces") return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.cullBackfaces);
-    if(key == "auto_convex_decompose") return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.autoConvexDecompose);
-    if(key == "vhacd_max_hulls") return ReadPhysicsU32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.vhacdMaxHulls);
-    if(key == "vhacd_max_recursion_depth") return ReadPhysicsU32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.vhacdMaxRecursionDepth);
-    if(key == "vhacd_concavity_threshold") return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.vhacdConcavityThreshold);
-    if(key == "vhacd_max_vertices_per_hull") return ReadPhysicsU32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.vhacdMaxVerticesPerHull);
-    if(key == "vhacd_min_volume_ratio") return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.vhacdMinVolumeRatio);
-    if(key == "vhacd_enable_arbitrary_planes") return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.vhacdEnableArbitraryPlanes);
-    if(key == "vhacd_enable_hull_merging") return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.vhacdEnableHullMerging);
-    if(key == "vhacd_merge_volume_tolerance") return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.vhacdMergeVolumeTolerance);
-    if(key == "sync_csg_cuts") return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.syncCsgCuts);
-    if(key == "sync_skinned_mesh") return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.syncSkinnedMesh);
-    if(key == "use_mesh_component_fallback") return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.useMeshComponentFallback);
-    if(key == "cylinder_half_height") return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.cylinderHalfHeight);
-    if(key == "top_radius") return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.topRadius);
+    if(key == "cull_backfaces")
+        return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.cullBackfaces);
+    if(key == "auto_convex_decompose")
+        return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.autoConvexDecompose);
+    if(key == "vhacd_max_hulls")
+        return ReadPhysicsU32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.vhacdMaxHulls);
+    if(key == "vhacd_max_recursion_depth")
+        return ReadPhysicsU32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.vhacdMaxRecursionDepth);
+    if(key == "vhacd_concavity_threshold")
+        return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.vhacdConcavityThreshold);
+    if(key == "vhacd_max_vertices_per_hull")
+        return ReadPhysicsU32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.vhacdMaxVerticesPerHull);
+    if(key == "vhacd_min_volume_ratio")
+        return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.vhacdMinVolumeRatio);
+    if(key == "vhacd_enable_arbitrary_planes")
+        return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.vhacdEnableArbitraryPlanes);
+    if(key == "vhacd_enable_hull_merging")
+        return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.vhacdEnableHullMerging);
+    if(key == "vhacd_merge_volume_tolerance")
+        return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.vhacdMergeVolumeTolerance);
+    if(key == "sync_csg_cuts")
+        return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.syncCsgCuts);
+    if(key == "sync_skinned_mesh")
+        return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.syncSkinnedMesh);
+    if(key == "use_mesh_component_fallback")
+        return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.useMeshComponentFallback);
+    if(key == "cylinder_half_height")
+        return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.cylinderHalfHeight);
+    if(key == "top_radius")
+        return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.topRadius);
     if(key == "plane_normal_offset"){
         const Expected<f32x4> v = DecodePhysicsFloat4Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key);
         if(!v.has_value())
@@ -1333,27 +1275,43 @@ b8 ApplyColliderShapeField(
         outEntry.planeNormalOffset = v.value();
         return true;
     }
-    if(key == "heightfield_heights") return ReadPhysicsF32ArrayValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, true, outEntry.heightfieldHeights);
-    if(key == "heightfield_rows") return ReadPhysicsU32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.heightfieldRows);
-    if(key == "heightfield_cols") return ReadPhysicsU32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.heightfieldCols);
+    if(key == "heightfield_heights")
+        return ReadPhysicsF32ArrayValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, true, outEntry.heightfieldHeights);
+    if(key == "heightfield_rows")
+        return ReadPhysicsU32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.heightfieldRows);
+    if(key == "heightfield_cols")
+        return ReadPhysicsU32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.heightfieldCols);
     if(key == "heightfield_scale"){
         const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, 0.0f);
-        if(!v.has_value()) return false;
+        if(!v.has_value())
+            return false;
         outEntry.heightfieldScale = v.value();
         return true;
     }
-    if(key == "heightfield_thickness") return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.heightfieldThickness);
-    if(key == "heightfield_flip_diagonal") return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.heightfieldFlipDiagonal);
-    if(key == "heightfield_cell_holes") return true;
-    if(key == "heightfield_materials") return ParsePhysicsSurfaceMaterialList(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.heightfieldMaterials);
-    if(key == "heightfield_material_assets") return ReadPhysicsAssetRefListValue<PhysicsMaterialAsset>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.heightfieldMaterialAssets);
-    if(key == "heightfield_cell_material_indices") return ReadPhysicsU16ArrayValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.heightfieldCellMaterialIndices);
-    if(key == "chain_points") return ReadPhysicsFloat3ArrayValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.chainPoints);
-    if(key == "chain_closed") return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.chainClosed);
-    if(key == "chain_radius") return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.chainRadius);
-    if(key == "chain_materials") return ParsePhysicsSurfaceMaterialList(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.chainMaterials);
-    if(key == "chain_material_assets") return ReadPhysicsAssetRefListValue<PhysicsMaterialAsset>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.chainMaterialAssets);
-    if(key == "chain_segment_material_indices") return ReadPhysicsU16ArrayValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.chainSegmentMaterialIndices);
+    if(key == "heightfield_thickness")
+        return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.heightfieldThickness);
+    if(key == "heightfield_flip_diagonal")
+        return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.heightfieldFlipDiagonal);
+    if(key == "heightfield_cell_holes")
+        return true;
+    if(key == "heightfield_materials")
+        return ParsePhysicsSurfaceMaterialList(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.heightfieldMaterials);
+    if(key == "heightfield_material_assets")
+        return ReadPhysicsAssetRefListValue<PhysicsMaterialAsset>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.heightfieldMaterialAssets);
+    if(key == "heightfield_cell_material_indices")
+        return ReadPhysicsU16ArrayValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.heightfieldCellMaterialIndices);
+    if(key == "chain_points")
+        return ReadPhysicsFloat3ArrayValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.chainPoints);
+    if(key == "chain_closed")
+        return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.chainClosed);
+    if(key == "chain_radius")
+        return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.chainRadius);
+    if(key == "chain_materials")
+        return ParsePhysicsSurfaceMaterialList(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.chainMaterials);
+    if(key == "chain_material_assets")
+        return ReadPhysicsAssetRefListValue<PhysicsMaterialAsset>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.chainMaterialAssets);
+    if(key == "chain_segment_material_indices")
+        return ReadPhysicsU16ArrayValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.chainSegmentMaterialIndices);
     if(key == "chain_has_ghost_start"){
         inOutExplicitGhostStart = true;
         return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.chainHasGhostStart);
@@ -1380,14 +1338,22 @@ b8 ApplyColliderShapeField(
             outEntry.chainHasGhostEnd = true;
         return true;
     }
-    if(key == "sdf_dim_x") return ReadPhysicsU32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.sdfDimX);
-    if(key == "sdf_dim_y") return ReadPhysicsU32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.sdfDimY);
-    if(key == "sdf_dim_z") return ReadPhysicsU32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.sdfDimZ);
-    if(key == "sdf_distances") return ReadPhysicsF32ArrayValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, false, outEntry.sdfDistances);
-    if(key == "sdf_margin") return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.sdfMargin);
-    if(key == "sdf_padding") return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.sdfPadding);
-    if(key == "sdf_is_closed") return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.sdfIsClosed);
-    if(key == "sdf_build_from_mesh") return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.sdfBuildFromMesh);
+    if(key == "sdf_dim_x")
+        return ReadPhysicsU32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.sdfDimX);
+    if(key == "sdf_dim_y")
+        return ReadPhysicsU32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.sdfDimY);
+    if(key == "sdf_dim_z")
+        return ReadPhysicsU32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.sdfDimZ);
+    if(key == "sdf_distances")
+        return ReadPhysicsF32ArrayValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, false, outEntry.sdfDistances);
+    if(key == "sdf_margin")
+        return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.sdfMargin);
+    if(key == "sdf_padding")
+        return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.sdfPadding);
+    if(key == "sdf_is_closed")
+        return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.sdfIsClosed);
+    if(key == "sdf_build_from_mesh")
+        return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.sdfBuildFromMesh);
     if(key == "compound_sub_shapes"){
         if(!fieldVal.isList()){
             error("{} '{}': field 'compound_sub_shapes' must be a list of sub-shape maps", s_ColliderComponentDiagnosticPrefix, PathToString(file));
@@ -1406,33 +1372,60 @@ b8 ApplyColliderShapeField(
         }
         return true;
     }
-    if(key == "category_bits") return ReadPhysicsU64BitMaskValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.categoryBits);
-    if(key == "mask_bits") return ReadPhysicsU64BitMaskValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.maskBits);
-    if(key == "group_index") return ReadPhysicsI32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.groupIndex);
-    if(key == "broad_phase_layer") return ReadPhysicsBroadPhaseLayerValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.broadPhaseLayer);
-    if(key == "collision_layer") return ReadPhysicsNameValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.collisionLayer);
-    if(key == "user_data") return ReadPhysicsU64BitMaskValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.userData);
-    if(key == "is_box") return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.isBox);
-    if(key == "is_sensor") return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.isSensor);
-    if(key == "update_body_mass") return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.updateBodyMass);
-    if(key == "enable_contact_events") return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.enableContactEvents);
-    if(key == "enable_hit_events") return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.enableHitEvents);
-    if(key == "enable_sensor_events") return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.enableSensorEvents);
-    if(key == "enable_pre_solve_events") return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.enablePreSolveEvents);
-    if(key == "enable_post_solve_events") return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.enablePostSolveEvents);
-    if(key == "invoke_contact_creation") return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.invokeContactCreation);
-    if(key == "hull_points") return ReadPhysicsFloat3ArrayValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.hullPoints);
-    if(key == "mesh_vertices") return ReadPhysicsFloat3ArrayValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.meshVertices);
-    if(key == "mesh_indices") return ReadPhysicsU32ArrayValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.meshIndices);
-    if(key == "mesh_asset") return ReadPhysicsAssetRefValue<Mesh>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.meshAsset);
-    if(key == "material_asset") return ReadPhysicsAssetRefValue<PhysicsMaterialAsset>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.materialAsset);
-    if(key == "convex_hull_asset") return ReadPhysicsAssetRefValue<ConvexHullAsset>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.convexHullAsset);
-    if(key == "compound_hull_asset") return ReadPhysicsAssetRefValue<CompoundHullAsset>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.compoundHullAsset);
-    if(key == "collision_mesh_asset") return ReadPhysicsAssetRefValue<CollisionMeshAsset>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.collisionMeshAsset);
-    if(key == "heightfield_asset") return ReadPhysicsAssetRefValue<HeightfieldAsset>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.heightfieldAsset);
-    if(key == "sdf_asset") return ReadPhysicsAssetRefValue<SdfAsset>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.sdfAsset);
-    if(key == "chain_asset") return ReadPhysicsAssetRefValue<ChainShapeAsset>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.chainAsset);
-    if(key == "compound_shape_asset") return ReadPhysicsAssetRefValue<CompoundShapeAsset>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.compoundShapeAsset);
+    if(key == "category_bits")
+        return ReadPhysicsU64BitMaskValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.categoryBits);
+    if(key == "mask_bits")
+        return ReadPhysicsU64BitMaskValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.maskBits);
+    if(key == "group_index")
+        return ReadPhysicsI32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.groupIndex);
+    if(key == "broad_phase_layer")
+        return ReadPhysicsBroadPhaseLayerValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.broadPhaseLayer);
+    if(key == "collision_layer")
+        return ReadPhysicsNameValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.collisionLayer);
+    if(key == "user_data")
+        return ReadPhysicsU64BitMaskValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.userData);
+    if(key == "is_box")
+        return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.isBox);
+    if(key == "is_sensor")
+        return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.isSensor);
+    if(key == "update_body_mass")
+        return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.updateBodyMass);
+    if(key == "enable_contact_events")
+        return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.enableContactEvents);
+    if(key == "enable_hit_events")
+        return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.enableHitEvents);
+    if(key == "enable_sensor_events")
+        return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.enableSensorEvents);
+    if(key == "enable_pre_solve_events")
+        return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.enablePreSolveEvents);
+    if(key == "enable_post_solve_events")
+        return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.enablePostSolveEvents);
+    if(key == "invoke_contact_creation")
+        return ReadPhysicsBoolValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.invokeContactCreation);
+    if(key == "hull_points")
+        return ReadPhysicsFloat3ArrayValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.hullPoints);
+    if(key == "mesh_vertices")
+        return ReadPhysicsFloat3ArrayValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.meshVertices);
+    if(key == "mesh_indices")
+        return ReadPhysicsU32ArrayValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.meshIndices);
+    if(key == "mesh_asset")
+        return ReadPhysicsAssetRefValue<Mesh>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.meshAsset);
+    if(key == "material_asset")
+        return ReadPhysicsAssetRefValue<PhysicsMaterialAsset>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.materialAsset);
+    if(key == "convex_hull_asset")
+        return ReadPhysicsAssetRefValue<ConvexHullAsset>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.convexHullAsset);
+    if(key == "compound_hull_asset")
+        return ReadPhysicsAssetRefValue<CompoundHullAsset>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.compoundHullAsset);
+    if(key == "collision_mesh_asset")
+        return ReadPhysicsAssetRefValue<CollisionMeshAsset>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.collisionMeshAsset);
+    if(key == "heightfield_asset")
+        return ReadPhysicsAssetRefValue<HeightfieldAsset>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.heightfieldAsset);
+    if(key == "sdf_asset")
+        return ReadPhysicsAssetRefValue<SdfAsset>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.sdfAsset);
+    if(key == "chain_asset")
+        return ReadPhysicsAssetRefValue<ChainShapeAsset>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.chainAsset);
+    if(key == "compound_shape_asset")
+        return ReadPhysicsAssetRefValue<CompoundShapeAsset>(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.compoundShapeAsset);
     error("{} '{}': unsupported asset field '{}'", s_ColliderComponentDiagnosticPrefix, PathToString(file), key);
     return false;
 }
@@ -1441,21 +1434,15 @@ b8 ParseColliderShapeEntryMap(const Path file, const MetascriptValue mapVal, mut
     u32 rotFieldCount = 0u;
     b8 explicitGhostStart = false;
     b8 explicitGhostEnd = false;
-    if(!mapVal.forEachMapEntry(lambda[const file, mut outEntry, mut rotFieldCount, mut explicitGhostStart, mut explicitGhostEnd](const StringView key, const MetascriptValue fieldVal) -> b8{
-        return ApplyColliderShapeField(file, key, fieldVal, outEntry, rotFieldCount, explicitGhostStart, explicitGhostEnd);
-    }))
+    if(!mapVal.forEachMapEntry(
+        lambda[const file, mut outEntry, mut rotFieldCount, mut explicitGhostStart, mut explicitGhostEnd](const StringView key, const MetascriptValue fieldVal) -> b8{
+            return ApplyColliderShapeField(file, key, fieldVal, outEntry, rotFieldCount, explicitGhostStart, explicitGhostEnd);
+        }
+    ))
         return false;
     const Optional<const MetascriptValue> holesOpt = mapVal.borrowField("heightfield_cell_holes");
     if(holesOpt.has_value()){
-        if(!ParseHeightfieldCellHolesValue(
-            file,
-            holesOpt.value(),
-            s_ColliderComponentDiagnosticPrefix,
-            "heightfield_cell_holes",
-            outEntry.heightfieldCols,
-            outEntry.heightfieldRows,
-            outEntry.heightfieldCellHoles
-        ))
+        if(!ParseHeightfieldCellHolesValue(file, holesOpt.value(), s_ColliderComponentDiagnosticPrefix, "heightfield_cell_holes", outEntry.heightfieldCols, outEntry.heightfieldRows, outEntry.heightfieldCellHoles))
             return false;
     }
     return ValidateCookColliderEntryGeometry(file, outEntry);
@@ -1463,38 +1450,39 @@ b8 ParseColliderShapeEntryMap(const Path file, const MetascriptValue mapVal, mut
 
 Expected<ColliderComponentCookEntry> ParseColliderComponentCookMetadata(const Name virtualPath, const Path file, const MetascriptValue value){
     ColliderComponentCookEntry entry;
-    if(!ValidateOptionalSceneMetadataMap(file, value, s_ColliderComponentDiagnosticPrefix)
-        || !AssignCookEntryVirtualPath(virtualPath, file, s_ColliderComponentDiagnosticPrefix, entry))
+    if(!ValidateOptionalSceneMetadataMap(file, value, s_ColliderComponentDiagnosticPrefix) || !AssignCookEntryVirtualPath(virtualPath, file, s_ColliderComponentDiagnosticPrefix, entry))
         return MakeUnexpected(Failure());
 
     if(value.isMap()){
         u32 rotFieldCount = 0u;
         b8 explicitGhostStart = false;
         b8 explicitGhostEnd = false;
-        if(!value.forEachMapEntry(lambda[const file, mut entry, mut rotFieldCount, mut explicitGhostStart, mut explicitGhostEnd](const StringView key, const MetascriptValue fieldVal) -> b8{
-            if(key == "entity_tag")
-                return ReadPhysicsNameValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, "entity_tag", entry.component.entityTag);
-            if(key == "extra_shapes"){
-                if(!fieldVal.isList()){
-                    error("{} '{}': field 'extra_shapes' must be a list of collider maps", s_ColliderComponentDiagnosticPrefix, PathToString(file));
-                    return false;
-                }
-                const Span<MetascriptValue> items = fieldVal.listView();
-                entry.component.extraShapes.clear();
-                entry.component.extraShapes.resize(items.size());
-                for(usize i = 0u; i < items.size(); ++i){
-                    const MetascriptValue item = items[i];
-                    if(!item.isMap()){
-                        error("{} '{}': 'extra_shapes[{}]' must be a map", s_ColliderComponentDiagnosticPrefix, PathToString(file), i);
+        if(!value.forEachMapEntry(
+            lambda[const file, mut entry, mut rotFieldCount, mut explicitGhostStart, mut explicitGhostEnd](const StringView key, const MetascriptValue fieldVal) -> b8{
+                if(key == "entity_tag")
+                    return ReadPhysicsNameValue(file, fieldVal, s_ColliderComponentDiagnosticPrefix, "entity_tag", entry.component.entityTag);
+                if(key == "extra_shapes"){
+                    if(!fieldVal.isList()){
+                        error("{} '{}': field 'extra_shapes' must be a list of collider maps", s_ColliderComponentDiagnosticPrefix, PathToString(file));
                         return false;
                     }
-                    if(!ParseColliderShapeEntryMap(file, item, entry.component.extraShapes[i]))
-                        return false;
+                    const Span<MetascriptValue> items = fieldVal.listView();
+                    entry.component.extraShapes.clear();
+                    entry.component.extraShapes.resize(items.size());
+                    for(usize i = 0u; i < items.size(); ++i){
+                        const MetascriptValue item = items[i];
+                        if(!item.isMap()){
+                            error("{} '{}': 'extra_shapes[{}]' must be a map", s_ColliderComponentDiagnosticPrefix, PathToString(file), i);
+                            return false;
+                        }
+                        if(!ParseColliderShapeEntryMap(file, item, entry.component.extraShapes[i]))
+                            return false;
+                    }
+                    return true;
                 }
-                return true;
+                return ApplyColliderShapeField(file, key, fieldVal, entry.component.primaryShape, rotFieldCount, explicitGhostStart, explicitGhostEnd);
             }
-            return ApplyColliderShapeField(file, key, fieldVal, entry.component.primaryShape, rotFieldCount, explicitGhostStart, explicitGhostEnd);
-        }))
+        ))
             return MakeUnexpected(Failure());
 
         const Optional<const MetascriptValue> holesOpt = value.borrowField("heightfield_cell_holes");
@@ -1525,24 +1513,36 @@ b8 ParseSixDofAxisConfigMap(const Path file, const MetascriptValue mapVal, const
             const Expected<StringView> text = ReadPhysicsStringValue(file, fieldVal, prefix, key);
             if(!text.has_value())
                 return false;
-            if(text.value() == "free") outCfg.motion = JointMotion::Free;
-            else if(text.value() == "limited") outCfg.motion = JointMotion::Limited;
-            else if(text.value() == "locked") outCfg.motion = JointMotion::Locked;
+            if(text.value() == "free")
+                outCfg.motion = JointMotion::Free;
+            else if(text.value() == "limited")
+                outCfg.motion = JointMotion::Limited;
+            else if(text.value() == "locked")
+                outCfg.motion = JointMotion::Locked;
             else{
                 error("{} '{}': field 'motion' must be 'free', 'limited', or 'locked'", prefix, PathToString(file));
                 return false;
             }
             return true;
         }
-        if(key == "lower_limit") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outCfg.lowerLimit);
-        if(key == "upper_limit") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outCfg.upperLimit);
-        if(key == "motor_target_velocity") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outCfg.motorTargetVelocity);
-        if(key == "motor_target_position") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outCfg.motorTargetPosition);
-        if(key == "max_motor_force") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outCfg.maxMotorForce);
-        if(key == "spring_hertz") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outCfg.springHertz);
-        if(key == "spring_damping_ratio") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outCfg.springDampingRatio);
-        if(key == "enable_motor") return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outCfg.enableMotor);
-        if(key == "enable_spring") return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outCfg.enableSpring);
+        if(key == "lower_limit")
+            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outCfg.lowerLimit);
+        if(key == "upper_limit")
+            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outCfg.upperLimit);
+        if(key == "motor_target_velocity")
+            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outCfg.motorTargetVelocity);
+        if(key == "motor_target_position")
+            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outCfg.motorTargetPosition);
+        if(key == "max_motor_force")
+            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outCfg.maxMotorForce);
+        if(key == "spring_hertz")
+            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outCfg.springHertz);
+        if(key == "spring_damping_ratio")
+            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outCfg.springDampingRatio);
+        if(key == "enable_motor")
+            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outCfg.enableMotor);
+        if(key == "enable_spring")
+            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outCfg.enableSpring);
         error("{} '{}': unsupported axis field '{}'", prefix, PathToString(file), key);
         return false;
     });
@@ -1573,32 +1573,38 @@ b8 ParseSixDofAxesList(const Path file, const MetascriptValue fieldVal, const St
     return true;
 }
 
-b8 ApplyJointEntryField(
-    const Path file,
-    const StringView key,
-    const MetascriptValue fieldVal,
-    mut JointEntry outEntry,
-    mut u32 inOutRotFieldCount,
-    mut u32 inOutTargetRotFieldCount
-){
+b8 ApplyJointEntryField(const Path file, const StringView key, const MetascriptValue fieldVal, mut JointEntry outEntry, mut u32 inOutRotFieldCount, mut u32 inOutTargetRotFieldCount){
     mut JointSettings s = outEntry.settings;
     if(key == "type"){
         const Expected<StringView> text = ReadPhysicsStringValue(file, fieldVal, s_JointComponentDiagnosticPrefix, "type");
         if(!text.has_value())
             return false;
-        if(text.value() == "distance") s.type = JointType::Distance;
-        else if(text.value() == "spherical") s.type = JointType::Spherical;
-        else if(text.value() == "revolute") s.type = JointType::Revolute;
-        else if(text.value() == "prismatic") s.type = JointType::Prismatic;
-        else if(text.value() == "fixed") s.type = JointType::Fixed;
-        else if(text.value() == "motor") s.type = JointType::Motor;
-        else if(text.value() == "wheel") s.type = JointType::Wheel;
-        else if(text.value() == "six_dof") s.type = JointType::SixDof;
-        else if(text.value() == "gear") s.type = JointType::Gear;
-        else if(text.value() == "pulley") s.type = JointType::Pulley;
-        else if(text.value() == "rack_and_pinion") s.type = JointType::RackAndPinion;
-        else if(text.value() == "path") s.type = JointType::Path;
-        else if(text.value() == "rope") s.type = JointType::Rope;
+        if(text.value() == "distance")
+            s.type = JointType::Distance;
+        else if(text.value() == "spherical")
+            s.type = JointType::Spherical;
+        else if(text.value() == "revolute")
+            s.type = JointType::Revolute;
+        else if(text.value() == "prismatic")
+            s.type = JointType::Prismatic;
+        else if(text.value() == "fixed")
+            s.type = JointType::Fixed;
+        else if(text.value() == "motor")
+            s.type = JointType::Motor;
+        else if(text.value() == "wheel")
+            s.type = JointType::Wheel;
+        else if(text.value() == "six_dof")
+            s.type = JointType::SixDof;
+        else if(text.value() == "gear")
+            s.type = JointType::Gear;
+        else if(text.value() == "pulley")
+            s.type = JointType::Pulley;
+        else if(text.value() == "rack_and_pinion")
+            s.type = JointType::RackAndPinion;
+        else if(text.value() == "path")
+            s.type = JointType::Path;
+        else if(text.value() == "rope")
+            s.type = JointType::Rope;
         else{
             error("{} '{}': unsupported joint 'type' '{}'", s_JointComponentDiagnosticPrefix, PathToString(file), text.value());
             return false;
@@ -1609,13 +1615,20 @@ b8 ApplyJointEntryField(
         const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_JointComponentDiagnosticPrefix, key, 0.0f);
         if(!v.has_value())
             return false;
-        if(key == "local_anchor_a") s.localAnchorA = v.value();
-        else if(key == "local_anchor_b") s.localAnchorB = v.value();
-        else if(key == "local_axis_a") s.localAxisA = v.value();
-        else if(key == "local_axis_b") s.localAxisB = v.value();
-        else if(key == "ground_anchor_a") s.groundAnchorA = v.value();
-        else if(key == "ground_anchor_b") s.groundAnchorB = v.value();
-        else s.linearOffset = v.value();
+        if(key == "local_anchor_a")
+            s.localAnchorA = v.value();
+        else if(key == "local_anchor_b")
+            s.localAnchorB = v.value();
+        else if(key == "local_axis_a")
+            s.localAxisA = v.value();
+        else if(key == "local_axis_b")
+            s.localAxisB = v.value();
+        else if(key == "ground_anchor_a")
+            s.groundAnchorA = v.value();
+        else if(key == "ground_anchor_b")
+            s.groundAnchorB = v.value();
+        else
+            s.linearOffset = v.value();
         return true;
     }
     VectorSingle refRotQ(0.0f, 0.0f, 0.0f, 1.0f);
@@ -1625,55 +1638,104 @@ b8 ApplyJointEntryField(
             s.referenceRotation = f32x4(refRotQ);
         return refRotOk;
     }
-    if(key == "use_reference_rotation") return ReadPhysicsBoolValue(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.useReferenceRotation);
-    if(key == "length") return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.length);
-    if(key == "min_length") return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.minLength);
-    if(key == "max_length") return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.maxLength);
-    if(key == "enable_limit") return ReadPhysicsBoolValue(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.enableLimit);
-    if(key == "lower_limit") return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.lowerLimit);
-    if(key == "upper_limit") return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.upperLimit);
-    if(key == "enable_motor") return ReadPhysicsBoolValue(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.enableMotor);
-    if(key == "motor_speed") return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.motorSpeed);
-    if(key == "max_motor_force") return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.maxMotorForce);
-    if(key == "enable_spring") return ReadPhysicsBoolValue(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.enableSpring);
-    if(key == "hertz") return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.hertz);
-    if(key == "damping_ratio") return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.dampingRatio);
-    if(key == "correction_factor") return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.correctionFactor);
-    if(key == "max_torque") return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.maxTorque);
-    if(key == "swing_limit") return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.swingLimit);
-    if(key == "suspension_hertz") return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.suspensionHertz);
-    if(key == "suspension_damping_ratio") return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.suspensionDampingRatio);
-    if(key == "break_force") return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.breakForce);
-    if(key == "break_torque") return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.breakTorque);
-    if(key == "collide_connected") return ReadPhysicsBoolValue(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.collideConnected);
-    if(key == "body_entity_a") return ReadPhysicsNameValue(file, fieldVal, s_JointComponentDiagnosticPrefix, key, outEntry.bodyEntityNameA);
-    if(key == "body_entity_b") return ReadPhysicsNameValue(file, fieldVal, s_JointComponentDiagnosticPrefix, key, outEntry.bodyEntityNameB);
-    if(key == "reference_joint_entity_a") return ReadPhysicsNameValue(file, fieldVal, s_JointComponentDiagnosticPrefix, key, outEntry.referenceJointEntityNameA);
-    if(key == "reference_joint_entity_b") return ReadPhysicsNameValue(file, fieldVal, s_JointComponentDiagnosticPrefix, key, outEntry.referenceJointEntityNameB);
-    if(key == "user_data") return ReadPhysicsU64BitMaskValue(file, fieldVal, s_JointComponentDiagnosticPrefix, key, outEntry.userData);
-    if(key == "enabled") return ReadPhysicsBoolValue(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.enabled);
-    if(key == "enable_projection") return ReadPhysicsBoolValue(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.enableProjection);
-    if(key == "projection_linear_tolerance") return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.projectionLinearTolerance);
-    if(key == "projection_angular_tolerance") return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.projectionAngularTolerance);
-    if(key == "inv_mass_scale_a") return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.invMassScaleA);
-    if(key == "inv_mass_scale_b") return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.invMassScaleB);
-    if(key == "inv_inertia_scale_a") return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.invInertiaScaleA);
-    if(key == "inv_inertia_scale_b") return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.invInertiaScaleB);
-    if(key == "limit_restitution") return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.limitRestitution);
-    if(key == "limit_hertz") return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.limitHertz);
-    if(key == "limit_damping_ratio") return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.limitDampingRatio);
-    if(key == "swing_limit_y") return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.swingLimitY);
-    if(key == "spring_target") return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.springTarget);
-    if(key == "steering_angle") return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.steeringAngle);
-    if(key == "suspension_rest_length") return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.suspensionRestLength);
-    if(key == "ratio") return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.ratio);
-    if(key == "length_a") return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.lengthA);
-    if(key == "length_b") return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.lengthB);
-    if(key == "path_points") return ReadPhysicsFloat3ArrayValue(file, fieldVal, s_JointComponentDiagnosticPrefix, key, outEntry.pathPoints);
-    if(key == "path_closed") return ReadPhysicsBoolValue(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.pathClosed);
-    if(key == "path_lock_rotation") return ReadPhysicsBoolValue(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.pathLockRotation);
-    if(key == "enable_twist_limit") return ReadPhysicsBoolValue(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.enableTwistLimit);
-    if(key == "enable_slerp_drive") return ReadPhysicsBoolValue(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.enableSlerpDrive);
+    if(key == "use_reference_rotation")
+        return ReadPhysicsBoolValue(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.useReferenceRotation);
+    if(key == "length")
+        return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.length);
+    if(key == "min_length")
+        return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.minLength);
+    if(key == "max_length")
+        return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.maxLength);
+    if(key == "enable_limit")
+        return ReadPhysicsBoolValue(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.enableLimit);
+    if(key == "lower_limit")
+        return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.lowerLimit);
+    if(key == "upper_limit")
+        return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.upperLimit);
+    if(key == "enable_motor")
+        return ReadPhysicsBoolValue(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.enableMotor);
+    if(key == "motor_speed")
+        return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.motorSpeed);
+    if(key == "max_motor_force")
+        return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.maxMotorForce);
+    if(key == "enable_spring")
+        return ReadPhysicsBoolValue(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.enableSpring);
+    if(key == "hertz")
+        return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.hertz);
+    if(key == "damping_ratio")
+        return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.dampingRatio);
+    if(key == "correction_factor")
+        return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.correctionFactor);
+    if(key == "max_torque")
+        return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.maxTorque);
+    if(key == "swing_limit")
+        return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.swingLimit);
+    if(key == "suspension_hertz")
+        return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.suspensionHertz);
+    if(key == "suspension_damping_ratio")
+        return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.suspensionDampingRatio);
+    if(key == "break_force")
+        return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.breakForce);
+    if(key == "break_torque")
+        return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.breakTorque);
+    if(key == "collide_connected")
+        return ReadPhysicsBoolValue(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.collideConnected);
+    if(key == "body_entity_a")
+        return ReadPhysicsNameValue(file, fieldVal, s_JointComponentDiagnosticPrefix, key, outEntry.bodyEntityNameA);
+    if(key == "body_entity_b")
+        return ReadPhysicsNameValue(file, fieldVal, s_JointComponentDiagnosticPrefix, key, outEntry.bodyEntityNameB);
+    if(key == "reference_joint_entity_a")
+        return ReadPhysicsNameValue(file, fieldVal, s_JointComponentDiagnosticPrefix, key, outEntry.referenceJointEntityNameA);
+    if(key == "reference_joint_entity_b")
+        return ReadPhysicsNameValue(file, fieldVal, s_JointComponentDiagnosticPrefix, key, outEntry.referenceJointEntityNameB);
+    if(key == "user_data")
+        return ReadPhysicsU64BitMaskValue(file, fieldVal, s_JointComponentDiagnosticPrefix, key, outEntry.userData);
+    if(key == "enabled")
+        return ReadPhysicsBoolValue(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.enabled);
+    if(key == "enable_projection")
+        return ReadPhysicsBoolValue(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.enableProjection);
+    if(key == "projection_linear_tolerance")
+        return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.projectionLinearTolerance);
+    if(key == "projection_angular_tolerance")
+        return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.projectionAngularTolerance);
+    if(key == "inv_mass_scale_a")
+        return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.invMassScaleA);
+    if(key == "inv_mass_scale_b")
+        return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.invMassScaleB);
+    if(key == "inv_inertia_scale_a")
+        return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.invInertiaScaleA);
+    if(key == "inv_inertia_scale_b")
+        return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.invInertiaScaleB);
+    if(key == "limit_restitution")
+        return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.limitRestitution);
+    if(key == "limit_hertz")
+        return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.limitHertz);
+    if(key == "limit_damping_ratio")
+        return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.limitDampingRatio);
+    if(key == "swing_limit_y")
+        return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.swingLimitY);
+    if(key == "spring_target")
+        return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.springTarget);
+    if(key == "steering_angle")
+        return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.steeringAngle);
+    if(key == "suspension_rest_length")
+        return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.suspensionRestLength);
+    if(key == "ratio")
+        return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.ratio);
+    if(key == "length_a")
+        return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.lengthA);
+    if(key == "length_b")
+        return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.lengthB);
+    if(key == "path_points")
+        return ReadPhysicsFloat3ArrayValue(file, fieldVal, s_JointComponentDiagnosticPrefix, key, outEntry.pathPoints);
+    if(key == "path_closed")
+        return ReadPhysicsBoolValue(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.pathClosed);
+    if(key == "path_lock_rotation")
+        return ReadPhysicsBoolValue(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.pathLockRotation);
+    if(key == "enable_twist_limit")
+        return ReadPhysicsBoolValue(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.enableTwistLimit);
+    if(key == "enable_slerp_drive")
+        return ReadPhysicsBoolValue(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.enableSlerpDrive);
     VectorSingle targetRotQ(0.0f, 0.0f, 0.0f, 1.0f);
     b8 targetRotOk = false;
     if(TryReadPhysicsRotationField(file, key, fieldVal, s_JointComponentDiagnosticPrefix, "target_orientation", "target_orientation_euler", "target_orientation_euler_degrees", inOutTargetRotFieldCount, targetRotQ, targetRotOk)){
@@ -1681,64 +1743,76 @@ b8 ApplyJointEntryField(
             s.targetOrientation = f32x4(targetRotQ);
         return targetRotOk;
     }
-    if(key == "slerp_hertz") return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.slerpHertz);
-    if(key == "slerp_damping_ratio") return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.slerpDampingRatio);
-    if(key == "slerp_max_torque") return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.slerpMaxTorque);
+    if(key == "slerp_hertz")
+        return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.slerpHertz);
+    if(key == "slerp_damping_ratio")
+        return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.slerpDampingRatio);
+    if(key == "slerp_max_torque")
+        return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.slerpMaxTorque);
     if(key == "six_dof_swing_limit_mode"){
         const Expected<StringView> text = ReadPhysicsStringValue(file, fieldVal, s_JointComponentDiagnosticPrefix, key);
         if(!text.has_value())
             return false;
-        if(text.value() == "none") s.sixDofSwingLimitMode = SixDofSwingLimitMode::None;
-        else if(text.value() == "cone") s.sixDofSwingLimitMode = SixDofSwingLimitMode::Cone;
-        else if(text.value() == "pyramid") s.sixDofSwingLimitMode = SixDofSwingLimitMode::Pyramid;
+        if(text.value() == "none")
+            s.sixDofSwingLimitMode = SixDofSwingLimitMode::None;
+        else if(text.value() == "cone")
+            s.sixDofSwingLimitMode = SixDofSwingLimitMode::Cone;
+        else if(text.value() == "pyramid")
+            s.sixDofSwingLimitMode = SixDofSwingLimitMode::Pyramid;
         else{
             error("{} '{}': field 'six_dof_swing_limit_mode' must be 'none', 'cone', or 'pyramid'", s_JointComponentDiagnosticPrefix, PathToString(file));
             return false;
         }
         return true;
     }
-    if(key == "six_dof_swing_limit_y") return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.sixDofSwingLimitY);
-    if(key == "six_dof_swing_limit_z") return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.sixDofSwingLimitZ);
-    if(key == "six_dof_axes") return ParseSixDofAxesList(file, fieldVal, s_JointComponentDiagnosticPrefix, false, s.sixDofAxes);
+    if(key == "six_dof_swing_limit_y")
+        return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.sixDofSwingLimitY);
+    if(key == "six_dof_swing_limit_z")
+        return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.sixDofSwingLimitZ);
+    if(key == "six_dof_axes")
+        return ParseSixDofAxesList(file, fieldVal, s_JointComponentDiagnosticPrefix, false, s.sixDofAxes);
     error("{} '{}': unsupported asset field '{}'", s_JointComponentDiagnosticPrefix, PathToString(file), key);
     return false;
 }
 
 Expected<JointComponentCookEntry> ParseJointComponentCookMetadata(const Name virtualPath, const Path file, const MetascriptValue value){
     JointComponentCookEntry entry;
-    if(!ValidateOptionalSceneMetadataMap(file, value, s_JointComponentDiagnosticPrefix)
-        || !AssignCookEntryVirtualPath(virtualPath, file, s_JointComponentDiagnosticPrefix, entry))
+    if(!ValidateOptionalSceneMetadataMap(file, value, s_JointComponentDiagnosticPrefix) || !AssignCookEntryVirtualPath(virtualPath, file, s_JointComponentDiagnosticPrefix, entry))
         return MakeUnexpected(Failure());
 
     if(value.isMap()){
         u32 rotFieldCount = 0u;
         u32 targetRotFieldCount = 0u;
-        if(!value.forEachMapEntry(lambda[const file, mut entry, mut rotFieldCount, mut targetRotFieldCount](const StringView key, const MetascriptValue fieldVal) -> b8{
-            if(key == "extra_joints"){
-                if(!fieldVal.isList()){
-                    error("{} '{}': field 'extra_joints' must be a list of joint maps", s_JointComponentDiagnosticPrefix, PathToString(file));
-                    return false;
-                }
-                const Span<MetascriptValue> items = fieldVal.listView();
-                entry.component.extraJoints.clear();
-                entry.component.extraJoints.resize(items.size());
-                for(usize i = 0u; i < items.size(); ++i){
-                    const MetascriptValue item = items[i];
-                    if(!item.isMap()){
-                        error("{} '{}': 'extra_joints[{}]' must be a map", s_JointComponentDiagnosticPrefix, PathToString(file), i);
+        if(!value.forEachMapEntry(
+            lambda[const file, mut entry, mut rotFieldCount, mut targetRotFieldCount](const StringView key, const MetascriptValue fieldVal) -> b8{
+                if(key == "extra_joints"){
+                    if(!fieldVal.isList()){
+                        error("{} '{}': field 'extra_joints' must be a list of joint maps", s_JointComponentDiagnosticPrefix, PathToString(file));
                         return false;
                     }
-                    u32 extraRotFieldCount = 0u;
-                    u32 extraTargetRotFieldCount = 0u;
-                    if(!item.forEachMapEntry(lambda[const file, mut entry, const i, mut extraRotFieldCount, mut extraTargetRotFieldCount](const StringView eKey, const MetascriptValue eVal) -> b8{
-                        return ApplyJointEntryField(file, eKey, eVal, entry.component.extraJoints[i], extraRotFieldCount, extraTargetRotFieldCount);
-                    }))
-                        return false;
+                    const Span<MetascriptValue> items = fieldVal.listView();
+                    entry.component.extraJoints.clear();
+                    entry.component.extraJoints.resize(items.size());
+                    for(usize i = 0u; i < items.size(); ++i){
+                        const MetascriptValue item = items[i];
+                        if(!item.isMap()){
+                            error("{} '{}': 'extra_joints[{}]' must be a map", s_JointComponentDiagnosticPrefix, PathToString(file), i);
+                            return false;
+                        }
+                        u32 extraRotFieldCount = 0u;
+                        u32 extraTargetRotFieldCount = 0u;
+                        if(!item.forEachMapEntry(
+                            lambda[const file, mut entry, const i, mut extraRotFieldCount, mut extraTargetRotFieldCount](const StringView eKey, const MetascriptValue eVal) -> b8{
+                                return ApplyJointEntryField(file, eKey, eVal, entry.component.extraJoints[i], extraRotFieldCount, extraTargetRotFieldCount);
+                            }
+                        ))
+                            return false;
+                    }
+                    return true;
                 }
-                return true;
+                return ApplyJointEntryField(file, key, fieldVal, entry.component.primaryJoint, rotFieldCount, targetRotFieldCount);
             }
-            return ApplyJointEntryField(file, key, fieldVal, entry.component.primaryJoint, rotFieldCount, targetRotFieldCount);
-        }))
+        ))
             return MakeUnexpected(Failure());
     }
 
@@ -1749,87 +1823,127 @@ Expected<JointComponentCookEntry> ParseJointComponentCookMetadata(const Name vir
 
 Expected<PhysicsWorldConfigComponentCookEntry> ParsePhysicsWorldConfigComponentCookMetadata(const Name virtualPath, const Path file, const MetascriptValue value){
     PhysicsWorldConfigComponentCookEntry entry;
-    if(!ValidateOptionalSceneMetadataMap(file, value, s_PhysicsWorldConfigComponentDiagnosticPrefix)
-        || !AssignCookEntryVirtualPath(virtualPath, file, s_PhysicsWorldConfigComponentDiagnosticPrefix, entry))
+    if(!ValidateOptionalSceneMetadataMap(file, value, s_PhysicsWorldConfigComponentDiagnosticPrefix) || !AssignCookEntryVirtualPath(virtualPath, file, s_PhysicsWorldConfigComponentDiagnosticPrefix, entry))
         return MakeUnexpected(Failure());
 
     if(value.isMap()){
-        if(!value.forEachMapEntry(lambda[const file, mut entry](const StringView key, const MetascriptValue fieldVal) -> b8{
-            if(key == "backend_mode"){
-                const Expected<StringView> text = ReadPhysicsStringValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, "backend_mode");
-                if(!text.has_value())
-                    return false;
-                if(text.value() == "auto") entry.component.backendMode = PhysicsBackendMode::Auto;
-                else if(text.value() == "cpu_only") entry.component.backendMode = PhysicsBackendMode::CpuOnly;
-                else if(text.value() == "gpu_preferred") entry.component.backendMode = PhysicsBackendMode::GpuPreferred;
-                else{
-                    error("{} '{}': field 'backend_mode' must be 'auto', 'cpu_only', or 'gpu_preferred'", s_PhysicsWorldConfigComponentDiagnosticPrefix, PathToString(file));
-                    return false;
-                }
-                return true;
-            }
-            if(key == "gravity"){
-                const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, 0.0f);
-                if(!v.has_value()) return false;
-                entry.component.gravity = v.value();
-                return true;
-            }
-            if(key == "restitution_threshold") return ReadPhysicsF32Value(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.restitutionThreshold);
-            if(key == "hit_event_threshold") return ReadPhysicsF32Value(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.hitEventThreshold);
-            if(key == "contact_hertz") return ReadPhysicsF32Value(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.contactHertz);
-            if(key == "contact_damping_ratio") return ReadPhysicsF32Value(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.contactDampingRatio);
-            if(key == "max_linear_velocity") return ReadPhysicsF32Value(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.maxLinearVelocity);
-            if(key == "time_to_sleep") return ReadPhysicsF32Value(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.timeToSleep);
-            if(key == "fixed_delta_time") return ReadPhysicsF32Value(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.fixedDeltaTime);
-            if(key == "sub_step_count") return ReadPhysicsU32Value(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.subStepCount);
-            if(key == "max_sub_steps_per_frame") return ReadPhysicsU32Value(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.maxSubStepsPerFrame);
-            if(key == "gpu_dispatch_threshold") return ReadPhysicsU32Value(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.gpuDispatchThreshold);
-            if(key == "collision_layer_matrix_asset") return ReadPhysicsAssetRefValue<CollisionLayerMatrixAsset>(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.collisionLayerMatrixAsset);
-            if(key == "enable_sleep") return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.enableSleep);
-            if(key == "enable_continuous") return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.enableContinuous);
-            if(key == "enable_contact_softening") return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.enableContactSoftening);
-            if(key == "enable_warm_starting") return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.enableWarmStarting);
-            if(key == "paused") return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.paused);
-            if(key == "enable_gpu_collision") return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.enableGpuCollision);
-            if(key == "force_gpu_collision") return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.forceGpuCollision);
-            if(key == "gpu_resident_mode") return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.gpuResidentMode);
-            if(key == "use_gpu_lbvh_broadphase") return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.useGpuLbvhBroadphase);
-            if(key == "interpolate_transforms") return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.interpolateTransforms);
-            if(key == "publish_events_to_message_bus") return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.publishEventsToMessageBus);
-            if(key == "publish_continuous_events_to_message_bus") return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.publishContinuousEventsToMessageBus);
-            if(key == "enable_block_solver") return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.enableBlockSolver);
-            if(key == "enable_shock_propagation") return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.enableShockPropagation);
-            if(key == "deterministic_mode") return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.deterministicMode);
-            if(key == "enable_global_ccd") return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.enableGlobalCcd);
-            if(key == "enable_per_point_friction") return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.enablePerPointFriction);
-            if(key == "enable_double_precision_positions") return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.enableDoublePrecisionPositions);
-            if(key == "enable_split_impulse") return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.enableSplitImpulse);
-            if(key == "enable_xpbd_contacts") return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.enableXpbdContacts);
-            if(key == "enable_static_static_sensor_events") return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.enableStaticStaticSensorEvents);
-            if(key == "enable_kinematic_static_contacts") return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.enableKinematicStaticContacts);
-            if(key == "contact_compliance") return ReadPhysicsF32Value(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.contactCompliance);
-            if(key == "splash_impulse_threshold") return ReadPhysicsF32Value(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.splashImpulseThreshold);
-            if(key == "broad_phase_layer_masks"){
-                if(!fieldVal.isList()){
-                    error("{} '{}': field 'broad_phase_layer_masks' must be a non-empty list of up to 32 u32 masks", s_PhysicsWorldConfigComponentDiagnosticPrefix, PathToString(file));
-                    return false;
-                }
-                const Span<MetascriptValue> items = fieldVal.listView();
-                if(items.empty() || items.size() > 32u){
-                    error("{} '{}': field 'broad_phase_layer_masks' expects 1..32 entries", s_PhysicsWorldConfigComponentDiagnosticPrefix, PathToString(file));
-                    return false;
-                }
-                for(usize i = 0u; i < items.size(); ++i){
-                    u32 mask = u32.max;
-                    if(!ReadPhysicsU32Value(file, items[i], s_PhysicsWorldConfigComponentDiagnosticPrefix, key, mask))
+        if(!value.forEachMapEntry(
+            lambda[const file, mut entry](const StringView key, const MetascriptValue fieldVal) -> b8{
+                if(key == "backend_mode"){
+                    const Expected<StringView> text = ReadPhysicsStringValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, "backend_mode");
+                    if(!text.has_value())
                         return false;
-                    entry.component.broadPhaseLayerMasks[i] = mask;
+                    if(text.value() == "auto")
+                        entry.component.backendMode = PhysicsBackendMode::Auto;
+                    else if(text.value() == "cpu_only")
+                        entry.component.backendMode = PhysicsBackendMode::CpuOnly;
+                    else if(text.value() == "gpu_preferred")
+                        entry.component.backendMode = PhysicsBackendMode::GpuPreferred;
+                    else{
+                        error("{} '{}': field 'backend_mode' must be 'auto', 'cpu_only', or 'gpu_preferred'", s_PhysicsWorldConfigComponentDiagnosticPrefix, PathToString(file));
+                        return false;
+                    }
+                    return true;
                 }
-                return true;
+                if(key == "gravity"){
+                    const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, 0.0f);
+                    if(!v.has_value())
+                        return false;
+                    entry.component.gravity = v.value();
+                    return true;
+                }
+                if(key == "restitution_threshold")
+                    return ReadPhysicsF32Value(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.restitutionThreshold);
+                if(key == "hit_event_threshold")
+                    return ReadPhysicsF32Value(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.hitEventThreshold);
+                if(key == "contact_hertz")
+                    return ReadPhysicsF32Value(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.contactHertz);
+                if(key == "contact_damping_ratio")
+                    return ReadPhysicsF32Value(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.contactDampingRatio);
+                if(key == "max_linear_velocity")
+                    return ReadPhysicsF32Value(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.maxLinearVelocity);
+                if(key == "time_to_sleep")
+                    return ReadPhysicsF32Value(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.timeToSleep);
+                if(key == "fixed_delta_time")
+                    return ReadPhysicsF32Value(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.fixedDeltaTime);
+                if(key == "sub_step_count")
+                    return ReadPhysicsU32Value(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.subStepCount);
+                if(key == "max_sub_steps_per_frame")
+                    return ReadPhysicsU32Value(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.maxSubStepsPerFrame);
+                if(key == "gpu_dispatch_threshold")
+                    return ReadPhysicsU32Value(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.gpuDispatchThreshold);
+                if(key == "collision_layer_matrix_asset")
+                    return ReadPhysicsAssetRefValue<CollisionLayerMatrixAsset>(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.collisionLayerMatrixAsset);
+                if(key == "enable_sleep")
+                    return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.enableSleep);
+                if(key == "enable_continuous")
+                    return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.enableContinuous);
+                if(key == "enable_contact_softening")
+                    return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.enableContactSoftening);
+                if(key == "enable_warm_starting")
+                    return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.enableWarmStarting);
+                if(key == "paused")
+                    return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.paused);
+                if(key == "enable_gpu_collision")
+                    return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.enableGpuCollision);
+                if(key == "force_gpu_collision")
+                    return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.forceGpuCollision);
+                if(key == "gpu_resident_mode")
+                    return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.gpuResidentMode);
+                if(key == "use_gpu_lbvh_broadphase")
+                    return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.useGpuLbvhBroadphase);
+                if(key == "interpolate_transforms")
+                    return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.interpolateTransforms);
+                if(key == "publish_events_to_message_bus")
+                    return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.publishEventsToMessageBus);
+                if(key == "publish_continuous_events_to_message_bus")
+                    return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.publishContinuousEventsToMessageBus);
+                if(key == "enable_block_solver")
+                    return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.enableBlockSolver);
+                if(key == "enable_shock_propagation")
+                    return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.enableShockPropagation);
+                if(key == "deterministic_mode")
+                    return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.deterministicMode);
+                if(key == "enable_global_ccd")
+                    return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.enableGlobalCcd);
+                if(key == "enable_per_point_friction")
+                    return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.enablePerPointFriction);
+                if(key == "enable_double_precision_positions")
+                    return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.enableDoublePrecisionPositions);
+                if(key == "enable_split_impulse")
+                    return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.enableSplitImpulse);
+                if(key == "enable_xpbd_contacts")
+                    return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.enableXpbdContacts);
+                if(key == "enable_static_static_sensor_events")
+                    return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.enableStaticStaticSensorEvents);
+                if(key == "enable_kinematic_static_contacts")
+                    return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.enableKinematicStaticContacts);
+                if(key == "contact_compliance")
+                    return ReadPhysicsF32Value(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.contactCompliance);
+                if(key == "splash_impulse_threshold")
+                    return ReadPhysicsF32Value(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.splashImpulseThreshold);
+                if(key == "broad_phase_layer_masks"){
+                    if(!fieldVal.isList()){
+                        error("{} '{}': field 'broad_phase_layer_masks' must be a non-empty list of up to 32 u32 masks", s_PhysicsWorldConfigComponentDiagnosticPrefix, PathToString(file));
+                        return false;
+                    }
+                    const Span<MetascriptValue> items = fieldVal.listView();
+                    if(items.empty() || items.size() > 32u){
+                        error("{} '{}': field 'broad_phase_layer_masks' expects 1..32 entries", s_PhysicsWorldConfigComponentDiagnosticPrefix, PathToString(file));
+                        return false;
+                    }
+                    for(usize i = 0u; i < items.size(); ++i){
+                        u32 mask = u32.max;
+                        if(!ReadPhysicsU32Value(file, items[i], s_PhysicsWorldConfigComponentDiagnosticPrefix, key, mask))
+                            return false;
+                        entry.component.broadPhaseLayerMasks[i] = mask;
+                    }
+                    return true;
+                }
+                error("{} '{}': unsupported asset field '{}'", s_PhysicsWorldConfigComponentDiagnosticPrefix, PathToString(file), key);
+                return false;
             }
-            error("{} '{}': unsupported asset field '{}'", s_PhysicsWorldConfigComponentDiagnosticPrefix, PathToString(file), key);
-            return false;
-        }))
+        ))
             return MakeUnexpected(Failure());
     }
 
@@ -1840,18 +1954,22 @@ Expected<PhysicsWorldConfigComponentCookEntry> ParsePhysicsWorldConfigComponentC
 
 Expected<PhysicsParentComponentCookEntry> ParsePhysicsParentComponentCookMetadata(const Name virtualPath, const Path file, const MetascriptValue value){
     PhysicsParentComponentCookEntry entry;
-    if(!ValidateOptionalSceneMetadataMap(file, value, s_PhysicsParentComponentDiagnosticPrefix)
-        || !AssignCookEntryVirtualPath(virtualPath, file, s_PhysicsParentComponentDiagnosticPrefix, entry))
+    if(!ValidateOptionalSceneMetadataMap(file, value, s_PhysicsParentComponentDiagnosticPrefix) || !AssignCookEntryVirtualPath(virtualPath, file, s_PhysicsParentComponentDiagnosticPrefix, entry))
         return MakeUnexpected(Failure());
 
     if(value.isMap()){
-        if(!value.forEachMapEntry(lambda[const file, mut entry](const StringView key, const MetascriptValue fieldVal) -> b8{
-            if(key == "parent_entity") return ReadPhysicsNameValue(file, fieldVal, s_PhysicsParentComponentDiagnosticPrefix, key, entry.component.parentEntityName);
-            if(key == "inherit_scale") return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsParentComponentDiagnosticPrefix, key, entry.component.inheritScale);
-            if(key == "attach_collider_to_parent") return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsParentComponentDiagnosticPrefix, key, entry.component.attachColliderToParentBody);
-            error("{} '{}': unsupported asset field '{}'", s_PhysicsParentComponentDiagnosticPrefix, PathToString(file), key);
-            return false;
-        }))
+        if(!value.forEachMapEntry(
+            lambda[const file, mut entry](const StringView key, const MetascriptValue fieldVal) -> b8{
+                if(key == "parent_entity")
+                    return ReadPhysicsNameValue(file, fieldVal, s_PhysicsParentComponentDiagnosticPrefix, key, entry.component.parentEntityName);
+                if(key == "inherit_scale")
+                    return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsParentComponentDiagnosticPrefix, key, entry.component.inheritScale);
+                if(key == "attach_collider_to_parent")
+                    return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsParentComponentDiagnosticPrefix, key, entry.component.attachColliderToParentBody);
+                error("{} '{}': unsupported asset field '{}'", s_PhysicsParentComponentDiagnosticPrefix, PathToString(file), key);
+                return false;
+            }
+        ))
             return MakeUnexpected(Failure());
     }
 

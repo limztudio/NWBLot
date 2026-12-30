@@ -15,13 +15,7 @@ f32 NwbPhysicsClipSegmentParam(const f32 prevDist, const f32 curDist){
     return 0.0f;
 }
 
-b8 NwbPhysicsEvalSimplex(
-    const Array<f32x4, 4u> sW,
-    const u32 count,
-    mut Array<u32, 4u> outSlots,
-    mut Array<f32, 4u> outWeights,
-    mut u32 outNextCount
-){
+b8 NwbPhysicsEvalSimplex(const Array<f32x4, 4u> sW, const u32 count, mut Array<u32, 4u> outSlots, mut Array<f32, 4u> outWeights, mut u32 outNextCount){
     outSlots[0u] = 0u;
     outSlots[1u] = 1u;
     outSlots[2u] = 2u;
@@ -147,11 +141,7 @@ b8 NwbPhysicsCastRoundShapeOnBoxFace(
             continue;
         const f32 fraction = gap / approach;
         const VectorSingle contact = support + translation * fraction - normal * querySkin;
-        if(
-            (axis != 0u && Abs(Dot(contact.xyz, boxX.xyz)) > halfExtents.x)
-            || (axis != 1u && Abs(Dot(contact.xyz, boxY.xyz)) > halfExtents.y)
-            || (axis != 2u && Abs(Dot(contact.xyz, boxZ.xyz)) > halfExtents.z)
-        )
+        if((axis != 0u && Abs(Dot(contact.xyz, boxX.xyz)) > halfExtents.x) || (axis != 1u && Abs(Dot(contact.xyz, boxY.xyz)) > halfExtents.y) || (axis != 2u && Abs(Dot(contact.xyz, boxZ.xyz)) > halfExtents.z))
             continue;
         outFraction = fraction;
         outPoint = VectorSingle((boxCenter + contact).xyz, 0.0f);
@@ -175,13 +165,7 @@ VectorSingle NwbPhysicsSupportConeLocal(const f32 radius, const f32 halfHeight, 
     return VectorSingle(0.0f, -halfHeight, 0.0f, 0.0f);
 }
 
-VectorSingle NwbPhysicsSupportTaperedCapsuleLocal(
-    const VectorSingle p0,
-    const VectorSingle p1,
-    const f32 r0,
-    const f32 r1,
-    const VectorSingle localDir
-){
+VectorSingle NwbPhysicsSupportTaperedCapsuleLocal(const VectorSingle p0, const VectorSingle p1, const f32 r0, const f32 r1, const VectorSingle localDir){
     const VectorSingle dir3 = VectorSingle(localDir.xyz, 0.0f);
     const VectorSingle p03 = VectorSingle(p0.xyz, 0.0f);
     const VectorSingle p13 = VectorSingle(p1.xyz, 0.0f);
@@ -193,14 +177,7 @@ VectorSingle NwbPhysicsSupportTaperedCapsuleLocal(
     return s0;
 }
 
-b8 NwbPhysicsEpaComputeFacePlane(
-    const VectorSingle a,
-    const VectorSingle b,
-    const VectorSingle c,
-    const VectorSingle interior,
-    mut VectorSingle outNormalDist,
-    mut b8 outFlipped
-){
+b8 NwbPhysicsEpaComputeFacePlane(const VectorSingle a, const VectorSingle b, const VectorSingle c, const VectorSingle interior, mut VectorSingle outNormalDist, mut b8 outFlipped){
     outNormalDist = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
     outFlipped = false;
     const VectorSingle a3 = VectorSingle(a.xyz, 0.0f);
@@ -220,14 +197,7 @@ b8 NwbPhysicsEpaComputeFacePlane(
     return true;
 }
 
-void NwbPhysicsSelectManifold4Indices(
-    const Array<f32x4, s_GpuMaxMeshCandidates> candPos,
-    const Array<f32, s_GpuMaxMeshCandidates> candSep,
-    const u32 candCount,
-    const VectorSingle clipRefNLocal,
-    mut Array<u32, 4u> outIndices,
-    mut u32 outCount
-){
+void NwbPhysicsSelectManifold4Indices(const Array<f32x4, s_GpuMaxMeshCandidates> candPos, const Array<f32, s_GpuMaxMeshCandidates> candSep, const u32 candCount, const VectorSingle clipRefNLocal, mut Array<u32, 4u> outIndices, mut u32 outCount){
     outIndices[0u] = 0u;
     outIndices[1u] = 1u;
     outIndices[2u] = 2u;
@@ -393,13 +363,7 @@ VectorSingle NwbPhysicsOctagonCosSin(const u32 idx){
     return VectorSingle(cs.x, cs.y, 0.0f, 0.0f);
 }
 
-void NwbPhysicsBuildOctagonCapPatch(
-    const VectorSingle center,
-    const VectorSingle normal,
-    const f32 radius,
-    mut Array<f32x4, s_GpuMaxClipPoints> outVerts,
-    mut Array<u32, s_GpuMaxClipPoints> outFeats
-){
+void NwbPhysicsBuildOctagonCapPatch(const VectorSingle center, const VectorSingle normal, const f32 radius, mut Array<f32x4, s_GpuMaxClipPoints> outVerts, mut Array<u32, s_GpuMaxClipPoints> outFeats){
     const VectorSingle center3 = VectorSingle(center.xyz, 0.0f);
     VectorSingle b1 = VectorSingle(0.0f);
     VectorSingle b2 = VectorSingle(0.0f);
@@ -412,16 +376,7 @@ void NwbPhysicsBuildOctagonCapPatch(
     }
 }
 
-b8 NwbPhysicsClipSegmentEdgePlane(
-    const VectorSingle seg0,
-    const VectorSingle segDir,
-    const VectorSingle edge0,
-    const VectorSingle edge1,
-    const VectorSingle polyNormal,
-    const f32 tol,
-    mut f32 inOutTMin,
-    mut f32 inOutTMax
-){
+b8 NwbPhysicsClipSegmentEdgePlane(const VectorSingle seg0, const VectorSingle segDir, const VectorSingle edge0, const VectorSingle edge1, const VectorSingle polyNormal, const f32 tol, mut f32 inOutTMin, mut f32 inOutTMax){
     const VectorSingle s03 = VectorSingle(seg0.xyz, 0.0f);
     const VectorSingle sDir3 = VectorSingle(segDir.xyz, 0.0f);
     const VectorSingle e03 = VectorSingle(edge0.xyz, 0.0f);
@@ -443,17 +398,7 @@ b8 NwbPhysicsClipSegmentEdgePlane(
     return inOutTMin <= inOutTMax;
 }
 
-b8 NwbPhysicsClipSegmentToPolygon(
-    const VectorSingle seg0,
-    const VectorSingle seg1,
-    const Array<f32x4, s_GpuMaxClipPoints> poly,
-    const u32 polyCount,
-    const VectorSingle polyN,
-    const f32 tol,
-    mut VectorSingle outP0,
-    mut VectorSingle outP1,
-    mut u32 outCount
-){
+b8 NwbPhysicsClipSegmentToPolygon(const VectorSingle seg0, const VectorSingle seg1, const Array<f32x4, s_GpuMaxClipPoints> poly, const u32 polyCount, const VectorSingle polyN, const f32 tol, mut VectorSingle outP0, mut VectorSingle outP1, mut u32 outCount){
     const VectorSingle s0 = VectorSingle(seg0.xyz, 0.0f);
     const VectorSingle s1 = VectorSingle(seg1.xyz, 0.0f);
     const VectorSingle pN3 = VectorSingle(polyN.xyz, 0.0f);
@@ -488,14 +433,7 @@ b8 NwbPhysicsClipSegmentToPolygon(
     return true;
 }
 
-void NwbPhysicsTriEdgeClipPlane(
-    const VectorSingle ea,
-    const VectorSingle eb,
-    const VectorSingle eOpp,
-    const VectorSingle triN,
-    mut VectorSingle outSn,
-    mut f32 outOff
-){
+void NwbPhysicsTriEdgeClipPlane(const VectorSingle ea, const VectorSingle eb, const VectorSingle eOpp, const VectorSingle triN, mut VectorSingle outSn, mut f32 outOff){
     const VectorSingle ea3 = VectorSingle(ea.xyz, 0.0f);
     const VectorSingle eb3 = VectorSingle(eb.xyz, 0.0f);
     const VectorSingle eOpp3 = VectorSingle(eOpp.xyz, 0.0f);
@@ -506,14 +444,7 @@ void NwbPhysicsTriEdgeClipPlane(
     outOff = Dot(outSn.xyz, ea3.xyz) + s_LinearSlop;
 }
 
-void NwbPhysicsClipSegmentTrianglePlane(
-    const VectorSingle a,
-    const VectorSingle b,
-    const VectorSingle n,
-    const f32 off,
-    mut f32 tMin,
-    mut f32 tMax
-){
+void NwbPhysicsClipSegmentTrianglePlane(const VectorSingle a, const VectorSingle b, const VectorSingle n, const f32 off, mut f32 tMin, mut f32 tMax){
     const VectorSingle a3 = VectorSingle(a.xyz, 0.0f);
     const VectorSingle b3 = VectorSingle(b.xyz, 0.0f);
     const VectorSingle n3 = VectorSingle(n.xyz, 0.0f);
@@ -574,15 +505,7 @@ u32 NwbPhysicsClipPolyAgainstTriEdges(
     return polyCount;
 }
 
-void NwbPhysicsGetBoxFace(
-    const VectorSingle center,
-    const VectorSingle ax,
-    const VectorSingle ay,
-    const VectorSingle az,
-    const VectorSingle halfExtents,
-    const i32 faceIdx,
-    mut Array<f32x4, 4u> outVerts
-){
+void NwbPhysicsGetBoxFace(const VectorSingle center, const VectorSingle ax, const VectorSingle ay, const VectorSingle az, const VectorSingle halfExtents, const i32 faceIdx, mut Array<f32x4, 4u> outVerts){
     const VectorSingle c3 = VectorSingle(center.xyz, 0.0f);
     const VectorSingle ax3 = VectorSingle(ax.xyz, 0.0f);
     const VectorSingle ay3 = VectorSingle(ay.xyz, 0.0f);
@@ -919,14 +842,7 @@ b8 NwbPhysicsCollideSphereBox(
     return true;
 }
 
-void NwbPhysicsClosestPointSegmentToBoxLocal(
-    const VectorSingle l0In,
-    const VectorSingle l1In,
-    const VectorSingle halfExtents,
-    mut VectorSingle outSegPt,
-    mut VectorSingle outBoxPt,
-    mut f32 outDistSq
-){
+void NwbPhysicsClosestPointSegmentToBoxLocal(const VectorSingle l0In, const VectorSingle l1In, const VectorSingle halfExtents, mut VectorSingle outSegPt, mut VectorSingle outBoxPt, mut f32 outDistSq){
     const VectorSingle l0 = VectorSingle(l0In.xyz, 0.0f);
     const VectorSingle l1 = VectorSingle(l1In.xyz, 0.0f);
     const VectorSingle hBox = VectorSingle(halfExtents.xyz, 0.0f);

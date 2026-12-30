@@ -72,7 +72,14 @@ extern class TrackedStates{
 };
 
 [cpp_name("::NWB::Core::GpuTaskGraphCompilerDetail::CollectLatestResourceStateFragments")]
-extern b8 CollectLatestResourceStateFragments(const Span<TrackedCompiledResourceState> states, const TrackedResourceStateHistory history, const GpuTaskGraphResourceView resource, const Span<GpuTaskResourceRange> ranges, mut auto scratch, mut TrackedStateFragments fragments);
+extern b8 CollectLatestResourceStateFragments(
+    const Span<TrackedCompiledResourceState> states,
+    const TrackedResourceStateHistory history,
+    const GpuTaskGraphResourceView resource,
+    const Span<GpuTaskResourceRange> ranges,
+    mut auto scratch,
+    mut TrackedStateFragments fragments
+);
 
 [cpp_name("::NWB::Core::GpuTaskGraphCompilerDetail::CollectTerminalResourceStateFragments")]
 extern b8 CollectTerminalResourceStateFragments(const Span<TrackedCompiledResourceState> states, const TrackedResourceStateHistory history, const GpuTaskGraphResourceView resource, mut auto scratch, mut TrackedStateFragments fragments);
@@ -93,7 +100,16 @@ extern class GpuSubmissionUseIndex{
     usize next(const usize index)const;
 };
 [cpp_name("::NWB::Core::GpuTaskGraphCompilerDetail::CollectResourceFirstUseRangesWithinTask")]
-extern b8 CollectResourceFirstUseRangesWithinTask(const GpuTaskGraphDeclarationReadView graph, const GpuTaskGraphTaskView task, const GpuSubmissionUseIndex history, const usize index, const GpuTaskGraphResourceView resource, const GpuTaskResourceRange range, mut auto scratch, mut auto ranges);
+extern b8 CollectResourceFirstUseRangesWithinTask(
+    const GpuTaskGraphDeclarationReadView graph,
+    const GpuTaskGraphTaskView task,
+    const GpuSubmissionUseIndex history,
+    const usize index,
+    const GpuTaskGraphResourceView resource,
+    const GpuTaskResourceRange range,
+    mut auto scratch,
+    mut auto ranges
+);
 
 
 [cpp_name("::NWB::Core::GpuTaskGraphCompilerDetail::BuildResourceVersionDependencyEdges")]

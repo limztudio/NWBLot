@@ -98,18 +98,12 @@ void NwbCausticResolveUpsampleRun(
         }
         g_NwbCausticUpsampleColor[lane] = packedColor;
     }
-    const i32x2u fullTap0 = i32x2u(
-        Clamp(fullGroupBaseX + cast<i32>(lane % s_CausticUpsampleFullTileSide), 0, fw - 1),
-        Clamp(fullGroupBaseY + cast<i32>(lane / s_CausticUpsampleFullTileSide), 0, fh - 1)
-    );
+    const i32x2u fullTap0 = i32x2u(Clamp(fullGroupBaseX + cast<i32>(lane % s_CausticUpsampleFullTileSide), 0, fw - 1), Clamp(fullGroupBaseY + cast<i32>(lane / s_CausticUpsampleFullTileSide), 0, fh - 1));
     const VectorHalf fullWorld0 = NwbCausticResolveWorldAtFull(worldPositionTex, fullTap0);
     g_NwbCausticUpsampleFullWorld[lane] = f16x4(fullWorld0.x, fullWorld0.y, fullWorld0.z, 0.0h);
     const u32 fullIdx1 = lane + s_ShaderCausticResolveGroupSize * s_ShaderCausticResolveGroupSize;
     if(fullIdx1 < s_CausticUpsampleFullTileTexels){
-        const i32x2u fullTap1 = i32x2u(
-            Clamp(fullGroupBaseX + cast<i32>(fullIdx1 % s_CausticUpsampleFullTileSide), 0, fw - 1),
-            Clamp(fullGroupBaseY + cast<i32>(fullIdx1 / s_CausticUpsampleFullTileSide), 0, fh - 1)
-        );
+        const i32x2u fullTap1 = i32x2u(Clamp(fullGroupBaseX + cast<i32>(fullIdx1 % s_CausticUpsampleFullTileSide), 0, fw - 1), Clamp(fullGroupBaseY + cast<i32>(fullIdx1 / s_CausticUpsampleFullTileSide), 0, fh - 1));
         const VectorHalf fullWorld1 = NwbCausticResolveWorldAtFull(worldPositionTex, fullTap1);
         g_NwbCausticUpsampleFullWorld[fullIdx1] = f16x4(fullWorld1.x, fullWorld1.y, fullWorld1.z, 0.0h);
     }

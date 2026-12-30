@@ -91,21 +91,15 @@ struct ClearBufferFromAtomicPayload final{
     const Core::GpuExternalCompletionId cpuRecordExt = *cpuRecordExtResult;
 
     const Name unboundId("tests/gpu_sync/ext_unbound");
-    const auto unboundExtResult = graph.importExternalCompletion(
-        Core::GpuExternalCompletionDesc().setIdentity(unboundId).setMarkerLabel(AStringView("Unbound Ext"))
-    );
+    const auto unboundExtResult = graph.importExternalCompletion(Core::GpuExternalCompletionDesc().setIdentity(unboundId).setMarkerLabel(AStringView("Unbound Ext")));
     if(!unboundExtResult || !unboundExtResult->valid())
         return false;
     const Core::GpuExternalCompletionId unboundExt = *unboundExtResult;
 
     const Name mixedId("tests/gpu_sync/ext_mixed");
-    if(graph.importExternalCompletion(
-        Core::GpuExternalCompletionDesc().setIdentity(mixedId).setMarkerLabel(AStringView("Mixed")).setToken(gpuToken).setHostSignal(hostSignal)
-    ))
+    if(graph.importExternalCompletion(Core::GpuExternalCompletionDesc().setIdentity(mixedId).setMarkerLabel(AStringView("Mixed")).setToken(gpuToken).setHostSignal(hostSignal)))
         return false;
-    if(graph.importExternalCompletion(
-        Core::GpuExternalCompletionDesc().setIdentity(mixedId).setMarkerLabel(AStringView("Mixed Cpu")).setHostSignal(hostSignal).setCpuTask(cpuTask)
-    ))
+    if(graph.importExternalCompletion(Core::GpuExternalCompletionDesc().setIdentity(mixedId).setMarkerLabel(AStringView("Mixed Cpu")).setHostSignal(hostSignal).setCpuTask(cpuTask)))
         return false;
 
     if(graph.importCpuTaskCompletion(cpuExecId, AStringView("Stage Conflict"), cpuTask, Core::GpuCpuDependencyStage::Record))
@@ -274,12 +268,7 @@ struct ClearBufferFromAtomicPayload final{
     if(!cpuProducer)
         return false;
 
-    const auto cpuExecCompletion = graph.importCpuTaskCompletion(
-        Name("tests/gpu_sync/e2e_cpu_exec"),
-        AStringView("E2E CPU Producer"),
-        *cpuProducer,
-        Core::GpuCpuDependencyStage::Execute
-    );
+    const auto cpuExecCompletion = graph.importCpuTaskCompletion(Name("tests/gpu_sync/e2e_cpu_exec"), AStringView("E2E CPU Producer"), *cpuProducer, Core::GpuCpuDependencyStage::Execute);
     if(!cpuExecCompletion)
         return false;
 
@@ -292,14 +281,7 @@ struct ClearBufferFromAtomicPayload final{
             .setInitialState(Core::ResourceStates::CopySource)
             .setInitialAvailabilityCompletion(*cpuExecCompletion)
     );
-    const auto gpuId = graph.importBuffer(
-        *gpuBuf,
-        Core::GpuGraphResourceDesc()
-            .setIdentity(Name("tests/gpu_sync/e2e_gpu"))
-            .setMarkerLabel(AStringView("E2E GPU"))
-            .setType(Core::GpuGraphResourceType::Buffer)
-            .setInitialState(Core::ResourceStates::Common)
-    );
+    const auto gpuId = graph.importBuffer(*gpuBuf, Core::GpuGraphResourceDesc().setIdentity(Name("tests/gpu_sync/e2e_gpu")).setMarkerLabel(AStringView("E2E GPU")).setType(Core::GpuGraphResourceType::Buffer).setInitialState(Core::ResourceStates::Common));
     const auto readbackId = graph.importBuffer(
         *readbackBuf,
         Core::GpuGraphResourceDesc()
@@ -319,12 +301,7 @@ struct ClearBufferFromAtomicPayload final{
         .destinationOffsetBytes = 0u,
         .dataSizeBytes = 64u,
     };
-    const auto uploadTask = graph.addCopyBufferTask(
-        Core::GpuTaskDesc()
-            .setIdentity(Name("tests/gpu_sync/e2e_copy_to_gpu"))
-            .setMarkerLabel(AStringView("E2E Copy To GPU")),
-        Core::GpuCopyBufferTaskDesc{ .regions = &copyToGpuRegion, .regionCount = 1u }
-    );
+    const auto uploadTask = graph.addCopyBufferTask(Core::GpuTaskDesc().setIdentity(Name("tests/gpu_sync/e2e_copy_to_gpu")).setMarkerLabel(AStringView("E2E Copy To GPU")), Core::GpuCopyBufferTaskDesc{ .regions = &copyToGpuRegion, .regionCount = 1u });
     if(!uploadTask)
         return false;
 
@@ -443,12 +420,7 @@ struct ClearBufferFromAtomicPayload final{
         if(!valueProducer)
             return DetachDeviceAndFail(gpuScheduler, *device);
 
-        const auto recordDep = graph.importCpuTaskCompletion(
-            Name("tests/gpu_sync/prerecord_cpu"),
-            AStringView("PreRecord CPU Dep"),
-            *valueProducer,
-            Core::GpuCpuDependencyStage::Record
-        );
+        const auto recordDep = graph.importCpuTaskCompletion(Name("tests/gpu_sync/prerecord_cpu"), AStringView("PreRecord CPU Dep"), *valueProducer, Core::GpuCpuDependencyStage::Record);
         const auto gpuId = graph.importBuffer(
             *gpuBuf,
             Core::GpuGraphResourceDesc()
@@ -548,12 +520,7 @@ struct ClearBufferFromAtomicPayload final{
         if(!session.cpuScheduler.completeExternalTask(*canceledCpu, true))
             return false;
 
-        const auto canceledDep = graph.importCpuTaskCompletion(
-            Name("tests/gpu_sync/canceled_cpu"),
-            AStringView("Canceled CPU Dep"),
-            *canceledCpu,
-            stage
-        );
+        const auto canceledDep = graph.importCpuTaskCompletion(Name("tests/gpu_sync/canceled_cpu"), AStringView("Canceled CPU Dep"), *canceledCpu, stage);
         const auto gpuId = graph.importBuffer(
             *gpuBuf,
             Core::GpuGraphResourceDesc()

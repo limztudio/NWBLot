@@ -18,9 +18,7 @@ b8 ShouldCancelUnfocusedUiEditTransfers(
     const b8 primaryPending,
     const UiTextEditOwner primaryOwner
 ){
-    return (sessionValid && (!focused || focusedOwner != sessionOwner))
-        || (clipboardPending && (!focused || focusedOwner != clipboardOwner))
-        || (primaryPending && (!focused || focusedOwner != primaryOwner));
+    return (sessionValid && (!focused || focusedOwner != sessionOwner)) || (clipboardPending && (!focused || focusedOwner != clipboardOwner)) || (primaryPending && (!focused || focusedOwner != primaryOwner));
 }
 
 u64 AdvanceUiEditSelectionSequence(mut u64 inOutSelectionSequence){
@@ -28,16 +26,7 @@ u64 AdvanceUiEditSelectionSequence(mut u64 inOutSelectionSequence){
     return inOutSelectionSequence;
 }
 
-b8 ResolveNextUiEditCompositionState(
-    const b8 currentComposing,
-    const UiEditBoxEventKind eventKind,
-    const u8 nativeEventKind,
-    const u8 preeditEventKind,
-    const u8 cancelledEventKind,
-    const u8 commitEventKind,
-    const b8 nativeTextEmpty,
-    const b8 isCancelCommand
-){
+b8 ResolveNextUiEditCompositionState(const b8 currentComposing, const UiEditBoxEventKind eventKind, const u8 nativeEventKind, const u8 preeditEventKind, const u8 cancelledEventKind, const u8 commitEventKind, const b8 nativeTextEmpty, const b8 isCancelCommand){
     if(eventKind == UiEditBoxEventKind::Native){
         if(nativeEventKind == preeditEventKind)
             return !nativeTextEmpty;
@@ -54,15 +43,7 @@ b8 ResolveNextUiEditCompositionState(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-EditBoxResult UiEditBoxHost::editNavigated(
-    const WidgetState widget,
-    const EditBoxOptions options,
-    const PopupToken popup,
-    mut EditModel model,
-    mut EditNavigationState navigation,
-    mut IEditNavigationResolver resolver,
-    mut IEditActionSink actions
-){
+EditBoxResult UiEditBoxHost::editNavigated(const WidgetState widget, const EditBoxOptions options, const PopupToken popup, mut EditModel model, mut EditNavigationState navigation, mut IEditNavigationResolver resolver, mut IEditActionSink actions){
     UiEditNavigationBorrow borrowed(navigation, resolver);
     return this.editBorrowed(widget, options, popup, Optional<mut IEditActionSink>(actions), Optional<mut UiEditNavigationBorrow>(borrowed), model);
 }
@@ -384,14 +365,7 @@ void UiEditBoxHost::synchronizeFocus(){
         return;
     const WidgetId currentFocus = this.m_context.input().focus();
     const u64 currentLayoutGeneration = this.m_context.input().layoutGeneration();
-    if(
-        !this.m_focusSyncDirty
-        && this.m_syncedFocusId == currentFocus
-        && this.m_syncedLayoutGeneration == currentLayoutGeneration
-        && !this.m_session.token().valid()
-        && !this.m_clipboard.pending()
-        && !this.m_primary.pending()
-    )
+    if(!this.m_focusSyncDirty && this.m_syncedFocusId == currentFocus && this.m_syncedLayoutGeneration == currentLayoutGeneration && !this.m_session.token().valid() && !this.m_clipboard.pending() && !this.m_primary.pending())
         return;
     const auto entry = this.focusedTextEntry();
     const b8 focused = entry.has_value();

@@ -74,9 +74,7 @@ MStringView CppTypeEmitter::MapBuiltinCppType(const MStringView typeName)noexcep
 
 void CppTypeEmitter::appendQualifiedName(MString& out, const MStringView declNamespace, const MStringView symbolName)const{
     const b8 shadowsGeneratedType = symbolName == CodegenSymbols::s_GpuParamsTypeName;
-    const MStringView ns = shadowsGeneratedType
-        ? (!declNamespace.empty() ? declNamespace : (!m_localNamespace.empty() ? m_localNamespace : m_currentNamespace))
-        : resolveCrossNamespace(declNamespace);
+    const MStringView ns = shadowsGeneratedType ? (!declNamespace.empty() ? declNamespace : (!m_localNamespace.empty() ? m_localNamespace : m_currentNamespace)) : resolveCrossNamespace(declNamespace);
     if(!ns.empty() || shadowsGeneratedType)
         out.append(ContractSemantics::s_CppScopeSeparator);
     if(!ns.empty())
@@ -209,9 +207,7 @@ void CppTypeEmitter::emitTypeCpp(MString& out, const TypeRef& type, const b8 ign
     }
 
     if(type.isFuncType){
-        const b8 injectsCallerArena = type.funcReturnType
-            && m_symbols.resolveRefMode(type.funcReturnType) == ParamPassingMode::None
-            && TypeLayoutAnalyzer(m_symbols).requiresMotherArena(*type.funcReturnType);
+        const b8 injectsCallerArena = type.funcReturnType && m_symbols.resolveRefMode(type.funcReturnType) == ParamPassingMode::None && TypeLayoutAnalyzer(m_symbols).requiresMotherArena(*type.funcReturnType);
         out.append("::InplaceFunction<");
         AppendUnsignedDecimal(out, type.funcCaptureBytes);
         out.append("u, ");
@@ -286,7 +282,10 @@ void CppTypeEmitter::emitTypeCpp(MString& out, const TypeRef& type, const b8 ign
         }
         return;
     }
-    if(const BuiltinGenericTypeInfo* genericInfo = FindBuiltinGenericType(name); genericInfo && (genericInfo->inlineLayoutKind == InlineLayoutKind::Expected || genericInfo->inlineLayoutKind == InlineLayoutKind::Optional) && !type.templateArgs.empty() && type.templateArgs[0].type){
+    if(
+        const BuiltinGenericTypeInfo* genericInfo = FindBuiltinGenericType(name);
+        genericInfo && (genericInfo->inlineLayoutKind == InlineLayoutKind::Expected || genericInfo->inlineLayoutKind == InlineLayoutKind::Optional) && !type.templateArgs.empty() && type.templateArgs[0].type
+    ){
         const MStringView valBase = m_symbols.resolveBaseTypeName(type.templateArgs[0].type->name);
         if(const BuiltinSimdVectorInfo* simdVecInfo = FindBuiltinSimdVectorType(valBase); simdVecInfo && simdVecInfo->cppExportName == simdVecInfo->regCppType){
             const MStringView cppGenericName = !genericInfo->cppExportName.empty() ? genericInfo->cppExportName : name;
@@ -509,10 +508,7 @@ void CppTypeEmitter::emitMethodSignature(MString& out, const ClassDecl* ownerCla
 
 void CppTypeEmitter::emitMethodSignature(MString& out, const ClassDecl* ownerClass, const MethodDecl& method, const b8 isDeclarationInClass, const b8 ownerNeedsMotherArena, const Span<const TypeArg> ownerArgs)const{
     const b8 isOverrideDestructor = method.isDestructor && ownerClass && m_symbols.hasPolymorphicBase(*ownerClass);
-    const b8 prependMotherArena = method.isConstructor
-        && ownerClass
-        && ownerClass->canBorrowMotherArena()
-        && ownerNeedsMotherArena;
+    const b8 prependMotherArena = method.isConstructor && ownerClass && ownerClass->canBorrowMotherArena() && ownerNeedsMotherArena;
     const b8 prependCallerArena = !method.isConstructor && !method.isDestructor && method.injectsCallerArena;
 
     if(!method.isConstructor && !method.isDestructor){
@@ -608,10 +604,7 @@ void CppTypeEmitter::emitMethodSignature(MString& out, const ClassDecl* ownerCla
         SourceEmitter exprEmitter(out.get_allocator().arena(), m_symbols);
         exprEmitter.setCurrentNamespace(m_currentNamespace);
         exprEmitter.setLocalNamespace(m_localNamespace);
-        exprEmitter.emitSynthesizedNoexceptClauses(
-            out,
-            Span<const NoexceptClause>(method.synthesizedNoexceptClauses.data(), method.synthesizedNoexceptClauses.size())
-        );
+        exprEmitter.emitSynthesizedNoexceptClauses(out, Span<const NoexceptClause>(method.synthesizedNoexceptClauses.data(), method.synthesizedNoexceptClauses.size()));
     }
     else if(!method.allowsCppUnwind)
         out.append(method.isConst ? " noexcept" : "noexcept");

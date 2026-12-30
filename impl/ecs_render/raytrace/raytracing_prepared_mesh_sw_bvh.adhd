@@ -67,13 +67,15 @@ class PreparedMeshSwBvhPlanPolicy{
         const b8 buildPending,
         const b8 expectedBuildPending
     )const{
-        return meshName == buildMeshName
+        return
+            meshName == buildMeshName
             && runtimeMesh == buildRuntimeMesh
             && runtimeMeshVersion == buildRuntimeMeshVersion
             && geometryContentRevision == buildGeometryContentRevision
             && acceptedGeometryContentRevision == buildAcceptedGeometryContentRevision
             && refitsSinceRebuild == buildRefitsBeforeBuild
-            && buildPending == expectedBuildPending;
+            && buildPending == expectedBuildPending
+        ;
     }
 
     public b8 matchesFirstBuildFlag(const b8 swBvhTopologyBuilt, const b8 swBvhBuildAccepted, const b8 expectedFirstBuild)const{
@@ -97,13 +99,15 @@ class PreparedMeshSwBvhPlanPolicy{
         const usize visitCounterBytes,
         const usize expectedVisitCounterBytes
     )const{
-        return positionBytes == expectedPositionBytes
+        return
+            positionBytes == expectedPositionBytes
             && indexBytes == expectedIndexBytes
             && nodeBytes == expectedNodeBytes
             && parentBytes == expectedParentBytes
             && sortKeysBytes == expectedSortKeysBytes
             && sortPayloadBytes == expectedSortPayloadBytes
-            && visitCounterBytes == expectedVisitCounterBytes;
+            && visitCounterBytes == expectedVisitCounterBytes
+        ;
     }
 }
 
@@ -122,12 +126,7 @@ MeshSwBvhBuildPlanDecision ResolveMeshSwBvhBuildPlanDecision(const u32 primitive
 }
 
 
-b8 MatchesPreparedMeshSwBvhBuild(
-    const MeshRayTracingResourceSnapshot mesh,
-    const PreparedMeshSwBvhBuild build,
-    const GpuKernelPipelineCache kernelPipelineCache,
-    const RtSceneBvhState state
-){
+b8 MatchesPreparedMeshSwBvhBuild(const MeshRayTracingResourceSnapshot mesh, const PreparedMeshSwBvhBuild build, const GpuKernelPipelineCache kernelPipelineCache, const RtSceneBvhState state){
     PreparedMeshSwBvhPlanPolicy planPolicy;
     if(
         !planPolicy.matchesMesh(mesh, build)
@@ -167,13 +166,7 @@ b8 MatchesPreparedMeshSwBvhBuild(
 }
 
 PreparedMeshSwBvhBuild CapturePreparedMeshSwBvhBuild(const MeshRayTracingResourceSnapshot mesh, const RtSceneBvhState state){
-    const MeshSwBvhBuildPlanDecision decision = ResolveMeshSwBvhBuildPlanDecision(
-        mesh.meshletPrimitiveIndexCount,
-        mesh.runtimeMesh,
-        mesh.swBvhTopologyBuilt,
-        mesh.swBvhBuildAccepted,
-        mesh.swBvhRefitsSinceRebuild
-    );
+    const MeshSwBvhBuildPlanDecision decision = ResolveMeshSwBvhBuildPlanDecision(mesh.meshletPrimitiveIndexCount, mesh.runtimeMesh, mesh.swBvhTopologyBuilt, mesh.swBvhBuildAccepted, mesh.swBvhRefitsSinceRebuild);
     const BufferDesc positionDesc = mesh.positionBuffer.deref().getCreationDescription();
     const BufferDesc indexDesc = mesh.triangleIndexBuffer.deref().getCreationDescription();
     const BufferDesc nodeDesc = mesh.swBvhNodeBuffer.deref().getCreationDescription();
@@ -233,8 +226,18 @@ b8 RendererRayTracingSystem::recordPreparedMeshSwBvhBuildAfterGraphClears(mut Co
     if(build.performRefit)
         recorded = bvh.refitMeshSwBvhPrepared(build.positionHeapHandle.slot(), build.triangleIndexHeapHandle.slot(), build.primitiveCount, build.nodeHeapHandle, build.parentHeapHandle, commandList, nodeBuffer, parentBuffer);
     else
-        recorded = bvh.buildMeshSwBvhPrepared(build.positionHeapHandle.slot(), build.triangleIndexHeapHandle.slot(), build.primitiveCount, VectorSingle(build.aabbMin), VectorSingle(build.aabbMax), build.nodeHeapHandle,
-            build.parentHeapHandle, commandList, nodeBuffer, parentBuffer);
+        recorded = bvh.buildMeshSwBvhPrepared(
+            build.positionHeapHandle.slot(),
+            build.triangleIndexHeapHandle.slot(),
+            build.primitiveCount,
+            VectorSingle(build.aabbMin),
+            VectorSingle(build.aabbMax),
+            build.nodeHeapHandle,
+            build.parentHeapHandle,
+            commandList,
+            nodeBuffer,
+            parentBuffer
+        );
     if(!recorded)
         warning("RendererSystem: failed to record frozen software BVH build for mesh '{}'", build.meshName.resolvedText());
     return recorded;
@@ -248,11 +251,7 @@ void RendererRayTracingSystem::confirmPreparedMeshSwBvhBuilds(){
     b8 allPlansCurrent = true;
     for(const PreparedMeshSwBvhBuild build : this.m_preparedMeshSwBvhBuilds){
         auto meshResult = this.m_meshSystem.findRayTracingResourceSnapshot(build.meshName);
-        if(
-            !meshResult.has_value()
-            || !planPolicy.matchesMesh(meshResult.value(), build)
-            || !planPolicy.matchesFirstBuildFlag(meshResult.value().swBvhTopologyBuilt, meshResult.value().swBvhBuildAccepted, build.firstBuild)
-        ){
+        if(!meshResult.has_value() || !planPolicy.matchesMesh(meshResult.value(), build) || !planPolicy.matchesFirstBuildFlag(meshResult.value().swBvhTopologyBuilt, meshResult.value().swBvhBuildAccepted, build.firstBuild)){
             allPlansCurrent = false;
             continue;
         }

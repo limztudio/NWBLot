@@ -23,7 +23,9 @@ namespace Pipeline{
 class CookVolumeManifest final : NoCopy{
 public:
     explicit CookVolumeManifest(AssetCookWorkspace& workspace)
-        : m_workspace(workspace), manifest(workspace.arena){}
+        : m_workspace(workspace)
+        , manifest(workspace.arena)
+    {}
 
 
 public:

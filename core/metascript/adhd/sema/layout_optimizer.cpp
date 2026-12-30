@@ -276,8 +276,7 @@ b8 LayoutOptimizer::optimizeTranslationUnit(TranslationUnit& unit, MVector<Parse
     }
 
     for(const ClassDecl* decl : unit.classes){
-        if(!decl->recordAlignment || decl->isImported || decl->isExtern || decl->isSerialize
-            || !decl->templateParams.empty() || decl->needsClassArena)
+        if(!decl->recordAlignment || decl->isImported || decl->isExtern || decl->isSerialize || !decl->templateParams.empty() || decl->needsClassArena)
             continue;
         usize naturalAlign = 1u;
         b8 wouldReorder = false;
@@ -491,7 +490,16 @@ void LayoutOptimizer::finalizeClassFieldLayouts(const ClassDecl& decl, const b8 
     finalizeClassFieldLayouts(decl, hasVtablePointer, hasMotherArenaPointer, packSerialize, keepFieldOrder, orderedFields, outTotalSize, outTotalAlign);
 }
 
-void LayoutOptimizer::finalizeClassFieldLayouts(const ClassDecl& decl, const b8 hasVtablePointer, const b8 hasMotherArenaPointer, const b8 packSerialize, const b8 keepFieldOrder, MVector<FieldDecl*>& orderedFields, usize& outTotalSize, usize& outTotalAlign)const noexcept{
+void LayoutOptimizer::finalizeClassFieldLayouts(
+    const ClassDecl& decl,
+    const b8 hasVtablePointer,
+    const b8 hasMotherArenaPointer,
+    const b8 packSerialize,
+    const b8 keepFieldOrder,
+    MVector<FieldDecl*>& orderedFields,
+    usize& outTotalSize,
+    usize& outTotalAlign
+)const noexcept{
     for(FieldDecl* field : orderedFields){
         if(!field || !field->type)
             continue;

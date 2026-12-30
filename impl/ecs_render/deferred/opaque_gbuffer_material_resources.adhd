@@ -20,11 +20,7 @@ class OpaqueGbufferMaterialResources{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<OpaqueGbufferMaterialResources> GatherOpaqueGbufferMaterialResources(
-    const MaterialPassDrawItemPartitions drawItems,
-    const RendererMaterialSystem materialSystem,
-    mut GpuTaskGraph graph
-){
+Expected<OpaqueGbufferMaterialResources> GatherOpaqueGbufferMaterialResources(const MaterialPassDrawItemPartitions drawItems, const RendererMaterialSystem materialSystem, mut GpuTaskGraph graph){
     OpaqueGbufferMaterialResources resources;
     if(!HasOpaquePartitionMaterialGeometry(drawItems))
         return resources;
@@ -37,11 +33,7 @@ Expected<OpaqueGbufferMaterialResources> GatherOpaqueGbufferMaterialResources(
     }
     resources.geometrySet = geometrySet.value();
 
-    const Expected<GpuGraphResourceSetId> sampledTextureSet = GatherOpaqueGbufferSampledTextureSet(
-        drawItems,
-        materialSystem,
-        graph
-    );
+    const Expected<GpuGraphResourceSetId> sampledTextureSet = GatherOpaqueGbufferSampledTextureSet(drawItems, materialSystem, graph);
     resources.sampledTexturesCollected = sampledTextureSet.has_value();
     if(!resources.sampledTexturesCollected){
         warning("RendererSystem: could not declare prepared opaque material sampled textures");

@@ -26,12 +26,7 @@ namespace EnvironmentDetail{
 
 
 template<ArenaLike ArenaT, typename OnPresent, typename OnMissing>
-[[nodiscard]] inline auto VisitEnvironmentVariable(
-    ArenaT& arena,
-    const AStringView name,
-    OnPresent onPresent,
-    OnMissing onMissing
-) -> decltype(onPresent(AStringView{})){
+[[nodiscard]] inline auto VisitEnvironmentVariable(ArenaT& arena, const AStringView name, OnPresent onPresent, OnMissing onMissing) -> decltype(onPresent(AStringView{})){
     using ResultT = decltype(onPresent(AStringView{}));
     if(name.empty() || name.find('\0') != AStringView::npos || name.find('=') != AStringView::npos)
         return MakeUnexpected(MakeErrorCode(ErrorCondition::invalid_argument));

@@ -15,22 +15,14 @@
 
 
 [cpp_name("::NWB::Tests::EcsGraphics::ExecuteAsyncExternalCompletionTest")]
-extern b8 ExecuteAsyncExternalCompletionTest(
-    const Func<64u, b8(const CpuTaskHandle, mut CpuTaskScheduler)> bindFn,
-    const Func<64u, void()> onCompleteFn,
-    const Func<64u, b8()> flushFn
-);
+extern b8 ExecuteAsyncExternalCompletionTest(const Func<64u, b8(const CpuTaskHandle, mut CpuTaskScheduler)> bindFn, const Func<64u, void()> onCompleteFn, const Func<64u, b8()> flushFn);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 [gpu_kernel(4)]
-void GraphSpanOverflowKernel(
-    const Ptr<u32> roPtr,
-    mut GpuSpan<u32> mutSpan,
-    out GpuSpan<u32> outSpan
-){
+void GraphSpanOverflowKernel(const Ptr<u32> roPtr, mut GpuSpan<u32> mutSpan, out GpuSpan<u32> outSpan){
     const u32 idx = GpuIndex();
     if(idx >= mutSpan.size() || idx >= outSpan.size())
         return;
@@ -79,15 +71,7 @@ class CpuGpuGraphRunner{
         }
 
         parallel post : applyIndirectOffset {
-            postSawAll = (
-                hostSeed[0u] == 10u
-                && hostOut.size() == 4u
-                && hostMid.size() == 4u
-                && hostOut[0u] == 18u
-                && hostOut[1u] == 28u
-                && hostOut[2u] == 38u
-                && hostOut[3u] == 48u
-            );
+            postSawAll = (hostSeed[0u] == 10u && hostOut.size() == 4u && hostMid.size() == 4u && hostOut[0u] == 18u && hostOut[1u] == 28u && hostOut[2u] == 38u && hostOut[3u] == 48u);
         }
 
         gpu_for(scope, mut u32 elem : rangeVec){
@@ -111,15 +95,7 @@ class CpuGpuGraphRunner{
         wait(reduceSeed, post);
     }
 
-    public void runDynamicRepublish(
-        mut GpuGraphComputeScope scope,
-        mut Vector<u32> values,
-        mut Vector<u32> other,
-        mut Vector<u32> continued,
-        mut Vector<u32> joined,
-        const u32 middleCount,
-        const u32 finalCount
-    ){
+    public void runDynamicRepublish(mut GpuGraphComputeScope scope, mut Vector<u32> values, mut Vector<u32> other, mut Vector<u32> continued, mut Vector<u32> joined, const u32 middleCount, const u32 finalCount){
         [numthreads(4), cpu_threshold(1u)]
         gpu_for seedStage(scope, u32 i = 0u; i < 4u; ++i){
             values[i] = i + 1u;
@@ -205,20 +181,7 @@ void VerifyCpuGpuScopeAndRuntimeTracking(){
             {
                 GpuGraphComputeScope scope(graphics, kernelCache, "unit.g2.dag");
                 CpuGpuGraphRunner runner;
-                runner.runUnifiedDagPipeline(
-                    hostSeed,
-                    indDual,
-                    scope,
-                    hostMid,
-                    hostOut,
-                    rangeVec,
-                    thrDual,
-                    outSum,
-                    outVec,
-                    outFlag,
-                    prepRan,
-                    postSawAll
-                );
+                runner.runUnifiedDagPipeline(hostSeed, indDual, scope, hostMid, hostOut, rangeVec, thrDual, outSum, outVec, outFlag, prepRan, postSawAll);
             }
             EXPECT_TRUE(prepRan);
             EXPECT_TRUE(postSawAll);
@@ -295,9 +258,7 @@ void VerifyCpuGpuScopeAndRuntimeTracking(){
                 wbBindings[0u].slot = wbH.span.slot;
                 wbBindings[0u].kind = GpuResourceKind::Buffer;
                 wbBindings[0u].access = GpuResourceAccess::ReadWrite;
-                const Expected<GpuTaskId> subRes = wbScope.submitBatch(wbBindings, lambda[](mut GpuKernelCommandContext kctx, const GpuTaskRecordContext recCtx) -> b8{
-                    return true;
-                });
+                const Expected<GpuTaskId> subRes = wbScope.submitBatch(wbBindings, lambda[](mut GpuKernelCommandContext kctx, const GpuTaskRecordContext recCtx) -> b8{ return true; });
                 ASSERT_TRUE(subRes.has_value());
                 const GpuTaskId wbTaskId = subRes.value();
 
@@ -313,8 +274,7 @@ void VerifyCpuGpuScopeAndRuntimeTracking(){
                     },
                     lambda[mut wbScope]() -> b8{
                         return wbScope.flushAsync();
-                    }
-                ));
+                    }));
                 EXPECT_TRUE(appliedInAsyncContinuation);
                 EXPECT_EQ(asyncWb[0u], 111u);
                 EXPECT_EQ(asyncWb[1u], 222u);
@@ -357,11 +317,7 @@ void VerifyCpuGpuScopeAndRuntimeTracking(){
             {
                 GpuGraphComputeScope dScope(graphics, kernelCache, "unit.g2.stage5_dispatch");
                 GpuGraphResourceDesc bdaGraphDesc;
-                bdaGraphDesc.setType(GpuGraphResourceType::Buffer)
-                    .setIdentity(Name("unit.g2.bda_buf"))
-                    .setMarkerLabel("unit.g2.bda_buf")
-                    .setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer)
-                ;
+                bdaGraphDesc.setType(GpuGraphResourceType::Buffer).setIdentity(Name("unit.g2.bda_buf")).setMarkerLabel("unit.g2.bda_buf").setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer);
                 const Expected<GpuGraphResourceId> bdaImportRes = dScope.graph().importBuffer(bdaBuf, bdaGraphDesc);
                 ASSERT_TRUE(bdaImportRes.has_value());
                 const Expected<GpuUploadBlobId> bdaBlobRes = dScope.graph().copyUploadElementsPadded4<u32>(Span<u32>(bdaInit));

@@ -178,8 +178,7 @@ concept MathStorageValue =
     IsSame_V<T, Int64x4U> || IsSame_V<T, UInt2U> ||
     IsSame_V<T, UInt64x2U> || IsSame_V<T, UInt3U> ||
     IsSame_V<T, UInt64x3U> || IsSame_V<T, UInt4U> ||
-    IsSame_V<T, UInt64x4U>
-;
+    IsSame_V<T, UInt64x4U>;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

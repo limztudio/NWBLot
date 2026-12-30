@@ -23,14 +23,7 @@ Aabb3D TransformAabbByPoseAndScale(const Aabb3D localBounds, const VectorSingle 
     return Aabb3D(wCenter - wExt, wCenter + wExt);
 }
 
-void TransformFluidVolumeInto(
-    const FluidVolume src,
-    const b8 applyTransform,
-    const Transform3D xf,
-    const VectorSingle worldScale,
-    const Filter resolvedFilter,
-    mut FluidVolume dst
-){
+void TransformFluidVolumeInto(const FluidVolume src, const b8 applyTransform, const Transform3D xf, const VectorSingle worldScale, const Filter resolvedFilter, mut FluidVolume dst){
     dst = src;
     dst.filter = resolvedFilter;
     if(!applyTransform)
@@ -133,14 +126,7 @@ void TransformFluidVolumeInto(
     }
 }
 
-void ApplyForceFieldWorldTransform(
-    const ForceField src,
-    const b8 applyTransform,
-    const Transform3D xf,
-    const VectorSingle worldScale,
-    const Filter resolvedFilter,
-    mut ForceField dst
-){
+void ApplyForceFieldWorldTransform(const ForceField src, const b8 applyTransform, const Transform3D xf, const VectorSingle worldScale, const Filter resolvedFilter, mut ForceField dst){
     dst.filter = resolvedFilter;
     if(!applyTransform)
         return;
@@ -162,12 +148,7 @@ void ApplyForceFieldWorldTransform(
         dst.capsulePointB = f32x4(pos + Vector3Rotate(scaledCapB, rot), 0.0f);
         dst.capsuleRadius = src.capsuleRadius * maxS;
     }
-    if(
-        src.type == ForceFieldType::PointGravity
-        || src.type == ForceFieldType::Vortex
-        || src.type == ForceFieldType::RadialImpulse
-        || src.type == ForceFieldType::Attractor
-    ){
+    if(src.type == ForceFieldType::PointGravity || src.type == ForceFieldType::Vortex || src.type == ForceFieldType::RadialImpulse || src.type == ForceFieldType::Attractor){
         const VectorSingle scaledOrigin = VectorSetW(VectorSingle(src.originOrDirection) * worldScale, 0.0f);
         dst.originOrDirection = f32x4(pos + Vector3Rotate(scaledOrigin, rot), 0.0f);
         dst.radius = src.radius * maxS;
@@ -182,13 +163,7 @@ void ApplyForceFieldWorldTransform(
     }
 }
 
-void SyncForceFieldVectorSamples(
-    const ForceField src,
-    const b8 sameGrid,
-    const b8 applyTransform,
-    const Transform3D xf,
-    mut ForceField dst
-){
+void SyncForceFieldVectorSamples(const ForceField src, const b8 sameGrid, const b8 applyTransform, const Transform3D xf, mut ForceField dst){
     if(src.vectorFieldSamples.empty()){
         dst.vectorFieldSamples.clear();
         return;
@@ -305,16 +280,7 @@ void CopyForceFieldScalarsAndShapeInto(const ForceField src, mut ForceField dst)
     dst.vectorFieldDimZ = src.vectorFieldDimZ;
 }
 
-b8 DoesEcsEnvSlotBaseMatch<TSlot>(
-    const TSlot slotCache,
-    const VectorSingle cachedPoseScale,
-    const EntityID ent,
-    const b8 applyTransform,
-    const Transform3D xf,
-    const VectorSingle worldScale,
-    const Filter resolvedFilter,
-    const b8 targetIsEnvScratch
-){
+b8 DoesEcsEnvSlotBaseMatch<TSlot>(const TSlot slotCache, const VectorSingle cachedPoseScale, const EntityID ent, const b8 applyTransform, const Transform3D xf, const VectorSingle worldScale, const Filter resolvedFilter, const b8 targetIsEnvScratch){
     if(
         !slotCache.valid
         || slotCache.cachedIntoEnvScratch != targetIsEnvScratch
@@ -325,19 +291,10 @@ b8 DoesEcsEnvSlotBaseMatch<TSlot>(
         || slotCache.resolvedFilter.groupIndex != resolvedFilter.groupIndex
     )
         return false;
-    return !applyTransform
-        || (EcsTransformsNearlyEqual(slotCache.poseTransform, xf) && EcsVec4NearlyEqual(cachedPoseScale, worldScale, 1.0e-5f));
+    return !applyTransform || (EcsTransformsNearlyEqual(slotCache.poseTransform, xf) && EcsVec4NearlyEqual(cachedPoseScale, worldScale, 1.0e-5f));
 }
 
-void StoreEcsEnvSlotBaseCache<TSlot>(
-    mut TSlot slotCache,
-    const EntityID ent,
-    const b8 applyTransform,
-    const Transform3D xf,
-    const Filter resolvedFilter,
-    const b8 targetIsEnvScratch,
-    const u64 contentSig
-){
+void StoreEcsEnvSlotBaseCache<TSlot>(mut TSlot slotCache, const EntityID ent, const b8 applyTransform, const Transform3D xf, const Filter resolvedFilter, const b8 targetIsEnvScratch, const u64 contentSig){
     slotCache.entity = ent;
     slotCache.valid = true;
     slotCache.hasPose = applyTransform;
@@ -360,10 +317,7 @@ b8 ResolveEcsCachedFluidVolumeWithTarget(
     mut FluidVolume outFluid
 ){
     const u64 contentSig = ComputeEcsFluidVolumeContentSignature(srcVolume);
-    if(
-        DoesEcsEnvSlotBaseMatch(slotCache, VectorSingle(slotCache.poseScale), ent, applyTransform, xf, worldScale, resolvedFilter, targetIsEnvScratch)
-        && slotCache.contentSig == contentSig
-    ){
+    if(DoesEcsEnvSlotBaseMatch(slotCache, VectorSingle(slotCache.poseScale), ent, applyTransform, xf, worldScale, resolvedFilter, targetIsEnvScratch) && slotCache.contentSig == contentSig){
         if(srcVolume.hasSurfaceCallback())
             outFluid.copySurfaceCallbackFrom(srcVolume);
         if(copyWaveGridOnHit && srcVolume.hasDynamicWaveGrid()){
@@ -394,18 +348,7 @@ void PrepareEcsTransformedFluidVolumeCached(
     EcsWorldPose pose;
     const b8 hasPose = ResolveEcsSubsystemWorldPoseCached(ent, hasAnyPhysicsParents, world, poseCache, pose);
     const Filter resolvedFilter = ResolveEcsNamedLayerFilter(fvc.volume.filter, fvc.collisionLayer, collisionLayerMatrix);
-    const b8 cacheHit = ResolveEcsCachedFluidVolumeWithTarget(
-        ent,
-        fvc.volume,
-        hasPose,
-        pose.transform,
-        VectorSingle(pose.scale),
-        resolvedFilter,
-        targetIsEnvScratch,
-        !canSwapWaveGrid,
-        slotCache,
-        outFluid
-    );
+    const b8 cacheHit = ResolveEcsCachedFluidVolumeWithTarget(ent, fvc.volume, hasPose, pose.transform, VectorSingle(pose.scale), resolvedFilter, targetIsEnvScratch, !canSwapWaveGrid, slotCache, outFluid);
     if(cacheHit && canSwapWaveGrid && fvc.volume.hasDynamicWaveGrid()){
         fvc.volume.waveHeights.swap(outFluid.waveHeights);
         fvc.volume.waveVelocities.swap(outFluid.waveVelocities);
@@ -481,18 +424,7 @@ void StepEcsTransformedFluidVolume(
 ){
     const b8 canSwapWaveGrid = !targetIsEnvScratch;
     PrepareEcsTransformedFluidVolumeCached(ent, hasAnyPhysicsParents, collisionLayerMatrix, targetIsEnvScratch, canSwapWaveGrid, fvc, world, scratch.writeBackPoseCache, slotCache, targetFluid);
-    StepFluidVolumeWithEvents(
-        ent.id,
-        activeTimeSec,
-        dt,
-        envScratch.splashImpulseThreshold,
-        physicsWorld,
-        targetFluid,
-        scratch.ecsFluidSamplesScratch,
-        scratch.ecsFluidImmersionState,
-        scratch.ecsFluidSplashScratch,
-        scratch.ecsFluidReconcileScratch
-    );
+    StepFluidVolumeWithEvents(ent.id, activeTimeSec, dt, envScratch.splashImpulseThreshold, physicsWorld, targetFluid, scratch.ecsFluidSamplesScratch, scratch.ecsFluidImmersionState, scratch.ecsFluidSplashScratch, scratch.ecsFluidReconcileScratch);
     if(targetFluid.hasDynamicWaveGrid()){
         if(canSwapWaveGrid){
             fvc.volume.waveHeights.swap(targetFluid.waveHeights);
@@ -529,13 +461,7 @@ void EnsureEnvVectorSlot<T>(const usize slotIdx, mut Vector<T> vec){
         vec.resize(slotIdx + 1u);
 }
 
-void CollectEcsPhysicsEnvironment(
-    const b8 hasAnyPhysicsParents,
-    const CollisionLayerMatrix collisionLayerMatrix,
-    mut World world,
-    mut EcsPhysicsSyncScratch scratch,
-    mut PhysicsEnvironment envScratch
-){
+void CollectEcsPhysicsEnvironment(const b8 hasAnyPhysicsParents, const CollisionLayerMatrix collisionLayerMatrix, mut World world, mut EcsPhysicsSyncScratch scratch, mut PhysicsEnvironment envScratch){
     if(hasAnyPhysicsParents)
         scratch.writeBackPoseCache.clear();
     scratch.envFluidEntitiesScratch.clear();
@@ -552,18 +478,7 @@ void CollectEcsPhysicsEnvironment(
                 ++activeFluidCount;
                 EnsureEnvVectorSlot<FluidVolume>(slotIdx, envScratch.fluids);
                 EnsureEnvVectorSlot<EcsEnvFluidSlotCache>(slotIdx, scratch.envFluidSlotCache);
-                PrepareEcsTransformedFluidVolumeCached(
-                    ent,
-                    hasAnyPhysicsParents,
-                    collisionLayerMatrix,
-                    true,
-                    false,
-                    fvc,
-                    world,
-                    scratch.writeBackPoseCache,
-                    scratch.envFluidSlotCache[slotIdx],
-                    envScratch.fluids[slotIdx]
-                );
+                PrepareEcsTransformedFluidVolumeCached(ent, hasAnyPhysicsParents, collisionLayerMatrix, true, false, fvc, world, scratch.writeBackPoseCache, scratch.envFluidSlotCache[slotIdx], envScratch.fluids[slotIdx]);
                 scratch.envFluidEntitiesScratch.push_back(ent);
             });
     }
@@ -582,29 +497,14 @@ void CollectEcsPhysicsEnvironment(
                 ++activeFieldCount;
                 EnsureEnvVectorSlot<ForceField>(slotIdx, envScratch.forceFields);
                 EnsureEnvVectorSlot<EcsEnvForceFieldSlotCache>(slotIdx, scratch.envForceFieldSlotCache);
-                PrepareEcsTransformedForceFieldCached(
-                    ent,
-                    ffc,
-                    hasAnyPhysicsParents,
-                    collisionLayerMatrix,
-                    true,
-                    world,
-                    scratch.writeBackPoseCache,
-                    scratch.envForceFieldSlotCache[slotIdx],
-                    envScratch.forceFields[slotIdx]
-                );
+                PrepareEcsTransformedForceFieldCached(ent, ffc, hasAnyPhysicsParents, collisionLayerMatrix, true, world, scratch.writeBackPoseCache, scratch.envForceFieldSlotCache[slotIdx], envScratch.forceFields[slotIdx]);
             });
     }
     envScratch.forceFields.resize(activeFieldCount);
     scratch.envForceFieldSlotCache.resize(activeFieldCount);
 }
 
-EntityID ResolveEcsBodyOrShapeOwnerEntity(
-    const BodyId bodyId,
-    const ShapeId shapeId,
-    const Vector<EcsSlotOwner> bodyIndexToEntity,
-    const Vector<EcsSlotOwner> shapeIndexToEntity
-){
+EntityID ResolveEcsBodyOrShapeOwnerEntity(const BodyId bodyId, const ShapeId shapeId, const Vector<EcsSlotOwner> bodyIndexToEntity, const Vector<EcsSlotOwner> shapeIndexToEntity){
     const EntityID bodyOwner = ResolveEcsBodyOwnerEntity(bodyId, bodyIndexToEntity);
     if(bodyOwner.valid())
         return bodyOwner;
@@ -649,11 +549,7 @@ void EmitEcsFluidSplashBatch(
     }
 }
 
-void CompactUnseenEcsFluidImmersions(
-    const HashSet<u32> seenFluidIds,
-    mut Vector<FluidImmersionRecord> immersionState,
-    mut Vector<FluidSplashEvent> outExitEvents
-){
+void CompactUnseenEcsFluidImmersions(const HashSet<u32> seenFluidIds, mut Vector<FluidImmersionRecord> immersionState, mut Vector<FluidSplashEvent> outExitEvents){
     if(immersionState.empty())
         return;
     usize writeIdx = 0u;
@@ -678,11 +574,7 @@ void CompactUnseenEcsFluidImmersions(
     immersionState.resize(writeIdx);
 }
 
-void PruneUnseenFluidEntitiesMap(
-    const HashSet<u32> seenFluidIds,
-    mut HashMap<u32, EntityID> fluidEntitiesById,
-    mut Vector<u32> staleIdsScratch
-){
+void PruneUnseenFluidEntitiesMap(const HashSet<u32> seenFluidIds, mut HashMap<u32, EntityID> fluidEntitiesById, mut Vector<u32> staleIdsScratch){
     if(fluidEntitiesById.empty())
         return;
     staleIdsScratch.clear();
@@ -694,39 +586,18 @@ void PruneUnseenFluidEntitiesMap(
         fluidEntitiesById.erase(staleIdsScratch[i]);
 }
 
-void FinalizeEcsFluidStepEvents(
-    const Vector<EcsSlotOwner> bodyIndexToEntity,
-    mut EcsPhysicsSyncScratch scratch
-){
+void FinalizeEcsFluidStepEvents(const Vector<EcsSlotOwner> bodyIndexToEntity, mut EcsPhysicsSyncScratch scratch){
     if(!scratch.ecsFluidImmersionState.empty()){
-        CompactUnseenEcsFluidImmersions(
-            scratch.seenFluidIdsThisStep,
-            scratch.ecsFluidImmersionState,
-            scratch.ecsFluidSplashScratch
-        );
+        CompactUnseenEcsFluidImmersions(scratch.seenFluidIdsThisStep, scratch.ecsFluidImmersionState, scratch.ecsFluidSplashScratch);
     }
     if(!scratch.ecsFluidSplashScratch.empty()){
-        EmitEcsFluidSplashBatch(
-            Span<FluidSplashEvent>(scratch.ecsFluidSplashScratch.data(), scratch.ecsFluidSplashScratch.size()),
-            scratch.activeFluidEntitiesById,
-            bodyIndexToEntity,
-            scratch.frameFluidSplashEvents,
-            scratch.frameFluidVolumeEvents
-        );
+        EmitEcsFluidSplashBatch(Span<FluidSplashEvent>(scratch.ecsFluidSplashScratch.data(), scratch.ecsFluidSplashScratch.size()), scratch.activeFluidEntitiesById, bodyIndexToEntity, scratch.frameFluidSplashEvents, scratch.frameFluidVolumeEvents);
         scratch.ecsFluidSplashScratch.clear();
     }
     PruneUnseenFluidEntitiesMap(scratch.seenFluidIdsThisStep, scratch.activeFluidEntitiesById, scratch.staleFluidIdsScratch);
 }
 
-void StepEcsCollectedEnvironment(
-    const b8 advanceTime,
-    const b8 writeBackWaveGrid,
-    const f32 dt,
-    mut PhysicsWorld physicsWorld,
-    mut World world,
-    mut PhysicsEnvironment envScratch,
-    mut EcsPhysicsSyncScratch scratch
-){
+void StepEcsCollectedEnvironment(const b8 advanceTime, const b8 writeBackWaveGrid, const f32 dt, mut PhysicsWorld physicsWorld, mut World world, mut PhysicsEnvironment envScratch, mut EcsPhysicsSyncScratch scratch){
     if(advanceTime)
         envScratch.elapsedTimeSec += dt;
     const usize fluidCount = Min(envScratch.fluids.size(), scratch.envFluidEntitiesScratch.size());

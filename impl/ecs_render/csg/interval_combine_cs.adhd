@@ -58,12 +58,7 @@ u32 NwbCsgIntervalCombineReceiverSpanFlagsToRemovedFlags(const u32 spanFlags){
     return flags;
 }
 
-void NwbCsgIntervalCombineInsertEntry(
-    const NwbCsgRemovedIntervalCandidate candidate,
-    mut Array<NwbCsgRemovedIntervalCandidate, s_ShaderCsgRemovedIntervalLayerCount> entries,
-    mut u32 inOutRemovedIntervalCount,
-    mut u32 inOutFlags
-){
+void NwbCsgIntervalCombineInsertEntry(const NwbCsgRemovedIntervalCandidate candidate, mut Array<NwbCsgRemovedIntervalCandidate, s_ShaderCsgRemovedIntervalLayerCount> entries, mut u32 inOutRemovedIntervalCount, mut u32 inOutFlags){
     const u32 entryIndex = inOutRemovedIntervalCount;
     ++inOutRemovedIntervalCount;
     if(entryIndex >= s_ShaderCsgRemovedIntervalLayerCount){
@@ -87,9 +82,7 @@ void NwbCsgIntervalCombineInsertEntry(
 }
 
 b8 NwbCsgIntervalCombineBackCapVisible(const f32 spanEnterLinearDepth, const f32 spanExitLinearDepth, const f32 cutterExitLinearDepth, const u32x2u packedBackCapNormal){
-    return NwbUnpackHalfHi(packedBackCapNormal.y) > 0.0f
-        && cutterExitLinearDepth + s_ShaderCsgIntervalOverlapEpsilon >= spanEnterLinearDepth
-        && cutterExitLinearDepth <= spanExitLinearDepth + s_ShaderCsgIntervalOverlapEpsilon;
+    return NwbUnpackHalfHi(packedBackCapNormal.y) > 0.0f && cutterExitLinearDepth + s_ShaderCsgIntervalOverlapEpsilon >= spanEnterLinearDepth && cutterExitLinearDepth <= spanExitLinearDepth + s_ShaderCsgIntervalOverlapEpsilon;
 }
 
 void NwbCsgIntervalCombineAppendUnionFromPeel(
@@ -297,17 +290,7 @@ void NwbCsgFusedCombineGeneral(
     u32 removedIntervalCount = 0u;
     [loop] for(u32 spanIndex = 0u; spanIndex < spanCount; ++spanIndex){
         const u32x4 spanData = spans[spanIndex];
-        NwbCsgIntervalCombineClipSpanFromPeel(
-            spanData.x,
-            AsFloat(spanData.y),
-            AsFloat(spanData.z),
-            spanIndex,
-            loadedIntervalCount,
-            peelEntries,
-            entries,
-            removedIntervalCount,
-            flags
-        );
+        NwbCsgIntervalCombineClipSpanFromPeel(spanData.x, AsFloat(spanData.y), AsFloat(spanData.z), spanIndex, loadedIntervalCount, peelEntries, entries, removedIntervalCount, flags);
     }
 
     GpuRWTexture2DArray<f32x4> removedIntervalDepthTex = csgSlots.removedIntervalDepth;
@@ -330,19 +313,7 @@ void NwbCsgFusedCombineGeneral(
         const u32 firstInterval = (firstSource - 1u) % s_ShaderCsgPeelLayerCount;
         const u32 lastInterval = (lastSource - 1u) % s_ShaderCsgPeelLayerCount;
         const u32x4 spanData = spans[spanIndex];
-        NwbCsgIntervalCombineStoreEntry(
-            removedIntervalDepthTex,
-            removedIntervalCapNormalTex,
-            removedIntervalDataTex,
-            flags,
-            texel,
-            spanData.x,
-            AsFloat(spanData.y),
-            AsFloat(spanData.z),
-            firstInterval,
-            lastInterval,
-            peelEntries
-        );
+        NwbCsgIntervalCombineStoreEntry(removedIntervalDepthTex, removedIntervalCapNormalTex, removedIntervalDataTex, flags, texel, spanData.x, AsFloat(spanData.y), AsFloat(spanData.z), firstInterval, lastInterval, peelEntries);
     }
     if(removedIntervalCount != 0u || flags != 0u)
         removedIntervalCountTex.storeUniform(u32x3u(pixel.x, pixel.y, 0u), u32x2u(removedIntervalCount, flags));
@@ -355,12 +326,7 @@ void NwbCsgFusedCombineGeneral(
 [shader_define("NWB_CSG_EXACT_BOX_ONLY", "0", "1")]
 class CsgIntervalCombineFastPipeline{
     [numthreads(s_ShaderCsgIntervalPeelGroupSizeX, s_ShaderCsgIntervalPeelGroupSizeY)]
-    public void compute(
-        const CsgIntervalDispatchPushConstants push,
-        mut GpuBuffer<u32> overflowPixels,
-        mut GpuBuffer<u32> overflowArgs,
-        const u32 overflowCapacity
-    ){
+    public void compute(const CsgIntervalDispatchPushConstants push, mut GpuBuffer<u32> overflowPixels, mut GpuBuffer<u32> overflowArgs, const u32 overflowCapacity){
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32 frameWidth = push.frameWidth;
         const u32 frameHeight = push.frameHeight;
@@ -465,26 +431,14 @@ class CsgIntervalCombineFastPipeline{
                                 const u32 tf = f1; f1 = f2; f2 = tf;
                             }
                             const b8 strictOrder4 = d0 < d1 && d1 < d2 && d2 < d3;
-                            if(
-                                f0 == s_ShaderCsgReceiverEventFaceFront
-                                && f1 == s_ShaderCsgReceiverEventFaceBack
-                                && f2 == s_ShaderCsgReceiverEventFaceFront
-                                && f3 == s_ShaderCsgReceiverEventFaceBack
-                                && strictOrder4
-                            ){
+                            if(f0 == s_ShaderCsgReceiverEventFaceFront && f1 == s_ShaderCsgReceiverEventFaceBack && f2 == s_ShaderCsgReceiverEventFaceFront && f3 == s_ShaderCsgReceiverEventFaceBack && strictOrder4){
                                 spanD0 = d0;
                                 spanD1 = d1;
                                 spanD2 = d2;
                                 spanD3 = d3;
                                 spanCount = 2u;
                             }
-                            else if(
-                                f0 == s_ShaderCsgReceiverEventFaceFront
-                                && f1 == s_ShaderCsgReceiverEventFaceFront
-                                && f2 == s_ShaderCsgReceiverEventFaceBack
-                                && f3 == s_ShaderCsgReceiverEventFaceBack
-                                && strictOrder4
-                            ){
+                            else if(f0 == s_ShaderCsgReceiverEventFaceFront && f1 == s_ShaderCsgReceiverEventFaceFront && f2 == s_ShaderCsgReceiverEventFaceBack && f3 == s_ShaderCsgReceiverEventFaceBack && strictOrder4){
                                 spanD0 = d0;
                                 spanD1 = d3;
                                 spanCount = 1u;
@@ -496,13 +450,7 @@ class CsgIntervalCombineFastPipeline{
                     }
                     if(spanCount != 0u){
                         const NwbCsgReceiverRange receiverRange = NwbCsgReceiverRanges(csgContextHeapSlot).loadUniform(r0);
-                        if(
-                            receiverRange.rangeInfo.y == 0u
-                            || pixel.x < receiverRange.screenWorkRect.x
-                            || pixel.y < receiverRange.screenWorkRect.y
-                            || pixel.x >= receiverRange.screenWorkRect.z
-                            || pixel.y >= receiverRange.screenWorkRect.w
-                        ){
+                        if(receiverRange.rangeInfo.y == 0u || pixel.x < receiverRange.screenWorkRect.x || pixel.y < receiverRange.screenWorkRect.y || pixel.x >= receiverRange.screenWorkRect.z || pixel.y >= receiverRange.screenWorkRect.w){
                             if(flags != 0u)
                                 removedIntervalCountTex.storeUniform(u32x3u(pixel.x, pixel.y, 0u), u32x2u(0u, flags));
                         }
@@ -574,9 +522,7 @@ class CsgIntervalCombineFastPipeline{
                                             const f32 remEnter0 = Max(spanD0, entryFrontLinear);
                                             const f32 remExit0 = Min(spanD1, entryBackLinear);
                                             const b8 valid0 = remExit0 > remEnter0 + s_ShaderCsgIntervalOverlapEpsilon;
-                                            const b8 capVis0 = hasBackCap
-                                                && entryBackLinear + s_ShaderCsgIntervalOverlapEpsilon >= spanD0
-                                                && entryBackLinear <= spanD1 + s_ShaderCsgIntervalOverlapEpsilon;
+                                            const b8 capVis0 = hasBackCap && entryBackLinear + s_ShaderCsgIntervalOverlapEpsilon >= spanD0 && entryBackLinear <= spanD1 + s_ShaderCsgIntervalOverlapEpsilon;
                                             f32 outEnter0 = remEnter0;
                                             f32 outExit0 = remExit0;
                                             u32 outFlags0 = 0u;
@@ -600,9 +546,7 @@ class CsgIntervalCombineFastPipeline{
                                                     flags0 = s_ShaderCsgRemovedIntervalBackCapVisibleFlag;
                                                     sort0 = entryBackLinear;
                                                 }
-                                                const b8 capVis1 = hasBackCap
-                                                    && entryBackLinear + s_ShaderCsgIntervalOverlapEpsilon >= spanD2
-                                                    && entryBackLinear <= spanD3 + s_ShaderCsgIntervalOverlapEpsilon;
+                                                const b8 capVis1 = hasBackCap && entryBackLinear + s_ShaderCsgIntervalOverlapEpsilon >= spanD2 && entryBackLinear <= spanD3 + s_ShaderCsgIntervalOverlapEpsilon;
                                                 u32 flags1 = 0u;
                                                 f32 sort1 = remEnter1;
                                                 if(valid1 && capVis1){
@@ -651,12 +595,7 @@ class CsgIntervalCombineFastPipeline{
                                                     const NwbCsgCutter hitCutter = cutters.loadUniform(hitCutterIndex);
                                                     if(!NwbCsgBuiltInCutterCapNormal(hitCutter, backWorldPosition, flippedNormal))
                                                         flippedNormal = -Normalize((-rv3).xyz);
-                                                    const f32x4 packedNormal = f32x4(
-                                                        cast<f32>(cast<f16>(flippedNormal.x)),
-                                                        cast<f32>(cast<f16>(flippedNormal.y)),
-                                                        cast<f32>(cast<f16>(flippedNormal.z)),
-                                                        1.0f
-                                                    );
+                                                    const f32x4 packedNormal = f32x4(cast<f32>(cast<f16>(flippedNormal.x)), cast<f32>(cast<f16>(flippedNormal.y)), cast<f32>(cast<f16>(flippedNormal.z)), 1.0f);
                                                     if((outFlags0 & s_ShaderCsgRemovedIntervalBackCapVisibleFlag) != 0u)
                                                         removedCapNormalTex.storeUniform(texel0, packedNormal);
                                                     if(outCount == 2u && (outFlags1 & s_ShaderCsgRemovedIntervalBackCapVisibleFlag) != 0u)
@@ -709,12 +648,7 @@ class CsgIntervalCombineFastPipeline{
 [shader_define("NWB_CSG_EXACT_BOX_ONLY", "0", "1", "2")]
 class CsgIntervalCombineOverflowPipeline{
     [numthreads(s_ShaderCsgIntervalCombineOverflowGroupSize)]
-    public void compute(
-        const CsgIntervalDispatchPushConstants push,
-        const GpuBuffer<u32> overflowPixels,
-        const GpuBuffer<u32> overflowArgs,
-        const u32 overflowCapacity
-    ){
+    public void compute(const CsgIntervalDispatchPushConstants push, const GpuBuffer<u32> overflowPixels, const GpuBuffer<u32> overflowArgs, const u32 overflowCapacity){
         const u32 idx = GpuIndex3().x;
         const u32 count = Min(overflowArgs.loadUniform(3u), overflowCapacity);
         if(idx >= count)
@@ -738,14 +672,7 @@ class CsgIntervalCombineOverflowPipeline{
 
 class CsgIntervalRectClearPipeline{
     [numthreads(8u, 8u, 1u)]
-    public void compute(
-        mut GpuRWTexture2DArray<u32> receiverEventCount,
-        mut GpuRWTexture2DArray<u32x2u> removedIntervalCount,
-        const u32 rectMinX,
-        const u32 rectMinY,
-        const u32 rectMaxX,
-        const u32 rectMaxY
-    ){
+    public void compute(mut GpuRWTexture2DArray<u32> receiverEventCount, mut GpuRWTexture2DArray<u32x2u> removedIntervalCount, const u32 rectMinX, const u32 rectMinY, const u32 rectMaxX, const u32 rectMaxY){
         const u32x3u id = GpuIndex3();
         const u32 x = rectMinX + id.x;
         const u32 y = rectMinY + id.y;

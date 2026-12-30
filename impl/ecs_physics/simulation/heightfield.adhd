@@ -50,7 +50,8 @@ class HeightfieldShape{
     }
 
     public b8 isValid()const{
-        return this.cols >= 2u
+        return
+            this.cols >= 2u
             && this.rows >= 2u
             && this.heights.size() == cast<usize>(this.cols) * cast<usize>(this.rows)
             && IsFinite(VectorSingle(this.scaleMinMaxY.x, this.scaleMinMaxY.y, this.scaleMinMaxY.z, this.thickness))
@@ -87,13 +88,7 @@ class HeightfieldShape{
         const usize w = cast<usize>(this.cols);
         const usize r0 = cast<usize>(cz) * w + cast<usize>(cx);
         const usize r1 = r0 + w;
-        return !IsFinite(VectorSingle(
-            this.heights[r0],
-            this.heights[r0 + 1u],
-            this.heights[r1],
-            this.heights[r1 + 1u]
-        ))
-        ;
+        return !IsFinite(VectorSingle(this.heights[r0], this.heights[r0 + 1u], this.heights[r1], this.heights[r1 + 1u]));
     }
 
     public void updateHierarchyCell(const u32 cx, const u32 cz){
@@ -339,18 +334,8 @@ class HeightfieldShape{
     public Aabb3D computeLocalAabb()const{
         if(!this.isValid())
             return Aabb3D();
-        const VectorSingle lower(
-            this.originMaxY.x,
-            this.scaleMinMaxY.w - this.thickness,
-            this.originMaxY.z,
-            0.0f
-        );
-        const VectorSingle upper(
-            this.originMaxY.x + cast<f32>(this.cols - 1u) * this.scaleMinMaxY.x,
-            this.originMaxY.w + this.thickness,
-            this.originMaxY.z + cast<f32>(this.rows - 1u) * this.scaleMinMaxY.z,
-            0.0f
-        );
+        const VectorSingle lower(this.originMaxY.x, this.scaleMinMaxY.w - this.thickness, this.originMaxY.z, 0.0f);
+        const VectorSingle upper(this.originMaxY.x + cast<f32>(this.cols - 1u) * this.scaleMinMaxY.x, this.originMaxY.w + this.thickness, this.originMaxY.z + cast<f32>(this.rows - 1u) * this.scaleMinMaxY.z, 0.0f);
         return Aabb3D(lower, upper);
     }
 
@@ -371,13 +356,7 @@ class HeightfieldShape{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ValidateAndComputeHeightfieldRange(
-    const Span<f32> heights,
-    const f32 originY,
-    const f32 scaleY,
-    mut f32 outMinY,
-    mut f32 outMaxY
-){
+b8 ValidateAndComputeHeightfieldRange(const Span<f32> heights, const f32 originY, const f32 scaleY, mut f32 outMinY, mut f32 outMaxY){
     if(!IsFinite(VectorSingle(originY, scaleY, 0.0f, 0.0f)))
         return false;
     const usize count = heights.size();
@@ -451,13 +430,7 @@ b8 ValidateAndComputeHeightfieldRange(
     return true;
 }
 
-b8 ValidateHeightfieldParameters(
-    const u32 cols,
-    const u32 rows,
-    const Span<f32> heights,
-    const VectorSingle scale,
-    const VectorSingle origin
-){
+b8 ValidateHeightfieldParameters(const u32 cols, const u32 rows, const Span<f32> heights, const VectorSingle scale, const VectorSingle origin){
     if(cols < 2u || rows < 2u || heights.size() != cast<usize>(cols) * cast<usize>(rows))
         return false;
     if(!IsFinite(VectorSingle(scale.x, scale.y, scale.z, 0.0f)) || scale.x <= 0.0f || scale.z <= 0.0f)
@@ -469,13 +442,7 @@ b8 ValidateHeightfieldParameters(
     return ValidateAndComputeHeightfieldRange(heights, origin.y, scale.y, minY, maxY);
 }
 
-Expected<HeightfieldShape> MakeHeightfieldShapeWithoutHierarchy(
-    const u32 cols,
-    const u32 rows,
-    const Span<f32> heights,
-    const VectorSingle scale,
-    const VectorSingle origin
-){
+Expected<HeightfieldShape> MakeHeightfieldShapeWithoutHierarchy(const u32 cols, const u32 rows, const Span<f32> heights, const VectorSingle scale, const VectorSingle origin){
     if(cols < 2u || rows < 2u || heights.size() != cast<usize>(cols) * cast<usize>(rows))
         return MakeUnexpected(Failure());
     if(!IsFinite(VectorSingle(scale.x, scale.y, scale.z, 0.0f)) || scale.x <= 0.0f || scale.z <= 0.0f)
@@ -497,13 +464,7 @@ Expected<HeightfieldShape> MakeHeightfieldShapeWithoutHierarchy(
     return hf;
 }
 
-Expected<HeightfieldShape> MakeHeightfieldShape(
-    const u32 cols,
-    const u32 rows,
-    const Span<f32> heights,
-    const VectorSingle scale,
-    const VectorSingle origin
-){
+Expected<HeightfieldShape> MakeHeightfieldShape(const u32 cols, const u32 rows, const Span<f32> heights, const VectorSingle scale, const VectorSingle origin){
     Expected<HeightfieldShape> built = MakeHeightfieldShapeWithoutHierarchy(cols, rows, heights, scale, origin);
     if(!built.has_value())
         return built;
@@ -511,28 +472,11 @@ Expected<HeightfieldShape> MakeHeightfieldShape(
     return built;
 }
 
-void ExtractHeightfieldCellTriangle(
-    const b8 flipDiag,
-    const usize ti,
-    const VectorSingle v00,
-    const VectorSingle v10,
-    const VectorSingle v01,
-    const VectorSingle v11,
-    mut VectorSingle outV0,
-    mut VectorSingle outV1,
-    mut VectorSingle outV2
-){
+void ExtractHeightfieldCellTriangle(const b8 flipDiag, const usize ti, const VectorSingle v00, const VectorSingle v10, const VectorSingle v01, const VectorSingle v11, mut VectorSingle outV0, mut VectorSingle outV1, mut VectorSingle outV2){
     NwbPhysicsHfExtractTriangle(flipDiag, cast<u32>(ti), v00, v10, v01, v11, outV0, outV1, outV2);
 }
 
-b8 IsHeightfieldBlockOverlappingY(
-    const HeightfieldShape hf,
-    const u32 levelIdx,
-    const u32 bx,
-    const u32 bz,
-    const f32 qLoY,
-    const f32 qHiY
-){
+b8 IsHeightfieldBlockOverlappingY(const HeightfieldShape hf, const u32 levelIdx, const u32 bx, const u32 bz, const f32 qLoY, const f32 qHiY){
     if(levelIdx >= cast<u32>(hf.hierarchy.size()))
         return true;
     const HeightfieldMipLevel lvl = hf.hierarchy[levelIdx];
@@ -602,12 +546,7 @@ class HeightfieldHierNodeEntry{
     public f32 t = 0.0f;
 }
 
-void PushOrderedHeightfieldHierCandidates(
-    const u32 candCount,
-    mut Array<u32x3u, 4u> candCoords,
-    mut Array<f32, 4u> candTs,
-    mut BvhSpillStack<HeightfieldHierNodeEntry, 64u> stack
-){
+void PushOrderedHeightfieldHierCandidates(const u32 candCount, mut Array<u32x3u, 4u> candCoords, mut Array<f32, 4u> candTs, mut BvhSpillStack<HeightfieldHierNodeEntry, 64u> stack){
     for(u32 a = 0u; a < candCount; ++a){
         for(u32 b = a + 1u; b < candCount; ++b){
             if(candTs[b] > candTs[a]){
@@ -805,11 +744,7 @@ LocalRayHit RayCastHeightfieldDetailed(
 
     const VectorSingle startPt = localOrigin + localDir * tEntry;
 
-    const VectorSingle gxz = Clamp(
-        VectorSingle((startPt.x - hf.originMaxY.x) / sx, (startPt.z - hf.originMaxY.z) / sz, 0.0f, 0.0f),
-        VectorSingle(0.0f),
-        VectorSingle(cast<f32>(cellCols) - 1.0e-4f, cast<f32>(cellRows) - 1.0e-4f, 1.0f, 1.0f)
-    );
+    const VectorSingle gxz = Clamp(VectorSingle((startPt.x - hf.originMaxY.x) / sx, (startPt.z - hf.originMaxY.z) / sz, 0.0f, 0.0f), VectorSingle(0.0f), VectorSingle(cast<f32>(cellCols) - 1.0e-4f, cast<f32>(cellRows) - 1.0e-4f, 1.0f, 1.0f));
     const f32 gx = gxz.x;
     const f32 gz = gxz.y;
     i32 cx = cast<i32>(gx);
@@ -890,15 +825,7 @@ void EvalClosestHeightfieldCell(
     }
 }
 
-b8 ClosestPointOnHeightfield(
-    const HeightfieldShape hf,
-    const VectorSingle localPoint,
-    const ShapeId hfShapeId,
-    const Optional<TriangleFilterCallback> triFilter,
-    mut VectorSingle outClosest,
-    mut VectorSingle outNormal,
-    mut u32 outCellIndex
-){
+b8 ClosestPointOnHeightfield(const HeightfieldShape hf, const VectorSingle localPoint, const ShapeId hfShapeId, const Optional<TriangleFilterCallback> triFilter, mut VectorSingle outClosest, mut VectorSingle outNormal, mut u32 outCellIndex){
     outClosest = localPoint;
     outNormal = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
     outCellIndex = s_NullIndex;
@@ -909,11 +836,7 @@ b8 ClosestPointOnHeightfield(
     const u32 cellRows = hf.rows - 1u;
     const f32 sx = hf.cellSizeX();
     const f32 sz = hf.cellSizeZ();
-    const VectorSingle centerGxz = Clamp(
-        VectorSingle((localPoint.x - hf.originMaxY.x) / sx, (localPoint.z - hf.originMaxY.z) / sz, 0.0f, 0.0f),
-        VectorSingle(0.0f),
-        VectorSingle(cast<f32>(cellCols) - 1.0e-4f, cast<f32>(cellRows) - 1.0e-4f, 1.0f, 1.0f)
-    );
+    const VectorSingle centerGxz = Clamp(VectorSingle((localPoint.x - hf.originMaxY.x) / sx, (localPoint.z - hf.originMaxY.z) / sz, 0.0f, 0.0f), VectorSingle(0.0f), VectorSingle(cast<f32>(cellCols) - 1.0e-4f, cast<f32>(cellRows) - 1.0e-4f, 1.0f, 1.0f));
     const isize centerCx = cast<isize>(centerGxz.x);
     const isize centerCz = cast<isize>(centerGxz.y);
     const isize maxRing = cast<isize>(Max(cellCols, cellRows));
@@ -977,15 +900,7 @@ b8 ClosestPointOnHeightfield(
     return true;
 }
 
-void ComputeHeightfieldOverlappedCells(
-    const HeightfieldShape hf,
-    const Aabb3D localQueryBox,
-    mut u32 outMinCx,
-    mut u32 outMaxCx,
-    mut u32 outMinCz,
-    mut u32 outMaxCz,
-    mut b8 outAnyOverlap
-){
+void ComputeHeightfieldOverlappedCells(const HeightfieldShape hf, const Aabb3D localQueryBox, mut u32 outMinCx, mut u32 outMaxCx, mut u32 outMinCz, mut u32 outMaxCz, mut b8 outAnyOverlap){
     outAnyOverlap = false;
     outMinCx = 0u;
     outMaxCx = 0u;
@@ -1122,12 +1037,7 @@ void EvalHeightfieldShapeCastCell(
     const usize w = cast<usize>(hf.cols);
     const usize r0 = cast<usize>(cz) * w + cast<usize>(cx);
     const usize r1 = r0 + w;
-    const VectorSingle rawHeights(
-        hf.heights[r0],
-        hf.heights[r0 + 1u],
-        hf.heights[r1],
-        hf.heights[r1 + 1u]
-    );
+    const VectorSingle rawHeights(hf.heights[r0], hf.heights[r0 + 1u], hf.heights[r1], hf.heights[r1 + 1u]);
     if(!IsFinite(rawHeights))
         return;
 
@@ -1276,11 +1186,7 @@ LocalRayHit ShapeCastHeightfieldViewDetailed(
             const VectorSingle cB = center0 + localTrans * tExit;
             const VectorSingle cLo = Min(cA, cB) - halfExt;
             const VectorSingle cHi = Max(cA, cB) + halfExt;
-            const VectorSingle czRange = Clamp(
-                VectorSingle(cLo.z - hf.originMaxY.z, cHi.z - hf.originMaxY.z, 0.0f, 0.0f) / sz,
-                VectorSingle(0.0f),
-                VectorSingle(cast<f32>(cellRows - 1u))
-            );
+            const VectorSingle czRange = Clamp(VectorSingle(cLo.z - hf.originMaxY.z, cHi.z - hf.originMaxY.z, 0.0f, 0.0f) / sz, VectorSingle(0.0f), VectorSingle(cast<f32>(cellRows - 1u)));
             const u32 colCz0 = Max(minCz, cast<u32>(czRange.x));
             const u32 colCz1 = Min(maxCz, cast<u32>(czRange.y));
             const f32 yLo = cLo.y;
@@ -1319,11 +1225,7 @@ LocalRayHit ShapeCastHeightfieldViewDetailed(
             const VectorSingle cB = center0 + localTrans * tExit;
             const VectorSingle cLo = Min(cA, cB) - halfExt;
             const VectorSingle cHi = Max(cA, cB) + halfExt;
-            const VectorSingle cxRange = Clamp(
-                VectorSingle(cLo.x - hf.originMaxY.x, cHi.x - hf.originMaxY.x, 0.0f, 0.0f) / sx,
-                VectorSingle(0.0f),
-                VectorSingle(cast<f32>(cellCols - 1u))
-            );
+            const VectorSingle cxRange = Clamp(VectorSingle(cLo.x - hf.originMaxY.x, cHi.x - hf.originMaxY.x, 0.0f, 0.0f) / sx, VectorSingle(0.0f), VectorSingle(cast<f32>(cellCols - 1u)));
             const u32 rowCx0 = Max(minCx, cast<u32>(cxRange.x));
             const u32 rowCx1 = Min(maxCx, cast<u32>(cxRange.y));
             const f32 yLo = cLo.y;
@@ -1335,17 +1237,7 @@ LocalRayHit ShapeCastHeightfieldViewDetailed(
     return best;
 }
 
-b8 LoadHeightfieldCellVerticesInYRange(
-    const HeightfieldShape hfB,
-    const u32 cx,
-    const u32 cz,
-    const f32 qLoY,
-    const f32 qHiY,
-    mut VectorSingle outV00,
-    mut VectorSingle outV10,
-    mut VectorSingle outV01,
-    mut VectorSingle outV11
-){
+b8 LoadHeightfieldCellVerticesInYRange(const HeightfieldShape hfB, const u32 cx, const u32 cz, const f32 qLoY, const f32 qHiY, mut VectorSingle outV00, mut VectorSingle outV10, mut VectorSingle outV01, mut VectorSingle outV11){
     if(hfB.isCellHoleBitSet(cx, cz))
         return false;
     if(!IsHeightfieldBlockOverlappingY(hfB, 0u, cx >> 1u, cz >> 1u, qLoY, qHiY))
@@ -1353,12 +1245,7 @@ b8 LoadHeightfieldCellVerticesInYRange(
     const usize w = cast<usize>(hfB.cols);
     const usize r0 = cast<usize>(cz) * w + cast<usize>(cx);
     const usize r1 = r0 + w;
-    const VectorSingle rawHeights(
-        hfB.heights[r0],
-        hfB.heights[r0 + 1u],
-        hfB.heights[r1],
-        hfB.heights[r1 + 1u]
-    );
+    const VectorSingle rawHeights(hfB.heights[r0], hfB.heights[r0 + 1u], hfB.heights[r1], hfB.heights[r1 + 1u]);
     if(!IsFinite(rawHeights))
         return false;
     const f32 ox = hfB.originMaxY.x;
@@ -1628,12 +1515,7 @@ LocalRayHit ShapeCastHeightfieldViewRotatedDetailed(
                 continue;
             const usize r0 = cast<usize>(cz) * w + cast<usize>(cx);
             const usize r1 = r0 + w;
-            const VectorSingle rawHeights(
-                hf.heights[r0],
-                hf.heights[r0 + 1u],
-                hf.heights[r1],
-                hf.heights[r1 + 1u]
-            );
+            const VectorSingle rawHeights(hf.heights[r0], hf.heights[r0 + 1u], hf.heights[r1], hf.heights[r1 + 1u]);
             if(!IsFinite(rawHeights))
                 continue;
             const VectorSingle hVec = VectorSingle(oy) + rawHeights * sy;
@@ -1682,15 +1564,7 @@ LocalRayHit ShapeCastHeightfieldViewRotatedDetailed(
     return best;
 }
 
-b8 LoadHeightfieldCellVertices(
-    const HeightfieldShape hf,
-    const u32 cx,
-    const u32 cz,
-    mut VectorSingle outV00,
-    mut VectorSingle outV10,
-    mut VectorSingle outV01,
-    mut VectorSingle outV11
-){
+b8 LoadHeightfieldCellVertices(const HeightfieldShape hf, const u32 cx, const u32 cz, mut VectorSingle outV00, mut VectorSingle outV10, mut VectorSingle outV01, mut VectorSingle outV11){
     if(cx + 1u >= hf.cols || cz + 1u >= hf.rows || hf.isCellHoleBitSet(cx, cz))
         return false;
     const usize w = cast<usize>(hf.cols);
@@ -1763,17 +1637,7 @@ b8 IsHeightfieldGridVertexSmooth(const HeightfieldShape hf, const u32 vx, const 
     return NwbPhysicsHfPatchVertexSmooth(p00, p10, p20, p01, p11, p21, p02, p12, p22, hf.flipDiagonal);
 }
 
-u8 ComputeHeightfieldTriangleEdgeFlags(
-    const HeightfieldShape hf,
-    const u32 cx,
-    const u32 cz,
-    const usize ti,
-    const VectorSingle v00,
-    const VectorSingle v10,
-    const VectorSingle v01,
-    const VectorSingle v11,
-    const VectorSingle triN
-){
+u8 ComputeHeightfieldTriangleEdgeFlags(const HeightfieldShape hf, const u32 cx, const u32 cz, const usize ti, const VectorSingle v00, const VectorSingle v10, const VectorSingle v01, const VectorSingle v11, const VectorSingle triN){
     u8 flags = 0u;
     VectorSingle nb00(0.0f);
     VectorSingle nb10(0.0f);
@@ -1930,17 +1794,7 @@ void HeightfieldShape::rebuildTriangleEdgeFlags(){
     }
 }
 
-u8 CachedHeightfieldTriangleEdgeFlags(
-    const HeightfieldShape hf,
-    const u32 cx,
-    const u32 cz,
-    const usize ti,
-    const VectorSingle v00,
-    const VectorSingle v10,
-    const VectorSingle v01,
-    const VectorSingle v11,
-    const VectorSingle triN
-){
+u8 CachedHeightfieldTriangleEdgeFlags(const HeightfieldShape hf, const u32 cx, const u32 cz, const usize ti, const VectorSingle v00, const VectorSingle v10, const VectorSingle v01, const VectorSingle v11, const VectorSingle triN){
     const u32 cellCols = hf.cols - 1u;
     const u32 cellRows = hf.rows - 1u;
     const usize idx = (cast<usize>(cz) * cast<usize>(cellCols) + cast<usize>(cx)) * 2u + ti;
@@ -2001,17 +1855,7 @@ void PushHeightfieldSmoothedPoint(
         inoutDeepestSep = sep;
         inoutChosenNormal = candN;
     }
-    PushMeshCandidateWithTris(
-        candPt,
-        candAncA,
-        candAncB,
-        candN,
-        sep,
-        MakeFeatureId(7u, ptIndex, 7u, cast<u8>(cellIdx & 0xffu)),
-        s_NullIndex,
-        cellIdx,
-        candidates
-    );
+    PushMeshCandidateWithTris(candPt, candAncA, candAncB, candN, sep, MakeFeatureId(7u, ptIndex, 7u, cast<u8>(cellIdx & 0xffu)), s_NullIndex, cellIdx, candidates);
 }
 
 void CollideConvexProxyHeightfieldCell(
@@ -2101,17 +1945,7 @@ void CollideConvexProxyHeightfieldCell(
                 deepestSep = sep;
                 chosenNormal = nAtoB;
             }
-            PushMeshCandidateWithTris(
-                (wA + wB) * 0.5f,
-                wA - posA,
-                wB - posB,
-                nAtoB,
-                sep,
-                MakeFeatureId(7u, 0u, 7u, cast<u8>(cellIdx & 0xffu)),
-                s_NullIndex,
-                cellIdx,
-                candidates
-            );
+            PushMeshCandidateWithTris((wA + wB) * 0.5f, wA - posA, wB - posB, nAtoB, sep, MakeFeatureId(7u, 0u, 7u, cast<u8>(cellIdx & 0xffu)), s_NullIndex, cellIdx, candidates);
             continue;
         }
 
@@ -2272,7 +2106,41 @@ void CollideConvexProxyAndHeightfieldWithRelativeMulti(
                 const u32 r1 = Min(bz * 2u + 1u, maxCz);
                 for(u32 cz = r0; cz <= r1; ++cz){
                     for(u32 cx = c0; cx <= c1; ++cx){
-                        CollideConvexProxyHeightfieldCell(proxyA, posA, hfB, posB, rotB, localPosA, localRotA, worldUp, maxDistance, hfShapeId, hasTriFilter, triFilter, cx, cz, qLoY, qHiY, qMin, qMax, isSphereA, isCapsuleA, sphereCenterB, sphereWorldCenter, capViewInB, shapeCenterB, cullR, totalR, sphereLimSq, flipDiag, zeroPos, identRot, deepestSep, chosenNormal, candidates);
+                        CollideConvexProxyHeightfieldCell(
+                            proxyA,
+                            posA,
+                            hfB,
+                            posB,
+                            rotB,
+                            localPosA,
+                            localRotA,
+                            worldUp,
+                            maxDistance,
+                            hfShapeId,
+                            hasTriFilter,
+                            triFilter,
+                            cx,
+                            cz,
+                            qLoY,
+                            qHiY,
+                            qMin,
+                            qMax,
+                            isSphereA,
+                            isCapsuleA,
+                            sphereCenterB,
+                            sphereWorldCenter,
+                            capViewInB,
+                            shapeCenterB,
+                            cullR,
+                            totalR,
+                            sphereLimSq,
+                            flipDiag,
+                            zeroPos,
+                            identRot,
+                            deepestSep,
+                            chosenNormal,
+                            candidates
+                        );
                     }
                 }
             }
@@ -2306,7 +2174,41 @@ void CollideConvexProxyAndHeightfieldWithRelativeMulti(
     else{
         for(u32 cz = minCz; cz <= maxCz; ++cz){
             for(u32 cx = minCx; cx <= maxCx; ++cx){
-                CollideConvexProxyHeightfieldCell(proxyA, posA, hfB, posB, rotB, localPosA, localRotA, worldUp, maxDistance, hfShapeId, hasTriFilter, triFilter, cx, cz, qLoY, qHiY, qMin, qMax, isSphereA, isCapsuleA, sphereCenterB, sphereWorldCenter, capViewInB, shapeCenterB, cullR, totalR, sphereLimSq, flipDiag, zeroPos, identRot, deepestSep, chosenNormal, candidates);
+                CollideConvexProxyHeightfieldCell(
+                    proxyA,
+                    posA,
+                    hfB,
+                    posB,
+                    rotB,
+                    localPosA,
+                    localRotA,
+                    worldUp,
+                    maxDistance,
+                    hfShapeId,
+                    hasTriFilter,
+                    triFilter,
+                    cx,
+                    cz,
+                    qLoY,
+                    qHiY,
+                    qMin,
+                    qMax,
+                    isSphereA,
+                    isCapsuleA,
+                    sphereCenterB,
+                    sphereWorldCenter,
+                    capViewInB,
+                    shapeCenterB,
+                    cullR,
+                    totalR,
+                    sphereLimSq,
+                    flipDiag,
+                    zeroPos,
+                    identRot,
+                    deepestSep,
+                    chosenNormal,
+                    candidates
+                );
             }
         }
     }

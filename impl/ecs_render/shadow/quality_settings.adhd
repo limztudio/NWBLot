@@ -78,77 +78,36 @@ b8 SameShadowQualitySettings(const ShadowQualitySettings first, const ShadowQual
     return first.transparentSampling == second.transparentSampling && first.receiverResolution == second.receiverResolution;
 }
 
-void LogTransparentShadowSamplingIfNeeded(
-    const u32 sampleCount,
-    const b8 hardwareReady,
-    mut b8 inOutLogged
-){
+void LogTransparentShadowSamplingIfNeeded(const u32 sampleCount, const b8 hardwareReady, mut b8 inOutLogged){
     if(sampleCount != 1u || inOutLogged)
         return;
     u32 hardwareFlag = 0u;
     if(hardwareReady)
         hardwareFlag = 1u;
     [essential]
-    info(
-        "RendererSystem: recorded temporal-one transparent shadow sampling samples={} hardware={}"
-        , sampleCount
-        , hardwareFlag
-    );
+    info("RendererSystem: recorded temporal-one transparent shadow sampling samples={} hardware={}", sampleCount, hardwareFlag);
     inOutLogged = true;
 }
 
-void LogHardwareTransparentShadowDispatchIfNeeded(
-    const u32 width,
-    const u32 height,
-    const usize tlasInstanceCount,
-    mut b8 inOutDispatchLogged
-){
+void LogHardwareTransparentShadowDispatchIfNeeded(const u32 width, const u32 height, const usize tlasInstanceCount, mut b8 inOutDispatchLogged){
     if(inOutDispatchLogged)
         return;
     [essential]
-    info(
-        "RendererSystem: dispatched hardware transparent shadow traversal ({}x{}, {} instances)"
-        , cast<u64>(width)
-        , cast<u64>(height)
-        , cast<u64>(tlasInstanceCount)
-    );
+    info("RendererSystem: dispatched hardware transparent shadow traversal ({}x{}, {} instances)", cast<u64>(width), cast<u64>(height), cast<u64>(tlasInstanceCount));
     inOutDispatchLogged = true;
 }
 
-void LogCreatedShadowReceiverGrid(
-    const u32 receiverFactor,
-    const u32 fullWidth,
-    const u32 fullHeight,
-    const u32 receiverWidth,
-    const u32 receiverHeight
-){
+void LogCreatedShadowReceiverGrid(const u32 receiverFactor, const u32 fullWidth, const u32 fullHeight, const u32 receiverWidth, const u32 receiverHeight){
     [essential]
-    info(
-        "RendererSystem: created shadow receiver grid factor={} full={}x{} receiver={}x{}"
-        , receiverFactor
-        , fullWidth
-        , fullHeight
-        , receiverWidth
-        , receiverHeight
-    );
+    info("RendererSystem: created shadow receiver grid factor={} full={}x{} receiver={}x{}", receiverFactor, fullWidth, fullHeight, receiverWidth, receiverHeight);
 }
 
-void LogSoftwareShadowTraversalDispatchIfNeeded(
-    const u32 width,
-    const u32 height,
-    const u32 sceneBvhInstanceCount,
-    mut b8 inOutDispatchLogged
-){
+void LogSoftwareShadowTraversalDispatchIfNeeded(const u32 width, const u32 height, const u32 sceneBvhInstanceCount, mut b8 inOutDispatchLogged){
     if(inOutDispatchLogged)
         return;
     inOutDispatchLogged = true;
     [essential]
-    info(
-        "RendererSystem: dispatched software shadow traversal ({}x{}, {} instances)"
-        , cast<u64>(width)
-        , cast<u64>(height)
-        , cast<u64>(sceneBvhInstanceCount)
-    );
+    info("RendererSystem: dispatched software shadow traversal ({}x{}, {} instances)", cast<u64>(width), cast<u64>(height), cast<u64>(sceneBvhInstanceCount));
 }
 
 void ApplyShadowQualitySettingsChange(

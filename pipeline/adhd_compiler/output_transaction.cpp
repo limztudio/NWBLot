@@ -23,12 +23,13 @@ namespace __hidden_output_transaction{
 inline constexpr u32 s_MaxRenameAttempts = 16u;
 inline constexpr u32 s_MaxRenameDelayMs = 16u;
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [[nodiscard]] b8 IsTransientRenameError(const ErrorCode& error)noexcept{
 #if defined(FOUNDATION_PLATFORM_WINDOWS)
-    return
-        error.category() == SystemCategory()
-        && (error.value() == ERROR_SHARING_VIOLATION || error.value() == ERROR_LOCK_VIOLATION || error.value() == ERROR_ACCESS_DENIED)
-    ;
+    return error.category() == SystemCategory() && (error.value() == ERROR_SHARING_VIOLATION || error.value() == ERROR_LOCK_VIOLATION || error.value() == ERROR_ACCESS_DENIED);
 #else
     (void)error;
     return false;

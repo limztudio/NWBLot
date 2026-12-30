@@ -133,10 +133,7 @@ void PopulateAdapterInfo(const VolkInstanceTable& instanceDispatch, VkPhysicalDe
     outAdapter.apiVersion = properties.apiVersion;
     outAdapter.driverVersion = properties.driverVersion;
     outAdapter.driverID = static_cast<u32>(driverProperties.driverID);
-    outAdapter.isSoftware = properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU
-        || driverProperties.driverID == VK_DRIVER_ID_GOOGLE_SWIFTSHADER
-        || driverProperties.driverID == VK_DRIVER_ID_MESA_LLVMPIPE
-        || driverProperties.driverID == VK_DRIVER_ID_APE_SOFT;
+    outAdapter.isSoftware = properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU || driverProperties.driverID == VK_DRIVER_ID_GOOGLE_SWIFTSHADER || driverProperties.driverID == VK_DRIVER_ID_MESA_LLVMPIPE || driverProperties.driverID == VK_DRIVER_ID_APE_SOFT;
     outAdapter.isTranslation = driverProperties.driverID == VK_DRIVER_ID_MESA_DOZEN
         || driverProperties.driverID == VK_DRIVER_ID_MOLTENVK
         || driverProperties.driverID == VK_DRIVER_ID_MESA_VENUS

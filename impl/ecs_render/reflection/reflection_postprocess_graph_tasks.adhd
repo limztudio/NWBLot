@@ -120,10 +120,7 @@ Expected<GpuTaskId> DeclareReflectionDepthPyramidTasks(
         return MakeUnexpected(Failure());
     const Shared<ReflectionDepthPyramidBatchState> depthState = depthStateResult.value();
 
-    const Array<GpuTaskResourceUse, 2u> depthUses(
-        ReadUse(sourceDepthResource),
-        WriteTextureUse(outDepthPyramid, TextureSubresourceSet(0u, pyramid.mipCount, 0u, 1u), ResourceStates::UnorderedAccess)
-    );
+    const Array<GpuTaskResourceUse, 2u> depthUses(ReadUse(sourceDepthResource), WriteTextureUse(outDepthPyramid, TextureSubresourceSet(0u, pyramid.mipCount, 0u, 1u), ResourceStates::UnorderedAccess));
     GpuTaskDesc depthDesc = TaskDesc(pyramid.mips[0u].taskIdentity, s_ReflectionDepthReduceTaskLabel, dependency);
     depthDesc.setScheduling(depthScheduling).setResourceUses(depthUses).setTiming(ReflectionPacketTiming());
     GpuGraphComputePass depthPass(depthDesc, graph, graphics, pipelineCache);
@@ -212,24 +209,7 @@ Expected<GpuTaskId> DeclareReflectionDepthPyramidTasks(
 
                 commands.setTextureState(st.texture.deref(), TextureSubresourceSet(nextMip - 1u, 1u, 0u, 1u), ResourceStates::UnorderedAccess);
                 commands.commitBarriers();
-                if(!GpuDispatchGroups(
-                    ctx,
-                    ReflectionDepthReduceChainPipeline,
-                    groupsX,
-                    groupsY,
-                    1u,
-                    source.storage,
-                    source.width,
-                    source.height,
-                    dst0.width,
-                    dst0.height,
-                    chainCount,
-                    dst0.storage,
-                    chainDst1,
-                    chainDst2,
-                    chainDst3,
-                    chainDst4
-                ))
+                if(!GpuDispatchGroups(ctx, ReflectionDepthReduceChainPipeline, groupsX, groupsY, 1u, source.storage, source.width, source.height, dst0.width, dst0.height, chainCount, dst0.storage, chainDst1, chainDst2, chainDst3, chainDst4))
                     return false;
                 nextMip += chainCount;
             }
@@ -282,7 +262,11 @@ Expected<GpuTaskId> DeclareReflectionPostprocessTasks(
             if(temporalState.deref().useIndirect && classifyPixelsRes.valid() && classifyArgsRes.valid()){
                 uses.push_back(ReadUse(classifyPixelsRes));
                 uses.push_back(ReadUse(classifyArgsRes, ResourceStates::ShaderResource | ResourceStates::IndirectArgument));
-                if(!graph.collectBindlessResourceUses(uses, graphics.getDevice().getDescriptorHeap(), GpuCollectResources(ReflectionTemporalPipeline, previousHandle, specularHandle, resources.classifyPixelsDescriptor, resources.classifyArgsDescriptor, currentHandle)))
+                if(!graph.collectBindlessResourceUses(
+                    uses,
+                    graphics.getDevice().getDescriptorHeap(),
+                    GpuCollectResources(ReflectionTemporalPipeline, previousHandle, specularHandle, resources.classifyPixelsDescriptor, resources.classifyArgsDescriptor, currentHandle)
+                ))
                     return MakeUnexpected(Failure());
             }
             else if(!graph.collectBindlessResourceUses(uses, graphics.getDevice().getDescriptorHeap(), GpuCollectResources(ReflectionTemporalPipeline, previousHandle, specularHandle, GpuBuffer<u32>(), GpuBuffer<u32>(), currentHandle))){
@@ -314,10 +298,7 @@ Expected<GpuTaskId> DeclareReflectionPostprocessTasks(
             mut ReflectionTemporalState st = temporalState.deref();
             st.reservation.accept(token, st.hardwareEnabled && hardwarePrepReady);
         });
-    temporalPass.setDiscarded(
-        lambda[const temporalState]() -> void{
-            temporalState.deref().reservation.discard();
-        });
+    temporalPass.setDiscarded(lambda[const temporalState]() -> void{ temporalState.deref().reservation.discard(); });
     const auto temporalTask = temporalPass.submitBatch(
         lambda[const temporalState, const hardwarePrepReady](mut GpuKernelCommandContext ctx, const GpuTaskRecordContext context) -> b8{
             const ReflectionTemporalState st = temporalState.deref();
@@ -491,9 +472,7 @@ Expected<GpuTaskId> DeclareReflectionStatisticsAndFinalizeTasks(
             const borrow b8 hardwarePrepReady = inputs.hardwarePreparationReady;
             GpuTaskLifecycleHooks readbackHooks;
             readbackHooks
-                .setRecord(lambda[const readbackState](mut CommandList commandList, const GpuTaskRecordContext context) -> b8{
-                    return readbackState.deref().reservation.valid();
-                })
+                .setRecord(lambda[const readbackState](mut CommandList commandList, const GpuTaskRecordContext context) -> b8{ return readbackState.deref().reservation.valid(); })
                 .setAccepted(lambda[const readbackState, const hardwarePrepReady](const QueueSubmissionToken token) -> void{
                     mut ReflectionStatisticsReadbackState st = readbackState.deref();
                     const b8 hardwareReady = st.hardwareEnabled && hardwarePrepReady;
@@ -501,17 +480,10 @@ Expected<GpuTaskId> DeclareReflectionStatisticsAndFinalizeTasks(
                     const ReflectionFeedbackOutcome feedback = ResolvePublishedReflectionFeedbackOutcome(st.feedback, hardwareReady, st.feedbackReserved);
                     st.reservation.acceptReservation(token, hardwareReady, ReflectionStatisticsOutcome(history, feedback));
                 })
-                .setDiscarded(lambda[const readbackState]() -> void{
-                    readbackState.deref().reservation.discard();
-                })
+                .setDiscarded(lambda[const readbackState]() -> void{ readbackState.deref().reservation.discard(); })
             ;
             GpuReadbackBufferTaskDesc readbackDesc;
-            readbackDesc
-                .setSource(result.counters)
-                .setStagingBuffer(readback)
-                .setDataSizeBytes(s_ReflectionReadbackCounterBytes)
-                .setHooks(readbackHooks)
-            ;
+            readbackDesc.setSource(result.counters).setStagingBuffer(readback).setDataSizeBytes(s_ReflectionReadbackCounterBytes).setHooks(readbackHooks);
             const GpuTaskDesc copyDesc = TaskDesc(s_ReflectionStatisticsTaskName, s_ReflectionStatisticsTaskLabel, dependency);
             const auto copyTask = graph.addReadbackBufferTask(copyDesc, readbackDesc);
             if(!copyTask.has_value())

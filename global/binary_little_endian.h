@@ -31,11 +31,7 @@ inline void AppendF32LittleEndian(Container& bytes, const f32 value)noexcept(noe
 
 
 template<typename Container>
-inline void WriteF32LittleEndianAt(const f32 value, const usize offset, Container& outBytes)noexcept(
-    noexcept(static_cast<b8>(offset + 4u > outBytes.size()))
-    && noexcept(outBytes[offset] = u8{})
-    && noexcept(outBytes[offset + 1u] = u8{})
-){
+inline void WriteF32LittleEndianAt(const f32 value, const usize offset, Container& outBytes)noexcept(noexcept(static_cast<b8>(offset + 4u > outBytes.size())) && noexcept(outBytes[offset] = u8{}) && noexcept(outBytes[offset + 1u] = u8{})){
     if(offset + 4u > outBytes.size())
         return;
     if(offset > Limit<usize>::s_Max - 4u)

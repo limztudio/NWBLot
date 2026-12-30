@@ -24,13 +24,7 @@ namespace __hidden_declaration_dependencies{
 
 
 template<typename DeclT, typename VisitDepsFn>
-void SortDeclsTopologicallyIndexed(
-    const Span<const DeclT* const> items,
-    const VisitDepsFn& visitDeps,
-    MetaArena& arena,
-    MVector<const DeclT*>& outSorted,
-    HashMap<MStringView, usize, MetaArena, MStringViewHash>& outIndexByName
-){
+void SortDeclsTopologicallyIndexed(const Span<const DeclT* const> items, const VisitDepsFn& visitDeps, MetaArena& arena, MVector<const DeclT*>& outSorted, HashMap<MStringView, usize, MetaArena, MStringViewHash>& outIndexByName){
     outSorted.clear();
     if(items.empty())
         return;
@@ -215,11 +209,7 @@ void DeclarationDependencyAnalyzer::sortClassesTopologically(const Span<const Cl
     }, m_arena, outSorted, indexByName);
 }
 
-void DeclarationDependencyAnalyzer::collectInitializerDependencies(
-    const ClassDecl& cls,
-    MVector<const Stmt*>& outConstants,
-    MVector<const TypeRef*>* const outTypes
-)const{
+void DeclarationDependencyAnalyzer::collectInitializerDependencies(const ClassDecl& cls, MVector<const Stmt*>& outConstants, MVector<const TypeRef*>* const outTypes)const{
     HashSet<const Stmt*, MetaArena> visited(m_arena);
     const auto visit = [&](const auto& self, const Expr* expr) -> void{
         if(!expr)

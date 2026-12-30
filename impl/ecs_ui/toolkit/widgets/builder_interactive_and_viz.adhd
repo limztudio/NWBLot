@@ -16,15 +16,11 @@ const f32 s_DragPreviewBorderThickness = 1.0f;
 const f32 s_HyperlinkStrikeThickness = 1.0f;
 const f32 s_PlotMinBarWidth = 2.0f;
 
-void UpdatePlotBucketMinMax(
-    const f32 v,
-    const usize sampleIdx,
-    mut b8 inOutHasFinite,
-    mut f32 inOutMinV,
-    mut f32 inOutMaxV,
-    mut usize inOutMinIdx,
-    mut usize inOutMaxIdx
-){
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void UpdatePlotBucketMinMax(const f32 v, const usize sampleIdx, mut b8 inOutHasFinite, mut f32 inOutMinV, mut f32 inOutMaxV, mut usize inOutMinIdx, mut usize inOutMaxIdx){
     if(!inOutHasFinite){
         inOutHasFinite = true;
         inOutMinV = v;
@@ -232,13 +228,7 @@ void AppendRichTextHardLine(
 DragDropResult Builder::dragSource(const StringView stableKey, const StringView anchorKey, const DragDropPayload payload, const DragDropOptions options, mut DragDropState state){
     DragDropResult result;
     const auto anchorIndex = this.annotationAnchorIndex(anchorKey);
-    if(
-        this.itemDeclarationBlocked()
-        || !this.m_skin.has_value()
-        || !anchorIndex.has_value()
-        || !IsValidDragDropOptions(options)
-        || !IsValidDragDropStyle(this.m_dragDropStyle)
-    ){
+    if(this.itemDeclarationBlocked() || !this.m_skin.has_value() || !anchorIndex.has_value() || !IsValidDragDropOptions(options) || !IsValidDragDropStyle(this.m_dragDropStyle)){
         this.m_context.fail();
         return result;
     }
@@ -345,13 +335,7 @@ DragDropResult Builder::dragSource(const StringView stableKey, const StringView 
 DragDropResult Builder::dropTarget(const StringView stableKey, const StringView anchorKey, const Name acceptType, const DragDropOptions options, mut DragDropState state){
     DragDropResult result;
     const auto anchorIndex = this.annotationAnchorIndex(anchorKey);
-    if(
-        this.itemDeclarationBlocked()
-        || !this.m_skin.has_value()
-        || !anchorIndex.has_value()
-        || !IsValidDragDropOptions(options)
-        || !IsValidDragDropStyle(this.m_dragDropStyle)
-    ){
+    if(this.itemDeclarationBlocked() || !this.m_skin.has_value() || !anchorIndex.has_value() || !IsValidDragDropOptions(options) || !IsValidDragDropStyle(this.m_dragDropStyle)){
         this.m_context.fail();
         return result;
     }
@@ -433,15 +417,7 @@ b8 Builder::paintDragDrops(){
         const HitTarget dragTarget = targets.makeDragSourceHitTarget(anchorBox.value().rectangle, clip, frame.options.enabled);
         if(!this.m_context.addTarget(frame.widget, dragTarget))
             return false;
-        this.emitAccessibleNode(
-            frame.widget,
-            AccessibilityRole::Group,
-            anchorBox.value().rectangle,
-            StringView(),
-            StringView(),
-            ResolveAccessibleVisibilityStateBits(frame.options.enabled, clip),
-            s_AccessibilityActionNone
-        );
+        this.emitAccessibleNode(frame.widget, AccessibilityRole::Group, anchorBox.value().rectangle, StringView(), StringView(), ResolveAccessibleVisibilityStateBits(frame.options.enabled, clip), s_AccessibilityActionNone);
         if(frame.dragging && frame.state.value().m_active){
             if(!this.m_paint.beginOverlay(frame.layer))
                 return false;
@@ -562,26 +538,13 @@ b8 Builder::paintHyperlink(const BuilderItem item, const LayoutBox box){
     u32 linkActions = s_AccessibilityActionInvoke | s_AccessibilityActionFocus;
     if(item.contextMenu)
         linkActions |= s_AccessibilityActionContextMenu;
-    this.emitAccessibleNode(
-        item.state,
-        AccessibilityRole::Link,
-        box.rectangle,
-        item.text.deref().utf8(),
-        StringView(),
-        ResolveAccessibleVisibilityStateBits(item.enabled, clip) | s_AccessibilityStateFocusable,
-        linkActions
-    );
+    this.emitAccessibleNode(item.state, AccessibilityRole::Link, box.rectangle, item.text.deref().utf8(), StringView(), ResolveAccessibleVisibilityStateBits(item.enabled, clip) | s_AccessibilityStateFocusable, linkActions);
     return true;
 }
 
 RichTextResult Builder::richText(const StringView stableKey, const Span<RichTextSpan> spans, const RichTextOptions options){
     RichTextResult result;
-    if(
-        this.itemDeclarationBlocked()
-        || !this.m_skin.has_value()
-        || !IsValidRichTextOptions(options)
-        || !IsValidRichTextSpans(spans, this.m_hyperlinkStyle)
-    ){
+    if(this.itemDeclarationBlocked() || !this.m_skin.has_value() || !IsValidRichTextOptions(options) || !IsValidRichTextSpans(spans, this.m_hyperlinkStyle)){
         this.m_context.fail();
         return result;
     }
@@ -733,15 +696,7 @@ b8 Builder::paintRichText(const BuilderItem item, const LayoutBox box){
     const HitTarget host = targets.makeFocusableHostHitTarget(box.rectangle, clip, item.enabled, item.contextMenu, frame.token);
     if(!this.m_context.addTarget(frame.widget, host))
         return false;
-    this.emitAccessibleNode(
-        frame.widget,
-        AccessibilityRole::Text,
-        box.rectangle,
-        StringView(),
-        StringView(),
-        ResolveAccessibleVisibilityStateBits(item.enabled, clip),
-        s_AccessibilityActionNone
-    );
+    this.emitAccessibleNode(frame.widget, AccessibilityRole::Text, box.rectangle, StringView(), StringView(), ResolveAccessibleVisibilityStateBits(item.enabled, clip), s_AccessibilityActionNone);
 
     const usize lineCount = frame.lineWidths.size();
 
@@ -835,13 +790,7 @@ b8 Builder::paintRichText(const BuilderItem item, const LayoutBox box){
 
 PlotResult Builder::plot(const StringView stableKey, const Span<PlotSeries> series, const PlotOptions options){
     PlotResult result;
-    if(
-        this.itemDeclarationBlocked()
-        || !this.m_skin.has_value()
-        || !IsValidPlotSeriesSpan(series)
-        || !IsValidPlotOptions(options)
-        || !IsValidPlotStyle(this.m_plotStyle)
-    ){
+    if(this.itemDeclarationBlocked() || !this.m_skin.has_value() || !IsValidPlotSeriesSpan(series) || !IsValidPlotOptions(options) || !IsValidPlotStyle(this.m_plotStyle)){
         this.m_context.fail();
         return result;
     }
@@ -1042,12 +991,7 @@ b8 Builder::paintPlot(const BuilderItem item, const LayoutBox box){
                     usize maxIdx = iBegin;
                     usize i = iBegin;
                     while(i + 4u <= iEnd){
-                        const VectorSingle v4(
-                            frame.flatValues[s.valueBegin + i],
-                            frame.flatValues[s.valueBegin + i + 1u],
-                            frame.flatValues[s.valueBegin + i + 2u],
-                            frame.flatValues[s.valueBegin + i + 3u]
-                        );
+                        const VectorSingle v4(frame.flatValues[s.valueBegin + i], frame.flatValues[s.valueBegin + i + 1u], frame.flatValues[s.valueBegin + i + 2u], frame.flatValues[s.valueBegin + i + 3u]);
                         if(IsFinite(v4)){
                             const VectorSingle minPair4 = Min(v4, v4.zwxy);
                             const f32 lo4 = Min(minPair4, minPair4.yxwz).x;
@@ -1107,12 +1051,7 @@ b8 Builder::paintPlot(const BuilderItem item, const LayoutBox box){
                 const VectorSingle xStepVec(xStep);
                 usize i = 0u;
                 while(i + 4u <= n){
-                    const VectorSingle v4(
-                        frame.flatValues[s.valueBegin + i],
-                        frame.flatValues[s.valueBegin + i + 1u],
-                        frame.flatValues[s.valueBegin + i + 2u],
-                        frame.flatValues[s.valueBegin + i + 3u]
-                    );
+                    const VectorSingle v4(frame.flatValues[s.valueBegin + i], frame.flatValues[s.valueBegin + i + 1u], frame.flatValues[s.valueBegin + i + 2u], frame.flatValues[s.valueBegin + i + 3u]);
                     if(IsFinite(v4)){
                         const VectorSingle idx4 = VectorSingle(cast<f32>(i), cast<f32>(i + 1u), cast<f32>(i + 2u), cast<f32>(i + 3u));
                         const VectorSingle px4 = innerXVec + idx4 * xStepVec;
@@ -1228,15 +1167,7 @@ b8 Builder::paintPlot(const BuilderItem item, const LayoutBox box){
     const HitTarget target = targets.makePlotHitTarget(outer, clip, item.enabled, item.contextMenu);
     if(!this.m_context.addTarget(item.state, target))
         return false;
-    this.emitAccessibleNode(
-        item.state,
-        AccessibilityRole::Image,
-        outer,
-        StringView(),
-        StringView(),
-        ResolveAccessibleVisibilityStateBits(item.enabled, clip),
-        s_AccessibilityActionNone
-    );
+    this.emitAccessibleNode(item.state, AccessibilityRole::Image, outer, StringView(), StringView(), ResolveAccessibleVisibilityStateBits(item.enabled, clip), s_AccessibilityActionNone);
     return true;
 }
 
@@ -1353,15 +1284,7 @@ b8 Builder::paintCanvas(const BuilderItem item, const LayoutBox box){
     }
     if(item.contextMenu)
         canvasActions |= s_AccessibilityActionContextMenu;
-    this.emitAccessibleNode(
-        frame.widget,
-        AccessibilityRole::Canvas,
-        box.rectangle,
-        StringView(),
-        StringView(),
-        canvasState,
-        canvasActions
-    );
+    this.emitAccessibleNode(frame.widget, AccessibilityRole::Canvas, box.rectangle, StringView(), StringView(), canvasState, canvasActions);
     return true;
 }
 

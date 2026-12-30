@@ -106,9 +106,12 @@ b8 IsValidSurfelGiResolveFactor(const u32 factor){
 }
 
 b8 ValidateSurfelGiQualitySettings(const SurfelGiQualitySettings settings){
-    return IsValidSurfelGiResolveFactor(cast<u32>(settings.resolveResolution))
-        && settings.maxRaysPerUpdate != 0u && settings.maxRaysPerUpdate <= s_ShaderSurfelRaysPerSurfel
-        && settings.traceInterval != 0u && settings.traceInterval <= s_ShaderSurfelMaxAge / s_ShaderSurfelUpdateDivisor
+    return
+        IsValidSurfelGiResolveFactor(cast<u32>(settings.resolveResolution))
+        && settings.maxRaysPerUpdate != 0u
+        && settings.maxRaysPerUpdate <= s_ShaderSurfelRaysPerSurfel
+        && settings.traceInterval != 0u
+        && settings.traceInterval <= s_ShaderSurfelMaxAge / s_ShaderSurfelUpdateDivisor
     ;
 }
 
@@ -143,15 +146,7 @@ static_assert(offset_of<NwbSurfelConstants>(cellSize) == 16u);
 static_assert(offset_of<NwbSurfelConstants>(maxAge) == 32u);
 static_assert(offset_of<NwbSurfelConstants>(screenHeight) == 48u);
 
-NwbSurfelConstants BuildSurfelFrameConstants(
-    const SurfelGiQualitySettings settings,
-    const b8 surfelSeeded,
-    const u32 surfelHashCellCount,
-    const u32 surfelPoolCapacity,
-    const u32 surfelFrameIndex,
-    const u32 width,
-    const u32 height
-){
+NwbSurfelConstants BuildSurfelFrameConstants(const SurfelGiQualitySettings settings, const b8 surfelSeeded, const u32 surfelHashCellCount, const u32 surfelPoolCapacity, const u32 surfelFrameIndex, const u32 width, const u32 height){
     assert(ValidateSurfelGiQualitySettings(settings));
     u32 updateDivisor = 1u;
     if(surfelSeeded)
@@ -178,24 +173,11 @@ NwbSurfelConstants BuildSurfelFrameConstants(
     return params;
 }
 
-void LogSurfelGiResolveDispatchIfNeeded(
-    const u32 resolveFactor,
-    const u32 sourceWidth,
-    const u32 sourceHeight,
-    const SurfelGiResolveSize resolveSize,
-    mut b8 inOutLogged
-){
+void LogSurfelGiResolveDispatchIfNeeded(const u32 resolveFactor, const u32 sourceWidth, const u32 sourceHeight, const SurfelGiResolveSize resolveSize, mut b8 inOutLogged){
     if(inOutLogged)
         return;
     [essential]
-    info(
-        "RendererSystem: dispatched surfel GI resolve (factor={}, source={}x{}, resolve={}x{})"
-        , resolveFactor
-        , sourceWidth
-        , sourceHeight
-        , resolveSize.width
-        , resolveSize.height
-    );
+    info("RendererSystem: dispatched surfel GI resolve (factor={}, source={}x{}, resolve={}x{})", resolveFactor, sourceWidth, sourceHeight, resolveSize.width, resolveSize.height);
     inOutLogged = true;
 }
 
@@ -203,33 +185,15 @@ b8 IsSurfelCountReadbackDue(const u32 frameIndex){
     return (frameIndex % s_SurfelCountLogInterval) == 0u;
 }
 
-void LogSurfelCountReadbackCounts(
-    const u32 bumpTop,
-    const u32 freeTop,
-    const u32 geometryFailures,
-    const u32 poolCapacity,
-    mut u32 inOutTraceGeometryFailureFlags
-){
+void LogSurfelCountReadbackCounts(const u32 bumpTop, const u32 freeTop, const u32 geometryFailures, const u32 poolCapacity, mut u32 inOutTraceGeometryFailureFlags){
     if((geometryFailures & ~inOutTraceGeometryFailureFlags) != 0u){
         inOutTraceGeometryFailureFlags |= geometryFailures;
-        warning(
-            "RendererSystem: CSG GI traversal rejected incomplete geometry or exceeded crossing capacity (flags={}); conservative occlusion and zero bounce radiance retained"
-            , geometryFailures
-        );
+        warning("RendererSystem: CSG GI traversal rejected incomplete geometry or exceeded crossing capacity (flags={}); conservative occlusion and zero bounce radiance retained", geometryFailures);
     }
-    info(
-        "RendererSystem: surfel live count = {} (bump {} - free {}) of {} pool capacity"
-        , cast<u64>(bumpTop - freeTop)
-        , cast<u64>(bumpTop)
-        , cast<u64>(freeTop)
-        , cast<u64>(poolCapacity)
-    );
+    info("RendererSystem: surfel live count = {} (bump {} - free {}) of {} pool capacity", cast<u64>(bumpTop - freeTop), cast<u64>(bumpTop), cast<u64>(freeTop), cast<u64>(poolCapacity));
 }
 
-void AdvanceSurfelGiFrameState(
-    mut b8 outSeeded,
-    mut u32 inOutFrameIndex
-){
+void AdvanceSurfelGiFrameState(mut b8 outSeeded, mut u32 inOutFrameIndex){
     outSeeded = true;
     inOutFrameIndex = inOutFrameIndex + 1u;
 }
@@ -238,10 +202,7 @@ b8 BeginSurfelResourceInitializationLifecycle(const b8 surfelResourcesNeedClear)
     return surfelResourcesNeedClear;
 }
 
-void FinalizeSurfelResourceInitializationLifecycle(
-    mut b8 inOutSurfelResourcesClearPending,
-    mut b8 inOutSurfelResourcesNeedClear
-){
+void FinalizeSurfelResourceInitializationLifecycle(mut b8 inOutSurfelResourcesClearPending, mut b8 inOutSurfelResourcesNeedClear){
     if(!inOutSurfelResourcesClearPending)
         return;
     inOutSurfelResourcesClearPending = false;

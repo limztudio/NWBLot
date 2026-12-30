@@ -172,12 +172,14 @@ Expected<SliderDragResult> TryComputeSliderDragValue(const f64 currentValue, con
 }
 
 b8 SameSliderOptionsValues(const f64 stateMin, const f64 stateMax, const f64 stateKeyStep, const f64 stateStep, const b8 stateEnabled, const SliderOrientation stateOrientation, const SliderOptions options){
-    return bit_cast<u64>(stateMin) == bit_cast<u64>(options.minimum)
+    return
+        bit_cast<u64>(stateMin) == bit_cast<u64>(options.minimum)
         && bit_cast<u64>(stateMax) == bit_cast<u64>(options.maximum)
         && bit_cast<u64>(stateKeyStep) == bit_cast<u64>(options.keyStep)
         && bit_cast<u64>(stateStep) == bit_cast<u64>(options.step)
         && stateEnabled == options.enabled
-        && stateOrientation == options.orientation;
+        && stateOrientation == options.orientation
+    ;
 }
 
 Expected<b8> TryEvaluateSliderAdmission(
@@ -194,9 +196,7 @@ Expected<b8> TryEvaluateSliderAdmission(
 ){
     if(!IsValidSliderOptions(options) || !IsValidSliderPlacement(placement))
         return MakeUnexpected(Failure());
-    return !admitted
-        || !SameSliderOptionsValues(stateMin, stateMax, stateKeyStep, stateStep, stateEnabled, stateOrientation, options)
-        || !SameSliderPlacementGeometry(stateAdmission, placement);
+    return !admitted || !SameSliderOptionsValues(stateMin, stateMax, stateKeyStep, stateStep, stateEnabled, stateOrientation, options) || !SameSliderPlacementGeometry(stateAdmission, placement);
 }
 
 Expected<SliderActionOutcome> TryApplySliderControlAction(
@@ -216,8 +216,12 @@ Expected<SliderActionOutcome> TryApplySliderControlAction(
     SliderActionOutcome outcome = SliderActionOutcome();
     outcome.value = currentValue;
     if(
-        !IsValidSliderOptions(options) || !admitted || !action.id.valid() || action.control != stateToken
-        || !SameSliderOptionsValues(stateMin, stateMax, stateKeyStep, stateStep, stateEnabled, stateOrientation, options) || action.kind > ControlActionKind::Right
+        !IsValidSliderOptions(options)
+        || !admitted
+        || !action.id.valid()
+        || action.control != stateToken
+        || !SameSliderOptionsValues(stateMin, stateMax, stateKeyStep, stateStep, stateEnabled, stateOrientation, options)
+        || action.kind > ControlActionKind::Right
     )
         return MakeUnexpected(Failure());
     SliderResult accepted = inOutResult;
@@ -228,10 +232,14 @@ Expected<SliderActionOutcome> TryApplySliderControlAction(
         return outcome;
     }
     if(
-        action.kind != ControlActionKind::Left && action.kind != ControlActionKind::Down
-        && action.kind != ControlActionKind::Right && action.kind != ControlActionKind::Up
-        && action.kind != ControlActionKind::PageDown && action.kind != ControlActionKind::PageUp
-        && action.kind != ControlActionKind::Home && action.kind != ControlActionKind::End
+        action.kind != ControlActionKind::Left
+        && action.kind != ControlActionKind::Down
+        && action.kind != ControlActionKind::Right
+        && action.kind != ControlActionKind::Up
+        && action.kind != ControlActionKind::PageDown
+        && action.kind != ControlActionKind::PageUp
+        && action.kind != ControlActionKind::Home
+        && action.kind != ControlActionKind::End
     ){
         inOutResult = accepted;
         return outcome;

@@ -128,14 +128,7 @@ class GpuPassTimingProbe{
             const f64 minMs = accum.minSeconds * s_GpuTimingMillisecondsPerSecond;
             const f64 maxMs = accum.maxSeconds * s_GpuTimingMillisecondsPerSecond;
             const f64 totalMs = accum.sumSeconds * s_GpuTimingMillisecondsPerSecond;
-            [essential] info(
-                "  {}: gpu_window_ms avg={} min={} max={} published_windows={}"
-                , scopeName.resolvedText()
-                , avgMs
-                , minMs
-                , maxMs
-                , accum.frames
-            );
+            [essential] info("  {}: gpu_window_ms avg={} min={} max={} published_windows={}", scopeName.resolvedText(), avgMs, minMs, maxMs, accum.frames);
 
             GpuPassTimingScopeReportLine line = GpuPassTimingScopeReportLine();
             line.scopeName = scopeName;

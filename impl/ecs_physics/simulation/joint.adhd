@@ -115,10 +115,7 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
     const MatrixSingle invIBMat = Matrix3FromSymMat3(jc.invIB);
     const f32 invMassA = jc.invMassA();
     const f32 invMassB = jc.invMassB();
-    const b8 zeroDeltaRot =
-        LengthSq(VectorSingle(deltaRotA, 0.0f).xyz) <= 1.0e-12f
-        && LengthSq(VectorSingle(deltaRotB, 0.0f).xyz) <= 1.0e-12f
-    ;
+    const b8 zeroDeltaRot = LengthSq(VectorSingle(deltaRotA, 0.0f).xyz) <= 1.0e-12f && LengthSq(VectorSingle(deltaRotB, 0.0f).xyz) <= 1.0e-12f;
     const b8 needOrient =
         (jc.type != JointType::Distance)
         && (jc.type != JointType::Rope)
@@ -306,21 +303,7 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
 
         if(!jc.isSpring() || useBias){
             VectorSingle angImp = jc.angularImpulse();
-            Solve3DAngularLockRow(
-                invIAMat,
-                invIBMat,
-                cache.kAngInv,
-                qA,
-                qB,
-                VectorSingle(jc.referenceRotation),
-                jc.angularSoftness,
-                useBias,
-                flagsA,
-                flagsB,
-                angImp,
-                wA,
-                wB
-            );
+            Solve3DAngularLockRow(invIAMat, invIBMat, cache.kAngInv, qA, qB, VectorSingle(jc.referenceRotation), jc.angularSoftness, useBias, flagsA, flagsB, angImp, wA, wB);
             jc.setAngularImpulse(angImp);
         }
     }
@@ -403,45 +386,11 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
         const VectorSingle rAEff = rA + d;
 
         VectorSingle linImp = jc.linearImpulse();
-        Solve2DLinearPlaneRows(
-            invMassA,
-            invMassB,
-            invIAMat,
-            invIBMat,
-            rAEff,
-            rB,
-            u1,
-            u2,
-            Dot(d.xyz, u1.xyz),
-            Dot(d.xyz, u2.xyz),
-            jc.linearSoftness,
-            useBias,
-            flagsA,
-            flagsB,
-            linImp,
-            vA,
-            wA,
-            vB,
-            wB
-        );
+        Solve2DLinearPlaneRows(invMassA, invMassB, invIAMat, invIBMat, rAEff, rB, u1, u2, Dot(d.xyz, u1.xyz), Dot(d.xyz, u2.xyz), jc.linearSoftness, useBias, flagsA, flagsB, linImp, vA, wA, vB, wB);
         jc.setLinearImpulse(linImp);
 
         VectorSingle angImp = jc.angularImpulse();
-        Solve3DAngularLockRow(
-            invIAMat,
-            invIBMat,
-            cache.kAngInv,
-            qA,
-            qB,
-            VectorSingle(jc.referenceRotation),
-            jc.angularSoftness,
-            useBias,
-            flagsA,
-            flagsB,
-            angImp,
-            wA,
-            wB
-        );
+        Solve3DAngularLockRow(invIAMat, invIBMat, cache.kAngInv, qA, qB, VectorSingle(jc.referenceRotation), jc.angularSoftness, useBias, flagsA, flagsB, angImp, wA, wB);
         jc.setAngularImpulse(angImp);
 
         VectorSingle iRnA(0.0f);
@@ -540,27 +489,7 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
 
         if(!jc.isSpring() || useBias){
             VectorSingle linImp = jc.linearImpulse();
-            Solve2DLinearPlaneRows(
-                invMassA,
-                invMassB,
-                invIAMat,
-                invIBMat,
-                rAEff,
-                rB,
-                u1,
-                u2,
-                Dot(d.xyz, u1.xyz),
-                Dot(d.xyz, u2.xyz),
-                jc.linearSoftness,
-                useBias,
-                flagsA,
-                flagsB,
-                linImp,
-                vA,
-                wA,
-                vB,
-                wB
-            );
+            Solve2DLinearPlaneRows(invMassA, invMassB, invIAMat, invIBMat, rAEff, rB, u1, u2, Dot(d.xyz, u1.xyz), Dot(d.xyz, u2.xyz), jc.linearSoftness, useBias, flagsA, flagsB, linImp, vA, wA, vB, wB);
             jc.setLinearImpulse(linImp);
         }
 
@@ -578,7 +507,31 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
         if(jc.enableLimit() && jc.lowerLimit <= jc.upperLimit && suspMass > 0.0f){
             f32 lowImp = jc.lowerLimitImpulse;
             f32 highImp = jc.upperLimitImpulse;
-            NwbPhysicsSolve1DLinearLimits(invMassA, invMassB, iRnA, iRnB, rAEff, rB, suspAxis, Dot(d.xyz, suspAxis.xyz), jc.lowerLimit, jc.upperLimit, suspMass, limitSoftVec, jc.limitRestitution, jc.restitutionThreshold, useBias, flagsA, flagsB, lowImp, highImp, vA, wA, vB, wB);
+            NwbPhysicsSolve1DLinearLimits(
+                invMassA,
+                invMassB,
+                iRnA,
+                iRnB,
+                rAEff,
+                rB,
+                suspAxis,
+                Dot(d.xyz, suspAxis.xyz),
+                jc.lowerLimit,
+                jc.upperLimit,
+                suspMass,
+                limitSoftVec,
+                jc.limitRestitution,
+                jc.restitutionThreshold,
+                useBias,
+                flagsA,
+                flagsB,
+                lowImp,
+                highImp,
+                vA,
+                wA,
+                vB,
+                wB
+            );
             jc.lowerLimitImpulse = lowImp;
             jc.upperLimitImpulse = highImp;
         }
@@ -796,31 +749,7 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
         u32 termCount = 0u;
         f32 cDot = 0.0f;
         f32 stepPhase = 0.0f;
-        BuildGearOrRackSlotTerms(
-            jc,
-            states,
-            vA,
-            wA,
-            vB,
-            wB,
-            deltaPosA,
-            deltaRotA,
-            deltaPosB,
-            deltaRotB,
-            rA,
-            qA,
-            rB,
-            qB,
-            movingKinSlots,
-            movingKinStates,
-            kinStride,
-            kinStage,
-            true,
-            terms,
-            termCount,
-            cDot,
-            stepPhase
-        );
+        BuildGearOrRackSlotTerms(jc, states, vA, wA, vB, wB, deltaPosA, deltaRotA, deltaPosB, deltaRotB, rA, qA, rB, qB, movingKinSlots, movingKinStates, kinStride, kinStage, true, terms, termCount, cDot, stepPhase);
         const f32 cErr = cache.phaseError0 + stepPhase;
         cache.phaseErrorFinal = cErr;
         f32 kEff = 0.0f;
@@ -939,27 +868,7 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
 
                 if(!jc.isSpring() || useBias){
                     VectorSingle linImp = jc.linearImpulse();
-                    Solve2DLinearPlaneRows(
-                        invMassA,
-                        invMassB,
-                        invIAMat,
-                        invIBMat,
-                        rAEff,
-                        rB,
-                        u1,
-                        u2,
-                        Dot(errPath.xyz, u1.xyz),
-                        Dot(errPath.xyz, u2.xyz),
-                        jc.linearSoftness,
-                        useBias,
-                        flagsA,
-                        flagsB,
-                        linImp,
-                        vA,
-                        wA,
-                        vB,
-                        wB
-                    );
+                    Solve2DLinearPlaneRows(invMassA, invMassB, invIAMat, invIBMat, rAEff, rB, u1, u2, Dot(errPath.xyz, u1.xyz), Dot(errPath.xyz, u2.xyz), jc.linearSoftness, useBias, flagsA, flagsB, linImp, vA, wA, vB, wB);
                     jc.setLinearImpulse(linImp);
                 }
 
@@ -1001,21 +910,7 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
                 if(extra.pathLockRotation){
                     const VectorSingle targetRel = ComputePathTargetRelativeRotation(jc, tanLocal);
                     VectorSingle angImp = jc.angularImpulse();
-                    Solve3DAngularLockRow(
-                        invIAMat,
-                        invIBMat,
-                        cache.kAngInv,
-                        qA,
-                        qB,
-                        targetRel,
-                        jc.angularSoftness,
-                        useBias,
-                        flagsA,
-                        flagsB,
-                        angImp,
-                        wA,
-                        wB
-                    );
+                    Solve3DAngularLockRow(invIAMat, invIBMat, cache.kAngInv, qA, qB, targetRel, jc.angularSoftness, useBias, flagsA, flagsB, angImp, wA, wB);
                     jc.setAngularImpulse(angImp);
                 }
             }
@@ -1023,30 +918,7 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
     }
     else if(jc.type == JointType::Rope){
         f32 upperImp = jc.upperLimitImpulse;
-        NwbPhysicsSolveRopeJointStep(
-            invMassA,
-            invMassB,
-            invIA0,
-            invIA1,
-            invIB0,
-            invIB1,
-            rA,
-            rB,
-            d,
-            jc.maxLength(),
-            limitSoftVec,
-            jc.limitRestitution,
-            jc.restitutionThreshold,
-            h,
-            useBias,
-            flagsA,
-            flagsB,
-            upperImp,
-            vA,
-            wA,
-            vB,
-            wB
-        );
+        NwbPhysicsSolveRopeJointStep(invMassA, invMassB, invIA0, invIA1, invIB0, invIB1, rA, rB, d, jc.maxLength(), limitSoftVec, jc.limitRestitution, jc.restitutionThreshold, h, useBias, flagsA, flagsB, upperImp, vA, wA, vB, wB);
         jc.upperLimitImpulse = upperImp;
     }
 
@@ -1084,14 +956,7 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
     }
 }
 
-void SolveJointConstraintCachedWithExtra(
-    const f32 h,
-    const b8 useBias,
-    mut Span<BodyState> states,
-    mut JointConstraint jc,
-    mut JointConstraintStepCache cache,
-    mut Span<JointExtraData> jointExtraData
-){
+void SolveJointConstraintCachedWithExtra(const f32 h, const b8 useBias, mut Span<BodyState> states, mut JointConstraint jc, mut JointConstraintStepCache cache, mut Span<JointExtraData> jointExtraData){
     SolveJointConstraintCachedWithExtraWithKinematics(h, useBias, Span<u32>(), Span<BodyState>(), 0u, 0u, states, jc, cache, jointExtraData);
 }
 
@@ -1110,13 +975,7 @@ void StoreJointConstraintImpulsesWithExtra(const JointConstraint jc, const f32 i
     joint.setLastConstraintTorque(totalAngL * invDt);
 }
 
-void StoreJointConstraintImpulsesWithExtraCached(
-    const f32 invDt,
-    const Vector<JointExtraData> jointExtraData,
-    const JointConstraintStepCache cache,
-    mut JointConstraint jc,
-    mut Joint joint
-){
+void StoreJointConstraintImpulsesWithExtraCached(const f32 invDt, const Vector<JointExtraData> jointExtraData, const JointConstraintStepCache cache, mut JointConstraint jc, mut Joint joint){
     if(jc.breakForce > 0.0f){
         const f32 prevLin = jc.maxLinearImpulseMag();
         if(cache.maxLinImpSq > prevLin * prevLin)
@@ -1389,11 +1248,7 @@ b8 ProjectJointConstraintWithKinematics(
             const f32 invMassB = jc.invMassB();
             const VectorSingle rnA = Cross(rA, uA);
             const VectorSingle rnB = Cross(rB, uB);
-            const f32 kPull =
-                LinearInvMassDot(uA, uA, invMassA, flagsA)
-                + Dot(rnA.xyz, Matrix3MulVec(invIAMat, rnA).xyz)
-                + jc.ratio * jc.ratio * (LinearInvMassDot(uB, uB, invMassB, flagsB) + Dot(rnB.xyz, Matrix3MulVec(invIBMat, rnB).xyz))
-            ;
+            const f32 kPull = LinearInvMassDot(uA, uA, invMassA, flagsA) + Dot(rnA.xyz, Matrix3MulVec(invIAMat, rnA).xyz) + jc.ratio * jc.ratio * (LinearInvMassDot(uB, uB, invMassB, flagsB) + Dot(rnB.xyz, Matrix3MulVec(invIBMat, rnB).xyz));
             if(kPull > 1.0e-12f){
                 const f32 corrMag = cErr / kPull;
                 if(jc.indexA != s_NullIndex && (flagsA & dynBit) != 0u){
@@ -1490,22 +1345,7 @@ b8 ProjectJointConstraintWithKinematics(
                     appliedPhase = true;
                 }
                 if(appliedPhase){
-                    const f32 postPhase = ComputeGearOrRackStepPhase(
-                        jc,
-                        states,
-                        deltaPosA,
-                        deltaRotA,
-                        deltaPosB,
-                        deltaRotB,
-                        rA,
-                        qA,
-                        rB,
-                        qB,
-                        movingKinSlots,
-                        movingKinStates,
-                        kinStride,
-                        kinStage
-                    );
+                    const f32 postPhase = ComputeGearOrRackStepPhase(jc, states, deltaPosA, deltaRotA, deltaPosB, deltaRotB, rA, qA, rB, qB, movingKinSlots, movingKinStates, kinStride, kinStage);
                     cErr = cache.phaseError0 + postPhase;
                 }
             }
@@ -1652,12 +1492,7 @@ b8 ProjectJointConstraintWithKinematics(
     return anyProjected;
 }
 
-b8 ProjectJointConstraint(
-    const JointConstraint jc,
-    const Span<JointExtraData> jointExtraData,
-    mut Span<BodyState> states,
-    mut JointConstraintStepCache cache
-){
+b8 ProjectJointConstraint(const JointConstraint jc, const Span<JointExtraData> jointExtraData, mut Span<BodyState> states, mut JointConstraintStepCache cache){
     return ProjectJointConstraintWithKinematics(jc, jointExtraData, Span<u32>(), Span<BodyState>(), 0u, 0u, states, cache);
 }
 

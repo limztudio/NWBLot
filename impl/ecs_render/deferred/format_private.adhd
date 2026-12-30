@@ -13,6 +13,10 @@ const Color s_GBufferNormalClearColor = Color(0.5f, 0.5f, 1.0f, 1.0f);
 const Color s_GBufferWorldPositionClearColor = Color(0.0f, 0.0f, 0.0f, 1.0f);
 const Color s_GBufferSpecularRoughnessClearColor = Color(0.0f, 0.0f, 0.0f, 1.0f);
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 Format SelectGBufferAlbedoFormat(mut Device device){
     Array<Format, 1u> candidates;
     candidates[0u] = Format::RGBA16_FLOAT;

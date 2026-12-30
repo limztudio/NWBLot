@@ -139,10 +139,7 @@ class SceneAsset{
     public b8 validatePayload()const;
     public b8 loadBinary(const Span<u8> binary);
 
-    public void setContents(
-        const SceneSubsystemConfigVector subsystems,
-        const EntityRefVector entities
-    ){
+    public void setContents(const SceneSubsystemConfigVector subsystems, const EntityRefVector entities){
         this.m_subsystems = subsystems;
         this.m_entities = entities;
     }
@@ -247,13 +244,7 @@ class ActiveSceneSubsystems : ISceneContext{
 
 type SceneContextRef = Optional<const ISceneContext>;
 
-EntityID InstantiatePrefabImpl(
-    const PrefabRef prefabRef,
-    const AssetManager assetManager,
-    const b8 hasInitialTransform,
-    const TransformComponent initialTransform,
-    mut World world
-){
+EntityID InstantiatePrefabImpl(const PrefabRef prefabRef, const AssetManager assetManager, const b8 hasInitialTransform, const TransformComponent initialTransform, mut World world){
     if(!prefabRef.valid())
         return s_InvalidEntityId;
     const auto loadedPrefab = LoadTypedAssetSync<PrefabAsset>(assetManager, prefabRef.name(), "InstantiatePrefab");

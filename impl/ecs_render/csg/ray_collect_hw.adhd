@@ -14,7 +14,16 @@
 #endif
 
 #if NWB_CSG_RAY_RETAINED_POSE
-b8 NwbCsgRayPrepareHardwareRay(const u32 contextSlot, const u32 materialSlot, const u32 instanceHeapSlot, const u32 instanceIndex, const VectorSingle worldOrigin, const VectorSingle worldDirection, mut VectorSingle queryOrigin, mut VectorSingle queryDirection);
+b8 NwbCsgRayPrepareHardwareRay(
+    const u32 contextSlot,
+    const u32 materialSlot,
+    const u32 instanceHeapSlot,
+    const u32 instanceIndex,
+    const VectorSingle worldOrigin,
+    const VectorSingle worldDirection,
+    mut VectorSingle queryOrigin,
+    mut VectorSingle queryDirection
+);
 #endif
 
 

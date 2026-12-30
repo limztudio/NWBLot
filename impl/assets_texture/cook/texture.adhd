@@ -39,15 +39,7 @@ b8 IsValidCubeTextureResolution(const b8 isCubeDimension, const u32 width, const
     return !isCubeDimension || width == height;
 }
 
-Expected<u32> ValidateTextureUnsignedField(
-    const Path nwbFilePath,
-    const StringView fieldName,
-    const b8 present,
-    const b8 isInteger,
-    const i64 rawValue,
-    const u32 minimum,
-    const u32 maximum
-){
+Expected<u32> ValidateTextureUnsignedField(const Path nwbFilePath, const StringView fieldName, const b8 present, const b8 isInteger, const i64 rawValue, const u32 minimum, const u32 maximum){
     if(!present){
         error("{} '{}': field '{}' is required", s_TextureDiagnosticPrefix, nwbFilePath, fieldName);
         return MakeUnexpected(Failure());
@@ -217,18 +209,7 @@ b8 SerializeTextureAsset(const Texture texture, mut Vector<u8> outBinary){
         return false;
     }
 
-    return TextureBinaryCodec().serialize(
-        texture.dimension(),
-        texture.width(),
-        texture.height(),
-        texture.depth(),
-        texture.alphaMode(),
-        texture.alphaConstantUnorm8(),
-        texture.payloadFormat(),
-        texture.mipLevels(),
-        texture.payloadBytes(),
-        outBinary
-    );
+    return TextureBinaryCodec().serialize(texture.dimension(), texture.width(), texture.height(), texture.depth(), texture.alphaMode(), texture.alphaConstantUnorm8(), texture.payloadFormat(), texture.mipLevels(), texture.payloadBytes(), outBinary);
 }
 
 Expected<Texture> BuildTextureAssetFromCookData(
@@ -243,30 +224,11 @@ Expected<Texture> BuildTextureAssetFromCookData(
     const Vector<u8> payloadBytes
 ){
     Vector<TextureMipLevel> mipLevels;
-    if(!BuildTextureCookMipLevels(
-        payloadFormat,
-        dimension,
-        width,
-        height,
-        depth,
-        alphaMode,
-        payloadBytes.size(),
-        mipLevels
-    ))
+    if(!BuildTextureCookMipLevels(payloadFormat, dimension, width, height, depth, alphaMode, payloadBytes.size(), mipLevels))
         return MakeUnexpected(Failure());
 
     Texture asset(virtualPath);
-    asset.setPayload(
-        width,
-        height,
-        mipLevels,
-        payloadBytes,
-        dimension,
-        depth,
-        payloadFormat,
-        alphaMode,
-        alphaConstantUnorm8
-    );
+    asset.setPayload(width, height, mipLevels, payloadBytes, dimension, depth, payloadFormat, alphaMode, alphaConstantUnorm8);
     if(!asset.validatePayload())
         return MakeUnexpected(Failure());
     return asset;
@@ -281,9 +243,7 @@ Expected<TextureCookEntry> ParseTextureCookMetadata(const Name virtualPath, cons
         return MakeUnexpected(Failure());
 
     const b8 allowAlphaConstant = alphaMode.value() == TextureAlphaMode::ConstantUnorm8;
-    if(!ValidateMetadataAssetFields(nwbFilePath, asset, s_TextureDiagnosticPrefix, lambda[const allowAlphaConstant](const StringView fieldName) -> b8{
-        return IsAllowedTextureMetadataField(fieldName, allowAlphaConstant);
-    }))
+    if(!ValidateMetadataAssetFields(nwbFilePath, asset, s_TextureDiagnosticPrefix, lambda[const allowAlphaConstant](const StringView fieldName) -> b8{ return IsAllowedTextureMetadataField(fieldName, allowAlphaConstant); }))
         return MakeUnexpected(Failure());
 
     const Expected<TexturePayloadFormat> format = ParseTexturePayloadFormatField(nwbFilePath, asset);

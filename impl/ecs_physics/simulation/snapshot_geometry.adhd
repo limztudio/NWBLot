@@ -96,36 +96,12 @@ b8 SnapReadSurfaceMaterials(const Span<u8> bytes, mut SnapshotByteReader r, mut 
     return true;
 }
 
-b8 SnapWriteShapePoolMeta<TSink : ISnapshotSink>(
-    const Vector<u32> refCounts,
-    const Vector<u16> generations,
-    const Vector<u8> ownedByUser,
-    const Vector<u32> freeIds,
-    mut TSink w
-){
-    return
-        SnapshotWriteU32Vec(w, refCounts)
-        && SnapshotWriteU16Vec(w, generations)
-        && SnapshotWriteU8Vec(w, ownedByUser)
-        && SnapshotWriteU32Vec(w, freeIds)
-    ;
+b8 SnapWriteShapePoolMeta<TSink : ISnapshotSink>(const Vector<u32> refCounts, const Vector<u16> generations, const Vector<u8> ownedByUser, const Vector<u32> freeIds, mut TSink w){
+    return SnapshotWriteU32Vec(w, refCounts) && SnapshotWriteU16Vec(w, generations) && SnapshotWriteU8Vec(w, ownedByUser) && SnapshotWriteU32Vec(w, freeIds);
 }
 
-b8 SnapReadShapePoolMeta(
-    const Span<u8> bytes,
-    const usize expectedSize,
-    mut SnapshotByteReader r,
-    mut Vector<u32> outRefCounts,
-    mut Vector<u16> outGenerations,
-    mut Vector<u8> outOwnedByUser,
-    mut Vector<u32> outFreeIds
-){
-    if(
-        !SnapshotReadU32Vec(bytes, r, outRefCounts)
-        || !SnapshotReadU16Vec(bytes, r, outGenerations)
-        || !SnapshotReadU8Vec(bytes, r, outOwnedByUser)
-        || !SnapshotReadU32Vec(bytes, r, outFreeIds)
-    )
+b8 SnapReadShapePoolMeta(const Span<u8> bytes, const usize expectedSize, mut SnapshotByteReader r, mut Vector<u32> outRefCounts, mut Vector<u16> outGenerations, mut Vector<u8> outOwnedByUser, mut Vector<u32> outFreeIds){
+    if(!SnapshotReadU32Vec(bytes, r, outRefCounts) || !SnapshotReadU16Vec(bytes, r, outGenerations) || !SnapshotReadU8Vec(bytes, r, outOwnedByUser) || !SnapshotReadU32Vec(bytes, r, outFreeIds))
         return false;
     return outRefCounts.size() == expectedSize && outGenerations.size() == expectedSize && outOwnedByUser.size() == expectedSize;
 }
@@ -411,12 +387,7 @@ b8 SnapReadHullShape(const Span<u8> bytes, mut SnapshotByteReader r, mut HullSha
         return false;
     outH.halfEdges.resize(hec);
     for(u32 k = 0u; k < hec; ++k){
-        if(
-            !r.readU8(bytes, outH.halfEdges[k].tail)
-            || !r.readU8(bytes, outH.halfEdges[k].face)
-            || !r.readU8(bytes, outH.halfEdges[k].next)
-            || !r.readU8(bytes, outH.halfEdges[k].twin)
-        )
+        if(!r.readU8(bytes, outH.halfEdges[k].tail) || !r.readU8(bytes, outH.halfEdges[k].face) || !r.readU8(bytes, outH.halfEdges[k].next) || !r.readU8(bytes, outH.halfEdges[k].twin))
             return false;
     }
     PrepareHullBuoyancyCaches(outH);
@@ -472,12 +443,7 @@ b8 SnapWriteMeshPool<TSink : ISnapshotSink>(const PhysicsWorld world, mut TSink 
             SnapWriteVec3(w, VectorSingle(m.triangles[k].v2, 0.0f));
             SnapWriteVec3(w, VectorSingle(m.triangles[k].normal, 0.0f));
         }
-        if(
-            !SnapWriteMeshBvhNodes(m.nodes, w)
-            || !SnapWriteSurfaceMaterials(m.materials, w)
-            || !SnapshotWriteU16Vec(w, m.triangleMaterialIndices)
-            || !SnapshotWriteU32Vec(w, m.triangleUserData)
-        )
+        if(!SnapWriteMeshBvhNodes(m.nodes, w) || !SnapWriteSurfaceMaterials(m.materials, w) || !SnapshotWriteU16Vec(w, m.triangleMaterialIndices) || !SnapshotWriteU32Vec(w, m.triangleUserData))
             return false;
     }
     return SnapWriteShapePoolMeta(world.m_meshRefCounts, world.m_meshGenerations, world.m_meshOwnedByUser, world.m_freeMeshShapeIds, w);
@@ -505,12 +471,7 @@ b8 SnapReadMeshPool(const Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsW
             )
                 return false;
         }
-        if(
-            !SnapReadMeshBvhNodes(bytes, r, m.nodes)
-            || !SnapReadSurfaceMaterials(bytes, r, m.materials)
-            || !SnapshotReadU16Vec(bytes, r, m.triangleMaterialIndices)
-            || !SnapshotReadU32Vec(bytes, r, m.triangleUserData)
-        )
+        if(!SnapReadMeshBvhNodes(bytes, r, m.nodes) || !SnapReadSurfaceMaterials(bytes, r, m.materials) || !SnapshotReadU16Vec(bytes, r, m.triangleMaterialIndices) || !SnapshotReadU32Vec(bytes, r, m.triangleUserData))
             return false;
         PrepareMeshBuoyancyVolumeCache(m);
     }
@@ -634,12 +595,7 @@ b8 SnapReadCompoundPool(const Span<u8> bytes, mut SnapshotByteReader r, mut Phys
                 return false;
             sub.type = cast<ShapeType>(subType);
         }
-        if(
-            !SnapReadMeshBvhNodes(bytes, r, comp.nodes)
-            || !SnapshotReadU32Vec(bytes, r, comp.bvhChildOrder)
-            || !r.readAabb3D(bytes, comp.localAabb)
-            || !r.readF32(bytes, comp.cachedBuoyancyVolume)
-        )
+        if(!SnapReadMeshBvhNodes(bytes, r, comp.nodes) || !SnapshotReadU32Vec(bytes, r, comp.bvhChildOrder) || !r.readAabb3D(bytes, comp.localAabb) || !r.readF32(bytes, comp.cachedBuoyancyVolume))
             return false;
         u32 childAabbCount = 0u;
         if(!r.readCount(bytes, 32u, childAabbCount))
@@ -699,13 +655,7 @@ b8 SnapWriteChainPool<TSink : ISnapshotSink>(const PhysicsWorld world, mut TSink
         return false;
     for(usize i = 0u; i < world.m_chainShapes.size(); ++i){
         const ChainShape ch = world.m_chainShapes[i];
-        if(
-            !SnapshotWriteVec4Vec(ch.vertices, w)
-            || !SnapWriteMeshBvhNodes(ch.nodes, w)
-            || !SnapshotWriteU32Vec(w, ch.bvhSegmentOrder)
-            || !SnapWriteSurfaceMaterials(ch.materials, w)
-            || !SnapshotWriteU16Vec(w, ch.segmentMaterialIndices)
-        )
+        if(!SnapshotWriteVec4Vec(ch.vertices, w) || !SnapWriteMeshBvhNodes(ch.nodes, w) || !SnapshotWriteU32Vec(w, ch.bvhSegmentOrder) || !SnapWriteSurfaceMaterials(ch.materials, w) || !SnapshotWriteU16Vec(w, ch.segmentMaterialIndices))
             return false;
         SnapWriteAabb3D(w, ch.localAabb);
         SnapWriteVec4(w, VectorSingle(ch.ghostStart));
@@ -846,8 +796,12 @@ void SnapWriteContact<TSink : ISnapshotSink>(const Contact c, mut TSink w){
 b8 SnapReadContact(const Span<u8> bytes, mut SnapshotByteReader r, mut Contact c){
     if(
         !r.readU64(bytes, c.pairKey)
-        || !r.readU32(bytes, c.edges[0u].bodyId) || !r.readU32(bytes, c.edges[0u].prevKey) || !r.readU32(bytes, c.edges[0u].nextKey)
-        || !r.readU32(bytes, c.edges[1u].bodyId) || !r.readU32(bytes, c.edges[1u].prevKey) || !r.readU32(bytes, c.edges[1u].nextKey)
+        || !r.readU32(bytes, c.edges[0u].bodyId)
+        || !r.readU32(bytes, c.edges[0u].prevKey)
+        || !r.readU32(bytes, c.edges[0u].nextKey)
+        || !r.readU32(bytes, c.edges[1u].bodyId)
+        || !r.readU32(bytes, c.edges[1u].prevKey)
+        || !r.readU32(bytes, c.edges[1u].nextKey)
         || !SnapReadMaterialParams(bytes, r, c.material, c.flags)
         || !r.readU32(bytes, c.contactId)
         || !r.readU32(bytes, c.shapeIdA)
@@ -927,8 +881,12 @@ b8 SnapReadJoint(const Span<u8> bytes, mut SnapshotByteReader r, mut Joint j){
         || !r.readVec4F(bytes, j.lastForceConeSusp.x, j.lastForceConeSusp.y, j.lastForceConeSusp.z, j.lastForceConeSusp.w)
         || !r.readVec4F(bytes, j.lastTorqueMotorSpeed.x, j.lastTorqueMotorSpeed.y, j.lastTorqueMotorSpeed.z, j.lastTorqueMotorSpeed.w)
         || !r.readU64(bytes, j.userData)
-        || !r.readU32(bytes, j.edges[0u].bodyId) || !r.readU32(bytes, j.edges[0u].prevKey) || !r.readU32(bytes, j.edges[0u].nextKey)
-        || !r.readU32(bytes, j.edges[1u].bodyId) || !r.readU32(bytes, j.edges[1u].prevKey) || !r.readU32(bytes, j.edges[1u].nextKey)
+        || !r.readU32(bytes, j.edges[0u].bodyId)
+        || !r.readU32(bytes, j.edges[0u].prevKey)
+        || !r.readU32(bytes, j.edges[0u].nextKey)
+        || !r.readU32(bytes, j.edges[1u].bodyId)
+        || !r.readU32(bytes, j.edges[1u].prevKey)
+        || !r.readU32(bytes, j.edges[1u].nextKey)
         || !r.readU32(bytes, j.jointId)
         || !r.readU32(bytes, j.islandId)
         || !r.readU32(bytes, j.islandIndex)

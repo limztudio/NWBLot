@@ -42,26 +42,12 @@ void NwbPhysicsApplyPointImpulse(
     }
 }
 
-void NwbPhysicsApplyAngularImpulsePair(
-    const VectorSingle invIA0,
-    const VectorSingle invIA1,
-    const VectorSingle invIB0,
-    const VectorSingle invIB1,
-    const VectorSingle impulse,
-    mut VectorSingle wA,
-    mut VectorSingle wB
-){
+void NwbPhysicsApplyAngularImpulsePair(const VectorSingle invIA0, const VectorSingle invIA1, const VectorSingle invIB0, const VectorSingle invIB1, const VectorSingle impulse, mut VectorSingle wA, mut VectorSingle wB){
     wA -= NwbPhysicsMulSymmetric3(invIA0, invIA1, impulse);
     wB += NwbPhysicsMulSymmetric3(invIB0, invIB1, impulse);
 }
 
-void NwbPhysicsApplyGyroscopicStepFromInertia(
-    const VectorSingle q,
-    const VectorSingle inertiaLocal0,
-    const VectorSingle inertiaLocal1,
-    const f32 h,
-    mut VectorSingle w
-){
+void NwbPhysicsApplyGyroscopicStepFromInertia(const VectorSingle q, const VectorSingle inertiaLocal0, const VectorSingle inertiaLocal1, const f32 h, mut VectorSingle w){
     if(Dot(w.xyz, w.xyz) <= s_NormalizeEpsilonSq)
         return;
     if(inertiaLocal0.x == 0.0f && inertiaLocal0.w == 0.0f && inertiaLocal1.y == 0.0f && inertiaLocal0.y == 0.0f && inertiaLocal0.z == 0.0f && inertiaLocal1.x == 0.0f)
@@ -117,13 +103,7 @@ f32 NwbPhysicsResolveBodyMaxAngSpeed(const u32 flags, const f32 customMaxAngSpee
     return -1.0f;
 }
 
-void NwbPhysicsFinalizeIntegratedBodyVelocity(
-    const f32 maxLinearVelocity,
-    const f32 maxAngSpeed,
-    mut VectorSingle v,
-    mut VectorSingle w,
-    mut u32 flags
-){
+void NwbPhysicsFinalizeIntegratedBodyVelocity(const f32 maxLinearVelocity, const f32 maxAngSpeed, mut VectorSingle v, mut VectorSingle w, mut u32 flags){
     v = NwbPhysicsApplyLinearLocks(v, flags);
     w = NwbPhysicsApplyAngularLocks(w, flags);
 
@@ -173,11 +153,7 @@ NwbPhysicsBodyVelocityStep NwbPhysicsPrepareBodyVelocityStep(
     return step;
 }
 
-void NwbPhysicsSetGyroInertiaFromInverse(
-    const VectorSingle invInertiaLocal0,
-    const VectorSingle invInertiaLocal1,
-    mut NwbPhysicsBodyVelocityStep step
-){
+void NwbPhysicsSetGyroInertiaFromInverse(const VectorSingle invInertiaLocal0, const VectorSingle invInertiaLocal1, mut NwbPhysicsBodyVelocityStep step){
     VectorSingle inertia0 = VectorSingle(0.0f);
     VectorSingle inertia1 = VectorSingle(0.0f);
     NwbPhysicsInvertSymmetric3(invInertiaLocal0, invInertiaLocal1, inertia0, inertia1);
@@ -221,15 +197,7 @@ void NwbPhysicsApplyBodyVelocityStep(
     NwbPhysicsFinalizeIntegratedBodyVelocity(maxLinearVelocity, maxAngSpeed, v, w, flags);
 }
 
-void NwbPhysicsIntegrateBodyPositionWithMaxAng(
-    const VectorSingle v,
-    const f32 h,
-    const f32 maxAngSpeed,
-    mut VectorSingle w,
-    mut u32 flags,
-    mut VectorSingle deltaPos,
-    mut VectorSingle deltaRot
-){
+void NwbPhysicsIntegrateBodyPositionWithMaxAng(const VectorSingle v, const f32 h, const f32 maxAngSpeed, mut VectorSingle w, mut u32 flags, mut VectorSingle deltaPos, mut VectorSingle deltaRot){
     if((flags & cast<u32>(BodyFlags::GpuSleeping)) != 0u)
         return;
     const VectorSingle maskedV = NwbPhysicsApplyLinearLocks(v, flags);

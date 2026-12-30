@@ -43,8 +43,10 @@ Expected<AudioSpatialMix, AudioError> ResolveAudioSpatialMix(const AudioListener
     if(
         !ValidAudioSpatialSettings(emitter.minDistance, emitter.maxDistance, emitter.dopplerScale)
         || !IsFinite(VectorSingle(rotationSquared, distanceSquared, listener.speedOfSound, 0.0f))
-        || !IsFinite(listenerVelocity) || !IsFinite(emitterVelocity)
-        || rotationSquared <= 1.0e-12f || listener.speedOfSound <= 0.0f
+        || !IsFinite(listenerVelocity)
+        || !IsFinite(emitterVelocity)
+        || rotationSquared <= 1.0e-12f
+        || listener.speedOfSound <= 0.0f
     )
         return MakeUnexpected(AudioError::InvalidVoiceParameters);
 

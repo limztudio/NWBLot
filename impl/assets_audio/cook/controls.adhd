@@ -38,9 +38,7 @@ b8 ReadAudioPriority(const Path file, const MetascriptValue value, const StringV
 Expected<AudioParameterBinding> ParseAudioBinding(const Path file, const MetascriptValue item){
     if(!CheckMetadataAssetMap(file, item, s_AudioEventDiagnostic))
         return MakeUnexpected(Failure());
-    if(!ValidateMetadataAssetFields(file, item, s_AudioEventDiagnostic, lambda[](const StringView key) -> b8{
-        return key == "name" || key == "target" || key == "low" || key == "high" || key == "initial";
-    }))
+    if(!ValidateMetadataAssetFields(file, item, s_AudioEventDiagnostic, lambda[](const StringView key) -> b8{ return key == "name" || key == "target" || key == "low" || key == "high" || key == "initial"; }))
         return MakeUnexpected(Failure());
 
     const auto name = ReadMetadataStringField(file, item, s_AudioEventDiagnostic, "name", true);
@@ -79,9 +77,7 @@ Expected<AudioEventCookEntry> ParseAudioEventMetadata(const Name virtualPath, co
     AudioEventCookEntry entry;
     if(!AssignCookEntryVirtualPath(virtualPath, file, s_AudioEventDiagnostic, entry) || !CheckMetadataAssetMap(file, value, s_AudioEventDiagnostic))
         return MakeUnexpected(Failure());
-    if(!ValidateMetadataAssetFields(file, value, s_AudioEventDiagnostic, lambda[](const StringView key) -> b8{
-        return key == "clips" || key == "parameters" || key == "ramp_frames" || key == "priority" || key == "max_instances" || key == "overflow";
-    }))
+    if(!ValidateMetadataAssetFields(file, value, s_AudioEventDiagnostic, lambda[](const StringView key) -> b8{ return key == "clips" || key == "parameters" || key == "ramp_frames" || key == "priority" || key == "max_instances" || key == "overflow"; }))
         return MakeUnexpected(Failure());
 
     if(!ReadAudioPriority(file, value, s_AudioEventDiagnostic, entry.data.priority))
@@ -194,9 +190,7 @@ Expected<AudioSnapshotCookEntry> ParseAudioSnapshotMetadata(const Name virtualPa
     AudioSnapshotCookEntry entry;
     if(!AssignCookEntryVirtualPath(virtualPath, file, s_AudioSnapshotDiagnostic, entry) || !CheckMetadataAssetMap(file, value, s_AudioSnapshotDiagnostic))
         return MakeUnexpected(Failure());
-    if(!ValidateMetadataAssetFields(file, value, s_AudioSnapshotDiagnostic, lambda[](const StringView key) -> b8{
-        return key == "levels" || key == "fade_frames";
-    }))
+    if(!ValidateMetadataAssetFields(file, value, s_AudioSnapshotDiagnostic, lambda[](const StringView key) -> b8{ return key == "levels" || key == "fade_frames"; }))
         return MakeUnexpected(Failure());
 
     i32 frames = 0;
@@ -209,9 +203,7 @@ Expected<AudioSnapshotCookEntry> ParseAudioSnapshotMetadata(const Name virtualPa
     for(const MetascriptValue item : levels.value()){
         if(!CheckMetadataAssetMap(file, item, s_AudioSnapshotDiagnostic))
             return MakeUnexpected(Failure());
-        if(!ValidateMetadataAssetFields(file, item, s_AudioSnapshotDiagnostic, lambda[](const StringView key) -> b8{
-            return key == "bus" || key == "gain";
-        }))
+        if(!ValidateMetadataAssetFields(file, item, s_AudioSnapshotDiagnostic, lambda[](const StringView key) -> b8{ return key == "bus" || key == "gain"; }))
             return MakeUnexpected(Failure());
         i32 bus = -1;
         const auto gain = ReadMetadataFiniteF32Field(file, item, s_AudioSnapshotDiagnostic, "gain", true);

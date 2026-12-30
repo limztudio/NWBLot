@@ -537,30 +537,9 @@ void VerifyAdhdCompiler_GpuHardwareFeatures(){
     EXPECT_NE(hdr.find("::GpuResourceKind::DeviceAddress"), usize.max);
     EXPECT_NE(hdr.find(".address"), usize.max);
 
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "[wavesize(24), gpu_kernel(16)]\r\nvoid BadWaveSizeKernel(mut GpuSpan<u32> outBuf){ outBuf[GpuIndex()] = 1u; }\r\n",
-        "impl/w5/bad_wavesize.adhd",
-        emptyDirs,
-        emptyDirs,
-        "wavesize"
-    );
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "u32 BadCpuCoopVecLayout(){ Vector<u32> hostOnly; const auto m = CoopVecMatrixLayout::RowMajor; return 0u; }\r\n",
-        "impl/w5/bad_cpu_coopvec_enum.adhd",
-        emptyDirs,
-        emptyDirs,
-        "shader-only"
-    );
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "[gpu_kernel(8)]\r\nvoid BadPtrElem(const Ptr<Vector<u32>> p){}\r\n",
-        "impl/w5/bad_ptr_elem.adhd",
-        emptyDirs,
-        emptyDirs,
-        "GPU push-constant parameter type is not portable"
-    );
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "[wavesize(24), gpu_kernel(16)]\r\nvoid BadWaveSizeKernel(mut GpuSpan<u32> outBuf){ outBuf[GpuIndex()] = 1u; }\r\n", "impl/w5/bad_wavesize.adhd", emptyDirs, emptyDirs, "wavesize");
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "u32 BadCpuCoopVecLayout(){ Vector<u32> hostOnly; const auto m = CoopVecMatrixLayout::RowMajor; return 0u; }\r\n", "impl/w5/bad_cpu_coopvec_enum.adhd", emptyDirs, emptyDirs, "shader-only");
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "[gpu_kernel(8)]\r\nvoid BadPtrElem(const Ptr<Vector<u32>> p){}\r\n", "impl/w5/bad_ptr_elem.adhd", emptyDirs, emptyDirs, "GPU push-constant parameter type is not portable");
 }
 
 void VerifyAdhdCompiler_TexturesAndMultipleTlasBindings(){

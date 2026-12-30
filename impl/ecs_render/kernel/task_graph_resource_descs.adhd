@@ -26,14 +26,7 @@ GpuGraphResourceDesc AccelStructResourceDesc(const Name identity, const StringVi
     return desc;
 }
 
-Expected<GpuGraphResourceId> ImportExternalTexture(
-    const TextureHandle texture,
-    const Name identity,
-    const StringView label,
-    const Optional<ResourceStates> initialState,
-    const Optional<ResourceStates> externalFinalState,
-    mut GpuTaskGraph graph
-){
+Expected<GpuGraphResourceId> ImportExternalTexture(const TextureHandle texture, const Name identity, const StringView label, const Optional<ResourceStates> initialState, const Optional<ResourceStates> externalFinalState, mut GpuTaskGraph graph){
     GpuGraphResourceDesc desc = TextureResourceDesc(identity, label);
     if(initialState.has_value())
         desc.setInitialState(initialState.value());
@@ -42,44 +35,19 @@ Expected<GpuGraphResourceId> ImportExternalTexture(
     return graph.importTexture(texture, desc);
 }
 
-Expected<GpuGraphResourceId> ImportExternalTexture(
-    mut GpuTaskGraph graph,
-    const TextureHandle texture,
-    const Name identity,
-    const StringView label,
-    const Optional<ResourceStates> initialState,
-    const Optional<ResourceStates> externalFinalState
-){
+Expected<GpuGraphResourceId> ImportExternalTexture(mut GpuTaskGraph graph, const TextureHandle texture, const Name identity, const StringView label, const Optional<ResourceStates> initialState, const Optional<ResourceStates> externalFinalState){
     return ImportExternalTexture(texture, identity, label, initialState, externalFinalState, graph);
 }
 
-Expected<GpuGraphResourceId> ImportExternalTexture(
-    mut GpuTaskGraph graph,
-    const TextureHandle texture,
-    const Name identity,
-    const StringView label,
-    const Optional<ResourceStates> initialState
-){
+Expected<GpuGraphResourceId> ImportExternalTexture(mut GpuTaskGraph graph, const TextureHandle texture, const Name identity, const StringView label, const Optional<ResourceStates> initialState){
     return ImportExternalTexture(texture, identity, label, initialState, Optional<ResourceStates>(), graph);
 }
 
-Expected<GpuGraphResourceId> ImportExternalTexture(
-    mut GpuTaskGraph graph,
-    const TextureHandle texture,
-    const Name identity,
-    const StringView label
-){
+Expected<GpuGraphResourceId> ImportExternalTexture(mut GpuTaskGraph graph, const TextureHandle texture, const Name identity, const StringView label){
     return ImportExternalTexture(texture, identity, label, Optional<ResourceStates>(), Optional<ResourceStates>(), graph);
 }
 
-Expected<GpuGraphResourceId> ImportExternalBuffer(
-    const BufferHandle buffer,
-    const Name identity,
-    const StringView label,
-    const Optional<ResourceStates> initialState,
-    const Optional<ResourceStates> externalFinalState,
-    mut GpuTaskGraph graph
-){
+Expected<GpuGraphResourceId> ImportExternalBuffer(const BufferHandle buffer, const Name identity, const StringView label, const Optional<ResourceStates> initialState, const Optional<ResourceStates> externalFinalState, mut GpuTaskGraph graph){
     GpuGraphResourceDesc desc = BufferResourceDesc(identity, label);
     if(initialState.has_value())
         desc.setInitialState(initialState.value());
@@ -88,32 +56,15 @@ Expected<GpuGraphResourceId> ImportExternalBuffer(
     return graph.importBuffer(buffer, desc);
 }
 
-Expected<GpuGraphResourceId> ImportExternalBuffer(
-    mut GpuTaskGraph graph,
-    const BufferHandle buffer,
-    const Name identity,
-    const StringView label,
-    const Optional<ResourceStates> initialState,
-    const Optional<ResourceStates> externalFinalState
-){
+Expected<GpuGraphResourceId> ImportExternalBuffer(mut GpuTaskGraph graph, const BufferHandle buffer, const Name identity, const StringView label, const Optional<ResourceStates> initialState, const Optional<ResourceStates> externalFinalState){
     return ImportExternalBuffer(buffer, identity, label, initialState, externalFinalState, graph);
 }
 
-Expected<GpuGraphResourceId> ImportExternalBuffer(
-    mut GpuTaskGraph graph,
-    const BufferHandle buffer,
-    const Name identity,
-    const StringView label
-){
+Expected<GpuGraphResourceId> ImportExternalBuffer(mut GpuTaskGraph graph, const BufferHandle buffer, const Name identity, const StringView label){
     return ImportExternalBuffer(buffer, identity, label, Optional<ResourceStates>(), Optional<ResourceStates>(), graph);
 }
 
-Expected<GpuGraphResourceId> FindOrImportTexture(
-    mut GpuTaskGraph graph,
-    const TextureHandle texture,
-    const StringView resourceLabel,
-    const Optional<ResourceStates> initialState
-){
+Expected<GpuGraphResourceId> FindOrImportTexture(mut GpuTaskGraph graph, const TextureHandle texture, const StringView resourceLabel, const Optional<ResourceStates> initialState){
     if(!texture.valid())
         return MakeUnexpected(Failure());
     {
@@ -130,19 +81,11 @@ Expected<GpuGraphResourceId> FindOrImportTexture(
     return graph.importTexture(texture, desc);
 }
 
-Expected<GpuGraphResourceId> FindOrImportTexture(
-    mut GpuTaskGraph graph,
-    const TextureHandle texture,
-    const StringView resourceLabel
-){
+Expected<GpuGraphResourceId> FindOrImportTexture(mut GpuTaskGraph graph, const TextureHandle texture, const StringView resourceLabel){
     return FindOrImportTexture(graph, texture, resourceLabel, Optional<ResourceStates>());
 }
 
-Expected<GpuGraphResourceId> FindOrImportBuffer(
-    mut GpuTaskGraph graph,
-    const BufferHandle buffer,
-    const StringView resourceLabel
-){
+Expected<GpuGraphResourceId> FindOrImportBuffer(mut GpuTaskGraph graph, const BufferHandle buffer, const StringView resourceLabel){
     if(!buffer.valid())
         return MakeUnexpected(Failure());
     {
@@ -159,11 +102,7 @@ Expected<GpuGraphResourceId> FindOrImportBuffer(
     return graph.importBuffer(buffer, BufferResourceDesc(bufferIdentity, resourceLabel));
 }
 
-GpuTaskResourceUse ReadUse(
-    const GpuGraphResourceId resource,
-    const ResourceStates state,
-    const b8 hasIndependentStateSource
-){
+GpuTaskResourceUse ReadUse(const GpuGraphResourceId resource, const ResourceStates state, const b8 hasIndependentStateSource){
     GpuTaskResourceUse result;
     result.resource = resource;
     result.requiredState = state;
@@ -180,12 +119,7 @@ GpuTaskResourceUse ReadUse(const GpuGraphResourceId resource){
     return ReadUse(resource, ResourceStates::ShaderResource, false);
 }
 
-GpuTaskResourceUse ReadBufferUse(
-    const GpuGraphResourceId resource,
-    const BufferRange range,
-    const ResourceStates state,
-    const b8 hasIndependentStateSource
-){
+GpuTaskResourceUse ReadBufferUse(const GpuGraphResourceId resource, const BufferRange range, const ResourceStates state, const b8 hasIndependentStateSource){
     GpuTaskResourceUse result = ReadUse(resource, state, hasIndependentStateSource);
     result.range.bufferRange = range;
     return result;
@@ -199,12 +133,7 @@ GpuTaskResourceUse ReadBufferUse(const GpuGraphResourceId resource, const Buffer
     return ReadBufferUse(resource, range, ResourceStates::ShaderResource, false);
 }
 
-GpuTaskResourceUse ReadTextureUse(
-    const GpuGraphResourceId resource,
-    const TextureSubresourceSet subresources,
-    const ResourceStates state,
-    const b8 hasIndependentStateSource
-){
+GpuTaskResourceUse ReadTextureUse(const GpuGraphResourceId resource, const TextureSubresourceSet subresources, const ResourceStates state, const b8 hasIndependentStateSource){
     GpuTaskResourceUse result = ReadUse(resource, state, hasIndependentStateSource);
     result.range.textureSubresources = subresources;
     return result;
@@ -226,11 +155,7 @@ GpuTaskResourceUse WriteUse(const GpuGraphResourceId resource, const ResourceSta
     return result;
 }
 
-GpuTaskResourceUse WriteTextureUse(
-    const GpuGraphResourceId resource,
-    const TextureSubresourceSet subresources,
-    const ResourceStates state
-){
+GpuTaskResourceUse WriteTextureUse(const GpuGraphResourceId resource, const TextureSubresourceSet subresources, const ResourceStates state){
     GpuTaskResourceUse result = WriteUse(resource, state);
     result.range.textureSubresources = subresources;
     return result;
@@ -244,23 +169,13 @@ GpuTaskResourceUse ReadWriteUse(const GpuGraphResourceId resource, const Resourc
     return result;
 }
 
-GpuTaskResourceUse ReadWriteTextureUse(
-    const GpuGraphResourceId resource,
-    const TextureSubresourceSet subresources,
-    const ResourceStates state
-){
+GpuTaskResourceUse ReadWriteTextureUse(const GpuGraphResourceId resource, const TextureSubresourceSet subresources, const ResourceStates state){
     GpuTaskResourceUse result = ReadWriteUse(resource, state);
     result.range.textureSubresources = subresources;
     return result;
 }
 
-Expected<GpuGraphResourceSetId> GatherImportedOutputBufferResourceSet(
-    mut GpuTaskGraph graph,
-    const b8 captured,
-    const Span<BufferHandle> outputBuffers,
-    const Name identity,
-    const StringView label
-){
+Expected<GpuGraphResourceSetId> GatherImportedOutputBufferResourceSet(mut GpuTaskGraph graph, const b8 captured, const Span<BufferHandle> outputBuffers, const Name identity, const StringView label){
     if(!captured || outputBuffers.empty())
         return MakeUnexpected(Failure());
 

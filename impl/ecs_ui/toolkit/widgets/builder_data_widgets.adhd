@@ -143,13 +143,7 @@ class TreeViewScrollActionHandler : ITreeTableScrollActionHandler{
     private mut TreeState m_state;
     private mut TreeResult m_result;
 
-    public TreeViewScrollActionHandler(
-        const borrow ITreeDataSource source,
-        const TreeOptions options,
-        const WidgetId toggleRootId,
-        mut TreeState state,
-        mut TreeResult result
-    ){
+    public TreeViewScrollActionHandler(const borrow ITreeDataSource source, const TreeOptions options, const WidgetId toggleRootId, mut TreeState state, mut TreeResult result){
         this.m_source = source;
         this.m_options = options;
         this.m_toggleRootId = toggleRootId;
@@ -187,14 +181,7 @@ class DataTableScrollActionHandler : ITreeTableScrollActionHandler{
     private mut TableState m_state;
     private mut TableResult m_result;
 
-    public DataTableScrollActionHandler(
-        const Span<TableColumn> columns,
-        const borrow ITableDataSource source,
-        const TableOptions options,
-        const WidgetId headerRootId,
-        mut TableState state,
-        mut TableResult result
-    ){
+    public DataTableScrollActionHandler(const Span<TableColumn> columns, const borrow ITableDataSource source, const TableOptions options, const WidgetId headerRootId, mut TableState state, mut TableResult result){
         this.m_columns = columns;
         this.m_source = source;
         this.m_options = options;
@@ -240,27 +227,9 @@ b8 TryResolveScrollWidgetPartIds(const WidgetId ownerId, mut ScrollWidgetPartIds
     return true;
 }
 
-b8 ConsumeTreeTableScrollStreams<StateT>(
-    const WidgetState widget,
-    const ScrollWidgetPartIds scrollIds,
-    const b8 allowHorizontal,
-    const ControlToken token,
-    mut Context context,
-    mut StateT state,
-    mut ITreeTableScrollActionHandler handler
-){
+b8 ConsumeTreeTableScrollStreams<StateT>(const WidgetState widget, const ScrollWidgetPartIds scrollIds, const b8 allowHorizontal, const ControlToken token, mut Context context, mut StateT state, mut ITreeTableScrollActionHandler handler){
     TreeTableScrollSink<StateT> sink(scrollIds, allowHorizontal, state, handler);
-    return ConsumeScrollInputStreams(
-        widget,
-        scrollIds.hThumb,
-        scrollIds.vThumb,
-        token,
-        true,
-        false,
-        PopupToken(),
-        context,
-        sink
-    );
+    return ConsumeScrollInputStreams(widget, scrollIds.hThumb, scrollIds.vThumb, token, true, false, PopupToken(), context, sink);
 }
 
 f32 ResolveAlignedCellTextInsetX(const TextAlignment alignment, const f32 colWidth, const Insets cellPadding, const Rect textBounds){
@@ -271,14 +240,7 @@ f32 ResolveAlignedCellTextInsetX(const TextAlignment alignment, const f32 colWid
     return cellPadding.left;
 }
 
-void ResolveVisibleTableColumnRange(
-    const Span<f32> colOffsets,
-    const f32 startX,
-    const f32 viewLeft,
-    const f32 viewRight,
-    mut usize outBeginCol,
-    mut usize outEndCol
-){
+void ResolveVisibleTableColumnRange(const Span<f32> colOffsets, const f32 startX, const f32 viewLeft, const f32 viewRight, mut usize outBeginCol, mut usize outEndCol){
     outBeginCol = 0u;
     outEndCol = 0u;
     if(colOffsets.size() < 2u || viewRight <= viewLeft)
@@ -314,12 +276,7 @@ void ResolveVisibleTableColumnRange(
 
 TreeResult Builder::treeView(const StringView stableKey, const borrow ITreeDataSource source, const TreeOptions options, mut TreeState state){
     TreeResult result;
-    if(
-        this.itemDeclarationBlocked()
-        || !this.m_skin.has_value()
-        || !IsValidScrollableSelectionOptions(options)
-        || !IsValidTreeStyle(this.m_treeStyle)
-    ){
+    if(this.itemDeclarationBlocked() || !this.m_skin.has_value() || !IsValidScrollableSelectionOptions(options) || !IsValidTreeStyle(this.m_treeStyle)){
         this.m_context.fail();
         return result;
     }
@@ -423,14 +380,7 @@ TreeResult Builder::treeView(const StringView stableKey, const borrow ITreeDataS
                 return result;
             }
             rowHeight = ComputeListRowPaddedHeight(measured.value().bounds.height, resolvedStyle.list.row.padding, rowHeight);
-            const f64 rowW = cast<f64>(
-                (cast<f32>(node.depth) * resolvedStyle.indentWidth)
-                + resolvedStyle.list.row.padding.left
-                + resolvedStyle.toggleExtent
-                + resolvedStyle.toggleGap
-                + measured.value().bounds.width
-                + resolvedStyle.list.row.padding.right
-            );
+            const f64 rowW = cast<f64>((cast<f32>(node.depth) * resolvedStyle.indentWidth) + resolvedStyle.list.row.padding.left + resolvedStyle.toggleExtent + resolvedStyle.toggleGap + measured.value().bounds.width + resolvedStyle.list.row.padding.right);
             contentWidth = Max(contentWidth, rowW);
         }
         state.m_contentWidth = contentWidth;
@@ -659,14 +609,7 @@ b8 Builder::paintTreeView(const BuilderItem item, const LayoutBox box){
         if(!textPainted || !textPopped || !rectPopped || !clipPopped)
             return false;
         if(allowHorizontal){
-            const f64 rowW = cast<f64>(
-                (cast<f32>(node.depth) * frame.style.indentWidth)
-                + rowPad.left
-                + frame.style.toggleExtent
-                + frame.style.toggleGap
-                + measured.value().bounds.width
-                + rowPad.right
-            );
+            const f64 rowW = cast<f64>((cast<f32>(node.depth) * frame.style.indentWidth) + rowPad.left + frame.style.toggleExtent + frame.style.toggleGap + measured.value().bounds.width + rowPad.right);
             nextContentWidth = Max(nextContentWidth, rowW);
         }
         if(item.enabled){
@@ -694,38 +637,15 @@ b8 Builder::paintTreeView(const BuilderItem item, const LayoutBox box){
                 nodeActions |= s_AccessibilityActionExpand;
             }
         }
-        this.emitAccessiblePartNode(
-            rowPartId.value(),
-            frame.widget.id,
-            AccessibilityRole::TreeItem,
-            rowRect,
-            labelText,
-            nodeState,
-            nodeActions,
-            cast<i32>(visIdx + 1u),
-            cast<i32>(frame.visibleCount),
-            cast<i32>(node.depth + 1u)
-        );
+        this.emitAccessiblePartNode(rowPartId.value(), frame.widget.id, AccessibilityRole::TreeItem, rowRect, labelText, nodeState, nodeActions, cast<i32>(visIdx + 1u), cast<i32>(frame.visibleCount), cast<i32>(node.depth + 1u));
     }
     state.m_contentWidth = nextContentWidth;
     return this.paintScrollbarsAndTargets(frame.widget, item.enabled, frame.token, frame.style.list, scrollbars, clip) && this.treeMatches(frame);
 }
 
-TableResult Builder::dataTable(
-    const StringView stableKey,
-    const Span<TableColumn> columns,
-    const borrow ITableDataSource source,
-    const TableOptions options,
-    mut TableState state
-){
+TableResult Builder::dataTable(const StringView stableKey, const Span<TableColumn> columns, const borrow ITableDataSource source, const TableOptions options, mut TableState state){
     TableResult result;
-    if(
-        this.itemDeclarationBlocked()
-        || !this.m_skin.has_value()
-        || !IsValidScrollableSelectionOptions(options)
-        || !IsValidTableStyle(this.m_tableStyle)
-        || !IsValidTableColumns(columns)
-    ){
+    if(this.itemDeclarationBlocked() || !this.m_skin.has_value() || !IsValidScrollableSelectionOptions(options) || !IsValidTableStyle(this.m_tableStyle) || !IsValidTableColumns(columns)){
         this.m_context.fail();
         return result;
     }
@@ -922,18 +842,8 @@ b8 Builder::paintDataTable(const BuilderItem item, const LayoutBox box){
     f32 headerHeight = 0.0f;
     if(frame.options.showHeader)
         headerHeight = Min(Max(0.0f, box.rectangle.height - frame.padding.top - frame.padding.bottom), frame.style.headerHeight);
-    const Rect headerOuter(
-        box.rectangle.x + frame.padding.left,
-        box.rectangle.y + frame.padding.top,
-        Max(0.0f, box.rectangle.width - frame.padding.left - frame.padding.right),
-        headerHeight
-    );
-    const Rect bodyOuter(
-        box.rectangle.x,
-        box.rectangle.y + frame.padding.top + headerHeight,
-        box.rectangle.width,
-        Max(0.0f, box.rectangle.height - frame.padding.top - headerHeight)
-    );
+    const Rect headerOuter(box.rectangle.x + frame.padding.left, box.rectangle.y + frame.padding.top, Max(0.0f, box.rectangle.width - frame.padding.left - frame.padding.right), headerHeight);
+    const Rect bodyOuter(box.rectangle.x, box.rectangle.y + frame.padding.top + headerHeight, box.rectangle.width, Max(0.0f, box.rectangle.height - frame.padding.top - headerHeight));
     const Insets bodyPadding(frame.padding.left, 0.0f, frame.padding.right, frame.padding.bottom);
     Span<f64> emptyOffsets;
     u64 cursorIndex = 0u;
@@ -1010,10 +920,7 @@ b8 Builder::paintDataTable(const BuilderItem item, const LayoutBox box){
         return false;
     const InputRouter input = this.m_context.input();
     const b8 tableFocused = item.enabled && input.focus() == frame.widget.id;
-    const Rect viewportHeaderClip = IntersectUiRectsBounds(
-        Rect(headerOuter.x, headerOuter.y, placement.viewport.width, headerOuter.height),
-        clip
-    );
+    const Rect viewportHeaderClip = IntersectUiRectsBounds(Rect(headerOuter.x, headerOuter.y, placement.viewport.width, headerOuter.height), clip);
     const usize colCount = frame.columns.size();
     this.m_tableColOffsetsScratch.clear();
     this.m_tableColOffsetsScratch.reserve(colCount + 1u);
@@ -1029,14 +936,7 @@ b8 Builder::paintDataTable(const BuilderItem item, const LayoutBox box){
     usize headerBeginCol = 0u;
     usize headerEndCol = 0u;
     if(frame.options.showHeader && viewportHeaderClip.width > 0.0f && viewportHeaderClip.height > 0.0f){
-        ResolveVisibleTableColumnRange(
-            colOffsets,
-            headerStartX,
-            viewportHeaderClip.x,
-            viewportHeaderClip.x + viewportHeaderClip.width,
-            headerBeginCol,
-            headerEndCol
-        );
+        ResolveVisibleTableColumnRange(colOffsets, headerStartX, viewportHeaderClip.x, viewportHeaderClip.x + viewportHeaderClip.width, headerBeginCol, headerEndCol);
     }
     if(frame.options.showHeader && viewportHeaderClip.width > 0.0f && viewportHeaderClip.height > 0.0f){
         this.m_paint.pushClip(viewportHeaderClip);
@@ -1118,12 +1018,7 @@ b8 Builder::paintDataTable(const BuilderItem item, const LayoutBox box){
                 return false;
         }
         const f32 bottomY = headerOuter.y + headerOuter.height - s_TableHeaderDividerThickness * s_RectCenterFraction;
-        this.m_paint.drawLine(
-            Point(viewportHeaderClip.x, bottomY),
-            Point(viewportHeaderClip.x + viewportHeaderClip.width, bottomY),
-            s_TableHeaderDividerThickness,
-            frame.style.headerDividerColor
-        );
+        this.m_paint.drawLine(Point(viewportHeaderClip.x, bottomY), Point(viewportHeaderClip.x + viewportHeaderClip.width, bottomY), s_TableHeaderDividerThickness, frame.style.headerDividerColor);
         if(!this.m_paint.popClip())
             return false;
     }
@@ -1219,18 +1114,7 @@ b8 Builder::paintDataTable(const BuilderItem item, const LayoutBox box){
             rowState |= s_AccessibilityStateSelected;
         if(!hasRowName && !frame.columns.empty())
             rowName = source.cellText(srcIdx, frame.columns[0u].key);
-        this.emitAccessiblePartNode(
-            rowPartId.value(),
-            frame.widget.id,
-            AccessibilityRole::TableRow,
-            rowRect,
-            rowName,
-            rowState,
-            s_AccessibilityActionSelect | s_AccessibilityActionFocus,
-            cast<i32>(displayRow + 1u),
-            cast<i32>(frame.rowCount),
-            0
-        );
+        this.emitAccessiblePartNode(rowPartId.value(), frame.widget.id, AccessibilityRole::TableRow, rowRect, rowName, rowState, s_AccessibilityActionSelect | s_AccessibilityActionFocus, cast<i32>(displayRow + 1u), cast<i32>(frame.rowCount), 0);
     }
     if(frame.options.showHeader && viewportHeaderClip.width > 0.0f && viewportHeaderClip.height > 0.0f){
         HitTargetFactory targets;
@@ -1269,14 +1153,7 @@ b8 Builder::paintDataTable(const BuilderItem item, const LayoutBox box){
         const f32 resizeMargin = Max(resizeHalfW, 0.0f);
         usize resizeBeginCol = 0u;
         usize resizeEndCol = 0u;
-        ResolveVisibleTableColumnRange(
-            colOffsets,
-            headerStartX,
-            viewportHeaderClip.x - resizeMargin,
-            (viewportHeaderClip.x + viewportHeaderClip.width) + resizeMargin,
-            resizeBeginCol,
-            resizeEndCol
-        );
+        ResolveVisibleTableColumnRange(colOffsets, headerStartX, viewportHeaderClip.x - resizeMargin, (viewportHeaderClip.x + viewportHeaderClip.width) + resizeMargin, resizeBeginCol, resizeEndCol);
         for(usize colIdx = resizeBeginCol; colIdx < resizeEndCol; ++colIdx){
             const TableColumn col = frame.columns[colIdx];
             const f32 colStartX = headerStartX + colOffsets[colIdx];

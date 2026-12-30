@@ -49,12 +49,7 @@ usize ComputeSurfelResourceUseReserve(const b8 hasCsgTraceContext, const b8 trac
     return capacity;
 }
 
-usize ComputeSurfelTraceResourceUseReserve(
-    const b8 hasCsgTraceContext,
-    const usize csgTraceBoundsCount,
-    const b8 traceGeometryStatesGraphOwned,
-    const usize traceGeometryResourceCount
-){
+usize ComputeSurfelTraceResourceUseReserve(const b8 hasCsgTraceContext, const usize csgTraceBoundsCount, const b8 traceGeometryStatesGraphOwned, const usize traceGeometryResourceCount){
     usize capacity = s_SurfelTraceResourceUseCapacity + csgTraceBoundsCount;
     if(hasCsgTraceContext)
         capacity += s_SurfelCsgTraceContextUseCapacity;
@@ -82,7 +77,8 @@ b8 HasCompletePersistentSurfelGraphResources(
     const b8 hasCellHeadSnapshot,
     const b8 hasTouchedBuckets
 ){
-    return hasConstants
+    return
+        hasConstants
         && hasPool
         && hasGuidePool
         && hasCellHead
@@ -119,25 +115,14 @@ b8 CanGraphOwnSurfelGiResolve(
     return hasSceneBvhAndInstances;
 }
 
-void ApplyFreshSurfelBufferFlags(
-    const b8 markNeedsClear,
-    const b8 resetSeeded,
-    mut b8 inOutSurfelSeeded,
-    mut b8 inOutSurfelResourcesNeedClear
-){
+void ApplyFreshSurfelBufferFlags(const b8 markNeedsClear, const b8 resetSeeded, mut b8 inOutSurfelSeeded, mut b8 inOutSurfelResourcesNeedClear){
     if(resetSeeded)
         inOutSurfelSeeded = false;
     if(markNeedsClear)
         inOutSurfelResourcesNeedClear = true;
 }
 
-b8 ShouldCaptureSurfelCountReadbackState(
-    const b8 hasSurfelWork,
-    const b8 hasCounterBuffer,
-    const b8 hasCounterReadbackBuffer,
-    const b8 hasPendingReadbackToken,
-    const u32 frameIndex
-){
+b8 ShouldCaptureSurfelCountReadbackState(const b8 hasSurfelWork, const b8 hasCounterBuffer, const b8 hasCounterReadbackBuffer, const b8 hasPendingReadbackToken, const u32 frameIndex){
     return CanEnableDebugRuntime() && hasSurfelWork && hasCounterBuffer && hasCounterReadbackBuffer && !hasPendingReadbackToken && IsSurfelCountReadbackDue(frameIndex);
 }
 
@@ -161,12 +146,29 @@ Expected<GpuGraphResourceId> ImportSurfelBuffer(mut GpuTaskGraph graph, mut Vect
 }
 
 b8 ImportOptionalSurfelBuffers(const SurfelGiResourceInputs inputs, const b8 appendUse, mut GpuTaskGraph graph, mut SurfelGiResourcePlan result){
-    const auto shadowInstanceMaterialsResult = ImportSurfelBuffer(graph, result.resourceUses, inputs.rayTracingResources.shadowInstanceMaterialBuffer, Name(s_SceneShadowInstanceMaterialName),
-        s_SceneShadowInstanceMaterialLabel, ResourceStates::ShaderResource, false, appendUse);
+    const auto shadowInstanceMaterialsResult = ImportSurfelBuffer(
+        graph,
+        result.resourceUses,
+        inputs.rayTracingResources.shadowInstanceMaterialBuffer,
+        Name(s_SceneShadowInstanceMaterialName),
+        s_SceneShadowInstanceMaterialLabel,
+        ResourceStates::ShaderResource,
+        false,
+        appendUse
+    );
     if(!shadowInstanceMaterialsResult.has_value())
         return false;
     result.shadowInstanceMaterials = shadowInstanceMaterialsResult.value();
-    const auto shadowMaterialTypedResult = ImportSurfelBuffer(graph, result.resourceUses, inputs.rayTracingResources.shadowMaterialTypedBuffer, Name(s_SceneShadowMaterialTypedName), s_SceneShadowMaterialTypedLabel, ResourceStates::ShaderResource, false, appendUse);
+    const auto shadowMaterialTypedResult = ImportSurfelBuffer(
+        graph,
+        result.resourceUses,
+        inputs.rayTracingResources.shadowMaterialTypedBuffer,
+        Name(s_SceneShadowMaterialTypedName),
+        s_SceneShadowMaterialTypedLabel,
+        ResourceStates::ShaderResource,
+        false,
+        appendUse
+    );
     if(!shadowMaterialTypedResult.has_value())
         return false;
     result.shadowMaterialTyped = shadowMaterialTypedResult.value();
@@ -202,13 +204,29 @@ b8 ImportOptionalSurfelBuffers(const SurfelGiResourceInputs inputs, const b8 app
     if(!surfelPoolSnapshotResult.has_value())
         return false;
     result.surfelPoolSnapshot = surfelPoolSnapshotResult.value();
-    const auto surfelCellHeadSnapshotResult = ImportSurfelBuffer(graph, result.resourceUses, inputs.rayTracingSurfelResources.cellHeadSnapshotBuffer, Name(s_SurfelGraphCellHeadSnapshot),
-        s_SurfelCellHeadSnapshotGraphLabel, ResourceStates::ShaderResource, false, appendUse);
+    const auto surfelCellHeadSnapshotResult = ImportSurfelBuffer(
+        graph,
+        result.resourceUses,
+        inputs.rayTracingSurfelResources.cellHeadSnapshotBuffer,
+        Name(s_SurfelGraphCellHeadSnapshot),
+        s_SurfelCellHeadSnapshotGraphLabel,
+        ResourceStates::ShaderResource,
+        false,
+        appendUse
+    );
     if(!surfelCellHeadSnapshotResult.has_value())
         return false;
     result.surfelCellHeadSnapshot = surfelCellHeadSnapshotResult.value();
-    const auto surfelTouchedBucketsResult = ImportSurfelBuffer(graph, result.resourceUses, inputs.rayTracingSurfelResources.touchedBucketsBuffer, Name(s_SurfelGraphTouchedBuckets),
-        s_SurfelTouchedBucketsGraphLabel, ResourceStates::UnorderedAccess, true, appendUse);
+    const auto surfelTouchedBucketsResult = ImportSurfelBuffer(
+        graph,
+        result.resourceUses,
+        inputs.rayTracingSurfelResources.touchedBucketsBuffer,
+        Name(s_SurfelGraphTouchedBuckets),
+        s_SurfelTouchedBucketsGraphLabel,
+        ResourceStates::UnorderedAccess,
+        true,
+        appendUse
+    );
     if(!surfelTouchedBucketsResult.has_value())
         return false;
     result.surfelTouchedBuckets = surfelTouchedBucketsResult.value();
@@ -687,9 +705,15 @@ b8 RendererRayTracingSystem::ensureSurfelResources(){
     const u32 maxStreamRays = poolCapacity * s_ShaderSurfelMaxDeferredRaysPerSurfel;
     const u64 guidePoolStride = cast<u64>(s_ShaderSurfelGuideFloat4Stride) * s_ShaderSurfelGuideFloat4sPerSurfel;
     if(
-        !EnsureSurfelBuffer(MakeSurfelStructuredDesc(ComputeSurfelBufferByteSize(s_ShaderSurfelRecordSize, poolCapacity), s_ShaderSurfelRecordSize, true, false,
-            ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name(s_SurfelResourcePool)), "RendererSystem: failed to create surfel pool buffer", true, true,
-            this.m_graphics, this.m_rayTracingState.surfelGi, this.m_rayTracingState.surfelGi.m_surfelPoolBuffer)
+        !EnsureSurfelBuffer(
+            MakeSurfelStructuredDesc(ComputeSurfelBufferByteSize(s_ShaderSurfelRecordSize, poolCapacity), s_ShaderSurfelRecordSize, true, false, ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name(s_SurfelResourcePool)),
+            "RendererSystem: failed to create surfel pool buffer",
+            true,
+            true,
+            this.m_graphics,
+            this.m_rayTracingState.surfelGi,
+            this.m_rayTracingState.surfelGi.m_surfelPoolBuffer
+        )
         || !EnsureSurfelBuffer(MakeSurfelStructuredDesc(ComputeSurfelBufferByteSize(guidePoolStride, poolCapacity), s_ShaderSurfelGuideFloat4Stride, true, false,
             ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name(s_SurfelResourceGuidePool)), "RendererSystem: failed to create surfel guide pool buffer", true, false,
             this.m_graphics, this.m_rayTracingState.surfelGi, this.m_rayTracingState.surfelGi.m_surfelGuidePoolBuffer)
@@ -735,8 +759,7 @@ b8 RendererRayTracingSystem::ensureSurfelResources(){
         || !EnsureSurfelBuffer(MakeSurfelStructuredDesc(ComputeSurfelBufferByteSize(size_of<u32>(), poolCapacity * s_ShaderSurfelTouchedSlotCount), size_of<u32>(), true, false,
             ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name(s_SurfelResourceTouchedBuckets)), "RendererSystem: failed to create surfel touched-buckets buffer", true, false,
             this.m_graphics, this.m_rayTracingState.surfelGi, this.m_rayTracingState.surfelGi.m_surfelTouchedBucketsBuffer)
-        || !EnsureSurfelBuffer(constantsDesc, "RendererSystem: failed to create surfel constant buffer", false, false,
-            this.m_graphics, this.m_rayTracingState.surfelGi, this.m_rayTracingState.surfelGi.m_surfelConstants)
+        || !EnsureSurfelBuffer(constantsDesc, "RendererSystem: failed to create surfel constant buffer", false, false, this.m_graphics, this.m_rayTracingState.surfelGi, this.m_rayTracingState.surfelGi.m_surfelConstants)
     )
         return false;
     if(CanEnableDebugRuntime() && !this.m_rayTracingState.surfelGi.m_surfelCounterReadback.ensureStagingCapacity(device, s_ShaderSurfelCounterSize, ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name(s_SurfelResourceCounterReadback))){
@@ -777,14 +800,28 @@ b8 RendererRayTracingSystem::ensureSurfelResources(){
         traceReady = pipelines.ensureSurfelTraceHwPipeline();
     else
         traceReady = pipelines.ensureSurfelTracePipeline();
-    if(!pipelines.ensureSurfelSpawnPipeline() || !pipelines.ensureSurfelAgeFreePipeline() || !pipelines.ensureSurfelHashBuildPipeline() || !traceReady || !pipelines.ensureSurfelResolvePipeline() || !pipelines.ensureSurfelUpsamplePipeline() || !pipelines.ensureSurfelTraceBuildArgsPipeline() || !pipelines.ensureSurfelTraceFinalizeCsgPipeline())
+    if(
+        !pipelines.ensureSurfelSpawnPipeline()
+        || !pipelines.ensureSurfelAgeFreePipeline()
+        || !pipelines.ensureSurfelHashBuildPipeline()
+        || !traceReady
+        || !pipelines.ensureSurfelResolvePipeline()
+        || !pipelines.ensureSurfelUpsamplePipeline()
+        || !pipelines.ensureSurfelTraceBuildArgsPipeline()
+        || !pipelines.ensureSurfelTraceFinalizeCsgPipeline()
+    )
         return false;
     return true;
 }
 
 b8 RendererRayTracingSystem::shouldCaptureSurfelCountReadback()const{
-    return ShouldCaptureSurfelCountReadbackState(this.hasSurfelWork(), this.m_rayTracingState.surfelGi.m_surfelCounterBuffer.valid(), this.m_rayTracingState.surfelGi.m_surfelCounterReadback.valid(),
-        this.m_rayTracingState.surfelGi.m_surfelCounterReadback.pending(), this.m_rayTracingState.surfelGi.m_surfelFrameIndex);
+    return ShouldCaptureSurfelCountReadbackState(
+        this.hasSurfelWork(),
+        this.m_rayTracingState.surfelGi.m_surfelCounterBuffer.valid(),
+        this.m_rayTracingState.surfelGi.m_surfelCounterReadback.valid(),
+        this.m_rayTracingState.surfelGi.m_surfelCounterReadback.pending(),
+        this.m_rayTracingState.surfelGi.m_surfelFrameIndex
+    );
 }
 
 b8 RendererRayTracingSystem::prepareSurfelResources(mut DeferredFrameTargets targets){

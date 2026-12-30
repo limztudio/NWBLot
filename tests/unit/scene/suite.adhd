@@ -97,16 +97,7 @@ SceneSubsystemFieldOverride MakeTestSubsystemOverride(const StringView name, con
 
 Vector<u8> BuildTestProjectBinary(const Name startScene){
     Vector<u8> binary;
-    const b8 ok = SceneAssetBinaryCodec().serializeProject(
-        startScene.hash(),
-        StringView("Test Project"),
-        1280u,
-        720u,
-        false,
-        false,
-        true,
-        binary
-    );
+    const b8 ok = SceneAssetBinaryCodec().serializeProject(startScene.hash(), StringView("Test Project"), 1280u, 720u, false, false, true, binary);
     EXPECT_TRUE(ok);
     return binary;
 }
@@ -909,12 +900,7 @@ void VerifySceneHierarchy_CycleScalePropagationDecomposeAndScopedNames(){
     EXPECT_NEAR(selfEnt.getComponent<TransformComponent>().position.x, -2.0f, 0.001f);
 
     LocalTransformComponent recovered;
-    DecomposeWorldToSceneLocalTransform(
-        parent.getComponent<TransformComponent>(),
-        scaledChild.getComponent<TransformComponent>(),
-        true,
-        recovered
-    );
+    DecomposeWorldToSceneLocalTransform(parent.getComponent<TransformComponent>(), scaledChild.getComponent<TransformComponent>(), true, recovered);
     EXPECT_NEAR(recovered.position.y, 1.0f, 0.001f);
     EXPECT_NEAR(recovered.scale.y, 1.0f, 0.001f);
 
@@ -1224,34 +1210,19 @@ void VerifySceneTransform_TryDecomposeRejectsNonFiniteTranslation(){
 
     const f32 nanVal = bit_cast<f32>(0x7fc00000u);
     const f32 infVal = bit_cast<f32>(0x7f800000u);
-    const MatrixSingle nanTranslation = MatrixAffineTransformation(
-        VectorSingle(1.0f, 1.0f, 1.0f, 0.0f),
-        VectorSingle(0.0f, 0.0f, 0.0f, 0.0f),
-        VectorSingle(0.0f, 0.0f, 0.0f, 1.0f),
-        VectorSingle(nanVal, 5.0f, 6.0f, 0.0f)
-    );
+    const MatrixSingle nanTranslation = MatrixAffineTransformation(VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), VectorSingle(0.0f, 0.0f, 0.0f, 0.0f), VectorSingle(0.0f, 0.0f, 0.0f, 1.0f), VectorSingle(nanVal, 5.0f, 6.0f, 0.0f));
     EXPECT_FALSE(TryDecomposeAndAssignTransformComponent(nanTranslation, outTransform));
     EXPECT_FLOAT_EQ(outTransform.position.x, 1.0f);
     EXPECT_FLOAT_EQ(outTransform.position.y, 2.0f);
     EXPECT_FLOAT_EQ(outTransform.position.z, 3.0f);
 
-    const MatrixSingle infTranslation = MatrixAffineTransformation(
-        VectorSingle(1.0f, 1.0f, 1.0f, 0.0f),
-        VectorSingle(0.0f, 0.0f, 0.0f, 0.0f),
-        VectorSingle(0.0f, 0.0f, 0.0f, 1.0f),
-        VectorSingle(4.0f, infVal, 6.0f, 0.0f)
-    );
+    const MatrixSingle infTranslation = MatrixAffineTransformation(VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), VectorSingle(0.0f, 0.0f, 0.0f, 0.0f), VectorSingle(0.0f, 0.0f, 0.0f, 1.0f), VectorSingle(4.0f, infVal, 6.0f, 0.0f));
     EXPECT_FALSE(TryDecomposeAndAssignTransformComponent(infTranslation, outTransform));
     EXPECT_FLOAT_EQ(outTransform.position.x, 1.0f);
     EXPECT_FLOAT_EQ(outTransform.position.y, 2.0f);
     EXPECT_FLOAT_EQ(outTransform.position.z, 3.0f);
 
-    const MatrixSingle finiteTranslation = MatrixAffineTransformation(
-        VectorSingle(1.0f, 1.0f, 1.0f, 0.0f),
-        VectorSingle(0.0f, 0.0f, 0.0f, 0.0f),
-        VectorSingle(0.0f, 0.0f, 0.0f, 1.0f),
-        VectorSingle(7.0f, -8.0f, 9.0f, 0.0f)
-    );
+    const MatrixSingle finiteTranslation = MatrixAffineTransformation(VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), VectorSingle(0.0f, 0.0f, 0.0f, 0.0f), VectorSingle(0.0f, 0.0f, 0.0f, 1.0f), VectorSingle(7.0f, -8.0f, 9.0f, 0.0f));
     EXPECT_TRUE(TryDecomposeAndAssignTransformComponent(finiteTranslation, outTransform));
     EXPECT_NEAR(outTransform.position.x, 7.0f, 1.0e-5f);
     EXPECT_NEAR(outTransform.position.y, -8.0f, 1.0e-5f);
@@ -1265,16 +1236,7 @@ void VerifyProjectAssetV2_RoundTripAndRejectInvalid(){
     LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
 
     Vector<u8> binary;
-    ASSERT_TRUE(SceneAssetBinaryCodec().serializeProject(
-        s_SceneCaseProjectScenesMain.hash(),
-        StringView("Demo Window"),
-        1920u,
-        1080u,
-        true,
-        true,
-        false,
-        binary
-    ));
+    ASSERT_TRUE(SceneAssetBinaryCodec().serializeProject(s_SceneCaseProjectScenesMain.hash(), StringView("Demo Window"), 1920u, 1080u, true, true, false, binary));
 
     ProjectAsset loaded(s_DefaultProjectVirtualPath);
     ASSERT_TRUE(loaded.loadBinary(binary));

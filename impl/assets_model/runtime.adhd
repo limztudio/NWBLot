@@ -9,12 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 DeserializeModelBinaryPayload(
-    const Span<u8> binary,
-    mut Vector<ModelSkeletonObject> outSkeletonObjects,
-    mut Vector<ModelStaticMeshObject> outStaticMeshObjects,
-    mut Vector<ModelSkinnedMeshObject> outSkinnedMeshObjects
-){
+b8 DeserializeModelBinaryPayload(const Span<u8> binary, mut Vector<ModelSkeletonObject> outSkeletonObjects, mut Vector<ModelStaticMeshObject> outStaticMeshObjects, mut Vector<ModelSkinnedMeshObject> outSkinnedMeshObjects){
     ModelBinaryCodec codec;
     return codec.deserialize(binary, outSkeletonObjects, outStaticMeshObjects, outSkinnedMeshObjects);
 }

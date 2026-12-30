@@ -22,13 +22,7 @@ void SourceEmitter::emitSimdLaneGetExpr(MString& out, const Expr& vecExpr, const
     const Expr* curVec = &vecExpr;
     u32 resolvedLane = lane;
     if(!dynamicIndexExpr){
-        while(
-            curVec->kind == ExprKind::MemberAccess
-            && curVec->isSwizzle
-            && curVec->lhs
-            && curVec->lhs->resolvedSimdType == curVec->resolvedSimdType
-            && resolvedLane < curVec->text.size()
-        ){
+        while(curVec->kind == ExprKind::MemberAccess && curVec->isSwizzle && curVec->lhs && curVec->lhs->resolvedSimdType == curVec->resolvedSimdType && resolvedLane < curVec->text.size()){
             resolvedLane = MapSwizzleCharToLane(curVec->text[resolvedLane]);
             curVec = curVec->lhs;
         }
@@ -281,8 +275,7 @@ void SourceEmitter::emitSimdRegExpr(MString& out, const Expr& expr, const MStrin
             return;
         break;
     case ExprKind::Call:{
-        const b8 roundHalf = expr.resolvedSimdType == "VectorHalf" && expr.isBuiltinCall
-            && expr.lhs && expr.lhs->text != "VectorHalf";
+        const b8 roundHalf = expr.resolvedSimdType == "VectorHalf" && expr.isBuiltinCall && expr.lhs && expr.lhs->text != "VectorHalf";
         const usize start = out.size();
         if(roundHalf)
             out.append("::Half4::FromFloatVec(");

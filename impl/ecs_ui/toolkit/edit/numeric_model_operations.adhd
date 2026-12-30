@@ -50,13 +50,7 @@ class NumericEditDraft : NoCopy{
         return result;
     }
 
-    public NumericEditResult commit(
-        const b8 canonical,
-        const b8 accepted,
-        const b8 clamped,
-        const b8 changed,
-        const Expected<b8, ErrorCode> canonicalized
-    ){
+    public NumericEditResult commit(const b8 canonical, const b8 accepted, const b8 clamped, const b8 changed, const Expected<b8, ErrorCode> canonicalized){
         NumericEditResult result;
         if(canonical || clamped){
             if(!canonicalized.has_value())
@@ -125,13 +119,7 @@ Expected<b8, ErrorCode> CanonicalizeNumericEditDraft<ValueT>(const ValueT value,
     return inOutDraft.canonicalize(text.view());
 }
 
-NumericEditResult CommitNumericEdit<ValueT, BoundsT>(
-    const BoundsT bounds,
-    const Expected<ValueT, NumericParseStatus> parsed,
-    const b8 canonical,
-    mut NumericEditDraft inOutDraft,
-    mut ValueT inOutValue
-){
+NumericEditResult CommitNumericEdit<ValueT, BoundsT>(const BoundsT bounds, const Expected<ValueT, NumericParseStatus> parsed, const b8 canonical, mut NumericEditDraft inOutDraft, mut ValueT inOutValue){
     if(!ValidateNumericEditBounds(bounds))
         return NumericEditResult();
     const b8 outside = parsed.has_value() && IsNumericValueOutOfRange(parsed.value(), bounds);
@@ -153,14 +141,7 @@ NumericEditResult CommitNumericEdit<ValueT, BoundsT>(
     return result;
 }
 
-NumericEditResult ApplyNumericEditModelAction<ValueT, BoundsT>(
-    const BoundsT bounds,
-    const Expected<ValueT, NumericParseStatus> parsed,
-    const EditAction action,
-    const b8 readOnly,
-    mut NumericEditDraft inOutDraft,
-    mut ValueT inOutValue
-){
+NumericEditResult ApplyNumericEditModelAction<ValueT, BoundsT>(const BoundsT bounds, const Expected<ValueT, NumericParseStatus> parsed, const EditAction action, const b8 readOnly, mut NumericEditDraft inOutDraft, mut ValueT inOutValue){
     NumericEditResult result;
     if(action == EditAction::Submit){
         if(readOnly)

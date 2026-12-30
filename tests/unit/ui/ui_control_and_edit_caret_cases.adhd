@@ -563,12 +563,7 @@ void VerifyEditBoxLayoutTests_NativePreeditCaretCanAddressScalarEdgesInsideOneGr
 void VerifyEditBoxLayoutTests_HorizontalScrollFollowsCaretAndClampsWhenTextShrinks(mut EditBoxLayoutTests self){
     ASSERT_TRUE(self.m_model.setText("abcdef"));
     ASSERT_TRUE(self.shapeView());
-    const Expected<EditBoxPlacement> arranged = self.m_view.arrange(
-        Rect(10.0f, 20.0f, 26.0f, 20.0f),
-        Insets(3.0f, 0.0f, 3.0f, 0.0f),
-        Rect(0.0f, 0.0f, 500.0f, 500.0f),
-        Point(), 1.0f, true
-    );
+    const Expected<EditBoxPlacement> arranged = self.m_view.arrange(Rect(10.0f, 20.0f, 26.0f, 20.0f), Insets(3.0f, 0.0f, 3.0f, 0.0f), Rect(0.0f, 0.0f, 500.0f, 500.0f), Point(), 1.0f, true);
     ASSERT_TRUE(arranged.has_value());
     self.m_placement = arranged.value();
     EXPECT_FLOAT_EQ(self.m_placement.content.x, 13.0f);
@@ -589,12 +584,7 @@ void VerifyEditBoxLayoutTests_HorizontalScrollFollowsCaretAndClampsWhenTextShrin
 void VerifyEditBoxLayoutTests_PlacementIntersectsFrameAndContentClipsAndRejectsInvalidInputs(mut EditBoxLayoutTests self){
     ASSERT_TRUE(self.m_model.setText("abc"));
     ASSERT_TRUE(self.shapeView());
-    const Expected<EditBoxPlacement> arranged = self.m_view.arrange(
-        Rect(10.0f, 20.0f, 100.0f, 30.0f),
-        Insets(8.0f, 4.0f, 8.0f, 4.0f),
-        Rect(30.0f, 22.0f, 20.0f, 40.0f),
-        Point(), 1.0f, true
-    );
+    const Expected<EditBoxPlacement> arranged = self.m_view.arrange(Rect(10.0f, 20.0f, 100.0f, 30.0f), Insets(8.0f, 4.0f, 8.0f, 4.0f), Rect(30.0f, 22.0f, 20.0f, 40.0f), Point(), 1.0f, true);
     ASSERT_TRUE(arranged.has_value());
     self.m_placement = arranged.value();
     EXPECT_FLOAT_EQ(self.m_placement.frameClip.x, 30.0f);
@@ -714,14 +704,7 @@ void VerifyEditBoxLayoutTests_NegativeZeroScrollClampsToPositiveZero(mut EditBox
     revealChoices[0u] = false;
     revealChoices[1u] = true;
     for(const b8 revealCaret : revealChoices){
-        const Expected<EditBoxPlacement> placement = self.m_view.arrange(
-            Rect(10.0f, 20.0f, 26.0f, 20.0f),
-            Insets(),
-            Rect(0.0f, 0.0f, 500.0f, 500.0f),
-            Point(-0.0f, -0.0f),
-            1.0f,
-            revealCaret
-        );
+        const Expected<EditBoxPlacement> placement = self.m_view.arrange(Rect(10.0f, 20.0f, 26.0f, 20.0f), Insets(), Rect(0.0f, 0.0f, 500.0f, 500.0f), Point(-0.0f, -0.0f), 1.0f, revealCaret);
         ASSERT_TRUE(placement.has_value());
         EXPECT_FLOAT_EQ(placement.value().scroll, 0.0f);
         EXPECT_FALSE(SignBit(placement.value().scroll));

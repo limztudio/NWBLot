@@ -34,13 +34,7 @@ VectorSingle BuildTransparentCsgRotation(const f32 yaw){
     return QuaternionRotationRollPitchYawFromVector(VectorSingle(yaw * 0.32f, yaw, yaw * 0.16f, 0.0f));
 }
 
-void ComputeTransparentSceneTransform(
-    const VectorSingle basePosition,
-    const VectorSingle sceneRotation,
-    const VectorSingle localRotation,
-    mut VectorSingle outPosition,
-    mut VectorSingle outRotation
-){
+void ComputeTransparentSceneTransform(const VectorSingle basePosition, const VectorSingle sceneRotation, const VectorSingle localRotation, mut VectorSingle outPosition, mut VectorSingle outRotation){
     outPosition = Vector3Rotate(basePosition, sceneRotation);
     outRotation = Normalize(QuaternionMultiply(sceneRotation, localRotation));
 }
@@ -92,13 +86,7 @@ class TransparentMultiSceneTransforms{
             const VectorSingle csgLocalRotation = BuildTransparentCsgRotation(yaw);
             VectorSingle receiverPosition = VectorSingle(0.0f);
             VectorSingle receiverRotation = VectorSingle(0.0f);
-            ComputeTransparentSceneTransform(
-                VectorSingle(s_TransparentCenterShapeBasePosition),
-                sceneRotation,
-                csgLocalRotation,
-                receiverPosition,
-                receiverRotation
-            );
+            ComputeTransparentSceneTransform(VectorSingle(s_TransparentCenterShapeBasePosition), sceneRotation, csgLocalRotation, receiverPosition, receiverRotation);
             SetOptionalSmokeEntityTransform(this.csgReceiver, receiverPosition, receiverRotation, world);
             if(this.csgCutter.valid())
                 SetSmokeCsgCutterTransform(this.csgCutter, receiverPosition, receiverRotation, world);
@@ -121,13 +109,7 @@ void SetOptionalSmokeEntityTransform(const EntityID entity, const VectorSingle p
         return;
 }
 
-void ApplyTransparentEntityTransform(
-    const EntityID entity,
-    const VectorSingle basePosition,
-    const VectorSingle sceneRotation,
-    const VectorSingle localRotation,
-    mut World world
-){
+void ApplyTransparentEntityTransform(const EntityID entity, const VectorSingle basePosition, const VectorSingle sceneRotation, const VectorSingle localRotation, mut World world){
     VectorSingle position = VectorSingle(0.0f);
     VectorSingle rotation = VectorSingle(0.0f);
     ComputeTransparentSceneTransform(basePosition, sceneRotation, localRotation, position, rotation);
@@ -159,25 +141,8 @@ b8 CreateCausticRefractionBackdrop(mut World world){
     return true;
 }
 
-EntityID CreateTransparentStaticMeshEntity(
-    const SmokeMeshRef mesh,
-    const SmokeMaterialRef material,
-    const VectorSingle colorTint,
-    const VectorSingle position,
-    const VectorSingle scale,
-    const Name csgReceiverGroup,
-    const b8 enableCsg,
-    mut World world
-){
-    const EntityID entity = CreateTintedStaticMeshEntity(
-        mesh,
-        material,
-        NameTextAscii(s_SmokeSurfaceMaterialInterface),
-        colorTint,
-        position,
-        scale,
-        world
-    );
+EntityID CreateTransparentStaticMeshEntity(const SmokeMeshRef mesh, const SmokeMaterialRef material, const VectorSingle colorTint, const VectorSingle position, const VectorSingle scale, const Name csgReceiverGroup, const b8 enableCsg, mut World world){
+    const EntityID entity = CreateTintedStaticMeshEntity(mesh, material, NameTextAscii(s_SmokeSurfaceMaterialInterface), colorTint, position, scale, world);
     if(!entity.valid())
         return s_InvalidEntityId;
     if(enableCsg && csgReceiverGroup != s_NameNone)
@@ -185,15 +150,7 @@ EntityID CreateTransparentStaticMeshEntity(
     return entity;
 }
 
-b8 PopulateTransparentMultiScene(
-    const f32 cameraDistance,
-    const b8 causticTiming,
-    const f32 yaw,
-    const b8 enableCsg,
-    const b8 causticSphere,
-    mut World world,
-    mut TransparentMultiSceneTransforms transforms
-){
+b8 PopulateTransparentMultiScene(const f32 cameraDistance, const b8 causticTiming, const f32 yaw, const b8 enableCsg, const b8 causticSphere, mut World world, mut TransparentMultiSceneTransforms transforms){
     const EntityID activeCamera = CreateSmokeCamera(s_TransparentMultiCameraTargetY, cameraDistance, 0.0f, world);
     b8 causticsEnabled = false;
     if(causticSphere){
@@ -333,10 +290,7 @@ b8 PopulateTransparentMultiScene(
     }
 
     transforms.update(yaw, enableCsg, world);
-    [essential] assert(
-        activeCamera.valid() && lightEntity.valid() && shapesValid && shadowPlaneEntity.valid() && csgEntitiesValid,
-        "TransparentMultiSmokeProject failed to create all scene entities"
-    );
+    [essential] assert(activeCamera.valid() && lightEntity.valid() && shapesValid && shadowPlaneEntity.valid() && csgEntitiesValid, "TransparentMultiSmokeProject failed to create all scene entities");
 
     if(causticSphere && causticTiming){
         f32 verticalFov = 0.0f;
@@ -353,8 +307,7 @@ b8 PopulateTransparentMultiScene(
 }
 
 void ConfigureTransparentMultiRenderer(mut World world, mut RuntimeContext context, const b8 enableCsg, const b8 causticSphere, const b8 frameLaggedAsyncLighting){
-    const b8 rayQueryHardwareAvailable = context.graphics.queryFeatureSupport(Feature::RayTracingAccelStruct)
-        && context.graphics.queryFeatureSupport(Feature::RayQuery);
+    const b8 rayQueryHardwareAvailable = context.graphics.queryFeatureSupport(Feature::RayTracingAccelStruct) && context.graphics.queryFeatureSupport(Feature::RayQuery);
     if(rayQueryHardwareAvailable)
         [essential] info("TransparentMultiSmokeProject: natural hardware shadow route selected on RayQuery-capable hardware");
     else
@@ -418,8 +371,7 @@ void ConfigureTransparentMultiRenderer(mut World world, mut RuntimeContext conte
                 , reflectionSettings.screenFeedbackEnabled
             );
         }
-        const b8 appliedSettings = renderer.setReflectionSettings(reflectionSettings)
-            && renderer.setReflectionDebugOptions(reflectionDebugOptions);
+        const b8 appliedSettings = renderer.setReflectionSettings(reflectionSettings) && renderer.setReflectionDebugOptions(reflectionDebugOptions);
         [essential] assert(appliedSettings, "CausticSphereSmokeProject: invalid reflection settings");
         [essential] info("CausticSphereSmokeProject: reflection mode {}", cast<u32>(reflectionSettings.traceMode));
         StringView refractionLabel = "disabled";

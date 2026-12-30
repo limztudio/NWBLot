@@ -17,12 +17,7 @@ class HardwareTransparentShadowResources : NoCopy{
     private mut GpuKernelPipelineCache m_kernelPipelineCache;
     private mut HardwareTransparentShadowState m_state;
 
-    public HardwareTransparentShadowResources(
-        mut GraphicsRuntime graphics,
-        mut RendererShaderSystem shaderSystem,
-        mut GpuKernelPipelineCache kernelPipelineCache,
-        mut HardwareTransparentShadowState state
-    ){
+    public HardwareTransparentShadowResources(mut GraphicsRuntime graphics, mut RendererShaderSystem shaderSystem, mut GpuKernelPipelineCache kernelPipelineCache, mut HardwareTransparentShadowState state){
         this.m_graphics = graphics;
         this.m_shaderSystem = shaderSystem;
         this.m_kernelPipelineCache = kernelPipelineCache;

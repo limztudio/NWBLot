@@ -254,8 +254,7 @@ b8 DeclareUiComboLoanPair(const u64 generation, const IListDataSource secondSour
     if(!self.begin(generation) || !self.m_builder.beginPanel(s_UiComboLoanPanelKey, Rect(10.0f, 10.0f, 320.0f, 240.0f)))
         return false;
     const ComboOptions options = MakeComboFixtureOptions();
-    return self.m_builder.comboBox(s_UiComboLoanKey, self.m_source, options, self.m_state).valid
-        && self.m_builder.comboBox(s_UiComboLoanSecondKey, secondSource, options, secondState).valid;
+    return self.m_builder.comboBox(s_UiComboLoanKey, self.m_source, options, self.m_state).valid && self.m_builder.comboBox(s_UiComboLoanSecondKey, secondSource, options, secondState).valid;
 }
 
 void VerifyUiComboLoanTests_SameValueApplicationSelectionAfterDeclarationRejectsDeferredPaint(mut UiComboLoanTests self){

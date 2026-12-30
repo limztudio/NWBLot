@@ -15,7 +15,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-static_assert(cast<u32>(SkeletonSkinningMode::LinearBlend) == s_ShaderSkinnedMeshSkinningModeLinearBlend && cast<u32>(SkeletonSkinningMode::DualQuaternion) == s_ShaderSkinnedMeshSkinningModeDualQuaternion, "Skeleton skinning mode values must match the shader ABI");
+static_assert(
+    cast<u32>(SkeletonSkinningMode::LinearBlend) == s_ShaderSkinnedMeshSkinningModeLinearBlend && cast<u32>(SkeletonSkinningMode::DualQuaternion) == s_ShaderSkinnedMeshSkinningModeDualQuaternion,
+    "Skeleton skinning mode values must match the shader ABI"
+);
 static_assert(size_of<MeshSkinningGraphDispatchPlan>() == s_MeshSkinningGraphDispatchPlanByteSize, "Graph-owned skinning plans should stay compact");
 
 static_assert(GpuParamsByteSize(SkinningDeformPipeline) == cast<usize>(s_ShaderSkinnedMeshPushConstantByteSize), "MeshSkinning push constants layout must match the shader ABI");
@@ -28,22 +31,10 @@ b8 CanRetainPreparedRuntimeResources(const b8 hasValidInstance, const u32 instan
     return hasValidInstance && instanceEditRevision == resourceEditRevision;
 }
 
-b8 EnsureSkinningKernelPipeline(
-    const SceneContextRef active,
-    const Name shaderAssetId,
-    const AssetManager assets,
-    mut GpuKernelPipelineCache cache,
-    mut ShaderArchivePathResolver resolver
-){
+b8 EnsureSkinningKernelPipeline(const SceneContextRef active, const Name shaderAssetId, const AssetManager assets, mut GpuKernelPipelineCache cache, mut ShaderArchivePathResolver resolver){
     if(!active.has_value() || !active.value().hasSubsystemByName(s_SubsystemNameSkinning))
         return false;
-    return cache.acquire<ShaderArchivePathResolver>(
-        shaderAssetId,
-        s_GpuKernelDefaultVariantName,
-        false,
-        assets,
-        resolver
-    ).has_value();
+    return cache.acquire<ShaderArchivePathResolver>(shaderAssetId, s_GpuKernelDefaultVariantName, false, assets, resolver).has_value();
 }
 
 
@@ -139,12 +130,7 @@ b8 MeshSkinningSystem::isSkinningFeatureEnabled()const{
 }
 
 b8 MeshSkinningSystem::ensureSkinningPipelines(){
-    const Array<Name, 4u> shaderIds(
-        GpuShaderId(SkinningDeformPipeline, "compute"),
-        GpuShaderId(RuntimeMeshMeshletBoundsPipeline, "compute"),
-        GpuShaderId(RuntimeMeshLocalBoundsPipeline, "compute"),
-        GpuShaderId(RuntimeMeshRepackNormalsPipeline, "compute")
-    );
+    const Array<Name, 4u> shaderIds(GpuShaderId(SkinningDeformPipeline, "compute"), GpuShaderId(RuntimeMeshMeshletBoundsPipeline, "compute"), GpuShaderId(RuntimeMeshLocalBoundsPipeline, "compute"), GpuShaderId(RuntimeMeshRepackNormalsPipeline, "compute"));
     for(const Name shaderId : shaderIds){
         if(!EnsureSkinningKernelPipeline(this.m_sceneContext, shaderId, this.m_assetManager, this.m_kernelPipelineCache, this.m_shaderPathResolver))
             return false;
@@ -157,8 +143,7 @@ b8 MeshSkinningSystem::skinningPipelineReady()const{
 }
 
 b8 MeshSkinningSystem::boundsPipelinesReady()const{
-    return this.isKernelPipelineReady(GpuShaderId(RuntimeMeshMeshletBoundsPipeline, "compute"))
-        && this.isKernelPipelineReady(GpuShaderId(RuntimeMeshLocalBoundsPipeline, "compute"));
+    return this.isKernelPipelineReady(GpuShaderId(RuntimeMeshMeshletBoundsPipeline, "compute")) && this.isKernelPipelineReady(GpuShaderId(RuntimeMeshLocalBoundsPipeline, "compute"));
 }
 
 b8 MeshSkinningSystem::repackPipelineReady()const{

@@ -225,6 +225,10 @@ namespace __hidden_vulkan_buffer{
 inline constexpr usize s_CopyHostMemoryParallelThreshold = 1024u * 1024u;
 inline constexpr usize s_CopyHostMemoryChunkSize = 256u * 1024u;
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [[nodiscard]] Expected<void, CpuTaskAdmissionError::Enum> CopyHostMemory(const void* const src, const usize size, CpuTaskScheduler& cpuScheduler, void* const outDst){
     if(!outDst || !src || size == 0)
         return {};
@@ -476,11 +480,7 @@ b8 CommandList::retainGraphUploadStagingLease(UploadStagingLease& lease){
         return true;
 
     UploadStagingLeaseHandle callbackRef(&lease, UploadStagingLeaseHandle::deleter_type(&lease.m_objectArena));
-    if(!addSubmissionCallback({
-        .context = &lease,
-        .onAccepted = &GraphUploadStagingPool::OnCommandListAccepted,
-        .onDiscarded = &GraphUploadStagingPool::OnCommandListDiscarded,
-    }))
+    if(!addSubmissionCallback({ .context = &lease, .onAccepted = &GraphUploadStagingPool::OnCommandListAccepted, .onDiscarded = &GraphUploadStagingPool::OnCommandListDiscarded, }))
         return false;
 
     m_lastRetainedUploadLease = callbackRef.release();

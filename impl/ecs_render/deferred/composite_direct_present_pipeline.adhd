@@ -17,10 +17,7 @@ class NwbDirectPresentVertexOutput{
 
 [raster(cull = "None", depth_clip = true), depth_stencil(test = false, write = false)]
 class DeferredCompositeDirectPresentPipeline{
-    public NwbDirectPresentVertexOutput vertex(
-        [semantic("SV_VertexID")] const u32 vertexIndex,
-        const DeferredCompositePushConstants compositePush
-    ){
+    public NwbDirectPresentVertexOutput vertex([semantic("SV_VertexID")] const u32 vertexIndex, const DeferredCompositePushConstants compositePush){
         const NwbFullscreenTriangleVertexOutput base = NwbFullscreenTriangleVertex(vertexIndex);
         NwbDirectPresentVertexOutput output;
         output.position = base.position;

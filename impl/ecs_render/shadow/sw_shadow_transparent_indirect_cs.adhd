@@ -31,14 +31,7 @@ void NwbSwShadowIndirectTrace(
     const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
     const VectorSingle worldPosition = NwbSwShadowLoadWorldPosition(deferredResources, texel);
     const VectorSingle normal = NwbSwShadowLoadNormal(deferredResources, texel);
-    const VectorHalf transmittance = NwbSwShadowLightVisible<s_ShaderSwShadowOccluderTransparent, false>(
-        materialContextSlots,
-        instanceCount,
-        worldPosition,
-        normal,
-        light,
-        VectorSingle(0.0f)
-    );
+    const VectorHalf transmittance = NwbSwShadowLightVisible<s_ShaderSwShadowOccluderTransparent, false>(materialContextSlots, instanceCount, worldPosition, normal, light, VectorSingle(0.0f));
 
     NwbSwShadowStoreCombinedVisibility(visibilityStorage, pixel, slot, transmittance);
 }
@@ -60,15 +53,7 @@ class SwShadowTransparentIndirectPipeline{
     ){
         const u32x3u groupID = GpuGroupId3();
         const u32 groupIndex = GpuGroupIndex();
-        NwbSwShadowIndirectTrace(
-            instanceCount,
-            deferredResources,
-            materialContextSlots,
-            edgeCounter,
-            edgeList,
-            groupID.x * traceGroupSize + groupIndex,
-            visibilityStorage
-        );
+        NwbSwShadowIndirectTrace(instanceCount, deferredResources, materialContextSlots, edgeCounter, edgeList, groupID.x * traceGroupSize + groupIndex, visibilityStorage);
     }
 }
 

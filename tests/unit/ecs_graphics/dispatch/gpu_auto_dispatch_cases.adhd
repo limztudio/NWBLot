@@ -65,8 +65,7 @@ class AutoDispatchRunner{
     public b8 addDirectSubspan(mut GpuKernelCommandContext cmd, mut Vector<u32> values){
         mut Span<u32> whole(values.data(), values.size());
         mut Span<u32> tail = whole.subspan(4u, 4u);
-        return GpuDispatch(cmd, AutoDispatchAddKernel, 8u, values, 10u)
-            && GpuDispatchAuto(cmd, AutoDispatchAddKernel, 4u, tail, 2u);
+        return GpuDispatch(cmd, AutoDispatchAddKernel, 8u, values, 10u) && GpuDispatchAuto(cmd, AutoDispatchAddKernel, 4u, tail, 2u);
     }
 
     public void runResidentWriteBackThreshold(mut GpuGraphComputeScope scope, mut Vector<u32> wbVec){
@@ -133,9 +132,7 @@ void VerifyRunCpuBindlessAndDispatchAutoRuntime(){
             mut GpuOwnedDualBuffer<u32> dualB = dualBRes.value();
 
             CommandListParameters cmdParams;
-            cmdParams.setQueueType(CommandQueue::Graphics)
-                .setPhysicalQueue(device.getPrimaryPhysicalQueue(CommandQueue::Graphics))
-            ;
+            cmdParams.setQueueType(CommandQueue::Graphics).setPhysicalQueue(device.getPrimaryPhysicalQueue(CommandQueue::Graphics));
             const Expected<CommandListHandle> cmdRes = device.createCommandList(cmdParams);
             ASSERT_TRUE(cmdRes.has_value() && cmdRes.value().valid());
             mut CommandList cmd = cmdRes.value().deref();
@@ -185,11 +182,7 @@ void VerifyRunCpuBindlessAndDispatchAutoRuntime(){
             cmd.close();
             ASSERT_FALSE(cmd.commandRecordingFailed());
             QueueSubmissionDesc submitDesc;
-            const Expected<QueueSubmissionReceipt> receipt = device.executeCommandLists(
-                cmd,
-                device.getPrimaryPhysicalQueue(CommandQueue::Graphics),
-                submitDesc
-            );
+            const Expected<QueueSubmissionReceipt> receipt = device.executeCommandLists(cmd, device.getPrimaryPhysicalQueue(CommandQueue::Graphics), submitDesc);
             ASSERT_TRUE(receipt.has_value() && receipt.value().token.valid());
             kernelCache.recordSpillSubmission(receipt.value().token);
             EXPECT_TRUE(device.waitForIdle());
@@ -329,9 +322,7 @@ void VerifyRunCpuBindlessAndDispatchAutoRuntime(){
                 const WaveLaneCountRange lanes = device.getWaveLaneCounts();
                 const auto selected = GpuDispatchAuto(scope, AutoDispatchWaveWidthKernel, 64u, automatic);
                 ASSERT_TRUE(selected.has_value());
-                const b8 fixedWidth = lanes.minWaveLaneCount == lanes.maxWaveLaneCount
-                    && (lanes.minWaveLaneCount == 4u || lanes.minWaveLaneCount == 8u || lanes.minWaveLaneCount == 16u
-                        || lanes.minWaveLaneCount == 32u || lanes.minWaveLaneCount == 64u);
+                const b8 fixedWidth = lanes.minWaveLaneCount == lanes.maxWaveLaneCount && (lanes.minWaveLaneCount == 4u || lanes.minWaveLaneCount == 8u || lanes.minWaveLaneCount == 16u || lanes.minWaveLaneCount == 32u || lanes.minWaveLaneCount == 64u);
                 if(fixedWidth)
                     EXPECT_EQ(scope.writeBackBatch().pendingCount(), 0u);
                 else

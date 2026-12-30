@@ -52,12 +52,7 @@ b8 NwbCsgExactBoxWithinTolerance(const VectorSingle q, const f32 maxQ, const f32
     return Dot(clamped.xyz, clamped.xyz) <= tolerance * tolerance;
 }
 
-b8 NwbCsgReceiverPixelInQuadWorkRect(
-    const u32 csgContextHeapSlot,
-    const u32 receiverIndex,
-    const VectorSingle rasterPosition,
-    out NwbCsgReceiverRange outReceiverRange
-){
+b8 NwbCsgReceiverPixelInQuadWorkRect(const u32 csgContextHeapSlot, const u32 receiverIndex, const VectorSingle rasterPosition, out NwbCsgReceiverRange outReceiverRange){
     outReceiverRange = NwbCsgReceiverRanges(csgContextHeapSlot).loadUniform(receiverIndex);
     if(outReceiverRange.screenWorkRect.x >= outReceiverRange.screenWorkRect.z || outReceiverRange.screenWorkRect.y >= outReceiverRange.screenWorkRect.w)
         return false;
@@ -71,14 +66,7 @@ b8 NwbCsgReceiverPixelInQuadWorkRect(
     return px >= 0 && py >= 0 && cast<u32>(px) >= minX && cast<u32>(py) >= minY && cast<u32>(px) < maxX && cast<u32>(py) < maxY;
 }
 
-u32 NwbCsgReceiverPixelClipStateFromRange(
-    const u32 csgContextHeapSlot,
-    const NwbCsgReceiverRange receiverRange,
-    const VectorSingle rasterPosition,
-    const VectorSingle worldPosition,
-    const f32 worldDistanceTolerance,
-    const f32 intervalDistanceTolerance
-){
+u32 NwbCsgReceiverPixelClipStateFromRange(const u32 csgContextHeapSlot, const NwbCsgReceiverRange receiverRange, const VectorSingle rasterPosition, const VectorSingle worldPosition, const f32 worldDistanceTolerance, const f32 intervalDistanceTolerance){
     if(receiverRange.screenWorkRect.x >= receiverRange.screenWorkRect.z || receiverRange.screenWorkRect.y >= receiverRange.screenWorkRect.w)
         return 0u;
     const u32 pad = 2u;

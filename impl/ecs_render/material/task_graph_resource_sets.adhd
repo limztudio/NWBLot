@@ -55,24 +55,14 @@ class MaterialGeometryBufferKey{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<usize> AccumulateMaterialGeometrySourceDrawCount(
-    const usize currentCount,
-    const usize meshDrawCount,
-    const usize computeDrawCount,
-    const usize maxDrawItemCount
-){
+Expected<usize> AccumulateMaterialGeometrySourceDrawCount(const usize currentCount, const usize meshDrawCount, const usize computeDrawCount, const usize maxDrawItemCount){
     Expected<usize> afterMesh = TryAccumulateMaterialDrawCount(currentCount, meshDrawCount, maxDrawItemCount);
     if(!afterMesh.has_value())
         return MakeUnexpected(Failure());
     return TryAccumulateMaterialDrawCount(afterMesh.value(), computeDrawCount, maxDrawItemCount);
 }
 
-b8 AppendMaterialGeometrySources(
-    const Span<MaterialPassDrawItem> items,
-    const b8 deduplicate,
-    mut HashSet<MaterialGeometrySourceKey> seen,
-    mut Vector<MaterialGeometrySourceKey> sources
-){
+b8 AppendMaterialGeometrySources(const Span<MaterialPassDrawItem> items, const b8 deduplicate, mut HashSet<MaterialGeometrySourceKey> seen, mut Vector<MaterialGeometrySourceKey> sources){
     for(const MaterialPassDrawItem item : items){
         if(!item.mesh().valid())
             return false;
@@ -103,8 +93,7 @@ Expected<Vector<GpuTaskResourceUse>> GatherPreparedMaterialGeometryUses(const Sp
         if(drawCount > 1u)
             seen.reserve(drawCount);
         for(const MaterialPassDrawItemsView draws : drawItemSets){
-            if(!AppendMaterialGeometrySources(draws.meshDrawItems, drawCount > 1u, seen, sources)
-                || !AppendMaterialGeometrySources(draws.computeDrawItems, drawCount > 1u, seen, sources))
+            if(!AppendMaterialGeometrySources(draws.meshDrawItems, drawCount > 1u, seen, sources) || !AppendMaterialGeometrySources(draws.computeDrawItems, drawCount > 1u, seen, sources))
                 return MakeUnexpected(Failure());
         }
     }
@@ -151,12 +140,7 @@ Expected<Vector<GpuTaskResourceUse>> GatherPreparedMaterialGeometryUses(const Sp
     return uses;
 }
 
-Expected<GpuGraphResourceSetId> GatherPreparedMaterialGeometryResourceSet(
-    const Span<MaterialPassDrawItemsView> drawItemSets,
-    const Name identity,
-    const StringView label,
-    mut GpuTaskGraph graph
-){
+Expected<GpuGraphResourceSetId> GatherPreparedMaterialGeometryResourceSet(const Span<MaterialPassDrawItemsView> drawItemSets, const Name identity, const StringView label, mut GpuTaskGraph graph){
     const Expected<Vector<GpuTaskResourceUse>> uses = GatherPreparedMaterialGeometryUses(drawItemSets, graph);
     if(!uses.has_value())
         return MakeUnexpected(Failure());
@@ -175,11 +159,7 @@ Expected<GpuGraphResourceId> GatherRegularSharedComputeEmulationResource(mut Gpu
     return FindOrImportBuffer(graph, plan.outputBuffer, label);
 }
 
-Expected<Vector<GpuGraphResourceId>, SampledTextureImportFailure> ImportMaterialSampledTextureResources(
-    const Span<TextureHandle> textures,
-    const StringView markerLabel,
-    mut GpuTaskGraph graph
-){
+Expected<Vector<GpuGraphResourceId>, SampledTextureImportFailure> ImportMaterialSampledTextureResources(const Span<TextureHandle> textures, const StringView markerLabel, mut GpuTaskGraph graph){
     Vector<GpuGraphResourceId> resources;
     if(textures.empty())
         return resources;
@@ -208,16 +188,8 @@ Expected<Vector<GpuGraphResourceId>, SampledTextureImportFailure> ImportMaterial
     return resources;
 }
 
-Expected<GpuGraphResourceSetId> GatherPreparedMaterialSampledTextureResourceSet(
-    const RendererMaterialSystem materialSystem,
-    const Span<MaterialPassDrawItemsView> drawItemSets,
-    const Name identity,
-    const StringView label,
-    mut GpuTaskGraph graph
-){
-    const Expected<Vector<TextureHandle>> textures = GatherPreparedMaterialPassSampledTextures(
-        materialSystem.materialState().m_surfaceInfos, materialSystem.materialState().m_resourceState, drawItemSets
-    );
+Expected<GpuGraphResourceSetId> GatherPreparedMaterialSampledTextureResourceSet(const RendererMaterialSystem materialSystem, const Span<MaterialPassDrawItemsView> drawItemSets, const Name identity, const StringView label, mut GpuTaskGraph graph){
+    const Expected<Vector<TextureHandle>> textures = GatherPreparedMaterialPassSampledTextures(materialSystem.materialState().m_surfaceInfos, materialSystem.materialState().m_resourceState, drawItemSets);
     if(!textures.has_value())
         return MakeUnexpected(Failure());
     const auto members = ImportMaterialSampledTextureResources(textures.value(), s_PreparedMaterialSampledTextureLabel, graph);

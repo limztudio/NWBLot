@@ -67,13 +67,7 @@ Sweep3D MakeBodySweep3D(const BodySim sim, const b8 allowMotion){
     return sweep;
 }
 
-void ForEachDirtyAwakeBroadphaseShape<Fn>(
-    const Vector<AwakeBroadphaseShapeEntry> entries,
-    const Aabb3D queryBox,
-    const u64 queryMask,
-    const u32 queryLayerMask,
-    const Fn visitor
-){
+void ForEachDirtyAwakeBroadphaseShape<Fn>(const Vector<AwakeBroadphaseShapeEntry> entries, const Aabb3D queryBox, const u64 queryMask, const u32 queryLayerMask, const Fn visitor){
     if(queryMask == 0u || queryLayerMask == 0u)
         return;
     const VectorSingle qMin(queryBox.lowerBound);
@@ -350,7 +344,29 @@ void EvalBulletInfinitePlaneSweep(
             NwbPhysicsEvalSweepPose(VectorSingle(sweepB.c0), VectorSingle(sweepB.c1), VectorSingle(sweepB.q0), VectorSingle(sweepB.q1), VectorSingle(sweepB.localCenter), infFrac, hitPosB, hitRotB);
             Manifold infM;
             FixedVector<Manifold, s_MaxExtraManifoldsPerContact> infExtras;
-            CollideShapePairMulti(sA, hitPosA, hitRotA, sB, hitPosB, hitRotB, s_SpeculativeDistance, worldAlias.m_hullShapes, worldAlias.m_meshShapes, worldAlias.m_heightfieldShapes, worldAlias.m_compoundShapes, worldAlias.m_scaledShapes, worldAlias.m_chainShapes, worldAlias.m_sdfShapes, shapeIdA, shapeIdB, worldAlias.m_triangleFilterCallback, worldAlias.m_subShapeFilterCallback, worldAlias.m_def.broadPhaseLayerMasks, infM, infExtras);
+            CollideShapePairMulti(
+                sA,
+                hitPosA,
+                hitRotA,
+                sB,
+                hitPosB,
+                hitRotB,
+                s_SpeculativeDistance,
+                worldAlias.m_hullShapes,
+                worldAlias.m_meshShapes,
+                worldAlias.m_heightfieldShapes,
+                worldAlias.m_compoundShapes,
+                worldAlias.m_scaledShapes,
+                worldAlias.m_chainShapes,
+                worldAlias.m_sdfShapes,
+                shapeIdA,
+                shapeIdB,
+                worldAlias.m_triangleFilterCallback,
+                worldAlias.m_subShapeFilterCallback,
+                worldAlias.m_def.broadPhaseLayerMasks,
+                infM,
+                infExtras
+            );
             candidateHit = true;
             candidateFrac = infFrac;
             if(infM.pointCount() > 0u){
@@ -392,12 +408,7 @@ b8 EvalBulletContinuousCandidateShapeB(
     const BodySim simB = worldAlias.m_solverSets[bB.setIndex].sims[bB.localIndex];
     const Sweep3D sweepB = MakeBodySweep3D(simB, bB.type != BodyType::Static && bB.setIndex == s_AwakeSetIndex && (bB.flags & cast<u32>(BodyFlags::HadTimeOfImpact)) == 0u);
 
-    const b8 sweepBNonRotating =
-        sweepB.q0.x == sweepB.q1.x
-        && sweepB.q0.y == sweepB.q1.y
-        && sweepB.q0.z == sweepB.q1.z
-        && sweepB.q0.w == sweepB.q1.w
-    ;
+    const b8 sweepBNonRotating = sweepB.q0.x == sweepB.q1.x && sweepB.q0.y == sweepB.q1.y && sweepB.q0.z == sweepB.q1.z && sweepB.q0.w == sweepB.q1.w;
 
     const b8 aNonDyn = (bodyInit.type != BodyType::Dynamic);
     u32 shapeIdxA = bodyInit.headShapeId;
@@ -410,7 +421,16 @@ b8 EvalBulletContinuousCandidateShapeB(
             aIsScaledInfPlane = (scA.childType == ShapeType::Plane && !(scA.geom1.x > 0.0f && scA.geom1.z > 0.0f));
         }
         const b8 aIsInfPlane = (sA.type == ShapeType::Plane && !sA.planeShape().isFiniteExtent()) || aIsScaledInfPlane;
-        const b8 aTypeAllowed = aConvex || sA.type == ShapeType::Mesh || sA.type == ShapeType::Compound || sA.type == ShapeType::Chain || sA.type == ShapeType::Sdf || (sA.type == ShapeType::Scaled && !aIsScaledInfPlane) || (sA.type == ShapeType::Plane && !aIsInfPlane) || (aNonDyn && !aIsInfPlane);
+        const b8 aTypeAllowed =
+            aConvex
+            || sA.type == ShapeType::Mesh
+            || sA.type == ShapeType::Compound
+            || sA.type == ShapeType::Chain
+            || sA.type == ShapeType::Sdf
+            || (sA.type == ShapeType::Scaled && !aIsScaledInfPlane)
+            || (sA.type == ShapeType::Plane && !aIsInfPlane)
+            || (aNonDyn && !aIsInfPlane)
+        ;
         if(sA.alive() && !sA.isSensor() && aTypeAllowed && worldAlias.shouldCollideShapePair(sA, sB)){
             b8 customAllow = true;
             if(worldAlias.m_customFilterCallback.has_value()){
@@ -696,9 +716,59 @@ b8 EvalBulletContinuousCandidateShapeB(
                                         f32 hitFrac = 1.0f;
                                         b8 hitMesh = false;
                                         if(meshA.triangles.size() <= meshB.triangles.size())
-                                            hitMesh = SweepMeshVsMeshDirected(sA, meshA, posStartA, rotStartA, dA, sweepARef, meshB, sB, posStartB, rotStartB, dB, sweepB, worldAlias.m_hullShapes, worldAlias.m_meshShapes, worldAlias.m_heightfieldShapes, worldAlias.m_compoundShapes, worldAlias.m_scaledShapes, worldAlias.m_chainShapes, worldAlias.m_sdfShapes, shapeIdA, shapeIdB, leafTriFilter, false, hitFrac);
+                                            hitMesh = SweepMeshVsMeshDirected(
+                                                sA,
+                                                meshA,
+                                                posStartA,
+                                                rotStartA,
+                                                dA,
+                                                sweepARef,
+                                                meshB,
+                                                sB,
+                                                posStartB,
+                                                rotStartB,
+                                                dB,
+                                                sweepB,
+                                                worldAlias.m_hullShapes,
+                                                worldAlias.m_meshShapes,
+                                                worldAlias.m_heightfieldShapes,
+                                                worldAlias.m_compoundShapes,
+                                                worldAlias.m_scaledShapes,
+                                                worldAlias.m_chainShapes,
+                                                worldAlias.m_sdfShapes,
+                                                shapeIdA,
+                                                shapeIdB,
+                                                leafTriFilter,
+                                                false,
+                                                hitFrac
+                                            );
                                         else
-                                            hitMesh = SweepMeshVsMeshDirected(sB, meshB, posStartB, rotStartB, dB, sweepB, meshA, sA, posStartA, rotStartA, dA, sweepARef, worldAlias.m_hullShapes, worldAlias.m_meshShapes, worldAlias.m_heightfieldShapes, worldAlias.m_compoundShapes, worldAlias.m_scaledShapes, worldAlias.m_chainShapes, worldAlias.m_sdfShapes, shapeIdB, shapeIdA, leafTriFilter, false, hitFrac);
+                                            hitMesh = SweepMeshVsMeshDirected(
+                                                sB,
+                                                meshB,
+                                                posStartB,
+                                                rotStartB,
+                                                dB,
+                                                sweepB,
+                                                meshA,
+                                                sA,
+                                                posStartA,
+                                                rotStartA,
+                                                dA,
+                                                sweepARef,
+                                                worldAlias.m_hullShapes,
+                                                worldAlias.m_meshShapes,
+                                                worldAlias.m_heightfieldShapes,
+                                                worldAlias.m_compoundShapes,
+                                                worldAlias.m_scaledShapes,
+                                                worldAlias.m_chainShapes,
+                                                worldAlias.m_sdfShapes,
+                                                shapeIdB,
+                                                shapeIdA,
+                                                leafTriFilter,
+                                                false,
+                                                hitFrac
+                                            );
                                         if(hitMesh && hitFrac > 1.0e-5f && hitFrac < outRes.bestT){
                                             candidateHit = true;
                                             candidateFrac = hitFrac;
@@ -968,12 +1038,7 @@ void QueryBulletContinuousCandidate(const PhysicsWorld worldRef, const usize idx
         }
     }
 
-    const b8 sweepANonRotating =
-        sweepARef.q0.x == sweepARef.q1.x
-        && sweepARef.q0.y == sweepARef.q1.y
-        && sweepARef.q0.z == sweepARef.q1.z
-        && sweepARef.q0.w == sweepARef.q1.w
-    ;
+    const b8 sweepANonRotating = sweepARef.q0.x == sweepARef.q1.x && sweepARef.q0.y == sweepARef.q1.y && sweepARef.q0.z == sweepARef.q1.z && sweepARef.q0.w == sweepARef.q1.w;
 
     for(usize t = 0u; t < s_TreeCount; ++t){
         if(worldRef.m_broadPhase.trees[t].root() == s_NullIndex)
@@ -990,17 +1055,7 @@ void QueryBulletContinuousCandidate(const PhysicsWorld worldRef, const usize idx
                     if(worldAlias.m_bodies[worldAlias.m_shapes[shapeIdxB].bodyId].setIndex == s_AwakeSetIndex)
                         return true;
                 }
-                return EvalBulletContinuousCandidateShapeB(
-                    worldAlias,
-                    bodyIdA,
-                    bodyInit,
-                    sweepARef,
-                    sweepANonRotating,
-                    singleShapeIdxA,
-                    singleProxyA,
-                    shapeIdxB,
-                    outRes
-                );
+                return EvalBulletContinuousCandidateShapeB(worldAlias, bodyIdA, bodyInit, sweepARef, sweepANonRotating, singleShapeIdxA, singleProxyA, shapeIdxB, outRes);
             },
             queryStack
         );
@@ -1012,17 +1067,7 @@ void QueryBulletContinuousCandidate(const PhysicsWorld worldRef, const usize idx
             bodyQueryMask,
             bodyQueryLayerMask,
             lambda[const worldAlias, const bodyIdA, const bodyInit, const sweepARef, const sweepANonRotating, const singleShapeIdxA, const singleProxyA, mut outRes](const u32 shapeIdxB) -> b8{
-                return EvalBulletContinuousCandidateShapeB(
-                    worldAlias,
-                    bodyIdA,
-                    bodyInit,
-                    sweepARef,
-                    sweepANonRotating,
-                    singleShapeIdxA,
-                    singleProxyA,
-                    shapeIdxB,
-                    outRes
-                );
+                return EvalBulletContinuousCandidateShapeB(worldAlias, bodyIdA, bodyInit, sweepARef, sweepANonRotating, singleShapeIdxA, singleProxyA, shapeIdxB, outRes);
             });
     }
 

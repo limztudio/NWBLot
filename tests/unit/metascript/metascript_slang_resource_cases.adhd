@@ -73,11 +73,7 @@ void VerifyAdhdCompiler_BindlessStructsAndDeclarationOrder(){
     EXPECT_NE(slang.find(".__make("), usize.max);
     EXPECT_NE(slang.find("[[vk::binding(3, 0)]] RWByteAddressBuffer __adhd_gpu_rw_buffers[];"), usize.max);
 
-    ExpectCompilationFails(
-        arena.arena,
-        "class HostCfg{ public u32 x = 1u; }\r\nHostCfg BadLoad(const GpuConstant<HostCfg> ubo){ Vector<u32> hostOnly; return ubo.loadUniform(); }\r\n",
-        "impl/cpu/bad_load_uniform.adhd"
-    );
+    ExpectCompilationFails(arena.arena, "class HostCfg{ public u32 x = 1u; }\r\nHostCfg BadLoad(const GpuConstant<HostCfg> ubo){ Vector<u32> hostOnly; return ubo.loadUniform(); }\r\n", "impl/cpu/bad_load_uniform.adhd");
 
     CompilerOptions pipeLoaderOpts;
     pipeLoaderOpts.source = "#include \"impl/p1/loader.adhd\"\r\nclass P1LoaderPipeline{\r\n    [numthreads(8, 1, 1)]\r\n    public void compute(const u32 tableSlot){\r\n        const u32x3u tid = GpuIndex3();\r\n        if(tid.x == 0u)\r\n            WriteP1(tableSlot, 7u);\r\n    }\r\n}\r\n";
@@ -163,7 +159,10 @@ void VerifyAdhdCompiler_BindlessStructsAndDeclarationOrder(){
     EXPECT_NE(diagSlang.find("[GPU ASSERT] impl/p1/gpu_diag_test.adhd:5: idx=%u val=%% {ok}\\n\", idx"), usize.max);
     EXPECT_NE(diagSlang.find("const float3 __adhd_dbg_arg_0 = pos;"), usize.max);
     EXPECT_NE(diagSlang.find("const float4 __adhd_dbg_arg_1 = tint;"), usize.max);
-    EXPECT_NE(diagSlang.find("[GPU INFO] impl/p1/gpu_diag_test.adhd:6: pos=(%f, %f, %f) tint=(%f, %f, %f, %f)\\n\", __adhd_dbg_arg_0.x, __adhd_dbg_arg_0.y, __adhd_dbg_arg_0.z, __adhd_dbg_arg_1.x, __adhd_dbg_arg_1.y, __adhd_dbg_arg_1.z, __adhd_dbg_arg_1.w"), usize.max);
+    EXPECT_NE(
+        diagSlang.find("[GPU INFO] impl/p1/gpu_diag_test.adhd:6: pos=(%f, %f, %f) tint=(%f, %f, %f, %f)\\n\", __adhd_dbg_arg_0.x, __adhd_dbg_arg_0.y, __adhd_dbg_arg_0.z, __adhd_dbg_arg_1.x, __adhd_dbg_arg_1.y, __adhd_dbg_arg_1.z, __adhd_dbg_arg_1.w"),
+        usize.max
+    );
     EXPECT_NE(diagSlang.find("[GPU WARNING] impl/p1/gpu_diag_test.adhd:7: tint.x=%f\\n\""), usize.max);
     EXPECT_NE(diagSlang.find("[GPU ERROR] impl/p1/gpu_diag_test.adhd:8: bad idx=%u flag=%u\\n\", idx, uint((idx == 0u))"), usize.max);
 
@@ -181,26 +180,10 @@ void VerifyAdhdCompiler_BindlessStructsAndDeclarationOrder(){
     EXPECT_NE(diagHdr.find(".byteOffset), "), usize.max);
     EXPECT_NE(diagHdr.find(".byteSize() }"), usize.max);
 
-    ExpectCompilationFails(
-        arena.arena,
-        "[gpu_kernel] void BadStr(){ const StringView s = \"hi\"; }\r\n",
-        "impl/p1/bad_gpu_str.adhd"
-    );
-    ExpectCompilationFails(
-        arena.arena,
-        "class Pair{ public u32 a = 0u; }\r\n[gpu_kernel] void BadDiagStruct(const Pair p){ info(\"p={}\", p); }\r\n",
-        "impl/p1/bad_gpu_diag_struct.adhd"
-    );
-    ExpectCompilationFails(
-        arena.arena,
-        "[gpu_kernel] void BadDiagBuf(const GpuBuffer<u32> b){ info(\"b={}\", b); }\r\n",
-        "impl/p1/bad_gpu_diag_buf.adhd"
-    );
-    ExpectCompilationFails(
-        arena.arena,
-        "[gpu_kernel] void BadDiagCount(const u32 x){ info(\"a={} b={}\", x); }\r\n",
-        "impl/p1/bad_gpu_diag_count.adhd"
-    );
+    ExpectCompilationFails(arena.arena, "[gpu_kernel] void BadStr(){ const StringView s = \"hi\"; }\r\n", "impl/p1/bad_gpu_str.adhd");
+    ExpectCompilationFails(arena.arena, "class Pair{ public u32 a = 0u; }\r\n[gpu_kernel] void BadDiagStruct(const Pair p){ info(\"p={}\", p); }\r\n", "impl/p1/bad_gpu_diag_struct.adhd");
+    ExpectCompilationFails(arena.arena, "[gpu_kernel] void BadDiagBuf(const GpuBuffer<u32> b){ info(\"b={}\", b); }\r\n", "impl/p1/bad_gpu_diag_buf.adhd");
+    ExpectCompilationFails(arena.arena, "[gpu_kernel] void BadDiagCount(const u32 x){ info(\"a={} b={}\", x); }\r\n", "impl/p1/bad_gpu_diag_count.adhd");
 }
 
 void VerifyAdhdCompiler_WaveAPlatformCore(){
@@ -245,46 +228,14 @@ void VerifyAdhdCompiler_WaveAPlatformCore(){
         EXPECT_NE(src.find("WaveAComputePipe::GraphDispatchGroups(__adhd_cmd, WaveAComputePipe::Mode::Fast,"), usize.max);
     }
 
-    ExpectCompilationFails(
-        arena.arena,
-        "[vk_constant_id(3)] const u32 kA = 1u;\r\n",
-        "impl/wave_a/bad_retired_spec_id.adhd"
-    );
-    ExpectCompilationFails(
-        arena.arena,
-        "[spec_const(3)] const u32 kA = 1u;\r\n",
-        "impl/wave_a/bad_spec_arg.adhd"
-    );
-    ExpectCompilationFails(
-        arena.arena,
-        "[spec_const] const auto kBad = 1u;\r\n",
-        "impl/wave_a/bad_spec_type.adhd"
-    );
-    ExpectCompilationFails(
-        arena.arena,
-        "const u32 kBase = 1u;\r\n[spec_const] const u32 kBad = kBase + 1u;\r\n",
-        "impl/wave_a/bad_spec_init.adhd"
-    );
-    ExpectCompilationFails(
-        arena.arena,
-        "[vk_binding(0, 0)] RWTexture2D<f32x4> g_Retired;\r\n",
-        "impl/wave_a/bad_retired_binding.adhd"
-    );
-    ExpectCompilationFails(
-        arena.arena,
-        "[globallycoherent] RWTexture2D<f32x4> g_NoBind;\r\n",
-        "impl/wave_a/bad_coherent_nobind.adhd"
-    );
-    ExpectCompilationFails(
-        arena.arena,
-        "class BadCoherentParam{ [numthreads(1)] public void compute([globallycoherent] const GpuTexture2D<f32> t){} }\r\n",
-        "impl/wave_a/bad_coherent_param.adhd"
-    );
-    ExpectCompilationFails(
-        arena.arena,
-        "[spec_const] const u32 kGpuOnlySpec = 1u;\r\nu32 BadCpuRef(){ Vector<u32> hostOnly; return kGpuOnlySpec; }\r\n",
-        "impl/wave_a/bad_spec_cpu_ref.adhd"
-    );
+    ExpectCompilationFails(arena.arena, "[vk_constant_id(3)] const u32 kA = 1u;\r\n", "impl/wave_a/bad_retired_spec_id.adhd");
+    ExpectCompilationFails(arena.arena, "[spec_const(3)] const u32 kA = 1u;\r\n", "impl/wave_a/bad_spec_arg.adhd");
+    ExpectCompilationFails(arena.arena, "[spec_const] const auto kBad = 1u;\r\n", "impl/wave_a/bad_spec_type.adhd");
+    ExpectCompilationFails(arena.arena, "const u32 kBase = 1u;\r\n[spec_const] const u32 kBad = kBase + 1u;\r\n", "impl/wave_a/bad_spec_init.adhd");
+    ExpectCompilationFails(arena.arena, "[vk_binding(0, 0)] RWTexture2D<f32x4> g_Retired;\r\n", "impl/wave_a/bad_retired_binding.adhd");
+    ExpectCompilationFails(arena.arena, "[globallycoherent] RWTexture2D<f32x4> g_NoBind;\r\n", "impl/wave_a/bad_coherent_nobind.adhd");
+    ExpectCompilationFails(arena.arena, "class BadCoherentParam{ [numthreads(1)] public void compute([globallycoherent] const GpuTexture2D<f32> t){} }\r\n", "impl/wave_a/bad_coherent_param.adhd");
+    ExpectCompilationFails(arena.arena, "[spec_const] const u32 kGpuOnlySpec = 1u;\r\nu32 BadCpuRef(){ Vector<u32> hostOnly; return kGpuOnlySpec; }\r\n", "impl/wave_a/bad_spec_cpu_ref.adhd");
     {
         CompilerOptions runCpuSpecOpts;
         runCpuSpecOpts.virtualFilePath = "impl/wave_a/good_spec_runcpu.adhd";
@@ -313,7 +264,10 @@ void VerifyAdhdCompiler_MaterialStructsAndGpuLoadMaterial(){
         EXPECT_EQ(metaRes.interfaceCount, 1u);
         const StringView summary(metaRes.summary);
         EXPECT_NE(summary.find("PbrSurfaceMaterial|c=36|m=4|mut=1|"), usize.max);
-        EXPECT_NE(summary.find("constant:PbrSurfaceConst:C@0+36[twoSided:1@0+1=(1,0,0,0),biasPair:6@1+2=(1534,0,0,0),flags:17@4+2=(4660,0,0,0),uvScale:30@6+4=(1073757184,0,0,0),baseColor:36@12+16=(1065353216,1056964608,0,1065353216),albedoTex:37@28+4=(0,0,0,0),albedoSampler:38@32+4=(0,0,0,0)]"), usize.max);
+        EXPECT_NE(
+            summary.find("constant:PbrSurfaceConst:C@0+36[twoSided:1@0+1=(1,0,0,0),biasPair:6@1+2=(1534,0,0,0),flags:17@4+2=(4660,0,0,0),uvScale:30@6+4=(1073757184,0,0,0),baseColor:36@12+16=(1065353216,1056964608,0,1065353216),albedoTex:37@28+4=(0,0,0,0),albedoSampler:38@32+4=(0,0,0,0)]"),
+            usize.max
+        );
         EXPECT_NE(summary.find("dynamic:PbrSurfaceMutable:M@0+4[roughness:33@0+4=(1048576000,0,0,0)]"), usize.max);
     }
 
@@ -381,11 +335,7 @@ void VerifyAdhdCompiler_MaterialStructsAndGpuLoadMaterial(){
         EXPECT_NE(customSlang.find("LoadCustomInst(material)"), usize.max);
     }
 
-    ExpectCompilationFails(
-        arena.arena,
-        "[material_mutable] class BadMutRes{ public GpuTexture2D<f32x4> albedo; }\r\n",
-        "project/materials/bad_mut_res.adhd"
-    );
+    ExpectCompilationFails(arena.arena, "[material_mutable] class BadMutRes{ public GpuTexture2D<f32x4> albedo; }\r\n", "project/materials/bad_mut_res.adhd");
     ExpectCompileFailsWithMessage(
         arena,
         "[material_context] class BadContext{ public u32 offset = 0u; }\r\nclass BadIfaceField{ public f32 gain = 0.0f; }\r\nBadIfaceField Read(const BadContext ctx){ return GpuLoadMaterial<BadIfaceField>(ctx); }\r\n",
@@ -398,27 +348,14 @@ void VerifyAdhdCompiler_MaterialStructsAndGpuLoadMaterial(){
         "project/materials/retired_material_interface.adhd",
         "'[material_interface]' is retired; material interfaces are inferred from public material block fields"
     );
-    ExpectCompilationFails(
-        arena.arena,
-        "[material_constant, material_mutable] class BadCombo{ public f32 x = 0.0f; }\r\n",
-        "project/materials/bad_combo.adhd"
-    );
-    ExpectCompilationFails(
-        arena.arena,
-        "[material_constant, serialize] class BadSerializeCombo{ public f32 x = 0.0f; }\r\n",
-        "project/materials/bad_serialize_combo.adhd"
-    );
+    ExpectCompilationFails(arena.arena, "[material_constant, material_mutable] class BadCombo{ public f32 x = 0.0f; }\r\n", "project/materials/bad_combo.adhd");
+    ExpectCompilationFails(arena.arena, "[material_constant, serialize] class BadSerializeCombo{ public f32 x = 0.0f; }\r\n", "project/materials/bad_serialize_combo.adhd");
     ExpectCompilationFails(
         arena.arena,
         "[material_context]\r\nclass NwbMeshMaterialContext{ public u32 materialConstantByteOffset = 0u; }\r\n[material_instance]\r\nclass NwbMeshInstanceData{ public u32 materialMutableByteOffset = 0u; }\r\nf32 NwbMaterialLoadConstantFloat(const NwbMeshMaterialContext m, const u32 o){ return 0.0f; }\r\n[material_constant] class ConstOnlyBlk{ public f32 x = 1.0f; }\r\nclass ConstOnlyIface{ public ConstOnlyBlk b; }\r\n[gpu_kernel(1, 1, 1)]\r\nvoid BadTwoArgCs(){\r\n    NwbMeshMaterialContext ctx;\r\n    NwbMeshInstanceData inst;\r\n    const ConstOnlyIface m = GpuLoadMaterial<ConstOnlyIface>(ctx, inst);\r\n}\r\n",
         "project/shaders/bad_two_arg.adhd"
     );
-    ExpectCompileFailsWithMessage(
-        arena,
-        "[material_loader] f32 ReadField(const u32 offset){ return 1.0f; }\r\n",
-        "project/shaders/retired_material_loader.adhd",
-        "'[material_loader]' is retired; material loaders are inferred from their function signatures"
-    );
+    ExpectCompileFailsWithMessage(arena, "[material_loader] f32 ReadField(const u32 offset){ return 1.0f; }\r\n", "project/shaders/retired_material_loader.adhd", "'[material_loader]' is retired; material loaders are inferred from their function signatures");
     {
         CompilerOptions hostMatOpts;
         hostMatOpts.virtualFilePath = "project/shaders/host_mat_call.adhd";
@@ -442,11 +379,7 @@ void VerifyAdhdCompiler_MaterialStructsAndGpuLoadMaterial(){
         "[groupshared] Array<f32, 4> g_GpuMatFloats;\r\n[material_context]\r\nclass NwbMeshMaterialContext{ public u32 materialConstantByteOffset = 0u; }\r\nf32 NwbMaterialLoadConstantFloat(const NwbMeshMaterialContext m, const u32 o){ return g_GpuMatFloats[o]; }\r\n[material_constant] class HostBlk{ public f32 x = 1.0f; }\r\nclass HostIface{ public HostBlk b; }\r\nf32 BadHostCall(){\r\n    Vector<u32> hostOnly;\r\n    NwbMeshMaterialContext ctx;\r\n    const HostIface m = GpuLoadMaterial<HostIface>(ctx);\r\n    return m.b.x;\r\n}\r\n",
         "project/shaders/bad_host_call.adhd"
     );
-    ExpectCompilationFails(
-        arena.arena,
-        "[material_constant] class NotPatchBlk{ public f32 x = 1.0f; }\r\nu64 BadLayoutQuery(){ return MaterialLayoutHash<NotPatchBlk>(); }\r\n",
-        "project/shaders/bad_layout_query.adhd"
-    );
+    ExpectCompilationFails(arena.arena, "[material_constant] class NotPatchBlk{ public f32 x = 1.0f; }\r\nu64 BadLayoutQuery(){ return MaterialLayoutHash<NotPatchBlk>(); }\r\n", "project/shaders/bad_layout_query.adhd");
     ExpectCompilationFails(
         arena.arena,
         "[material_constant] class GpuQueryBlk{ public f32 x = 1.0f; }\r\nclass GpuQueryIface{ public GpuQueryBlk c; }\r\n[gpu_kernel(1, 1, 1)]\r\nvoid BadGpuQuery(){\r\n    const u64 h = MaterialLayoutHash<GpuQueryIface>();\r\n}\r\n",
@@ -526,14 +459,7 @@ void VerifyAdhdCompiler_AbiSerializationReflectionAndOperators(){
         EXPECT_LT(valPos, tagPos);
     }
 
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "class Pair<A, B>{ public A first; public B second; }\r\n[gpu_kernel] void K(const GpuBuffer<Pair<f32x4, u32>> buf){}\r\n",
-        "impl/w1a/tmpl_bad.adhd",
-        emptyDirs,
-        emptyDirs,
-        "GPU ABI"
-    );
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "class Pair<A, B>{ public A first; public B second; }\r\n[gpu_kernel] void K(const GpuBuffer<Pair<f32x4, u32>> buf){}\r\n", "impl/w1a/tmpl_bad.adhd", emptyDirs, emptyDirs, "GPU ABI");
 
     ExpectSlangDirCompileFailsWithMessage(
         arena.arena,
@@ -671,14 +597,7 @@ void VerifyAdhdCompiler_ReadOnlyFieldAttribute(){
         EXPECT_NE(tmplSlang.find("const __AdhdGpuBufferRO<uint> localRo = iter.ro;"), usize.max);
     }
 
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "class S{ [readonly] public GpuBuffer<u32> ro; }\r\n",
-        "impl/w4c3/prohibited_readonly_attr.adhd",
-        emptyDirs,
-        emptyDirs,
-        "'[readonly]' attribute is prohibited in adhd"
-    );
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "class S{ [readonly] public GpuBuffer<u32> ro; }\r\n", "impl/w4c3/prohibited_readonly_attr.adhd", emptyDirs, emptyDirs, "'[readonly]' attribute is prohibited in adhd");
     ExpectSlangDirCompileFailsWithMessage(
         arena.arena,
         "class S{ const public GpuBuffer<u32> bad; }\r\n",
@@ -687,68 +606,16 @@ void VerifyAdhdCompiler_ReadOnlyFieldAttribute(){
         emptyDirs,
         "put the access specifier ('public', 'private', 'protected') before 'const' on class members"
     );
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "class S{ public const u32 bad = 0u; }\r\n",
-        "impl/w4c3/ro_scalar.adhd",
-        emptyDirs,
-        emptyDirs,
-        "cannot bind 'const' reference member default initializer to a literal or rvalue temporary"
-    );
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "class S{ public in GpuBuffer<u32> bad; }\r\n",
-        "impl/w4c3/retired_in_field.adhd",
-        emptyDirs,
-        emptyDirs,
-        "'in' is retired in adhd; use 'const' instead"
-    );
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "class S{ public in GpuBuffer<u32> badFn(); }\r\n",
-        "impl/w4c3/retired_in_method_ret.adhd",
-        emptyDirs,
-        emptyDirs,
-        "'in' is retired in adhd; use 'const' instead"
-    );
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "[reflect] class R{ public const GpuBuffer<u32> ro; }\r\n",
-        "impl/w4c3/ro_reflect_conflict.adhd",
-        emptyDirs,
-        emptyDirs,
-        "'const' GPU handle fields cannot be combined with '[reflect]' or '[transient]'"
-    );
-    ExpectCompilationFails(
-        arena.arena,
-        "class S{ public const GpuBuffer<u32> ro; }\r\n[gpu_kernel] void K(mut S s){ s.ro[0u] = 1u; }\r\n",
-        "impl/w4c3/ro_write.adhd"
-    );
-    ExpectCompilationFails(
-        arena.arena,
-        "class S{ public const GpuBuffer<u32> ro; }\r\n[gpu_kernel] void K(mut S s){ s.ro.atomicAdd(0u, 1u); }\r\n",
-        "impl/w4c3/ro_atomic.adhd"
-    );
-    ExpectCompilationFails(
-        arena.arena,
-        "class S{ public const GpuBuffer<u32> ro; }\r\nvoid MutateBuf(mut GpuBuffer<u32> b){ b[0u] = 1u; }\r\n[gpu_kernel] void K(mut S s){ MutateBuf(s.ro); }\r\n",
-        "impl/w4c3/ro_mut_param.adhd"
-    );
-    ExpectCompilationFails(
-        arena.arena,
-        "class S{ public const GpuBuffer<u32> ro; }\r\n[gpu_kernel] void K(const S s){ GpuBuffer<u32> rwLocal = s.ro; }\r\n",
-        "impl/w4c3/ro_mut_local.adhd"
-    );
-    ExpectCompilationFails(
-        arena.arena,
-        "class S{ public const GpuBuffer<u32> ro; }\r\nclass W{ public GpuBuffer<u32> rw; }\r\n[gpu_kernel] void K(mut S s, mut W w){ w.rw = s.ro; }\r\n",
-        "impl/w4c3/ro_mut_field.adhd"
-    );
-    ExpectCompilationFails(
-        arena.arena,
-        "class S{ [globallycoherent] public const GpuBuffer<u32> bad; }\r\n",
-        "impl/w4c3/ro_coherent.adhd"
-    );
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "class S{ public const u32 bad = 0u; }\r\n", "impl/w4c3/ro_scalar.adhd", emptyDirs, emptyDirs, "cannot bind 'const' reference member default initializer to a literal or rvalue temporary");
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "class S{ public in GpuBuffer<u32> bad; }\r\n", "impl/w4c3/retired_in_field.adhd", emptyDirs, emptyDirs, "'in' is retired in adhd; use 'const' instead");
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "class S{ public in GpuBuffer<u32> badFn(); }\r\n", "impl/w4c3/retired_in_method_ret.adhd", emptyDirs, emptyDirs, "'in' is retired in adhd; use 'const' instead");
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "[reflect] class R{ public const GpuBuffer<u32> ro; }\r\n", "impl/w4c3/ro_reflect_conflict.adhd", emptyDirs, emptyDirs, "'const' GPU handle fields cannot be combined with '[reflect]' or '[transient]'");
+    ExpectCompilationFails(arena.arena, "class S{ public const GpuBuffer<u32> ro; }\r\n[gpu_kernel] void K(mut S s){ s.ro[0u] = 1u; }\r\n", "impl/w4c3/ro_write.adhd");
+    ExpectCompilationFails(arena.arena, "class S{ public const GpuBuffer<u32> ro; }\r\n[gpu_kernel] void K(mut S s){ s.ro.atomicAdd(0u, 1u); }\r\n", "impl/w4c3/ro_atomic.adhd");
+    ExpectCompilationFails(arena.arena, "class S{ public const GpuBuffer<u32> ro; }\r\nvoid MutateBuf(mut GpuBuffer<u32> b){ b[0u] = 1u; }\r\n[gpu_kernel] void K(mut S s){ MutateBuf(s.ro); }\r\n", "impl/w4c3/ro_mut_param.adhd");
+    ExpectCompilationFails(arena.arena, "class S{ public const GpuBuffer<u32> ro; }\r\n[gpu_kernel] void K(const S s){ GpuBuffer<u32> rwLocal = s.ro; }\r\n", "impl/w4c3/ro_mut_local.adhd");
+    ExpectCompilationFails(arena.arena, "class S{ public const GpuBuffer<u32> ro; }\r\nclass W{ public GpuBuffer<u32> rw; }\r\n[gpu_kernel] void K(mut S s, mut W w){ w.rw = s.ro; }\r\n", "impl/w4c3/ro_mut_field.adhd");
+    ExpectCompilationFails(arena.arena, "class S{ [globallycoherent] public const GpuBuffer<u32> bad; }\r\n", "impl/w4c3/ro_coherent.adhd");
 }
 
 class GpuDepPruneResolver : MetascriptIIncludeResolver{

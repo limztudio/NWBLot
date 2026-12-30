@@ -128,21 +128,13 @@ class CsgVisibleSubsystem : ISubsystem, ISmokeCapturePredicate{
             u32 animatedVal = 0u;
             if(this.m_temporalAnimated)
                 animatedVal = 1u;
-            [essential] info(
-                "CsgVisibleSmokeProject: temporal scene animated={} view={} minimum_frame=360 warmup_seconds=30 interval={} samples=32"
-                , animatedVal
-                , view
-                , this.m_temporalFrameInterval
-            );
+            [essential] info("CsgVisibleSmokeProject: temporal scene animated={} view={} minimum_frame=360 warmup_seconds=30 interval={} samples=32", animatedVal, view, this.m_temporalFrameInterval);
             if(this.m_temporalAnimated)
                 [essential] info("CsgVisibleSmokeProject: front-facing triangle pose from graphics frame");
         }
 
         const EntityID cameraEntity = CreateSmokeCameraAt(VectorSingle(0.0f, s_CsgVisibleCameraTargetY, -s_CameraStartDepth, 0.0f), world);
-        const EntityID directionalLight = CreateSmokeDirectionalLight(
-            s_DefaultDirectionalLightPitch, s_DefaultDirectionalLightYaw, 0.0f,
-            VectorSingle(1.0f, 0.96f, 0.88f, 0.0f), s_DefaultDirectionalLightIntensity, world
-        );
+        const EntityID directionalLight = CreateSmokeDirectionalLight(s_DefaultDirectionalLightPitch, s_DefaultDirectionalLightYaw, 0.0f, VectorSingle(1.0f, 0.96f, 0.88f, 0.0f), s_DefaultDirectionalLightIntensity, world);
         this.m_scene.create(material, overlapping, cameraEntity, directionalLight, world);
         [essential] info("CsgVisibleSmokeProject: visible CSG interval receiver scene created");
         return true;

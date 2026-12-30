@@ -93,14 +93,7 @@ f32 EffectiveCausticIntensity(const f32 decay){
     return s_CausticIntensity;
 }
 
-NwbCausticResolveParams ResolveCausticResolveParams(
-    const u32 width,
-    const u32 height,
-    const f32 causticIntensity,
-    const u32 stepWidth,
-    const CausticResolveStage stage,
-    const u32 activityFlags
-){
+NwbCausticResolveParams ResolveCausticResolveParams(const u32 width, const u32 height, const f32 causticIntensity, const u32 stepWidth, const CausticResolveStage stage, const u32 activityFlags){
     NwbCausticResolveParams resolveParams;
     resolveParams.width = width;
     resolveParams.height = height;
@@ -113,14 +106,7 @@ NwbCausticResolveParams ResolveCausticResolveParams(
     return resolveParams;
 }
 
-CausticResolveActivitySlots ResolveCausticActivitySlots(
-    const CausticResolveStage stage,
-    const u32 waveletPassIndex,
-    const u32 resolvePassCount,
-    const b8 usesActivity,
-    const GpuBuffer<u32> descriptor0,
-    const GpuBuffer<u32> descriptor1
-){
+CausticResolveActivitySlots ResolveCausticActivitySlots(const CausticResolveStage stage, const u32 waveletPassIndex, const u32 resolvePassCount, const b8 usesActivity, const GpuBuffer<u32> descriptor0, const GpuBuffer<u32> descriptor1){
     CausticResolveActivitySlots slots;
     if(!usesActivity)
         return slots;
@@ -146,14 +132,7 @@ CausticResolveActivitySlots ResolveCausticActivitySlots(
     return slots;
 }
 
-void LogCausticProducerDispatchIfNeeded(
-    const StringView routeLabel,
-    const CausticPhotonBudget photonBudget,
-    const u32 temporalPhaseCount,
-    const u32 causticLightCount,
-    const u32 causticRefractiveInstanceCount,
-    mut b8 inOutDispatchLogged
-){
+void LogCausticProducerDispatchIfNeeded(const StringView routeLabel, const CausticPhotonBudget photonBudget, const u32 temporalPhaseCount, const u32 causticLightCount, const u32 causticRefractiveInstanceCount, mut b8 inOutDispatchLogged){
     if(inOutDispatchLogged)
         return;
     inOutDispatchLogged = true;

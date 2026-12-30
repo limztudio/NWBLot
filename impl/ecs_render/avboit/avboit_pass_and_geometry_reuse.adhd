@@ -54,7 +54,8 @@ class AvboitReuseDrawScalarComparisonPolicy{
         const b8 leftIndexedOutput,
         const b8 rightIndexedOutput
     )const{
-        return leftMeshKey == rightMeshKey
+        return
+            leftMeshKey == rightMeshKey
             && leftInstanceIndex == rightInstanceIndex
             && leftMaterial == rightMaterial
             && leftTwoSided == rightTwoSided
@@ -67,7 +68,8 @@ class AvboitReuseDrawScalarComparisonPolicy{
             && leftDynamicBoundsFresh == rightDynamicBoundsFresh
             && leftDynamicConesFresh == rightDynamicConesFresh
             && leftEmulationIndexByteOffset == rightEmulationIndexByteOffset
-            && leftIndexedOutput == rightIndexedOutput;
+            && leftIndexedOutput == rightIndexedOutput
+        ;
     }
 }
 
@@ -89,13 +91,7 @@ b8 IsEligibleAvboitReuseGroupHeader(
     const usize instanceBufferCapacity,
     const usize instanceCount
 ){
-    return passUsesAvboit
-        && !regularComputeDrawsEmpty
-        && regularMeshDrawsEmpty
-        && csgDrawsEmpty
-        && csgReceiverSurfaceEmpty
-        && frameBindingsValid
-        && instanceBufferCapacity >= instanceCount;
+    return passUsesAvboit && !regularComputeDrawsEmpty && regularMeshDrawsEmpty && csgDrawsEmpty && csgReceiverSurfaceEmpty && frameBindingsValid && instanceBufferCapacity >= instanceCount;
 }
 
 b8 CanMatchAvboitReusableGeometry(const b8 captured, const b8 producerValid, const b8 eligibleGroup, const usize cachedDrawCount, const usize currentDrawCount){
@@ -135,13 +131,7 @@ void RendererAvboitSystem::renderAvboitTransparentCsgIntervals(
     mut DeferredFrameTargets targets,
     mut Optional<GpuTimingMeasure> intervalTiming
 ){
-    if(!CanRenderAvboitTransparentCsgIntervals(
-        targets.depthReadOnlyFramebuffer.valid(),
-        receiverSurfaceDrawItems.empty(),
-        csgFrameData.hasWork(),
-        csgResources.frameReady(csgFrameData),
-        frameBindings.bindingValid()
-    ))
+    if(!CanRenderAvboitTransparentCsgIntervals(targets.depthReadOnlyFramebuffer.valid(), receiverSurfaceDrawItems.empty(), csgFrameData.hasWork(), csgResources.frameReady(csgFrameData), frameBindings.bindingValid()))
         return;
 
     if(intervalTiming.has_value()){
@@ -171,13 +161,7 @@ void RendererAvboitSystem::renderAvboitTransparentCsgIntervals(
     ViewportState viewportState;
     viewportState.addViewport(targets.depthReadOnlyFramebuffer.deref().getFramebufferInfo().getViewport()).addScissorRect(workRect);
 
-    MaterialPassDrawContext csgReceiverSurfaceDrawContext(
-        commandList,
-        viewportState,
-        frameBindings,
-        MaterialPipelinePass::CsgReceiverSurface,
-        false
-    );
+    MaterialPassDrawContext csgReceiverSurfaceDrawContext(commandList, viewportState, frameBindings, MaterialPipelinePass::CsgReceiverSurface, false);
     csgReceiverSurfaceDrawContext.setFramebuffer(targets.depthReadOnlyFramebuffer).setCsgResources(csgResources);
     this.m_materialSystem.drawRecorder().renderMaterialPassDrawItems(csgReceiverSurfaceDrawContext, receiverSurfaceDrawItems);
     commandList.endRenderPass();
@@ -309,9 +293,13 @@ b8 DrawInputsMatch(const MaterialPassDrawItem left, const MaterialPassDrawItem r
 
 b8 FrameBindingsMatch(const MeshFrameBindingSnapshot left, const MeshFrameBindingSnapshot right){
     return
-        left.instanceBuffer == right.instanceBuffer && left.materialTypedBuffer == right.materialTypedBuffer
-        && left.meshView.buffer == right.meshView.buffer && left.meshView.heapHandle.descriptor == right.meshView.heapHandle.descriptor
-        && left.instanceHeapHandle == right.instanceHeapHandle && left.instanceUavHeapHandle == right.instanceUavHeapHandle && left.materialTypedHeapHandle == right.materialTypedHeapHandle
+        left.instanceBuffer == right.instanceBuffer
+        && left.materialTypedBuffer == right.materialTypedBuffer
+        && left.meshView.buffer == right.meshView.buffer
+        && left.meshView.heapHandle.descriptor == right.meshView.heapHandle.descriptor
+        && left.instanceHeapHandle == right.instanceHeapHandle
+        && left.instanceUavHeapHandle == right.instanceUavHeapHandle
+        && left.materialTypedHeapHandle == right.materialTypedHeapHandle
         && left.instanceBufferCapacity == right.instanceBufferCapacity
         && left.materialTypedBufferCapacity == right.materialTypedBufferCapacity
     ;
@@ -322,18 +310,33 @@ b8 FrameBindingsMatch(const MeshFrameBindingSnapshot left, const MeshFrameBindin
 
 
 b8 EligibleAvboitReuseGroup(const MaterialPassDrawItemPartitionsView draws, const Span<NwbMeshInstanceData> instances, const MeshFrameBindingSnapshot bindings, const MaterialPipelinePass pass){
-    if(!IsEligibleAvboitReuseGroupHeader(MaterialPipelinePassUsesRendererAvboit(pass), draws.regular.computeDrawItems.empty(),
-        draws.regular.meshDrawItems.empty(), draws.csg.empty(), draws.csgReceiverSurface.empty(), bindings.bindingValid(), bindings.instanceBufferCapacity, instances.size()))
+    if(!IsEligibleAvboitReuseGroupHeader(
+        MaterialPipelinePassUsesRendererAvboit(pass),
+        draws.regular.computeDrawItems.empty(),
+        draws.regular.meshDrawItems.empty(),
+        draws.csg.empty(),
+        draws.csgReceiverSurface.empty(),
+        bindings.bindingValid(),
+        bindings.instanceBufferCapacity,
+        instances.size()
+    ))
         return false;
     MaterialPassEmulationOutputIndex<MaterialEmulationBufferIdentity> outputs;
     MaterialPassEmulationOutputIndex<u32> slots;
     for(const MaterialPassDrawItem draw : draws.regular.computeDrawItems){
         const MaterialPassMeshResourceSnapshot mesh = draw.mesh();
-        if(draw.pipelineKey.pass != pass || draw.pipelineKey.csgMode != MaterialPipelineCsgMode::None
-            || !draw.pipeline().sharedGeometryComputeProgram || draw.instanceIndex >= instances.size()
-            || !mesh.valid() || !mesh.emulationVertexBuffer.valid() || !mesh.emulationVertexHeapHandle.valid()
+        if(
+            draw.pipelineKey.pass != pass
+            || draw.pipelineKey.csgMode != MaterialPipelineCsgMode::None
+            || !draw.pipeline().sharedGeometryComputeProgram
+            || draw.instanceIndex >= instances.size()
+            || !mesh.valid()
+            || !mesh.emulationVertexBuffer.valid()
+            || !mesh.emulationVertexHeapHandle.valid()
             || mesh.emulationVertexHeapHandle.descriptorClass() != GpuDescriptorClass::StorageBuffer
-            || !outputs.insert(MaterialEmulationBufferIdentity(mesh.emulationVertexBuffer)) || !slots.insert(mesh.emulationVertexHeapHandle.slot()))
+            || !outputs.insert(MaterialEmulationBufferIdentity(mesh.emulationVertexBuffer))
+            || !slots.insert(mesh.emulationVertexHeapHandle.slot())
+        )
             return false;
     }
     return true;
@@ -367,15 +370,17 @@ b8 AvboitGeneratedGeometryReuse::capture(const MaterialPassDrawItemPartitionsVie
 b8 AvboitGeneratedGeometryReuse::matches(const MaterialPassDrawItemPartitionsView draws, const Span<NwbMeshInstanceData> instances, const MeshFrameBindingSnapshot frameBindings, const NwbMeshViewBuffer view, const MaterialPipelinePass pass){
     const MeshViewStatePolicy viewPolicy = MeshViewStatePolicy();
     const b8 eligible = this.m_captured && this.m_producer.valid() && EligibleAvboitReuseGroup(draws, instances, frameBindings, pass);
-    if(!CanMatchAvboitReusableGeometry(this.m_captured, this.m_producer.valid(), eligible, this.m_draws.size(), draws.regular.computeDrawItems.size())
-        || !FrameBindingsMatch(this.m_frameBindings, frameBindings) || !viewPolicy.equalViewStateBits(this.m_view, view)){
+    if(
+        !CanMatchAvboitReusableGeometry(this.m_captured, this.m_producer.valid(), eligible, this.m_draws.size(), draws.regular.computeDrawItems.size())
+        || !FrameBindingsMatch(this.m_frameBindings, frameBindings)
+        || !viewPolicy.equalViewStateBits(this.m_view, view)
+    ){
         this.reset();
         return false;
     }
     for(usize index = 0u; index < this.m_draws.size(); ++index){
         const MaterialPassDrawItem current = draws.regular.computeDrawItems[index];
-        if(!DrawInputsMatch(this.m_draws[index], current)
-            || !viewPolicy.equalInstanceDataBits(this.m_instances[index], instances[current.instanceIndex])){
+        if(!DrawInputsMatch(this.m_draws[index], current) || !viewPolicy.equalInstanceDataBits(this.m_instances[index], instances[current.instanceIndex])){
             this.reset();
             return false;
         }

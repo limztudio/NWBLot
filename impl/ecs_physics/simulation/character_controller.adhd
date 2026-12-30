@@ -109,10 +109,7 @@ class CharacterControllerDef{
 }
 
 VectorSingle ComputeValidCharacterScale(const VectorSingle rawScale){
-    const VectorSingle isBad = VectorOrInt(
-        VectorOrInt(VectorIsNaN(rawScale), VectorIsInfinite(rawScale)),
-        VectorLessOrEqual(Abs(rawScale), VectorSingle(1.0e-4f))
-    );
+    const VectorSingle isBad = VectorOrInt(VectorOrInt(VectorIsNaN(rawScale), VectorIsInfinite(rawScale)), VectorLessOrEqual(Abs(rawScale), VectorSingle(1.0e-4f)));
     return VectorSingle(VectorSelect(rawScale, VectorSingle(1.0f), isBad), 0.0f);
 }
 
@@ -549,14 +546,7 @@ class CharacterController{
         return this.makePrimitiveProxyViewForDef(this.def, extra, outInlinePts);
     }
 
-    private b8 resolveOwnShapeLeaves(
-        const PhysicsWorld world,
-        const f32 extraRadius,
-        mut Array<f32x3u, 8u> outInlinePts,
-        mut ShapeProxyView outSingleView,
-        mut Vector<ShapeProxy> outMultiProxies,
-        mut Vector<Transform3D> outMultiTransforms
-    ){
+    private b8 resolveOwnShapeLeaves(const PhysicsWorld world, const f32 extraRadius, mut Array<f32x3u, 8u> outInlinePts, mut ShapeProxyView outSingleView, mut Vector<ShapeProxy> outMultiProxies, mut Vector<Transform3D> outMultiTransforms){
         const f32 extra = Max(0.0f, extraRadius);
         if(this.def.shapeType == CharacterShapeType::ConvexHull && world.isHullGeometryValid(this.def.customHullGeometryId)){
             outMultiProxies.clear();
@@ -586,22 +576,8 @@ class CharacterController{
 
     private void ensureCustomLocalBounds(const PhysicsWorld world);
     private VectorSingle computeLocalHalfExtent(const b8 useMulti, const ShapeProxyView skinView, const Span<ShapeProxy> leafSkins, const Span<Transform3D> leafXfs, const VectorSingle effRot)const;
-    private b8 validateContactHit(
-        const PhysicsWorld world,
-        const ShapeId shapeId,
-        const u32 triIdx,
-        const VectorSingle point,
-        const VectorSingle outNormal,
-        const f32 penDepth
-    )const;
-    private void ensureCandidateCacheForAabb(
-        const PhysicsWorld world,
-        const VectorSingle qMin,
-        const VectorSingle qMax,
-        mut b8 ioCacheValid,
-        mut VectorSingle ioCandMin,
-        mut VectorSingle ioCandMax
-    );
+    private b8 validateContactHit(const PhysicsWorld world, const ShapeId shapeId, const u32 triIdx, const VectorSingle point, const VectorSingle outNormal, const f32 penDepth)const;
+    private void ensureCandidateCacheForAabb(const PhysicsWorld world, const VectorSingle qMin, const VectorSingle qMax, mut b8 ioCacheValid, mut VectorSingle ioCandMin, mut VectorSingle ioCandMax);
     private void gatherOverlapsWithCache(
         const PhysicsWorld world,
         const b8 useMulti,
@@ -615,12 +591,7 @@ class CharacterController{
         mut VectorSingle ioCandMin,
         mut VectorSingle ioCandMax
     );
-    private f32 computeRotationalQueryBound(
-        const b8 useMulti,
-        const ShapeProxyView baseView,
-        const Span<ShapeProxy> leafBases,
-        const Span<Transform3D> leafXfs
-    )const;
+    private f32 computeRotationalQueryBound(const b8 useMulti, const ShapeProxyView baseView, const Span<ShapeProxy> leafBases, const Span<Transform3D> leafXfs)const;
     private ShapeCastHit castWithCache(
         const PhysicsWorld world,
         const b8 useMulti,
@@ -655,16 +626,7 @@ class CharacterController{
         mut VectorSingle ioCandMax
     );
 
-    private void recordContactTo(
-        const PhysicsWorld world,
-        const ShapeId shapeId,
-        const u32 triIdx,
-        const VectorSingle point,
-        const VectorSingle outNormal,
-        const f32 depth,
-        const b8 fireAddedCallback,
-        mut Vector<CharacterContactInfo> dstContacts
-    )const{
+    private void recordContactTo(const PhysicsWorld world, const ShapeId shapeId, const u32 triIdx, const VectorSingle point, const VectorSingle outNormal, const f32 depth, const b8 fireAddedCallback, mut Vector<CharacterContactInfo> dstContacts)const{
         for(usize i = 0u; i < dstContacts.size(); ++i){
             if(dstContacts[i].shapeId == shapeId && dstContacts[i].triangleIndex == triIdx){
                 dstContacts[i].point = f32x4(point, 0.0f);
@@ -868,21 +830,10 @@ class CharacterController{
         mut VectorSingle outSteppedPos
     );
     private VectorSingle computeEffectiveProxyRotationFor(const VectorSingle rawRot)const;
-    private void computeCombinedGroundFriction(
-        const VectorSingle surfNormal,
-        const VectorSingle moveDir,
-        mut f32 outMuKinetic,
-        mut f32 outMuStatic
-    )const;
+    private void computeCombinedGroundFriction(const VectorSingle surfNormal, const VectorSingle moveDir, mut f32 outMuKinetic, mut f32 outMuStatic)const;
     private void updateGroundMaterialAndConveyor(const PhysicsWorld world, const ShapeId shapeId, const u32 triIdx, const u32 subShapeIdx, mut VectorSingle inoutGroundVel);
     private VectorSingle computeGroundPointVelocity(const PhysicsWorld world, const BodyId bodyId, const VectorSingle bodyPos, const VectorSingle worldPt)const;
-    private void applySupportedGroundHit(
-        const PhysicsWorld world,
-        const ShapeId hitShapeId,
-        const u32 hitTriIdx,
-        const u32 hitSubIdx,
-        const VectorSingle hitPoint
-    );
+    private void applySupportedGroundHit(const PhysicsWorld world, const ShapeId hitShapeId, const u32 hitTriIdx, const u32 hitSubIdx, const VectorSingle hitPoint);
     private void updateGroundState(
         const PhysicsWorld world,
         const b8 useMulti,
@@ -901,16 +852,7 @@ class CharacterController{
         mut VectorSingle ioCandMax
     );
     public void update(mut PhysicsWorld world, const f32 dt);
-    private b8 detectLedgeInternal(
-        const PhysicsWorld world,
-        const VectorSingle moveDir,
-        const f32 forwardOffset,
-        const f32 dropThreshold,
-        const b8 useCandCache,
-        const VectorSingle candMin,
-        const VectorSingle candMax,
-        mut f32 outDropDistance
-    )const;
+    private b8 detectLedgeInternal(const PhysicsWorld world, const VectorSingle moveDir, const f32 forwardOffset, const f32 dropThreshold, const b8 useCandCache, const VectorSingle candMin, const VectorSingle candMax, mut f32 outDropDistance)const;
 
     public b8 detectLedge(const PhysicsWorld world, const VectorSingle moveDir, const f32 forwardOffset, const f32 dropThreshold, mut f32 outDropDistance)const{
         const VectorSingle zeroVec(0.0f);
@@ -951,29 +893,9 @@ class CharacterController{
     public b8 trySetCustomShapeScale(mut PhysicsWorld world, const VectorSingle newScale);
     public b8 trySetShapeDimensions(mut PhysicsWorld world, const f32 newRadius, const f32 newHalfHeight);
     public b8 trySetBoxHalfExtents(mut PhysicsWorld world, const VectorSingle newHalfExtents);
-    private b8 validateCharacterVsCharacterContact(
-        const PhysicsWorld world,
-        const ShapeId shapeId,
-        const BodyId fallbackBodyId,
-        const VectorSingle point,
-        const VectorSingle outNormal,
-        const f32 depth
-    )const;
-    private void recordCharacterVsCharacterContact(
-        const ShapeId shapeId,
-        const BodyId fallbackBodyId,
-        const VectorSingle point,
-        const VectorSingle outNormal,
-        const f32 depth
-    );
-    private VectorSingle clampCharacterPushAgainstWorld(
-        const PhysicsWorld world,
-        const ShapeId otherIgnoreShape,
-        const BodyId otherIgnoreBody,
-        const VectorSingle wantDelta,
-        mut b8 outBlocked,
-        mut VectorSingle outBlockNormal
-    );
+    private b8 validateCharacterVsCharacterContact(const PhysicsWorld world, const ShapeId shapeId, const BodyId fallbackBodyId, const VectorSingle point, const VectorSingle outNormal, const f32 depth)const;
+    private void recordCharacterVsCharacterContact(const ShapeId shapeId, const BodyId fallbackBodyId, const VectorSingle point, const VectorSingle outNormal, const f32 depth);
+    private VectorSingle clampCharacterPushAgainstWorld(const PhysicsWorld world, const ShapeId otherIgnoreShape, const BodyId otherIgnoreBody, const VectorSingle wantDelta, mut b8 outBlocked, mut VectorSingle outBlockNormal);
     public Aabb3D computeWorldAabb(mut PhysicsWorld world);
     public b8 resolveAgainstOtherCharacter(mut PhysicsWorld world, mut CharacterController other);
     private void computeCharacterFluidSubmersion(

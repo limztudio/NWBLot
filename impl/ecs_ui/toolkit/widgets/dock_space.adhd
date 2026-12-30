@@ -631,7 +631,8 @@ b8 IsValidDockSpaceOptions(const DockSpaceOptions options){
 }
 
 b8 IsValidDockSpaceStyle(const DockSpaceStyle style){
-    return IsValidPaintColor(style.backgroundColor)
+    return
+        IsValidPaintColor(style.backgroundColor)
         && IsValidPaintColor(style.tabBarBgColor)
         && IsValidPaintColor(style.activeTabColor)
         && IsValidPaintColor(style.inactiveTabColor)
@@ -650,7 +651,9 @@ b8 IsValidDockSpaceStyle(const DockSpaceStyle style){
         && style.tabCloseSize > 0.0f
         && style.splitterThickness > 0.0f
         && style.minPaneExtent > 0.0f
-        && style.dropZoneEdgeFraction > 0.0f && style.dropZoneEdgeFraction < 0.5f;
+        && style.dropZoneEdgeFraction > 0.0f
+        && style.dropZoneEdgeFraction < 0.5f
+    ;
 }
 
 void ApplySkinPaletteToDockSpaceStyle(const UiSkinPalette palette, mut DockSpaceStyle style){

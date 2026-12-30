@@ -199,11 +199,7 @@ Expected<ShaderEntryPointRange> LoadShaderBinaryForStage(const IShader shaderAss
         return MakeUnexpected(Failure());
     }
 
-    const Expected<StringView, SpirvEntryPointLookupResult> lookupResult = ResolveSpirvEntryPointName(
-        payload.value().bytecode,
-        payload.value().entryPoint,
-        ShaderType::ToMask(shaderType)
-    );
+    const Expected<StringView, SpirvEntryPointLookupResult> lookupResult = ResolveSpirvEntryPointName(payload.value().bytecode, payload.value().entryPoint, ShaderType::ToMask(shaderType));
     if(!lookupResult.has_value()){
         error("IShader::loadBinaryForStage failed: entry point '{}' does not match asset type '{}' or SPIR-V is malformed", payload.value().entryPoint, shaderAsset.assetType().resolvedText());
         return MakeUnexpected(Failure());

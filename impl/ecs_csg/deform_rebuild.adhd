@@ -30,17 +30,8 @@ class CsgDeformRebuild : NoCopy{
         }
     }
 
-    private Expected<CsgDeformStats, CsgDeformFailure> execute(
-        const Span<CsgDeformVertex> inputVertices,
-        const Span<CsgDeformTriangle> inputTriangles,
-        const Span<CsgDeformCutDesc> cuts,
-        const CsgDeformBuildOptions options
-    ){
-        return ExecuteCsgDeformPreview(
-            inputVertices, inputTriangles, cuts, options,
-            this.m_parameterByteSizes, this.m_callbacks,
-            this.m_vertices, this.m_triangles
-        );
+    private Expected<CsgDeformStats, CsgDeformFailure> execute(const Span<CsgDeformVertex> inputVertices, const Span<CsgDeformTriangle> inputTriangles, const Span<CsgDeformCutDesc> cuts, const CsgDeformBuildOptions options){
+        return ExecuteCsgDeformPreview(inputVertices, inputTriangles, cuts, options, this.m_parameterByteSizes, this.m_callbacks, this.m_vertices, this.m_triangles);
     }
 
     public Expected<CsgDeformStats, CsgDeformFailure> build(
@@ -61,12 +52,7 @@ class CsgDeformRebuild : NoCopy{
         return result.value();
     }
 
-    public CsgDeformViability viability(
-        const Span<CsgDeformVertex> inputVertices,
-        const Span<CsgDeformTriangle> inputTriangles,
-        const Span<CsgDeformCutDesc> cuts,
-        const CsgDeformBuildOptions options
-    ){
+    public CsgDeformViability viability(const Span<CsgDeformVertex> inputVertices, const Span<CsgDeformTriangle> inputTriangles, const Span<CsgDeformCutDesc> cuts, const CsgDeformBuildOptions options){
         const Expected<CsgDeformStats, CsgDeformFailure> result = this.execute(inputVertices, inputTriangles, cuts, options);
         if(!result.has_value())
             return MakeCsgDeformViability(false, result.error().reason);

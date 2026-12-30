@@ -90,11 +90,7 @@ void ForEachDecodedMeshletTriangle<Fn>(const Mesh payload, mut copy Fn onTriangl
     }
 }
 
-u32 CountMeshletTriangleMissingVertices(
-    const MeshletTriangleData triangle,
-    const Span<u32> vertexMeshletStamps,
-    const u32 currentMeshletStamp
-){
+u32 CountMeshletTriangleMissingVertices(const MeshletTriangleData triangle, const Span<u32> vertexMeshletStamps, const u32 currentMeshletStamp){
     const u32 v0 = triangle.vertexRefs[0u];
     const u32 v1 = triangle.vertexRefs[1u];
     const u32 v2 = triangle.vertexRefs[2u];
@@ -241,14 +237,7 @@ b8 BuildIndexedRuntimeMeshlets(
         for(usize fi = 0u; fi < scratch.frontier.size(); ++fi)
             scratch.frontierFlags[cast<usize>(scratch.frontier[fi])] = 0u;
         scratch.frontier.clear();
-        ResetMeshletBuilderState(
-            outPrimitiveIndices.size(),
-            current,
-            scratch.localSourceVertexRefs,
-            scratch.vertexMeshletStamps,
-            currentMeshletStamp,
-            scoreState
-        );
+        ResetMeshletBuilderState(outPrimitiveIndices.size(), current, scratch.localSourceVertexRefs, scratch.vertexMeshletStamps, currentMeshletStamp, scoreState);
 
         u32 activeTri = cast<u32>(seedSearchOffset);
         while(true){
@@ -261,17 +250,7 @@ b8 BuildIndexedRuntimeMeshlets(
             triData.positions[1u] = triData.vertexRefs[1u];
             triData.positions[2u] = triData.vertexRefs[2u];
 
-            if(!AddMeshletTriangleToBuilder(
-                metaKind,
-                contextName,
-                triData,
-                currentMeshletStamp,
-                scratch.localSourceVertexRefs,
-                scratch.vertexMeshletStamps,
-                scratch.vertexLocalIndices,
-                current,
-                outPrimitiveIndices
-            ))
+            if(!AddMeshletTriangleToBuilder(metaKind, contextName, triData, currentMeshletStamp, scratch.localSourceVertexRefs, scratch.vertexMeshletStamps, scratch.vertexLocalIndices, current, outPrimitiveIndices))
                 return false;
             scratch.visitedTriangles[cast<usize>(activeTri)] = 1u;
 
@@ -400,13 +379,7 @@ b8 BuildIndexedRuntimeMeshlets(
 }
 
 
-Expected<Vector<u32>> BuildMeshletTriangleIndices(
-    const Span<MeshletDesc> meshlets,
-    const Span<MeshletLocalVertexRef> localVertexRefs,
-    const Span<u8> positionRefDeltas,
-    const Span<u8> primitiveIndices,
-    const usize positionCount
-){
+Expected<Vector<u32>> BuildMeshletTriangleIndices(const Span<MeshletDesc> meshlets, const Span<MeshletLocalVertexRef> localVertexRefs, const Span<u8> positionRefDeltas, const Span<u8> primitiveIndices, const usize positionCount){
     Vector<u32> outIndices;
     outIndices.resize(primitiveIndices.size());
     if(!DecodeMeshletTriangleIndicesInto(meshlets, localVertexRefs, positionRefDeltas, primitiveIndices, positionCount, outIndices))
@@ -415,13 +388,7 @@ Expected<Vector<u32>> BuildMeshletTriangleIndices(
 }
 
 Expected<Vector<u32>> BuildMeshletTriangleIndices(const Mesh payload){
-    return BuildMeshletTriangleIndices(
-        payload.meshlets(),
-        payload.meshletLocalVertexRefs(),
-        payload.meshletPositionRefDeltas(),
-        payload.meshletPrimitiveIndices(),
-        payload.positionStream().size()
-    );
+    return BuildMeshletTriangleIndices(payload.meshlets(), payload.meshletLocalVertexRefs(), payload.meshletPositionRefDeltas(), payload.meshletPrimitiveIndices(), payload.positionStream().size());
 }
 
 

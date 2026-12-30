@@ -162,24 +162,13 @@ b8 ValidateStressM4QueueTopology(mut RuntimeContext context, const b8 asyncShado
     const StressM4QueueEntry defaultInvalidQueue = StressM4QueueEntry();
     b8 computeQueueValid = false;
     if(computeQueue.valid()){
-        computeQueueValid = computeInfo.present
-            && computeInfo.id.matches(computeQueue)
-            && computeRegistered
-            && computeQueue.deviceGeneration == deviceGeneration;
+        computeQueueValid = computeInfo.present && computeInfo.id.matches(computeQueue) && computeRegistered && computeQueue.deviceGeneration == deviceGeneration;
     }
     else{
         computeQueueValid = computeQueue.matches(defaultInvalidQueue) && !computeInfo.present;
     }
 
-    if(
-        !topologyValid
-        || !graphicsQueue.valid()
-        || graphicsQueue.deviceGeneration != deviceGeneration
-        || !graphicsInfo.present
-        || !graphicsInfo.id.matches(graphicsQueue)
-        || !graphicsRegistered
-        || !computeQueueValid
-    ){
+    if(!topologyValid || !graphicsQueue.valid() || graphicsQueue.deviceGeneration != deviceGeneration || !graphicsInfo.present || !graphicsInfo.id.matches(graphicsQueue) || !graphicsRegistered || !computeQueueValid){
         error("StressTestSmokeProject: M4 selected queue topology is invalid");
         return false;
     }
@@ -187,11 +176,7 @@ b8 ValidateStressM4QueueTopology(mut RuntimeContext context, const b8 asyncShado
     const b8 computeDedicated = computeInfo.present && computeInfo.dedicated;
     const b8 computeSupported = computeInfo.present && computeInfo.computeSupported;
     const b8 computeGraphics = computeInfo.present && computeInfo.graphicsSupported;
-    const b8 asyncEffective = asyncComputeRequested
-        && !computeQueue.matches(graphicsQueue)
-        && computeDedicated
-        && computeSupported
-        && !computeGraphics;
+    const b8 asyncEffective = asyncComputeRequested && !computeQueue.matches(graphicsQueue) && computeDedicated && computeSupported && !computeGraphics;
 
     u32 asyncRequestedFlag = 0u;
     if(asyncComputeRequested)

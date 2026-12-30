@@ -46,7 +46,8 @@ b8 IsValidRadioGroupMetrics(const RadioGroupMetrics metrics){
         || metrics.columnGap < 0.0f
         || metrics.cellWidth < 0.0f
         || !IsValidUiExtent(metrics.contentSize)
-        || metrics.markInset < 0.0f || cast<f64>(metrics.markInset) > s_RadioGroupMaxMarkInsetF64
+        || metrics.markInset < 0.0f
+        || cast<f64>(metrics.markInset) > s_RadioGroupMaxMarkInsetF64
     )
         return false;
     u32 expectedCols = 1u;
@@ -54,7 +55,12 @@ b8 IsValidRadioGroupMetrics(const RadioGroupMetrics metrics){
     ResolveRadioGroupGridCounts(metrics.count, metrics.orientation, metrics.columns, expectedCols, expectedRows);
     if(metrics.columns != expectedCols || metrics.rowCount != expectedRows)
         return false;
-    const VectorDouble paddingSize = VectorDouble(cast<f64>(metrics.padding.left), cast<f64>(metrics.padding.top), cast<f64>(metrics.padding.left), cast<f64>(metrics.padding.top)) + VectorDouble(cast<f64>(metrics.padding.right), cast<f64>(metrics.padding.bottom), cast<f64>(metrics.padding.right), cast<f64>(metrics.padding.bottom));
+    const VectorDouble paddingSize = VectorDouble(cast<f64>(metrics.padding.left), cast<f64>(metrics.padding.top), cast<f64>(metrics.padding.left), cast<f64>(metrics.padding.top)) + VectorDouble(
+        cast<f64>(metrics.padding.right),
+        cast<f64>(metrics.padding.bottom),
+        cast<f64>(metrics.padding.right),
+        cast<f64>(metrics.padding.bottom)
+    );
     u32 rowGapCount = 0u;
     if(expectedRows > 0u)
         rowGapCount = expectedRows - 1u;
@@ -72,10 +78,7 @@ b8 IsValidRadioGroupMetrics(const RadioGroupMetrics metrics){
     const VectorDouble size = paddingSize + VectorDouble(gridMinW, rowsH, gridMinW, rowsH);
     const f64 minimumWidth = size.x;
     const f64 height = size.y;
-    return height <= s_UiMaxFloatF64
-        && cast<f64>(metrics.contentSize.y) == cast<f64>(cast<f32>(height))
-        && minimumWidth <= s_UiMaxFloatF64
-        && cast<f64>(metrics.contentSize.x) >= cast<f64>(cast<f32>(minimumWidth));
+    return height <= s_UiMaxFloatF64 && cast<f64>(metrics.contentSize.y) == cast<f64>(cast<f32>(height)) && minimumWidth <= s_UiMaxFloatF64 && cast<f64>(metrics.contentSize.x) >= cast<f64>(cast<f32>(minimumWidth));
 }
 
 Expected<RadioGroupMetrics> MeasureRadioGroup(const u32 count, const Point maximumLabel, const RadioGroupOptions options, const RadioGroupStyle style){
@@ -91,8 +94,11 @@ Expected<RadioGroupMetrics> MeasureRadioGroup(const u32 count, const Point maxim
         || style.gap < 0.0f
         || style.rowGap < 0.0f
         || style.columnGap < 0.0f
-        || style.markInset < 0.0f || style.markInset > s_RadioGroupMaxMarkInset
-        || !IsValidUiColor(style.hoverTint) || !IsValidUiColor(style.pressedTint) || !IsValidUiColor(style.disabledTint)
+        || style.markInset < 0.0f
+        || style.markInset > s_RadioGroupMaxMarkInset
+        || !IsValidUiColor(style.hoverTint)
+        || !IsValidUiColor(style.pressedTint)
+        || !IsValidUiColor(style.disabledTint)
     )
         return MakeUnexpected(Failure());
     u32 cols = 1u;
@@ -110,7 +116,12 @@ Expected<RadioGroupMetrics> MeasureRadioGroup(const u32 count, const Point maxim
     candidate.count = count;
     candidate.columns = cols;
     candidate.rowCount = rows;
-    const VectorDouble paddingSize = VectorDouble(cast<f64>(style.padding.left), cast<f64>(style.padding.top), cast<f64>(style.padding.left), cast<f64>(style.padding.top)) + VectorDouble(cast<f64>(style.padding.right), cast<f64>(style.padding.bottom), cast<f64>(style.padding.right), cast<f64>(style.padding.bottom));
+    const VectorDouble paddingSize = VectorDouble(cast<f64>(style.padding.left), cast<f64>(style.padding.top), cast<f64>(style.padding.left), cast<f64>(style.padding.top)) + VectorDouble(
+        cast<f64>(style.padding.right),
+        cast<f64>(style.padding.bottom),
+        cast<f64>(style.padding.right),
+        cast<f64>(style.padding.bottom)
+    );
     u32 rowGapCount = 0u;
     if(rows > 0u)
         rowGapCount = rows - 1u;

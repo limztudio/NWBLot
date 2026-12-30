@@ -78,7 +78,10 @@ VectorHalf NwbTestbedLambertShadeResolvedLight(
     const f16 bitangentLobe = NwbTestbedLambertPow18(cast<f16>(Abs(Dot(bitangentVector.xyz, halfVector.xyz))));
     const f16 backLight = cast<f16>(Max(Dot((-normalVector).xyz, lightVector.xyz), 0.0f));
 
-    const VectorHalf specularTint = VectorHalf(Lerp(VectorHalf(s_TestbedLambertSpecularTintNeutral, s_TestbedLambertSpecularTintNeutral, s_TestbedLambertSpecularTintNeutral, 0.0h), VectorHalf(s_TestbedLambertSpecularTintWarm), s_TestbedLambertSpecularTintWarmMix).xyz, 0.0h);
+    const VectorHalf specularTint = VectorHalf(
+        Lerp(VectorHalf(s_TestbedLambertSpecularTintNeutral, s_TestbedLambertSpecularTintNeutral, s_TestbedLambertSpecularTintNeutral, 0.0h), VectorHalf(s_TestbedLambertSpecularTintWarm), s_TestbedLambertSpecularTintWarmMix).xyz,
+        0.0h
+    );
     const VectorHalf diffuse = VectorHalf((baseColor * lightRadiance * (s_TestbedLambertDiffuseFloor + s_TestbedLambertDiffuseKeyWeight * keyDiffuse)).xyz, 0.0h);
     const VectorHalf specularColor = VectorHalf((lightRadiance * specularTint * (specular * (s_TestbedLambertSpecularFloor + s_TestbedLambertSpecularNdotlWeight * ndotl) + viewSpecular)).xyz, 0.0h);
     const VectorHalf rimColor = VectorHalf((Lerp(VectorHalf(s_TestbedLambertRimTint), lightRadiance, s_TestbedLambertRimLightMix) * (rim * (s_TestbedLambertRimFloor + s_TestbedLambertRimNdotlWeight * ndotl))).xyz, 0.0h);

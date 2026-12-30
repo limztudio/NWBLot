@@ -46,14 +46,7 @@ TrackedAccessibilityService::~TrackedAccessibilityService()noexcept{
     FOUNDATION_ASSERT(isOwnerThread());
 }
 
-b8 TrackedAccessibilityService::publishTree(
-    const Span<const AccessibilityNodeData> nodes,
-    const AStringView textStorage,
-    const u64 focusedId,
-    const u64 version,
-    const f32 scaleX,
-    const f32 scaleY
-){
+b8 TrackedAccessibilityService::publishTree(const Span<const AccessibilityNodeData> nodes, const AStringView textStorage, const u64 focusedId, const u64 version, const f32 scaleX, const f32 scaleY){
     using namespace __hidden_accessibility_service;
 
     if(!isOwnerThread())
@@ -74,10 +67,7 @@ b8 TrackedAccessibilityService::publishTree(
             return false;
         if(!VectorIsFinite(VectorSet(node.x, node.y, node.width, node.height), VectorComponentMask::s_XYZW))
             return false;
-        if(!ValidTextRange(node.nameOffset, node.nameLength, textBytes)
-            || !ValidTextRange(node.descriptionOffset, node.descriptionLength, textBytes)
-            || !ValidTextRange(node.valueOffset, node.valueLength, textBytes)
-        )
+        if(!ValidTextRange(node.nameOffset, node.nameLength, textBytes) || !ValidTextRange(node.descriptionOffset, node.descriptionLength, textBytes) || !ValidTextRange(node.valueOffset, node.valueLength, textBytes))
             return false;
     }
 
@@ -151,10 +141,7 @@ void TrackedAccessibilityService::onTreePublished(
 
 void TrackedAccessibilityService::onFocusUpdated([[maybe_unused]] u64 focusedId){}
 
-void TrackedAccessibilityService::onAnnouncement(
-    [[maybe_unused]] AStringView text,
-    [[maybe_unused]] AccessibilityLiveMode::Enum politeness
-){}
+void TrackedAccessibilityService::onAnnouncement([[maybe_unused]] AStringView text, [[maybe_unused]] AccessibilityLiveMode::Enum politeness){}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

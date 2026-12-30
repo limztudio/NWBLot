@@ -170,11 +170,7 @@ void CaptureCleanupDiagnostic(const AStringView diagnosticTag, const AStringView
 
 
 template<typename ArenaT>
-[[nodiscard]] inline StagedFilePairResult ValidateStagedFilePairPaths(
-    const StagedFilePairPaths<ArenaT>& paths,
-    const b8 allowOverwrite,
-    const b8 requireCompleteExistingPair
-)noexcept{
+[[nodiscard]] inline StagedFilePairResult ValidateStagedFilePairPaths(const StagedFilePairPaths<ArenaT>& paths, const b8 allowOverwrite, const b8 requireCompleteExistingPair)noexcept{
     StagedFilePairResult result;
     const Array<NotNull<const Path<ArenaT>*>, s_StagedFilePairCount> outputs = {
         MakeNotNull(&paths.primary),
@@ -311,36 +307,21 @@ template<typename ArenaT>
                 const auto removed = RemoveFile(*outputs[current]);
                 if(!removed){
                     result.removalErrors[current] = removed.error();
-                    GlobalFilesystemStagingDetail::CaptureCleanupDiagnostic(
-                        diagnosticTag,
-                        "publication cleanup failed removing new '{}', error {}",
-                        *outputs[current],
-                        result.removalErrors[current]
-                    );
+                    GlobalFilesystemStagingDetail::CaptureCleanupDiagnostic(diagnosticTag, "publication cleanup failed removing new '{}', error {}", *outputs[current], result.removalErrors[current]);
                 }
             }
             if(result.backedUp[current] && !result.removalErrors[current]){
                 const auto restored = RenamePath(*backups[current], *outputs[current]);
                 if(!restored){
                     result.restorationErrors[current] = restored.error();
-                    GlobalFilesystemStagingDetail::CaptureCleanupDiagnostic(
-                        diagnosticTag,
-                        "publication cleanup failed restoring backup '{}', error {}",
-                        *backups[current],
-                        result.restorationErrors[current]
-                    );
+                    GlobalFilesystemStagingDetail::CaptureCleanupDiagnostic(diagnosticTag, "publication cleanup failed restoring backup '{}', error {}", *backups[current], result.restorationErrors[current]);
                 }
             }
             if(ownedTemporary[current]){
                 const auto removed = RemoveFile(*temporaries[current]);
                 if(!removed){
                     result.temporaryErrors[current] = removed.error();
-                    GlobalFilesystemStagingDetail::CaptureCleanupDiagnostic(
-                        diagnosticTag,
-                        "publication cleanup failed removing temporary '{}', error {}",
-                        *temporaries[current],
-                        result.temporaryErrors[current]
-                    );
+                    GlobalFilesystemStagingDetail::CaptureCleanupDiagnostic(diagnosticTag, "publication cleanup failed removing temporary '{}', error {}", *temporaries[current], result.temporaryErrors[current]);
                 }
             }
         }
@@ -460,17 +441,7 @@ template<typename ArenaT>
     const b8 verifyStagedBytes,
     const AStringView diagnosticTag
 )noexcept{
-    return StageAndPublishFilePair(
-        paths,
-        primaryBytes.data(),
-        primaryBytes.size(),
-        secondaryText.data(),
-        secondaryText.size(),
-        allowOverwrite,
-        requireCompleteExistingPair,
-        verifyStagedBytes,
-        diagnosticTag
-    );
+    return StageAndPublishFilePair(paths, primaryBytes.data(), primaryBytes.size(), secondaryText.data(), secondaryText.size(), allowOverwrite, requireCompleteExistingPair, verifyStagedBytes, diagnosticTag);
 }
 
 

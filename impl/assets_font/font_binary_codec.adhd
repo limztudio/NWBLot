@@ -17,12 +17,7 @@ class FontBinaryCodec{
     }
 
     private b8 validHeader(const FontBinaryHeader header)const{
-        return
-            header.magic == s_FontBinaryMagic
-            && header.version == s_FontBinaryVersion
-            && header.faceIndex == 0u
-            && header.reserved == 0u
-        ;
+        return header.magic == s_FontBinaryMagic && header.version == s_FontBinaryVersion && header.faceIndex == 0u && header.reserved == 0u;
     }
 
     private b8 validatePayloadHeader(const FontBinaryHeader header, const usize remainingBytes)const{

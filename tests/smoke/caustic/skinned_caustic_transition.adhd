@@ -64,11 +64,7 @@ class SkinnedCausticTransition : ISmokeCapturePredicate{
 
         const FramebufferCaptureOptions captureOptions = MakeSmokeCaptureOptions(this, 1280u, 900u, false);
         SmokeCaptureFactory captureFactory = SmokeCaptureFactory(this.m_context);
-        Expected<SmokeCaptureSeries> captureSeries = captureFactory.prepareSeries(
-            StringView(output.value()),
-            s_SkinnedCausticTransitionSampleCount,
-            captureOptions
-        );
+        Expected<SmokeCaptureSeries> captureSeries = captureFactory.prepareSeries(StringView(output.value()), s_SkinnedCausticTransitionSampleCount, captureOptions);
         if(!captureSeries.has_value())
             return false;
 
@@ -81,11 +77,7 @@ class SkinnedCausticTransition : ISmokeCapturePredicate{
         u32 causticsFlag = 0u;
         if(this.m_transitionPhotonsEnabled)
             causticsFlag = 1u;
-        [essential] info(
-            "SkinnedCausticTransition: setup lagged={} caustics={} minimum_frame=360 warmup_seconds=30 phase_frames=64 samples=8 model=closed_prism"
-            , laggedFlag
-            , causticsFlag
-        );
+        [essential] info("SkinnedCausticTransition: setup lagged={} caustics={} minimum_frame=360 warmup_seconds=30 phase_frames=64 samples=8 model=closed_prism", laggedFlag, causticsFlag);
         return true;
     }
 
@@ -94,13 +86,7 @@ class SkinnedCausticTransition : ISmokeCapturePredicate{
         if(!meshEntity.valid())
             return false;
         AddSkinnedCsgMeshReceiver(meshEntity, s_SmokeNameProjectSmokeSkinnedCausticTransitionReceiver, false, true, world);
-        this.m_cutterEntity = CreateSmokeCsgPlaneCutter(
-            s_SmokeNameProjectSmokeSkinnedCausticTransitionReceiver,
-            s_SkinnedCausticPlaneShapeName,
-            false,
-            VectorSingle(1.0f, 0.0f, 0.0f, 0.0f),
-            world
-        );
+        this.m_cutterEntity = CreateSmokeCsgPlaneCutter(s_SmokeNameProjectSmokeSkinnedCausticTransitionReceiver, s_SkinnedCausticPlaneShapeName, false, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), world);
         return true;
     }
 
@@ -155,22 +141,11 @@ class SkinnedCausticTransition : ISmokeCapturePredicate{
             RequestSmokeQuit(this.m_context);
             return;
         }
-        [essential] info(
-            "SkinnedCausticTransition: sample {} graphics frame {} phase {} pose_frame {}"
-            , this.m_transitionSample
-            , sourceFrame
-            , this.m_transitionSample / 2u
-            , (sourceFrame - this.m_transitionFirstFrame) % s_SkinnedCausticTransitionPhaseFrames
-        );
+        [essential] info("SkinnedCausticTransition: sample {} graphics frame {} phase {} pose_frame {}", this.m_transitionSample, sourceFrame, this.m_transitionSample / 2u, (sourceFrame - this.m_transitionFirstFrame) % s_SkinnedCausticTransitionPhaseFrames);
         ++this.m_transitionSample;
         if(this.m_transitionSample == s_SkinnedCausticTransitionSampleCount){
             for(u32 phase = 0u; phase < s_SkinnedCausticTransitionPhaseCount; ++phase){
-                [essential] info(
-                    "SkinnedCausticTransition: completed GPU phase {} photon_samples={} skinning_samples={}"
-                    , phase
-                    , this.m_phasePhotonSamples[phase]
-                    , this.m_phaseSkinningSamples[phase]
-                );
+                [essential] info("SkinnedCausticTransition: completed GPU phase {} photon_samples={} skinning_samples={}", phase, this.m_phasePhotonSamples[phase], this.m_phaseSkinningSamples[phase]);
             }
             [essential] info("SkinnedCausticTransition: complete samples=8");
             FinishSmokeFramebufferCapture(this.m_capture);
@@ -192,11 +167,7 @@ class SkinnedCausticTransition : ISmokeCapturePredicate{
         return this.m_transitionEnabled;
     }
 
-    private void foldTransitionTiming(
-        const Name scope,
-        mut u64 lastPublication,
-        mut Array<u64, s_SkinnedCausticTransitionPhaseCount> phaseSamples
-    ){
+    private void foldTransitionTiming(const Name scope, mut u64 lastPublication, mut Array<u64, s_SkinnedCausticTransitionPhaseCount> phaseSamples){
         const TimingStats stats = this.m_context.gpuTimingView().stats(scope);
         if(stats.valid() && stats.publishFrameIndex != lastPublication){
             lastPublication = stats.publishFrameIndex;
@@ -215,12 +186,7 @@ class SkinnedCausticTransition : ISmokeCapturePredicate{
         const u64 sourceFrame = frame - 1u;
         const u64 relativeFrame = sourceFrame - this.m_transitionFirstFrame;
         const u64 phase = relativeFrame / s_SkinnedCausticTransitionPhaseFrames;
-        if(
-            phase >= cast<u64>(s_SkinnedCausticTransitionPhaseCount)
-            || this.m_phaseRouteRecorded[phase]
-            || relativeFrame % s_SkinnedCausticTransitionPhaseFrames < 8u
-            || this.m_phasePhotonSamples[phase] == 0u
-        )
+        if(phase >= cast<u64>(s_SkinnedCausticTransitionPhaseCount) || this.m_phaseRouteRecorded[phase] || relativeFrame % s_SkinnedCausticTransitionPhaseFrames < 8u || this.m_phasePhotonSamples[phase] == 0u)
             return;
 
         b8 appendFailed = false;
@@ -277,15 +243,7 @@ class SkinnedCausticTransition : ISmokeCapturePredicate{
         u32 offGraphicsFlag = 0u;
         if(offGraphics)
             offGraphicsFlag = 1u;
-        [essential] info(
-            "SkinnedCausticTransition: accepted photon route phase {} source_frame={} queue={} graphics_queue={} generation={} off_graphics={}"
-            , phase
-            , sourceFrame
-            , packetQueueIndex
-            , graphicsQueueIndex
-            , packetDeviceGeneration
-            , offGraphicsFlag
-        );
+        [essential] info("SkinnedCausticTransition: accepted photon route phase {} source_frame={} queue={} graphics_queue={} generation={} off_graphics={}", phase, sourceFrame, packetQueueIndex, graphicsQueueIndex, packetDeviceGeneration, offGraphicsFlag);
         this.m_phaseRouteRecorded[phase] = true;
         if(this.m_transitionLagged && !offGraphics){
             [essential] info("SkinnedCausticTransition: photon reader remains on primary Graphics; asynchronous hazard route unavailable");

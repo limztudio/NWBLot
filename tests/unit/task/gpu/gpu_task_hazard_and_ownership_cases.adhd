@@ -95,12 +95,7 @@ GpuHazardOwnerIndexPair GpuHazardOwner_MakeIndexPair(const usize f, const usize 
     return out;
 }
 
-GpuTaskResourceUse GpuHazardOwner_BufferUse(
-    const GpuGraphResourceId resource,
-    const u64 offset,
-    const u64 size,
-    const GpuTaskResourceAccessEnum access
-){
+GpuTaskResourceUse GpuHazardOwner_BufferUse(const GpuGraphResourceId resource, const u64 offset, const u64 size, const GpuTaskResourceAccessEnum access){
     GpuTaskResourceUse use = GpuTaskResourceUse();
     use.resource = resource;
     use.range.bufferRange = BufferRange(offset, size);
@@ -555,13 +550,7 @@ void VerifyGpuHazardOwner_PreservesCompletionUpgradeConflictsAndResetAcrossIndex
     }
 }
 
-Expected<GpuTaskId> GpuHazardOwner_AddFirstUse(
-    mut GpuTaskGraph graph,
-    const GpuGraphResourceId resource,
-    const Name identity,
-    const StringView label,
-    const GpuTaskCommandRequirements commands
-){
+Expected<GpuTaskId> GpuHazardOwner_AddFirstUse(mut GpuTaskGraph graph, const GpuGraphResourceId resource, const Name identity, const StringView label, const GpuTaskCommandRequirements commands){
     Array<GpuTaskResourceUse, 1> uses = Array<GpuTaskResourceUse, 1>();
     uses[0u].resource = resource;
     uses[0u].requiredState = ResourceStates::CopyDest;
@@ -573,13 +562,7 @@ Expected<GpuTaskId> GpuHazardOwner_AddFirstUse(
     return graph.addTask(desc, commands);
 }
 
-Expected<GpuGraphResourceId> GpuHazardOwner_AddOwnerBuffer(
-    mut GpuTaskGraph graph,
-    const Name identity,
-    const StringView label,
-    const GpuPhysicalQueueId owner,
-    const ResourceQueueSharingMask queueSharing
-){
+Expected<GpuGraphResourceId> GpuHazardOwner_AddOwnerBuffer(mut GpuTaskGraph graph, const Name identity, const StringView label, const GpuPhysicalQueueId owner, const ResourceQueueSharingMask queueSharing){
     GpuGraphResourceDesc desc = GpuGraphResourceDesc();
     desc.setIdentity(identity);
     desc.setMarkerLabel(label);
@@ -644,13 +627,7 @@ void VerifyGpuHazardOwner_ValidatesInitialExclusiveOwnerBeforeFirstUse(){
     {
         TestArena testArena = TestArena();
         GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
-        const auto resourceResult = GpuHazardOwner_AddOwnerBuffer(
-            graph,
-            s_GpuInitialOwnerStale,
-            "Initial Owner Stale",
-            GpuPhysicalQueueId(queues[0u].id.index, cast<u16>(queues[0u].id.deviceGeneration + 1u)),
-            ResourceQueueSharing::Exclusive
-        );
+        const auto resourceResult = GpuHazardOwner_AddOwnerBuffer(graph, s_GpuInitialOwnerStale, "Initial Owner Stale", GpuPhysicalQueueId(queues[0u].id.index, cast<u16>(queues[0u].id.deviceGeneration + 1u)), ResourceQueueSharing::Exclusive);
         ASSERT_TRUE(resourceResult.has_value());
         const GpuGraphResourceId resource = resourceResult.value();
         ASSERT_TRUE(resource.valid());
@@ -669,13 +646,7 @@ void VerifyGpuHazardOwner_ValidatesInitialExclusiveOwnerBeforeFirstUse(){
     {
         TestArena testArena = TestArena();
         GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
-        const auto resourceResult = GpuHazardOwner_AddOwnerBuffer(
-            graph,
-            s_GpuCaseTaskGraphInitialOwnerConcurrent,
-            "Initial Owner Concurrent",
-            queues[0u].id,
-            ResourceQueueSharing::GraphicsAndAsyncCompute
-        );
+        const auto resourceResult = GpuHazardOwner_AddOwnerBuffer(graph, s_GpuCaseTaskGraphInitialOwnerConcurrent, "Initial Owner Concurrent", queues[0u].id, ResourceQueueSharing::GraphicsAndAsyncCompute);
         ASSERT_TRUE(resourceResult.has_value());
         const GpuGraphResourceId resource = resourceResult.value();
         ASSERT_TRUE(resource.valid());
@@ -715,14 +686,7 @@ void VerifyGpuHazardOwner_RejectsInvalidSingleSourceInitialOwnerHandoffsForBuffe
 
     for(const GpuTaskInitialOwnerCase resourceCase : resourceCases){
         Array<GpuGraphInitialOwnerHandoffSourceDesc, 1> sources = Array<GpuGraphInitialOwnerHandoffSourceDesc, 1>();
-        sources[0u] = MakeHandoffSourceWithState(
-            GpuTaskResourceRange(),
-            sourceQueue.id,
-            destinationQueue.id,
-            completion,
-            minimumCompletionToken,
-            stateSource
-        );
+        sources[0u] = MakeHandoffSourceWithState(GpuTaskResourceRange(), sourceQueue.id, destinationQueue.id, completion, minimumCompletionToken, stateSource);
         GpuGraphResourceDesc resDesc = GpuGraphResourceDesc();
         resDesc.setIdentity(resourceCase.identity);
         resDesc.setMarkerLabel(resourceCase.markerLabel);
@@ -755,22 +719,8 @@ void VerifyGpuHazardOwner_RejectsMultiSourceInitialOwnerCompletionAcrossQueues()
     GpuTaskResourceRange secondRange = GpuTaskResourceRange();
     secondRange.textureSubresources = TextureSubresourceSet(1u, 1u, 0u, 1u);
     Array<GpuGraphInitialOwnerHandoffSourceDesc, 2> sources = Array<GpuGraphInitialOwnerHandoffSourceDesc, 2>();
-    sources[0u] = MakeHandoffSourceWithState(
-        firstRange,
-        graphicsQueue.id,
-        graphicsQueue.id,
-        sharedCompletion,
-        MakeGpuSubmissionToken(7u, graphicsQueue.id.index, graphicsQueue.id.deviceGeneration, CommandQueue::Graphics),
-        graphicsState
-    );
-    sources[1u] = MakeHandoffSourceWithState(
-        secondRange,
-        computeQueue.id,
-        graphicsQueue.id,
-        sharedCompletion,
-        MakeGpuSubmissionToken(11u, computeQueue.id.index, computeQueue.id.deviceGeneration, CommandQueue::Compute),
-        computeState
-    );
+    sources[0u] = MakeHandoffSourceWithState(firstRange, graphicsQueue.id, graphicsQueue.id, sharedCompletion, MakeGpuSubmissionToken(7u, graphicsQueue.id.index, graphicsQueue.id.deviceGeneration, CommandQueue::Graphics), graphicsState);
+    sources[1u] = MakeHandoffSourceWithState(secondRange, computeQueue.id, graphicsQueue.id, sharedCompletion, MakeGpuSubmissionToken(11u, computeQueue.id.index, computeQueue.id.deviceGeneration, CommandQueue::Compute), computeState);
     GpuGraphResourceDesc multiOwnerDesc = GpuGraphResourceDesc();
     multiOwnerDesc.setIdentity(s_GpuCaseTaskGraphMultiOwnerSharedCompletionTexture);
     multiOwnerDesc.setMarkerLabel("Multi Owner Shared Completion Texture");
@@ -808,14 +758,7 @@ void VerifyGpuHazardOwner_RejectsInvalidInitialOwnerStateSourceWithBoundCompleti
     CommandListResourceStateHandoff stateSource = CommandListResourceStateHandoff(testArena.arena);
     ASSERT_FALSE(stateSource.valid());
     Array<GpuGraphInitialOwnerHandoffSourceDesc, 1> sources = Array<GpuGraphInitialOwnerHandoffSourceDesc, 1>();
-    sources[0u] = MakeHandoffSourceWithState(
-        GpuTaskResourceRange(),
-        sourceQueue.id,
-        destinationQueue.id,
-        completion,
-        completionToken,
-        stateSource
-    );
+    sources[0u] = MakeHandoffSourceWithState(GpuTaskResourceRange(), sourceQueue.id, destinationQueue.id, completion, completionToken, stateSource);
     GpuGraphResourceDesc resDesc = GpuGraphResourceDesc();
     resDesc.setIdentity(s_GpuCaseTaskGraphBoundInvalidInitialOwnerBuffer);
     resDesc.setMarkerLabel("Bound Invalid Initial Owner Buffer");
@@ -858,22 +801,8 @@ void VerifyGpuHazardOwner_RejectsInvalidMultiSourceInitialTextureOwnershipHandof
     GpuTaskResourceRange secondRange = GpuTaskResourceRange();
     secondRange.textureSubresources = TextureSubresourceSet(1u, 1u, 0u, 1u);
     Array<GpuGraphInitialOwnerHandoffSourceDesc, 2> sources = Array<GpuGraphInitialOwnerHandoffSourceDesc, 2>();
-    sources[0u] = MakeHandoffSourceWithState(
-        firstRange,
-        graphicsQueue.id,
-        computeQueue.id,
-        graphicsCompletion,
-        MakeGpuSubmissionToken(7u, graphicsQueue.id.index, graphicsQueue.id.deviceGeneration, CommandQueue::Graphics),
-        graphicsState
-    );
-    sources[1u] = MakeHandoffSourceWithState(
-        secondRange,
-        computeQueue.id,
-        graphicsQueue.id,
-        computeCompletion,
-        MakeGpuSubmissionToken(11u, computeQueue.id.index, computeQueue.id.deviceGeneration, CommandQueue::Compute),
-        computeState
-    );
+    sources[0u] = MakeHandoffSourceWithState(firstRange, graphicsQueue.id, computeQueue.id, graphicsCompletion, MakeGpuSubmissionToken(7u, graphicsQueue.id.index, graphicsQueue.id.deviceGeneration, CommandQueue::Graphics), graphicsState);
+    sources[1u] = MakeHandoffSourceWithState(secondRange, computeQueue.id, graphicsQueue.id, computeCompletion, MakeGpuSubmissionToken(11u, computeQueue.id.index, computeQueue.id.deviceGeneration, CommandQueue::Compute), computeState);
     GpuGraphResourceDesc resDesc = GpuGraphResourceDesc();
     resDesc.setIdentity(s_GpuCaseTaskGraphInvalidMultiOwnerTexture);
     resDesc.setMarkerLabel("Invalid Multi Owner Texture");
@@ -885,14 +814,7 @@ void VerifyGpuHazardOwner_RejectsInvalidMultiSourceInitialTextureOwnershipHandof
     EXPECT_EQ(declarations.resourceCount(), 0u);
 }
 
-void GpuHazardOwner_ExpectMissingTypedImport(
-    mut TestArena testArena,
-    const GpuPhysicalQueueTopology topology,
-    const Name identity,
-    const StringView label,
-    const GpuGraphResourceTypeEnum resourceType,
-    const ResourceStatesMask requiredState
-){
+void GpuHazardOwner_ExpectMissingTypedImport(mut TestArena testArena, const GpuPhysicalQueueTopology topology, const Name identity, const StringView label, const GpuGraphResourceTypeEnum resourceType, const ResourceStatesMask requiredState){
     const GpuTaskGraphCompiler compiler = GpuTaskGraphCompiler();
     GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
     GpuGraphResourceDesc resDesc = GpuGraphResourceDesc();
@@ -1063,11 +985,7 @@ void GpuHazardOwner_CheckOwnershipStatistics(const usize resourceCount){
     for(usize resourceIndex = 0u; resourceIndex < resourceCount; ++resourceIndex){
         const auto identityNameResult = IndexedName(s_GpuCaseOwnershipStatisticsResource, resourceIndex);
         ASSERT_TRUE(identityNameResult.has_value());
-        const auto resourceResult = AddResourceMetadata(graph, GpuGraphResourceType::Texture, identityNameResult.value(),
-            "Ownership Statistics Texture",
-            ResourceStates::Common,
-            ResourceQueueSharing::Exclusive
-        );
+        const auto resourceResult = AddResourceMetadata(graph, GpuGraphResourceType::Texture, identityNameResult.value(), "Ownership Statistics Texture", ResourceStates::Common, ResourceQueueSharing::Exclusive);
         ASSERT_TRUE(resourceResult.has_value());
         const GpuGraphResourceId resource = resourceResult.value();
         ASSERT_TRUE(resource.valid());
@@ -1494,11 +1412,7 @@ void VerifyGpuHazardOwner_DerivesRecordingReadyFrontiersFromStateSeedProducers()
     ASSERT_TRUE(bufferResult.has_value());
     const GpuGraphResourceId buffer = bufferResult.value();
     ASSERT_TRUE(buffer.valid());
-    const auto orderingProducerResult = AddGpuEmptyTask(
-        s_GpuCaseTaskGraphRecordingFrontierOrderingProducer,
-        "Recording Frontier Ordering Producer",
-        graph
-    );
+    const auto orderingProducerResult = AddGpuEmptyTask(s_GpuCaseTaskGraphRecordingFrontierOrderingProducer, "Recording Frontier Ordering Producer", graph);
     ASSERT_TRUE(orderingProducerResult.has_value());
     const GpuTaskId orderingProducer = orderingProducerResult.value();
     ASSERT_TRUE(orderingProducer.valid());

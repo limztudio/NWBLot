@@ -10,14 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 VerifyPatchedTrsPair(
-    const Span<f32x4> patched,
-    const Transform3D xf0,
-    const Transform3D xf1,
-    const VectorSingle scale0,
-    const VectorSingle scale1,
-    const StringView errMsg
-){
+b8 VerifyPatchedTrsPair(const Span<f32x4> patched, const Transform3D xf0, const Transform3D xf1, const VectorSingle scale0, const VectorSingle scale1, const StringView errMsg){
     if(
         patched.size() < 7u
         || ComputeQuatAbsDot(VectorSingle(patched[0u]), VectorSingle(xf0.rotation)) <= 0.999f
@@ -218,11 +211,7 @@ b8 RunGpuParityZeroReadbackResidentSubtest(mut GraphicsRuntime graphics, mut Phy
     }
 
     if(!sawHitEvent || !sawSensorEvent){
-        error(
-            "PhysicsStressSmoke: zero-readback event parity missing (hit={} sensor={})"
-            , cast<u32>(sawHitEvent)
-            , cast<u32>(sawSensorEvent)
-        );
+        error("PhysicsStressSmoke: zero-readback event parity missing (hit={} sensor={})", cast<u32>(sawHitEvent), cast<u32>(sawSensorEvent));
         return false;
     }
 
@@ -308,7 +297,8 @@ b8 RunGpuParityZeroReadbackResidentSubtest(mut GraphicsRuntime graphics, mut Phy
 
             GpuGraphResourceDesc rbDesc;
             rbDesc.setIdentity(bulRbBuf.deref().getCreationDescription().debugName).setMarkerLabel("Physics smoke bullet export readback").setType(GpuGraphResourceType::Buffer)
-                .setInitialState(ResourceStates::CopyDest).setExternalFinalState(ResourceStates::CopyDest);
+                .setInitialState(ResourceStates::CopyDest).setExternalFinalState(ResourceStates::CopyDest)
+            ;
             const auto rbRes = graph.importBuffer(bulRbBuf, rbDesc);
             if(!rbRes.has_value())
                 return MakeUnexpected(Failure());
@@ -354,13 +344,7 @@ Expected<GpuTaskId> DeclareSmokePhysicsExportTask(
     mut GpuGraphResourceId outTargetRes
 ){
     GpuGraphResourceDesc targetDesc;
-    targetDesc
-        .setIdentity(Name("physics/smoke/export_tg"))
-        .setMarkerLabel("Physics smoke taskgraph export")
-        .setType(GpuGraphResourceType::Buffer)
-        .setInitialState(ResourceStates::UnorderedAccess)
-        .setExternalFinalState(ResourceStates::UnorderedAccess)
-    ;
+    targetDesc.setIdentity(Name("physics/smoke/export_tg")).setMarkerLabel("Physics smoke taskgraph export").setType(GpuGraphResourceType::Buffer).setInitialState(ResourceStates::UnorderedAccess).setExternalFinalState(ResourceStates::UnorderedAccess);
     const auto importedRes = graph.importBuffer(targetBuffer, targetDesc);
     if(!importedRes.has_value())
         return MakeUnexpected(Failure());
@@ -416,8 +400,7 @@ b8 RunSmokeTaskGraphTrsExportCheck(
                 return exportTask;
 
             GpuGraphResourceDesc rbDesc;
-            rbDesc.setIdentity(rbBuf.deref().getCreationDescription().debugName).setMarkerLabel("Physics smoke export readback").setType(GpuGraphResourceType::Buffer)
-                .setInitialState(ResourceStates::CopyDest).setExternalFinalState(ResourceStates::CopyDest);
+            rbDesc.setIdentity(rbBuf.deref().getCreationDescription().debugName).setMarkerLabel("Physics smoke export readback").setType(GpuGraphResourceType::Buffer).setInitialState(ResourceStates::CopyDest).setExternalFinalState(ResourceStates::CopyDest);
             const auto rbRes = graph.importBuffer(rbBuf, rbDesc);
             if(!rbRes.has_value())
                 return MakeUnexpected(Failure());

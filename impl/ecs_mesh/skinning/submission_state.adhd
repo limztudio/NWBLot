@@ -35,24 +35,14 @@ b8 EqualSkeletonJointMatrixSpan(const Span<SkeletonJointMatrix> lhs, const Span<
     for(usize i = 0u; i < lhs.size(); ++i){
         const SkeletonJointMatrix a = lhs[i];
         const SkeletonJointMatrix b = rhs[i];
-        if(
-            !EqualF32x4Bits(VectorSingle(a[0u]), VectorSingle(b[0u]))
-            || !EqualF32x4Bits(VectorSingle(a[1u]), VectorSingle(b[1u]))
-            || !EqualF32x4Bits(VectorSingle(a[2u]), VectorSingle(b[2u]))
-        )
+        if(!EqualF32x4Bits(VectorSingle(a[0u]), VectorSingle(b[0u])) || !EqualF32x4Bits(VectorSingle(a[1u]), VectorSingle(b[1u])) || !EqualF32x4Bits(VectorSingle(a[2u]), VectorSingle(b[2u])))
             return false;
     }
     return true;
 }
 
 b8 CanStageMeshSkinningDeformationCandidate(const b8 hasSkinnedPositionBuffer, const usize jointCount, const b8 hasJointData, const u64 candidateSerial, const u64 acceptedRevision){
-    return
-        hasSkinnedPositionBuffer
-        && (jointCount == 0u || hasJointData)
-        && jointCount <= s_MaxSkeletonJointMatrixSpanCount
-        && candidateSerial != u64.max
-        && acceptedRevision != u64.max
-    ;
+    return hasSkinnedPositionBuffer && (jointCount == 0u || hasJointData) && jointCount <= s_MaxSkeletonJointMatrixSpanCount && candidateSerial != u64.max && acceptedRevision != u64.max;
 }
 
 b8 CanReuseMeshSkinningDeformationState(
@@ -67,15 +57,7 @@ b8 CanReuseMeshSkinningDeformationState(
     const Span<SkeletonJointMatrix> joints,
     const Span<SkeletonJointMatrix> acceptedJoints
 ){
-    if(
-        inputDirty
-        || acceptedRevision == 0u
-        || !sameSkinnedPositionBuffer
-        || editRevision != acceptedEditRevision
-        || skinningMode != acceptedSkinningMode
-        || joints.size() != acceptedJoints.size()
-        || (!joints.empty() && !hasJointData)
-    )
+    if(inputDirty || acceptedRevision == 0u || !sameSkinnedPositionBuffer || editRevision != acceptedEditRevision || skinningMode != acceptedSkinningMode || joints.size() != acceptedJoints.size() || (!joints.empty() && !hasJointData))
         return false;
     return EqualSkeletonJointMatrixSpan(joints, acceptedJoints);
 }
@@ -201,17 +183,7 @@ b8 ValidateMeshSkinningGraphResourceImports(
         && hasMeshletBounds
         && hasMeshletLocalBounds
         && hasLocalBounds
-        && (!hasActiveSkin || (
-            hasRestPosition
-            && hasRestNormal
-            && hasRestTangent
-            && hasSkinnedNormal
-            && hasSkinnedTangent
-            && hasMeshletAttributeRefDelta
-            && hasAttributeSkin
-            && hasSkin
-            && hasJointPalette
-        ))
+        && (!hasActiveSkin || (hasRestPosition && hasRestNormal && hasRestTangent && hasSkinnedNormal && hasSkinnedTangent && hasMeshletAttributeRefDelta && hasAttributeSkin && hasSkin && hasJointPalette))
         && (!copiesRestStreams || (hasRestPosition && hasRestNormal && hasRestTangent && hasSkinnedNormal && hasSkinnedTangent))
         && (!repacksNormals || (hasSkinnedNormal && hasMeshletAttributeRefDelta && hasAttribute))
     ;

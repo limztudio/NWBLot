@@ -137,15 +137,7 @@ void DeviceCrashDiagnostics::capture(Device& device, const AStringView context){
                         );
                     }
                     else{
-                        StringAppendFormat(
-                            report.details,
-                            "best-effort last-observed breadcrumb (queue {}:{}, reservation {}, marker {}): "
-                            "<unresolved marker>\n",
-                            queue.index,
-                            queue.deviceGeneration,
-                            newestRecord.serial,
-                            newestRecord.marker
-                        );
+                        StringAppendFormat(report.details, "best-effort last-observed breadcrumb (queue {}:{}, reservation {}, marker {}): " "<unresolved marker>\n", queue.index, queue.deviceGeneration, newestRecord.serial, newestRecord.marker);
                     }
                 }
                 else{
@@ -191,12 +183,7 @@ void DeviceCrashDiagnostics::capture(Device& device, const AStringView context){
                             report.binaryDumpSize = vendorBinary.size();
                         }
                         else if(!vendorBinaryIsRgd){
-                            StringAppendFormat(
-                                report.details,
-                                "device fault vendor binary not packaged: {} bytes from vendor 0x{:x}\n",
-                                static_cast<u64>(vendorBinaryByteSize),
-                                static_cast<u32>(device.m_context.physicalDeviceProperties.vendorID)
-                            );
+                            StringAppendFormat(report.details, "device fault vendor binary not packaged: {} bytes from vendor 0x{:x}\n", static_cast<u64>(vendorBinaryByteSize), static_cast<u32>(device.m_context.physicalDeviceProperties.vendorID));
                         }
                         else{
                             StringAppendFormat(report.details, "device fault vendor binary skipped: {} bytes exceeds {} byte cap\n", static_cast<u64>(vendorBinaryByteSize), static_cast<u64>(s_MaxDeviceFaultVendorBinaryBytes));
@@ -205,21 +192,13 @@ void DeviceCrashDiagnostics::capture(Device& device, const AStringView context){
 
                     for(u32 i = 0u; i < faultCounts.addressInfoCount; ++i){
                         const VkDeviceFaultAddressInfoEXT& addressInfo = addressInfos[i];
-                        StringAppendFormat(report.details, "fault address 0x{:x} (type {}, precision 0x{:x})\n"
-                            , static_cast<u64>(addressInfo.reportedAddress)
-                            , static_cast<u32>(addressInfo.addressType)
-                            , static_cast<u64>(addressInfo.addressPrecision)
-                        );
+                        StringAppendFormat(report.details, "fault address 0x{:x} (type {}, precision 0x{:x})\n", static_cast<u64>(addressInfo.reportedAddress), static_cast<u32>(addressInfo.addressType), static_cast<u64>(addressInfo.addressPrecision));
                     }
 
                     for(u32 i = 0u; i < faultCounts.vendorInfoCount; ++i){
                         const VkDeviceFaultVendorInfoEXT& vendorInfo = vendorInfos[i];
                         const AStringView vendorDescription(vendorInfo.description, FOUNDATION_STRNLEN(vendorInfo.description, VK_MAX_DESCRIPTION_SIZE));
-                        StringAppendFormat(report.details, "vendor fault '{}' (code 0x{:x}, data 0x{:x})\n"
-                            , TruncateView(vendorDescription, s_MaxGpuCrashMarkerChars)
-                            , static_cast<u64>(vendorInfo.vendorFaultCode)
-                            , static_cast<u64>(vendorInfo.vendorFaultData)
-                        );
+                        StringAppendFormat(report.details, "vendor fault '{}' (code 0x{:x}, data 0x{:x})\n", TruncateView(vendorDescription, s_MaxGpuCrashMarkerChars), static_cast<u64>(vendorInfo.vendorFaultCode), static_cast<u64>(vendorInfo.vendorFaultData));
                     }
                 }
             }

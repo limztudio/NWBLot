@@ -9,7 +9,8 @@
 
 
 b8 EcsSixDofAxisBitEqual(const SixDofAxisConfig a, const SixDofAxisConfig b){
-    return a.motion == b.motion
+    return
+        a.motion == b.motion
         && a.lowerLimit == b.lowerLimit
         && a.upperLimit == b.upperLimit
         && a.motorTargetVelocity == b.motorTargetVelocity
@@ -18,15 +19,11 @@ b8 EcsSixDofAxisBitEqual(const SixDofAxisConfig a, const SixDofAxisConfig b){
         && a.springHertz == b.springHertz
         && a.springDampingRatio == b.springDampingRatio
         && a.enableMotor == b.enableMotor
-        && a.enableSpring == b.enableSpring;
+        && a.enableSpring == b.enableSpring
+    ;
 }
 
-VectorSingle ResolveEcsJointEntityScaleWithHint(
-    const EntityID ent,
-    const b8 hasParent,
-    const HashMap<EntityID, EcsWorldPose> poseCache,
-    mut World world
-){
+VectorSingle ResolveEcsJointEntityScaleWithHint(const EntityID ent, const b8 hasParent, const HashMap<EntityID, EcsWorldPose> poseCache, mut World world){
     if(hasParent)
         return ResolveEntityWorldScaleFast(ent, poseCache, world);
     const Optional<mut TransformComponent> xfOpt = world.borrowComponent<TransformComponent>(ent);
@@ -36,13 +33,7 @@ VectorSingle ResolveEcsJointEntityScaleWithHint(
 }
 
 b8 EcsJointTypeUsesLinearScale(const JointType t){
-    return t == JointType::Distance
-        || t == JointType::Rope
-        || t == JointType::Prismatic
-        || t == JointType::Wheel
-        || t == JointType::Pulley
-        || t == JointType::Path
-        || t == JointType::SixDof;
+    return t == JointType::Distance || t == JointType::Rope || t == JointType::Prismatic || t == JointType::Wheel || t == JointType::Pulley || t == JointType::Path || t == JointType::SixDof;
 }
 
 f32 ScaleEcsJointLinearValue(const f32 v, const f32 factor){
@@ -62,11 +53,7 @@ f32 ComputeEcsJointAxisScale(const VectorSingle rawAxis, const VectorSingle scal
     return Max(Length(scaledAxis.xyz), 1.0e-4f);
 }
 
-JointSettings BuildScaledEcsJointSettings(
-    const JointSettings rawJs,
-    const VectorSingle scaleA,
-    const VectorSingle scaleB
-){
+JointSettings BuildScaledEcsJointSettings(const JointSettings rawJs, const VectorSingle scaleA, const VectorSingle scaleB){
     JointSettings s = rawJs;
     s.localAnchorA = f32x4(VectorSingle(rawJs.localAnchorA) * scaleA, 0.0f);
     s.localAnchorB = f32x4(VectorSingle(rawJs.localAnchorB) * scaleB, 0.0f);
@@ -138,14 +125,7 @@ b8 MatchesEcsJointFastCache(
     mut World worldForJoints,
     mut HashMap<EntityID, EcsWorldPose> poseCache
 ){
-    if(
-        !jointId.valid()
-        || jointId.index >= cast<u32>(jointFastCache.size())
-        || refJointEntityA.valid()
-        || refJointEntityB.valid()
-        || refJointNameA != s_NameNone
-        || refJointNameB != s_NameNone
-    )
+    if(!jointId.valid() || jointId.index >= cast<u32>(jointFastCache.size()) || refJointEntityA.valid() || refJointEntityB.valid() || refJointNameA != s_NameNone || refJointNameB != s_NameNone)
         return false;
     const EcsJointFastCache jCache = jointFastCache[jointId.index];
     if(
@@ -176,9 +156,7 @@ b8 MatchesEcsJointFastCache(
         return false;
 
     if(!anyBodyScaleChangedThisFrame && !hasAnyPhysicsParents && jointBodyHandlesTrusted){
-        return EcsVec4NearlyEqual(localAnchorA, VectorSingle(jCache.localAnchorA), 1.0e-5f)
-            && EcsVec4NearlyEqual(localAnchorB, VectorSingle(jCache.localAnchorB), 1.0e-5f)
-            && EcsVec4NearlyEqual(linearOffset, VectorSingle(jCache.rawLinearOffset), 1.0e-5f);
+        return EcsVec4NearlyEqual(localAnchorA, VectorSingle(jCache.localAnchorA), 1.0e-5f) && EcsVec4NearlyEqual(localAnchorB, VectorSingle(jCache.localAnchorB), 1.0e-5f) && EcsVec4NearlyEqual(linearOffset, VectorSingle(jCache.rawLinearOffset), 1.0e-5f);
     }
 
     const b8 hasParentA = hasAnyPhysicsParents && bodyIndexToEntityRef[jCache.bodyIdA.index].hasPhysicsParent;
@@ -186,26 +164,20 @@ b8 MatchesEcsJointFastCache(
     const VectorSingle fastScaleA = ResolveEcsJointEntityScaleWithHint(jCache.entA, hasParentA, poseCache, worldForJoints);
     const VectorSingle fastScaleB = ResolveEcsJointEntityScaleWithHint(jCache.entB, hasParentB, poseCache, worldForJoints);
     if(EcsJointTypeUsesLinearScale(jointType)){
-        if(!EcsVec4NearlyEqual(fastScaleA, VectorSingle(jCache.structure.scaleA), 1.0e-5f)
-            || !EcsVec4NearlyEqual(fastScaleB, VectorSingle(jCache.structure.scaleB), 1.0e-5f))
+        if(!EcsVec4NearlyEqual(fastScaleA, VectorSingle(jCache.structure.scaleA), 1.0e-5f) || !EcsVec4NearlyEqual(fastScaleB, VectorSingle(jCache.structure.scaleB), 1.0e-5f))
             return false;
     }
     const VectorSingle fastScaledAnchorA = localAnchorA * fastScaleA;
     const VectorSingle fastScaledAnchorB = localAnchorB * fastScaleB;
     const VectorSingle fastScaledOffset = linearOffset * fastScaleA;
-    return EcsVec4NearlyEqual(fastScaledAnchorA, VectorSingle(jCache.structure.scaledAnchorA), 1.0e-5f)
+    return
+        EcsVec4NearlyEqual(fastScaledAnchorA, VectorSingle(jCache.structure.scaledAnchorA), 1.0e-5f)
         && EcsVec4NearlyEqual(fastScaledAnchorB, VectorSingle(jCache.structure.scaledAnchorB), 1.0e-5f)
-        && EcsVec4NearlyEqual(fastScaledOffset, VectorSingle(jCache.structure.scaledLinearOffset), 1.0e-5f);
+        && EcsVec4NearlyEqual(fastScaledOffset, VectorSingle(jCache.structure.scaledLinearOffset), 1.0e-5f)
+    ;
 }
 
-EntityID ResolveNamedJointTargetEntity(
-    const EntityID ownerEntity,
-    const Name entityName,
-    const b8 forceReResolve,
-    const World world,
-    const EcsScopedEntityNames scopedNames,
-    mut EntityID inOutEntity
-){
+EntityID ResolveNamedJointTargetEntity(const EntityID ownerEntity, const Name entityName, const b8 forceReResolve, const World world, const EcsScopedEntityNames scopedNames, mut EntityID inOutEntity){
     if((!inOutEntity.valid() || !world.alive(inOutEntity) || forceReResolve) && entityName != s_NameNone){
         const EntityID resolved = scopedNames.resolve(ownerEntity, entityName);
         if(resolved.valid())
@@ -261,14 +233,7 @@ b8 SyncSingleEcsJointEntry(
 
     const auto foundA = bodiesRef.find(entA);
     const auto foundB = bodiesRef.find(entB);
-    if(
-        foundA == bodiesRef.end()
-        || foundB == bodiesRef.end()
-        || !foundA.value().bodyId.valid()
-        || !foundB.value().bodyId.valid()
-        || !physicsWorld.isValidBody(foundA.value().bodyId)
-        || !physicsWorld.isValidBody(foundB.value().bodyId)
-    ){
+    if(foundA == bodiesRef.end() || foundB == bodiesRef.end() || !foundA.value().bodyId.valid() || !foundB.value().bodyId.valid() || !physicsWorld.isValidBody(foundA.value().bodyId) || !physicsWorld.isValidBody(foundB.value().bodyId)){
         return ResetTrackedSyncJointAndFail(inOutJointId, inOutBoundA, inOutBoundB, inOutHasStructure, inOutBroken, physicsWorld, jointIndexToEntity, scratch);
     }
 
@@ -325,19 +290,11 @@ b8 SyncSingleEcsJointEntry(
     b8 hasParentA = false;
     b8 hasParentB = false;
     if(hasAnyPhysicsParents){
-        if(
-            bodyIdA.index < cast<u32>(bodyIndexToEntityRef.size())
-            && bodyIndexToEntityRef[bodyIdA.index].entity == entA
-            && bodyIndexToEntityRef[bodyIdA.index].generation == bodyIdA.generation
-        )
+        if(bodyIdA.index < cast<u32>(bodyIndexToEntityRef.size()) && bodyIndexToEntityRef[bodyIdA.index].entity == entA && bodyIndexToEntityRef[bodyIdA.index].generation == bodyIdA.generation)
             hasParentA = bodyIndexToEntityRef[bodyIdA.index].hasPhysicsParent;
         else
             hasParentA = EntityUsesLocalHierarchyTransform(worldForJoints, entA);
-        if(
-            bodyIdB.index < cast<u32>(bodyIndexToEntityRef.size())
-            && bodyIndexToEntityRef[bodyIdB.index].entity == entB
-            && bodyIndexToEntityRef[bodyIdB.index].generation == bodyIdB.generation
-        )
+        if(bodyIdB.index < cast<u32>(bodyIndexToEntityRef.size()) && bodyIndexToEntityRef[bodyIdB.index].entity == entB && bodyIndexToEntityRef[bodyIdB.index].generation == bodyIdB.generation)
             hasParentB = bodyIndexToEntityRef[bodyIdB.index].hasPhysicsParent;
         else
             hasParentB = EntityUsesLocalHierarchyTransform(worldForJoints, entB);
@@ -377,8 +334,7 @@ b8 SyncSingleEcsJointEntry(
         if(!inOutHasStructure)
             scaleChanged = true;
         else
-            scaleChanged = !EcsVec4NearlyEqual(VectorSingle(inOutStructure.scaleA), VectorSingle(curStruct.scaleA), 1.0e-5f)
-                || !EcsVec4NearlyEqual(VectorSingle(inOutStructure.scaleB), VectorSingle(curStruct.scaleB), 1.0e-5f);
+            scaleChanged = !EcsVec4NearlyEqual(VectorSingle(inOutStructure.scaleA), VectorSingle(curStruct.scaleA), 1.0e-5f) || !EcsVec4NearlyEqual(VectorSingle(inOutStructure.scaleB), VectorSingle(curStruct.scaleB), 1.0e-5f);
     }
 
     if(isAliveInWorld && !bodiesChanged && !dirtyRequested && structureMatches && !offsetChanged && !scaleChanged){
@@ -462,13 +418,7 @@ b8 SyncSingleEcsJointEntry(
         }
         {
             const Joint curJSw = physicsWorld.m_joints[inOutJointId.index];
-            if(
-                !IsFinite(VectorSingle(js.swingLimit, js.swingLimitY, 0.0f, 0.0f))
-                || js.swingLimit < 0.0f
-                || js.swingLimitY < 0.0f
-                || curJSw.swingLimit != js.swingLimit
-                || curJSw.swingLimitY != js.swingLimitY
-            ){
+            if(!IsFinite(VectorSingle(js.swingLimit, js.swingLimitY, 0.0f, 0.0f)) || js.swingLimit < 0.0f || js.swingLimitY < 0.0f || curJSw.swingLimit != js.swingLimit || curJSw.swingLimitY != js.swingLimitY){
                 if(!physicsWorld.setJointSwingLimits(inOutJointId, js.swingLimit, js.swingLimitY))
                     allOk = false;
             }
@@ -490,14 +440,7 @@ b8 SyncSingleEcsJointEntry(
         }
         {
             const Joint curJSp = physicsWorld.m_joints[inOutJointId.index];
-            if(
-                !IsFinite(VectorSingle(js.hertz, js.dampingRatio, 0.0f, 0.0f))
-                || js.hertz < 0.0f
-                || js.dampingRatio < 0.0f
-                || curJSp.enableSpring() != js.enableSpring
-                || curJSp.hertz != js.hertz
-                || curJSp.dampingRatio != js.dampingRatio
-            ){
+            if(!IsFinite(VectorSingle(js.hertz, js.dampingRatio, 0.0f, 0.0f)) || js.hertz < 0.0f || js.dampingRatio < 0.0f || curJSp.enableSpring() != js.enableSpring || curJSp.hertz != js.hertz || curJSp.dampingRatio != js.dampingRatio){
                 if(!physicsWorld.setJointSpring(inOutJointId, js.enableSpring, js.hertz, js.dampingRatio))
                     allOk = false;
             }
@@ -556,20 +499,12 @@ b8 SyncSingleEcsJointEntry(
                 allOk = false;
         }
         if(js.type == JointType::Spherical || js.type == JointType::SixDof){
-            b8 slerpChanged = !IsFinite(VectorSingle(js.slerpHertz, js.slerpDampingRatio, js.slerpMaxTorque, 0.0f))
-                || js.slerpHertz < 0.0f
-                || js.slerpDampingRatio < 0.0f
-                || js.slerpMaxTorque < 0.0f;
+            b8 slerpChanged = !IsFinite(VectorSingle(js.slerpHertz, js.slerpDampingRatio, js.slerpMaxTorque, 0.0f)) || js.slerpHertz < 0.0f || js.slerpDampingRatio < 0.0f || js.slerpMaxTorque < 0.0f;
             if(!slerpChanged){
                 const u32 slerpExtraIdx = physicsWorld.m_joints[inOutJointId.index].extraDataIndex;
                 if(slerpExtraIdx < physicsWorld.m_jointExtraData.size()){
                     const JointExtraData curJSlerp = physicsWorld.m_jointExtraData[slerpExtraIdx];
-                    if(
-                        curJSlerp.enableSlerpDrive != js.enableSlerpDrive
-                        || curJSlerp.slerpHertz != js.slerpHertz
-                        || curJSlerp.slerpDampingRatio != js.slerpDampingRatio
-                        || curJSlerp.slerpMaxTorque != js.slerpMaxTorque
-                    )
+                    if(curJSlerp.enableSlerpDrive != js.enableSlerpDrive || curJSlerp.slerpHertz != js.slerpHertz || curJSlerp.slerpDampingRatio != js.slerpDampingRatio || curJSlerp.slerpMaxTorque != js.slerpMaxTorque)
                         slerpChanged = true;
                 }
                 else if(js.enableSlerpDrive || js.slerpHertz > 0.0f){
@@ -654,13 +589,7 @@ b8 SyncSingleEcsJointEntry(
         }
         {
             const Joint curJBr = physicsWorld.m_joints[inOutJointId.index];
-            if(
-                !IsFinite(VectorSingle(js.breakForce, js.breakTorque, 0.0f, 0.0f))
-                || js.breakForce < 0.0f
-                || js.breakTorque < 0.0f
-                || curJBr.breakForce != js.breakForce
-                || curJBr.breakTorque != js.breakTorque
-            ){
+            if(!IsFinite(VectorSingle(js.breakForce, js.breakTorque, 0.0f, 0.0f)) || js.breakForce < 0.0f || js.breakTorque < 0.0f || curJBr.breakForce != js.breakForce || curJBr.breakTorque != js.breakTorque){
                 if(!physicsWorld.setJointBreakThresholds(inOutJointId, js.breakForce, js.breakTorque))
                     allOk = false;
             }
@@ -741,11 +670,7 @@ b8 SyncSingleEcsJointEntry(
             b8 pathChanged = !hasExtra;
             if(!pathChanged){
                 const JointExtraData curExtra = physicsWorld.m_jointExtraData[extraIdx];
-                if(
-                    curExtra.pathClosed != js.pathClosed
-                    || curExtra.pathLockRotation != js.pathLockRotation
-                    || curExtra.pathPoints.size() != pathPoints.size()
-                ){
+                if(curExtra.pathClosed != js.pathClosed || curExtra.pathLockRotation != js.pathLockRotation || curExtra.pathPoints.size() != pathPoints.size()){
                     pathChanged = true;
                 }
                 else{

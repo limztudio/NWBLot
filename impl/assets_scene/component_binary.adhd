@@ -298,11 +298,7 @@ ComponentHeaderBinary MakeComponentHeaderBinary(const NameHash componentTypeHash
     return header;
 }
 
-TransformComponentPayloadBinary PackDecomposedTransformPayloadBinary(
-    const VectorSingle position,
-    const VectorSingle rotation,
-    const VectorSingle scale
-){
+TransformComponentPayloadBinary PackDecomposedTransformPayloadBinary(const VectorSingle position, const VectorSingle rotation, const VectorSingle scale){
     TransformComponentPayloadBinary binaryPayload;
     binaryPayload.position = f32x4(position, 0.0f);
     binaryPayload.rotation = f32x4(rotation);
@@ -319,11 +315,7 @@ ComponentT UnpackDecomposedTransformComponent<ComponentT>(const TransformCompone
 }
 
 TransformComponentPayloadBinary PackTransformComponentPayloadBinary(const TransformComponent component){
-    return PackDecomposedTransformPayloadBinary(
-        VectorSingle(component.position),
-        VectorSingle(component.rotation),
-        VectorSingle(component.scale)
-    );
+    return PackDecomposedTransformPayloadBinary(VectorSingle(component.position), VectorSingle(component.rotation), VectorSingle(component.scale));
 }
 
 TransformComponent UnpackTransformComponentPayloadBinary(const TransformComponentPayloadBinary binaryPayload){
@@ -331,11 +323,7 @@ TransformComponent UnpackTransformComponentPayloadBinary(const TransformComponen
 }
 
 TransformComponentPayloadBinary PackLocalTransformComponentPayloadBinary(const LocalTransformComponent component){
-    return PackDecomposedTransformPayloadBinary(
-        VectorSingle(component.position),
-        VectorSingle(component.rotation),
-        VectorSingle(component.scale)
-    );
+    return PackDecomposedTransformPayloadBinary(VectorSingle(component.position), VectorSingle(component.rotation), VectorSingle(component.scale));
 }
 
 LocalTransformComponent UnpackLocalTransformComponentPayloadBinary(const TransformComponentPayloadBinary binaryPayload){

@@ -10,11 +10,7 @@
 
 f32 Articulation::computeLinkEffectiveInvMassAlong(const usize linkIdx, const VectorSingle worldPoint, const VectorSingle unitDir)const{
     const usize n = this.linkDefs.size();
-    if(linkIdx >= n
-        || this.m_iaList.size() != n
-        || this.m_abcData.size() != n
-        || this.m_relP2C.size() != n
-        || this.m_linkSubspaces.size() != n)
+    if(linkIdx >= n || this.m_iaList.size() != n || this.m_abcData.size() != n || this.m_relP2C.size() != n || this.m_linkSubspaces.size() != n)
         return 0.0f;
     const VectorSingle dir = SafeNormalizeVec3(unitDir, VectorSingle(0.0f));
     if(LengthSq(dir) <= s_NormalizeEpsilonSq)

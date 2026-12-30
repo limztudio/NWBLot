@@ -199,13 +199,7 @@ b8 PreprocessorIncludes::process(Preprocessor& owner, MString& outProcessed, con
     return true;
 }
 
-b8 PreprocessorIncludes::processExternalModule(
-    Preprocessor& owner,
-    MString& outProcessed,
-    MString& outResolvedKey,
-    b8& outFreshlyLoaded,
-    const MStringView modulePath
-){
+b8 PreprocessorIncludes::processExternalModule(Preprocessor& owner, MString& outProcessed, MString& outResolvedKey, b8& outFreshlyLoaded, const MStringView modulePath){
     outResolvedKey.clear();
     outFreshlyLoaded = false;
 
@@ -282,10 +276,7 @@ void PreprocessorIncludes::recordIncludeParent(const MStringView childKey, const
     const MStringView normalizedParent = (parentKey == PreprocessorSemantics::s_RootFileKey) ? MStringView{} : parentKey;
     auto it = m_includeParents.find(childKey);
     if(it == m_includeParents.end()){
-        auto [insertedIt, inserted] = m_includeParents.emplace(
-            MString(childKey.data(), childKey.size(), m_arena),
-            MVector<MString>(m_arena)
-        );
+        auto [insertedIt, inserted] = m_includeParents.emplace(MString(childKey.data(), childKey.size(), m_arena), MVector<MString>(m_arena));
         it = insertedIt;
     }
     MVector<MString>& parents = it.value();

@@ -68,9 +68,7 @@ namespace __hidden_adhd_type_layout_analyzer{
                 return true;
             continue;
         }
-        if(ExprHasConstructorThisDependency(stmt->expr)
-            || ExprHasConstructorThisDependency(stmt->condition)
-            || ExprHasConstructorThisDependency(stmt->stepExpr))
+        if(ExprHasConstructorThisDependency(stmt->expr) || ExprHasConstructorThisDependency(stmt->condition) || ExprHasConstructorThisDependency(stmt->stepExpr))
             return true;
         if(stmt->initStmt){
             const Stmt* const initPtr = stmt->initStmt;
@@ -81,12 +79,10 @@ namespace __hidden_adhd_type_layout_analyzer{
             if(ExprHasConstructorThisDependency(arg))
                 return true;
         }
-        if(StmtsHaveConstructorSiblingReference(stmt->statements)
-            || StmtsHaveConstructorSiblingReference(stmt->elseStatements))
+        if(StmtsHaveConstructorSiblingReference(stmt->statements) || StmtsHaveConstructorSiblingReference(stmt->elseStatements))
             return true;
         for(const SwitchCase& sc : stmt->switchCases){
-            if(ExprHasConstructorThisDependency(sc.matchExpr)
-                || StmtsHaveConstructorSiblingReference(sc.statements))
+            if(ExprHasConstructorThisDependency(sc.matchExpr) || StmtsHaveConstructorSiblingReference(sc.statements))
                 return true;
         }
     }
@@ -94,13 +90,7 @@ namespace __hidden_adhd_type_layout_analyzer{
 }
 
 [[nodiscard]] b8 IsOrderIndependentScalarOrStorageBuiltin(const MStringView name)noexcept{
-    return
-        BuiltinTypeSemantics::IsScalarType(name)
-        || FindBuiltinSimdVectorType(name) != nullptr
-        || FindBuiltinSimdMatrixType(name) != nullptr
-        || FindBuiltinUnalignedVectorType(name) != nullptr
-        || FindBuiltinEnum(name) != nullptr
-    ;
+    return BuiltinTypeSemantics::IsScalarType(name) || FindBuiltinSimdVectorType(name) != nullptr || FindBuiltinSimdMatrixType(name) != nullptr || FindBuiltinUnalignedVectorType(name) != nullptr || FindBuiltinEnum(name) != nullptr;
 }
 
 
@@ -309,19 +299,12 @@ b8 TypeLayoutAnalyzer::isOrderIndependentFieldType(const TypeRef& type, const u3
         if(__hidden_adhd_type_layout_analyzer::IsOrderIndependentScalarOrStorageBuiltin(name))
             return true;
         if(const BuiltinObjectTypeInfo* obj = FindBuiltinObjectType(name)){
-            return
-                obj->isCopyMoveConstructible
-                && !obj->isAbstract
-                && !obj->isPolymorphicBase
-                && (obj->isBinarySerializable || obj->isSmallValue || obj->isArenaBacked)
-            ;
+            return obj->isCopyMoveConstructible && !obj->isAbstract && !obj->isPolymorphicBase && (obj->isBinarySerializable || obj->isSmallValue || obj->isArenaBacked);
         }
         if(const BuiltinGenericTypeInfo* generic = FindBuiltinGenericType(name)){
             if(!__hidden_adhd_type_layout_analyzer::IsOrderIndependentBuiltinGeneric(*generic, name))
                 return false;
-            const usize checkCount = (generic->paramKind == GenericParamKind::TypeAndCount && !unwrapped->templateArgs.empty())
-                ? 1u
-                : unwrapped->templateArgs.size();
+            const usize checkCount = (generic->paramKind == GenericParamKind::TypeAndCount && !unwrapped->templateArgs.empty()) ? 1u : unwrapped->templateArgs.size();
             for(usize i = 0u; i < checkCount; ++i){
                 const TypeArg& targ = unwrapped->templateArgs[i];
                 if(targ.type && !isOrderIndependentFieldType(*targ.type, depth + 1u))
@@ -353,9 +336,7 @@ b8 TypeLayoutAnalyzer::isOrderIndependentInitExpr(const Expr* const expr, const 
     case ExprKind::BitCast:
         return isOrderIndependentInitExpr(expr->lhs, depth + 1u);
     case ExprKind::MemberAccess:
-        if(expr->lhs && expr->lhs->kind == ExprKind::Identifier && expr->lhs->callTemplateArgs.empty()
-            && BuiltinTypeSemantics::IsNumericScalarType(m_symbols.resolveBaseTypeName(expr->lhs->text))
-            && BuiltinTypeSemantics::TryMapScalarLimitMember(expr->text))
+        if(expr->lhs && expr->lhs->kind == ExprKind::Identifier && expr->lhs->callTemplateArgs.empty() && BuiltinTypeSemantics::IsNumericScalarType(m_symbols.resolveBaseTypeName(expr->lhs->text)) && BuiltinTypeSemantics::TryMapScalarLimitMember(expr->text))
             return true;
         return isOrderIndependentInitExpr(expr->lhs, depth + 1u);
     case ExprKind::Call:
@@ -366,7 +347,8 @@ b8 TypeLayoutAnalyzer::isOrderIndependentInitExpr(const Expr* const expr, const 
 }
 
 b8 TypeLayoutAnalyzer::requiresDeclarationFieldOrder(const ClassDecl& decl, const Span<const FieldDecl* const> fields, const b8 ignoreRecordAlignment)const noexcept{
-    if(decl.isSerialize
+    if(
+        decl.isSerialize
         || decl.isGpuStageIo
         || decl.isMaterialStruct()
         || decl.isMaterialPatch()
@@ -377,7 +359,8 @@ b8 TypeLayoutAnalyzer::requiresDeclarationFieldOrder(const ClassDecl& decl, cons
         || decl.isSubsystem
         || !decl.assetTypeName.empty()
         || !decl.systemTypeName.empty()
-        || m_symbols.hasPolymorphicInterface(decl))
+        || m_symbols.hasPolymorphicInterface(decl)
+    )
         return true;
 
     for(const TypeRef* iface : decl.implementedInterfaces){
@@ -415,11 +398,7 @@ b8 TypeLayoutAnalyzer::requiresDeclarationFieldOrder(const ClassDecl& decl, cons
     for(const FieldDecl* field : fields){
         if(!field || field->isStatic)
             continue;
-        if(!field->shaderSemantic.empty()
-            || !field->vertexFormat.empty()
-            || field->hasVertexBufferIndex
-            || field->isVertexInstanced
-            || field->shaderInterpolationMask != 0u)
+        if(!field->shaderSemantic.empty() || !field->vertexFormat.empty() || field->hasVertexBufferIndex || field->isVertexInstanced || field->shaderInterpolationMask != 0u)
             return true;
         if(typeContainsGpuHandle(typeContainsGpuHandle, field->type, 0u))
             return true;
@@ -435,9 +414,7 @@ b8 TypeLayoutAnalyzer::areFieldDeclsAndInitsOrderIndependent(const Span<const Fi
             continue;
         const TypeRef* subType = field->type;
         if(substOwner && !substOwner->templateParams.empty()){
-            subType = instance
-                ? m_symbols.substituteTypeParams(field->type, substOwner->templateParams, instance)
-                : m_symbols.substituteTypeParams(*field->type, substOwner->templateParams, templateArgs);
+            subType = instance ? m_symbols.substituteTypeParams(field->type, substOwner->templateParams, instance) : m_symbols.substituteTypeParams(*field->type, substOwner->templateParams, templateArgs);
         }
         if(!subType || !isOrderIndependentFieldType(*subType, childDepth))
             return false;
@@ -462,20 +439,9 @@ b8 TypeLayoutAnalyzer::areFieldDeclsAndInitsOrderIndependent(const Span<const Fi
 
 b8 TypeLayoutAnalyzer::areClassFieldsAndInitsOrderIndependent(const ClassDecl& cls, const TypeRef* const instance, const Span<const TypeArg> templateArgs, const u32 depth)const noexcept{
     if(cls.isExtern){
-        return
-            !cls.hasExplicitDestructor
-            && cls.isBinarySerializable
-            && cls.isCopyConstructible
-            && !cls.isAbstract
-            && !cls.isPolymorphicBase
-        ;
+        return !cls.hasExplicitDestructor && cls.isBinarySerializable && cls.isCopyConstructible && !cls.isAbstract && !cls.isPolymorphicBase;
     }
-    if(cls.isExtensible
-        || cls.concreteBase
-        || !cls.assetTypeName.empty()
-        || !cls.systemTypeName.empty()
-        || cls.isSubsystem
-        || m_symbols.hasPolymorphicInterface(cls))
+    if(cls.isExtensible || cls.concreteBase || !cls.assetTypeName.empty() || !cls.systemTypeName.empty() || cls.isSubsystem || m_symbols.hasPolymorphicInterface(cls))
         return false;
     for(const TypeRef* iface : cls.implementedInterfaces){
         if(iface && interfaceInheritsNoCopy(*iface))
@@ -520,8 +486,7 @@ b8 TypeLayoutAnalyzer::isOrderIndependentCallInitExpr(const Expr& expr, const u3
         validTypeCtor = typeArgs.empty();
     }
     else if(const ClassDecl* cls = m_symbols.findClass(callee)){
-        validTypeCtor = (cls->isExtern || expr.arguments.empty() || !__hidden_adhd_type_layout_analyzer::HasAnyUserConstructor(*cls))
-            && areClassFieldsAndInitsOrderIndependent(*cls, nullptr, typeArgs, depth + 1u);
+        validTypeCtor = (cls->isExtern || expr.arguments.empty() || !__hidden_adhd_type_layout_analyzer::HasAnyUserConstructor(*cls)) && areClassFieldsAndInitsOrderIndependent(*cls, nullptr, typeArgs, depth + 1u);
     }
     else if(const TypeAliasDecl* aliasDecl = m_symbols.findTypeAlias(callee)){
         if(aliasDecl->aliasedType && aliasDecl->templateParams.empty()){
@@ -534,11 +499,7 @@ b8 TypeLayoutAnalyzer::isOrderIndependentCallInitExpr(const Expr& expr, const u3
     }
     else if(!m_symbols.hasTypeSymbol(callee)){
         if(const BuiltinObjectTypeInfo* obj = FindBuiltinObjectType(callee)){
-            validTypeCtor = typeArgs.empty()
-                && obj->isCopyMoveConstructible
-                && !obj->isAbstract
-                && !obj->isPolymorphicBase
-                && (obj->isBinarySerializable || obj->isSmallValue || obj->isArenaBacked);
+            validTypeCtor = typeArgs.empty() && obj->isCopyMoveConstructible && !obj->isAbstract && !obj->isPolymorphicBase && (obj->isBinarySerializable || obj->isSmallValue || obj->isArenaBacked);
         }
         else if(const BuiltinGenericTypeInfo* generic = FindBuiltinGenericType(callee)){
             validTypeCtor = __hidden_adhd_type_layout_analyzer::IsOrderIndependentBuiltinGeneric(*generic, callee);
@@ -641,9 +602,7 @@ b8 TypeLayoutAnalyzer::supportsClassOperation(const ClassDecl& decl, const Span<
     for(const FieldDecl* field : fields){
         if(!field || field->isStatic || !field->type)
             continue;
-        const TypeRef* type = instance && !decl.templateParams.empty() && !instance->templateArgs.empty()
-            ? m_symbols.substituteTypeParams(field->type, decl.templateParams, instance)
-            : field->type;
+        const TypeRef* type = instance && !decl.templateParams.empty() && !instance->templateArgs.empty() ? m_symbols.substituteTypeParams(field->type, decl.templateParams, instance) : field->type;
         if(type && !supportsTypeOperation(*type, requireCopy, assign, &current))
             return false;
     }

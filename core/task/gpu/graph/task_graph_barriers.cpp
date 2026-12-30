@@ -36,11 +36,7 @@ b8 GpuTaskGraph::applyCompiledBarriers(
     return true;
 }
 
-b8 GpuTaskGraph::applyCompiledBarrierValidated(
-    const GpuCompiledGraph::ReadView& planAccess,
-    const GpuCompiledBarrier& barrier,
-    CommandList& commandList
-)const{
+b8 GpuTaskGraph::applyCompiledBarrierValidated(const GpuCompiledGraph::ReadView& planAccess, const GpuCompiledBarrier& barrier, CommandList& commandList)const{
     if(!validResource(barrier.resource) || barrier.type >= GpuCompiledBarrierType::kCount)
         return false;
 
@@ -312,9 +308,7 @@ b8 GpuTaskGraph::reconcileTaskExitResourceStates(
         for(const GpuCompiledBarrier& barrier : epilogueBarriers){
             if(barrier.resource != use.resource)
                 continue;
-            const b8 isExportType = barrier.type == GpuCompiledBarrierType::TextureStateExport
-                || barrier.type == GpuCompiledBarrierType::BufferStateExport
-                || barrier.type == GpuCompiledBarrierType::AccelStructStateExport;
+            const b8 isExportType = barrier.type == GpuCompiledBarrierType::TextureStateExport || barrier.type == GpuCompiledBarrierType::BufferStateExport || barrier.type == GpuCompiledBarrierType::AccelStructStateExport;
             if(isExportType && GpuTaskGraphCompilerDetail::RangeContainsForType(resource.type, barrier.range, use.range)){
                 coveredByExportBarrier = true;
                 break;

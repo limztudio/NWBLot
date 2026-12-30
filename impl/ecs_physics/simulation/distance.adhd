@@ -106,12 +106,7 @@ LocalRayHit ShapeCastMeshViewRotatedDetailed(
                 best.normalHit = f32x3_u32(-worldOut.x, -worldOut.y, -worldOut.z, 1u);
                 outTriangleIndex = closeTri;
                 const MeshTriangle closeTriData = mesh.triangles[closeTri];
-                const VectorSingle closeBary = NwbPhysicsClosestPointBaryTriangle(
-                    closePt,
-                    VectorSingle(closeTriData.v0, 0.0f),
-                    VectorSingle(closeTriData.v1, 0.0f),
-                    VectorSingle(closeTriData.v2, 0.0f)
-                );
+                const VectorSingle closeBary = NwbPhysicsClosestPointBaryTriangle(closePt, VectorSingle(closeTriData.v0, 0.0f), VectorSingle(closeTriData.v1, 0.0f), VectorSingle(closeTriData.v2, 0.0f));
                 outBarycentrics = VectorSingle(closeBary.y, closeBary.z, 0.0f, 0.0f);
                 return best;
             }
@@ -282,15 +277,7 @@ VectorSingle ClosestPointOnHullLocal(const HullShape hull, const VectorSingle lo
     return bestCp;
 }
 
-b8 ClosestPointOnMeshAny(
-    const MeshShape mesh,
-    const VectorSingle localPoint,
-    const ShapeId shapeId,
-    const Optional<TriangleFilterCallback> triFilter,
-    mut VectorSingle outClosest,
-    mut VectorSingle outNormal,
-    mut u32 outTriangleIndex
-){
+b8 ClosestPointOnMeshAny(const MeshShape mesh, const VectorSingle localPoint, const ShapeId shapeId, const Optional<TriangleFilterCallback> triFilter, mut VectorSingle outClosest, mut VectorSingle outNormal, mut u32 outTriangleIndex){
     outClosest = localPoint;
     outNormal = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
     outTriangleIndex = s_NullIndex;
@@ -378,29 +365,12 @@ VectorSingle EpaSupportPairUnit(
     return VectorSingle(outWA - outWB, 0.0f);
 }
 
-VectorSingle EpaSupportPair(
-    const ShapeProxyView proxyA,
-    const VectorSingle posA,
-    const VectorSingle qA,
-    const ShapeProxyView proxyB,
-    const VectorSingle posB,
-    const VectorSingle qB,
-    const VectorSingle dirWorld,
-    mut VectorSingle outWA,
-    mut VectorSingle outWB
-){
+VectorSingle EpaSupportPair(const ShapeProxyView proxyA, const VectorSingle posA, const VectorSingle qA, const ShapeProxyView proxyB, const VectorSingle posB, const VectorSingle qB, const VectorSingle dirWorld, mut VectorSingle outWA, mut VectorSingle outWB){
     const VectorSingle dir = SafeNormalizeVec3(dirWorld, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
     return EpaSupportPairUnit(proxyA, posA, qA, proxyB, posB, qB, dir, outWA, outWB);
 }
 
-b8 ComputeEpaFaceNormal(
-    const FixedVector<f32x4, 64u> verts,
-    const u16 i0,
-    const u16 i1,
-    const u16 i2,
-    const VectorSingle interior,
-    mut EpaFace outFace
-){
+b8 ComputeEpaFaceNormal(const FixedVector<f32x4, 64u> verts, const u16 i0, const u16 i1, const u16 i2, const VectorSingle interior, mut EpaFace outFace){
     VectorSingle normalDist(0.0f, 1.0f, 0.0f, 0.0f);
     b8 flipped = false;
     if(!NwbPhysicsEpaComputeFacePlane(VectorSingle(verts[i0]), VectorSingle(verts[i1]), VectorSingle(verts[i2]), interior, normalDist, flipped)){
@@ -484,12 +454,7 @@ b8 ComputeEpaPenetrationViewsFromSimplex(
             EpaFace f1;
             EpaFace f2;
             EpaFace f3;
-            if(
-                ComputeEpaFaceNormal(verts, 0u, 1u, 2u, interior, f0)
-                && ComputeEpaFaceNormal(verts, 0u, 2u, 3u, interior, f1)
-                && ComputeEpaFaceNormal(verts, 0u, 3u, 1u, interior, f2)
-                && ComputeEpaFaceNormal(verts, 1u, 3u, 2u, interior, f3)
-            ){
+            if(ComputeEpaFaceNormal(verts, 0u, 1u, 2u, interior, f0) && ComputeEpaFaceNormal(verts, 0u, 2u, 3u, interior, f1) && ComputeEpaFaceNormal(verts, 0u, 3u, 1u, interior, f2) && ComputeEpaFaceNormal(verts, 1u, 3u, 2u, interior, f3)){
                 faces.push_back(f0);
                 faces.push_back(f1);
                 faces.push_back(f2);
@@ -569,10 +534,14 @@ b8 ComputeEpaPenetrationViewsFromSimplex(
         EpaFace f1;
         EpaFace f2;
         EpaFace f3;
-        if(!ComputeEpaFaceNormal(verts, 0u, 1u, 2u, interior, f0)) return false;
-        if(!ComputeEpaFaceNormal(verts, 0u, 2u, 3u, interior, f1)) return false;
-        if(!ComputeEpaFaceNormal(verts, 0u, 3u, 1u, interior, f2)) return false;
-        if(!ComputeEpaFaceNormal(verts, 1u, 3u, 2u, interior, f3)) return false;
+        if(!ComputeEpaFaceNormal(verts, 0u, 1u, 2u, interior, f0))
+            return false;
+        if(!ComputeEpaFaceNormal(verts, 0u, 2u, 3u, interior, f1))
+            return false;
+        if(!ComputeEpaFaceNormal(verts, 0u, 3u, 1u, interior, f2))
+            return false;
+        if(!ComputeEpaFaceNormal(verts, 1u, 3u, 2u, interior, f3))
+            return false;
         faces.push_back(f0);
         faces.push_back(f1);
         faces.push_back(f2);
@@ -805,16 +774,7 @@ LocalRayHit RayCastCylinder(const CylinderShape cyl, const VectorSingle xfPos, c
     return hit;
 }
 
-b8 TryRayCastConvexProxyPositiveFraction(
-    const ShapeProxy proxy,
-    const VectorSingle xfPos,
-    const VectorSingle xfRot,
-    const VectorSingle origin,
-    const VectorSingle translation,
-    const f32 maxFraction,
-    mut b8 outPositiveHit,
-    mut LocalRayHit outHit
-){
+b8 TryRayCastConvexProxyPositiveFraction(const ShapeProxy proxy, const VectorSingle xfPos, const VectorSingle xfRot, const VectorSingle origin, const VectorSingle translation, const f32 maxFraction, mut b8 outPositiveHit, mut LocalRayHit outHit){
     outPositiveHit = false;
     Array<f32x3u, 1u> ptPts;
     ptPts[0u] = f32x3u(0.0f, 0.0f, 0.0f);
@@ -872,17 +832,7 @@ LocalRayHit RayCastTaperedCapsule(const TaperedCapsuleShape tc, const VectorSing
     LocalRayHit hit;
     f32 tHit = 0.0f;
     VectorSingle hitN(0.0f, 1.0f, 0.0f, 0.0f);
-    if(!NwbPhysicsQueryRayTaperedCapsule(
-        origin,
-        translation,
-        maxFraction,
-        TransformPointValues(xfPos, xfRot, tc.center1()),
-        TransformPointValues(xfPos, xfRot, tc.center2()),
-        tc.radius1(),
-        tc.radius2(),
-        tHit,
-        hitN
-    ))
+    if(!NwbPhysicsQueryRayTaperedCapsule(origin, translation, maxFraction, TransformPointValues(xfPos, xfRot, tc.center1()), TransformPointValues(xfPos, xfRot, tc.center2()), tc.radius1(), tc.radius2(), tHit, hitN))
         return hit;
     if(tHit <= 0.0f){
         VectorSingle localN(0.0f, 1.0f, 0.0f, 0.0f);
@@ -904,22 +854,7 @@ LocalRayHit RayCastPlane(const PlaneShape plane, const VectorSingle xfPos, const
     NwbPhysicsComputeTangentBasisFromUnitNormal(nLocal, t1, t2);
     f32 tHit = 0.0f;
     VectorSingle enterLocalN = nLocal;
-    if(!NwbPhysicsQueryRayPlane(
-        localOrigin,
-        localDir,
-        maxFraction,
-        nLocal * plane.offset(),
-        t1,
-        t2,
-        nLocal,
-        plane.isFiniteExtent(),
-        plane.halfExtent.x,
-        plane.halfExtent.z,
-        s_FinitePlaneThickness,
-        cullBackFaces,
-        tHit,
-        enterLocalN
-    ))
+    if(!NwbPhysicsQueryRayPlane(localOrigin, localDir, maxFraction, nLocal * plane.offset(), t1, t2, nLocal, plane.isFiniteExtent(), plane.halfExtent.x, plane.halfExtent.z, s_FinitePlaneThickness, cullBackFaces, tHit, enterLocalN))
         return hit;
 
     const VectorSingle hitWorldN = SafeNormalizeVec3(Vector3Rotate(enterLocalN, xfRot), SafeNormalizeVec3(Vector3Rotate(nLocal, xfRot), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)));
@@ -938,29 +873,14 @@ LocalRayHit RayCastSegment(const SegmentShape seg, const VectorSingle xfPos, con
     LocalRayHit hit;
     f32 tHit = 0.0f;
     VectorSingle hitN(0.0f, 1.0f, 0.0f, 0.0f);
-    if(NwbPhysicsQueryRaySegmentZero(
-        origin,
-        translation,
-        maxFraction,
-        TransformPointValues(xfPos, xfRot, seg.point1()),
-        TransformPointValues(xfPos, xfRot, seg.point2()),
-        tHit,
-        hitN
-    )){
+    if(NwbPhysicsQueryRaySegmentZero(origin, translation, maxFraction, TransformPointValues(xfPos, xfRot, seg.point1()), TransformPointValues(xfPos, xfRot, seg.point2()), tHit, hitN)){
         hit.pointFraction = f32x4(origin + VectorSingle(translation, 0.0f) * tHit, tHit);
         hit.normalHit = f32x3_u32(hitN.x, hitN.y, hitN.z, 1u);
     }
     return hit;
 }
 
-Expected<SdfShape> MakeSdfShapeFromMesh(
-    const MeshShape mesh,
-    const u32 dimX,
-    const u32 dimY,
-    const u32 dimZ,
-    const f32 padding,
-    const f32 margin
-){
+Expected<SdfShape> MakeSdfShapeFromMesh(const MeshShape mesh, const u32 dimX, const u32 dimY, const u32 dimZ, const f32 padding, const f32 margin){
     if(mesh.triangles.empty() || mesh.nodes.empty() || dimX < 2u || dimY < 2u || dimZ < 2u || !IsFinite(VectorSingle(padding, margin, 0.0f, 0.0f)) || padding < 0.0f || margin < 0.0f)
         return MakeUnexpected(Failure());
 
@@ -1001,15 +921,7 @@ Expected<SdfShape> MakeSdfShapeFromMesh(
     return sdf;
 }
 
-LocalRayHit RayCastChain(
-    const ChainShape chain,
-    const VectorSingle xfPos,
-    const VectorSingle xfRot,
-    const VectorSingle origin,
-    const VectorSingle translation,
-    const f32 maxFraction,
-    mut u32 outSegmentIndex
-){
+LocalRayHit RayCastChain(const ChainShape chain, const VectorSingle xfPos, const VectorSingle xfRot, const VectorSingle origin, const VectorSingle translation, const f32 maxFraction, mut u32 outSegmentIndex){
     LocalRayHit best;
     outSegmentIndex = s_NullIndex;
     if(!chain.isValid() || chain.nodes.empty() || maxFraction < 0.0f)
@@ -1183,13 +1095,7 @@ LocalRayHit ShapeCastChainView(
     return best;
 }
 
-b8 ClosestPointOnChainLocal(
-    const ChainShape chain,
-    const VectorSingle localPoint,
-    mut VectorSingle outClosest,
-    mut VectorSingle outNormal,
-    mut u32 outSegmentIndex
-){
+b8 ClosestPointOnChainLocal(const ChainShape chain, const VectorSingle localPoint, mut VectorSingle outClosest, mut VectorSingle outNormal, mut u32 outSegmentIndex){
     outClosest = localPoint;
     outNormal = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
     outSegmentIndex = s_NullIndex;
@@ -1275,14 +1181,7 @@ b8 ClosestPointOnChainLocal(
     return true;
 }
 
-LocalRayHit RayCastSdf(
-    const SdfShape sdf,
-    const VectorSingle xfPos,
-    const VectorSingle xfRot,
-    const VectorSingle origin,
-    const VectorSingle translation,
-    const f32 maxFraction
-){
+LocalRayHit RayCastSdf(const SdfShape sdf, const VectorSingle xfPos, const VectorSingle xfRot, const VectorSingle origin, const VectorSingle translation, const f32 maxFraction){
     LocalRayHit hit;
     if(!sdf.isValid() || maxFraction < 0.0f)
         return hit;
@@ -1347,14 +1246,7 @@ LocalRayHit RayCastSdf(
     return hit;
 }
 
-f32 FindMinSdfConvexSeparation(
-    const ShapeProxyView queryProxy,
-    const VectorSingle qPosInSdf,
-    const VectorSingle qRotInSdf,
-    const SdfShape sdf,
-    mut VectorSingle outWitnessLocalSdf,
-    mut VectorSingle outOutwardGradLocalSdf
-){
+f32 FindMinSdfConvexSeparation(const ShapeProxyView queryProxy, const VectorSingle qPosInSdf, const VectorSingle qRotInSdf, const SdfShape sdf, mut VectorSingle outWitnessLocalSdf, mut VectorSingle outOutwardGradLocalSdf){
     if(queryProxy.kind == ProxyKind::PointCloud && queryProxy.points.size() == 1u && queryProxy.scaleMinMargin.w < 0.0f){
         const VectorSingle x = TransformPointValues(qPosInSdf, qRotInSdf, VectorSingle(queryProxy.points[0u], 0.0f));
         f32 rawD = 0.0f;
@@ -1384,11 +1276,7 @@ f32 FindMinSdfConvexSeparation(
     for(usize si = 0u; si < 7u; ++si){
         u8 supIdx = 0xffu;
         const VectorSingle seedDirWorld(seedDirs[si]);
-        VectorSingle x = TransformPointValues(
-            qPosInSdf,
-            qRotInSdf,
-            ComputeProxyViewSupport(queryProxy, Vector3InverseRotate(seedDirWorld, qRotInSdf), supIdx)
-        );
+        VectorSingle x = TransformPointValues(qPosInSdf, qRotInSdf, ComputeProxyViewSupport(queryProxy, Vector3InverseRotate(seedDirWorld, qRotInSdf), supIdx));
         f32 rawFx = 0.0f;
         VectorSingle gx(0.0f, 1.0f, 0.0f, 0.0f);
         sdf.sampleEffectiveDistanceAndGradient(x, rawFx, gx);
@@ -1396,11 +1284,7 @@ f32 FindMinSdfConvexSeparation(
 
         for(u32 fwIter = 0u; fwIter < 6u; ++fwIter){
             const VectorSingle descendDir = -gx;
-            const VectorSingle s = TransformPointValues(
-                qPosInSdf,
-                qRotInSdf,
-                ComputeProxyViewSupport(queryProxy, Vector3InverseRotate(descendDir, qRotInSdf), supIdx)
-            );
+            const VectorSingle s = TransformPointValues(qPosInSdf, qRotInSdf, ComputeProxyViewSupport(queryProxy, Vector3InverseRotate(descendDir, qRotInSdf), supIdx));
             const VectorSingle delta = VectorSingle(s - x, 0.0f);
             if(LengthSq(delta.xyz) <= 1.0e-10f)
                 break;
@@ -1445,16 +1329,7 @@ f32 FindMinSdfConvexSeparation(
     return bestSep;
 }
 
-LocalRayHit ShapeCastSdfView(
-    const ShapeProxyView queryProxy,
-    const VectorSingle queryPos,
-    const VectorSingle queryRot,
-    const VectorSingle translation,
-    const SdfShape sdf,
-    const VectorSingle sdfPos,
-    const VectorSingle sdfRot,
-    const f32 maxFraction
-){
+LocalRayHit ShapeCastSdfView(const ShapeProxyView queryProxy, const VectorSingle queryPos, const VectorSingle queryRot, const VectorSingle translation, const SdfShape sdf, const VectorSingle sdfPos, const VectorSingle sdfRot, const f32 maxFraction){
     LocalRayHit hit;
     if(!sdf.isValid() || IsProxyViewEmpty(queryProxy) || maxFraction < 0.0f)
         return hit;
@@ -1541,12 +1416,7 @@ LocalRayHit ShapeCastSdfView(
     return hit;
 }
 
-b8 ClosestPointOnSdfLocal(
-    const SdfShape sdf,
-    const VectorSingle localPoint,
-    mut VectorSingle outClosest,
-    mut VectorSingle outNormal
-){
+b8 ClosestPointOnSdfLocal(const SdfShape sdf, const VectorSingle localPoint, mut VectorSingle outClosest, mut VectorSingle outNormal){
     outClosest = localPoint;
     outNormal = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
     if(!sdf.isValid())

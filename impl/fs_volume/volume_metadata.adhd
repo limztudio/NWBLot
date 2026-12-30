@@ -100,9 +100,7 @@ b8 WriteVolumeIndex(mut VolumeStorage storage, const u64 nextFreeOffset, mut Vec
     header.indexBytes = required.value() - size_of<VolumeHeaderDisk>();
     header.nextFreeOffset = nextFreeOffset;
 
-    SortSequence<VolumeIndexEntryDisk>(records, lambda[](const VolumeIndexEntryDisk lhs, const VolumeIndexEntryDisk rhs) -> b8{
-        return LessNameHash(lhs.hash, rhs.hash);
-    });
+    SortSequence<VolumeIndexEntryDisk>(records, lambda[](const VolumeIndexEntryDisk lhs, const VolumeIndexEntryDisk rhs) -> b8{ return LessNameHash(lhs.hash, rhs.hash); });
     u64 writeEnd = storage.metadataBytes;
     if(storage.writtenMetadataBytes != 0u)
         writeEnd = Max(required.value(), storage.writtenMetadataBytes);

@@ -63,11 +63,7 @@ class MeshObjectDecodePipeline{
         const u32 primitiveCount = MeshletPrimitiveCount(meshlet);
         for(u32 primitiveIndex = groupThreadID.x; primitiveIndex < primitiveCount; primitiveIndex += s_MeshShaderGroupSizeX){
             const u32 primitiveBase = meshlet.primitiveOffset + primitiveIndex * s_MeshletTriangleIndexCount;
-            const u32x3u localIndices = u32x3u(
-                NwbMeshLoadMeshletPrimitiveIndex(primitiveBase),
-                NwbMeshLoadMeshletPrimitiveIndex(primitiveBase + 1u),
-                NwbMeshLoadMeshletPrimitiveIndex(primitiveBase + 2u)
-            );
+            const u32x3u localIndices = u32x3u(NwbMeshLoadMeshletPrimitiveIndex(primitiveBase), NwbMeshLoadMeshletPrimitiveIndex(primitiveBase + 1u), NwbMeshLoadMeshletPrimitiveIndex(primitiveBase + 2u));
             const u32 baseVertex = s_ShaderMeshObjectFirstVertexIndex + meshlet.localVertexOffset;
             const u32x3u indices = u32x3u(localIndices.x + baseVertex, localIndices.y + baseVertex, localIndices.z + baseVertex);
             NwbMeshStoreGeneratedIndices(push, primitiveBase, indices);

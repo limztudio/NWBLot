@@ -463,9 +463,18 @@ void BuildPhysicsDebugLinesCore<TSink : IPhysicsDebugLineSink>(
                             hasSixLinLimit = true;
                             const f32 l = Clamp(ex.sixDofAxes[ax].lowerLimit, -10.0f, 10.0f);
                             const f32 h = Clamp(ex.sixDofAxes[ax].upperLimit, -10.0f, 10.0f);
-                            if(ax == 0u){ sixLinLo = VectorSetX(sixLinLo, l); sixLinHi = VectorSetX(sixLinHi, h); }
-                            else if(ax == 1u){ sixLinLo = VectorSetY(sixLinLo, l); sixLinHi = VectorSetY(sixLinHi, h); }
-                            else{ sixLinLo = VectorSetZ(sixLinLo, l); sixLinHi = VectorSetZ(sixLinHi, h); }
+                            if(ax == 0u){
+                                sixLinLo = VectorSetX(sixLinLo, l);
+                                sixLinHi = VectorSetX(sixLinHi, h);
+                            }
+                            else if(ax == 1u){
+                                sixLinLo = VectorSetY(sixLinLo, l);
+                                sixLinHi = VectorSetY(sixLinHi, h);
+                            }
+                            else{
+                                sixLinLo = VectorSetZ(sixLinLo, l);
+                                sixLinHi = VectorSetZ(sixLinHi, h);
+                            }
                         }
                     }
                 }
@@ -1061,13 +1070,7 @@ PhysicsDebugDrawStats FinalizePhysicsDebugDrawStats(const PhysicsDebugPhaseBudge
     return stats;
 }
 
-PhysicsDebugDrawStats BuildPhysicsDebugLinesToSink<TSink : IPhysicsDebugLineSink>(
-    const PhysicsWorld world,
-    const PhysicsDebugDrawOptions options,
-    const PhysicsDebugScreenProjector projector,
-    mut TSink sink,
-    mut PhysicsDebugDrawScratch scratch
-){
+PhysicsDebugDrawStats BuildPhysicsDebugLinesToSink<TSink : IPhysicsDebugLineSink>(const PhysicsWorld world, const PhysicsDebugDrawOptions options, const PhysicsDebugScreenProjector projector, mut TSink sink, mut PhysicsDebugDrawScratch scratch){
     sink.clear();
     if(!CanEnableDebugRuntime())
         return PhysicsDebugDrawStats();

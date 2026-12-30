@@ -48,7 +48,10 @@ private:
 
 public:
     GpuOverlapMetricTracker(Alloc::GlobalArena& arena, Perf::TimingSink& timing)noexcept
-        : m_arena(arena), m_timing(timing), m_overlapRecords(arena){}
+        : m_arena(arena)
+        , m_timing(timing)
+        , m_overlapRecords(arena)
+    {}
 
 
 public:

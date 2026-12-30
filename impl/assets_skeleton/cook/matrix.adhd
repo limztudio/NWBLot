@@ -16,16 +16,8 @@ b8 HasSkeletonJointMatrixColumnCount(const usize columnCount){
     return columnCount == cast<usize>(s_SkeletonJointMatrixColumnCount);
 }
 
-SkeletonJointMatrix BuildSkeletonJointMatrixFromRows(
-    const Array<f32, 4> row0,
-    const Array<f32, 4> row1,
-    const Array<f32, 4> row2
-){
-    return SkeletonJointMatrix(
-        row0[0u], row0[1u], row0[2u], row0[3u],
-        row1[0u], row1[1u], row1[2u], row1[3u],
-        row2[0u], row2[1u], row2[2u], row2[3u]
-    );
+SkeletonJointMatrix BuildSkeletonJointMatrixFromRows(const Array<f32, 4> row0, const Array<f32, 4> row1, const Array<f32, 4> row2){
+    return SkeletonJointMatrix(row0[0u], row0[1u], row0[2u], row0[3u], row1[0u], row1[1u], row1[2u], row1[3u], row2[0u], row2[1u], row2[2u], row2[3u]);
 }
 
 b8 ValidateSkeletonJointMatrixRowList(const b8 isList, const usize rowCount, const Path nwbFilePath, const StringView metaKind, const StringView label){
@@ -36,14 +28,7 @@ b8 ValidateSkeletonJointMatrixRowList(const b8 isList, const usize rowCount, con
     return false;
 }
 
-b8 ValidateSkeletonJointMatrixColumnList(
-    const b8 isList,
-    const usize columnCount,
-    const Path nwbFilePath,
-    const StringView metaKind,
-    const StringView label,
-    const usize rowIndex
-){
+b8 ValidateSkeletonJointMatrixColumnList(const b8 isList, const usize columnCount, const Path nwbFilePath, const StringView metaKind, const StringView label, const usize rowIndex){
     if(isList && HasSkeletonJointMatrixColumnCount(columnCount))
         return true;
 
@@ -51,14 +36,7 @@ b8 ValidateSkeletonJointMatrixColumnList(
     return false;
 }
 
-void LogSkeletonJointMatrixElementFailure(
-    const b8 isNumeric,
-    const Path nwbFilePath,
-    const StringView metaKind,
-    const StringView label,
-    const usize rowIndex,
-    const usize columnIndex
-){
+void LogSkeletonJointMatrixElementFailure(const b8 isNumeric, const Path nwbFilePath, const StringView metaKind, const StringView label, const usize rowIndex, const usize columnIndex){
     if(!isNumeric){
         error("{} meta '{}': '{}' row {} column {} must be numeric", metaKind, nwbFilePath, label, rowIndex, columnIndex);
         return;

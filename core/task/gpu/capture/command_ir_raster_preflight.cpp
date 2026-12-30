@@ -79,11 +79,7 @@ template<typename GetVertexBindingFn>
         for(u8 bindingIndex = 0u; bindingIndex < vertexBindingCount; ++bindingIndex){
             const GpuCommandIrRasterVertexBinding binding = getVertexBinding(bindingIndex);
             const GpuCommandIrDetail::RasterVertexCacheEntry& cached = state.vertexBuffers[bindingIndex];
-            if(
-                cached.slot != binding.slot
-                || cached.resourceGeneration != binding.resource.generation
-                || cached.resourceIndex != binding.resource.index
-            ){
+            if(cached.slot != binding.slot || cached.resourceGeneration != binding.resource.generation || cached.resourceIndex != binding.resource.index){
                 matchesCachedState = false;
                 break;
             }
@@ -290,10 +286,7 @@ GpuCommandIrReplayError::Enum ValidateSetGraphicsStateWireGraphOperation(
     };
     const GpuGraphPipelineId pipeline{ .generation = generation, .index = wire.pipelineIndex };
     const GpuGraphResourceId colorAttachment{ .generation = generation, .index = wire.colorAttachmentIndex };
-    const GpuGraphResourceId indexResource = wire.indexResourceIndex != Limit<u32>::s_Max
-        ? GpuGraphResourceId{ .generation = generation, .index = wire.indexResourceIndex }
-        : GpuGraphResourceId{}
-    ;
+    const GpuGraphResourceId indexResource = wire.indexResourceIndex != Limit<u32>::s_Max ? GpuGraphResourceId{ .generation = generation, .index = wire.indexResourceIndex } : GpuGraphResourceId{};
     const Viewport viewport{ wire.viewportMinX, wire.viewportMaxX, wire.viewportMinY, wire.viewportMaxY, wire.viewportMinZ, wire.viewportMaxZ };
     const Rect scissor{ wire.scissor.minX, wire.scissor.maxX, wire.scissor.minY, wire.scissor.maxY };
     const Color blendConstantColor{ wire.blendConstantColor.r, wire.blendConstantColor.g, wire.blendConstantColor.b, wire.blendConstantColor.a };

@@ -132,17 +132,7 @@ FontAtlasRasterMode ResolveBakeFontAtlasRasterMode(const b8 outline){
     return FontAtlasRasterMode::Bitmap;
 }
 
-b8 ValidateBakeGlyphBitmapFootprint(
-    const u32 glyphId,
-    const b8 isGrayPixelMode,
-    const u32 width,
-    const u32 rows,
-    const u32 extent,
-    const u32 maxGroups,
-    const u64 capacity,
-    mut u64 inOutRasterBytes,
-    mut usize outByteCount
-){
+b8 ValidateBakeGlyphBitmapFootprint(const u32 glyphId, const b8 isGrayPixelMode, const u32 width, const u32 rows, const u32 extent, const u32 maxGroups, const u64 capacity, mut u64 inOutRasterBytes, mut usize outByteCount){
     if(!isGrayPixelMode || width + s_GlyphGuardExtent > extent || rows + s_GlyphGuardExtent > extent){
         error("font_builder: glyph {} footprint {}x{} exceeds page {} including guards", glyphId, width + s_GlyphGuardExtent, rows + s_GlyphGuardExtent, extent);
         return false;
@@ -157,14 +147,7 @@ b8 ValidateBakeGlyphBitmapFootprint(
     return true;
 }
 
-void PopulateBakeGlyphRecord(
-    const u32 width,
-    const u32 rows,
-    const i32 bitmapLeft,
-    const i32 bitmapTop,
-    const f32 designPerPixel,
-    mut FontAtlasGlyph inOutRecord
-){
+void PopulateBakeGlyphRecord(const u32 width, const u32 rows, const i32 bitmapLeft, const i32 bitmapTop, const f32 designPerPixel, mut FontAtlasGlyph inOutRecord){
     inOutRecord.width = width;
     inOutRecord.height = rows;
     const f32 leftPixels = cast<f32>(bitmapLeft);

@@ -68,15 +68,10 @@ static constexpr Array<ButtonMapping, 14u> s_ButtonMappings = {{
 static constexpr f32 s_TriggerScale = 1.0f / 255.0f;
 
 
-static void EmitAxisMask(
-    InputDispatcher& input,
-    const u32 slotIndex,
-    const u32 mask,
-    const i32 baseAxis,
-    const u32 laneCount,
-    const SIMDVectorSingle values,
-    Array<f32, static_cast<usize>(GamepadAxis::kCount)>& cachedAxes
-){
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+static void EmitAxisMask(InputDispatcher& input, const u32 slotIndex, const u32 mask, const i32 baseAxis, const u32 laneCount, const SIMDVectorSingle values, Array<f32, static_cast<usize>(GamepadAxis::kCount)>& cachedAxes){
     const Array<f32, 4u> laneValues = {{ VectorGetX(values), VectorGetY(values), VectorGetZ(values), VectorGetW(values) }};
     for(u32 lane = 0u; lane < laneCount; ++lane){
         if((mask & (1u << lane)) == 0u)
@@ -154,20 +149,10 @@ void Win32GamepadPoller::poll(InputDispatcher& input, const f32 delta, const b8 
         for(const ButtonMapping& mapping : s_ButtonMappings)
             UpdateGamepadButtonState(i, mapping.button, (gp.wButtons & mapping.xinputMask) != 0u, input, slot.buttons);
 
-        const SIMDVectorSingle rawSticks = VectorSet(
-            static_cast<f32>(gp.sThumbLX),
-            static_cast<f32>(gp.sThumbLY),
-            static_cast<f32>(gp.sThumbRX),
-            static_cast<f32>(gp.sThumbRY)
-        );
+        const SIMDVectorSingle rawSticks = VectorSet(static_cast<f32>(gp.sThumbLX), static_cast<f32>(gp.sThumbLY), static_cast<f32>(gp.sThumbRX), static_cast<f32>(gp.sThumbRY));
         const SIMDVectorSingle stickScales = VectorSelect(VectorReplicate(s_PosThumbScale), VectorReplicate(s_NegThumbScale), VectorLess(rawSticks, VectorZero()));
         const SIMDVectorSingle sticks = VectorClamp(VectorMultiply(rawSticks, stickScales), VectorReplicate(-1.0f), VectorSplatOne());
-        const SIMDVectorSingle prevSticks = VectorSet(
-            slot.axes[GamepadAxis::LeftX],
-            slot.axes[GamepadAxis::LeftY],
-            slot.axes[GamepadAxis::RightX],
-            slot.axes[GamepadAxis::RightY]
-        );
+        const SIMDVectorSingle prevSticks = VectorSet(slot.axes[GamepadAxis::LeftX], slot.axes[GamepadAxis::LeftY], slot.axes[GamepadAxis::RightX], slot.axes[GamepadAxis::RightY]);
         const u32 stickMask = VectorMoveMask(VectorGreater(VectorAbs(VectorSubtract(sticks, prevSticks)), epsVec));
         if(stickMask != 0u)
             EmitAxisMask(input, i, stickMask, GamepadAxis::LeftX, 4u, sticks, slot.axes);

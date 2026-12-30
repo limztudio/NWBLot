@@ -99,20 +99,14 @@ Expected<GpuTaskId> DeclareRendererFeatureStagePasses(
             continue;
         const Expected<Optional<GpuTaskId>> declared = entry.feature.value().declarePasses(graph, graphics, currentDependency, resources);
         if(!declared.has_value()){
-            warning(
-                "RendererSystem: render feature '{}' failed to declare graph passes"
-                , entry.feature.value().featureName().resolvedText()
-            );
+            warning("RendererSystem: render feature '{}' failed to declare graph passes", entry.feature.value().featureName().resolvedText());
             return MakeUnexpected(Failure());
         }
         if(declared.value().has_value()){
             const GpuTaskId nextTask = declared.value().value();
             const GpuTaskGraphDeclarationReadView declarations(graph);
             if(!nextTask.valid() || !declarations.validTask(nextTask)){
-                warning(
-                    "RendererSystem: render feature '{}' returned an invalid task id"
-                    , entry.feature.value().featureName().resolvedText()
-                );
+                warning("RendererSystem: render feature '{}' returned an invalid task id", entry.feature.value().featureName().resolvedText());
                 return MakeUnexpected(Failure());
             }
             currentDependency = nextTask;

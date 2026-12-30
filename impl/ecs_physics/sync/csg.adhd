@@ -10,12 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void GatherActiveEcsCsgCutters(
-    mut World world,
-    mut CsgShapeRegistry csgRegistry,
-    mut Vector<EcsGatheredCsgCutter> outCutters,
-    mut u64 outGlobalCutterSignature
-){
+void GatherActiveEcsCsgCutters(mut World world, mut CsgShapeRegistry csgRegistry, mut Vector<EcsGatheredCsgCutter> outCutters, mut u64 outGlobalCutterSignature){
     outCutters.clear();
     u64 globalSig = 0x517CC1B727220A95u;
     const auto cutterView = world.view<CsgCutterComponent>();
@@ -204,10 +199,7 @@ b8 RebuildSingleColliderEntryCsg(
     if(!entry.syncCsgCuts || entry.shapeType != ShapeType::Mesh)
         return ClearCsgEntryCarvedGeometryIfSet(st);
 
-    const u64 inlineMeshHash = ComputeEcsInlineMeshHash(
-        Span<f32x4>(entry.meshVertices.data(), entry.meshVertices.size()),
-        Span<u32>(entry.meshIndices.data(), entry.meshIndices.size())
-    );
+    const u64 inlineMeshHash = ComputeEcsInlineMeshHash(Span<f32x4>(entry.meshVertices.data(), entry.meshVertices.size()), Span<u32>(entry.meshIndices.data(), entry.meshIndices.size()));
     const Name primaryMeshName = entry.meshAsset.name();
     const Name collisionMeshName = entry.collisionMeshAsset.name();
 
@@ -230,12 +222,7 @@ b8 RebuildSingleColliderEntryCsg(
         return false;
 
     const VectorSingle signedScale = ResolveSignedColliderScale(VectorSingle(worldPose.scale));
-    const MatrixSingle entryLocalMat = MatrixAffineTransformation(
-        VectorSingle(1.0f, 1.0f, 1.0f, 0.0f),
-        VectorSingle(0.0f),
-        SafeNormalizeQuat(VectorSingle(entry.localRotation)),
-        VectorSingle(entry.center) * signedScale
-    );
+    const MatrixSingle entryLocalMat = MatrixAffineTransformation(VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), VectorSingle(0.0f), SafeNormalizeQuat(VectorSingle(entry.localRotation)), VectorSingle(entry.center) * signedScale);
     const MatrixSingle meshToWorld = Mul(entityNoScale, Mul(entryLocalMat, scaleOnlyMat));
 
     scratch.csgLocalCutsScratch.clear();
@@ -292,12 +279,7 @@ b8 RebuildSingleColliderEntryCsg(
     if(baseSig == 0u)
         baseSig = 1u;
 
-    if(
-        !forceRebuild
-        && st.hasCarvedGeometry
-        && st.lastCutterSignature == cutterSig
-        && st.lastBaseMeshSignature == baseSig
-    ){
+    if(!forceRebuild && st.hasCarvedGeometry && st.lastCutterSignature == cutterSig && st.lastBaseMeshSignature == baseSig){
         StoreCsgColliderInputCache(worldPose, entry, primaryMeshName, collisionMeshName, receiverGroup, inlineMeshHash, globalCutterSig, skinInputSig, receiverDisabled, st);
         return false;
     }
@@ -446,18 +428,8 @@ b8 RebuildSingleEntityCsgCollider(
     }
 
     const VectorSingle signedScale = ResolveSignedColliderScale(VectorSingle(worldPose.scale));
-    const MatrixSingle entityNoScale = MatrixAffineTransformation(
-        VectorSingle(1.0f, 1.0f, 1.0f, 0.0f),
-        VectorSingle(0.0f),
-        SafeNormalizeQuat(VectorSingle(worldPose.transform.rotation)),
-        VectorSingle(worldPose.transform.position)
-    );
-    const MatrixSingle scaleOnlyMat = MatrixAffineTransformation(
-        signedScale,
-        VectorSingle(0.0f),
-        VectorSingle(0.0f, 0.0f, 0.0f, 1.0f),
-        VectorSingle(0.0f)
-    );
+    const MatrixSingle entityNoScale = MatrixAffineTransformation(VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), VectorSingle(0.0f), SafeNormalizeQuat(VectorSingle(worldPose.transform.rotation)), VectorSingle(worldPose.transform.position));
+    const MatrixSingle scaleOnlyMat = MatrixAffineTransformation(signedScale, VectorSingle(0.0f), VectorSingle(0.0f, 0.0f, 0.0f, 1.0f), VectorSingle(0.0f));
     const u64 skinInputSig = ComputeEcsEntitySkinInputSignature(entity, scopedNames, world);
 
     mut EcsCsgColliderEntityState entState = scratch.csgColliderStates.try_emplace(entity, EcsCsgColliderEntityState()).first.value();

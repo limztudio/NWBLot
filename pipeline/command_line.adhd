@@ -19,6 +19,10 @@ const i32 s_PipelineExitSuccess = 0;
 const i32 s_PipelineExitFailure = 1;
 const i32 s_PipelineExitFatal = -1;
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 String ResolveEffectivePipelineConfiguration(const StringView configuration){
     const String canonical = BuildCanonicalSafeCacheName(configuration);
     if(canonical.empty())
@@ -132,7 +136,17 @@ Optional<i32> ParsePipelineOptions(const ConsoleArguments arguments, const Pipel
         error("Pipeline: provide --input or --input-list");
         return Optional<i32>(s_PipelineExitFailure);
     }
-    if(!ValidPipelineInputs(options.inputs) || !ValidPipelineInputs(options.assetRoots) || !ValidPipelineInputs(options.logicRoots) || !ValidPipelineInputs(options.subsystemRoots) || !ValidPipelineInputs(options.shaderRoots) || !ValidPipelineInputs(shaderLists) || !ValidPipelineText(options.repoRoot) || !ValidPipelineText(options.outputPath) || !ValidPipelineText(options.shaderCompositionManifest))
+    if(
+        !ValidPipelineInputs(options.inputs)
+        || !ValidPipelineInputs(options.assetRoots)
+        || !ValidPipelineInputs(options.logicRoots)
+        || !ValidPipelineInputs(options.subsystemRoots)
+        || !ValidPipelineInputs(options.shaderRoots)
+        || !ValidPipelineInputs(shaderLists)
+        || !ValidPipelineText(options.repoRoot)
+        || !ValidPipelineText(options.outputPath)
+        || !ValidPipelineText(options.shaderCompositionManifest)
+    )
         return Optional<i32>(s_PipelineExitFailure);
     if(options.outputPath.empty()){
         error("Pipeline: output path must not be empty");

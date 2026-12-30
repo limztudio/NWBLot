@@ -89,12 +89,7 @@ class RayTracingOpticalSceneGather{
 
     public u64 contentHash()const{
         const OpticalSceneIdentityBuilder builder = OpticalSceneIdentityBuilder();
-        u64 hash = builder.baseHash(
-            this.header,
-            Span<NwbOpticalInstance>(this.instances),
-            !this.runtimeBounds.empty(),
-            this.boundsCompleteExceptRuntime
-        );
+        u64 hash = builder.baseHash(this.header, Span<NwbOpticalInstance>(this.instances), !this.runtimeBounds.empty(), this.boundsCompleteExceptRuntime);
         for(const RayTracingOpticalRuntimeBounds bounds : this.runtimeBounds)
             hash = builder.updateRuntimeBounds(hash, MatrixSingle(bounds.objectToWorld), bounds.instanceIndex);
         return hash;
@@ -146,26 +141,10 @@ b8 ValidOpticalBoundsFinalizeRecordState(
     const usize blobByteSize,
     const usize expectedByteSize
 ){
-    return
-        hasSource
-        && hasFinalize
-        && hasInputs
-        && !commandIrCapture
-        && matchesQueue
-        && hasPipeline
-        && hasInputBuffer
-        && hasOutputBuffer
-        && blobByteSize == expectedByteSize
-    ;
+    return hasSource && hasFinalize && hasInputs && !commandIrCapture && matchesQueue && hasPipeline && hasInputBuffer && hasOutputBuffer && blobByteSize == expectedByteSize;
 }
 
-b8 ValidOpticalBoundsFinalizeDeclareInputs(
-    const b8 hasFinalize,
-    const b8 hasUploadBuffer,
-    const b8 sourceValid,
-    const usize inputCount,
-    const usize boundsBufferCount
-){
+b8 ValidOpticalBoundsFinalizeDeclareInputs(const b8 hasFinalize, const b8 hasUploadBuffer, const b8 sourceValid, const usize inputCount, const usize boundsBufferCount){
     return hasFinalize && hasUploadBuffer && sourceValid && inputCount != 0u && inputCount == boundsBufferCount;
 }
 

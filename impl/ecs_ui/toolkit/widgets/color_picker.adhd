@@ -195,12 +195,7 @@ Expected<Color> TryParseColorHex(const StringView text){
                 return MakeUnexpected(Failure());
             aByte = cast<u8>(aN.value() * 17u);
         }
-        return Color(
-            cast<f32>(rN.value() * 17u) / 255.0f,
-            cast<f32>(gN.value() * 17u) / 255.0f,
-            cast<f32>(bN.value() * 17u) / 255.0f,
-            cast<f32>(aByte) / 255.0f
-        );
+        return Color(cast<f32>(rN.value() * 17u) / 255.0f, cast<f32>(gN.value() * 17u) / 255.0f, cast<f32>(bN.value() * 17u) / 255.0f, cast<f32>(aByte) / 255.0f);
     }
     if(hexLen == 6u || hexLen == 8u){
         const Expected<u8> rB = ParseHexByte(cast<u8>(text[start]), cast<u8>(text[start + 1u]));
@@ -215,12 +210,7 @@ Expected<Color> TryParseColorHex(const StringView text){
                 return MakeUnexpected(Failure());
             aByte = aB.value();
         }
-        return Color(
-            cast<f32>(rB.value()) / 255.0f,
-            cast<f32>(gB.value()) / 255.0f,
-            cast<f32>(bB.value()) / 255.0f,
-            cast<f32>(aByte) / 255.0f
-        );
+        return Color(cast<f32>(rB.value()) / 255.0f, cast<f32>(gB.value()) / 255.0f, cast<f32>(bB.value()) / 255.0f, cast<f32>(aByte) / 255.0f);
     }
     return MakeUnexpected(Failure());
 }
@@ -314,7 +304,8 @@ b8 IsValidColorPickerOptions(const ColorPickerOptions options){
 }
 
 b8 IsValidColorPickerStyle(const ColorPickerStyle style){
-    return IsValidPaintColor(style.borderColor)
+    return
+        IsValidPaintColor(style.borderColor)
         && IsValidPaintColor(style.checkerLight)
         && IsValidPaintColor(style.checkerDark)
         && IsFinite(VectorSingle(style.svHeight, style.barHeight, style.swatchHeight, style.gap))
@@ -323,7 +314,8 @@ b8 IsValidColorPickerStyle(const ColorPickerStyle style){
         && style.barHeight > 0.0f
         && style.swatchHeight > 0.0f
         && style.gap >= 0.0f
-        && style.reticleRadius > 0.0f;
+        && style.reticleRadius > 0.0f
+    ;
 }
 
 f32 ComputeColorPickerIntrinsicHeight(const ColorPickerOptions options, const ColorPickerStyle style){
@@ -340,13 +332,7 @@ b8 ColorsEqualExact(const Color lhs, const Color rhs){
 }
 
 b8 ApplyColorPickerSvGesture(const PointerGesture gesture, mut ColorPickerState state, mut b8 outChanged){
-    if(
-        !gesture.id.valid()
-        || !IsValidUiRect(gesture.referenceRectangle)
-        || !(gesture.referenceRectangle.width > 0.0f)
-        || !(gesture.referenceRectangle.height > 0.0f)
-        || !IsFinite(VectorSingle(gesture.position.x, gesture.position.y, 0.0f, 0.0f))
-    )
+    if(!gesture.id.valid() || !IsValidUiRect(gesture.referenceRectangle) || !(gesture.referenceRectangle.width > 0.0f) || !(gesture.referenceRectangle.height > 0.0f) || !IsFinite(VectorSingle(gesture.position.x, gesture.position.y, 0.0f, 0.0f)))
         return false;
     const VectorSingle boxPos(gesture.referenceRectangle.x, gesture.referenceRectangle.y, 0.0f, 0.0f);
     const VectorSingle boxSize(gesture.referenceRectangle.width, gesture.referenceRectangle.height, 1.0f, 1.0f);
@@ -367,12 +353,7 @@ b8 ApplyColorPickerSvGesture(const PointerGesture gesture, mut ColorPickerState 
 }
 
 b8 ApplyColorPickerBarGesture(const PointerGesture gesture, const b8 isAlpha, mut ColorPickerState state, mut b8 outChanged){
-    if(
-        !gesture.id.valid()
-        || !IsValidUiRect(gesture.referenceRectangle)
-        || !(gesture.referenceRectangle.width > 0.0f)
-        || !IsFinite(VectorSingle(gesture.position.x, 0.0f, 0.0f, 0.0f))
-    )
+    if(!gesture.id.valid() || !IsValidUiRect(gesture.referenceRectangle) || !(gesture.referenceRectangle.width > 0.0f) || !IsFinite(VectorSingle(gesture.position.x, 0.0f, 0.0f, 0.0f)))
         return false;
     const f32 normX = Clamp(VectorSingle((gesture.position.x - gesture.referenceRectangle.x) / gesture.referenceRectangle.width), VectorSingle(0.0f), VectorSingle(1.0f)).x;
     const Color prevColor = state.m_color;

@@ -22,15 +22,7 @@ const usize s_MeshletDisconnectedCandidateParallelOversubscription = 4u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-f32 EvaluateMeshletCandidateScore(
-    const u32 sharedVertexCount,
-    const u32 missingVertexCount,
-    const f32 predictedRadiusGrowth,
-    const f32 centroidDistance,
-    const f32 normalCoherence,
-    const f32 coneWidening,
-    const b8 disconnected
-){
+f32 EvaluateMeshletCandidateScore(const u32 sharedVertexCount, const u32 missingVertexCount, const f32 predictedRadiusGrowth, const f32 centroidDistance, const f32 normalCoherence, const f32 coneWidening, const b8 disconnected){
     f32 disconnectedPenalty = 0.0f;
     if(disconnected)
         disconnectedPenalty = s_MeshletScoreDisconnectedPenalty;
@@ -59,12 +51,7 @@ void ResetMeshletScoreState(mut MeshletScoreState state){
     state.hasValidNormalAxis = false;
 }
 
-f32 PredictMeshletScoreRadius(
-    const VectorSingle stateMinBounds,
-    const VectorSingle stateMaxBounds,
-    const VectorSingle triMinBounds,
-    const VectorSingle triMaxBounds
-){
+f32 PredictMeshletScoreRadius(const VectorSingle stateMinBounds, const VectorSingle stateMaxBounds, const VectorSingle triMinBounds, const VectorSingle triMaxBounds){
     const VectorSingle minBounds = Min(stateMinBounds, triMinBounds);
     const VectorSingle maxBounds = Max(stateMaxBounds, triMaxBounds);
     const VectorSingle extents = (maxBounds - minBounds) * 0.5f;
@@ -77,23 +64,13 @@ f32 MeshletScoreCentroidDistance(const u32 primitiveCount, const VectorSingle st
     return Length((triangleCentroid - stateCentroid).xyz);
 }
 
-f32 MeshletScoreNormalCoherenceFromUnitNormal(
-    const b8 hasValidNormalAxis,
-    const VectorSingle stateNormalAxis,
-    const VectorSingle candidateUnitNormal,
-    const b8 candidateHasValidNormal
-){
+f32 MeshletScoreNormalCoherenceFromUnitNormal(const b8 hasValidNormalAxis, const VectorSingle stateNormalAxis, const VectorSingle candidateUnitNormal, const b8 candidateHasValidNormal){
     if(!candidateHasValidNormal || !hasValidNormalAxis)
         return 0.0f;
     return Dot(stateNormalAxis.xyz, candidateUnitNormal.xyz);
 }
 
-Expected<f32> TryComputeMeshletScoreConeCutoffFromActiveNormals(
-    const MeshletScoreState state,
-    const VectorSingle axis,
-    const VectorSingle extraUnitNormal,
-    const b8 hasExtraValidNormal
-){
+Expected<f32> TryComputeMeshletScoreConeCutoffFromActiveNormals(const MeshletScoreState state, const VectorSingle axis, const VectorSingle extraUnitNormal, const b8 hasExtraValidNormal){
     if(!IsValidMeshletDirection3(axis))
         return MakeUnexpected(Failure());
 
@@ -133,20 +110,12 @@ Expected<f32> TryComputeMeshletScoreConeCutoffFromActiveNormals(
     return coneCutoff;
 }
 
-f32 PredictMeshletScoreConeWideningFromActiveNormals(
-    const MeshletScoreState state,
-    const MeshletTriangleCalculation triangleCalculation
-){
+f32 PredictMeshletScoreConeWideningFromActiveNormals(const MeshletScoreState state, const MeshletTriangleCalculation triangleCalculation){
     if(!state.coneEnabled)
         return 0.0f;
 
     const VectorSingle predictedAxis = NormalizeMeshletDirection3OrZero(VectorSingle(state.normalSum) + VectorSingle(triangleCalculation.areaNormal));
-    const Expected<f32> predictedCutoff = TryComputeMeshletScoreConeCutoffFromActiveNormals(
-        state,
-        predictedAxis,
-        VectorSingle(triangleCalculation.unitNormal),
-        triangleCalculation.hasValidNormal
-    );
+    const Expected<f32> predictedCutoff = TryComputeMeshletScoreConeCutoffFromActiveNormals(state, predictedAxis, VectorSingle(triangleCalculation.unitNormal), triangleCalculation.hasValidNormal);
     if(!predictedCutoff.has_value())
         return 1.0f;
 
@@ -170,12 +139,7 @@ Expected<f32> TryScoreMeshletCandidateBetterThanBound(
     const VectorSingle stateMaxBounds(state.maxBounds);
     const VectorSingle stateCentroid(state.centroid);
     const VectorSingle stateNormalAxis(state.normalAxis);
-    const f32 predictedRadius = PredictMeshletScoreRadius(
-        stateMinBounds,
-        stateMaxBounds,
-        VectorSingle(triangleCalculation.minBounds),
-        VectorSingle(triangleCalculation.maxBounds)
-    );
+    const f32 predictedRadius = PredictMeshletScoreRadius(stateMinBounds, stateMaxBounds, VectorSingle(triangleCalculation.minBounds), VectorSingle(triangleCalculation.maxBounds));
     const VectorSingle radiusGrowth = VectorSingle(predictedRadius) - VectorSingle(state.radius);
     const f32 predictedRadiusGrowth = VectorSelect(VectorSingle(0.0f), radiusGrowth, VectorGreater(radiusGrowth, VectorSingle(0.0f))).x;
     const f32 centroidDistance = MeshletScoreCentroidDistance(state.primitiveCount, stateCentroid, VectorSingle(triangleCalculation.centroid));
@@ -193,11 +157,7 @@ Expected<f32> TryScoreMeshletCandidateBetterThanBound(
     return EvaluateMeshletCandidateScore(sharedVertexCount, missingVertexCount, predictedRadiusGrowth, centroidDistance, normalCoherence, coneWidening, disconnected);
 }
 
-void AddMeshletTriangleToScoreStateFromCalculations(
-    const Span<MeshletTriangleCalculation> triangleCalculations,
-    const u32 triangleIndex,
-    mut MeshletScoreState state
-){
+void AddMeshletTriangleToScoreStateFromCalculations(const Span<MeshletTriangleCalculation> triangleCalculations, const u32 triangleIndex, mut MeshletScoreState state){
     const MeshletTriangleCalculation triangleCalculation = triangleCalculations[cast<usize>(triangleIndex)];
     const VectorSingle minBounds = Min(VectorSingle(state.minBounds), VectorSingle(triangleCalculation.minBounds));
     const VectorSingle maxBounds = Max(VectorSingle(state.maxBounds), VectorSingle(triangleCalculation.maxBounds));

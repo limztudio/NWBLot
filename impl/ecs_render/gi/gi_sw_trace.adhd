@@ -347,25 +347,12 @@ b8 NwbGiSwGlobalCutterEntryT(const VectorSingle origin, const VectorSingle direc
     return NwbBvhRayConservativeAabbInterval(origin, direction, minimum, maximum, boxMin, boxMax, outCutEntryT, unusedExit);
 }
 
-void NwbGiSwSceneBeginWalk(
-    const NwbRayTraceMaterialContextSlots slots,
-    const VectorSingle origin,
-    const VectorSingle direction,
-    const f32 tMin,
-    const f32 tMax,
-    const u32 lane,
-    mut NwbBvhRayWalkState outState
-){
+void NwbGiSwSceneBeginWalk(const NwbRayTraceMaterialContextSlots slots, const VectorSingle origin, const VectorSingle direction, const f32 tMin, const f32 tMax, const u32 lane, mut NwbBvhRayWalkState outState){
     NwbBvhInitWalkState(slots.sceneBvhNodes, origin, direction, tMin, tMax, outState);
     g_NwbGiSwSceneStack[lane] = 0u;
 }
 
-b8 NwbGiSwSceneNextLeafClosest(
-    const NwbRayTraceMaterialContextSlots slots,
-    const u32 lane,
-    mut NwbBvhRayWalkState state,
-    mut u32 outInstance
-){
+b8 NwbGiSwSceneNextLeafClosest(const NwbRayTraceMaterialContextSlots slots, const u32 lane, mut NwbBvhRayWalkState state, mut u32 outInstance){
     outInstance = 0u;
     const VectorSingle inverseDirection = VectorSingle(state.inverseDirection, 0.0f);
     const VectorSingle minBias = VectorSingle(state.minBias, 0.0f);
@@ -434,12 +421,7 @@ b8 NwbGiSwSceneNextLeafClosest(
     return false;
 }
 
-b8 NwbGiSwSceneNextLeafOccluded(
-    const NwbRayTraceMaterialContextSlots slots,
-    const u32 lane,
-    mut NwbBvhRayWalkState state,
-    mut u32 outInstance
-){
+b8 NwbGiSwSceneNextLeafOccluded(const NwbRayTraceMaterialContextSlots slots, const u32 lane, mut NwbBvhRayWalkState state, mut u32 outInstance){
     outInstance = 0u;
     const VectorSingle inverseDirection = VectorSingle(state.inverseDirection, 0.0f);
     const VectorSingle minBias = VectorSingle(state.minBias, 0.0f);
@@ -504,14 +486,7 @@ b8 NwbGiSwSceneNextLeafOccluded(
 }
 #endif
 
-NwbRayTriangleHit NwbGiSwTriangleHitPtr(
-    const Ptr<u32x3u> indexBuffer,
-    const Ptr<f32x3u> positionBuffer,
-    const u32 primitive,
-    const NwbWoopRay woopRay,
-    const f32 minimum,
-    const f32 maximum
-){
+NwbRayTriangleHit NwbGiSwTriangleHitPtr(const Ptr<u32x3u> indexBuffer, const Ptr<f32x3u> positionBuffer, const u32 primitive, const NwbWoopRay woopRay, const f32 minimum, const f32 maximum){
     const u32x3u tri = indexBuffer[primitive];
     const VectorSingle v0 = VectorSingle(positionBuffer[tri.x], 0.0f);
     const VectorSingle v1 = VectorSingle(positionBuffer[tri.y], 0.0f);
@@ -520,14 +495,7 @@ NwbRayTriangleHit NwbGiSwTriangleHitPtr(
 }
 
 #if NWB_GI_CSG_STREAM
-void NwbGiSwPlanarInstanceClosest(
-    const NwbRayTraceMaterialContextSlots slots,
-    const u32 instanceIndex,
-    const VectorSingle worldOrigin,
-    const VectorSingle worldDirection,
-    const f32 minimum,
-    mut NwbGiGeometryHit closest
-){
+void NwbGiSwPlanarInstanceClosest(const NwbRayTraceMaterialContextSlots slots, const u32 instanceIndex, const VectorSingle worldOrigin, const VectorSingle worldDirection, const f32 minimum, mut NwbGiGeometryHit closest){
     const NwbRtMaterialVecPtrView materialPtrs = NwbRtLoadMaterialVecPtrs(slots.instanceMaterial.slot, instanceIndex);
     const NwbSwBvhInstance instance = slots.sceneInstances.loadUniform(instanceIndex);
     const VectorSingle localOrigin = NwbSwBvhTransformPoint(instance, worldOrigin);
@@ -577,7 +545,21 @@ void NwbGiSwInstanceClosest(
 #if NWB_GI_CSG_STREAM
     if(csgCutPossible && (GpuBuffer<u32>(slots.instanceMaterial.slot).loadUniform(instanceIndex * 16u + 1u) & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u){
         NwbCsgRayBoundary boundary;
-        const u32 streamStatus = NwbCsgRayTryResolveBoundaryStreamingSwFromHeaderLds(slots.csgContext.slot, g_NwbGiSwCsgHeader, slots.instanceMaterial.slot, instanceIndex, lane, worldOrigin, worldDirection, minimum, closest.distance, false, canKeepFastHit, fastHintT, boundary);
+        const u32 streamStatus = NwbCsgRayTryResolveBoundaryStreamingSwFromHeaderLds(
+            slots.csgContext.slot,
+            g_NwbGiSwCsgHeader,
+            slots.instanceMaterial.slot,
+            instanceIndex,
+            lane,
+            worldOrigin,
+            worldDirection,
+            minimum,
+            closest.distance,
+            false,
+            canKeepFastHit,
+            fastHintT,
+            boundary
+        );
         if(streamStatus == 2u){
             if(fastHintT < closest.distance){
                 closest.hit = true;
@@ -1048,12 +1030,7 @@ NwbGiTraceHit NwbGiSwTraceClosest(
             const VectorSingle hitObjectNormal = VectorSingle(Cross((v1 - v0).xyz, (v2 - v0).xyz).xyz, 0.0f);
             closest.normal = NwbSafeNormalize(NwbSwBvhTransformNormal(instance, hitObjectNormal), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f)).xyz;
         }
-        worldToObject = MatrixSingle(
-            VectorSingle(instance.worldToObjectRow0),
-            VectorSingle(instance.worldToObjectRow1),
-            VectorSingle(instance.worldToObjectRow2),
-            VectorSingle(0.0f, 0.0f, 0.0f, 1.0f)
-        );
+        worldToObject = MatrixSingle(VectorSingle(instance.worldToObjectRow0), VectorSingle(instance.worldToObjectRow1), VectorSingle(instance.worldToObjectRow2), VectorSingle(0.0f, 0.0f, 0.0f, 1.0f));
     }
     return NwbGiReconstructHit(slots, closest, slots.instanceMaterial.slot, worldToObject, origin, direction);
 }
@@ -1451,18 +1428,7 @@ b8 NwbGiSwTraceOccludedFast(
             csgMaskHi &= csgMaskHi - 1u;
             csgInst = 32u + hiBit;
         }
-        const u32 st = NwbCsgRayTryOpaqueOccludedStreamingSwFromHeaderLds(
-            slots.csgContext.slot,
-            g_NwbGiSwCsgHeader,
-            slots.instanceMaterial.slot,
-            csgInst,
-            lane,
-            origin,
-            direction,
-            tMin,
-            tMax,
-            nonCsgClearNow
-        );
+        const u32 st = NwbCsgRayTryOpaqueOccludedStreamingSwFromHeaderLds(slots.csgContext.slot, g_NwbGiSwCsgHeader, slots.instanceMaterial.slot, csgInst, lane, origin, direction, tMin, tMax, nonCsgClearNow);
         if(st == 1u)
             return true;
         if(st == 2u)

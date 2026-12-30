@@ -38,21 +38,10 @@ b8 ValidateMatchingGatheredShaderRecord(
     const u64 incomingSourceChecksum,
     const u64 incomingBytecodeChecksum
 ){
-    if(
-        previousShaderName == incomingShaderName
-        && previousStage == incomingStage
-        && previousVariantName == incomingVariantName
-        && previousSourceChecksum == incomingSourceChecksum
-        && previousBytecodeChecksum == incomingBytecodeChecksum
-    )
+    if(previousShaderName == incomingShaderName && previousStage == incomingStage && previousVariantName == incomingVariantName && previousSourceChecksum == incomingSourceChecksum && previousBytecodeChecksum == incomingBytecodeChecksum)
         return true;
 
-    error(
-        "GraphicsGather: conflicting shader index record '{}' variant '{}' stage '{}'"
-        , incomingShaderName.resolvedText()
-        , incomingVariantName
-        , incomingStage.resolvedText()
-    );
+    error("GraphicsGather: conflicting shader index record '{}' variant '{}' stage '{}'", incomingShaderName.resolvedText(), incomingVariantName, incomingStage.resolvedText());
     return false;
 }
 

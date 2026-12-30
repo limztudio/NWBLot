@@ -36,24 +36,13 @@ class RendererShaderSystem : NoCopy{
         return this.m_sceneContext.has_value() && this.m_sceneContext.value().hasSubsystemByName(subsystemTypeName);
     }
 
-    public b8 loadShader<TShader : IShader>(
-        const Name requiredSubsystem,
-        const AssetRef<TShader> shaderRef,
-        const StringView variantName,
-        const Name debugName,
-        mut ShaderHandle outShader
-    ){
+    public b8 loadShader<TShader : IShader>(const Name requiredSubsystem, const AssetRef<TShader> shaderRef, const StringView variantName, const Name debugName, mut ShaderHandle outShader){
         if(!this.hasSubsystem(requiredSubsystem) || !shaderRef.valid())
             return false;
         return this.loadShader<TShader>(shaderRef.name(), variantName, debugName, outShader);
     }
 
-    public b8 loadShader<TShader : IShader>(
-        const Name shaderAssetName,
-        const StringView variantName,
-        const Name debugName,
-        mut ShaderHandle outShader
-    ){
+    public b8 loadShader<TShader : IShader>(const Name shaderAssetName, const StringView variantName, const Name debugName, mut ShaderHandle outShader){
         return Load<TShader, ShaderArchivePathResolver>(shaderAssetName, variantName, debugName, s_RendererAssetOwnerName, this.m_assetManager, Optional<Name>(), ShaderLoadOptions(), this.m_graphics, this.m_shaderPathResolver, outShader);
     }
 

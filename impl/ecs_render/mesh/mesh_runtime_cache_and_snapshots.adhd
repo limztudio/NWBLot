@@ -17,23 +17,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 RuntimeMeshSourceDimensionsMatch(
-    const u64 meshVersion,
-    const u64 descVersion,
-    const u32 meshletCount,
-    const u32 descMeshletCount,
-    const u32 primitiveIndexCount,
-    const u32 descPrimitiveIndexCount
-){
+b8 RuntimeMeshSourceDimensionsMatch(const u64 meshVersion, const u64 descVersion, const u32 meshletCount, const u32 descMeshletCount, const u32 primitiveIndexCount, const u32 descPrimitiveIndexCount){
     return meshVersion == descVersion && meshletCount == descMeshletCount && primitiveIndexCount == descPrimitiveIndexCount;
 }
 
-b8 ValidateRawBufferLogicalByteCount(
-    const BufferHandle buffer,
-    const u32 logicalByteCount,
-    const Name meshName,
-    const StringView label
-){
+b8 ValidateRawBufferLogicalByteCount(const BufferHandle buffer, const u32 logicalByteCount, const Name meshName, const StringView label){
     if(!buffer.valid())
         return ValidateMeshRawBufferLogicalByteCount(false, 0u, 0u, logicalByteCount, meshName, label);
     const BufferDesc desc = buffer.deref().getCreationDescription();
@@ -121,11 +109,7 @@ void RefreshRuntimeMeshContent(const SharedPool subrangePool, mut MeshResources 
         usize currentSubrangeCount = 0u;
         if(mesh.cpuMeshletSubranges.valid())
             currentSubrangeCount = mesh.cpuMeshletSubranges.deref().items.size();
-        if(
-            desc.geometryContentRevision == 0u
-            || mesh.cpuMeshletSubrangesRevision != desc.geometryContentRevision
-            || currentSubrangeCount != desc.conservativeMeshletSubranges.size()
-        ){
+        if(desc.geometryContentRevision == 0u || mesh.cpuMeshletSubrangesRevision != desc.geometryContentRevision || currentSubrangeCount != desc.conservativeMeshletSubranges.size()){
             mesh.cpuMeshletSubranges.reset();
             if(!desc.conservativeMeshletSubranges.empty()){
                 const auto listRes = subrangePool.make<MeshletConservativeSubrangeList>();
@@ -243,10 +227,7 @@ Expected<mut MeshResources> RendererMeshSystem::createMeshResources(const AssetR
             }
             if(!subrangesOk)
                 break;
-            const VectorSingle pad = Max(
-                VectorSingle(1.0e-3f, 1.0e-3f, 1.0e-3f, 0.0f),
-                (Abs(boxMin) + Abs(boxMax)) * VectorSingle(1.0e-3f, 1.0e-3f, 1.0e-3f, 0.0f)
-            );
+            const VectorSingle pad = Max(VectorSingle(1.0e-3f, 1.0e-3f, 1.0e-3f, 0.0f), (Abs(boxMin) + Abs(boxMax)) * VectorSingle(1.0e-3f, 1.0e-3f, 1.0e-3f, 0.0f));
             const VectorSingle paddedMin = boxMin - pad;
             const VectorSingle paddedMax = boxMax + pad;
             const f32 centerY = (paddedMin.y + paddedMax.y) * 0.5f;
@@ -329,12 +310,7 @@ Expected<mut MeshResources> RendererMeshSystem::createMeshResources(const AssetR
         createdMesh.triangleIndexBuffer = indexBuffer.value();
         createdMesh.blasBuildPending = rayQuerySupported;
         createdMesh.swBvhBuildPending = true;
-        info(
-            "RendererSystem: mesh '{}' shadow trace index buffer ready ({} indices, expected {})"
-            , meshPath.resolvedText()
-            , cast<u64>(triangleIndices.value().size())
-            , cast<u64>(createdMesh.meshletPrimitiveIndexCount)
-        );
+        info("RendererSystem: mesh '{}' shadow trace index buffer ready ({} indices, expected {})", meshPath.resolvedText(), cast<u64>(triangleIndices.value().size()), cast<u64>(createdMesh.meshletPrimitiveIndexCount));
     }
 
     {

@@ -9,11 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 BuildAndPackSceneBvhNodesInto(
-    const Span<NwbSwBvhInstance> instances,
-    const Span<SceneBvhPrimitiveCalculation> instanceBvhPrimitives,
-    mut Vector<NwbBvhNode> outNodes
-){
+b8 BuildAndPackSceneBvhNodesInto(const Span<NwbSwBvhInstance> instances, const Span<SceneBvhPrimitiveCalculation> instanceBvhPrimitives, mut Vector<NwbBvhNode> outNodes){
     const u32 instanceCount = cast<u32>(instances.size());
     if(instanceCount == 0u)
         return false;

@@ -19,7 +19,9 @@ NWB_VULKAN_BEGIN
 
 class CommandList::BufferOwnershipTransfer final : NoCopy{
 public:
-    explicit BufferOwnershipTransfer(CommandList& command)noexcept : m_command(command){}
+    explicit BufferOwnershipTransfer(CommandList& command)noexcept
+        : m_command(command)
+    {}
 
 
 public:

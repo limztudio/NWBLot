@@ -225,10 +225,7 @@ void VerifyMetascriptCustomAttribute_DeclarationsExtractionAndDiagnostics(){
     RunExtractClassMetadata(validSource, ta.arena, meta);
     ASSERT_TRUE(meta.ok);
     EXPECT_EQ(meta.classCount, 1u);
-    EXPECT_EQ(
-        MStringAsView(meta.summary),
-        "CustomAttrImpl:ICustomAttrTarget[shape_tag(name=demo/box,priority=-3,scale=1.5f,enabled=false);meta_note(text=first);meta_note(text=second)]"
-    );
+    EXPECT_EQ(MStringAsView(meta.summary), "CustomAttrImpl:ICustomAttrTarget[shape_tag(name=demo/box,priority=-3,scale=1.5f,enabled=false);meta_note(text=first);meta_note(text=second)]");
 
     const auto expectAttrFail = lambda[mut ta](const StringView code, const StringView vpath) -> void{
         CompilerClassMetadataTestResult badMeta(ta.arena);

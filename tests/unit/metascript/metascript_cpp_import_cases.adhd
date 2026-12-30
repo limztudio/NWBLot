@@ -166,7 +166,12 @@ void VerifyAdhdCompiler_CompilesExternHeaderAndDeclEdgeCases(){
 
 void VerifyAdhdCompiler_CompilesModularClassEdgeCases(){
     AdhdTestArena arena = AdhdTestArena();
-    ExpectCompileFailsWithMessage(arena, "[modular]\r\nclass BadModular {\r\n    public void step();\r\n}\r\n", "impl/bad_modular.adhd", "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'logic(\"...\")', 'subsystem(\"...\")', 'subsystem_depends(\"...\")', 'gpu_pipeline', pipeline state attributes, 'material_*', 'asset(\"...\")', 'system(\"...\")', or 'component(\"...\")'");
+    ExpectCompileFailsWithMessage(
+        arena,
+        "[modular]\r\nclass BadModular {\r\n    public void step();\r\n}\r\n",
+        "impl/bad_modular.adhd",
+        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'logic(\"...\")', 'subsystem(\"...\")', 'subsystem_depends(\"...\")', 'gpu_pipeline', pipeline state attributes, 'material_*', 'asset(\"...\")', 'system(\"...\")', or 'component(\"...\")'"
+    );
     ExpectCompileFails(arena, "class BadTmpl<T> {\r\n    public T item;\r\n    public void act(const T val);\r\n}\r\n", "impl/bad_tmpl_bodyless.adhd");
     ExpectCompileFails(arena, "[subsystem(\"bad\")]\r\nclass BadSub {\r\n    public void act();\r\n}\r\n", "impl/bad_sub.adhd");
     ExpectCompileFails(arena, "[subsystem]\r\nclass MarkerSubMissingNick : ISubsystem {\r\n}\r\n", "impl/marker_sub_missing_nick.adhd");
@@ -210,8 +215,7 @@ void RunModularClassEdgeCases(){
     EXPECT_NE(implRes.generatedSource.find("ModularBox::read()const"), usize.max);
     EXPECT_NE(implRes.generatedSource.find("ModularBox::append("), usize.max);
 
-    const StringView kModularCallerSource =
-        "#include \"impl/modular_box.adhd\"\r\nu32 UseModularBox(mut RefTarget target){\r\n    ModularBox box = ModularBox(target, 7u);\r\n    box.append(3u);\r\n    return box.read();\r\n}\r\n";
+    const StringView kModularCallerSource = "#include \"impl/modular_box.adhd\"\r\nu32 UseModularBox(mut RefTarget target){\r\n    ModularBox box = ModularBox(target, 7u);\r\n    box.append(3u);\r\n    return box.read();\r\n}\r\n";
     CompileResult callerRes(arena.arena);
     ASSERT_TRUE(CompileWithResolver(kModularCallerSource, "impl/modular_box_user.adhd", resolver, arena.arena, callerRes));
     EXPECT_NE(callerRes.generatedSource.find("ModularBox box = ModularBox(__adhd_scratch, target, 7u);"), usize.max);
@@ -326,12 +330,7 @@ void RunExternHeaderAndDeclEdgeCases(){
         roundTripSrc.append(kRoundTripConsumer);
 
         CompileResult roundTripRes(arena.arena);
-        const b8 roundTripOk = Compile(
-            MStringView(roundTripSrc),
-            "impl/edge_cases/round_trip.adhd",
-            arena.arena,
-            roundTripRes
-        );
+        const b8 roundTripOk = Compile(MStringView(roundTripSrc), "impl/edge_cases/round_trip.adhd", arena.arena, roundTripRes);
         if(!roundTripOk){
             ASSERT_FALSE(roundTripRes.errors.empty());
             ScopedTestTrace diagnostic(FirstErrorMessage(roundTripRes));
@@ -365,9 +364,17 @@ void RunExternHeaderAndDeclEdgeCases(){
 
     expectFails("\nextern \"<core/task/gpu/graph/task_graph.h>\";\nvoid BadCopy(const GpuTaskGraph src){\n    GpuTaskGraph copy = src;\n}\n", "impl/edge_cases/bad_nocopy_clang.adhd", "cannot copy a non-copyable type");
 
-    expectFails("\n[cpp_name(\"::MyNs::NonCopyable\")]\nextern class NonCopyable : NoCopy{\n    NonCopyable();\n};\nvoid BadManualNoCopy(const NonCopyable src){\n    NonCopyable copy = src;\n}\n", "impl/edge_cases/bad_nocopy_manual.adhd", "cannot copy a non-copyable type");
+    expectFails(
+        "\n[cpp_name(\"::MyNs::NonCopyable\")]\nextern class NonCopyable : NoCopy{\n    NonCopyable();\n};\nvoid BadManualNoCopy(const NonCopyable src){\n    NonCopyable copy = src;\n}\n",
+        "impl/edge_cases/bad_nocopy_manual.adhd",
+        "cannot copy a non-copyable type"
+    );
 
-    expectFails("\nextern \"<core/metascript/parser.h>\";\nb8 BadPtrParamNotExposed(mut Document doc, const StringView src, mut MetascriptIIncludeResolver resolver){\n    return doc.parse(src, resolver);\n}\n", "impl/edge_cases/bad_ptr_param_not_exposed.adhd", "");
+    expectFails(
+        "\nextern \"<core/metascript/parser.h>\";\nb8 BadPtrParamNotExposed(mut Document doc, const StringView src, mut MetascriptIIncludeResolver resolver){\n    return doc.parse(src, resolver);\n}\n",
+        "impl/edge_cases/bad_ptr_param_not_exposed.adhd",
+        ""
+    );
 
     expectFails("\nextern \"<core/metascript/parser.h>\";\nvoid BadPtrReturnNotExposed(const Document doc){\n    doc.findVariable(\"flag\");\n}\n", "impl/edge_cases/bad_ptr_return_not_exposed.adhd", "");
 
@@ -378,14 +385,7 @@ void RunCoreCppHeaderImportVerification(){
     AdhdTestArena arena;
 
     HeapStorageVector<CompilerImportedCppHeader> headers(arena.arena);
-    const Array<StringView, 6u> s_Headers(
-        "core/alloc/scratch.h",
-        "core/metascript/parser.h",
-        "core/graphics/rhi/gpu_descriptor_heap.h",
-        "core/graphics/backend_selection/backend.h",
-        "core/task/gpu/graph/task_graph.h",
-        "core/graphics/runtime/runtime.h"
-    );
+    const Array<StringView, 6u> s_Headers("core/alloc/scratch.h", "core/metascript/parser.h", "core/graphics/rhi/gpu_descriptor_heap.h", "core/graphics/backend_selection/backend.h", "core/task/gpu/graph/task_graph.h", "core/graphics/runtime/runtime.h");
     for(const MStringView hdrPath : s_Headers){
         CompilerImportedCppHeader entry;
         entry.headerPath = hdrPath;
@@ -517,12 +517,7 @@ void RunCoreCppHeaderImportVerification(){
     const StringView kLayoutFlagsAndPreludeSource = "\n[cpp_name(\"::MyExt::Contract\"), cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\")]\nextern class ExtContract{\n    b8 probe(...)const;\n};\n\n[cpp_name(\"::MyExt::VariadicSink\"), cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\")]\nextern class VariadicSink{\n    u32 count;\n    b8 pushAny(...);\n};\n\nclass ImplContract : ExtContract{\n    public b8 validate(const ExtContract contract, mut VariadicSink sink, const VariadicSink byValSink)const{\n        const Path spoolDir = DefaultCrashSpoolDirectory();\n        const CrashDumpResult dump = CaptureCrashDump();\n        const usize compId = ComponentType<ImplContract>();\n        const BlendFactor bf = BlendFactor::SrcAlpha;\n        const ColorMask mask = ColorMask::Red | ColorMask::Green;\n        const Viewport vp = Viewport();\n        const Sha256Digest hash = ComputeSha256(\"hello\");\n        const b8 okSink = sink.pushAny(1u, \"ok\", vp.minX, s_BackBufferWidth, spoolDir, dump.packageWritten(), byValSink.count, hash.bytes[0u]);\n        const b8 okValid = contract.probe() && contract.probe(bf, mask, compId);\n        return okSink && okValid;\n    }\n}\n";
 
     CompileResult extPreludeRes(arena.arena);
-    const b8 extPreludeOk = Compile(
-        kLayoutFlagsAndPreludeSource,
-        "impl/edge_cases/extern_prelude_flags.adhd",
-        arena.arena,
-        extPreludeRes
-    );
+    const b8 extPreludeOk = Compile(kLayoutFlagsAndPreludeSource, "impl/edge_cases/extern_prelude_flags.adhd", arena.arena, extPreludeRes);
     EXPECT_TRUE(extPreludeOk);
     if(extPreludeOk){
         const StringView hdr = GeneratedHeaderView(extPreludeRes);
@@ -564,10 +559,7 @@ void RunCoreCppHeaderImportVerification(){
         CompileResult badRes(arena.arena);
         EXPECT_FALSE(Compile(src, path, arena.arena, badRes));
     };
-    expectExtFails(
-        "[cpp_name(\"::MyExt::NonExtern\")]\nclass NonExternName{\n    public u32 x = 0u;\n}\n",
-        "impl/edge_cases/bad_non_extern_name.adhd"
-    );
+    expectExtFails("[cpp_name(\"::MyExt::NonExtern\")]\nclass NonExternName{\n    public u32 x = 0u;\n}\n", "impl/edge_cases/bad_non_extern_name.adhd");
     ExpectCompileFailsWithMessage(
         arena,
         "[cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\"), cpp_flags(borrow_view)]\nextern class BadFlagsCls;",
@@ -580,20 +572,9 @@ void RunCoreCppHeaderImportVerification(){
         "impl/edge_cases/bad_extern_nts_flags.adhd",
         "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'logic(\"...\")', 'subsystem(\"...\")', 'subsystem_depends(\"...\")', 'gpu_pipeline', pipeline state attributes, 'material_*', 'asset(\"...\")', 'system(\"...\")', or 'component(\"...\")'"
     );
-    ExpectCompileFailsWithMessage(
-        arena,
-        "[cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\"), cpp_flags(borrow_view)]\nextern StringView BadFnFlags(const StringView s);",
-        "impl/edge_cases/bad_fn_flags.adhd",
-        "unsupported attribute on callable"
-    );
-    expectExtFails(
-        "class NonExternVariadic{\n    public void f(...){}\n}\n",
-        "impl/edge_cases/bad_non_extern_variadic.adhd"
-    );
-    expectExtFails(
-        "[cpp_name(\"::MyExt::Abs\"), cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\")]\nextern class AbsType;\nvoid F(){ const AbsType a; }\n",
-        "impl/edge_cases/bad_abstract_value.adhd"
-    );
+    ExpectCompileFailsWithMessage(arena, "[cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\"), cpp_flags(borrow_view)]\nextern StringView BadFnFlags(const StringView s);", "impl/edge_cases/bad_fn_flags.adhd", "unsupported attribute on callable");
+    expectExtFails("class NonExternVariadic{\n    public void f(...){}\n}\n", "impl/edge_cases/bad_non_extern_variadic.adhd");
+    expectExtFails("[cpp_name(\"::MyExt::Abs\"), cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\")]\nextern class AbsType;\nvoid F(){ const AbsType a; }\n", "impl/edge_cases/bad_abstract_value.adhd");
     expectExtFails("[arena, cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\")] extern class BadArenaCls;", "impl/edge_cases/bad_extern_arena.adhd");
     expectExtFails("[cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\")] extern void BadRef(const cpp_ref u32 v);", "impl/edge_cases/bad_cpp_ref.adhd");
     expectExtFails("extern enum<u8> BadAngleEnum{ A };", "impl/edge_cases/bad_angle_extern_enum.adhd");

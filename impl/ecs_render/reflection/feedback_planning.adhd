@@ -102,20 +102,8 @@ ReflectionFeedbackOutcome ResolveReflectionFeedbackOutcome(const ReflectionFeedb
     return result;
 }
 
-b8 CanReserveReflectionFeedbackPlan(
-    const b8 quarantined,
-    const u16 deviceGeneration,
-    const u64 reservedSequence,
-    const u64 currentGeneration,
-    const u64 currentAcceptedSequence,
-    const ReflectionFeedbackPlan plan
-){
-    return !quarantined
-        && deviceGeneration != 0u
-        && reservedSequence == 0u
-        && plan.generation == currentGeneration
-        && plan.sequence > currentAcceptedSequence
-        && plan.acceptedSequence == currentAcceptedSequence;
+b8 CanReserveReflectionFeedbackPlan(const b8 quarantined, const u16 deviceGeneration, const u64 reservedSequence, const u64 currentGeneration, const u64 currentAcceptedSequence, const ReflectionFeedbackPlan plan){
+    return !quarantined && deviceGeneration != 0u && reservedSequence == 0u && plan.generation == currentGeneration && plan.sequence > currentAcceptedSequence && plan.acceptedSequence == currentAcceptedSequence;
 }
 
 void ApplyAcceptedReflectionFeedbackPlan(
@@ -151,10 +139,7 @@ void ApplyAcceptedReflectionFeedbackPlan(
     outResourcesChanged = false;
 }
 
-void ApplyReflectionStatisticsFeedbackOutcome(
-    const ReflectionFeedbackOutcome feedback,
-    mut ReflectionStatistics inOutMetadata
-){
+void ApplyReflectionStatisticsFeedbackOutcome(const ReflectionFeedbackOutcome feedback, mut ReflectionStatistics inOutMetadata){
     inOutMetadata.feedbackEpoch = feedback.epoch;
     inOutMetadata.feedbackStartGraphicsFrame = feedback.startGraphicsFrame;
     inOutMetadata.feedbackProbeIndex = feedback.probeIndex;

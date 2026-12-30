@@ -75,27 +75,26 @@ Name ResolveSurfelTraceShaderId(const RtSurfelGiState surfelGi){
     return GpuShaderId(SurfelTracePipeline, "compute");
 }
 
-b8 IsSurfelTraceDeferredReady(
-    const GpuKernelPipelineCache kernelPipelineCache,
-    const RtSurfelGiState surfelGi
-){
+b8 IsSurfelTraceDeferredReady(const GpuKernelPipelineCache kernelPipelineCache, const RtSurfelGiState surfelGi){
     if(!surfelGi.m_surfelUseCsgTrace)
         return true;
     if(!kernelPipelineCache.findPipeline(GpuShaderId(SurfelTraceFinalizeCsgPipeline, "compute"), s_ShaderArchiveDefaultVariant, false).has_value())
         return false;
     if(surfelGi.m_surfelUseHwTrace){
-        return kernelPipelineCache.findPipeline(GpuShaderId(SurfelTraceHwStreamCsgPipeline, "compute"), s_ShaderArchiveDefaultVariant, true).has_value()
-            && kernelPipelineCache.findPipeline(GpuShaderId(SurfelTraceHwDeferredCsgPipeline, "compute"), s_ShaderArchiveDefaultVariant, true).has_value();
+        return
+            kernelPipelineCache.findPipeline(GpuShaderId(SurfelTraceHwStreamCsgPipeline, "compute"), s_ShaderArchiveDefaultVariant, true).has_value()
+            && kernelPipelineCache.findPipeline(GpuShaderId(SurfelTraceHwDeferredCsgPipeline, "compute"), s_ShaderArchiveDefaultVariant, true).has_value()
+        ;
     }
-    return kernelPipelineCache.findPipeline(GpuShaderId(SurfelTraceSwStreamCsgPipeline, "compute"), s_ShaderArchiveDefaultVariant, false).has_value()
-        && kernelPipelineCache.findPipeline(GpuShaderId(SurfelTraceSwDeferredCsgPipeline, "compute"), s_ShaderArchiveDefaultVariant, false).has_value();
+    return
+        kernelPipelineCache.findPipeline(GpuShaderId(SurfelTraceSwStreamCsgPipeline, "compute"), s_ShaderArchiveDefaultVariant, false).has_value()
+        && kernelPipelineCache.findPipeline(GpuShaderId(SurfelTraceSwDeferredCsgPipeline, "compute"), s_ShaderArchiveDefaultVariant, false).has_value()
+    ;
 }
 
-b8 AreAllSurfelGiPhasePipelinesReady(
-    const GpuKernelPipelineCache kernelPipelineCache,
-    const RtSurfelGiState surfelGi
-){
-    return kernelPipelineCache.findPipeline(GpuShaderId(SurfelSpawnPipeline, "compute"), s_ShaderArchiveDefaultVariant, false).has_value()
+b8 AreAllSurfelGiPhasePipelinesReady(const GpuKernelPipelineCache kernelPipelineCache, const RtSurfelGiState surfelGi){
+    return
+        kernelPipelineCache.findPipeline(GpuShaderId(SurfelSpawnPipeline, "compute"), s_ShaderArchiveDefaultVariant, false).has_value()
         && kernelPipelineCache.findPipeline(GpuShaderId(SurfelAgeFreePipeline, "compute"), s_ShaderArchiveDefaultVariant, false).has_value()
         && kernelPipelineCache.findPipeline(GpuShaderId(SurfelHashBuildPipeline, "compute"), s_ShaderArchiveDefaultVariant, false).has_value()
         && kernelPipelineCache.findPipeline(ResolveSurfelTraceShaderId(surfelGi), s_ShaderArchiveDefaultVariant, surfelGi.m_surfelUseHwTrace).has_value()
@@ -134,13 +133,7 @@ b8 EnsureCachedSurfelComputePipelineVariant(
         inOutFailed = true;
         return false;
     }
-    if(!RegisterRendererComputePipeline(s_SubsystemNameGi, kernelPipelineCache,
-        device,
-        shaderSystem,
-        shaderId,
-        variantName,
-        includeAccelStruct
-    )){
+    if(!RegisterRendererComputePipeline(s_SubsystemNameGi, kernelPipelineCache, device, shaderSystem, shaderId, variantName, includeAccelStruct)){
         LogSurfelPipelineCreateFailed(passLabel);
         inOutFailed = true;
         return false;
@@ -149,60 +142,23 @@ b8 EnsureCachedSurfelComputePipelineVariant(
     return true;
 }
 
-b8 EnsureCachedSurfelComputePipeline(
-    const Name shaderId,
-    const StringView passLabel,
-    mut Device device,
-    mut RendererShaderSystem shaderSystem,
-    mut GpuKernelPipelineCache kernelPipelineCache,
-    mut b8 inOutFailed
-){
-    return EnsureCachedSurfelComputePipelineVariant(
-        shaderId,
-        s_ShaderArchiveDefaultVariant,
-        false,
-        passLabel,
-        device,
-        shaderSystem,
-        kernelPipelineCache,
-        inOutFailed
-    );
+b8 EnsureCachedSurfelComputePipeline(const Name shaderId, const StringView passLabel, mut Device device, mut RendererShaderSystem shaderSystem, mut GpuKernelPipelineCache kernelPipelineCache, mut b8 inOutFailed){
+    return EnsureCachedSurfelComputePipelineVariant(shaderId, s_ShaderArchiveDefaultVariant, false, passLabel, device, shaderSystem, kernelPipelineCache, inOutFailed);
 }
 
 b8 SurfelGiPipelineSet::ensureSurfelSpawnPipeline(){
     this.m_kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(SurfelSpawnPipeline, "compute"), 0u);
-    return EnsureCachedSurfelComputePipeline(
-        GpuShaderId(SurfelSpawnPipeline, "compute"),
-        s_SurfelSpawnPassLabel,
-        this.m_graphics.getDevice(),
-        this.m_shaderSystem,
-        this.m_kernelPipelineCache,
-        this.m_rayTracingState.m_surfelSpawnPipelineFailed
-    );
+    return EnsureCachedSurfelComputePipeline(GpuShaderId(SurfelSpawnPipeline, "compute"), s_SurfelSpawnPassLabel, this.m_graphics.getDevice(), this.m_shaderSystem, this.m_kernelPipelineCache, this.m_rayTracingState.m_surfelSpawnPipelineFailed);
 }
 
 b8 SurfelGiPipelineSet::ensureSurfelAgeFreePipeline(){
     this.m_kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(SurfelAgeFreePipeline, "compute"), 0u);
-    return EnsureCachedSurfelComputePipeline(
-        GpuShaderId(SurfelAgeFreePipeline, "compute"),
-        s_SurfelAgeFreePassLabel,
-        this.m_graphics.getDevice(),
-        this.m_shaderSystem,
-        this.m_kernelPipelineCache,
-        this.m_rayTracingState.m_surfelAgeFreePipelineFailed
-    );
+    return EnsureCachedSurfelComputePipeline(GpuShaderId(SurfelAgeFreePipeline, "compute"), s_SurfelAgeFreePassLabel, this.m_graphics.getDevice(), this.m_shaderSystem, this.m_kernelPipelineCache, this.m_rayTracingState.m_surfelAgeFreePipelineFailed);
 }
 
 b8 SurfelGiPipelineSet::ensureSurfelHashBuildPipeline(){
     this.m_kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(SurfelHashBuildPipeline, "compute"), 0u);
-    return EnsureCachedSurfelComputePipeline(
-        GpuShaderId(SurfelHashBuildPipeline, "compute"),
-        s_SurfelHashBuildPassLabel,
-        this.m_graphics.getDevice(),
-        this.m_shaderSystem,
-        this.m_kernelPipelineCache,
-        this.m_rayTracingState.m_surfelHashBuildPipelineFailed
-    );
+    return EnsureCachedSurfelComputePipeline(GpuShaderId(SurfelHashBuildPipeline, "compute"), s_SurfelHashBuildPassLabel, this.m_graphics.getDevice(), this.m_shaderSystem, this.m_kernelPipelineCache, this.m_rayTracingState.m_surfelHashBuildPipelineFailed);
 }
 
 b8 SurfelGiPipelineSet::ensureSurfelTracePipeline(){
@@ -326,26 +282,12 @@ b8 SurfelGiPipelineSet::ensureSurfelTraceFinalizeCsgPipeline(){
 
 b8 SurfelGiPipelineSet::ensureSurfelResolvePipeline(){
     this.m_kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(SurfelResolvePipeline, "compute"), 64u);
-    return EnsureCachedSurfelComputePipeline(
-        GpuShaderId(SurfelResolvePipeline, "compute"),
-        s_SurfelResolvePassLabel,
-        this.m_graphics.getDevice(),
-        this.m_shaderSystem,
-        this.m_kernelPipelineCache,
-        this.m_rayTracingState.m_surfelResolvePipelineFailed
-    );
+    return EnsureCachedSurfelComputePipeline(GpuShaderId(SurfelResolvePipeline, "compute"), s_SurfelResolvePassLabel, this.m_graphics.getDevice(), this.m_shaderSystem, this.m_kernelPipelineCache, this.m_rayTracingState.m_surfelResolvePipelineFailed);
 }
 
 b8 SurfelGiPipelineSet::ensureSurfelUpsamplePipeline(){
     this.m_kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(SurfelUpsamplePipeline, "compute"), 0u);
-    return EnsureCachedSurfelComputePipeline(
-        GpuShaderId(SurfelUpsamplePipeline, "compute"),
-        s_SurfelUpsamplePassLabel,
-        this.m_graphics.getDevice(),
-        this.m_shaderSystem,
-        this.m_kernelPipelineCache,
-        this.m_rayTracingState.m_surfelUpsamplePipelineFailed
-    );
+    return EnsureCachedSurfelComputePipeline(GpuShaderId(SurfelUpsamplePipeline, "compute"), s_SurfelUpsamplePassLabel, this.m_graphics.getDevice(), this.m_shaderSystem, this.m_kernelPipelineCache, this.m_rayTracingState.m_surfelUpsamplePipelineFailed);
 }
 
 b8 SurfelGiPipelineSet::ensureSurfelTraceBuildArgsPipeline(){
@@ -364,12 +306,7 @@ b8 SurfelGiPipelineSet::ensureSurfelTraceBuildArgsPipeline(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 RendererRayTracingSystem::renderSurfelGiPhases(
-    mut GpuKernelCommandContext cmdContext,
-    mut DeferredFrameTargets targets,
-    const DeferredLightingGraphResources deferredLightingResources,
-    const SurfelGraphPhase phase
-){
+b8 RendererRayTracingSystem::renderSurfelGiPhases(mut GpuKernelCommandContext cmdContext, mut DeferredFrameTargets targets, const DeferredLightingGraphResources deferredLightingResources, const SurfelGraphPhase phase){
     if(!this.hasSurfelWork())
         return true;
 
@@ -474,18 +411,7 @@ b8 RendererRayTracingSystem::renderSurfelGiPhases(
     if(phase == SurfelGraphPhase::HashBuild){
         GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeSurfelHashBuild, this.m_graphics.getDevice(), commandList);
 
-        return GpuDispatchGroups(
-            cmdContext,
-            SurfelHashBuildPipeline,
-            DivideUp(poolCapacity, cast<u32>(s_ShaderSurfelLinearGroupSize)),
-            1u,
-            1u,
-            constantsBuffer,
-            GpuRWRawBuffer(poolHandle.slot),
-            cellHeadHandle,
-            counterHandle,
-            touchedBucketsHandle
-        );
+        return GpuDispatchGroups(cmdContext, SurfelHashBuildPipeline, DivideUp(poolCapacity, cast<u32>(s_ShaderSurfelLinearGroupSize)), 1u, 1u, constantsBuffer, GpuRWRawBuffer(poolHandle.slot), cellHeadHandle, counterHandle, touchedBucketsHandle);
     }
 
     if(phase == SurfelGraphPhase::Spawn){
@@ -768,19 +694,7 @@ b8 RendererRayTracingSystem::renderSurfelGiPhases(
             GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeSurfelResolve, this.m_graphics.getDevice(), commandList);
 
             const u32 groupSize = cast<u32>(s_ShaderSurfelResolveGroupSize);
-            dispatched = GpuDispatchGroups(
-                cmdContext,
-                SurfelResolvePipeline,
-                DivideUp(resolveSize.width, groupSize),
-                DivideUp(resolveSize.height, groupSize),
-                1u,
-                constantsBuffer,
-                poolHandle,
-                cellHeadHandle,
-                worldPositionTex,
-                normalTex,
-                halfIrradianceStorage
-            );
+            dispatched = GpuDispatchGroups(cmdContext, SurfelResolvePipeline, DivideUp(resolveSize.width, groupSize), DivideUp(resolveSize.height, groupSize), 1u, constantsBuffer, poolHandle, cellHeadHandle, worldPositionTex, normalTex, halfIrradianceStorage);
         }
         if(!dispatched)
             return false;
@@ -793,18 +707,7 @@ b8 RendererRayTracingSystem::renderSurfelGiPhases(
         GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeSurfelUpsample, this.m_graphics.getDevice(), commandList);
 
         const u32 groupSize = cast<u32>(s_ShaderSurfelUpsampleGroupSize);
-        if(!GpuDispatchGroups(
-            cmdContext,
-            SurfelUpsamplePipeline,
-            DivideUp(targets.width, groupSize),
-            DivideUp(targets.height, groupSize),
-            1u,
-            constantsBuffer,
-            worldPositionTex,
-            normalTex,
-            halfIrradianceTex,
-            fullIrradianceStorage
-        ))
+        if(!GpuDispatchGroups(cmdContext, SurfelUpsamplePipeline, DivideUp(targets.width, groupSize), DivideUp(targets.height, groupSize), 1u, constantsBuffer, worldPositionTex, normalTex, halfIrradianceTex, fullIrradianceStorage))
             return false;
     }
     else if(phase != SurfelGraphPhase::ResolveFinal)

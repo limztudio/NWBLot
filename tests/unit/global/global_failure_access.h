@@ -280,9 +280,15 @@ public:
     b8* failReset = nullptr;
 
     FixedVectorResource()noexcept = default;
-    FixedVectorResource(u32& count, b8& fail)noexcept : live(&count), failReset(&fail){ ++*live; }
+    FixedVectorResource(u32& count, b8& fail)noexcept
+        : live(&count)
+        , failReset(&fail)
+    { ++*live; }
     FixedVectorResource(const FixedVectorResource&) = delete;
-    FixedVectorResource(FixedVectorResource&& other)noexcept : live(other.live), failReset(other.failReset){ other.live = nullptr; }
+    FixedVectorResource(FixedVectorResource&& other)noexcept
+        : live(other.live)
+        , failReset(other.failReset)
+    { other.live = nullptr; }
     ~FixedVectorResource()noexcept{ if(live) --*live; }
 
     FixedVectorResource& operator=(FixedVectorResource&& other){
@@ -301,8 +307,12 @@ struct FixedVectorCopyOnly{
     u32* live = nullptr;
 
     FixedVectorCopyOnly()noexcept = default;
-    explicit FixedVectorCopyOnly(u32& count)noexcept : live(&count){ ++*live; }
-    FixedVectorCopyOnly(const FixedVectorCopyOnly& other)noexcept : live(other.live){ if(live) ++*live; }
+    explicit FixedVectorCopyOnly(u32& count)noexcept
+        : live(&count)
+    { ++*live; }
+    FixedVectorCopyOnly(const FixedVectorCopyOnly& other)noexcept
+        : live(other.live)
+    { if(live) ++*live; }
     FixedVectorCopyOnly(FixedVectorCopyOnly&&) = delete;
     ~FixedVectorCopyOnly()noexcept{ if(live) --*live; }
 

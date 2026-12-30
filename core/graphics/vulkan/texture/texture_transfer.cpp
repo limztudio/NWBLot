@@ -31,6 +31,10 @@ static constexpr TStringView s_TexturesNotOwnedReason = FOUNDATION_TEXT("source 
 static constexpr TStringView s_NativeImageNullReason = FOUNDATION_TEXT("source and destination native image handles must be non-null");
 static constexpr TStringView s_NativeImageNotDistinctReason = FOUNDATION_TEXT("source and destination must be distinct native images");
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [[nodiscard]] inline b8 ResolveMipExtentsMatch(const TextureDesc& destinationDesc, const TextureSubresourceSet& destinationSubresources, const TextureDesc& sourceDesc, const TextureSubresourceSet& sourceSubresources)noexcept{
     for(MipLevel mipOffset = 0u; mipOffset < sourceSubresources.numMipLevels; ++mipOffset){
         const VkExtent3D sourceExtent = VulkanDetail::GetTextureMipExtent(sourceDesc, sourceSubresources.baseMipLevel + mipOffset);
@@ -113,15 +117,7 @@ u8 Texture::queryTransferCapabilities()const noexcept{
 
     VkImageFormatProperties imageProperties{};
     if(
-        m_context.instanceDispatch.vkGetPhysicalDeviceImageFormatProperties(
-            m_context.physicalDevice,
-            m_imageInfo.format,
-            m_imageInfo.imageType,
-            m_imageInfo.tiling,
-            m_imageInfo.usage,
-            m_imageInfo.flags,
-            &imageProperties
-        ) == VK_SUCCESS
+        m_context.instanceDispatch.vkGetPhysicalDeviceImageFormatProperties(m_context.physicalDevice, m_imageInfo.format, m_imageInfo.imageType, m_imageInfo.tiling, m_imageInfo.usage, m_imageInfo.flags, &imageProperties) == VK_SUCCESS
         && VulkanTextureDetail::IsTextureImageWithinFormatLimits(m_imageInfo, imageProperties)
     ){
         flags |= s_TransferCapWithinFormatLimits;
@@ -361,15 +357,7 @@ b8 CommandList::validateTextureTransferResources(Texture& dest, Texture& src, co
     return true;
 }
 
-Expected<VulkanDetail::TextureUploadPlan> CommandList::prepareTextureUpload(
-    Texture& dest,
-    const u32 arraySlice,
-    const u32 mipLevel,
-    const usize rowPitch,
-    const usize depthPitch,
-    const TextureUploadAspect::Enum aspect,
-    const TStringView operationName
-){
+Expected<VulkanDetail::TextureUploadPlan> CommandList::prepareTextureUpload(Texture& dest, const u32 arraySlice, const u32 mipLevel, const usize rowPitch, const usize depthPitch, const TextureUploadAspect::Enum aspect, const TStringView operationName){
     const TextureDesc& desc = dest.m_creationDesc;
     const auto plan = __hidden_texture_transfer::ResolveTextureUploadPlan(desc, arraySlice, mipLevel, rowPitch, depthPitch, aspect);
     if(!plan){

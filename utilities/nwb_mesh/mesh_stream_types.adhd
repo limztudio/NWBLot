@@ -117,12 +117,7 @@ b8 SourceVertexRefsHaveCompleteTangents(const Span<SourceVertexRef> vertexRefs, 
     return true;
 }
 
-VectorSingle ResolveImportedFbxTangent(
-    const VectorSingle normal,
-    const VectorSingle tangent,
-    const b8 hasBitangent,
-    const VectorSingle bitangent
-){
+VectorSingle ResolveImportedFbxTangent(const VectorSingle normal, const VectorSingle tangent, const b8 hasBitangent, const VectorSingle bitangent){
     f32 sign = 1.0f;
     if(hasBitangent){
         const VectorSingle tangentSpaceBitangent = Cross(normal.xyz, tangent.xyz);
@@ -141,14 +136,7 @@ b8 SourceVertexRefsHaveNoSkin(const Span<SourceVertexRef> vertexRefs){
 }
 
 b8 DidSourceMeshComponentRefsChange(const SourceMeshStreamCounts before, const SourceMeshStreamCounts after){
-    return
-        before.positions != after.positions
-        || before.normals != after.normals
-        || before.tangents != after.tangents
-        || before.uv0 != after.uv0
-        || before.colors != after.colors
-        || before.vertexRefs != after.vertexRefs
-    ;
+    return before.positions != after.positions || before.normals != after.normals || before.tangents != after.tangents || before.uv0 != after.uv0 || before.colors != after.colors || before.vertexRefs != after.vertexRefs;
 }
 
 b8 RemapRequiredSourceStreamIndex(const Span<u32> remap, const StringView streamName, mut u32 inOutIndex){
@@ -166,15 +154,7 @@ b8 RemapOptionalSourceStreamIndex(const Span<u32> remap, const StringView stream
     return RemapRequiredSourceStreamIndex(remap, streamName, inOutIndex);
 }
 
-b8 RemapSourceVertexRef(
-    const Span<u32> positions,
-    const Span<u32> normals,
-    const Span<u32> tangents,
-    const Span<u32> uv0,
-    const Span<u32> colors,
-    const Span<u32> skin,
-    mut SourceVertexRef inOutRef
-){
+b8 RemapSourceVertexRef(const Span<u32> positions, const Span<u32> normals, const Span<u32> tangents, const Span<u32> uv0, const Span<u32> colors, const Span<u32> skin, mut SourceVertexRef inOutRef){
     if(!RemapRequiredSourceStreamIndex(positions, s_VertexRefPositionName, inOutRef.position))
         return false;
     if(!RemapRequiredSourceStreamIndex(normals, s_VertexRefNormalName, inOutRef.normal))

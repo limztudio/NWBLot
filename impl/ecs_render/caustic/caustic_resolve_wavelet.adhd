@@ -23,15 +23,7 @@ f16 NwbCausticWaveletTapWeight(const i32 kx, const i32 ky, const f16 kyWeight, c
     return NwbCausticResolveKernelWeight(kx) * kyWeight * cast<f16>(Exp2(-Dot(delta.xyz, delta.xyz) * invTwoSigmaLog2));
 }
 
-VectorHalf NwbCausticResolveWaveletFilter(
-    const NwbCausticResolveParams params,
-    const GpuTexture2D<f32x4> inputColorTex,
-    const GpuTexture2D<f32x4> geometryTex,
-    const u32 inputActivityMask,
-    const u32x2u pixel,
-    const u32x3u groupThreadID,
-    const u32x3u groupID
-){
+VectorHalf NwbCausticResolveWaveletFilter(const NwbCausticResolveParams params, const GpuTexture2D<f32x4> inputColorTex, const GpuTexture2D<f32x4> geometryTex, const u32 inputActivityMask, const u32x2u pixel, const u32x3u groupThreadID, const u32x3u groupID){
     const i32 hw = cast<i32>(params.halfWidth);
     const i32 hh = cast<i32>(params.halfHeight);
     const i32x2u texel = i32x2u(cast<i32>(pixel.x), cast<i32>(pixel.y));

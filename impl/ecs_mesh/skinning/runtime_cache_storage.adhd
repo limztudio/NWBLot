@@ -59,13 +59,7 @@ b8 BuildRuntimeZippedPayload(const Mesh mesh, const Span<SkinInfluence4> skinStr
     ))
         return false;
 
-    const Expected<void, MeshletAttributeSkinFailure> resolvedSkins = ResolveMeshletAttributeSkins(
-        runtimeUnpackedMeshlets,
-        runtimePositionRefs,
-        instance.meshletLocalVertexRefs,
-        runtimeAttributeRefs.size(),
-        instance.attributeSkins
-    );
+    const Expected<void, MeshletAttributeSkinFailure> resolvedSkins = ResolveMeshletAttributeSkins(runtimeUnpackedMeshlets, runtimePositionRefs, instance.meshletLocalVertexRefs, runtimeAttributeRefs.size(), instance.attributeSkins);
     if(!resolvedSkins.has_value()){
         const MeshletAttributeSkinFailure failure = resolvedSkins.error();
         if(failure.kind == MeshletAttributeSkinFailureKind::ConflictingSkin)
@@ -166,12 +160,7 @@ b8 BuildRuntimeZippedPayload(const Mesh mesh, const Span<SkinInfluence4> skinStr
     return true;
 }
 
-ExistingRuntimeMeshDisposition ClassifyExistingRuntimeMesh(
-    const b8 hasExistingInstance,
-    const Name existingSourceName,
-    const Name requestedSourceName,
-    const RuntimeMeshDirtyFlag dirtyFlags
-){
+ExistingRuntimeMeshDisposition ClassifyExistingRuntimeMesh(const b8 hasExistingInstance, const Name existingSourceName, const Name requestedSourceName, const RuntimeMeshDirtyFlag dirtyFlags){
     if(!hasExistingInstance)
         return ExistingRuntimeMeshDisposition::CreateNew;
     if(existingSourceName != requestedSourceName)
@@ -181,11 +170,7 @@ ExistingRuntimeMeshDisposition ClassifyExistingRuntimeMesh(
     return ExistingRuntimeMeshDisposition::ReuseClean;
 }
 
-Expected<BufferHandle> FinalizeRuntimeBufferUpload(
-    const Expected<BufferHandle, BufferSetupFailure> buffer,
-    const u64 handleValue,
-    const StringView label
-){
+Expected<BufferHandle> FinalizeRuntimeBufferUpload(const Expected<BufferHandle, BufferSetupFailure> buffer, const u64 handleValue, const StringView label){
     if(buffer.has_value())
         return buffer.value();
     ReportRuntimeBufferUploadFailure(buffer.error(), label, handleValue);
@@ -193,9 +178,22 @@ Expected<BufferHandle> FinalizeRuntimeBufferUpload(
 }
 
 b8 ValidateRuntimeMeshUploadPayload(const MeshSkinningRuntimeInstance instance){
-    if(!ValidateRuntimeMeshUploadPayloadStreams(instance.sourceName, instance.hasCompleteSplitMeshPayload(), instance.restPositions.size(),
-        instance.restNormals.size(), instance.restTangents.size(), instance.uv0.size(), instance.colors.size(), instance.skin.size(), instance.meshlets,
-        instance.meshletPositionRefDeltas, instance.meshletAttributeRefDeltas, instance.meshletLocalVertexRefs.size(), instance.meshletPrimitiveIndices.size(), instance.attributeSkins))
+    if(!ValidateRuntimeMeshUploadPayloadStreams(
+        instance.sourceName,
+        instance.hasCompleteSplitMeshPayload(),
+        instance.restPositions.size(),
+        instance.restNormals.size(),
+        instance.restTangents.size(),
+        instance.uv0.size(),
+        instance.colors.size(),
+        instance.skin.size(),
+        instance.meshlets,
+        instance.meshletPositionRefDeltas,
+        instance.meshletAttributeRefDeltas,
+        instance.meshletLocalVertexRefs.size(),
+        instance.meshletPrimitiveIndices.size(),
+        instance.attributeSkins
+    ))
         return false;
     assert(instance.skeletonJointCount > 0u && instance.skeletonJointCount <= cast<u32>(u16.max) + 1u);
     assert(ValidInverseBindMatrixCount(instance.inverseBindMatrices.size(), instance.skeletonJointCount));
@@ -234,11 +232,7 @@ b8 CreateNamedRuntimeBuffer(
         outBuffer.reset();
         return finalized.has_value();
     }
-    const Expected<BufferHandle> finalized = FinalizeRuntimeBufferUpload(
-        CreateRuntimeMeshBuffer(graphics, name, cast<u64>(byteCount.value()), structStride, flags),
-        instance.handle.value,
-        label
-    );
+    const Expected<BufferHandle> finalized = FinalizeRuntimeBufferUpload(CreateRuntimeMeshBuffer(graphics, name, cast<u64>(byteCount.value()), structStride, flags), instance.handle.value, label);
     if(!finalized.has_value()){
         outBuffer.reset();
         return false;
@@ -260,38 +254,11 @@ b8 CreateTypedRuntimeBuffer<T>(
     mut GraphicsRuntime graphics,
     mut BufferHandle outBuffer
 ){
-    return CreateNamedRuntimeBuffer(
-        instance,
-        suffix,
-        payload.empty(),
-        TryComputeRuntimeMeshBufferByteCount(payload.size(), sizeof(T)),
-        cast<u32>(sizeof(T)),
-        BufferFlags(writable, raw, buildInput, sharing, indexBuffer),
-        label,
-        graphics,
-        outBuffer
-    );
+    return CreateNamedRuntimeBuffer(instance, suffix, payload.empty(), TryComputeRuntimeMeshBufferByteCount(payload.size(), sizeof(T)), cast<u32>(sizeof(T)), BufferFlags(writable, raw, buildInput, sharing, indexBuffer), label, graphics, outBuffer);
 }
 
-b8 CreatePaddedRawRuntimeBuffer(
-    const MeshSkinningRuntimeInstance instance,
-    const StringView suffix,
-    const Span<u8> payload,
-    const StringView label,
-    mut GraphicsRuntime graphics,
-    mut BufferHandle outBuffer
-){
-    return CreateNamedRuntimeBuffer(
-        instance,
-        suffix,
-        payload.empty(),
-        TryComputePaddedRawByteCount(payload.size()),
-        cast<u32>(sizeof(u8)),
-        BufferFlags(false, true, false, ResourceQueueSharing::GraphicsAndAsyncCompute, false),
-        label,
-        graphics,
-        outBuffer
-    );
+b8 CreatePaddedRawRuntimeBuffer(const MeshSkinningRuntimeInstance instance, const StringView suffix, const Span<u8> payload, const StringView label, mut GraphicsRuntime graphics, mut BufferHandle outBuffer){
+    return CreateNamedRuntimeBuffer(instance, suffix, payload.empty(), TryComputePaddedRawByteCount(payload.size()), cast<u32>(sizeof(u8)), BufferFlags(false, true, false, ResourceQueueSharing::GraphicsAndAsyncCompute, false), label, graphics, outBuffer);
 }
 
 void ResetSkinningRuntimeUploadBuffers(mut MeshSkinningRuntimeInstance instance){

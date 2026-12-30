@@ -401,10 +401,7 @@ b8 RunX11Window(NativeWindow& window){
             if(ITextInputService* const textInput = host.textInput){
                 if(X11Context* const ctx = GetX11Context(window)){
                     ctx->keyboard.synchronizeSession(textInput->activeSession());
-                    if(
-                        event.xany.window == GetX11Window(surface) && (event.type == KeyPress || event.type == KeyRelease)
-                        && ctx->keyboard.isRetiredDuplicate(event.xkey)
-                    ){
+                    if(event.xany.window == GetX11Window(surface) && (event.type == KeyPress || event.type == KeyRelease) && ctx->keyboard.isRetiredDuplicate(event.xkey)){
                         continue;
                     }
                 }

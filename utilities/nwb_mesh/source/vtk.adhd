@@ -41,12 +41,7 @@ class VtkCells{
 }
 
 b8 VtkBinaryPoint(const Span<u8> bytes, const usize pos, const SourceScalar kind, const usize width, const b8 big, mut Tetrahedra mesh){
-    const VectorSingle point(
-        cast<f32>(SourceNumber(bytes, pos, kind, big)),
-        cast<f32>(SourceNumber(bytes, pos + width, kind, big)),
-        cast<f32>(SourceNumber(bytes, pos + 2u * width, kind, big)),
-        0.0f
-    );
+    const VectorSingle point(cast<f32>(SourceNumber(bytes, pos, kind, big)), cast<f32>(SourceNumber(bytes, pos + width, kind, big)), cast<f32>(SourceNumber(bytes, pos + 2u * width, kind, big)), 0.0f);
     if(!IsFinite(point))
         return false;
     mesh.vertices.push_back(f32x4(point));

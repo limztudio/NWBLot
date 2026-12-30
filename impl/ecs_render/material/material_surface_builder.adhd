@@ -10,12 +10,7 @@
 
 
 class MaterialSurfaceBuilder{
-    private void splitTypedBytes(
-        const Span<MaterialTypedLayoutBlock> blocks,
-        const Span<u8> packedTypedBytes,
-        mut Vector<u8> outConstantTypedBytes,
-        mut Vector<u8> outMutableDefaultTypedBytes
-    )const{
+    private void splitTypedBytes(const Span<MaterialTypedLayoutBlock> blocks, const Span<u8> packedTypedBytes, mut Vector<u8> outConstantTypedBytes, mut Vector<u8> outMutableDefaultTypedBytes)const{
         outConstantTypedBytes.clear();
         outMutableDefaultTypedBytes.clear();
 

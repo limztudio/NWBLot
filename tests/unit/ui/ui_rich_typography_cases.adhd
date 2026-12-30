@@ -250,11 +250,7 @@ void VerifyRichTypography_Uax9BidiEngineAndLayout(mut RichTypographyTests self){
 }
 
 void VerifyRichTypography_ColorGlyphPipeline(mut RichTypographyTests self){
-    Array<u8, 12u> bgraRow(
-        0u, 0u, 0u, 0u,
-        10u, 20u, 30u, 255u,
-        64u, 32u, 128u, 128u
-    );
+    Array<u8, 12u> bgraRow(0u, 0u, 0u, 0u, 10u, 20u, 30u, 255u, 64u, 32u, 128u, 128u);
     Vector<u8> rgbaOut;
     ConvertPremulBgraToStraightRgba(Span<u8>(bgraRow.data(), 12u), 3u, rgbaOut);
     ASSERT_EQ(rgbaOut.size(), 12u);

@@ -37,22 +37,10 @@ class FontAtlasBinaryTableHeader{
 }
 
 b8 IsValidFontAtlasBinaryPreamble(const u32 magic, const u32 version, const u32 encoding, const u32 reserved){
-    return magic == s_FontAtlasBinaryMagic
-        && version == s_FontAtlasBinaryVersion
-        && encoding == s_FontAtlasDistanceEncoding
-        && reserved == 0u
-    ;
+    return magic == s_FontAtlasBinaryMagic && version == s_FontAtlasBinaryVersion && encoding == s_FontAtlasDistanceEncoding && reserved == 0u;
 }
 
-b8 IsValidFontAtlasBinaryCounts(
-    const u32 glyphCount,
-    const u32 sourceGlyphCount,
-    const u32 groupCount,
-    const u32 tableCount,
-    const u32 raster,
-    const usize cursor,
-    const usize totalByteCount
-){
+b8 IsValidFontAtlasBinaryCounts(const u32 glyphCount, const u32 sourceGlyphCount, const u32 groupCount, const u32 tableCount, const u32 raster, const usize cursor, const usize totalByteCount){
     if(
         glyphCount == 0u
         || glyphCount > s_FontAtlasMaxGlyphCount
@@ -63,11 +51,7 @@ b8 IsValidFontAtlasBinaryCounts(
         || raster > cast<u32>(FontAtlasRasterMode::Bitmap)
     )
         return false;
-    const u64 minimumRemaining =
-        cast<u64>(glyphCount) * cast<u64>(s_FontAtlasBinaryGlyphBytes)
-        + cast<u64>(groupCount) * cast<u64>(s_FontAtlasBinaryGroupHeaderBytes)
-        + cast<u64>(tableCount) * cast<u64>(s_FontAtlasBinaryTableHeaderBytes)
-    ;
+    const u64 minimumRemaining = cast<u64>(glyphCount) * cast<u64>(s_FontAtlasBinaryGlyphBytes) + cast<u64>(groupCount) * cast<u64>(s_FontAtlasBinaryGroupHeaderBytes) + cast<u64>(tableCount) * cast<u64>(s_FontAtlasBinaryTableHeaderBytes);
     return cursor <= totalByteCount && minimumRemaining <= cast<u64>(totalByteCount - cursor);
 }
 
@@ -128,12 +112,7 @@ Expected<FontAtlasGlyph> TryReadFontAtlasGlyph(const Span<u8> bytes, mut usize c
     return glyph;
 }
 
-b8 TryReadFontAtlasGlyphs(
-    const Span<u8> bytes,
-    const u32 glyphCount,
-    mut usize cursor,
-    mut Vector<FontAtlasGlyph> outGlyphs
-){
+b8 TryReadFontAtlasGlyphs(const Span<u8> bytes, const u32 glyphCount, mut usize cursor, mut Vector<FontAtlasGlyph> outGlyphs){
     outGlyphs.clear();
     outGlyphs.resize(cast<usize>(glyphCount));
     for(usize index = 0u; index < cast<usize>(glyphCount); ++index){
@@ -166,14 +145,7 @@ void AppendFontAtlasGlyphsBinary(const Span<FontAtlasGlyph> glyphs, mut Vector<u
         AppendFontAtlasGlyphBinary(glyph, outBinary);
 }
 
-b8 ValidateFontAtlasGlyphGroupRect(
-    const FontAtlasGlyph glyph,
-    const usize index,
-    const u32 groupWidth,
-    const u32 groupHeight,
-    const u32 groupChannelCount,
-    const u32 guardTexels
-){
+b8 ValidateFontAtlasGlyphGroupRect(const FontAtlasGlyph glyph, const usize index, const u32 groupWidth, const u32 groupHeight, const u32 groupChannelCount, const u32 guardTexels){
     if(IsValidFontAtlasGlyphGroupRect(glyph, groupWidth, groupHeight, groupChannelCount, guardTexels))
         return true;
 
@@ -181,10 +153,7 @@ b8 ValidateFontAtlasGlyphGroupRect(
     return false;
 }
 
-Expected<Array<u64, s_FontAtlasIdentityLaneCount>> TryReadFontAtlasBinaryPreambleAndIdentity(
-    const Span<u8> bytes,
-    mut usize cursor
-){
+Expected<Array<u64, s_FontAtlasIdentityLaneCount>> TryReadFontAtlasBinaryPreambleAndIdentity(const Span<u8> bytes, mut usize cursor){
     Array<u64, s_FontAtlasIdentityLaneCount> identityQwords(0u, 0u, 0u, 0u, 0u, 0u, 0u, 0u);
     const Expected<u32> magic = ReadU32LittleEndian(bytes, cursor);
     if(!magic.has_value())
@@ -212,10 +181,7 @@ Expected<Array<u64, s_FontAtlasIdentityLaneCount>> TryReadFontAtlasBinaryPreambl
     return identityQwords;
 }
 
-Expected<FontAtlasBinaryDecodedHeader> TryReadFontAtlasBinaryHeaderTail(
-    const Span<u8> bytes,
-    mut usize cursor
-){
+Expected<FontAtlasBinaryDecodedHeader> TryReadFontAtlasBinaryHeaderTail(const Span<u8> bytes, mut usize cursor){
     FontAtlasBinaryDecodedHeader header;
     const Expected<u32> faceIndex = ReadU32LittleEndian(bytes, cursor);
     if(!faceIndex.has_value())
@@ -274,40 +240,18 @@ Expected<FontAtlasBinaryDecodedHeader> TryReadFontAtlasBinaryHeaderTail(
     return header;
 }
 
-b8 ValidateFontAtlasBinaryGroupChunk(
-    const u32 width,
-    const u32 height,
-    const u32 channelCount,
-    const u32 byteCount,
-    const u64 pixelBytes,
-    const usize cursor,
-    const usize totalBytes
-){
+b8 ValidateFontAtlasBinaryGroupChunk(const u32 width, const u32 height, const u32 channelCount, const u32 byteCount, const u64 pixelBytes, const usize cursor, const usize totalBytes){
     if(!IsValidFontAtlasGroupDimensions(width, height, channelCount))
         return false;
     const u64 expectedBytes = cast<u64>(width) * cast<u64>(height) * cast<u64>(channelCount);
-    return expectedBytes == cast<u64>(byteCount)
-        && pixelBytes + cast<u64>(byteCount) <= s_FontAtlasMaxPixelBytes
-        && cursor <= totalBytes
-        && cast<usize>(byteCount) <= totalBytes - cursor;
+    return expectedBytes == cast<u64>(byteCount) && pixelBytes + cast<u64>(byteCount) <= s_FontAtlasMaxPixelBytes && cursor <= totalBytes && cast<usize>(byteCount) <= totalBytes - cursor;
 }
 
-b8 ValidateFontAtlasBinaryTableChunk(
-    const u32 byteCount,
-    const u64 tableBytes,
-    const usize cursor,
-    const usize totalBytes
-){
-    return byteCount != 0u
-        && tableBytes + cast<u64>(byteCount) <= s_FontAtlasMaxPositioningBytes
-        && cursor <= totalBytes
-        && cast<usize>(byteCount) <= totalBytes - cursor;
+b8 ValidateFontAtlasBinaryTableChunk(const u32 byteCount, const u64 tableBytes, const usize cursor, const usize totalBytes){
+    return byteCount != 0u && tableBytes + cast<u64>(byteCount) <= s_FontAtlasMaxPositioningBytes && cursor <= totalBytes && cast<usize>(byteCount) <= totalBytes - cursor;
 }
 
-void AppendFontAtlasBinaryPreambleAndIdentity(
-    const Array<u64, s_FontAtlasIdentityLaneCount> fontIdentityQwords,
-    mut Vector<u8> outBinary
-){
+void AppendFontAtlasBinaryPreambleAndIdentity(const Array<u64, s_FontAtlasIdentityLaneCount> fontIdentityQwords, mut Vector<u8> outBinary){
     AppendU32LittleEndian(outBinary, s_FontAtlasBinaryMagic);
     AppendU32LittleEndian(outBinary, s_FontAtlasBinaryVersion);
     AppendU32LittleEndian(outBinary, s_FontAtlasDistanceEncoding);
@@ -349,14 +293,7 @@ void AppendFontAtlasBinaryHeaderTail(
     AppendU32LittleEndian(outBinary, tableCount);
 }
 
-b8 AppendFontAtlasGroupChunk(
-    const u32 width,
-    const u32 height,
-    const u32 channelCount,
-    const Span<u8> sha256Bytes,
-    const Span<u8> pixels,
-    mut Vector<u8> outBinary
-){
+b8 AppendFontAtlasGroupChunk(const u32 width, const u32 height, const u32 channelCount, const Span<u8> sha256Bytes, const Span<u8> pixels, mut Vector<u8> outBinary){
     AppendU32LittleEndian(outBinary, width);
     AppendU32LittleEndian(outBinary, height);
     AppendU32LittleEndian(outBinary, channelCount);
@@ -368,12 +305,7 @@ b8 AppendFontAtlasGroupChunk(
     return true;
 }
 
-b8 AppendFontAtlasTableChunk(
-    const u32 tag,
-    const Span<u8> sha256Bytes,
-    const Span<u8> tableBytes,
-    mut Vector<u8> outBinary
-){
+b8 AppendFontAtlasTableChunk(const u32 tag, const Span<u8> sha256Bytes, const Span<u8> tableBytes, mut Vector<u8> outBinary){
     AppendU32LittleEndian(outBinary, tag);
     AppendU32LittleEndian(outBinary, cast<u32>(tableBytes.size()));
     if(!AppendBinaryVectorPayload(outBinary, sha256Bytes).has_value())
@@ -417,27 +349,14 @@ Expected<FontAtlasBinaryTableHeader> TryReadFontAtlasTableHeader(const Span<u8> 
     return header;
 }
 
-b8 ReadFontAtlasBytesInto(
-    const Span<u8> bytes,
-    const u32 byteCount,
-    mut usize cursor,
-    mut Vector<u8> outData
-){
+b8 ReadFontAtlasBytesInto(const Span<u8> bytes, const u32 byteCount, mut usize cursor, mut Vector<u8> outData){
     const usize count = cast<usize>(byteCount);
     if(!CanReadBytes(bytes, cursor, count) || !CanStoreValueCount(outData, count))
         return false;
     return ReadBinaryVectorPayload(bytes, count, cursor, outData).has_value();
 }
 
-b8 ValidateFontAtlasGroupPixelChunkWithDigestOption(
-    const u32 width,
-    const u32 height,
-    const u32 channelCount,
-    const Span<u8> pixels,
-    const Span<u8> expectedSha256Bytes,
-    const b8 verifyDigest,
-    mut u64 inOutPixelBytes
-){
+b8 ValidateFontAtlasGroupPixelChunkWithDigestOption(const u32 width, const u32 height, const u32 channelCount, const Span<u8> pixels, const Span<u8> expectedSha256Bytes, const b8 verifyDigest, mut u64 inOutPixelBytes){
     if(!IsValidFontAtlasGroupDimensions(width, height, channelCount)){
         error("FontAtlas validation failed: invalid extent or channel count");
         return false;

@@ -23,6 +23,10 @@ namespace __hidden_texture_clear_color{
 static constexpr TStringView s_BlockCompressedMultisampleReason = FOUNDATION_TEXT("block-compressed texture clears require a single-sampled texture");
 static constexpr TStringView s_BlockCompressedActiveRenderingReason = FOUNDATION_TEXT("block-compressed texture clears cannot execute during active rendering");
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [[nodiscard]] static TStringView ColorClearSubresourceError(const TextureDesc& description, const TextureSubresourceSet& subresources, const VkImageAspectFlags aspectMask, const b8 integerValue, const b8 signedIntegerValue)noexcept{
     if(!VulkanDetail::IsTextureSubresourceRangeValid(subresources))
         return VulkanTextureDetail::s_ClearSubresourceRangeInvalidReason;

@@ -195,7 +195,8 @@ public:
     explicit ManualDumpContextStorage(const CrashRequest& request)noexcept
         : context(request.manualContext)
         , exceptionRecord(request.manualExceptionRecord)
-        , exceptionPointers{ &exceptionRecord, &context }{}
+        , exceptionPointers{ &exceptionRecord, &context }
+    {}
 #endif
 };
 

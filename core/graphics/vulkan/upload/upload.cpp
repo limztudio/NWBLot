@@ -64,11 +64,7 @@ void UploadManager::clear()noexcept{
     m_hasAnyChunks.store(false, MemoryOrder::release);
 }
 
-void UploadManager::submitChunks(
-    const GpuPhysicalQueueId queue,
-    const u64 submittedVersion,
-    const Span<const Queue::SubmissionCommandListIdentity> submittedCommandLists
-)noexcept{
+void UploadManager::submitChunks(const GpuPhysicalQueueId queue, const u64 submittedVersion, const Span<const Queue::SubmissionCommandListIdentity> submittedCommandLists)noexcept{
     static_assert(noexcept(retireSubmittedChunksLocked(queue, submittedVersion, submittedCommandLists)), "accepted upload-chunk retirement must remain non-throwing");
     if(!m_device.matchesPhysicalQueueIdentity(queue) || submittedCommandLists.empty())
         return;
@@ -384,11 +380,7 @@ void UploadManager::retireChunkLocked(QueueChunkLedger& ledger, BufferChunk& chu
     m_retiredChunkBytes = AddSaturating<u64>(m_retiredChunkBytes, chunk.size);
 }
 
-void UploadManager::retireSubmittedChunksLocked(
-    const GpuPhysicalQueueId queue,
-    const u64 version,
-    const Span<const Queue::SubmissionCommandListIdentity> submittedCommandLists
-)noexcept{
+void UploadManager::retireSubmittedChunksLocked(const GpuPhysicalQueueId queue, const u64 version, const Span<const Queue::SubmissionCommandListIdentity> submittedCommandLists)noexcept{
     QueueChunkLedger* const ledger = findQueueLedgerLocked(queue);
     if(!ledger)
         return;

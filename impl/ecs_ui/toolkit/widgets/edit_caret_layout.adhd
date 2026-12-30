@@ -47,23 +47,20 @@ u32 LineForEditCaretByte(const Span<TextLine> lines, const usize byte){
     return cast<u32>(first - 1u);
 }
 
-b8 ValidateEditCaretLayout(
-    const StringView text,
-    const Span<TextLine> lines,
-    const Span<TextCluster> clusters,
-    const usize glyphCount,
-    const Point measure,
-    const Rect ink,
-    const EditTextMode mode,
-    const TextDirection direction
-){
+b8 ValidateEditCaretLayout(const StringView text, const Span<TextLine> lines, const Span<TextCluster> clusters, const usize glyphCount, const Point measure, const Rect ink, const EditTextMode mode, const TextDirection direction){
     if(
-        lines.empty() || lines.size() > s_TextMaxBytes + 1u || clusters.size() > s_TextMaxBytes
-        || glyphCount > s_TextMaxBytes || (mode == EditTextMode::SingleLine && lines.size() != 1u)
+        lines.empty()
+        || lines.size() > s_TextMaxBytes + 1u
+        || clusters.size() > s_TextMaxBytes
+        || glyphCount > s_TextMaxBytes
+        || (mode == EditTextMode::SingleLine && lines.size() != 1u)
         || (direction != TextDirection::LeftToRight && direction != TextDirection::RightToLeft)
-        || !IsFinite(VectorSingle(measure.x, measure.y, 0.0f, 0.0f)) || measure.x < 0.0f || measure.y <= 0.0f
+        || !IsFinite(VectorSingle(measure.x, measure.y, 0.0f, 0.0f))
+        || measure.x < 0.0f
+        || measure.y <= 0.0f
         || !IsFinite(VectorSingle(ink.x, ink.y, ink.width, ink.height))
-        || ink.width < 0.0f || ink.height < 0.0f
+        || ink.width < 0.0f
+        || ink.height < 0.0f
     )
         return false;
     usize previousBreak = 0u;
@@ -81,11 +78,18 @@ b8 ValidateEditCaretLayout(
         const usize lineClusterCount = cast<usize>(line.clusterCount);
         const usize lineGlyphCount = cast<usize>(line.glyphCount);
         if(
-            lineByteBegin != previousBreak || lineByteEnd < lineByteBegin || lineBreakEnd < lineByteEnd
-            || lineBreakEnd > text.size() || lineFirstCluster != nextCluster || lineFirstGlyph != nextGlyph
-            || lineClusterCount > clusters.size() - nextCluster || lineGlyphCount > glyphCount - nextGlyph
+            lineByteBegin != previousBreak
+            || lineByteEnd < lineByteBegin
+            || lineBreakEnd < lineByteEnd
+            || lineBreakEnd > text.size()
+            || lineFirstCluster != nextCluster
+            || lineFirstGlyph != nextGlyph
+            || lineClusterCount > clusters.size() - nextCluster
+            || lineGlyphCount > glyphCount - nextGlyph
             || !IsFinite(VectorSingle(line.top, line.height, line.advance, line.baseline))
-            || line.top != previousBottom || line.height <= 0.0f || line.advance < 0.0f
+            || line.top != previousBottom
+            || line.height <= 0.0f
+            || line.advance < 0.0f
         )
             return false;
         const f32 bottom = line.top + line.height;
@@ -124,24 +128,20 @@ b8 ValidateEditCaretLayout(
                 cast<usize>(cluster.lineIndex) != lineIndex
                 || !IsUtf8ScalarBoundary(text, clusterByteBegin)
                 || !IsUtf8ScalarBoundary(text, clusterByteEnd)
-                || clusterFirstGlyph != nextGlyph || clusterGlyphCount == 0u || clusterGlyphCount > glyphEnd - nextGlyph
+                || clusterFirstGlyph != nextGlyph
+                || clusterGlyphCount == 0u
+                || clusterGlyphCount > glyphEnd - nextGlyph
                 || !IsFinite(VectorSingle(cluster.leadingX, cluster.trailingX, 0.0f, 0.0f))
             )
                 return false;
             if(direction == TextDirection::LeftToRight){
-                if(
-                    clusterByteBegin != coveredByte || clusterByteEnd <= clusterByteBegin || clusterByteEnd > lineByteEnd
-                    || cluster.leadingX != previousX || cluster.trailingX < cluster.leadingX || cluster.trailingX > line.advance
-                )
+                if(clusterByteBegin != coveredByte || clusterByteEnd <= clusterByteBegin || clusterByteEnd > lineByteEnd || cluster.leadingX != previousX || cluster.trailingX < cluster.leadingX || cluster.trailingX > line.advance)
                     return false;
                 coveredByte = clusterByteEnd;
                 previousX = cluster.trailingX;
             }
             else{
-                if(
-                    clusterByteEnd != coveredByte || clusterByteBegin >= clusterByteEnd || clusterByteBegin < lineByteBegin
-                    || cluster.trailingX != previousX || cluster.leadingX < cluster.trailingX || cluster.leadingX > line.advance
-                )
+                if(clusterByteEnd != coveredByte || clusterByteBegin >= clusterByteEnd || clusterByteBegin < lineByteBegin || cluster.trailingX != previousX || cluster.leadingX < cluster.trailingX || cluster.leadingX > line.advance)
                     return false;
                 coveredByte = clusterByteBegin;
                 previousX = cluster.leadingX;
@@ -180,11 +180,16 @@ b8 ValidateEditCaretAdoptionRequest(
     const TextDirection direction
 ){
     if(
-        layoutText != expectedText || (mode != EditTextMode::SingleLine && mode != EditTextMode::Multiline)
-        || expectedText.size() > s_TextMaxBytes || committedBytes > s_TextMaxBytes
-        || mapping.empty() || mapping.size() > committedBytes + s_EditCaretMaxExtraMappingStops
-        || mapping[0u].committedByte != 0u || mapping[0u].displayByte != 0u
-        || mapping[mapping.size() - 1u].committedByte != committedBytes || mapping[mapping.size() - 1u].displayByte != expectedText.size()
+        layoutText != expectedText
+        || (mode != EditTextMode::SingleLine && mode != EditTextMode::Multiline)
+        || expectedText.size() > s_TextMaxBytes
+        || committedBytes > s_TextMaxBytes
+        || mapping.empty()
+        || mapping.size() > committedBytes + s_EditCaretMaxExtraMappingStops
+        || mapping[0u].committedByte != 0u
+        || mapping[0u].displayByte != 0u
+        || mapping[mapping.size() - 1u].committedByte != committedBytes
+        || mapping[mapping.size() - 1u].displayByte != expectedText.size()
     )
         return false;
     if(mode == EditTextMode::Multiline && !ValidateMultilineText(expectedText))
@@ -193,8 +198,7 @@ b8 ValidateEditCaretAdoptionRequest(
     request.text = expectedText;
     request.fontSize = layoutFontSize;
     request.direction = direction;
-    return ValidateTextRequest(request, mode == EditTextMode::Multiline) == TextLayoutStatus::Success
-        && ValidateEditCaretLayout(layoutText, lines, clusters, glyphCount, measure, ink, mode, direction);
+    return ValidateTextRequest(request, mode == EditTextMode::Multiline) == TextLayoutStatus::Success && ValidateEditCaretLayout(layoutText, lines, clusters, glyphCount, measure, ink, mode, direction);
 }
 
 

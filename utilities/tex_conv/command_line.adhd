@@ -35,17 +35,7 @@ b8 ValidateTexConvInputImagePath(const Path path, const b8 alphaMask){
     return true;
 }
 
-String FormatTexConvCompletionReport(
-    const Path metadataPath,
-    const Path dataPath,
-    const u32 width,
-    const u32 height,
-    const u32 depth,
-    const b8 isCube,
-    const b8 is3d,
-    const u32 mipCount,
-    const usize byteCount
-){
+String FormatTexConvCompletionReport(const Path metadataPath, const Path dataPath, const u32 width, const u32 height, const u32 depth, const b8 isCube, const b8 is3d, const u32 mipCount, const usize byteCount){
     const String metadataPathText = PathToGenericString(metadataPath);
     const String dataPathText = PathToGenericString(dataPath);
     String report;

@@ -482,13 +482,7 @@ class SmokeCaptureFactory{
         return result;
     }
 
-    public b8 prepareSeriesInto(
-        const StringView outputPath,
-        const u32 sampleCount,
-        const FramebufferCaptureOptions options,
-        mut Vector<String> outPaths,
-        mut UniquePtr<FramebufferCapture> outCapture
-    ){
+    public b8 prepareSeriesInto(const StringView outputPath, const u32 sampleCount, const FramebufferCaptureOptions options, mut Vector<String> outPaths, mut UniquePtr<FramebufferCapture> outCapture){
         if(sampleCount == 0u)
             return false;
 
@@ -584,13 +578,7 @@ Expected<u32> ReadSmokeCaptureFrameCount(const u32 defaultFrameCount){
     return cast<u32>(value.value());
 }
 
-b8 ConfigureSmokeFramebufferCapture(
-    const StringView projectName,
-    const u32 defaultFrameCount,
-    const FramebufferCaptureOptions options,
-    mut RuntimeContext context,
-    mut UniquePtr<FramebufferCapture> outCapture
-){
+b8 ConfigureSmokeFramebufferCapture(const StringView projectName, const u32 defaultFrameCount, const FramebufferCaptureOptions options, mut RuntimeContext context, mut UniquePtr<FramebufferCapture> outCapture){
     const Expected<String> outputPath = ReadSmokeEnvironmentString("NWB_SMOKE_FRAMEBUFFER_CAPTURE_PATH");
     if(!outputPath.has_value())
         return true;
@@ -603,12 +591,7 @@ b8 ConfigureSmokeFramebufferCapture(
     return StartNewSmokeFramebufferCapture(StringView(outputPath.value()), frameCount.value(), options, context, outCapture);
 }
 
-b8 ConfigureSmokeFramebufferCapture(
-    const StringView projectName,
-    const u32 defaultFrameCount,
-    mut RuntimeContext context,
-    mut UniquePtr<FramebufferCapture> outCapture
-){
+b8 ConfigureSmokeFramebufferCapture(const StringView projectName, const u32 defaultFrameCount, mut RuntimeContext context, mut UniquePtr<FramebufferCapture> outCapture){
     return ConfigureSmokeFramebufferCapture(projectName, defaultFrameCount, FramebufferCaptureOptions(), context, outCapture);
 }
 

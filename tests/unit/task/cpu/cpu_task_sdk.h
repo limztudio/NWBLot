@@ -26,10 +26,16 @@ namespace Tests::CpuTaskSdk{
 template<typename State, typename Action>
 class RetiringCall{
 public:
-    RetiringCall(const State& state, Action action) : m_state(state), m_action(Move(action)){}
+    RetiringCall(const State& state, Action action)
+        : m_state(state)
+        , m_action(Move(action))
+    {}
     RetiringCall(const RetiringCall&) = delete;
     RetiringCall(RetiringCall&& other)noexcept
-        : m_state(Move(other.m_state)), m_action(Move(other.m_action)), m_owns(other.m_owns){ other.m_owns = false; }
+        : m_state(Move(other.m_state))
+        , m_action(Move(other.m_action))
+        , m_owns(other.m_owns)
+    { other.m_owns = false; }
     ~RetiringCall()noexcept{ if(m_owns) m_state.retire(); }
 
 
@@ -51,7 +57,9 @@ struct ThrowingMoveTask{
     u32 code = 0u;
 
 
-    explicit ThrowingMoveTask(u32 code)noexcept : code(code){}
+    explicit ThrowingMoveTask(u32 code)noexcept
+        : code(code)
+    {}
     ThrowingMoveTask(ThrowingMoveTask&& other){ throw other.code; }
     void operator()()const noexcept{}
 };
@@ -59,7 +67,9 @@ struct ThrowingCopyTask{
     u32 code = 0u;
 
 
-    explicit ThrowingCopyTask(u32 code)noexcept : code(code){}
+    explicit ThrowingCopyTask(u32 code)noexcept
+        : code(code)
+    {}
     ThrowingCopyTask(const ThrowingCopyTask& other){ throw other.code; }
     ThrowingCopyTask(ThrowingCopyTask&&)noexcept = default;
     void operator()()const noexcept{}
@@ -90,7 +100,10 @@ auto SubmitAfter(Scheduler& scheduler, Action&& action, const Core::CpuTaskOptio
     struct DrainProbe final : NoCopy{
         const Atomic<b8>& finished;
         b8& sawFinished;
-        explicit DrainProbe(const Atomic<b8>& f, b8& s)noexcept : finished(f), sawFinished(s){}
+        explicit DrainProbe(const Atomic<b8>& f, b8& s)noexcept
+            : finished(f)
+            , sawFinished(s)
+        {}
         ~DrainProbe()noexcept{ sawFinished = finished.load(MemoryOrder::acquire); }
     };
 
@@ -124,9 +137,7 @@ auto SubmitAfter(Scheduler& scheduler, Action&& action, const Core::CpuTaskOptio
             return false;
         Core::CpuTaskOptions invalidOptions{};
         invalidOptions.cost = static_cast<Core::CpuTaskCost::Enum>(99u);
-        scope.submitDetachedChecked([&runs]()noexcept{
-            runs.fetch_add(10u, MemoryOrder::relaxed);
-        }, invalidOptions);
+        scope.submitDetachedChecked([&runs]()noexcept{ runs.fetch_add(10u, MemoryOrder::relaxed); }, invalidOptions);
     }
     catch(const RuntimeException&){
         threwRuntimeError = true;

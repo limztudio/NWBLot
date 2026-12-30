@@ -19,12 +19,7 @@ const f32 s_CausticSplatRejectMinDistance = 0.05f;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void NwbCausticAccumulateFlux(
-    mut GpuRWTexture2DArray<u32> accumulator,
-    const u32x2u pixel,
-    const VectorSingle flux,
-    const f32 weight
-){
+void NwbCausticAccumulateFlux(mut GpuRWTexture2DArray<u32> accumulator, const u32x2u pixel, const VectorSingle flux, const f32 weight){
     const u32 r = NwbCausticFluxToFixedPoint(flux.x * weight);
     const u32 g = NwbCausticFluxToFixedPoint(flux.y * weight);
     const u32 b = NwbCausticFluxToFixedPoint(flux.z * weight);

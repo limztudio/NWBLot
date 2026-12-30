@@ -96,7 +96,15 @@ VkImageSubresourceRange BuildImageSubresourceRange(const TextureSubresourceSet& 
     return range;
 }
 
-Expected<VkImageViewCreateInfo> BuildTextureImageViewCreateInfo(Texture& texture, const TextureSubresourceSet& resolvedSubresources, const TextureDimension::Enum dimension, const Format::Enum format, TStringView operationName, const b8 assertFailure, const b8 depthOnlyAspect){
+Expected<VkImageViewCreateInfo> BuildTextureImageViewCreateInfo(
+    Texture& texture,
+    const TextureSubresourceSet& resolvedSubresources,
+    const TextureDimension::Enum dimension,
+    const Format::Enum format,
+    TStringView operationName,
+    const b8 assertFailure,
+    const b8 depthOnlyAspect
+){
     VkImageViewCreateInfo outViewInfo{};
     const b8 usesTextureFormat = format == texture.m_creationDesc.format;
     const VkFormat vkFormat = usesTextureFormat ? texture.m_imageInfo.format : ConvertFormat(format);

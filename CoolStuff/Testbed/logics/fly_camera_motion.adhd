@@ -39,14 +39,7 @@ class FlyCameraMotion{
         return 0.0f;
     }
 
-    private void accumulateMouseDelta(
-        const f64 xpos,
-        const f64 ypos,
-        const f64 lastMouseX,
-        const f64 lastMouseY,
-        mut f32 inOutPendingMouseDeltaX,
-        mut f32 inOutPendingMouseDeltaY
-    )const{
+    private void accumulateMouseDelta(const f64 xpos, const f64 ypos, const f64 lastMouseX, const f64 lastMouseY, mut f32 inOutPendingMouseDeltaX, mut f32 inOutPendingMouseDeltaY)const{
         const VectorDouble deltaPosition = VectorDouble(xpos, ypos, xpos, ypos) - VectorDouble(lastMouseX, lastMouseY, lastMouseX, lastMouseY);
         const VectorSingle delta = VectorSingle(deltaPosition);
         const VectorSingle pendingDelta = VectorSingle(inOutPendingMouseDeltaX, inOutPendingMouseDeltaY, inOutPendingMouseDeltaX, inOutPendingMouseDeltaY) + delta;
@@ -56,15 +49,7 @@ class FlyCameraMotion{
         }
     }
 
-    public VectorSingle buildMoveAxes(
-        const b8 keyboardCaptured,
-        const b8 moveRight,
-        const b8 moveLeft,
-        const b8 moveForward,
-        const b8 moveBackward,
-        const b8 moveUp,
-        const b8 moveDown
-    )const{
+    public VectorSingle buildMoveAxes(const b8 keyboardCaptured, const b8 moveRight, const b8 moveLeft, const b8 moveForward, const b8 moveBackward, const b8 moveUp, const b8 moveDown)const{
         if(keyboardCaptured)
             return VectorSingle(0.0f, 0.0f, 0.0f, 0.0f);
         const VectorSingle positive(cast<f32>(moveRight), cast<f32>(moveForward), cast<f32>(moveUp), 0.0f);
@@ -108,14 +93,7 @@ class FlyCameraMotion{
         inOutLastMouseY = ypos;
     }
 
-    public void updateMouseButton(
-        const b8 wantsPointer,
-        const b8 isRightButton,
-        const b8 isPress,
-        const b8 isRelease,
-        mut b8 inOutMouseLookActive,
-        mut b8 inOutMousePositionValid
-    )const{
+    public void updateMouseButton(const b8 wantsPointer, const b8 isRightButton, const b8 isPress, const b8 isRelease, mut b8 inOutMouseLookActive, mut b8 inOutMousePositionValid)const{
         if(wantsPointer){
             if(isRightButton && isRelease){
                 inOutMouseLookActive = false;
@@ -172,14 +150,7 @@ class FlyCameraMotion{
         return VectorSingle(sanitized.y, sanitized.x, 0.0f, 0.0f);
     }
 
-    public VectorSingle resolvePosition(
-        const VectorSingle currentPosition,
-        const VectorSingle moveAxes,
-        const VectorSingle rotation,
-        const f32 deltaSeconds,
-        const b8 boosted,
-        const f32 speedScale
-    )const{
+    public VectorSingle resolvePosition(const VectorSingle currentPosition, const VectorSingle moveAxes, const VectorSingle rotation, const f32 deltaSeconds, const b8 boosted, const f32 speedScale)const{
         VectorSingle outPosition(0.0f, 0.0f, 0.0f, 0.0f);
         if(IsFinite(currentPosition.xyz))
             outPosition = currentPosition;
@@ -235,11 +206,7 @@ class FlyCameraMotion{
         return QuaternionRotationRollPitchYawFromVector(rotationAngles);
     }
 
-    public void resolveOrbitRotation(
-        const VectorSingle mouseDelta,
-        mut f32 inOutYawRadians,
-        mut f32 inOutPitchRadians
-    )const{
+    public void resolveOrbitRotation(const VectorSingle mouseDelta, mut f32 inOutYawRadians, mut f32 inOutPitchRadians)const{
         const VectorSingle nextAngles = this.resolveRotationAngles(VectorSingle(inOutYawRadians, inOutPitchRadians, 0.0f, 0.0f), mouseDelta);
         inOutPitchRadians = nextAngles.x;
         inOutYawRadians = nextAngles.y;
@@ -254,14 +221,7 @@ VectorSingle NormalizeCameraVector3Or(const VectorSingle value, const VectorSing
     return VectorSingle(scaled, 0.0f);
 }
 
-void ResolveChaseCameraPose(
-    const VectorSingle targetPos,
-    const VectorSingle targetForward,
-    const f32 distance,
-    const f32 height,
-    mut VectorSingle outPos,
-    mut VectorSingle outRot
-){
+void ResolveChaseCameraPose(const VectorSingle targetPos, const VectorSingle targetForward, const f32 distance, const f32 height, mut VectorSingle outPos, mut VectorSingle outRot){
     const VectorSingle fallbackForward(0.0f, 0.0f, -1.0f, 0.0f);
     const VectorSingle flatFwd = NormalizeCameraVector3Or(VectorSingle(targetForward.x, 0.0f, targetForward.z, 0.0f), fallbackForward);
     const f32 safeDist = Clamp(VectorSingle(distance), VectorSingle(1.0f), VectorSingle(40.0f)).x;
@@ -273,14 +233,7 @@ void ResolveChaseCameraPose(
     outRot = QuaternionRotationRollPitchYawFromVector(VectorSingle(pitch, yaw, 0.0f, 0.0f));
 }
 
-void ResolveOrbitCameraPose(
-    const VectorSingle targetPos,
-    const f32 yawRadians,
-    const f32 pitchRadians,
-    const f32 distance,
-    mut VectorSingle outPos,
-    mut VectorSingle outRot
-){
+void ResolveOrbitCameraPose(const VectorSingle targetPos, const f32 yawRadians, const f32 pitchRadians, const f32 distance, mut VectorSingle outPos, mut VectorSingle outRot){
     const f32 clampedPitch = Clamp(VectorSingle(pitchRadians), VectorSingle(-s_FlyCameraPitchLimitRadians), VectorSingle(s_FlyCameraPitchLimitRadians)).x;
     f32 safeYaw = 0.0f;
     if(IsFinite(VectorSingle(yawRadians)))
@@ -322,29 +275,12 @@ class FlyCameraInput{
 
     public void updatePointer(const f64 xpos, const f64 ypos, const b8 wantsPointer){
         const FlyCameraMotion motion();
-        motion.updateMousePosition(
-            xpos,
-            ypos,
-            wantsPointer,
-            this.m_mouseLookActive,
-            this.m_mousePositionValid,
-            this.m_lastMouseX,
-            this.m_lastMouseY,
-            this.m_pendingMouseDeltaX,
-            this.m_pendingMouseDeltaY
-        );
+        motion.updateMousePosition(xpos, ypos, wantsPointer, this.m_mouseLookActive, this.m_mousePositionValid, this.m_lastMouseX, this.m_lastMouseY, this.m_pendingMouseDeltaX, this.m_pendingMouseDeltaY);
     }
 
     public void updateButton(const b8 wantsPointer, const b8 isRightButton, const b8 isPress, const b8 isRelease){
         const FlyCameraMotion motion();
-        motion.updateMouseButton(
-            wantsPointer,
-            isRightButton,
-            isPress,
-            isRelease,
-            this.m_mouseLookActive,
-            this.m_mousePositionValid
-        );
+        motion.updateMouseButton(wantsPointer, isRightButton, isPress, isRelease, this.m_mouseLookActive, this.m_mousePositionValid);
     }
 
     public FlyCameraPointerDelta takePointerDelta(const b8 pointerCaptured){

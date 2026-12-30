@@ -25,12 +25,7 @@ b8 EcsColliderHasAnySkinnedSync(const ColliderComponent col){
     return false;
 }
 
-EntityID ResolveSkinnedColliderSkeletonEntity(
-    const EntityID entity,
-    const SkinnedMeshBindingComponent binding,
-    const EcsScopedEntityNames scopedNames,
-    mut World world
-){
+EntityID ResolveSkinnedColliderSkeletonEntity(const EntityID entity, const SkinnedMeshBindingComponent binding, const EcsScopedEntityNames scopedNames, mut World world){
     EntityID skelEnt = binding.skeletonEntity;
     if((!skelEnt.valid() || !world.alive(skelEnt)) && binding.skeletonEntityName != s_NameNone)
         skelEnt = scopedNames.resolve(entity, binding.skeletonEntityName);
@@ -50,11 +45,7 @@ u64 MixJointMatrixVectorHash(const u64 hIn, const Vector<SkeletonJointMatrix> jo
     return h;
 }
 
-u64 ComputeEcsEntitySkinInputSignature(
-    const EntityID entity,
-    const EcsScopedEntityNames scopedNames,
-    mut World world
-){
+u64 ComputeEcsEntitySkinInputSignature(const EntityID entity, const EcsScopedEntityNames scopedNames, mut World world){
     if(!entity.valid() || !world.alive(entity) || !world.hasComponent<SkinnedMeshBindingComponent>(entity))
         return 0u;
     const SkinnedMeshBindingComponent binding = world.getComponent<SkinnedMeshBindingComponent>(entity);
@@ -219,15 +210,7 @@ b8 TryExtractCpuSkinnedMeshVertices(
         if(hasInvBinds)
             invBindMat = MatrixSingle(invBinds[ji]);
         MatrixSingle resolvedMat = MatrixIdentity();
-        if(TryResolveSkinningJointMatrix3x4Prevalidated(
-            MatrixSingle(poseJointsSpan[ji]),
-            false,
-            hasInvBinds,
-            invBindMat,
-            false,
-            s_SkinValidationEpsilon,
-            resolvedMat
-        )){
+        if(TryResolveSkinningJointMatrix3x4Prevalidated(MatrixSingle(poseJointsSpan[ji]), false, hasInvBinds, invBindMat, false, s_SkinValidationEpsilon, resolvedMat)){
             resolvedMatrices[ji] = SkeletonJointMatrix(resolvedMat);
             jointValid[ji] = 1u;
             if(useDualQuat){
@@ -345,11 +328,7 @@ b8 TryExtractCpuSkinnedMeshVertices(
             }
             if(Abs(VectorSingle(totalW)).x > 1.0e-5f){
                 const VectorSingle rpVec(rp.x, rp.y, rp.z, 0.0f);
-                const VectorSingle tp = VectorMultiplyAdd(
-                    bCol0,
-                    VectorSplatX(rpVec),
-                    VectorMultiplyAdd(bCol1, VectorSplatY(rpVec), VectorMultiplyAdd(bCol2, VectorSplatZ(rpVec), bCol3))
-                );
+                const VectorSingle tp = VectorMultiplyAdd(bCol0, VectorSplatX(rpVec), VectorMultiplyAdd(bCol1, VectorSplatY(rpVec), VectorMultiplyAdd(bCol2, VectorSplatZ(rpVec), bCol3)));
                 outVertices[vi] = f32x4(tp * (1.0f / totalW), 0.0f);
             }
             else{
@@ -376,15 +355,7 @@ b8 ApplySkinnedVerticesToSingleMeshShape(
     mut b8 outBodyMassNeedsUpdate
 ){
     outBodyMassNeedsUpdate = false;
-    if(
-        !shapeId.valid()
-        || !physicsWorld.isValidShape(shapeId)
-        || !entry.syncSkinnedMesh
-        || entry.syncCsgCuts
-        || entry.shapeType != ShapeType::Mesh
-        || entry.autoConvexDecompose
-        || entry.compoundHullAsset.valid()
-    )
+    if(!shapeId.valid() || !physicsWorld.isValidShape(shapeId) || !entry.syncSkinnedMesh || entry.syncCsgCuts || entry.shapeType != ShapeType::Mesh || entry.autoConvexDecompose || entry.compoundHullAsset.valid())
         return false;
 
     const AssetRef<Mesh> fallbackMesh = ResolveEcsShapeEntryFallbackMeshAsset(entity, entry, world);
@@ -412,19 +383,7 @@ b8 ApplySkinnedVerticesToSingleMeshShape(
         return false;
 
     usize extractedTriIdxCount = 0u;
-    if(!TryExtractCpuSkinnedMeshVertices(
-        entity,
-        expectedMesh,
-        assetManager,
-        scopedNames,
-        !hasInlineRefitSlot,
-        world,
-        assetCache,
-        scratch,
-        scratch.skinnedExtractVertsScratch,
-        scratch.skinnedExtractIndicesScratch,
-        extractedTriIdxCount
-    ))
+    if(!TryExtractCpuSkinnedMeshVertices(entity, expectedMesh, assetManager, scopedNames, !hasInlineRefitSlot, world, assetCache, scratch, scratch.skinnedExtractVertsScratch, scratch.skinnedExtractIndicesScratch, extractedTriIdxCount))
         return false;
 
     const VectorSingle absScale = Abs(signedScale);
@@ -439,14 +398,7 @@ b8 ApplySkinnedVerticesToSingleMeshShape(
         && Vector3LessOrEqual(Abs(VectorSetW(signedScale, 0.0f) - VectorSingle(1.0f, 1.0f, 1.0f, 0.0f)), VectorSingle(1.0e-5f));
 
     if(!isIdentityXform){
-        TransformEcsPointArray(
-            Span<f32x4>(scratch.skinnedExtractVertsScratch.data(), scratch.skinnedExtractVertsScratch.size()),
-            signedScale,
-            localRot,
-            hasRot,
-            scaledOffset,
-            scratch.skinnedTransformedVertsScratch
-        );
+        TransformEcsPointArray(Span<f32x4>(scratch.skinnedExtractVertsScratch.data(), scratch.skinnedExtractVertsScratch.size()), signedScale, localRot, hasRot, scaledOffset, scratch.skinnedTransformedVertsScratch);
     }
 
     Span<f32x4> vertsSpan(scratch.skinnedExtractVertsScratch.data(), scratch.skinnedExtractVertsScratch.size());
@@ -537,12 +489,7 @@ void SyncEcsSkinnedMeshColliders(
             const auto recIt = entityRecords.find(entity);
             if(recIt == entityRecords.end())
                 return;
-            if(
-                !recIt.value().hasColliderSync
-                || !recIt.value().primaryShapeId.valid()
-                || !col.boundBodyId.valid()
-                || !physicsWorld.isValidBody(col.boundBodyId)
-            )
+            if(!recIt.value().hasColliderSync || !recIt.value().primaryShapeId.valid() || !col.boundBodyId.valid() || !physicsWorld.isValidBody(col.boundBodyId))
                 return;
 
             VectorSingle worldScale(xf.scale);

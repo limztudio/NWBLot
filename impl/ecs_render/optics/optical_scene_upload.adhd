@@ -154,8 +154,15 @@ class RayTracingOpticalUploadState : NoCopy{
     }
 
     private b8 matchesBuffer(const RayTracingOpticalUploadPlan plan)const{
-        return !this.m_retired && !this.m_quarantined && plan.valid() && plan.owner == ObjectAddressKey(this) && plan.buffer.identity() == this.m_buffer.identity() && plan.queue == this.m_primaryQueue
-            && this.m_primaryQueue.deviceGeneration == this.m_buffer.deref().getDeviceGeneration();
+        return
+            !this.m_retired
+            && !this.m_quarantined
+            && plan.valid()
+            && plan.owner == ObjectAddressKey(this)
+            && plan.buffer.identity() == this.m_buffer.identity()
+            && plan.queue == this.m_primaryQueue
+            && this.m_primaryQueue.deviceGeneration == this.m_buffer.deref().getDeviceGeneration()
+        ;
     }
 }
 
@@ -205,38 +212,14 @@ b8 CanPlanRayTracingOpticalUpload(
     const u64 bufferGeneration,
     const u64 nextSequence
 ){
-    return
-        !retired
-        && !quarantined
-        && reservedSequence == 0u
-        && hasBuffer
-        && hasUploadBytes
-        && primaryQueueValid
-        && primaryQueueGeneration == bufferGeneration
-        && nextSequence != u64.max
-    ;
+    return !retired && !quarantined && reservedSequence == 0u && hasBuffer && hasUploadBytes && primaryQueueValid && primaryQueueGeneration == bufferGeneration && nextSequence != u64.max;
 }
 
-b8 CanReserveRayTracingOpticalUpload(
-    const b8 matchesBuffer,
-    const b8 reused,
-    const u64 reservedSequence,
-    const u64 planAcceptedSequence,
-    const u64 acceptedSequence,
-    const u64 planSequence,
-    const u64 nextSequence
-){
+b8 CanReserveRayTracingOpticalUpload(const b8 matchesBuffer, const b8 reused, const u64 reservedSequence, const u64 planAcceptedSequence, const u64 acceptedSequence, const u64 planSequence, const u64 nextSequence){
     return matchesBuffer && !reused && reservedSequence == 0u && planAcceptedSequence == acceptedSequence && planSequence < nextSequence;
 }
 
-b8 ValidAcceptedOpticalSubmissionToken(
-    const b8 tokenValid,
-    const b8 isGraphicsQueue,
-    const b8 matchesPhysicalQueue,
-    const b8 hasPreviousAcceptedToken,
-    const u64 tokenValue,
-    const u64 previousTokenValue
-){
+b8 ValidAcceptedOpticalSubmissionToken(const b8 tokenValid, const b8 isGraphicsQueue, const b8 matchesPhysicalQueue, const b8 hasPreviousAcceptedToken, const u64 tokenValue, const u64 previousTokenValue){
     return tokenValid && isGraphicsQueue && matchesPhysicalQueue && (!hasPreviousAcceptedToken || tokenValue > previousTokenValue);
 }
 

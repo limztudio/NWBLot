@@ -175,16 +175,7 @@ f32 NwbCausticSwFastBoundaryTolerance(const VectorSingle origin, const VectorSin
     return s_OpticsPositionToleranceScale * Max(NwbOpticsPositionUncertainty(o3), NwbOpticsPositionUncertainty(hitPos));
 }
 
-b8 NwbCausticSwFastClipRayAabb(
-    const VectorSingle origin,
-    const VectorSingle direction,
-    const f32 tMin,
-    const f32 tMax,
-    const VectorSingle boxMin,
-    const VectorSingle boxMax,
-    mut f32 outEntryT,
-    mut f32 outExitT
-){
+b8 NwbCausticSwFastClipRayAabb(const VectorSingle origin, const VectorSingle direction, const f32 tMin, const f32 tMax, const VectorSingle boxMin, const VectorSingle boxMax, mut f32 outEntryT, mut f32 outExitT){
     outEntryT = tMin;
     outExitT = tMax;
     const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
@@ -344,10 +335,7 @@ void NwbCausticSwFastFinalizeRefractiveHit(
     const NwbOpticalInstance opticalRecord = NwbOpticalLoadInstanceRecord(opticalSceneHeapSlot, best.instance);
     const u32 mode = opticalRecord.mode;
     const u32 flags = opticalRecord.flags;
-    if(
-        (mode != s_ShaderRtOpticalBoundaryClosedNested && mode != s_ShaderRtOpticalBoundaryClosedPriority)
-        || ((flags & s_ShaderRtOpticalInstanceFlagTransparent) != 0u && (flags & s_ShaderRtOpticalInstanceFlagBoundsValid) == 0u)
-    ){
+    if((mode != s_ShaderRtOpticalBoundaryClosedNested && mode != s_ShaderRtOpticalBoundaryClosedPriority) || ((flags & s_ShaderRtOpticalInstanceFlagTransparent) != 0u && (flags & s_ShaderRtOpticalInstanceFlagBoundsValid) == 0u)){
         outDefer = true;
         return;
     }
@@ -449,21 +437,7 @@ NwbCausticSwFastUnifiedHit NwbCausticSwFastTraceUnified(
             advanceStack = true;
         }
         if(traceInstance != s_BvhInvalid){
-            NwbCausticSwFastTraceInstance(
-                slots,
-                traceInstance,
-                localIndex,
-                origin3,
-                direction3,
-                tMin,
-                tMax,
-                best,
-                searchMax,
-                hasRefractiveHit,
-                minRefractiveT,
-                minRefractiveTol,
-                outDefer
-            );
+            NwbCausticSwFastTraceInstance(slots, traceInstance, localIndex, origin3, direction3, tMin, tMax, best, searchMax, hasRefractiveHit, minRefractiveT, minRefractiveTol, outDefer);
             if(outDefer)
                 return best;
         }
@@ -491,13 +465,7 @@ NwbCausticSwFastUnifiedHit NwbCausticSwFastTraceUnified(
     return best;
 }
 
-void NwbCausticSwFastTracePhoton(
-    const NwbRayTraceMaterialContextSlots slots,
-    const NwbCausticPhoton photon,
-    const u32 localIndex,
-    mut NwbCausticFastSplat outSplat,
-    mut b8 outDefer
-){
+void NwbCausticSwFastTracePhoton(const NwbRayTraceMaterialContextSlots slots, const NwbCausticPhoton photon, const u32 localIndex, mut NwbCausticFastSplat outSplat, mut b8 outDefer){
     outSplat = NwbCausticFastSplat();
     outDefer = false;
     const VectorSingle initOrigin = VectorSingle(photon.origin, 0.0f);
@@ -584,19 +552,7 @@ void NwbCausticSwFastTracePhoton(
         f32 traceMax = s_CausticTraceTMax;
         if(bounce == 0u)
             traceMax = optExitT + 1.0e-3f;
-        NwbCausticSwFastUnifiedHit segHit = NwbCausticSwFastTraceUnified(
-            slots,
-            opticalSceneHeapSlot,
-            opticalInstanceCount,
-            localIndex,
-            origin,
-            direction,
-            0.0f,
-            traceMax,
-            medium.inside,
-            medium.instance,
-            outDefer
-        );
+        NwbCausticSwFastUnifiedHit segHit = NwbCausticSwFastTraceUnified(slots, opticalSceneHeapSlot, opticalInstanceCount, localIndex, origin, direction, 0.0f, traceMax, medium.inside, medium.instance, outDefer);
         ++queryCount;
         if(outDefer)
             return;

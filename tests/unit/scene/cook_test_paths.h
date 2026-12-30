@@ -27,11 +27,7 @@ namespace Tests::SceneCookPaths{
     return AStringView(NWB_TEST_SCENE_DIR);
 }
 
-[[nodiscard]] inline b8 ParseExpandedSceneValue(
-    const AStringView scriptText,
-    Core::Metascript::Document& outDoc,
-    Core::Metascript::Value& outValue
-){
+[[nodiscard]] inline b8 ParseExpandedSceneValue(const AStringView scriptText, Core::Metascript::Document& outDoc, Core::Metascript::Value& outValue){
     if(!outDoc.parse(scriptText))
         return false;
     Core::Alloc::ScratchArena scratch{ Name("tests/scene/cook_expand") };

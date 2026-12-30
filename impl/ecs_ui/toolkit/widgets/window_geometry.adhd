@@ -92,12 +92,7 @@ Rect ResolveVisibleWindowBounds(const WindowState state, const WindowMetrics met
 }
 
 Rect ResolveWindowContentBounds(const WindowState state, const WindowMetrics metrics){
-    return Rect(
-        state.bounds.x,
-        state.bounds.y + metrics.titleHeight,
-        state.bounds.width,
-        Max(0.0f, state.bounds.height - metrics.titleHeight)
-    );
+    return Rect(state.bounds.x, state.bounds.y + metrics.titleHeight, state.bounds.width, Max(0.0f, state.bounds.height - metrics.titleHeight));
 }
 
 Rect ResolveWindowCollapseBounds(const WindowState state, const WindowMetrics metrics){
@@ -156,19 +151,24 @@ Rect ResolveWindowResizeEdgeBounds(const WindowState state, const WindowMetrics 
 void ResolveWindowResizeGripBars(const Rect corner, mut Rect outHorizontal, mut Rect outVertical){
     const f32 thickness = Min(s_WindowResizeGripMaximumThickness, corner.width * s_WindowResizeGripThicknessFraction);
     const VectorSingle cornerSize(corner.width, corner.height, corner.width, corner.height);
-    const VectorSingle scaledSize = cornerSize * VectorSingle(
-        s_WindowResizeGripStartFraction,
-        s_WindowResizeGripStartFraction,
-        s_WindowResizeGripLengthFraction,
-        s_WindowResizeGripLengthFraction
-    );
+    const VectorSingle scaledSize = cornerSize * VectorSingle(s_WindowResizeGripStartFraction, s_WindowResizeGripStartFraction, s_WindowResizeGripLengthFraction, s_WindowResizeGripLengthFraction);
     const VectorSingle ends = (cornerSize * VectorSingle(s_WindowResizeGripStartFraction, 1.0f, 1.0f, s_WindowResizeGripStartFraction)) + VectorSingle(corner.x, corner.y, corner.x, corner.y);
     const VectorSingle origins = ends - VectorSingle(0.0f, thickness, thickness, 0.0f);
     outHorizontal = Rect(origins.x, origins.y, scaledSize.z, thickness);
     outVertical = Rect(origins.z, origins.w, thickness, scaledSize.w);
 }
 
-Expected<WindowMetrics> MeasureWindow(const UiSkinRegion frame, const UiSkinRegion title, const UiSkinRegion collapse, const UiSkinRegion close, const UiSkinRegion resize, const WidgetStyle style, const WindowOptions options, const Point titleSize, const f32 density){
+Expected<WindowMetrics> MeasureWindow(
+    const UiSkinRegion frame,
+    const UiSkinRegion title,
+    const UiSkinRegion collapse,
+    const UiSkinRegion close,
+    const UiSkinRegion resize,
+    const WidgetStyle style,
+    const WindowOptions options,
+    const Point titleSize,
+    const f32 density
+){
     if(
         !IsFinite(VectorSingle(style.windowCollapseExtent, style.windowResizeExtent, style.gap, density))
         || !IsFinite(VectorSingle(style.windowCloseExtent, style.windowResizeBorder, 0.0f, 0.0f))
@@ -208,7 +208,10 @@ Expected<WindowMetrics> MeasureWindow(const UiSkinRegion frame, const UiSkinRegi
         closeWidth = metrics.closeExtent + style.gap;
     const f32 titleMinX = Max(title.minimumWidth, titlePaddedX + collapseWidth + closeWidth);
     const f32 contentMinY = (metrics.titleHeight + metrics.contentPadding.top) + metrics.contentPadding.bottom;
-    const VectorSingle minimum = Max(VectorSingle(options.minimumSize.x, options.minimumSize.y, options.minimumSize.x, options.minimumSize.y), Max(VectorSingle(frame.minimumWidth, frame.minimumHeight, frame.minimumWidth, frame.minimumHeight), VectorSingle(titleMinX, contentMinY, titleMinX, contentMinY)));
+    const VectorSingle minimum = Max(
+        VectorSingle(options.minimumSize.x, options.minimumSize.y, options.minimumSize.x, options.minimumSize.y),
+        Max(VectorSingle(frame.minimumWidth, frame.minimumHeight, frame.minimumWidth, frame.minimumHeight), VectorSingle(titleMinX, contentMinY, titleMinX, contentMinY))
+    );
     metrics.minimumSize = Point(minimum.x, minimum.y);
     if(!IsFinite(VectorSingle(metrics.titleHeight, metrics.minimumSize.x, metrics.minimumSize.y, 0.0f)) || metrics.titleHeight <= 0.0f || metrics.minimumSize.x <= 0.0f || metrics.minimumSize.y <= 0.0f)
         return MakeUnexpected(Failure());

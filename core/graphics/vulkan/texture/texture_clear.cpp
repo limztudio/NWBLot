@@ -28,6 +28,10 @@ namespace __hidden_texture_clear{
 static constexpr TStringView s_RequestedAspectMissingReason = FOUNDATION_TEXT("requested aspect is not present in the texture format");
 static constexpr TStringView s_ClearRectOutsideRenderAreaReason = FOUNDATION_TEXT("clear rect is outside the active render area");
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [[nodiscard]] static f32 SaturateDepthClearValue(const f32 depth)noexcept{
     const SIMDVectorSingle depthVec = VectorReplicate(depth);
     const SIMDVectorSingle clampedLow = VectorSelect(depthVec, VectorZero(), VectorLess(depthVec, VectorZero()));

@@ -453,7 +453,8 @@ template<typename Container, typename ValueContainer>
     }
     else if constexpr(IsDefaultConstructible_V<ValueType> && requires(ValueContainer& c, usize n){ c.resize(n); c.data(); }){
         return
-            s_CommonIsNothrow && s_ReserveIsNothrow
+            s_CommonIsNothrow
+            && s_ReserveIsNothrow
             && noexcept(DeclVal<ValueContainer&>().resize(DeclVal<const usize&>()))
             && noexcept(FOUNDATION_MEMCPY(DeclVal<ValueContainer&>().data(), DeclVal<const usize&>(), DeclVal<const Container&>().data() + DeclVal<usize&>(), DeclVal<const usize&>()))
         ;

@@ -40,15 +40,7 @@ class UiEditBoxHost : IEditBoxHost{
     public EditBoxResult editActions(const WidgetState widget, const EditBoxOptions options, const PopupToken popup, mut EditModel model, mut IEditActionSink actions)override{
         return this.editBorrowed(widget, options, popup, Optional<mut IEditActionSink>(actions), Optional<mut UiEditNavigationBorrow>(), model);
     }
-    public EditBoxResult editNavigated(
-        const WidgetState widget,
-        const EditBoxOptions options,
-        const PopupToken popup,
-        mut EditModel model,
-        mut EditNavigationState navigation,
-        mut IEditNavigationResolver resolver,
-        mut IEditActionSink actions
-    )override;
+    public EditBoxResult editNavigated(const WidgetState widget, const EditBoxOptions options, const PopupToken popup, mut EditModel model, mut EditNavigationState navigation, mut IEditNavigationResolver resolver, mut IEditActionSink actions)override;
     public b8 publish(const WidgetState widget, const EditBoxView view, const EditBoxPlacement placement, const EditBoxOptions options)override;
     public void beginFrame(const u64 generation, const DisplayMetrics display);
     public void finishFrame();

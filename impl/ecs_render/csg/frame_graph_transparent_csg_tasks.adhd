@@ -19,11 +19,7 @@ class FrameGraphTransparentCsgTaskInputs{
     public GraphicsPrefixTimingTicket timingTicket;
     public TransparentCsgIntervalProducerResult producer;
 
-    public FrameGraphTransparentCsgTaskInputs(
-        const DeferredGraphResourceImportResult resources,
-        const GraphicsPrefixTimingTicket timingTicket,
-        const TransparentCsgIntervalProducerResult producer
-    ){
+    public FrameGraphTransparentCsgTaskInputs(const DeferredGraphResourceImportResult resources, const GraphicsPrefixTimingTicket timingTicket, const TransparentCsgIntervalProducerResult producer){
         this.resources = resources;
         this.timingTicket = timingTicket;
         this.producer = producer;

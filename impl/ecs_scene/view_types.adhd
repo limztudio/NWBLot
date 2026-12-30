@@ -6,6 +6,10 @@ const f32 s_DefaultSceneViewYaw = 0.82f;
 const f32 s_DefaultSceneViewPitch = 0.94f;
 const f32 s_DefaultSceneViewDepthOffset = 2.2f;
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 VectorSingle RotateSceneVector3(const VectorSingle value, const VectorSingle rotationQuaternion){
     return Vector3Rotate(VectorSingle(value, 0.0f), rotationQuaternion);
 }

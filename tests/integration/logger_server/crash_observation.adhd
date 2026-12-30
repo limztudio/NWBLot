@@ -20,10 +20,12 @@ b8 TriggerPackageContains(const Path directory, const StringView category, const
     String manifest;
     if(!ReadTextFile(directory / s_ManifestFileName, manifest).has_value())
         return false;
-    return ManifestContainsStringValue(manifest, s_ManifestTriggerCategoryKey, category)
+    return
+        ManifestContainsStringValue(manifest, s_ManifestTriggerCategoryKey, category)
         && ManifestContainsStringValue(manifest, s_ManifestTriggerExpressionKey, expression)
         && ManifestContainsStringValue(manifest, s_ManifestTriggerMessageKey, message)
-        && (file.empty() || Contains(StringView(manifest), file));
+        && (file.empty() || Contains(StringView(manifest), file))
+    ;
 }
 
 Expected<Path> FindTriggerPackage(const Path pending, const StringView category, const StringView expression, const StringView message, const StringView file){

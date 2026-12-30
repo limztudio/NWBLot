@@ -185,9 +185,7 @@ Expected<CpuTaskHandle, CpuTaskAdmissionError::Enum> GpuTaskScheduler::createGra
         .priority = CpuTaskPriority::Critical,
         .target = CpuTaskTarget::Worker,
     };
-    const auto fanInTask = scope
-        ? scope->submit([]()noexcept{}, fanInOptions, queueCompletionTasks.data(), queueCompletionTasks.size())
-        : cpuScheduler.submit([]()noexcept{}, fanInOptions, queueCompletionTasks.data(), queueCompletionTasks.size());
+    const auto fanInTask = scope ? scope->submit([]()noexcept{}, fanInOptions, queueCompletionTasks.data(), queueCompletionTasks.size()) : cpuScheduler.submit([]()noexcept{}, fanInOptions, queueCompletionTasks.data(), queueCompletionTasks.size());
     if(!fanInTask){
         for(const CpuTaskHandle handle : queueCompletionTasks){
             if(!cpuScheduler.completeExternalTask(handle, true))

@@ -121,9 +121,7 @@ namespace __hidden_adhd_exception_spec_analyzer{
     if(cls.concreteBase){
         const usize arity = method.params.size();
         if(const MethodDecl* baseMethod = symbols.findClassMethod(*cls.concreteBase, method.name, &arity, method.isConst)){
-            if(baseMethod->isOverride
-                && comparator.areEquivalent(method.returnType, baseMethod->returnType)
-                && comparator.doParamListsMatch(method.params, baseMethod->params)){
+            if(baseMethod->isOverride && comparator.areEquivalent(method.returnType, baseMethod->returnType) && comparator.doParamListsMatch(method.params, baseMethod->params)){
                 if(IsNothrowOverrideContract(arena, *cls.concreteBase, *baseMethod, symbols, depth + 1u))
                     return true;
             }
@@ -150,16 +148,7 @@ namespace __hidden_adhd_exception_spec_analyzer{
 }
 
 [[nodiscard]] b8 IsEligibleGenericNoexceptFreeFunction(const MethodDecl& fn)noexcept{
-    if(fn.isExtern
-        || !fn.hasBody
-        || fn.declaredBodylessInImport
-        || fn.hasSeparateForwardDecl
-        || !fn.ownerClassName.empty()
-        || fn.usesScratchArena
-        || fn.usesTaskScope
-        || fn.injectsCallerArena
-        || !HasTypeTemplateParam(fn)
-    )
+    if(fn.isExtern || !fn.hasBody || fn.declaredBodylessInImport || fn.hasSeparateForwardDecl || !fn.ownerClassName.empty() || fn.usesScratchArena || fn.usesTaskScope || fn.injectsCallerArena || !HasTypeTemplateParam(fn))
         return false;
     for(const TemplateParamDecl& tp : fn.templateParams){
         if(!tp.interfaceBounds.empty())
@@ -483,7 +472,8 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
             [&](const ClassDecl& fieldCls){
                 graph.addDep(graph.findClassDefaultCtorNode(&fieldCls), clsDefaultNode);
                 return true;
-            }))
+            }
+        ))
             continue;
     }
 
@@ -664,8 +654,7 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
                             outDependent = true;
                         }
                     }
-                    if((expr.kind == ExprKind::Cast || expr.kind == ExprKind::BitCast || expr.kind == ExprKind::LayoutQuery)
-                        && expr.targetType && __hidden_adhd_exception_spec_analyzer::TypeRefUsesTemplateTypeParam(expr.targetType, fn, m_symbols)){
+                    if((expr.kind == ExprKind::Cast || expr.kind == ExprKind::BitCast || expr.kind == ExprKind::LayoutQuery) && expr.targetType && __hidden_adhd_exception_spec_analyzer::TypeRefUsesTemplateTypeParam(expr.targetType, fn, m_symbols)){
                         outDependent = true;
                         if(expr.lhs && m_symbols.resolveRefMode(expr.targetType) == ParamPassingMode::None && m_layoutAnalyzer.requiresMotherArena(*expr.targetType)){
                             outAbort = true;
@@ -885,11 +874,7 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
                         }
                     }
 
-                    if(!outDependent
-                        && expr.kind == ExprKind::Binary
-                        && OperatorSemantics::IsCompoundOrSimpleAssignment(expr.op)
-                        && expr.lhs
-                    ){
+                    if(!outDependent && expr.kind == ExprKind::Binary && OperatorSemantics::IsCompoundOrSimpleAssignment(expr.op) && expr.lhs){
                         const TypeRef* lhsTypeRef = nullptr;
                         const MStringView lhsBase = m_checker.inferExprBaseType(nullptr, &fn, *expr.lhs, gScope, &lhsTypeRef);
                         if(__hidden_adhd_exception_spec_analyzer::DoesBuiltinTypeRequireArenaOnNonEmptyInit(lhsBase, lhsTypeRef, m_symbols, m_layoutAnalyzer)){
@@ -906,11 +891,7 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
                 };
 
                 b8 abortSynthesis = false;
-                const auto exprRequiresInlineLambdaLowering = [&](
-                    const auto& selfLambda,
-                    const Expr& expr,
-                    const HashSet<const Expr*, MetaArena>& substitutedSubexprs
-                )noexcept -> b8{
+                const auto exprRequiresInlineLambdaLowering = [&](const auto& selfLambda, const Expr& expr, const HashSet<const Expr*, MetaArena>& substitutedSubexprs)noexcept -> b8{
                     if(substitutedSubexprs.find(&expr) != substitutedSubexprs.end())
                         return false;
                     if(expr.kind == ExprKind::Lambda || expr.adaptToByteView)
@@ -922,8 +903,7 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
                     if(expr.kind == ExprKind::Call && expr.lhs){
                         if(expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs && expr.lhs->lhs->cachedTypeRef){
                             const MStringView mName = expr.lhs->text;
-                            if(BuiltinTypeSemantics::IsGpuAtomicMethodName(mName)
-                                && (expr.arguments.size() == 2u || (mName == "atomicCompareExchange" && expr.arguments.size() == 3u)))
+                            if(BuiltinTypeSemantics::IsGpuAtomicMethodName(mName) && (expr.arguments.size() == 2u || (mName == "atomicCompareExchange" && expr.arguments.size() == 3u)))
                                 return true;
                         }
                         if(expr.lhs->kind == ExprKind::Identifier && expr.isBuiltinCall){
@@ -932,13 +912,11 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
                                 return true;
                             if((callee == "All" || callee == "Any") && expr.arguments.size() == 1u && expr.arguments[0]){
                                 const Expr& arg0 = *expr.arguments[0];
-                                const b8 isSimd = SymbolTable::IsSimdRegisterVectorType(arg0.resolvedSimdType)
-                                    || (!arg0.resolvedUnalignedType.empty());
+                                const b8 isSimd = SymbolTable::IsSimdRegisterVectorType(arg0.resolvedSimdType) || (!arg0.resolvedUnalignedType.empty());
                                 if(!isSimd)
                                     return true;
                             }
-                            if((callee == "AsUInt" || callee == "AsInt") && expr.arguments.size() == 1u && expr.arguments[0]
-                                && expr.arguments[0]->resolvedSimdType == BuiltinTypeSemantics::VectorSingleTypeName())
+                            if((callee == "AsUInt" || callee == "AsInt") && expr.arguments.size() == 1u && expr.arguments[0] && expr.arguments[0]->resolvedSimdType == BuiltinTypeSemantics::VectorSingleTypeName())
                                 return true;
                             if(FindSpecialFunctionKind(callee) == SpecialFunctionKind::Lerp && expr.arguments.size() == 3u && expr.resolvedSimdType.empty())
                                 return true;
@@ -970,10 +948,7 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
                             if(!curDep && !curAbort && cur.resolvedSimdType.empty()){
                                 const TypeRef* curTypeRef = m_checker.inferExprTypeRef(nullptr, &fn, cur, gScope);
                                 const TypeRef* unwrapped = curTypeRef ? m_symbols.unwrapTypeAlias(curTypeRef) : nullptr;
-                                if(unwrapped && !unwrapped->isAuto && !unwrapped->isFuncType
-                                    && !IsVoidTypeRef(unwrapped)
-                                    && !__hidden_adhd_exception_spec_analyzer::TypeRefUsesTemplateTypeParam(unwrapped, fn, m_symbols)
-                                ){
+                                if(unwrapped && !unwrapped->isAuto && !unwrapped->isFuncType && !IsVoidTypeRef(unwrapped) && !__hidden_adhd_exception_spec_analyzer::TypeRefUsesTemplateTypeParam(unwrapped, fn, m_symbols)){
                                     NoexceptSubexprBinding sb;
                                     sb.expr = &cur;
                                     sb.type = unwrapped;
@@ -988,16 +963,14 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
                                         if(cur.kind == ExprKind::Index && cur.lhs){
                                             const MStringView lhsBase = m_checker.inferExprBaseType(nullptr, &fn, *cur.lhs, gScope);
                                             const ClassDecl* lhsCls = m_symbols.findClass(lhsBase);
-                                            const BuiltinReceiverMethodInfo* brm = (!m_symbols.hasTypeSymbol(lhsBase))
-                                                ? FindBuiltinReceiverMethod(lhsBase, OperatorSemantics::s_SubscriptSymbol)
-                                                : nullptr;
-                                            emitConstRef = (!lhsCls || lhsCls->isExtern)
-                                                && !SymbolTable::IsSimdRegisterVectorType(lhsBase)
-                                                && !SymbolTable::IsSimdMatrixType(lhsBase)
-                                                && !IsStringLikeType(lhsBase)
-                                                && (!brm || brm->returnsReference);
+                                            const BuiltinReceiverMethodInfo* brm = (!m_symbols.hasTypeSymbol(lhsBase)) ? FindBuiltinReceiverMethod(lhsBase, OperatorSemantics::s_SubscriptSymbol) : nullptr;
+                                            emitConstRef = (!lhsCls || lhsCls->isExtern) && !SymbolTable::IsSimdRegisterVectorType(lhsBase) && !SymbolTable::IsSimdMatrixType(lhsBase) && !IsStringLikeType(lhsBase) && (!brm || brm->returnsReference);
                                         }
-                                        else if(cur.kind == ExprKind::Call && cur.lhs && cur.lhs->kind == ExprKind::MemberAccess && cur.lhs->lhs
+                                        else if(
+                                            cur.kind == ExprKind::Call
+                                            && cur.lhs
+                                            && cur.lhs->kind == ExprKind::MemberAccess
+                                            && cur.lhs->lhs
                                             && FindSpecialMethodSemantics(cur.lhs->text) == SpecialMethodKind::UnwrapValue
                                             && m_checker.isReceiverConst(nullptr, fn, *cur.lhs->lhs, gScope)
                                         ){
@@ -1032,9 +1005,7 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
                         const auto collectUsedLocals = [&](const auto& selfLoc, const Expr& cur) -> void{
                             if(substitutedSubexprs.find(&cur) != substitutedSubexprs.end())
                                 return;
-                            if((cur.kind == ExprKind::Identifier || (cur.moveAtLastUse && !cur.text.empty()))
-                                && capturedLocalNames.find(cur.text) == capturedLocalNames.end()
-                            ){
+                            if((cur.kind == ExprKind::Identifier || (cur.moveAtLastUse && !cur.text.empty())) && capturedLocalNames.find(cur.text) == capturedLocalNames.end()){
                                 if(const auto it = activeLocalBindings.find(cur.text); it != activeLocalBindings.end()){
                                     capturedLocalNames.insert(cur.text);
                                     clause.localBindings.push_back(it->second);
@@ -1062,11 +1033,7 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
                     if(!abortSynthesis && dep)
                         emitExprNoexceptClause(*expr, nullptr);
                 };
-                const auto registerLocalSub = [&](
-                    const ScopedVarInfo& local,
-                    MVector<MStringView>& curLocalNames,
-                    MVector<MStringView>& curUnsubstNames
-                ){
+                const auto registerLocalSub = [&](const ScopedVarInfo& local, MVector<MStringView>& curLocalNames, MVector<MStringView>& curUnsubstNames){
                     const MStringView name = local.name;
                     const TypeRef* type = local.mapEntryContainer ? local.mapEntryContainer : local.type;
                     if(!local.lambdaExpr && type && !type->isAuto){
@@ -1080,11 +1047,7 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
                         curUnsubstNames.push_back(name);
                     }
                 };
-                const auto popLocalSubs = [&](
-                    const MVector<MStringView>& localNames,
-                    const MVector<MStringView>& unsubstNames,
-                    const usize savedScopeSize
-                ){
+                const auto popLocalSubs = [&](const MVector<MStringView>& localNames, const MVector<MStringView>& unsubstNames, const usize savedScopeSize){
                     for(const MStringView name : localNames)
                         activeLocalBindings.erase(name);
                     for(const MStringView name : unsubstNames)
@@ -1126,9 +1089,7 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
                                 break;
 
                             const ParamPassingMode::Enum refMode = stmt->varType ? m_symbols.resolveRefMode(stmt->varType) : ParamPassingMode::None;
-                            const TypeRef* resolvedVarType = (stmt->varType && stmt->varType->isAuto && stmt->expr)
-                                ? m_checker.inferExprTypeRef(nullptr, &fn, *stmt->expr, gScope)
-                                : stmt->varType;
+                            const TypeRef* resolvedVarType = (stmt->varType && stmt->varType->isAuto && stmt->expr) ? m_checker.inferExprTypeRef(nullptr, &fn, *stmt->expr, gScope) : stmt->varType;
                             const TypeRef* effectiveType = resolvedVarType ? m_symbols.unwrapTypeAlias(resolvedVarType) : nullptr;
                             const b8 varTypeDep = __hidden_adhd_exception_spec_analyzer::TypeRefUsesTemplateTypeParam(effectiveType, fn, m_symbols);
 
@@ -1147,9 +1108,7 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
                                 }
                             }
                             else if(refMode == ParamPassingMode::None){
-                                const MStringView baseType = effectiveType
-                                    ? m_symbols.resolveBaseTypeName(effectiveType->name)
-                                    : (stmt->expr ? m_checker.inferExprBaseType(nullptr, &fn, *stmt->expr, gScope) : MStringView{});
+                                const MStringView baseType = effectiveType ? m_symbols.resolveBaseTypeName(effectiveType->name) : (stmt->expr ? m_checker.inferExprBaseType(nullptr, &fn, *stmt->expr, gScope) : MStringView{});
                                 if(!baseType.empty()){
                                     if(const ClassDecl* cls = m_symbols.findClass(baseType)){
                                         if(cls->isArenaOwner || (effectiveType && m_layoutAnalyzer.requiresMotherArena(*effectiveType))){
@@ -1205,9 +1164,7 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
                                 classifyExpr(classifyExpr, *stmt->expr, dep, abortSynthesis);
                                 if(abortSynthesis)
                                     break;
-                                const b8 nonVoidRet = fn.returnType
-                                    && m_symbols.resolveRefMode(fn.returnType) == ParamPassingMode::None
-                                    && !IsVoidTypeRef(m_symbols.unwrapTypeAlias(fn.returnType));
+                                const b8 nonVoidRet = fn.returnType && m_symbols.resolveRefMode(fn.returnType) == ParamPassingMode::None && !IsVoidTypeRef(m_symbols.unwrapTypeAlias(fn.returnType));
                                 const b8 retTypeDep = __hidden_adhd_exception_spec_analyzer::TypeRefUsesTemplateTypeParam(fn.returnType, fn, m_symbols);
                                 if(dep || retTypeDep)
                                     emitExprNoexceptClause(*stmt->expr, nonVoidRet ? fn.returnType : nullptr);
@@ -1535,15 +1492,7 @@ void ExceptionSpecAnalyzer::recordClassDefaultCtorDep(const ClassDecl& cls, cons
         graph.markUnwinds(dependentNode);
 }
 
-void ExceptionSpecAnalyzer::recordClassCallCtorDep(
-    const ClassDecl& cls,
-    const Span<const Expr* const> args,
-    const ClassDecl* ownerClass,
-    const MethodDecl* method,
-    const Span<const ScopedVarInfo> scope,
-    const u32 dependentNode,
-    UnwindGraph& graph
-)const{
+void ExceptionSpecAnalyzer::recordClassCallCtorDep(const ClassDecl& cls, const Span<const Expr* const> args, const ClassDecl* ownerClass, const MethodDecl* method, const Span<const ScopedVarInfo> scope, const u32 dependentNode, UnwindGraph& graph)const{
     const usize argCount = args.size();
     MVector<MStringView> argTypes(m_arena);
     MVector<u8> argIsMut(m_arena);
@@ -1723,14 +1672,8 @@ void ExceptionSpecAnalyzer::analyzeStatement(const ClassDecl* ownerClass, const 
         }
 
         const ParamPassingMode::Enum refMode = stmt.varType ? m_symbols.resolveRefMode(stmt.varType) : ParamPassingMode::None;
-        const TypeRef* effectiveType = (stmt.varType && stmt.varType->isAuto && stmt.expr)
-            ? m_checker.inferExprTypeRef(ownerClass, method, *stmt.expr, scope)
-            : m_symbols.unwrapTypeAlias(stmt.varType);
-        const MStringView baseType = effectiveType
-            ? m_symbols.resolveBaseTypeName(effectiveType->name)
-            : ((stmt.varType && stmt.varType->isAuto && stmt.expr)
-                ? m_checker.inferExprBaseType(ownerClass, method, *stmt.expr, scope)
-                : MStringView{});
+        const TypeRef* effectiveType = (stmt.varType && stmt.varType->isAuto && stmt.expr) ? m_checker.inferExprTypeRef(ownerClass, method, *stmt.expr, scope) : m_symbols.unwrapTypeAlias(stmt.varType);
+        const MStringView baseType = effectiveType ? m_symbols.resolveBaseTypeName(effectiveType->name) : ((stmt.varType && stmt.varType->isAuto && stmt.expr) ? m_checker.inferExprBaseType(ownerClass, method, *stmt.expr, scope) : MStringView{});
 
         if(refMode == ParamPassingMode::None && !baseType.empty()){
             if(const ClassDecl* cls = m_symbols.findClass(baseType)){
@@ -2133,8 +2076,7 @@ void ExceptionSpecAnalyzer::analyzeCallExpr(const ClassDecl* ownerClass, const M
                 return;
             }
 
-            if(m_checker.isConstructibleTypeName(callee, baseCallee)
-                && __hidden_adhd_exception_spec_analyzer::IsProvenNothrowBuiltinConstructibleType(baseCallee, m_symbols)){
+            if(m_checker.isConstructibleTypeName(callee, baseCallee) && __hidden_adhd_exception_spec_analyzer::IsProvenNothrowBuiltinConstructibleType(baseCallee, m_symbols)){
                 if(argCount > 0u && (SymbolTable::IsArenaBackedContainer(baseCallee) || IsArenaFirstCtorType(baseCallee)))
                     graph.markUnwinds(currentNode);
                 return;
@@ -2175,13 +2117,7 @@ void ExceptionSpecAnalyzer::analyzeCallExpr(const ClassDecl* ownerClass, const M
         return;
     }
 
-    if(
-        expr.lhs->kind == ExprKind::ScopeAccess
-        && !expr.lhs->lhs
-        && expr.lhs->text.empty()
-        && expr.lhs->scopeChain.size() == 2u
-        && m_checker.isUnshadowedTypeScopeAccess(scope, expr.lhs->scopeChain[0])
-    ){
+    if(expr.lhs->kind == ExprKind::ScopeAccess && !expr.lhs->lhs && expr.lhs->text.empty() && expr.lhs->scopeChain.size() == 2u && m_checker.isUnshadowedTypeScopeAccess(scope, expr.lhs->scopeChain[0])){
         if(const GpuVariantTargetInfo* vt = m_symbols.findGpuVariantTarget(expr.lhs->scopeChain[0])){
             if(expr.lhs->scopeChain[1] == "VariantName" || m_symbols.findGpuVariantStage(*vt, expr.lhs->scopeChain[1]) != nullptr)
                 return;
@@ -2268,12 +2204,7 @@ void ExceptionSpecAnalyzer::analyzeCallExpr(const ClassDecl* ownerClass, const M
 
         if(!m_symbols.hasTypeSymbol(recvBase)){
             const SpecialMethodKind::Enum specialMethod = FindSpecialMethodSemantics(mName);
-            if(
-                specialMethod == SpecialMethodKind::CheckedElementAccess
-                || specialMethod == SpecialMethodKind::EcsEmplaceSystem
-                || specialMethod == SpecialMethodKind::EcsEmplaceComponent
-                || specialMethod == SpecialMethodKind::AssetLoadBinary
-            ){
+            if(specialMethod == SpecialMethodKind::CheckedElementAccess || specialMethod == SpecialMethodKind::EcsEmplaceSystem || specialMethod == SpecialMethodKind::EcsEmplaceComponent || specialMethod == SpecialMethodKind::AssetLoadBinary){
                 graph.markUnwinds(currentNode);
                 return;
             }

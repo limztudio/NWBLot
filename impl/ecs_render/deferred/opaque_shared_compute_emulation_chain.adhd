@@ -89,22 +89,48 @@ class OpaqueSharedComputeEmulationChainBuilder : NoCopy{
         if(phase == SharedComputeEmulationPhase::Generate){
             GpuGraphComputePass computePass(desc, this.m_graph, this.m_materialSystem.graphics(), this.m_materialSystem.kernelPipelineCache());
             computePass.setRebindableTimingTicket(inputs.timingTicket);
-            computePass.setDiscarded(lambda[mut timingRef]() -> void{
-                DiscardGpuTimingMeasure(timingRef);
-            });
+            computePass.setDiscarded(lambda[mut timingRef]() -> void{ DiscardGpuTimingMeasure(timingRef); });
             return computePass.submitBatch(
                 lambda[mut materialSystemRef, const targetsRef, const meshReadyRef, const shadingReadyRef, mut timingRef, const bindings, const plan, const drawIndex, const instanceCount, const materialTypedByteCount, const materialDrawBuffersUploaded, const finishTiming, const phase](mut GpuKernelCommandContext cmdCtx, const GpuTaskRecordContext context) -> b8{
-                    return OpaqueRegularSharedComputeEmulation().record(targetsRef, meshReadyRef, shadingReadyRef, bindings, plan, drawIndex, instanceCount, materialTypedByteCount, materialDrawBuffersUploaded, finishTiming, phase, materialSystemRef, timingRef, cmdCtx.commandList());
+                    return OpaqueRegularSharedComputeEmulation().record(
+                        targetsRef,
+                        meshReadyRef,
+                        shadingReadyRef,
+                        bindings,
+                        plan,
+                        drawIndex,
+                        instanceCount,
+                        materialTypedByteCount,
+                        materialDrawBuffersUploaded,
+                        finishTiming,
+                        phase,
+                        materialSystemRef,
+                        timingRef,
+                        cmdCtx.commandList()
+                    );
                 });
         }
         GpuGraphGraphicsPass graphicsPass(desc, this.m_graph, this.m_materialSystem.graphics(), this.m_materialSystem.graphicsPipelineCache());
         graphicsPass.setRebindableTimingTicket(inputs.timingTicket);
-        graphicsPass.setDiscarded(lambda[mut timingRef]() -> void{
-            DiscardGpuTimingMeasure(timingRef);
-        });
+        graphicsPass.setDiscarded(lambda[mut timingRef]() -> void{ DiscardGpuTimingMeasure(timingRef); });
         return graphicsPass.submitBatch(
             lambda[mut materialSystemRef, const targetsRef, const meshReadyRef, const shadingReadyRef, mut timingRef, const bindings, const plan, const drawIndex, const instanceCount, const materialTypedByteCount, const materialDrawBuffersUploaded, const finishTiming, const phase](mut GpuGraphicsCommandContext cmdCtx, const GpuTaskRecordContext context) -> b8{
-                return OpaqueRegularSharedComputeEmulation().record(targetsRef, meshReadyRef, shadingReadyRef, bindings, plan, drawIndex, instanceCount, materialTypedByteCount, materialDrawBuffersUploaded, finishTiming, phase, materialSystemRef, timingRef, cmdCtx.commandList());
+                return OpaqueRegularSharedComputeEmulation().record(
+                    targetsRef,
+                    meshReadyRef,
+                    shadingReadyRef,
+                    bindings,
+                    plan,
+                    drawIndex,
+                    instanceCount,
+                    materialTypedByteCount,
+                    materialDrawBuffersUploaded,
+                    finishTiming,
+                    phase,
+                    materialSystemRef,
+                    timingRef,
+                    cmdCtx.commandList()
+                );
             });
     }
 
@@ -149,9 +175,17 @@ class OpaqueSharedComputeEmulationChainBuilder : NoCopy{
                 phase = SharedComputeEmulationPhase::Raster;
                 uses = rasterResourceUses;
             }
-            const auto phaseTask = this.declarePhase(inputs, sharedPhases.identities[phaseIndex], sharedPhases.markers[phaseIndex], dependency, phase,
-                ResolveSharedComputeEmulationDrawIndex(phaseIndex, s_SharedComputeEmulationPhasesPerDraw), IsFinalSharedComputeEmulationPhase(phaseIndex, phaseCount),
-                uses, resourceSetUses);
+            const auto phaseTask = this.declarePhase(
+                inputs,
+                sharedPhases.identities[phaseIndex],
+                sharedPhases.markers[phaseIndex],
+                dependency,
+                phase,
+                ResolveSharedComputeEmulationDrawIndex(phaseIndex, s_SharedComputeEmulationPhasesPerDraw),
+                IsFinalSharedComputeEmulationPhase(phaseIndex, phaseCount),
+                uses,
+                resourceSetUses
+            );
             if(!phaseTask.has_value()){
                 tasks[phaseIndex] = GpuTaskId();
                 warning("RendererSystem: could not declare shared opaque compute-emulation phase");

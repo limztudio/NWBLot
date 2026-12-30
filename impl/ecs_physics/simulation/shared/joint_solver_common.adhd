@@ -27,26 +27,13 @@ f32 NwbPhysicsCompute1DLinearEffectiveMass(
     const VectorSingle rnB = Cross(rB.xyz, axis.xyz);
     outIRnA = NwbPhysicsMulSymmetric3(invIA0, invIA1, rnA);
     outIRnB = NwbPhysicsMulSymmetric3(invIB0, invIB1, rnB);
-    const f32 k =
-        NwbPhysicsLinearInvMassDot(axis, axis, invMassA, flagsA)
-        + NwbPhysicsLinearInvMassDot(axis, axis, invMassB, flagsB)
-        + Dot(rnA.xyz, outIRnA.xyz)
-        + Dot(rnB.xyz, outIRnB.xyz)
-    ;
+    const f32 k = NwbPhysicsLinearInvMassDot(axis, axis, invMassA, flagsA) + NwbPhysicsLinearInvMassDot(axis, axis, invMassB, flagsB) + Dot(rnA.xyz, outIRnA.xyz) + Dot(rnB.xyz, outIRnB.xyz);
     if(k > 1.0e-12f)
         return 1.0f / k;
     return 0.0f;
 }
 
-f32 NwbPhysicsCompute1DAngularEffectiveMass(
-    const VectorSingle invIA0,
-    const VectorSingle invIA1,
-    const VectorSingle invIB0,
-    const VectorSingle invIB1,
-    const VectorSingle axis,
-    mut VectorSingle outIaAx,
-    mut VectorSingle outIbAx
-){
+f32 NwbPhysicsCompute1DAngularEffectiveMass(const VectorSingle invIA0, const VectorSingle invIA1, const VectorSingle invIB0, const VectorSingle invIB1, const VectorSingle axis, mut VectorSingle outIaAx, mut VectorSingle outIbAx){
     outIaAx = NwbPhysicsMulSymmetric3(invIA0, invIA1, axis);
     outIbAx = NwbPhysicsMulSymmetric3(invIB0, invIB1, axis);
     const f32 k = Dot(axis.xyz, (outIaAx + outIbAx).xyz);
@@ -86,15 +73,7 @@ void NwbPhysicsApply1DLinearImpulse(
         wB = NwbPhysicsApplyAngularLocks(wB, flagsB);
 }
 
-void NwbPhysicsApply1DAngularImpulse(
-    const VectorSingle iaAx,
-    const VectorSingle ibAx,
-    const f32 impulse,
-    const u32 flagsA,
-    const u32 flagsB,
-    mut VectorSingle wA,
-    mut VectorSingle wB
-){
+void NwbPhysicsApply1DAngularImpulse(const VectorSingle iaAx, const VectorSingle ibAx, const f32 impulse, const u32 flagsA, const u32 flagsB, mut VectorSingle wA, mut VectorSingle wB){
     if(impulse == 0.0f)
         return;
     wA -= iaAx * impulse;
@@ -257,17 +236,7 @@ void NwbPhysicsSolve1DAngularLimits(
     NwbPhysicsApply1DAngularImpulse(iaAx, ibAx, appliedHigh, flagsA, flagsB, wA, wB);
 }
 
-f32 NwbPhysicsComputeSpeculativeUpperLimitStep(
-    const f32 cErr,
-    const f32 vRel,
-    const f32 effMass,
-    const VectorSingle limitSoft,
-    const f32 limitRestitution,
-    const f32 restitutionThreshold,
-    const f32 h,
-    const b8 useBias,
-    const f32 oldImp
-){
+f32 NwbPhysicsComputeSpeculativeUpperLimitStep(const f32 cErr, const f32 vRel, const f32 effMass, const VectorSingle limitSoft, const f32 limitRestitution, const f32 restitutionThreshold, const f32 h, const b8 useBias, const f32 oldImp){
     if(cErr >= 0.0f)
         return NwbPhysicsComputeLimitImpulseStep(cErr, vRel, effMass, limitSoft, limitRestitution, restitutionThreshold, useBias, false, oldImp);
     if(useBias && h > 0.0f && cErr + vRel * h > 0.0f)
@@ -405,11 +374,7 @@ void NwbPhysicsSolvePulleyJointStep(
     const VectorSingle rnB = Cross(rB.xyz, uB.xyz);
     const VectorSingle iRnA = NwbPhysicsMulSymmetric3(invIA0, invIA1, rnA);
     const VectorSingle iRnB = NwbPhysicsMulSymmetric3(invIB0, invIB1, rnB);
-    const f32 kPull =
-        NwbPhysicsLinearInvMassDot(uA, uA, invMassA, flagsA)
-        + Dot(rnA.xyz, iRnA.xyz)
-        + ratio * ratio * (NwbPhysicsLinearInvMassDot(uB, uB, invMassB, flagsB) + Dot(rnB.xyz, iRnB.xyz))
-    ;
+    const f32 kPull = NwbPhysicsLinearInvMassDot(uA, uA, invMassA, flagsA) + Dot(rnA.xyz, iRnA.xyz) + ratio * ratio * (NwbPhysicsLinearInvMassDot(uB, uB, invMassB, flagsB) + Dot(rnB.xyz, iRnB.xyz));
     if(kPull <= 1.0e-12f)
         return;
 
@@ -454,13 +419,7 @@ void NwbPhysicsSolvePulleyJointStep(
     }
 }
 
-VectorSingle NwbPhysicsComputeWheelSteeredAxle(
-    const VectorSingle localAxleB,
-    const VectorSingle refRot,
-    const VectorSingle qA,
-    const VectorSingle suspAxis,
-    const f32 steeringAngle
-){
+VectorSingle NwbPhysicsComputeWheelSteeredAxle(const VectorSingle localAxleB, const VectorSingle refRot, const VectorSingle qA, const VectorSingle suspAxis, const f32 steeringAngle){
     const VectorSingle qTarget = NwbPhysicsQuatNormalize(NwbPhysicsQuatMul(qA, refRot));
     VectorSingle axleA = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxleB.xyz, 0.0f), qTarget), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
     if(steeringAngle != 0.0f){

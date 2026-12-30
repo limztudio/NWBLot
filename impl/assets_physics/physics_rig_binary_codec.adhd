@@ -79,13 +79,7 @@ class PhysicsRigBinaryCodec{
         AppendPOD(outBinary, hdr);
     }
 
-    private b8 readRigAssetHeader(
-        const Span<u8> binary,
-        const u32 expectedMagic,
-        const u32 expectedVersion,
-        const StringView diagnosticPrefix,
-        mut usize inOutCursor
-    )const{
+    private b8 readRigAssetHeader(const Span<u8> binary, const u32 expectedMagic, const u32 expectedVersion, const StringView diagnosticPrefix, mut usize inOutCursor)const{
         const Expected<PhysicsRigAssetHeaderBinary> hdrRes = ReadPOD<PhysicsRigAssetHeaderBinary>(binary, inOutCursor);
         if(!hdrRes.has_value()){
             error("{} failed: truncated header", diagnosticPrefix);
@@ -146,14 +140,7 @@ class PhysicsRigBinaryCodec{
             return false;
         for(usize pi = 0u; pi < col.leafNeighborPairs.size(); ++pi){
             const FractureNeighborPair np = col.leafNeighborPairs[pi];
-            if(
-                np.chunkA >= leafCount
-                || np.chunkB >= leafCount
-                || np.chunkA >= np.chunkB
-                || !IsFinite(VectorSingle(np.sharedArea))
-                || np.sharedArea < 0.0f
-                || !IsValidPositionVec3(VectorSingle(np.localSharedCentroid, 0.0f))
-            )
+            if(np.chunkA >= leafCount || np.chunkB >= leafCount || np.chunkA >= np.chunkB || !IsFinite(VectorSingle(np.sharedArea)) || np.sharedArea < 0.0f || !IsValidPositionVec3(VectorSingle(np.localSharedCentroid, 0.0f)))
                 return false;
         }
         return true;
@@ -180,11 +167,7 @@ class PhysicsRigBinaryCodec{
             if(!AddPayloadItemsBytes(outBytes, node.childIndices.size(), size_of<u32>()))
                 return false;
             if(!node.chunk.hull.vertices.empty()){
-                if(
-                    node.chunk.hull.vertices.size() > cast<usize>(u32.max)
-                    || node.chunk.hull.faceTopologies.size() > cast<usize>(u32.max)
-                    || node.chunk.hull.halfEdges.size() > cast<usize>(u32.max)
-                )
+                if(node.chunk.hull.vertices.size() > cast<usize>(u32.max) || node.chunk.hull.faceTopologies.size() > cast<usize>(u32.max) || node.chunk.hull.halfEdges.size() > cast<usize>(u32.max))
                     return false;
                 if(!AddPayloadBytes(outBytes, assetCodec.convexHullSerializedBytes(node.chunk.hull)))
                     return false;
@@ -360,17 +343,7 @@ class PhysicsRigBinaryCodec{
     }
 
     public b8 validRagdollData(const RagdollAssetData data, const b8 allowEmptyBones)const{
-        return RagdollBinaryCodec().validRagdollFields(
-            data.bones,
-            data.mode,
-            data.disabledSelfCollisionPairs,
-            data.autoGenParams,
-            data.driveStrengthMultiplier,
-            data.balanceParams,
-            data.boneKinematicMask,
-            data.boneJointIndices,
-            allowEmptyBones
-        );
+        return RagdollBinaryCodec().validRagdollFields(data.bones, data.mode, data.disabledSelfCollisionPairs, data.autoGenParams, data.driveStrengthMultiplier, data.balanceParams, data.boneKinematicMask, data.boneJointIndices, allowEmptyBones);
     }
 
     public b8 validateRagdoll(const RagdollAssetData data, const Name virtualPath)const{
@@ -554,17 +527,10 @@ class PhysicsRigBinaryCodec{
     public b8 serializeArticulationUnchecked(const ArticulationAssetData data, mut Vector<u8> outBinary)const{
         usize reqBytes = size_of<PhysicsRigAssetHeaderBinary>();
         usize payloadBytes = 0u;
-        if(!ArticulationBinaryCodec().articulationFieldsPayloadBytes(
-            data.links,
-            data.mimicConstraints,
-            data.tendonConstraints,
-            data.spatialTendons,
-            data.loopConstraints,
-            data.linkJointIndices,
-            data.collisionGeoms,
-            data.visualGeoms,
-            payloadBytes
-        ) || !AddPayloadBytes(reqBytes, payloadBytes))
+        if(
+            !ArticulationBinaryCodec().articulationFieldsPayloadBytes(data.links, data.mimicConstraints, data.tendonConstraints, data.spatialTendons, data.loopConstraints, data.linkJointIndices, data.collisionGeoms, data.visualGeoms, payloadBytes)
+            || !AddPayloadBytes(reqBytes, payloadBytes)
+        )
             return false;
         if(!CanStoreValueCount(outBinary, reqBytes))
             return false;
@@ -629,18 +595,7 @@ class PhysicsRigBinaryCodec{
         outData = VehicleAssetData();
         VectorSingle hitchChassis(0.0f);
         VectorSingle hitchTrailer(0.0f);
-        if(!VehicleBinaryCodec().readVehicleFieldsInto(
-            binary,
-            allowEmptyWheels,
-            cursor,
-            outData.engine,
-            outData.wheels,
-            outData.queryFilter,
-            outData.wheelSlipEventThreshold,
-            hitchChassis,
-            hitchTrailer,
-            outData.trailerSwingLimitRad
-        ))
+        if(!VehicleBinaryCodec().readVehicleFieldsInto(binary, allowEmptyWheels, cursor, outData.engine, outData.wheels, outData.queryFilter, outData.wheelSlipEventThreshold, hitchChassis, hitchTrailer, outData.trailerSwingLimitRad))
             return false;
         outData.trailerLocalHitchChassis = f32x4(hitchChassis);
         outData.trailerLocalHitchTrailer = f32x4(hitchTrailer);

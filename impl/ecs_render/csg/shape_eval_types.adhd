@@ -46,12 +46,7 @@ b8 NwbCsgBoxLocalAndUnique(const VectorSingle worldPosition, const NwbCsgCutter 
     outLocal = VectorSingle(Dot(row0, point), Dot(row1, point), Dot(row2, point), 0.0f);
     outQ = Abs(outLocal) - VectorSingle(param0.xyz, 0.0f);
     const VectorSingle absPoint = Abs(point);
-    const VectorSingle absLocalError = VectorSingle(
-        Dot(Abs(row0), absPoint),
-        Dot(Abs(row1), absPoint),
-        Dot(Abs(row2), absPoint),
-        0.0f
-    );
+    const VectorSingle absLocalError = VectorSingle(Dot(Abs(row0), absPoint), Dot(Abs(row1), absPoint), Dot(Abs(row2), absPoint), 0.0f);
     const VectorSingle error = (Abs(VectorSingle(param0.xyz, 0.0f)) + absLocalError) * (s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon);
     const f32 maximum = Max(outQ.x, Max(outQ.y, outQ.z));
     const f32 tolerance = 2.0f * Max(error.x, Max(error.y, error.z));
@@ -68,12 +63,7 @@ b8 NwbCsgBoxLocalAndUnique(const VectorSingle worldPosition, const NwbCsgCutter 
 VectorSingle NwbCsgBoxNormalFromQ(const VectorSingle shapePosition, const VectorSingle q){
     const VectorSingle outside = Max(q, VectorSingle(0.0f));
     if(Dot(outside.xyz, outside.xyz) > s_SafeFrameNormalizeMinLengthSquared){
-        const VectorSingle signs = VectorSingle(
-            cast<f32>(NwbCsgNonZeroSign(shapePosition.x)),
-            cast<f32>(NwbCsgNonZeroSign(shapePosition.y)),
-            cast<f32>(NwbCsgNonZeroSign(shapePosition.z)),
-            0.0f
-        );
+        const VectorSingle signs = VectorSingle(cast<f32>(NwbCsgNonZeroSign(shapePosition.x)), cast<f32>(NwbCsgNonZeroSign(shapePosition.y)), cast<f32>(NwbCsgNonZeroSign(shapePosition.z)), 0.0f);
         return NwbSafeFrameNormalize(outside * signs, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
     }
 
@@ -122,9 +112,11 @@ b8 NwbCsgIntersectRaySlab(const f32 origin, const f32 direction, const f32 minBo
 }
 
 b8 NwbCsgIntersectRayAabb(const VectorSingle origin, const VectorSingle direction, const VectorSingle minBounds, const VectorSingle maxBounds, mut f32 inOutMinT, mut f32 inOutMaxT){
-    return NwbCsgIntersectRaySlab(origin.x, direction.x, minBounds.x, maxBounds.x, inOutMinT, inOutMaxT)
+    return
+        NwbCsgIntersectRaySlab(origin.x, direction.x, minBounds.x, maxBounds.x, inOutMinT, inOutMaxT)
         && NwbCsgIntersectRaySlab(origin.y, direction.y, minBounds.y, maxBounds.y, inOutMinT, inOutMaxT)
-        && NwbCsgIntersectRaySlab(origin.z, direction.z, minBounds.z, maxBounds.z, inOutMinT, inOutMaxT);
+        && NwbCsgIntersectRaySlab(origin.z, direction.z, minBounds.z, maxBounds.z, inOutMinT, inOutMaxT)
+    ;
 }
 
 b8 NwbCsgAnalyticSlab(const f32 origin, const f32 direction, const f32 extent, mut VectorSingle interval){
@@ -190,10 +182,7 @@ u32 NwbCsgSphereInterval(const VectorSingle origin, const VectorSingle direction
 u32 NwbCsgAnalyticCapsule(const VectorSingle o3, const VectorSingle d3, const f32 radius, const f32 halfHeight, mut VectorSingle interval){
     VectorSingle lower = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
     VectorSingle upper = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-    if(
-        !NwbCsgAnalyticSphere(o3 + VectorSingle(0.0f, halfHeight, 0.0f, 0.0f), d3, radius, lower)
-        || !NwbCsgAnalyticSphere(o3 - VectorSingle(0.0f, halfHeight, 0.0f, 0.0f), d3, radius, upper)
-    )
+    if(!NwbCsgAnalyticSphere(o3 + VectorSingle(0.0f, halfHeight, 0.0f, 0.0f), d3, radius, lower) || !NwbCsgAnalyticSphere(o3 - VectorSingle(0.0f, halfHeight, 0.0f, 0.0f), d3, radius, upper))
         return s_CsgIntervalResultInvalid;
     NwbCsgAnalyticUnionConvexPart(lower, interval);
     NwbCsgAnalyticUnionConvexPart(upper, interval);

@@ -75,9 +75,7 @@ struct GpuCpuTexture2DArray : GpuSpanDetail::GpuCpuTextureOpsBase<GpuCpuTexture2
         const u64 minSlicePitch = static_cast<u64>(rowPitchTexels) * static_cast<u64>(height);
         if(static_cast<u64>(slicePitchTexels) < minSlicePitch)
             return false;
-        const usize required = static_cast<usize>(arraySize - 1u) * static_cast<usize>(slicePitchTexels)
-            + static_cast<usize>(height - 1u) * static_cast<usize>(rowPitchTexels)
-            + static_cast<usize>(width);
+        const usize required = static_cast<usize>(arraySize - 1u) * static_cast<usize>(slicePitchTexels) + static_cast<usize>(height - 1u) * static_cast<usize>(rowPitchTexels) + static_cast<usize>(width);
         return texels.size() >= required;
     }
     [[nodiscard]] constexpr u32 mipCount()const noexcept{
@@ -160,9 +158,7 @@ struct GpuCpuTexture2DArray : GpuSpanDetail::GpuCpuTextureOpsBase<GpuCpuTexture2
 
     template<typename UvT>
     [[nodiscard]] ValueT sample(const GpuCpuSampler& sampler, const UvT& uv)const noexcept{
-        return mipLevels.empty()
-            ? sampleSingleMip(sampler, uv)
-            : sampleLevel(sampler, uv, sampler.mipLodBias);
+        return mipLevels.empty() ? sampleSingleMip(sampler, uv) : sampleLevel(sampler, uv, sampler.mipLodBias);
     }
 
     template<typename UvT>
@@ -172,9 +168,7 @@ struct GpuCpuTexture2DArray : GpuSpanDetail::GpuCpuTextureOpsBase<GpuCpuTexture2
 
     template<typename UvT>
     [[nodiscard]] ValueT sampleLevel(const GpuCpuSampler& sampler, const UvT& uv, const f32 lod)const noexcept{
-        return GpuSpanDetail::SampleMipFiltered<ValueT>(*this, sampler, lod, [&](const GpuCpuTexture2DArray<T>& mv)noexcept{
-            return mv.sampleSingleMip(sampler, uv);
-        });
+        return GpuSpanDetail::SampleMipFiltered<ValueT>(*this, sampler, lod, [&](const GpuCpuTexture2DArray<T>& mv)noexcept{ return mv.sampleSingleMip(sampler, uv); });
     }
 
     template<typename UvT>

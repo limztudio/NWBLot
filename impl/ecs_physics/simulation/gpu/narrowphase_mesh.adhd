@@ -649,10 +649,7 @@ void NwbPhysicsCollideMeshPair(
                     const VectorSingle ocX = VectorSingle(ocAxX.xyz, 0.0f);
                     const VectorSingle ocY = VectorSingle(ocAxY.xyz, 0.0f);
                     const VectorSingle ocZ = VectorSingle(ocAxZ.xyz, 0.0f);
-                    const f32 boxProjN =
-                        Abs(Dot(ocX.xyz, triN.xyz)) * bh.x
-                        + Abs(Dot(ocY.xyz, triN.xyz)) * bh.y
-                        + Abs(Dot(ocZ.xyz, triN.xyz)) * bh.z;
+                    const f32 boxProjN = Abs(Dot(ocX.xyz, triN.xyz)) * bh.x + Abs(Dot(ocY.xyz, triN.xyz)) * bh.y + Abs(Dot(ocZ.xyz, triN.xyz)) * bh.z;
                     if(Abs(Dot((ocP0 - v0).xyz, triN.xyz)) - boxProjN > queryR)
                         continue;
 
@@ -685,14 +682,8 @@ void NwbPhysicsCollideMeshPair(
                 if(!cullBackfaces && Dot((lc - v0).xyz, triN.xyz) < 0.0f)
                     triNLocal = -triN;
 
-                const b8 specialPrismOrTapered =
-                    (otherType == cast<u32>(ShapeType::Cylinder))
-                    || (otherType == cast<u32>(ShapeType::Cone))
-                    || (otherType == cast<u32>(ShapeType::TaperedCapsule));
-                const b8 tryPlanarPatch =
-                    specialPrismOrTapered
-                    || otherIsBox
-                    || (otherType == cast<u32>(ShapeType::Hull));
+                const b8 specialPrismOrTapered = (otherType == cast<u32>(ShapeType::Cylinder)) || (otherType == cast<u32>(ShapeType::Cone)) || (otherType == cast<u32>(ShapeType::TaperedCapsule));
+                const b8 tryPlanarPatch = specialPrismOrTapered || otherIsBox || (otherType == cast<u32>(ShapeType::Hull));
                 const VectorSingle zeroVec = VectorSingle(0.0f);
                 const u32 surfStatus = NwbPhysicsCollideConvexWithSurfaceTriangle(
                     otherP,
@@ -888,19 +879,7 @@ void NwbPhysicsCollideMeshPair(
                 u32 winKind = 0u;
                 f32 winSep = 0.0f;
                 VectorSingle winNInB = VectorSingle(0.0f);
-                NwbPhysicsSelectHullTriangleSatAxis(
-                    sepTri,
-                    triNLocal,
-                    bestHullSep,
-                    bestHullN,
-                    bestEdgeSep,
-                    bestEdgeAxis,
-                    edgeFlags,
-                    bestEdgeTriIdx,
-                    winKind,
-                    winSep,
-                    winNInB
-                );
+                NwbPhysicsSelectHullTriangleSatAxis(sepTri, triNLocal, bestHullSep, bestHullN, bestEdgeSep, bestEdgeAxis, edgeFlags, bestEdgeTriIdx, winKind, winSep, winNInB);
 
                 if(cullBackfaces && Dot(winNInB.xyz, triNLocal.xyz) >= 0.0f)
                     continue;

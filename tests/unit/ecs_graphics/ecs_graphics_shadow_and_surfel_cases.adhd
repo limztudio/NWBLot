@@ -92,16 +92,17 @@ class ShadowPacketPlan{
         return PreparedShadowVisibilityTasksSharePacket(plan, candidate);
     }
     public b8 build(const b8 combinedUpsample, const b8 temporalMerge, const u32 splitStage, const b8 combinedWavelet, const b8 combinedTemporal, const b8 diagnostics){
-        const Array<Name, 8> identities(s_EcsCaseTestsShadowPacketOpaque,
+        const Array<Name, 8> identities(
+            s_EcsCaseTestsShadowPacketOpaque,
             s_EcsCaseTestsShadowPacketOpaqueWavelet,
             s_EcsCaseTestsShadowPacketOpaqueUpsample,
             s_EcsCaseTestsShadowPacketTransparentTrace,
             s_EcsCaseTestsShadowPacketTransparentTemporal,
             s_EcsCaseTestsShadowPacketTransparentWavelet,
             s_EcsCaseTestsShadowPacketTerminal,
-            s_EcsCaseTestsShadowPacketDiagnostics);
-        const Array<StringView, 8> labels("Shadow Opaque", "Shadow Opaque Wavelet", "Shadow Opaque Upsample", "Shadow Transparent Trace",
-        "Shadow Transparent Temporal", "Shadow Transparent Wavelet", "Shadow Terminal", "Shadow Diagnostics");
+            s_EcsCaseTestsShadowPacketDiagnostics
+        );
+        const Array<StringView, 8> labels("Shadow Opaque", "Shadow Opaque Wavelet", "Shadow Opaque Upsample", "Shadow Transparent Trace", "Shadow Transparent Temporal", "Shadow Transparent Wavelet", "Shadow Terminal", "Shadow Diagnostics");
         Array<GpuTaskId, 8> stages;
         GpuTaskId previous;
         for(u32 index = 0u; index < stages.size(); ++index){
@@ -221,15 +222,7 @@ void CaptureShadowMaterialContextBytes(
     policy.captureBytes(materials, instances, typed, materialBytes, instanceBytes, typedBytes);
 }
 
-b8 ValidateShadowMaterialContextRetainState(
-    const ShadowMaterialContextPolicy policy,
-    const usize materialCount,
-    const usize instanceCount,
-    const usize typedCount,
-    const usize materialSize,
-    const usize instanceSize,
-    const usize typedSize
-){
+b8 ValidateShadowMaterialContextRetainState(const ShadowMaterialContextPolicy policy, const usize materialCount, const usize instanceCount, const usize typedCount, const usize materialSize, const usize instanceSize, const usize typedSize){
     return policy.validateRetainState(
         PreparedShadowMaterialContextRoute::Hardware,
         materialCount,

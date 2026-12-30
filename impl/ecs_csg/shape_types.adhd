@@ -94,13 +94,7 @@ b8 ValidCsgPositiveVector3(const VectorSingle value){
 }
 
 b8 ValidCsgLocalBounds(const VectorSingle minBounds, const VectorSingle maxBounds){
-    return
-        ValidCsgFiniteVector3(minBounds)
-        && ValidCsgFiniteVector3(maxBounds)
-        && minBounds.x <= maxBounds.x
-        && minBounds.y <= maxBounds.y
-        && minBounds.z <= maxBounds.z
-    ;
+    return ValidCsgFiniteVector3(minBounds) && ValidCsgFiniteVector3(maxBounds) && minBounds.x <= maxBounds.x && minBounds.y <= maxBounds.y && minBounds.z <= maxBounds.z;
 }
 
 CsgShapeInlineParameters MakeCsgShapeInlineParameters(const VectorSingle parameter0, const VectorSingle parameter1){
@@ -138,24 +132,14 @@ VectorSingle ReadCsgShapeParameter0(const Span<u8> parameterBytes){
     if(parameterBytes.empty())
         return VectorSingle(s_CsgZeroShapeParameter);
 
-    return VectorSingle(
-        ReadCsgShapeParameterFloatLane(parameterBytes, 0u),
-        ReadCsgShapeParameterFloatLane(parameterBytes, 4u),
-        ReadCsgShapeParameterFloatLane(parameterBytes, 8u),
-        ReadCsgShapeParameterFloatLane(parameterBytes, 12u)
-    );
+    return VectorSingle(ReadCsgShapeParameterFloatLane(parameterBytes, 0u), ReadCsgShapeParameterFloatLane(parameterBytes, 4u), ReadCsgShapeParameterFloatLane(parameterBytes, 8u), ReadCsgShapeParameterFloatLane(parameterBytes, 12u));
 }
 
 VectorSingle ReadCsgShapeParameter1(const Span<u8> parameterBytes){
     if(parameterBytes.size() <= 16u)
         return VectorSingle(s_CsgZeroShapeParameter);
 
-    return VectorSingle(
-        ReadCsgShapeParameterFloatLane(parameterBytes, 16u),
-        ReadCsgShapeParameterFloatLane(parameterBytes, 20u),
-        ReadCsgShapeParameterFloatLane(parameterBytes, 24u),
-        ReadCsgShapeParameterFloatLane(parameterBytes, 28u)
-    );
+    return VectorSingle(ReadCsgShapeParameterFloatLane(parameterBytes, 16u), ReadCsgShapeParameterFloatLane(parameterBytes, 20u), ReadCsgShapeParameterFloatLane(parameterBytes, 24u), ReadCsgShapeParameterFloatLane(parameterBytes, 28u));
 }
 
 CsgShapeInlineParameters ReadCsgShapeInlineParameters(const Span<u8> parameterBytes){

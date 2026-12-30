@@ -298,11 +298,7 @@ VehicleWheelCastResult CastSingleVehicleWheel(
             ray.ignoreBodyId = ownerBodyId;
             RayCastHit rayHit;
             if(hasOtherIgnore){
-                rayHit = worldRef.rayCastClosest(
-                    ray,
-                    lambda[const shapes, const otherBodyIdx](const ShapeId sId) -> b8{
-                        return !(sId.index < shapes.size() && shapes[sId.index].bodyId == otherBodyIdx);
-                    });
+                rayHit = worldRef.rayCastClosest(ray, lambda[const shapes, const otherBodyIdx](const ShapeId sId) -> b8{ return !(sId.index < shapes.size() && shapes[sId.index].bodyId == otherBodyIdx); });
             }
             else{
                 rayHit = worldRef.rayCastClosest(ray);
@@ -367,12 +363,7 @@ VehicleWheelCastResult CastSingleVehicleWheel(
         sc.ignoreBodyId = ownerBodyId;
         ShapeCastHit scHit;
         if(hasOtherIgnore){
-            scHit = worldRef.shapeCastClosestView(
-                wheelView,
-                sc,
-                lambda[const shapes, const otherBodyIdx](const ShapeId sId) -> b8{
-                    return !(sId.index < shapes.size() && shapes[sId.index].bodyId == otherBodyIdx);
-                });
+            scHit = worldRef.shapeCastClosestView(wheelView, sc, lambda[const shapes, const otherBodyIdx](const ShapeId sId) -> b8{ return !(sId.index < shapes.size() && shapes[sId.index].bodyId == otherBodyIdx); });
         }
         else{
             scHit = worldRef.shapeCastClosestView(wheelView, sc);
@@ -395,11 +386,7 @@ VehicleWheelCastResult CastSingleVehicleWheel(
         ray.ignoreBodyId = ownerBodyId;
         RayCastHit rayHit;
         if(hasOtherIgnore){
-            rayHit = worldRef.rayCastClosest(
-                ray,
-                lambda[const shapes, const otherBodyIdx](const ShapeId sId) -> b8{
-                    return !(sId.index < shapes.size() && shapes[sId.index].bodyId == otherBodyIdx);
-                });
+            rayHit = worldRef.rayCastClosest(ray, lambda[const shapes, const otherBodyIdx](const ShapeId sId) -> b8{ return !(sId.index < shapes.size() && shapes[sId.index].bodyId == otherBodyIdx); });
         }
         else{
             rayHit = worldRef.rayCastClosest(ray);
@@ -419,16 +406,7 @@ VehicleWheelCastResult CastSingleVehicleWheel(
     return outRes;
 }
 
-f32 ComputeVehiclePointInvEffMass(
-    const VectorSingle dirUnit,
-    const VectorSingle armA,
-    const f32 invMassA,
-    const MatrixSingle invInertiaA,
-    const b8 hasGroundB,
-    const VectorSingle armB,
-    const f32 invMassB,
-    const MatrixSingle invInertiaB
-){
+f32 ComputeVehiclePointInvEffMass(const VectorSingle dirUnit, const VectorSingle armA, const f32 invMassA, const MatrixSingle invInertiaA, const b8 hasGroundB, const VectorSingle armB, const f32 invMassB, const MatrixSingle invInertiaB){
     const VectorSingle rxuA = Cross(armA, dirUnit);
     f32 invEff = invMassA + Dot(rxuA.xyz, Matrix3MulVec(invInertiaA, rxuA).xyz);
     if(hasGroundB && invMassB > 0.0f){
@@ -438,15 +416,7 @@ f32 ComputeVehiclePointInvEffMass(
     return Max(invEff, 1.0e-6f);
 }
 
-f32 ComputeVehicleDiffCoupling(
-    const VehicleDifferentialMode mode,
-    const f32 omegaDiff,
-    const f32 diffBias,
-    const f32 lockTorque,
-    const f32 lockedStiffScale,
-    const f32 torsenBiasRatio,
-    const f32 axleDriveTorqueAbs
-){
+f32 ComputeVehicleDiffCoupling(const VehicleDifferentialMode mode, const f32 omegaDiff, const f32 diffBias, const f32 lockTorque, const f32 lockedStiffScale, const f32 torsenBiasRatio, const f32 axleDriveTorqueAbs){
     const f32 safeLock = Max(0.0f, lockTorque);
     const f32 safeBias = Clamp(diffBias, 0.0f, 1.0f);
     if(mode == VehicleDifferentialMode::Open)
@@ -464,14 +434,7 @@ f32 ComputeVehicleDiffCoupling(
     return Clamp(lsTorque, -safeLock, safeLock);
 }
 
-Transform3D BuildVehicleWheelWorldTransformVectors(
-    const VectorSingle attachW,
-    const VectorSingle suspDirW,
-    const VectorSingle wheelRot,
-    const VectorSingle axleAxisNorm,
-    const f32 suspLength,
-    const f32 rotationAngle
-){
+Transform3D BuildVehicleWheelWorldTransformVectors(const VectorSingle attachW, const VectorSingle suspDirW, const VectorSingle wheelRot, const VectorSingle axleAxisNorm, const f32 suspLength, const f32 rotationAngle){
     const VectorSingle spinQ = QuaternionRotationNormal(axleAxisNorm, rotationAngle);
     const VectorSingle visRot = SafeNormalizeQuat(QuaternionMultiply(wheelRot, spinQ));
     const VectorSingle visPos = attachW + suspDirW * suspLength;
@@ -619,14 +582,7 @@ class VehicleController{
     private Vector<u8> m_envChainGravSub;
     private BuoyancySubmersionScratch m_buoyancyScratch;
 
-    private Expected<JointId> createTrailerHitchJoint(
-        mut PhysicsWorld world,
-        const BodyId parentBodyId,
-        const BodyId childBodyId,
-        const VectorSingle localHitchParent,
-        const VectorSingle localHitchChild,
-        const f32 swingLimitRad
-    )const{
+    private Expected<JointId> createTrailerHitchJoint(mut PhysicsWorld world, const BodyId parentBodyId, const BodyId childBodyId, const VectorSingle localHitchParent, const VectorSingle localHitchChild, const f32 swingLimitRad)const{
         if(!world.isValidBody(parentBodyId) || !world.isValidBody(childBodyId) || parentBodyId == childBodyId)
             return MakeUnexpected(Failure());
         JointDef jd;
@@ -800,10 +756,7 @@ class VehicleController{
         const usize n = this.wheelDefs.size();
         this.m_axleAxisNorm.resize(n);
         for(usize i = 0u; i < n; ++i){
-            this.m_axleAxisNorm[i] = f32x4(
-                SafeNormalizeVec3(VectorSingle(this.wheelDefs[i].axleAxis), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f)),
-                0.0f
-            );
+            this.m_axleAxisNorm[i] = f32x4(SafeNormalizeVec3(VectorSingle(this.wheelDefs[i].axleAxis), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f)), 0.0f);
         }
         this.resizeRuntimeScratch(n);
         this.refreshPerStepWheelCaches(n);
@@ -946,45 +899,15 @@ class VehicleController{
         }
     }
 
-    private void updateSteerAngles(
-        const VectorSingle chassisUp,
-        const VectorSingle chassisSide,
-        const VectorSingle worldUp,
-        const f32 gravMag,
-        const usize wheelCount,
-        const f32 steerInput,
-        const f32 dt
-    );
-    private VectorSingle buildWheelSteerCamberQuat(
-        const VectorSingle bodyRot,
-        const VectorSingle suspDirW,
-        const VehicleWheelDef wDef,
-        const f32 steerAngle,
-        const f32 suspLength,
-        mut f32 outDynCamberRad,
-        mut f32 outDynToeRad
-    )const;
-    private Transform3D computeWheelTransformValues(
-        const VectorSingle bodyPos,
-        const VectorSingle bodyRot,
-        const usize wheelIndex,
-        const f32 suspLength,
-        const f32 steerAngle,
-        const f32 rotationAngle
-    )const;
+    private void updateSteerAngles(const VectorSingle chassisUp, const VectorSingle chassisSide, const VectorSingle worldUp, const f32 gravMag, const usize wheelCount, const f32 steerInput, const f32 dt);
+    private VectorSingle buildWheelSteerCamberQuat(const VectorSingle bodyRot, const VectorSingle suspDirW, const VehicleWheelDef wDef, const f32 steerAngle, const f32 suspLength, mut f32 outDynCamberRad, mut f32 outDynToeRad)const;
+    private Transform3D computeWheelTransformValues(const VectorSingle bodyPos, const VectorSingle bodyRot, const usize wheelIndex, const f32 suspLength, const f32 steerAngle, const f32 rotationAngle)const;
 
     public Transform3D computeWheelWorldTransform(const Transform3D chassisXf, const usize wheelIndex)const{
         if(wheelIndex >= this.wheelDefs.size() || wheelIndex >= this.wheelStates.size())
             return Transform3D();
         const VehicleWheelState wState = this.wheelStates[wheelIndex];
-        return this.computeWheelTransformValues(
-            VectorSingle(chassisXf.position),
-            SafeNormalizeQuat(VectorSingle(chassisXf.rotation)),
-            wheelIndex,
-            wState.suspensionLength,
-            wState.steerAngle,
-            wState.rotationAngle
-        );
+        return this.computeWheelTransformValues(VectorSingle(chassisXf.position), SafeNormalizeQuat(VectorSingle(chassisXf.rotation)), wheelIndex, wState.suspensionLength, wState.steerAngle, wState.rotationAngle);
     }
 
     public Transform3D computeInterpolatedWheelWorldTransform(const Transform3D chassisXf, const usize wheelIndex, const f32 alpha)const;
@@ -1015,16 +938,7 @@ class VehicleController{
         return 1;
     }
 
-    private f32 prepareSuspensionSupport(
-        const usize i,
-        const Body gb,
-        const BodySim gsim,
-        const VectorSingle gravity,
-        const VectorSingle axis,
-        const u32 subStep,
-        const f32 dt,
-        mut VectorSingle gVel
-    );
+    private f32 prepareSuspensionSupport(const usize i, const Body gb, const BodySim gsim, const VectorSingle gravity, const VectorSingle axis, const u32 subStep, const f32 dt, mut VectorSingle gVel);
     private void solveSuspension(const usize wheelCount, const f32 dt);
 
     private i32 resolveWheelTrackSide(const VehicleWheelDef wDef, const VectorSingle localSideAxis)const{
@@ -1053,29 +967,14 @@ class VehicleController{
         mut PhysicsWorld world
     );
 
-    private void applyBodyAngularVec(
-        const BodyId targetBody,
-        const b8 accumulateForChassis,
-        const VectorSingle torqueVec,
-        const f32 dt,
-        mut VectorSingle ioChassisImpAng,
-        mut PhysicsWorld world
-    ){
+    private void applyBodyAngularVec(const BodyId targetBody, const b8 accumulateForChassis, const VectorSingle torqueVec, const f32 dt, mut VectorSingle ioChassisImpAng, mut PhysicsWorld world){
         const VectorSingle imp = torqueVec * dt;
         world.applyAngularImpulse(targetBody, imp, true);
         if(accumulateForChassis)
             ioChassisImpAng = ioChassisImpAng + imp;
     }
 
-    private void solveStaticHoldGaussSeidel(
-        const b8 forTrailer,
-        const VectorSingle ownerCenter,
-        const f32 ownerInvMass,
-        const MatrixSingle ownerInvI,
-        const usize wheelCount,
-        const f32 dt,
-        const f32 safeDt
-    );
+    private void solveStaticHoldGaussSeidel(const b8 forTrailer, const VectorSingle ownerCenter, const f32 ownerInvMass, const MatrixSingle ownerInvI, const usize wheelCount, const f32 dt, const f32 safeDt);
     private void finishVehicleStep(
         const VehicleInput input,
         const f32 dt,
@@ -1194,17 +1093,8 @@ class VehicleController{
         mut VectorSingle outChassisSide
     );
     private b8 beginVehicleStepFrame(const f32 dt, mut PhysicsWorld world, mut usize outWheelCount, mut Transform3D outInitChassisXf);
-    private void castWheels(
-        const PhysicsWorld world,
-        const usize wheelCount
-    );
-    private void stepCoreLoop(
-        const VehicleInput input,
-        const f32 dt,
-        const usize wheelCount,
-        const Transform3D initChassisXf,
-        mut PhysicsWorld world
-    );
+    private void castWheels(const PhysicsWorld world, const usize wheelCount);
+    private void stepCoreLoop(const VehicleInput input, const f32 dt, const usize wheelCount, const Transform3D initChassisXf, mut PhysicsWorld world);
 
     public void step(mut PhysicsWorld world, const VehicleInput input, const f32 dt){
         usize wheelCount = 0u;

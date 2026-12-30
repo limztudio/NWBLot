@@ -36,11 +36,7 @@ void ResidentContactScatterKernel(
         return;
     const u32 dstIdx = colorOffset + localIdx;
     GpuPhysicsContactConstraint gcScatter = rawConstraints[tid];
-    if(
-        gcScatter.indicesCountFlags.w != s_NullIndex
-        && rawAux.valid()
-        && sortedAux.valid()
-    ){
+    if(gcScatter.indicesCountFlags.w != s_NullIndex && rawAux.valid() && sortedAux.valid()){
         const u32 rawAuxBase = (gcScatter.indicesCountFlags.w & s_GpuContactAuxIndexMask) * s_GpuContactAuxStrideFloat4;
         const u32 dstAuxBase = dstIdx * s_GpuContactAuxStrideFloat4;
         sortedAux[dstAuxBase + 0u] = rawAux[rawAuxBase + 0u];
@@ -181,17 +177,7 @@ void ResidentWakeBodiesKernel(
         return;
     u32 wakeFlags = bodyStates[tid].deltaFlags;
     const VectorSingle simPos = bodySims[tid].positionInvMass;
-    NwbPhysicsWakeResidentBody(
-        maxEvents,
-        tid,
-        VectorSingle(simPos.xyz, 0.0f),
-        s_NullIndex,
-        bodySims,
-        bodyStates,
-        prepCounters,
-        events,
-        wakeFlags
-    );
+    NwbPhysicsWakeResidentBody(maxEvents, tid, VectorSingle(simPos.xyz, 0.0f), s_NullIndex, bodySims, bodyStates, prepCounters, events, wakeFlags);
 }
 
 [gpu_kernel(s_GpuWorkgroupSize)]
@@ -297,17 +283,7 @@ class ResidentPropagateSleepWakePipeline{
                 GroupMemoryBarrierWithGroupSync();
 
                 for(u32 edgeIdx = localTid; edgeIdx < totalEdges; edgeIdx += s_GpuWorkgroupSize){
-                    if(NwbPhysicsResPropagateSleepWakeEdge(
-                        edgeIdx,
-                        contactCount,
-                        residentBodyCount,
-                        constraints,
-                        jointConstraints,
-                        bodyStates,
-                        sleepCoherency,
-                        bodyMaskWake,
-                        prepCounters
-                    ))
+                    if(NwbPhysicsResPropagateSleepWakeEdge(edgeIdx, contactCount, residentBodyCount, constraints, jointConstraints, bodyStates, sleepCoherency, bodyMaskWake, prepCounters))
                         InterlockedOr(s_WakeSleepHopChanged, 1u);
                 }
                 AllMemoryBarrierWithGroupSync();
@@ -328,17 +304,7 @@ class ResidentPropagateSleepWakePipeline{
         if(tid >= totalEdges)
             return;
 
-        if(NwbPhysicsResPropagateSleepWakeEdge(
-            tid,
-            contactCount,
-            residentBodyCount,
-            constraints,
-            jointConstraints,
-            bodyStates,
-            sleepCoherency,
-            bodyMaskWake,
-            prepCounters
-        )){
+        if(NwbPhysicsResPropagateSleepWakeEdge(tid, contactCount, residentBodyCount, constraints, jointConstraints, bodyStates, sleepCoherency, bodyMaskWake, prepCounters)){
             if(sleepCoherency){
                 if(prepCounters.loadU32(s_GpuPrepCounterSleepHopStateOff) < (hopIdx + 2u))
                     prepCounters.storeU32(s_GpuPrepCounterSleepHopStateOff, hopIdx + 2u);

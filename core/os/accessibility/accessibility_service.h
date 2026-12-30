@@ -27,14 +27,7 @@ public:
 
 public:
     [[nodiscard]] virtual b8 isOwnerThread()const noexcept override final{ return QueryCurrentThreadId() == m_ownerThread; }
-    [[nodiscard]] virtual b8 publishTree(
-        Span<const AccessibilityNodeData> nodes,
-        AStringView textStorage,
-        u64 focusedId,
-        u64 version,
-        f32 scaleX,
-        f32 scaleY
-    )override final;
+    [[nodiscard]] virtual b8 publishTree(Span<const AccessibilityNodeData> nodes, AStringView textStorage, u64 focusedId, u64 version, f32 scaleX, f32 scaleY)override final;
     [[nodiscard]] virtual b8 updateFocus(u64 focusedId)override final;
     [[nodiscard]] virtual b8 announce(AStringView text, AccessibilityLiveMode::Enum politeness)override final;
     [[nodiscard]] virtual b8 pollAction(AccessibilityActionEvent& outEvent)noexcept override final;
@@ -46,14 +39,7 @@ public:
 
 protected:
     [[nodiscard]] b8 enqueueAction(const AccessibilityActionEvent& event)noexcept;
-    virtual void onTreePublished(
-        Span<const AccessibilityNodeData> nodes,
-        AStringView textStorage,
-        u64 focusedId,
-        u64 version,
-        f32 scaleX,
-        f32 scaleY
-    );
+    virtual void onTreePublished(Span<const AccessibilityNodeData> nodes, AStringView textStorage, u64 focusedId, u64 version, f32 scaleX, f32 scaleY);
     virtual void onFocusUpdated(u64 focusedId);
     virtual void onAnnouncement(AStringView text, AccessibilityLiveMode::Enum politeness);
 

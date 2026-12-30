@@ -158,12 +158,7 @@ b8 BinaryByteViewsEqual(const BinaryByteView lhs, const BinaryByteView rhs){
     return BytesMatch(ByteViewSpan(lhs), ByteViewSpan(rhs));
 }
 
-void InitBuiltinCommandIrPayloads(
-    const GpuGraphResourceId destination,
-    mut TextureSlice outSourceSlice,
-    mut TextureSlice outDestinationSlice,
-    mut GpuClearTextureTaskDesc outClearTexture
-){
+void InitBuiltinCommandIrPayloads(const GpuGraphResourceId destination, mut TextureSlice outSourceSlice, mut TextureSlice outDestinationSlice, mut GpuClearTextureTaskDesc outClearTexture){
     outSourceSlice = TextureSlice();
     outSourceSlice.setOrigin(1u, 2u, 3u);
     outSourceSlice.setSize(4u, 5u, 6u);
@@ -193,10 +188,12 @@ b8 CaptureAllBuiltinCommandIrRecords(mut GpuCommandIrCapture capture, const GpuT
     GpuClearTextureTaskDesc clearTexture = GpuClearTextureTaskDesc();
     InitBuiltinCommandIrPayloads(destination, sourceSlice, destinationSlice, clearTexture);
 
-    return capture.captureCopyBuffer(task, packet, queue, source, 16u, destination, 32u, 64u)
+    return
+        capture.captureCopyBuffer(task, packet, queue, source, 16u, destination, 32u, 64u)
         && capture.captureCopyTexture(task, packet, queue, source, sourceSlice, destination, destinationSlice)
         && capture.captureClearBuffer(task, packet, queue, destination, 0xdecafbadu)
-        && capture.captureClearTexture(task, packet, queue, destination, clearTexture);
+        && capture.captureClearTexture(task, packet, queue, destination, clearTexture)
+    ;
 }
 
 b8 CaptureAllBuiltinCommandIrRecords(mut GpuCommandIrCapture capture){

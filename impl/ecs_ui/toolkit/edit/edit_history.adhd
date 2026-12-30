@@ -25,13 +25,7 @@ class EditHistoryRecord : MoveOnly{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void AppendEditHistoryRecord(
-    const EditLimits limits,
-    mut EditHistoryRecord staged,
-    mut Vector<EditHistoryRecord> history,
-    mut usize cursor,
-    mut usize bytes
-){
+void AppendEditHistoryRecord(const EditLimits limits, mut EditHistoryRecord staged, mut Vector<EditHistoryRecord> history, mut usize cursor, mut usize bytes){
     const usize cost = staged.byteSize();
     const usize applied = Min(cursor, history.size());
     usize keptBytes = bytes;

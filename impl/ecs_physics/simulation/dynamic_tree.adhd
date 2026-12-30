@@ -288,14 +288,7 @@ class DynamicTree{
         );
     }
 
-    public void queryAabbFilteredScratch<Callback>(
-        const Aabb3D queryBox,
-        const u64 maskBits,
-        const u32 layerMask,
-        const u8 requiredNodeFlags,
-        const Callback callback,
-        mut Vector<u32> stackScratch
-    )const{
+    public void queryAabbFilteredScratch<Callback>(const Aabb3D queryBox, const u64 maskBits, const u32 layerMask, const u8 requiredNodeFlags, const Callback callback, mut Vector<u32> stackScratch)const{
         this.queryAabbFilteredMovedScratch(
             queryBox,
             maskBits,
@@ -308,14 +301,7 @@ class DynamicTree{
         );
     }
 
-    public void queryAabbFilteredMovedScratch<Callback>(
-        const Aabb3D queryBox,
-        const u64 maskBits,
-        const u32 layerMask,
-        const u8 requiredNodeFlags,
-        const Callback callback,
-        mut Vector<u32> stackScratch
-    )const{
+    public void queryAabbFilteredMovedScratch<Callback>(const Aabb3D queryBox, const u64 maskBits, const u32 layerMask, const u8 requiredNodeFlags, const Callback callback, mut Vector<u32> stackScratch)const{
         if(this.m_root == s_NullIndex || maskBits == 0u || layerMask == 0u)
             return;
 
@@ -387,15 +373,7 @@ class DynamicTree{
         }
     }
 
-    public void rayCastFiltered<Callback>(
-        const VectorSingle origin,
-        const VectorSingle translation,
-        const u64 maskBits,
-        const u32 layerMask,
-        const f32 initialMaxFraction,
-        const u8 requiredNodeFlags,
-        const Callback callback
-    )const{
+    public void rayCastFiltered<Callback>(const VectorSingle origin, const VectorSingle translation, const u64 maskBits, const u32 layerMask, const f32 initialMaxFraction, const u8 requiredNodeFlags, const Callback callback)const{
         this.shapeCastFiltered(origin, VectorSingle(0.0f), translation, maskBits, layerMask, initialMaxFraction, requiredNodeFlags, callback);
     }
 
@@ -458,11 +436,7 @@ class DynamicTree{
                     const u32 childIdx = children[ci];
                     if(childIdx != s_NullIndex){
                         const TreeNode child = this.m_nodes[childIdx];
-                        if(
-                            (maskBits == u64.max || (child.categoryBits & maskBits) != 0u)
-                            && (layerMask == u32.max || (child.aabbMaxLayer.w & layerMask) != 0u)
-                            && (requiredNodeFlags == 0u || (child.nodeFlags & requiredNodeFlags) != 0u)
-                        )
+                        if((maskBits == u64.max || (child.categoryBits & maskBits) != 0u) && (layerMask == u32.max || (child.aabbMaxLayer.w & layerMask) != 0u) && (requiredNodeFlags == 0u || (child.nodeFlags & requiredNodeFlags) != 0u))
                             hits[ci] = AabbRayCastValues(VectorSingle(child.aabbMinUser, 0.0f) - halfExtent, VectorSingle(child.aabbMaxLayer, 0.0f) + halfExtent, centerOrigin, invDir, parallelMask, maxFraction, tMins[ci]);
                     }
                 }
@@ -471,14 +445,7 @@ class DynamicTree{
         }
     }
 
-    public void closestPointFiltered<Callback>(
-        const VectorSingle queryPoint,
-        const f32 initialMaxDistance,
-        const u64 maskBits,
-        const u32 layerMask,
-        const u8 requiredNodeFlags,
-        const Callback callback
-    )const{
+    public void closestPointFiltered<Callback>(const VectorSingle queryPoint, const f32 initialMaxDistance, const u64 maskBits, const u32 layerMask, const u8 requiredNodeFlags, const Callback callback)const{
         if(this.m_root == s_NullIndex || maskBits == 0u || layerMask == 0u || initialMaxDistance < 0.0f)
             return;
 
@@ -527,11 +494,7 @@ class DynamicTree{
                     const u32 childIdx = children[ci];
                     if(childIdx != s_NullIndex){
                         const TreeNode child = this.m_nodes[childIdx];
-                        if(
-                            (maskBits == u64.max || (child.categoryBits & maskBits) != 0u)
-                            && (layerMask == u32.max || (child.aabbMaxLayer.w & layerMask) != 0u)
-                            && (requiredNodeFlags == 0u || (child.nodeFlags & requiredNodeFlags) != 0u)
-                        ){
+                        if((maskBits == u64.max || (child.categoryBits & maskBits) != 0u) && (layerMask == u32.max || (child.aabbMaxLayer.w & layerMask) != 0u) && (requiredNodeFlags == 0u || (child.nodeFlags & requiredNodeFlags) != 0u)){
                             const VectorSingle cDiff = Max(Max(VectorSingle(child.aabbMinUser, 0.0f) - queryPoint, queryPoint - VectorSingle(child.aabbMaxLayer, 0.0f)), VectorSingle(0.0f));
                             const f32 dSq = LengthSq(cDiff.xyz);
                             if(dSq <= maxDistSq){
@@ -639,10 +602,7 @@ class DynamicTree{
         const u32 oldParent = this.m_nodes[sibling].parentOrNext;
         const u32 newParent = this.allocateNode();
         this.m_nodes[newParent].parentOrNext = oldParent;
-        this.m_nodes[newParent].setAabbValues(
-            Min(leafMin, VectorSingle(this.m_nodes[sibling].aabbMinUser, 0.0f)),
-            Max(leafMax, VectorSingle(this.m_nodes[sibling].aabbMaxLayer, 0.0f))
-        );
+        this.m_nodes[newParent].setAabbValues(Min(leafMin, VectorSingle(this.m_nodes[sibling].aabbMinUser, 0.0f)), Max(leafMax, VectorSingle(this.m_nodes[sibling].aabbMaxLayer, 0.0f)));
         this.m_nodes[newParent].height = cast<i16>(cast<i32>(this.m_nodes[sibling].height) + 1);
 
         if(oldParent != s_NullIndex){

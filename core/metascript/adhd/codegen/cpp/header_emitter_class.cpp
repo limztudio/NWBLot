@@ -89,11 +89,7 @@ void EmitClassRoleDefineMacro(MString& out, const ClassRoleKind::Enum role, cons
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 HeaderEmitter::TryResolveGpuPushConstantSimdStorage(
-    const MStringView baseName,
-    MString& ownedTypeBuf,
-    GpuPushConstantSimdStorage& out
-){
+b8 HeaderEmitter::TryResolveGpuPushConstantSimdStorage(const MStringView baseName, MString& ownedTypeBuf, GpuPushConstantSimdStorage& out){
     if(baseName == "VectorSingle"){
         out = GpuPushConstantSimdStorage{ "::Float4U", {}, "::StoreFloat" };
         return true;
@@ -218,9 +214,7 @@ b8 HeaderEmitter::EmitGpuScalarFieldTransferCpp(
                 AppendUnsignedDecimal(out, static_cast<u32>(fSize));
                 out.append("u); ");
                 if(simdStorage.loadFn.empty()){
-                    const MStringView regLoadFn = (baseName == "VectorDouble" || baseName == "MatrixDouble")
-                        ? MStringView("::LoadDouble")
-                        : MStringView("::LoadFloat");
+                    const MStringView regLoadFn = (baseName == "VectorDouble" || baseName == "MatrixDouble") ? MStringView("::LoadDouble") : MStringView("::LoadFloat");
                     out.append(fieldExpr).append(" = ").append(regLoadFn).append("(__adhd_sv); }\r\n");
                 }
                 else{
@@ -264,8 +258,7 @@ b8 HeaderEmitter::EmitGpuScalarFieldTransferCpp(
         u64 count = 0u;
         usize elemSize = 0u;
         usize elemAlign = 1u;
-        if(!TryEvaluateGpuHandleArrayExtent(eff.templateArgs[1], symbols, count)
-            || !GpuPartitionAnalyzer::ComputeGpuTypeLayout(elemSize, elemAlign, *eff.templateArgs[0].type, symbols, GpuDataLayoutKind::Scalar, depth + 1u))
+        if(!TryEvaluateGpuHandleArrayExtent(eff.templateArgs[1], symbols, count) || !GpuPartitionAnalyzer::ComputeGpuTypeLayout(elemSize, elemAlign, *eff.templateArgs[0].type, symbols, GpuDataLayoutKind::Scalar, depth + 1u))
             return false;
         const usize stride = ::AlignUp(elemSize, elemAlign);
         MString loopVar(arena);
@@ -286,7 +279,18 @@ b8 HeaderEmitter::EmitGpuScalarFieldTransferCpp(
         elemExpr.append(loopVar).push_back(']');
         MString nextIndent(indentStr.data(), indentStr.size(), arena);
         nextIndent.append("    ");
-        if(!EmitGpuScalarFieldTransferCpp(symbols, *eff.templateArgs[0].type, constOff, MStringView(nextDyn.data(), nextDyn.size()), MStringView(elemExpr.data(), elemExpr.size()), MStringView(nextIndent.data(), nextIndent.size()), isPack, depth + 1u, out, arena))
+        if(!EmitGpuScalarFieldTransferCpp(
+            symbols,
+            *eff.templateArgs[0].type,
+            constOff,
+            MStringView(nextDyn.data(), nextDyn.size()),
+            MStringView(elemExpr.data(), elemExpr.size()),
+            MStringView(nextIndent.data(), nextIndent.size()),
+            isPack,
+            depth + 1u,
+            out,
+            arena
+        ))
             return false;
         out.append(indentStr.data(), indentStr.size()).append("}\r\n");
         return true;
@@ -298,9 +302,7 @@ b8 HeaderEmitter::EmitGpuScalarFieldTransferCpp(
             for(const FieldDecl* sf : subFields){
                 if(!sf || sf->isStatic || !sf->type)
                     continue;
-                const TypeRef* resolvedSf = !subCls->templateParams.empty()
-                    ? symbols.substituteTypeParams(sf->type, subCls->templateParams, &eff)
-                    : sf->type;
+                const TypeRef* resolvedSf = !subCls->templateParams.empty() ? symbols.substituteTypeParams(sf->type, subCls->templateParams, &eff) : sf->type;
                 if(!resolvedSf)
                     return false;
                 usize sfSize = 0u;
@@ -919,8 +921,7 @@ void HeaderEmitter::emitClassMethodsCpp(MString& out, const ClassDecl& decl, con
             m_typeEmitter.emitCallableTemplateHeaderCpp(out, *method, true);
             out.append("    ");
         }
-        const b8 deferBody = (decl.templateParams.empty() && !forceInlineBody && ShouldDeferMethodBody(*method))
-            || (!m_sourceEmitter.activeTemplateArgs().empty() && method->containsGpuFor());
+        const b8 deferBody = (decl.templateParams.empty() && !forceInlineBody && ShouldDeferMethodBody(*method)) || (!m_sourceEmitter.activeTemplateArgs().empty() && method->containsGpuFor());
         const b8 emitInlineBody = !deferBody && (forceInlineBody || method->isInline || !method->templateParams.empty());
         m_typeEmitter.emitMethodSignature(out, &decl, *method, true, classNeedsArena);
         if(emitInlineBody && method->hasBody){
@@ -949,9 +950,7 @@ void HeaderEmitter::emitClassMethodsCpp(MString& out, const ClassDecl& decl, con
 void HeaderEmitter::emitClassFieldsCpp(MString& out, const ClassDecl& decl, const Span<const FieldDecl* const> orderedFields)const{
     const b8 prevInFieldInit = m_sourceEmitter.inFieldInitializer();
     m_sourceEmitter.setInFieldInitializer(true);
-    const MStringView arenaExpr = decl.usesStaticClassArena()
-        ? MStringView("static_cast<::ArenaBase&>(s_ClassArena)")
-        : MStringView("(*this->__adhd_arena)");
+    const MStringView arenaExpr = decl.usesStaticClassArena() ? MStringView("static_cast<::ArenaBase&>(s_ClassArena)") : MStringView("(*this->__adhd_arena)");
     const TypeLayoutAnalyzer layoutAnalyzer(m_symbols);
     for(const FieldDecl* field : orderedFields){
         if(!field || !field->type)
@@ -1031,11 +1030,7 @@ void HeaderEmitter::emitClassFieldsCpp(MString& out, const ClassDecl& decl, cons
 }
 
 void HeaderEmitter::emitMaterialHostHelpersCpp(MString& out, const ClassDecl& decl)const{
-    auto emitFieldPackStmt = [&](
-        const ExtractedMaterialField& field,
-        const MStringView valExpr,
-        const MStringView indentStr
-    ){
+    auto emitFieldPackStmt = [&](const ExtractedMaterialField& field, const MStringView valExpr, const MStringView indentStr){
         const auto beginCopy = [&out, &field](){
             out.append("FOUNDATION_MEMCPY(outBytes.data() + ");
             AppendUnsignedDecimal(out, field.offset);
@@ -1097,11 +1092,7 @@ void HeaderEmitter::emitMaterialHostHelpersCpp(MString& out, const ClassDecl& de
         }
     };
 
-    auto emitFieldUnpackStmt = [&](
-        const ExtractedMaterialField& field,
-        const MStringView fieldExpr,
-        const MStringView indentStr
-    ){
+    auto emitFieldUnpackStmt = [&](const ExtractedMaterialField& field, const MStringView fieldExpr, const MStringView indentStr){
         out.append(indentStr.data(), indentStr.size());
         switch(field.fieldType){
         case MaterialFieldType::b8:

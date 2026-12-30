@@ -113,21 +113,8 @@ GpuTaskSchedulingHint SharedComputeEmulationChainScheduling(){
     return scheduling;
 }
 
-void MakeSharedComputeEmulationPhaseTaskDesc(
-    const Name identity,
-    const StringView markerLabel,
-    const borrow GpuTaskId dependency,
-    const Span<GpuTaskResourceUse> resourceUses,
-    const Span<GpuTaskResourceSetUse> resourceSetUses,
-    mut GpuTaskDesc desc
-){
-    desc
-        .setIdentity(identity)
-        .setMarkerLabel(markerLabel)
-        .setScheduling(SharedComputeEmulationChainScheduling())
-        .setResourceUses(resourceUses)
-        .setResourceSetUses(resourceSetUses)
-    ;
+void MakeSharedComputeEmulationPhaseTaskDesc(const Name identity, const StringView markerLabel, const borrow GpuTaskId dependency, const Span<GpuTaskResourceUse> resourceUses, const Span<GpuTaskResourceSetUse> resourceSetUses, mut GpuTaskDesc desc){
+    desc.setIdentity(identity).setMarkerLabel(markerLabel).setScheduling(SharedComputeEmulationChainScheduling()).setResourceUses(resourceUses).setResourceSetUses(resourceSetUses);
     desc.setDependency(dependency);
 }
 

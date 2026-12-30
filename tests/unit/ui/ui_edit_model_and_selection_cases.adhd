@@ -121,8 +121,10 @@ b8 SeedUiEditSurroundingHistoryAndPreedit(const StringView text, const usize anc
     return
         model.setText(text.substr(0u, text.size() - 1u))
         && model.replaceSelection(text.substr(text.size() - 1u))
-        && model.replaceSelection("!") && model.undo()
-        && model.setSelection(anchor, caret) && model.beginComposition()
+        && model.replaceSelection("!")
+        && model.undo()
+        && model.setSelection(anchor, caret)
+        && model.beginComposition()
         && model.updateComposition("e\xCC\x81", 1u, 3u, Span<EditPreeditClause>())
     ;
 }

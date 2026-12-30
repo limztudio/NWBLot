@@ -26,14 +26,7 @@ static_assert(GpuParamsByteSize(ReflectionClassifyPipeline) == GpuParamsByteSize
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ReflectionFeedbackExtentOrDeviceChanged(
-    const u32 width,
-    const u32 height,
-    const u16 deviceGeneration,
-    const u32 cachedWidth,
-    const u32 cachedHeight,
-    const u16 cachedDeviceGeneration
-){
+b8 ReflectionFeedbackExtentOrDeviceChanged(const u32 width, const u32 height, const u16 deviceGeneration, const u32 cachedWidth, const u32 cachedHeight, const u16 cachedDeviceGeneration){
     return width != cachedWidth || height != cachedHeight || deviceGeneration != cachedDeviceGeneration;
 }
 
@@ -187,18 +180,16 @@ b8 RendererReflectionPostprocess::prepareResources(const u32 width, const u32 he
             GpuShaderId(ReflectionTemporalPipeline, "compute"),
             GpuVariantName(ReflectionTemporalPipeline, ReflectionTemporalPipeline::NwbReflectionTemporalIndirect::V0),
             false
-        ) && RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache,
+        ) && RegisterRendererComputePipeline(
+            s_SubsystemNameReflection,
+            kernelPipelineCache,
             device,
             this.m_shaders,
             GpuShaderId(ReflectionTemporalPipeline, "compute"),
             GpuVariantName(ReflectionTemporalPipeline, ReflectionTemporalPipeline::NwbReflectionTemporalIndirect::V1),
             false
         );
-        if(
-            !this.m_temporalPipelineReady
-            || !this.prepareImage(this.m_history, s_ReflectionOpaqueHistoryName)
-            || !this.m_graphics.gpuTiming().prepareScopeQueries(s_TimingScopeReflectionTemporal.identity, s_ReflectionGpuTimingQueriesPerRange, device)
-        )
+        if(!this.m_temporalPipelineReady || !this.prepareImage(this.m_history, s_ReflectionOpaqueHistoryName) || !this.m_graphics.gpuTiming().prepareScopeQueries(s_TimingScopeReflectionTemporal.identity, s_ReflectionGpuTimingQueriesPerRange, device))
             return false;
     }
     if(IsReflectionSpatialFilterActive(settings.spatialFilterEnabled, settings.spatialRadius, s_ShaderReflectionSpatialMaxRadius, active)){
@@ -215,7 +206,9 @@ b8 RendererReflectionPostprocess::prepareResources(const u32 width, const u32 he
             GpuShaderId(ReflectionSpatialPipeline, "compute"),
             GpuVariantName(ReflectionSpatialPipeline, ReflectionSpatialPipeline::NwbReflectionSpatialIndirect::V0, spatialAxis),
             false
-        ) && RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache,
+        ) && RegisterRendererComputePipeline(
+            s_SubsystemNameReflection,
+            kernelPipelineCache,
             device,
             this.m_shaders,
             GpuShaderId(ReflectionSpatialPipeline, "compute"),
@@ -362,29 +355,21 @@ b8 RendererReflectionPipelines::prepare(const b8 prepareHardware, const b8 prepa
     kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(ReflectionResolveHwShadePipeline, "compute"), 0u);
     kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(ReflectionSpatialPipeline, "compute"), s_ShaderReflectionTraceGroupSize);
     resources.depthPyramid.pipelineReady =
-        RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache,
-            device,
-            this.m_shaders,
-            GpuShaderId(ReflectionDepthReduceMip0To2Pipeline, "compute"),
-            s_ShaderArchiveDefaultVariant,
-            false
-        )
-        && RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache,
-            device,
-            this.m_shaders,
-            GpuShaderId(ReflectionDepthReduceChainPipeline, "compute"),
-            s_ShaderArchiveDefaultVariant,
-            false
-        );
+        RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache, device, this.m_shaders, GpuShaderId(ReflectionDepthReduceMip0To2Pipeline, "compute"), s_ShaderArchiveDefaultVariant, false)
+        && RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache, device, this.m_shaders, GpuShaderId(ReflectionDepthReduceChainPipeline, "compute"), s_ShaderArchiveDefaultVariant, false);
     const Name classifyId = GpuShaderId(ReflectionClassifyPipeline, "compute");
-    const b8 classifyOpaqueReady = RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache,
+    const b8 classifyOpaqueReady = RegisterRendererComputePipeline(
+        s_SubsystemNameReflection,
+        kernelPipelineCache,
         device,
         this.m_shaders,
         classifyId,
         GpuVariantName(ReflectionClassifyPipeline, ReflectionClassifyPipeline::NwbReflectionClassifySurface::V0),
         false
     );
-    const b8 classifyGlassReady = RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache,
+    const b8 classifyGlassReady = RegisterRendererComputePipeline(
+        s_SubsystemNameReflection,
+        kernelPipelineCache,
         device,
         this.m_shaders,
         classifyId,
@@ -397,22 +382,11 @@ b8 RendererReflectionPipelines::prepare(const b8 prepareHardware, const b8 prepa
         ReflectionCompactPixelsPipeline::NwbReflectionCompactRefraction::V1,
         ReflectionCompactPixelsPipeline::NwbReflectionCompactRefraction::V2
     );
-    const Array<ReflectionCompactPixelsPipeline::NwbReflectionCompactOpaque, 2u> compactOpqAxes(
-        ReflectionCompactPixelsPipeline::NwbReflectionCompactOpaque::V0,
-        ReflectionCompactPixelsPipeline::NwbReflectionCompactOpaque::V1
-    );
+    const Array<ReflectionCompactPixelsPipeline::NwbReflectionCompactOpaque, 2u> compactOpqAxes(ReflectionCompactPixelsPipeline::NwbReflectionCompactOpaque::V0, ReflectionCompactPixelsPipeline::NwbReflectionCompactOpaque::V1);
     b8 compactReady = true;
     for(const ReflectionCompactPixelsPipeline::NwbReflectionCompactRefraction refrAxis : compactRefrAxes){
         for(const ReflectionCompactPixelsPipeline::NwbReflectionCompactOpaque opqAxis : compactOpqAxes){
-            compactReady = compactReady && RegisterRendererComputePipeline(
-                s_SubsystemNameReflection,
-                kernelPipelineCache,
-                device,
-                this.m_shaders,
-                compactId,
-                GpuVariantName(ReflectionCompactPixelsPipeline, opqAxis, refrAxis),
-                false
-            );
+            compactReady = compactReady && RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache, device, this.m_shaders, compactId, GpuVariantName(ReflectionCompactPixelsPipeline, opqAxis, refrAxis), false);
         }
     }
     const b8 debugRuntime = CanEnableDebugRuntime();
@@ -423,7 +397,9 @@ b8 RendererReflectionPipelines::prepare(const b8 prepareHardware, const b8 prepa
         classifyDenseId,
         GpuVariantName(ReflectionClassifyDensePipeline, ReflectionClassifyDensePipeline::NwbReflectionClassifySurface::V0, ReflectionClassifyDensePipeline::NwbReflectionDiagnostics::V0),
         false
-    ) && (!debugRuntime || RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache,
+    ) && (!debugRuntime || RegisterRendererComputePipeline(
+        s_SubsystemNameReflection,
+        kernelPipelineCache,
         device,
         this.m_shaders,
         classifyDenseId,
@@ -436,7 +412,9 @@ b8 RendererReflectionPipelines::prepare(const b8 prepareHardware, const b8 prepa
         classifyDenseId,
         GpuVariantName(ReflectionClassifyDensePipeline, ReflectionClassifyDensePipeline::NwbReflectionClassifySurface::V1, ReflectionClassifyDensePipeline::NwbReflectionDiagnostics::V0),
         false
-    ) && (!debugRuntime || RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache,
+    ) && (!debugRuntime || RegisterRendererComputePipeline(
+        s_SubsystemNameReflection,
+        kernelPipelineCache,
         device,
         this.m_shaders,
         classifyDenseId,
@@ -444,13 +422,7 @@ b8 RendererReflectionPipelines::prepare(const b8 prepareHardware, const b8 prepa
         false
     ));
     resources.classifyPipelineReady = classifyOpaqueReady && classifyGlassReady && compactReady && classifyDenseOpaqueReady && classifyDenseGlassReady;
-    resources.buildArgsPipelineReady = RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache,
-        device,
-        this.m_shaders,
-        GpuShaderId(ReflectionBuildArgsPipeline, "compute"),
-        s_ShaderArchiveDefaultVariant,
-        false
-    );
+    resources.buildArgsPipelineReady = RegisterRendererComputePipeline(s_SubsystemNameReflection, kernelPipelineCache, device, this.m_shaders, GpuShaderId(ReflectionBuildArgsPipeline, "compute"), s_ShaderArchiveDefaultVariant, false);
     if(!resources.classifyPipelineReady || !resources.buildArgsPipelineReady || !resources.depthPyramid.pipelineReady)
         return false;
     if(!this.m_graphics.queryFeatureSupport(Feature::RayQuery) || !heap.hasAccelStructLayout())

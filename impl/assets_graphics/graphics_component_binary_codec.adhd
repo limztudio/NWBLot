@@ -72,10 +72,7 @@ class GraphicsComponentBinaryCodec{
     }
 
     private b8 validOpticalConfig(const RendererComponent component)const{
-        return
-            cast<u8>(component.opticalVolumeCoincidence) <= cast<u8>(OpticalVolumeCoincidence::SharedGroup)
-            && cast<u8>(component.opticalBoundaryMode) <= cast<u8>(OpticalBoundaryMode::ClosedPriority)
-        ;
+        return cast<u8>(component.opticalVolumeCoincidence) <= cast<u8>(OpticalVolumeCoincidence::SharedGroup) && cast<u8>(component.opticalBoundaryMode) <= cast<u8>(OpticalBoundaryMode::ClosedPriority);
     }
 
     public b8 validateRenderer(const RendererComponent component, const Name virtualPath)const{
@@ -88,10 +85,7 @@ class GraphicsComponentBinaryCodec{
             return false;
         }
         if(component.opticalVolumeCoincidence == OpticalVolumeCoincidence::SharedGroup && component.opticalVolumeGroup == s_NameNone){
-            error(
-                "RendererComponentAsset::validatePayload failed: renderer_component '{}' shared_group optical volume requires optical_volume_group"
-                , virtualPath.resolvedText()
-            );
+            error("RendererComponentAsset::validatePayload failed: renderer_component '{}' shared_group optical volume requires optical_volume_group", virtualPath.resolvedText());
             return false;
         }
         return true;
@@ -103,13 +97,7 @@ class GraphicsComponentBinaryCodec{
         return binaryPayload;
     }
 
-    private b8 tryAppendSkeletonHeader(
-        const u8 skinningMode,
-        const usize jointCount,
-        const usize strideBytes,
-        mut Vector<u8> outBinary,
-        mut usize outStartSize
-    )const{
+    private b8 tryAppendSkeletonHeader(const u8 skinningMode, const usize jointCount, const usize strideBytes, mut Vector<u8> outBinary, mut usize outStartSize)const{
         if(!ValidSkeletonSkinningMode(skinningMode) || jointCount > cast<usize>(u32.max))
             return false;
         if(jointCount > (usize.max - s_SkeletonComponentHeaderBinaryBytes) / strideBytes)
@@ -127,15 +115,7 @@ class GraphicsComponentBinaryCodec{
         return true;
     }
 
-    private b8 readSkeletonHeaderAndJointCount(
-        const Span<u8> payload,
-        const usize strideBytes,
-        const StringView context,
-        const StringView sizeMismatchMessage,
-        mut usize cursor,
-        mut u8 outSkinningMode,
-        mut usize outJointCount
-    )const{
+    private b8 readSkeletonHeaderAndJointCount(const Span<u8> payload, const usize strideBytes, const StringView context, const StringView sizeMismatchMessage, mut usize cursor, mut u8 outSkinningMode, mut usize outJointCount)const{
         const Expected<SkeletonComponentHeaderBinary> headerResult = ReadPOD<SkeletonComponentHeaderBinary>(payload, cursor);
         if(!headerResult.has_value()){
             error("{} failed: truncated header", context);
@@ -191,10 +171,7 @@ class GraphicsComponentBinaryCodec{
     }
 
     public Expected<RendererComponent> deserializeRenderer(const Span<u8> payload)const{
-        const Expected<RendererComponentPayloadBinary> binaryPayload = ReadExactPodPayload<RendererComponentPayloadBinary>(
-            payload,
-            "RendererComponentAsset::loadComponentPayload"
-        );
+        const Expected<RendererComponentPayloadBinary> binaryPayload = ReadExactPodPayload<RendererComponentPayloadBinary>(payload, "RendererComponentAsset::loadComponentPayload");
         if(!binaryPayload.has_value())
             return MakeUnexpected(Failure());
         const Expected<RendererComponent> unpacked = this.unpackRenderer(binaryPayload.value());
@@ -383,15 +360,7 @@ class GraphicsComponentBinaryCodec{
         usize cursor = 0u;
         u8 skinningMode = 0u;
         usize jointCount = 0u;
-        if(!this.readSkeletonHeaderAndJointCount(
-            payload,
-            s_SkeletonJointMatrixBinaryBytes,
-            "SkeletonJointPaletteComponentAsset::loadComponentPayload",
-            "joint payload size mismatch",
-            cursor,
-            skinningMode,
-            jointCount
-        ))
+        if(!this.readSkeletonHeaderAndJointCount(payload, s_SkeletonJointMatrixBinaryBytes, "SkeletonJointPaletteComponentAsset::loadComponentPayload", "joint payload size mismatch", cursor, skinningMode, jointCount))
             return MakeUnexpected(Failure());
 
         SkeletonJointPaletteComponent outComponent;
@@ -441,10 +410,7 @@ class GraphicsComponentBinaryCodec{
         usize startSize = 0u;
         if(!this.tryAppendSkeletonHeader(component.skinningMode, component.localJoints.size(), s_SkeletonPoseJointBinaryStrideBytes, outBinary, startSize))
             return false;
-        if(
-            !AppendBinaryVectorPayload(outBinary, component.parentJoints).has_value()
-            || !AppendBinaryVectorPayload(outBinary, component.localJoints).has_value()
-        ){
+        if(!AppendBinaryVectorPayload(outBinary, component.parentJoints).has_value() || !AppendBinaryVectorPayload(outBinary, component.localJoints).has_value()){
             outBinary.resize(startSize);
             return false;
         }
@@ -460,15 +426,7 @@ class GraphicsComponentBinaryCodec{
         usize cursor = 0u;
         u8 skinningMode = 0u;
         usize jointCount = 0u;
-        if(!this.readSkeletonHeaderAndJointCount(
-            payload,
-            s_SkeletonPoseJointBinaryStrideBytes,
-            "SkeletonPoseComponentAsset::loadComponentPayload",
-            "joint pose payload size mismatch",
-            cursor,
-            skinningMode,
-            jointCount
-        ))
+        if(!this.readSkeletonHeaderAndJointCount(payload, s_SkeletonPoseJointBinaryStrideBytes, "SkeletonPoseComponentAsset::loadComponentPayload", "joint pose payload size mismatch", cursor, skinningMode, jointCount))
             return MakeUnexpected(Failure());
 
         SkeletonPoseComponent outComponent;
@@ -511,10 +469,7 @@ class GraphicsComponentBinaryCodec{
     }
 
     public Expected<SkinnedMeshBindingComponent> deserializeSkinnedMeshBinding(const Span<u8> payload)const{
-        const Expected<SkinnedMeshBindingComponentPayloadBinary> binaryPayload = ReadExactPodPayload<SkinnedMeshBindingComponentPayloadBinary>(
-            payload,
-            "SkinnedMeshBindingComponentAsset::loadComponentPayload"
-        );
+        const Expected<SkinnedMeshBindingComponentPayloadBinary> binaryPayload = ReadExactPodPayload<SkinnedMeshBindingComponentPayloadBinary>(payload, "SkinnedMeshBindingComponentAsset::loadComponentPayload");
         if(!binaryPayload.has_value())
             return MakeUnexpected(Failure());
         SkinnedMeshBindingComponent outComponent;
@@ -555,13 +510,7 @@ class GraphicsComponentBinaryCodec{
         if(!binaryResult.has_value())
             return MakeUnexpected(Failure());
         const CsgMeshReceiverPayloadBinary binaryPayload = binaryResult.value();
-        if(
-            binaryPayload.enabled > 1u
-            || binaryPayload.affectOpaquePass > 1u
-            || binaryPayload.affectTransparentPass > 1u
-            || binaryPayload.reserved0 != 0u
-            || binaryPayload.reserved1 != 0u
-        ){
+        if(binaryPayload.enabled > 1u || binaryPayload.affectOpaquePass > 1u || binaryPayload.affectTransparentPass > 1u || binaryPayload.reserved0 != 0u || binaryPayload.reserved1 != 0u){
             error("{} failed: invalid receiver flags or reserved bytes", context);
             return MakeUnexpected(Failure());
         }
@@ -578,10 +527,7 @@ class GraphicsComponentBinaryCodec{
             error("{} failed: csg_cutter_component '{}' shape_type must not be empty", context, virtualPath.resolvedText());
             return false;
         }
-        if(
-            !IsFiniteCsgCutterMatrix3x4(MatrixSingle(component.worldToShape))
-            || !IsFiniteCsgCutterMatrix3x4(MatrixSingle(component.shapeToWorld))
-        ){
+        if(!IsFiniteCsgCutterMatrix3x4(MatrixSingle(component.worldToShape)) || !IsFiniteCsgCutterMatrix3x4(MatrixSingle(component.shapeToWorld))){
             error("{} failed: csg_cutter_component '{}' contains non-finite transform matrix", context, virtualPath.resolvedText());
             return false;
         }
@@ -645,13 +591,7 @@ class GraphicsComponentBinaryCodec{
             return MakeUnexpected(Failure());
         }
         const CsgCutterComponentHeaderBinary header = headerResult.value();
-        if(
-            header.active > 1u
-            || header.syncFromTransform > 1u
-            || header.reserved0 != 0u
-            || header.reserved1[0u] != 0u
-            || header.reserved1[1u] != 0u
-        ){
+        if(header.active > 1u || header.syncFromTransform > 1u || header.reserved0 != 0u || header.reserved1[0u] != 0u || header.reserved1[1u] != 0u){
             error("CsgCutterComponentAsset::loadComponentPayload failed: invalid cutter flags or reserved bytes");
             return MakeUnexpected(Failure());
         }
@@ -666,10 +606,7 @@ class GraphicsComponentBinaryCodec{
             error("CsgCutterComponentAsset::loadComponentPayload failed: empty shape_type");
             return MakeUnexpected(Failure());
         }
-        if(
-            !IsFiniteCsgCutterMatrix3x4(MatrixSingle(header.worldToShape))
-            || !IsFiniteCsgCutterMatrix3x4(MatrixSingle(header.shapeToWorld))
-        ){
+        if(!IsFiniteCsgCutterMatrix3x4(MatrixSingle(header.worldToShape)) || !IsFiniteCsgCutterMatrix3x4(MatrixSingle(header.shapeToWorld))){
             error("CsgCutterComponentAsset::loadComponentPayload failed: non-finite cutter transform matrix");
             return MakeUnexpected(Failure());
         }

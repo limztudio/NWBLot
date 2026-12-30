@@ -33,16 +33,7 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
         const MStringView opSym = OperatorSemantics::MapTokenTypeToOperatorSymbol(expr.op);
         const b8 recvIsConst = m_checker.isReceiverConst(ownerClass, method, *expr.lhs, scope);
         const ClassDecl* opDeclCls = nullptr;
-        if(MethodDecl* opMethod = m_checker.resolveCustomOperator(
-            ownerClass,
-            &method,
-            lhsTypeRef,
-            lhsType,
-            opSym,
-            1u,
-            recvIsConst,
-            &opDeclCls
-        )){
+        if(MethodDecl* opMethod = m_checker.resolveCustomOperator(ownerClass, &method, lhsTypeRef, lhsType, opSym, 1u, recvIsConst, &opDeclCls)){
             expr.resolvedCallee = opMethod;
             if(opDeclCls && !m_checker.m_symbols.canAccessMember(*opDeclCls, ownerClass, opMethod->declaringClass, opMethod->access)){
                 m_checker.reportError(errors, expr.span, "cannot call 'private' or 'protected' operator outside of its declaring class");
@@ -68,17 +59,10 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
     ScopedVarInfo* lhsLocal = nullptr;
     const TypeRef* lhsMemberOrIndexTypeRef = nullptr;
     auto isRebindableFieldRef = [&](const ParamPassingMode::Enum refMode, const MStringView baseTypeName, const b8 allowMutRebind)noexcept -> b8{
-        return refMode != ParamPassingMode::None && (
-            allowMutRebind
-            || refMode == ParamPassingMode::Const
-            || m_checker.m_symbols.findInterface(baseTypeName)
-            || m_checker.m_symbols.isAbstractBuiltinType(baseTypeName)
-        );
+        return refMode != ParamPassingMode::None && (allowMutRebind || refMode == ParamPassingMode::Const || m_checker.m_symbols.findInterface(baseTypeName) || m_checker.m_symbols.isAbstractBuiltinType(baseTypeName));
     };
     auto isRebindableLocalInterfaceRef = [&](const ScopedVarInfo& localVar, const ParamPassingMode::Enum refMode, const MStringView baseTypeName)noexcept -> b8{
-        return !localVar.isConst
-            && refMode == ParamPassingMode::Mut
-            && (m_checker.m_symbols.findInterface(baseTypeName) || m_checker.m_symbols.isAbstractBuiltinType(baseTypeName));
+        return !localVar.isConst && refMode == ParamPassingMode::Mut && (m_checker.m_symbols.findInterface(baseTypeName) || m_checker.m_symbols.isAbstractBuiltinType(baseTypeName));
     };
     if(expr.op == TokenType::Equal && expr.lhs){
         if(expr.lhs->kind == ExprKind::ThisMember && ownerClass && !expr.lhs->text.empty()){
@@ -128,17 +112,7 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
             rhsInClassArenaCtx = true;
         const ParamPassingMode::Enum fieldRefMode = lhsThisField->type ? m_checker.m_symbols.resolveRefMode(lhsThisField->type) : ParamPassingMode::None;
         if(isRebindableFieldRef(fieldRefMode, baseFieldTypeName, method.isConstructor)){
-            if(!applyInterfaceRefRebind(
-                ownerClass,
-                method,
-                lhsThisField->type,
-                fieldRefMode,
-                scope,
-                "cannot bind interface reference member to concrete class that does not implement the interface",
-                expr,
-                errors,
-                rhsNeedsMut
-            )){
+            if(!applyInterfaceRefRebind(ownerClass, method, lhsThisField->type, fieldRefMode, scope, "cannot bind interface reference member to concrete class that does not implement the interface", expr, errors, rhsNeedsMut)){
                 ok = false;
             }
         }
@@ -151,17 +125,7 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
         if(m_checker.m_symbols.isMutableGenericBorrowView(lhsLocal->type))
             rhsNeedsMut = true;
         if(expr.lhs->derefNotNull && !lhsLocal->isParam && isRebindableLocalInterfaceRef(*lhsLocal, resolvedLocalRefMode, baseLocalTypeName)){
-            if(!applyInterfaceRefRebind(
-                ownerClass,
-                method,
-                lhsLocal->type,
-                ParamPassingMode::Mut,
-                scope,
-                "cannot rebind interface reference to concrete class that does not implement the interface",
-                expr,
-                errors,
-                rhsNeedsMut
-            )){
+            if(!applyInterfaceRefRebind(ownerClass, method, lhsLocal->type, ParamPassingMode::Mut, scope, "cannot rebind interface reference to concrete class that does not implement the interface", expr, errors, rhsNeedsMut)){
                 ok = false;
             }
         }
@@ -202,17 +166,7 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
         const ParamPassingMode::Enum lhsRefMode = m_checker.m_symbols.resolveRefMode(lhsMemberOrIndexTypeRef);
         const MStringView baseLhsTypeName = m_checker.m_symbols.resolveBaseTypeName(lhsMemberOrIndexTypeRef->name);
         if(expr.lhs->derefNotNull && isRebindableFieldRef(lhsRefMode, baseLhsTypeName, false)){
-            if(!applyInterfaceRefRebind(
-                ownerClass,
-                method,
-                lhsMemberOrIndexTypeRef,
-                lhsRefMode,
-                scope,
-                "cannot rebind interface reference to concrete class that does not implement the interface",
-                expr,
-                errors,
-                rhsNeedsMut
-            )){
+            if(!applyInterfaceRefRebind(ownerClass, method, lhsMemberOrIndexTypeRef, lhsRefMode, scope, "cannot rebind interface reference to concrete class that does not implement the interface", expr, errors, rhsNeedsMut)){
                 ok = false;
             }
         }
@@ -235,8 +189,7 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
         const MStringView lhsType = m_checker.inferExprTypeName(ownerClass, &method, *expr.lhs, scope);
         const MStringView rhsType = m_checker.inferExprTypeName(ownerClass, &method, *expr.rhs, scope);
         if(isAssign && expr.lhs->isSwizzle){
-            if(expr.op != TokenType::Equal && expr.op != TokenType::PlusEqual && expr.op != TokenType::MinusEqual
-                && expr.op != TokenType::StarEqual && expr.op != TokenType::SlashEqual){
+            if(expr.op != TokenType::Equal && expr.op != TokenType::PlusEqual && expr.op != TokenType::MinusEqual && expr.op != TokenType::StarEqual && expr.op != TokenType::SlashEqual){
                 m_checker.reportError(errors, expr.span, "unsupported compound assignment on SIMD swizzle");
                 ok = false;
             }
@@ -246,8 +199,7 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
             }
         }
         const b8 matchingMasks = lhsType == rhsType && (lhsType == "b8x2" || lhsType == "b8x3" || lhsType == "b8x4");
-        const b8 isBoolVecLogical = matchingMasks && (expr.op == TokenType::AmpersandAmpersand || expr.op == TokenType::PipePipe
-            || expr.op == TokenType::EqualEqual || expr.op == TokenType::BangEqual);
+        const b8 isBoolVecLogical = matchingMasks && (expr.op == TokenType::AmpersandAmpersand || expr.op == TokenType::PipePipe || expr.op == TokenType::EqualEqual || expr.op == TokenType::BangEqual);
         const b8 isBoolVecBinary = isBoolVecLogical || (matchingMasks && (expr.op == TokenType::Ampersand
             || expr.op == TokenType::Pipe || expr.op == TokenType::Caret || expr.op == TokenType::AmpersandEqual
             || expr.op == TokenType::PipeEqual || expr.op == TokenType::CaretEqual));
@@ -257,13 +209,7 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
                 ok = false;
             }
         }
-        if(
-            (
-                OperatorSemantics::IsRelationalOrEqualityOperatorToken(expr.op)
-                && (SymbolTable::IsSimdRegisterVectorType(lhsType) || SymbolTable::IsSimdRegisterVectorType(rhsType))
-            )
-            || isBoolVecLogical
-        ){
+        if((OperatorSemantics::IsRelationalOrEqualityOperatorToken(expr.op) && (SymbolTable::IsSimdRegisterVectorType(lhsType) || SymbolTable::IsSimdRegisterVectorType(rhsType))) || isBoolVecLogical){
             expr.isVectorBoolOp = true;
         }
         if(expr.op == TokenType::Equal){
@@ -301,9 +247,7 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
         const EnumDecl* rhsEnum = m_checker.m_symbols.findEnum(rhsType);
         const BuiltinEnumInfo* lhsBuiltinEnum = (lhsEnum || m_checker.m_symbols.hasTypeSymbol(lhsType)) ? nullptr : FindBuiltinEnum(lhsType);
         const BuiltinEnumInfo* rhsBuiltinEnum = (rhsEnum || m_checker.m_symbols.hasTypeSymbol(rhsType)) ? nullptr : FindBuiltinEnum(rhsType);
-        const b8 differentEnums = (lhsEnum && rhsEnum && lhsEnum != rhsEnum)
-            || (lhsBuiltinEnum && rhsBuiltinEnum && lhsBuiltinEnum != rhsBuiltinEnum)
-            || (lhsEnum && rhsBuiltinEnum) || (lhsBuiltinEnum && rhsEnum);
+        const b8 differentEnums = (lhsEnum && rhsEnum && lhsEnum != rhsEnum) || (lhsBuiltinEnum && rhsBuiltinEnum && lhsBuiltinEnum != rhsBuiltinEnum) || (lhsEnum && rhsBuiltinEnum) || (lhsBuiltinEnum && rhsEnum);
         if(expr.op == TokenType::Equal && (lhsEnum || lhsBuiltinEnum)){
             const b8 rhsIsBuiltinScalar = !rhsEnum && !rhsBuiltinEnum && !m_checker.m_symbols.hasTypeSymbol(rhsType) && BuiltinTypeSemantics::IsScalarType(rhsType);
             if(differentEnums || rhsIsBuiltinScalar){
@@ -338,9 +282,7 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
                 if(BorrowLifetimeAnalyzer(m_checker).borrowsLocalStringOwner(ownerClass, &method, *expr.rhs, scope, &borrowedOwnerName, &borrowedOwnerIdx)){
                     const Expr* rootLhs = TypeChecker::UnwrapMemberOrIndexRoot(expr.lhs);
                     usize rootLocalIdx = 0u;
-                    ScopedVarInfo* rootLocal = (rootLhs && rootLhs->kind == ExprKind::Identifier)
-                        ? TypeChecker::FindMutableScopedVar(rootLhs->text, scope, &rootLocalIdx)
-                        : nullptr;
+                    ScopedVarInfo* rootLocal = (rootLhs && rootLhs->kind == ExprKind::Identifier) ? TypeChecker::FindMutableScopedVar(rootLhs->text, scope, &rootLocalIdx) : nullptr;
                     if(!rootLocal || rootLocal->isParam || rootLocal->mode != ParamPassingMode::None || m_checker.m_symbols.resolveRefMode(rootLocal->type) != ParamPassingMode::None){
                         m_checker.reportError(errors, expr.span, "cannot store 'StringView' borrowing a stack-local string into an escaping target");
                         ok = false;
@@ -368,15 +310,12 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
                     target->referenceOwnerName = source->name;
             }
         }
-        if(ok && OperatorSemantics::IsRelationalOrEqualityOperatorToken(expr.op)
-            && expr.lhs->kind == ExprKind::ScopeAccess && expr.rhs->kind == ExprKind::ScopeAccess){
+        if(ok && OperatorSemantics::IsRelationalOrEqualityOperatorToken(expr.op) && expr.lhs->kind == ExprKind::ScopeAccess && expr.rhs->kind == ExprKind::ScopeAccess){
             const EnumDecl* left = nullptr;
             const EnumDecl* right = nullptr;
             MStringView leftEntry;
             MStringView rightEntry;
-            if(IsValidScopedEnumTemplateArg(expr.lhs, m_checker.m_symbols, &left, &leftEntry)
-                && IsValidScopedEnumTemplateArg(expr.rhs, m_checker.m_symbols, &right, &rightEntry)
-                && left == right && leftEntry == rightEntry){
+            if(IsValidScopedEnumTemplateArg(expr.lhs, m_checker.m_symbols, &left, &leftEntry) && IsValidScopedEnumTemplateArg(expr.rhs, m_checker.m_symbols, &right, &rightEntry) && left == right && leftEntry == rightEntry){
                 const b8 result = expr.op == TokenType::EqualEqual || expr.op == TokenType::LessEqual || expr.op == TokenType::GreaterEqual;
                 expr.kind = ExprKind::BoolLiteral;
                 expr.text = result ? MStringView("true") : MStringView("false");

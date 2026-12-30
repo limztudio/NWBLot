@@ -59,6 +59,10 @@ static constexpr Argument s_Groups[] = { "__adhd_groupX", "__adhd_groupY", "__ad
 static constexpr Argument s_IndirectOffset[] = { "__adhd_byteOffset" };
 static constexpr Argument s_IndirectDraw[] = { "__adhd_byteOffset", "__adhd_drawCount" };
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 void EmitArguments(MString& out, const Span<const Argument> names, const b8 withTypes, const MStringView tail, const MStringView indirect = {}){
     if(!indirect.empty()){
         if(withTypes)
@@ -98,8 +102,7 @@ void EmitOverloads(MString& out, const GpuLaunchEmitter& emitter, const Launch& 
         out.append("    template<typename ").append(target);
         if(launch.mode == DispatchMode::Indirect)
             out.append(", typename __adhd_IndirectBufferT");
-        out.append(">\r\n    static ").append(graph ? "auto " : "::b8 ").append(prefix).append(launch.name)
-            .append("(").append(target).append("& ").append(arg).append(", ");
+        out.append(">\r\n    static ").append(graph ? "auto " : "::b8 ").append(prefix).append(launch.name).append("(").append(target).append("& ").append(arg).append(", ");
         if(typed){
             EmitVariantArgs(out, emitter.variants, true);
             out.append(", ");
@@ -174,8 +177,7 @@ void EmitCommandBody(MString& out, const GpuLaunchEmitter& emitter, const Launch
         out.append(launch.target == Target::Kernel ? ")\r\n            return true;\r\n" : ") return true;\r\n");
     }
     if(launch.mode == DispatchMode::Indirect){
-        out.append("        const auto __adhd_indirect = __adhd_cmd.declareKernelResourcesWithIndirect(CollectResources(")
-            .append(emitter.resources).append("), __adhd_indirectBuffer);\r\n");
+        out.append("        const auto __adhd_indirect = __adhd_cmd.declareKernelResourcesWithIndirect(CollectResources(").append(emitter.resources).append("), __adhd_indirectBuffer);\r\n");
     }
     else if(!emitter.resources.empty())
         out.append("        __adhd_cmd.declareKernelResources(CollectResources(").append(emitter.resources).append("));\r\n");

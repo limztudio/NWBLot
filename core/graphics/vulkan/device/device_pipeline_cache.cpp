@@ -159,7 +159,12 @@ Expected<GraphicsBytes> Device::loadPipelineCacheData(){
         return MakeUnexpected(Failure{});
     }
     if(data.size() > __hidden_vulkan_device_pipeline_cache::s_PipelineCacheMaxBytes){
-        NWB_LOGGER_INFO(FOUNDATION_TEXT("Vulkan: Discarding oversized pipeline cache runtime volume '{}' ({} bytes > {} bytes); starting empty."), ConvertString(m_pipelineCacheVolumeName), data.size(), __hidden_vulkan_device_pipeline_cache::s_PipelineCacheMaxBytes);
+        NWB_LOGGER_INFO(
+            FOUNDATION_TEXT("Vulkan: Discarding oversized pipeline cache runtime volume '{}' ({} bytes > {} bytes); starting empty.")
+            , ConvertString(m_pipelineCacheVolumeName)
+            , data.size()
+            , __hidden_vulkan_device_pipeline_cache::s_PipelineCacheMaxBytes
+        );
         (void)(*volume)->unmount();
         return MakeUnexpected(Failure{});
     }

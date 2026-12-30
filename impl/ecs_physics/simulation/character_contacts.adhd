@@ -8,14 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 CharacterController::validateCharacterVsCharacterContact(
-    const PhysicsWorld world,
-    const ShapeId shapeId,
-    const BodyId fallbackBodyId,
-    const VectorSingle point,
-    const VectorSingle outNormal,
-    const f32 depth
-)const{
+b8 CharacterController::validateCharacterVsCharacterContact(const PhysicsWorld world, const ShapeId shapeId, const BodyId fallbackBodyId, const VectorSingle point, const VectorSingle outNormal, const f32 depth)const{
     if(!this.m_onContactValidateCallback.has_value())
         return true;
     CharacterContactInfo valInfo;
@@ -34,19 +27,9 @@ b8 CharacterController::validateCharacterVsCharacterContact(
     return this.m_onContactValidateCallback.value()(valInfo);
 }
 
-void CharacterController::recordCharacterVsCharacterContact(
-    const ShapeId shapeId,
-    const BodyId fallbackBodyId,
-    const VectorSingle point,
-    const VectorSingle outNormal,
-    const f32 depth
-){
+void CharacterController::recordCharacterVsCharacterContact(const ShapeId shapeId, const BodyId fallbackBodyId, const VectorSingle point, const VectorSingle outNormal, const f32 depth){
     for(usize i = 0u; i < this.activeContacts.size(); ++i){
-        if(
-            this.activeContacts[i].shapeId == shapeId
-            && this.activeContacts[i].bodyId == fallbackBodyId
-            && this.activeContacts[i].triangleIndex == s_NullIndex
-        ){
+        if(this.activeContacts[i].shapeId == shapeId && this.activeContacts[i].bodyId == fallbackBodyId && this.activeContacts[i].triangleIndex == s_NullIndex){
             this.activeContacts[i].point = f32x4(point, 0.0f);
             this.activeContacts[i].normal = f32x4(outNormal, 0.0f);
             this.activeContacts[i].penetrationDepth = Max(this.activeContacts[i].penetrationDepth, depth);
@@ -67,14 +50,7 @@ void CharacterController::recordCharacterVsCharacterContact(
     this.activeContacts.push_back(hitInfo);
 }
 
-VectorSingle CharacterController::clampCharacterPushAgainstWorld(
-    const PhysicsWorld world,
-    const ShapeId otherIgnoreShape,
-    const BodyId otherIgnoreBody,
-    const VectorSingle wantDelta,
-    mut b8 outBlocked,
-    mut VectorSingle outBlockNormal
-){
+VectorSingle CharacterController::clampCharacterPushAgainstWorld(const PhysicsWorld world, const ShapeId otherIgnoreShape, const BodyId otherIgnoreBody, const VectorSingle wantDelta, mut b8 outBlocked, mut VectorSingle outBlockNormal){
     outBlocked = false;
     outBlockNormal = VectorSingle(0.0f);
     if(LengthSq(VectorSingle(wantDelta, 0.0f).xyz) <= 1.0e-10f)

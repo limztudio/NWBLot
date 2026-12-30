@@ -355,11 +355,7 @@ b8 GpuTaskGraphCompiler::compile(
                         const GpuCompiledBarrier& barrier = outCompiledGraph.m_prologueBarriers[compiledTask.prologueBarrierOffset + barrierOffset];
                         if(
                             barrier.isInitialOwnerHandoff
-                            && (
-                                barrier.type == GpuCompiledBarrierType::TextureOwnershipAcquire
-                                || barrier.type == GpuCompiledBarrierType::BufferOwnershipAcquire
-                                || barrier.type == GpuCompiledBarrierType::AccelStructOwnershipAcquire
-                            )
+                            && (barrier.type == GpuCompiledBarrierType::TextureOwnershipAcquire || barrier.type == GpuCompiledBarrierType::BufferOwnershipAcquire || barrier.type == GpuCompiledBarrierType::AccelStructOwnershipAcquire)
                         ){
                             flags = static_cast<u8>(flags | GpuCompiledGraph::PacketRuntimeFlag::HasInitialOwnerHandoff);
                             break;
@@ -399,17 +395,13 @@ b8 GpuTaskGraphCompiler::compile(
     for(const GpuPacketDependency& dep : outCompiledGraph.m_packetDependencies){
         if(dep.producer.index < outCompiledGraph.m_packets.size() && dep.consumer.index < outCompiledGraph.m_packets.size()){
             if(outCompiledGraph.m_packets[dep.producer.index].queue != outCompiledGraph.m_packets[dep.consumer.index].queue){
-                outCompiledGraph.m_packetRuntimeFlags[dep.producer.index] = static_cast<u8>(
-                    outCompiledGraph.m_packetRuntimeFlags[dep.producer.index] | GpuCompiledGraph::PacketRuntimeFlag::HasCrossQueueConsumer
-                );
+                outCompiledGraph.m_packetRuntimeFlags[dep.producer.index] = static_cast<u8>(outCompiledGraph.m_packetRuntimeFlags[dep.producer.index] | GpuCompiledGraph::PacketRuntimeFlag::HasCrossQueueConsumer);
             }
         }
     }
     for(const GpuPacketStateSeed& seed : outCompiledGraph.m_prologueStateSeeds){
         if(seed.sourcePacket.valid() && seed.sourcePacket.index < outCompiledGraph.m_packetRuntimeFlags.size()){
-            outCompiledGraph.m_packetRuntimeFlags[seed.sourcePacket.index] = static_cast<u8>(
-                outCompiledGraph.m_packetRuntimeFlags[seed.sourcePacket.index] | GpuCompiledGraph::PacketRuntimeFlag::HasExportedStateConsumer
-            );
+            outCompiledGraph.m_packetRuntimeFlags[seed.sourcePacket.index] = static_cast<u8>(outCompiledGraph.m_packetRuntimeFlags[seed.sourcePacket.index] | GpuCompiledGraph::PacketRuntimeFlag::HasExportedStateConsumer);
         }
     }
     for(const GpuCompiledExternalResourceExportSource& source : outCompiledGraph.m_externalResourceExportSources){

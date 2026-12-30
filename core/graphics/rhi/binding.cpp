@@ -34,13 +34,7 @@ DescriptorWriteItem DescriptorWriteItem::TextureSrv(Texture* const texture, cons
     return result;
 }
 
-DescriptorWriteItem DescriptorWriteItem::TextureUav(
-    Texture* const texture,
-    const u32 slot,
-    const Format::Enum format,
-    const TextureSubresourceSet subresources,
-    const TextureDimension::Enum dimension
-)noexcept{
+DescriptorWriteItem DescriptorWriteItem::TextureUav(Texture* const texture, const u32 slot, const Format::Enum format, const TextureSubresourceSet subresources, const TextureDimension::Enum dimension)noexcept{
     DescriptorWriteItem result = Base(texture, slot, ResourceType::TextureUav, format, dimension);
     result.subresources = subresources;
     return result;

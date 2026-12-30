@@ -18,12 +18,7 @@ class SkinBinaryReferences{
 
 
 class SkinBinaryCodec{
-    private SkinHeaderBinary makeHeader(
-        const NameHash meshNameHash,
-        const NameHash skeletonNameHash,
-        const usize influenceCount,
-        const usize inverseBindMatrixCount
-    )const{
+    private SkinHeaderBinary makeHeader(const NameHash meshNameHash, const NameHash skeletonNameHash, const usize influenceCount, const usize inverseBindMatrixCount)const{
         SkinHeaderBinary header;
         header.meshNameHash = meshNameHash;
         header.skeletonNameHash = skeletonNameHash;
@@ -40,13 +35,7 @@ class SkinBinaryCodec{
         return false;
     }
 
-    public b8 serialize(
-        const NameHash meshNameHash,
-        const NameHash skeletonNameHash,
-        const Span<SkinInfluence4> influences,
-        const Span<SkeletonJointMatrix> inverseBindMatrices,
-        mut Vector<u8> outBinary
-    )const{
+    public b8 serialize(const NameHash meshNameHash, const NameHash skeletonNameHash, const Span<SkinInfluence4> influences, const Span<SkeletonJointMatrix> inverseBindMatrices, mut Vector<u8> outBinary)const{
         usize reserveBytes = size_of<SkinHeaderBinary>();
         const b8 canReserve =
             AddBinaryRepeatedReserveBytes(reserveBytes, influences.size(), size_of<SkinInfluence4>())

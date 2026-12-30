@@ -56,7 +56,8 @@ public:
         : id(idValue)
     {}
     inline constexpr EntityID(u32 index, u32 generation)noexcept
-        : id(((generation & ECSDetail::s_EntityGenerationMask) << ECSDetail::s_EntityIndexBits) | (index & ECSDetail::s_EntityIndexMask)){}
+        : id(((generation & ECSDetail::s_EntityGenerationMask) << ECSDetail::s_EntityIndexBits) | (index & ECSDetail::s_EntityIndexMask))
+    {}
 
 
 public:

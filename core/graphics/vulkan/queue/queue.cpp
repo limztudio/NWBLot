@@ -125,9 +125,7 @@ void Queue::registerCommandBuffer(TrackedCommandBuffer& commandBuffer)noexcept{
         UpdateAtomicMaxRelaxed(m_directHighWaterCommandBufferCount, directCurrentCount);
     }
     else{
-        WorkerCommandArena* const arena = commandBuffer.m_workerCommandArena
-            ? static_cast<WorkerCommandArena*>(commandBuffer.m_workerCommandArena)
-            : findWorkerCommandArena(commandBuffer.m_recordingWorkerDomain, commandBuffer.m_recordingWorkerIndex);
+        WorkerCommandArena* const arena = commandBuffer.m_workerCommandArena ? static_cast<WorkerCommandArena*>(commandBuffer.m_workerCommandArena) : findWorkerCommandArena(commandBuffer.m_recordingWorkerDomain, commandBuffer.m_recordingWorkerIndex);
         if(!arena)
             TerminateInvariant();
         const u64 workerCurrentCount = arena->currentCommandBufferCount.fetch_add(1u, MemoryOrder::relaxed) + 1u;
@@ -156,11 +154,7 @@ void Queue::commitCommandBufferStateTransition(TrackedCommandBuffer& commandBuff
         return;
     WorkerCommandArena* const workerArena = commandBuffer.m_recordingWorkerIndex == 0u
         ? nullptr
-        : (
-            commandBuffer.m_workerCommandArena
-            ? static_cast<WorkerCommandArena*>(commandBuffer.m_workerCommandArena)
-            : findWorkerCommandArena(commandBuffer.m_recordingWorkerDomain, commandBuffer.m_recordingWorkerIndex)
-        );
+        : (commandBuffer.m_workerCommandArena ? static_cast<WorkerCommandArena*>(commandBuffer.m_workerCommandArena) : findWorkerCommandArena(commandBuffer.m_recordingWorkerDomain, commandBuffer.m_recordingWorkerIndex));
     if(commandBuffer.m_recordingWorkerIndex != 0u && !workerArena)
         TerminateInvariant();
 
@@ -239,9 +233,7 @@ void Queue::unregisterCommandBuffer(TrackedCommandBuffer& commandBuffer)noexcept
         DecrementAtomicOrTerminate(m_directCommandBufferCount);
     }
     else{
-        WorkerCommandArena* const arena = commandBuffer.m_workerCommandArena
-            ? static_cast<WorkerCommandArena*>(commandBuffer.m_workerCommandArena)
-            : findWorkerCommandArena(commandBuffer.m_recordingWorkerDomain, commandBuffer.m_recordingWorkerIndex);
+        WorkerCommandArena* const arena = commandBuffer.m_workerCommandArena ? static_cast<WorkerCommandArena*>(commandBuffer.m_workerCommandArena) : findWorkerCommandArena(commandBuffer.m_recordingWorkerDomain, commandBuffer.m_recordingWorkerIndex);
         if(!arena)
             TerminateInvariant();
         DecrementAtomicOrTerminate(arena->currentCommandBufferCount);
@@ -298,9 +290,7 @@ void Queue::collectCompletedCommandBuffers(){
             m_commandBuffersPool.push_back(Move(completed));
         }
         else if(&completed->m_queue == this && &completed->m_context == &m_context && completed->m_arenaState == TrackedCommandBufferArenaState::Pending){
-            WorkerCommandArena* const workerArena = completed->m_workerCommandArena
-                ? static_cast<WorkerCommandArena*>(completed->m_workerCommandArena)
-                : findWorkerCommandArena(completed->m_recordingWorkerDomain, completed->m_recordingWorkerIndex);
+            WorkerCommandArena* const workerArena = completed->m_workerCommandArena ? static_cast<WorkerCommandArena*>(completed->m_workerCommandArena) : findWorkerCommandArena(completed->m_recordingWorkerDomain, completed->m_recordingWorkerIndex);
             if(workerArena){
                 completed->clearTrackedReferences();
                 completed->m_arenaState = TrackedCommandBufferArenaState::Reusable;

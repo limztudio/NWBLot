@@ -28,8 +28,7 @@ Optional<TStringView> ClusterOperationInput::ValidateParams(const VulkanContext&
         static_cast<u32>(RayTracingClusterOperationFlags::FastTrace)
         | static_cast<u32>(RayTracingClusterOperationFlags::FastBuild)
         | static_cast<u32>(RayTracingClusterOperationFlags::NoOverlap)
-        | static_cast<u32>(RayTracingClusterOperationFlags::AllowOMM)
-    ;
+        | static_cast<u32>(RayTracingClusterOperationFlags::AllowOMM);
     if(params.maxArgCount == 0u)
         return FOUNDATION_TEXT("maximum argument count is zero");
     if(params.type > RayTracingClusterOperationType::BlasBuild)

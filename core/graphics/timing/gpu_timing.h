@@ -124,12 +124,7 @@ public:
     [[nodiscard]] b8 prepareScopeQueries(const Name& scopeName, u32 queryCount, Device& device);
     [[nodiscard]] b8 requestScopeQueriesBatch(Span<const ScopeRequest> requests);
     [[nodiscard]] b8 prepareOverlapMetric(const Name& firstScope, const Name& secondScope, const Name& outputScope);
-    [[nodiscard]] b8 preparePacketEnvelopeMetrics(
-        u64 sourceFrameIndex,
-        Span<const GpuPacketEnvelopeMetricScope> scopeInputs,
-        const Name& queueOverlapScope,
-        Span<const GpuPacketEnvelopeMetricQueueOutput> queueOutputInputs
-    );
+    [[nodiscard]] b8 preparePacketEnvelopeMetrics(u64 sourceFrameIndex, Span<const GpuPacketEnvelopeMetricScope> scopeInputs, const Name& queueOverlapScope, Span<const GpuPacketEnvelopeMetricQueueOutput> queueOutputInputs);
     [[nodiscard]] b8 materializeRequestedQueries(Device& device);
     [[nodiscard]] b8 resetDirtyQueriesOnHost(Device& device);
     void recordFrameReset(CommandList& commandList);

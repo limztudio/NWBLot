@@ -347,15 +347,7 @@ b8 Builder::paintPopup(){
         role = AccessibilityRole::Dialog;
         popupState |= s_AccessibilityStateModal;
     }
-    this.emitAccessibleNode(
-        this.m_scope.value().m_panelState,
-        role,
-        panel.value().rectangle,
-        StringView(),
-        StringView(),
-        popupState,
-        s_AccessibilityActionNone
-    );
+    this.emitAccessibleNode(this.m_scope.value().m_panelState, role, panel.value().rectangle, StringView(), StringView(), popupState, s_AccessibilityActionNone);
     const b8 pushedParent = this.m_context.pushAccessibleParent(this.m_scope.value().m_panelState.id);
     const b8 itemsOk = this.paintItems();
     if(pushedParent)
@@ -461,9 +453,12 @@ b8 Builder::radioGroupMatches(const RadioGroupFrame frame)const{
     for(u32 pass = 0u; pass < s_RadioGroupStampFencePassCount; ++pass){
         if(
             !this.radioGroupStateMatches(frame)
-            || frame.m_source.instanceGeneration() != frame.m_choices.sourceGeneration || !this.radioGroupStateMatches(frame)
-            || frame.m_source.revision() != frame.m_choices.sourceRevision || !this.radioGroupStateMatches(frame)
-            || frame.m_source.rowCount() != frame.m_choices.count || !this.radioGroupStateMatches(frame)
+            || frame.m_source.instanceGeneration() != frame.m_choices.sourceGeneration
+            || !this.radioGroupStateMatches(frame)
+            || frame.m_source.revision() != frame.m_choices.sourceRevision
+            || !this.radioGroupStateMatches(frame)
+            || frame.m_source.rowCount() != frame.m_choices.count
+            || !this.radioGroupStateMatches(frame)
         )
             return false;
     }
@@ -517,15 +512,7 @@ b8 Builder::paintRadioGroup(const BuilderItem item, const LayoutBox box){
     u32 groupActions = s_AccessibilityActionFocus;
     if(item.contextMenu)
         groupActions |= s_AccessibilityActionContextMenu;
-    this.emitAccessibleNode(
-        item.state,
-        AccessibilityRole::RadioGroup,
-        box.rectangle,
-        StringView(),
-        StringView(),
-        ResolveAccessibleVisibilityStateBits(item.enabled, groupClip) | s_AccessibilityStateFocusable,
-        groupActions
-    );
+    this.emitAccessibleNode(item.state, AccessibilityRole::RadioGroup, box.rectangle, StringView(), StringView(), ResolveAccessibleVisibilityStateBits(item.enabled, groupClip) | s_AccessibilityStateFocusable, groupActions);
     const auto choices = TryMakeWidgetId(item.state.id, s_WidgetPartChoices);
     if(!choices.has_value())
         return false;
@@ -667,14 +654,7 @@ void Builder::publishSliderResults(const b8 valid){
     for(mut auto frame : this.m_scope.value().m_sliders){
         SliderResult result;
         if(valid && frame.m_result.valid && this.sliderMatches(frame)){
-            const auto finalized = TryFinalizeSliderFrameResult(
-                frame.m_result,
-                frame.m_widget.id,
-                frame.m_interactive,
-                input.focus(),
-                input.primaryDown(),
-                input.capture()
-            );
+            const auto finalized = TryFinalizeSliderFrameResult(frame.m_result, frame.m_widget.id, frame.m_interactive, input.focus(), input.primaryDown(), input.capture());
             if(!finalized.has_value()){
                 this.m_context.fail();
                 frame.m_state.m_result = SliderResult();

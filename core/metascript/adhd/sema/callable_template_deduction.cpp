@@ -20,14 +20,7 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void CallableTemplateDeduction::deduce(
-    const ClassDecl* ownerClass,
-    const MethodDecl* enclosingMethod,
-    const MethodDecl& targetCallable,
-    const Span<const Expr* const> arguments,
-    const Span<const ScopedVarInfo> scope,
-    MVector<TypeArg>& outDeducedArgs
-)const{
+void CallableTemplateDeduction::deduce(const ClassDecl* ownerClass, const MethodDecl* enclosingMethod, const MethodDecl& targetCallable, const Span<const Expr* const> arguments, const Span<const ScopedVarInfo> scope, MVector<TypeArg>& outDeducedArgs)const{
     outDeducedArgs.clear();
     outDeducedArgs.reserve(targetCallable.templateParams.size());
     for(const TemplateParamDecl& tp : targetCallable.templateParams){
@@ -114,8 +107,7 @@ Expected<MVector<TypeArg>, MStringView> CallableTemplateDeduction::deduceGpuTarg
         }
         i64 vPrev = 0;
         i64 vNew = 0;
-        if(TryEvaluateExprConstant(deducedArgs[idx].constantExpr, m_checker.m_symbols, 0u, nullptr, vPrev)
-            && TryEvaluateExprConstant(cloned, m_checker.m_symbols, 0u, nullptr, vNew)){
+        if(TryEvaluateExprConstant(deducedArgs[idx].constantExpr, m_checker.m_symbols, 0u, nullptr, vPrev) && TryEvaluateExprConstant(cloned, m_checker.m_symbols, 0u, nullptr, vNew)){
             if(vPrev != vNew){
                 return MakeUnexpected(MStringView("conflicting deduced constant template arguments at GPU call site; specify explicit '<...>'"));
             }
@@ -190,9 +182,7 @@ Expected<MVector<TypeArg>, MStringView> CallableTemplateDeduction::deduceGpuTarg
         }
 
         if(upHandle == GpuHandleKind::Ptr && !up->templateArgs.empty()){
-            if((uaHandle == GpuHandleKind::Ptr || BuiltinTypeSemantics::IsGpuCpuPtrTypeName(uaBase)
-                    || uaBase == "Vector" || uaBase == "Span" || uaBase == "FixedVector" || uaBase == "Array")
-                && !ua->templateArgs.empty())
+            if((uaHandle == GpuHandleKind::Ptr || BuiltinTypeSemantics::IsGpuCpuPtrTypeName(uaBase) || uaBase == "Vector" || uaBase == "Span" || uaBase == "FixedVector" || uaBase == "Array") && !ua->templateArgs.empty())
                 return self(self, up->templateArgs[0].type, ua->templateArgs[0].type, depth + 1u);
         }
 
@@ -245,9 +235,7 @@ Expected<MVector<TypeArg>, MStringView> CallableTemplateDeduction::deduceGpuTarg
     }
 
     for(usize ti = 0u; ti < tmplParams.size(); ++ti){
-        const b8 missing = tmplParams[ti].constValueType
-            ? (deducedArgs[ti].constantExpr == nullptr)
-            : (deducedArgs[ti].type == nullptr);
+        const b8 missing = tmplParams[ti].constValueType ? (deducedArgs[ti].constantExpr == nullptr) : (deducedArgs[ti].type == nullptr);
         if(missing){
             return MakeUnexpected(MStringView("could not deduce all template arguments for templated '[gpu_kernel]' or '[gpu_pipeline]' at call site; specify explicit '<...>'"));
         }

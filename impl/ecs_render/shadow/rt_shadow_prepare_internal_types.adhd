@@ -170,13 +170,7 @@ class ShadowSoftwareBvhBuildChain : NoCopy{
         this.m_raytracingSystem = raytracingSystem;
     }
 
-    public b8 declare(
-        const Span<PreparedMeshSwBvhGraphResources> pureSoftwareMeshSwBvhGraphResources,
-        mut GpuTimingSubmissionTicket timingTicket,
-        mut GpuTaskId shadowPrepareDependency,
-        mut GpuTaskId firstTask,
-        mut GpuTaskId lastTask
-    );
+    public b8 declare(const Span<PreparedMeshSwBvhGraphResources> pureSoftwareMeshSwBvhGraphResources, mut GpuTimingSubmissionTicket timingTicket, mut GpuTaskId shadowPrepareDependency, mut GpuTaskId firstTask, mut GpuTaskId lastTask);
 }
 
 class ShadowAccelerationFinalizeBuilder : NoCopy{
@@ -186,13 +180,7 @@ class ShadowAccelerationFinalizeBuilder : NoCopy{
         this.m_graph = graph;
     }
 
-    public Expected<GpuTaskId> declare(
-        const b8 sceneTlasBuildGraphOwned,
-        const GpuGraphResourceId sceneTlas,
-        const usize preparedMeshBlasBuildCount,
-        const Span<GpuTaskResourceUse> accelStructFinalizeResourceUses,
-        const borrow GpuTaskId prepareTask
-    );
+    public Expected<GpuTaskId> declare(const b8 sceneTlasBuildGraphOwned, const GpuGraphResourceId sceneTlas, const usize preparedMeshBlasBuildCount, const Span<GpuTaskResourceUse> accelStructFinalizeResourceUses, const borrow GpuTaskId prepareTask);
 }
 
 
@@ -206,12 +194,7 @@ usize ResolveExpectedAccelStructFinalizeResourceUseCount(const b8 sceneTlasBuild
     return tlasCount + preparedMeshBlasBuildCount;
 }
 
-b8 ValidateAccelStructFinalizeResourceUses(
-    const b8 sceneTlasBuildGraphOwned,
-    const b8 sceneTlasValid,
-    const usize preparedMeshBlasBuildCount,
-    const usize actualUseCount
-){
+b8 ValidateAccelStructFinalizeResourceUses(const b8 sceneTlasBuildGraphOwned, const b8 sceneTlasValid, const usize preparedMeshBlasBuildCount, const usize actualUseCount){
     const usize expectedCount = ResolveExpectedAccelStructFinalizeResourceUseCount(sceneTlasBuildGraphOwned, preparedMeshBlasBuildCount);
     if((sceneTlasBuildGraphOwned && !sceneTlasValid) || actualUseCount != expectedCount){
         warning("RendererSystem: frozen acceleration-structure build has no final-state graph resources");
@@ -234,13 +217,7 @@ usize ResolveShadowPrepareResourceUseReserveCount(
     usize tlasInstanceCount = 0u;
     if(hasTlasInstanceBuffer)
         tlasInstanceCount = 1u;
-    return s_ShadowPrepareResourceUseCapacity
-        + csgCount
-        + tlasInstanceCount
-        + shadowTraceGeometryCount
-        + softwareBvhBuildStateCount
-        + liveMeshBlasGraphStateCount
-        + preparedMeshBlasBuildCount * 2u;
+    return s_ShadowPrepareResourceUseCapacity + csgCount + tlasInstanceCount + shadowTraceGeometryCount + softwareBvhBuildStateCount + liveMeshBlasGraphStateCount + preparedMeshBlasBuildCount * 2u;
 }
 
 

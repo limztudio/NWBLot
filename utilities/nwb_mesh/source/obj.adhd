@@ -13,6 +13,10 @@ const StringView s_ObjMaterialLibrary = "mtllib";
 const StringView s_ObjNewMaterial = "newmtl";
 const StringView s_ObjUseMaterial = "usemtl";
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 TextCursor ObjLibraries(const StringView line){
     return TextCursor(StripSourceComment(line.substr(s_ObjMaterialLibrary.size())));
 }

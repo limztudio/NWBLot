@@ -120,10 +120,7 @@ class SmokeCpuGpuTimingProbe{
             }
             if(this.m_scopes[domainIndex][index].recorded && this.m_scopes[domainIndex][index].lastPublication == stats.publishFrameIndex)
                 continue;
-            if(this.m_scopes[domainIndex][index].recorded && (
-                stats.publishFrameIndex < this.m_scopes[domainIndex][index].lastPublication
-                || frame <= this.m_scopes[domainIndex][index].lastObservationFrame
-            )){
+            if(this.m_scopes[domainIndex][index].recorded && (stats.publishFrameIndex < this.m_scopes[domainIndex][index].lastPublication || frame <= this.m_scopes[domainIndex][index].lastObservationFrame)){
                 error("SmokeCpuGpuTimingProbe: scope publication regressed or observation frame did not advance");
                 return false;
             }
@@ -157,15 +154,7 @@ class SmokeCpuGpuTimingProbe{
             return false;
         }
         String output = String("NWB_SMOKE_CPU_GPU_DIAGNOSTIC 1\ncapture cpu=1 gpu=1 memory=0 diagnostic_only=1\n");
-        StringAppendFormat(
-            output,
-            "window {} {} {} {} {:.17g}\n",
-            presentation.firstPresentationCount,
-            presentation.lastPresentationCount,
-            this.m_firstSourceFrame,
-            endFrame,
-            presentation.wallSeconds
-        );
+        StringAppendFormat(output, "window {} {} {} {} {:.17g}\n", presentation.firstPresentationCount, presentation.lastPresentationCount, this.m_firstSourceFrame, endFrame, presentation.wallSeconds);
         usize scopeCount = 0u;
         for(usize domain = 0u; domain < s_TimingDomainCount; ++domain){
             for(usize index = 0u; index < s_MaxScopesPerDomain; ++index){

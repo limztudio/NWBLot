@@ -209,14 +209,7 @@ GlyphAtlasPlacement MakeInitialGlyphAtlasPlacement(const u32 paddedHeight){
     return placement;
 }
 
-Expected<GlyphPageBindingRecord<TFont>> TryMakeNextGlyphPageBinding<TFont>(
-    const AssetRef<TFont> font,
-    const u64 fontGeneration,
-    const u64 atlasIdentity,
-    const u64 currentGeneration,
-    const u32 pageIndex,
-    const u32 channelCount
-){
+Expected<GlyphPageBindingRecord<TFont>> TryMakeNextGlyphPageBinding<TFont>(const AssetRef<TFont> font, const u64 fontGeneration, const u64 atlasIdentity, const u64 currentGeneration, const u32 pageIndex, const u32 channelCount){
     if(currentGeneration == u64.max)
         return MakeUnexpected(Failure());
     GlyphPageBindingRecord<TFont> binding;

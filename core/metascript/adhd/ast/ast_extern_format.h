@@ -20,15 +20,7 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-inline void AppendAdhdExternAttributes(
-    MString& out,
-    const MStringView headerAttrName,
-    const MStringView nameAttrName,
-    const MStringView requiredHeader,
-    const MStringView exportName,
-    const MStringView indent,
-    const b8 requireUnquotedHeader
-){
+inline void AppendAdhdExternAttributes(MString& out, const MStringView headerAttrName, const MStringView nameAttrName, const MStringView requiredHeader, const MStringView exportName, const MStringView indent, const b8 requireUnquotedHeader){
     MStringView headerInner;
     if(!requiredHeader.empty()){
         b8 hadQuotes = false;
@@ -61,13 +53,7 @@ inline void AppendAdhdExternAttributes(
 }
 
 template<typename DeclT>
-inline void AppendAdhdCppExternAttributes(
-    MString& out,
-    const DeclT& decl,
-    const MStringView siblingHeader,
-    const MStringView indent = "",
-    const b8 includeHeader = true
-){
+inline void AppendAdhdCppExternAttributes(MString& out, const DeclT& decl, const MStringView siblingHeader, const MStringView indent = "", const b8 includeHeader = true){
     MStringView header = includeHeader ? decl.requiredHeader : MStringView{};
     MStringView name = decl.cppExportName;
     if(includeHeader && !siblingHeader.empty() && (header.empty() || StripHeaderDelimiters(header) == siblingHeader)){
@@ -75,15 +61,7 @@ inline void AppendAdhdCppExternAttributes(
         if(IsDefaultSiblingCppName(decl.name, name))
             name = {};
     }
-    AppendAdhdExternAttributes(
-        out,
-        KeywordSemantics::s_ExternAttrCppHeader,
-        KeywordSemantics::s_ExternAttrCppName,
-        header,
-        name,
-        indent,
-        true
-    );
+    AppendAdhdExternAttributes(out, KeywordSemantics::s_ExternAttrCppHeader, KeywordSemantics::s_ExternAttrCppName, header, name, indent, true);
 }
 
 inline void AppendAdhdTypeRefText(MString& out, const TypeRef& type, const b8 includeRefMode){
@@ -111,25 +89,10 @@ inline void AppendAdhdTypeRefText(MString& out, const TypeRef& type, const b8 in
     }
 }
 
-inline void AppendAdhdMethodExternDecl(
-    MString& out,
-    const MethodDecl& m,
-    const MStringView indent,
-    const b8 isFreeFunction,
-    const b8 isSlang,
-    const MStringView siblingHeader = {}
-){
+inline void AppendAdhdMethodExternDecl(MString& out, const MethodDecl& m, const MStringView indent, const b8 isFreeFunction, const b8 isSlang, const MStringView siblingHeader = {}){
     if(isSlang){
         if(isFreeFunction){
-            AppendAdhdExternAttributes(
-                out,
-                KeywordSemantics::s_ExternAttrSlangHeader,
-                KeywordSemantics::s_ExternAttrSlangName,
-                m.slangRequiredHeader,
-                m.slangExportName,
-                indent,
-                false
-            );
+            AppendAdhdExternAttributes(out, KeywordSemantics::s_ExternAttrSlangHeader, KeywordSemantics::s_ExternAttrSlangName, m.slangRequiredHeader, m.slangExportName, indent, false);
         }
     }
     else
@@ -211,9 +174,7 @@ inline void AppendAdhdMethodExternDecl(
         const ParamDecl& p = m.params[i];
         if(!isSlang && !p.type)
             continue;
-        const MStringView modeKeyword = (isSlang || p.type->refMode == ParamPassingMode::None)
-            ? KeywordSemantics::ParamPassingModeKeyword(p.mode)
-            : MStringView();
+        const MStringView modeKeyword = (isSlang || p.type->refMode == ParamPassingMode::None) ? KeywordSemantics::ParamPassingModeKeyword(p.mode) : MStringView();
         if(!modeKeyword.empty()){
             out.append(modeKeyword.data(), modeKeyword.size());
             out.push_back(' ');

@@ -39,12 +39,7 @@ using VulkanDetail::IsBufferRangeInBounds;
 }
 
 [[nodiscard]] constexpr b8 AreBufferReadStatesCompatible(const ResourceStates::Mask lhs, const ResourceStates::Mask rhs)noexcept{
-    constexpr ResourceStates::Mask s_ReadStates =
-        ResourceStates::ConstantBuffer
-        | ResourceStates::VertexBuffer
-        | ResourceStates::IndexBuffer
-        | ResourceStates::IndirectArgument
-        | ResourceStates::ShaderResource;
+    constexpr ResourceStates::Mask s_ReadStates = ResourceStates::ConstantBuffer | ResourceStates::VertexBuffer | ResourceStates::IndexBuffer | ResourceStates::IndirectArgument | ResourceStates::ShaderResource;
     return lhs != ResourceStates::Unknown && rhs != ResourceStates::Unknown && ((lhs | rhs) & ~s_ReadStates) == ResourceStates::Unknown;
 }
 

@@ -48,13 +48,7 @@ QuickhullFace MakeTriangleFace(const VectorSingle a, const VectorSingle b, const
     return f;
 }
 
-b8 TryMergeCoplanarHullFaces(
-    const Vector<QuickhullFace> faces,
-    const Vector<u32> liveFaces,
-    const Span<f32x4> uniquePts,
-    const VectorSingle interior,
-    mut Vector<QuickhullFace> outMergedFaces
-){
+b8 TryMergeCoplanarHullFaces(const Vector<QuickhullFace> faces, const Vector<u32> liveFaces, const Span<f32x4> uniquePts, const VectorSingle interior, mut Vector<QuickhullFace> outMergedFaces){
     outMergedFaces.clear();
     const usize faceCount = liveFaces.size();
     if(faceCount < 4u)
@@ -289,13 +283,7 @@ b8 TryMergeCoplanarHullFaces(
     return true;
 }
 
-void DecimateHullPointsInto(
-    const Span<f32x4> pts,
-    const usize maxPoints,
-    mut Vector<u8> usedScratch,
-    mut Vector<f32> minDistSqScratch,
-    mut Vector<f32x4> outSelected
-){
+void DecimateHullPointsInto(const Span<f32x4> pts, const usize maxPoints, mut Vector<u8> usedScratch, mut Vector<f32> minDistSqScratch, mut Vector<f32x4> outSelected){
     outSelected.clear();
     if(pts.size() <= maxPoints){
         outSelected.reserve(pts.size());
@@ -398,8 +386,7 @@ Expected<HullShape> BuildConvexHullExact(const Span<f32x4> uniquePts, const f32 
             if(v > VectorGetByIndex(VectorSingle(uniquePts[hi]), cast<isize>(axis)))
                 hi = i;
         }
-        if(LengthSq(VectorSingle(VectorSingle(uniquePts[hi]) - VectorSingle(uniquePts[lo]), 0.0f).xyz)
-            > LengthSq(VectorSingle(VectorSingle(uniquePts[maxIdx]) - VectorSingle(uniquePts[minIdx]), 0.0f).xyz)){
+        if(LengthSq(VectorSingle(VectorSingle(uniquePts[hi]) - VectorSingle(uniquePts[lo]), 0.0f).xyz) > LengthSq(VectorSingle(VectorSingle(uniquePts[maxIdx]) - VectorSingle(uniquePts[minIdx]), 0.0f).xyz)){
             minIdx = lo;
             maxIdx = hi;
         }

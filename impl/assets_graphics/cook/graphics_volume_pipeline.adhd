@@ -92,13 +92,7 @@ class GraphicsVolumeWriter{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ValidateCanonicalPreparedShaderIdentity(
-    const Name shaderName,
-    const Name stageName,
-    const StringView entryName,
-    const StringView archiveStage,
-    const StringView entryPoint
-){
+b8 ValidateCanonicalPreparedShaderIdentity(const Name shaderName, const Name stageName, const StringView entryName, const StringView archiveStage, const StringView entryPoint){
     if(shaderName != s_NameNone && stageName != s_NameNone && !entryPoint.empty())
         return true;
 
@@ -124,13 +118,7 @@ Path BuildShaderVariantBytecodeCachePath(const Path cacheDirectory, const String
     return cacheDirectory / bytecodeFileName;
 }
 
-ShaderVariantCacheReadStatus ReadCachedShaderVariantBytecode(
-    const StringView entryName,
-    const StringView entryStage,
-    const StringView entryPoint,
-    const Path bytecodePath,
-    mut Vector<u8> outBytecode
-){
+ShaderVariantCacheReadStatus ReadCachedShaderVariantBytecode(const StringView entryName, const StringView entryStage, const StringView entryPoint, const Path bytecodePath, mut Vector<u8> outBytecode){
     const Expected<void, ErrorCode> read = ReadBinaryFile(bytecodePath, outBytecode);
     if(read.has_value()){
         const Expected<Optional<Name>, NameTextError> stageName = ToName(entryStage);
@@ -311,13 +299,7 @@ b8 PlanShaderVariantCookJob(
     return true;
 }
 
-void RecordCookShaderDependencyPath(
-    const StringView rawPath,
-    const StringView cachePrefix,
-    const StringView cachePrefixSlash,
-    mut HashSet<String> seenDepPaths,
-    mut Vector<String> orderedDepPaths
-){
+void RecordCookShaderDependencyPath(const StringView rawPath, const StringView cachePrefix, const StringView cachePrefixSlash, mut HashSet<String> seenDepPaths, mut Vector<String> orderedDepPaths){
     if(rawPath.empty())
         return;
     String normalized;
@@ -486,14 +468,7 @@ b8 GraphicsVolumeWriter::write(const GraphicsVolumeMetadata metadata, mut CookVo
             Vector<Path> prunedIncludeDirs = prepared.fullIncludeDirectories;
             if(!PruneUnusedShaderIncludeDirectories(prunedDeps, prunedIncludeDirs))
                 return false;
-            const Expected<u64> prunedDepChecksum = ComputePreparedShaderDependencyChecksum(
-                prunedDeps,
-                prunedIncludeDirs,
-                prepared.topologyHash,
-                prepared.materialInterfaceSources,
-                postRoots,
-                postCache
-            );
+            const Expected<u64> prunedDepChecksum = ComputePreparedShaderDependencyChecksum(prunedDeps, prunedIncludeDirs, prepared.topologyHash, prepared.materialInterfaceSources, postRoots, postCache);
             if(!prunedDepChecksum.has_value())
                 return false;
 
@@ -580,12 +555,15 @@ b8 GraphicsVolumeWriter::write(const GraphicsVolumeMetadata metadata, mut CookVo
         return false;
     }
     const borrow Vector<Record> records = this.m_records;
-    if(!context.appendEncodedPayload(s_IndexVirtualPathName, lambda[const records](mut BinaryUpdateContext binary) -> b8{
-        if(WriteShaderArchiveIndex(binary, Span<Record>(records)))
-            return true;
-        error("GraphicsCook: failed to serialize shader index");
-        return false;
-    })){
+    if(!context.appendEncodedPayload(
+        s_IndexVirtualPathName,
+        lambda[const records](mut BinaryUpdateContext binary) -> b8{
+            if(WriteShaderArchiveIndex(binary, Span<Record>(records)))
+                return true;
+            error("GraphicsCook: failed to serialize shader index");
+            return false;
+        }
+    )){
         error("GraphicsCook: failed to append shader index to manifest");
         return false;
     }
@@ -659,23 +637,12 @@ b8 GraphicsVolumeWriter::write(const GraphicsVolumeMetadata metadata, mut CookVo
         }
     }
     const Path compositionManifestOutPath = shaderDepsDir / s_ShaderCompositionManifestFileName;
-    if(!WriteShaderCompositionManifest(
-        compositionManifestOutPath,
-        Span<ShaderInterfaceDispatchTable>(metadata.shaderDispatchTables),
-        Span<ShaderHotReloadProgrammaticEntry>(programmaticShaders)
-    ))
+    if(!WriteShaderCompositionManifest(compositionManifestOutPath, Span<ShaderInterfaceDispatchTable>(metadata.shaderDispatchTables), Span<ShaderHotReloadProgrammaticEntry>(programmaticShaders)))
         return false;
     return true;
 }
 
-b8 ResolveGraphicsShaderAttributeSource(
-    const CookResolvedPaths paths,
-    const StringView ownerKind,
-    const StringView owner,
-    const StringView attrName,
-    const StringView nickname,
-    mut String outSource
-){
+b8 ResolveGraphicsShaderAttributeSource(const CookResolvedPaths paths, const StringView ownerKind, const StringView owner, const StringView attrName, const StringView nickname, mut String outSource){
     if(nickname.empty()){
         outSource.clear();
         return true;
@@ -737,8 +704,10 @@ b8 PrepareGraphicsMaterials(mut CookVolumePrepareContext context, mut GraphicsVo
     if(!csgDispatch.has_value())
         return false;
     for(mut MaterialCookEntry material : materials){
-        if(!ResolveGraphicsShaderAttributeSource(context.resolvedPaths, s_MaterialOwnerKindLabel, material.virtualPathText(), s_MaterialBxdfAttrName, StringView(material.bxdfName), material.bxdfSource)
-            || !ResolveGraphicsShaderAttributeSource(context.resolvedPaths, s_MaterialOwnerKindLabel, material.virtualPathText(), s_MaterialSurfaceAttrName, StringView(material.surfaceName), material.surfaceSource))
+        if(
+            !ResolveGraphicsShaderAttributeSource(context.resolvedPaths, s_MaterialOwnerKindLabel, material.virtualPathText(), s_MaterialBxdfAttrName, StringView(material.bxdfName), material.bxdfSource)
+            || !ResolveGraphicsShaderAttributeSource(context.resolvedPaths, s_MaterialOwnerKindLabel, material.virtualPathText(), s_MaterialSurfaceAttrName, StringView(material.surfaceName), material.surfaceSource)
+        )
             return false;
     }
     if(!AssignMaterialShadingModelIds(materials))
@@ -764,7 +733,13 @@ b8 PrepareGraphicsMaterials(mut CookVolumePrepareContext context, mut GraphicsVo
     const Expected<Vector<ShaderCookEntry>> occupancy = BuildMaterialPassPixelShaderEntries(s_NameNone, MaterialPixelPass::Occupancy, RenderMaterialShaderPassSpec(MaterialPixelPass::Occupancy), Span<Path>(materialIncludeDirs), materials);
     if(!occupancy.has_value())
         return false;
-    const Expected<Vector<ShaderCookEntry>> refractionCapture = BuildMaterialPassPixelShaderEntries(s_NameNone, MaterialPixelPass::RefractionCapture, RenderMaterialShaderPassSpec(MaterialPixelPass::RefractionCapture), Span<Path>(materialIncludeDirs), materials);
+    const Expected<Vector<ShaderCookEntry>> refractionCapture = BuildMaterialPassPixelShaderEntries(
+        s_NameNone,
+        MaterialPixelPass::RefractionCapture,
+        RenderMaterialShaderPassSpec(MaterialPixelPass::RefractionCapture),
+        Span<Path>(materialIncludeDirs),
+        materials
+    );
     if(!refractionCapture.has_value())
         return false;
     const Expected<usize> count = TryAccumulateGeneratedShaderEntryCapacity(metadata.shaderEntries.size(), surface.value().size(), accumulate.value().size(), occupancy.value().size(), refractionCapture.value().size());
@@ -787,11 +762,7 @@ b8 PrepareGraphicsMaterials(mut CookVolumePrepareContext context, mut GraphicsVo
     return true;
 }
 
-b8 PrepareGraphicsMaterialInstanceComponents(
-    mut CookVolumePrepareContext context,
-    mut GraphicsVolumeMetadata metadata,
-    mut Span<MaterialInstanceComponentCookEntry> entries
-){
+b8 PrepareGraphicsMaterialInstanceComponents(mut CookVolumePrepareContext context, mut GraphicsVolumeMetadata metadata, mut Span<MaterialInstanceComponentCookEntry> entries){
     b8 hasPendingOverrides = false;
     for(const MaterialInstanceComponentCookEntry entry : entries){
         if(!entry.pendingOverrides.empty()){
@@ -831,11 +802,7 @@ b8 PrepareGraphicsMaterialInstanceComponents(
             AppendOwned<MaterialInterfaceEntry>(metadata.materialInterfaceEntries, loaded.value());
         }
 
-        const Expected<usize> layoutIndex = FindOrBuildMaterialTypedLayout(
-            entry.component.materialInterface,
-            metadata.materialInterfaceEntries[interfaceIndex],
-            layoutCache
-        );
+        const Expected<usize> layoutIndex = FindOrBuildMaterialTypedLayout(entry.component.materialInterface, metadata.materialInterfaceEntries[interfaceIndex], layoutCache);
         if(!layoutIndex.has_value())
             return false;
         const MaterialTypedLayout layout = layoutCache.entries[layoutIndex.value()];
@@ -912,60 +879,72 @@ b8 CollectCsgShapesFromScenes(mut CookVolumePrepareContext context, mut Graphics
     b8 csgEnabled = false;
     Vector<Name> referencedCutterShapes;
 
-    if(!VisitCookEntries<SceneCookEntry>(context.parsedMetadata, sceneAssetType, lambda[const resolvedPaths, mut csgEnabled](mut Span<SceneCookEntry> entries) -> b8{
-        for(usize ei = 0u; ei < entries.size(); ++ei){
-            if(!ResolveAndValidateSceneEntry(resolvedPaths, entries[ei]))
-                return false;
-            if(!csgEnabled){
-                const Expected<b8> hasCsg = SceneSubsystemsIncludeTransitive(resolvedPaths, Span<SceneSubsystemConfig>(entries[ei].subsystems), s_SubsystemNameCsg);
-                if(!hasCsg.has_value())
+    if(!VisitCookEntries<SceneCookEntry>(
+        context.parsedMetadata,
+        sceneAssetType,
+        lambda[const resolvedPaths, mut csgEnabled](mut Span<SceneCookEntry> entries) -> b8{
+            for(usize ei = 0u; ei < entries.size(); ++ei){
+                if(!ResolveAndValidateSceneEntry(resolvedPaths, entries[ei]))
                     return false;
-                if(hasCsg.value())
-                    csgEnabled = true;
+                if(!csgEnabled){
+                    const Expected<b8> hasCsg = SceneSubsystemsIncludeTransitive(resolvedPaths, Span<SceneSubsystemConfig>(entries[ei].subsystems), s_SubsystemNameCsg);
+                    if(!hasCsg.has_value())
+                        return false;
+                    if(hasCsg.value())
+                        csgEnabled = true;
+                }
             }
+            return true;
         }
-        return true;
-    }))
+    ))
         return false;
 
-    if(!VisitCookEntries<CsgCutterComponentCookEntry>(context.parsedMetadata, cutterAssetType, lambda[mut csgEnabled, mut referencedCutterShapes](mut Span<CsgCutterComponentCookEntry> entries) -> b8{
-        for(usize ci = 0u; ci < entries.size(); ++ci){
-            csgEnabled = true;
-            if(entries[ci].component.shapeType != s_NameNone)
-                referencedCutterShapes.push_back(entries[ci].component.shapeType);
+    if(!VisitCookEntries<CsgCutterComponentCookEntry>(
+        context.parsedMetadata,
+        cutterAssetType,
+        lambda[mut csgEnabled, mut referencedCutterShapes](mut Span<CsgCutterComponentCookEntry> entries) -> b8{
+            for(usize ci = 0u; ci < entries.size(); ++ci){
+                csgEnabled = true;
+                if(entries[ci].component.shapeType != s_NameNone)
+                    referencedCutterShapes.push_back(entries[ci].component.shapeType);
+            }
+            return true;
         }
-        return true;
-    }))
+    ))
         return false;
 
     Array<Name, 2u> cachedTypes;
     cachedTypes[0u] = sceneAssetType;
     cachedTypes[1u] = cutterAssetType;
-    if(!VisitCachedBuiltAssetEntriesOfTypes(context, Span<Name>(cachedTypes), lambda[const resolvedPaths, const sceneAssetType, const cutterAssetType, mut csgEnabled, mut referencedCutterShapes](const Name assetType, const Name virtualPath, const Span<u8> payloadBytes) -> b8{
-        if(assetType == sceneAssetType){
-            if(csgEnabled)
+    if(!VisitCachedBuiltAssetEntriesOfTypes(
+        context,
+        Span<Name>(cachedTypes),
+        lambda[const resolvedPaths, const sceneAssetType, const cutterAssetType, mut csgEnabled, mut referencedCutterShapes](const Name assetType, const Name virtualPath, const Span<u8> payloadBytes) -> b8{
+            if(assetType == sceneAssetType){
+                if(csgEnabled)
+                    return true;
+                SceneAsset scene(virtualPath);
+                if(!scene.loadBinary(payloadBytes))
+                    return false;
+                const Expected<b8> hasCsg = SceneSubsystemsIncludeTransitive(resolvedPaths, Span<SceneSubsystemConfig>(scene.subsystems()), s_SubsystemNameCsg);
+                if(!hasCsg.has_value())
+                    return false;
+                if(hasCsg.value())
+                    csgEnabled = true;
                 return true;
-            SceneAsset scene(virtualPath);
-            if(!scene.loadBinary(payloadBytes))
-                return false;
-            const Expected<b8> hasCsg = SceneSubsystemsIncludeTransitive(resolvedPaths, Span<SceneSubsystemConfig>(scene.subsystems()), s_SubsystemNameCsg);
-            if(!hasCsg.has_value())
-                return false;
-            if(hasCsg.value())
+            }
+            if(assetType == cutterAssetType){
+                CsgCutterComponentAsset cutter(virtualPath);
+                if(!cutter.loadBinary(payloadBytes))
+                    return false;
                 csgEnabled = true;
+                if(cutter.component.shapeType != s_NameNone)
+                    referencedCutterShapes.push_back(cutter.component.shapeType);
+                return true;
+            }
             return true;
         }
-        if(assetType == cutterAssetType){
-            CsgCutterComponentAsset cutter(virtualPath);
-            if(!cutter.loadBinary(payloadBytes))
-                return false;
-            csgEnabled = true;
-            if(cutter.component.shapeType != s_NameNone)
-                referencedCutterShapes.push_back(cutter.component.shapeType);
-            return true;
-        }
-        return true;
-    }))
+    ))
         return false;
 
     if(!csgEnabled)
@@ -1010,18 +989,17 @@ b8 CollectCsgShapesFromScenes(mut CookVolumePrepareContext context, mut Graphics
 }
 
 b8 PrepareGraphicsVolumeAssets(mut CookVolumePrepareContext context){
-    const b8 hasSelectedGraphics = HasCookMetadata<GraphicsVolumeMetadata>(s_GraphicsVolumeMetadataExtensionName, context.parsedMetadata)
-        || !context.resolvedPaths.shaderSources.empty();
-    if(ShouldSkipGraphicsVolumePreparation(
-        hasSelectedGraphics,
-        CookBucketSize(context.parsedMetadata, Material::AssetTypeName()),
-        CookBucketSize(context.parsedMetadata, MaterialInstanceComponentAsset::AssetTypeName())
-    ))
+    const b8 hasSelectedGraphics = HasCookMetadata<GraphicsVolumeMetadata>(s_GraphicsVolumeMetadataExtensionName, context.parsedMetadata) || !context.resolvedPaths.shaderSources.empty();
+    if(ShouldSkipGraphicsVolumePreparation(hasSelectedGraphics, CookBucketSize(context.parsedMetadata, Material::AssetTypeName()), CookBucketSize(context.parsedMetadata, MaterialInstanceComponentAsset::AssetTypeName())))
         return true;
     mut GraphicsVolumeMetadata metadata = GetCookMetadata<GraphicsVolumeMetadata>(s_GraphicsVolumeMetadataExtensionName, context.parsedMetadata);
-    if(!VisitCookEntries<MaterialInstanceComponentCookEntry>(context.parsedMetadata, MaterialInstanceComponentAsset::AssetTypeName(), lambda[mut context, mut metadata](mut Span<MaterialInstanceComponentCookEntry> entries) -> b8{
-        return PrepareGraphicsMaterialInstanceComponents(context, metadata, entries);
-    }))
+    if(!VisitCookEntries<MaterialInstanceComponentCookEntry>(
+        context.parsedMetadata,
+        MaterialInstanceComponentAsset::AssetTypeName(),
+        lambda[mut context, mut metadata](mut Span<MaterialInstanceComponentCookEntry> entries) -> b8{
+            return PrepareGraphicsMaterialInstanceComponents(context, metadata, entries);
+        }
+    ))
         return false;
     if(ShouldSkipGraphicsVolumePreparation(hasSelectedGraphics, CookBucketSize(context.parsedMetadata, Material::AssetTypeName()), 0u))
         return true;
@@ -1073,9 +1051,7 @@ b8 PrepareGraphicsVolumeAssets(mut CookVolumePrepareContext context){
         return false;
     if(!AssignCsgShapeCookIds(metadata.csgShapeEntries))
         return false;
-    return VisitCookEntries<MaterialCookEntry>(context.parsedMetadata, Material::AssetTypeName(), lambda[mut context, mut metadata](mut Span<MaterialCookEntry> entries) -> b8{
-        return PrepareGraphicsMaterials(context, metadata, entries);
-    });
+    return VisitCookEntries<MaterialCookEntry>(context.parsedMetadata, Material::AssetTypeName(), lambda[mut context, mut metadata](mut Span<MaterialCookEntry> entries) -> b8{ return PrepareGraphicsMaterials(context, metadata, entries); });
 }
 
 b8 ValidateStaticEntityGraphicsComponents(
@@ -1194,17 +1170,7 @@ b8 PrepareGraphicsStaticEntityValidation(mut CookVolumePrepareContext context){
     const Span<SkinnedCsgMeshComponentCookEntry> freshSkinnedCsgs = TryCookEntrySpan<SkinnedCsgMeshComponentCookEntry>(registry, SkinnedCsgMeshComponentAsset::AssetTypeName());
     const Span<CsgCutterComponentCookEntry> freshCsgCutters = TryCookEntrySpan<CsgCutterComponentCookEntry>(registry, CsgCutterComponentAsset::AssetTypeName());
 
-    if(
-        freshEntities.empty()
-        && freshPrefabs.empty()
-        && freshModelComponents.empty()
-        && freshModels.empty()
-        && freshJointPalettes.empty()
-        && freshSkeletonPoses.empty()
-        && freshSkinnedBindings.empty()
-        && freshSkinnedCsgs.empty()
-        && freshCsgCutters.empty()
-    )
+    if(freshEntities.empty() && freshPrefabs.empty() && freshModelComponents.empty() && freshModels.empty() && freshJointPalettes.empty() && freshSkeletonPoses.empty() && freshSkinnedBindings.empty() && freshSkinnedCsgs.empty() && freshCsgCutters.empty())
         return true;
 
     Vector<EntityCookEntry> entities;

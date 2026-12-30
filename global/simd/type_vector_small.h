@@ -111,9 +111,7 @@ inline constexpr i32 s_F32ToF16BiasDelta = 112;
         exponent = -s_F32ToF16BiasDelta;
     }
 
-    const u32 result = ((static_cast<u32>(value) & static_cast<u32>(s_F16SignMask)) << s_F32ToF16SignShift)
-        | (static_cast<u32>(exponent + s_F32ToF16BiasDelta) << s_F32MantissaBits)
-        | (mantissa << s_F32ToF16MantissaShift);
+    const u32 result = ((static_cast<u32>(value) & static_cast<u32>(s_F16SignMask)) << s_F32ToF16SignShift) | (static_cast<u32>(exponent + s_F32ToF16BiasDelta) << s_F32MantissaBits) | (mantissa << s_F32ToF16MantissaShift);
     return std::bit_cast<f32>(result);
 }
 
@@ -316,16 +314,20 @@ struct Half2{
     }
 
     constexpr Half2()noexcept
-        : x(), y()
+        : x()
+        , y()
     {}
     explicit constexpr Half2(const Float16 splat)noexcept
-        : x(splat), y(splat)
+        : x(splat)
+        , y(splat)
     {}
     constexpr Half2(const Float16 xValue, const Float16 yValue)noexcept
-        : x(xValue), y(yValue)
+        : x(xValue)
+        , y(yValue)
     {}
     explicit constexpr Half2(const Float16 (&values)[2])noexcept
-        : x(values[0]), y(values[1])
+        : x(values[0])
+        , y(values[1])
     {}
     explicit FOUNDATION_INLINE Half2(const SIMDVectorSingle v)noexcept
         : Half2(FromFloatVec(v))
@@ -384,16 +386,24 @@ struct Half3{
     }
 
     constexpr Half3()noexcept
-        : x(), y(), z()
+        : x()
+        , y()
+        , z()
     {}
     explicit constexpr Half3(const Float16 splat)noexcept
-        : x(splat), y(splat), z(splat)
+        : x(splat)
+        , y(splat)
+        , z(splat)
     {}
     constexpr Half3(const Float16 xValue, const Float16 yValue, const Float16 zValue)noexcept
-        : x(xValue), y(yValue), z(zValue)
+        : x(xValue)
+        , y(yValue)
+        , z(zValue)
     {}
     explicit constexpr Half3(const Float16 (&values)[3])noexcept
-        : x(values[0]), y(values[1]), z(values[2])
+        : x(values[0])
+        , y(values[1])
+        , z(values[2])
     {}
     explicit FOUNDATION_INLINE Half3(const SIMDVectorSingle v)noexcept
         : Half3(FromFloatVec(v))
@@ -453,16 +463,28 @@ struct Half4{
     }
 
     constexpr Half4()noexcept
-        : x(), y(), z(), w()
+        : x()
+        , y()
+        , z()
+        , w()
     {}
     explicit constexpr Half4(const Float16 splat)noexcept
-        : x(splat), y(splat), z(splat), w(splat)
+        : x(splat)
+        , y(splat)
+        , z(splat)
+        , w(splat)
     {}
     constexpr Half4(const Float16 xValue, const Float16 yValue, const Float16 zValue, const Float16 wValue)noexcept
-        : x(xValue), y(yValue), z(zValue), w(wValue)
+        : x(xValue)
+        , y(yValue)
+        , z(zValue)
+        , w(wValue)
     {}
     explicit constexpr Half4(const Float16 (&values)[4])noexcept
-        : x(values[0]), y(values[1]), z(values[2]), w(values[3])
+        : x(values[0])
+        , y(values[1])
+        , z(values[2])
+        , w(values[3])
     {}
     explicit FOUNDATION_INLINE Half4(const SIMDVectorSingle v)noexcept
         : Half4(FromFloatVec(v))
@@ -579,10 +601,22 @@ struct Bool2{
         b8 raw[2];
     };
 
-    constexpr Bool2()noexcept : x(false), y(false) {}
-    explicit constexpr Bool2(const b8 splat)noexcept : x(splat), y(splat) {}
-    constexpr Bool2(const b8 xValue, const b8 yValue)noexcept : x(xValue), y(yValue) {}
-    explicit constexpr Bool2(const b8 (&values)[2])noexcept : x(values[0]), y(values[1]) {}
+    constexpr Bool2()noexcept
+        : x(false)
+        , y(false)
+    {}
+    explicit constexpr Bool2(const b8 splat)noexcept
+        : x(splat)
+        , y(splat)
+    {}
+    constexpr Bool2(const b8 xValue, const b8 yValue)noexcept
+        : x(xValue)
+        , y(yValue)
+    {}
+    explicit constexpr Bool2(const b8 (&values)[2])noexcept
+        : x(values[0])
+        , y(values[1])
+    {}
 
     [[nodiscard]] constexpr Bool2 operator!()const noexcept{ return Bool2(!x, !y); }
     [[nodiscard]] friend constexpr FOUNDATION_INLINE Bool2 operator&&(const Bool2& lhs, const Bool2& rhs)noexcept{ return Bool2(lhs.x && rhs.x, lhs.y && rhs.y); }
@@ -605,10 +639,26 @@ struct Bool3{
         b8 raw[3];
     };
 
-    constexpr Bool3()noexcept : x(false), y(false), z(false) {}
-    explicit constexpr Bool3(const b8 splat)noexcept : x(splat), y(splat), z(splat) {}
-    constexpr Bool3(const b8 xValue, const b8 yValue, const b8 zValue)noexcept : x(xValue), y(yValue), z(zValue) {}
-    explicit constexpr Bool3(const b8 (&values)[3])noexcept : x(values[0]), y(values[1]), z(values[2]) {}
+    constexpr Bool3()noexcept
+        : x(false)
+        , y(false)
+        , z(false)
+    {}
+    explicit constexpr Bool3(const b8 splat)noexcept
+        : x(splat)
+        , y(splat)
+        , z(splat)
+    {}
+    constexpr Bool3(const b8 xValue, const b8 yValue, const b8 zValue)noexcept
+        : x(xValue)
+        , y(yValue)
+        , z(zValue)
+    {}
+    explicit constexpr Bool3(const b8 (&values)[3])noexcept
+        : x(values[0])
+        , y(values[1])
+        , z(values[2])
+    {}
 
     [[nodiscard]] constexpr Bool3 operator!()const noexcept{ return Bool3(!x, !y, !z); }
     [[nodiscard]] friend constexpr FOUNDATION_INLINE Bool3 operator&&(const Bool3& lhs, const Bool3& rhs)noexcept{ return Bool3(lhs.x && rhs.x, lhs.y && rhs.y, lhs.z && rhs.z); }
@@ -631,10 +681,30 @@ struct Bool4{
         b8 raw[4];
     };
 
-    constexpr Bool4()noexcept : x(false), y(false), z(false), w(false) {}
-    explicit constexpr Bool4(const b8 splat)noexcept : x(splat), y(splat), z(splat), w(splat) {}
-    constexpr Bool4(const b8 xValue, const b8 yValue, const b8 zValue, const b8 wValue)noexcept : x(xValue), y(yValue), z(zValue), w(wValue) {}
-    explicit constexpr Bool4(const b8 (&values)[4])noexcept : x(values[0]), y(values[1]), z(values[2]), w(values[3]) {}
+    constexpr Bool4()noexcept
+        : x(false)
+        , y(false)
+        , z(false)
+        , w(false)
+    {}
+    explicit constexpr Bool4(const b8 splat)noexcept
+        : x(splat)
+        , y(splat)
+        , z(splat)
+        , w(splat)
+    {}
+    constexpr Bool4(const b8 xValue, const b8 yValue, const b8 zValue, const b8 wValue)noexcept
+        : x(xValue)
+        , y(yValue)
+        , z(zValue)
+        , w(wValue)
+    {}
+    explicit constexpr Bool4(const b8 (&values)[4])noexcept
+        : x(values[0])
+        , y(values[1])
+        , z(values[2])
+        , w(values[3])
+    {}
 
     [[nodiscard]] constexpr Bool4 operator!()const noexcept{ return Bool4(!x, !y, !z, !w); }
     [[nodiscard]] friend constexpr FOUNDATION_INLINE Bool4 operator&&(const Bool4& lhs, const Bool4& rhs)noexcept{ return Bool4(lhs.x && rhs.x, lhs.y && rhs.y, lhs.z && rhs.z, lhs.w && rhs.w); }

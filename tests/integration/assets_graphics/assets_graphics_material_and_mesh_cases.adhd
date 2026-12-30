@@ -242,13 +242,7 @@ void VerifyAssetsGraphics_MaterialInterfaceCookRejectsMalformedParametersAndInte
     ASSERT_TRUE(interfaceShaderMismatchCookCase.has_value());
     const CookCase shaderMismatchCase = interfaceShaderMismatchCookCase.value();
     const GraphicsTestPath shaderMismatchAssetRoot = JoinGraphicsPath(shaderMismatchCase.root, s_AssetsDirectory);
-    const b8 wroteUnboundAssets = WriteMaterialInterfaceIntegrationAssetsWithPixel(
-        testArena,
-        shaderMismatchAssetRoot,
-        s_MinimalMaterialInterfaceSource,
-        s_BlockScopedMaterialMeta,
-        UnboundMaterialShaderProbeText()
-    );
+    const b8 wroteUnboundAssets = WriteMaterialInterfaceIntegrationAssetsWithPixel(testArena, shaderMismatchAssetRoot, s_MinimalMaterialInterfaceSource, s_BlockScopedMaterialMeta, UnboundMaterialShaderProbeText());
     const b8 cookedUnbound = CookMaterialInterfaceAssetRoot(testArena, shaderMismatchCase.root, shaderMismatchCase.outputDirectory, shaderMismatchAssetRoot);
     EXPECT_TRUE(wroteUnboundAssets);
     EXPECT_FALSE(cookedUnbound);
@@ -259,13 +253,7 @@ void VerifyAssetsGraphics_MaterialInterfaceCookRejectsMalformedParametersAndInte
     ASSERT_TRUE(interfaceIdentityMismatchCookCase.has_value());
     const CookCase identityMismatchCase = interfaceIdentityMismatchCookCase.value();
     const GraphicsTestPath identityAssetRoot = JoinGraphicsPath(identityMismatchCase.root, s_AssetsDirectory);
-    const b8 wroteIdentityAssets = WriteMaterialInterfaceIntegrationAssetsWithPixel(
-        testArena,
-        identityAssetRoot,
-        s_MinimalMaterialInterfaceSource,
-        s_BlockScopedMaterialMeta,
-        s_OtherMaterialInterfaceShaderProbeSource
-    );
+    const b8 wroteIdentityAssets = WriteMaterialInterfaceIntegrationAssetsWithPixel(testArena, identityAssetRoot, s_MinimalMaterialInterfaceSource, s_BlockScopedMaterialMeta, s_OtherMaterialInterfaceShaderProbeSource);
     const b8 wroteOtherInterface = WriteGraphicsFixtureText(JoinGraphicsPath2(identityMismatchCase.root, s_ShadersDirectory, "other_surface.adhd"), s_OtherMaterialInterfaceSource);
     const b8 cookedIdentity = CookMaterialInterfaceAssetRoot(testArena, identityMismatchCase.root, identityMismatchCase.outputDirectory, identityAssetRoot);
     EXPECT_TRUE(wroteIdentityAssets);
@@ -324,13 +312,7 @@ void VerifyAssetsGraphics_MaterialRejectsMissingInterfaceCookIntegration(){
     const CookCase prepared = cookCase.value();
 
     const GraphicsTestPath assetRoot = JoinGraphicsPath(prepared.root, s_AssetsDirectory);
-    const b8 wroteAssets = WriteMaterialInterfaceIntegrationAssetsWithPixel(
-        testArena,
-        assetRoot,
-        s_MinimalMaterialInterfaceSource,
-        s_MissingInterfaceMaterialMeta,
-        UnboundMaterialShaderProbeText()
-    );
+    const b8 wroteAssets = WriteMaterialInterfaceIntegrationAssetsWithPixel(testArena, assetRoot, s_MinimalMaterialInterfaceSource, s_MissingInterfaceMaterialMeta, UnboundMaterialShaderProbeText());
     const b8 cooked = CookMaterialInterfaceAssetRoot(testArena, prepared.root, prepared.outputDirectory, assetRoot);
     EXPECT_TRUE(wroteAssets);
     EXPECT_FALSE(cooked);
@@ -347,13 +329,7 @@ void VerifyAssetsGraphics_MaterialInterfaceDependencyInvalidation(){
     const CookCase prepared = cookCase.value();
 
     const GraphicsTestPath assetRoot = JoinGraphicsPath(prepared.root, s_AssetsDirectory);
-    ASSERT_TRUE(WriteMaterialInterfaceIntegrationAssetsWithPixel(
-        testArena,
-        assetRoot,
-        s_MinimalMaterialInterfaceSource,
-        s_BlockScopedMaterialMeta,
-        s_MaterialInterfaceShaderProbeSource
-    ));
+    ASSERT_TRUE(WriteMaterialInterfaceIntegrationAssetsWithPixel(testArena, assetRoot, s_MinimalMaterialInterfaceSource, s_BlockScopedMaterialMeta, s_MaterialInterfaceShaderProbeSource));
 
     EXPECT_TRUE(CookMaterialInterfaceAssetRoot(testArena, prepared.root, prepared.outputDirectory, assetRoot));
 
@@ -424,13 +400,7 @@ void VerifyAssetsGraphics_MaterialInterfaceDiscoveryAndEngineRootValidation(){
         ASSERT_TRUE(invalidCookCase.has_value());
         const CookCase invalidCase = invalidCookCase.value();
         const GraphicsTestPath invalidAssetRoot = JoinGraphicsPath(invalidCase.root, s_AssetsDirectory);
-        ASSERT_TRUE(WriteMaterialInterfaceIntegrationAssetsWithPixel(
-            testArena,
-            invalidAssetRoot,
-            s_DuplicateFieldMaterialInterfaceSource,
-            s_BlockScopedMaterialMeta,
-            s_MaterialInterfaceShaderProbeSource
-        ));
+        ASSERT_TRUE(WriteMaterialInterfaceIntegrationAssetsWithPixel(testArena, invalidAssetRoot, s_DuplicateFieldMaterialInterfaceSource, s_BlockScopedMaterialMeta, s_MaterialInterfaceShaderProbeSource));
         EXPECT_FALSE(CookMaterialInterfaceAssetRoot(testArena, invalidCase.root, invalidCase.outputDirectory, invalidAssetRoot));
         EXPECT_TRUE(SawCapturedError(logger, "duplicate class member field name"));
         EXPECT_TRUE(GraphicsRemoveAllIfExists(invalidCase.root));
@@ -1053,12 +1023,7 @@ void VerifyAssetsGraphics_FindOrBuildMaterialTypedLayoutUnwindsAtomicallyOnAlloc
     ASSERT_TRUE(parsedB.has_value());
     SetMaterialInterfaceEntryVirtualPath(parsedB.value(), "other_surface");
 
-    EXPECT_TRUE(VerifyFindOrBuildMaterialTypedLayoutOom(
-        parsedA.value(),
-        Name(s_ProjectMaterialInterfacesTestSurface),
-        parsedB.value(),
-        Name("other_surface")
-    ));
+    EXPECT_TRUE(VerifyFindOrBuildMaterialTypedLayoutOom(parsedA.value(), Name(s_ProjectMaterialInterfacesTestSurface), parsedB.value(), Name("other_surface")));
 }
 
 

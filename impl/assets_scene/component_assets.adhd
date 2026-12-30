@@ -19,15 +19,13 @@ const usize s_SceneParentComponentPayloadBinaryBytes = 72u;
 b8 IsValidLightComponentParameters(const LightComponent component){
     VectorSingle color = component.color();
     f32 intensity = component.intensity();
-    b8 validType =
-        component.type == LightType::Directional
-        || component.type == LightType::Point
-        || component.type == LightType::Spot
-    ;
+    b8 validType = component.type == LightType::Directional || component.type == LightType::Point || component.type == LightType::Spot;
     if(
         !validType
         || !IsFinite(VectorSingle(color.x, color.y, color.z, 0.0f))
-        || color.x < 0.0f || color.y < 0.0f || color.z < 0.0f
+        || color.x < 0.0f
+        || color.y < 0.0f
+        || color.z < 0.0f
         || !IsFinite(VectorSingle(intensity, component.range, component.angularRadius, component.sourceRadius))
         || intensity <= 0.0f
         || component.range <= 0.0f
@@ -39,23 +37,11 @@ b8 IsValidLightComponentParameters(const LightComponent component){
 }
 
 b8 IsAllowedTransformComponentField(const StringView fieldName){
-    return
-        fieldName == s_TransformPositionField
-        || fieldName == s_TransformRotationField
-        || fieldName == s_TransformRotationEulerField
-        || fieldName == s_TransformRotationEulerDegreesField
-        || fieldName == s_TransformScaleField
-    ;
+    return fieldName == s_TransformPositionField || fieldName == s_TransformRotationField || fieldName == s_TransformRotationEulerField || fieldName == s_TransformRotationEulerDegreesField || fieldName == s_TransformScaleField;
 }
 
 b8 IsAllowedCameraComponentField(const StringView fieldName){
-    return
-        fieldName == s_CameraVerticalFovDegreesField
-        || fieldName == s_CameraVerticalFovRadiansField
-        || fieldName == s_CameraNearPlaneField
-        || fieldName == s_CameraFarPlaneField
-        || fieldName == s_CameraAspectRatioField
-    ;
+    return fieldName == s_CameraVerticalFovDegreesField || fieldName == s_CameraVerticalFovRadiansField || fieldName == s_CameraNearPlaneField || fieldName == s_CameraFarPlaneField || fieldName == s_CameraAspectRatioField;
 }
 
 b8 IsAllowedLightComponentField(const StringView fieldName){
@@ -81,16 +67,8 @@ b8 TryNormalizeTransformQuaternion(const VectorSingle rawQuaternion, mut VectorS
     return true;
 }
 
-b8 IsValidDecomposedTransformParameters(
-    const VectorSingle position,
-    const VectorSingle rotation,
-    const VectorSingle scale
-){
-    if(
-        !IsFinite(VectorSingle(position.x, position.y, position.z, 0.0f))
-        || !IsFinite(rotation)
-        || !IsFinite(VectorSingle(scale.x, scale.y, scale.z, 0.0f))
-    )
+b8 IsValidDecomposedTransformParameters(const VectorSingle position, const VectorSingle rotation, const VectorSingle scale){
+    if(!IsFinite(VectorSingle(position.x, position.y, position.z, 0.0f)) || !IsFinite(rotation) || !IsFinite(VectorSingle(scale.x, scale.y, scale.z, 0.0f)))
         return false;
 
     const f32 rotationLengthSq = LengthSq(rotation);
@@ -101,36 +79,22 @@ b8 IsValidDecomposedTransformParameters(
 }
 
 b8 IsValidTransformComponentParameters(const TransformComponent component){
-    return IsValidDecomposedTransformParameters(
-        VectorSingle(component.position),
-        VectorSingle(component.rotation),
-        VectorSingle(component.scale)
-    );
+    return IsValidDecomposedTransformParameters(VectorSingle(component.position), VectorSingle(component.rotation), VectorSingle(component.scale));
 }
 
 b8 ValidateTransformComponentAssetPayload(const TransformComponent component, const Name virtualPath){
     if(IsValidTransformComponentParameters(component))
         return true;
 
-    error(
-        "TransformComponentAsset::validatePayload failed: transform '{}' must have finite position/scale and unit quaternion rotation"
-        , virtualPath.resolvedText()
-    );
+    error("TransformComponentAsset::validatePayload failed: transform '{}' must have finite position/scale and unit quaternion rotation", virtualPath.resolvedText());
     return false;
 }
 
 b8 ValidateLocalTransformComponentAssetPayload(const LocalTransformComponent component, const Name virtualPath){
-    if(IsValidDecomposedTransformParameters(
-        VectorSingle(component.position),
-        VectorSingle(component.rotation),
-        VectorSingle(component.scale)
-    ))
+    if(IsValidDecomposedTransformParameters(VectorSingle(component.position), VectorSingle(component.rotation), VectorSingle(component.scale)))
         return true;
 
-    error(
-        "LocalTransformComponentAsset::validatePayload failed: local transform '{}' must have finite position/scale and unit quaternion rotation"
-        , virtualPath.resolvedText()
-    );
+    error("LocalTransformComponentAsset::validatePayload failed: local transform '{}' must have finite position/scale and unit quaternion rotation", virtualPath.resolvedText());
     return false;
 }
 
@@ -141,22 +105,9 @@ b8 ValidateSceneParentComponentAssetPayload(const SceneParentComponent component
 b8 ValidateCameraComponentAssetPayload(const CameraComponent component, const Name virtualPath){
     const VectorSingle projection(component.projection);
     const f32 aspectRatio = projection.w;
-    const Expected<CameraProjection> builtProjection = TryBuildCameraProjection(
-        projection.x,
-        projection.y,
-        projection.z,
-        aspectRatio,
-        s_CameraFallbackAspectRatio
-    );
-    if(
-        !IsFinite(projection)
-        || aspectRatio < 0.0f
-        || !builtProjection.has_value()
-    ){
-        error(
-            "CameraComponentAsset::validatePayload failed: camera '{}' has invalid projection parameters"
-            , virtualPath.resolvedText()
-        );
+    const Expected<CameraProjection> builtProjection = TryBuildCameraProjection(projection.x, projection.y, projection.z, aspectRatio, s_CameraFallbackAspectRatio);
+    if(!IsFinite(projection) || aspectRatio < 0.0f || !builtProjection.has_value()){
+        error("CameraComponentAsset::validatePayload failed: camera '{}' has invalid projection parameters", virtualPath.resolvedText());
         return false;
     }
     return true;
@@ -166,10 +117,7 @@ b8 ValidateLightComponentAssetPayload(const LightComponent component, const Name
     if(IsValidLightComponentParameters(component) && IsValidLightCone(component.innerConeCos, component.outerConeCos))
         return true;
 
-    error(
-        "LightComponentAsset::validatePayload failed: light '{}' has invalid parameters"
-        , virtualPath.resolvedText()
-    );
+    error("LightComponentAsset::validatePayload failed: light '{}' has invalid parameters", virtualPath.resolvedText());
     return false;
 }
 
@@ -217,11 +165,7 @@ b8 ValidateLogicComponentAssetPayload(const Name script, const Span<LogicFieldOv
     return true;
 }
 
-b8 AppendLogicFieldOverrideHeader(
-    const StringView fieldName,
-    const LogicFieldKind kind,
-    mut Vector<u8> outBinary
-){
+b8 AppendLogicFieldOverrideHeader(const StringView fieldName, const LogicFieldKind kind, mut Vector<u8> outBinary){
     if(fieldName.empty() || fieldName.size() > 254u)
         return false;
     LogicFieldOverrideHeaderBinary ovHeader;
@@ -281,14 +225,7 @@ b8 AppendLogicFieldValuePayload(const LogicFieldValue value, mut Vector<u8> outB
     return true;
 }
 
-b8 ReadLogicFieldOverrideHeader(
-    const Span<u8> binary,
-    const StringView context,
-    const StringView label,
-    mut usize cursor,
-    mut LogicText outFieldName,
-    mut LogicFieldKind outKind
-){
+b8 ReadLogicFieldOverrideHeader(const Span<u8> binary, const StringView context, const StringView label, mut usize cursor, mut LogicText outFieldName, mut LogicFieldKind outKind){
     const Expected<LogicFieldOverrideHeaderBinary> ovHeaderOpt = ReadPOD<LogicFieldOverrideHeaderBinary>(binary, cursor);
     if(!ovHeaderOpt.has_value()){
         error("{} failed: truncated {} header", context, label);
@@ -318,12 +255,7 @@ b8 ReadLogicFieldOverrideHeader(
     return true;
 }
 
-b8 ReadLogicFieldValuePayload(
-    const Span<u8> binary,
-    const LogicFieldKind kind,
-    mut usize cursor,
-    mut LogicFieldValue outValue
-){
+b8 ReadLogicFieldValuePayload(const Span<u8> binary, const LogicFieldKind kind, mut usize cursor, mut LogicFieldValue outValue){
     outValue.kind = kind;
     if(kind == LogicFieldKind::Bool){
         if(!CanReadBytes(binary, cursor, 1u))

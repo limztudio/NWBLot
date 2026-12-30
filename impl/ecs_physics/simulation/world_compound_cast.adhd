@@ -8,12 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-ShapeCastInput PhysicsWorld::makeSubShapeCastInput(
-    const ShapeCastInput baseInput,
-    const Transform3D relXf,
-    mut FixedVector<f32x3u, s_MaxHullVertices> shiftedPoints,
-    mut ShapeProxyView view
-)const{
+ShapeCastInput PhysicsWorld::makeSubShapeCastInput(const ShapeCastInput baseInput, const Transform3D relXf, mut FixedVector<f32x3u, s_MaxHullVertices> shiftedPoints, mut ShapeProxyView view)const{
     ShapeCastInput sub = baseInput;
     if(!IsFinite(VectorSingle(baseInput.originTransform.rotation)) || (baseInput.hasRotation && !IsFinite(VectorSingle(baseInput.endRotation))))
         return sub;
@@ -236,14 +231,7 @@ b8 PhysicsWorld::prepareNonConvexShapeCastQuery(
     const VectorSingle rawStartRot(effInput.originTransform.rotation);
     const VectorSingle rawEndRot(effInput.endRotation);
     outTrans = VectorSingle(effInput.translation);
-    if(
-        !IsValidPositionVec3(outStartPos)
-        || !IsFinite(VectorSingle(effInput.radius))
-        || effInput.radius < 0.0f
-        || !IsFinite(rawStartRot)
-        || !IsFinite(outTrans.xyz)
-        || (effInput.hasRotation && !IsFinite(rawEndRot))
-    )
+    if(!IsValidPositionVec3(outStartPos) || !IsFinite(VectorSingle(effInput.radius)) || effInput.radius < 0.0f || !IsFinite(rawStartRot) || !IsFinite(outTrans.xyz) || (effInput.hasRotation && !IsFinite(rawEndRot)))
         return false;
     outStartRot = SafeNormalizeQuat(rawStartRot);
     outEndRot = SafeNormalizeQuat(rawEndRot);
@@ -276,14 +264,7 @@ b8 PhysicsWorld::prepareNonConvexShapeCastQuery(
     return true;
 }
 
-void PhysicsWorld::populateNonConvexShapeCastHit(
-    const Shape candShape,
-    const ShapeId sId,
-    const LocalRayHit castHit,
-    const u32 triIdx,
-    const u32 subIdx,
-    mut ShapeCastHit outHit
-)const{
+void PhysicsWorld::populateNonConvexShapeCastHit(const Shape candShape, const ShapeId sId, const LocalRayHit castHit, const u32 triIdx, const u32 subIdx, mut ShapeCastHit outHit)const{
     outHit.hit = true;
     outHit.fraction = castHit.fraction();
     outHit.point = f32x4(castHit.point(), 0.0f);
@@ -369,7 +350,23 @@ ShapeCastHit PhysicsWorld::shapeCastClosestShapeImpl(const ShapeId queryShapeId,
         u32 triIdx = s_NullIndex;
         u32 subIdx = s_NullIndex;
         const ShapeId sId = this.makeShapeId(candShapeIdx);
-        const LocalRayHit castHit = this.sweepNonConvexQueryShapeAgainstTarget(effQueryRef, queryShapeId, startPos, startRot, trans, inputRef.hasRotation, endRot, inputRef.radius, candShape, sId, VectorSingle(xfB.position), VectorSingle(xfB.rotation), best.fraction, triIdx, subIdx);
+        const LocalRayHit castHit = this.sweepNonConvexQueryShapeAgainstTarget(
+            effQueryRef,
+            queryShapeId,
+            startPos,
+            startRot,
+            trans,
+            inputRef.hasRotation,
+            endRot,
+            inputRef.radius,
+            candShape,
+            sId,
+            VectorSingle(xfB.position),
+            VectorSingle(xfB.rotation),
+            best.fraction,
+            triIdx,
+            subIdx
+        );
         if(castHit.hit() && (!best.hit || castHit.fraction() < best.fraction))
             this.populateNonConvexShapeCastHit(candShape, sId, castHit, triIdx, subIdx, best);
     };
@@ -378,12 +375,7 @@ ShapeCastHit PhysicsWorld::shapeCastClosestShapeImpl(const ShapeId queryShapeId,
     return best;
 }
 
-void PhysicsWorld::shapeCastCollectShapeImpl(
-    const ShapeId queryShapeId,
-    const ShapeCastInput input,
-    const Optional<ShapeQueryFilterCallback> queryFilter,
-    const ShapeCastCollectorCallback collector
-)const{
+void PhysicsWorld::shapeCastCollectShapeImpl(const ShapeId queryShapeId, const ShapeCastInput input, const Optional<ShapeQueryFilterCallback> queryFilter, const ShapeCastCollectorCallback collector)const{
     if(!this.isValidShape(queryShapeId))
         return;
     f32 curMaxFrac = 1.0f;
@@ -446,7 +438,23 @@ void PhysicsWorld::shapeCastCollectShapeImpl(
         u32 triIdx = s_NullIndex;
         u32 subIdx = s_NullIndex;
         const ShapeId sId = this.makeShapeId(candShapeIdx);
-        const LocalRayHit castHit = this.sweepNonConvexQueryShapeAgainstTarget(effQueryRef, queryShapeId, startPos, startRot, trans, inputRef.hasRotation, endRot, inputRef.radius, candShape, sId, VectorSingle(xfB.position), VectorSingle(xfB.rotation), curMaxFrac, triIdx, subIdx);
+        const LocalRayHit castHit = this.sweepNonConvexQueryShapeAgainstTarget(
+            effQueryRef,
+            queryShapeId,
+            startPos,
+            startRot,
+            trans,
+            inputRef.hasRotation,
+            endRot,
+            inputRef.radius,
+            candShape,
+            sId,
+            VectorSingle(xfB.position),
+            VectorSingle(xfB.rotation),
+            curMaxFrac,
+            triIdx,
+            subIdx
+        );
         if(castHit.hit() && castHit.fraction() <= curMaxFrac){
             ShapeCastHit h;
             this.populateNonConvexShapeCastHit(candShape, sId, castHit, triIdx, subIdx, h);

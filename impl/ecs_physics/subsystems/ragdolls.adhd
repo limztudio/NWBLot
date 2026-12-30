@@ -28,13 +28,7 @@ class EcsTrackedRagdoll{
     public Vector<Name> syncedBoneMaterialAssets;
 }
 
-void DestroyTrackedRagdoll(
-    mut EcsTrackedRagdoll tracked,
-    mut PhysicsWorld physicsWorld,
-    mut Vector<EcsSlotOwner> bodyIndexToEntity,
-    mut Vector<EcsSlotOwner> shapeIndexToEntity,
-    mut Vector<EcsSlotOwner> jointIndexToEntity
-){
+void DestroyTrackedRagdoll(mut EcsTrackedRagdoll tracked, mut PhysicsWorld physicsWorld, mut Vector<EcsSlotOwner> bodyIndexToEntity, mut Vector<EcsSlotOwner> shapeIndexToEntity, mut Vector<EcsSlotOwner> jointIndexToEntity){
     for(usize i = 0u; i < tracked.joints.size(); ++i){
         EraseSlotOwnerIfMatches(tracked.joints[i].index, tracked.joints[i].generation, jointIndexToEntity);
         if(physicsWorld.isValidJoint(tracked.joints[i]))
@@ -178,10 +172,7 @@ b8 BuildEcsRagdollSkeletonWorldTargetPose(
     return boneCount > 0u;
 }
 
-Expected<Vector<RagdollBoneDef>> BuildRagdollBonesFromSkeletonAsset(
-    const Skeleton skeleton,
-    const RagdollAutoGenParams params
-){
+Expected<Vector<RagdollBoneDef>> BuildRagdollBonesFromSkeletonAsset(const Skeleton skeleton, const RagdollAutoGenParams params){
     const JointVector srcJoints = skeleton.joints();
     if(srcJoints.empty())
         return MakeUnexpected(Failure());
@@ -199,10 +190,7 @@ Expected<Vector<RagdollBoneDef>> BuildRagdollBonesFromSkeletonAsset(
     return BuildRagdollBonesFromSkeleton(Span<RagdollSkeletonJointInput>(inputs.data(), inputs.size()), Transform3D(), params);
 }
 
-Expected<Vector<RagdollBoneDef>> BuildRagdollBonesFromSkeletonPose(
-    const SkeletonPoseComponent pose,
-    const RagdollAutoGenParams params
-){
+Expected<Vector<RagdollBoneDef>> BuildRagdollBonesFromSkeletonPose(const SkeletonPoseComponent pose, const RagdollAutoGenParams params){
     if(!ValidSkeletonPoseTopology(pose))
         return MakeUnexpected(Failure());
     const usize jointCount = pose.localJoints.size();
@@ -219,10 +207,7 @@ Expected<Vector<RagdollBoneDef>> BuildRagdollBonesFromSkeletonPose(
     return BuildRagdollBonesFromSkeleton(Span<RagdollSkeletonJointInput>(inputs.data(), inputs.size()), Transform3D(), params);
 }
 
-void ComputeRagdollBoneToJointOffsetsFromDef(
-    const RagdollComponent rc,
-    mut Vector<Transform3D> outOffsets
-){
+void ComputeRagdollBoneToJointOffsetsFromDef(const RagdollComponent rc, mut Vector<Transform3D> outOffsets){
     const usize boneCount = rc.bones.size();
     outOffsets.resize(boneCount);
     const VectorSingle identRot(0.0f, 0.0f, 0.0f, 1.0f);
@@ -526,12 +511,7 @@ void RebuildEcsRagdollComponent(
     }
 }
 
-void BuildRagdollWorldTargetPose(
-    const Span<Transform3D> localPose,
-    const EcsWorldPose rootPose,
-    const b8 hasRootPose,
-    mut Vector<Transform3D> outWorldPose
-){
+void BuildRagdollWorldTargetPose(const Span<Transform3D> localPose, const EcsWorldPose rootPose, const b8 hasRootPose, mut Vector<Transform3D> outWorldPose){
     if(!hasRootPose){
         outWorldPose.resize(localPose.size());
         for(usize i = 0u; i < localPose.size(); ++i)
@@ -573,7 +553,10 @@ void WriteBackEcsRagdollRootPoses(
     const f32 alpha = Clamp(interpolationAlpha, 0.0f, 1.0f);
     const b8 doInterp = interpolateTransforms && (alpha < (1.0f - 1.0e-6f));
     ragdollView.each(
-        lambda[const physRef, const scopedRef, mut activeRagdolls, const snapsRef, const snapMetaRef, const doInterp, const interpolateTransforms, const alpha, const hasAnyPhysicsParents, mut world, mut scratch](const EntityID entity, const RagdollComponent rc) -> void{
+        lambda[const physRef, const scopedRef, mut activeRagdolls, const snapsRef, const snapMetaRef, const doInterp, const interpolateTransforms, const alpha, const hasAnyPhysicsParents, mut world, mut scratch](
+            const EntityID entity,
+            const RagdollComponent rc
+        ) -> void{
             if(!rc.enabled || !rc.initialized || rc.instance.boneBodies.empty())
                 return;
             const auto ragIt = activeRagdolls.find(entity);
@@ -676,7 +659,14 @@ void WriteBackEcsRagdollRootPoses(
                         scratch.skeletonMappedWorldXfsScratch.push_back(jointWorldXf);
                     }
                     if(!scratch.skeletonMappedJointsScratch.empty())
-                        WriteWorldJointTransformsToSkeleton(skelEnt, Span<u32>(scratch.skeletonMappedJointsScratch.data(), scratch.skeletonMappedJointsScratch.size()), Span<Transform3D>(scratch.skeletonMappedWorldXfsScratch.data(), scratch.skeletonMappedWorldXfsScratch.size()), hasAnyPhysicsParents, world, scratch);
+                        WriteWorldJointTransformsToSkeleton(
+                            skelEnt,
+                            Span<u32>(scratch.skeletonMappedJointsScratch.data(), scratch.skeletonMappedJointsScratch.size()),
+                            Span<Transform3D>(scratch.skeletonMappedWorldXfsScratch.data(), scratch.skeletonMappedWorldXfsScratch.size()),
+                            hasAnyPhysicsParents,
+                            world,
+                            scratch
+                        );
                 }
             }
             if(ragIt != activeRagdolls.end()){

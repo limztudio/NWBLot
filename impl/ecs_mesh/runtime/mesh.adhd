@@ -44,15 +44,7 @@ void ComputeIndexedRuntimeMeshletBounds(
     for(usize m = 0u; m < meshletCount; ++m){
         VectorSingle minM(0.0f);
         VectorSingle maxM(0.0f);
-        outMeshletBounds[m] = BuildMeshletBoundsWithAabbCachedNormals(
-            positions,
-            meshletPositionStreamRefs,
-            cachedFaceNormals,
-            meshletPositionRefElementOffsets[m],
-            meshlets[m],
-            minM,
-            maxM
-        );
+        outMeshletBounds[m] = BuildMeshletBoundsWithAabbCachedNormals(positions, meshletPositionStreamRefs, cachedFaceNormals, meshletPositionRefElementOffsets[m], meshlets[m], minM, maxM);
         outMeshletLocalBounds[m] = MakeRuntimeMeshLocalBounds(minM, maxM);
         globalMin = Min(globalMin, minM);
         globalMax = Max(globalMax, maxM);
@@ -88,7 +80,8 @@ class RuntimeMeshBuffers{
     }
 
     public b8 buffersValid()const{
-        return this.positionBuffer.valid()
+        return
+            this.positionBuffer.valid()
             && this.normalBuffer.valid()
             && this.tangentBuffer.valid()
             && this.uv0Buffer.valid()
@@ -98,11 +91,13 @@ class RuntimeMeshBuffers{
             && this.meshletPositionRefDeltaBuffer.valid()
             && this.meshletAttributeRefDeltaBuffer.valid()
             && this.meshletLocalVertexRefBuffer.valid()
-            && this.meshletPrimitiveIndexBuffer.valid();
+            && this.meshletPrimitiveIndexBuffer.valid()
+        ;
     }
 
     public b8 sameBuffers(const RuntimeMeshBuffers other)const{
-        return this.positionBuffer == other.positionBuffer
+        return
+            this.positionBuffer == other.positionBuffer
             && this.normalBuffer == other.normalBuffer
             && this.tangentBuffer == other.tangentBuffer
             && this.uv0Buffer == other.uv0Buffer
@@ -112,7 +107,8 @@ class RuntimeMeshBuffers{
             && this.meshletPositionRefDeltaBuffer == other.meshletPositionRefDeltaBuffer
             && this.meshletAttributeRefDeltaBuffer == other.meshletAttributeRefDeltaBuffer
             && this.meshletLocalVertexRefBuffer == other.meshletLocalVertexRefBuffer
-            && this.meshletPrimitiveIndexBuffer == other.meshletPrimitiveIndexBuffer;
+            && this.meshletPrimitiveIndexBuffer == other.meshletPrimitiveIndexBuffer
+        ;
     }
 }
 
@@ -136,12 +132,7 @@ class RuntimeMeshDynamicGpuBuffers{
     }
 
     public b8 valid()const{
-        return this.meshKey != s_NameNone
-            && this.buffers.buffersValid()
-            && this.triangleIndexBuffer.valid()
-            && this.attributeBuffer.valid()
-            && this.meshletLocalBoundsBuffer.valid()
-            && this.localBoundsBuffer.valid();
+        return this.meshKey != s_NameNone && this.buffers.buffersValid() && this.triangleIndexBuffer.valid() && this.attributeBuffer.valid() && this.meshletLocalBoundsBuffer.valid() && this.localBoundsBuffer.valid();
     }
 }
 
@@ -259,13 +250,15 @@ class RuntimeMeshDesc{
     public b8 dynamicMeshletConesFresh = false;
 
     public b8 valid()const{
-        return this.entity.valid()
+        return
+            this.entity.valid()
             && this.meshKey != s_NameNone
             && this.buffers.buffersValid()
             && this.meshletCount > 0u
             && this.meshletPrimitiveIndexCount > 0u
             && this.solidTriangleWords.size() == ExpectedMeshletSolidTriangleWordCount(this.meshletPrimitiveIndexCount)
-            && this.localBounds.valid();
+            && this.localBounds.valid()
+        ;
     }
 }
 

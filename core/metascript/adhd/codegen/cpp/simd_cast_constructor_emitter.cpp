@@ -103,9 +103,7 @@ b8 SimdConstructorEmitter::tryEmitCastConstructor(const b8 isDouble)const{
                 }
             };
             if(!cV1 && cAllInPlaceOrZero){
-                const u32 effCV0ZeroedAbove = !cV0RegType.empty()
-                    ? SimdLaneZeroAnalysis::InferSimdRegZeroedAboveLane(*cV0, !isDouble, &m_emitter.m_symbols, m_emitter.activeLocalVarDecls())
-                    : cV0ZeroedAbove;
+                const u32 effCV0ZeroedAbove = !cV0RegType.empty() ? SimdLaneZeroAnalysis::InferSimdRegZeroedAboveLane(*cV0, !isDouble, &m_emitter.m_symbols, m_emitter.activeLocalVarDecls()) : cV0ZeroedAbove;
                 const u8 loadedZeroMask = static_cast<u8>((1u << effCV0ZeroedAbove) - 1u);
                 if(cInPlaceMask == 0xFu || (cInPlaceMask & loadedZeroMask) == loadedZeroMask){
                     out.append(isDouble ? "::ConvertVectorSingleToDouble(" : "::ConvertVectorDoubleToSingle(");

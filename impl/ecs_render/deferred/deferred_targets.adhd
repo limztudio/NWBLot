@@ -29,6 +29,10 @@ const Name s_DeferredOpaqueColorTargetName = "engine/deferred/opaque_color";
 const Name s_DeferredCompositeColorTargetName = "engine/deferred/composite_color";
 const Name s_DeferredDepthTargetName = "engine/deferred/depth";
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 Expected<TextureHandle> CreateDeferredTargetTexture(
     const u32 width,
     const u32 height,
@@ -42,13 +46,7 @@ Expected<TextureHandle> CreateDeferredTargetTexture(
     mut GraphicsRuntime graphics
 ){
     TextureDesc desc;
-    desc
-        .setWidth(width)
-        .setHeight(height)
-        .setFormat(format)
-        .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
-        .setName(textureName)
-    ;
+    desc.setWidth(width).setHeight(height).setFormat(format).setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setName(textureName);
     if(isUav)
         desc.setIsUAV(true);
     if(isRenderTarget)
@@ -165,11 +163,33 @@ Expected<DeferredFrameTargets> RendererDeferredSystem::createDeferredFrameTarget
     if(!normal.has_value())
         return MakeUnexpected(Failure());
     createdTargets.normal = normal.value();
-    const Expected<TextureHandle> worldPosition = CreateDeferredTargetTexture(createdTargets.width, createdTargets.height, createdTargets.worldPositionFormat, false, true, true, s_GBufferWorldPositionClearColor, s_DeferredWorldPositionTargetName, "RendererSystem: failed to create deferred world-position target", this.m_graphics);
+    const Expected<TextureHandle> worldPosition = CreateDeferredTargetTexture(
+        createdTargets.width,
+        createdTargets.height,
+        createdTargets.worldPositionFormat,
+        false,
+        true,
+        true,
+        s_GBufferWorldPositionClearColor,
+        s_DeferredWorldPositionTargetName,
+        "RendererSystem: failed to create deferred world-position target",
+        this.m_graphics
+    );
     if(!worldPosition.has_value())
         return MakeUnexpected(Failure());
     createdTargets.worldPosition = worldPosition.value();
-    const Expected<TextureHandle> specularRoughness = CreateDeferredTargetTexture(createdTargets.width, createdTargets.height, createdTargets.specularRoughnessFormat, false, true, true, s_GBufferSpecularRoughnessClearColor, s_DeferredSpecularRoughnessTargetName, "RendererSystem: failed to create deferred specular/roughness target", this.m_graphics);
+    const Expected<TextureHandle> specularRoughness = CreateDeferredTargetTexture(
+        createdTargets.width,
+        createdTargets.height,
+        createdTargets.specularRoughnessFormat,
+        false,
+        true,
+        true,
+        s_GBufferSpecularRoughnessClearColor,
+        s_DeferredSpecularRoughnessTargetName,
+        "RendererSystem: failed to create deferred specular/roughness target",
+        this.m_graphics
+    );
     if(!specularRoughness.has_value())
         return MakeUnexpected(Failure());
     createdTargets.specularRoughness = specularRoughness.value();

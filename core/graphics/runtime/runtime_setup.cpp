@@ -103,7 +103,8 @@ b8 ValidateBufferSetupUpload(const GraphicsStandaloneService::BufferSetupDesc& d
         return false;
     }
     if(desc.destOffsetBytes > desc.bufferDesc.byteSize || static_cast<u64>(desc.dataSize) > desc.bufferDesc.byteSize - desc.destOffsetBytes){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("GraphicsRuntime: failed to set up buffer '{}': upload range offset {} size {} exceeds buffer size {}")
+        NWB_LOGGER_ERROR(
+            FOUNDATION_TEXT("GraphicsRuntime: failed to set up buffer '{}': upload range offset {} size {} exceeds buffer size {}")
             , ConvertString(desc.bufferDesc.debugName.resolvedText())
             , desc.destOffsetBytes
             , static_cast<u64>(desc.dataSize)

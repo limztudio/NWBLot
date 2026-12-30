@@ -63,10 +63,7 @@ public:
         Alloc::ScratchArena& scratchArena
     );
 
-    [[nodiscard]] b8 update(
-        const GpuTaskGraph::DeclarationReadView& declarations, const GpuTaskGraphQueueAssignments& assignments,
-        const GpuCompiledGraph::ReadView& compiledPlan, const GpuGraphSubmissionTransaction& transaction, const Name& allocationLog
-    ){
+    [[nodiscard]] b8 update(const GpuTaskGraph::DeclarationReadView& declarations, const GpuTaskGraphQueueAssignments& assignments, const GpuCompiledGraph::ReadView& compiledPlan, const GpuGraphSubmissionTransaction& transaction, const Name& allocationLog){
         Alloc::ScratchArena scratch(allocationLog);
         return update(declarations, assignments, compiledPlan, transaction, scratch);
     }

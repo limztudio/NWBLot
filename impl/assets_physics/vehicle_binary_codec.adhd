@@ -168,7 +168,8 @@ class VehicleBinaryCodec{
             || cast<u8>(e.archetype) >= cast<u8>(VehicleArchetype::kCount)
             || cast<u8>(e.centerDifferentialMode) >= cast<u8>(VehicleDifferentialMode::kCount)
             || cast<u8>(e.axleDifferentialMode) >= cast<u8>(VehicleDifferentialMode::kCount)
-            || e.gearCount < 1u || e.gearCount > s_MaxVehicleForwardGears
+            || e.gearCount < 1u
+            || e.gearCount > s_MaxVehicleForwardGears
             || e.subSteps < 1u
             || e.torqueCurvePoints.size() > 16u
             || !IsFinite(VectorSingle(e.maxTorque, e.idleRpm, e.maxRpm, e.revLimiterRpm))
@@ -186,10 +187,17 @@ class VehicleBinaryCodec{
             || !ValidPhysicsVec3NonZero(VectorSingle(e.chassisUpAxis))
             || !IsValidPositionVec3(trailerLocalHitchChassis)
             || !IsValidPositionVec3(trailerLocalHitchTrailer)
-            || e.maxTorque < 0.0f || e.idleRpm < 0.0f || e.maxRpm <= 0.0f || e.revLimiterRpm < 0.0f
-            || e.engineInertia <= 0.0f || e.engineBrakingTorque < 0.0f || e.stallRpm < 0.0f
-            || e.frontalArea < 0.0f || e.airDensity < 0.0f
-            || e.trackWidth <= 0.0f || e.wheelbase <= 0.0f
+            || e.maxTorque < 0.0f
+            || e.idleRpm < 0.0f
+            || e.maxRpm <= 0.0f
+            || e.revLimiterRpm < 0.0f
+            || e.engineInertia <= 0.0f
+            || e.engineBrakingTorque < 0.0f
+            || e.stallRpm < 0.0f
+            || e.frontalArea < 0.0f
+            || e.airDensity < 0.0f
+            || e.trackWidth <= 0.0f
+            || e.wheelbase <= 0.0f
             || wheelSlipEventThreshold < 0.0f
         )
             return false;
@@ -224,28 +232,33 @@ class VehicleBinaryCodec{
                 || !IsFinite(VectorSingle(w.relaxationLengthLong, w.relaxationLengthLat, w.selfAligningTrail, w.antiRollStiffness))
                 || !IsFinite(VectorSingle(w.camberGainPerMeter, w.toeGainPerMeter, w.casterAngleRad, w.sidewallStiffness))
                 || !IsFinite(VectorSingle(w.optimalTireTemp, w.tireHeatRate, w.tireCoolRate, w.tireWearRate))
-                || w.suspensionRestLength <= 0.0f || w.suspensionMaxTravel < 0.0f
-                || w.suspensionStiffness < 0.0f || w.suspensionDamping < 0.0f
-                || w.wheelRadius <= 0.0f || w.wheelWidth < 0.0f || w.wheelChamfer < 0.0f || w.wheelInertia <= 0.0f
-                || w.maxBrakeTorque < 0.0f || w.maxHandbrakeTorque < 0.0f || w.frictionMultiplier < 0.0f
-                || w.sidewallStiffness < 0.0f || w.optimalTireTemp <= 0.0f
-                || w.tireHeatRate < 0.0f || w.tireCoolRate < 0.0f || w.tireWearRate < 0.0f
+                || w.suspensionRestLength <= 0.0f
+                || w.suspensionMaxTravel < 0.0f
+                || w.suspensionStiffness < 0.0f
+                || w.suspensionDamping < 0.0f
+                || w.wheelRadius <= 0.0f
+                || w.wheelWidth < 0.0f
+                || w.wheelChamfer < 0.0f
+                || w.wheelInertia <= 0.0f
+                || w.maxBrakeTorque < 0.0f
+                || w.maxHandbrakeTorque < 0.0f
+                || w.frictionMultiplier < 0.0f
+                || w.sidewallStiffness < 0.0f
+                || w.optimalTireTemp <= 0.0f
+                || w.tireHeatRate < 0.0f
+                || w.tireCoolRate < 0.0f
+                || w.tireWearRate < 0.0f
             )
                 return false;
         }
         return true;
     }
 
-    public b8 vehicleFieldsPayloadBytes(
-        const VehicleEngineDef e,
-        const Vector<VehicleWheelDef> wheels,
-        mut usize outBytes
-    )const{
+    public b8 vehicleFieldsPayloadBytes(const VehicleEngineDef e, const Vector<VehicleWheelDef> wheels, mut usize outBytes)const{
         if(wheels.size() > cast<usize>(u32.max) || e.torqueCurvePoints.size() > 16u)
             return false;
         outBytes = size_of<VehiclePayloadHeaderBinary>();
-        return AddPayloadItemsBytes(outBytes, wheels.size(), size_of<VehicleWheelFullBinary>())
-            && AddPayloadItemsBytes(outBytes, e.torqueCurvePoints.size(), size_of<VehicleTorqueCurvePointBinary>());
+        return AddPayloadItemsBytes(outBytes, wheels.size(), size_of<VehicleWheelFullBinary>()) && AddPayloadItemsBytes(outBytes, e.torqueCurvePoints.size(), size_of<VehicleTorqueCurvePointBinary>());
     }
 
     public b8 appendVehicleFieldsReserved(
@@ -311,12 +324,18 @@ class VehicleBinaryCodec{
         hdr.motorcycleGyroGain = e.motorcycleGyroGain;
         hdr.wheelSlipEventThreshold = wheelSlipEventThreshold;
         hdr.trailerSwingLimitRad = trailerSwingLimitRad;
-        if(e.useAckermanSteering) hdr.flags |= s_VehicleFlagUseAckerman;
-        if(e.automaticTransmission) hdr.flags |= s_VehicleFlagAutomaticTransmission;
-        if(e.useTorqueConverter) hdr.flags |= s_VehicleFlagUseTorqueConverter;
-        if(e.enableAbs) hdr.flags |= s_VehicleFlagEnableAbs;
-        if(e.enableTcs) hdr.flags |= s_VehicleFlagEnableTcs;
-        if(e.enableEsp) hdr.flags |= s_VehicleFlagEnableEsp;
+        if(e.useAckermanSteering)
+            hdr.flags |= s_VehicleFlagUseAckerman;
+        if(e.automaticTransmission)
+            hdr.flags |= s_VehicleFlagAutomaticTransmission;
+        if(e.useTorqueConverter)
+            hdr.flags |= s_VehicleFlagUseTorqueConverter;
+        if(e.enableAbs)
+            hdr.flags |= s_VehicleFlagEnableAbs;
+        if(e.enableTcs)
+            hdr.flags |= s_VehicleFlagEnableTcs;
+        if(e.enableEsp)
+            hdr.flags |= s_VehicleFlagEnableEsp;
         hdr.archetype = cast<u8>(e.archetype);
         hdr.centerDifferentialMode = cast<u8>(e.centerDifferentialMode);
         hdr.axleDifferentialMode = cast<u8>(e.axleDifferentialMode);
@@ -373,11 +392,16 @@ class VehicleBinaryCodec{
             wbin.antiRollPairIndex = w.antiRollPairIndex;
             wbin.trackSide = w.trackSide;
             wbin.wheelCastMode = cast<u8>(w.wheelCastMode);
-            if(w.isSteerable) wbin.flags |= s_VehicleWheelFullFlagSteerable;
-            if(w.isDriven) wbin.flags |= s_VehicleWheelFullFlagDriven;
-            if(w.handbrakeAffected) wbin.flags |= s_VehicleWheelFullFlagHandbrake;
-            if(w.attachedToTrailer) wbin.flags |= s_VehicleWheelFullFlagAttachedToTrailer;
-            if(w.enableTireThermalWear) wbin.flags |= s_VehicleWheelFullFlagEnableThermalWear;
+            if(w.isSteerable)
+                wbin.flags |= s_VehicleWheelFullFlagSteerable;
+            if(w.isDriven)
+                wbin.flags |= s_VehicleWheelFullFlagDriven;
+            if(w.handbrakeAffected)
+                wbin.flags |= s_VehicleWheelFullFlagHandbrake;
+            if(w.attachedToTrailer)
+                wbin.flags |= s_VehicleWheelFullFlagAttachedToTrailer;
+            if(w.enableTireThermalWear)
+                wbin.flags |= s_VehicleWheelFullFlagEnableThermalWear;
             AppendPOD(outBinary, wbin);
         }
 
@@ -417,9 +441,7 @@ class VehicleBinaryCodec{
         )
             return false;
 
-        const u64 expectedBytes =
-            cast<u64>(hdr.wheelCount) * cast<u64>(size_of<VehicleWheelFullBinary>())
-            + cast<u64>(hdr.torqueCurvePointCount) * cast<u64>(size_of<VehicleTorqueCurvePointBinary>());
+        const u64 expectedBytes = cast<u64>(hdr.wheelCount) * cast<u64>(size_of<VehicleWheelFullBinary>()) + cast<u64>(hdr.torqueCurvePointCount) * cast<u64>(size_of<VehicleTorqueCurvePointBinary>());
         if(expectedBytes > cast<u64>(binary.size() - cursor))
             return false;
 
@@ -493,11 +515,7 @@ class VehicleBinaryCodec{
             if(!wRes.has_value())
                 return false;
             const VehicleWheelFullBinary wbin = wRes.value();
-            if(
-                wbin.reserved0 != 0u
-                || (wbin.flags & ~s_VehicleWheelFullAllFlagsMask) != 0u
-                || wbin.wheelCastMode >= cast<u8>(VehicleWheelCastMode::kCount)
-            )
+            if(wbin.reserved0 != 0u || (wbin.flags & ~s_VehicleWheelFullAllFlagsMask) != 0u || wbin.wheelCastMode >= cast<u8>(VehicleWheelCastMode::kCount))
                 return false;
             wheels[wi].attachmentPoint = wbin.attachmentPoint;
             wheels[wi].suspensionDirection = wbin.suspensionDirection;
@@ -561,16 +579,7 @@ class VehicleBinaryCodec{
             e.torqueCurvePoints.push_back(f32x2u(ptRes.value().rpm, ptRes.value().torque));
         }
 
-        return this.validVehicleFields(
-            e,
-            wheels,
-            queryFilter,
-            wheelSlipEventThreshold,
-            trailerLocalHitchChassis,
-            trailerLocalHitchTrailer,
-            trailerSwingLimitRad,
-            allowEmptyWheels
-        );
+        return this.validVehicleFields(e, wheels, queryFilter, wheelSlipEventThreshold, trailerLocalHitchChassis, trailerLocalHitchTrailer, trailerSwingLimitRad, allowEmptyWheels);
     }
 }
 

@@ -136,10 +136,7 @@ public:
         }
         return false;
     }
-    void setActiveTemplateContext(
-        const Span<const TemplateParamDecl> params,
-        const Span<const TypeArg> args
-    )const noexcept{
+    void setActiveTemplateContext(const Span<const TemplateParamDecl> params, const Span<const TypeArg> args)const noexcept{
         m_activeTemplateParams = params;
         m_activeTemplateArgs = args;
     }

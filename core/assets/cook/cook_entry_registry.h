@@ -223,9 +223,7 @@ private:
         const Name virtualPath = entry.virtualPath;
         if(!CookEntryRegistryDetail::RegisterParsedVirtualPath(m_assetKindText, virtualPath, context.seenVirtualPathHashes))
             return false;
-        ScopeExit rollbackSeenPath([&]()noexcept{
-            context.seenVirtualPathHashes.erase(virtualPath.hash());
-        });
+        ScopeExit rollbackSeenPath([&]()noexcept{ context.seenVirtualPathHashes.erase(virtualPath.hash()); });
 
         m_entries.push_back(Move(entry));
         m_entryLocations.push_back(CookEntrySourceLocation{ context.nwbFileIndex, context.nwbSubIndex });

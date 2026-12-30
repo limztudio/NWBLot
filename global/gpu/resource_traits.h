@@ -19,12 +19,7 @@ template<typename T>
     using BaseT = RemoveCV_T<T>;
     if constexpr(IsSame_V<BaseT, Half2U> || IsSame_V<BaseT, Half4U>)
         return false;
-    else if constexpr(
-        IsSame_V<BaseT, u8>
-        || IsSame_V<BaseT, u16>
-        || IsSame_V<BaseT, u32>
-        || IsSame_V<BaseT, u64>
-    )
+    else if constexpr(IsSame_V<BaseT, u8> || IsSame_V<BaseT, u16> || IsSame_V<BaseT, u32> || IsSame_V<BaseT, u64>)
         return true;
     else if constexpr(requires(const BaseT& v){ v.x; }){
         using CompT = RemoveCV_T<decltype(BaseT::x)>;

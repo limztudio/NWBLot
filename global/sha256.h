@@ -52,6 +52,10 @@ inline constexpr u32 s_LengthFieldOffset = s_BlockByteCount - s_LengthFieldByteC
 inline constexpr u8 s_PaddingMarker = 0x80u;
 inline constexpr u32 s_HexDigitsPerByte = 2u;
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [[nodiscard]] constexpr inline u32 ByteSwap32(const u32 value)noexcept{
     return __builtin_bswap32(value);
 }
@@ -60,12 +64,7 @@ inline constexpr u32 s_HexDigitsPerByte = 2u;
     return __builtin_bswap64(value);
 }
 
-[[nodiscard]] inline usize PrepareShaBe32TailBlocks(
-    const u8* const inputData,
-    const usize inputSize,
-    const usize offset,
-    Array<u8, s_BlockByteCount * 2u>& outTail
-)noexcept{
+[[nodiscard]] inline usize PrepareShaBe32TailBlocks(const u8* const inputData, const usize inputSize, const usize offset, Array<u8, s_BlockByteCount * 2u>& outTail)noexcept{
     const usize remainder = inputSize - offset;
     if(remainder > 0u)
         FOUNDATION_MEMCPY(outTail.data(), outTail.size(), inputData + offset, remainder);
@@ -126,10 +125,7 @@ inline void UnpackBlockWords(const u8* const block, u32* const outWords)noexcept
 #endif
 
 template<typename DigestT, u32 StateWordCount, void (*CompressFn)(Array<u32, StateWordCount>&, const u8*, usize)>
-[[nodiscard]] inline DigestT ComputeShaBe32WithKernel(
-    const Array<u32, StateWordCount>& initialState,
-    const BinaryByteView input
-)noexcept{
+[[nodiscard]] inline DigestT ComputeShaBe32WithKernel(const Array<u32, StateWordCount>& initialState, const BinaryByteView input)noexcept{
     Array<u32, StateWordCount> state = initialState;
     const usize inputSize = input.size();
     const u8* const inputData = input.data();

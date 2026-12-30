@@ -57,16 +57,19 @@ b8 IsDeferredGraphTargetAndViewReady(const b8 targetsValid, const b8 bindlessVal
     return targetsValid && bindlessValid && meshViewValid && (csgEmpty || frameBindingsValid) && lightingResourcesValid;
 }
 
-b8 IsDeferredGraphPresentationAndHistoryReady(const b8 backBufferMatchesAttachment, const b8 hasTransparentRenderers, const b8 featureHasTransparentRenderers, const b8 useLaggedLightingHistory, const b8 historyValid, const b8 capturesLaggedLightingHistory, const b8 captureHistoryValid){
+b8 IsDeferredGraphPresentationAndHistoryReady(
+    const b8 backBufferMatchesAttachment,
+    const b8 hasTransparentRenderers,
+    const b8 featureHasTransparentRenderers,
+    const b8 useLaggedLightingHistory,
+    const b8 historyValid,
+    const b8 capturesLaggedLightingHistory,
+    const b8 captureHistoryValid
+){
     return backBufferMatchesAttachment && hasTransparentRenderers == featureHasTransparentRenderers && (!useLaggedLightingHistory || historyValid) && (!capturesLaggedLightingHistory || captureHistoryValid);
 }
 
-Expected<GpuExternalCompletionId> ImportDeferredExternalCompletion(
-    const Name identity,
-    const StringView markerLabel,
-    const QueueSubmissionToken token,
-    mut GpuTaskGraph graph
-){
+Expected<GpuExternalCompletionId> ImportDeferredExternalCompletion(const Name identity, const StringView markerLabel, const QueueSubmissionToken token, mut GpuTaskGraph graph){
     GpuExternalCompletionDesc desc;
     desc.setIdentity(identity).setMarkerLabel(markerLabel).setToken(token);
     return graph.importExternalCompletion(desc);
@@ -162,8 +165,15 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     const b8 backBufferMatchesAttachment = presentationFramebufferDesc.colorAttachments.size() == 1u && presentationFramebufferDesc.colorAttachments[0u].hasTexture(presentationFrame.backBuffer.texture.deref());
     if(!IsDeferredGraphTargetAndViewReady(deferredTargets.valid(), deferredTargets.bindless.valid(), meshViewBufferSnapshot.valid(), csgFrameState.empty(), frameBindings.bindingValid(), deferredLightingResources.valid()))
         return;
-    if(!IsDeferredGraphPresentationAndHistoryReady(backBufferMatchesAttachment, hasTransparentRenderers, features.hasTransparentRenderers, useLaggedLightingHistory, history.has_value() && history.value().valid(),
-        capturesLaggedLightingHistory, captureHistory.has_value() && captureHistory.value().valid()))
+    if(!IsDeferredGraphPresentationAndHistoryReady(
+        backBufferMatchesAttachment,
+        hasTransparentRenderers,
+        features.hasTransparentRenderers,
+        useLaggedLightingHistory,
+        history.has_value() && history.value().valid(),
+        capturesLaggedLightingHistory,
+        captureHistory.has_value() && captureHistory.value().valid()
+    ))
         return;
 
     FrameGraphTraceGeometryImporter traceGeometryImporter(this.m_deferredLightingTaskGraph, this.m_raytracingSystem, this.m_meshSystem);
@@ -190,8 +200,18 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     const DeferredGraphResourceImportResult graphResources = deferredGraphResources.value();
 
     const ShadowPrepareGraphContext shadowPrepareContext(this.m_deferredLightingTaskGraph, this.m_graphics, this.m_meshSystem, this.m_raytracingSystem, this.m_instanceTransformPatchContributor);
-    if(!this.m_shadowPrepareGraph.declareDeferredShadowPrepareTask(shadowPrepareContext, rayTracingShadowResources, rayTracingGraphResources, graphResources.currentBindlessSlots, graphResources.materialContextSlots,
-        Span<GpuGraphResourceId>(traceGeometry.traceGeometry), Span<GpuGraphResourceId>(traceGeometry.softwareBvhBuildState), traceGeometry.softwareTraceResourcesPrepared, deferredTargets, timing.shadowPrepareTimingTicket)){
+    if(!this.m_shadowPrepareGraph.declareDeferredShadowPrepareTask(
+        shadowPrepareContext,
+        rayTracingShadowResources,
+        rayTracingGraphResources,
+        graphResources.currentBindlessSlots,
+        graphResources.materialContextSlots,
+        Span<GpuGraphResourceId>(traceGeometry.traceGeometry),
+        Span<GpuGraphResourceId>(traceGeometry.softwareBvhBuildState),
+        traceGeometry.softwareTraceResourcesPrepared,
+        deferredTargets,
+        timing.shadowPrepareTimingTicket
+    )){
         warning("RendererSystem: could not declare shared shadow-preparation packet");
         return;
     }
@@ -217,8 +237,16 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     reflectionContentStamp.view = s_Fnv64OffsetBasis;
     Fnv64AppendValue(reflectionContentStamp.view, meshViewUpload.viewState);
     ObjectGeometryCacheGraph objectGeometry(this.m_deferredLightingTaskGraph, this.m_materialSystem, this.m_meshSystem);
-    GraphicsPrefixGraphContext graphicsPrefixContext(this.m_graphics, this.m_deferredLightingTaskGraph, this.m_csgSystem, this.m_deferredSystem, this.m_materialSystem, this.m_meshSystem, this.m_raytracingSystem,
-        this.m_shadowVisibilityGraph.m_deferredShadowVisibilityTask);
+    GraphicsPrefixGraphContext graphicsPrefixContext(
+        this.m_graphics,
+        this.m_deferredLightingTaskGraph,
+        this.m_csgSystem,
+        this.m_deferredSystem,
+        this.m_materialSystem,
+        this.m_meshSystem,
+        this.m_raytracingSystem,
+        this.m_shadowVisibilityGraph.m_deferredShadowVisibilityTask
+    );
     graphicsPrefixContext.instanceTransformPatchContributor = this.m_instanceTransformPatchContributor;
     auto graphicsPrefixResult = this.m_graphicsPrefixGraph.declareDeferredGraphicsPrefixTasks(
         graphicsPrefixContext,
@@ -286,14 +314,7 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     featureResources.compositeDepthFramebuffer = deferredTargets.compositeDebugFramebuffer;
     featureResources.viewState = meshViewUpload.viewState;
 
-    const auto postGbufferFeatureResult = DeclareRendererFeatureStagePasses(
-        RendererFeatureStage::AfterGBuffer,
-        this.m_graphicsPrefixGraph.m_graphicsPrefixTask,
-        featureResources,
-        this.m_renderFeatures,
-        this.m_deferredLightingTaskGraph,
-        this.m_graphics
-    );
+    const auto postGbufferFeatureResult = DeclareRendererFeatureStagePasses(RendererFeatureStage::AfterGBuffer, this.m_graphicsPrefixGraph.m_graphicsPrefixTask, featureResources, this.m_renderFeatures, this.m_deferredLightingTaskGraph, this.m_graphics);
     if(!postGbufferFeatureResult.has_value())
         return;
     const GpuTaskId postGbufferTask = postGbufferFeatureResult.value();
@@ -351,8 +372,12 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     }
 
     if(useLaggedLightingHistory){
-        const Expected<GpuExternalCompletionId> completion = ImportDeferredExternalCompletion(Name(s_FrameGraphNameRenderDeferredLightingLaggedHistoryReadReady), "Lagged Lighting History Read Ready", laggedLightingHistoryReadReadyToken,
-            this.m_deferredLightingTaskGraph);
+        const Expected<GpuExternalCompletionId> completion = ImportDeferredExternalCompletion(
+            Name(s_FrameGraphNameRenderDeferredLightingLaggedHistoryReadReady),
+            "Lagged Lighting History Read Ready",
+            laggedLightingHistoryReadReadyToken,
+            this.m_deferredLightingTaskGraph
+        );
         if(!completion.has_value()){
             this.m_deferredLightingHistoryReadReadyCompletion = GpuExternalCompletionId();
             warning("RendererSystem: could not import lagged-lighting history read-ready completion");
@@ -361,8 +386,12 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
         this.m_deferredLightingHistoryReadReadyCompletion = completion.value();
     }
     if(features.laggedLightingHistoryWriterWaitPending){
-        const Expected<GpuExternalCompletionId> completion = ImportDeferredExternalCompletion(Name(s_FrameGraphNameRenderDeferredLightingLaggedHistoryWriterDrain), "Lagged Lighting History Writer Drain",
-            laggedLightingHistoryWriterDrainToken, this.m_deferredLightingTaskGraph);
+        const Expected<GpuExternalCompletionId> completion = ImportDeferredExternalCompletion(
+            Name(s_FrameGraphNameRenderDeferredLightingLaggedHistoryWriterDrain),
+            "Lagged Lighting History Writer Drain",
+            laggedLightingHistoryWriterDrainToken,
+            this.m_deferredLightingTaskGraph
+        );
         if(!completion.has_value()){
             this.m_deferredLightingHistoryWriterDrainCompletion = GpuExternalCompletionId();
             warning("RendererSystem: could not import lagged-lighting history writer-drain completion");
@@ -371,8 +400,12 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
         this.m_deferredLightingHistoryWriterDrainCompletion = completion.value();
     }
     if(this.m_raytracingSystem.hasSurfelWork() && rayTracingSurfelResources.countReadbackSubmissionToken.valid()){
-        const Expected<GpuExternalCompletionId> completion = ImportDeferredExternalCompletion(Name(s_FrameGraphNameRenderSurfelGiCounterReadbackComplete),
-            "Surfel Counter Readback Complete", surfelCounterReadbackCompletionToken, this.m_deferredLightingTaskGraph);
+        const Expected<GpuExternalCompletionId> completion = ImportDeferredExternalCompletion(
+            Name(s_FrameGraphNameRenderSurfelGiCounterReadbackComplete),
+            "Surfel Counter Readback Complete",
+            surfelCounterReadbackCompletionToken,
+            this.m_deferredLightingTaskGraph
+        );
         if(!completion.has_value()){
             this.m_deferredSurfelGiCounterReadbackCompletion = GpuExternalCompletionId();
             warning("RendererSystem: could not import surfel counter-readback completion");
@@ -418,13 +451,7 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
         && deferredTargets.bindless.causticResolveHalf.valid()
         && deferredTargets.bindless.causticResolveGeometry.valid();
 
-    CausticsGraphContext causticsGraphContext(
-        this.m_meshSystem,
-        this.m_raytracingSystem,
-        this.m_deferredLightingTaskGraph,
-        postGbufferTask,
-        this.m_shadowPrepareGraph.m_shadowPreparationOutcome.ready
-    );
+    CausticsGraphContext causticsGraphContext(this.m_meshSystem, this.m_raytracingSystem, this.m_deferredLightingTaskGraph, postGbufferTask, this.m_shadowPrepareGraph.m_shadowPreparationOutcome.ready);
     causticsGraphContext.allowAsyncCompute = features.frameLaggedAsyncLightingEnabled;
     causticsGraphContext.fuseUpsample = causticFuseUpsampleRequested;
     if(!declaresHardwareCaustics && !this.m_causticsGraph.declareDeferredSoftwareCausticsTask(
@@ -500,8 +527,7 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
         this.m_causticsGraph.m_deferredHardwareCausticsTask = hardwareCausticsStageResult.value().hardwareCausticsTask;
     }
 
-    const ShadowVisibilityGraphContext shadowGraphContext(this.m_graphics, this.m_deferredLightingTaskGraph, this.m_raytracingSystem,
-        this.m_shadowPrepareGraph.m_shadowPreparationOutcome.ready);
+    const ShadowVisibilityGraphContext shadowGraphContext(this.m_graphics, this.m_deferredLightingTaskGraph, this.m_raytracingSystem, this.m_shadowPrepareGraph.m_shadowPreparationOutcome.ready);
     if(!this.m_shadowVisibilityGraph.declareDeferredShadowVisibilityTask(
         shadowGraphContext,
         deferredLightingResources,
@@ -594,14 +620,7 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     this.m_deferredLaggedLightingHistorySlotsUploadTask = deferredLightingStageResult.value().historySlotsUploadTask;
     this.m_deferredLightingTask = deferredLightingStageResult.value().lightingTask;
 
-    const auto postOpaqueLightingFeatureResult = DeclareRendererFeatureStagePasses(
-        RendererFeatureStage::AfterOpaqueLighting,
-        this.m_deferredLightingTask,
-        featureResources,
-        this.m_renderFeatures,
-        this.m_deferredLightingTaskGraph,
-        this.m_graphics
-    );
+    const auto postOpaqueLightingFeatureResult = DeclareRendererFeatureStagePasses(RendererFeatureStage::AfterOpaqueLighting, this.m_deferredLightingTask, featureResources, this.m_renderFeatures, this.m_deferredLightingTaskGraph, this.m_graphics);
     if(!postOpaqueLightingFeatureResult.has_value())
         return;
     const GpuTaskId postOpaqueLightingTask = postOpaqueLightingFeatureResult.value();
@@ -725,7 +744,15 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
         return;
     }
 
-    DeferredGraphSuffixBuilder suffixBuilder(this.m_preparedTaskGraphPresentationContributor, this.m_preparedTaskGraphOutputLayerContributor, this.m_debugLineProvider, this.m_deferredLightingTaskGraph, this.m_deferredSystem, this.m_graphics, this.m_renderFeatures);
+    DeferredGraphSuffixBuilder suffixBuilder(
+        this.m_preparedTaskGraphPresentationContributor,
+        this.m_preparedTaskGraphOutputLayerContributor,
+        this.m_debugLineProvider,
+        this.m_deferredLightingTaskGraph,
+        this.m_deferredSystem,
+        this.m_graphics,
+        this.m_renderFeatures
+    );
     DeferredGraphSuffixInputs suffixInputs(deferredTargets, presentationFrame, presentationFramebufferDesc);
     suffixInputs.opaqueColor = graphResources.opaqueColor;
     suffixInputs.specularRoughness = graphResources.specularRoughness;
@@ -750,8 +777,7 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
     suffixInputs.featureResources = featureResources;
     if(declaresHardwareCaustics)
         suffixInputs.hardwareCausticsTask = this.m_causticsGraph.m_deferredHardwareCausticsTask;
-    auto suffixResult = suffixBuilder.declare(this.m_shadowVisibilityGraph.m_deferredShadowVisibilityTask, suffixInputs, timing.deferredCompositeTimingTicket,
-        timing.deferredPresentTimingTicket, timing.asyncFinalTiming, timing.frameTimingTransaction);
+    auto suffixResult = suffixBuilder.declare(this.m_shadowVisibilityGraph.m_deferredShadowVisibilityTask, suffixInputs, timing.deferredCompositeTimingTicket, timing.deferredPresentTimingTicket, timing.asyncFinalTiming, timing.frameTimingTransaction);
     if(!suffixResult.has_value())
         return;
     this.m_deferredCompositeTask = suffixResult.value().compositeTask;

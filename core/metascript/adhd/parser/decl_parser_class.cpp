@@ -137,14 +137,7 @@ namespace __hidden_adhd_decl_parser_class{
     return false;
 }
 
-[[nodiscard]] b8 ParsePipelineStateClassAttribute(
-    const ParsedAttribute& attr,
-    ClassDecl& decl,
-    b8& seenAlphaToCoverage,
-    b8& expectedAlphaToCoverage,
-    ParserCursor& cursor,
-    ExprParser& exprParser
-){
+[[nodiscard]] b8 ParsePipelineStateClassAttribute(const ParsedAttribute& attr, ClassDecl& decl, b8& seenAlphaToCoverage, b8& expectedAlphaToCoverage, ParserCursor& cursor, ExprParser& exprParser){
     GpuPipelineStateDesc& ps = decl.pipelineState;
 
     if(attr.name == KeywordSemantics::s_Topology){
@@ -377,35 +370,43 @@ namespace __hidden_adhd_decl_parser_class{
             }
             else if(arg.name == "front_fail"){
                 bit = 1u << 8u;
-                if(!parseStencilOpArg(arg, ps.frontFaceStencil.failOp)) return false;
+                if(!parseStencilOpArg(arg, ps.frontFaceStencil.failOp))
+                    return false;
             }
             else if(arg.name == "front_depth_fail"){
                 bit = 1u << 9u;
-                if(!parseStencilOpArg(arg, ps.frontFaceStencil.depthFailOp)) return false;
+                if(!parseStencilOpArg(arg, ps.frontFaceStencil.depthFailOp))
+                    return false;
             }
             else if(arg.name == "front_pass"){
                 bit = 1u << 10u;
-                if(!parseStencilOpArg(arg, ps.frontFaceStencil.passOp)) return false;
+                if(!parseStencilOpArg(arg, ps.frontFaceStencil.passOp))
+                    return false;
             }
             else if(arg.name == "front_func"){
                 bit = 1u << 11u;
-                if(!parseCmpFuncArg(arg, ps.frontFaceStencil.stencilFunc)) return false;
+                if(!parseCmpFuncArg(arg, ps.frontFaceStencil.stencilFunc))
+                    return false;
             }
             else if(arg.name == "back_fail"){
                 bit = 1u << 12u;
-                if(!parseStencilOpArg(arg, ps.backFaceStencil.failOp)) return false;
+                if(!parseStencilOpArg(arg, ps.backFaceStencil.failOp))
+                    return false;
             }
             else if(arg.name == "back_depth_fail"){
                 bit = 1u << 13u;
-                if(!parseStencilOpArg(arg, ps.backFaceStencil.depthFailOp)) return false;
+                if(!parseStencilOpArg(arg, ps.backFaceStencil.depthFailOp))
+                    return false;
             }
             else if(arg.name == "back_pass"){
                 bit = 1u << 14u;
-                if(!parseStencilOpArg(arg, ps.backFaceStencil.passOp)) return false;
+                if(!parseStencilOpArg(arg, ps.backFaceStencil.passOp))
+                    return false;
             }
             else if(arg.name == "back_func"){
                 bit = 1u << 15u;
-                if(!parseCmpFuncArg(arg, ps.backFaceStencil.stencilFunc)) return false;
+                if(!parseCmpFuncArg(arg, ps.backFaceStencil.stencilFunc))
+                    return false;
             }
             else{
                 cursor.error(attr.line, attr.column, "unknown named argument in '[depth_stencil(...)]'");
@@ -838,8 +839,14 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
                 if(attr.name == entry.attrName){
                     if(!entry.isExplicitReflect)
                         decl->*(entry.field) = true;
-                    if(entry.isExplicitArena){ seenExplicitArena = true; explicitArenaSpan = { attr.line, attr.column }; }
-                    if(entry.isExplicitReflect){ seenExplicitReflect = true; explicitReflectSpan = { attr.line, attr.column }; }
+                    if(entry.isExplicitArena){
+                        seenExplicitArena = true;
+                        explicitArenaSpan = { attr.line, attr.column };
+                    }
+                    if(entry.isExplicitReflect){
+                        seenExplicitReflect = true;
+                        explicitReflectSpan = { attr.line, attr.column };
+                    }
                     matchedAttr = true;
                     break;
                 }
@@ -942,9 +949,16 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
         }
         if(!matchedAttr && attr.name == KeywordSemantics::s_RecordAlign){
             u64 alignment = 0u;
-            if(isExtern || decl->recordAlignment || attr.arguments.size() != 1u || attr.arguments[0].kind != TokenType::IntegerLiteral
+            if(
+                isExtern
+                || decl->recordAlignment
+                || attr.arguments.size() != 1u
+                || attr.arguments[0].kind != TokenType::IntegerLiteral
                 || !LiteralDecoder::TryParseUnsignedIntegerLiteral(attr.arguments[0].text, alignment)
-                || !alignment || (alignment & (alignment - 1u)) || alignment > Limit<usize>::s_Max){
+                || !alignment
+                || (alignment & (alignment - 1u))
+                || alignment > Limit<usize>::s_Max
+            ){
                 m_cursor.error(attr.line, attr.column, "align requires one power-of-two alignment on an ordinary class");
                 return nullptr;
             }
@@ -1123,7 +1137,10 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
         decl->shaderDefines = Move(classCookAttrs.defines);
     }
 
-    if(decl->isGpuPipeline && (decl->isLogic || decl->isSubsystem || decl->isSerialize || decl->isReflect || decl->isArenaOwner || decl->isExtensible || decl->isMaterialBlock() || decl->isMaterialContext || decl->isMaterialInstance || decl->recordAlignment || !decl->assetTypeName.empty() || !decl->systemTypeName.empty() || !decl->componentTypeName.empty() || !decl->implementedInterfaces.empty())){
+    if(
+        decl->isGpuPipeline
+        && (decl->isLogic || decl->isSubsystem || decl->isSerialize || decl->isReflect || decl->isArenaOwner || decl->isExtensible || decl->isMaterialBlock() || decl->isMaterialContext || decl->isMaterialInstance || decl->recordAlignment || !decl->assetTypeName.empty() || !decl->systemTypeName.empty() || !decl->componentTypeName.empty() || !decl->implementedInterfaces.empty())
+    ){
         m_cursor.error(span.line, span.column, "'[gpu_pipeline]' cannot be combined with other class roles, alignment, or base interfaces");
         return nullptr;
     }
@@ -1131,7 +1148,10 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
         m_cursor.error(span.line, span.column, "'[material_constant]' and '[material_mutable]' are mutually exclusive");
         return nullptr;
     }
-    if(decl->isMaterialBlock() && (decl->isLogic || decl->isSubsystem || decl->isSerialize || decl->isReflect || decl->isArenaOwner || decl->isExtensible || decl->isGpuPipeline || decl->isMaterialContext || decl->isMaterialInstance || decl->recordAlignment || !decl->assetTypeName.empty() || !decl->systemTypeName.empty() || !decl->componentTypeName.empty() || !decl->templateParams.empty() || !decl->implementedInterfaces.empty())){
+    if(
+        decl->isMaterialBlock()
+        && (decl->isLogic || decl->isSubsystem || decl->isSerialize || decl->isReflect || decl->isArenaOwner || decl->isExtensible || decl->isGpuPipeline || decl->isMaterialContext || decl->isMaterialInstance || decl->recordAlignment || !decl->assetTypeName.empty() || !decl->systemTypeName.empty() || !decl->componentTypeName.empty() || !decl->templateParams.empty() || !decl->implementedInterfaces.empty())
+    ){
         m_cursor.error(span.line, span.column, "material attributes cannot be combined with other class roles, templates, alignment, or base interfaces");
         return nullptr;
     }
@@ -1139,17 +1159,26 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
         m_cursor.error(span.line, span.column, "'[material_context]' and '[material_instance]' are mutually exclusive");
         return nullptr;
     }
-    if((decl->isMaterialContext || decl->isMaterialInstance) && (decl->isLogic || decl->isSubsystem || decl->isSerialize || decl->isReflect || decl->isArenaOwner || decl->isExtensible || decl->isGpuPipeline || !decl->assetTypeName.empty() || !decl->systemTypeName.empty() || !decl->componentTypeName.empty() || !decl->templateParams.empty() || !decl->implementedInterfaces.empty())){
+    if(
+        (decl->isMaterialContext || decl->isMaterialInstance)
+        && (decl->isLogic || decl->isSubsystem || decl->isSerialize || decl->isReflect || decl->isArenaOwner || decl->isExtensible || decl->isGpuPipeline || !decl->assetTypeName.empty() || !decl->systemTypeName.empty() || !decl->componentTypeName.empty() || !decl->templateParams.empty() || !decl->implementedInterfaces.empty())
+    ){
         m_cursor.error(span.line, span.column, "'[material_context]' and '[material_instance]' cannot be combined with other class roles, templates, or base interfaces");
         return nullptr;
     }
 
-    if(decl->isLogic && (decl->isSubsystem || decl->isSerialize || decl->isExtensible || decl->isGpuPipeline || decl->isMaterialBlock() || decl->isMaterialContext || decl->isMaterialInstance || decl->recordAlignment || !decl->assetTypeName.empty() || !decl->systemTypeName.empty() || !decl->componentTypeName.empty() || !decl->templateParams.empty())){
+    if(
+        decl->isLogic
+        && (decl->isSubsystem || decl->isSerialize || decl->isExtensible || decl->isGpuPipeline || decl->isMaterialBlock() || decl->isMaterialContext || decl->isMaterialInstance || decl->recordAlignment || !decl->assetTypeName.empty() || !decl->systemTypeName.empty() || !decl->componentTypeName.empty() || !decl->templateParams.empty())
+    ){
         m_cursor.error(span.line, span.column, "'[logic]' cannot be combined with other class roles, '[serialize]', '[extensible]', alignment, or templates");
         return nullptr;
     }
 
-    if(decl->isSubsystem && (decl->isLogic || decl->isSerialize || decl->isExtensible || decl->isGpuPipeline || decl->isMaterialBlock() || decl->isMaterialContext || decl->isMaterialInstance || decl->recordAlignment || !decl->assetTypeName.empty() || !decl->systemTypeName.empty() || !decl->componentTypeName.empty() || !decl->templateParams.empty())){
+    if(
+        decl->isSubsystem
+        && (decl->isLogic || decl->isSerialize || decl->isExtensible || decl->isGpuPipeline || decl->isMaterialBlock() || decl->isMaterialContext || decl->isMaterialInstance || decl->recordAlignment || !decl->assetTypeName.empty() || !decl->systemTypeName.empty() || !decl->componentTypeName.empty() || !decl->templateParams.empty())
+    ){
         m_cursor.error(span.line, span.column, "'[subsystem]' cannot be combined with other class roles, '[serialize]', '[extensible]', alignment, or templates");
         return nullptr;
     }
@@ -1523,9 +1552,7 @@ b8 DeclParser::parseClassMember(ClassDecl& classDecl){
         if(!matchedAttr && attr.name == KeywordSemantics::s_VertexFormat){
             MStringView vf;
             u32 vfBytes = 0u;
-            if(isMemberStatic || attr.arguments.size() != 1u || AttributeParser::HasNamedArguments(attr)
-                || !__hidden_adhd_decl_parser_class::ParseStringAttrArg(attr.arguments[0], vf)
-                || !BuiltinTypeSemantics::TryGetRhiVertexFormatByteSize(vf, vfBytes)){
+            if(isMemberStatic || attr.arguments.size() != 1u || AttributeParser::HasNamedArguments(attr) || !__hidden_adhd_decl_parser_class::ParseStringAttrArg(attr.arguments[0], vf) || !BuiltinTypeSemantics::TryGetRhiVertexFormatByteSize(vf, vfBytes)){
                 m_cursor.error(attr.line, attr.column, "'[vertex_format(\"...\")]' expects one valid vertex RHI Format string on a non-static field");
                 return false;
             }
@@ -1534,9 +1561,7 @@ b8 DeclParser::parseClassMember(ClassDecl& classDecl){
         }
         if(!matchedAttr && attr.name == KeywordSemantics::s_VertexStream){
             u32 streamIdx = 0u;
-            if(isMemberStatic || attr.arguments.size() != 1u || AttributeParser::HasNamedArguments(attr)
-                || !__hidden_adhd_decl_parser_class::ParseUnsignedU32AttrArg(attr.arguments[0], streamIdx)
-                || streamIdx >= s_MaxGpuVertexStreams){
+            if(isMemberStatic || attr.arguments.size() != 1u || AttributeParser::HasNamedArguments(attr) || !__hidden_adhd_decl_parser_class::ParseUnsignedU32AttrArg(attr.arguments[0], streamIdx) || streamIdx >= s_MaxGpuVertexStreams){
                 m_cursor.error(attr.line, attr.column, "'[vertex_stream(N)]' expects an integer stream index 0..15 on a non-static field");
                 return false;
             }
@@ -1567,9 +1592,7 @@ b8 DeclParser::parseClassMember(ClassDecl& classDecl){
             return false;
         }
     }
-    if((!field->shaderSemantic.empty() || field->isGloballyCoherent || field->shaderInterpolationMask != 0u
-        || !field->vertexFormat.empty() || field->hasVertexBufferIndex || field->isVertexInstanced)
-        && (field->isReflect || field->isTransient)){
+    if((!field->shaderSemantic.empty() || field->isGloballyCoherent || field->shaderInterpolationMask != 0u || !field->vertexFormat.empty() || field->hasVertexBufferIndex || field->isVertexInstanced) && (field->isReflect || field->isTransient)){
         m_cursor.error(span.line, span.column, "shader field attributes ('semantic', 'vertex_*', 'globallycoherent', interpolation qualifiers) cannot be combined with 'reflect' or 'transient'");
         return false;
     }

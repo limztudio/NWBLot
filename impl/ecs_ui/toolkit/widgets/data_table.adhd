@@ -191,16 +191,7 @@ class TableState : NoCopy{
     }
 
     public void select(const u64 key){
-        SelectListKey(
-            key,
-            this.m_inputGeneration,
-            this.m_selectedKeys,
-            this.m_selectedKeySet,
-            this.m_selected,
-            this.m_cursor,
-            this.m_anchor,
-            this.m_ensureCursor
-        );
+        SelectListKey(key, this.m_inputGeneration, this.m_selectedKeys, this.m_selectedKeySet, this.m_selected, this.m_cursor, this.m_anchor, this.m_ensureCursor);
     }
 
     public void clearSelection(){
@@ -213,7 +204,8 @@ class TableState : NoCopy{
 
 
 b8 IsValidTableStyle(const TableStyle style){
-    return IsBoundedUiPadding(style.list.row.padding)
+    return
+        IsBoundedUiPadding(style.list.row.padding)
         && IsValidUiPadding(style.list.padding)
         && IsValidUiPadding(style.cellPadding)
         && IsFinite(VectorSingle(style.list.scrollbarWidth, style.list.minimumThumb, style.headerHeight, style.resizeHandleWidth))
@@ -224,7 +216,8 @@ b8 IsValidTableStyle(const TableStyle style){
         && IsValidPaintColor(style.headerDividerColor)
         && IsValidPaintColor(style.gridLineColor)
         && IsValidPaintColor(style.alternatingRowColor)
-        && IsValidPaintColor(style.sortIndicatorColor);
+        && IsValidPaintColor(style.sortIndicatorColor)
+    ;
 }
 
 b8 IsValidTableColumns(const Span<TableColumn> columns){
@@ -344,10 +337,7 @@ b8 SyncTableColumnsAndSortValidated(const Span<TableColumn> columns, const ITabl
     const u64 count = source.rowCount();
     if(!MatchesTableSource(source, generation, revision) || count > s_TableMaxSortableRows)
         return false;
-    const b8 needResort = state.m_sourceGeneration != generation
-        || state.m_sourceRevision != revision
-        || state.m_cachedSortRevision != state.m_sortRevision
-        || cast<u64>(state.m_sortedOrder.size()) != count;
+    const b8 needResort = state.m_sourceGeneration != generation || state.m_sourceRevision != revision || state.m_cachedSortRevision != state.m_sortRevision || cast<u64>(state.m_sortedOrder.size()) != count;
     if(!needResort)
         return true;
     Vector<u64> order;
@@ -446,13 +436,7 @@ b8 ReconcileTableStateValidated(mut TableState state, const Span<TableColumn> co
     }
     if(!SyncTableColumnsAndSortValidated(columns, source, state) || state.m_inputGeneration != inputGeneration)
         return false;
-    if(
-        !replacement
-        && state.m_sourceGeneration == generation
-        && state.m_sourceRevision == revision
-        && state.m_reconciledInputGeneration == inputGeneration
-        && state.m_reconciledSortRevision == state.m_sortRevision
-    ){
+    if(!replacement && state.m_sourceGeneration == generation && state.m_sourceRevision == revision && state.m_reconciledInputGeneration == inputGeneration && state.m_reconciledSortRevision == state.m_sortRevision){
         if(!MatchesTableSource(source, generation, revision) || state.m_inputGeneration != inputGeneration)
             return false;
         return true;
@@ -587,11 +571,7 @@ void CollectEnabledTableRangeKeys(const TableState state, const ITableDataSource
 }
 
 b8 ApplyTableColumnResizeGesture(const PointerGesture gesture, const u64 columnKey, const Span<TableColumn> columns, mut TableState state){
-    if(
-        !gesture.id.valid()
-        || !IsFinite(VectorSingle(gesture.origin.x, gesture.position.x, 0.0f, 0.0f))
-        || gesture.state > PointerGestureState::Completed
-    )
+    if(!gesture.id.valid() || !IsFinite(VectorSingle(gesture.origin.x, gesture.position.x, 0.0f, 0.0f)) || gesture.state > PointerGestureState::Completed)
         return false;
     for(const TableColumn col : columns){
         if(col.key != columnKey)
@@ -611,15 +591,7 @@ b8 ApplyTableColumnResizeGesture(const PointerGesture gesture, const u64 columnK
     return false;
 }
 
-b8 ApplyTableControlAction(
-    const Span<TableColumn> columns,
-    const ITableDataSource source,
-    const TableOptions options,
-    const ControlAction action,
-    const b8 isHeaderAction,
-    mut TableState state,
-    mut TableResult result
-){
+b8 ApplyTableControlAction(const Span<TableColumn> columns, const ITableDataSource source, const TableOptions options, const ControlAction action, const b8 isHeaderAction, mut TableState state, mut TableResult result){
     const u64 inputGeneration = state.m_inputGeneration;
     if(!IsValidScrollableSelectionOptions(options) || !options.enabled || !IsValidTableColumns(columns) || action.control.empty())
         return false;

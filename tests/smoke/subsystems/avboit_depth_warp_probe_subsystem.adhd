@@ -37,19 +37,7 @@ class AvboitDepthWarpProbeSubsystem : ISubsystem{
         if(!this.m_pipelineCache.valid() || !this.m_unfocusedPass.valid())
             return false;
 
-        if(!InitializeDepthWarpProbeProject(
-            sceneOpt.value(),
-            rt,
-            this.m_cases,
-            this.m_pipelineCache.deref(),
-            this.m_coverage,
-            this.m_warp,
-            this.m_control,
-            this.m_slots,
-            this.m_readback,
-            this.m_descriptors,
-            this.m_slotsConst
-        ))
+        if(!InitializeDepthWarpProbeProject(sceneOpt.value(), rt, this.m_cases, this.m_pipelineCache.deref(), this.m_coverage, this.m_warp, this.m_control, this.m_slots, this.m_readback, this.m_descriptors, this.m_slotsConst))
             return false;
         this.m_unfocusedPass.deref().registerPass();
         return true;
@@ -63,19 +51,7 @@ class AvboitDepthWarpProbeSubsystem : ISubsystem{
         if(!sceneOpt.has_value() || !this.m_pipelineCache.valid())
             return false;
 
-        return RunDepthWarpProbeProjectUpdate(
-            sceneOpt.value(),
-            this.m_cases,
-            this.m_coverage,
-            this.m_warp,
-            this.m_control,
-            this.m_slots,
-            this.m_slotsConst,
-            rt,
-            this.m_readback,
-            this.m_pipelineCache.deref(),
-            this.m_completed
-        );
+        return RunDepthWarpProbeProjectUpdate(sceneOpt.value(), this.m_cases, this.m_coverage, this.m_warp, this.m_control, this.m_slots, this.m_slotsConst, rt, this.m_readback, this.m_pipelineCache.deref(), this.m_completed);
     }
 
     public void deinitialize(mut SubsystemContext context)override{

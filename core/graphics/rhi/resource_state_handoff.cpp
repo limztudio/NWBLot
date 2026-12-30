@@ -78,24 +78,16 @@ b8 CommandListResourceStateHandoff::buildResourceSubset(const CommandListResourc
     if(this == &source){
         using namespace __hidden_resource_state_handoff;
         if(hasTextures){
-            RetainIf(m_textureStates, [&](const TextureState& state)noexcept{
-                return selection.containsTexture(state.texture);
-            });
-            RetainIf(m_permanentTextureStates, [&](const PermanentTextureState& state)noexcept{
-                return selection.containsTexture(state.texture);
-            });
+            RetainIf(m_textureStates, [&](const TextureState& state)noexcept{ return selection.containsTexture(state.texture); });
+            RetainIf(m_permanentTextureStates, [&](const PermanentTextureState& state)noexcept{ return selection.containsTexture(state.texture); });
         }
         else{
             m_textureStates.clear();
             m_permanentTextureStates.clear();
         }
         if(hasBuffers){
-            RetainIf(m_bufferStates, [&](const BufferState& state)noexcept{
-                return selection.containsBuffer(state.buffer);
-            });
-            RetainIf(m_permanentBufferStates, [&](const BufferState& state)noexcept{
-                return selection.containsBuffer(state.buffer);
-            });
+            RetainIf(m_bufferStates, [&](const BufferState& state)noexcept{ return selection.containsBuffer(state.buffer); });
+            RetainIf(m_permanentBufferStates, [&](const BufferState& state)noexcept{ return selection.containsBuffer(state.buffer); });
         }
         else{
             m_bufferStates.clear();
@@ -163,12 +155,8 @@ b8 CommandListResourceStateHandoff::buildTextureRangeSubset(const CommandListRes
     const u16 sourceDeviceGeneration = source.m_deviceGeneration;
     if(this == &source){
         using namespace __hidden_resource_state_handoff;
-        RetainIf(m_textureStates, [&](const TextureState& state)noexcept{
-            return state.texture == texture && contains(state.mipLevel, state.arraySlice);
-        });
-        RetainIf(m_permanentTextureStates, [&](const PermanentTextureState& state)noexcept{
-            return state.texture == texture;
-        });
+        RetainIf(m_textureStates, [&](const TextureState& state)noexcept{ return state.texture == texture && contains(state.mipLevel, state.arraySlice); });
+        RetainIf(m_permanentTextureStates, [&](const PermanentTextureState& state)noexcept{ return state.texture == texture; });
         m_bufferStates.clear();
         m_permanentBufferStates.clear();
     }
@@ -217,9 +205,7 @@ b8 CommandListResourceStateHandoff::buildBufferRangeSubset(const CommandListReso
     const u16 sourceDeviceGeneration = source.m_deviceGeneration;
     if(this == &source){
         using namespace __hidden_resource_state_handoff;
-        RetainIf(m_bufferStates, [&](const BufferState& state)noexcept{
-            return state.buffer == buffer && state.range.overlaps(resolvedRange);
-        });
+        RetainIf(m_bufferStates, [&](const BufferState& state)noexcept{ return state.buffer == buffer && state.range.overlaps(resolvedRange); });
         for(BufferState& state : m_bufferStates)
             state.range = state.range.intersect(resolvedRange);
         RetainIf(m_permanentBufferStates, [&](const BufferState& state)noexcept{ return state.buffer == buffer; });

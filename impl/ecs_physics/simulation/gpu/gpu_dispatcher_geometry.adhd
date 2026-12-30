@@ -58,7 +58,8 @@ void PhysicsGpuDispatcherState::applyOutBodiesScratchToWorld(mut PhysicsWorld wo
 }
 
 b8 PhysicsGpuDispatcherState::canSyncResidentWorld(const PhysicsWorld world)const{
-    return this.m_gpuResidentValid
+    return
+        this.m_gpuResidentValid
         && this.m_gpuResidentBodyCount > 0u
         && this.m_bodyOutSlot.hasValidUav()
         && this.m_graphics.has_value()
@@ -68,7 +69,8 @@ b8 PhysicsGpuDispatcherState::canSyncResidentWorld(const PhysicsWorld world)cons
         && s_AwakeSetIndex < world.m_solverSets.size()
         && this.m_cachedResidentAwakeVersion == world.m_solverSets[s_AwakeSetIndex].membershipVersion
         && this.m_cachedResidentPoseVersion == world.m_poseMutationVersion
-        && this.m_cachedResidentStepPoseVersion == world.m_stepPoseVersion;
+        && this.m_cachedResidentStepPoseVersion == world.m_stepPoseVersion
+    ;
 }
 
 b8 PhysicsGpuDispatcherState::completePendingBodyOutReadback(mut Device device, mut PhysicsWorld world){
@@ -123,11 +125,7 @@ void PhysicsGpuDispatcherState::syncDirtyGpuResidentToWorld(mut PhysicsWorld wor
     this.applyOutBodiesScratchToWorld(world);
 }
 
-b8 PhysicsGpuDispatcherState::ensureStaticGeometry(
-    const PhysicsWorld world,
-    mut GraphicsRuntime graphics,
-    mut GpuDescriptorHeap heap
-){
+b8 PhysicsGpuDispatcherState::ensureStaticGeometry(const PhysicsWorld world, mut GraphicsRuntime graphics, mut GpuDescriptorHeap heap){
     const usize totalShapes = world.m_shapes.size();
     const usize hullSlotCount = world.m_hullShapes.size();
     const usize meshSlotCount = world.m_meshShapes.size();
@@ -195,13 +193,7 @@ b8 PhysicsGpuDispatcherState::ensureStaticGeometry(
         ++this.m_geomBakeStamp;
     }
 
-    const b8 rebuildMap =
-        !this.m_staticGeomValid
-        || worldReset
-        || anyGeomSlotInvalidated
-        || this.m_cachedGeomDataStamp != world.m_geomDataStamp
-        || totalShapes < this.m_shapeDataOffset.size()
-    ;
+    const b8 rebuildMap = !this.m_staticGeomValid || worldReset || anyGeomSlotInvalidated || this.m_cachedGeomDataStamp != world.m_geomDataStamp || totalShapes < this.m_shapeDataOffset.size();
     if(!rebuildMap && totalShapes > this.m_shapeDataOffset.size()){
         this.m_shapeDataOffset.resize(totalShapes, 0u);
         this.m_shapeDataMeta.resize(totalShapes, 0u);
@@ -310,13 +302,7 @@ b8 PhysicsGpuDispatcherState::ensureStaticGeometry(
                         const usize edgeBytes = ((this.m_hullUniqueEdgesScratch.size() + 3u) & ~3u) * 4u;
                         const usize descBytes = ((this.m_hullFaceDescsScratch.size() + 3u) & ~3u) * 4u;
                         const usize vertIdxBytes = (this.m_hullFaceVertsScratch.size() + 15u) & ~15u;
-                        this.m_cachedGeomArenaBytes.reserve(
-                            this.m_cachedGeomArenaBytes.size()
-                            + cast<usize>(vCount + fCount) * 16u
-                            + edgeBytes
-                            + descBytes
-                            + vertIdxBytes
-                        );
+                        this.m_cachedGeomArenaBytes.reserve(this.m_cachedGeomArenaBytes.size() + cast<usize>(vCount + fCount) * 16u + edgeBytes + descBytes + vertIdxBytes);
 
                         for(u32 i = 0u; i < vCount; ++i)
                             AppendGpuBytesF32x4(this.m_cachedGeomArenaBytes, VectorSingle(hull.vertices[i].x, hull.vertices[i].y, hull.vertices[i].z, 0.0f));
@@ -423,12 +409,7 @@ b8 PhysicsGpuDispatcherState::ensureStaticGeometry(
                             holeWordCount = (cellCount + 31u) >> 5u;
                             holePadBytes = ((holeWordCount + 3u) & ~3u) * 4u;
                         }
-                        this.m_cachedGeomArenaBytes.reserve(
-                            this.m_cachedGeomArenaBytes.size()
-                            + size_of<GpuPhysicsHeightfieldHeader>()
-                            + cast<usize>(heightPadBytes)
-                            + cast<usize>(holePadBytes)
-                        );
+                        this.m_cachedGeomArenaBytes.reserve(this.m_cachedGeomArenaBytes.size() + size_of<GpuPhysicsHeightfieldHeader>() + cast<usize>(heightPadBytes) + cast<usize>(holePadBytes));
                         u32 hfFlags = 0u;
                         if(hf.flipDiagonal)
                             hfFlags |= s_GpuHfFlagFlipDiagonal;
@@ -626,13 +607,7 @@ void PhysicsGpuDispatcherState::refreshNonCollideBodyFlagsCache(const PhysicsWor
     }
 }
 
-void PhysicsGpuDispatcherState::refreshStaticAndSleepingPoseCaches(
-    const PhysicsWorld world,
-    const u64 staticVersion,
-    const u64 sleepingMemberSum,
-    mut b8 outStaticCacheValid,
-    mut b8 outSleepingCacheValid
-){
+void PhysicsGpuDispatcherState::refreshStaticAndSleepingPoseCaches(const PhysicsWorld world, const u64 staticVersion, const u64 sleepingMemberSum, mut b8 outStaticCacheValid, mut b8 outSleepingCacheValid){
     outStaticCacheValid =
         this.m_staticPoseCacheValid
         && this.m_cachedStaticWorldIndex == world.m_worldIndex
@@ -744,15 +719,7 @@ void PhysicsGpuDispatcherState::refreshStaticAndSleepingPoseCaches(
     }
 }
 
-void PhysicsGpuDispatcherState::refreshNonCollidePairHashCache(
-    const PhysicsWorld world,
-    const u64 staticVersion,
-    const u64 sleepingMemberSum,
-    const u64 awakeVersion,
-    const u32 staticBodyCount,
-    const u32 sleepingBodyCount,
-    const u32 awakeBodyOffset
-){
+void PhysicsGpuDispatcherState::refreshNonCollidePairHashCache(const PhysicsWorld world, const u64 staticVersion, const u64 sleepingMemberSum, const u64 awakeVersion, const u32 staticBodyCount, const u32 sleepingBodyCount, const u32 awakeBodyOffset){
     const b8 nonCollideCacheValid =
         this.m_nonCollideHashCacheValid
         && this.m_cachedNonCollideWorldIndex == world.m_worldIndex
@@ -807,11 +774,7 @@ void PhysicsGpuDispatcherState::refreshNonCollidePairHashCache(
     }
 }
 
-void PhysicsGpuDispatcherState::buildCollisionBufferGroup(
-    const b8 useLbvh,
-    const u32 shapeCount,
-    mut PhysicsCollisionBufferGroup outBufs
-)const{
+void PhysicsGpuDispatcherState::buildCollisionBufferGroup(const b8 useLbvh, const u32 shapeCount, mut PhysicsCollisionBufferGroup outBufs)const{
     outBufs = PhysicsCollisionBufferGroup();
     outBufs.indirectArgsBuffer = this.m_indirectArgsSlot.buffer();
 

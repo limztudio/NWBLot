@@ -17,14 +17,12 @@ class MockIncludeResolver : MetascriptIIncludeResolver{
         ++this.resolveCallCount;
         outResolvedKey = GlobalString(includePath, arena);
         if(includePath == "shared_service.adhd"){
-            const StringView s_ServiceHeader =
-                "interface IStore<T> {\r\n    void put(const T value);\r\n}\r\n[reflect]\r\nclass SharedService {\r\n    private i32 m_total = 0;\r\n    public i32 accumulate(const i32 delta);\r\n}\r\n";
+            const StringView s_ServiceHeader = "interface IStore<T> {\r\n    void put(const T value);\r\n}\r\n[reflect]\r\nclass SharedService {\r\n    private i32 m_total = 0;\r\n    public i32 accumulate(const i32 delta);\r\n}\r\n";
             outContent = GlobalString(s_ServiceHeader, arena);
             return true;
         }
         if(includePath == "foreign_bridge.adhd"){
-            const StringView s_ForeignBridge =
-                "#include \"foreign_defs.adhd\"\r\nconst u32 kSameBridgeConst = 3u;\r\n";
+            const StringView s_ForeignBridge = "#include \"foreign_defs.adhd\"\r\nconst u32 kSameBridgeConst = 3u;\r\n";
             outContent = GlobalString(s_ForeignBridge, arena);
             return true;
         }
@@ -137,14 +135,7 @@ void ExpectCompilationFails(mut HeapStorage arena, const StringView badSource, c
     EXPECT_FALSE(CompileOptionsResult(badOpts, arena, badRes));
 }
 
-void ExpectSlangDirCompileFailsWithMessage(
-    mut HeapStorage arena,
-    const StringView badSource,
-    const StringView virtualPath,
-    const HeapStorageVector<GlobalString> cppDirs,
-    const HeapStorageVector<GlobalString> slangDirs,
-    const StringView expectedMessage
-){
+void ExpectSlangDirCompileFailsWithMessage(mut HeapStorage arena, const StringView badSource, const StringView virtualPath, const HeapStorageVector<GlobalString> cppDirs, const HeapStorageVector<GlobalString> slangDirs, const StringView expectedMessage){
     CompilerOptions badOpts;
     badOpts.source = badSource;
     badOpts.virtualFilePath = virtualPath;

@@ -29,13 +29,7 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] inline MString ResolvePhysicalSiblingCppHeader(
-    const IIncludeResolver& resolver,
-    const MStringView sourcePath,
-    const Span<const MString> cppIncludeDirs,
-    MetaArena& arena,
-    MString& outDiskPath
-){
+[[nodiscard]] inline MString ResolvePhysicalSiblingCppHeader(const IIncludeResolver& resolver, const MStringView sourcePath, const Span<const MString> cppIncludeDirs, MetaArena& arena, MString& outDiskPath){
     if(!HasAdhdExtension(sourcePath))
         return MString(arena);
     outDiskPath.assign(sourcePath.data(), StripAdhdExtension(sourcePath).size());
@@ -53,8 +47,7 @@ NWB_ADHD_BEGIN
         MStringView prefix(dir.data(), dir.size());
         while(!prefix.empty() && prefix.back() == '/')
             prefix.remove_suffix(1u);
-        if(prefix.empty() || diskPath.size() <= prefix.size() || diskPath[prefix.size()] != '/'
-            || !SameGenericPrefixText(diskPath.substr(0u, prefix.size()), prefix))
+        if(prefix.empty() || diskPath.size() <= prefix.size() || diskPath[prefix.size()] != '/' || !SameGenericPrefixText(diskPath.substr(0u, prefix.size()), prefix))
             continue;
         const MStringView candidate = diskPath.substr(prefix.size() + 1u);
         if(candidate.size() > relative.size())
@@ -72,13 +65,7 @@ public:
 
 public:
     template<typename DirT>
-    AdhdBridgeIncludeResolver(
-        const MStringView rootDirGeneric,
-        const Span<const DirT> dirs,
-        MetaArena& arena,
-        const MStringView rootSource = {},
-        MVector<MString>* const includedPaths = nullptr
-    )
+    AdhdBridgeIncludeResolver(const MStringView rootDirGeneric, const Span<const DirT> dirs, MetaArena& arena, const MStringView rootSource = {}, MVector<MString>* const includedPaths = nullptr)
         : m_arena(arena)
         , m_rootSource(rootSource)
         , m_sourceTexts(arena)
@@ -92,9 +79,7 @@ public:
             if(dir.empty())
                 continue;
             const auto resolved = ResolveComparisonPath(MetaPath(arena, dir));
-            MString dirText = resolved
-                ? PathToGenericString<MChar>(arena, *resolved)
-                : PathToGenericString<MChar>(arena, MetaPath(arena, dir));
+            MString dirText = resolved ? PathToGenericString<MChar>(arena, *resolved) : PathToGenericString<MChar>(arena, MetaPath(arena, dir));
             if(!dirText.empty())
                 m_includeDirs.push_back(Move(dirText));
         }
@@ -102,13 +87,7 @@ public:
 
 
 public:
-    [[nodiscard]] virtual b8 resolveInclude(
-        const MStringView includePath,
-        const b8 isAngleBracket,
-        MetaArena& arena,
-        MString& outResolvedKey,
-        MString& outContent
-    )override{
+    [[nodiscard]] virtual b8 resolveInclude(const MStringView includePath, const b8 isAngleBracket, MetaArena& arena, MString& outResolvedKey, MString& outContent)override{
         if(!HasAdhdExtension(includePath))
             return false;
 
@@ -202,12 +181,7 @@ inline void BindIncludeResolver(Options& options, IIncludeResolver& resolver)noe
     options.includeResolver = &resolver;
 }
 
-inline void FormatAdhdBridgeErrors(
-    const AStringView sourcePathText,
-    const Span<const Core::Metascript::ParseError> errors,
-    const AStringView emptyFallbackMessage,
-    AString<::ArenaBase>& outErrorMessage
-){
+inline void FormatAdhdBridgeErrors(const AStringView sourcePathText, const Span<const Core::Metascript::ParseError> errors, const AStringView emptyFallbackMessage, AString<::ArenaBase>& outErrorMessage){
     outErrorMessage.clear();
     if(errors.empty()){
         outErrorMessage.assign(emptyFallbackMessage);

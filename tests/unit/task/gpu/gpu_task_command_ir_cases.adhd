@@ -215,8 +215,7 @@ void VerifyGpuCmdIr_RetainedOwnerAnchorOutlivesIndependentCaptureArena(){
     {
         TestArena captureArena = TestArena();
         GpuCommandIrCapture capture = GpuCommandIrCapture(captureArena.arena);
-        const auto source = MakeGpuCommandIrOwnerFrom<GpuCmdIrOwnerReleaseProbe>(ownerArena.arena,
-            lambda[mut releases]() -> GpuCmdIrOwnerReleaseProbe{ return GpuCmdIrOwnerReleaseProbe(releases); });
+        const auto source = MakeGpuCommandIrOwnerFrom<GpuCmdIrOwnerReleaseProbe>(ownerArena.arena, lambda[mut releases]() -> GpuCmdIrOwnerReleaseProbe{ return GpuCmdIrOwnerReleaseProbe(releases); });
         ASSERT_TRUE(source.has_value());
         exported = source.value();
         capture.reset();
@@ -418,10 +417,7 @@ void VerifyGpuCmdIr_PreservesCapturedPushBytesAfterCallerMutationAcrossRasterRec
     const BinaryByteView blob = reader.blobBytes();
     ASSERT_LE(secondDecoded.value().raster.blobOffsetBytes, blob.size());
     ASSERT_LE(secondDecoded.value().raster.blobSizeBytes, blob.size() - secondDecoded.value().raster.blobOffsetBytes);
-    EXPECT_TRUE(BinaryByteViewsEqual(
-        SubBinaryByteView(blob, cast<usize>(secondDecoded.value().raster.blobOffsetBytes), expectedPush.size()),
-        MakeBinaryByteView(expectedPush)
-    ));
+    EXPECT_TRUE(BinaryByteViewsEqual(SubBinaryByteView(blob, cast<usize>(secondDecoded.value().raster.blobOffsetBytes), expectedPush.size()), MakeBinaryByteView(expectedPush)));
 }
 
 void VerifyGpuCmdIr_RejectsLateOutOfBlobPushAndEarlierVersion(){
@@ -518,9 +514,7 @@ void VerifyGpuCmdIr_RejectsMalformedHeadersBeforeReadingRecords(){
     EXPECT_FALSE(nullData.valid());
     EXPECT_EQ(nullData.recordIndex, u64.max);
 
-    const GpuCommandIrStreamValidationResult truncatedHeader = ValidateGpuCommandIrStream(
-        SubBinaryByteView(validBytes, 0u, s_GpuCmdIrStreamHeaderBytes - 1u)
-    );
+    const GpuCommandIrStreamValidationResult truncatedHeader = ValidateGpuCommandIrStream(SubBinaryByteView(validBytes, 0u, s_GpuCmdIrStreamHeaderBytes - 1u));
     EXPECT_EQ(truncatedHeader.error, GpuCommandIrStreamValidationError::TruncatedStreamHeader);
     EXPECT_TRUE(truncatedHeader.complete);
     EXPECT_FALSE(truncatedHeader.valid());
@@ -570,12 +564,7 @@ void VerifyGpuCmdIr_RejectsMalformedHeadersBeforeReadingRecords(){
     GpuCmdIr_AssertHeaderError(corruptedBytes, GpuCommandIrStreamValidationError::InvalidRecordCount);
 }
 
-void GpuCmdIr_AssertRecordError(
-    const GraphicsBytes corruptedBytes,
-    const usize validPrefixCount,
-    const usize expectedByteOffset,
-    const GpuCommandIrStreamValidationError expectedError
-){
+void GpuCmdIr_AssertRecordError(const GraphicsBytes corruptedBytes, const usize validPrefixCount, const usize expectedByteOffset, const GpuCommandIrStreamValidationError expectedError){
     GpuCommandIrStreamReader reader = GpuCommandIrStreamReader(MakeGraphicsByteView(corruptedBytes));
     for(usize recordIndex = 0u; recordIndex < validPrefixCount; ++recordIndex)
         ASSERT_TRUE(reader.nextBuiltinTask().has_value());
@@ -788,26 +777,12 @@ void VerifyGpuCmdIr_PreflightsTheWholeStreamAgainstTheCompiledPacketBeforeLoweri
     const GpuCommandIrReplayResult invalidOther = PreflightGpuCommandIrPacket(MakeGraphicsByteView(malformedOther), declarations, compiledPlan, packet);
     EXPECT_EQ(invalidOther.error, GpuCommandIrReplayError::InvalidStream);
 
-    const GpuCommandIrReplayResult invalidPacket = PreflightGpuCommandIrPacket(
-        capture.commandBytes(),
-        declarations,
-        compiledPlan,
-        GpuCmdIr_MakePacketId(packet.generation, u32.max - 1u)
-    );
+    const GpuCommandIrReplayResult invalidPacket = PreflightGpuCommandIrPacket(capture.commandBytes(), declarations, compiledPlan, GpuCmdIr_MakePacketId(packet.generation, u32.max - 1u));
     EXPECT_EQ(invalidPacket.error, GpuCommandIrReplayError::InvalidPacket);
     EXPECT_TRUE(invalidPacket.streamValidation.valid());
 
     GpuCommandIrCapture wrongQueueCapture = GpuCommandIrCapture(testArena.arena);
-    ASSERT_TRUE(wrongQueueCapture.captureCopyBuffer(
-        task,
-        packet,
-        GpuPhysicalQueueId(cast<u16>(queue.index + 1u), queue.deviceGeneration),
-        source,
-        0u,
-        destination,
-        0u,
-        4u
-    ));
+    ASSERT_TRUE(wrongQueueCapture.captureCopyBuffer(task, packet, GpuPhysicalQueueId(cast<u16>(queue.index + 1u), queue.deviceGeneration), source, 0u, destination, 0u, 4u));
     const GpuCommandIrReplayResult wrongQueue = PreflightGpuCommandIrPacket(wrongQueueCapture.commandBytes(), declarations, compiledPlan, packet);
     EXPECT_EQ(wrongQueue.error, GpuCommandIrReplayError::RecordQueueMismatch);
     EXPECT_TRUE(wrongQueue.streamValidation.valid());
@@ -890,10 +865,9 @@ void VerifyGpuCmdIr_MixedRecordGrowthRollbackAndRefillPreserveTheExactPrefix(){
     GpuCmdIr_VerifyMixedRecords(capture, 129u);
     EXPECT_EQ(capture.recordingAttemptGeneration(), 31u);
     const BinaryByteView prefix = capture.commandBytes();
-    EXPECT_TRUE(BinaryByteViewsEqual(
-        SubBinaryByteView(prefix, s_GpuCmdIrStreamHeaderBytes, prefix.size() - s_GpuCmdIrStreamHeaderBytes),
-        SubBinaryByteView(MakeGraphicsByteView(original), s_GpuCmdIrStreamHeaderBytes, prefix.size() - s_GpuCmdIrStreamHeaderBytes)
-    ));
+    EXPECT_TRUE(
+        BinaryByteViewsEqual(SubBinaryByteView(prefix, s_GpuCmdIrStreamHeaderBytes, prefix.size() - s_GpuCmdIrStreamHeaderBytes), SubBinaryByteView(MakeGraphicsByteView(original), s_GpuCmdIrStreamHeaderBytes, prefix.size() - s_GpuCmdIrStreamHeaderBytes))
+    );
     const usize prefixBytes = prefix.size();
     EXPECT_FALSE(capture.rollback(beyondCheckpoint));
     EXPECT_EQ(capture.commandBytes().size(), prefixBytes);
@@ -1141,8 +1115,10 @@ b8 GpuCmdIr_CaptureTwoUploads(const BinaryByteView bufferBytes, const BinaryByte
     slice.setSize(4u, 3u, 2u);
     slice.setMipLevel(1u);
     slice.setArraySlice(2u);
-    return capture.captureUploadBuffer(s_CommandIrTask, s_CommandIrPacket, s_CommandIrQueue, bufferBlob, s_CommandIrDestination, 32u, bufferBytes, ResourceStates::ShaderResource)
-        && capture.captureUploadTexture(s_CommandIrTask, s_CommandIrPacket, s_CommandIrQueue, textureBlob, s_CommandIrDestination, slice, 16u, 48u, TextureUploadAspect::Color, textureBytes, ResourceStates::ShaderResource);
+    return
+        capture.captureUploadBuffer(s_CommandIrTask, s_CommandIrPacket, s_CommandIrQueue, bufferBlob, s_CommandIrDestination, 32u, bufferBytes, ResourceStates::ShaderResource)
+        && capture.captureUploadTexture(s_CommandIrTask, s_CommandIrPacket, s_CommandIrQueue, textureBlob, s_CommandIrDestination, slice, 16u, 48u, TextureUploadAspect::Color, textureBytes, ResourceStates::ShaderResource)
+    ;
 }
 
 void VerifyGpuCmdIr_PreservesBufferAndPitchedTextureBlobsAfterCallerMutation(){

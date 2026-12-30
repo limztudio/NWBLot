@@ -93,12 +93,7 @@ MeshletCookSummary SummarizeMeshletCookMetrics(const MeshletCookMetrics metrics)
         return summary;
 
     const VectorDouble invMeshletCount = VectorDouble(1.0) / VectorDouble(cast<f64>(metrics.meshletCount));
-    const VectorDouble countSums(
-        cast<f64>(metrics.primitiveCountSum),
-        cast<f64>(metrics.vertexCountSum),
-        cast<f64>(metrics.positionCountSum),
-        cast<f64>(metrics.attributeCountSum)
-    );
+    const VectorDouble countSums(cast<f64>(metrics.primitiveCountSum), cast<f64>(metrics.vertexCountSum), cast<f64>(metrics.positionCountSum), cast<f64>(metrics.attributeCountSum));
     const VectorDouble countAverages = countSums * invMeshletCount;
     const VectorDouble disabledPercentSum = VectorDouble(cast<f64>(metrics.coneDisabledCount)) * s_MeshletPercentScale;
     const VectorDouble radiusAndDisabledAverages = VectorDouble(metrics.radiusSum, disabledPercentSum.x, metrics.radiusSum, disabledPercentSum.x) * invMeshletCount;
@@ -116,24 +111,8 @@ MeshletCookSummary SummarizeMeshletCookMetrics(const MeshletCookMetrics metrics)
     return summary;
 }
 
-usize EstimateMeshletSourceBytes(
-    const usize indexCount,
-    const usize positionCount,
-    const usize normalCount,
-    const usize tangentCount,
-    const usize uv0Count,
-    const usize colorCount,
-    const usize vertexRefCount
-){
-    return
-        indexCount * size_of<u32>()
-        + positionCount * size_of<f32x3u>()
-        + normalCount * size_of<f16x4u>()
-        + tangentCount * size_of<f16x4u>()
-        + uv0Count * size_of<f32x2u>()
-        + colorCount * size_of<f16x4u>()
-        + vertexRefCount * size_of<MeshVertexRef>()
-    ;
+usize EstimateMeshletSourceBytes(const usize indexCount, const usize positionCount, const usize normalCount, const usize tangentCount, const usize uv0Count, const usize colorCount, const usize vertexRefCount){
+    return indexCount * size_of<u32>() + positionCount * size_of<f32x3u>() + normalCount * size_of<f16x4u>() + tangentCount * size_of<f16x4u>() + uv0Count * size_of<f32x2u>() + colorCount * size_of<f16x4u>() + vertexRefCount * size_of<MeshVertexRef>();
 }
 
 usize EstimateMeshletRuntimeBytes(
@@ -160,8 +139,7 @@ usize EstimateMeshletRuntimeBytes(
         + positionRefDeltaBytes
         + attributeRefDeltaBytes
         + localVertexRefCount * size_of<MeshletLocalVertexRef>()
-        + primitiveIndexCount
-    ;
+        + primitiveIndexCount;
 }
 
 void LogMeshletCookMetrics(
@@ -186,15 +164,7 @@ void LogMeshletCookMetrics(
         return;
 
     const MeshletCookSummary summary = SummarizeMeshletCookMetrics(metrics);
-    const usize sourceBytes = EstimateMeshletSourceBytes(
-        sourceIndexCount,
-        positionCount,
-        normalCount,
-        tangentCount,
-        uv0Count,
-        colorCount,
-        sourceVertexRefCount
-    );
+    const usize sourceBytes = EstimateMeshletSourceBytes(sourceIndexCount, positionCount, normalCount, tangentCount, uv0Count, colorCount, sourceVertexRefCount);
     const usize runtimeBytes = EstimateMeshletRuntimeBytes(
         positionCount,
         normalCount,

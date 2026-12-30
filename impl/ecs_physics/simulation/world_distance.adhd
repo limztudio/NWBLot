@@ -30,14 +30,7 @@ Expected<DistanceOutput> PhysicsWorld::shapeDistance(const ShapeId shapeIdA, con
     return this.shapePairDistanceInternal(sA, posA, rotA, sB, posB, rotB);
 }
 
-Expected<DistanceOutput> PhysicsWorld::computeAlternatingClosestPairDistance(
-    const Shape shapeA,
-    const VectorSingle posA,
-    const VectorSingle rotA,
-    const Shape shapeB,
-    const VectorSingle posB,
-    const VectorSingle rotB
-)const{
+Expected<DistanceOutput> PhysicsWorld::computeAlternatingClosestPairDistance(const Shape shapeA, const VectorSingle posA, const VectorSingle rotA, const Shape shapeB, const VectorSingle posB, const VectorSingle rotB)const{
     Shape sA = shapeA;
     Shape sB = shapeB;
     sA.setFlag(ShapeFlags::HasLocalTransform, false);
@@ -212,16 +205,7 @@ Expected<DistanceOutput> PhysicsWorld::projectClosestShapePair(
     return bestOut;
 }
 
-b8 PhysicsWorld::evalCompoundChildDistance(
-    const CompoundSubShape ch,
-    const VectorSingle posA,
-    const VectorSingle rotA,
-    const Shape sB,
-    const VectorSingle posB,
-    const VectorSingle rotB,
-    mut b8 ioFound,
-    mut DistanceOutput ioBestOut
-)const{
+b8 PhysicsWorld::evalCompoundChildDistance(const CompoundSubShape ch, const VectorSingle posA, const VectorSingle rotA, const Shape sB, const VectorSingle posB, const VectorSingle rotB, mut b8 ioFound, mut DistanceOutput ioBestOut)const{
     const Shape chShape = MakeShapeFromCompoundSubShape(ch);
     VectorSingle chPos(0.0f);
     VectorSingle chRot = QuaternionIdentity();
@@ -236,14 +220,7 @@ b8 PhysicsWorld::evalCompoundChildDistance(
     return false;
 }
 
-Expected<DistanceOutput> PhysicsWorld::shapePairDistanceInternal(
-    const Shape sA,
-    const VectorSingle posA,
-    const VectorSingle rotA,
-    const Shape sB,
-    const VectorSingle posB,
-    const VectorSingle rotB
-)const{
+Expected<DistanceOutput> PhysicsWorld::shapePairDistanceInternal(const Shape sA, const VectorSingle posA, const VectorSingle rotA, const Shape sB, const VectorSingle posB, const VectorSingle rotB)const{
     if(sA.type == ShapeType::Compound){
         if(sA.geometryIndex >= this.m_compoundShapes.size())
             return MakeUnexpected(Failure());
@@ -367,10 +344,7 @@ Expected<DistanceOutput> PhysicsWorld::shapePairDistanceInternal(
             VectorSingle posBInA(0.0f);
             VectorSingle rotBInA = QuaternionIdentity();
             RelativeTransformValues(posA, rotA, posB, rotB, posBInA, rotBInA);
-            return this.shapeProxyViewVsMeshDistanceWithRel(
-                pB, posBInA, rotBInA, this.m_meshShapes[sc.childGeometryIndex],
-                posA, rotA, sc.scaleVec(), true, false, s_MaxF32, s_MaxF32
-            );
+            return this.shapeProxyViewVsMeshDistanceWithRel(pB, posBInA, rotBInA, this.m_meshShapes[sc.childGeometryIndex], posA, rotA, sc.scaleVec(), true, false, s_MaxF32, s_MaxF32);
         }
         if(sBConvex && sc.childType == ShapeType::Plane && sc.planeShape().isFiniteExtent()){
             Array<f32x3u, 2u> ptsB;
@@ -902,15 +876,7 @@ Expected<DistanceOutput> PhysicsWorld::shapePairDistanceInternal(
     return this.shapeConvexVsMeshDistance(sA, posA, rotA, sB, posB, rotB, false);
 }
 
-Expected<DistanceOutput> PhysicsWorld::shapeConvexVsMeshDistance(
-    const Shape convexShape,
-    const VectorSingle convexPos,
-    const VectorSingle convexRot,
-    const Shape meshShapeWrap,
-    const VectorSingle meshPos,
-    const VectorSingle meshRot,
-    const b8 flipOrder
-)const{
+Expected<DistanceOutput> PhysicsWorld::shapeConvexVsMeshDistance(const Shape convexShape, const VectorSingle convexPos, const VectorSingle convexRot, const Shape meshShapeWrap, const VectorSingle meshPos, const VectorSingle meshRot, const b8 flipOrder)const{
     if(meshShapeWrap.geometryIndex >= this.m_meshShapes.size())
         return MakeUnexpected(Failure());
     Array<f32x3u, 2u> convexPts;
@@ -1126,13 +1092,7 @@ f32 MeshNodeDistanceLowerBoundSq(const VectorSingle lo, const VectorSingle hi, c
     return AabbPairMinDistanceSq(lo, hi, nodeMin, nodeMax);
 }
 
-ShapeProxyView MeshTriangleDistanceProxy(
-    const MeshTriangle tri,
-    const f32 radius,
-    const VectorSingle scale,
-    const b8 scaled,
-    mut Array<f32x3u, 3u> pts
-){
+ShapeProxyView MeshTriangleDistanceProxy(const MeshTriangle tri, const f32 radius, const VectorSingle scale, const b8 scaled, mut Array<f32x3u, 3u> pts){
     pts[0u] = tri.v0;
     pts[1u] = tri.v1;
     pts[2u] = tri.v2;

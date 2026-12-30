@@ -89,16 +89,7 @@ class TextAreaModelStamp{
         this.textMode = EditTextMode::SingleLine;
     }
 
-    public TextAreaModelStamp(
-        const u64 inInstanceGeneration,
-        const u64 inRevision,
-        const u64 inExternalRevision,
-        const u64 inSelectionGeneration,
-        const u64 inCompositionGeneration,
-        const usize inAnchor,
-        const usize inCaret,
-        const EditTextMode inTextMode
-    ){
+    public TextAreaModelStamp(const u64 inInstanceGeneration, const u64 inRevision, const u64 inExternalRevision, const u64 inSelectionGeneration, const u64 inCompositionGeneration, const usize inAnchor, const usize inCaret, const EditTextMode inTextMode){
         this.instanceGeneration = inInstanceGeneration;
         this.revision = inRevision;
         this.externalRevision = inExternalRevision;
@@ -110,25 +101,29 @@ class TextAreaModelStamp{
     }
 
     public b8 operator==(const TextAreaModelStamp rhs)const{
-        return this.instanceGeneration == rhs.instanceGeneration
+        return
+            this.instanceGeneration == rhs.instanceGeneration
             && this.revision == rhs.revision
             && this.externalRevision == rhs.externalRevision
             && this.selectionGeneration == rhs.selectionGeneration
             && this.compositionGeneration == rhs.compositionGeneration
             && this.anchor == rhs.anchor
             && this.caret == rhs.caret
-            && this.textMode == rhs.textMode;
+            && this.textMode == rhs.textMode
+        ;
     }
 
     public b8 operator!=(const TextAreaModelStamp rhs)const{
-        return this.instanceGeneration != rhs.instanceGeneration
+        return
+            this.instanceGeneration != rhs.instanceGeneration
             || this.revision != rhs.revision
             || this.externalRevision != rhs.externalRevision
             || this.selectionGeneration != rhs.selectionGeneration
             || this.compositionGeneration != rhs.compositionGeneration
             || this.anchor != rhs.anchor
             || this.caret != rhs.caret
-            || this.textMode != rhs.textMode;
+            || this.textMode != rhs.textMode
+        ;
     }
 
     public u64 instanceGeneration;
@@ -248,9 +243,15 @@ EditCommandRequest TranslateEditCommand(const InputCommandIntent intent, const b
 
 b8 IsMutatingEditCommand(const EditCommand command){
     return
-        command == EditCommand::Backspace || command == EditCommand::Delete || command == EditCommand::WordBackspace
-        || command == EditCommand::WordDelete || command == EditCommand::Cut || command == EditCommand::Paste
-        || command == EditCommand::Undo || command == EditCommand::Redo || command == EditCommand::Newline
+        command == EditCommand::Backspace
+        || command == EditCommand::Delete
+        || command == EditCommand::WordBackspace
+        || command == EditCommand::WordDelete
+        || command == EditCommand::Cut
+        || command == EditCommand::Paste
+        || command == EditCommand::Undo
+        || command == EditCommand::Redo
+        || command == EditCommand::Newline
         || command == EditCommand::InsertTab
     ;
 }
@@ -267,18 +268,15 @@ EditLimits ClampEditLimits(const EditLimits limits){
     return bounded;
 }
 
-b8 MatchesEditModelSnapshotSurroundingValues(
-    const StringView modelText,
-    const TextAreaModelStamp current,
-    const StringView expectedText,
-    const TextAreaModelStamp expectedStamp
-){
-    return current.revision == expectedStamp.revision
+b8 MatchesEditModelSnapshotSurroundingValues(const StringView modelText, const TextAreaModelStamp current, const StringView expectedText, const TextAreaModelStamp expectedStamp){
+    return
+        current.revision == expectedStamp.revision
         && current.externalRevision == expectedStamp.externalRevision
         && current.selectionGeneration == expectedStamp.selectionGeneration
         && modelText == expectedText
         && current.anchor == expectedStamp.anchor
-        && current.caret == expectedStamp.caret;
+        && current.caret == expectedStamp.caret
+    ;
 }
 
 b8 MatchesEditModelSnapshotValues(
@@ -290,24 +288,19 @@ b8 MatchesEditModelSnapshotValues(
     const EditCompositionView expectedComposition,
     const TextAreaModelStamp expectedStamp
 ){
-    return currentStamp == expectedStamp
+    return
+        currentStamp == expectedStamp
         && modelText == expectedText
         && currentComposition.active == expectedComposition.active
         && currentComposition.text == expectedPreedit
         && currentComposition.anchor == expectedComposition.anchor
         && currentComposition.caret == expectedComposition.caret
         && currentComposition.replacementStart == expectedComposition.replacementStart
-        && currentComposition.replacementEnd == expectedComposition.replacementEnd;
+        && currentComposition.replacementEnd == expectedComposition.replacementEnd
+    ;
 }
 
-void ClearEditModelSnapshotValues(
-    mut String expectedText,
-    mut String expectedPreedit,
-    mut EditCompositionView expectedComposition,
-    mut TextAreaModelStamp expectedStamp,
-    mut u64 expectedRevision,
-    mut u64 expectedExternalRevision
-){
+void ClearEditModelSnapshotValues(mut String expectedText, mut String expectedPreedit, mut EditCompositionView expectedComposition, mut TextAreaModelStamp expectedStamp, mut u64 expectedRevision, mut u64 expectedExternalRevision){
     expectedText.clear();
     expectedPreedit.clear();
     expectedComposition = EditCompositionView();
@@ -316,14 +309,7 @@ void ClearEditModelSnapshotValues(
     expectedExternalRevision = 0u;
 }
 
-void CaptureEditModelSnapshotSurroundingValues(
-    const StringView text,
-    const TextAreaModelStamp stamp,
-    mut String expectedText,
-    mut TextAreaModelStamp expectedStamp,
-    mut u64 expectedRevision,
-    mut u64 expectedExternalRevision
-){
+void CaptureEditModelSnapshotSurroundingValues(const StringView text, const TextAreaModelStamp stamp, mut String expectedText, mut TextAreaModelStamp expectedStamp, mut u64 expectedRevision, mut u64 expectedExternalRevision){
     expectedText.reserve(text.size());
     if(text.empty())
         expectedText.clear();

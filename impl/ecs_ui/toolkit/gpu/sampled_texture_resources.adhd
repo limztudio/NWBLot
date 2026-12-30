@@ -29,14 +29,7 @@ class GpuSampledTextureImportDesc{
         this.index = 0u;
     }
 
-    public GpuSampledTextureImportDesc(
-        const StringView readyMarkerLabel,
-        const StringView completionLabel,
-        const QueueSubmissionToken readinessToken,
-        const StringView textureMarkerLabel,
-        const TextureHandle texture,
-        const usize index
-    ){
+    public GpuSampledTextureImportDesc(const StringView readyMarkerLabel, const StringView completionLabel, const QueueSubmissionToken readinessToken, const StringView textureMarkerLabel, const TextureHandle texture, const usize index){
         this.readyMarkerLabel = readyMarkerLabel;
         this.completionLabel = completionLabel;
         this.readinessToken = readinessToken;
@@ -62,14 +55,7 @@ class GpuPageTextureUploadDesc{
         this.format = Format::UNKNOWN;
     }
 
-    public GpuPageTextureUploadDesc(
-        const Name name,
-        const Span<u8> pixels,
-        const usize rowPitch,
-        const u32 width,
-        const u32 height,
-        const Format format
-    ){
+    public GpuPageTextureUploadDesc(const Name name, const Span<u8> pixels, const usize rowPitch, const u32 width, const u32 height, const Format format){
         this.name = name;
         this.pixels = pixels;
         this.rowPitch = rowPitch;
@@ -88,14 +74,7 @@ class GpuSampledTextureNameBucket{
 class GpuSampledTextureNameTable{
     private Array<GpuSampledTextureNameBucket, 3u> m_buckets;
 
-    public b8 resolvePair(
-        const u32 category,
-        const usize index,
-        const Name readyPrefix,
-        const Name texturePrefix,
-        mut Name outReady,
-        mut Name outTexture
-    ){
+    public b8 resolvePair(const u32 category, const usize index, const Name readyPrefix, const Name texturePrefix, mut Name outReady, mut Name outTexture){
         if(category >= 3u || index >= s_PaintMaxImages)
             return false;
         mut GpuSampledTextureNameBucket bucket = this.m_buckets[cast<usize>(category)];
@@ -127,10 +106,7 @@ class GpuPageUploadResult{
 };
 
 class GpuSampledTextures{
-    public Expected<GpuPageUploadResult> createAndUploadPage(
-        mut GraphicsRuntime graphics,
-        const GpuPageTextureUploadDesc desc
-    ){
+    public Expected<GpuPageUploadResult> createAndUploadPage(mut GraphicsRuntime graphics, const GpuPageTextureUploadDesc desc){
         TextureDesc description;
         description.setName(desc.name);
         description.setWidth(desc.width);
@@ -153,10 +129,7 @@ class GpuSampledTextures{
             return MakeUnexpected(Failure());
 
         mut GpuDescriptorHeap heap = graphics.getDevice().getDescriptorHeap();
-        const Expected<GpuOwnedTexture<GpuTexture2D<f32x4>>> owned = WrapOwnedGpuTexture<GpuTexture2D<f32x4>>(
-            created.value(),
-            RegisterGpuTexture2D<f32x4>(heap, created.value())
-        );
+        const Expected<GpuOwnedTexture<GpuTexture2D<f32x4>>> owned = WrapOwnedGpuTexture<GpuTexture2D<f32x4>>(created.value(), RegisterGpuTexture2D<f32x4>(heap, created.value()));
         if(!owned.has_value())
             return MakeUnexpected(Failure());
 
@@ -171,27 +144,14 @@ class GpuSampledTextures{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<GpuGraphResourceId, GpuSampledTextureImportError> ImportGpuSampledTextureWithNames(
-    const GpuSampledTextureImportDesc desc,
-    const Name readyIdentity,
-    const Name textureIdentity,
-    mut GpuTaskGraph graph,
-    mut GpuRasterResourceUses uses
-){
+Expected<GpuGraphResourceId, GpuSampledTextureImportError> ImportGpuSampledTextureWithNames(const GpuSampledTextureImportDesc desc, const Name readyIdentity, const Name textureIdentity, mut GpuTaskGraph graph, mut GpuRasterResourceUses uses){
     GpuExternalCompletionDesc completionDesc = GpuExternalCompletionDesc();
     completionDesc.setIdentity(readyIdentity);
     completionDesc.setMarkerLabel(desc.readyMarkerLabel);
     completionDesc.setToken(desc.readinessToken);
     const Expected<GpuExternalCompletionId> readyResult = graph.importExternalCompletion(completionDesc);
     if(!readyResult.has_value()){
-        error(
-            "GpuRenderer: {} {} upload completion import failed (queue={}, generation={}, value={})"
-            , desc.completionLabel
-            , desc.index
-            , desc.readinessToken.physicalQueueIndex
-            , desc.readinessToken.deviceGeneration
-            , desc.readinessToken.value
-        );
+        error("GpuRenderer: {} {} upload completion import failed (queue={}, generation={}, value={})", desc.completionLabel, desc.index, desc.readinessToken.physicalQueueIndex, desc.readinessToken.deviceGeneration, desc.readinessToken.value);
         return MakeUnexpected(GpuSampledTextureImportError::Completion);
     }
     GpuGraphResourceDesc resourceDesc = GpuGraphResourceDesc();

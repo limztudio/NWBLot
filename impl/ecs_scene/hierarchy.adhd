@@ -43,23 +43,13 @@ VectorSingle SafeNormalizeSceneQuaternion(const VectorSingle q){
     return Normalize(q);
 }
 
-void ComposeSceneWorldTransform(
-    const TransformComponent parentWorld,
-    const LocalTransformComponent local,
-    const b8 inheritScale,
-    mut TransformComponent outWorld
-){
+void ComposeSceneWorldTransform(const TransformComponent parentWorld, const LocalTransformComponent local, const b8 inheritScale, mut TransformComponent outWorld){
     TransformComponent normalizedParent = parentWorld;
     normalizedParent.rotation = f32x4(SafeNormalizeSceneQuaternion(VectorSingle(parentWorld.rotation)));
     ComposeSceneWorldTransformNormalizedParent(normalizedParent, local, inheritScale, outWorld);
 }
 
-void ComposeSceneWorldTransformNormalizedParent(
-    const TransformComponent parentWorld,
-    const LocalTransformComponent local,
-    const b8 inheritScale,
-    mut TransformComponent outWorld
-){
+void ComposeSceneWorldTransformNormalizedParent(const TransformComponent parentWorld, const LocalTransformComponent local, const b8 inheritScale, mut TransformComponent outWorld){
     VectorSingle pScale = VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
     if(inheritScale)
         pScale = VectorSingle(parentWorld.scale);
@@ -71,12 +61,7 @@ void ComposeSceneWorldTransformNormalizedParent(
     outWorld.scale = f32x4(pScale * VectorSingle(local.scale), 0.0f);
 }
 
-void DecomposeWorldToSceneLocalTransform(
-    const TransformComponent parentWorld,
-    const TransformComponent childWorld,
-    const b8 inheritScale,
-    mut LocalTransformComponent outLocal
-){
+void DecomposeWorldToSceneLocalTransform(const TransformComponent parentWorld, const TransformComponent childWorld, const b8 inheritScale, mut LocalTransformComponent outLocal){
     const VectorSingle pRot = SafeNormalizeSceneQuaternion(VectorSingle(parentWorld.rotation));
     const VectorSingle cRot = SafeNormalizeSceneQuaternion(VectorSingle(childWorld.rotation));
     const VectorSingle pRotInv = QuaternionConjugate(pRot);
@@ -226,10 +211,7 @@ EntityID FindSceneEntityByName(const EntityID requester, const Name targetName, 
     EntityID scopedMatch = s_InvalidEntityId;
     EntityID fallbackMatch = s_InvalidEntityId;
     mut World worldMut = world;
-    world.view<SceneEntityNameComponent>().each(lambda[const targetName, const requesterScopeId, mut worldMut, mut scopedMatch, mut fallbackMatch](
-        const EntityID entity,
-        const SceneEntityNameComponent entry
-    ) -> void{
+    world.view<SceneEntityNameComponent>().each(lambda[const targetName, const requesterScopeId, mut worldMut, mut scopedMatch, mut fallbackMatch](const EntityID entity, const SceneEntityNameComponent entry) -> void{
         if(scopedMatch.valid() || entry.name == s_NameNone || entry.name != targetName || !worldMut.alive(entity))
             return;
         if(requesterScopeId != 0u && entry.scopeId == requesterScopeId){
@@ -246,10 +228,7 @@ EntityID FindSceneEntityByName(const EntityID requester, const Name targetName, 
 
 u32 AllocateSceneNameScopeId(mut World world){
     u32 maxScope = 0u;
-    world.view<SceneEntityNameComponent>().each(lambda[mut maxScope](
-        const EntityID entity,
-        const SceneEntityNameComponent entry
-    ) -> void{
+    world.view<SceneEntityNameComponent>().each(lambda[mut maxScope](const EntityID entity, const SceneEntityNameComponent entry) -> void{
         if(entry.scopeId > maxScope)
             maxScope = entry.scopeId;
     });

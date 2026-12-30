@@ -10,13 +10,7 @@
 
 class RefractionClassifyTilesPipeline{
     [numthreads(s_ShaderRefractionGroupSize, s_ShaderRefractionGroupSize)]
-    public void compute(
-        const GpuTexture2D<f32x4> refractionDepth,
-        const u32 width,
-        const u32 height,
-        mut GpuBuffer<u32> tileList,
-        mut GpuBuffer<u32> tileArguments
-    ){
+    public void compute(const GpuTexture2D<f32x4> refractionDepth, const u32 width, const u32 height, mut GpuBuffer<u32> tileList, mut GpuBuffer<u32> tileArguments){
         const u32x3u dispatchThreadId = GpuIndex3();
         const u32x3u groupId = GpuGroupId3();
         const u32 groupIndex = GpuGroupIndex();
@@ -49,14 +43,7 @@ class RefractionClassifyTilesPipeline{
 
 class RefractionClassifyPixelsPipeline{
     [numthreads(s_ShaderRefractionGroupSize, s_ShaderRefractionGroupSize)]
-    public void compute(
-        const GpuTexture2D<f32x4> refractionDepth,
-        const u32 width,
-        const u32 height,
-        const u32 pixelCapacity,
-        mut GpuBuffer<u32> pixelList,
-        mut GpuBuffer<u32> pixelArguments
-    ){
+    public void compute(const GpuTexture2D<f32x4> refractionDepth, const u32 width, const u32 height, const u32 pixelCapacity, mut GpuBuffer<u32> pixelList, mut GpuBuffer<u32> pixelArguments){
         const u32x3u dispatchThreadId = GpuIndex3();
         const u32 groupIndex = GpuGroupIndex();
         [groupshared] Array<u32, 2u> g_NwbRefrPixelMask;

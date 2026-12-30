@@ -23,13 +23,7 @@ void NwbLightSpaceInitDeferredWorkgroup(const u32 localIndex){
     }
 }
 
-void NwbLightSpaceAppendDeferredWorkgroup(
-    const u32 localIndex,
-    const b8 anyDeferred,
-    const u32x2u pixel,
-    mut GpuBuffer<u32> deferredFallbackList,
-    mut GpuBuffer<u32> deferredFallbackArgs
-){
+void NwbLightSpaceAppendDeferredWorkgroup(const u32 localIndex, const b8 anyDeferred, const u32x2u pixel, mut GpuBuffer<u32> deferredFallbackList, mut GpuBuffer<u32> deferredFallbackArgs){
     if(anyDeferred){
         const u32 laneBit = 1u << (localIndex & 31u);
         if(localIndex < 32u)

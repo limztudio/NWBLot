@@ -20,14 +20,7 @@ const StringView s_TelemetryEventKindMemoryFrame = "memoryFrame";
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-usize ComputeTelemetryGraphJsonReserveBytes(
-    const usize nodeCount,
-    const usize edgeCount,
-    const usize labelBytes,
-    const usize runtimeStatisticsNodes,
-    const usize physicalQueueCount,
-    const usize packetSubmissionCount
-){
+usize ComputeTelemetryGraphJsonReserveBytes(const usize nodeCount, const usize edgeCount, const usize labelBytes, const usize runtimeStatisticsNodes, const usize physicalQueueCount, const usize packetSubmissionCount){
     return s_LogTelemetryReportJsonBytesPerGraph
         + nodeCount * s_LogTelemetryReportJsonBytesPerNode
         + edgeCount * s_LogTelemetryReportJsonBytesPerEdge

@@ -90,7 +90,8 @@ class SplitterState : NoCopy{
 
 
 b8 IsValidSplitterOptions(const SplitterOptions options){
-    return options.orientation < SplitterOrientation::kCount
+    return
+        options.orientation < SplitterOrientation::kCount
         && IsValidLayoutSize(options.width)
         && IsValidLayoutSize(options.height)
         && IsFinite(VectorSingle(options.minFirst, options.minSecond, options.handleThickness, options.keyboardStep))
@@ -98,17 +99,20 @@ b8 IsValidSplitterOptions(const SplitterOptions options){
         && options.minSecond >= 0.0f
         && options.handleThickness > 0.0f
         && options.keyboardStep > 0.0f
-        && options.keyboardStep <= 1.0f;
+        && options.keyboardStep <= 1.0f
+    ;
 }
 
 b8 IsValidSplitterStyle(const SplitterStyle style){
-    return IsValidPaintColor(style.handleColor)
+    return
+        IsValidPaintColor(style.handleColor)
         && IsValidPaintColor(style.gripColor)
         && IsValidPaintColor(style.hoverTint)
         && IsValidPaintColor(style.pressedTint)
         && IsValidPaintColor(style.disabledTint)
         && IsFinite(VectorSingle(style.handleThickness))
-        && style.handleThickness > 0.0f;
+        && style.handleThickness > 0.0f
+    ;
 }
 
 f32 ResolveClampedSplitterRatio(const f32 ratio, const f32 available, const f32 minFirst, const f32 minSecond){

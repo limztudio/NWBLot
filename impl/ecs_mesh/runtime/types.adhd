@@ -62,13 +62,7 @@ usize FindInlineRuntimeMeshRequest(const Span<RuntimeMeshRequestEntry> entries, 
     return inlineCount;
 }
 
-b8 TryAddInlineRuntimeMeshRequest(
-    mut Array<RuntimeMeshRequestEntry, s_RuntimeMeshRequestInlineCapacity> entries,
-    mut usize inoutInlineCount,
-    mut usize inoutRemainingCount,
-    const NameHash name,
-    const u64 version
-){
+b8 TryAddInlineRuntimeMeshRequest(mut Array<RuntimeMeshRequestEntry, s_RuntimeMeshRequestInlineCapacity> entries, mut usize inoutInlineCount, mut usize inoutRemainingCount, const NameHash name, const u64 version){
     if(FindInlineRuntimeMeshRequest(entries, inoutInlineCount, name, version) < inoutInlineCount)
         return true;
     if(inoutInlineCount < s_RuntimeMeshRequestInlineCapacity){
@@ -80,13 +74,7 @@ b8 TryAddInlineRuntimeMeshRequest(
     return false;
 }
 
-void MarkInlineRuntimeMeshRequestLive(
-    mut Array<RuntimeMeshRequestEntry, s_RuntimeMeshRequestInlineCapacity> entries,
-    mut usize inoutRemainingCount,
-    const usize inlineCount,
-    const NameHash name,
-    const u64 version
-){
+void MarkInlineRuntimeMeshRequestLive(mut Array<RuntimeMeshRequestEntry, s_RuntimeMeshRequestInlineCapacity> entries, mut usize inoutRemainingCount, const usize inlineCount, const NameHash name, const u64 version){
     const usize index = FindInlineRuntimeMeshRequest(entries, inlineCount, name, version);
     if(index < inlineCount && !entries[index].found){
         entries[index].found = true;
@@ -137,13 +125,7 @@ Name DeriveRuntimeResourceName(const Name sourceName, const u64 ownerId, const u
     return finished.value();
 }
 
-Name DeriveNamedRuntimeBufferName(
-    const Name sourceName,
-    const u64 handleValue,
-    const u32 editRevision,
-    const StringView suffix,
-    const StringView label
-){
+Name DeriveNamedRuntimeBufferName(const Name sourceName, const u64 handleValue, const u32 editRevision, const StringView suffix, const StringView label){
     const Name bufferName = DeriveRuntimeResourceName(sourceName, handleValue, editRevision, suffix);
     if(bufferName == s_NameNone)
         error("MeshSkinningRuntimeCache: failed to derive {} buffer name for runtime mesh '{}'", label, handleValue);
@@ -168,12 +150,7 @@ b8 ValidateReconstructedRuntimeTriangleIndexCount(const usize reconstructedCount
     if(reconstructedCount == expectedCount)
         return true;
 
-    error(
-        "MeshSkinningRuntimeCache: reconstructed ray tracing index count {} does not match expected {} for runtime mesh '{}'"
-        , cast<u64>(reconstructedCount)
-        , cast<u64>(expectedCount)
-        , handleValue
-    );
+    error("MeshSkinningRuntimeCache: reconstructed ray tracing index count {} does not match expected {} for runtime mesh '{}'", cast<u64>(reconstructedCount), cast<u64>(expectedCount), handleValue);
     return false;
 }
 
@@ -200,14 +177,7 @@ Expected<Name> DeriveMeshBufferName(const Name meshName, const StringView suffix
     return derived.value();
 }
 
-b8 ValidateMeshRawBufferLogicalByteCount(
-    const b8 hasBuffer,
-    const u32 structStride,
-    const u64 byteSize,
-    const u32 logicalByteCount,
-    const Name meshName,
-    const StringView label
-){
+b8 ValidateMeshRawBufferLogicalByteCount(const b8 hasBuffer, const u32 structStride, const u64 byteSize, const u32 logicalByteCount, const Name meshName, const StringView label){
     if(!hasBuffer){
         error("RendererSystem: mesh '{}' has no {} buffer", meshName.resolvedText(), label);
         return false;

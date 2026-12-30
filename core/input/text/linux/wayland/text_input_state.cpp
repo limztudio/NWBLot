@@ -37,21 +37,19 @@ static constexpr usize s_MaxSurroundingBytes = 4000u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 CanApplyWaylandTextInputDeletion(
-    const WaylandTextInputProvenance& provenance,
-    const u64 currentRevision,
-    const WaylandTextInputSurroundingState& wire,
-    const usize anchorByte,
-    const usize caretByte,
-    const usize beforeBytes,
-    const usize afterBytes
-)noexcept{
+b8 CanApplyWaylandTextInputDeletion(const WaylandTextInputProvenance& provenance, const u64 currentRevision, const WaylandTextInputSurroundingState& wire, const usize anchorByte, const usize caretByte, const usize beforeBytes, const usize afterBytes)noexcept{
     if(
-        !provenance.token.valid() || !provenance.revisionKnown || currentRevision == 0u
-        || provenance.revision != currentRevision || wire.m_revision != currentRevision
-        || wire.m_anchorByte > wire.m_lengthBytes || wire.m_caretByte > wire.m_lengthBytes
-        || anchorByte < wire.m_offsetByte || caretByte < wire.m_offsetByte
-        || anchorByte - wire.m_offsetByte != wire.m_anchorByte || caretByte - wire.m_offsetByte != wire.m_caretByte
+        !provenance.token.valid()
+        || !provenance.revisionKnown
+        || currentRevision == 0u
+        || provenance.revision != currentRevision
+        || wire.m_revision != currentRevision
+        || wire.m_anchorByte > wire.m_lengthBytes
+        || wire.m_caretByte > wire.m_lengthBytes
+        || anchorByte < wire.m_offsetByte
+        || caretByte < wire.m_offsetByte
+        || anchorByte - wire.m_offsetByte != wire.m_anchorByte
+        || caretByte - wire.m_offsetByte != wire.m_caretByte
     )
         return false;
     return beforeBytes <= Min(wire.m_anchorByte, wire.m_caretByte) && afterBytes <= wire.m_lengthBytes - Max(wire.m_anchorByte, wire.m_caretByte);

@@ -104,8 +104,7 @@ b8 RunGpuLiveShapeEdits(mut PhysicsGpuDispatcher dispatcher){
         return false;
     if(!world.setShapeEnableSensorEvents(sensorId, true))
         return false;
-    if(dispatcher.stepWorldGpu(world, dt, 4u) != PhysicsGpuStepResult::Completed || world.sensorBeginEvents().size() != 1u
-        || !(world.sensorBeginEvents()[0u].sensorShapeId == sensorId) || !(world.sensorBeginEvents()[0u].visitorShapeId == visitorId)){
+    if(dispatcher.stepWorldGpu(world, dt, 4u) != PhysicsGpuStepResult::Completed || world.sensorBeginEvents().size() != 1u || !(world.sensorBeginEvents()[0u].sensorShapeId == sensorId) || !(world.sensorBeginEvents()[0u].visitorShapeId == visitorId)){
         error("PhysicsStressSmoke: resident GPU ignored the live sensor flag");
         return false;
     }
@@ -172,13 +171,7 @@ b8 RunGpuParityCoreSubtest(mut PhysicsGpuDispatcher gpuDispatcher, mut f32 outHu
     }
 
     if(!cpuSawBegin || !cpuSawStay || !gpuSawBegin || !gpuSawStay){
-        error(
-            "PhysicsStressSmoke: sensor parity failed (cpu={}/{} gpu={}/{})"
-            , cast<u32>(cpuSawBegin)
-            , cast<u32>(cpuSawStay)
-            , cast<u32>(gpuSawBegin)
-            , cast<u32>(gpuSawStay)
-        );
+        error("PhysicsStressSmoke: sensor parity failed (cpu={}/{} gpu={}/{})", cast<u32>(cpuSawBegin), cast<u32>(cpuSawStay), cast<u32>(gpuSawBegin), cast<u32>(gpuSawStay));
         return false;
     }
 
@@ -189,20 +182,8 @@ b8 RunGpuParityCoreSubtest(mut PhysicsGpuDispatcher gpuDispatcher, mut f32 outHu
         const f32x4 gVel = gpuWorld.tryGetLinearVelocity(gpuBodies[bi]).value();
         const f32 posDiff = ComputeVec3MaxDiff(VectorSingle(cXf.position), VectorSingle(gXf.position));
         const f32 velDiff = ComputeVec3MaxDiff(VectorSingle(cVel), VectorSingle(gVel));
-        if(
-            !IsFinite(VectorSingle(gXf.position))
-            || !IsFinite(VectorSingle(gVel))
-            || gXf.position.y <= 0.1f
-            || posDiff >= 0.12f
-            || velDiff >= 0.5f
-        ){
-            error(
-                "PhysicsStressSmoke: core parity body {} mismatch (gpuY={:.3f} posDiff={:.4f} velDiff={:.4f})"
-                , bi
-                , gXf.position.y
-                , posDiff
-                , velDiff
-            );
+        if(!IsFinite(VectorSingle(gXf.position)) || !IsFinite(VectorSingle(gVel)) || gXf.position.y <= 0.1f || posDiff >= 0.12f || velDiff >= 0.5f){
+            error("PhysicsStressSmoke: core parity body {} mismatch (gpuY={:.3f} posDiff={:.4f} velDiff={:.4f})", bi, gXf.position.y, posDiff, velDiff);
             return false;
         }
     }
@@ -290,7 +271,8 @@ b8 BuildAllSevenJointsScene(mut PhysicsWorld w, mut Vector<BodyId> outFollowers)
 
     fd.position = f32x4(0.0f, 18.2f, 0.0f, 0.0f);
     const BodyId b0 = w.createBody(fd).value();
-    if(!w.createSphereShape(b0, sd, followSph.value()).has_value()) return false;
+    if(!w.createSphereShape(b0, sd, followSph.value()).has_value())
+        return false;
     outFollowers.push_back(b0);
     JointDef j0;
     j0.settings.type = JointType::Distance;
@@ -303,12 +285,14 @@ b8 BuildAllSevenJointsScene(mut PhysicsWorld w, mut Vector<BodyId> outFollowers)
     j0.settings.enableLimit = true;
     j0.settings.minLength = 0.8f;
     j0.settings.maxLength = 2.2f;
-    if(!w.createJoint(j0).has_value()) return false;
+    if(!w.createJoint(j0).has_value())
+        return false;
 
     fd.position = f32x4(12.0f, 18.5f, 0.0f, 0.0f);
     fd.linearVelocity = f32x4(2.0f, 0.0f, 1.0f, 0.0f);
     const BodyId b1 = w.createBody(fd).value();
-    if(!w.createSphereShape(b1, sd, followSph.value()).has_value()) return false;
+    if(!w.createSphereShape(b1, sd, followSph.value()).has_value())
+        return false;
     outFollowers.push_back(b1);
     JointDef j1;
     j1.settings.type = JointType::Spherical;
@@ -319,12 +303,14 @@ b8 BuildAllSevenJointsScene(mut PhysicsWorld w, mut Vector<BodyId> outFollowers)
     j1.settings.swingLimit = 0.6f;
     j1.settings.lowerLimit = -0.5f;
     j1.settings.upperLimit = 0.5f;
-    if(!w.createJoint(j1).has_value()) return false;
+    if(!w.createJoint(j1).has_value())
+        return false;
     fd.linearVelocity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
 
     fd.position = f32x4(25.5f, 20.0f, 0.0f, 0.0f);
     const BodyId b2 = w.createBody(fd).value();
-    if(!w.createSphereShape(b2, sd, followSph.value()).has_value()) return false;
+    if(!w.createSphereShape(b2, sd, followSph.value()).has_value())
+        return false;
     outFollowers.push_back(b2);
     JointDef j2;
     j2.settings.type = JointType::Revolute;
@@ -340,11 +326,13 @@ b8 BuildAllSevenJointsScene(mut PhysicsWorld w, mut Vector<BodyId> outFollowers)
     j2.settings.motorSpeed = 2.0f;
     j2.settings.maxTorque = 40.0f;
     j2.settings.maxMotorForce = 40.0f;
-    if(!w.createJoint(j2).has_value()) return false;
+    if(!w.createJoint(j2).has_value())
+        return false;
 
     fd.position = f32x4(36.0f, 19.5f, 0.0f, 0.0f);
     const BodyId b3 = w.createBody(fd).value();
-    if(!w.createSphereShape(b3, sd, followSph.value()).has_value()) return false;
+    if(!w.createSphereShape(b3, sd, followSph.value()).has_value())
+        return false;
     outFollowers.push_back(b3);
     JointDef j3;
     j3.settings.type = JointType::Prismatic;
@@ -358,22 +346,26 @@ b8 BuildAllSevenJointsScene(mut PhysicsWorld w, mut Vector<BodyId> outFollowers)
     j3.settings.enableMotor = true;
     j3.settings.motorSpeed = 1.5f;
     j3.settings.maxMotorForce = 40.0f;
-    if(!w.createJoint(j3).has_value()) return false;
+    if(!w.createJoint(j3).has_value())
+        return false;
 
     fd.position = f32x4(48.0f, 19.0f, 0.0f, 0.0f);
     const BodyId b4 = w.createBody(fd).value();
-    if(!w.createSphereShape(b4, sd, followSph.value()).has_value()) return false;
+    if(!w.createSphereShape(b4, sd, followSph.value()).has_value())
+        return false;
     outFollowers.push_back(b4);
     JointDef j4;
     j4.settings.type = JointType::Fixed;
     j4.bodyIdA = anchors[4u];
     j4.bodyIdB = b4;
     j4.settings.localAnchorB = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
-    if(!w.createJoint(j4).has_value()) return false;
+    if(!w.createJoint(j4).has_value())
+        return false;
 
     fd.position = f32x4(60.0f, 19.5f, 0.0f, 0.0f);
     const BodyId b5 = w.createBody(fd).value();
-    if(!w.createSphereShape(b5, sd, followSph.value()).has_value()) return false;
+    if(!w.createSphereShape(b5, sd, followSph.value()).has_value())
+        return false;
     outFollowers.push_back(b5);
     JointDef j5;
     j5.settings.type = JointType::Motor;
@@ -383,11 +375,13 @@ b8 BuildAllSevenJointsScene(mut PhysicsWorld w, mut Vector<BodyId> outFollowers)
     j5.settings.maxMotorForce = 60.0f;
     j5.settings.maxTorque = 40.0f;
     j5.settings.correctionFactor = 0.3f;
-    if(!w.createJoint(j5).has_value()) return false;
+    if(!w.createJoint(j5).has_value())
+        return false;
 
     fd.position = f32x4(72.0f, 18.5f, 0.0f, 0.0f);
     const BodyId b6 = w.createBody(fd).value();
-    if(!w.createSphereShape(b6, sd, followSph.value()).has_value()) return false;
+    if(!w.createSphereShape(b6, sd, followSph.value()).has_value())
+        return false;
     outFollowers.push_back(b6);
     JointDef j6;
     j6.settings.type = JointType::Wheel;
@@ -406,12 +400,14 @@ b8 BuildAllSevenJointsScene(mut PhysicsWorld w, mut Vector<BodyId> outFollowers)
     j6.settings.motorSpeed = 3.0f;
     j6.settings.maxTorque = 30.0f;
     j6.settings.maxMotorForce = 30.0f;
-    if(!w.createJoint(j6).has_value()) return false;
+    if(!w.createJoint(j6).has_value())
+        return false;
 
     fd.position = f32x4(84.0f, 19.0f, 0.0f, 0.0f);
     fd.linearVelocity = f32x4(0.0f, -25.0f, 0.0f, 0.0f);
     const BodyId b7 = w.createBody(fd).value();
-    if(!w.createSphereShape(b7, sd, followSph.value()).has_value()) return false;
+    if(!w.createSphereShape(b7, sd, followSph.value()).has_value())
+        return false;
     outFollowers.push_back(b7);
     JointDef j7;
     j7.settings.type = JointType::Fixed;
@@ -443,13 +439,7 @@ b8 RunGpuParityJointsSubtest(mut PhysicsGpuDispatcher gpuDispatcher){
             return false;
         const WorldStepStats st = joGpu.lastStepStats();
         if(st.contactCount != 0u || st.jointCount != 2u || st.backendUsed != ExecutionBackendUsed::Gpu){
-            error(
-                "PhysicsStressSmoke: joint-only island parity failed on step {} (contacts={} joints={} backend={})"
-                , step
-                , st.contactCount
-                , st.jointCount
-                , cast<u32>(st.backendUsed)
-            );
+            error("PhysicsStressSmoke: joint-only island parity failed on step {} (contacts={} joints={} backend={})", step, st.contactCount, st.jointCount, cast<u32>(st.backendUsed));
             return false;
         }
     }
@@ -665,8 +655,7 @@ b8 RunGpuQueryFilterParity(mut PhysicsGpuDispatcher gpuDispatcher){
     rays[1u].ignoreBodyId = body;
     rays[2u].ignoreShapeId = shape;
     Vector<RayCastDoubleHit> hits;
-    if(!gpuDispatcher.rayCastBatchGpuDouble(world, Span<RayCastDoubleInput>(rays.data(), 3u), hits)
-        || hits.size() != 3u || !hits[0u].hit || !(hits[0u].shapeId == shape) || hits[1u].hit || hits[2u].hit){
+    if(!gpuDispatcher.rayCastBatchGpuDouble(world, Span<RayCastDoubleInput>(rays.data(), 3u), hits) || hits.size() != 3u || !hits[0u].hit || !(hits[0u].shapeId == shape) || hits[1u].hit || hits[2u].hit){
         error("PhysicsStressSmoke: GPU ray exclusions did not respect body and shape generations");
         return false;
     }
@@ -679,8 +668,7 @@ b8 RunGpuQueryFilterParity(mut PhysicsGpuDispatcher gpuDispatcher){
     casts[0u].ignoreBodyId = removedBody;
     casts[0u].ignoreShapeId = removedShape;
     Vector<GpuPhysicsSpatialQueryResult> castHits;
-    if(!gpuDispatcher.castShapeBatchGpu(world, Span<ShapeProxy>(probes.data(), 1u), Span<ShapeCastInput>(casts.data(), 1u), castHits)
-        || castHits.size() != 1u || castHits[0u].hitIds.w == 0u || castHits[0u].hitIds.x != shape.index){
+    if(!gpuDispatcher.castShapeBatchGpu(world, Span<ShapeProxy>(probes.data(), 1u), Span<ShapeCastInput>(casts.data(), 1u), castHits) || castHits.size() != 1u || castHits[0u].hitIds.w == 0u || castHits[0u].hitIds.x != shape.index){
         error("PhysicsStressSmoke: GPU shape cast ignored a reused slot");
         return false;
     }
@@ -697,8 +685,7 @@ b8 RunGpuQueryFilterParity(mut PhysicsGpuDispatcher gpuDispatcher){
     rays[2u] = rays[0u];
     rays[2u].filter.broadPhaseLayer = 5u;
     world.setBroadPhaseLayerMask(5u, u32.max & ~(1u << 7u));
-    if(!gpuDispatcher.rayCastBatchGpuDouble(world, Span<RayCastDoubleInput>(rays.data(), 3u), hits)
-        || hits.size() != 3u || !hits[0u].hit || hits[1u].hit || hits[2u].hit){
+    if(!gpuDispatcher.rayCastBatchGpuDouble(world, Span<RayCastDoubleInput>(rays.data(), 3u), hits) || hits.size() != 3u || !hits[0u].hit || hits[1u].hit || hits[2u].hit){
         error("PhysicsStressSmoke: GPU batch lost 64-bit filter or broad-phase layer rules");
         return false;
     }
@@ -709,10 +696,16 @@ b8 RunGpuQueryFilterParity(mut PhysicsGpuDispatcher gpuDispatcher){
     rays[0u].useCustomFilter = false;
     rays[1u] = rays[0u];
     rays[1u].useCustomFilter = true;
-    if(!gpuDispatcher.rayCastBatchGpuDouble(world, Span<RayCastDoubleInput>(rays.data(), 2u), hits)
-        || hits.size() != 2u || !hits[0u].hit || hits[1u].hit
+    if(
+        !gpuDispatcher.rayCastBatchGpuDouble(world, Span<RayCastDoubleInput>(rays.data(), 2u), hits)
+        || hits.size() != 2u
+        || !hits[0u].hit
+        || hits[1u].hit
         || !gpuDispatcher.castShapeBatchGpu(world, Span<ShapeProxy>(probes.data(), 1u), Span<ShapeCastInput>(casts.data(), 1u), castHits)
-        || castHits.size() != 1u || castHits[0u].hitIds.w == 0u || castHits[0u].hitIds.x != shape.index){
+        || castHits.size() != 1u
+        || castHits[0u].hitIds.w == 0u
+        || castHits[0u].hitIds.x != shape.index
+    ){
         error("PhysicsStressSmoke: GPU batch did not honor per-query custom filter selection");
         return false;
     }
@@ -748,24 +741,42 @@ b8 RunGpuQueryFeatureParity(mut PhysicsGpuDispatcher gpuDispatcher){
     }
     Vector<RayCastDoubleHit> rayHits;
     Vector<ShapeCastDoubleHit> castHits;
-    if(!gpuDispatcher.rayCastBatchGpuDouble(world, Span<RayCastDoubleInput>(rays.data(), 2u), rayHits)
+    if(
+        !gpuDispatcher.rayCastBatchGpuDouble(world, Span<RayCastDoubleInput>(rays.data(), 2u), rayHits)
         || !gpuDispatcher.castShapeBatchGpuDouble(world, Span<ShapeProxy>(probes.data(), 2u), Span<ShapeCastDoubleInput>(casts.data(), 2u), castHits)
-        || rayHits.size() != 2u || castHits.size() != 2u)
+        || rayHits.size() != 2u
+        || castHits.size() != 2u
+    )
         return false;
     for(usize i = 0u; i < 2u; ++i){
         const RayCastDoubleHit ray = world.rayCastClosestDouble(rays[i]);
         const ShapeCastDoubleHit castHit = world.shapeCastClosestDouble(probes[i], casts[i]);
-        if(!ray.hit || !castHit.hit || !(rayHits[i].shapeId == ray.shapeId) || !(castHits[i].shapeId == castHit.shapeId)
-            || rayHits[i].subShapeIndex != ray.subShapeIndex || castHits[i].subShapeIndex != castHit.subShapeIndex
-            || rayHits[i].segmentIndex != ray.segmentIndex || castHits[i].segmentIndex != castHit.segmentIndex){
-            error("PhysicsStressSmoke: ray and shape feature mismatch {} ray {}/{} vs {}/{} cast {}/{} vs {}/{}", i,
-                rayHits[i].subShapeIndex, rayHits[i].segmentIndex, ray.subShapeIndex, ray.segmentIndex,
-                castHits[i].subShapeIndex, castHits[i].segmentIndex, castHit.subShapeIndex, castHit.segmentIndex);
+        if(
+            !ray.hit
+            || !castHit.hit
+            || !(rayHits[i].shapeId == ray.shapeId)
+            || !(castHits[i].shapeId == castHit.shapeId)
+            || rayHits[i].subShapeIndex != ray.subShapeIndex
+            || castHits[i].subShapeIndex != castHit.subShapeIndex
+            || rayHits[i].segmentIndex != ray.segmentIndex
+            || castHits[i].segmentIndex != castHit.segmentIndex
+        ){
+            error(
+                "PhysicsStressSmoke: ray and shape feature mismatch {} ray {}/{} vs {}/{} cast {}/{} vs {}/{}"
+                , i
+                , rayHits[i].subShapeIndex
+                , rayHits[i].segmentIndex
+                , ray.subShapeIndex
+                , ray.segmentIndex
+                , castHits[i].subShapeIndex
+                , castHits[i].segmentIndex
+                , castHit.subShapeIndex
+                , castHit.segmentIndex
+            );
             return false;
         }
     }
-    return rayHits[0u].shapeId == compound && rayHits[0u].subShapeIndex == 1u
-        && rayHits[1u].shapeId == chain && rayHits[1u].segmentIndex == 1u;
+    return rayHits[0u].shapeId == compound && rayHits[0u].subShapeIndex == 1u && rayHits[1u].shapeId == chain && rayHits[1u].segmentIndex == 1u;
 }
 
 b8 RunWideBoxCastParity(mut PhysicsGpuDispatcher gpuDispatcher){
@@ -867,14 +878,20 @@ b8 RunGpuParitySpatialQueriesSubtest(mut PhysicsGpuDispatcher gpuDispatcher){
             error("PhysicsStressSmoke: collected a batch from an unrelated world");
             return false;
         }
-        if(!first.valid || !second.valid || !gpuDispatcher.collectBatchSpatialQueries(qWorld, second, results, multi)
-            || results.size() != 1u || results[0u].hitIds.w == 0u || results[0u].hitIds.x != sCapsule.index || !multi.empty()){
+        if(!first.valid || !second.valid || !gpuDispatcher.collectBatchSpatialQueries(qWorld, second, results, multi) || results.size() != 1u || results[0u].hitIds.w == 0u || results[0u].hitIds.x != sCapsule.index || !multi.empty()){
             error("PhysicsStressSmoke: unable to collect the later asynchronous shape cast");
             return false;
         }
-        if(!gpuDispatcher.isSpatialQueryBatchReady(first) || !gpuDispatcher.collectBatchSpatialQueries(qWorld, first, results, multi)
-            || results.size() != 1u || results[0u].hitIds.w == 0u || results[0u].hitIds.x != sSphere.index
-            || multi.size() != 2u || multi[0u].hitIds.x != sSphere.index || multi[1u].hitIds.w != 0u){
+        if(
+            !gpuDispatcher.isSpatialQueryBatchReady(first)
+            || !gpuDispatcher.collectBatchSpatialQueries(qWorld, first, results, multi)
+            || results.size() != 1u
+            || results[0u].hitIds.w == 0u
+            || results[0u].hitIds.x != sSphere.index
+            || multi.size() != 2u
+            || multi[0u].hitIds.x != sSphere.index
+            || multi[1u].hitIds.w != 0u
+        ){
             error("PhysicsStressSmoke: asynchronous shape cast lost its results after a second submission");
             return false;
         }
@@ -982,19 +999,8 @@ b8 RunGpuParitySpatialQueriesSubtest(mut PhysicsGpuDispatcher gpuDispatcher){
             return false;
         }
         if(cpuHit.hit){
-            if(
-                gr.hitIds.x != cpuHit.shapeId.index
-                || Abs(VectorSingle(gr.hitPointFraction.w - cpuHit.fraction)).x >= 0.05f
-                || ComputeVec3MaxDiff(VectorSingle(gr.hitPointFraction), VectorSingle(cpuHit.point)) >= 0.05f
-            ){
-                error(
-                    "PhysicsStressSmoke: ray query {} detail mismatch (cpuShape={} gpuShape={} cpuFrac={:.3f} gpuFrac={:.3f})"
-                    , qi
-                    , cpuHit.shapeId.index
-                    , gr.hitIds.x
-                    , cpuHit.fraction
-                    , gr.hitPointFraction.w
-                );
+            if(gr.hitIds.x != cpuHit.shapeId.index || Abs(VectorSingle(gr.hitPointFraction.w - cpuHit.fraction)).x >= 0.05f || ComputeVec3MaxDiff(VectorSingle(gr.hitPointFraction), VectorSingle(cpuHit.point)) >= 0.05f){
+                error("PhysicsStressSmoke: ray query {} detail mismatch (cpuShape={} gpuShape={} cpuFrac={:.3f} gpuFrac={:.3f})", qi, cpuHit.shapeId.index, gr.hitIds.x, cpuHit.fraction, gr.hitPointFraction.w);
                 return false;
             }
         }
@@ -1028,12 +1034,7 @@ b8 RunGpuParitySpatialQueriesSubtest(mut PhysicsGpuDispatcher gpuDispatcher){
         const b8 cpuAny = !cpuOverlaps.empty();
         const b8 gpuAny = gr.hitIds.w != 0u;
         if(gpuAny != cpuAny || gr.hitIds.z != cast<u32>(cpuOverlaps.size())){
-            error(
-                "PhysicsStressSmoke: sphere overlap {} parity mismatch (cpuCount={} gpuCount={})"
-                , qi
-                , cpuOverlaps.size()
-                , gr.hitIds.z
-            );
+            error("PhysicsStressSmoke: sphere overlap {} parity mismatch (cpuCount={} gpuCount={})", qi, cpuOverlaps.size(), gr.hitIds.z);
             return false;
         }
     }
@@ -1048,12 +1049,7 @@ b8 RunGpuParitySpatialQueriesSubtest(mut PhysicsGpuDispatcher gpuDispatcher){
         const b8 cpuAny = !cpuOverlaps.empty();
         const b8 gpuAny = gr.hitIds.w != 0u;
         if(gpuAny != cpuAny || gr.hitIds.z != cast<u32>(cpuOverlaps.size())){
-            error(
-                "PhysicsStressSmoke: AABB overlap {} parity mismatch (cpuCount={} gpuCount={})"
-                , qi
-                , cpuOverlaps.size()
-                , gr.hitIds.z
-            );
+            error("PhysicsStressSmoke: AABB overlap {} parity mismatch (cpuCount={} gpuCount={})", qi, cpuOverlaps.size(), gr.hitIds.z);
             return false;
         }
     }
@@ -1144,27 +1140,16 @@ b8 RunGpuParitySubsystemsSubtest(mut PhysicsGpuDispatcher gpuDispatcher){
             return false;
         }
 
-        if(
-            ComputeVec3MaxDiff(VectorSingle(gpuSb.particles[0u].position), VectorSingle(-0.5f, 3.0f, 0.0f, 0.0f)) >= 1.0e-5f
-            || ComputeVec3MaxDiff(VectorSingle(gpuSb.particles[1u].position), VectorSingle(0.5f, 3.0f, 0.0f, 0.0f)) >= 1.0e-5f
-        ){
+        if(ComputeVec3MaxDiff(VectorSingle(gpuSb.particles[0u].position), VectorSingle(-0.5f, 3.0f, 0.0f, 0.0f)) >= 1.0e-5f || ComputeVec3MaxDiff(VectorSingle(gpuSb.particles[1u].position), VectorSingle(0.5f, 3.0f, 0.0f, 0.0f)) >= 1.0e-5f){
             error("PhysicsStressSmoke: stepSoftBodyGpu moved fixed anchor particles");
             return false;
         }
         if(gpuSb.particles[2u].position.x <= -0.45f || gpuSb.particles[3u].position.x <= 0.55f){
-            error(
-                "PhysicsStressSmoke: stepSoftBodyGpu wind displacement too small (p2X={:.3f} p3X={:.3f})"
-                , gpuSb.particles[2u].position.x
-                , gpuSb.particles[3u].position.x
-            );
+            error("PhysicsStressSmoke: stepSoftBodyGpu wind displacement too small (p2X={:.3f} p3X={:.3f})", gpuSb.particles[2u].position.x, gpuSb.particles[3u].position.x);
             return false;
         }
         for(usize pi = 0u; pi < 4u; ++pi){
-            if(
-                !IsFinite(VectorSingle(gpuSb.particles[pi].position))
-                || gpuSb.particles[pi].position.y <= 0.0f
-                || ComputeVec3MaxDiff(VectorSingle(gpuSb.particles[pi].position), VectorSingle(cpuSb.particles[pi].position)) >= 0.35f
-            ){
+            if(!IsFinite(VectorSingle(gpuSb.particles[pi].position)) || gpuSb.particles[pi].position.y <= 0.0f || ComputeVec3MaxDiff(VectorSingle(gpuSb.particles[pi].position), VectorSingle(cpuSb.particles[pi].position)) >= 0.35f){
                 error(
                     "PhysicsStressSmoke: stepSoftBodyGpu particle {} parity mismatch (gpuX={:.3f} cpuX={:.3f} gpuY={:.3f} cpuY={:.3f})"
                     , pi
@@ -1263,13 +1248,7 @@ b8 RunGpuParitySubsystemsSubtest(mut PhysicsGpuDispatcher gpuDispatcher){
             || ComputeVec3MaxDiff(VectorSingle(cpuFloatXf.position), VectorSingle(gpuFloatXf.position)) >= 0.25f
             || ComputeVec3MaxDiff(VectorSingle(cpuOrbXf.position), VectorSingle(gpuOrbXf.position)) >= 0.25f
         ){
-            error(
-                "PhysicsStressSmoke: applyEnvironmentGpu parity mismatch (gpuFloatY={:.3f} cpuFloatY={:.3f} gpuOrbX={:.3f} cpuOrbX={:.3f})"
-                , gpuFloatXf.position.y
-                , cpuFloatXf.position.y
-                , gpuOrbXf.position.x
-                , cpuOrbXf.position.x
-            );
+            error("PhysicsStressSmoke: applyEnvironmentGpu parity mismatch (gpuFloatY={:.3f} cpuFloatY={:.3f} gpuOrbX={:.3f} cpuOrbX={:.3f})", gpuFloatXf.position.y, cpuFloatXf.position.y, gpuOrbXf.position.x, cpuOrbXf.position.x);
             return false;
         }
     }
@@ -1309,18 +1288,8 @@ b8 RunGpuParitySubsystemsSubtest(mut PhysicsGpuDispatcher gpuDispatcher){
         gpuDispatcher.syncGpuResidentToWorld(expW);
         const f32x4 nearVel = expW.tryGetLinearVelocity(nearBody).value();
         const f32x4 farVel = expW.tryGetLinearVelocity(farBody).value();
-        if(
-            !IsFinite(VectorSingle(nearVel))
-            || nearVel.x <= 1.0f
-            || nearVel.y <= 0.4f
-            || Length(VectorSingle(farVel).xyz) >= 1.0e-4f
-        ){
-            error(
-                "PhysicsStressSmoke: applyExplosionDefGpu velocity check failed (near=({:.3f},{:.3f}) farMag={:.4f})"
-                , nearVel.x
-                , nearVel.y
-                , Length(VectorSingle(farVel).xyz)
-            );
+        if(!IsFinite(VectorSingle(nearVel)) || nearVel.x <= 1.0f || nearVel.y <= 0.4f || Length(VectorSingle(farVel).xyz) >= 1.0e-4f){
+            error("PhysicsStressSmoke: applyExplosionDefGpu velocity check failed (near=({:.3f},{:.3f}) farMag={:.4f})", nearVel.x, nearVel.y, Length(VectorSingle(farVel).xyz));
             return false;
         }
     }

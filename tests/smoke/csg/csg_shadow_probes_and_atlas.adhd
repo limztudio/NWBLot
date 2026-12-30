@@ -142,12 +142,7 @@ class CsgCausticTimingProbe{
         u32 hwVal = 0u;
         if(hardware)
             hwVal = 1u;
-        [essential] info(
-            "CsgCausticTiming: configured mode={} csg={} hardware={} preparation_presentations=64 warmup_seconds=30 minimum_seconds=30 minimum_presentations=100 minimum_positive_intervals=11 capture=0"
-            , modeText
-            , csgVal
-            , hwVal
-        );
+        [essential] info("CsgCausticTiming: configured mode={} csg={} hardware={} preparation_presentations=64 warmup_seconds=30 minimum_seconds=30 minimum_presentations=100 minimum_positive_intervals=11 capture=0", modeText, csgVal, hwVal);
         return true;
     }
 
@@ -243,13 +238,7 @@ class CsgCausticTimingProbe{
         StringView modeText = "performance";
         if(this.m_diagnostic)
             modeText = "diagnostic";
-        [essential] info(
-            "CsgCausticTiming: complete mode={} presentations={} seconds={} positive_intervals={}"
-            , modeText
-            , this.m_commonPresentation.presentations()
-            , this.m_commonPresentation.wallSeconds
-            , this.m_positiveIntervals
-        );
+        [essential] info("CsgCausticTiming: complete mode={} presentations={} seconds={} positive_intervals={}", modeText, this.m_commonPresentation.presentations(), this.m_commonPresentation.wallSeconds, this.m_positiveIntervals);
         this.m_context.requestQuit();
         return true;
     }
@@ -409,36 +398,12 @@ class CsgCausticTimingProbe{
         String output = String();
         output.reserve(65536u);
         StringAppendFormat(output, "NWB_CSG_CAUSTIC_TIMING 2\nmode {}\n", modeText);
-        StringAppendFormat(
-            output,
-            "window {} {} {} {} {:.17g}\n",
-            total.firstPresentationCount,
-            total.lastPresentationCount,
-            firstSource,
-            endSource,
-            total.wallSeconds
-        );
-        StringAppendFormat(
-            output,
-            "collection {} {} {} {} {:.17g}\n",
-            collection.firstPresentationCount,
-            collection.lastPresentationCount,
-            this.m_firstSource,
-            collectionEndSource,
-            collection.wallSeconds
-        );
+        StringAppendFormat(output, "window {} {} {} {} {:.17g}\n", total.firstPresentationCount, total.lastPresentationCount, firstSource, endSource, total.wallSeconds);
+        StringAppendFormat(output, "collection {} {} {} {} {:.17g}\n", collection.firstPresentationCount, collection.lastPresentationCount, this.m_firstSource, collectionEndSource, collection.wallSeconds);
         for(usize scope = 0u; scope < s_CsgCausticGpuScopeCount; ++scope)
             StringAppendFormat(output, "scope {} {}\n", scope, CsgCausticGpuTimingScopeName(scope).resolvedText());
         for(const CsgCausticTimingInterval interval : this.m_intervals){
-            StringAppendFormat(
-                output,
-                "interval {} {} {} {} {:.17g}\n",
-                interval.presentation.firstPresentationCount,
-                interval.presentation.lastPresentationCount,
-                interval.firstSource,
-                interval.endSource,
-                interval.presentation.wallSeconds
-            );
+            StringAppendFormat(output, "interval {} {} {} {} {:.17g}\n", interval.presentation.firstPresentationCount, interval.presentation.lastPresentationCount, interval.firstSource, interval.endSource, interval.presentation.wallSeconds);
         }
         usize recordCount = 0u;
         for(const CsgCausticTimingRecord row : this.m_records){
@@ -532,24 +497,14 @@ class CsgShadowAtlas{
         if(transparent && mode.openAtlas)
             materialInterface = NameTextAscii(s_ShadowSmokeOpenInterface);
 
-        const EntityID entity = CreateTintedStaticMeshEntity(
-            mesh,
-            material,
-            materialInterface,
-            VectorSingle(1.0f, 1.0f, 1.0f, 1.0f),
-            center,
-            extent,
-            world
-        );
+        const EntityID entity = CreateTintedStaticMeshEntity(mesh, material, materialInterface, VectorSingle(1.0f, 1.0f, 1.0f, 1.0f), center, extent, world);
         [essential] assert(entity.valid(), "CsgShadowSmokeProject: box creation failed");
         if(csgCausticSmokeEnabled && transparent){
             mut RendererComponent renderer = world.entity(entity).getComponent<RendererComponent>();
             renderer.opticalBoundaryMode = OpticalBoundaryMode::ClosedNested;
         }
         if(transparent && mode.openAtlas){
-            const b8 opticalOk = SetSmokeOpticalMaterialParameters(
-                entity, Name(s_ShadowSmokeOpenInterface), 1.5f, VectorSingle(0.25f, 0.5f, 0.75f, 0.0f), world
-            );
+            const b8 opticalOk = SetSmokeOpticalMaterialParameters(entity, Name(s_ShadowSmokeOpenInterface), 1.5f, VectorSingle(0.25f, 0.5f, 0.75f, 0.0f), world);
             [essential] assert(opticalOk, "CsgShadowSmokeProject: open-sheet optical override failed");
         }
         return entity;
@@ -559,7 +514,16 @@ class CsgShadowAtlas{
         return this.createBox(box, transparent, s_CsgShadowCubeMesh, mode, csgCausticSmokeEnabled, opaqueMaterial, glassMaterial, world);
     }
 
-    private void createReferencePieces(const SmokeBoxBounds box, const SmokeBoxBounds cutter, const b8 transparent, const CsgShadowMode mode, const b8 csgCausticSmokeEnabled, const SmokeMaterialRef opaqueMaterial, const SmokeMaterialRef glassMaterial, mut World world){
+    private void createReferencePieces(
+        const SmokeBoxBounds box,
+        const SmokeBoxBounds cutter,
+        const b8 transparent,
+        const CsgShadowMode mode,
+        const b8 csgCausticSmokeEnabled,
+        const SmokeMaterialRef opaqueMaterial,
+        const SmokeMaterialRef glassMaterial,
+        mut World world
+    ){
         Array<SmokeBoxBounds, 6u> pieces = Array<SmokeBoxBounds, 6u>();
         if(!BuildSmokeBoxSubtractionPieces(box, cutter, pieces)){
             this.createBox(box, transparent, mode, csgCausticSmokeEnabled, opaqueMaterial, glassMaterial, world);
@@ -571,7 +535,18 @@ class CsgShadowAtlas{
         }
     }
 
-    private void addCaster(const SmokeBoxBounds box, const SmokeBoxBounds cutterBox, const u32 groupIndex, const b8 transparent, const b8 moving, const CsgShadowMode mode, const b8 csgCausticSmokeEnabled, const SmokeMaterialRef opaqueMaterial, const SmokeMaterialRef glassMaterial, mut World world){
+    private void addCaster(
+        const SmokeBoxBounds box,
+        const SmokeBoxBounds cutterBox,
+        const u32 groupIndex,
+        const b8 transparent,
+        const b8 moving,
+        const CsgShadowMode mode,
+        const b8 csgCausticSmokeEnabled,
+        const SmokeMaterialRef opaqueMaterial,
+        const SmokeMaterialRef glassMaterial,
+        mut World world
+    ){
         if(mode.arm == CsgShadowArm::Reference){
             this.createReferencePieces(box, cutterBox, transparent, mode, csgCausticSmokeEnabled, opaqueMaterial, glassMaterial, world);
             return;
@@ -593,9 +568,7 @@ class CsgShadowAtlas{
         }
         const b8 active = mode.arm != CsgShadowArm::Uncut;
         const VectorSingle identityRot = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
-        const EntityID cutterId = CreateSmokeCsgBoxCutter(
-            groupName, s_CsgBoxShapeName, active, VectorSingle(halfExtents), initialCenter, identityRot, world
-        );
+        const EntityID cutterId = CreateSmokeCsgBoxCutter(groupName, s_CsgBoxShapeName, active, VectorSingle(halfExtents), initialCenter, identityRot, world);
         if(moving){
             assert(this.m_movingCount < this.m_movingCutters.size(), "Moving cutter capacity exceeded");
             this.m_movingCutters[this.m_movingCount] = cutterId;
@@ -743,12 +716,7 @@ class CsgShadowAtlas{
         u32 secondCount = 6u;
         if(clipped)
             secondCount = 5u;
-        [essential] info(
-            "CsgShadowSmokeProject: open_case={} retained_events={},{} receiver_z=0 sheets_z_min=-7 sheets_z_max=-5 ior=1.5 unit_transmission=0.25,0.5,0.75 coverage=1"
-            , mode.openCaseName()
-            , firstCount
-            , secondCount
-        );
+        [essential] info("CsgShadowSmokeProject: open_case={} retained_events={},{} receiver_z=0 sheets_z_min=-7 sheets_z_max=-5 ior=1.5 unit_transmission=0.25,0.5,0.75 coverage=1", mode.openCaseName(), firstCount, secondCount);
         return true;
     }
 
@@ -792,21 +760,32 @@ Name CsgCausticCpuTimingScopeName(const usize index){
 }
 
 Name CsgShadowGroupName(const u32 index){
-    if(index == 0u) return s_SmokeSceneNameCsgShadowOpaqueHole;
-    if(index == 1u) return s_SmokeSceneNameCsgShadowOpaqueCap;
-    if(index == 2u) return s_SmokeSceneNameCsgShadowGlassDepth;
-    if(index == 3u) return s_SmokeSceneNameCsgShadowGlassHole;
-    if(index == 4u) return s_SmokeSceneNameCsgShadowOverlapA;
-    if(index == 5u) return s_SmokeSceneNameCsgShadowOverlapB;
+    if(index == 0u)
+        return s_SmokeSceneNameCsgShadowOpaqueHole;
+    if(index == 1u)
+        return s_SmokeSceneNameCsgShadowOpaqueCap;
+    if(index == 2u)
+        return s_SmokeSceneNameCsgShadowGlassDepth;
+    if(index == 3u)
+        return s_SmokeSceneNameCsgShadowGlassHole;
+    if(index == 4u)
+        return s_SmokeSceneNameCsgShadowOverlapA;
+    if(index == 5u)
+        return s_SmokeSceneNameCsgShadowOverlapB;
     return s_SmokeSceneNameCsgShadowGlassControl;
 }
 
 Name CsgShadowAnalyticGroupName(const u32 index){
-    if(index == 0u) return s_SmokeSceneNameCsgShadowAnalyticPlane;
-    if(index == 1u) return s_SmokeSceneNameCsgShadowAnalyticSphere;
-    if(index == 2u) return s_SmokeSceneNameCsgShadowAnalyticCapsule;
-    if(index == 3u) return s_SmokeSceneNameCsgShadowAnalyticAxialCapsule;
-    if(index == 4u) return s_SmokeSceneNameCsgShadowAnalyticUnion;
+    if(index == 0u)
+        return s_SmokeSceneNameCsgShadowAnalyticPlane;
+    if(index == 1u)
+        return s_SmokeSceneNameCsgShadowAnalyticSphere;
+    if(index == 2u)
+        return s_SmokeSceneNameCsgShadowAnalyticCapsule;
+    if(index == 3u)
+        return s_SmokeSceneNameCsgShadowAnalyticAxialCapsule;
+    if(index == 4u)
+        return s_SmokeSceneNameCsgShadowAnalyticUnion;
     return s_SmokeSceneNameCsgShadowAnalyticControl;
 }
 

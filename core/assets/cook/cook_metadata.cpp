@@ -263,14 +263,7 @@ b8 ParseAssetMetadata(
             const AStringView firstToken = ReadFirstIdentifierAfterCComments(metaTextView);
             if(useParallelPrep){
                 const PreparedCookMetaFile& prepared = preparedFiles[fileIndex];
-                CookMetadataDetail::PopulateNwbFileAssetCacheRecord(
-                    assetCacheDirectory,
-                    AStringView(prepared.sourcePathText),
-                    AStringView(prepared.cacheFileName),
-                    prepared.paramSha256,
-                    prepared.canUseCache,
-                    cacheRecord
-                );
+                CookMetadataDetail::PopulateNwbFileAssetCacheRecord(assetCacheDirectory, AStringView(prepared.sourcePathText), AStringView(prepared.cacheFileName), prepared.paramSha256, prepared.canUseCache, cacheRecord);
             }
             else{
                 CookMetadataDetail::PrepareNwbFileAssetCacheRecord(
@@ -295,13 +288,7 @@ b8 ParseAssetMetadata(
 
 #if !defined(NWB_BUILDMODE)
             if(cacheRecord.canWriteCache && !CookMetadataDetail::IsLikelyNonStandaloneFirstToken(registrySnapshot, firstToken)){
-                const auto cacheResult = CookMetadataDetail::TryLoadNwbFileAssetCache(
-                    cacheRecord,
-                    fileScratchArena,
-                    seenPropertyAssetPathHashes,
-                    outMetadata,
-                    registrySnapshot
-                );
+                const auto cacheResult = CookMetadataDetail::TryLoadNwbFileAssetCache(cacheRecord, fileScratchArena, seenPropertyAssetPathHashes, outMetadata, registrySnapshot);
                 if(cacheResult == CookMetadataDetail::NwbCacheLoadResult::Error)
                     return false;
                 if(cacheResult == CookMetadataDetail::NwbCacheLoadResult::Hit){

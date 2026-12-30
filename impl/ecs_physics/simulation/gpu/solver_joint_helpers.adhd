@@ -23,30 +23,10 @@ void NwbPhysicsTestPathSegment(
 ){
     const VectorSingle p0Data = jointAux.load<f32x4>(auxOff + 16u + si * 16u);
     const VectorSingle segVecLen = jointAux.load<f32x4>(auxOff + 16u + (numPoints + si) * 16u);
-    NwbPhysicsTestPathSegmentLocal(
-        VectorSingle(p0Data.xyz, 0.0f),
-        p0Data.w,
-        VectorSingle(segVecLen.xyz, 0.0f),
-        segVecLen.w,
-        localPt,
-        si,
-        inOutBestDistSq,
-        inOutBestSeg,
-        inOutClosest,
-        inOutTangent,
-        inOutArcPos
-    );
+    NwbPhysicsTestPathSegmentLocal(VectorSingle(p0Data.xyz, 0.0f), p0Data.w, VectorSingle(segVecLen.xyz, 0.0f), segVecLen.w, localPt, si, inOutBestDistSq, inOutBestSeg, inOutClosest, inOutTangent, inOutArcPos);
 }
 
-void NwbPhysicsEvaluatePathClosestPoint(
-    const u32 auxOff,
-    const VectorSingle localPt,
-    mut GpuRWRawBuffer jointAux,
-    mut VectorSingle outClosest,
-    mut VectorSingle outTangent,
-    mut f32 outArcPos,
-    mut f32 outTotalLen
-){
+void NwbPhysicsEvaluatePathClosestPoint(const u32 auxOff, const VectorSingle localPt, mut GpuRWRawBuffer jointAux, mut VectorSingle outClosest, mut VectorSingle outTangent, mut f32 outArcPos, mut f32 outTotalLen){
     outClosest = VectorSingle(0.0f);
     outTangent = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
     outArcPos = 0.0f;
@@ -312,14 +292,7 @@ void NwbPhysicsCheckResidentJointBreak(
     );
 }
 
-void NwbPhysicsWarmStartSingleJoint(
-    const u32 jointIdx,
-    const GpuBuffer<GpuPhysicsBodySim> bodySims,
-    const u32 flags,
-    mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
-    mut GpuBuffer<GpuPhysicsJointConstraint> joints,
-    mut GpuRWRawBuffer jointAux
-){
+void NwbPhysicsWarmStartSingleJoint(const u32 jointIdx, const GpuBuffer<GpuPhysicsBodySim> bodySims, const u32 flags, mut GpuBuffer<GpuPhysicsBodyState> bodyStates, mut GpuBuffer<GpuPhysicsJointConstraint> joints, mut GpuRWRawBuffer jointAux){
     GpuPhysicsJointConstraint jc = joints[jointIdx];
     const u32x4 indicesTypeFlags = jc.indicesTypeFlags;
     const u32 jFlags = indicesTypeFlags.w;
@@ -353,9 +326,16 @@ void NwbPhysicsWarmStartSingleJoint(
     const b8 hasExtraWarmCarrier = hasAux && (jType == cast<u32>(JointType::SixDof) || jType == cast<u32>(JointType::Spherical));
     if(
         !hasExtraWarmCarrier
-        && linearImpulse.x == 0.0f && linearImpulse.y == 0.0f && linearImpulse.z == 0.0f
-        && angularImpulse.x == 0.0f && angularImpulse.y == 0.0f && angularImpulse.z == 0.0f
-        && limitImpulses.x == 0.0f && limitImpulses.y == 0.0f && limitImpulses.z == 0.0f && limitImpulses.w == 0.0f
+        && linearImpulse.x == 0.0f
+        && linearImpulse.y == 0.0f
+        && linearImpulse.z == 0.0f
+        && angularImpulse.x == 0.0f
+        && angularImpulse.y == 0.0f
+        && angularImpulse.z == 0.0f
+        && limitImpulses.x == 0.0f
+        && limitImpulses.y == 0.0f
+        && limitImpulses.z == 0.0f
+        && limitImpulses.w == 0.0f
     )
         return;
 
@@ -642,10 +622,7 @@ void NwbPhysicsResolveJointAnchorFrame(
         outRB = outRB0;
     outD = VectorSingle(outBaseCenterDeltaMaxMotor.xyz, 0.0f) + VectorSingle(deltaPosB.xyz, 0.0f) - VectorSingle(deltaPosA.xyz, 0.0f) + outRB - outRA;
 
-    const b8 needQuats = (jType != cast<u32>(JointType::Distance))
-        && (jType != cast<u32>(JointType::Rope))
-        && (jType != cast<u32>(JointType::Pulley))
-        && (jType != cast<u32>(JointType::Spherical) || enableLimit || enableTwistLimit || enableMotor || hasAux);
+    const b8 needQuats = (jType != cast<u32>(JointType::Distance)) && (jType != cast<u32>(JointType::Rope)) && (jType != cast<u32>(JointType::Pulley)) && (jType != cast<u32>(JointType::Spherical) || enableLimit || enableTwistLimit || enableMotor || hasAux);
     outQA = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
     outQB = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
     if(needQuats){
@@ -738,7 +715,33 @@ void NwbPhysicsSolveSingleJoint(
     VectorSingle d = VectorSingle(0.0f);
     VectorSingle qA = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
     VectorSingle qB = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
-    NwbPhysicsResolveJointAnchorFrame(jc, jType, enableLimit, enableTwistLimit, enableMotor, hasAux, indexA, flagsA, deltaPosA, deltaRotA, indexB, flagsB, deltaPosB, deltaRotB, rA0, rB0, baseCenterDeltaMaxMotor, hasDeltaRotA, invMassA, invMassB, rA, rB, d, qA, qB);
+    NwbPhysicsResolveJointAnchorFrame(
+        jc,
+        jType,
+        enableLimit,
+        enableTwistLimit,
+        enableMotor,
+        hasAux,
+        indexA,
+        flagsA,
+        deltaPosA,
+        deltaRotA,
+        indexB,
+        flagsB,
+        deltaPosB,
+        deltaRotB,
+        rA0,
+        rB0,
+        baseCenterDeltaMaxMotor,
+        hasDeltaRotA,
+        invMassA,
+        invMassB,
+        rA,
+        rB,
+        d,
+        qA,
+        qB
+    );
 
     b8 writeAng = false;
     b8 writeLim = false;
@@ -1066,7 +1069,31 @@ void NwbPhysicsSolveSingleJoint(
                 if(enableLimit && lowLim <= highLim && axialMass > 0.0f){
                     f32 lowImp = limitImpulses.x;
                     f32 highImp = limitImpulses.y;
-                    NwbPhysicsSolve1DLinearLimits(invMassA, invMassB, iRnA, iRnB, rAEff, rB, axisA, trans, lowLim, highLim, axialMass, VectorSingle(limitSoftRest.xyz, 0.0f), limitSoftRest.w, restThresh, useBias, flagsA, flagsB, lowImp, highImp, vA, wA, vB, wB);
+                    NwbPhysicsSolve1DLinearLimits(
+                        invMassA,
+                        invMassB,
+                        iRnA,
+                        iRnB,
+                        rAEff,
+                        rB,
+                        axisA,
+                        trans,
+                        lowLim,
+                        highLim,
+                        axialMass,
+                        VectorSingle(limitSoftRest.xyz, 0.0f),
+                        limitSoftRest.w,
+                        restThresh,
+                        useBias,
+                        flagsA,
+                        flagsB,
+                        lowImp,
+                        highImp,
+                        vA,
+                        wA,
+                        vB,
+                        wB
+                    );
                     limitImpulses.x = lowImp;
                     limitImpulses.y = highImp;
                 }
@@ -1087,7 +1114,31 @@ void NwbPhysicsSolveSingleJoint(
             if(enableLimit && lowLim <= highLim && suspMass > 0.0f){
                 f32 lowImp = limitImpulses.x;
                 f32 highImp = limitImpulses.y;
-                NwbPhysicsSolve1DLinearLimits(invMassA, invMassB, iRnA, iRnB, rAEff, rB, axisA, Dot(d.xyz, axisA.xyz), lowLim, highLim, suspMass, VectorSingle(limitSoftRest.xyz, 0.0f), limitSoftRest.w, restThresh, useBias, flagsA, flagsB, lowImp, highImp, vA, wA, vB, wB);
+                NwbPhysicsSolve1DLinearLimits(
+                    invMassA,
+                    invMassB,
+                    iRnA,
+                    iRnB,
+                    rAEff,
+                    rB,
+                    axisA,
+                    Dot(d.xyz, axisA.xyz),
+                    lowLim,
+                    highLim,
+                    suspMass,
+                    VectorSingle(limitSoftRest.xyz, 0.0f),
+                    limitSoftRest.w,
+                    restThresh,
+                    useBias,
+                    flagsA,
+                    flagsB,
+                    lowImp,
+                    highImp,
+                    vA,
+                    wA,
+                    vB,
+                    wB
+                );
                 limitImpulses.x = lowImp;
                 limitImpulses.y = highImp;
             }
@@ -1190,9 +1241,7 @@ void NwbPhysicsSolveSingleJoint(
         const VectorSingle jWB = -Cross(rB.xyz, axisA.xyz) + axisB * ratio;
         const VectorSingle iJwA = NwbPhysicsMulSymmetric3(invIA0, invIA1, jWA);
         const VectorSingle iJwB = NwbPhysicsMulSymmetric3(invIB0, invIB1, jWB);
-        const f32 kRp = NwbPhysicsLinearInvMassDot(axisA, axisA, invMassA, flagsA)
-            + NwbPhysicsLinearInvMassDot(axisA, axisA, invMassB, flagsB)
-            + Dot(jWA.xyz, iJwA.xyz) + Dot(jWB.xyz, iJwB.xyz);
+        const f32 kRp = NwbPhysicsLinearInvMassDot(axisA, axisA, invMassA, flagsA) + NwbPhysicsLinearInvMassDot(axisA, axisA, invMassB, flagsB) + Dot(jWA.xyz, iJwA.xyz) + Dot(jWB.xyz, iJwB.xyz);
         if(kRp > 1.0e-12f){
             f32 phaseErr0 = 0.0f;
             if(hasAux)
@@ -1405,10 +1454,7 @@ void NwbPhysicsSolveSingleJoint(
             NwbPhysicsEvaluatePathClosestPoint(auxOff, NwbPhysicsQuatInvRotate(d, qA), jointAux, cpLocal, tanLocal, arcPos, totalLen);
             const VectorSingle cpWorldOff = NwbPhysicsQuatRotate(cpLocal, qA);
             const VectorSingle tanWorld = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(tanLocal, qA), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
-            cachedPathTan = !hasDeltaRotA
-                && deltaPosA.x == 0.0f && deltaPosA.y == 0.0f && deltaPosA.z == 0.0f
-                && deltaPosB.x == 0.0f && deltaPosB.y == 0.0f && deltaPosB.z == 0.0f
-                && zeroDeltaRotB;
+            cachedPathTan = !hasDeltaRotA && deltaPosA.x == 0.0f && deltaPosA.y == 0.0f && deltaPosA.z == 0.0f && deltaPosB.x == 0.0f && deltaPosB.y == 0.0f && deltaPosB.z == 0.0f && zeroDeltaRotB;
             cachedPathTanW = tanWorld;
             const VectorSingle errPath = d - cpWorldOff;
             const VectorSingle rAEff = rA + cpWorldOff;
@@ -1444,7 +1490,31 @@ void NwbPhysicsSolveSingleJoint(
                     sSigned = NwbPhysicsWrapClosedPathCoord(sSigned, pathMin, pathMax, totalLen);
                 f32 lowImp = limitImpulses.x;
                 f32 highImp = limitImpulses.y;
-                NwbPhysicsSolve1DLinearLimits(invMassA, invMassB, iRnA, iRnB, rAEff, rB, tanWorld, sSigned, pathMin, pathMax, tanMass, VectorSingle(limitSoftRest.xyz, 0.0f), limitSoftRest.w, restThresh, useBias, flagsA, flagsB, lowImp, highImp, vA, wA, vB, wB);
+                NwbPhysicsSolve1DLinearLimits(
+                    invMassA,
+                    invMassB,
+                    iRnA,
+                    iRnB,
+                    rAEff,
+                    rB,
+                    tanWorld,
+                    sSigned,
+                    pathMin,
+                    pathMax,
+                    tanMass,
+                    VectorSingle(limitSoftRest.xyz, 0.0f),
+                    limitSoftRest.w,
+                    restThresh,
+                    useBias,
+                    flagsA,
+                    flagsB,
+                    lowImp,
+                    highImp,
+                    vA,
+                    wA,
+                    vB,
+                    wB
+                );
                 limitImpulses.x = lowImp;
                 limitImpulses.y = highImp;
             }
@@ -1721,13 +1791,7 @@ void NwbPhysicsLoadScaledJointInvInertias(
     outInvIB1 = rawIB1 * inertiaScaleAB.y;
 }
 
-b8 NwbPhysicsProjectSingleJoint(
-    const u32 jointIdx,
-    const GpuBuffer<GpuPhysicsBodySim> bodySims,
-    const GpuBuffer<GpuPhysicsJointConstraint> joints,
-    mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
-    mut GpuRWRawBuffer jointAux
-){
+b8 NwbPhysicsProjectSingleJoint(const u32 jointIdx, const GpuBuffer<GpuPhysicsBodySim> bodySims, const GpuBuffer<GpuPhysicsJointConstraint> joints, mut GpuBuffer<GpuPhysicsBodyState> bodyStates, mut GpuRWRawBuffer jointAux){
     const GpuPhysicsJointConstraint jc = joints[jointIdx];
     const u32x4 indicesTypeFlags = jc.indicesTypeFlags;
     const u32 indexA = indicesTypeFlags.x;
@@ -1766,7 +1830,33 @@ b8 NwbPhysicsProjectSingleJoint(
     VectorSingle d = VectorSingle(0.0f);
     VectorSingle qA = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
     VectorSingle qB = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
-    NwbPhysicsResolveJointAnchorFrame(jc, jType, enableLimit, enableTwistLimit, enableMotor, hasAux, indexA, flagsA, deltaPosA, deltaRotA, indexB, flagsB, deltaPosB, deltaRotB, rA0, rB0, baseCenterDeltaMaxMotor, hasDeltaRotA, invMassA, invMassB, rA, rB, d, qA, qB);
+    NwbPhysicsResolveJointAnchorFrame(
+        jc,
+        jType,
+        enableLimit,
+        enableTwistLimit,
+        enableMotor,
+        hasAux,
+        indexA,
+        flagsA,
+        deltaPosA,
+        deltaRotA,
+        indexB,
+        flagsB,
+        deltaPosB,
+        deltaRotB,
+        rA0,
+        rB0,
+        baseCenterDeltaMaxMotor,
+        hasDeltaRotA,
+        invMassA,
+        invMassB,
+        rA,
+        rB,
+        d,
+        qA,
+        qB
+    );
 
     const VectorSingle params0 = jc.params0;
     const VectorSingle localAxisLower = jc.localAxisALowerLimit;
@@ -2000,9 +2090,7 @@ b8 NwbPhysicsProjectSingleJoint(
             const VectorSingle jWB = -Cross(rB.xyz, axisA.xyz) + axisB * ratio;
             const VectorSingle iJwA = NwbPhysicsMulSymmetric3(invIA0, invIA1, jWA);
             const VectorSingle iJwB = NwbPhysicsMulSymmetric3(invIB0, invIB1, jWB);
-            const f32 kRp = NwbPhysicsLinearInvMassDot(axisA, axisA, invMassA, flagsA)
-                + NwbPhysicsLinearInvMassDot(axisA, axisA, invMassB, flagsB)
-                + Dot(jWA.xyz, iJwA.xyz) + Dot(jWB.xyz, iJwB.xyz);
+            const f32 kRp = NwbPhysicsLinearInvMassDot(axisA, axisA, invMassA, flagsA) + NwbPhysicsLinearInvMassDot(axisA, axisA, invMassB, flagsB) + Dot(jWA.xyz, iJwA.xyz) + Dot(jWB.xyz, iJwB.xyz);
             if(kRp > 1.0e-12f){
                 const f32 corr = -cErr / kRp;
                 if(isDynA){

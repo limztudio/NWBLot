@@ -57,13 +57,7 @@ b8 HasValidMeshletConeCutoff(const MeshletBounds bounds){
     return !MeshletConeEnabled(bounds) || MeshletConePackedCutoff(bounds) != 0u;
 }
 
-b8 ValidateMeshletEncodedPositionRefsWithLayout(
-    const Span<u8> positionRefDeltas,
-    const MeshletDesc meshlet,
-    const MeshletPositionRefEncodingLayout layout,
-    const u32 encodedPositionCount,
-    const usize positionCount
-){
+b8 ValidateMeshletEncodedPositionRefsWithLayout(const Span<u8> positionRefDeltas, const MeshletDesc meshlet, const MeshletPositionRefEncodingLayout layout, const u32 encodedPositionCount, const usize positionCount){
     for(u32 localPositionIndex = 0u; localPositionIndex < encodedPositionCount; ++localPositionIndex){
         const Expected<MeshletPositionStreamRef> ref = TryDecodeMeshletPositionRefWithLayout(positionRefDeltas, meshlet, layout, localPositionIndex, false);
         if(!ref.has_value() || !MeshletPositionRefInRange(ref.value(), positionCount, 0u, false))
@@ -90,13 +84,7 @@ b8 ValidateMeshletEncodedAttributeRefsWithLayout(
     return true;
 }
 
-b8 ValidateMeshletLocalVertexRefsRange(
-    const Span<MeshletLocalVertexRef> localVertexRefs,
-    const MeshletDesc meshlet,
-    const u32 vertexCount,
-    const u32 encodedPositionCount,
-    const u32 attributeCount
-){
+b8 ValidateMeshletLocalVertexRefsRange(const Span<MeshletLocalVertexRef> localVertexRefs, const MeshletDesc meshlet, const u32 vertexCount, const u32 encodedPositionCount, const u32 attributeCount){
     for(u32 localVertexIndex = 0u; localVertexIndex < vertexCount; ++localVertexIndex){
         const MeshletLocalVertexRef ref = localVertexRefs[cast<usize>(meshlet.localVertexOffset + localVertexIndex)];
         if(cast<u32>(ref.localDeformedPosition) >= encodedPositionCount || cast<u32>(ref.localAttribute) >= attributeCount)
@@ -105,12 +93,7 @@ b8 ValidateMeshletLocalVertexRefsRange(
     return true;
 }
 
-Expected<usize> TryFindInvalidMeshletPrimitiveIndex(
-    const Span<u8> meshletPrimitiveIndices,
-    const MeshletDesc meshlet,
-    const u32 primitiveCount,
-    const u32 vertexCount
-){
+Expected<usize> TryFindInvalidMeshletPrimitiveIndex(const Span<u8> meshletPrimitiveIndices, const MeshletDesc meshlet, const u32 primitiveCount, const u32 vertexCount){
     for(u32 primitiveIndex = 0u; primitiveIndex < primitiveCount; ++primitiveIndex){
         const usize primitiveOffset = cast<usize>(meshlet.primitiveOffset) + cast<usize>(primitiveIndex) * cast<usize>(s_MeshletTriangleIndexCount);
         for(usize corner = 0u; corner < cast<usize>(s_MeshletTriangleIndexCount); ++corner){
@@ -153,66 +136,20 @@ void LogMeshPayloadValidation(const StringView contextText, const StringView mes
     error("{} failed: mesh '{}' {}", contextText, meshPathText, detailText);
 }
 
-void LogMeshPayloadIndexedValidation(
-    const StringView contextText,
-    const StringView meshPathText,
-    const StringView itemText,
-    const usize itemIndex,
-    const StringView detailText
-){
-    error(
-        "{} failed: mesh '{}' {} {} {}"
-        , contextText
-        , meshPathText
-        , itemText
-        , itemIndex
-        , detailText
-    );
+void LogMeshPayloadIndexedValidation(const StringView contextText, const StringView meshPathText, const StringView itemText, const usize itemIndex, const StringView detailText){
+    error("{} failed: mesh '{}' {} {} {}", contextText, meshPathText, itemText, itemIndex, detailText);
 }
 
 void LogMeshletPayloadValidation(const StringView contextText, const StringView meshPathText, const usize meshletIndex, const StringView detailText){
-    error(
-        "{} failed: mesh '{}' meshlet {} {}"
-        , contextText
-        , meshPathText
-        , meshletIndex
-        , detailText
-    );
+    error("{} failed: mesh '{}' meshlet {} {}", contextText, meshPathText, meshletIndex, detailText);
 }
 
-void LogMeshletPrimitivePayloadValidation(
-    const StringView contextText,
-    const StringView meshPathText,
-    const usize meshletIndex,
-    const usize primitiveIndex,
-    const StringView detailText
-){
-    error(
-        "{} failed: mesh '{}' meshlet {} primitive {} {}"
-        , contextText
-        , meshPathText
-        , meshletIndex
-        , primitiveIndex
-        , detailText
-    );
+void LogMeshletPrimitivePayloadValidation(const StringView contextText, const StringView meshPathText, const usize meshletIndex, const usize primitiveIndex, const StringView detailText){
+    error("{} failed: mesh '{}' meshlet {} primitive {} {}", contextText, meshPathText, meshletIndex, primitiveIndex, detailText);
 }
 
-b8 ValidateMeshStreams(
-    const Span<f32x3u> positions,
-    const Span<f16x4u> normals,
-    const Span<f16x4u> tangents,
-    const Span<f32x2u> uv0,
-    const Span<f16x4u> colors,
-    const StringView contextText,
-    const StringView meshPathText
-){
-    if(
-        !MeshStreamSizeFitsU32(positions.size())
-        || !MeshStreamSizeFitsU32(normals.size())
-        || !MeshStreamSizeFitsU32(tangents.size())
-        || !MeshStreamSizeFitsU32(uv0.size())
-        || !MeshStreamSizeFitsU32(colors.size())
-    ){
+b8 ValidateMeshStreams(const Span<f32x3u> positions, const Span<f16x4u> normals, const Span<f16x4u> tangents, const Span<f32x2u> uv0, const Span<f16x4u> colors, const StringView contextText, const StringView meshPathText){
+    if(!MeshStreamSizeFitsU32(positions.size()) || !MeshStreamSizeFitsU32(normals.size()) || !MeshStreamSizeFitsU32(tangents.size()) || !MeshStreamSizeFitsU32(uv0.size()) || !MeshStreamSizeFitsU32(colors.size())){
         LogMeshPayloadValidation(contextText, meshPathText, s_StreamCountLimitReasonText);
         return false;
     }

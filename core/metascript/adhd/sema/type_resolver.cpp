@@ -21,7 +21,10 @@ const TypeRef* TypeResolver::extractUnderlyingFuncType(const TypeRef* type)const
             return nullptr;
         if(type->isFuncType)
             return type;
-        if(const BuiltinGenericTypeInfo* genericInfo = FindBuiltinGenericType(type->name); genericInfo && genericInfo->paramKind != GenericParamKind::TwoType && genericInfo->paramKind != GenericParamKind::SingleConst && !type->templateArgs.empty() && type->templateArgs[0].type){
+        if(
+            const BuiltinGenericTypeInfo* genericInfo = FindBuiltinGenericType(type->name);
+            genericInfo && genericInfo->paramKind != GenericParamKind::TwoType && genericInfo->paramKind != GenericParamKind::SingleConst && !type->templateArgs.empty() && type->templateArgs[0].type
+        ){
             type = type->templateArgs[0].type;
             continue;
         }
@@ -37,18 +40,9 @@ const TypeRef* TypeResolver::unwrapOptionalFieldType(const TypeRef* const fieldT
         return nullptr;
     const TypeRef* resolvedFieldType = m_symbols.unwrapTypeAlias(fieldType);
     const MStringView outerName = resolvedFieldType ? resolvedFieldType->name : fieldType->name;
-    outIsOptional = (
-        IsOptionalContainerType(outerName)
-        && resolvedFieldType
-        && !resolvedFieldType->templateArgs.empty()
-        && resolvedFieldType->templateArgs[0].type
-    );
-    const TypeRef* effectiveTypeRef = outIsOptional
-        ? m_symbols.unwrapTypeAlias(resolvedFieldType->templateArgs[0].type)
-        : resolvedFieldType;
-    outBaseTypeName = effectiveTypeRef
-        ? m_symbols.resolveBaseTypeName(effectiveTypeRef->name)
-        : (outIsOptional ? m_symbols.resolveBaseTypeName(resolvedFieldType->templateArgs[0].type->name) : outerName);
+    outIsOptional = (IsOptionalContainerType(outerName) && resolvedFieldType && !resolvedFieldType->templateArgs.empty() && resolvedFieldType->templateArgs[0].type);
+    const TypeRef* effectiveTypeRef = outIsOptional ? m_symbols.unwrapTypeAlias(resolvedFieldType->templateArgs[0].type) : resolvedFieldType;
+    outBaseTypeName = effectiveTypeRef ? m_symbols.resolveBaseTypeName(effectiveTypeRef->name) : (outIsOptional ? m_symbols.resolveBaseTypeName(resolvedFieldType->templateArgs[0].type->name) : outerName);
     return effectiveTypeRef;
 }
 

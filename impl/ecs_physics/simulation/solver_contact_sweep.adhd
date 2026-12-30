@@ -151,7 +151,34 @@ void SweepContactPairAfterMissCore(
         ;
         const Optional<TriangleFilterCallback> leafTriFilter = MakeEffectiveLeafTriangleFilter(triFilter, subShapeFilter);
         if(hasExtended){
-            if(!TrySweepExtendedShapePair(sA, effPosA, effRotA, sweptDispA, bodySweepA, sB, effPosB, effRotB, sweptDispB, bodySweepB, hasRotAny, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes, shapeIdA, shapeIdB, triFilter, subShapeFilter, broadPhaseLayerMasks, s_SpeculativeDistance, 1.0f, castHit))
+            if(!TrySweepExtendedShapePair(
+                sA,
+                effPosA,
+                effRotA,
+                sweptDispA,
+                bodySweepA,
+                sB,
+                effPosB,
+                effRotB,
+                sweptDispB,
+                bodySweepB,
+                hasRotAny,
+                hullShapes,
+                meshShapes,
+                heightfieldShapes,
+                compoundShapes,
+                scaledShapes,
+                chainShapes,
+                sdfShapes,
+                shapeIdA,
+                shapeIdB,
+                triFilter,
+                subShapeFilter,
+                broadPhaseLayerMasks,
+                s_SpeculativeDistance,
+                1.0f,
+                castHit
+            ))
                 return;
         }
         else if(sA.type == ShapeType::Plane || sB.type == ShapeType::Plane){
@@ -450,9 +477,59 @@ void SweepContactPairAfterMissCore(
             f32 bestFrac = 1.0f;
             b8 anyMeshHit = false;
             if(meshA.triangles.size() <= meshB.triangles.size())
-                anyMeshHit = SweepMeshVsMeshDirected(sA, meshA, posA, rotA, sweptDispA, bodySweepA, meshB, sB, posB, rotB, sweptDispB, bodySweepB, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes, shapeIdA, shapeIdB, leafTriFilter, false, bestFrac);
+                anyMeshHit = SweepMeshVsMeshDirected(
+                    sA,
+                    meshA,
+                    posA,
+                    rotA,
+                    sweptDispA,
+                    bodySweepA,
+                    meshB,
+                    sB,
+                    posB,
+                    rotB,
+                    sweptDispB,
+                    bodySweepB,
+                    hullShapes,
+                    meshShapes,
+                    heightfieldShapes,
+                    compoundShapes,
+                    scaledShapes,
+                    chainShapes,
+                    sdfShapes,
+                    shapeIdA,
+                    shapeIdB,
+                    leafTriFilter,
+                    false,
+                    bestFrac
+                );
             else
-                anyMeshHit = SweepMeshVsMeshDirected(sB, meshB, posB, rotB, sweptDispB, bodySweepB, meshA, sA, posA, rotA, sweptDispA, bodySweepA, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes, shapeIdB, shapeIdA, leafTriFilter, false, bestFrac);
+                anyMeshHit = SweepMeshVsMeshDirected(
+                    sB,
+                    meshB,
+                    posB,
+                    rotB,
+                    sweptDispB,
+                    bodySweepB,
+                    meshA,
+                    sA,
+                    posA,
+                    rotA,
+                    sweptDispA,
+                    bodySweepA,
+                    hullShapes,
+                    meshShapes,
+                    heightfieldShapes,
+                    compoundShapes,
+                    scaledShapes,
+                    chainShapes,
+                    sdfShapes,
+                    shapeIdB,
+                    shapeIdA,
+                    leafTriFilter,
+                    false,
+                    bestFrac
+                );
             if(!anyMeshHit)
                 return;
             hitFrac = bestFrac;
@@ -543,7 +620,29 @@ void SweepContactPairAfterMissCore(
 
     Manifold hitPrimary;
     FixedVector<Manifold, s_MaxExtraManifoldsPerContact> hitExtras;
-    CollideShapePairMulti(sA, hitPosA, hitRotA, sB, hitPosB, hitRotB, s_SpeculativeDistance, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes, shapeIdA, shapeIdB, triFilter, subShapeFilter, broadPhaseLayerMasks, hitPrimary, hitExtras);
+    CollideShapePairMulti(
+        sA,
+        hitPosA,
+        hitRotA,
+        sB,
+        hitPosB,
+        hitRotB,
+        s_SpeculativeDistance,
+        hullShapes,
+        meshShapes,
+        heightfieldShapes,
+        compoundShapes,
+        scaledShapes,
+        chainShapes,
+        sdfShapes,
+        shapeIdA,
+        shapeIdB,
+        triFilter,
+        subShapeFilter,
+        broadPhaseLayerMasks,
+        hitPrimary,
+        hitExtras
+    );
     if(hitPrimary.pointCount() == 0u)
         return;
 

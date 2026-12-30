@@ -148,7 +148,8 @@ class DeferredBindlessFrameResources{
     }
 
     public b8 csgIntervalDescriptorsValid()const{
-        return this.slots.csgReceiverEventData.valid()
+        return
+            this.slots.csgReceiverEventData.valid()
             && this.slots.csgReceiverEventCount.valid()
             && this.slots.csgRemovedIntervalDepth.valid()
             && this.slots.csgRemovedIntervalCapNormal.valid()
@@ -280,7 +281,8 @@ class DeferredFrameTargets{
     }
 
     public b8 gbufferFormatsValid()const{
-        return this.albedoFormat != Format::UNKNOWN
+        return
+            this.albedoFormat != Format::UNKNOWN
             && this.normalFormat != Format::UNKNOWN
             && this.worldPositionFormat != Format::UNKNOWN
             && this.specularRoughnessFormat != Format::UNKNOWN
@@ -302,7 +304,8 @@ class DeferredFrameTargets{
     }
 
     public b8 csgIntervalTargetsValid()const{
-        return this.csgFormatsValid()
+        return
+            this.csgFormatsValid()
             && this.csgIntervalsEnabled()
             && this.csgReceiverEventLayerCount != 0u
             && this.csgRemovedIntervalLayerCount != 0u

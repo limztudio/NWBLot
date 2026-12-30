@@ -199,12 +199,7 @@ b8 PhysicsWorld::setShapeFilter(const ShapeId shapeId, const Filter filter){
 
     const u32 shapeIdx = shapeId.index;
     const Filter curFilter = this.m_shapes[shapeIdx].filter;
-    if(
-        curFilter.categoryBits == filter.categoryBits
-        && curFilter.maskBits == filter.maskBits
-        && curFilter.groupIndex == filter.groupIndex
-        && curFilter.broadPhaseLayer == filter.broadPhaseLayer
-    )
+    if(curFilter.categoryBits == filter.categoryBits && curFilter.maskBits == filter.maskBits && curFilter.groupIndex == filter.groupIndex && curFilter.broadPhaseLayer == filter.broadPhaseLayer)
         return true;
     const b8 wasUnsup = this.isFilterGpuUnsupported(curFilter);
     const b8 nowUnsup = this.isFilterGpuUnsupported(filter);
@@ -240,15 +235,7 @@ b8 PhysicsWorld::setShapeFilter(const ShapeId shapeId, const Filter filter){
             if(treeMetaChanged){
                 this.m_broadPhase.destroyProxy(this.m_shapes[shapeIdx].proxyKey);
                 u32 newProxyKey = s_NullIndex;
-                this.m_broadPhase.createProxyWithFlags(
-                    this.m_bodies[bodyIdx].type,
-                    this.m_shapes[shapeIdx].aabb,
-                    this.shapeBroadPhaseFilter(this.m_shapes[shapeIdx]),
-                    this.computeShapeTreeNodeFlags(this.m_shapes[shapeIdx]),
-                    shapeIdx,
-                    true,
-                    newProxyKey
-                );
+                this.m_broadPhase.createProxyWithFlags(this.m_bodies[bodyIdx].type, this.m_shapes[shapeIdx].aabb, this.shapeBroadPhaseFilter(this.m_shapes[shapeIdx]), this.computeShapeTreeNodeFlags(this.m_shapes[shapeIdx]), shapeIdx, true, newProxyKey);
                 this.m_shapes[shapeIdx].proxyKey = newProxyKey;
             }
             else{
@@ -395,21 +382,26 @@ void PhysicsWorld::refreshShapeGeometryAndContacts(const u32 shapeIdx, const b8 
     const Transform3D xf = this.m_solverSets[body.setIndex].sims[body.localIndex].transform;
     VectorSingle aabbMin(0.0f);
     VectorSingle aabbMax(0.0f);
-    ComputeShapeWorldAabbValues(this.m_shapes[shapeIdx], VectorSingle(xf.position), VectorSingle(xf.rotation), this.m_hullShapes, this.m_meshShapes, this.m_heightfieldShapes, this.m_compoundShapes, this.m_scaledShapes, this.m_chainShapes, this.m_sdfShapes, aabbMin, aabbMax);
+    ComputeShapeWorldAabbValues(
+        this.m_shapes[shapeIdx],
+        VectorSingle(xf.position),
+        VectorSingle(xf.rotation),
+        this.m_hullShapes,
+        this.m_meshShapes,
+        this.m_heightfieldShapes,
+        this.m_compoundShapes,
+        this.m_scaledShapes,
+        this.m_chainShapes,
+        this.m_sdfShapes,
+        aabbMin,
+        aabbMax
+    );
     this.m_shapes[shapeIdx].aabb = Aabb3D(aabbMin, aabbMax);
     if(this.m_shapes[shapeIdx].proxyKey != s_NullIndex){
         if(this.m_shapes[shapeIdx].type == ShapeType::Compound || this.m_shapes[shapeIdx].type == ShapeType::Scaled){
             this.m_broadPhase.destroyProxy(this.m_shapes[shapeIdx].proxyKey);
             u32 newProxyKey = s_NullIndex;
-            this.m_broadPhase.createProxyWithFlags(
-                body.type,
-                this.m_shapes[shapeIdx].aabb,
-                this.shapeBroadPhaseFilter(this.m_shapes[shapeIdx]),
-                this.computeShapeTreeNodeFlags(this.m_shapes[shapeIdx]),
-                shapeIdx,
-                true,
-                newProxyKey
-            );
+            this.m_broadPhase.createProxyWithFlags(body.type, this.m_shapes[shapeIdx].aabb, this.shapeBroadPhaseFilter(this.m_shapes[shapeIdx]), this.computeShapeTreeNodeFlags(this.m_shapes[shapeIdx]), shapeIdx, true, newProxyKey);
             this.m_shapes[shapeIdx].proxyKey = newProxyKey;
         }
         else{
@@ -436,12 +428,7 @@ b8 PhysicsWorld::setSphereShape(const ShapeId shapeId, const SphereShape sphere,
     const u32 idx = shapeId.index;
     if(!updateBodyMass && this.m_shapes[idx].type == ShapeType::Sphere){
         const SphereShape cur = this.m_shapes[idx].sphereShape();
-        if(
-            cur.centerRadius.x == sphere.centerRadius.x
-            && cur.centerRadius.y == sphere.centerRadius.y
-            && cur.centerRadius.z == sphere.centerRadius.z
-            && cur.centerRadius.w == sphere.centerRadius.w
-        )
+        if(cur.centerRadius.x == sphere.centerRadius.x && cur.centerRadius.y == sphere.centerRadius.y && cur.centerRadius.z == sphere.centerRadius.z && cur.centerRadius.w == sphere.centerRadius.w)
             return true;
     }
     this.releaseShapeGeometry(this.m_shapes[idx]);
@@ -490,13 +477,7 @@ b8 PhysicsWorld::setHullShape(const ShapeId shapeId, const HullShape hull, const
     const u32 idx = shapeId.index;
     if(!updateBodyMass && this.m_shapes[idx].type == ShapeType::Hull && this.m_shapes[idx].geometryIndex < this.m_hullShapes.size()){
         const HullShape cur = this.m_hullShapes[this.m_shapes[idx].geometryIndex];
-        if(
-            cur.halfExtentsFlags.w == hull.halfExtentsFlags.w
-            && cur.centroidRadius.x == hull.centroidRadius.x
-            && cur.centroidRadius.y == hull.centroidRadius.y
-            && cur.centroidRadius.z == hull.centroidRadius.z
-            && cur.centroidRadius.w == hull.centroidRadius.w
-        ){
+        if(cur.halfExtentsFlags.w == hull.halfExtentsFlags.w && cur.centroidRadius.x == hull.centroidRadius.x && cur.centroidRadius.y == hull.centroidRadius.y && cur.centroidRadius.z == hull.centroidRadius.z && cur.centroidRadius.w == hull.centroidRadius.w){
             if(hull.halfExtentsFlags.w != 0u){
                 if(
                     cur.halfExtentsFlags.x == hull.halfExtentsFlags.x
@@ -509,12 +490,7 @@ b8 PhysicsWorld::setHullShape(const ShapeId shapeId, const HullShape hull, const
                 )
                     return true;
             }
-            else if(
-                cur.vertices.size() == hull.vertices.size()
-                && cur.facePlanes.size() == hull.facePlanes.size()
-                && cur.faceTopologies.size() == hull.faceTopologies.size()
-                && cur.halfEdges.size() == hull.halfEdges.size()
-            ){
+            else if(cur.vertices.size() == hull.vertices.size() && cur.facePlanes.size() == hull.facePlanes.size() && cur.faceTopologies.size() == hull.faceTopologies.size() && cur.halfEdges.size() == hull.halfEdges.size()){
                 b8 allEqual = true;
                 for(usize vi = 0u; vi < hull.vertices.size(); ++vi){
                     const f32x3u a = cur.vertices[vi];
@@ -609,10 +585,7 @@ b8 PhysicsWorld::setShapeCompoundGeometry(const ShapeId shapeId, const CompoundG
     const u32 bodyIdx = this.m_shapes[idx].bodyId;
     if(bodyIdx >= this.m_bodies.size())
         return false;
-    if(
-        this.m_bodies[bodyIdx].type == BodyType::Dynamic
-        && !this.shapeAllowsDynamicBody(ShapeType::Compound, VectorSingle(0.0f), VectorSingle(0.0f), id.index, 0u)
-    )
+    if(this.m_bodies[bodyIdx].type == BodyType::Dynamic && !this.shapeAllowsDynamicBody(ShapeType::Compound, VectorSingle(0.0f), VectorSingle(0.0f), id.index, 0u))
         return false;
     if(this.m_shapes[idx].type == ShapeType::Compound && this.m_shapes[idx].geometryIndex == id.index){
         if(updateBodyMass)
@@ -652,13 +625,7 @@ b8 PhysicsWorld::updateMeshSlotVerticesInternal(const u32 meshSlot, const Span<f
         return false;
     if(this.m_meshRefitCaches.size() < this.m_meshShapes.size())
         this.m_meshRefitCaches.resize(this.m_meshShapes.size());
-    if(!this.m_meshShapes[meshSlot].refitBvhWithCache(
-        newVertices,
-        cast<u32>(this.m_meshGenerations[meshSlot]),
-        this.m_meshRefitCaches[meshSlot],
-        this.m_cpuScratch.meshRefitEdgeFlagsScratch,
-        this.m_cpuScratch.meshRefitSharpVertsScratch
-    ))
+    if(!this.m_meshShapes[meshSlot].refitBvhWithCache(newVertices, cast<u32>(this.m_meshGenerations[meshSlot]), this.m_meshRefitCaches[meshSlot], this.m_cpuScratch.meshRefitEdgeFlagsScratch, this.m_cpuScratch.meshRefitSharpVertsScratch))
         return false;
     PrepareMeshBuoyancyVolumeCache(this.m_meshShapes[meshSlot]);
     ++this.m_meshPoolVersion;
@@ -712,16 +679,7 @@ b8 PhysicsWorld::setCompoundShape(const ShapeId shapeId, const CompoundShape com
 b8 PhysicsWorld::setCompoundShape(const ShapeId shapeId, const Span<CompoundSubShape> children, const b8 updateBodyMass){
     if(!this.isValidShape(shapeId))
         return false;
-    const Expected<CompoundShape> built = MakeCompoundShape(
-        children,
-        this.m_hullShapes,
-        this.m_meshShapes,
-        this.m_heightfieldShapes,
-        this.m_compoundShapes,
-        this.m_scaledShapes,
-        this.m_chainShapes,
-        this.m_sdfShapes
-    );
+    const Expected<CompoundShape> built = MakeCompoundShape(children, this.m_hullShapes, this.m_meshShapes, this.m_heightfieldShapes, this.m_compoundShapes, this.m_scaledShapes, this.m_chainShapes, this.m_sdfShapes);
     if(!built.has_value())
         return false;
     return this.setCompoundShape(shapeId, built.value(), updateBodyMass);
@@ -737,10 +695,7 @@ b8 PhysicsWorld::setScaledShape(const ShapeId shapeId, const ScaledShape scaled,
     ScaledShape flattened;
     if(!this.flattenScaledShape(scaled, flattened))
         return false;
-    if(
-        this.m_bodies[bodyIdx].type == BodyType::Dynamic
-        && !this.shapeAllowsDynamicBody(flattened.childType, VectorSingle(flattened.geom0), VectorSingle(flattened.geom1), flattened.childGeometryIndex, 0u)
-    )
+    if(this.m_bodies[bodyIdx].type == BodyType::Dynamic && !this.shapeAllowsDynamicBody(flattened.childType, VectorSingle(flattened.geom0), VectorSingle(flattened.geom1), flattened.childGeometryIndex, 0u))
         return false;
     const u32 newSlot = this.allocateScaledShape(flattened);
     this.releaseShapeGeometry(this.m_shapes[idx]);
@@ -757,10 +712,7 @@ b8 PhysicsWorld::setShapeScaledGeometry(const ShapeId shapeId, const ScaledGeome
     const u32 bodyIdx = this.m_shapes[idx].bodyId;
     if(bodyIdx >= this.m_bodies.size())
         return false;
-    if(
-        this.m_bodies[bodyIdx].type == BodyType::Dynamic
-        && !this.shapeAllowsDynamicBody(ShapeType::Scaled, VectorSingle(0.0f), VectorSingle(0.0f), id.index, 0u)
-    )
+    if(this.m_bodies[bodyIdx].type == BodyType::Dynamic && !this.shapeAllowsDynamicBody(ShapeType::Scaled, VectorSingle(0.0f), VectorSingle(0.0f), id.index, 0u))
         return false;
     if(this.m_shapes[idx].type == ShapeType::Scaled && this.m_shapes[idx].geometryIndex == id.index){
         if(updateBodyMass)

@@ -30,11 +30,7 @@ u32 NwbMeshletPrimitiveBase(const MeshletDesc meshlet, const u32 localPrimitiveI
 }
 
 u32x3u NwbMeshLoadMeshletPrimitive(const u32 primitiveBase){
-    return u32x3u(
-        NwbMeshLoadMeshletPrimitiveIndex(primitiveBase + 0u),
-        NwbMeshLoadMeshletPrimitiveIndex(primitiveBase + 1u),
-        NwbMeshLoadMeshletPrimitiveIndex(primitiveBase + 2u)
-    );
+    return u32x3u(NwbMeshLoadMeshletPrimitiveIndex(primitiveBase + 0u), NwbMeshLoadMeshletPrimitiveIndex(primitiveBase + 1u), NwbMeshLoadMeshletPrimitiveIndex(primitiveBase + 2u));
 }
 
 void NwbMeshBuildMeshletPositions(const u32 viewHeapSlot, const MeshletDesc meshlet, const NwbMeshletRefDecodeInfo decodeInfo, const NwbMeshInstanceData instance, const u32 groupThreadIndex){
@@ -72,12 +68,7 @@ NwbMeshGeneratedVertex NwbMeshBuildMeshletVertex<TBuilder : INwbMeshVertexBuilde
     const u32 localVertexIndex,
     const NwbMeshInstanceData instance
 ){
-    return builder.buildVertex(
-        meshletIndex,
-        localVertexIndex,
-        NwbMeshLoadMeshletSourceVertex(meshlet, decodeInfo, localVertexIndex),
-        instance
-    );
+    return builder.buildVertex(meshletIndex, localVertexIndex, NwbMeshLoadMeshletSourceVertex(meshlet, decodeInfo, localVertexIndex), instance);
 }
 
 

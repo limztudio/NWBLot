@@ -358,10 +358,10 @@ b8 ValidateShapeGeometryNode(
         if(index == selfCompoundIndex || index >= compoundShapes.size() || !compoundShapes[index].isValid())
             return false;
         for(const CompoundSubShape child : compoundShapes[index].children){
-            if(!child.hasValidProperties() || !ValidateShapeGeometryNode(
-                child.type, VectorSingle(child.geom0), VectorSingle(child.geom1), child.geometryIndex, selfCompoundIndex, depth + 1u,
-                hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes
-            ))
+            if(
+                !child.hasValidProperties()
+                || !ValidateShapeGeometryNode(child.type, VectorSingle(child.geom0), VectorSingle(child.geom1), child.geometryIndex, selfCompoundIndex, depth + 1u, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes)
+            )
                 return false;
         }
     }
@@ -436,20 +436,7 @@ void BuildCompoundShapeBvh(
         const Shape leaf = MakeShapeFromCompoundSubShape(sub);
         VectorSingle cMin(0.0f);
         VectorSingle cMax(0.0f);
-        ComputeShapeWorldAabbValues(
-            leaf,
-            VectorSingle(sub.localTransform.position),
-            SafeNormalizeQuat(VectorSingle(sub.localTransform.rotation)),
-            hullShapes,
-            meshShapes,
-            heightfieldShapes,
-            compoundShapes,
-            scaledShapes,
-            chainShapes,
-            sdfShapes,
-            cMin,
-            cMax
-        );
+        ComputeShapeWorldAabbValues(leaf, VectorSingle(sub.localTransform.position), SafeNormalizeQuat(VectorSingle(sub.localTransform.rotation)), hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes, cMin, cMax);
         compound.childLocalAabbs[i] = Aabb3D(cMin, cMax);
     }
     if(!refit || !RefitCompoundShapeNodes(compound)){
@@ -478,10 +465,7 @@ Expected<CompoundShape> MakeCompoundShape(
     CompoundShape c;
     c.children.reserve(children.size());
     for(const CompoundSubShape sub : children){
-        if(!sub.hasValidProperties() || !ValidateShapeGeometryNode(
-            sub.type, VectorSingle(sub.geom0), VectorSingle(sub.geom1), sub.geometryIndex, s_NullIndex, 1u,
-            hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes
-        ))
+        if(!sub.hasValidProperties() || !ValidateShapeGeometryNode(sub.type, VectorSingle(sub.geom0), VectorSingle(sub.geom1), sub.geometryIndex, s_NullIndex, 1u, hullShapes, meshShapes, heightfieldShapes, compoundShapes, scaledShapes, chainShapes, sdfShapes))
             return MakeUnexpected(Failure());
         c.children.push_back(sub);
     }
@@ -706,11 +690,7 @@ MassData ComputeShapeMassDataRecursive(
                 const VectorSingle lPos(sub.localTransform.position);
                 const VectorSingle lRot = SafeNormalizeQuat(VectorSingle(sub.localTransform.rotation));
                 const VectorSingle sc = TransformPointValues(lPos, lRot, md.center());
-                MatrixSingle localInertiaMat(
-                    VectorSingle(md.inertia.row0),
-                    VectorSingle(md.inertia.row1),
-                    VectorSingle(md.inertia.row2)
-                );
+                MatrixSingle localInertiaMat(VectorSingle(md.inertia.row0), VectorSingle(md.inertia.row1), VectorSingle(md.inertia.row2));
                 localInertiaMat = RotateSymMatrix3(lRot, localInertiaMat);
                 combined.add(m, sc, localInertiaMat);
             }
@@ -754,13 +734,7 @@ MassData ComputeShapeMassData(
     return ComputeShapeMassDataRecursive(shape.type, VectorSingle(shape.geom0), VectorSingle(shape.geom1), shape.geometryIndex, hullShapes, meshShapes, chainShapes, compoundShapes, scaledShapes, sdfShapes, density, 0u);
 }
 
-ShapeProxy MakeUnscaledChildProxy(
-    const ShapeType shapeType,
-    const VectorSingle geom0,
-    const VectorSingle geom1,
-    const u32 geometryIndex,
-    const Vector<HullShape> hullShapes
-){
+ShapeProxy MakeUnscaledChildProxy(const ShapeType shapeType, const VectorSingle geom0, const VectorSingle geom1, const u32 geometryIndex, const Vector<HullShape> hullShapes){
     const f32x4 g0 = f32x4(geom0);
     const f32x4 g1 = f32x4(geom1);
     if(shapeType == ShapeType::Sphere){
@@ -803,11 +777,7 @@ ShapeProxy MakeUnscaledChildProxy(
     return ShapeProxy();
 }
 
-ShapeProxy MakeShapeProxyFromShape(
-    const Shape shape,
-    const Vector<HullShape> hullShapes,
-    const Vector<ScaledShape> scaledShapes
-){
+ShapeProxy MakeShapeProxyFromShape(const Shape shape, const Vector<HullShape> hullShapes, const Vector<ScaledShape> scaledShapes){
     if(shape.type == ShapeType::Scaled){
         ShapeType curType = shape.type;
         VectorSingle curG0(shape.geom0);
@@ -837,14 +807,7 @@ ShapeProxy MakeShapeProxyFromShape(
     return MakeUnscaledChildProxy(shape.type, VectorSingle(shape.geom0), VectorSingle(shape.geom1), shape.geometryIndex, hullShapes);
 }
 
-ShapeProxyView MakeUnscaledChildProxyView(
-    const ShapeType shapeType,
-    const VectorSingle geom0,
-    const VectorSingle geom1,
-    const u32 geometryIndex,
-    const Vector<HullShape> hullShapes,
-    mut Array<f32x3u, 2u> outInlinePts
-){
+ShapeProxyView MakeUnscaledChildProxyView(const ShapeType shapeType, const VectorSingle geom0, const VectorSingle geom1, const u32 geometryIndex, const Vector<HullShape> hullShapes, mut Array<f32x3u, 2u> outInlinePts){
     const f32x4 g0 = f32x4(geom0);
     const f32x4 g1 = f32x4(geom1);
     if(shapeType == ShapeType::Sphere){
@@ -905,12 +868,7 @@ ShapeProxyView MakeUnscaledChildProxyView(
     return ShapeProxyView();
 }
 
-ShapeProxyView MakeShapeProxyViewFromShape(
-    const Shape shape,
-    const Vector<HullShape> hullShapes,
-    const Vector<ScaledShape> scaledShapes,
-    mut Array<f32x3u, 2u> outInlinePts
-){
+ShapeProxyView MakeShapeProxyViewFromShape(const Shape shape, const Vector<HullShape> hullShapes, const Vector<ScaledShape> scaledShapes, mut Array<f32x3u, 2u> outInlinePts){
     if(shape.type == ShapeType::Scaled){
         ShapeType curType = shape.type;
         VectorSingle curG0(shape.geom0);
@@ -938,28 +896,10 @@ ShapeProxyView MakeShapeProxyViewFromShape(
 }
 
 b8 IsConvexTypeForProxy(const ShapeType t){
-    return
-        t == ShapeType::Sphere
-        || t == ShapeType::Capsule
-        || t == ShapeType::Cylinder
-        || t == ShapeType::Cone
-        || t == ShapeType::TaperedCapsule
-        || t == ShapeType::Segment
-        || t == ShapeType::Hull
-    ;
+    return t == ShapeType::Sphere || t == ShapeType::Capsule || t == ShapeType::Cylinder || t == ShapeType::Cone || t == ShapeType::TaperedCapsule || t == ShapeType::Segment || t == ShapeType::Hull;
 }
 
-b8 UnwrapScaledShapeLeaf(
-    const Shape s,
-    const Vector<ScaledShape> scaledShapes,
-    mut ShapeType outChildType,
-    mut VectorSingle outG0,
-    mut VectorSingle outG1,
-    mut u32 outGeomIdx,
-    mut VectorSingle outScale,
-    mut VectorSingle outInvScale,
-    mut b8 outIsScaled
-){
+b8 UnwrapScaledShapeLeaf(const Shape s, const Vector<ScaledShape> scaledShapes, mut ShapeType outChildType, mut VectorSingle outG0, mut VectorSingle outG1, mut u32 outGeomIdx, mut VectorSingle outScale, mut VectorSingle outInvScale, mut b8 outIsScaled){
     outChildType = s.type;
     outG0 = VectorSingle(s.geom0);
     outG1 = VectorSingle(s.geom1);
@@ -999,15 +939,7 @@ b8 IsConvexShapeForProxy(const Shape s, const Vector<ScaledShape> scaledShapes){
     return IsConvexTypeForProxy(leafType);
 }
 
-Manifold CollideInfinitePlanes(
-    const PlaneShape planeA,
-    const VectorSingle posA,
-    const VectorSingle rotA,
-    const PlaneShape planeB,
-    const VectorSingle posB,
-    const VectorSingle rotB,
-    const f32 maxDistance
-){
+Manifold CollideInfinitePlanes(const PlaneShape planeA, const VectorSingle posA, const VectorSingle rotA, const PlaneShape planeB, const VectorSingle posB, const VectorSingle rotB, const f32 maxDistance){
     Manifold m;
     const VectorSingle up(0.0f, 1.0f, 0.0f, 0.0f);
     const VectorSingle nA = SafeNormalizeVec3(Vector3Rotate(planeA.normal(), rotA), up);
@@ -1057,25 +989,14 @@ Manifold CollideInfinitePlanes(
     return m;
 }
 
-void TransformAabbByScaleValues(
-    const VectorSingle boxMin,
-    const VectorSingle boxMax,
-    const VectorSingle scale,
-    mut VectorSingle outMin,
-    mut VectorSingle outMax
-){
+void TransformAabbByScaleValues(const VectorSingle boxMin, const VectorSingle boxMax, const VectorSingle scale, mut VectorSingle outMin, mut VectorSingle outMax){
     const VectorSingle a = boxMin * scale;
     const VectorSingle b = boxMax * scale;
     outMin = Min(a, b);
     outMax = Max(a, b);
 }
 
-f32 ComputeAabbMinSignedDistToPlaneValues(
-    const VectorSingle boxMin,
-    const VectorSingle boxMax,
-    const VectorSingle planeN,
-    const f32 planeD
-){
+f32 ComputeAabbMinSignedDistToPlaneValues(const VectorSingle boxMin, const VectorSingle boxMax, const VectorSingle planeN, const f32 planeD){
     const VectorSingle minCorner = VectorSelect(boxMin, boxMax, VectorLess(planeN, VectorZero()));
     return Dot(planeN.xyz, minCorner.xyz) - planeD;
 }
@@ -1138,17 +1059,7 @@ Manifold CollidePlaneAndMeshRaw(
                     if(sd <= maxDistance){
                         const VectorSingle wB = TransformPointValues(posB, rotB, v) - nAtoB * effR;
                         const VectorSingle wA = wB - nAtoB * sd;
-                        PushMeshCandidateWithTris(
-                            (wA + wB) * 0.5f,
-                            wA - posA,
-                            wB - posB,
-                            nAtoB,
-                            sd,
-                            MakeFeatureId(6u, 0u, 3u, cast<u8>(ti & 0xffu)),
-                            s_NullIndex,
-                            ti,
-                            candidates
-                        );
+                        PushMeshCandidateWithTris((wA + wB) * 0.5f, wA - posA, wB - posB, nAtoB, sd, MakeFeatureId(6u, 0u, 3u, cast<u8>(ti & 0xffu)), s_NullIndex, ti, candidates);
                     }
                 }
             }

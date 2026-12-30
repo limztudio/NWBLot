@@ -205,115 +205,39 @@ public:
     [[nodiscard]] static Expected<b8, MStringView> ParseCookAttribute(const ParsedAttribute& attr, Span<const MStringView> reservedDefines, MetaArena& arena, ShaderCookAttrs& attrs);
     [[nodiscard]] static Expected<void, MStringView> ValidateCookAttributes(const ShaderCookAttrs& attrs, b8 isShaderEntryOwner)noexcept;
 
-    static void EmitVariantEnumsAndSelectorCpp(
-        MetaArena& arena,
-        MString& out,
-        MVector<MString>* outEnumNames,
-        b8* outOverflow,
-        Span<const ShaderDefineAxis> defines
-    );
+    static void EmitVariantEnumsAndSelectorCpp(MetaArena& arena, MString& out, MVector<MString>* outEnumNames, b8* outOverflow, Span<const ShaderDefineAxis> defines);
 
-    static void CollectPipelineUnionDefines(
-        const ClassDecl& pipeline,
-        MVector<ShaderDefineAxis>& outDefines
-    );
+    static void CollectPipelineUnionDefines(const ClassDecl& pipeline, MVector<ShaderDefineAxis>& outDefines);
 
-    static void CollectPipelineStageDefines(
-        const ClassDecl& pipeline,
-        MStringView stageName,
-        MVector<ShaderDefineAxis>& outDefines
-    );
+    static void CollectPipelineStageDefines(const ClassDecl& pipeline, MStringView stageName, MVector<ShaderDefineAxis>& outDefines);
 
-    static void CollectPreparedVariantAxes(
-        Span<const ShaderDefineAxis> defines,
-        MetaArena& arena,
-        MVector<PreparedVariantAxisInfo>& outAxes,
-        b8* outOverflow = nullptr
-    );
+    static void CollectPreparedVariantAxes(Span<const ShaderDefineAxis> defines, MetaArena& arena, MVector<PreparedVariantAxisInfo>& outAxes, b8* outOverflow = nullptr);
 
-    static void CollectPipelinePreparedVariantAxes(
-        const ClassDecl& pipeline,
-        MetaArena& arena,
-        MVector<PreparedVariantAxisInfo>& outAxes,
-        b8* outOverflow = nullptr
-    );
+    static void CollectPipelinePreparedVariantAxes(const ClassDecl& pipeline, MetaArena& arena, MVector<PreparedVariantAxisInfo>& outAxes, b8* outOverflow = nullptr);
 
-    static void EmitPipelineVariantEnumsAndSelectorsCpp(
-        const ClassDecl& pipeline,
-        MetaArena& arena,
-        MString& out,
-        MVector<MString>* outEnumNames = nullptr,
-        b8* outOverflow = nullptr
-    );
+    static void EmitPipelineVariantEnumsAndSelectorsCpp(const ClassDecl& pipeline, MetaArena& arena, MString& out, MVector<MString>* outEnumNames = nullptr, b8* outOverflow = nullptr);
 
-    [[nodiscard]] static b8 ExtractFromSource(
-        MetaArena& arena,
-        MVector<ExtractedShaderEntry>& outEntries,
-        MVector<ParseError>& outErrors,
-        MStringView sourceText,
-        MStringView sourceRelPath,
-        const ShaderMetadataOptions& options = {}
-    );
+    [[nodiscard]] static b8 ExtractFromSource(MetaArena& arena, MVector<ExtractedShaderEntry>& outEntries, MVector<ParseError>& outErrors, MStringView sourceText, MStringView sourceRelPath, const ShaderMetadataOptions& options = {});
 
-    [[nodiscard]] static b8 ScanSourceDirectives(
-        MStringView sourceText,
-        MetaArena& arena,
-        MVector<ScannedSourceDirective>& outDirectives
-    );
+    [[nodiscard]] static b8 ScanSourceDirectives(MStringView sourceText, MetaArena& arena, MVector<ScannedSourceDirective>& outDirectives);
 
-    [[nodiscard]] static b8 ScanInterfaceDispatchUsages(
-        MStringView sourceText,
-        MetaArena& arena,
-        MVector<MString>& outInterfaceNames
-    );
+    [[nodiscard]] static b8 ScanInterfaceDispatchUsages(MStringView sourceText, MetaArena& arena, MVector<MString>& outInterfaceNames);
 
-    [[nodiscard]] static MString FormatGpuForKernelName(
-        MetaArena& arena,
-        MStringView ownerClassName,
-        MStringView callableName,
-        u32 localSeq,
-        u32 overloadIndex = 0u
-    );
+    [[nodiscard]] static MString FormatGpuForKernelName(MetaArena& arena, MStringView ownerClassName, MStringView callableName, u32 localSeq, u32 overloadIndex = 0u);
 
-    [[nodiscard]] static u32 ComputeCallableOverloadIndex(
-        const TranslationUnit& unit,
-        const ClassDecl* ownerClass,
-        const MethodDecl& method
-    )noexcept;
+    [[nodiscard]] static u32 ComputeCallableOverloadIndex(const TranslationUnit& unit, const ClassDecl* ownerClass, const MethodDecl& method)noexcept;
 
-    [[nodiscard]] static MString ComputeDefaultVirtualShaderName(
-        MStringView sourceRelPath,
-        MStringView entryPointName,
-        MetaArena& arena
-    );
+    [[nodiscard]] static MString ComputeDefaultVirtualShaderName(MStringView sourceRelPath, MStringView entryPointName, MetaArena& arena);
 
     [[nodiscard]] static Expected<MString, MStringView> FormatCanonicalGpuTemplateArgs(Span<const TypeArg> args, const SymbolTable* symbols, MetaArena& arena);
 
-    [[nodiscard]] static MString FormatGpuTemplateMangledSuffix(
-        MStringView canonicalArgSig,
-        MetaArena& arena
-    );
+    [[nodiscard]] static MString FormatGpuTemplateMangledSuffix(MStringView canonicalArgSig, MetaArena& arena);
 
-    [[nodiscard]] static MString FormatGpuTemplateEntryBase(
-        MStringView targetName,
-        MStringView mangledSuffix,
-        MetaArena& arena
-    );
+    [[nodiscard]] static MString FormatGpuTemplateEntryBase(MStringView targetName, MStringView mangledSuffix, MetaArena& arena);
 
-    [[nodiscard]] static MString ResolveGpuTemplateKernelAssetName(
-        MStringView instCustomName,
-        MStringView mangledEntryBase,
-        MStringView sourceRelPath,
-        MetaArena& arena
-    );
+    [[nodiscard]] static MString ResolveGpuTemplateKernelAssetName(MStringView instCustomName, MStringView mangledEntryBase, MStringView sourceRelPath, MetaArena& arena);
 
-    [[nodiscard]] static MString ResolveGpuTemplatePipelineStageAssetName(
-        MStringView instCustomName,
-        MStringView mangledEntryBase,
-        MStringView stageName,
-        MStringView sourceRelPath,
-        MetaArena& arena
-    );
+    [[nodiscard]] static MString ResolveGpuTemplatePipelineStageAssetName(MStringView instCustomName, MStringView mangledEntryBase, MStringView stageName, MStringView sourceRelPath, MetaArena& arena);
 };
 
 

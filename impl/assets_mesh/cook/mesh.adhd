@@ -79,13 +79,7 @@ b8 ValidateSkinCookInfluenceJointIndexBounds(const Path nwbFilePath, const usize
     return ValidateSkinCookInfluenceJointIndices(filePathText, jointCount, influences);
 }
 
-Expected<Skin> BuildSkinAssetFromPayload(
-    const Name virtualPath,
-    const AssetRef<Mesh> mesh,
-    const AssetRef<Skeleton> skeleton,
-    const Vector<SkinInfluence4> influences,
-    const Vector<SkeletonJointMatrix> inverseBindMatrices
-){
+Expected<Skin> BuildSkinAssetFromPayload(const Name virtualPath, const AssetRef<Mesh> mesh, const AssetRef<Skeleton> skeleton, const Vector<SkinInfluence4> influences, const Vector<SkeletonJointMatrix> inverseBindMatrices){
     Skin asset(virtualPath);
     asset.setMesh(mesh);
     asset.setSkeleton(skeleton);
@@ -120,13 +114,7 @@ b8 SerializeSkinAsset(const Skin skin, mut Vector<u8> outBinary){
     if(!skin.validatePayload())
         return false;
 
-    return SkinBinaryCodec().serialize(
-        skin.mesh().name().hash(),
-        skin.skeleton().name().hash(),
-        skin.influences(),
-        skin.inverseBindMatrices(),
-        outBinary
-    );
+    return SkinBinaryCodec().serialize(skin.mesh().name().hash(), skin.skeleton().name().hash(), skin.influences(), skin.inverseBindMatrices(), outBinary);
 }
 
 
@@ -139,7 +127,8 @@ Expected<SkinCookEntry> ParseSkinCookMetadata(const Name virtualPath, const Path
         || !AssignCookEntryVirtualPath(virtualPath, file, s_SkinMetaDiagnosticPrefix, entry)
         || !ValidateMetadataAssetFields(file, value, s_SkinMetaDiagnosticPrefix, lambda[](const StringView field) -> b8{
             return IsAllowedSkinMetadataField(field);
-        }))
+        }
+    ))
         return MakeUnexpected(Failure());
 
     const Expected<AssetRef<Mesh>> mesh = ReadMetadataAssetRefField<Mesh>(file, value, s_SkinMetaDiagnosticPrefix, s_SkinMetaMeshField, true);
@@ -162,9 +151,7 @@ Expected<SkinCookEntry> ParseSkinCookMetadata(const Name virtualPath, const Path
 }
 
 Expected<SkinCookEntry> ParseSkinCookMetadata(const Path root, const StringView virtualRoot, const Path file, const MetascriptDocument document){
-    return ParseCookMetadataDocument<SkinCookEntry>(root, virtualRoot, file, document, s_SkinMetaDiagnosticPrefix, lambda[const file](const Name path, const MetascriptValue value) -> Expected<SkinCookEntry>{
-        return ParseSkinCookMetadata(path, file, value);
-    });
+    return ParseCookMetadataDocument<SkinCookEntry>(root, virtualRoot, file, document, s_SkinMetaDiagnosticPrefix, lambda[const file](const Name path, const MetascriptValue value) -> Expected<SkinCookEntry>{ return ParseSkinCookMetadata(path, file, value); });
 }
 
 Expected<Skin> BuildSkinAsset(const SkinCookEntry entry){
@@ -181,10 +168,7 @@ b8 BuildSourceMeshStreams(const Path file, const MetascriptValue value, const b8
         return false;
     entry.sourceIndexCount = streams.indices.size();
     entry.sourceVertexRefCount = streams.vertexRefs.size();
-    CopySourceMeshStreamsToCookStreams(
-        streams.positions, streams.normals, streams.tangents, streams.uv0, streams.colors, streams.vertexRefs,
-        entry.positions, entry.normals, entry.tangents, entry.uv0, entry.colors, entry.vertexRefs
-    );
+    CopySourceMeshStreamsToCookStreams(streams.positions, streams.normals, streams.tangents, streams.uv0, streams.colors, streams.vertexRefs, entry.positions, entry.normals, entry.tangents, entry.uv0, entry.colors, entry.vertexRefs);
     return BuildCookMeshlets(
         file, streams.indices, parallelEnabled, workers,
         entry.positions, entry.normals, entry.tangents, entry.uv0, entry.colors, entry.vertexRefs,
@@ -195,9 +179,7 @@ b8 BuildSourceMeshStreams(const Path file, const MetascriptValue value, const b8
 
 Expected<MeshCookEntry> ReadMeshSourceValue(const Name virtualPath, const Path file, const MetascriptValue value, const b8 parallelEnabled, const u32 workers){
     MeshCookEntry entry;
-    if(!CheckMetadataAssetMap(file, value, s_MeshMetaText)
-        || !AssignCookEntryVirtualPath(virtualPath, file, s_MeshMetaText, entry)
-        || !ValidateMetadataAssetFields(file, value, s_MeshMetaText, IsAllowedMeshAssetField))
+    if(!CheckMetadataAssetMap(file, value, s_MeshMetaText) || !AssignCookEntryVirtualPath(virtualPath, file, s_MeshMetaText, entry) || !ValidateMetadataAssetFields(file, value, s_MeshMetaText, IsAllowedMeshAssetField))
         return MakeUnexpected(Failure());
     if(!BuildSourceMeshStreams(file, value, parallelEnabled, workers, entry))
         return MakeUnexpected(Failure());
@@ -244,10 +226,7 @@ b8 CollectMeshletTriangleIndicesFromStreamRefs(const MeshCookEntry entry, mut Ve
 }
 
 Expected<Mesh> BuildMeshAsset(mut MeshCookEntry entry){
-    if(!ReorderMeshStreamsByMeshletTraversal(
-        entry.virtualPath, entry.unpackedMeshlets, entry.positions, entry.normals, entry.tangents, entry.uv0, entry.colors,
-        entry.meshletPositionStreamRefs, entry.meshletAttributeStreamRefs
-    ))
+    if(!ReorderMeshStreamsByMeshletTraversal(entry.virtualPath, entry.unpackedMeshlets, entry.positions, entry.normals, entry.tangents, entry.uv0, entry.colors, entry.meshletPositionStreamRefs, entry.meshletAttributeStreamRefs))
         return MakeUnexpected(Failure());
     Vector<u32> triangleIndices;
     if(!CollectMeshletTriangleIndicesFromStreamRefs(entry, triangleIndices))
@@ -255,10 +234,19 @@ Expected<Mesh> BuildMeshAsset(mut MeshCookEntry entry){
     const Name path = entry.virtualPath;
     Vector<MeshletDesc> meshlets;
     meshlets.resize(entry.unpackedMeshlets.size());
-    if(!EncodeMeshletRefDeltas(entry.meshletPositionStreamRefs, entry.meshletAttributeStreamRefs, false, entry.unpackedMeshlets, lambda[const path](const usize index, const auto reason) -> b8{
-        error("{} '{}': meshlet {} {}", s_MeshMetaText, path.resolvedText(), index, reason);
-        return false;
-    }, meshlets, entry.meshletPositionRefDeltas, entry.meshletAttributeRefDeltas))
+    if(!EncodeMeshletRefDeltas(
+        entry.meshletPositionStreamRefs,
+        entry.meshletAttributeStreamRefs,
+        false,
+        entry.unpackedMeshlets,
+        lambda[const path](const usize index, const auto reason) -> b8{
+            error("{} '{}': meshlet {} {}", s_MeshMetaText, path.resolvedText(), index, reason);
+            return false;
+        },
+        meshlets,
+        entry.meshletPositionRefDeltas,
+        entry.meshletAttributeRefDeltas
+    ))
         return MakeUnexpected(Failure());
     LogMeshletCookMetrics(
         s_MeshMetaKindText,
@@ -281,8 +269,20 @@ Expected<Mesh> BuildMeshAsset(mut MeshCookEntry entry){
     if(!BuildSolidTriangleWordsInto(entry.positions, triangleIndices, solidWords))
         return MakeUnexpected(Failure());
     Mesh asset(path);
-    asset.setPayload(entry.positions, entry.normals, entry.tangents, entry.uv0, entry.colors, meshlets, entry.meshletBounds,
-        entry.meshletPositionRefDeltas, entry.meshletAttributeRefDeltas, entry.meshletLocalVertexRefs, entry.meshletPrimitiveIndices, solidWords);
+    asset.setPayload(
+        entry.positions,
+        entry.normals,
+        entry.tangents,
+        entry.uv0,
+        entry.colors,
+        meshlets,
+        entry.meshletBounds,
+        entry.meshletPositionRefDeltas,
+        entry.meshletAttributeRefDeltas,
+        entry.meshletLocalVertexRefs,
+        entry.meshletPrimitiveIndices,
+        solidWords
+    );
     if(!asset.validatePayload())
         return MakeUnexpected(Failure());
     return asset;

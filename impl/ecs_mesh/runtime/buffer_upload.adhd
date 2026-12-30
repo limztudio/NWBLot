@@ -47,13 +47,7 @@ Vector<u8> PadRuntimeMeshRawBytePayload(const Span<u8> payload, const usize padd
     return paddedPayload;
 }
 
-Expected<BufferHandle, BufferSetupFailure> CreateRuntimeMeshBuffer(
-    mut GraphicsRuntime graphics,
-    const Name debugName,
-    const u64 byteCount,
-    const u32 structStride,
-    const BufferFlags flags
-){
+Expected<BufferHandle, BufferSetupFailure> CreateRuntimeMeshBuffer(mut GraphicsRuntime graphics, const Name debugName, const u64 byteCount, const u32 structStride, const BufferFlags flags){
     if(debugName == s_NameNone || byteCount == 0u)
         return MakeUnexpected(BufferSetupFailure::EmptyPayload);
     BufferDesc desc = BufferDesc();
@@ -138,23 +132,12 @@ b8 DeclareRuntimeMeshBatchBufferUploadBlob(
     if(!buffer.valid() || !blob.has_value())
         return false;
     const BufferDesc description = buffer.deref().getCreationDescription();
-    const Expected<GpuGraphResourceId> destination = ImportRuntimeMeshGraphBuffer(
-        graph,
-        buffer,
-        label,
-        ResourceStates::Common,
-        externalFinalState,
-        GpuExternalCompletionId()
-    );
+    const Expected<GpuGraphResourceId> destination = ImportRuntimeMeshGraphBuffer(graph, buffer, label, ResourceStates::Common, externalFinalState, GpuExternalCompletionId());
     if(!destination.has_value())
         return false;
     const b8 hasPrev = !outTasks.empty();
     GpuTaskDesc taskDesc = GpuTaskDesc();
-    taskDesc
-        .setIdentity(description.debugName)
-        .setMarkerLabel(label)
-        .setScheduling(MakeRuntimeMeshBatchUploadScheduling(hasPrev))
-    ;
+    taskDesc.setIdentity(description.debugName).setMarkerLabel(label).setScheduling(MakeRuntimeMeshBatchUploadScheduling(hasPrev));
     if(hasPrev)
         taskDesc.setDependency(outTasks.back());
     GpuUploadBufferTaskDesc upload = GpuUploadBufferTaskDesc();
@@ -172,51 +155,23 @@ b8 DeclareRuntimeMeshBatchBufferUploadBlob(
     return true;
 }
 
-b8 DeclareRuntimeMeshBatchBufferUploadBlob(
-    const BufferHandle buffer,
-    const StringView label,
-    const Expected<GpuUploadBlobId> blob,
-    mut GpuTaskGraph graph,
-    mut Vector<GpuTaskId> outTasks
-){
+b8 DeclareRuntimeMeshBatchBufferUploadBlob(const BufferHandle buffer, const StringView label, const Expected<GpuUploadBlobId> blob, mut GpuTaskGraph graph, mut Vector<GpuTaskId> outTasks){
     return DeclareRuntimeMeshBatchBufferUploadBlob(buffer, label, blob, ResourceStates::Unknown, GpuTaskLifecycleHooks(), graph, outTasks);
 }
 
-b8 DeclareRuntimeMeshBatchTypedUpload<T>(
-    const BufferHandle buffer,
-    const StringView label,
-    const Span<T> payload,
-    const ResourceStates externalFinalState,
-    const GpuTaskLifecycleHooks hooks,
-    mut GpuTaskGraph graph,
-    mut Vector<GpuTaskId> outTasks
-){
+b8 DeclareRuntimeMeshBatchTypedUpload<T>(const BufferHandle buffer, const StringView label, const Span<T> payload, const ResourceStates externalFinalState, const GpuTaskLifecycleHooks hooks, mut GpuTaskGraph graph, mut Vector<GpuTaskId> outTasks){
     if(payload.empty())
         return false;
     return DeclareRuntimeMeshBatchBufferUploadBlob(buffer, label, graph.copyUploadElements<T>(payload), externalFinalState, hooks, graph, outTasks);
 }
 
-b8 DeclareRuntimeMeshBatchTypedUpload<T>(
-    const BufferHandle buffer,
-    const StringView label,
-    const Span<T> payload,
-    mut GpuTaskGraph graph,
-    mut Vector<GpuTaskId> outTasks
-){
+b8 DeclareRuntimeMeshBatchTypedUpload<T>(const BufferHandle buffer, const StringView label, const Span<T> payload, mut GpuTaskGraph graph, mut Vector<GpuTaskId> outTasks){
     if(payload.empty())
         return false;
     return DeclareRuntimeMeshBatchBufferUploadBlob(buffer, label, graph.copyUploadElements<T>(payload), ResourceStates::Unknown, GpuTaskLifecycleHooks(), graph, outTasks);
 }
 
-b8 DeclareRuntimeMeshBatchPaddedRawUpload(
-    const BufferHandle buffer,
-    const StringView label,
-    const Span<u8> payload,
-    const ResourceStates externalFinalState,
-    const GpuTaskLifecycleHooks hooks,
-    mut GpuTaskGraph graph,
-    mut Vector<GpuTaskId> outTasks
-){
+b8 DeclareRuntimeMeshBatchPaddedRawUpload(const BufferHandle buffer, const StringView label, const Span<u8> payload, const ResourceStates externalFinalState, const GpuTaskLifecycleHooks hooks, mut GpuTaskGraph graph, mut Vector<GpuTaskId> outTasks){
     if(payload.empty())
         return false;
     const Expected<usize> paddedBytes = TryComputePaddedRawByteCount(payload.size());
@@ -228,13 +183,7 @@ b8 DeclareRuntimeMeshBatchPaddedRawUpload(
     return DeclareRuntimeMeshBatchBufferUploadBlob(buffer, label, graph.copyUploadBytes<u32>(Span<u8>(paddedPayload)), externalFinalState, hooks, graph, outTasks);
 }
 
-b8 DeclareRuntimeMeshBatchPaddedRawUpload(
-    const BufferHandle buffer,
-    const StringView label,
-    const Span<u8> payload,
-    mut GpuTaskGraph graph,
-    mut Vector<GpuTaskId> outTasks
-){
+b8 DeclareRuntimeMeshBatchPaddedRawUpload(const BufferHandle buffer, const StringView label, const Span<u8> payload, mut GpuTaskGraph graph, mut Vector<GpuTaskId> outTasks){
     return DeclareRuntimeMeshBatchPaddedRawUpload(buffer, label, payload, ResourceStates::Unknown, GpuTaskLifecycleHooks(), graph, outTasks);
 }
 
@@ -252,13 +201,7 @@ Expected<BufferHandle, BufferSetupFailure> CreateRuntimeMeshDynamicBuffer(
     const b8 accelStructBuildInput,
     const ResourceQueueSharing queueSharing
 ){
-    return CreateRuntimeMeshBuffer(
-        graphics,
-        DeriveRuntimeResourceName(baseName, entityId, editRevision, suffix),
-        byteSize,
-        structStride,
-        BufferFlags(canHaveUavs, canHaveRawViews, accelStructBuildInput, queueSharing, isIndexBuffer)
-    );
+    return CreateRuntimeMeshBuffer(graphics, DeriveRuntimeResourceName(baseName, entityId, editRevision, suffix), byteSize, structStride, BufferFlags(canHaveUavs, canHaveRawViews, accelStructBuildInput, queueSharing, isIndexBuffer));
 }
 
 b8 CreateRuntimeMeshDynamicGpuBuffers(
@@ -290,21 +233,203 @@ b8 CreateRuntimeMeshDynamicGpuBuffers(
 
     const b8 rtSupported = graphics.queryFeatureSupport(Feature::RayTracingAccelStruct);
 
-    const Expected<BufferHandle, BufferSetupFailure> localBoundsRes = CreateRuntimeMeshDynamicBuffer(graphics, baseName, entityId, rev, s_LocalBoundsSuffix, cast<u64>(s_RuntimeMeshBoundsByteSize), s_RuntimeMeshBoundsByteSize, allocateStorageUavs, true, false, false, queueSharing);
-    const Expected<BufferHandle, BufferSetupFailure> meshletLocalBoundsRes = CreateRuntimeMeshDynamicBuffer(graphics, baseName, entityId, rev, s_MeshletLocalBoundsSuffix, cast<u64>(cpu.meshletLocalBounds.size()) * cast<u64>(s_RuntimeMeshBoundsByteSize), s_RuntimeMeshBoundsByteSize, allocateStorageUavs, true, false, false, queueSharing);
-    const Expected<BufferHandle, BufferSetupFailure> posRes = CreateRuntimeMeshDynamicBuffer(graphics, baseName, entityId, rev, s_SkinnedPositionsSuffix, cast<u64>(positionCount) * cast<u64>(size_of<f32x3u>()), cast<u32>(size_of<f32x3u>()), allocateStorageUavs, true, false, rtSupported, queueSharing);
-    const Expected<BufferHandle, BufferSetupFailure> normRes = CreateRuntimeMeshDynamicBuffer(graphics, baseName, entityId, rev, s_SkinnedNormalsSuffix, cast<u64>(cpu.normals.size()) * cast<u64>(size_of<f16x4u>()), cast<u32>(size_of<f16x4u>()), allocateStorageUavs, false, false, false, queueSharing);
-    const Expected<BufferHandle, BufferSetupFailure> tanRes = CreateRuntimeMeshDynamicBuffer(graphics, baseName, entityId, rev, s_SkinnedTangentsSuffix, cast<u64>(cpu.tangents.size()) * cast<u64>(size_of<f16x4u>()), cast<u32>(size_of<f16x4u>()), allocateStorageUavs, false, false, false, queueSharing);
-    const Expected<BufferHandle, BufferSetupFailure> uvRes = CreateRuntimeMeshDynamicBuffer(graphics, baseName, entityId, rev, s_Uv0Suffix, cast<u64>(cpu.uv0.size()) * cast<u64>(size_of<f32x2u>()), cast<u32>(size_of<f32x2u>()), false, false, false, false, queueSharing);
-    const Expected<BufferHandle, BufferSetupFailure> colRes = CreateRuntimeMeshDynamicBuffer(graphics, baseName, entityId, rev, s_ColorsSuffix, cast<u64>(cpu.colors.size()) * cast<u64>(size_of<f16x4u>()), cast<u32>(size_of<f16x4u>()), false, false, false, false, queueSharing);
-    const Expected<BufferHandle, BufferSetupFailure> meshletRes = CreateRuntimeMeshDynamicBuffer(graphics, baseName, entityId, rev, s_MeshletsSuffix, cast<u64>(meshletCount) * cast<u64>(size_of<MeshletDesc>()), cast<u32>(size_of<MeshletDesc>()), false, false, false, false, queueSharing);
-    const Expected<BufferHandle, BufferSetupFailure> boundsRes = CreateRuntimeMeshDynamicBuffer(graphics, baseName, entityId, rev, s_MeshletBoundsSuffix, cast<u64>(cpu.meshletBounds.size()) * cast<u64>(size_of<MeshletBounds>()), cast<u32>(size_of<MeshletBounds>()), allocateStorageUavs, true, false, false, queueSharing);
-    const Expected<BufferHandle, BufferSetupFailure> posDeltaRes = CreateRuntimeMeshDynamicBuffer(graphics, baseName, entityId, rev, s_MeshletPositionRefDeltasSuffix, cast<u64>(posDeltaBytes.value()), cast<u32>(size_of<u8>()), false, true, false, false, queueSharing);
-    const Expected<BufferHandle, BufferSetupFailure> attrDeltaRes = CreateRuntimeMeshDynamicBuffer(graphics, baseName, entityId, rev, s_MeshletAttributeRefDeltasSuffix, cast<u64>(attrDeltaBytes.value()), cast<u32>(size_of<u8>()), false, true, false, false, queueSharing);
-    const Expected<BufferHandle, BufferSetupFailure> localVertRes = CreateRuntimeMeshDynamicBuffer(graphics, baseName, entityId, rev, s_MeshletLocalVertexRefsSuffix, cast<u64>(cpu.meshletLocalVertexRefs.size()) * cast<u64>(size_of<MeshletLocalVertexRef>()), cast<u32>(size_of<MeshletLocalVertexRef>()), false, false, false, false, queueSharing);
+    const Expected<BufferHandle, BufferSetupFailure> localBoundsRes = CreateRuntimeMeshDynamicBuffer(
+        graphics,
+        baseName,
+        entityId,
+        rev,
+        s_LocalBoundsSuffix,
+        cast<u64>(s_RuntimeMeshBoundsByteSize),
+        s_RuntimeMeshBoundsByteSize,
+        allocateStorageUavs,
+        true,
+        false,
+        false,
+        queueSharing
+    );
+    const Expected<BufferHandle, BufferSetupFailure> meshletLocalBoundsRes = CreateRuntimeMeshDynamicBuffer(
+        graphics,
+        baseName,
+        entityId,
+        rev,
+        s_MeshletLocalBoundsSuffix,
+        cast<u64>(cpu.meshletLocalBounds.size()) * cast<u64>(s_RuntimeMeshBoundsByteSize),
+        s_RuntimeMeshBoundsByteSize,
+        allocateStorageUavs,
+        true,
+        false,
+        false,
+        queueSharing
+    );
+    const Expected<BufferHandle, BufferSetupFailure> posRes = CreateRuntimeMeshDynamicBuffer(
+        graphics,
+        baseName,
+        entityId,
+        rev,
+        s_SkinnedPositionsSuffix,
+        cast<u64>(positionCount) * cast<u64>(size_of<f32x3u>()),
+        cast<u32>(size_of<f32x3u>()),
+        allocateStorageUavs,
+        true,
+        false,
+        rtSupported,
+        queueSharing
+    );
+    const Expected<BufferHandle, BufferSetupFailure> normRes = CreateRuntimeMeshDynamicBuffer(
+        graphics,
+        baseName,
+        entityId,
+        rev,
+        s_SkinnedNormalsSuffix,
+        cast<u64>(cpu.normals.size()) * cast<u64>(size_of<f16x4u>()),
+        cast<u32>(size_of<f16x4u>()),
+        allocateStorageUavs,
+        false,
+        false,
+        false,
+        queueSharing
+    );
+    const Expected<BufferHandle, BufferSetupFailure> tanRes = CreateRuntimeMeshDynamicBuffer(
+        graphics,
+        baseName,
+        entityId,
+        rev,
+        s_SkinnedTangentsSuffix,
+        cast<u64>(cpu.tangents.size()) * cast<u64>(size_of<f16x4u>()),
+        cast<u32>(size_of<f16x4u>()),
+        allocateStorageUavs,
+        false,
+        false,
+        false,
+        queueSharing
+    );
+    const Expected<BufferHandle, BufferSetupFailure> uvRes = CreateRuntimeMeshDynamicBuffer(
+        graphics,
+        baseName,
+        entityId,
+        rev,
+        s_Uv0Suffix,
+        cast<u64>(cpu.uv0.size()) * cast<u64>(size_of<f32x2u>()),
+        cast<u32>(size_of<f32x2u>()),
+        false,
+        false,
+        false,
+        false,
+        queueSharing
+    );
+    const Expected<BufferHandle, BufferSetupFailure> colRes = CreateRuntimeMeshDynamicBuffer(
+        graphics,
+        baseName,
+        entityId,
+        rev,
+        s_ColorsSuffix,
+        cast<u64>(cpu.colors.size()) * cast<u64>(size_of<f16x4u>()),
+        cast<u32>(size_of<f16x4u>()),
+        false,
+        false,
+        false,
+        false,
+        queueSharing
+    );
+    const Expected<BufferHandle, BufferSetupFailure> meshletRes = CreateRuntimeMeshDynamicBuffer(
+        graphics,
+        baseName,
+        entityId,
+        rev,
+        s_MeshletsSuffix,
+        cast<u64>(meshletCount) * cast<u64>(size_of<MeshletDesc>()),
+        cast<u32>(size_of<MeshletDesc>()),
+        false,
+        false,
+        false,
+        false,
+        queueSharing
+    );
+    const Expected<BufferHandle, BufferSetupFailure> boundsRes = CreateRuntimeMeshDynamicBuffer(
+        graphics,
+        baseName,
+        entityId,
+        rev,
+        s_MeshletBoundsSuffix,
+        cast<u64>(cpu.meshletBounds.size()) * cast<u64>(size_of<MeshletBounds>()),
+        cast<u32>(size_of<MeshletBounds>()),
+        allocateStorageUavs,
+        true,
+        false,
+        false,
+        queueSharing
+    );
+    const Expected<BufferHandle, BufferSetupFailure> posDeltaRes = CreateRuntimeMeshDynamicBuffer(
+        graphics,
+        baseName,
+        entityId,
+        rev,
+        s_MeshletPositionRefDeltasSuffix,
+        cast<u64>(posDeltaBytes.value()),
+        cast<u32>(size_of<u8>()),
+        false,
+        true,
+        false,
+        false,
+        queueSharing
+    );
+    const Expected<BufferHandle, BufferSetupFailure> attrDeltaRes = CreateRuntimeMeshDynamicBuffer(
+        graphics,
+        baseName,
+        entityId,
+        rev,
+        s_MeshletAttributeRefDeltasSuffix,
+        cast<u64>(attrDeltaBytes.value()),
+        cast<u32>(size_of<u8>()),
+        false,
+        true,
+        false,
+        false,
+        queueSharing
+    );
+    const Expected<BufferHandle, BufferSetupFailure> localVertRes = CreateRuntimeMeshDynamicBuffer(
+        graphics,
+        baseName,
+        entityId,
+        rev,
+        s_MeshletLocalVertexRefsSuffix,
+        cast<u64>(cpu.meshletLocalVertexRefs.size()) * cast<u64>(size_of<MeshletLocalVertexRef>()),
+        cast<u32>(size_of<MeshletLocalVertexRef>()),
+        false,
+        false,
+        false,
+        false,
+        queueSharing
+    );
     const Expected<BufferHandle, BufferSetupFailure> primRes = CreateRuntimeMeshDynamicBuffer(graphics, baseName, entityId, rev, s_MeshletPrimitiveIndicesSuffix, cast<u64>(primBytes.value()), cast<u32>(size_of<u8>()), false, true, false, false, queueSharing);
-    const Expected<BufferHandle, BufferSetupFailure> triIdxRes = CreateRuntimeMeshDynamicBuffer(graphics, baseName, entityId, rev, s_RtTriangleIndicesBufferName, cast<u64>(cpu.triangleIndices.size()) * cast<u64>(size_of<u32>()), cast<u32>(size_of<u32>()), false, true, true, rtSupported, queueSharing);
-    const Expected<BufferHandle, BufferSetupFailure> triAttrRes = CreateRuntimeMeshDynamicBuffer(graphics, baseName, entityId, rev, s_RtTriangleAttributesBufferName, cast<u64>(cpu.triangleAttributes.size()) * cast<u64>(size_of<AttribGpu>()), cast<u32>(size_of<AttribGpu>()), allocateStorageUavs, true, false, false, queueSharing);
+    const Expected<BufferHandle, BufferSetupFailure> triIdxRes = CreateRuntimeMeshDynamicBuffer(
+        graphics,
+        baseName,
+        entityId,
+        rev,
+        s_RtTriangleIndicesBufferName,
+        cast<u64>(cpu.triangleIndices.size()) * cast<u64>(size_of<u32>()),
+        cast<u32>(size_of<u32>()),
+        false,
+        true,
+        true,
+        rtSupported,
+        queueSharing
+    );
+    const Expected<BufferHandle, BufferSetupFailure> triAttrRes = CreateRuntimeMeshDynamicBuffer(
+        graphics,
+        baseName,
+        entityId,
+        rev,
+        s_RtTriangleAttributesBufferName,
+        cast<u64>(cpu.triangleAttributes.size()) * cast<u64>(size_of<AttribGpu>()),
+        cast<u32>(size_of<AttribGpu>()),
+        allocateStorageUavs,
+        true,
+        false,
+        false,
+        queueSharing
+    );
 
     if(
         !localBoundsRes.has_value()
@@ -372,13 +497,7 @@ b8 DeclareRuntimeMeshTopologyStreamUploads(
     return ok;
 }
 
-b8 DeclareRuntimeMeshDynamicDataUploads(
-    const RuntimeMeshDynamicGpuBuffers gpu,
-    const RuntimeMeshDynamicCpuUploadView cpu,
-    const GpuTaskLifecycleHooks finalTaskHooks,
-    mut GpuTaskGraph graph,
-    mut Vector<GpuTaskId> outTasks
-){
+b8 DeclareRuntimeMeshDynamicDataUploads(const RuntimeMeshDynamicGpuBuffers gpu, const RuntimeMeshDynamicCpuUploadView cpu, const GpuTaskLifecycleHooks finalTaskHooks, mut GpuTaskGraph graph, mut Vector<GpuTaskId> outTasks){
     b8 ok = DeclareRuntimeMeshBatchBufferUploadBlob(gpu.localBoundsBuffer, s_LocalBoundsSuffix, graph.copyUploadValue<NwbRuntimeMeshBounds>(cpu.localBounds), ResourceStates::ShaderResource, GpuTaskLifecycleHooks(), graph, outTasks);
     ok = ok && DeclareRuntimeMeshBatchTypedUpload<NwbRuntimeMeshBounds>(gpu.meshletLocalBoundsBuffer, s_MeshletLocalBoundsSuffix, cpu.meshletLocalBounds, ResourceStates::ShaderResource, GpuTaskLifecycleHooks(), graph, outTasks);
     ok = ok && DeclareRuntimeMeshBatchTypedUpload<f32x3u>(gpu.buffers.positionBuffer, s_RuntimeCacheSkinnedPositionLabel, cpu.positions, ResourceStates::ShaderResource, GpuTaskLifecycleHooks(), graph, outTasks);
@@ -389,13 +508,7 @@ b8 DeclareRuntimeMeshDynamicDataUploads(
     return ok;
 }
 
-b8 DeclareRuntimeMeshDynamicTopologyUploads(
-    const RuntimeMeshDynamicGpuBuffers gpu,
-    const RuntimeMeshDynamicCpuUploadView cpu,
-    const GpuTaskLifecycleHooks finalTaskHooks,
-    mut GpuTaskGraph graph,
-    mut Vector<GpuTaskId> outTasks
-){
+b8 DeclareRuntimeMeshDynamicTopologyUploads(const RuntimeMeshDynamicGpuBuffers gpu, const RuntimeMeshDynamicCpuUploadView cpu, const GpuTaskLifecycleHooks finalTaskHooks, mut GpuTaskGraph graph, mut Vector<GpuTaskId> outTasks){
     b8 ok = DeclareRuntimeMeshTopologyStreamUploads(
         gpu.buffers,
         gpu.triangleIndexBuffer,
@@ -415,19 +528,8 @@ b8 DeclareRuntimeMeshDynamicTopologyUploads(
     return ok;
 }
 
-b8 DeclareRuntimeMeshDynamicTopologyUploads(
-    const RuntimeMeshDynamicGpuBuffers gpu,
-    const RuntimeMeshDynamicCpuUploadView cpu,
-    mut GpuTaskGraph graph,
-    mut Vector<GpuTaskId> outTasks
-){
-    return DeclareRuntimeMeshDynamicTopologyUploads(
-        gpu,
-        cpu,
-        GpuTaskLifecycleHooks(),
-        graph,
-        outTasks
-    );
+b8 DeclareRuntimeMeshDynamicTopologyUploads(const RuntimeMeshDynamicGpuBuffers gpu, const RuntimeMeshDynamicCpuUploadView cpu, mut GpuTaskGraph graph, mut Vector<GpuTaskId> outTasks){
+    return DeclareRuntimeMeshDynamicTopologyUploads(gpu, cpu, GpuTaskLifecycleHooks(), graph, outTasks);
 }
 
 RuntimeMeshDesc BuildRuntimeMeshDescFromDynamicBuffers(
@@ -571,12 +673,7 @@ class RuntimeMeshRetirementQueue{
     }
 }
 
-Name ResolveRuntimeMeshEntityBaseName<NameComponentT>(
-    const World world,
-    const EntityID entity,
-    const Name primaryFallback,
-    const Name secondaryFallback
-){
+Name ResolveRuntimeMeshEntityBaseName<NameComponentT>(const World world, const EntityID entity, const Name primaryFallback, const Name secondaryFallback){
     if(world.hasComponent<NameComponentT>(entity)){
         const NameComponentT nameComp = world.getComponent<NameComponentT>(entity);
         if(nameComp.name != s_NameNone)

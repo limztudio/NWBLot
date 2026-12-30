@@ -132,15 +132,7 @@ class MeshRayTracingSnapshotPolicy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 HasReadyRuntimeMeshletBoundsState(
-    const b8 runtimeMesh,
-    const u64 runtimeGeometryContentRevision,
-    const u32 meshletCount,
-    const b8 hasMeshletDescBuffer,
-    const b8 hasRuntimeMeshletBoundsBuffer,
-    const b8 descriptorStorageReady,
-    const b8 boundsStorageReady
-){
+b8 HasReadyRuntimeMeshletBoundsState(const b8 runtimeMesh, const u64 runtimeGeometryContentRevision, const u32 meshletCount, const b8 hasMeshletDescBuffer, const b8 hasRuntimeMeshletBoundsBuffer, const b8 descriptorStorageReady, const b8 boundsStorageReady){
     return runtimeMesh && runtimeGeometryContentRevision != 0u && meshletCount != 0u && hasMeshletDescBuffer && hasRuntimeMeshletBoundsBuffer && descriptorStorageReady && boundsStorageReady;
 }
 

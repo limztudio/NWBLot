@@ -35,20 +35,7 @@ class UiSkin{
 
     public void setAtlas(const AssetRef<Texture> texture, const u32 width, const u32 height, const f32 referenceDensity, const RegionVector regions){
         this.m_regions = regions;
-        ResetUiSkinAtlasFields(
-            texture,
-            width,
-            height,
-            referenceDensity,
-            this.m_regions,
-            this.m_regionIndex,
-            this.m_texture,
-            this.m_atlasWidth,
-            this.m_atlasHeight,
-            this.m_referenceDensity,
-            this.m_palette,
-            this.m_typography
-        );
+        ResetUiSkinAtlasFields(texture, width, height, referenceDensity, this.m_regions, this.m_regionIndex, this.m_texture, this.m_atlasWidth, this.m_atlasHeight, this.m_referenceDensity, this.m_palette, this.m_typography);
         this.m_regionVersion = AllocateServiceIdentity();
         this.m_styleVersion = AllocateServiceIdentity();
     }

@@ -52,16 +52,7 @@ EditMove ResolveEditWordEraseMove(const b8 forward){
     return EditMove::WordLeft;
 }
 
-void FinalizeAppliedEditCommand(
-    const b8 applied,
-    const u64 previousRevision,
-    const u64 currentRevision,
-    const usize previousAnchor,
-    const usize currentAnchor,
-    const usize previousCaret,
-    const usize currentCaret,
-    mut EditCommandResult inOutResult
-){
+void FinalizeAppliedEditCommand(const b8 applied, const u64 previousRevision, const u64 currentRevision, const usize previousAnchor, const usize currentAnchor, const usize previousCaret, const usize currentCaret, mut EditCommandResult inOutResult){
     if(applied){
         inOutResult.textChanged = currentRevision != previousRevision;
         inOutResult.selectionChanged = currentAnchor != previousAnchor || currentCaret != previousCaret;

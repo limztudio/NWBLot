@@ -134,7 +134,13 @@ struct GpuCompiledTaskView{
 
 public:
     [[nodiscard]] b8 valid()const noexcept{
-        return plan && (plan->prologueStateSeedCount == 0u || prologueStateSeeds) && (plan->persistentStateQueryCount == 0u || persistentStateQueries) && (plan->prologueBarrierCount == 0u || prologueBarriers) && (plan->epilogueBarrierCount == 0u || epilogueBarriers);
+        return
+            plan
+            && (plan->prologueStateSeedCount == 0u || prologueStateSeeds)
+            && (plan->persistentStateQueryCount == 0u || persistentStateQueries)
+            && (plan->prologueBarrierCount == 0u || prologueBarriers)
+            && (plan->epilogueBarrierCount == 0u || epilogueBarriers)
+        ;
     }
 
     [[nodiscard]] b8 recordsNonCommittingTimingSample()const noexcept{ return plan && plan->recordsNonCommittingTimingSample; }

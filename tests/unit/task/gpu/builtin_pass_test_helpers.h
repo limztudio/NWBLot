@@ -87,18 +87,8 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
 
     Core::GpuTaskGraph graph(session.allocator.getObjectArena());
 
-    const auto metaMeshlet = graph.importPipeline(
-        Core::GpuGraphPipelineDesc()
-            .setIdentity(Name("tests/gpu_builtin/meshlet_meta"))
-            .setMarkerLabel(AStringView("Meshlet Meta"))
-            .setType(Core::GpuGraphPipelineType::Meshlet)
-    );
-    const auto metaRt = graph.importPipeline(
-        Core::GpuGraphPipelineDesc()
-            .setIdentity(Name("tests/gpu_builtin/rt_meta"))
-            .setMarkerLabel(AStringView("RT Meta"))
-            .setType(Core::GpuGraphPipelineType::RayTracing)
-    );
+    const auto metaMeshlet = graph.importPipeline(Core::GpuGraphPipelineDesc().setIdentity(Name("tests/gpu_builtin/meshlet_meta")).setMarkerLabel(AStringView("Meshlet Meta")).setType(Core::GpuGraphPipelineType::Meshlet));
+    const auto metaRt = graph.importPipeline(Core::GpuGraphPipelineDesc().setIdentity(Name("tests/gpu_builtin/rt_meta")).setMarkerLabel(AStringView("RT Meta")).setType(Core::GpuGraphPipelineType::RayTracing));
     if(!metaMeshlet || !metaRt)
         return false;
 
@@ -115,31 +105,16 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
     }
 
     Core::MeshletPipelineHandle nullMeshlet;
-    if(graph.importMeshletPipeline(
-        nullMeshlet,
-        Core::GpuGraphPipelineDesc()
-            .setIdentity(Name("tests/gpu_builtin/null_meshlet"))
-            .setMarkerLabel(AStringView("Null Meshlet"))
-            .setType(Core::GpuGraphPipelineType::Meshlet)
-    ))
+    if(graph.importMeshletPipeline(nullMeshlet, Core::GpuGraphPipelineDesc().setIdentity(Name("tests/gpu_builtin/null_meshlet")).setMarkerLabel(AStringView("Null Meshlet")).setType(Core::GpuGraphPipelineType::Meshlet)))
         return false;
 
     Core::RayTracingPipelineHandle nullRt;
-    if(graph.importRayTracingPipeline(
-        nullRt,
-        Core::GpuGraphPipelineDesc()
-            .setIdentity(Name("tests/gpu_builtin/null_rt"))
-            .setMarkerLabel(AStringView("Null RT"))
-            .setType(Core::GpuGraphPipelineType::RayTracing)
-    ))
+    if(graph.importRayTracingPipeline(nullRt, Core::GpuGraphPipelineDesc().setIdentity(Name("tests/gpu_builtin/null_rt")).setMarkerLabel(AStringView("Null RT")).setType(Core::GpuGraphPipelineType::RayTracing)))
         return false;
 
     Core::BindingLayoutDesc pushLayoutDesc(session.allocator.getObjectArena());
     pushLayoutDesc.setVisibility(Core::ShaderType::Compute).addItem(Core::BindingLayoutItem::PushConstants(0u, 16u));
-    auto computeShader = device->createShader(
-        Core::ShaderDesc().setShaderType(Core::ShaderType::Compute).setEntryName(AStringView("main")).setDebugName(Name("tests/gpu_builtin/minimal_cs")),
-        s_MinimalComputeSpirv
-    );
+    auto computeShader = device->createShader(Core::ShaderDesc().setShaderType(Core::ShaderType::Compute).setEntryName(AStringView("main")).setDebugName(Name("tests/gpu_builtin/minimal_cs")), s_MinimalComputeSpirv);
     auto computeLayout = device->createBindingLayout(pushLayoutDesc);
     if(!computeShader || !computeLayout)
         return false;
@@ -150,52 +125,23 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
     if(!computePipe)
         return false;
 
-    const auto importedCompute = graph.importComputePipeline(
-        *computePipe,
-        Core::GpuGraphPipelineDesc()
-            .setIdentity(Name("tests/gpu_builtin/live_compute"))
-            .setMarkerLabel(AStringView("Live Compute"))
-            .setType(Core::GpuGraphPipelineType::Compute)
-    );
+    const auto importedCompute = graph.importComputePipeline(*computePipe, Core::GpuGraphPipelineDesc().setIdentity(Name("tests/gpu_builtin/live_compute")).setMarkerLabel(AStringView("Live Compute")).setType(Core::GpuGraphPipelineType::Compute));
     if(!importedCompute)
         return false;
     {
         const Core::GpuTaskGraph::DeclarationReadView computeViews(graph);
-        if(
-            !computeViews.hasComputePipeline(*importedCompute)
-            || computeViews.hasGraphicsPipeline(*importedCompute)
-            || computeViews.hasMeshletPipeline(*importedCompute)
-            || computeViews.hasRayTracingPipeline(*importedCompute)
-        )
+        if(!computeViews.hasComputePipeline(*importedCompute) || computeViews.hasGraphicsPipeline(*importedCompute) || computeViews.hasMeshletPipeline(*importedCompute) || computeViews.hasRayTracingPipeline(*importedCompute))
             return false;
     }
 
-    const auto dedupCompute = graph.importComputePipeline(
-        *computePipe,
-        Core::GpuGraphPipelineDesc()
-            .setIdentity(Name("tests/gpu_builtin/live_compute"))
-            .setMarkerLabel(AStringView("Live Compute"))
-            .setType(Core::GpuGraphPipelineType::Compute)
-    );
+    const auto dedupCompute = graph.importComputePipeline(*computePipe, Core::GpuGraphPipelineDesc().setIdentity(Name("tests/gpu_builtin/live_compute")).setMarkerLabel(AStringView("Live Compute")).setType(Core::GpuGraphPipelineType::Compute));
     if(!dedupCompute || *dedupCompute != *importedCompute)
         return false;
 
-    if(graph.importComputePipeline(
-        *computePipe,
-        Core::GpuGraphPipelineDesc()
-            .setIdentity(Name("tests/gpu_builtin/live_compute_dup"))
-            .setMarkerLabel(AStringView("Live Compute Dup"))
-            .setType(Core::GpuGraphPipelineType::Compute)
-    ))
+    if(graph.importComputePipeline(*computePipe, Core::GpuGraphPipelineDesc().setIdentity(Name("tests/gpu_builtin/live_compute_dup")).setMarkerLabel(AStringView("Live Compute Dup")).setType(Core::GpuGraphPipelineType::Compute)))
         return false;
 
-    if(graph.importMeshletPipeline(
-        nullMeshlet,
-        Core::GpuGraphPipelineDesc()
-            .setIdentity(Name("tests/gpu_builtin/wrong_type_meshlet"))
-            .setMarkerLabel(AStringView("Wrong Type Meshlet"))
-            .setType(Core::GpuGraphPipelineType::Graphics)
-    ))
+    if(graph.importMeshletPipeline(nullMeshlet, Core::GpuGraphPipelineDesc().setIdentity(Name("tests/gpu_builtin/wrong_type_meshlet")).setMarkerLabel(AStringView("Wrong Type Meshlet")).setType(Core::GpuGraphPipelineType::Graphics)))
         return false;
 
     return true;
@@ -215,16 +161,9 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
     nonReadDesc.setByteSize(64u).setCpuAccess(Core::CpuAccessMode::None).setDebugName(Name("tests/gpu_builtin/rb_nonread_buf"));
 
     Core::TextureDesc texDesc;
-    texDesc.setWidth(4u)
-        .setHeight(4u)
-        .setFormat(Core::Format::RGBA8_UNORM)
-        .setIsUAV(true)
-        .setName(Name("tests/gpu_builtin/rb_src_tex"));
+    texDesc.setWidth(4u).setHeight(4u).setFormat(Core::Format::RGBA8_UNORM).setIsUAV(true).setName(Name("tests/gpu_builtin/rb_src_tex"));
     Core::TextureDesc stagingTexDesc;
-    stagingTexDesc.setWidth(4u)
-        .setHeight(4u)
-        .setFormat(Core::Format::RGBA8_UNORM)
-        .setName(Name("tests/gpu_builtin/rb_staging_tex"));
+    stagingTexDesc.setWidth(4u).setHeight(4u).setFormat(Core::Format::RGBA8_UNORM).setName(Name("tests/gpu_builtin/rb_staging_tex"));
 
     auto gpuBuf = device->createBuffer(gpuBufDesc);
     auto stagingReadBuf = device->createBuffer(stagingReadDesc);
@@ -243,14 +182,7 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
     Core::GpuRecordedGraph recorded(session.allocator.getObjectArena());
     Core::GpuGraphSubmissionTransaction transaction(session.allocator.getObjectArena());
 
-    const auto bufRes = graph.importBuffer(
-        *gpuBuf,
-        Core::GpuGraphResourceDesc()
-            .setIdentity(Name("tests/gpu_builtin/rb_buf"))
-            .setMarkerLabel(AStringView("RB Buf"))
-            .setType(Core::GpuGraphResourceType::Buffer)
-            .setInitialState(Core::ResourceStates::Common)
-    );
+    const auto bufRes = graph.importBuffer(*gpuBuf, Core::GpuGraphResourceDesc().setIdentity(Name("tests/gpu_builtin/rb_buf")).setMarkerLabel(AStringView("RB Buf")).setType(Core::GpuGraphResourceType::Buffer).setInitialState(Core::ResourceStates::Common));
     const auto nonReadRes = graph.importBuffer(
         *nonReadBuf,
         Core::GpuGraphResourceDesc()
@@ -259,14 +191,7 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
             .setType(Core::GpuGraphResourceType::Buffer)
             .setInitialState(Core::ResourceStates::Common)
     );
-    const auto texRes = graph.importTexture(
-        *gpuTex,
-        Core::GpuGraphResourceDesc()
-            .setIdentity(Name("tests/gpu_builtin/rb_tex"))
-            .setMarkerLabel(AStringView("RB Tex"))
-            .setType(Core::GpuGraphResourceType::Texture)
-            .setInitialState(Core::ResourceStates::Unknown)
-    );
+    const auto texRes = graph.importTexture(*gpuTex, Core::GpuGraphResourceDesc().setIdentity(Name("tests/gpu_builtin/rb_tex")).setMarkerLabel(AStringView("RB Tex")).setType(Core::GpuGraphResourceType::Texture).setInitialState(Core::ResourceStates::Unknown));
     if(!bufRes || !nonReadRes || !texRes)
         return false;
 
@@ -277,42 +202,24 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
         .access = Core::GpuTaskResourceAccess::Read,
     };
     if(graph.addReadbackBufferTask(
-        Core::GpuTaskDesc()
-            .setIdentity(Name("tests/gpu_builtin/rb_invalid_caller_use"))
-            .setMarkerLabel(AStringView("Invalid Caller Use"))
-            .setResourceUses(Span<const Core::GpuTaskResourceUse>(&bogusUse, 1u)),
-        Core::GpuReadbackBufferTaskDesc()
-            .setSource(*bufRes)
-            .setStagingBuffer(*stagingReadBuf)
-            .setDataSizeBytes(16u)
+        Core::GpuTaskDesc().setIdentity(Name("tests/gpu_builtin/rb_invalid_caller_use")).setMarkerLabel(AStringView("Invalid Caller Use")).setResourceUses(Span<const Core::GpuTaskResourceUse>(&bogusUse, 1u)),
+        Core::GpuReadbackBufferTaskDesc().setSource(*bufRes).setStagingBuffer(*stagingReadBuf).setDataSizeBytes(16u)
     ))
         return false;
 
     if(graph.addReadbackBufferTask(
         Core::GpuTaskDesc().setIdentity(Name("tests/gpu_builtin/rb_invalid_nonread")).setMarkerLabel(AStringView("Invalid NonRead")),
-        Core::GpuReadbackBufferTaskDesc()
-            .setSource(*bufRes)
-            .setStagingBuffer(*nonReadBuf)
-            .setDataSizeBytes(16u)
+        Core::GpuReadbackBufferTaskDesc().setSource(*bufRes).setStagingBuffer(*nonReadBuf).setDataSizeBytes(16u)
     ))
         return false;
 
     if(graph.addReadbackBufferTask(
         Core::GpuTaskDesc().setIdentity(Name("tests/gpu_builtin/rb_invalid_oob")).setMarkerLabel(AStringView("Invalid OOB")),
-        Core::GpuReadbackBufferTaskDesc()
-            .setSource(*bufRes)
-            .setSourceOffsetBytes(48u)
-            .setStagingBuffer(*stagingReadBuf)
-            .setDataSizeBytes(32u)
+        Core::GpuReadbackBufferTaskDesc().setSource(*bufRes).setSourceOffsetBytes(48u).setStagingBuffer(*stagingReadBuf).setDataSizeBytes(32u)
     ))
         return false;
 
-    if(graph.addReadbackTextureTask(
-        Core::GpuTaskDesc().setIdentity(Name("tests/gpu_builtin/rb_invalid_tex_access")).setMarkerLabel(AStringView("Invalid Tex Access")),
-        Core::GpuReadbackTextureTaskDesc()
-            .setSource(*texRes)
-            .setStagingTexture(*stagingNoneTex)
-    ))
+    if(graph.addReadbackTextureTask(Core::GpuTaskDesc().setIdentity(Name("tests/gpu_builtin/rb_invalid_tex_access")).setMarkerLabel(AStringView("Invalid Tex Access")), Core::GpuReadbackTextureTaskDesc().setSource(*texRes).setStagingTexture(*stagingNoneTex)))
         return false;
 
     Core::QueueSubmissionToken clearBufToken;
@@ -320,25 +227,14 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
     clearBufDesc.destination = *bufRes;
     clearBufDesc.clearValue = 0x13572468u;
     clearBufDesc.publishAcceptedToken(clearBufToken);
-    const auto clearBufTask = graph.addClearBufferTask(
-        Core::GpuTaskDesc().setIdentity(Name("tests/gpu_builtin/clear_buf")).setMarkerLabel(AStringView("Clear Buf")),
-        clearBufDesc
-    );
+    const auto clearBufTask = graph.addClearBufferTask(Core::GpuTaskDesc().setIdentity(Name("tests/gpu_builtin/clear_buf")).setMarkerLabel(AStringView("Clear Buf")), clearBufDesc);
     if(!clearBufTask)
         return false;
 
     Core::QueueSubmissionToken rbBufToken;
     Core::GpuReadbackBufferTaskDesc rbBufDesc;
-    rbBufDesc.setSource(*bufRes)
-        .setSourceOffsetBytes(0u)
-        .setStagingBuffer(*stagingReadBuf)
-        .setDestinationOffsetBytes(0u)
-        .setDataSizeBytes(64u)
-        .publishAcceptedToken(rbBufToken);
-    const auto rbBufTask = graph.addReadbackBufferTask(
-        Core::GpuTaskDesc().setIdentity(Name("tests/gpu_builtin/readback_buf")).setMarkerLabel(AStringView("Readback Buf")),
-        rbBufDesc
-    );
+    rbBufDesc.setSource(*bufRes).setSourceOffsetBytes(0u).setStagingBuffer(*stagingReadBuf).setDestinationOffsetBytes(0u).setDataSizeBytes(64u).publishAcceptedToken(rbBufToken);
+    const auto rbBufTask = graph.addReadbackBufferTask(Core::GpuTaskDesc().setIdentity(Name("tests/gpu_builtin/readback_buf")).setMarkerLabel(AStringView("Readback Buf")), rbBufDesc);
     if(!rbBufTask)
         return false;
 
@@ -346,24 +242,14 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
     clearTexDesc.destination = *texRes;
     clearTexDesc.valueType = Core::GpuClearTextureTaskValueType::Float;
     clearTexDesc.floatValue = Core::Color(1.f, 0.f, 0.f, 1.f);
-    const auto clearTexTask = graph.addClearTextureTask(
-        Core::GpuTaskDesc().setIdentity(Name("tests/gpu_builtin/clear_tex")).setMarkerLabel(AStringView("Clear Tex")),
-        clearTexDesc
-    );
+    const auto clearTexTask = graph.addClearTextureTask(Core::GpuTaskDesc().setIdentity(Name("tests/gpu_builtin/clear_tex")).setMarkerLabel(AStringView("Clear Tex")), clearTexDesc);
     if(!clearTexTask)
         return false;
 
     Core::QueueSubmissionToken rbTexToken;
     Core::GpuReadbackTextureTaskDesc rbTexDesc;
-    rbTexDesc.setSource(*texRes)
-        .setSourceSlice(Core::TextureSlice())
-        .setStagingTexture(*stagingReadTex)
-        .setDestinationSlice(Core::TextureSlice())
-        .publishAcceptedToken(rbTexToken);
-    const auto rbTexTask = graph.addReadbackTextureTask(
-        Core::GpuTaskDesc().setIdentity(Name("tests/gpu_builtin/readback_tex")).setMarkerLabel(AStringView("Readback Tex")),
-        rbTexDesc
-    );
+    rbTexDesc.setSource(*texRes).setSourceSlice(Core::TextureSlice()).setStagingTexture(*stagingReadTex).setDestinationSlice(Core::TextureSlice()).publishAcceptedToken(rbTexToken);
+    const auto rbTexTask = graph.addReadbackTextureTask(Core::GpuTaskDesc().setIdentity(Name("tests/gpu_builtin/readback_tex")).setMarkerLabel(AStringView("Readback Tex")), rbTexDesc);
     if(!rbTexTask)
         return false;
 
@@ -427,19 +313,13 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
 
     Core::BindingLayoutDesc pushLayoutDesc(session.allocator.getObjectArena());
     pushLayoutDesc.setVisibility(Core::ShaderType::Compute).addItem(Core::BindingLayoutItem::PushConstants(0u, 16u));
-    auto shader = device->createShader(
-        Core::ShaderDesc().setShaderType(Core::ShaderType::Compute).setEntryName(AStringView("main")).setDebugName(Name("tests/gpu_builtin/compute_cs")),
-        s_MinimalComputeSpirv
-    );
+    auto shader = device->createShader(Core::ShaderDesc().setShaderType(Core::ShaderType::Compute).setEntryName(AStringView("main")).setDebugName(Name("tests/gpu_builtin/compute_cs")), s_MinimalComputeSpirv);
     auto pushLayout = device->createBindingLayout(pushLayoutDesc);
     if(!shader || !pushLayout)
         return false;
 
     Core::ComputePipelineDesc pipeDesc;
-    pipeDesc.setComputeShader(*shader)
-        .addBindingLayout(*pushLayout)
-        .addBindingLayout(heap.getResourceLayout())
-        .addBindingLayout(heap.getSamplerLayout());
+    pipeDesc.setComputeShader(*shader).addBindingLayout(*pushLayout).addBindingLayout(heap.getResourceLayout()).addBindingLayout(heap.getSamplerLayout());
     auto pipeline = device->createComputePipeline(pipeDesc);
     if(!pipeline)
         return false;
@@ -458,13 +338,7 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
     Core::GpuRecordedGraph recorded(session.allocator.getObjectArena());
     Core::GpuGraphSubmissionTransaction transaction(session.allocator.getObjectArena());
 
-    const auto pipeRes = graph.importComputePipeline(
-        *pipeline,
-        Core::GpuGraphPipelineDesc()
-            .setIdentity(Name("tests/gpu_builtin/compute_pipe"))
-            .setMarkerLabel(AStringView("Compute Pipe"))
-            .setType(Core::GpuGraphPipelineType::Compute)
-    );
+    const auto pipeRes = graph.importComputePipeline(*pipeline, Core::GpuGraphPipelineDesc().setIdentity(Name("tests/gpu_builtin/compute_pipe")).setMarkerLabel(AStringView("Compute Pipe")).setType(Core::GpuGraphPipelineType::Compute));
     const auto indirectRes = graph.importBuffer(
         *indirectBuf,
         Core::GpuGraphResourceDesc()
@@ -492,36 +366,19 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
     if(!uploadTask)
         return false;
 
-    if(graph.addComputePassTask(
-        Core::GpuTaskDesc().setIdentity(Name("tests/gpu_builtin/invalid_zero_dispatch")).setMarkerLabel(AStringView("Zero Dispatch")),
-        Core::GpuComputePassTaskDesc().setPipeline(*pipeRes).setDispatch(0u, 1u, 1u)
-    ))
+    if(graph.addComputePassTask(Core::GpuTaskDesc().setIdentity(Name("tests/gpu_builtin/invalid_zero_dispatch")).setMarkerLabel(AStringView("Zero Dispatch")), Core::GpuComputePassTaskDesc().setPipeline(*pipeRes).setDispatch(0u, 1u, 1u)))
         return false;
 
     const Array<u32, 4u> pushValues = {{ 1u, 2u, 3u, 4u }};
     Core::QueueSubmissionToken directToken;
     Core::GpuComputePassTaskDesc directDesc;
-    directDesc.setPipeline(*pipeRes)
-        .setDescriptorHeap(heap)
-        .setPushValue(pushValues)
-        .setDispatch(1u, 1u, 1u)
-        .publishAcceptedToken(directToken);
-    const auto directTask = graph.addComputePassTask(
-        Core::GpuTaskDesc().setIdentity(Name("tests/gpu_builtin/direct_compute")).setMarkerLabel(AStringView("Direct Compute")),
-        directDesc
-    );
+    directDesc.setPipeline(*pipeRes).setDescriptorHeap(heap).setPushValue(pushValues).setDispatch(1u, 1u, 1u).publishAcceptedToken(directToken);
+    const auto directTask = graph.addComputePassTask(Core::GpuTaskDesc().setIdentity(Name("tests/gpu_builtin/direct_compute")).setMarkerLabel(AStringView("Direct Compute")), directDesc);
 
     Core::QueueSubmissionToken indirectToken;
     Core::GpuComputePassTaskDesc indirectDesc;
-    indirectDesc.setPipeline(*pipeRes)
-        .setDescriptorHeap(heap)
-        .setPushValue(pushValues)
-        .setDispatchIndirect(*indirectRes, 0u)
-        .publishAcceptedToken(indirectToken);
-    const auto indirectTask = graph.addComputePassTask(
-        Core::GpuTaskDesc().setIdentity(Name("tests/gpu_builtin/indirect_compute")).setMarkerLabel(AStringView("Indirect Compute")),
-        indirectDesc
-    );
+    indirectDesc.setPipeline(*pipeRes).setDescriptorHeap(heap).setPushValue(pushValues).setDispatchIndirect(*indirectRes, 0u).publishAcceptedToken(indirectToken);
+    const auto indirectTask = graph.addComputePassTask(Core::GpuTaskDesc().setIdentity(Name("tests/gpu_builtin/indirect_compute")).setMarkerLabel(AStringView("Indirect Compute")), indirectDesc);
     if(!directTask || !indirectTask)
         return false;
 
@@ -648,27 +505,14 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
         return false;
 
     Core::TextureDesc rtTexDesc;
-    rtTexDesc.setWidth(8u)
-        .setHeight(8u)
-        .setFormat(Core::Format::RGBA8_UNORM)
-        .setIsRenderTarget(true)
-        .setName(Name("tests/gpu_builtin/gfx_color_rt"));
+    rtTexDesc.setWidth(8u).setHeight(8u).setFormat(Core::Format::RGBA8_UNORM).setIsRenderTarget(true).setName(Name("tests/gpu_builtin/gfx_color_rt"));
     Core::TextureDesc stagingTexDesc;
-    stagingTexDesc.setWidth(8u)
-        .setHeight(8u)
-        .setFormat(Core::Format::RGBA8_UNORM)
-        .setName(Name("tests/gpu_builtin/gfx_color_staging"));
+    stagingTexDesc.setWidth(8u).setHeight(8u).setFormat(Core::Format::RGBA8_UNORM).setName(Name("tests/gpu_builtin/gfx_color_staging"));
 
     auto colorTex = device->createTexture(rtTexDesc);
     auto stagingTex = device->createStagingTexture(stagingTexDesc, Core::CpuAccessMode::Read);
-    auto vs = device->createShader(
-        Core::ShaderDesc().setShaderType(Core::ShaderType::Vertex).setEntryName(AStringView("main")).setDebugName(Name("tests/gpu_builtin/fullscreen_vs")),
-        s_FullscreenTriangleVertexSpirv
-    );
-    auto fs = device->createShader(
-        Core::ShaderDesc().setShaderType(Core::ShaderType::Pixel).setEntryName(AStringView("main")).setDebugName(Name("tests/gpu_builtin/solid_green_fs")),
-        s_SolidGreenFragmentSpirv
-    );
+    auto vs = device->createShader(Core::ShaderDesc().setShaderType(Core::ShaderType::Vertex).setEntryName(AStringView("main")).setDebugName(Name("tests/gpu_builtin/fullscreen_vs")), s_FullscreenTriangleVertexSpirv);
+    auto fs = device->createShader(Core::ShaderDesc().setShaderType(Core::ShaderType::Pixel).setEntryName(AStringView("main")).setDebugName(Name("tests/gpu_builtin/solid_green_fs")), s_SolidGreenFragmentSpirv);
     if(!colorTex || !stagingTex || !vs || !fs)
         return false;
 
@@ -688,12 +532,7 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
     Core::RenderState renderState;
     renderState.rasterState.setCullMode(Core::RasterCullMode::None);
     renderState.depthStencilState.disableDepthTest().disableDepthWrite();
-    gfxPipeDesc.setVertexShader(*vs)
-        .setPixelShader(*fs)
-        .setRenderState(renderState)
-        .addBindingLayout(*gfxPushLayout)
-        .addBindingLayout(heap.getResourceLayout())
-        .addBindingLayout(heap.getSamplerLayout());
+    gfxPipeDesc.setVertexShader(*vs).setPixelShader(*fs).setRenderState(renderState).addBindingLayout(*gfxPushLayout).addBindingLayout(heap.getResourceLayout()).addBindingLayout(heap.getSamplerLayout());
     auto gfxPipe = device->createGraphicsPipeline(gfxPipeDesc, (*framebuffer)->getFramebufferInfo());
     if(!gfxPipe)
         return false;
@@ -714,38 +553,23 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
             .setType(Core::GpuGraphResourceType::Texture)
             .setInitialState(Core::ResourceStates::Unknown)
     );
-    const auto gfxPipeRes = graph.importGraphicsPipeline(
-        *gfxPipe,
-        Core::GpuGraphPipelineDesc()
-            .setIdentity(Name("tests/gpu_builtin/gfx_pipe"))
-            .setMarkerLabel(AStringView("Gfx Pipe"))
-            .setType(Core::GpuGraphPipelineType::Graphics)
-    );
+    const auto gfxPipeRes = graph.importGraphicsPipeline(*gfxPipe, Core::GpuGraphPipelineDesc().setIdentity(Name("tests/gpu_builtin/gfx_pipe")).setMarkerLabel(AStringView("Gfx Pipe")).setType(Core::GpuGraphPipelineType::Graphics));
     if(!colorRes || !gfxPipeRes)
         return false;
 
     if(graph.addGraphicsPassTask(
         Core::GpuTaskDesc().setIdentity(Name("tests/gpu_builtin/gfx_invalid_indexed")).setMarkerLabel(AStringView("Invalid Indexed")),
-        Core::GpuGraphicsPassTaskDesc()
-            .setPipeline(*gfxPipeRes)
-            .setFramebuffer(*framebuffer)
-            .setDrawIndexed(Core::DrawArguments().setVertexCount(3u))
+        Core::GpuGraphicsPassTaskDesc().setPipeline(*gfxPipeRes).setFramebuffer(*framebuffer).setDrawIndexed(Core::DrawArguments().setVertexCount(3u))
     ))
         return false;
 
     if(graph.addMeshletPassTask(
         Core::GpuTaskDesc().setIdentity(Name("tests/gpu_builtin/meshlet_invalid_pipe")).setMarkerLabel(AStringView("Invalid Meshlet")),
-        Core::GpuMeshletPassTaskDesc()
-            .setPipeline(*gfxPipeRes)
-            .setFramebuffer(*framebuffer)
-            .setDispatchMesh(1u, 1u, 1u)
+        Core::GpuMeshletPassTaskDesc().setPipeline(*gfxPipeRes).setFramebuffer(*framebuffer).setDispatchMesh(1u, 1u, 1u)
     ))
         return false;
 
-    if(graph.addRayTracingPassTask(
-        Core::GpuTaskDesc().setIdentity(Name("tests/gpu_builtin/rt_invalid_null_table")).setMarkerLabel(AStringView("Invalid RT")),
-        Core::GpuRayTracingPassTaskDesc().setDispatchDimensions(1u, 1u, 1u)
-    ))
+    if(graph.addRayTracingPassTask(Core::GpuTaskDesc().setIdentity(Name("tests/gpu_builtin/rt_invalid_null_table")).setMarkerLabel(AStringView("Invalid RT")), Core::GpuRayTracingPassTaskDesc().setDispatchDimensions(1u, 1u, 1u)))
         return false;
 
     Core::GpuTaskResourceUse colorTargetUse{
@@ -756,11 +580,7 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
     };
     Core::QueueSubmissionToken gfxToken;
     Core::GpuGraphicsPassTaskDesc gfxPassDesc;
-    gfxPassDesc.setPipeline(*gfxPipeRes)
-        .setFramebuffer(*framebuffer)
-        .setDescriptorHeap(heap)
-        .setDraw(Core::DrawArguments().setVertexCount(3u))
-        .publishAcceptedToken(gfxToken);
+    gfxPassDesc.setPipeline(*gfxPipeRes).setFramebuffer(*framebuffer).setDescriptorHeap(heap).setDraw(Core::DrawArguments().setVertexCount(3u)).publishAcceptedToken(gfxToken);
     const auto gfxTask = graph.addGraphicsPassTask(
         Core::GpuTaskDesc()
             .setIdentity(Name("tests/gpu_builtin/gfx_fullscreen_green"))
@@ -773,15 +593,8 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
 
     Core::QueueSubmissionToken rbToken;
     Core::GpuReadbackTextureTaskDesc rbDesc;
-    rbDesc.setSource(*colorRes)
-        .setSourceSlice(Core::TextureSlice())
-        .setStagingTexture(*stagingTex)
-        .setDestinationSlice(Core::TextureSlice())
-        .publishAcceptedToken(rbToken);
-    const auto rbTask = graph.addReadbackTextureTask(
-        Core::GpuTaskDesc().setIdentity(Name("tests/gpu_builtin/gfx_readback")).setMarkerLabel(AStringView("Gfx Readback")),
-        rbDesc
-    );
+    rbDesc.setSource(*colorRes).setSourceSlice(Core::TextureSlice()).setStagingTexture(*stagingTex).setDestinationSlice(Core::TextureSlice()).publishAcceptedToken(rbToken);
+    const auto rbTask = graph.addReadbackTextureTask(Core::GpuTaskDesc().setIdentity(Name("tests/gpu_builtin/gfx_readback")).setMarkerLabel(AStringView("Gfx Readback")), rbDesc);
     if(!rbTask)
         return false;
 
@@ -871,35 +684,23 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
             f32 z = 0.f;
         };
         Core::BufferDesc vbDesc;
-        vbDesc.setByteSize(3u * sizeof(TestVertex3))
-            .setIsVertexBuffer(true)
-            .setIsAccelStructBuildInput(true)
-            .setDebugName(Name("tests/gpu_builtin/rt_tri_vb"));
+        vbDesc.setByteSize(3u * sizeof(TestVertex3)).setIsVertexBuffer(true).setIsAccelStructBuildInput(true).setDebugName(Name("tests/gpu_builtin/rt_tri_vb"));
         Core::BufferDesc instBufDesc;
-        instBufDesc.setByteSize(sizeof(Core::RayTracingPackedInstance))
-            .setIsAccelStructBuildInput(true)
-            .setDebugName(Name("tests/gpu_builtin/rt_tlas_inst_buf"));
+        instBufDesc.setByteSize(sizeof(Core::RayTracingPackedInstance)).setIsAccelStructBuildInput(true).setDebugName(Name("tests/gpu_builtin/rt_tlas_inst_buf"));
         auto vb = device->createBuffer(vbDesc);
         auto instBuf = device->createBuffer(instBufDesc);
         if(!vb || !instBuf)
             return DetachDeviceAndFail(gpuScheduler, *device);
 
         Core::RayTracingGeometryTriangles triangles;
-        triangles.setVertexBuffer(**vb)
-            .setVertexFormat(Core::Format::RGB32_FLOAT)
-            .setVertexStride(sizeof(TestVertex3))
-            .setVertexCount(3u);
+        triangles.setVertexBuffer(**vb).setVertexFormat(Core::Format::RGB32_FLOAT).setVertexStride(sizeof(TestVertex3)).setVertexCount(3u);
         Core::RayTracingGeometryDesc geom;
         geom.setTriangles(triangles).setFlags(Core::RayTracingGeometryFlags::Opaque);
 
         Core::RayTracingAccelStructDesc blasDesc = device->makeAccelStructDesc();
-        blasDesc.addBottomLevelGeometry(geom)
-            .setBuildFlags(Core::RayTracingAccelStructBuildFlags::PreferFastBuild)
-            .setDebugName(Name("tests/gpu_builtin/blas"));
+        blasDesc.addBottomLevelGeometry(geom).setBuildFlags(Core::RayTracingAccelStructBuildFlags::PreferFastBuild).setDebugName(Name("tests/gpu_builtin/blas"));
         Core::RayTracingAccelStructDesc tlasDesc = device->makeAccelStructDesc();
-        tlasDesc.setTopLevelMaxInstances(1u)
-            .setBuildFlags(Core::RayTracingAccelStructBuildFlags::PreferFastBuild)
-            .setDebugName(Name("tests/gpu_builtin/tlas"));
+        tlasDesc.setTopLevelMaxInstances(1u).setBuildFlags(Core::RayTracingAccelStructBuildFlags::PreferFastBuild).setDebugName(Name("tests/gpu_builtin/tlas"));
 
         auto blas = device->createAccelStruct(blasDesc);
         auto tlas = device->createAccelStruct(tlasDesc);
@@ -913,14 +714,7 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
         Core::GpuRecordedGraph rtRecorded(session.allocator.getObjectArena());
         Core::GpuGraphSubmissionTransaction rtTransaction(session.allocator.getObjectArena());
 
-        const auto vbRes = rtGraph.importBuffer(
-            *vb,
-            Core::GpuGraphResourceDesc()
-                .setIdentity(Name("tests/gpu_builtin/rt_vb"))
-                .setMarkerLabel(AStringView("RT VB"))
-                .setType(Core::GpuGraphResourceType::Buffer)
-                .setInitialState(Core::ResourceStates::Common)
-        );
+        const auto vbRes = rtGraph.importBuffer(*vb, Core::GpuGraphResourceDesc().setIdentity(Name("tests/gpu_builtin/rt_vb")).setMarkerLabel(AStringView("RT VB")).setType(Core::GpuGraphResourceType::Buffer).setInitialState(Core::ResourceStates::Common));
         const auto instBufRes = rtGraph.importBuffer(
             *instBuf,
             Core::GpuGraphResourceDesc()
@@ -959,9 +753,7 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
 
         if(rtGraph.addBuildBlasTask(
             Core::GpuTaskDesc().setIdentity(Name("tests/gpu_builtin/blas_invalid_tlas")).setMarkerLabel(AStringView("Invalid TLAS as BLAS")),
-            Core::GpuBuildBlasTaskDesc()
-                .setDestination(*tlasRes)
-                .setGeometries(Span<const Core::RayTracingGeometryDesc>(&geom, 1u))
+            Core::GpuBuildBlasTaskDesc().setDestination(*tlasRes).setGeometries(Span<const Core::RayTracingGeometryDesc>(&geom, 1u))
         ))
             return DetachDeviceAndFail(gpuScheduler, *device);
         if(rtGraph.addBuildTlasTask(
@@ -1001,25 +793,13 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
 
         Core::QueueSubmissionToken blasToken;
         Core::GpuBuildBlasTaskDesc buildBlasDesc;
-        buildBlasDesc.setDestination(*blasRes)
-            .setGeometries(Span<const Core::RayTracingGeometryDesc>(&geom, 1u))
-            .setBuildFlags(Core::RayTracingAccelStructBuildFlags::PreferFastBuild)
-            .publishAcceptedToken(blasToken);
-        const auto blasTask = rtGraph.addBuildBlasTask(
-            Core::GpuTaskDesc().setIdentity(Name("tests/gpu_builtin/build_blas")).setMarkerLabel(AStringView("Build BLAS")),
-            buildBlasDesc
-        );
+        buildBlasDesc.setDestination(*blasRes).setGeometries(Span<const Core::RayTracingGeometryDesc>(&geom, 1u)).setBuildFlags(Core::RayTracingAccelStructBuildFlags::PreferFastBuild).publishAcceptedToken(blasToken);
+        const auto blasTask = rtGraph.addBuildBlasTask(Core::GpuTaskDesc().setIdentity(Name("tests/gpu_builtin/build_blas")).setMarkerLabel(AStringView("Build BLAS")), buildBlasDesc);
 
         Core::QueueSubmissionToken tlasCpuToken;
         Core::GpuBuildTlasTaskDesc buildTlasCpuDesc;
-        buildTlasCpuDesc.setDestination(*tlasRes)
-            .setInstances(Span<const Core::RayTracingInstanceDesc>(&instanceDesc, 1u))
-            .setBuildFlags(Core::RayTracingAccelStructBuildFlags::PreferFastBuild)
-            .publishAcceptedToken(tlasCpuToken);
-        const auto tlasCpuTask = rtGraph.addBuildTlasTask(
-            Core::GpuTaskDesc().setIdentity(Name("tests/gpu_builtin/build_tlas_cpu")).setMarkerLabel(AStringView("Build TLAS CPU")),
-            buildTlasCpuDesc
-        );
+        buildTlasCpuDesc.setDestination(*tlasRes).setInstances(Span<const Core::RayTracingInstanceDesc>(&instanceDesc, 1u)).setBuildFlags(Core::RayTracingAccelStructBuildFlags::PreferFastBuild).publishAcceptedToken(tlasCpuToken);
+        const auto tlasCpuTask = rtGraph.addBuildTlasTask(Core::GpuTaskDesc().setIdentity(Name("tests/gpu_builtin/build_tlas_cpu")).setMarkerLabel(AStringView("Build TLAS CPU")), buildTlasCpuDesc);
 
         Core::QueueSubmissionToken tlasGpuToken;
         Core::GpuBuildTlasTaskDesc buildTlasGpuDesc;
@@ -1027,11 +807,9 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
             .setInstanceBuffer(*instBufRes, 0u, 1u)
             .setReferencedBlases(Span<const Core::GpuGraphResourceId>(&(*blasRes), 1u))
             .setBuildFlags(Core::RayTracingAccelStructBuildFlags::PreferFastBuild)
-            .publishAcceptedToken(tlasGpuToken);
-        const auto tlasGpuTask = rtGraph.addBuildTlasTask(
-            Core::GpuTaskDesc().setIdentity(Name("tests/gpu_builtin/build_tlas_gpu")).setMarkerLabel(AStringView("Build TLAS GPU")),
-            buildTlasGpuDesc
-        );
+            .publishAcceptedToken(tlasGpuToken)
+        ;
+        const auto tlasGpuTask = rtGraph.addBuildTlasTask(Core::GpuTaskDesc().setIdentity(Name("tests/gpu_builtin/build_tlas_gpu")).setMarkerLabel(AStringView("Build TLAS GPU")), buildTlasGpuDesc);
         if(!blasTask || !tlasCpuTask || !tlasGpuTask)
             return DetachDeviceAndFail(gpuScheduler, *device);
 

@@ -113,20 +113,10 @@ template<typename EntryT>
     return Span<const EntryT>(entries.data(), entries.size());
 }
 
-[[nodiscard]] b8 VisitCachedBuiltAssetEntriesOfTypesRaw(
-    const ParsedAssetMetadata& parsedMetadata,
-    ScratchArena& scratchArena,
-    Span<const Name> assetTypes,
-    void* user,
-    b8(*visitor)(void*, Name, Name, Span<const u8>)
-);
+[[nodiscard]] b8 VisitCachedBuiltAssetEntriesOfTypesRaw(const ParsedAssetMetadata& parsedMetadata, ScratchArena& scratchArena, Span<const Name> assetTypes, void* user, b8(*visitor)(void*, Name, Name, Span<const u8>));
 
 template<typename Visitor>
-[[nodiscard]] inline b8 VisitCachedBuiltAssetEntriesOfTypes(
-    AssetVolumePrepareContext& context,
-    const Span<const Name> assetTypes,
-    Visitor&& visitor
-){
+[[nodiscard]] inline b8 VisitCachedBuiltAssetEntriesOfTypes(AssetVolumePrepareContext& context, const Span<const Name> assetTypes, Visitor&& visitor){
     return VisitCachedBuiltAssetEntriesOfTypesRaw(
         context.parsedMetadata,
         context.scratchArena,

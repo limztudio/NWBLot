@@ -756,8 +756,7 @@ u32 ResolveJointCarrierBody(const Vector<Joint> joints, const JointId reference,
 b8 ValidJointReference(const Vector<Joint> joints, const JointType type, const JointId reference, const u32 primaryBody){
     if(reference.index == s_NullIndex)
         return true;
-    return (type == JointType::Gear || type == JointType::RackAndPinion)
-        && ResolveJointCarrierBody(joints, reference, primaryBody) != s_NullIndex;
+    return (type == JointType::Gear || type == JointType::RackAndPinion) && ResolveJointCarrierBody(joints, reference, primaryBody) != s_NullIndex;
 }
 
 class JointLink{

@@ -54,14 +54,17 @@ b8 ValidateRefreshMeshFields(const Path file, const StringView variable, const M
 
 Expected<SourceMeshStreams> ParseRefreshMesh(const Path file, const StringView variable, const MetascriptValue asset){
     SourceMeshStreams mesh;
-    if(!ValidateRefreshMeshFields(file, variable, asset)
+    if(
+        !ValidateRefreshMeshFields(file, variable, asset)
         || !FillMeshMetadataFloatListField<Vec3, 3u>(file, asset, s_MeshPositionsFieldNameView, mesh.positions)
         || !FillMeshMetadataFloatListField<Vec3, 3u>(file, asset, s_MeshNormalsFieldNameView, mesh.normals)
         || !FillMeshMetadataFloatListField<Vec4, 4u>(file, asset, s_MeshTangentsFieldNameView, mesh.tangents)
         || !FillMeshMetadataFloatListField<Vec2, 2u>(file, asset, s_MeshUv0FieldNameView, mesh.uv0)
         || !FillMeshMetadataFloatListField<Vec4, 4u>(file, asset, s_MeshColorsFieldNameView, mesh.colors)
-        || !ParseSourceVertexRefsInto<SourceVertexRef>(file, asset, mesh.vertexRefs) || !ParseMeshSourceIndices(file, asset, mesh.indices)
-        || !ValidateSourceVertexRefStreams<SourceVertexRef>(file, mesh.vertexRefs, mesh.positions.size(), mesh.normals.size(), mesh.tangents.size(), mesh.uv0.size(), mesh.colors.size()))
+        || !ParseSourceVertexRefsInto<SourceVertexRef>(file, asset, mesh.vertexRefs)
+        || !ParseMeshSourceIndices(file, asset, mesh.indices)
+        || !ValidateSourceVertexRefStreams<SourceVertexRef>(file, mesh.vertexRefs, mesh.positions.size(), mesh.normals.size(), mesh.tangents.size(), mesh.uv0.size(), mesh.colors.size())
+    )
         return MakeUnexpected(Failure());
     if(!ValidatePlainRefreshMeshNoSkin(mesh.vertexRefs)){
         error("{} meta '{}': plain mesh vertex_ref cannot contain a skin index", s_MeshMetaKindText, file);
@@ -158,22 +161,24 @@ b8 AppendMeshReplacements(const StringView source, const StringView variable, co
 Expected<Optional<StringView>> FindMeshSkin(const MetascriptDocument document, const StringView meshName){
     Optional<StringView> found;
     const Optional<const MetascriptDocument> owner(document);
-    if(!document.forEachDeclaration(lambda[const owner, const meshName, mut found](const StringView typeName, const StringView variable) -> b8{
-        if(typeName != s_SkinAssetTypeText)
+    if(!document.forEachDeclaration(
+        lambda[const owner, const meshName, mut found](const StringView typeName, const StringView variable) -> b8{
+            if(typeName != s_SkinAssetTypeText)
+                return true;
+            const auto skin = owner.value().borrowVariable(variable);
+            if(!skin.has_value() || !skin.value().isMap())
+                return true;
+            const auto field = skin.value().borrowField(s_MeshAssetTypeText);
+            if(!field.has_value() || !field.value().isReference() || field.value().asReference() != meshName)
+                return true;
+            if(found.has_value()){
+                error("Failed to refresh NWB mesh: mesh '{}' has multiple skin assets", meshName);
+                return false;
+            }
+            found = variable;
             return true;
-        const auto skin = owner.value().borrowVariable(variable);
-        if(!skin.has_value() || !skin.value().isMap())
-            return true;
-        const auto field = skin.value().borrowField(s_MeshAssetTypeText);
-        if(!field.has_value() || !field.value().isReference() || field.value().asReference() != meshName)
-            return true;
-        if(found.has_value()){
-            error("Failed to refresh NWB mesh: mesh '{}' has multiple skin assets", meshName);
-            return false;
         }
-        found = variable;
-        return true;
-    }))
+    ))
         return MakeUnexpected(Failure());
     return found;
 }

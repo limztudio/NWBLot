@@ -205,7 +205,8 @@ b8 IsStorageBufferGeometryHeapHandle(const GpuDescriptorHandle handle){
 }
 
 b8 GeometryHeapHandlesReady(const Array<GpuDescriptorHandle, s_ShaderMeshInstanceGeometrySlotCount> geometryHeapHandles){
-    return IsStorageBufferGeometryHeapHandle(geometryHeapHandles[s_ShaderMeshBindingPosition])
+    return
+        IsStorageBufferGeometryHeapHandle(geometryHeapHandles[s_ShaderMeshBindingPosition])
         && IsStorageBufferGeometryHeapHandle(geometryHeapHandles[s_ShaderMeshBindingNormal])
         && IsStorageBufferGeometryHeapHandle(geometryHeapHandles[s_ShaderMeshBindingTangent])
         && IsStorageBufferGeometryHeapHandle(geometryHeapHandles[s_ShaderMeshBindingUv0])

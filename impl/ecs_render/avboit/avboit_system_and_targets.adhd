@@ -116,20 +116,8 @@ b8 RendererAvboitSystem::createAvboitPipelines(){
     ConfigureRendererComputeAutoAcquire(RendererComputeSubsystem::Transparent, this.m_kernelPipelineCache, device, this.m_shaderSystem);
 
     if(
-        !RegisterRendererComputePipeline(s_SubsystemNameTransparent, this.m_kernelPipelineCache,
-            device,
-            this.m_shaderSystem,
-            GpuShaderId(AvboitDepthWarpPipeline, "compute"),
-            s_ShaderArchiveDefaultVariant,
-            false
-        )
-        || !RegisterRendererComputePipeline(s_SubsystemNameTransparent, this.m_kernelPipelineCache,
-            device,
-            this.m_shaderSystem,
-            GpuShaderId(AvboitIntegratePipeline, "compute"),
-            s_ShaderArchiveDefaultVariant,
-            false
-        )
+        !RegisterRendererComputePipeline(s_SubsystemNameTransparent, this.m_kernelPipelineCache, device, this.m_shaderSystem, GpuShaderId(AvboitDepthWarpPipeline, "compute"), s_ShaderArchiveDefaultVariant, false)
+        || !RegisterRendererComputePipeline(s_SubsystemNameTransparent, this.m_kernelPipelineCache, device, this.m_shaderSystem, GpuShaderId(AvboitIntegratePipeline, "compute"), s_ShaderArchiveDefaultVariant, false)
     ){
         error("RendererSystem: failed to create AVBOIT compute pipelines");
         return false;
@@ -173,12 +161,7 @@ b8 RendererAvboitSystem::createAvboitFrameTargets(mut DeferredFrameTargets creat
     const Format accumColorFormat = SelectRendererAvboitAccumColorFormat(device);
     const Format accumExtinctionFormat = SelectRendererAvboitAccumExtinctionFormat(device);
     const Format transmittanceFormat = SelectRendererAvboitTransmittanceFormat(device);
-    if(!AreAvboitTargetFormatsSupported(
-        lowRasterFormat != Format::UNKNOWN,
-        accumColorFormat != Format::UNKNOWN,
-        accumExtinctionFormat != Format::UNKNOWN,
-        transmittanceFormat != Format::UNKNOWN
-    )){
+    if(!AreAvboitTargetFormatsSupported(lowRasterFormat != Format::UNKNOWN, accumColorFormat != Format::UNKNOWN, accumExtinctionFormat != Format::UNKNOWN, transmittanceFormat != Format::UNKNOWN)){
         error("RendererSystem: failed to find supported AVBOIT framebuffer formats");
         return false;
     }

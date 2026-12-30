@@ -34,18 +34,8 @@ b8 NwbCausticFluxBelowThreshold(const VectorHalf flux){
 }
 
 b8 NwbCausticSceneBounds(const NwbCausticPhotonParams params, mut VectorSingle boundsMin, mut VectorSingle boundsMax, mut u32 flags){
-    boundsMin = VectorSingle(
-        params.sceneBoundsMinX,
-        params.sceneBoundsMinY,
-        params.sceneBoundsMinZ,
-        0.0f
-    );
-    boundsMax = VectorSingle(
-        params.sceneBoundsMaxX,
-        params.sceneBoundsMaxY,
-        params.sceneBoundsMaxZ,
-        0.0f
-    );
+    boundsMin = VectorSingle(params.sceneBoundsMinX, params.sceneBoundsMinY, params.sceneBoundsMinZ, 0.0f);
+    boundsMax = VectorSingle(params.sceneBoundsMaxX, params.sceneBoundsMaxY, params.sceneBoundsMaxZ, 0.0f);
     flags = params.sceneBoundsFlags;
     return flags != s_CausticSceneBoundsInvalid;
 }
@@ -59,11 +49,7 @@ b8 NwbCausticEmitPhoton(
     mut NwbCausticPhoton outPhoton
 ){
     outPhoton = NwbCausticPhoton();
-    if(
-        photonIndex >= params.photonCount
-        || params.emissionTargetCount == 0u
-        || params.instanceCount == 0u
-    )
+    if(photonIndex >= params.photonCount || params.emissionTargetCount == 0u || params.instanceCount == 0u)
         return false;
 
     NwbSceneLight light;
@@ -72,19 +58,7 @@ b8 NwbCausticEmitPhoton(
     u32 localCount = 0u;
     u32 combo = 0u;
     u32 totalCombos = 0u;
-    if(!NwbCausticSelectLightAndTarget(
-        sceneShading,
-        lightList,
-        photonIndex,
-        params.photonCount,
-        params.emissionTargetCount,
-        light,
-        targetIndex,
-        localIndex,
-        localCount,
-        combo,
-        totalCombos
-    ))
+    if(!NwbCausticSelectLightAndTarget(sceneShading, lightList, photonIndex, params.photonCount, params.emissionTargetCount, light, targetIndex, localIndex, localCount, combo, totalCombos))
         return false;
 
     const VectorSingle lightDir = NwbSafeNormalize(VectorSingle(-VectorSingle(light.direction).xyz, 0.0f), VectorSingle(0.0f, 0.0f, -1.0f, 0.0f));
@@ -98,14 +72,7 @@ b8 NwbCausticEmitPhoton(
     if(!emission.valid)
         return false;
 
-    outPhoton = NwbCausticCreatePhoton(
-        emission,
-        NwbCausticLightColor(VectorSingle(light.colorIntensity)),
-        params.emissionTargetCount,
-        params.photonCount,
-        light.params.y >= s_SceneLightTypeDirectionalMax,
-        VectorSingle(light.position)
-    );
+    outPhoton = NwbCausticCreatePhoton(emission, NwbCausticLightColor(VectorSingle(light.colorIntensity)), params.emissionTargetCount, params.photonCount, light.params.y >= s_SceneLightTypeDirectionalMax, VectorSingle(light.position));
     return true;
 }
 
@@ -118,16 +85,7 @@ void NwbCausticSplatPhoton(
     const VectorHalf flux,
     mut GpuRWTexture2DArray<u32> accumulator
 ){
-    NwbCausticSplatWrite(
-        MatrixSingle(view.loadUniform().worldToClip),
-        params.width,
-        params.height,
-        depthTex,
-        worldPositionTex,
-        worldPos,
-        flux,
-        accumulator
-    );
+    NwbCausticSplatWrite(MatrixSingle(view.loadUniform().worldToClip), params.width, params.height, depthTex, worldPositionTex, worldPos, flux, accumulator);
 }
 
 

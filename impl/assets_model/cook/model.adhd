@@ -46,12 +46,7 @@ b8 ValidateModelObjectNameResolved(const b8 hasName, const StringView objectKind
 }
 
 
-Expected<Model> BuildModelAssetFromObjects(
-    const Name virtualPath,
-    const Vector<ModelSkeletonObject> skeletonObjects,
-    const Vector<ModelStaticMeshObject> staticMeshObjects,
-    const Vector<ModelSkinnedMeshObject> skinnedMeshObjects
-){
+Expected<Model> BuildModelAssetFromObjects(const Name virtualPath, const Vector<ModelSkeletonObject> skeletonObjects, const Vector<ModelStaticMeshObject> staticMeshObjects, const Vector<ModelSkinnedMeshObject> skinnedMeshObjects){
     Model asset(virtualPath);
     asset.setObjects(skeletonObjects, staticMeshObjects, skinnedMeshObjects);
     if(!asset.validatePayload())
@@ -89,9 +84,7 @@ Expected<ModelSkeletonObject> ParseModelSkeletonObject(const Path nwbFilePath, c
     ModelSkeletonObject object;
     if(!ValidateModelObjectMapValue(objectValue.isMap(), s_ModelSkeletonObjectKind, filePathText))
         return MakeUnexpected(Failure());
-    if(!ValidateMetadataAssetFields(nwbFilePath, objectValue, s_ModelSkeletonObjectKind, lambda[](const StringView fieldName) -> b8{
-        return IsAllowedModelSkeletonObjectField(fieldName);
-    }))
+    if(!ValidateMetadataAssetFields(nwbFilePath, objectValue, s_ModelSkeletonObjectKind, lambda[](const StringView fieldName) -> b8{ return IsAllowedModelSkeletonObjectField(fieldName); }))
         return MakeUnexpected(Failure());
 
     const Expected<AssetRef<Skeleton>> skeletonResult = ReadMetadataAssetRefField<Skeleton>(nwbFilePath, objectValue, s_ModelSkeletonObjectKind, s_ModelSkeletonField, true);
@@ -110,9 +103,7 @@ Expected<ModelStaticMeshObject> ParseModelStaticMeshObject(const Path nwbFilePat
     ModelStaticMeshObject object;
     if(!ValidateModelObjectMapValue(objectValue.isMap(), s_ModelStaticMeshObjectKind, filePathText))
         return MakeUnexpected(Failure());
-    if(!ValidateMetadataAssetFields(nwbFilePath, objectValue, s_ModelStaticMeshObjectKind, lambda[](const StringView fieldName) -> b8{
-        return IsAllowedModelStaticMeshObjectField(fieldName);
-    }))
+    if(!ValidateMetadataAssetFields(nwbFilePath, objectValue, s_ModelStaticMeshObjectKind, lambda[](const StringView fieldName) -> b8{ return IsAllowedModelStaticMeshObjectField(fieldName); }))
         return MakeUnexpected(Failure());
 
     const Expected<AssetRef<Mesh>> meshResult = ReadMetadataAssetRefField<Mesh>(nwbFilePath, objectValue, s_ModelStaticMeshObjectKind, s_ModelMeshField, true);
@@ -146,9 +137,7 @@ Expected<ModelSkinnedMeshObject> ParseModelSkinnedMeshObject(const Path nwbFileP
     ModelSkinnedMeshObject object;
     if(!ValidateModelObjectMapValue(objectValue.isMap(), s_ModelSkinnedMeshObjectKind, filePathText))
         return MakeUnexpected(Failure());
-    if(!ValidateMetadataAssetFields(nwbFilePath, objectValue, s_ModelSkinnedMeshObjectKind, lambda[](const StringView fieldName) -> b8{
-        return IsAllowedModelSkinnedMeshObjectField(fieldName);
-    }))
+    if(!ValidateMetadataAssetFields(nwbFilePath, objectValue, s_ModelSkinnedMeshObjectKind, lambda[](const StringView fieldName) -> b8{ return IsAllowedModelSkinnedMeshObjectField(fieldName); }))
         return MakeUnexpected(Failure());
 
     const Expected<AssetRef<Skin>> skinResult = ReadMetadataAssetRefField<Skin>(nwbFilePath, objectValue, s_ModelSkinnedMeshObjectKind, s_ModelSkinField, true);
@@ -173,11 +162,7 @@ Expected<ModelSkinnedMeshObject> ParseModelSkinnedMeshObject(const Path nwbFileP
     return object;
 }
 
-Expected<TObject> InvokeModelObjectParser<TObject>(
-    const Func<32u, Expected<TObject>(const MetascriptValue, const StringView)> parseObject,
-    const MetascriptValue objectValue,
-    const StringView pathText
-){
+Expected<TObject> InvokeModelObjectParser<TObject>(const Func<32u, Expected<TObject>(const MetascriptValue, const StringView)> parseObject, const MetascriptValue objectValue, const StringView pathText){
     return parseObject(objectValue, pathText);
 }
 
@@ -203,18 +188,20 @@ b8 ParseModelObjectEntriesInto<TObject>(
                 ok = false;
                 return;
             }
-            if(!fieldVal.forEachMapEntry(lambda[const filePathTextRef, const objectKindRef, const parseObjectRef, mut outObjects](const StringView rawName, const MetascriptValue objectValue) -> b8{
-                const Expected<Name> entryName = ValidateModelObjectEntryName(rawName, objectKindRef, filePathTextRef);
-                if(!entryName.has_value())
-                    return false;
-                const Expected<TObject> parsed = InvokeModelObjectParser<TObject>(parseObjectRef, objectValue, filePathTextRef);
-                if(!parsed.has_value())
-                    return false;
-                TObject item = parsed.value();
-                item.name = entryName.value();
-                outObjects.push_back(item);
-                return true;
-            }))
+            if(!fieldVal.forEachMapEntry(
+                lambda[const filePathTextRef, const objectKindRef, const parseObjectRef, mut outObjects](const StringView rawName, const MetascriptValue objectValue) -> b8{
+                    const Expected<Name> entryName = ValidateModelObjectEntryName(rawName, objectKindRef, filePathTextRef);
+                    if(!entryName.has_value())
+                        return false;
+                    const Expected<TObject> parsed = InvokeModelObjectParser<TObject>(parseObjectRef, objectValue, filePathTextRef);
+                    if(!parsed.has_value())
+                        return false;
+                    TObject item = parsed.value();
+                    item.name = entryName.value();
+                    outObjects.push_back(item);
+                    return true;
+                }
+            ))
                 ok = false;
         });
     return ok;
@@ -262,18 +249,10 @@ b8 ParseModelSkinnedMeshObjectsInto(const Path nwbFilePath, const MetascriptValu
     );
 }
 
-b8 ParseModelObjectsInto(
-    const Path nwbFilePath,
-    const MetascriptValue asset,
-    mut Vector<ModelSkeletonObject> outSkeletonObjects,
-    mut Vector<ModelStaticMeshObject> outStaticMeshObjects,
-    mut Vector<ModelSkinnedMeshObject> outSkinnedMeshObjects
-){
+b8 ParseModelObjectsInto(const Path nwbFilePath, const MetascriptValue asset, mut Vector<ModelSkeletonObject> outSkeletonObjects, mut Vector<ModelStaticMeshObject> outStaticMeshObjects, mut Vector<ModelSkinnedMeshObject> outSkinnedMeshObjects){
     if(!CheckMetadataAssetMap(nwbFilePath, asset, s_ModelMetaDiagnosticPrefix))
         return false;
-    if(!ValidateMetadataAssetFields(nwbFilePath, asset, s_ModelMetaDiagnosticPrefix, lambda[](const StringView fieldName) -> b8{
-        return IsAllowedModelMetadataField(fieldName);
-    }))
+    if(!ValidateMetadataAssetFields(nwbFilePath, asset, s_ModelMetaDiagnosticPrefix, lambda[](const StringView fieldName) -> b8{ return IsAllowedModelMetadataField(fieldName); }))
         return false;
     if(!ParseModelSkeletonObjectsInto(nwbFilePath, asset, outSkeletonObjects))
         return false;

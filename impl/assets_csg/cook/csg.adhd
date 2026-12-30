@@ -105,9 +105,7 @@ Expected<CsgShapeCookEntry> ParseCsgShapeFromAdhd(const Path adhdFilePath, const
 }
 
 b8 AssignCsgShapeCookIds(mut CsgShapeCookEntryVector entries){
-    SortSequence<CsgShapeCookEntry>(entries, lambda[](const CsgShapeCookEntry lhs, const CsgShapeCookEntry rhs) -> b8{
-        return IsBeforeCsgShapeCookName(lhs.shapeName, rhs.shapeName);
-    });
+    SortSequence<CsgShapeCookEntry>(entries, lambda[](const CsgShapeCookEntry lhs, const CsgShapeCookEntry rhs) -> b8{ return IsBeforeCsgShapeCookName(lhs.shapeName, rhs.shapeName); });
     HashMap<CsgShapeTypeId, Name> names;
     names.reserve(entries.size());
     for(usize index = 0u; index < entries.size(); ++index){

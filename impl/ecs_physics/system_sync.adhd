@@ -81,10 +81,7 @@ void SyncEcsEntitiesToPhysicsWorld(
     if(hasHierarchyCandidates){
         if(hasPhysicsParentCandidates){
             parentView.each(
-                lambda[mut world, mut scratch, mut hasNamedPhysicsParents, mut needNamedParentResolve, mut parentLinksChanged](
-                    const EntityID entity,
-                    mut PhysicsParentComponent pp
-                ) -> void{
+                lambda[mut world, mut scratch, mut hasNamedPhysicsParents, mut needNamedParentResolve, mut parentLinksChanged](const EntityID entity, mut PhysicsParentComponent pp) -> void{
                     if(pp.parentEntityName != s_NameNone){
                         hasNamedPhysicsParents = true;
                         Name prevParentName = s_NameNone;
@@ -123,10 +120,7 @@ void SyncEcsEntitiesToPhysicsWorld(
                 b8 spHasNamed = false;
                 scratch.unresolvedNamedSceneParents.clear();
                 sceneParentView.each(
-                    lambda[mut world, mut scratch, mut spHasNamed, mut needNamedParentResolve, mut parentLinksChanged](
-                        const EntityID entity,
-                        mut SceneParentComponent sp
-                    ) -> void{
+                    lambda[mut world, mut scratch, mut spHasNamed, mut needNamedParentResolve, mut parentLinksChanged](const EntityID entity, mut SceneParentComponent sp) -> void{
                         if(sp.parentEntityName != s_NameNone){
                             spHasNamed = true;
                             if(!sp.parent.valid() || sp.parent == entity || !world.alive(sp.parent)){
@@ -173,35 +167,20 @@ void SyncEcsEntitiesToPhysicsWorld(
             b8 anyTagMutated = false;
             const u64 curRbMutVer = world.componentMutationVersion<RigidBodyComponent>();
             const u64 curColMutVer = world.componentMutationVersion<ColliderComponent>();
-            const b8 needFullTagPrepass = needNamedParentResolve
-                || !scratch.tagPrepassVersionsValid
-                || curRbMutVer != scratch.tagPrepassRbMutationVersion
-                || curColMutVer != scratch.tagPrepassColMutationVersion;
+            const b8 needFullTagPrepass = needNamedParentResolve || !scratch.tagPrepassVersionsValid || curRbMutVer != scratch.tagPrepassRbMutationVersion || curColMutVer != scratch.tagPrepassColMutationVersion;
             if(needFullTagPrepass){
                 didPrepassTags = true;
                 world.view<RigidBodyComponent>().each(
-                    lambda[const needTagRecovery, mut world, mut scopedNames, mut syncedRigidBodyTags, mut anyTagMutated, mut anyTagErased](
-                        const EntityID entity,
-                        const RigidBodyComponent rb
-                    ) -> void{
-                        if(
-                            (rb.entityTag != s_NameNone || !syncedRigidBodyTags.empty())
-                            && world.hasComponent<TransformComponent>(entity)
-                        ){
+                    lambda[const needTagRecovery, mut world, mut scopedNames, mut syncedRigidBodyTags, mut anyTagMutated, mut anyTagErased](const EntityID entity, const RigidBodyComponent rb) -> void{
+                        if((rb.entityTag != s_NameNone || !syncedRigidBodyTags.empty()) && world.hasComponent<TransformComponent>(entity)){
                             if(SyncComponentEntityTag(entity, rb.entityTag, needTagRecovery, world, scopedNames, syncedRigidBodyTags, anyTagErased))
                                 anyTagMutated = true;
                         }
                     });
 
                 world.view<ColliderComponent>().each(
-                    lambda[const needTagRecovery, mut world, mut scopedNames, mut syncedColliderTags, mut anyTagMutated, mut anyTagErased](
-                        const EntityID entity,
-                        const ColliderComponent col
-                    ) -> void{
-                        if(
-                            (col.entityTag != s_NameNone || !syncedColliderTags.empty())
-                            && world.hasComponent<TransformComponent>(entity)
-                        ){
+                    lambda[const needTagRecovery, mut world, mut scopedNames, mut syncedColliderTags, mut anyTagMutated, mut anyTagErased](const EntityID entity, const ColliderComponent col) -> void{
+                        if((col.entityTag != s_NameNone || !syncedColliderTags.empty()) && world.hasComponent<TransformComponent>(entity)){
                             if(SyncComponentEntityTag(entity, col.entityTag, needTagRecovery, world, scopedNames, syncedColliderTags, anyTagErased))
                                 anyTagMutated = true;
                         }
@@ -216,11 +195,7 @@ void SyncEcsEntitiesToPhysicsWorld(
                     for(const auto kv : syncedRigidBodyTags){
                         const EntityID ent = kv.first;
                         const Optional<mut RigidBodyComponent> rbOpt = world.borrowComponent<RigidBodyComponent>(ent);
-                        if(
-                            rbOpt.has_value()
-                            && world.hasComponent<TransformComponent>(ent)
-                            && rbOpt.value().entityTag != kv.second
-                        )
+                        if(rbOpt.has_value() && world.hasComponent<TransformComponent>(ent) && rbOpt.value().entityTag != kv.second)
                             scratch.staleRbTags.push_back(ent);
                     }
                     for(usize si = 0u; si < scratch.staleRbTags.size(); ++si){
@@ -237,11 +212,7 @@ void SyncEcsEntitiesToPhysicsWorld(
                     for(const auto kv : syncedColliderTags){
                         const EntityID ent = kv.first;
                         const Optional<mut ColliderComponent> colOpt = world.borrowComponent<ColliderComponent>(ent);
-                        if(
-                            colOpt.has_value()
-                            && world.hasComponent<TransformComponent>(ent)
-                            && colOpt.value().entityTag != kv.second
-                        )
+                        if(colOpt.has_value() && world.hasComponent<TransformComponent>(ent) && colOpt.value().entityTag != kv.second)
                             scratch.staleColTags.push_back(ent);
                     }
                     for(usize si = 0u; si < scratch.staleColTags.size(); ++si){
@@ -266,10 +237,7 @@ void SyncEcsEntitiesToPhysicsWorld(
                 const borrow EcsScopedEntityNames scopedNamesForParent = scopedNames;
                 if(hasPhysicsParentCandidates){
                     parentView.each(
-                        lambda[const scopedNamesForParent, mut world, mut scratch, mut parentLinksChanged](
-                            const EntityID entity,
-                            mut PhysicsParentComponent pp
-                        ) -> void{
+                        lambda[const scopedNamesForParent, mut world, mut scratch, mut parentLinksChanged](const EntityID entity, mut PhysicsParentComponent pp) -> void{
                             if(pp.parentEntityName != s_NameNone){
                                 const EntityID resolvedParent = scopedNamesForParent.resolve(entity, pp.parentEntityName);
                                 EntityID nextParent = s_InvalidEntityId;
@@ -286,10 +254,7 @@ void SyncEcsEntitiesToPhysicsWorld(
                 if(hasSceneParentCandidates && scratch.cachedSceneParentHasNamedPhysics){
                     scratch.unresolvedNamedSceneParents.clear();
                     sceneParentView.each(
-                        lambda[const scopedNamesForParent, mut world, mut scratch, mut parentLinksChanged](
-                            const EntityID entity,
-                            mut SceneParentComponent sp
-                        ) -> void{
+                        lambda[const scopedNamesForParent, mut world, mut scratch, mut parentLinksChanged](const EntityID entity, mut SceneParentComponent sp) -> void{
                             if(sp.parentEntityName != s_NameNone){
                                 const EntityID resolvedParent = scopedNamesForParent.resolve(entity, sp.parentEntityName);
                                 EntityID nextParent = s_InvalidEntityId;
@@ -645,10 +610,7 @@ void SyncEcsEntitiesToPhysicsWorld(
                     physicsWorld.setBodyAllowFastRotation(bodyId, rb.allowFastRotation);
                 if(((physicsWorld.m_bodies[bodyId.index].flags & cast<u32>(BodyFlags::EnableGyroscopicTorque)) != 0u) != rb.enableGyroscopicTorque)
                     physicsWorld.setBodyGyroscopicTorque(bodyId, rb.enableGyroscopicTorque);
-                if(
-                    physicsWorld.m_bodies[bodyId.index].minVelocityIterations != rb.minVelocityIterations
-                    || physicsWorld.m_bodies[bodyId.index].minPositionIterations != rb.minPositionIterations
-                )
+                if(physicsWorld.m_bodies[bodyId.index].minVelocityIterations != rb.minVelocityIterations || physicsWorld.m_bodies[bodyId.index].minPositionIterations != rb.minPositionIterations)
                     physicsWorld.setBodySolverIterations(bodyId, rb.minVelocityIterations, rb.minPositionIterations);
                 if(poseChanged || typeChanged){
                     physicsWorld.setBodyTransform(bodyId, VectorSingle(worldPose.transform.position), VectorSingle(worldPose.transform.rotation));
@@ -668,16 +630,7 @@ void SyncEcsEntitiesToPhysicsWorld(
                         ClearStaticBodyPoseCacheIfMatches(bodyId, scratch.staticBodyPoseCache);
                 }
                 else{
-                    ApplyEcsRigidBodyMassVelocitiesAndAwake(
-                        physicsWorld,
-                        bodyId,
-                        prevCustom,
-                        false,
-                        wasAwakeInPhysics,
-                        poseChanged,
-                        VectorSingle(worldPose.scale),
-                        rb
-                    );
+                    ApplyEcsRigidBodyMassVelocitiesAndAwake(physicsWorld, bodyId, prevCustom, false, wasAwakeInPhysics, poseChanged, VectorSingle(worldPose.scale), rb);
                     rb.runtimeBodyId = bodyId;
                     rb.dirty = false;
                     rec.syncedUseCustomMass = rb.useCustomMass;
@@ -760,11 +713,7 @@ void SyncEcsEntitiesToPhysicsWorld(
         return ok;
     };
     world.view<ColliderComponent, TransformComponent>().each(
-        lambda[mut syncOne, mut visitedColWithXf](
-            const EntityID entity,
-            mut ColliderComponent col,
-            mut TransformComponent xf
-        ) -> void{
+        lambda[mut syncOne, mut visitedColWithXf](const EntityID entity, mut ColliderComponent col, mut TransformComponent xf) -> void{
             ++visitedColWithXf;
             syncOne(entity, col, xf, true, true);
         });
@@ -871,16 +820,7 @@ void SyncEcsEntitiesToPhysicsWorld(
         }
         physicsWorld.setBodyTransform(bodyId, VectorSingle(worldPose.transform.position), VectorSingle(worldPose.transform.rotation));
         physicsWorld.setBodyEnabled(bodyId, rb.isEnabled);
-        ApplyEcsRigidBodyMassVelocitiesAndAwake(
-            physicsWorld,
-            bodyId,
-            rec.syncedUseCustomMass,
-            true,
-            false,
-            false,
-            VectorSingle(worldPose.scale),
-            rb
-        );
+        ApplyEcsRigidBodyMassVelocitiesAndAwake(physicsWorld, bodyId, rec.syncedUseCustomMass, true, false, false, VectorSingle(worldPose.scale), rb);
         rb.runtimeBodyId = bodyId;
         rb.dirty = false;
         rec.syncedUseCustomMass = rb.useCustomMass;
@@ -905,13 +845,7 @@ void SyncEcsEntitiesToPhysicsWorld(
             const EntityID entity,
             mut JointComponent jc
         ) -> void{
-            if(
-                !jc.dirty
-                && jc.runtimeJointId.valid()
-                && jc.extraJoints.size() == jc.runtimeExtraJointIds.size()
-                && jc.boundExtraBodyIdAs.size() == jc.extraJoints.size()
-                && jc.boundExtraBodyIdBs.size() == jc.extraJoints.size()
-            ){
+            if(!jc.dirty && jc.runtimeJointId.valid() && jc.extraJoints.size() == jc.runtimeExtraJointIds.size() && jc.boundExtraBodyIdAs.size() == jc.extraJoints.size() && jc.boundExtraBodyIdBs.size() == jc.extraJoints.size()){
                 b8 allFastCached = MatchesEcsJointFastCache(
                     jc.runtimeJointId,
                     entity,
@@ -996,20 +930,7 @@ void SyncEcsEntitiesToPhysicsWorld(
                 return;
 
             b8 needsDeferredRetry = false;
-            SyncSingleJointComponentSlow(
-                entity,
-                bodiesRef,
-                scopedNamesRef,
-                bodyIndexToEntityRef,
-                hasAnyPhysicsParents,
-                world,
-                physicsWorld,
-                entityJoints,
-                jointIndexToEntity,
-                jc,
-                scratch,
-                needsDeferredRetry
-            );
+            SyncSingleJointComponentSlow(entity, bodiesRef, scopedNamesRef, bodyIndexToEntityRef, hasAnyPhysicsParents, world, physicsWorld, entityJoints, jointIndexToEntity, jc, scratch, needsDeferredRetry);
             if(needsDeferredRetry)
                 scratch.deferredRefJointEntities.push_back(entity);
         });
@@ -1024,20 +945,7 @@ void SyncEcsEntitiesToPhysicsWorld(
             if(!jcOpt.has_value())
                 continue;
             b8 needsDeferredRetry = false;
-            SyncSingleJointComponentSlow(
-                entity,
-                bodiesRef,
-                scopedNamesRef,
-                bodyIndexToEntityRef,
-                hasAnyPhysicsParents,
-                world,
-                physicsWorld,
-                entityJoints,
-                jointIndexToEntity,
-                jcOpt.value(),
-                scratch,
-                needsDeferredRetry
-            );
+            SyncSingleJointComponentSlow(entity, bodiesRef, scopedNamesRef, bodyIndexToEntityRef, hasAnyPhysicsParents, world, physicsWorld, entityJoints, jointIndexToEntity, jcOpt.value(), scratch, needsDeferredRetry);
             if(needsDeferredRetry)
                 scratch.deferredRefJointNextScratch.push_back(entity);
         }

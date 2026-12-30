@@ -76,15 +76,7 @@ b8 MatchesEmbeddedNullNestedMarker(const StringView actual){
     return actual == BytePrefixText(expected, expected.size());
 }
 
-void InsertCrashMarkers(
-    const Span<StringView> names,
-    mut GpuCrashTracker tracker,
-    mut HeapStorage arena,
-    mut Latch start,
-    mut Latch midpoint,
-    mut TestAtomic<b8> invalid,
-    mut TestAtomic<u32> writers
-){
+void InsertCrashMarkers(const Span<StringView> names, mut GpuCrashTracker tracker, mut HeapStorage arena, mut Latch start, mut Latch midpoint, mut TestAtomic<b8> invalid, mut TestAtomic<u32> writers){
     {
         GpuCrashMarkerTracker local(tracker, arena);
         start.arrive_and_wait();
@@ -105,33 +97,47 @@ void InsertCrashMarkers(
 
 b8 RunConcurrentCrashMarkerGrowthCheck(mut GpuCrashTracker tracker, mut HeapStorage arena, const usize hash, const ResolvedMarker retained, const StringView label){
     const Array<StringView, 16> firstNames(
-        "Concurrent writer A marker 00", "Concurrent writer A marker 01",
-        "Concurrent writer A marker 02", "Concurrent writer A marker 03",
-        "Concurrent writer A marker 04", "Concurrent writer A marker 05",
-        "Concurrent writer A marker 06", "Concurrent writer A marker 07",
-        "Concurrent writer A marker 08", "Concurrent writer A marker 09",
-        "Concurrent writer A marker 10", "Concurrent writer A marker 11",
-        "Concurrent writer A marker 12", "Concurrent writer A marker 13",
-        "Concurrent writer A marker 14", "Concurrent writer A marker 15");
+        "Concurrent writer A marker 00",
+        "Concurrent writer A marker 01",
+        "Concurrent writer A marker 02",
+        "Concurrent writer A marker 03",
+        "Concurrent writer A marker 04",
+        "Concurrent writer A marker 05",
+        "Concurrent writer A marker 06",
+        "Concurrent writer A marker 07",
+        "Concurrent writer A marker 08",
+        "Concurrent writer A marker 09",
+        "Concurrent writer A marker 10",
+        "Concurrent writer A marker 11",
+        "Concurrent writer A marker 12",
+        "Concurrent writer A marker 13",
+        "Concurrent writer A marker 14",
+        "Concurrent writer A marker 15"
+    );
     const Array<StringView, 16> secondNames(
-        "Concurrent writer B marker 00", "Concurrent writer B marker 01",
-        "Concurrent writer B marker 02", "Concurrent writer B marker 03",
-        "Concurrent writer B marker 04", "Concurrent writer B marker 05",
-        "Concurrent writer B marker 06", "Concurrent writer B marker 07",
-        "Concurrent writer B marker 08", "Concurrent writer B marker 09",
-        "Concurrent writer B marker 10", "Concurrent writer B marker 11",
-        "Concurrent writer B marker 12", "Concurrent writer B marker 13",
-        "Concurrent writer B marker 14", "Concurrent writer B marker 15");
+        "Concurrent writer B marker 00",
+        "Concurrent writer B marker 01",
+        "Concurrent writer B marker 02",
+        "Concurrent writer B marker 03",
+        "Concurrent writer B marker 04",
+        "Concurrent writer B marker 05",
+        "Concurrent writer B marker 06",
+        "Concurrent writer B marker 07",
+        "Concurrent writer B marker 08",
+        "Concurrent writer B marker 09",
+        "Concurrent writer B marker 10",
+        "Concurrent writer B marker 11",
+        "Concurrent writer B marker 12",
+        "Concurrent writer B marker 13",
+        "Concurrent writer B marker 14",
+        "Concurrent writer B marker 15"
+    );
     Latch start(3u);
     Latch midpoint(3u);
     TestAtomic<u32> writers(2u);
     TestAtomic<b8> invalid(false);
-    JoiningThread first(lambda[mut tracker, mut arena, const firstNames, mut start, mut midpoint, mut invalid, mut writers]() -> void{
-        InsertCrashMarkers(firstNames, tracker, arena, start, midpoint, invalid, writers);
-    });
-    JoiningThread second(lambda[mut tracker, mut arena, const secondNames, mut start, mut midpoint, mut invalid, mut writers]() -> void{
-        InsertCrashMarkers(secondNames, tracker, arena, start, midpoint, invalid, writers);
-    });
+    JoiningThread first(lambda[mut tracker, mut arena, const firstNames, mut start, mut midpoint, mut invalid, mut writers]() -> void{ InsertCrashMarkers(firstNames, tracker, arena, start, midpoint, invalid, writers); });
+    JoiningThread second(lambda[mut tracker, mut arena, const secondNames, mut start, mut midpoint, mut invalid, mut writers]() -> void{ InsertCrashMarkers(secondNames, tracker, arena, start, midpoint, invalid, writers); });
     start.arrive_and_wait();
     auto valid = lambda[mut tracker, const hash, const retained, const label]() -> b8{
         const ResolvedMarker marker = tracker.resolveMarker(hash);
@@ -155,13 +161,7 @@ EmbeddedNullMarkerHashes PushTruncatedAndEmbeddedNullEvents(mut GpuCrashMarkerTr
     return PushTruncatedAndEmbeddedNullMarkers(commandListTracker);
 }
 
-b8 CheckConcurrentCrashMarkerGrowth(
-    mut GpuCrashTracker crashTracker,
-    mut GpuCrashMarkerTestArena testArena,
-    const usize retainedHash,
-    const ResolvedMarker retained,
-    const StringView retainedLabel
-){
+b8 CheckConcurrentCrashMarkerGrowth(mut GpuCrashTracker crashTracker, mut GpuCrashMarkerTestArena testArena, const usize retainedHash, const ResolvedMarker retained, const StringView retainedLabel){
     return RunConcurrentCrashMarkerGrowthCheck(crashTracker, testArena, retainedHash, retained, retainedLabel);
 }
 
@@ -237,13 +237,7 @@ void VerifyGpuCrashMarkerTracker_RetainedResolvedViewSurvivesConcurrentHistoryGr
     ASSERT_TRUE(retained.first());
     ASSERT_EQ(retained.second(), StringView("Retained marker view"));
 
-    const b8 invalidObservation = CheckConcurrentCrashMarkerGrowth(
-        crashTracker,
-        testArena,
-        retainedHash,
-        retained,
-        s_RetainedMarkerLabel
-    );
+    const b8 invalidObservation = CheckConcurrentCrashMarkerGrowth(crashTracker, testArena, retainedHash, retained, s_RetainedMarkerLabel);
 
     EXPECT_FALSE(invalidObservation);
     EXPECT_EQ(retained.second(), StringView("Retained marker view"));

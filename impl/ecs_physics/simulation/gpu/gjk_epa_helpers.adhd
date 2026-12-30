@@ -9,12 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void NwbPhysicsStepPointHullSimplex(
-    mut Array<f32x4, 4u> sW,
-    mut Array<u32, 4u> sIdx,
-    mut Array<f32, 4u> sU,
-    mut u32 count
-){
+void NwbPhysicsStepPointHullSimplex(mut Array<f32x4, 4u> sW, mut Array<u32, 4u> sIdx, mut Array<f32, 4u> sU, mut u32 count){
     Array<u32, 4u> slots(0u, 1u, 2u, 3u);
     Array<f32, 4u> weights(0.0f, 0.0f, 0.0f, 0.0f);
     u32 nextCount = count;
@@ -36,14 +31,7 @@ void NwbPhysicsStepPointHullSimplex(
     }
 }
 
-void NwbPhysicsClosestPointOnHullGjk(
-    const GpuRawBuffer geomArena,
-    const u32 vOffset,
-    const u32 vCount,
-    const VectorSingle localP,
-    mut VectorSingle outClosestPt,
-    mut b8 outInside
-){
+void NwbPhysicsClosestPointOnHullGjk(const GpuRawBuffer geomArena, const u32 vOffset, const u32 vCount, const VectorSingle localP, mut VectorSingle outClosestPt, mut b8 outInside){
     const VectorSingle localP3 = VectorSingle(localP.xyz, 0.0f);
     outClosestPt = localP3;
     outInside = false;
@@ -132,15 +120,7 @@ void NwbPhysicsClosestPointOnHullGjk(
     outClosestPt = localP3 + finalP;
 }
 
-void NwbPhysicsSolveSimplex(
-    mut Array<f32x4, 4u> sW,
-    mut Array<f32x4, 4u> sWA,
-    mut Array<f32x4, 4u> sWB,
-    mut Array<u32, 4u> sIdxA,
-    mut Array<u32, 4u> sIdxB,
-    mut Array<f32, 4u> sU,
-    mut u32 count
-){
+void NwbPhysicsSolveSimplex(mut Array<f32x4, 4u> sW, mut Array<f32x4, 4u> sWA, mut Array<f32x4, 4u> sWB, mut Array<u32, 4u> sIdxA, mut Array<u32, 4u> sIdxB, mut Array<f32, 4u> sU, mut u32 count){
     Array<u32, 4u> slots(0u, 1u, 2u, 3u);
     Array<f32, 4u> weights(0.0f, 0.0f, 0.0f, 0.0f);
     u32 nextCount = count;
@@ -184,11 +164,7 @@ class NwbPhysicsGpuSupportCache{
     public f32x2u extraParams = f32x2u(0.0f, 0.0f);
 }
 
-NwbPhysicsGpuSupportCache NwbPhysicsBuildSupportCache(
-    const GpuPhysicsShapeProxy proxy,
-    const VectorSingle origin,
-    const VectorSingle rot
-){
+NwbPhysicsGpuSupportCache NwbPhysicsBuildSupportCache(const GpuPhysicsShapeProxy proxy, const VectorSingle origin, const VectorSingle rot){
     NwbPhysicsGpuSupportCache cache;
     const VectorSingle origin3 = VectorSingle(origin.xyz, 0.0f);
     const u32 shapeType = proxy.bodyIndexTypeShape.y;
@@ -261,12 +237,7 @@ NwbPhysicsGpuSupportCache NwbPhysicsBuildSupportCache(
     return cache;
 }
 
-VectorSingle NwbPhysicsSupportCached(
-    const NwbPhysicsGpuSupportCache cache,
-    const GpuRawBuffer geomArena,
-    const VectorSingle worldDir,
-    mut u32 outIdx
-){
+VectorSingle NwbPhysicsSupportCached(const NwbPhysicsGpuSupportCache cache, const GpuRawBuffer geomArena, const VectorSingle worldDir, mut u32 outIdx){
     const VectorSingle dir3 = VectorSingle(worldDir.xyz, 0.0f);
     const VectorSingle p0Raw = cache.p0OrCenter;
     const VectorSingle p03 = VectorSingle(p0Raw.xyz, 0.0f);
@@ -344,13 +315,7 @@ VectorSingle NwbPhysicsSupportCached(
     return p03 + VectorSingle(axX.xyz, 0.0f) * bestLocal.x + VectorSingle(axY.xyz, 0.0f) * bestLocal.y + VectorSingle(axZ.xyz, 0.0f) * bestLocal.z;
 }
 
-void NwbPhysicsSupportMinMaxCached(
-    const NwbPhysicsGpuSupportCache cache,
-    const GpuRawBuffer geomArena,
-    const VectorSingle axis,
-    mut f32 outMin,
-    mut f32 outMax
-){
+void NwbPhysicsSupportMinMaxCached(const NwbPhysicsGpuSupportCache cache, const GpuRawBuffer geomArena, const VectorSingle axis, mut f32 outMin, mut f32 outMax){
     const VectorSingle axis3 = VectorSingle(axis.xyz, 0.0f);
     const VectorSingle p0Raw = cache.p0OrCenter;
     const VectorSingle p03 = VectorSingle(p0Raw.xyz, 0.0f);
@@ -443,14 +408,7 @@ void NwbPhysicsSupportMinMaxCached(
     outMax = baseOff + dMax;
 }
 
-void NwbPhysicsComputeSupportWorldRelAabb(
-    const NwbPhysicsGpuSupportCache cache,
-    const GpuRawBuffer geomArena,
-    const f32 skinR,
-    const VectorSingle refOrigin,
-    mut VectorSingle outRelMin,
-    mut VectorSingle outRelMax
-){
+void NwbPhysicsComputeSupportWorldRelAabb(const NwbPhysicsGpuSupportCache cache, const GpuRawBuffer geomArena, const f32 skinR, const VectorSingle refOrigin, mut VectorSingle outRelMin, mut VectorSingle outRelMax){
     f32 minX = 0.0f;
     f32 maxX = 0.0f;
     f32 minY = 0.0f;
@@ -638,6 +596,10 @@ const u32 s_NwbPhysicsEpaMaxVerts = 16u;
 const u32 s_NwbPhysicsEpaMaxFaces = 28u;
 const u32 s_NwbPhysicsEpaMaxIters = 12u;
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 u32 NwbPhysicsEpaPackFaceIdxAlive(const u32 i0, const u32 i1, const u32 i2, const u32 alive){
     return (i0 & 0xffu) | ((i1 & 0xffu) << 8u) | ((i2 & 0xffu) << 16u) | ((alive & 0xffu) << 24u);
 }
@@ -683,15 +645,7 @@ VectorSingle NwbPhysicsEpaSupportPair(
     return ptA - ptB;
 }
 
-b8 NwbPhysicsEpaMakeFace(
-    const Array<f32x4, s_NwbPhysicsEpaMaxVerts> verts,
-    const u32 i0In,
-    const u32 i1In,
-    const u32 i2In,
-    const VectorSingle interior,
-    mut u32 outPackedIdxAlive,
-    mut VectorSingle outNormalDist
-){
+b8 NwbPhysicsEpaMakeFace(const Array<f32x4, s_NwbPhysicsEpaMaxVerts> verts, const u32 i0In, const u32 i1In, const u32 i2In, const VectorSingle interior, mut u32 outPackedIdxAlive, mut VectorSingle outNormalDist){
     u32 f1 = i1In;
     u32 f2 = i2In;
     outPackedIdxAlive = NwbPhysicsEpaPackFaceIdxAlive(i0In, f1, f2, 0u);
@@ -971,11 +925,7 @@ b8 NwbPhysicsRunEpaCached(
                 ++deadSlotsAfterVis;
                 const u32 fi1 = NwbPhysicsEpaFaceI1(fPack);
                 const u32 fi2 = NwbPhysicsEpaFaceI2(fPack);
-                const Array<u32, 3u> triEdges(
-                    fi0 | (fi1 << 8u),
-                    fi1 | (fi2 << 8u),
-                    fi2 | (fi0 << 8u)
-                );
+                const Array<u32, 3u> triEdges(fi0 | (fi1 << 8u), fi1 | (fi2 << 8u), fi2 | (fi0 << 8u));
                 for(u32 ek = 0u; ek < 3u; ++ek){
                     const u32 ePack = triEdges[ek];
                     const u32 revPack = ((ePack >> 8u) & 0xffu) | ((ePack & 0xffu) << 8u);

@@ -19,15 +19,7 @@ const f32 s_SwTransparentMaxReprojectionMotion = 0.25f;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbSwTransparentSamplingReproject(
-    const u32x2u pixel,
-    const u32x2u fullExtent,
-    const u32 receiverFactor,
-    const VectorSingle world,
-    const MatrixSingle previousWorldToClip,
-    const b8 historyValid,
-    mut i32x2u previousPixel
-){
+b8 NwbSwTransparentSamplingReproject(const u32x2u pixel, const u32x2u fullExtent, const u32 receiverFactor, const VectorSingle world, const MatrixSingle previousWorldToClip, const b8 historyValid, mut i32x2u previousPixel){
     previousPixel = i32x2u(0);
     if(!historyValid || fullExtent.x == 0u || fullExtent.y == 0u || !NwbFiniteFloat3(world))
         return false;
@@ -48,10 +40,7 @@ b8 NwbSwTransparentSamplingReproject(
     const f32 curY = (cast<f32>(pixel.y) * cast<f32>(receiverFactor) + 0.5f) / cast<f32>(fullExtent.y) * cast<f32>(extentY) - 0.5f;
     if(Abs(projX - curX) * cast<f32>(receiverFactor) > s_SwTransparentMaxReprojectionMotion * 2.0f || Abs(projY - curY) * cast<f32>(receiverFactor) > s_SwTransparentMaxReprojectionMotion * 2.0f)
         return false;
-    previousPixel = i32x2u(
-        Clamp(cast<i32>(Round(projX)), 0, cast<i32>(extentX) - 1),
-        Clamp(cast<i32>(Round(projY)), 0, cast<i32>(extentY) - 1)
-    );
+    previousPixel = i32x2u(Clamp(cast<i32>(Round(projX)), 0, cast<i32>(extentX) - 1), Clamp(cast<i32>(Round(projY)), 0, cast<i32>(extentY) - 1));
     return true;
 }
 
@@ -63,10 +52,7 @@ b8 NwbSwTransparentSamplingGeometryMatches(const VectorHalf current, const Vecto
     const f32 spacing = Max(cast<f32>(current.z) * s_ShaderShadowTemporalWorldSpacingScale, s_ShaderShadowTemporalWorldSpacingMin);
     const VectorSingle currentNormal = NwbOctDecodeNormal(VectorSingle(cast<f32>(current.x), cast<f32>(current.y), 0.0f, 0.0f));
     const VectorSingle previousNormal = NwbOctDecodeNormal(VectorSingle(cast<f32>(previous.x), cast<f32>(previous.y), 0.0f, 0.0f));
-    return current.z >= 0.0h
-        && previous.z >= 0.0h
-        && Abs(cast<f32>(current.z) - cast<f32>(previous.z)) < s_ShaderShadowTemporalPlaneK * spacing
-        && Dot(currentNormal.xyz, previousNormal.xyz) > s_ShaderShadowTemporalNormalMin;
+    return current.z >= 0.0h && previous.z >= 0.0h && Abs(cast<f32>(current.z) - cast<f32>(previous.z)) < s_ShaderShadowTemporalPlaneK * spacing && Dot(currentNormal.xyz, previousNormal.xyz) > s_ShaderShadowTemporalNormalMin;
 }
 
 u32 NwbSwTransparentSamplingBudget(const b8 geometryAccepted, const VectorHalf previousMoments, const u32 maximumSamples){

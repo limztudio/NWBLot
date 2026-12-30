@@ -106,13 +106,7 @@ void GpuScoringExpectScores(
                         continue;
                     if(assignment.queue == candidate.id)
                         queueLoad += costs[assignment.task.index];
-                    else if(
-                        rangeCount <= 1u
-                        && task.scheduling.overlapPreferred
-                        && !task.scheduling.avoidQueueCrossing
-                        && !reachable[taskIndex][assignment.task.index]
-                        && !reachable[assignment.task.index][taskIndex]
-                    )
+                    else if(rangeCount <= 1u && task.scheduling.overlapPreferred && !task.scheduling.avoidQueueCrossing && !reachable[taskIndex][assignment.task.index] && !reachable[assignment.task.index][taskIndex])
                         overlap += costs[assignment.task.index];
                 }
 
@@ -140,18 +134,7 @@ void GpuScoringExpectScores(
                         ++outgoingCrossings;
                 }
 
-                const GpuQueueAssignmentScore score = BuildQueueAssignmentScore(
-                    declarations,
-                    analysis,
-                    assignments,
-                    assignmentIndices,
-                    topology,
-                    reachability,
-                    scoringData,
-                    task,
-                    candidate,
-                    exclusions
-                );
+                const GpuQueueAssignmentScore score = BuildQueueAssignmentScore(declarations, analysis, assignments, assignmentIndices, topology, reachability, scoringData, task, candidate, exclusions);
                 EXPECT_EQ(score.queueLoad, GpuScoringSaturateReferenceTerm(queueLoad));
                 EXPECT_EQ(score.overlap, GpuScoringSaturateReferenceTerm(overlap));
                 EXPECT_EQ(score.incomingCrossings, incomingCrossings);
@@ -330,19 +313,7 @@ void VerifyGpuScoring_CachedLoadsAndScoresMatchIndependentReferenceAfterMovesAnd
         }
 
         scoringData.rebuildAssignmentLoads(assignments, topology);
-        GpuScoringExpectScores(
-            declarations,
-            analysis,
-            assignments,
-            assignmentIndices,
-            topology,
-            queues,
-            reachability,
-            scoringData,
-            costs,
-            reachable,
-            ignoredRanges
-        );
+        GpuScoringExpectScores(declarations, analysis, assignments, assignmentIndices, topology, queues, reachability, scoringData, costs, reachable, ignoredRanges);
 
         Array<Array<usize, 2>, 6> moves = Array<Array<usize, 2>, 6>();
         moves[0u][0u] = 0u;
@@ -363,38 +334,14 @@ void VerifyGpuScoring_CachedLoadsAndScoresMatchIndependentReferenceAfterMovesAnd
             const GpuPhysicalQueueId nextQueue = queues[moves[moveIndex][1u]].id;
             scoringData.updateAssignmentLoads(assignments[moveRow].task, assignments[moveRow].queue, nextQueue);
             assignments[moveRow].queue = nextQueue;
-            GpuScoringExpectScores(
-                declarations,
-                analysis,
-                assignments,
-                assignmentIndices,
-                topology,
-                queues,
-                reachability,
-                scoringData,
-                costs,
-                reachable,
-                ignoredRanges
-            );
+            GpuScoringExpectScores(declarations, analysis, assignments, assignmentIndices, topology, queues, reachability, scoringData, costs, reachable, ignoredRanges);
         }
 
         for(usize row = 0u; row < assignments.size(); ++row){
             scoringData.updateAssignmentLoads(assignments[row].task, assignments[row].queue, queues[0u].id);
             assignments[row].queue = queues[0u].id;
         }
-        GpuScoringExpectScores(
-            declarations,
-            analysis,
-            assignments,
-            assignmentIndices,
-            topology,
-            queues,
-            reachability,
-            scoringData,
-            costs,
-            reachable,
-            ignoredRanges
-        );
+        GpuScoringExpectScores(declarations, analysis, assignments, assignmentIndices, topology, queues, reachability, scoringData, costs, reachable, ignoredRanges);
 
         Array<usize, 2> offQueueRows = Array<usize, 2>();
         offQueueRows[0u] = 0u;
@@ -402,19 +349,7 @@ void VerifyGpuScoring_CachedLoadsAndScoresMatchIndependentReferenceAfterMovesAnd
         for(const usize row : offQueueRows){
             scoringData.updateAssignmentLoads(assignments[row].task, assignments[row].queue, queues[1u].id);
             assignments[row].queue = queues[1u].id;
-            GpuScoringExpectScores(
-                declarations,
-                analysis,
-                assignments,
-                assignmentIndices,
-                topology,
-                queues,
-                reachability,
-                scoringData,
-                costs,
-                reachable,
-                ignoredRanges
-            );
+            GpuScoringExpectScores(declarations, analysis, assignments, assignmentIndices, topology, queues, reachability, scoringData, costs, reachable, ignoredRanges);
         }
 
         AssignmentGraphicsVector emptyAssignments = AssignmentGraphicsVector(testArena.arena);
@@ -424,19 +359,7 @@ void VerifyGpuScoring_CachedLoadsAndScoresMatchIndependentReferenceAfterMovesAnd
         for(const GpuPhysicalQueueInfo queue : queues)
             EXPECT_EQ(scoringData.assignedQueueLoad(queue.id), 0u);
         scoringData.rebuildAssignmentLoads(assignments, topology);
-        GpuScoringExpectScores(
-            declarations,
-            analysis,
-            assignments,
-            assignmentIndices,
-            topology,
-            queues,
-            reachability,
-            scoringData,
-            costs,
-            reachable,
-            ignoredRanges
-        );
+        GpuScoringExpectScores(declarations, analysis, assignments, assignmentIndices, topology, queues, reachability, scoringData, costs, reachable, ignoredRanges);
         EXPECT_EQ(externalLoads.size(), 2u);
         EXPECT_GT(testArena.arena.memoryStats().reservedBytes, 0u);
         EXPECT_GT(scratch.scratchArena.memoryStats().reservedBytes, 0u);
@@ -459,15 +382,7 @@ void VerifyGpuScoring_AppliesHistoricalTimingFeedbackWithHysteresisAndCompileOpt
     GpuTaskTimingMetadata timingMetadata = GpuTaskTimingMetadata();
     timingMetadata.variant = 7u;
     timingMetadata.resolutionClass = 0x07800438u;
-    const Expected<GpuTaskId> taskResult = AddTaskWithCommands(
-        taskIdentity,
-        "Timing Feedback Hysteresis",
-        graphicsCommands,
-        scheduling,
-        timingMetadata,
-        Span<GpuTaskId>(),
-        graph
-    );
+    const Expected<GpuTaskId> taskResult = AddTaskWithCommands(taskIdentity, "Timing Feedback Hysteresis", graphicsCommands, scheduling, timingMetadata, Span<GpuTaskId>(), graph);
     ASSERT_TRUE(taskResult.has_value());
     const GpuTaskId task = taskResult.value();
     ASSERT_TRUE(task.valid());
@@ -559,15 +474,7 @@ void VerifyGpuScoring_CalibratesOptInTimingFeedbackBeforeHysteresisSwitches(){
     GpuTaskTimingMetadata timingMetadata = GpuTaskTimingMetadata();
     timingMetadata.variant = 9u;
     timingMetadata.resolutionClass = 0x07800438u;
-    const Expected<GpuTaskId> taskResult = AddTaskWithCommands(
-        taskIdentity,
-        "Timing Feedback Calibration",
-        graphicsCommands,
-        scheduling,
-        timingMetadata,
-        Span<GpuTaskId>(),
-        graph
-    );
+    const Expected<GpuTaskId> taskResult = AddTaskWithCommands(taskIdentity, "Timing Feedback Calibration", graphicsCommands, scheduling, timingMetadata, Span<GpuTaskId>(), graph);
     ASSERT_TRUE(taskResult.has_value());
     const GpuTaskId task = taskResult.value();
     ASSERT_TRUE(task.valid());
@@ -717,15 +624,7 @@ void VerifyGpuScoring_IgnoresTimingFeedbackWithoutAnyEnabledRoute(){
     graphicsCommands.requiredCapabilities = GpuQueueCapability::Graphics;
     GpuTaskSchedulingHint scheduling = GpuTaskSchedulingHint();
     scheduling.allowTimingFeedbackRouting = true;
-    const Expected<GpuTaskId> taskResult = AddTaskWithCommands(
-        s_GpuCaseTaskGraphTimingFeedbackWithoutEnabledRoute,
-        "Timing Feedback Without Enabled Route",
-        graphicsCommands,
-        scheduling,
-        GpuTaskTimingMetadata(),
-        Span<GpuTaskId>(),
-        graph
-    );
+    const Expected<GpuTaskId> taskResult = AddTaskWithCommands(s_GpuCaseTaskGraphTimingFeedbackWithoutEnabledRoute, "Timing Feedback Without Enabled Route", graphicsCommands, scheduling, GpuTaskTimingMetadata(), Span<GpuTaskId>(), graph);
     ASSERT_TRUE(taskResult.has_value());
     const GpuTaskId task = taskResult.value();
     ASSERT_TRUE(task.valid());
@@ -898,15 +797,7 @@ void VerifyGpuScoring_RejectsInvalidGraphOwnedTimingPolicy(){
     GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
     GpuTaskTimingMetadata invalidTiming = GpuTaskTimingMetadata();
     invalidTiming.policy = GpuTaskTimingPolicy::kCount;
-    const Expected<GpuTaskId> taskResult = AddTaskWithCommands(
-        s_GpuCaseTaskGraphTimingPolicyInvalid,
-        "Timing Policy Invalid",
-        GpuTaskCommandRequirements(),
-        GpuTaskSchedulingHint(),
-        invalidTiming,
-        Span<GpuTaskId>(),
-        graph
-    );
+    const Expected<GpuTaskId> taskResult = AddTaskWithCommands(s_GpuCaseTaskGraphTimingPolicyInvalid, "Timing Policy Invalid", GpuTaskCommandRequirements(), GpuTaskSchedulingHint(), invalidTiming, Span<GpuTaskId>(), graph);
     ASSERT_TRUE(taskResult.has_value());
     const GpuTaskId task = taskResult.value();
     ASSERT_TRUE(task.valid());
@@ -956,15 +847,7 @@ void GpuScoringRunCrossClassTimingRouteCase(const b8 staticCompute){
     GpuTaskTimingMetadata timingMetadata = GpuTaskTimingMetadata();
     timingMetadata.variant = variant;
     timingMetadata.resolutionClass = 0x07800438u;
-    const Expected<GpuTaskId> taskResult = AddTaskWithCommands(
-        taskIdentity,
-        "Cross Class Timing Target",
-        computeCommands,
-        scheduling,
-        timingMetadata,
-        Span<GpuTaskId>(),
-        graph
-    );
+    const Expected<GpuTaskId> taskResult = AddTaskWithCommands(taskIdentity, "Cross Class Timing Target", computeCommands, scheduling, timingMetadata, Span<GpuTaskId>(), graph);
     ASSERT_TRUE(taskResult.has_value());
     const GpuTaskId task = taskResult.value();
     ASSERT_TRUE(task.valid());
@@ -1108,15 +991,7 @@ void VerifyGpuScoring_CrossClassTimingCalibrationPreservesStaticBaselineAndHonor
     GpuTaskTimingMetadata timingMetadata = GpuTaskTimingMetadata();
     timingMetadata.variant = 13u;
     timingMetadata.resolutionClass = 0x07800438u;
-    const Expected<GpuTaskId> taskResult = AddTaskWithCommands(
-        taskIdentity,
-        "Cross Class Timing Calibration",
-        computeCommands,
-        scheduling,
-        timingMetadata,
-        Span<GpuTaskId>(),
-        graph
-    );
+    const Expected<GpuTaskId> taskResult = AddTaskWithCommands(taskIdentity, "Cross Class Timing Calibration", computeCommands, scheduling, timingMetadata, Span<GpuTaskId>(), graph);
     ASSERT_TRUE(taskResult.has_value());
     const GpuTaskId task = taskResult.value();
     ASSERT_TRUE(task.valid());
@@ -1221,11 +1096,7 @@ void VerifyGpuScoring_CrossClassTimingCalibrationPreservesStaticBaselineAndHonor
     EXPECT_GT(testArena.arena.memoryStats().reservedBytes, 0u);
 }
 
-void GpuScoringRunRejectedCrossClassCase(
-    const b8 allowCrossClassRouting,
-    const b8 allowCrossFamilyRouting,
-    const b8 requireGraphicsCapability
-){
+void GpuScoringRunRejectedCrossClassCase(const b8 allowCrossClassRouting, const b8 allowCrossFamilyRouting, const b8 requireGraphicsCapability){
     TestScratchArena operationScratch = TestScratchArena(s_TaskGraphScratchArena);
 
     TestArena testArena = TestArena();
@@ -1263,15 +1134,7 @@ void GpuScoringRunRejectedCrossClassCase(
     else if(!allowCrossFamilyRouting)
         taskIdentity = s_GpuCaseTaskGraphRejectedCrossFamilyCrossClassTiming;
 
-    const Expected<GpuTaskId> taskResult = AddTaskWithCommands(
-        taskIdentity,
-        "Rejected Cross Class Timing",
-        commands,
-        scheduling,
-        GpuTaskTimingMetadata(),
-        Span<GpuTaskId>(),
-        graph
-    );
+    const Expected<GpuTaskId> taskResult = AddTaskWithCommands(taskIdentity, "Rejected Cross Class Timing", commands, scheduling, GpuTaskTimingMetadata(), Span<GpuTaskId>(), graph);
     ASSERT_TRUE(taskResult.has_value());
     const GpuTaskId task = taskResult.value();
     ASSERT_TRUE(task.valid());
@@ -1362,15 +1225,7 @@ void VerifyGpuScoring_RanksEqualTimingRoutesDeterministicallyAndKeepsDwellAndFam
     preloadScheduling.cost = GpuTaskCostHint::Large;
     preloadScheduling.allowSameClassQueueRouting = true;
     preloadScheduling.preferNonPrimarySameClassQueue = true;
-    const Expected<GpuTaskId> preloadResult = AddTaskWithCommands(
-        s_GpuCaseTaskGraphTimingFeedbackPreload,
-        "Timing Feedback Preload",
-        graphicsCommands,
-        preloadScheduling,
-        GpuTaskTimingMetadata(),
-        Span<GpuTaskId>(),
-        graph
-    );
+    const Expected<GpuTaskId> preloadResult = AddTaskWithCommands(s_GpuCaseTaskGraphTimingFeedbackPreload, "Timing Feedback Preload", graphicsCommands, preloadScheduling, GpuTaskTimingMetadata(), Span<GpuTaskId>(), graph);
     ASSERT_TRUE(preloadResult.has_value());
     const GpuTaskId preload = preloadResult.value();
     ASSERT_TRUE(preload.valid());
@@ -1379,15 +1234,7 @@ void VerifyGpuScoring_RanksEqualTimingRoutesDeterministicallyAndKeepsDwellAndFam
     targetScheduling.allowSameClassQueueRouting = true;
     targetScheduling.allowTimingFeedbackRouting = true;
     const Name targetIdentity = s_TaskGraphTimingFeedbackEqualCandidates;
-    const Expected<GpuTaskId> targetResult = AddTaskWithCommands(
-        targetIdentity,
-        "Timing Feedback Equal Candidates",
-        graphicsCommands,
-        targetScheduling,
-        GpuTaskTimingMetadata(),
-        Span<GpuTaskId>(),
-        graph
-    );
+    const Expected<GpuTaskId> targetResult = AddTaskWithCommands(targetIdentity, "Timing Feedback Equal Candidates", graphicsCommands, targetScheduling, GpuTaskTimingMetadata(), Span<GpuTaskId>(), graph);
     ASSERT_TRUE(targetResult.has_value());
     const GpuTaskId target = targetResult.value();
     ASSERT_TRUE(target.valid());
@@ -1481,9 +1328,7 @@ void VerifyGpuScoring_RoutesOptedInCrossFamilyTimingFeedbackWithExclusiveOwnersh
 
     TestArena testArena = TestArena();
     GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
-    const Expected<GpuGraphResourceId> bufferResult = AddResourceMetadata(graph, GpuGraphResourceType::Buffer, s_GpuCaseTaskGraphTimingFeedbackCrossFamilyBuffer,
-        "Timing Feedback Cross Family Buffer"
-    );
+    const Expected<GpuGraphResourceId> bufferResult = AddResourceMetadata(graph, GpuGraphResourceType::Buffer, s_GpuCaseTaskGraphTimingFeedbackCrossFamilyBuffer, "Timing Feedback Cross Family Buffer");
     ASSERT_TRUE(bufferResult.has_value());
     const GpuGraphResourceId buffer = bufferResult.value();
     ASSERT_TRUE(buffer.valid());
@@ -1652,13 +1497,7 @@ ExpectedBufferFragment GpuScoringExpectedFragment(const usize stateIndex, const 
     return fragment;
 }
 
-void GpuScoringAppendBufferState(
-    mut TrackedStates states,
-    mut TrackedResourceStateHistory history,
-    const GpuGraphResourceId resource,
-    const u64 offset,
-    const u64 size
-){
+void GpuScoringAppendBufferState(mut TrackedStates states, mut TrackedResourceStateHistory history, const GpuGraphResourceId resource, const u64 offset, const u64 size){
     TrackedCompiledResourceState state = TrackedCompiledResourceState();
     state.resource = resource;
     state.range = GpuScoringBufferRange(offset, size);
@@ -1671,11 +1510,7 @@ void GpuScoringAppendBufferState(
     ASSERT_TRUE(history.append(state));
 }
 
-void GpuScoringExpectBufferFragments(
-    const TrackedStateFragments fragments,
-    const TrackedStates states,
-    const Span<ExpectedBufferFragment> expected
-){
+void GpuScoringExpectBufferFragments(const TrackedStateFragments fragments, const TrackedStates states, const Span<ExpectedBufferFragment> expected){
     ASSERT_EQ(fragments.size(), expected.size());
     for(usize index = 0u; index < expected.size(); ++index){
         const ScopedTestTrace trace = ScopedTestTrace(index);

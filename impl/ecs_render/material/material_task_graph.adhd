@@ -57,8 +57,7 @@ b8 OpaqueRegularSharedComputeEmulation::record(
         return false;
     const Span<MaterialPassDrawItem> capturedDraws = plan.drawItems;
     const Span<MaterialPassDrawItem> draws = capturedDraws.subspan(drawIndex, 1u);
-    if(!materialDrawBuffersUploaded || !frameBindings.frameReady(instanceCount, materialTypedByteCount)
-        || !materialSystem.drawRecorder().computeMaterialPassDrawResourcesReady(draws, frameBindings)){
+    if(!materialDrawBuffersUploaded || !frameBindings.frameReady(instanceCount, materialTypedByteCount) || !materialSystem.drawRecorder().computeMaterialPassDrawResourcesReady(draws, frameBindings)){
         DiscardGpuTimingMeasure(opaqueRegularTiming);
         if(phase == SharedComputeEmulationPhase::Raster)
             commands.endRenderPass();

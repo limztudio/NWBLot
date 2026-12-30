@@ -33,22 +33,8 @@ class PreparedFontSource{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsAdmittedStaticScalableFontFace(
-    const i64 faceCount,
-    const i64 glyphCount,
-    const u32 unitsPerEm,
-    const b8 isSfnt,
-    const b8 isScalable,
-    const b8 hasMultipleMasters
-){
-    return
-        faceCount == s_AdmittedFontFaceCount
-        && glyphCount > 0
-        && unitsPerEm != 0u
-        && isSfnt
-        && isScalable
-        && !hasMultipleMasters
-    ;
+b8 IsAdmittedStaticScalableFontFace(const i64 faceCount, const i64 glyphCount, const u32 unitsPerEm, const b8 isSfnt, const b8 isScalable, const b8 hasMultipleMasters){
+    return faceCount == s_AdmittedFontFaceCount && glyphCount > 0 && unitsPerEm != 0u && isSfnt && isScalable && !hasMultipleMasters;
 }
 
 void ReportFontCleanupFailure(const StringView operation, const i32 errorCode){

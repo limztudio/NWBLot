@@ -65,13 +65,15 @@ class PreparedSceneBvhUpload : NoCopy{
 
 
 b8 IsPreparedSceneBvhStorageReady(const RendererRayTracingState state, const usize nodeCount, const usize instanceCount){
-    return state.sceneBvh.m_sceneBvhNodes.owned.buffer.valid()
+    return
+        state.sceneBvh.m_sceneBvhNodes.owned.buffer.valid()
         && state.sceneBvh.m_sceneInstances.owned.buffer.valid()
         && cast<usize>(state.sceneBvh.m_sceneBvhNodes.capacity) >= nodeCount
         && cast<usize>(state.sceneBvh.m_sceneInstances.capacity) >= instanceCount
         && IsDescriptorClass(state.sceneBvh.m_sceneBvhNodes.owned.descriptor.descriptor, GpuDescriptorClass::StorageBuffer)
         && IsDescriptorClass(state.sceneBvh.m_sceneInstances.owned.srv.descriptor, GpuDescriptorClass::StorageBuffer)
-        && IsDescriptorClass(state.sceneBvh.m_sceneInstances.owned.uav.descriptor, GpuDescriptorClass::StorageBuffer);
+        && IsDescriptorClass(state.sceneBvh.m_sceneInstances.owned.uav.descriptor, GpuDescriptorClass::StorageBuffer)
+    ;
 }
 
 b8 HasPreparedSceneBvhBuffers(const RendererRayTracingState state, const u32 instanceCount){

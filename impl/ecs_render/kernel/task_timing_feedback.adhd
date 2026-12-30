@@ -88,12 +88,7 @@ class RendererTaskTimingFeedback : NoCopy{
         this.reset();
     }
 
-    public Expected<GpuTimingSampleAttribution> beginSample(
-        const Name scopeName,
-        const GpuTaskTimingKey key,
-        const GpuPhysicalQueueId expectedQueue,
-        const b8 recordsNonCommittingTimingSample
-    ){
+    public Expected<GpuTimingSampleAttribution> beginSample(const Name scopeName, const GpuTaskTimingKey key, const GpuPhysicalQueueId expectedQueue, const b8 recordsNonCommittingTimingSample){
         if(!CanBeginRendererTaskTimingFeedbackSample(scopeName, this.m_feedbackCollectionScopes, key.valid(), expectedQueue.valid()))
             return s_NoGpuTimingSampleAttribution;
         const FutexGuard lock = AcquireFutex(this.m_mutex);
@@ -158,11 +153,7 @@ class RendererTaskTimingFeedback : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<GpuTimingSampleAttribution> BeginTaskTimingSample(
-    mut RendererTaskTimingFeedback feedback,
-    const GpuTimingScopeDefinition scope,
-    const GpuTaskRecordContext context
-){
+Expected<GpuTimingSampleAttribution> BeginTaskTimingSample(mut RendererTaskTimingFeedback feedback, const GpuTimingScopeDefinition scope, const GpuTaskRecordContext context){
     const auto queueInfo = context.compiledPlan.findQueueInfo(context.queue);
     const auto compiledTask = context.compiledPlan.findTask(context.task);
     if(!queueInfo.has_value() || !compiledTask.valid())

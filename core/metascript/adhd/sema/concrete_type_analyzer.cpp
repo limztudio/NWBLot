@@ -49,8 +49,7 @@ b8 ConcreteTypeAnalyzer::isConcreteTypeRef(const TypeRef& type)const noexcept{
             Expr identExpr(m_symbols.arena());
             identExpr.kind = KeywordSemantics::IsBoolLiteralText(arg.type->name) ? ExprKind::BoolLiteral : ExprKind::Identifier;
             identExpr.text = arg.type->name;
-            const b8 isConstFallback = arg.type->refMode == ParamPassingMode::None && arg.type->templateArgs.empty() && !arg.type->isFuncType
-                && IsConcreteConstTemplateArgExpr(&identExpr, m_symbols);
+            const b8 isConstFallback = arg.type->refMode == ParamPassingMode::None && arg.type->templateArgs.empty() && !arg.type->isFuncType && IsConcreteConstTemplateArgExpr(&identExpr, m_symbols);
             if(!isConstFallback && !isConcreteTypeRef(*arg.type))
                 return false;
         }

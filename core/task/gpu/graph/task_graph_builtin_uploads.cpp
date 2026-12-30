@@ -152,13 +152,7 @@ b8 GpuTaskGraph::setUploadDevice(Device* const device){
     return true;
 }
 
-static Expected<GpuUploadBlobId> CopyUploadDataImpl(
-    Device* const uploadDevice,
-    const void* const data,
-    const usize byteSize,
-    const usize paddedByteSize,
-    const Expected<GpuUploadAllocation>& allocated
-){
+static Expected<GpuUploadBlobId> CopyUploadDataImpl(Device* const uploadDevice, const void* const data, const usize byteSize, const usize paddedByteSize, const Expected<GpuUploadAllocation>& allocated){
     if(!allocated)
         return MakeUnexpected(allocated.error());
 
@@ -276,11 +270,7 @@ Expected<GpuTaskId> GpuTaskGraph::addUploadTextureTask(const GpuTaskDesc& desc, 
 
     const TextureDesc& destinationDesc = destinationResource->texture->getCreationDescription();
     const auto layout = ResolveTextureUploadLayout(destinationDesc, uploadDesc.arraySlice, uploadDesc.mipLevel, uploadDesc.rowPitch, uploadDesc.depthPitch, uploadDesc.aspect);
-    if(
-        !layout
-        || source->dataSize < layout->requiredBytes
-        || !GpuTaskGraphBuiltinDetail::UploadTextureTaskCanMaterializeRetainedState(destinationDesc, destinationResource->initialState, destinationResource->externalFinalState, uploadDesc.finalState)
-    )
+    if(!layout || source->dataSize < layout->requiredBytes || !GpuTaskGraphBuiltinDetail::UploadTextureTaskCanMaterializeRetainedState(destinationDesc, destinationResource->initialState, destinationResource->externalFinalState, uploadDesc.finalState))
         return MakeUnexpected(Failure{});
 
     using UploadTask = __hidden_gpu_task_graph_builtin_uploads::UploadTextureTask;

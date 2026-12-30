@@ -28,12 +28,7 @@ namespace Tests::MaterialTextureFailureProbes{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] inline b8 VerifyFindOrBuildMaterialTypedLayoutOom(
-    const Impl::MaterialInterfaceEntry& entryA,
-    const Name nameA,
-    const Impl::MaterialInterfaceEntry& entryB,
-    const Name nameB
-){
+[[nodiscard]] inline b8 VerifyFindOrBuildMaterialTypedLayoutOom(const Impl::MaterialInterfaceEntry& entryA, const Name nameA, const Impl::MaterialInterfaceEntry& entryB, const Name nameB){
     Tests::NthFailArena failArena(Name("tests/assets_graphics/nth_fail"), Name("tests/assets_graphics/nth_fail_backing"));
     Impl::MaterialTypedLayoutCache cache(failArena);
 
@@ -146,8 +141,7 @@ namespace Tests::MaterialTextureFailureProbes{
             else{
                 const auto submitFailureMismatch = decoder.decodeAndUploadStaticTextureMips(textureAsset, Core::Format::RGBA8_UNORM, *mismatchTextureResult, graphics);
                 if(submitFailureMismatch.has_value() || submitFailureMismatch.error() != Impl::TextureUploadFailure::Submit){
-                    ADD_FAILURE() << "submitFailureMismatch has_value=" << submitFailureMismatch.has_value()
-                        << " err=" << (submitFailureMismatch.has_value() ? -1 : static_cast<i32>(submitFailureMismatch.error()));
+                    ADD_FAILURE() << "submitFailureMismatch has_value=" << submitFailureMismatch.has_value() << " err=" << (submitFailureMismatch.has_value() ? -1 : static_cast<i32>(submitFailureMismatch.error()));
                 }
                 passed = !submitFailureMismatch.has_value() && submitFailureMismatch.error() == Impl::TextureUploadFailure::Submit;
             }

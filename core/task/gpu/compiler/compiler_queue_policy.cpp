@@ -70,10 +70,7 @@ static Atomic<u64> s_NextCompiledPlanGeneration{ 1u };
 TopologySharingLut TopologySharingLut::Build(const GpuPhysicalQueueTopology& topology)noexcept{
     TopologySharingLut lut{};
     lut.validBitmask = topology.queueCount > 0u && topology.queueCount <= s_BitsPerWord;
-    const u64 allMask = lut.validBitmask
-        ? (topology.queueCount == s_BitsPerWord ? ~static_cast<u64>(0u) : ((static_cast<u64>(1u) << topology.queueCount) - 1u))
-        : 0u
-    ;
+    const u64 allMask = lut.validBitmask ? (topology.queueCount == s_BitsPerWord ? ~static_cast<u64>(0u) : ((static_cast<u64>(1u) << topology.queueCount) - 1u)) : 0u;
     lut.admittedQueueMasks[0u] = allMask;
     for(u8 s = 1u; s < 8u; ++s){
         const auto mask = static_cast<ResourceQueueSharing::Mask>(s);
@@ -128,7 +125,13 @@ TopologySharingLut TopologySharingLut::Build(const GpuPhysicalQueueTopology& top
     return LogicalSharingUsesConcurrentQueueSharing(resource.queueSharing, topology);
 }
 
-[[nodiscard]] b8 ResourceNodeSharesQueuePairConcurrently(const GpuTaskGraph::DeclarationReadView& graph, const GpuTaskGraphDetail::GpuGraphResourceNode& resource, const GpuPhysicalQueueTopology& topology, const GpuPhysicalQueueInfo& sourceQueue, const GpuPhysicalQueueInfo& destinationQueue)noexcept{
+[[nodiscard]] b8 ResourceNodeSharesQueuePairConcurrently(
+    const GpuTaskGraph::DeclarationReadView& graph,
+    const GpuTaskGraphDetail::GpuGraphResourceNode& resource,
+    const GpuPhysicalQueueTopology& topology,
+    const GpuPhysicalQueueInfo& sourceQueue,
+    const GpuPhysicalQueueInfo& destinationQueue
+)noexcept{
     return
         sourceQueue.familyIndex != destinationQueue.familyIndex
         && ResourceNodeUsesConcurrentQueueSharing(graph, resource, topology)
@@ -172,10 +175,7 @@ TopologySharingLut TopologySharingLut::Build(const GpuPhysicalQueueTopology& top
 
         for(usize previousIndex = 0u; previousIndex < queueIndex; ++previousIndex){
             const GpuPhysicalQueueInfo& previous = topology.queues[previousIndex];
-            if(
-                previous.id == queue.id
-                || (previous.familyIndex == queue.familyIndex && previous.queueIndex == queue.queueIndex)
-            )
+            if(previous.id == queue.id || (previous.familyIndex == queue.familyIndex && previous.queueIndex == queue.queueIndex))
                 return false;
         }
     }

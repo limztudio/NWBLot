@@ -121,11 +121,7 @@ struct SlangValueShape{
     return symbols.resolveBaseTypeName(unwrapped ? unwrapped->name : ref->name);
 }
 
-[[nodiscard]] SlangValueShape InferSlangExprShape(
-    const Expr& expr,
-    const SymbolTable& symbols,
-    const SlangTypeEmitter* const typeEmitter = nullptr
-)noexcept{
+[[nodiscard]] SlangValueShape InferSlangExprShape(const Expr& expr, const SymbolTable& symbols, const SlangTypeEmitter* const typeEmitter = nullptr)noexcept{
     MStringView exprType = !expr.resolvedSimdType.empty() ? expr.resolvedSimdType : expr.resolvedUnalignedType;
     if(exprType.empty() && expr.cachedTypeRef)
         exprType = ResolveExprBaseType(expr, symbols, typeEmitter);
@@ -294,8 +290,7 @@ void SlangExprEmitter::emitArguments(MString& out, const Span<const Expr* const>
         needArgComma = true;
         if(arguments[i]){
             const ParamDecl* param = targetMethod && i < targetMethod->params.size() ? &targetMethod->params[i] : nullptr;
-            const b8 isLValueArg = (param && (param->mode == ParamPassingMode::Mut || param->mode == ParamPassingMode::Out))
-                || arguments[i]->isMutArg;
+            const b8 isLValueArg = (param && (param->mode == ParamPassingMode::Mut || param->mode == ParamPassingMode::Out)) || arguments[i]->isMutArg;
             if(isLValueArg)
                 emitExprImpl(out, *arguments[i], { .isLValue = true });
             else
@@ -438,8 +433,7 @@ void SlangExprEmitter::emitBuiltinConstructExpr(MString& out, const MStringView 
             }
             const auto shape = __hidden_adhd_slang_expr_emitter::InferSlangExprShape(value, symbols, &m_typeEmitter);
             const MStringView scalar = shape.isVector ? shape.scalarType : __hidden_adhd_slang_expr_emitter::ResolveExprBaseType(value, symbols, &m_typeEmitter);
-            const b8 convertComponent = !dstShape.isHalf && !dstShape.scalarType.empty() && scalar != dstShape.scalarType
-                && (arguments.size() > 1u || (shape.isVector && shape.lanes < dstShape.lanes));
+            const b8 convertComponent = !dstShape.isHalf && !dstShape.scalarType.empty() && scalar != dstShape.scalarType && (arguments.size() > 1u || (shape.isVector && shape.lanes < dstShape.lanes));
             if(convertComponent){
                 const MStringView target = SlangSemantics::MapScalarType(dstShape.scalarType);
                 if(shape.isVector && shape.lanes > 1u){
@@ -518,23 +512,14 @@ void SlangExprEmitter::emitBuiltinConstructExpr(MString& out, const MStringView 
     out.push_back(')');
 }
 
-const TypeRef* ResolveFallbackTypeRef(
-    const Expr& target,
-    const MethodDecl* const activeMethod,
-    const ClassDecl* const ownerClass,
-    const SymbolTable& symbols,
-    const SlangTypeEmitter* const typeEmitter,
-    const u32 depth
-)noexcept{
+const TypeRef* ResolveFallbackTypeRef(const Expr& target, const MethodDecl* const activeMethod, const ClassDecl* const ownerClass, const SymbolTable& symbols, const SlangTypeEmitter* const typeEmitter, const u32 depth)noexcept{
     if(depth >= 8u)
         return nullptr;
     if(target.cachedTypeRef)
         return target.cachedTypeRef;
     if(target.kind == ExprKind::Identifier && !target.isBuiltinConstant){
         if(target.resolvedLocalDecl)
-            return (target.resolvedLocalDecl->varType && !target.resolvedLocalDecl->varType->isAuto)
-                ? target.resolvedLocalDecl->varType
-                : target.resolvedLocalDecl->inferredAutoType;
+            return (target.resolvedLocalDecl->varType && !target.resolvedLocalDecl->varType->isAuto) ? target.resolvedLocalDecl->varType : target.resolvedLocalDecl->inferredAutoType;
         if(activeMethod){
             for(const ParamDecl& p : activeMethod->params){
                 if(p.name == target.text)
@@ -602,12 +587,7 @@ GpuHandleKind::Enum SlangExprEmitter::resolveGpuHandleKind(const Expr& expr)cons
 }
 
 void SlangExprEmitter::emitUniformHandleReceiver(MString& out, const Expr& recv)const{
-    const b8 needsParens =
-        recv.kind != ExprKind::Identifier
-        && recv.kind != ExprKind::MemberAccess
-        && recv.kind != ExprKind::ThisMember
-        && recv.kind != ExprKind::Call
-        && recv.kind != ExprKind::Index;
+    const b8 needsParens = recv.kind != ExprKind::Identifier && recv.kind != ExprKind::MemberAccess && recv.kind != ExprKind::ThisMember && recv.kind != ExprKind::Call && recv.kind != ExprKind::Index;
     if(needsParens)
         out.push_back('(');
     emitExprImpl(out, recv, { .padRegSwizzle = false });
@@ -617,13 +597,10 @@ void SlangExprEmitter::emitUniformHandleReceiver(MString& out, const Expr& recv)
 
 void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const ExpressionOptions options)const{
     const SymbolTable& symbols = m_typeEmitter.symbols();
-    const b8 arithmetic = expr.kind == ExprKind::Binary
-        && (expr.op == TokenType::Plus || expr.op == TokenType::Minus || expr.op == TokenType::Star || expr.op == TokenType::Slash);
-    const SlangBuiltinCallKind::Enum mathKind = expr.kind == ExprKind::Call && expr.isBuiltinCall && expr.lhs
-        ? FindBuiltinNumericInfo(expr.lhs->text).kind : SlangBuiltinCallKind::Unsupported;
+    const b8 arithmetic = expr.kind == ExprKind::Binary && (expr.op == TokenType::Plus || expr.op == TokenType::Minus || expr.op == TokenType::Star || expr.op == TokenType::Slash);
+    const SlangBuiltinCallKind::Enum mathKind = expr.kind == ExprKind::Call && expr.isBuiltinCall && expr.lhs ? FindBuiltinNumericInfo(expr.lhs->text).kind : SlangBuiltinCallKind::Unsupported;
     const b8 mathCall = mathKind != SlangBuiltinCallKind::Unsupported;
-    const MStringView resultType = (arithmetic || mathCall || options.narrowToHalf || !options.targetScalar.empty())
-        ? __hidden_adhd_slang_expr_emitter::ResolveExprBaseType(expr, symbols, &m_typeEmitter) : MStringView{};
+    const MStringView resultType = (arithmetic || mathCall || options.narrowToHalf || !options.targetScalar.empty()) ? __hidden_adhd_slang_expr_emitter::ResolveExprBaseType(expr, symbols, &m_typeEmitter) : MStringView{};
     const b8 halfVector = expr.resolvedSimdType == "VectorHalf" || resultType == "VectorHalf";
     const b8 halfOperation = (arithmetic || mathCall) && (halfVector || resultType == BuiltinTypeSemantics::Float16ScalarTypeName());
     const b8 widenHalfInputs = m_strictHalfRounding && halfOperation && (
@@ -634,12 +611,9 @@ void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const Expres
         : __hidden_adhd_slang_expr_emitter::SlangValueShape{};
     const b8 vectorToHalf = options.narrowToHalf && sourceShape.isVector && !sourceShape.isHalf;
     const b8 viaSingle = (vectorToHalf && (sourceShape.isDouble || sourceShape.isInt))
-        || (options.narrowToHalf && (expr.kind == ExprKind::DoubleLiteral || expr.kind == ExprKind::IntegerLiteral
-            || resultType == BuiltinTypeSemantics::Float64ScalarTypeName() || BuiltinTypeSemantics::IsIntegerScalarType(resultType)));
-    const b8 halfConversion = viaSingle || vectorToHalf || (options.narrowToHalf
-        && (expr.kind == ExprKind::FloatLiteral || resultType == BuiltinTypeSemantics::Float32ScalarTypeName()));
-    const b8 promoteToDouble = options.targetScalar == BuiltinTypeSemantics::Float64ScalarTypeName()
-        && (resultType == BuiltinTypeSemantics::Float32ScalarTypeName() || resultType == BuiltinTypeSemantics::Float16ScalarTypeName());
+        || (options.narrowToHalf && (expr.kind == ExprKind::DoubleLiteral || expr.kind == ExprKind::IntegerLiteral || resultType == BuiltinTypeSemantics::Float64ScalarTypeName() || BuiltinTypeSemantics::IsIntegerScalarType(resultType)));
+    const b8 halfConversion = viaSingle || vectorToHalf || (options.narrowToHalf && (expr.kind == ExprKind::FloatLiteral || resultType == BuiltinTypeSemantics::Float32ScalarTypeName()));
+    const b8 promoteToDouble = options.targetScalar == BuiltinTypeSemantics::Float64ScalarTypeName() && (resultType == BuiltinTypeSemantics::Float32ScalarTypeName() || resultType == BuiltinTypeSemantics::Float16ScalarTypeName());
     if(promoteToDouble)
         out.append("double(");
     const b8 roundHalf = !m_constantInitializer && (halfOperation || halfConversion);
@@ -659,8 +633,7 @@ void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const Expres
         out.push_back('(');
     }
 
-    const b8 extendByte = (resultType == "u8" || resultType == "i8") && resultType != options.targetScalar
-        && (options.narrowToHalf || BuiltinTypeSemantics::IsNumericScalarType(options.targetScalar));
+    const b8 extendByte = (resultType == "u8" || resultType == "i8") && resultType != options.targetScalar && (options.narrowToHalf || BuiltinTypeSemantics::IsNumericScalarType(options.targetScalar));
     if(extendByte)
         out.append(resultType == "u8" ? "(uint(" : "((int(");
     switch(expr.kind){
@@ -747,29 +720,14 @@ void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const Expres
                 break;
             }
         }
-        const b8 wrapShortRegSwizzle = options.padRegSwizzle
-            && expr.isSwizzle
-            && expr.lhs != nullptr
-            && SymbolTable::IsSimdRegisterVectorType(expr.resolvedSimdType)
-            && expr.text.size() >= 2u
-            && expr.text.size() <= 3u;
-        const __hidden_adhd_slang_expr_emitter::SlangValueShape swizShape = wrapShortRegSwizzle
-            ? __hidden_adhd_slang_expr_emitter::InferSlangExprShape(expr, symbols, &m_typeEmitter)
-            : __hidden_adhd_slang_expr_emitter::SlangValueShape{};
+        const b8 wrapShortRegSwizzle = options.padRegSwizzle && expr.isSwizzle && expr.lhs != nullptr && SymbolTable::IsSimdRegisterVectorType(expr.resolvedSimdType) && expr.text.size() >= 2u && expr.text.size() <= 3u;
+        const __hidden_adhd_slang_expr_emitter::SlangValueShape swizShape = wrapShortRegSwizzle ? __hidden_adhd_slang_expr_emitter::InferSlangExprShape(expr, symbols, &m_typeEmitter) : __hidden_adhd_slang_expr_emitter::SlangValueShape{};
         if(wrapShortRegSwizzle){
             __hidden_adhd_slang_expr_emitter::AppendSlangVecTypePrefix(out, 4u, swizShape.isDouble, swizShape.isInt, swizShape.isHalf);
             out.push_back('(');
         }
         b8 emittedLazyBufferIndex = false;
-        if(!options.isLValue
-            && !expr.isPointerMemberAccess
-            && expr.lhs
-            && expr.lhs->kind == ExprKind::Index
-            && expr.lhs->lhs
-            && expr.lhs->rhs
-            && !expr.lhs->isSwizzle
-            && resolveGpuHandleKind(*expr.lhs->lhs) == GpuHandleKind::Buffer)
-        {
+        if(!options.isLValue && !expr.isPointerMemberAccess && expr.lhs && expr.lhs->kind == ExprKind::Index && expr.lhs->lhs && expr.lhs->rhs && !expr.lhs->isSwizzle && resolveGpuHandleKind(*expr.lhs->lhs) == GpuHandleKind::Buffer){
             b8 isLazyMember = expr.isSwizzle;
             if(!isLazyMember){
                 const TypeRef* rawElemType = expr.lhs->cachedTypeRef;
@@ -789,8 +747,7 @@ void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const Expres
                 }
             }
             if(isLazyMember){
-                const b8 uniformHandle = m_uniformityInfo
-                    && m_uniformityInfo->isExprUniform(*expr.lhs->lhs, m_activeMethod, m_ownerClass, symbols, m_typeEmitter);
+                const b8 uniformHandle = m_uniformityInfo && m_uniformityInfo->isExprUniform(*expr.lhs->lhs, m_activeMethod, m_ownerClass, symbols, m_typeEmitter);
                 emitUniformHandleReceiver(out, *expr.lhs->lhs);
                 out.append(uniformHandle ? ".asStructuredBufferUniform()[" : ".asStructuredBuffer()[");
                 emitExpr(out, *expr.lhs->rhs);
@@ -882,12 +839,7 @@ void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const Expres
                     out.push_back(']');
                     break;
                 }
-                if(
-                    recvKind == GpuHandleKind::RWTexture1D
-                    || recvKind == GpuHandleKind::RWTexture2D
-                    || recvKind == GpuHandleKind::RWTexture3D
-                    || recvKind == GpuHandleKind::RWTexture2DArray
-                ){
+                if(recvKind == GpuHandleKind::RWTexture1D || recvKind == GpuHandleKind::RWTexture2D || recvKind == GpuHandleKind::RWTexture3D || recvKind == GpuHandleKind::RWTexture2DArray){
                     emitUniformHandleReceiver(out, *expr.lhs);
                     out.append(".rawTextureUniform()[");
                     emitExpr(out, *expr.rhs);
@@ -913,8 +865,7 @@ void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const Expres
         }
         else if(expr.lhs){
             const auto* operand = BuiltinTypeSemantics::FindBuiltinScalarType(__hidden_adhd_slang_expr_emitter::ResolveExprBaseType(*expr.lhs, symbols, &m_typeEmitter));
-            const b8 promote = operand && operand->isInteger && operand->byteSize < sizeof(i32)
-                && (expr.op == TokenType::Plus || expr.op == TokenType::Minus || expr.op == TokenType::Tilde);
+            const b8 promote = operand && operand->isInteger && operand->byteSize < sizeof(i32) && (expr.op == TokenType::Plus || expr.op == TokenType::Minus || expr.op == TokenType::Tilde);
             const b8 complement = promote && expr.op == TokenType::Tilde;
             if(complement)
                 out.append("(-1 - ");
@@ -984,17 +935,7 @@ void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const Expres
             if(lhsShape.isVector && lhsShape.lanes < 4u)
                 rhsPadRegSwizzle = false;
         }
-        if(options.isStatementRoot
-            && expr.op == TokenType::Equal
-            && expr.lhs
-            && expr.rhs
-            && expr.lhs->kind == ExprKind::Index
-            && expr.lhs->lhs
-            && expr.lhs->rhs
-            && !expr.lhs->isSwizzle
-            && !expr.isVectorBoolOp
-            && m_uniformityInfo)
-        {
+        if(options.isStatementRoot && expr.op == TokenType::Equal && expr.lhs && expr.rhs && expr.lhs->kind == ExprKind::Index && expr.lhs->lhs && expr.lhs->rhs && !expr.lhs->isSwizzle && !expr.isVectorBoolOp && m_uniformityInfo){
             const GpuHandleKind::Enum recvKind = resolveGpuHandleKind(*expr.lhs->lhs);
             const b8 supportsUniformSubscript =
                 recvKind == GpuHandleKind::Buffer
@@ -1004,9 +945,7 @@ void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const Expres
                 || recvKind == GpuHandleKind::RWTexture3D
                 || recvKind == GpuHandleKind::RWTexture2DArray;
             if(supportsUniformSubscript && m_uniformityInfo->isExprUniform(*expr.lhs->lhs, m_activeMethod, m_ownerClass, symbols, m_typeEmitter)){
-                const MStringView lhsScalarType = !expr.resolvedCallee
-                    ? __hidden_adhd_slang_expr_emitter::ResolveExprBaseType(*expr.lhs, symbols, &m_typeEmitter)
-                    : MStringView{};
+                const MStringView lhsScalarType = !expr.resolvedCallee ? __hidden_adhd_slang_expr_emitter::ResolveExprBaseType(*expr.lhs, symbols, &m_typeEmitter) : MStringView{};
                 emitUniformHandleReceiver(out, *expr.lhs->lhs);
                 out.append(".storeUniform(");
                 emitExpr(out, *expr.lhs->rhs);
@@ -1122,8 +1061,7 @@ void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const Expres
     default:
         break;
     }
-    if((expr.kind == ExprKind::Index || (expr.kind == ExprKind::MemberAccess && expr.text.size() == 1u))
-        && expr.lhs && __hidden_adhd_slang_expr_emitter::IsPackedHalfVector(expr.lhs->resolvedUnalignedType)){
+    if((expr.kind == ExprKind::Index || (expr.kind == ExprKind::MemberAccess && expr.text.size() == 1u)) && expr.lhs && __hidden_adhd_slang_expr_emitter::IsPackedHalfVector(expr.lhs->resolvedUnalignedType)){
         m_helpers.needPackedHalfBits = true;
         out.append(".__adhd_bits");
     }
@@ -1264,23 +1202,47 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr, const b8 wid
             if(recvKind != GpuHandleKind::None && m_uniformityInfo->isExprUniform(*expr.lhs->lhs, m_activeMethod, m_ownerClass, symbols, m_typeEmitter)){
                 const MStringView mName = expr.lhs->text;
                 const auto isBufferAtomicName = [](const MStringView name)noexcept -> b8{
-                    return name == "atomicAdd" || name == "atomicSub" || name == "atomicAnd" || name == "atomicOr"
-                        || name == "atomicXor" || name == "atomicMin" || name == "atomicMax"
-                        || name == "atomicExchange" || name == "atomicMul" || name == "atomicCompareExchange";
+                    return
+                        name == "atomicAdd"
+                        || name == "atomicSub"
+                        || name == "atomicAnd"
+                        || name == "atomicOr"
+                        || name == "atomicXor"
+                        || name == "atomicMin"
+                        || name == "atomicMax"
+                        || name == "atomicExchange"
+                        || name == "atomicMul"
+                        || name == "atomicCompareExchange"
+                    ;
                 };
                 const auto isRawAtomicName = [](const MStringView name)noexcept -> b8{
-                    return name == "atomicAdd" || name == "atomicSub" || name == "atomicAnd" || name == "atomicOr"
-                        || name == "atomicXor" || name == "atomicMin" || name == "atomicMax" || name == "atomicExchange"
-                        || name == "atomicCompareExchange" || name == "atomicAdd64" || name == "atomicSub64"
-                        || name == "atomicAnd64" || name == "atomicOr64" || name == "atomicXor64"
-                        || name == "atomicMin64" || name == "atomicMax64" || name == "atomicExchange64"
-                        || name == "atomicCompareExchange64" || name == "atomicAddF32" || name == "atomicMinF32"
-                        || name == "atomicMaxF32" || name == "atomicCompareExchangeF32";
+                    return
+                        name == "atomicAdd"
+                        || name == "atomicSub"
+                        || name == "atomicAnd"
+                        || name == "atomicOr"
+                        || name == "atomicXor"
+                        || name == "atomicMin"
+                        || name == "atomicMax"
+                        || name == "atomicExchange"
+                        || name == "atomicCompareExchange"
+                        || name == "atomicAdd64"
+                        || name == "atomicSub64"
+                        || name == "atomicAnd64"
+                        || name == "atomicOr64"
+                        || name == "atomicXor64"
+                        || name == "atomicMin64"
+                        || name == "atomicMax64"
+                        || name == "atomicExchange64"
+                        || name == "atomicCompareExchange64"
+                        || name == "atomicAddF32"
+                        || name == "atomicMinF32"
+                        || name == "atomicMaxF32"
+                        || name == "atomicCompareExchangeF32"
+                    ;
                 };
                 const auto isTexSampleName = [](const MStringView name)noexcept -> b8{
-                    return name == "sample" || name == "sampleBias" || name == "sampleLevel"
-                        || name == "sampleGrad" || name == "sampleCmpLevelZero"
-                        || name == "gatherRed" || name == "gatherGreen" || name == "gatherBlue" || name == "gatherAlpha";
+                    return name == "sample" || name == "sampleBias" || name == "sampleLevel" || name == "sampleGrad" || name == "sampleCmpLevelZero" || name == "gatherRed" || name == "gatherGreen" || name == "gatherBlue" || name == "gatherAlpha";
                 };
                 b8 useUniformMethod = false;
                 switch(recvKind){
@@ -1307,8 +1269,7 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr, const b8 wid
                 case GpuHandleKind::RWTexture2D:
                 case GpuHandleKind::RWTexture3D:
                 case GpuHandleKind::RWTexture2DArray:
-                    useUniformMethod = mName == "getDimensions" || mName == "load" || mName == "store"
-                        || (isBufferAtomicName(mName) && mName != "atomicMul");
+                    useUniformMethod = mName == "getDimensions" || mName == "load" || mName == "store" || (isBufferAtomicName(mName) && mName != "atomicMul");
                     break;
                 case GpuHandleKind::Texture1D:
                 case GpuHandleKind::Texture2D:
@@ -1320,8 +1281,7 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr, const b8 wid
                     if(mName == "getDimensions" || mName == "load")
                         useUniformMethod = true;
                     else if(isTexSampleName(mName))
-                        useUniformMethod = !expr.arguments.empty() && expr.arguments[0]
-                            && m_uniformityInfo->isExprUniform(*expr.arguments[0], m_activeMethod, m_ownerClass, symbols, m_typeEmitter);
+                        useUniformMethod = !expr.arguments.empty() && expr.arguments[0] && m_uniformityInfo->isExprUniform(*expr.arguments[0], m_activeMethod, m_ownerClass, symbols, m_typeEmitter);
                     break;
                 default:
                     break;
@@ -1392,13 +1352,7 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr, const b8 wid
         usize totalStateSize = 0u;
         usize totalStateAlign = 1u;
         if(expr.callTemplateArgs.size() == 1u && expr.callTemplateArgs[0].type){
-            if(!GpuPartitionAnalyzer::ComputeGpuTypeLayout(
-                totalStateSize,
-                totalStateAlign,
-                *expr.callTemplateArgs[0].type,
-                m_typeEmitter.symbols(),
-                GpuDataLayoutKind::Scalar
-            )){
+            if(!GpuPartitionAnalyzer::ComputeGpuTypeLayout(totalStateSize, totalStateAlign, *expr.callTemplateArgs[0].type, m_typeEmitter.symbols(), GpuDataLayoutKind::Scalar)){
                 totalStateSize = 0u;
             }
         }
@@ -1441,18 +1395,15 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr, const b8 wid
             };
             switch(builtinInfo.kind){
             case SlangBuiltinCallKind::DirectRename:{
-                if(callee == "Abs" && expr.arguments.size() == 1u && expr.arguments[0]
-                    && BuiltinTypeSemantics::IsUnsignedIntegerScalarType(__hidden_adhd_slang_expr_emitter::ResolveExprBaseType(*expr.arguments[0], symbols, &m_typeEmitter))){
+                if(callee == "Abs" && expr.arguments.size() == 1u && expr.arguments[0] && BuiltinTypeSemantics::IsUnsignedIntegerScalarType(__hidden_adhd_slang_expr_emitter::ResolveExprBaseType(*expr.arguments[0], symbols, &m_typeEmitter))){
                     emitExpr(out, *expr.arguments[0]);
                     return;
                 }
                 if(callee == "Remainder")
                     m_helpers.needRemainder = true;
-                const b8 integerMath = (callee == "Mad" || callee == "Lerp" || callee == "Step" || callee == "Sign")
-                    && expr.resolvedSimdType.empty() && BuiltinTypeSemantics::IsIntegerScalarType(expr.resolvedScalarType);
+                const b8 integerMath = (callee == "Mad" || callee == "Lerp" || callee == "Step" || callee == "Sign") && expr.resolvedSimdType.empty() && BuiltinTypeSemantics::IsIntegerScalarType(expr.resolvedScalarType);
                 m_helpers.needIntegerMath |= integerMath;
-                const MStringView widened = (callee == "Min" || callee == "Max" || callee == "Clamp") && expr.resolvedSimdType.empty()
-                    ? widenedIntegerType(expr.resolvedScalarType) : MStringView{};
+                const MStringView widened = (callee == "Min" || callee == "Max" || callee == "Clamp") && expr.resolvedSimdType.empty() ? widenedIntegerType(expr.resolvedScalarType) : MStringView{};
                 if(!widened.empty())
                     out.append(SlangSemantics::MapScalarType(expr.resolvedScalarType)).push_back('(');
                 out.append(integerMath ? "::__adhd_" : "::").append(builtinInfo.slangName);
@@ -1466,8 +1417,7 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr, const b8 wid
                         emitPredicateInput(*expr.arguments[i]);
                         continue;
                     }
-                    const MStringView maskType = i == 0u && callee == "Select" && SymbolTable::IsSimdRegisterVectorType(expr.resolvedSimdType)
-                        ? expr.arguments[i]->resolvedUnalignedType : MStringView{};
+                    const MStringView maskType = i == 0u && callee == "Select" && SymbolTable::IsSimdRegisterVectorType(expr.resolvedSimdType) ? expr.arguments[i]->resolvedUnalignedType : MStringView{};
                     const b8 padMask = maskType == "b8x2" || maskType == "b8x3";
                     if(padMask)
                         out.append("bool4(");
@@ -1518,8 +1468,7 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr, const b8 wid
                 const auto shape = __hidden_adhd_slang_expr_emitter::InferSlangExprShape(vectorResult ? expr : *expr.arguments[0], symbols, &m_typeEmitter);
                 const b8 halfLanes = shape.isHalf && !widenHalfInputs;
                 const b8 wrapToReg4 = lanes < 4u && vectorResult;
-                const b8 vectorEta = callee == "Refract" && expr.arguments.size() == 3u && expr.arguments[2]
-                    && SymbolTable::IsSimdRegisterVectorType(expr.arguments[2]->resolvedSimdType);
+                const b8 vectorEta = callee == "Refract" && expr.arguments.size() == 3u && expr.arguments[2] && SymbolTable::IsSimdRegisterVectorType(expr.arguments[2]->resolvedSimdType);
                 if(wrapToReg4){
                     __hidden_adhd_slang_expr_emitter::AppendSlangVecTypePrefix(out, 4u, shape.isDouble, false, halfLanes);
                     out.push_back('(');
@@ -1699,8 +1648,7 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr, const b8 wid
                     suffix = "_u16";
                     unsignedCast = "uint16_t";
                 }
-                else if(baseType == BuiltinTypeSemantics::UInt64ScalarTypeName() || baseType == BuiltinTypeSemantics::Int64ScalarTypeName()
-                    || baseType == BuiltinTypeSemantics::UsizeScalarTypeName() || baseType == "isize"){
+                else if(baseType == BuiltinTypeSemantics::UInt64ScalarTypeName() || baseType == BuiltinTypeSemantics::Int64ScalarTypeName() || baseType == BuiltinTypeSemantics::UsizeScalarTypeName() || baseType == "isize"){
                     suffix = "_u64";
                     unsignedCast = "uint64_t";
                 }
@@ -1747,9 +1695,7 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr, const b8 wid
                     }
                 }
                 out.append(targetMat.data(), targetMat.size());
-                out.append(is3x3
-                    ? "(1, 0, 0, 0, 1, 0, 0, 0, 1)"
-                    : (is3x4 ? "(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0)" : "(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)"));
+                out.append(is3x3 ? "(1, 0, 0, 0, 1, 0, 0, 0, 1)" : (is3x4 ? "(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0)" : "(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)"));
                 return;
             }
             case SlangBuiltinCallKind::Unsupported:{
@@ -1825,8 +1771,7 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr, const b8 wid
             return;
         if(gpuHandleKind != GpuHandleKind::None){
             const TypeRef* elemType = (!expr.callTemplateArgs.empty() ? expr.callTemplateArgs[0].type : nullptr);
-            const ParamPassingMode::Enum mode =
-                BuiltinTypeSemantics::IsGpuWritableHandleKind(gpuHandleKind) ? ParamPassingMode::Mut : ParamPassingMode::Const;
+            const ParamPassingMode::Enum mode = BuiltinTypeSemantics::IsGpuWritableHandleKind(gpuHandleKind) ? ParamPassingMode::Mut : ParamPassingMode::Const;
             m_typeEmitter.emitGpuHandleType(out, gpuHandleKind, mode, elemType);
             out.append(".__make(");
             if(expr.arguments.empty()){
@@ -1856,9 +1801,7 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr, const b8 wid
     if(!expr.isBuiltinCall && expr.lhs){
         if(expr.isUserCallableCall && expr.lhs->kind == ExprKind::Identifier){
             const usize argCount = expr.arguments.size();
-            const MethodDecl* fn = (expr.resolvedCallee && !expr.resolvedCallee->declaringClass)
-                ? expr.resolvedCallee
-                : symbols.findFreeFunction(expr.lhs->text, &argCount);
+            const MethodDecl* fn = (expr.resolvedCallee && !expr.resolvedCallee->declaringClass) ? expr.resolvedCallee : symbols.findFreeFunction(expr.lhs->text, &argCount);
             if(!fn)
                 fn = symbols.findFreeFunction(expr.lhs->text);
             if(fn && fn->isSlangExtern && !fn->slangExportName.empty()){
@@ -1870,9 +1813,7 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr, const b8 wid
         else if(expr.lhs->kind == ExprKind::ScopeAccess && expr.lhs->scopeChain.size() == 2u){
             const usize argCount = expr.arguments.size();
             if(const ClassDecl* cls = symbols.findClass(expr.lhs->scopeChain[0]); cls && cls->isSlangExtern){
-                const MethodDecl* m = (expr.resolvedCallee && expr.resolvedCallee->declaringClass == cls)
-                    ? expr.resolvedCallee
-                    : symbols.findClassMethod(*cls, expr.lhs->scopeChain[1], &argCount);
+                const MethodDecl* m = (expr.resolvedCallee && expr.resolvedCallee->declaringClass == cls) ? expr.resolvedCallee : symbols.findClassMethod(*cls, expr.lhs->scopeChain[1], &argCount);
                 if(m && m->isSlangExtern && !m->slangExportName.empty()){
                     if(m->slangExportName.find("::") != MStringView::npos || cls->slangExportName.empty()){
                         out.append(m->slangExportName.data(), m->slangExportName.size());
@@ -1907,9 +1848,7 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr, const b8 wid
                 }
             }
             if(const ClassDecl* cls = symbols.findClass(recvBase); cls && cls->isSlangExtern){
-                const MethodDecl* m = (expr.resolvedCallee && expr.resolvedCallee->declaringClass == cls)
-                    ? expr.resolvedCallee
-                    : symbols.findClassMethod(*cls, expr.lhs->text, &argCount);
+                const MethodDecl* m = (expr.resolvedCallee && expr.resolvedCallee->declaringClass == cls) ? expr.resolvedCallee : symbols.findClassMethod(*cls, expr.lhs->text, &argCount);
                 if(m && m->isSlangExtern && !m->slangExportName.empty()){
                     const MStringView leafName = StripScopePrefix(m->slangExportName);
                     emitExprImpl(out, *expr.lhs->lhs, { .padRegSwizzle = false });
@@ -1961,9 +1900,11 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr, const b8 wid
     if(expr.isFuncInvocation){
         if(expr.lhs){
             const b8 wrapParen = (expr.lhs->kind == ExprKind::Lambda);
-            if(wrapParen) out.push_back('(');
+            if(wrapParen)
+                out.push_back('(');
             emitExpr(out, *expr.lhs);
-            if(wrapParen) out.push_back(')');
+            if(wrapParen)
+                out.push_back(')');
         }
         out.append(".__call(");
         emitArguments(out, expr.arguments);
@@ -2001,13 +1942,7 @@ b8 SlangUniformityInfo::isParamUniform(const MethodDecl* const method, const MSt
     return false;
 }
 
-b8 SlangUniformityInfo::isExprUniform(
-    const Expr& expr,
-    const MethodDecl* const activeMethod,
-    const ClassDecl* const ownerClass,
-    const SymbolTable& symbols,
-    const SlangTypeEmitter& typeEmitter
-)const noexcept{
+b8 SlangUniformityInfo::isExprUniform(const Expr& expr, const MethodDecl* const activeMethod, const ClassDecl* const ownerClass, const SymbolTable& symbols, const SlangTypeEmitter& typeEmitter)const noexcept{
     const auto resolveGpuKindForExpr = [&](const Expr& target)noexcept -> GpuHandleKind::Enum{
         const TypeRef* rawType = ResolveFallbackTypeRef(target, activeMethod, ownerClass, symbols, &typeEmitter);
         if(!rawType)
@@ -2165,9 +2100,7 @@ b8 SlangUniformityInfo::isExprUniform(
                     }
                 }
             }
-            if(callee && !callee->isExtern && !callee->isSlangExtern && callee->hasBody
-                && uniformReturnFields.find({ callee, 0u, expr.text }) != uniformReturnFields.end())
-            {
+            if(callee && !callee->isExtern && !callee->isSlangExtern && callee->hasBody && uniformReturnFields.find({ callee, 0u, expr.text }) != uniformReturnFields.end()){
                 return true;
             }
         }
@@ -2200,9 +2133,7 @@ b8 SlangUniformityInfo::isExprUniform(
                     return field && field->isConst;
                 }
                 if(target.kind == ExprKind::MemberAccess && target.lhs){
-                    const ClassDecl* cls = (target.lhs->kind == ExprKind::ThisMember && target.lhs->text.empty())
-                        ? ownerClass
-                        : resolveClassForExpr(*target.lhs);
+                    const ClassDecl* cls = (target.lhs->kind == ExprKind::ThisMember && target.lhs->text.empty()) ? ownerClass : resolveClassForExpr(*target.lhs);
                     const FieldDecl* field = cls ? SymbolTable::FindClassField(*cls, target.text) : nullptr;
                     return field && field->isConst;
                 }
@@ -2252,22 +2183,14 @@ b8 SlangUniformityInfo::isExprUniform(
             if(!isProvenReadOnlyGpuBuffer(*expr.lhs))
                 return false;
         }
-        return isExprUniform(*expr.lhs, activeMethod, ownerClass, symbols, typeEmitter)
-            && isExprUniform(*expr.rhs, activeMethod, ownerClass, symbols, typeEmitter);
+        return isExprUniform(*expr.lhs, activeMethod, ownerClass, symbols, typeEmitter) && isExprUniform(*expr.rhs, activeMethod, ownerClass, symbols, typeEmitter);
     }
 
     case ExprKind::Unary:
-        return expr.op != TokenType::PlusPlus
-            && expr.op != TokenType::MinusMinus
-            && expr.lhs
-            && isExprUniform(*expr.lhs, activeMethod, ownerClass, symbols, typeEmitter);
+        return expr.op != TokenType::PlusPlus && expr.op != TokenType::MinusMinus && expr.lhs && isExprUniform(*expr.lhs, activeMethod, ownerClass, symbols, typeEmitter);
 
     case ExprKind::Binary:
-        return !OperatorSemantics::IsCompoundOrSimpleAssignment(expr.op)
-            && expr.lhs
-            && expr.rhs
-            && isExprUniform(*expr.lhs, activeMethod, ownerClass, symbols, typeEmitter)
-            && isExprUniform(*expr.rhs, activeMethod, ownerClass, symbols, typeEmitter);
+        return !OperatorSemantics::IsCompoundOrSimpleAssignment(expr.op) && expr.lhs && expr.rhs && isExprUniform(*expr.lhs, activeMethod, ownerClass, symbols, typeEmitter) && isExprUniform(*expr.rhs, activeMethod, ownerClass, symbols, typeEmitter);
 
     case ExprKind::Cast:
     case ExprKind::BitCast:
@@ -2290,8 +2213,7 @@ b8 SlangUniformityInfo::isExprUniform(
                 if(recvKind == GpuHandleKind::RawBuffer){
                     if(mName == "sizeBytes" || mName == "sizeBytesUniform" || mName == "valid")
                         return expr.arguments.empty();
-                    if(mName == "load" || mName == "loadUniform"
-                        || mName == "loadU32" || mName == "loadU32x2" || mName == "loadU32x3" || mName == "loadU32x4")
+                    if(mName == "load" || mName == "loadUniform" || mName == "loadU32" || mName == "loadU32x2" || mName == "loadU32x3" || mName == "loadU32x4")
                         return allArgsUniform(Span<const Expr* const>(expr.arguments.data(), expr.arguments.size()));
                     return false;
                 }
@@ -2304,13 +2226,19 @@ b8 SlangUniformityInfo::isExprUniform(
                         return allArgsUniform(Span<const Expr* const>(expr.arguments.data(), expr.arguments.size()));
                     return false;
                 }
-                if(recvKind == GpuHandleKind::Texture1D || recvKind == GpuHandleKind::Texture2D
-                    || recvKind == GpuHandleKind::Texture3D || recvKind == GpuHandleKind::Texture2DArray
-                    || recvKind == GpuHandleKind::TextureCube || recvKind == GpuHandleKind::TextureCubeArray
+                if(
+                    recvKind == GpuHandleKind::Texture1D
+                    || recvKind == GpuHandleKind::Texture2D
+                    || recvKind == GpuHandleKind::Texture3D
+                    || recvKind == GpuHandleKind::Texture2DArray
+                    || recvKind == GpuHandleKind::TextureCube
+                    || recvKind == GpuHandleKind::TextureCubeArray
                     || recvKind == GpuHandleKind::Texture2DMS
-                    || recvKind == GpuHandleKind::RWTexture1D || recvKind == GpuHandleKind::RWTexture2D
-                    || recvKind == GpuHandleKind::RWTexture3D || recvKind == GpuHandleKind::RWTexture2DArray)
-                {
+                    || recvKind == GpuHandleKind::RWTexture1D
+                    || recvKind == GpuHandleKind::RWTexture2D
+                    || recvKind == GpuHandleKind::RWTexture3D
+                    || recvKind == GpuHandleKind::RWTexture2DArray
+                ){
                     if(mName == "valid")
                         return expr.arguments.empty();
                     if(mName == "getDimensions" || mName == "getDimensionsUniform")
@@ -2351,11 +2279,7 @@ b8 SlangUniformityInfo::isExprUniform(
 
         if(expr.lhs->kind == ExprKind::Identifier && !expr.isUserCallableCall){
             const MStringView baseCallee = symbols.resolveBaseTypeName(expr.lhs->text);
-            if(BuiltinTypeSemantics::ClassifyGpuHandleType(baseCallee) != GpuHandleKind::None
-                || !SlangSemantics::MapBuiltinValueType(baseCallee).empty()
-                || baseCallee == "Array"
-                || baseCallee == "Optional")
-            {
+            if(BuiltinTypeSemantics::ClassifyGpuHandleType(baseCallee) != GpuHandleKind::None || !SlangSemantics::MapBuiltinValueType(baseCallee).empty() || baseCallee == "Array" || baseCallee == "Optional"){
                 return allArgsUniform(Span<const Expr* const>(expr.arguments.data(), expr.arguments.size()));
             }
             if(typeEmitter.findActiveTemplateArg(expr.lhs->text))

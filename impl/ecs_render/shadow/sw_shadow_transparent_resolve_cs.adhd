@@ -48,14 +48,7 @@ class SwShadowTransparentResolvePipeline{
             const u32 slot = coarseLight.slot;
             VectorHalf transmittance = VectorHalf(0.0h);
             if(coarseLight.isEdge){
-                transmittance = NwbSwShadowLightVisible<s_ShaderSwShadowOccluderTransparent, false>(
-                    materialContextSlots,
-                    params.instanceCount,
-                    worldPosition,
-                    normal,
-                    light,
-                    VectorSingle(0.0f)
-                );
+                transmittance = NwbSwShadowLightVisible<s_ShaderSwShadowOccluderTransparent, false>(materialContextSlots, params.instanceCount, worldPosition, normal, light, VectorSingle(0.0f));
             }
             else{
                 transmittance = NwbSwShadowInterpolateCoarse(coarseLight.samples, VectorHalf(coarseLocation.weights.x, coarseLocation.weights.y, 0.0h, 0.0h));

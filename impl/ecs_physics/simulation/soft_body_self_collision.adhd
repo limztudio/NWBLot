@@ -9,19 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void SoftBody::resolveSelfTriangleContact(
-    const usize pi,
-    const usize ti,
-    const f32 wp,
-    const f32 minDist,
-    const f32 minDistSq,
-    const f32 stiff,
-    const f32 selfFric,
-    const VectorSingle pPrev,
-    const b8 preFiltered,
-    mut VectorSingle pCur,
-    mut b8 pMoved
-){
+void SoftBody::resolveSelfTriangleContact(const usize pi, const usize ti, const f32 wp, const f32 minDist, const f32 minDistSq, const f32 stiff, const f32 selfFric, const VectorSingle pPrev, const b8 preFiltered, mut VectorSingle pCur, mut b8 pMoved){
     const SoftBodyTriangle tri = this.surfaceTriangles[ti];
     if(!preFiltered){
         if(pi == cast<usize>(tri.p0) || pi == cast<usize>(tri.p1) || pi == cast<usize>(tri.p2))
@@ -38,9 +26,12 @@ void SoftBody::resolveSelfTriangleContact(
     f32 wa = this.particles[tri.p0].invMass;
     f32 wb = this.particles[tri.p1].invMass;
     f32 wc = this.particles[tri.p2].invMass;
-    if(this.particles[tri.p0].isFixed) wa = 0.0f;
-    if(this.particles[tri.p1].isFixed) wb = 0.0f;
-    if(this.particles[tri.p2].isFixed) wc = 0.0f;
+    if(this.particles[tri.p0].isFixed)
+        wa = 0.0f;
+    if(this.particles[tri.p1].isFixed)
+        wb = 0.0f;
+    if(this.particles[tri.p2].isFixed)
+        wc = 0.0f;
 
     const VectorSingle a = VectorSingle(this.particles[tri.p0].position);
     const VectorSingle b = VectorSingle(this.particles[tri.p1].position);
@@ -141,8 +132,7 @@ void SoftBody::resolveSelfTriangleContact(
         const VectorSingle triVel =
             (VectorSingle(this.particles[tri.p0].position) - VectorSingle(this.particles[tri.p0].prevPosition)) * bu
             + (VectorSingle(this.particles[tri.p1].position) - VectorSingle(this.particles[tri.p1].prevPosition)) * bv
-            + (VectorSingle(this.particles[tri.p2].position) - VectorSingle(this.particles[tri.p2].prevPosition)) * bw
-        ;
+            + (VectorSingle(this.particles[tri.p2].position) - VectorSingle(this.particles[tri.p2].prevPosition)) * bw;
         const VectorSingle relDisp = (pCur - pPrev) - triVel;
         const VectorSingle relTan = relDisp - nrm * Dot(relDisp.xyz, nrm.xyz);
         const f32 tanSq = LengthSq(VectorSingle(relTan, 0.0f).xyz);
@@ -193,8 +183,10 @@ void SoftBody::resolveSelfEdgePairContact(
     }
     f32 w2 = this.particles[dc1.p0].invMass;
     f32 w3 = this.particles[dc1.p1].invMass;
-    if(this.particles[dc1.p0].isFixed) w2 = 0.0f;
-    if(this.particles[dc1.p1].isFixed) w3 = 0.0f;
+    if(this.particles[dc1.p0].isFixed)
+        w2 = 0.0f;
+    if(this.particles[dc1.p1].isFixed)
+        w3 = 0.0f;
     if(w2 <= 0.0f && w3 <= 0.0f)
         return;
 
@@ -363,11 +355,7 @@ void SoftBody::resolveSelfEdgePairContact(
 void SoftBody::ensureSelfConnectedCsr(){
     const usize pCount = this.particles.size();
     const usize dCount = this.distanceConstraints.size();
-    if(
-        this.m_selfConnectedEdgeBuiltCount == dCount
-        && this.m_selfConnectedEdgeTopoVer == this.topologyVersion
-        && this.m_selfConnOffsets.size() == pCount + 1u
-    )
+    if(this.m_selfConnectedEdgeBuiltCount == dCount && this.m_selfConnectedEdgeTopoVer == this.topologyVersion && this.m_selfConnOffsets.size() == pCount + 1u)
         return;
     this.m_selfConnectedEdgeBuiltCount = dCount;
     this.m_selfConnectedEdgeTopoVer = this.topologyVersion;
@@ -402,19 +390,10 @@ void SoftBody::ensureSelfConnectedCsr(){
     }
 }
 
-void SoftBody::resolveSelfParticlePairLoaded(
-    const f32 wi,
-    const f32 minDist,
-    const f32 minDistSq,
-    const f32 stiff,
-    const f32 selfFric,
-    const VectorSingle p0Prev,
-    mut SoftBodyParticle pj,
-    mut VectorSingle p0,
-    mut b8 p0Moved
-){
+void SoftBody::resolveSelfParticlePairLoaded(const f32 wi, const f32 minDist, const f32 minDistSq, const f32 stiff, const f32 selfFric, const VectorSingle p0Prev, mut SoftBodyParticle pj, mut VectorSingle p0, mut b8 p0Moved){
     f32 wj = pj.invMass;
-    if(pj.isFixed) wj = 0.0f;
+    if(pj.isFixed)
+        wj = 0.0f;
     const f32 wSum = wi + wj;
     if(wSum <= 1.0e-12f)
         return;
@@ -467,18 +446,12 @@ void SoftBody::resolveSelfParticlePairLoaded(
     }
 }
 
-void SoftBody::resolveSelfParticlePairContact(
-    const usize i,
-    const usize j,
-    const f32 minDist,
-    const f32 minDistSq,
-    const f32 stiff,
-    const f32 selfFric
-){
+void SoftBody::resolveSelfParticlePairContact(const usize i, const usize j, const f32 minDist, const f32 minDistSq, const f32 stiff, const f32 selfFric){
     mut SoftBodyParticle pi = this.particles[i];
     mut SoftBodyParticle pj = this.particles[j];
     f32 wi = pi.invMass;
-    if(pi.isFixed) wi = 0.0f;
+    if(pi.isFixed)
+        wi = 0.0f;
     VectorSingle p0 = VectorSingle(pi.position);
     const VectorSingle p0Prev = VectorSingle(pi.prevPosition);
     b8 p0Moved = false;
@@ -487,13 +460,7 @@ void SoftBody::resolveSelfParticlePairContact(
         pi.position = f32x4(p0, 0.0f);
 }
 
-void SoftBody::computeSelfTriBvhAabb(
-    const usize ti,
-    const usize pCount,
-    const b8 contSelf,
-    const VectorSingle invMin,
-    const VectorSingle invMax
-){
+void SoftBody::computeSelfTriBvhAabb(const usize ti, const usize pCount, const b8 contSelf, const VectorSingle invMin, const VectorSingle invMax){
     const SoftBodyTriangle tri = this.surfaceTriangles[ti];
     if(tri.p0 >= pCount || tri.p1 >= pCount || tri.p2 >= pCount){
         this.m_selfTriMinsScratch[ti] = f32x4(invMin, 0.0f);
@@ -519,14 +486,7 @@ void SoftBody::computeSelfTriBvhAabb(
 void SoftBody::prepareSelfTriBvh(const usize pCount, const b8 allowParallel){
     const usize triCount = this.surfaceTriangles.size();
     const b8 contSelf = this.enableContinuousSelfCollision;
-    if(
-        triCount > 0u
-        && this.m_selfTriBvhDeformVer == this.m_selfBvhDeformVersion
-        && this.m_selfTriBvhBuiltCount == triCount
-        && this.m_selfTriBvhTopoVer == this.topologyVersion
-        && this.m_selfTriBvhCont == contSelf
-        && !this.m_selfTriBvhNodes.empty()
-    )
+    if(triCount > 0u && this.m_selfTriBvhDeformVer == this.m_selfBvhDeformVersion && this.m_selfTriBvhBuiltCount == triCount && this.m_selfTriBvhTopoVer == this.topologyVersion && this.m_selfTriBvhCont == contSelf && !this.m_selfTriBvhNodes.empty())
         return;
     this.m_selfTriMinsScratch.resize(triCount);
     this.m_selfTriMaxsScratch.resize(triCount);
@@ -569,8 +529,10 @@ void SoftBody::computeSelfEdgeBvhAabb(const usize ei, const usize pCount, const 
     }
     f32 wa = this.particles[dc.p0].invMass;
     f32 wb = this.particles[dc.p1].invMass;
-    if(this.particles[dc.p0].isFixed) wa = 0.0f;
-    if(this.particles[dc.p1].isFixed) wb = 0.0f;
+    if(this.particles[dc.p0].isFixed)
+        wa = 0.0f;
+    if(this.particles[dc.p1].isFixed)
+        wb = 0.0f;
     if(wa <= 0.0f && wb <= 0.0f){
         this.m_selfEdgeMinsScratch[ei] = f32x4(invMin, 0.0f);
         this.m_selfEdgeMaxsScratch[ei] = f32x4(invMax, 0.0f);
@@ -593,14 +555,7 @@ void SoftBody::computeSelfEdgeBvhAabb(const usize ei, const usize pCount, const 
 void SoftBody::prepareSelfEdgeBvh(const usize pCount, const b8 allowParallel){
     const usize distCount = this.distanceConstraints.size();
     const b8 contSelf = this.enableContinuousSelfCollision;
-    if(
-        distCount >= 2u
-        && this.m_selfEdgeBvhDeformVer == this.m_selfBvhDeformVersion
-        && this.m_selfEdgeBvhBuiltCount == distCount
-        && this.m_selfEdgeBvhTopoVer == this.topologyVersion
-        && this.m_selfEdgeBvhCont == contSelf
-        && !this.m_selfEdgeBvhNodes.empty()
-    )
+    if(distCount >= 2u && this.m_selfEdgeBvhDeformVer == this.m_selfBvhDeformVersion && this.m_selfEdgeBvhBuiltCount == distCount && this.m_selfEdgeBvhTopoVer == this.topologyVersion && this.m_selfEdgeBvhCont == contSelf && !this.m_selfEdgeBvhNodes.empty())
         return;
     this.m_selfEdgeMinsScratch.resize(distCount);
     this.m_selfEdgeMaxsScratch.resize(distCount);
@@ -634,19 +589,13 @@ void SoftBody::prepareSelfEdgeBvh(const usize pCount, const b8 allowParallel){
     this.m_selfEdgeBvhCont = contSelf;
 }
 
-void SoftBody::solveSelfParticleHashSerial(
-    const usize pCount,
-    const usize tableMask,
-    const f32 minDist,
-    const f32 minDistSq,
-    const f32 stiff,
-    const f32 selfFric
-){
+void SoftBody::solveSelfParticleHashSerial(const usize pCount, const usize tableMask, const f32 minDist, const f32 minDistSq, const f32 stiff, const f32 selfFric){
     Array<u32, 27u> probedSlots;
     for(usize i = 0u; i < pCount; ++i){
         const SoftBodyParticle pi = this.particles[i];
         f32 wi = pi.invMass;
-        if(pi.isFixed) wi = 0.0f;
+        if(pi.isFixed)
+            wi = 0.0f;
         const i32 cx = this.m_selfCellX[i];
         const i32 cy = this.m_selfCellY[i];
         const i32 cz = this.m_selfCellZ[i];
@@ -689,19 +638,13 @@ void SoftBody::solveSelfParticleHashSerial(
     }
 }
 
-void SoftBody::solveSelfTriBvhSerial(
-    const usize pCount,
-    const VectorSingle minDVec,
-    const f32 minDist,
-    const f32 minDistSq,
-    const f32 stiff,
-    const f32 selfFric
-){
+void SoftBody::solveSelfTriBvhSerial(const usize pCount, const VectorSingle minDVec, const f32 minDist, const f32 minDistSq, const f32 stiff, const f32 selfFric){
     BvhSpillStack<u32, 64u> bvhStack;
     const b8 contSelf = this.enableContinuousSelfCollision;
     for(usize pi = 0u; pi < pCount; ++pi){
         f32 wp = this.particles[pi].invMass;
-        if(this.particles[pi].isFixed) wp = 0.0f;
+        if(this.particles[pi].isFixed)
+            wp = 0.0f;
         VectorSingle pCur = VectorSingle(this.particles[pi].position);
         const VectorSingle pPrev = VectorSingle(this.particles[pi].prevPosition);
         VectorSingle qMin = pCur - minDVec;
@@ -736,15 +679,7 @@ void SoftBody::solveSelfTriBvhSerial(
     }
 }
 
-void SoftBody::solveSelfEdgeBvhSerial(
-    const usize pCount,
-    const usize distCount,
-    const VectorSingle minDVec,
-    const f32 minDist,
-    const f32 minDistSq,
-    const f32 stiff,
-    const f32 selfFric
-){
+void SoftBody::solveSelfEdgeBvhSerial(const usize pCount, const usize distCount, const VectorSingle minDVec, const f32 minDist, const f32 minDistSq, const f32 stiff, const f32 selfFric){
     BvhSpillStack<u32, 64u> bvhStack;
     const b8 contSelf = this.enableContinuousSelfCollision;
     for(usize e0 = 0u; e0 + 1u < distCount; ++e0){
@@ -753,8 +688,10 @@ void SoftBody::solveSelfEdgeBvhSerial(
             continue;
         f32 w0 = this.particles[dc0.p0].invMass;
         f32 w1 = this.particles[dc0.p1].invMass;
-        if(this.particles[dc0.p0].isFixed) w0 = 0.0f;
-        if(this.particles[dc0.p1].isFixed) w1 = 0.0f;
+        if(this.particles[dc0.p0].isFixed)
+            w0 = 0.0f;
+        if(this.particles[dc0.p1].isFixed)
+            w1 = 0.0f;
         if(w0 <= 0.0f && w1 <= 0.0f)
             continue;
         VectorSingle a0 = VectorSingle(this.particles[dc0.p0].position);
@@ -790,14 +727,7 @@ void SoftBody::solveSelfEdgeBvhSerial(
     }
 }
 
-b8 SoftBody::prepareSelfCollisionsCommon(
-    mut usize outPCount,
-    mut f32 outMinDist,
-    mut f32 outMinDistSq,
-    mut f32 outStiff,
-    mut f32 outSelfFric,
-    mut usize outTableMask
-){
+b8 SoftBody::prepareSelfCollisionsCommon(mut usize outPCount, mut f32 outMinDist, mut f32 outMinDistSq, mut f32 outStiff, mut f32 outSelfFric, mut usize outTableMask){
     outPCount = this.particles.size();
     if(!this.enableSelfCollision || outPCount < 2u)
         return false;
@@ -901,7 +831,8 @@ void SoftBody::solveSelfCollisions(const b8 allowParallel){
             for(usize i = startI; i < endI; ++i){
                 const SoftBodyParticle pi = this.particles[i];
                 f32 wi = pi.invMass;
-                if(pi.isFixed) wi = 0.0f;
+                if(pi.isFixed)
+                    wi = 0.0f;
                 const i32 cx = this.m_selfCellX[i];
                 const i32 cy = this.m_selfCellY[i];
                 const i32 cz = this.m_selfCellZ[i];
@@ -931,7 +862,8 @@ void SoftBody::solveSelfCollisions(const b8 allowParallel){
                                     continue;
                                 const SoftBodyParticle pj = this.particles[j];
                                 f32 wj = pj.invMass;
-                                if(pj.isFixed) wj = 0.0f;
+                                if(pj.isFixed)
+                                    wj = 0.0f;
                                 if(wi + wj <= 1.0e-12f)
                                     continue;
                                 const VectorSingle p1 = VectorSingle(pj.position);
@@ -1045,7 +977,8 @@ void SoftBody::solveSelfCollisions(const b8 allowParallel){
                                 this.particles[lastPi].position = f32x4(pCur, 0.0f);
                             lastPi = pi;
                             wp = this.particles[pi].invMass;
-                            if(this.particles[pi].isFixed) wp = 0.0f;
+                            if(this.particles[pi].isFixed)
+                                wp = 0.0f;
                             pCur = VectorSingle(this.particles[pi].position);
                             pPrev = VectorSingle(this.particles[pi].prevPosition);
                             pMoved = false;
@@ -1084,8 +1017,10 @@ void SoftBody::solveSelfCollisions(const b8 allowParallel){
                             continue;
                         f32 w0 = this.particles[dc0.p0].invMass;
                         f32 w1 = this.particles[dc0.p1].invMass;
-                        if(this.particles[dc0.p0].isFixed) w0 = 0.0f;
-                        if(this.particles[dc0.p1].isFixed) w1 = 0.0f;
+                        if(this.particles[dc0.p0].isFixed)
+                            w0 = 0.0f;
+                        if(this.particles[dc0.p1].isFixed)
+                            w1 = 0.0f;
                         if(w0 <= 0.0f && w1 <= 0.0f)
                             continue;
                         const VectorSingle minA = VectorSingle(this.m_selfEdgeMinsScratch[e0]) - minDVec;
@@ -1147,8 +1082,10 @@ void SoftBody::solveSelfCollisions(const b8 allowParallel){
                             dc0Cache = this.distanceConstraints[e0];
                             w0 = this.particles[dc0Cache.p0].invMass;
                             w1 = this.particles[dc0Cache.p1].invMass;
-                            if(this.particles[dc0Cache.p0].isFixed) w0 = 0.0f;
-                            if(this.particles[dc0Cache.p1].isFixed) w1 = 0.0f;
+                            if(this.particles[dc0Cache.p0].isFixed)
+                                w0 = 0.0f;
+                            if(this.particles[dc0Cache.p1].isFixed)
+                                w1 = 0.0f;
                             a0 = VectorSingle(this.particles[dc0Cache.p0].position);
                             a1 = VectorSingle(this.particles[dc0Cache.p1].position);
                             minA = Min(a0, a1) - minDVec;

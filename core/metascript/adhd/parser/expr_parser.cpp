@@ -88,8 +88,7 @@ Expr* ExprParser::parseAttributeArgExpr(const ParsedAttributeArg& arg){
             parsed = parseExpression();
         }
         const TokenType::Enum afterType = m_cursor.current().type;
-        const b8 ok = parsed != nullptr
-            && (afterType == TokenType::Comma || afterType == TokenType::RightParen || afterType == TokenType::RightBracket || afterType == TokenType::EndOfFile);
+        const b8 ok = parsed != nullptr && (afterType == TokenType::Comma || afterType == TokenType::RightParen || afterType == TokenType::RightBracket || afterType == TokenType::EndOfFile);
         m_cursor.restore(saved);
         return ok ? parsed : nullptr;
     }
@@ -169,9 +168,7 @@ b8 ExprParser::parseArgumentList(MVector<Expr*>& outArgs, const usize gpuTargetA
                 }
             }
             Expr* arg = nullptr;
-            if(argIndex == gpuTargetArgIdx
-                && (m_cursor.check(TokenType::Identifier)
-                    || (m_cursor.check(TokenType::ColonColon) && m_cursor.peekNextToken().type == TokenType::Identifier))){
+            if(argIndex == gpuTargetArgIdx && (m_cursor.check(TokenType::Identifier) || (m_cursor.check(TokenType::ColonColon) && m_cursor.peekNextToken().type == TokenType::Identifier))){
                 const ParserCursor::Checkpoint cp = m_cursor.save();
                 const b8 hasLeadingScope = m_cursor.match(TokenType::ColonColon);
                 const Token firstTok = m_cursor.current();
@@ -188,13 +185,9 @@ b8 ExprParser::parseArgumentList(MVector<Expr*>& outArgs, const usize gpuTargetA
                 b8 parsedTargetTemplateArgs = false;
                 if(m_cursor.check(TokenType::Less)){
                     const ParserCursor::SuppressErrorsScope suppressErrors(m_cursor);
-                    parsedTargetTemplateArgs =
-                        m_typeParser.parseTypeArgList(targetTargs)
-                        && !m_typeParser.hasPendingRightAngles()
-                        && (m_cursor.check(TokenType::Comma) || m_cursor.check(TokenType::RightParen));
+                    parsedTargetTemplateArgs = m_typeParser.parseTypeArgList(targetTargs) && !m_typeParser.hasPendingRightAngles() && (m_cursor.check(TokenType::Comma) || m_cursor.check(TokenType::RightParen));
                 }
-                if((parsedTargetTemplateArgs || hasLeadingScope || segs.size() > 1u)
-                    && (m_cursor.check(TokenType::Comma) || m_cursor.check(TokenType::RightParen))){
+                if((parsedTargetTemplateArgs || hasLeadingScope || segs.size() > 1u) && (m_cursor.check(TokenType::Comma) || m_cursor.check(TokenType::RightParen))){
                     if(!hasLeadingScope && segs.size() == 1u){
                         arg = __hidden_adhd_expr_parser::MakeTokenExpr(m_cursor.arena(), ExprKind::Identifier, firstTok, targetSpan);
                     }
@@ -380,8 +373,7 @@ Expr* ExprParser::parsePostfix(){
             MVector<TypeArg> targs(m_cursor.arena());
             b8 parsedCallTargs = false;
             b8 parsedScopedCall = false;
-            const b8 canHaveScopedTemplateArgs = expr->kind == ExprKind::Identifier
-                || (expr->kind == ExprKind::ScopeAccess && !expr->lhs && expr->text.empty() && !expr->scopeChain.empty() && expr->callTemplateArgs.empty());
+            const b8 canHaveScopedTemplateArgs = expr->kind == ExprKind::Identifier || (expr->kind == ExprKind::ScopeAccess && !expr->lhs && expr->text.empty() && !expr->scopeChain.empty() && expr->callTemplateArgs.empty());
             {
                 const ParserCursor::SuppressErrorsScope suppressErrors(m_cursor);
                 if(m_typeParser.parseTypeArgList(targs) && !m_typeParser.hasPendingRightAngles()){
@@ -472,9 +464,7 @@ Expr* ExprParser::parsePrimary(){
                     while(m_cursor.check(TokenType::Star) || m_cursor.check(TokenType::Ampersand))
                         m_cursor.advance();
                     if(m_cursor.match(TokenType::RightParen)){
-                        const b8 nextIsCastOperand = __hidden_adhd_expr_parser::IsUnambiguousCastOperandStartToken(m_cursor.current().type)
-                            || m_cursor.check(TokenType::Plus)
-                            || m_cursor.check(TokenType::Minus);
+                        const b8 nextIsCastOperand = __hidden_adhd_expr_parser::IsUnambiguousCastOperandStartToken(m_cursor.current().type) || m_cursor.check(TokenType::Plus) || m_cursor.check(TokenType::Minus);
                         if(nextIsCastOperand)
                             return nullptr;
                     }
@@ -557,8 +547,7 @@ Expr* ExprParser::parsePrimary(){
                         return nullptr;
                     }
                 }
-                if(!m_cursor.expect(TokenType::LeftParen, "expected '(' after constructibility query types")
-                    || !m_cursor.expect(TokenType::RightParen, "expected ')' after constructibility query"))
+                if(!m_cursor.expect(TokenType::LeftParen, "expected '(' after constructibility query types") || !m_cursor.expect(TokenType::RightParen, "expected ')' after constructibility query"))
                     return nullptr;
                 return node;
             }

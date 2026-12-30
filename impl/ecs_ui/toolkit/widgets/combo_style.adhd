@@ -168,13 +168,7 @@ void ResolveComboFieldLayout(const Rect bounds, const Insets padding, const f32 
 }
 
 b8 IsValidComboDeclarationOptions(const ComboOptions options, const ComboStyle style){
-    return
-        IsFinite(VectorSingle(options.popupHeight, options.wheelRows, style.arrowExtent, style.arrowGap))
-        && options.popupHeight > 0.0f
-        && options.wheelRows > 0.0f
-        && style.arrowExtent > 0.0f
-        && style.arrowGap >= 0.0f
-    ;
+    return IsFinite(VectorSingle(options.popupHeight, options.wheelRows, style.arrowExtent, style.arrowGap)) && options.popupHeight > 0.0f && options.wheelRows > 0.0f && style.arrowExtent > 0.0f && style.arrowGap >= 0.0f;
 }
 
 Point ComputeComboFieldIntrinsicSize(const Point minimumSize, const Point measured, const f32 arrowExtent, const f32 arrowGap, const Insets padding){
@@ -216,14 +210,16 @@ b8 MatchesComboFrameStateValues(
     const PopupToken expectedParentToken,
     const b8 queryMatches
 ){
-    return popupAncestorsVisible
+    return
+        popupAncestorsVisible
         && stateInputGeneration == expectedInstanceGeneration
         && listInputGeneration == expectedListInstanceGeneration
         && isOpen == expectedOpen
         && popupInstanceGeneration == expectedPopupInstanceGeneration
         && popupOpenGeneration == expectedPopupOpenGeneration
         && popupParent == expectedParentToken
-        && queryMatches;
+        && queryMatches
+    ;
 }
 
 void OpenComboState(mut ComboState state){

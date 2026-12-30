@@ -33,11 +33,7 @@ class ComponentAssetBinaryCodec{
         return true;
     }
 
-    public b8 packEnvelope(
-        const NameHash componentTypeHash,
-        const Span<u8> payload,
-        mut Vector<u8> outBinary
-    )const{
+    public b8 packEnvelope(const NameHash componentTypeHash, const Span<u8> payload, mut Vector<u8> outBinary)const{
         outBinary.clear();
         if(payload.size() > usize.max - s_ComponentHeaderBinaryBytes)
             return false;
@@ -54,10 +50,7 @@ class ComponentAssetBinaryCodec{
         return true;
     }
 
-    public Expected<Span<u8>> unpackEnvelope(
-        const Span<u8> binary,
-        const Name assetType
-    )const;
+    public Expected<Span<u8>> unpackEnvelope(const Span<u8> binary, const Name assetType)const;
 
     public b8 loadBinary(const Span<u8> binary, mut IComponent outComponent)const{
         const Expected<Span<u8>> payload = this.unpackEnvelope(binary, outComponent.assetType());
@@ -78,10 +71,7 @@ class ComponentAssetBinaryCodec{
     }
 
     public Expected<TransformComponent> deserializeTransform(const Span<u8> payload)const{
-        const Expected<TransformComponentPayloadBinary> binaryPayload = ReadExactPodPayload<TransformComponentPayloadBinary>(
-            payload,
-            "TransformComponentAsset::loadComponentPayload"
-        );
+        const Expected<TransformComponentPayloadBinary> binaryPayload = ReadExactPodPayload<TransformComponentPayloadBinary>(payload, "TransformComponentAsset::loadComponentPayload");
         if(!binaryPayload.has_value())
             return MakeUnexpected(Failure());
         return UnpackTransformComponentPayloadBinary(binaryPayload.value());
@@ -97,10 +87,7 @@ class ComponentAssetBinaryCodec{
     }
 
     public Expected<LocalTransformComponent> deserializeLocalTransform(const Span<u8> payload)const{
-        const Expected<TransformComponentPayloadBinary> binaryPayload = ReadExactPodPayload<TransformComponentPayloadBinary>(
-            payload,
-            "LocalTransformComponentAsset::loadComponentPayload"
-        );
+        const Expected<TransformComponentPayloadBinary> binaryPayload = ReadExactPodPayload<TransformComponentPayloadBinary>(payload, "LocalTransformComponentAsset::loadComponentPayload");
         if(!binaryPayload.has_value())
             return MakeUnexpected(Failure());
         return UnpackLocalTransformComponentPayloadBinary(binaryPayload.value());
@@ -117,10 +104,7 @@ class ComponentAssetBinaryCodec{
     }
 
     public Expected<SceneParentComponent> deserializeSceneParent(const Span<u8> payload)const{
-        const Expected<SceneParentComponentPayloadBinary> binaryPayload = ReadExactPodPayload<SceneParentComponentPayloadBinary>(
-            payload,
-            "SceneParentComponentAsset::loadComponentPayload"
-        );
+        const Expected<SceneParentComponentPayloadBinary> binaryPayload = ReadExactPodPayload<SceneParentComponentPayloadBinary>(payload, "SceneParentComponentAsset::loadComponentPayload");
         if(!binaryPayload.has_value())
             return MakeUnexpected(Failure());
         const Expected<SceneParentComponent> unpacked = UnpackSceneParentComponentPayloadBinary(binaryPayload.value());
@@ -141,10 +125,7 @@ class ComponentAssetBinaryCodec{
     }
 
     public Expected<CameraComponent> deserializeCamera(const Span<u8> payload)const{
-        const Expected<CameraComponentPayloadBinary> binaryPayload = ReadExactPodPayload<CameraComponentPayloadBinary>(
-            payload,
-            "CameraComponentAsset::loadComponentPayload"
-        );
+        const Expected<CameraComponentPayloadBinary> binaryPayload = ReadExactPodPayload<CameraComponentPayloadBinary>(payload, "CameraComponentAsset::loadComponentPayload");
         if(!binaryPayload.has_value())
             return MakeUnexpected(Failure());
         return UnpackCameraComponentPayloadBinary(binaryPayload.value());
@@ -160,10 +141,7 @@ class ComponentAssetBinaryCodec{
     }
 
     public Expected<LightComponent> deserializeLight(const Span<u8> payload)const{
-        const Expected<LightComponentPayloadBinary> binaryPayload = ReadExactPodPayload<LightComponentPayloadBinary>(
-            payload,
-            "LightComponentAsset::loadComponentPayload"
-        );
+        const Expected<LightComponentPayloadBinary> binaryPayload = ReadExactPodPayload<LightComponentPayloadBinary>(payload, "LightComponentAsset::loadComponentPayload");
         if(!binaryPayload.has_value())
             return MakeUnexpected(Failure());
         const Expected<LightComponent> unpacked = UnpackLightComponentPayloadBinary(binaryPayload.value());
@@ -218,12 +196,7 @@ class ComponentAssetBinaryCodec{
         return this.appendLogicComponent(script, enabled, overrides, outPayload);
     }
 
-    public b8 deserializeLogicComponent(
-        const Span<u8> payload,
-        mut Name outScript,
-        mut b8 outEnabled,
-        mut Vector<LogicFieldOverride> outOverrides
-    )const{
+    public b8 deserializeLogicComponent(const Span<u8> payload, mut Name outScript, mut b8 outEnabled, mut Vector<LogicFieldOverride> outOverrides)const{
         outScript = s_NameNone;
         outEnabled = true;
         outOverrides.clear();
@@ -280,18 +253,9 @@ class ComponentAssetPolicy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<Span<u8>> ComponentAssetBinaryCodec::unpackEnvelope(
-    const Span<u8> binary,
-    const Name assetType
-)const{
+Expected<Span<u8>> ComponentAssetBinaryCodec::unpackEnvelope(const Span<u8> binary, const Name assetType)const{
     usize cursor = 0u;
-    const Expected<ComponentHeaderBinary> parsed = ReadMagicHeaderPayload<ComponentHeaderBinary>(
-        binary,
-        s_ComponentMagic,
-        "IComponent::loadBinary",
-        "component",
-        cursor
-    );
+    const Expected<ComponentHeaderBinary> parsed = ReadMagicHeaderPayload<ComponentHeaderBinary>(binary, s_ComponentMagic, "IComponent::loadBinary", "component", cursor);
     if(!parsed.has_value())
         return MakeUnexpected(Failure());
     const ComponentHeaderBinary header = parsed.value();
@@ -329,13 +293,7 @@ b8 SerializeComponentAsset(const IComponent component, mut Vector<u8> outBinary)
 
 Expected<NameHash> ComponentAssetPolicy::readType(const Span<u8> binary)const{
     usize cursor = 0u;
-    const Expected<ComponentHeaderBinary> header = ReadMagicHeaderPayload<ComponentHeaderBinary>(
-        binary,
-        s_ComponentMagic,
-        "IComponent::loadBinary",
-        "component",
-        cursor
-    );
+    const Expected<ComponentHeaderBinary> header = ReadMagicHeaderPayload<ComponentHeaderBinary>(binary, s_ComponentMagic, "IComponent::loadBinary", "component", cursor);
     if(!header.has_value())
         return MakeUnexpected(Failure());
     return header.value().componentTypeHash;

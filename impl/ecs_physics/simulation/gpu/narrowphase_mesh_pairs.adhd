@@ -28,21 +28,7 @@ b8 NwbPhysicsFindClosestPointOnClosedMesh(
     }
     VectorSingle unusedBary = VectorSingle(0.0f);
     f32 bestDistSq = 1.0e30f;
-    const b8 found = NwbPhysicsFindClosedMeshClosestPoint(
-        nodeBase,
-        triBase,
-        meshNodes,
-        meshTris,
-        localPoint,
-        stack,
-        stackDistSq,
-        outPt,
-        outTriN,
-        outLocalTriIdx,
-        unusedBary,
-        bestDistSq,
-        outOverflow
-    );
+    const b8 found = NwbPhysicsFindClosedMeshClosestPoint(nodeBase, triBase, meshNodes, meshTris, localPoint, stack, stackDistSq, outPt, outTriN, outLocalTriIdx, unusedBary, bestDistSq, outOverflow);
     if(!found){
         outLocalTriIdx = 0u;
         outDist = 0.0f;

@@ -36,11 +36,7 @@ void MarkAwakeDynamicLastStepGpuSolvedFlags(mut PhysicsWorld world){
     }
 }
 
-void EmitPostSolveContextForExtraList(
-    const PhysicsWorld world,
-    const Contact contact,
-    const FixedVector<ExtraManifoldRecord, s_MaxExtraManifoldsPerContact> extras
-){
+void EmitPostSolveContextForExtraList(const PhysicsWorld world, const Contact contact, const FixedVector<ExtraManifoldRecord, s_MaxExtraManifoldsPerContact> extras){
     for(usize ei = 0u; ei < extras.size(); ++ei)
         EmitPostSolveContextForManifold(world, contact, extras[ei].manifold);
 }
@@ -148,12 +144,7 @@ void SolveStepCpu(mut PhysicsWorld world, const f32 dt, const u32 subStepCount){
 
         mut Array<Vector<ContactConstraint>, s_GraphColorCount> colorConstraints = world.m_cpuScratch.colorConstraints;
         mut Array<Vector<ContactConstraintStepCache>, s_GraphColorCount> colorCaches = world.m_cpuScratch.colorConstraintCaches;
-        if(!PrepareColorContactConstraintsFromGraphWithCache(
-            world,
-            h,
-            colorConstraints,
-            colorCaches
-        )){
+        if(!PrepareColorContactConstraintsFromGraphWithCache(world, h, colorConstraints, colorCaches)){
             world.m_inStep = false;
             return;
         }

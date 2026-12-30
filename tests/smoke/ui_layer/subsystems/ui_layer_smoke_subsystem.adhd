@@ -54,14 +54,7 @@ class UiLayerSmokeSubsystem : ISubsystem{
         this.m_resizeRenderPass = MakeUnique<UiLayerResizeRenderPass>(rt.graphics);
         if(!this.m_resizeRenderPass.valid())
             return false;
-        if(!ConfigureUiLayerSmokeStartup(
-            rt,
-            world,
-            this.m_resizeRenderPass.deref(),
-            this.m_resizeRenderPassRegistered,
-            this.m_resizePresentationBaseline,
-            this.m_framebufferCapture
-        ))
+        if(!ConfigureUiLayerSmokeStartup(rt, world, this.m_resizeRenderPass.deref(), this.m_resizeRenderPassRegistered, this.m_resizePresentationBaseline, this.m_framebufferCapture))
             return false;
 
         [essential] info("UiLayerSmokeProject: standalone layer ready; default atlas; SDR; empty startup frames=2");

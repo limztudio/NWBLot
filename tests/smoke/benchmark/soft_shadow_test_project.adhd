@@ -137,10 +137,7 @@ class SoftShadowScene{
 
         SyncSmokeModelRuntimes(world);
 
-        [essential] assert(
-            activeCamera.valid() && this.m_groundEntity.valid() && this.m_characterOwner.valid() && this.m_glassOwner.valid(),
-            "SoftShadowTestSmokeProject failed to create all scene entities"
-        );
+        [essential] assert(activeCamera.valid() && this.m_groundEntity.valid() && this.m_characterOwner.valid() && this.m_glassOwner.valid(), "SoftShadowTestSmokeProject failed to create all scene entities");
 
         if(timingEnabled){
             Array<EntityID, 3u> lights = Array<EntityID, 3u>();

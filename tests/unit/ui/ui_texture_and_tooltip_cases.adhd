@@ -210,13 +210,7 @@ void VerifyUiTextureImageBuilderTests_TransparentAndZeroAxisImagesAreValidWithou
     EXPECT_FALSE(SampleUiTextureImage(snapshot, UiTextureImageGeneration(source)).has_value());
 }
 
-void SeedAcceptedBeforeTextureImageFrame(
-    mut UiTextureImageBuilderTests self,
-    mut SharedImageSource outSource,
-    mut WidgetId outBefore,
-    mut HitTarget outAccepted,
-    mut usize outTargetCount
-){
+void SeedAcceptedBeforeTextureImageFrame(mut UiTextureImageBuilderTests self, mut SharedImageSource outSource, mut WidgetId outBefore, mut HitTarget outAccepted, mut usize outTargetCount){
     auto sourceResult = MakeSeededImage("tests/ui/builder_image", 37u, 20u, 12u, self.pool);
     ASSERT_TRUE(sourceResult.has_value());
     outSource = sourceResult.value();
@@ -233,15 +227,7 @@ void SeedAcceptedBeforeTextureImageFrame(
     outTargetCount = self.m_context.input().targets().size();
 }
 
-void ExpectRejectedTextureImageFramePreservesBeforeTarget(
-    const SharedImageSource source,
-    const ImageOptions options,
-    const WidgetId before,
-    const HitTarget accepted,
-    const usize count,
-    mut UiTextureImageBuilderTests self,
-    mut HitTarget outCurrent
-){
+void ExpectRejectedTextureImageFramePreservesBeforeTarget(const SharedImageSource source, const ImageOptions options, const WidgetId before, const HitTarget accepted, const usize count, mut UiTextureImageBuilderTests self, mut HitTarget outCurrent){
     ASSERT_TRUE(self.panel(2u));
     EXPECT_FALSE(self.m_builder.image("image", source, options));
     EXPECT_TRUE(self.m_context.failed());

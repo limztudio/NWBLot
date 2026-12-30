@@ -112,12 +112,7 @@ b8 GpuTaskGraphQueueAssignmentTelemetryTracker::update(
 
         const GpuPhysicalQueueInfo* const initialQueueInfo = compiledPlan.queueInfo(assignment->initialQueue);
         const GpuPhysicalQueueInfo* const queueInfo = compiledPlan.queueInfo(assignment->queue);
-        if(
-            !initialQueueInfo
-            || !queueInfo
-            || assignment->queueClass != queueInfo->queueClass
-            || assignment->dedicated != queueInfo->dedicated
-        )
+        if(!initialQueueInfo || !queueInfo || assignment->queueClass != queueInfo->queueClass || assignment->dedicated != queueInfo->dedicated)
             return false;
 
         GpuTaskQueueAssignmentTelemetry telemetry{ .assignment = *assignment, .acceptedQueue = {}, .previousAcceptedQueue = {}, .acceptance = GpuTaskQueueAssignmentAcceptance::NotAccepted, };

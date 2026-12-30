@@ -44,8 +44,7 @@ void SubsystemReflectionEmitter::emitDeclarations(MString& out, const ClassDecl&
 
 void SubsystemReflectionEmitter::emitDefinitions(MString& out, const ClassDecl& decl, MetaArena& arena)const{
     static constexpr MStringView s_EnumPrefix = "s_NwbSubsystemEnum_";
-    const MVector<ScriptReflectionEmitterUtils::ReflectedScriptFieldItem> reflectedFields =
-        ScriptReflectionEmitterUtils::CollectReflectedScriptFields(decl, m_symbols, arena, true);
+    const MVector<ScriptReflectionEmitterUtils::ReflectedScriptFieldItem> reflectedFields = ScriptReflectionEmitterUtils::CollectReflectedScriptFields(decl, m_symbols, arena, true);
     const Span<const ScriptReflectionEmitterUtils::ReflectedScriptFieldItem> fieldSpan(reflectedFields.data(), reflectedFields.size());
 
     if(!decl.subsystemParentTypeNames.empty()){

@@ -75,10 +75,7 @@ b8 NwbCsgShadowPixelRay(const LightSpaceViewGpu view, const u32x2u pixel, mut Ve
     if(view.map.x == 0u || view.map.y == 0u)
         return false;
 
-    const f32x2u ndc = f32x2u(
-        (cast<f32>(pixel.x) + 0.5f) * 2.0f / cast<f32>(view.map.x) - 1.0f,
-        1.0f - (cast<f32>(pixel.y) + 0.5f) * 2.0f / cast<f32>(view.map.y)
-    );
+    const f32x2u ndc = f32x2u((cast<f32>(pixel.x) + 0.5f) * 2.0f / cast<f32>(view.map.x) - 1.0f, 1.0f - (cast<f32>(pixel.y) + 0.5f) * 2.0f / cast<f32>(view.map.y));
     const VectorSingle row0 = VectorSingle(view.worldToClipRows[0u]);
     const VectorSingle row1 = VectorSingle(view.worldToClipRows[1u]);
     const VectorSingle row3 = VectorSingle(view.worldToClipRows[3u]);
@@ -86,9 +83,7 @@ b8 NwbCsgShadowPixelRay(const LightSpaceViewGpu view, const u32x2u pixel, mut Ve
 
     if((view.light.w & s_ShaderLightSpaceFlagPoint) != 0u){
         origin = VectorSingle(viewOriginOrDir.xyz, 0.0f);
-        const VectorSingle unnormalized = VectorSingle(row0.xyz, 0.0f) * ndc.x
-            + VectorSingle(row1.xyz, 0.0f) * ndc.y
-            + VectorSingle(row3.xyz, 0.0f);
+        const VectorSingle unnormalized = VectorSingle(row0.xyz, 0.0f) * ndc.x + VectorSingle(row1.xyz, 0.0f) * ndc.y + VectorSingle(row3.xyz, 0.0f);
         direction = VectorSingle(Normalize(unnormalized.xyz).xyz, 0.0f);
     }
     else{
@@ -99,9 +94,7 @@ b8 NwbCsgShadowPixelRay(const LightSpaceViewGpu view, const u32x2u pixel, mut Ve
         const f32 upLength = Dot(up.xyz, up.xyz);
         if(rightLength <= 0.0f || upLength <= 0.0f)
             return false;
-        origin = right * ((ndc.x - row0.w) / rightLength)
-            + up * ((ndc.y - row1.w) / upLength)
-            + direction * view.depthRange.z;
+        origin = right * ((ndc.x - row0.w) / rightLength) + up * ((ndc.y - row1.w) / upLength) + direction * view.depthRange.z;
     }
     return IsFinite(origin) && IsFinite(direction);
 }

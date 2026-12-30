@@ -48,11 +48,7 @@ void CpuWaveQuadKernel(
 }
 
 [gpu_kernel(1)]
-void CpuFloatCompareExchangeKernel(
-    mut GpuSpan<f32> casSpan,
-    mut GpuRWRawBuffer casRaw,
-    mut GpuSpan<u32> outBits
-){
+void CpuFloatCompareExchangeKernel(mut GpuSpan<f32> casSpan, mut GpuRWRawBuffer casRaw, mut GpuSpan<u32> outBits){
     casSpan[0u] = -0.0f;
     const f32 spanFailPrev = casSpan.atomicCompareExchange(0u, 0.0f, 1.0f);
     const f32 spanOkPrev = casSpan.atomicCompareExchange(0u, -0.0f, 2.0f);
@@ -89,19 +85,7 @@ void VerifyHardwareFeaturesAndCpuWaveQuad(){
         Vector<u32> outQuadDiag(16u, 0u);
         Vector<u32> outQuadLane2(16u, 0u);
 
-        GpuRunCpu(
-            CpuWaveQuadKernel,
-            16u,
-            outBallotX,
-            outPrefixSum,
-            outPrefixProd,
-            outActiveProd,
-            outActiveXor,
-            outQuadX,
-            outQuadY,
-            outQuadDiag,
-            outQuadLane2
-        );
+        GpuRunCpu(CpuWaveQuadKernel, 16u, outBallotX, outPrefixSum, outPrefixProd, outActiveProd, outActiveXor, outQuadX, outQuadY, outQuadDiag, outQuadLane2);
         EXPECT_EQ(outBallotX[0u], 0x5555u);
         EXPECT_EQ(outBallotX[15u], 0x5555u);
         EXPECT_EQ(outPrefixSum[0u], 0u);
@@ -134,19 +118,7 @@ void VerifyHardwareFeaturesAndCpuWaveQuad(){
         Vector<u32> parQuadY(16u, 0u);
         Vector<u32> parQuadDiag(16u, 0u);
         Vector<u32> parQuadLane2(16u, 0u);
-        GpuRunCpuParallel(
-            CpuWaveQuadKernel,
-            16u,
-            parBallotX,
-            parPrefixSum,
-            parPrefixProd,
-            parActiveProd,
-            parActiveXor,
-            parQuadX,
-            parQuadY,
-            parQuadDiag,
-            parQuadLane2
-        );
+        GpuRunCpuParallel(CpuWaveQuadKernel, 16u, parBallotX, parPrefixSum, parPrefixProd, parActiveProd, parActiveXor, parQuadX, parQuadY, parQuadDiag, parQuadLane2);
         EXPECT_EQ(parBallotX[0u], 0x5555u);
         EXPECT_EQ(parPrefixSum[3u], 6u);
         EXPECT_EQ(parPrefixProd[3u], 6u);
@@ -200,10 +172,7 @@ void VerifyHardwareFeaturesAndCpuWaveQuad(){
         EXPECT_EQ(sDesc.requiredWaveSize, 32u);
 
         BufferDesc bDesc;
-        bDesc.setByteSize(256u)
-            .setDebugName(Name("unit/w5/ptr_buf"))
-            .setCanHaveUAVs(true)
-        ;
+        bDesc.setByteSize(256u).setDebugName(Name("unit/w5/ptr_buf")).setCanHaveUAVs(true);
         const Expected<BufferHandle> bRes = device.createBuffer(bDesc);
         ASSERT_TRUE(bRes.has_value() && bRes.value().valid());
         const BufferHandle gpuBuf = bRes.value();
@@ -214,13 +183,7 @@ void VerifyHardwareFeaturesAndCpuWaveQuad(){
         }
 
         CooperativeVectorMatrixLayoutDesc matLayout;
-        matLayout.setBuffer(gpuBuf.deref())
-            .setOffset(0u)
-            .setSize(64u)
-            .setStride(16u)
-            .setType(CooperativeVectorDataType::Float16)
-            .setLayout(CooperativeVectorMatrixLayout::RowMajor)
-        ;
+        matLayout.setBuffer(gpuBuf.deref()).setOffset(0u).setSize(64u).setStride(16u).setType(CooperativeVectorDataType::Float16).setLayout(CooperativeVectorMatrixLayout::RowMajor);
         EXPECT_EQ(matLayout.offset, 0u);
         EXPECT_EQ(matLayout.size, 64u);
         EXPECT_EQ(matLayout.stride, 16u);

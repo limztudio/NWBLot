@@ -90,16 +90,18 @@ b8 FrameGraphStatisticsValidator::AccumulatePhysicalQueueRuntimeStatistics(const
         return false;
 
     return
-        total.submission.acceptedTaskCount - total.submission.acceptedPacketCount
-            <= ownerSubmission.acceptedTaskCount - ownerSubmission.acceptedPacketCount
-        && total.submission.rejectedTaskCount - total.submission.rejectedPacketCount
-            <= ownerSubmission.rejectedTaskCount - ownerSubmission.rejectedPacketCount
-        && total.submission.nativeCommandListCount - total.submission.nativeSubmissionCount
-            <= ownerSubmission.nativeCommandListCount - ownerSubmission.nativeSubmissionCount
+        total.submission.acceptedTaskCount - total.submission.acceptedPacketCount <= ownerSubmission.acceptedTaskCount - ownerSubmission.acceptedPacketCount
+        && total.submission.rejectedTaskCount - total.submission.rejectedPacketCount <= ownerSubmission.rejectedTaskCount - ownerSubmission.rejectedPacketCount
+        && total.submission.nativeCommandListCount - total.submission.nativeSubmissionCount <= ownerSubmission.nativeCommandListCount - ownerSubmission.nativeSubmissionCount
     ;
 }
 
-b8 FrameGraphStatisticsValidator::ValidatePhysicalQueueRuntimeStatisticsOwner(const FrameGraphPhysicalQueueRuntimeStatisticsRecord& record, const usize nodeCount, const FrameGraphNodeKind::Enum ownerKind, const FrameGraphRuntimeStatistics& ownerStatistics)noexcept{
+b8 FrameGraphStatisticsValidator::ValidatePhysicalQueueRuntimeStatisticsOwner(
+    const FrameGraphPhysicalQueueRuntimeStatisticsRecord& record,
+    const usize nodeCount,
+    const FrameGraphNodeKind::Enum ownerKind,
+    const FrameGraphRuntimeStatistics& ownerStatistics
+)noexcept{
     return static_cast<usize>(record.ownerNodeIndex) < nodeCount && ownerKind == FrameGraphNodeKind::Pass && IsValidFrameGraphPhysicalQueueRuntimeStatisticsForOwner(record.statistics, ownerStatistics);
 }
 
@@ -138,10 +140,7 @@ b8 FrameGraphStatisticsValidator::PacketSubmissionDurationSumsMatch(const f64 lh
     const SIMDVectorDouble minimumVec = VectorDoubleSelect(lhsVec, rhsVec, VectorDoubleLess(rhsVec, lhsVec));
     const SIMDVectorDouble differenceVec = VectorDoubleSubtract(magnitudeVec, minimumVec);
     const SIMDVectorDouble actualRatio = VectorDoubleDivide(differenceVec, magnitudeVec);
-    const SIMDVectorDouble allowedRatio = VectorDoubleDivide(
-        VectorDoubleMultiply(VectorDoubleReplicate(s_SubmissionRoundingScale), roundingFactorVec),
-        VectorDoubleSubtract(VectorDoubleSplatOne(), roundingFactorVec)
-    );
+    const SIMDVectorDouble allowedRatio = VectorDoubleDivide(VectorDoubleMultiply(VectorDoubleReplicate(s_SubmissionRoundingScale), roundingFactorVec), VectorDoubleSubtract(VectorDoubleSplatOne(), roundingFactorVec));
     return VectorDouble4LessOrEqual(actualRatio, allowedRatio);
 }
 

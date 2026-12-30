@@ -86,11 +86,7 @@ class StatisticsReadbackBuffers<StatisticsT, OutcomeT : IStatisticsOutcome<Stati
                 continue;
             }
             const QueueSubmissionToken token = pending.value().token;
-            if(
-                this.m_armedKeys[index].sequence != pending.value().key.sequence
-                || this.m_armedKeys[index].generation != pending.value().key.generation
-                || !this.m_completionTasks[index].valid()
-            ){
+            if(this.m_armedKeys[index].sequence != pending.value().key.sequence || this.m_armedKeys[index].generation != pending.value().key.generation || !this.m_completionTasks[index].valid()){
                 this.m_armedKeys[index] = pending.value().key;
                 this.m_completionTasks[index] = CpuTaskHandle();
                 const auto taskRes = device.createSubmissionCompletionTask(token);

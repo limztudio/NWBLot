@@ -80,15 +80,7 @@ class LightSpaceShadowSceneGather : NoCopy{
             AppendLightSpaceCsgReceiverWithBounds(this.m_state.m_csg, entity, transparent, objectToWorld, worldToObject, localMin, localMax, true, precomputedWorldMin, precomputedWorldMax, mesh);
     }
 
-    public void appendSoftwareReceiver(
-        const EntityID entity,
-        const b8 transparent,
-        const MatrixSingle objectToWorld,
-        const MatrixSingle worldToObject,
-        const VectorSingle localMin,
-        const VectorSingle localMax,
-        const MeshRayTracingResourceSnapshot mesh
-    ){
+    public void appendSoftwareReceiver(const EntityID entity, const b8 transparent, const MatrixSingle objectToWorld, const MatrixSingle worldToObject, const VectorSingle localMin, const VectorSingle localMax, const MeshRayTracingResourceSnapshot mesh){
         AppendLightSpaceSceneBuffers(mesh, this.m_state.m_csg.gathering, this.m_state.m_sceneBuffers);
         if(this.m_state.m_csg.gathering)
             AppendLightSpaceCsgReceiver(this.m_state.m_csg, entity, transparent, objectToWorld, worldToObject, localMin, localMax, mesh);
@@ -109,15 +101,7 @@ class LightSpaceShadowSceneGather : NoCopy{
         this.m_softwareCasters.push_back(caster);
     }
 
-    public void appendHardwareReceiver(
-        const EntityID entity,
-        const b8 transparent,
-        const u32 instanceIndex,
-        const MatrixSingle objectToWorld,
-        const VectorSingle localMin,
-        const VectorSingle localMax,
-        const MeshRayTracingResourceSnapshot mesh
-    ){
+    public void appendHardwareReceiver(const EntityID entity, const b8 transparent, const u32 instanceIndex, const MatrixSingle objectToWorld, const VectorSingle localMin, const VectorSingle localMax, const MeshRayTracingResourceSnapshot mesh){
         if(!this.m_state.m_csg.gathering)
             return;
         const MatrixSingle worldToObject = Inverse(objectToWorld);
@@ -159,12 +143,7 @@ class LightSpaceShadowSceneGather : NoCopy{
                 isIndexBuffer = indexBuffer.deref().getCreationDescription().isIndexBuffer;
                 bytes = indexBuffer.deref().getCreationDescription().byteSize;
             }
-            if(!IsValidSoftwareLightSpaceCasterIndexBuffer(
-                indexCount,
-                cast<b8>(indexBuffer),
-                isIndexBuffer,
-                bytes
-            ))
+            if(!IsValidSoftwareLightSpaceCasterIndexBuffer(indexCount, cast<b8>(indexBuffer), isIndexBuffer, bytes))
                 this.m_state.m_sceneEligible = false;
             const b8 csgReceiver = csg.hasCsg && (csg.receiverRanges[index].flags & s_ShaderCsgRayReceiverActive) != 0u;
             if(csgReceiver)
@@ -203,14 +182,7 @@ class LightSpaceShadowSceneGather : NoCopy{
         return true;
     }
 
-    public void appendSoftwareCaptureIdentity(
-        const EntityID entity,
-        const b8 runtimeMesh,
-        const MeshRayTracingResourceSnapshot mesh,
-        const NwbRtInstanceMaterial material,
-        const NwbMeshInstanceData instance,
-        const NwbOpticalInstance opticalInstance
-    ){
+    public void appendSoftwareCaptureIdentity(const EntityID entity, const b8 runtimeMesh, const MeshRayTracingResourceSnapshot mesh, const NwbRtInstanceMaterial material, const NwbMeshInstanceData instance, const NwbOpticalInstance opticalInstance){
         Fnv64AppendValue(this.m_captureSceneIdentity, entity.id);
         Fnv64AppendValue(this.m_captureSceneIdentity, mesh.positionBuffer.get());
         Fnv64AppendValue(this.m_captureSceneIdentity, mesh.triangleIndexBuffer.get());

@@ -87,11 +87,7 @@ void VerifyAssetsGraphics_ShaderHotReloaderEndToEnd(){
     const Expected<AssetPayloadView, AssetPayloadDecodeFailure> decodedFirst = DecodeAssetPayload(Span<u8>(assetBinary));
     ASSERT_TRUE(decodedFirst.has_value());
     EXPECT_EQ(decodedFirst.value().entryPoint, StringView(s_ShaderEntryMain));
-    const Expected<StringView, SpirvLookupError> entryFirst = ResolveSpirvEntryPointName(
-        BinaryViewFromBytes(decodedFirst.value().bytecode),
-        StringView(s_ShaderEntryMain),
-        ShaderStageMask::Compute
-    );
+    const Expected<StringView, SpirvLookupError> entryFirst = ResolveSpirvEntryPointName(BinaryViewFromBytes(decodedFirst.value().bytecode), StringView(s_ShaderEntryMain), ShaderStageMask::Compute);
     ASSERT_TRUE(entryFirst.has_value());
     EXPECT_EQ(entryFirst.value(), StringView(s_ShaderEntryMain));
     EXPECT_TRUE(ContainsByteSubsequence(decodedFirst.value().bytecode, "hot_reload_probe_cs.adhd"));
@@ -127,11 +123,7 @@ void VerifyAssetsGraphics_ShaderHotReloaderEndToEnd(){
     ASSERT_TRUE(overrides.readAssetBinary(virtualPath, assetBinary));
     const Expected<AssetPayloadView, AssetPayloadDecodeFailure> decodedSecond = DecodeAssetPayload(Span<u8>(assetBinary));
     ASSERT_TRUE(decodedSecond.has_value());
-    const Expected<StringView, SpirvLookupError> entrySecond = ResolveSpirvEntryPointName(
-        BinaryViewFromBytes(decodedSecond.value().bytecode),
-        StringView(s_ShaderEntryMain),
-        ShaderStageMask::Compute
-    );
+    const Expected<StringView, SpirvLookupError> entrySecond = ResolveSpirvEntryPointName(BinaryViewFromBytes(decodedSecond.value().bytecode), StringView(s_ShaderEntryMain), ShaderStageMask::Compute);
     ASSERT_TRUE(entrySecond.has_value());
     EXPECT_TRUE(ContainsByteSubsequence(decodedSecond.value().bytecode, "hot_reload_probe_cs.adhd"));
 

@@ -46,27 +46,14 @@ NwbSwShadowMaterialPtrView NwbSwShadowLoadMaterialPtrs(const u32 materialSlot, c
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void NwbSwShadowRayBiases(
-    const VectorSingle origin,
-    const VectorSingle direction,
-    mut VectorSingle invDir,
-    mut VectorSingle minBias,
-    mut VectorSingle maxBias
-){
+void NwbSwShadowRayBiases(const VectorSingle origin, const VectorSingle direction, mut VectorSingle invDir, mut VectorSingle minBias, mut VectorSingle maxBias){
     const VectorSingle origin3 = VectorSingle(origin.xyz, 0.0f);
     invDir = NwbSwShadowSafeInvDir(direction);
     minBias = (VectorSingle(-s_SwShadowAabbPadding, -s_SwShadowAabbPadding, -s_SwShadowAabbPadding, 0.0f) - origin3) * invDir;
     maxBias = (VectorSingle(s_SwShadowAabbPadding, s_SwShadowAabbPadding, s_SwShadowAabbPadding, 0.0f) - origin3) * invDir;
 }
 
-void NwbSwShadowLoadTrianglePositions(
-    const Ptr<u32> indexBuffer,
-    const Ptr<f32x3u> positionBuffer,
-    const u32 triangle,
-    mut VectorSingle v0,
-    mut VectorSingle v1,
-    mut VectorSingle v2
-){
+void NwbSwShadowLoadTrianglePositions(const Ptr<u32> indexBuffer, const Ptr<f32x3u> positionBuffer, const u32 triangle, mut VectorSingle v0, mut VectorSingle v1, mut VectorSingle v2){
     const u32 indexBase = triangle * s_RaytraceTriangleCornerCount;
     const u32 i0 = indexBuffer[indexBase + 0u];
     const u32 i1 = indexBuffer[indexBase + 1u];
@@ -76,31 +63,13 @@ void NwbSwShadowLoadTrianglePositions(
     v2 = VectorSingle(positionBuffer[i2], 0.0f);
 }
 
-f32 NwbSwShadowNodeEntryT(
-    const b8 eligible,
-    const VectorSingle invDir,
-    const VectorSingle minBias,
-    const VectorSingle maxBias,
-    const f32 tMin,
-    const f32 tMax,
-    const NwbBvhNode node
-){
+f32 NwbSwShadowNodeEntryT(const b8 eligible, const VectorSingle invDir, const VectorSingle minBias, const VectorSingle maxBias, const f32 tMin, const f32 tMax, const NwbBvhNode node){
     if(!eligible)
         return s_SwShadowAabbMiss;
     return NwbSwShadowRayAabbEntryTFma(invDir, minBias, maxBias, tMin, tMax, VectorSingle(node.aabbMin, 0.0f), VectorSingle(node.aabbMax, 0.0f));
 }
 
-b8 NwbSwShadowStepBvhInternal(
-    const f32 tLeft,
-    const f32 tRight,
-    const u32 left,
-    const u32 right,
-    const NwbBvhNode leftNode,
-    const NwbBvhNode rightNode,
-    mut NwbBvhNode node,
-    mut u32 farChild,
-    mut b8 hasFarChild
-){
+b8 NwbSwShadowStepBvhInternal(const f32 tLeft, const f32 tRight, const u32 left, const u32 right, const NwbBvhNode leftNode, const NwbBvhNode rightNode, mut NwbBvhNode node, mut u32 farChild, mut b8 hasFarChild){
     const b8 leftMiss = (tLeft >= s_SwShadowAabbMiss);
     const b8 rightMiss = (tRight >= s_SwShadowAabbMiss);
     if(leftMiss && rightMiss){
@@ -161,13 +130,7 @@ b8 NwbSwShadowPickNearChildPaddedFma(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbSwShadowMeshBlockedOpaque(
-    const NwbSwShadowMaterialPtrView materialPtrs,
-    const VectorSingle origin,
-    const VectorSingle direction,
-    const f32 tMin,
-    const f32 tMax
-){
+b8 NwbSwShadowMeshBlockedOpaque(const NwbSwShadowMaterialPtrView materialPtrs, const VectorSingle origin, const VectorSingle direction, const f32 tMin, const f32 tMax){
     VectorSingle invDir = VectorSingle(0.0f);
     VectorSingle minBias = VectorSingle(0.0f);
     VectorSingle maxBias = VectorSingle(0.0f);
@@ -222,15 +185,7 @@ b8 NwbSwShadowMeshBlockedOpaque(
     }
 }
 
-b8 NwbSwShadowInstanceBlockedOpaque(
-    const NwbRayTraceMaterialContextSlots contextSlots,
-    const u32 instanceIndex,
-    const VectorSingle worldOrigin,
-    const VectorSingle worldDirection,
-    const f32 tMin,
-    const f32 tMax,
-    const b8 skipCsg
-){
+b8 NwbSwShadowInstanceBlockedOpaque(const NwbRayTraceMaterialContextSlots contextSlots, const u32 instanceIndex, const VectorSingle worldOrigin, const VectorSingle worldDirection, const f32 tMin, const f32 tMax, const b8 skipCsg){
     if(!IsFinite(VectorSingle(worldOrigin.xyz, 0.0f)) || !IsFinite(VectorSingle(worldDirection.xyz, 0.0f)))
         return false;
     const NwbRtInstanceMaterial material = contextSlots.instanceMaterial[instanceIndex];
@@ -265,15 +220,7 @@ b8 NwbSwShadowPickNearOpaqueChildPaddedFma(
     return NwbSwShadowStepBvhInternal(tLeft, tRight, left, right, leftNode, rightNode, node, farChild, hasFarChild);
 }
 
-b8 NwbSwShadowOpaqueBlockedFromSlots(
-    const NwbRayTraceMaterialContextSlots contextSlots,
-    const u32 instanceCount,
-    const VectorSingle origin,
-    const VectorSingle direction,
-    const f32 tMin,
-    const f32 tMax,
-    const b8 skipCsg
-){
+b8 NwbSwShadowOpaqueBlockedFromSlots(const NwbRayTraceMaterialContextSlots contextSlots, const u32 instanceCount, const VectorSingle origin, const VectorSingle direction, const f32 tMin, const f32 tMax, const b8 skipCsg){
     if(instanceCount == 0u || !IsFinite(VectorSingle(origin.xyz, 0.0f)) || !IsFinite(VectorSingle(direction.xyz, 0.0f)))
         return false;
 
@@ -324,15 +271,7 @@ b8 NwbSwShadowOpaqueBlockedFromSlots(
     }
 }
 
-b8 NwbSwShadowOpaqueBlocked(
-    const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
-    const u32 instanceCount,
-    const VectorSingle origin,
-    const VectorSingle direction,
-    const f32 tMin,
-    const f32 tMax,
-    const b8 skipCsg
-){
+b8 NwbSwShadowOpaqueBlocked(const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots, const u32 instanceCount, const VectorSingle origin, const VectorSingle direction, const f32 tMin, const f32 tMax, const b8 skipCsg){
     return NwbSwShadowOpaqueBlockedFromSlots(materialContextSlots.loadUniform(), instanceCount, origin, direction, tMin, tMax, skipCsg);
 }
 
@@ -398,9 +337,7 @@ NwbShadowInstanceStatus NwbSwShadowInstanceOptics<const u32 occluder, const b8 s
                 const f16 smoothNormalWeight = NwbShadowSmoothNormalWeight(n0, n1, n2);
 
                 const VectorSingle objectNormal = n0 * triangleHit.w + n1 * triangleHit.u + n2 * triangleHit.v;
-                const VectorSingle uv0 = VectorSingle(a0.uv0.x, a0.uv0.y, 0.0f, 0.0f) * triangleHit.w
-                    + VectorSingle(a1.uv0.x, a1.uv0.y, 0.0f, 0.0f) * triangleHit.u
-                    + VectorSingle(a2.uv0.x, a2.uv0.y, 0.0f, 0.0f) * triangleHit.v;
+                const VectorSingle uv0 = VectorSingle(a0.uv0.x, a0.uv0.y, 0.0f, 0.0f) * triangleHit.w + VectorSingle(a1.uv0.x, a1.uv0.y, 0.0f, 0.0f) * triangleHit.u + VectorSingle(a2.uv0.x, a2.uv0.y, 0.0f, 0.0f) * triangleHit.v;
 
                 NwbShadowHit hit;
                 hit.meshInstanceIndex = material.meshInstanceIndex;

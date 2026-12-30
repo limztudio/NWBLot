@@ -48,12 +48,7 @@ class RefractionCaptureValidationPolicy{
         return generate && producesReusableGeometry;
     }
 
-    public b8 drawResourcesReady(
-        const Span<MaterialPassDrawItem> drawItems,
-        const MeshFrameBindingSnapshot frameBindings,
-        const RenderPath renderPath,
-        mut RendererMaterialSystem materialSystem
-    )const{
+    public b8 drawResourcesReady(const Span<MaterialPassDrawItem> drawItems, const MeshFrameBindingSnapshot frameBindings, const RenderPath renderPath, mut RendererMaterialSystem materialSystem)const{
         switch(renderPath){
         case RenderPath::MeshShader:
             return materialSystem.drawRecorder().meshMaterialPassDrawResourcesReady(drawItems, frameBindings);
@@ -85,13 +80,7 @@ void RecordRefractionCaptureRasterBatch(
 ){
     ViewportState viewport;
     viewport.addViewportAndScissorRect(avboitTargets.refractionFramebuffer.deref().getFramebufferInfo().getViewport());
-    MaterialPassDrawContext drawContext(
-        commandList,
-        viewport,
-        frameBindings,
-        MaterialPipelinePass::AvboitRefractionCapture,
-        true
-    );
+    MaterialPassDrawContext drawContext(commandList, viewport, frameBindings, MaterialPipelinePass::AvboitRefractionCapture, true);
     drawContext.setAvboitTargets(avboitTargets).setConservativeGeometryScissor(conservativeGeometryScissor);
     if(!generate)
         drawContext.setFramebuffer(avboitTargets.refractionFramebuffer);
@@ -122,12 +111,7 @@ b8 RecordRefractionCaptureDraw(
     mut CommandList commandList
 ){
     const RefractionCaptureValidationPolicy validationPolicy();
-    if(!validationPolicy.canRecordCaptureDraw(
-        avboitTargets.refractionFramebuffer.valid(),
-        frameBindings.frameReady(instanceCount, materialTypedByteCount),
-        csg,
-        csgResources.bindingValid()
-    ))
+    if(!validationPolicy.canRecordCaptureDraw(avboitTargets.refractionFramebuffer.valid(), frameBindings.frameReady(instanceCount, materialTypedByteCount), csg, csgResources.bindingValid()))
         return false;
 
     const b8 resourcesReady = validationPolicy.drawResourcesReady(drawItems, frameBindings, renderPath, materialSystem);
@@ -135,18 +119,7 @@ b8 RecordRefractionCaptureDraw(
         return false;
 
     commandList.endRenderPass();
-    RecordRefractionCaptureRasterBatch(
-        avboitTargets,
-        frameBindings,
-        csgResources,
-        drawItems,
-        csg,
-        renderPath,
-        generate,
-        conservativeGeometryScissor,
-        materialSystem,
-        commandList
-    );
+    RecordRefractionCaptureRasterBatch(avboitTargets, frameBindings, csgResources, drawItems, csg, renderPath, generate, conservativeGeometryScissor, materialSystem, commandList);
     commandList.endRenderPass();
     return true;
 }
@@ -194,13 +167,7 @@ class RefractionCaptureAttachments{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 CanRecordRefractionCaptureCapTask(
-    const b8 hasPipeline,
-    const b8 csgBindingValid,
-    const b8 hasFramebuffer,
-    const b8 slotsDescriptorValid,
-    const b8 receiverIndicesEmpty
-){
+b8 CanRecordRefractionCaptureCapTask(const b8 hasPipeline, const b8 csgBindingValid, const b8 hasFramebuffer, const b8 slotsDescriptorValid, const b8 receiverIndicesEmpty){
     return hasPipeline && csgBindingValid && hasFramebuffer && slotsDescriptorValid && !receiverIndicesEmpty;
 }
 
@@ -227,14 +194,7 @@ Expected<Name> FormatRefractionCaptureDrawIdentity(const usize drawTaskIndex){
     return ParseName(text.view());
 }
 
-b8 AppendRefractionCaptureUpload(
-    mut GpuTaskGraph graph,
-    mut GpuTaskId dependency,
-    const Name identity,
-    const GpuGraphResourceId destination,
-    const Expected<GpuUploadBlobId> blob,
-    const ResourceStates finalState
-){
+b8 AppendRefractionCaptureUpload(mut GpuTaskGraph graph, mut GpuTaskId dependency, const Name identity, const GpuGraphResourceId destination, const Expected<GpuUploadBlobId> blob, const ResourceStates finalState){
     if(!destination.valid() || !blob.has_value())
         return false;
     GpuTaskDesc desc = TaskDesc(identity, s_RefractionCaptureUploadLabel, dependency);
@@ -273,9 +233,11 @@ b8 AppendRefractionCaptureCsg(
         const auto clip = csgSystem.prepareCsgClipContextSlotData(targets, frame, csgResources, frameBindings, true);
         if(!clip.has_value())
             return false;
-        if(!AppendRefractionCaptureUpload(graph, dependency, s_RenderIdentityRenderRefractionCaptureCsgRangesUpload, ranges.value(), graph.copyUploadElements<NwbCsgReceiverRange>(frame.receiverRanges), ResourceStates::ShaderResource)
+        if(
+            !AppendRefractionCaptureUpload(graph, dependency, s_RenderIdentityRenderRefractionCaptureCsgRangesUpload, ranges.value(), graph.copyUploadElements<NwbCsgReceiverRange>(frame.receiverRanges), ResourceStates::ShaderResource)
             || !AppendRefractionCaptureUpload(graph, dependency, s_RenderIdentityRenderRefractionCaptureCsgCuttersUpload, cutters.value(), graph.copyUploadElements<NwbCsgCutter>(frame.cutters), ResourceStates::ShaderResource)
-            || !AppendRefractionCaptureUpload(graph, dependency, s_RenderIdentityRenderRefractionCaptureCsgContextUpload, slots.value(), graph.copyUploadValue(clip.value()), ResourceStates::ConstantBuffer))
+            || !AppendRefractionCaptureUpload(graph, dependency, s_RenderIdentityRenderRefractionCaptureCsgContextUpload, slots.value(), graph.copyUploadValue(clip.value()), ResourceStates::ConstantBuffer)
+        )
             return false;
     }
     uses.push_back(ReadBufferUse(ranges.value(), BufferRange(0u, frame.receiverRanges.size() * size_of<NwbCsgReceiverRange>())));
@@ -289,8 +251,12 @@ b8 AppendRefractionCaptureCsg(
         uses.push_back(ReadTextureUse(resource.value(), s_AllSubresources, ResourceStates::UnorderedAccess));
         return true;
     };
-    return appendIntervalRead(targets.transparentCsgRemovedIntervalDepth) && appendIntervalRead(targets.transparentCsgRemovedIntervalCapNormal)
-        && appendIntervalRead(targets.transparentCsgRemovedIntervalData) && appendIntervalRead(targets.transparentCsgRemovedIntervalCount);
+    return
+        appendIntervalRead(targets.transparentCsgRemovedIntervalDepth)
+        && appendIntervalRead(targets.transparentCsgRemovedIntervalCapNormal)
+        && appendIntervalRead(targets.transparentCsgRemovedIntervalData)
+        && appendIntervalRead(targets.transparentCsgRemovedIntervalCount)
+    ;
 }
 
 b8 AppendRefractionCaptureClear(mut GpuTaskGraph graph, mut GpuTaskId dependency, const Name identity, const GpuGraphResourceId destination, const b8 isDepth, const Color color){
@@ -315,10 +281,12 @@ b8 AppendRefractionCaptureClear(mut GpuTaskGraph graph, mut GpuTaskId dependency
 
 b8 AppendAllRefractionCaptureClears(mut GpuTaskGraph graph, mut GpuTaskId dependency, const RefractionCaptureAttachments attachments){
     const Color zero(0.0f, 0.0f, 0.0f, 0.0f);
-    return AppendRefractionCaptureClear(graph, dependency, s_RenderIdentityRenderRefractionClearDepth, attachments.depth, true, zero)
+    return
+        AppendRefractionCaptureClear(graph, dependency, s_RenderIdentityRenderRefractionClearDepth, attachments.depth, true, zero)
         && AppendRefractionCaptureClear(graph, dependency, s_RenderIdentityRenderRefractionClearNormalIor, attachments.normalIor, false, zero)
         && AppendRefractionCaptureClear(graph, dependency, s_RenderIdentityRenderRefractionClearTintCoverage, attachments.tintCoverage, false, zero)
-        && AppendRefractionCaptureClear(graph, dependency, s_RenderIdentityRenderRefractionClearInstance, attachments.instance, false, zero);
+        && AppendRefractionCaptureClear(graph, dependency, s_RenderIdentityRenderRefractionClearInstance, attachments.instance, false, zero)
+    ;
 }
 
 class RefractionCaptureCapReceivers{
@@ -341,11 +309,7 @@ void CopyRefractionCaptureItems(const Span<MaterialPassDrawItem> src, mut Vector
         dst.push_back(item);
 }
 
-Expected<RefractionCaptureCapReceivers> BuildRefractionCaptureCapDraws(
-    const DeferredFrameTargets targets,
-    const CsgGraphResourceSnapshot csgResources,
-    const CsgFrameGpuDataView frame
-){
+Expected<RefractionCaptureCapReceivers> BuildRefractionCaptureCapDraws(const DeferredFrameTargets targets, const CsgGraphResourceSnapshot csgResources, const CsgFrameGpuDataView frame){
     if(!csgResources.refractionCapFillPipeline.valid())
         return MakeUnexpected(Failure());
     const Rect workRect = ToCoreRect(frame.workRegion.resolveRect(targets.width, targets.height));
@@ -390,8 +354,7 @@ Expected<RefractionCaptureCapReceivers> BuildRefractionCaptureCapDraws(
             if(!sameMaterial){
                 for(usize prev = 0u; prev < d; ++prev){
                     const Rect prevRect = receivers.draws[prev].scissorRect;
-                    if(cur.scissorRect.minX < prevRect.maxX && prevRect.minX < cur.scissorRect.maxX
-                        && cur.scissorRect.minY < prevRect.maxY && prevRect.minY < cur.scissorRect.maxY){
+                    if(cur.scissorRect.minX < prevRect.maxX && prevRect.minX < cur.scissorRect.maxX && cur.scissorRect.minY < prevRect.maxY && prevRect.minY < cur.scissorRect.maxY){
                         anyOverlap = true;
                         break;
                     }
@@ -459,8 +422,7 @@ Expected<GpuTaskId> DeclareRefractionCaptureCaps(
     return capPass.submitBatch(
         lambda[mut csgSystemRef, const targetsRef, const csgResourcesCopy, const receiversShared](mut GpuGraphicsCommandContext cmdContext, const GpuTaskRecordContext context) -> b8{
             const borrow Vector<CsgRefractionCapDraw> capDraws = receiversShared.deref().draws;
-            if(!CanRecordRefractionCaptureCapTask(csgResourcesCopy.refractionCapFillPipeline.valid(), csgResourcesCopy.bindingValid(),
-                targetsRef.avboit.refractionFramebuffer.valid(), targetsRef.bindless.slotsBufferDescriptor.valid(), capDraws.empty()))
+            if(!CanRecordRefractionCaptureCapTask(csgResourcesCopy.refractionCapFillPipeline.valid(), csgResourcesCopy.bindingValid(), targetsRef.avboit.refractionFramebuffer.valid(), targetsRef.bindless.slotsBufferDescriptor.valid(), capDraws.empty()))
                 return false;
             return csgSystemRef.renderRefractionIntervalCaps(cmdContext.commandList(), targetsRef, csgResourcesCopy, capDraws);
         });
@@ -628,8 +590,10 @@ Expected<GpuTaskId> DeclareAvboitRefractionCapture(
     if(needMaterialUpload){
         const Span<NwbMeshInstanceData> instanceSpan = instances;
         const Span<u8> materialBytes = typedBytes;
-        if(!AppendRefractionCaptureUpload(graph, dependency, s_RenderIdentityRenderRefractionCaptureInstancesUpload, materialInstances, graph.copyUploadElements<NwbMeshInstanceData>(instanceSpan), ResourceStates::ShaderResource)
-            || !AppendRefractionCaptureUpload(graph, dependency, s_RenderIdentityRenderRefractionCaptureMaterialUpload, materialTyped, graph.copyUploadBytes<u32>(materialBytes), ResourceStates::ShaderResource))
+        if(
+            !AppendRefractionCaptureUpload(graph, dependency, s_RenderIdentityRenderRefractionCaptureInstancesUpload, materialInstances, graph.copyUploadElements<NwbMeshInstanceData>(instanceSpan), ResourceStates::ShaderResource)
+            || !AppendRefractionCaptureUpload(graph, dependency, s_RenderIdentityRenderRefractionCaptureMaterialUpload, materialTyped, graph.copyUploadBytes<u32>(materialBytes), ResourceStates::ShaderResource)
+        )
             return MakeUnexpected(Failure());
         if(!AppendInstanceTransformPatch(instanceTransformPatchContributor, instanceSpan, materialInstances, frameBindings, Name("render.avboit.refraction_capture.physics_patch"), graph, dependency))
             return MakeUnexpected(Failure());
@@ -796,8 +760,7 @@ Expected<GpuTaskId> DeclareAvboitRefractionCapture(
             }
         }
         if(hasCsg){
-            const auto capResult = DeclareRefractionCaptureCaps(graph, csgSystem, targets, csgResources, CsgFrameGpuDataView(csgFrameData),
-                commonUses, csgUses, opaqueDepth, attachments, setSpan.subspan(1u, setSpan.size() - 1u), dependency);
+            const auto capResult = DeclareRefractionCaptureCaps(graph, csgSystem, targets, csgResources, CsgFrameGpuDataView(csgFrameData), commonUses, csgUses, opaqueDepth, attachments, setSpan.subspan(1u, setSpan.size() - 1u), dependency);
             if(!capResult.has_value())
                 return MakeUnexpected(capResult.error());
             dependency = capResult.value();
@@ -895,8 +858,11 @@ Expected<GpuTaskId> DeclareAvboitRefractionCapture(
                     return false;
                 if(!batch.csgCompute.empty() && !policy.drawResourcesReady(Span<MaterialPassDrawItem>(batch.csgCompute), frameBindingsCopy, RenderPath::ComputeEmulation, materialSystem))
                     return false;
-                if(hasCsg && !batch.capDraws.empty() && !CanRecordRefractionCaptureCapTask(csgResourcesCopy.refractionCapFillPipeline.valid(), csgResourcesCopy.bindingValid(),
-                    targetsRef.avboit.refractionFramebuffer.valid(), targetsRef.bindless.slotsBufferDescriptor.valid(), false))
+                if(
+                    hasCsg
+                    && !batch.capDraws.empty()
+                    && !CanRecordRefractionCaptureCapTask(csgResourcesCopy.refractionCapFillPipeline.valid(), csgResourcesCopy.bindingValid(), targetsRef.avboit.refractionFramebuffer.valid(), targetsRef.bindless.slotsBufferDescriptor.valid(), false)
+                )
                     return false;
 
                 mut CommandList commandList = cmdCtx.commandList();

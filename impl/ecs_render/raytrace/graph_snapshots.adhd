@@ -139,10 +139,12 @@ class RayTracingRefractionGraphResources{
     }
 
     public b8 valid()const{
-        return this.tilePipelinesReady
+        return
+            this.tilePipelinesReady
             && this.viewBuffer.valid()
             && (this.usesHardwareTrace || this.screenFallbackReady)
-            && (!this.usesHardwareTrace || ((this.hardwarePipelinesReady || this.fastCsgPipelinesReady) && this.sceneTlas.valid() && this.tlas.valid() && this.materialContextSlotsBuffer.valid()));
+            && (!this.usesHardwareTrace || ((this.hardwarePipelinesReady || this.fastCsgPipelinesReady) && this.sceneTlas.valid() && this.tlas.valid() && this.materialContextSlotsBuffer.valid()))
+        ;
     }
 }
 

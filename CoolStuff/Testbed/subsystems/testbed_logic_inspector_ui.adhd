@@ -190,49 +190,37 @@ u32 LogicVectorLaneCount(const LogicFieldKind kind){
 }
 
 StringView LogicLaneSuffix(const u32 lane){
-    if(lane == 0u) return "_x";
-    if(lane == 1u) return "_y";
-    if(lane == 2u) return "_z";
+    if(lane == 0u)
+        return "_x";
+    if(lane == 1u)
+        return "_y";
+    if(lane == 2u)
+        return "_z";
     return "_w";
 }
 
 b8 IsLogicSignedKind(const LogicFieldKind kind){
-    return kind == LogicFieldKind::I8
-        || kind == LogicFieldKind::I16
-        || kind == LogicFieldKind::I32
-        || kind == LogicFieldKind::I64;
+    return kind == LogicFieldKind::I8 || kind == LogicFieldKind::I16 || kind == LogicFieldKind::I32 || kind == LogicFieldKind::I64;
 }
 
 b8 IsLogicUnsignedKind(const LogicFieldKind kind){
-    return kind == LogicFieldKind::U8
-        || kind == LogicFieldKind::U16
-        || kind == LogicFieldKind::U32
-        || kind == LogicFieldKind::U64;
+    return kind == LogicFieldKind::U8 || kind == LogicFieldKind::U16 || kind == LogicFieldKind::U32 || kind == LogicFieldKind::U64;
 }
 
 b8 IsLogicFloatVecKind(const LogicFieldKind kind){
-    return kind == LogicFieldKind::F32x2
-        || kind == LogicFieldKind::F32x3
-        || kind == LogicFieldKind::F32x4;
+    return kind == LogicFieldKind::F32x2 || kind == LogicFieldKind::F32x3 || kind == LogicFieldKind::F32x4;
 }
 
 b8 IsLogicIntVecKind(const LogicFieldKind kind){
-    return kind == LogicFieldKind::I32x2
-        || kind == LogicFieldKind::I32x3
-        || kind == LogicFieldKind::I32x4;
+    return kind == LogicFieldKind::I32x2 || kind == LogicFieldKind::I32x3 || kind == LogicFieldKind::I32x4;
 }
 
 b8 IsLogicUintVecKind(const LogicFieldKind kind){
-    return kind == LogicFieldKind::U32x2
-        || kind == LogicFieldKind::U32x3
-        || kind == LogicFieldKind::U32x4;
+    return kind == LogicFieldKind::U32x2 || kind == LogicFieldKind::U32x3 || kind == LogicFieldKind::U32x4;
 }
 
 b8 IsLogicTextKind(const LogicFieldKind kind){
-    return kind == LogicFieldKind::Name
-        || kind == LogicFieldKind::String
-        || kind == LogicFieldKind::CompactString
-        || kind == LogicFieldKind::AssetRef;
+    return kind == LogicFieldKind::Name || kind == LogicFieldKind::String || kind == LogicFieldKind::CompactString || kind == LogicFieldKind::AssetRef;
 }
 
 IntegerBounds MakeLogicIntegerBounds(const LogicFieldKind kind){
@@ -270,45 +258,66 @@ IntegerBounds MakeLogicIntegerBounds(const LogicFieldKind kind){
 }
 
 f32 LogicReadFloatVecLane(const LogicFieldValue val, const u32 lane){
-    if(lane == 0u) return val.floatVec.x;
-    if(lane == 1u) return val.floatVec.y;
-    if(lane == 2u) return val.floatVec.z;
+    if(lane == 0u)
+        return val.floatVec.x;
+    if(lane == 1u)
+        return val.floatVec.y;
+    if(lane == 2u)
+        return val.floatVec.z;
     return val.floatVec.w;
 }
 
 void LogicWriteFloatVecLane(mut LogicFieldValue val, const u32 lane, const f32 value){
-    if(lane == 0u) val.floatVec.x = value;
-    else if(lane == 1u) val.floatVec.y = value;
-    else if(lane == 2u) val.floatVec.z = value;
-    else val.floatVec.w = value;
+    if(lane == 0u)
+        val.floatVec.x = value;
+    else if(lane == 1u)
+        val.floatVec.y = value;
+    else if(lane == 2u)
+        val.floatVec.z = value;
+    else
+        val.floatVec.w = value;
 }
 
 i32 LogicReadIntVecLane(const LogicFieldValue val, const u32 lane){
-    if(lane == 0u) return val.intVec.x;
-    if(lane == 1u) return val.intVec.y;
-    if(lane == 2u) return val.intVec.z;
+    if(lane == 0u)
+        return val.intVec.x;
+    if(lane == 1u)
+        return val.intVec.y;
+    if(lane == 2u)
+        return val.intVec.z;
     return val.intVec.w;
 }
 
 void LogicWriteIntVecLane(mut LogicFieldValue val, const u32 lane, const i32 value){
-    if(lane == 0u) val.intVec.x = value;
-    else if(lane == 1u) val.intVec.y = value;
-    else if(lane == 2u) val.intVec.z = value;
-    else val.intVec.w = value;
+    if(lane == 0u)
+        val.intVec.x = value;
+    else if(lane == 1u)
+        val.intVec.y = value;
+    else if(lane == 2u)
+        val.intVec.z = value;
+    else
+        val.intVec.w = value;
 }
 
 u32 LogicReadUintVecLane(const LogicFieldValue val, const u32 lane){
-    if(lane == 0u) return val.uintVec.x;
-    if(lane == 1u) return val.uintVec.y;
-    if(lane == 2u) return val.uintVec.z;
+    if(lane == 0u)
+        return val.uintVec.x;
+    if(lane == 1u)
+        return val.uintVec.y;
+    if(lane == 2u)
+        return val.uintVec.z;
     return val.uintVec.w;
 }
 
 void LogicWriteUintVecLane(mut LogicFieldValue val, const u32 lane, const u32 value){
-    if(lane == 0u) val.uintVec.x = value;
-    else if(lane == 1u) val.uintVec.y = value;
-    else if(lane == 2u) val.uintVec.z = value;
-    else val.uintVec.w = value;
+    if(lane == 0u)
+        val.uintVec.x = value;
+    else if(lane == 1u)
+        val.uintVec.y = value;
+    else if(lane == 2u)
+        val.uintVec.z = value;
+    else
+        val.uintVec.w = value;
 }
 
 
@@ -415,15 +424,7 @@ class LogicInspectorUiState : NoCopy{
         this.m_fieldSlots.resize(outIdx);
     }
 
-    private b8 drawLogicField(
-        mut UiPaintContext context,
-        mut World world,
-        const ComponentInstanceId instanceId,
-        const usize fieldIndex,
-        mut ILogic logic,
-        const LogicFieldDescriptor desc,
-        const WidgetOptions rowBtnOpts
-    ){
+    private b8 drawLogicField(mut UiPaintContext context, mut World world, const ComponentInstanceId instanceId, const usize fieldIndex, mut ILogic logic, const LogicFieldDescriptor desc, const WidgetOptions rowBtnOpts){
         const u64 instKey = LogicInstanceKeyValue(instanceId);
         LogicFieldValue currentVal;
         if(!logic.readLogicField(fieldIndex, currentVal))
@@ -636,13 +637,7 @@ class LogicInspectorUiState : NoCopy{
         return declared;
     }
 
-    public b8 drawSection(
-        mut UiPaintContext context,
-        mut World world,
-        const EntityID selectedEntity,
-        const WidgetOptions btnOpts,
-        const LabelOptions hudLabel
-    ){
+    public b8 drawSection(mut UiPaintContext context, mut World world, const EntityID selectedEntity, const WidgetOptions btnOpts, const LabelOptions hudLabel){
         if(this.m_entity != selectedEntity){
             this.m_instanceSlots.clear();
             this.m_fieldSlots.clear();
@@ -672,11 +667,7 @@ class LogicInspectorUiState : NoCopy{
         declared = context.ui.beginScrollArea("lg_scroll", scrollOpts, this.m_scrollState) && declared;
 
         Vector<ComponentInstanceId> instanceIds;
-        world.forEachComponent<LogicComponent>(
-            selectedEntity,
-            lambda[mut instanceIds](const ComponentInstanceId instanceId, const LogicComponent comp) -> void{
-                instanceIds.push_back(instanceId);
-            });
+        world.forEachComponent<LogicComponent>(selectedEntity, lambda[mut instanceIds](const ComponentInstanceId instanceId, const LogicComponent comp) -> void{ instanceIds.push_back(instanceId); });
 
         for(usize ii = 0u; ii < instanceIds.size(); ++ii){
             const ComponentInstanceId instanceId = instanceIds[ii];

@@ -84,15 +84,7 @@ u64 BuildLightSpaceCsgCaptureIdentityWithMaterialHash(
     const Span<TextureHandle> textures
 ){
     assert(materials.size() == instances.size());
-    u64 identity = LightSpaceCaptureIdentityBuilder().buildCsgBaseIdentityWithMaterialHash(
-        state.captureGeometryIdentity,
-        state.snapshot.contentIdentity,
-        materials,
-        instances,
-        materialByteCount,
-        materialTypedHash,
-        textures.size()
-    );
+    u64 identity = LightSpaceCaptureIdentityBuilder().buildCsgBaseIdentityWithMaterialHash(state.captureGeometryIdentity, state.snapshot.contentIdentity, materials, instances, materialByteCount, materialTypedHash, textures.size());
     for(const TextureHandle texture : textures)
         Fnv64AppendValue(identity, texture.identity());
     return identity;
@@ -180,13 +172,7 @@ void AppendLightSpaceCsgReceiverWithBounds(
             receiver.boundsValid = TryTransformAabb(objectToWorld, localMin, localMax, worldMin, worldMax);
     }
     else if(state.allowRuntimeReceiverBoundsCull && mesh.runtimeMesh && CsgReceiverBoundsCanCull(mesh.conservativeLocalBounds)){
-        receiver.boundsValid = TryTransformAabb(
-            objectToWorld,
-            VectorSingle(mesh.conservativeLocalBounds.minBounds),
-            VectorSingle(mesh.conservativeLocalBounds.maxBounds),
-            worldMin,
-            worldMax
-        );
+        receiver.boundsValid = TryTransformAabb(objectToWorld, VectorSingle(mesh.conservativeLocalBounds.minBounds), VectorSingle(mesh.conservativeLocalBounds.maxBounds), worldMin, worldMax);
     }
     receiver.hasSolidTopology = !mesh.solidTriangleWords.empty();
     receiver.worldMin = f32x4(worldMin);
@@ -201,15 +187,7 @@ void AppendLightSpaceCsgReceiverWithBounds(
     GpuBuffer<NwbBvhNode> swBvhNodes;
     if(mesh.swBvhNodeHeapHandle.valid())
         swBvhNodes = GpuBuffer<NwbBvhNode>(mesh.swBvhNodeHeapHandle.slot());
-    state.instances.push_back(BuildLightSpaceCsgInstanceGpu(
-        worldToObject,
-        localMin,
-        localMax,
-        mesh.meshletPrimitiveIndexCount,
-        runtimeBounds,
-        state.hardware,
-        swBvhNodes
-    ));
+    state.instances.push_back(BuildLightSpaceCsgInstanceGpu(worldToObject, localMin, localMax, mesh.meshletPrimitiveIndexCount, runtimeBounds, state.hardware, swBvhNodes));
     state.instanceEntityIds.push_back(entity.id);
     state.solidTriangleMasks.push_back(mesh.solidTriangleWords);
 }
@@ -260,14 +238,8 @@ b8 FinishLightSpaceCsgGather(const CsgShapeRegistry registry, mut LightSpaceCsgS
         state.headerFlags
     ))
         return false;
-    LightSpaceCaptureIdentityBuilder().updateCsgInstances(
-        state.instances,
-        state.snapshot.identity
-    );
-    LightSpaceShadowLogReporter().reportUnsupportedLimitations(
-        state.snapshot.receiverRanges,
-        state.limitationLogged
-    );
+    LightSpaceCaptureIdentityBuilder().updateCsgInstances(state.instances, state.snapshot.identity);
+    LightSpaceShadowLogReporter().reportUnsupportedLimitations(state.snapshot.receiverRanges, state.limitationLogged);
     return true;
 }
 

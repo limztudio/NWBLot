@@ -31,25 +31,10 @@ b8 ValidateTextureRuntimePayload(
 ){
     if(!hasValidVirtualPath)
         return false;
-    return ValidateTextureAssetPayload(
-        virtualPath,
-        payloadFormat,
-        dimension,
-        width,
-        height,
-        depth,
-        alphaMode,
-        alphaConstantUnorm8,
-        mipLevels,
-        payloadBytes
-    );
+    return ValidateTextureAssetPayload(virtualPath, payloadFormat, dimension, width, height, depth, alphaMode, alphaConstantUnorm8, mipLevels, payloadBytes);
 }
 
-Expected<usize> TryResolveSeparateAlphaUastcByteOffset(
-    const b8 hasSeparateAlpha,
-    const Span<TextureMipLevel> mipLevels,
-    const usize totalPayloadByteCount
-){
+Expected<usize> TryResolveSeparateAlphaUastcByteOffset(const b8 hasSeparateAlpha, const Span<TextureMipLevel> mipLevels, const usize totalPayloadByteCount){
     if(!hasSeparateAlpha)
         return MakeUnexpected(Failure());
     const u64 primaryBytes = ComputeTexturePrimaryPayloadByteCount(mipLevels);
@@ -105,11 +90,7 @@ u64 Texture::primaryPayloadByteCount()const{
 }
 
 Span<u8> Texture::alphaUastcBlocks()const{
-    const Expected<usize> offset = TryResolveSeparateAlphaUastcByteOffset(
-        this.m_alphaMode == TextureAlphaMode::SeparateUastcLdr4x4,
-        this.m_mipLevels,
-        this.m_payloadBytes.size()
-    );
+    const Expected<usize> offset = TryResolveSeparateAlphaUastcByteOffset(this.m_alphaMode == TextureAlphaMode::SeparateUastcLdr4x4, this.m_mipLevels, this.m_payloadBytes.size());
     if(!offset.has_value())
         return Span<u8>();
     const Span<u8> payloadView = this.m_payloadBytes;

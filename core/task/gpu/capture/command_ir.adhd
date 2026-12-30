@@ -152,7 +152,15 @@ extern class GpuCommandIrCapture{
     GpuCommandIrCapture(mut GraphicsAllocator allocator);
     b8 beginRecordingAttempt(...);
     b8 captureBindComputeHeap(...);
-    b8 captureBindGraphicsHeap(mut GpuDescriptorHeap heap, const GpuTaskId task, const GpuSubmissionPacketId packet, const GpuPhysicalQueueId queue, const GpuGraphPipelineId pipeline, const GraphicsPipelineHandle pipelineOwner, const GpuCommandIrOwnerAnchor descriptorOwner);
+    b8 captureBindGraphicsHeap(
+        mut GpuDescriptorHeap heap,
+        const GpuTaskId task,
+        const GpuSubmissionPacketId packet,
+        const GpuPhysicalQueueId queue,
+        const GpuGraphPipelineId pipeline,
+        const GraphicsPipelineHandle pipelineOwner,
+        const GpuCommandIrOwnerAnchor descriptorOwner
+    );
     b8 captureClearBuffer(...);
     b8 captureClearTexture(...);
     b8 captureClearTextureRectUInt(...);

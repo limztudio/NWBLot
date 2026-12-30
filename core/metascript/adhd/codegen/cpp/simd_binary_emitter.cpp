@@ -43,13 +43,7 @@ b8 SimdBinaryEmitter::tryEmit(MString& out, const TokenType::Enum binaryOp, cons
             out.append(matRegType.data(), matRegType.size());
             out.append(" __b = ");
             m_emitter.emitSimdRegExpr(out, rhs, simdType);
-            SimdEmissionFragments::EmitSimdMatrixBinaryRowInitSuffix(
-                out,
-                matRegType,
-                binaryOp == TokenType::Plus
-                    ? (isDouble ? "::VectorDoubleAdd(" : "::VectorAdd(")
-                    : (isDouble ? "::VectorDoubleSubtract(" : "::VectorSubtract(")
-            );
+            SimdEmissionFragments::EmitSimdMatrixBinaryRowInitSuffix(out, matRegType, binaryOp == TokenType::Plus ? (isDouble ? "::VectorDoubleAdd(" : "::VectorAdd(") : (isDouble ? "::VectorDoubleSubtract(" : "::VectorSubtract("));
             return true;
         }
         if(binaryOp == TokenType::Star){

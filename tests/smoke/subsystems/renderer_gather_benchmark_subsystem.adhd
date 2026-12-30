@@ -66,8 +66,7 @@ class RendererGatherBenchmarkSubsystem : ISubsystem{
         this.m_memoryEnabled = modeView == s_GatherBenchmarkMemoryMode;
         this.m_runtime = workload == s_GatherBenchmarkRuntimeWorkload;
 
-        const b8 hasRayQuery = rt.graphics.queryFeatureSupport(Feature::RayTracingAccelStruct)
-            && rt.graphics.queryFeatureSupport(Feature::RayQuery);
+        const b8 hasRayQuery = rt.graphics.queryFeatureSupport(Feature::RayTracingAccelStruct) && rt.graphics.queryFeatureSupport(Feature::RayQuery);
         if(!hasRayQuery){
             error("RendererGatherBenchmark: hardware ray queries are required");
             return false;
@@ -148,15 +147,7 @@ class RendererGatherBenchmarkSubsystem : ISubsystem{
         if(this.m_compilerProbe.valid() && !this.m_compilerProbe.deref().write())
             error("RendererGatherBenchmark: compiler statistics diagnostic is incomplete or could not be written");
         const RendererGatherBenchmarkSceneCounts sceneCounts = this.m_scene.counts();
-        if(!this.m_probe.write(
-            StringView(this.m_output),
-            StringView(this.m_workload),
-            this.m_memoryEnabled,
-            sceneCounts.renderers,
-            sceneCounts.runtimeRenderers,
-            sceneCounts.transparentRenderers,
-            sceneCounts.runtimeOwners
-        )){
+        if(!this.m_probe.write(StringView(this.m_output), StringView(this.m_workload), this.m_memoryEnabled, sceneCounts.renderers, sceneCounts.runtimeRenderers, sceneCounts.transparentRenderers, sceneCounts.runtimeOwners)){
             error("RendererGatherBenchmark: complete result could not be written; successful frames {}", this.m_probe.successfulFrames());
         }
         if(this.m_timingRegistered && this.m_timingPass.valid()){
@@ -184,20 +175,11 @@ class RendererGatherBenchmarkSubsystem : ISubsystem{
         }
         this.m_scene.setResolvedCounts(readyRenderers, readyRuntimeRenderers);
         const RendererGatherBenchmarkSceneCounts sceneCounts = this.m_scene.counts();
-        if(
-            sceneCounts.renderers != 65u
-            || (this.m_runtime && (sceneCounts.runtimeRenderers != 8u || sceneCounts.runtimeOwners != 8u))
-            || (!this.m_runtime && sceneCounts.runtimeRenderers != 0u)
-        ){
+        if(sceneCounts.renderers != 65u || (this.m_runtime && (sceneCounts.runtimeRenderers != 8u || sceneCounts.runtimeOwners != 8u)) || (!this.m_runtime && sceneCounts.runtimeRenderers != 0u)){
             error("RendererGatherBenchmark: actual ready renderer/runtime counts do not match the workload");
             return false;
         }
-        [essential] info(
-            "RendererGatherBenchmark: warmed ready renderers {} runtime {} transparent {}"
-            , sceneCounts.renderers
-            , sceneCounts.runtimeRenderers
-            , sceneCounts.transparentRenderers
-        );
+        [essential] info("RendererGatherBenchmark: warmed ready renderers {} runtime {} transparent {}", sceneCounts.renderers, sceneCounts.runtimeRenderers, sceneCounts.transparentRenderers);
         return true;
     }
 }

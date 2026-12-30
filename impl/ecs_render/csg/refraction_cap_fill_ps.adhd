@@ -48,11 +48,7 @@ class CsgRefractionCapFillPipeline{
             discard;
 
         const VectorSingle encodedNormal = NwbSafeNormalize(VectorSingle(surface.normal), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
-        const VectorSingle clampedTint = Clamp(
-            VectorSingle(cast<f32>(surface.shadowAbsorptionTint.x), cast<f32>(surface.shadowAbsorptionTint.y), cast<f32>(surface.shadowAbsorptionTint.z), 0.0f),
-            VectorSingle(0.0f),
-            VectorSingle(1.0f)
-        );
+        const VectorSingle clampedTint = Clamp(VectorSingle(cast<f32>(surface.shadowAbsorptionTint.x), cast<f32>(surface.shadowAbsorptionTint.y), cast<f32>(surface.shadowAbsorptionTint.z), 0.0f), VectorSingle(0.0f), VectorSingle(1.0f));
         const f16 clampedCoverage = cast<f16>(Clamp(cast<f32>(surface.renderCoverage), 0.0f, 1.0f));
         const f32x2u packedEntity = NwbAvboitPackRefractionCapIdentity(contextSlots.meshInstances.loadUniform(receiver.materialContext.z).entityId);
 

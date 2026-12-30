@@ -22,27 +22,12 @@ b8 HasTransparentCsgPassCandidateWork(const b8 hasTransparentRenderers, const Cs
     return hasTransparentRenderers && CsgFrameHasReceiverPassWork(csgFrameState, CsgReceiverPass::Transparent);
 }
 
-b8 HasValidTransparentCsgUploadElementCounts(
-    const usize instanceCount,
-    const usize instanceByteSize,
-    const usize receiverRangeCount,
-    const usize receiverRangeByteSize,
-    const usize cutterCount,
-    const usize cutterByteSize
-){
+b8 HasValidTransparentCsgUploadElementCounts(const usize instanceCount, const usize instanceByteSize, const usize receiverRangeCount, const usize receiverRangeByteSize, const usize cutterCount, const usize cutterByteSize){
     assert(instanceByteSize != 0u && receiverRangeByteSize != 0u && cutterByteSize != 0u);
-    return instanceCount <= usize.max / instanceByteSize
-        && receiverRangeCount <= usize.max / receiverRangeByteSize
-        && cutterCount <= usize.max / cutterByteSize
-    ;
+    return instanceCount <= usize.max / instanceByteSize && receiverRangeCount <= usize.max / receiverRangeByteSize && cutterCount <= usize.max / cutterByteSize;
 }
 
-b8 IsAvboitCsgIntervalCombineGraphOwned(
-    const b8 streamsUploaded,
-    const b8 preCaptured,
-    const b8 intervalCombineCaptured,
-    const b8 intervalCombineUploaded
-){
+b8 IsAvboitCsgIntervalCombineGraphOwned(const b8 streamsUploaded, const b8 preCaptured, const b8 intervalCombineCaptured, const b8 intervalCombineUploaded){
     return streamsUploaded && preCaptured && intervalCombineCaptured && intervalCombineUploaded;
 }
 
@@ -85,11 +70,10 @@ Expected<FrameGraphTransparentCsgTaskResult> FrameGraphTransparentCsgTasks::decl
     avboitIntervalResourceUses.push_back(ReadUse(inputs.resources.avboitMaterialDomain));
     avboitIntervalResourceUses.push_back(ReadWriteUse(inputs.resources.avboitCsgDomain, ResourceStates::ShaderResource));
 
-    if(prePayload.transparentCsgStreamsUploaded && !objectGeometry.prepare(
-        prePayload.transparentCsgSnapshot.receiverSurfaceDrawItemsView().indexedDrawItems,
-        prePayload.frameBindings, inputs.timingTicket, Optional<const GraphicsPrefixTimingTicket>(),
-        intervalDependency, avboitIntervalResourceUses
-    ))
+    if(
+        prePayload.transparentCsgStreamsUploaded
+        && !objectGeometry.prepare(prePayload.transparentCsgSnapshot.receiverSurfaceDrawItemsView().indexedDrawItems, prePayload.frameBindings, inputs.timingTicket, Optional<const GraphicsPrefixTimingTicket>(), intervalDependency, avboitIntervalResourceUses)
+    )
         return MakeUnexpected(Failure());
 
     GpuTaskSchedulingHint avboitIntervalScheduling;
@@ -126,13 +110,8 @@ Expected<FrameGraphTransparentCsgTaskResult> FrameGraphTransparentCsgTasks::decl
         GpuGraphGraphicsPass prePass(avboitIntervalDesc, this.m_graph, intervalCombinePayload.csgSystem.graphics(), intervalCombinePayload.csgSystem.graphicsPipelineCache());
         prePass.addRequiredCapabilities(GpuQueueCapability::Compute);
         prePass.setTimingTicket(prePayload.timingTicket);
-        prePass.setDiscarded(lambda[mut preIntervalsTiming]() -> void{
-            DiscardGpuTimingMeasure(preIntervalsTiming);
-        });
-        preTaskResult = prePass.submitBatch(
-            lambda[const preShared](mut GpuGraphicsCommandContext cmdCtx, const GpuTaskRecordContext context) -> b8{
-                return preShared.deref().record(cmdCtx.commandList());
-            });
+        prePass.setDiscarded(lambda[mut preIntervalsTiming]() -> void{ DiscardGpuTimingMeasure(preIntervalsTiming); });
+        preTaskResult = prePass.submitBatch(lambda[const preShared](mut GpuGraphicsCommandContext cmdCtx, const GpuTaskRecordContext context) -> b8{ return preShared.deref().record(cmdCtx.commandList()); });
     }
     else{
         mut GpuTimingSubmissionTicket preTimingTicket = prePayload.timingTicket;
@@ -146,9 +125,7 @@ Expected<FrameGraphTransparentCsgTaskResult> FrameGraphTransparentCsgTasks::decl
                 GpuTimingTicketRecordingScope timingRecording(preTimingTicket);
                 return true;
             })
-            .setDiscarded(lambda[mut preIntervalsTiming]() -> void{
-                DiscardGpuTimingMeasure(preIntervalsTiming);
-            })
+            .setDiscarded(lambda[mut preIntervalsTiming]() -> void{ DiscardGpuTimingMeasure(preIntervalsTiming); })
         ;
         preTaskResult = this.m_graph.addBarrierTask(avboitIntervalDesc, GpuTaskCommandRequirements(GpuQueueCapability::Graphics | GpuQueueCapability::Compute), preHooks);
     }
@@ -203,20 +180,16 @@ Expected<FrameGraphTransparentCsgTaskResult> FrameGraphTransparentCsgTasks::decl
         }
         const Shared<TransparentCsgComputeIntervalSnapshot> combineSnapshotShared = combineSnapshotResult.value();
         const b8 combineBuffersUploaded = intervalCombinePayload.csgFrameBuffersUploaded;
-        GpuGraphComputePass intervalCombinePass(
-            avboitIntervalCombineDesc,
-            this.m_graph,
-            combineCsgSystem.graphics(),
-            combineCsgSystem.kernelPipelineCache()
-        );
+        GpuGraphComputePass intervalCombinePass(avboitIntervalCombineDesc, this.m_graph, combineCsgSystem.graphics(), combineCsgSystem.kernelPipelineCache());
         intervalCombinePass.setTimingTicket(intervalCombinePayload.timingTicket);
         intervalCombinePass.addRequiredCapabilities(GpuQueueCapability::Transfer);
         intervalCombinePass.endRenderPassAfterLaunch();
-        intervalCombinePass.setDiscarded(lambda[mut combineIntervalsTiming]() -> void{
-            DiscardGpuTimingMeasure(combineIntervalsTiming);
-        });
+        intervalCombinePass.setDiscarded(lambda[mut combineIntervalsTiming]() -> void{ DiscardGpuTimingMeasure(combineIntervalsTiming); });
         const auto csgIntervalCombineTaskResult = intervalCombinePass.submitBatch(
-            lambda[mut combineCsgSystem, mut combineTargets, mut combineIntervalsTiming, const combineFrameBindings, const combineCsgResources, const combineSnapshotShared, const combineBuffersUploaded](mut GpuKernelCommandContext cmdContext, const GpuTaskRecordContext context) -> b8{
+            lambda[mut combineCsgSystem, mut combineTargets, mut combineIntervalsTiming, const combineFrameBindings, const combineCsgResources, const combineSnapshotShared, const combineBuffersUploaded](
+                mut GpuKernelCommandContext cmdContext,
+                const GpuTaskRecordContext context
+            ) -> b8{
                 const borrow TransparentCsgComputeIntervalSnapshot combineSnapshot = combineSnapshotShared.deref();
                 if(!combineSnapshot.captured)
                     return false;
@@ -225,7 +198,15 @@ Expected<FrameGraphTransparentCsgTaskResult> FrameGraphTransparentCsgTasks::decl
                 const CsgFrameGpuDataView frame = combineSnapshot.csgFrameDataView();
                 const b8 frameReady = combineFrameBindings.frameReady(combineSnapshot.instanceCount, combineSnapshot.materialTypedByteCount);
                 const b8 csgReady = combineCsgResources.frameReady(frame);
-                if(!EvaluateTransparentCsgIntervalReadiness(combineBuffersUploaded, combineTargets.depthReadOnlyFramebuffer.valid(), combineSnapshot.hasReceiverSurfaceDrawItems, frame.hasWork(), frameReady, csgReady, combineSnapshot.receiverSurfaceDrawResourcesReady))
+                if(!EvaluateTransparentCsgIntervalReadiness(
+                    combineBuffersUploaded,
+                    combineTargets.depthReadOnlyFramebuffer.valid(),
+                    combineSnapshot.hasReceiverSurfaceDrawItems,
+                    frame.hasWork(),
+                    frameReady,
+                    csgReady,
+                    combineSnapshot.receiverSurfaceDrawResourcesReady
+                ))
                     DiscardGpuTimingMeasure(combineIntervalsTiming);
                 else{
                     const b8 dispatched = combineCsgSystem.dispatchCsgIntervalCombine(cmdContext.commandList(), combineTargets, frame, combineCsgResources, combineFrameBindings);
@@ -373,51 +354,19 @@ Expected<TransparentCsgIntervalProducerResult> TransparentCsgIntervalBuilder::de
                 warning("RendererSystem: could not retain immutable transparent CSG interval upload data");
                 return MakeUnexpected(Failure());
             }
-            if(!AppendImmutableBufferUpload(
-                instances.value(),
-                inputs.resources.materialInstances,
-                s_RenderNameRenderAvboitTransparentCsgMaterialInstancesUpload,
-                "Transparent CSG Material Instances Upload",
-                false,
-                this.m_graph,
-                result.uploadTask
-            )){
+            if(!AppendImmutableBufferUpload(instances.value(), inputs.resources.materialInstances, s_RenderNameRenderAvboitTransparentCsgMaterialInstancesUpload, "Transparent CSG Material Instances Upload", false, this.m_graph, result.uploadTask)){
                 warning("RendererSystem: could not declare transparent CSG material instance upload");
                 return MakeUnexpected(Failure());
             }
-            if(!AppendImmutableBufferUpload(
-                material.value(),
-                inputs.resources.materialTyped,
-                s_RenderNameRenderAvboitTransparentCsgMaterialTypedUpload,
-                "Transparent CSG Material Typed Upload",
-                true,
-                this.m_graph,
-                result.uploadTask
-            )){
+            if(!AppendImmutableBufferUpload(material.value(), inputs.resources.materialTyped, s_RenderNameRenderAvboitTransparentCsgMaterialTypedUpload, "Transparent CSG Material Typed Upload", true, this.m_graph, result.uploadTask)){
                 warning("RendererSystem: could not declare transparent CSG material typed upload");
                 return MakeUnexpected(Failure());
             }
-            if(!AppendImmutableBufferUpload(
-                receivers.value(),
-                inputs.resources.csgReceiverRanges,
-                s_RenderNameRenderAvboitTransparentCsgReceiverRangesUpload,
-                "Transparent CSG Receiver Ranges Upload",
-                true,
-                this.m_graph,
-                result.uploadTask
-            )){
+            if(!AppendImmutableBufferUpload(receivers.value(), inputs.resources.csgReceiverRanges, s_RenderNameRenderAvboitTransparentCsgReceiverRangesUpload, "Transparent CSG Receiver Ranges Upload", true, this.m_graph, result.uploadTask)){
                 warning("RendererSystem: could not declare transparent CSG receiver-range upload");
                 return MakeUnexpected(Failure());
             }
-            if(!AppendImmutableBufferUpload(
-                cutters.value(),
-                inputs.resources.csgCutters,
-                s_RenderNameRenderAvboitTransparentCsgCuttersUpload,
-                "Transparent CSG Cutters Upload",
-                true,
-                this.m_graph,
-                result.uploadTask
-            )){
+            if(!AppendImmutableBufferUpload(cutters.value(), inputs.resources.csgCutters, s_RenderNameRenderAvboitTransparentCsgCuttersUpload, "Transparent CSG Cutters Upload", true, this.m_graph, result.uploadTask)){
                 warning("RendererSystem: could not declare transparent CSG cutter upload");
                 return MakeUnexpected(Failure());
             }
@@ -447,15 +396,7 @@ Expected<TransparentCsgIntervalProducerResult> TransparentCsgIntervalBuilder::de
                 warning("RendererSystem: could not declare transparent CSG interval-state upload");
                 return MakeUnexpected(Failure());
             }
-            if(!AppendInstanceTransformPatch(
-                inputs.instanceTransformPatchContributor,
-                instanceValues,
-                inputs.resources.materialInstances,
-                inputs.frameBindings,
-                Name("render.avboit.transparent_csg.physics_patch"),
-                this.m_graph,
-                result.uploadTask
-            )){
+            if(!AppendInstanceTransformPatch(inputs.instanceTransformPatchContributor, instanceValues, inputs.resources.materialInstances, inputs.frameBindings, Name("render.avboit.transparent_csg.physics_patch"), this.m_graph, result.uploadTask)){
                 warning("RendererSystem: could not declare transparent CSG physics transform patch");
                 return MakeUnexpected(Failure());
             }
@@ -489,12 +430,7 @@ Expected<TransparentCsgIntervalProducerResult> TransparentCsgIntervalBuilder::de
         clearDesc.csgRemovedIntervalCountDescriptor = inputs.targets.bindless.transparentCsgRemovedIntervalCount;
         clearDesc.clearRect = ToCoreRect(avboitPrePayload.transparentCsgSnapshot.frameData.workRegion.resolveRect(inputs.targets.width, inputs.targets.height));
         clearDesc.dependencyTask = result.uploadTask;
-        const Expected<GpuTaskId> clearResult = DeclareCsgIntervalRectClearTask(
-            clearDesc,
-            this.m_graph,
-            this.m_csgSystem,
-            intervalClearTimingState
-        );
+        const Expected<GpuTaskId> clearResult = DeclareCsgIntervalRectClearTask(clearDesc, this.m_graph, this.m_csgSystem, intervalClearTimingState);
         if(!clearResult.has_value())
             return MakeUnexpected(Failure());
         this.m_avboitSystem.taskGraphStage().m_transparentCsgIntervalClearTask = clearResult.value();

@@ -447,14 +447,7 @@ private:
 
 
     public:
-        ParallelRangeGroup(
-            const NotNull<const void*> rangeContext,
-            const NotNull<RangeFunction> rangeInvoke,
-            const usize rangeBegin,
-            const usize rangeChunkCount,
-            const usize rangeChunkSize,
-            const usize rangeRemainder
-        )noexcept
+        ParallelRangeGroup(const NotNull<const void*> rangeContext, const NotNull<RangeFunction> rangeInvoke, const usize rangeBegin, const usize rangeChunkCount, const usize rangeChunkSize, const usize rangeRemainder)noexcept
             : context(rangeContext)
             , invoke(rangeInvoke)
             , begin(rangeBegin)
@@ -755,13 +748,7 @@ private:
     void addActiveDepthLocked(usize workerIndex, CpuAffinity::Enum affinity, b8& outReachedSaturation)noexcept;
     void removeActiveDepthLocked(usize workerIndex, CpuAffinity::Enum affinity)noexcept;
     void beginClaimedLocked(TaskMeta& meta, ClaimedExecution& outClaim, u32 index, usize workerIndex, CpuAffinity::Enum affinity, b8 cooperative, b8 computeWakePlan, b8 countDepth = true)noexcept;
-    void executeClaimed(
-        ClaimedExecution& claimed,
-        ClaimedExecution* nextClaim,
-        usize workerIndex,
-        CpuAffinity::Enum affinity,
-        const ClaimPipeline* pipeline = nullptr
-    );
+    void executeClaimed(ClaimedExecution& claimed, ClaimedExecution* nextClaim, usize workerIndex, CpuAffinity::Enum affinity, const ClaimPipeline* pipeline = nullptr);
     void beginAbortAndNotifyNoexcept()noexcept;
     void runWaitSchedulerLoop();
     void runWaitTaskLoop(TaskHandle handle);
@@ -1064,9 +1051,7 @@ Expected<void, CpuTaskAdmissionError::Enum> CpuTaskScheduler::parallelFor(usize 
         grainSize,
         options,
         MakeNotNull(static_cast<const void*>(&range)),
-        NotNull<RangeFunction>([](NotNull<const void*> context, const usize first, const usize last)noexcept(noexcept((*static_cast<const decltype(range)*>(context.get()))(first, last))){
-            (*static_cast<const decltype(range)*>(context.get()))(first, last);
-        })
+        NotNull<RangeFunction>([](NotNull<const void*> context, const usize first, const usize last)noexcept(noexcept((*static_cast<const decltype(range)*>(context.get()))(first, last))){ (*static_cast<const decltype(range)*>(context.get()))(first, last); })
     );
 }
 

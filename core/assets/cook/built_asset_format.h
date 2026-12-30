@@ -75,18 +75,8 @@ namespace BuiltAssetFormatDetail{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] b8 EncodeBuiltAssetBytes(
-    u32 flags,
-    const Sha256Digest& paramSha256,
-    AStringView sourcePathText,
-    Span<const BuiltAssetEncodeEntry> entries,
-    Vector<u8, ScratchArena>& outBytes
-);
-[[nodiscard]] b8 DecodeBuiltAssetBytes(
-    Span<const u8> bytes,
-    DecodedBuiltAssetFileView& outFile,
-    Vector<DecodedBuiltAssetEntryView, ScratchArena>& outEntries
-);
+[[nodiscard]] b8 EncodeBuiltAssetBytes(u32 flags, const Sha256Digest& paramSha256, AStringView sourcePathText, Span<const BuiltAssetEncodeEntry> entries, Vector<u8, ScratchArena>& outBytes);
+[[nodiscard]] b8 DecodeBuiltAssetBytes(Span<const u8> bytes, DecodedBuiltAssetFileView& outFile, Vector<DecodedBuiltAssetEntryView, ScratchArena>& outEntries);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

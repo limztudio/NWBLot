@@ -39,25 +39,10 @@ Expected<ComputePipelineHandle> AcquireRendererComputePipeline(
     const GpuDescriptorHeap heap = device.getDescriptorHeap();
     if(!heap.isInitialized() || (includeAccelStruct && !heap.hasAccelStructLayout()))
         return MakeUnexpected(Failure());
-    return cache.acquire<ShaderArchivePathResolver>(
-        shaderId,
-        variantName,
-        includeAccelStruct,
-        loadOptions,
-        shaderSystem.assetManager(),
-        shaderSystem.shaderPathResolver()
-    );
+    return cache.acquire<ShaderArchivePathResolver>(shaderId, variantName, includeAccelStruct, loadOptions, shaderSystem.assetManager(), shaderSystem.shaderPathResolver());
 }
 
-b8 RegisterRendererComputePipeline(
-    const Name requiredSubsystem,
-    mut GpuKernelPipelineCache cache,
-    mut Device device,
-    mut RendererShaderSystem shaderSystem,
-    const Name shaderId,
-    const StringView variantName,
-    const b8 includeAccelStruct
-){
+b8 RegisterRendererComputePipeline(const Name requiredSubsystem, mut GpuKernelPipelineCache cache, mut Device device, mut RendererShaderSystem shaderSystem, const Name shaderId, const StringView variantName, const b8 includeAccelStruct){
     return AcquireRendererComputePipeline(requiredSubsystem, cache, device, shaderSystem, shaderId, variantName, includeAccelStruct, ShaderLoadOptions()).has_value();
 }
 
@@ -118,12 +103,7 @@ Name ResolveRendererComputeSubsystemName(const RendererComputeSubsystem required
     return s_SubsystemNameRenderer;
 }
 
-void ConfigureRendererComputeAutoAcquire(
-    const RendererComputeSubsystem requiredSubsystem,
-    mut GpuKernelPipelineCache cache,
-    mut Device device,
-    mut RendererShaderSystem shaderSystem
-){
+void ConfigureRendererComputeAutoAcquire(const RendererComputeSubsystem requiredSubsystem, mut GpuKernelPipelineCache cache, mut Device device, mut RendererShaderSystem shaderSystem){
     cache.setAutoAcquire(
         lambda[const requiredSubsystem, mut cache, mut device, mut shaderSystem](const Name shaderAssetId, const StringView variantName, const b8 includeAccelStruct, const ShaderLoadOptions loadOptions) -> Expected<ComputePipelineHandle>{
             return AcquireRendererComputePipeline(ResolveRendererComputeSubsystemName(requiredSubsystem), cache, device, shaderSystem, shaderAssetId, variantName, includeAccelStruct, loadOptions);

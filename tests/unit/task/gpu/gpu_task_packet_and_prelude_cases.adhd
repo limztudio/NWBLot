@@ -82,8 +82,7 @@ class DiscardOnlyTaskPayload{
 
 
 Expected<GpuTaskId> AddThrowingResetTask(const GpuTaskDesc desc, mut GpuTaskGraph graph, mut u32 destructions, mut u32 discards){
-    return graph.addPayloadTaskFrom<GpuPacketThrowingResetTask>(desc,
-        lambda[mut destructions, mut discards]() -> GpuPacketThrowingResetTask{ return GpuPacketThrowingResetTask(destructions, discards); });
+    return graph.addPayloadTaskFrom<GpuPacketThrowingResetTask>(desc, lambda[mut destructions, mut discards]() -> GpuPacketThrowingResetTask{ return GpuPacketThrowingResetTask(destructions, discards); });
 }
 
 Expected<GpuTaskId> AddBorrowedPayloadLifetimeTask(const GpuTaskDesc desc, const b8 throwOnDiscard, mut GpuTaskGraph graph, mut b8 alive, mut u32 destructions, mut u32 discards, mut u32 lateUses){
@@ -104,15 +103,7 @@ b8 UnwindWithScopeExitResetPreservesOriginalFailure(mut GpuTaskGraph graph){
     });
 }
 
-b8 RetireTwoBorrowedPayloadsCatchesDiscardFailure(
-    mut GpuGraphSubmissionTransaction transaction,
-    mut GpuTaskGraph graph,
-    mut GpuCompiledGraph compiledGraph,
-    mut b8 alive,
-    mut u32 destructions,
-    mut u32 discards,
-    mut u32 lateUses
-){
+b8 RetireTwoBorrowedPayloadsCatchesDiscardFailure(mut GpuGraphSubmissionTransaction transaction, mut GpuTaskGraph graph, mut GpuCompiledGraph compiledGraph, mut b8 alive, mut u32 destructions, mut u32 discards, mut u32 lateUses){
     b8 bothAdded = false;
     const b8 caught = ThrowsException<GpuPacketResetDiscardFailure>(
         lambda[mut transaction, mut graph, mut compiledGraph, mut alive, mut destructions, mut discards, mut lateUses, mut bothAdded]() -> void{
@@ -128,15 +119,7 @@ b8 RetireTwoBorrowedPayloadsCatchesDiscardFailure(
     return caught && bothAdded;
 }
 
-b8 UnwindBorrowedPayloadLifetimeCatchesOriginalFailure(
-    mut GpuGraphSubmissionTransaction transaction,
-    mut GpuTaskGraph graph,
-    mut GpuCompiledGraph compiledGraph,
-    mut b8 alive,
-    mut u32 destructions,
-    mut u32 discards,
-    mut u32 lateUses
-){
+b8 UnwindBorrowedPayloadLifetimeCatchesOriginalFailure(mut GpuGraphSubmissionTransaction transaction, mut GpuTaskGraph graph, mut GpuCompiledGraph compiledGraph, mut b8 alive, mut u32 destructions, mut u32 discards, mut u32 lateUses){
     return ThrowsException<GpuPacketResetOriginalFailure>(
         lambda[mut transaction, mut graph, mut compiledGraph, mut alive, mut destructions, mut discards, mut lateUses]() -> void{
             GpuGraphPayloadLifetimeScope lifetime(transaction, graph, compiledGraph);
@@ -189,11 +172,7 @@ GpuCopyBufferTaskDesc MakeCopyBufferDescWithRegions(const Span<GpuCopyBufferTask
     return desc;
 }
 
-void GpuPacketExpectMissingTask(
-    const GpuTaskGraphQueueAssignments assignments,
-    const GpuCompiledGraphReadView compiledPlan,
-    const GpuTaskId task
-){
+void GpuPacketExpectMissingTask(const GpuTaskGraphQueueAssignments assignments, const GpuCompiledGraphReadView compiledPlan, const GpuTaskId task){
     EXPECT_FALSE(HasQueueAssignment(assignments, task));
     EXPECT_FALSE(HasTaskPlan(compiledPlan.findTask(task)));
     EXPECT_FALSE(compiledPlan.packetForTask(task).valid());
@@ -218,15 +197,7 @@ GpuTaskCommandRequirements GpuPacketPrimaryGraphicsRequirements(){
 Expected<GpuTaskId> GpuPacketAddPrelude(mut GpuTaskGraph graph){
     GpuTaskTimingMetadata timing = GpuTaskTimingMetadata();
     timing.policy = GpuTaskTimingPolicy::PacketOnly;
-    return AddTaskWithCommands(
-        s_GpuCaseTaskGraphPrelude,
-        "Normal Execution Prelude",
-        GpuPacketPrimaryGraphicsRequirements(),
-        GpuPacketPreludeScheduling(),
-        timing,
-        Span<GpuTaskId>(),
-        graph
-    );
+    return AddTaskWithCommands(s_GpuCaseTaskGraphPrelude, "Normal Execution Prelude", GpuPacketPrimaryGraphicsRequirements(), GpuPacketPreludeScheduling(), timing, Span<GpuTaskId>(), graph);
 }
 
 b8 GpuPacketHasPacketDependency(const GpuCompiledPacketView consumer, const GpuSubmissionPacketId producer){
@@ -367,15 +338,7 @@ void VerifyGpuPacket_InvalidatesPacketRuntimeAndCaptureForSameGraphRecompile(){
     TestArena testArena = TestArena();
     GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
     const GpuTaskCommandRequirements computeCommands = ComputeCommands();
-    const Expected<GpuTaskId> taskResult = AddTaskWithCommands(
-        s_GpuCaseTaskGraphSameGraphRecompile,
-        "Same Graph Recompile",
-        computeCommands,
-        GpuTaskSchedulingHint(),
-        GpuTaskTimingMetadata(),
-        Span<GpuTaskId>(),
-        graph
-    );
+    const Expected<GpuTaskId> taskResult = AddTaskWithCommands(s_GpuCaseTaskGraphSameGraphRecompile, "Same Graph Recompile", computeCommands, GpuTaskSchedulingHint(), GpuTaskTimingMetadata(), Span<GpuTaskId>(), graph);
     ASSERT_TRUE(taskResult.has_value());
     const GpuTaskId task = taskResult.value();
     ASSERT_TRUE(task.valid());
@@ -1035,15 +998,7 @@ void VerifyGpuPacket_OperationPayloadRetirementPreservesObserverFailureAndFinish
     GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
     GpuCompiledGraph compiledGraph = GpuCompiledGraph(testArena.arena);
     GpuGraphSubmissionTransaction transaction = GpuGraphSubmissionTransaction(testArena.arena);
-    EXPECT_TRUE(RetireTwoBorrowedPayloadsCatchesDiscardFailure(
-        transaction,
-        graph,
-        compiledGraph,
-        ownerAlive,
-        destructionCount,
-        discardCount,
-        lateUseCount
-    ));
+    EXPECT_TRUE(RetireTwoBorrowedPayloadsCatchesDiscardFailure(transaction, graph, compiledGraph, ownerAlive, destructionCount, discardCount, lateUseCount));
     EXPECT_EQ(discardCount, 1u);
     EXPECT_EQ(destructionCount, 2u);
     ownerAlive = false;
@@ -1071,15 +1026,7 @@ void VerifyGpuPacket_OperationPayloadRetirementDuringUnwindPreservesOriginalFail
     GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
     GpuCompiledGraph compiledGraph = GpuCompiledGraph(testArena.arena);
     GpuGraphSubmissionTransaction transaction = GpuGraphSubmissionTransaction(testArena.arena);
-    EXPECT_TRUE(UnwindBorrowedPayloadLifetimeCatchesOriginalFailure(
-        transaction,
-        graph,
-        compiledGraph,
-        ownerAlive,
-        destructionCount,
-        discardCount,
-        lateUseCount
-    ));
+    EXPECT_TRUE(UnwindBorrowedPayloadLifetimeCatchesOriginalFailure(transaction, graph, compiledGraph, ownerAlive, destructionCount, discardCount, lateUseCount));
     EXPECT_EQ(discardCount, 0u);
     EXPECT_EQ(destructionCount, 1u);
     ownerAlive = false;
@@ -1182,26 +1129,10 @@ void VerifyGpuPacket_NormalExecutionPreludeGatesIndependentBranchesWithoutOrderi
     uiTransferCommands.requiredCapabilities = GpuQueueCapability::Transfer;
     uiTransferCommands.externalQueue = queues[1u].id;
 
-    const Expected<GpuTaskId> sceneRootResult = AddTaskWithCommands(
-        s_GpuCaseTaskGraphPreludeSceneRoot,
-        "Scene Root",
-        graphicsCommands,
-        GpuTaskSchedulingHint(),
-        GpuTaskTimingMetadata(),
-        Span<GpuTaskId>(),
-        graph
-    );
+    const Expected<GpuTaskId> sceneRootResult = AddTaskWithCommands(s_GpuCaseTaskGraphPreludeSceneRoot, "Scene Root", graphicsCommands, GpuTaskSchedulingHint(), GpuTaskTimingMetadata(), Span<GpuTaskId>(), graph);
     ASSERT_TRUE(sceneRootResult.has_value());
     const GpuTaskId sceneRoot = sceneRootResult.value();
-    const Expected<GpuTaskId> uiRootResult = AddTaskWithCommands(
-        s_GpuCaseTaskGraphPreludeUiRoot,
-        "UI Upload Root",
-        uiTransferCommands,
-        GpuTaskSchedulingHint(),
-        GpuTaskTimingMetadata(),
-        Span<GpuTaskId>(),
-        graph
-    );
+    const Expected<GpuTaskId> uiRootResult = AddTaskWithCommands(s_GpuCaseTaskGraphPreludeUiRoot, "UI Upload Root", uiTransferCommands, GpuTaskSchedulingHint(), GpuTaskTimingMetadata(), Span<GpuTaskId>(), graph);
     ASSERT_TRUE(uiRootResult.has_value());
     const GpuTaskId uiRoot = uiRootResult.value();
     ASSERT_TRUE(sceneRoot.valid());
@@ -1209,29 +1140,13 @@ void VerifyGpuPacket_NormalExecutionPreludeGatesIndependentBranchesWithoutOrderi
 
     Array<GpuTaskId, 1> sceneRootDeps = Array<GpuTaskId, 1>();
     sceneRootDeps[0u] = sceneRoot;
-    const Expected<GpuTaskId> sceneTailResult = AddTaskWithCommands(
-        s_GpuCaseTaskGraphPreludeSceneTail,
-        "Scene Tail",
-        graphicsCommands,
-        GpuTaskSchedulingHint(),
-        GpuTaskTimingMetadata(),
-        sceneRootDeps,
-        graph
-    );
+    const Expected<GpuTaskId> sceneTailResult = AddTaskWithCommands(s_GpuCaseTaskGraphPreludeSceneTail, "Scene Tail", graphicsCommands, GpuTaskSchedulingHint(), GpuTaskTimingMetadata(), sceneRootDeps, graph);
     ASSERT_TRUE(sceneTailResult.has_value());
     const GpuTaskId sceneTail = sceneTailResult.value();
 
     Array<GpuTaskId, 1> uiRootDeps = Array<GpuTaskId, 1>();
     uiRootDeps[0u] = uiRoot;
-    const Expected<GpuTaskId> uiTailResult = AddTaskWithCommands(
-        s_GpuCaseTaskGraphPreludeUiTail,
-        "UI Tail",
-        uiTransferCommands,
-        GpuTaskSchedulingHint(),
-        GpuTaskTimingMetadata(),
-        uiRootDeps,
-        graph
-    );
+    const Expected<GpuTaskId> uiTailResult = AddTaskWithCommands(s_GpuCaseTaskGraphPreludeUiTail, "UI Tail", uiTransferCommands, GpuTaskSchedulingHint(), GpuTaskTimingMetadata(), uiRootDeps, graph);
     ASSERT_TRUE(uiTailResult.has_value());
     const GpuTaskId uiTail = uiTailResult.value();
     ASSERT_TRUE(sceneTail.valid());
@@ -1240,15 +1155,7 @@ void VerifyGpuPacket_NormalExecutionPreludeGatesIndependentBranchesWithoutOrderi
     Array<GpuTaskId, 2> terminalDependencies = Array<GpuTaskId, 2>();
     terminalDependencies[0u] = sceneTail;
     terminalDependencies[1u] = uiTail;
-    const Expected<GpuTaskId> terminalResult = AddTaskWithCommands(
-        s_GpuCaseTaskGraphPreludeTerminal,
-        "Presentation Terminal",
-        GpuPacketPrimaryGraphicsRequirements(),
-        GpuTaskSchedulingHint(),
-        GpuTaskTimingMetadata(),
-        terminalDependencies,
-        graph
-    );
+    const Expected<GpuTaskId> terminalResult = AddTaskWithCommands(s_GpuCaseTaskGraphPreludeTerminal, "Presentation Terminal", GpuPacketPrimaryGraphicsRequirements(), GpuTaskSchedulingHint(), GpuTaskTimingMetadata(), terminalDependencies, graph);
     ASSERT_TRUE(terminalResult.has_value());
     const GpuTaskId terminal = terminalResult.value();
     ASSERT_TRUE(terminal.valid());
@@ -1256,15 +1163,7 @@ void VerifyGpuPacket_NormalExecutionPreludeGatesIndependentBranchesWithoutOrderi
     GpuTaskSchedulingHint recoveryScheduling = GpuPacketPreludeScheduling();
     recoveryScheduling.joinsAcceptedQueueFrontier = true;
     recoveryScheduling.isRecoverySubmission = true;
-    const Expected<GpuTaskId> recoveryResult = AddTaskWithCommands(
-        s_GpuCaseTaskGraphPreludeRecovery,
-        "Recovery Frontier",
-        GpuPacketPrimaryGraphicsRequirements(),
-        recoveryScheduling,
-        GpuTaskTimingMetadata(),
-        Span<GpuTaskId>(),
-        graph
-    );
+    const Expected<GpuTaskId> recoveryResult = AddTaskWithCommands(s_GpuCaseTaskGraphPreludeRecovery, "Recovery Frontier", GpuPacketPrimaryGraphicsRequirements(), recoveryScheduling, GpuTaskTimingMetadata(), Span<GpuTaskId>(), graph);
     ASSERT_TRUE(recoveryResult.has_value());
     const GpuTaskId recovery = recoveryResult.value();
     ASSERT_TRUE(recovery.valid());
@@ -1397,15 +1296,7 @@ void VerifyGpuPacket_NormalExecutionPreludeRejectsNonPrimaryAndDependentRoots(){
         GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
         GpuTaskCommandRequirements transferOnly = GpuPacketPrimaryGraphicsRequirements();
         transferOnly.requiredCapabilities = GpuQueueCapability::Transfer;
-        const Expected<GpuTaskId> taskResult = AddTaskWithCommands(
-            s_GpuCaseTaskGraphPreludeTransferOnly,
-            "Transfer Only Prelude",
-            transferOnly,
-            GpuPacketPreludeScheduling(),
-            GpuTaskTimingMetadata(),
-            Span<GpuTaskId>(),
-            graph
-        );
+        const Expected<GpuTaskId> taskResult = AddTaskWithCommands(s_GpuCaseTaskGraphPreludeTransferOnly, "Transfer Only Prelude", transferOnly, GpuPacketPreludeScheduling(), GpuTaskTimingMetadata(), Span<GpuTaskId>(), graph);
         ASSERT_TRUE(taskResult.has_value());
         const GpuTaskId task = taskResult.value();
         ASSERT_TRUE(task.valid());
@@ -1415,15 +1306,7 @@ void VerifyGpuPacket_NormalExecutionPreludeRejectsNonPrimaryAndDependentRoots(){
         GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
         GpuTaskCommandRequirements external = GpuPacketPrimaryGraphicsRequirements();
         external.externalQueue = GraphicsQueue().id;
-        const Expected<GpuTaskId> taskResult = AddTaskWithCommands(
-            s_GpuCaseTaskGraphPreludeExternal,
-            "External Queue Prelude",
-            external,
-            GpuPacketPreludeScheduling(),
-            GpuTaskTimingMetadata(),
-            Span<GpuTaskId>(),
-            graph
-        );
+        const Expected<GpuTaskId> taskResult = AddTaskWithCommands(s_GpuCaseTaskGraphPreludeExternal, "External Queue Prelude", external, GpuPacketPreludeScheduling(), GpuTaskTimingMetadata(), Span<GpuTaskId>(), graph);
         ASSERT_TRUE(taskResult.has_value());
         const GpuTaskId task = taskResult.value();
         ASSERT_TRUE(task.valid());
@@ -1431,15 +1314,7 @@ void VerifyGpuPacket_NormalExecutionPreludeRejectsNonPrimaryAndDependentRoots(){
     }
     {
         GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
-        const Expected<GpuTaskId> taskResult = AddTaskWithCommands(
-            s_GpuCaseTaskGraphPreludeMergeable,
-            "Mergeable Prelude",
-            GpuPacketPrimaryGraphicsRequirements(),
-            GpuTaskSchedulingHint(),
-            GpuTaskTimingMetadata(),
-            Span<GpuTaskId>(),
-            graph
-        );
+        const Expected<GpuTaskId> taskResult = AddTaskWithCommands(s_GpuCaseTaskGraphPreludeMergeable, "Mergeable Prelude", GpuPacketPrimaryGraphicsRequirements(), GpuTaskSchedulingHint(), GpuTaskTimingMetadata(), Span<GpuTaskId>(), graph);
         ASSERT_TRUE(taskResult.has_value());
         const GpuTaskId task = taskResult.value();
         ASSERT_TRUE(task.valid());
@@ -1502,15 +1377,7 @@ void VerifyGpuPacket_AutomaticallyUsesTheOnlyQueueSupportingAllCommandKinds(){
     GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
     GpuTaskCommandRequirements mixedCommands = GpuTaskCommandRequirements();
     mixedCommands.requiredCapabilities = QueueCapabilities(GpuQueueCapability::Graphics, GpuQueueCapability::Compute);
-    const Expected<GpuTaskId> taskResult = AddTaskWithCommands(
-        s_GpuCaseTaskGraphMixedCommands,
-        "Mixed Commands",
-        mixedCommands,
-        GpuTaskSchedulingHint(),
-        GpuTaskTimingMetadata(),
-        Span<GpuTaskId>(),
-        graph
-    );
+    const Expected<GpuTaskId> taskResult = AddTaskWithCommands(s_GpuCaseTaskGraphMixedCommands, "Mixed Commands", mixedCommands, GpuTaskSchedulingHint(), GpuTaskTimingMetadata(), Span<GpuTaskId>(), graph);
     ASSERT_TRUE(taskResult.has_value());
     const GpuTaskId task = taskResult.value();
     ASSERT_TRUE(task.valid());
@@ -1546,15 +1413,7 @@ void VerifyGpuPacket_KeepsTaskOwnedPrimaryGraphicsRestrictionDuringAutomaticPlac
     GpuTaskCommandRequirements commands = GpuTaskCommandRequirements();
     commands.requiredCapabilities = GpuQueueCapability::Compute;
     commands.requiresPrimaryGraphicsQueue = true;
-    const Expected<GpuTaskId> taskResult = AddTaskWithCommands(
-        s_GpuCaseTaskGraphPrimaryGraphicsContract,
-        "Primary Graphics Contract",
-        commands,
-        scheduling,
-        GpuTaskTimingMetadata(),
-        Span<GpuTaskId>(),
-        graph
-    );
+    const Expected<GpuTaskId> taskResult = AddTaskWithCommands(s_GpuCaseTaskGraphPrimaryGraphicsContract, "Primary Graphics Contract", commands, scheduling, GpuTaskTimingMetadata(), Span<GpuTaskId>(), graph);
     ASSERT_TRUE(taskResult.has_value());
     const GpuTaskId task = taskResult.value();
     ASSERT_TRUE(task.valid());
@@ -1584,45 +1443,21 @@ void VerifyGpuPacket_ConditionalRecoveryDoesNotCreateOverlapForSerialNormalWork(
     graphicsCommands.requiredCapabilities = GpuQueueCapability::Graphics;
     GpuTaskSchedulingHint graphicsScheduling = GpuTaskSchedulingHint();
     graphicsScheduling.cost = GpuTaskCostHint::Large;
-    const Expected<GpuTaskId> prefixResult = AddTaskWithCommands(
-        s_GpuCaseTaskGraphRecoveryOverlapPrefix,
-        "Recovery Overlap Prefix",
-        graphicsCommands,
-        graphicsScheduling,
-        GpuTaskTimingMetadata(),
-        Span<GpuTaskId>(),
-        graph
-    );
+    const Expected<GpuTaskId> prefixResult = AddTaskWithCommands(s_GpuCaseTaskGraphRecoveryOverlapPrefix, "Recovery Overlap Prefix", graphicsCommands, graphicsScheduling, GpuTaskTimingMetadata(), Span<GpuTaskId>(), graph);
     ASSERT_TRUE(prefixResult.has_value());
     const GpuTaskId prefix = prefixResult.value();
     ASSERT_TRUE(prefix.valid());
 
     Array<GpuTaskId, 1> prefixDeps = Array<GpuTaskId, 1>();
     prefixDeps[0u] = prefix;
-    const Expected<GpuTaskId> middleResult = AddTaskWithCommands(
-        s_GpuCaseTaskGraphRecoveryOverlapMiddle,
-        "Recovery Overlap Middle",
-        ComputeCommands(),
-        GpuTaskSchedulingHint(),
-        GpuTaskTimingMetadata(),
-        prefixDeps,
-        graph
-    );
+    const Expected<GpuTaskId> middleResult = AddTaskWithCommands(s_GpuCaseTaskGraphRecoveryOverlapMiddle, "Recovery Overlap Middle", ComputeCommands(), GpuTaskSchedulingHint(), GpuTaskTimingMetadata(), prefixDeps, graph);
     ASSERT_TRUE(middleResult.has_value());
     const GpuTaskId middle = middleResult.value();
     ASSERT_TRUE(middle.valid());
 
     Array<GpuTaskId, 1> middleDeps = Array<GpuTaskId, 1>();
     middleDeps[0u] = middle;
-    const Expected<GpuTaskId> suffixResult = AddTaskWithCommands(
-        s_GpuCaseTaskGraphRecoveryOverlapSuffix,
-        "Recovery Overlap Suffix",
-        graphicsCommands,
-        graphicsScheduling,
-        GpuTaskTimingMetadata(),
-        middleDeps,
-        graph
-    );
+    const Expected<GpuTaskId> suffixResult = AddTaskWithCommands(s_GpuCaseTaskGraphRecoveryOverlapSuffix, "Recovery Overlap Suffix", graphicsCommands, graphicsScheduling, GpuTaskTimingMetadata(), middleDeps, graph);
     ASSERT_TRUE(suffixResult.has_value());
     const GpuTaskId suffix = suffixResult.value();
     ASSERT_TRUE(suffix.valid());
@@ -1645,15 +1480,7 @@ void VerifyGpuPacket_ConditionalRecoveryDoesNotCreateOverlapForSerialNormalWork(
     recoveryScheduling.allowPacketMerge = false;
     recoveryScheduling.joinsAcceptedQueueFrontier = true;
     recoveryScheduling.isRecoverySubmission = true;
-    const Expected<GpuTaskId> recoveryResult = AddTaskWithCommands(
-        s_GpuCaseTaskGraphRecoveryOverlapFallback,
-        "Recovery Overlap Fallback",
-        graphicsCommands,
-        recoveryScheduling,
-        GpuTaskTimingMetadata(),
-        Span<GpuTaskId>(),
-        graph
-    );
+    const Expected<GpuTaskId> recoveryResult = AddTaskWithCommands(s_GpuCaseTaskGraphRecoveryOverlapFallback, "Recovery Overlap Fallback", graphicsCommands, recoveryScheduling, GpuTaskTimingMetadata(), Span<GpuTaskId>(), graph);
     ASSERT_TRUE(recoveryResult.has_value());
     const GpuTaskId recovery = recoveryResult.value();
     ASSERT_TRUE(recovery.valid());
@@ -1689,44 +1516,20 @@ void VerifyGpuPacket_QueueScoreUsesOnlyReducedOutgoingDependencies(){
     GpuTaskCommandRequirements graphicsCommands = GpuTaskCommandRequirements();
     graphicsCommands.requiredCapabilities = GpuQueueCapability::Graphics;
 
-    const Expected<GpuTaskId> producerResult = AddTaskWithCommands(
-        s_GpuCaseTaskGraphReducedQueueScoreProducer,
-        "Reduced Queue Score Producer",
-        computeCommands,
-        GpuTaskSchedulingHint(),
-        GpuTaskTimingMetadata(),
-        Span<GpuTaskId>(),
-        graph
-    );
+    const Expected<GpuTaskId> producerResult = AddTaskWithCommands(s_GpuCaseTaskGraphReducedQueueScoreProducer, "Reduced Queue Score Producer", computeCommands, GpuTaskSchedulingHint(), GpuTaskTimingMetadata(), Span<GpuTaskId>(), graph);
     ASSERT_TRUE(producerResult.has_value());
     const GpuTaskId producer = producerResult.value();
 
     Array<GpuTaskId, 1> producerDeps = Array<GpuTaskId, 1>();
     producerDeps[0u] = producer;
-    const Expected<GpuTaskId> middleResult = AddTaskWithCommands(
-        s_GpuCaseTaskGraphReducedQueueScoreMiddle,
-        "Reduced Queue Score Middle",
-        graphicsCommands,
-        GpuTaskSchedulingHint(),
-        GpuTaskTimingMetadata(),
-        producerDeps,
-        graph
-    );
+    const Expected<GpuTaskId> middleResult = AddTaskWithCommands(s_GpuCaseTaskGraphReducedQueueScoreMiddle, "Reduced Queue Score Middle", graphicsCommands, GpuTaskSchedulingHint(), GpuTaskTimingMetadata(), producerDeps, graph);
     ASSERT_TRUE(middleResult.has_value());
     const GpuTaskId middle = middleResult.value();
 
     Array<GpuTaskId, 2> finalDependencies = Array<GpuTaskId, 2>();
     finalDependencies[0u] = producer;
     finalDependencies[1u] = middle;
-    const Expected<GpuTaskId> finalTaskResult = AddTaskWithCommands(
-        s_GpuCaseTaskGraphReducedQueueScoreFinal,
-        "Reduced Queue Score Final",
-        graphicsCommands,
-        GpuTaskSchedulingHint(),
-        GpuTaskTimingMetadata(),
-        finalDependencies,
-        graph
-    );
+    const Expected<GpuTaskId> finalTaskResult = AddTaskWithCommands(s_GpuCaseTaskGraphReducedQueueScoreFinal, "Reduced Queue Score Final", graphicsCommands, GpuTaskSchedulingHint(), GpuTaskTimingMetadata(), finalDependencies, graph);
     ASSERT_TRUE(finalTaskResult.has_value());
     const GpuTaskId finalTask = finalTaskResult.value();
     ASSERT_TRUE(producer.valid());
@@ -1865,15 +1668,7 @@ void VerifyGpuPacket_RejectsInvalidAndIncompatibleQueueTopologiesDeterministical
     GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
     GpuTaskCommandRequirements computeCommands = GpuTaskCommandRequirements();
     computeCommands.requiredCapabilities = GpuQueueCapability::Compute;
-    const Expected<GpuTaskId> taskResult = AddTaskWithCommands(
-        s_GpuCaseTaskGraphQueueDiagnostic,
-        "Queue Diagnostic",
-        computeCommands,
-        GpuTaskSchedulingHint(),
-        GpuTaskTimingMetadata(),
-        Span<GpuTaskId>(),
-        graph
-    );
+    const Expected<GpuTaskId> taskResult = AddTaskWithCommands(s_GpuCaseTaskGraphQueueDiagnostic, "Queue Diagnostic", computeCommands, GpuTaskSchedulingHint(), GpuTaskTimingMetadata(), Span<GpuTaskId>(), graph);
     ASSERT_TRUE(taskResult.has_value());
     const GpuTaskId task = taskResult.value();
     ASSERT_TRUE(task.valid());

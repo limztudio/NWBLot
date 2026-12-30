@@ -158,14 +158,7 @@ void Articulation::ensureLinkShapeCache(const PhysicsWorld world){
     this.m_linkShapeCacheValid = true;
 }
 
-void Articulation::warmStartContactImpulses(
-    const f32 maxNormalImp,
-    const VectorSingle nOut,
-    const f32 muLim,
-    const b8 useAniso,
-    const VectorSingle anisoFriction,
-    mut ArticulationContactConstraint c
-)const{
+void Articulation::warmStartContactImpulses(const f32 maxNormalImp, const VectorSingle nOut, const f32 muLim, const b8 useAniso, const VectorSingle anisoFriction, mut ArticulationContactConstraint c)const{
     const auto wIt = this.m_warmContactLambdaN.find(c.warmKey);
     if(wIt != this.m_warmContactLambdaN.end())
         c.lambdaN = Min(maxNormalImp, Max(0.0f, wIt.value()));
@@ -187,15 +180,7 @@ void Articulation::warmStartContactImpulses(
     }
 }
 
-void Articulation::collideSelfLinkPair(
-    const PhysicsWorld world,
-    const usize i,
-    const usize j,
-    const f32 margin,
-    const VectorSingle padVec,
-    const f32 baseFriction,
-    const f32 baseRest
-){
+void Articulation::collideSelfLinkPair(const PhysicsWorld world, const usize i, const usize j, const f32 margin, const VectorSingle padVec, const f32 baseFriction, const f32 baseRest){
     const ArticulationLinkDef dA = this.linkDefs[i];
     const ArticulationLinkDef dB = this.linkDefs[j];
     if(dB.parentIndex == cast<u32>(i) || dA.parentIndex == cast<u32>(j))
@@ -495,11 +480,7 @@ void Articulation::gatherSubstepContacts(mut PhysicsWorld world){
                 }
 
                 const VectorSingle fDirCheck(effFrictionDir.x, effFrictionDir.y, effFrictionDir.z, 0.0f);
-                const b8 useAniso = (
-                    effHasAniso
-                    && (effAnisoFriction.x != 1.0f || effAnisoFriction.y != 1.0f || effAnisoFriction.z != 1.0f)
-                    && Dot(fDirCheck.xyz, fDirCheck.xyz) > 1.0e-8f
-                );
+                const b8 useAniso = (effHasAniso && (effAnisoFriction.x != 1.0f || effAnisoFriction.y != 1.0f || effAnisoFriction.z != 1.0f) && Dot(fDirCheck.xyz, fDirCheck.xyz) > 1.0e-8f);
                 const VectorSingle nOut = -nA2B;
                 f32 invMassHit = 0.0f;
                 SymMat3 invInertiaHitWorld;

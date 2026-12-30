@@ -48,13 +48,7 @@ void SnapshotDrivenKinematicTargets(
     }
 }
 
-void ApplyInterpolatedKinematicTargets(
-    const Vector<EcsKinematicInterpolationTarget> targets,
-    const u32 stepIdx,
-    const u32 plannedSteps,
-    const f32 fixedDt,
-    mut PhysicsWorld physicsWorld
-){
+void ApplyInterpolatedKinematicTargets(const Vector<EcsKinematicInterpolationTarget> targets, const u32 stepIdx, const u32 plannedSteps, const f32 fixedDt, mut PhysicsWorld physicsWorld){
     if(!IsFinite(VectorSingle(fixedDt)) || fixedDt <= 0.0f || plannedSteps == 0u)
         return;
     const f32 frac = Clamp(cast<f32>(stepIdx + 1u) / cast<f32>(plannedSteps), 0.0f, 1.0f);
@@ -67,14 +61,7 @@ void ApplyInterpolatedKinematicTargets(
     }
 }
 
-void ApplyKinematicTargetsFromEcs(
-    const Vector<EcsDrivenKinematicEntry> drivenKinematicEntries,
-    const f32 fixedDt,
-    const b8 hasAnyPhysicsParents,
-    mut World world,
-    mut HashMap<EntityID, EcsWorldPose> poseCache,
-    mut PhysicsWorld physicsWorld
-){
+void ApplyKinematicTargetsFromEcs(const Vector<EcsDrivenKinematicEntry> drivenKinematicEntries, const f32 fixedDt, const b8 hasAnyPhysicsParents, mut World world, mut HashMap<EntityID, EcsWorldPose> poseCache, mut PhysicsWorld physicsWorld){
     if(!IsFinite(VectorSingle(fixedDt)) || fixedDt <= 0.0f)
         return;
 
@@ -94,10 +81,7 @@ void ApplyKinematicTargetsFromEcs(
         else
             targetXf = Transform3D(VectorSingle(xf.position), SafeNormalizeQuat(VectorSingle(xf.rotation)));
         const Body curBody = physicsWorld.m_bodies[driven.bodyId.index];
-        if(
-            curBody.setIndex < physicsWorld.m_solverSets.size()
-            && curBody.localIndex < physicsWorld.m_solverSets[curBody.setIndex].sims.size()
-        ){
+        if(curBody.setIndex < physicsWorld.m_solverSets.size() && curBody.localIndex < physicsWorld.m_solverSets[curBody.setIndex].sims.size()){
             const Transform3D curXf = physicsWorld.m_solverSets[curBody.setIndex].sims[curBody.localIndex].transform;
             if(EcsTransformsNearlyEqual(curXf, targetXf)){
                 b8 hasNonZeroVel = false;
@@ -115,10 +99,7 @@ void ApplyKinematicTargetsFromEcs(
     }
 }
 
-b8 DrivenKinematicsHaveSleepingJointNeighbor(
-    const Vector<EcsDrivenKinematicEntry> drivenKinematicEntries,
-    const PhysicsWorld physicsWorld
-){
+b8 DrivenKinematicsHaveSleepingJointNeighbor(const Vector<EcsDrivenKinematicEntry> drivenKinematicEntries, const PhysicsWorld physicsWorld){
     for(usize i = 0u; i < drivenKinematicEntries.size(); ++i){
         const BodyId bId = drivenKinematicEntries[i].bodyId;
         if(!physicsWorld.isValidBody(bId))
@@ -140,14 +121,7 @@ b8 DrivenKinematicsHaveSleepingJointNeighbor(
     return false;
 }
 
-b8 StageSingleResidentKinematicTargetPatch(
-    const BodyId bodyId,
-    const Transform3D targetXf,
-    const f32 invDt,
-    const PhysicsGpuDispatcher gpuDispatcher,
-    mut PhysicsWorld physicsWorld,
-    mut Vector<GpuPhysicsKinematicVelocityPatch> outPatches
-){
+b8 StageSingleResidentKinematicTargetPatch(const BodyId bodyId, const Transform3D targetXf, const f32 invDt, const PhysicsGpuDispatcher gpuDispatcher, mut PhysicsWorld physicsWorld, mut Vector<GpuPhysicsKinematicVelocityPatch> outPatches){
     if(!physicsWorld.isValidBody(bodyId))
         return true;
     const u32 idx = bodyId.index;
@@ -258,12 +232,7 @@ void StageResidentKinematicVelocityPatches(
     }
 }
 
-void AdvanceDrivenKinematicBodySimsAfterGpuStep(
-    const Vector<EcsDrivenKinematicEntry> drivenKinematicEntries,
-    const f32 dt,
-    const u32 subStepCount,
-    mut PhysicsWorld physicsWorld
-){
+void AdvanceDrivenKinematicBodySimsAfterGpuStep(const Vector<EcsDrivenKinematicEntry> drivenKinematicEntries, const f32 dt, const u32 subStepCount, mut PhysicsWorld physicsWorld){
     if(!IsFinite(VectorSingle(dt)) || dt <= 0.0f)
         return;
     const u32 steps = Max(subStepCount, 1u);
@@ -305,11 +274,7 @@ void AdvanceDrivenKinematicBodySimsAfterGpuStep(
     }
 }
 
-void SyncRigidBodyVelocityAndAwakeDirect(
-    const PhysicsWorld worldRef,
-    const u32 bodyIdx,
-    mut RigidBodyComponent rb
-){
+void SyncRigidBodyVelocityAndAwakeDirect(const PhysicsWorld worldRef, const u32 bodyIdx, mut RigidBodyComponent rb){
     const Body body = worldRef.m_bodies[bodyIdx];
     const b8 awake = (body.setIndex == s_AwakeSetIndex);
     if(awake && body.localIndex < worldRef.m_solverSets[s_AwakeSetIndex].states.size()){
@@ -345,11 +310,7 @@ Transform3D ComputeRenderPoseForPhysicsBody(
 }
 
 b8 IsValidWriteBackBodyComponent(const RigidBodyComponent rb, const u32 bodyIdx, const u32 bodyGeneration){
-    return rb.type != BodyType::Static
-        && rb.isEnabled
-        && rb.runtimeBodyId.valid()
-        && rb.runtimeBodyId.index == bodyIdx
-        && rb.runtimeBodyId.generation == bodyGeneration;
+    return rb.type != BodyType::Static && rb.isEnabled && rb.runtimeBodyId.valid() && rb.runtimeBodyId.index == bodyIdx && rb.runtimeBodyId.generation == bodyGeneration;
 }
 
 void WriteBackSinglePhysicsBody(
@@ -417,14 +378,7 @@ void WriteBackSinglePhysicsBody(
     PushEntityToDepthBucket(depth, owner.entity, depthBuckets, maxDeferredDepth);
 }
 
-void WriteEntityWorldAndLocalPose(
-    const EntityID entity,
-    const Transform3D worldXf,
-    const b8 hasHierarchy,
-    mut World world,
-    mut HashMap<EntityID, EcsWorldPose> poseCache,
-    mut TransformComponent outTransform
-){
+void WriteEntityWorldAndLocalPose(const EntityID entity, const Transform3D worldXf, const b8 hasHierarchy, mut World world, mut HashMap<EntityID, EcsWorldPose> poseCache, mut TransformComponent outTransform){
     if(!EcsTransformMatchesSynced(outTransform, worldXf)){
         outTransform.position = worldXf.position;
         outTransform.rotation = worldXf.rotation;
@@ -448,13 +402,7 @@ void WriteEntityWorldAndLocalPose(
     localXf.rotation = worldXf.rotation;
 }
 
-void WriteWorldPoseBackToEntityTransform(
-    const EntityID entity,
-    const Transform3D worldXf,
-    const b8 hasAnyPhysicsParents,
-    mut World world,
-    mut HashMap<EntityID, EcsWorldPose> poseCache
-){
+void WriteWorldPoseBackToEntityTransform(const EntityID entity, const Transform3D worldXf, const b8 hasAnyPhysicsParents, mut World world, mut HashMap<EntityID, EcsWorldPose> poseCache){
     const Optional<mut TransformComponent> xfOpt = world.borrowComponent<TransformComponent>(entity);
     if(!xfOpt.has_value())
         return;
@@ -657,19 +605,67 @@ void WriteBackPhysicsTransformsToEcs(
             scratch.dirtyPrevSnapshotBodyIndices.push_back(bodyIdx);
         }
         if(needsWriteBack)
-            WriteBackSinglePhysicsBody(physicsWorld, bodyIndexToEntity, hasAnyPhysicsParents, bodyIdx, stamp, snapshots, snapshotMeta, interpolateTransforms, interpolationAlpha, world, scratch.bodySyncedPoses, scratch.writeBackBodyStamps, scratch.writeBackDepthBuckets, maxDeferredDepth, scratch.writeBackDisablePoseCache);
+            WriteBackSinglePhysicsBody(
+                physicsWorld,
+                bodyIndexToEntity,
+                hasAnyPhysicsParents,
+                bodyIdx,
+                stamp,
+                snapshots,
+                snapshotMeta,
+                interpolateTransforms,
+                interpolationAlpha,
+                world,
+                scratch.bodySyncedPoses,
+                scratch.writeBackBodyStamps,
+                scratch.writeBackDepthBuckets,
+                maxDeferredDepth,
+                scratch.writeBackDisablePoseCache
+            );
     }
 
     for(usize i = 0u; i < scratch.prevAwakeWriteBackBodyIndices.size(); ++i){
         const u32 bodyIdx = scratch.prevAwakeWriteBackBodyIndices[i];
         if(bodyIdx < worldBodyCount && scratch.writeBackBodyStamps[bodyIdx] != stamp)
-            WriteBackSinglePhysicsBody(physicsWorld, bodyIndexToEntity, hasAnyPhysicsParents, bodyIdx, stamp, snapshots, snapshotMeta, interpolateTransforms, interpolationAlpha, world, scratch.bodySyncedPoses, scratch.writeBackBodyStamps, scratch.writeBackDepthBuckets, maxDeferredDepth, scratch.writeBackDisablePoseCache);
+            WriteBackSinglePhysicsBody(
+                physicsWorld,
+                bodyIndexToEntity,
+                hasAnyPhysicsParents,
+                bodyIdx,
+                stamp,
+                snapshots,
+                snapshotMeta,
+                interpolateTransforms,
+                interpolationAlpha,
+                world,
+                scratch.bodySyncedPoses,
+                scratch.writeBackBodyStamps,
+                scratch.writeBackDepthBuckets,
+                maxDeferredDepth,
+                scratch.writeBackDisablePoseCache
+            );
     }
 
     for(usize i = 0u; i < scratch.pendingWriteBackBodyIndices.size(); ++i){
         const u32 bodyIdx = scratch.pendingWriteBackBodyIndices[i];
         if(bodyIdx < worldBodyCount && scratch.writeBackBodyStamps[bodyIdx] != stamp)
-            WriteBackSinglePhysicsBody(physicsWorld, bodyIndexToEntity, hasAnyPhysicsParents, bodyIdx, stamp, snapshots, snapshotMeta, interpolateTransforms, interpolationAlpha, world, scratch.bodySyncedPoses, scratch.writeBackBodyStamps, scratch.writeBackDepthBuckets, maxDeferredDepth, scratch.writeBackDisablePoseCache);
+            WriteBackSinglePhysicsBody(
+                physicsWorld,
+                bodyIndexToEntity,
+                hasAnyPhysicsParents,
+                bodyIdx,
+                stamp,
+                snapshots,
+                snapshotMeta,
+                interpolateTransforms,
+                interpolationAlpha,
+                world,
+                scratch.bodySyncedPoses,
+                scratch.writeBackBodyStamps,
+                scratch.writeBackDepthBuckets,
+                maxDeferredDepth,
+                scratch.writeBackDisablePoseCache
+            );
     }
     scratch.pendingWriteBackBodyIndices.clear();
 
@@ -708,14 +704,7 @@ void WriteBackPhysicsTransformsToEcs(
                     SyncRigidBodyVelocityAndAwakeDirect(physRef, bodyIdx, rb);
                     return;
                 }
-                if(
-                    !interpolateTransforms
-                    && body.setIndex != s_AwakeSetIndex
-                    && !rb.isAwake
-                    && parentEnt.valid()
-                    && worldMut.alive(parentEnt)
-                    && !EntityUsesLocalHierarchyTransform(worldMut, parentEnt)
-                ){
+                if(!interpolateTransforms && body.setIndex != s_AwakeSetIndex && !rb.isAwake && parentEnt.valid() && worldMut.alive(parentEnt) && !EntityUsesLocalHierarchyTransform(worldMut, parentEnt)){
                     const Optional<mut RigidBodyComponent> parentRbOpt = worldMut.borrowComponent<RigidBodyComponent>(parentEnt);
                     const Optional<mut TransformComponent> parentXfOpt = worldMut.borrowComponent<TransformComponent>(parentEnt);
                     if(parentRbOpt.has_value() && parentXfOpt.has_value()){

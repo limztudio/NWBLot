@@ -300,12 +300,7 @@ b8 SmokePopupMatchesParentGeneration(const InputRouter input, const PopupToken p
     return scope.has_value() && scope.value().parent.instanceGeneration == parentGeneration;
 }
 
-b8 CreateSmokeTextAtlasPages(
-    const Span<u8> coverageBytes,
-    const Array<Array<u8, 192u>, 4u> sdfBytes,
-    mut SharedGlyphPage outCoverage,
-    mut Array<SharedSdfAtlasPage, 4u> outSdf
-){
+b8 CreateSmokeTextAtlasPages(const Span<u8> coverageBytes, const Array<Array<u8, 192u>, 4u> sdfBytes, mut SharedGlyphPage outCoverage, mut Array<SharedSdfAtlasPage, 4u> outSdf){
     SharedPool pages();
     GlyphPageBindingRecord<Font> coverage();
     coverage.font = AssetRef<Font>("tests/smoke/ui_layer/coverage_font");
@@ -496,16 +491,7 @@ Rect VisibleSmokeListRow(const ScrollPlacement placement, const Expected<u64> in
 }
 
 void LogSmokeRect(const StringView tag, const u64 sequence, const StringView name, const Rect rectangle){
-    [essential] info(
-        "{}: geometry sequence={} {}={},{},{},{}"
-        , tag
-        , sequence
-        , name
-        , rectangle.x
-        , rectangle.y
-        , rectangle.width
-        , rectangle.height
-    );
+    [essential] info("{}: geometry sequence={} {}={},{},{},{}", tag, sequence, name, rectangle.x, rectangle.y, rectangle.width, rectangle.height);
 }
 
 void LogSmokeRect(const StringView tag, const u32 sequence, const StringView name, const Rect rectangle){
@@ -533,21 +519,11 @@ void LogSmokeValues<T, const usize Count>(const StringView tag, const u64 sequen
 }
 
 b8 SameSmokeDisplay(const DisplayMetrics left, const DisplayMetrics right){
-    return left.logicalWidth == right.logicalWidth
-        && left.logicalHeight == right.logicalHeight
-        && left.pixelScaleX == right.pixelScaleX
-        && left.pixelScaleY == right.pixelScaleY;
+    return left.logicalWidth == right.logicalWidth && left.logicalHeight == right.logicalHeight && left.pixelScaleX == right.pixelScaleX && left.pixelScaleY == right.pixelScaleY;
 }
 
 void LogSmokeDisplay(const StringView tag, const DisplayMetrics display){
-    [essential] info(
-        "{}: display logical={}x{} scale={}x{}"
-        , tag
-        , display.logicalWidth
-        , display.logicalHeight
-        , display.pixelScaleX
-        , display.pixelScaleY
-    );
+    [essential] info("{}: display logical={}x{} scale={}x{}", tag, display.logicalWidth, display.logicalHeight, display.pixelScaleX, display.pixelScaleY);
 }
 
 void ObserveSmokeDisplay(const StringView tag, const DisplayMetrics display, mut DisplayMetrics inOutLastDisplay, mut b8 inOutDisplayChanged){
@@ -566,35 +542,8 @@ void LogSmokeEditGeometry(const StringView tag, const u32 sequence, const String
     const Rect bounds = placement.bounds;
     const Rect content = placement.content;
     const Rect caret = placement.caret;
-    [essential] info(
-        "{}: geometry sequence={} field={} bounds={},{},{},{} content={},{},{},{}"
-        , tag
-        , sequence
-        , field
-        , bounds.x
-        , bounds.y
-        , bounds.width
-        , bounds.height
-        , content.x
-        , content.y
-        , content.width
-        , content.height
-    );
-    [essential] info(
-        "{}: selection sequence={} field={} caret={},{},{},{} selection={},{},{},{} scroll={}"
-        , tag
-        , sequence
-        , field
-        , caret.x
-        , caret.y
-        , caret.width
-        , caret.height
-        , selection.x
-        , selection.y
-        , selection.width
-        , selection.height
-        , placement.scroll
-    );
+    [essential] info("{}: geometry sequence={} field={} bounds={},{},{},{} content={},{},{},{}", tag, sequence, field, bounds.x, bounds.y, bounds.width, bounds.height, content.x, content.y, content.width, content.height);
+    [essential] info("{}: selection sequence={} field={} caret={},{},{},{} selection={},{},{},{} scroll={}", tag, sequence, field, caret.x, caret.y, caret.width, caret.height, selection.x, selection.y, selection.width, selection.height, placement.scroll);
 }
 
 PassiveSmokeTargetObservation ObservePassiveSmokeTargets(
@@ -635,26 +584,8 @@ PassiveSmokeTargetObservation ObservePassiveSmokeTargets(
     return observation;
 }
 
-PassiveSmokeTargetObservation ObservePassiveSmokeTargets(
-    const InputRouter input,
-    const u64 parentGeneration,
-    const u64 childGeneration,
-    const usize beginIndex,
-    const usize endIndex,
-    const usize excludedIndex,
-    mut Span<SnapshotRect> rectangles
-){
-    return ObservePassiveSmokeTargets(
-        input,
-        parentGeneration,
-        childGeneration,
-        beginIndex,
-        endIndex,
-        excludedIndex,
-        excludedIndex,
-        excludedIndex,
-        rectangles
-    );
+PassiveSmokeTargetObservation ObservePassiveSmokeTargets(const InputRouter input, const u64 parentGeneration, const u64 childGeneration, const usize beginIndex, const usize endIndex, const usize excludedIndex, mut Span<SnapshotRect> rectangles){
+    return ObservePassiveSmokeTargets(input, parentGeneration, childGeneration, beginIndex, endIndex, excludedIndex, excludedIndex, excludedIndex, rectangles);
 }
 
 PassiveSmokeSnapshotUpdate EvaluatePassiveSmokeSnapshotChange(
@@ -676,14 +607,7 @@ PassiveSmokeSnapshotUpdate EvaluatePassiveSmokeSnapshotChange(
 }
 
 PassiveSmokeSnapshotUpdate PublishPassiveSmokeSnapshot<Snapshot>(const b8 stateChanged, mut Snapshot current, mut Snapshot snapshot){
-    const PassiveSmokeSnapshotUpdate update = EvaluatePassiveSmokeSnapshotChange(
-        stateChanged,
-        current.display,
-        snapshot.display,
-        current.rectangles,
-        snapshot.rectangles,
-        snapshot.sequence
-    );
+    const PassiveSmokeSnapshotUpdate update = EvaluatePassiveSmokeSnapshotChange(stateChanged, current.display, snapshot.display, current.rectangles, snapshot.rectangles, snapshot.sequence);
     if(update.published){
         current.sequence = snapshot.sequence + 1u;
         snapshot = current;
@@ -721,15 +645,7 @@ void PaintSingleSmokeValueMarkers(const Span<u32> values, const u32 sequence, mu
     }
 }
 
-void PaintKeyedSmokeValueMarkers(
-    const Span<u64> values,
-    const u64 sequence,
-    const u32 step,
-    const u32 width,
-    const u32 height,
-    const u32 bottomOffset,
-    mut UiPaintContext context
-){
+void PaintKeyedSmokeValueMarkers(const Span<u64> values, const u64 sequence, const u32 step, const u32 width, const u32 height, const u32 bottomOffset, mut UiPaintContext context){
     const f32 y = context.display.logicalHeight - cast<f32>(bottomOffset);
     const f32 w = cast<f32>(width);
     const f32 h = cast<f32>(height);

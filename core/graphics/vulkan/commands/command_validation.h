@@ -249,14 +249,7 @@ inline void CopyViewportStateCompact(ViewportState& dst, const ViewportState& sr
         dst.scissorRects.data()[i] = src.scissorRects.data()[i];
 }
 
-inline void ComputeViewportScissorDiff(
-    const ViewportState& previous,
-    const ViewportState& next,
-    const b8 hasPreviousState,
-    b8& outUpdateViewport,
-    b8& outUpdateScissor,
-    b8& outExplicitScissorsEqual
-)noexcept{
+inline void ComputeViewportScissorDiff(const ViewportState& previous, const ViewportState& next, const b8 hasPreviousState, b8& outUpdateViewport, b8& outUpdateScissor, b8& outExplicitScissorsEqual)noexcept{
     const b8 viewportsEqual = hasPreviousState && ViewportsEqual(previous.viewports, next.viewports);
     outExplicitScissorsEqual = hasPreviousState && ScissorsEqual(previous.scissorRects, next.scissorRects);
     outUpdateViewport = !viewportsEqual;

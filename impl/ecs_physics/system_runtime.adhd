@@ -21,20 +21,7 @@ b8 PhysicsSystem::rebuildCsgCollider(const EntityID entity){
     GatherActiveEcsCsgCutters(this.m_world, this.m_csgShapeRegistry, this.m_syncScratch.csgGatheredCuttersScratch, globalCutterSig);
     const Span<EcsGatheredCsgCutter> cuttersSpan(this.m_syncScratch.csgGatheredCuttersScratch.data(), this.m_syncScratch.csgGatheredCuttersScratch.size());
     mut ColliderComponent col = colOpt.value();
-    return RebuildSingleEntityCsgCollider(
-        entity,
-        this.m_assetManager,
-        this.m_scopedNames,
-        this.m_csgShapeRegistry,
-        cuttersSpan,
-        globalCutterSig,
-        hasAnyPhysicsParents,
-        true,
-        this.m_assetCache,
-        this.m_world,
-        col,
-        this.m_syncScratch
-    );
+    return RebuildSingleEntityCsgCollider(entity, this.m_assetManager, this.m_scopedNames, this.m_csgShapeRegistry, cuttersSpan, globalCutterSig, hasAnyPhysicsParents, true, this.m_assetCache, this.m_world, col, this.m_syncScratch);
 }
 
 void PhysicsSystem::setAssetManager(mut AssetManager assetManager){
@@ -101,20 +88,10 @@ Transform3D PhysicsSystem::tryGetInterpolatedBodyTransform(const u32 bodyIdx, co
     if(cast<usize>(bodyIdx) >= this.m_physicsWorld.m_bodies.size())
         return Transform3D();
     const Body body = this.m_physicsWorld.m_bodies[bodyIdx];
-    if(
-        !body.alive
-        || body.generation != bodyGen
-        || body.setIndex >= this.m_physicsWorld.m_solverSets.size()
-        || body.localIndex >= this.m_physicsWorld.m_solverSets[body.setIndex].sims.size()
-    )
+    if(!body.alive || body.generation != bodyGen || body.setIndex >= this.m_physicsWorld.m_solverSets.size() || body.localIndex >= this.m_physicsWorld.m_solverSets[body.setIndex].sims.size())
         return Transform3D();
     const Transform3D physicsXf = this.m_physicsWorld.m_solverSets[body.setIndex].sims[body.localIndex].transform;
-    if(
-        this.m_interpolationAlpha < 1.0f - 1.0e-6f
-        && bodyIdx < cast<u32>(this.m_bodyTransformSnapshots.size())
-        && bodyIdx < cast<u32>(this.m_bodyTransformSnapshotMeta.size())
-        && EcsSnapshotMetaMatches(this.m_bodyTransformSnapshotMeta[bodyIdx], bodyGen)
-    ){
+    if(this.m_interpolationAlpha < 1.0f - 1.0e-6f && bodyIdx < cast<u32>(this.m_bodyTransformSnapshots.size()) && bodyIdx < cast<u32>(this.m_bodyTransformSnapshotMeta.size()) && EcsSnapshotMetaMatches(this.m_bodyTransformSnapshotMeta[bodyIdx], bodyGen)){
         const EcsBodyTransformSnapshot snap = this.m_bodyTransformSnapshots[bodyIdx];
         return InterpolatePhysicsTransform(snap.prevTransform, snap.currTransform, this.m_interpolationAlpha);
     }
@@ -314,13 +291,7 @@ b8 PhysicsSystem::updateEntityMeshColliderVertices(const EntityID entity, const 
     return this.m_physicsWorld.setMeshShape(shapeId, built.value());
 }
 
-b8 PhysicsSystem::attachVehicleTrailer(
-    const EntityID vehicleEntity,
-    const EntityID trailerEntity,
-    const VectorSingle localHitchChassis,
-    const VectorSingle localHitchTrailer,
-    const f32 swingLimitRad
-){
+b8 PhysicsSystem::attachVehicleTrailer(const EntityID vehicleEntity, const EntityID trailerEntity, const VectorSingle localHitchChassis, const VectorSingle localHitchTrailer, const f32 swingLimitRad){
     if(!vehicleEntity.valid() || !this.m_world.alive(vehicleEntity) || !trailerEntity.valid() || !this.m_world.alive(trailerEntity))
         return false;
     const Optional<mut VehicleComponent> vcOpt = this.m_world.borrowComponent<VehicleComponent>(vehicleEntity);

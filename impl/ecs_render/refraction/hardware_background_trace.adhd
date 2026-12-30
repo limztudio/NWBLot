@@ -20,13 +20,7 @@ const f16 s_RefractionOpaqueCoverageMin = 0.999h;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorHalf NwbRefractionHardwareShadeSurfaceHit(
-    const GpuConstant<NwbSceneShadingBuffer> shading,
-    const GpuBuffer<NwbSceneLight> lightList,
-    const NwbMeshSurface surface,
-    const VectorSingle position,
-    const VectorSingle direction
-){
+VectorHalf NwbRefractionHardwareShadeSurfaceHit(const GpuConstant<NwbSceneShadingBuffer> shading, const GpuBuffer<NwbSceneLight> lightList, const NwbMeshSurface surface, const VectorSingle position, const VectorSingle direction){
     NwbRefractionCount(s_ShaderRefractionCounterMaterialShadeCalls);
     const VectorSingle surfaceNormal = VectorSingle(VectorSingle(surface.normal).xyz, 0.0f);
     const VectorSingle dir3 = VectorSingle(direction.xyz, 0.0f);

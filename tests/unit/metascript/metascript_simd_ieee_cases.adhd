@@ -55,10 +55,17 @@ extern T ScalarPreDecrementReference<T>(const T a);
 
 const Array<i32, 4u> s_MetascriptRoundingModes = Array<i32, 4u>(FE_TONEAREST, FE_DOWNWARD, FE_UPWARD, FE_TOWARDZERO);
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 T SelectIeeeOperandBits<T>(const usize sample, const T first, const T second, const T nan, const T ordinary){
-    if(sample == 0u) return first;
-    if(sample == 1u) return second;
-    if(sample == 6u || sample == 7u) return nan;
+    if(sample == 0u)
+        return first;
+    if(sample == 1u)
+        return second;
+    if(sample == 6u || sample == 7u)
+        return nan;
     return ordinary;
 }
 
@@ -142,61 +149,85 @@ void VerifySimdArithmeticPreservesExceptionalValuesRoundingAndContraction(){
                 const VectorSingle b = b32;
                 switch(operation){
                 case 0u:
-                    if(reference) return VectorMultiply(a, VectorReplicate(1.0));
+                    if(reference)
+                        return VectorMultiply(a, VectorReplicate(1.0));
                     return IeeeMulOneSingle(a, b);
                 case 1u:
-                    if(reference) return VectorMultiply(VectorReplicate(1.0), a);
+                    if(reference)
+                        return VectorMultiply(VectorReplicate(1.0), a);
                     return IeeeOneMulSingle(a, b);
                 case 2u:
-                    if(reference) return VectorMultiply(a, VectorNegate(VectorReplicate(1.0)));
+                    if(reference)
+                        return VectorMultiply(a, VectorNegate(VectorReplicate(1.0)));
                     return IeeeMulNegativeOneSingle(a, b);
                 case 3u:
-                    if(reference) return VectorMultiply(VectorNegate(VectorReplicate(1.0)), a);
+                    if(reference)
+                        return VectorMultiply(VectorNegate(VectorReplicate(1.0)), a);
                     return IeeeNegativeOneMulSingle(a, b);
                 case 4u:
-                    if(reference) return VectorDivide(a, VectorReplicate(1.0));
+                    if(reference)
+                        return VectorDivide(a, VectorReplicate(1.0));
                     return IeeeDivideOneSingle(a, b);
                 case 5u:
-                    if(reference) return VectorDivide(a, VectorNegate(VectorReplicate(1.0)));
+                    if(reference)
+                        return VectorDivide(a, VectorNegate(VectorReplicate(1.0)));
                     return IeeeDivideNegativeOneSingle(a, b);
                 case 6u:
-                    if(reference) return VectorNegate(VectorMultiply(a, VectorNegate(VectorReplicate(1.0))));
+                    if(reference)
+                        return VectorNegate(VectorMultiply(a, VectorNegate(VectorReplicate(1.0))));
                     return IeeeNestedMulSingle(a, b);
                 case 7u:
-                    if(reference) return VectorNegate(VectorDivide(a, VectorNegate(VectorReplicate(1.0))));
+                    if(reference)
+                        return VectorNegate(VectorDivide(a, VectorNegate(VectorReplicate(1.0))));
                     return IeeeNestedDivideSingle(a, b);
                 case 8u:
-                    if(reference) return VectorAdd(VectorMultiply(a, b), VectorNegate(VectorReplicate(1.0)));
+                    if(reference)
+                        return VectorAdd(VectorMultiply(a, b), VectorNegate(VectorReplicate(1.0)));
                     return IeeeSeparateProductSingle(a, b);
                 case 9u:
-                    if(reference) return VectorLerp(a, b, 0.0);
+                    if(reference)
+                        return VectorLerp(a, b, 0.0);
                     return IeeeLerpZeroSingle(a, b);
                 case 10u:
-                    if(reference) return VectorLerp(a, b, 1.0);
+                    if(reference)
+                        return VectorLerp(a, b, 1.0);
                     return IeeeLerpOneSingle(a, b);
                 case 11u:
-                    if(reference) return VectorMin(VectorMax(a, VectorZero()), VectorReplicate(1.0));
+                    if(reference)
+                        return VectorMin(VectorMax(a, VectorZero()), VectorReplicate(1.0));
                     return IeeeMinMaxSingle(a, b);
                 case 12u:
-                    if(reference) return VectorMin(VectorReplicate(1.0), VectorMax(VectorZero(), a));
+                    if(reference)
+                        return VectorMin(VectorReplicate(1.0), VectorMax(VectorZero(), a));
                     return IeeeOrderedMinMaxSingle(a, b);
                 case 13u:
-                    if(reference) return VectorMax(VectorMin(a, VectorReplicate(1.0)), VectorZero());
+                    if(reference)
+                        return VectorMax(VectorMin(a, VectorReplicate(1.0)), VectorZero());
                     return IeeeMaxMinSingle(a, b);
                 case 14u:
-                    if(reference) return VectorMax(VectorZero(), VectorMin(VectorReplicate(1.0), a));
+                    if(reference)
+                        return VectorMax(VectorZero(), VectorMin(VectorReplicate(1.0), a));
                     return IeeeOrderedMaxMinSingle(a, b);
                 case 15u:
-                    if(reference) return VectorClamp(a, VectorNegate(VectorZero()), VectorReplicate(1.0));
+                    if(reference)
+                        return VectorClamp(a, VectorNegate(VectorZero()), VectorReplicate(1.0));
                     return IeeeNegativeZeroClampSingle(a, b);
                 case 16u:
-                    if(reference) return VectorSet(ScalarDivideReference<f32>(VectorGetX(a), VectorGetX(b)), ScalarDivideReference<f32>(VectorGetY(a), VectorGetY(b)), 0.0, 0.0);
+                    if(reference)
+                        return VectorSet(ScalarDivideReference<f32>(VectorGetX(a), VectorGetX(b)), ScalarDivideReference<f32>(VectorGetY(a), VectorGetY(b)), 0.0, 0.0);
                     return IeeePartialDivideSingle(a, b);
                 case 17u:
-                    if(reference) return VectorSet(ScalarAddReference<f32>(VectorGetX(a), VectorGetX(b)), ScalarSubtractReference<f32>(VectorGetY(a), VectorGetY(b)), ScalarAddReference<f32>(VectorGetZ(a), VectorGetZ(b)), ScalarSubtractReference<f32>(VectorGetW(a), VectorGetW(b)));
+                    if(reference)
+                        return VectorSet(
+                            ScalarAddReference<f32>(VectorGetX(a), VectorGetX(b)),
+                            ScalarSubtractReference<f32>(VectorGetY(a), VectorGetY(b)),
+                            ScalarAddReference<f32>(VectorGetZ(a), VectorGetZ(b)),
+                            ScalarSubtractReference<f32>(VectorGetW(a), VectorGetW(b))
+                        );
                     return IeeeMixedAddSubSingle(a, b);
                 case 18u:
-                    if(reference) return DotSingleReference(a, VectorSet(1.0, 1.0, 1.0, 0.0));
+                    if(reference)
+                        return DotSingleReference(a, VectorSet(1.0, 1.0, 1.0, 0.0));
                     return IeeeDotZeroTailSingle(a, b);
                 default: return a;
                 }
@@ -206,61 +237,85 @@ void VerifySimdArithmeticPreservesExceptionalValuesRoundingAndContraction(){
                 const VectorDouble b = b64;
                 switch(operation){
                 case 0u:
-                    if(reference) return VectorDoubleMultiply(a, VectorDoubleReplicate(1.0));
+                    if(reference)
+                        return VectorDoubleMultiply(a, VectorDoubleReplicate(1.0));
                     return IeeeMulOneDouble(a, b);
                 case 1u:
-                    if(reference) return VectorDoubleMultiply(VectorDoubleReplicate(1.0), a);
+                    if(reference)
+                        return VectorDoubleMultiply(VectorDoubleReplicate(1.0), a);
                     return IeeeOneMulDouble(a, b);
                 case 2u:
-                    if(reference) return VectorDoubleMultiply(a, VectorDoubleNegate(VectorDoubleReplicate(1.0)));
+                    if(reference)
+                        return VectorDoubleMultiply(a, VectorDoubleNegate(VectorDoubleReplicate(1.0)));
                     return IeeeMulNegativeOneDouble(a, b);
                 case 3u:
-                    if(reference) return VectorDoubleMultiply(VectorDoubleNegate(VectorDoubleReplicate(1.0)), a);
+                    if(reference)
+                        return VectorDoubleMultiply(VectorDoubleNegate(VectorDoubleReplicate(1.0)), a);
                     return IeeeNegativeOneMulDouble(a, b);
                 case 4u:
-                    if(reference) return VectorDoubleDivide(a, VectorDoubleReplicate(1.0));
+                    if(reference)
+                        return VectorDoubleDivide(a, VectorDoubleReplicate(1.0));
                     return IeeeDivideOneDouble(a, b);
                 case 5u:
-                    if(reference) return VectorDoubleDivide(a, VectorDoubleNegate(VectorDoubleReplicate(1.0)));
+                    if(reference)
+                        return VectorDoubleDivide(a, VectorDoubleNegate(VectorDoubleReplicate(1.0)));
                     return IeeeDivideNegativeOneDouble(a, b);
                 case 6u:
-                    if(reference) return VectorDoubleNegate(VectorDoubleMultiply(a, VectorDoubleNegate(VectorDoubleReplicate(1.0))));
+                    if(reference)
+                        return VectorDoubleNegate(VectorDoubleMultiply(a, VectorDoubleNegate(VectorDoubleReplicate(1.0))));
                     return IeeeNestedMulDouble(a, b);
                 case 7u:
-                    if(reference) return VectorDoubleNegate(VectorDoubleDivide(a, VectorDoubleNegate(VectorDoubleReplicate(1.0))));
+                    if(reference)
+                        return VectorDoubleNegate(VectorDoubleDivide(a, VectorDoubleNegate(VectorDoubleReplicate(1.0))));
                     return IeeeNestedDivideDouble(a, b);
                 case 8u:
-                    if(reference) return VectorDoubleAdd(VectorDoubleMultiply(a, b), VectorDoubleNegate(VectorDoubleReplicate(1.0)));
+                    if(reference)
+                        return VectorDoubleAdd(VectorDoubleMultiply(a, b), VectorDoubleNegate(VectorDoubleReplicate(1.0)));
                     return IeeeSeparateProductDouble(a, b);
                 case 9u:
-                    if(reference) return VectorDoubleLerp(a, b, 0.0);
+                    if(reference)
+                        return VectorDoubleLerp(a, b, 0.0);
                     return IeeeLerpZeroDouble(a, b);
                 case 10u:
-                    if(reference) return VectorDoubleLerp(a, b, 1.0);
+                    if(reference)
+                        return VectorDoubleLerp(a, b, 1.0);
                     return IeeeLerpOneDouble(a, b);
                 case 11u:
-                    if(reference) return VectorDoubleMin(VectorDoubleMax(a, VectorDoubleZero()), VectorDoubleReplicate(1.0));
+                    if(reference)
+                        return VectorDoubleMin(VectorDoubleMax(a, VectorDoubleZero()), VectorDoubleReplicate(1.0));
                     return IeeeMinMaxDouble(a, b);
                 case 12u:
-                    if(reference) return VectorDoubleMin(VectorDoubleReplicate(1.0), VectorDoubleMax(VectorDoubleZero(), a));
+                    if(reference)
+                        return VectorDoubleMin(VectorDoubleReplicate(1.0), VectorDoubleMax(VectorDoubleZero(), a));
                     return IeeeOrderedMinMaxDouble(a, b);
                 case 13u:
-                    if(reference) return VectorDoubleMax(VectorDoubleMin(a, VectorDoubleReplicate(1.0)), VectorDoubleZero());
+                    if(reference)
+                        return VectorDoubleMax(VectorDoubleMin(a, VectorDoubleReplicate(1.0)), VectorDoubleZero());
                     return IeeeMaxMinDouble(a, b);
                 case 14u:
-                    if(reference) return VectorDoubleMax(VectorDoubleZero(), VectorDoubleMin(VectorDoubleReplicate(1.0), a));
+                    if(reference)
+                        return VectorDoubleMax(VectorDoubleZero(), VectorDoubleMin(VectorDoubleReplicate(1.0), a));
                     return IeeeOrderedMaxMinDouble(a, b);
                 case 15u:
-                    if(reference) return VectorDoubleClamp(a, VectorDoubleNegate(VectorDoubleZero()), VectorDoubleReplicate(1.0));
+                    if(reference)
+                        return VectorDoubleClamp(a, VectorDoubleNegate(VectorDoubleZero()), VectorDoubleReplicate(1.0));
                     return IeeeNegativeZeroClampDouble(a, b);
                 case 16u:
-                    if(reference) return VectorDoubleSet(ScalarDivideReference<f64>(VectorDoubleGetX(a), VectorDoubleGetX(b)), ScalarDivideReference<f64>(VectorDoubleGetY(a), VectorDoubleGetY(b)), 0.0, 0.0);
+                    if(reference)
+                        return VectorDoubleSet(ScalarDivideReference<f64>(VectorDoubleGetX(a), VectorDoubleGetX(b)), ScalarDivideReference<f64>(VectorDoubleGetY(a), VectorDoubleGetY(b)), 0.0, 0.0);
                     return IeeePartialDivideDouble(a, b);
                 case 17u:
-                    if(reference) return VectorDoubleSet(ScalarAddReference<f64>(VectorDoubleGetX(a), VectorDoubleGetX(b)), ScalarSubtractReference<f64>(VectorDoubleGetY(a), VectorDoubleGetY(b)), ScalarAddReference<f64>(VectorDoubleGetZ(a), VectorDoubleGetZ(b)), ScalarSubtractReference<f64>(VectorDoubleGetW(a), VectorDoubleGetW(b)));
+                    if(reference)
+                        return VectorDoubleSet(
+                            ScalarAddReference<f64>(VectorDoubleGetX(a), VectorDoubleGetX(b)),
+                            ScalarSubtractReference<f64>(VectorDoubleGetY(a), VectorDoubleGetY(b)),
+                            ScalarAddReference<f64>(VectorDoubleGetZ(a), VectorDoubleGetZ(b)),
+                            ScalarSubtractReference<f64>(VectorDoubleGetW(a), VectorDoubleGetW(b))
+                        );
                     return IeeeMixedAddSubDouble(a, b);
                 case 18u:
-                    if(reference) return DotDoubleReference(a, VectorDoubleSet(1.0, 1.0, 1.0, 0.0));
+                    if(reference)
+                        return DotDoubleReference(a, VectorDoubleSet(1.0, 1.0, 1.0, 0.0));
                     return IeeeDotZeroTailDouble(a, b);
                 default: return a;
                 }

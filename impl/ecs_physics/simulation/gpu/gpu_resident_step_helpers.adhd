@@ -5,17 +5,7 @@
 #include "solver_body_helpers.adhd"
 
 
-void NwbPhysicsResLoadPrevPose(
-    const GpuBuffer<f32x4> prevPoses,
-    const u32 resSlot,
-    const VectorSingle c1,
-    const VectorSingle q1Raw,
-    const VectorSingle linVel,
-    const VectorSingle angVel,
-    const f32 dt,
-    mut VectorSingle outC0,
-    mut VectorSingle outQ0
-){
+void NwbPhysicsResLoadPrevPose(const GpuBuffer<f32x4> prevPoses, const u32 resSlot, const VectorSingle c1, const VectorSingle q1Raw, const VectorSingle linVel, const VectorSingle angVel, const f32 dt, mut VectorSingle outC0, mut VectorSingle outQ0){
     outC0 = VectorSingle(c1.xyz, 0.0f) - VectorSingle(linVel.xyz, 0.0f) * dt;
     outQ0 = NwbPhysicsIntegrateDeltaQuat(q1Raw, -VectorSingle(angVel.xyz, 0.0f), dt);
     if(prevPoses.valid()){
@@ -368,14 +358,7 @@ void NwbPhysicsResApplySingleBulletToi(
     }
 }
 
-void NwbPhysicsWriteResidentBodyPose(
-    mut GpuBuffer<GpuPhysicsBodyPose> bodyPoses,
-    const u32 poseOffset,
-    const u32 idx,
-    const GpuPhysicsBodyOut bo,
-    const VectorSingle localCenter,
-    const f32 stepDt
-){
+void NwbPhysicsWriteResidentBodyPose(mut GpuBuffer<GpuPhysicsBodyPose> bodyPoses, const u32 poseOffset, const u32 idx, const GpuPhysicsBodyOut bo, const VectorSingle localCenter, const f32 stepDt){
     if(!bodyPoses.valid())
         return;
     const VectorSingle boPosSleep = bo.positionSleepTime;
@@ -390,14 +373,7 @@ void NwbPhysicsWriteResidentBodyPose(
     bodyPoses[poseOffset + idx] = pose;
 }
 
-void NwbPhysicsFinalizeCommittedResidentBody(
-    const u32 idx,
-    const GpuPhysicsBodyOut bo,
-    const u32 bodyFlags,
-    mut GpuPhysicsBodySim sim,
-    mut GpuBuffer<GpuPhysicsBodySim> bodySims,
-    mut GpuBuffer<GpuPhysicsBodyState> bodyStates
-){
+void NwbPhysicsFinalizeCommittedResidentBody(const u32 idx, const GpuPhysicsBodyOut bo, const u32 bodyFlags, mut GpuPhysicsBodySim sim, mut GpuBuffer<GpuPhysicsBodySim> bodySims, mut GpuBuffer<GpuPhysicsBodyState> bodyStates){
     const VectorSingle boRotCur = bo.rotation;
     const VectorSingle simRotCur = sim.rotation;
     const b8 rotChanged = Any(boRotCur != simRotCur);

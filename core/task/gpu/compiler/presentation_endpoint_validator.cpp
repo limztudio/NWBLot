@@ -12,7 +12,13 @@
 NWB_CORE_BEGIN
 
 
-Expected<void, GpuTaskGraphAnalysisDiagnostic> GpuPresentationEndpointValidator::Validate(const GpuTaskGraph::DeclarationReadView& graph, const Span<const GpuTaskId> topologicalOrder, const Span<const usize> incomingOffsets, const Span<const u32> incomingProducers, Alloc::ScratchArena& scratchArena){
+Expected<void, GpuTaskGraphAnalysisDiagnostic> GpuPresentationEndpointValidator::Validate(
+    const GpuTaskGraph::DeclarationReadView& graph,
+    const Span<const GpuTaskId> topologicalOrder,
+    const Span<const usize> incomingOffsets,
+    const Span<const u32> incomingProducers,
+    Alloc::ScratchArena& scratchArena
+){
     using namespace GpuTaskGraphCompilerDetail;
     if(const GpuPresentEndpoint* const endpoint = graph.presentEndpoint()){
         FOUNDATION_ASSERT(graph.validTask(endpoint->producer) && graph.validResource(endpoint->backBuffer));

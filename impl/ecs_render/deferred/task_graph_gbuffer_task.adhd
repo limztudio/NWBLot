@@ -32,15 +32,7 @@ class GbufferGraphTask{
     public b8 csgReceiverOnly = false;
     public Optional<mut Optional<GpuTimingMeasure>> regularSharedComputeEmulationTiming;
 
-    public GbufferGraphTask(
-        mut GraphicsRuntime graphics,
-        mut RendererMaterialSystem materials,
-        mut RendererCsgSystem csg,
-        mut DeferredFrameTargets targets,
-        const GraphicsPrefixTimingTicket ticket,
-        const b8 meshReady,
-        const b8 shadingReady
-    ){
+    public GbufferGraphTask(mut GraphicsRuntime graphics, mut RendererMaterialSystem materials, mut RendererCsgSystem csg, mut DeferredFrameTargets targets, const GraphicsPrefixTimingTicket ticket, const b8 meshReady, const b8 shadingReady){
         this.graphics = graphics;
         this.materialSystem = materials;
         this.csgSystem = csg;

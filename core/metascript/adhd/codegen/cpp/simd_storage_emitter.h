@@ -19,7 +19,9 @@ NWB_ADHD_BEGIN
 
 class SimdStorageEmitter final{
 public:
-    explicit SimdStorageEmitter(const SourceEmitter& emitter)noexcept : m_emitter(emitter){}
+    explicit SimdStorageEmitter(const SourceEmitter& emitter)noexcept
+        : m_emitter(emitter)
+    {}
 
 
 public:

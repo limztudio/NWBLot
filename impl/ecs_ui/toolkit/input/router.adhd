@@ -62,16 +62,7 @@ class InputRouter : NoCopy{
             else if(IsCommandInputEventType(event.type))
                 this.routeCommand(event, result);
             else if(event.type == InputEventType::FocusLost){
-                ApplyRouterFocusLostEvent(
-                    this.hasBlockingPopup(),
-                    this.m_pointerState.capture(),
-                    this.m_pointerState.primaryConsumed(),
-                    this.m_pointerState.secondaryConsumed(),
-                    this.wantsCommands(),
-                    this.m_focusLossGeneration,
-                    this.m_windowFocused,
-                    result
-                );
+                ApplyRouterFocusLostEvent(this.hasBlockingPopup(), this.m_pointerState.capture(), this.m_pointerState.primaryConsumed(), this.m_pointerState.secondaryConsumed(), this.wantsCommands(), this.m_focusLossGeneration, this.m_windowFocused, result);
                 this.m_popupState.cancelFocus();
                 this.cancelInteraction();
             }
@@ -79,15 +70,7 @@ class InputRouter : NoCopy{
                 this.m_windowFocused = true;
         }
         this.m_admission.clear();
-        FinalizeRouterProcessResult(
-            this.wantsPointer(),
-            this.wantsCommands(),
-            this.resolvedCursor(),
-            this.m_hoverState.target,
-            this.m_commandSources.focus(),
-            this.m_pointerState.capture(),
-            result
-        );
+        FinalizeRouterProcessResult(this.wantsPointer(), this.wantsCommands(), this.resolvedCursor(), this.m_hoverState.target, this.m_commandSources.focus(), this.m_pointerState.capture(), result);
         this.refreshPressedCache();
         return result;
     }
@@ -204,13 +187,7 @@ class InputRouter : NoCopy{
             return false;
         if(!IsRouterTargetInteractive(this.m_targetTable.targets(), this.m_targetTable.lookup(), this.m_popupState.records(), found.value()))
             return false;
-        AssignRouterFocus(
-            found.value(),
-            this.m_commandSources.records(),
-            this.m_commandSources.focus(),
-            this.m_commandSources.declaration(),
-            this.m_commandSources.control()
-        );
+        AssignRouterFocus(found.value(), this.m_commandSources.records(), this.m_commandSources.focus(), this.m_commandSources.declaration(), this.m_commandSources.control());
         this.refreshPressedCache();
         return true;
     }
@@ -365,8 +342,7 @@ class InputRouter : NoCopy{
             return true;
         if(this.m_pointerPressedCached)
             return id == this.m_pointerPressedTarget;
-        return CanCheckPointerSubmitPressedTarget(this.m_pointerState.primaryDown(), this.m_pointerState.submitArmed(), this.m_pointerState.capture(), id)
-            && this.hitTest(this.m_pointerState.interactionPosition()) == id;
+        return CanCheckPointerSubmitPressedTarget(this.m_pointerState.primaryDown(), this.m_pointerState.submitArmed(), this.m_pointerState.capture(), id) && this.hitTest(this.m_pointerState.interactionPosition()) == id;
     }
     private void refreshPressedCache(){
         const b8 pointerActive = this.m_pointerState.primaryDown() && this.m_pointerState.submitArmed() && this.m_pointerState.capture().valid();
@@ -418,24 +394,12 @@ class InputRouter : NoCopy{
     }
     private void routePointerSource(const InputEvent event, mut InputRoutingResult result){
         if(event.type == InputEventType::PointerCaptureLost){
-            AccumulateTerminatedPointerSourceResult(
-                this.ownsPointerSource(event.source, PointerIntent::Activate),
-                this.ownsPointerSource(event.source, PointerIntent::ContextMenu),
-                this.m_pointerState.activeSource(),
-                event.source,
-                result
-            );
+            AccumulateTerminatedPointerSourceResult(this.ownsPointerSource(event.source, PointerIntent::Activate), this.ownsPointerSource(event.source, PointerIntent::ContextMenu), this.m_pointerState.activeSource(), event.source, result);
             this.terminatePointerSource(event.source);
             return;
         }
         if(event.type == InputEventType::PointerLeave){
-            AccumulateTerminatedPointerSourceResult(
-                this.ownsPointerSource(event.source, PointerIntent::Activate),
-                this.ownsPointerSource(event.source, PointerIntent::ContextMenu),
-                this.m_pointerState.activeSource(),
-                event.source,
-                result
-            );
+            AccumulateTerminatedPointerSourceResult(this.ownsPointerSource(event.source, PointerIntent::Activate), this.ownsPointerSource(event.source, PointerIntent::ContextMenu), this.m_pointerState.activeSource(), event.source, result);
             if(this.m_hoverState.source == event.source)
                 this.m_hoverState.forgetSource();
             return;
@@ -545,8 +509,18 @@ class InputRouter : NoCopy{
         const Optional<InputPopupRetirement> retirement = this.m_popupState.retire(this.m_targetTable, id);
         if(!retirement.has_value())
             return;
-        RestoreRouterPopupFocus(retirement.value().top, retirement.value().restore, this.m_windowFocused, this.m_targetTable.targets(), this.m_targetTable.lookup(), this.m_popupState.records(),
-            this.m_commandSources.records(), this.m_commandSources.focus(), this.m_commandSources.declaration(), this.m_commandSources.control());
+        RestoreRouterPopupFocus(
+            retirement.value().top,
+            retirement.value().restore,
+            this.m_windowFocused,
+            this.m_targetTable.targets(),
+            this.m_targetTable.lookup(),
+            this.m_popupState.records(),
+            this.m_commandSources.records(),
+            this.m_commandSources.focus(),
+            this.m_commandSources.declaration(),
+            this.m_commandSources.control()
+        );
         this.reconcileTargets();
     }
     private void reconcileTargets(){
@@ -705,16 +679,7 @@ b8 IsCommandInputEventType(const InputEventType type){
     return type == InputEventType::CommandDown || type == InputEventType::CommandUp;
 }
 
-void ApplyRouterFocusLostEvent(
-    const b8 hasActivePopup,
-    const WidgetId capture,
-    const b8 primaryConsumed,
-    const b8 secondaryConsumed,
-    const b8 wantsCommands,
-    mut u64 inOutFocusLossGeneration,
-    mut b8 outWindowFocused,
-    mut InputRoutingResult inOutResult
-){
+void ApplyRouterFocusLostEvent(const b8 hasActivePopup, const WidgetId capture, const b8 primaryConsumed, const b8 secondaryConsumed, const b8 wantsCommands, mut u64 inOutFocusLossGeneration, mut b8 outWindowFocused, mut InputRoutingResult inOutResult){
     AdvanceNonWrappingRevision(inOutFocusLossGeneration);
     outWindowFocused = false;
     if(hasActivePopup || capture.valid() || primaryConsumed || secondaryConsumed)
@@ -723,15 +688,7 @@ void ApplyRouterFocusLostEvent(
         inOutResult.commandConsumed = true;
 }
 
-void FinalizeRouterProcessResult(
-    const b8 wantsPointer,
-    const b8 wantsCommands,
-    const PointerCursor cursor,
-    const WidgetId hover,
-    const WidgetId focus,
-    const WidgetId capture,
-    mut InputRoutingResult inOutResult
-){
+void FinalizeRouterProcessResult(const b8 wantsPointer, const b8 wantsCommands, const PointerCursor cursor, const WidgetId hover, const WidgetId focus, const WidgetId capture, mut InputRoutingResult inOutResult){
     inOutResult.wantsPointer = wantsPointer;
     inOutResult.wantsCommands = wantsCommands;
     inOutResult.cursor = cursor;
@@ -756,13 +713,7 @@ b8 CanCheckPointerSubmitPressedTarget(const b8 primaryDown, const b8 submitArmed
     return primaryDown && submitArmed && capture == targetId;
 }
 
-void AccumulateTerminatedPointerSourceResult(
-    const b8 ownsActivate,
-    const b8 ownsContextMenu,
-    const InputSource activeSource,
-    const InputSource eventSource,
-    mut InputRoutingResult inOutResult
-){
+void AccumulateTerminatedPointerSourceResult(const b8 ownsActivate, const b8 ownsContextMenu, const InputSource activeSource, const InputSource eventSource, mut InputRoutingResult inOutResult){
     if(ownsActivate || ownsContextMenu)
         inOutResult.pointerConsumed = true;
     if(activeSource == eventSource)

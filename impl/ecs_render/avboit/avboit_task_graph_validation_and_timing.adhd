@@ -19,18 +19,11 @@ class AvboitTaskGraphStageTopologyPolicy{
         const b8 accumulationRunsOnGraphics,
         const b8 accumulationFinalizeRunsOnGraphics
     )const{
-        return (depthWarpRunsOnGraphics || depthWarpRunsOnCompute)
-            && (integrationRunsOnGraphics || integrationRunsOnCompute)
-            && accumulationRunsOnGraphics
-            && accumulationFinalizeRunsOnGraphics;
+        return (depthWarpRunsOnGraphics || depthWarpRunsOnCompute) && (integrationRunsOnGraphics || integrationRunsOnCompute) && accumulationRunsOnGraphics && accumulationFinalizeRunsOnGraphics;
     }
 }
 
-Optional<GpuPhysicalQueueInfo> FindFirstAvboitSharedComputeEmulationQueue(
-    const GpuCompiledGraphReadView compiledGraph,
-    const Span<GpuTaskId> sharedTasks,
-    const usize taskCount
-){
+Optional<GpuPhysicalQueueInfo> FindFirstAvboitSharedComputeEmulationQueue(const GpuCompiledGraphReadView compiledGraph, const Span<GpuTaskId> sharedTasks, const usize taskCount){
     if(taskCount == 0u || sharedTasks.empty())
         return Optional<GpuPhysicalQueueInfo>();
     return compiledGraph.findQueueInfoForTask(sharedTasks[0u]);
@@ -71,12 +64,7 @@ b8 IsAvboitOccupancySharedComputeEmulationMerged(
     ;
 }
 
-b8 IsAvboitAccumulationSharedComputeEmulationMerged(
-    const RendererAvboitTaskGraphStageState taskGraphStage,
-    const GpuCompiledGraphReadView compiledGraph,
-    const Optional<GpuPhysicalQueueInfo> sharedQueue,
-    const Optional<GpuPhysicalQueueInfo> accumulationQueue
-){
+b8 IsAvboitAccumulationSharedComputeEmulationMerged(const RendererAvboitTaskGraphStageState taskGraphStage, const GpuCompiledGraphReadView compiledGraph, const Optional<GpuPhysicalQueueInfo> sharedQueue, const Optional<GpuPhysicalQueueInfo> accumulationQueue){
     const usize phaseCount = taskGraphStage.m_accumulationSharedComputeEmulationTaskCount;
     if(!IsAvboitSharedComputeEmulationChainValid(
         compiledGraph,
@@ -99,22 +87,13 @@ b8 IsAvboitAccumulationSharedComputeEmulationMerged(
     return compiledGraph.tasksFormContiguousPacketSequence(finalizerBoundary) && IsOptionalAvboitTaskPrecedingInSharedPacket(compiledGraph, taskGraphStage.m_accumulationStreamTask, taskGraphStage.m_accumulationSharedComputeEmulationTasks[0u]);
 }
 
-RendererAvboitTaskGraphValidation ValidateAvboitTaskGraphStage(
-    const RendererAvboitTaskGraphStageState taskGraphStage,
-    const GpuCompiledGraphReadView compiledGraph,
-    const b8 clearTargets,
-    const b8 hasTransparentRenderers
-){
+RendererAvboitTaskGraphValidation ValidateAvboitTaskGraphStage(const RendererAvboitTaskGraphStageState taskGraphStage, const GpuCompiledGraphReadView compiledGraph, const b8 clearTargets, const b8 hasTransparentRenderers){
     AvboitTaskGraphStageTopologyPolicy topologyPolicy;
     const b8 reusedGeometryValid = IsAvboitReusedGeometryOrdered(
         compiledGraph,
         taskGraphStage.m_occupancyReusedGeometryProducer, taskGraphStage.m_occupancyTask,
         taskGraphStage.m_occupancyComputeEmulationTask, taskGraphStage.m_occupancySharedComputeEmulationTaskCount
-    ) && IsAvboitReusedGeometryOrdered(
-        compiledGraph,
-        taskGraphStage.m_accumulationReusedGeometryProducer, taskGraphStage.m_accumulationTask,
-        taskGraphStage.m_accumulationComputeEmulationTask, taskGraphStage.m_accumulationSharedComputeEmulationTaskCount
-    );
+    ) && IsAvboitReusedGeometryOrdered(compiledGraph, taskGraphStage.m_accumulationReusedGeometryProducer, taskGraphStage.m_accumulationTask, taskGraphStage.m_accumulationComputeEmulationTask, taskGraphStage.m_accumulationSharedComputeEmulationTaskCount);
     const b8 avboitPrePacketContainsClear = !clearTargets || (
         taskGraphStage.m_clearFirstTask.valid()
         && taskGraphStage.m_clearTask.valid()
@@ -151,11 +130,7 @@ RendererAvboitTaskGraphValidation ValidateAvboitTaskGraphStage(
     }
     const Optional<GpuPhysicalQueueInfo> avboitOccupancyQueue = compiledGraph.findQueueInfoForTask(taskGraphStage.m_occupancyTask);
     const Optional<GpuPhysicalQueueInfo> avboitOccupancyComputeEmulationQueue = compiledGraph.findQueueInfoForTask(taskGraphStage.m_occupancyComputeEmulationTask);
-    const Optional<GpuPhysicalQueueInfo> avboitOccupancySharedComputeEmulationQueue = FindFirstAvboitSharedComputeEmulationQueue(
-        compiledGraph,
-        taskGraphStage.m_occupancySharedComputeEmulationTasks,
-        taskGraphStage.m_occupancySharedComputeEmulationTaskCount
-    );
+    const Optional<GpuPhysicalQueueInfo> avboitOccupancySharedComputeEmulationQueue = FindFirstAvboitSharedComputeEmulationQueue(compiledGraph, taskGraphStage.m_occupancySharedComputeEmulationTasks, taskGraphStage.m_occupancySharedComputeEmulationTaskCount);
     const b8 transparentTaskShapeValid = IsAvboitTransparentTaskShapeValid(
         hasTransparentRenderers,
         taskGraphStage.m_depthWarpTask.valid(),
@@ -212,13 +187,7 @@ RendererAvboitTaskGraphValidation ValidateAvboitTaskGraphStage(
             )
         )
     ;
-    const b8 avboitOccupancySharedComputeEmulationMerged = IsAvboitOccupancySharedComputeEmulationMerged(
-        taskGraphStage,
-        compiledGraph,
-        avboitPreQueue,
-        avboitOccupancySharedComputeEmulationQueue,
-        avboitOccupancyQueue
-    );
+    const b8 avboitOccupancySharedComputeEmulationMerged = IsAvboitOccupancySharedComputeEmulationMerged(taskGraphStage, compiledGraph, avboitPreQueue, avboitOccupancySharedComputeEmulationQueue, avboitOccupancyQueue);
     const b8 avboitOccupancyAllComputeEmulationMerged = avboitOccupancyComputeEmulationMerged && avboitOccupancySharedComputeEmulationMerged;
     const b8 avboitAccumulationComputeEmulationMerged = IsAvboitComputeEmulationMerged(
         compiledGraph,
@@ -228,12 +197,7 @@ RendererAvboitTaskGraphValidation ValidateAvboitTaskGraphStage(
         avboitAccumulationComputeEmulationQueue,
         avboitAccumulationQueue
     );
-    const b8 avboitAccumulationSharedComputeEmulationMerged = IsAvboitAccumulationSharedComputeEmulationMerged(
-        taskGraphStage,
-        compiledGraph,
-        avboitAccumulationSharedComputeEmulationQueue,
-        avboitAccumulationQueue
-    );
+    const b8 avboitAccumulationSharedComputeEmulationMerged = IsAvboitAccumulationSharedComputeEmulationMerged(taskGraphStage, compiledGraph, avboitAccumulationSharedComputeEmulationQueue, avboitAccumulationQueue);
     const b8 avboitAccumulationAllComputeEmulationMerged = avboitAccumulationComputeEmulationMerged && avboitAccumulationSharedComputeEmulationMerged;
     const RendererTaskGraphTransparencyStage stage = taskGraphStage.transparencyStage();
     return RendererAvboitTaskGraphValidation(
@@ -279,13 +243,7 @@ b8 RendererAvboitSystem::appendTaskGraphTimingTickets(
     const Func<64u, b8(const GpuTaskId, mut GpuTimingSubmissionTicket)> appendTicket,
     mut RendererAvboitTaskGraphTimingTickets timingTickets
 )const{
-    const Expected<usize> requiredBindingCount = TryResolveAvboitRequiredTimingBindingCount(
-        validation.valid(),
-        validation.stage().hasTransparentTasks,
-        this.m_taskGraphStage.m_accumulationComputeEmulationTask.valid(),
-        currentBindingCount,
-        maxBindingCount
-    );
+    const Expected<usize> requiredBindingCount = TryResolveAvboitRequiredTimingBindingCount(validation.valid(), validation.stage().hasTransparentTasks, this.m_taskGraphStage.m_accumulationComputeEmulationTask.valid(), currentBindingCount, maxBindingCount);
     if(!requiredBindingCount.has_value())
         return false;
 

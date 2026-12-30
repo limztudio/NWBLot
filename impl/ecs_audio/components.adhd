@@ -168,11 +168,7 @@ b8 ValidAudioMusicPlayer(const AudioMusicPlayerComponent player){
 }
 
 b8 ValidAudioReverbZone(const AudioReverbZoneComponent zone){
-    return
-        IsFinite(VectorSingle(zone.radius, zone.fadeDistance, zone.wet, 0.0f))
-        && zone.radius > 0.0f && zone.fadeDistance >= 0.0f && zone.fadeDistance <= zone.radius
-        && zone.wet >= 0.0f && zone.wet <= 1.0f && zone.priority <= s_AudioMaxPriority
-    ;
+    return IsFinite(VectorSingle(zone.radius, zone.fadeDistance, zone.wet, 0.0f)) && zone.radius > 0.0f && zone.fadeDistance >= 0.0f && zone.fadeDistance <= zone.radius && zone.wet >= 0.0f && zone.wet <= 1.0f && zone.priority <= s_AudioMaxPriority;
 }
 
 b8 ValidAudioOccluder(const AudioOccluderComponent wall){

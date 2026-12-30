@@ -13,12 +13,7 @@
 
 class SwShadowOpaquePrepassPipeline{
     [numthreads(s_ShaderSwShadowGroupSize, s_ShaderSwShadowGroupSize)]
-    public void compute(
-        const GpuConstant<DeferredBindlessResourceSlots> deferredResources,
-        const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
-        const NwbSwShadowOpaquePrepassParams params,
-        mut GpuRWTexture2DArray<f32x4> visibilityStorage
-    ){
+    public void compute(const GpuConstant<DeferredBindlessResourceSlots> deferredResources, const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots, const NwbSwShadowOpaquePrepassParams params, mut GpuRWTexture2DArray<f32x4> visibilityStorage){
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32x2u pixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
         if(pixel.x >= params.width || pixel.y >= params.height)
@@ -41,20 +36,8 @@ class SwShadowOpaquePrepassPipeline{
             const f32 slot = light.params.z;
             if(slot < 0.0f)
                 continue;
-            const VectorHalf transmittance = NwbSwShadowLightVisible<s_ShaderSwShadowOccluderOpaque, false>(
-                materialContextSlots,
-                params.instanceCount,
-                worldPosition,
-                normal,
-                light,
-                VectorSingle(0.0f)
-            );
-            visibilityStorage.store(u32x3u(pixel.x, pixel.y, cast<u32>(slot)), f32x4(
-                cast<f32>(transmittance.x),
-                cast<f32>(transmittance.y),
-                cast<f32>(transmittance.z),
-                1.0f
-            ));
+            const VectorHalf transmittance = NwbSwShadowLightVisible<s_ShaderSwShadowOccluderOpaque, false>(materialContextSlots, params.instanceCount, worldPosition, normal, light, VectorSingle(0.0f));
+            visibilityStorage.store(u32x3u(pixel.x, pixel.y, cast<u32>(slot)), f32x4(cast<f32>(transmittance.x), cast<f32>(transmittance.y), cast<f32>(transmittance.z), 1.0f));
         }
     }
 }

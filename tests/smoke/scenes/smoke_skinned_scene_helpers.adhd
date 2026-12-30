@@ -56,13 +56,7 @@ b8 SetSmokeSkeletonLocalJoints(const EntityID entity, const Span<f32x3x4> joints
     return true;
 }
 
-Expected<SkeletonJointMatrixVector> LoadSmokeSkeletonBindJoints(
-    const SmokeModelRef modelRef,
-    const StringView projectName,
-    const Name preferredSkeletonObject,
-    const b8 requireInvertibleBindPose,
-    mut AssetManager assetManager
-){
+Expected<SkeletonJointMatrixVector> LoadSmokeSkeletonBindJoints(const SmokeModelRef modelRef, const StringView projectName, const Name preferredSkeletonObject, const b8 requireInvertibleBindPose, mut AssetManager assetManager){
     const auto loadedModel = assetManager.loadSync(Model::AssetTypeName(), modelRef.name());
     if(!loadedModel.has_value()){
         error("{}: failed to load model for skeleton bind joints", projectName);
@@ -116,19 +110,8 @@ Expected<SkeletonJointMatrixVector> LoadSmokeSkeletonBindJoints(
     return bindJoints;
 }
 
-Expected<SkeletonJointMatrixVector> LoadSmokeSkeletonBindJoints(
-    const SmokeModelRef modelRef,
-    const Name preferredSkeletonObject,
-    const b8 requireInvertibleBindPose,
-    mut AssetManager assetManager
-){
-    return LoadSmokeSkeletonBindJoints(
-        modelRef,
-        DefaultSmokeSkinnedLabel(),
-        preferredSkeletonObject,
-        requireInvertibleBindPose,
-        assetManager
-    );
+Expected<SkeletonJointMatrixVector> LoadSmokeSkeletonBindJoints(const SmokeModelRef modelRef, const Name preferredSkeletonObject, const b8 requireInvertibleBindPose, mut AssetManager assetManager){
+    return LoadSmokeSkeletonBindJoints(modelRef, DefaultSmokeSkinnedLabel(), preferredSkeletonObject, requireInvertibleBindPose, assetManager);
 }
 
 void SyncSmokeModelRuntimes(mut World world){
@@ -136,15 +119,7 @@ void SyncSmokeModelRuntimes(mut World world){
     models.value().syncModelRuntimes();
 }
 
-SmokeTintedModelEntityResult CreateTintedModelEntity(
-    const SmokeModelRef model,
-    const SmokeMaterialRef material,
-    const NameTextAscii materialInterfacePath,
-    const VectorSingle colorTint,
-    const VectorSingle position,
-    const VectorSingle scale,
-    mut World world
-){
+SmokeTintedModelEntityResult CreateTintedModelEntity(const SmokeModelRef model, const SmokeMaterialRef material, const NameTextAscii materialInterfacePath, const VectorSingle colorTint, const VectorSingle position, const VectorSingle scale, mut World world){
     const SmokeTintedEntitySetup setup = CreateSmokeTintedEntity(material, materialInterfacePath, position, scale, world);
     mut ModelComponent modelComponent = world.entity(setup.entity).addComponent<ModelComponent>();
     modelComponent.model = model;

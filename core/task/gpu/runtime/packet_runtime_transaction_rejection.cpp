@@ -131,13 +131,7 @@ public:
 
 public:
     void beginClosingWithinSubmissionOperation()noexcept{
-        m_transaction.armSubmissionExceptionClosingWithinSubmissionOperation(
-            m_compiledGraph,
-            m_graph,
-            m_armed,
-            m_recordingAttemptGeneration,
-            m_submissionBinding
-        );
+        m_transaction.armSubmissionExceptionClosingWithinSubmissionOperation(m_compiledGraph, m_graph, m_armed, m_recordingAttemptGeneration, m_submissionBinding);
     }
 
 

@@ -14,10 +14,7 @@ const usize s_BufferBytes = 9216u;
 const usize s_GuardBytes = 64u;
 const u8 s_Poison = 0xA5u;
 const Array<b8, 2u> s_Directions = Array<b8, 2u>(false, true);
-const Array<usize, 34u> s_Lengths = Array<usize, 34u>(
-    0u, 1u, 2u, 3u, 7u, 8u, 9u, 15u, 16u, 17u, 31u, 32u, 33u, 47u, 48u, 49u, 63u, 64u,
-    65u, 127u, 128u, 129u, 255u, 256u, 257u, 511u, 512u, 513u, 4095u, 4096u, 4097u, 8191u, 8192u, 8193u
-);
+const Array<usize, 34u> s_Lengths = Array<usize, 34u>(0u, 1u, 2u, 3u, 7u, 8u, 9u, 15u, 16u, 17u, 31u, 32u, 33u, 47u, 48u, 49u, 63u, 64u, 65u, 127u, 128u, 129u, 255u, 256u, 257u, 511u, 512u, 513u, 4095u, 4096u, 4097u, 8191u, 8192u, 8193u);
 
 [align(64)]
 class AlignedBytes<const usize Count>{

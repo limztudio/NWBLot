@@ -15,11 +15,7 @@ class SurfelGiGraphContext{
     public mut RendererRayTracingSystem rayTracing;
     public const GpuTaskId frameTimingEndTask;
 
-    public SurfelGiGraphContext(
-        mut GpuTaskGraph graphIn,
-        mut RendererRayTracingSystem rayTracingIn,
-        const GpuTaskId frameTimingEndTaskIn
-    ){
+    public SurfelGiGraphContext(mut GpuTaskGraph graphIn, mut RendererRayTracingSystem rayTracingIn, const GpuTaskId frameTimingEndTaskIn){
         this.graph = graphIn;
         this.rayTracing = rayTracingIn;
         this.frameTimingEndTask = frameTimingEndTaskIn;

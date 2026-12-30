@@ -65,21 +65,11 @@ class NwbCsgBoundsCutterObb{
 
 
 VectorSingle NwbCsgBoundsLoadFloat3(const GpuBuffer<u32> csgContext, const u32 wordBase){
-    return VectorSingle(
-        AsFloat(csgContext[wordBase + 0u]),
-        AsFloat(csgContext[wordBase + 1u]),
-        AsFloat(csgContext[wordBase + 2u]),
-        0.0f
-    );
+    return VectorSingle(AsFloat(csgContext[wordBase + 0u]), AsFloat(csgContext[wordBase + 1u]), AsFloat(csgContext[wordBase + 2u]), 0.0f);
 }
 
 VectorSingle NwbCsgBoundsLoadFloat4(const GpuBuffer<u32> csgContext, const u32 wordBase){
-    return VectorSingle(
-        AsFloat(csgContext[wordBase + 0u]),
-        AsFloat(csgContext[wordBase + 1u]),
-        AsFloat(csgContext[wordBase + 2u]),
-        AsFloat(csgContext[wordBase + 3u])
-    );
+    return VectorSingle(AsFloat(csgContext[wordBase + 0u]), AsFloat(csgContext[wordBase + 1u]), AsFloat(csgContext[wordBase + 2u]), AsFloat(csgContext[wordBase + 3u]));
 }
 
 void NwbCsgBoundsStoreFloat3AsFloat4(const u32 wordBase, const VectorSingle value, mut GpuBuffer<u32> csgContext){
@@ -89,15 +79,7 @@ void NwbCsgBoundsStoreFloat3AsFloat4(const u32 wordBase, const VectorSingle valu
     csgContext[wordBase + 3u] = 0u;
 }
 
-b8 NwbCsgBoundsUnitFaceSeparated(
-    const VectorSingle d,
-    const VectorSingle unitNormal,
-    const f32 rA,
-    const VectorSingle b0,
-    const VectorSingle b1,
-    const VectorSingle b2,
-    const f32 worldMargin
-){
+b8 NwbCsgBoundsUnitFaceSeparated(const VectorSingle d, const VectorSingle unitNormal, const f32 rA, const VectorSingle b0, const VectorSingle b1, const VectorSingle b2, const f32 worldMargin){
     const f32 rB = Abs(Dot(b0.xyz, unitNormal.xyz)) + Abs(Dot(b1.xyz, unitNormal.xyz)) + Abs(Dot(b2.xyz, unitNormal.xyz));
     const f32 dist = Abs(Dot(d.xyz, unitNormal.xyz));
     const f32 margin = (rA + rB + dist) * (64.0f * s_FloatEpsilon) + worldMargin;
@@ -428,7 +410,27 @@ class CsgReceiverBoundsFinalizePipeline{
                 csgContext[instWordBase + 15u] = 0u;
                 threadInvalid = 1u;
                 if(hasPruneMeta)
-                    NwbCsgAccumulateFallbackCutters(cutterWordOffset, baseCutterCount, cachedCount, rangeBase, isTransparent, isUnsupported, origFirst, origCount, csgContext, threadOpqCutMin, threadOpqCutMax, threadTransCutMin, threadTransCutMax, threadOpqCutAny, threadTransCutAny, threadOpqCutInf, threadTransCutInf, threadOpqShared, threadTransShared);
+                    NwbCsgAccumulateFallbackCutters(
+                        cutterWordOffset,
+                        baseCutterCount,
+                        cachedCount,
+                        rangeBase,
+                        isTransparent,
+                        isUnsupported,
+                        origFirst,
+                        origCount,
+                        csgContext,
+                        threadOpqCutMin,
+                        threadOpqCutMax,
+                        threadTransCutMin,
+                        threadTransCutMax,
+                        threadOpqCutAny,
+                        threadTransCutAny,
+                        threadOpqCutInf,
+                        threadTransCutInf,
+                        threadOpqShared,
+                        threadTransShared
+                    );
                 continue;
             }
             if(runtimeBoundsSlot != s_BindlessInvalidSlot || meshRootSlot != s_BindlessInvalidSlot){
@@ -447,7 +449,27 @@ class CsgReceiverBoundsFinalizePipeline{
             if(!IsFinite(det) || Abs(det) <= s_CsgBoundsDeterminantMin){
                 threadInvalid = 1u;
                 if(hasPruneMeta)
-                    NwbCsgAccumulateFallbackCutters(cutterWordOffset, baseCutterCount, cachedCount, rangeBase, isTransparent, isUnsupported, origFirst, origCount, csgContext, threadOpqCutMin, threadOpqCutMax, threadTransCutMin, threadTransCutMax, threadOpqCutAny, threadTransCutAny, threadOpqCutInf, threadTransCutInf, threadOpqShared, threadTransShared);
+                    NwbCsgAccumulateFallbackCutters(
+                        cutterWordOffset,
+                        baseCutterCount,
+                        cachedCount,
+                        rangeBase,
+                        isTransparent,
+                        isUnsupported,
+                        origFirst,
+                        origCount,
+                        csgContext,
+                        threadOpqCutMin,
+                        threadOpqCutMax,
+                        threadTransCutMin,
+                        threadTransCutMax,
+                        threadOpqCutAny,
+                        threadTransCutAny,
+                        threadOpqCutInf,
+                        threadTransCutInf,
+                        threadOpqShared,
+                        threadTransShared
+                    );
                 continue;
             }
 
@@ -468,7 +490,27 @@ class CsgReceiverBoundsFinalizePipeline{
             if(!IsFinite(wMin) || !IsFinite(wMax) || Any(wMin.xyz > wMax.xyz)){
                 threadInvalid = 1u;
                 if(hasPruneMeta)
-                    NwbCsgAccumulateFallbackCutters(cutterWordOffset, baseCutterCount, cachedCount, rangeBase, isTransparent, isUnsupported, origFirst, origCount, csgContext, threadOpqCutMin, threadOpqCutMax, threadTransCutMin, threadTransCutMax, threadOpqCutAny, threadTransCutAny, threadOpqCutInf, threadTransCutInf, threadOpqShared, threadTransShared);
+                    NwbCsgAccumulateFallbackCutters(
+                        cutterWordOffset,
+                        baseCutterCount,
+                        cachedCount,
+                        rangeBase,
+                        isTransparent,
+                        isUnsupported,
+                        origFirst,
+                        origCount,
+                        csgContext,
+                        threadOpqCutMin,
+                        threadOpqCutMax,
+                        threadTransCutMin,
+                        threadTransCutMax,
+                        threadOpqCutAny,
+                        threadTransCutAny,
+                        threadOpqCutInf,
+                        threadTransCutInf,
+                        threadOpqShared,
+                        threadTransShared
+                    );
                 continue;
             }
 
@@ -614,11 +656,7 @@ class CsgReceiverBoundsFinalizePipeline{
                                 u32 dstIdx = 0u;
                                 for(u32 k = 0u; k < origCount; ++k){
                                     if((survivingMask & (1u << k)) != 0u){
-                                        NwbCsgCopyCutterWords(
-                                            cutterWordOffset + (origFirst + k) * s_CsgCutterWords,
-                                            cutterWordOffset + (scratchFirst + dstIdx) * s_CsgCutterWords,
-                                            csgContext
-                                        );
+                                        NwbCsgCopyCutterWords(cutterWordOffset + (origFirst + k) * s_CsgCutterWords, cutterWordOffset + (scratchFirst + dstIdx) * s_CsgCutterWords, csgContext);
                                         ++dstIdx;
                                     }
                                 }
@@ -699,9 +737,7 @@ class CsgReceiverBoundsFinalizePipeline{
             transAny = g_NwbCsgBoundsTransAny[0u];
         }
         const VectorSingle sceneExtent = Max(Abs(VectorSingle(sceneMin, 0.0f)), Abs(VectorSingle(sceneMax, 0.0f)));
-        const b8 computeIsolation = boundsInvalid == 0u
-            && activeReceiverCount <= s_CsgBoundsFinalizeGroupSize
-            && All(sceneExtent.xyz < VectorSingle(1.0e30f).xyz);
+        const b8 computeIsolation = boundsInvalid == 0u && activeReceiverCount <= s_CsgBoundsFinalizeGroupSize && All(sceneExtent.xyz < VectorSingle(1.0e30f).xyz);
         if(computeIsolation){
             GroupMemoryBarrierWithGroupSync();
             if(lane < activeReceiverCount){
@@ -807,9 +843,7 @@ class CsgReceiverBoundsFinalizePipeline{
                 csgContext[flagsWord] = flags;
             }
         }
-        const b8 indexReceivers = boundsInvalid == 0u
-            && activeReceiverCount >= s_CsgReceiverMaskMinCount && activeReceiverCount <= s_CsgReceiverMaskBits
-            && All(sceneExtent.xyz < VectorSingle(1.0e30f).xyz);
+        const b8 indexReceivers = boundsInvalid == 0u && activeReceiverCount >= s_CsgReceiverMaskMinCount && activeReceiverCount <= s_CsgReceiverMaskBits && All(sceneExtent.xyz < VectorSingle(1.0e30f).xyz);
         if(indexReceivers){
             if(lane < activeReceiverCount){
                 const VectorSingle margin = VectorSingle(2.0f * s_CsgReceiverMaskPadScale * s_ShaderCsgBoundsEpsilon) + (256.0f * s_FloatEpsilon) * sceneExtent;
@@ -976,10 +1010,7 @@ class CsgReceiverBoundsFinalizePipeline{
                 csgContext[19u] = AsUInt(sceneMax.x);
                 csgContext[20u] = AsUInt(sceneMax.y);
                 csgContext[21u] = AsUInt(sceneMax.z);
-                newFlags |= s_ShaderCsgRayHeaderGlobalReceiverBoundsValid
-                    | s_ShaderCsgRayHeaderActiveReceiverBoundsValid
-                    | s_ShaderCsgRayHeaderOpaqueReceiverBoundsValid
-                    | s_ShaderCsgRayHeaderTransparentReceiverBoundsValid;
+                newFlags |= s_ShaderCsgRayHeaderGlobalReceiverBoundsValid | s_ShaderCsgRayHeaderActiveReceiverBoundsValid | s_ShaderCsgRayHeaderOpaqueReceiverBoundsValid | s_ShaderCsgRayHeaderTransparentReceiverBoundsValid;
                 if(opqAny != 0u){
                     csgContext[36u] = AsUInt(opqMin.x);
                     csgContext[37u] = AsUInt(opqMin.y);

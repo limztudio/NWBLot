@@ -68,10 +68,7 @@ VkExtent2D SwapChainSurfacePolicy::ResolveExtent(const VkSurfaceCapabilitiesKHR&
     if(surfaceCaps.currentExtent.width != UINT32_MAX && surfaceCaps.currentExtent.height != UINT32_MAX)
         return surfaceCaps.currentExtent;
 
-    return VkExtent2D{
-        .width = Clamp(requestedWidth, surfaceCaps.minImageExtent.width, surfaceCaps.maxImageExtent.width),
-        .height = Clamp(requestedHeight, surfaceCaps.minImageExtent.height, surfaceCaps.maxImageExtent.height),
-    };
+    return VkExtent2D{ .width = Clamp(requestedWidth, surfaceCaps.minImageExtent.width, surfaceCaps.maxImageExtent.width), .height = Clamp(requestedHeight, surfaceCaps.minImageExtent.height, surfaceCaps.maxImageExtent.height), };
 }
 
 Expected<VkPresentModeKHR> SwapChainSurfacePolicy::SelectPresentMode(const Span<const VkPresentModeKHR> modes, const b8 vsyncEnabled)noexcept{

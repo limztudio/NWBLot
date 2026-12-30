@@ -31,11 +31,7 @@ namespace __hidden_slang_type_mapper{
     return ref;
 }
 
-[[nodiscard]] MStringView MapSlangVectorToAdhdName(
-    const slang::TypeReflection::ScalarType elemScalar,
-    const u32 lanes,
-    const b8 preferRegisterVector
-)noexcept{
+[[nodiscard]] MStringView MapSlangVectorToAdhdName(const slang::TypeReflection::ScalarType elemScalar, const u32 lanes, const b8 preferRegisterVector)noexcept{
     if(lanes == 4u && preferRegisterVector){
         if(elemScalar == slang::TypeReflection::ScalarType::Float32)
             return "VectorSingle";
@@ -46,74 +42,105 @@ namespace __hidden_slang_type_mapper{
     }
 
     if(elemScalar == slang::TypeReflection::ScalarType::Bool){
-        if(lanes == 2u) return "b8x2";
-        if(lanes == 3u) return "b8x3";
-        if(lanes == 4u) return "b8x4";
+        if(lanes == 2u)
+            return "b8x2";
+        if(lanes == 3u)
+            return "b8x3";
+        if(lanes == 4u)
+            return "b8x4";
     }
     else if(elemScalar == slang::TypeReflection::ScalarType::Int8){
-        if(lanes == 2u) return "i8x2";
-        if(lanes == 3u) return "i8x3";
-        if(lanes == 4u) return "i8x4";
+        if(lanes == 2u)
+            return "i8x2";
+        if(lanes == 3u)
+            return "i8x3";
+        if(lanes == 4u)
+            return "i8x4";
     }
     else if(elemScalar == slang::TypeReflection::ScalarType::UInt8){
-        if(lanes == 2u) return "u8x2";
-        if(lanes == 3u) return "u8x3";
-        if(lanes == 4u) return "u8x4";
+        if(lanes == 2u)
+            return "u8x2";
+        if(lanes == 3u)
+            return "u8x3";
+        if(lanes == 4u)
+            return "u8x4";
     }
     else if(elemScalar == slang::TypeReflection::ScalarType::Int16){
-        if(lanes == 2u) return "i16x2";
-        if(lanes == 3u) return "i16x3";
-        if(lanes == 4u) return "i16x4";
+        if(lanes == 2u)
+            return "i16x2";
+        if(lanes == 3u)
+            return "i16x3";
+        if(lanes == 4u)
+            return "i16x4";
     }
     else if(elemScalar == slang::TypeReflection::ScalarType::UInt16){
-        if(lanes == 2u) return "u16x2";
-        if(lanes == 3u) return "u16x3";
-        if(lanes == 4u) return "u16x4";
+        if(lanes == 2u)
+            return "u16x2";
+        if(lanes == 3u)
+            return "u16x3";
+        if(lanes == 4u)
+            return "u16x4";
     }
     else if(elemScalar == slang::TypeReflection::ScalarType::Float16){
-        if(lanes == 2u) return "f16x2u";
-        if(lanes == 3u) return "f16x3";
-        if(lanes == 4u) return "f16x4";
+        if(lanes == 2u)
+            return "f16x2u";
+        if(lanes == 3u)
+            return "f16x3";
+        if(lanes == 4u)
+            return "f16x4";
     }
     else if(elemScalar == slang::TypeReflection::ScalarType::Float32){
-        if(lanes == 2u) return "f32x2u";
-        if(lanes == 3u) return "f32x3u";
-        if(lanes == 4u) return "f32x4";
+        if(lanes == 2u)
+            return "f32x2u";
+        if(lanes == 3u)
+            return "f32x3u";
+        if(lanes == 4u)
+            return "f32x4";
     }
     else if(elemScalar == slang::TypeReflection::ScalarType::Float64){
-        if(lanes == 2u) return "f64x2u";
-        if(lanes == 3u) return "f64x3u";
-        if(lanes == 4u) return "f64x4";
+        if(lanes == 2u)
+            return "f64x2u";
+        if(lanes == 3u)
+            return "f64x3u";
+        if(lanes == 4u)
+            return "f64x4";
     }
     else if(elemScalar == slang::TypeReflection::ScalarType::Int32){
-        if(lanes == 2u) return "i32x2u";
-        if(lanes == 3u) return "i32x3u";
-        if(lanes == 4u) return "i32x4";
+        if(lanes == 2u)
+            return "i32x2u";
+        if(lanes == 3u)
+            return "i32x3u";
+        if(lanes == 4u)
+            return "i32x4";
     }
     else if(elemScalar == slang::TypeReflection::ScalarType::UInt32){
-        if(lanes == 2u) return "u32x2u";
-        if(lanes == 3u) return "u32x3u";
-        if(lanes == 4u) return "u32x4";
+        if(lanes == 2u)
+            return "u32x2u";
+        if(lanes == 3u)
+            return "u32x3u";
+        if(lanes == 4u)
+            return "u32x4";
     }
     else if(elemScalar == slang::TypeReflection::ScalarType::Int64){
-        if(lanes == 2u) return "i64x2u";
-        if(lanes == 3u) return "i64x3u";
-        if(lanes == 4u) return "i64x4";
+        if(lanes == 2u)
+            return "i64x2u";
+        if(lanes == 3u)
+            return "i64x3u";
+        if(lanes == 4u)
+            return "i64x4";
     }
     else if(elemScalar == slang::TypeReflection::ScalarType::UInt64){
-        if(lanes == 2u) return "u64x2u";
-        if(lanes == 3u) return "u64x3u";
-        if(lanes == 4u) return "u64x4";
+        if(lanes == 2u)
+            return "u64x2u";
+        if(lanes == 3u)
+            return "u64x3u";
+        if(lanes == 4u)
+            return "u64x4";
     }
     return {};
 }
 
-[[nodiscard]] MStringView MapSlangMatrixToAdhdName(
-    const slang::TypeReflection::ScalarType elemScalar,
-    const u32 rows,
-    const u32 cols,
-    const b8 preferRegisterMatrix
-)noexcept{
+[[nodiscard]] MStringView MapSlangMatrixToAdhdName(const slang::TypeReflection::ScalarType elemScalar, const u32 rows, const u32 cols, const b8 preferRegisterMatrix)noexcept{
     if(rows == 4u && cols == 4u){
         if(elemScalar == slang::TypeReflection::ScalarType::Float32)
             return preferRegisterMatrix ? MStringView("MatrixSingle") : MStringView("f32x4x4");
@@ -121,20 +148,21 @@ namespace __hidden_slang_type_mapper{
             return preferRegisterMatrix ? MStringView("MatrixDouble") : MStringView("f64x4x4");
     }
     else if(rows == 3u && cols == 4u){
-        if(elemScalar == slang::TypeReflection::ScalarType::Float32) return "f32x3x4";
-        if(elemScalar == slang::TypeReflection::ScalarType::Float64) return "f64x3x4";
+        if(elemScalar == slang::TypeReflection::ScalarType::Float32)
+            return "f32x3x4";
+        if(elemScalar == slang::TypeReflection::ScalarType::Float64)
+            return "f64x3x4";
     }
     else if(rows == 3u && cols == 3u){
-        if(elemScalar == slang::TypeReflection::ScalarType::Float32) return "f32x3x3u";
-        if(elemScalar == slang::TypeReflection::ScalarType::Float64) return "f64x3x3";
+        if(elemScalar == slang::TypeReflection::ScalarType::Float32)
+            return "f32x3x3u";
+        if(elemScalar == slang::TypeReflection::ScalarType::Float64)
+            return "f64x3x3";
     }
     return {};
 }
 
-[[nodiscard]] MStringView MapResourceTypeName(
-    const SlangResourceShape shape,
-    const SlangResourceAccess access
-)noexcept{
+[[nodiscard]] MStringView MapResourceTypeName(const SlangResourceShape shape, const SlangResourceAccess access)noexcept{
     const SlangResourceShape baseShape = static_cast<SlangResourceShape>(shape & SLANG_RESOURCE_BASE_SHAPE_MASK);
     const b8 isRw = (access == SLANG_RESOURCE_ACCESS_READ_WRITE || access == SLANG_RESOURCE_ACCESS_WRITE);
     const b8 isArray = (shape & SLANG_TEXTURE_ARRAY_FLAG) != 0;
@@ -219,11 +247,7 @@ MStringView MapSlangScalarToAdhdName(const slang::TypeReflection::ScalarType sca
     return {};
 }
 
-TypeRef* MapSlangTypeToAdhd(
-    const b8 preferRegisterVectorOrMatrix,
-    slang::TypeReflection* slangType,
-    MetaArena& arena
-){
+TypeRef* MapSlangTypeToAdhd(const b8 preferRegisterVectorOrMatrix, slang::TypeReflection* slangType, MetaArena& arena){
     if(!slangType)
         return nullptr;
 
@@ -237,23 +261,14 @@ TypeRef* MapSlangTypeToAdhd(
         const usize count = SlangApi::GetTypeElementCount(slangType);
         if(!elem || count < 2u || count > 4u)
             return nullptr;
-        const MStringView vecName = __hidden_slang_type_mapper::MapSlangVectorToAdhdName(
-            SlangApi::GetScalarType(elem),
-            static_cast<u32>(count),
-            preferRegisterVectorOrMatrix
-        );
+        const MStringView vecName = __hidden_slang_type_mapper::MapSlangVectorToAdhdName(SlangApi::GetScalarType(elem), static_cast<u32>(count), preferRegisterVectorOrMatrix);
         return vecName.empty() ? nullptr : __hidden_slang_type_mapper::MakeSimpleTypeRef(arena, vecName);
     }
     case slang::TypeReflection::Kind::Matrix:{
         slang::TypeReflection* elem = SlangApi::GetElementType(slangType);
         if(!elem)
             return nullptr;
-        const MStringView matName = __hidden_slang_type_mapper::MapSlangMatrixToAdhdName(
-            SlangApi::GetScalarType(elem),
-            SlangApi::GetTypeRowCount(slangType),
-            SlangApi::GetTypeColumnCount(slangType),
-            preferRegisterVectorOrMatrix
-        );
+        const MStringView matName = __hidden_slang_type_mapper::MapSlangMatrixToAdhdName(SlangApi::GetScalarType(elem), SlangApi::GetTypeRowCount(slangType), SlangApi::GetTypeColumnCount(slangType), preferRegisterVectorOrMatrix);
         return matName.empty() ? nullptr : __hidden_slang_type_mapper::MakeSimpleTypeRef(arena, matName);
     }
     case slang::TypeReflection::Kind::Array:{
@@ -338,11 +353,7 @@ TypeRef* MapSlangTypeToAdhd(
     return nullptr;
 }
 
-b8 AreAdhdAndSlangTypesCompatible(
-    const TypeRef& adhdType,
-    const SymbolTable& symbols,
-    slang::TypeReflection* slangType
-)noexcept{
+b8 AreAdhdAndSlangTypesCompatible(const TypeRef& adhdType, const SymbolTable& symbols, slang::TypeReflection* slangType)noexcept{
     if(!slangType)
         return false;
 
@@ -357,11 +368,7 @@ b8 AreAdhdAndSlangTypesCompatible(
         return baseName == "void";
 
     const MStringView expectedSlang = SlangSemantics::MapBuiltinValueType(baseName);
-    if(
-        kind == slang::TypeReflection::Kind::Scalar
-        || kind == slang::TypeReflection::Kind::Vector
-        || kind == slang::TypeReflection::Kind::Matrix
-    ){
+    if(kind == slang::TypeReflection::Kind::Scalar || kind == slang::TypeReflection::Kind::Vector || kind == slang::TypeReflection::Kind::Matrix){
         if(kind == slang::TypeReflection::Kind::Scalar && SlangApi::GetScalarType(slangType) == slang::TypeReflection::ScalarType::Void)
             return baseName == "void";
         if(expectedSlang.empty())
@@ -396,17 +403,12 @@ b8 AreAdhdAndSlangTypesCompatible(
 
     if(kind == slang::TypeReflection::Kind::SamplerState){
         const char* rawName = SlangApi::GetTypeName(slangType);
-        const MStringView expectedName = (rawName && MStringView(rawName) == "SamplerComparisonState")
-            ? MStringView("SamplerComparisonState")
-            : MStringView("SamplerState");
+        const MStringView expectedName = (rawName && MStringView(rawName) == "SamplerComparisonState") ? MStringView("SamplerComparisonState") : MStringView("SamplerState");
         return baseName == expectedName;
     }
 
     if(kind == slang::TypeReflection::Kind::Resource){
-        const MStringView resName = __hidden_slang_type_mapper::MapResourceTypeName(
-            SlangApi::GetResourceShape(slangType),
-            SlangApi::GetResourceAccess(slangType)
-        );
+        const MStringView resName = __hidden_slang_type_mapper::MapResourceTypeName(SlangApi::GetResourceShape(slangType), SlangApi::GetResourceAccess(slangType));
         if(resName.empty() || baseName != resName)
             return false;
         if(resName == "ByteAddressBuffer" || resName == "RWByteAddressBuffer" || resName == "RaytracingAccelerationStructure")
@@ -416,12 +418,7 @@ b8 AreAdhdAndSlangTypesCompatible(
         return AreAdhdAndSlangTypesCompatible(*eff.templateArgs[0].type, symbols, SlangApi::GetResourceResultType(slangType));
     }
 
-    if(
-        kind == slang::TypeReflection::Kind::Struct
-        || kind == slang::TypeReflection::Kind::Enum
-        || kind == slang::TypeReflection::Kind::Interface
-        || kind == slang::TypeReflection::Kind::Specialized
-    ){
+    if(kind == slang::TypeReflection::Kind::Struct || kind == slang::TypeReflection::Kind::Enum || kind == slang::TypeReflection::Kind::Interface || kind == slang::TypeReflection::Kind::Specialized){
         const char* rawSlangName = SlangApi::GetTypeName(slangType);
         if(!rawSlangName || rawSlangName[0] == '\0')
             return false;

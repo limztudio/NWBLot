@@ -191,10 +191,8 @@ Stmt* StmtParser::parseStatement(){
 
     if(m_cursor.check(TokenType::Identifier)){
         const ParamPassingMode::Enum leadingMode = KeywordSemantics::ParseParamPassingModeKeyword(m_cursor.current().text);
-        const b8 startsWithRefKeyword = leadingMode == ParamPassingMode::Mut
-            || (leadingMode == ParamPassingMode::Out && m_cursor.peekNextToken().type == TokenType::Identifier);
-        const b8 startsWithRefOrProhibitedType = startsWithRefKeyword
-            || !KeywordSemantics::FindProhibitedTypeKeywordError(m_cursor.current().text).empty();
+        const b8 startsWithRefKeyword = leadingMode == ParamPassingMode::Mut || (leadingMode == ParamPassingMode::Out && m_cursor.peekNextToken().type == TokenType::Identifier);
+        const b8 startsWithRefOrProhibitedType = startsWithRefKeyword || !KeywordSemantics::FindProhibitedTypeKeywordError(m_cursor.current().text).empty();
         b8 canStartVarDecl = startsWithRefOrProhibitedType;
         if(!canStartVarDecl){
             const TokenType::Enum nextType = m_cursor.peekNextToken().type;
@@ -613,10 +611,7 @@ Stmt* StmtParser::parseGpuFor(const SourceSpan span, const Span<const ParsedAttr
                 m_cursor.error(attr.line, attr.column, "duplicate '[wavesize(...)]' attribute on 'gpu_for'");
                 return nullptr;
             }
-            if(attr.arguments.size() != 1u || AttributeParser::HasNamedArguments(attr)
-                || (attr.arguments[0].kind != TokenType::IntegerLiteral && attr.arguments[0].kind != TokenType::Identifier)
-                || attr.arguments[0].text.empty())
-            {
+            if(attr.arguments.size() != 1u || AttributeParser::HasNamedArguments(attr) || (attr.arguments[0].kind != TokenType::IntegerLiteral && attr.arguments[0].kind != TokenType::Identifier) || attr.arguments[0].text.empty()){
                 m_cursor.error(attr.line, attr.column, "'[wavesize(N)]' expects one integer literal or identifier argument");
                 return nullptr;
             }
@@ -641,10 +636,7 @@ Stmt* StmtParser::parseGpuFor(const SourceSpan span, const Span<const ParsedAttr
                 m_cursor.error(attr.line, attr.column, "duplicate '[shader_variant(...)]' attribute on 'gpu_for'");
                 return nullptr;
             }
-            if(attr.arguments.size() != 1u || AttributeParser::HasNamedArguments(attr)
-                || (attr.arguments[0].kind != TokenType::StringLiteral && attr.arguments[0].kind != TokenType::Identifier)
-                || attr.arguments[0].text.empty())
-            {
+            if(attr.arguments.size() != 1u || AttributeParser::HasNamedArguments(attr) || (attr.arguments[0].kind != TokenType::StringLiteral && attr.arguments[0].kind != TokenType::Identifier) || attr.arguments[0].text.empty()){
                 m_cursor.error(attr.line, attr.column, "'[shader_variant(...)]' expects a non-empty string expression");
                 return nullptr;
             }

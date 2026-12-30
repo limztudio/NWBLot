@@ -310,19 +310,7 @@ b8 PhysicsWorld::evalOverlapShapeSingleCandidate(
             }
         }
     }
-    return this.evalOverlapShapeSingleCore(
-        shapeIdx,
-        queryViewRef,
-        queryPos,
-        queryRot,
-        filterRef,
-        queryKind,
-        qSphereRef,
-        qCapRef,
-        queryHull,
-        outHit,
-        outHasHit
-    );
+    return this.evalOverlapShapeSingleCore(shapeIdx, queryViewRef, queryPos, queryRot, filterRef, queryKind, qSphereRef, qCapRef, queryHull, outHit, outHasHit);
 }
 
 b8 PhysicsWorld::evalOverlapShapeSingleCore(
@@ -603,14 +591,7 @@ b8 PhysicsWorld::evalOverlapShapeSingleCore(
     return true;
 }
 
-ShapeOverlapHit PhysicsWorld::buildOverlapManifoldHit(
-    const ShapeId shapeId,
-    const ShapeType shapeType,
-    const VectorSingle posA,
-    const VectorSingle posB,
-    const Manifold m,
-    const b8 flipOrder
-)const{
+ShapeOverlapHit PhysicsWorld::buildOverlapManifoldHit(const ShapeId shapeId, const ShapeType shapeType, const VectorSingle posA, const VectorSingle posB, const Manifold m, const b8 flipOrder)const{
     u32 bestPt = 0u;
     f32 bestSep = m.points[0u].separation();
     for(u32 pi = 1u; pi < m.pointCount(); ++pi){
@@ -656,15 +637,7 @@ ShapeOverlapHit PhysicsWorld::buildOverlapManifoldHit(
     return ov;
 }
 
-void PhysicsWorld::overlapShapeCollectView(
-    const ShapeProxyView queryView,
-    const Transform3D queryTransform,
-    const Filter filter,
-    const b8 hitSensors,
-    const BodyId ignoreBodyId,
-    const ShapeId ignoreShapeId,
-    const OverlapCollectorCallback collector
-)const{
+void PhysicsWorld::overlapShapeCollectView(const ShapeProxyView queryView, const Transform3D queryTransform, const Filter filter, const b8 hitSensors, const BodyId ignoreBodyId, const ShapeId ignoreShapeId, const OverlapCollectorCallback collector)const{
     const Optional<ShapeQueryFilterCallback> emptyFilter = Optional<ShapeQueryFilterCallback>();
     this.overlapShapeCollectImpl(queryView, queryTransform, filter, hitSensors, ignoreBodyId, ignoreShapeId, true, emptyFilter, collector);
 }
@@ -756,7 +729,25 @@ void PhysicsWorld::overlapShapeCollectImpl(
                     return false;
                 if(this.isAwakeShapeDuringDirtyTree(t, shapeIdx))
                     return true;
-                return this.evalOverlapShapeCollectCandidate(shapeIdx, queryViewRef, queryPos, queryRot, filterRef, hitSensors, ignoreBodyId, ignoreShapeId, useCustomFilter, queryFilter, qSphereRef, qCapRef, collectorRef, queryKind, queryHullAttempted, queryHull, stopped);
+                return this.evalOverlapShapeCollectCandidate(
+                    shapeIdx,
+                    queryViewRef,
+                    queryPos,
+                    queryRot,
+                    filterRef,
+                    hitSensors,
+                    ignoreBodyId,
+                    ignoreShapeId,
+                    useCustomFilter,
+                    queryFilter,
+                    qSphereRef,
+                    qCapRef,
+                    collectorRef,
+                    queryKind,
+                    queryHullAttempted,
+                    queryHull,
+                    stopped
+                );
             });
         if(stopped)
             return;
@@ -768,7 +759,25 @@ void PhysicsWorld::overlapShapeCollectImpl(
         queryLayerMask,
         reqNodeFlags,
         lambda[const this, const queryViewRef, const queryPos, const queryRot, const filterRef, const hitSensors, const ignoreBodyId, const ignoreShapeId, const useCustomFilter, const queryFilter, const qSphereRef, const qCapRef, const collectorRef, mut queryKind, mut queryHullAttempted, mut queryHull, mut stopped](const u32 shapeIdx) -> b8{
-            return this.evalOverlapShapeCollectCandidate(shapeIdx, queryViewRef, queryPos, queryRot, filterRef, hitSensors, ignoreBodyId, ignoreShapeId, useCustomFilter, queryFilter, qSphereRef, qCapRef, collectorRef, queryKind, queryHullAttempted, queryHull, stopped);
+            return this.evalOverlapShapeCollectCandidate(
+                shapeIdx,
+                queryViewRef,
+                queryPos,
+                queryRot,
+                filterRef,
+                hitSensors,
+                ignoreBodyId,
+                ignoreShapeId,
+                useCustomFilter,
+                queryFilter,
+                qSphereRef,
+                qCapRef,
+                collectorRef,
+                queryKind,
+                queryHullAttempted,
+                queryHull,
+                stopped
+            );
         });
 }
 

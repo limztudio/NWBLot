@@ -117,9 +117,7 @@ CpuTaskScheduler::CpuTaskScheduler(const CpuTaskSchedulerConfig& config, const u
 {
     auto placementResult = QueryProcessCpuWorkerPlacements();
     InteropVector<CpuWorkerPlacement> topology = placementResult ? Move(*placementResult) : InteropVector<CpuWorkerPlacement>{};
-    Sort(topology.begin(), topology.end(), [](const CpuWorkerPlacement& lhs, const CpuWorkerPlacement& rhs)noexcept{
-        return lhs.performanceClass > rhs.performanceClass;
-    });
+    Sort(topology.begin(), topology.end(), [](const CpuWorkerPlacement& lhs, const CpuWorkerPlacement& rhs)noexcept{ return lhs.performanceClass > rhs.performanceClass; });
     const u32 available = topology.empty() ? Max(QueryCpuCoreCount(CpuAffinity::Any), 1u) : static_cast<u32>(topology.size());
     const u32 reserved = Min(config.reservedThreadCount, available);
     m_workerCount = config.workerCount == CpuTaskSchedulerConfig::s_AutomaticWorkerCount ? available - reserved : config.workerCount;
@@ -149,9 +147,7 @@ CpuTaskScheduler::CpuTaskScheduler(const CpuTaskSchedulerConfig& config, const u
     m_workerDepth.resize(m_workerCount, 0u);
     m_workers.reserve(m_workerCount);
     for(u32 worker = 0u; worker < m_workerCount; ++worker){
-        m_workers.emplace_back([this, index = static_cast<usize>(worker) + 1u](const StopToken& stop){
-            workerLoop(stop, index);
-        });
+        m_workers.emplace_back([this, index = static_cast<usize>(worker) + 1u](const StopToken& stop){ workerLoop(stop, index); });
     }
 }
 
@@ -345,9 +341,7 @@ Expected<CpuTaskScheduler::TaskReservation, CpuTaskAdmissionError::Enum> CpuTask
             TaskSlab* const newSlab = NewArenaObject<TaskSlab>(m_arena, m_arena);
             if(!newSlab)
                 return MakeUnexpected(CpuTaskAdmissionError::CapacityExhausted);
-            ScopeExit destroyNewSlab([this, newSlab]()noexcept{
-                DestroyArenaObjectNoexcept(m_arena, newSlab);
-            });
+            ScopeExit destroyNewSlab([this, newSlab]()noexcept{ DestroyArenaObjectNoexcept(m_arena, newSlab); });
             m_slabs.slabs.push_back(MakeNotNull(newSlab));
             destroyNewSlab.release();
         }
@@ -511,13 +505,7 @@ Expected<CpuTaskScheduler::TaskHandle, CpuTaskAdmissionError::Enum> CpuTaskSched
     return handle;
 }
 
-Expected<void, CpuTaskAdmissionError::Enum> CpuTaskScheduler::submitRepeatedImpl(
-    const usize count,
-    CpuTaskScope* scope,
-    const CpuTaskOptions options,
-    const NotNull<const void*> context,
-    void(*construct)(NotNull<const void*>, TaskFunction&)
-){
+Expected<void, CpuTaskAdmissionError::Enum> CpuTaskScheduler::submitRepeatedImpl(const usize count, CpuTaskScope* scope, const CpuTaskOptions options, const NotNull<const void*> context, void(*construct)(NotNull<const void*>, TaskFunction&)){
     if(count == 0u)
         return {};
     if(options.cost > CpuTaskCost::Light || options.priority > CpuTaskPriority::Background || options.target > CpuTaskTarget::MainThread)

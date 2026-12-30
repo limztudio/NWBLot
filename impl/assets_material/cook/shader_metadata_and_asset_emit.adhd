@@ -68,12 +68,7 @@ Expected<b8> ParseMaterialBoolProperty(const Path nwbFilePath, const MetascriptV
     return MakeUnexpected(Failure());
 }
 
-b8 AppendParsedMaterialParameter(
-    const Path nwbFilePath,
-    const StringView paramKeyText,
-    const MetascriptValue paramValue,
-    mut HashMap<CompactString, CompactString> outParameters
-){
+b8 AppendParsedMaterialParameter(const Path nwbFilePath, const StringView paramKeyText, const MetascriptValue paramValue, mut HashMap<CompactString, CompactString> outParameters){
     if(!paramValue.isString()){
         error("Material meta '{}': parameter '{}' must be a string", nwbFilePath, paramKeyText);
         return false;
@@ -98,11 +93,7 @@ b8 AppendParsedMaterialParameter(
     return true;
 }
 
-b8 ParseMaterialMetadataParametersInto(
-    const Path nwbFilePath,
-    const MetascriptValue asset,
-    mut HashMap<CompactString, CompactString> outParameters
-){
+b8 ParseMaterialMetadataParametersInto(const Path nwbFilePath, const MetascriptValue asset, mut HashMap<CompactString, CompactString> outParameters){
     outParameters.clear();
 
     b8 found = false;
@@ -214,7 +205,8 @@ b8 ReadMaterialStageShaders(const Path file, const MetascriptValue asset, mut Ma
             return false;
         }
         return true;
-    }))
+    }
+    ))
         return false;
     if(stages.empty()){
         error("Material meta '{}': shaders must not be empty", file);
@@ -255,10 +247,12 @@ b8 FillMaterialCookEntry(const Path root, const StringView virtualRoot, const Pa
         error("Material meta '{}': failed to derive a valid virtual path", file);
         return false;
     }
-    if(!ValidateMetadataAssetFields(file, asset, s_MaterialMetaDiagnosticPrefix, IsAllowedMaterialAssetField)
+    if(
+        !ValidateMetadataAssetFields(file, asset, s_MaterialMetaDiagnosticPrefix, IsAllowedMaterialAssetField)
         || !ReadMaterialNicknameField(file, asset, s_MaterialMetaSurfaceParamField, true, entry.materialInterface)
         || !ReadMaterialNicknameField(file, asset, s_MaterialMetaBxdfField, false, entry.bxdfName)
-        || !ReadMaterialNicknameField(file, asset, s_MaterialMetaSurfaceField, false, entry.surfaceName))
+        || !ReadMaterialNicknameField(file, asset, s_MaterialMetaSurfaceField, false, entry.surfaceName)
+    )
         return false;
     const Expected<b8> transparent = ParseMaterialBoolProperty(file, asset, s_MaterialMetaTransparentField);
     if(!transparent.has_value())
@@ -285,9 +279,7 @@ Expected<MaterialCookEntry> ParseMaterialCookMetadata(const Path root, const Str
     MaterialCookEntry entry;
     const borrow auto rootRef = root;
     const borrow auto fileRef = file;
-    if(!VisitMetadataAssetMap(file, doc, s_MaterialMetaDiagnosticPrefix, lambda[const rootRef, const virtualRoot, const fileRef, mut entry](const MetascriptValue asset) -> b8{
-        return FillMaterialCookEntry(rootRef, virtualRoot, fileRef, asset, entry);
-    }))
+    if(!VisitMetadataAssetMap(file, doc, s_MaterialMetaDiagnosticPrefix, lambda[const rootRef, const virtualRoot, const fileRef, mut entry](const MetascriptValue asset) -> b8{ return FillMaterialCookEntry(rootRef, virtualRoot, fileRef, asset, entry); }))
         return MakeUnexpected(Failure());
     return entry;
 }
@@ -497,12 +489,7 @@ Expected<MaterialInterfaceDependency> ResolveMaterialInterfaceDependencyCached<P
     return result;
 }
 
-b8 PopulateMaterialTypedLayoutAndParameters(
-    const Name interfaceName,
-    const MaterialInterfaceEntry source,
-    mut MaterialCookEntry material,
-    mut MaterialTypedLayoutCache cache
-){
+b8 PopulateMaterialTypedLayoutAndParameters(const Name interfaceName, const MaterialInterfaceEntry source, mut MaterialCookEntry material, mut MaterialTypedLayoutCache cache){
     material.typedLayoutHash = 0u;
     material.typedLayoutBlocks.clear();
     material.typedLayoutFields.clear();

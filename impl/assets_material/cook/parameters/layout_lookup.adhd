@@ -23,11 +23,7 @@ class MaterialTypedLayoutParameterLookupEntry{
 }
 
 class MaterialTypedLayoutLookupBuilder{
-    public b8 buildMaterialTypedLayoutBlockLookup(
-        const StringView contextLabel,
-        const Span<MaterialTypedLayoutBlock> typedLayoutBlocks,
-        mut HashMap<Name, MaterialTypedLayoutBlockLookupEntry> outBlockLookup
-    ){
+    public b8 buildMaterialTypedLayoutBlockLookup(const StringView contextLabel, const Span<MaterialTypedLayoutBlock> typedLayoutBlocks, mut HashMap<Name, MaterialTypedLayoutBlockLookupEntry> outBlockLookup){
         outBlockLookup.clear();
         outBlockLookup.reserve(typedLayoutBlocks.size());
 

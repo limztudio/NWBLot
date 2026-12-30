@@ -55,7 +55,9 @@ struct BorrowViewPair{
 
 struct BorrowRefHolder{
     const ::u32& target;
-    explicit BorrowRefHolder(const ::u32& value)noexcept : target(value){}
+    explicit BorrowRefHolder(const ::u32& value)noexcept
+        : target(value)
+    {}
 };
 
 struct MutableSample{

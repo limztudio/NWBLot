@@ -29,14 +29,32 @@ Expected<AudioEmitterCookEntry> ParseAudioEmitterMetadata(const Name virtualPath
     AudioEmitterCookEntry entry;
     if(!AssignCookEntryVirtualPath(virtualPath, file, s_AudioEmitterDiagnostic, entry) || !CheckMetadataAssetMap(file, value, s_AudioEmitterDiagnostic))
         return MakeUnexpected(Failure());
-    if(!ValidateMetadataAssetFields(file, value, s_AudioEmitterDiagnostic, lambda[](const StringView key) -> b8{
-        return
-            key == "clip" || key == "event" || key == "volume" || key == "pan" || key == "pitch" || key == "bus" || key == "priority"
-            || key == "delay_frames" || key == "duration_frames"
-            || key == "spatial" || key == "min_distance" || key == "max_distance" || key == "doppler_scale"
-            || key == "streaming" || key == "looping" || key == "play_on_start" || key == "paused"
-        ;
-    }))
+    if(!ValidateMetadataAssetFields(
+        file,
+        value,
+        s_AudioEmitterDiagnostic,
+        lambda[](const StringView key) -> b8{
+            return
+                key == "clip"
+                || key == "event"
+                || key == "volume"
+                || key == "pan"
+                || key == "pitch"
+                || key == "bus"
+                || key == "priority"
+                || key == "delay_frames"
+                || key == "duration_frames"
+                || key == "spatial"
+                || key == "min_distance"
+                || key == "max_distance"
+                || key == "doppler_scale"
+                || key == "streaming"
+                || key == "looping"
+                || key == "play_on_start"
+                || key == "paused"
+            ;
+        }
+    ))
         return MakeUnexpected(Failure());
     const Optional<const MetascriptValue> clipField = value.borrowField("clip");
     const Optional<const MetascriptValue> eventField = value.borrowField("event");
@@ -104,9 +122,7 @@ Expected<AudioListenerCookEntry> ParseAudioListenerMetadata(const Name virtualPa
         return entry;
     if(!CheckMetadataAssetMap(file, value, s_AudioListenerDiagnostic))
         return MakeUnexpected(Failure());
-    if(!ValidateMetadataAssetFields(file, value, s_AudioListenerDiagnostic, lambda[](const StringView key) -> b8{
-        return key == "snapshot" || key == "volume" || key == "speed_of_sound" || key == "enabled" || key == "muted";
-    }))
+    if(!ValidateMetadataAssetFields(file, value, s_AudioListenerDiagnostic, lambda[](const StringView key) -> b8{ return key == "snapshot" || key == "volume" || key == "speed_of_sound" || key == "enabled" || key == "muted"; }))
         return MakeUnexpected(Failure());
     const Optional<const MetascriptValue> snapshotField = value.borrowField("snapshot");
     if(snapshotField.has_value()){
@@ -137,9 +153,7 @@ Expected<AudioMusicPlayerCookEntry> ParseAudioMusicPlayerMetadata(const Name vir
     AudioMusicPlayerCookEntry entry;
     if(!AssignCookEntryVirtualPath(virtualPath, file, s_AudioMusicPlayerDiagnostic, entry) || !CheckMetadataAssetMap(file, value, s_AudioMusicPlayerDiagnostic))
         return MakeUnexpected(Failure());
-    if(!ValidateMetadataAssetFields(file, value, s_AudioMusicPlayerDiagnostic, lambda[](const StringView key) -> b8{
-        return key == "track" || key == "intensity" || key == "lead_frames" || key == "fade_frames" || key == "quantize" || key == "play_on_start";
-    }))
+    if(!ValidateMetadataAssetFields(file, value, s_AudioMusicPlayerDiagnostic, lambda[](const StringView key) -> b8{ return key == "track" || key == "intensity" || key == "lead_frames" || key == "fade_frames" || key == "quantize" || key == "play_on_start"; }))
         return MakeUnexpected(Failure());
     const auto text = ReadMetadataStringField(file, value, s_AudioMusicPlayerDiagnostic, "track", true);
     if(!text.has_value())
@@ -155,7 +169,8 @@ Expected<AudioMusicPlayerCookEntry> ParseAudioMusicPlayerMetadata(const Name vir
         || !ReadOptionalI32Field(file, value, s_AudioMusicPlayerDiagnostic, "lead_frames", lead)
         || !ReadOptionalFiniteF32Field(file, value, s_AudioMusicPlayerDiagnostic, "intensity", entry.component.intensity)
         || !ReadOptionalMetadataBoolField(file, value, s_AudioMusicPlayerDiagnostic, "play_on_start", entry.component.playing)
-        || fade < 0 || lead < 0
+        || fade < 0
+        || lead < 0
     )
         return MakeUnexpected(Failure());
     entry.component.fadeFrames = cast<u32>(fade);
@@ -186,9 +201,7 @@ Expected<AudioReverbZoneCookEntry> ParseAudioReverbZoneMetadata(const Name virtu
     AudioReverbZoneCookEntry entry;
     if(!AssignCookEntryVirtualPath(virtualPath, file, s_AudioReverbZoneDiagnostic, entry) || !CheckMetadataAssetMap(file, value, s_AudioReverbZoneDiagnostic))
         return MakeUnexpected(Failure());
-    if(!ValidateMetadataAssetFields(file, value, s_AudioReverbZoneDiagnostic, lambda[](const StringView key) -> b8{
-        return key == "radius" || key == "fade_distance" || key == "wet" || key == "priority" || key == "enabled";
-    }))
+    if(!ValidateMetadataAssetFields(file, value, s_AudioReverbZoneDiagnostic, lambda[](const StringView key) -> b8{ return key == "radius" || key == "fade_distance" || key == "wet" || key == "priority" || key == "enabled"; }))
         return MakeUnexpected(Failure());
     if(
         !ReadOptionalFiniteF32Field(file, value, s_AudioReverbZoneDiagnostic, "radius", entry.component.radius)
@@ -213,9 +226,7 @@ Expected<AudioOccluderCookEntry> ParseAudioOccluderMetadata(const Name virtualPa
     AudioOccluderCookEntry entry;
     if(!AssignCookEntryVirtualPath(virtualPath, file, s_AudioOccluderDiagnostic, entry) || !CheckMetadataAssetMap(file, value, s_AudioOccluderDiagnostic))
         return MakeUnexpected(Failure());
-    if(!ValidateMetadataAssetFields(file, value, s_AudioOccluderDiagnostic, lambda[](const StringView key) -> b8{
-        return key == "transmission" || key == "occlusion" || key == "enabled";
-    }))
+    if(!ValidateMetadataAssetFields(file, value, s_AudioOccluderDiagnostic, lambda[](const StringView key) -> b8{ return key == "transmission" || key == "occlusion" || key == "enabled"; }))
         return MakeUnexpected(Failure());
     if(
         !ReadOptionalFiniteF32Field(file, value, s_AudioOccluderDiagnostic, "transmission", entry.component.transmission)

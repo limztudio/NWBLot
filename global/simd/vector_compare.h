@@ -78,7 +78,12 @@ FOUNDATION_INLINE b8 FOUNDATION_SIMD_CALL AllComparisonMask(SIMDVectorDouble val
 
 FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL VectorEqual(SIMDVectorSingle v0, SIMDVectorSingle v1)noexcept{
 #if defined(FOUNDATION_HAS_SCALAR)
-    return VectorSetInt(VectorGetX(v0) == VectorGetX(v1) ? s_SelectTrueMask32 : 0u, VectorGetY(v0) == VectorGetY(v1) ? s_SelectTrueMask32 : 0u, VectorGetZ(v0) == VectorGetZ(v1) ? s_SelectTrueMask32 : 0u, VectorGetW(v0) == VectorGetW(v1) ? s_SelectTrueMask32 : 0u);
+    return VectorSetInt(
+        VectorGetX(v0) == VectorGetX(v1) ? s_SelectTrueMask32 : 0u,
+        VectorGetY(v0) == VectorGetY(v1) ? s_SelectTrueMask32 : 0u,
+        VectorGetZ(v0) == VectorGetZ(v1) ? s_SelectTrueMask32 : 0u,
+        VectorGetW(v0) == VectorGetW(v1) ? s_SelectTrueMask32 : 0u
+    );
 #elif defined(FOUNDATION_HAS_NEON)
     return vreinterpretq_f32_u32(vceqq_f32(v0, v1));
 #else
@@ -100,7 +105,12 @@ FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDoubleEqual(SIMDVe
 
 FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL VectorEqualInt(SIMDVectorSingle v0, SIMDVectorSingle v1)noexcept{
 #if defined(FOUNDATION_HAS_SCALAR)
-    return VectorSetInt(VectorGetIntX(v0) == VectorGetIntX(v1) ? s_SelectTrueMask32 : 0u, VectorGetIntY(v0) == VectorGetIntY(v1) ? s_SelectTrueMask32 : 0u, VectorGetIntZ(v0) == VectorGetIntZ(v1) ? s_SelectTrueMask32 : 0u, VectorGetIntW(v0) == VectorGetIntW(v1) ? s_SelectTrueMask32 : 0u);
+    return VectorSetInt(
+        VectorGetIntX(v0) == VectorGetIntX(v1) ? s_SelectTrueMask32 : 0u,
+        VectorGetIntY(v0) == VectorGetIntY(v1) ? s_SelectTrueMask32 : 0u,
+        VectorGetIntZ(v0) == VectorGetIntZ(v1) ? s_SelectTrueMask32 : 0u,
+        VectorGetIntW(v0) == VectorGetIntW(v1) ? s_SelectTrueMask32 : 0u
+    );
 #elif defined(FOUNDATION_HAS_NEON)
     return vreinterpretq_f32_u32(vceqq_u32(vreinterpretq_u32_f32(v0), vreinterpretq_u32_f32(v1)));
 #else
@@ -223,7 +233,12 @@ FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDoubleGreater(SIMD
 
 FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL VectorGreaterOrEqual(SIMDVectorSingle v0, SIMDVectorSingle v1)noexcept{
 #if defined(FOUNDATION_HAS_SCALAR)
-    return VectorSetInt(VectorGetX(v0) >= VectorGetX(v1) ? s_SelectTrueMask32 : 0u, VectorGetY(v0) >= VectorGetY(v1) ? s_SelectTrueMask32 : 0u, VectorGetZ(v0) >= VectorGetZ(v1) ? s_SelectTrueMask32 : 0u, VectorGetW(v0) >= VectorGetW(v1) ? s_SelectTrueMask32 : 0u);
+    return VectorSetInt(
+        VectorGetX(v0) >= VectorGetX(v1) ? s_SelectTrueMask32 : 0u,
+        VectorGetY(v0) >= VectorGetY(v1) ? s_SelectTrueMask32 : 0u,
+        VectorGetZ(v0) >= VectorGetZ(v1) ? s_SelectTrueMask32 : 0u,
+        VectorGetW(v0) >= VectorGetW(v1) ? s_SelectTrueMask32 : 0u
+    );
 #elif defined(FOUNDATION_HAS_NEON)
     return vreinterpretq_f32_u32(vcgeq_f32(v0, v1));
 #else
@@ -335,7 +350,12 @@ FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDoubleIsInfinite(S
 
 FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL VectorGreaterInt(SIMDVectorSingle v0, SIMDVectorSingle v1)noexcept{
 #if defined(FOUNDATION_HAS_SCALAR)
-    return VectorSetInt(VectorGetIntX(v0) > VectorGetIntX(v1) ? s_SelectTrueMask32 : 0u, VectorGetIntY(v0) > VectorGetIntY(v1) ? s_SelectTrueMask32 : 0u, VectorGetIntZ(v0) > VectorGetIntZ(v1) ? s_SelectTrueMask32 : 0u, VectorGetIntW(v0) > VectorGetIntW(v1) ? s_SelectTrueMask32 : 0u);
+    return VectorSetInt(
+        VectorGetIntX(v0) > VectorGetIntX(v1) ? s_SelectTrueMask32 : 0u,
+        VectorGetIntY(v0) > VectorGetIntY(v1) ? s_SelectTrueMask32 : 0u,
+        VectorGetIntZ(v0) > VectorGetIntZ(v1) ? s_SelectTrueMask32 : 0u,
+        VectorGetIntW(v0) > VectorGetIntW(v1) ? s_SelectTrueMask32 : 0u
+    );
 #elif defined(FOUNDATION_HAS_NEON)
     return vreinterpretq_f32_u32(vcgtq_s32(vreinterpretq_s32_f32(v0), vreinterpretq_s32_f32(v1)));
 #else
@@ -380,7 +400,10 @@ FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL VectorLessOrEqualUInt(SI
 
 FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDoubleGreaterInt(SIMDVectorDouble v0, SIMDVectorDouble v1)noexcept{
 #if defined(FOUNDATION_HAS_NEON64)
-    return SIMDVectorDoubleDetail::FromUIntPairs(vcgtq_s64(BitCast<int64x2_t>(SIMDVectorDoubleDetail::GetLow(v0)), BitCast<int64x2_t>(SIMDVectorDoubleDetail::GetLow(v1))), vcgtq_s64(BitCast<int64x2_t>(SIMDVectorDoubleDetail::GetHigh(v0)), BitCast<int64x2_t>(SIMDVectorDoubleDetail::GetHigh(v1))));
+    return SIMDVectorDoubleDetail::FromUIntPairs(
+        vcgtq_s64(BitCast<int64x2_t>(SIMDVectorDoubleDetail::GetLow(v0)), BitCast<int64x2_t>(SIMDVectorDoubleDetail::GetLow(v1))),
+        vcgtq_s64(BitCast<int64x2_t>(SIMDVectorDoubleDetail::GetHigh(v0)), BitCast<int64x2_t>(SIMDVectorDoubleDetail::GetHigh(v1)))
+    );
 #elif defined(FOUNDATION_HAS_AVX2)
     return BitCast<SIMDVectorDouble>(_mm256_cmpgt_epi64(BitCast<__m256i>(v0), BitCast<__m256i>(v1)));
 #elif defined(FOUNDATION_HAS_SSE2) && defined(__SSE4_2__)

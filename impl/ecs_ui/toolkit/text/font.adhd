@@ -109,8 +109,12 @@ class FontFace : NoCopy{
 
     private void installBakedAtlas(const SharedPool pool, const Font font, const FontAtlas atlas){
         const FontAtlasPayload payload = atlas.payload();
-        if(!atlas.validatePayload() || payload.font != this.m_identity || !ValidateFontAtlasSourceMatch(payload, font)
-            || !MatchesBakedAtlasShapingMetrics(payload.faceIndex, font.faceIndex(), payload.unitsPerEm, this.m_unitsPerEm, payload.sourceGlyphCount, this.m_hbFont.glyphCount())){
+        if(
+            !atlas.validatePayload()
+            || payload.font != this.m_identity
+            || !ValidateFontAtlasSourceMatch(payload, font)
+            || !MatchesBakedAtlasShapingMetrics(payload.faceIndex, font.faceIndex(), payload.unitsPerEm, this.m_unitsPerEm, payload.sourceGlyphCount, this.m_hbFont.glyphCount())
+        ){
             warning("UI baked font atlas does not match the shaping font; using native coverage");
             return;
         }
@@ -210,14 +214,7 @@ u32 ResolveRasterBitmapSourceRow(const i32 pitch, const u32 rows, const u32 row)
     return rows - row - 1u;
 }
 
-b8 MatchesBakedAtlasShapingMetrics(
-    const u32 payloadFaceIndex,
-    const u32 fontFaceIndex,
-    const u32 payloadUnitsPerEm,
-    const u32 hbUnitsPerEm,
-    const u32 payloadSourceGlyphCount,
-    const u32 hbGlyphCount
-){
+b8 MatchesBakedAtlasShapingMetrics(const u32 payloadFaceIndex, const u32 fontFaceIndex, const u32 payloadUnitsPerEm, const u32 hbUnitsPerEm, const u32 payloadSourceGlyphCount, const u32 hbGlyphCount){
     return payloadFaceIndex == fontFaceIndex && payloadUnitsPerEm == hbUnitsPerEm && payloadSourceGlyphCount == hbGlyphCount;
 }
 
@@ -225,14 +222,7 @@ b8 IsValidFontFaceShapeByteRange(const u32 byteBegin, const u32 byteEnd, const u
     return byteBegin <= byteEnd && cast<usize>(byteEnd) <= textSize && textSize <= s_TextMaxBytes && IsValidTextFontSize(fontSize);
 }
 
-u32 ResolveShapedClusterByteEnd(
-    const TextDirection direction,
-    const u32 endIndex,
-    const u32 glyphCount,
-    const u32 nextClusterByteBegin,
-    const u32 byteEnd,
-    const u32 previousBegin
-){
+u32 ResolveShapedClusterByteEnd(const TextDirection direction, const u32 endIndex, const u32 glyphCount, const u32 nextClusterByteBegin, const u32 byteEnd, const u32 previousBegin){
     if(direction == TextDirection::LeftToRight){
         if(endIndex < glyphCount)
             return nextClusterByteBegin;
@@ -332,14 +322,7 @@ b8 SelectFontStrike(mut FreeTypeFace face, const u32 pixelSize, mut u32 strikePp
     return true;
 }
 
-b8 LoadRasterFontGlyph(
-    const b8 hasColor,
-    const u32 glyph,
-    const u32 pixelSize,
-    mut FreeTypeFace face,
-    mut u32 inOutLastPixelSize,
-    mut f32 outBitmapScale
-){
+b8 LoadRasterFontGlyph(const b8 hasColor, const u32 glyph, const u32 pixelSize, mut FreeTypeFace face, mut u32 inOutLastPixelSize, mut f32 outBitmapScale){
     outBitmapScale = 1.0f;
     if(hasColor && !face.isScalable()){
         u32 strikePpem = pixelSize;
@@ -465,12 +448,14 @@ b8 OpenUiFontFace(mut FreeTypeLibrary library, mut FreeTypeFace face, const Span
 }
 
 b8 HasReliableFontCoverage(const HarfBuzzFont font, const b8 allowOutlineBounds){
-    return allowOutlineBounds
+    return
+        allowOutlineBounds
         && font.tableLength(HarfBuzzTag("glyf")) != 0u
         && font.tableLength(HarfBuzzTag("CFF ")) == 0u
         && font.tableLength(HarfBuzzTag("sbix")) == 0u
         && font.tableLength(HarfBuzzTag("CBDT")) == 0u
-        && font.tableLength(HarfBuzzTag("COLR")) == 0u;
+        && font.tableLength(HarfBuzzTag("COLR")) == 0u
+    ;
 }
 
 Expected<FontMetrics> MeasureShapingFont(const f32 fontSize, mut HarfBuzzFont font, mut i32 inOutLastHbScale){

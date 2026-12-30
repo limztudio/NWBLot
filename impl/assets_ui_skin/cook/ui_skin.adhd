@@ -10,14 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-UiSkinRegion BuildParsedUiSkinRegion(
-    const Name name,
-    const UiSkinDrawMode drawMode,
-    const Array<u32, 4> rectangleValues,
-    const Array<u32, 4> sliceValues,
-    const Array<f32, 4> paddingValues,
-    const Array<f32, 2> minimumSizeValues
-){
+UiSkinRegion BuildParsedUiSkinRegion(const Name name, const UiSkinDrawMode drawMode, const Array<u32, 4> rectangleValues, const Array<u32, 4> sliceValues, const Array<f32, 4> paddingValues, const Array<f32, 2> minimumSizeValues){
     UiSkinRegion region;
     region.name = name;
     region.drawMode = drawMode;
@@ -49,14 +42,7 @@ Expected<u32> ValidateUiSkinU32FieldValue(const Path path, const StringView fiel
     return MakeUnexpected(Failure());
 }
 
-b8 ValidateUiSkinComponentListLength(
-    const Path path,
-    const StringView fieldName,
-    const b8 isList,
-    const usize listSize,
-    const usize expectedCount,
-    const StringView kindLabel
-){
+b8 ValidateUiSkinComponentListLength(const Path path, const StringView fieldName, const b8 isList, const usize listSize, const usize expectedCount, const StringView kindLabel){
     if(isList && listSize == expectedCount)
         return true;
 
@@ -140,15 +126,7 @@ Expected<u32> ReadUiSkinU32Value(const Path path, const MetascriptValue value, c
     return ValidateUiSkinU32FieldValue(path, fieldName, isInteger, rawValue);
 }
 
-Expected<Span<MetascriptValue>> ReadUiSkinListValues(
-    const Path path,
-    const MetascriptValue object,
-    const StringView fieldName,
-    const b8 required,
-    const usize expectedCount,
-    const StringView kindLabel,
-    mut b8 outPresent
-){
+Expected<Span<MetascriptValue>> ReadUiSkinListValues(const Path path, const MetascriptValue object, const StringView fieldName, const b8 required, const usize expectedCount, const StringView kindLabel, mut b8 outPresent){
     outPresent = false;
     b8 isList = false;
     Span<MetascriptValue> items = Span<MetascriptValue>();
@@ -230,9 +208,7 @@ Expected<UiSkinRegion> ParseUiSkinRegion(const Path path, const MetascriptValue 
         return MakeUnexpected(Failure());
     const UiSkinDrawMode drawMode = drawModeResult.value();
     const b8 hasSlice = drawMode == UiSkinDrawMode::NineSlice;
-    if(!ValidateMetadataAssetFields(path, object, s_UiSkinDiagnosticPrefix, lambda[const hasSlice](const StringView field) -> b8{
-        return IsAllowedUiSkinRegionField(field, hasSlice);
-    }))
+    if(!ValidateMetadataAssetFields(path, object, s_UiSkinDiagnosticPrefix, lambda[const hasSlice](const StringView field) -> b8{ return IsAllowedUiSkinRegionField(field, hasSlice); }))
         return MakeUnexpected(Failure());
     const Expected<Name> nameResult = ReadMetadataNameField(path, object, s_UiSkinDiagnosticPrefix, s_UiSkinNameField, true);
     if(!nameResult.has_value())
@@ -252,14 +228,7 @@ Expected<UiSkinRegion> ParseUiSkinRegion(const Path path, const MetascriptValue 
     Array<f32, 2> minimumSizeValues = Array<f32, 2>();
     minimumSizeValues[0u] = minimumSizeRawResult.value()[0u];
     minimumSizeValues[1u] = minimumSizeRawResult.value()[1u];
-    return BuildParsedUiSkinRegion(
-        nameResult.value(),
-        drawMode,
-        rectangleResult.value(),
-        sliceResult.value(),
-        paddingResult.value(),
-        minimumSizeValues
-    );
+    return BuildParsedUiSkinRegion(nameResult.value(), drawMode, rectangleResult.value(), sliceResult.value(), paddingResult.value(), minimumSizeValues);
 }
 
 Expected<UiSkinPalette> ParseUiSkinPalette(const Path path, const MetascriptValue asset){
@@ -351,16 +320,7 @@ b8 SerializeUiSkinAsset(const UiSkin skin, mut Vector<u8> outBinary){
     if(!skin.validatePayload())
         return false;
 
-    return UiSkinBinaryCodec().serialize(
-        skin.texture(),
-        skin.atlasWidth(),
-        skin.atlasHeight(),
-        skin.referenceDensity(),
-        skin.regions(),
-        skin.palette(),
-        skin.typography(),
-        outBinary
-    );
+    return UiSkinBinaryCodec().serialize(skin.texture(), skin.atlasWidth(), skin.atlasHeight(), skin.referenceDensity(), skin.regions(), skin.palette(), skin.typography(), outBinary);
 }
 
 Expected<UiSkin> BuildUiSkinAssetFromCookData(
@@ -410,17 +370,7 @@ b8 ParseUiSkinRegions(const Path path, const MetascriptValue asset, mut Vector<U
 }
 
 Expected<UiSkin> BuildUiSkinAsset(const UiSkinCookEntry entry){
-    return BuildUiSkinAssetFromCookData(
-        entry.virtualPath,
-        entry.texture,
-        entry.atlasWidth,
-        entry.atlasHeight,
-        entry.referenceDensity,
-        entry.regions,
-        entry.palette,
-        entry.typography,
-        entry.completeToolkitSkin
-    );
+    return BuildUiSkinAssetFromCookData(entry.virtualPath, entry.texture, entry.atlasWidth, entry.atlasHeight, entry.referenceDensity, entry.regions, entry.palette, entry.typography, entry.completeToolkitSkin);
 }
 
 Expected<UiSkinCookEntry> ParseUiSkinCookMetadata(const Name virtualPath, const Path nwbFilePath, const MetascriptValue asset){
@@ -429,9 +379,7 @@ Expected<UiSkinCookEntry> ParseUiSkinCookMetadata(const Name virtualPath, const 
         return MakeUnexpected(Failure());
     if(!AssignCookEntryVirtualPath(virtualPath, nwbFilePath, s_UiSkinDiagnosticPrefix, parsed))
         return MakeUnexpected(Failure());
-    if(!ValidateMetadataAssetFields(nwbFilePath, asset, s_UiSkinDiagnosticPrefix, lambda[](const StringView fieldName) -> b8{
-        return IsAllowedUiSkinMetadataField(fieldName);
-    }))
+    if(!ValidateMetadataAssetFields(nwbFilePath, asset, s_UiSkinDiagnosticPrefix, lambda[](const StringView fieldName) -> b8{ return IsAllowedUiSkinMetadataField(fieldName); }))
         return MakeUnexpected(Failure());
 
     const Expected<UiSkinPalette> paletteResult = ParseUiSkinPalette(nwbFilePath, asset);

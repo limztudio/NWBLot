@@ -53,7 +53,17 @@ b8 AreAvboitDepthWarpResourcesValid(const b8 coverageValid, const b8 depthWarpVa
     return coverageValid && depthWarpValid && controlValid && currentBindlessSlotsValid;
 }
 
-b8 AreAvboitIntegrationResourcesValid(const b8 depthWarpTaskValid, const b8 coverageValid, const b8 depthWarpValid, const b8 extinctionValid, const b8 controlValid, const b8 extinctionOverflowValid, const b8 transmittanceDirtyStartValid, const b8 transmittanceValid, const b8 currentBindlessSlotsValid){
+b8 AreAvboitIntegrationResourcesValid(
+    const b8 depthWarpTaskValid,
+    const b8 coverageValid,
+    const b8 depthWarpValid,
+    const b8 extinctionValid,
+    const b8 controlValid,
+    const b8 extinctionOverflowValid,
+    const b8 transmittanceDirtyStartValid,
+    const b8 transmittanceValid,
+    const b8 currentBindlessSlotsValid
+){
     return depthWarpTaskValid && coverageValid && depthWarpValid && extinctionValid && controlValid && extinctionOverflowValid && transmittanceDirtyStartValid && transmittanceValid && currentBindlessSlotsValid;
 }
 
@@ -217,12 +227,7 @@ b8 DeclareAvboitRasterRecordPhase(
             computeEmulationDesc.setIdentity(phaseDesc.csgComputeEmulationIdentity).setMarkerLabel(phaseDesc.csgComputeEmulationLabel);
         else
             computeEmulationDesc.setIdentity(phaseDesc.regularComputeEmulationIdentity).setMarkerLabel(phaseDesc.regularComputeEmulationLabel);
-        computeEmulationDesc
-            .setScheduling(computeEmulationScheduling)
-            .setDependency(rasterDependency)
-            .setResourceUses(computeEmulationResourceUses)
-            .setResourceSetUses(computeEmulationResourceSetUses)
-        ;
+        computeEmulationDesc.setScheduling(computeEmulationScheduling).setDependency(rasterDependency).setResourceUses(computeEmulationResourceUses).setResourceSetUses(computeEmulationResourceSetUses);
         const SharedPool emulationPool = SharedPool();
         const auto emulationSharedResult = emulationPool.make<AvboitComputeEmulationTaskPayload>(computeEmulationPayload);
         if(!emulationSharedResult.has_value()){
@@ -234,13 +239,8 @@ b8 DeclareAvboitRasterRecordPhase(
         mut Optional<GpuTimingMeasure> emulationTimingRef = computeEmulationPayload.timing;
         GpuGraphComputePass computeEmulationPass(computeEmulationDesc, graph, graphics, materialSystem.kernelPipelineCache());
         computeEmulationPass.setTimingTicket(computeEmulationPayload.timingTicket);
-        computeEmulationPass.setDiscarded(lambda[mut emulationTimingRef]() -> void{
-            DiscardGpuTimingMeasure(emulationTimingRef);
-        });
-        const auto computeEmulationTaskResult = computeEmulationPass.submitBatch(
-            lambda[const emulationShared](mut GpuKernelCommandContext cmdCtx, const GpuTaskRecordContext context) -> b8{
-                return emulationShared.deref().record(cmdCtx.commandList());
-            });
+        computeEmulationPass.setDiscarded(lambda[mut emulationTimingRef]() -> void{ DiscardGpuTimingMeasure(emulationTimingRef); });
+        const auto computeEmulationTaskResult = computeEmulationPass.submitBatch(lambda[const emulationShared](mut GpuKernelCommandContext cmdCtx, const GpuTaskRecordContext context) -> b8{ return emulationShared.deref().record(cmdCtx.commandList()); });
         if(!computeEmulationTaskResult.has_value()){
             stageOutputs.computeEmulationTask = GpuTaskId();
             warning("RendererSystem: could not declare AVBOIT compute-emulation producer");
@@ -253,12 +253,12 @@ b8 DeclareAvboitRasterRecordPhase(
 
     if(sharedComputeEmulationOutputStatesGraphOwned){
         const Array<GpuTaskResourceUse, 5u> sharedGenerateResourceUses(
-        ReadUse(inputs.resources.meshView, ResourceStates::ConstantBuffer),
+            ReadUse(inputs.resources.meshView, ResourceStates::ConstantBuffer),
             ReadBufferUse(inputs.resources.materialInstances, instanceRange),
             ReadBufferUse(inputs.resources.materialTyped, materialTypedRange),
             ReadUse(inputs.resources.currentBindlessSlots, ResourceStates::ConstantBuffer),
             WriteUse(sharedComputeEmulationOutput, ResourceStates::UnorderedAccess)
-    );
+        );
 
         Vector<GpuTaskResourceUse> sharedRasterResourceUses;
         sharedRasterResourceUses.reserve(resourceUses.size() + 1u);
@@ -283,14 +283,7 @@ b8 DeclareAvboitRasterRecordPhase(
             Span<GpuTaskResourceUse> phaseUses = sharedGenerateResourceUses;
             if(isRasterPhase)
                 phaseUses = sharedRasterResourceUses;
-            MakeSharedComputeEmulationPhaseTaskDesc(
-                phaseDesc.sharedPhaseIdentities[phaseIndex],
-                phaseDesc.sharedPhaseLabels[phaseIndex],
-                sharedDependency,
-                phaseUses,
-                materialResourceSetUseSpan,
-                desc
-            );
+            MakeSharedComputeEmulationPhaseTaskDesc(phaseDesc.sharedPhaseIdentities[phaseIndex], phaseDesc.sharedPhaseLabels[phaseIndex], sharedDependency, phaseUses, materialResourceSetUseSpan, desc);
             mut GraphicsRuntime gfxRef = graphics;
             mut RendererMaterialSystem materialSystemRef = materialSystem;
             const borrow DeferredFrameTargets targetsRef = inputs.targets;
@@ -309,23 +302,51 @@ b8 DeclareAvboitRasterRecordPhase(
             if(!isRasterPhase){
                 GpuGraphComputePass sharedComputePass(desc, graph, graphics, materialSystem.kernelPipelineCache());
                 sharedComputePass.setTimingTicket(inputs.timingTicket);
-                sharedComputePass.setDiscarded(lambda[mut sharedTimingRef]() -> void{
-                    DiscardGpuTimingMeasure(sharedTimingRef);
-                });
+                sharedComputePass.setDiscarded(lambda[mut sharedTimingRef]() -> void{ DiscardGpuTimingMeasure(sharedTimingRef); });
                 sharedTaskResult = sharedComputePass.submitBatch(
                     lambda[mut gfxRef, mut materialSystemRef, const targetsRef, mut sharedTimingRef, const sharedPass, const frameBindings, const sharedInstanceCount, const sharedMaterialTypedByteCount, const streamsUploaded, const sharedPlan, const drawIndex, const beginTiming, const finishTiming, const sharedPhase](mut GpuKernelCommandContext cmdCtx, const GpuTaskRecordContext context) -> b8{
-                        return AvboitSharedComputeEmulation().record(targetsRef, sharedPass, frameBindings, sharedInstanceCount, sharedMaterialTypedByteCount, streamsUploaded, sharedPlan, drawIndex, beginTiming, finishTiming, sharedPhase, gfxRef, materialSystemRef, sharedTimingRef, cmdCtx.commandList());
+                        return AvboitSharedComputeEmulation().record(
+                            targetsRef,
+                            sharedPass,
+                            frameBindings,
+                            sharedInstanceCount,
+                            sharedMaterialTypedByteCount,
+                            streamsUploaded,
+                            sharedPlan,
+                            drawIndex,
+                            beginTiming,
+                            finishTiming,
+                            sharedPhase,
+                            gfxRef,
+                            materialSystemRef,
+                            sharedTimingRef,
+                            cmdCtx.commandList()
+                        );
                     });
             }
             else{
                 GpuGraphGraphicsPass sharedGraphicsPass(desc, graph, graphics, materialSystem.graphicsPipelineCache());
                 sharedGraphicsPass.setTimingTicket(inputs.timingTicket);
-                sharedGraphicsPass.setDiscarded(lambda[mut sharedTimingRef]() -> void{
-                    DiscardGpuTimingMeasure(sharedTimingRef);
-                });
+                sharedGraphicsPass.setDiscarded(lambda[mut sharedTimingRef]() -> void{ DiscardGpuTimingMeasure(sharedTimingRef); });
                 sharedTaskResult = sharedGraphicsPass.submitBatch(
                     lambda[mut gfxRef, mut materialSystemRef, const targetsRef, mut sharedTimingRef, const sharedPass, const frameBindings, const sharedInstanceCount, const sharedMaterialTypedByteCount, const streamsUploaded, const sharedPlan, const drawIndex, const beginTiming, const finishTiming, const sharedPhase](mut GpuGraphicsCommandContext cmdCtx, const GpuTaskRecordContext context) -> b8{
-                        return AvboitSharedComputeEmulation().record(targetsRef, sharedPass, frameBindings, sharedInstanceCount, sharedMaterialTypedByteCount, streamsUploaded, sharedPlan, drawIndex, beginTiming, finishTiming, sharedPhase, gfxRef, materialSystemRef, sharedTimingRef, cmdCtx.commandList());
+                        return AvboitSharedComputeEmulation().record(
+                            targetsRef,
+                            sharedPass,
+                            frameBindings,
+                            sharedInstanceCount,
+                            sharedMaterialTypedByteCount,
+                            streamsUploaded,
+                            sharedPlan,
+                            drawIndex,
+                            beginTiming,
+                            finishTiming,
+                            sharedPhase,
+                            gfxRef,
+                            materialSystemRef,
+                            sharedTimingRef,
+                            cmdCtx.commandList()
+                        );
                     });
             }
             if(!sharedTaskResult.has_value()){
@@ -346,14 +367,7 @@ b8 DeclareAvboitRasterRecordPhase(
     if(generatedGeometryReused && inputs.upload.reusedGeometryProducer != rasterDependency)
         rasterDependencies.push_back(inputs.upload.reusedGeometryProducer);
     GpuTaskDesc rasterDesc;
-    rasterDesc
-        .setIdentity(phaseDesc.rasterIdentity)
-        .setMarkerLabel(phaseDesc.rasterLabel)
-        .setScheduling(rasterScheduling)
-        .setDependencies(rasterDependencies)
-        .setResourceUses(resourceUses)
-        .setResourceSetUses(materialResourceSetUses)
-    ;
+    rasterDesc.setIdentity(phaseDesc.rasterIdentity).setMarkerLabel(phaseDesc.rasterLabel).setScheduling(rasterScheduling).setDependencies(rasterDependencies).setResourceUses(resourceUses).setResourceSetUses(materialResourceSetUses);
     const SharedPool rasterPool = SharedPool();
     const auto rasterSharedResult = rasterPool.make<AvboitRasterPassTaskPayload>(rasterPayload);
     if(!rasterSharedResult.has_value()){
@@ -367,14 +381,9 @@ b8 DeclareAvboitRasterRecordPhase(
     rasterPass.setTimingTicket(rasterPayload.timingTicket);
     if(rasterPayload.computeEmulationTiming.has_value()){
         mut Optional<GpuTimingMeasure> rasterTimingRef = rasterPayload.computeEmulationTiming.value();
-        rasterPass.setDiscarded(lambda[mut rasterTimingRef]() -> void{
-            DiscardGpuTimingMeasure(rasterTimingRef);
-        });
+        rasterPass.setDiscarded(lambda[mut rasterTimingRef]() -> void{ DiscardGpuTimingMeasure(rasterTimingRef); });
     }
-    const auto rasterTaskResult = rasterPass.submitBatch(
-        lambda[const rasterShared](mut GpuGraphicsCommandContext cmdCtx, const GpuTaskRecordContext context) -> b8{
-            return rasterShared.deref().record(cmdCtx.commandList());
-        });
+    const auto rasterTaskResult = rasterPass.submitBatch(lambda[const rasterShared](mut GpuGraphicsCommandContext cmdCtx, const GpuTaskRecordContext context) -> b8{ return rasterShared.deref().record(cmdCtx.commandList()); });
     if(!rasterTaskResult.has_value()){
         stageOutputs.rasterTask = GpuTaskId();
         warning("RendererSystem: could not declare deferred AVBOIT raster graph task");
@@ -434,8 +443,14 @@ b8 DeclareAvboitOccupancyRecord(
         inputs.predecessor,
         baseResourceUses,
         phaseDesc,
-        AvboitRasterRecordStageOutputs(stage.m_occupancyReusedGeometryProducer, stage.m_occupancyStreamTask, stage.m_occupancyComputeEmulationTask, stage.m_occupancySharedComputeEmulationTasks,
-            stage.m_occupancySharedComputeEmulationTaskCount, stage.m_occupancyTask),
+        AvboitRasterRecordStageOutputs(
+            stage.m_occupancyReusedGeometryProducer,
+            stage.m_occupancyStreamTask,
+            stage.m_occupancyComputeEmulationTask,
+            stage.m_occupancySharedComputeEmulationTasks,
+            stage.m_occupancySharedComputeEmulationTaskCount,
+            stage.m_occupancyTask
+        ),
         graph,
         graphics,
         materialSystem,
@@ -511,14 +526,14 @@ b8 DeclareAvboitAccumulationRecord(
         inputs.upload.uploadTask,
         baseResourceUses,
         phaseDesc,
-        AvboitRasterRecordStageOutputs(stage.m_accumulationReusedGeometryProducer, stage.m_accumulationStreamTask, stage.m_accumulationComputeEmulationTask, stage.m_accumulationSharedComputeEmulationTasks,
-            stage.m_accumulationSharedComputeEmulationTaskCount, stage.m_accumulationTask),
+        AvboitRasterRecordStageOutputs(stage.m_accumulationReusedGeometryProducer, stage.m_accumulationStreamTask, stage.m_accumulationComputeEmulationTask, stage.m_accumulationSharedComputeEmulationTasks, stage.m_accumulationSharedComputeEmulationTaskCount, stage.m_accumulationTask),
         graph,
         graphics,
         materialSystem,
         objectGeometry,
         accumulationPayload,
-        computeEmulationPayload))
+        computeEmulationPayload
+    ))
         return false;
 
     const Array<GpuTaskResourceUse, 5u> accumulationFinalizeResourceUses(
@@ -591,7 +606,10 @@ Expected<GpuTaskId> DeclareAvboitComputeEffectTask(
     mut AvboitFrameTargets targetsRef = targets;
     const borrow GpuTimingScopeDefinition scopeRef = scope;
     return effectPass.submitBatch(
-        lambda[mut avboitSystemRef, mut targetsRef, mut feedbackRef, const scopeRef, const sample, const integration, const skipDispatch, const hasLowDirtyRect, const lowDirtyRect](mut GpuKernelCommandContext cmdContext, const GpuTaskRecordContext context) -> b8{
+        lambda[mut avboitSystemRef, mut targetsRef, mut feedbackRef, const scopeRef, const sample, const integration, const skipDispatch, const hasLowDirtyRect, const lowDirtyRect](
+            mut GpuKernelCommandContext cmdContext,
+            const GpuTaskRecordContext context
+        ) -> b8{
             if(skipDispatch)
                 return true;
             GpuTimingSampleAttribution attribution = s_NoGpuTimingSampleAttribution;
@@ -634,7 +652,8 @@ Expected<AvboitDepthWarpStageResult> AvboitComputeEffectChainBuilder::declareDep
     GpuTaskDesc desc;
     desc.setIdentity(Name(s_AvboitDepthWarpName)).setMarkerLabel(s_AvboitDepthWarpLabel)
         .setScheduling(BuildAvboitComputeEffectSchedulingHint()).setTiming(BuildAvboitComputeStageTimingMetadata(inputs.targets))
-        .setDependency(inputs.occupancyTask).setResourceUses(uses);
+        .setDependency(inputs.occupancyTask).setResourceUses(uses)
+    ;
     const auto task = DeclareAvboitComputeEffectTask(desc, s_TimingScopeAvboitDepthWarp, false, inputs.skipDispatch, false, Rect(0, 0, 0, 0), this.m_graph, this.m_avboitSystem, inputs.targets, inputs.depthWarpTimingTicket, inputs.timingFeedback);
     if(!task.has_value()){
         this.m_avboitSystem.taskGraphStage().m_depthWarpTask = GpuTaskId();
@@ -647,8 +666,17 @@ Expected<AvboitDepthWarpStageResult> AvboitComputeEffectChainBuilder::declareDep
 }
 
 b8 AvboitComputeEffectChainBuilder::declareIntegration(mut AvboitIntegrationStageInputs inputs){
-    if(!AreAvboitIntegrationResourcesValid(inputs.depthWarpTask.valid(), inputs.coverage.valid(), inputs.depthWarp.valid(), inputs.extinction.valid(), inputs.control.valid(), inputs.extinctionOverflow.valid(),
-        inputs.transmittanceDirtyStart.valid(), inputs.transmittance.valid(), inputs.currentBindlessSlots.valid()))
+    if(!AreAvboitIntegrationResourcesValid(
+        inputs.depthWarpTask.valid(),
+        inputs.coverage.valid(),
+        inputs.depthWarp.valid(),
+        inputs.extinction.valid(),
+        inputs.control.valid(),
+        inputs.extinctionOverflow.valid(),
+        inputs.transmittanceDirtyStart.valid(),
+        inputs.transmittance.valid(),
+        inputs.currentBindlessSlots.valid()
+    ))
         return false;
     const Array<GpuTaskResourceUse, 8u> uses = Array<GpuTaskResourceUse, 8u>(
         ReadUse(inputs.coverage, ResourceStates::UnorderedAccess), ReadUse(inputs.depthWarp),
@@ -658,8 +686,21 @@ b8 AvboitComputeEffectChainBuilder::declareIntegration(mut AvboitIntegrationStag
     GpuTaskDesc desc;
     desc.setIdentity(Name(s_RenderIdentityRenderAvboitIntegration)).setMarkerLabel(s_AvboitIntegrationLabel)
         .setScheduling(BuildAvboitComputeEffectSchedulingHint()).setTiming(BuildAvboitComputeStageTimingMetadata(inputs.targets))
-        .setDependency(inputs.depthWarpTask).setResourceUses(uses);
-    const auto task = DeclareAvboitComputeEffectTask(desc, s_TimingScopeAvboitIntegration, true, inputs.skipDispatch, inputs.hasLowDirtyRect, inputs.lowDirtyRect, this.m_graph, this.m_avboitSystem, inputs.targets, inputs.integrationTimingTicket, inputs.timingFeedback);
+        .setDependency(inputs.depthWarpTask).setResourceUses(uses)
+    ;
+    const auto task = DeclareAvboitComputeEffectTask(
+        desc,
+        s_TimingScopeAvboitIntegration,
+        true,
+        inputs.skipDispatch,
+        inputs.hasLowDirtyRect,
+        inputs.lowDirtyRect,
+        this.m_graph,
+        this.m_avboitSystem,
+        inputs.targets,
+        inputs.integrationTimingTicket,
+        inputs.timingFeedback
+    );
     if(!task.has_value()){
         this.m_avboitSystem.taskGraphStage().m_integrationTask = GpuTaskId();
         warning("RendererSystem: could not declare deferred AVBOIT integration graph task");

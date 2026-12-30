@@ -49,14 +49,7 @@ FOUNDATION_INLINE void ObbCornerAxes(const SIMDVectorSingle extents, const SIMDV
     return VectorSet(rightSlope, leftSlope, bottomSlope, topSlope);
 }
 
-[[nodiscard]] inline SIMDVectorSingle FrustumCornerFromSlopes(
-    const SIMDVectorSingle origin,
-    const SIMDVectorSingle orientation,
-    const SIMDVectorSingle slopes,
-    const SIMDVectorSingle nearDepth,
-    const SIMDVectorSingle farDepth,
-    const u32 index
-)noexcept{
+[[nodiscard]] inline SIMDVectorSingle FrustumCornerFromSlopes(const SIMDVectorSingle origin, const SIMDVectorSingle orientation, const SIMDVectorSingle slopes, const SIMDVectorSingle nearDepth, const SIMDVectorSingle farDepth, const u32 index)noexcept{
     const SIMDVectorSingle zero = VectorZero();
     const SIMDVectorSingle depth = (index < 4u) ? nearDepth : farDepth;
     const SIMDVectorSingle scaledSlopes = VectorMultiply(slopes, depth);
@@ -93,14 +86,7 @@ FOUNDATION_INLINE void ObbCornerAxes(const SIMDVectorSingle extents, const SIMDV
     const f32 farPlane,
     const u32 index
 )noexcept{
-    return FrustumCornerFromSlopes(
-        origin,
-        orientation,
-        FrustumCornerSlopes(rightSlope, leftSlope, topSlope, bottomSlope),
-        VectorReplicate(nearPlane),
-        VectorReplicate(farPlane),
-        index
-    );
+    return FrustumCornerFromSlopes(origin, orientation, FrustumCornerSlopes(rightSlope, leftSlope, topSlope, bottomSlope), VectorReplicate(nearPlane), VectorReplicate(farPlane), index);
 }
 
 
@@ -142,14 +128,7 @@ FOUNDATION_INLINE void ObbCornerAxes(const SIMDVectorDouble extents, const SIMDV
     return VectorDoubleSet(rightSlope, leftSlope, bottomSlope, topSlope);
 }
 
-[[nodiscard]] inline SIMDVectorDouble FrustumCornerFromSlopes(
-    const SIMDVectorDouble origin,
-    const SIMDVectorDouble orientation,
-    const SIMDVectorDouble slopes,
-    const SIMDVectorDouble nearDepth,
-    const SIMDVectorDouble farDepth,
-    const u64 index
-)noexcept{
+[[nodiscard]] inline SIMDVectorDouble FrustumCornerFromSlopes(const SIMDVectorDouble origin, const SIMDVectorDouble orientation, const SIMDVectorDouble slopes, const SIMDVectorDouble nearDepth, const SIMDVectorDouble farDepth, const u64 index)noexcept{
     const SIMDVectorDouble zero = VectorDoubleZero();
     const SIMDVectorDouble depth = (index < 4u) ? nearDepth : farDepth;
     const SIMDVectorDouble scaledSlopes = VectorDoubleMultiply(slopes, depth);
@@ -186,14 +165,7 @@ FOUNDATION_INLINE void ObbCornerAxes(const SIMDVectorDouble extents, const SIMDV
     const f64 farPlane,
     const u64 index
 )noexcept{
-    return FrustumCornerFromSlopes(
-        origin,
-        orientation,
-        FrustumCornerSlopes(rightSlope, leftSlope, topSlope, bottomSlope),
-        VectorDoubleReplicate(nearPlane),
-        VectorDoubleReplicate(farPlane),
-        index
-    );
+    return FrustumCornerFromSlopes(origin, orientation, FrustumCornerSlopes(rightSlope, leftSlope, topSlope, bottomSlope), VectorDoubleReplicate(nearPlane), VectorDoubleReplicate(farPlane), index);
 }
 
 

@@ -122,16 +122,7 @@ MaterialPipelineCsgBindingUse MaterialPipelineResolveCsgBindingUse(const Materia
     return result;
 }
 
-usize ComputeMaterialPipelineBaseHash(
-    const Name material,
-    const MaterialPipelinePass pass,
-    const b8 twoSided,
-    const MaterialPipelineCsgMode csgMode,
-    const u64 csgShapeRegistryRevision,
-    const u32 depthFormat,
-    const u32 sampleCount,
-    const u32 sampleQuality
-){
+usize ComputeMaterialPipelineBaseHash(const Name material, const MaterialPipelinePass pass, const b8 twoSided, const MaterialPipelineCsgMode csgMode, const u64 csgShapeRegistryRevision, const u32 depthFormat, const u32 sampleCount, const u32 sampleQuality){
     usize seed = HashValue(material);
     seed = HashCombineValue(seed, cast<u32>(pass));
     if(twoSided)
@@ -146,28 +137,14 @@ usize ComputeMaterialPipelineBaseHash(
 }
 
 usize HashMaterialPipelineKey(const MaterialPipelineKey key){
-    usize seed = ComputeMaterialPipelineBaseHash(
-        key.material,
-        key.pass,
-        key.twoSided,
-        key.csgMode,
-        key.csgShapeRegistryRevision,
-        cast<u32>(key.framebufferInfo.depthFormat),
-        key.framebufferInfo.sampleCount,
-        key.framebufferInfo.sampleQuality
-    );
+    usize seed = ComputeMaterialPipelineBaseHash(key.material, key.pass, key.twoSided, key.csgMode, key.csgShapeRegistryRevision, cast<u32>(key.framebufferInfo.depthFormat), key.framebufferInfo.sampleCount, key.framebufferInfo.sampleQuality);
     for(const Format format : key.framebufferInfo.colorFormats)
         seed = HashCombineValue(seed, format);
     return seed;
 }
 
 b8 EqualMaterialPipelineKey(const MaterialPipelineKey lhs, const MaterialPipelineKey rhs){
-    return lhs.material == rhs.material
-        && lhs.pass == rhs.pass
-        && lhs.twoSided == rhs.twoSided
-        && lhs.csgMode == rhs.csgMode
-        && lhs.csgShapeRegistryRevision == rhs.csgShapeRegistryRevision
-        && lhs.framebufferInfo == rhs.framebufferInfo;
+    return lhs.material == rhs.material && lhs.pass == rhs.pass && lhs.twoSided == rhs.twoSided && lhs.csgMode == rhs.csgMode && lhs.csgShapeRegistryRevision == rhs.csgShapeRegistryRevision && lhs.framebufferInfo == rhs.framebufferInfo;
 }
 
 b8 MeshletConeCullScaleSafe(const VectorSingle scale){
@@ -185,14 +162,7 @@ b8 MeshletConeCullScaleSafe(const VectorSingle scale){
     return (maxScale - minScale) <= tolerance;
 }
 
-u32 ResolveMeshDispatchFlags(
-    const b8 runtimeMesh,
-    const b8 dynamicMeshletBoundsFresh,
-    const b8 dynamicMeshletConesFresh,
-    const MaterialPipelinePass pass,
-    const b8 twoSided,
-    const b8 meshletConeCullScaleSafe
-){
+u32 ResolveMeshDispatchFlags(const b8 runtimeMesh, const b8 dynamicMeshletBoundsFresh, const b8 dynamicMeshletConesFresh, const MaterialPipelinePass pass, const b8 twoSided, const b8 meshletConeCullScaleSafe){
     u32 flags = 0u;
     b8 meshletBoundsFresh = !runtimeMesh || dynamicMeshletBoundsFresh;
     b8 meshletConesFresh = !runtimeMesh || dynamicMeshletConesFresh;
@@ -266,49 +236,29 @@ void LogMaterialRenderPathDecision(const Name materialKey, const RenderPath rend
     switch(renderPath){
     case RenderPath::MeshShader:
         [essential]
-        info(
-            "RendererSystem: material '{}' selected MeshShader + PS on this device"
-            , materialKey.resolvedText()
-        );
+        info("RendererSystem: material '{}' selected MeshShader + PS on this device", materialKey.resolvedText());
         break;
     case RenderPath::VertexIndexed:
         [essential]
-        info(
-            "RendererSystem: material '{}' selected VertexIndexed + PS from persistent object-space geometry"
-            , materialKey.resolvedText()
-        );
+        info("RendererSystem: material '{}' selected VertexIndexed + PS from persistent object-space geometry", materialKey.resolvedText());
         break;
     case RenderPath::ComputeEmulation:
         if(!meshSupported){
             [essential]
-            info(
-                "RendererSystem: material '{}' selected CS + PS by compiling its mesh shader for compute emulation because native mesh shaders are unavailable in the current graphics configuration"
-                , materialKey.resolvedText()
-            );
+            info("RendererSystem: material '{}' selected CS + PS by compiling its mesh shader for compute emulation because native mesh shaders are unavailable in the current graphics configuration", materialKey.resolvedText());
         }
         else{
             [essential]
-            info(
-                "RendererSystem: material '{}' selected CS + PS through compute emulation"
-                , materialKey.resolvedText()
-            );
+            info("RendererSystem: material '{}' selected CS + PS through compute emulation", materialKey.resolvedText());
         }
         break;
     }
 }
 
-void LogCsgCapSurfaceDispatchUnavailableIfNeeded(
-    const b8 csgClipRequested,
-    const b8 csgCapSurfaceDispatchAvailable,
-    const Name materialName,
-    mut b8 inOutUnavailableLogged
-){
+void LogCsgCapSurfaceDispatchUnavailableIfNeeded(const b8 csgClipRequested, const b8 csgCapSurfaceDispatchAvailable, const Name materialName, mut b8 inOutUnavailableLogged){
     if(!csgClipRequested || csgCapSurfaceDispatchAvailable || inOutUnavailableLogged)
         return;
-    warning(
-        "RendererSystem: CSG receiver material '{}' has no cook-generated surface hook; clipping is disabled because cap fill requires the declared typed surface contract"
-        , materialName.resolvedText()
-    );
+    warning("RendererSystem: CSG receiver material '{}' has no cook-generated surface hook; clipping is disabled because cap fill requires the declared typed surface contract", materialName.resolvedText());
     inOutUnavailableLogged = true;
 }
 

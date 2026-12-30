@@ -17,11 +17,7 @@ ResourceQueueSharingMask MakeGpuResVersionInvalidQueueSharingB(){
     return cast<ResourceQueueSharingMask>(cast<u8>(ResourceQueueSharing::Graphics) | (1u << 7u));
 }
 
-GpuGraphResourceSetDesc MakeGpuResVersionSetDesc(
-    const Name identity,
-    const Span<GpuGraphResourceId> members,
-    const usize count
-){
+GpuGraphResourceSetDesc MakeGpuResVersionSetDesc(const Name identity, const Span<GpuGraphResourceId> members, const usize count){
     GpuGraphResourceSetDesc desc = GpuGraphResourceSetDesc();
     desc.setIdentity(identity);
     desc.setMarkerLabel("Resource Set Memory Members");
@@ -29,10 +25,7 @@ GpuGraphResourceSetDesc MakeGpuResVersionSetDesc(
     return desc;
 }
 
-GpuGraphResourceSetDesc MakeGpuResVersionValidationSetDesc(
-    const Name identity,
-    const Span<GpuGraphResourceId> members
-){
+GpuGraphResourceSetDesc MakeGpuResVersionValidationSetDesc(const Name identity, const Span<GpuGraphResourceId> members){
     GpuGraphResourceSetDesc desc = GpuGraphResourceSetDesc();
     desc.setIdentity(identity);
     desc.setMarkerLabel("Resource Set Validation Members");
@@ -84,34 +77,14 @@ Expected<GpuTaskId> GpuResVersionAddTask(
     const Span<GpuExternalCompletionId> externalDependencies,
     mut GpuTaskGraph graph
 ){
-    return AddTask(
-        identity,
-        "Resource Version Task",
-        dependencies,
-        resourceUses,
-        Span<GpuTaskResourceSetUse>(),
-        versionUses,
-        externalDependencies,
-        graph
-    );
+    return AddTask(identity, "Resource Version Task", dependencies, resourceUses, Span<GpuTaskResourceSetUse>(), versionUses, externalDependencies, graph);
 }
 
-Expected<GpuTaskId> GpuResVersionAddTask(
-    const Name identity,
-    const borrow GpuResVersionUses uses,
-    const Span<GpuTaskId> dependencies,
-    const Span<GpuExternalCompletionId> externalDependencies,
-    mut GpuTaskGraph graph
-){
-    return GpuResVersionAddTask(identity, SpanOf<GpuTaskResourceUse>(uses.resourceUse),
-        SpanOf<GpuTaskResourceVersionUse>(uses.versionUse), dependencies, externalDependencies, graph);
+Expected<GpuTaskId> GpuResVersionAddTask(const Name identity, const borrow GpuResVersionUses uses, const Span<GpuTaskId> dependencies, const Span<GpuExternalCompletionId> externalDependencies, mut GpuTaskGraph graph){
+    return GpuResVersionAddTask(identity, SpanOf<GpuTaskResourceUse>(uses.resourceUse), SpanOf<GpuTaskResourceVersionUse>(uses.versionUse), dependencies, externalDependencies, graph);
 }
 
-void GpuResVersionExpectRejectedQueueSharingWithoutMutation(
-    const GpuGraphResourceTypeEnum resourceType,
-    const ResourceQueueSharingMask queueSharing,
-    const b8 useHazardDomainWrapper
-){
+void GpuResVersionExpectRejectedQueueSharingWithoutMutation(const GpuGraphResourceTypeEnum resourceType, const ResourceQueueSharingMask queueSharing, const b8 useHazardDomainWrapper){
     TestArena testArena = TestArena();
     GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
     GpuGraphResourceDesc desc = GpuGraphResourceDesc();
@@ -596,14 +569,7 @@ void VerifyGpuResVersion_StoresDistinctDeclarationsAndInvalidatesThemOnReset(){
     resourceUses[0u] = GpuResVersionResourceUse(resource, range, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read);
     Array<GpuTaskResourceVersionUse, 1> versionUses = Array<GpuTaskResourceVersionUse, 1>();
     versionUses[0u] = GpuResVersionUse(first, GpuTaskResourceVersionRole::Consume);
-    const Expected<GpuTaskId> taskResult = GpuResVersionAddTask(
-        s_GpuCaseTaskGraphResourceVersionStorageTask,
-        resourceUses,
-        versionUses,
-        Span<GpuTaskId>(),
-        Span<GpuExternalCompletionId>(),
-        graph
-    );
+    const Expected<GpuTaskId> taskResult = GpuResVersionAddTask(s_GpuCaseTaskGraphResourceVersionStorageTask, resourceUses, versionUses, Span<GpuTaskId>(), Span<GpuExternalCompletionId>(), graph);
     ASSERT_TRUE(taskResult.has_value());
     const GpuTaskId task = taskResult.value();
     ASSERT_TRUE(task.valid());
@@ -656,14 +622,7 @@ void VerifyGpuResVersion_RejectsMissingAndDuplicateTaskProducedVersionProducers(
         Array<GpuTaskResourceVersionUse, 1> versionUses = Array<GpuTaskResourceVersionUse, 1>();
         versionUses[0u] = GpuResVersionUse(version, GpuTaskResourceVersionRole::Consume);
         {
-            const Expected<GpuTaskId> gpuTaskAdmission = GpuResVersionAddTask(
-                s_GpuCaseTaskGraphResourceVersionMissingProducerConsumer,
-                resourceUses,
-                versionUses,
-                Span<GpuTaskId>(),
-                Span<GpuExternalCompletionId>(),
-                graph
-            );
+            const Expected<GpuTaskId> gpuTaskAdmission = GpuResVersionAddTask(s_GpuCaseTaskGraphResourceVersionMissingProducerConsumer, resourceUses, versionUses, Span<GpuTaskId>(), Span<GpuExternalCompletionId>(), graph);
             ASSERT_TRUE(gpuTaskAdmission.has_value());
             ASSERT_TRUE(gpuTaskAdmission.value().valid());
         }
@@ -690,24 +649,10 @@ void VerifyGpuResVersion_RejectsMissingAndDuplicateTaskProducedVersionProducers(
         resourceUses[0u] = GpuResVersionResourceUse(resource, GpuResVersionBufferRange(0u, 64u), ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Write);
         Array<GpuTaskResourceVersionUse, 1> versionUses = Array<GpuTaskResourceVersionUse, 1>();
         versionUses[0u] = GpuResVersionUse(version, GpuTaskResourceVersionRole::Produce);
-        const Expected<GpuTaskId> firstResult = GpuResVersionAddTask(
-            s_GpuCaseTaskGraphResourceVersionDuplicateProducerFirst,
-            resourceUses,
-            versionUses,
-            Span<GpuTaskId>(),
-            Span<GpuExternalCompletionId>(),
-            graph
-        );
+        const Expected<GpuTaskId> firstResult = GpuResVersionAddTask(s_GpuCaseTaskGraphResourceVersionDuplicateProducerFirst, resourceUses, versionUses, Span<GpuTaskId>(), Span<GpuExternalCompletionId>(), graph);
         ASSERT_TRUE(firstResult.has_value());
         const GpuTaskId first = firstResult.value();
-        const Expected<GpuTaskId> secondResult = GpuResVersionAddTask(
-            s_GpuCaseTaskGraphResourceVersionDuplicateProducerSecond,
-            resourceUses,
-            versionUses,
-            Span<GpuTaskId>(),
-            Span<GpuExternalCompletionId>(),
-            graph
-        );
+        const Expected<GpuTaskId> secondResult = GpuResVersionAddTask(s_GpuCaseTaskGraphResourceVersionDuplicateProducerSecond, resourceUses, versionUses, Span<GpuTaskId>(), Span<GpuExternalCompletionId>(), graph);
         ASSERT_TRUE(secondResult.has_value());
         const GpuTaskId second = secondResult.value();
         ASSERT_TRUE(first.valid());
@@ -773,12 +718,7 @@ void VerifyGpuResVersion_RejectsInvalidVersionDeclarations(){
         ASSERT_TRUE(resourceResult.has_value());
         const GpuGraphResourceId resource = resourceResult.value();
         ASSERT_TRUE(resource.valid());
-        const Expected<GpuGraphResourceVersionId> versionResult = GpuResVersionAddVersionRange(
-            graph,
-            resource,
-            GpuGraphResourceVersionOrigin::ImportedRoot,
-            GpuResVersionBufferRange(0u, 0u)
-        );
+        const Expected<GpuGraphResourceVersionId> versionResult = GpuResVersionAddVersionRange(graph, resource, GpuGraphResourceVersionOrigin::ImportedRoot, GpuResVersionBufferRange(0u, 0u));
         ASSERT_TRUE(versionResult.has_value());
         const GpuGraphResourceVersionId version = versionResult.value();
         ASSERT_TRUE(version.valid());
@@ -841,14 +781,7 @@ void VerifyGpuResVersion_RejectsStaleRoleAccessAndRangeVersionUses(){
         resourceUses[0u] = GpuResVersionResourceUse(resource, GpuResVersionBufferRange(0u, 64u), ResourceStates::ShaderResource, GpuTaskResourceAccess::Read);
         Array<GpuTaskResourceVersionUse, 1> versionUses = Array<GpuTaskResourceVersionUse, 1>();
         versionUses[0u] = GpuResVersionUse(staleVersion, GpuTaskResourceVersionRole::Consume);
-        const Expected<GpuTaskId> taskResult = GpuResVersionAddTask(
-            s_GpuCaseTaskGraphResourceVersionStaleUseTask,
-            resourceUses,
-            versionUses,
-            Span<GpuTaskId>(),
-            Span<GpuExternalCompletionId>(),
-            graph
-        );
+        const Expected<GpuTaskId> taskResult = GpuResVersionAddTask(s_GpuCaseTaskGraphResourceVersionStaleUseTask, resourceUses, versionUses, Span<GpuTaskId>(), Span<GpuExternalCompletionId>(), graph);
         ASSERT_TRUE(taskResult.has_value());
         const GpuTaskId task = taskResult.value();
         ASSERT_TRUE(resource.valid());
@@ -897,14 +830,7 @@ void VerifyGpuResVersion_RejectsStaleRoleAccessAndRangeVersionUses(){
             const GpuTaskId precedingTask = precedingTaskResult.value();
             ASSERT_TRUE(precedingTask.valid());
         }
-        const Expected<GpuTaskId> taskResult = GpuResVersionAddTask(
-            s_GpuCaseTaskGraphResourceVersionDuplicateBindingTask,
-            resourceUses,
-            PrefixSpan(versionUsesSpan, bindingCount),
-            Span<GpuTaskId>(),
-            Span<GpuExternalCompletionId>(),
-            graph
-        );
+        const Expected<GpuTaskId> taskResult = GpuResVersionAddTask(s_GpuCaseTaskGraphResourceVersionDuplicateBindingTask, resourceUses, PrefixSpan(versionUsesSpan, bindingCount), Span<GpuTaskId>(), Span<GpuExternalCompletionId>(), graph);
         ASSERT_TRUE(taskResult.has_value());
         const GpuTaskId task = taskResult.value();
         ASSERT_TRUE(task.valid());
@@ -961,12 +887,7 @@ void VerifyGpuResVersion_OrdersConsumerBeforeProducerAndPublishesCompileStatisti
     const GpuGraphResourceId resource = resourceResult.value();
     ASSERT_TRUE(resource.valid());
     const GpuTaskResourceRange versionRange = GpuResVersionBufferRange(16u, 32u);
-    const Expected<GpuGraphResourceVersionId> versionResult = GpuResVersionAddVersionRange(
-        graph,
-        resource,
-        GpuGraphResourceVersionOrigin::TaskProduced,
-        versionRange
-    );
+    const Expected<GpuGraphResourceVersionId> versionResult = GpuResVersionAddVersionRange(graph, resource, GpuGraphResourceVersionOrigin::TaskProduced, versionRange);
     ASSERT_TRUE(versionResult.has_value());
     const GpuGraphResourceVersionId version = versionResult.value();
     ASSERT_TRUE(version.valid());
@@ -975,26 +896,13 @@ void VerifyGpuResVersion_OrdersConsumerBeforeProducerAndPublishesCompileStatisti
     consumerResourceUses[0u] = GpuResVersionResourceUse(resource, versionRange, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read);
     Array<GpuTaskResourceVersionUse, 1> consumerVersionUses = Array<GpuTaskResourceVersionUse, 1>();
     consumerVersionUses[0u] = GpuResVersionUse(version, GpuTaskResourceVersionRole::Consume);
-    const Expected<GpuTaskId> consumerResult = GpuResVersionAddTask(
-        s_GpuCaseTaskGraphResourceVersionOrderedConsumer,
-        consumerResourceUses,
-        consumerVersionUses,
-        Span<GpuTaskId>(),
-        Span<GpuExternalCompletionId>(),
-        graph
-    );
+    const Expected<GpuTaskId> consumerResult = GpuResVersionAddTask(s_GpuCaseTaskGraphResourceVersionOrderedConsumer, consumerResourceUses, consumerVersionUses, Span<GpuTaskId>(), Span<GpuExternalCompletionId>(), graph);
     ASSERT_TRUE(consumerResult.has_value());
     const GpuTaskId consumer = consumerResult.value();
     ASSERT_TRUE(consumer.valid());
 
     const GpuResVersionUses producerUses = GpuResVersionMakeProducerUses(resource, version);
-    const Expected<GpuTaskId> producerResult = GpuResVersionAddTask(
-        s_GpuCaseTaskGraphResourceVersionOrderedProducer,
-        producerUses,
-        Span<GpuTaskId>(),
-        Span<GpuExternalCompletionId>(),
-        graph
-    );
+    const Expected<GpuTaskId> producerResult = GpuResVersionAddTask(s_GpuCaseTaskGraphResourceVersionOrderedProducer, producerUses, Span<GpuTaskId>(), Span<GpuExternalCompletionId>(), graph);
     ASSERT_TRUE(producerResult.has_value());
     const GpuTaskId producer = producerResult.value();
     ASSERT_TRUE(producer.valid());
@@ -1024,25 +932,14 @@ void VerifyGpuResVersion_ExportsDependencyAndLifetimeReasonsWithExplicitOverlap(
     const Expected<GpuGraphResourceId> resourceResult = GpuResVersionAddBuffer(graph, s_GpuCaseTaskGraphResourceVersionTelemetryResource);
     ASSERT_TRUE(resourceResult.has_value());
     const GpuGraphResourceId resource = resourceResult.value();
-    const Expected<GpuGraphResourceVersionId> versionResult = GpuResVersionAddVersionRange(
-        graph,
-        resource,
-        GpuGraphResourceVersionOrigin::TaskProduced,
-        GpuResVersionBufferRange(0u, 64u)
-    );
+    const Expected<GpuGraphResourceVersionId> versionResult = GpuResVersionAddVersionRange(graph, resource, GpuGraphResourceVersionOrigin::TaskProduced, GpuResVersionBufferRange(0u, 64u));
     ASSERT_TRUE(versionResult.has_value());
     const GpuGraphResourceVersionId version = versionResult.value();
     ASSERT_TRUE(resource.valid());
     ASSERT_TRUE(version.valid());
 
     const GpuResVersionUses producerUses = GpuResVersionMakeProducerUses(resource, version);
-    const Expected<GpuTaskId> producerResult = GpuResVersionAddTask(
-        s_GpuCaseTaskGraphResourceVersionTelemetryProducer,
-        producerUses,
-        Span<GpuTaskId>(),
-        Span<GpuExternalCompletionId>(),
-        graph
-    );
+    const Expected<GpuTaskId> producerResult = GpuResVersionAddTask(s_GpuCaseTaskGraphResourceVersionTelemetryProducer, producerUses, Span<GpuTaskId>(), Span<GpuExternalCompletionId>(), graph);
     ASSERT_TRUE(producerResult.has_value());
     const GpuTaskId producer = producerResult.value();
     ASSERT_TRUE(producer.valid());
@@ -1050,27 +947,14 @@ void VerifyGpuResVersion_ExportsDependencyAndLifetimeReasonsWithExplicitOverlap(
     const GpuResVersionUses consumerUses = GpuResVersionMakeConsumerUses(resource, version);
     Array<GpuTaskId, 1> consumerDeps = Array<GpuTaskId, 1>();
     consumerDeps[0u] = producer;
-    const Expected<GpuTaskId> consumerResult = GpuResVersionAddTask(
-        s_GpuCaseTaskGraphResourceVersionTelemetryConsumer,
-        consumerUses,
-        consumerDeps,
-        Span<GpuExternalCompletionId>(),
-        graph
-    );
+    const Expected<GpuTaskId> consumerResult = GpuResVersionAddTask(s_GpuCaseTaskGraphResourceVersionTelemetryConsumer, consumerUses, consumerDeps, Span<GpuExternalCompletionId>(), graph);
     ASSERT_TRUE(consumerResult.has_value());
     const GpuTaskId consumer = consumerResult.value();
     ASSERT_TRUE(consumer.valid());
 
     Array<GpuTaskResourceUse, 1> overwriterResourceUses = Array<GpuTaskResourceUse, 1>();
     overwriterResourceUses[0u] = GpuResVersionResourceUse(resource, GpuResVersionBufferRange(0u, 64u), ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Write);
-    const Expected<GpuTaskId> overwriterResult = GpuResVersionAddTask(
-        s_GpuCaseTaskGraphResourceVersionTelemetryOverwriter,
-        overwriterResourceUses,
-        Span<GpuTaskResourceVersionUse>(),
-        Span<GpuTaskId>(),
-        Span<GpuExternalCompletionId>(),
-        graph
-    );
+    const Expected<GpuTaskId> overwriterResult = GpuResVersionAddTask(s_GpuCaseTaskGraphResourceVersionTelemetryOverwriter, overwriterResourceUses, Span<GpuTaskResourceVersionUse>(), Span<GpuTaskId>(), Span<GpuExternalCompletionId>(), graph);
     ASSERT_TRUE(overwriterResult.has_value());
     const GpuTaskId overwriter = overwriterResult.value();
     ASSERT_TRUE(overwriter.valid());
@@ -1102,20 +986,11 @@ void VerifyGpuResVersion_ExportsDependencyAndLifetimeReasonsWithExplicitOverlap(
             continue;
         if(edge.fromNodeIndex == producerNode && edge.toNodeIndex == consumerNode){
             foundDependency = true;
-            EXPECT_EQ(
-                edge.flags,
-                cast<u8>(GpuTaskGraphTelemetryEdgeFlag::ExplicitDependency)
-                    | cast<u8>(GpuTaskGraphTelemetryEdgeFlag::InferredDependency)
-                    | cast<u8>(GpuTaskGraphTelemetryEdgeFlag::VersionDependency)
-            );
+            EXPECT_EQ(edge.flags, cast<u8>(GpuTaskGraphTelemetryEdgeFlag::ExplicitDependency) | cast<u8>(GpuTaskGraphTelemetryEdgeFlag::InferredDependency) | cast<u8>(GpuTaskGraphTelemetryEdgeFlag::VersionDependency));
         }
         if(edge.fromNodeIndex == consumerNode && edge.toNodeIndex == overwriterNode){
             foundLifetime = true;
-            EXPECT_EQ(
-                edge.flags,
-                cast<u8>(GpuTaskGraphTelemetryEdgeFlag::InferredDependency)
-                    | cast<u8>(GpuTaskGraphTelemetryEdgeFlag::VersionLifetime)
-            );
+            EXPECT_EQ(edge.flags, cast<u8>(GpuTaskGraphTelemetryEdgeFlag::InferredDependency) | cast<u8>(GpuTaskGraphTelemetryEdgeFlag::VersionLifetime));
         }
     }
     EXPECT_GT(nodes.size(), 0u);
@@ -1132,12 +1007,7 @@ void VerifyGpuResVersion_DeduplicatesVersionAndPhysicalHazardsInQueueScore(){
     const Expected<GpuGraphResourceId> resourceResult = GpuResVersionAddBuffer(graph, s_GpuCaseTaskGraphResourceVersionQueueScoreResource);
     ASSERT_TRUE(resourceResult.has_value());
     const GpuGraphResourceId resource = resourceResult.value();
-    const Expected<GpuGraphResourceVersionId> versionResult = GpuResVersionAddVersionRange(
-        graph,
-        resource,
-        GpuGraphResourceVersionOrigin::TaskProduced,
-        GpuResVersionBufferRange(0u, 64u)
-    );
+    const Expected<GpuGraphResourceVersionId> versionResult = GpuResVersionAddVersionRange(graph, resource, GpuGraphResourceVersionOrigin::TaskProduced, GpuResVersionBufferRange(0u, 64u));
     ASSERT_TRUE(versionResult.has_value());
     const GpuGraphResourceVersionId version = versionResult.value();
     ASSERT_TRUE(resource.valid());
@@ -1232,14 +1102,7 @@ void VerifyGpuResVersion_RetainsExternalCompletionForImportedRootConsumerAndInva
     versionUses[0u] = GpuResVersionUse(version, GpuTaskResourceVersionRole::Consume);
     Array<GpuExternalCompletionId, 1> externalDeps = Array<GpuExternalCompletionId, 1>();
     externalDeps[0u] = completion;
-    const Expected<GpuTaskId> consumerResult = GpuResVersionAddTask(
-        s_GpuCaseTaskGraphResourceVersionImportedRootConsumer,
-        resourceUses,
-        versionUses,
-        Span<GpuTaskId>(),
-        externalDeps,
-        graph
-    );
+    const Expected<GpuTaskId> consumerResult = GpuResVersionAddTask(s_GpuCaseTaskGraphResourceVersionImportedRootConsumer, resourceUses, versionUses, Span<GpuTaskId>(), externalDeps, graph);
     ASSERT_TRUE(consumerResult.has_value());
     const GpuTaskId consumer = consumerResult.value();
     ASSERT_TRUE(consumer.valid());
@@ -1295,14 +1158,7 @@ void VerifyGpuResVersion_ReportsClosedPureResourceVersionCycle(){
     Array<GpuTaskResourceVersionUse, 2> versionUsesA = Array<GpuTaskResourceVersionUse, 2>();
     versionUsesA[0u] = GpuResVersionUse(versionA, GpuTaskResourceVersionRole::Produce);
     versionUsesA[1u] = GpuResVersionUse(versionB, GpuTaskResourceVersionRole::Consume);
-    const Expected<GpuTaskId> taskAResult = GpuResVersionAddTask(
-        s_GpuCaseTaskGraphResourceVersionPureCycleTaskA,
-        resourceUsesA,
-        versionUsesA,
-        Span<GpuTaskId>(),
-        Span<GpuExternalCompletionId>(),
-        graph
-    );
+    const Expected<GpuTaskId> taskAResult = GpuResVersionAddTask(s_GpuCaseTaskGraphResourceVersionPureCycleTaskA, resourceUsesA, versionUsesA, Span<GpuTaskId>(), Span<GpuExternalCompletionId>(), graph);
     ASSERT_TRUE(taskAResult.has_value());
     const GpuTaskId taskA = taskAResult.value();
 
@@ -1312,14 +1168,7 @@ void VerifyGpuResVersion_ReportsClosedPureResourceVersionCycle(){
     Array<GpuTaskResourceVersionUse, 2> versionUsesB = Array<GpuTaskResourceVersionUse, 2>();
     versionUsesB[0u] = GpuResVersionUse(versionB, GpuTaskResourceVersionRole::Produce);
     versionUsesB[1u] = GpuResVersionUse(versionA, GpuTaskResourceVersionRole::Consume);
-    const Expected<GpuTaskId> taskBResult = GpuResVersionAddTask(
-        s_GpuCaseTaskGraphResourceVersionPureCycleTaskB,
-        resourceUsesB,
-        versionUsesB,
-        Span<GpuTaskId>(),
-        Span<GpuExternalCompletionId>(),
-        graph
-    );
+    const Expected<GpuTaskId> taskBResult = GpuResVersionAddTask(s_GpuCaseTaskGraphResourceVersionPureCycleTaskB, resourceUsesB, versionUsesB, Span<GpuTaskId>(), Span<GpuExternalCompletionId>(), graph);
     ASSERT_TRUE(taskBResult.has_value());
     const GpuTaskId taskB = taskBResult.value();
     ASSERT_TRUE(taskA.valid());
@@ -1355,13 +1204,7 @@ void VerifyGpuResVersion_ReportsClosedMixedExplicitAndResourceVersionCycle(){
     ASSERT_TRUE(version.valid());
 
     const GpuResVersionUses consumerUses = GpuResVersionMakeConsumerUses(resource, version);
-    const Expected<GpuTaskId> consumerResult = GpuResVersionAddTask(
-        s_GpuCaseTaskGraphResourceVersionMixedCycleConsumer,
-        consumerUses,
-        Span<GpuTaskId>(),
-        Span<GpuExternalCompletionId>(),
-        graph
-    );
+    const Expected<GpuTaskId> consumerResult = GpuResVersionAddTask(s_GpuCaseTaskGraphResourceVersionMixedCycleConsumer, consumerUses, Span<GpuTaskId>(), Span<GpuExternalCompletionId>(), graph);
     ASSERT_TRUE(consumerResult.has_value());
     const GpuTaskId consumer = consumerResult.value();
     ASSERT_TRUE(consumer.valid());
@@ -1369,13 +1212,7 @@ void VerifyGpuResVersion_ReportsClosedMixedExplicitAndResourceVersionCycle(){
     const GpuResVersionUses producerUses = GpuResVersionMakeProducerUses(resource, version);
     Array<GpuTaskId, 1> producerDeps = Array<GpuTaskId, 1>();
     producerDeps[0u] = consumer;
-    const Expected<GpuTaskId> producerResult = GpuResVersionAddTask(
-        s_GpuCaseTaskGraphResourceVersionMixedCycleProducer,
-        producerUses,
-        producerDeps,
-        Span<GpuExternalCompletionId>(),
-        graph
-    );
+    const Expected<GpuTaskId> producerResult = GpuResVersionAddTask(s_GpuCaseTaskGraphResourceVersionMixedCycleProducer, producerUses, producerDeps, Span<GpuExternalCompletionId>(), graph);
     ASSERT_TRUE(producerResult.has_value());
     const GpuTaskId producer = producerResult.value();
     ASSERT_TRUE(producer.valid());
@@ -1410,49 +1247,25 @@ void VerifyGpuResVersion_PreservesProducedVersionUntilAllConsumersFinish(){
     const Expected<GpuGraphResourceId> resourceResult = GpuResVersionAddBuffer(graph, s_GpuCaseTaskGraphResourceVersionLifetimeResource);
     ASSERT_TRUE(resourceResult.has_value());
     const GpuGraphResourceId resource = resourceResult.value();
-    const Expected<GpuGraphResourceVersionId> versionResult = GpuResVersionAddVersionRange(
-        graph,
-        resource,
-        GpuGraphResourceVersionOrigin::TaskProduced,
-        GpuResVersionBufferRange(0u, 64u)
-    );
+    const Expected<GpuGraphResourceVersionId> versionResult = GpuResVersionAddVersionRange(graph, resource, GpuGraphResourceVersionOrigin::TaskProduced, GpuResVersionBufferRange(0u, 64u));
     ASSERT_TRUE(versionResult.has_value());
     const GpuGraphResourceVersionId version = versionResult.value();
     ASSERT_TRUE(resource.valid());
     ASSERT_TRUE(version.valid());
 
     const GpuResVersionUses producerUses = GpuResVersionMakeProducerUses(resource, version);
-    const Expected<GpuTaskId> producerResult = GpuResVersionAddTask(
-        s_GpuCaseTaskGraphResourceVersionLifetimeProducer,
-        producerUses,
-        Span<GpuTaskId>(),
-        Span<GpuExternalCompletionId>(),
-        graph
-    );
+    const Expected<GpuTaskId> producerResult = GpuResVersionAddTask(s_GpuCaseTaskGraphResourceVersionLifetimeProducer, producerUses, Span<GpuTaskId>(), Span<GpuExternalCompletionId>(), graph);
     ASSERT_TRUE(producerResult.has_value());
     const GpuTaskId producer = producerResult.value();
 
     Array<GpuTaskResourceUse, 1> clobberResourceUses = Array<GpuTaskResourceUse, 1>();
     clobberResourceUses[0u] = GpuResVersionResourceUse(resource, GpuResVersionBufferRange(16u, 16u), ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Write);
-    const Expected<GpuTaskId> clobberResult = GpuResVersionAddTask(
-        s_GpuCaseTaskGraphResourceVersionLifetimeClobber,
-        clobberResourceUses,
-        Span<GpuTaskResourceVersionUse>(),
-        Span<GpuTaskId>(),
-        Span<GpuExternalCompletionId>(),
-        graph
-    );
+    const Expected<GpuTaskId> clobberResult = GpuResVersionAddTask(s_GpuCaseTaskGraphResourceVersionLifetimeClobber, clobberResourceUses, Span<GpuTaskResourceVersionUse>(), Span<GpuTaskId>(), Span<GpuExternalCompletionId>(), graph);
     ASSERT_TRUE(clobberResult.has_value());
     const GpuTaskId clobber = clobberResult.value();
 
     const GpuResVersionUses consumerUses = GpuResVersionMakeConsumerUses(resource, version);
-    const Expected<GpuTaskId> consumerResult = GpuResVersionAddTask(
-        s_GpuCaseTaskGraphResourceVersionLifetimeConsumer,
-        consumerUses,
-        Span<GpuTaskId>(),
-        Span<GpuExternalCompletionId>(),
-        graph
-    );
+    const Expected<GpuTaskId> consumerResult = GpuResVersionAddTask(s_GpuCaseTaskGraphResourceVersionLifetimeConsumer, consumerUses, Span<GpuTaskId>(), Span<GpuExternalCompletionId>(), graph);
     ASSERT_TRUE(consumerResult.has_value());
     const GpuTaskId consumer = consumerResult.value();
     ASSERT_TRUE(producer.valid());
@@ -1477,25 +1290,14 @@ void VerifyGpuResVersion_ReportsExplicitClobberCycleWithVersionLifetimeProvenanc
     const Expected<GpuGraphResourceId> resourceResult = GpuResVersionAddBuffer(graph, s_GpuCaseTaskGraphResourceVersionLifetimeCycleResource);
     ASSERT_TRUE(resourceResult.has_value());
     const GpuGraphResourceId resource = resourceResult.value();
-    const Expected<GpuGraphResourceVersionId> versionResult = GpuResVersionAddVersionRange(
-        graph,
-        resource,
-        GpuGraphResourceVersionOrigin::TaskProduced,
-        GpuResVersionBufferRange(0u, 64u)
-    );
+    const Expected<GpuGraphResourceVersionId> versionResult = GpuResVersionAddVersionRange(graph, resource, GpuGraphResourceVersionOrigin::TaskProduced, GpuResVersionBufferRange(0u, 64u));
     ASSERT_TRUE(versionResult.has_value());
     const GpuGraphResourceVersionId version = versionResult.value();
     ASSERT_TRUE(resource.valid());
     ASSERT_TRUE(version.valid());
 
     const GpuResVersionUses producerUses = GpuResVersionMakeProducerUses(resource, version);
-    const Expected<GpuTaskId> producerResult = GpuResVersionAddTask(
-        s_GpuCaseTaskGraphResourceVersionLifetimeCycleProducer,
-        producerUses,
-        Span<GpuTaskId>(),
-        Span<GpuExternalCompletionId>(),
-        graph
-    );
+    const Expected<GpuTaskId> producerResult = GpuResVersionAddTask(s_GpuCaseTaskGraphResourceVersionLifetimeCycleProducer, producerUses, Span<GpuTaskId>(), Span<GpuExternalCompletionId>(), graph);
     ASSERT_TRUE(producerResult.has_value());
     const GpuTaskId producer = producerResult.value();
 
@@ -1503,27 +1305,14 @@ void VerifyGpuResVersion_ReportsExplicitClobberCycleWithVersionLifetimeProvenanc
     clobberResourceUses[0u] = GpuResVersionResourceUse(resource, GpuResVersionBufferRange(0u, 64u), ResourceStates::CopyDest, GpuTaskResourceAccess::Write);
     Array<GpuTaskId, 1> clobberDeps = Array<GpuTaskId, 1>();
     clobberDeps[0u] = producer;
-    const Expected<GpuTaskId> clobberResult = GpuResVersionAddTask(
-        s_GpuCaseTaskGraphResourceVersionLifetimeCycleClobber,
-        clobberResourceUses,
-        Span<GpuTaskResourceVersionUse>(),
-        clobberDeps,
-        Span<GpuExternalCompletionId>(),
-        graph
-    );
+    const Expected<GpuTaskId> clobberResult = GpuResVersionAddTask(s_GpuCaseTaskGraphResourceVersionLifetimeCycleClobber, clobberResourceUses, Span<GpuTaskResourceVersionUse>(), clobberDeps, Span<GpuExternalCompletionId>(), graph);
     ASSERT_TRUE(clobberResult.has_value());
     const GpuTaskId clobber = clobberResult.value();
 
     const GpuResVersionUses consumerUses = GpuResVersionMakeConsumerUses(resource, version);
     Array<GpuTaskId, 1> consumerDeps = Array<GpuTaskId, 1>();
     consumerDeps[0u] = clobber;
-    const Expected<GpuTaskId> consumerResult = GpuResVersionAddTask(
-        s_GpuCaseTaskGraphResourceVersionLifetimeCycleConsumer,
-        consumerUses,
-        consumerDeps,
-        Span<GpuExternalCompletionId>(),
-        graph
-    );
+    const Expected<GpuTaskId> consumerResult = GpuResVersionAddTask(s_GpuCaseTaskGraphResourceVersionLifetimeCycleConsumer, consumerUses, consumerDeps, Span<GpuExternalCompletionId>(), graph);
     ASSERT_TRUE(consumerResult.has_value());
     const GpuTaskId consumer = consumerResult.value();
     ASSERT_TRUE(producer.valid());
@@ -1562,12 +1351,7 @@ void VerifyGpuResVersion_HonorsExplicitClobberBeforeVersionProducer(){
     const Expected<GpuGraphResourceId> resourceResult = GpuResVersionAddBuffer(graph, s_GpuCaseTaskGraphResourceVersionEarlyClobberResource);
     ASSERT_TRUE(resourceResult.has_value());
     const GpuGraphResourceId resource = resourceResult.value();
-    const Expected<GpuGraphResourceVersionId> versionResult = GpuResVersionAddVersionRange(
-        graph,
-        resource,
-        GpuGraphResourceVersionOrigin::TaskProduced,
-        GpuResVersionBufferRange(0u, 64u)
-    );
+    const Expected<GpuGraphResourceVersionId> versionResult = GpuResVersionAddVersionRange(graph, resource, GpuGraphResourceVersionOrigin::TaskProduced, GpuResVersionBufferRange(0u, 64u));
     ASSERT_TRUE(versionResult.has_value());
     const GpuGraphResourceVersionId version = versionResult.value();
     ASSERT_TRUE(resource.valid());
@@ -1575,38 +1359,19 @@ void VerifyGpuResVersion_HonorsExplicitClobberBeforeVersionProducer(){
 
     Array<GpuTaskResourceUse, 1> clobberResourceUses = Array<GpuTaskResourceUse, 1>();
     clobberResourceUses[0u] = GpuResVersionResourceUse(resource, GpuResVersionBufferRange(0u, 64u), ResourceStates::CopyDest, GpuTaskResourceAccess::Write);
-    const Expected<GpuTaskId> clobberResult = GpuResVersionAddTask(
-        s_GpuCaseTaskGraphResourceVersionEarlyClobber,
-        clobberResourceUses,
-        Span<GpuTaskResourceVersionUse>(),
-        Span<GpuTaskId>(),
-        Span<GpuExternalCompletionId>(),
-        graph
-    );
+    const Expected<GpuTaskId> clobberResult = GpuResVersionAddTask(s_GpuCaseTaskGraphResourceVersionEarlyClobber, clobberResourceUses, Span<GpuTaskResourceVersionUse>(), Span<GpuTaskId>(), Span<GpuExternalCompletionId>(), graph);
     ASSERT_TRUE(clobberResult.has_value());
     const GpuTaskId clobber = clobberResult.value();
 
     const GpuResVersionUses producerUses = GpuResVersionMakeProducerUses(resource, version);
     Array<GpuTaskId, 1> producerDeps = Array<GpuTaskId, 1>();
     producerDeps[0u] = clobber;
-    const Expected<GpuTaskId> producerResult = GpuResVersionAddTask(
-        s_GpuCaseTaskGraphResourceVersionEarlyClobberProducer,
-        producerUses,
-        producerDeps,
-        Span<GpuExternalCompletionId>(),
-        graph
-    );
+    const Expected<GpuTaskId> producerResult = GpuResVersionAddTask(s_GpuCaseTaskGraphResourceVersionEarlyClobberProducer, producerUses, producerDeps, Span<GpuExternalCompletionId>(), graph);
     ASSERT_TRUE(producerResult.has_value());
     const GpuTaskId producer = producerResult.value();
 
     const GpuResVersionUses consumerUses = GpuResVersionMakeConsumerUses(resource, version);
-    const Expected<GpuTaskId> consumerResult = GpuResVersionAddTask(
-        s_GpuCaseTaskGraphResourceVersionEarlyClobberConsumer,
-        consumerUses,
-        Span<GpuTaskId>(),
-        Span<GpuExternalCompletionId>(),
-        graph
-    );
+    const Expected<GpuTaskId> consumerResult = GpuResVersionAddTask(s_GpuCaseTaskGraphResourceVersionEarlyClobberConsumer, consumerUses, Span<GpuTaskId>(), Span<GpuExternalCompletionId>(), graph);
     ASSERT_TRUE(consumerResult.has_value());
     const GpuTaskId consumer = consumerResult.value();
     ASSERT_TRUE(clobber.valid());
@@ -1630,38 +1395,20 @@ void VerifyGpuResVersion_ProtectsImportedRootConsumerFromLaterClobber(){
     const Expected<GpuGraphResourceId> resourceResult = GpuResVersionAddBuffer(graph, s_GpuCaseTaskGraphResourceVersionImportedLifetimeResource);
     ASSERT_TRUE(resourceResult.has_value());
     const GpuGraphResourceId resource = resourceResult.value();
-    const Expected<GpuGraphResourceVersionId> versionResult = GpuResVersionAddVersionRange(
-        graph,
-        resource,
-        GpuGraphResourceVersionOrigin::ImportedRoot,
-        GpuResVersionBufferRange(0u, 64u)
-    );
+    const Expected<GpuGraphResourceVersionId> versionResult = GpuResVersionAddVersionRange(graph, resource, GpuGraphResourceVersionOrigin::ImportedRoot, GpuResVersionBufferRange(0u, 64u));
     ASSERT_TRUE(versionResult.has_value());
     const GpuGraphResourceVersionId version = versionResult.value();
     ASSERT_TRUE(resource.valid());
     ASSERT_TRUE(version.valid());
 
     const GpuResVersionUses consumerUses = GpuResVersionMakeConsumerUses(resource, version);
-    const Expected<GpuTaskId> consumerResult = GpuResVersionAddTask(
-        s_GpuCaseTaskGraphResourceVersionImportedLifetimeConsumer,
-        consumerUses,
-        Span<GpuTaskId>(),
-        Span<GpuExternalCompletionId>(),
-        graph
-    );
+    const Expected<GpuTaskId> consumerResult = GpuResVersionAddTask(s_GpuCaseTaskGraphResourceVersionImportedLifetimeConsumer, consumerUses, Span<GpuTaskId>(), Span<GpuExternalCompletionId>(), graph);
     ASSERT_TRUE(consumerResult.has_value());
     const GpuTaskId consumer = consumerResult.value();
 
     Array<GpuTaskResourceUse, 1> clobberResourceUses = Array<GpuTaskResourceUse, 1>();
     clobberResourceUses[0u] = GpuResVersionResourceUse(resource, GpuResVersionBufferRange(0u, 64u), ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Write);
-    const Expected<GpuTaskId> clobberResult = GpuResVersionAddTask(
-        s_GpuCaseTaskGraphResourceVersionImportedLifetimeClobber,
-        clobberResourceUses,
-        Span<GpuTaskResourceVersionUse>(),
-        Span<GpuTaskId>(),
-        Span<GpuExternalCompletionId>(),
-        graph
-    );
+    const Expected<GpuTaskId> clobberResult = GpuResVersionAddTask(s_GpuCaseTaskGraphResourceVersionImportedLifetimeClobber, clobberResourceUses, Span<GpuTaskResourceVersionUse>(), Span<GpuTaskId>(), Span<GpuExternalCompletionId>(), graph);
     ASSERT_TRUE(clobberResult.has_value());
     const GpuTaskId clobber = clobberResult.value();
     ASSERT_TRUE(consumer.valid());
@@ -1690,20 +1437,10 @@ void VerifyGpuResVersion_TreatsImportedRootLifetimeWriterAsPreBirthForProducedVe
     const Expected<GpuGraphResourceId> resourceResult = GpuResVersionAddBuffer(graph, s_GpuCaseTaskGraphResourceVersionImportedPrebirthResource);
     ASSERT_TRUE(resourceResult.has_value());
     const GpuGraphResourceId resource = resourceResult.value();
-    const Expected<GpuGraphResourceVersionId> importedVersionResult = GpuResVersionAddVersionRange(
-        graph,
-        resource,
-        GpuGraphResourceVersionOrigin::ImportedRoot,
-        versionRange
-    );
+    const Expected<GpuGraphResourceVersionId> importedVersionResult = GpuResVersionAddVersionRange(graph, resource, GpuGraphResourceVersionOrigin::ImportedRoot, versionRange);
     ASSERT_TRUE(importedVersionResult.has_value());
     const GpuGraphResourceVersionId importedVersion = importedVersionResult.value();
-    const Expected<GpuGraphResourceVersionId> producedVersionResult = GpuResVersionAddVersionRange(
-        graph,
-        resource,
-        GpuGraphResourceVersionOrigin::TaskProduced,
-        versionRange
-    );
+    const Expected<GpuGraphResourceVersionId> producedVersionResult = GpuResVersionAddVersionRange(graph, resource, GpuGraphResourceVersionOrigin::TaskProduced, versionRange);
     ASSERT_TRUE(producedVersionResult.has_value());
     const GpuGraphResourceVersionId producedVersion = producedVersionResult.value();
     ASSERT_TRUE(resource.valid());
@@ -1714,14 +1451,7 @@ void VerifyGpuResVersion_TreatsImportedRootLifetimeWriterAsPreBirthForProducedVe
     importedConsumerResourceUses[0u] = GpuResVersionResourceUse(resource, versionRange, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite);
     Array<GpuTaskResourceVersionUse, 1> importedConsumerVersionUses = Array<GpuTaskResourceVersionUse, 1>();
     importedConsumerVersionUses[0u] = GpuResVersionUse(importedVersion, GpuTaskResourceVersionRole::Consume);
-    const Expected<GpuTaskId> importedConsumerResult = GpuResVersionAddTask(
-        s_GpuCaseTaskGraphResourceVersionImportedPrebirthConsumer,
-        importedConsumerResourceUses,
-        importedConsumerVersionUses,
-        Span<GpuTaskId>(),
-        Span<GpuExternalCompletionId>(),
-        graph
-    );
+    const Expected<GpuTaskId> importedConsumerResult = GpuResVersionAddTask(s_GpuCaseTaskGraphResourceVersionImportedPrebirthConsumer, importedConsumerResourceUses, importedConsumerVersionUses, Span<GpuTaskId>(), Span<GpuExternalCompletionId>(), graph);
     ASSERT_TRUE(importedConsumerResult.has_value());
     const GpuTaskId importedConsumer = importedConsumerResult.value();
 
@@ -1729,14 +1459,7 @@ void VerifyGpuResVersion_TreatsImportedRootLifetimeWriterAsPreBirthForProducedVe
     producerResourceUses[0u] = GpuResVersionResourceUse(resource, versionRange, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Write);
     Array<GpuTaskResourceVersionUse, 1> producerVersionUses = Array<GpuTaskResourceVersionUse, 1>();
     producerVersionUses[0u] = GpuResVersionUse(producedVersion, GpuTaskResourceVersionRole::Produce);
-    const Expected<GpuTaskId> producerResult = GpuResVersionAddTask(
-        s_GpuCaseTaskGraphResourceVersionImportedPrebirthProducer,
-        producerResourceUses,
-        producerVersionUses,
-        Span<GpuTaskId>(),
-        Span<GpuExternalCompletionId>(),
-        graph
-    );
+    const Expected<GpuTaskId> producerResult = GpuResVersionAddTask(s_GpuCaseTaskGraphResourceVersionImportedPrebirthProducer, producerResourceUses, producerVersionUses, Span<GpuTaskId>(), Span<GpuExternalCompletionId>(), graph);
     ASSERT_TRUE(producerResult.has_value());
     const GpuTaskId producer = producerResult.value();
 
@@ -1744,14 +1467,7 @@ void VerifyGpuResVersion_TreatsImportedRootLifetimeWriterAsPreBirthForProducedVe
     consumerResourceUses[0u] = GpuResVersionResourceUse(resource, versionRange, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read);
     Array<GpuTaskResourceVersionUse, 1> consumerVersionUses = Array<GpuTaskResourceVersionUse, 1>();
     consumerVersionUses[0u] = GpuResVersionUse(producedVersion, GpuTaskResourceVersionRole::Consume);
-    const Expected<GpuTaskId> consumerResult = GpuResVersionAddTask(
-        s_GpuCaseTaskGraphResourceVersionImportedPrebirthProducedConsumer,
-        consumerResourceUses,
-        consumerVersionUses,
-        Span<GpuTaskId>(),
-        Span<GpuExternalCompletionId>(),
-        graph
-    );
+    const Expected<GpuTaskId> consumerResult = GpuResVersionAddTask(s_GpuCaseTaskGraphResourceVersionImportedPrebirthProducedConsumer, consumerResourceUses, consumerVersionUses, Span<GpuTaskId>(), Span<GpuExternalCompletionId>(), graph);
     ASSERT_TRUE(consumerResult.has_value());
     const GpuTaskId consumer = consumerResult.value();
     ASSERT_TRUE(importedConsumer.valid());
@@ -1769,11 +1485,7 @@ void VerifyGpuResVersion_TreatsImportedRootLifetimeWriterAsPreBirthForProducedVe
     EXPECT_FALSE(GpuResVersionHasEdge(analysis, consumer, importedConsumer, resource, producedVersion, GpuTaskHazardType::VersionLifetime));
 }
 
-Expected<b8, GpuTaskGraphAnalysisStatusEnum> GpuResVersionAnalyzeWholeResourceRange(
-    const GpuGraphResourceTypeEnum resourceType,
-    const Name identity,
-    const GpuTaskResourceRange range
-){
+Expected<b8, GpuTaskGraphAnalysisStatusEnum> GpuResVersionAnalyzeWholeResourceRange(const GpuGraphResourceTypeEnum resourceType, const Name identity, const GpuTaskResourceRange range){
     TestScratchArena operationScratch = TestScratchArena(s_TaskGpuResourceVersionScratch);
 
     TestArena testArena = TestArena();
@@ -1790,12 +1502,7 @@ Expected<b8, GpuTaskGraphAnalysisStatusEnum> GpuResVersionAnalyzeWholeResourceRa
     const GpuGraphResourceId resource = resourceResult.value();
     if(!resource.valid())
         return MakeUnexpected(GpuTaskGraphAnalysisStatus::NotAnalyzed);
-    const Expected<GpuGraphResourceVersionId> versionResult = GpuResVersionAddVersionRange(
-        graph,
-        resource,
-        GpuGraphResourceVersionOrigin::ImportedRoot,
-        range
-    );
+    const Expected<GpuGraphResourceVersionId> versionResult = GpuResVersionAddVersionRange(graph, resource, GpuGraphResourceVersionOrigin::ImportedRoot, range);
     if(!versionResult.has_value())
         return MakeUnexpected(GpuTaskGraphAnalysisStatus::NotAnalyzed);
     const GpuGraphResourceVersionId version = versionResult.value();
@@ -1810,34 +1517,14 @@ Expected<b8, GpuTaskGraphAnalysisStatusEnum> GpuResVersionAnalyzeWholeResourceRa
 void VerifyGpuResVersion_RequiresWholeResourceRangesForAccelStructAndHazardDomain(){
     GpuTaskResourceRange partialRange = GpuTaskResourceRange();
     partialRange.bufferRange = BufferRange(16u, 32u);
-    const Expected<b8, GpuTaskGraphAnalysisStatusEnum> partialAccelStruct = GpuResVersionAnalyzeWholeResourceRange(
-        GpuGraphResourceType::AccelStruct,
-        s_GpuCaseTaskGraphResourceVersionPartialAccelStruct,
-        partialRange
-    );
+    const Expected<b8, GpuTaskGraphAnalysisStatusEnum> partialAccelStruct = GpuResVersionAnalyzeWholeResourceRange(GpuGraphResourceType::AccelStruct, s_GpuCaseTaskGraphResourceVersionPartialAccelStruct, partialRange);
     ASSERT_FALSE(partialAccelStruct.has_value());
     EXPECT_EQ(partialAccelStruct.error(), GpuTaskGraphAnalysisStatus::InvalidResourceVersion);
-    const Expected<b8, GpuTaskGraphAnalysisStatusEnum> partialHazardDomain = GpuResVersionAnalyzeWholeResourceRange(
-        GpuGraphResourceType::HazardDomain,
-        s_GpuCaseTaskGraphResourceVersionPartialHazardDomain,
-        partialRange
-    );
+    const Expected<b8, GpuTaskGraphAnalysisStatusEnum> partialHazardDomain = GpuResVersionAnalyzeWholeResourceRange(GpuGraphResourceType::HazardDomain, s_GpuCaseTaskGraphResourceVersionPartialHazardDomain, partialRange);
     ASSERT_FALSE(partialHazardDomain.has_value());
     EXPECT_EQ(partialHazardDomain.error(), GpuTaskGraphAnalysisStatus::InvalidResourceVersion);
-    EXPECT_TRUE(
-        GpuResVersionAnalyzeWholeResourceRange(
-            GpuGraphResourceType::AccelStruct,
-            s_TaskGraphCaseTestsTaskGraphResourceVersionWholeAccelStruct,
-            GpuTaskResourceRange()
-        ).has_value()
-    );
-    EXPECT_TRUE(
-        GpuResVersionAnalyzeWholeResourceRange(
-            GpuGraphResourceType::HazardDomain,
-            s_TaskGraphCaseTestsTaskGraphResourceVersionWholeHazardDomain,
-            GpuTaskResourceRange()
-        ).has_value()
-    );
+    EXPECT_TRUE(GpuResVersionAnalyzeWholeResourceRange(GpuGraphResourceType::AccelStruct, s_TaskGraphCaseTestsTaskGraphResourceVersionWholeAccelStruct, GpuTaskResourceRange()).has_value());
+    EXPECT_TRUE(GpuResVersionAnalyzeWholeResourceRange(GpuGraphResourceType::HazardDomain, s_TaskGraphCaseTestsTaskGraphResourceVersionWholeHazardDomain, GpuTaskResourceRange()).has_value());
 }
 
 

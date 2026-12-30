@@ -61,23 +61,27 @@ class SliderResult{
 
 class SliderSnapshot{
     public b8 operator==(const SliderSnapshot rhs)const{
-        return this.instanceGeneration == rhs.instanceGeneration
+        return
+            this.instanceGeneration == rhs.instanceGeneration
             && this.inputGeneration == rhs.inputGeneration
             && this.revision == rhs.revision
             && this.admissionGeneration == rhs.admissionGeneration
             && this.valueBits == rhs.valueBits
             && this.press == rhs.press
-            && this.pressMoved == rhs.pressMoved;
+            && this.pressMoved == rhs.pressMoved
+        ;
     }
 
     public b8 operator!=(const SliderSnapshot rhs)const{
-        return this.instanceGeneration != rhs.instanceGeneration
+        return
+            this.instanceGeneration != rhs.instanceGeneration
             || this.inputGeneration != rhs.inputGeneration
             || this.revision != rhs.revision
             || this.admissionGeneration != rhs.admissionGeneration
             || this.valueBits != rhs.valueBits
             || this.press != rhs.press
-            || this.pressMoved != rhs.pressMoved;
+            || this.pressMoved != rhs.pressMoved
+        ;
     }
 
     public u64 instanceGeneration = 0u;
@@ -109,14 +113,16 @@ class SliderPlacement{
 }
 
 b8 SameSliderPlacementGeometry(const SliderPlacement lhs, const SliderPlacement rhs){
-    return EqualUiRect(lhs.bounds, rhs.bounds)
+    return
+        EqualUiRect(lhs.bounds, rhs.bounds)
         && EqualUiRect(lhs.clip, rhs.clip)
         && EqualUiRect(lhs.travelBounds, rhs.travelBounds)
         && EqualUiRect(lhs.track, rhs.track)
         && EqualUiRect(lhs.centerTravel, rhs.centerTravel)
         && bit_cast<u32>(lhs.thumbExtent.x) == bit_cast<u32>(rhs.thumbExtent.x)
         && bit_cast<u32>(lhs.thumbExtent.y) == bit_cast<u32>(rhs.thumbExtent.y)
-        && lhs.orientation == rhs.orientation;
+        && lhs.orientation == rhs.orientation
+    ;
 }
 
 b8 IsValidSliderRange(const f64 minimum, const f64 maximum){
@@ -124,7 +130,8 @@ b8 IsValidSliderRange(const f64 minimum, const f64 maximum){
 }
 
 b8 IsValidSliderPlacement(const SliderPlacement placement){
-    return IsPreciseUiRect(placement.bounds)
+    return
+        IsPreciseUiRect(placement.bounds)
         && IsPreciseUiRect(placement.clip)
         && IsPreciseUiRect(placement.travelBounds)
         && IsPreciseUiRect(placement.track)
@@ -139,27 +146,32 @@ b8 IsValidSliderPlacement(const SliderPlacement placement){
         && placement.centerTravel.width <= placement.travelBounds.width
         && placement.centerTravel.height <= placement.travelBounds.height
         && placement.track.width <= placement.travelBounds.width
-        && placement.track.height <= placement.travelBounds.height;
+        && placement.track.height <= placement.travelBounds.height
+    ;
 }
 
 b8 IsValidSliderGesture(const PointerGesture gesture){
-    return gesture.id.valid()
+    return
+        gesture.id.valid()
         && gesture.updateSequence != 0u
         && gesture.state <= PointerGestureState::Completed
         && IsFinite(VectorSingle(gesture.origin.x, gesture.origin.y, gesture.position.x, gesture.position.y))
         && IsPreciseUiRect(gesture.targetRectangle)
-        && IsPreciseUiRect(gesture.referenceRectangle);
+        && IsPreciseUiRect(gesture.referenceRectangle)
+    ;
 }
 
 b8 IsValidSliderOptions(const SliderOptions options){
-    return IsValidSliderRange(options.minimum, options.maximum)
+    return
+        IsValidSliderRange(options.minimum, options.maximum)
         && IsFinite(VectorDouble(options.keyStep, options.step, 0.0, 0.0))
         && options.keyStep >= 0.0
         && options.step >= 0.0
         && cast<u8>(options.orientation) <= cast<u8>(SliderOrientation::Vertical)
         && IsValidLayoutSize(options.width)
         && IsFinite(VectorSingle(options.height))
-        && options.height >= 0.0f;
+        && options.height >= 0.0f
+    ;
 }
 
 b8 IsValidSliderMetrics(const SliderMetrics metrics){
@@ -173,17 +185,19 @@ b8 IsValidSliderMetrics(const SliderMetrics metrics){
         || !IsValidUiExtent(metrics.contentSize)
     )
         return false;
-    const VectorDouble paddingSize = VectorDouble(cast<f64>(metrics.padding.left), cast<f64>(metrics.padding.top), cast<f64>(metrics.padding.left), cast<f64>(metrics.padding.top)) + VectorDouble(cast<f64>(metrics.padding.right), cast<f64>(metrics.padding.bottom), cast<f64>(metrics.padding.right), cast<f64>(metrics.padding.bottom));
+    const VectorDouble paddingSize = VectorDouble(cast<f64>(metrics.padding.left), cast<f64>(metrics.padding.top), cast<f64>(metrics.padding.left), cast<f64>(metrics.padding.top)) + VectorDouble(
+        cast<f64>(metrics.padding.right),
+        cast<f64>(metrics.padding.bottom),
+        cast<f64>(metrics.padding.right),
+        cast<f64>(metrics.padding.bottom)
+    );
     VectorDouble innerExtent(cast<f64>(metrics.thumbExtent.x), Max(cast<f64>(metrics.thumbExtent.y), cast<f64>(metrics.trackHeight)), 0.0, 0.0);
     if(metrics.orientation == SliderOrientation::Vertical)
         innerExtent = VectorDouble(Max(cast<f64>(metrics.thumbExtent.x), cast<f64>(metrics.trackHeight)), cast<f64>(metrics.thumbExtent.y), 0.0, 0.0);
     const VectorDouble size = paddingSize + VectorDouble(innerExtent.x, innerExtent.y, innerExtent.x, innerExtent.y);
     const f64 width = size.x;
     const f64 height = size.y;
-    return width <= s_UiMaxFloatF64
-        && height <= s_UiMaxFloatF64
-        && cast<f64>(metrics.contentSize.x) >= cast<f64>(cast<f32>(width))
-        && cast<f64>(metrics.contentSize.y) >= cast<f64>(cast<f32>(height));
+    return width <= s_UiMaxFloatF64 && height <= s_UiMaxFloatF64 && cast<f64>(metrics.contentSize.x) >= cast<f64>(cast<f32>(width)) && cast<f64>(metrics.contentSize.y) >= cast<f64>(cast<f32>(height));
 }
 
 Expected<SliderMetrics> MeasureSlider(const SliderOptions options, const SliderStyle style){
@@ -194,7 +208,9 @@ Expected<SliderMetrics> MeasureSlider(const SliderOptions options, const SliderS
         || style.thumbExtent.x <= 0.0f
         || style.thumbExtent.y <= 0.0f
         || style.trackHeight <= 0.0f
-        || !IsValidUiColor(style.hoverTint) || !IsValidUiColor(style.pressedTint) || !IsValidUiColor(style.disabledTint)
+        || !IsValidUiColor(style.hoverTint)
+        || !IsValidUiColor(style.pressedTint)
+        || !IsValidUiColor(style.disabledTint)
     )
         return MakeUnexpected(Failure());
     SliderMetrics candidate;
@@ -202,7 +218,12 @@ Expected<SliderMetrics> MeasureSlider(const SliderOptions options, const SliderS
     candidate.thumbExtent = style.thumbExtent;
     candidate.trackHeight = style.trackHeight;
     candidate.orientation = options.orientation;
-    const VectorDouble paddingSize = VectorDouble(cast<f64>(style.padding.left), cast<f64>(style.padding.top), cast<f64>(style.padding.left), cast<f64>(style.padding.top)) + VectorDouble(cast<f64>(style.padding.right), cast<f64>(style.padding.bottom), cast<f64>(style.padding.right), cast<f64>(style.padding.bottom));
+    const VectorDouble paddingSize = VectorDouble(cast<f64>(style.padding.left), cast<f64>(style.padding.top), cast<f64>(style.padding.left), cast<f64>(style.padding.top)) + VectorDouble(
+        cast<f64>(style.padding.right),
+        cast<f64>(style.padding.bottom),
+        cast<f64>(style.padding.right),
+        cast<f64>(style.padding.bottom)
+    );
     VectorDouble innerExtent(cast<f64>(style.thumbExtent.x), Max(cast<f64>(style.thumbExtent.y), cast<f64>(style.trackHeight)), 0.0, 0.0);
     if(options.orientation == SliderOrientation::Vertical)
         innerExtent = VectorDouble(Max(cast<f64>(style.thumbExtent.x), cast<f64>(style.trackHeight)), cast<f64>(style.thumbExtent.y), 0.0, 0.0);

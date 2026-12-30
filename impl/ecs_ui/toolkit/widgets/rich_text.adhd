@@ -102,13 +102,15 @@ b8 IsValidHyperlinkOptions(const HyperlinkOptions options){
 }
 
 b8 IsValidHyperlinkStyle(const HyperlinkStyle style){
-    return IsValidPaintColor(style.normalColor)
+    return
+        IsValidPaintColor(style.normalColor)
         && IsValidPaintColor(style.hoverColor)
         && IsValidPaintColor(style.pressedColor)
         && IsValidPaintColor(style.visitedColor)
         && IsValidPaintColor(style.disabledColor)
         && IsFinite(VectorSingle(style.underlineThickness))
-        && style.underlineThickness > 0.0f;
+        && style.underlineThickness > 0.0f
+    ;
 }
 
 b8 IsValidRichTextSpans(const Span<RichTextSpan> spans, const HyperlinkStyle linkStyle){
@@ -128,7 +130,8 @@ b8 IsValidRichTextSpans(const Span<RichTextSpan> spans, const HyperlinkStyle lin
 }
 
 b8 IsValidRichTextOptions(const RichTextOptions options){
-    return options.alignment <= TextAlignment::Trailing
+    return
+        options.alignment <= TextAlignment::Trailing
         && options.bidiMode <= TextBidiMode::ForceRightToLeft
         && IsValidLayoutSize(options.width)
         && IsValidLayoutSize(options.height)
@@ -136,7 +139,8 @@ b8 IsValidRichTextOptions(const RichTextOptions options){
         && options.maxWidth >= 0.0f
         && options.lineSpacing >= 0.0f
         && options.lineHeightMultiplier > 0.0f
-        && options.lineHeightMultiplier <= s_TextMaxLineHeightMultiplier;
+        && options.lineHeightMultiplier <= s_TextMaxLineHeightMultiplier
+    ;
 }
 
 void ApplySkinPaletteToHyperlinkStyle(const UiSkinPalette palette, mut HyperlinkStyle style){

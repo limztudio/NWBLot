@@ -638,16 +638,7 @@ class Builder : NoCopy{
 
     private Expected<mut BuilderItem> addItem(const StringView stableKey, const StringView text, const WidgetKind kind, const WidgetOptions options);
 
-    private Expected<u32> addTextItemInternal(
-        const StringView stableKey,
-        const StringView text,
-        const WidgetKind kind,
-        const WidgetOptions options,
-        const TextAlignment alignment,
-        const TextWrapMode wrapMode,
-        const f32 maxWidth,
-        const b8 ellipsis
-    );
+    private Expected<u32> addTextItemInternal(const StringView stableKey, const StringView text, const WidgetKind kind, const WidgetOptions options, const TextAlignment alignment, const TextWrapMode wrapMode, const f32 maxWidth, const b8 ellipsis);
 
     private Expected<CachedMeasuredText> resolveEllipsisLabel(const TextLayout layout, const f32 maxWidth);
 
@@ -701,7 +692,19 @@ class Builder : NoCopy{
 
     private void emitTextInputAccessibleNode(const BuilderItem item, const LayoutBox box, const Rect clip, const BuilderEditBoxFrame editFrame, const EditBoxView view, const AccessibilityRole role, const u32 extraStateBits);
 
-    private b8 emitAccessibleRangeNode(const WidgetState state, const AccessibilityRole role, const Rect bounds, const StringView name, const StringView valueText, const f64 value, const f64 minValue, const f64 maxValue, const f64 stepValue, const u32 stateBits, const u32 actionBits);
+    private b8 emitAccessibleRangeNode(
+        const WidgetState state,
+        const AccessibilityRole role,
+        const Rect bounds,
+        const StringView name,
+        const StringView valueText,
+        const f64 value,
+        const f64 minValue,
+        const f64 maxValue,
+        const f64 stepValue,
+        const u32 stateBits,
+        const u32 actionBits
+    );
 
     private b8 emitAccessiblePartNode(const WidgetId id, const WidgetId parentId, const AccessibilityRole role, const Rect bounds, const StringView name, const u32 stateBits, const u32 actionBits, const i32 positionInSet, const i32 setSize, const i32 level);
 
@@ -729,7 +732,18 @@ class Builder : NoCopy{
     private b8 paintScrollAreaBegin(const BuilderItem item, const LayoutBox box);
     private b8 paintScrollAreaEnd(const BuilderItem item, const LayoutBox box);
     private b8 paintScrollbarsForHost(const WidgetState owner, const ScrollbarStyle scrollbarStyle, const ScrollViewportPlacement placement, const Rect clip, const ControlToken token, const b8 enabled);
-    private b8 paintScrollbarAxisForHost(const WidgetState owner, const ScrollbarPlacement bar, const Rect clip, const ControlToken token, const b8 horizontal, const u32 beforeAction, const u32 afterAction, const StringView beforeKey, const StringView afterKey, const StringView thumbKey);
+    private b8 paintScrollbarAxisForHost(
+        const WidgetState owner,
+        const ScrollbarPlacement bar,
+        const Rect clip,
+        const ControlToken token,
+        const b8 horizontal,
+        const u32 beforeAction,
+        const u32 afterAction,
+        const StringView beforeKey,
+        const StringView afterKey,
+        const StringView thumbKey
+    );
     private b8 paintTabBar(const BuilderItem item, const LayoutBox box);
 
     private b8 textAreaMatches(const BuilderTextAreaFrame frame)const;
@@ -772,21 +786,8 @@ class Builder : NoCopy{
         mut BuilderListFrame outFrame,
         mut ListResult outResult
     );
-    private ListResult declareVirtualList(
-        const StringView stableKey,
-        const borrow IListDataSource source,
-        const Optional<const IListRowHeightProvider> rowHeights,
-        const ListOptions options,
-        mut ListState state
-    );
-    private b8 beginVirtualListInternal(
-        const StringView stableKey,
-        const borrow IListDataSource source,
-        const Optional<const IListRowHeightProvider> rowHeights,
-        const ListOptions options,
-        mut ListState state,
-        mut ListResult outResult
-    );
+    private ListResult declareVirtualList(const StringView stableKey, const borrow IListDataSource source, const Optional<const IListRowHeightProvider> rowHeights, const ListOptions options, mut ListState state);
+    private b8 beginVirtualListInternal(const StringView stableKey, const borrow IListDataSource source, const Optional<const IListRowHeightProvider> rowHeights, const ListOptions options, mut ListState state, mut ListResult outResult);
     private b8 prepareListMetrics(mut BuilderListFrame frame);
     private b8 paintListRows(const BuilderItem item, const BuilderListFrame frame, const ScrollPlacement placement, const Span<f64> rowOffsets);
     private b8 paintScrollbarsAndTargets(const WidgetState widget, const b8 enabled, const ControlToken token, const ListStyle style, const ScrollViewportPlacement scrollbars, const Rect clip);
@@ -804,7 +805,16 @@ class Builder : NoCopy{
         mut BuilderListFrame outFrame
     );
 
-    private Optional<const UiSkinRegion> prepareListFrame(const borrow IListDataSource source, const ListOptions options, const ControlToken token, const u64 rowCount, const b8 focusOnCommit, const WidgetId commandFocus, mut ListState state, mut BuilderListFrame outFrame){
+    private Optional<const UiSkinRegion> prepareListFrame(
+        const borrow IListDataSource source,
+        const ListOptions options,
+        const ControlToken token,
+        const u64 rowCount,
+        const b8 focusOnCommit,
+        const WidgetId commandFocus,
+        mut ListState state,
+        mut BuilderListFrame outFrame
+    ){
         return this.prepareListFrame(source, Optional<const IListRowHeightProvider>(), options, token, rowCount, focusOnCommit, commandFocus, state, outFrame);
     }
 
@@ -816,16 +826,7 @@ class Builder : NoCopy{
     private b8 pushSpinBoxScope(const StringView stableKey, const LayoutSize width, const LayoutSize height, const LayoutItemOptions layoutOptions, mut u32 outContainerNode);
     private b8 appendSpinBoxStepButtons(const u32 containerNode, const f32 buttonWidth, mut u32 outDecNode, mut u32 outIncNode);
     private void popSpinBoxScope();
-    private b8 prepareSpinBoxDeclaration(
-        const StringView stableKey,
-        const b8 validOptions,
-        const u64 instanceGeneration,
-        mut NumericEditBoxResult outResult,
-        mut WidgetState outWidget,
-        mut ControlToken outToken,
-        mut WidgetId outDecId,
-        mut WidgetId outIncId
-    );
+    private b8 prepareSpinBoxDeclaration(const StringView stableKey, const b8 validOptions, const u64 instanceGeneration, mut NumericEditBoxResult outResult, mut WidgetState outWidget, mut ControlToken outToken, mut WidgetId outDecId, mut WidgetId outIncId);
     private b8 beginSpinBoxContainer(
         const StringView stableKey,
         const WidgetState widget,
@@ -985,13 +986,7 @@ class Builder : NoCopy{
     private b8 paintDockSpaceOverlays();
 
     private b8 paintDeferredContents(){
-        return this.paintContextMenus()
-            && this.paintCombos()
-            && this.paintMenuBars()
-            && this.paintTooltips()
-            && this.paintToasts()
-            && this.paintDragDrops()
-            && this.paintDockSpaceOverlays();
+        return this.paintContextMenus() && this.paintCombos() && this.paintMenuBars() && this.paintTooltips() && this.paintToasts() && this.paintDragDrops() && this.paintDockSpaceOverlays();
     }
 
     private b8 validateDeferredSources()const;
@@ -1052,16 +1047,8 @@ class Builder : NoCopy{
         return IntersectUiRectsBounds(Rect(0.0f, 0.0f, display.logicalWidth, display.logicalHeight), clip);
     }
 
-    private b8 numericEditStampMatches(
-        const u64 modelRevision,
-        const u64 frameRevision,
-        const EditModel draft,
-        const TextAreaModelStamp draftStamp,
-        const Optional<mut EditBoxState> state,
-        const b8 focused
-    )const{
-        return modelRevision == frameRevision && this.popupAncestorsVisible() && state.has_value()
-            && draft.matchesStamp(draftStamp) && state.value().matchesStamp(draftStamp, focused);
+    private b8 numericEditStampMatches(const u64 modelRevision, const u64 frameRevision, const EditModel draft, const TextAreaModelStamp draftStamp, const Optional<mut EditBoxState> state, const b8 focused)const{
+        return modelRevision == frameRevision && this.popupAncestorsVisible() && state.has_value() && draft.matchesStamp(draftStamp) && state.value().matchesStamp(draftStamp, focused);
     }
 
     private b8 numericEditFrameMatches(const BuilderIntegerEditFrame frame)const{
@@ -1162,15 +1149,7 @@ class Builder : NoCopy{
         u32 actions = s_AccessibilityActionFocus;
         if(contextMenu)
             actions |= s_AccessibilityActionContextMenu;
-        this.emitAccessibleNode(
-            widget,
-            role,
-            bounds,
-            StringView(),
-            StringView(),
-            ResolveAccessibleVisibilityStateBits(enabled, clip) | s_AccessibilityStateFocusable,
-            actions
-        );
+        this.emitAccessibleNode(widget, role, bounds, StringView(), StringView(), ResolveAccessibleVisibilityStateBits(enabled, clip) | s_AccessibilityStateFocusable, actions);
         return true;
     }
 }

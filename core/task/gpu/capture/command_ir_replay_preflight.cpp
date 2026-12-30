@@ -294,7 +294,15 @@ GpuCommandIrReplayResult PreflightGpuCommandIrPacketStream(
                 }
                 case GpuCommandIrWireOpcode::DrawIndexed:{
                     const auto wire = ReadWirePod<GpuCommandIrDrawRecord>(recordPtr);
-                    if(!graphRasterState.active || !graphRasterState.heapBound || !graphRasterState.pushConstantsSet || wire.vertexCount == 0u || wire.instanceCount == 0u || !graphRasterState.indexResource.valid() || wire.startVertexLocation > static_cast<u32>(Limit<i32>::s_Max))
+                    if(
+                        !graphRasterState.active
+                        || !graphRasterState.heapBound
+                        || !graphRasterState.pushConstantsSet
+                        || wire.vertexCount == 0u
+                        || wire.instanceCount == 0u
+                        || !graphRasterState.indexResource.valid()
+                        || wire.startVertexLocation > static_cast<u32>(Limit<i32>::s_Max)
+                    )
                         operationError = GpuCommandIrReplayError::InvalidRasterDraw;
                     break;
                 }

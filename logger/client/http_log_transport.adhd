@@ -13,6 +13,10 @@
 const i32 s_ConnectTimeoutMs = 1000;
 const i32 s_RequestTimeoutMs = 2000;
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 b8 CurlInitialized(const StringView operation, const i32 code){
     if(code == 0)
         return true;
@@ -40,12 +44,14 @@ class LogHttpTransport : NoCopy{
     private CurlEasy m_curl;
 
     public b8 init(){
-        return CurlInitialized("curl_global_init", InitializeCurl())
+        return
+            CurlInitialized("curl_global_init", InitializeCurl())
             && CurlInitialized("curl_easy_init", this.m_curl.open())
             && CurlInitialized("CURLOPT_POST", this.m_curl.setLong(s_CurlPost, 1))
             && CurlInitialized("CURLOPT_NOSIGNAL", this.m_curl.setLong(s_CurlNoSignal, 1))
             && CurlInitialized("CURLOPT_CONNECTTIMEOUT_MS", this.m_curl.setLong(s_CurlConnectTimeout, s_ConnectTimeoutMs))
-            && CurlInitialized("CURLOPT_TIMEOUT_MS", this.m_curl.setLong(s_CurlTimeout, s_RequestTimeoutMs));
+            && CurlInitialized("CURLOPT_TIMEOUT_MS", this.m_curl.setLong(s_CurlTimeout, s_RequestTimeoutMs))
+        ;
     }
 
     public UploadResult send(const String url, const Span<u8> bytes){

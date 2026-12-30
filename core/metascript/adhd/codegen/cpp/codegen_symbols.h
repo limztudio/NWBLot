@@ -162,15 +162,11 @@ public:
     }
 
     [[nodiscard]] static constexpr MStringView SimdLoadFunc(const b8 isDouble, const b8 isInt)noexcept{
-        return isDouble
-            ? (isInt ? s_SimdLoadDoubleInt : s_SimdLoadDouble)
-            : (isInt ? s_SimdLoadInt : s_SimdLoadFloat);
+        return isDouble ? (isInt ? s_SimdLoadDoubleInt : s_SimdLoadDouble) : (isInt ? s_SimdLoadInt : s_SimdLoadFloat);
     }
 
     [[nodiscard]] static constexpr MStringView SimdStoreFunc(const b8 isDouble, const b8 isInt)noexcept{
-        return isDouble
-            ? (isInt ? s_SimdStoreDoubleInt : s_SimdStoreDouble)
-            : (isInt ? s_SimdStoreInt : s_SimdStoreFloat);
+        return isDouble ? (isInt ? s_SimdStoreDoubleInt : s_SimdStoreDouble) : (isInt ? s_SimdStoreInt : s_SimdStoreFloat);
     }
 
     template<usize N>

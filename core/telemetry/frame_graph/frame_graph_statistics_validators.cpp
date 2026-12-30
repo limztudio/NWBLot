@@ -35,6 +35,10 @@ inline constexpr u64 s_DoubleMagnitudeBitsMask = 0x7FFFFFFFFFFFFFFFull;
 inline constexpr u64 s_DoubleInfinityBits = 0x7FF0000000000000ull;
 inline constexpr u64 s_DoubleMinimumNormalBits = 0x0010000000000000ull;
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [[nodiscard]] FOUNDATION_INLINE b8 HasExceptionalDurationPack(const SIMDVectorDouble pack)noexcept{
     const Array<f64, 4u> lanes = { pack[0], pack[1], pack[2], pack[3] };
     for(const f64 lane : lanes){
@@ -98,18 +102,18 @@ template<typename StatisticsT>
     return
         noexcept((DeclVal<const Submission&>().acceptedPacketCount > DeclVal<const Compile&>().packetCount || DeclVal<const Submission&>().acceptedTaskCount > DeclVal<const Compile&>().taskCount) ? 0 : 0)
         && noexcept((DeclVal<const Submission&>().rejectedPacketCount > DeclVal<const Compile&>().packetCount - DeclVal<const Submission&>().acceptedPacketCount
-            || DeclVal<const Submission&>().rejectedTaskCount > DeclVal<const Compile&>().taskCount - DeclVal<const Submission&>().acceptedTaskCount
-            || DeclVal<const Submission&>().acceptedPacketCount > DeclVal<const Submission&>().acceptedTaskCount
-            || DeclVal<const Submission&>().rejectedPacketCount > DeclVal<const Submission&>().rejectedTaskCount
-            || DeclVal<const Submission&>().nativeSubmissionCount > DeclVal<const Submission&>().acceptedPacketCount
-            || DeclVal<const Submission&>().rejectedSubmissionCount > DeclVal<const Submission&>().rejectedPacketCount
-            || DeclVal<const Submission&>().acceptedFrontierSubmissionCount > DeclVal<const Submission&>().nativeSubmissionCount
-            || DeclVal<const Submission&>().recoverySubmissionCount > DeclVal<const Submission&>().acceptedFrontierSubmissionCount
-            || DeclVal<const Submission&>().nativeSubmissionCount > DeclVal<const Recording&>().packetCount
-            || DeclVal<const Submission&>().nativeSubmissionCount > DeclVal<const Submission&>().nativeCommandListCount
-            || DeclVal<const Submission&>().nativeCommandListCount > DeclVal<const Recording&>().commandListCount
-            || DeclVal<const Submission&>().sameQueueWaitElisionCount > DeclVal<const Submission&>().plannedWaitTokenCount
-            || (DeclVal<const Submission&>().nativeSubmissionCount == 0u && DeclVal<const Submission&>().inheritedTimelineWaitElisionCount != 0u)) ? 0 : 0)
+        || DeclVal<const Submission&>().rejectedTaskCount > DeclVal<const Compile&>().taskCount - DeclVal<const Submission&>().acceptedTaskCount
+        || DeclVal<const Submission&>().acceptedPacketCount > DeclVal<const Submission&>().acceptedTaskCount
+        || DeclVal<const Submission&>().rejectedPacketCount > DeclVal<const Submission&>().rejectedTaskCount
+        || DeclVal<const Submission&>().nativeSubmissionCount > DeclVal<const Submission&>().acceptedPacketCount
+        || DeclVal<const Submission&>().rejectedSubmissionCount > DeclVal<const Submission&>().rejectedPacketCount
+        || DeclVal<const Submission&>().acceptedFrontierSubmissionCount > DeclVal<const Submission&>().nativeSubmissionCount
+        || DeclVal<const Submission&>().recoverySubmissionCount > DeclVal<const Submission&>().acceptedFrontierSubmissionCount
+        || DeclVal<const Submission&>().nativeSubmissionCount > DeclVal<const Recording&>().packetCount
+        || DeclVal<const Submission&>().nativeSubmissionCount > DeclVal<const Submission&>().nativeCommandListCount
+        || DeclVal<const Submission&>().nativeCommandListCount > DeclVal<const Recording&>().commandListCount
+        || DeclVal<const Submission&>().sameQueueWaitElisionCount > DeclVal<const Submission&>().plannedWaitTokenCount
+        || (DeclVal<const Submission&>().nativeSubmissionCount == 0u && DeclVal<const Submission&>().inheritedTimelineWaitElisionCount != 0u)) ? 0 : 0)
         && noexcept(TimelineWaitTokenCountsAreValid(DeclVal<const Submission&>()))
     ;
 }()){
@@ -196,22 +200,15 @@ template<typename StatisticsT>
         compile.packetCount > compile.taskCount
         || compile.mergedTaskCount != compile.taskCount - compile.packetCount
         || (compile.packetCount == 0u && compile.taskCount != 0u)
-        || compile.incomingLogicalOwnershipTransferSignatureCount
-            > compile.incomingLogicalOwnershipTransferCount
-        || compile.outgoingLogicalOwnershipTransferSignatureCount
-            > compile.outgoingLogicalOwnershipTransferCount
-        || compile.incomingRepeatedOwnershipTransferSignatureCount
-            > compile.incomingLogicalOwnershipTransferSignatureCount
-        || compile.outgoingRepeatedOwnershipTransferSignatureCount
-            > compile.outgoingLogicalOwnershipTransferSignatureCount
+        || compile.incomingLogicalOwnershipTransferSignatureCount > compile.incomingLogicalOwnershipTransferCount
+        || compile.outgoingLogicalOwnershipTransferSignatureCount > compile.outgoingLogicalOwnershipTransferCount
+        || compile.incomingRepeatedOwnershipTransferSignatureCount > compile.incomingLogicalOwnershipTransferSignatureCount
+        || compile.outgoingRepeatedOwnershipTransferSignatureCount > compile.outgoingLogicalOwnershipTransferSignatureCount
     )
         return false;
     if(
-        compile.concurrentSharingAdviceResourceCount
-            > compile.incomingLogicalOwnershipTransferSignatureCount
-        && compile.concurrentSharingAdviceResourceCount
-            - compile.incomingLogicalOwnershipTransferSignatureCount
-            > compile.outgoingLogicalOwnershipTransferSignatureCount
+        compile.concurrentSharingAdviceResourceCount > compile.incomingLogicalOwnershipTransferSignatureCount
+        && compile.concurrentSharingAdviceResourceCount - compile.incomingLogicalOwnershipTransferSignatureCount > compile.outgoingLogicalOwnershipTransferSignatureCount
     )
         return false;
 
@@ -288,14 +285,10 @@ template<typename StatisticsT>
         || compile.ownershipAcquireBarrierCount > ownerCompile.ownershipAcquireBarrierCount
         || compile.incomingLogicalOwnershipTransferCount > ownerCompile.logicalOwnershipTransferCount
         || compile.outgoingLogicalOwnershipTransferCount > ownerCompile.logicalOwnershipTransferCount
-        || compile.incomingLogicalOwnershipTransferSignatureCount
-            > ownerCompile.logicalOwnershipTransferSignatureCount
-        || compile.outgoingLogicalOwnershipTransferSignatureCount
-            > ownerCompile.logicalOwnershipTransferSignatureCount
-        || compile.incomingRepeatedOwnershipTransferSignatureCount
-            > ownerCompile.repeatedOwnershipTransferSignatureCount
-        || compile.outgoingRepeatedOwnershipTransferSignatureCount
-            > ownerCompile.repeatedOwnershipTransferSignatureCount
+        || compile.incomingLogicalOwnershipTransferSignatureCount > ownerCompile.logicalOwnershipTransferSignatureCount
+        || compile.outgoingLogicalOwnershipTransferSignatureCount > ownerCompile.logicalOwnershipTransferSignatureCount
+        || compile.incomingRepeatedOwnershipTransferSignatureCount > ownerCompile.repeatedOwnershipTransferSignatureCount
+        || compile.outgoingRepeatedOwnershipTransferSignatureCount > ownerCompile.repeatedOwnershipTransferSignatureCount
         || compile.concurrentSharingAdviceResourceCount > ownerCompile.concurrentSharingAdviceResourceCount
     )
         return false;
@@ -342,12 +335,9 @@ template<typename StatisticsT>
         && submission.inheritedTimelineWaitElisionCount <= ownerSubmission.inheritedTimelineWaitElisionCount
         && submission.acceptedFrontierSubmissionCount <= ownerSubmission.acceptedFrontierSubmissionCount
         && submission.recoverySubmissionCount <= ownerSubmission.recoverySubmissionCount
-        && submission.acceptedTaskCount - submission.acceptedPacketCount
-            <= ownerSubmission.acceptedTaskCount - ownerSubmission.acceptedPacketCount
-        && submission.rejectedTaskCount - submission.rejectedPacketCount
-            <= ownerSubmission.rejectedTaskCount - ownerSubmission.rejectedPacketCount
-        && submission.nativeCommandListCount - submission.nativeSubmissionCount
-            <= ownerSubmission.nativeCommandListCount - ownerSubmission.nativeSubmissionCount
+        && submission.acceptedTaskCount - submission.acceptedPacketCount <= ownerSubmission.acceptedTaskCount - ownerSubmission.acceptedPacketCount
+        && submission.rejectedTaskCount - submission.rejectedPacketCount <= ownerSubmission.rejectedTaskCount - ownerSubmission.rejectedPacketCount
+        && submission.nativeCommandListCount - submission.nativeSubmissionCount <= ownerSubmission.nativeCommandListCount - ownerSubmission.nativeSubmissionCount
     ;
 }
 
@@ -441,7 +431,12 @@ b8 IsValidFrameGraphRuntimeStatistics(const FrameGraphRuntimeStatistics& statist
     const SIMDVectorDouble compile1 = VectorDoubleSet(statistics.compile.hazardAnalysisSeconds, statistics.compile.topologicalOrderSeconds, statistics.compile.queueAssignmentSeconds, statistics.compile.planningSeconds);
     const SIMDVectorDouble compile2 = VectorDoubleSet(statistics.compile.packetizationSeconds, statistics.compile.resourceStatePlanningSeconds, statistics.compile.packetDependencyPlanningSeconds, statistics.compile.totalSeconds);
     const SIMDVectorDouble recording0 = VectorDoubleSet(statistics.recording.commandListAcquisitionSeconds, statistics.recording.graphBarrierRecordingSeconds, statistics.recording.taskRecordSeconds, statistics.recording.recordingSeconds);
-    const SIMDVectorDouble recording1 = VectorDoubleSet(statistics.recording.recordingElapsedSeconds, statistics.recording.readyFrontierElapsedSeconds, statistics.recording.readyFrontierWorkerBusySeconds, statistics.recording.readyFrontierWorkerCapacitySeconds);
+    const SIMDVectorDouble recording1 = VectorDoubleSet(
+        statistics.recording.recordingElapsedSeconds,
+        statistics.recording.readyFrontierElapsedSeconds,
+        statistics.recording.readyFrontierWorkerBusySeconds,
+        statistics.recording.readyFrontierWorkerCapacitySeconds
+    );
     const SIMDVectorDouble submission0 = VectorDoubleSet(statistics.submission.submissionSeconds, 0.0, 0.0, 0.0);
     if(!__hidden_frame_graph_statistics_validators::DurationsAreOrdinary(compile0, compile1, compile2, recording0, recording1, submission0))
         return ScalarIsValidFrameGraphRuntimeStatistics(statistics);
@@ -472,8 +467,18 @@ b8 IsValidFrameGraphPhysicalQueueRuntimeStatisticsForOwner(const FrameGraphPhysi
     const SIMDVectorDouble ownerCompile0 = VectorDoubleSet(ownerStatistics.compile.declarationSeconds, ownerStatistics.compile.analysisSeconds, ownerStatistics.compile.validationSeconds, ownerStatistics.compile.dependencyAnalysisSeconds);
     const SIMDVectorDouble ownerCompile1 = VectorDoubleSet(ownerStatistics.compile.hazardAnalysisSeconds, ownerStatistics.compile.topologicalOrderSeconds, ownerStatistics.compile.queueAssignmentSeconds, ownerStatistics.compile.planningSeconds);
     const SIMDVectorDouble ownerCompile2 = VectorDoubleSet(ownerStatistics.compile.packetizationSeconds, ownerStatistics.compile.resourceStatePlanningSeconds, ownerStatistics.compile.packetDependencyPlanningSeconds, ownerStatistics.compile.totalSeconds);
-    const SIMDVectorDouble ownerRecording0 = VectorDoubleSet(ownerStatistics.recording.commandListAcquisitionSeconds, ownerStatistics.recording.graphBarrierRecordingSeconds, ownerStatistics.recording.taskRecordSeconds, ownerStatistics.recording.recordingSeconds);
-    const SIMDVectorDouble ownerRecording1 = VectorDoubleSet(ownerStatistics.recording.recordingElapsedSeconds, ownerStatistics.recording.readyFrontierElapsedSeconds, ownerStatistics.recording.readyFrontierWorkerBusySeconds, ownerStatistics.recording.readyFrontierWorkerCapacitySeconds);
+    const SIMDVectorDouble ownerRecording0 = VectorDoubleSet(
+        ownerStatistics.recording.commandListAcquisitionSeconds,
+        ownerStatistics.recording.graphBarrierRecordingSeconds,
+        ownerStatistics.recording.taskRecordSeconds,
+        ownerStatistics.recording.recordingSeconds
+    );
+    const SIMDVectorDouble ownerRecording1 = VectorDoubleSet(
+        ownerStatistics.recording.recordingElapsedSeconds,
+        ownerStatistics.recording.readyFrontierElapsedSeconds,
+        ownerStatistics.recording.readyFrontierWorkerBusySeconds,
+        ownerStatistics.recording.readyFrontierWorkerCapacitySeconds
+    );
     const SIMDVectorDouble tail0 = VectorDoubleSet(ownerStatistics.submission.submissionSeconds, statistics.recording.commandListAcquisitionSeconds, statistics.recording.graphBarrierRecordingSeconds, statistics.recording.taskRecordSeconds);
     const SIMDVectorDouble tail1 = VectorDoubleSet(statistics.recording.recordingSeconds, statistics.submission.submissionSeconds, 0.0, 0.0);
     if(!__hidden_frame_graph_statistics_validators::DurationsAreOrdinary(ownerCompile0, ownerCompile1, ownerCompile2, ownerRecording0, ownerRecording1, tail0, tail1))

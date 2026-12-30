@@ -104,19 +104,8 @@ private:
     [[nodiscard]] b8 parseMethodParamsAndValidateArity(MethodDecl& method, SourceSpan span);
     [[nodiscard]] b8 parseColonTypeList(MVector<TypeRef*>& outTypes, MStringView expectedTypeMsg, b8 rejectAccessSpecifiers);
     [[nodiscard]] b8 parseMethodOrOperatorName(MStringView& outName, b8& outIsOperator, MStringView expectedNameMsg);
-    [[nodiscard]] b8 initializeDestructorDecl(
-        MStringView ownerName,
-        MStringView missingLeftParenMsg,
-        MethodDecl& method,
-        MVector<MStringView>* ownerTemplateParams = nullptr,
-        MVector<TemplateParamDecl>* ownerTemplateParamDecls = nullptr
-    );
-    [[nodiscard]] b8 initializeConstructorDecl(
-        MStringView ownerName,
-        MethodDecl& method,
-        MVector<MStringView>* ownerTemplateParams = nullptr,
-        MVector<TemplateParamDecl>* ownerTemplateParamDecls = nullptr
-    );
+    [[nodiscard]] b8 initializeDestructorDecl(MStringView ownerName, MStringView missingLeftParenMsg, MethodDecl& method, MVector<MStringView>* ownerTemplateParams = nullptr, MVector<TemplateParamDecl>* ownerTemplateParamDecls = nullptr);
+    [[nodiscard]] b8 initializeConstructorDecl(MStringView ownerName, MethodDecl& method, MVector<MStringView>* ownerTemplateParams = nullptr, MVector<TemplateParamDecl>* ownerTemplateParamDecls = nullptr);
     [[nodiscard]] b8 parseClassMethodOrOperatorTail(
         ClassDecl& classDecl,
         TypeRef* returnType,

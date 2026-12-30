@@ -21,12 +21,7 @@ b8 SnapWriteRagdollInstance<TSink : ISnapshotSink>(const RagdollInstance rag, mu
         return false;
     for(usize i = 0u; i < rag.boneJointIds.size(); ++i)
         SnapWriteJointId(rag.boneJointIds[i], w);
-    if(
-        !SnapshotWriteU32Vec(w, rag.parentIndices)
-        || !SnapshotWriteF32Vec(rag.maxMotorTorques, w)
-        || !SnapshotWriteF32Vec(rag.motorHertzes, w)
-        || !SnapshotWriteF32Vec(rag.motorDampings, w)
-    )
+    if(!SnapshotWriteU32Vec(w, rag.parentIndices) || !SnapshotWriteF32Vec(rag.maxMotorTorques, w) || !SnapshotWriteF32Vec(rag.motorHertzes, w) || !SnapshotWriteF32Vec(rag.motorDampings, w))
         return false;
     w.writeB8(rag.enableSelfCollision);
     w.writeB8(rag.autoExcludeInitialOverlaps);
@@ -165,22 +160,10 @@ b8 SnapReadRagdollInstance(const Span<u8> bytes, mut SnapshotByteReader r, mut R
     Vector<u8> tmpBoneKinMask;
     b8 balGrounded = false;
     f32 balBlend = 1.0f;
-    if(
-        !SnapshotReadVec4Vec(bytes, r, tmpRestQ)
-        || !r.readB8(bytes, artKin)
-        || !SnapshotReadU8Vec(bytes, r, tmpBoneKinMask)
-        || !r.readB8(bytes, balGrounded)
-        || !r.readF32(bytes, balBlend)
-    )
+    if(!SnapshotReadVec4Vec(bytes, r, tmpRestQ) || !r.readB8(bytes, artKin) || !SnapshotReadU8Vec(bytes, r, tmpBoneKinMask) || !r.readB8(bytes, balGrounded) || !r.readF32(bytes, balBlend))
         return false;
 
-    outRag.finalizeSnapshotRestore(
-        Span<f32>(tmpInertias),
-        Span<Mat3>(tmpLocalInertias),
-        Span<f32x4>(tmpRestQ),
-        artKin,
-        Span<u8>(tmpBoneKinMask)
-    );
+    outRag.finalizeSnapshotRestore(Span<f32>(tmpInertias), Span<Mat3>(tmpLocalInertias), Span<f32x4>(tmpRestQ), artKin, Span<u8>(tmpBoneKinMask));
     outRag.isBalanceGrounded = balGrounded;
     outRag.balanceRecoveryBlend = balBlend;
     u32 hrCnt = 0u;
@@ -189,12 +172,7 @@ b8 SnapReadRagdollInstance(const Span<u8> bytes, mut SnapshotByteReader r, mut R
     outRag.hitReactions.resize(hrCnt);
     for(u32 i = 0u; i < hrCnt; ++i){
         mut RagdollHitReactionEntry hr = outRag.hitReactions[i];
-        if(
-            !r.readU32(bytes, hr.boneIndex)
-            || !r.readF32(bytes, hr.remainingTime)
-            || !r.readF32(bytes, hr.totalDuration)
-            || !r.readF32(bytes, hr.minStrengthScale)
-        )
+        if(!r.readU32(bytes, hr.boneIndex) || !r.readF32(bytes, hr.remainingTime) || !r.readF32(bytes, hr.totalDuration) || !r.readF32(bytes, hr.minStrengthScale))
             return false;
     }
     return true;

@@ -20,11 +20,7 @@ UiSkinSelectionState MakeUiSkinSelectionState(const AssetRef<UiSkin> requested){
     return state;
 }
 
-UiSkinSelectionResult EnsureUiSkinSelection<TTryBind>(
-    mut UiSkinSelectionState state,
-    const AssetRef<UiSkin> basicSkin,
-    const TTryBind tryBind
-){
+UiSkinSelectionResult EnsureUiSkinSelection<TTryBind>(mut UiSkinSelectionState state, const AssetRef<UiSkin> basicSkin, const TTryBind tryBind){
     if(state.selected.valid()){
         if(tryBind(state.selected))
             return UiSkinSelectionResult::Selected;

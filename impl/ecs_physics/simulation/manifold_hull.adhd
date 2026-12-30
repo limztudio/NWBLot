@@ -321,15 +321,7 @@ Manifold CollideHullFaces(
     return m;
 }
 
-Manifold CollideBoxes(
-    const HullShape hullA,
-    const VectorSingle posA,
-    const VectorSingle rotA,
-    const HullShape hullB,
-    const VectorSingle posB,
-    const VectorSingle rotB,
-    const f32 maxDistance
-){
+Manifold CollideBoxes(const HullShape hullA, const VectorSingle posA, const VectorSingle rotA, const HullShape hullB, const VectorSingle posB, const VectorSingle rotB, const f32 maxDistance){
     const VectorSingle localCA = hullA.centroid();
     VectorSingle cA = posA;
     if(localCA.x != 0.0f || localCA.y != 0.0f || localCA.z != 0.0f)
@@ -352,15 +344,7 @@ Manifold CollideBoxes(
     return PopulateManifoldFromPrimitiveResult(posA, posB, normal, count, worldASep, worldB, features);
 }
 
-Manifold CollideHulls(
-    const HullShape hullA,
-    const VectorSingle posA,
-    const VectorSingle rotA,
-    const HullShape hullB,
-    const VectorSingle posB,
-    const VectorSingle rotB,
-    const f32 maxDistance
-){
+Manifold CollideHulls(const HullShape hullA, const VectorSingle posA, const VectorSingle rotA, const HullShape hullB, const VectorSingle posB, const VectorSingle rotB, const f32 maxDistance){
     Manifold m;
     if(hullA.facePlanes.empty() || hullB.facePlanes.empty())
         return m;
@@ -468,12 +452,7 @@ b8 TestHullTriangleEdgeAxis(
     return true;
 }
 
-void AppendHullPlanesInMeshSpace(
-    const HullShape hullA,
-    const VectorSingle localHullPos,
-    const VectorSingle localHullRot,
-    mut FixedVector<Plane3D, s_MaxHullFaces> outPlanes
-){
+void AppendHullPlanesInMeshSpace(const HullShape hullA, const VectorSingle localHullPos, const VectorSingle localHullRot, mut FixedVector<Plane3D, s_MaxHullFaces> outPlanes){
     for(usize fi = 0u; fi < hullA.facePlanes.size(); ++fi){
         const VectorSingle fNLocal = Vector3Rotate(VectorSingle(hullA.facePlanes[fi].normalOffset, 0.0f), localHullRot);
         const f32 fOff = hullA.facePlanes[fi].normalOffset.w + Dot(fNLocal.xyz, localHullPos.xyz);
@@ -584,10 +563,7 @@ void CollideHullAndMeshMulti(
         if(hullA.boxRotation.x != 0.0f || hullA.boxRotation.y != 0.0f || hullA.boxRotation.z != 0.0f || hullA.boxRotation.w != 1.0f)
             qBoxB = SafeNormalizeQuat(QuaternionMultiply(qBoxB, VectorSingle(hullA.boxRotation)));
         QuatToBasisAxes(qBoxB, boxAxB0, boxAxB1, boxAxB2);
-        const VectorSingle extInB =
-            Abs(boxAxB0) * boxHalf.x
-            + Abs(boxAxB1) * boxHalf.y
-            + Abs(boxAxB2) * boxHalf.z;
+        const VectorSingle extInB = Abs(boxAxB0) * boxHalf.x + Abs(boxAxB1) * boxHalf.y + Abs(boxAxB2) * boxHalf.z;
         hullBoxMinB = boxCenterB - extInB;
         hullBoxMaxB = boxCenterB + extInB;
     }
@@ -931,19 +907,7 @@ void CollideHullAndMeshMulti(
                 u32 winKind = 0u;
                 f32 winSep = 0.0f;
                 VectorSingle winNInB(0.0f);
-                NwbPhysicsSelectHullTriangleSatAxis(
-                    sepTri,
-                    triNLocal,
-                    bestHullSep,
-                    bestHullN,
-                    bestEdgeSep,
-                    bestEdgeAxis,
-                    edgeFlags,
-                    bestEdgeTriIdx,
-                    winKind,
-                    winSep,
-                    winNInB
-                );
+                NwbPhysicsSelectHullTriangleSatAxis(sepTri, triNLocal, bestHullSep, bestHullN, bestEdgeSep, bestEdgeAxis, edgeFlags, bestEdgeTriIdx, winKind, winSep, winNInB);
 
                 if(cullBackFaces && Dot((-winNInB).xyz, triNLocal.xyz) <= 0.0f)
                     continue;
@@ -1347,12 +1311,16 @@ void CollideMeshesMulti(
                     const VectorSingle be2 = VectorSingle(bv0InA - bv2InA, 0.0f);
                     for(u32 ak = 0u; ak < 3u; ++ak){
                         VectorSingle dirA = ae0;
-                        if(ak == 1u) dirA = ae1;
-                        else if(ak == 2u) dirA = ae2;
+                        if(ak == 1u)
+                            dirA = ae1;
+                        else if(ak == 2u)
+                            dirA = ae2;
                         for(u32 bk = 0u; bk < 3u; ++bk){
                             VectorSingle dirB = be0;
-                            if(bk == 1u) dirB = be1;
-                            else if(bk == 2u) dirB = be2;
+                            if(bk == 1u)
+                                dirB = be1;
+                            else if(bk == 2u)
+                                dirB = be2;
                             const VectorSingle cr = Cross(dirA, dirB);
                             const f32 lenSq = LengthSq(cr.xyz);
                             const f32 normTol = s_ParallelEdgeTol * s_ParallelEdgeTol * Max(LengthSq(dirA.xyz) * LengthSq(dirB.xyz), 1.0e-12f);
@@ -1449,9 +1417,14 @@ void CollideMeshesMulti(
                         VectorSingle bestBv = bv0InA;
                         f32 minProj = Dot(bestAxisInA.xyz, bv0InA.xyz);
                         const f32 p1 = Dot(bestAxisInA.xyz, bv1InA.xyz);
-                        if(p1 < minProj){ minProj = p1; bestBv = bv1InA; }
+                        if(p1 < minProj){
+                            minProj = p1;
+                            bestBv = bv1InA;
+                        }
                         const f32 p2 = Dot(bestAxisInA.xyz, bv2InA.xyz);
-                        if(p2 < minProj){ bestBv = bv2InA; }
+                        if(p2 < minProj){
+                            bestBv = bv2InA;
+                        }
                         const VectorSingle wCenter = TransformPointValues(posA, rotA, bestBv);
                         const VectorSingle wB = wCenter - nAtoB * rB;
                         const VectorSingle wA = wCenter - nAtoB * (winSep + rB);
@@ -1498,9 +1471,14 @@ void CollideMeshesMulti(
                         VectorSingle bestAv = av0;
                         f32 maxProj = Dot(bestAxisInA.xyz, av0.xyz);
                         const f32 p1 = Dot(bestAxisInA.xyz, av1.xyz);
-                        if(p1 > maxProj){ maxProj = p1; bestAv = av1; }
+                        if(p1 > maxProj){
+                            maxProj = p1;
+                            bestAv = av1;
+                        }
                         const f32 p2 = Dot(bestAxisInA.xyz, av2.xyz);
-                        if(p2 > maxProj){ bestAv = av2; }
+                        if(p2 > maxProj){
+                            bestAv = av2;
+                        }
                         const VectorSingle wCenter = TransformPointValues(posA, rotA, bestAv);
                         const VectorSingle wA = wCenter + nAtoB * rA;
                         const VectorSingle wB = wCenter + nAtoB * (winSep + rA);
@@ -1513,12 +1491,24 @@ void CollideMeshesMulti(
                     else{
                         VectorSingle a0 = av0;
                         VectorSingle a1 = av1;
-                        if(winAk == 1u){ a0 = av1; a1 = av2; }
-                        else if(winAk == 2u){ a0 = av2; a1 = av0; }
+                        if(winAk == 1u){
+                            a0 = av1;
+                            a1 = av2;
+                        }
+                        else if(winAk == 2u){
+                            a0 = av2;
+                            a1 = av0;
+                        }
                         VectorSingle b0 = bv0InA;
                         VectorSingle b1 = bv1InA;
-                        if(winBk == 1u){ b0 = bv1InA; b1 = bv2InA; }
-                        else if(winBk == 2u){ b0 = bv2InA; b1 = bv0InA; }
+                        if(winBk == 1u){
+                            b0 = bv1InA;
+                            b1 = bv2InA;
+                        }
+                        else if(winBk == 2u){
+                            b0 = bv2InA;
+                            b1 = bv0InA;
+                        }
                         f32 sSeg = 0.0f;
                         f32 tSeg = 0.0f;
                         VectorSingle cALoc(0.0f);

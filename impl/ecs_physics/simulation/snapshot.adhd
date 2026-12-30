@@ -363,15 +363,7 @@ u64 ComputePhysicsSubsystemsStateHash(const PhysicsSubsystemsBundle bundle){
     return hashSink.hash;
 }
 
-b8 ReadFullPhysicsSnapshotBodyWithSpans(
-    const Span<u8> bytes,
-    const usize payloadEnd,
-    const SnapshotWorldProvenance prov,
-    mut SnapshotByteReader ioR,
-    mut PhysicsWorld outWorld,
-    mut SnapshotWorldSectionSpans outSpans,
-    mut PhysicsSubsystemsBundle outBundle
-){
+b8 ReadFullPhysicsSnapshotBodyWithSpans(const Span<u8> bytes, const usize payloadEnd, const SnapshotWorldProvenance prov, mut SnapshotByteReader ioR, mut PhysicsWorld outWorld, mut SnapshotWorldSectionSpans outSpans, mut PhysicsSubsystemsBundle outBundle){
     u32 magic = 0u;
     u32 version = 0u;
     if(!ioR.readU32(bytes, magic) || !ioR.readU32(bytes, version))

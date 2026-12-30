@@ -123,10 +123,7 @@ namespace GpuTaskGraphCompilerDetail{
     if(sourceQueueInfo->familyIndex == destinationQueueInfo->familyIndex)
         return true;
 
-    const b8 usesConcurrentSharing = precomputedShareInfo
-        ? precomputedShareInfo->isConcurrent
-        : (!resource.hasQueueAdmission ? plan.sharingLut.logicalUsesConcurrent(resource.queueSharing) : ResourceUsesConcurrentQueueSharing(resource, plan.topology))
-    ;
+    const b8 usesConcurrentSharing = precomputedShareInfo ? precomputedShareInfo->isConcurrent : (!resource.hasQueueAdmission ? plan.sharingLut.logicalUsesConcurrent(resource.queueSharing) : ResourceUsesConcurrentQueueSharing(resource, plan.topology));
     if(usesConcurrentSharing){
         b8 concurrentPair = false;
         if(plan.sharingLut.validBitmask && (!resource.hasQueueAdmission || precomputedShareInfo)){

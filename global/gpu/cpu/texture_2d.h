@@ -123,8 +123,7 @@ struct GpuCpuTexture2D : GpuSpanDetail::GpuCpuTextureOpsBase<GpuCpuTexture2D<T>,
         const auto fetchTexel = [&](const i32 ix, const i32 iy)noexcept -> ValueT{
             u32 cx = 0u;
             u32 cy = 0u;
-            if(!GpuSpanDetail::ApplyAddressMode1D(ix, width, sampler.addressU, cx)
-                || !GpuSpanDetail::ApplyAddressMode1D(iy, height, sampler.addressV, cy))
+            if(!GpuSpanDetail::ApplyAddressMode1D(ix, width, sampler.addressU, cx) || !GpuSpanDetail::ApplyAddressMode1D(iy, height, sampler.addressV, cy))
                 return GpuSpanDetail::BorderTexelValue<ValueT>(sampler.borderColor);
             return texels[indexOf(cx, cy)];
         };
@@ -146,9 +145,7 @@ struct GpuCpuTexture2D : GpuSpanDetail::GpuCpuTextureOpsBase<GpuCpuTexture2D<T>,
 
     template<typename UvT>
     [[nodiscard]] ValueT sample(const GpuCpuSampler& sampler, const UvT& uv)const noexcept{
-        return mipLevels.empty()
-            ? sampleSingleMip(sampler, uv)
-            : sampleLevel(sampler, uv, sampler.mipLodBias);
+        return mipLevels.empty() ? sampleSingleMip(sampler, uv) : sampleLevel(sampler, uv, sampler.mipLodBias);
     }
 
     template<typename UvT>
@@ -158,9 +155,7 @@ struct GpuCpuTexture2D : GpuSpanDetail::GpuCpuTextureOpsBase<GpuCpuTexture2D<T>,
 
     template<typename UvT>
     [[nodiscard]] ValueT sampleLevel(const GpuCpuSampler& sampler, const UvT& uv, const f32 lod)const noexcept{
-        return GpuSpanDetail::SampleMipFiltered<ValueT>(*this, sampler, lod, [&](const GpuCpuTexture2D<T>& mv)noexcept{
-            return mv.sampleSingleMip(sampler, uv);
-        });
+        return GpuSpanDetail::SampleMipFiltered<ValueT>(*this, sampler, lod, [&](const GpuCpuTexture2D<T>& mv)noexcept{ return mv.sampleSingleMip(sampler, uv); });
     }
 
     template<typename UvT>
@@ -195,8 +190,7 @@ struct GpuCpuTexture2D : GpuSpanDetail::GpuCpuTextureOpsBase<GpuCpuTexture2D<T>,
         const auto fetchScalar = [&](const i32 ix, const i32 iy)noexcept -> f32{
             u32 cx = 0u;
             u32 cy = 0u;
-            if(!GpuSpanDetail::ApplyAddressMode1D(ix, width, sampler.addressU, cx)
-                || !GpuSpanDetail::ApplyAddressMode1D(iy, height, sampler.addressV, cy))
+            if(!GpuSpanDetail::ApplyAddressMode1D(ix, width, sampler.addressU, cx) || !GpuSpanDetail::ApplyAddressMode1D(iy, height, sampler.addressV, cy))
                 return sampler.borderColor.x;
             return GpuSpanDetail::ExtractFloatChannel0(texels[indexOf(cx, cy)]);
         };
@@ -213,12 +207,7 @@ struct GpuCpuTexture2D : GpuSpanDetail::GpuCpuTextureOpsBase<GpuCpuTexture2D<T>,
         f32 ty = 0.0f;
         f32 tzUnused = 0.0f;
         GpuSpanDetail::ComputeLinearTexelCoords3D(static_cast<f32>(uv.x), static_cast<f32>(uv.y), 0.0f, width, height, 1u, x0, y0, zUnused, tx, ty, tzUnused);
-        const SIMDVectorSingle samples = VectorSet(
-            fetchScalar(x0, y0),
-            fetchScalar(x0 + 1, y0),
-            fetchScalar(x0, y0 + 1),
-            fetchScalar(x0 + 1, y0 + 1)
-        );
+        const SIMDVectorSingle samples = VectorSet(fetchScalar(x0, y0), fetchScalar(x0 + 1, y0), fetchScalar(x0, y0 + 1), fetchScalar(x0 + 1, y0 + 1));
         const SIMDVectorSingle passBits = GpuSpanDetail::ApplyCompareOp4(sampler.compareOp, VectorReplicate(cmpValue), samples);
         const SIMDVectorSingle col0 = VectorSwizzle<0u, 2u, 0u, 2u>(passBits);
         const SIMDVectorSingle col1 = VectorSwizzle<1u, 3u, 1u, 3u>(passBits);
@@ -238,8 +227,7 @@ struct GpuCpuTexture2D : GpuSpanDetail::GpuCpuTextureOpsBase<GpuCpuTexture2D<T>,
         const auto fetchTexel = [&](const i32 ix, const i32 iy)noexcept -> ValueT{
             u32 cx = 0u;
             u32 cy = 0u;
-            if(!GpuSpanDetail::ApplyAddressMode1D(ix, width, sampler.addressU, cx)
-                || !GpuSpanDetail::ApplyAddressMode1D(iy, height, sampler.addressV, cy))
+            if(!GpuSpanDetail::ApplyAddressMode1D(ix, width, sampler.addressU, cx) || !GpuSpanDetail::ApplyAddressMode1D(iy, height, sampler.addressV, cy))
                 return GpuSpanDetail::BorderTexelValue<ValueT>(sampler.borderColor);
             return texels[indexOf(cx, cy)];
         };

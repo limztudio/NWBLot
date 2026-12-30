@@ -32,13 +32,7 @@ void PopulateReflectionFrameSettingsParameters(const ReflectionSettings settings
         outParameters.diagnosticsEnabled = 0u;
 }
 
-ReflectionFrameParameters ResolveReflectionUploadFrameParameters(
-    const ReflectionFrameParameters baseParameters,
-    const ReflectionHistoryPlan historyPlan,
-    const ReflectionFeedbackPlan feedbackPlan,
-    const b8 feedbackReserved,
-    const b8 hardwarePreparationReady
-){
+ReflectionFrameParameters ResolveReflectionUploadFrameParameters(const ReflectionFrameParameters baseParameters, const ReflectionHistoryPlan historyPlan, const ReflectionFeedbackPlan feedbackPlan, const b8 feedbackReserved, const b8 hardwarePreparationReady){
     ReflectionFrameParameters parameters = baseParameters;
     if(!hardwarePreparationReady)
         parameters.hardwareEnabled = 0u;

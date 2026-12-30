@@ -43,12 +43,7 @@ class OpaqueCsgIntervalClearBuilder : NoCopy{
 }
 
 
-Expected<GpuTaskId> DeclareCsgIntervalRectClearTask(
-    const CsgIntervalRectClearDesc desc,
-    mut GpuTaskGraph graph,
-    mut RendererCsgSystem csgSystem,
-    mut GraphClearTimingRecordState clearTimingState
-){
+Expected<GpuTaskId> DeclareCsgIntervalRectClearTask(const CsgIntervalRectClearDesc desc, mut GpuTaskGraph graph, mut RendererCsgSystem csgSystem, mut GraphClearTimingRecordState clearTimingState){
     if(!desc.csgReceiverEventCountDescriptor.valid() || !desc.csgRemovedIntervalCountDescriptor.valid())
         return MakeUnexpected(Failure());
 
@@ -64,11 +59,7 @@ Expected<GpuTaskId> DeclareCsgIntervalRectClearTask(
         WriteTextureUse(desc.csgRemovedIntervalCount, desc.csgRemovedIntervalCountSubresources, ResourceStates::UnorderedAccess)
     );
     GpuTaskDesc clearDesc;
-    clearDesc.setIdentity(desc.identity)
-        .setMarkerLabel(desc.markerLabel)
-        .setScheduling(scheduling)
-        .setDependency(desc.dependencyTask)
-        .setResourceUses(uses);
+    clearDesc.setIdentity(desc.identity).setMarkerLabel(desc.markerLabel).setScheduling(scheduling).setDependency(desc.dependencyTask).setResourceUses(uses);
 
     u32 rectMinX = 0u;
     u32 rectMinY = 0u;
@@ -86,27 +77,13 @@ Expected<GpuTaskId> DeclareCsgIntervalRectClearTask(
     mut GraphClearTimingRecordState timingState = clearTimingState;
     GpuGraphComputePass clearPass(clearDesc, graph, csgSystem.graphics(), csgSystem.kernelPipelineCache());
     clearPass.endRenderPassBeforeLaunch();
-    clearPass.setDiscarded(lambda[mut timingState]() -> void{
-        timingState.discarded();
-    });
+    clearPass.setDiscarded(lambda[mut timingState]() -> void{ timingState.discarded(); });
     const auto taskResult = clearPass.submitBatch(
         lambda[mut timingState, const receiverEventCountDesc, const removedIntervalCountDesc, const rectMinX, const rectMinY, const rectMaxX, const rectMaxY](mut GpuKernelCommandContext ctx, const GpuTaskRecordContext context) -> b8{
             const b8 timingStarted = timingState.beforeClear(ctx.commandList(), context);
             b8 ok = true;
             if(rectMaxX > rectMinX && rectMaxY > rectMinY){
-                ok = GpuDispatchGroups(
-                    ctx,
-                    CsgIntervalRectClearPipeline,
-                    DivideUp(rectMaxX - rectMinX, 8u),
-                    DivideUp(rectMaxY - rectMinY, 8u),
-                    1u,
-                    receiverEventCountDesc,
-                    removedIntervalCountDesc,
-                    rectMinX,
-                    rectMinY,
-                    rectMaxX,
-                    rectMaxY
-                );
+                ok = GpuDispatchGroups(ctx, CsgIntervalRectClearPipeline, DivideUp(rectMaxX - rectMinX, 8u), DivideUp(rectMaxY - rectMinY, 8u), 1u, receiverEventCountDesc, removedIntervalCountDesc, rectMinX, rectMinY, rectMaxX, rectMaxY);
             }
             if(timingStarted){
                 if(ok)

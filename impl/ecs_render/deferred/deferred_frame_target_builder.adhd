@@ -21,14 +21,7 @@ class DeferredFrameTargetBuilder : NoCopy{
     private mut RendererCsgSystem m_csg;
     private mut RendererRayTracingSystem m_rayTracing;
 
-    public DeferredFrameTargetBuilder(
-        mut GraphicsRuntime graphics,
-        mut RendererRayTracingState rayTracingState,
-        mut RendererDeferredSystem deferred,
-        mut RendererAvboitSystem avboit,
-        mut RendererCsgSystem csg,
-        mut RendererRayTracingSystem rayTracing
-    ){
+    public DeferredFrameTargetBuilder(mut GraphicsRuntime graphics, mut RendererRayTracingState rayTracingState, mut RendererDeferredSystem deferred, mut RendererAvboitSystem avboit, mut RendererCsgSystem csg, mut RendererRayTracingSystem rayTracing){
         this.m_graphics = graphics;
         this.m_rayTracingState = rayTracingState;
         this.m_deferred = deferred;

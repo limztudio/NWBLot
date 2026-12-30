@@ -274,9 +274,7 @@ void TemplateInstantiationCollector::collectSubstitutedTemplateInstantiationsInE
     };
     collectSubstitutedTypeArgs(Span<const TypeArg>(expr.callTemplateArgs.data(), expr.callTemplateArgs.size()));
     collectSubstitutedTypeArgs(Span<const TypeArg>(expr.deducedTemplateArgs.data(), expr.deducedTemplateArgs.size()));
-    const Span<const TypeArg> effectiveArgs = !expr.callTemplateArgs.empty()
-        ? Span<const TypeArg>(expr.callTemplateArgs)
-        : Span<const TypeArg>(expr.deducedTemplateArgs);
+    const Span<const TypeArg> effectiveArgs = !expr.callTemplateArgs.empty() ? Span<const TypeArg>(expr.callTemplateArgs) : Span<const TypeArg>(expr.deducedTemplateArgs);
     if(!effectiveArgs.empty() && expr.kind == ExprKind::Call && expr.lhs && expr.lhs->kind == ExprKind::Identifier){
         TypeRef tempCallType(m_arena);
         tempCallType.name = expr.lhs->text;
@@ -369,8 +367,10 @@ void TemplateInstantiationCollector::instantiateClassTemplate(const ClassDecl& t
         }
         return false;
     };
-    if(hasInstantiation(Span<const ClassTemplateInstantiation* const>(unit.templateInstantiations.data(), unit.templateInstantiations.size()))
-        || hasInstantiation(Span<const ClassTemplateInstantiation* const>(m_activeInstantiations.data(), m_activeInstantiations.size())))
+    if(
+        hasInstantiation(Span<const ClassTemplateInstantiation* const>(unit.templateInstantiations.data(), unit.templateInstantiations.size()))
+        || hasInstantiation(Span<const ClassTemplateInstantiation* const>(m_activeInstantiations.data(), m_activeInstantiations.size()))
+    )
         return;
 
     ClassTemplateInstantiation* inst = AllocateAstNode<ClassTemplateInstantiation>(m_arena);

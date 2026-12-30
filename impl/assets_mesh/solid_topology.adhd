@@ -54,11 +54,7 @@ b8 EqualDoubleLaneProducts(const VectorDouble lhs, const VectorDouble rhs){
 b8 DegenerateTriangle(const VectorDouble a, const VectorDouble b, const VectorDouble c){
     const VectorDouble ab = b - a;
     const VectorDouble ac = c - a;
-    return
-        EqualDoubleLaneProducts(ab.yzww, ac.zyww)
-        && EqualDoubleLaneProducts(ab.zxww, ac.xzww)
-        && EqualDoubleLaneProducts(ab.xyww, ac.yxww)
-    ;
+    return EqualDoubleLaneProducts(ab.yzww, ac.zyww) && EqualDoubleLaneProducts(ab.zxww, ac.xzww) && EqualDoubleLaneProducts(ab.xyww, ac.yxww);
 }
 
 f64 RelativeTriangleVolume(const VectorDouble a, const VectorDouble b, const VectorDouble c, const VectorDouble origin){
@@ -83,12 +79,7 @@ u32 FindMeshTopologyComponent(const u32 triangle, mut Vector<u32> inOutParents){
     return current;
 }
 
-void JoinMeshTopologyComponents(
-    const u32 first,
-    const u32 second,
-    mut Vector<u32> inOutParents,
-    mut Vector<u8> inOutRanks
-){
+void JoinMeshTopologyComponents(const u32 first, const u32 second, mut Vector<u32> inOutParents, mut Vector<u8> inOutRanks){
     u32 firstRoot = FindMeshTopologyComponent(first, inOutParents);
     u32 secondRoot = FindMeshTopologyComponent(second, inOutParents);
     if(firstRoot == secondRoot)
@@ -164,9 +155,7 @@ void RadixSortTriangleEdges(mut Vector<TriangleEdge> inOutEdges, const u64 xorDi
 void SortTriangleEdgesByPositions(mut Vector<TriangleEdge> inOutEdges){
     const usize count = inOutEdges.size();
     if(count < 256u){
-        SortSequence<TriangleEdge>(inOutEdges, lambda[](const TriangleEdge lhs, const TriangleEdge rhs) -> b8{
-            return lhs.positions < rhs.positions;
-        });
+        SortSequence<TriangleEdge>(inOutEdges, lambda[](const TriangleEdge lhs, const TriangleEdge rhs) -> b8{ return lhs.positions < rhs.positions; });
         return;
     }
 
@@ -180,11 +169,7 @@ void SortTriangleEdgesByPositions(mut Vector<TriangleEdge> inOutEdges){
     RadixSortTriangleEdges(inOutEdges, xorDiff);
 }
 
-b8 PrepareSolidTopologyCache(
-    const usize vertexCount,
-    const Span<u32> triangleIndices,
-    mut SolidTopologyCache outCache
-){
+b8 PrepareSolidTopologyCache(const usize vertexCount, const Span<u32> triangleIndices, mut SolidTopologyCache outCache){
     outCache.valid = false;
     outCache.hasAnyPotentiallySolidComponent = false;
     if(triangleIndices.empty() || (triangleIndices.size() % cast<usize>(s_MeshletTriangleIndexCount)) != 0u)
@@ -207,11 +192,7 @@ b8 PrepareSolidTopologyCache(
         const u32 a = triangleIndices[base];
         const u32 b = triangleIndices[base + 1u];
         const u32 c = triangleIndices[base + 2u];
-        if(
-            cast<usize>(a) >= vertexCount
-            || cast<usize>(b) >= vertexCount
-            || cast<usize>(c) >= vertexCount
-        )
+        if(cast<usize>(a) >= vertexCount || cast<usize>(b) >= vertexCount || cast<usize>(c) >= vertexCount)
             return false;
         if(a == b || b == c || c == a)
             invalidTriangles[cast<usize>(triangle)] = 1u;
@@ -259,13 +240,7 @@ b8 PrepareSolidTopologyCache(
     return true;
 }
 
-b8 FinalizeMeshSolidTriangleWordsWithCache(
-    const Span<f32x3u> positions,
-    const Span<u32> triangleIndices,
-    const SolidTopologyCache cache,
-    mut SolidTopologyScratch scratch,
-    mut Vector<u32> outWords
-){
+b8 FinalizeMeshSolidTriangleWordsWithCache(const Span<f32x3u> positions, const Span<u32> triangleIndices, const SolidTopologyCache cache, mut SolidTopologyScratch scratch, mut Vector<u32> outWords){
     const usize triangleCount = cache.triangleCount;
     if(
         !cache.valid
@@ -318,11 +293,7 @@ b8 FinalizeMeshSolidTriangleWordsWithCache(
     return true;
 }
 
-b8 BuildSolidTriangleWordsInto(
-    const Span<f32x3u> positions,
-    const Span<u32> triangleIndices,
-    mut Vector<u32> outWords
-){
+b8 BuildSolidTriangleWordsInto(const Span<f32x3u> positions, const Span<u32> triangleIndices, mut Vector<u32> outWords){
     SolidTopologyCache cache;
     if(!PrepareSolidTopologyCache(positions.size(), triangleIndices, cache))
         return false;

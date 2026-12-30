@@ -486,8 +486,7 @@ Expected<VkBuildAccelerationStructureFlagsKHR> ConvertAccelStructBuildFlags(cons
         | static_cast<u8>(RayTracingAccelStructBuildFlags::PreferFastBuild)
         | static_cast<u8>(RayTracingAccelStructBuildFlags::MinimizeMemory)
         | static_cast<u8>(RayTracingAccelStructBuildFlags::PerformUpdate)
-        | static_cast<u8>(RayTracingAccelStructBuildFlags::AllowEmptyInstances)
-    ;
+        | static_cast<u8>(RayTracingAccelStructBuildFlags::AllowEmptyInstances);
     const u8 flagBits = static_cast<u8>(buildFlags);
     if((flagBits & static_cast<u8>(~s_KnownFlags)) != 0u){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to {}: acceleration-structure build flags contain unknown bits"), operationName);

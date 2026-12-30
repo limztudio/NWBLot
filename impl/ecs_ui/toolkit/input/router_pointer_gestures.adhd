@@ -47,13 +47,7 @@ void AppendRouterPointerGesture(
     ++inoutNextActionSequence;
 }
 
-b8 TryUpdateRouterPointerGesture(
-    const Point position,
-    const b8 completed,
-    mut Vector<PointerGestureRecord> pointerGestures,
-    mut u64 inOutActiveGestureSequence,
-    mut u64 inOutNextActionSequence
-){
+b8 TryUpdateRouterPointerGesture(const Point position, const b8 completed, mut Vector<PointerGestureRecord> pointerGestures, mut u64 inOutActiveGestureSequence, mut u64 inOutNextActionSequence){
     if(inOutActiveGestureSequence == 0u)
         return true;
     for(usize index = 0u; index < pointerGestures.size(); ++index){
@@ -79,15 +73,7 @@ b8 TryUpdateRouterPointerGesture(
     return true;
 }
 
-void AppendRouterActivation(
-    const HitTarget target,
-    const u64 layoutGeneration,
-    const InputActionSource origin,
-    const InputSource inputSource,
-    mut Vector<InputAction> actions,
-    mut u64 inOutNextActionSequence,
-    mut InputRoutingResult inOutResult
-){
+void AppendRouterActivation(const HitTarget target, const u64 layoutGeneration, const InputActionSource origin, const InputSource inputSource, mut Vector<InputAction> actions, mut u64 inOutNextActionSequence, mut InputRoutingResult inOutResult){
     if(actions.size() == s_InputMaxActions || inOutNextActionSequence == 0u){
         inOutResult.activationOverflow = true;
         return;
@@ -133,13 +119,7 @@ void AppendRouterContextMenu(
     ++inOutNextActionSequence;
 }
 
-void AssignRouterFocus(
-    const HitTarget target,
-    mut Vector<CommandSource> commandSources,
-    mut WidgetId inOutFocus,
-    mut u64 inOutFocusDeclaration,
-    mut ControlToken inOutFocusControl
-){
+void AssignRouterFocus(const HitTarget target, mut Vector<CommandSource> commandSources, mut WidgetId inOutFocus, mut u64 inOutFocusDeclaration, mut ControlToken inOutFocusControl){
     if(inOutFocus != target.id || inOutFocusDeclaration != target.declarationGeneration || inOutFocusControl != target.control)
         RetireRouterCommandFocus(commandSources);
     inOutFocus = target.id;
@@ -147,32 +127,17 @@ void AssignRouterFocus(
     inOutFocusControl = target.control;
 }
 
-b8 IsCurrentRouterContextMenuOwner(
-    const Span<HitTarget> targets,
-    const Span<TargetLookup> lookup,
-    const Span<PopupRecord> popups,
-    const b8 windowFocused,
-    const TargetOwner owner
-){
+b8 IsCurrentRouterContextMenuOwner(const Span<HitTarget> targets, const Span<TargetLookup> lookup, const Span<PopupRecord> popups, const b8 windowFocused, const TargetOwner owner){
     if(!windowFocused || owner.declarationGeneration == 0u)
         return false;
     const Expected<usize> targetIndex = FindTargetIndexInTable(targets, lookup, owner.target, owner.declarationGeneration);
     if(!targetIndex.has_value())
         return false;
     const HitTarget target = targets[targetIndex.value()];
-    return
-        target.contextMenu
-        && IsRouterTargetInteractive(targets, lookup, popups, target)
-        && target.popup == owner.popup
-        && target.control == owner.control
-    ;
+    return target.contextMenu && IsRouterTargetInteractive(targets, lookup, popups, target) && target.popup == owner.popup && target.control == owner.control;
 }
 
-b8 AcceptsRouterPointerSource(
-    const InputSource activePointerSource,
-    const PointerSourceTable pointerSources,
-    const InputSource source
-){
+b8 AcceptsRouterPointerSource(const InputSource activePointerSource, const PointerSourceTable pointerSources, const InputSource source){
     if(!source.valid() || (activePointerSource.valid() && activePointerSource != source))
         return false;
     return !pointerSources.hasInertSource(source);
@@ -184,10 +149,7 @@ b8 WantsRouterPointer(const PointerSourceTable pointerSources, const b8 hasPopup
     return hasPopup || hover.valid();
 }
 
-Expected<InputEvent> TryResolveRouterPointerEvent(
-    const InputEvent event,
-    mut PointerBindingTable pointerBindings
-){
+Expected<InputEvent> TryResolveRouterPointerEvent(const InputEvent event, mut PointerBindingTable pointerBindings){
     if(!IsPointerInputEventType(event.type))
         return event;
     if(!event.source.valid() || !IsFinite(VectorSingle(event.position.x, event.position.y, 0.0f, 0.0f)))

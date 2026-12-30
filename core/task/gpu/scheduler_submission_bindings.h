@@ -125,13 +125,7 @@ public:
 
 public:
     [[nodiscard]] b8 empty()const noexcept{ return m_entries.empty(); }
-    [[nodiscard]] b8 resolve(
-        const GpuTaskGraph::DeclarationReadView& declarationAccess,
-        const GpuCompiledGraph::ReadView& planAccess,
-        const GpuSubmissionPacketRange& range,
-        u64 cpuDomainIdentity,
-        Span<const GpuTaskGraphTaskCompletionBinding> bindings
-    );
+    [[nodiscard]] b8 resolve(const GpuTaskGraph::DeclarationReadView& declarationAccess, const GpuCompiledGraph::ReadView& planAccess, const GpuSubmissionPacketRange& range, u64 cpuDomainIdentity, Span<const GpuTaskGraphTaskCompletionBinding> bindings);
     [[nodiscard]] b8 packetHasBinding(GpuSubmissionPacketId packet)const noexcept;
     void attachPacket(Device& device, GpuSubmissionPacketId packet, const QueueSubmissionToken& token);
     void cancelUnattached(CpuTaskScheduler& cpuScheduler)noexcept;

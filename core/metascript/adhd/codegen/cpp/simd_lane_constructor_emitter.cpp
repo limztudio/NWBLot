@@ -55,9 +55,7 @@ b8 SimdConstructorEmitter::tryEmitLaneConstructor(const b8 isDouble, const b8 is
             }
         }
         if(allInPlaceOrZero && inPlaceBase && (!inPlaceRegType.empty() || (inPlaceMask & (inPlaceMask - 1u)) != 0u)){
-            const u32 effInPlaceZeroedAbove = !inPlaceRegType.empty()
-                ? SimdLaneZeroAnalysis::InferSimdRegZeroedAboveLane(*inPlaceBase, isDouble, &m_emitter.m_symbols, m_emitter.activeLocalVarDecls())
-                : inPlaceZeroedAbove;
+            const u32 effInPlaceZeroedAbove = !inPlaceRegType.empty() ? SimdLaneZeroAnalysis::InferSimdRegZeroedAboveLane(*inPlaceBase, isDouble, &m_emitter.m_symbols, m_emitter.activeLocalVarDecls()) : inPlaceZeroedAbove;
             const u8 naturalLoadMask = static_cast<u8>((1u << effInPlaceZeroedAbove) - 1u);
             if(inPlaceMask == 0xFu || (inPlaceMask & naturalLoadMask) == naturalLoadMask){
                 if(!inPlaceRegType.empty()){
@@ -127,13 +125,7 @@ b8 SimdConstructorEmitter::tryEmitLaneConstructor(const b8 isDouble, const b8 is
                 if(!matchedNegated)
                     matchedSingle = SimdExpressionAnalysis::TryMatchSingleLaneAccess(arguments[i], base, idx);
             }
-            if(
-                (matchedNegated || matchedSingle)
-                && base
-                && idx == i
-                && SimdVectorSourceAnalysis::TryGetFloatVectorSourceInfo(*base, isDouble, baseRegType, baseLoadFn, baseZeroedAbove)
-                && idx < baseZeroedAbove
-            ){
+            if((matchedNegated || matchedSingle) && base && idx == i && SimdVectorSourceAnalysis::TryGetFloatVectorSourceInfo(*base, isDouble, baseRegType, baseLoadFn, baseZeroedAbove) && idx < baseZeroedAbove){
                 if(!negBase){
                     negBase = base;
                     negRegType = baseRegType;
@@ -156,9 +148,7 @@ b8 SimdConstructorEmitter::tryEmitLaneConstructor(const b8 isDouble, const b8 is
         }
         const u8 negUsedMask = static_cast<u8>(negMask | posMask);
         if(allNegInPlaceOrZero && negBase && negMask != 0u && (!negRegType.empty() || (negUsedMask & (negUsedMask - 1u)) != 0u)){
-            const u32 effNegZeroedAbove = !negRegType.empty()
-                ? SimdLaneZeroAnalysis::InferSimdRegZeroedAboveLane(*negBase, isDouble, &m_emitter.m_symbols, m_emitter.activeLocalVarDecls())
-                : negZeroedAbove;
+            const u32 effNegZeroedAbove = !negRegType.empty() ? SimdLaneZeroAnalysis::InferSimdRegZeroedAboveLane(*negBase, isDouble, &m_emitter.m_symbols, m_emitter.activeLocalVarDecls()) : negZeroedAbove;
             const u8 naturalZeroLaneMask = static_cast<u8>(~((1u << effNegZeroedAbove) - 1u) & 0xFu & ~negMask);
             const u8 effectivePosMask = static_cast<u8>(posMask | naturalZeroLaneMask);
             if(negMask == 0xFu && posMask == 0u){
@@ -374,9 +364,7 @@ b8 SimdConstructorEmitter::tryEmitLaneConstructor(const b8 isDouble, const b8 is
         MStringView constSecondVec;
         if(canSwizzleOrPermute && v0 && !v1 && (zeroLaneMask != 0u || unitLaneMask != 0u)){
             if(unitLaneMask == 0u){
-                constSecondVec = isInt
-                    ? (isDouble ? "::VectorDoubleFalseInt()" : "::VectorFalseInt()")
-                    : (isDouble ? "::VectorDoubleZero()" : "::VectorZero()");
+                constSecondVec = isInt ? (isDouble ? "::VectorDoubleFalseInt()" : "::VectorFalseInt()") : (isDouble ? "::VectorDoubleZero()" : "::VectorZero()");
             }
             else if(zeroLaneMask == 0u){
                 constSecondVec = isDouble ? "::s_DoubleSIMDOne" : "::s_SIMDOne";

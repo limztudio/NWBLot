@@ -552,10 +552,7 @@ void VerifyMath_FrustumSphereTangencyAndZeroRadiusKeepContainmentBoundary(){
     Array<f32x4, 6u> planes;
     ReadFrustumPlanes(frustum, planes);
     const Array<f32, 6u> centers = Array<f32, 6u>(0.5f, 0.25f, 1.5f, 9.5f, 10.5f, 1.0f);
-    const Array<ContainmentType, 6u> expected = Array<ContainmentType, 6u>(
-        ContainmentType::Intersects, ContainmentType::Disjoint, ContainmentType::Contains,
-        ContainmentType::Contains, ContainmentType::Intersects, ContainmentType::Contains
-    );
+    const Array<ContainmentType, 6u> expected = Array<ContainmentType, 6u>(ContainmentType::Intersects, ContainmentType::Disjoint, ContainmentType::Contains, ContainmentType::Contains, ContainmentType::Intersects, ContainmentType::Contains);
     for(usize index = 0u; index < centers.size(); ++index){
         ScopedTestTrace trace(index);
         f32 radius = 0.5f;
@@ -686,12 +683,7 @@ void VerifyMath_DoubleDecompositionReconstructsNoncommutingRotationsWithNegative
     EXPECT_NEAR(actualMat._43, expectedMat._43, 4.0e-15);
     EXPECT_EQ(actualMat._44, expectedMat._44);
 
-    const MatrixDouble shear = MakeRowsDouble(
-        VectorDouble(1.0, 0.5, 0.0, 0.0),
-        VectorDouble(0.0, 1.0, 0.0, 0.0),
-        VectorDouble(0.0, 0.0, 1.0, 0.0),
-        VectorDouble(0.0, 0.0, 0.0, 1.0)
-    );
+    const MatrixDouble shear = MakeRowsDouble(VectorDouble(1.0, 0.5, 0.0, 0.0), VectorDouble(0.0, 1.0, 0.0, 0.0), VectorDouble(0.0, 0.0, 1.0, 0.0), VectorDouble(0.0, 0.0, 0.0, 1.0));
     MatrixDouble decompositionCheck7 = MatrixDouble();
     EXPECT_FALSE(MatrixDoubleDecompose(shear, decompositionCheck7));
 }
@@ -710,12 +702,7 @@ void VerifyMath_DoubleAffineAdmissionRejectsSingularNonfiniteAndProjectiveMatric
     EXPECT_FALSE(MatrixDoubleIsInvertibleAffine(MakeScalingDouble(1.0, 1.0, 0.0), 0.0, 0.0));
     EXPECT_FALSE(MatrixDoubleIsAffine(MakeTranslationDouble(posInf, 0.0, 0.0), 0.0));
 
-    const MatrixDouble projective = MakeRowsDouble(
-        VectorDouble(1.0, 0.0, 0.0, 0.0),
-        VectorDouble(0.0, 1.0, 0.0, 0.0),
-        VectorDouble(0.0, 0.0, 1.0, 0.0),
-        VectorDouble(0.0, 0.0, pNeg40, 1.0)
-    );
+    const MatrixDouble projective = MakeRowsDouble(VectorDouble(1.0, 0.0, 0.0, 0.0), VectorDouble(0.0, 1.0, 0.0, 0.0), VectorDouble(0.0, 0.0, 1.0, 0.0), VectorDouble(0.0, 0.0, pNeg40, 1.0));
     EXPECT_FALSE(MatrixDoubleIsAffine(projective, pNeg41));
     EXPECT_TRUE(MatrixDoubleIsAffine(projective, pNeg39));
 }
@@ -984,12 +971,7 @@ void VerifyMath_DoubleNormalizationRejectsDegenerateNonfiniteAndUnderflowedLengt
     const f64 pNeg80 = bit_cast<f64>(cast<u64>(0x3af0000000000000u));
 
     const VectorDouble fallback = VectorDouble(0.0, 1.0, 0.0, 9.0);
-    const Array<f64x4, 4> invalid = MakeF64x4Array4(
-        VectorDouble(0.0, 0.0, 0.0, 5.0),
-        VectorDouble(posInf, 0.0, 0.0, 0.0),
-        VectorDouble(0.0, qnan, 0.0, 0.0),
-        VectorDouble(subMin, 0.0, 0.0, 0.0)
-    );
+    const Array<f64x4, 4> invalid = MakeF64x4Array4(VectorDouble(0.0, 0.0, 0.0, 5.0), VectorDouble(posInf, 0.0, 0.0, 0.0), VectorDouble(0.0, qnan, 0.0, 0.0), VectorDouble(subMin, 0.0, 0.0, 0.0));
 
     for(const f64x4 item : invalid){
         const VectorDouble input = VectorDouble(item);

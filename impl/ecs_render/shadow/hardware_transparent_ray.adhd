@@ -25,23 +25,14 @@ b8 NwbHwShadowBuildRay(const NwbHardwareTransparentShadowParams params, const De
     ray.TMin = 0.0f;
     ray.TMax = 0.0f;
 
-    const i32x3u texel = i32x3u(
-        cast<i32>(Min(halfPixel.x * params.receiverFactor, params.width - 1u)),
-        cast<i32>(Min(halfPixel.y * params.receiverFactor, params.height - 1u)),
-        0
-    );
+    const i32x3u texel = i32x3u(cast<i32>(Min(halfPixel.x * params.receiverFactor, params.width - 1u)), cast<i32>(Min(halfPixel.y * params.receiverFactor, params.height - 1u)), 0);
     if(deferredResources.gbufferDepth.load(texel).x >= s_SceneBackgroundDepth)
         return false;
 
     const VectorSingle worldPosition = NwbGBufferQuantizeSampleXYZ(VectorSingle(deferredResources.gbufferWorldPosition.load(texel)));
     const VectorSingle normal = NwbGBufferDecodeNormalSample(VectorSingle(deferredResources.gbufferNormal.load(texel)));
 
-    const VectorSingle jitter = NwbShadowLowDiscrepancy2D(
-        halfPixel,
-        params.frameIndex * s_ShaderSwShadowTransparentSpp
-            + params.sampleIndex
-            + s_ShaderSwShadowTransparentJitterSalt
-    );
+    const VectorSingle jitter = NwbShadowLowDiscrepancy2D(halfPixel, params.frameIndex * s_ShaderSwShadowTransparentSpp + params.sampleIndex + s_ShaderSwShadowTransparentJitterSalt);
     const u32 lightCount = Min(NwbSceneLightCount(deferredResources.sceneShading), s_ShaderMaxSceneLights);
     const GpuBuffer<NwbSceneLight> lights = deferredResources.lightList;
     const f32 targetLightSlot = cast<f32>(params.lightSlot);
@@ -71,12 +62,7 @@ void NwbHwShadowStoreVisibility(const NwbHardwareTransparentShadowParams params,
         const VectorSingle prev = VectorSingle(outputImage[texel]);
         accumulated = accumulated + VectorHalf(cast<f16>(prev.x), cast<f16>(prev.y), cast<f16>(prev.z), 0.0h);
     }
-    outputImage[texel] = f32x4(
-        cast<f32>(accumulated.x),
-        cast<f32>(accumulated.y),
-        cast<f32>(accumulated.z),
-        1.0f
-    );
+    outputImage[texel] = f32x4(cast<f32>(accumulated.x), cast<f32>(accumulated.y), cast<f32>(accumulated.z), 1.0f);
 }
 
 

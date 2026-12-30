@@ -21,21 +21,9 @@ namespace __hidden_simd_lane_zero_analysis{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] u32 InferSimdRegZeroedAboveLaneImpl(
-    const Expr& expr,
-    b8 isDouble,
-    const SymbolTable* symbols,
-    Span<const Stmt* const> localVarDecls,
-    u32 depth
-)noexcept;
+[[nodiscard]] u32 InferSimdRegZeroedAboveLaneImpl(const Expr& expr, b8 isDouble, const SymbolTable* symbols, Span<const Stmt* const> localVarDecls, u32 depth)noexcept;
 
-[[nodiscard]] u32 InferCtorArgsZeroedAboveLane(
-    const Span<const Expr* const> arguments,
-    const b8 isDouble,
-    const SymbolTable* const symbols,
-    const Span<const Stmt* const> localVarDecls,
-    const u32 depth
-)noexcept{
+[[nodiscard]] u32 InferCtorArgsZeroedAboveLane(const Span<const Expr* const> arguments, const b8 isDouble, const SymbolTable* const symbols, const Span<const Stmt* const> localVarDecls, const u32 depth)noexcept{
     if(arguments.empty())
         return 2u;
     b8 allZero = true;
@@ -102,18 +90,9 @@ namespace __hidden_simd_lane_zero_analysis{
     return IsNonNegativeFiniteFloatLiteral(expr, symbols) && !SimdExpressionAnalysis::IsZeroScalarLiteral(expr, symbols);
 }
 
-[[nodiscard]] b8 HasFloatConstantTailLanes(
-    const Expr& expr,
-    const b8 isDouble,
-    const u32 fromLane,
-    const b8 allowZero,
-    const SymbolTable* const symbols,
-    const Span<const Stmt* const> localVarDecls
-)noexcept{
+[[nodiscard]] b8 HasFloatConstantTailLanes(const Expr& expr, const b8 isDouble, const u32 fromLane, const b8 allowZero, const SymbolTable* const symbols, const Span<const Stmt* const> localVarDecls)noexcept{
     const auto matchesScalar = [&](const Expr& scalarExpr)noexcept -> b8{
-        return allowZero
-            ? IsNonNegativeFiniteFloatLiteral(scalarExpr, symbols)
-            : IsPositiveFiniteFloatLiteral(scalarExpr, symbols);
+        return allowZero ? IsNonNegativeFiniteFloatLiteral(scalarExpr, symbols) : IsPositiveFiniteFloatLiteral(scalarExpr, symbols);
     };
     if(expr.resolvedSimdType.empty() && expr.resolvedUnalignedType.empty())
         return matchesScalar(expr);
@@ -144,13 +123,7 @@ namespace __hidden_simd_lane_zero_analysis{
     return false;
 }
 
-[[nodiscard]] u32 InferSimdRegZeroedAboveLaneImpl(
-    const Expr& expr,
-    const b8 isDouble,
-    const SymbolTable* const symbols,
-    const Span<const Stmt* const> localVarDecls,
-    const u32 depth
-)noexcept{
+[[nodiscard]] u32 InferSimdRegZeroedAboveLaneImpl(const Expr& expr, const b8 isDouble, const SymbolTable* const symbols, const Span<const Stmt* const> localVarDecls, const u32 depth)noexcept{
     if(depth > 6u)
         return 4u;
     const MStringView expectedSimd = FindFloatSimdRegisterTypeName(isDouble);
@@ -257,12 +230,7 @@ namespace __hidden_simd_lane_zero_analysis{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] u32 SimdLaneZeroAnalysis::InferSimdRegZeroedAboveLane(
-    const Expr& expr,
-    const b8 isDouble,
-    const SymbolTable* const symbols,
-    const Span<const Stmt* const> localVarDecls
-)noexcept{
+[[nodiscard]] u32 SimdLaneZeroAnalysis::InferSimdRegZeroedAboveLane(const Expr& expr, const b8 isDouble, const SymbolTable* const symbols, const Span<const Stmt* const> localVarDecls)noexcept{
     return __hidden_simd_lane_zero_analysis::InferSimdRegZeroedAboveLaneImpl(expr, isDouble, symbols, localVarDecls, 0u);
 }
 

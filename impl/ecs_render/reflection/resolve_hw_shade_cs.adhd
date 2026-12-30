@@ -66,15 +66,7 @@ VectorHalf NwbReflectionEvaluateShadeRecord(
         const VectorSingle geomNormal = NwbRayTraceTriangleGeometricNormal(material, rec.primitive, MatrixSingle(geometry.worldToObject));
         hit.geometricNormal = f32x4(geomNormal.x, geomNormal.y, geomNormal.z, 0.0f);
     }
-    hit.surface = NwbRayTraceEvaluateGeometrySurface(
-        material,
-        instanceSlot,
-        materialTypedSlot,
-        params.view.slot,
-        hitPos,
-        rayDir,
-        geometry
-    );
+    hit.surface = NwbRayTraceEvaluateGeometrySurface(material, instanceSlot, materialTypedSlot, params.view.slot, hitPos, rayDir, geometry);
 
     VectorHalf radiance = NwbRayTraceSurfaceRadiance(resources, hit, VectorSingle((-rayDir).xyz, 0.0f));
     if(rec.applyDistanceFade){

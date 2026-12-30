@@ -58,13 +58,7 @@ b8 TryResolveModelAttachmentJointQuery(const Span<SkeletonJointMatrix> jointPale
     return true;
 }
 
-void ResolveModelAttachmentJointQueryGroup(
-    const Span<usize> parentOrder,
-    const Span<SkeletonJointMatrix> jointPalette,
-    const usize groupBegin,
-    const usize groupEnd,
-    mut Vector<ModelAttachmentJointQuery> inoutQueries
-){
+void ResolveModelAttachmentJointQueryGroup(const Span<usize> parentOrder, const Span<SkeletonJointMatrix> jointPalette, const usize groupBegin, const usize groupEnd, mut Vector<ModelAttachmentJointQuery> inoutQueries){
     for(usize queryIndex = groupBegin; queryIndex < groupEnd; ++queryIndex){
         if(!TryResolveModelAttachmentJointQuery(jointPalette, inoutQueries[ResolveModelAttachmentQueryIndex(parentOrder, queryIndex)]))
             continue;
@@ -87,12 +81,7 @@ b8 ValidateModelStaticMeshParentJoint(const Name objectName, const Name parentOb
     if(parentJointIndex != s_SkeletonInvalidJointIndex)
         return true;
 
-    error(
-        "ModelSystem: static mesh object '{}' targets missing joint '{}' on skeleton object '{}'"
-        , objectName.resolvedText()
-        , parentJointName.resolvedText()
-        , parentObjectName.resolvedText()
-    );
+    error("ModelSystem: static mesh object '{}' targets missing joint '{}' on skeleton object '{}'", objectName.resolvedText(), parentJointName.resolvedText(), parentObjectName.resolvedText());
     return false;
 }
 
@@ -111,10 +100,7 @@ void BuildModelAttachmentIdentityOrder(const usize queryCount, mut Vector<usize>
         outOrder.push_back(queryIndex);
 }
 
-void BuildSortedModelAttachmentParentOrder(
-    const Span<ModelAttachmentJointQuery> jointQueries,
-    mut Vector<usize> outOrder
-){
+void BuildSortedModelAttachmentParentOrder(const Span<ModelAttachmentJointQuery> jointQueries, mut Vector<usize> outOrder){
     BuildModelAttachmentIdentityOrder(jointQueries.size(), outOrder);
     SortSequence<usize>(outOrder, lambda[const jointQueries](const usize lhs, const usize rhs) -> b8{
         const EntityID lhsParent = jointQueries[lhs].parentEntity;

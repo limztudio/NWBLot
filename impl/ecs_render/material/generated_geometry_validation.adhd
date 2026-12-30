@@ -37,9 +37,13 @@ class AliasFreeComputeEmulationGraphPlan{
         MaterialPassEmulationOutputIndex<u32> slots;
         for(const MaterialPassDrawItem item : source.computeDrawItems){
             const MaterialPassMeshResourceSnapshot mesh = item.mesh();
-            if((item.pipelineKey.csgMode != MaterialPipelineCsgMode::None) != requireCsg
-                || !mesh.emulationVertexBuffer.valid() || !mesh.emulationVertexHeapHandle.valid()
-                || !buffers.insert(MaterialEmulationBufferIdentity(mesh.emulationVertexBuffer)) || !slots.insert(mesh.emulationVertexHeapHandle.slot())){
+            if(
+                (item.pipelineKey.csgMode != MaterialPipelineCsgMode::None) != requireCsg
+                || !mesh.emulationVertexBuffer.valid()
+                || !mesh.emulationVertexHeapHandle.valid()
+                || !buffers.insert(MaterialEmulationBufferIdentity(mesh.emulationVertexBuffer))
+                || !slots.insert(mesh.emulationVertexHeapHandle.slot())
+            ){
                 this.reset();
                 return false;
             }

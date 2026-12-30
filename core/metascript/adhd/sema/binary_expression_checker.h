@@ -19,7 +19,9 @@ NWB_ADHD_BEGIN
 
 class BinaryExpressionChecker final{
 public:
-    explicit BinaryExpressionChecker(TypeChecker& checker)noexcept : m_checker(checker){}
+    explicit BinaryExpressionChecker(TypeChecker& checker)noexcept
+        : m_checker(checker)
+    {}
 
 
 public:

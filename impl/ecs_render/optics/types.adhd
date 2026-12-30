@@ -47,10 +47,7 @@ NwbOpticalInstance BuildRayTracingOpticalInstance(
             inOutHasUnspecifiedBoundaries = true;
         instance.flags |= s_ShaderRtOpticalInstanceFlagTransparent;
         ++inOutHeader.transparentCount;
-        const b8 finiteBounds = boundsValid
-            && IsFinite(boundsMin.xyz)
-            && IsFinite(boundsMax.xyz)
-            && boundsMin.x <= boundsMax.x && boundsMin.y <= boundsMax.y && boundsMin.z <= boundsMax.z;
+        const b8 finiteBounds = boundsValid && IsFinite(boundsMin.xyz) && IsFinite(boundsMax.xyz) && boundsMin.x <= boundsMax.x && boundsMin.y <= boundsMax.y && boundsMin.z <= boundsMax.z;
         if(finiteBounds){
             instance.flags |= s_ShaderRtOpticalInstanceFlagBoundsValid;
             if(!inOutHasBounds){
@@ -74,11 +71,7 @@ NwbOpticalInstance BuildRayTracingOpticalInstance(
     return instance;
 }
 
-NwbOpticalRuntimeInput MakeRayTracingOpticalRuntimeInputGpu(
-    const MatrixSingle objectToWorld,
-    const u32 localBoundsSlot,
-    const u32 instanceIndex
-){
+NwbOpticalRuntimeInput MakeRayTracingOpticalRuntimeInputGpu(const MatrixSingle objectToWorld, const u32 localBoundsSlot, const u32 instanceIndex){
     NwbOpticalRuntimeInput input;
     for(u32 row = 0u; row < 3u; ++row)
         input.rows[row] = AsUInt(f32x4u(objectToWorld[row]));

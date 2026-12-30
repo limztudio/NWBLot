@@ -109,11 +109,7 @@ u64 ResolveUiSkinColorRole(const StringView name){
     return cast<u64>(UiSkinColorRole::kCount);
 }
 
-Expected<usize> TryFindUiSkinRegionIndex(
-    const Span<UiSkinRegion> regions,
-    const Span<u32> regionIndex,
-    const Name name
-){
+Expected<usize> TryFindUiSkinRegionIndex(const Span<UiSkinRegion> regions, const Span<u32> regionIndex, const Name name){
     if(regions.size() <= s_UiSkinLinearLookupRegionLimit || regions.size() > s_UiSkinMaxRegionCount){
         for(usize i = 0u; i < regions.size(); ++i){
             if(regions[i].name == name)

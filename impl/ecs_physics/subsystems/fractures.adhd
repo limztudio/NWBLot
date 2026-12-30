@@ -22,11 +22,7 @@ class EcsTrackedFracture{
     public Name syncedFractureAsset = s_NameNone;
 }
 
-void DestroyTrackedFractureChunkEntities(
-    mut World world,
-    mut EcsTrackedFracture tracked,
-    mut HashMap<EntityID, BodyId> chunkEntityToBody
-){
+void DestroyTrackedFractureChunkEntities(mut World world, mut EcsTrackedFracture tracked, mut HashMap<EntityID, BodyId> chunkEntityToBody){
     for(usize i = 0u; i < tracked.spawnedChunkEntities.size(); ++i){
         const EntityID ce = tracked.spawnedChunkEntities[i];
         chunkEntityToBody.erase(ce);
@@ -36,14 +32,7 @@ void DestroyTrackedFractureChunkEntities(
     tracked.spawnedChunkEntities.clear();
 }
 
-void SyncFractureDetachedChunkEntities(
-    const PhysicsWorld physicsWorld,
-    const EntityID sourceEntity,
-    mut World world,
-    mut EcsTrackedFracture tracked,
-    mut FractureComponent fc,
-    mut HashMap<EntityID, BodyId> chunkEntityToBody
-){
+void SyncFractureDetachedChunkEntities(const PhysicsWorld physicsWorld, const EntityID sourceEntity, mut World world, mut EcsTrackedFracture tracked, mut FractureComponent fc, mut HashMap<EntityID, BodyId> chunkEntityToBody){
     if(!fc.spawnDetachedChunkEntities){
         DestroyTrackedFractureChunkEntities(world, tracked, chunkEntityToBody);
         fc.detachedChunkEntities.clear();
@@ -121,12 +110,7 @@ void SyncFractureDetachedChunkEntities(
                 if(!world.hasComponent<FractureChunkVisualComponent>(chunkEnt))
                     world.addComponent<FractureChunkVisualComponent>(chunkEnt);
                 mut FractureChunkVisualComponent fcv = world.getComponent<FractureChunkVisualComponent>(chunkEnt);
-                const b8 meshChanged =
-                    fcv.dirty
-                    || fcv.mesh.positions.size() != detMesh.positions.size()
-                    || fcv.mesh.indices.size() != detMesh.indices.size()
-                    || fcv.mesh.volume != detMesh.volume
-                ;
+                const b8 meshChanged = fcv.dirty || fcv.mesh.positions.size() != detMesh.positions.size() || fcv.mesh.indices.size() != detMesh.indices.size() || fcv.mesh.volume != detMesh.volume;
                 if(meshChanged){
                     fcv.mesh = detMesh;
                     ++fcv.visualRevision;
@@ -140,14 +124,7 @@ void SyncFractureDetachedChunkEntities(
     fc.detachedChunkEntities = tracked.spawnedChunkEntities;
 }
 
-void DestroyTrackedFracture(
-    mut World world,
-    mut EcsTrackedFracture tracked,
-    mut PhysicsWorld physicsWorld,
-    mut Vector<EcsSlotOwner> bodyIndexToEntity,
-    mut Vector<EcsSlotOwner> shapeIndexToEntity,
-    mut HashMap<EntityID, BodyId> chunkEntityToBody
-){
+void DestroyTrackedFracture(mut World world, mut EcsTrackedFracture tracked, mut PhysicsWorld physicsWorld, mut Vector<EcsSlotOwner> bodyIndexToEntity, mut Vector<EcsSlotOwner> shapeIndexToEntity, mut HashMap<EntityID, BodyId> chunkEntityToBody){
     DestroyTrackedFractureChunkEntities(world, tracked, chunkEntityToBody);
     tracked.bodySecondaryDepth.clear();
     for(usize i = 0u; i < tracked.shapes.size(); ++i)
@@ -181,14 +158,7 @@ void RegisterFractureBodyAndShapes(
     }
 }
 
-void RegisterTrackedFractureSlots(
-    const EntityID entity,
-    const FractureClusterBody cluster,
-    const PhysicsWorld physicsWorld,
-    mut Vector<EcsSlotOwner> bodyIndexToEntity,
-    mut Vector<EcsSlotOwner> shapeIndexToEntity,
-    mut EcsTrackedFracture outTracked
-){
+void RegisterTrackedFractureSlots(const EntityID entity, const FractureClusterBody cluster, const PhysicsWorld physicsWorld, mut Vector<EcsSlotOwner> bodyIndexToEntity, mut Vector<EcsSlotOwner> shapeIndexToEntity, mut EcsTrackedFracture outTracked){
     for(usize i = 0u; i < outTracked.shapes.size(); ++i)
         EraseSlotOwnerIfMatches(outTracked.shapes[i].index, outTracked.shapes[i].generation, shapeIndexToEntity);
     for(usize i = 0u; i < outTracked.bodies.size(); ++i)
@@ -282,13 +252,7 @@ void EmitEcsFractureSplitEvents(
     }
 }
 
-void FlushPendingFractureChunkEntitySyncs(
-    mut World world,
-    mut PhysicsWorld physicsWorld,
-    mut HashMap<EntityID, EcsTrackedFracture> activeFractures,
-    mut Vector<EntityID> pendingEntities,
-    mut HashMap<EntityID, BodyId> chunkEntityToBody
-){
+void FlushPendingFractureChunkEntitySyncs(mut World world, mut PhysicsWorld physicsWorld, mut HashMap<EntityID, EcsTrackedFracture> activeFractures, mut Vector<EntityID> pendingEntities, mut HashMap<EntityID, BodyId> chunkEntityToBody){
     for(usize fi = 0u; fi < pendingEntities.size(); ++fi){
         const EntityID ent = pendingEntities[fi];
         if(!world.alive(ent))
@@ -370,14 +334,7 @@ void ProcessEcsFracturePostStepHits(
             scratch.fractureSplitScratch.clear();
             b8 splitOccurred = false;
             if(clusterBodyId.valid()){
-                const u32 brokenCnt = fc.cluster.applyImpactDamageToBody(
-                    clusterBodyId,
-                    hit.position(),
-                    impactImpulse,
-                    fc.damageRadius,
-                    physicsWorld,
-                    scratch.fractureSplitScratch
-                );
+                const u32 brokenCnt = fc.cluster.applyImpactDamageToBody(clusterBodyId, hit.position(), impactImpulse, fc.damageRadius, physicsWorld, scratch.fractureSplitScratch);
                 splitOccurred = (brokenCnt > 0u || !scratch.fractureSplitScratch.empty());
             }
             else if(detBodyId.valid()){
@@ -396,15 +353,7 @@ void ProcessEcsFracturePostStepHits(
                     secFp.impactPointBias = Clamp(fc.impactPointBias, 0.0f, 1.0f);
                     const f32 detMass = Max(0.25f, physicsWorld.tryGetBodyMass(detBodyId).value_or(0.0f));
                     const f32 burstSpeed = impactImpulse * Max(0.0f, fc.outwardBurstScale) / detMass;
-                    if(fc.cluster.fractureDetachedBody(
-                        detBodyId,
-                        hit.position(),
-                        impactImpulse,
-                        secFp,
-                        burstSpeed,
-                        physicsWorld,
-                        scratch.fractureSplitScratch
-                    )){
+                    if(fc.cluster.fractureDetachedBody(detBodyId, hit.position(), impactImpulse, secFp, burstSpeed, physicsWorld, scratch.fractureSplitScratch)){
                         trIt.value().bodySecondaryDepth.erase(bKey);
                         const u32 nextDepth = curDepth + 1u;
                         for(usize si = 0u; si < scratch.fractureSplitScratch.size(); ++si){

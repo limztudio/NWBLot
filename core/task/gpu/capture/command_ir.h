@@ -529,7 +529,9 @@ public:
 class GpuCommandIrCapture final : NoCopy{
 public:
     explicit GpuCommandIrCapture(GraphicsArena& arena);
-    explicit GpuCommandIrCapture(GraphicsAllocator& allocator) : GpuCommandIrCapture(allocator.getObjectArena()){}
+    explicit GpuCommandIrCapture(GraphicsAllocator& allocator)
+        : GpuCommandIrCapture(allocator.getObjectArena())
+    {}
     ~GpuCommandIrCapture()noexcept;
 
 
@@ -670,7 +672,17 @@ private:
     [[nodiscard]] b8 append(const GpuCommandIrBuiltinTaskRecord& record);
     [[nodiscard]] b8 appendUpload(GpuCommandIrBuiltinTaskRecord record, BinaryByteView bytes);
     [[nodiscard]] b8 appendCommandBytes(const GpuCommandIrBuiltinTaskRecord& record);
-    [[nodiscard]] b8 appendRasterBytes(GpuTaskId task, GpuSubmissionPacketId packet, GpuPhysicalQueueId queue, BinaryByteView encoded, BinaryByteView blob, GpuCommandIrRasterStateOwner* stateOwner, GpuCommandIrRasterHeapOwner* heapOwner, GpuCommandIrComputeStateOwner* computeStateOwner = nullptr, GpuCommandIrComputeHeapOwner* computeHeapOwner = nullptr);
+    [[nodiscard]] b8 appendRasterBytes(
+        GpuTaskId task,
+        GpuSubmissionPacketId packet,
+        GpuPhysicalQueueId queue,
+        BinaryByteView encoded,
+        BinaryByteView blob,
+        GpuCommandIrRasterStateOwner* stateOwner,
+        GpuCommandIrRasterHeapOwner* heapOwner,
+        GpuCommandIrComputeStateOwner* computeStateOwner = nullptr,
+        GpuCommandIrComputeHeapOwner* computeHeapOwner = nullptr
+    );
     [[nodiscard]] GpuCommandIrOwnerAnchor retainDescriptorHeapLease(GpuDescriptorHeap& heap, GraphicsArena& ownerArena);
     void writeStreamHeader()noexcept;
     void finalizeAppendedRecord(u64 graphGeneration, u64 planGeneration)noexcept;

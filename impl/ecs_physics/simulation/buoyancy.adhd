@@ -9,34 +9,15 @@
 
 
 f32 ComputeZoneFieldFalloff(const ForceField field, const VectorSingle pos, mut b8 outOutside){
-    return NwbPhysicsZoneFieldFalloffValues(
-        cast<u32>(field.falloffMode),
-        field.minDistance,
-        field.falloffPower,
-        field.radius,
-        field.sphereShapeCenter(),
-        pos,
-        outOutside
-    );
+    return NwbPhysicsZoneFieldFalloffValues(cast<u32>(field.falloffMode), field.minDistance, field.falloffPower, field.radius, field.sphereShapeCenter(), pos, outOutside);
 }
 
-b8 IsForceFieldPointOccluded(
-    const PhysicsWorld world,
-    const ForceField field,
-    const VectorSingle hoistedDir,
-    const VectorSingle pos,
-    const BodyId ignoreBodyId,
-    const ShapeId ignoreShapeId
-){
+b8 IsForceFieldPointOccluded(const PhysicsWorld world, const ForceField field, const VectorSingle hoistedDir, const VectorSingle pos, const BodyId ignoreBodyId, const ShapeId ignoreShapeId){
     if(!field.enableOcclusion)
         return false;
     VectorSingle rayOrig = VectorSingle(field.originOrDirection, 0.0f);
     b8 hasOcclRay = false;
-    if(
-        field.type == ForceFieldType::PointGravity
-        || field.type == ForceFieldType::RadialImpulse
-        || field.type == ForceFieldType::Attractor
-    ){
+    if(field.type == ForceFieldType::PointGravity || field.type == ForceFieldType::RadialImpulse || field.type == ForceFieldType::Attractor){
         hasOcclRay = true;
     }
     else if(field.type == ForceFieldType::Vortex){
@@ -44,24 +25,14 @@ b8 IsForceFieldPointOccluded(
         rayOrig = vOrigin + hoistedDir * Dot((pos - vOrigin).xyz, hoistedDir.xyz);
         hasOcclRay = true;
     }
-    else if(
-        field.type == ForceFieldType::BoxWind
-        || field.type == ForceFieldType::Directional
-        || field.type == ForceFieldType::GlobalGravity
-        || field.type == ForceFieldType::LocalGravityOverride
-    ){
+    else if(field.type == ForceFieldType::BoxWind || field.type == ForceFieldType::Directional || field.type == ForceFieldType::GlobalGravity || field.type == ForceFieldType::LocalGravityOverride){
         f32 backDist = 50.0f;
         if(field.radius > 0.0f)
             backDist = field.radius;
         rayOrig = pos - hoistedDir * backDist;
         hasOcclRay = true;
     }
-    else if(
-        field.type == ForceFieldType::Turbulence
-        || field.type == ForceFieldType::AeroDrag
-        || field.type == ForceFieldType::DampingZone
-        || field.type == ForceFieldType::VectorField
-    ){
+    else if(field.type == ForceFieldType::Turbulence || field.type == ForceFieldType::AeroDrag || field.type == ForceFieldType::DampingZone || field.type == ForceFieldType::VectorField){
         rayOrig = field.sphereShapeCenter();
         hasOcclRay = true;
     }
@@ -169,6 +140,10 @@ b8 ComputeForceFieldBodyForceDirectWithGravFlag(
 }
 
 const usize s_BuoyancyParallelThreshold = 64u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
 
 void FlushEnvironmentWakeQueue(mut PhysicsWorld world){
     const Vector<u32> wakeQueue = world.m_cpuScratch.envWakeQueue;
@@ -298,12 +273,7 @@ u64 ComputeSleepingBodyFluidPoseSig(const Body body, const BodySim sim, const Bo
     return PhysicsHashMixVec4(h, VectorSingle(state.angularVelocity));
 }
 
-f32 ComputeFluidSubBudgetWeight(
-    const b8 useSubBudget,
-    const Span<f32> prevClaimed,
-    const u32 bIdx,
-    const f32 subFrac
-){
+f32 ComputeFluidSubBudgetWeight(const b8 useSubBudget, const Span<f32> prevClaimed, const u32 bIdx, const f32 subFrac){
     if(!useSubBudget || bIdx >= prevClaimed.size())
         return 1.0f;
     const f32 remaining = Max(0.0f, 1.0f - prevClaimed[bIdx]);
@@ -392,11 +362,7 @@ void TryWakeFluidSleepingBody(
         reconcileScratch.settledSleepBodyPoses[fluidIndex].insert_or_assign(bodyKey, poseSig);
 }
 
-void FlushAndCompactAwakeEnvironmentCandidates(
-    const usize preAwakeCount,
-    mut PhysicsWorld world,
-    mut usize outWorkCount
-){
+void FlushAndCompactAwakeEnvironmentCandidates(const usize preAwakeCount, mut PhysicsWorld world, mut usize outWorkCount){
     FlushEnvironmentWakeQueue(world);
     usize awakeCount = 0u;
     for(usize ci = 0u; ci < preAwakeCount; ++ci){
@@ -452,11 +418,7 @@ void PrepareFluidEnvironmentCandidatesInternal(
             reconcileScratch.settledSleepBodyPoses.resize(needSize);
         }
         staticSig = ComputeFluidStaticEnvSignature(fluid, grav);
-        if(
-            staticSig == 0u
-            || reconcileScratch.lastStaticFluidSigs[fluidIndex] != staticSig
-            || reconcileScratch.lastStaticFluidWorldGeomStamps[fluidIndex] != world.m_geomDataStamp
-        ){
+        if(staticSig == 0u || reconcileScratch.lastStaticFluidSigs[fluidIndex] != staticSig || reconcileScratch.lastStaticFluidWorldGeomStamps[fluidIndex] != world.m_geomDataStamp){
             reconcileScratch.settledSleepBodyPoses[fluidIndex].clear();
             reconcileScratch.lastStaticFluidSigs[fluidIndex] = staticSig;
             reconcileScratch.lastStaticFluidWorldGeomStamps[fluidIndex] = world.m_geomDataStamp;
@@ -771,12 +733,7 @@ void ReconcileFluidImmersionRecords(
     immersionState.resize(writeIdx);
 }
 
-void AccumulateFluidClaimedSubmersion(
-    const Span<FluidCandidateSample> samples,
-    const b8 useSubBudget,
-    mut Vector<f32> ioBodyClaimedSubmersion,
-    mut Vector<u32> ioBodyClaimedDirtyIndices
-){
+void AccumulateFluidClaimedSubmersion(const Span<FluidCandidateSample> samples, const b8 useSubBudget, mut Vector<f32> ioBodyClaimedSubmersion, mut Vector<u32> ioBodyClaimedDirtyIndices){
     if(!useSubBudget)
         return;
     for(usize i = 0u; i < samples.size(); ++i){
@@ -892,7 +849,28 @@ void PrepareFluidStepCandidates(
     Aabb3D queryBox;
     outUseBroadphase = TryBuildFluidQueryAabb(fluid, surfNorm, queryBox);
     outWorkCount = 0u;
-    PrepareFluidEnvironmentCandidatesInternal(fluid, surfNorm, outWaveT1, outWaveT2, outGrav, timeSec, invDt, queryBox, outUseBroadphase, true, true, outTrustCache, fluidIndex, useSubBudget, prevClaimedSpan, world, reconcileScratch.submersionScratch, reconcileScratch.wokenSamples, reconcileScratch, outWorkCount);
+    PrepareFluidEnvironmentCandidatesInternal(
+        fluid,
+        surfNorm,
+        outWaveT1,
+        outWaveT2,
+        outGrav,
+        timeSec,
+        invDt,
+        queryBox,
+        outUseBroadphase,
+        true,
+        true,
+        outTrustCache,
+        fluidIndex,
+        useSubBudget,
+        prevClaimedSpan,
+        world,
+        reconcileScratch.submersionScratch,
+        reconcileScratch.wokenSamples,
+        reconcileScratch,
+        outWorkCount
+    );
 }
 
 void FinalizeFluidStepSamplesAndEvents(
@@ -911,17 +889,7 @@ void FinalizeFluidStepSamplesAndEvents(
 ){
     AppendPrecomputedWokenSamples(reconcileScratch.wokenSamples, scratchSamples);
     AccumulateFluidClaimedSubmersion(Span<FluidCandidateSample>(scratchSamples.data(), scratchSamples.size()), useSubBudget, ioBodyClaimedSubmersion, ioBodyClaimedDirtyIndices);
-    ReconcileFluidImmersionRecords(
-        fluid,
-        surfNorm,
-        fluidIndex,
-        timeSec,
-        splashThreshold,
-        Span<FluidCandidateSample>(scratchSamples.data(), scratchSamples.size()),
-        immersionState,
-        outEvents,
-        reconcileScratch
-    );
+    ReconcileFluidImmersionRecords(fluid, surfNorm, fluidIndex, timeSec, splashThreshold, Span<FluidCandidateSample>(scratchSamples.data(), scratchSamples.size()), immersionState, outEvents, reconcileScratch);
 }
 
 void StepFluidVolumeWithEventsBudget(
@@ -974,7 +942,23 @@ void StepFluidVolumeWithEventsBudget(
                 usize localIdx = k;
                 if(useBroadphase)
                     localIdx = cast<usize>(world.m_cpuScratch.envCandidateBodies[k]);
-                ApplyFluidSampleForAwakeBody(world, fluid, surfNorm, waveT1, waveT2, grav, timeSec, invDt, trustCache, useSubBudget, prevClaimedSpan, world.m_solverSets[s_AwakeSetIndex].states[localIdx], world.m_solverSets[s_AwakeSetIndex].sims[localIdx], chunkScratch, scratchSamples[k]);
+                ApplyFluidSampleForAwakeBody(
+                    world,
+                    fluid,
+                    surfNorm,
+                    waveT1,
+                    waveT2,
+                    grav,
+                    timeSec,
+                    invDt,
+                    trustCache,
+                    useSubBudget,
+                    prevClaimedSpan,
+                    world.m_solverSets[s_AwakeSetIndex].states[localIdx],
+                    world.m_solverSets[s_AwakeSetIndex].sims[localIdx],
+                    chunkScratch,
+                    scratchSamples[k]
+                );
             }
         }
     }
@@ -1054,10 +1038,7 @@ b8 ResolveForceFieldDirectionAndQueryBox(const ForceField field, mut VectorSingl
         return true;
     }
 
-    if(
-        (field.type == ForceFieldType::PointGravity || field.type == ForceFieldType::RadialImpulse || field.type == ForceFieldType::Attractor)
-        && field.radius > 0.0f
-    ){
+    if((field.type == ForceFieldType::PointGravity || field.type == ForceFieldType::RadialImpulse || field.type == ForceFieldType::Attractor) && field.radius > 0.0f){
         const VectorSingle origin = VectorSingle(field.originOrDirection, 0.0f);
         const VectorSingle rVec(field.radius, field.radius, field.radius, 0.0f);
         outQueryBox = Aabb3D(origin - rVec, origin + rVec);
@@ -1069,24 +1050,15 @@ b8 ResolveForceFieldDirectionAndQueryBox(const ForceField field, mut VectorSingl
         const f32 hugeBound = 1.0e9f;
         const VectorSingle rPerp = VectorSingle(field.radius, field.radius, field.radius, 0.0f);
         if(absAxis.y >= 0.999999f){
-            outQueryBox = Aabb3D(
-                VectorSingle(origin.x - rPerp.x, -hugeBound, origin.z - rPerp.z, 0.0f),
-                VectorSingle(origin.x + rPerp.x, hugeBound, origin.z + rPerp.z, 0.0f)
-            );
+            outQueryBox = Aabb3D(VectorSingle(origin.x - rPerp.x, -hugeBound, origin.z - rPerp.z, 0.0f), VectorSingle(origin.x + rPerp.x, hugeBound, origin.z + rPerp.z, 0.0f));
             return true;
         }
         if(absAxis.x >= 0.999999f){
-            outQueryBox = Aabb3D(
-                VectorSingle(-hugeBound, origin.y - rPerp.y, origin.z - rPerp.z, 0.0f),
-                VectorSingle(hugeBound, origin.y + rPerp.y, origin.z + rPerp.z, 0.0f)
-            );
+            outQueryBox = Aabb3D(VectorSingle(-hugeBound, origin.y - rPerp.y, origin.z - rPerp.z, 0.0f), VectorSingle(hugeBound, origin.y + rPerp.y, origin.z + rPerp.z, 0.0f));
             return true;
         }
         if(absAxis.z >= 0.999999f){
-            outQueryBox = Aabb3D(
-                VectorSingle(origin.x - rPerp.x, origin.y - rPerp.y, -hugeBound, 0.0f),
-                VectorSingle(origin.x + rPerp.x, origin.y + rPerp.y, hugeBound, 0.0f)
-            );
+            outQueryBox = Aabb3D(VectorSingle(origin.x - rPerp.x, origin.y - rPerp.y, -hugeBound, 0.0f), VectorSingle(origin.x + rPerp.x, origin.y + rPerp.y, hugeBound, 0.0f));
             return true;
         }
         return false;
@@ -1094,17 +1066,7 @@ b8 ResolveForceFieldDirectionAndQueryBox(const ForceField field, mut VectorSingl
     return false;
 }
 
-void ApplyForceFieldRangeWithGravStamps(
-    const ForceField field,
-    const VectorSingle hoistedDir,
-    const f32 timeSec,
-    const f32 invDt,
-    const b8 useBroadphase,
-    const usize workCount,
-    const u32 gravEpoch,
-    mut PhysicsWorld world,
-    mut Vector<u32> gravStamps
-){
+void ApplyForceFieldRangeWithGravStamps(const ForceField field, const VectorSingle hoistedDir, const f32 timeSec, const f32 invDt, const b8 useBroadphase, const usize workCount, const u32 gravEpoch, mut PhysicsWorld world, mut Vector<u32> gravStamps){
     mut SolverSet awakeSet = world.m_solverSets[s_AwakeSetIndex];
     const b8 trackGrav = (field.type == ForceFieldType::LocalGravityOverride);
     for(usize k = 0u; k < workCount; ++k){
@@ -1127,14 +1089,7 @@ void ApplyForceFieldRangeWithGravStamps(
     }
 }
 
-void ApplyForceFieldInternal(
-    const ForceField field,
-    const f32 timeSec,
-    const f32 dt,
-    const u32 gravEpoch,
-    mut PhysicsWorld world,
-    mut Vector<u32> gravStamps
-){
+void ApplyForceFieldInternal(const ForceField field, const f32 timeSec, const f32 dt, const u32 gravEpoch, mut PhysicsWorld world, mut Vector<u32> gravStamps){
     if(!field.enabled || !IsPositivePhysicsTimeStep(dt))
         return;
 
@@ -1251,15 +1206,7 @@ b8 ApplyFluidVolumeToSingleBodyPrepared(
     return true;
 }
 
-b8 ApplyForceFieldToSingleBodyPrepared(
-    mut PhysicsWorld world,
-    const BodyId bodyId,
-    const ForceField field,
-    const VectorSingle hoistedDir,
-    const f32 timeSec,
-    const f32 invDt,
-    const b8 applyWorldGravOverrideSub
-){
+b8 ApplyForceFieldToSingleBodyPrepared(mut PhysicsWorld world, const BodyId bodyId, const ForceField field, const VectorSingle hoistedDir, const f32 timeSec, const f32 invDt, const b8 applyWorldGravOverrideSub){
     if(!field.enabled || invDt <= 0.0f || !world.isValidBody(bodyId))
         return false;
     const u32 bIdx = bodyId.index;

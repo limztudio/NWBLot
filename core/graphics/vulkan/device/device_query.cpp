@@ -231,7 +231,8 @@ void Device::probeCompressedTextureFormats(){
         }
     }
 
-    NWB_LOGGER_INFO(FOUNDATION_TEXT("Vulkan: compressed texture probe found {}/{} readable ASTC LDR formats, {}/{} readable ASTC HDR formats, and {}/{} readable BC formats.")
+    NWB_LOGGER_INFO(
+        FOUNDATION_TEXT("Vulkan: compressed texture probe found {}/{} readable ASTC LDR formats, {}/{} readable ASTC HDR formats, and {}/{} readable BC formats.")
         , readableAstcLdrFormatCount
         , astcLdrFormatCount
         , readableAstcHdrFormatCount

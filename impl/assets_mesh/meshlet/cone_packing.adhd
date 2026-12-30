@@ -44,12 +44,7 @@ u32 NwbMeshPackConeOct16(const VectorSingle axis){
 }
 
 VectorSingle NwbMeshUnpackConeOct16Axis(const u32 conePacked){
-    const VectorSingle packed = VectorSingle(
-        NwbMeshUnpackUnorm8(conePacked, s_MeshletConeAxisXShift),
-        NwbMeshUnpackUnorm8(conePacked, s_MeshletConeAxisYShift),
-        0.0f,
-        0.0f
-    );
+    const VectorSingle packed = VectorSingle(NwbMeshUnpackUnorm8(conePacked, s_MeshletConeAxisXShift), NwbMeshUnpackUnorm8(conePacked, s_MeshletConeAxisYShift), 0.0f, 0.0f);
     const VectorSingle octXY = packed * s_MeshletOctDecodeScale - VectorSingle(s_MeshletOctDecodeBias);
     const VectorSingle absOctXY = Abs(octXY);
     const f32 octZ = 1.0f - (absOctXY.x + absOctXY.y);

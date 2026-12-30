@@ -24,20 +24,7 @@ void PhysicsGpuDispatcherState::packResidentBodyVolumes(const PhysicsWorld world
             if(sh.alive() && !sh.isSensor()){
                 VectorSingle lMin(0.0f);
                 VectorSingle lMax(0.0f);
-                ComputeShapeWorldAabbValues(
-                    sh,
-                    VectorSingle(0.0f),
-                    QuaternionIdentity(),
-                    world.m_hullShapes,
-                    world.m_meshShapes,
-                    world.m_heightfieldShapes,
-                    world.m_compoundShapes,
-                    world.m_scaledShapes,
-                    world.m_chainShapes,
-                    world.m_sdfShapes,
-                    lMin,
-                    lMax
-                );
+                ComputeShapeWorldAabbValues(sh, VectorSingle(0.0f), QuaternionIdentity(), world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_compoundShapes, world.m_scaledShapes, world.m_chainShapes, world.m_sdfShapes, lMin, lMax);
                 bodyVol += ComputeBuoyancyShapeVolume(world, sh, Max(lMax - lMin, VectorSingle(0.02f, 0.02f, 0.02f, 0.0f)));
                 localMin = Min(localMin, lMin);
                 localMax = Max(localMax, lMax);
@@ -283,12 +270,7 @@ void PhysicsGpuDispatcherState::wakeSleepingBodiesForEnvironment(mut PhysicsWorl
     this.flushWokenSleepingBodies(world);
 }
 
-void PhysicsGpuDispatcherState::wakeSleepingBodiesForExplosion(
-    mut PhysicsWorld world,
-    const VectorSingle origin,
-    const f32 maxRadius,
-    const Filter filter
-){
+void PhysicsGpuDispatcherState::wakeSleepingBodiesForExplosion(mut PhysicsWorld world, const VectorSingle origin, const f32 maxRadius, const Filter filter){
     if(world.m_solverSets.size() <= cast<usize>(s_AwakeSetIndex) + 1u || maxRadius <= 0.0f)
         return;
     this.m_envWakeBodyIdsScratch.clear();
@@ -347,15 +329,7 @@ void PhysicsGpuDispatcherState::wakeSleepingBodiesForExplosion(
     this.flushWokenSleepingBodies(world);
 }
 
-b8 PhysicsGpuDispatcherState::appendDeferredEnvUploads(
-    const b8 needUploadInit,
-    const b8 uploadFilters,
-    const b8 uploadVols,
-    const b8 uploadFields,
-    const b8 uploadVecGrid,
-    const b8 uploadFluids,
-    const b8 uploadWaves
-){
+b8 PhysicsGpuDispatcherState::appendDeferredEnvUploads(const b8 needUploadInit, const b8 uploadFilters, const b8 uploadVols, const b8 uploadFields, const b8 uploadVecGrid, const b8 uploadFluids, const b8 uploadWaves){
     b8 ok = true;
     if(needUploadInit){
         ok =
@@ -379,14 +353,7 @@ b8 PhysicsGpuDispatcherState::appendDeferredEnvUploads(
     return ok;
 }
 
-void PhysicsGpuDispatcherState::commitResidentEnvCacheState(
-    const PhysicsWorld world,
-    const u32 awakeCount,
-    const b8 needUploadInit,
-    const u32 bodyFilterVec4Count,
-    const b8 markEnvBodyVolValid,
-    const b8 markResidentDirtyCpu
-){
+void PhysicsGpuDispatcherState::commitResidentEnvCacheState(const PhysicsWorld world, const u32 awakeCount, const b8 needUploadInit, const u32 bodyFilterVec4Count, const b8 markEnvBodyVolValid, const b8 markResidentDirtyCpu){
     this.m_gpuResidentValid = true;
     if(markResidentDirtyCpu)
         this.m_gpuResidentDirtyCpu = true;
@@ -411,21 +378,12 @@ void PhysicsGpuDispatcherState::commitResidentEnvCacheState(
     this.m_cachedResidentStepPoseVersion = world.m_stepPoseVersion;
 }
 
-b8 PhysicsGpuDispatcherState::applyEnvironmentGpu(
-    mut PhysicsWorld world,
-    const PhysicsEnvironment env,
-    const f32 dt
-){
+b8 PhysicsGpuDispatcherState::applyEnvironmentGpu(mut PhysicsWorld world, const PhysicsEnvironment env, const f32 dt){
     if(!IsPositivePhysicsTimeStep(dt))
         return false;
     if(env.fluids.empty() && env.forceFields.empty())
         return true;
-    if(
-        !this.validateResources()
-        || !this.isReady()
-        || !this.ensurePipeline(GpuShaderId(EnvApplyForceFieldsKernel), s_PhysicsShaderDefaultVariant)
-        || !this.ensurePipeline(GpuShaderId(EnvApplyFluidBuoyancyKernel), s_PhysicsShaderDefaultVariant)
-    )
+    if(!this.validateResources() || !this.isReady() || !this.ensurePipeline(GpuShaderId(EnvApplyForceFieldsKernel), s_PhysicsShaderDefaultVariant) || !this.ensurePipeline(GpuShaderId(EnvApplyFluidBuoyancyKernel), s_PhysicsShaderDefaultVariant))
         return false;
 
     b8 anyFieldNeedsExtent = false;
@@ -435,12 +393,7 @@ b8 PhysicsGpuDispatcherState::applyEnvironmentGpu(
             continue;
         if(!CanGpuHandleGpuForceField(fCheck))
             return false;
-        if(
-            fCheck.type == ForceFieldType::BoxWind
-            || fCheck.type == ForceFieldType::Vortex
-            || fCheck.type == ForceFieldType::Turbulence
-            || fCheck.type == ForceFieldType::AeroDrag
-        )
+        if(fCheck.type == ForceFieldType::BoxWind || fCheck.type == ForceFieldType::Vortex || fCheck.type == ForceFieldType::Turbulence || fCheck.type == ForceFieldType::AeroDrag)
             anyFieldNeedsExtent = true;
     }
     for(usize i = 0u; i < env.fluids.size(); ++i){
@@ -470,13 +423,7 @@ b8 PhysicsGpuDispatcherState::applyEnvironmentGpu(
 
     this.m_fluidVolumesScratch.clear();
     this.m_gerstnerWavesScratch.clear();
-    AppendFluidGerstnerWaves(
-        Span<FluidVolume>(env.fluids),
-        false,
-        Filter(),
-        this.m_gerstnerWavesScratch,
-        this.m_fluidVolumesScratch
-    );
+    AppendFluidGerstnerWaves(Span<FluidVolume>(env.fluids), false, Filter(), this.m_gerstnerWavesScratch, this.m_fluidVolumesScratch);
 
     const u32 fieldCount = cast<u32>(this.m_forceFieldsScratch.size());
     const u32 vecGridCount = cast<u32>(this.m_forceFieldVecGridScratch.size());
@@ -657,38 +604,15 @@ b8 PhysicsGpuDispatcherState::applyEnvironmentGpu(
         }
     }
 
-    this.commitResidentEnvCacheState(
-        world,
-        awakeCount,
-        needUploadInit,
-        bodyFilterVec4Count,
-        needVolumes,
-        true
-    );
+    this.commitResidentEnvCacheState(world, awakeCount, needUploadInit, bodyFilterVec4Count, needVolumes, true);
     return true;
 }
 
-b8 PhysicsGpuDispatcherState::applyExplosionDefGpu(
-    mut PhysicsWorld world,
-    const ExplosionDef def
-){
+b8 PhysicsGpuDispatcherState::applyExplosionDefGpu(mut PhysicsWorld world, const ExplosionDef def){
     const VectorSingle pos = VectorSingle(def.position);
-    if(
-        !IsValidPositionVec3(pos)
-        || !IsFinite(VectorSingle(def.radius, def.falloff, def.impulsePerLength, 0.0f))
-        || def.radius < 0.0f
-        || def.falloff < 0.0f
-        || (def.radius + def.falloff) <= 0.0f
-        || def.impulsePerLength == 0.0f
-    )
+    if(!IsValidPositionVec3(pos) || !IsFinite(VectorSingle(def.radius, def.falloff, def.impulsePerLength, 0.0f)) || def.radius < 0.0f || def.falloff < 0.0f || (def.radius + def.falloff) <= 0.0f || def.impulsePerLength == 0.0f)
         return true;
-    if(
-        def.checkOcclusion
-        || (def.useCustomFilter && world.m_customFilterCallback.has_value())
-        || (def.filter.categoryBits >> 32u) != 0u
-        || (def.filter.maskBits != u64.max && (def.filter.maskBits >> 32u) != 0u)
-        || def.filter.broadPhaseLayer != 0u
-    )
+    if(def.checkOcclusion || (def.useCustomFilter && world.m_customFilterCallback.has_value()) || (def.filter.categoryBits >> 32u) != 0u || (def.filter.maskBits != u64.max && (def.filter.maskBits >> 32u) != 0u) || def.filter.broadPhaseLayer != 0u)
         return false;
 
     const f32 wakeMaxR = Max(0.0f, def.radius) + Max(0.0f, def.falloff);
@@ -771,14 +695,7 @@ b8 PhysicsGpuDispatcherState::applyExplosionDefGpu(
             return false;
     }
 
-    this.commitResidentEnvCacheState(
-        world,
-        awakeCount,
-        needUploadInit,
-        bodyFilterVec4Count,
-        true,
-        false
-    );
+    this.commitResidentEnvCacheState(world, awakeCount, needUploadInit, bodyFilterVec4Count, true, false);
 
     this.m_gpuResidentDirtyCpu = true;
     return true;

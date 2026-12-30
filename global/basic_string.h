@@ -272,8 +272,7 @@ inline void WriteWStringAsUtf8(Out& out, const WStringView src)noexcept(noexcept
         const u32 unicode =
             (static_cast<u32>(c0 & s_Utf8ThreeBytePayloadMask) << (s_Utf8ContinuationPayloadBits * 2u))
             | (static_cast<u32>(c1 & s_Utf8ContinuationPayloadMask) << s_Utf8ContinuationPayloadBits)
-            | static_cast<u32>(c2 & s_Utf8ContinuationPayloadMask)
-        ;
+            | static_cast<u32>(c2 & s_Utf8ContinuationPayloadMask);
         if(rejectOverlong && unicode < s_Utf8ThreeByteMinCodePoint)
             return false;
 
@@ -296,8 +295,7 @@ inline void WriteWStringAsUtf8(Out& out, const WStringView src)noexcept(noexcept
             (static_cast<u32>(c0 & s_Utf8FourBytePayloadMask) << (s_Utf8ContinuationPayloadBits * 3u))
             | (static_cast<u32>(c1 & s_Utf8ContinuationPayloadMask) << (s_Utf8ContinuationPayloadBits * 2u))
             | (static_cast<u32>(c2 & s_Utf8ContinuationPayloadMask) << s_Utf8ContinuationPayloadBits)
-            | static_cast<u32>(c3 & s_Utf8ContinuationPayloadMask)
-        ;
+            | static_cast<u32>(c3 & s_Utf8ContinuationPayloadMask);
         if(rejectOverlong && (unicode < s_Utf8FourByteMinCodePoint || unicode > s_UnicodeMaxCodePoint))
             return false;
 
@@ -496,11 +494,7 @@ struct formatter<ConvertStringArg<In>, CharT>{
     template<typename FormatContext>
     auto format(const ConvertStringArg<In>& arg, FormatContext& ctx)const noexcept([]()consteval noexcept{
         using Output = Decay_T<decltype(DeclVal<FormatContext&>().out())>;
-        return
-            noexcept(DeclVal<void(*)(Output)noexcept>()(DeclVal<FormatContext&>().out()))
-            && noexcept(WriteConvertedText<CharT>(DeclVal<Output&>(), DeclVal<const In&>()))
-            && IsNothrowMoveConstructible_V<Output> && IsNothrowDestructible_V<Output>
-        ;
+        return noexcept(DeclVal<void(*)(Output)noexcept>()(DeclVal<FormatContext&>().out())) && noexcept(WriteConvertedText<CharT>(DeclVal<Output&>(), DeclVal<const In&>())) && IsNothrowMoveConstructible_V<Output> && IsNothrowDestructible_V<Output>;
     }()){
         auto out = ctx.out();
         WriteConvertedText<CharT>(out, arg.value);

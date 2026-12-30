@@ -98,10 +98,7 @@ void VerifyUiScrollAreaAndTabsTests_ScrollAreaClipsAndOffsetsChildrenBubblesWhee
 
     const auto thumbTarget = self.tryTarget(vThumbId);
     ASSERT_TRUE(thumbTarget.has_value());
-    self.drag(
-        Point(thumbTarget.value().rectangle.x + 2.0f, thumbTarget.value().rectangle.y + 2.0f),
-        Point(thumbTarget.value().rectangle.x + 2.0f, state.scrollbars().vertical.track.y)
-    );
+    self.drag(Point(thumbTarget.value().rectangle.x + 2.0f, thumbTarget.value().rectangle.y + 2.0f), Point(thumbTarget.value().rectangle.x + 2.0f, state.scrollbars().vertical.track.y));
     ASSERT_TRUE(self.panel(4u, "panel", Rect(10.0f, 10.0f, 220.0f, 140.0f)));
     ASSERT_TRUE(self.m_builder.beginScrollArea("sa", opts, state));
     EXPECT_FALSE(self.m_builder.button("btn1", "First", btnOpts));
@@ -354,8 +351,16 @@ void VerifyUiScrollAreaAndTabsTests_TabBarNavigatesEnabledTabsByKeyboardAndPoint
 
 
 NWB_ADHD_GTEST_F(UiScrollAreaAndTabsTests, ScrollAreaClipsAndOffsetsChildrenBubblesWheelAndSupportsThumbDragAndTrackPage, VerifyUiScrollAreaAndTabsTests_ScrollAreaClipsAndOffsetsChildrenBubblesWheelAndSupportsThumbDragAndTrackPage)
-NWB_ADHD_GTEST_F(UiScrollAreaAndTabsTests, NestedScrollAreasRouteWheelInnerFirstBubbleWhenInnerFitsAndNeverLeakAcrossOverlappingWindows, VerifyUiScrollAreaAndTabsTests_NestedScrollAreasRouteWheelInnerFirstBubbleWhenInnerFitsAndNeverLeakAcrossOverlappingWindows)
-NWB_ADHD_GTEST_F(UiScrollAreaAndTabsTests, TabBarNavigatesEnabledTabsByKeyboardAndPointerHandlesClosableTabsAndReconcilesRemovedSelection, VerifyUiScrollAreaAndTabsTests_TabBarNavigatesEnabledTabsByKeyboardAndPointerHandlesClosableTabsAndReconcilesRemovedSelection)
+NWB_ADHD_GTEST_F(
+    UiScrollAreaAndTabsTests,
+    NestedScrollAreasRouteWheelInnerFirstBubbleWhenInnerFitsAndNeverLeakAcrossOverlappingWindows,
+    VerifyUiScrollAreaAndTabsTests_NestedScrollAreasRouteWheelInnerFirstBubbleWhenInnerFitsAndNeverLeakAcrossOverlappingWindows
+)
+NWB_ADHD_GTEST_F(
+    UiScrollAreaAndTabsTests,
+    TabBarNavigatesEnabledTabsByKeyboardAndPointerHandlesClosableTabsAndReconcilesRemovedSelection,
+    VerifyUiScrollAreaAndTabsTests_TabBarNavigatesEnabledTabsByKeyboardAndPointerHandlesClosableTabsAndReconcilesRemovedSelection
+)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

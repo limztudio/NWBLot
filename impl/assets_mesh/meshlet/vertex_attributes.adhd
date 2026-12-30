@@ -25,14 +25,7 @@ Expected<Vector<AttribGpu>> BuildMeshletTriangleAttributes(
 }
 
 Expected<Vector<AttribGpu>> BuildMeshletTriangleAttributes(const Mesh payload){
-    return BuildMeshletTriangleAttributes(
-        payload.meshlets(),
-        payload.meshletLocalVertexRefs(),
-        payload.meshletAttributeRefDeltas(),
-        payload.meshletPrimitiveIndices(),
-        payload.normalStream(),
-        payload.uv0Stream()
-    );
+    return BuildMeshletTriangleAttributes(payload.meshlets(), payload.meshletLocalVertexRefs(), payload.meshletAttributeRefDeltas(), payload.meshletPrimitiveIndices(), payload.normalStream(), payload.uv0Stream());
 }
 
 

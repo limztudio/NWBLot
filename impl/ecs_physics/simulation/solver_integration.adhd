@@ -26,30 +26,14 @@ NwbPhysicsBodyVelocityStep PrepareBodyVelocityStep(const Span<Body> bodies, cons
     return step;
 }
 
-void ClampAngularVelocityForBody(
-    const BodySim sim,
-    const u32 stateFlags,
-    const f32 h,
-    const f32 defaultMaxAngSpeed,
-    mut VectorSingle w,
-    mut u32 outFlags
-){
+void ClampAngularVelocityForBody(const BodySim sim, const u32 stateFlags, const f32 h, const f32 defaultMaxAngSpeed, mut VectorSingle w, mut u32 outFlags){
     if(h <= 0.0f)
         return;
     const f32 maxAngSpeed = NwbPhysicsResolveBodyMaxAngSpeed(stateFlags, sim.maxAngularVelocity, defaultMaxAngSpeed);
     NwbPhysicsClampBodyAngVel(maxAngSpeed, w, outFlags);
 }
 
-void IntegrateBodyVelocitiesRange(
-    const Span<Body> bodies,
-    const VectorSingle gravity,
-    const f32 h,
-    const f32 maxLinearVelocity,
-    const f32 defaultMaxAngSpeed,
-    const usize idx,
-    mut Span<BodySim> sims,
-    mut Span<BodyState> states
-){
+void IntegrateBodyVelocitiesRange(const Span<Body> bodies, const VectorSingle gravity, const f32 h, const f32 maxLinearVelocity, const f32 defaultMaxAngSpeed, const usize idx, mut Span<BodySim> sims, mut Span<BodyState> states){
     mut BodyState state = states[idx];
     const u32 stateFlags = state.flags();
     if((stateFlags & cast<u32>(BodyFlags::Dynamic)) == 0u)
@@ -68,10 +52,7 @@ void IntegrateBodyVelocitiesRange(
     f32 maxAngSpeed = -1.0f;
     if(h > 0.0f)
         maxAngSpeed = NwbPhysicsResolveBodyMaxAngSpeed(stateFlags, sim.maxAngularVelocity, defaultMaxAngSpeed);
-    NwbPhysicsApplyBodyVelocityStep(
-        step, VectorSingle(sim.transform.rotation), VectorSingle(state.deltaRotation),
-        SymMat3PackM0(sim.invInertiaLocal), SymMat3PackM1(sim.invInertiaLocal), h, maxLinearVelocity, maxAngSpeed, v, w, outFlags
-    );
+    NwbPhysicsApplyBodyVelocityStep(step, VectorSingle(sim.transform.rotation), VectorSingle(state.deltaRotation), SymMat3PackM0(sim.invInertiaLocal), SymMat3PackM1(sim.invInertiaLocal), h, maxLinearVelocity, maxAngSpeed, v, w, outFlags);
 
     state.linearVelocity = f32x4(v, 0.0f);
     state.angularVelocity = f32x4(w, 0.0f);
@@ -167,10 +148,7 @@ void IntegrateFreeBodySubSteps(
     const b8 isDyn = (outFlags & cast<u32>(BodyFlags::Dynamic)) != 0u && invMass > 0.0f;
     const NwbPhysicsBodyVelocityStep step = PrepareBodyVelocityStep(bodies, sim, gravity, h, outFlags);
     const f32 maxAngSpeed = NwbPhysicsResolveBodyMaxAngSpeed(outFlags, sim.maxAngularVelocity, defaultMaxAngSpeed);
-    NwbPhysicsIntegrateFreeBodySteps(
-        step, isDyn, VectorSingle(sim.transform.rotation), SymMat3PackM0(sim.invInertiaLocal), SymMat3PackM1(sim.invInertiaLocal),
-        subStepCount, h, maxLinearVelocity, maxAngSpeed, v, w, outFlags, deltaP, deltaQ
-    );
+    NwbPhysicsIntegrateFreeBodySteps(step, isDyn, VectorSingle(sim.transform.rotation), SymMat3PackM0(sim.invInertiaLocal), SymMat3PackM1(sim.invInertiaLocal), subStepCount, h, maxLinearVelocity, maxAngSpeed, v, w, outFlags, deltaP, deltaQ);
 
     state.linearVelocity = f32x4(v, 0.0f);
     state.angularVelocity = f32x4(w, 0.0f);
@@ -180,12 +158,7 @@ void IntegrateFreeBodySubSteps(
     CommitBodyStepTransformAndSleep(dt, VectorSingle(v, 0.0f), VectorSingle(w, 0.0f), outFlags, world.m_def.enableDoublePrecisionPositions, body, sim, state);
 }
 
-void ApplyBodyPoseDelta(
-    const VectorSingle deltaP,
-    const VectorSingle deltaQ,
-    const b8 enableDoublePrecisionPositions,
-    mut BodySim sim
-){
+void ApplyBodyPoseDelta(const VectorSingle deltaP, const VectorSingle deltaQ, const b8 enableDoublePrecisionPositions, mut BodySim sim){
     const VectorSingle prevRot(sim.transform.rotation);
     VectorSingle newRot = prevRot;
     const b8 hasRotChange = deltaQ.x != 0.0f || deltaQ.y != 0.0f || deltaQ.z != 0.0f;
@@ -219,16 +192,7 @@ void ApplyBodyPoseDelta(
     }
 }
 
-void CommitBodyStepTransformAndSleep(
-    const f32 dt,
-    const VectorSingle v,
-    const VectorSingle w,
-    const u32 checkFlags,
-    const b8 enableDoublePrecisionPositions,
-    mut Body body,
-    mut BodySim sim,
-    mut BodyState state
-){
+void CommitBodyStepTransformAndSleep(const f32 dt, const VectorSingle v, const VectorSingle w, const u32 checkFlags, const b8 enableDoublePrecisionPositions, mut Body body, mut BodySim sim, mut BodyState state){
     const VectorSingle deltaP = VectorSingle(state.deltaPositionFlags, 0.0f);
     const VectorSingle deltaQ = VectorSingle(state.deltaRotation);
 

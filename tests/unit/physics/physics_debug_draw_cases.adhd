@@ -1185,11 +1185,7 @@ void VerifyPhysicsEdgeCases_RodDebugSegmentsAndFrames(){
     points[1u] = f32x4( 0.0f, 0.0f, 0.0f, 0.0f);
     points[2u] = f32x4( 0.5f, 0.0f, 0.0f, 0.0f);
     ASSERT_TRUE(sbc.softBody.initRodChain(Span<f32x4>(points.data(), points.size()), 0.2f, 0.02f, 0.0f, 0.0f, 0.0f));
-    sbc.softBody.rodElements[0u].orientation = f32x4(QuatFromBasisCols(
-        VectorSingle(0.0f, 1.0f, 0.0f, 0.0f),
-        VectorSingle(0.0f, 0.0f, 1.0f, 0.0f),
-        VectorSingle(1.0f, 0.0f, 0.0f, 0.0f)
-    ));
+    sbc.softBody.rodElements[0u].orientation = f32x4(QuatFromBasisCols(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f)));
     PhysicsWorld world;
     PhysicsDebugDrawScratch scratch;
     for(u32 pass = 0u; pass < 3u; ++pass){
@@ -1201,8 +1197,7 @@ void VerifyPhysicsEdgeCases_RodDebugSegmentsAndFrames(){
             options.maxLines = 1u;
         TestRodDebugLineSink sink;
         PhysicsDebugPhaseBudget budget(options.maxLines);
-        AppendEcsSoftBodyDebugLineItem(entity.id(), sbc, world, options, PhysicsDebugScreenProjector(), false,
-            Optional<const PhysicsSystem>(), VectorSingle(1.0f), scratch, sink, budget);
+        AppendEcsSoftBodyDebugLineItem(entity.id(), sbc, world, options, PhysicsDebugScreenProjector(), false, Optional<const PhysicsSystem>(), VectorSingle(1.0f), scratch, sink, budget);
         const FixedVector<TestPhysicsDebugLine, 8u> lines = sink.lines;
         if(pass == 2u){
             EXPECT_EQ(lines.size(), 1u);

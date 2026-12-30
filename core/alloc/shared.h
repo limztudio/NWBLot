@@ -29,7 +29,9 @@ namespace SharedDetail{
 struct PoolStorage{
     GlobalArena arena;
 
-    explicit PoolStorage(const Name& owner) : arena(owner){}
+    explicit PoolStorage(const Name& owner)
+        : arena(owner)
+    {}
 };
 
 using Pool = RefCountPtr<RefCounter<PoolStorage>>;
@@ -163,8 +165,12 @@ public:
     explicit SharedPool(::ArenaBase& owner)
         : m_pool(MakeRefCount<RefCounter<SharedDetail::PoolStorage>>(owner.allocationLog()))
     {}
-    SharedPool(::ArenaBase&, const SharedPool& other)noexcept : m_pool(other.m_pool){}
-    SharedPool(::ArenaBase&, SharedPool&& other)noexcept : m_pool(Move(other.m_pool)){}
+    SharedPool(::ArenaBase&, const SharedPool& other)noexcept
+        : m_pool(other.m_pool)
+    {}
+    SharedPool(::ArenaBase&, SharedPool&& other)noexcept
+        : m_pool(Move(other.m_pool))
+    {}
 
 
 public:

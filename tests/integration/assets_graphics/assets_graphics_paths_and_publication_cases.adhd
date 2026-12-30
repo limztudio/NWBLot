@@ -154,9 +154,7 @@ void VerifyAssetConstructorContracts_ImplicitNameBindingCanThrowDespiteNothrowEx
 void VerifyAssetConstructorContracts_CastIncludesTheCompleteContextualComparisonConversion(){
     ComparisonAsset asset(s_AssetFixtureNameTestsAssetConstructorContextualComparison);
     EXPECT_EQ(asset.virtualPath(), Name());
-    EXPECT_TRUE(ThrowsException<u32>(lambda[mut asset]() -> void{
-        EXPECT_EQ(CastAssetAddress<ComparisonAsset>(asset), TestValueAddress(asset));
-    }));
+    EXPECT_TRUE(ThrowsException<u32>(lambda[mut asset]() -> void{ EXPECT_EQ(CastAssetAddress<ComparisonAsset>(asset), TestValueAddress(asset)); }));
     EXPECT_EQ(CastNullAssetAddress<ComparisonAsset>(), 0u);
 }
 
@@ -406,12 +404,8 @@ void VerifyAssetsGraphics_ConcurrentImmutablePublicationPreservesTheWinner(){
     b8 secondWon = false;
     Latch ready(2);
     Latch start(1);
-    JoiningThread first(lambda[const destination, mut ready, mut start, mut firstWon]() -> void{
-        firstWon = PublishImmutableGraphicsBytes(destination, 1u, start, ready);
-    });
-    JoiningThread second(lambda[const destination, mut ready, mut start, mut secondWon]() -> void{
-        secondWon = PublishImmutableGraphicsBytes(destination, 2u, start, ready);
-    });
+    JoiningThread first(lambda[const destination, mut ready, mut start, mut firstWon]() -> void{ firstWon = PublishImmutableGraphicsBytes(destination, 1u, start, ready); });
+    JoiningThread second(lambda[const destination, mut ready, mut start, mut secondWon]() -> void{ secondWon = PublishImmutableGraphicsBytes(destination, 2u, start, ready); });
     ready.wait();
     start.count_down();
     first.join();
@@ -600,9 +594,7 @@ void VerifyAssetsGraphics_AssetRegistrySupportsReentrantDeserializeAndDrainsBefo
     ASSERT_TRUE(registry.registerCodec(MakeUnique<BlockingProbe>(s_ProbeParentAsset, registry, s_ProbeLeafAsset, entered, release, destroyedWhileActive, inFlight)));
 
     Expected<UniquePtr<IAsset>> result = MakeUnexpected(Failure());
-    JoiningThread deserialize(lambda[mut registry, mut result]() -> void{
-        result = registry.deserializeAsset(s_ProbeParentAsset, s_AssetCaseProjectProbeParent, Span<u8>());
-    });
+    JoiningThread deserialize(lambda[mut registry, mut result]() -> void{ result = registry.deserializeAsset(s_ProbeParentAsset, s_AssetCaseProjectProbeParent, Span<u8>()); });
     while(!entered.load(MemoryOrder::seq_cst))
         YieldThread();
 

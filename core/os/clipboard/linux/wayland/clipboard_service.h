@@ -39,7 +39,9 @@ private:
 
 
     public:
-        explicit Offer(WaylandClipboardService& owner)noexcept : service(owner){}
+        explicit Offer(WaylandClipboardService& owner)noexcept
+            : service(owner)
+        {}
         ~Offer()noexcept;
     };
 

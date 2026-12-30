@@ -12,8 +12,7 @@
 
 
 b8 HasRenderOptions(const ToolCli app, const OptionPresence presence, const ImportOptions options){
-    return presence.normalMode || presence.defaultColor || presence.ignoreColors || options.separateAssets
-        || app.count(s_NwbMeshTriangleAreaEpsilonOption) != 0u || app.count(s_NwbMeshVirtualRootOption) != 0u;
+    return presence.normalMode || presence.defaultColor || presence.ignoreColors || options.separateAssets || app.count(s_NwbMeshTriangleAreaEpsilonOption) != 0u || app.count(s_NwbMeshVirtualRootOption) != 0u;
 }
 
 i32 ExportCollisionMesh(const ToolCli app, const Path output, const ImportOptions options, const SourceMesh mesh){
@@ -23,12 +22,7 @@ i32 ExportCollisionMesh(const ToolCli app, const Path output, const ImportOption
     return s_NwbMeshExitSuccess;
 }
 
-i32 ConvertFbxCollisionMesh(
-    const ToolCli app,
-    const ImportOptions options,
-    const Span<MeshInstance> instances,
-    const Span<usize> selection
-){
+i32 ConvertFbxCollisionMesh(const ToolCli app, const ImportOptions options, const Span<MeshInstance> instances, const Span<usize> selection){
     SourceMesh mesh;
     Vector<u32> triangles;
     b8 hasMaterials = false;
@@ -116,14 +110,7 @@ i32 ExportSurfaceMesh(const ToolCli app, const Path output, const OptionPresence
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-i32 ConvertGeometry(
-    const ToolCli app,
-    const Path input,
-    const Path output,
-    const OptionPresence presence,
-    const ImportOptions options,
-    const HeightfieldOptions heightfield
-){
+i32 ConvertGeometry(const ToolCli app, const Path input, const Path output, const OptionPresence presence, const ImportOptions options, const HeightfieldOptions heightfield){
     const String extension = PathToString(input.extension());
     const MeshFormat format = MeshFormatFromExtension(extension);
     if(options.listMeshes || presence.preserveSpace || presence.includeHidden || presence.local)

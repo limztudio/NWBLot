@@ -155,10 +155,16 @@ NwbCsgRayInstance BuildLightSpaceCsgInstanceGpu(
 
 b8 LightSpaceShadowStorageFits(const LightSpacePlan plan, const LightSpaceShadowStorageCapacity capacity){
     return
-        plan.viewCount != 0u && plan.textureResolution != 0u
-        && plan.countByteSize != 0u && plan.eventByteSize != 0u && plan.viewByteSize != 0u && plan.drawArgumentByteSize != 0u
-        && plan.countByteSize <= capacity.countBytes && plan.eventByteSize <= capacity.eventBytes
-        && plan.viewByteSize <= capacity.viewBytes && plan.drawArgumentByteSize <= capacity.drawArgumentBytes
+        plan.viewCount != 0u
+        && plan.textureResolution != 0u
+        && plan.countByteSize != 0u
+        && plan.eventByteSize != 0u
+        && plan.viewByteSize != 0u
+        && plan.drawArgumentByteSize != 0u
+        && plan.countByteSize <= capacity.countBytes
+        && plan.eventByteSize <= capacity.eventBytes
+        && plan.viewByteSize <= capacity.viewBytes
+        && plan.drawArgumentByteSize <= capacity.drawArgumentBytes
         && plan.textureResolution <= capacity.textureResolution
         && plan.viewCount <= capacity.arrayLayers
     ;
@@ -174,14 +180,7 @@ b8 HasAnyLightSpaceCsgActiveLight(const b8 hasCsg, const Span<NwbSceneLight> lig
     return false;
 }
 
-Expected<LightSpacePlan> TryBuildLightSpacePlanForSceneLights(
-    const SoftwareShadowSettings baseSettings,
-    const Span<NwbSceneLight> lights,
-    const u64 maxStorageBufferRange,
-    const u32 drawCount,
-    const b8 hasCsg,
-    const usize csgContextBytes
-){
+Expected<LightSpacePlan> TryBuildLightSpacePlanForSceneLights(const SoftwareShadowSettings baseSettings, const Span<NwbSceneLight> lights, const u64 maxStorageBufferRange, const u32 drawCount, const b8 hasCsg, const usize csgContextBytes){
     const usize lightCount = lights.size();
     if(lightCount > cast<usize>(s_ShaderMaxSceneLights))
         return MakeUnexpected(Failure());
@@ -213,13 +212,7 @@ Expected<LightSpacePlan> TryBuildLightSpacePlanForSceneLights(
     }
 
     const Span<LightSpaceLightRequest> allRequests = requests;
-    const Expected<LightSpacePlan> plan = TryBuildLightSpacePlan(
-        settings,
-        allRequests.subspan(0u, requestCount),
-        maxStorageBufferRange,
-        drawCount,
-        hasCsg
-    );
+    const Expected<LightSpacePlan> plan = TryBuildLightSpacePlan(settings, allRequests.subspan(0u, requestCount), maxStorageBufferRange, drawCount, hasCsg);
     if(!plan.has_value() || plan.value().viewCount == 0u)
         return MakeUnexpected(Failure());
     return plan.value();

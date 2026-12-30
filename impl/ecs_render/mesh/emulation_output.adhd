@@ -18,6 +18,10 @@
 #if NWB_MESH_EMULATION_INDEXED_OUTPUT
 const u32 s_ShaderMeshEmulationIndexByteSize = 4u;
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 void NwbMeshStoreGeneratedIndices(const NwbMeshIndexedPushConstants push, const u32 primitiveBase, const u32x3u indices){
     const u32 byteOffset = push.emulationOutput.x + primitiveBase * s_ShaderMeshEmulationIndexByteSize;
     GpuRWRawBuffer generatedIndices(NwbMeshFrameGeneratedVertexHeapSlot(push.draw));

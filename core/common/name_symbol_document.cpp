@@ -35,6 +35,9 @@ inline constexpr AStringView s_NamesymEscapedCarriageReturn = "\\r";
 inline constexpr AStringView s_NamesymEscapedTab = "\\t";
 
 
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 template<typename ArenaT>
 void AppendDebugHashText(AString<ArenaT>& outText, const NameHash& hash){
     Array<char, NameHashTextCodec::s_TextLength + 1u> hashText;

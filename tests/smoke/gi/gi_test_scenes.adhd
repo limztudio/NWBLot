@@ -139,15 +139,7 @@ class CsgGiScene : ISmokeCapturePredicate{
             return MakeUnexpected(Failure());
         SmokeRendererSystemRef(world).setRefractionEnabled(false);
         const EntityID camera = CreateSmokeCamera(1.3f, 5.5f, 0.0f, world);
-        const EntityID light = CreateSmokePointLight(
-            VectorSingle(0.0f, 1.3f, -3.0f, 0.0f),
-            VectorSingle(1.0f, 1.0f, 1.0f, 1.0f),
-            20.0f,
-            15.0f,
-            0.0f,
-            false,
-            world
-        );
+        const EntityID light = CreateSmokePointLight(VectorSingle(0.0f, 1.3f, -3.0f, 0.0f), VectorSingle(1.0f, 1.0f, 1.0f, 1.0f), 20.0f, 15.0f, 0.0f, false, world);
         if(!camera.valid() || !light.valid())
             return MakeUnexpected(Failure());
 
@@ -205,13 +197,7 @@ class CsgGiScene : ISmokeCapturePredicate{
                 this.m_liveWarmupStartTime = now;
                 this.m_liveWarmupStartPresentations = presentations;
                 this.m_liveWarmupStarted = true;
-                [essential] info(
-                    "GiTestSmokeProject: CSG GI live warmup start source_frame={} presentations={} required_presentations={} required_seconds={}"
-                    , frameIndex
-                    , presentations
-                    , this.m_requiredPresentations
-                    , s_GiCsgLiveWarmupSeconds
-                );
+                [essential] info("GiTestSmokeProject: CSG GI live warmup start source_frame={} presentations={} required_presentations={} required_seconds={}", frameIndex, presentations, this.m_requiredPresentations, s_GiCsgLiveWarmupSeconds);
             }
             else{
                 const f64 elapsedSeconds = DurationInSeconds<f64>(now, this.m_liveWarmupStartTime);
@@ -319,10 +305,7 @@ b8 ComplexSceneBoxesOverlap(const ComplexSceneBox a, const ComplexSceneBox b){
     const VectorSingle absoluteSine = Abs(Sin(angles));
     const VectorSingle absoluteCosine = Abs(Cos(angles));
     const VectorSingle cosineSine = VectorSingle(absoluteCosine.x, absoluteSine.x, absoluteCosine.y, absoluteSine.y);
-    const VectorSingle halfExtents = (
-        cosineSine * VectorSingle(a.scale.x, a.scale.x, b.scale.x, b.scale.x)
-        + cosineSine.yxwz * VectorSingle(a.scale.z, a.scale.z, b.scale.z, b.scale.z)
-    ) * 0.5f;
+    const VectorSingle halfExtents = (cosineSine * VectorSingle(a.scale.x, a.scale.x, b.scale.x, b.scale.x) + cosineSine.yxwz * VectorSingle(a.scale.z, a.scale.z, b.scale.z, b.scale.z)) * 0.5f;
     const VectorSingle combinedHalfExtents = halfExtents + halfExtents.zwxy + VectorSingle(0.06f);
     const VectorSingle separation = Abs(VectorSingle(a.position.x, a.position.z, 0.0f, 0.0f) - VectorSingle(b.position.x, b.position.z, 0.0f, 0.0f));
     return separation.x < combinedHalfExtents.x && separation.y < combinedHalfExtents.y;
@@ -332,15 +315,7 @@ b8 CreateComplexGiBoxEntity(const ComplexSceneBox box, mut World world){
     SmokeMaterialRef material = s_GiDiffuseMaterial;
     if(box.indirectOnly)
         material = s_GiIndirectMaterial;
-    const EntityID entity = CreateTintedStaticMeshEntity(
-        s_GiCubeMesh,
-        material,
-        NameTextAscii(s_SmokeSurfaceMaterialInterface),
-        VectorSingle(box.tint),
-        VectorSingle(box.position),
-        VectorSingle(box.scale),
-        world
-    );
+    const EntityID entity = CreateTintedStaticMeshEntity(s_GiCubeMesh, material, NameTextAscii(s_SmokeSurfaceMaterialInterface), VectorSingle(box.tint), VectorSingle(box.position), VectorSingle(box.scale), world);
     if(!entity.valid())
         return false;
     if(box.yawDegrees != 0.0f){
@@ -384,9 +359,7 @@ b8 CreateComplexGiScene(mut World world, const b8 coverageViewEnabled){
         const f32 shadeRandom = NextComplexGiRandom24(randomState);
         const f32 yawRandom = NextComplexGiRandom24(randomState);
 
-        const VectorSingle footprint = VectorSingle(3.40f, 4.45f, 0.26f, 0.36f)
-            * (VectorSingle(xRandom, zRandom, widthRandom, depthRandom) * (1.0f / 16777216.0f))
-            + VectorSingle(-1.70f, -2.70f, 0.18f, 0.18f);
+        const VectorSingle footprint = VectorSingle(3.40f, 4.45f, 0.26f, 0.36f) * (VectorSingle(xRandom, zRandom, widthRandom, depthRandom) * (1.0f / 16777216.0f)) + VectorSingle(-1.70f, -2.70f, 0.18f, 0.18f);
         const f32 x = footprint.x;
         const f32 z = footprint.y;
         const f32 width = footprint.z;
@@ -403,12 +376,7 @@ b8 CreateComplexGiScene(mut World world, const b8 coverageViewEnabled){
         const f32 shade = 0.62f + 0.32f * (shadeRandom / 16777216.0f);
         const f32 yawDegrees = (cast<f32>(cast<u32>((yawRandom / 16777216.0f) * 7.0f)) - 3.0f) * 15.0f;
 
-        const ComplexSceneBox body = ComplexSceneBox(
-            VectorSingle(x, height * 0.5f, z, 0.0f),
-            VectorSingle(width, height, depth, 0.0f),
-            VectorSingle(shade, shade, shade, 1.0f),
-            yawDegrees
-        );
+        const ComplexSceneBox body = ComplexSceneBox(VectorSingle(x, height * 0.5f, z, 0.0f), VectorSingle(width, height, depth, 0.0f), VectorSingle(shade, shade, shade, 1.0f), yawDegrees);
         if(z < -1.8f && VectorAbs(VectorSingle(x)).x < 0.72f)
             continue;
         if(x > -1.12f && x < 1.12f && z > -1.20f && z < 0.18f)
@@ -536,43 +504,19 @@ b8 CreateGiCsgMixedSubtraction(const StringView arm, mut World world){
         quadCenters[0u] = -0.875f;
         quadCenters[1u] = 0.875f;
         for(const f32 x : quadCenters){
-            if(!CreateTintedStaticMeshEntity(
-                s_GiOpenQuadMesh,
-                s_GiCsgMixedMaterial,
-                NameTextAscii(s_SmokeSurfaceMaterialInterface),
-                white,
-                VectorSingle(x, -0.3f, -1.0f, 0.0f),
-                VectorSingle(1.25f, 1.0f, 1.0f, 0.0f),
-                world
-            ).valid())
+            if(!CreateTintedStaticMeshEntity(s_GiOpenQuadMesh, s_GiCsgMixedMaterial, NameTextAscii(s_SmokeSurfaceMaterialInterface), white, VectorSingle(x, -0.3f, -1.0f, 0.0f), VectorSingle(1.25f, 1.0f, 1.0f, 0.0f), world).valid())
                 return false;
         }
         return true;
     }
 
-    const EntityID receiver = CreateTintedStaticMeshEntity(
-        s_GiMixedMesh,
-        s_GiCsgMixedMaterial,
-        NameTextAscii(s_SmokeSurfaceMaterialInterface),
-        white,
-        VectorSingle(0.0f, -0.3f, 0.0f, 0.0f),
-        VectorSingle(1.0f, 1.0f, 1.6f, 0.0f),
-        world
-    );
+    const EntityID receiver = CreateTintedStaticMeshEntity(s_GiMixedMesh, s_GiCsgMixedMaterial, NameTextAscii(s_SmokeSurfaceMaterialInterface), white, VectorSingle(0.0f, -0.3f, 0.0f, 0.0f), VectorSingle(1.0f, 1.0f, 1.6f, 0.0f), world);
     if(!receiver.valid())
         return false;
     const Name groupName = GiCsgGroupName(2u);
     AddStaticCsgMeshReceiver(receiver, groupName, true, false, world);
     const b8 active = arm == s_GiCsgCutArm;
-    CreateSmokeCsgBoxCutter(
-        groupName,
-        s_GiCsgBoxShapeName,
-        active,
-        VectorSingle(0.25f, 0.6f, 1.1f, 0.0f),
-        VectorSingle(0.0f, -0.4f, -0.1f, 0.0f),
-        VectorSingle(0.0f, 0.0f, 0.0f, 1.0f),
-        world
-    );
+    CreateSmokeCsgBoxCutter(groupName, s_GiCsgBoxShapeName, active, VectorSingle(0.25f, 0.6f, 1.1f, 0.0f), VectorSingle(0.0f, -0.4f, -0.1f, 0.0f), VectorSingle(0.0f, 0.0f, 0.0f, 1.0f), world);
     return true;
 }
 

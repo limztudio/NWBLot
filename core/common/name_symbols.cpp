@@ -138,9 +138,7 @@ private:
         for(const auto& symbol : m_symbols)
             records.push_back(NameSymbolDocumentView{ symbol.first, AStringView(symbol.second) });
 
-        Sort(records.begin(), records.end(), [](const NameSymbolDocumentView& lhs, const NameSymbolDocumentView& rhs)noexcept{
-            return LessNameHash(lhs.hash, rhs.hash);
-        });
+        Sort(records.begin(), records.end(), [](const NameSymbolDocumentView& lhs, const NameSymbolDocumentView& rhs)noexcept{ return LessNameHash(lhs.hash, rhs.hash); });
         NameSymbolDocument::Append(Span<const NameSymbolDocumentView>(records.data(), records.size()), outText);
     }
 

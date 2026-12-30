@@ -9,11 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void ProjectPhysicsDebugLabels(
-    const PhysicsDebugScreenProjector projector,
-    const Span<PhysicsDebugLabel> inLabels,
-    mut Vector<PhysicsDebugScreenLabel> outLabels
-){
+void ProjectPhysicsDebugLabels(const PhysicsDebugScreenProjector projector, const Span<PhysicsDebugLabel> inLabels, mut Vector<PhysicsDebugScreenLabel> outLabels){
     outLabels.clear();
     if(!projector.valid() || inLabels.empty())
         return;
@@ -149,12 +145,7 @@ void BuildPhysicsDebugLabels(
     }
 }
 
-void AppendEcsFluidDebugLabel(
-    const FluidVolume vol,
-    const PhysicsDebugScreenProjector projector,
-    const b8 useProjector,
-    mut Vector<PhysicsDebugLabel> outLabels
-){
+void AppendEcsFluidDebugLabel(const FluidVolume vol, const PhysicsDebugScreenProjector projector, const b8 useProjector, mut Vector<PhysicsDebugLabel> outLabels){
     VectorSingle vCenter(0.0f);
     if(vol.shape == FluidVolumeShape::BoxAabb){
         vCenter = (VectorSingle(vol.bounds.lowerBound) + VectorSingle(vol.bounds.upperBound)) * 0.5f;
@@ -188,12 +179,7 @@ void AppendEcsFluidDebugLabel(
         outLabels.push_back(lbl);
 }
 
-void AppendEcsForceFieldDebugLabel(
-    const ForceField fld,
-    const PhysicsDebugScreenProjector projector,
-    const b8 useProjector,
-    mut Vector<PhysicsDebugLabel> outLabels
-){
+void AppendEcsForceFieldDebugLabel(const ForceField fld, const PhysicsDebugScreenProjector projector, const b8 useProjector, mut Vector<PhysicsDebugLabel> outLabels){
     VectorSingle fCenter = VectorSingle(fld.originOrDirection);
     if(fld.useBounds){
         if(fld.shape == ForceFieldShape::Obb)
@@ -221,14 +207,7 @@ void AppendEcsForceFieldDebugLabel(
         outLabels.push_back(lbl);
 }
 
-void BuildEcsPhysicsDebugLabels(
-    const PhysicsSystem physicsSystem,
-    const PhysicsDebugDrawOptions options,
-    const PhysicsDebugScreenProjector projector,
-    mut World ecsWorld,
-    mut PhysicsDebugDrawScratch scratch,
-    mut Vector<PhysicsDebugLabel> outLabels
-){
+void BuildEcsPhysicsDebugLabels(const PhysicsSystem physicsSystem, const PhysicsDebugDrawOptions options, const PhysicsDebugScreenProjector projector, mut World ecsWorld, mut PhysicsDebugDrawScratch scratch, mut Vector<PhysicsDebugLabel> outLabels){
     outLabels.clear();
     if(!CanEnableDebugRuntime())
         return;

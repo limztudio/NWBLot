@@ -20,7 +20,9 @@ namespace Tests::TelemetryCases{
 template<typename T>
 class BorrowedScopePointer{
 public:
-    explicit BorrowedScopePointer(T& object)noexcept : m_pointer(&object){}
+    explicit BorrowedScopePointer(T& object)noexcept
+        : m_pointer(&object)
+    {}
 
 
 public:

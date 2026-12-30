@@ -100,14 +100,7 @@ Expected<u64> BuildMaterialInterfaceTypedLayoutData(
     MaterialTypedLayoutLookupBuilder lookupBuilder = MaterialTypedLayoutLookupBuilder();
     if(!lookupBuilder.buildMaterialTypedLayoutBlockLookup(contextName.resolvedText(), outBlocks, outBlockLookup))
         return MakeUnexpected(Failure());
-    if(!lookupBuilder.buildMaterialTypedLayoutParameterLookup(
-        interfaceVirtualPath,
-        contextName.resolvedText(),
-        outBlockLookup,
-        outBlocks,
-        outFields,
-        outParameterLookup
-    ))
+    if(!lookupBuilder.buildMaterialTypedLayoutParameterLookup(interfaceVirtualPath, contextName.resolvedText(), outBlockLookup, outBlocks, outFields, outParameterLookup))
         return MakeUnexpected(Failure());
     return layoutHash;
 }

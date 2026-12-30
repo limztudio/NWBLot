@@ -15,10 +15,7 @@ extern const i32 s_PowEDOM;
 [cpp_header("<cerrno>"), cpp_name("ERANGE")]
 extern const i32 s_PowERANGE;
 
-const Array<f64, 16> s_LogCoefficients = Array<f64, 16>(
-    1.0, 1.0 / 3.0, 1.0 / 5.0, 1.0 / 7.0, 1.0 / 9.0, 1.0 / 11.0, 1.0 / 13.0, 1.0 / 15.0,
-    1.0 / 17.0, 1.0 / 19.0, 1.0 / 21.0, 1.0 / 23.0, 1.0 / 25.0, 1.0 / 27.0, 1.0 / 29.0, 1.0 / 31.0
-);
+const Array<f64, 16> s_LogCoefficients = Array<f64, 16>(1.0, 1.0 / 3.0, 1.0 / 5.0, 1.0 / 7.0, 1.0 / 9.0, 1.0 / 11.0, 1.0 / 13.0, 1.0 / 15.0, 1.0 / 17.0, 1.0 / 19.0, 1.0 / 21.0, 1.0 / 23.0, 1.0 / 25.0, 1.0 / 27.0, 1.0 / 29.0, 1.0 / 31.0);
 const Array<f64, 21> s_InverseFactorials = Array<f64, 21>(
     1.0,
     1.0,
@@ -105,8 +102,7 @@ class PowTrapEdge{
     public u64 nativeStatus = 0u;
     public u64 nativeControl = 0u;
     public b8 operator==(const PowTrapEdge rhs)const{
-        return this.code == rhs.code && this.flags == rhs.flags && this.control == rhs.control && this.valueBits == rhs.valueBits &&
-            this.error == rhs.error && this.nativeStatus == rhs.nativeStatus && this.nativeControl == rhs.nativeControl;
+        return this.code == rhs.code && this.flags == rhs.flags && this.control == rhs.control && this.valueBits == rhs.valueBits && this.error == rhs.error && this.nativeStatus == rhs.nativeStatus && this.nativeControl == rhs.nativeControl;
     }
 }
 
@@ -272,17 +268,7 @@ VectorSingle EvaluatePow(const u8 variant, const b8 reference, const VectorSingl
     return PackedDoublePow(x, y);
 }
 
-b8 ObservePowKernel(
-    const u8 variant,
-    const b8 reference,
-    const VectorSingle x,
-    const VectorSingle y,
-    mut Array<u32, 4> bits,
-    mut i32 standardFlags,
-    mut u32 mappedFlags,
-    mut u64 nativeBits,
-    mut i32 storedError
-){
+b8 ObservePowKernel(const u8 variant, const b8 reference, const VectorSingle x, const VectorSingle y, mut Array<u32, 4> bits, mut i32 standardFlags, mut u32 mappedFlags, mut u64 nativeBits, mut i32 storedError){
     WriteRawStatus(0u);
     ConsumeBenchmarkChecksum(cast<u64>(ClearMappedStatus()));
     if(!ClearFloatingPointExceptions(FE_ALL_EXCEPT))
@@ -351,10 +337,8 @@ i32 VerifyPowTrapsKernel(const u8 variant){
         WriteBenchmarkStdout("trap qualification unavailable on this platform\n");
         return 2;
     }
-    const Array<f32x4, 5> bases(f32x4(-1.0f,1.0f,1.0f,1.0f), f32x4(0x1.fffffep127f,1.0f,1.0f,1.0f),
-        f32x4(0.0f,1.0f,1.0f,1.0f), f32x4(0x1.fffffep127f,-1.0f,1.0f,1.0f), f32x4(-1.0f,0x1.fffffep127f,1.0f,1.0f));
-    const Array<f32x4, 5> powers(f32x4(0.5f,1.0f,1.0f,1.0f), f32x4(2.0f,1.0f,1.0f,1.0f),
-        f32x4(-1.0f,1.0f,1.0f,1.0f), f32x4(2.0f,0.5f,1.0f,1.0f), f32x4(0.5f,2.0f,1.0f,1.0f));
+    const Array<f32x4, 5> bases(f32x4(-1.0f,1.0f,1.0f,1.0f), f32x4(0x1.fffffep127f,1.0f,1.0f,1.0f), f32x4(0.0f,1.0f,1.0f,1.0f), f32x4(0x1.fffffep127f,-1.0f,1.0f,1.0f), f32x4(-1.0f,0x1.fffffep127f,1.0f,1.0f));
+    const Array<f32x4, 5> powers(f32x4(0.5f,1.0f,1.0f,1.0f), f32x4(2.0f,1.0f,1.0f,1.0f), f32x4(-1.0f,1.0f,1.0f,1.0f), f32x4(2.0f,0.5f,1.0f,1.0f), f32x4(0.5f,2.0f,1.0f,1.0f));
     const Array<u32, 3> categories(s_InvalidException, s_OverflowException, s_ZeroDivideException);
     u32 failures = 0u;
     b8 delivered = true;
@@ -412,9 +396,28 @@ i32 VerifyPowTrapEdgesKernel(const u8 variant){
                     const b8 different = !(lhs == rhs);
                     differences += cast<u32>(different);
                     ++cases;
-                    WriteBenchmarkStdout(StringFormat("trap_edge DN={} rounding={} enabled={} case={} expected={}/{}/{}/{}/{}/{}/{} actual={}/{}/{}/{}/{}/{}/{} differs={}\n",
-                        denormal, mode, enabled, index, lhs.code, lhs.flags, lhs.control, lhs.error, lhs.nativeStatus, lhs.nativeControl, lhs.valueBits,
-                        rhs.code, rhs.flags, rhs.control, rhs.error, rhs.nativeStatus, rhs.nativeControl, rhs.valueBits, cast<u32>(different)));
+                    WriteBenchmarkStdout(StringFormat(
+                        "trap_edge DN={} rounding={} enabled={} case={} expected={}/{}/{}/{}/{}/{}/{} actual={}/{}/{}/{}/{}/{}/{} differs={}\n",
+                        denormal,
+                        mode,
+                        enabled,
+                        index,
+                        lhs.code,
+                        lhs.flags,
+                        lhs.control,
+                        lhs.error,
+                        lhs.nativeStatus,
+                        lhs.nativeControl,
+                        lhs.valueBits,
+                        rhs.code,
+                        rhs.flags,
+                        rhs.control,
+                        rhs.error,
+                        rhs.nativeStatus,
+                        rhs.nativeControl,
+                        rhs.valueBits,
+                        cast<u32>(different)
+                    ));
                 }
             }
         }
@@ -475,17 +478,7 @@ u32 ExceptionalPowBitAt(const usize index){
 
 Expected<PowObservation> ObservePow(const u8 variantCode, const b8 useReference, const VectorSingle x, const VectorSingle y){
     PowObservation observation = PowObservation();
-    if(!ObservePowKernel(
-        variantCode,
-        useReference,
-        x,
-        y,
-        observation.bits,
-        observation.flags.standard,
-        observation.flags.mapped,
-        observation.flags.nativeBits,
-        observation.error
-    ))
+    if(!ObservePowKernel(variantCode, useReference, x, y, observation.bits, observation.flags.standard, observation.flags.mapped, observation.flags.nativeBits, observation.error))
         return MakeUnexpected(Failure());
     return observation;
 }
@@ -500,14 +493,7 @@ VectorSingle EncodePowSrgb(const VectorSingle linear, const u8 variantCode, cons
     return Min(Floor(scaled), VectorSingle(255.0f, 255.0f, 255.0f, 255.0f));
 }
 
-b8 ComparePowCase(
-    const StringView category,
-    const PowVariant variant,
-    const VectorSingle x,
-    const VectorSingle y,
-    const b8 quantize,
-    mut PowCounts counts
-){
+b8 ComparePowCase(const StringView category, const PowVariant variant, const VectorSingle x, const VectorSingle y, const b8 quantize, mut PowCounts counts){
     const u8 variantCode = cast<u8>(variant);
     const Expected<PowObservation> expected = ObservePow(variantCode, true, x, y);
     const Expected<PowObservation> actual = ObservePow(variantCode, false, x, y);
@@ -527,15 +513,7 @@ b8 ComparePowCase(
         const u32 actualBits = actual.value().bits[lane];
         if(expectedBits != actualBits){
             if(counts.bits < 4u){
-                WriteBenchmarkStdout(StringFormat(
-                    "bits category={} lane={} x=0x{:x} y=0x{:x} expected=0x{:x} actual=0x{:x}\n",
-                    category,
-                    lane,
-                    SimdGetSingleLaneBits(x, lane),
-                    SimdGetSingleLaneBits(y, lane),
-                    expectedBits,
-                    actualBits
-                ));
+                WriteBenchmarkStdout(StringFormat("bits category={} lane={} x=0x{:x} y=0x{:x} expected=0x{:x} actual=0x{:x}\n", category, lane, SimdGetSingleLaneBits(x, lane), SimdGetSingleLaneBits(y, lane), expectedBits, actualBits));
             }
             ++counts.bits;
         }
@@ -557,14 +535,7 @@ b8 ComparePowCase(
         ));
     }
     if(errorDiffers && counts.errors <= 2u){
-        WriteBenchmarkStdout(StringFormat(
-            "errno category={} x0=0x{:x} y0=0x{:x} expected={} actual={}\n",
-            category,
-            SimdGetSingleLaneBits(x, 0u),
-            SimdGetSingleLaneBits(y, 0u),
-            expected.value().error,
-            actual.value().error
-        ));
+        WriteBenchmarkStdout(StringFormat("errno category={} x0=0x{:x} y0=0x{:x} expected={} actual={}\n", category, SimdGetSingleLaneBits(x, 0u), SimdGetSingleLaneBits(y, 0u), expected.value().error, actual.value().error));
     }
     if(quantize){
         const VectorSingle expectedQuantized = EncodePowSrgb(x, variantCode, true);
@@ -572,14 +543,7 @@ b8 ComparePowCase(
         for(usize lane = 0u; lane < 4u; ++lane){
             if(SimdGetSingleLaneBits(expectedQuantized, lane) != SimdGetSingleLaneBits(actualQuantized, lane)){
                 if(counts.quantized < 4u){
-                    WriteBenchmarkStdout(StringFormat(
-                        "quantized category={} lane={} x=0x{:x} expected={} actual={}\n",
-                        category,
-                        lane,
-                        SimdGetSingleLaneBits(x, lane),
-                        SimdGetSingleLane(expectedQuantized, lane),
-                        SimdGetSingleLane(actualQuantized, lane)
-                    ));
+                    WriteBenchmarkStdout(StringFormat("quantized category={} lane={} x=0x{:x} expected={} actual={}\n", category, lane, SimdGetSingleLaneBits(x, lane), SimdGetSingleLane(expectedQuantized, lane), SimdGetSingleLane(actualQuantized, lane)));
                 }
                 ++counts.quantized;
             }
@@ -589,16 +553,7 @@ b8 ComparePowCase(
 }
 
 void PrintPowCounts(const StringView category, const PowCounts counts){
-    WriteBenchmarkStdout(StringFormat(
-        "summary category={} vectors={} lanes={} bits={} flags={} errno={} quantized={}\n",
-        category,
-        counts.vectors,
-        counts.vectors * 4u,
-        counts.bits,
-        counts.flags,
-        counts.errors,
-        counts.quantized
-    ));
+    WriteBenchmarkStdout(StringFormat("summary category={} vectors={} lanes={} bits={} flags={} errno={} quantized={}\n", category, counts.vectors, counts.vectors * 4u, counts.bits, counts.flags, counts.errors, counts.quantized));
 }
 
 u64 TotalPowFailures(const PowCounts counts){

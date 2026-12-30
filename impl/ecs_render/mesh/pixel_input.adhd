@@ -84,14 +84,7 @@ void NwbMeshCsgClipPixel(const u32 csgContextHeapSlot, const NwbMeshPixelInput p
         return;
     const VectorSingle worldPosition = VectorSingle(pixelInput.worldPosition.x, pixelInput.worldPosition.y, pixelInput.worldPosition.z, 0.0f);
     const f32 csgWorldDistanceTolerance = NwbCsgPixelWorldDistanceTolerance(worldPosition);
-    const u32 clipState = NwbCsgReceiverPixelClipStateFromRange(
-        csgContextHeapSlot,
-        receiverRange,
-        VectorSingle(pixelInput.position),
-        worldPosition,
-        csgWorldDistanceTolerance,
-        csgWorldDistanceTolerance * s_ShaderCsgReceiverIntervalWorldToleranceScale
-    );
+    const u32 clipState = NwbCsgReceiverPixelClipStateFromRange(csgContextHeapSlot, receiverRange, VectorSingle(pixelInput.position), worldPosition, csgWorldDistanceTolerance, csgWorldDistanceTolerance * s_ShaderCsgReceiverIntervalWorldToleranceScale);
     if(clipState == 2u)
         discard;
     if(clipState == 1u && NwbCsgReceiverIntervalPixelDiscardChecked(csgContextHeapSlot, VectorSingle(pixelInput.position), receiverIndex, worldPosition, csgWorldDistanceTolerance))

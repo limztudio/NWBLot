@@ -61,15 +61,8 @@ namespace __hidden_adhd_source_emitter_expr{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void SourceEmitter::emitCpuHandleConstructorExpr(
-    MString& out,
-    const TypeRef& handleType,
-    const Span<const Expr* const> args,
-    const b8 isReadOnlyContext
-)const{
-    const TypeRef* resolved = (!m_activeTemplateParams.empty() && m_activeTemplateArgs.size() == m_activeTemplateParams.size())
-        ? m_symbols.substituteTypeParams(handleType, m_activeTemplateParams, m_activeTemplateArgs)
-        : &handleType;
+void SourceEmitter::emitCpuHandleConstructorExpr(MString& out, const TypeRef& handleType, const Span<const Expr* const> args, const b8 isReadOnlyContext)const{
+    const TypeRef* resolved = (!m_activeTemplateParams.empty() && m_activeTemplateArgs.size() == m_activeTemplateParams.size()) ? m_symbols.substituteTypeParams(handleType, m_activeTemplateParams, m_activeTemplateArgs) : &handleType;
     if(!resolved)
         resolved = &handleType;
     const TypeRef* unw = m_symbols.unwrapTypeAlias(resolved);
@@ -83,9 +76,7 @@ void SourceEmitter::emitCpuHandleConstructorExpr(
     }
 
     if(args[0] && args[0]->cachedTypeRef){
-        const TypeRef* a0Sub = (!m_activeTemplateParams.empty() && m_activeTemplateArgs.size() == m_activeTemplateParams.size())
-            ? m_symbols.substituteTypeParams(*args[0]->cachedTypeRef, m_activeTemplateParams, m_activeTemplateArgs)
-            : args[0]->cachedTypeRef;
+        const TypeRef* a0Sub = (!m_activeTemplateParams.empty() && m_activeTemplateArgs.size() == m_activeTemplateParams.size()) ? m_symbols.substituteTypeParams(*args[0]->cachedTypeRef, m_activeTemplateParams, m_activeTemplateArgs) : args[0]->cachedTypeRef;
         const TypeRef* a0Unw = m_symbols.unwrapTypeAlias(a0Sub ? a0Sub : args[0]->cachedTypeRef);
         const MStringView a0Base = a0Unw ? m_symbols.resolveBaseTypeName(a0Unw->name) : MStringView{};
         if(BuiltinTypeSemantics::IsGpuHandleType(a0Base)){
@@ -116,10 +107,16 @@ void SourceEmitter::emitCpuHandleConstructorExpr(
     MString byteOffsetStr(m_arena);
     if(hk == GpuHandleKind::Span){
         countStr.append("static_cast<::u64>(");
-        if(args.size() >= 2u && args[1]) emitExpr(countStr, *args[1]); else countStr.append("0u");
+        if(args.size() >= 2u && args[1])
+            emitExpr(countStr, *args[1]);
+        else
+            countStr.append("0u");
         countStr.push_back(')');
         byteOffsetStr.append("static_cast<::u64>(");
-        if(args.size() >= 3u && args[2]) emitExpr(byteOffsetStr, *args[2]); else byteOffsetStr.append("0u");
+        if(args.size() >= 3u && args[2])
+            emitExpr(byteOffsetStr, *args[2]);
+        else
+            byteOffsetStr.append("0u");
         byteOffsetStr.push_back(')');
     }
     emitCpuBindlessHandleResolveCpp(
@@ -337,12 +334,9 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
         return;
     }
 
-    if(expr.lhs && ((expr.kind == ExprKind::Binary && OperatorSemantics::IsCompoundOrSimpleAssignment(expr.op))
-        || (expr.kind == ExprKind::Unary && OperatorSemantics::IsIncrementOrDecrementOperatorToken(expr.op)))){
+    if(expr.lhs && ((expr.kind == ExprKind::Binary && OperatorSemantics::IsCompoundOrSimpleAssignment(expr.op)) || (expr.kind == ExprKind::Unary && OperatorSemantics::IsIncrementOrDecrementOperatorToken(expr.op)))){
         const Expr& lhs = *expr.lhs;
-        if((lhs.lhs && (lhs.kind == ExprKind::MemberAccess || lhs.kind == ExprKind::Index)
-            && SymbolTable::IsSimdRegisterVectorType(lhs.lhs->resolvedSimdType))
-            || (expr.kind == ExprKind::Binary && SymbolTable::IsSimdRegisterType(lhs.resolvedSimdType))){
+        if((lhs.lhs && (lhs.kind == ExprKind::MemberAccess || lhs.kind == ExprKind::Index) && SymbolTable::IsSimdRegisterVectorType(lhs.lhs->resolvedSimdType)) || (expr.kind == ExprKind::Binary && SymbolTable::IsSimdRegisterType(lhs.resolvedSimdType))){
             out.push_back('(');
             emitSimdAssignment(out, expr);
             out.push_back(')');
@@ -499,9 +493,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
             const MStringView resolvedBaseType = m_symbols.resolveBaseTypeName(targetTypeName);
             MStringView limitSuffix;
             if(BuiltinTypeSemantics::IsNumericScalarType(resolvedBaseType) && BuiltinTypeSemantics::TryMapScalarLimitMember(expr.text, &limitSuffix)){
-                const MStringView limitType = (resolvedBaseType == BuiltinTypeSemantics::Float16ScalarTypeName())
-                    ? MStringView("Float16")
-                    : resolvedBaseType;
+                const MStringView limitType = (resolvedBaseType == BuiltinTypeSemantics::Float16ScalarTypeName()) ? MStringView("Float16") : resolvedBaseType;
                 out.append("::Limit<::");
                 out.append(limitType.data(), limitType.size());
                 out.append(limitSuffix.data(), limitSuffix.size());
@@ -582,11 +574,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
             }
         }
         if(!expr.resolvedCppExportName.empty()){
-            if(!expr.callTemplateArgs.empty()
-                && expr.resolvedExportClass
-                && !expr.resolvedExportClass->cppOwnerTemplateExportName.empty()
-                && !expr.resolvedExportClass->cppNestedMemberName.empty())
-            {
+            if(!expr.callTemplateArgs.empty() && expr.resolvedExportClass && !expr.resolvedExportClass->cppOwnerTemplateExportName.empty() && !expr.resolvedExportClass->cppNestedMemberName.empty()){
                 out.append(expr.resolvedExportClass->cppOwnerTemplateExportName.data(), expr.resolvedExportClass->cppOwnerTemplateExportName.size());
                 m_typeEmitter.emitTypeArgListCpp(out, expr.callTemplateArgs);
                 out.append("::").append(expr.resolvedExportClass->cppNestedMemberName.data(), expr.resolvedExportClass->cppNestedMemberName.size());
@@ -727,9 +715,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
             }
             break;
         }
-        if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::InterfaceStateByteSize
-            || expr.gpuKernelCallKind == Expr::GpuKernelCallKind::PackInterfaceState
-            || expr.gpuKernelCallKind == Expr::GpuKernelCallKind::UnpackInterfaceState){
+        if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::InterfaceStateByteSize || expr.gpuKernelCallKind == Expr::GpuKernelCallKind::PackInterfaceState || expr.gpuKernelCallKind == Expr::GpuKernelCallKind::UnpackInterfaceState){
             if(!expr.resolvedDispatchImplClass)
                 break;
             const ClassDecl& implCls = *expr.resolvedDispatchImplClass;
@@ -771,9 +757,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
             }
             break;
         }
-        if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::RegisterCpuInterface
-            || expr.gpuKernelCallKind == Expr::GpuKernelCallKind::UnregisterCpuInterface
-            || expr.gpuKernelCallKind == Expr::GpuKernelCallKind::ClearCpuInterface){
+        if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::RegisterCpuInterface || expr.gpuKernelCallKind == Expr::GpuKernelCallKind::UnregisterCpuInterface || expr.gpuKernelCallKind == Expr::GpuKernelCallKind::ClearCpuInterface){
             if(!expr.resolvedDispatchInterface)
                 break;
             const InterfaceDecl& iface = *expr.resolvedDispatchInterface;
@@ -852,9 +836,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 const b8 writeBack = expr.isGpuDispatchInterfaceMutable && !dispMethod.isConst;
                 out.append(writeBack ? "auto&& " : "const auto& ").append("__adhd_bytes = ");
                 emitExpr(out, *expr.lhs->lhs->arguments[1]);
-                out.append("; const ::GpuInterfaceState __adhd_state(")
-                    .append(writeBack ? "::Span<::u8>" : "::Span<const ::u8>")
-                    .append("(::GpuSpanDetail::ResolveCpuRawSpan(__adhd_bytes)), static_cast<::u32>(");
+                out.append("; const ::GpuInterfaceState __adhd_state(").append(writeBack ? "::Span<::u8>" : "::Span<const ::u8>").append("(::GpuSpanDetail::ResolveCpuRawSpan(__adhd_bytes)), static_cast<::u32>(");
                 emitExpr(out, *expr.lhs->lhs->arguments[2]);
                 out.append(")); ");
 
@@ -881,8 +863,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                     }
                     out.append("default: break; } ");
                 }
-                out.append("if(::GpuCpuInterfaceDispatchRegistry<").append(ifaceCpp)
-                    .append(">::InvokeStateful(__adhd_disp_id, __adhd_state, __adhd_call)) ").append(onSuccess);
+                out.append("if(::GpuCpuInterfaceDispatchRegistry<").append(ifaceCpp).append(">::InvokeStateful(__adhd_disp_id, __adhd_state, __adhd_call)) ").append(onSuccess);
 
                 if(isVoidReturn){
                     out.append("return; ");
@@ -957,8 +938,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
 
             TypeRef ifaceRef(m_arena);
             ifaceRef.name = iface.name;
-            const b8 ifaceHasGpuHandles = m_inGpuCpuRunner
-                && GpuPartitionAnalyzer::ContainsGpuHandleField(ifaceRef, m_symbols, false);
+            const b8 ifaceHasGpuHandles = m_inGpuCpuRunner && GpuPartitionAnalyzer::ContainsGpuHandleField(ifaceRef, m_symbols, false);
 
             MVector<ParseError> unusedErrors(m_arena);
             ExtractedMaterialInterface extracted(m_arena);
@@ -1033,8 +1013,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                         out.append(field.name.data(), field.name.size()).append(" = ");
                         if(MaterialMetadataExtractor::IsResourceFieldType(field.fieldType) && field.decl && field.decl->type){
                             if(m_inGpuCpuRunner){
-                                out.append("([](const auto __adhd_slot)").append(lambdaExceptionSpec())
-                                    .append("{ using __AdhdFieldT = decltype(__adhd_blk_").append(blk.name).push_back('.');
+                                out.append("([](const auto __adhd_slot)").append(lambdaExceptionSpec()).append("{ using __AdhdFieldT = decltype(__adhd_blk_").append(blk.name).push_back('.');
                                 out.append(field.name.data(), field.name.size()).append("); ");
                                 out.append("if constexpr(::IsConstructible_V<__AdhdFieldT, decltype(__adhd_slot)>){ return __AdhdFieldT(__adhd_slot); }else{ (void)__adhd_slot; return __AdhdFieldT{}; } }(");
                                 emitLoaderCall(loadFn, MStringView(argsTail.data(), argsTail.size()));
@@ -1089,11 +1068,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
             if(kernel){
                 MString kernelStructName(m_arena);
                 kernelStructName.append(kernel->name.data(), kernel->name.size());
-                kernelStructName.append(
-                    (kind == Expr::GpuKernelCallKind::VariantName && isTemplatedTarget && (!targetIdent || targetIdent->callTemplateArgs.empty()))
-                        ? "GpuKernelVariants"
-                        : "GpuKernel"
-                );
+                kernelStructName.append((kind == Expr::GpuKernelCallKind::VariantName && isTemplatedTarget && (!targetIdent || targetIdent->callTemplateArgs.empty())) ? "GpuKernelVariants" : "GpuKernel");
                 m_typeEmitter.appendQualifiedName(gpuTargetQual, kernel->cppNamespace, MStringView(kernelStructName.data(), kernelStructName.size()));
             }
             else{
@@ -1135,12 +1110,8 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                         out.append("::GpuRayTracingPipelineStateConfig");
                 }
                 else if(kind == Expr::GpuKernelCallKind::BuildPipelineDesc){
-                    const ClassDecl* const targetPipe = (expr.resolvedGpuTemplateInst && expr.resolvedGpuTemplateInst->concretePipeline)
-                        ? expr.resolvedGpuTemplateInst->concretePipeline
-                        : pipeline;
-                    const b8 isMeshletDesc = targetPipe
-                        && GpuPartitionAnalyzer::FindGpuPipelineStageMethod(*targetPipe, "mesh") != nullptr
-                        && GpuPartitionAnalyzer::FindGpuPipelineStageMethod(*targetPipe, "vertex") == nullptr;
+                    const ClassDecl* const targetPipe = (expr.resolvedGpuTemplateInst && expr.resolvedGpuTemplateInst->concretePipeline) ? expr.resolvedGpuTemplateInst->concretePipeline : pipeline;
+                    const b8 isMeshletDesc = targetPipe && GpuPartitionAnalyzer::FindGpuPipelineStageMethod(*targetPipe, "mesh") != nullptr && GpuPartitionAnalyzer::FindGpuPipelineStageMethod(*targetPipe, "vertex") == nullptr;
                     out.append(isMeshletDesc ? "::NWB::Core::MeshletPipelineDesc" : "::NWB::Core::GraphicsPipelineDesc");
                 }
                 out.append(">()");
@@ -1182,12 +1153,8 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 out.append(">(");
                 if(expr.arguments.size() > 1u){
                     MVector<const Stmt*> specConsts(m_arena);
-                    const MethodDecl* const effKernel = (expr.resolvedGpuTemplateInst && expr.resolvedGpuTemplateInst->concreteKernel)
-                        ? expr.resolvedGpuTemplateInst->concreteKernel
-                        : kernel;
-                    const ClassDecl* const effPipeline = (expr.resolvedGpuTemplateInst && expr.resolvedGpuTemplateInst->concretePipeline)
-                        ? expr.resolvedGpuTemplateInst->concretePipeline
-                        : pipeline;
+                    const MethodDecl* const effKernel = (expr.resolvedGpuTemplateInst && expr.resolvedGpuTemplateInst->concreteKernel) ? expr.resolvedGpuTemplateInst->concreteKernel : kernel;
+                    const ClassDecl* const effPipeline = (expr.resolvedGpuTemplateInst && expr.resolvedGpuTemplateInst->concretePipeline) ? expr.resolvedGpuTemplateInst->concretePipeline : pipeline;
                     GpuPartitionAnalyzer::CollectReferencedSpecConstDecls(effKernel, effPipeline, m_symbols, m_arena, specConsts);
                     out.append(gpuTargetQual.data(), gpuTargetQual.size());
                     out.append("::SpecConstants{ ");
@@ -1244,23 +1211,14 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
             const b8 isCpuRunKind = kindDesc.isCpuRun;
             const Expr* const cmdExpr = !expr.isGpuTargetArg0() && !expr.arguments.empty() ? expr.arguments[0] : nullptr;
 
-            const MethodDecl* const effectiveKernel = (expr.resolvedGpuTemplateInst && expr.resolvedGpuTemplateInst->concreteKernel)
-                ? expr.resolvedGpuTemplateInst->concreteKernel
-                : kernel;
-            const ClassDecl* const effectivePipeline = (expr.resolvedGpuTemplateInst && expr.resolvedGpuTemplateInst->concretePipeline)
-                ? expr.resolvedGpuTemplateInst->concretePipeline
-                : pipeline;
+            const MethodDecl* const effectiveKernel = (expr.resolvedGpuTemplateInst && expr.resolvedGpuTemplateInst->concreteKernel) ? expr.resolvedGpuTemplateInst->concreteKernel : kernel;
+            const ClassDecl* const effectivePipeline = (expr.resolvedGpuTemplateInst && expr.resolvedGpuTemplateInst->concretePipeline) ? expr.resolvedGpuTemplateInst->concretePipeline : pipeline;
             const Span<const TemplateParamDecl> targetTmplParams = kernel
                 ? Span<const TemplateParamDecl>(kernel->templateParams.data(), kernel->templateParams.size())
                 : Span<const TemplateParamDecl>(pipeline->templateParams.data(), pipeline->templateParams.size());
-            const Span<const TypeArg> targetTmplArgs = (targetIdent && !targetIdent->callTemplateArgs.empty())
-                ? Span<const TypeArg>(targetIdent->callTemplateArgs.data(), targetIdent->callTemplateArgs.size())
-                : Span<const TypeArg>{};
+            const Span<const TypeArg> targetTmplArgs = (targetIdent && !targetIdent->callTemplateArgs.empty()) ? Span<const TypeArg>(targetIdent->callTemplateArgs.data(), targetIdent->callTemplateArgs.size()) : Span<const TypeArg>{};
             MVector<GpuPipelineMergedParam> paramMeta(m_arena);
-            GpuPartitionAnalyzer::CollectGpuLaunchParams(
-                paramMeta, effectiveKernel, effectivePipeline, kind, m_symbols,
-                expr.resolvedGpuTemplateInst ? Span<const TemplateParamDecl>{} : targetTmplParams, targetTmplArgs
-            );
+            GpuPartitionAnalyzer::CollectGpuLaunchParams(paramMeta, effectiveKernel, effectivePipeline, kind, m_symbols, expr.resolvedGpuTemplateInst ? Span<const TemplateParamDecl>{} : targetTmplParams, targetTmplArgs);
 
             const auto isStagedDualResource = [](const MStringView baseName)noexcept -> b8{
                 return
@@ -1385,8 +1343,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 b8 isOut = false;
                 MStringView unusedSuffix;
                 if(classifyDualArg(baseName, meta, isReadOnly, isOut, unusedSuffix)){
-                    const b8 wantsBuffer = BuiltinTypeSemantics::IsGpuOwnedDualBufferTypeName(baseName)
-                        && meta && meta->handleKind == GpuHandleKind::Buffer;
+                    const b8 wantsBuffer = BuiltinTypeSemantics::IsGpuOwnedDualBufferTypeName(baseName) && meta && meta->handleKind == GpuHandleKind::Buffer;
                     out.push_back('(');
                     emitArgOrCustom(arg, customArgExpr);
                     if(expr.isGpuGraphLaunch){
@@ -1424,19 +1381,14 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                     const MStringView uploadInitial = (meta->mode == ParamPassingMode::Out) ? MStringView("false") : MStringView("true");
                     out.append("([&__adhd_cmd](auto& __adhd_c)").append(lambdaExceptionSpec()).append("{ return __adhd_cmd");
                     if(wbKind == WriteBackStageKind::Raw){
-                        out.append(".stageWriteBackRaw(::Span<::u8>(__adhd_c.data(), __adhd_c.size()), ")
-                            .append(uploadInitial.data(), uploadInitial.size())
-                            .append("); }(");
+                        out.append(".stageWriteBackRaw(::Span<::u8>(__adhd_c.data(), __adhd_c.size()), ").append(uploadInitial.data(), uploadInitial.size()).append("); }(");
                     }
                     else if(expUnw && expUnw->templateArgs.size() == 1u && expUnw->templateArgs[0].type){
-                        out.append(!m_activeTemplateParams.empty() ? ".template " : ".")
-                            .append(wbKind == WriteBackStageKind::Span ? "stageWriteBackSpan<" : "stageWriteBackBuffer<");
+                        out.append(!m_activeTemplateParams.empty() ? ".template " : ".").append(wbKind == WriteBackStageKind::Span ? "stageWriteBackSpan<" : "stageWriteBackBuffer<");
                         m_typeEmitter.emitTypeCpp(out, *expUnw->templateArgs[0].type);
                         out.append(">(::Span<");
                         m_typeEmitter.emitTypeCpp(out, *expUnw->templateArgs[0].type);
-                        out.append(">(__adhd_c.data(), __adhd_c.size()), ")
-                            .append(uploadInitial.data(), uploadInitial.size())
-                            .append("); }(");
+                        out.append(">(__adhd_c.data(), __adhd_c.size()), ").append(uploadInitial.data(), uploadInitial.size()).append("); }(");
                     }
                     emitArgOrCustom(arg, customArgExpr);
                     out.append("))");
@@ -1446,9 +1398,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                     const b8 isHostContainer = (baseName == "Span" || baseName == "Vector" || baseName == "Array" || baseName == "FixedVector");
                     if(isHostContainer && (meta->handleKind == GpuHandleKind::Span || meta->handleKind == GpuHandleKind::Buffer)){
                         const TypeRef* expUnw = m_symbols.unwrapTypeAlias(meta->type);
-                        const MStringView uploadFn = (meta->handleKind == GpuHandleKind::Span)
-                            ? MStringView("uploadReadOnlySpan<")
-                            : MStringView("uploadReadOnlyBuffer<");
+                        const MStringView uploadFn = (meta->handleKind == GpuHandleKind::Span) ? MStringView("uploadReadOnlySpan<") : MStringView("uploadReadOnlyBuffer<");
                         out.append("([&__adhd_cmd](const auto& __adhd_c)").append(lambdaExceptionSpec()).append("{ return __adhd_cmd");
                         out.append(!m_activeTemplateParams.empty() ? ".template " : ".");
                         out.append(uploadFn.data(), uploadFn.size());
@@ -1462,8 +1412,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                         return;
                     }
                     if(isHostContainer && meta->handleKind == GpuHandleKind::RawBuffer){
-                        out.append("([&__adhd_cmd](const auto& __adhd_c)").append(lambdaExceptionSpec())
-                            .append("{ return __adhd_cmd.uploadReadOnlyRaw(::Span<const ::u8>(__adhd_c.data(), __adhd_c.size())); }(");
+                        out.append("([&__adhd_cmd](const auto& __adhd_c)").append(lambdaExceptionSpec()).append("{ return __adhd_cmd.uploadReadOnlyRaw(::Span<const ::u8>(__adhd_c.data(), __adhd_c.size())); }(");
                         emitArgOrCustom(arg, customArgExpr);
                         out.append("))");
                         return;
@@ -1545,7 +1494,8 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                         out.append(", ");
                     if(kernel && (i - 1u) < dimCount){
                         out.append("::GpuSpanDetail::LaunchCount(");
-                        if(expr.arguments[i]) emitExpr(out, *expr.arguments[i]);
+                        if(expr.arguments[i])
+                            emitExpr(out, *expr.arguments[i]);
                         out.push_back(')');
                     }
                     else{
@@ -1564,18 +1514,11 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
             const usize indirectScalarCount = kindDesc.indirectScalarCount;
             const MethodDecl* pipelineCompute = nullptr;
             usize pipelineElemDim = static_cast<usize>(kindDesc.pipelineTypedCastArgCount);
-            if(!kernel && effectivePipeline && (
-                kind == Expr::GpuKernelCallKind::Dispatch
-                || kind == Expr::GpuKernelCallKind::DispatchVariant
-                || kind == Expr::GpuKernelCallKind::DispatchAuto
-                || kind == Expr::GpuKernelCallKind::DispatchAutoVariant
-            )){
+            if(!kernel && effectivePipeline && (kind == Expr::GpuKernelCallKind::Dispatch || kind == Expr::GpuKernelCallKind::DispatchVariant || kind == Expr::GpuKernelCallKind::DispatchAuto || kind == Expr::GpuKernelCallKind::DispatchAutoVariant)){
                 pipelineCompute = GpuPartitionAnalyzer::FindGpuPipelineStageMethod(*effectivePipeline, "compute");
                 pipelineElemDim = pipelineCompute ? static_cast<usize>(GpuPartitionAnalyzer::ComputeThreadgroupDim(*pipelineCompute)) : 1u;
             }
-            const usize typedCastArgCount = isIndirect
-                ? 0u
-                : (kernel ? static_cast<usize>(kernel->gpuKernelDim) : pipelineElemDim);
+            const usize typedCastArgCount = isIndirect ? 0u : (kernel ? static_cast<usize>(kernel->gpuKernelDim) : pipelineElemDim);
             const i32 signedCastArgOffset = kindDesc.signedCastArgOffset;
 
             const u32 variantArgCount = (expr.gpuVariantAxisArgCount > 0u) ? expr.gpuVariantAxisArgCount : (isVariant ? 1u : 0u);
@@ -1583,9 +1526,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
 
             const usize specConstArgCount = expr.hasGpuSpecConstArg ? 1u : 0u;
             const usize argStartCursor = expr.gpuTargetArgIndex() + 1u + variantArgCount + specConstArgCount;
-            const usize firstParamArgIdx = isIndirect
-                ? (argStartCursor + 1u + indirectScalarCount)
-                : (argStartCursor + typedCastArgCount);
+            const usize firstParamArgIdx = isIndirect ? (argStartCursor + 1u + indirectScalarCount) : (argStartCursor + typedCastArgCount);
 
             const auto emitCommitWriteBackForArg = [&](const WriteBackStageKind::Enum wbKind, const usize i){
                 out.append("__adhd_cmd.");
@@ -1811,8 +1752,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                     }
                     else if(baseName == "Span" || baseName == "Vector" || baseName == "Array" || baseName == "FixedVector"){
                         if(meta && (meta->handleKind == GpuHandleKind::RawBuffer || meta->handleKind == GpuHandleKind::RWRawBuffer)){
-                            out.append(" && !::AdhdHasPendingWriteBackRaw(__adhd_cmd, ::Span<const ::u8>(")
-                                .append(boundName).append(".data(), ").append(boundName).append(".size()))");
+                            out.append(" && !::AdhdHasPendingWriteBackRaw(__adhd_cmd, ::Span<const ::u8>(").append(boundName).append(".data(), ").append(boundName).append(".size()))");
                         }
                         else if(meta && (meta->handleKind == GpuHandleKind::Span || meta->handleKind == GpuHandleKind::Buffer)){
                             const TypeRef* expUnw = meta->type ? m_symbols.unwrapTypeAlias(meta->type) : nullptr;
@@ -1864,8 +1804,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                                 const b8 writable = meta->handleKind == GpuHandleKind::RWRawBuffer;
                                 if(writable)
                                     out.append("::GpuRWRawBuffer{ ");
-                                out.append("::AdhdFindResidentRaw(__adhd_cmd, ::Span<const ::u8>(")
-                                    .append(boundName).append(".data(), ").append(boundName).append(".size()))");
+                                out.append("::AdhdFindResidentRaw(__adhd_cmd, ::Span<const ::u8>(").append(boundName).append(".data(), ").append(boundName).append(".size()))");
                                 if(writable)
                                     out.append(".slot }");
                             }
@@ -2275,8 +2214,10 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                     out.append("))");
                     break;
                 }
-                if(const CpuAtomicOp::Enum atomicOp = TryClassifyCpuAtomicOp(mName); atomicOp != CpuAtomicOp::None
-                    && ((atomicOp == CpuAtomicOp::CompareExchange && expr.arguments.size() == 3u) || (atomicOp != CpuAtomicOp::CompareExchange && expr.arguments.size() == 2u))){
+                if(
+                    const CpuAtomicOp::Enum atomicOp = TryClassifyCpuAtomicOp(mName);
+                    atomicOp != CpuAtomicOp::None && ((atomicOp == CpuAtomicOp::CompareExchange && expr.arguments.size() == 3u) || (atomicOp != CpuAtomicOp::CompareExchange && expr.arguments.size() == 2u))
+                ){
                     const b8 isCas = (atomicOp == CpuAtomicOp::CompareExchange);
                     out.append("([](auto&& __adhd_buf, const ::usize __adhd_idx");
                     if(isCas)
@@ -2284,26 +2225,19 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                     else
                         out.append(", const auto __adhd_aval");
                     out.append(")").append(lambdaExceptionSpec()).append("{ auto& __adhd_ref = __adhd_buf[__adhd_idx]; using __AdhdElemT = ::RemoveReference_T<decltype(__adhd_ref)>; __AdhdElemT __adhd_prev{}; ");
-                    EmitCpuAtomicBody(
-                        out,
-                        atomicOp,
-                        "__adhd_ref",
-                        "__AdhdElemT",
-                        "__adhd_aval",
-                        isCas ? MStringView("__adhd_acmp") : MStringView{},
-                        "__adhd_IsParallel",
-                        true,
-                        "__adhd_prev"
-                    );
+                    EmitCpuAtomicBody(out, atomicOp, "__adhd_ref", "__AdhdElemT", "__adhd_aval", isCas ? MStringView("__adhd_acmp") : MStringView{}, "__adhd_IsParallel", true, "__adhd_prev");
                     out.append(" return __adhd_prev; }(");
                     emitExpr(out, *expr.lhs->lhs);
                     out.append(", static_cast<::usize>(");
-                    if(expr.arguments[0]) emitExpr(out, *expr.arguments[0]);
+                    if(expr.arguments[0])
+                        emitExpr(out, *expr.arguments[0]);
                     out.append("), ");
-                    if(expr.arguments[1]) emitExpr(out, *expr.arguments[1]);
+                    if(expr.arguments[1])
+                        emitExpr(out, *expr.arguments[1]);
                     if(isCas){
                         out.append(", ");
-                        if(expr.arguments[2]) emitExpr(out, *expr.arguments[2]);
+                        if(expr.arguments[2])
+                            emitExpr(out, *expr.arguments[2]);
                     }
                     out.append("))");
                     break;
@@ -2311,9 +2245,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
             }
             else if(lhsHk == GpuHandleKind::Ptr && lhsUnwrapped && lhsUnwrapped->templateArgs.size() == 1u && lhsUnwrapped->templateArgs[0].type){
                 const MStringView mName = expr.lhs->text;
-                if((mName == "store" || mName == "storeUniform")
-                    && (expr.arguments.size() == 1u || expr.arguments.size() == 2u)
-                    && expr.arguments.back()){
+                if((mName == "store" || mName == "storeUniform") && (expr.arguments.size() == 1u || expr.arguments.size() == 2u) && expr.arguments.back()){
                     const Expr* valArg = expr.arguments.back();
                     MString dstAccess(m_arena);
                     dstAccess.push_back('(');
@@ -2333,16 +2265,9 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
             }
             else if(lhsHk == GpuHandleKind::RawBuffer || lhsHk == GpuHandleKind::RWRawBuffer){
                 const MStringView mName = expr.lhs->text;
-                if((mName == "load" || mName == "loadUniform")
-                    && expr.callTemplateArgs.size() == 1u
-                    && expr.callTemplateArgs[0].type
-                    && expr.arguments.size() == 1u
-                    && expr.arguments[0]
-                ){
+                if((mName == "load" || mName == "loadUniform") && expr.callTemplateArgs.size() == 1u && expr.callTemplateArgs[0].type && expr.arguments.size() == 1u && expr.arguments[0]){
                     const TypeRef* rawLoadedType = expr.callTemplateArgs[0].type;
-                    const TypeRef* loadedType = (!m_activeTemplateParams.empty() && m_activeTemplateArgs.size() == m_activeTemplateParams.size())
-                        ? m_symbols.substituteTypeParams(*rawLoadedType, m_activeTemplateParams, m_activeTemplateArgs)
-                        : rawLoadedType;
+                    const TypeRef* loadedType = (!m_activeTemplateParams.empty() && m_activeTemplateArgs.size() == m_activeTemplateParams.size()) ? m_symbols.substituteTypeParams(*rawLoadedType, m_activeTemplateParams, m_activeTemplateArgs) : rawLoadedType;
                     if(!loadedType)
                         loadedType = rawLoadedType;
                     const TypeRef* loadedUnw = m_symbols.unwrapTypeAlias(loadedType);
@@ -2383,14 +2308,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                         break;
                     }
                 }
-                if(lhsHk == GpuHandleKind::RWRawBuffer
-                    && (mName == "store" || mName == "storeUniform")
-                    && expr.callTemplateArgs.size() == 1u
-                    && expr.callTemplateArgs[0].type
-                    && expr.arguments.size() == 2u
-                    && expr.arguments[0]
-                    && expr.arguments[1]
-                ){
+                if(lhsHk == GpuHandleKind::RWRawBuffer && (mName == "store" || mName == "storeUniform") && expr.callTemplateArgs.size() == 1u && expr.callTemplateArgs[0].type && expr.arguments.size() == 2u && expr.arguments[0] && expr.arguments[1]){
                     MString storeCallStr(m_arena);
                     if(tryEmitTypedSimdStore(*expr.callTemplateArgs[0].type, *expr.arguments[1], "__adhd_tmp", storeCallStr)){
                         emitCallTargetExpr(out, expr.lhs, expr.isBuiltinCall, expr.isUserCallableCall, expr.callTemplateArgs);
@@ -2410,16 +2328,12 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
             const MethodDecl* targetHelper = nullptr;
             const usize argCount = expr.arguments.size();
             if(expr.lhs->kind == ExprKind::Identifier && !expr.isBuiltinCall && expr.isUserCallableCall){
-                targetHelper = (expr.resolvedCallee && !expr.resolvedCallee->declaringClass)
-                    ? expr.resolvedCallee
-                    : m_symbols.findFreeFunction(expr.lhs->text, &argCount);
+                targetHelper = (expr.resolvedCallee && !expr.resolvedCallee->declaringClass) ? expr.resolvedCallee : m_symbols.findFreeFunction(expr.lhs->text, &argCount);
                 if(!targetHelper)
                     targetHelper = m_symbols.findFreeFunction(expr.lhs->text);
             }
             else if(expr.lhs->kind == ExprKind::ThisMember && m_cpuRunnerPipeline){
-                targetHelper = (expr.resolvedCallee && expr.resolvedCallee->declaringClass == m_cpuRunnerPipeline)
-                    ? expr.resolvedCallee
-                    : m_symbols.findClassMethod(*m_cpuRunnerPipeline, expr.lhs->text, &argCount);
+                targetHelper = (expr.resolvedCallee && expr.resolvedCallee->declaringClass == m_cpuRunnerPipeline) ? expr.resolvedCallee : m_symbols.findClassMethod(*m_cpuRunnerPipeline, expr.lhs->text, &argCount);
                 if(!targetHelper)
                     targetHelper = m_symbols.findClassMethod(*m_cpuRunnerPipeline, expr.lhs->text);
             }
@@ -2472,11 +2386,8 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
             out.append("))");
             break;
         }
-        MStringView baseCallee = (expr.lhs && expr.lhs->kind == ExprKind::Identifier && !expr.isUserCallableCall && !expr.isBuiltinCall)
-            ? m_symbols.resolveBaseTypeName(expr.lhs->text)
-            : MStringView{};
-        if(m_inGpuCpuRunner && !baseCallee.empty() && expr.arguments.empty() && expr.cachedTypeRef
-            && GpuPartitionAnalyzer::NeedsCpuRunnerStruct(*expr.cachedTypeRef, m_symbols)){
+        MStringView baseCallee = (expr.lhs && expr.lhs->kind == ExprKind::Identifier && !expr.isUserCallableCall && !expr.isBuiltinCall) ? m_symbols.resolveBaseTypeName(expr.lhs->text) : MStringView{};
+        if(m_inGpuCpuRunner && !baseCallee.empty() && expr.arguments.empty() && expr.cachedTypeRef && GpuPartitionAnalyzer::NeedsCpuRunnerStruct(*expr.cachedTypeRef, m_symbols)){
             emitCpuRunnerTypeCpp(out, *expr.cachedTypeRef, true);
             out.append("{}");
             break;
@@ -2497,9 +2408,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
             if(const TypeRef* subType = m_symbols.substituteTypeParams(candidateType, m_activeTemplateParams, m_activeTemplateArgs)){
                 const TypeLayoutAnalyzer layoutAnalyzer(m_symbols);
                 if(expr.arguments.empty() && layoutAnalyzer.requiresMotherArena(*subType)){
-                    const MStringView targetArena = (m_inFieldInitializer || expr.injectClassArena)
-                        ? activeClassArenaExpr()
-                        : CodegenSymbols::s_ScratchArenaVar;
+                    const MStringView targetArena = (m_inFieldInitializer || expr.injectClassArena) ? activeClassArenaExpr() : CodegenSymbols::s_ScratchArenaVar;
                     out.append("::AdhdDefaultConstructInArena<");
                     m_typeEmitter.emitTypeCpp(out, *subType);
                     out.append(">(");
@@ -2530,8 +2439,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
         const b8 closeStringByteAccess = __hidden_adhd_source_emitter_expr::EmitStringByteAccessPrefix(out, expr);
         if(expr.derefNotNull)
             out.append("(*");
-        if(m_inGpuCpuRunner && expr.resolvedCallee && expr.resolvedCallee->numericSpecialization
-            && GpuPartitionAnalyzer::NeedsCpuRunnerStruct(expr.resolvedCallee->numericSpecialization->owner, m_symbols)){
+        if(m_inGpuCpuRunner && expr.resolvedCallee && expr.resolvedCallee->numericSpecialization && GpuPartitionAnalyzer::NeedsCpuRunnerStruct(expr.resolvedCallee->numericSpecialization->owner, m_symbols)){
             if(expr.lhs && expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs){
                 emitExpr(out, *expr.lhs->lhs);
                 out.append(".");
@@ -2540,9 +2448,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
         }
         else
             emitCallTargetExpr(out, expr.lhs, expr.isBuiltinCall, expr.isUserCallableCall, expr.callTemplateArgs);
-        const MStringView injectedArena = expr.injectClassArena
-            ? activeClassArenaExpr()
-            : (expr.injectScratchArena ? CodegenSymbols::s_ScratchArenaVar : substitutedArena);
+        const MStringView injectedArena = expr.injectClassArena ? activeClassArenaExpr() : (expr.injectScratchArena ? CodegenSymbols::s_ScratchArenaVar : substitutedArena);
         ConstructorArgumentEmitter(*this).emit(out, baseCallee, expr.arguments, injectedArena, false, false);
         if(expr.unwrapSimdResultValue)
             out.append(".value");
@@ -2585,16 +2491,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
         }
         b8 subWrappedClassAssign = false;
         b8 subAdhdAssign = false;
-        if(
-            !m_activeTemplateParams.empty()
-            && expr.op == TokenType::Equal
-            && !expr.isNotNullRebind
-            && !expr.useAdhdWrappedClassAssign
-            && !expr.useAdhdWrappedScratchAssign
-            && !expr.useAdhdAssign
-            && expr.lhs
-            && expr.lhs->kind == ExprKind::ThisMember
-        ){
+        if(!m_activeTemplateParams.empty() && expr.op == TokenType::Equal && !expr.isNotNullRebind && !expr.useAdhdWrappedClassAssign && !expr.useAdhdWrappedScratchAssign && !expr.useAdhdAssign && expr.lhs && expr.lhs->kind == ExprKind::ThisMember){
             for(const FieldDecl* field : m_activeOrderedFields){
                 if(field && field->name == expr.lhs->text && field->usesClassArena && field->type){
                     const TypeRef* unwrapped = m_symbols.unwrapTypeAlias(field->type);
@@ -2618,8 +2515,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                         break;
                     const TypeRef* parentType = parent->cachedTypeRef;
                     const TypeRef* unwrappedParent = parentType ? m_symbols.unwrapTypeAlias(parentType) : nullptr;
-                    const b8 parentIsFixedInlineSeq = unwrappedParent && !m_symbols.hasTypeSymbol(unwrappedParent->name)
-                        && (unwrappedParent->name == "Array" || unwrappedParent->name == "FixedVector");
+                    const b8 parentIsFixedInlineSeq = unwrappedParent && !m_symbols.hasTypeSymbol(unwrappedParent->name) && (unwrappedParent->name == "Array" || unwrappedParent->name == "FixedVector");
                     if(!parentIsFixedInlineSeq){
                         ownerNode = parent;
                         break;
@@ -2701,27 +2597,27 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 switch(expr.op){
                 case TokenType::EqualEqual:
                     cmpFn = isDouble ? (isInt ? MStringView("::VectorDoubleEqualInt(") : MStringView("::VectorDoubleEqual("))
-                                     : (isInt ? MStringView("::VectorEqualInt(") : MStringView("::VectorEqual("));
+                    : (isInt ? MStringView("::VectorEqualInt(") : MStringView("::VectorEqual("));
                     break;
                 case TokenType::BangEqual:
                     cmpFn = isDouble ? (isInt ? MStringView("::VectorDoubleNotEqualInt(") : MStringView("::VectorDoubleNotEqual("))
-                                     : (isInt ? MStringView("::VectorNotEqualInt(") : MStringView("::VectorNotEqual("));
+                    : (isInt ? MStringView("::VectorNotEqualInt(") : MStringView("::VectorNotEqual("));
                     break;
                 case TokenType::Less:
                     cmpFn = isDouble ? (isInt ? (isUnsigned ? MStringView("::VectorDoubleLessUInt(") : MStringView("::VectorDoubleLessInt(")) : MStringView("::VectorDoubleLess("))
-                                     : (isInt ? (isUnsigned ? MStringView("::VectorLessUInt(") : MStringView("::VectorLessInt(")) : MStringView("::VectorLess("));
+                    : (isInt ? (isUnsigned ? MStringView("::VectorLessUInt(") : MStringView("::VectorLessInt(")) : MStringView("::VectorLess("));
                     break;
                 case TokenType::LessEqual:
                     cmpFn = isDouble ? (isInt ? (isUnsigned ? MStringView("::VectorDoubleLessOrEqualUInt(") : MStringView("::VectorDoubleLessOrEqualInt(")) : MStringView("::VectorDoubleLessOrEqual("))
-                                     : (isInt ? (isUnsigned ? MStringView("::VectorLessOrEqualUInt(") : MStringView("::VectorLessOrEqualInt(")) : MStringView("::VectorLessOrEqual("));
+                    : (isInt ? (isUnsigned ? MStringView("::VectorLessOrEqualUInt(") : MStringView("::VectorLessOrEqualInt(")) : MStringView("::VectorLessOrEqual("));
                     break;
                 case TokenType::Greater:
                     cmpFn = isDouble ? (isInt ? (isUnsigned ? MStringView("::VectorDoubleGreaterUInt(") : MStringView("::VectorDoubleGreaterInt(")) : MStringView("::VectorDoubleGreater("))
-                                     : (isInt ? (isUnsigned ? MStringView("::VectorGreaterUInt(") : MStringView("::VectorGreaterInt(")) : MStringView("::VectorGreater("));
+                    : (isInt ? (isUnsigned ? MStringView("::VectorGreaterUInt(") : MStringView("::VectorGreaterInt(")) : MStringView("::VectorGreater("));
                     break;
                 case TokenType::GreaterEqual:
                     cmpFn = isDouble ? (isInt ? (isUnsigned ? MStringView("::VectorDoubleGreaterOrEqualUInt(") : MStringView("::VectorDoubleGreaterOrEqualInt(")) : MStringView("::VectorDoubleGreaterOrEqual("))
-                                     : (isInt ? (isUnsigned ? MStringView("::VectorGreaterOrEqualUInt(") : MStringView("::VectorGreaterOrEqualInt(")) : MStringView("::VectorGreaterOrEqual("));
+                    : (isInt ? (isUnsigned ? MStringView("::VectorGreaterOrEqualUInt(") : MStringView("::VectorGreaterOrEqualInt(")) : MStringView("::VectorGreaterOrEqual("));
                     break;
                 default:
                     break;
@@ -2810,8 +2706,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 const TypeRef& argument = *expr.callTemplateArgs[i].type;
                 const TypeRef* underlying = m_symbols.unwrapTypeAlias(&argument);
                 const TypeRef& view = underlying ? *underlying : argument;
-                if(m_symbols.resolveRefMode(&argument) == ParamPassingMode::Mut && !m_symbols.hasTypeSymbol(view.name)
-                    && m_symbols.isBorrowViewType(view.name) && view.templateArgs.size() == 1u && view.templateArgs[0].type){
+                if(m_symbols.resolveRefMode(&argument) == ParamPassingMode::Mut && !m_symbols.hasTypeSymbol(view.name) && m_symbols.isBorrowViewType(view.name) && view.templateArgs.size() == 1u && view.templateArgs[0].type){
                     m_typeEmitter.emitParamTypeCpp(out, ParamPassingMode::Mut, view, false);
                     out.push_back('&');
                 }
@@ -2833,43 +2728,20 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
         break;
     }
     case ExprKind::BitCast:{
-        if(
-            expr.targetType
-            && expr.targetType->refMode == ParamPassingMode::None
-            && expr.targetType->templateArgs.empty()
-            && expr.lhs
-            && !expr.lhs->isMutArg
-        ){
+        if(expr.targetType && expr.targetType->refMode == ParamPassingMode::None && expr.targetType->templateArgs.empty() && expr.lhs && !expr.lhs->isMutArg){
             const Expr* vecBase = nullptr;
             u32 staticLane = 0u;
             const Expr* dynamicIdx = nullptr;
-            if(
-                expr.lhs->kind == ExprKind::MemberAccess
-                && !expr.lhs->isSwizzle
-                && expr.lhs->lhs
-                && SymbolTable::IsSimdRegisterVectorType(expr.lhs->lhs->resolvedSimdType)
-                && IsSingleSwizzleLane(expr.lhs->text, staticLane)
-            ){
+            if(expr.lhs->kind == ExprKind::MemberAccess && !expr.lhs->isSwizzle && expr.lhs->lhs && SymbolTable::IsSimdRegisterVectorType(expr.lhs->lhs->resolvedSimdType) && IsSingleSwizzleLane(expr.lhs->text, staticLane)){
                 vecBase = expr.lhs->lhs;
             }
-            else if(
-                expr.lhs->kind == ExprKind::Index
-                && expr.lhs->lhs
-                && expr.lhs->rhs
-                && SymbolTable::IsSimdRegisterVectorType(expr.lhs->lhs->resolvedSimdType)
-            ){
+            else if(expr.lhs->kind == ExprKind::Index && expr.lhs->lhs && expr.lhs->rhs && SymbolTable::IsSimdRegisterVectorType(expr.lhs->lhs->resolvedSimdType)){
                 vecBase = expr.lhs->lhs;
                 if(!SimdExpressionAnalysis::TryMatchConstLaneIndex(*expr.lhs->rhs, staticLane))
                     dynamicIdx = expr.lhs->rhs;
             }
             if(vecBase && !dynamicIdx){
-                while(
-                    vecBase->kind == ExprKind::MemberAccess
-                    && vecBase->isSwizzle
-                    && vecBase->lhs
-                    && vecBase->lhs->resolvedSimdType == vecBase->resolvedSimdType
-                    && staticLane < vecBase->text.size()
-                ){
+                while(vecBase->kind == ExprKind::MemberAccess && vecBase->isSwizzle && vecBase->lhs && vecBase->lhs->resolvedSimdType == vecBase->resolvedSimdType && staticLane < vecBase->text.size()){
                     staticLane = MapSwizzleCharToLane(vecBase->text[staticLane]);
                     vecBase = vecBase->lhs;
                 }
@@ -2888,9 +2760,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                         out.append(signedType.data(), signedType.size());
                         out.append(">(");
                     }
-                    const MStringView getPrefix = isFloatTarget
-                        ? (isDouble ? CodegenSymbols::s_SimdGetDoublePrefix : CodegenSymbols::s_SimdGetSinglePrefix)
-                        : (isDouble ? CodegenSymbols::s_SimdGetIntDoublePrefix : CodegenSymbols::s_SimdGetIntSinglePrefix);
+                    const MStringView getPrefix = isFloatTarget ? (isDouble ? CodegenSymbols::s_SimdGetDoublePrefix : CodegenSymbols::s_SimdGetSinglePrefix) : (isDouble ? CodegenSymbols::s_SimdGetIntDoublePrefix : CodegenSymbols::s_SimdGetIntSinglePrefix);
                     out.append(getPrefix.data(), getPrefix.size());
                     if(dynamicIdx){
                         out.append(CodegenSymbols::s_SimdGetByIndexSuffix.data(), CodegenSymbols::s_SimdGetByIndexSuffix.size());
@@ -2993,13 +2863,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
     }
 }
 
-void SourceEmitter::emitCpuRunnerHelperCall(
-    MString& out,
-    const usize helperIndex,
-    const MethodDecl& helperFn,
-    const MStringView extraArgsText,
-    const Span<const Expr* const> argExprs
-)const{
+void SourceEmitter::emitCpuRunnerHelperCall(MString& out, const usize helperIndex, const MethodDecl& helperFn, const MStringView extraArgsText, const Span<const Expr* const> argExprs)const{
     const b8 helperIsCoro = GpuPartitionAnalyzer::CpuHelperNeedsCoroutine(helperFn, m_symbols, m_cpuRunnerPipeline);
     if(helperIsCoro)
         out.append("(co_await ");

@@ -73,8 +73,7 @@ b8 ExecuteSmokeSingleTrsPatchNoSync(
                     return patchTask;
 
                 GpuGraphResourceDesc rbDesc;
-                rbDesc.setIdentity(rbBuf.deref().getCreationDescription().debugName).setMarkerLabel("F3 smoke readback").setType(GpuGraphResourceType::Buffer)
-                    .setInitialState(ResourceStates::CopyDest).setExternalFinalState(ResourceStates::CopyDest);
+                rbDesc.setIdentity(rbBuf.deref().getCreationDescription().debugName).setMarkerLabel("F3 smoke readback").setType(GpuGraphResourceType::Buffer).setInitialState(ResourceStates::CopyDest).setExternalFinalState(ResourceStates::CopyDest);
                 const auto rbRes = graph.importBuffer(rbBuf, rbDesc);
                 if(!rbRes.has_value())
                     return MakeUnexpected(Failure());
@@ -173,12 +172,7 @@ b8 CheckResidentEcsBodyEdits(mut World world, mut PhysicsSystem system, const f3
     if(!world.tick(dt).has_value() || !system.syncGpuResidentToWorld())
         return false;
     const f32 afterComponent = mover.getComponent<TransformComponent>().position.x;
-    if(
-        Abs(afterVelocity - 30.0f * dt) > 1.0e-4f
-        || Abs(afterSpawn - 54.0f * dt) > 1.0e-4f
-        || Abs(afterRemove - 78.0f * dt) > 1.0e-4f
-        || Abs(afterComponent - 93.0f * dt) > 1.0e-4f
-    ){
+    if(Abs(afterVelocity - 30.0f * dt) > 1.0e-4f || Abs(afterSpawn - 54.0f * dt) > 1.0e-4f || Abs(afterRemove - 78.0f * dt) > 1.0e-4f || Abs(afterComponent - 93.0f * dt) > 1.0e-4f){
         error("PhysicsStressSmoke: GPU positions after velocity, spawn, removal and component edit were {:.4f}, {:.4f}, {:.4f}, {:.4f}", afterVelocity, afterSpawn, afterRemove, afterComponent);
         return false;
     }
@@ -186,9 +180,7 @@ b8 CheckResidentEcsBodyEdits(mut World world, mut PhysicsSystem system, const f3
         return false;
     const BodyId body = system.bodyForEntity(mover.id());
     Vector<f32> observed;
-    system.setPreStepCallback(lambda[const body, mut observed](mut World entities, mut PhysicsWorld sim, const f32 stepDt) -> void{
-        observed.push_back(sim.tryGetBodyTransform(body).value().position.x);
-    });
+    system.setPreStepCallback(lambda[const body, mut observed](mut World entities, mut PhysicsWorld sim, const f32 stepDt) -> void{ observed.push_back(sim.tryGetBodyTransform(body).value().position.x); });
     const b8 stepped = world.tick(2.0f * dt).has_value();
     system.clearPreStepCallback();
     if(!stepped || observed.size() != 2u || Abs(observed[0u] - 96.0f * dt) > 1.0e-4f || Abs(observed[1u] - 99.0f * dt) > 1.0e-4f){
@@ -198,15 +190,7 @@ b8 CheckResidentEcsBodyEdits(mut World world, mut PhysicsSystem system, const f3
     return world.tick(dt).has_value() && system.isGpuResidentDirtyCpu();
 }
 
-b8 CheckResidentModelChildPatch(
-    mut World world,
-    mut PhysicsSystem system,
-    mut GraphicsRuntime graphics,
-    mut Device device,
-    mut GpuDescriptorHeap heap,
-    const GpuPhysicalQueueId graphicsQueue,
-    const f32 dt
-){
+b8 CheckResidentModelChildPatch(mut World world, mut PhysicsSystem system, mut GraphicsRuntime graphics, mut Device device, mut GpuDescriptorHeap heap, const GpuPhysicalQueueId graphicsQueue, const f32 dt){
     const EntityID retiredOwner = world.createEntity().id();
     world.destroyEntity(retiredOwner);
     Entity owner = world.createEntity();
@@ -227,11 +211,7 @@ b8 CheckResidentModelChildPatch(
     }
     owner.addComponent<ColliderComponent>().primaryShape.isBox = true;
 
-    const MatrixSingle local = MatrixAffineTransformation(
-        VectorSingle(1.25f, 0.5f, 2.0f, 0.0f), VectorSingle(0.0f),
-        QuaternionRotationNormal(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), 0.7f),
-        VectorSingle(0.5f, 0.25f, -0.75f, 0.0f)
-    );
+    const MatrixSingle local = MatrixAffineTransformation(VectorSingle(1.25f, 0.5f, 2.0f, 0.0f), VectorSingle(0.0f), QuaternionRotationNormal(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), 0.7f), VectorSingle(0.5f, 0.25f, -0.75f, 0.0f));
     Entity child = world.createEntity();
     child.addComponent<ModelObjectComponent>() = MakeModelObjectComponent(owner.id(), Name("physics/smoke/model"), Name("mesh"), local, ModelObjectKind::SkinnedMesh);
     TransformComponent initial;
@@ -259,19 +239,16 @@ b8 CheckResidentModelChildPatch(
         return false;
     const TransformComponent pose = owner.getComponent<TransformComponent>();
     TransformComponent expected;
-    if(Abs(pose.position.x - (start.x + 6.0f * dt)) > 1.0e-4f || ComputeQuatAbsDot(yaw, VectorSingle(pose.rotation)) >= 0.99999f
-        || !TryDecomposeAndAssignTransformComponent(Mul(LoadTransformMatrix(pose), local), expected))
+    if(Abs(pose.position.x - (start.x + 6.0f * dt)) > 1.0e-4f || ComputeQuatAbsDot(yaw, VectorSingle(pose.rotation)) >= 0.99999f || !TryDecomposeAndAssignTransformComponent(Mul(LoadTransformMatrix(pose), local), expected))
         return false;
-    return ComputeQuatAbsDot(VectorSingle(patch[0u]), VectorSingle(expected.rotation)) > 0.99999f
+    return
+        ComputeQuatAbsDot(VectorSingle(patch[0u]), VectorSingle(expected.rotation)) > 0.99999f
         && ComputeVec3MaxDiff(VectorSingle(patch[1u]), VectorSingle(expected.position)) < 1.0e-4f
-        && ComputeVec3MaxDiff(VectorSingle(patch[2u]), VectorSingle(expected.scale)) < 1.0e-4f;
+        && ComputeVec3MaxDiff(VectorSingle(patch[2u]), VectorSingle(expected.scale)) < 1.0e-4f
+    ;
 }
 
-b8 RunResidentTransformAndKinematicParitySubtest(
-    mut GraphicsRuntime graphics,
-    mut RuntimeContext context,
-    const SceneContextRef sceneContext
-){
+b8 RunResidentTransformAndKinematicParitySubtest(mut GraphicsRuntime graphics, mut RuntimeContext context, const SceneContextRef sceneContext){
     mut Device device = graphics.getDevice();
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
     if(!heap.isInitialized()){
@@ -284,8 +261,7 @@ b8 RunResidentTransformAndKinematicParitySubtest(
     {
         World world(context.objectArena, context.cpuTasks);
         mut PhysicsSystem system = world.addSystem<PhysicsSystem>(world, graphics, context.assetManager, context.shaderPathResolver);
-        const b8 ok = ConfigureSmokeGpuResidentEcsWorld(world, system, sceneContext, "ModelChild")
-            && CheckResidentModelChildPatch(world, system, graphics, device, heap, graphicsQueue, fixedDt);
+        const b8 ok = ConfigureSmokeGpuResidentEcsWorld(world, system, sceneContext, "ModelChild") && CheckResidentModelChildPatch(world, system, graphics, device, heap, graphicsQueue, fixedDt);
         system.invalidateResources();
         world.taskScope().wait();
         if(!ok){
@@ -297,8 +273,7 @@ b8 RunResidentTransformAndKinematicParitySubtest(
     {
         World world(context.objectArena, context.cpuTasks);
         mut PhysicsSystem system = world.addSystem<PhysicsSystem>(world, graphics, context.assetManager, context.shaderPathResolver);
-        const b8 ok = ConfigureSmokeGpuResidentEcsWorld(world, system, sceneContext, "ResidentEcsEdits")
-            && CheckResidentEcsBodyEdits(world, system, fixedDt);
+        const b8 ok = ConfigureSmokeGpuResidentEcsWorld(world, system, sceneContext, "ResidentEcsEdits") && CheckResidentEcsBodyEdits(world, system, fixedDt);
         system.invalidateResources();
         world.taskScope().wait();
         if(!ok){
@@ -310,8 +285,7 @@ b8 RunResidentTransformAndKinematicParitySubtest(
     {
         World world(context.objectArena, context.cpuTasks);
         mut PhysicsSystem system = world.addSystem<PhysicsSystem>(world, graphics, context.assetManager, context.shaderPathResolver);
-        const b8 ok = ConfigureSmokeGpuResidentEcsWorld(world, system, sceneContext, "AutoResidentTransition")
-            && CheckPhysicsAutoResidentTransition(world, system, fixedDt);
+        const b8 ok = ConfigureSmokeGpuResidentEcsWorld(world, system, sceneContext, "AutoResidentTransition") && CheckPhysicsAutoResidentTransition(world, system, fixedDt);
         system.invalidateResources();
         world.taskScope().wait();
         if(!ok){
@@ -369,10 +343,7 @@ b8 RunResidentTransformAndKinematicParitySubtest(
             ok = false;
         if(ok){
             const TransformComponent cpuXf = cpuEnt.getComponent<TransformComponent>();
-            if(
-                ComputeVec3MaxDiff(VectorSingle(gpuPatch[1u]), VectorSingle(cpuXf.position)) >= 0.02f
-                || ComputeQuatAbsDot(VectorSingle(gpuPatch[0u]), VectorSingle(cpuXf.rotation)) <= 0.999f
-            ){
+            if(ComputeVec3MaxDiff(VectorSingle(gpuPatch[1u]), VectorSingle(cpuXf.position)) >= 0.02f || ComputeQuatAbsDot(VectorSingle(gpuPatch[0u]), VectorSingle(cpuXf.rotation)) <= 0.999f){
                 error("PhysicsStressSmoke: StageF3 Subcase A (alpha~0.5) GPU interp mismatch");
                 ok = false;
             }
@@ -390,10 +361,7 @@ b8 RunResidentTransformAndKinematicParitySubtest(
             ok = false;
         if(ok){
             const TransformComponent cpuXf = cpuEnt.getComponent<TransformComponent>();
-            if(
-                ComputeVec3MaxDiff(VectorSingle(gpuPatch[1u]), VectorSingle(cpuXf.position)) >= 0.02f
-                || ComputeQuatAbsDot(VectorSingle(gpuPatch[0u]), VectorSingle(cpuXf.rotation)) <= 0.999f
-            ){
+            if(ComputeVec3MaxDiff(VectorSingle(gpuPatch[1u]), VectorSingle(cpuXf.position)) >= 0.02f || ComputeQuatAbsDot(VectorSingle(gpuPatch[0u]), VectorSingle(cpuXf.rotation)) <= 0.999f){
                 error("PhysicsStressSmoke: StageF3 Subcase A (alpha~0.75 zero-step) GPU interp mismatch");
                 ok = false;
             }
@@ -484,10 +452,7 @@ b8 RunResidentTransformAndKinematicParitySubtest(
             const TransformComponent cpuDynXf = cpuDyn.getComponent<TransformComponent>();
             const TransformComponent gpuKinXf = gpuKin.getComponent<TransformComponent>();
             const TransformComponent cpuKinXf = cpuKin.getComponent<TransformComponent>();
-            if(
-                ComputeVec3MaxDiff(VectorSingle(gpuDynXf.position), VectorSingle(cpuDynXf.position)) >= 0.05f
-                || ComputeVec3MaxDiff(VectorSingle(gpuKinXf.position), VectorSingle(cpuKinXf.position)) >= 0.02f
-            ){
+            if(ComputeVec3MaxDiff(VectorSingle(gpuDynXf.position), VectorSingle(cpuDynXf.position)) >= 0.05f || ComputeVec3MaxDiff(VectorSingle(gpuKinXf.position), VectorSingle(cpuKinXf.position)) >= 0.02f){
                 error("PhysicsStressSmoke: StageF3 Subcase B kinematic push parity mismatch (gpuY={:.3f} cpuY={:.3f})", gpuDynXf.position.y, cpuDynXf.position.y);
                 ok = false;
             }
@@ -575,11 +540,7 @@ b8 RunResidentTransformAndKinematicParitySubtest(
             const VectorSingle expChildRot = SafeNormalizeQuat(QuaternionMultiply(pRot, childLocalRot));
             const VectorSingle actChildRot = SafeNormalizeQuat(VectorSingle(gpuPatch[6u]));
             const VectorSingle actChildPos = VectorSingle(gpuPatch[7u].x, gpuPatch[7u].y, gpuPatch[7u].z, 0.0f);
-            if(
-                ComputeVec3MaxDiff(actChildPos, expChildPos) >= 0.02f
-                || ComputeQuatAbsDot(actChildRot, expChildRot) <= 0.999f
-                || ComputeVec3MaxDiff(VectorSingle(gpuPatch[8u]), VectorSingle(1.25f, 0.5f, 2.0f, 0.0f)) >= 1.0e-4f
-            ){
+            if(ComputeVec3MaxDiff(actChildPos, expChildPos) >= 0.02f || ComputeQuatAbsDot(actChildRot, expChildRot) <= 0.999f || ComputeVec3MaxDiff(VectorSingle(gpuPatch[8u]), VectorSingle(1.25f, 0.5f, 2.0f, 0.0f)) >= 1.0e-4f){
                 error("PhysicsStressSmoke: StageF3 Subcase C GPU child offset patch mismatch");
                 ok = false;
             }
@@ -652,10 +613,7 @@ b8 RunResidentTransformAndKinematicParitySubtest(
                 ok = false;
                 break;
             }
-            if(
-                !gpuSys.isGpuResidentDirtyCpu()
-                || !gpuSys.isSoftBodyGpuDirtyCpu(sbEnt.id())
-            ){
+            if(!gpuSys.isGpuResidentDirtyCpu() || !gpuSys.isSoftBodyGpuDirtyCpu(sbEnt.id())){
                 error("PhysicsStressSmoke: StageF3 Subcase D simultaneous SoftBody+RigidBody forced CPU readback at frame {}", f);
                 ok = false;
                 break;
@@ -683,11 +641,7 @@ b8 RunResidentTransformAndKinematicParitySubtest(
     return true;
 }
 
-b8 RunResidentSoftBodyPairSeparationSubtest(
-    mut GraphicsRuntime graphics,
-    mut RuntimeContext context,
-    const SceneContextRef sceneContext
-){
+b8 RunResidentSoftBodyPairSeparationSubtest(mut GraphicsRuntime graphics, mut RuntimeContext context, const SceneContextRef sceneContext){
     const f32 fixedDt = 1.0f / 60.0f;
 
     {
@@ -784,22 +738,14 @@ b8 RunResidentSoftBodyPairSeparationSubtest(
                 ok = false;
                 break;
             }
-            if(
-                !gpuSys.isGpuResidentDirtyCpu()
-                || !gpuSys.isSoftBodyGpuDirtyCpu(sbAEnt.id())
-                || !gpuSys.isSoftBodyGpuDirtyCpu(sbBEnt.id())
-            ){
+            if(!gpuSys.isGpuResidentDirtyCpu() || !gpuSys.isSoftBodyGpuDirtyCpu(sbAEnt.id()) || !gpuSys.isSoftBodyGpuDirtyCpu(sbBEnt.id())){
                 error("PhysicsStressSmoke: Wave5C4 forced blocking CPU readback at frame {}", f);
                 ok = false;
                 break;
             }
         }
         if(ok && (moveEventCount == 0u || !sawLowerDynY)){
-            error(
-                "PhysicsStressSmoke: Wave5C4 async resident move events missing or stale (count={} lastY={:.3f})"
-                , moveEventCount
-                , lastObservedDynY
-            );
+            error("PhysicsStressSmoke: Wave5C4 async resident move events missing or stale (count={} lastY={:.3f})", moveEventCount, lastObservedDynY);
             ok = false;
         }
         if(ok && !gpuSys.syncGpuResidentToWorld()){

@@ -240,7 +240,9 @@ template<typename ArenaT>
 class BinaryInputStream final : NoCopy{
 public:
     template<typename ArenaT>
-    explicit BinaryInputStream(const Path<ArenaT>& path) : m_stream(path, InputFileStream::binary){}
+    explicit BinaryInputStream(const Path<ArenaT>& path)
+        : m_stream(path, InputFileStream::binary)
+    {}
 
 
 public:
@@ -299,7 +301,9 @@ template<typename ArenaT>
 class BinaryOutputStream final : NoCopy{
 public:
     template<typename ArenaT>
-    explicit BinaryOutputStream(const Path<ArenaT>& path) : m_stream(path, OutputFileStream::binary | OutputFileStream::trunc){}
+    explicit BinaryOutputStream(const Path<ArenaT>& path)
+        : m_stream(path, OutputFileStream::binary | OutputFileStream::trunc)
+    {}
 
 
 public:

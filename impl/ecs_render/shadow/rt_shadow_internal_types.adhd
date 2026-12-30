@@ -285,21 +285,9 @@ class SoftShadowSplitTaskChainBuilder : NoCopy{
 
     private Expected<SoftShadowLightSpaceMaps> declareLightSpaceShadowMaps(const SoftShadowSplitTaskChainInputs inputs, mut SoftShadowSplitResourceUses uses);
 
-    private b8 declareOpaqueTasks(
-        const SoftShadowSplitTaskChainInputs inputs,
-        const SoftShadowSplitResourceUses uses,
-        const borrow GpuTaskId shadowTraceDependency,
-        const GpuTaskSchedulingHint tailScheduling,
-        mut SoftShadowSplitTasks tasks
-    );
+    private b8 declareOpaqueTasks(const SoftShadowSplitTaskChainInputs inputs, const SoftShadowSplitResourceUses uses, const borrow GpuTaskId shadowTraceDependency, const GpuTaskSchedulingHint tailScheduling, mut SoftShadowSplitTasks tasks);
 
-    private b8 declareTransparentTasks(
-        const SoftShadowSplitTaskChainInputs inputs,
-        const SoftShadowSplitResourceUses uses,
-        const GpuTaskSchedulingHint tailScheduling,
-        const GpuGraphResourceId csgShadowContext,
-        mut SoftShadowSplitTasks tasks
-    );
+    private b8 declareTransparentTasks(const SoftShadowSplitTaskChainInputs inputs, const SoftShadowSplitResourceUses uses, const GpuTaskSchedulingHint tailScheduling, const GpuGraphResourceId csgShadowContext, mut SoftShadowSplitTasks tasks);
 }
 
 class ShadowVisibilityResourcePlanner : NoCopy{

@@ -45,12 +45,7 @@ class LightSpaceShadowGraphInputs{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void AppendLightSpaceShadowTraceUses(
-    const LightSpaceShadowGraph maps,
-    const u32 viewCount,
-    mut Vector<GpuTaskResourceUse> opaque,
-    mut Vector<GpuTaskResourceUse> transparent
-){
+void AppendLightSpaceShadowTraceUses(const LightSpaceShadowGraph maps, const u32 viewCount, mut Vector<GpuTaskResourceUse> opaque, mut Vector<GpuTaskResourceUse> transparent){
     transparent.push_back(ReadUse(maps.counts));
     transparent.push_back(ReadUse(maps.events));
     transparent.push_back(ReadUse(maps.views));

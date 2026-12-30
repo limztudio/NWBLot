@@ -39,6 +39,10 @@ struct NameSymbolResolverState{
 inline constinit Atomic<b8> g_SymbolRecorderActive{ false };
 inline constinit Atomic<b8> g_SymbolResolverActive{ false };
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [[nodiscard]] inline MallocMutex& SymbolRecorderMutex()noexcept{
     static MallocMutex s_Mutex;
     return s_Mutex;

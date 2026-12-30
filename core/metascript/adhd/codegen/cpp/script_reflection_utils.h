@@ -47,12 +47,7 @@ struct ReflectedScriptFieldItem{
     ClassifiedLogicFieldType info;
 };
 
-[[nodiscard]] inline MVector<ReflectedScriptFieldItem> CollectReflectedScriptFields(
-    const ClassDecl& decl,
-    const SymbolTable& symbols,
-    MetaArena& arena,
-    const b8 allowAssetRefList
-){
+[[nodiscard]] inline MVector<ReflectedScriptFieldItem> CollectReflectedScriptFields(const ClassDecl& decl, const SymbolTable& symbols, MetaArena& arena, const b8 allowAssetRefList){
     MVector<ReflectedScriptFieldItem> reflectedFields(arena);
     for(const FieldDecl* field : decl.orderedFields){
         if(!field || field->isStatic || !IsFieldReflected(*field) || !field->type)
@@ -64,13 +59,7 @@ struct ReflectedScriptFieldItem{
     return reflectedFields;
 }
 
-inline void EmitReflectedEnumEntryArrays(
-    MString& out,
-    const MStringView enumArrayPrefix,
-    const ClassDecl& decl,
-    const Span<const ReflectedScriptFieldItem> reflectedFields,
-    const CppTypeEmitter& typeEmitter
-){
+inline void EmitReflectedEnumEntryArrays(MString& out, const MStringView enumArrayPrefix, const ClassDecl& decl, const Span<const ReflectedScriptFieldItem> reflectedFields, const CppTypeEmitter& typeEmitter){
     for(const ReflectedScriptFieldItem& item : reflectedFields){
         if(item.info.kind != ECS::LogicFieldKind::EnumValue || !item.info.enumDecl)
             continue;
@@ -88,12 +77,7 @@ inline void EmitReflectedEnumEntryArrays(
     }
 }
 
-inline void EmitReflectedFieldReadCase(
-    MString& out,
-    const FieldDecl& field,
-    const ClassifiedLogicFieldType& info,
-    const usize fieldIndex
-){
+inline void EmitReflectedFieldReadCase(MString& out, const FieldDecl& field, const ClassifiedLogicFieldType& info, const usize fieldIndex){
     out.append("    case ");
     AppendUnsignedDecimal(out, fieldIndex);
     out.append("u:\r\n");
@@ -120,40 +104,43 @@ inline void EmitReflectedFieldReadCase(
         out.append("        outValue = ::NWB::Core::ECS::LogicFieldValue::FromFloat(").append(kindLit).append(", static_cast<::f64>(this->").append(field.name).append("));\r\n        return true;\r\n");
         return;
     case ECS::LogicFieldKind::F32x2:
-        out.append("        outValue = ::NWB::Core::ECS::LogicFieldValue::FromFloatVec(").append(kindLit)
-            .append(", this->").append(field.name).append(".x, this->").append(field.name).append(".y);\r\n        return true;\r\n");
+        out.append("        outValue = ::NWB::Core::ECS::LogicFieldValue::FromFloatVec(").append(kindLit).append(", this->").append(field.name).append(".x, this->").append(field.name).append(".y);\r\n        return true;\r\n");
         return;
     case ECS::LogicFieldKind::F32x3:
         out.append("        outValue = ::NWB::Core::ECS::LogicFieldValue::FromFloatVec(").append(kindLit)
-            .append(", this->").append(field.name).append(".x, this->").append(field.name).append(".y, this->").append(field.name).append(".z);\r\n        return true;\r\n");
+            .append(", this->").append(field.name).append(".x, this->").append(field.name).append(".y, this->").append(field.name).append(".z);\r\n        return true;\r\n")
+        ;
         return;
     case ECS::LogicFieldKind::F32x4:
         out.append("        outValue = ::NWB::Core::ECS::LogicFieldValue::FromFloatVec(").append(kindLit)
-            .append(", this->").append(field.name).append(".x, this->").append(field.name).append(".y, this->").append(field.name).append(".z, this->").append(field.name).append(".w);\r\n        return true;\r\n");
+            .append(", this->").append(field.name).append(".x, this->").append(field.name).append(".y, this->").append(field.name).append(".z, this->").append(field.name).append(".w);\r\n        return true;\r\n")
+        ;
         return;
     case ECS::LogicFieldKind::I32x2:
-        out.append("        outValue = ::NWB::Core::ECS::LogicFieldValue::FromIntVec(").append(kindLit)
-            .append(", this->").append(field.name).append(".x, this->").append(field.name).append(".y);\r\n        return true;\r\n");
+        out.append("        outValue = ::NWB::Core::ECS::LogicFieldValue::FromIntVec(").append(kindLit).append(", this->").append(field.name).append(".x, this->").append(field.name).append(".y);\r\n        return true;\r\n");
         return;
     case ECS::LogicFieldKind::I32x3:
         out.append("        outValue = ::NWB::Core::ECS::LogicFieldValue::FromIntVec(").append(kindLit)
-            .append(", this->").append(field.name).append(".x, this->").append(field.name).append(".y, this->").append(field.name).append(".z);\r\n        return true;\r\n");
+            .append(", this->").append(field.name).append(".x, this->").append(field.name).append(".y, this->").append(field.name).append(".z);\r\n        return true;\r\n")
+        ;
         return;
     case ECS::LogicFieldKind::I32x4:
         out.append("        outValue = ::NWB::Core::ECS::LogicFieldValue::FromIntVec(").append(kindLit)
-            .append(", this->").append(field.name).append(".x, this->").append(field.name).append(".y, this->").append(field.name).append(".z, this->").append(field.name).append(".w);\r\n        return true;\r\n");
+            .append(", this->").append(field.name).append(".x, this->").append(field.name).append(".y, this->").append(field.name).append(".z, this->").append(field.name).append(".w);\r\n        return true;\r\n")
+        ;
         return;
     case ECS::LogicFieldKind::U32x2:
-        out.append("        outValue = ::NWB::Core::ECS::LogicFieldValue::FromUintVec(").append(kindLit)
-            .append(", this->").append(field.name).append(".x, this->").append(field.name).append(".y);\r\n        return true;\r\n");
+        out.append("        outValue = ::NWB::Core::ECS::LogicFieldValue::FromUintVec(").append(kindLit).append(", this->").append(field.name).append(".x, this->").append(field.name).append(".y);\r\n        return true;\r\n");
         return;
     case ECS::LogicFieldKind::U32x3:
         out.append("        outValue = ::NWB::Core::ECS::LogicFieldValue::FromUintVec(").append(kindLit)
-            .append(", this->").append(field.name).append(".x, this->").append(field.name).append(".y, this->").append(field.name).append(".z);\r\n        return true;\r\n");
+            .append(", this->").append(field.name).append(".x, this->").append(field.name).append(".y, this->").append(field.name).append(".z);\r\n        return true;\r\n")
+        ;
         return;
     case ECS::LogicFieldKind::U32x4:
         out.append("        outValue = ::NWB::Core::ECS::LogicFieldValue::FromUintVec(").append(kindLit)
-            .append(", this->").append(field.name).append(".x, this->").append(field.name).append(".y, this->").append(field.name).append(".z, this->").append(field.name).append(".w);\r\n        return true;\r\n");
+            .append(", this->").append(field.name).append(".x, this->").append(field.name).append(".y, this->").append(field.name).append(".z, this->").append(field.name).append(".w);\r\n        return true;\r\n")
+        ;
         return;
     case ECS::LogicFieldKind::Name:
         out.append("        outValue = ::NWB::Core::ECS::LogicFieldValue::FromName(this->").append(field.name).append(");\r\n        return true;\r\n");
@@ -178,15 +165,7 @@ inline void EmitReflectedFieldReadCase(
     }
 }
 
-inline void EmitReflectedFieldWriteCase(
-    MString& out,
-    const MStringView enumArrayPrefix,
-    const ClassDecl& decl,
-    const FieldDecl& field,
-    const ClassifiedLogicFieldType& info,
-    const usize fieldIndex,
-    const CppTypeEmitter& typeEmitter
-){
+inline void EmitReflectedFieldWriteCase(MString& out, const MStringView enumArrayPrefix, const ClassDecl& decl, const FieldDecl& field, const ClassifiedLogicFieldType& info, const usize fieldIndex, const CppTypeEmitter& typeEmitter){
     out.append("    case ");
     AppendUnsignedDecimal(out, fieldIndex);
     out.append("u:{\r\n");
@@ -203,9 +182,12 @@ inline void EmitReflectedFieldWriteCase(
     case ECS::LogicFieldKind::I32:
     case ECS::LogicFieldKind::I64:{
         MStringView cppScalar = "::i64";
-        if(info.kind == ECS::LogicFieldKind::I8) cppScalar = "::i8";
-        else if(info.kind == ECS::LogicFieldKind::I16) cppScalar = "::i16";
-        else if(info.kind == ECS::LogicFieldKind::I32) cppScalar = "::i32";
+        if(info.kind == ECS::LogicFieldKind::I8)
+            cppScalar = "::i8";
+        else if(info.kind == ECS::LogicFieldKind::I16)
+            cppScalar = "::i16";
+        else if(info.kind == ECS::LogicFieldKind::I32)
+            cppScalar = "::i32";
         out.append("        if(value.intValue < static_cast<::i64>(::Limit<").append(cppScalar).append(">::s_Min) || value.intValue > static_cast<::i64>(::Limit<").append(cppScalar).append(">::s_Max)) return false;\r\n");
         out.append("        this->").append(field.name).append(" = static_cast<").append(cppScalar).append(">(value.intValue);\r\n        return true;\r\n");
         break;
@@ -215,9 +197,12 @@ inline void EmitReflectedFieldWriteCase(
     case ECS::LogicFieldKind::U32:
     case ECS::LogicFieldKind::U64:{
         MStringView cppScalar = "::u64";
-        if(info.kind == ECS::LogicFieldKind::U8) cppScalar = "::u8";
-        else if(info.kind == ECS::LogicFieldKind::U16) cppScalar = "::u16";
-        else if(info.kind == ECS::LogicFieldKind::U32) cppScalar = "::u32";
+        if(info.kind == ECS::LogicFieldKind::U8)
+            cppScalar = "::u8";
+        else if(info.kind == ECS::LogicFieldKind::U16)
+            cppScalar = "::u16";
+        else if(info.kind == ECS::LogicFieldKind::U32)
+            cppScalar = "::u32";
         out.append("        if(value.uintValue > static_cast<::u64>(::Limit<").append(cppScalar).append(">::s_Max)) return false;\r\n");
         out.append("        this->").append(field.name).append(" = static_cast<").append(cppScalar).append(">(value.uintValue);\r\n        return true;\r\n");
         break;
@@ -316,14 +301,7 @@ inline void EmitReflectedFieldWriteCase(
     out.append("    }\r\n");
 }
 
-inline void EmitReflectedFieldAccessors(
-    MString& out,
-    const MStringView enumArrayPrefix,
-    const MStringView methodStem,
-    const ClassDecl& decl,
-    const Span<const ReflectedScriptFieldItem> reflectedFields,
-    const CppTypeEmitter& typeEmitter
-){
+inline void EmitReflectedFieldAccessors(MString& out, const MStringView enumArrayPrefix, const MStringView methodStem, const ClassDecl& decl, const Span<const ReflectedScriptFieldItem> reflectedFields, const CppTypeEmitter& typeEmitter){
     out.append("::usize ").append(decl.name).append("::").append(methodStem).append("FieldCount()const noexcept{\r\n    return ");
     AppendUnsignedDecimal(out, reflectedFields.size());
     out.append("u;\r\n}\r\n\r\n");

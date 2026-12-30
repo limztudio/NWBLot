@@ -23,12 +23,7 @@ class NwbDeferredDebugLinePixelOutput{
 
 [topology("LineList"), raster(cull = "None", depth_clip = true), depth_stencil(test = true, write = false, func = "LessOrEqual"), blend(target = 0, enable = true, src = "SrcAlpha", dst = "InvSrcAlpha", op = "Add", src_alpha = "One", dst_alpha = "InvSrcAlpha", op_alpha = "Add")]
 class DeferredDebugLinePipeline{
-    public NwbDeferredDebugLineVertexOutput vertex(
-        [semantic("SV_VertexID")] const u32 vertexIndex,
-        const MatrixSingle viewProj,
-        const GpuBuffer<GpuDebugLineVertex> vertices,
-        const u32 startVertex
-    ){
+    public NwbDeferredDebugLineVertexOutput vertex([semantic("SV_VertexID")] const u32 vertexIndex, const MatrixSingle viewProj, const GpuBuffer<GpuDebugLineVertex> vertices, const u32 startVertex){
         const GpuDebugLineVertex v = vertices.loadUniform(vertexIndex + startVertex);
         const VectorSingle clipPos = Mul(viewProj, VectorSingle(v.positionPad.x, v.positionPad.y, v.positionPad.z, 1.0f));
 

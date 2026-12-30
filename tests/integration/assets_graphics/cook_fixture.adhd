@@ -285,8 +285,7 @@ class GatherInputs{
             return false;
         const Array<u8, 1u> first(7u);
         const Array<u8, 1u> second(8u);
-        if(!AppendTestCookPayload(volume.manifest, name, first, 1u)
-            || !AppendTestCookPayload(volume.manifest, name, second, 1u))
+        if(!AppendTestCookPayload(volume.manifest, name, first, 1u) || !AppendTestCookPayload(volume.manifest, name, second, 1u))
             return false;
         const auto publisher = ResolveGatherFilesystem(this.m_options.filesystem.view());
         return publisher.has_value() && volume.writeVolume(this.m_root / "out", "tests", publisher.value()).has_value();
@@ -397,7 +396,13 @@ void CorruptManifestLastPayloadHash(mut CookPackManifest manifest){ manifest.ent
 
 String UnboundMaterialShaderProbeText(){
     String result;
-    GraphicsStringAppendFormat(result, "#define NWB_MESH_GBUFFER_BASE_COLOR_LOCATION {}\n#define NWB_MESH_GBUFFER_NORMAL_LOCATION {}\n#define NWB_MESH_GBUFFER_WORLD_POSITION_LOCATION {}\n", s_ShaderMeshGbufferBaseColorLocation, s_ShaderMeshGbufferNormalLocation, s_ShaderMeshGbufferWorldPositionLocation);
+    GraphicsStringAppendFormat(
+        result,
+        "#define NWB_MESH_GBUFFER_BASE_COLOR_LOCATION {}\n#define NWB_MESH_GBUFFER_NORMAL_LOCATION {}\n#define NWB_MESH_GBUFFER_WORLD_POSITION_LOCATION {}\n",
+        s_ShaderMeshGbufferBaseColorLocation,
+        s_ShaderMeshGbufferNormalLocation,
+        s_ShaderMeshGbufferWorldPositionLocation
+    );
     result.append(s_UnboundProbeBody);
     return result;
 }
@@ -501,8 +506,10 @@ Expected<ShaderArchiveRecordVector> DeserializeShaderIndexFromBytes(mut TestAren
 }
 
 StringView AssetsGraphicsTestConfigurationName(){
-    if(s_IsDebugBuild) return "dbg";
-    if(s_IsFinalBuild) return "fin";
+    if(s_IsDebugBuild)
+        return "dbg";
+    if(s_IsFinalBuild)
+        return "fin";
     return "opt";
 }
 
@@ -583,14 +590,7 @@ b8 CookSingleShaderRoot(mut TestArena testArena, const GraphicsTestPath root, co
     return CookSingleAssetRootWithShaders(testArena, root, outputDirectory, assetRoot, Span<Path>(shaders));
 }
 
-b8 CookSingleShaderRootWithConfiguration(
-    mut TestArena testArena,
-    const GraphicsTestPath root,
-    const GraphicsTestPath outputDirectory,
-    const GraphicsTestPath assetRoot,
-    const GraphicsTestPath shaderPath,
-    const StringView configuration
-){
+b8 CookSingleShaderRootWithConfiguration(mut TestArena testArena, const GraphicsTestPath root, const GraphicsTestPath outputDirectory, const GraphicsTestPath assetRoot, const GraphicsTestPath shaderPath, const StringView configuration){
     Vector<Path> paths;
     paths.emplace_back(assetRoot);
     Array<Path, 1u> shaders(Path(shaderPath));
@@ -750,26 +750,14 @@ Expected<PreparedShaderPlan> PrepareDispatchShaderPlan(mut TestArena testArena, 
     return PrepareShaderEntriesForCook(paths, Span<ShaderInterfaceDispatchTable>(tables), interfaces, materials, entries);
 }
 
-void AddCsgShapeCookEntry(
-    const Name shapeName,
-    const StringView evalInclude,
-    mut TestArena testArena,
-    mut CsgShapeCookEntryVector outEntries
-){
+void AddCsgShapeCookEntry(const Name shapeName, const StringView evalInclude, mut TestArena testArena, mut CsgShapeCookEntryVector outEntries){
     CsgShapeCookEntry entry;
     entry.shapeName = shapeName;
     entry.evalInclude = evalInclude;
     outEntries.push_back(entry);
 }
 
-b8 CompileTestCsgComputeShader(
-    const StringView shaderName,
-    const StringView entryPoint,
-    const GraphicsTestPath sourcePath,
-    const GraphicsTestPath outputPath,
-    const Span<ShaderInterfaceDispatchTable> dispatchTables,
-    const GraphicsTestPath fixtureRoot
-){
+b8 CompileTestCsgComputeShader(const StringView shaderName, const StringView entryPoint, const GraphicsTestPath sourcePath, const GraphicsTestPath outputPath, const Span<ShaderInterfaceDispatchTable> dispatchTables, const GraphicsTestPath fixtureRoot){
     ShaderCompilerRequest request;
     request.shaderName = shaderName;
     request.stage = "cs";
@@ -1293,11 +1281,17 @@ void AppendMeshletAttributeRef(const u32 normal, const u32 tangent, const u32 uv
     outRefs.push_back(entry);
 }
 
-b8 EncodeTestMeshletRefVectors(const MeshletPositionRefVector positionRefs, const MeshletAttributeRefVector attributeRefs, const b8 skinRequired, const UnpackedMeshletDescVector sourceMeshlets, mut MeshletDescVector outMeshlets, mut AssetBytes outPositionRefDeltas, mut AssetBytes outAttributeRefDeltas){
+b8 EncodeTestMeshletRefVectors(
+    const MeshletPositionRefVector positionRefs,
+    const MeshletAttributeRefVector attributeRefs,
+    const b8 skinRequired,
+    const UnpackedMeshletDescVector sourceMeshlets,
+    mut MeshletDescVector outMeshlets,
+    mut AssetBytes outPositionRefDeltas,
+    mut AssetBytes outAttributeRefDeltas
+){
     outMeshlets.resize(sourceMeshlets.size());
-    return EncodeMeshletRefDeltas(positionRefs, attributeRefs, skinRequired, sourceMeshlets, lambda[](const usize index, const PlatformStringView reason) -> b8{
-        return false;
-    }, outMeshlets, outPositionRefDeltas, outAttributeRefDeltas);
+    return EncodeMeshletRefDeltas(positionRefs, attributeRefs, skinRequired, sourceMeshlets, lambda[](const usize index, const PlatformStringView reason) -> b8{ return false; }, outMeshlets, outPositionRefDeltas, outAttributeRefDeltas);
 }
 
 b8 MatchesScalarOct16Reference(const u32 packed){
@@ -1410,7 +1404,8 @@ b8 HasRegisteredPairedSidecarExtension(mut GraphicsScratchArena scratch, const S
     ScratchStorageVector<AssetPairedSidecarRule> rules(scratch.arena);
     CopyGraphicsSidecarRules(rules);
     for(const AssetPairedSidecarRule rule : rules){
-        if(rule.sidecarExtension == extension) return true;
+        if(rule.sidecarExtension == extension)
+            return true;
     }
     return false;
 }

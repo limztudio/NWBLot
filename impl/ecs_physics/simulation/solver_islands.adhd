@@ -25,8 +25,7 @@ u8 EvaluateAwakeBodyFinalize(
     const BodyState state = worldRef.m_solverSets[s_AwakeSetIndex].states[idx];
     mut Body body = bodiesMut[sim.bodyId];
     const VectorSingle disp = sim.center() - sim.center0();
-    const b8 moved = LengthSq(VectorSingle(disp, 0.0f).xyz) > 0.0f
-        || LengthSq(VectorSingle(sim.transform.rotation) - VectorSingle(sim.rotation0)) > 0.0f;
+    const b8 moved = LengthSq(VectorSingle(disp, 0.0f).xyz) > 0.0f || LengthSq(VectorSingle(sim.transform.rotation) - VectorSingle(sim.rotation0)) > 0.0f;
 
     b8 keepEnlarged = false;
     const b8 aboutToSleep = worldRef.m_def.enableSleep && ((body.flags & cast<u32>(BodyFlags::EnableSleep)) != 0u) && (body.sleepTime >= worldRef.m_def.timeToSleep);
@@ -109,13 +108,7 @@ u8 EvaluateAwakeBodyFinalize(
     return flags;
 }
 
-void CommitMovedBodiesBroadphaseAndEvents(
-    const Span<u8> finalizeFlags,
-    const Span<u8> keepEnlargedFlags,
-    const b8 moveEventsWritten,
-    mut PhysicsWorld world,
-    mut b8 outAnyCanSleep
-){
+void CommitMovedBodiesBroadphaseAndEvents(const Span<u8> finalizeFlags, const Span<u8> keepEnlargedFlags, const b8 moveEventsWritten, mut PhysicsWorld world, mut b8 outAnyCanSleep){
     outAnyCanSleep = false;
     mut SolverSet awakeSet = world.m_solverSets[s_AwakeSetIndex];
     const usize awakeCount = awakeSet.sims.size();
@@ -235,8 +228,7 @@ void FinalizeMovedBodiesBroadphaseAndEvents(mut PhysicsWorld world, const f32 dt
         mut BodySim sim = awakeSet.sims[idx];
         mut Body body = world.m_bodies[sim.bodyId];
         const VectorSingle disp = sim.center() - sim.center0();
-        const b8 moved = LengthSq(VectorSingle(disp, 0.0f).xyz) > 0.0f
-            || LengthSq(VectorSingle(sim.transform.rotation) - VectorSingle(sim.rotation0)) > 0.0f;
+        const b8 moved = LengthSq(VectorSingle(disp, 0.0f).xyz) > 0.0f || LengthSq(VectorSingle(sim.transform.rotation) - VectorSingle(sim.rotation0)) > 0.0f;
         const b8 aboutToSleep = enableSleep && ((body.flags & enableSleepBit) != 0u) && (body.sleepTime >= timeToSleep);
         if(aboutToSleep)
             anyCanSleep = true;
@@ -380,15 +372,7 @@ void EvaluateSleepingIslands(mut PhysicsWorld world){
             wakeEv.awake = false;
             world.m_bodyWakeEvents.push_back(wakeEv);
         }
-        SleepIslandWithGraph(
-            world.m_graph,
-            world.m_bodies,
-            world.m_islands,
-            world.m_solverSets,
-            world.m_freeSolverSetIds,
-            world.m_contacts,
-            islandId
-        );
+        SleepIslandWithGraph(world.m_graph, world.m_bodies, world.m_islands, world.m_solverSets, world.m_freeSolverSetIds, world.m_contacts, islandId);
     }
 }
 
@@ -440,26 +424,12 @@ void SplitDirtyAwakeIslands(mut PhysicsWorld world){
     candidateSplitIslands.clear();
     for(usize i = 0u; i < dirtySplitIslands.size(); ++i){
         const u32 islandId = dirtySplitIslands[i];
-        if(
-            islandId < world.m_islands.size()
-            && world.m_islands[islandId].alive
-            && world.m_islands[islandId].setIndex == s_AwakeSetIndex
-            && world.m_islands[islandId].constraintRemoveCount > 0u
-        )
+        if(islandId < world.m_islands.size() && world.m_islands[islandId].alive && world.m_islands[islandId].setIndex == s_AwakeSetIndex && world.m_islands[islandId].constraintRemoveCount > 0u)
             candidateSplitIslands.push_back(islandId);
     }
     dirtySplitIslands.clear();
     for(usize i = 0u; i < candidateSplitIslands.size(); ++i){
-        SplitIslandInWorld(
-            world.m_bodies,
-            world.m_islands,
-            world.m_freeIslandIds,
-            world.m_solverSets,
-            world.m_contacts,
-            world.m_joints,
-            world.m_cpuScratch.islandSplit,
-            candidateSplitIslands[i]
-        );
+        SplitIslandInWorld(world.m_bodies, world.m_islands, world.m_freeIslandIds, world.m_solverSets, world.m_contacts, world.m_joints, world.m_cpuScratch.islandSplit, candidateSplitIslands[i]);
     }
 }
 

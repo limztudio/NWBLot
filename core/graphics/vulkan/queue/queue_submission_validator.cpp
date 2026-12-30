@@ -36,10 +36,7 @@ b8 Queue::SubmissionValidator::validateCommandList(CommandList* const cmdList, c
     const u8 requiredPublicationState = expected.graphSubmissionAuthorized ? CommandList::s_GraphPublicationSubmitting : CommandList::s_GraphPublicationUnowned;
     const u8 publicationState = cmdList->m_graphPublicationState.load(MemoryOrder::acquire);
     const u64 graphOwnershipSerial = cmdList->m_graphRecordingOwnershipSerial.load(MemoryOrder::acquire);
-    if(
-        publicationState != requiredPublicationState
-        || (expected.graphSubmissionAuthorized == (graphOwnershipSerial == 0u))
-    ){
+    if(publicationState != requiredPublicationState || (expected.graphSubmissionAuthorized == (graphOwnershipSerial == 0u))){
         NWB_LOGGER_CRITICAL_WARNING(FOUNDATION_TEXT("Vulkan: Command-list lease provenance does not match execution queue"));
         return false;
     }
@@ -57,11 +54,7 @@ b8 Queue::SubmissionValidator::validateCommandList(CommandList* const cmdList, c
         NWB_LOGGER_CRITICAL_WARNING(FOUNDATION_TEXT("Vulkan: Failed to submit command lists: command list {} has no native command buffer"), cmdIndex);
         return false;
     }
-    if(
-        tracked->m_arenaState != TrackedCommandBufferArenaState::Leased
-        || &tracked->m_queue != &m_queue
-        || &tracked->m_context != &m_queue.m_context
-    ){
+    if(tracked->m_arenaState != TrackedCommandBufferArenaState::Leased || &tracked->m_queue != &m_queue || &tracked->m_context != &m_queue.m_context){
         NWB_LOGGER_CRITICAL_WARNING(FOUNDATION_TEXT("Vulkan: Native submission requires a leased command buffer"));
         return false;
     }

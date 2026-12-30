@@ -38,12 +38,7 @@ class ControlStyleMetrics{
         for(const Name name : names){
             const Optional<const UiSkinRegion> found = TryResolveSelectableStateRegion(skin, name, fallback);
             if(found.has_value()){
-                const Insets regionPadding(
-                    found.value().padding.left,
-                    found.value().padding.top,
-                    found.value().padding.right,
-                    found.value().padding.bottom
-                );
+                const Insets regionPadding(found.value().padding.left, found.value().padding.top, found.value().padding.right, found.value().padding.bottom);
                 result = MaxUiPadding(result, regionPadding);
             }
         }
@@ -109,10 +104,7 @@ class ControlStyleMetrics{
         return this.skinRegionsMaxPadding(skin, editStyle.padding, names, fallback);
     }
 
-    public Expected<ComboResolvedMetrics> comboMetrics(
-        const UiSkin skin,
-        const ComboStyle style
-    )const{
+    public Expected<ComboResolvedMetrics> comboMetrics(const UiSkin skin, const ComboStyle style)const{
         Point minimumSize;
         Insets padding = style.padding;
         Array<Name, 5> names;
@@ -125,7 +117,10 @@ class ControlStyleMetrics{
             const Optional<const UiSkinRegion> skinRegion = TryResolveSelectableStateRegion(skin, name, style.fallback);
             if(!skinRegion.has_value())
                 return MakeUnexpected(Failure());
-            const VectorSingle minimum = Max(VectorSingle(minimumSize.x, minimumSize.y, minimumSize.x, minimumSize.y), VectorSingle(skinRegion.value().minimumWidth, skinRegion.value().minimumHeight, skinRegion.value().minimumWidth, skinRegion.value().minimumHeight));
+            const VectorSingle minimum = Max(
+                VectorSingle(minimumSize.x, minimumSize.y, minimumSize.x, minimumSize.y),
+                VectorSingle(skinRegion.value().minimumWidth, skinRegion.value().minimumHeight, skinRegion.value().minimumWidth, skinRegion.value().minimumHeight)
+            );
             minimumSize = Point(minimum.x, minimum.y);
             padding = MaxUiPadding(padding, skinRegion.value().padding);
         }
@@ -139,12 +134,7 @@ class ControlStyleMetrics{
         return result;
     }
 
-    private b8 accumulateRadioIndicator(
-        const UiSkin skin,
-        const Name regionName,
-        const f32 referenceDensity,
-        mut f32 inOutIndicatorExtent
-    )const{
+    private b8 accumulateRadioIndicator(const UiSkin skin, const Name regionName, const f32 referenceDensity, mut f32 inOutIndicatorExtent)const{
         const Expected<UiSkinRegion> skinRegion = skin.tryFindRegion(regionName);
         if(!skinRegion.has_value())
             return true;
@@ -155,13 +145,7 @@ class ControlStyleMetrics{
         return true;
     }
 
-    public Expected<RadioGroupMetrics> radioGroupMetrics(
-        const UiSkin skin,
-        const u32 choiceCount,
-        const Point maximumLabel,
-        const RadioGroupOptions options,
-        mut RadioGroupStyle inOutStyle
-    )const{
+    public Expected<RadioGroupMetrics> radioGroupMetrics(const UiSkin skin, const u32 choiceCount, const Point maximumLabel, const RadioGroupOptions options, mut RadioGroupStyle inOutStyle)const{
         const Optional<const UiSkinRegion> normal = TryResolveSelectableStateRegion(skin, inOutStyle.normal, inOutStyle.fallback);
         const Optional<const UiSkinRegion> checked = TryResolveSelectableStateRegion(skin, inOutStyle.checked, inOutStyle.checkedFallback);
         const Optional<const UiSkinRegion> mark = TryResolveSelectableStateRegion(skin, inOutStyle.mark, inOutStyle.markFallback);
@@ -188,12 +172,7 @@ class ControlStyleMetrics{
         return metrics.value();
     }
 
-    private b8 accumulateSliderThumb(
-        const UiSkin skin,
-        const Name regionName,
-        const f32 referenceDensity,
-        mut Point inOutThumbExtent
-    )const{
+    private b8 accumulateSliderThumb(const UiSkin skin, const Name regionName, const f32 referenceDensity, mut Point inOutThumbExtent)const{
         const Expected<UiSkinRegion> thumb = skin.tryFindRegion(regionName);
         if(!thumb.has_value())
             return true;
@@ -205,11 +184,7 @@ class ControlStyleMetrics{
         return true;
     }
 
-    public Expected<SliderMetrics> sliderMetrics(
-        const UiSkin skin,
-        const SliderOptions options,
-        mut SliderStyle inOutStyle
-    )const{
+    public Expected<SliderMetrics> sliderMetrics(const UiSkin skin, const SliderOptions options, mut SliderStyle inOutStyle)const{
         const f32 referenceDensity = skin.referenceDensity();
         if(!IsFinite(VectorSingle(referenceDensity)) || referenceDensity <= 0.0f)
             return MakeUnexpected(Failure());
@@ -225,7 +200,10 @@ class ControlStyleMetrics{
             inOutStyle.trackHeight = Max(inOutStyle.trackHeight, trackMinimum.value().x);
         else
             inOutStyle.trackHeight = Max(inOutStyle.trackHeight, trackMinimum.value().y);
-        const VectorSingle extent = Max(VectorSingle(inOutStyle.thumbExtent.x, inOutStyle.thumbExtent.y, inOutStyle.thumbExtent.x, inOutStyle.thumbExtent.y), VectorSingle(normalMinimum.value().x, normalMinimum.value().y, normalMinimum.value().x, normalMinimum.value().y));
+        const VectorSingle extent = Max(
+            VectorSingle(inOutStyle.thumbExtent.x, inOutStyle.thumbExtent.y, inOutStyle.thumbExtent.x, inOutStyle.thumbExtent.y),
+            VectorSingle(normalMinimum.value().x, normalMinimum.value().y, normalMinimum.value().x, normalMinimum.value().y)
+        );
         Point thumbExtent = Point(extent.x, extent.y);
         if(
             !this.accumulateSliderThumb(skin, inOutStyle.hover, referenceDensity, thumbExtent)
@@ -253,12 +231,7 @@ class ControlStyleMetrics{
         return resolvedMetrics;
     }
 
-    public Expected<ProgressMetrics> progressMetrics(
-        const UiSkin skin,
-        const f64 fraction,
-        const ProgressOptions options,
-        mut ProgressStyle inOutStyle
-    )const{
+    public Expected<ProgressMetrics> progressMetrics(const UiSkin skin, const f64 fraction, const ProgressOptions options, mut ProgressStyle inOutStyle)const{
         if(!IsFinite(VectorDouble(fraction)))
             return MakeUnexpected(Failure());
         const Optional<const UiSkinRegion> track = TryResolveSelectableStateRegion(skin, inOutStyle.track, inOutStyle.trackFallback);
@@ -273,11 +246,7 @@ class ControlStyleMetrics{
         return metrics.value();
     }
 
-    public Expected<ImageResolvedMetrics> imageMetrics(
-        const UiSkin skin,
-        const Name regionName,
-        const ImageOptions options
-    )const{
+    public Expected<ImageResolvedMetrics> imageMetrics(const UiSkin skin, const Name regionName, const ImageOptions options)const{
         const Expected<UiSkinRegion> skinRegion = skin.tryFindRegion(regionName);
         if(!skinRegion.has_value())
             return MakeUnexpected(Failure());
@@ -290,12 +259,7 @@ class ControlStyleMetrics{
         return result;
     }
 
-    public Expected<WindowMetrics> windowMetrics(
-        const UiSkin skin,
-        const WidgetStyle style,
-        const WindowOptions options,
-        const Point titleExtent
-    )const{
+    public Expected<WindowMetrics> windowMetrics(const UiSkin skin, const WidgetStyle style, const WindowOptions options, const Point titleExtent)const{
         const Expected<UiSkinRegion> frame = skin.tryFindRegion(style.window);
         if(!frame.has_value())
             return MakeUnexpected(Failure());
@@ -326,13 +290,7 @@ class ControlStyleMetrics{
         return metrics.value();
     }
 
-    public b8 collapsibleHeaderMetrics(
-        const UiSkin skin,
-        const WidgetStyle style,
-        mut Point outMinimum,
-        mut Insets outPadding,
-        mut f32 outIndicatorExtent
-    )const{
+    public b8 collapsibleHeaderMetrics(const UiSkin skin, const WidgetStyle style, mut Point outMinimum, mut Insets outPadding, mut f32 outIndicatorExtent)const{
         if(!IsFinite(VectorSingle(style.headerIndicatorExtent, style.gap, 0.0f, 0.0f)) || style.headerIndicatorExtent <= 0.0f || style.gap < 0.0f)
             return false;
         Optional<const UiSkinRegion> base = TryResolveSelectableStateRegion(skin, style.header, style.windowTitle);
@@ -365,21 +323,8 @@ class ControlStyleMetrics{
         return true;
     }
 
-    public Expected<TabBarMetrics> tabBarMetrics(
-        const UiSkin skin,
-        const TabBarStyle style,
-        const Span<TabBarItem> tabs,
-        const Span<f32> labelWidths,
-        const f32 maxLabelHeight,
-        const TabBarOptions options
-    )const{
-        if(
-            !IsValidTabBarOptions(options)
-            || !IsValidTabBarStyle(style)
-            || tabs.size() != labelWidths.size()
-            || !IsFinite(VectorSingle(maxLabelHeight))
-            || maxLabelHeight < 0.0f
-        )
+    public Expected<TabBarMetrics> tabBarMetrics(const UiSkin skin, const TabBarStyle style, const Span<TabBarItem> tabs, const Span<f32> labelWidths, const f32 maxLabelHeight, const TabBarOptions options)const{
+        if(!IsValidTabBarOptions(options) || !IsValidTabBarStyle(style) || tabs.size() != labelWidths.size() || !IsFinite(VectorSingle(maxLabelHeight)) || maxLabelHeight < 0.0f)
             return MakeUnexpected(Failure());
         const Optional<const UiSkinRegion> base = TryResolveSelectableStateRegion(skin, style.normal, style.fallback);
         if(!base.has_value())

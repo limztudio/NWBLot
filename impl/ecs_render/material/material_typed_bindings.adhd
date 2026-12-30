@@ -46,11 +46,7 @@ f32x3x4u NwbMeshInstanceWorldToObject(const NwbMeshInstanceData meshInst){
     const VectorSingle r0 = VectorSingle((axisX * invScaleX).xyz, -Dot(axisX.xyz, trans.xyz) * invScaleX);
     const VectorSingle r1 = VectorSingle((axisY * invScaleY).xyz, -Dot(axisY.xyz, trans.xyz) * invScaleY);
     const VectorSingle r2 = VectorSingle((axisZ * invScaleZ).xyz, -Dot(axisZ.xyz, trans.xyz) * invScaleZ);
-    return f32x3x4u(
-        r0.x, r0.y, r0.z, r0.w,
-        r1.x, r1.y, r1.z, r1.w,
-        r2.x, r2.y, r2.z, r2.w
-    );
+    return f32x3x4u(r0.x, r0.y, r0.z, r0.w, r1.x, r1.y, r1.z, r1.w, r2.x, r2.y, r2.z, r2.w);
 }
 
 

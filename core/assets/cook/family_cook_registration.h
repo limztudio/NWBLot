@@ -88,7 +88,10 @@ private:
 
 
 public:
-    FamilyCookRegistration() : m_entry(&RegisterEntry), m_dependency(&RegisterDependency){}
+    FamilyCookRegistration()
+        : m_entry(&RegisterEntry)
+        , m_dependency(&RegisterDependency)
+    {}
 
 
 private:

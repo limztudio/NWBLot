@@ -197,9 +197,7 @@ void VerifyPhysicsEdgeCases_CharacterRagdollArticulationAndFractureEdgeCases(){
             ++validatedCount;
             return ci.shapeId == steepShape;
         });
-        cc.setOnContactAddedCallback(lambda[mut addedCount](const CharacterContactInfo ci) -> void{
-            ++addedCount;
-        });
+        cc.setOnContactAddedCallback(lambda[mut addedCount](const CharacterContactInfo ci) -> void{ ++addedCount; });
         for(u32 st = 0u; st < 25u; ++st)
             cc.update(ccW, dt);
         EXPECT_GT(validatedCount, 0u);
@@ -303,9 +301,7 @@ void VerifyPhysicsEdgeCases_ClothSoftBodyOceanAndVehicleEdgeCases(){
         ocean.evaluateSurfaceAt(VectorSingle(2.0f, 0.0f, 0.0f, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), 0.25f, dOut, fvOut, fnOut);
         EXPECT_GT(Abs(VectorSingle(dOut)).x, 0.05f);
 
-        ocean.setSurfaceCallback(lambda[](const VectorSingle p, const f32 t) -> f32x4{
-            return f32x4(1.5f, 0.0f, 0.0f, 3.0f - p.y);
-        });
+        ocean.setSurfaceCallback(lambda[](const VectorSingle p, const f32 t) -> f32x4{ return f32x4(1.5f, 0.0f, 0.0f, 3.0f - p.y); });
         ocean.evaluateSurfaceAt(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), 0.0f, dOut, fvOut, fnOut);
         EXPECT_NEAR(dOut, 2.0f, 1.0e-3f);
         EXPECT_NEAR(fvOut.x, 1.5f, 1.0e-4f);
@@ -914,10 +910,14 @@ void VerifyPhysicsEdgeCases_CharacterVehicleFluidAndGravityInteractions(){
             }
             w.attachmentPoint = f32x4(sx, -0.1f, sz, 0.0f);
             w.axleIndex = axIdx;
-            if(wi == 0u) w.antiRollPairIndex = 1;
-            else if(wi == 1u) w.antiRollPairIndex = 0;
-            else if(wi == 2u) w.antiRollPairIndex = 3;
-            else w.antiRollPairIndex = 2;
+            if(wi == 0u)
+                w.antiRollPairIndex = 1;
+            else if(wi == 1u)
+                w.antiRollPairIndex = 0;
+            else if(wi == 2u)
+                w.antiRollPairIndex = 3;
+            else
+                w.antiRollPairIndex = 2;
             w.antiRollStiffness = 12000.0f;
             w.wheelCastMode = VehicleWheelCastMode::MultiRay;
             w.wheelRadius = 0.35f;

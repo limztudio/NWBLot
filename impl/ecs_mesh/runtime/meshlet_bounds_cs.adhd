@@ -21,21 +21,10 @@ const f32 s_RuntimeMeshletScaledDirEps = 1.0e-12f;
 class RuntimeMeshMeshletBoundsPipeline{
     private u32x3u loadPrimitive(const GpuRawBuffer primitiveIndices, const MeshletDesc meshlet, const u32 localPrimitiveIndex)const{
         const u32 primitiveBase = meshlet.primitiveOffset + localPrimitiveIndex * s_MeshletTriangleIndexCount;
-        return u32x3u(
-            NwbMeshletDecodeRefByte(primitiveIndices, primitiveBase + 0u),
-            NwbMeshletDecodeRefByte(primitiveIndices, primitiveBase + 1u),
-            NwbMeshletDecodeRefByte(primitiveIndices, primitiveBase + 2u)
-        );
+        return u32x3u(NwbMeshletDecodeRefByte(primitiveIndices, primitiveBase + 0u), NwbMeshletDecodeRefByte(primitiveIndices, primitiveBase + 1u), NwbMeshletDecodeRefByte(primitiveIndices, primitiveBase + 2u));
     }
 
-    private b8 loadLocalPosition(
-        const GpuBuffer<f32x3u> positions,
-        const GpuRawBuffer positionRefDeltas,
-        const MeshletDesc meshlet,
-        const NwbMeshletRefDecodeInfo decodeInfo,
-        const u32 localPositionIndex,
-        out VectorSingle outPosition
-    )const{
+    private b8 loadLocalPosition(const GpuBuffer<f32x3u> positions, const GpuRawBuffer positionRefDeltas, const MeshletDesc meshlet, const NwbMeshletRefDecodeInfo decodeInfo, const u32 localPositionIndex, out VectorSingle outPosition)const{
         const MeshletPositionStreamRef positionRef = NwbMeshletDecodePositionRef(positionRefDeltas, meshlet, decodeInfo, localPositionIndex, false);
         outPosition = VectorSingle(positions[positionRef.position], 0.0f);
         return NwbFiniteFloat3(outPosition);
@@ -70,7 +59,8 @@ class RuntimeMeshMeshletBoundsPipeline{
         VectorSingle p0 = VectorSingle(0.0f);
         VectorSingle p1 = VectorSingle(0.0f);
         VectorSingle p2 = VectorSingle(0.0f);
-        if(!this.loadLocalVertexPosition(positions, positionRefDeltas, localVertexRefs, meshlet, decodeInfo, localVertices.x, p0)
+        if(
+            !this.loadLocalVertexPosition(positions, positionRefDeltas, localVertexRefs, meshlet, decodeInfo, localVertices.x, p0)
             || !this.loadLocalVertexPosition(positions, positionRefDeltas, localVertexRefs, meshlet, decodeInfo, localVertices.y, p1)
             || !this.loadLocalVertexPosition(positions, positionRefDeltas, localVertexRefs, meshlet, decodeInfo, localVertices.z, p2)
         ){

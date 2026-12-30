@@ -150,9 +150,7 @@ class PrefixSceneUploadBuilder : NoCopy{
                 if(uploadedViewState.has_value())
                     meshSystemRef.confirmMeshViewBufferUpload(uploadedViewState.value().deref());
             })
-            .setDiscarded(lambda[mut meshViewSetupReady]() -> void{
-                meshViewSetupReady = false;
-            })
+            .setDiscarded(lambda[mut meshViewSetupReady]() -> void{ meshViewSetupReady = false; })
         ;
         scheduling.cost = GpuTaskCostHint::Tiny;
         scheduling.mergeWithPrevious = true;
@@ -196,16 +194,9 @@ class PrefixSceneUploadBuilder : NoCopy{
             .setAccepted(lambda[mut deferredSystemRef, const uploadsShared](const QueueSubmissionToken token) -> void{
                 const borrow SceneShadingBufferUploads sharedUploads = uploadsShared.deref();
                 const Span<NwbSceneLight> sharedLights = sharedUploads.lightData;
-                deferredSystemRef.confirmSceneShadingBufferUploads(
-                    sharedLights.subspan(0u, sharedUploads.lightCount),
-                    sharedUploads.lightUploadRequired,
-                    sharedUploads.sceneShadingState,
-                    sharedUploads.sceneShadingUploadRequired
-                );
+                deferredSystemRef.confirmSceneShadingBufferUploads(sharedLights.subspan(0u, sharedUploads.lightCount), sharedUploads.lightUploadRequired, sharedUploads.sceneShadingState, sharedUploads.sceneShadingUploadRequired);
             })
-            .setDiscarded(lambda[mut sceneShadingSetupReady]() -> void{
-                sceneShadingSetupReady = false;
-            })
+            .setDiscarded(lambda[mut sceneShadingSetupReady]() -> void{ sceneShadingSetupReady = false; })
         ;
         GpuTaskDesc shadingDesc;
         shadingDesc.setIdentity(s_RenderNameRenderGraphicsPrefixSceneShadingSetup).setMarkerLabel("Scene Shading Setup").setScheduling(scheduling);
@@ -225,12 +216,7 @@ class PrefixSceneUploadBuilder : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 HasValidPrefixSceneUploadInputs(
-    const b8 meshViewValid,
-    const b8 lightsValid,
-    const b8 sceneShadingValid,
-    const b8 shadowPrepareTaskValid
-){
+b8 HasValidPrefixSceneUploadInputs(const b8 meshViewValid, const b8 lightsValid, const b8 sceneShadingValid, const b8 shadowPrepareTaskValid){
     return meshViewValid && lightsValid && sceneShadingValid && shadowPrepareTaskValid;
 }
 

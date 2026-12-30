@@ -8,12 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ValidateSplitSkinSourceCounts(
-    const usize skinCount,
-    const usize skeletonJointCount,
-    const usize bindPoseMatrixCount,
-    const usize inverseBindMatrixCount
-){
+b8 ValidateSplitSkinSourceCounts(const usize skinCount, const usize skeletonJointCount, const usize bindPoseMatrixCount, const usize inverseBindMatrixCount){
     if(skinCount == 0u){
         error("Failed to write NWB model: skinned model requires source skin influences");
         return false;
@@ -71,14 +66,7 @@ b8 RemapSkinInfluence(const Span<u16> oldToNewJointIndices, mut MeshSkinInfluenc
     return true;
 }
 
-b8 TryAccumulateFbxSkinWeight(
-    const f64 value,
-    const u32 clusterIndex,
-    const Span<u16> clusterJoints,
-    mut u32 inOutWrittenInfluenceCount,
-    mut f64 inOutWeightSum,
-    mut MeshSkinInfluence inOutResult
-){
+b8 TryAccumulateFbxSkinWeight(const f64 value, const u32 clusterIndex, const Span<u16> clusterJoints, mut u32 inOutWrittenInfluenceCount, mut f64 inOutWeightSum, mut MeshSkinInfluence inOutResult){
     if(!IsFinite(VectorDouble(value))){
         error("Failed to build mesh: skin contains a non-finite weight");
         return false;
@@ -189,14 +177,7 @@ b8 ValidateFbxSkinVertexWeightRange(const u32 weightBegin, const u32 numWeights,
     return false;
 }
 
-b8 IsBeforeFbxSkeletonJointSortKey(
-    const u32 lhsDepth,
-    const u32 rhsDepth,
-    const StringView lhsName,
-    const StringView rhsName,
-    const usize lhsIndex,
-    const usize rhsIndex
-){
+b8 IsBeforeFbxSkeletonJointSortKey(const u32 lhsDepth, const u32 rhsDepth, const StringView lhsName, const StringView rhsName, const usize lhsIndex, const usize rhsIndex){
     if(lhsDepth != rhsDepth)
         return lhsDepth < rhsDepth;
     if(lhsName != rhsName)

@@ -602,15 +602,7 @@ b8 UiImageSmokeScene::paintPopups(mut Builder ui, const f32 right){
 void UiImageSmokeScene::observeState(mut UiPaintContext context){
     UiImageSnapshot current = this.m_declared;
     current.display = context.display;
-    const PassiveSmokeTargetObservation observation = ObservePassiveSmokeTargets(
-        context.ui.input(),
-        this.m_parent.instanceGeneration(),
-        this.m_child.instanceGeneration(),
-        2u,
-        14u,
-        11u,
-        current.rectangles
-    );
+    const PassiveSmokeTargetObservation observation = ObservePassiveSmokeTargets(context.ui.input(), this.m_parent.instanceGeneration(), this.m_child.instanceGeneration(), 2u, 14u, 11u, current.rectangles);
     current.values[0u] = cast<u64>(this.m_phase);
     current.values[1u] = cast<u64>(observation.focusCode);
     current.values[2u] = cast<u64>(this.m_beforeClicks);
@@ -681,13 +673,7 @@ void UiInteractiveSmokeScene::observeDisplay(const DisplayMetrics display){
 
 void UiInteractiveSmokeScene::logAction(const StringView action){
     ++this.m_actions;
-    [essential] info(
-        "UiInteractiveSmoke: action={} count={} enabled={} actions={}"
-        , action
-        , this.m_count
-        , cast<u32>(this.m_enabled)
-        , this.m_actions
-    );
+    [essential] info("UiInteractiveSmoke: action={} count={} enabled={} actions={}", action, this.m_count, cast<u32>(this.m_enabled), this.m_actions);
 }
 
 void UiInteractiveSmokeScene::paintMarkers(mut UiPaintContext context)const{

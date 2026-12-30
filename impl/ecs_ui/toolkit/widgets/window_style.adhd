@@ -13,20 +13,17 @@ b8 TryLoadWindowPointerDisplacement(const PointerGesture gesture, mut VectorDoub
         !gesture.id.valid()
         || !IsFinite(VectorSingle(gesture.origin.x, gesture.origin.y, gesture.position.x, gesture.position.y))
         || !IsValidUiRect(gesture.referenceRectangle)
-        || gesture.referenceRectangle.width <= 0.0f || gesture.referenceRectangle.height <= 0.0f
+        || gesture.referenceRectangle.width <= 0.0f
+        || gesture.referenceRectangle.height <= 0.0f
         || gesture.state > PointerGestureState::Completed
     )
         return false;
-    outDisplacement = VectorDouble(cast<f64>(gesture.position.x), cast<f64>(gesture.position.y), 0.0, 0.0)
-        - VectorDouble(cast<f64>(gesture.origin.x), cast<f64>(gesture.origin.y), 0.0, 0.0);
+    outDisplacement = VectorDouble(cast<f64>(gesture.position.x), cast<f64>(gesture.position.y), 0.0, 0.0) - VectorDouble(cast<f64>(gesture.origin.x), cast<f64>(gesture.origin.y), 0.0, 0.0);
     return true;
 }
 
 b8 IsValidWindowMaximumSize(const Point minimumSize, const Point maximumSize){
-    return IsValidUiExtent(minimumSize)
-        && IsValidUiExtent(maximumSize)
-        && (maximumSize.x == 0.0f || maximumSize.x >= minimumSize.x)
-        && (maximumSize.y == 0.0f || maximumSize.y >= minimumSize.y);
+    return IsValidUiExtent(minimumSize) && IsValidUiExtent(maximumSize) && (maximumSize.x == 0.0f || maximumSize.x >= minimumSize.x) && (maximumSize.y == 0.0f || maximumSize.y >= minimumSize.y);
 }
 
 VectorDouble ClampWindowSizeF64(const VectorDouble size, const Point minimumSize, const Point maximumSize){
@@ -41,7 +38,8 @@ VectorDouble ClampWindowSizeF64(const VectorDouble size, const Point minimumSize
 b8 TryInitializeWindow(const WindowOptions options, const WindowMetrics metrics, mut WindowState state){
     if(
         !IsValidUiRect(options.initialBounds)
-        || options.direction > LayoutDirection::Grid || options.direction == LayoutDirection::Leaf
+        || options.direction > LayoutDirection::Grid
+        || options.direction == LayoutDirection::Leaf
         || !IsValidUiExtent(options.minimumSize)
         || !IsFinite(VectorSingle(metrics.minimumSize.x, metrics.minimumSize.y, 0.0f, 0.0f))
         || metrics.minimumSize.x <= 0.0f
@@ -96,13 +94,7 @@ b8 TryApplyWindowMove(const PointerGesture gesture, mut WindowState state){
 
 b8 TryApplyWindowResize(const PointerGesture gesture, const Point minimumSize, const Point maximumSize, const WindowResizeEdge edge, mut WindowState state){
     VectorDouble displacement(0.0);
-    if(
-        !TryLoadWindowPointerDisplacement(gesture, displacement)
-        || !IsFinite(VectorSingle(minimumSize.x, minimumSize.y, 0.0f, 0.0f))
-        || minimumSize.x <= 0.0f
-        || minimumSize.y <= 0.0f
-        || !IsValidWindowMaximumSize(minimumSize, maximumSize)
-    )
+    if(!TryLoadWindowPointerDisplacement(gesture, displacement) || !IsFinite(VectorSingle(minimumSize.x, minimumSize.y, 0.0f, 0.0f)) || minimumSize.x <= 0.0f || minimumSize.y <= 0.0f || !IsValidWindowMaximumSize(minimumSize, maximumSize))
         return false;
     const u8 edgeBits = cast<u8>(edge);
     const b8 hasLeft = (edgeBits & cast<u8>(WindowResizeEdge::Left)) != 0u;
@@ -188,13 +180,7 @@ Rect ResolveWindowTitleContentBounds(const Rect header, const WindowMetrics metr
     return InsetUiRectBounds(header, padding);
 }
 
-LayoutNodeDesc BuildWindowRootLayoutNodeDesc(
-    const WindowOptions options,
-    const WindowMetrics metrics,
-    const Rect bounds,
-    const b8 firstUse,
-    const f32 gap
-){
+LayoutNodeDesc BuildWindowRootLayoutNodeDesc(const WindowOptions options, const WindowMetrics metrics, const Rect bounds, const b8 firstUse, const f32 gap){
     LayoutNodeDesc description;
     description.direction = options.direction;
     if(firstUse && options.contentWidthFirstUse)
@@ -214,13 +200,7 @@ LayoutNodeDesc BuildWindowRootLayoutNodeDesc(
     return description;
 }
 
-void ApplyWindowFirstUseContentBounds(
-    const WindowOptions options,
-    const WindowMetrics metrics,
-    const Rect rootRectangle,
-    const b8 firstUse,
-    mut WindowState inOutState
-){
+void ApplyWindowFirstUseContentBounds(const WindowOptions options, const WindowMetrics metrics, const Rect rootRectangle, const b8 firstUse, mut WindowState inOutState){
     if(firstUse && options.contentWidthFirstUse){
         f32 width = Max(rootRectangle.width, metrics.minimumSize.x);
         if(metrics.maximumSize.x > 0.0f)

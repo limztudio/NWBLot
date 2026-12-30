@@ -221,20 +221,11 @@ UiTextEditStatus ResolveStaleUiTextEditSessionStatus(const b8 sameOwner, const b
     return UiTextEditStatus::StaleOwner;
 }
 
-b8 IsStaleUiTextEditSurroundingRevision(
-    const u64 expectedSurroundingRevision,
-    const u64 eventSurroundingRevision,
-    const b8 matchesPublishedModel
-){
+b8 IsStaleUiTextEditSurroundingRevision(const u64 expectedSurroundingRevision, const u64 eventSurroundingRevision, const b8 matchesPublishedModel){
     return expectedSurroundingRevision == 0u || eventSurroundingRevision != expectedSurroundingRevision || !matchesPublishedModel;
 }
 
-UiTextEditStatus ApplyUiTextEditEvent(
-    mut EditModel model,
-    const TextInputEvent event,
-    const u64 expectedSurroundingRevision,
-    const b8 matchesPublishedModel
-){
+UiTextEditStatus ApplyUiTextEditEvent(mut EditModel model, const TextInputEvent event, const u64 expectedSurroundingRevision, const b8 matchesPublishedModel){
     switch(event.kind){
     case TextInputEventKind::Commit: {
         if(ValidateTextInputUtf8(event.text, s_TextInputMaxEventTextBytes) != TextInputAdmission::Accepted)
@@ -243,19 +234,9 @@ UiTextEditStatus ApplyUiTextEditEvent(
             return UiTextEditStatus::Applied;
         if(model.textMode() == EditTextMode::Multiline){
             const EditCompositionView composition = model.composition();
-            const usize retainedBytes = ComputeUiTextEditRetainedBytes(
-                composition,
-                model.text().size(),
-                model.selectionStart(),
-                model.selectionEnd()
-            );
+            const usize retainedBytes = ComputeUiTextEditRetainedBytes(composition, model.text().size(), model.selectionStart(), model.selectionEnd());
             String normalized;
-            const Expected<usize, EditTextStatus> status = NormalizeEditTextInto(
-                StringView(event.text),
-                model.limits().maxBytes - retainedBytes,
-                true,
-                normalized
-            );
+            const Expected<usize, EditTextStatus> status = NormalizeEditTextInto(StringView(event.text), model.limits().maxBytes - retainedBytes, true, normalized);
             if(!status.has_value())
                 return UiTextEditStatus::ModelRejected;
             if(composition.active)
@@ -267,11 +248,7 @@ UiTextEditStatus ApplyUiTextEditEvent(
         return ToUiTextEditAppliedStatus(model.replaceSelection(event.text));
     }
     case TextInputEventKind::Preedit: {
-        if(
-            ValidateTextInputUtf8(event.text, s_TextInputMaxEventTextBytes) != TextInputAdmission::Accepted
-            || !IsUtf8ScalarBoundary(event.text, event.anchorByte)
-            || !IsUtf8ScalarBoundary(event.text, event.caretByte)
-        )
+        if(ValidateTextInputUtf8(event.text, s_TextInputMaxEventTextBytes) != TextInputAdmission::Accepted || !IsUtf8ScalarBoundary(event.text, event.anchorByte) || !IsUtf8ScalarBoundary(event.text, event.caretByte))
             return UiTextEditStatus::InvalidEvent;
         if(event.text.empty()){
             model.cancelComposition();
@@ -316,15 +293,7 @@ UiTextEditStatus ApplyUiTextEditEvent(
         if(cast<u8>(event.deletionBasis) >= cast<u8>(TextInputDeletionBasis::kCount))
             return UiTextEditStatus::InvalidEvent;
         if(event.deletionBasis == TextInputDeletionBasis::Selection){
-            if(
-                !ValidateUiTextEditSurroundingDeleteRange(
-                    event.deleteBeforeBytes,
-                    event.deleteAfterBytes,
-                    model.selectionStart(),
-                    model.selectionEnd(),
-                    model.text().size()
-                )
-            )
+            if(!ValidateUiTextEditSurroundingDeleteRange(event.deleteBeforeBytes, event.deleteAfterBytes, model.selectionStart(), model.selectionEnd(), model.text().size()))
                 return UiTextEditStatus::InvalidEvent;
             return ToUiTextEditAppliedStatus(model.eraseAroundSelection(event.deleteBeforeBytes, event.deleteAfterBytes));
         }

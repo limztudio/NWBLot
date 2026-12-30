@@ -28,9 +28,7 @@ void SwitchStatementEmitter::emit(MString& out, const Stmt& stmt, const u32 inde
         }
         const b8 needsDoWhileWrap = needsEarlyBreakLowering && !hasOuterContinue;
         const b8 needsBreakLabel = needsEarlyBreakLowering && hasOuterContinue;
-        const b8 cacheSubject = stmt.expr
-            && stmt.expr->kind != ExprKind::Identifier
-            && stmt.expr->kind != ExprKind::ThisMember;
+        const b8 cacheSubject = stmt.expr && stmt.expr->kind != ExprKind::Identifier && stmt.expr->kind != ExprKind::ThisMember;
         const u32 bodyIndent = (cacheSubject || needsDoWhileWrap) ? (indent + 1u) : indent;
         if(needsDoWhileWrap){
             m_emitter.emitIndent(out, indent);
@@ -181,8 +179,7 @@ void SwitchStatementEmitter::emitIfChainStatements(MString& out, const Span<cons
             out.append("}\r\n");
         }
         else if(child->kind == StmtKind::If){
-            const b8 isLastInCase = (i + 1u == statements.size())
-                || (i + 2u == statements.size() && statements.back() && statements.back()->kind == StmtKind::Break);
+            const b8 isLastInCase = (i + 1u == statements.size()) || (i + 2u == statements.size() && statements.back() && statements.back()->kind == StmtKind::Break);
             m_emitter.emitIndent(out, indent);
             out.append("if(");
             if(child->condition)

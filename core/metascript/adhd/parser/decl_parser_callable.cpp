@@ -179,9 +179,7 @@ MethodDecl* DeclParser::parseFreeOrOutOfLineCallable(const SourceSpan span, cons
             return nullptr;
     }
     else if(!decl->ownerClassName.empty()){
-        m_cursor.error(span.line, span.column, isExtern
-            ? "out-of-line method declarations cannot be marked 'extern'"
-            : "out-of-line method definition must have a '{ ... }' body");
+        m_cursor.error(span.line, span.column, isExtern ? "out-of-line method declarations cannot be marked 'extern'" : "out-of-line method definition must have a '{ ... }' body");
         return nullptr;
     }
     else if(!m_cursor.expect(TokenType::Semicolon, "expected '{' or ';' after function declaration"))
@@ -296,10 +294,7 @@ b8 DeclParser::applyCallableAttributes(MethodDecl& decl, const Span<const Parsed
                 m_cursor.error(attr.line, attr.column, "duplicate '[wavesize(...)]' attribute on callable");
                 return false;
             }
-            if(attr.arguments.size() != 1u || AttributeParser::HasNamedArguments(attr)
-                || (attr.arguments[0].kind != TokenType::IntegerLiteral && attr.arguments[0].kind != TokenType::Identifier)
-                || attr.arguments[0].text.empty())
-            {
+            if(attr.arguments.size() != 1u || AttributeParser::HasNamedArguments(attr) || (attr.arguments[0].kind != TokenType::IntegerLiteral && attr.arguments[0].kind != TokenType::Identifier) || attr.arguments[0].text.empty()){
                 m_cursor.error(attr.line, attr.column, "'[wavesize(N)]' expects one integer literal or identifier argument");
                 return false;
             }
@@ -355,9 +350,7 @@ b8 DeclParser::applyCallableAttributes(MethodDecl& decl, const Span<const Parsed
                 m_cursor.error(attr.line, attr.column, "duplicate '[ray_stage(...)]' attribute on pipeline method");
                 return false;
             }
-            if(attr.arguments.size() != 1u || AttributeParser::HasNamedArguments(attr)
-                || attr.arguments[0].kind != TokenType::StringLiteral || attr.arguments[0].text.empty())
-            {
+            if(attr.arguments.size() != 1u || AttributeParser::HasNamedArguments(attr) || attr.arguments[0].kind != TokenType::StringLiteral || attr.arguments[0].text.empty()){
                 m_cursor.error(attr.line, attr.column, "'[ray_stage(...)]' expects one string literal stage name ('miss', 'closesthit', 'anyhit', 'intersection', or 'callable')");
                 return false;
             }

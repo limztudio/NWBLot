@@ -36,12 +36,7 @@ class ReflectionGraphInputs{
     public mut b8 hardwareDispatchLogged;
     public mut b8 fallbackDispatchLogged;
 
-    public ReflectionGraphInputs(
-        const borrow b8 hardwarePreparationReady,
-        mut RendererRayTracingSystem raytracingSystem,
-        mut b8 hardwareDispatchLogged,
-        mut b8 fallbackDispatchLogged
-    ){
+    public ReflectionGraphInputs(const borrow b8 hardwarePreparationReady, mut RendererRayTracingSystem raytracingSystem, mut b8 hardwareDispatchLogged, mut b8 fallbackDispatchLogged){
         this.raytracingSystem = raytracingSystem;
         this.hardwarePreparationReady = hardwarePreparationReady;
         this.hardwareDispatchLogged = hardwareDispatchLogged;

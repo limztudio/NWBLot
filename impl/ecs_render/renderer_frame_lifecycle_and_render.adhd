@@ -77,13 +77,7 @@ b8 ShouldFailFrameRenderRecoveryOnRejection(const b8 recovered, const b8 present
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 LaggedLightingHistoryTokenPending(
-    const u64 historyGeneration,
-    const QueueSubmissionToken token,
-    const u64 tokenGeneration,
-    mut Device device,
-    mut CpuTaskHandle completionTask
-){
+b8 LaggedLightingHistoryTokenPending(const u64 historyGeneration, const QueueSubmissionToken token, const u64 tokenGeneration, mut Device device, mut CpuTaskHandle completionTask){
     if(!token.valid() || tokenGeneration != historyGeneration || !device.matchesPhysicalQueueIdentity(token.queue, token.physicalQueueIndex, token.deviceGeneration))
         return false;
     if(!completionTask.valid()){
@@ -195,7 +189,10 @@ void RendererFramePipeline::render(const FramebufferPtr framebuffer){
         this.m_laggedLightingHistoryWriterDrainCompletionTask = this.m_laggedLightingHistoryCompletionTask;
         this.m_laggedLightingHistoryWriterDrainGeneration = this.m_laggedLightingHistoryGeneration;
     }
-    else if(this.m_laggedLightingHistoryWriterDrainToken.valid() && !LaggedLightingHistoryTokenPending(laggedLightingHistoryTargetGeneration, this.m_laggedLightingHistoryWriterDrainToken, this.m_laggedLightingHistoryWriterDrainGeneration, device, this.m_laggedLightingHistoryWriterDrainCompletionTask))
+    else if(
+        this.m_laggedLightingHistoryWriterDrainToken.valid()
+        && !LaggedLightingHistoryTokenPending(laggedLightingHistoryTargetGeneration, this.m_laggedLightingHistoryWriterDrainToken, this.m_laggedLightingHistoryWriterDrainGeneration, device, this.m_laggedLightingHistoryWriterDrainCompletionTask)
+    )
         this.invalidateLaggedLightingHistoryWriterDrain();
 
     if(laggedAsyncLightingRequested){
@@ -395,9 +392,20 @@ void RendererFramePipeline::render(const FramebufferPtr framebuffer){
         b8 recovered = true;
         if(!hadAcceptedPackets)
             DiscardRendererFramePackets(
-            deferredCompiledPlan, this.m_shadowPrepareGraph.m_deferredShadowPrepareTask, executeCpuRestoreSnapshot,
-            timing, recovery, this.m_deferredLightingSubmissionTransaction, this.m_graphics, this.m_meshSystem, this.m_deferredSystem, this.m_rayTracingState, this.m_avboitSystem, this.m_raytracingSystem, deferredTargets
-        );
+                deferredCompiledPlan,
+                this.m_shadowPrepareGraph.m_deferredShadowPrepareTask,
+                executeCpuRestoreSnapshot,
+                timing,
+                recovery,
+                this.m_deferredLightingSubmissionTransaction,
+                this.m_graphics,
+                this.m_meshSystem,
+                this.m_deferredSystem,
+                this.m_rayTracingState,
+                this.m_avboitSystem,
+                this.m_raytracingSystem,
+                deferredTargets
+            );
         else{
             recovered = recovery.recoverPendingFrameThenDiscardUnaccepted();
             timing.discardTickets();

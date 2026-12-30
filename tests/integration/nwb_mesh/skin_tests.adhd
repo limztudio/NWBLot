@@ -39,6 +39,10 @@ const StringView s_ErrSplitSkeletonSkinPayload = "mesh output cannot write split
 const StringView s_ErrRequiresSkinnedSourceMesh = "requires a skinned source mesh";
 const StringView s_WarnMixedSkinning = "mixed static and skinned source meshes";
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 void VerifyFbxMesh_RejectsNonFiniteAndThresholdTriangleAreas(){
     EXPECT_FALSE(HasUsableSourceTriangleArea(s_QuietNaNF64, 1.0));
     EXPECT_FALSE(HasUsableSourceTriangleArea(s_InfinityF64, 1.0));

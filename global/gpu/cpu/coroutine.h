@@ -326,14 +326,19 @@ namespace GpuSpanDetail{
         ::std::coroutine_handle<promise_type> handle{};
 
         constexpr CpuLaneTask()noexcept = default;
-        explicit CpuLaneTask(::std::coroutine_handle<promise_type> h)noexcept : handle(h){}
-        CpuLaneTask(CpuLaneTask&& o)noexcept : handle(o.handle){ o.handle = {}; }
+        explicit CpuLaneTask(::std::coroutine_handle<promise_type> h)noexcept
+            : handle(h)
+        {}
+        CpuLaneTask(CpuLaneTask&& o)noexcept
+            : handle(o.handle)
+        { o.handle = {}; }
         CpuLaneTask(const CpuLaneTask&) = delete;
         ~CpuLaneTask()noexcept{ if(handle) handle.destroy(); }
 
         CpuLaneTask& operator=(CpuLaneTask&& o)noexcept{
             if(this != &o){
-                if(handle) handle.destroy();
+                if(handle)
+                    handle.destroy();
                 handle = o.handle;
                 o.handle = {};
             }
@@ -374,14 +379,19 @@ namespace GpuSpanDetail{
         ::std::coroutine_handle<PromiseT> handle{};
 
         constexpr CpuHelperTaskBase()noexcept = default;
-        explicit CpuHelperTaskBase(::std::coroutine_handle<PromiseT> h)noexcept : handle(h){}
-        CpuHelperTaskBase(CpuHelperTaskBase&& o)noexcept : handle(o.handle){ o.handle = {}; }
+        explicit CpuHelperTaskBase(::std::coroutine_handle<PromiseT> h)noexcept
+            : handle(h)
+        {}
+        CpuHelperTaskBase(CpuHelperTaskBase&& o)noexcept
+            : handle(o.handle)
+        { o.handle = {}; }
         CpuHelperTaskBase(const CpuHelperTaskBase&) = delete;
         ~CpuHelperTaskBase()noexcept{ if(handle) handle.destroy(); }
 
         CpuHelperTaskBase& operator=(CpuHelperTaskBase&& o)noexcept{
             if(this != &o){
-                if(handle) handle.destroy();
+                if(handle)
+                    handle.destroy();
                 handle = o.handle;
                 o.handle = {};
             }

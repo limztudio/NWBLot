@@ -31,14 +31,7 @@ b8 ValidateNormalFrameSnapshotCompletion(const FrameGraphPayload payload, const 
     u64 acceptedTasksRemaining = submission.acceptedTaskCount;
     for(usize index = 0u; index < payload.packetSubmissionStatistics.size(); ++index){
         const auto packet = payload.packetSubmissionStatistics[index];
-        if(
-            packet.packetGeneration != statistics.planGeneration
-            || cast<u64>(packet.packetIndex) >= compile.packetCount
-            || !packet.queue.valid()
-            || packet.recoverySubmission
-            || packet.taskCount == 0u
-            || cast<u64>(packet.taskCount) > acceptedTasksRemaining
-        )
+        if(packet.packetGeneration != statistics.planGeneration || cast<u64>(packet.packetIndex) >= compile.packetCount || !packet.queue.valid() || packet.recoverySubmission || packet.taskCount == 0u || cast<u64>(packet.taskCount) > acceptedTasksRemaining)
             return false;
         for(usize previous = 0u; previous < index; ++previous){
             if(payload.packetSubmissionStatistics[previous].packetIndex == packet.packetIndex)

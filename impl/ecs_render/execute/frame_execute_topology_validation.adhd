@@ -22,12 +22,7 @@ b8 HasQueueCapabilityMask(const u8 queueCapabilities, const u8 requiredCapabilit
     return (queueCapabilities & requiredCapability) != 0u;
 }
 
-b8 ResolveGraphicsPrefixTiming(
-    const GpuCompiledGraphReadView compiledPlan,
-    const Array<GpuTaskId, s_GraphicsPrefixTimingTaskCount> tasks,
-    mut FrameExecuteTimingState timing,
-    mut Array<GpuTaskId, s_GraphicsPrefixTimingTaskCount> packetTasks
-){
+b8 ResolveGraphicsPrefixTiming(const GpuCompiledGraphReadView compiledPlan, const Array<GpuTaskId, s_GraphicsPrefixTimingTaskCount> tasks, mut FrameExecuteTimingState timing, mut Array<GpuTaskId, s_GraphicsPrefixTimingTaskCount> packetTasks){
     timing.asyncPrefixTimingSpansOnePacket = false;
     for(usize index = 0u; index < s_GraphicsPrefixTimingTaskCount; ++index){
         const GpuTaskId task = tasks[index];
@@ -241,8 +236,7 @@ Expected<DeferredFrameTopologyResult> DeferredFrameTopologyValidator::validate(
         || !this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixMeshViewSetupTask.valid()
         || !this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixSceneShadingSetupTask.valid()
         || !this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixGbufferTask.valid()
-        || (hasOpaqueCsgFrameWork && (!this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixCsgIntervalCombineTask.valid()
-            || !this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixCsgIntervalSampleTask.valid()))
+        || (hasOpaqueCsgFrameWork && (!this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixCsgIntervalCombineTask.valid() || !this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixCsgIntervalSampleTask.valid()))
         || !this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixTask.valid()
         || !deferredCompiledPlan.findTask(this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixMeshViewSetupTask).valid()
         || !deferredCompiledPlan.findTask(this.m_pipeline.m_graphicsPrefixGraph.m_graphicsPrefixSceneShadingSetupTask).valid()
@@ -391,12 +385,7 @@ Expected<DeferredFrameTopologyResult> DeferredFrameTopologyValidator::validate(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<usize> DeferredFrameTopologyValidator::bindNormalTimingTickets(
-    const DeferredFrameTopologyResult topology,
-    const b8 hardwareShadowSupported,
-    mut FrameExecuteTimingState timing,
-    mut Span<GpuTaskGraphTaskTimingTicket> tickets
-)const{
+Expected<usize> DeferredFrameTopologyValidator::bindNormalTimingTickets(const DeferredFrameTopologyResult topology, const b8 hardwareShadowSupported, mut FrameExecuteTimingState timing, mut Span<GpuTaskGraphTaskTimingTicket> tickets)const{
     usize ticketCount = 0u;
     Func<64u, b8(const GpuTaskId, mut GpuTimingSubmissionTicket)> appendTicket = lambda[mut tickets, mut ticketCount](const GpuTaskId task, mut GpuTimingSubmissionTicket timingTicket) -> b8 {
         if(!task.valid() || ticketCount >= tickets.size())
@@ -418,12 +407,7 @@ Expected<usize> DeferredFrameTopologyValidator::bindNormalTimingTickets(
             ready = appendTicket(this.m_pipeline.m_causticsGraph.m_deferredSoftwareCausticsTask, timing.softwareCausticsTimingTicket);
     }
     ready = ready && appendTicket(this.m_pipeline.m_surfelGiGraph.m_deferredSurfelGiTask, timing.surfelGiTimingTicket);
-    RendererAvboitTaskGraphTimingTickets avboitTimingTickets(
-        timing.avboitPreTimingTicket,
-        timing.avboitDepthWarpTimingTicket,
-        timing.avboitIntegrationTimingTicket,
-        timing.avboitAccumulationTimingTicket
-    );
+    RendererAvboitTaskGraphTimingTickets avboitTimingTickets(timing.avboitPreTimingTicket, timing.avboitDepthWarpTimingTicket, timing.avboitIntegrationTimingTicket, timing.avboitAccumulationTimingTicket);
     ready = ready
         && this.m_pipeline.m_avboitSystem.appendTaskGraphTimingTickets(topology.avboitValidation, ticketCount, tickets.size(), appendTicket, avboitTimingTickets)
         && appendTicket(this.m_pipeline.m_deferredLightingTask, timing.deferredLightingTimingTicket);
@@ -494,21 +478,14 @@ b8 OpaqueEmulationMergeValidator::intervalSampleMerges(const GpuCompiledGraphRea
     return compiledPlan.tasksFormContiguousPacketSequence(Span<GpuTaskId>(sequence));
 }
 
-void OpaqueEmulationMergeValidator::validate(
-    const GpuCompiledGraphReadView compiledPlan,
-    const Span<GpuTaskId> timingTasks,
-    const b8 timingBindingsValid,
-    const b8 hasOpaqueCsgFrameWork,
-    mut OpaqueEmulationMergeValidationResult outResult
-)const{
+void OpaqueEmulationMergeValidator::validate(const GpuCompiledGraphReadView compiledPlan, const Span<GpuTaskId> timingTasks, const b8 timingBindingsValid, const b8 hasOpaqueCsgFrameWork, mut OpaqueEmulationMergeValidationResult outResult)const{
     const RendererFramePipeline pipeline = this.m_pipeline;
     outResult = OpaqueEmulationMergeValidationResult();
     Optional<GpuPhysicalQueueInfo> opaqueComputeEmulationQueue;
     if(pipeline.m_graphicsPrefixGraph.m_graphicsPrefixOpaqueComputeEmulationTask.valid())
         opaqueComputeEmulationQueue = compiledPlan.findQueueInfoForTask(pipeline.m_graphicsPrefixGraph.m_graphicsPrefixOpaqueComputeEmulationTask);
     Optional<GpuPhysicalQueueInfo> opaqueSharedComputeEmulationQueue;
-    if(pipeline.m_graphicsPrefixGraph.m_graphicsPrefixOpaqueSharedComputeEmulationTaskCount != 0u
-        && pipeline.m_graphicsPrefixGraph.m_graphicsPrefixOpaqueSharedComputeEmulationTasks[0u].valid())
+    if(pipeline.m_graphicsPrefixGraph.m_graphicsPrefixOpaqueSharedComputeEmulationTaskCount != 0u && pipeline.m_graphicsPrefixGraph.m_graphicsPrefixOpaqueSharedComputeEmulationTasks[0u].valid())
         opaqueSharedComputeEmulationQueue = compiledPlan.findQueueInfoForTask(pipeline.m_graphicsPrefixGraph.m_graphicsPrefixOpaqueSharedComputeEmulationTasks[0u]);
     Optional<GpuPhysicalQueueInfo> opaqueCsgReceiverComputeEmulationQueue;
     if(pipeline.m_graphicsPrefixGraph.m_graphicsPrefixOpaqueCsgReceiverComputeEmulationTask.valid())
@@ -560,13 +537,7 @@ void OpaqueEmulationMergeValidator::validate(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void SurfelCausticsMergeValidator::validate(
-    const GpuCompiledGraphReadView compiledPlan,
-    const GpuTaskId causticsTask,
-    const GpuTaskId terminalPresentationTask,
-    const b8 captureLaggedLightingHistory,
-    mut SurfelCausticsMergeValidationResult outResult
-)const{
+void SurfelCausticsMergeValidator::validate(const GpuCompiledGraphReadView compiledPlan, const GpuTaskId causticsTask, const GpuTaskId terminalPresentationTask, const b8 captureLaggedLightingHistory, mut SurfelCausticsMergeValidationResult outResult)const{
     const RendererFramePipeline pipeline = this.m_pipeline;
     outResult = SurfelCausticsMergeValidationResult();
     outResult.hardwareCausticsQueue = compiledPlan.findQueueInfoForTask(pipeline.m_causticsGraph.m_deferredHardwareCausticsTask);
@@ -611,9 +582,15 @@ void SurfelCausticsMergeValidator::validate(
     }
     outResult.causticResolveUpsampleMergedIntoCausticsPacket = !pipeline.m_causticsGraph.m_deferredCausticResolveUpsampleTask.valid() || compiledPlan.tasksSharePacket(pipeline.m_causticsGraph.m_deferredCausticResolveUpsampleTask, causticsTask);
     outResult.causticIrradianceClearMergedIntoCausticsPacket = !pipeline.m_causticsGraph.m_deferredCausticIrradianceClearTask.valid() || compiledPlan.tasksSharePacket(pipeline.m_causticsGraph.m_deferredCausticIrradianceClearTask, causticsTask);
-    outResult.causticAccumulatorBootstrapClearMergedIntoCausticsPacket = !pipeline.m_causticsGraph.m_deferredCausticAccumulatorBootstrapClearTask.valid() || compiledPlan.tasksSharePacket(pipeline.m_causticsGraph.m_deferredCausticAccumulatorBootstrapClearTask, causticsTask);
+    outResult.causticAccumulatorBootstrapClearMergedIntoCausticsPacket =
+        !pipeline.m_causticsGraph.m_deferredCausticAccumulatorBootstrapClearTask.valid()
+        || compiledPlan.tasksSharePacket(pipeline.m_causticsGraph.m_deferredCausticAccumulatorBootstrapClearTask, causticsTask)
+    ;
     outResult.causticAccumulatorDecayMergedIntoCausticsPacket = !pipeline.m_causticsGraph.m_deferredCausticAccumulatorDecayTask.valid() || compiledPlan.tasksSharePacket(pipeline.m_causticsGraph.m_deferredCausticAccumulatorDecayTask, causticsTask);
-    outResult.surfelGiSnapshotCopyAndTimingPacketsAreDistinct = !pipeline.m_surfelGiGraph.m_deferredSurfelGiSnapshotCopyTask.valid() || !compiledPlan.tasksSharePacket(pipeline.m_surfelGiGraph.m_deferredSurfelGiSnapshotCopyTask, pipeline.m_surfelGiGraph.m_deferredSurfelGiTask);
+    outResult.surfelGiSnapshotCopyAndTimingPacketsAreDistinct =
+        !pipeline.m_surfelGiGraph.m_deferredSurfelGiSnapshotCopyTask.valid()
+        || !compiledPlan.tasksSharePacket(pipeline.m_surfelGiGraph.m_deferredSurfelGiSnapshotCopyTask, pipeline.m_surfelGiGraph.m_deferredSurfelGiTask)
+    ;
     outResult.surfelCounterReadbackFollowsPresentation = !pipeline.m_surfelGiGraph.m_deferredSurfelGiCounterReadbackTask.valid()
         || (compiledPlan.taskPrecedesOrSharesPacket(terminalPresentationTask, pipeline.m_surfelGiGraph.m_deferredSurfelGiCounterReadbackTask) && !compiledPlan.tasksSharePacket(terminalPresentationTask, pipeline.m_surfelGiGraph.m_deferredSurfelGiCounterReadbackTask))
     ;

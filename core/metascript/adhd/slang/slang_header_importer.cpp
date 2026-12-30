@@ -41,11 +41,7 @@ namespace __hidden_slang_header_importer{
     return name.empty() || name.front() == '$' || name.starts_with("__");
 }
 
-void PopulateTemplateParams(
-    slang::GenericReflection* gen,
-    MetaArena& arena,
-    MVector<TemplateParamDecl>& outParams
-){
+void PopulateTemplateParams(slang::GenericReflection* gen, MetaArena& arena, MVector<TemplateParamDecl>& outParams){
     if(!gen)
         return;
     const u32 typeCount = SlangApi::GetGenericTypeParameterCount(gen);
@@ -116,9 +112,7 @@ void PopulateTemplateParams(
     }
     else{
         decl->name = InternArenaString(arena, leafName);
-        decl->slangExportName = ownerClass
-            ? InternArenaString(arena, leafName)
-            : JoinScopedCppName(arena, scopePrefix, leafName);
+        decl->slangExportName = ownerClass ? InternArenaString(arena, leafName) : JoinScopedCppName(arena, scopePrefix, leafName);
         decl->returnType = retType;
         decl->isStatic = SlangApi::FunctionHasModifier(fn, slang::Modifier::Static);
         if(ownerClass != nullptr && !decl->isStatic)
@@ -232,11 +226,7 @@ public:
 
 
 public:
-    void collectModule(
-        slang::DeclReflection* root,
-        const MStringView headerAttrLiteral,
-        const SourceSpan& span
-    ){
+    void collectModule(slang::DeclReflection* root, const MStringView headerAttrLiteral, const SourceSpan& span){
         if(!root)
             return;
         collectDeclList(root, {}, headerAttrLiteral, span);
@@ -261,12 +251,7 @@ private:
         return key;
     }
 
-    void collectDeclList(
-        slang::DeclReflection* parent,
-        const MStringView scopePrefix,
-        const MStringView headerAttrLiteral,
-        const SourceSpan& span
-    ){
+    void collectDeclList(slang::DeclReflection* parent, const MStringView scopePrefix, const MStringView headerAttrLiteral, const SourceSpan& span){
         const u32 childCount = SlangApi::GetDeclarationChildCount(parent);
         for(u32 i = 0u; i < childCount; ++i){
             slang::DeclReflection* child = SlangApi::GetDeclarationChild(parent, i);
@@ -275,12 +260,7 @@ private:
         }
     }
 
-    void collectDecl(
-        slang::DeclReflection* decl,
-        const MStringView scopePrefix,
-        const MStringView headerAttrLiteral,
-        const SourceSpan& span
-    ){
+    void collectDecl(slang::DeclReflection* decl, const MStringView scopePrefix, const MStringView headerAttrLiteral, const SourceSpan& span){
         const slang::DeclReflection::Kind kind = SlangApi::GetDeclarationKind(decl);
         const char* rawName = SlangApi::GetDeclarationName(decl);
         const MStringView name = rawName ? MStringView(rawName) : MStringView{};
@@ -327,12 +307,7 @@ private:
         }
     }
 
-    void collectEnum(
-        slang::DeclReflection* enumDecl,
-        const MStringView scopePrefix,
-        const MStringView headerAttrLiteral,
-        const SourceSpan& span
-    ){
+    void collectEnum(slang::DeclReflection* enumDecl, const MStringView scopePrefix, const MStringView headerAttrLiteral, const SourceSpan& span){
         const char* rawName = SlangApi::GetDeclarationName(enumDecl);
         const MStringView name = rawName ? MStringView(rawName) : MStringView{};
         if(IsInternalSlangName(name))
@@ -418,12 +393,7 @@ private:
         m_unit.enums.push_back(decl);
     }
 
-    void collectGlobalConstant(
-        slang::DeclReflection* varDecl,
-        const MStringView scopePrefix,
-        const MStringView headerAttrLiteral,
-        const SourceSpan& span
-    ){
+    void collectGlobalConstant(slang::DeclReflection* varDecl, const MStringView scopePrefix, const MStringView headerAttrLiteral, const SourceSpan& span){
         slang::VariableReflection* var = SlangApi::AsVariableDeclaration(varDecl);
         if(!var)
             return;
@@ -470,13 +440,7 @@ private:
         m_unit.globalConstants.push_back(stmt);
     }
 
-    void collectStruct(
-        slang::DeclReflection* structDecl,
-        slang::GenericReflection* enclosingGen,
-        const MStringView scopePrefix,
-        const MStringView headerAttrLiteral,
-        const SourceSpan& span
-    ){
+    void collectStruct(slang::DeclReflection* structDecl, slang::GenericReflection* enclosingGen, const MStringView scopePrefix, const MStringView headerAttrLiteral, const SourceSpan& span){
         const char* rawName = SlangApi::GetDeclarationName(structDecl);
         const MStringView name = rawName ? MStringView(rawName) : MStringView{};
         if(IsInternalSlangName(name))
@@ -534,12 +498,7 @@ private:
         m_unit.classes.push_back(cls);
     }
 
-    void collectStructMethods(
-        slang::DeclReflection* structDecl,
-        ClassDecl* cls,
-        const MStringView headerAttrLiteral,
-        const SourceSpan& span
-    ){
+    void collectStructMethods(slang::DeclReflection* structDecl, ClassDecl* cls, const MStringView headerAttrLiteral, const SourceSpan& span){
         const u32 childCount = SlangApi::GetDeclarationChildCount(structDecl);
         for(u32 ci = 0u; ci < childCount; ++ci){
             slang::DeclReflection* child = SlangApi::GetDeclarationChild(structDecl, ci);
@@ -557,13 +516,7 @@ private:
         }
     }
 
-    void addStructFunction(
-        slang::DeclReflection* fnDecl,
-        slang::GenericReflection* mGen,
-        ClassDecl* cls,
-        const MStringView headerAttrLiteral,
-        const SourceSpan& span
-    ){
+    void addStructFunction(slang::DeclReflection* fnDecl, slang::GenericReflection* mGen, ClassDecl* cls, const MStringView headerAttrLiteral, const SourceSpan& span){
         slang::FunctionReflection* fn = SlangApi::AsFunctionDeclaration(fnDecl);
         if(!fn)
             return;
@@ -588,13 +541,7 @@ private:
         addOrMerge(fn);
     }
 
-    void collectFunction(
-        slang::DeclReflection* fnDecl,
-        slang::GenericReflection* gen,
-        const MStringView scopePrefix,
-        const MStringView headerAttrLiteral,
-        const SourceSpan& span
-    ){
+    void collectFunction(slang::DeclReflection* fnDecl, slang::GenericReflection* gen, const MStringView scopePrefix, const MStringView headerAttrLiteral, const SourceSpan& span){
         slang::FunctionReflection* fn = SlangApi::AsFunctionDeclaration(fnDecl);
         if(!fn)
             return;
@@ -640,21 +587,8 @@ private:
     MStringMap<u8> m_seenFunctions;
 };
 
-void AppendSlangExternAttributes(
-    MString& out,
-    const MStringView headerLiteral,
-    const MStringView exportName,
-    const MStringView indent
-){
-    AppendAdhdExternAttributes(
-        out,
-        KeywordSemantics::s_ExternAttrSlangHeader,
-        KeywordSemantics::s_ExternAttrSlangName,
-        headerLiteral,
-        exportName,
-        indent,
-        false
-    );
+void AppendSlangExternAttributes(MString& out, const MStringView headerLiteral, const MStringView exportName, const MStringView indent){
+    AppendAdhdExternAttributes(out, KeywordSemantics::s_ExternAttrSlangHeader, KeywordSemantics::s_ExternAttrSlangName, headerLiteral, exportName, indent, false);
 }
 
 void AppendTypeRefAdhdText(MString& out, const TypeRef& type){
@@ -675,12 +609,7 @@ void AppendMethodAdhdDecl(MString& out, const MethodDecl& m, const MStringView i
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 SlangHeaderImporter::ImportHeaders(
-    const SlangHeaderImportOptions& options,
-    MetaArena& arena,
-    TranslationUnit& outUnit,
-    MVector<ParseError>& outErrors
-){
+b8 SlangHeaderImporter::ImportHeaders(const SlangHeaderImportOptions& options, MetaArena& arena, TranslationUnit& outUnit, MVector<ParseError>& outErrors){
     if(options.headers.empty())
         return true;
 

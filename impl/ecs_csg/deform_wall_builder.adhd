@@ -19,14 +19,7 @@ Expected<b8, CsgDeformViabilityReason> ClipCsgDeformWallShell(
     mut Vector<CsgDeformVertex> inOutVertices,
     mut Vector<CsgDeformTriangle> inOutTriangles
 ){
-    const Expected<b8, CsgDeformViabilityReason> shapeDistances = ComputeCsgDeformShapeDistances(
-        shape,
-        inOutVertices,
-        boundaryEpsilon,
-        registryParameterByteSize,
-        registryDistanceCallback,
-        scratchDistances
-    );
+    const Expected<b8, CsgDeformViabilityReason> shapeDistances = ComputeCsgDeformShapeDistances(shape, inOutVertices, boundaryEpsilon, registryParameterByteSize, registryDistanceCallback, scratchDistances);
     if(!shapeDistances.has_value())
         return MakeUnexpected(shapeDistances.error());
 

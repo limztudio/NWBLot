@@ -77,16 +77,7 @@ b8 GrowMeshletFromFrontier(
             continue;
         }
 
-        const Expected<MeshletFrontierCandidate> bestCandidate = FindBestMeshletFrontierCandidateFromPrecompute(
-            triangles,
-            triangleCalculations,
-            frontier,
-            scoreState,
-            meshlet,
-            localSourceVertexRefs.size(),
-            vertexMeshletStamps,
-            currentMeshletStamp
-        );
+        const Expected<MeshletFrontierCandidate> bestCandidate = FindBestMeshletFrontierCandidateFromPrecompute(triangles, triangleCalculations, frontier, scoreState, meshlet, localSourceVertexRefs.size(), vertexMeshletStamps, currentMeshletStamp);
         if(!bestCandidate.has_value())
             break;
 
@@ -141,18 +132,7 @@ b8 BuildCookMeshlets(
     Vector<u32> positionTriangleOffsets;
     Vector<u32> positionTriangleIndices;
     Vector<u8> visitedTriangles;
-    if(!ValidateAndPrecomputeMeshletTriangleStreams(
-        s_MeshMetaKindText,
-        filePathText,
-        indices,
-        vertexRefs,
-        positions,
-        triangles,
-        triangleCalculations,
-        positionTriangleOffsets,
-        positionTriangleIndices,
-        visitedTriangles
-    ))
+    if(!ValidateAndPrecomputeMeshletTriangleStreams(s_MeshMetaKindText, filePathText, indices, vertexRefs, positions, triangles, triangleCalculations, positionTriangleOffsets, positionTriangleIndices, visitedTriangles))
         return false;
 
     UnpackedMeshletDesc current;

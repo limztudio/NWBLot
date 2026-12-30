@@ -132,11 +132,7 @@ void VerifyEcs_MultiComponentLifecycleAndOrder(){
     EXPECT_EQ(tw.world.componentInstanceIdAt<MultiItemComponent>(e1.id(), cast<usize>(2u)), id3);
 
     Vector<i32> orderValues;
-    tw.world.forEachComponent<MultiItemComponent>(
-        e1.id(),
-        lambda[mut orderValues](const ComponentInstanceId id, const MultiItemComponent item) -> void{
-            orderValues.push_back(item.value);
-        });
+    tw.world.forEachComponent<MultiItemComponent>(e1.id(), lambda[mut orderValues](const ComponentInstanceId id, const MultiItemComponent item) -> void{ orderValues.push_back(item.value); });
     ASSERT_EQ(orderValues.size(), 3u);
     EXPECT_EQ(orderValues[0u], 10);
     EXPECT_EQ(orderValues[1u], 20);

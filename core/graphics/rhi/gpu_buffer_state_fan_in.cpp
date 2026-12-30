@@ -33,10 +33,7 @@ b8 GpuBufferStateFanIn::Merge(
         return lhs.state == rhs.state && lhs.queueSharing == rhs.queueSharing && lhs.ownerQueue == rhs.ownerQueue && lhs.releaseDestinationQueue == rhs.releaseDestinationQueue;
     };
     const auto compatibleBufferReadState = [](const BufferState& lhs, const BufferState& rhs)noexcept{
-        return GraphicsBackend::AreBufferReadStatesCompatible(lhs.state, rhs.state)
-            && lhs.queueSharing == rhs.queueSharing
-            && lhs.ownerQueue == rhs.ownerQueue
-            && lhs.releaseDestinationQueue == rhs.releaseDestinationQueue;
+        return GraphicsBackend::AreBufferReadStatesCompatible(lhs.state, rhs.state) && lhs.queueSharing == rhs.queueSharing && lhs.ownerQueue == rhs.ownerQueue && lhs.releaseDestinationQueue == rhs.releaseDestinationQueue;
     };
     struct BufferRangeEvent{
         NotNull<const BufferState*> state;
@@ -204,12 +201,7 @@ b8 GpuBufferStateFanIn::MergePermanent(
 
         const BufferState* const baseState = *resultIndex < baseStateCount ? &base.m_permanentBufferStates[*resultIndex] : nullptr;
         BufferState& resultState = result.m_permanentBufferStates[*resultIndex];
-        if(
-            GraphicsBackend::AreBufferReadStatesCompatible(resultState.state, state.state)
-            && resultState.queueSharing == state.queueSharing
-            && resultState.ownerQueue == state.ownerQueue
-            && resultState.releaseDestinationQueue == state.releaseDestinationQueue
-        ){
+        if(GraphicsBackend::AreBufferReadStatesCompatible(resultState.state, state.state) && resultState.queueSharing == state.queueSharing && resultState.ownerQueue == state.ownerQueue && resultState.releaseDestinationQueue == state.releaseDestinationQueue){
             resultState.state |= state.state;
             return true;
         }

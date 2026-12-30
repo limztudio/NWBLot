@@ -38,13 +38,7 @@ class NwbCausticFastSplat{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbCausticFastBackShiftOrigin(
-    const VectorSingle combinedMin,
-    const VectorSingle combinedMax,
-    const VectorSingle direction,
-    mut VectorSingle ioOrigin,
-    mut f32 outBackShiftDistance
-){
+b8 NwbCausticFastBackShiftOrigin(const VectorSingle combinedMin, const VectorSingle combinedMax, const VectorSingle direction, mut VectorSingle ioOrigin, mut f32 outBackShiftDistance){
     const VectorSingle sceneCenter = (combinedMin + combinedMax) * 0.5f;
     const VectorSingle sceneHalf = (combinedMax - combinedMin) * 0.5f;
     const f32 backProj = Dot((sceneCenter - ioOrigin).xyz, (-direction).xyz) + Dot(Abs(direction).xyz, sceneHalf.xyz);
@@ -58,14 +52,7 @@ b8 NwbCausticFastBackShiftOrigin(
     return true;
 }
 
-void NwbCausticFastAdvanceBoundary(
-    const VectorSingle hitWorldPos,
-    const VectorSingle boundaryNormal,
-    const NwbDielectricInterface dielectricInterface,
-    mut VectorSingle ioPhysicalOrigin,
-    mut VectorSingle ioDirection,
-    mut VectorSingle ioOrigin
-){
+void NwbCausticFastAdvanceBoundary(const VectorSingle hitWorldPos, const VectorSingle boundaryNormal, const NwbDielectricInterface dielectricInterface, mut VectorSingle ioPhysicalOrigin, mut VectorSingle ioDirection, mut VectorSingle ioOrigin){
     ioPhysicalOrigin = hitWorldPos;
     ioDirection = VectorSingle(dielectricInterface.direction, 0.0f);
     VectorSingle offsetNormal = VectorSingle(-boundaryNormal.xyz, 0.0f);
@@ -74,14 +61,7 @@ void NwbCausticFastAdvanceBoundary(
     ioOrigin = hitWorldPos + offsetNormal * NwbOpticsPositionUncertainty(hitWorldPos);
 }
 
-b8 NwbCausticFastContinueSegment(
-    const VectorSingle physicalOrigin,
-    const VectorSingle hitWorldPos,
-    const b8 isRefractive,
-    const NwbCausticFastMedium medium,
-    mut VectorHalf flux,
-    mut NwbCausticFastSplat outSplat
-){
+b8 NwbCausticFastContinueSegment(const VectorSingle physicalOrigin, const VectorSingle hitWorldPos, const b8 isRefractive, const NwbCausticFastMedium medium, mut VectorHalf flux, mut NwbCausticFastSplat outSplat){
     const f32 segmentDistance = Length((hitWorldPos - physicalOrigin).xyz);
     if(!IsFinite(segmentDistance) || segmentDistance <= 0.0f)
         return false;
@@ -132,12 +112,7 @@ b8 NwbCausticFastTransmitBoundary<const b8 uniformMaterial>(
         const NwbMeshSurfaceInputs surfaceInputs = NwbShadowBuildSurfaceInputs(input, materialContext);
         const NwbMeshSurface surface = NwbShadowDispatchSurface(material.surfaceDispatchId, surfaceInputs);
         const f32 ior = cast<f32>(surface.refractionIor);
-        const VectorSingle absorptionTint = VectorSingle(
-            cast<f32>(surface.shadowAbsorptionTint.x),
-            cast<f32>(surface.shadowAbsorptionTint.y),
-            cast<f32>(surface.shadowAbsorptionTint.z),
-            0.0f
-        );
+        const VectorSingle absorptionTint = VectorSingle(cast<f32>(surface.shadowAbsorptionTint.x), cast<f32>(surface.shadowAbsorptionTint.y), cast<f32>(surface.shadowAbsorptionTint.z), 0.0f);
         if(!IsFinite(ior) || ior < 1.0f || !IsFinite(absorptionTint)){
             outDefer = true;
             return false;

@@ -21,14 +21,7 @@ b8 IsAllowedUiSkinMetadataField(const StringView field){
 }
 
 b8 IsAllowedUiSkinRegionField(const StringView field, const b8 hasSlice){
-    return
-        field == s_UiSkinNameField
-        || field == s_UiSkinRectField
-        || field == s_UiSkinDrawModeField
-        || field == s_UiSkinPaddingField
-        || field == s_UiSkinMinimumSizeField
-        || (hasSlice && field == s_UiSkinSliceField)
-    ;
+    return field == s_UiSkinNameField || field == s_UiSkinRectField || field == s_UiSkinDrawModeField || field == s_UiSkinPaddingField || field == s_UiSkinMinimumSizeField || (hasSlice && field == s_UiSkinSliceField);
 }
 
 b8 IsAllowedUiSkinPaletteRoleField(const StringView field){
@@ -81,12 +74,7 @@ b8 IsValidUiSkinRegionRectAndSlices(const UiSkinRegion region, const u32 atlasWi
 
 b8 IsValidUiSkinPaletteColor(const UiSkinColor color){
     const VectorSingle rgba(color.r, color.g, color.b, color.a);
-    return IsFinite(rgba)
-        && IsValidUiSkinPaletteChannelValue(color.r, 0u)
-        && IsValidUiSkinPaletteChannelValue(color.g, 1u)
-        && IsValidUiSkinPaletteChannelValue(color.b, 2u)
-        && IsValidUiSkinPaletteChannelValue(color.a, s_UiSkinAlphaComponentIndex)
-    ;
+    return IsFinite(rgba) && IsValidUiSkinPaletteChannelValue(color.r, 0u) && IsValidUiSkinPaletteChannelValue(color.g, 1u) && IsValidUiSkinPaletteChannelValue(color.b, 2u) && IsValidUiSkinPaletteChannelValue(color.a, s_UiSkinAlphaComponentIndex);
 }
 
 b8 IsValidUiSkinRegion(const UiSkinRegion region, const u32 atlasWidth, const u32 atlasHeight){
@@ -100,14 +88,9 @@ b8 IsValidUiSkinRegion(const UiSkinRegion region, const u32 atlasWidth, const u3
     if(!IsFinite(paddingValues) || padding.left < 0.0f || padding.top < 0.0f || padding.right < 0.0f || padding.bottom < 0.0f)
         return false;
 
-    const VectorSingle paddingExtents = VectorSingle(padding.left, padding.top, padding.left, padding.top)
-        + VectorSingle(padding.right, padding.bottom, padding.right, padding.bottom);
+    const VectorSingle paddingExtents = VectorSingle(padding.left, padding.top, padding.left, padding.top) + VectorSingle(padding.right, padding.bottom, padding.right, padding.bottom);
     const VectorSingle minimumSize(region.minimumWidth, region.minimumHeight, region.minimumWidth, region.minimumHeight);
-    return IsFinite(paddingExtents.xy)
-        && IsFinite(minimumSize.xy)
-        && region.minimumWidth >= 0.0f
-        && region.minimumHeight >= 0.0f
-    ;
+    return IsFinite(paddingExtents.xy) && IsFinite(minimumSize.xy) && region.minimumWidth >= 0.0f && region.minimumHeight >= 0.0f;
 }
 
 b8 TryLoadUiSkinMinimumSize(const UiSkinRegion region, const VectorDouble sliceExtents, const VectorDouble density, mut VectorSingle outMinimum){
@@ -146,9 +129,12 @@ b8 ValidateUiSkinPayloadData(
         return false;
     }
     if(
-        !texture.valid() || texture.name() == Name("")
-        || atlasWidth == 0u || atlasHeight == 0u
-        || !IsFinite(VectorSingle(referenceDensity)) || referenceDensity <= 0.0f
+        !texture.valid()
+        || texture.name() == Name("")
+        || atlasWidth == 0u
+        || atlasHeight == 0u
+        || !IsFinite(VectorSingle(referenceDensity))
+        || referenceDensity <= 0.0f
         || !IsFinite((VectorSingle(cast<f32>(atlasWidth), cast<f32>(atlasHeight), cast<f32>(atlasWidth), cast<f32>(atlasHeight)) / VectorSingle(referenceDensity)).xy)
         || regions.empty()
     ){
@@ -158,11 +144,7 @@ b8 ValidateUiSkinPayloadData(
     for(usize index = 0u; index < regions.size(); ++index){
         const UiSkinRegion region = regions[index];
         if(!IsValidUiSkinRegion(region, atlasWidth, atlasHeight)){
-            error(
-                "UiSkin::validatePayload failed: region {} '{}' has invalid bounds, slice borders, draw mode, or logical metrics"
-                , index
-                , region.name.resolvedText()
-            );
+            error("UiSkin::validatePayload failed: region {} '{}' has invalid bounds, slice borders, draw mode, or logical metrics", index, region.name.resolvedText());
             return false;
         }
     }
@@ -195,33 +177,15 @@ b8 ValidateUiSkinToolkitRegions(const Span<UiSkinRegion> regions, const Span<u32
             return false;
         }
     }
-    if(
-        !TryFindUiSkinRegionIndex(regions, regionIndex, s_WindowResizeRegionName).has_value()
-        && !TryFindUiSkinRegionIndex(regions, regionIndex, s_WhiteRegionName).has_value()
-    ){
+    if(!TryFindUiSkinRegionIndex(regions, regionIndex, s_WindowResizeRegionName).has_value() && !TryFindUiSkinRegionIndex(regions, regionIndex, s_WhiteRegionName).has_value()){
         error("UI skin toolkit contract 'widgets' failed: window resizing requires 'window.resize' or 'white'");
         return false;
     }
     return true;
 }
 
-b8 ValidateUiSkinAtlasTextureParameters(
-    const Name textureVirtualPath,
-    const Name expectedTextureName,
-    const b8 isTexture2D,
-    const u32 depth,
-    const u32 width,
-    const u32 height,
-    const u32 expectedWidth,
-    const u32 expectedHeight
-){
-    if(
-        textureVirtualPath != expectedTextureName
-        || !isTexture2D
-        || depth != 1u
-        || width != expectedWidth
-        || height != expectedHeight
-    ){
+b8 ValidateUiSkinAtlasTextureParameters(const Name textureVirtualPath, const Name expectedTextureName, const b8 isTexture2D, const u32 depth, const u32 width, const u32 height, const u32 expectedWidth, const u32 expectedHeight){
+    if(textureVirtualPath != expectedTextureName || !isTexture2D || depth != 1u || width != expectedWidth || height != expectedHeight){
         error("UiSkin::validateTexture failed: texture identity, 2D dimension, or extent does not match the atlas");
         return false;
     }

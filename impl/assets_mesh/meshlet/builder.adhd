@@ -18,14 +18,7 @@ void AdvanceMeshletVertexStamp(mut Vector<u32> vertexMeshletStamps, mut u32 inOu
     ++inOutCurrentStamp;
 }
 
-void ResetMeshletBuilderState(
-    const usize primitiveOffset,
-    mut UnpackedMeshletDesc outCurrent,
-    mut Vector<u32> outLocalSourceVertexRefs,
-    mut Vector<u32> vertexMeshletStamps,
-    mut u32 inOutCurrentMeshletStamp,
-    mut MeshletScoreState outScoreState
-){
+void ResetMeshletBuilderState(const usize primitiveOffset, mut UnpackedMeshletDesc outCurrent, mut Vector<u32> outLocalSourceVertexRefs, mut Vector<u32> vertexMeshletStamps, mut u32 inOutCurrentMeshletStamp, mut MeshletScoreState outScoreState){
     outCurrent = UnpackedMeshletDesc();
     outCurrent.primitiveOffset = cast<u32>(primitiveOffset);
     outLocalSourceVertexRefs.clear();
@@ -120,34 +113,12 @@ b8 AddVisitedMeshletTriangle(
     mut Vector<u8> frontierFlags
 ){
     const MeshletTriangleData triangle = triangles[cast<usize>(triangleIndex)];
-    if(!AddMeshletTriangleToBuilder(
-        metaKind,
-        filePathText,
-        triangle,
-        currentMeshletStamp,
-        localSourceVertexRefs,
-        vertexMeshletStamps,
-        vertexLocalIndices,
-        meshlet,
-        primitiveIndices
-    ))
+    if(!AddMeshletTriangleToBuilder(metaKind, filePathText, triangle, currentMeshletStamp, localSourceVertexRefs, vertexMeshletStamps, vertexLocalIndices, meshlet, primitiveIndices))
         return false;
 
-    AddMeshletTriangleToScoreStateFromCalculations(
-        triangleCalculations,
-        triangleIndex,
-        scoreState
-    );
+    AddMeshletTriangleToScoreStateFromCalculations(triangleCalculations, triangleIndex, scoreState);
     visitedTriangles[cast<usize>(triangleIndex)] = 1u;
-    AddMeshletTriangleNeighborsToFrontier(
-        triangles,
-        positionTriangleOffsets,
-        positionTriangleIndices,
-        visitedTriangles,
-        triangleIndex,
-        frontier,
-        frontierFlags
-    );
+    AddMeshletTriangleNeighborsToFrontier(triangles, positionTriangleOffsets, positionTriangleIndices, visitedTriangles, triangleIndex, frontier, frontierFlags);
     return true;
 }
 

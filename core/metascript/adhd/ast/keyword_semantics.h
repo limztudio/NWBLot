@@ -609,7 +609,8 @@ public:
     [[nodiscard]] static constexpr b8 TryParseBoolLiteral(const MStringView text, i64* outVal = nullptr)noexcept{
         for(const BoolLiteralInfo& entry : s_BoolLiterals){
             if(text == entry.adhdKeyword){
-                if(outVal) *outVal = entry.intValue;
+                if(outVal)
+                    *outVal = entry.intValue;
                 return true;
             }
         }
@@ -623,7 +624,8 @@ public:
     [[nodiscard]] static constexpr b8 TryParseEnumDeclKeyword(const MStringView text, b8* outIsFlag = nullptr)noexcept{
         for(const EnumDeclKeywordInfo& entry : s_EnumDeclKeywords){
             if(text == entry.adhdKeyword){
-                if(outIsFlag) *outIsFlag = entry.isFlag;
+                if(outIsFlag)
+                    *outIsFlag = entry.isFlag;
                 return true;
             }
         }

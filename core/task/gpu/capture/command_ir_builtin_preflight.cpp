@@ -49,12 +49,10 @@ namespace __hidden_gpu_command_ir_builtin_preflight{
         || resolvedDeclaration.numArraySlices == 0u
         || requested.baseMipLevel < resolvedDeclaration.baseMipLevel
         || requested.baseMipLevel - resolvedDeclaration.baseMipLevel >= resolvedDeclaration.numMipLevels
-        || requested.numMipLevels > resolvedDeclaration.numMipLevels
-            - (requested.baseMipLevel - resolvedDeclaration.baseMipLevel)
+        || requested.numMipLevels > resolvedDeclaration.numMipLevels - (requested.baseMipLevel - resolvedDeclaration.baseMipLevel)
         || requested.baseArraySlice < resolvedDeclaration.baseArraySlice
         || requested.baseArraySlice - resolvedDeclaration.baseArraySlice >= resolvedDeclaration.numArraySlices
-        || requested.numArraySlices > resolvedDeclaration.numArraySlices
-            - (requested.baseArraySlice - resolvedDeclaration.baseArraySlice)
+        || requested.numArraySlices > resolvedDeclaration.numArraySlices - (requested.baseArraySlice - resolvedDeclaration.baseArraySlice)
     )
         return false;
     return true;
@@ -66,11 +64,7 @@ namespace __hidden_gpu_command_ir_builtin_preflight{
 }
 
 template<typename ResourceT, GpuGraphResourceType::Enum ExpectedType, typename LookupFn>
-[[nodiscard]] static Expected<ResourceT*, GpuCommandIrReplayError::Enum> ResolveGraphResourceImpl(
-    const GpuTaskGraphDeclarationReadView& graph,
-    const GpuGraphResourceId resourceId,
-    LookupFn&& lookup
-)noexcept{
+[[nodiscard]] static Expected<ResourceT*, GpuCommandIrReplayError::Enum> ResolveGraphResourceImpl(const GpuTaskGraphDeclarationReadView& graph, const GpuGraphResourceId resourceId, LookupFn&& lookup)noexcept{
     if(ResourceT* const resource = lookup(graph, resourceId))
         return resource;
     if(!graph.validResource(resourceId))
@@ -107,12 +101,7 @@ template<typename ResourceT, GpuGraphResourceType::Enum ExpectedType, typename L
     const GpuTaskGraphDeclarationReadView& graph,
     const GpuTaskGraphTaskView& task
 )noexcept{
-    const auto resolvedBuffers = ResolveGraphResourcePairImpl<Buffer, GpuGraphResourceType::Buffer>(
-        graph,
-        sourceId,
-        destinationId,
-        [](const GpuTaskGraphDeclarationReadView& view, const GpuGraphResourceId id)noexcept{ return view.bufferForResource(id); }
-    );
+    const auto resolvedBuffers = ResolveGraphResourcePairImpl<Buffer, GpuGraphResourceType::Buffer>(graph, sourceId, destinationId, [](const GpuTaskGraphDeclarationReadView& view, const GpuGraphResourceId id)noexcept{ return view.bufferForResource(id); });
     if(!resolvedBuffers)
         return resolvedBuffers.error();
     Buffer* const source = resolvedBuffers->first();
@@ -141,12 +130,7 @@ template<typename ResourceT, GpuGraphResourceType::Enum ExpectedType, typename L
     }
     if(!hasSourceUse || !hasDestinationUse)
         return GpuCommandIrReplayError::ResourceUseMismatch;
-    if(
-        dataSizeBytes == 0u
-        || !hasSourceRange
-        || !hasDestinationRange
-        || (source == destination && UnsignedRangesOverlap(sourceOffsetBytes, dataSizeBytes, destinationOffsetBytes, dataSizeBytes))
-    )
+    if(dataSizeBytes == 0u || !hasSourceRange || !hasDestinationRange || (source == destination && UnsignedRangesOverlap(sourceOffsetBytes, dataSizeBytes, destinationOffsetBytes, dataSizeBytes)))
         return GpuCommandIrReplayError::InvalidBufferCopy;
     return GpuCommandIrReplayError::None;
 }
@@ -162,12 +146,7 @@ template<typename ResourceT, GpuGraphResourceType::Enum ExpectedType, typename L
 )noexcept{
     if(sourceId == destinationId)
         return GpuCommandIrReplayError::InvalidResource;
-    const auto resolvedTextures = ResolveGraphResourcePairImpl<Texture, GpuGraphResourceType::Texture>(
-        graph,
-        sourceId,
-        destinationId,
-        [](const GpuTaskGraphDeclarationReadView& view, const GpuGraphResourceId id)noexcept{ return view.textureForResource(id); }
-    );
+    const auto resolvedTextures = ResolveGraphResourcePairImpl<Texture, GpuGraphResourceType::Texture>(graph, sourceId, destinationId, [](const GpuTaskGraphDeclarationReadView& view, const GpuGraphResourceId id)noexcept{ return view.textureForResource(id); });
     if(!resolvedTextures)
         return resolvedTextures.error();
     Texture* const source = resolvedTextures->first();
@@ -204,19 +183,12 @@ template<typename ResourceT, GpuGraphResourceType::Enum ExpectedType, typename L
     if(!hasContract || !hasSourceSlice || !hasDestinationSlice)
         return GpuCommandIrReplayError::InvalidTextureCopy;
 
-    if(
-        contract->queueRequirement != GraphicsBackend::TextureQueueRequirement::Transfer
-        && !GraphicsBackend::TextureQueueRequirementSatisfied(contract->queueRequirement, task.commands.allowedCapabilities(), queue.capabilities)
-    )
+    if(contract->queueRequirement != GraphicsBackend::TextureQueueRequirement::Transfer && !GraphicsBackend::TextureQueueRequirementSatisfied(contract->queueRequirement, task.commands.allowedCapabilities(), queue.capabilities))
         return GpuCommandIrReplayError::InvalidTextureCopy;
     return GpuCommandIrReplayError::None;
 }
 
-[[nodiscard]] static GpuCommandIrReplayError::Enum ValidateBufferClearImpl(
-    const GpuGraphResourceId destinationId,
-    const GpuTaskGraphDeclarationReadView& graph,
-    const GpuTaskGraphTaskView& task
-)noexcept{
+[[nodiscard]] static GpuCommandIrReplayError::Enum ValidateBufferClearImpl(const GpuGraphResourceId destinationId, const GpuTaskGraphDeclarationReadView& graph, const GpuTaskGraphTaskView& task)noexcept{
     const auto destinationResult = GpuCommandIrDetail::ResolveGraphBuffer(graph, destinationId);
     if(!destinationResult)
         return destinationResult.error();
@@ -237,11 +209,7 @@ struct TextureClearDestination{
     const GpuTaskResourceUse& use;
 };
 
-[[nodiscard]] static Expected<TextureClearDestination, GpuCommandIrReplayError::Enum> ResolveTextureClearDestination(
-    const GpuGraphResourceId destinationId,
-    const GpuTaskGraphDeclarationReadView& graph,
-    const GpuTaskGraphTaskView& task
-)noexcept{
+[[nodiscard]] static Expected<TextureClearDestination, GpuCommandIrReplayError::Enum> ResolveTextureClearDestination(const GpuGraphResourceId destinationId, const GpuTaskGraphDeclarationReadView& graph, const GpuTaskGraphTaskView& task)noexcept{
     const auto destinationResult = GpuCommandIrDetail::ResolveGraphTexture(graph, destinationId);
     if(!destinationResult)
         return MakeUnexpected(destinationResult.error());
@@ -325,11 +293,7 @@ namespace GpuCommandIrDetail{
 
 
 Expected<Buffer*, GpuCommandIrReplayError::Enum> ResolveGraphBuffer(const GpuTaskGraphDeclarationReadView& graph, const GpuGraphResourceId resourceId)noexcept{
-    return __hidden_gpu_command_ir_builtin_preflight::ResolveGraphResourceImpl<Buffer, GpuGraphResourceType::Buffer>(
-        graph,
-        resourceId,
-        [](const GpuTaskGraphDeclarationReadView& view, const GpuGraphResourceId id)noexcept{ return view.bufferForResource(id); }
-    );
+    return __hidden_gpu_command_ir_builtin_preflight::ResolveGraphResourceImpl<Buffer, GpuGraphResourceType::Buffer>(graph, resourceId, [](const GpuTaskGraphDeclarationReadView& view, const GpuGraphResourceId id)noexcept{ return view.bufferForResource(id); });
 }
 
 Expected<Texture*, GpuCommandIrReplayError::Enum> ResolveGraphTexture(const GpuTaskGraphDeclarationReadView& graph, const GpuGraphResourceId resourceId)noexcept{
@@ -377,15 +341,7 @@ GpuCommandIrReplayError::Enum GpuCommandIrBuiltinPreflight::ValidateWire(
         const auto wire = GpuCommandIrDetail::ReadWirePod<GpuCommandIrCopyTextureRecord>(recordPtr);
         const TextureSlice sourceSlice{ .x = wire.sourceSlice.x, .y = wire.sourceSlice.y, .z = wire.sourceSlice.z, .width = wire.sourceSlice.width, .height = wire.sourceSlice.height, .depth = wire.sourceSlice.depth, .mipLevel = wire.sourceSlice.mipLevel, .arraySlice = wire.sourceSlice.arraySlice };
         const TextureSlice destinationSlice{ .x = wire.destinationSlice.x, .y = wire.destinationSlice.y, .z = wire.destinationSlice.z, .width = wire.destinationSlice.width, .height = wire.destinationSlice.height, .depth = wire.destinationSlice.depth, .mipLevel = wire.destinationSlice.mipLevel, .arraySlice = wire.destinationSlice.arraySlice };
-        return ValidateTextureCopyImpl(
-            { .generation = graphGeneration, .index = wire.sourceResourceIndex },
-            { .generation = graphGeneration, .index = wire.destinationResourceIndex },
-            sourceSlice,
-            destinationSlice,
-            graph,
-            task,
-            queue
-        );
+        return ValidateTextureCopyImpl({ .generation = graphGeneration, .index = wire.sourceResourceIndex }, { .generation = graphGeneration, .index = wire.destinationResourceIndex }, sourceSlice, destinationSlice, graph, task, queue);
     }
     case GpuCommandIrWireOpcode::ClearBuffer:{
         const auto wire = GpuCommandIrDetail::ReadWirePod<GpuCommandIrClearBufferRecord>(recordPtr);
@@ -409,14 +365,7 @@ GpuCommandIrReplayError::Enum GpuCommandIrBuiltinPreflight::ValidateWire(
         const auto wire = GpuCommandIrDetail::ReadWirePod<GpuCommandIrClearTextureRectUIntRecord>(recordPtr);
         const TextureSubresourceSet subresources(wire.destinationSubresources.baseMipLevel, wire.destinationSubresources.numMipLevels, wire.destinationSubresources.baseArraySlice, wire.destinationSubresources.numArraySlices);
         const Rect clearRect(wire.clearRect.minX, wire.clearRect.maxX, wire.clearRect.minY, wire.clearRect.maxY);
-        return ValidateTextureRectUIntClearImpl(
-            { .generation = graphGeneration, .index = wire.destinationResourceIndex },
-            subresources,
-            clearRect,
-            graph,
-            task,
-            queue
-        );
+        return ValidateTextureRectUIntClearImpl({ .generation = graphGeneration, .index = wire.destinationResourceIndex }, subresources, clearRect, graph, task, queue);
     }
     case GpuCommandIrWireOpcode::UploadBuffer:
     case GpuCommandIrWireOpcode::UploadTexture:

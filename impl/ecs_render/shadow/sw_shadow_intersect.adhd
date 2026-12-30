@@ -15,28 +15,12 @@ const f32 s_SwShadowAabbMiss = 1.0e30f;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbSwShadowRayAabbFma(
-    const VectorSingle invDir,
-    const VectorSingle minBias,
-    const VectorSingle maxBias,
-    const f32 tMin,
-    const f32 tMax,
-    const VectorSingle boxMin,
-    const VectorSingle boxMax
-){
+b8 NwbSwShadowRayAabbFma(const VectorSingle invDir, const VectorSingle minBias, const VectorSingle maxBias, const f32 tMin, const f32 tMax, const VectorSingle boxMin, const VectorSingle boxMax){
     f32 unusedTEntry = 0.0f;
     return NwbBvhRayAabbIntervalPaddedFma(invDir, minBias, maxBias, tMin, tMax, boxMin, boxMax, unusedTEntry);
 }
 
-f32 NwbSwShadowRayAabbEntryTFma(
-    const VectorSingle invDir,
-    const VectorSingle minBias,
-    const VectorSingle maxBias,
-    const f32 tMin,
-    const f32 tMax,
-    const VectorSingle boxMin,
-    const VectorSingle boxMax
-){
+f32 NwbSwShadowRayAabbEntryTFma(const VectorSingle invDir, const VectorSingle minBias, const VectorSingle maxBias, const f32 tMin, const f32 tMax, const VectorSingle boxMin, const VectorSingle boxMax){
     f32 tEntry = 0.0f;
     if(NwbBvhRayAabbIntervalPaddedFma(invDir, minBias, maxBias, tMin, tMax, boxMin, boxMax, tEntry))
         return tEntry;
@@ -47,14 +31,7 @@ VectorSingle NwbSwShadowSafeInvDir(const VectorSingle direction){
     return NwbBvhSafeInvDir(direction);
 }
 
-NwbRayTriangleHit NwbSwShadowRayTriangleWoopImpl<const u32 detailMode>(
-    const NwbWoopRay ray,
-    const f32 tMin,
-    const f32 tMax,
-    const VectorSingle v0,
-    const VectorSingle v1,
-    const VectorSingle v2
-){
+NwbRayTriangleHit NwbSwShadowRayTriangleWoopImpl<const u32 detailMode>(const NwbWoopRay ray, const f32 tMin, const f32 tMax, const VectorSingle v0, const VectorSingle v1, const VectorSingle v2){
     NwbRayTriangleHit result;
     if(!ray.valid)
         return result;
@@ -117,39 +94,17 @@ NwbRayTriangleHit NwbSwShadowRayTriangleWoopImpl<const u32 detailMode>(
     return result;
 }
 
-NwbRayTriangleHit NwbSwShadowRayTriangleWoop(
-    const NwbWoopRay ray,
-    const f32 tMin,
-    const f32 tMax,
-    const VectorSingle v0,
-    const VectorSingle v1,
-    const VectorSingle v2
-){
+NwbRayTriangleHit NwbSwShadowRayTriangleWoop(const NwbWoopRay ray, const f32 tMin, const f32 tMax, const VectorSingle v0, const VectorSingle v1, const VectorSingle v2){
     return NwbSwShadowRayTriangleWoopImpl<2u>(ray, tMin, tMax, v0, v1, v2);
 }
 
-b8 NwbSwShadowRayTriangleWoopHitT(
-    const NwbWoopRay ray,
-    const f32 tMin,
-    const f32 tMax,
-    const VectorSingle v0,
-    const VectorSingle v1,
-    const VectorSingle v2,
-    out f32 outT
-){
+b8 NwbSwShadowRayTriangleWoopHitT(const NwbWoopRay ray, const f32 tMin, const f32 tMax, const VectorSingle v0, const VectorSingle v1, const VectorSingle v2, out f32 outT){
     const NwbRayTriangleHit hit = NwbSwShadowRayTriangleWoopImpl<1u>(ray, tMin, tMax, v0, v1, v2);
     outT = hit.t;
     return hit.hit;
 }
 
-b8 NwbSwShadowRayTriangleWoopAnyHit(
-    const NwbWoopRay ray,
-    const f32 tMin,
-    const f32 tMax,
-    const VectorSingle v0,
-    const VectorSingle v1,
-    const VectorSingle v2
-){
+b8 NwbSwShadowRayTriangleWoopAnyHit(const NwbWoopRay ray, const f32 tMin, const f32 tMax, const VectorSingle v0, const VectorSingle v1, const VectorSingle v2){
     return NwbSwShadowRayTriangleWoopImpl<0u>(ray, tMin, tMax, v0, v1, v2).hit;
 }
 

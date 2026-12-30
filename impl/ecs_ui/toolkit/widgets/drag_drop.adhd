@@ -118,7 +118,8 @@ b8 IsValidDragDropOptions(const DragDropOptions options){
 }
 
 b8 IsValidDragDropStyle(const DragDropStyle style){
-    return IsValidPaintColor(style.highlightBorderColor)
+    return
+        IsValidPaintColor(style.highlightBorderColor)
         && IsValidPaintColor(style.highlightFillColor)
         && IsValidPaintColor(style.previewBgColor)
         && IsValidPaintColor(style.previewBorderColor)
@@ -126,7 +127,8 @@ b8 IsValidDragDropStyle(const DragDropStyle style){
         && IsBoundedUiPadding(style.previewPadding)
         && IsFinite(VectorSingle(style.highlightBorderThickness, style.previewCornerRadius, style.previewOffset.x, style.previewOffset.y))
         && style.highlightBorderThickness > 0.0f
-        && style.previewCornerRadius >= 0.0f;
+        && style.previewCornerRadius >= 0.0f
+    ;
 }
 
 b8 DragDistanceExceedsThreshold(const Point origin, const Point current, const f32 threshold){

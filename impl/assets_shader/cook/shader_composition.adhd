@@ -84,12 +84,7 @@ b8 MergeShaderCompositionDependenciesCached<Directories, Dependencies>(
     return true;
 }
 
-Expected<u64> ComputeShaderCompositionTopologyHash(
-    const Span<ShaderInterfaceDispatchTable> tables,
-    const Optional<ShaderProgrammaticInstantiation> programmaticInst,
-    const b8 emitOnlyProgrammatic,
-    const ShaderChecksumRoots roots
-){
+Expected<u64> ComputeShaderCompositionTopologyHash(const Span<ShaderInterfaceDispatchTable> tables, const Optional<ShaderProgrammaticInstantiation> programmaticInst, const b8 emitOnlyProgrammatic, const ShaderChecksumRoots roots){
     u64 hash = s_Fnv64OffsetBasis;
     Fnv64AppendValue(hash, cast<u32>(1u));
     if(emitOnlyProgrammatic)
@@ -101,9 +96,7 @@ Expected<u64> ComputeShaderCompositionTopologyHash(
     sortedTables.reserve(tables.size());
     for(const ShaderInterfaceDispatchTable table : tables)
         sortedTables.push_back(table);
-    SortSequence<ShaderInterfaceDispatchTable>(sortedTables, lambda[](const ShaderInterfaceDispatchTable lhs, const ShaderInterfaceDispatchTable rhs) -> b8{
-        return lhs.interfaceName < rhs.interfaceName;
-    });
+    SortSequence<ShaderInterfaceDispatchTable>(sortedTables, lambda[](const ShaderInterfaceDispatchTable lhs, const ShaderInterfaceDispatchTable rhs) -> b8{ return lhs.interfaceName < rhs.interfaceName; });
 
     ShaderSourceFingerprint fingerprint;
     Fnv64AppendValue(hash, sortedTables.size());
@@ -163,11 +156,7 @@ Expected<u64> ComputeShaderCompositionTopologyHash(
     return hash;
 }
 
-b8 WriteShaderCompositionManifest(
-    const Path manifestPath,
-    const Span<ShaderInterfaceDispatchTable> dispatchTables,
-    const Span<ShaderHotReloadProgrammaticEntry> programmaticShaders
-){
+b8 WriteShaderCompositionManifest(const Path manifestPath, const Span<ShaderInterfaceDispatchTable> dispatchTables, const Span<ShaderHotReloadProgrammaticEntry> programmaticShaders){
     Vector<u8> encoded;
     AppendU32LittleEndian(encoded, s_ShaderCompositionManifestMagic);
     AppendU32LittleEndian(encoded, s_ShaderCompositionManifestVersion);
@@ -176,9 +165,7 @@ b8 WriteShaderCompositionManifest(
     sortedTables.reserve(dispatchTables.size());
     for(const ShaderInterfaceDispatchTable table : dispatchTables)
         sortedTables.push_back(table);
-    SortSequence<ShaderInterfaceDispatchTable>(sortedTables, lambda[](const ShaderInterfaceDispatchTable lhs, const ShaderInterfaceDispatchTable rhs) -> b8{
-        return lhs.interfaceName < rhs.interfaceName;
-    });
+    SortSequence<ShaderInterfaceDispatchTable>(sortedTables, lambda[](const ShaderInterfaceDispatchTable lhs, const ShaderInterfaceDispatchTable rhs) -> b8{ return lhs.interfaceName < rhs.interfaceName; });
 
     if(sortedTables.size() > cast<usize>(u32.max))
         return false;
@@ -259,11 +246,7 @@ b8 WriteShaderCompositionManifest(
     return true;
 }
 
-b8 LoadShaderCompositionManifest(
-    const Path manifestPath,
-    mut Vector<ShaderInterfaceDispatchTable> outDispatchTables,
-    mut Vector<ShaderHotReloadProgrammaticEntry> outProgrammaticShaders
-){
+b8 LoadShaderCompositionManifest(const Path manifestPath, mut Vector<ShaderInterfaceDispatchTable> outDispatchTables, mut Vector<ShaderHotReloadProgrammaticEntry> outProgrammaticShaders){
     outDispatchTables.clear();
     outProgrammaticShaders.clear();
     if(manifestPath.empty())
@@ -338,9 +321,16 @@ b8 LoadShaderCompositionManifest(
         const Expected<u32> rawStage = ReadU32LittleEndian(payload, cursor);
         const Expected<u32> argCount = ReadU32LittleEndian(payload, cursor);
         if(
-            !shaderName.has_value() || !sourcePath.has_value() || !targetName.has_value() || !customName.has_value()
-            || !rawStage.has_value() || !argCount.has_value()
-            || shaderName.value().empty() || sourcePath.value().empty() || targetName.value().empty() || argCount.value() == 0u
+            !shaderName.has_value()
+            || !sourcePath.has_value()
+            || !targetName.has_value()
+            || !customName.has_value()
+            || !rawStage.has_value()
+            || !argCount.has_value()
+            || shaderName.value().empty()
+            || sourcePath.value().empty()
+            || targetName.value().empty()
+            || argCount.value() == 0u
             || rawStage.value() > 0xFFu
         ){
             error("ShaderHotReloader: malformed programmatic shader entry in '{}'", manifestPath);

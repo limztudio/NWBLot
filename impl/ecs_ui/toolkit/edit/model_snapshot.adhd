@@ -20,11 +20,13 @@ class EditModelSnapshot{
     public b8 matchesSurrounding(const EditModel model)const{
         if(this.m_expectedStamp.instanceGeneration != 0u && model.instanceGeneration() == this.m_expectedStamp.instanceGeneration){
             const TextAreaModelStamp current = model.stamp();
-            return current.revision == this.m_expectedStamp.revision
+            return
+                current.revision == this.m_expectedStamp.revision
                 && current.externalRevision == this.m_expectedStamp.externalRevision
                 && current.selectionGeneration == this.m_expectedStamp.selectionGeneration
                 && current.anchor == this.m_expectedStamp.anchor
-                && current.caret == this.m_expectedStamp.caret;
+                && current.caret == this.m_expectedStamp.caret
+            ;
         }
         return MatchesEditModelSnapshotSurroundingValues(model.text(), model.stamp(), StringView(this.m_expectedText), this.m_expectedStamp);
     }
@@ -38,12 +40,7 @@ class EditModelSnapshot{
     public void captureSurrounding(const EditModel model){
         this.m_hasCompositionSnapshot = false;
         const TextAreaModelStamp current = model.stamp();
-        if(
-            this.m_expectedStamp.instanceGeneration != 0u
-            && current.instanceGeneration == this.m_expectedStamp.instanceGeneration
-            && current.revision == this.m_expectedStamp.revision
-            && current.externalRevision == this.m_expectedStamp.externalRevision
-        ){
+        if(this.m_expectedStamp.instanceGeneration != 0u && current.instanceGeneration == this.m_expectedStamp.instanceGeneration && current.revision == this.m_expectedStamp.revision && current.externalRevision == this.m_expectedStamp.externalRevision){
             this.m_expectedStamp = current;
             this.m_expectedRevision = current.revision;
             this.m_expectedExternalRevision = current.externalRevision;

@@ -50,22 +50,10 @@ SoftShadowResolveDispatch BuildOpaqueSoftShadowDispatch(const SoftShadowResolveO
     SoftShadowResolveDispatch opaqueDispatch;
     opaqueDispatch.rgb = false;
     opaqueDispatch.pipelinesReady = pipelinesReady;
-    opaqueDispatch.firstWaveletResources = MakeSoftShadowPassResources(
-        opaqueWaveletInput, opaqueResolveMoments, targets.shadowSoftHalfB.get(),
-        opaqueWaveletInputHandle, opaqueResolveMomentsHandle, targets.bindless.shadowSoftHalfBStorage
-    );
-    opaqueDispatch.outputHalfAResources = MakeSoftShadowPassResources(
-        targets.shadowSoftHalfB.get(), opaqueResolveMoments, targets.shadowSoftHalfA.get(),
-        targets.bindless.shadowSoftHalfB, opaqueResolveMomentsHandle, targets.bindless.shadowSoftHalfAStorage
-    );
-    opaqueDispatch.outputHalfBResources = MakeSoftShadowPassResources(
-        targets.shadowSoftHalfA.get(), opaqueResolveMoments, targets.shadowSoftHalfB.get(),
-        targets.bindless.shadowSoftHalfA, opaqueResolveMomentsHandle, targets.bindless.shadowSoftHalfBStorage
-    );
-    opaqueDispatch.upsampleResources = MakeSoftShadowPassResources(
-        targets.shadowSoftHalfB.get(), opaqueResolveMoments, targets.shadowSoftHalfB.get(),
-        targets.bindless.shadowSoftHalfB, opaqueResolveMomentsHandle, targets.bindless.shadowSoftHalfBStorage
-    );
+    opaqueDispatch.firstWaveletResources = MakeSoftShadowPassResources(opaqueWaveletInput, opaqueResolveMoments, targets.shadowSoftHalfB.get(), opaqueWaveletInputHandle, opaqueResolveMomentsHandle, targets.bindless.shadowSoftHalfBStorage);
+    opaqueDispatch.outputHalfAResources = MakeSoftShadowPassResources(targets.shadowSoftHalfB.get(), opaqueResolveMoments, targets.shadowSoftHalfA.get(), targets.bindless.shadowSoftHalfB, opaqueResolveMomentsHandle, targets.bindless.shadowSoftHalfAStorage);
+    opaqueDispatch.outputHalfBResources = MakeSoftShadowPassResources(targets.shadowSoftHalfA.get(), opaqueResolveMoments, targets.shadowSoftHalfB.get(), targets.bindless.shadowSoftHalfA, opaqueResolveMomentsHandle, targets.bindless.shadowSoftHalfBStorage);
+    opaqueDispatch.upsampleResources = MakeSoftShadowPassResources(targets.shadowSoftHalfB.get(), opaqueResolveMoments, targets.shadowSoftHalfB.get(), targets.bindless.shadowSoftHalfB, opaqueResolveMomentsHandle, targets.bindless.shadowSoftHalfBStorage);
     opaqueDispatch.visibilityTexture = targets.shadowVisibility.get();
     opaqueDispatch.visibilityStorage = targets.bindless.shadowVisibilityStorage;
     opaqueDispatch.sceneShading = targets.bindless.slots.sceneShading;

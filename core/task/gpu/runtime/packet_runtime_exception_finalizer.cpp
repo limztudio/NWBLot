@@ -108,13 +108,7 @@ void GpuTaskScheduler::SubmissionAttemptExceptionFinalizer::beginClosingWithinSu
     if(!m_owner)
         return;
 
-    m_owner->m_transaction.armSubmissionExceptionClosingWithinSubmissionOperation(
-        m_owner->m_compiledGraph,
-        m_owner->m_graph,
-        m_owner->m_armed,
-        m_owner->m_recordingAttemptGeneration,
-        m_owner->m_submissionBinding
-    );
+    m_owner->m_transaction.armSubmissionExceptionClosingWithinSubmissionOperation(m_owner->m_compiledGraph, m_owner->m_graph, m_owner->m_armed, m_owner->m_recordingAttemptGeneration, m_owner->m_submissionBinding);
 }
 
 

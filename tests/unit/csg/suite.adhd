@@ -147,12 +147,7 @@ void VerifyCsg_ShapeBoundsRejectShortPayloadAndKeepPlaneUnbounded(){
     CsgShapeRegistry registry;
     ASSERT_TRUE(RegisterBuiltInCsgShapeTypes(registry));
 
-    const MatrixSingle shapeToWorldMatrix = MatrixAffineTransformation(
-        VectorSingle(1.0f, 1.0f, 1.0f, 0.0f),
-        VectorSingle(0.0f, 0.0f, 0.0f, 0.0f),
-        QuaternionIdentity(),
-        VectorSingle(10.0f, -5.0f, 1.0f, 0.0f)
-    );
+    const MatrixSingle shapeToWorldMatrix = MatrixAffineTransformation(VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), VectorSingle(0.0f, 0.0f, 0.0f, 0.0f), QuaternionIdentity(), VectorSingle(10.0f, -5.0f, 1.0f, 0.0f));
     CsgPlaneShapeParameters planeParameters = CsgPlaneShapeParameters();
     Vector<u8> planeBytes = Vector<u8>();
     AppendPOD(planeBytes, planeParameters);

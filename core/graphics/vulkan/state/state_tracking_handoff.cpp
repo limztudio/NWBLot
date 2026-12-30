@@ -240,9 +240,7 @@ b8 CommandList::importResourceStateHandoff(Alloc::ScratchArena& scratchArena, co
             if(state.buffer)
                 orderedBufferStates.push_back(MakeNotNull(&state));
         }
-        Sort(orderedBufferStates.begin(), orderedBufferStates.end(), [](const auto lhs, const auto rhs)noexcept{
-            return lhs->buffer != rhs->buffer ? LessThan<Buffer*>()(lhs->buffer, rhs->buffer) : lhs->range.byteOffset < rhs->range.byteOffset;
-        });
+        Sort(orderedBufferStates.begin(), orderedBufferStates.end(), [](const auto lhs, const auto rhs)noexcept{ return lhs->buffer != rhs->buffer ? LessThan<Buffer*>()(lhs->buffer, rhs->buffer) : lhs->range.byteOffset < rhs->range.byteOffset; });
         for(usize index = 1u; index < orderedBufferStates.size(); ++index){
             const auto& previous = *orderedBufferStates[index - 1u];
             const auto& current = *orderedBufferStates[index];
@@ -352,12 +350,7 @@ b8 CommandList::importResourceStateHandoff(Alloc::ScratchArena& scratchArena, co
         return true;
     };
 
-    HashMap<NotNull<Texture*>, ResourceStates::Mask, Alloc::ScratchArena, Hasher<NotNull<Texture*>>, EqualTo<NotNull<Texture*>>> importedPermanentTextures(
-        0u,
-        Hasher<NotNull<Texture*>>(),
-        EqualTo<NotNull<Texture*>>(),
-        scratchArena
-    );
+    HashMap<NotNull<Texture*>, ResourceStates::Mask, Alloc::ScratchArena, Hasher<NotNull<Texture*>>, EqualTo<NotNull<Texture*>>> importedPermanentTextures(0u, Hasher<NotNull<Texture*>>(), EqualTo<NotNull<Texture*>>(), scratchArena);
     Texture* singlePermanentTexture = nullptr;
     ResourceStates::Mask singlePermanentTextureState = ResourceStates::Unknown;
     if(states.m_permanentTextureStates.size() > 1u){
@@ -377,12 +370,7 @@ b8 CommandList::importResourceStateHandoff(Alloc::ScratchArena& scratchArena, co
         singlePermanentTextureState = states.m_permanentTextureStates[0u].state;
     }
 
-    HashMap<NotNull<Buffer*>, ResourceStates::Mask, Alloc::ScratchArena, Hasher<NotNull<Buffer*>>, EqualTo<NotNull<Buffer*>>> importedPermanentBuffers(
-        0u,
-        Hasher<NotNull<Buffer*>>(),
-        EqualTo<NotNull<Buffer*>>(),
-        scratchArena
-    );
+    HashMap<NotNull<Buffer*>, ResourceStates::Mask, Alloc::ScratchArena, Hasher<NotNull<Buffer*>>, EqualTo<NotNull<Buffer*>>> importedPermanentBuffers(0u, Hasher<NotNull<Buffer*>>(), EqualTo<NotNull<Buffer*>>(), scratchArena);
     Buffer* singlePermanentBuffer = nullptr;
     ResourceStates::Mask singlePermanentBufferState = ResourceStates::Unknown;
     if(states.m_permanentBufferStates.size() > 1u){
@@ -683,16 +671,9 @@ void CommandList::appendPendingOwnershipReleaseBarriers(){
         if(destinationQueueFamily == sourceQueueFamily)
             continue;
 
-        m_pendingImageBarriers.push_back(VulkanStateTrackingDetail::BuildTextureOwnershipBarrier(
-            texture.m_image,
-            texture.m_aspectMask,
-            TextureSubresourceSet(key.mipLevel, 1u, key.arraySlice, 1u),
-            state,
-            sourceQueueFamily,
-            destinationQueueFamily,
-            m_device.hasRayTracingPipeline(),
-            true
-        ));
+        m_pendingImageBarriers.push_back(
+            VulkanStateTrackingDetail::BuildTextureOwnershipBarrier(texture.m_image, texture.m_aspectMask, TextureSubresourceSet(key.mipLevel, 1u, key.arraySlice, 1u), state, sourceQueueFamily, destinationQueueFamily, m_device.hasRayTracingPipeline(), true)
+        );
         retainResource(&texture);
     }
 

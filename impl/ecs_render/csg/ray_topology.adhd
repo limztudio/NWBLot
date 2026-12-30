@@ -57,10 +57,7 @@ u32 NwbCsgRayActiveInstance(const u32 contextSlot, const NwbCsgRayContextHeader 
 }
 
 u32 NwbCsgRayOpaqueActiveReceiverCount(const u32 contextSlot, const NwbCsgRayContextHeader header){
-    const u32 packedOpaqueCount = NwbCsgRayLoadU32(
-        contextSlot,
-        header.activeReceiverByteOffset + header.activeReceiverCount * cast<u32>(size_of<u32>())
-    );
+    const u32 packedOpaqueCount = NwbCsgRayLoadU32(contextSlot, header.activeReceiverByteOffset + header.activeReceiverCount * cast<u32>(size_of<u32>()));
     return Min(packedOpaqueCount, header.activeReceiverCount);
 }
 

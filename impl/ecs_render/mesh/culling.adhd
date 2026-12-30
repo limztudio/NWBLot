@@ -88,10 +88,7 @@ b8 NwbMeshletCulled(const NwbMeshDrawPushConstants push, const NwbMeshletCullCon
     if(!NwbMeshletConeCullEnabled(push))
         return false;
 
-    const VectorSingle coneAxis = NwbSafeNormalize(
-        NwbRotateVectorByQuaternion(NwbMeshUnpackConeAxis(context.bounds.conePacked), VectorSingle(instance.rotation)),
-        VectorSingle(0.0f, 0.0f, 1.0f, 0.0f)
-    );
+    const VectorSingle coneAxis = NwbSafeNormalize(NwbRotateVectorByQuaternion(NwbMeshUnpackConeAxis(context.bounds.conePacked), VectorSingle(instance.rotation)), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
     return NwbMeshletBackfaceCull(NwbMeshCameraPosition(viewHeapSlot), center, context.radius, coneAxis, cast<f16>(NwbMeshUnpackConeCutoff(context.bounds.conePacked)));
 }
 

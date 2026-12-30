@@ -24,10 +24,7 @@ static_assert(size_of<SoftBodyDeformTransformParams>() == 48u, "SoftBodyDeformTr
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorSingle NwbSoftBodyTransformWorldToLocal(
-    const VectorSingle worldP,
-    const SoftBodyDeformTransformParams params
-){
+VectorSingle NwbSoftBodyTransformWorldToLocal(const VectorSingle worldP, const SoftBodyDeformTransformParams params){
     VectorSingle localP = VectorSingle(worldP.xyz, 0.0f);
     if(params.worldSpaceBaked != 0u)
         localP = NwbPhysicsQuatInvRotate(localP - VectorSingle(params.worldPos, 0.0f), VectorSingle(params.worldRot)) * VectorSingle(VectorSingle(params.invScalePad).xyz, 0.0f);

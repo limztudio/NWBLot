@@ -30,44 +30,12 @@ public:
 
 
 private:
-    [[nodiscard]] b8 checkTypeRef(
-        MVector<ParseError>& errors,
-        const TypeRef& type,
-        Span<const TemplateParamDecl> outerTemplateParams,
-        Span<const TemplateParamDecl> innerTemplateParams,
-        u32 depth = 0u
-    )const;
-    [[nodiscard]] b8 checkTemplateParams(
-        Span<const TemplateParamDecl> params,
-        Span<const TemplateParamDecl> outerTemplateParams,
-        Span<const TemplateParamDecl> innerTemplateParams,
-        MVector<ParseError>& errors
-    )const;
-    [[nodiscard]] b8 checkCallable(
-        const MethodDecl& method,
-        const ClassDecl* ownerClass,
-        Span<const TemplateParamDecl> outerTemplateParams,
-        b8 allowBodyless,
-        MVector<ParseError>& errors
-    )const;
-    [[nodiscard]] b8 checkStatementList(
-        Span<const Stmt* const> stmts,
-        Span<const TemplateParamDecl> outerTemplateParams,
-        Span<const TemplateParamDecl> innerTemplateParams,
-        MVector<ParseError>& errors
-    )const;
-    [[nodiscard]] b8 checkStmt(
-        const Stmt& stmt,
-        Span<const TemplateParamDecl> outerTemplateParams,
-        Span<const TemplateParamDecl> innerTemplateParams,
-        MVector<ParseError>& errors
-    )const;
-    [[nodiscard]] b8 checkExpr(
-        const Expr& expr,
-        Span<const TemplateParamDecl> outerTemplateParams,
-        Span<const TemplateParamDecl> innerTemplateParams,
-        MVector<ParseError>& errors
-    )const;
+    [[nodiscard]] b8 checkTypeRef(MVector<ParseError>& errors, const TypeRef& type, Span<const TemplateParamDecl> outerTemplateParams, Span<const TemplateParamDecl> innerTemplateParams, u32 depth = 0u)const;
+    [[nodiscard]] b8 checkTemplateParams(Span<const TemplateParamDecl> params, Span<const TemplateParamDecl> outerTemplateParams, Span<const TemplateParamDecl> innerTemplateParams, MVector<ParseError>& errors)const;
+    [[nodiscard]] b8 checkCallable(const MethodDecl& method, const ClassDecl* ownerClass, Span<const TemplateParamDecl> outerTemplateParams, b8 allowBodyless, MVector<ParseError>& errors)const;
+    [[nodiscard]] b8 checkStatementList(Span<const Stmt* const> stmts, Span<const TemplateParamDecl> outerTemplateParams, Span<const TemplateParamDecl> innerTemplateParams, MVector<ParseError>& errors)const;
+    [[nodiscard]] b8 checkStmt(const Stmt& stmt, Span<const TemplateParamDecl> outerTemplateParams, Span<const TemplateParamDecl> innerTemplateParams, MVector<ParseError>& errors)const;
+    [[nodiscard]] b8 checkExpr(const Expr& expr, Span<const TemplateParamDecl> outerTemplateParams, Span<const TemplateParamDecl> innerTemplateParams, MVector<ParseError>& errors)const;
 
 
 private:

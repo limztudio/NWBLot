@@ -60,12 +60,7 @@ CommandList::CommandList(Device& device, const CommandListParameters& params)
         m_hasCachedPhysicalQueueInfo = true;
         const u8 capabilityBits = static_cast<u8>(queueInfo->capabilities);
         m_universalGraphicsCompute = (capabilityBits & static_cast<u8>(GpuQueueCapability::Graphics)) != 0u && (capabilityBits & static_cast<u8>(GpuQueueCapability::Compute)) != 0u;
-        m_cachedQueueContractValid =
-            queueInfo->queueClass == m_creationDesc.queueType
-            && (capabilityBits & GpuQueueCapability::s_KnownCapabilityBits) != 0u
-            && m_cachedQueue != nullptr
-            && m_cachedQueue->m_queueID == m_creationDesc.queueType
-        ;
+        m_cachedQueueContractValid = queueInfo->queueClass == m_creationDesc.queueType && (capabilityBits & GpuQueueCapability::s_KnownCapabilityBits) != 0u && m_cachedQueue != nullptr && m_cachedQueue->m_queueID == m_creationDesc.queueType;
     }
 }
 
@@ -161,9 +156,7 @@ void CommandList::open(const CommandListResourceStateHandoff* initialStates){
 
     m_isRecording = true;
     m_taskComputeOnlyBarriers = (m_creationDesc.queueType == CommandQueue::Compute);
-    m_recordingFastCapabilityMask = (m_cachedQueueContractValid && m_cachedPhysicalQueueInfo.queueClass == m_creationDesc.queueType)
-        ? static_cast<u8>(static_cast<u8>(m_cachedPhysicalQueueInfo.capabilities) & GpuQueueCapability::s_KnownCapabilityBits)
-        : 0u;
+    m_recordingFastCapabilityMask = (m_cachedQueueContractValid && m_cachedPhysicalQueueInfo.queueClass == m_creationDesc.queueType) ? static_cast<u8>(static_cast<u8>(m_cachedPhysicalQueueInfo.capabilities) & GpuQueueCapability::s_KnownCapabilityBits) : 0u;
 
     m_stateTracker.beginRecordingAttempt();
     if(initialStates){
@@ -250,7 +243,8 @@ b8 CommandList::addSubmissionObserver(const InplaceFunction<64u, void(QueueSubmi
         .context = entry.get(),
         .onAccepted = &Observer::Finish,
         .onDiscarded = [](void* context)noexcept{ Observer::Finish(context, {}); },
-    }))
+    }
+    ))
         return false;
     if(!entry.release())
         return false;
@@ -704,9 +698,7 @@ void CommandList::discardUnsubmittedUploadChunks(){
         return;
     }
 
-    m_device.forEachUploadManager(usedMask, [&](UploadManager& manager){
-        manager.discardChunks(ownerQueue, nativeRecordingID, *reusableVersion, &owner);
-    });
+    m_device.forEachUploadManager(usedMask, [&](UploadManager& manager){ manager.discardChunks(ownerQueue, nativeRecordingID, *reusableVersion, &owner); });
 }
 
 void CommandList::abandonUnsubmittedUploadChunks()noexcept{
@@ -717,9 +709,7 @@ void CommandList::abandonUnsubmittedUploadChunks()noexcept{
     const u8 usedMask = owner.m_usedUploadChunkMask;
     const u64 nativeRecordingID = m_nativeRecordingID;
     const GpuPhysicalQueueId ownerQueue = owner.m_queue.m_physicalQueue;
-    m_device.forEachUploadManager(usedMask, [&](UploadManager& manager)noexcept{
-        manager.abandonChunks(ownerQueue, nativeRecordingID, &owner);
-    });
+    m_device.forEachUploadManager(usedMask, [&](UploadManager& manager)noexcept{ manager.abandonChunks(ownerQueue, nativeRecordingID, &owner); });
 }
 
 

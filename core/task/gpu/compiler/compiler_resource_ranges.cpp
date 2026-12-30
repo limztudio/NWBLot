@@ -451,13 +451,7 @@ static void AppendResourceStateFragmentsInStateOrder(const Span<const TrackedRes
                 return false;
             discovered.push_back(TrackedResourceStateFragment{ .range = (*fragmentRange), .state = &state, .stateIndex = stateIndex, });
         }
-        const b8 coversFullResource = (
-            fullBounds
-            && stateBounds->xBegin == fullBounds->xBegin
-            && stateBounds->xEnd == fullBounds->xEnd
-            && stateBounds->yBegin == fullBounds->yBegin
-            && stateBounds->yEnd == fullBounds->yEnd
-        ) || (
+        const b8 coversFullResource = (fullBounds && stateBounds->xBegin == fullBounds->xBegin && stateBounds->xEnd == fullBounds->xEnd && stateBounds->yBegin == fullBounds->yBegin && stateBounds->yEnd == fullBounds->yEnd) || (
             stateBounds->xBegin == 0u
             && stateBounds->xEnd == Limit<u64>::s_Max
             && stateBounds->yBegin == 0u

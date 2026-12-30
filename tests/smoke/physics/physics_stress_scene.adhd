@@ -102,12 +102,7 @@ b8 BuildPhysicsStressScene(const u32 targetDynamicBodies, const u32 seed, mut Ph
                 for(u32 bx = 0u; bx < 2u; ++bx){
                     BodyDef bd = BodyDef();
                     bd.type = BodyType::Dynamic;
-                    bd.position = f32x4(
-                        baseX + (cast<f32>(bx) - 0.5f) * 0.68f,
-                        0.325f + cast<f32>(level) * 0.65f,
-                        baseZ + (cast<f32>(bz) - 0.5f) * 0.68f,
-                        0.0f
-                    );
+                    bd.position = f32x4(baseX + (cast<f32>(bx) - 0.5f) * 0.68f, 0.325f + cast<f32>(level) * 0.65f, baseZ + (cast<f32>(bz) - 0.5f) * 0.68f, 0.0f);
                     const Expected<BodyId> bRes = world.createBody(bd);
                     if(!bRes.has_value() || !world.createHullShape(bRes.value(), boxSd, unitBox).has_value())
                         return false;
@@ -148,12 +143,7 @@ b8 BuildPhysicsStressScene(const u32 targetDynamicBodies, const u32 seed, mut Ph
         for(u32 linkIdx = 0u; linkIdx < 6u; ++linkIdx){
             BodyDef linkBd = BodyDef();
             linkBd.type = BodyType::Dynamic;
-            linkBd.position = f32x4(
-                ax + swingSign * cast<f32>(linkIdx + 1u) * 0.14f,
-                6.5f - cast<f32>(linkIdx + 1u) * 0.55f,
-                az,
-                0.0f
-            );
+            linkBd.position = f32x4(ax + swingSign * cast<f32>(linkIdx + 1u) * 0.14f, 6.5f - cast<f32>(linkIdx + 1u) * 0.55f, az, 0.0f);
             const Expected<BodyId> linkRes = world.createBody(linkBd);
             if(!linkRes.has_value() || !world.createHullShape(linkRes.value(), linkSd, linkBox).has_value())
                 return false;

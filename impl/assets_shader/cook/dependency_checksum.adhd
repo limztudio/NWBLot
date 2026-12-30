@@ -35,11 +35,7 @@ b8 IsBetterDependencyRootAliasMatch(const b8 hasCurrentBest, const usize candida
     return !hasCurrentBest || candidateDepth > currentBestDepth;
 }
 
-Expected<usize> TryComputeCanonicalAliasedDependencyPathCapacity(
-    const usize prefixBytes,
-    const usize rootKeyBytes,
-    const usize relativePathBytes
-){
+Expected<usize> TryComputeCanonicalAliasedDependencyPathCapacity(const usize prefixBytes, const usize rootKeyBytes, const usize relativePathBytes){
     usize relativeSegmentBytes = 0u;
     if(relativePathBytes > 0u){
         if(relativePathBytes == usize.max)
@@ -159,12 +155,7 @@ Expected<String> ShaderChecksumRoots::canonicalPath(const Path path, const b8 al
     return result;
 }
 
-Expected<DependencyChecksum> ComputeShaderDependencyChecksumCached<Dependencies, Includes>(
-    const Dependencies dependencies,
-    const Includes includes,
-    const ShaderChecksumRoots roots,
-    mut ShaderSourceFileCache fileCache
-){
+Expected<DependencyChecksum> ComputeShaderDependencyChecksumCached<Dependencies, Includes>(const Dependencies dependencies, const Includes includes, const ShaderChecksumRoots roots, mut ShaderSourceFileCache fileCache){
     if(!ValidateNonEmptyDependencyRootAliasList(roots.aliases.size()))
         return MakeUnexpected(Failure());
     DependencyChecksum result;
@@ -190,9 +181,7 @@ Expected<DependencyChecksum> ComputeShaderDependencyChecksumCached<Dependencies,
         item.source = dependency;
         item.canonicalPath = path.value();
     }
-    SortSequence<ShaderChecksumItem>(sorted, lambda[](const ShaderChecksumItem lhs, const ShaderChecksumItem rhs) -> b8{
-        return lhs.canonicalPath < rhs.canonicalPath;
-    });
+    SortSequence<ShaderChecksumItem>(sorted, lambda[](const ShaderChecksumItem lhs, const ShaderChecksumItem rhs) -> b8{ return lhs.canonicalPath < rhs.canonicalPath; });
     String scratchText;
     ShaderSourceFingerprint fingerprint;
     for(const ShaderChecksumItem item : sorted){

@@ -253,13 +253,7 @@ b8 ReconcileListState(mut ListState state, const IListDataSource source){
         return false;
     const b8 replacement = state.m_sourceGeneration != 0u && state.m_sourceGeneration != generation;
     const u64 count = source.rowCount();
-    if(
-        !replacement
-        && state.m_sourceGeneration == generation
-        && state.m_sourceRevision == revision
-        && state.m_reconciledInputGeneration == inputGeneration
-        && state.m_reconciledRowCount == count
-    ){
+    if(!replacement && state.m_sourceGeneration == generation && state.m_sourceRevision == revision && state.m_reconciledInputGeneration == inputGeneration && state.m_reconciledRowCount == count){
         if(!MatchesListSource(source, generation, revision) || state.m_inputGeneration != inputGeneration)
             return false;
         return true;
@@ -343,19 +337,7 @@ b8 ReconcileListState(mut ListState state, const IListDataSource source){
         state.m_rowOffsets.clear();
         state.m_contentWidth = 0.0;
     }
-    CommitListReconcileState(
-        generation,
-        revision,
-        selected != 0u,
-        cursorPresent,
-        selected,
-        cursor,
-        state.m_selected,
-        state.m_cursor,
-        state.m_ensureCursor,
-        state.m_sourceGeneration,
-        state.m_sourceRevision
-    );
+    CommitListReconcileState(generation, revision, selected != 0u, cursorPresent, selected, cursor, state.m_selected, state.m_cursor, state.m_ensureCursor, state.m_sourceGeneration, state.m_sourceRevision);
     state.m_reconciledInputGeneration = inputGeneration;
     state.m_reconciledRowCount = count;
     return true;
@@ -367,11 +349,7 @@ b8 ApplyListControlAction(const IListDataSource source, const ListOptions option
     token.instanceGeneration = inputGeneration;
     token.contentGeneration = state.m_sourceGeneration;
     token.contentRevision = state.m_sourceRevision;
-    if(
-        !ValidateListControlActionHeader(options, token, action)
-        || !MatchesListSource(source, token.contentGeneration, token.contentRevision)
-        || state.m_inputGeneration != inputGeneration
-    )
+    if(!ValidateListControlActionHeader(options, token, action) || !MatchesListSource(source, token.contentGeneration, token.contentRevision) || state.m_inputGeneration != inputGeneration)
         return false;
     if(action.kind == ControlActionKind::Wheel){
         if(!ApplyListWheelScroll(action, inputGeneration, true, true, state.m_inputGeneration, state.m_scroll, state.m_scrollX, state.m_ensureCursor))
@@ -410,18 +388,7 @@ b8 ApplyListControlAction(const IListDataSource source, const ListOptions option
     if(options.selectionMode == ListSelectionMode::Single){
         if(!MatchesListSource(source, token.contentGeneration, token.contentRevision) || state.m_inputGeneration != inputGeneration)
             return false;
-        ApplySingleListSelection(
-            options.selectOnNavigate,
-            activate,
-            candidate,
-            state.m_selectedKeys,
-            state.m_selectedKeySet,
-            state.m_selected,
-            state.m_cursor,
-            state.m_anchor,
-            state.m_ensureCursor,
-            result
-        );
+        ApplySingleListSelection(options.selectOnNavigate, activate, candidate, state.m_selectedKeys, state.m_selectedKeySet, state.m_selected, state.m_cursor, state.m_anchor, state.m_ensureCursor, result);
         return true;
     }
     if(candidate == 0u){

@@ -19,7 +19,9 @@ NWB_ADHD_BEGIN
 
 class CallableTemplateDeduction final{
 public:
-    explicit CallableTemplateDeduction(const TypeChecker& checker)noexcept : m_checker(checker){}
+    explicit CallableTemplateDeduction(const TypeChecker& checker)noexcept
+        : m_checker(checker)
+    {}
 
 
 public:

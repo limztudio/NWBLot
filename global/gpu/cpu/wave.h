@@ -90,12 +90,7 @@ namespace GpuSpanDetail{
                     a->resultBool = static_cast<b8>(trueMask != 0u);
                 else{
                     const u64 mask64 = static_cast<u64>(trueMask);
-                    a->resultBallot = UInt4(
-                        static_cast<u32>(mask64 & 0xffffffffull),
-                        static_cast<u32>(mask64 >> 32u),
-                        0u,
-                        0u
-                    );
+                    a->resultBallot = UInt4(static_cast<u32>(mask64 & 0xffffffffull), static_cast<u32>(mask64 >> 32u), 0u, 0u);
                 }
             }
         }
@@ -107,9 +102,12 @@ namespace GpuSpanDetail{
             s.waitKind = 1u; s.waitKey = key; s.waitAwaiter = this; s.resolveWave = &Resolve;
         }
         auto await_resume()const noexcept{
-            if constexpr(Mode == 0 || Mode == 1) return resultU32;
-            else if constexpr(Mode == 4) return resultBallot;
-            else return resultBool;
+            if constexpr(Mode == 0 || Mode == 1)
+                return resultU32;
+            else if constexpr(Mode == 4)
+                return resultBallot;
+            else
+                return resultBool;
         }
     };
 
@@ -191,50 +189,89 @@ namespace GpuSpanDetail{
     inline void ApplyWaveCombine(CleanT& acc, const CleanT& cur)noexcept{
         const auto applyScalar = [](auto& a, const auto& b)noexcept{
             using S = RemoveCVRef_T<decltype(a)>;
-            if constexpr(Op == 0 || Op == 5 || Op == 8) a = static_cast<S>(a + b);
+            if constexpr(Op == 0 || Op == 5 || Op == 8)
+                a = static_cast<S>(a + b);
             else if constexpr(Op == 1 || Op == 6 || Op == 9){ if(b < a) a = b; }
             else if constexpr(Op == 2 || Op == 7 || Op == 10){ if(b > a) a = b; }
-            else if constexpr(Op == 3){ if constexpr(IsIntegral_V<S>) a = static_cast<S>(a | b); }
-            else if constexpr(Op == 4){ if constexpr(IsIntegral_V<S>) a = static_cast<S>(a & b); }
-            else if constexpr(Op == 11 || Op == 12) a = static_cast<S>(a * b);
-            else if constexpr(Op == 13){ if constexpr(IsIntegral_V<S>) a = static_cast<S>(a ^ b); }
+            else if constexpr(Op == 3){
+                if constexpr(IsIntegral_V<S>)
+                    a = static_cast<S>(a | b);
+            }
+            else if constexpr(Op == 4){
+                if constexpr(IsIntegral_V<S>)
+                    a = static_cast<S>(a & b);
+            }
+            else if constexpr(Op == 11 || Op == 12)
+                a = static_cast<S>(a * b);
+            else if constexpr(Op == 13){
+                if constexpr(IsIntegral_V<S>)
+                    a = static_cast<S>(a ^ b);
+            }
         };
         static_assert(Op >= 0 && Op <= 13, "Unsupported WaveCombine Op");
         if constexpr(IsSame_V<CleanT, SIMDVectorSingle>){
-            if constexpr(Op == 0) acc = VectorAdd(acc, cur);
-            else if constexpr(Op == 1) acc = VectorMin(acc, cur);
-            else if constexpr(Op == 2) acc = VectorMax(acc, cur);
-            else if constexpr(Op == 3) acc = VectorOrInt(acc, cur);
-            else if constexpr(Op == 4) acc = VectorAndInt(acc, cur);
-            else if constexpr(Op == 5 || Op == 8) acc = VectorAddInt(acc, cur);
-            else if constexpr(Op == 6) acc = VectorMinInt(acc, cur);
-            else if constexpr(Op == 7) acc = VectorMaxInt(acc, cur);
-            else if constexpr(Op == 9) acc = VectorMinUInt(acc, cur);
-            else if constexpr(Op == 10) acc = VectorMaxUInt(acc, cur);
-            else if constexpr(Op == 11) acc = VectorMultiply(acc, cur);
-            else if constexpr(Op == 12) acc = VectorMultiplyInt(acc, cur);
-            else if constexpr(Op == 13) acc = VectorXorInt(acc, cur);
+            if constexpr(Op == 0)
+                acc = VectorAdd(acc, cur);
+            else if constexpr(Op == 1)
+                acc = VectorMin(acc, cur);
+            else if constexpr(Op == 2)
+                acc = VectorMax(acc, cur);
+            else if constexpr(Op == 3)
+                acc = VectorOrInt(acc, cur);
+            else if constexpr(Op == 4)
+                acc = VectorAndInt(acc, cur);
+            else if constexpr(Op == 5 || Op == 8)
+                acc = VectorAddInt(acc, cur);
+            else if constexpr(Op == 6)
+                acc = VectorMinInt(acc, cur);
+            else if constexpr(Op == 7)
+                acc = VectorMaxInt(acc, cur);
+            else if constexpr(Op == 9)
+                acc = VectorMinUInt(acc, cur);
+            else if constexpr(Op == 10)
+                acc = VectorMaxUInt(acc, cur);
+            else if constexpr(Op == 11)
+                acc = VectorMultiply(acc, cur);
+            else if constexpr(Op == 12)
+                acc = VectorMultiplyInt(acc, cur);
+            else if constexpr(Op == 13)
+                acc = VectorXorInt(acc, cur);
         }
         else if constexpr(IsSame_V<CleanT, SIMDVectorDouble>){
-            if constexpr(Op == 0) acc = VectorDoubleAdd(acc, cur);
-            else if constexpr(Op == 1) acc = VectorDoubleMin(acc, cur);
-            else if constexpr(Op == 2) acc = VectorDoubleMax(acc, cur);
-            else if constexpr(Op == 3) acc = VectorDoubleOrInt(acc, cur);
-            else if constexpr(Op == 4) acc = VectorDoubleAndInt(acc, cur);
-            else if constexpr(Op == 5 || Op == 8) acc = VectorDoubleAddInt(acc, cur);
-            else if constexpr(Op == 6) acc = VectorDoubleMinInt(acc, cur);
-            else if constexpr(Op == 7) acc = VectorDoubleMaxInt(acc, cur);
-            else if constexpr(Op == 9) acc = VectorDoubleMinUInt(acc, cur);
-            else if constexpr(Op == 10) acc = VectorDoubleMaxUInt(acc, cur);
-            else if constexpr(Op == 11) acc = VectorDoubleMultiply(acc, cur);
-            else if constexpr(Op == 12) acc = VectorDoubleMultiplyInt(acc, cur);
-            else if constexpr(Op == 13) acc = VectorDoubleXorInt(acc, cur);
+            if constexpr(Op == 0)
+                acc = VectorDoubleAdd(acc, cur);
+            else if constexpr(Op == 1)
+                acc = VectorDoubleMin(acc, cur);
+            else if constexpr(Op == 2)
+                acc = VectorDoubleMax(acc, cur);
+            else if constexpr(Op == 3)
+                acc = VectorDoubleOrInt(acc, cur);
+            else if constexpr(Op == 4)
+                acc = VectorDoubleAndInt(acc, cur);
+            else if constexpr(Op == 5 || Op == 8)
+                acc = VectorDoubleAddInt(acc, cur);
+            else if constexpr(Op == 6)
+                acc = VectorDoubleMinInt(acc, cur);
+            else if constexpr(Op == 7)
+                acc = VectorDoubleMaxInt(acc, cur);
+            else if constexpr(Op == 9)
+                acc = VectorDoubleMinUInt(acc, cur);
+            else if constexpr(Op == 10)
+                acc = VectorDoubleMaxUInt(acc, cur);
+            else if constexpr(Op == 11)
+                acc = VectorDoubleMultiply(acc, cur);
+            else if constexpr(Op == 12)
+                acc = VectorDoubleMultiplyInt(acc, cur);
+            else if constexpr(Op == 13)
+                acc = VectorDoubleXorInt(acc, cur);
         }
         else if constexpr(requires{ acc.x; acc.y; }){
             applyScalar(acc.x, cur.x);
             applyScalar(acc.y, cur.y);
-            if constexpr(requires{ acc.z; }) applyScalar(acc.z, cur.z);
-            if constexpr(requires{ acc.w; }) applyScalar(acc.w, cur.w);
+            if constexpr(requires{ acc.z; })
+                applyScalar(acc.z, cur.z);
+            if constexpr(requires{ acc.w; })
+                applyScalar(acc.w, cur.w);
         }
         else{
             applyScalar(acc, cur);
@@ -245,25 +282,34 @@ namespace GpuSpanDetail{
     [[nodiscard]] inline CleanT WavePrefixIdentity()noexcept{
         static_assert(Op >= 0 && Op <= 13, "Unsupported WaveCombine Op");
         if constexpr(Op == 0 || Op == 5 || Op == 8){
-            if constexpr(IsSame_V<CleanT, SIMDVectorSingle>) return VectorZero();
-            else if constexpr(IsSame_V<CleanT, SIMDVectorDouble>) return VectorDoubleZero();
-            else return CleanT{};
+            if constexpr(IsSame_V<CleanT, SIMDVectorSingle>)
+                return VectorZero();
+            else if constexpr(IsSame_V<CleanT, SIMDVectorDouble>)
+                return VectorDoubleZero();
+            else
+                return CleanT{};
         }
         else{
             if constexpr(IsSame_V<CleanT, SIMDVectorSingle>){
-                if constexpr(Op == 11) return VectorReplicate(1.0f);
-                else return LoadInt(UInt4U(1u, 1u, 1u, 1u));
+                if constexpr(Op == 11)
+                    return VectorReplicate(1.0f);
+                else
+                    return LoadInt(UInt4U(1u, 1u, 1u, 1u));
             }
             else if constexpr(IsSame_V<CleanT, SIMDVectorDouble>){
-                if constexpr(Op == 11) return VectorDoubleReplicate(1.0);
-                else return VectorDoubleSetInt(1ull, 1ull, 1ull, 1ull);
+                if constexpr(Op == 11)
+                    return VectorDoubleReplicate(1.0);
+                else
+                    return VectorDoubleSetInt(1ull, 1ull, 1ull, 1ull);
             }
             else if constexpr(requires(CleanT c){ c.x; c.y; }){
                 CleanT out{};
                 out.x = static_cast<RemoveCVRef_T<decltype(out.x)>>(1);
                 out.y = static_cast<RemoveCVRef_T<decltype(out.y)>>(1);
-                if constexpr(requires{ out.z; }) out.z = static_cast<RemoveCVRef_T<decltype(out.z)>>(1);
-                if constexpr(requires{ out.w; }) out.w = static_cast<RemoveCVRef_T<decltype(out.w)>>(1);
+                if constexpr(requires{ out.z; })
+                    out.z = static_cast<RemoveCVRef_T<decltype(out.z)>>(1);
+                if constexpr(requires{ out.w; })
+                    out.w = static_cast<RemoveCVRef_T<decltype(out.w)>>(1);
                 return out;
             }
             else

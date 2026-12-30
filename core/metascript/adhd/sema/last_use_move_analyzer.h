@@ -22,7 +22,9 @@ struct ScopedVarInfo;
 
 class LastUseMoveAnalyzer final{
 public:
-    explicit LastUseMoveAnalyzer(const SymbolTable& symbols)noexcept : m_symbols(symbols){}
+    explicit LastUseMoveAnalyzer(const SymbolTable& symbols)noexcept
+        : m_symbols(symbols)
+    {}
 
 
 public:

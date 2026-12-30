@@ -165,13 +165,7 @@ b8 ConfigureSmokeOpticalBoundary(const EntityID entity, const OpticalBoundaryMod
     return true;
 }
 
-b8 ConfigureSmokeOpticalVolume(
-    const EntityID entity,
-    const Name group,
-    const i32 priority,
-    const OpticalVolumeCoincidence coincidence,
-    mut World world
-){
+b8 ConfigureSmokeOpticalVolume(const EntityID entity, const Name group, const i32 priority, const OpticalVolumeCoincidence coincidence, mut World world){
     if(!world.hasComponent<RendererComponent>(entity))
         return false;
 
@@ -182,12 +176,7 @@ b8 ConfigureSmokeOpticalVolume(
     return true;
 }
 
-b8 SetSmokeMaterialTint(
-    const EntityID entity,
-    const Name materialInterface,
-    const VectorSingle colorTint,
-    mut World world
-){
+b8 SetSmokeMaterialTint(const EntityID entity, const Name materialInterface, const VectorSingle colorTint, mut World world){
     const f16x4 halfTint = f16x4(colorTint);
     if(materialInterface == Name("smoke_surface")){
         NwbSmokeSurfaceInterfacePatch patch = NwbSmokeSurfaceInterfacePatch();
@@ -212,13 +201,7 @@ b8 SetSmokeMaterialTint(
     return false;
 }
 
-b8 SetSmokeSurfaceRoughnessF0(
-    const EntityID entity,
-    const Name materialInterface,
-    const f32 f0,
-    const f32 roughness,
-    mut World world
-){
+b8 SetSmokeSurfaceRoughnessF0(const EntityID entity, const Name materialInterface, const f32 f0, const f32 roughness, mut World world){
     if(materialInterface != Name("smoke_surface"))
         return false;
     const f16x3 halfF0 = f16x3(VectorSingle(f0, f0, f0, 0.0f));
@@ -228,13 +211,7 @@ b8 SetSmokeSurfaceRoughnessF0(
     return PatchMaterialMutable<NwbSmokeSurfaceInterfacePatch>(world, entity, materialInterface, patch);
 }
 
-b8 SetSmokeOpticalMaterialParameters(
-    const EntityID entity,
-    const Name materialInterface,
-    const f32 ior,
-    const VectorSingle transmission,
-    mut World world
-){
+b8 SetSmokeOpticalMaterialParameters(const EntityID entity, const Name materialInterface, const f32 ior, const VectorSingle transmission, mut World world){
     if(materialInterface != Name("reflection_optical"))
         return false;
     const f16x3 halfTransmission = f16x3(transmission);
@@ -281,14 +258,7 @@ b8 SetSmokeCameraNearPlane(const EntityID entity, const f32 nearPlane, mut World
     return true;
 }
 
-b8 TryReadSmokeCameraProjection(
-    const EntityID entity,
-    mut World world,
-    mut f32 outVerticalFov,
-    mut f32 outNearPlane,
-    mut f32 outFarPlane,
-    mut f32 outAspectRatio
-){
+b8 TryReadSmokeCameraProjection(const EntityID entity, mut World world, mut f32 outVerticalFov, mut f32 outNearPlane, mut f32 outFarPlane, mut f32 outAspectRatio){
     if(!world.hasComponent<CameraComponent>(entity))
         return false;
 
@@ -314,25 +284,11 @@ u32 SmokeEntityRawId(const EntityID entity){
     return entity.id;
 }
 
-EntityID CreateSmokePointLight(
-    const VectorSingle position,
-    const VectorSingle color,
-    const f32 intensity,
-    const f32 range,
-    mut World world
-){
+EntityID CreateSmokePointLight(const VectorSingle position, const VectorSingle color, const f32 intensity, const f32 range, mut World world){
     return CreatePointLightEntity(world, position, color, intensity, range);
 }
 
-EntityID CreateSmokePointLight(
-    const VectorSingle position,
-    const VectorSingle color,
-    const f32 intensity,
-    const f32 range,
-    const f32 sourceRadius,
-    const b8 enableCaustics,
-    mut World world
-){
+EntityID CreateSmokePointLight(const VectorSingle position, const VectorSingle color, const f32 intensity, const f32 range, const f32 sourceRadius, const b8 enableCaustics, mut World world){
     const EntityID light = CreatePointLightEntity(world, position, color, intensity, range);
     if(!world.hasComponent<LightComponent>(light))
         return s_InvalidEntityId;
@@ -343,26 +299,11 @@ EntityID CreateSmokePointLight(
     return light;
 }
 
-EntityID CreateSmokeDirectionalLight(
-    const f32 pitch,
-    const f32 yaw,
-    const f32 roll,
-    const VectorSingle color,
-    const f32 intensity,
-    mut World world
-){
+EntityID CreateSmokeDirectionalLight(const f32 pitch, const f32 yaw, const f32 roll, const VectorSingle color, const f32 intensity, mut World world){
     return CreateDirectionalLightEntity(world, pitch, yaw, roll, color, intensity);
 }
 
-EntityID CreateSmokeDirectionalLight(
-    const f32 pitch,
-    const f32 yaw,
-    const f32 roll,
-    const VectorSingle color,
-    const f32 intensity,
-    const b8 enableCaustics,
-    mut World world
-){
+EntityID CreateSmokeDirectionalLight(const f32 pitch, const f32 yaw, const f32 roll, const VectorSingle color, const f32 intensity, const b8 enableCaustics, mut World world){
     const EntityID light = CreateDirectionalLightEntity(world, pitch, yaw, roll, color, intensity);
     if(world.hasComponent<LightComponent>(light)){
         mut LightComponent comp = world.getComponent<LightComponent>(light);
@@ -437,11 +378,7 @@ b8 ApplyShadowQualitySmokeSettings(mut RendererSystem renderer, const ShadowQual
     }
     if(!renderer.setShadowQualitySettings(settings))
         return false;
-    [essential] info(
-        "ShadowQualitySmoke: requested transparent_sampling={} receiver_factor={}"
-        , cast<u32>(settings.transparentSampling)
-        , cast<u32>(settings.receiverResolution)
-    );
+    [essential] info("ShadowQualitySmoke: requested transparent_sampling={} receiver_factor={}", cast<u32>(settings.transparentSampling), cast<u32>(settings.receiverResolution));
     return true;
 }
 
@@ -553,13 +490,7 @@ b8 ApplyReflectionQualitySmokeSettings(const ReflectionSettings baseSettings, mu
     return true;
 }
 
-SmokeTintedEntitySetup CreateSmokeTintedEntity(
-    const SmokeMaterialRef material,
-    const NameTextAscii materialInterfacePath,
-    const VectorSingle position,
-    const VectorSingle scale,
-    mut World world
-){
+SmokeTintedEntitySetup CreateSmokeTintedEntity(const SmokeMaterialRef material, const NameTextAscii materialInterfacePath, const VectorSingle position, const VectorSingle scale, mut World world){
     SmokeTintedEntitySetup setup = SmokeTintedEntitySetup();
     setup.materialInterface = Name(materialInterfacePath);
     const Name materialInterface = setup.materialInterface;
@@ -582,23 +513,11 @@ void SetSmokeEntityRotationIfPresent(const EntityID entity, const VectorSingle r
     SetSmokeEntityRotation(entity, rotation, world);
 }
 
-b8 ApplySmokeMaterialTint(
-    const SmokeTintedEntitySetup setup,
-    const VectorSingle colorTint,
-    mut World world
-){
+b8 ApplySmokeMaterialTint(const SmokeTintedEntitySetup setup, const VectorSingle colorTint, mut World world){
     return SetSmokeMaterialTint(setup.entity, setup.materialInterface, colorTint, world);
 }
 
-EntityID CreateTintedStaticMeshEntity(
-    const SmokeMeshRef mesh,
-    const SmokeMaterialRef material,
-    const NameTextAscii materialInterfacePath,
-    const VectorSingle colorTint,
-    const VectorSingle position,
-    const VectorSingle scale,
-    mut World world
-){
+EntityID CreateTintedStaticMeshEntity(const SmokeMeshRef mesh, const SmokeMaterialRef material, const NameTextAscii materialInterfacePath, const VectorSingle colorTint, const VectorSingle position, const VectorSingle scale, mut World world){
     const SmokeTintedEntitySetup setup = CreateSmokeTintedEntity(material, materialInterfacePath, position, scale, world);
     mut MeshComponent meshComponent = world.entity(setup.entity).addComponent<MeshComponent>();
     meshComponent.mesh = mesh;
@@ -609,10 +528,12 @@ EntityID CreateTintedStaticMeshEntity(
 }
 
 b8 ApplySmokeRenderQualitySettings(mut RendererSystem renderer, const SmokeRenderQualitySettings baseSettings){
-    return ApplyCausticQualitySmokeSettings(renderer, baseSettings.caustic)
+    return
+        ApplyCausticQualitySmokeSettings(renderer, baseSettings.caustic)
         && ApplySurfelGiQualitySmokeSettings(renderer, baseSettings.surfelGi)
         && ApplySoftwareShadowSmokeSettings(renderer, baseSettings.softwareShadow)
-        && ApplyShadowQualitySmokeSettings(renderer, baseSettings.shadow);
+        && ApplyShadowQualitySmokeSettings(renderer, baseSettings.shadow)
+    ;
 }
 
 b8 ApplySmokeRenderQualitySettings(mut RendererSystem renderer){

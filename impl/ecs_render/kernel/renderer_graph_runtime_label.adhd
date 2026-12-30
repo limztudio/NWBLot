@@ -19,12 +19,7 @@ class RendererGraphRuntimeLabel{
         mut String label
     )const{
         if(deferredRuntimeStatistics.valid()){
-            AppendGraphSummaryTelemetry(
-                deferredRuntimeStatistics.compile,
-                deferredRuntimeStatistics.recording,
-                deferredRuntimeStatistics.submission,
-                label
-            );
+            AppendGraphSummaryTelemetry(deferredRuntimeStatistics.compile, deferredRuntimeStatistics.recording, deferredRuntimeStatistics.submission, label);
 
             const Span<GpuPhysicalQueueInfo> runtimeQueues = runtimeQueueTopology.queueSpan();
             for(usize queueIndex = 0u; queueIndex < physicalQueueRuntimeStatistics.size(); ++queueIndex){

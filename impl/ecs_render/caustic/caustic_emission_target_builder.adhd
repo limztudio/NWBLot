@@ -9,11 +9,7 @@
 
 
 class CausticEmissionTargetBuilder{
-    public void resolveLocalBounds(
-        const b8 isRuntime,
-        mut VectorSingle inOutLocalMin,
-        mut VectorSingle inOutLocalMax
-    )const{
+    public void resolveLocalBounds(const b8 isRuntime, mut VectorSingle inOutLocalMin, mut VectorSingle inOutLocalMax)const{
         if(!isRuntime)
             return;
         const VectorSingle center = (inOutLocalMin + inOutLocalMax) * VectorSingle(s_CausticBoundsMidpointWeight);
@@ -22,12 +18,7 @@ class CausticEmissionTargetBuilder{
         inOutLocalMax = center + half;
     }
 
-    public CausticEmissionTarget makeTarget(
-        const VectorSingle worldMin,
-        const VectorSingle worldMax,
-        mut VectorSingle inOutCombinedMin,
-        mut VectorSingle inOutCombinedMax
-    )const{
+    public CausticEmissionTarget makeTarget(const VectorSingle worldMin, const VectorSingle worldMax, mut VectorSingle inOutCombinedMin, mut VectorSingle inOutCombinedMax)const{
         inOutCombinedMin = Min(inOutCombinedMin, worldMin);
         inOutCombinedMax = Max(inOutCombinedMax, worldMax);
         CausticEmissionTarget target;
@@ -36,13 +27,7 @@ class CausticEmissionTargetBuilder{
         return target;
     }
 
-    public void recordUnsupportedVolume(
-        const u32 entityId,
-        const OpticalBoundaryMode boundaryMode,
-        mut u32 inOutFirstEntity,
-        mut u32 inOutCount,
-        mut u64 inOutHash
-    )const{
+    public void recordUnsupportedVolume(const u32 entityId, const OpticalBoundaryMode boundaryMode, mut u32 inOutFirstEntity, mut u32 inOutCount, mut u64 inOutHash)const{
         if(boundaryMode == OpticalBoundaryMode::ClosedNested || boundaryMode == OpticalBoundaryMode::ClosedPriority)
             return;
         if(inOutCount == 0u)
@@ -52,33 +37,16 @@ class CausticEmissionTargetBuilder{
         inOutHash = UpdateFnv64Byte(inOutHash, cast<u8>(boundaryMode));
     }
 
-    public Expected<usize> validateUpload(
-        const u32 targetCount,
-        const usize preparedByteSize,
-        const b8 hasBuffer,
-        const u32 capacity,
-        const b8 heapHandleValid,
-        const b8 isStorageBufferClass
-    )const{
+    public Expected<usize> validateUpload(const u32 targetCount, const usize preparedByteSize, const b8 hasBuffer, const u32 capacity, const b8 heapHandleValid, const b8 isStorageBufferClass)const{
         const usize targetByteCount = cast<usize>(targetCount) * s_CausticEmissionTargetGpuBytes;
-        if(
-            preparedByteSize != targetByteCount
-            || !hasBuffer
-            || capacity < targetCount
-            || !heapHandleValid
-            || !isStorageBufferClass
-        ){
+        if(preparedByteSize != targetByteCount || !hasBuffer || capacity < targetCount || !heapHandleValid || !isStorageBufferClass){
             error("RendererSystem: frozen caustic emission-target payload no longer matches preflight storage");
             return MakeUnexpected(Failure());
         }
         return targetByteCount;
     }
 
-    public void captureBytes(
-        const Span<CausticEmissionTarget> targets,
-        mut Vector<u8> outPreparedBytes,
-        mut u32 outRefractiveInstanceCount
-    )const{
+    public void captureBytes(const Span<CausticEmissionTarget> targets, mut Vector<u8> outPreparedBytes, mut u32 outRefractiveInstanceCount)const{
         const Span<u8> targetSpan = PodArrayBytes<CausticEmissionTarget>(targets);
         outPreparedBytes.assign(targetSpan.begin(), targetSpan.end());
         outRefractiveInstanceCount = cast<u32>(targets.size());

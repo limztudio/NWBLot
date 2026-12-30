@@ -65,9 +65,7 @@ template<typename ArenaT>
     const TStringView leafView = targetPath.filenameView();
     if(leafView.empty() || IsDot(leafView) || IsDotDot(leafView))
         return MakeUnexpected(MakeErrorCode(ErrorCondition::invalid_argument));
-    const TStringView boundedLeaf = leafView.size() > s_MaxStageLeafPrefixCharacters
-        ? leafView.substr(0u, s_MaxStageLeafPrefixCharacters)
-        : leafView;
+    const TStringView boundedLeaf = leafView.size() > s_MaxStageLeafPrefixCharacters ? leafView.substr(0u, s_MaxStageLeafPrefixCharacters) : leafView;
 
     ArenaT& arena = targetPath.arena();
     TString<ArenaT> candidateName(arena);
@@ -173,11 +171,7 @@ public:
         return {};
     }
 
-    [[nodiscard]] Expected<Path<ArenaT>, ErrorCode> stageUnique(
-        const void* const data,
-        const usize count,
-        const TStringView suffixTag = FOUNDATION_TEXT("stage")
-    )const{
+    [[nodiscard]] Expected<Path<ArenaT>, ErrorCode> stageUnique(const void* const data, const usize count, const TStringView suffixTag = FOUNDATION_TEXT("stage"))const{
         static_assert(IsNothrowMoveConstructible_V<Path<ArenaT>>);
         static_assert(noexcept(Expected<Path<ArenaT>, ErrorCode>(DeclVal<Path<ArenaT>&&>())));
         for(u32 attempt = 0u; attempt < GlobalFilesystemDetail::s_MaxUniqueStageAttempts; ++attempt){

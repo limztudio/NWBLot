@@ -30,7 +30,8 @@ class MeshSkinningRuntimeResources{
     public GpuDescriptorTracker descriptors;
 
     public b8 hasPersistentHeapDescriptors(const b8 hasActiveSkin, const b8 hasAttributeBuffer)const{
-        if(!this.bindlessHandles.restPosition.valid()
+        if(
+            !this.bindlessHandles.restPosition.valid()
             || !this.bindlessHandles.skinnedPosition.valid()
             || !this.bindlessHandles.restNormal.valid()
             || !this.bindlessHandles.skinnedNormal.valid()

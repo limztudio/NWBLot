@@ -29,13 +29,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbCsgBuiltInCutterCoversSegment(
-    const NwbCsgCutter cutter,
-    const VectorSingle origin,
-    const VectorSingle direction,
-    const f32 tA,
-    const f32 tB
-){
+b8 NwbCsgBuiltInCutterCoversSegment(const NwbCsgCutter cutter, const VectorSingle origin, const VectorSingle direction, const f32 tA, const f32 tB){
     if(!(tB > tA))
         return false;
     const u32 flags = NwbUnpackU16Hi(cutter.localHalfExtentsZFlags);
@@ -148,24 +142,7 @@ VectorHalf NwbRefractionResolveAnalyticCsg(
             u32 foundCapCutter = s_ShaderCsgRayInvalidIndex;
             VectorSingle capNormal = VectorSingle(0.0f);
             const b8 p0OutsideOtherTrans = (uniqueEntryAssociated && internalBounce == 0u) || (NwbCsgRayHasSharedClosedTransparentSlice(csgH) && geom.hit && geom.instance == primaryInstance && !geom.frontFace);
-            if(!NwbCsgRayTryExactBoxInteriorCap<false, true>(
-                csgContextSlot,
-                csgH,
-                primaryInstance,
-                origin,
-                dir,
-                entryBias,
-                geom.hit,
-                geom.distance,
-                geom.instance,
-                geom.frontFace,
-                entryBias,
-                p0OutsideOtherTrans,
-                hitCap,
-                capT,
-                foundCapCutter,
-                capNormal
-            )){
+            if(!NwbCsgRayTryExactBoxInteriorCap<false, true>(csgContextSlot, csgH, primaryInstance, origin, dir, entryBias, geom.hit, geom.distance, geom.instance, geom.frontFace, entryBias, p0OutsideOtherTrans, hitCap, capT, foundCapCutter, capNormal)){
                 deferGeom = geom;
                 doDefer = true;
                 break;
@@ -287,22 +264,7 @@ VectorHalf NwbRefractionResolveAnalyticCsg(
                 bgMatFlags = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(bgGeom.instance).flags;
                 const b8 bgIsCsg = (bgMatFlags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
                 const b8 bgIsTrans = (bgMatFlags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
-                bgCertified = NwbCsgRayCertifyExteriorHit(
-                    csgContextSlot,
-                    csgH,
-                    bgOrigin,
-                    dir,
-                    localMinimum,
-                    bgGeom.distance,
-                    0.0f,
-                    bgGeom.instance,
-                    bgGeom.frontFace,
-                    bgIsCsg,
-                    bgIsTrans,
-                    false,
-                    true,
-                    bgExcludeInst
-                );
+                bgCertified = NwbCsgRayCertifyExteriorHit(csgContextSlot, csgH, bgOrigin, dir, localMinimum, bgGeom.distance, 0.0f, bgGeom.instance, bgGeom.frontFace, bgIsCsg, bgIsTrans, false, true, bgExcludeInst);
             }
 
             if(bgCertified){
@@ -347,23 +309,7 @@ VectorHalf NwbRefractionResolveAnalyticCsg(
     if(volumeExited)
         packedPathOrBias = entryBias;
     NwbRefractionStreamState deferState;
-    NwbRefractionPopulateStreamState(
-        s_ShaderRefractionStreamModeCsg,
-        queryIndex,
-        internalBounce,
-        true,
-        primaryInstance,
-        volumeExited,
-        exitedViaCap,
-        segOrigin,
-        dir,
-        packedPathOrBias,
-        entryBias,
-        entryIorCosinePacked,
-        contAtten,
-        deferGeom,
-        deferState
-    );
+    NwbRefractionPopulateStreamState(s_ShaderRefractionStreamModeCsg, queryIndex, internalBounce, true, primaryInstance, volumeExited, exitedViaCap, segOrigin, dir, packedPathOrBias, entryBias, entryIorCosinePacked, contAtten, deferGeom, deferState);
     deferState.uniqueEntryAssociated = uniqueEntryAssociated;
     NwbRefractionPackStreamStateWords(deferState, outWords);
     outOutcome = s_ShaderRefractionOutcomeDeferNextCsg;
@@ -414,16 +360,7 @@ class RefractionResolveHwAnalyticCsgPipeline{
             packed = streamState.packedPixel;
             const u32x2u pixel = NwbUnpackU16x2(packed);
             if(pixel.x < width && pixel.y < height){
-                const VectorHalf resolved = NwbRefractionResolveAnalyticCsg(
-                    tlas,
-                    materialContext,
-                    refractionTintCoverage,
-                    flags,
-                    pixel,
-                    streamState,
-                    outWords,
-                    outcome
-                );
+                const VectorHalf resolved = NwbRefractionResolveAnalyticCsg(tlas, materialContext, refractionTintCoverage, flags, pixel, streamState, outWords, outcome);
                 if(outcome == s_ShaderRefractionOutcomeResolved)
                     outputImage.storeUniform(pixel, f32x4(cast<f32>(resolved.x), cast<f32>(resolved.y), cast<f32>(resolved.z), cast<f32>(resolved.w)));
             }

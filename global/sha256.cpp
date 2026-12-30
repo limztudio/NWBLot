@@ -54,32 +54,18 @@ namespace __hidden_sha256{
     return s_Supported;
 }
 
-[[gnu::target("sha2,neon")]] inline void Armv8Sha2RoundQuad(
-    uint32x4_t& abcd,
-    uint32x4_t& efgh,
-    const uint32x4_t msg,
-    const u32 roundOffset
-)noexcept{
+[[gnu::target("sha2,neon")]] inline void Armv8Sha2RoundQuad(uint32x4_t& abcd, uint32x4_t& efgh, const uint32x4_t msg, const u32 roundOffset)noexcept{
     const uint32x4_t wk = vaddq_u32(msg, vld1q_u32(&Sha256Detail::s_RoundConstants[roundOffset]));
     const uint32x4_t prevAbcd = abcd;
     abcd = vsha256hq_u32(abcd, efgh, wk);
     efgh = vsha256h2q_u32(efgh, prevAbcd, wk);
 }
 
-[[gnu::target("sha2,neon")]] inline uint32x4_t Armv8Sha2ScheduleQuad(
-    const uint32x4_t m0,
-    const uint32x4_t m1,
-    const uint32x4_t m2,
-    const uint32x4_t m3
-)noexcept{
+[[gnu::target("sha2,neon")]] inline uint32x4_t Armv8Sha2ScheduleQuad(const uint32x4_t m0, const uint32x4_t m1, const uint32x4_t m2, const uint32x4_t m3)noexcept{
     return vsha256su1q_u32(vsha256su0q_u32(m0, m1), m2, m3);
 }
 
-[[gnu::target("sha2,neon")]] void CompressBlocksArmv8Sha2(
-    Array<u32, Sha256Detail::s_StateWordCount>& state,
-    const u8* blocks,
-    const usize blockCount
-)noexcept{
+[[gnu::target("sha2,neon")]] void CompressBlocksArmv8Sha2(Array<u32, Sha256Detail::s_StateWordCount>& state, const u8* blocks, const usize blockCount)noexcept{
     uint32x4_t abcd = vld1q_u32(state.data());
     uint32x4_t efgh = vld1q_u32(state.data() + 4u);
 
@@ -153,33 +139,19 @@ namespace __hidden_sha256{
 #endif
 }
 
-[[gnu::target("sha,sse4.1")]] inline void X86ShaNiRoundQuad(
-    __m128i& abef,
-    __m128i& cdgh,
-    const __m128i msg,
-    const u32 roundOffset
-)noexcept{
+[[gnu::target("sha,sse4.1")]] inline void X86ShaNiRoundQuad(__m128i& abef, __m128i& cdgh, const __m128i msg, const u32 roundOffset)noexcept{
     const __m128i wk = _mm_add_epi32(msg, _mm_loadu_si128(reinterpret_cast<const __m128i*>(&Sha256Detail::s_RoundConstants[roundOffset])));
     cdgh = _mm_sha256rnds2_epu32(cdgh, abef, wk);
     abef = _mm_sha256rnds2_epu32(abef, cdgh, _mm_shuffle_epi32(wk, 0x0E));
 }
 
-[[gnu::target("sha,sse4.1")]] inline __m128i X86ShaNiScheduleQuad(
-    const __m128i m0,
-    const __m128i m1,
-    const __m128i m2,
-    const __m128i m3
-)noexcept{
+[[gnu::target("sha,sse4.1")]] inline __m128i X86ShaNiScheduleQuad(const __m128i m0, const __m128i m1, const __m128i m2, const __m128i m3)noexcept{
     const __m128i t0 = _mm_sha256msg1_epu32(m0, m1);
     const __m128i t1 = _mm_alignr_epi8(m3, m2, 4);
     return _mm_sha256msg2_epu32(_mm_add_epi32(t0, t1), m3);
 }
 
-[[gnu::target("sha,sse4.1")]] void CompressBlocksX86ShaNi(
-    Array<u32, Sha256Detail::s_StateWordCount>& state,
-    const u8* blocks,
-    const usize blockCount
-)noexcept{
+[[gnu::target("sha,sse4.1")]] void CompressBlocksX86ShaNi(Array<u32, Sha256Detail::s_StateWordCount>& state, const u8* blocks, const usize blockCount)noexcept{
     const __m128i bswapMask = _mm_set_epi8(12, 13, 14, 15, 8, 9, 10, 11, 4, 5, 6, 7, 0, 1, 2, 3);
     __m128i abef = _mm_set_epi32(static_cast<int>(state[0u]), static_cast<int>(state[1u]), static_cast<int>(state[4u]), static_cast<int>(state[5u]));
     __m128i cdgh = _mm_set_epi32(static_cast<int>(state[2u]), static_cast<int>(state[3u]), static_cast<int>(state[6u]), static_cast<int>(state[7u]));
@@ -245,18 +217,7 @@ namespace __hidden_sha256{
 }
 #endif
 
-inline void ScalarRound(
-    const u32 a,
-    const u32 b,
-    const u32 c,
-    const u32 e,
-    const u32 f,
-    const u32 g,
-    const u32 k,
-    const u32 w,
-    u32& d,
-    u32& h
-)noexcept{
+inline void ScalarRound(const u32 a, const u32 b, const u32 c, const u32 e, const u32 f, const u32 g, const u32 k, const u32 w, u32& d, u32& h)noexcept{
     const u32 s1 = Sha256Detail::Rotate(e, Sha256Detail::s_RoundSigma1RotateA) ^ Sha256Detail::Rotate(e, Sha256Detail::s_RoundSigma1RotateB) ^ Sha256Detail::Rotate(e, Sha256Detail::s_RoundSigma1RotateC);
     const u32 ch = (e & f) ^ (~e & g);
     const u32 temp1 = h + s1 + ch + k + w;
@@ -266,11 +227,7 @@ inline void ScalarRound(
     h = temp1 + s0 + maj;
 }
 
-void CompressBlocksScalar(
-    Array<u32, Sha256Detail::s_StateWordCount>& state,
-    const u8* blocks,
-    const usize blockCount
-)noexcept{
+void CompressBlocksScalar(Array<u32, Sha256Detail::s_StateWordCount>& state, const u8* blocks, const usize blockCount)noexcept{
     for(usize blockIndex = 0u; blockIndex < blockCount; ++blockIndex){
         Array<u32, Sha256Detail::s_RoundCount> words;
         ShaBe32Detail::UnpackBlockWords(blocks, words.data());

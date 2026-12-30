@@ -44,12 +44,7 @@ b8 BuildNonBoxTaperedHull(mut HullShape outHull){
     return true;
 }
 
-b8 ConfigureSmokeGpuResidentEcsWorld(
-    mut World world,
-    mut PhysicsSystem physSys,
-    const SceneContextRef sceneContext,
-    const StringView label
-){
+b8 ConfigureSmokeGpuResidentEcsWorld(mut World world, mut PhysicsSystem physSys, const SceneContextRef sceneContext, const StringView label){
     physSys.setSceneContext(sceneContext);
     if(!physSys.validateResources()){
         error("PhysicsStressSmoke: {} PhysicsSystem GPU pipelines failed validation", label);
@@ -69,15 +64,7 @@ b8 ConfigureSmokeGpuResidentEcsWorld(
     return true;
 }
 
-Entity SpawnSmokeGpuResidentBodyEntity(
-    mut World world,
-    const VectorSingle pos,
-    const VectorSingle linVel,
-    const b8 isBox,
-    const VectorSingle boxHalfExtents,
-    const f32 sphereRadius,
-    const VectorSingle localScale
-){
+Entity SpawnSmokeGpuResidentBodyEntity(mut World world, const VectorSingle pos, const VectorSingle linVel, const b8 isBox, const VectorSingle boxHalfExtents, const f32 sphereRadius, const VectorSingle localScale){
     Entity ent = world.createEntity();
     mut TransformComponent xf = ent.addComponent<TransformComponent>();
     xf.position = f32x4(pos, 0.0f);

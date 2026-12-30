@@ -140,13 +140,7 @@ class FractureRuntimeMeshCpuState{
         const usize expectedSolidWords = ExpectedMeshletSolidTriangleWordCount(cast<u32>(cornerTotal));
         if(!PrepareSolidTopologyCache(vertCount, Span<u32>(this.buffers.triangleIndices), scratch.solidTopologyCache))
             return false;
-        if(!FinalizeMeshSolidTriangleWordsWithCache(
-            Span<f32x3u>(this.buffers.positions),
-            Span<u32>(this.buffers.triangleIndices),
-            scratch.solidTopologyCache,
-            scratch.solidTopologyScratch,
-            this.buffers.solidTriangleWords
-        ))
+        if(!FinalizeMeshSolidTriangleWordsWithCache(Span<f32x3u>(this.buffers.positions), Span<u32>(this.buffers.triangleIndices), scratch.solidTopologyCache, scratch.solidTopologyScratch, this.buffers.solidTriangleWords))
             return false;
         if(this.buffers.solidTriangleWords.size() != expectedSolidWords)
             return false;
@@ -191,11 +185,7 @@ class FractureMeshSystem : IRenderPass, IRuntimeMeshProvider{
     private u64 m_lastStructuralVersion = u64.max;
     private b8 m_frameSynced = false;
 
-    public FractureMeshSystem(
-        mut World world,
-        mut GraphicsRuntime graphics,
-        mut IRuntimeMeshRegistry runtimeMeshRegistry
-    ){
+    public FractureMeshSystem(mut World world, mut GraphicsRuntime graphics, mut IRuntimeMeshRegistry runtimeMeshRegistry){
         this.m_world = world;
         this.m_graphics = graphics;
         this.m_runtimeMeshRegistry = runtimeMeshRegistry;
@@ -322,16 +312,7 @@ class FractureMeshSystem : IRenderPass, IRuntimeMeshProvider{
 
         this.retireGpuBuffers(entry.gpu);
         const Name baseName = this.resolveEntityBaseName(entity);
-        if(!CreateRuntimeMeshDynamicGpuBuffers(
-            entity.id,
-            baseName,
-            "fracture_chunk_mesh",
-            false,
-            ResourceQueueSharing::GraphicsAndAsyncCompute,
-            entry.cpu.asUploadView(),
-            this.m_graphics,
-            entry.gpu
-        )){
+        if(!CreateRuntimeMeshDynamicGpuBuffers(entity.id, baseName, "fracture_chunk_mesh", false, ResourceQueueSharing::GraphicsAndAsyncCompute, entry.cpu.asUploadView(), this.m_graphics, entry.gpu)){
             entry.gpu.reset();
             entry.pendingUpload = false;
             return;
@@ -406,17 +387,8 @@ class FractureMeshSystem : IRenderPass, IRuntimeMeshProvider{
                     if(token.valid())
                         this.confirmEntityUpload(entity, editRevision);
                 });
-            hooks.setDiscarded(
-                lambda[mut this]() -> void{
-                    this.m_frameSynced = false;
-                });
-            if(!DeclareRuntimeMeshDynamicTopologyUploads(
-                it.value().gpu,
-                it.value().cpu.asUploadView(),
-                hooks,
-                graph,
-                this.m_uploadTasksScratch
-            ))
+            hooks.setDiscarded(lambda[mut this]() -> void{ this.m_frameSynced = false; });
+            if(!DeclareRuntimeMeshDynamicTopologyUploads(it.value().gpu, it.value().cpu.asUploadView(), hooks, graph, this.m_uploadTasksScratch))
                 return MakeUnexpected(Failure());
         }
 

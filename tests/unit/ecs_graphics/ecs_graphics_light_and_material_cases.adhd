@@ -237,8 +237,7 @@ class MaterialTypedByteRangeTestContext{
 
 
 MatrixSingle MakeTranslationJointMatrix(const f32 x, const f32 y, const f32 z){
-    return MatrixSingle(VectorSingle(1.0f, 0.0f, 0.0f, x), VectorSingle(0.0f, 1.0f, 0.0f, y),
-        VectorSingle(0.0f, 0.0f, 1.0f, z), VectorSingle(0.0f, 0.0f, 0.0f, 1.0f));
+    return MatrixSingle(VectorSingle(1.0f, 0.0f, 0.0f, x), VectorSingle(0.0f, 1.0f, 0.0f, y), VectorSingle(0.0f, 0.0f, 1.0f, z), VectorSingle(0.0f, 0.0f, 0.0f, 1.0f));
 }
 
 MatrixSingle MakeNonUniformScaleJointMatrix(){ return MatrixScaling(2.0f, 1.0f, 1.0f); }
@@ -292,8 +291,7 @@ MeshSkinningRuntimeInstance MakeTriangleInstance(){
     }
     for(const u32 index : s_TriangleIndices)
         instance.meshletPrimitiveIndices.push_back(cast<u8>(index));
-    const b8 encoded = EncodeMeshletRefDeltas(positions, attributes, true, unpackedMeshlets, lambda[](const usize index, const auto reason) -> b8{ return false; },
-        instance.meshlets, instance.meshletPositionRefDeltas, instance.meshletAttributeRefDeltas);
+    const b8 encoded = EncodeMeshletRefDeltas(positions, attributes, true, unpackedMeshlets, lambda[](const usize index, const auto reason) -> b8{ return false; }, instance.meshlets, instance.meshletPositionRefDeltas, instance.meshletAttributeRefDeltas);
     assert(encoded, "Triangle fixture must encode meshlet references");
     EXPECT_TRUE(encoded);
     instance.meshletPositionRefCount = cast<u32>(positions.size());
@@ -661,11 +659,7 @@ void VerifyEcsGraphics_FrameGraphPacketSubmissionStatisticsRejectsInvalidQueueOr
 
 void VerifyEcsGraphics_FrameGraphBuilderCopiesOwnerBoundPacketSubmissionStatistics(){
     FrameGraphPacketStatsTestContext context = FrameGraphPacketStatsTestContext();
-    const FrameGraphNodeHandle owner = context.addOwnerPass(
-        Name(s_EcsCasePacketOwner),
-        "Packet owner",
-        BuildFrameGraphRuntimeStatistics(MakeValidRuntimeStatistics(), 41u, 41u)
-    );
+    const FrameGraphNodeHandle owner = context.addOwnerPass(Name(s_EcsCasePacketOwner), "Packet owner", BuildFrameGraphRuntimeStatistics(MakeValidRuntimeStatistics(), 41u, 41u));
     ASSERT_TRUE(owner.valid());
     FrameGraphPacketSubmissionStatisticsRecord statistics = BuildFrameGraphPacketSubmissionStatistics(MakeValidPacketSubmissionStatistics(), owner.index);
     FrameGraphPacketSubmissionStatisticsRecord excessiveDuration = statistics;
@@ -1231,10 +1225,7 @@ void VerifyLightingContentStamp_OnlyTheSelectedLightPrefixContributes(){
     lights[1u].colorIntensity.w = 0.0f;
     EXPECT_EQ(ComputeSceneLightingContentHash(shading, LightMaterialSceneLightSpan(lights.data(), 1u)), original);
     EXPECT_NE(ComputeSceneLightingContentHash(shading, LightMaterialSceneLightSpan(lights.data(), 2u)), original);
-    EXPECT_EQ(
-        ComputeSceneLightingContentHash(shading, LightMaterialSceneLightSpan()),
-        ComputeSceneLightingContentHash(shading, LightMaterialSceneLightSpan(lights.data(), 0u))
-    );
+    EXPECT_EQ(ComputeSceneLightingContentHash(shading, LightMaterialSceneLightSpan()), ComputeSceneLightingContentHash(shading, LightMaterialSceneLightSpan(lights.data(), 0u)));
 }
 
 

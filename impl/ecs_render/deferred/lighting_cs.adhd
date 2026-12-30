@@ -196,15 +196,9 @@ class DeferredLightingPipeline{
 #if NWB_DEFERRED_SURFEL_FACTOR >= 2 || NWB_DEFERRED_CAUSTIC_MODE == 1
         if(needFullWorldLds){
             {
-                const i32x3u selfCoord = i32x3u(
-                    cast<i32>(Min(groupFullBaseX + groupThreadID.x, fullWidth - 1u)),
-                    cast<i32>(Min(groupFullBaseY + groupThreadID.y, fullHeight - 1u)),
-                    0
-                );
+                const i32x3u selfCoord = i32x3u(cast<i32>(Min(groupFullBaseX + groupThreadID.x, fullWidth - 1u)), cast<i32>(Min(groupFullBaseY + groupThreadID.y, fullHeight - 1u)), 0);
                 selfWorldLoad = VectorSingle(resources.gbufferWorldPosition.loadUniform(selfCoord));
-                g_NwbLightingFullWorld[groupThreadID.y * s_DeferredLightingFullWorldSideX + groupThreadID.x] = f16x4(
-                    cast<f16>(selfWorldLoad.x), cast<f16>(selfWorldLoad.y), cast<f16>(selfWorldLoad.z), 0.0h
-                );
+                g_NwbLightingFullWorld[groupThreadID.y * s_DeferredLightingFullWorldSideX + groupThreadID.x] = f16x4(cast<f16>(selfWorldLoad.x), cast<f16>(selfWorldLoad.y), cast<f16>(selfWorldLoad.z), 0.0h);
             }
             if(lane <= s_ShaderDeferredLightingGroupSizeX + s_ShaderDeferredLightingGroupSizeY){
                 u32 bx = s_ShaderDeferredLightingGroupSizeX;
@@ -213,15 +207,9 @@ class DeferredLightingPipeline{
                     bx = lane - s_ShaderDeferredLightingGroupSizeY;
                     by = s_ShaderDeferredLightingGroupSizeY;
                 }
-                const i32x3u borderCoord = i32x3u(
-                    cast<i32>(Min(groupFullBaseX + bx, fullWidth - 1u)),
-                    cast<i32>(Min(groupFullBaseY + by, fullHeight - 1u)),
-                    0
-                );
+                const i32x3u borderCoord = i32x3u(cast<i32>(Min(groupFullBaseX + bx, fullWidth - 1u)), cast<i32>(Min(groupFullBaseY + by, fullHeight - 1u)), 0);
                 const VectorSingle borderWorldLoad = VectorSingle(resources.gbufferWorldPosition.loadUniform(borderCoord));
-                g_NwbLightingFullWorld[by * s_DeferredLightingFullWorldSideX + bx] = f16x4(
-                    cast<f16>(borderWorldLoad.x), cast<f16>(borderWorldLoad.y), cast<f16>(borderWorldLoad.z), 0.0h
-                );
+                g_NwbLightingFullWorld[by * s_DeferredLightingFullWorldSideX + bx] = f16x4(cast<f16>(borderWorldLoad.x), cast<f16>(borderWorldLoad.y), cast<f16>(borderWorldLoad.z), 0.0h);
             }
             GroupMemoryBarrierWithGroupSync();
         }

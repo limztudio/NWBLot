@@ -30,14 +30,16 @@ class RayTracingSceneGraphResources{
     public b8 hardwareAvailable = false;
 
     public b8 valid()const{
-        return this.hardwareAvailable
+        return
+            this.hardwareAvailable
             && this.sceneTlas.valid()
             && this.tlas.valid()
             && this.materialContextSlotsBuffer.valid()
             && this.instanceMaterialBuffer.valid()
             && this.materialTypedBuffer.valid()
             && this.instanceBuffer.valid()
-            && this.opticalScene.valid();
+            && this.opticalScene.valid()
+        ;
     }
 }
 

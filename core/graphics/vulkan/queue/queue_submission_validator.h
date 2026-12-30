@@ -13,7 +13,9 @@ NWB_VULKAN_BEGIN
 
 class Queue::SubmissionValidator final : NoCopy{
 public:
-    explicit SubmissionValidator(Queue& queue)noexcept : m_queue(queue){}
+    explicit SubmissionValidator(Queue& queue)noexcept
+        : m_queue(queue)
+    {}
 
 
 public:

@@ -189,14 +189,7 @@ b8 AssetTypeCanUseSkinning(const OutputAssetType assetType){
     return assetType == OutputAssetType::Bunch || assetType == OutputAssetType::Model || AssetTypeRequiresSkinning(assetType);
 }
 
-b8 ValidateFbxOutputMode(
-    const OutputAssetType assetType,
-    const b8 separateAssets,
-    const b8 hasMeshSkin,
-    const b8 hasSkeletonJoints,
-    const b8 hasBindPoses,
-    const b8 hasInverseBindMatrices
-){
+b8 ValidateFbxOutputMode(const OutputAssetType assetType, const b8 separateAssets, const b8 hasMeshSkin, const b8 hasSkeletonJoints, const b8 hasBindPoses, const b8 hasInverseBindMatrices){
     if(separateAssets && assetType != OutputAssetType::Bunch){
         error("Failed to write NWB asset: --separate-assets is only valid with asset type 'bunch'");
         return false;

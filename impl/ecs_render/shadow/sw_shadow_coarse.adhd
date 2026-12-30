@@ -45,20 +45,8 @@ void NwbSwShadowCoarseTrace<const u32 occluder>(
         const f32 slot = light.params.z;
         if(slot < 0.0f)
             continue;
-        const VectorHalf transmittance = NwbSwShadowLightVisible<occluder, false>(
-            materialContextSlots,
-            instanceCount,
-            worldPosition,
-            normal,
-            light,
-            VectorSingle(0.0f)
-        );
-        coarse.store(u32x3u(coarsePixel.x, coarsePixel.y, cast<u32>(slot)), f32x4(
-            cast<f32>(transmittance.x),
-            cast<f32>(transmittance.y),
-            cast<f32>(transmittance.z),
-            1.0f
-        ));
+        const VectorHalf transmittance = NwbSwShadowLightVisible<occluder, false>(materialContextSlots, instanceCount, worldPosition, normal, light, VectorSingle(0.0f));
+        coarse.store(u32x3u(coarsePixel.x, coarsePixel.y, cast<u32>(slot)), f32x4(cast<f32>(transmittance.x), cast<f32>(transmittance.y), cast<f32>(transmittance.z), 1.0f));
     }
 }
 

@@ -76,11 +76,7 @@ b8 HasTransparentCsgWork(const b8 hasTransparentStaticWork, const b8 hasTranspar
 }
 
 
-Expected<CsgStructuredBufferCapacity> ResolveCsgStructuredBufferCapacity(
-    const usize currentCapacity,
-    const usize requiredCount,
-    const usize elementByteSize
-){
+Expected<CsgStructuredBufferCapacity> ResolveCsgStructuredBufferCapacity(const usize currentCapacity, const usize requiredCount, const usize elementByteSize){
     assert(elementByteSize != 0u);
     if(requiredCount > usize.max / elementByteSize)
         return MakeUnexpected(Failure());
@@ -93,13 +89,7 @@ Expected<CsgStructuredBufferCapacity> ResolveCsgStructuredBufferCapacity(
     return resolved;
 }
 
-Expected<u64> ResolveCsgTraceContextBufferCapacity(
-    const b8 heapInitialized,
-    const usize byteCount,
-    const u64 maxStorageBufferRange,
-    const b8 hasExistingBuffer,
-    const u64 previousCapacity
-){
+Expected<u64> ResolveCsgTraceContextBufferCapacity(const b8 heapInitialized, const usize byteCount, const u64 maxStorageBufferRange, const b8 hasExistingBuffer, const u64 previousCapacity){
     const u64 maximumCapacity = Min(maxStorageBufferRange, cast<u64>(u32.max));
     if(!heapInitialized || byteCount == 0u || cast<u64>(byteCount) > maximumCapacity){
         error("RendererSystem: current CSG ray context exceeds storage capacity");

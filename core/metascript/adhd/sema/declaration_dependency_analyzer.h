@@ -19,7 +19,10 @@ NWB_ADHD_BEGIN
 
 class DeclarationDependencyAnalyzer final{
 public:
-    DeclarationDependencyAnalyzer(MetaArena& arena, const SymbolTable& symbols)noexcept : m_arena(arena), m_symbols(symbols){}
+    DeclarationDependencyAnalyzer(MetaArena& arena, const SymbolTable& symbols)noexcept
+        : m_arena(arena)
+        , m_symbols(symbols)
+    {}
 
 
 public:

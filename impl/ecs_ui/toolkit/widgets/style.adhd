@@ -222,16 +222,7 @@ Name ResolveCheckboxPreferredName(const WidgetStyle style, const b8 enabled, con
     return style.checkbox;
 }
 
-void ResolveCheckboxPlacement(
-    const Rect bounds,
-    const f32 checkboxExtent,
-    const f32 gap,
-    const Point measured,
-    mut Rect outSquare,
-    mut Rect outMark,
-    mut Rect outTextClip,
-    mut Point outOrigin
-){
+void ResolveCheckboxPlacement(const Rect bounds, const f32 checkboxExtent, const f32 gap, const Point measured, mut Rect outSquare, mut Rect outMark, mut Rect outTextClip, mut Point outOrigin){
     const f32 squareOffsetY = Max(0.0f, (bounds.height - checkboxExtent) * s_RectCenterFraction);
     outSquare = Rect(bounds.x, bounds.y + squareOffsetY, checkboxExtent, checkboxExtent);
     const f32 inset = checkboxExtent * s_CheckmarkInsetFraction;
@@ -275,16 +266,7 @@ Point ResolveCheckboxIntrinsicSize(const Point textBounds, const f32 checkboxExt
     return Point(textBounds.x + checkboxExtent + gap, Max(textBounds.y, checkboxExtent));
 }
 
-void ResolveCollapsibleHeaderLayout(
-    const Rect bounds,
-    const Insets padding,
-    const f32 indicatorExtent,
-    const f32 gap,
-    const Point measured,
-    mut Rect outIndicator,
-    mut Rect outTextClip,
-    mut Point outOrigin
-){
+void ResolveCollapsibleHeaderLayout(const Rect bounds, const Insets padding, const f32 indicatorExtent, const f32 gap, const Point measured, mut Rect outIndicator, mut Rect outTextClip, mut Point outOrigin){
     const Rect inner = InsetUiRectBounds(bounds, padding);
     const f32 extent = Min(indicatorExtent, inner.height);
     const f32 indicatorY = inner.y + Max(0.0f, (inner.height - extent) * s_RectCenterFraction);

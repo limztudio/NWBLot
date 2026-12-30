@@ -161,12 +161,7 @@ Manifold CollidePlaneAndHeightfieldRaw(
             const f32 rawH = hfB.heights[cast<usize>(cz) * cast<usize>(hfB.cols) + cast<usize>(cx)];
             if(!IsFinite(VectorSingle(rawH)))
                 continue;
-            const VectorSingle v = VectorSingle(
-                hfB.originMaxY.x + cast<f32>(cx) * hfB.scaleMinMaxY.x,
-                hfB.originMaxY.y + rawH * hfB.scaleMinMaxY.y,
-                pz,
-                0.0f
-            ) * scaleB;
+            const VectorSingle v = VectorSingle(hfB.originMaxY.x + cast<f32>(cx) * hfB.scaleMinMaxY.x, hfB.originMaxY.y + rawH * hfB.scaleMinMaxY.y, pz, 0.0f) * scaleB;
             const f32 sd = Dot(planeNInB.xyz, v.xyz) - planeDInB - effThick;
             if(sd <= maxDistance){
                 const u32 cellX = Min(cx, maxCx);
@@ -175,17 +170,7 @@ Manifold CollidePlaneAndHeightfieldRaw(
                     continue;
                 const VectorSingle wB = TransformPointValues(posB, rotB, v) - nAtoB * effThick;
                 const VectorSingle wA = wB - nAtoB * sd;
-                PushMeshCandidateWithTris(
-                    (wA + wB) * 0.5f,
-                    wA - posA,
-                    wB - posB,
-                    nAtoB,
-                    sd,
-                    MakeFeatureId(6u, 0u, 7u, cast<u8>(cellIdx & 0xffu)),
-                    s_NullIndex,
-                    cellIdx,
-                    candidates
-                );
+                PushMeshCandidateWithTris((wA + wB) * 0.5f, wA - posA, wB - posB, nAtoB, sd, MakeFeatureId(6u, 0u, 7u, cast<u8>(cellIdx & 0xffu)), s_NullIndex, cellIdx, candidates);
             }
         }
     }
@@ -194,11 +179,7 @@ Manifold CollidePlaneAndHeightfieldRaw(
     return m;
 }
 
-void ShiftManifoldAnchorsByDelta(
-    const VectorSingle shiftA,
-    const VectorSingle shiftB,
-    mut Manifold m
-){
+void ShiftManifoldAnchorsByDelta(const VectorSingle shiftA, const VectorSingle shiftB, mut Manifold m){
     const u32 count = m.pointCount();
     if(count == 0u)
         return;
@@ -226,11 +207,7 @@ f32 ManifoldMinSeparation(const Manifold m){
     return bestSep;
 }
 
-void InsertOrReplaceDeepestMultiManifold(
-    const Manifold cand,
-    mut Manifold ioPrimary,
-    mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> ioExtras
-){
+void InsertOrReplaceDeepestMultiManifold(const Manifold cand, mut Manifold ioPrimary, mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> ioExtras){
     if(cand.pointCount() == 0u)
         return;
     if(ioPrimary.pointCount() == 0u){
@@ -262,21 +239,13 @@ void InsertOrReplaceDeepestMultiManifold(
         ioExtras[shallowIdx] = displaced;
 }
 
-void AppendMergedMultiManifold(
-    const Manifold candPrimary,
-    const FixedVector<Manifold, s_MaxExtraManifoldsPerContact> candExtras,
-    mut Manifold ioPrimary,
-    mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> ioExtras
-){
+void AppendMergedMultiManifold(const Manifold candPrimary, const FixedVector<Manifold, s_MaxExtraManifoldsPerContact> candExtras, mut Manifold ioPrimary, mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> ioExtras){
     InsertOrReplaceDeepestMultiManifold(candPrimary, ioPrimary, ioExtras);
     for(usize i = 0u; i < candExtras.size(); ++i)
         InsertOrReplaceDeepestMultiManifold(candExtras[i], ioPrimary, ioExtras);
 }
 
-void FlipMultiManifoldsInPlace(
-    mut Manifold ioPrimary,
-    mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> ioExtras
-){
+void FlipMultiManifoldsInPlace(mut Manifold ioPrimary, mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> ioExtras){
     if(ioPrimary.pointCount() > 0u)
         ioPrimary = FlipManifoldNormalAndAnchors(ioPrimary);
     for(usize i = 0u; i < ioExtras.size(); ++i){
@@ -285,12 +254,7 @@ void FlipMultiManifoldsInPlace(
     }
 }
 
-void ShiftMultiManifoldsAnchorsByDelta(
-    const VectorSingle shiftA,
-    const VectorSingle shiftB,
-    mut Manifold ioPrimary,
-    mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> ioExtras
-){
+void ShiftMultiManifoldsAnchorsByDelta(const VectorSingle shiftA, const VectorSingle shiftB, mut Manifold ioPrimary, mut FixedVector<Manifold, s_MaxExtraManifoldsPerContact> ioExtras){
     ShiftManifoldAnchorsByDelta(shiftA, shiftB, ioPrimary);
     for(usize i = 0u; i < ioExtras.size(); ++i)
         ShiftManifoldAnchorsByDelta(shiftA, shiftB, ioExtras[i]);
@@ -432,17 +396,7 @@ void CollideConvexProxyAndScaledMeshMulti(
                         deepestSep = sep;
                         chosenNormal = candN;
                     }
-                    PushMeshCandidateWithTris(
-                        candPt,
-                        candAncA,
-                        candAncB,
-                        candN,
-                        sep,
-                        MakeFeatureId(5u, cast<u8>(pi), 3u, cast<u8>(ti & 0xffu)),
-                        s_NullIndex,
-                        ti,
-                        candidates
-                    );
+                    PushMeshCandidateWithTris(candPt, candAncA, candAncB, candN, sep, MakeFeatureId(5u, cast<u8>(pi), 3u, cast<u8>(ti & 0xffu)), s_NullIndex, ti, candidates);
                 }
             }
         }
@@ -626,13 +580,7 @@ void CollideConvexProxyAndScaledSdfMulti(
     TransformLocalAabbValuesToWorld(qMin, qMax, proxyA.radius + maxDistance, localPosA, localRotA, aabbMin, aabbMax);
     VectorSingle sdfMinScaled(0.0f);
     VectorSingle sdfMaxScaled(0.0f);
-    TransformAabbByScaleValues(
-        VectorSingle(sdfB.boundsMin, 0.0f) - VectorSingle(sdfB.margin),
-        VectorSingle(sdfB.boundsMax, 0.0f) + VectorSingle(sdfB.margin),
-        scaleB,
-        sdfMinScaled,
-        sdfMaxScaled
-    );
+    TransformAabbByScaleValues(VectorSingle(sdfB.boundsMin, 0.0f) - VectorSingle(sdfB.margin), VectorSingle(sdfB.boundsMax, 0.0f) + VectorSingle(sdfB.margin), scaleB, sdfMinScaled, sdfMaxScaled);
     if(!AabbOverlapsValues(aabbMin, aabbMax, sdfMinScaled, sdfMaxScaled))
         return;
 
@@ -900,13 +848,7 @@ void ComputeScaledSdfQueryBoundsInTarget(
     RelativeTransformValues(posA, rotA, posB, rotB, outRelPosBtoA, outRelRotBtoA);
     VectorSingle sdfMinScaled(0.0f);
     VectorSingle sdfMaxScaled(0.0f);
-    TransformAabbByScaleValues(
-        VectorSingle(sdfA.boundsMin, 0.0f) - VectorSingle(sdfA.margin),
-        VectorSingle(sdfA.boundsMax, 0.0f) + VectorSingle(sdfA.margin),
-        scaleA,
-        sdfMinScaled,
-        sdfMaxScaled
-    );
+    TransformAabbByScaleValues(VectorSingle(sdfA.boundsMin, 0.0f) - VectorSingle(sdfA.margin), VectorSingle(sdfA.boundsMax, 0.0f) + VectorSingle(sdfA.margin), scaleA, sdfMinScaled, sdfMaxScaled);
     VectorSingle qMinScaledB(0.0f);
     VectorSingle qMaxScaledB(0.0f);
     TransformLocalAabbValuesToWorld(sdfMinScaled, sdfMaxScaled, targetPadding, outRelPosAtoB, outRelRotAtoB, qMinScaledB, qMaxScaledB);
@@ -1027,7 +969,26 @@ void CollideSdfAndHeightfieldMulti(
                 pts[2u] = f32x4(tv2);
                 pts[3u] = f32x4((tv0 + tv1 + tv2) * (1.0f / 3.0f));
                 for(usize si = 0u; si < 4u; ++si){
-                    TryPushScaledSdfSampleCandidate(sdfA, invScaleA, posA, rotA, relPosBtoA, relRotBtoA, posB, rotB, VectorSingle(pts[si], 0.0f), thickB, maxDistance, true, triWorldN, MakeFeatureId(7u, cast<u8>(si), 7u, cast<u8>(cellIdx & 0xffu)), cellIdx, deepestSep, chosenNormal, candidates);
+                    TryPushScaledSdfSampleCandidate(
+                        sdfA,
+                        invScaleA,
+                        posA,
+                        rotA,
+                        relPosBtoA,
+                        relRotBtoA,
+                        posB,
+                        rotB,
+                        VectorSingle(pts[si], 0.0f),
+                        thickB,
+                        maxDistance,
+                        true,
+                        triWorldN,
+                        MakeFeatureId(7u, cast<u8>(si), 7u, cast<u8>(cellIdx & 0xffu)),
+                        cellIdx,
+                        deepestSep,
+                        chosenNormal,
+                        candidates
+                    );
                 }
             }
         }
@@ -1094,7 +1055,26 @@ void CollideSdfAndChainMulti(
                 const VectorSingle vb = VectorSingle(chainB.vertices[(cast<usize>(segIdx) + 1u) % vCount], 0.0f) * scaleB;
                 for(u32 si = 0u; si < 3u; ++si){
                     const VectorSingle segPt = Lerp(va, vb, VectorSingle(cast<f32>(si) * 0.5f));
-                    TryPushScaledSdfSampleCandidate(sdfA, invScaleA, posA, rotA, relPosBtoA, relRotBtoA, posB, rotB, segPt, chainR, maxDistance, false, VectorSingle(0.0f), MakeFeatureId(7u, cast<u8>(si), 2u, cast<u8>(segIdx & 0xffu)), segIdx, deepestSep, chosenNormal, candidates);
+                    TryPushScaledSdfSampleCandidate(
+                        sdfA,
+                        invScaleA,
+                        posA,
+                        rotA,
+                        relPosBtoA,
+                        relRotBtoA,
+                        posB,
+                        rotB,
+                        segPt,
+                        chainR,
+                        maxDistance,
+                        false,
+                        VectorSingle(0.0f),
+                        MakeFeatureId(7u, cast<u8>(si), 2u, cast<u8>(segIdx & 0xffu)),
+                        segIdx,
+                        deepestSep,
+                        chosenNormal,
+                        candidates
+                    );
                 }
             }
         }

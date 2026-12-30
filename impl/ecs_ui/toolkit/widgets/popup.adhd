@@ -51,14 +51,7 @@ class PopupState : NoCopy{
     }
 
     public void bindParent(const PopupToken parent){
-        BindPopupParentState(
-            parent,
-            this.m_openGeneration,
-            this.m_open,
-            this.m_parentBound,
-            this.m_parent,
-            this.m_parentOpenGeneration
-        );
+        BindPopupParentState(parent, this.m_openGeneration, this.m_open, this.m_parentBound, this.m_parent, this.m_parentOpenGeneration);
     }
 }
 

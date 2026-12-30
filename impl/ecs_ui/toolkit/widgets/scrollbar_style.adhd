@@ -10,11 +10,15 @@
 
 Expected<ScrollPlacement> CalculateScrollPlacement(const Rect bounds, const Rect inheritedClip, const Insets padding, const f32 scrollbarWidth, const f32 minimumThumb, const u64 rowCount, const f32 rowHeight, const f64 offset){
     if(
-        !IsValidUiRect(bounds) || !IsValidUiRect(inheritedClip) || !IsValidUiPadding(padding)
+        !IsValidUiRect(bounds)
+        || !IsValidUiRect(inheritedClip)
+        || !IsValidUiPadding(padding)
         || !IsFinite(VectorSingle(scrollbarWidth, minimumThumb, rowHeight, 0.0f))
         || scrollbarWidth < 0.0f
         || minimumThumb < 0.0f
-        || rowHeight <= 0.0f || !IsFinite(VectorDouble(offset)) || offset < 0.0
+        || rowHeight <= 0.0f
+        || !IsFinite(VectorDouble(offset))
+        || offset < 0.0
     )
         return MakeUnexpected(Failure());
     const VectorDouble inset = ComputeInsetUiRectBounds(bounds, padding);
@@ -115,10 +119,14 @@ void CalculateVariableRowScrollRange(const Span<f64> rowOffsets, const f64 clamp
 
 Expected<Rect> CalculateScrollRowBounds(const u64 index, const ScrollPlacement placement, const f32 rowHeight){
     if(
-        index < placement.firstRow || index >= placement.endRow || index >= placement.rowCount
+        index < placement.firstRow
+        || index >= placement.endRow
+        || index >= placement.rowCount
         || !IsValidUiRect(placement.viewport)
-        || !IsFinite(VectorDouble(placement.offset)) || placement.offset < 0.0
-        || !IsFinite(VectorSingle(rowHeight)) || rowHeight <= 0.0f
+        || !IsFinite(VectorDouble(placement.offset))
+        || placement.offset < 0.0
+        || !IsFinite(VectorSingle(rowHeight))
+        || rowHeight <= 0.0f
     )
         return MakeUnexpected(Failure());
     const f64 y = (cast<f64>(index) * cast<f64>(rowHeight) - placement.offset) + cast<f64>(placement.viewport.y);
@@ -132,10 +140,13 @@ Expected<Rect> CalculateScrollRowBounds(const u64 index, const ScrollPlacement p
 
 Expected<Rect> CalculateVariableScrollRowBounds(const u64 index, const ScrollPlacement placement, const Span<f64> rowOffsets){
     if(
-        index < placement.firstRow || index >= placement.endRow || index >= placement.rowCount
+        index < placement.firstRow
+        || index >= placement.endRow
+        || index >= placement.rowCount
         || rowOffsets.size() != cast<usize>(placement.rowCount) + 1u
         || !IsValidUiRect(placement.viewport)
-        || !IsFinite(VectorDouble(placement.offset)) || placement.offset < 0.0
+        || !IsFinite(VectorDouble(placement.offset))
+        || placement.offset < 0.0
     )
         return MakeUnexpected(Failure());
     const f64 rowTop = rowOffsets[cast<usize>(index)];
@@ -174,10 +185,14 @@ b8 IsValidScrollbarPlacement(const ScrollbarPlacement bar, const ScrollAxis axis
     const f32 thumbRight = ends.z;
     const f32 thumbBottom = ends.w;
     if(
-        trackWidth < 0.0f || trackHeight < 0.0f || thumbWidth < 0.0f || thumbHeight < 0.0f
+        trackWidth < 0.0f
+        || trackHeight < 0.0f
+        || thumbWidth < 0.0f
+        || thumbHeight < 0.0f
         || !IsFinite(VectorSingle(trackRight, trackBottom, thumbRight, thumbBottom))
         || bar.maximum != expectedMaximum
-        || bar.offset < 0.0 || bar.offset > bar.maximum
+        || bar.offset < 0.0
+        || bar.offset > bar.maximum
         || (bar.viewportExtent > 0.0 && bar.maximum > 0.0 && bar.maximum >= bar.contentExtent)
     )
         return false;

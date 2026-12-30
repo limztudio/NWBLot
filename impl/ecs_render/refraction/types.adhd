@@ -137,15 +137,7 @@ void CopyRefractionDiagnosticCounters(const Span<u32> completedCounters, mut Ref
     latest.overflowFlags = completedCounters[s_ShaderRefractionCounterOverflowFlags / s_ShaderRefractionDiagnosticWordBytes];
 }
 
-RefractionStatistics MakeRefractionSnapshotMetadata(
-    const u32 frameIndex,
-    const u64 graphicsFrameIndex,
-    const u32 width,
-    const u32 height,
-    const b8 hardwareRequested,
-    const b8 usesHardwareTrace,
-    const b8 csg
-){
+RefractionStatistics MakeRefractionSnapshotMetadata(const u32 frameIndex, const u64 graphicsFrameIndex, const u32 width, const u32 height, const b8 hardwareRequested, const b8 usesHardwareTrace, const b8 csg){
     RefractionStatistics metadata;
     metadata.frameIndex = frameIndex;
     metadata.graphicsFrameIndex = graphicsFrameIndex;
@@ -165,11 +157,7 @@ void LogCreatedRefractionResolvePipeline(const b8 hardware, const b8 dense){
     if(dense)
         densityLabel = "dense grid";
     [essential]
-    info(
-        "RendererSystem: created refraction resolve pipeline ({}, {})"
-        , traceLabel
-        , densityLabel
-    );
+    info("RendererSystem: created refraction resolve pipeline ({}, {})", traceLabel, densityLabel);
 }
 
 void LogAcceptedRefractionResolveIfNeeded(const b8 usedHardware, mut b8 inOutLogged){
@@ -179,10 +167,7 @@ void LogAcceptedRefractionResolveIfNeeded(const b8 usedHardware, mut b8 inOutLog
     if(usedHardware)
         routeLabel = "hardware";
     [essential]
-    info(
-        "AVBOIT refraction resolve: {}"
-        , routeLabel
-    );
+    info("AVBOIT refraction resolve: {}", routeLabel);
     inOutLogged = true;
 }
 

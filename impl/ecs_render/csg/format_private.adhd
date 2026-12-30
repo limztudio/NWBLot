@@ -10,10 +10,11 @@
 
 const FormatSupport s_CsgStorageFormatSupport = FormatSupport::Texture | FormatSupport::ShaderUavStore;
 
-Format SelectCsgFormat(
-    const Format candidate,
-    mut Device device
-){
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Format SelectCsgFormat(const Format candidate, mut Device device){
     Array<Format, 1u> candidates;
     candidates[0u] = candidate;
     return SelectSupportedFormat(candidates, s_CsgStorageFormatSupport, device);

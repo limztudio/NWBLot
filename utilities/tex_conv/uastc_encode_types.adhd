@@ -78,22 +78,12 @@ Expected<usize> TryComputeTexConvPayloadByteCount(const u64 primaryByteCount, co
     return cast<usize>(primaryByteCount) * multiplier;
 }
 
-VectorSingle AccumulateVolumeMipZSlabTexel(
-    const VolumeMipZSlabRange range,
-    const u32 sourceZ,
-    const u32 targetDepth,
-    const VectorSingle color,
-    const VectorSingle currentSum
-){
+VectorSingle AccumulateVolumeMipZSlabTexel(const VolumeMipZSlabRange range, const u32 sourceZ, const u32 targetDepth, const VectorSingle color, const VectorSingle currentSum){
     const f32 overlap = ComputeVolumeMipZSlabOverlap(range, sourceZ, targetDepth);
     return currentSum + color * overlap;
 }
 
-Array<u8, 4u> QuantizeTexConvUnormBytes(
-    const VectorSingle color,
-    const b8 alphaOnly,
-    const u8 opaqueAlphaUnorm8
-){
+Array<u8, 4u> QuantizeTexConvUnormBytes(const VectorSingle color, const b8 alphaOnly, const u8 opaqueAlphaUnorm8){
     const VectorSingle quantized = QuantizeUnorm(color);
     Array<u8, 4u> outBytes;
     if(alphaOnly){
@@ -127,24 +117,19 @@ b8 IsValidTexConvEncodedSliceDesc(
     const u64 expectedPlaneByteCount,
     const usize currentSliceEntry
 ){
-    return sourceFileIndex < expectedSliceCount
+    return
+        sourceFileIndex < expectedSliceCount
         && mipIndex == 0u
         && origWidth == expectedWidth
         && origHeight == expectedHeight
         && numBlocksX == expectedBlockCountX
         && numBlocksY == expectedBlockCountY
         && currentSliceEntry == s_InvalidSlice
-        && cast<u64>(sliceByteCount) == expectedPlaneByteCount;
+        && cast<u64>(sliceByteCount) == expectedPlaneByteCount
+    ;
 }
 
-Expected<TexConvAlphaTransport> TryResolveTexConvAlphaTransport(
-    const b8 found,
-    const b8 opaque,
-    const b8 isUastcLdr4x4,
-    const b8 constant,
-    const u8 firstAlpha,
-    const u8 opaqueAlphaUnorm8
-){
+Expected<TexConvAlphaTransport> TryResolveTexConvAlphaTransport(const b8 found, const b8 opaque, const b8 isUastcLdr4x4, const b8 constant, const u8 firstAlpha, const u8 opaqueAlphaUnorm8){
     if(!found)
         return MakeUnexpected(Failure());
     TexConvAlphaTransport transport;

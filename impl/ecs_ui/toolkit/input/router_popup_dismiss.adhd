@@ -48,8 +48,7 @@ void InstallRouterPopups(
     u64 candidateDeclaration = inOutFocusDeclaration;
     PopupToken candidatePopup;
     if(!popups.empty()){
-        const b8 preserveNonBlockingFocus = !IsPopupScopeBlockingOutside(popups[0u].scope)
-            && IsEligibleRouterPopupRestoreTarget(targets, lookup, inOutFocus, inOutFocusDeclaration, candidatePopup);
+        const b8 preserveNonBlockingFocus = !IsPopupScopeBlockingOutside(popups[0u].scope) && IsEligibleRouterPopupRestoreTarget(targets, lookup, inOutFocus, inOutFocusDeclaration, candidatePopup);
         if(!preserveNonBlockingFocus){
             candidateFocus = popups[0u].restoreFocus;
             candidateDeclaration = popups[0u].restoreDeclaration;
@@ -112,10 +111,7 @@ void InstallRouterPopups(
         }
         if(!candidateFocus.valid() && staged.scope.autofocus){
             for(const HitTarget target : targets){
-                if(
-                    target.popup == candidatePopup && target.enabled && target.focusable
-                    && HasVisibleUiRectIntersection(target.rectangle, target.clip)
-                ){
+                if(target.popup == candidatePopup && target.enabled && target.focusable && HasVisibleUiRectIntersection(target.rectangle, target.clip)){
                     candidateFocus = target.id;
                     candidateDeclaration = target.declarationGeneration;
                     break;
@@ -139,11 +135,7 @@ void InstallRouterPopups(
     }
 }
 
-void SpliceRetiredRouterPopupRestoreRecord(
-    const Span<PopupRecord> popups,
-    const Array<b8, s_InputMaxPopups> removed,
-    mut PopupRecord inOutRecord
-){
+void SpliceRetiredRouterPopupRestoreRecord(const Span<PopupRecord> popups, const Array<b8, s_InputMaxPopups> removed, mut PopupRecord inOutRecord){
     for(usize depth = 0u; depth < s_InputMaxPopups; ++depth){
         b8 foundParent = false;
         for(usize index = 0u; index < popups.size(); ++index){
@@ -161,12 +153,7 @@ void SpliceRetiredRouterPopupRestoreRecord(
     }
 }
 
-Optional<InputPopupRetirement> TryRetireRouterPopupSubtree(
-    const WidgetId id,
-    mut Vector<PopupRecord> popups,
-    mut Vector<HitTarget> targets,
-    mut Vector<PopupDismissal> popupDismissals
-){
+Optional<InputPopupRetirement> TryRetireRouterPopupSubtree(const WidgetId id, mut Vector<PopupRecord> popups, mut Vector<HitTarget> targets, mut Vector<PopupDismissal> popupDismissals){
     InputPopupRetirement retirement;
     Array<b8, s_InputMaxPopups> removed;
     b8 found = false;

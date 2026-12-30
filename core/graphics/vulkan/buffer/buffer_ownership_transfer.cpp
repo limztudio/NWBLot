@@ -96,9 +96,7 @@ void CommandList::BufferOwnershipTransfer::release(Buffer* bufferResource, const
         }
     }
     releases.push_back(BufferOwnershipRelease{mergedRange, destinationQueue});
-    Sort(releases.begin(), releases.end(), [](const BufferOwnershipRelease& lhs, const BufferOwnershipRelease& rhs)noexcept{
-        return lhs.range.byteOffset < rhs.range.byteOffset;
-    });
+    Sort(releases.begin(), releases.end(), [](const BufferOwnershipRelease& lhs, const BufferOwnershipRelease& rhs)noexcept{ return lhs.range.byteOffset < rhs.range.byteOffset; });
     m_command.m_bufferOwnershipReleaseDestinations.insert_or_assign(MakeNotNull(&buffer), Move(releases));
     m_command.retainResource(&buffer);
 }

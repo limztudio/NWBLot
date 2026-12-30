@@ -61,14 +61,7 @@ void NwbShadowInstanceOpticsBegin(mut NwbShadowInstanceOptics optics){
         optics.crossingT[i] = 0.0f;
 }
 
-void NwbShadowInstanceIntegrateCrossing(
-    mut NwbShadowInstanceOptics optics,
-    mut b8 hasAbsorption,
-    const f16 ior,
-    const VectorHalf transmission,
-    const f16 cosI,
-    const f32 t
-){
+void NwbShadowInstanceIntegrateCrossing(mut NwbShadowInstanceOptics optics, mut b8 hasAbsorption, const f16 ior, const VectorHalf transmission, const f16 cosI, const f32 t){
     for(u32 i = 0u; i < optics.crossingCount; ++i){
         if(NwbShadowCrossingMatchesEndpoint(t, optics.crossingT[i]))
             return;
@@ -124,11 +117,7 @@ f32 NwbShadowInstanceChordLength(const NwbShadowInstanceOptics optics){
 f16 NwbShadowCosineToRay(const VectorSingle normal, const VectorSingle rayDirection){
     const VectorSingle n3 = VectorSingle(normal.xyz, 0.0f);
     const VectorSingle d3 = VectorSingle(rayDirection.xyz, 0.0f);
-    return cast<f16>(Saturate(
-        Abs(Dot(d3.xyz, n3.xyz))
-        * Rsqrt(Max(Dot(n3.xyz, n3.xyz), s_ShadowCosineLengthSquaredMin))
-        * Rsqrt(Max(Dot(d3.xyz, d3.xyz), s_ShadowCosineLengthSquaredMin))
-    ));
+    return cast<f16>(Saturate(Abs(Dot(d3.xyz, n3.xyz)) * Rsqrt(Max(Dot(n3.xyz, n3.xyz), s_ShadowCosineLengthSquaredMin)) * Rsqrt(Max(Dot(d3.xyz, d3.xyz), s_ShadowCosineLengthSquaredMin))));
 }
 
 f16 NwbShadowSmoothNormalWeight(const VectorSingle n0, const VectorSingle n1, const VectorSingle n2){
@@ -139,12 +128,7 @@ f16 NwbShadowSmoothNormalWeight(const VectorSingle n0, const VectorSingle n1, co
     return cast<f16>(SmoothStep(s_ShadowSmoothNormalSpreadMin, s_ShadowSmoothNormalSpreadMax, spread));
 }
 
-void NwbShadowAccumulateChord(
-    mut NwbShadowVisibilityAccumulator acc,
-    const f32 chordLength,
-    const VectorSingle absorptionCoeff,
-    const f16 interfaceTransmittance
-){
+void NwbShadowAccumulateChord(mut NwbShadowVisibilityAccumulator acc, const f32 chordLength, const VectorSingle absorptionCoeff, const f16 interfaceTransmittance){
     const f16 interfaceWeight = cast<f16>(SmoothStep(0.0f, s_ShadowInterfaceFadeDistance, chordLength));
     acc.interfaceTransmittance = acc.interfaceTransmittance * Lerp(1.0h, interfaceTransmittance, interfaceWeight);
     const VectorSingle deltaDepth = VectorSingle(absorptionCoeff.xyz, 0.0f) * chordLength;

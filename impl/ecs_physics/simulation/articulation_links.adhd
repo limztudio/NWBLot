@@ -138,12 +138,7 @@ void Articulation::markCachesDirty(){
     this.m_cachedProxyBodies.clear();
 }
 
-void Articulation::finalizeSnapshotRestore(
-    const Span<u64> warmNKeys,
-    const Span<f32> warmNVals,
-    const Span<u64> warmTKeys,
-    const Span<f32x4> warmTVals
-){
+void Articulation::finalizeSnapshotRestore(const Span<u64> warmNKeys, const Span<f32> warmNVals, const Span<u64> warmTKeys, const Span<f32x4> warmTVals){
     const usize n = this.linkDefs.size();
     this.m_cachesDirty = true;
     this.m_fkDirty = true;
@@ -197,13 +192,7 @@ void Articulation::finalizeSnapshotRestore(
     this.computeLinkSpatialVelocities();
 }
 
-void Articulation::snapshotRestoreWarmConstraints(
-    const Span<f32> inMimic,
-    const Span<f32> inTendon,
-    const Span<f32> inSpatialTendon,
-    const Span<f32> inLoop,
-    const Span<f32> inRb
-){
+void Articulation::snapshotRestoreWarmConstraints(const Span<f32> inMimic, const Span<f32> inTendon, const Span<f32> inSpatialTendon, const Span<f32> inLoop, const Span<f32> inRb){
     this.m_warmMimicLambda.resize(inMimic.size());
     for(usize i = 0u; i < inMimic.size(); ++i)
         this.m_warmMimicLambda[i] = inMimic[i];
@@ -292,23 +281,9 @@ void Articulation::resolveLinkBasis(const usize idx, const ArticulationLinkDef d
 
 SymMat3 Articulation::resolveLinkInertiaSym(const ArticulationLinkDef d)const{
     if(d.useFullInertiaTensor){
-        return SymMat3(
-            Max(1.0e-5f, d.inertiaTensor.m00),
-            d.inertiaTensor.m01,
-            d.inertiaTensor.m02,
-            Max(1.0e-5f, d.inertiaTensor.m11),
-            d.inertiaTensor.m12,
-            Max(1.0e-5f, d.inertiaTensor.m22)
-        );
+        return SymMat3(Max(1.0e-5f, d.inertiaTensor.m00), d.inertiaTensor.m01, d.inertiaTensor.m02, Max(1.0e-5f, d.inertiaTensor.m11), d.inertiaTensor.m12, Max(1.0e-5f, d.inertiaTensor.m22));
     }
-    return SymMat3(
-        Max(1.0e-5f, d.inertiaDiag.x),
-        0.0f,
-        0.0f,
-        Max(1.0e-5f, d.inertiaDiag.y),
-        0.0f,
-        Max(1.0e-5f, d.inertiaDiag.z)
-    );
+    return SymMat3(Max(1.0e-5f, d.inertiaDiag.x), 0.0f, 0.0f, Max(1.0e-5f, d.inertiaDiag.y), 0.0f, Max(1.0e-5f, d.inertiaDiag.z));
 }
 
 ArticulationSubspace Articulation::computeJointSubspaceFromBasis(const usize idx, const VectorSingle a0, const VectorSingle a1, const VectorSingle a2)const{
@@ -383,24 +358,46 @@ ArticulationSubspace Articulation::computeJointSubspace(const usize idx)const{
 }
 
 b8 Articulation::cacheKeyMatches(const ArticulationLinkDef d, const ArticulationLinkCacheKey k)const{
-    return k.parentIndex == d.parentIndex
+    return
+        k.parentIndex == d.parentIndex
         && k.mass == d.mass
         && k.screwPitch == d.screwPitch
         && k.jointType == d.jointType
         && k.useFullInertiaTensor == d.useFullInertiaTensor
         && k.floatingRoot == d.floatingRoot
-        && k.comLocal.x == d.comLocal.x && k.comLocal.y == d.comLocal.y && k.comLocal.z == d.comLocal.z
-        && k.inertiaDiag.x == d.inertiaDiag.x && k.inertiaDiag.y == d.inertiaDiag.y && k.inertiaDiag.z == d.inertiaDiag.z
-        && k.inertiaTensor.m00 == d.inertiaTensor.m00 && k.inertiaTensor.m01 == d.inertiaTensor.m01 && k.inertiaTensor.m02 == d.inertiaTensor.m02
-        && k.inertiaTensor.m11 == d.inertiaTensor.m11 && k.inertiaTensor.m12 == d.inertiaTensor.m12 && k.inertiaTensor.m22 == d.inertiaTensor.m22
-        && k.jointAxisLocal.x == d.jointAxisLocal.x && k.jointAxisLocal.y == d.jointAxisLocal.y && k.jointAxisLocal.z == d.jointAxisLocal.z
-        && k.jointAxisSecondaryLocal.x == d.jointAxisSecondaryLocal.x && k.jointAxisSecondaryLocal.y == d.jointAxisSecondaryLocal.y && k.jointAxisSecondaryLocal.z == d.jointAxisSecondaryLocal.z
-        && k.parentToJoint.position.x == d.parentToJoint.position.x && k.parentToJoint.position.y == d.parentToJoint.position.y && k.parentToJoint.position.z == d.parentToJoint.position.z
-        && k.parentToJoint.rotation.x == d.parentToJoint.rotation.x && k.parentToJoint.rotation.y == d.parentToJoint.rotation.y
-        && k.parentToJoint.rotation.z == d.parentToJoint.rotation.z && k.parentToJoint.rotation.w == d.parentToJoint.rotation.w
-        && k.jointToChild.position.x == d.jointToChild.position.x && k.jointToChild.position.y == d.jointToChild.position.y && k.jointToChild.position.z == d.jointToChild.position.z
-        && k.jointToChild.rotation.x == d.jointToChild.rotation.x && k.jointToChild.rotation.y == d.jointToChild.rotation.y
-        && k.jointToChild.rotation.z == d.jointToChild.rotation.z && k.jointToChild.rotation.w == d.jointToChild.rotation.w;
+        && k.comLocal.x == d.comLocal.x
+        && k.comLocal.y == d.comLocal.y
+        && k.comLocal.z == d.comLocal.z
+        && k.inertiaDiag.x == d.inertiaDiag.x
+        && k.inertiaDiag.y == d.inertiaDiag.y
+        && k.inertiaDiag.z == d.inertiaDiag.z
+        && k.inertiaTensor.m00 == d.inertiaTensor.m00
+        && k.inertiaTensor.m01 == d.inertiaTensor.m01
+        && k.inertiaTensor.m02 == d.inertiaTensor.m02
+        && k.inertiaTensor.m11 == d.inertiaTensor.m11
+        && k.inertiaTensor.m12 == d.inertiaTensor.m12
+        && k.inertiaTensor.m22 == d.inertiaTensor.m22
+        && k.jointAxisLocal.x == d.jointAxisLocal.x
+        && k.jointAxisLocal.y == d.jointAxisLocal.y
+        && k.jointAxisLocal.z == d.jointAxisLocal.z
+        && k.jointAxisSecondaryLocal.x == d.jointAxisSecondaryLocal.x
+        && k.jointAxisSecondaryLocal.y == d.jointAxisSecondaryLocal.y
+        && k.jointAxisSecondaryLocal.z == d.jointAxisSecondaryLocal.z
+        && k.parentToJoint.position.x == d.parentToJoint.position.x
+        && k.parentToJoint.position.y == d.parentToJoint.position.y
+        && k.parentToJoint.position.z == d.parentToJoint.position.z
+        && k.parentToJoint.rotation.x == d.parentToJoint.rotation.x
+        && k.parentToJoint.rotation.y == d.parentToJoint.rotation.y
+        && k.parentToJoint.rotation.z == d.parentToJoint.rotation.z
+        && k.parentToJoint.rotation.w == d.parentToJoint.rotation.w
+        && k.jointToChild.position.x == d.jointToChild.position.x
+        && k.jointToChild.position.y == d.jointToChild.position.y
+        && k.jointToChild.position.z == d.jointToChild.position.z
+        && k.jointToChild.rotation.x == d.jointToChild.rotation.x
+        && k.jointToChild.rotation.y == d.jointToChild.rotation.y
+        && k.jointToChild.rotation.z == d.jointToChild.rotation.z
+        && k.jointToChild.rotation.w == d.jointToChild.rotation.w
+    ;
 }
 
 void Articulation::writeCacheKey(const ArticulationLinkDef d, mut ArticulationLinkCacheKey k)const{
@@ -420,13 +417,15 @@ void Articulation::writeCacheKey(const ArticulationLinkDef d, mut ArticulationLi
 }
 
 b8 Articulation::baseTransformChangedSinceSync()const{
-    return this.baseTransform.position.x != this.m_syncedBaseTransform.position.x
+    return
+        this.baseTransform.position.x != this.m_syncedBaseTransform.position.x
         || this.baseTransform.position.y != this.m_syncedBaseTransform.position.y
         || this.baseTransform.position.z != this.m_syncedBaseTransform.position.z
         || this.baseTransform.rotation.x != this.m_syncedBaseTransform.rotation.x
         || this.baseTransform.rotation.y != this.m_syncedBaseTransform.rotation.y
         || this.baseTransform.rotation.z != this.m_syncedBaseTransform.rotation.z
-        || this.baseTransform.rotation.w != this.m_syncedBaseTransform.rotation.w;
+        || this.baseTransform.rotation.w != this.m_syncedBaseTransform.rotation.w
+    ;
 }
 
 void Articulation::syncDofStateInputs(){
@@ -503,12 +502,7 @@ void Articulation::refreshPoseDependentSubspaces(){
     for(usize i = 1u; i < n; ++i){
         const ArticulationJointType jt = this.linkDefs[i].jointType;
         if(jt == ArticulationJointType::Universal || jt == ArticulationJointType::Planar){
-            this.m_linkSubspaces[i] = this.computeJointSubspaceFromBasis(
-                i,
-                VectorSingle(this.m_linkBasisAxis0[i]),
-                VectorSingle(this.m_linkBasisAxis1[i]),
-                VectorSingle(this.m_linkBasisAxis2[i])
-            );
+            this.m_linkSubspaces[i] = this.computeJointSubspaceFromBasis(i, VectorSingle(this.m_linkBasisAxis0[i]), VectorSingle(this.m_linkBasisAxis1[i]), VectorSingle(this.m_linkBasisAxis2[i]));
         }
     }
 }
@@ -518,10 +512,7 @@ void Articulation::refreshOwnProxyLookup(){
     b8 unchanged = (this.m_cachedProxyBodies.size() == n);
     if(unchanged){
         for(usize i = 0u; i < n; ++i){
-            if(
-                this.m_cachedProxyBodies[i].index != this.linkDefs[i].proxyBodyId.index
-                || this.m_cachedProxyBodies[i].generation != this.linkDefs[i].proxyBodyId.generation
-            ){
+            if(this.m_cachedProxyBodies[i].index != this.linkDefs[i].proxyBodyId.index || this.m_cachedProxyBodies[i].generation != this.linkDefs[i].proxyBodyId.generation){
                 unchanged = false;
                 break;
             }
@@ -624,12 +615,7 @@ void Articulation::ensureLinkCaches(){
             this.m_sleepAggregateAabbValid = false;
         }
         else if(!this.isRootLink(i) && (d.jointType == ArticulationJointType::Universal || d.jointType == ArticulationJointType::Planar)){
-            this.m_linkSubspaces[i] = this.computeJointSubspaceFromBasis(
-                i,
-                VectorSingle(this.m_linkBasisAxis0[i]),
-                VectorSingle(this.m_linkBasisAxis1[i]),
-                VectorSingle(this.m_linkBasisAxis2[i])
-            );
+            this.m_linkSubspaces[i] = this.computeJointSubspaceFromBasis(i, VectorSingle(this.m_linkBasisAxis0[i]), VectorSingle(this.m_linkBasisAxis1[i]), VectorSingle(this.m_linkBasisAxis2[i]));
         }
     }
     if(offsetsDirty){

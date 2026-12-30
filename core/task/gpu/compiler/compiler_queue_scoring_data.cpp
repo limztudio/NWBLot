@@ -324,9 +324,7 @@ u64 GpuTaskQueueScoringData::relatedAllTaskCost(const GpuTaskSchedulingReachabil
         const u64 groupWeight = costGroupWeights[costGroup];
         u64 matchedBits = 0u;
         for(usize wordIndex = firstWord; wordIndex < lastWord; ++wordIndex){
-            const u64 related = reachability.m_rowOffsets.empty()
-                ? reachability.m_words[rowOffset + wordIndex]
-                : reachability.m_words[rowOffset + wordIndex - firstWord];
+            const u64 related = reachability.m_rowOffsets.empty() ? reachability.m_words[rowOffset + wordIndex] : reachability.m_words[rowOffset + wordIndex - firstWord];
             if(related != 0u)
                 matchedBits += static_cast<u64>(CountSetBits(related & allCostWords[wordIndex].groups[costGroup]));
         }
@@ -334,17 +332,14 @@ u64 GpuTaskQueueScoringData::relatedAllTaskCost(const GpuTaskSchedulingReachabil
     }
     else{
         for(usize wordIndex = firstWord; wordIndex < lastWord; ++wordIndex){
-            const u64 related = reachability.m_rowOffsets.empty()
-                ? reachability.m_words[rowOffset + wordIndex]
-                : reachability.m_words[rowOffset + wordIndex - firstWord];
+            const u64 related = reachability.m_rowOffsets.empty() ? reachability.m_words[rowOffset + wordIndex] : reachability.m_words[rowOffset + wordIndex - firstWord];
             if(related == 0u)
                 continue;
             const InterleavedCostWord& cw = allCostWords[wordIndex];
             total += static_cast<u64>(CountSetBits(related & cw.groups[0u]))
                 + (static_cast<u64>(CountSetBits(related & cw.groups[1u])) << 1u)
                 + (static_cast<u64>(CountSetBits(related & cw.groups[2u])) << 2u)
-                + (static_cast<u64>(CountSetBits(related & cw.groups[3u])) << 3u)
-            ;
+                + (static_cast<u64>(CountSetBits(related & cw.groups[3u])) << 3u);
         }
     }
     cached = total;
@@ -387,12 +382,7 @@ u64 GpuTaskQueueScoringData::independentQueueCostByIndex(const GpuTaskScheduling
     const b8 singleCostGroup = (nonEmptyCostGroupMask & (nonEmptyCostGroupMask - 1u)) == 0u;
 
     const auto weightedPopcount4 = [](const u64 mask, const InterleavedCostWord& cw)noexcept -> u64{
-        return
-            static_cast<u64>(CountSetBits(mask & cw.groups[0u]))
-            + (static_cast<u64>(CountSetBits(mask & cw.groups[1u])) << 1u)
-            + (static_cast<u64>(CountSetBits(mask & cw.groups[2u])) << 2u)
-            + (static_cast<u64>(CountSetBits(mask & cw.groups[3u])) << 3u)
-        ;
+        return static_cast<u64>(CountSetBits(mask & cw.groups[0u])) + (static_cast<u64>(CountSetBits(mask & cw.groups[1u])) << 1u) + (static_cast<u64>(CountSetBits(mask & cw.groups[2u])) << 2u) + (static_cast<u64>(CountSetBits(mask & cw.groups[3u])) << 3u);
     };
 
     if(members.size() == 1u){
@@ -407,9 +397,7 @@ u64 GpuTaskQueueScoringData::independentQueueCostByIndex(const GpuTaskScheduling
         const usize rowOffset = reachability.m_rowOffsets.empty() ? (taskIndex * costWordsPerGroup) : reachability.m_rowOffsets[taskIndex];
         u64 relatedOnQueue = 0u;
         const auto loadSingleRelated = [&](const usize wordIndex)noexcept -> u64{
-            return reachability.m_rowOffsets.empty()
-                ? reachability.m_words[rowOffset + wordIndex]
-                : reachability.m_words[rowOffset + wordIndex - firstWord];
+            return reachability.m_rowOffsets.empty() ? reachability.m_words[rowOffset + wordIndex] : reachability.m_words[rowOffset + wordIndex - firstWord];
         };
         const usize singleGroupIndex = singleCostGroup ? static_cast<usize>(CountTrailingZeros(static_cast<u32>(nonEmptyCostGroupMask))) : 0u;
         const auto accumulateSingleWord = [&](const usize wordIndex)noexcept{
@@ -472,10 +460,7 @@ u64 GpuTaskQueueScoringData::independentQueueCostByIndex(const GpuTaskScheduling
             const u64 related = loadMergedRelated(wordIndex);
             if(related == 0u)
                 continue;
-            const u64 offQueue = queueEstimatedCost == 0u
-                ? allCostWords[wordIndex].groups[costGroup]
-                : (allCostWords[wordIndex].groups[costGroup] & ~qWords[wordIndex].groups[costGroup])
-            ;
+            const u64 offQueue = queueEstimatedCost == 0u ? allCostWords[wordIndex].groups[costGroup] : (allCostWords[wordIndex].groups[costGroup] & ~qWords[wordIndex].groups[costGroup]);
             matchedBits += static_cast<u64>(CountSetBits(related & offQueue));
         }
         return independentCost - matchedBits * groupWeight;

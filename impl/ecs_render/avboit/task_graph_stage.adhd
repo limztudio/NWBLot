@@ -88,11 +88,7 @@ class RendererAvboitTaskGraphStageState{
     public RendererTaskGraphTransparencyStage transparencyStage()const{
         if(this.m_emptyChainSkipped)
             return RendererTaskGraphTransparencyStage(this.m_preTask, this.m_refractionCaptureTask, false);
-        return RendererTaskGraphTransparencyStage(
-            this.m_preTask,
-            SelectAvboitTransparencyCompletionTask(this.m_accumulationFinalizeTask, this.m_occupancyTask),
-            this.m_depthWarpTask.valid()
-        );
+        return RendererTaskGraphTransparencyStage(this.m_preTask, SelectAvboitTransparencyCompletionTask(this.m_accumulationFinalizeTask, this.m_occupancyTask), this.m_depthWarpTask.valid());
     }
 }
 
@@ -129,25 +125,13 @@ GpuTaskId SelectAvboitTransparencyCompletionTask(const GpuTaskId accumulationFin
     return occupancyTask;
 }
 
-b8 IsAvboitTransparentTaskShapeValid(
-    const b8 hasTransparentRenderers,
-    const b8 depthWarpValid,
-    const b8 integrationValid,
-    const b8 accumulationValid,
-    const b8 accumulationFinalizeValid
-){
+b8 IsAvboitTransparentTaskShapeValid(const b8 hasTransparentRenderers, const b8 depthWarpValid, const b8 integrationValid, const b8 accumulationValid, const b8 accumulationFinalizeValid){
     if(hasTransparentRenderers)
         return depthWarpValid && integrationValid && accumulationValid && accumulationFinalizeValid;
     return !depthWarpValid && !integrationValid && !accumulationValid && !accumulationFinalizeValid;
 }
 
-Expected<usize> TryResolveAvboitRequiredTimingBindingCount(
-    const b8 validationValid,
-    const b8 hasTransparentTasks,
-    const b8 hasAccumulationComputeEmulation,
-    const usize bindingCount,
-    const usize bindingCapacity
-){
+Expected<usize> TryResolveAvboitRequiredTimingBindingCount(const b8 validationValid, const b8 hasTransparentTasks, const b8 hasAccumulationComputeEmulation, const usize bindingCount, const usize bindingCapacity){
     if(!validationValid || bindingCount > bindingCapacity)
         return MakeUnexpected(Failure());
     usize requiredBindingCount = 1u;

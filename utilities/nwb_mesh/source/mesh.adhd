@@ -30,24 +30,35 @@ enum<u8> MeshFormat{
 }
 
 MeshFormat MeshFormatFromExtension(const StringView extension){
-    if(EqualsAsciiIgnoreCase(extension, ".fbx")) return MeshFormat::Fbx;
-    if(EqualsAsciiIgnoreCase(extension, ".obj")) return MeshFormat::Obj;
-    if(EqualsAsciiIgnoreCase(extension, ".gltf") || EqualsAsciiIgnoreCase(extension, ".glb")) return MeshFormat::Gltf;
-    if(EqualsAsciiIgnoreCase(extension, ".ply")) return MeshFormat::Ply;
-    if(EqualsAsciiIgnoreCase(extension, ".stl")) return MeshFormat::Stl;
-    if(EqualsAsciiIgnoreCase(extension, ".tet")) return MeshFormat::Tet;
-    if(EqualsAsciiIgnoreCase(extension, ".mesh")) return MeshFormat::Medit;
-    if(EqualsAsciiIgnoreCase(extension, ".node")) return MeshFormat::TetGenNodes;
-    if(EqualsAsciiIgnoreCase(extension, ".ele")) return MeshFormat::TetGenElements;
-    if(EqualsAsciiIgnoreCase(extension, ".msh")) return MeshFormat::Gmsh;
-    if(EqualsAsciiIgnoreCase(extension, ".vtk")) return MeshFormat::Vtk;
-    if(EqualsAsciiIgnoreCase(extension, ".vtu")) return MeshFormat::Vtu;
+    if(EqualsAsciiIgnoreCase(extension, ".fbx"))
+        return MeshFormat::Fbx;
+    if(EqualsAsciiIgnoreCase(extension, ".obj"))
+        return MeshFormat::Obj;
+    if(EqualsAsciiIgnoreCase(extension, ".gltf") || EqualsAsciiIgnoreCase(extension, ".glb"))
+        return MeshFormat::Gltf;
+    if(EqualsAsciiIgnoreCase(extension, ".ply"))
+        return MeshFormat::Ply;
+    if(EqualsAsciiIgnoreCase(extension, ".stl"))
+        return MeshFormat::Stl;
+    if(EqualsAsciiIgnoreCase(extension, ".tet"))
+        return MeshFormat::Tet;
+    if(EqualsAsciiIgnoreCase(extension, ".mesh"))
+        return MeshFormat::Medit;
+    if(EqualsAsciiIgnoreCase(extension, ".node"))
+        return MeshFormat::TetGenNodes;
+    if(EqualsAsciiIgnoreCase(extension, ".ele"))
+        return MeshFormat::TetGenElements;
+    if(EqualsAsciiIgnoreCase(extension, ".msh"))
+        return MeshFormat::Gmsh;
+    if(EqualsAsciiIgnoreCase(extension, ".vtk"))
+        return MeshFormat::Vtk;
+    if(EqualsAsciiIgnoreCase(extension, ".vtu"))
+        return MeshFormat::Vtu;
     return MeshFormat::Unknown;
 }
 
 b8 IsTetrahedralFormat(const MeshFormat format){
-    return format == MeshFormat::Tet || format == MeshFormat::Medit || format == MeshFormat::TetGenNodes
-        || format == MeshFormat::TetGenElements || format == MeshFormat::Gmsh || format == MeshFormat::Vtk || format == MeshFormat::Vtu;
+    return format == MeshFormat::Tet || format == MeshFormat::Medit || format == MeshFormat::TetGenNodes || format == MeshFormat::TetGenElements || format == MeshFormat::Gmsh || format == MeshFormat::Vtk || format == MeshFormat::Vtu;
 }
 
 
@@ -111,8 +122,7 @@ b8 ValidateImportedMesh(const Span<f32x4> vertices, const Span<u32> indices, con
 }
 
 b8 ValidateTriangleSource(const SourceMesh mesh){
-    return ValidateImportedMesh(mesh.vertices, mesh.indices, 3u)
-        && (mesh.materials.empty() || mesh.materials.size() == mesh.indices.size() / 3u);
+    return ValidateImportedMesh(mesh.vertices, mesh.indices, 3u) && (mesh.materials.empty() || mesh.materials.size() == mesh.indices.size() / 3u);
 }
 
 Expected<SourceMesh> ImportTriangleMesh(const Path path, const StringView name){

@@ -63,15 +63,7 @@ b8 CanAppendUniqueU32(const Span<u32> items, const u32 val, const usize cap){
     return true;
 }
 
-void SolveBulletToiCoupledJoints(
-    const u32 rootBodyIdA,
-    const u32 rootBodyIdB,
-    const f32 bestT,
-    const f32 remFrac,
-    const f32 dt,
-    mut PhysicsWorld world,
-    mut FixedVector<u32, 64u> outCoupledBodyIds
-){
+void SolveBulletToiCoupledJoints(const u32 rootBodyIdA, const u32 rootBodyIdB, const f32 bestT, const f32 remFrac, const f32 dt, mut PhysicsWorld world, mut FixedVector<u32, 64u> outCoupledBodyIds){
     outCoupledBodyIds.clear();
     if(world.m_joints.empty())
         return;
@@ -211,16 +203,7 @@ void SolveBulletToiCoupledJoints(
     }
 }
 
-void ApplyBulletContinuousToiResultWithBounce(
-    const BulletToiQueryResult hit,
-    const f32 remFrac,
-    const f32 dt,
-    mut PhysicsWorld world,
-    mut f32 outNextRemFrac,
-    mut b8 outCanContinue,
-    mut u32 outBodyBIdx,
-    mut FixedVector<u32, 64u> outCoupledBodyIds
-){
+void ApplyBulletContinuousToiResultWithBounce(const BulletToiQueryResult hit, const f32 remFrac, const f32 dt, mut PhysicsWorld world, mut f32 outNextRemFrac, mut b8 outCanContinue, mut u32 outBodyBIdx, mut FixedVector<u32, 64u> outCoupledBodyIds){
     outNextRemFrac = 0.0f;
     outCanContinue = false;
     outBodyBIdx = s_NullIndex;
@@ -247,16 +230,7 @@ void ApplyBulletContinuousToiResultWithBounce(
     VectorSingle hitCenterB = simBInit.center();
     MatrixSingle hitInvIBMat = Matrix3FromSymMat3(simBInit.invInertiaWorld);
     if(bodyBInit.type != BodyType::Static && bodyBInit.setIndex == s_AwakeSetIndex){
-        NwbPhysicsEvalSweepPose(
-            VectorSingle(hit.bestSweepB.c0),
-            VectorSingle(hit.bestSweepB.c1),
-            VectorSingle(hit.bestSweepB.q0),
-            VectorSingle(hit.bestSweepB.q1),
-            VectorSingle(hit.bestSweepB.localCenter),
-            bestT,
-            hitPosB,
-            hitRotB
-        );
+        NwbPhysicsEvalSweepPose(VectorSingle(hit.bestSweepB.c0), VectorSingle(hit.bestSweepB.c1), VectorSingle(hit.bestSweepB.q0), VectorSingle(hit.bestSweepB.q1), VectorSingle(hit.bestSweepB.localCenter), bestT, hitPosB, hitRotB);
         hitCenterB = TransformPointValues(hitPosB, hitRotB, simBInit.localCenter());
         hitInvIBMat = RotateSymMatrix3(hitRotB, Matrix3FromSymMat3(simBInit.invInertiaLocal));
         if(bodyBInit.type == BodyType::Dynamic){
@@ -298,16 +272,7 @@ void ApplyBulletContinuousToiResultWithBounce(
         mut BodyState stateA = world.m_solverSets[s_AwakeSetIndex].states[idx];
         mut Body bodyA = world.m_bodies[bodyIdA];
 
-        NwbPhysicsEvalSweepPose(
-            VectorSingle(hit.sweepA.c0),
-            VectorSingle(hit.sweepA.c1),
-            VectorSingle(hit.sweepA.q0),
-            VectorSingle(hit.sweepA.q1),
-            VectorSingle(hit.sweepA.localCenter),
-            bestT,
-            hitPosA,
-            hitRotA
-        );
+        NwbPhysicsEvalSweepPose(VectorSingle(hit.sweepA.c0), VectorSingle(hit.sweepA.c1), VectorSingle(hit.sweepA.q0), VectorSingle(hit.sweepA.q1), VectorSingle(hit.sweepA.localCenter), bestT, hitPosA, hitRotA);
         hitCenterA = TransformPointValues(hitPosA, hitRotA, simA.localCenter());
         flagsA = bodyA.flags;
         maxExtentA = simA.maxExtent();
@@ -425,12 +390,7 @@ void ApplyBulletContinuousToiResultWithBounce(
         const f32 vn = Dot(relV.xyz, bestNormal.xyz);
         const VectorSingle rnA = Cross(rA, bestNormal);
         const VectorSingle rnB = Cross(rB, bestNormal);
-        const f32 kNormal =
-            LinearInvMassDot(bestNormal, bestNormal, invMassA, flagsA)
-            + LinearInvMassDot(bestNormal, bestNormal, invMassB, flagsB)
-            + Dot(rnA.xyz, Matrix3SymMulVec(effInvIAMat, rnA).xyz)
-            + Dot(rnB.xyz, Matrix3SymMulVec(effInvIBMat, rnB).xyz)
-        ;
+        const f32 kNormal = LinearInvMassDot(bestNormal, bestNormal, invMassA, flagsA) + LinearInvMassDot(bestNormal, bestNormal, invMassB, flagsB) + Dot(rnA.xyz, Matrix3SymMulVec(effInvIAMat, rnA).xyz) + Dot(rnB.xyz, Matrix3SymMulVec(effInvIBMat, rnB).xyz);
         if(vn >= 0.0f || kNormal <= s_NormalizeEpsilonSq)
             continue;
 
@@ -460,15 +420,7 @@ void ApplyBulletContinuousToiResultWithBounce(
         }
         if(typeB == BodyType::Dynamic){
             if(!wokeBodyB && world.m_bodies[bodyIdB].setIndex >= 3u){
-                WakeBodyWithGraph(
-                    world.m_graph,
-                    world.m_bodies,
-                    world.m_islands,
-                    world.m_solverSets,
-                    world.m_freeSolverSetIds,
-                    world.m_contacts,
-                    bodyIdB
-                );
+                WakeBodyWithGraph(world.m_graph, world.m_bodies, world.m_islands, world.m_solverSets, world.m_freeSolverSetIds, world.m_contacts, bodyIdB);
             }
             wokeBodyB = true;
             const Body awakeB = world.m_bodies[bodyIdB];
@@ -504,12 +456,7 @@ void ApplyBulletContinuousToiResultWithBounce(
                 }
                 const VectorSingle rtA = Cross(rA, tDir);
                 const VectorSingle rtB = Cross(rB, tDir);
-                const f32 kTang =
-                    LinearInvMassDot(tDir, tDir, invMassA, flagsA)
-                    + LinearInvMassDot(tDir, tDir, invMassB, flagsB)
-                    + Dot(rtA.xyz, Matrix3SymMulVec(effInvIAMat, rtA).xyz)
-                    + Dot(rtB.xyz, Matrix3SymMulVec(effInvIBMat, rtB).xyz)
-                ;
+                const f32 kTang = LinearInvMassDot(tDir, tDir, invMassA, flagsA) + LinearInvMassDot(tDir, tDir, invMassB, flagsB) + Dot(rtA.xyz, Matrix3SymMulVec(effInvIAMat, rtA).xyz) + Dot(rtB.xyz, Matrix3SymMulVec(effInvIBMat, rtB).xyz);
                 if(kTang > s_NormalizeEpsilonSq && effFric > 0.0f){
                     const f32 maxF = effFric * jN;
                     const f32 jT = Clamp(-vt / kTang, -maxF, maxF);

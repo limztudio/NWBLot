@@ -122,27 +122,14 @@ VectorSingle QuantizeUnorm(const VectorSingle value){
 }
 
 b8 ValidateTexConvRgbPixel(const VectorSingle rgb, const f32 maxRgb){
-    if(
-        !IsFinite(rgb.xyz)
-        || rgb.x < 0.0f
-        || rgb.y < 0.0f
-        || rgb.z < 0.0f
-        || rgb.x > maxRgb
-        || rgb.y > maxRgb
-        || rgb.z > maxRgb
-    ){
+    if(!IsFinite(rgb.xyz) || rgb.x < 0.0f || rgb.y < 0.0f || rgb.z < 0.0f || rgb.x > maxRgb || rgb.y > maxRgb || rgb.z > maxRgb){
         error("tex_conv: RGB input must contain finite values in [0, {}].", maxRgb);
         return false;
     }
     return true;
 }
 
-Expected<f32> TryResolveTexConvPixelAlpha(
-    const AlphaSourceMode mode,
-    const f32 sourceAlpha,
-    const f32 constantAlpha,
-    const f32 maskAlpha
-){
+Expected<f32> TryResolveTexConvPixelAlpha(const AlphaSourceMode mode, const f32 sourceAlpha, const f32 constantAlpha, const f32 maskAlpha){
     f32 alpha = sourceAlpha;
     if(mode == AlphaSourceMode::Constant)
         alpha = constantAlpha;
@@ -165,17 +152,7 @@ Expected<f32> TryResolveTexConvPixelAlpha(
     return alpha;
 }
 
-b8 ValidateTexConvPlaneResolution(
-    const b8 isFirstPlane,
-    const b8 isCube,
-    const b8 hasAlphaMask,
-    const u32 planeWidth,
-    const u32 planeHeight,
-    const u32 alphaWidth,
-    const u32 alphaHeight,
-    mut u32 inOutWidth,
-    mut u32 inOutHeight
-){
+b8 ValidateTexConvPlaneResolution(const b8 isFirstPlane, const b8 isCube, const b8 hasAlphaMask, const u32 planeWidth, const u32 planeHeight, const u32 alphaWidth, const u32 alphaHeight, mut u32 inOutWidth, mut u32 inOutHeight){
     if(isFirstPlane){
         inOutWidth = planeWidth;
         inOutHeight = planeHeight;
@@ -202,16 +179,7 @@ VectorSingle SrgbToLinearRgb(const VectorSingle rgb){
     return VectorSelect(nonlinearPart, linearPart, VectorLessOrEqual(rgb, VectorSingle(s_SrgbLinearThreshold)));
 }
 
-b8 TryPrepareTexConvLinearPixel(
-    const VectorSingle rgb,
-    const f32 sourceAlpha,
-    const AlphaSourceMode alphaMode,
-    const f32 constantAlpha,
-    const f32 maskAlpha,
-    const f32 maxRgb,
-    const b8 srgb,
-    mut VectorSingle outPixel
-){
+b8 TryPrepareTexConvLinearPixel(const VectorSingle rgb, const f32 sourceAlpha, const AlphaSourceMode alphaMode, const f32 constantAlpha, const f32 maskAlpha, const f32 maxRgb, const b8 srgb, mut VectorSingle outPixel){
     if(!ValidateTexConvRgbPixel(rgb, maxRgb))
         return false;
     const Expected<f32> alpha = TryResolveTexConvPixelAlpha(alphaMode, sourceAlpha, constantAlpha, maskAlpha);

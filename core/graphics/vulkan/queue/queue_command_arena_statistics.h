@@ -24,7 +24,9 @@ NWB_VULKAN_BEGIN
 
 class Queue::CommandArenaStatistics final{
 public:
-    explicit CommandArenaStatistics(const Queue& queue)noexcept : m_queue(queue){}
+    explicit CommandArenaStatistics(const Queue& queue)noexcept
+        : m_queue(queue)
+    {}
 
 
 public:

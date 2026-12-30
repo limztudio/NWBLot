@@ -49,14 +49,7 @@ class RayTracingSceneIdentityBuilder{
         return hash;
     }
 
-    public void updateTlasStaticInput(
-        const MatrixSingle transform,
-        const u32 instanceId,
-        const u32 instanceMask,
-        const u32 instanceContributionToHitGroupIndex,
-        const u32 flags,
-        mut u64 inOutHash
-    )const{
+    public void updateTlasStaticInput(const MatrixSingle transform, const u32 instanceId, const u32 instanceMask, const u32 instanceContributionToHitGroupIndex, const u32 flags, mut u64 inOutHash)const{
         inOutHash = this.updateVector4(inOutHash, transform[0u]);
         inOutHash = this.updateVector4(inOutHash, transform[1u]);
         inOutHash = this.updateVector4(inOutHash, transform[2u]);
@@ -103,38 +96,20 @@ class RayTracingSceneIdentityBuilder{
         inOutHash = UpdateFnv64U32(inOutHash, opticalInstance.flags);
     }
 
-    public void updateHardwareCaster(
-        const u32 meshletCount,
-        const u32 meshletDescSlot,
-        const u32 meshletBoundsSlot,
-        mut u64 inOutCaptureIdentity
-    )const{
+    public void updateHardwareCaster(const u32 meshletCount, const u32 meshletDescSlot, const u32 meshletBoundsSlot, mut u64 inOutCaptureIdentity)const{
         inOutCaptureIdentity = UpdateFnv64U32(inOutCaptureIdentity, meshletCount);
         inOutCaptureIdentity = UpdateFnv64U32(inOutCaptureIdentity, meshletDescSlot);
         inOutCaptureIdentity = UpdateFnv64U32(inOutCaptureIdentity, meshletBoundsSlot);
     }
 
-    public RayTracingSceneContentStamp buildSoftwareContentStamp(
-        const u64 sceneStaticHash,
-        const u64 swMaterialContextHash,
-        const u64 opticalSceneContentHash,
-        const b8 hasCsg,
-        const u64 csgIdentity,
-        const b8 staticScene,
-        const b8 contentComplete
-    )const{
+    public RayTracingSceneContentStamp buildSoftwareContentStamp(const u64 sceneStaticHash, const u64 swMaterialContextHash, const u64 opticalSceneContentHash, const b8 hasCsg, const u64 csgIdentity, const b8 staticScene, const b8 contentComplete)const{
         u64 opticalMaterialContentHash = UpdateFnv64U64(swMaterialContextHash, opticalSceneContentHash);
         if(hasCsg)
             opticalMaterialContentHash = UpdateFnv64U64(opticalMaterialContentHash, csgIdentity);
         return RayTracingSceneContentStamp(sceneStaticHash, opticalMaterialContentHash, staticScene && contentComplete);
     }
 
-    public void appendMaterialBytesHash(
-        const u32 instanceCount,
-        const usize materialByteCount,
-        const u64 materialTypedHash,
-        mut u64 inOutCaptureSceneIdentity
-    )const{
+    public void appendMaterialBytesHash(const u32 instanceCount, const usize materialByteCount, const u64 materialTypedHash, mut u64 inOutCaptureSceneIdentity)const{
         inOutCaptureSceneIdentity = UpdateFnv64U32(inOutCaptureSceneIdentity, instanceCount);
         inOutCaptureSceneIdentity = UpdateFnv64U64(inOutCaptureSceneIdentity, cast<u64>(materialByteCount));
         inOutCaptureSceneIdentity = UpdateFnv64U64(inOutCaptureSceneIdentity, materialTypedHash);

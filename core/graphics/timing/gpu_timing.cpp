@@ -231,12 +231,7 @@ b8 GpuTimingRecorder::prepareOverlapMetric(const Name& firstScope, const Name& s
     return m_metricCorrelator.prepareOverlapMetric(firstScope, secondScope, outputScope);
 }
 
-b8 GpuTimingRecorder::preparePacketEnvelopeMetrics(
-    const u64 sourceFrameIndex,
-    const Span<const GpuPacketEnvelopeMetricScope> scopeInputs,
-    const Name& queueOverlapScope,
-    const Span<const GpuPacketEnvelopeMetricQueueOutput> queueOutputInputs
-){
+b8 GpuTimingRecorder::preparePacketEnvelopeMetrics(const u64 sourceFrameIndex, const Span<const GpuPacketEnvelopeMetricScope> scopeInputs, const Name& queueOverlapScope, const Span<const GpuPacketEnvelopeMetricQueueOutput> queueOutputInputs){
     ScopedLock lock(m_mutex);
     syncActiveState();
     const GpuPacketEnvelopeMetricQueueOutput* const queueOutputs = queueOutputInputs.data();

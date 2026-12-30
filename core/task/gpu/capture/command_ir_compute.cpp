@@ -48,7 +48,8 @@ namespace __hidden_gpu_command_ir_compute{
 
 b8 GpuCommandIrCapture::captureSetComputeState(const GpuTaskId task, const GpuSubmissionPacketId packet, const GpuPhysicalQueueId queue, const GpuCommandIrComputeStateDesc& state){
     if(
-        !state.pipeline.valid() || state.pipeline.generation != task.generation
+        !state.pipeline.valid()
+        || state.pipeline.generation != task.generation
         || !state.pipelineOwner
         || (state.indirectResource.valid() && (state.indirectResource.generation != task.generation || !state.indirectBuffer))
         || (!state.indirectResource.valid() && state.indirectBuffer)

@@ -31,14 +31,16 @@ class ObjectGeometryDecodeIdentity{
     public b8 initialized = false;
 
     public b8 matches(const ObjectGeometryDecodeIdentity other)const{
-        return this.meshKey == other.meshKey
+        return
+            this.meshKey == other.meshKey
             && this.runtimeMesh == other.runtimeMesh
             && this.meshletCount == other.meshletCount
             && this.sourceRevision == other.sourceRevision
             && this.requiresDecode == other.requiresDecode
             && this.initialized == other.initialized
             && this.indexByteOffset == other.indexByteOffset
-            && this.indexCount == other.indexCount;
+            && this.indexCount == other.indexCount
+        ;
     }
 }
 
@@ -109,12 +111,7 @@ class ObjectGeometryCacheGraph : NoCopy{
         const Shared<ObjectGeometryDecodePayload> decodePayload = payloadResult.value();
         mut RendererMaterialSystem materialSystemRef = this.m_materialSystem;
         mut RendererMeshSystem meshSystemRef = this.m_meshSystem;
-        GpuGraphComputePass decodePass(
-            desc,
-            this.m_graph,
-            this.m_materialSystem.graphics(),
-            this.m_materialSystem.kernelPipelineCache()
-        );
+        GpuGraphComputePass decodePass(desc, this.m_graph, this.m_materialSystem.graphics(), this.m_materialSystem.kernelPipelineCache());
         decodePass.endRenderPassBeforeLaunch();
         if(rebindable.has_value())
             decodePass.setRebindableTimingTicket(rebindable.value());
@@ -151,9 +148,14 @@ class ObjectGeometryCacheGraph : NoCopy{
             const MaterialPassDrawItem draw = draws[i];
             const ObjectGeometryCacheSnapshot cache = draw.mesh().objectGeometryCache;
             const MaterialPassPipelineResourceSnapshot pipeline = draw.pipeline();
-            if(!pipeline.indexedPipeline.valid() || !pipeline.objectGeometryDecodePipeline.valid()
-                || !cache.valid() || pipeline.objectGeometryDecodePipeline != cache.decoderPipeline
-                || !bindings.bindingValid() || draw.instanceIndex >= bindings.instanceBufferCapacity)
+            if(
+                !pipeline.indexedPipeline.valid()
+                || !pipeline.objectGeometryDecodePipeline.valid()
+                || !cache.valid()
+                || pipeline.objectGeometryDecodePipeline != cache.decoderPipeline
+                || !bindings.bindingValid()
+                || draw.instanceIndex >= bindings.instanceBufferCapacity
+            )
                 return false;
             usize entryIndex = 0u;
             while(entryIndex < this.m_entries.size()){
@@ -275,11 +277,7 @@ b8 SameDecode(const MaterialPassDrawItem left, const MaterialPassDrawItem right)
     const MaterialPassMeshResourceSnapshot rightMesh = right.mesh();
     const ObjectGeometryCacheSnapshot leftCache = leftMesh.objectGeometryCache;
     const ObjectGeometryCacheSnapshot rightCache = rightMesh.objectGeometryCache;
-    if(
-        !MakeDecodeIdentity(left).matches(MakeDecodeIdentity(right))
-        || leftCache.buffer != rightCache.buffer || leftCache.heapHandle != rightCache.heapHandle
-        || leftCache.decoderPipeline != rightCache.decoderPipeline
-    )
+    if(!MakeDecodeIdentity(left).matches(MakeDecodeIdentity(right)) || leftCache.buffer != rightCache.buffer || leftCache.heapHandle != rightCache.heapHandle || leftCache.decoderPipeline != rightCache.decoderPipeline)
         return false;
     if(!leftMesh.sourceBuffers.sameBuffers(rightMesh.sourceBuffers))
         return false;

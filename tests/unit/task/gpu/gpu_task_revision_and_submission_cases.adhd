@@ -262,12 +262,7 @@ void VerifyGpuSubmission_DeclarationStorageMutationsInvalidateCompilerSnapshots(
     GpuSubmissionRecompileAfterMutation(graph, topology, operationScratch, analysis, assignments, compiledGraph);
 
     previousRevision = GpuTaskGraphDeclarationReadView(graph).declarationRevision();
-    const Expected<GpuGraphPipelineId> pipelineResult = AddPipelineMetadata(
-        graph,
-        s_DeclarationCaseDeclarationRevisionPipeline,
-        "Declaration Revision Pipeline",
-        GpuGraphPipelineType::Compute
-    );
+    const Expected<GpuGraphPipelineId> pipelineResult = AddPipelineMetadata(graph, s_DeclarationCaseDeclarationRevisionPipeline, "Declaration Revision Pipeline", GpuGraphPipelineType::Compute);
     ASSERT_TRUE(pipelineResult.has_value());
     const GpuGraphPipelineId pipeline = pipelineResult.value();
     ASSERT_TRUE(pipeline.valid());
@@ -736,28 +731,10 @@ void VerifyGpuSubmission_PackedSchedulingReachabilityPreservesStrictClosureAcros
             if(taskIndex >= 2u){
                 Array<GpuTaskId, 1> dep = Array<GpuTaskId, 1>();
                 dep[0u] = tasks[taskIndex - 2u];
-                taskAdmission = AddTask(
-                    derivedNameResult.value(),
-                    "Packed Reachability Task",
-                    dep,
-                    Span<GpuTaskResourceUse>(),
-                    Span<GpuTaskResourceSetUse>(),
-                    Span<GpuTaskResourceVersionUse>(),
-                    Span<GpuExternalCompletionId>(),
-                    graph
-                );
+                taskAdmission = AddTask(derivedNameResult.value(), "Packed Reachability Task", dep, Span<GpuTaskResourceUse>(), Span<GpuTaskResourceSetUse>(), Span<GpuTaskResourceVersionUse>(), Span<GpuExternalCompletionId>(), graph);
             }
             else{
-                taskAdmission = AddTask(
-                    derivedNameResult.value(),
-                    "Packed Reachability Task",
-                    Span<GpuTaskId>(),
-                    Span<GpuTaskResourceUse>(),
-                    Span<GpuTaskResourceSetUse>(),
-                    Span<GpuTaskResourceVersionUse>(),
-                    Span<GpuExternalCompletionId>(),
-                    graph
-                );
+                taskAdmission = AddTask(derivedNameResult.value(), "Packed Reachability Task", Span<GpuTaskId>(), Span<GpuTaskResourceUse>(), Span<GpuTaskResourceSetUse>(), Span<GpuTaskResourceVersionUse>(), Span<GpuExternalCompletionId>(), graph);
             }
             ASSERT_TRUE(taskAdmission.has_value());
             tasks[taskIndex] = taskAdmission.value();
@@ -1479,12 +1456,7 @@ void VerifyGpuSubmission_CountsDistinctPhysicalQueueGenerationsWithoutChangingWa
     EXPECT_LE(testArena.arena.memoryStats().usedBytes, testArena.arena.memoryStats().reservedBytes);
 }
 
-GpuTaskResourceUse GpuSubmissionBufferUseState(
-    const GpuGraphResourceId resource,
-    const u64 offset,
-    const u64 size,
-    const ResourceStatesMask state
-){
+GpuTaskResourceUse GpuSubmissionBufferUseState(const GpuGraphResourceId resource, const u64 offset, const u64 size, const ResourceStatesMask state){
     GpuTaskResourceUse use = GpuTaskResourceUse();
     use.resource = resource;
     use.range.bufferRange = BufferRange(offset, size);
@@ -1497,24 +1469,8 @@ GpuTaskResourceUse GpuSubmissionBufferUse(const GpuGraphResourceId resource, con
     return GpuSubmissionBufferUseState(resource, offset, size, ResourceStates::CopyDest);
 }
 
-b8 GpuSubmissionCollectFirstUseRanges(
-    const GpuTaskGraphDeclarationReadView declarations,
-    const GpuTaskGraphTaskView task,
-    const usize useIndex,
-    const GpuTaskGraphResourceView resource,
-    const GpuTaskResourceRange range,
-    mut GpuSubmissionUseIndexScope scope
-){
-    return CollectResourceFirstUseRangesWithinTask(
-        declarations,
-        task,
-        scope.index,
-        useIndex,
-        resource,
-        range,
-        scope.scratchArena,
-        scope.ranges
-    );
+b8 GpuSubmissionCollectFirstUseRanges(const GpuTaskGraphDeclarationReadView declarations, const GpuTaskGraphTaskView task, const usize useIndex, const GpuTaskGraphResourceView resource, const GpuTaskResourceRange range, mut GpuSubmissionUseIndexScope scope){
+    return CollectResourceFirstUseRangesWithinTask(declarations, task, scope.index, useIndex, resource, range, scope.scratchArena, scope.ranges);
 }
 
 void GpuSubmissionExpectBufferRanges(const ScratchStorageVector<GpuTaskResourceRange> ranges, const Span<BufferRange> expected){
@@ -1862,16 +1818,7 @@ void VerifyGpuSubmission_RepeatedAccelerationStructureUsesKeepOneInitialTransiti
     uses[3u].requiredState = ResourceStates::AccelStructWrite;
     uses[3u].access = GpuTaskResourceAccess::Write;
 
-    const Expected<GpuTaskId> taskResult = AddTask(
-        s_GpuCaseTaskUseAccelerationTask,
-        "Repeated Acceleration Task",
-        Span<GpuTaskId>(),
-        uses,
-        Span<GpuTaskResourceSetUse>(),
-        Span<GpuTaskResourceVersionUse>(),
-        Span<GpuExternalCompletionId>(),
-        graph
-    );
+    const Expected<GpuTaskId> taskResult = AddTask(s_GpuCaseTaskUseAccelerationTask, "Repeated Acceleration Task", Span<GpuTaskId>(), uses, Span<GpuTaskResourceSetUse>(), Span<GpuTaskResourceVersionUse>(), Span<GpuExternalCompletionId>(), graph);
     ASSERT_TRUE(taskResult.has_value());
     const GpuTaskId task = taskResult.value();
     ASSERT_TRUE(task.valid());

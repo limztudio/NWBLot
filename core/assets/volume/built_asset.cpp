@@ -81,12 +81,7 @@ namespace BuiltAssetDetail{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 WriteBuiltAssets(
-    const Path& outputDirectory,
-    const Span<const NwbFileAssetCacheRecord> fileCacheRecords,
-    const AssetsVolumeCookDetail::AssetVolumePackManifest& manifest,
-    Alloc::ScratchArena& scratchArena
-){
+b8 WriteBuiltAssets(const Path& outputDirectory, const Span<const NwbFileAssetCacheRecord> fileCacheRecords, const AssetsVolumeCookDetail::AssetVolumePackManifest& manifest, Alloc::ScratchArena& scratchArena){
     if(manifest.entries.size() != manifest.plannedFileCount || !EnsureDirectories(outputDirectory)){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("AssetVolume: invalid build manifest or output directory '{}'"), PathToString<tchar>(outputDirectory));
         return false;
@@ -179,13 +174,7 @@ b8 WriteBuiltAssets(
             });
         }
 
-        if(!BuiltAssetFormatDetail::EncodeBuiltAssetBytes(
-            s_BuiltAssetFlagStandalone,
-            record.paramSha256,
-            AStringView(record.sourcePathText),
-            encodeEntries,
-            artifactBytes
-        )){
+        if(!BuiltAssetFormatDetail::EncodeBuiltAssetBytes(s_BuiltAssetFlagStandalone, record.paramSha256, AStringView(record.sourcePathText), encodeEntries, artifactBytes)){
             NWB_LOGGER_ERROR(FOUNDATION_TEXT("AssetVolume: failed to encode standalone cached asset '{}'"), PathToString<tchar>(record.cacheFilePath));
             return false;
         }

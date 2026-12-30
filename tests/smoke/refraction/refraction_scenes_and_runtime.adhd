@@ -76,17 +76,8 @@ class RefractionQueryDiagnostics : ISmokeCapturePredicate{
         const Expected<Optional<String>, ErrorCode> freeze = ReadEnvironmentVariable("NWB_RENDERER_BASELINE_CAPTURE_FREEZE_FRAME");
         const Expected<String> readback = ReadSmokeEnvironmentString("NWB_SMOKE_FRAMEBUFFER_CAPTURE_PATH");
         const Expected<Optional<String>, ErrorCode> hardware = ReadEnvironmentVariable("NWB_REFRACTION_SMOKE_HARDWARE");
-        const b8 invalidHardware = !hardware.has_value()
-            || (hardware.value().has_value() && StringView(hardware.value().value()) != "1");
-        if(
-            !freeze.has_value()
-            || freeze.value().has_value()
-            || !readback.has_value()
-            || !densityEnabled
-            || lifecycleEnabled
-            || timingEnabled
-            || invalidHardware
-        ){
+        const b8 invalidHardware = !hardware.has_value() || (hardware.value().has_value() && StringView(hardware.value().value()) != "1");
+        if(!freeze.has_value() || freeze.value().has_value() || !readback.has_value() || !densityEnabled || lifecycleEnabled || timingEnabled || invalidHardware){
             error("RefractionSmokeProject: query diagnostics require a hardware density framebuffer capture with timing, lifecycle, and frame freeze disabled");
             return false;
         }
@@ -146,12 +137,9 @@ void LogRefractionQueryCounter(const RefractionStatistics statistics, const Stri
     [essential] info("RefractionQueryCounter: sequence={} generation={} name={} value={}", statistics.sequence, statistics.generation, name, value);
 }
 
-void LogRefractionQueryDiagnosticsCounters(
-    const RefractionStatistics statistics,
-    const u64 currentFrame,
-    const u64 targetStart
-){
-    [essential] info("RefractionQueryDiagnostics: sequence={} generation={} graphics_frame={} observed_frame={} target_start_frame={} completed_target_frames={} frame_index={} width={} height={} hardware_requested={} hardware_available={} hardware_ready={} csg_enabled={} token_valid={} physical_valid={} token_queue={} token_value={} physical_queue={} device_generation={}"
+void LogRefractionQueryDiagnosticsCounters(const RefractionStatistics statistics, const u64 currentFrame, const u64 targetStart){
+    [essential] info(
+        "RefractionQueryDiagnostics: sequence={} generation={} graphics_frame={} observed_frame={} target_start_frame={} completed_target_frames={} frame_index={} width={} height={} hardware_requested={} hardware_available={} hardware_ready={} csg_enabled={} token_valid={} physical_valid={} token_queue={} token_value={} physical_queue={} device_generation={}"
         , statistics.sequence
         , statistics.generation
         , statistics.graphicsFrameIndex
@@ -239,22 +227,8 @@ Optional<RefractionTargetFrames> ObserveRefractionTargetFrames(const u64 require
     return RefractionTargetFrames(extent, currentFrame, startFrame);
 }
 
-EntityID CreateRefractionScenePanel(
-    const SmokeMaterialRef material,
-    const VectorSingle tint,
-    const VectorSingle position,
-    const VectorSingle scale,
-    mut World world
-){
-    const EntityID entity = CreateTintedStaticMeshEntity(
-        s_RefractionScenePlaneMesh,
-        material,
-        NameTextAscii(s_SmokeSurfaceMaterialInterface),
-        tint,
-        position,
-        scale,
-        world
-    );
+EntityID CreateRefractionScenePanel(const SmokeMaterialRef material, const VectorSingle tint, const VectorSingle position, const VectorSingle scale, mut World world){
+    const EntityID entity = CreateTintedStaticMeshEntity(s_RefractionScenePlaneMesh, material, NameTextAscii(s_SmokeSurfaceMaterialInterface), tint, position, scale, world);
     [essential] assert(entity.valid(), "RefractionSmokeProject: panel creation failed");
     const VectorSingle rotation = QuaternionRotationRollPitchYawFromVector(VectorSingle(-s_RefractionHalfPi, 0.0f, 0.0f, 0.0f));
     const b8 rotated = SetSmokeEntityRotation(entity, rotation, world);
@@ -276,10 +250,8 @@ Expected<EntityID> CreateRefractionDensityScene(const u32 percent, const Project
 
     const Expected<Optional<String>, ErrorCode> enabled = ReadEnvironmentVariable("NWB_REFRACTION_SMOKE_ENABLED");
     const Expected<Optional<String>, ErrorCode> hardware = ReadEnvironmentVariable("NWB_REFRACTION_SMOKE_HARDWARE");
-    const b8 invalidEnabled = !enabled.has_value()
-        || (enabled.value().has_value() && StringView(enabled.value().value()) != "1");
-    const b8 invalidHardware = !hardware.has_value()
-        || (hardware.value().has_value() && StringView(hardware.value().value()) != "0" && StringView(hardware.value().value()) != "1");
+    const b8 invalidEnabled = !enabled.has_value() || (enabled.value().has_value() && StringView(enabled.value().value()) != "1");
+    const b8 invalidHardware = !hardware.has_value() || (hardware.value().has_value() && StringView(hardware.value().value()) != "0" && StringView(hardware.value().value()) != "1");
     if(invalidEnabled || invalidHardware){
         error("RefractionSmokeProject: density requires refraction enabled and hardware selection absent, 0, or 1");
         return MakeUnexpected(Failure());
@@ -331,26 +303,14 @@ Expected<EntityID> CreateRefractionDensityScene(const u32 percent, const Project
     const f32 backdropHalfWidth = backdropHalfHeight * aspect;
     const f32 backdropPanelHalfWidth = backdropHalfWidth * 1.05f;
     const f32 backdropPanelHalfHeight = backdropHalfHeight * 1.05f;
-    CreateRefractionScenePanel(
-        s_RefractionSceneOpaqueMaterial,
-        VectorSingle(0.04f, 0.04f, 0.04f, 1.0f),
-        VectorSingle(0.0f, 1.4f, backdropDepth, 0.0f),
-        VectorSingle(backdropPanelHalfWidth, 1.0f, backdropPanelHalfHeight, 0.0f),
-        world
-    );
+    CreateRefractionScenePanel(s_RefractionSceneOpaqueMaterial, VectorSingle(0.04f, 0.04f, 0.04f, 1.0f), VectorSingle(0.0f, 1.4f, backdropDepth, 0.0f), VectorSingle(backdropPanelHalfWidth, 1.0f, backdropPanelHalfHeight, 0.0f), world);
     const u32 stripeCount = s_RefractionDensityStripeCount;
     const f32 stripeHalfWidth = backdropHalfWidth / cast<f32>(stripeCount);
     const f32 stripeStart = -backdropHalfWidth;
     for(u32 stripe = 1u; stripe < stripeCount; stripe += 2u){
         const f32 stripeSlot = 2.0f * cast<f32>(stripe) + 1.0f;
         const f32 x = stripeSlot * stripeHalfWidth + stripeStart;
-        CreateRefractionScenePanel(
-            s_RefractionSceneOpaqueMaterial,
-            VectorSingle(0.92f, 0.92f, 0.92f, 1.0f),
-            VectorSingle(x, 1.4f, backdropDepth - 0.01f, 0.0f),
-            VectorSingle(stripeHalfWidth, 1.0f, backdropPanelHalfHeight, 0.0f),
-            world
-        );
+        CreateRefractionScenePanel(s_RefractionSceneOpaqueMaterial, VectorSingle(0.92f, 0.92f, 0.92f, 1.0f), VectorSingle(x, 1.4f, backdropDepth - 0.01f, 0.0f), VectorSingle(stripeHalfWidth, 1.0f, backdropPanelHalfHeight, 0.0f), world);
     }
 
     f32 frontDepthValue = 0.0f;
@@ -400,11 +360,7 @@ Expected<EntityID> CreateRefractionDensityScene(const u32 percent, const Project
         , captureMode
     );
     [essential] info("RefractionDensity: pixel_bounds {} {} {} {}", left, top, right, bottom);
-    [essential] info(
-        "RefractionDensity: tracing requested {} ray_query_supported {} refraction_enabled 1"
-        , tracingMode
-        , rayQuerySupported
-    );
+    [essential] info("RefractionDensity: tracing requested {} ray_query_supported {} refraction_enabled 1", tracingMode, rayQuerySupported);
     return glass;
 }
 

@@ -3,24 +3,11 @@
 
 
 class MeshAccelerationStatePolicy{
-    public b8 requiresBlasUpdate(
-        const b8 blasBuildPending,
-        const b8 blasBuildAccepted,
-        const b8 runtimeMesh,
-        const u64 runtimeGeometryContentRevision,
-        const u64 blasGeometryContentRevision
-    )const{
+    public b8 requiresBlasUpdate(const b8 blasBuildPending, const b8 blasBuildAccepted, const b8 runtimeMesh, const u64 runtimeGeometryContentRevision, const u64 blasGeometryContentRevision)const{
         return blasBuildPending || !blasBuildAccepted || (runtimeMesh && (runtimeGeometryContentRevision == 0u || runtimeGeometryContentRevision != blasGeometryContentRevision));
     }
 
-    public b8 requiresSoftwareBvhUpdate(
-        const b8 swBvhBuildPending,
-        const b8 swBvhTopologyBuilt,
-        const b8 swBvhBuildAccepted,
-        const b8 runtimeMesh,
-        const u64 runtimeGeometryContentRevision,
-        const u64 swBvhGeometryContentRevision
-    )const{
+    public b8 requiresSoftwareBvhUpdate(const b8 swBvhBuildPending, const b8 swBvhTopologyBuilt, const b8 swBvhBuildAccepted, const b8 runtimeMesh, const u64 runtimeGeometryContentRevision, const u64 swBvhGeometryContentRevision)const{
         return swBvhBuildPending || !swBvhTopologyBuilt || !swBvhBuildAccepted || (runtimeMesh && (runtimeGeometryContentRevision == 0u || runtimeGeometryContentRevision != swBvhGeometryContentRevision));
     }
 

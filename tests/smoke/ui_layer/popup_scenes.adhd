@@ -185,21 +185,10 @@ class UiPopupToolsSmokeScene : IUiSmokeInputScene{
 
 
 b8 IsCoherentNumericSmokeEdit(const EditModel model, const EditBoxState state){
-    return state.modelGeneration == model.instanceGeneration()
-        && state.revision == model.revision()
-        && state.selectionGeneration == model.selectionGeneration()
-        && state.anchor == model.anchor()
-        && state.caret == model.caret();
+    return state.modelGeneration == model.instanceGeneration() && state.revision == model.revision() && state.selectionGeneration == model.selectionGeneration() && state.anchor == model.anchor() && state.caret == model.caret();
 }
 
-void CaptureNumericSmokeFieldGeometry(
-    const EditModel model,
-    const EditBoxPlacement placement,
-    const usize baseIndex,
-    mut EditBoxView view,
-    mut TextService text,
-    mut Array<SnapshotRect, 12u> rectangles
-){
+void CaptureNumericSmokeFieldGeometry(const EditModel model, const EditBoxPlacement placement, const usize baseIndex, mut EditBoxView view, mut TextService text, mut Array<SnapshotRect, 12u> rectangles){
     rectangles[baseIndex] = placement.bounds;
     rectangles[baseIndex + 1u] = placement.content;
     rectangles[baseIndex + 2u] = placement.caret;
@@ -207,17 +196,7 @@ void CaptureNumericSmokeFieldGeometry(
 }
 
 
-void ObserveNestedPopupSmokeTargets(
-    const InputRouter input,
-    const u64 parentGen,
-    const u64 childGen,
-    const Span<Rect> rectangles,
-    mut u32 outPopupCount,
-    mut u32 outPopupTargets,
-    mut b8 outChildParentScope,
-    mut u32 outFocusScope,
-    mut u32 outFocusCode
-){
+void ObserveNestedPopupSmokeTargets(const InputRouter input, const u64 parentGen, const u64 childGen, const Span<Rect> rectangles, mut u32 outPopupCount, mut u32 outPopupTargets, mut b8 outChildParentScope, mut u32 outFocusScope, mut u32 outFocusCode){
     outFocusScope = 0u;
     outFocusCode = 0u;
     outPopupTargets = 0u;
@@ -423,17 +402,7 @@ void UiNestedPopupSmokeScene::observeState(mut UiPaintContext context){
             this.m_rectangles[25u] = this.rowBounds(this.m_menu.listState(), this.m_source.indexOf(2u));
         }
     }
-    ObserveNestedPopupSmokeTargets(
-        context.ui.input(),
-        this.m_parent.instanceGeneration(),
-        this.m_child.instanceGeneration(),
-        this.m_rectangles,
-        this.m_popupCount,
-        this.m_popupTargets,
-        this.m_childParentScope,
-        this.m_focusScope,
-        this.m_focusCode
-    );
+    ObserveNestedPopupSmokeTargets(context.ui.input(), this.m_parent.instanceGeneration(), this.m_child.instanceGeneration(), this.m_rectangles, this.m_popupCount, this.m_popupTargets, this.m_childParentScope, this.m_focusScope, this.m_focusCode);
     const Array<u64, 29u> current = this.values();
     const b8 geometryChanged = !SameSmokeRectSpan(this.m_rectangles, this.m_lastRectangles);
     if(this.m_sequence != 0u && !this.m_displayChanged && !geometryChanged && current == this.m_lastValues)
@@ -636,9 +605,7 @@ Array<u64, 30u> UiNumericEditSmokeScene::values()const{
     out[26u] = cast<u64>(this.m_rejects);
     out[27u] = cast<u64>(this.m_clamps);
     out[28u] = cast<u64>(this.m_restored);
-    const b8 coherent = IsCoherentNumericSmokeEdit(this.m_integer.draft(), this.m_states[0u])
-        && IsCoherentNumericSmokeEdit(this.m_float.draft(), this.m_states[1u])
-        && IsCoherentNumericSmokeEdit(this.m_clipboard, this.m_states[2u]);
+    const b8 coherent = IsCoherentNumericSmokeEdit(this.m_integer.draft(), this.m_states[0u]) && IsCoherentNumericSmokeEdit(this.m_float.draft(), this.m_states[1u]) && IsCoherentNumericSmokeEdit(this.m_clipboard, this.m_states[2u]);
     out[29u] = cast<u64>(coherent);
     return out;
 }
@@ -650,8 +617,7 @@ void UiNumericEditSmokeScene::observeState(const DisplayMetrics display, mut Tex
     CaptureNumericSmokeFieldGeometry(this.m_integer.draft(), this.m_states[0u].placement, 0u, this.m_selectionView, text, current.rectangles);
     CaptureNumericSmokeFieldGeometry(this.m_float.draft(), this.m_states[1u].placement, 4u, this.m_selectionView, text, current.rectangles);
     CaptureNumericSmokeFieldGeometry(this.m_clipboard, this.m_states[2u].placement, 8u, this.m_selectionView, text, current.rectangles);
-    const b8 changed = current.values != this.m_snapshot.values
-        || !SameSmokeRectSpan(current.rectangles, this.m_snapshot.rectangles);
+    const b8 changed = current.values != this.m_snapshot.values || !SameSmokeRectSpan(current.rectangles, this.m_snapshot.rectangles);
     const DisplayMetrics previous = this.m_snapshot.display;
     const b8 displayChanged = !SameSmokeDisplay(display, previous);
     if(this.m_snapshot.sequence != 0u && !changed && !displayChanged)
@@ -827,13 +793,7 @@ Array<u32, 12u> UiPopupSmokeScene::values()const{
 void UiPopupSmokeScene::observeState(){
     const Array<u32, 12u> current = this.values();
     const PopupPlacement placement = this.m_popup.placement();
-    if(
-        this.m_sequence != 0u
-        && !this.m_displayChanged
-        && current == this.m_lastValues
-        && SameSmokeRect(placement.bounds, this.m_lastPlacement.bounds)
-        && SameSmokeRect(placement.viewport, this.m_lastPlacement.viewport)
-    )
+    if(this.m_sequence != 0u && !this.m_displayChanged && current == this.m_lastValues && SameSmokeRect(placement.bounds, this.m_lastPlacement.bounds) && SameSmokeRect(placement.viewport, this.m_lastPlacement.viewport))
         return;
     ++this.m_sequence;
     this.m_lastValues = current;
@@ -909,9 +869,7 @@ b8 UiPopupToolsSmokeScene::paint(mut UiPaintContext context){
     if(!context.ui.endPanel())
         return false;
     const Expected<HitTarget> hovered = context.ui.input().tryFindTarget(context.ui.input().hover(), 0u);
-    const b8 anchorHovered = hovered.has_value()
-        && hovered.value().rectangle.x == 32.0f && hovered.value().rectangle.y == 64.0f
-        && hovered.value().rectangle.width == 220.0f && hovered.value().rectangle.height == 36.0f;
+    const b8 anchorHovered = hovered.has_value() && hovered.value().rectangle.x == 32.0f && hovered.value().rectangle.y == 64.0f && hovered.value().rectangle.width == 220.0f && hovered.value().rectangle.height == 36.0f;
     if(!this.m_hoverObserved || this.m_anchorHovered != anchorHovered){
         this.m_hoverObserved = true;
         this.m_anchorHovered = anchorHovered;

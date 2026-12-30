@@ -26,12 +26,7 @@ class TextureSmokeSubsystem : ISubsystem{
         mut World world = context.world();
         if(!ApplySmokeRenderQualitySettings(SmokeRendererSystemRef(world)))
             return false;
-        if(!ConfigureSmokeFramebufferCapture(
-            s_TextureSmokeProjectName,
-            s_TextureFramebufferCaptureDefaultFrameCount,
-            rt,
-            this.m_framebufferCapture
-        ))
+        if(!ConfigureSmokeFramebufferCapture(s_TextureSmokeProjectName, s_TextureFramebufferCaptureDefaultFrameCount, rt, this.m_framebufferCapture))
             return false;
         if(!VerifyTextureSrgbClear(rt.graphics))
             return false;
@@ -56,14 +51,8 @@ class TextureSmokeSubsystem : ISubsystem{
             world
         );
 
-        const EntityID directionalLight = CreateSmokeDirectionalLight(
-            s_TextureDirectionalLightPitch, s_TextureDirectionalLightYaw, 0.0f,
-            VectorSingle(1.0f, 1.0f, 1.0f, 1.0f), s_TextureDirectionalLightIntensity, world
-        );
-        [essential] assert(
-            activeCamera.valid() && directionalLight.valid() && this.m_whiteGround.valid() && this.m_texturedSphere.valid(),
-            "TextureSmokeProject failed to create the white receiver and textured sphere"
-        );
+        const EntityID directionalLight = CreateSmokeDirectionalLight(s_TextureDirectionalLightPitch, s_TextureDirectionalLightYaw, 0.0f, VectorSingle(1.0f, 1.0f, 1.0f, 1.0f), s_TextureDirectionalLightIntensity, world);
+        [essential] assert(activeCamera.valid() && directionalLight.valid() && this.m_whiteGround.valid() && this.m_texturedSphere.valid(), "TextureSmokeProject failed to create the white receiver and textured sphere");
 
         [essential] info("TextureSmokeProject: white receiver + UV-mapped authored Texture2D sphere created");
         return true;

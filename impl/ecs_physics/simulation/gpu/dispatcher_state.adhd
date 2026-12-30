@@ -85,12 +85,7 @@ class PhysicsExportRenderTransformsBatchState{
     public usize dispatchCount = 0u;
 }
 
-void ResolveResidentQueryBodyOriginAndRot(
-    const BodySim sim,
-    const GpuPhysicsBodyOut bo,
-    mut VectorSingle outOrigin,
-    mut VectorSingle outRot
-){
+void ResolveResidentQueryBodyOriginAndRot(const BodySim sim, const GpuPhysicsBodyOut bo, mut VectorSingle outOrigin, mut VectorSingle outRot){
     outRot = SafeNormalizeQuat(VectorSingle(bo.rotation));
     const VectorSingle comPos(bo.positionSleepTime.x, bo.positionSleepTime.y, bo.positionSleepTime.z, 0.0f);
     outOrigin = comPos - Vector3Rotate(sim.localCenter(), outRot);
@@ -139,17 +134,7 @@ void ApplyGpuBodyOutToBody(const GpuPhysicsBodyOut bo, mut Body body, mut BodySi
         body.sleepTime = 0.0f;
 }
 
-b8 TryResolveWakeCandidateBody(
-    const PhysicsWorld worldRef,
-    const u32 sId,
-    const b8 rejectSensors,
-    const Filter filterRef,
-    const u32 curWakeStamp,
-    const Vector<u32> wakeStamps,
-    mut u32 outBodyId,
-    mut VectorSingle outPos,
-    mut f32 outMaxExtent
-){
+b8 TryResolveWakeCandidateBody(const PhysicsWorld worldRef, const u32 sId, const b8 rejectSensors, const Filter filterRef, const u32 curWakeStamp, const Vector<u32> wakeStamps, mut u32 outBodyId, mut VectorSingle outPos, mut f32 outMaxExtent){
     outBodyId = s_NullIndex;
     outPos = VectorSingle(0.0f);
     outMaxExtent = 0.0f;
@@ -189,13 +174,7 @@ b8 CanGpuHandleWorldStep(const PhysicsWorld world){
         || world.m_def.enableKinematicStaticContacts
     )
         return false;
-    if(
-        world.m_nonDefaultBroadPhaseLayerMaskCount != 0u
-        || world.m_gpuUnsupportedFilterShapeCount != 0u
-        || world.m_referenceJointCount != 0u
-        || world.m_gpuUnsupportedGeomRefTotal != 0u
-        || world.m_dynamicMeshShapeCount != 0u
-    )
+    if(world.m_nonDefaultBroadPhaseLayerMaskCount != 0u || world.m_gpuUnsupportedFilterShapeCount != 0u || world.m_referenceJointCount != 0u || world.m_gpuUnsupportedGeomRefTotal != 0u || world.m_dynamicMeshShapeCount != 0u)
         return false;
     return true;
 }
@@ -218,30 +197,21 @@ void ComputeMaxAwakeBodySolverIters(const PhysicsWorld world, mut u32 outVelIter
     }
 }
 
-b8 ShouldUseGpuWorldStep(
-    const PhysicsBackendMode mode,
-    const u32 awakeCount,
-    const u32 dispatchThreshold,
-    const b8 reuseDirtyBodiesWithoutReadback
-){
+b8 ShouldUseGpuWorldStep(const PhysicsBackendMode mode, const u32 awakeCount, const u32 dispatchThreshold, const b8 reuseDirtyBodiesWithoutReadback){
     if(mode == PhysicsBackendMode::CpuOnly || awakeCount == 0u)
         return false;
     return mode == PhysicsBackendMode::GpuPreferred || awakeCount >= dispatchThreshold || reuseDirtyBodiesWithoutReadback;
 }
 
 b8 CanGpuHandleResidentWorldStep(const PhysicsWorld world){
-    if(
-        !CanGpuHandleWorldStep(world)
-        || world.m_customFilterCallback.has_value()
-        || world.m_preSolveCallback.has_value()
-        || world.m_postSolveCallback.has_value()
-    )
+    if(!CanGpuHandleWorldStep(world) || world.m_customFilterCallback.has_value() || world.m_preSolveCallback.has_value() || world.m_postSolveCallback.has_value())
         return false;
     return true;
 }
 
 b8 IsGpuSupportedSoftWorldShapeType(const ShapeType t){
-    return t == ShapeType::Sphere
+    return
+        t == ShapeType::Sphere
         || t == ShapeType::Capsule
         || t == ShapeType::Hull
         || t == ShapeType::Mesh
@@ -251,17 +221,14 @@ b8 IsGpuSupportedSoftWorldShapeType(const ShapeType t){
         || t == ShapeType::Heightfield
         || t == ShapeType::Plane
         || t == ShapeType::Segment
-        || t == ShapeType::Sdf;
+        || t == ShapeType::Sdf
+    ;
 }
 
 b8 CanGpuHandleGpuFluidVolume(const FluidVolume fl){
     if(fl.hasSurfaceCallback() || fl.hasDynamicWaveGrid())
         return false;
-    return fl.shape == FluidVolumeShape::HalfSpacePlane
-        || fl.shape == FluidVolumeShape::BoxAabb
-        || fl.shape == FluidVolumeShape::Sphere
-        || fl.shape == FluidVolumeShape::Obb
-        || fl.shape == FluidVolumeShape::GerstnerOcean;
+    return fl.shape == FluidVolumeShape::HalfSpacePlane || fl.shape == FluidVolumeShape::BoxAabb || fl.shape == FluidVolumeShape::Sphere || fl.shape == FluidVolumeShape::Obb || fl.shape == FluidVolumeShape::GerstnerOcean;
 }
 
 b8 CanGpuHandleGpuForceField(const ForceField field){
@@ -285,10 +252,7 @@ b8 CanGpuHandleSoftBodyFastFlags(const SoftBody softBody, const b8 wantImpactEve
         || (softBody.collideWithWorld && wantImpactEvents)
     )
         return false;
-    const b8 usesTriangleEdgeSelfCol =
-        softBody.enableSelfCollision
-        && softBody.enableTriangleEdgeSelfCollision
-        && (!softBody.surfaceTriangles.empty() || softBody.distanceConstraints.size() >= 2u);
+    const b8 usesTriangleEdgeSelfCol = softBody.enableSelfCollision && softBody.enableTriangleEdgeSelfCollision && (!softBody.surfaceTriangles.empty() || softBody.distanceConstraints.size() >= 2u);
     if(usesTriangleEdgeSelfCol)
         return false;
     if(
@@ -486,23 +450,10 @@ class SoftBodyGpuStatsReadbackRing{
         sched.allowPacketMerge = false;
 
         GpuTaskDesc taskDesc;
-        taskDesc.setIdentity(taskIdentity)
-            .setMarkerLabel("Physics soft body stats readback")
-            .setScheduling(sched)
-        ;
+        taskDesc.setIdentity(taskIdentity).setMarkerLabel("Physics soft body stats readback").setScheduling(sched);
         if(dependency.valid())
             taskDesc.setDependency(dependency);
-        const Expected<GpuTaskId> rbTaskRes = this.handles[chosen].scheduleGraphReadback(
-            taskDesc,
-            statsRes,
-            2u,
-            0u,
-            ResourceQueueSharing::GraphicsAsyncComputeAndTransfer,
-            debugName,
-            hooks,
-            graph,
-            device
-        );
+        const Expected<GpuTaskId> rbTaskRes = this.handles[chosen].scheduleGraphReadback(taskDesc, statsRes, 2u, 0u, ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, debugName, hooks, graph, device);
         if(!rbTaskRes.has_value()){
             this.discardSlot(chosen);
             return false;
@@ -526,14 +477,7 @@ class SoftBodyGpuStatsReadbackRing{
         this.handles[slotIdx].cancel();
     }
 
-    public b8 pollLatest(
-        mut Device device,
-        mut Vector<f32x4> scratch,
-        mut VectorSingle outMin,
-        mut VectorSingle outMax,
-        mut f32 outMaxVelSq,
-        mut u64 inOutLatestStamp
-    ){
+    public b8 pollLatest(mut Device device, mut Vector<f32x4> scratch, mut VectorSingle outMin, mut VectorSingle outMax, mut f32 outMaxVelSq, mut u64 inOutLatestStamp){
         b8 updated = false;
         for(u32 si = 0u; si < s_SoftBodyStatsRingSize; ++si){
             const u64 stamp = this.stepStamps[si];
@@ -704,19 +648,10 @@ class PhysicsDeferredGpuOp{
 }
 
 b8 RequiresExactSpatialQueryFilter(const PhysicsWorld world, const Filter filter){
-    return world.isFilterGpuUnsupported(filter)
-        || (world.m_gpuUnsupportedFilterShapeCount != 0u && filter.maskBits == cast<u64>(u32.max));
+    return world.isFilterGpuUnsupported(filter) || (world.m_gpuUnsupportedFilterShapeCount != 0u && filter.maskBits == cast<u64>(u32.max));
 }
 
-void ApplySpatialQueryIgnoreAux(
-    const PhysicsWorld world,
-    const i32 groupIndex,
-    const BodyId ignoreBody,
-    const ShapeId ignoreShape,
-    mut u32 qFlags,
-    mut GpuPhysicsSpatialQueryAux aux,
-    mut b8 anyAux
-){
+void ApplySpatialQueryIgnoreAux(const PhysicsWorld world, const i32 groupIndex, const BodyId ignoreBody, const ShapeId ignoreShape, mut u32 qFlags, mut GpuPhysicsSpatialQueryAux aux, mut b8 anyAux){
     if(groupIndex != 0){
         aux.groupIndex = groupIndex;
         qFlags |= s_GpuQueryFlagUseGroupIndex | s_GpuQueryFlagHasAux;
@@ -781,12 +716,7 @@ u32 ResolvePhysicsGpuResidentBodyId(const Span<u32> slotToBodyId, const u32 resS
     return s_NullIndex;
 }
 
-void ApplyGpuResidentEventsToWorld(
-    const Span<GpuPhysicsEvent> events,
-    const Span<u32> slotToBodyId,
-    mut PhysicsWorld world,
-    mut PhysicsGpuEventDecoderState state
-){
+void ApplyGpuResidentEventsToWorld(const Span<GpuPhysicsEvent> events, const Span<u32> slotToBodyId, mut PhysicsWorld world, mut PhysicsGpuEventDecoderState state){
     if(state.worldGeneration != world.m_worldGeneration){
         state.clearPairs();
         state.worldGeneration = world.m_worldGeneration;
@@ -954,13 +884,9 @@ class PhysicsGpuQueryBodyShapeCache{
         this.bodyIds.clear();
     }
 
-    public b8 matchesCommonMeta(
-        const PhysicsWorld world,
-        const u64 setStampVal,
-        const u64 memberStampVal,
-        const u64 geomBakeStampVal
-    )const{
-        return this.cacheValid
+    public b8 matchesCommonMeta(const PhysicsWorld world, const u64 setStampVal, const u64 memberStampVal, const u64 geomBakeStampVal)const{
+        return
+            this.cacheValid
             && this.worldIndex == world.m_worldIndex
             && this.worldGen == world.m_worldGeneration
             && this.setStamp == setStampVal
@@ -970,14 +896,7 @@ class PhysicsGpuQueryBodyShapeCache{
         ;
     }
 
-    public void accumulateBoundsInto(
-        mut VectorSingle bMin,
-        mut VectorSingle bMax,
-        mut b8 outHasBounds,
-        mut VectorSingle outFullMin,
-        mut VectorSingle outFullMax,
-        mut b8 outHasFull
-    )const{
+    public void accumulateBoundsInto(mut VectorSingle bMin, mut VectorSingle bMax, mut b8 outHasBounds, mut VectorSingle outFullMin, mut VectorSingle outFullMax, mut b8 outHasFull)const{
         if(this.hasBounds){
             bMin = Min(bMin, VectorSingle(this.minBounds));
             bMax = Max(bMax, VectorSingle(this.maxBounds));

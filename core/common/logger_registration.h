@@ -81,18 +81,8 @@ struct LoggerRegistration{
 };
 
 class LoggerRegistrationLease final : NoCopy{
-    friend void RegisterLogger(
-        LoggerRegistration& registration,
-        ILogger& logger,
-        void* callbackContext,
-        const LoggerBreakPolicy::Enum* breakPolicyOverride,
-        LoggerRegistrationCallback beforePublish
-    )noexcept;
-    friend void UnregisterLogger(
-        LoggerRegistration& registration,
-        void* callbackContext,
-        LoggerRegistrationCallback afterUnpublish
-    )noexcept;
+    friend void RegisterLogger(LoggerRegistration& registration, ILogger& logger, void* callbackContext, const LoggerBreakPolicy::Enum* breakPolicyOverride, LoggerRegistrationCallback beforePublish)noexcept;
+    friend void UnregisterLogger(LoggerRegistration& registration, void* callbackContext, LoggerRegistrationCallback afterUnpublish)noexcept;
 
 
 public:
@@ -118,18 +108,8 @@ private:
     LoggerRegistrationLease* m_next = nullptr;
 };
 
-void RegisterLogger(
-    LoggerRegistration& registration,
-    ILogger& logger,
-    void* callbackContext = nullptr,
-    const LoggerBreakPolicy::Enum* breakPolicyOverride = nullptr,
-    LoggerRegistrationCallback beforePublish = nullptr
-)noexcept;
-void UnregisterLogger(
-    LoggerRegistration& registration,
-    void* callbackContext = nullptr,
-    LoggerRegistrationCallback afterUnpublish = nullptr
-)noexcept;
+void RegisterLogger(LoggerRegistration& registration, ILogger& logger, void* callbackContext = nullptr, const LoggerBreakPolicy::Enum* breakPolicyOverride = nullptr, LoggerRegistrationCallback beforePublish = nullptr)noexcept;
+void UnregisterLogger(LoggerRegistration& registration, void* callbackContext = nullptr, LoggerRegistrationCallback afterUnpublish = nullptr)noexcept;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -153,12 +133,7 @@ public:
     {
         LoggerDetail::RegisterLogger(m_registration, logger, nullptr, &breakPolicy);
     }
-    LoggerRegistrationGuard(
-        ILogger& logger,
-        const LoggerDetail::LoggerRegistrationCallback beforePublish,
-        const LoggerDetail::LoggerRegistrationCallback afterUnpublish,
-        void* const callbackContext
-    )noexcept
+    LoggerRegistrationGuard(ILogger& logger, const LoggerDetail::LoggerRegistrationCallback beforePublish, const LoggerDetail::LoggerRegistrationCallback afterUnpublish, void* const callbackContext)noexcept
         : m_registration{ NotNull(&logger) }
         , m_afterUnpublish(afterUnpublish)
         , m_callbackContext(callbackContext)

@@ -145,20 +145,7 @@ b8 NwbLightSpaceReceiverPositionWithHeader<const b8 highPrecisionPositionError>(
 ){
     const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
     const VectorSingle fp16Pos = VectorSingle(VectorSingle(deferred.gbufferWorldPosition.loadUniform(texel)).xyz, 0.0f);
-    return NwbLightSpaceReceiverPositionWithHeaderPreloaded<highPrecisionPositionError>(
-        deferred,
-        receiverView,
-        receiverCsgSampleState,
-        csgHeader,
-        width,
-        height,
-        csgFlags,
-        pixel,
-        depth,
-        fp16Pos,
-        position,
-        positionError
-    );
+    return NwbLightSpaceReceiverPositionWithHeaderPreloaded<highPrecisionPositionError>(deferred, receiverView, receiverCsgSampleState, csgHeader, width, height, csgFlags, pixel, depth, fp16Pos, position, positionError);
 }
 
 b8 NwbLightSpaceReceiverPosition<const b8 highPrecisionPositionError>(
@@ -177,19 +164,7 @@ b8 NwbLightSpaceReceiverPosition<const b8 highPrecisionPositionError>(
     NwbCsgRayContextHeader csgHeader;
     if((csgFlags & s_ShaderCsgShadowFlagCurrentReceiverCaps) != 0u)
         csgHeader = NwbCsgRayLoadHeader(csgContextSlot);
-    return NwbLightSpaceReceiverPositionWithHeader<highPrecisionPositionError>(
-        deferred,
-        receiverView,
-        receiverCsgSampleState,
-        csgHeader,
-        width,
-        height,
-        csgFlags,
-        pixel,
-        depth,
-        position,
-        positionError
-    );
+    return NwbLightSpaceReceiverPositionWithHeader<highPrecisionPositionError>(deferred, receiverView, receiverCsgSampleState, csgHeader, width, height, csgFlags, pixel, depth, position, positionError);
 }
 
 b8 NwbLightSpaceLoadReceiverAndStoreGeometryWithHeader<const b8 allowBackground, const b8 highPrecisionPositionError, const b8 storeGeometry>(
@@ -209,10 +184,7 @@ b8 NwbLightSpaceLoadReceiverAndStoreGeometryWithHeader<const b8 allowBackground,
     mut VectorSingle outPositionError,
     mut GpuRWTexture2D<f32x4> geometryStorage
 ){
-    const u32x2u receiverPixel = u32x2u(
-        Min(pixel.x * receiverFactor, fullExtent.x - 1u),
-        Min(pixel.y * receiverFactor, fullExtent.y - 1u)
-    );
+    const u32x2u receiverPixel = u32x2u(Min(pixel.x * receiverFactor, fullExtent.x - 1u), Min(pixel.y * receiverFactor, fullExtent.y - 1u));
     const i32x3u texel = i32x3u(cast<i32>(receiverPixel.x), cast<i32>(receiverPixel.y), 0);
     outPosition = VectorSingle(0.0f);
     outPositionError = VectorSingle(0.0f);
@@ -238,7 +210,20 @@ b8 NwbLightSpaceLoadReceiverAndStoreGeometryWithHeader<const b8 allowBackground,
         const f32 cameraDistance = Length((world - VectorSingle(cameraPos.xyz, 0.0f)).xyz);
         geometryStorage.storeUniform(pixel, f32x4(cast<f32>(cast<f16>(octNormal.x)), cast<f32>(cast<f16>(octNormal.y)), cameraDistance, 1.0f));
     }
-    const b8 receiverValid = NwbLightSpaceReceiverPositionWithHeaderPreloaded<highPrecisionPositionError>(deferred, receiverView, receiverCsgSampleState, csgHeader, width, height, csgFlags, receiverPixel, depth, VectorSingle(rawWorldPos.xyz, 0.0f), outPosition, outPositionError);
+    const b8 receiverValid = NwbLightSpaceReceiverPositionWithHeaderPreloaded<highPrecisionPositionError>(
+        deferred,
+        receiverView,
+        receiverCsgSampleState,
+        csgHeader,
+        width,
+        height,
+        csgFlags,
+        receiverPixel,
+        depth,
+        VectorSingle(rawWorldPos.xyz, 0.0f),
+        outPosition,
+        outPositionError
+    );
     if(receiverValid)
         outNormal = NwbGBufferDecodeNormal(rawNormal);
     return receiverValid;
@@ -260,10 +245,7 @@ b8 NwbLightSpaceLoadReceiverWithHeader<const b8 allowBackground, const b8 highPr
     mut VectorSingle outNormal,
     mut VectorSingle outPositionError
 ){
-    const u32x2u receiverPixel = u32x2u(
-        Min(pixel.x * receiverFactor, fullExtent.x - 1u),
-        Min(pixel.y * receiverFactor, fullExtent.y - 1u)
-    );
+    const u32x2u receiverPixel = u32x2u(Min(pixel.x * receiverFactor, fullExtent.x - 1u), Min(pixel.y * receiverFactor, fullExtent.y - 1u));
     const i32x3u texel = i32x3u(cast<i32>(receiverPixel.x), cast<i32>(receiverPixel.y), 0);
     outPosition = VectorSingle(0.0f);
     outPositionError = VectorSingle(0.0f);
@@ -295,10 +277,7 @@ b8 NwbLightSpaceLoadReceiver<const b8 allowBackground, const b8 highPrecisionPos
     mut VectorSingle outNormal,
     mut VectorSingle outPositionError
 ){
-    const u32x2u receiverPixel = u32x2u(
-        Min(pixel.x * receiverFactor, fullExtent.x - 1u),
-        Min(pixel.y * receiverFactor, fullExtent.y - 1u)
-    );
+    const u32x2u receiverPixel = u32x2u(Min(pixel.x * receiverFactor, fullExtent.x - 1u), Min(pixel.y * receiverFactor, fullExtent.y - 1u));
     const i32x3u texel = i32x3u(cast<i32>(receiverPixel.x), cast<i32>(receiverPixel.y), 0);
     outPosition = VectorSingle(0.0f);
     outPositionError = VectorSingle(0.0f);

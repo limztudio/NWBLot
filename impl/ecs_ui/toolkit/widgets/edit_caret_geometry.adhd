@@ -31,9 +31,22 @@ class EditCaretGeometry : MoveOnly{
             return false;
         mut EditCaretStopTable stopTable = nextTable.value().deref();
         if(!AdoptEditCaretGeometryInto(
-            layout.utf8(), layout.fontSize(), Span<TextLine>(layout.lines()), Span<TextCluster>(layout.clusters()),
-            layout.glyphs().size(), layout.measure(), layout.inkBounds(), expectedText, mapping, committedBytes,
-            mode, layout.direction(), requiredCarets, this.m_boundaries, stopTable.stops, stopTable.lines
+            layout.utf8(),
+            layout.fontSize(),
+            Span<TextLine>(layout.lines()),
+            Span<TextCluster>(layout.clusters()),
+            layout.glyphs().size(),
+            layout.measure(),
+            layout.inkBounds(),
+            expectedText,
+            mapping,
+            committedBytes,
+            mode,
+            layout.direction(),
+            requiredCarets,
+            this.m_boundaries,
+            stopTable.stops,
+            stopTable.lines
         ))
             return false;
         this.m_stopTable = nextTable.value();

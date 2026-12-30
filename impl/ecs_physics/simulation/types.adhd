@@ -297,7 +297,8 @@ class SurfaceMaterial{
     public b8 hasAnisotropicFriction = false;
 
     public b8 isValid()const{
-        return IsFinite(VectorSingle(this.friction, this.staticFriction, this.restitution, this.rollingResistance))
+        return
+            IsFinite(VectorSingle(this.friction, this.staticFriction, this.restitution, this.rollingResistance))
             && IsFinite(VectorSingle(this.tangentSpeed))
             && IsFinite(VectorSingle(this.surfaceVelocity))
             && IsFinite(VectorSingle(this.anisotropicFriction))
@@ -388,7 +389,8 @@ class WorldDef{
     }
 
     public b8 isValid()const{
-        return IsFinite(VectorSingle(this.gravity).xyz)
+        return
+            IsFinite(VectorSingle(this.gravity).xyz)
             && IsFinite(VectorSingle(this.restitutionThreshold, this.hitEventThreshold, this.contactHertz, this.contactDampingRatio))
             && IsFinite(VectorSingle(this.maxLinearVelocity, this.timeToSleep, this.contactCompliance, 0.0f))
             && this.restitutionThreshold >= 0.0f

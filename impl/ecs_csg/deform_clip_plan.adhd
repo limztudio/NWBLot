@@ -56,11 +56,7 @@ Expected<CsgDeformVertex> TryBuildCsgDeformCapCenterVertex(const Span<CsgDeformV
     return center;
 }
 
-Expected<CsgDeformVertex> TryResolveCsgDeformCapLoopCenter(
-    const Span<CsgDeformVertex> vertices,
-    const Span<u32> loop,
-    const usize currentTriangleCount
-){
+Expected<CsgDeformVertex> TryResolveCsgDeformCapLoopCenter(const Span<CsgDeformVertex> vertices, const Span<u32> loop, const usize currentTriangleCount){
     if(vertices.size() + 1u > s_MaxDeformVertices || loop.size() > s_MaxDeformTriangles || currentTriangleCount > s_MaxDeformTriangles - loop.size())
         return MakeUnexpected(Failure());
     VectorSingle loopNormal(0.0f);
@@ -144,11 +140,7 @@ CsgDeformTriangleClipPlan ClassifyCsgDeformTriangleClip(const CsgDeformTriangle 
     return plan;
 }
 
-Expected<f32, CsgDeformViabilityReason> TryValidateCsgDeformPreviewInputs(
-    const Span<CsgDeformVertex> inputVertices,
-    const Span<CsgDeformTriangle> inputTriangles,
-    const CsgDeformBuildOptions options
-){
+Expected<f32, CsgDeformViabilityReason> TryValidateCsgDeformPreviewInputs(const Span<CsgDeformVertex> inputVertices, const Span<CsgDeformTriangle> inputTriangles, const CsgDeformBuildOptions options){
     const usize inputVertexCount = inputVertices.size();
     const usize inputTriangleCount = inputTriangles.size();
     if(inputVertexCount == 0u || inputTriangleCount == 0u)
@@ -180,13 +172,7 @@ CsgDeformViabilityReason ClassifyPostCutCsgDeformViability(const usize vertexCou
     return CsgDeformViabilityReason::Ok;
 }
 
-Expected<CsgDeformStats, CsgDeformFailure> FinalizeCsgDeformStats(
-    const Span<CsgDeformVertex> outVertices,
-    const Span<CsgDeformTriangle> outTriangles,
-    const u32 appliedCuts,
-    const u32 capTriangles,
-    const CsgDeformStats baseStats
-){
+Expected<CsgDeformStats, CsgDeformFailure> FinalizeCsgDeformStats(const Span<CsgDeformVertex> outVertices, const Span<CsgDeformTriangle> outTriangles, const u32 appliedCuts, const u32 capTriangles, const CsgDeformStats baseStats){
     if(outVertices.empty() || outTriangles.empty())
         return MakeUnexpected(MakeCsgDeformFailure(CsgDeformViabilityReason::NoKeptGeometry, baseStats));
     if(!IsFiniteCsgDeformVertices(outVertices))

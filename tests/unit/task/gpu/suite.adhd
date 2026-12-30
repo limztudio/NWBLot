@@ -30,11 +30,7 @@ class ExternalFinalReadPair{
 
 
 Expected<TransferOwnershipPair> AddTransferOwnershipPair(mut GpuTaskGraph graph, const ResourceQueueSharingMask queueSharing){
-    const Expected<GpuGraphResourceId> textureResult = AddResourceMetadata(graph, GpuGraphResourceType::Texture, Name(s_GpuCaseTaskGraphTransferOwnershipTexture),
-        "Transfer Ownership Texture",
-        ResourceStates::Common,
-        queueSharing
-    );
+    const Expected<GpuGraphResourceId> textureResult = AddResourceMetadata(graph, GpuGraphResourceType::Texture, Name(s_GpuCaseTaskGraphTransferOwnershipTexture), "Transfer Ownership Texture", ResourceStates::Common, queueSharing);
     if(!textureResult.has_value())
         return MakeUnexpected(Failure());
 
@@ -165,13 +161,7 @@ Expected<ExternalFinalReadPair> AddExternalFinalReadPair(
     return out;
 }
 
-Expected<ExternalFinalReadPair> AddExternalFinalReadPairWithTerminalReader(
-    const GpuTaskResourceRange range,
-    const Name terminalIdentity,
-    const StringView terminalLabel,
-    mut GpuTaskGraph graph,
-    mut GpuTaskId outTerminalReader
-){
+Expected<ExternalFinalReadPair> AddExternalFinalReadPairWithTerminalReader(const GpuTaskResourceRange range, const Name terminalIdentity, const StringView terminalLabel, mut GpuTaskGraph graph, mut GpuTaskId outTerminalReader){
     outTerminalReader = GpuTaskId();
     const Expected<ExternalFinalReadPair> pairResult = AddExternalFinalReadPair(
         graph,

@@ -297,13 +297,7 @@ void VerifySceneCook_SubsystemExternalSourcesTrackParentsAndIncludes(){
 
     TestExternalSourceCollector collector;
     HashSet<NameHash> visited;
-    ASSERT_TRUE(CollectSubsystemExternalSourcesRecursive(
-        "test_child",
-        Span<GlobalPath>(paths.subsystemRoots),
-        Span<Path>(includeDirs),
-        visited,
-        collector.output
-    ));
+    ASSERT_TRUE(CollectSubsystemExternalSourcesRecursive("test_child", Span<GlobalPath>(paths.subsystemRoots), Span<Path>(includeDirs), visited, collector.output));
     EXPECT_TRUE(collector.canUseCache);
     EXPECT_TRUE(collector.containsSuffix("test_child_subsystem.adhd"));
     EXPECT_TRUE(collector.containsSuffix("test_parent_subsystem.adhd"));
@@ -407,10 +401,14 @@ void VerifySceneCook_ShaderAttributeResolutionAndValidation(){
     b8 sawSphere = false;
     for(usize i = 0u; i < allShapes.value().size(); ++i){
         const String pathText = PathToGenericString(allShapes.value()[i]);
-        if(pathText.ends_with("impl/shaders/csg/box.adhd")) sawBox = true;
-        else if(pathText.ends_with("impl/shaders/csg/capsule.adhd")) sawCapsule = true;
-        else if(pathText.ends_with("impl/shaders/csg/plane.adhd")) sawPlane = true;
-        else if(pathText.ends_with("impl/shaders/csg/sphere.adhd")) sawSphere = true;
+        if(pathText.ends_with("impl/shaders/csg/box.adhd"))
+            sawBox = true;
+        else if(pathText.ends_with("impl/shaders/csg/capsule.adhd"))
+            sawCapsule = true;
+        else if(pathText.ends_with("impl/shaders/csg/plane.adhd"))
+            sawPlane = true;
+        else if(pathText.ends_with("impl/shaders/csg/sphere.adhd"))
+            sawSphere = true;
     }
     EXPECT_TRUE(sawBox);
     EXPECT_TRUE(sawCapsule);

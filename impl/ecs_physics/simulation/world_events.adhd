@@ -10,27 +10,43 @@
 
 u32 PhysicsWorld::computeBodyListenerMask(const BodyEventListener l)const{
     u32 mask = 0u;
-    if(l.onContactBegin.has_value()) mask |= (1u << 0u);
-    if(l.onContactEnd.has_value()) mask |= (1u << 1u);
-    if(l.onContactPersist.has_value()) mask |= (1u << 2u);
-    if(l.onContactHit.has_value()) mask |= (1u << 3u);
-    if(l.onSensorBegin.has_value()) mask |= (1u << 4u);
-    if(l.onSensorEnd.has_value()) mask |= (1u << 5u);
-    if(l.onSensorStay.has_value()) mask |= (1u << 6u);
-    if(l.onBodyWake.has_value()) mask |= (1u << 7u);
-    if(l.onJointBreak.has_value()) mask |= (1u << 8u);
+    if(l.onContactBegin.has_value())
+        mask |= (1u << 0u);
+    if(l.onContactEnd.has_value())
+        mask |= (1u << 1u);
+    if(l.onContactPersist.has_value())
+        mask |= (1u << 2u);
+    if(l.onContactHit.has_value())
+        mask |= (1u << 3u);
+    if(l.onSensorBegin.has_value())
+        mask |= (1u << 4u);
+    if(l.onSensorEnd.has_value())
+        mask |= (1u << 5u);
+    if(l.onSensorStay.has_value())
+        mask |= (1u << 6u);
+    if(l.onBodyWake.has_value())
+        mask |= (1u << 7u);
+    if(l.onJointBreak.has_value())
+        mask |= (1u << 8u);
     return mask;
 }
 
 u32 PhysicsWorld::computeShapeListenerMask(const ShapeEventListener l)const{
     u32 mask = 0u;
-    if(l.onContactBegin.has_value()) mask |= (1u << 0u);
-    if(l.onContactEnd.has_value()) mask |= (1u << 1u);
-    if(l.onContactPersist.has_value()) mask |= (1u << 2u);
-    if(l.onContactHit.has_value()) mask |= (1u << 3u);
-    if(l.onSensorBegin.has_value()) mask |= (1u << 4u);
-    if(l.onSensorEnd.has_value()) mask |= (1u << 5u);
-    if(l.onSensorStay.has_value()) mask |= (1u << 6u);
+    if(l.onContactBegin.has_value())
+        mask |= (1u << 0u);
+    if(l.onContactEnd.has_value())
+        mask |= (1u << 1u);
+    if(l.onContactPersist.has_value())
+        mask |= (1u << 2u);
+    if(l.onContactHit.has_value())
+        mask |= (1u << 3u);
+    if(l.onSensorBegin.has_value())
+        mask |= (1u << 4u);
+    if(l.onSensorEnd.has_value())
+        mask |= (1u << 5u);
+    if(l.onSensorStay.has_value())
+        mask |= (1u << 6u);
     return mask;
 }
 

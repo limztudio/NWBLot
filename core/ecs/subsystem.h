@@ -92,14 +92,7 @@ public:
         , m_runtime(runtime)
         , m_scene(scene)
     {}
-    SubsystemContext(
-        World& world,
-        Core::Assets::AssetManager& assetManager,
-        const Name scenePath,
-        const Span<const UniquePtr<ISubsystem>> activeSubsystems,
-        Core::RuntimeContext& runtime,
-        ISceneContext& scene
-    )noexcept
+    SubsystemContext(World& world, Core::Assets::AssetManager& assetManager, const Name scenePath, const Span<const UniquePtr<ISubsystem>> activeSubsystems, Core::RuntimeContext& runtime, ISceneContext& scene)noexcept
         : SubsystemContext(world, assetManager, scenePath, activeSubsystems, &runtime, &scene)
     {}
 

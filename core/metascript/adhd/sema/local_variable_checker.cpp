@@ -71,7 +71,8 @@ struct LocalVariableChecker::CopyElisionAnalyzer final{
             return false;
         if(stmt->initStmt && StmtMentionsLocalVar(stmt->initStmt, varName))
             return true;
-        if(ExprMentionsLocalVar(stmt->expr, varName)
+        if(
+            ExprMentionsLocalVar(stmt->expr, varName)
             || ExprMentionsLocalVar(stmt->condition, varName)
             || ExprMentionsLocalVar(stmt->stepExpr, varName)
             || ExprMentionsLocalVar(stmt->gpuCommandExpr, varName)
@@ -79,7 +80,8 @@ struct LocalVariableChecker::CopyElisionAnalyzer final{
             || ExprMentionsLocalVar(stmt->gpuForIndirectOffset, varName)
             || ExprMentionsLocalVar(stmt->gpuForRangeExpr, varName)
             || ExprMentionsLocalVar(stmt->gpuCpuThresholdExpr, varName)
-            || ExprMentionsLocalVar(stmt->gpuShaderVariantExpr, varName))
+            || ExprMentionsLocalVar(stmt->gpuShaderVariantExpr, varName)
+        )
             return true;
         for(const Expr* arg : stmt->arguments){
             if(ExprMentionsLocalVar(arg, varName))
@@ -163,9 +165,7 @@ struct LocalVariableChecker::CopyElisionAnalyzer final{
             return false;
         if(stmt->initStmt && StmtCapturesVarInLambda(stmt->initStmt, varName))
             return true;
-        if(ExprCapturesVarInLambda(stmt->expr, varName)
-            || ExprCapturesVarInLambda(stmt->condition, varName)
-            || ExprCapturesVarInLambda(stmt->stepExpr, varName))
+        if(ExprCapturesVarInLambda(stmt->expr, varName) || ExprCapturesVarInLambda(stmt->condition, varName) || ExprCapturesVarInLambda(stmt->stepExpr, varName))
             return true;
         for(const Expr* arg : stmt->arguments){
             if(ExprCapturesVarInLambda(arg, varName))
@@ -235,14 +235,7 @@ struct LocalVariableChecker::CopyElisionAnalyzer final{
         return false;
     }
 
-    [[nodiscard]] static StorageRoot ExtractInitStorageRoot(
-        const TypeChecker& checker,
-        const SymbolTable& symbols,
-        const ClassDecl* const ownerClass,
-        const MethodDecl& method,
-        const Expr& expr,
-        const Span<const ScopedVarInfo> scope
-    )noexcept{
+    [[nodiscard]] static StorageRoot ExtractInitStorageRoot(const TypeChecker& checker, const SymbolTable& symbols, const ClassDecl* const ownerClass, const MethodDecl& method, const Expr& expr, const Span<const ScopedVarInfo> scope)noexcept{
         StorageRoot root;
         b8 crossedMutRef = false;
         usize chainSteps = 0u;
@@ -268,20 +261,15 @@ struct LocalVariableChecker::CopyElisionAnalyzer final{
                 const TypeRef* midType = checker.inferExprTypeRef(ownerClass, &method, *cur, scope);
                 if(symbols.resolveRefMode(midType) == ParamPassingMode::Mut)
                     crossedMutRef = true;
-                if(cur->resolvedCallee && cur->resolvedCallee->returnType
-                    && symbols.resolveRefMode(cur->resolvedCallee->returnType) == ParamPassingMode::Mut)
+                if(cur->resolvedCallee && cur->resolvedCallee->returnType && symbols.resolveRefMode(cur->resolvedCallee->returnType) == ParamPassingMode::Mut)
                     crossedMutRef = true;
                 const TypeRef* recvType = checker.inferExprTypeRef(ownerClass, &method, *cur->lhs->lhs, scope);
                 const MStringView recvBase = recvType ? symbols.resolveBaseTypeName(recvType->name) : MStringView{};
                 if(IsSharedOwnershipType(recvBase))
                     return StorageRoot{};
                 const b8 isReadOnlyBuiltinAccess = !cur->resolvedCallee
-                    && (IsContainerOrWrapperValueAccessMethod(recvBase, cur->lhs->text, false)
-                        || IsReadOnlyMemberQueryOnKnownReceiver(checker, symbols, ownerClass, method, scope, *cur->lhs->lhs, cur->lhs->text, cur->arguments.size()));
-                if(IsIndirectOwnershipType(recvBase)
-                    || (recvType && symbols.isMutableGenericBorrowView(recvType))
-                    || (cur->resolvedCallee && !cur->resolvedCallee->isConst)
-                    || (!cur->resolvedCallee && !isReadOnlyBuiltinAccess))
+                    && (IsContainerOrWrapperValueAccessMethod(recvBase, cur->lhs->text, false) || IsReadOnlyMemberQueryOnKnownReceiver(checker, symbols, ownerClass, method, scope, *cur->lhs->lhs, cur->lhs->text, cur->arguments.size()));
+                if(IsIndirectOwnershipType(recvBase) || (recvType && symbols.isMutableGenericBorrowView(recvType)) || (cur->resolvedCallee && !cur->resolvedCallee->isConst) || (!cur->resolvedCallee && !isReadOnlyBuiltinAccess))
                     crossedMutRef = true;
                 ++chainSteps;
                 cur = cur->lhs->lhs;
@@ -365,9 +353,7 @@ struct LocalVariableChecker::CopyElisionAnalyzer final{
             root.isValid = true;
             root.isThis = false;
             root.identName = rootVar->name;
-            const ParamPassingMode::Enum rootRefMode = (rootVar->mode != ParamPassingMode::None)
-                ? rootVar->mode
-                : (rootVar->type ? symbols.resolveRefMode(rootVar->type) : ParamPassingMode::None);
+            const ParamPassingMode::Enum rootRefMode = (rootVar->mode != ParamPassingMode::None) ? rootVar->mode : (rootVar->type ? symbols.resolveRefMode(rootVar->type) : ParamPassingMode::None);
             const MStringView rootBase = rootVar->type ? symbols.resolveBaseTypeName(rootVar->type->name) : MStringView{};
             if(chainSteps > 0u && IsSharedOwnershipType(rootBase))
                 return StorageRoot{};
@@ -431,15 +417,7 @@ struct LocalVariableChecker::CopyElisionAnalyzer final{
         return false;
     }
 
-    [[nodiscard]] static b8 ExprMayMutateRoot(
-        const Expr* const expr,
-        const StorageRoot& root,
-        const TypeChecker& checker,
-        const SymbolTable& symbols,
-        const ClassDecl* const ownerClass,
-        const MethodDecl& method,
-        const Span<const ScopedVarInfo> scope
-    )noexcept{
+    [[nodiscard]] static b8 ExprMayMutateRoot(const Expr* const expr, const StorageRoot& root, const TypeChecker& checker, const SymbolTable& symbols, const ClassDecl* const ownerClass, const MethodDecl& method, const Span<const ScopedVarInfo> scope)noexcept{
         if(!expr)
             return false;
 
@@ -457,8 +435,7 @@ struct LocalVariableChecker::CopyElisionAnalyzer final{
                     return true;
                 }
             }
-            return ExprMayMutateRoot(expr->lhs, root, checker, symbols, ownerClass, method, scope)
-                || ExprMayMutateRoot(expr->rhs, root, checker, symbols, ownerClass, method, scope);
+            return ExprMayMutateRoot(expr->lhs, root, checker, symbols, ownerClass, method, scope) || ExprMayMutateRoot(expr->rhs, root, checker, symbols, ownerClass, method, scope);
         }
 
         if(expr->kind == ExprKind::Unary && OperatorSemantics::IsIncrementOrDecrementOperatorToken(expr->op)){
@@ -503,8 +480,7 @@ struct LocalVariableChecker::CopyElisionAnalyzer final{
             else if(expr->lhs->kind == ExprKind::MemberAccess && expr->lhs->lhs){
                 if(ExprMayMutateRoot(expr->lhs->lhs, root, checker, symbols, ownerClass, method, scope))
                     return true;
-                if(ExprTouchesRoot(expr->lhs->lhs, root)
-                    && !IsReadOnlyMemberQueryOnKnownReceiver(checker, symbols, ownerClass, method, scope, *expr->lhs->lhs, expr->lhs->text, expr->arguments.size())){
+                if(ExprTouchesRoot(expr->lhs->lhs, root) && !IsReadOnlyMemberQueryOnKnownReceiver(checker, symbols, ownerClass, method, scope, *expr->lhs->lhs, expr->lhs->text, expr->arguments.size())){
                     return true;
                 }
             }
@@ -514,8 +490,7 @@ struct LocalVariableChecker::CopyElisionAnalyzer final{
             return false;
         }
 
-        if(ExprMayMutateRoot(expr->lhs, root, checker, symbols, ownerClass, method, scope)
-            || ExprMayMutateRoot(expr->rhs, root, checker, symbols, ownerClass, method, scope))
+        if(ExprMayMutateRoot(expr->lhs, root, checker, symbols, ownerClass, method, scope) || ExprMayMutateRoot(expr->rhs, root, checker, symbols, ownerClass, method, scope))
             return true;
         for(const Expr* arg : expr->arguments){
             if(ExprMayMutateRoot(arg, root, checker, symbols, ownerClass, method, scope))
@@ -524,20 +499,11 @@ struct LocalVariableChecker::CopyElisionAnalyzer final{
         return false;
     }
 
-    [[nodiscard]] static b8 StmtMayMutateRoot(
-        const Stmt* const stmt,
-        const StorageRoot& root,
-        const TypeChecker& checker,
-        const SymbolTable& symbols,
-        const ClassDecl* const ownerClass,
-        const MethodDecl& method,
-        const Span<const ScopedVarInfo> scope
-    )noexcept{
+    [[nodiscard]] static b8 StmtMayMutateRoot(const Stmt* const stmt, const StorageRoot& root, const TypeChecker& checker, const SymbolTable& symbols, const ClassDecl* const ownerClass, const MethodDecl& method, const Span<const ScopedVarInfo> scope)noexcept{
         if(!stmt)
             return false;
         if(stmt->kind == StmtKind::VarDecl){
-            const b8 isMutRefDecl = !stmt->isConst && stmt->varType
-                && (symbols.resolveRefMode(stmt->varType) == ParamPassingMode::Mut || symbols.isMutableGenericBorrowView(stmt->varType));
+            const b8 isMutRefDecl = !stmt->isConst && stmt->varType && (symbols.resolveRefMode(stmt->varType) == ParamPassingMode::Mut || symbols.isMutableGenericBorrowView(stmt->varType));
             if(isMutRefDecl && ExprTouchesRoot(stmt->expr, root))
                 return true;
             if(stmt->isCtorInit){
@@ -547,9 +513,7 @@ struct LocalVariableChecker::CopyElisionAnalyzer final{
                 }
             }
         }
-        if((stmt->kind == StmtKind::ForRange || stmt->kind == StmtKind::ParallelForRange)
-            && stmt->rangeMode == ParamPassingMode::Mut
-            && ExprTouchesRoot(stmt->expr, root))
+        if((stmt->kind == StmtKind::ForRange || stmt->kind == StmtKind::ParallelForRange) && stmt->rangeMode == ParamPassingMode::Mut && ExprTouchesRoot(stmt->expr, root))
             return true;
         if(stmt->kind == StmtKind::GpuFor){
             if(stmt->gpuForRangeElemMode == ParamPassingMode::Mut && ExprTouchesRoot(stmt->gpuForRangeExpr, root))
@@ -563,9 +527,11 @@ struct LocalVariableChecker::CopyElisionAnalyzer final{
         }
         if(stmt->initStmt && StmtMayMutateRoot(stmt->initStmt, root, checker, symbols, ownerClass, method, scope))
             return true;
-        if(ExprMayMutateRoot(stmt->expr, root, checker, symbols, ownerClass, method, scope)
+        if(
+            ExprMayMutateRoot(stmt->expr, root, checker, symbols, ownerClass, method, scope)
             || ExprMayMutateRoot(stmt->condition, root, checker, symbols, ownerClass, method, scope)
-            || ExprMayMutateRoot(stmt->stepExpr, root, checker, symbols, ownerClass, method, scope))
+            || ExprMayMutateRoot(stmt->stepExpr, root, checker, symbols, ownerClass, method, scope)
+        )
             return true;
         for(const Expr* arg : stmt->arguments){
             if(ExprMayMutateRoot(arg, root, checker, symbols, ownerClass, method, scope))
@@ -613,18 +579,11 @@ struct LocalVariableChecker::CopyElisionAnalyzer final{
         return false;
     }
 
-    [[nodiscard]] static b8 IsEligibleForCopyElisionAutoBorrow(
-        const TypeRef& valueType,
-        const ClassDecl* const ownerClass,
-        const MethodDecl& method,
-        const SymbolTable& symbols,
-        const TypeChecker& checker
-    )noexcept{
+    [[nodiscard]] static b8 IsEligibleForCopyElisionAutoBorrow(const TypeRef& valueType, const ClassDecl* const ownerClass, const MethodDecl& method, const SymbolTable& symbols, const TypeChecker& checker)noexcept{
         const MStringView baseName = symbols.resolveBaseTypeName(valueType.name);
         if(baseName.empty() || valueType.isAuto || valueType.isFuncType)
             return false;
-        if(TypeChecker::FindTemplateParam(ownerClass, &method, valueType.name) != nullptr
-            || TypeChecker::FindTemplateParam(ownerClass, &method, baseName) != nullptr)
+        if(TypeChecker::FindTemplateParam(ownerClass, &method, valueType.name) != nullptr || TypeChecker::FindTemplateParam(ownerClass, &method, baseName) != nullptr)
             return false;
         if(symbols.isSmallValueType(baseName))
             return false;
@@ -634,11 +593,7 @@ struct LocalVariableChecker::CopyElisionAnalyzer final{
             return false;
         if(SymbolTable::IsSimdType(baseName) || SymbolTable::IsUnalignedVectorType(baseName))
             return false;
-        if(baseName == "Shared"
-            || baseName == "UniquePtr"
-            || baseName == "NotNullUniquePtr"
-            || baseName == "RefCountPtr"
-            || baseName == "AssetRef")
+        if(baseName == "Shared" || baseName == "UniquePtr" || baseName == "NotNullUniquePtr" || baseName == "RefCountPtr" || baseName == "AssetRef")
             return false;
         if(checker.wrappedReferenceType(&valueType) != nullptr)
             return false;
@@ -659,14 +614,7 @@ struct LocalVariableChecker::CopyElisionAnalyzer final{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 LocalVariableChecker::check(
-    ClassDecl* ownerClass,
-    MethodDecl& method,
-    Stmt& stmt,
-    MVector<ScopedVarInfo>& scope,
-    MVector<ParseError>& errors,
-    const Span<Stmt* const> remainingStatements
-){
+b8 LocalVariableChecker::check(ClassDecl* ownerClass, MethodDecl& method, Stmt& stmt, MVector<ScopedVarInfo>& scope, MVector<ParseError>& errors, const Span<Stmt* const> remainingStatements){
     b8 ok = true;
     const b8 isAutoDeclaration = stmt.varType && stmt.varType->isAuto;
     if(!stmt.name.empty() && m_checker.FindScopedVar(scope, stmt.name)){
@@ -676,9 +624,7 @@ b8 LocalVariableChecker::check(
 
     ParamPassingMode::Enum varRefMode = m_checker.m_symbols.resolveRefMode(stmt.varType);
     if(stmt.isGroupShared){
-        const bool isSupportedGsStage = m_checker.m_inGpuContext && (ownerClass != nullptr
-            ? (method.name == "compute" || method.name == "mesh" || method.name == "amplification")
-            : method.isGpuKernel);
+        const bool isSupportedGsStage = m_checker.m_inGpuContext && (ownerClass != nullptr ? (method.name == "compute" || method.name == "mesh" || method.name == "amplification") : method.isGpuKernel);
         if(!isSupportedGsStage){
             m_checker.reportError(errors, stmt.span, "'[groupshared]' local variable is only allowed inside '[gpu_kernel]', compute, mesh, or amplification shader entrypoints");
             ok = false;
@@ -701,8 +647,7 @@ b8 LocalVariableChecker::check(
                 m_checker.reportError(errors, stmt.span, "'[groupshared]' variable cannot hold an opaque GPU resource handle");
                 ok = false;
             }
-            if(TypeLayoutAnalyzer(m_checker.m_symbols).requiresMotherArena(*stmt.varType)
-                || (!m_checker.m_symbols.hasTypeSymbol(baseGsType) && SymbolTable::IsArenaBackedContainer(baseGsType))){
+            if(TypeLayoutAnalyzer(m_checker.m_symbols).requiresMotherArena(*stmt.varType) || (!m_checker.m_symbols.hasTypeSymbol(baseGsType) && SymbolTable::IsArenaBackedContainer(baseGsType))){
                 m_checker.reportError(errors, stmt.span, "'[groupshared]' variable cannot use an arena-backed container");
                 ok = false;
             }
@@ -723,8 +668,7 @@ b8 LocalVariableChecker::check(
                 ok = false;
             }
         }
-        if(!stmt.isGroupShared && !stmt.expr && !stmt.isCtorInit
-            && (varRefMode != ParamPassingMode::None || !m_checker.m_symbols.isSelfDefaultedType(*stmt.varType, ownerClass))){
+        if(!stmt.isGroupShared && !stmt.expr && !stmt.isCtorInit && (varRefMode != ParamPassingMode::None || !m_checker.m_symbols.isSelfDefaultedType(*stmt.varType, ownerClass))){
             m_checker.reportError(errors, stmt.span, "uninitialized variable declaration is prohibited in adhd; every local variable must be initialized at declaration");
             ok = false;
         }
@@ -760,16 +704,7 @@ b8 LocalVariableChecker::check(
     const TypeRef* ctorType = stmt.isCtorInit ? stmt.varType : nullptr;
     if(!stmt.isCtorInit && !stmt.expr && !stmt.isGroupShared)
         ctorType = ctorChecker.defaultClassType(stmt.varType, ownerClass);
-    if(!ctorChecker.check(
-        ctorType,
-        stmt.span,
-        ownerClass,
-        scope,
-        method,
-        stmt.arguments,
-        errors,
-        &stmt.resolvedConstructor
-    )){
+    if(!ctorChecker.check(ctorType, stmt.span, ownerClass, scope, method, stmt.arguments, errors, &stmt.resolvedConstructor)){
         ok = false;
     }
     if(m_checker.m_symbols.isMutableGenericBorrowView(stmt.varType) && stmt.isCtorInit && stmt.arguments.size() == 1u && stmt.arguments[0]){
@@ -794,9 +729,7 @@ b8 LocalVariableChecker::check(
             inferred->span = stmt.varType->span;
             exprTypeRef = inferred;
         }
-        effectiveAutoName = exprTypeRef
-            ? m_checker.m_symbols.resolveBaseTypeName(exprTypeRef->name)
-            : info.inferredTypeName;
+        effectiveAutoName = exprTypeRef ? m_checker.m_symbols.resolveBaseTypeName(exprTypeRef->name) : info.inferredTypeName;
         if(varRefMode == ParamPassingMode::None && !stmt.isConst && !effectiveAutoName.empty() && m_checker.m_symbols.isInterfaceOrAbstractType(effectiveAutoName)){
             m_checker.reportError(errors, stmt.span, "local variable of 'interface' type must specify 'const' or 'mut'; interfaces cannot be instantiated by value");
             ok = false;
@@ -808,9 +741,7 @@ b8 LocalVariableChecker::check(
             exprTypeRef = m_checker.inferExprTypeRef(ownerClass, &method, *stmt.expr, scope);
         const TypeRef* const candidateRawType = isAutoDeclaration ? exprTypeRef : stmt.varType;
         const TypeRef* const unwrappedCandidate = candidateRawType ? m_checker.m_symbols.unwrapTypeAlias(candidateRawType) : nullptr;
-        const MStringView candidateBaseName = unwrappedCandidate
-            ? m_checker.m_symbols.resolveBaseTypeName(unwrappedCandidate->name)
-            : (isAutoDeclaration ? effectiveAutoName : MStringView{});
+        const MStringView candidateBaseName = unwrappedCandidate ? m_checker.m_symbols.resolveBaseTypeName(unwrappedCandidate->name) : (isAutoDeclaration ? effectiveAutoName : MStringView{});
 
         b8 shouldAutoBorrow = false;
         const b8 isRvalueTemp = m_checker.isRvalueTemporaryExpr(ownerClass, &method, *stmt.expr, scope);
@@ -832,12 +763,8 @@ b8 LocalVariableChecker::check(
             if(!isTempOwner && stmt.expr->kind != ExprKind::Lambda){
                 const TypeLayoutAnalyzer layoutAnalyzer(m_checker.m_symbols);
                 const b8 isCopyable = layoutAnalyzer.isTypeConstructible(valueType, true);
-                const b8 exactType = isAutoDeclaration
-                    ? (exprTypeRef != nullptr)
-                    : (stmt.varType && exprTypeRef && TypeComparator(m_checker.m_symbols).areEquivalentIgnoringRefMode(stmt.varType, exprTypeRef));
-                const b8 nonCopyableTypeMatch = isAutoDeclaration
-                    ? (exprTypeRef != nullptr)
-                    : (stmt.varType && (!exprTypeRef || TypeComparator(m_checker.m_symbols).areEquivalentIgnoringRefMode(stmt.varType, exprTypeRef)));
+                const b8 exactType = isAutoDeclaration ? (exprTypeRef != nullptr) : (stmt.varType && exprTypeRef && TypeComparator(m_checker.m_symbols).areEquivalentIgnoringRefMode(stmt.varType, exprTypeRef));
+                const b8 nonCopyableTypeMatch = isAutoDeclaration ? (exprTypeRef != nullptr) : (stmt.varType && (!exprTypeRef || TypeComparator(m_checker.m_symbols).areEquivalentIgnoringRefMode(stmt.varType, exprTypeRef)));
                 if(!isCopyable){
                     if(nonCopyableTypeMatch)
                         shouldAutoBorrow = true;
@@ -866,9 +793,7 @@ b8 LocalVariableChecker::check(
 
     if(stmt.expr && varRefMode == ParamPassingMode::Const){
         if(m_checker.isRvalueTemporaryExpr(ownerClass, &method, *stmt.expr, scope)){
-            m_checker.reportError(errors, stmt.span, stmt.isExplicitBorrow
-                ? "cannot bind 'const borrow' variable to a literal or rvalue temporary"
-                : "cannot bind 'const' reference variable to a literal or rvalue temporary");
+            m_checker.reportError(errors, stmt.span, stmt.isExplicitBorrow ? "cannot bind 'const borrow' variable to a literal or rvalue temporary" : "cannot bind 'const' reference variable to a literal or rvalue temporary");
             ok = false;
         }
         else{
@@ -880,16 +805,7 @@ b8 LocalVariableChecker::check(
         const MStringView refBase = isAutoDeclaration ? effectiveAutoName : m_checker.m_symbols.resolveBaseTypeName(stmt.varType->name);
         if(!refBase.empty() && m_checker.m_symbols.findInterface(refBase)){
             const TypeRef* expectedIface = isAutoDeclaration && exprTypeRef ? exprTypeRef : stmt.varType;
-            if(!m_checker.verifyConcreteClassImplementsInterface(
-                ownerClass,
-                method,
-                *stmt.expr,
-                expectedIface,
-                scope,
-                stmt.span,
-                "cannot bind concrete class to interface reference: class does not implement the interface",
-                errors
-            )){
+            if(!m_checker.verifyConcreteClassImplementsInterface(ownerClass, method, *stmt.expr, expectedIface, scope, stmt.span, "cannot bind concrete class to interface reference: class does not implement the interface", errors)){
                 ok = false;
             }
         }
@@ -954,9 +870,7 @@ b8 LocalVariableChecker::check(
                         }
                     }
                     if(ctorCls && !hasUserCtor){
-                        const MStringView arg0Type = (stmt.arguments.size() == 1u && stmt.arguments[0])
-                            ? m_checker.inferExprBaseType(ownerClass, &method, *stmt.arguments[0], scope)
-                            : MStringView{};
+                        const MStringView arg0Type = (stmt.arguments.size() == 1u && stmt.arguments[0]) ? m_checker.inferExprBaseType(ownerClass, &method, *stmt.arguments[0], scope) : MStringView{};
                         if(stmt.arguments.size() >= 2u || (stmt.arguments.size() == 1u && stmt.arguments[0] && TypeChecker::DoesSynthesizedClassCtorPassArena(*ctorCls, baseVarTypeName, stmt.arguments.size(), arg0Type)))
                             callerPassedArena = true;
                     }
@@ -1024,9 +938,7 @@ b8 LocalVariableChecker::check(
                 info.referenceOwnerName = owner->name;
         }
     }
-    const Expr* stringViewInitExpr = stmt.expr
-        ? stmt.expr
-        : (stmt.isCtorInit && !stmt.arguments.empty() ? stmt.arguments[0] : nullptr);
+    const Expr* stringViewInitExpr = stmt.expr ? stmt.expr : (stmt.isCtorInit && !stmt.arguments.empty() ? stmt.arguments[0] : nullptr);
     if(IsStringBorrowViewType(effectiveVarBase) && stringViewInitExpr){
         if(BorrowLifetimeAnalyzer(m_checker).borrowsTemporaryStringOwner(ownerClass, &method, *stringViewInitExpr, scope)){
             m_checker.reportError(errors, stmt.span, "cannot bind 'StringView' variable to a temporary owning string");

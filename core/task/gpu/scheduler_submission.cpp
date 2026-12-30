@@ -465,11 +465,7 @@ private:
 
 
 public:
-    BatchPreparedTimingTicketsUnwindScope(
-        BatchEntryState* const entries,
-        const Vector<NotNull<GpuTimingSubmissionTicket*>, Alloc::ScratchArena>& tickets,
-        const usize& entryCount
-    )noexcept
+    BatchPreparedTimingTicketsUnwindScope(BatchEntryState* const entries, const Vector<NotNull<GpuTimingSubmissionTicket*>, Alloc::ScratchArena>& tickets, const usize& entryCount)noexcept
         : m_entries(entries)
         , m_tickets(tickets)
         , m_entryCount(entryCount)
@@ -621,17 +617,7 @@ b8 GpuTaskScheduler::submitPacketWithinSubmissionOperation(
         waitTokens.push_back(token);
     }
 
-    if(!__hidden_gpu_task_scheduler_submission::CollectExternalDependencies(
-        device(),
-        declarationAccess,
-        planAccess,
-        packetView,
-        packetID,
-        0u,
-        waitTokens,
-        waitHostSignals,
-        pendingExecuteCpuTasks
-    ))
+    if(!__hidden_gpu_task_scheduler_submission::CollectExternalDependencies(device(), declarationAccess, planAccess, packetView, packetID, 0u, waitTokens, waitHostSignals, pendingExecuteCpuTasks))
         return false;
 
     if(packet.joinsAcceptedQueueFrontier && !transaction.appendAcceptedQueueFrontierWaitTokens(packet.queue, waitTokens))
@@ -918,17 +904,7 @@ b8 GpuTaskScheduler::submitPacketBatchWithinSubmissionOperation(
             }
         }
 
-        if(!__hidden_gpu_task_scheduler_submission::CollectExternalDependencies(
-            device(),
-            declarationAccess,
-            planAccess,
-            packetView,
-            packetID,
-            entry.waitHostSignalOffset,
-            allWaitTokens,
-            allWaitHostSignals,
-            entryExecuteCpuTasks
-        )){
+        if(!__hidden_gpu_task_scheduler_submission::CollectExternalDependencies(device(), declarationAccess, planAccess, packetView, packetID, entry.waitHostSignalOffset, allWaitTokens, allWaitHostSignals, entryExecuteCpuTasks)){
             truncateTimingTickets(entry.timingTicketOffset);
             truncateWaitTokens(entry.waitTokenOffset);
             truncateWaitHostSignals(entry.waitHostSignalOffset);
@@ -942,10 +918,7 @@ b8 GpuTaskScheduler::submitPacketBatchWithinSubmissionOperation(
         }
 
         entry.waitTokenCount = allWaitTokens.size() - entry.waitTokenOffset;
-        const Span<const QueueSubmissionToken> entryWaitTokens(
-            entry.waitTokenCount != 0u ? allWaitTokens.data() + entry.waitTokenOffset : nullptr,
-            entry.waitTokenCount
-        );
+        const Span<const QueueSubmissionToken> entryWaitTokens(entry.waitTokenCount != 0u ? allWaitTokens.data() + entry.waitTokenOffset : nullptr, entry.waitTokenCount);
 
         if(entry.timingTicketCount != 0u){
             Vector<QueueSubmissionToken, Alloc::ScratchArena> ticketWaitTokens(scratchArena);
@@ -1031,13 +1004,7 @@ b8 GpuTaskScheduler::submitPacketBatchWithinSubmissionOperation(
         batchPackets[entryIndex] = entries[entryIndex].packet;
         batchLeases[entryIndex] = &entries[entryIndex].submissionLease;
     }
-    const usize claimedBatchCount = transaction.beginPacketSubmissionBatch(
-        graph,
-        compiledGraph,
-        Span<const GpuSubmissionPacketId>(batchPackets.data(), preparedBatchCount),
-        recordingAttemptGeneration,
-        batchLeases.data()
-    );
+    const usize claimedBatchCount = transaction.beginPacketSubmissionBatch(graph, compiledGraph, Span<const GpuSubmissionPacketId>(batchPackets.data(), preparedBatchCount), recordingAttemptGeneration, batchLeases.data());
     if(claimedBatchCount == 0u){
         if(outFailedPacket)
             *outFailedPacket = entries[0u].packet;

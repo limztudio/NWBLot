@@ -125,10 +125,7 @@ void WriteBigU32At(mut Vector<u8> bytes, const usize offset, const u32 value){
 }
 
 u32 ReadBigU32At(const Vector<u8> bytes, const usize offset){
-    return (cast<u32>(bytes[offset]) << 24u)
-        | (cast<u32>(bytes[offset + 1u]) << 16u)
-        | (cast<u32>(bytes[offset + 2u]) << 8u)
-        | cast<u32>(bytes[offset + 3u]);
+    return (cast<u32>(bytes[offset]) << 24u) | (cast<u32>(bytes[offset + 1u]) << 16u) | (cast<u32>(bytes[offset + 2u]) << 8u) | cast<u32>(bytes[offset + 3u]);
 }
 
 usize FindTableRecord(const Vector<u8> bytes, const u32 tag){

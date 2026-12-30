@@ -268,7 +268,12 @@ inline void BoundingDoubleOrientedBox::CreateFromPoints(BoundingDoubleOrientedBo
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] inline ContainmentType::Enum FOUNDATION_SIMD_CALL BoundingOrientedBox::containsSphereValues(const SIMDVectorSingle boxCenter, const SIMDVectorSingle boxExtents, const SIMDVectorSingle boxOrientation, const SIMDVectorSingle sphereValue)const noexcept{
+[[nodiscard]] inline ContainmentType::Enum FOUNDATION_SIMD_CALL BoundingOrientedBox::containsSphereValues(
+    const SIMDVectorSingle boxCenter,
+    const SIMDVectorSingle boxExtents,
+    const SIMDVectorSingle boxOrientation,
+    const SIMDVectorSingle sphereValue
+)const noexcept{
     const SIMDVectorSingle sphereRadius = CollisionDetail::SphereRadius(sphereValue);
     const SIMDVectorSingle localCenter = CollisionDetail::PointToObbLocal(CollisionDetail::SphereCenter(sphereValue), boxCenter, boxOrientation);
     const SIMDVectorSingle closestPoint = CollisionDetail::ClosestPointOnMinMax(localCenter, VectorNegate(boxExtents), boxExtents);
@@ -615,11 +620,25 @@ inline void BoundingDoubleOrientedBox::getCorners(PointT (&corners)[s_DoubleCorn
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] inline ContainmentType::Enum FOUNDATION_SIMD_CALL BoundingOrientedBox::containedBy(SIMDVectorSingle plane0, SIMDVectorSingle plane1, SIMDVectorSingle plane2, SIMDVectorSingle plane3, SIMDVectorSingle plane4, SIMDVectorSingle plane5)const noexcept{
+[[nodiscard]] inline ContainmentType::Enum FOUNDATION_SIMD_CALL BoundingOrientedBox::containedBy(
+    SIMDVectorSingle plane0,
+    SIMDVectorSingle plane1,
+    SIMDVectorSingle plane2,
+    SIMDVectorSingle plane3,
+    SIMDVectorSingle plane4,
+    SIMDVectorSingle plane5
+)const noexcept{
     return ContainedByValue(LoadFloat(center), LoadFloat(extents), LoadFloat(orientation), plane0, plane1, plane2, plane3, plane4, plane5);
 }
 
-[[nodiscard]] inline ContainmentType::Enum FOUNDATION_SIMD_CALL BoundingDoubleOrientedBox::containedBy(SIMDVectorDouble plane0, SIMDVectorDouble plane1, SIMDVectorDouble plane2, SIMDVectorDouble plane3, SIMDVectorDouble plane4, SIMDVectorDouble plane5)const noexcept{
+[[nodiscard]] inline ContainmentType::Enum FOUNDATION_SIMD_CALL BoundingDoubleOrientedBox::containedBy(
+    SIMDVectorDouble plane0,
+    SIMDVectorDouble plane1,
+    SIMDVectorDouble plane2,
+    SIMDVectorDouble plane3,
+    SIMDVectorDouble plane4,
+    SIMDVectorDouble plane5
+)const noexcept{
     return ContainedByValue(LoadDouble(center), LoadDouble(extents), LoadDouble(orientation), plane0, plane1, plane2, plane3, plane4, plane5);
 }
 

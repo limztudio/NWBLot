@@ -147,10 +147,7 @@ void ReconcileRouterFocusCaptureAndActions(
         b8 validAction = false;
         if(targetIndex.has_value()){
             const HitTarget target = targets[targetIndex.value()];
-            validAction = IsRouterTargetInteractive(targets, lookup, popups, target)
-                && target.activatable
-                && action.popup == target.popup
-                && action.control == target.control;
+            validAction = IsRouterTargetInteractive(targets, lookup, popups, target) && target.activatable && action.popup == target.popup && action.control == target.control;
         }
         if(validAction){
             if(keptActions != index)
@@ -271,21 +268,7 @@ void ReconcileRouterAllTargets(
     mut WidgetId outHover,
     mut b8 outChangedHoverOwner
 ){
-    ReconcileRouterFocusCaptureAndActions(
-        targets,
-        lookup,
-        popups,
-        commandSources,
-        actions,
-        inOutFocus,
-        inOutFocusDeclaration,
-        inOutFocusControl,
-        inOutCapture,
-        inOutCapturePopup,
-        inOutCaptureDeclaration,
-        inOutCaptureControl,
-        inOutPointerSubmitArmed
-    );
+    ReconcileRouterFocusCaptureAndActions(targets, lookup, popups, commandSources, actions, inOutFocus, inOutFocusDeclaration, inOutFocusControl, inOutCapture, inOutCapturePopup, inOutCaptureDeclaration, inOutCaptureControl, inOutPointerSubmitArmed);
     ReconcileRouterPointerGestures(targets, lookup, popups, pointerGestures, inOutActiveGestureSequence);
     ReconcileRouterControlActions(targets, lookup, popups, controlActions, commandSources);
     ReconcileRouterContextMenus(targets, lookup, popups, windowFocused, contextMenuActions, inOutSecondaryOwner, commandSources);
@@ -298,25 +281,10 @@ void ReconcileRouterAllTargets(
         if(hasHovered)
             hovered = targets[hoveredIndex.value()];
     }
-    UpdateRouterHoverTarget(
-        targets,
-        lookup,
-        popups,
-        hasHovered,
-        hovered,
-        inOutHoverIdentity,
-        outHover,
-        outChangedHoverOwner
-    );
+    UpdateRouterHoverTarget(targets, lookup, popups, hasHovered, hovered, inOutHoverIdentity, outHover, outChangedHoverOwner);
 }
 
-Expected<InputEvent> TryQueueRouterInputEvent(
-    const Span<InputKeyBinding> bindings,
-    const InputEvent event,
-    mut PointerBindingTable pointerBindings,
-    mut Vector<BoundSource> boundSources,
-    mut Vector<InputEvent> events
-){
+Expected<InputEvent> TryQueueRouterInputEvent(const Span<InputKeyBinding> bindings, const InputEvent event, mut PointerBindingTable pointerBindings, mut Vector<BoundSource> boundSources, mut Vector<InputEvent> events){
     if(events.size() == s_InputMaxEvents || cast<u8>(event.type) > cast<u8>(InputEventType::CommandUp))
         return MakeUnexpected(Failure());
     const Expected<InputEvent> pointer = TryResolveRouterPointerEvent(event, pointerBindings);
@@ -329,13 +297,7 @@ Expected<InputEvent> TryQueueRouterInputEvent(
     return candidate.value();
 }
 
-Expected<InputEvent> TryQueueRouterPointerInput(
-    const Span<InputKeyBinding> bindings,
-    const PointerInput input,
-    mut PointerBindingTable pointerBindings,
-    mut Vector<BoundSource> boundSources,
-    mut Vector<InputEvent> events
-){
+Expected<InputEvent> TryQueueRouterPointerInput(const Span<InputKeyBinding> bindings, const PointerInput input, mut PointerBindingTable pointerBindings, mut Vector<BoundSource> boundSources, mut Vector<InputEvent> events){
     const Expected<InputEvent> event = TryMakePointerInputEvent(input);
     if(!event.has_value())
         return MakeUnexpected(Failure());
@@ -382,12 +344,7 @@ b8 InvalidateRouterTargetTable(const WidgetId id, mut Vector<TargetLookup> looku
     return true;
 }
 
-b8 InvalidateRouterTargetTableBatch(
-    const Span<WidgetId> ids,
-    mut Vector<TargetLookup> lookup,
-    mut Vector<HitTarget> targets,
-    mut TargetSpatialIndex outSpatialIndex
-){
+b8 InvalidateRouterTargetTableBatch(const Span<WidgetId> ids, mut Vector<TargetLookup> lookup, mut Vector<HitTarget> targets, mut TargetSpatialIndex outSpatialIndex){
     if(ids.empty() || targets.empty())
         return false;
     if(ids.size() == 1u)
@@ -399,14 +356,7 @@ b8 InvalidateRouterTargetTableBatch(
     return true;
 }
 
-Optional<InputPopupRetirement> RetireRouterTargetTablePopup(
-    const WidgetId id,
-    mut Vector<PopupRecord> popups,
-    mut Vector<HitTarget> targets,
-    mut Vector<PopupDismissal> dismissals,
-    mut Vector<TargetLookup> lookup,
-    mut TargetSpatialIndex outSpatialIndex
-){
+Optional<InputPopupRetirement> RetireRouterTargetTablePopup(const WidgetId id, mut Vector<PopupRecord> popups, mut Vector<HitTarget> targets, mut Vector<PopupDismissal> dismissals, mut Vector<TargetLookup> lookup, mut TargetSpatialIndex outSpatialIndex){
     const Optional<InputPopupRetirement> retirement = TryRetireRouterPopupSubtree(id, popups, targets, dismissals);
     if(!retirement.has_value())
         return retirement;
@@ -415,14 +365,7 @@ Optional<InputPopupRetirement> RetireRouterTargetTablePopup(
     return Optional<InputPopupRetirement>(retirement);
 }
 
-void ResetRouterTargetTable(
-    mut Vector<HitTarget> targets,
-    mut Vector<HitTarget> stagedTargets,
-    mut Vector<TargetLookup> lookup,
-    mut Vector<TargetLookup> stagedLookup,
-    mut TargetSpatialIndex outSpatialIndex,
-    mut u64 outGeneration
-){
+void ResetRouterTargetTable(mut Vector<HitTarget> targets, mut Vector<HitTarget> stagedTargets, mut Vector<TargetLookup> lookup, mut Vector<TargetLookup> stagedLookup, mut TargetSpatialIndex outSpatialIndex, mut u64 outGeneration){
     targets.clear();
     stagedTargets.clear();
     lookup.clear();

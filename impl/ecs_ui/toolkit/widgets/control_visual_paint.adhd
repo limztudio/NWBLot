@@ -31,14 +31,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<SliderResult> TryFinalizeSliderFrameResult(
-    const SliderResult frameResult,
-    const WidgetId widgetId,
-    const b8 interactive,
-    const WidgetId focusedId,
-    const b8 primaryDown,
-    const WidgetId captureId
-){
+Expected<SliderResult> TryFinalizeSliderFrameResult(const SliderResult frameResult, const WidgetId widgetId, const b8 interactive, const WidgetId focusedId, const b8 primaryDown, const WidgetId captureId){
     SliderResult result = frameResult;
     result.focused = interactive && focusedId == widgetId;
     result.dragging = false;
@@ -103,15 +96,7 @@ void ApplyBuilderSkinStyles(
     ApplySkinPaletteToDockSpaceStyle(palette, inOutDockSpaceStyle);
 }
 
-b8 TryFinalizeWindowFirstUseArrangement(
-    const WindowOptions options,
-    const WindowMetrics metrics,
-    const Rect rootRectangle,
-    const b8 firstUse,
-    const DisplayMetrics display,
-    mut WindowState inOutState,
-    mut Rect outBounds
-){
+b8 TryFinalizeWindowFirstUseArrangement(const WindowOptions options, const WindowMetrics metrics, const Rect rootRectangle, const b8 firstUse, const DisplayMetrics display, mut WindowState inOutState, mut Rect outBounds){
     ApplyWindowFirstUseContentBounds(options, metrics, rootRectangle, firstUse, inOutState);
     const b8 constrained = TryConstrainWindow(display, metrics.titleHeight, inOutState);
     outBounds = ResolveWindowContentBounds(inOutState, metrics);
@@ -128,10 +113,7 @@ b8 DidContextMenuBindingChange(
     const WidgetId stateAnchorWidget,
     const u64 stateAnchorDeclaration
 ){
-    return stateOwner != widgetId
-        || stateOwnerDeclaration != widgetDeclarationGeneration
-        || stateAnchorWidget != anchorId
-        || stateAnchorDeclaration != anchorDeclarationGeneration;
+    return stateOwner != widgetId || stateOwnerDeclaration != widgetDeclarationGeneration || stateAnchorWidget != anchorId || stateAnchorDeclaration != anchorDeclarationGeneration;
 }
 
 

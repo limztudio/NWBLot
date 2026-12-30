@@ -152,11 +152,7 @@ struct RayTracingCapabilityInputs{
 }
 
 [[nodiscard]] inline constexpr b8 SupportsRayTracingIndirectDispatch(const RayTracingCapabilityInputs& inputs)noexcept{
-    return
-        SupportsRayTracingPipeline(inputs)
-        && inputs.rayTracingPipelineTraceRaysIndirectFeatureEnabled
-        && inputs.cmdTraceRaysIndirectEntryPointAvailable
-    ;
+    return SupportsRayTracingPipeline(inputs) && inputs.rayTracingPipelineTraceRaysIndirectFeatureEnabled && inputs.cmdTraceRaysIndirectEntryPointAvailable;
 }
 
 [[nodiscard]] inline constexpr b8 SupportsRayTracingOpacityMicromap(const RayTracingCapabilityInputs& inputs)noexcept{

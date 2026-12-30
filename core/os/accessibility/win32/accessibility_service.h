@@ -47,14 +47,7 @@ public:
 
 
 protected:
-    virtual void onTreePublished(
-        Span<const AccessibilityNodeData> nodes,
-        AStringView textStorage,
-        u64 focusedId,
-        u64 version,
-        f32 scaleX,
-        f32 scaleY
-    )override;
+    virtual void onTreePublished(Span<const AccessibilityNodeData> nodes, AStringView textStorage, u64 focusedId, u64 version, f32 scaleX, f32 scaleY)override;
     virtual void onFocusUpdated(u64 focusedId)override;
     virtual void onAnnouncement(AStringView text, AccessibilityLiveMode::Enum politeness)override;
 

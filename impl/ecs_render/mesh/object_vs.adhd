@@ -41,14 +41,7 @@ class MeshObjectVertexPipeline{
             VectorHalf(cast<f16>(input.color.x), cast<f16>(input.color.y), cast<f16>(input.color.z), cast<f16>(input.color.w)),
             NwbMeshLoadPushConstantInstance(push)
         );
-        return NwbMeshBuildRasterVertex(
-            VectorSingle(vertex.position),
-            NwbMeshGeneratedVertexColor(vertex),
-            NwbMeshGeneratedVertexNormal(vertex),
-            NwbMeshGeneratedVertexTangent(vertex),
-            vertex.uv0,
-            VectorSingle(vertex.worldPosition)
-        );
+        return NwbMeshBuildRasterVertex(VectorSingle(vertex.position), NwbMeshGeneratedVertexColor(vertex), NwbMeshGeneratedVertexNormal(vertex), NwbMeshGeneratedVertexTangent(vertex), vertex.uv0, VectorSingle(vertex.worldPosition));
     }
 }
 

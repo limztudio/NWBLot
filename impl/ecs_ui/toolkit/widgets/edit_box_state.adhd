@@ -20,15 +20,7 @@ interface IEditBoxHost : NoCopy{
 
     EditBoxResult editActions(const WidgetState widget, const EditBoxOptions options, const PopupToken popup, mut EditModel model, mut IEditActionSink actions);
 
-    EditBoxResult editNavigated(
-        const WidgetState widget,
-        const EditBoxOptions options,
-        const PopupToken popup,
-        mut EditModel model,
-        mut EditNavigationState navigation,
-        mut IEditNavigationResolver resolver,
-        mut IEditActionSink actions
-    );
+    EditBoxResult editNavigated(const WidgetState widget, const EditBoxOptions options, const PopupToken popup, mut EditModel model, mut EditNavigationState navigation, mut IEditNavigationResolver resolver, mut IEditActionSink actions);
 
     b8 publish(const WidgetState widget, const EditBoxView view, const EditBoxPlacement placement, const EditBoxOptions options);
 }

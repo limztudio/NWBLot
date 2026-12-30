@@ -95,6 +95,10 @@ class PhysicsGpuRawSlot<HandleT>{
 
 const usize s_PhysicsEventReadbackRingSlots = 6u;
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 Expected<Name> BuildPhysicsIndexedSuffixName(const Name baseName, const StringView suffix, const u64 index){
     CompactString text;
     if(!text.append(baseName.c_str()) || !text.append(suffix))
@@ -409,45 +413,18 @@ class PhysicsGpuEventReadbackRing{
         sched.allowPacketMerge = false;
 
         GpuTaskDesc counterDesc;
-        counterDesc.setIdentity(counterTaskNameRes.value())
-            .setMarkerLabel("Physics event counter readback")
-            .setScheduling(sched)
-        ;
+        counterDesc.setIdentity(counterTaskNameRes.value()).setMarkerLabel("Physics event counter readback").setScheduling(sched);
         if(dependency.valid())
             counterDesc.setDependency(dependency);
-        const Expected<GpuTaskId> counterTaskRes = this.m_counters[idx].scheduleGraphReadback(
-            counterDesc,
-            counterRes,
-            1u,
-            0u,
-            ResourceQueueSharing::GraphicsAsyncComputeAndTransfer,
-            counterDebugName,
-            counterHooks,
-            graph,
-            device
-        );
+        const Expected<GpuTaskId> counterTaskRes = this.m_counters[idx].scheduleGraphReadback(counterDesc, counterRes, 1u, 0u, ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, counterDebugName, counterHooks, graph, device);
         if(!counterTaskRes.has_value()){
             this.discardSlot(slotIdx);
             return false;
         }
 
         GpuTaskDesc eventDesc;
-        eventDesc.setIdentity(eventTaskNameRes.value())
-            .setMarkerLabel("Physics event ring readback")
-            .setScheduling(sched)
-            .setDependency(counterTaskRes.value())
-        ;
-        const Expected<GpuTaskId> eventTaskRes = this.m_events[idx].scheduleGraphReadback(
-            eventDesc,
-            eventRes,
-            maxEvents,
-            0u,
-            ResourceQueueSharing::GraphicsAsyncComputeAndTransfer,
-            eventDebugName,
-            eventHooks,
-            graph,
-            device
-        );
+        eventDesc.setIdentity(eventTaskNameRes.value()).setMarkerLabel("Physics event ring readback").setScheduling(sched).setDependency(counterTaskRes.value());
+        const Expected<GpuTaskId> eventTaskRes = this.m_events[idx].scheduleGraphReadback(eventDesc, eventRes, maxEvents, 0u, ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, eventDebugName, eventHooks, graph, device);
         if(!eventTaskRes.has_value()){
             this.discardSlot(slotIdx);
             return false;
@@ -465,14 +442,7 @@ class PhysicsGpuEventReadbackRing{
         return this.m_slots.hasActivePending(pendingMask);
     }
 
-    private b8 consumeSlot(
-        const usize idx,
-        const b8 waitBlocking,
-        mut Device device,
-        mut Vector<GpuPhysicsPrepCounters> outCounters,
-        mut Vector<GpuPhysicsEvent> outEvents,
-        mut u32 outMaxEvents
-    ){
+    private b8 consumeSlot(const usize idx, const b8 waitBlocking, mut Device device, mut Vector<GpuPhysicsPrepCounters> outCounters, mut Vector<GpuPhysicsEvent> outEvents, mut u32 outMaxEvents){
         outMaxEvents = this.m_maxEvents[idx];
         this.m_maxEvents[idx] = 0u;
         this.m_slots.clearSlot(idx);
@@ -505,12 +475,7 @@ class PhysicsGpuEventReadbackRing{
         return true;
     }
 
-    public b8 tryPopOldestReady(
-        mut Device device,
-        mut Vector<GpuPhysicsPrepCounters> outCounters,
-        mut Vector<GpuPhysicsEvent> outEvents,
-        mut u32 outMaxEvents
-    ){
+    public b8 tryPopOldestReady(mut Device device, mut Vector<GpuPhysicsPrepCounters> outCounters, mut Vector<GpuPhysicsEvent> outEvents, mut u32 outMaxEvents){
         this.retireSupersededReady(device);
         Array<b8, s_PhysicsEventReadbackRingSlots> readyMask;
         this.buildReadyMask(device, readyMask);
@@ -520,12 +485,7 @@ class PhysicsGpuEventReadbackRing{
         return this.consumeSlot(oldestOpt.value(), false, device, outCounters, outEvents, outMaxEvents);
     }
 
-    public b8 waitPopLatest(
-        mut Device device,
-        mut Vector<GpuPhysicsPrepCounters> outCounters,
-        mut Vector<GpuPhysicsEvent> outEvents,
-        mut u32 outMaxEvents
-    ){
+    public b8 waitPopLatest(mut Device device, mut Vector<GpuPhysicsPrepCounters> outCounters, mut Vector<GpuPhysicsEvent> outEvents, mut u32 outMaxEvents){
         Array<b8, s_PhysicsEventReadbackRingSlots> bothPending;
         this.buildBothPendingMask(bothPending);
         u64 latestSeq = 0u;
@@ -540,12 +500,7 @@ class PhysicsGpuEventReadbackRing{
         return ok;
     }
 
-    public b8 popLatestCompleted(
-        mut Device device,
-        mut Vector<GpuPhysicsPrepCounters> outCounters,
-        mut Vector<GpuPhysicsEvent> outEvents,
-        mut u32 outMaxEvents
-    ){
+    public b8 popLatestCompleted(mut Device device, mut Vector<GpuPhysicsPrepCounters> outCounters, mut Vector<GpuPhysicsEvent> outEvents, mut u32 outMaxEvents){
         Array<b8, s_PhysicsEventReadbackRingSlots> bothPending;
         this.buildBothPendingMask(bothPending);
         u64 latestSeq = 0u;
@@ -702,12 +657,7 @@ class PhysicsGpuBodyOutReadbackRing{
         mut GpuTaskId outLastTask
     ){
         const usize idx = cast<usize>(slotIdx);
-        if(
-            idx >= s_PhysicsEventReadbackRingSlots
-            || bodyCount == 0u
-            || !bodyOutRes.valid()
-            || slotToBodyIds.size() < cast<usize>(bodyCount)
-        )
+        if(idx >= s_PhysicsEventReadbackRingSlots || bodyCount == 0u || !bodyOutRes.valid() || slotToBodyIds.size() < cast<usize>(bodyCount))
             return false;
 
         GpuTaskSchedulingHint sched;
@@ -715,23 +665,10 @@ class PhysicsGpuBodyOutReadbackRing{
         sched.allowPacketMerge = false;
 
         GpuTaskDesc rbDesc;
-        rbDesc.setIdentity(taskIdentity)
-            .setMarkerLabel("Physics async body output readback")
-            .setScheduling(sched)
-        ;
+        rbDesc.setIdentity(taskIdentity).setMarkerLabel("Physics async body output readback").setScheduling(sched);
         if(dependency.valid())
             rbDesc.setDependency(dependency);
-        const Expected<GpuTaskId> rbTaskRes = this.m_handles[idx].scheduleGraphReadback(
-            rbDesc,
-            bodyOutRes,
-            bodyCount,
-            0u,
-            ResourceQueueSharing::GraphicsAsyncComputeAndTransfer,
-            debugName,
-            hooks,
-            graph,
-            device
-        );
+        const Expected<GpuTaskId> rbTaskRes = this.m_handles[idx].scheduleGraphReadback(rbDesc, bodyOutRes, bodyCount, 0u, ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, debugName, hooks, graph, device);
         if(!rbTaskRes.has_value()){
             this.discardSlot(slotIdx);
             return false;
@@ -746,11 +683,7 @@ class PhysicsGpuBodyOutReadbackRing{
         return true;
     }
 
-    public b8 tryPopLatestReady(
-        mut Device device,
-        mut Vector<GpuPhysicsBodyOut> outBodies,
-        mut Vector<u32> outSlotToBodyIds
-    ){
+    public b8 tryPopLatestReady(mut Device device, mut Vector<GpuPhysicsBodyOut> outBodies, mut Vector<u32> outSlotToBodyIds){
         this.retireSupersededReady(device);
         Array<b8, s_PhysicsEventReadbackRingSlots> pendingReadyMask;
         this.buildPendingReadyMask(device, pendingReadyMask);

@@ -34,13 +34,7 @@ class MaterialPassDrawContext{
     public Optional<CsgGraphResourceSnapshot> csgResources;
     public b8 conservativeGeometryScissor = false;
 
-    public MaterialPassDrawContext(
-        mut CommandList inCommandList,
-        const ViewportState inViewportState,
-        const MeshFrameBindingSnapshot inFrameBindings,
-        const MaterialPipelinePass inPass,
-        const b8 inEmulationOutputEntryStateGraphOwned
-    ){
+    public MaterialPassDrawContext(mut CommandList inCommandList, const ViewportState inViewportState, const MeshFrameBindingSnapshot inFrameBindings, const MaterialPipelinePass inPass, const b8 inEmulationOutputEntryStateGraphOwned){
         this.commandList = inCommandList;
         this.viewportState = inViewportState;
         this.frameBindings = inFrameBindings;
@@ -258,13 +252,7 @@ class MaterialPassDrawItemPartitionsView{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 BuildLocalToClipFromTransform(
-    const VectorSingle scale,
-    const VectorSingle rotation,
-    const VectorSingle position,
-    const MatrixSingle worldToClip,
-    out MatrixSingle outLocalToClip
-){
+b8 BuildLocalToClipFromTransform(const VectorSingle scale, const VectorSingle rotation, const VectorSingle position, const MatrixSingle worldToClip, out MatrixSingle outLocalToClip){
     if(!IsFiniteCsgMatrix(worldToClip)){
         outLocalToClip = MatrixSingle(0.0f);
         return false;
@@ -279,13 +267,7 @@ b8 BuildLocalToClipFromTransform(
 }
 
 b8 BuildLocalToClipFromInstance(const NwbMeshInstanceData inst, const MatrixSingle worldToClip, out MatrixSingle outLocalToClip){
-    return BuildLocalToClipFromTransform(
-        VectorSingle(inst.scale, 0.0f),
-        VectorSingle(inst.rotation),
-        VectorSingle(inst.translation, 0.0f),
-        worldToClip,
-        outLocalToClip
-    );
+    return BuildLocalToClipFromTransform(VectorSingle(inst.scale, 0.0f), VectorSingle(inst.rotation), VectorSingle(inst.translation, 0.0f), worldToClip, outLocalToClip);
 }
 
 b8 CullIndexedDrawItemSubranges(const MatrixSingle localToClip, const u32 frameWidth, const u32 frameHeight, mut MaterialPassDrawItem item){
@@ -333,12 +315,7 @@ b8 CullIndexedDrawItemSubranges(const MatrixSingle localToClip, const u32 frameW
             VectorSingle maxPixel(-f32.max, -f32.max, -f32.max, -f32.max);
             b8 forceKeep = false;
             for(u32 corner = 0u; corner < 8u; ++corner){
-                const VectorSingle cornerSelect = VectorSelectControl(
-                    cast<isize>(corner & 1u),
-                    cast<isize>((corner >> 1u) & 1u),
-                    cast<isize>((corner >> 2u) & 1u),
-                    0
-                );
+                const VectorSingle cornerSelect = VectorSelectControl(cast<isize>(corner & 1u), cast<isize>((corner >> 1u) & 1u), cast<isize>((corner >> 2u) & 1u), 0);
                 const VectorSingle cornerPos = VectorSelect(minB, maxB, cornerSelect);
                 const VectorSingle localPos = VectorSelect(cornerPos, VectorSingle(1.0f), VectorSelectControl(0, 0, 0, 1));
                 const VectorSingle clip = Mul(localPos, localToClip);
@@ -427,13 +404,7 @@ void ForEachMaterialPassMeshSourceBuffer(const MaterialPassMeshResourceSnapshot 
     handler(mesh.sourceBuffers.meshletPrimitiveIndexBuffer);
 }
 
-b8 MatchesRetainedGeneratedGeometryOutputs(
-    const b8 captured,
-    const Span<MaterialPassDrawItem> drawItems,
-    const Span<BufferHandle> outputBuffers,
-    const Span<GeneratedGeometryOutputLayout> outputLayouts,
-    const Span<u32> outputHeapSlots
-){
+b8 MatchesRetainedGeneratedGeometryOutputs(const b8 captured, const Span<MaterialPassDrawItem> drawItems, const Span<BufferHandle> outputBuffers, const Span<GeneratedGeometryOutputLayout> outputLayouts, const Span<u32> outputHeapSlots){
     if(!captured || outputBuffers.size() != drawItems.size() || outputLayouts.size() != drawItems.size() || outputHeapSlots.size() != drawItems.size())
         return false;
     for(usize drawIndex = 0u; drawIndex < drawItems.size(); ++drawIndex){
@@ -479,9 +450,7 @@ b8 CompareMaterialPassDrawItems(const MaterialPassDrawItem lhs, const MaterialPa
 void SortMaterialPassDrawItemList(mut Vector<MaterialPassDrawItem> draws){
     if(draws.size() <= 1u)
         return;
-    SortSequence<MaterialPassDrawItem>(draws, lambda[](const MaterialPassDrawItem lhs, const MaterialPassDrawItem rhs) -> b8{
-        return CompareMaterialPassDrawItems(lhs, rhs);
-    });
+    SortSequence<MaterialPassDrawItem>(draws, lambda[](const MaterialPassDrawItem lhs, const MaterialPassDrawItem rhs) -> b8{ return CompareMaterialPassDrawItems(lhs, rhs); });
 }
 
 void SortMaterialPassDrawItems(mut MaterialPassDrawItems draws){

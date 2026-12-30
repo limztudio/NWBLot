@@ -208,12 +208,7 @@ VectorSingle NormalizeCsgDeformTangent(const VectorSingle tangent){
     return VectorSingle(1.0f, 0.0f, 0.0f, 1.0f);
 }
 
-Expected<CsgDeformVertex> TryBuildInterpolatedCsgDeformVertex(
-    const CsgDeformVertex firstVertex,
-    const CsgDeformVertex secondVertex,
-    const f32 firstDistance,
-    const f32 secondDistance
-){
+Expected<CsgDeformVertex> TryBuildInterpolatedCsgDeformVertex(const CsgDeformVertex firstVertex, const CsgDeformVertex secondVertex, const f32 firstDistance, const f32 secondDistance){
     const Expected<f32> blendResult = TryComputeCsgDeformEdgeSplitBlend(firstDistance, secondDistance);
     if(!blendResult.has_value())
         return MakeUnexpected(Failure());

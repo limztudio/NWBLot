@@ -20,9 +20,7 @@ b8 LambdaExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
 
     if(expr.lambdaReturnType && !m_checker.checkReturnTypeRef(*expr.lambdaReturnType, errors, ownerClass, &method, expr.span))
         ok = false;
-    expr.lambdaInjectsCallerArena = expr.lambdaReturnType
-        && m_checker.m_symbols.resolveRefMode(expr.lambdaReturnType) == ParamPassingMode::None
-        && TypeLayoutAnalyzer(m_checker.m_symbols).requiresMotherArena(*expr.lambdaReturnType);
+    expr.lambdaInjectsCallerArena = expr.lambdaReturnType && m_checker.m_symbols.resolveRefMode(expr.lambdaReturnType) == ParamPassingMode::None && TypeLayoutAnalyzer(m_checker.m_symbols).requiresMotherArena(*expr.lambdaReturnType);
     MVector<ScopedVarInfo> lambdaScope(m_checker.m_arena);
     for(LambdaCapture& cap : expr.lambdaCaptures){
         if(!cap.name.empty() && m_checker.FindScopedVar(lambdaScope, cap.name)){

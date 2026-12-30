@@ -41,9 +41,7 @@ class GpuOwnedDualBuffer<T> : MoveOnly{
     public u32 m_gpuCapacityCount = 0u;
 
     public b8 valid()const{
-        return this.m_gpu.resource.valid()
-            && this.m_cpuData.size() == cast<usize>(this.m_gpu.resource.handle().count)
-            && this.castCapacityOk();
+        return this.m_gpu.resource.valid() && this.m_cpuData.size() == cast<usize>(this.m_gpu.resource.handle().count) && this.castCapacityOk();
     }
 
     private b8 castCapacityOk()const{
@@ -157,13 +155,7 @@ class GpuOwnedDualBuffer<T> : MoveOnly{
         return CopyOwnedDualBufferCpuData<T>(this.m_syncState, this.m_cpuData, values);
     }
 
-    public Expected<GpuTaskId> scheduleGpuToCpuReadback(
-        const GpuTaskDesc desc,
-        const GpuGraphResourceId sourceBuffer,
-        mut GpuTaskGraph graph,
-        mut Device device,
-        mut GpuReadbackHandle<T> readbackHandle
-    ){
+    public Expected<GpuTaskId> scheduleGpuToCpuReadback(const GpuTaskDesc desc, const GpuGraphResourceId sourceBuffer, mut GpuTaskGraph graph, mut Device device, mut GpuReadbackHandle<T> readbackHandle){
         return ScheduleOwnedDualGraphReadbackImpl<T>(this.valid(), this.m_gpu.resource.buffer, this.m_cpuData, desc, sourceBuffer, device, this.m_syncState, graph, readbackHandle);
     }
 
@@ -332,11 +324,7 @@ class GpuOwnedDualBuffer<T> : MoveOnly{
         const usize grownCount = NextGrowingCapacity(cast<usize>(this.m_gpuCapacityCount), Max<usize>(newCount, 1u), 1u);
         if(grownCount > cast<usize>(u32.max))
             return false;
-        const BufferDesc desc = BuildOwnedDualBufferDesc(
-            cast<u64>(grownCount * size_of<T>()),
-            cast<u32>(size_of<T>()),
-            debugName
-        );
+        const BufferDesc desc = BuildOwnedDualBufferDesc(cast<u64>(grownCount * size_of<T>()), cast<u32>(size_of<T>()), debugName);
         Expected<GpuOwnedBuffer<GpuSpan<T>>> gpuRes = CreateOwnedGpuSpan<T>(device, desc, newCountU32, 0u);
         if(!gpuRes.has_value())
             return false;
@@ -369,11 +357,7 @@ Expected<GpuOwnedDualBuffer<T>> CreateOwnedGpuDualBuffer<T>(mut Device device, c
     if(!syncRes.has_value())
         return MakeUnexpected(Failure());
     const usize allocCount = Max<usize>(count, 1u);
-    const BufferDesc desc = BuildOwnedDualBufferDesc(
-        cast<u64>(allocCount * size_of<T>()),
-        cast<u32>(size_of<T>()),
-        debugName
-    );
+    const BufferDesc desc = BuildOwnedDualBufferDesc(cast<u64>(allocCount * size_of<T>()), cast<u32>(size_of<T>()), debugName);
     Expected<GpuOwnedBuffer<GpuSpan<T>>> gpuRes = CreateOwnedGpuSpan<T>(device, desc, cast<u32>(count), 0u);
     if(!gpuRes.has_value())
         return MakeUnexpected(Failure());
@@ -401,9 +385,7 @@ class GpuOwnedDualRawBuffer : MoveOnly{
     public u64 m_gpuCapacityBytes = 0u;
 
     public b8 valid()const{
-        return this.m_gpu.resource.valid()
-            && this.m_gpuCapacityBytes >= cast<u64>(this.m_cpuData.size())
-            && this.m_gpu.resource.buffer.deref().getDescription().byteSize >= cast<u64>(this.m_cpuData.size());
+        return this.m_gpu.resource.valid() && this.m_gpuCapacityBytes >= cast<u64>(this.m_cpuData.size()) && this.m_gpu.resource.buffer.deref().getDescription().byteSize >= cast<u64>(this.m_cpuData.size());
     }
 
     public void initializeCpu(const usize count){
@@ -477,13 +459,7 @@ class GpuOwnedDualRawBuffer : MoveOnly{
         return CopyOwnedDualBufferCpuData<u8>(this.m_syncState, this.m_cpuData, bytes);
     }
 
-    public Expected<GpuTaskId> scheduleGpuToCpuReadback(
-        const GpuTaskDesc desc,
-        const GpuGraphResourceId sourceBuffer,
-        mut GpuTaskGraph graph,
-        mut Device device,
-        mut GpuReadbackHandle<u8> readbackHandle
-    ){
+    public Expected<GpuTaskId> scheduleGpuToCpuReadback(const GpuTaskDesc desc, const GpuGraphResourceId sourceBuffer, mut GpuTaskGraph graph, mut Device device, mut GpuReadbackHandle<u8> readbackHandle){
         return ScheduleOwnedDualGraphReadbackImpl<u8>(this.valid(), this.m_gpu.resource.buffer, this.m_cpuData, desc, sourceBuffer, device, this.m_syncState, graph, readbackHandle);
     }
 
@@ -624,11 +600,7 @@ class GpuOwnedDualRawBuffer : MoveOnly{
 
         mut GpuDescriptorHeap heap = device.getDescriptorHeap();
         const usize grownBytes = AlignUp<usize>(NextGrowingCapacity(cast<usize>(this.m_gpuCapacityBytes), Max<usize>(newByteSize, 4u), 4u), cast<usize>(4u));
-        const BufferDesc desc = BuildOwnedDualBufferDesc(
-            cast<u64>(grownBytes),
-            cast<u32>(size_of<u32>()),
-            debugName
-        );
+        const BufferDesc desc = BuildOwnedDualBufferDesc(cast<u64>(grownBytes), cast<u32>(size_of<u32>()), debugName);
         Expected<GpuOwnedBuffer<GpuRWRawBuffer>> gpuRes = CreateOwnedGpuRWRawBuffer(device, desc);
         if(!gpuRes.has_value())
             return false;
@@ -661,11 +633,7 @@ Expected<GpuOwnedDualRawBuffer> CreateOwnedGpuDualRawBuffer(mut Device device, c
     if(!syncRes.has_value())
         return MakeUnexpected(Failure());
     const u64 allocBytes = Max<u64>(4u, AlignUp<u64>(cast<u64>(byteSize), cast<u64>(4u)));
-    const BufferDesc desc = BuildOwnedDualBufferDesc(
-        allocBytes,
-        cast<u32>(size_of<u32>()),
-        debugName
-    );
+    const BufferDesc desc = BuildOwnedDualBufferDesc(allocBytes, cast<u32>(size_of<u32>()), debugName);
     Expected<GpuOwnedBuffer<GpuRWRawBuffer>> gpuRes = CreateOwnedGpuRWRawBuffer(device, desc);
     if(!gpuRes.has_value())
         return MakeUnexpected(Failure());

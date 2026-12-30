@@ -124,22 +124,7 @@ b8 RecordLbvhBuildCommands(
     u32 useGpuBoundsFlag = 0u;
     if(useGpuBounds)
         useGpuBoundsFlag = 1u;
-    if(!GpuDispatch(
-        ctx,
-        LbvhComputeMortonKernel,
-        mortonItemCount,
-        shapeAabbsBuf,
-        lbvhMetaBuf,
-        shapeCount,
-        useGpuBoundsFlag,
-        sceneMin.x,
-        sceneMin.y,
-        sceneMin.z,
-        invExtent.x,
-        invExtent.y,
-        invExtent.z,
-        mortonBuf
-    ))
+    if(!GpuDispatch(ctx, LbvhComputeMortonKernel, mortonItemCount, shapeAabbsBuf, lbvhMetaBuf, shapeCount, useGpuBoundsFlag, sceneMin.x, sceneMin.y, sceneMin.z, invExtent.x, invExtent.y, invExtent.z, mortonBuf))
         return false;
 
     if(shapeCount >= 2u){

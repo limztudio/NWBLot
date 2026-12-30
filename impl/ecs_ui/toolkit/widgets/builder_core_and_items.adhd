@@ -16,6 +16,9 @@
 const StringView s_EllipsisText = "...";
 
 
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 b8 IsValidPanelDirection(const LayoutDirection direction){
     return direction == LayoutDirection::Row || direction == LayoutDirection::Column || direction == LayoutDirection::Overlay || direction == LayoutDirection::Grid;
 }
@@ -96,8 +99,15 @@ b8 Builder::finishRootScope(const b8 painted){
 }
 
 b8 Builder::endPanel(){
-    if(this.declarationBlocked() || !this.m_scope.value().m_panelActive || this.m_scope.value().m_windowActive || this.m_scope.value().m_popupState.has_value() || this.m_scope.value().m_stack.size() != 1u
-        || this.m_context.failed() || !this.m_scope.value().m_layout.arrange(this.m_scope.value().m_bounds)){
+    if(
+        this.declarationBlocked()
+        || !this.m_scope.value().m_panelActive
+        || this.m_scope.value().m_windowActive
+        || this.m_scope.value().m_popupState.has_value()
+        || this.m_scope.value().m_stack.size() != 1u
+        || this.m_context.failed()
+        || !this.m_scope.value().m_layout.arrange(this.m_scope.value().m_bounds)
+    ){
         this.m_context.fail();
         return false;
     }
@@ -243,15 +253,7 @@ BuilderItem Builder::makeItem(){
     return item;
 }
 
-b8 Builder::emitAccessibleNode(
-    const WidgetState state,
-    const AccessibilityRole role,
-    const Rect bounds,
-    const StringView name,
-    const StringView valueText,
-    const u32 stateBits,
-    const u32 actionBits
-){
+b8 Builder::emitAccessibleNode(const WidgetState state, const AccessibilityRole role, const Rect bounds, const StringView name, const StringView valueText, const u32 stateBits, const u32 actionBits){
     return this.emitAccessibleRangeNode(state, role, bounds, name, valueText, 0.0, 0.0, 0.0, 0.0, stateBits, actionBits);
 }
 
@@ -293,18 +295,7 @@ b8 Builder::emitAccessibleRangeNode(
     return this.m_context.addAccessibleNode(desc);
 }
 
-b8 Builder::emitAccessiblePartNode(
-    const WidgetId id,
-    const WidgetId parentId,
-    const AccessibilityRole role,
-    const Rect bounds,
-    const StringView name,
-    const u32 stateBits,
-    const u32 actionBits,
-    const i32 positionInSet,
-    const i32 setSize,
-    const i32 level
-){
+b8 Builder::emitAccessiblePartNode(const WidgetId id, const WidgetId parentId, const AccessibilityRole role, const Rect bounds, const StringView name, const u32 stateBits, const u32 actionBits, const i32 positionInSet, const i32 setSize, const i32 level){
     if(!id.valid())
         return false;
     AccessibleNodeDesc desc;
@@ -473,16 +464,7 @@ Expected<mut BuilderItem> Builder::addItem(const StringView stableKey, const Str
     return Expected<mut BuilderItem>(this.m_scope.value().m_items[index.value()]);
 }
 
-Expected<u32> Builder::addTextItemInternal(
-    const StringView stableKey,
-    const StringView text,
-    const WidgetKind kind,
-    const WidgetOptions options,
-    const TextAlignment alignment,
-    const TextWrapMode wrapMode,
-    const f32 maxWidth,
-    const b8 ellipsis
-){
+Expected<u32> Builder::addTextItemInternal(const StringView stableKey, const StringView text, const WidgetKind kind, const WidgetOptions options, const TextAlignment alignment, const TextWrapMode wrapMode, const f32 maxWidth, const b8 ellipsis){
     if(this.itemDeclarationBlocked()){
         this.m_context.fail();
         return MakeUnexpected(Failure());
@@ -906,15 +888,7 @@ b8 Builder::paintImage(const BuilderItem item, const LayoutBox box){
         painted = this.m_paint.drawImage(frame.source, placement.value().drawBounds, placement.value().uvRect, frame.options.tint);
     else
         painted = this.m_paint.drawRegion(frame.region, placement.value().drawBounds, placement.value().uvRect, frame.options.tint);
-    this.emitAccessibleNode(
-        item.state,
-        AccessibilityRole::Image,
-        placement.value().bounds,
-        StringView(),
-        StringView(),
-        ResolveAccessibleVisibilityStateBits(true, placement.value().clip),
-        s_AccessibilityActionNone
-    );
+    this.emitAccessibleNode(item.state, AccessibilityRole::Image, placement.value().bounds, StringView(), StringView(), ResolveAccessibleVisibilityStateBits(true, placement.value().clip), s_AccessibilityActionNone);
     return this.finishClipPaint(item, placement.value().bounds, placement.value().clip, painted);
 }
 
@@ -954,12 +928,7 @@ b8 Builder::progress(const StringView stableKey, const f64 fraction, const Progr
         }
         frame.label = measuredLabel.value().layout;
         frame.labelBounds = measuredLabel.value().bounds;
-        const VectorDouble labelPadding(
-            cast<f64>(frame.metrics.padding.left) + cast<f64>(frame.metrics.padding.right),
-            cast<f64>(frame.metrics.padding.top) + cast<f64>(frame.metrics.padding.bottom),
-            0.0,
-            0.0
-        );
+        const VectorDouble labelPadding(cast<f64>(frame.metrics.padding.left) + cast<f64>(frame.metrics.padding.right), cast<f64>(frame.metrics.padding.top) + cast<f64>(frame.metrics.padding.bottom), 0.0, 0.0);
         const VectorDouble minLabel = labelPadding + VectorDouble(cast<f64>(frame.labelBounds.width), cast<f64>(frame.labelBounds.height), 0.0, 0.0);
         if(!IsFinite(minLabel.xy) || minLabel.x > s_UiMaxFloatF64 || minLabel.y > s_UiMaxFloatF64){
             this.m_context.fail();
@@ -1007,19 +976,7 @@ b8 Builder::paintProgress(const BuilderItem item, const LayoutBox box){
         frac = 0.0;
     else if(frac > 1.0)
         frac = 1.0;
-    this.emitAccessibleRangeNode(
-        item.state,
-        AccessibilityRole::ProgressBar,
-        placement.value().bounds,
-        labelName,
-        StringView(),
-        frac,
-        0.0,
-        1.0,
-        0.0,
-        ResolveAccessibleVisibilityStateBits(true, placement.value().clip),
-        s_AccessibilityActionNone
-    );
+    this.emitAccessibleRangeNode(item.state, AccessibilityRole::ProgressBar, placement.value().bounds, labelName, StringView(), frac, 0.0, 1.0, 0.0, ResolveAccessibleVisibilityStateBits(true, placement.value().clip), s_AccessibilityActionNone);
     return this.finishClipPaint(item, placement.value().bounds, placement.value().clip, painted);
 }
 
@@ -1039,15 +996,7 @@ b8 Builder::paintPanel(){
     const HitTarget barrier = targets.makeBarrierHitTarget(panel.value().rectangle, panelClip);
     if(!painted || !popped || !this.m_context.addTarget(this.m_scope.value().m_panelState, barrier))
         return false;
-    this.emitAccessibleNode(
-        this.m_scope.value().m_panelState,
-        AccessibilityRole::Panel,
-        panel.value().rectangle,
-        StringView(),
-        StringView(),
-        ResolveAccessibleVisibilityStateBits(true, panelClip),
-        s_AccessibilityActionNone
-    );
+    this.emitAccessibleNode(this.m_scope.value().m_panelState, AccessibilityRole::Panel, panel.value().rectangle, StringView(), StringView(), ResolveAccessibleVisibilityStateBits(true, panelClip), s_AccessibilityActionNone);
     const b8 pushedParent = this.m_context.pushAccessibleParent(this.m_scope.value().m_panelState.id);
     const b8 itemsOk = this.paintItems();
     if(pushedParent)
@@ -1200,13 +1149,7 @@ b8 Builder::paintItem(const BuilderItem item, const LayoutBox box){
             const BuilderSpinBoxFrame spinFrame = this.m_scope.value().m_spinBoxes[item.spinBox];
             const BuilderEditBoxFrame editFrame = this.m_scope.value().m_editBoxes[item.editBox];
             const EditBoxView view = this.editViewForFrame(editFrame);
-            const HitTarget navigation = targets.makeComboQueryNavigationTarget(
-                spinFrame.canStep,
-                view.composing(),
-                spinFrame.widget.id,
-                spinFrame.widget.declarationGeneration,
-                spinFrame.token
-            );
+            const HitTarget navigation = targets.makeComboQueryNavigationTarget(spinFrame.canStep, view.composing(), spinFrame.widget.id, spinFrame.widget.declarationGeneration, spinFrame.token);
             return this.paintEditBox(item, box, Optional<const HitTarget>(navigation));
         }
         return this.paintEditBox(item, box);
@@ -1297,15 +1240,7 @@ b8 Builder::paintItem(const BuilderItem item, const LayoutBox box){
     }
     if(item.contextMenu)
         actionBits |= s_AccessibilityActionContextMenu;
-    this.emitAccessibleNode(
-        item.state,
-        a11yRole,
-        box.rectangle,
-        item.text.deref().utf8(),
-        StringView(),
-        stateBits,
-        actionBits
-    );
+    this.emitAccessibleNode(item.state, a11yRole, box.rectangle, item.text.deref().utf8(), StringView(), stateBits, actionBits);
     if(NeedsBasicControlHitTarget(interactive, item.annotated)){
         const HitTarget target = targets.makeBasicControlHitTarget(box.rectangle, clip, item.enabled, interactive, item.contextMenu);
         return this.m_context.addTarget(item.state, target);
@@ -1313,15 +1248,7 @@ b8 Builder::paintItem(const BuilderItem item, const LayoutBox box){
     return true;
 }
 
-b8 TryMeasureEllipsisCandidate(
-    const DisplayMetrics display,
-    const StringView utf8,
-    const usize prefixBytes,
-    const ShapeRequest ellipsisReq,
-    mut TextService textService,
-    mut String candidate,
-    mut CachedMeasuredText outMeasured
-){
+b8 TryMeasureEllipsisCandidate(const DisplayMetrics display, const StringView utf8, const usize prefixBytes, const ShapeRequest ellipsisReq, mut TextService textService, mut String candidate, mut CachedMeasuredText outMeasured){
     candidate.clear();
     candidate.reserve(prefixBytes + s_EllipsisText.size());
     candidate.append(utf8.substr(0u, prefixBytes));
@@ -1495,15 +1422,7 @@ b8 Builder::paintLabel(const BuilderItem item, const LayoutBox box){
     const b8 clipPopped = this.m_paint.popClip();
     if(!painted || !textPopped || !clipPopped)
         return false;
-    this.emitAccessibleNode(
-        item.state,
-        AccessibilityRole::Text,
-        box.rectangle,
-        activeLayout.deref().utf8(),
-        StringView(),
-        ResolveAccessibleVisibilityStateBits(item.enabled, clip),
-        s_AccessibilityActionNone
-    );
+    this.emitAccessibleNode(item.state, AccessibilityRole::Text, box.rectangle, activeLayout.deref().utf8(), StringView(), ResolveAccessibleVisibilityStateBits(item.enabled, clip), s_AccessibilityActionNone);
     if(item.annotated){
         const HitTarget target = targets.makeBasicControlHitTarget(box.rectangle, clip, item.enabled, false, item.contextMenu);
         return this.m_context.addTarget(item.state, target);
@@ -1531,15 +1450,7 @@ b8 Builder::paintSelectable(const BuilderItem item, const LayoutBox box){
     u32 actionBits = s_AccessibilityActionSelect | s_AccessibilityActionInvoke | s_AccessibilityActionFocus;
     if(item.contextMenu)
         actionBits |= s_AccessibilityActionContextMenu;
-    this.emitAccessibleNode(
-        item.state,
-        AccessibilityRole::ListItem,
-        box.rectangle,
-        item.text.deref().utf8(),
-        StringView(),
-        stateBits,
-        actionBits
-    );
+    this.emitAccessibleNode(item.state, AccessibilityRole::ListItem, box.rectangle, item.text.deref().utf8(), StringView(), stateBits, actionBits);
     const HitTarget target = targets.makeBasicControlHitTarget(box.rectangle, clip, item.enabled, true, item.contextMenu);
     return this.m_context.addTarget(item.state, target);
 }

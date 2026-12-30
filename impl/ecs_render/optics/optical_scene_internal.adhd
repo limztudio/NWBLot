@@ -33,13 +33,7 @@ Expected<GpuGraphResourceId> ImportCommonOpticalBuffer(mut GpuTaskGraph graph, c
 Expected<RayTracingOpticalSceneGraphBuffer> DeclareOpticalBoundsFinalize(const RayTracingOpticalSceneSnapshot resources, const GpuGraphResourceId source, const borrow GpuTaskId priorReadersDrained, mut GpuTaskGraph graph){
     if(!resources.finalize.valid())
         return MakeUnexpected(Failure());
-    if(!ValidOpticalBoundsFinalizeDeclareInputs(
-        true,
-        resources.uploadBuffer.valid(),
-        source.valid(),
-        resources.finalize.deref().inputs.size(),
-        resources.finalize.deref().boundsBuffers.size()
-    ))
+    if(!ValidOpticalBoundsFinalizeDeclareInputs(true, resources.uploadBuffer.valid(), source.valid(), resources.finalize.deref().inputs.size(), resources.finalize.deref().boundsBuffers.size()))
         return MakeUnexpected(Failure());
     mut RayTracingOpticalBoundsFinalizeSnapshot finalize = resources.finalize.deref();
     if(!finalize.inputBuffer.valid() || !finalize.outputBuffer.valid())
@@ -113,11 +107,7 @@ Expected<RayTracingOpticalSceneGraphBuffer> DeclareOpticalBoundsFinalize(const R
     scheduling.allowMergeAcrossConsumerFrontier = true;
 
     GpuTaskDesc uploadDesc;
-    uploadDesc
-        .setIdentity(Name("render.raytrace.optical_bounds_finalize_upload"))
-        .setMarkerLabel("Ray Optical Runtime Inputs Upload")
-        .setScheduling(scheduling)
-    ;
+    uploadDesc.setIdentity(Name("render.raytrace.optical_bounds_finalize_upload")).setMarkerLabel("Ray Optical Runtime Inputs Upload").setScheduling(scheduling);
     if(priorReadersDrained.valid())
         uploadDesc.setDependency(priorReadersDrained);
     GpuUploadBufferTaskDesc uploadTaskDesc;
@@ -131,23 +121,14 @@ Expected<RayTracingOpticalSceneGraphBuffer> DeclareOpticalBoundsFinalize(const R
     const GpuPhysicalQueueId expectedQueue = finalize.queue;
     const RayTracingOpticalBoundsFinalizeHandle finalizeHandle = resources.finalize;
     GpuTaskLifecycleHooks uploadHooks;
-    uploadHooks.setRecord(
-        lambda[const expectedQueue, const finalizeHandle](mut CommandList commandList, const GpuTaskRecordContext context) -> b8{
-            return !context.commandIrCapture && context.queue == expectedQueue && finalizeHandle.valid();
-        });
+    uploadHooks.setRecord(lambda[const expectedQueue, const finalizeHandle](mut CommandList commandList, const GpuTaskRecordContext context) -> b8{ return !context.commandIrCapture && context.queue == expectedQueue && finalizeHandle.valid(); });
     uploadTaskDesc.setHooks(uploadHooks);
     const auto inputsUploadResult = graph.addUploadBufferTask(uploadDesc, uploadTaskDesc);
     if(!inputsUploadResult.has_value())
         return MakeUnexpected(inputsUploadResult.error());
 
     GpuTaskDesc desc;
-    desc
-        .setIdentity(Name(s_RenderNameRenderRaytraceOpticalBoundsFinalize))
-        .setMarkerLabel("Ray Optical Bounds Finalize")
-        .setScheduling(scheduling)
-        .setDependency(inputsUploadResult.value())
-        .setResourceUses(Span<GpuTaskResourceUse>(uses))
-    ;
+    desc.setIdentity(Name(s_RenderNameRenderRaytraceOpticalBoundsFinalize)).setMarkerLabel("Ray Optical Bounds Finalize").setScheduling(scheduling).setDependency(inputsUploadResult.value()).setResourceUses(Span<GpuTaskResourceUse>(uses));
     GpuGraphComputePass computePass(desc, graph, finalize.graphics, finalize.pipelineCache);
     computePass.setRequiresPrimaryGraphicsQueue(true);
     computePass.endRenderPassBeforeLaunch();
@@ -175,31 +156,13 @@ Expected<RayTracingOpticalSceneGraphBuffer> DeclareOpticalBoundsFinalize(const R
             u32 staticComplete = 0u;
             if(snapshot.staticBoundsComplete)
                 staticComplete = 1u;
-            return GpuDispatchGroups(
-                ctx,
-                OpticalBoundsFinalizePipeline,
-                1u,
-                1u,
-                1u,
-                snapshot.sourceDescriptor,
-                snapshot.inputDescriptor,
-                snapshot.instanceCount,
-                cast<u32>(snapshot.inputs.size()),
-                staticComplete,
-                snapshot.outputDescriptor
-            );
+            return GpuDispatchGroups(ctx, OpticalBoundsFinalizePipeline, 1u, 1u, 1u, snapshot.sourceDescriptor, snapshot.inputDescriptor, snapshot.instanceCount, cast<u32>(snapshot.inputs.size()), staticComplete, snapshot.outputDescriptor);
         });
     if(!computeTaskResult.has_value())
         return MakeUnexpected(computeTaskResult.error());
     const Array<GpuTaskResourceUse, 1u> normalizeUses(ReadUse(result.resource, ResourceStates::ShaderResource));
     GpuTaskDesc normalizeDesc;
-    normalizeDesc
-        .setIdentity(Name("render.raytrace.optical_bounds_finalize_normalize"))
-        .setMarkerLabel("Ray Optical Bounds Finalize Normalize")
-        .setScheduling(scheduling)
-        .setDependency(computeTaskResult.value())
-        .setResourceUses(normalizeUses)
-    ;
+    normalizeDesc.setIdentity(Name("render.raytrace.optical_bounds_finalize_normalize")).setMarkerLabel("Ray Optical Bounds Finalize Normalize").setScheduling(scheduling).setDependency(computeTaskResult.value()).setResourceUses(normalizeUses);
     GpuTaskCommandRequirements normalizeCommands;
     normalizeCommands.requiresPrimaryGraphicsQueue = true;
     const auto normalizeTaskResult = graph.addBarrierTask(normalizeDesc, normalizeCommands, GpuTaskLifecycleHooks());

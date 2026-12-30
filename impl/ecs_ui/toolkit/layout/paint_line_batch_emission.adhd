@@ -98,11 +98,7 @@ class PaintLineBatchState{
         if(!IsFinite(lengthSq) || lengthSq.x <= 1.0e-8f)
             return true;
         const VectorSingle direction = delta * Rsqrt(lengthSq);
-        return EmitPaintStrokeSegmentPreNormalized(
-            this.clip, minX, maxX, minY, maxY,
-            p0, p1, direction.x, direction.y, halfWidth, premultiplied, false, false, false, 1.0f,
-            drawList, emittedIndices
-        );
+        return EmitPaintStrokeSegmentPreNormalized(this.clip, minX, maxX, minY, maxY, p0, p1, direction.x, direction.y, halfWidth, premultiplied, false, false, false, 1.0f, drawList, emittedIndices);
     }
 }
 
@@ -110,17 +106,7 @@ class PaintLineBatchState{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void EmitPaintLineBatch(
-    const b8 recording,
-    const PaintClipEntry clipEntry,
-    const Span<PaintLineSegment> lines,
-    const f32 thickness,
-    const b8 hasTransform,
-    const PaintTransform2D xf,
-    const f32 xfScale,
-    const u32 layer,
-    mut PaintDrawList drawList
-){
+void EmitPaintLineBatch(const b8 recording, const PaintClipEntry clipEntry, const Span<PaintLineSegment> lines, const f32 thickness, const b8 hasTransform, const PaintTransform2D xf, const f32 xfScale, const u32 layer, mut PaintDrawList drawList){
     if(!recording){
         ReportPaintLineRecordingOff();
         return;
@@ -184,11 +170,7 @@ void EmitPaintLineBatch(
             const PaintLineSegment seg1 = lines[li + 1u];
             const PaintLineSegment seg2 = lines[li + 2u];
             const PaintLineSegment seg3 = lines[li + 3u];
-            b8 simdReady =
-                seg0.thickness == 0.0f
-                && seg1.thickness == 0.0f
-                && seg2.thickness == 0.0f
-                && seg3.thickness == 0.0f;
+            b8 simdReady = seg0.thickness == 0.0f && seg1.thickness == 0.0f && seg2.thickness == 0.0f && seg3.thickness == 0.0f;
             Array<Color, 4u> premulA;
             for(usize lane = 0u; simdReady && lane < 4u; ++lane)
                 simdReady = batch.resolveVisibleColor(lines[li + lane].color, false, premulA[lane]);
@@ -202,10 +184,7 @@ void EmitPaintLineBatch(
                     const VectorSingle maxX4 = Max(sx, ex);
                     const VectorSingle minY4 = Min(sy, ey);
                     const VectorSingle maxY4 = Max(sy, ey);
-                    const VectorSingle inPadded = VectorAndInt(
-                        VectorAndInt(VectorGreaterOrEqual(maxX4, defMinXV), VectorLessOrEqual(minX4, defMaxXV)),
-                        VectorAndInt(VectorGreaterOrEqual(maxY4, defMinYV), VectorLessOrEqual(minY4, defMaxYV))
-                    );
+                    const VectorSingle inPadded = VectorAndInt(VectorAndInt(VectorGreaterOrEqual(maxX4, defMinXV), VectorLessOrEqual(minX4, defMaxXV)), VectorAndInt(VectorGreaterOrEqual(maxY4, defMinYV), VectorLessOrEqual(minY4, defMaxYV)));
                     const VectorSingle dx4 = ex - sx;
                     const VectorSingle dy4 = ey - sy;
                     const VectorSingle lenSq4 = dx4 * dx4 + dy4 * dy4;
@@ -219,10 +198,7 @@ void EmitPaintLineBatch(
                         const VectorSingle uy4 = dy4 * invLen4;
                         const VectorSingle nx4 = -uy4 * defHalfWV;
                         const VectorSingle ny4 = ux4 * defHalfWV;
-                        const VectorSingle trivV = VectorAndInt(
-                            VectorAndInt(VectorGreaterOrEqual(minX4, clipMinXV), VectorLessOrEqual(maxX4, clipMaxXV)),
-                            VectorAndInt(VectorGreaterOrEqual(minY4, clipMinYV), VectorLessOrEqual(maxY4, clipMaxYV))
-                        );
+                        const VectorSingle trivV = VectorAndInt(VectorAndInt(VectorGreaterOrEqual(minX4, clipMinXV), VectorLessOrEqual(maxX4, clipMaxXV)), VectorAndInt(VectorGreaterOrEqual(minY4, clipMinYV), VectorLessOrEqual(maxY4, clipMaxYV)));
                         const u32 trivMask = VectorMoveMask(trivV) & 0xFu;
                         const Array<f32, 4u> uxA(ux4.x, ux4.y, ux4.z, ux4.w);
                         const Array<f32, 4u> uyA(uy4.x, uy4.y, uy4.z, uy4.w);
@@ -241,18 +217,19 @@ void EmitPaintLineBatch(
                                     Point(seg.end.x + nxk, seg.end.y + nyk),
                                     Point(seg.end.x - nxk, seg.end.y - nyk),
                                     Point(seg.start.x - nxk, seg.start.y - nyk),
-                                    ck, ck, ck, ck, drawList, emittedIndices
+                                    ck,
+                                    ck,
+                                    ck,
+                                    ck,
+                                    drawList,
+                                    emittedIndices
                                 )){
                                     brokeEarly = true;
                                     break;
                                 }
                             }
                             else{
-                                if(!EmitPaintStrokeSegmentPreNormalized(
-                                    clipEntry, defaultMinX, defaultMaxX, defaultMinY, defaultMaxY,
-                                    seg.start, seg.end, uxA[k], uyA[k], defaultHalfW, premulA[k],
-                                    false, false, false, 1.0f, drawList, emittedIndices
-                                )){
+                                if(!EmitPaintStrokeSegmentPreNormalized(clipEntry, defaultMinX, defaultMaxX, defaultMinY, defaultMaxY, seg.start, seg.end, uxA[k], uyA[k], defaultHalfW, premulA[k], false, false, false, 1.0f, drawList, emittedIndices)){
                                     brokeEarly = true;
                                     break;
                                 }
@@ -282,11 +259,7 @@ void EmitPaintLineBatch(
         ++li;
     }
 
-    AppendPaintCommand(
-        clipEntry, firstBatchIndex, emittedIndices, layer, PaintMaterial::Solid,
-        u32.max, u32.max, 0u, u32.max, u32.max,
-        drawList
-    );
+    AppendPaintCommand(clipEntry, firstBatchIndex, emittedIndices, layer, PaintMaterial::Solid, u32.max, u32.max, 0u, u32.max, u32.max, drawList);
 }
 
 

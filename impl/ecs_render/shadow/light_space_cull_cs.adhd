@@ -127,10 +127,7 @@ class LightSpaceCullPipeline{
                 else{
                     const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(csgContext.slot);
                     const u32x4u range = NwbCsgRayReceiverRangeFromHeader(csgContext.slot, csgHeader, instanceIndex);
-                    if(
-                        (range.z & s_ShaderCsgRayReceiverUnsupported) == 0u
-                        && ((range.z & s_ShaderCsgRayReceiverActive) == 0u || range.y == 0u)
-                    ){
+                    if((range.z & s_ShaderCsgRayReceiverUnsupported) == 0u && ((range.z & s_ShaderCsgRayReceiverActive) == 0u || range.y == 0u)){
                         forceOpaque = true;
                     }
                     else if(viewCutterNdc.valid){
@@ -173,15 +170,7 @@ class LightSpaceCullPipeline{
                             const f32 minPxY = (0.5f - cutterNdc.cutNdcMinMax.w * 0.5f) * mapH - 4.0f;
                             const f32 maxPxY = (0.5f - cutterNdc.cutNdcMinMax.y * 0.5f) * mapH + 4.0f;
                             const f32 minDepth = cutterNdc.minDepth - depthPad;
-                            if(
-                                IsFinite(minPxX)
-                                && IsFinite(maxPxX)
-                                && IsFinite(minPxY)
-                                && IsFinite(maxPxY)
-                                && IsFinite(minDepth)
-                                && minPxX <= maxPxX
-                                && minPxY <= maxPxY
-                            ){
+                            if(IsFinite(minPxX) && IsFinite(maxPxX) && IsFinite(minPxY) && IsFinite(maxPxY) && IsFinite(minDepth) && minPxX <= maxPxX && minPxY <= maxPxY){
                                 xform.cutPixelMinMax = f32x4(minPxX, minPxY, maxPxX, maxPxY);
                                 xform.cutMinDepth = minDepth;
                                 xform.cutFlags |= s_ShaderLightSpaceCutFlagBoundsValid;

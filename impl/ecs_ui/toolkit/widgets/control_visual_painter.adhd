@@ -156,15 +156,7 @@ class ControlVisualPainter{
         return textPainted && textPopped && popped;
     }
 
-    public b8 paintSliderVisual(
-        mut PaintBuilder paint,
-        const SliderStyle style,
-        const SliderPlacement placement,
-        const b8 interactive,
-        const b8 pressed,
-        const b8 hover,
-        const b8 focused
-    ){
+    public b8 paintSliderVisual(mut PaintBuilder paint, const SliderStyle style, const SliderPlacement placement, const b8 interactive, const b8 pressed, const b8 hover, const b8 focused){
         const Optional<usize> trackIdx = paint.resolveRegionIndex(style.track, style.trackFallback);
         const Name preferredThumb = ResolveSliderThumbPreferredName(style, interactive, pressed, hover);
         Optional<usize> thumbIdx = paint.resolveRegionIndex(preferredThumb, style.normal);
@@ -233,14 +225,7 @@ class ControlVisualPainter{
         return painted && textPopped && rowPopped;
     }
 
-    private b8 paintCollapsibleHeaderBackplate(
-        mut PaintBuilder paint,
-        const WidgetStyle style,
-        const Rect bounds,
-        const b8 enabled,
-        const b8 pressed,
-        const b8 hovered
-    )const{
+    private b8 paintCollapsibleHeaderBackplate(mut PaintBuilder paint, const WidgetStyle style, const Rect bounds, const b8 enabled, const b8 pressed, const b8 hovered)const{
         Name primary = style.header;
         Name secondary = style.windowTitle;
         if(!enabled){
@@ -269,15 +254,7 @@ class ControlVisualPainter{
         return paint.drawRegionWithFallback(preferred, style.windowTitle, bounds);
     }
 
-    private b8 paintCloseButtonSymbol(
-        mut PaintBuilder paint,
-        const WidgetStyle style,
-        const Name closeRegion,
-        const Rect bounds,
-        const Color symbolColor,
-        const b8 hovered,
-        const b8 pressed
-    )const{
+    private b8 paintCloseButtonSymbol(mut PaintBuilder paint, const WidgetStyle style, const Name closeRegion, const Rect bounds, const Color symbolColor, const b8 hovered, const b8 pressed)const{
         if(!this.paintWindowTitleButtonBackplate(paint, style, bounds, hovered, pressed))
             return false;
         if(!paint.tryDrawRegion(closeRegion, bounds, symbolColor)){
@@ -345,12 +322,7 @@ class ControlVisualPainter{
         return painted && textPopped && popped;
     }
 
-    public b8 paintWindowResizeCorner(
-        mut PaintBuilder paint,
-        const WidgetStyle style,
-        const Rect corner,
-        const Rect clip
-    ){
+    public b8 paintWindowResizeCorner(mut PaintBuilder paint, const WidgetStyle style, const Rect corner, const Rect clip){
         paint.pushClip(clip);
         b8 painted = true;
         if(!paint.tryDrawRegion(style.windowResize, corner, style.text)){
@@ -375,17 +347,7 @@ class ControlVisualPainter{
         return painted;
     }
 
-    public b8 paintTooltipOverlay(
-        mut PaintBuilder paint,
-        mut TextService text,
-        const u32 layer,
-        const Name backgroundName,
-        const Rect bounds,
-        const Insets padding,
-        const TextLayout layout,
-        const Rect textBounds,
-        const Color textColor
-    ){
+    public b8 paintTooltipOverlay(mut PaintBuilder paint, mut TextService text, const u32 layer, const Name backgroundName, const Rect bounds, const Insets padding, const TextLayout layout, const Rect textBounds, const Color textColor){
         if(!paint.beginOverlay(layer))
             return false;
         paint.pushClip(bounds);
@@ -403,16 +365,7 @@ class ControlVisualPainter{
         return painted && contentPopped && popped && ended;
     }
 
-    public b8 paintListScrollbarAxisVisual(
-        mut PaintBuilder paint,
-        const ListStyle style,
-        const Rect track,
-        const Rect thumb,
-        const Rect clip,
-        const b8 enabled,
-        const b8 pressed,
-        const b8 hover
-    ){
+    public b8 paintListScrollbarAxisVisual(mut PaintBuilder paint, const ListStyle style, const Rect track, const Rect thumb, const Rect clip, const b8 enabled, const b8 pressed, const b8 hover){
         Name preferredThumb = style.thumb;
         if(!enabled)
             preferredThumb = style.thumbDisabled;
@@ -458,14 +411,7 @@ class ControlVisualPainter{
         return true;
     }
 
-    public b8 paintTextAreaScrollbarAxisVisual(
-        mut PaintBuilder paint,
-        const ScrollbarStyle scrollbarStyle,
-        const ScrollbarPlacement bar,
-        const b8 enabled,
-        const b8 hovered,
-        const b8 pressed
-    ){
+    public b8 paintTextAreaScrollbarAxisVisual(mut PaintBuilder paint, const ScrollbarStyle scrollbarStyle, const ScrollbarPlacement bar, const b8 enabled, const b8 hovered, const b8 pressed){
         if(!bar.visible)
             return true;
         const Name thumbName = ResolveScrollbarThumbRegionName(scrollbarStyle, enabled, pressed, hovered);

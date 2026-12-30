@@ -198,24 +198,14 @@ b8 PaintEditBoxViewVisual(
     return painted && contentPopped && framePopped;
 }
 
-TextLayoutStatus PrepareEditBoxShapeRequest(
-    const u64 revision,
-    const StringView displayText,
-    const EditTextMode textMode,
-    mut ShapeRequest inOutRequest
-){
+TextLayoutStatus PrepareEditBoxShapeRequest(const u64 revision, const StringView displayText, const EditTextMode textMode, mut ShapeRequest inOutRequest){
     if(revision == 0u)
         return TextLayoutStatus::InvalidParameters;
     inOutRequest.text = displayText;
     return ValidateTextRequest(inOutRequest, textMode == EditTextMode::Multiline);
 }
 
-Expected<Rect> MeasureEditBoxViewVisual(
-    const b8 ready,
-    const TextLayout layout,
-    const DisplayMetrics display,
-    mut TextService text
-){
+Expected<Rect> MeasureEditBoxViewVisual(const b8 ready, const TextLayout layout, const DisplayMetrics display, mut TextService text){
     if(!ready)
         return MakeUnexpected(Failure());
     return text.measure(layout, display);

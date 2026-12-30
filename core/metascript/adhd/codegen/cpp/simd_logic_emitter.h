@@ -19,7 +19,9 @@ NWB_ADHD_BEGIN
 
 class SimdLogicEmitter final{
 public:
-    explicit SimdLogicEmitter(const SourceEmitter& emitter)noexcept : m_emitter(emitter){}
+    explicit SimdLogicEmitter(const SourceEmitter& emitter)noexcept
+        : m_emitter(emitter)
+    {}
 
 
 public:

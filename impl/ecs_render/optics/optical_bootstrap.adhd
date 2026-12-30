@@ -24,15 +24,7 @@ const f32 s_OpticalBootstrapMinorAxisB = 0.09f;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void NwbOpticalBuildBootstrapRay(
-    const VectorSingle o3,
-    const VectorSingle boundsMin,
-    const VectorSingle boundsMax,
-    const f32 tolerance,
-    const VectorSingle dir,
-    out VectorSingle outOrigin,
-    out f32 outDistance
-){
+void NwbOpticalBuildBootstrapRay(const VectorSingle o3, const VectorSingle boundsMin, const VectorSingle boundsMax, const f32 tolerance, const VectorSingle dir, out VectorSingle outOrigin, out f32 outDistance){
     f32 tx = 0.0f;
     if(dir.x > 0.0f)
         tx = (o3.x - boundsMin.x) / dir.x;
@@ -289,10 +281,7 @@ b8 NwbOpticalBootstrap(
                         && NwbCsgRayAnyTransparentCutterOverlapsRay(config.csgContext.slot, g_NwbCsgRayLdsHeader, altOrigin, altDirection, 0.0f, altDistance)
                     )
 #else
-                    if(
-                        NwbCsgRayTransparentCutterEntryT(probeCsgHeader, altOrigin, altDirection, 0.0f, altDistance, altCutEntryT)
-                        && NwbCsgRayAnyTransparentCutterOverlapsRay(config.csgContext.slot, probeCsgHeader, altOrigin, altDirection, 0.0f, altDistance)
-                    )
+                    if(NwbCsgRayTransparentCutterEntryT(probeCsgHeader, altOrigin, altDirection, 0.0f, altDistance, altCutEntryT) && NwbCsgRayAnyTransparentCutterOverlapsRay(config.csgContext.slot, probeCsgHeader, altOrigin, altDirection, 0.0f, altDistance))
 #endif
                         continue;
                     if(!NwbOpticalConsumeQuery(config, result))
@@ -396,16 +385,7 @@ b8 NwbOpticalBootstrap(
 #endif
                 const VectorSingle unspecPos = rayOrigin + bootstrapDirection * unspecGeom.distance;
                 const MatrixSingle unspecW2O = MatrixSingle(NwbMeshInstanceWorldToObject(NwbHeapMeshInstances(config.instances.slot).loadUniform(unspecMaterial.meshInstanceIndex)));
-                const NwbMeshSurface unspecSurface = NwbRayTraceEvaluateGeometrySurfaceNoMatrix(
-                    unspecMaterial,
-                    config.instances.slot,
-                    config.materialTyped.slot,
-                    config.view.slot,
-                    unspecPos,
-                    bootstrapDirection,
-                    unspecGeom,
-                    unspecW2O
-                );
+                const NwbMeshSurface unspecSurface = NwbRayTraceEvaluateGeometrySurfaceNoMatrix(unspecMaterial, config.instances.slot, config.materialTyped.slot, config.view.slot, unspecPos, bootstrapDirection, unspecGeom, unspecW2O);
                 if(!IsFinite(cast<f32>(unspecSurface.refractionIor)) || unspecSurface.refractionIor != 1.0h){
                     sharedQuery.Abort();
                     result.termination = s_ShaderOpticalTerminationUnsupported;
@@ -482,19 +462,7 @@ b8 NwbOpticalBootstrap(
         [loop] for(u32 crossing = 0u; crossing < s_ShaderOpticalMaxCandidateEvents; ++crossing){
             if(!NwbOpticalConsumeQuery(config, result))
                 return false;
-            const NwbRayTraceGeometryHit geometry = NwbOpticalNextCsgBoundary(
-                tlas,
-                config,
-                instance,
-                rayOrigin,
-                bootstrapDirection,
-                minimum,
-                bootstrapDistance,
-                csgCrossings,
-                crossingCount,
-                closedCrossingsReady,
-                sharedQuery
-            );
+            const NwbRayTraceGeometryHit geometry = NwbOpticalNextCsgBoundary(tlas, config, instance, rayOrigin, bootstrapDirection, minimum, bootstrapDistance, csgCrossings, crossingCount, closedCrossingsReady, sharedQuery);
             result.physicalQueries += geometry.physicalQueries;
             if(geometry.failure != 0u){
                 result.transparentPath = true;
@@ -523,15 +491,7 @@ b8 NwbOpticalBootstrap(
                 result.termination = s_ShaderOpticalTerminationUnsupported;
                 return false;
 #else
-                const NwbRayTraceSurfaceHit hit = NwbRayTraceReconstructSurfaceHit(
-                    config.instanceMaterials.slot,
-                    config.instances.slot,
-                    config.materialTyped.slot,
-                    config.view.slot,
-                    rayOrigin,
-                    bootstrapDirection,
-                    geometry
-                );
+                const NwbRayTraceSurfaceHit hit = NwbRayTraceReconstructSurfaceHit(config.instanceMaterials.slot, config.instances.slot, config.materialTyped.slot, config.view.slot, rayOrigin, bootstrapDirection, geometry);
                 if(!IsFinite(cast<f32>(hit.surface.refractionIor)) || hit.surface.refractionIor != 1.0h){
                     result.termination = s_ShaderOpticalTerminationUnsupported;
                     return false;

@@ -70,12 +70,7 @@ public:
         slang::SessionDesc sessionDesc{};
         sessionDesc.structureSize = sizeof(slang::SessionDesc);
         Slang::ComPtr<ISlangUnknown> auxAllocation;
-        if(SLANG_FAILED(m_globalSession->parseCommandLineArguments(
-            static_cast<int>(LengthOf(s_CompilerArgs)),
-            s_CompilerArgs,
-            &sessionDesc,
-            auxAllocation.writeRef()
-        )))
+        if(SLANG_FAILED(m_globalSession->parseCommandLineArguments(static_cast<int>(LengthOf(s_CompilerArgs)), s_CompilerArgs, &sessionDesc, auxAllocation.writeRef())))
             return;
         if(sessionDesc.defaultMatrixLayoutMode == SLANG_MATRIX_LAYOUT_MODE_UNKNOWN)
             sessionDesc.defaultMatrixLayoutMode = SLANG_MATRIX_LAYOUT_ROW_MAJOR;
@@ -94,12 +89,7 @@ public:
         wrapperSource.append("\"\n");
 
         Slang::ComPtr<slang::IBlob> loadDiagBlob;
-        m_module = m_session->loadModuleFromSourceString(
-            module.c_str(),
-            sourcePath.c_str(),
-            wrapperSource.c_str(),
-            loadDiagBlob.writeRef()
-        );
+        m_module = m_session->loadModuleFromSourceString(module.c_str(), sourcePath.c_str(), wrapperSource.c_str(), loadDiagBlob.writeRef());
         if(m_module){
             const SlangInt32 entryCount = m_module->getDefinedEntryPointCount();
             for(SlangInt32 i = 0; i < entryCount; ++i){
@@ -170,24 +160,14 @@ public:
 
         Slang::ComPtr<slang::IBlob> spirvBlob;
         Slang::ComPtr<slang::IBlob> codeDiagBlob;
-        if(
-            SLANG_FAILED(linkedProgram->getEntryPointCode(0, 0, spirvBlob.writeRef(), codeDiagBlob.writeRef()))
-            || !spirvBlob
-            || spirvBlob->getBufferSize() == 0u
-            || !spirvBlob->getBufferPointer()
-        )
+        if(SLANG_FAILED(linkedProgram->getEntryPointCode(0, 0, spirvBlob.writeRef(), codeDiagBlob.writeRef())) || !spirvBlob || spirvBlob->getBufferSize() == 0u || !spirvBlob->getBufferPointer())
             return MakeUnexpected(Failure{});
 
         const Span<const u8> spirvBytes(static_cast<const u8*>(spirvBlob->getBufferPointer()), spirvBlob->getBufferSize());
         return device.createShader(Core::ShaderDesc().setShaderType(Core::ShaderType::ToMask(shaderType)).setEntryName(entryView).setDebugName(shaderId), spirvBytes);
     }
 
-    [[nodiscard]] Core::ComputePipelineHandle createBindlessComputePipeline(
-        Core::GraphicsBackend::Device& device,
-        const Core::BindingLayoutHandle& pushLayout,
-        const Name& shaderId,
-        const b8 includeAccelStruct
-    )const{
+    [[nodiscard]] Core::ComputePipelineHandle createBindlessComputePipeline(Core::GraphicsBackend::Device& device, const Core::BindingLayoutHandle& pushLayout, const Name& shaderId, const b8 includeAccelStruct)const{
         const auto& heap = device.getDescriptorHeap();
         if(!pushLayout || !heap.isInitialized() || (includeAccelStruct && !heap.hasAccelStructLayout()))
             return Core::ComputePipelineHandle();
@@ -197,11 +177,7 @@ public:
             return Core::ComputePipelineHandle();
 
         Core::ComputePipelineDesc pipeDesc;
-        pipeDesc.setComputeShader(shaderRes.value())
-            .addBindingLayout(pushLayout)
-            .addBindingLayout(heap.getResourceLayout())
-            .addBindingLayout(heap.getSamplerLayout())
-        ;
+        pipeDesc.setComputeShader(shaderRes.value()).addBindingLayout(pushLayout).addBindingLayout(heap.getResourceLayout()).addBindingLayout(heap.getSamplerLayout());
         if(includeAccelStruct)
             pipeDesc.addBindingLayout(heap.getAccelStructLayout());
         const Expected<Core::ComputePipelineHandle> pipeRes = device.createComputePipeline(pipeDesc);
@@ -227,12 +203,7 @@ public:
 
 
 public:
-    [[nodiscard]] Core::ComputePipelineHandle createBindlessComputePipeline(
-        Core::GraphicsBackend::Device& device,
-        const Core::BindingLayoutHandle& pushLayout,
-        const Name& shaderId,
-        const b8 includeAccelStruct
-    )const{
+    [[nodiscard]] Core::ComputePipelineHandle createBindlessComputePipeline(Core::GraphicsBackend::Device& device, const Core::BindingLayoutHandle& pushLayout, const Name& shaderId, const b8 includeAccelStruct)const{
         return m_lib ? m_lib->createBindlessComputePipeline(device, pushLayout, shaderId, includeAccelStruct) : Core::ComputePipelineHandle();
     }
 

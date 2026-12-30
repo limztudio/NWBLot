@@ -111,12 +111,7 @@ b8 GpuGraphResourceImportIndex::FlatIndexTable<KeyT, HashFn, EqualFn>::emplace(c
 
 template<typename KeyT, typename HashFn, typename EqualFn>
 b8 GpuGraphResourceImportIndex::FlatIndexTable<KeyT, HashFn, EqualFn>::emplaceAtHint(const KeyT& key, const u32 value, const ProbeResult& hint){
-    if(
-        hint.slotIndex < m_slots.size()
-        && hint.slotCapacity == m_slots.size()
-        && hint.stamp == m_stamp
-        && !ExceedsImportIndexLoadFactor(AddSize(m_count, 1u), m_slots.size())
-    ){
+    if(hint.slotIndex < m_slots.size() && hint.slotCapacity == m_slots.size() && hint.stamp == m_stamp && !ExceedsImportIndexLoadFactor(AddSize(m_count, 1u), m_slots.size())){
         Slot& slot = m_slots[hint.slotIndex];
         if(slot.stamp != m_stamp){
             slot.key = key;
@@ -323,17 +318,11 @@ void GpuGraphResourceImportIndex::prepareResourceSetIndex(const Span<const Resou
 b8 GpuGraphResourceImportIndex::publishResource(Publication& publication, const NameHash& identity, const ResourcePointerKey& pointer, const u32 index, const ResourceLookupHint* const hint){
     if(!m_resourceIdentityIndex.active())
         return true;
-    publication.identity = hint
-        ? m_resourceIdentityIndex.emplaceAtHint(identity, index, hint->identity)
-        : m_resourceIdentityIndex.emplace(identity, index)
-    ;
+    publication.identity = hint ? m_resourceIdentityIndex.emplaceAtHint(identity, index, hint->identity) : m_resourceIdentityIndex.emplace(identity, index);
     if(!publication.identity)
         return false;
     if(pointer.pointer){
-        publication.pointer = hint
-            ? m_resourcePointerIndex.emplaceAtHint(pointer, index, hint->pointer)
-            : m_resourcePointerIndex.emplace(pointer, index)
-        ;
+        publication.pointer = hint ? m_resourcePointerIndex.emplaceAtHint(pointer, index, hint->pointer) : m_resourcePointerIndex.emplace(pointer, index);
         if(!publication.pointer)
             return false;
     }
@@ -350,10 +339,7 @@ void GpuGraphResourceImportIndex::rollbackResource(const NameHash& identity, con
 b8 GpuGraphResourceImportIndex::publishResourceSet(b8& inserted, const NameHash& identity, const u32 index, const ResourceSetLookupHint* const hint){
     if(!m_resourceSetIdentityIndex.active())
         return true;
-    inserted = hint
-        ? m_resourceSetIdentityIndex.emplaceAtHint(identity, index, *hint)
-        : m_resourceSetIdentityIndex.emplace(identity, index)
-    ;
+    inserted = hint ? m_resourceSetIdentityIndex.emplaceAtHint(identity, index, *hint) : m_resourceSetIdentityIndex.emplace(identity, index);
     return inserted;
 }
 

@@ -17,6 +17,10 @@ const usize s_MaxFixtureBytes = 64u * 1024u * 1024u;
 const u32 s_ChannelCount = 4u;
 const f32 s_Unorm8MaxF32 = 255.0f;
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 Expected<u32> ParseMipIndex(const StringView mipText){
     if(mipText.empty())
         return MakeUnexpected(Failure());

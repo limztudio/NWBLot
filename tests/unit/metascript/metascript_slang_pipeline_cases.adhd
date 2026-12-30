@@ -83,47 +83,12 @@ void VerifyAdhdCompiler_ShaderCookAttributesAndMetadataExtraction(){
     EXPECT_FALSE(CompileOptionsResult(hostCallsShaderHelperOpts, arena.arena, hostCallsShaderHelperRes));
 
     HeapStorageVector<GlobalString> emptyDirs(arena.arena);
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "#include_generated \"foo.adhd\"\r\nvoid BadIncludeGenerated(){}\r\n",
-        "impl/shaders/bad_include_generated.adhd",
-        emptyDirs,
-        emptyDirs,
-        "unknown preprocessor directive"
-    );
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "#include \"foo.bxdf\"\r\nvoid BadIncludeBxdf(){}\r\n",
-        "impl/shaders/bad_include_bxdf.adhd",
-        emptyDirs,
-        emptyDirs,
-        "may only include"
-    );
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "#include \"foo.surface\"\r\nvoid BadIncludeSurface(){}\r\n",
-        "impl/shaders/bad_include_surface.adhd",
-        emptyDirs,
-        emptyDirs,
-        "may only include"
-    );
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "#include_generated \"foo.adhd\"\r\nvoid BadIncludeGenerated(){}\r\n", "impl/shaders/bad_include_generated.adhd", emptyDirs, emptyDirs, "unknown preprocessor directive");
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "#include \"foo.bxdf\"\r\nvoid BadIncludeBxdf(){}\r\n", "impl/shaders/bad_include_bxdf.adhd", emptyDirs, emptyDirs, "may only include");
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "#include \"foo.surface\"\r\nvoid BadIncludeSurface(){}\r\n", "impl/shaders/bad_include_surface.adhd", emptyDirs, emptyDirs, "may only include");
 
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "[shader_define(\"MODE\", \"0\", \"1\")]\r\nvoid NotAShader(){}\r\n",
-        "impl/shaders/bad_cook_non_shader.adhd",
-        emptyDirs,
-        emptyDirs,
-        "require '[gpu_kernel]' or '[gpu_pipeline]'"
-    );
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "[gpu_kernel(64), shader_opt(\"maximal\")]\r\nvoid ProhibitedShaderOpt(){}\r\n",
-        "impl/shaders/bad_shader_opt_standalone.adhd",
-        emptyDirs,
-        emptyDirs,
-        "'[shader_opt]' attribute is prohibited in adhd"
-    );
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "[shader_define(\"MODE\", \"0\", \"1\")]\r\nvoid NotAShader(){}\r\n", "impl/shaders/bad_cook_non_shader.adhd", emptyDirs, emptyDirs, "require '[gpu_kernel]' or '[gpu_pipeline]'");
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "[gpu_kernel(64), shader_opt(\"maximal\")]\r\nvoid ProhibitedShaderOpt(){}\r\n", "impl/shaders/bad_shader_opt_standalone.adhd", emptyDirs, emptyDirs, "'[shader_opt]' attribute is prohibited in adhd");
     CompilerOptions kernelCookOpts;
     kernelCookOpts.source = "[gpu_kernel(64), shader_define(\"USE_FAST\", \"0\", \"1\")]\r\nvoid KernelCookOk(){}\r\n";
     kernelCookOpts.virtualFilePath = "impl/shaders/good_cook_kernel.adhd";
@@ -138,14 +103,7 @@ void VerifyAdhdCompiler_ShaderCookAttributesAndMetadataExtraction(){
         emptyDirs,
         "'[shader_name]' attribute is prohibited in adhd"
     );
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "[gpu_kernel(64), shader_name(\"impl/bad/k\")]\r\nvoid BadKernelNameAttr(){}\r\n",
-        "impl/shaders/bad_shader_name_kernel.adhd",
-        emptyDirs,
-        emptyDirs,
-        "'[shader_name]' attribute is prohibited in adhd"
-    );
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "[gpu_kernel(64), shader_name(\"impl/bad/k\")]\r\nvoid BadKernelNameAttr(){}\r\n", "impl/shaders/bad_shader_name_kernel.adhd", emptyDirs, emptyDirs, "'[shader_name]' attribute is prohibited in adhd");
     ExpectSlangDirCompileFailsWithMessage(
         arena.arena,
         "[shader_name(\"impl/bad/pipe\")]\r\nclass BadPipeName{\r\n    [numthreads(8, 1, 1)]\r\n    public void compute(){}\r\n}\r\n",
@@ -196,22 +154,8 @@ void VerifyAdhdCompiler_ShaderCookAttributesAndMetadataExtraction(){
         emptyDirs,
         "'shader_mesh_compute_shadow' attribute is prohibited"
     );
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "[gpu_kernel(1, 1, 1), shader_ray_query]\r\nvoid BadRayQueryAttr(){}\r\n",
-        "impl/shaders/bad_ray_query_attr.adhd",
-        emptyDirs,
-        emptyDirs,
-        "'shader_ray_query' attribute is prohibited"
-    );
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "[gpu_kernel(1, 1, 1), require(spvGroupNonUniform)]\r\nvoid BadRequireAttr(){}\r\n",
-        "impl/shaders/bad_require_attr.adhd",
-        emptyDirs,
-        emptyDirs,
-        "'require' attribute is prohibited"
-    );
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "[gpu_kernel(1, 1, 1), shader_ray_query]\r\nvoid BadRayQueryAttr(){}\r\n", "impl/shaders/bad_ray_query_attr.adhd", emptyDirs, emptyDirs, "'shader_ray_query' attribute is prohibited");
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "[gpu_kernel(1, 1, 1), require(spvGroupNonUniform)]\r\nvoid BadRequireAttr(){}\r\n", "impl/shaders/bad_require_attr.adhd", emptyDirs, emptyDirs, "'require' attribute is prohibited");
     {
         CompilerOptions reservedDefineOpts;
         reservedDefineOpts.source = "[gpu_kernel(1, 1, 1), shader_define(\"NWB_CSG_ENABLED\", \"1\")]\r\nvoid BadReservedDefine(){}\r\n";
@@ -227,22 +171,8 @@ void VerifyAdhdCompiler_ShaderCookAttributesAndMetadataExtraction(){
         CompileResult unreservedRes(arena.arena);
         EXPECT_TRUE(CompileOptionsResult(unreservedOpts, arena.arena, unreservedRes));
     }
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "[gpu_kernel(1, 1, 1), shader_opt(\"ultra\")]\r\nvoid BadOptLevel(){}\r\n",
-        "impl/shaders/bad_opt_level.adhd",
-        emptyDirs,
-        emptyDirs,
-        "'[shader_opt]' attribute is prohibited in adhd"
-    );
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "[gpu_kernel(1, 1, 1), shader_define(\"FOO\", \"0\", \"0\")]\r\nvoid BadDupDefineVal(){}\r\n",
-        "impl/shaders/bad_dup_define_val.adhd",
-        emptyDirs,
-        emptyDirs,
-        "duplicate value"
-    );
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "[gpu_kernel(1, 1, 1), shader_opt(\"ultra\")]\r\nvoid BadOptLevel(){}\r\n", "impl/shaders/bad_opt_level.adhd", emptyDirs, emptyDirs, "'[shader_opt]' attribute is prohibited in adhd");
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "[gpu_kernel(1, 1, 1), shader_define(\"FOO\", \"0\", \"0\")]\r\nvoid BadDupDefineVal(){}\r\n", "impl/shaders/bad_dup_define_val.adhd", emptyDirs, emptyDirs, "duplicate value");
     ExpectSlangDirCompileFailsWithMessage(
         arena.arena,
         "[gpu_kernel(1, 1, 1), shader_define(\"FOO\", \"0\"), shader_define(\"FOO\", \"1\")]\r\nvoid BadDupDefineKey(){}\r\n",
@@ -334,14 +264,7 @@ void VerifyAdhdCompiler_PerStageCookAttributesAndTypedVariants(){
         "require '[gpu_kernel]' or '[gpu_pipeline]'"
     );
 
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "[gpu_kernel(8), shader_define(\"BAD\", \"a|b\", \"c\")] void BadValKernel(){}\r\n",
-        "impl/w1b/pipe_char_bad.adhd",
-        emptyDirs,
-        emptyDirs,
-        "without ';', '|', or newlines"
-    );
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "[gpu_kernel(8), shader_define(\"BAD\", \"a|b\", \"c\")] void BadValKernel(){}\r\n", "impl/w1b/pipe_char_bad.adhd", emptyDirs, emptyDirs, "without ';', '|', or newlines");
 
     ExpectSlangDirCompileFailsWithMessage(
         arena.arena,
@@ -370,14 +293,7 @@ void VerifyAdhdCompiler_PerStageCookAttributesAndTypedVariants(){
         "variant axis argument mismatch; expected"
     );
 
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "[gpu_kernel(8), shader_define(\"MODE\", \"0\", \"1\")] void VariantK(){\r\n    const VariantK::Mode m = VariantK::Mode::V0;\r\n}\r\n",
-        "impl/w1b/gpu_body_enum.adhd",
-        emptyDirs,
-        emptyDirs,
-        "host-only"
-    );
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "[gpu_kernel(8), shader_define(\"MODE\", \"0\", \"1\")] void VariantK(){\r\n    const VariantK::Mode m = VariantK::Mode::V0;\r\n}\r\n", "impl/w1b/gpu_body_enum.adhd", emptyDirs, emptyDirs, "host-only");
 
     ExpectSlangDirCompileFailsWithMessage(
         arena.arena,
@@ -506,14 +422,7 @@ void VerifyAdhdCompiler_DeclarativePipelineState(){
         EXPECT_NE(cpp.find("Wave2TmplPipe<f32>::BuildPipelineDesc<"), usize.max);
     }
 
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "[raster(cull = \"Back\")]\r\nclass NonPipe{ public u32 x = 0u; }\r\n",
-        "impl/w2/bad_non_pipe.adhd",
-        emptyDirs,
-        emptyDirs,
-        "pipeline state attributes are only allowed on '[gpu_pipeline]' classes"
-    );
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "[raster(cull = \"Back\")]\r\nclass NonPipe{ public u32 x = 0u; }\r\n", "impl/w2/bad_non_pipe.adhd", emptyDirs, emptyDirs, "pipeline state attributes are only allowed on '[gpu_pipeline]' classes");
     ExpectSlangDirCompileFailsWithMessage(
         arena.arena,
         "[raster(cull = \"Back\")]\r\nclass CompOnlyPipe{ [numthreads(8, 1, 1)] public void compute(){} }\r\n",
@@ -562,14 +471,7 @@ void VerifyAdhdCompiler_DeclarativePipelineState(){
         emptyDirs,
         "require a 'raygeneration' stage"
     );
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "[ray_hit_group(name = \"hg\", closest_hit = true)]\r\nclass MissingChitStage{ public void raygeneration(){} }\r\n",
-        "impl/w2/bad_missing_chit.adhd",
-        emptyDirs,
-        emptyDirs,
-        "no 'closesthit' stage"
-    );
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "[ray_hit_group(name = \"hg\", closest_hit = true)]\r\nclass MissingChitStage{ public void raygeneration(){} }\r\n", "impl/w2/bad_missing_chit.adhd", emptyDirs, emptyDirs, "no 'closesthit' stage");
     ExpectSlangDirCompileFailsWithMessage(
         arena.arena,
         "class BigPayload{ public f32x4 a = f32x4(0.0f); public f32x4 b = f32x4(0.0f); }\r\n[ray_tracing(max_payload_size = 4u)]\r\nclass ProhibitedPayloadSize{\r\n    public void raygeneration(){}\r\n    public void miss(mut BigPayload p){}\r\n}\r\n",
@@ -594,14 +496,7 @@ void VerifyAdhdCompiler_DeclarativePipelineState(){
         emptyDirs,
         "'ray_hit_group(procedural = ...)' is prohibited in adhd"
     );
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "class BadVertIn{ [vertex_format(\"RGBA16_FLOAT\")] public f32x4u normal; }\r\n",
-        "impl/w2/bad_vert_no_semantic.adhd",
-        emptyDirs,
-        emptyDirs,
-        "require '[semantic(\"...\")]'"
-    );
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "class BadVertIn{ [vertex_format(\"RGBA16_FLOAT\")] public f32x4u normal; }\r\n", "impl/w2/bad_vert_no_semantic.adhd", emptyDirs, emptyDirs, "require '[semantic(\"...\")]'");
     ExpectSlangDirCompileFailsWithMessage(
         arena.arena,
         "class RedundantVertFmt{ [semantic(\"POSITION\"), vertex_format(\"RGBA32_FLOAT\")] public f32x4u pos; }\r\n",
@@ -654,30 +549,9 @@ void VerifyAdhdCompiler_SpecializationConstantsAndWaveSize(){
     EXPECT_NE(slang.find("[WaveSize(64)]"), usize.max);
     EXPECT_NE(slang.find("[WaveSize(16)]"), usize.max);
 
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "const u32 c_Normal = 1u;\r\nu32 ReadBadId(){ return GpuSpecConstId(c_Normal); }\r\n",
-        "impl/w5c/bad_non_spec.adhd",
-        emptyDirs,
-        emptyDirs,
-        "marked with '[spec_const]'"
-    );
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "[vk_constant_id(0)] const u32 c_Retired = 1u;\r\n",
-        "impl/w5c/bad_retired_vk_const.adhd",
-        emptyDirs,
-        emptyDirs,
-        "retired"
-    );
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "[spec_const(1)] const u32 c_BadArg = 1u;\r\n",
-        "impl/w5c/bad_spec_arg.adhd",
-        emptyDirs,
-        emptyDirs,
-        "does not accept arguments"
-    );
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "const u32 c_Normal = 1u;\r\nu32 ReadBadId(){ return GpuSpecConstId(c_Normal); }\r\n", "impl/w5c/bad_non_spec.adhd", emptyDirs, emptyDirs, "marked with '[spec_const]'");
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "[vk_constant_id(0)] const u32 c_Retired = 1u;\r\n", "impl/w5c/bad_retired_vk_const.adhd", emptyDirs, emptyDirs, "retired");
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "[spec_const(1)] const u32 c_BadArg = 1u;\r\n", "impl/w5c/bad_spec_arg.adhd", emptyDirs, emptyDirs, "does not accept arguments");
     ExpectSlangDirCompileFailsWithMessage(
         arena.arena,
         "[cpp_header(\"<core/graphics/rhi/shader.h>\"), cpp_name(\"::NWB::Core::ShaderSpecialization\")]\r\nextern class ShaderSpecialization{ u32 constantID; };\r\n[spec_const]\r\nconst b8 c_Flag = true;\r\nShaderSpecialization ReadBadType(){ return GpuSpecConst(c_Flag, 1u); }\r\n",
@@ -686,14 +560,7 @@ void VerifyAdhdCompiler_SpecializationConstantsAndWaveSize(){
         emptyDirs,
         "incompatible"
     );
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "[spec_const]\r\nconst u32 c_Flag = 1u;\r\nu32 ReadDirectCpu(){ Vector<u32> hostOnly; return c_Flag; }\r\n",
-        "impl/w5c/bad_cpu_read.adhd",
-        emptyDirs,
-        emptyDirs,
-        "cannot be used directly in CPU code"
-    );
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "[spec_const]\r\nconst u32 c_Flag = 1u;\r\nu32 ReadDirectCpu(){ Vector<u32> hostOnly; return c_Flag; }\r\n", "impl/w5c/bad_cpu_read.adhd", emptyDirs, emptyDirs, "cannot be used directly in CPU code");
     ExpectSlangDirCompileFailsWithMessage(
         arena.arena,
         "[gpu_kernel(16), wavesize(16)]\r\nvoid K(mut GpuSpan<u32> outW){ outW[GpuIndex()] = GpuWaveSize(K); }\r\n",

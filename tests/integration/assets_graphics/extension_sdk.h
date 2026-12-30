@@ -64,7 +64,10 @@ PolicyMap<Policy> MakePolicyMap(HeapStorage& storage, Policy& policy){
 
 class SavedNameCallbacks final : NoCopy{
 public:
-    SavedNameCallbacks()noexcept : m_recorder(NameDetail::SymbolRecorderState()), m_resolver(NameDetail::SymbolResolverState()){}
+    SavedNameCallbacks()noexcept
+        : m_recorder(NameDetail::SymbolRecorderState())
+        , m_resolver(NameDetail::SymbolResolverState())
+    {}
     ~SavedNameCallbacks()noexcept{
         SetNameSymbolRecordCallback(m_recorder.callback, m_recorder.userData);
         SetNameSymbolResolveCallback(m_resolver.callback, m_resolver.userData);

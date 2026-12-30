@@ -177,21 +177,8 @@ b8 CreateStartupCameraAndLights(mut World world){
     mut TransformComponent cameraTransform = cameraEntity.getComponent<TransformComponent>();
     cameraTransform.rotation = f32x4(QuaternionRotationRollPitchYawFromVector(VectorSingle(0.0f, s_Pi, 0.0f, 0.0f)));
     AttachLogicComponent(world, activeCamera.camera, Name("camera_controller"));
-    const EntityID directionalLight = CreateDirectionalLightEntity(
-        world,
-        s_DefaultDirectionalLightPitch,
-        s_DefaultDirectionalLightYaw,
-        s_DefaultDirectionalLightRoll,
-        VectorSingle(s_DefaultDirectionalLightColor),
-        s_DefaultDirectionalLightIntensity
-    );
-    const EntityID pointLight = CreatePointLightEntity(
-        world,
-        VectorSingle(s_PointLightPosition),
-        VectorSingle(s_PointLightColor),
-        s_PointLightIntensity,
-        s_PointLightRange
-    );
+    const EntityID directionalLight = CreateDirectionalLightEntity(world, s_DefaultDirectionalLightPitch, s_DefaultDirectionalLightYaw, s_DefaultDirectionalLightRoll, VectorSingle(s_DefaultDirectionalLightColor), s_DefaultDirectionalLightIntensity);
+    const EntityID pointLight = CreatePointLightEntity(world, VectorSingle(s_PointLightPosition), VectorSingle(s_PointLightColor), s_PointLightIntensity, s_PointLightRange);
     return directionalLight.valid() && pointLight.valid();
 }
 
@@ -247,11 +234,7 @@ b8 HasValidPhysicsConfig(const World world, const EntityID configEntity){
     return configEntity.valid() && world.alive(configEntity) && world.hasComponent<PhysicsWorldConfigComponent>(configEntity);
 }
 
-void ApplyTestbedPhysicsRuntimeParams(
-    mut World world,
-    const EntityID configEntity,
-    const TestbedPhysicsRuntimeParams params
-){
+void ApplyTestbedPhysicsRuntimeParams(mut World world, const EntityID configEntity, const TestbedPhysicsRuntimeParams params){
     if(!HasValidPhysicsConfig(world, configEntity))
         return;
     mut PhysicsWorldConfigComponent cfg = world.getComponent<PhysicsWorldConfigComponent>(configEntity);
@@ -390,11 +373,7 @@ b8 WantsUiPointer(mut World world){
     return uiLayerSystem.has_value() && uiLayerSystem.value().wantsPointer();
 }
 
-void QueryMainCameraBasis(
-    mut World world,
-    mut VectorSingle outForward,
-    mut VectorSingle outRight
-){
+void QueryMainCameraBasis(mut World world, mut VectorSingle outForward, mut VectorSingle outRight){
     outForward = VectorSingle(0.0f, 0.0f, -1.0f, 0.0f);
     outRight = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
     const SceneCameraView cameraView = ResolveSceneCameraView(world);

@@ -99,15 +99,7 @@ void NwbMeshSetMeshletRasterFlags(const u32 rasterFlags, const u32 groupThreadIn
     GroupMemoryBarrierWithGroupSync();
 }
 
-NwbMeshGeneratedVertex NwbMeshBuildGeneratedVertexWithRasterFlags(
-    const VectorSingle position,
-    const VectorSingle normal,
-    const VectorSingle tangent,
-    const f32x2u uv0,
-    const VectorHalf color,
-    const VectorSingle worldPosition,
-    const u32 rasterFlags
-){
+NwbMeshGeneratedVertex NwbMeshBuildGeneratedVertexWithRasterFlags(const VectorSingle position, const VectorSingle normal, const VectorSingle tangent, const f32x2u uv0, const VectorHalf color, const VectorSingle worldPosition, const u32 rasterFlags){
     NwbMeshGeneratedVertex generatedVertex;
     generatedVertex.position = f32x4(position);
     NwbMeshSetGeneratedVertexNormal(generatedVertex, VectorHalf(cast<f16>(normal.x), cast<f16>(normal.y), cast<f16>(normal.z), 0.0h));
@@ -118,14 +110,7 @@ NwbMeshGeneratedVertex NwbMeshBuildGeneratedVertexWithRasterFlags(
     return generatedVertex;
 }
 
-NwbMeshGeneratedVertex NwbMeshBuildGeneratedVertex(
-    const VectorSingle position,
-    const VectorSingle normal,
-    const VectorSingle tangent,
-    const f32x2u uv0,
-    const VectorHalf color,
-    const VectorSingle worldPosition
-){
+NwbMeshGeneratedVertex NwbMeshBuildGeneratedVertex(const VectorSingle position, const VectorSingle normal, const VectorSingle tangent, const f32x2u uv0, const VectorHalf color, const VectorSingle worldPosition){
     return NwbMeshBuildGeneratedVertexWithRasterFlags(position, normal, tangent, uv0, color, worldPosition, g_NwbMeshletRasterFlags);
 }
 
@@ -230,14 +215,7 @@ MeshletAttributeStreamRef NwbMeshLoadMeshletAttributeRef(const MeshletDesc meshl
     return NwbMeshletDecodeAttributeRef(GpuRawBuffer(NwbMeshGeometryHeapSlot(s_ShaderMeshBindingMeshletAttributeRefs)), meshlet, decodeInfo, localAttribute);
 }
 
-NwbMeshSourceVertex NwbMeshLoadSourceVertex(
-    const MeshletDesc meshlet,
-    const NwbMeshletRefDecodeInfo decodeInfo,
-    const u32 localVertexIndex,
-    const VectorSingle objectPosition,
-    const VectorSingle worldPosition,
-    const VectorSingle clipPosition
-){
+NwbMeshSourceVertex NwbMeshLoadSourceVertex(const MeshletDesc meshlet, const NwbMeshletRefDecodeInfo decodeInfo, const u32 localVertexIndex, const VectorSingle objectPosition, const VectorSingle worldPosition, const VectorSingle clipPosition){
     const NwbMeshletLocalVertexRef localVertexRef = NwbMeshLoadMeshletLocalVertexRef(meshlet, localVertexIndex);
     const MeshletAttributeStreamRef attributeRef = NwbMeshLoadMeshletAttributeRef(meshlet, decodeInfo, NwbMeshletLocalAttribute(localVertexRef));
     const VectorSingle normalVec = NwbMeshLoadHalf4AsVector(NwbHeapMeshHalf4s(NwbMeshGeometryHeapSlot(s_ShaderMeshBindingNormal))[attributeRef.normal]);

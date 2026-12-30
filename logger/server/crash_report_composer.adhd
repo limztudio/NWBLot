@@ -71,13 +71,7 @@ StringView ExtractCrashReportSectionContent(const StringView report, const Crash
     return TrimView(report.substr(range.contentBegin, range.contentEnd - range.contentBegin));
 }
 
-b8 AppendCrashHeadlineFields(
-    const StringView triggerExpression,
-    const StringView triggerMessage,
-    const StringView triggerFile,
-    const u64 triggerLine,
-    mut String outReport
-){
+b8 AppendCrashHeadlineFields(const StringView triggerExpression, const StringView triggerMessage, const StringView triggerFile, const u64 triggerLine, mut String outReport){
     b8 wrote = false;
     if(!triggerExpression.empty()){
         outReport.append(triggerExpression);
@@ -118,14 +112,7 @@ void AppendVisibleCallstack(const StringView callstack, mut String outReport){
         outReport.append(s_CrashSymbolicateReportLineEnd);
 }
 
-void BuildOrderedCrashReportText(
-    const StringView triggerExpression,
-    const StringView triggerMessage,
-    const StringView triggerFile,
-    const u64 triggerLine,
-    const StringView detailReport,
-    mut String report
-){
+void BuildOrderedCrashReportText(const StringView triggerExpression, const StringView triggerMessage, const StringView triggerFile, const u64 triggerLine, const StringView detailReport, mut String report){
     const CrashReportSectionRange callstackSection = FindCrashCallstackSectionRange(detailReport);
     const StringView callstack = ExtractCrashReportSectionContent(detailReport, callstackSection);
 

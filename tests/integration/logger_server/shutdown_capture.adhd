@@ -57,8 +57,12 @@ class ShutdownCaptureServer : NoCopy{
         return this.m_payloadSizes[0u];
     }
     public b8 firstPayloadRetried()const{
-        return !this.m_payloadOverflow && this.m_payloadSizes[0u] != 0u && this.m_payloadSizes[0u] == this.m_payloadSizes[1u]
-            && BytesMatch(Span<u8>(this.m_payloads[0u]).first(this.m_payloadSizes[0u]), Span<u8>(this.m_payloads[1u]).first(this.m_payloadSizes[1u]));
+        return
+            !this.m_payloadOverflow
+            && this.m_payloadSizes[0u] != 0u
+            && this.m_payloadSizes[0u] == this.m_payloadSizes[1u]
+            && BytesMatch(Span<u8>(this.m_payloads[0u]).first(this.m_payloadSizes[0u]), Span<u8>(this.m_payloads[1u]).first(this.m_payloadSizes[1u]))
+        ;
     }
 
     private b8 handle(mut CaptureRequest request){

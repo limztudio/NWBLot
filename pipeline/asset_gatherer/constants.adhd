@@ -4,6 +4,10 @@
 
 const Name s_AssetGathererArena = "pipeline/asset_gatherer";
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 b8 ValidateAssetGathererOutputDirectory(const b8 hasOutputDirectory){
     if(!hasOutputDirectory){
         error("AssetGatherer: output directory is empty");

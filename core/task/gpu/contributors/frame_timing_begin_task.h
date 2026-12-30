@@ -43,9 +43,7 @@ public:
 };
 
 
-inline Expected<GpuTaskId> AddFrameTimingBeginTask(
-    const GpuTaskDesc& desc, const GpuTimingScopeDefinition& scope, GpuTaskGraph& graph, GpuTimingFrameTransaction& transaction, Device& device
-){
+inline Expected<GpuTaskId> AddFrameTimingBeginTask(const GpuTaskDesc& desc, const GpuTimingScopeDefinition& scope, GpuTaskGraph& graph, GpuTimingFrameTransaction& transaction, Device& device){
     return graph.addTask<FrameTimingBeginGraphTask>(desc, { transaction, device, scope });
 }
 
@@ -65,9 +63,7 @@ public:
 };
 
 
-inline Expected<GpuTaskId> AddFrameTimingEndTask(
-    const GpuTaskDesc& desc, GpuTaskGraph& graph, GpuTimingFrameTransaction& transaction
-){
+inline Expected<GpuTaskId> AddFrameTimingEndTask(const GpuTaskDesc& desc, GpuTaskGraph& graph, GpuTimingFrameTransaction& transaction){
     return graph.addTask<FrameTimingEndGraphTask>(desc, { transaction });
 }
 

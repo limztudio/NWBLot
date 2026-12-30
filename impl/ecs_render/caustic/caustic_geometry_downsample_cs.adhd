@@ -11,24 +11,13 @@
 
 class CausticGeometryDownsamplePipeline{
     [numthreads(s_ShaderCausticResolveGroupSize, s_ShaderCausticResolveGroupSize)]
-    public void compute(
-        const GpuTexture2D<f32x4> worldPosition,
-        const GpuTexture2D<f32x4> depth,
-        const u32 width,
-        const u32 height,
-        const u32 halfWidth,
-        const u32 halfHeight,
-        out GpuRWTexture2D<f32x4> output
-    ){
+    public void compute(const GpuTexture2D<f32x4> worldPosition, const GpuTexture2D<f32x4> depth, const u32 width, const u32 height, const u32 halfWidth, const u32 halfHeight, out GpuRWTexture2D<f32x4> output){
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32x2u halfTexel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
         if(halfTexel.x >= halfWidth || halfTexel.y >= halfHeight)
             return;
 
-        const i32x2u full = i32x2u(
-            Min(cast<i32>(halfTexel.x) * 2, cast<i32>(width) - 1),
-            Min(cast<i32>(halfTexel.y) * 2, cast<i32>(height) - 1)
-        );
+        const i32x2u full = i32x2u(Min(cast<i32>(halfTexel.x) * 2, cast<i32>(width) - 1), Min(cast<i32>(halfTexel.y) * 2, cast<i32>(height) - 1));
 
         const VectorSingle worldSample = VectorSingle(worldPosition.loadUniform(i32x3u(full.x, full.y, 0)));
         const VectorHalf world = VectorHalf(cast<f16>(worldSample.x), cast<f16>(worldSample.y), cast<f16>(worldSample.z), 0.0h);

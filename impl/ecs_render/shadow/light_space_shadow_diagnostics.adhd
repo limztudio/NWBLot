@@ -22,10 +22,7 @@ class LightSpaceShadowLogReporter{
             warning("RendererSystem: CSG direct-shadow traversal exceeded open-surface capacity (flags=16); conservative occlusion retained");
     }
 
-    public void reportUnsupportedLimitations(
-        const Span<CsgShadowReceiverRangeGpu> receiverRanges,
-        mut b8 inOutLimitationLogged
-    )const{
+    public void reportUnsupportedLimitations(const Span<CsgShadowReceiverRangeGpu> receiverRanges, mut b8 inOutLimitationLogged)const{
         if(inOutLimitationLogged)
             return;
         for(const CsgShadowReceiverRangeGpu range : receiverRanges){
@@ -37,12 +34,7 @@ class LightSpaceShadowLogReporter{
         }
     }
 
-    public void reportCsgDispatch(
-        const b8 csgEnabled,
-        const b8 hardwareCompose,
-        const u32 instanceCount,
-        mut b8 inOutCsgDispatchLogged
-    )const{
+    public void reportCsgDispatch(const b8 csgEnabled, const b8 hardwareCompose, const u32 instanceCount, mut b8 inOutCsgDispatchLogged)const{
         if(!csgEnabled || inOutCsgDispatchLogged)
             return;
         inOutCsgDispatchLogged = true;
@@ -50,11 +42,7 @@ class LightSpaceShadowLogReporter{
         if(hardwareCompose)
             hardwareComposeFlag = 1u;
         [essential]
-        info(
-            "RendererSystem: dispatched CSG light-space shadows (hardware_compose={}, {} instances)"
-            , hardwareComposeFlag
-            , cast<u64>(instanceCount)
-        );
+        info("RendererSystem: dispatched CSG light-space shadows (hardware_compose={}, {} instances)", hardwareComposeFlag, cast<u64>(instanceCount));
     }
 
     public void reportShadowMapDispatch(mut b8 inOutDispatchLogged)const{

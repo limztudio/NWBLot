@@ -227,18 +227,7 @@ public:
 
 
 public:
-    ViewIterator(
-        const ComponentTuple& poolsValue,
-        const Array<usize, 1u>&,
-        const Span<const EntityID> anchorEntitiesValue,
-        usize,
-        usize indexValue,
-        usize countValue,
-        b8 validValue,
-        const u64* = nullptr,
-        usize = 0u,
-        u64 = 0u
-    )noexcept
+    ViewIterator(const ComponentTuple& poolsValue, const Array<usize, 1u>&, const Span<const EntityID> anchorEntitiesValue, usize, usize indexValue, usize countValue, b8 validValue, const u64* = nullptr, usize = 0u, u64 = 0u)noexcept
         : anchorData(anchorEntitiesValue.data())
         , index(validValue && indexValue < countValue ? indexValue : countValue)
         , count(countValue)
@@ -278,18 +267,7 @@ public:
 
 
 public:
-    ViewIterator(
-        const ComponentTuple& poolsValue,
-        const Array<usize, 2u>&,
-        const Span<const EntityID> anchorEntitiesValue,
-        usize anchorPoolIndexValue,
-        usize indexValue,
-        usize countValue,
-        b8 validValue,
-        const u64* = nullptr,
-        usize = 0u,
-        u64 = 0u
-    )noexcept
+    ViewIterator(const ComponentTuple& poolsValue, const Array<usize, 2u>&, const Span<const EntityID> anchorEntitiesValue, usize anchorPoolIndexValue, usize indexValue, usize countValue, b8 validValue, const u64* = nullptr, usize = 0u, u64 = 0u)noexcept
         : anchorData(anchorEntitiesValue.data())
         , index(indexValue)
         , count(countValue)

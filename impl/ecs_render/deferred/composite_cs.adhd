@@ -30,11 +30,7 @@ b8 NwbDeferredOpaqueReflectionEnabled(const DeferredCompositePushConstants pushC
     return true;
 }
 
-b8 NwbDeferredHasOpaqueReflection(
-    const DeferredBindlessResourceSlots resources,
-    const i32x3u texel,
-    const b8 opaqueReflectionEnabled
-){
+b8 NwbDeferredHasOpaqueReflection(const DeferredBindlessResourceSlots resources, const i32x3u texel, const b8 opaqueReflectionEnabled){
     if(!opaqueReflectionEnabled)
         return false;
     if(resources.gbufferSpecularRoughness.valid()){
@@ -44,12 +40,7 @@ b8 NwbDeferredHasOpaqueReflection(
     return true;
 }
 
-VectorHalf NwbEvaluateDeferredCompositeColor(
-    const DeferredCompositePushConstants pushConstants,
-    const DeferredBindlessResourceSlots resources,
-    const i32x3u texel,
-    const b8 opaqueReflectionEnabled
-){
+VectorHalf NwbEvaluateDeferredCompositeColor(const DeferredCompositePushConstants pushConstants, const DeferredBindlessResourceSlots resources, const i32x3u texel, const b8 opaqueReflectionEnabled){
     const GpuTexture2D<f32x4> opaqueReflectionTexture = pushConstants.opaqueReflection;
     const GpuTexture2D<f32x4> glassReflectionTexture = pushConstants.glassReflection;
     const f16 extinctionSaturation = cast<f16>(s_ShaderAvboitExtinctionSaturation);
@@ -151,11 +142,7 @@ VectorHalf NwbEvaluateDeferredCompositeColor(
     return compositeColor;
 }
 
-VectorHalf NwbEvaluateDeferredCompositeColor(
-    const DeferredCompositePushConstants pushConstants,
-    const i32x3u texel,
-    const b8 opaqueReflectionEnabled
-){
+VectorHalf NwbEvaluateDeferredCompositeColor(const DeferredCompositePushConstants pushConstants, const i32x3u texel, const b8 opaqueReflectionEnabled){
     const DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(pushConstants.resourceSlots);
     return NwbEvaluateDeferredCompositeColor(pushConstants, resources, texel, opaqueReflectionEnabled);
 }
@@ -166,9 +153,7 @@ VectorHalf NwbEvaluateDeferredCompositeColor(
 
 class DeferredCompositeComputePipeline{
     [numthreads(s_ShaderDeferredCompositeGroupSize, s_ShaderDeferredCompositeGroupSize)]
-    public void compute(
-        const DeferredCompositePushConstants pushConstants
-    ){
+    public void compute(const DeferredCompositePushConstants pushConstants){
         const u32x3u dispatchThreadID = GpuIndex3();
         DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(pushConstants.resourceSlots);
         const u32x2u dimensions = resources.compositeColorStorage.getDimensions();

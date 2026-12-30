@@ -9,15 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void AppendPhysicsDebugScaledLocalAabbObb<TSink : IPhysicsDebugLineSink>(
-    const VectorSingle xfPos,
-    const VectorSingle xfRot,
-    const Aabb3D localAabb,
-    const VectorSingle scale,
-    const VectorSingle color,
-    mut TSink sink,
-    mut PhysicsDebugPhaseBudget budget
-){
+void AppendPhysicsDebugScaledLocalAabbObb<TSink : IPhysicsDebugLineSink>(const VectorSingle xfPos, const VectorSingle xfRot, const Aabb3D localAabb, const VectorSingle scale, const VectorSingle color, mut TSink sink, mut PhysicsDebugPhaseBudget budget){
     const VectorSingle lo = VectorSingle(localAabb.lowerBound) * scale;
     const VectorSingle hi = VectorSingle(localAabb.upperBound) * scale;
     const VectorSingle cenLocal = (lo + hi) * 0.5f;
@@ -169,7 +161,26 @@ void AppendEcsCharacterDebugLineItem<TSink : IPhysicsDebugLineSink>(
     else if(validCustomCompound){
         const CompoundShape comp = physicsWorld.m_compoundShapes[cc.controller.def.customCompoundGeometryId.index];
         AppendPhysicsDebugScaledLocalAabbObb(pos, rot, comp.localAabb, customScale, VectorSingle(charCol.x, charCol.y, charCol.z, 0.35f), sink, budget);
-        AppendPhysicsDebugShapeGeomScaled(physicsWorld, ShapeType::Compound, VectorSingle(0.0f), VectorSingle(0.0f), cc.controller.def.customCompoundGeometryId.index, pos, rot, customScale, 0u, projector, useProjector, true, false, false, charCol, scratch, sink, budget);
+        AppendPhysicsDebugShapeGeomScaled(
+            physicsWorld,
+            ShapeType::Compound,
+            VectorSingle(0.0f),
+            VectorSingle(0.0f),
+            cc.controller.def.customCompoundGeometryId.index,
+            pos,
+            rot,
+            customScale,
+            0u,
+            projector,
+            useProjector,
+            true,
+            false,
+            false,
+            charCol,
+            scratch,
+            sink,
+            budget
+        );
     }
     else{
         AppendPhysicsDebugCapsuleShape(pos - up * hh, pos + up * hh, r, r, charCol, sink, budget);
@@ -249,7 +260,13 @@ void AppendEcsVehicleDebugLineItem<TSink : IPhysicsDebugLineSink>(
         const u32 trIdx = vc.controller.trailerBodyId.index;
         if(trIdx < physicsWorld.m_bodies.size()){
             const Body trBody = physicsWorld.m_bodies[trIdx];
-            if(trBody.alive && trBody.generation == vc.controller.trailerBodyId.generation && trBody.setIndex < physicsWorld.m_solverSets.size() && trBody.localIndex < physicsWorld.m_solverSets[trBody.setIndex].sims.size() && (options.drawDisabledBodies || trBody.setIndex != s_DisabledSetIndex)){
+            if(
+                trBody.alive
+                && trBody.generation == vc.controller.trailerBodyId.generation
+                && trBody.setIndex < physicsWorld.m_solverSets.size()
+                && trBody.localIndex < physicsWorld.m_solverSets[trBody.setIndex].sims.size()
+                && (options.drawDisabledBodies || trBody.setIndex != s_DisabledSetIndex)
+            ){
                 ResolveDebugBodyTransformValuesCached(physicsWorld, physicsSystemOpt, trIdx, trBody, scratch, trailerPos, trailerRot);
                 hasTrailer = true;
             }

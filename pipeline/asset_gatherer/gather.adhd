@@ -30,6 +30,10 @@ class AssetGatherOptions{
 
 const StringView s_GatherShaderCompositionManifestFilename = "shader_composition.manifest";
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 void LogConflictingBuiltAssetIdentity(const Name virtualPath){
     error("AssetGatherer: conflicting built asset identity '{}'", virtualPath.resolvedText());
 }

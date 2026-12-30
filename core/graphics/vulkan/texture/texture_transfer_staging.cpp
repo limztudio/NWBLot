@@ -27,6 +27,10 @@ namespace __hidden_texture_transfer_staging{
 
 static constexpr TStringView s_SliceCopyContractReason = FOUNDATION_TEXT("source and destination slices violate the copy contract");
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [[nodiscard]] inline Expected<VkBufferImageCopy> BuildStagingTextureCopyRegion(
     const TextureSlice& stagingSlice,
     const TextureSlice& imageSlice,

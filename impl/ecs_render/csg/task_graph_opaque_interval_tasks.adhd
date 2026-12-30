@@ -26,14 +26,7 @@ class OpaqueCsgIntervalRecordInputs{
     public b8 materialDrawBuffersUploaded = false;
     public b8 csgFrameBuffersUploaded = false;
 
-    public OpaqueCsgIntervalRecordInputs(
-        mut RendererMaterialSystem materialSystem,
-        mut RendererCsgSystem csgSystem,
-        mut DeferredFrameTargets targets,
-        const GraphicsPrefixTimingTicket ticket,
-        const b8 meshReady,
-        const b8 shadingReady
-    ){
+    public OpaqueCsgIntervalRecordInputs(mut RendererMaterialSystem materialSystem, mut RendererCsgSystem csgSystem, mut DeferredFrameTargets targets, const GraphicsPrefixTimingTicket ticket, const b8 meshReady, const b8 shadingReady){
         this.materialSystem = materialSystem;
         this.csgSystem = csgSystem;
         this.targets = targets;

@@ -77,11 +77,7 @@ u64 SoftBody::computeOrGetGpuTopoContentHash(){
 
 u64 SoftBody::computeOrGetGpuRestPositionsHash(){
     const u32 restCount = cast<u32>(this.restLocalPositions.size());
-    if(
-        this.m_gpuRestPosHashValid
-        && this.m_gpuRestPosHashTopoVer == this.topologyVersion
-        && this.m_gpuRestPosHashCount == restCount
-    )
+    if(this.m_gpuRestPosHashValid && this.m_gpuRestPosHashTopoVer == this.topologyVersion && this.m_gpuRestPosHashCount == restCount)
         return this.m_gpuRestPosHash;
 
     u64 h = s_Fnv64OffsetBasis;
@@ -184,14 +180,7 @@ void SoftBody::resetRuntimeCaches(){
     this.stepImpactEvents.clear();
 }
 
-void SoftBody::finalizeSnapshotRestore(
-    const VectorSingle shapeMatchQ,
-    const b8 pressureShellTorn,
-    const f32 sleepTimer,
-    const VectorSingle prevInertialRefPos,
-    const VectorSingle prevInertialRefRot,
-    const b8 hasInertialRef
-){
+void SoftBody::finalizeSnapshotRestore(const VectorSingle shapeMatchQ, const b8 pressureShellTorn, const f32 sleepTimer, const VectorSingle prevInertialRefPos, const VectorSingle prevInertialRefRot, const b8 hasInertialRef){
     this.m_shapeMatchQuat = f32x4(SafeNormalizeQuat(shapeMatchQ));
     this.m_pressureLambda = 0.0f;
     this.m_pressureShellTorn = pressureShellTorn;

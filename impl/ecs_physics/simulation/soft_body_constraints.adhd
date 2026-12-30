@@ -191,12 +191,7 @@ void SoftBody::applySurfaceClothPlasticity(const f32 h){
                 dbc.initialRestAngle = dbc.restAngle;
                 dbc.hasInitialRestAngle = true;
             }
-            const f32 curAng = ComputeSoftBodyDihedralAngle(
-                VectorSingle(this.particles[dbc.p0].position),
-                VectorSingle(this.particles[dbc.p1].position),
-                VectorSingle(this.particles[dbc.p2].position),
-                VectorSingle(this.particles[dbc.p3].position)
-            );
+            const f32 curAng = ComputeSoftBodyDihedralAngle(VectorSingle(this.particles[dbc.p0].position), VectorSingle(this.particles[dbc.p1].position), VectorSingle(this.particles[dbc.p2].position), VectorSingle(this.particles[dbc.p3].position));
             const f32 angErr = Abs(VectorSingle(curAng - dbc.restAngle)).x;
             if(angErr <= dbc.plasticYield)
                 continue;
@@ -454,19 +449,11 @@ void SoftBody::solveAttachmentConstraintItem(const usize ai, const f32 invDt2){
     const VectorSingle rBody = anchorW - VectorSingle(this.m_scratchAttBodyCenter[ai]);
     const MatrixSingle invIMat = Matrix3FromSymMat3(this.m_scratchAttBodyInvI[ai]);
     const MatrixSingle angK = Matrix3NegSkewSymSkew(invIMat, rBody);
-    const MatrixSingle kBody(
-        angK[0u] + VectorSingle(bodyInvM, 0.0f, 0.0f, 0.0f),
-        angK[1u] + VectorSingle(0.0f, bodyInvM, 0.0f, 0.0f),
-        angK[2u] + VectorSingle(0.0f, 0.0f, bodyInvM, 0.0f)
-    );
+    const MatrixSingle kBody(angK[0u] + VectorSingle(bodyInvM, 0.0f, 0.0f, 0.0f), angK[1u] + VectorSingle(0.0f, bodyInvM, 0.0f, 0.0f), angK[2u] + VectorSingle(0.0f, 0.0f, bodyInvM, 0.0f));
     const VectorSingle anchorEff = anchorW - Matrix3MulVec(kBody, prevLam);
     const VectorSingle err = anchorEff - pCur;
     const f32 pDiag = pt.invMass + alphaTilde;
-    const MatrixSingle kTotal(
-        kBody[0u] + VectorSingle(pDiag, 0.0f, 0.0f, 0.0f),
-        kBody[1u] + VectorSingle(0.0f, pDiag, 0.0f, 0.0f),
-        kBody[2u] + VectorSingle(0.0f, 0.0f, pDiag, 0.0f)
-    );
+    const MatrixSingle kTotal(kBody[0u] + VectorSingle(pDiag, 0.0f, 0.0f, 0.0f), kBody[1u] + VectorSingle(0.0f, pDiag, 0.0f, 0.0f), kBody[2u] + VectorSingle(0.0f, 0.0f, pDiag, 0.0f));
     const VectorSingle rhs = err - prevLam * alphaTilde;
     const VectorSingle dLambda = Matrix3SolveLinear(kTotal, rhs);
     this.m_scratchAttLambda[ai] = f32x4(prevLam + dLambda, 0.0f);

@@ -40,12 +40,7 @@ struct AdhdStagedOutput{
 
 
 public:
-    explicit AdhdStagedOutput(
-        Path<Core::Metascript::MetaArena> inPath,
-        const Core::Metascript::MStringView inContent,
-        const Core::Metascript::MStringView inSourceLabel,
-        const AdhdOutputKind::Enum inKind = AdhdOutputKind::GeneratedFile
-    )noexcept
+    explicit AdhdStagedOutput(Path<Core::Metascript::MetaArena> inPath, const Core::Metascript::MStringView inContent, const Core::Metascript::MStringView inSourceLabel, const AdhdOutputKind::Enum inKind = AdhdOutputKind::GeneratedFile)noexcept
         : path(Move(inPath))
         , content(inContent)
         , sourceLabel(inSourceLabel)

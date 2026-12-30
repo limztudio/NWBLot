@@ -67,16 +67,7 @@ class HitTargetFactory{
         return target;
     }
 
-    public HitTarget makeTextAreaHitTarget(
-        const Rect rectangle,
-        const Rect clip,
-        const b8 enabled,
-        const b8 contextMenu,
-        const ControlToken token,
-        const Point step,
-        const ScrollViewportPlacement scrollbars,
-        const b8 acceptTab
-    ){
+    public HitTarget makeTextAreaHitTarget(const Rect rectangle, const Rect clip, const b8 enabled, const b8 contextMenu, const ControlToken token, const Point step, const ScrollViewportPlacement scrollbars, const b8 acceptTab){
         HitTarget target;
         target.rectangle = rectangle;
         target.clip = clip;
@@ -96,14 +87,7 @@ class HitTargetFactory{
         return target;
     }
 
-    public HitTarget makeComboFieldHitTarget(
-        const Rect rectangle,
-        const Rect clip,
-        const b8 enabled,
-        const b8 contextMenu,
-        const ControlToken token,
-        const b8 focusOnCommit
-    ){
+    public HitTarget makeComboFieldHitTarget(const Rect rectangle, const Rect clip, const b8 enabled, const b8 contextMenu, const ControlToken token, const b8 focusOnCommit){
         HitTarget target;
         target.rectangle = rectangle;
         target.clip = clip;
@@ -179,13 +163,7 @@ class HitTargetFactory{
         return host;
     }
 
-    public HitTarget makeRadioGroupHostHitTarget(
-        const RadioGroupPlacement placement,
-        const b8 enabled,
-        const b8 contextMenu,
-        const ControlToken token,
-        const b8 focusOnCommit
-    ){
+    public HitTarget makeRadioGroupHostHitTarget(const RadioGroupPlacement placement, const b8 enabled, const b8 contextMenu, const ControlToken token, const b8 focusOnCommit){
         HitTarget host;
         host.rectangle = placement.bounds;
         host.clip = placement.clip;
@@ -199,13 +177,7 @@ class HitTargetFactory{
         return host;
     }
 
-    public HitTarget makeSliderHostHitTarget(
-        const SliderPlacement placement,
-        const b8 interactive,
-        const b8 contextMenu,
-        const ControlToken token,
-        const b8 focusOnCommit
-    ){
+    public HitTarget makeSliderHostHitTarget(const SliderPlacement placement, const b8 interactive, const b8 contextMenu, const ControlToken token, const b8 focusOnCommit){
         HitTarget host;
         host.rectangle = placement.bounds;
         host.clip = placement.clip;
@@ -284,12 +256,7 @@ class HitTargetFactory{
         return target;
     }
 
-    public HitTarget makeScrollbarThumbHitTarget(
-        const ScrollbarPlacement bar,
-        const Rect clip,
-        const ControlToken token,
-        const b8 horizontal
-    ){
+    public HitTarget makeScrollbarThumbHitTarget(const ScrollbarPlacement bar, const Rect clip, const ControlToken token, const b8 horizontal){
         f32 trackExtent = bar.track.height;
         f32 thumbExtent = bar.thumb.height;
         if(horizontal){
@@ -308,11 +275,7 @@ class HitTargetFactory{
         return target;
     }
 
-    public HitTarget makeScrollbarCornerHitTarget(
-        const Rect corner,
-        const Rect clip,
-        const ControlToken token
-    ){
+    public HitTarget makeScrollbarCornerHitTarget(const Rect corner, const Rect clip, const ControlToken token){
         HitTarget target;
         target.rectangle = corner;
         target.clip = clip;
@@ -320,15 +283,7 @@ class HitTargetFactory{
         return target;
     }
 
-    public HitTarget makeScrollAreaHostHitTarget(
-        const Rect rectangle,
-        const Rect clip,
-        const b8 enabled,
-        const b8 contextMenu,
-        const ControlToken token,
-        const Point wheelStep,
-        const ScrollViewportPlacement scrollbars
-    ){
+    public HitTarget makeScrollAreaHostHitTarget(const Rect rectangle, const Rect clip, const b8 enabled, const b8 contextMenu, const ControlToken token, const Point wheelStep, const ScrollViewportPlacement scrollbars){
         const b8 hasScrollAxis = wheelStep.x > 0.0f || wheelStep.y > 0.0f;
         HitTarget target;
         target.rectangle = rectangle;
@@ -347,13 +302,7 @@ class HitTargetFactory{
         return target;
     }
 
-    public HitTarget makeTabBarHostHitTarget(
-        const TabBarPlacement placement,
-        const b8 enabled,
-        const b8 contextMenu,
-        const ControlToken token,
-        const b8 focusOnCommit
-    ){
+    public HitTarget makeTabBarHostHitTarget(const TabBarPlacement placement, const b8 enabled, const b8 contextMenu, const ControlToken token, const b8 focusOnCommit){
         HitTarget host;
         host.rectangle = placement.bounds;
         host.clip = placement.clip;
@@ -368,13 +317,7 @@ class HitTargetFactory{
         return host;
     }
 
-    public HitTarget makeComboQueryNavigationTarget(
-        const b8 enabled,
-        const b8 composing,
-        const WidgetId commandOwner,
-        const u64 commandOwnerDeclarationGeneration,
-        const ControlToken commandControl
-    ){
+    public HitTarget makeComboQueryNavigationTarget(const b8 enabled, const b8 composing, const WidgetId commandOwner, const u64 commandOwnerDeclarationGeneration, const ControlToken commandControl){
         HitTarget navigation;
         if(enabled && !composing){
             navigation.commandOwner = commandOwner;
@@ -384,14 +327,7 @@ class HitTargetFactory{
         return navigation;
     }
 
-    public HitTarget makeSplitterHandleHitTarget(
-        const Rect handleRect,
-        const Rect fullBounds,
-        const Rect clip,
-        const SplitterOrientation orientation,
-        const b8 enabled,
-        const ControlToken token
-    ){
+    public HitTarget makeSplitterHandleHitTarget(const Rect handleRect, const Rect fullBounds, const Rect clip, const SplitterOrientation orientation, const b8 enabled, const ControlToken token){
         HitTarget target;
         target.rectangle = handleRect;
         target.clip = clip;
@@ -412,14 +348,7 @@ class HitTargetFactory{
         return target;
     }
 
-    public HitTarget makeSpinBoxHostHitTarget(
-        const Rect rectangle,
-        const Rect clip,
-        const b8 canStep,
-        const b8 allowWheel,
-        const b8 contextMenu,
-        const ControlToken token
-    ){
+    public HitTarget makeSpinBoxHostHitTarget(const Rect rectangle, const Rect clip, const b8 canStep, const b8 allowWheel, const b8 contextMenu, const ControlToken token){
         HitTarget target;
         target.rectangle = rectangle;
         target.clip = clip;
@@ -544,14 +473,7 @@ class HitTargetFactory{
         return target;
     }
 
-    public HitTarget makeDockSplitterHitTarget(
-        const Rect rectangle,
-        const Rect clip,
-        const Rect parentRect,
-        const DockSplitDirection splitDirection,
-        const b8 enabled,
-        const ControlToken token
-    ){
+    public HitTarget makeDockSplitterHitTarget(const Rect rectangle, const Rect clip, const Rect parentRect, const DockSplitDirection splitDirection, const b8 enabled, const ControlToken token){
         HitTarget target;
         target.rectangle = rectangle;
         target.clip = clip;

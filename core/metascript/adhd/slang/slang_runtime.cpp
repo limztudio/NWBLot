@@ -99,12 +99,7 @@ struct SlangRuntimeState{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void SlangRuntime::BuildSearchDirectories(
-    const MStringView virtualFilePath,
-    const Span<const MString> explicitDirs,
-    MetaArena& arena,
-    MVector<MString>& outDirs
-){
+void SlangRuntime::BuildSearchDirectories(const MStringView virtualFilePath, const Span<const MString> explicitDirs, MetaArena& arena, MVector<MString>& outDirs){
     outDirs.clear();
     MStringMap<u8> seen(arena);
     auto addDir = [&](const MStringView rawDir){
@@ -226,12 +221,7 @@ Expected<SlangLoadedModule, MString> SlangRuntime::LoadModuleFromFile(const MStr
 
     const MString moduleName = __hidden_slang_runtime::MakeSyntheticModuleName(arena, MStringView(loaded.resolvedPath.data(), loaded.resolvedPath.size()));
     Slang::ComPtr<ISlangBlob> diagBlob;
-    loaded.module = loaded.session->loadModuleFromSourceString(
-        moduleName.c_str(),
-        loaded.resolvedPath.c_str(),
-        sourceText.c_str(),
-        diagBlob.writeRef()
-    );
+    loaded.module = loaded.session->loadModuleFromSourceString(moduleName.c_str(), loaded.resolvedPath.c_str(), sourceText.c_str(), diagBlob.writeRef());
     if(!loaded.module){
         MString message("Slang compilation failed for header '", arena);
         message.append(loaded.resolvedPath.data(), loaded.resolvedPath.size());

@@ -34,37 +34,66 @@ namespace __hidden_adhd_slang_decl_emitter{
 
 [[nodiscard]] MStringView FormatSlangOperatorHelperName(const MStringView opSym, const usize arity)noexcept{
     if(arity == 0u){
-        if(opSym == "+") return "__adhd_op_pos_0";
-        if(opSym == "-") return "__adhd_op_neg_0";
-        if(opSym == "~") return "__adhd_op_bitnot_0";
+        if(opSym == "+")
+            return "__adhd_op_pos_0";
+        if(opSym == "-")
+            return "__adhd_op_neg_0";
+        if(opSym == "~")
+            return "__adhd_op_bitnot_0";
         return {};
     }
-    if(opSym == "+") return "__adhd_op_add_1";
-    if(opSym == "-") return "__adhd_op_sub_1";
-    if(opSym == "*") return "__adhd_op_mul_1";
-    if(opSym == "/") return "__adhd_op_div_1";
-    if(opSym == "%") return "__adhd_op_mod_1";
-    if(opSym == "|") return "__adhd_op_bitor_1";
-    if(opSym == "&") return "__adhd_op_bitand_1";
-    if(opSym == "^") return "__adhd_op_bitxor_1";
-    if(opSym == "<<") return "__adhd_op_shl_1";
-    if(opSym == ">>") return "__adhd_op_shr_1";
-    if(opSym == "==") return "__adhd_op_eq_1";
-    if(opSym == "!=") return "__adhd_op_ne_1";
-    if(opSym == "<") return "__adhd_op_lt_1";
-    if(opSym == "<=") return "__adhd_op_le_1";
-    if(opSym == ">") return "__adhd_op_gt_1";
-    if(opSym == ">=") return "__adhd_op_ge_1";
-    if(opSym == "+=") return "__adhd_op_add_eq_1";
-    if(opSym == "-=") return "__adhd_op_sub_eq_1";
-    if(opSym == "*=") return "__adhd_op_mul_eq_1";
-    if(opSym == "/=") return "__adhd_op_div_eq_1";
-    if(opSym == "%=") return "__adhd_op_mod_eq_1";
-    if(opSym == "|=") return "__adhd_op_or_eq_1";
-    if(opSym == "&=") return "__adhd_op_and_eq_1";
-    if(opSym == "^=") return "__adhd_op_xor_eq_1";
-    if(opSym == "<<=") return "__adhd_op_shl_eq_1";
-    if(opSym == ">>=") return "__adhd_op_shr_eq_1";
+    if(opSym == "+")
+        return "__adhd_op_add_1";
+    if(opSym == "-")
+        return "__adhd_op_sub_1";
+    if(opSym == "*")
+        return "__adhd_op_mul_1";
+    if(opSym == "/")
+        return "__adhd_op_div_1";
+    if(opSym == "%")
+        return "__adhd_op_mod_1";
+    if(opSym == "|")
+        return "__adhd_op_bitor_1";
+    if(opSym == "&")
+        return "__adhd_op_bitand_1";
+    if(opSym == "^")
+        return "__adhd_op_bitxor_1";
+    if(opSym == "<<")
+        return "__adhd_op_shl_1";
+    if(opSym == ">>")
+        return "__adhd_op_shr_1";
+    if(opSym == "==")
+        return "__adhd_op_eq_1";
+    if(opSym == "!=")
+        return "__adhd_op_ne_1";
+    if(opSym == "<")
+        return "__adhd_op_lt_1";
+    if(opSym == "<=")
+        return "__adhd_op_le_1";
+    if(opSym == ">")
+        return "__adhd_op_gt_1";
+    if(opSym == ">=")
+        return "__adhd_op_ge_1";
+    if(opSym == "+=")
+        return "__adhd_op_add_eq_1";
+    if(opSym == "-=")
+        return "__adhd_op_sub_eq_1";
+    if(opSym == "*=")
+        return "__adhd_op_mul_eq_1";
+    if(opSym == "/=")
+        return "__adhd_op_div_eq_1";
+    if(opSym == "%=")
+        return "__adhd_op_mod_eq_1";
+    if(opSym == "|=")
+        return "__adhd_op_or_eq_1";
+    if(opSym == "&=")
+        return "__adhd_op_and_eq_1";
+    if(opSym == "^=")
+        return "__adhd_op_xor_eq_1";
+    if(opSym == "<<=")
+        return "__adhd_op_shl_eq_1";
+    if(opSym == ">>=")
+        return "__adhd_op_shr_eq_1";
     return {};
 }
 
@@ -137,12 +166,7 @@ void EmitShaderCapabilityRequireAttr(MString& out, const u32 deducedShaderCapabi
     out.append(")]\r\n");
 }
 
-void EmitWaveSizeAttr(
-    MString& out,
-    const SlangTypeEmitter& typeEmitter,
-    const MStringView waveSizeText,
-    const MStringView qualifyNamespace
-){
+void EmitWaveSizeAttr(MString& out, const SlangTypeEmitter& typeEmitter, const MStringView waveSizeText, const MStringView qualifyNamespace){
     if(waveSizeText.empty())
         return;
     out.append("[WaveSize(");
@@ -192,7 +216,8 @@ void EmitSlangRemainderHelpers(MString& out){
             .append("        r -= d;\r\n")
             .append("        if(r >= d - r) r -= d;\r\n")
             .append("    }\r\n")
-            .append("    return x < 0 ? -r : r;\r\n}\r\n");
+            .append("    return x < 0 ? -r : r;\r\n}\r\n")
+        ;
     }
     out.append("static half __adhd_remainder(in half x, in half y){ return half(__adhd_remainder(float(x), float(y))); }\r\n");
     for(const MStringView type : { "float", "double", "half" }){
@@ -200,7 +225,8 @@ void EmitSlangRemainderHelpers(MString& out){
             .append(",N> x, in vector<").append(type).append(",N> y){\r\n")
             .append("    vector<").append(type).append(",N> result;\r\n")
             .append("    [ForceUnroll] for(int i = 0; i < N; ++i) result[i] = __adhd_remainder(x[i], y[i]);\r\n")
-            .append("    return result;\r\n}\r\n");
+            .append("    return result;\r\n}\r\n")
+        ;
     }
     out.append("#endif\r\n\r\n");
 }
@@ -309,14 +335,7 @@ void EmitSlangMatPromoteHelpers(MString& out){
     );
 }
 
-void EmitSlangMatrixInverseHelper(
-    MString& out,
-    const MStringView guard,
-    const MStringView fnName,
-    const MStringView scalarType,
-    const MStringView matType,
-    const MStringView oneLiteral
-){
+void EmitSlangMatrixInverseHelper(MString& out, const MStringView guard, const MStringView fnName, const MStringView scalarType, const MStringView matType, const MStringView oneLiteral){
     out.append("#ifndef ");
     out.append(guard.data(), guard.size());
     out.append("\r\n#define ");
@@ -376,15 +395,7 @@ void EmitSlangMatrixInverseHelper(
     out.append("}\r\n#endif\r\n\r\n");
 }
 
-void EmitSlangMatrix3x3InverseHelper(
-    MString& out,
-    const MStringView guard,
-    const MStringView fnName,
-    const MStringView scalarType,
-    const MStringView vec3Type,
-    const MStringView mat3Type,
-    const MStringView oneLiteral
-){
+void EmitSlangMatrix3x3InverseHelper(MString& out, const MStringView guard, const MStringView fnName, const MStringView scalarType, const MStringView vec3Type, const MStringView mat3Type, const MStringView oneLiteral){
     out.append("#ifndef ").append(guard.data(), guard.size()).append("\r\n#define ").append(guard.data(), guard.size()).append("\r\n");
     out.append("static ").append(mat3Type.data(), mat3Type.size()).push_back(' ');
     out.append(fnName.data(), fnName.size()).append("(in ").append(mat3Type.data(), mat3Type.size()).append(" m){\r\n");
@@ -480,12 +491,7 @@ void EmitSlangHalfUpdateHelpers(MString& out, const b8 strictHalfRounding){
 }
 
 void EmitSlangArraySizeHelper(MString& out){
-    out.append(
-        "#ifndef __ADHD_ARRAY_SIZE_DEFINED\r\n"
-        "#define __ADHD_ARRAY_SIZE_DEFINED\r\n"
-        "static uint __adhd_array_size<T, let N : int>(in T arr[N]){ return uint(N); }\r\n"
-        "#endif\r\n\r\n"
-    );
+    out.append("#ifndef __ADHD_ARRAY_SIZE_DEFINED\r\n" "#define __ADHD_ARRAY_SIZE_DEFINED\r\n" "static uint __adhd_array_size<T, let N : int>(in T arr[N]){ return uint(N); }\r\n" "#endif\r\n\r\n");
 }
 
 void EmitSlangArrayFillHelper(MString& out){
@@ -564,21 +570,21 @@ void EmitSlangHelpers(MString& out, const SlangHelperNeeds& needs, const b8 stri
         out.append(
             strictHalfRounding
             ? "#ifndef __ADHD_NORMALIZE_DEFINED\r\n"
-              "#define __ADHD_NORMALIZE_DEFINED\r\n"
-              "static vector<T,N> __adhd_normalize<T : __BuiltinFloatingPointType, let N : int>(in vector<T,N> v){\r\n"
-              "    T lenSq = dot(v, v);\r\n"
-              "    if(lenSq == T(0)) return vector<T,N>(T(0));\r\n"
-              "    if(isinf(lenSq)) return vector<T,N>(T(asfloat(0x7fc00000u)));\r\n"
-              "    return v / sqrt(lenSq);\r\n"
-              "}\r\n"
-              "#endif\r\n\r\n"
+        "#define __ADHD_NORMALIZE_DEFINED\r\n"
+        "static vector<T,N> __adhd_normalize<T : __BuiltinFloatingPointType, let N : int>(in vector<T,N> v){\r\n"
+        "    T lenSq = dot(v, v);\r\n"
+        "    if(lenSq == T(0)) return vector<T,N>(T(0));\r\n"
+        "    if(isinf(lenSq)) return vector<T,N>(T(asfloat(0x7fc00000u)));\r\n"
+        "    return v / sqrt(lenSq);\r\n"
+        "}\r\n"
+        "#endif\r\n\r\n"
             : "#ifndef __ADHD_NORMALIZE_DEFINED\r\n"
-              "#define __ADHD_NORMALIZE_DEFINED\r\n"
-              "[ForceInline] static vector<T,N> __adhd_normalize<T : __BuiltinFloatingPointType, let N : int>(in vector<T,N> v){\r\n"
-              "    T lenSq = dot(v, v);\r\n"
-              "    return lenSq > T(0) ? v * rsqrt(lenSq) : vector<T,N>(T(0));\r\n"
-              "}\r\n"
-              "#endif\r\n\r\n"
+        "#define __ADHD_NORMALIZE_DEFINED\r\n"
+        "[ForceInline] static vector<T,N> __adhd_normalize<T : __BuiltinFloatingPointType, let N : int>(in vector<T,N> v){\r\n"
+        "    T lenSq = dot(v, v);\r\n"
+        "    return lenSq > T(0) ? v * rsqrt(lenSq) : vector<T,N>(T(0));\r\n"
+        "}\r\n"
+        "#endif\r\n\r\n"
         );
     }
     if(needs.needIntegerMath){
@@ -624,12 +630,7 @@ void EmitSlangHelpers(MString& out, const SlangHelperNeeds& needs, const b8 stri
         EmitSlangMatPromoteHelpers(out);
 }
 
-void EmitNumThreadsAttr(
-    MString& out,
-    const SlangTypeEmitter& typeEmitter,
-    const Array<MStringView, 3u>& numThreads,
-    const MStringView namespacePath
-){
+void EmitNumThreadsAttr(MString& out, const SlangTypeEmitter& typeEmitter, const Array<MStringView, 3u>& numThreads, const MStringView namespacePath){
     out.append("[numthreads(");
     for(usize i = 0u; i < 3u; ++i){
         if(i > 0u)
@@ -639,13 +640,7 @@ void EmitNumThreadsAttr(
     out.append(")]\r\n");
 }
 
-void EmitStageTessAndGeomAttrs(
-    MString& out,
-    const SlangTypeEmitter& typeEmitter,
-    const MethodDecl& method,
-    const MStringView namespacePath,
-    const MStringView patchConstantFuncOverride
-){
+void EmitStageTessAndGeomAttrs(MString& out, const SlangTypeEmitter& typeEmitter, const MethodDecl& method, const MStringView namespacePath, const MStringView patchConstantFuncOverride){
     if(!method.tessDomain.empty()){
         out.append("[domain(\"");
         out.append(method.tessDomain.data(), method.tessDomain.size());
@@ -666,9 +661,7 @@ void EmitStageTessAndGeomAttrs(
         typeEmitter.emitConstantToken(out, method.outputControlPointsText, namespacePath, true);
         out.append(")]\r\n");
     }
-    const MStringView effectivePatchConstFn = !patchConstantFuncOverride.empty()
-        ? patchConstantFuncOverride
-        : method.patchConstantFunc;
+    const MStringView effectivePatchConstFn = !patchConstantFuncOverride.empty() ? patchConstantFuncOverride : method.patchConstantFunc;
     if(!effectivePatchConstFn.empty()){
         out.append("[patchconstantfunc(\"");
         out.append(effectivePatchConstFn.data(), effectivePatchConstFn.size());
@@ -734,15 +727,7 @@ struct UnitGpuHandleUsages{
     {}
 };
 
-void RecordClassifiedGpuHandle(
-    const GpuHandleKind::Enum hk,
-    const TypeRef* const elemType,
-    const SlangTypeEmitter& typeEmitter,
-    const b8 fromFieldOrLocal,
-    const b8 isGloballyCoherent,
-    MetaArena& arena,
-    UnitGpuHandleUsages& out
-){
+void RecordClassifiedGpuHandle(const GpuHandleKind::Enum hk, const TypeRef* const elemType, const SlangTypeEmitter& typeEmitter, const b8 fromFieldOrLocal, const b8 isGloballyCoherent, MetaArena& arena, UnitGpuHandleUsages& out){
     if(hk == GpuHandleKind::Span){
         out.usesSpan = true;
         if(fromFieldOrLocal)
@@ -785,8 +770,7 @@ void RecordClassifiedGpuHandle(
             out.usesSampler = true;
         MString suffix(arena);
         typeEmitter.appendGpuHandleMangledSuffix(suffix, *elemType);
-        const b8 markCoherent = isGloballyCoherent
-            && BuiltinTypeSemantics::IsGpuWritableTexture(hk);
+        const b8 markCoherent = isGloballyCoherent && BuiltinTypeSemantics::IsGpuWritableTexture(hk);
         for(TypedGpuHandleEntry& prev : out.typedHandles){
             if(prev.kind == hk && prev.suffix == suffix){
                 if(markCoherent)
@@ -800,21 +784,10 @@ void RecordClassifiedGpuHandle(
     }
 }
 
-void RecordGpuHandleTypeRef(
-    MetaArena& arena,
-    UnitGpuHandleUsages& out,
-    const TypeRef* type,
-    const SlangTypeEmitter& typeEmitter,
-    const SymbolTable& symbols,
-    const b8 fromFieldOrLocal = false,
-    const b8 isGloballyCoherent = false,
-    const u32 depth = 0u
-){
+void RecordGpuHandleTypeRef(MetaArena& arena, UnitGpuHandleUsages& out, const TypeRef* type, const SlangTypeEmitter& typeEmitter, const SymbolTable& symbols, const b8 fromFieldOrLocal = false, const b8 isGloballyCoherent = false, const u32 depth = 0u){
     if(!type || depth > 16u || type->isFuncType)
         return;
-    const TypeRef* substituted = !typeEmitter.activeTemplateParams().empty()
-        ? symbols.substituteTypeParams(*type, typeEmitter.activeTemplateParams(), typeEmitter.activeTemplateArgs())
-        : type;
+    const TypeRef* substituted = !typeEmitter.activeTemplateParams().empty() ? symbols.substituteTypeParams(*type, typeEmitter.activeTemplateParams(), typeEmitter.activeTemplateArgs()) : type;
     const TypeRef* unwrapped = symbols.unwrapTypeAlias(substituted ? substituted : type);
     const TypeRef& effective = unwrapped ? *unwrapped : (substituted ? *substituted : *type);
     const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
@@ -846,34 +819,19 @@ void RecordGpuHandleTypeRef(
     }
 }
 
-void RecordGpuHandleStmt(
-    const Stmt& stmt,
-    const SlangTypeEmitter& typeEmitter,
-    const SymbolTable& symbols,
-    MetaArena& arena,
-    UnitGpuHandleUsages& out
-);
+void RecordGpuHandleStmt(const Stmt& stmt, const SlangTypeEmitter& typeEmitter, const SymbolTable& symbols, MetaArena& arena, UnitGpuHandleUsages& out);
 
-void RecordGpuHandleExpr(
-    const Expr& expr,
-    const SlangTypeEmitter& typeEmitter,
-    const SymbolTable& symbols,
-    MetaArena& arena,
-    UnitGpuHandleUsages& out
-){
+void RecordGpuHandleExpr(const Expr& expr, const SlangTypeEmitter& typeEmitter, const SymbolTable& symbols, MetaArena& arena, UnitGpuHandleUsages& out){
     if(expr.targetType)
         RecordGpuHandleTypeRef(arena, out, expr.targetType, typeEmitter, symbols, true);
-    if(expr.kind == ExprKind::Call && expr.lhs && expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->text == "subspan"
-        && expr.lhs->lhs && expr.lhs->lhs->cachedTypeRef && symbols.resolveBaseTypeName(expr.lhs->lhs->cachedTypeRef->name) == "GpuBuffer")
+    if(expr.kind == ExprKind::Call && expr.lhs && expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->text == "subspan" && expr.lhs->lhs && expr.lhs->lhs->cachedTypeRef && symbols.resolveBaseTypeName(expr.lhs->lhs->cachedTypeRef->name) == "GpuBuffer")
         out.usesSpan = true;
     if(expr.kind == ExprKind::Call && expr.lhs && expr.lhs->kind == ExprKind::Identifier && !expr.isUserCallableCall){
         const MStringView baseCallee = symbols.resolveBaseTypeName(expr.lhs->text);
         const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseCallee);
         if(hk != GpuHandleKind::None){
             const TypeRef* rawElemType = (!expr.callTemplateArgs.empty() ? expr.callTemplateArgs[0].type : nullptr);
-            const TypeRef* elemType = (rawElemType && !typeEmitter.activeTemplateParams().empty())
-                ? symbols.substituteTypeParams(*rawElemType, typeEmitter.activeTemplateParams(), typeEmitter.activeTemplateArgs())
-                : rawElemType;
+            const TypeRef* elemType = (rawElemType && !typeEmitter.activeTemplateParams().empty()) ? symbols.substituteTypeParams(*rawElemType, typeEmitter.activeTemplateParams(), typeEmitter.activeTemplateArgs()) : rawElemType;
             RecordClassifiedGpuHandle(hk, elemType, typeEmitter, true, false, arena, out);
         }
         for(const TypeArg& targ : expr.callTemplateArgs){
@@ -895,13 +853,7 @@ void RecordGpuHandleExpr(
     }
 }
 
-void RecordGpuHandleStmt(
-    const Stmt& stmt,
-    const SlangTypeEmitter& typeEmitter,
-    const SymbolTable& symbols,
-    MetaArena& arena,
-    UnitGpuHandleUsages& out
-){
+void RecordGpuHandleStmt(const Stmt& stmt, const SlangTypeEmitter& typeEmitter, const SymbolTable& symbols, MetaArena& arena, UnitGpuHandleUsages& out){
     if(stmt.varType)
         RecordGpuHandleTypeRef(arena, out, stmt.varType, typeEmitter, symbols, true);
     if(stmt.inferredAutoType)
@@ -936,13 +888,7 @@ void RecordGpuHandleStmt(
     }
 }
 
-void CollectUnitGpuHandleUsages(
-    const TranslationUnit& unit,
-    const SlangTypeEmitter& typeEmitter,
-    const SymbolTable& symbols,
-    MetaArena& arena,
-    UnitGpuHandleUsages& out
-){
+void CollectUnitGpuHandleUsages(const TranslationUnit& unit, const SlangTypeEmitter& typeEmitter, const SymbolTable& symbols, MetaArena& arena, UnitGpuHandleUsages& out){
     for(const TypeAliasDecl* a : unit.typeAliases){
         if(a && a->isGpuReachable)
             RecordGpuHandleTypeRef(arena, out, a->aliasedType, typeEmitter, symbols, false);
@@ -1030,13 +976,7 @@ void CollectUnitGpuHandleUsages(
     }
 }
 
-void AppendVkBindingDecl(
-    MString& out,
-    const b8 isAliasedBinding,
-    const u32 binding,
-    const u32 set,
-    const MStringView declSuffix
-){
+void AppendVkBindingDecl(MString& out, const b8 isAliasedBinding, const u32 binding, const u32 set, const MStringView declSuffix){
     if(isAliasedBinding)
         out.append("[allow(\"parameter-bindings-overlap\")]\r\n");
     out.append("[[vk::binding(");
@@ -1063,10 +1003,13 @@ static constexpr Array<SlangAtomicOp, 7> s_AtomicOps = {{
     { "atomicExchange", "InterlockedExchange", true,  true  },
 }};
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 void EmitSlotHandleMembers(MString& out, const MStringView type, const MStringView suffix = {}){
     out.append("    uint slot;\r\n");
-    out.append("    static ").append(type).append(suffix).append(" __make(__AdhdGpuViewRange inSlot) { ")
-        .append(type).append(suffix).append(" r; r.slot = inSlot.toSlot(); return r; }\r\n");
+    out.append("    static ").append(type).append(suffix).append(" __make(__AdhdGpuViewRange inSlot) { ").append(type).append(suffix).append(" r; r.slot = inSlot.toSlot(); return r; }\r\n");
     out.append("    bool valid() { return slot != 0xFFFFFFFFu; }\r\n");
 }
 
@@ -1102,12 +1045,14 @@ void EmitBindlessBufferPreamble(
             for(const SlangAtomicOp& op : s_AtomicOps){
                 out.append("    uint ").append(op.method).append(suffix).append("(uint i, uint value) { uint prev = 0u; ")
                     .append(arrName).append("[").append(slotExpr).append("].").append(op.intrinsic)
-                    .append("(").append(offsetPrefix).append("i * 4u, value, prev); return prev; }\r\n");
+                    .append("(").append(offsetPrefix).append("i * 4u, value, prev); return prev; }\r\n")
+                ;
             }
             out.append("    uint atomicMul").append(suffix).append("(uint i, uint value) { uint off = ").append(offsetPrefix).append("i * 4u; uint slotIdx = ").append(slotExpr).append("; uint cur = ").append(arrName).append("[slotIdx].Load(off); for(;;) { uint prev = 0u; ").append(arrName).append("[slotIdx].InterlockedCompareExchange(off, cur, cur * value, prev); if(prev == cur) return prev; cur = prev; } }\r\n");
             out.append("    uint atomicCompareExchange").append(suffix).append("(uint i, uint compareValue, uint newValue) { uint prev = 0u; ")
                 .append(arrName).append("[").append(slotExpr).append("].InterlockedCompareExchange(")
-                .append(offsetPrefix).append("i * 4u, compareValue, newValue, prev); return prev; }\r\n};\r\n\r\n");
+                .append(offsetPrefix).append("i * 4u, compareValue, newValue, prev); return prev; }\r\n};\r\n\r\n")
+            ;
 
             out.append("extension ").append(structName).append("<int>\r\n{\r\n");
             for(const SlangAtomicOp& op : s_AtomicOps){
@@ -1115,19 +1060,22 @@ void EmitBindlessBufferPreamble(
                     continue;
                 out.append("    int ").append(op.method).append(suffix).append("(uint i, int value) { uint prev = 0u; ")
                     .append(arrName).append("[").append(slotExpr).append("].").append(op.intrinsic)
-                    .append("(").append(offsetPrefix).append("i * 4u, asuint(value), prev); return asint(prev); }\r\n");
+                    .append("(").append(offsetPrefix).append("i * 4u, asuint(value), prev); return asint(prev); }\r\n")
+                ;
             }
             out.append("    int atomicMul").append(suffix).append("(uint i, int value) { uint off = ").append(offsetPrefix).append("i * 4u; uint slotIdx = ").append(slotExpr).append("; uint cur = ").append(arrName).append("[slotIdx].Load(off); for(;;) { int nextVal = asint(cur) * value; uint prev = 0u; ").append(arrName).append("[slotIdx].InterlockedCompareExchange(off, cur, asuint(nextVal), prev); if(prev == cur) return asint(prev); cur = prev; } }\r\n");
             out.append("    int atomicCompareExchange").append(suffix).append("(uint i, int compareValue, int newValue) { uint prev = 0u; ")
                 .append(arrName).append("[").append(slotExpr).append("].InterlockedCompareExchange(")
-                .append(offsetPrefix).append("i * 4u, asuint(compareValue), asuint(newValue), prev); return asint(prev); }\r\n");
+                .append(offsetPrefix).append("i * 4u, asuint(compareValue), asuint(newValue), prev); return asint(prev); }\r\n")
+            ;
             const auto emitCasCmp32 = [&](const MStringView methodName, const MStringView elemT, const MStringView cmpOp, const MStringView loadCast, const MStringView toU32, const MStringView fromU32){
                 out.append("    ").append(elemT).append(" ").append(methodName).append(suffix).append("(uint i, ").append(elemT).append(" value) { uint off = ")
                     .append(offsetPrefix).append("i * 4u; uint slotIdx = ").append(slotExpr).append("; for(;;) { ")
                     .append(elemT).append(" cur = ").append(loadCast).append("(").append(arrName).append("[slotIdx].Load(off)); if(!(value ")
                     .append(cmpOp).append(" cur)) return cur; uint prev = 0u; ").append(arrName).append("[slotIdx].InterlockedCompareExchange(off, ")
                     .append(toU32).append("(cur), ").append(toU32).append("(value), prev); if(prev == ").append(toU32).append("(cur)) return ")
-                    .append(fromU32).append("(prev); } }\r\n");
+                    .append(fromU32).append("(prev); } }\r\n")
+                ;
             };
             emitCasCmp32("atomicMin", "int", "<", "asint", "asuint", "asint");
             emitCasCmp32("atomicMax", "int", ">", "asint", "asuint", "asint");
@@ -1137,12 +1085,14 @@ void EmitBindlessBufferPreamble(
             for(const SlangAtomicOp& op : s_AtomicOps){
                 out.append("    uint64_t ").append(op.method).append(suffix).append("(uint i, uint64_t value) { uint64_t prev = 0ull; ")
                     .append(arrName).append("[").append(slotExpr).append("].").append(op.intrinsic)
-                    .append("64(").append(offsetPrefix).append("i * 8u, value, prev); return prev; }\r\n");
+                    .append("64(").append(offsetPrefix).append("i * 8u, value, prev); return prev; }\r\n")
+                ;
             }
             out.append("    uint64_t atomicMul").append(suffix).append("(uint i, uint64_t value) { uint off = ").append(offsetPrefix).append("i * 8u; uint slotIdx = ").append(slotExpr).append("; uint64_t cur = ").append(arrName).append("[slotIdx].Load<uint64_t>(off); for(;;) { uint64_t prev = 0ull; ").append(arrName).append("[slotIdx].InterlockedCompareExchange64(off, cur, cur * value, prev); if(prev == cur) return prev; cur = prev; } }\r\n");
             out.append("    uint64_t atomicCompareExchange").append(suffix).append("(uint i, uint64_t compareValue, uint64_t newValue) { uint64_t prev = 0ull; ")
                 .append(arrName).append("[").append(slotExpr).append("].InterlockedCompareExchange64(")
-                .append(offsetPrefix).append("i * 8u, compareValue, newValue, prev); return prev; }\r\n};\r\n\r\n");
+                .append(offsetPrefix).append("i * 8u, compareValue, newValue, prev); return prev; }\r\n};\r\n\r\n")
+            ;
 
             out.append("extension ").append(structName).append("<int64_t>\r\n{\r\n");
             for(const SlangAtomicOp& op : s_AtomicOps){
@@ -1150,39 +1100,47 @@ void EmitBindlessBufferPreamble(
                     continue;
                 out.append("    int64_t ").append(op.method).append(suffix).append("(uint i, int64_t value) { uint64_t prev = 0ull; ")
                     .append(arrName).append("[").append(slotExpr).append("].").append(op.intrinsic)
-                    .append("64(").append(offsetPrefix).append("i * 8u, uint64_t(value), prev); return int64_t(prev); }\r\n");
+                    .append("64(").append(offsetPrefix).append("i * 8u, uint64_t(value), prev); return int64_t(prev); }\r\n")
+                ;
             }
             out.append("    int64_t atomicMul").append(suffix).append("(uint i, int64_t value) { uint off = ").append(offsetPrefix).append("i * 8u; uint slotIdx = ").append(slotExpr).append("; uint64_t cur = ").append(arrName).append("[slotIdx].Load<uint64_t>(off); for(;;) { int64_t nextVal = int64_t(cur) * value; uint64_t prev = 0ull; ").append(arrName).append("[slotIdx].InterlockedCompareExchange64(off, cur, uint64_t(nextVal), prev); if(prev == cur) return int64_t(prev); cur = prev; } }\r\n");
             out.append("    int64_t atomicCompareExchange").append(suffix).append("(uint i, int64_t compareValue, int64_t newValue) { uint64_t prev = 0ull; ")
                 .append(arrName).append("[").append(slotExpr).append("].InterlockedCompareExchange64(")
-                .append(offsetPrefix).append("i * 8u, uint64_t(compareValue), uint64_t(newValue), prev); return int64_t(prev); }\r\n");
+                .append(offsetPrefix).append("i * 8u, uint64_t(compareValue), uint64_t(newValue), prev); return int64_t(prev); }\r\n")
+            ;
             for(const MStringView methodName : Array<MStringView, 2>{{"atomicMin", "atomicMax"}}){
                 const MStringView cmpOp = (methodName == "atomicMin") ? MStringView("<") : MStringView(">");
                 out.append("    int64_t ").append(methodName).append(suffix).append("(uint i, int64_t value) { uint off = ")
                     .append(offsetPrefix).append("i * 8u; uint slotIdx = ").append(slotExpr).append("; for(;;) { int64_t cur = int64_t(")
                     .append(arrName).append("[slotIdx].Load<uint64_t>(off)); if(!(value ").append(cmpOp)
                     .append(" cur)) return cur; uint64_t prev = 0ull; ").append(arrName)
-                    .append("[slotIdx].InterlockedCompareExchange64(off, uint64_t(cur), uint64_t(value), prev); if(prev == uint64_t(cur)) return int64_t(prev); } }\r\n");
+                    .append("[slotIdx].InterlockedCompareExchange64(off, uint64_t(cur), uint64_t(value), prev); if(prev == uint64_t(cur)) return int64_t(prev); } }\r\n")
+                ;
             }
             out.append("};\r\n\r\n");
 
             out.append("extension ").append(structName).append("<float>\r\n{\r\n");
             out.append("    float atomicAdd").append(suffix).append("(uint i, float value) { float prev = 0.0f; let __fb = __getEquivalentStructuredBuffer<float>(")
                 .append(arrName).append("[").append(slotExpr).append("]); InterlockedAdd(__fb[(")
-                .append(offsetPrefix).append("i * 4u) >> 2u], value, prev); return prev; }\r\n");
+                .append(offsetPrefix).append("i * 4u) >> 2u], value, prev); return prev; }\r\n")
+            ;
             out.append("    float atomicMul").append(suffix).append("(uint i, float value) { uint off = ").append(offsetPrefix).append("i * 4u; uint slotIdx = ").append(slotExpr).append("; uint cur = ").append(arrName).append("[slotIdx].Load(off); for(;;) { float nextVal = asfloat(cur) * value; uint prev = 0u; ").append(arrName).append("[slotIdx].InterlockedCompareExchange(off, cur, asuint(nextVal), prev); if(prev == cur) return asfloat(prev); cur = prev; } }\r\n");
             out.append("    float atomicMin").append(suffix).append("(uint i, float value) { float prev = 0.0f; let __fb = __getEquivalentStructuredBuffer<float>(")
                 .append(arrName).append("[").append(slotExpr).append("]); InterlockedMin(__fb[(")
-                .append(offsetPrefix).append("i * 4u) >> 2u], value, prev); return prev; }\r\n");
+                .append(offsetPrefix).append("i * 4u) >> 2u], value, prev); return prev; }\r\n")
+            ;
             out.append("    float atomicMax").append(suffix).append("(uint i, float value) { float prev = 0.0f; let __fb = __getEquivalentStructuredBuffer<float>(")
                 .append(arrName).append("[").append(slotExpr).append("]); InterlockedMax(__fb[(")
-                .append(offsetPrefix).append("i * 4u) >> 2u], value, prev); return prev; }\r\n");
+                .append(offsetPrefix).append("i * 4u) >> 2u], value, prev); return prev; }\r\n")
+            ;
             out.append("    float atomicExchange").append(suffix).append("(uint i, float value) { uint prev = 0u; ")
                 .append(arrName).append("[").append(slotExpr).append("].InterlockedExchange(")
-                .append(offsetPrefix).append("i * 4u, asuint(value), prev); return asfloat(prev); }\r\n");
+                .append(offsetPrefix).append("i * 4u, asuint(value), prev); return asfloat(prev); }\r\n")
+            ;
             out.append("    float atomicCompareExchange").append(suffix).append("(uint i, float compareValue, float newValue) { uint prev = 0u; ")
                 .append(arrName).append("[").append(slotExpr).append("].InterlockedCompareExchange(")
-                .append(offsetPrefix).append("i * 4u, asuint(compareValue), asuint(newValue), prev); return asfloat(prev); }\r\n");
+                .append(offsetPrefix).append("i * 4u, asuint(compareValue), asuint(newValue), prev); return asfloat(prev); }\r\n")
+            ;
             out.append("};\r\n\r\n");
 
             out.append("extension ").append(structName).append("<double>\r\n{\r\n");
@@ -1201,7 +1159,8 @@ void EmitBindlessBufferPreamble(
                     .append(arrName).append("[slotIdx].Load(wordOff); for(;;) { half cur = half(f16tof32((curWord >> shift) & 0xffffu)); ")
                     .append(exprBody)
                     .append(" uint nextBits = f32tof16(float(nextVal)) & 0xffffu; uint nextWord = (curWord & mask) | (nextBits << shift); uint prevWord = 0u; ")
-                    .append(arrName).append("[slotIdx].InterlockedCompareExchange(wordOff, curWord, nextWord, prevWord); if(prevWord == curWord) return cur; curWord = prevWord; } }\r\n");
+                    .append(arrName).append("[slotIdx].InterlockedCompareExchange(wordOff, curWord, nextWord, prevWord); if(prevWord == curWord) return cur; curWord = prevWord; } }\r\n")
+                ;
             };
             emitHalfCasMethod("atomicAdd", "half nextVal = cur + value;");
             emitHalfCasMethod("atomicMul", "half nextVal = cur * value;");
@@ -1211,7 +1170,8 @@ void EmitBindlessBufferPreamble(
             out.append("    half atomicCompareExchange").append(suffix).append("(uint i, half compareValue, half newValue) { uint byteOff = ").append(offsetPrefix)
                 .append("i * 2u; uint wordOff = byteOff & ~3u; uint shift = (byteOff & 2u) * 8u; uint mask = ~(0xffffu << shift); uint cmpBits = f32tof16(float(compareValue)) & 0xffffu; uint newBits = f32tof16(float(newValue)) & 0xffffu; uint slotIdx = ").append(slotExpr).append("; uint curWord = ")
                 .append(arrName).append("[slotIdx].Load(wordOff); for(;;) { uint curBits = (curWord >> shift) & 0xffffu; if(curBits != cmpBits) return half(f16tof32(curBits)); uint nextWord = (curWord & mask) | (newBits << shift); uint prevWord = 0u; ")
-                .append(arrName).append("[slotIdx].InterlockedCompareExchange(wordOff, curWord, nextWord, prevWord); if(prevWord == curWord) return half(f16tof32(curBits)); curWord = prevWord; } }\r\n");
+                .append(arrName).append("[slotIdx].InterlockedCompareExchange(wordOff, curWord, nextWord, prevWord); if(prevWord == curWord) return half(f16tof32(curBits)); curWord = prevWord; } }\r\n")
+            ;
             out.append("};\r\n\r\n");
         };
         emitAtomicVariant(false);
@@ -1226,44 +1186,50 @@ void EmitBindlessBufferPreamble(
             for(const SlangAtomicOp& op : s_AtomicOps){
                 out.append("    uint ").append(op.method).append(suffix).append("(uint byteOffset, uint value) { if(!").append(validFn).append("(byteOffset, 4u)) return 0u; uint prev = 0u; ")
                     .append(arrName).append("[").append(slotExpr).append("].")
-                    .append(op.intrinsic).append("(byteOffset, value, prev); return prev; }\r\n");
+                    .append(op.intrinsic).append("(byteOffset, value, prev); return prev; }\r\n")
+                ;
             }
             out.append("    uint atomicCompareExchange").append(suffix).append("(uint byteOffset, uint compareValue, uint newValue) { if(!").append(validFn).append("(byteOffset, 4u)) return 0u; uint prev = 0u; ")
-                .append(arrName).append("[").append(slotExpr).append("].InterlockedCompareExchange(byteOffset, compareValue, newValue, prev); return prev; }\r\n");
+                .append(arrName).append("[").append(slotExpr).append("].InterlockedCompareExchange(byteOffset, compareValue, newValue, prev); return prev; }\r\n")
+            ;
             for(const SlangAtomicOp& op : s_AtomicOps){
                 out.append("    uint64_t ").append(op.method).append("64").append(suffix).append("(uint byteOffset, uint64_t value) { if(!").append(validFn).append("(byteOffset, 8u)) return 0ull; uint64_t prev = 0ull; ")
                     .append(arrName).append("[").append(slotExpr).append("].")
-                    .append(op.intrinsic).append("64(byteOffset, value, prev); return prev; }\r\n");
+                    .append(op.intrinsic).append("64(byteOffset, value, prev); return prev; }\r\n")
+                ;
             }
             out.append("    uint64_t atomicCompareExchange64").append(suffix).append("(uint byteOffset, uint64_t compareValue, uint64_t newValue) { if(!").append(validFn).append("(byteOffset, 8u)) return 0ull; uint64_t prev = 0ull; ")
-                .append(arrName).append("[").append(slotExpr).append("].InterlockedCompareExchange64(byteOffset, compareValue, newValue, prev); return prev; }\r\n");
+                .append(arrName).append("[").append(slotExpr).append("].InterlockedCompareExchange64(byteOffset, compareValue, newValue, prev); return prev; }\r\n")
+            ;
             out.append("    float atomicAddF32").append(suffix).append("(uint byteOffset, float value) { if(!").append(validFn).append("(byteOffset, 4u)) return 0.0f; float prev = 0.0f; let __fb = __getEquivalentStructuredBuffer<float>(")
-                .append(arrName).append("[").append(slotExpr).append("]); InterlockedAdd(__fb[byteOffset >> 2u], value, prev); return prev; }\r\n");
+                .append(arrName).append("[").append(slotExpr).append("]); InterlockedAdd(__fb[byteOffset >> 2u], value, prev); return prev; }\r\n")
+            ;
             out.append("    float atomicMinF32").append(suffix).append("(uint byteOffset, float value) { if(!").append(validFn).append("(byteOffset, 4u)) return 0.0f; float prev = 0.0f; let __fb = __getEquivalentStructuredBuffer<float>(")
-                .append(arrName).append("[").append(slotExpr).append("]); InterlockedMin(__fb[byteOffset >> 2u], value, prev); return prev; }\r\n");
+                .append(arrName).append("[").append(slotExpr).append("]); InterlockedMin(__fb[byteOffset >> 2u], value, prev); return prev; }\r\n")
+            ;
             out.append("    float atomicMaxF32").append(suffix).append("(uint byteOffset, float value) { if(!").append(validFn).append("(byteOffset, 4u)) return 0.0f; float prev = 0.0f; let __fb = __getEquivalentStructuredBuffer<float>(")
-                .append(arrName).append("[").append(slotExpr).append("]); InterlockedMax(__fb[byteOffset >> 2u], value, prev); return prev; }\r\n");
+                .append(arrName).append("[").append(slotExpr).append("]); InterlockedMax(__fb[byteOffset >> 2u], value, prev); return prev; }\r\n")
+            ;
             out.append("    float atomicCompareExchangeF32").append(suffix).append("(uint byteOffset, float compareValue, float newValue) { if(!").append(validFn).append("(byteOffset, 4u)) return 0u; uint prev = 0u; ")
-                .append(arrName).append("[").append(slotExpr).append("].InterlockedCompareExchange(byteOffset, asuint(compareValue), asuint(newValue), prev); return asfloat(prev); }\r\n");
+                .append(arrName).append("[").append(slotExpr).append("].InterlockedCompareExchange(byteOffset, asuint(compareValue), asuint(newValue), prev); return asfloat(prev); }\r\n")
+            ;
         }
     };
 
     const auto emitBufStruct = [&](const MStringView structName, const b8 hasSpanFields, const b8 isRw, const b8 isCoherent){
-        const MStringView arrName = isRw
-            ? (isCoherent ? MStringView("__adhd_gpu_rw_buffers_coherent") : MStringView("__adhd_gpu_rw_buffers"))
-            : MStringView("__adhd_gpu_ro_buffers");
+        const MStringView arrName = isRw ? (isCoherent ? MStringView("__adhd_gpu_rw_buffers_coherent") : MStringView("__adhd_gpu_rw_buffers")) : MStringView("__adhd_gpu_ro_buffers");
         const MStringView offsetPrefix = hasSpanFields ? MStringView("byteOffset + ") : MStringView("");
         out.append("struct ").append(structName).append("<T>\r\n{\r\n");
         if(hasSpanFields){
             out.append("    uint slot;\r\n");
             out.append("    uint count;\r\n");
             out.append("    uint byteOffset;\r\n");
-            out.append("    static ").append(structName).append("<T> __fields(uint inSlot, uint inCount, uint inByteOffset = 0u) { ")
-                .append(structName).append("<T> r; r.slot = inSlot; r.count = inCount; r.byteOffset = inByteOffset; return r; }\r\n");
+            out.append("    static ").append(structName).append("<T> __fields(uint inSlot, uint inCount, uint inByteOffset = 0u) { ").append(structName).append("<T> r; r.slot = inSlot; r.count = inCount; r.byteOffset = inByteOffset; return r; }\r\n");
             out.append("    static ").append(structName).append("<T> __make(__AdhdGpuViewRange inSlot, __AdhdGpuViewRange length, __AdhdGpuViewRange offset = 0u) {\r\n")
                 .append("        if(inSlot.toSlot() == 0xffffffffu || !length.valid || !offset.valid) return __fields(0xffffffffu, 0u);\r\n")
                 .append("        uint bytes; ").append(arrName).append("[NonUniformResourceIndex(inSlot.value)].GetDimensions(bytes);\r\n")
-                .append("        return __fields(inSlot.value, bytes / sizeof(T)).__view(length, offset);\r\n    }\r\n");
+                .append("        return __fields(inSlot.value, bytes / sizeof(T)).__view(length, offset);\r\n    }\r\n")
+            ;
             out.append("    uint size() { return count; }\r\n");
             out.append("    uint64_t byteSize() { return uint64_t(count) * sizeof(T); }\r\n");
             out.append("    bool empty() { return count == 0u; }\r\n");
@@ -1271,12 +1237,11 @@ void EmitBindlessBufferPreamble(
         else
             EmitSlotHandleMembers(out, structName, "<T>");
         if(emitSpan){
-            const MStringView spanType = isRw
-                ? (isCoherent ? MStringView("__AdhdGpuSpanRWCoherent") : MStringView("__AdhdGpuSpanRW"))
-                : MStringView("__AdhdGpuSpanRO");
+            const MStringView spanType = isRw ? (isCoherent ? MStringView("__AdhdGpuSpanRWCoherent") : MStringView("__AdhdGpuSpanRW")) : MStringView("__AdhdGpuSpanRO");
             out.append("    ").append(spanType).append("<T> __view(__AdhdGpuViewRange length, __AdhdGpuViewRange offset = 0u) {\r\n")
                 .append("        if(!length.valid || !offset.valid || slot == 0xffffffffu) return ").append(spanType).append("<T>.__fields(0xffffffffu, 0u);\r\n")
-                .append("        uint relativeBytes = offset.value;\r\n");
+                .append("        uint relativeBytes = offset.value;\r\n")
+            ;
             if(hasSpanFields)
                 out.append("        uint base = byteOffset; uint available = count;\r\n");
             else
@@ -1287,7 +1252,8 @@ void EmitBindlessBufferPreamble(
                 .append("        return ").append(spanType).append("<T>.__fields(slot, min(length.value, available - first), base + relativeBytes);\r\n    }\r\n")
                 .append("    ").append(spanType).append("<T> subspan(__AdhdGpuViewRange first, __AdhdGpuViewRange length").append(hasSpanFields ? " = 0xffffffffu" : "").append(") {\r\n")
                 .append("        if(!first.valid || first.value > 0xffffffffu / sizeof(T)) return ").append(spanType).append("<T>.__fields(0xffffffffu, 0u);\r\n")
-                .append("        return __view(length, uint(first.value * sizeof(T)));\r\n    }\r\n");
+                .append("        return __view(length, uint(first.value * sizeof(T)));\r\n    }\r\n")
+            ;
         }
         if(hasSpanFields){
             out.append("    bool valid() { return slot != 0xFFFFFFFFu; }\r\n");
@@ -1349,9 +1315,7 @@ void EmitBindlessBufferPreamble(
     }
 
     const auto emitRawStruct = [&](const MStringView structName, const b8 isRw, const b8 isCoherent){
-        const MStringView arrName = isRw
-            ? (isCoherent ? MStringView("__adhd_gpu_rw_buffers_coherent") : MStringView("__adhd_gpu_rw_buffers"))
-            : MStringView("__adhd_gpu_ro_buffers");
+        const MStringView arrName = isRw ? (isCoherent ? MStringView("__adhd_gpu_rw_buffers_coherent") : MStringView("__adhd_gpu_rw_buffers")) : MStringView("__adhd_gpu_ro_buffers");
         const MStringView rawRetT = isRw ? MStringView("RWByteAddressBuffer") : MStringView("ByteAddressBuffer");
         out.append("struct ").append(structName).append("\r\n{\r\n");
         EmitSlotHandleMembers(out, structName);
@@ -1372,28 +1336,22 @@ void EmitBindlessBufferPreamble(
             const MStringView containsFn = uniform ? "__adhd_containsUniform" : "__adhd_contains";
             const MStringView slot = uniform ? "[slot]" : "[NonUniformResourceIndex(slot)]";
             if(strictRawBufferBounds){
-                out.append("    T load").append(suffix).append("<T>(uint byteOffset) { if(!").append(containsFn).append("(slot, byteOffset, sizeof(T))) return __default<T>(); return ")
-                    .append(arrName).append(slot).append(".Load<T>(byteOffset); }\r\n");
+                out.append("    T load").append(suffix).append("<T>(uint byteOffset) { if(!").append(containsFn).append("(slot, byteOffset, sizeof(T))) return __default<T>(); return ").append(arrName).append(slot).append(".Load<T>(byteOffset); }\r\n");
                 if(isRw){
-                    out.append("    void store").append(suffix).append("<T>(uint byteOffset, T value) { if(").append(containsFn).append("(slot, byteOffset, sizeof(T))) ")
-                        .append(arrName).append(slot).append(".Store<T>(byteOffset, value); }\r\n");
+                    out.append("    void store").append(suffix).append("<T>(uint byteOffset, T value) { if(").append(containsFn).append("(slot, byteOffset, sizeof(T))) ").append(arrName).append(slot).append(".Store<T>(byteOffset, value); }\r\n");
                 }
             }
             else{
-                out.append("    T load").append(suffix).append("<T>(uint byteOffset) { if(slot == 0xFFFFFFFFu) return __default<T>(); return ")
-                    .append(arrName).append(slot).append(".Load<T>(byteOffset); }\r\n");
+                out.append("    T load").append(suffix).append("<T>(uint byteOffset) { if(slot == 0xFFFFFFFFu) return __default<T>(); return ").append(arrName).append(slot).append(".Load<T>(byteOffset); }\r\n");
                 if(isRw){
-                    out.append("    void store").append(suffix).append("<T>(uint byteOffset, T value) { if(slot != 0xFFFFFFFFu) ")
-                        .append(arrName).append(slot).append(".Store<T>(byteOffset, value); }\r\n");
+                    out.append("    void store").append(suffix).append("<T>(uint byteOffset, T value) { if(slot != 0xFFFFFFFFu) ").append(arrName).append(slot).append(".Store<T>(byteOffset, value); }\r\n");
                 }
             }
             for(const MStringView lanes : { "", "2", "3", "4" }){
                 const MStringView separator = lanes.empty() ? "" : "x";
-                out.append("    uint").append(lanes).append(" loadU32").append(separator).append(lanes).append(suffix)
-                    .append("(uint byteOffset) { return load").append(suffix).append("<uint").append(lanes).append(">(byteOffset); }\r\n");
+                out.append("    uint").append(lanes).append(" loadU32").append(separator).append(lanes).append(suffix).append("(uint byteOffset) { return load").append(suffix).append("<uint").append(lanes).append(">(byteOffset); }\r\n");
                 if(isRw){
-                    out.append("    void storeU32").append(separator).append(lanes).append(suffix).append("(uint byteOffset, uint").append(lanes)
-                        .append(" value) { store").append(suffix).append("<uint").append(lanes).append(">(byteOffset, value); }\r\n");
+                    out.append("    void storeU32").append(separator).append(lanes).append(suffix).append("(uint byteOffset, uint").append(lanes).append(" value) { store").append(suffix).append("<uint").append(lanes).append(">(byteOffset, value); }\r\n");
                 }
             }
         }
@@ -1465,22 +1423,26 @@ void EmitBindlessPtrPreamble(MString& out, const b8 strictRawBufferBounds){
         for(const SlangAtomicOp& op : s_AtomicOps){
             out.append("    ").append(intT).append(" ").append(op.method).append("(uint64_t i, ").append(intT).append(" value) { ").append(ptrAtomicGuard).append(" return 0; ")
                 .append(intT).append(" prev = ").append(intT).append("(0); ")
-                .append(op.intrinsic).append("(Ptr<").append(intT).append(", Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i], value, prev); return prev; }\r\n");
+                .append(op.intrinsic).append("(Ptr<").append(intT).append(", Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i], value, prev); return prev; }\r\n")
+            ;
         }
         out.append("    ").append(intT).append(" atomicMul(uint64_t i, ").append(intT).append(" value) { ").append(ptrAtomicGuard).append(" return 0; ")
             .append(bitsT).append(" cur = Ptr<").append(bitsT).append(", Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i]; for(;;) { ")
             .append(intT).append(" nextVal = ").append(intT).append("(cur) * value; ").append(bitsT).append(" prev = ").append(bitsT).append("(0); ")
-            .append("InterlockedCompareExchange(Ptr<").append(bitsT).append(", Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i], cur, ").append(bitsT).append("(nextVal), prev); if(prev == cur) return ").append(intT).append("(prev); cur = prev; } }\r\n");
+            .append("InterlockedCompareExchange(Ptr<").append(bitsT).append(", Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i], cur, ").append(bitsT).append("(nextVal), prev); if(prev == cur) return ").append(intT).append("(prev); cur = prev; } }\r\n")
+        ;
         out.append("    ").append(intT).append(" atomicCompareExchange(uint64_t i, ").append(intT).append(" compareValue, ").append(intT).append(" newValue) { ").append(ptrAtomicGuard).append(" return 0; ")
             .append(intT).append(" prev = ").append(intT).append("(0); InterlockedCompareExchange(Ptr<")
-            .append(intT).append(", Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i], compareValue, newValue, prev); return prev; }\r\n};\r\n\r\n");
+            .append(intT).append(", Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i], compareValue, newValue, prev); return prev; }\r\n};\r\n\r\n")
+        ;
     }
     out.append("extension __AdhdGpuPtrRW<float>\r\n{\r\n");
     for(const MStringView fMethod : Array<MStringView, 3>{{"atomicAdd", "atomicMin", "atomicMax"}}){
         const MStringView intr = (fMethod == "atomicAdd") ? MStringView("InterlockedAdd")
             : ((fMethod == "atomicMin") ? MStringView("InterlockedMin") : MStringView("InterlockedMax"));
         out.append("    float ").append(fMethod).append("(uint64_t i, float value) { ").append(ptrAtomicGuard).append(" return 0; float prev = 0.0f; ")
-            .append(intr).append("(Ptr<float, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i], value, prev); return prev; }\r\n");
+            .append(intr).append("(Ptr<float, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i], value, prev); return prev; }\r\n")
+        ;
     }
     out.append("    float atomicMul(uint64_t i, float value) { ").append(ptrAtomicGuard).append(" return 0; uint cur = Ptr<uint, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i]; for(;;) { float nextVal = asfloat(cur) * value; uint prev = 0u; InterlockedCompareExchange(Ptr<uint, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i], cur, asuint(nextVal), prev); if(prev == cur) return asfloat(prev); cur = prev; } }\r\n");
     out.append("    float atomicExchange(uint64_t i, float value) { ").append(ptrAtomicGuard).append(" return 0; uint prev = 0u; InterlockedExchange(Ptr<uint, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i], asuint(value), prev); return asfloat(prev); }\r\n");
@@ -1498,7 +1460,8 @@ void EmitBindlessPtrPreamble(MString& out, const b8 strictRawBufferBounds){
     const auto emitPtrHalfCasMethod = [&](const MStringView methodName, const MStringView exprBody){
         out.append("    half ").append(methodName).append("(uint64_t i, half value) { ").append(ptrAtomicGuard).append(" return 0; uint64_t byteAddr = address + i * 2ull; uint64_t wordAddr = byteAddr & ~3ull; uint shift = uint(byteAddr & 2ull) * 8u; uint mask = ~(0xffffu << shift); uint curWord = Ptr<uint, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(wordAddr)[0u]; for(;;) { half cur = half(f16tof32((curWord >> shift) & 0xffffu)); ")
             .append(exprBody)
-            .append(" uint nextBits = f32tof16(float(nextVal)) & 0xffffu; uint nextWord = (curWord & mask) | (nextBits << shift); uint prevWord = 0u; InterlockedCompareExchange(Ptr<uint, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(wordAddr)[0u], curWord, nextWord, prevWord); if(prevWord == curWord) return cur; curWord = prevWord; } }\r\n");
+            .append(" uint nextBits = f32tof16(float(nextVal)) & 0xffffu; uint nextWord = (curWord & mask) | (nextBits << shift); uint prevWord = 0u; InterlockedCompareExchange(Ptr<uint, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(wordAddr)[0u], curWord, nextWord, prevWord); if(prevWord == curWord) return cur; curWord = prevWord; } }\r\n")
+        ;
     };
     emitPtrHalfCasMethod("atomicAdd", "half nextVal = cur + value;");
     emitPtrHalfCasMethod("atomicMul", "half nextVal = cur * value;");
@@ -1514,20 +1477,10 @@ void EmitBindlessPtrPreamble(MString& out, const b8 strictRawBufferBounds){
         return Core::s_DefaultBindlessHeapAbi.sampledImage2DArrayBinding;
     const TypeRef* unwrapped = symbols.unwrapTypeAlias(elemType);
     const MStringView baseName = symbols.resolveBaseTypeName(unwrapped ? unwrapped->name : elemType->name);
-    return BuiltinTypeSemantics::ClassifyGpuTextureElement(baseName) == GpuTextureElementCategory::UInt
-        ? Core::s_DefaultBindlessHeapAbi.sampledImage2DArrayUintBinding
-        : Core::s_DefaultBindlessHeapAbi.sampledImage2DArrayBinding;
+    return BuiltinTypeSemantics::ClassifyGpuTextureElement(baseName) == GpuTextureElementCategory::UInt ? Core::s_DefaultBindlessHeapAbi.sampledImage2DArrayUintBinding : Core::s_DefaultBindlessHeapAbi.sampledImage2DArrayBinding;
 }
 
-void EmitTypedTextureOrSamplerHandleDecl(
-    MString& out,
-    const TypedGpuHandleEntry& entry,
-    const SlangTypeEmitter& typeEmitter,
-    const SymbolTable& symbols,
-    const MStringView qualifyNamespace,
-    const b8 isAliasedBinding,
-    const b8 hasCmpSampler
-){
+void EmitTypedTextureOrSamplerHandleDecl(MString& out, const TypedGpuHandleEntry& entry, const SlangTypeEmitter& typeEmitter, const SymbolTable& symbols, const MStringView qualifyNamespace, const b8 isAliasedBinding, const b8 hasCmpSampler){
     MString slangT(out.get_allocator().arena());
     if(entry.elemType)
         typeEmitter.emitType(slangT, *entry.elemType, qualifyNamespace, true);
@@ -1601,17 +1554,20 @@ void EmitTypedTextureOrSamplerHandleDecl(
                 if(slangT == "uint" || slangT == "int" || slangT == "uint64_t" || slangT == "int64_t"){
                     for(const SlangAtomicOp& op : s_AtomicOps){
                         out.append("    ").append(slangT).append(" ").append(op.method).append(suffix).append("(").append(coordType).append(" coord, ").append(slangT).append(" value) { ").append(slangT).append(" prev = ").append(slangT).append("(0); ")
-                            .append(op.intrinsic).append("(").append(arrName).append("[").append(slotExpr).append("][coord], value, prev); return prev; }\r\n");
+                            .append(op.intrinsic).append("(").append(arrName).append("[").append(slotExpr).append("][coord], value, prev); return prev; }\r\n")
+                        ;
                     }
                     out.append("    ").append(slangT).append(" atomicCompareExchange").append(suffix).append("(").append(coordType).append(" coord, ").append(slangT).append(" compareValue, ").append(slangT).append(" newValue) { ").append(slangT).append(" prev = ").append(slangT).append("(0); InterlockedCompareExchange(")
-                        .append(arrName).append("[").append(slotExpr).append("][coord], compareValue, newValue, prev); return prev; }\r\n");
+                        .append(arrName).append("[").append(slotExpr).append("][coord], compareValue, newValue, prev); return prev; }\r\n")
+                    ;
                 }
                 else if(slangT == "float"){
                     for(const SlangAtomicOp& op : s_AtomicOps){
                         if(!op.floatTexture)
                             continue;
                         out.append("    float ").append(op.method).append(suffix).append("(").append(coordType).append(" coord, float value) { float prev = 0.0f; ")
-                            .append(op.intrinsic).append("(").append(arrName).append("[").append(slotExpr).append("][coord], value, prev); return prev; }\r\n");
+                            .append(op.intrinsic).append("(").append(arrName).append("[").append(slotExpr).append("][coord], value, prev); return prev; }\r\n")
+                        ;
                     }
                 }
             }
@@ -1971,16 +1927,7 @@ private:
 };
 
 template<typename Params>
-[[nodiscard]] b8 EmitPushConstantOrSpillBinding(
-    MString& out,
-    const MStringView ownerName,
-    const MStringView pcView,
-    const b8 useSpill,
-    const SymbolTable& symbols,
-    const Params& params,
-    const usize byteSize,
-    const u8 countDims
-){
+[[nodiscard]] b8 EmitPushConstantOrSpillBinding(MString& out, const MStringView ownerName, const MStringView pcView, const b8 useSpill, const SymbolTable& symbols, const Params& params, const usize byteSize, const u8 countDims){
     if(useSpill){
         out.append("struct __AdhdSpill_").append(ownerName);
         out.append("{\r\n    uint __adhd_params_slot;\r\n    uint __adhd_params_byteOffset;\r\n};\r\n");
@@ -1996,12 +1943,7 @@ template<typename Params>
     return false;
 }
 
-void EmitParamsLoad(
-    MString& out,
-    const MStringView ownerName,
-    const MStringView pcView,
-    const b8 useWords
-){
+void EmitParamsLoad(MString& out, const MStringView ownerName, const MStringView pcView, const b8 useWords){
     out.append("    const __AdhdParams_").append(ownerName).push_back(' ');
     out.append(pcView.data(), pcView.size());
     if(useWords){
@@ -2013,11 +1955,7 @@ void EmitParamsLoad(
     out.append(">(__adhd_spill_").append(ownerName).append(".__adhd_params_byteOffset);\r\n");
 }
 
-void EmitUsingNamespaces(
-    MString& out,
-    const MStringView primaryNamespace,
-    const Span<const MStringView> extraNamespaces
-){
+void EmitUsingNamespaces(MString& out, const MStringView primaryNamespace, const Span<const MStringView> extraNamespaces){
     b8 emittedAny = false;
     for(const MStringView ns : extraNamespaces){
         if(ns.empty() || ns == primaryNamespace)
@@ -2037,12 +1975,7 @@ void EmitUsingNamespaces(
         out.append("\r\n");
 }
 
-void EmitScopedUsingNamespace(
-    const MStringView currentNs,
-    const MStringView targetNs,
-    MString& out,
-    MetaArena& arena
-){
+void EmitScopedUsingNamespace(const MStringView currentNs, const MStringView targetNs, MString& out, MetaArena& arena){
     if(targetNs.empty() || targetNs == currentNs)
         return;
     MVector<MStringView> curSegs(arena);
@@ -2711,14 +2644,16 @@ MString SlangDeclEmitter::emitSlang(const TranslationUnit& unit, const MStringVi
             declDeps.sortClassesTopologically(impClasses, sortedImpClasses);
 
         for(const TypeAliasDecl* a : sortedImpAliases){
-            if(a) emitTypeAliasDecl(out, *a, 0u);
+            if(a)
+                emitTypeAliasDecl(out, *a, 0u);
         }
         for(const Stmt* c : unit.globalConstants){
             if(c && c->isImported && !c->isExtern && c->isGpuReachable && effectiveImportedNs(c->cppNamespace) == impNs)
                 emitGlobalConstDecl(out, initializers, *c, 0u);
         }
         for(const InterfaceDecl* iface : sortedImpInterfaces){
-            if(iface) emitInterfaceDecl(out, *iface, 0u);
+            if(iface)
+                emitInterfaceDecl(out, *iface, 0u);
         }
         emitConstantHandlesOutsideNamespaces(openNsSegs, true);
         for(const ClassDecl* cls : sortedImpClasses){
@@ -3297,12 +3232,7 @@ void SlangDeclEmitter::emitFieldDefaultInits(MString& out, const ClassDecl& decl
     }
 }
 
-void SlangDeclEmitter::emitClassOperatorWrappers(
-    MString& out,
-    const ClassDecl& decl,
-    const MStringView emittedStructName,
-    const u32 indent
-)const{
+void SlangDeclEmitter::emitClassOperatorWrappers(MString& out, const ClassDecl& decl, const MStringView emittedStructName, const u32 indent)const{
     const auto emitTemplateInstantiatedArgs = [&](MString& dst){
         if(decl.templateParams.empty())
             return;
@@ -3448,9 +3378,7 @@ void SlangDeclEmitter::emitClassDecl(MString& out, const ClassDecl& decl, const 
         }
         m_typeEmitter.emitShaderFieldOrParamQualifiers(out, field->shaderInterpolationMask);
         const ParamPassingMode::Enum fieldAccessMode = field->isConst ? ParamPassingMode::Const : ParamPassingMode::Mut;
-        const b8 isCoherentField = isCoherentVariant
-            ? (!field->isConst && GpuPartitionAnalyzer::ContainsGpuHandleField(*field->type, m_symbols, true))
-            : field->isGloballyCoherent;
+        const b8 isCoherentField = isCoherentVariant ? (!field->isConst && GpuPartitionAnalyzer::ContainsGpuHandleField(*field->type, m_symbols, true)) : field->isGloballyCoherent;
         m_typeEmitter.emitTypeForAccess(out, *field->type, fieldAccessMode, isCoherentField);
         out.push_back(' ');
         out.append(field->name.data(), field->name.size());
@@ -3547,14 +3475,7 @@ void SlangDeclEmitter::emitClassDecl(MString& out, const ClassDecl& decl, const 
     m_lineTracker.resetToGenerated(out);
 }
 
-void SlangDeclEmitter::emitCallableBodyOrDecl(
-    MString& out,
-    const ClassDecl* const ownerClass,
-    const MethodDecl& method,
-    const b8 emitBody,
-    const b8 trailingBlankLine,
-    const u32 indent
-)const{
+void SlangDeclEmitter::emitCallableBodyOrDecl(MString& out, const ClassDecl* const ownerClass, const MethodDecl& method, const b8 emitBody, const b8 trailingBlankLine, const u32 indent)const{
     if(!emitBody){
         out.append(";\r\n");
         m_lineTracker.resetToGenerated(out);
@@ -3739,8 +3660,7 @@ void SlangDeclEmitter::emitMethodDecl(MString& out, const ClassDecl* const owner
     if(method.returnType){
         const TypeRef* result = m_symbols.unwrapTypeAlias(method.returnType);
         const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(m_symbols.resolveBaseTypeName(result->name));
-        if((hk == GpuHandleKind::Span || hk == GpuHandleKind::Buffer) && !result->templateArgs.empty()
-            && !GpuPartitionAnalyzer::GpuHelperReturnsMutable(method, ownerClass, m_symbols))
+        if((hk == GpuHandleKind::Span || hk == GpuHandleKind::Buffer) && !result->templateArgs.empty() && !GpuPartitionAnalyzer::GpuHelperReturnsMutable(method, ownerClass, m_symbols))
             m_typeEmitter.emitGpuHandleType(out, hk, ParamPassingMode::Const, result->templateArgs[0].type);
         else
             m_typeEmitter.emitType(out, *method.returnType);
@@ -3764,9 +3684,7 @@ void SlangDeclEmitter::emitMethodDecl(MString& out, const ClassDecl* const owner
     else{
         m_typeEmitter.emitTemplateParams(out, method.templateParams);
     }
-    const b8 emitKernelSemParams = !SymbolTable::IsShaderEntrypoint(method)
-        && !(ownerClass && ownerClass->isGpuPipeline && method.access == AccessSpecifier::Public)
-        && method.deducedKernelSemanticMask != KernelSemanticBit::None;
+    const b8 emitKernelSemParams = !SymbolTable::IsShaderEntrypoint(method) && !(ownerClass && ownerClass->isGpuPipeline && method.access == AccessSpecifier::Public) && method.deducedKernelSemanticMask != KernelSemanticBit::None;
     const auto appendNormalParams = [&](b8& needComma){
         if(!funcInfo || funcInfo->bindings.empty()){
             m_typeEmitter.appendParams(out, needComma, method.params);
@@ -3812,24 +3730,12 @@ void SlangDeclEmitter::emitMethodDecl(MString& out, const ClassDecl* const owner
     emitCallableBodyOrDecl(out, ownerClass, method, emitBody, ownerClass == nullptr, indent);
 }
 
-void SlangDeclEmitter::emitShaderStageHeader(
-    MString& out,
-    const MethodDecl& method,
-    const MStringView stageName,
-    const MStringView patchConstOverride,
-    const MStringView namespacePath
-)const{
+void SlangDeclEmitter::emitShaderStageHeader(MString& out, const MethodDecl& method, const MStringView stageName, const MStringView patchConstOverride, const MStringView namespacePath)const{
     __hidden_adhd_slang_decl_emitter::EmitShaderCapabilityRequireAttr(out, method.deducedShaderCapabilityMask, m_unitUsesBindlessHandles);
     out.append("[shader(\"");
     out.append(stageName.data(), stageName.size());
     out.append("\")]\r\n");
-    __hidden_adhd_slang_decl_emitter::EmitStageTessAndGeomAttrs(
-        out,
-        m_typeEmitter,
-        method,
-        namespacePath,
-        patchConstOverride
-    );
+    __hidden_adhd_slang_decl_emitter::EmitStageTessAndGeomAttrs(out, m_typeEmitter, method, namespacePath, patchConstOverride);
     if(method.hasWaveSize)
         __hidden_adhd_slang_decl_emitter::EmitWaveSizeAttr(out, m_typeEmitter, method.waveSizeText, namespacePath);
     if(method.hasNumThreads)
@@ -3924,9 +3830,7 @@ void SlangDeclEmitter::emitGpuKernel(MString& out, const MethodDecl& method, con
         MString localVar(m_arena);
         localVar.append("__adhd_arg_");
         localVar.append(p.name.data(), p.name.size());
-        __hidden_adhd_slang_decl_emitter::EmitPushConstantUnpackExpr(
-            out, m_typeEmitter, m_symbols, pcView, p.mode, p.type, p.name, MStringView(localVar.data(), localVar.size()), namespacePath, 1u, p.isGloballyCoherent
-        );
+        __hidden_adhd_slang_decl_emitter::EmitPushConstantUnpackExpr(out, m_typeEmitter, m_symbols, pcView, p.mode, p.type, p.name, MStringView(localVar.data(), localVar.size()), namespacePath, 1u, p.isGloballyCoherent);
     }
 
     out.append("    __adhd_kernel_");
@@ -3952,8 +3856,7 @@ void SlangDeclEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipe
     };
     MVector<PipelineMethodGsRemap> methodGsRemaps(m_arena);
     for(const MethodDecl* m : pipeline.methods){
-        if(m && m->access == AccessSpecifier::Public && !m->isExtern && m->isGpuReachable && m->hasBody
-            && (m->name == "compute" || m->name == "mesh" || m->name == "amplification")){
+        if(m && m->access == AccessSpecifier::Public && !m->isExtern && m->isGpuReachable && m->hasBody && (m->name == "compute" || m->name == "mesh" || m->name == "amplification")){
             MString ownerPrefix(pipeline.name.data(), pipeline.name.size(), m_arena);
             ownerPrefix.push_back('_');
             ownerPrefix.append(m->name.data(), m->name.size());
@@ -3992,8 +3895,7 @@ void SlangDeclEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipe
                 const TypeRef* pUnw = p.type ? m_symbols.unwrapTypeAlias(p.type) : nullptr;
                 const TypeRef* pEff = pUnw ? pUnw : p.type;
                 const MStringView pBase = pEff ? m_symbols.resolveBaseTypeName(pEff->name) : MStringView{};
-                if((pBase == "OutputVertices" || pBase == "OutputIndices" || pBase == "OutputPrimitives")
-                    && pEff && pEff->templateArgs.size() >= 2u && pEff->templateArgs[0].type){
+                if((pBase == "OutputVertices" || pBase == "OutputIndices" || pBase == "OutputPrimitives") && pEff && pEff->templateArgs.size() >= 2u && pEff->templateArgs[0].type){
                     out.append(pBase == "OutputVertices" ? "out vertices " : (pBase == "OutputIndices" ? "out indices " : "out primitives "));
                     m_typeEmitter.emitType(out, *pEff->templateArgs[0].type);
                     if(!p.name.empty()){
@@ -4105,13 +4007,7 @@ void SlangDeclEmitter::emitGpuPipelineEntrypoints(MString& out, const ClassDecl&
                 patchConstOverride.append("_patchconst_");
                 patchConstOverride.append(method.patchConstantFunc.data(), method.patchConstantFunc.size());
             }
-            emitShaderStageHeader(
-                out,
-                method,
-                effStage,
-                MStringView(patchConstOverride.data(), patchConstOverride.size()),
-                namespacePath
-            );
+            emitShaderStageHeader(out, method, effStage, MStringView(patchConstOverride.data(), patchConstOverride.size()), namespacePath);
         }
 
         if(method.returnType)
@@ -4174,9 +4070,7 @@ void SlangDeclEmitter::emitGpuPipelineEntrypoints(MString& out, const ClassDecl&
                 }
             }
         }
-        const u8 threadGroupMask = !isPatchConstantWrapper && SymbolTable::StageSupportsThreadGroupSemantics(method.name)
-            ? method.deducedKernelSemanticMask
-            : KernelSemanticBit::None;
+        const u8 threadGroupMask = !isPatchConstantWrapper && SymbolTable::StageSupportsThreadGroupSemantics(method.name) ? method.deducedKernelSemanticMask : KernelSemanticBit::None;
         if(stageIoParams.empty() && !sbtRecordParam && threadGroupMask == KernelSemanticBit::None){
             out.append("()");
         }
@@ -4233,9 +4127,7 @@ void SlangDeclEmitter::emitGpuPipelineEntrypoints(MString& out, const ClassDecl&
             MString localVar(m_arena);
             localVar.append("__adhd_arg_");
             localVar.append(p.name.data(), p.name.size());
-            __hidden_adhd_slang_decl_emitter::EmitPushConstantUnpackExpr(
-                out, m_typeEmitter, m_symbols, pcView, p.mode, p.type, p.name, MStringView(localVar.data(), localVar.size()), namespacePath, 1u, p.isGloballyCoherent
-            );
+            __hidden_adhd_slang_decl_emitter::EmitPushConstantUnpackExpr(out, m_typeEmitter, m_symbols, pcView, p.mode, p.type, p.name, MStringView(localVar.data(), localVar.size()), namespacePath, 1u, p.isGloballyCoherent);
         }
 
         out.append("    __AdhdPipeline_");
@@ -4278,13 +4170,7 @@ void SlangDeclEmitter::emitGpuPipelineEntrypoints(MString& out, const ClassDecl&
     }
 }
 
-void SlangDeclEmitter::emitMaterialInterfaceLoadHelper(
-    MString& out,
-    const ClassDecl& interfaceClass,
-    const MStringView activeNs,
-    const MStringView localNs,
-    const u32 indent
-)const{
+void SlangDeclEmitter::emitMaterialInterfaceLoadHelper(MString& out, const ClassDecl& interfaceClass, const MStringView activeNs, const MStringView localNs, const u32 indent)const{
     MVector<ParseError> unusedErrors(m_arena);
     ExtractedMaterialInterface extracted(m_arena);
     if(!MaterialMetadataExtractor::ExtractInterface(interfaceClass, m_symbols, m_arena, extracted, unusedErrors))
@@ -4439,36 +4325,49 @@ void SlangDeclEmitter::emitDispatchInterfaceHelpers(MString& out, const Translat
     };
 
     const auto scanStmt = [&](const auto& selfStmt, const auto& selfExpr, const Stmt& stmt) -> void{
-        if(stmt.initStmt) selfStmt(selfStmt, selfExpr, *stmt.initStmt);
-        if(stmt.condition) selfExpr(selfExpr, selfStmt, *stmt.condition);
-        if(stmt.stepExpr) selfExpr(selfExpr, selfStmt, *stmt.stepExpr);
-        if(stmt.expr) selfExpr(selfExpr, selfStmt, *stmt.expr);
+        if(stmt.initStmt)
+            selfStmt(selfStmt, selfExpr, *stmt.initStmt);
+        if(stmt.condition)
+            selfExpr(selfExpr, selfStmt, *stmt.condition);
+        if(stmt.stepExpr)
+            selfExpr(selfExpr, selfStmt, *stmt.stepExpr);
+        if(stmt.expr)
+            selfExpr(selfExpr, selfStmt, *stmt.expr);
         for(const Expr* arg : stmt.arguments){
-            if(arg) selfExpr(selfExpr, selfStmt, *arg);
+            if(arg)
+                selfExpr(selfExpr, selfStmt, *arg);
         }
         for(const Stmt* s : stmt.statements){
-            if(s) selfStmt(selfStmt, selfExpr, *s);
+            if(s)
+                selfStmt(selfStmt, selfExpr, *s);
         }
         for(const Stmt* s : stmt.elseStatements){
-            if(s) selfStmt(selfStmt, selfExpr, *s);
+            if(s)
+                selfStmt(selfStmt, selfExpr, *s);
         }
         for(const SwitchCase& sc : stmt.switchCases){
-            if(sc.matchExpr) selfExpr(selfExpr, selfStmt, *sc.matchExpr);
+            if(sc.matchExpr)
+                selfExpr(selfExpr, selfStmt, *sc.matchExpr);
             for(const Stmt* s : sc.statements){
-                if(s) selfStmt(selfStmt, selfExpr, *s);
+                if(s)
+                    selfStmt(selfStmt, selfExpr, *s);
             }
         }
     };
     const auto scanExpr = [&](const auto& selfExpr, const auto& selfStmt, const Expr& expr) -> void{
         if(expr.isGpuDispatchInterface() && expr.resolvedDispatchInterface && expr.resolvedCallee)
             recordSite(expr.resolvedDispatchInterface, expr.resolvedCallee, SlangTypeEmitter::ResolveDispatchInterfaceStatefulMode(expr, m_symbols));
-        if(expr.lhs) selfExpr(selfExpr, selfStmt, *expr.lhs);
-        if(expr.rhs) selfExpr(selfExpr, selfStmt, *expr.rhs);
+        if(expr.lhs)
+            selfExpr(selfExpr, selfStmt, *expr.lhs);
+        if(expr.rhs)
+            selfExpr(selfExpr, selfStmt, *expr.rhs);
         for(const Expr* arg : expr.arguments){
-            if(arg) selfExpr(selfExpr, selfStmt, *arg);
+            if(arg)
+                selfExpr(selfExpr, selfStmt, *arg);
         }
         for(const Stmt* s : expr.lambdaBody){
-            if(s) selfStmt(selfStmt, selfExpr, *s);
+            if(s)
+                selfStmt(selfStmt, selfExpr, *s);
         }
     };
 
@@ -4487,7 +4386,8 @@ void SlangDeclEmitter::emitDispatchInterfaceHelpers(MString& out, const Translat
             if(!m || !m->isGpuReachable || m->isExtern)
                 continue;
             for(const Stmt* s : m->body){
-                if(s) scanStmt(scanStmt, scanExpr, *s);
+                if(s)
+                    scanStmt(scanStmt, scanExpr, *s);
             }
         }
     }
@@ -4495,7 +4395,8 @@ void SlangDeclEmitter::emitDispatchInterfaceHelpers(MString& out, const Translat
         if(!fn || !fn->isGpuReachable || fn->isExtern)
             continue;
         for(const Stmt* s : fn->body){
-            if(s) scanStmt(scanStmt, scanExpr, *s);
+            if(s)
+                scanStmt(scanStmt, scanExpr, *s);
         }
     }
     for(const GpuTemplateInstantiation* inst : unit.gpuTemplateInstantiations){
@@ -4505,7 +4406,8 @@ void SlangDeclEmitter::emitDispatchInterfaceHelpers(MString& out, const Translat
             continue;
         if(inst->concreteKernel){
             for(const Stmt* s : inst->concreteKernel->body){
-                if(s) scanStmt(scanStmt, scanExpr, *s);
+                if(s)
+                    scanStmt(scanStmt, scanExpr, *s);
             }
         }
         if(inst->concretePipeline){
@@ -4513,7 +4415,8 @@ void SlangDeclEmitter::emitDispatchInterfaceHelpers(MString& out, const Translat
                 if(!cm)
                     continue;
                 for(const Stmt* s : cm->body){
-                    if(s) scanStmt(scanStmt, scanExpr, *s);
+                    if(s)
+                        scanStmt(scanStmt, scanExpr, *s);
                 }
             }
         }
@@ -4605,9 +4508,7 @@ void SlangDeclEmitter::emitDispatchInterfaceHelpers(MString& out, const Translat
             if(!entry.implClass)
                 continue;
             const ClassDecl& implCls = *entry.implClass;
-            const MStringView implNs = implCls.isImported
-                ? implCls.cppNamespace
-                : (!implCls.cppNamespace.empty() ? implCls.cppNamespace : namespacePath);
+            const MStringView implNs = implCls.isImported ? implCls.cppNamespace : (!implCls.cppNamespace.empty() ? implCls.cppNamespace : namespacePath);
             b8 hasNonStaticFields = false;
             for(const FieldDecl* f : implCls.fields){
                 if(f && !f->isStatic){
@@ -4684,11 +4585,7 @@ void SlangDeclEmitter::emitDispatchInterfaceHelpers(MString& out, const Translat
     }
 }
 
-void SlangDeclEmitter::buildCallableRegistry(
-    const TranslationUnit& unit,
-    const MStringView namespacePath,
-    SlangCallableRegistry& outRegistry
-)const{
+void SlangDeclEmitter::buildCallableRegistry(const TranslationUnit& unit, const MStringView namespacePath, SlangCallableRegistry& outRegistry)const{
     const auto effectiveDeclNs = [&](const auto* const decl)noexcept -> MStringView{
         if(!decl)
             return namespacePath;
@@ -4835,7 +4732,8 @@ void SlangDeclEmitter::buildCallableRegistry(
         if(!matched.genericParams.empty()){
             outInterfaceText.push_back('<');
             for(usize ti = 0u; ti < matched.genericParams.size(); ++ti){
-                if(ti > 0u) outInterfaceText.append(", ");
+                if(ti > 0u)
+                    outInterfaceText.append(", ");
                 const MStringView tname = matched.genericParams[ti].name;
                 outInterfaceText.append(tname.data(), tname.size());
             }
@@ -4845,11 +4743,7 @@ void SlangDeclEmitter::buildCallableRegistry(
             *outSigIdx = matchedIdx;
     };
 
-    const auto registerMethodFuncParams = [&](
-        const Span<const TemplateParamDecl> ownerContainerTps,
-        const ClassDecl* const ownerCls,
-        const MethodDecl& m
-    ){
+    const auto registerMethodFuncParams = [&](const Span<const TemplateParamDecl> ownerContainerTps, const ClassDecl* const ownerCls, const MethodDecl& m){
         if(m.isExtern || !m.isGpuReachable || SymbolTable::IsShaderEntrypoint(m))
             return;
         if(ownerCls && ownerCls->isGpuPipeline && (m.access == AccessSpecifier::Public || GpuPartitionAnalyzer::FindGpuPipelinePatchConstantMethod(*ownerCls) == &m))
@@ -4880,15 +4774,7 @@ void SlangDeclEmitter::buildCallableRegistry(
             }
             MString ifaceText(m_arena);
             usize sigIdx = 0u;
-            registerFuncSig(
-                unw->funcReturnType,
-                Span<const ParamDecl>(sigParams.data(), sigParams.size()),
-                Span<const TemplateParamDecl>(ownerTps.data(), ownerTps.size()),
-                {},
-                {},
-                ifaceText,
-                &sigIdx
-            );
+            registerFuncSig(unw->funcReturnType, Span<const ParamDecl>(sigParams.data(), sigParams.size()), Span<const TemplateParamDecl>(ownerTps.data(), ownerTps.size()), {}, {}, ifaceText, &sigIdx);
             SlangMethodFuncParamBinding& binding = methodInfo->bindings.emplace_back(m_arena);
             binding.paramIndex = pi;
             binding.genericParamName.append("__AdhdF");
@@ -4902,18 +4788,21 @@ void SlangDeclEmitter::buildCallableRegistry(
         if(!iface || !iface->isGpuReachable || iface->isExtern)
             continue;
         for(const MethodDecl* m : iface->methods){
-            if(m) registerMethodFuncParams(iface->templateParams, nullptr, *m);
+            if(m)
+                registerMethodFuncParams(iface->templateParams, nullptr, *m);
         }
     }
     for(const ClassDecl* cls : unit.classes){
         if(!cls || !cls->isGpuReachable || cls->isExtern || cls->isGpuPipeline)
             continue;
         for(const MethodDecl* m : cls->methods){
-            if(m) registerMethodFuncParams(cls->templateParams, cls, *m);
+            if(m)
+                registerMethodFuncParams(cls->templateParams, cls, *m);
         }
     }
     for(const MethodDecl* fn : unit.freeFunctions){
-        if(fn) registerMethodFuncParams({}, nullptr, *fn);
+        if(fn)
+            registerMethodFuncParams({}, nullptr, *fn);
     }
 
     struct CallableCollector{
@@ -4951,14 +4840,7 @@ void SlangDeclEmitter::buildCallableRegistry(
                         lam.instTemplateArgs = instArgs;
 
                         MString ifaceText(arena);
-                        regFuncSig(
-                            expr.lambdaReturnType,
-                            Span<const ParamDecl>(expr.lambdaParams.data(), expr.lambdaParams.size()),
-                            ownerTps,
-                            instTps,
-                            instArgs,
-                            ifaceText
-                        );
+                        regFuncSig(expr.lambdaReturnType, Span<const ParamDecl>(expr.lambdaParams.data(), expr.lambdaParams.size()), ownerTps, instTps, instArgs, ifaceText);
                         appendIface(lam.conformedInterfaces, MStringView(ifaceText.data(), ifaceText.size()));
                     }
                 }
@@ -4974,14 +4856,7 @@ void SlangDeclEmitter::buildCallableRegistry(
                         fw.calleeNamespace.assign(fnNs.data(), fnNs.size());
 
                         MString ifaceText(arena);
-                        regFuncSig(
-                            targetFn->returnType,
-                            targetFn->params,
-                            {},
-                            {},
-                            {},
-                            ifaceText
-                        );
+                        regFuncSig(targetFn->returnType, targetFn->params, {}, {}, {}, ifaceText);
                         appendIface(fw.conformedInterfaces, MStringView(ifaceText.data(), ifaceText.size()));
                     }
                 }
@@ -5022,8 +4897,7 @@ void SlangDeclEmitter::buildCallableRegistry(
                     }
 
                     for(const SlangMethodFuncParamBinding& binding : calleeInfo->bindings){
-                        if(binding.paramIndex >= expr.arguments.size() || !expr.arguments[binding.paramIndex]
-                            || binding.funcSigIndex >= outRegistry.funcSigs.size()){
+                        if(binding.paramIndex >= expr.arguments.size() || !expr.arguments[binding.paramIndex] || binding.funcSigIndex >= outRegistry.funcSigs.size()){
                             continue;
                         }
                         const SlangFuncSigEntry& sig = outRegistry.funcSigs[binding.funcSigIndex];
@@ -5059,10 +4933,7 @@ void SlangDeclEmitter::buildCallableRegistry(
 
                         const Expr* resolvedArg = expr.arguments[binding.paramIndex];
                         MVector<const Stmt*> visitedDecls(arena);
-                        while(resolvedArg
-                            && resolvedArg->kind == ExprKind::Identifier
-                            && resolvedArg->resolvedLocalDecl
-                            && resolvedArg->resolvedLocalDecl->expr){
+                        while(resolvedArg && resolvedArg->kind == ExprKind::Identifier && resolvedArg->resolvedLocalDecl && resolvedArg->resolvedLocalDecl->expr){
                             b8 alreadyVisited = false;
                             for(const Stmt* const seen : visitedDecls){
                                 if(seen == resolvedArg->resolvedLocalDecl){
@@ -5135,23 +5006,29 @@ void SlangDeclEmitter::buildCallableRegistry(
             const b8 conformancePass
         )const{
             for(const Stmt* s : stmts){
-                if(!s) continue;
+                if(!s)
+                    continue;
                 if(s->initStmt){
                     const Stmt* arr[1] = { s->initStmt };
                     collectStmts(Span<const Stmt* const>(arr, 1u), ownerCls, curNs, ownerTps, instIdx, instTps, instArgs, conformancePass);
                 }
-                if(s->condition) collectExpr(*s->condition, ownerCls, curNs, ownerTps, instIdx, instTps, instArgs, conformancePass);
-                if(s->stepExpr) collectExpr(*s->stepExpr, ownerCls, curNs, ownerTps, instIdx, instTps, instArgs, conformancePass);
-                if(s->expr) collectExpr(*s->expr, ownerCls, curNs, ownerTps, instIdx, instTps, instArgs, conformancePass);
+                if(s->condition)
+                    collectExpr(*s->condition, ownerCls, curNs, ownerTps, instIdx, instTps, instArgs, conformancePass);
+                if(s->stepExpr)
+                    collectExpr(*s->stepExpr, ownerCls, curNs, ownerTps, instIdx, instTps, instArgs, conformancePass);
+                if(s->expr)
+                    collectExpr(*s->expr, ownerCls, curNs, ownerTps, instIdx, instTps, instArgs, conformancePass);
                 for(const Expr* a : s->arguments){
-                    if(a) collectExpr(*a, ownerCls, curNs, ownerTps, instIdx, instTps, instArgs, conformancePass);
+                    if(a)
+                        collectExpr(*a, ownerCls, curNs, ownerTps, instIdx, instTps, instArgs, conformancePass);
                 }
                 if(!s->statements.empty())
                     collectStmts(s->statements, ownerCls, curNs, ownerTps, instIdx, instTps, instArgs, conformancePass);
                 if(!s->elseStatements.empty())
                     collectStmts(s->elseStatements, ownerCls, curNs, ownerTps, instIdx, instTps, instArgs, conformancePass);
                 for(const SwitchCase& sc : s->switchCases){
-                    if(sc.matchExpr) collectExpr(*sc.matchExpr, ownerCls, curNs, ownerTps, instIdx, instTps, instArgs, conformancePass);
+                    if(sc.matchExpr)
+                        collectExpr(*sc.matchExpr, ownerCls, curNs, ownerTps, instIdx, instTps, instArgs, conformancePass);
                     if(!sc.statements.empty())
                         collectStmts(sc.statements, ownerCls, curNs, ownerTps, instIdx, instTps, instArgs, conformancePass);
                 }
@@ -5181,7 +5058,8 @@ void SlangDeclEmitter::buildCallableRegistry(
                     collector.collectExpr(*f->defaultExpr, cls, clsNs, cls->templateParams, -1, {}, {}, conformancePass);
                 if(f){
                     for(const Expr* a : f->ctorArgs){
-                        if(a) collector.collectExpr(*a, cls, clsNs, cls->templateParams, -1, {}, {}, conformancePass);
+                        if(a)
+                            collector.collectExpr(*a, cls, clsNs, cls->templateParams, -1, {}, {}, conformancePass);
                     }
                 }
             }
@@ -5189,8 +5067,10 @@ void SlangDeclEmitter::buildCallableRegistry(
                 if(!m || !m->isGpuReachable || m->isExtern || !m->hasBody || m->isSynthesizedMaterialMethod)
                     continue;
                 MVector<TemplateParamDecl> combinedTps(m_arena);
-                for(const TemplateParamDecl& tp : cls->templateParams) combinedTps.push_back(tp);
-                for(const TemplateParamDecl& tp : m->templateParams) combinedTps.push_back(tp);
+                for(const TemplateParamDecl& tp : cls->templateParams)
+                    combinedTps.push_back(tp);
+                for(const TemplateParamDecl& tp : m->templateParams)
+                    combinedTps.push_back(tp);
                 collector.collectStmts(m->body, cls, clsNs, Span<const TemplateParamDecl>(combinedTps.data(), combinedTps.size()), -1, {}, {}, conformancePass);
             }
         }
@@ -5209,30 +5089,12 @@ void SlangDeclEmitter::buildCallableRegistry(
             if(unit.emitOnlyProgrammaticGpuEntrypoints && !inst->isProgrammatic)
                 continue;
             if(inst->concreteKernel && inst->templateKernel && inst->concreteKernel->hasBody){
-                collector.collectStmts(
-                    inst->concreteKernel->body,
-                    nullptr,
-                    namespacePath,
-                    {},
-                    static_cast<i32>(ii),
-                    inst->templateKernel->templateParams,
-                    inst->templateArgs,
-                    conformancePass
-                );
+                collector.collectStmts(inst->concreteKernel->body, nullptr, namespacePath, {}, static_cast<i32>(ii), inst->templateKernel->templateParams, inst->templateArgs, conformancePass);
             }
             if(inst->concretePipeline && inst->templatePipeline){
                 for(const MethodDecl* cm : inst->concretePipeline->methods){
                     if(cm && cm->hasBody){
-                        collector.collectStmts(
-                            cm->body,
-                            inst->concretePipeline,
-                            namespacePath,
-                            {},
-                            static_cast<i32>(ii),
-                            inst->templatePipeline->templateParams,
-                            inst->templateArgs,
-                            conformancePass
-                        );
+                        collector.collectStmts(cm->body, inst->concretePipeline, namespacePath, {}, static_cast<i32>(ii), inst->templatePipeline->templateParams, inst->templateArgs, conformancePass);
                     }
                 }
             }
@@ -5243,11 +5105,7 @@ void SlangDeclEmitter::buildCallableRegistry(
     traverseAllCallableRoots(true);
 }
 
-void SlangDeclEmitter::buildUniformityInfo(
-    const TranslationUnit& unit,
-    const SlangCallableRegistry& callableRegistry,
-    SlangUniformityInfo& outInfo
-)const{
+void SlangDeclEmitter::buildUniformityInfo(const TranslationUnit& unit, const SlangCallableRegistry& callableRegistry, SlangUniformityInfo& outInfo)const{
     struct CollectedMethod{
         const MethodDecl* method = nullptr;
         const ClassDecl* ownerClass = nullptr;
@@ -5355,8 +5213,7 @@ void SlangDeclEmitter::buildUniformityInfo(
     const auto isPipelineStageEntry = [](const ClassDecl* const cls, const MethodDecl* const m)noexcept -> b8{
         if(!cls || !cls->isGpuPipeline || !m || m->access != AccessSpecifier::Public || m->isConstructor || m->isDestructor || m->isOperator)
             return false;
-        return SymbolTable::IsShaderEntrypoint(*m)
-            || SymbolTable::IsValidShaderStageName(GpuPartitionAnalyzer::EffectivePipelineStageName(*m));
+        return SymbolTable::IsShaderEntrypoint(*m) || SymbolTable::IsValidShaderStageName(GpuPartitionAnalyzer::EffectivePipelineStageName(*m));
     };
 
     for(const MethodDecl* fn : unit.freeFunctions){
@@ -5489,8 +5346,7 @@ void SlangDeclEmitter::buildUniformityInfo(
             if(!arg)
                 continue;
             const ParamDecl* param = targetCallee && ai < targetCallee->params.size() ? &targetCallee->params[ai] : nullptr;
-            const b8 isMutOrOut = (param && (param->mode == ParamPassingMode::Mut || param->mode == ParamPassingMode::Out))
-                || arg->isMutArg;
+            const b8 isMutOrOut = (param && (param->mode == ParamPassingMode::Mut || param->mode == ParamPassingMode::Out)) || arg->isMutArg;
             if(isMutOrOut){
                 const b8 canCheckCalleeGpuHandle = targetCallee
                     && !targetCallee->isExtern
@@ -5587,15 +5443,7 @@ void SlangDeclEmitter::buildUniformityInfo(
                 }
                 const MethodDecl* callee = resolveCallTarget(*expr, m, cls);
                 b8 handledInterfaceArgs = false;
-                if((!callee || !callee->hasBody)
-                    && !expr->isBuiltinCall
-                    && !expr->isFuncInvocation
-                    && !expr->isGpuLoadMaterial()
-                    && !expr->isGpuDispatchInterface()
-                    && expr->lhs
-                    && expr->lhs->kind == ExprKind::MemberAccess
-                    && expr->lhs->lhs)
-                {
+                if((!callee || !callee->hasBody) && !expr->isBuiltinCall && !expr->isFuncInvocation && !expr->isGpuLoadMaterial() && !expr->isGpuDispatchInterface() && expr->lhs && expr->lhs->kind == ExprKind::MemberAccess && expr->lhs->lhs){
                     MVector<const InterfaceDecl*> targetIfaces(m_arena);
                     if(const TypeRef* rawRecvType = ResolveFallbackTypeRef(*expr->lhs->lhs, m, cls, m_symbols)){
                         const TypeRef* unw = m_symbols.unwrapTypeAlias(rawRecvType);
@@ -5605,15 +5453,9 @@ void SlangDeclEmitter::buildUniformityInfo(
                             targetIfaces.push_back(iface);
                         }
                         else{
-                            const TemplateParamDecl* tp = FindTemplateParamByName(
-                                Span<const TemplateParamDecl>(m->templateParams.data(), m->templateParams.size()),
-                                recvName
-                            );
+                            const TemplateParamDecl* tp = FindTemplateParamByName(Span<const TemplateParamDecl>(m->templateParams.data(), m->templateParams.size()), recvName);
                             if(!tp && cls){
-                                tp = FindTemplateParamByName(
-                                    Span<const TemplateParamDecl>(cls->templateParams.data(), cls->templateParams.size()),
-                                    recvName
-                                );
+                                tp = FindTemplateParamByName(Span<const TemplateParamDecl>(cls->templateParams.data(), cls->templateParams.size()), recvName);
                             }
                             if(tp){
                                 if(tp->interfaceBounds.empty()){
@@ -6015,13 +5857,10 @@ void SlangDeclEmitter::buildUniformityInfo(
                 else if(retExpr->kind == ExprKind::Call){
                     const MethodDecl* const retCallee = resolveCallTarget(*retExpr, m, cls);
                     if(retCallee){
-                        fieldOk = !retCallee->isExtern && !retCallee->isSlangExtern && retCallee->hasBody
-                            && outInfo.uniformReturnFields.find({ retCallee, 0u, fieldName }) != outInfo.uniformReturnFields.end();
+                        fieldOk = !retCallee->isExtern && !retCallee->isSlangExtern && retCallee->hasBody && outInfo.uniformReturnFields.find({ retCallee, 0u, fieldName }) != outInfo.uniformReturnFields.end();
                     }
                     else if(!retClsHasUserCtor && retExpr->lhs && retExpr->lhs->kind == ExprKind::Identifier){
-                        if(m_symbols.findClass(m_symbols.resolveBaseTypeName(retExpr->lhs->text)) == retCls
-                            && fi < retExpr->arguments.size() && retExpr->arguments[fi])
-                        {
+                        if(m_symbols.findClass(m_symbols.resolveBaseTypeName(retExpr->lhs->text)) == retCls && fi < retExpr->arguments.size() && retExpr->arguments[fi]){
                             fieldOk = outInfo.isExprUniform(*retExpr->arguments[fi], m, cls, m_symbols, m_typeEmitter);
                         }
                     }
@@ -6053,11 +5892,7 @@ void SlangDeclEmitter::buildUniformityInfo(
                 continue;
             if(!ContainsStringView(outWrittenFields, fw.fieldName))
                 outWrittenFields.push_back(fw.fieldName);
-            if(!fw.rhs
-                || fw.writeDivDepth > vr.declDivDepth
-                || fw.writeLoopDepth > vr.declLoopDepth
-                || !outInfo.isExprUniform(*fw.rhs, fw.method, fw.ownerClass, m_symbols, m_typeEmitter))
-            {
+            if(!fw.rhs || fw.writeDivDepth > vr.declDivDepth || fw.writeLoopDepth > vr.declLoopDepth || !outInfo.isExprUniform(*fw.rhs, fw.method, fw.ownerClass, m_symbols, m_typeEmitter)){
                 outBadFields.try_emplace(fw.fieldName, 1u);
             }
         }
@@ -6221,11 +6056,7 @@ void SlangDeclEmitter::buildUniformityInfo(
                 continue;
             const SlangUniformFieldKey key{ cfw.targetClass, 0u, cfw.fieldName };
             seenClassFields.push_back(key);
-            if(!cfw.rhs
-                || cfw.writeDivDepth > cfw.declDivDepth
-                || cfw.writeLoopDepth > cfw.declLoopDepth
-                || !outInfo.isExprUniform(*cfw.rhs, cfw.method, cfw.ownerClass, m_symbols, m_typeEmitter))
-            {
+            if(!cfw.rhs || cfw.writeDivDepth > cfw.declDivDepth || cfw.writeLoopDepth > cfw.declLoopDepth || !outInfo.isExprUniform(*cfw.rhs, cfw.method, cfw.ownerClass, m_symbols, m_typeEmitter)){
                 badClassFields.try_emplace(key, 1u);
             }
         }
@@ -6477,11 +6308,7 @@ void SlangDeclEmitter::buildUniformityInfo(
     }
 }
 
-void SlangDeclEmitter::emitGlobalFuncSigInterfaces(
-    MString& out,
-    const SlangCallableRegistry& registry,
-    const MStringView rootNamespacePath
-)const{
+void SlangDeclEmitter::emitGlobalFuncSigInterfaces(MString& out, const SlangCallableRegistry& registry, const MStringView rootNamespacePath)const{
     if(registry.funcSigs.empty())
         return;
     const MStringView prevNs = m_typeEmitter.activeEmitNamespace();
@@ -6509,12 +6336,7 @@ void SlangDeclEmitter::emitGlobalFuncSigInterfaces(
     m_typeEmitter.setActiveEmitNamespace(prevNs);
 }
 
-void SlangDeclEmitter::emitCallableDeclsForNamespace(
-    MString& out,
-    const SlangCallableRegistry& registry,
-    const MStringView targetNs,
-    const u32 indent
-)const{
+void SlangDeclEmitter::emitCallableDeclsForNamespace(MString& out, const SlangCallableRegistry& registry, const MStringView targetNs, const u32 indent)const{
     const MStringView prevNs = m_typeEmitter.activeEmitNamespace();
     m_typeEmitter.setActiveEmitNamespace(targetNs);
     m_lineTracker.resetToGenerated(out);
@@ -6557,7 +6379,8 @@ void SlangDeclEmitter::emitCallableDeclsForNamespace(
         if(!fw.conformedInterfaces.empty()){
             out.append(" : ");
             for(usize ii = 0u; ii < fw.conformedInterfaces.size(); ++ii){
-                if(ii > 0u) out.append(", ");
+                if(ii > 0u)
+                    out.append(", ");
                 out.append(fw.conformedInterfaces[ii].interfaceTypeText.data(), fw.conformedInterfaces[ii].interfaceTypeText.size());
             }
         }
@@ -6604,7 +6427,8 @@ void SlangDeclEmitter::emitCallableDeclsForNamespace(
         b8 needArgComma = false;
         SlangKernelSemantics::AppendArgs(fnSemMask, out, needArgComma);
         for(const ParamDecl& p : fn.params){
-            if(needArgComma) out.append(", ");
+            if(needArgComma)
+                out.append(", ");
             needArgComma = true;
             out.append(p.name.data(), p.name.size());
         }
@@ -6646,7 +6470,8 @@ void SlangDeclEmitter::emitCallableDeclsForNamespace(
         if(!lam.conformedInterfaces.empty()){
             out.append(" : ");
             for(usize ii = 0u; ii < lam.conformedInterfaces.size(); ++ii){
-                if(ii > 0u) out.append(", ");
+                if(ii > 0u)
+                    out.append(", ");
                 out.append(lam.conformedInterfaces[ii].interfaceTypeText.data(), lam.conformedInterfaces[ii].interfaceTypeText.size());
             }
         }
@@ -6677,7 +6502,8 @@ void SlangDeclEmitter::emitCallableDeclsForNamespace(
             const LambdaCapture& cap = expr.lambdaCaptures[ci];
             if(cap.isGlobalConstant || !cap.capturedType)
                 continue;
-            if(needCtorComma) out.append(", ");
+            if(needCtorComma)
+                out.append(", ");
             needCtorComma = true;
             emitCaptureFieldType(cap);
             out.append(" __in_cap_");

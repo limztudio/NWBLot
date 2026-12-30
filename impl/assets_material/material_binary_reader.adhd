@@ -53,12 +53,7 @@ class MaterialBinaryReader{
         return true;
     }
 
-    private b8 validateShaderCount(
-        const u32 shaderCount,
-        const u32 maxShaderTypeCount,
-        const usize remainingBytes,
-        const usize shaderEntryBytes
-    )const{
+    private b8 validateShaderCount(const u32 shaderCount, const u32 maxShaderTypeCount, const usize remainingBytes, const usize shaderEntryBytes)const{
         if(shaderCount == 0u){
             error("Material::loadBinary failed: material has no shader stages");
             return false;
@@ -74,12 +69,7 @@ class MaterialBinaryReader{
         return true;
     }
 
-    private b8 validateFlags(
-        const u32 materialFlags,
-        mut b8 outTransparent,
-        mut b8 outTwoSided,
-        mut b8 outRefractive
-    )const{
+    private b8 validateFlags(const u32 materialFlags, mut b8 outTransparent, mut b8 outTwoSided, mut b8 outRefractive)const{
         if(this.tryUnpackFlags(materialFlags, outTransparent, outTwoSided, outRefractive))
             return true;
 
@@ -311,11 +301,7 @@ class MaterialBinaryReader{
         return true;
     }
 
-    private Expected<u32> readStageShaders<TStageShader>(
-        const Span<u8> binary,
-        mut usize inOutCursor,
-        mut Array<AssetRef<TStageShader>, s_MaterialShaderStageCount> outStageShaders
-    )const{
+    private Expected<u32> readStageShaders<TStageShader>(const Span<u8> binary, mut usize inOutCursor, mut Array<AssetRef<TStageShader>, s_MaterialShaderStageCount> outStageShaders)const{
         for(usize i = 0u; i < s_MaterialShaderStageCount; ++i)
             outStageShaders[i].virtualPath = s_NameNone;
         u32 stageShaderCount = 0u;
@@ -388,14 +374,7 @@ class MaterialBinaryReader{
         if(!materialInterface.has_value())
             return false;
         outMaterialInterface = materialInterface.value();
-        const Expected<u64> typedLayoutHash = this.readTypedLayout(
-            binary,
-            cursor,
-            outTypedLayoutBlocks,
-            outTypedLayoutFields,
-            outTypedBlockBytes,
-            outResourceReferences
-        );
+        const Expected<u64> typedLayoutHash = this.readTypedLayout(binary, cursor, outTypedLayoutBlocks, outTypedLayoutFields, outTypedBlockBytes, outResourceReferences);
         if(!typedLayoutHash.has_value())
             return false;
         outTypedLayoutHash = typedLayoutHash.value();
@@ -404,18 +383,7 @@ class MaterialBinaryReader{
         if(!stageShaderCount.has_value())
             return false;
         outStageShaderCount = stageShaderCount.value();
-        if(!this.readFooter(
-            binary,
-            cursor,
-            outTransparent,
-            outTwoSided,
-            outRefractive,
-            outShadingModelId,
-            outSurfaceDispatchId,
-            outAvboitAccumulatePixelShader,
-            outAvboitOccupancyPixelShader,
-            outAvboitRefractionCapturePixelShader
-        ))
+        if(!this.readFooter(binary, cursor, outTransparent, outTwoSided, outRefractive, outShadingModelId, outSurfaceDispatchId, outAvboitAccumulatePixelShader, outAvboitOccupancyPixelShader, outAvboitRefractionCapturePixelShader))
             return false;
         if(!ValidateMaterialEnvelopeData(
             outStageShaderCount,

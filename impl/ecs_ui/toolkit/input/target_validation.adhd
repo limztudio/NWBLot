@@ -73,7 +73,8 @@ b8 HasValidHitTargetControlProperties(const HitTarget target){
         || !IsFinite(VectorDouble(target.gestureBaseline))
         || target.scrollStep < 0.0
         || target.scrollStepX < 0.0
-        || target.gestureMaximum < 0.0 || target.pageRows == 0u
+        || target.gestureMaximum < 0.0
+        || target.pageRows == 0u
         || target.gestureMaximumX < 0.0
         || ((target.navigable || target.scrollable) && (!target.control.valid() || !target.focusable || target.owner.valid()))
         || (target.horizontalNavigation && !target.navigable)
@@ -84,14 +85,7 @@ b8 HasValidHitTargetControlProperties(const HitTarget target){
         return false;
     if(!target.owner.valid())
         return target.ownerDeclarationGeneration == 0u;
-    return target.owner != target.id
-        && target.ownerDeclarationGeneration != 0u
-        && target.control.valid()
-        && !target.focusable
-        && !target.navigable
-        && !target.scrollable
-        && !target.focusOnCommit
-        && !target.horizontalNavigation;
+    return target.owner != target.id && target.ownerDeclarationGeneration != 0u && target.control.valid() && !target.focusable && !target.navigable && !target.scrollable && !target.focusOnCommit && !target.horizontalNavigation;
 }
 
 Expected<ControlActionKind> TryTranslateControlNavigationCommand(const InputCommand command, const b8 horizontalNavigation){
@@ -128,23 +122,13 @@ Expected<ControlActionKind> TryTranslateControlNavigationCommand(const InputComm
 b8 HasValidHitTargetCommandOwnerProperties(const HitTarget source){
     if(!source.commandOwner.valid())
         return source.commandOwnerDeclarationGeneration == 0u && source.commandControl.empty();
-    return source.enabled
-        && source.focusable
-        && source.textEditable
-        && !source.owner.valid()
-        && !source.navigable
-        && !source.scrollable
-        && source.commandOwner != source.id
-        && source.commandOwnerDeclarationGeneration != 0u
-        && source.commandControl.valid();
+    return source.enabled && source.focusable && source.textEditable && !source.owner.valid() && !source.navigable && !source.scrollable && source.commandOwner != source.id && source.commandOwnerDeclarationGeneration != 0u && source.commandControl.valid();
 }
 
 b8 HasValidHitTargetScrollOwnerProperties(const HitTarget target){
     if(!target.scrollOwner.valid())
         return target.scrollOwnerDeclarationGeneration == 0u;
-    return target.scrollOwnerDeclarationGeneration != 0u
-        && target.scrollOwner != target.id
-        && target.scrollOwner != target.owner;
+    return target.scrollOwnerDeclarationGeneration != 0u && target.scrollOwner != target.id && target.scrollOwner != target.owner;
 }
 
 Expected<usize> FindTargetIndexInTable(const Span<HitTarget> targets, const Span<TargetLookup> lookup, const WidgetId id, const u64 declarationGeneration){
@@ -172,12 +156,14 @@ Expected<usize> FindTargetIndexInTable(const Span<HitTarget> targets, const Span
 
 b8 ValidStagedPopupTarget(const HitTarget target, const Span<PopupRecord> stagedPopups){
     if(!target.popup.widget.valid()){
-        return target.layer == 0u
+        return
+            target.layer == 0u
             && target.popup.declarationGeneration == 0u
             && target.popup.instanceGeneration == 0u
             && target.popup.openGeneration == 0u
             && target.windowId.valid() == (target.windowDeclarationGeneration != 0u)
-            && (!target.windowId.valid() || target.zOrder != 0u);
+            && (!target.windowId.valid() || target.zOrder != 0u)
+        ;
     }
     if(target.zOrder != 0u || target.windowId.valid() || target.windowDeclarationGeneration != 0u)
         return false;

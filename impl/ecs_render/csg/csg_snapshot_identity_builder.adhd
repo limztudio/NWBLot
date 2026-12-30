@@ -49,13 +49,7 @@ class CsgSnapshotIdentityBuilder{
         return UpdateFnv64U32(result, range.solidTriangleWordOffset);
     }
 
-    public void updateCsgFrameStateCutterSignature(
-        const EntityID entity,
-        const CsgCutterComponent cutter,
-        const MatrixSingle worldToShape,
-        const MatrixSingle shapeToWorld,
-        mut u64 inOutContentHash
-    )const{
+    public void updateCsgFrameStateCutterSignature(const EntityID entity, const CsgCutterComponent cutter, const MatrixSingle worldToShape, const MatrixSingle shapeToWorld, mut u64 inOutContentHash)const{
         inOutContentHash = UpdateFnv64U32(inOutContentHash, entity.id);
         inOutContentHash = this.updateFnv64BoolValue(inOutContentHash, cutter.active);
         inOutContentHash = this.updateFnv64BoolValue(inOutContentHash, cutter.syncFromTransform);
@@ -67,14 +61,7 @@ class CsgSnapshotIdentityBuilder{
         inOutContentHash = this.updateFnv64ByteSpan(inOutContentHash, cutter.parameterBytes);
     }
 
-    public void updateCsgFrameStateCutterTransformSignature(
-        const EntityID entity,
-        const CsgCutterComponent cutter,
-        const VectorSingle position,
-        const VectorSingle rotation,
-        const VectorSingle scale,
-        mut u64 inOutContentHash
-    )const{
+    public void updateCsgFrameStateCutterTransformSignature(const EntityID entity, const CsgCutterComponent cutter, const VectorSingle position, const VectorSingle rotation, const VectorSingle scale, mut u64 inOutContentHash)const{
         inOutContentHash = UpdateFnv64U32(inOutContentHash, entity.id);
         inOutContentHash = this.updateFnv64BoolValue(inOutContentHash, cutter.active);
         inOutContentHash = this.updateFnv64BoolValue(inOutContentHash, cutter.syncFromTransform);
@@ -132,24 +119,14 @@ class CsgSnapshotIdentityBuilder{
         }
     }
 
-    public void initializeShadowCutterSnapshotHashes(
-        const u64 shapeRegistryRevision,
-        const usize receiverCount,
-        mut u64 outContentIdentity,
-        mut u64 outIdentity
-    )const{
+    public void initializeShadowCutterSnapshotHashes(const u64 shapeRegistryRevision, const usize receiverCount, mut u64 outContentIdentity, mut u64 outIdentity)const{
         u64 seed = UpdateFnv64U64(14695981039346656037ul, shapeRegistryRevision);
         seed = UpdateFnv64U64(seed, cast<u64>(receiverCount));
         outContentIdentity = seed;
         outIdentity = seed;
     }
 
-    public void updateShadowReceiverSnapshotHeaderHashes(
-        const CsgShadowReceiverInput receiver,
-        const b8 drawStateActive,
-        mut u64 inOutContentIdentity,
-        mut u64 inOutIdentity
-    )const{
+    public void updateShadowReceiverSnapshotHeaderHashes(const CsgShadowReceiverInput receiver, const b8 drawStateActive, mut u64 inOutContentIdentity, mut u64 inOutIdentity)const{
         inOutContentIdentity = UpdateFnv64U32(inOutContentIdentity, receiver.entity.id);
         inOutContentIdentity = UpdateFnv64Byte(inOutContentIdentity, cast<u8>(receiver.receiverPass));
         inOutIdentity = UpdateFnv64U32(inOutIdentity, receiver.entity.id);
@@ -163,15 +140,7 @@ class CsgSnapshotIdentityBuilder{
         }
     }
 
-    public void updateShadowCutterSnapshotHashes(
-        const EntityID entity,
-        const Name shapeType,
-        const MatrixSingle worldToShape,
-        const MatrixSingle shapeToWorld,
-        const Span<u8> parameters,
-        mut u64 inOutContentIdentity,
-        mut u64 inOutIdentity
-    )const{
+    public void updateShadowCutterSnapshotHashes(const EntityID entity, const Name shapeType, const MatrixSingle worldToShape, const MatrixSingle shapeToWorld, const Span<u8> parameters, mut u64 inOutContentIdentity, mut u64 inOutIdentity)const{
         inOutContentIdentity = UpdateFnv64U32(inOutContentIdentity, entity.id);
         inOutContentIdentity = UpdateFnv64NameHash(inOutContentIdentity, shapeType.hash());
         inOutContentIdentity = this.updateFnv64ByteSpan(inOutContentIdentity, parameters);
@@ -182,11 +151,7 @@ class CsgSnapshotIdentityBuilder{
         inOutIdentity = this.updateFnv64ByteSpan(inOutIdentity, parameters);
     }
 
-    public void updateShadowReceiverSnapshotRangeHashes(
-        const CsgShadowReceiverRangeGpu range,
-        mut u64 inOutContentIdentity,
-        mut u64 inOutIdentity
-    )const{
+    public void updateShadowReceiverSnapshotRangeHashes(const CsgShadowReceiverRangeGpu range, mut u64 inOutContentIdentity, mut u64 inOutIdentity)const{
         inOutIdentity = this.updateFnv64ShadowReceiverRangeGpu(inOutIdentity, range);
         inOutContentIdentity = this.updateFnv64ShadowReceiverRangeGpu(inOutContentIdentity, range);
     }

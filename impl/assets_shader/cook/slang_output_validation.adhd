@@ -10,11 +10,7 @@ b8 ValidateNonEmptyCompilerVersionText(const StringView compilerPathText, const 
     return false;
 }
 
-b8 ValidateUnexpectedCompilerDiagnosticsEmpty(
-    const StringView shaderName,
-    const StringView variantName,
-    const StringView diagnostics
-){
+b8 ValidateUnexpectedCompilerDiagnosticsEmpty(const StringView shaderName, const StringView variantName, const StringView diagnostics){
     if(diagnostics.empty())
         return true;
 

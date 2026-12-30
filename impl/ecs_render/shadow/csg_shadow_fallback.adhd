@@ -45,9 +45,7 @@ b8 NwbCsgRayPrepareHardwareRay(
     const VectorSingle currentTranslation = VectorSingle(current.translation, 0.0f);
     queryOrigin = NwbRotateVectorByQuaternion(localOrigin * currentScale, currentRotation) + currentTranslation;
     queryDirection = NwbRotateVectorByQuaternion(localDirection * currentScale, currentRotation);
-    return IsFinite(VectorSingle(queryOrigin.xyz, 0.0f))
-        && IsFinite(VectorSingle(queryDirection.xyz, 0.0f))
-        && Dot(queryDirection.xyz, queryDirection.xyz) > 0.0f;
+    return IsFinite(VectorSingle(queryOrigin.xyz, 0.0f)) && IsFinite(VectorSingle(queryDirection.xyz, 0.0f)) && Dot(queryDirection.xyz, queryDirection.xyz) > 0.0f;
 }
 #endif
 
@@ -152,12 +150,7 @@ u32 NwbCsgShadowRayInstanceOptics(
         }
     }
 
-    const VectorSingle absorption3 = VectorSingle(
-        cast<f32>(optics.absorption.x),
-        cast<f32>(optics.absorption.y),
-        cast<f32>(optics.absorption.z),
-        0.0f
-    );
+    const VectorSingle absorption3 = VectorSingle(cast<f32>(optics.absorption.x), cast<f32>(optics.absorption.y), cast<f32>(optics.absorption.z), 0.0f);
     NwbShadowAccumulateChord(accumulator, optics.chord, absorption3, optics.interfaceTransmission);
     NwbCsgShadowAccumulateOpenOptics(accumulator, visitor.optics);
     return 0u;

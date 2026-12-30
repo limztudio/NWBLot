@@ -315,7 +315,13 @@ void GpuTaskGraph::discardAndDestroyUnappendedPayload(void* const payload, const
         discardPayload(payload);
 }
 
-Expected<GpuGraphResourceId> GpuTaskGraph::appendResourceWithinMutation(const GpuGraphResourceDesc& desc, const ResourceQueueAdmissionSnapshot* const queueAdmission, const ResourceBinding& binding, const DeclarationMutationScope& mutationAccess, const GpuGraphResourceImportIndex::ResourceLookupHint* const lookupHint){
+Expected<GpuGraphResourceId> GpuTaskGraph::appendResourceWithinMutation(
+    const GpuGraphResourceDesc& desc,
+    const ResourceQueueAdmissionSnapshot* const queueAdmission,
+    const ResourceBinding& binding,
+    const DeclarationMutationScope& mutationAccess,
+    const GpuGraphResourceImportIndex::ResourceLookupHint* const lookupHint
+){
     if(!mutationAccess.validFor(*this))
         return MakeUnexpected(Failure{});
 

@@ -81,14 +81,7 @@ class ShadowPrepareGraphTask{
             return false;
         const ShadowPrepareConfirmState st = this.m_confirmState.deref();
         mut RendererRayTracingSystem rtRef = this.m_rtRef;
-        const auto shadowResourcesPrepared = rtRef.recordPreflightShadowVisibilityResources(
-            commandList,
-            targetsRef,
-            st.sceneTlasBuildGraphOwned,
-            st.meshBlasBuildsGraphOwned,
-            st.meshSwBvhBuildsGraphOwned,
-            st.preparedMeshSwBvhBuildsRecordedByGraph
-        );
+        const auto shadowResourcesPrepared = rtRef.recordPreflightShadowVisibilityResources(commandList, targetsRef, st.sceneTlasBuildGraphOwned, st.meshBlasBuildsGraphOwned, st.meshSwBvhBuildsGraphOwned, st.preparedMeshSwBvhBuildsRecordedByGraph);
         if(!shadowResourcesPrepared.has_value())
             return false;
         outcomeRef.ready = shadowResourcesPrepared.value();
@@ -101,10 +94,7 @@ class ShadowPrepareGraphTask{
             this.m_targetsRef.bindless.slotsUploaded = true;
         this.m_rtRef.confirmPreparedShadowTraceGeometryNormalization();
         if(st.rayTraceMaterialContextSlotsUploadPending){
-            this.m_rtRef.confirmPreparedRayTraceMaterialContextSlotsUpload(
-                st.rayTraceMaterialContextSlots,
-                st.rayTraceMaterialContextSlotsBufferIdentity
-            );
+            this.m_rtRef.confirmPreparedRayTraceMaterialContextSlotsUpload(st.rayTraceMaterialContextSlots, st.rayTraceMaterialContextSlotsBufferIdentity);
         }
         if(st.csgTraceContextUploadPending)
             this.m_rtRef.confirmPreparedCsgTraceContextUpload(st.csgTraceContextUploadHash, st.csgTraceContextUploadByteSize, st.csgTraceContextUploadBufferIdentity);
@@ -145,14 +135,7 @@ Expected<Name> DeriveShadowPrepareSwBvhBuildIdentity(const Name meshName){
     return DeriveName(meshName, s_ShadowPrepareSwBvhBuildSuffix);
 }
 
-b8 ValidateShadowPreparePlanOwnership(
-    const b8 sceneTlasBuildGraphOwned,
-    const b8 hasSceneTlas,
-    const b8 meshBlasBuildsGraphOwned,
-    const usize preparedMeshBlasBuildCount,
-    const b8 meshSwBvhBuildsGraphOwned,
-    const usize preparedMeshSwBvhBuildCount
-){
+b8 ValidateShadowPreparePlanOwnership(const b8 sceneTlasBuildGraphOwned, const b8 hasSceneTlas, const b8 meshBlasBuildsGraphOwned, const usize preparedMeshBlasBuildCount, const b8 meshSwBvhBuildsGraphOwned, const usize preparedMeshSwBvhBuildCount){
     if(sceneTlasBuildGraphOwned && !hasSceneTlas){
         warning("RendererSystem: frozen scene TLAS build has no imported acceleration structure");
         return false;
@@ -188,7 +171,16 @@ b8 HasAccelStructBuildStatesGraphOwned(const b8 sceneTlasBuildGraphOwned, const 
     return sceneTlasBuildGraphOwned || meshBlasBuildsGraphOwned;
 }
 
-b8 AppendShadowSoftwareBvhClear(const GpuTaskSchedulingHint scheduling, const Expected<Name> identity, const StringView label, const GpuGraphResourceId destination, const u32 clearValue, mut GpuTaskGraph graph, mut GpuTaskId firstTask, mut GpuTaskId dependency){
+b8 AppendShadowSoftwareBvhClear(
+    const GpuTaskSchedulingHint scheduling,
+    const Expected<Name> identity,
+    const StringView label,
+    const GpuGraphResourceId destination,
+    const u32 clearValue,
+    mut GpuTaskGraph graph,
+    mut GpuTaskId firstTask,
+    mut GpuTaskId dependency
+){
     if(!identity.has_value())
         return false;
     GpuTaskSchedulingHint taskScheduling = scheduling;
@@ -281,27 +273,12 @@ b8 ShadowPrepareGraphCoordinator::declareDeferredShadowPrepareTask(
 ){
 
     this.resetShadowPrepareTaskState();
-    if(
-        !deferredTargets.valid()
-        || !deferredTargets.bindless.valid()
-        || !context.rayTracing.shadowVisibilityResourcesPreflighted()
-        || !currentBindlessSlots.valid()
-        || !materialContextSlots.valid()
-    )
+    if(!deferredTargets.valid() || !deferredTargets.bindless.valid() || !context.rayTracing.shadowVisibilityResourcesPreflighted() || !currentBindlessSlots.valid() || !materialContextSlots.valid())
         return false;
 
     ShadowPrepareUploadChain uploads;
     ShadowPrepareUploadChainBuilder uploadChainBuilder(context.graph, context.graphics, context.rayTracing);
-    const b8 uploadsDeclared = uploadChainBuilder.declare(
-        ShadowPrepareUploadInputs(
-            deferredTargets,
-            rayTracingResources,
-            rayTracingShadowResources,
-            currentBindlessSlots,
-            materialContextSlots
-        ),
-        uploads
-    );
+    const b8 uploadsDeclared = uploadChainBuilder.declare(ShadowPrepareUploadInputs(deferredTargets, rayTracingResources, rayTracingShadowResources, currentBindlessSlots, materialContextSlots), uploads);
     if(!uploadsDeclared)
         return false;
     this.m_deferredBindlessSlotsUploadTask = uploads.tasks.bindlessSlots;
@@ -322,14 +299,7 @@ b8 ShadowPrepareGraphCoordinator::declareDeferredShadowPrepareTask(
     const Span<PreparedMeshBlasBuild> preparedMeshBlasBuilds = context.rayTracing.preparedMeshBlasBuilds();
     const b8 meshSwBvhBuildsGraphOwned = context.rayTracing.preparedMeshSwBvhBuildsReady();
     const Span<PreparedMeshSwBvhBuild> preparedMeshSwBvhBuilds = context.rayTracing.preparedMeshSwBvhBuilds();
-    if(!ValidateShadowPreparePlanOwnership(
-        sceneTlasBuildGraphOwned,
-        rayTracingShadowResources.sceneTlas.valid(),
-        meshBlasBuildsGraphOwned,
-        preparedMeshBlasBuilds.size(),
-        meshSwBvhBuildsGraphOwned,
-        preparedMeshSwBvhBuilds.size()
-    ))
+    if(!ValidateShadowPreparePlanOwnership(sceneTlasBuildGraphOwned, rayTracingShadowResources.sceneTlas.valid(), meshBlasBuildsGraphOwned, preparedMeshBlasBuilds.size(), meshSwBvhBuildsGraphOwned, preparedMeshSwBvhBuilds.size()))
         return false;
     const b8 meshBlasGeometryBuildInputStatesGraphOwned = ResolveMeshBlasGeometryBuildInputStatesGraphOwned(meshBlasBuildsGraphOwned, softwareTraceResourcesPrepared, meshSwBvhBuildsGraphOwned);
     const b8 pureSoftwareMeshSwBvhBuildsGraphOwnedCandidate = meshSwBvhBuildsGraphOwned && !context.rayTracing.shadowVisibilityHardwareSupported();
@@ -503,26 +473,14 @@ b8 ShadowPrepareGraphCoordinator::declareDeferredShadowPrepareTask(
         boundsScheduling.mergeWithPrevious = shadowPrepareDependency.valid();
         boundsScheduling.allowMergeAcrossConsumerFrontier = true;
         GpuTaskDesc boundsDesc;
-        boundsDesc
-            .setIdentity(Name("shadow.prepare.csg_bounds_finalize"))
-            .setMarkerLabel("CSG Receiver Bounds Finalize")
-            .setScheduling(boundsScheduling)
-            .setResourceUses(boundsUses)
-        ;
+        boundsDesc.setIdentity(Name("shadow.prepare.csg_bounds_finalize")).setMarkerLabel("CSG Receiver Bounds Finalize").setScheduling(boundsScheduling).setResourceUses(boundsUses);
         if(shadowPrepareDependency.valid())
             boundsDesc.setDependency(shadowPrepareDependency);
         if(!uploads.pendingContextReadCompletions.empty())
             boundsDesc.setExternalDependencies(uploads.pendingContextReadCompletions);
         GpuGraphComputePass boundsPass(boundsDesc, context.graph, context.graphics, context.rayTracing.kernelPipelineCache());
         boundsPass.setRequiresPrimaryGraphicsQueue(true);
-        const auto boundsTaskResult = GpuGraphDispatchGroups(
-            boundsPass,
-            CsgReceiverBoundsFinalizePipeline,
-            1u,
-            1u,
-            1u,
-            GpuBuffer<u32>(context.rayTracing.csgTraceContextUavHeapHandle().slot())
-        );
+        const auto boundsTaskResult = GpuGraphDispatchGroups(boundsPass, CsgReceiverBoundsFinalizePipeline, 1u, 1u, 1u, GpuBuffer<u32>(context.rayTracing.csgTraceContextUavHeapHandle().slot()));
         if(!boundsTaskResult.has_value())
             return false;
         shadowPrepareDependency = boundsTaskResult.value();
@@ -573,17 +531,7 @@ b8 ShadowPrepareGraphCoordinator::declareDeferredShadowPrepareTask(
         return false;
     }
     const Shared<ShadowPrepareConfirmState> confirmState = confirmStateResult.value();
-    const auto deferredShadowPrepareTaskResult = context.graph.addPayloadTask(
-        desc,
-        ShadowPrepareGraphTask(
-            context.rayTracing,
-            this.m_shadowPreparationOutcome,
-            deferredTargets,
-            timingTicket,
-            confirmState,
-            deferredTargets.bindless.slotsUploaded
-        )
-    );
+    const auto deferredShadowPrepareTaskResult = context.graph.addPayloadTask(desc, ShadowPrepareGraphTask(context.rayTracing, this.m_shadowPreparationOutcome, deferredTargets, timingTicket, confirmState, deferredTargets.bindless.slotsUploaded));
     if(!deferredShadowPrepareTaskResult.has_value()){
         this.m_deferredShadowPrepareTask = GpuTaskId();
         warning("RendererSystem: could not declare shared shadow-preparation task");
@@ -640,9 +588,7 @@ Expected<GpuTaskId> ShadowAccelerationFinalizeBuilder::declare(
         for(const GpuTaskResourceUse use : accelStructFinalizeResourceUses)
             accelStructFinalizeResources.push_back(use.resource);
         GpuGraphResourceSetDesc setDesc;
-        setDesc.setIdentity(Name(s_ShadowPrepareAccelStructFinalizeResources))
-                .setMarkerLabel("Shadow Prepare Accel-Struct Finalize Resources")
-                .setMembers(accelStructFinalizeResources);
+        setDesc.setIdentity(Name(s_ShadowPrepareAccelStructFinalizeResources)).setMarkerLabel("Shadow Prepare Accel-Struct Finalize Resources").setMembers(accelStructFinalizeResources);
         const auto accelStructFinalizeSetResult = this.m_graph.importResourceSet(setDesc);
         if(accelStructFinalizeSetResult.has_value())
             accelStructFinalizeSet = accelStructFinalizeSetResult.value();
@@ -659,12 +605,7 @@ Expected<GpuTaskId> ShadowAccelerationFinalizeBuilder::declare(
     accelStructFinalizeScheduling.mergeWithPrevious = true;
     accelStructFinalizeScheduling.allowMergeAcrossConsumerFrontier = true;
     GpuTaskDesc accelStructFinalizeDesc;
-    accelStructFinalizeDesc
-        .setIdentity(Name(s_ShadowPrepareAccelStructFinalize))
-        .setMarkerLabel("Shadow Preparation Accel-Struct Finalize")
-        .setScheduling(accelStructFinalizeScheduling)
-        .setDependency(prepareTask)
-    ;
+    accelStructFinalizeDesc.setIdentity(Name(s_ShadowPrepareAccelStructFinalize)).setMarkerLabel("Shadow Preparation Accel-Struct Finalize").setScheduling(accelStructFinalizeScheduling).setDependency(prepareTask);
     const Array<GpuTaskResourceSetUse, 1u> finalizeSets(accelStructFinalizeSetUse);
     if(accelStructFinalizeSetGraphOwned)
         accelStructFinalizeDesc.setResourceSetUses(finalizeSets);
@@ -689,17 +630,28 @@ void ShadowPreparePacketValidator::validate(const GpuCompiledGraphReadView compi
     outResult.softwareSceneRefitMerged =
         (!pipeline.m_shadowPrepareGraph.m_sceneBvhRefitInputsUploadTask.valid()
             || (pipeline.m_shadowPrepareGraph.m_deferredShadowPrepareSceneRefitTask.valid() && compiledPlan.tasksSharePacket(pipeline.m_shadowPrepareGraph.m_deferredShadowPrepareTask, pipeline.m_shadowPrepareGraph.m_sceneBvhRefitInputsUploadTask)))
-        && (!pipeline.m_shadowPrepareGraph.m_deferredShadowPrepareSceneRefitTask.valid()
-            || compiledPlan.tasksSharePacket(pipeline.m_shadowPrepareGraph.m_deferredShadowPrepareTask, pipeline.m_shadowPrepareGraph.m_deferredShadowPrepareSceneRefitTask))
+        && (!pipeline.m_shadowPrepareGraph.m_deferredShadowPrepareSceneRefitTask.valid() || compiledPlan.tasksSharePacket(pipeline.m_shadowPrepareGraph.m_deferredShadowPrepareTask, pipeline.m_shadowPrepareGraph.m_deferredShadowPrepareSceneRefitTask))
     ;
-    outResult.accelStructFinalizeMerged = !pipeline.m_shadowPrepareGraph.m_deferredShadowPrepareAccelStructFinalizeTask.valid() || compiledPlan.tasksSharePacket(pipeline.m_shadowPrepareGraph.m_deferredShadowPrepareTask, pipeline.m_shadowPrepareGraph.m_deferredShadowPrepareAccelStructFinalizeTask);
-    outResult.bindlessSlotsUploadMerged = !pipeline.m_shadowPrepareGraph.m_deferredBindlessSlotsUploadTask.valid() || compiledPlan.tasksSharePacket(pipeline.m_shadowPrepareGraph.m_deferredShadowPrepareTask, pipeline.m_shadowPrepareGraph.m_deferredBindlessSlotsUploadTask);
+    outResult.accelStructFinalizeMerged =
+        !pipeline.m_shadowPrepareGraph.m_deferredShadowPrepareAccelStructFinalizeTask.valid()
+        || compiledPlan.tasksSharePacket(pipeline.m_shadowPrepareGraph.m_deferredShadowPrepareTask, pipeline.m_shadowPrepareGraph.m_deferredShadowPrepareAccelStructFinalizeTask)
+    ;
+    outResult.bindlessSlotsUploadMerged =
+        !pipeline.m_shadowPrepareGraph.m_deferredBindlessSlotsUploadTask.valid()
+        || compiledPlan.tasksSharePacket(pipeline.m_shadowPrepareGraph.m_deferredShadowPrepareTask, pipeline.m_shadowPrepareGraph.m_deferredBindlessSlotsUploadTask)
+    ;
     outResult.rayTraceMaterialContextSlotsUploadMerged =
         (!pipeline.m_shadowPrepareGraph.m_rayTraceMaterialContextSlotsUploadTask.valid() || compiledPlan.tasksSharePacket(pipeline.m_shadowPrepareGraph.m_deferredShadowPrepareTask, pipeline.m_shadowPrepareGraph.m_rayTraceMaterialContextSlotsUploadTask))
         && (!pipeline.m_shadowPrepareGraph.m_csgTraceContextUploadTask.valid() || compiledPlan.tasksSharePacket(pipeline.m_shadowPrepareGraph.m_deferredShadowPrepareTask, pipeline.m_shadowPrepareGraph.m_csgTraceContextUploadTask))
     ;
-    outResult.causticEmissionTargetsUploadMerged = !pipeline.m_shadowPrepareGraph.m_causticEmissionTargetsUploadTask.valid() || compiledPlan.tasksSharePacket(pipeline.m_shadowPrepareGraph.m_deferredShadowPrepareTask, pipeline.m_shadowPrepareGraph.m_causticEmissionTargetsUploadTask);
-    outResult.surfelFrameConstantsUploadMerged = !pipeline.m_shadowPrepareGraph.m_surfelFrameConstantsUploadTask.valid() || compiledPlan.tasksSharePacket(pipeline.m_shadowPrepareGraph.m_deferredShadowPrepareTask, pipeline.m_shadowPrepareGraph.m_surfelFrameConstantsUploadTask);
+    outResult.causticEmissionTargetsUploadMerged =
+        !pipeline.m_shadowPrepareGraph.m_causticEmissionTargetsUploadTask.valid()
+        || compiledPlan.tasksSharePacket(pipeline.m_shadowPrepareGraph.m_deferredShadowPrepareTask, pipeline.m_shadowPrepareGraph.m_causticEmissionTargetsUploadTask)
+    ;
+    outResult.surfelFrameConstantsUploadMerged =
+        !pipeline.m_shadowPrepareGraph.m_surfelFrameConstantsUploadTask.valid()
+        || compiledPlan.tasksSharePacket(pipeline.m_shadowPrepareGraph.m_deferredShadowPrepareTask, pipeline.m_shadowPrepareGraph.m_surfelFrameConstantsUploadTask)
+    ;
     outResult.shadowMaterialContextUploadsMerged =
         (!pipeline.m_shadowPrepareGraph.m_tlasInstancesUploadTask.valid() || compiledPlan.tasksSharePacket(pipeline.m_shadowPrepareGraph.m_deferredShadowPrepareTask, pipeline.m_shadowPrepareGraph.m_tlasInstancesUploadTask))
         && (!pipeline.m_shadowPrepareGraph.m_shadowInstanceMaterialUploadTask.valid() || compiledPlan.tasksSharePacket(pipeline.m_shadowPrepareGraph.m_deferredShadowPrepareTask, pipeline.m_shadowPrepareGraph.m_shadowInstanceMaterialUploadTask))
@@ -713,13 +665,7 @@ void ShadowPreparePacketValidator::validate(const GpuCompiledGraphReadView compi
     ;
 }
 
-b8 ShadowSoftwareBvhBuildChain::declare(
-    const Span<PreparedMeshSwBvhGraphResources> pureSoftwareMeshSwBvhGraphResources,
-    mut GpuTimingSubmissionTicket timingTicket,
-    mut GpuTaskId shadowPrepareDependency,
-    mut GpuTaskId firstTask,
-    mut GpuTaskId lastTask
-){
+b8 ShadowSoftwareBvhBuildChain::declare(const Span<PreparedMeshSwBvhGraphResources> pureSoftwareMeshSwBvhGraphResources, mut GpuTimingSubmissionTicket timingTicket, mut GpuTaskId shadowPrepareDependency, mut GpuTaskId firstTask, mut GpuTaskId lastTask){
     GpuTaskSchedulingHint clearScheduling;
     clearScheduling.cost = GpuTaskCostHint::Tiny;
     clearScheduling.forceSubmissionBoundary = false;
@@ -735,7 +681,8 @@ b8 ShadowSoftwareBvhBuildChain::declare(
     for(const PreparedMeshSwBvhGraphResources resources : pureSoftwareMeshSwBvhGraphResources){
         const PreparedMeshSwBvhBuild build = resources.build;
         if(!build.performRefit){
-            if(!AppendShadowSoftwareBvhClear(clearScheduling, DeriveShadowPrepareSwBvhKeysClearIdentity(build.meshName), "Shadow Prepare SW-BVH Sort-Key Clear", resources.sortKeys, s_BvhInvalid, this.m_graph, firstTask, buildDependency)
+            if(
+                !AppendShadowSoftwareBvhClear(clearScheduling, DeriveShadowPrepareSwBvhKeysClearIdentity(build.meshName), "Shadow Prepare SW-BVH Sort-Key Clear", resources.sortKeys, s_BvhInvalid, this.m_graph, firstTask, buildDependency)
                 || !AppendShadowSoftwareBvhClear(clearScheduling, DeriveShadowPrepareSwBvhParentClearIdentity(build.meshName), "Shadow Prepare SW-BVH Parent Clear", resources.parent, s_BvhInvalid, this.m_graph, firstTask, buildDependency)
             ){
                 warning("RendererSystem: could not declare pure software BVH sentinel clears");
@@ -747,13 +694,15 @@ b8 ShadowSoftwareBvhBuildChain::declare(
             return false;
         }
 
-        const Array<GpuTaskResourceUse, s_ShadowPrepareSwBvhBuildResourceUseCount> buildResourceUses(ReadUse(resources.position, ResourceStates::ShaderResource),
+        const Array<GpuTaskResourceUse, s_ShadowPrepareSwBvhBuildResourceUseCount> buildResourceUses(
+            ReadUse(resources.position, ResourceStates::ShaderResource),
             ReadUse(resources.triangleIndex, ResourceStates::ShaderResource),
             ReadWriteUse(resources.node, ResourceStates::UnorderedAccess),
             ReadWriteUse(resources.parent, ResourceStates::UnorderedAccess),
             ReadWriteUse(resources.sortKeys, ResourceStates::UnorderedAccess),
             ReadWriteUse(resources.sortPayload, ResourceStates::UnorderedAccess),
-            ReadWriteUse(resources.visitCounter, ResourceStates::UnorderedAccess));
+            ReadWriteUse(resources.visitCounter, ResourceStates::UnorderedAccess)
+        );
         const auto buildIdentity = DeriveShadowPrepareSwBvhBuildIdentity(build.meshName);
         if(!buildIdentity.has_value()){
             warning("RendererSystem: could not declare pure software BVH build callback");
@@ -764,10 +713,7 @@ b8 ShadowSoftwareBvhBuildChain::declare(
         mut RendererRayTracingSystem rtRef = this.m_raytracingSystem;
         GpuGraphComputePass buildPass(buildDesc, this.m_graph, this.m_raytracingSystem.graphics(), this.m_raytracingSystem.kernelPipelineCache());
         buildPass.setTimingTicket(timingTicket);
-        const auto buildTaskResult = buildPass.submitBatch(
-            lambda[mut rtRef, const build](mut GpuKernelCommandContext cmdCtx, const GpuTaskRecordContext context) -> b8{
-                return rtRef.recordPreparedMeshSwBvhBuildAfterGraphClears(cmdCtx.commandList(), build);
-            });
+        const auto buildTaskResult = buildPass.submitBatch(lambda[mut rtRef, const build](mut GpuKernelCommandContext cmdCtx, const GpuTaskRecordContext context) -> b8{ return rtRef.recordPreparedMeshSwBvhBuildAfterGraphClears(cmdCtx.commandList(), build); });
         if(!buildTaskResult.has_value()){
             warning("RendererSystem: could not declare pure software BVH build callback");
             return false;

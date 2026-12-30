@@ -240,11 +240,7 @@ Name ResolveReflectionDepthReduceTaskName(const u32 mipIndex){
     }
 }
 
-u32 BuildReflectionDepthPyramidMips(
-    const u32 width,
-    const u32 height,
-    mut Array<ReflectionDepthPyramidMip, s_ReflectionMaxDepthMips> outMips
-){
+u32 BuildReflectionDepthPyramidMips(const u32 width, const u32 height, mut Array<ReflectionDepthPyramidMip, s_ReflectionMaxDepthMips> outMips){
     u32 mipCount = 0u;
     u32 mipWidth = width;
     u32 mipHeight = height;

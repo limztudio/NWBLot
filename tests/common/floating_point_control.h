@@ -28,6 +28,11 @@ inline constexpr i32 s_SeedPowerError = E2BIG;
 inline constexpr b8 s_HasPowerStatus = true;
 inline constexpr u32 s_DenormalSave = _DN_SAVE;
 inline constexpr u32 s_DenormalFlush = _DN_FLUSH;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 inline void WriteRawStatus(const u64 value)noexcept{ __asm__ __volatile__("msr fpsr, %0" : : "r"(value)); }
 [[nodiscard]] inline u64 ReadRawStatus()noexcept{
     u64 value = 0;
@@ -38,6 +43,11 @@ inline void WriteRawStatus(const u64 value)noexcept{ __asm__ __volatile__("msr f
 inline constexpr b8 s_HasPowerStatus = false;
 inline constexpr u32 s_DenormalSave = 0u;
 inline constexpr u32 s_DenormalFlush = 0u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 inline void WriteRawStatus(u64)noexcept{}
 [[nodiscard]] inline u64 ReadRawStatus()noexcept{ return 0u; }
 #endif
@@ -52,10 +62,20 @@ inline void ClearNativeStatus()noexcept{}
 
 #if defined(FOUNDATION_HAS_SSE2) || defined(FOUNDATION_HAS_AVX)
 inline constexpr b8 s_HasMxcsr = true;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [[nodiscard]] inline u32 ReadMxcsr()noexcept{ return _mm_getcsr(); }
 inline void WriteMxcsr(const u32 value)noexcept{ _mm_setcsr(value); }
 #else
 inline constexpr b8 s_HasMxcsr = false;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [[nodiscard]] inline u32 ReadMxcsr()noexcept{ return 0u; }
 inline void WriteMxcsr(u32)noexcept{}
 #endif
@@ -68,6 +88,11 @@ inline constexpr u32 s_UnderflowMask = _EM_UNDERFLOW, s_InexactMask = _EM_INEXAC
 inline constexpr u32 s_ControlExceptionMask = _MCW_EM, s_ControlDenormalMask = _MCW_DN;
 inline constexpr u32 s_InvalidException = EXCEPTION_FLT_INVALID_OPERATION, s_OverflowException = EXCEPTION_FLT_OVERFLOW;
 inline constexpr u32 s_ZeroDivideException = EXCEPTION_FLT_DIVIDE_BY_ZERO, s_UnderflowException = EXCEPTION_FLT_UNDERFLOW;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [[nodiscard]] inline b8 UpdateControl(u32& current, u32 value, u32 mask)noexcept{ return _controlfp_s(&current, value, mask) == 0; }
 [[nodiscard]] inline u32 ClearMappedStatus()noexcept{ return _clearfp(); }
 
@@ -82,6 +107,11 @@ inline constexpr b8 s_HasWindowsTraps = false;
 inline constexpr u32 s_InvalidMask = 0, s_OverflowMask = 0, s_ZeroDivideMask = 0, s_UnderflowMask = 0, s_InexactMask = 0;
 inline constexpr u32 s_ControlExceptionMask = 0, s_ControlDenormalMask = 0;
 inline constexpr u32 s_InvalidException = 0, s_OverflowException = 0, s_ZeroDivideException = 0, s_UnderflowException = 0;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [[nodiscard]] inline b8 UpdateControl(u32&, u32, u32)noexcept{ return false; }
 [[nodiscard]] inline u32 ClearMappedStatus()noexcept{ return 0; }
 template<typename Function>

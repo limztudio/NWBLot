@@ -21,6 +21,10 @@ const StringView s_HttpReadinessEndpoint = "/ready";
 const StringView s_HttpMessageUploadEndpoint = "/";
 const StringView s_HttpAuthorizationHeaderName = "Authorization";
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 b8 IsReadinessProbeRequest(const StringView method, const StringView url, const StringView readinessToken){
     if(readinessToken.empty())
         return false;
@@ -157,8 +161,7 @@ class LogHttpService : NoCopy{
     private u32 finishTelemetry(const BinaryByteView bytes){
         const auto result = ProcessTelemetryUpload(bytes, this.m_telemetry);
         if(result.rawCleanupError){
-            const String detail = StringFormat("Telemetry raw stream was stored but staging cleanup failed: raw='{}' staging_retained={} error={}",
-                PathToString(result.rawPath), result.rawStagingRetained, result.rawCleanupError.value());
+            const String detail = StringFormat("Telemetry raw stream was stored but staging cleanup failed: raw='{}' staging_retained={} error={}", PathToString(result.rawPath), result.rawStagingRetained, result.rawCleanupError.value());
             this.messages.post(detail, LogType::Error);
         }
         this.messages.post(result.message, result.type);

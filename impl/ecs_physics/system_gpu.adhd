@@ -153,12 +153,7 @@ void PhysicsSystem::processGpuResidentStepEvents(const f32 stepDt, const b8 pres
     }
 
     const Span<u32> slotToBodyId = this.m_gpuDispatcher.residentSlotToBodyIdSpan();
-    ApplyGpuResidentEventsToWorld(
-        Span<GpuPhysicsEvent>(this.m_gpuResidentEventsScratch),
-        slotToBodyId,
-        this.m_physicsWorld,
-        this.m_gpuEventDecoder
-    );
+    ApplyGpuResidentEventsToWorld(Span<GpuPhysicsEvent>(this.m_gpuResidentEventsScratch), slotToBodyId, this.m_physicsWorld, this.m_gpuEventDecoder);
 
     const b8 overflowNeedsResync = this.m_gpuDispatcher.lastResidentEventBatchHadOverflow();
     b8 hasFallbackPairs = false;
@@ -171,12 +166,7 @@ void PhysicsSystem::processGpuResidentStepEvents(const f32 stepDt, const b8 pres
         if(evType == s_GpuEventFluidSplash){
             const u32 bodyId = ResolvePhysicsGpuResidentBodyId(slotToBodyId, ev.header.y);
             const u32 fluidIdx = ev.header.z;
-            if(
-                processGpuEnvFluids
-                && bodyId < this.m_physicsWorld.m_bodies.size()
-                && this.m_physicsWorld.m_bodies[bodyId].alive
-                && cast<usize>(fluidIdx) < gpuFluidCount
-            ){
+            if(processGpuEnvFluids && bodyId < this.m_physicsWorld.m_bodies.size() && this.m_physicsWorld.m_bodies[bodyId].alive && cast<usize>(fluidIdx) < gpuFluidCount){
                 FluidCandidateSample sample;
                 sample.bodyId = this.m_physicsWorld.makeBodyId(bodyId);
                 sample.submergedFraction = ev.pointImpulse.w;
@@ -268,11 +258,7 @@ void PhysicsSystem::processGpuResidentStepEvents(const f32 stepDt, const b8 pres
                 if(!body.alive || body.type != BodyType::Dynamic)
                     continue;
                 const BodyId bId = this.m_physicsWorld.makeBodyId(sim.bodyId);
-                if(
-                    preserveExistingMoveEvents
-                    && body.bodyMoveIndex < cast<u32>(this.m_physicsWorld.m_bodyMoveEvents.size())
-                    && this.m_physicsWorld.m_bodyMoveEvents[body.bodyMoveIndex].bodyId == bId
-                ){
+                if(preserveExistingMoveEvents && body.bodyMoveIndex < cast<u32>(this.m_physicsWorld.m_bodyMoveEvents.size()) && this.m_physicsWorld.m_bodyMoveEvents[body.bodyMoveIndex].bodyId == bId){
                     this.m_physicsWorld.m_bodyMoveEvents[body.bodyMoveIndex].positionFlags = f32x3_u32(VectorSingle(sim.transform.position), 0u);
                     this.m_physicsWorld.m_bodyMoveEvents[body.bodyMoveIndex].rotation = sim.transform.rotation;
                 }
@@ -345,18 +331,10 @@ void PhysicsSystem::pollGpuResidentAsyncBodyMoveEvents(){
 
 b8 PhysicsSystem::applyExplosion(const ExplosionDef def){
     const VectorSingle pos = VectorSingle(def.position);
-    if(
-        !IsValidPositionVec3(pos)
-        || !IsFinite(VectorSingle(def.radius, def.falloff, def.impulsePerLength, 0.0f))
-        || def.radius < 0.0f
-        || def.falloff < 0.0f
-        || (def.radius + def.falloff) <= 0.0f
-        || def.impulsePerLength == 0.0f
-    )
+    if(!IsValidPositionVec3(pos) || !IsFinite(VectorSingle(def.radius, def.falloff, def.impulsePerLength, 0.0f)) || def.radius < 0.0f || def.falloff < 0.0f || (def.radius + def.falloff) <= 0.0f || def.impulsePerLength == 0.0f)
         return true;
     const b8 canUseGpu =
-        (this.m_gpuDispatcher.isGpuResidentDirtyCpu()
-            || (this.m_physicsWorld.m_def.gpuResidentMode && this.m_physicsWorld.m_backendMode != PhysicsBackendMode::CpuOnly))
+        (this.m_gpuDispatcher.isGpuResidentDirtyCpu() || (this.m_physicsWorld.m_def.gpuResidentMode && this.m_physicsWorld.m_backendMode != PhysicsBackendMode::CpuOnly))
         && !def.checkOcclusion
         && !(def.useCustomFilter && this.m_physicsWorld.m_customFilterCallback.has_value())
         && (def.filter.categoryBits >> 32u) == 0u

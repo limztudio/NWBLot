@@ -33,10 +33,7 @@ struct LoadedHeaderEntry{
     return !exportName.empty() ? exportName : declName;
 }
 
-[[nodiscard]] slang::DeclReflection* FindChildDeclByScopedName(
-    slang::DeclReflection* root,
-    const MStringView targetName
-){
+[[nodiscard]] slang::DeclReflection* FindChildDeclByScopedName(slang::DeclReflection* root, const MStringView targetName){
     if(!root || targetName.empty())
         return nullptr;
 
@@ -72,11 +69,7 @@ struct LoadedHeaderEntry{
     return nullptr;
 }
 
-[[nodiscard]] b8 DoesSingleSlangFunctionMatch(
-    slang::FunctionReflection* fn,
-    const MethodDecl& decl,
-    const SymbolTable& symbols
-){
+[[nodiscard]] b8 DoesSingleSlangFunctionMatch(slang::FunctionReflection* fn, const MethodDecl& decl, const SymbolTable& symbols){
     if(!fn)
         return false;
     const u32 slangParamCount = SlangApi::GetFunctionParameterCount(fn);
@@ -94,9 +87,7 @@ struct LoadedHeaderEntry{
     for(usize i = 0u; i < decl.params.size(); ++i){
         const ParamDecl& p = decl.params[i];
         slang::VariableReflection* sv = SlangApi::GetFunctionParameter(fn, static_cast<u32>(i));
-        const ParamPassingMode::Enum expectedMode = SlangApi::VariableHasModifier(sv, slang::Modifier::Out)
-            ? ParamPassingMode::Out
-            : (SlangApi::VariableHasModifier(sv, slang::Modifier::InOut) ? ParamPassingMode::Mut : ParamPassingMode::Const);
+        const ParamPassingMode::Enum expectedMode = SlangApi::VariableHasModifier(sv, slang::Modifier::Out) ? ParamPassingMode::Out : (SlangApi::VariableHasModifier(sv, slang::Modifier::InOut) ? ParamPassingMode::Mut : ParamPassingMode::Const);
         if(p.mode != expectedMode)
             return false;
         if(p.type && !AreAdhdAndSlangTypesCompatible(*p.type, symbols, SlangApi::GetVariableType(sv)))
@@ -107,13 +98,7 @@ struct LoadedHeaderEntry{
     return true;
 }
 
-[[nodiscard]] Expected<void, MString> ValidateFunctionMatch(
-    const MethodDecl& decl,
-    const SymbolTable& symbols,
-    const b8 isStructMethod,
-    slang::DeclReflection* targetDecl,
-    MetaArena& arena
-){
+[[nodiscard]] Expected<void, MString> ValidateFunctionMatch(const MethodDecl& decl, const SymbolTable& symbols, const b8 isStructMethod, slang::DeclReflection* targetDecl, MetaArena& arena){
     slang::DeclReflection* resolvedDecl = targetDecl;
     if(SlangApi::GetDeclarationKind(resolvedDecl) == slang::DeclReflection::Kind::Generic){
         if(slang::GenericReflection* g = SlangApi::AsGenericDeclaration(resolvedDecl))
@@ -173,12 +158,7 @@ struct LoadedHeaderEntry{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 SlangExternResolver::ResolveTranslationUnit(
-    const SlangExternResolveOptions& options,
-    MetaArena& arena,
-    TranslationUnit& unit,
-    MVector<ParseError>& outErrors
-){
+b8 SlangExternResolver::ResolveTranslationUnit(const SlangExternResolveOptions& options, MetaArena& arena, TranslationUnit& unit, MVector<ParseError>& outErrors){
     MVector<MStringView> headersToLoad(arena);
     auto recordHeader = [&](const MStringView rawHdr){
         const MStringView stripped = StripHeaderDelimiters(rawHdr);
@@ -355,10 +335,7 @@ b8 SlangExternResolver::ResolveTranslationUnit(
         for(MethodDecl* m : cls->methods){
             if(!m || m->isResolvedExtern || m->isConstructor)
                 continue;
-            const MStringView mTarget = __hidden_slang_extern_resolver::LookupExportOrName(
-                StripScopePrefix(m->slangExportName),
-                m->name
-            );
+            const MStringView mTarget = __hidden_slang_extern_resolver::LookupExportOrName(StripScopePrefix(m->slangExportName), m->name);
             slang::DeclReflection* mDecl = __hidden_slang_extern_resolver::FindChildDeclByScopedName(structDecl, mTarget);
             if(!mDecl){
                 MString msg("Slang extern method '", arena);

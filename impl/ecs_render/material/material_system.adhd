@@ -25,13 +25,7 @@ class MaterialPassGatherOutputs{
     public mut MaterialTypedInstanceRangeVector materialTypedRanges;
     public mut MaterialTypedByteDataVector materialTypedBytes;
 
-    public MaterialPassGatherOutputs(
-        mut MaterialPassDrawItemPartitions draws,
-        mut InstanceGpuDataVector instances,
-        mut CsgFrameGpuData frame,
-        mut MaterialTypedInstanceRangeVector ranges,
-        mut MaterialTypedByteDataVector bytes
-    ){
+    public MaterialPassGatherOutputs(mut MaterialPassDrawItemPartitions draws, mut InstanceGpuDataVector instances, mut CsgFrameGpuData frame, mut MaterialTypedInstanceRangeVector ranges, mut MaterialTypedByteDataVector bytes){
         this.drawItems = draws;
         this.instanceData = instances;
         this.csgFrameData = frame;
@@ -151,9 +145,23 @@ class RendererMaterialSystem : IPreparedMaterialLookup, MoveOnly{
     public u32 preparedTransparentScreenHeight()const{ return this.m_materialState.m_preparedTransparentStreams.transparentScreenHeight; }
     public b8 prepareMaterialPassResources(const FramebufferHandle framebuffer, const MaterialPipelinePass pass, const b8 transparent, const CsgFrameState csgFrameState);
     public b8 prepareMaterialPassResources(const FramebufferHandle framebuffer, const MaterialPipelinePass pass, const b8 transparent, const CsgFrameState csgFrameState, const Optional<const NwbMeshViewBuffer> csgWorkRegionMeshViewState);
-    public b8 prepareMaterialPassResources(const FramebufferHandle framebuffer, const FramebufferHandle surfaceFramebuffer, const MaterialPipelinePass pass, const b8 transparent, const CsgFrameState csgFrameState, const Optional<const NwbMeshViewBuffer> csgWorkRegionMeshViewState);
+    public b8 prepareMaterialPassResources(
+        const FramebufferHandle framebuffer,
+        const FramebufferHandle surfaceFramebuffer,
+        const MaterialPipelinePass pass,
+        const b8 transparent,
+        const CsgFrameState csgFrameState,
+        const Optional<const NwbMeshViewBuffer> csgWorkRegionMeshViewState
+    );
     public b8 prepareMaterialPassResources(const FramebufferHandle framebuffer, const MaterialPipelinePass pass, const b8 transparent, const CsgFrameState csgFrameState, const AvboitFrameTargets avboitTargets);
-    public b8 prepareMaterialPassResources(const FramebufferHandle framebuffer, const MaterialPipelinePass pass, const b8 transparent, const CsgFrameState csgFrameState, const AvboitFrameTargets avboitTargets, const Optional<const NwbMeshViewBuffer> csgWorkRegionMeshViewState);
+    public b8 prepareMaterialPassResources(
+        const FramebufferHandle framebuffer,
+        const MaterialPipelinePass pass,
+        const b8 transparent,
+        const CsgFrameState csgFrameState,
+        const AvboitFrameTargets avboitTargets,
+        const Optional<const NwbMeshViewBuffer> csgWorkRegionMeshViewState
+    );
     public b8 prepareTransparentMaterialPasses(const Span<TransparentPassPrepareDesc> passes, const CsgFrameState csgFrameState, const b8 avboitTargetsValid, const Optional<const NwbMeshViewBuffer> csgWorkRegionMeshViewState);
     public void gatherMaterialPassDrawItems(
         const FramebufferHandle framebuffer,
@@ -208,8 +216,7 @@ class RendererMaterialSystem : IPreparedMaterialLookup, MoveOnly{
         mut MaterialTypedConstantRangeMap inOutConstantRanges,
         mut MaterialTypedByteContentRangeMap inOutMutableRanges
     ){
-        const auto constant = FindOrAppendMaterialConstantTypedByteRange(materialInfo.materialName, materialInfo.typedLayoutHash,
-            materialInfo.constantTypedBytes, inOutMaterialTypedBytes, inOutConstantRanges);
+        const auto constant = FindOrAppendMaterialConstantTypedByteRange(materialInfo.materialName, materialInfo.typedLayoutHash, materialInfo.constantTypedBytes, inOutMaterialTypedBytes, inOutConstantRanges);
         if(!constant.has_value())
             return MakeUnexpected(Failure());
         Optional<const MaterialInstanceComponent> instance;
@@ -240,8 +247,23 @@ class RendererMaterialSystem : IPreparedMaterialLookup, MoveOnly{
     public MaterialPassBufferSnapshot materialPassBufferSnapshot()const;
     public void prepareMaterialPassInstanceUploadData(const CsgGraphResourceSnapshot csgResources, mut Span<NwbMeshInstanceData> instanceData);
     private void releaseMaterialResourceReferences();
-    private b8 prepareMaterialPassResourcesImpl(const FramebufferHandle framebuffer, const FramebufferHandle surfaceFramebuffer, const MaterialPipelinePass pass, const b8 transparent, const CsgFrameState csgFrameState, const b8 avboitTargetsValid, const Optional<const NwbMeshViewBuffer> csgWorkRegionMeshViewState);
-    private b8 prepareTransparentMaterialPassesImpl(mut World world, const borrow MeshSystem ecsMeshes, const Span<TransparentPassPrepareDesc> passes, const CsgFrameState csgFrameState, const Optional<const NwbMeshViewBuffer> csgWorkRegionMeshViewState, const Optional<const CsgFrameReceiverLookup> lookup);
+    private b8 prepareMaterialPassResourcesImpl(
+        const FramebufferHandle framebuffer,
+        const FramebufferHandle surfaceFramebuffer,
+        const MaterialPipelinePass pass,
+        const b8 transparent,
+        const CsgFrameState csgFrameState,
+        const b8 avboitTargetsValid,
+        const Optional<const NwbMeshViewBuffer> csgWorkRegionMeshViewState
+    );
+    private b8 prepareTransparentMaterialPassesImpl(
+        mut World world,
+        const borrow MeshSystem ecsMeshes,
+        const Span<TransparentPassPrepareDesc> passes,
+        const CsgFrameState csgFrameState,
+        const Optional<const NwbMeshViewBuffer> csgWorkRegionMeshViewState,
+        const Optional<const CsgFrameReceiverLookup> lookup
+    );
 }
 
 

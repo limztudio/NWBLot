@@ -280,12 +280,7 @@ void VerifyPhysicsEdgeCases_HighLevelSubsystemsAndSnapshot(){
         const BodyId boxId = world.createBody(boxBd).value();
         ASSERT_TRUE(world.createHullShape(boxId, ShapeDef(), MakeBoxHull(0.8f, 0.5f, 0.8f, 0.0f).value()).has_value());
 
-        SoftBody cloth = CreateClothGrid(
-            VectorSingle(3.0f, 4.0f, 0.0f, 0.0f),
-            VectorSingle(1.0f, 0.0f, 0.0f, 0.0f),
-            VectorSingle(0.0f, 0.0f, 1.0f, 0.0f),
-            3u, 3u, 0.5f, 0.5f, 0.002f, 0.005f
-        );
+        SoftBody cloth = CreateClothGrid(VectorSingle(3.0f, 4.0f, 0.0f, 0.0f), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), 3u, 3u, 0.5f, 0.5f, 0.002f, 0.005f);
         cloth.particles[0u].isFixed = true;
         cloth.particles[2u].isFixed = true;
         cloth.particles[6u].isFixed = true;
@@ -633,13 +628,16 @@ void VerifyPhysicsEdgeCases_VehicleRagdollCharacterAndArticulationSnapshot(){
         bones[2u].shapeType = RagdollBoneShapeType::Hull;
         for(u32 iz = 0u; iz < 2u; ++iz){
             f32 zc = -0.12f;
-            if(iz != 0u) zc = 0.12f;
+            if(iz != 0u)
+                zc = 0.12f;
             for(u32 iy = 0u; iy < 2u; ++iy){
                 f32 yc = -0.18f;
-                if(iy != 0u) yc = 0.18f;
+                if(iy != 0u)
+                    yc = 0.18f;
                 for(u32 ix = 0u; ix < 2u; ++ix){
                     f32 xc = -0.12f;
-                    if(ix != 0u) xc = 0.12f;
+                    if(ix != 0u)
+                        xc = 0.12f;
                     bones[2u].hullVertices.push_back(f32x4(xc, yc, zc, 0.0f));
                 }
             }

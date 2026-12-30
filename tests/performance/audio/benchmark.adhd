@@ -286,8 +286,7 @@ b8 Measure(const Scenario spec){
                 return false;
         }
     }
-    ConsoleWrite(StringFormat("{{\"name\":\"{}\",\"blocksPerSample\":{},\"checksum\":{},\"medianNsPerBlock\":{:.2f}}}\n",
-        spec.label, blocks, checksum, samples[s_Measurements / 2u]));
+    ConsoleWrite(StringFormat("{{\"name\":\"{}\",\"blocksPerSample\":{},\"checksum\":{},\"medianNsPerBlock\":{:.2f}}}\n", spec.label, blocks, checksum, samples[s_Measurements / 2u]));
     return true;
 }
 

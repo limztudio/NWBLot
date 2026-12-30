@@ -271,14 +271,7 @@ struct GpuForMethodUsageTrace{
     return false;
 }
 
-[[nodiscard]] Expr* MakeVectorReductionIdentityExpr(
-    MetaArena& arena,
-    const MStringView vecBase,
-    const MStringView laneBase,
-    const u8 lanes,
-    const GpuForReductionKind::Enum kind,
-    const SourceSpan span
-){
+[[nodiscard]] Expr* MakeVectorReductionIdentityExpr(MetaArena& arena, const MStringView vecBase, const MStringView laneBase, const u8 lanes, const GpuForReductionKind::Enum kind, const SourceSpan span){
     Expr* callee = AllocateAstNode<Expr>(arena);
     callee->kind = ExprKind::Identifier;
     callee->text = vecBase;
@@ -384,13 +377,7 @@ struct GpuForMethodUsageTrace{
 }
 
 template<typename ExprT>
-[[nodiscard]] b8 TryDecomposeAssignReduction(
-    ExprT& expr,
-    ExprT*& outTargetExpr,
-    GpuForReductionKind::Enum& outKind,
-    ExprT*& outOtherOperand,
-    b8& outSubtractRhs
-)noexcept{
+[[nodiscard]] b8 TryDecomposeAssignReduction(ExprT& expr, ExprT*& outTargetExpr, GpuForReductionKind::Enum& outKind, ExprT*& outOtherOperand, b8& outSubtractRhs)noexcept{
     outTargetExpr = nullptr;
     outKind = GpuForReductionKind::None;
     outOtherOperand = nullptr;
@@ -412,14 +399,7 @@ template<typename ExprT>
     }
     if(expr.op != TokenType::Equal)
         return false;
-    if(expr.rhs->kind == ExprKind::Call
-        && expr.rhs->lhs
-        && expr.rhs->lhs->kind == ExprKind::Identifier
-        && expr.rhs->callTemplateArgs.empty()
-        && expr.rhs->arguments.size() == 2u
-        && expr.rhs->arguments[0]
-        && expr.rhs->arguments[1])
-    {
+    if(expr.rhs->kind == ExprKind::Call && expr.rhs->lhs && expr.rhs->lhs->kind == ExprKind::Identifier && expr.rhs->callTemplateArgs.empty() && expr.rhs->arguments.size() == 2u && expr.rhs->arguments[0] && expr.rhs->arguments[1]){
         GpuForReductionKind::Enum mmKind = GpuForReductionKind::None;
         if(expr.rhs->lhs->text == "Min")
             mmKind = GpuForReductionKind::Min;
@@ -513,9 +493,7 @@ public:
 
     void finalizeWriteOnly()noexcept{
         for(GpuForCaptureInfo& cap : m_captures){
-            cap.writeOnlyKind = (cap.mutated && !cap.hasRead && cap.unconditionalWholeWrite)
-                ? static_cast<u8>(GpuForWriteOnlyKind::FullStatic)
-                : static_cast<u8>(GpuForWriteOnlyKind::None);
+            cap.writeOnlyKind = (cap.mutated && !cap.hasRead && cap.unconditionalWholeWrite) ? static_cast<u8>(GpuForWriteOnlyKind::FullStatic) : static_cast<u8>(GpuForWriteOnlyKind::None);
         }
     }
 
@@ -649,10 +627,7 @@ public:
         GpuForReductionKind::Enum redKind = GpuForReductionKind::None;
         const Expr* redOther = nullptr;
         b8 redSubtractRhs = false;
-        if(TryDecomposeAssignReduction(expr, redTarget, redKind, redOther, redSubtractRhs)
-            && redTarget
-            && isReductionCapturableTarget(*redTarget))
-        {
+        if(TryDecomposeAssignReduction(expr, redTarget, redKind, redOther, redSubtractRhs) && redTarget && isReductionCapturableTarget(*redTarget)){
             if(!m_inCapturedMethod || redTarget->kind == ExprKind::ThisMember || unwrapMemberRootIsThis(*redTarget)){
                 if(recordTargetReduction(*redTarget, redKind)){
                     if(redOther)
@@ -663,7 +638,8 @@ public:
         }
 
         if(!m_inCapturedMethod && !m_inConditionalOrLoopBranch && !m_sawEarlyExit){
-            if(expr.kind == ExprKind::Binary
+            if(
+                expr.kind == ExprKind::Binary
                 && expr.op == TokenType::Equal
                 && expr.lhs
                 && expr.rhs
@@ -673,13 +649,14 @@ public:
                 && isWholeCapturableTarget(*expr.lhs->lhs)
                 && m_axisNames.size() == 1u
                 && expr.lhs->rhs->kind == ExprKind::Identifier
-                && expr.lhs->rhs->text == m_axisNames[0])
-            {
+                && expr.lhs->rhs->text == m_axisNames[0]
+            ){
                 scanExpr(*expr.rhs, false);
                 recordWholeTargetUnconditionalWrite(*expr.lhs->lhs);
                 return;
             }
-            if(expr.kind == ExprKind::Call
+            if(
+                expr.kind == ExprKind::Call
                 && expr.lhs
                 && expr.lhs->kind == ExprKind::MemberAccess
                 && expr.lhs->text == "store"
@@ -688,8 +665,8 @@ public:
                 && expr.arguments.size() == 2u
                 && expr.arguments[0]
                 && expr.arguments[1]
-                && isTopLevelAxisCoordExpr(*expr.arguments[0]))
-            {
+                && isTopLevelAxisCoordExpr(*expr.arguments[0])
+            ){
                 scanExpr(*expr.arguments[1], false);
                 recordWholeTargetUnconditionalWrite(*expr.lhs->lhs);
                 return;
@@ -782,9 +759,7 @@ public:
             if(expr.lhs){
                 if(expr.lhs->kind == ExprKind::Identifier){
                     const usize argCount = expr.arguments.size();
-                    freeCallee = (expr.resolvedCallee && !expr.resolvedCallee->declaringClass)
-                        ? expr.resolvedCallee
-                        : m_symbols.findFreeFunction(expr.lhs->text, &argCount);
+                    freeCallee = (expr.resolvedCallee && !expr.resolvedCallee->declaringClass) ? expr.resolvedCallee : m_symbols.findFreeFunction(expr.lhs->text, &argCount);
                     if(!freeCallee && findOuterVariable(expr.lhs->text))
                         scanExpr(*expr.lhs, false);
                 }
@@ -818,23 +793,8 @@ public:
                             }
                             callHintScope = Span<const ScopedVarInfo>(methodScope.data(), methodScope.size());
                         }
-                        m_checker.buildCallArgHints(
-                            m_ownerClass,
-                            &activeMethod,
-                            Span<const Expr* const>(expr.arguments.data(), expr.arguments.size()),
-                            callHintScope,
-                            argTypeNames,
-                            argIsMut
-                        );
-                        MethodDecl* candidate = m_symbols.findClassMethod(
-                            *m_ownerClass,
-                            expr.lhs->text,
-                            &argCount,
-                            m_isConstThis,
-                            false,
-                            Span<const MStringView>(argTypeNames.data(), argTypeNames.size()),
-                            Span<const u8>(argIsMut.data(), argIsMut.size())
-                        );
+                        m_checker.buildCallArgHints(m_ownerClass, &activeMethod, Span<const Expr* const>(expr.arguments.data(), expr.arguments.size()), callHintScope, argTypeNames, argIsMut);
+                        MethodDecl* candidate = m_symbols.findClassMethod(*m_ownerClass, expr.lhs->text, &argCount, m_isConstThis, false, Span<const MStringView>(argTypeNames.data(), argTypeNames.size()), Span<const u8>(argIsMut.data(), argIsMut.size()));
                         if(candidate && candidate->isStatic && candidate->hasBody && !candidate->isExtern){
                             classCallee = candidate;
                         }
@@ -872,8 +832,7 @@ public:
                     }
                 }
                 else{
-                    b8 isMutMemberCall = expr.lhs->kind == ExprKind::MemberAccess
-                        && BuiltinTypeSemantics::IsGpuMutatingMethodName(expr.lhs->text);
+                    b8 isMutMemberCall = expr.lhs->kind == ExprKind::MemberAccess && BuiltinTypeSemantics::IsGpuMutatingMethodName(expr.lhs->text);
                     if(!isMutMemberCall && expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs){
                         if(expr.resolvedCallee){
                             if(!expr.resolvedCallee->isConst)
@@ -908,9 +867,7 @@ public:
                             };
                             if(const ClassDecl* recvCls = resolveClassFromExpr(resolveClassFromExpr, *expr.lhs->lhs)){
                                 for(const MethodDecl* cm : recvCls->methods){
-                                    if(cm && !cm->isConstructor && !cm->isDestructor && !cm->isOperator
-                                        && !cm->isStatic && cm->name == expr.lhs->text
-                                        && cm->acceptsArgCount(expr.arguments.size()) && !cm->isConst){
+                                    if(cm && !cm->isConstructor && !cm->isDestructor && !cm->isOperator && !cm->isStatic && cm->name == expr.lhs->text && cm->acceptsArgCount(expr.arguments.size()) && !cm->isConst){
                                         isMutMemberCall = true;
                                         break;
                                     }
@@ -985,12 +942,7 @@ private:
         return cur && cur->kind == ExprKind::ThisMember && !cur->text.empty();
     }
 
-    [[nodiscard]] b8 tryExtractMemberChainTarget(
-        const Expr& e,
-        const ScopedVarInfo*& outOuter,
-        const FieldDecl*& outOwnerField,
-        MVector<MStringView>& outChain
-    )const noexcept{
+    [[nodiscard]] b8 tryExtractMemberChainTarget(const Expr& e, const ScopedVarInfo*& outOuter, const FieldDecl*& outOwnerField, MVector<MStringView>& outChain)const noexcept{
         outOuter = nullptr;
         outOwnerField = nullptr;
         outChain.clear();
@@ -1042,9 +994,7 @@ private:
             const FieldDecl* f = SymbolTable::FindClassField(*cls, memName);
             if(!f || f->isStatic || !f->type)
                 return false;
-            stepType = cls->templateParams.empty()
-                ? f->type
-                : m_symbols.substituteTypeParams(f->type, cls->templateParams, unw);
+            stepType = cls->templateParams.empty() ? f->type : m_symbols.substituteTypeParams(f->type, cls->templateParams, unw);
         }
         if(!stepType)
             return false;
@@ -1079,9 +1029,7 @@ private:
         for(const GpuForCaptureInfo& cap : m_captures){
             if(cap.memberChain.size() != revChain.size())
                 continue;
-            const b8 sameRoot = ov
-                ? (cap.outerVar && cap.outerVar->name == ov->name)
-                : (cap.ownerField == of);
+            const b8 sameRoot = ov ? (cap.outerVar && cap.outerVar->name == ov->name) : (cap.ownerField == of);
             if(!sameRoot)
                 continue;
             b8 match = true;
@@ -1109,11 +1057,7 @@ private:
     [[nodiscard]] b8 isTopLevelAxisCoordExpr(const Expr& e)const noexcept{
         if(m_axisNames.size() == 1u)
             return e.kind == ExprKind::Identifier && e.text == m_axisNames[0];
-        if(e.kind != ExprKind::Call
-            || !e.lhs
-            || e.lhs->kind != ExprKind::Identifier
-            || !BuiltinTypeSemantics::IsIntegerVectorConstructorForDims(e.lhs->text, m_axisNames.size())
-            || e.arguments.size() != m_axisNames.size())
+        if(e.kind != ExprKind::Call || !e.lhs || e.lhs->kind != ExprKind::Identifier || !BuiltinTypeSemantics::IsIntegerVectorConstructorForDims(e.lhs->text, m_axisNames.size()) || e.arguments.size() != m_axisNames.size())
             return false;
         for(usize i = 0u; i < m_axisNames.size(); ++i){
             const Expr* arg = e.arguments[i];
@@ -1180,12 +1124,7 @@ private:
             m_activeMethodTraces.back().usesWholeThis = true;
     }
 
-    b8 recordCapture(
-        const MStringView name,
-        const b8 mutated,
-        const b8 fromReduction = false,
-        const GpuForReductionKind::Enum redKind = GpuForReductionKind::None
-    ){
+    b8 recordCapture(const MStringView name, const b8 mutated, const b8 fromReduction = false, const GpuForReductionKind::Enum redKind = GpuForReductionKind::None){
         if(m_inCapturedMethod || name.empty() || ContainsStringView(m_localNames, name))
             return false;
         const ScopedVarInfo* outer = findOuterVariable(name);
@@ -1243,12 +1182,7 @@ private:
         refs.push_back(field);
     }
 
-    b8 recordFieldCapture(
-        const FieldDecl* const field,
-        const b8 mutated,
-        const b8 fromReduction = false,
-        const GpuForReductionKind::Enum redKind = GpuForReductionKind::None
-    ){
+    b8 recordFieldCapture(const FieldDecl* const field, const b8 mutated, const b8 fromReduction = false, const GpuForReductionKind::Enum redKind = GpuForReductionKind::None){
         if(!field)
             return false;
         recordFieldTraceRef(field);
@@ -1293,9 +1227,7 @@ private:
         const b8 isUnconditionalWrite
     ){
         for(GpuForCaptureInfo& existing : m_captures){
-            const b8 matchedRoot = outerVar
-                ? (existing.outerVar && existing.outerVar->name == outerVar->name)
-                : (existing.ownerField == ownerField);
+            const b8 matchedRoot = outerVar ? (existing.outerVar && existing.outerVar->name == outerVar->name) : (existing.ownerField == ownerField);
             if(!matchedRoot || existing.memberChain.size() != memberChain.size())
                 continue;
             b8 sameChain = true;
@@ -1476,18 +1408,14 @@ b8 TypeChecker::checkStatementList(ClassDecl* ownerClass, MethodDecl& method, MV
         const ParamPassingMode::Enum declRefMode = stmt->varType ? stmt->varType->refMode : ParamPassingMode::None;
         if(declRefMode != ParamPassingMode::None)
             continue;
-        const TypeRef* effectiveType = (stmt->varType && stmt->varType->isAuto && stmt->inferredAutoType)
-            ? stmt->inferredAutoType
-            : stmt->varType;
+        const TypeRef* effectiveType = (stmt->varType && stmt->varType->isAuto && stmt->inferredAutoType) ? stmt->inferredAutoType : stmt->varType;
         if(!effectiveType || effectiveType->refMode != ParamPassingMode::None)
             continue;
         if(isRvalueTemporaryExpr(ownerClass, &method, *stmt->expr, scope))
             continue;
         const b8 requireCopy = !stmt->expr->moveAtLastUse;
         if(!layoutAnalyzer.isTypeConstructible(*effectiveType, requireCopy)){
-            reportError(errors, stmt->span, requireCopy
-                ? "cannot copy a non-copyable type"
-                : "cannot move or copy a non-constructible type");
+            reportError(errors, stmt->span, requireCopy ? "cannot copy a non-copyable type" : "cannot move or copy a non-constructible type");
             ok = false;
         }
     }
@@ -1660,11 +1588,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
         };
         struct ScopeCaseKeyHash{
             [[nodiscard]] usize operator()(const ScopeCaseKey& key)const noexcept{
-                return static_cast<usize>(MixMurmur64Finalizer(
-                    ComputeFnv64Bytes(key.a.data(), key.a.size())
-                    ^ MixMurmur64Finalizer(ComputeFnv64Bytes(key.b.data(), key.b.size()))
-                    ^ MixMurmur64Finalizer(ComputeFnv64Bytes(key.c.data(), key.c.size()))
-                ));
+                return static_cast<usize>(MixMurmur64Finalizer(ComputeFnv64Bytes(key.a.data(), key.a.size()) ^ MixMurmur64Finalizer(ComputeFnv64Bytes(key.b.data(), key.b.size())) ^ MixMurmur64Finalizer(ComputeFnv64Bytes(key.c.data(), key.c.size()))));
             }
         };
         struct ConstCaseKey{
@@ -1737,11 +1661,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                             if(IsLiteralExprKind(sc.matchExpr->kind) || sc.matchExpr->kind == ExprKind::Identifier){
                                 isDup = (prevSc.matchExpr->text == sc.matchExpr->text);
                             }
-                            else if(
-                                sc.matchExpr->kind == ExprKind::ScopeAccess
-                                && (sc.matchExpr->scopeChain.size() == 2u || sc.matchExpr->scopeChain.size() == 3u)
-                                && prevSc.matchExpr->scopeChain.size() == sc.matchExpr->scopeChain.size()
-                            ){
+                            else if(sc.matchExpr->kind == ExprKind::ScopeAccess && (sc.matchExpr->scopeChain.size() == 2u || sc.matchExpr->scopeChain.size() == 3u) && prevSc.matchExpr->scopeChain.size() == sc.matchExpr->scopeChain.size()){
                                 isDup = (prevSc.matchExpr->scopeChain[0] == sc.matchExpr->scopeChain[0]
                                     && prevSc.matchExpr->scopeChain[1] == sc.matchExpr->scopeChain[1]
                                     && (sc.matchExpr->scopeChain.size() < 3u || prevSc.matchExpr->scopeChain[2] == sc.matchExpr->scopeChain[2]));
@@ -1990,7 +1910,8 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
         const auto canCollapseInnerGpuFor = [&](const Stmt& inner) -> b8{
             if(inner.kind != StmtKind::GpuFor)
                 return false;
-            if(!stmt.name.empty()
+            if(
+                !stmt.name.empty()
                 || !stmt.parallelDependencies.empty()
                 || stmt.gpuForIsRange
                 || stmt.gpuForIsIndirect
@@ -1999,17 +1920,14 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 || !inner.parallelDependencies.empty()
                 || inner.gpuForIsRange
                 || inner.gpuForIsIndirect
-                || inner.gpuForHasCpuConsumer)
+                || inner.gpuForHasCpuConsumer
+            )
                 return false;
             const u8 outerDim = stmt.effectiveGpuForDim();
             const u8 innerDim = inner.effectiveGpuForDim();
             if(static_cast<u32>(outerDim) + static_cast<u32>(innerDim) > 3u)
                 return false;
-            if(inner.hasGpuNumThreads
-                || inner.gpuHasWaveSize
-                || inner.hasGpuCpuThreshold
-                || !inner.shaderDefines.empty()
-                || inner.gpuShaderVariantExpr != nullptr)
+            if(inner.hasGpuNumThreads || inner.gpuHasWaveSize || inner.hasGpuCpuThreshold || !inner.shaderDefines.empty() || inner.gpuShaderVariantExpr != nullptr)
                 return false;
             if(!ExprsStructurallyEqual(stmt.gpuCommandExpr, inner.gpuCommandExpr))
                 return false;
@@ -2025,9 +1943,11 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 const Expr* step = inner.gpuForStepExprs[ia];
                 if(!init || init->name.empty() || ContainsStringView(outerNamesSpan, init->name))
                     return false;
-                if(__hidden_adhd_type_checker_stmt::ExprReferencesAnyName(init->expr, outerNamesSpan)
+                if(
+                    __hidden_adhd_type_checker_stmt::ExprReferencesAnyName(init->expr, outerNamesSpan)
                     || (cond && __hidden_adhd_type_checker_stmt::ExprReferencesAnyName(cond->rhs, outerNamesSpan))
-                    || __hidden_adhd_type_checker_stmt::ExprReferencesAnyName(step, outerNamesSpan))
+                    || __hidden_adhd_type_checker_stmt::ExprReferencesAnyName(step, outerNamesSpan)
+                )
                     return false;
             }
             return true;
@@ -2064,16 +1984,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 for(const SwitchCase& sc : s->switchCases)
                     self(self, sc.statements);
                 if(s->kind == StmtKind::GpuFor){
-                    if(s->hasGpuNumThreads
-                        || s->gpuHasWaveSize
-                        || s->hasGpuCpuThreshold
-                        || !s->shaderDefines.empty()
-                        || s->gpuShaderVariantExpr != nullptr
-                        || !s->name.empty()
-                        || !s->parallelDependencies.empty()
-                        || s->gpuForIsIndirect
-                        || s->gpuForIsRange)
-                    {
+                    if(s->hasGpuNumThreads || s->gpuHasWaveSize || s->hasGpuCpuThreshold || !s->shaderDefines.empty() || s->gpuShaderVariantExpr != nullptr || !s->name.empty() || !s->parallelDependencies.empty() || s->gpuForIsIndirect || s->gpuForIsRange){
                         reportError(errors, s->span, "nested 'gpu_for' lowered inside an outer 'gpu_for' cannot use separate task, indirect, range, or dispatch/cook attributes");
                         ok = false;
                     }
@@ -2208,13 +2119,9 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 reportError(errors, stmt.span, "duplicate variable or parameter name in scope");
                 ok = false;
             }
-            const TypeRef* rangeType = stmt.gpuForRangeExpr
-                ? inferExprTypeRef(ownerClass, &method, *stmt.gpuForRangeExpr, scope)
-                : nullptr;
+            const TypeRef* rangeType = stmt.gpuForRangeExpr ? inferExprTypeRef(ownerClass, &method, *stmt.gpuForRangeExpr, scope) : nullptr;
             const TypeRef* rangeUnw = rangeType ? m_symbols.unwrapTypeAlias(rangeType) : nullptr;
-            rangeBufBaseName = rangeUnw
-                ? m_symbols.resolveBaseTypeName(rangeUnw->name)
-                : (stmt.gpuForRangeExpr ? inferExprBaseType(ownerClass, &method, *stmt.gpuForRangeExpr, scope) : MStringView{});
+            rangeBufBaseName = rangeUnw ? m_symbols.resolveBaseTypeName(rangeUnw->name) : (stmt.gpuForRangeExpr ? inferExprBaseType(ownerClass, &method, *stmt.gpuForRangeExpr, scope) : MStringView{});
             const b8 isValidRangeContainer =
                 rangeBufBaseName == "GpuSpan"
                 || BuiltinTypeSemantics::IsGpuDualSpanTypeName(rangeBufBaseName)
@@ -2247,13 +2154,10 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 }
             }
             if(elemMut && stmt.gpuForRangeExpr){
-                if((BuiltinTypeSemantics::IsGpuOwnedDualBufferTypeName(rangeBufBaseName)
-                    || rangeBufBaseName == "Vector"
-                    || rangeBufBaseName == "Array"
-                    || rangeBufBaseName == "FixedVector"
-                    || rangeBufBaseName == "Span")
-                    && !isPotentiallyMutableLvalueExpr(ownerClass, method, *stmt.gpuForRangeExpr, scope))
-                {
+                if(
+                    (BuiltinTypeSemantics::IsGpuOwnedDualBufferTypeName(rangeBufBaseName) || rangeBufBaseName == "Vector" || rangeBufBaseName == "Array" || rangeBufBaseName == "FixedVector" || rangeBufBaseName == "Span")
+                    && !isPotentiallyMutableLvalueExpr(ownerClass, method, *stmt.gpuForRangeExpr, scope)
+                ){
                     reportError(errors, stmt.gpuForRangeExpr->span, "cannot iterate with 'mut' or 'out' over a read-only container in 'gpu_for'");
                     ok = false;
                 }
@@ -2334,10 +2238,13 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                             ePtr = makeRangeElemIndexExpr(e.span);
                             return;
                         }
-                        if(e.lhs) selfExpr(selfExpr, selfStmt, e.lhs, shadowed);
-                        if(e.rhs) selfExpr(selfExpr, selfStmt, e.rhs, shadowed);
+                        if(e.lhs)
+                            selfExpr(selfExpr, selfStmt, e.lhs, shadowed);
+                        if(e.rhs)
+                            selfExpr(selfExpr, selfStmt, e.rhs, shadowed);
                         for(Expr*& a : e.arguments){
-                            if(a) selfExpr(selfExpr, selfStmt, a, shadowed);
+                            if(a)
+                                selfExpr(selfExpr, selfStmt, a, shadowed);
                         }
                         if(e.kind == ExprKind::Lambda){
                             const usize saved = shadowed.size();
@@ -2363,15 +2270,13 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                                     lc.span = e.span;
                                     e.lambdaCaptures.push_back(lc);
                                 };
-                                ensureLambdaCapture(
-                                    rangeBufPlaceholderName,
-                                    (stmt.gpuForRangeElemMode == ParamPassingMode::Const) ? ParamPassingMode::Const : ParamPassingMode::Mut
-                                );
+                                ensureLambdaCapture(rangeBufPlaceholderName, (stmt.gpuForRangeElemMode == ParamPassingMode::Const) ? ParamPassingMode::Const : ParamPassingMode::Mut);
                                 if(!ridxName.empty())
                                     ensureLambdaCapture(ridxName, ParamPassingMode::Const);
                             }
                             for(const ParamDecl& p : e.lambdaParams){
-                                if(!p.name.empty()) shadowed.push_back(p.name);
+                                if(!p.name.empty())
+                                    shadowed.push_back(p.name);
                             }
                             selfStmt(selfStmt, e.lambdaBody, shadowed);
                             shadowed.resize(saved);
@@ -2380,38 +2285,50 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                     auto rewriteRangeElemStmtList = [&](const auto& selfStmt, const Span<Stmt* const> stmts, MVector<MStringView>& shadowed) -> void{
                         const usize saved = shadowed.size();
                         for(Stmt* s : stmts){
-                            if(!s) continue;
+                            if(!s)
+                                continue;
                             if(s->kind == StmtKind::VarDecl){
-                                if(s->expr) rewriteRangeElemExpr(rewriteRangeElemExpr, selfStmt, s->expr, shadowed);
+                                if(s->expr)
+                                    rewriteRangeElemExpr(rewriteRangeElemExpr, selfStmt, s->expr, shadowed);
                                 for(Expr*& a : s->arguments){ if(a) rewriteRangeElemExpr(rewriteRangeElemExpr, selfStmt, a, shadowed); }
-                                if(!s->name.empty()) shadowed.push_back(s->name);
+                                if(!s->name.empty())
+                                    shadowed.push_back(s->name);
                                 continue;
                             }
                             if(s->kind == StmtKind::ForRange || s->kind == StmtKind::ParallelForRange){
-                                if(s->expr) rewriteRangeElemExpr(rewriteRangeElemExpr, selfStmt, s->expr, shadowed);
+                                if(s->expr)
+                                    rewriteRangeElemExpr(rewriteRangeElemExpr, selfStmt, s->expr, shadowed);
                                 const usize innerSaved = shadowed.size();
-                                if(!s->name.empty()) shadowed.push_back(s->name);
+                                if(!s->name.empty())
+                                    shadowed.push_back(s->name);
                                 selfStmt(selfStmt, s->statements, shadowed);
                                 shadowed.resize(innerSaved);
                                 continue;
                             }
                             if(s->kind == StmtKind::ForIndex || s->kind == StmtKind::ParallelForIndex){
                                 const usize innerSaved = shadowed.size();
-                                if(s->initStmt) selfStmt(selfStmt, Span<Stmt* const>(&s->initStmt, 1u), shadowed);
-                                if(s->condition) rewriteRangeElemExpr(rewriteRangeElemExpr, selfStmt, s->condition, shadowed);
-                                if(s->stepExpr) rewriteRangeElemExpr(rewriteRangeElemExpr, selfStmt, s->stepExpr, shadowed);
+                                if(s->initStmt)
+                                    selfStmt(selfStmt, Span<Stmt* const>(&s->initStmt, 1u), shadowed);
+                                if(s->condition)
+                                    rewriteRangeElemExpr(rewriteRangeElemExpr, selfStmt, s->condition, shadowed);
+                                if(s->stepExpr)
+                                    rewriteRangeElemExpr(rewriteRangeElemExpr, selfStmt, s->stepExpr, shadowed);
                                 selfStmt(selfStmt, s->statements, shadowed);
                                 shadowed.resize(innerSaved);
                                 continue;
                             }
-                            if(s->expr) rewriteRangeElemExpr(rewriteRangeElemExpr, selfStmt, s->expr, shadowed);
-                            if(s->condition) rewriteRangeElemExpr(rewriteRangeElemExpr, selfStmt, s->condition, shadowed);
-                            if(s->stepExpr) rewriteRangeElemExpr(rewriteRangeElemExpr, selfStmt, s->stepExpr, shadowed);
+                            if(s->expr)
+                                rewriteRangeElemExpr(rewriteRangeElemExpr, selfStmt, s->expr, shadowed);
+                            if(s->condition)
+                                rewriteRangeElemExpr(rewriteRangeElemExpr, selfStmt, s->condition, shadowed);
+                            if(s->stepExpr)
+                                rewriteRangeElemExpr(rewriteRangeElemExpr, selfStmt, s->stepExpr, shadowed);
                             for(Expr*& a : s->arguments){ if(a) rewriteRangeElemExpr(rewriteRangeElemExpr, selfStmt, a, shadowed); }
                             selfStmt(selfStmt, s->statements, shadowed);
                             selfStmt(selfStmt, s->elseStatements, shadowed);
                             for(SwitchCase& sc : s->switchCases){
-                                if(sc.matchExpr) rewriteRangeElemExpr(rewriteRangeElemExpr, selfStmt, sc.matchExpr, shadowed);
+                                if(sc.matchExpr)
+                                    rewriteRangeElemExpr(rewriteRangeElemExpr, selfStmt, sc.matchExpr, shadowed);
                                 selfStmt(selfStmt, sc.statements, shadowed);
                             }
                         }
@@ -2511,12 +2428,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                     }
                 }
 
-                const b8 isIncStep = stepExpr
-                    && stepExpr->kind == ExprKind::Unary
-                    && stepExpr->op == TokenType::PlusPlus
-                    && stepExpr->lhs != nullptr
-                    && stepExpr->lhs->kind == ExprKind::Identifier
-                    && stepExpr->lhs->text == idxName;
+                const b8 isIncStep = stepExpr && stepExpr->kind == ExprKind::Unary && stepExpr->op == TokenType::PlusPlus && stepExpr->lhs != nullptr && stepExpr->lhs->kind == ExprKind::Identifier && stepExpr->lhs->text == idxName;
                 Expr* stepAmountExpr = nullptr;
                 if(!isIncStep && stepExpr && stepExpr->kind == ExprKind::Binary && stepExpr->lhs && stepExpr->lhs->kind == ExprKind::Identifier && stepExpr->lhs->text == idxName && stepExpr->rhs){
                     if(stepExpr->op == TokenType::PlusEqual){
@@ -2566,9 +2478,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                     stmt.gpuForKnownNonempty &= range.count != 0u;
                     stmt.gpuForKnownEmpty |= range.count == 0u;
                     if(range.countOverflow || range.indexOverflow){
-                        reportError(errors, condExpr->rhs->span, range.countOverflow
-                            ? "'gpu_for' iteration count exceeds 32 bits on this axis"
-                            : "'gpu_for' last index does not fit the loop variable type");
+                        reportError(errors, condExpr->rhs->span, range.countOverflow ? "'gpu_for' iteration count exceeds 32 bits on this axis" : "'gpu_for' last index does not fit the loop variable type");
                         ok = false;
                     }
                 }
@@ -2599,11 +2509,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             if(stmt.gpuCpuThresholdParallel)
                 method.usesTaskScope = true;
             Expr* const threshExpr = stmt.gpuCpuThresholdExpr;
-            if(threshExpr->kind == ExprKind::Identifier
-                && ownerClass
-                && !FindScopedVar(scope, threshExpr->text)
-                && SymbolTable::FindClassField(*ownerClass, threshExpr->text))
-            {
+            if(threshExpr->kind == ExprKind::Identifier && ownerClass && !FindScopedVar(scope, threshExpr->text) && SymbolTable::FindClassField(*ownerClass, threshExpr->text)){
                 threshExpr->kind = ExprKind::ThisMember;
             }
             if(!checkExpr(false, ownerClass, scope, method, *threshExpr, errors))
@@ -2622,18 +2528,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
 
         MVector<__hidden_adhd_type_checker_stmt::GpuForCaptureInfo> captures(m_arena);
         MVector<__hidden_adhd_type_checker_stmt::GpuForCapturedMethodInfo> capturedMethods(m_arena);
-        __hidden_adhd_type_checker_stmt::GpuForCaptureCollector collector(
-            m_arena,
-            *this,
-            m_symbols,
-            ownerClass,
-            method,
-            isThisConstInScope(method, scope),
-            scope,
-            Span<const MStringView>(axisNames.data(), axisNames.size()),
-            captures,
-            capturedMethods
-        );
+        __hidden_adhd_type_checker_stmt::GpuForCaptureCollector collector(m_arena, *this, m_symbols, ownerClass, method, isThisConstInScope(method, scope), scope, Span<const MStringView>(axisNames.data(), axisNames.size()), captures, capturedMethods);
         for(const MStringView ign : rangeIdxIgnoredNames)
             collector.addIgnoredLocalName(ign);
         collector.scanStmtList(stmt.statements);
@@ -2673,8 +2568,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             MVector<MStringView> tChain(m_arena);
             if(!extractTargetPath(targetExpr, tOuter, tField, tChain))
                 return false;
-            const b8 sameRoot = (tOuter && cap.outerVar && cap.outerVar->name == tOuter->name)
-                || (tField && cap.ownerField == tField);
+            const b8 sameRoot = (tOuter && cap.outerVar && cap.outerVar->name == tOuter->name) || (tField && cap.ownerField == tField);
             if(!sameRoot || tChain.size() != cap.memberChain.size())
                 return false;
             for(usize ci = 0u; ci < tChain.size(); ++ci){
@@ -2696,14 +2590,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 continue;
             }
             const Expr* const cnt = stmt.gpuForCounts[0];
-            const b8 isSizeCall = cnt
-                && cnt->kind == ExprKind::Call
-                && cnt->arguments.empty()
-                && cnt->lhs
-                && cnt->lhs->kind == ExprKind::MemberAccess
-                && cnt->lhs->text == "size"
-                && cnt->lhs->lhs
-                && matchesTargetPath(cnt->lhs->lhs, cap);
+            const b8 isSizeCall = cnt && cnt->kind == ExprKind::Call && cnt->arguments.empty() && cnt->lhs && cnt->lhs->kind == ExprKind::MemberAccess && cnt->lhs->text == "size" && cnt->lhs->lhs && matchesTargetPath(cnt->lhs->lhs, cap);
             if(!isSizeCall)
                 cap.needsIndexedExtentCheck = true;
         }
@@ -2734,13 +2621,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
         const u32 overloadIndex = ShaderMetadataExtractor::ComputeCallableOverloadIndex(*m_activeUnit, ownerClass, method);
         const u32 helperUniqueId = m_gpuForHelperCounter++;
         MethodDecl* kernel = AllocateAstNode<MethodDecl>(m_arena);
-        const MString kernelNameStr = ShaderMetadataExtractor::FormatGpuForKernelName(
-            m_arena,
-            ownerClass ? ownerClass->name : MStringView{},
-            method.name,
-            localSeq,
-            overloadIndex
-        );
+        const MString kernelNameStr = ShaderMetadataExtractor::FormatGpuForKernelName(m_arena, ownerClass ? ownerClass->name : MStringView{}, method.name, localSeq, overloadIndex);
         kernel->name = InternArenaString(m_arena, MStringView(kernelNameStr.data(), kernelNameStr.size()));
         kernel->span = stmt.span;
         kernel->importedSourceFile = method.importedSourceFile;
@@ -2769,11 +2650,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
         for(const ShaderDefineAxis& ax : stmt.shaderDefines)
             kernel->shaderDefines.push_back(ax);
         if(stmt.gpuShaderVariantExpr){
-            if(stmt.gpuShaderVariantExpr->kind == ExprKind::Identifier
-                && ownerClass
-                && !FindScopedVar(scope, stmt.gpuShaderVariantExpr->text)
-                && SymbolTable::FindClassField(*ownerClass, stmt.gpuShaderVariantExpr->text))
-            {
+            if(stmt.gpuShaderVariantExpr->kind == ExprKind::Identifier && ownerClass && !FindScopedVar(scope, stmt.gpuShaderVariantExpr->text) && SymbolTable::FindClassField(*ownerClass, stmt.gpuShaderVariantExpr->text)){
                 stmt.gpuShaderVariantExpr->kind = ExprKind::ThisMember;
             }
             if(!checkExpr(false, ownerClass, scope, method, *stmt.gpuShaderVariantExpr, errors))
@@ -2811,9 +2688,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             MVector<MStringView> rMemberChain(m_arena);
             if(extractTargetPath(stmt.gpuForRangeExpr, rOuter, rOwnerField, rMemberChain)){
                 for(__hidden_adhd_type_checker_stmt::GpuForCaptureInfo& cap : captures){
-                    const b8 sameTarget = ((rOuter && cap.outerVar && cap.outerVar->name == rOuter->name)
-                        || (rOwnerField && cap.ownerField == rOwnerField))
-                        && rMemberChain.size() == cap.memberChain.size();
+                    const b8 sameTarget = ((rOuter && cap.outerVar && cap.outerVar->name == rOuter->name) || (rOwnerField && cap.ownerField == rOwnerField)) && rMemberChain.size() == cap.memberChain.size();
                     if(!sameTarget)
                         continue;
                     b8 chainMatch = true;
@@ -2837,24 +2712,30 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                         cap.needsIndexedExtentCheck = false;
                     }
                     auto renameRangeBufExpr = [&](const auto& selfExpr, const auto& selfStmt, Expr* e) -> void{
-                        if(!e) return;
+                        if(!e)
+                            return;
                         if(e->kind == ExprKind::Identifier && e->text == rangeBufPlaceholderName){
                             e->text = cap.rewrittenName;
                             return;
                         }
                         selfExpr(selfExpr, selfStmt, e->lhs);
                         selfExpr(selfExpr, selfStmt, e->rhs);
-                        for(Expr* a : e->arguments) selfExpr(selfExpr, selfStmt, a);
-                        if(e->kind == ExprKind::Lambda) selfStmt(selfStmt, e->lambdaBody);
+                        for(Expr* a : e->arguments)
+                            selfExpr(selfExpr, selfStmt, a);
+                        if(e->kind == ExprKind::Lambda)
+                            selfStmt(selfStmt, e->lambdaBody);
                     };
                     auto renameRangeBufStmt = [&](const auto& selfStmt, const Span<Stmt* const> stmts) -> void{
                         for(Stmt* s : stmts){
-                            if(!s) continue;
-                            if(s->initStmt) selfStmt(selfStmt, Span<Stmt* const>(&s->initStmt, 1u));
+                            if(!s)
+                                continue;
+                            if(s->initStmt)
+                                selfStmt(selfStmt, Span<Stmt* const>(&s->initStmt, 1u));
                             renameRangeBufExpr(renameRangeBufExpr, selfStmt, s->expr);
                             renameRangeBufExpr(renameRangeBufExpr, selfStmt, s->condition);
                             renameRangeBufExpr(renameRangeBufExpr, selfStmt, s->stepExpr);
-                            for(Expr* a : s->arguments) renameRangeBufExpr(renameRangeBufExpr, selfStmt, a);
+                            for(Expr* a : s->arguments)
+                                renameRangeBufExpr(renameRangeBufExpr, selfStmt, a);
                             selfStmt(selfStmt, s->statements);
                             selfStmt(selfStmt, s->elseStatements);
                             for(SwitchCase& sc : s->switchCases){
@@ -2938,9 +2819,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                     return nullptr;
                 if(f->isConst)
                     inOutReadOnly = true;
-                curType = cls->templateParams.empty()
-                    ? f->type
-                    : m_symbols.substituteTypeParams(f->type, cls->templateParams, unw);
+                curType = cls->templateParams.empty() ? f->type : m_symbols.substituteTypeParams(f->type, cls->templateParams, unw);
             }
             return curType;
         };
@@ -3003,21 +2882,10 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             const b8 isDualTexCube = BuiltinTypeSemantics::IsGpuDualTextureCubeTypeName(effCapBase);
             const b8 isDualAccel = BuiltinTypeSemantics::IsGpuDualAccelStructTypeName(effCapBase);
             const b8 hasGpuHandleCapture = capUnwrapped && GpuPartitionAnalyzer::ContainsGpuHandleField(*capUnwrapped, m_symbols, false);
-            const b8 isHostContainer = !hasGpuHandleCapture
-                && (effCapBase == "Span" || effCapBase == "Vector" || effCapBase == "Array" || effCapBase == "FixedVector");
+            const b8 isHostContainer = !hasGpuHandleCapture && (effCapBase == "Span" || effCapBase == "Vector" || effCapBase == "Array" || effCapBase == "FixedVector");
             const b8 isAutoStageHostSpan = !cap.mutated && isHostContainer;
             const b8 isAutoStageWriteBackSpan = cap.mutated && isHostContainer;
-            const b8 isWriteBackScalar = cap.mutated
-                && !hasGpuHandleCapture
-                && !isDualSpan
-                && !isOwnedDualSpan
-                && !isDualBuffer
-                && !isDualRaw
-                && !isOwnedDualRaw
-                && !ownedTexture
-                && !isDualTexCube
-                && !isDualAccel
-                && !isHostContainer;
+            const b8 isWriteBackScalar = cap.mutated && !hasGpuHandleCapture && !isDualSpan && !isOwnedDualSpan && !isDualBuffer && !isDualRaw && !isOwnedDualRaw && !ownedTexture && !isDualTexCube && !isDualAccel && !isHostContainer;
 
             TypeRef* kernelParamType = nullptr;
             MStringView kernelParamBase = effCapBase;
@@ -3082,9 +2950,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 unwrappedTex->templateArgs.push_back(capUnwrapped->templateArgs[0]);
                 kernelParamType = unwrappedTex;
                 kernelParamBase = targetTexName;
-                adaptKind = (cap.mutated && writable)
-                    ? GpuForArgAdaptKind::OwnedDualTextureWrite
-                    : GpuForArgAdaptKind::OwnedDualTextureRead;
+                adaptKind = (cap.mutated && writable) ? GpuForArgAdaptKind::OwnedDualTextureWrite : GpuForArgAdaptKind::OwnedDualTextureRead;
             }
             else if(isDualTexCube){
                 if(!capUnwrapped || capUnwrapped->templateArgs.size() != 1u || !capUnwrapped->templateArgs[0].type){
@@ -3182,8 +3048,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
 
             ParamPassingMode::Enum capMode = ParamPassingMode::Const;
             const GpuHandleKind::Enum capHandleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(kernelParamBase);
-            const b8 hasWritableHandle = BuiltinTypeSemantics::IsGpuWritableHandleKind(capHandleKind)
-                || (capHandleKind == GpuHandleKind::None && kernelParamType && GpuPartitionAnalyzer::ContainsGpuHandleField(*kernelParamType, m_symbols, true));
+            const b8 hasWritableHandle = BuiltinTypeSemantics::IsGpuWritableHandleKind(capHandleKind) || (capHandleKind == GpuHandleKind::None && kernelParamType && GpuPartitionAnalyzer::ContainsGpuHandleField(*kernelParamType, m_symbols, true));
             if(hasWritableHandle){
                 if(cap.mutated){
                     if(outerReadOnly){
@@ -3201,7 +3066,8 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             }
 
             const b8 isCpuThresholdCompatibleSampler = (capHandleKind == GpuHandleKind::Sampler || capHandleKind == GpuHandleKind::SamplerComparison);
-            if(!isDualSpan
+            if(
+                !isDualSpan
                 && !isOwnedDualSpan
                 && !isDualBuffer
                 && !isDualRaw
@@ -3212,8 +3078,8 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 && !isHostContainer
                 && !isWriteBackScalar
                 && !isCpuThresholdCompatibleSampler
-                && (capHandleKind != GpuHandleKind::None || GpuPartitionAnalyzer::ContainsGpuHandleField(*kernelParamType, m_symbols, false)))
-            {
+                && (capHandleKind != GpuHandleKind::None || GpuPartitionAnalyzer::ContainsGpuHandleField(*kernelParamType, m_symbols, false))
+            ){
                 sawNonDualHandleCapture = true;
             }
 
@@ -3265,25 +3131,17 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             stmt.gpuForArgAdaptKind.push_back(adaptKind);
             if(cap.writeOnlyKind == GpuForWriteOnlyKind::FullStatic && cap.needsIndexedExtentCheck){
                 b8 provenFull = false;
-                if(isHostContainer && effCapBase == "Array" && capUnwrapped && capUnwrapped->templateArgs.size() >= 2u
-                    && capUnwrapped->templateArgs[1].constantExpr && stmt.gpuForCounts[0])
-                {
+                if(isHostContainer && effCapBase == "Array" && capUnwrapped && capUnwrapped->templateArgs.size() >= 2u && capUnwrapped->templateArgs[1].constantExpr && stmt.gpuForCounts[0]){
                     i64 arrCountVal = 0;
                     i64 loopCountVal = 0;
-                    if(TryEvaluateExprConstant(capUnwrapped->templateArgs[1].constantExpr, m_symbols, 0u, nullptr, arrCountVal)
-                        && TryEvaluateExprConstant(stmt.gpuForCounts[0], m_symbols, 0u, nullptr, loopCountVal)
-                        && arrCountVal > 0
-                        && loopCountVal >= 0)
-                    {
+                    if(TryEvaluateExprConstant(capUnwrapped->templateArgs[1].constantExpr, m_symbols, 0u, nullptr, arrCountVal) && TryEvaluateExprConstant(stmt.gpuForCounts[0], m_symbols, 0u, nullptr, loopCountVal) && arrCountVal > 0 && loopCountVal >= 0){
                         const u64 writtenCount = static_cast<u64>(loopCountVal) + static_cast<u64>(stmt.gpuForInclusiveBound[0]);
                         if(writtenCount >= static_cast<u64>(arrCountVal))
                             provenFull = true;
                     }
                 }
                 if(!provenFull){
-                    cap.writeOnlyKind = (isHostContainer || isOwnedDualSpan)
-                        ? static_cast<u8>(GpuForWriteOnlyKind::CheckExtent1D)
-                        : static_cast<u8>(GpuForWriteOnlyKind::None);
+                    cap.writeOnlyKind = (isHostContainer || isOwnedDualSpan) ? static_cast<u8>(GpuForWriteOnlyKind::CheckExtent1D) : static_cast<u8>(GpuForWriteOnlyKind::None);
                 }
             }
             stmt.gpuForArgWriteOnly.push_back(cap.writeOnlyKind);
@@ -3542,23 +3400,8 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 else if(matchingMethods.size() > 1u && ownerClass){
                     MVector<MStringView> argTypeNames(m_arena);
                     MVector<u8> argIsMut(m_arena);
-                    buildCallArgHints(
-                        ownerClass,
-                        &curMethod,
-                        Span<const Expr* const>(e.arguments.data(), e.arguments.size()),
-                        curScope,
-                        argTypeNames,
-                        argIsMut
-                    );
-                    const MethodDecl* resolved = m_symbols.findClassMethod(
-                        *ownerClass,
-                        e.lhs->text,
-                        &origArgCount,
-                        isOuterThisConst,
-                        false,
-                        Span<const MStringView>(argTypeNames.data(), argTypeNames.size()),
-                        Span<const u8>(argIsMut.data(), argIsMut.size())
-                    );
+                    buildCallArgHints(ownerClass, &curMethod, Span<const Expr* const>(e.arguments.data(), e.arguments.size()), curScope, argTypeNames, argIsMut);
+                    const MethodDecl* resolved = m_symbols.findClassMethod(*ownerClass, e.lhs->text, &origArgCount, isOuterThisConst, false, Span<const MStringView>(argTypeNames.data(), argTypeNames.size()), Span<const u8>(argIsMut.data(), argIsMut.size()));
                     for(const __hidden_adhd_type_checker_stmt::GpuForCapturedMethodInfo* candidate : matchingMethods){
                         if(candidate->method == resolved){
                             matchedMethod = candidate;
@@ -3586,16 +3429,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                     return;
                 }
                 if(ownerClass){
-                    const MethodDecl* staticCandidate = m_symbols.findClassMethod(
-                        *ownerClass,
-                        e.lhs->text,
-                        &origArgCount,
-                        false,
-                        false,
-                        {},
-                        {},
-                        true
-                    );
+                    const MethodDecl* staticCandidate = m_symbols.findClassMethod(*ownerClass, e.lhs->text, &origArgCount, false, false, {}, {}, true);
                     if(staticCandidate && staticCandidate->isStatic){
                         const MStringView fnName = e.lhs->text;
                         e.lhs->kind = ExprKind::ScopeAccess;
@@ -3865,9 +3699,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             if(elemType)
                 elemType->refMode = ParamPassingMode::None;
             const TypeRef* capUnw = elemType ? m_symbols.unwrapTypeAlias(elemType) : nullptr;
-            const MStringView elemBase = elemType
-                ? m_symbols.resolveBaseTypeName(capUnw ? capUnw->name : elemType->name)
-                : MStringView{};
+            const MStringView elemBase = elemType ? m_symbols.resolveBaseTypeName(capUnw ? capUnw->name : elemType->name) : MStringView{};
             ScalarWriteBackPlan plan;
             plan.varName = cap.rewrittenName;
             plan.scalarBufName = cap.scalarBufName;
@@ -3989,9 +3821,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                         __hidden_adhd_type_checker_stmt::GpuForReductionKind::Enum redKind = __hidden_adhd_type_checker_stmt::GpuForReductionKind::None;
                         Expr* redOther = nullptr;
                         b8 redSubRhs = false;
-                        if(__hidden_adhd_type_checker_stmt::TryDecomposeAssignReduction(*root, redTarget, redKind, redOther, redSubRhs)
-                            && redTarget && redTarget->kind == ExprKind::Identifier)
-                        {
+                        if(__hidden_adhd_type_checker_stmt::TryDecomposeAssignReduction(*root, redTarget, redKind, redOther, redSubRhs) && redTarget && redTarget->kind == ExprKind::Identifier){
                             const ScalarWriteBackPlan* candidate = findScalarPlan(redTarget->text, Span<const MStringView>(shadowed.data(), shadowed.size()));
                             if(candidate && candidate->isPureReduction && candidate->reductionKind == redKind){
                                 matchedPlan = candidate;
@@ -4130,9 +3960,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                         __hidden_adhd_type_checker_stmt::GpuForReductionKind::Enum rk = __hidden_adhd_type_checker_stmt::GpuForReductionKind::None;
                         Expr* redOther = nullptr;
                         b8 redSubRhs = false;
-                        if(__hidden_adhd_type_checker_stmt::TryDecomposeAssignReduction(e, redTarget, rk, redOther, redSubRhs)
-                            && redOther != nullptr)
-                        {
+                        if(__hidden_adhd_type_checker_stmt::TryDecomposeAssignReduction(e, redTarget, rk, redOther, redSubRhs) && redOther != nullptr){
                             if(!isExprRoot){
                                 reportError(errors, e.span, "compound assignment on an atomic-captured 'gpu_for' scalar cannot be used as a value expression");
                                 ok = false;
@@ -4151,7 +3979,11 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                             return;
                         }
                         if(OperatorSemantics::IsCompoundOrSimpleAssignment(e.op)){
-                            reportError(errors, e.span, "non-atomic mutation of captured host scalar inside 'gpu_for' causes a data race; use a reduction/atomic operation ('+=', '-=', '*=', '|=', '&=', '^=', 'Min', 'Max', '++', '--') or write to a buffer/span");
+                            reportError(
+                                errors,
+                                e.span,
+                                "non-atomic mutation of captured host scalar inside 'gpu_for' causes a data race; use a reduction/atomic operation ('+=', '-=', '*=', '|=', '&=', '^=', 'Min', 'Max', '++', '--') or write to a buffer/span"
+                            );
                             ok = false;
                             return;
                         }
@@ -4330,8 +4162,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                         for(const SwitchCase& sc : s->switchCases)
                             self(self, sc.statements, loopDepth, switchDepth + 1u);
                     }
-                    else if(s->kind == StmtKind::While || s->kind == StmtKind::DoWhile || s->kind == StmtKind::ForRange
-                        || s->kind == StmtKind::ForIndex || s->kind == StmtKind::ParallelForRange || s->kind == StmtKind::ParallelForIndex){
+                    else if(s->kind == StmtKind::While || s->kind == StmtKind::DoWhile || s->kind == StmtKind::ForRange || s->kind == StmtKind::ForIndex || s->kind == StmtKind::ParallelForRange || s->kind == StmtKind::ParallelForIndex){
                         self(self, s->statements, loopDepth + 1u, switchDepth);
                     }
                 }
@@ -4741,12 +4572,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
         }
 
         if(stmt.hasGpuCpuThreshold && kernel->templateParams.empty()){
-            queueCpuRunCheck(
-                stmt.span,
-                kernel,
-                nullptr,
-                "'[cpu_threshold(...)]' on 'gpu_for' body uses shader-only constructs and cannot execute on CPU"
-            );
+            queueCpuRunCheck(stmt.span, kernel, nullptr, "'[cpu_threshold(...)]' on 'gpu_for' body uses shader-only constructs and cannot execute on CPU");
         }
 
         stmt.synthesizedGpuKernel = kernel;

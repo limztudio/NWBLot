@@ -46,13 +46,16 @@ ShapeProxyView CharacterController::makePrimitiveProxyViewForDef(const Character
         usize ci = 0u;
         for(u32 iz = 0u; iz < 2u; ++iz){
             f32 sz = -he.z;
-            if(iz != 0u) sz = he.z;
+            if(iz != 0u)
+                sz = he.z;
             for(u32 iy = 0u; iy < 2u; ++iy){
                 f32 sy = -he.y;
-                if(iy != 0u) sy = he.y;
+                if(iy != 0u)
+                    sy = he.y;
                 for(u32 ix = 0u; ix < 2u; ++ix){
                     f32 sx = -he.x;
-                    if(ix != 0u) sx = he.x;
+                    if(ix != 0u)
+                        sx = he.x;
                     outPts[ci] = f32x3u(sx, sy, sz);
                     ++ci;
                 }
@@ -189,14 +192,7 @@ VectorSingle CharacterController::computeLocalHalfExtent(const b8 useMulti, cons
     return Max(Abs(bMin), Abs(bMax)) + VectorSingle(0.01f, 0.01f, 0.01f, 0.0f);
 }
 
-b8 CharacterController::validateContactHit(
-    const PhysicsWorld world,
-    const ShapeId shapeId,
-    const u32 triIdx,
-    const VectorSingle point,
-    const VectorSingle outNormal,
-    const f32 penDepth
-)const{
+b8 CharacterController::validateContactHit(const PhysicsWorld world, const ShapeId shapeId, const u32 triIdx, const VectorSingle point, const VectorSingle outNormal, const f32 penDepth)const{
     if(!this.m_onContactValidateCallback.has_value())
         return true;
     CharacterContactInfo valInfo;
@@ -212,19 +208,8 @@ b8 CharacterController::validateContactHit(
     return this.m_onContactValidateCallback.value()(valInfo);
 }
 
-void CharacterController::ensureCandidateCacheForAabb(
-    const PhysicsWorld world,
-    const VectorSingle qMin,
-    const VectorSingle qMax,
-    mut b8 ioCacheValid,
-    mut VectorSingle ioCandMin,
-    mut VectorSingle ioCandMax
-){
-    if(
-        ioCacheValid
-        && qMin.x >= ioCandMin.x && qMin.y >= ioCandMin.y && qMin.z >= ioCandMin.z
-        && qMax.x <= ioCandMax.x && qMax.y <= ioCandMax.y && qMax.z <= ioCandMax.z
-    )
+void CharacterController::ensureCandidateCacheForAabb(const PhysicsWorld world, const VectorSingle qMin, const VectorSingle qMax, mut b8 ioCacheValid, mut VectorSingle ioCandMin, mut VectorSingle ioCandMax){
+    if(ioCacheValid && qMin.x >= ioCandMin.x && qMin.y >= ioCandMin.y && qMin.z >= ioCandMin.z && qMax.x <= ioCandMax.x && qMax.y <= ioCandMax.y && qMax.z <= ioCandMax.z)
         return;
     const VectorSingle pad(0.5f, 0.5f, 0.5f, 0.0f);
     if(ioCacheValid){
@@ -269,12 +254,7 @@ void CharacterController::gatherOverlapsWithCache(
     }
 }
 
-f32 CharacterController::computeRotationalQueryBound(
-    const b8 useMulti,
-    const ShapeProxyView baseView,
-    const Span<ShapeProxy> leafBases,
-    const Span<Transform3D> leafXfs
-)const{
+f32 CharacterController::computeRotationalQueryBound(const b8 useMulti, const ShapeProxyView baseView, const Span<ShapeProxy> leafBases, const Span<Transform3D> leafXfs)const{
     if(!useMulti)
         return ComputeProxyViewBoundingRadius(baseView, VectorSingle(0.0f)) + this.def.skinWidth + 0.02f;
     f32 maxR = 0.05f;
@@ -384,16 +364,7 @@ ShapeCastHit CharacterController::castValidatedWithCache(
     return ShapeCastHit();
 }
 
-b8 CharacterController::detectLedgeInternal(
-    const PhysicsWorld world,
-    const VectorSingle moveDir,
-    const f32 forwardOffset,
-    const f32 dropThreshold,
-    const b8 useCandCache,
-    const VectorSingle candMin,
-    const VectorSingle candMax,
-    mut f32 outDropDistance
-)const{
+b8 CharacterController::detectLedgeInternal(const PhysicsWorld world, const VectorSingle moveDir, const f32 forwardOffset, const f32 dropThreshold, const b8 useCandCache, const VectorSingle candMin, const VectorSingle candMax, mut f32 outDropDistance)const{
     outDropDistance = 0.0f;
     const VectorSingle up = this.upDirection();
     const VectorSingle horizRaw = moveDir - up * Dot(moveDir.xyz, up.xyz);

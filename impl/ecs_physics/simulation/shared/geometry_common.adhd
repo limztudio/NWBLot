@@ -28,16 +28,7 @@ VectorSingle NwbPhysicsClosestPointOnSegment(const VectorSingle p, const VectorS
     return NwbPhysicsClosestPointOnSegmentOut(p, a, b, dummyT);
 }
 
-void NwbPhysicsClosestPointsSegments(
-    const VectorSingle p1,
-    const VectorSingle q1,
-    const VectorSingle p2,
-    const VectorSingle q2,
-    mut f32 outS,
-    mut f32 outT,
-    mut VectorSingle outC1,
-    mut VectorSingle outC2
-){
+void NwbPhysicsClosestPointsSegments(const VectorSingle p1, const VectorSingle q1, const VectorSingle p2, const VectorSingle q2, mut f32 outS, mut f32 outT, mut VectorSingle outC1, mut VectorSingle outC2){
     const VectorSingle p13 = VectorSingle(p1.xyz, 0.0f);
     const VectorSingle q13 = VectorSingle(q1.xyz, 0.0f);
     const VectorSingle p23 = VectorSingle(p2.xyz, 0.0f);
@@ -152,13 +143,7 @@ VectorSingle NwbPhysicsClosestPointOnTriangle(const VectorSingle p, const Vector
     return VectorSingle(a.xyz, 0.0f) * bary.x + VectorSingle(b.xyz, 0.0f) * bary.y + VectorSingle(c.xyz, 0.0f) * bary.z;
 }
 
-void NwbPhysicsSolveSimplex2Slots(
-    const VectorSingle a,
-    const VectorSingle b,
-    mut Array<u32, 4u> outSlots,
-    mut Array<f32, 4u> outU,
-    mut u32 outCount
-){
+void NwbPhysicsSolveSimplex2Slots(const VectorSingle a, const VectorSingle b, mut Array<u32, 4u> outSlots, mut Array<f32, 4u> outU, mut u32 outCount){
     outSlots[0u] = 0u;
     outSlots[1u] = 1u;
     outSlots[2u] = 2u;
@@ -192,14 +177,7 @@ void NwbPhysicsSolveSimplex2Slots(
     }
 }
 
-void NwbPhysicsSolveSimplex3Slots(
-    const VectorSingle a,
-    const VectorSingle b,
-    const VectorSingle c,
-    mut Array<u32, 4u> outSlots,
-    mut Array<f32, 4u> outU,
-    mut u32 outCount
-){
+void NwbPhysicsSolveSimplex3Slots(const VectorSingle a, const VectorSingle b, const VectorSingle c, mut Array<u32, 4u> outSlots, mut Array<f32, 4u> outU, mut u32 outCount){
     outSlots[0u] = 0u;
     outSlots[1u] = 1u;
     outSlots[2u] = 2u;
@@ -300,12 +278,7 @@ u32 NwbPhysicsSimplexFaceSlotComponent(const u32x3u faceSlots, const u32 idx){
     return faceSlots.z;
 }
 
-void NwbPhysicsSolveSimplex4Slots(
-    const Array<f32x4, 4u> w,
-    mut Array<u32, 4u> outSlots,
-    mut Array<f32, 4u> outU,
-    mut u32 outCount
-){
+void NwbPhysicsSolveSimplex4Slots(const Array<f32x4, 4u> w, mut Array<u32, 4u> outSlots, mut Array<f32, 4u> outU, mut u32 outCount){
     outSlots[0u] = 0u;
     outSlots[1u] = 1u;
     outSlots[2u] = 2u;
@@ -438,17 +411,7 @@ void NwbPhysicsClipIntervalAxis(const f32 p0, const f32 d, const f32 hExt, mut f
     tMax = Min(tMax, t1);
 }
 
-void NwbPhysicsUpdateFourthManifoldPoint(
-    const f32 a0,
-    const f32 a1,
-    const f32 a2,
-    const f32 baseSign,
-    const u32 idx,
-    mut f32 bestFallbackArea,
-    mut u32 fallbackIdx3,
-    mut f32 bestOutsideArea,
-    mut u32 idx3
-){
+void NwbPhysicsUpdateFourthManifoldPoint(const f32 a0, const f32 a1, const f32 a2, const f32 baseSign, const u32 idx, mut f32 bestFallbackArea, mut u32 fallbackIdx3, mut f32 bestOutsideArea, mut u32 idx3){
     const f32 maxAbs = Max(Abs(a0), Max(Abs(a1), Abs(a2)));
     if(maxAbs > bestFallbackArea){
         bestFallbackArea = maxAbs;
@@ -477,14 +440,7 @@ void NwbPhysicsUpdateFourthManifoldPoint(
     }
 }
 
-b8 NwbPhysicsIsMinkowskiFace(
-    const VectorSingle a,
-    const VectorSingle b,
-    const VectorSingle edgeBA,
-    const VectorSingle c,
-    const VectorSingle d,
-    const VectorSingle edgeDC
-){
+b8 NwbPhysicsIsMinkowskiFace(const VectorSingle a, const VectorSingle b, const VectorSingle edgeBA, const VectorSingle c, const VectorSingle d, const VectorSingle edgeDC){
     const f32 cba = Dot(c.xyz, edgeBA.xyz);
     const f32 dba = Dot(d.xyz, edgeBA.xyz);
     const f32 adc = Dot(a.xyz, edgeDC.xyz);
@@ -507,16 +463,7 @@ b8 NwbPhysicsIsPointOnEdge(const VectorSingle p, const VectorSingle a, const Vec
     return Dot(d.xyz, d.xyz) <= 1.0e-8f;
 }
 
-b8 NwbPhysicsSmoothMeshNormal(
-    const VectorSingle triN,
-    const u32 edgeFlags,
-    const VectorSingle localPt,
-    const VectorSingle v0,
-    const VectorSingle v1,
-    const VectorSingle v2,
-    const VectorSingle rawMeshToOtherN,
-    mut VectorSingle outSmoothedN
-){
+b8 NwbPhysicsSmoothMeshNormal(const VectorSingle triN, const u32 edgeFlags, const VectorSingle localPt, const VectorSingle v0, const VectorSingle v1, const VectorSingle v2, const VectorSingle rawMeshToOtherN, mut VectorSingle outSmoothedN){
     const VectorSingle raw3 = VectorSingle(rawMeshToOtherN.xyz, 0.0f);
     const VectorSingle triN3 = VectorSingle(triN.xyz, 0.0f);
     outSmoothedN = raw3;
@@ -554,17 +501,7 @@ b8 NwbPhysicsSmoothMeshNormal(
     return true;
 }
 
-void NwbPhysicsHfExtractTriangle(
-    const b8 flipDiag,
-    const u32 ti,
-    const VectorSingle v00,
-    const VectorSingle v10,
-    const VectorSingle v01,
-    const VectorSingle v11,
-    mut VectorSingle outV0,
-    mut VectorSingle outV1,
-    mut VectorSingle outV2
-){
+void NwbPhysicsHfExtractTriangle(const b8 flipDiag, const u32 ti, const VectorSingle v00, const VectorSingle v10, const VectorSingle v01, const VectorSingle v11, mut VectorSingle outV0, mut VectorSingle outV1, mut VectorSingle outV2){
     if(!flipDiag){
         if(ti == 0u){
             outV0 = VectorSingle(v00.xyz, 0.0f);
@@ -622,12 +559,14 @@ b8 NwbPhysicsHfPatchVertexSmooth(
         const VectorSingle nSW0 = NwbPhysicsHfTriNormal(p01, p02, p11);
         const VectorSingle nSW1 = NwbPhysicsHfTriNormal(p11, p02, p12);
         const VectorSingle nSE0 = NwbPhysicsHfTriNormal(p11, p12, p21);
-        return NwbPhysicsHfDihedralSmooth(nNW1, p11, p20, nNE0)
+        return
+            NwbPhysicsHfDihedralSmooth(nNW1, p11, p20, nNE0)
             && NwbPhysicsHfDihedralSmooth(nNE0, p11, p21, nNE1)
             && NwbPhysicsHfDihedralSmooth(nNE1, p11, p12, nSE0)
             && NwbPhysicsHfDihedralSmooth(nSE0, p11, p02, nSW1)
             && NwbPhysicsHfDihedralSmooth(nSW1, p11, p01, nSW0)
-            && NwbPhysicsHfDihedralSmooth(nSW0, p11, p10, nNW1);
+            && NwbPhysicsHfDihedralSmooth(nSW0, p11, p10, nNW1)
+        ;
     }
 
     const VectorSingle mNW0 = NwbPhysicsHfTriNormal(p00, p01, p11);
@@ -636,23 +575,17 @@ b8 NwbPhysicsHfPatchVertexSmooth(
     const VectorSingle mSE1 = NwbPhysicsHfTriNormal(p11, p22, p21);
     const VectorSingle mSE0 = NwbPhysicsHfTriNormal(p11, p12, p22);
     const VectorSingle mSW1 = NwbPhysicsHfTriNormal(p01, p12, p11);
-    return NwbPhysicsHfDihedralSmooth(mNW0, p11, p10, mNW1)
+    return
+        NwbPhysicsHfDihedralSmooth(mNW0, p11, p10, mNW1)
         && NwbPhysicsHfDihedralSmooth(mNW1, p11, p21, mNE0)
         && NwbPhysicsHfDihedralSmooth(mNE0, p11, p22, mSE1)
         && NwbPhysicsHfDihedralSmooth(mSE1, p11, p12, mSE0)
         && NwbPhysicsHfDihedralSmooth(mSE0, p11, p01, mSW1)
-        && NwbPhysicsHfDihedralSmooth(mSW1, p11, p00, mNW0);
+        && NwbPhysicsHfDihedralSmooth(mSW1, p11, p00, mNW0)
+    ;
 }
 
-b8 NwbPhysicsQueryRaySphere(
-    const VectorSingle origin,
-    const VectorSingle dir,
-    const f32 maxFrac,
-    const VectorSingle center,
-    const f32 radius,
-    mut f32 outT,
-    mut VectorSingle outNormal
-){
+b8 NwbPhysicsQueryRaySphere(const VectorSingle origin, const VectorSingle dir, const f32 maxFrac, const VectorSingle center, const f32 radius, mut f32 outT, mut VectorSingle outNormal){
     const VectorSingle m = VectorSingle(origin.xyz, 0.0f) - VectorSingle(center.xyz, 0.0f);
     const VectorSingle dir3 = VectorSingle(dir.xyz, 0.0f);
     const f32 c = Dot(m.xyz, m.xyz) - radius * radius;
@@ -685,16 +618,7 @@ b8 NwbPhysicsQueryRaySphere(
     return true;
 }
 
-b8 NwbPhysicsQueryRayCapsule(
-    const VectorSingle origin,
-    const VectorSingle dir,
-    const f32 maxFrac,
-    const VectorSingle p0,
-    const VectorSingle p1,
-    const f32 radius,
-    mut f32 outT,
-    mut VectorSingle outNormal
-){
+b8 NwbPhysicsQueryRayCapsule(const VectorSingle origin, const VectorSingle dir, const f32 maxFrac, const VectorSingle p0, const VectorSingle p1, const f32 radius, mut f32 outT, mut VectorSingle outNormal){
     const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
     const VectorSingle dir3 = VectorSingle(dir.xyz, 0.0f);
     const VectorSingle p03 = VectorSingle(p0.xyz, 0.0f);
@@ -865,15 +789,7 @@ void NwbPhysicsSdfComputeGridCell(
     outTz = tVec.z;
 }
 
-void NwbPhysicsSdfCombineTrilinear(
-    const VectorSingle c0Vec,
-    const VectorSingle c1Vec,
-    const f32 tx,
-    const f32 ty,
-    const f32 tz,
-    mut f32 outDistGrid,
-    mut VectorSingle outRawGradUnscaled
-){
+void NwbPhysicsSdfCombineTrilinear(const VectorSingle c0Vec, const VectorSingle c1Vec, const f32 tx, const f32 ty, const f32 tz, mut f32 outDistGrid, mut VectorSingle outRawGradUnscaled){
     const VectorSingle dxVec = c1Vec - c0Vec;
     const VectorSingle cxVec = c0Vec + dxVec * tx;
     const f32 dy0 = cxVec.y - cxVec.x;

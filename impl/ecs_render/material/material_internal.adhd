@@ -16,13 +16,7 @@ class MaterialTypedStager : NoCopy{
     private HashMap<MaterialTypedByteRangeKey, MaterialTypedByteRangeCache> m_ranges;
     private MaterialTypedByteContentRangeMap m_mutableRanges;
 
-    public MaterialTypedStager(
-        const RendererResourceLookupMode lookupMode,
-        const usize capacity,
-        mut RendererMaterialSystem system,
-        mut World world,
-        mut MaterialTypedByteDataVector bytes
-    ){
+    public MaterialTypedStager(const RendererResourceLookupMode lookupMode, const usize capacity, mut RendererMaterialSystem system, mut World world, mut MaterialTypedByteDataVector bytes){
         this.m_system = system;
         this.m_world = world;
         this.m_lookupMode = lookupMode;

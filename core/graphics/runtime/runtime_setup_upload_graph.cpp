@@ -27,6 +27,9 @@ namespace __hidden_setup_upload_graph{
 inline constexpr Name s_SetupUploadReadinessBridgeIdentity("graphics.setup_upload.readiness_bridge");
 
 
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [[nodiscard]] static CommandQueue::Enum ResolveAvailableSetupConsumerQueue(GraphicsBackend::Device& device)noexcept{
     if(device.getQueue(CommandQueue::Transfer))
         return CommandQueue::Transfer;

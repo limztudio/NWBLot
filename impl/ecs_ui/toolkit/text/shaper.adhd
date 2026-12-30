@@ -256,16 +256,7 @@ class TextShaper : ITextShaper{
                 segIndex = segments.size() - 1u - step;
             const TabShapedSegment seg = segments[segIndex];
             if(seg.isTab){
-                outRun.glyphs.push_back(ShapedGlyph(
-                    this.m_fonts[primaryIndex],
-                    seg.tabGlyphId,
-                    seg.tabByte,
-                    seg.tabByte + 1u,
-                    Point(),
-                    Point(seg.tabAdvance, 0.0f),
-                    Rect(),
-                    GlyphCoverageBounds(Rect(), true)
-                ));
+                outRun.glyphs.push_back(ShapedGlyph(this.m_fonts[primaryIndex], seg.tabGlyphId, seg.tabByte, seg.tabByte + 1u, Point(), Point(seg.tabAdvance, 0.0f), Rect(), GlyphCoverageBounds(Rect(), true)));
             }
             else{
                 for(u32 gi = seg.beginGlyph; gi < seg.endGlyph; ++gi)

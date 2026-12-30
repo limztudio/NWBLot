@@ -23,12 +23,7 @@ class PostGbufferNormalizeInputs{
     public mut Optional<GpuTimingMeasure> asyncPrefixTiming;
     public const GraphicsPrefixTimingTicket timingTicket;
 
-    public PostGbufferNormalizeInputs(
-        const DeferredGraphResourceImportResult resources,
-        const GpuTaskId shadowVisibilityTask,
-        const GraphicsPrefixTimingTicket timingTicket,
-        mut Optional<GpuTimingMeasure> asyncPrefixTiming
-    ){
+    public PostGbufferNormalizeInputs(const DeferredGraphResourceImportResult resources, const GpuTaskId shadowVisibilityTask, const GraphicsPrefixTimingTicket timingTicket, mut Optional<GpuTimingMeasure> asyncPrefixTiming){
         this.resources = resources;
         this.shadowVisibilityTask = shadowVisibilityTask;
         this.asyncPrefixTiming = asyncPrefixTiming;
@@ -104,8 +99,7 @@ class PostGbufferNormalizeBuilder : NoCopy{
             sets.push_back(use);
         }
         GpuTaskDesc desc;
-        desc.setIdentity(s_FrameGraphNameRenderGraphicsPrefixNormalize).setMarkerLabel("Post-G-Buffer Normalize").setScheduling(scheduling)
-            .setDependency(inputs.gbufferCompletionTask).setResourceUses(normalizeResourceUses).setResourceSetUses(sets);
+        desc.setIdentity(s_FrameGraphNameRenderGraphicsPrefixNormalize).setMarkerLabel("Post-G-Buffer Normalize").setScheduling(scheduling).setDependency(inputs.gbufferCompletionTask).setResourceUses(normalizeResourceUses).setResourceSetUses(sets);
         mut RendererRayTracingSystem raytracingSystem = this.m_raytracingSystem;
         mut Optional<GpuTimingMeasure> asyncPrefixTiming = inputs.asyncPrefixTiming;
         const borrow GraphicsPrefixTimingTicket timingTicket = inputs.timingTicket;
@@ -123,9 +117,7 @@ class PostGbufferNormalizeBuilder : NoCopy{
                 }
                 return true;
             })
-            .setAccepted(lambda[mut raytracingSystem](const QueueSubmissionToken token) -> void{
-                raytracingSystem.confirmPreparedShadowTraceGeometryNormalization();
-            })
+            .setAccepted(lambda[mut raytracingSystem](const QueueSubmissionToken token) -> void{ raytracingSystem.confirmPreparedShadowTraceGeometryNormalization(); })
         ;
         const auto added = this.m_graph.addBarrierTask(desc, GpuTaskCommandRequirements(), hooks);
         if(!added.has_value())

@@ -33,13 +33,7 @@ Expected<GpuGraphResourceId> ImportRuntimeMeshGraphBuffer(
         return MakeUnexpected(Failure());
 
     GpuGraphResourceDesc resourceDesc = GpuGraphResourceDesc();
-    resourceDesc
-        .setIdentity(bufferDesc.debugName)
-        .setMarkerLabel(label)
-        .setType(GpuGraphResourceType::Buffer)
-        .setInitialState(initialState)
-        .setQueueSharing(bufferDesc.queueSharing)
-    ;
+    resourceDesc.setIdentity(bufferDesc.debugName).setMarkerLabel(label).setType(GpuGraphResourceType::Buffer).setInitialState(initialState).setQueueSharing(bufferDesc.queueSharing);
     if(externalFinalState != ResourceStates::Unknown)
         resourceDesc.setExternalFinalState(externalFinalState);
     if(initialAvailabilityCompletion.valid())

@@ -16,8 +16,7 @@ b8 ValidBasisGrid(const u32 width, const u32 height, const u32 columns, const u3
 }
 
 b8 TranscodeBasisAstcSliceRange(const Span<u8> source, const usize outputOffset, const usize begin, const usize end, mut Span<u8> destination){
-    if(source.size() % s_UastcBytesPerBlock != 0u || outputOffset > destination.size() || source.size() > destination.size() - outputOffset
-        || begin > end || end > source.size() / s_UastcBytesPerBlock)
+    if(source.size() % s_UastcBytesPerBlock != 0u || outputOffset > destination.size() || source.size() > destination.size() - outputOffset || begin > end || end > source.size() / s_UastcBytesPerBlock)
         return false;
     usize cursor = begin * s_UastcBytesPerBlock;
     for(usize i = begin; i < end; ++i){
@@ -49,10 +48,7 @@ void WriteBasisAlphaRow(const Span<BasisColor> row, const usize columns, const u
     }
 }
 
-b8 UnpackBasisRgbaSliceRange(
-    const u32 width, const u32 height, const u32 blockCountX, const u32 blockCountY, const Span<u8> source,
-    const b8 alphaOnly, const usize offset, const u32 begin, const u32 end, mut Span<u8> destination
-){
+b8 UnpackBasisRgbaSliceRange(const u32 width, const u32 height, const u32 blockCountX, const u32 blockCountY, const Span<u8> source, const b8 alphaOnly, const usize offset, const u32 begin, const u32 end, mut Span<u8> destination){
     if(!ValidBasisGrid(width, height, blockCountX, blockCountY) || begin > end || end > blockCountY)
         return false;
     const u64 blocks = cast<u64>(blockCountX) * blockCountY;
@@ -96,12 +92,8 @@ b8 UnpackBasisRgbaSlice(const u32 width, const u32 height, const u32 blockCountX
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 TranscodeBasisImageRowRange(
-    const BasisTranscodeFormat format, const BasisTranscodeLayout layout, const Span<u8> source, const usize offset, const usize count,
-    const u32 begin, const u32 end, mut Span<u8> bytes
-){
-    if(offset > bytes.size() || count > bytes.size() - offset || !ValidBasisGrid(layout.width, layout.height, layout.blockCountX, layout.blockCountY)
-        || begin > end || end > layout.blockCountY)
+b8 TranscodeBasisImageRowRange(const BasisTranscodeFormat format, const BasisTranscodeLayout layout, const Span<u8> source, const usize offset, const usize count, const u32 begin, const u32 end, mut Span<u8> bytes){
+    if(offset > bytes.size() || count > bytes.size() - offset || !ValidBasisGrid(layout.width, layout.height, layout.blockCountX, layout.blockCountY) || begin > end || end > layout.blockCountY)
         return false;
     BasisTarget target = BasisTarget::cTFBC7_RGBA;
     switch(format){
@@ -120,9 +112,7 @@ b8 TranscodeBasisImageRowRange(
         width = layout.width;
         rows = layout.height;
     }
-    if(blocks > u32.max / s_UastcBytesPerBlock || blocks * s_UastcBytesPerBlock != source.size()
-        || layout.outputRowPitch < width || cast<u64>(layout.outputRowPitch) * rows > layout.outputElements
-        || cast<u64>(layout.outputElements) * elementBytes > count)
+    if(blocks > u32.max / s_UastcBytesPerBlock || blocks * s_UastcBytesPerBlock != source.size() || layout.outputRowPitch < width || cast<u64>(layout.outputRowPitch) * rows > layout.outputElements || cast<u64>(layout.outputElements) * elementBytes > count)
         return false;
     if(begin == end)
         return true;

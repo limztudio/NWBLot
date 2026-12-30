@@ -13,15 +13,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void UpdateCsgFrameReceiverCacheSignature(
-    const MeshSystem meshSystem,
-    const CsgSnapshotIdentityBuilder builder,
-    const EntityID entity,
-    const CsgReceiverSettings receiver,
-    mut World world,
-    mut u64 inOutHash,
-    mut b8 inOutCacheable
-){
+void UpdateCsgFrameReceiverCacheSignature(const MeshSystem meshSystem, const CsgSnapshotIdentityBuilder builder, const EntityID entity, const CsgReceiverSettings receiver, mut World world, mut u64 inOutHash, mut b8 inOutCacheable){
     const Optional<mut RendererComponent> borrowedRenderer = world.borrowComponent<RendererComponent>(entity);
     const Optional<mut MeshComponent> borrowedMesh = world.borrowComponent<MeshComponent>(entity);
     const Optional<mut TransformComponent> borrowedTransform = world.borrowComponent<TransformComponent>(entity);
@@ -51,13 +43,7 @@ void UpdateCsgFrameReceiverCacheSignature(
     builder.updateCsgFrameStateReceiverSignature(entity, receiver, hasRenderer, visible, material, hasMesh, mesh, runtime, hasTransform, position, rotation, scale, inOutHash, inOutCacheable);
 }
 
-void UpdateCsgFrameCutterCacheSignature(
-    const EntityID entity,
-    const CsgCutterComponent cutter,
-    const CsgSnapshotIdentityBuilder builder,
-    mut World world,
-    mut u64 inOutHash
-){
+void UpdateCsgFrameCutterCacheSignature(const EntityID entity, const CsgCutterComponent cutter, const CsgSnapshotIdentityBuilder builder, mut World world, mut u64 inOutHash){
     if(cutter.syncFromTransform){
         const Optional<mut TransformComponent> borrowedTransform = world.borrowComponent<TransformComponent>(entity);
         if(borrowedTransform.has_value()){

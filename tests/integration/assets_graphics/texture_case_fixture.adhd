@@ -25,6 +25,9 @@ const usize s_TextureMipOffsetBytesOffset = offset_of<TexturePayloadMipLevelBina
 const usize s_TextureMipSizeBytesOffset = offset_of<TexturePayloadMipLevelBinary>(sizeBytes);
 
 
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 TextureMipLevel TestMip(const u64 offset, const u64 size, const u32 width, const u32 height, const u32 x, const u32 y){
     TextureMipLevel mip;
     mip.offsetBytes = offset;

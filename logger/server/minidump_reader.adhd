@@ -204,8 +204,7 @@ b8 AppendDumpMemory64(const Span<u8> bytes, const DumpStream stream, mut Vector<
     usize cursor = stream.offset;
     const auto count = ReadPOD<u64>(bytes, cursor);
     const auto start = ReadPOD<u64>(bytes, cursor);
-    if(!count.has_value() || !start.has_value() || start.value() > bytes.size()
-        || !IsValidMinidumpRecordCount(stream.size, header, s_MinidumpDescriptorBytes, count.value()) || AddOverflows<u64>(ranges.size(), count.value()))
+    if(!count.has_value() || !start.has_value() || start.value() > bytes.size() || !IsValidMinidumpRecordCount(stream.size, header, s_MinidumpDescriptorBytes, count.value()) || AddOverflows<u64>(ranges.size(), count.value()))
         return false;
     u64 offset = start.value();
     ranges.reserve(ranges.size() + cast<usize>(count.value()));
@@ -221,9 +220,7 @@ b8 AppendDumpMemory64(const Span<u8> bytes, const DumpStream stream, mut Vector<
 
 Expected<Vector<DumpRange>> ReadDumpRanges(const Span<u8> bytes, const DumpStreams streams){
     Vector<DumpRange> ranges;
-    if(!AppendDumpDescriptors(bytes, streams.threads, s_MinidumpThreadBytes, s_MinidumpThreadStackOffset, ranges)
-        || !AppendDumpDescriptors(bytes, streams.memory, s_MinidumpDescriptorBytes, 0u, ranges)
-        || !AppendDumpMemory64(bytes, streams.memory64, ranges))
+    if(!AppendDumpDescriptors(bytes, streams.threads, s_MinidumpThreadBytes, s_MinidumpThreadStackOffset, ranges) || !AppendDumpDescriptors(bytes, streams.memory, s_MinidumpDescriptorBytes, 0u, ranges) || !AppendDumpMemory64(bytes, streams.memory64, ranges))
         return MakeUnexpected(Failure());
     return ranges;
 }

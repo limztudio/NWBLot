@@ -129,6 +129,9 @@ public:
 inline constexpr DWORD s_RedirectedProcessTerminateWaitMilliseconds = 5000u;
 
 
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [[nodiscard]] inline ProcessExecutionFailure::Enum TerminateAndCloseRedirectedWindowsProcess(PROCESS_INFORMATION& processInfo, HANDLE& jobHandle, const BOOL stdioClosed, const ProcessExecutionFailure::Enum failure)noexcept{
     const b8 jobTerminated = jobHandle != nullptr && TerminateJobObject(jobHandle, 1u) != FALSE;
     const b8 processTerminated = !jobTerminated && processInfo.hProcess != nullptr && TerminateProcess(processInfo.hProcess, 1u) != FALSE;
@@ -418,7 +421,12 @@ template<ArenaLike ArenaT>
 }
 
 template<ArenaLike ArenaT>
-[[nodiscard]] inline Expected<int, ProcessExecutionFailure::Enum> RunProcessRedirectedToFile([[maybe_unused]] ArenaT& arena, const Span<const AStringView> arguments, const AStringView outputPath, const u32 timeoutMilliseconds = ProcessExecutionDetail::s_DefaultRedirectedProcessTimeoutMilliseconds){
+[[nodiscard]] inline Expected<int, ProcessExecutionFailure::Enum> RunProcessRedirectedToFile(
+    [[maybe_unused]] ArenaT& arena,
+    const Span<const AStringView> arguments,
+    const AStringView outputPath,
+    const u32 timeoutMilliseconds = ProcessExecutionDetail::s_DefaultRedirectedProcessTimeoutMilliseconds
+){
     if(outputPath.empty() || outputPath.find('\0') != AStringView::npos || timeoutMilliseconds == 0u)
         return MakeUnexpected(ProcessExecutionFailure::InvalidArguments);
 #if defined(FOUNDATION_PLATFORM_WINDOWS)

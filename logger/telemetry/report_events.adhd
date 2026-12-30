@@ -9,11 +9,7 @@
 
 
 usize EventKindBucket(const EventKind kind){
-    return SelectTelemetryEventKindBucket(
-        cast<usize>(kind),
-        s_TelemetryReportEventKindCount,
-        cast<usize>(EventKind::Unknown)
-    );
+    return SelectTelemetryEventKindBucket(cast<usize>(kind), s_TelemetryReportEventKindCount, cast<usize>(EventKind::Unknown));
 }
 
 void AppendPerfCsvRow(const PerfTimingSource source, const PerfTimingPayload payload, mut String out){
@@ -68,13 +64,7 @@ void AddTelemetryMemorySummary(const PerfMemoryPayload payload, mut TelemetryRep
     assert(sourceIndex < s_TelemetryMemorySourceCount);
 
     ++summary.memoryEventCount;
-    AccumulateTelemetryMemorySourceSummary(
-        payload.snapshot.usedBytes,
-        payload.snapshot.peakUsedBytes,
-        payload.delta.hasSamples,
-        payload.delta.usedBytes,
-        summary.memorySources[sourceIndex]
-    );
+    AccumulateTelemetryMemorySourceSummary(payload.snapshot.usedBytes, payload.snapshot.peakUsedBytes, payload.delta.hasSamples, payload.delta.usedBytes, summary.memorySources[sourceIndex]);
 }
 
 void AppendTelemetryMemoryRecordJson(const PerfMemoryPayload payload, const u32 streamId, mut String out){

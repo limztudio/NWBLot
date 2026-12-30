@@ -307,15 +307,7 @@ void VisitDirectChildren(CXCursor parent, MVector<CXCursor>& outChildren);
 void CollectCallableParamCursors(CXCursor cursor, b8 isTemplate, MetaArena& arena, MVector<CXCursor>& outParams);
 [[nodiscard]] TypeRef* RewriteTemplateTypeRefName(MetaArena& arena, TypeRef* ref, MStringView oldName, MStringView newName);
 [[nodiscard]] MStringView MapRawBuiltinScalarKind(CXTypeKind kind)noexcept;
-[[nodiscard]] b8 FormatNormalizedAdhdDeclName(
-    CXCursor declCursor,
-    MetaArena& arena,
-    MStringView& outName,
-    MStringView& outNamespace,
-    MStringView& outCppExportName,
-    b8& outIsDirectEnum,
-    b8& outIsFlag
-);
+[[nodiscard]] b8 FormatNormalizedAdhdDeclName(CXCursor declCursor, MetaArena& arena, MStringView& outName, MStringView& outNamespace, MStringView& outCppExportName, b8& outIsDirectEnum, b8& outIsFlag);
 
 void AppendTypeRefExternText(MString& out, const TypeRef& type, b8 includeRefMode);
 [[nodiscard]] MString BuildFreeFunctionSigKey(MetaArena& arena, const MethodDecl& decl);
@@ -324,31 +316,12 @@ using CacheDetail::CachedFileStamp;
 using CacheDetail::QueryFileStamp;
 using CacheDetail::VerifyCachedFileStamps;
 using CacheDetail::AddExistingUnique;
-void BuildClangArguments(
-    const CppHeaderImportOptions& options,
-    MetaArena& arena,
-    MVector<MString>& argStorage,
-    MVector<MString>& normalizedIncludeRoots,
-    MVector<const char*>& outArgPtrs
-);
+void BuildClangArguments(const CppHeaderImportOptions& options, MetaArena& arena, MVector<MString>& argStorage, MVector<MString>& normalizedIncludeRoots, MVector<const char*>& outArgPtrs);
 [[nodiscard]] MString BuildVirtualTuPath(MetaArena& arena);
-void CollectTranslationUnitInclusions(
-    CXTranslationUnit tu,
-    MStringView projectRootNorm,
-    b8 skipGeneratedHeaders,
-    MetaArena& arena,
-    MVector<MString>& outAllFiles,
-    MVector<MString>* outProjectFiles,
-    MVector<ImportedHeaderOrigin>* outHeaderOrigins = nullptr
-);
+void CollectTranslationUnitInclusions(CXTranslationUnit tu, MStringView projectRootNorm, b8 skipGeneratedHeaders, MetaArena& arena, MVector<MString>& outAllFiles, MVector<MString>* outProjectFiles, MVector<ImportedHeaderOrigin>* outHeaderOrigins = nullptr);
 
 template<typename DeclT>
-[[nodiscard]] inline DeclT* FindExistingDeclForMerge(
-    const MStringMap<DeclT*>& byExportName,
-    const MStringMap<DeclT*>& byName,
-    const MStringView adhdName,
-    const MStringView cppExportName
-)noexcept{
+[[nodiscard]] inline DeclT* FindExistingDeclForMerge(const MStringMap<DeclT*>& byExportName, const MStringMap<DeclT*>& byName, const MStringView adhdName, const MStringView cppExportName)noexcept{
     if(!cppExportName.empty()){
         if(const auto it = byExportName.find(cppExportName); it != byExportName.end())
             return it->second;
@@ -383,13 +356,7 @@ struct CppRecordSpecialMemberTraits{
 
 [[nodiscard]] b8 ApplyFallbackBaseCopyMoveTraits(MStringView baseName, CppRecordSpecialMemberTraits& traits)noexcept;
 void FinalizeRecordSpecialMemberTraits(CppRecordSpecialMemberTraits& traits)noexcept;
-[[nodiscard]] b8 InspectRecordCommonSpecialMemberChild(
-    CXCursor child,
-    b8 isBasePass,
-    b8 accessible,
-    b8 markDeclaredCopyMoveOnBase,
-    CppRecordSpecialMemberTraits& traits
-)noexcept;
+[[nodiscard]] b8 InspectRecordCommonSpecialMemberChild(CXCursor child, b8 isBasePass, b8 accessible, b8 markDeclaredCopyMoveOnBase, CppRecordSpecialMemberTraits& traits)noexcept;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -464,7 +431,9 @@ private:
         b8 hasExplicitDestructor = false;
         MVector<CXCursor> publicBaseRecords;
 
-        explicit ClassTraits(MetaArena& arena)noexcept : publicBaseRecords(arena){}
+        explicit ClassTraits(MetaArena& arena)noexcept
+            : publicBaseRecords(arena)
+        {}
     };
 
     struct ClassImportDedupe{
@@ -515,11 +484,7 @@ public:
 
 
 public:
-    void run(
-        CXTranslationUnit tu,
-        Span<const MString> normalizedIncludeRoots,
-        Span<const ImportedHeaderOrigin> headerOrigins
-    );
+    void run(CXTranslationUnit tu, Span<const MString> normalizedIncludeRoots, Span<const ImportedHeaderOrigin> headerOrigins);
     [[nodiscard]] b8 hasErrors()const noexcept{ return m_hasErrors; }
 
 

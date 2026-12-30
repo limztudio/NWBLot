@@ -50,27 +50,13 @@ NwbSceneLight BuildUnassignedSceneLightGpuData(
     mut f32 outCausticImportance,
     mut f32 outShadowImportance
 ){
-    const NwbSceneLight dst = MakeSceneLightGpuData(
-        position,
-        direction,
-        colorIntensity,
-        range,
-        lightType,
-        s_ShadowSlotUnassigned,
-        causticSlot,
-        angularRadius,
-        sourceRadius
-    );
+    const NwbSceneLight dst = MakeSceneLightGpuData(position, direction, colorIntensity, range, lightType, s_ShadowSlotUnassigned, causticSlot, angularRadius, sourceRadius);
     outCausticImportance = SceneLightRadiantImportance(colorIntensity);
     outShadowImportance = ShadowSlotImportance(colorIntensity, VectorSingle(dst.params), position, cameraPosition);
     return dst;
 }
 
-void AssignShadowSlotLights(
-    const Span<f32> shadowImportance,
-    const u32 lightCount,
-    mut Span<NwbSceneLight> outLights
-){
+void AssignShadowSlotLights(const Span<f32> shadowImportance, const u32 lightCount, mut Span<NwbSceneLight> outLights){
     u32 slotCount = s_ShaderSceneShadowSlotCount;
     if(lightCount < slotCount)
         slotCount = lightCount;
@@ -118,12 +104,7 @@ b8 SoftShadowTemporalHistoryUsable(const b8 softShadowTemporalReady, const b8 pr
     return softShadowTemporalReady && prevWorldToClipValid && softShadowTemporalSeeded;
 }
 
-u64 ComputeShadowMaterialContextHashWithTypedHash(
-    const Span<NwbRtInstanceMaterial> instanceMaterials,
-    const Span<NwbMeshInstanceData> instanceData,
-    const usize materialTypedByteCount,
-    const u64 materialTypedHash
-){
+u64 ComputeShadowMaterialContextHashWithTypedHash(const Span<NwbRtInstanceMaterial> instanceMaterials, const Span<NwbMeshInstanceData> instanceData, const usize materialTypedByteCount, const u64 materialTypedHash){
     assert(instanceMaterials.size() == instanceData.size());
 
     u64 hash = s_Fnv64OffsetBasis;

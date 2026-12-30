@@ -27,7 +27,13 @@ class GraphicsPipelineStateBuilder final{
 public:
     static void AttachGraphicsPipelineFixedState(VkGraphicsPipelineCreateInfo& pipelineInfo, const VkPipelineRasterizationStateCreateInfo& rasterizer, const GraphicsPipelineFixedState& fixedState)noexcept;
     [[nodiscard]] static VkPipelineRasterizationStateCreateInfo BuildPipelineRasterizationState(const RasterState& rasterState, VkPolygonMode polygonMode, VkBool32 depthClampEnable)noexcept;
-    [[nodiscard]] static Expected<GraphicsPipelineFixedState> BuildGraphicsPipelineFixedState(const FramebufferInfo& fbinfo, const RenderState& renderState, Span<const VkDynamicState> dynamicStates, TStringView operationName, Alloc::ScratchArena& scratchArena);
+    [[nodiscard]] static Expected<GraphicsPipelineFixedState> BuildGraphicsPipelineFixedState(
+        const FramebufferInfo& fbinfo,
+        const RenderState& renderState,
+        Span<const VkDynamicState> dynamicStates,
+        TStringView operationName,
+        Alloc::ScratchArena& scratchArena
+    );
 
 
 private:

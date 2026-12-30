@@ -19,16 +19,7 @@ const f32 s_SpinBoxGlyphThickness = 1.6f;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 TryDecodeSpinBoxAction(
-    const ControlAction action,
-    const WidgetId decId,
-    const WidgetId incId,
-    const b8 allowWheel,
-    mut b8 outIsSubmit,
-    mut b8 outIsStep,
-    mut b8 outUseFastStep,
-    mut f64 outSteps
-){
+b8 TryDecodeSpinBoxAction(const ControlAction action, const WidgetId decId, const WidgetId incId, const b8 allowWheel, mut b8 outIsSubmit, mut b8 outIsStep, mut b8 outUseFastStep, mut f64 outSteps){
     outIsSubmit = false;
     outIsStep = false;
     outUseFastStep = action.extend;
@@ -84,13 +75,7 @@ b8 TryDecodeSpinBoxAction(
     return true;
 }
 
-b8 Builder::pushSpinBoxScope(
-    const StringView stableKey,
-    const LayoutSize width,
-    const LayoutSize height,
-    const LayoutItemOptions layoutOptions,
-    mut u32 outContainerNode
-){
+b8 Builder::pushSpinBoxScope(const StringView stableKey, const LayoutSize width, const LayoutSize height, const LayoutItemOptions layoutOptions, mut u32 outContainerNode){
     if(
         this.m_scope.value().m_stack.size() >= s_ContextMaxScopeDepth
         || this.m_scope.value().m_scrollAreaStack.size() != this.m_scope.value().m_stack.size()
@@ -122,12 +107,7 @@ b8 Builder::pushSpinBoxScope(
     return true;
 }
 
-b8 Builder::appendSpinBoxStepButtons(
-    const u32 containerNode,
-    const f32 buttonWidth,
-    mut u32 outDecNode,
-    mut u32 outIncNode
-){
+b8 Builder::appendSpinBoxStepButtons(const u32 containerNode, const f32 buttonWidth, mut u32 outDecNode, mut u32 outIncNode){
     LayoutNodeDesc btnDesc;
     btnDesc.width = LayoutSize(LayoutSizePolicy::Fixed, buttonWidth);
     btnDesc.height = LayoutSize(LayoutSizePolicy::Stretch, 1.0f);
@@ -149,16 +129,7 @@ void Builder::popSpinBoxScope(){
     this.m_scope.value().m_splitterStack.pop_back();
 }
 
-b8 PaintSpinBoxStepButton(
-    const WidgetId partId,
-    const Rect buttonRect,
-    const Rect clip,
-    const WidgetStyle style,
-    const b8 canStep,
-    const b8 isIncrement,
-    mut Context context,
-    mut PaintBuilder paint
-){
+b8 PaintSpinBoxStepButton(const WidgetId partId, const Rect buttonRect, const Rect clip, const WidgetStyle style, const b8 canStep, const b8 isIncrement, mut Context context, mut PaintBuilder paint){
     const b8 hover = canStep && context.input().hover() == partId;
     const b8 pressed = canStep && context.input().pressed(partId);
     const Name preferred = ResolveButtonPreferredName(style, canStep, pressed, hover);
@@ -387,11 +358,7 @@ b8 Builder::splitterSecondPane(){
 }
 
 b8 Builder::endSplitter(){
-    if(
-        this.declarationBlocked()
-        || !this.m_scope.value().canPopChildScope(BuilderScopeKind::SplitterSecond)
-        || this.m_context.failed()
-    ){
+    if(this.declarationBlocked() || !this.m_scope.value().canPopChildScope(BuilderScopeKind::SplitterSecond) || this.m_context.failed()){
         this.m_context.fail();
         return false;
     }
@@ -430,12 +397,7 @@ b8 Builder::paintSplitterHandle(const BuilderItem item, const LayoutBox box){
     Color fillColor = frame.style.handleColor;
     if(!enabled){
         preferred = frame.style.handleDisabled;
-        fillColor = Color(
-            fillColor.r * frame.style.disabledTint.r,
-            fillColor.g * frame.style.disabledTint.g,
-            fillColor.b * frame.style.disabledTint.b,
-            fillColor.a * frame.style.disabledTint.a
-        );
+        fillColor = Color(fillColor.r * frame.style.disabledTint.r, fillColor.g * frame.style.disabledTint.g, fillColor.b * frame.style.disabledTint.b, fillColor.a * frame.style.disabledTint.a);
     }
     else if(pressed){
         preferred = frame.style.handlePressed;
@@ -467,14 +429,7 @@ b8 Builder::paintSplitterHandle(const BuilderItem item, const LayoutBox box){
     if(!this.m_paint.popClip())
         return false;
     HitTargetFactory targets;
-    const HitTarget target = targets.makeSplitterHandleHitTarget(
-        box.rectangle,
-        containerBox.rectangle,
-        clip,
-        frame.options.orientation,
-        enabled,
-        frame.token
-    );
+    const HitTarget target = targets.makeSplitterHandleHitTarget(box.rectangle, containerBox.rectangle, clip, frame.options.orientation, enabled, frame.token);
     if(!this.m_context.addTarget(frame.widget, target))
         return false;
     this.emitAccessibleRangeNode(
@@ -493,16 +448,7 @@ b8 Builder::paintSplitterHandle(const BuilderItem item, const LayoutBox box){
     return true;
 }
 
-b8 Builder::prepareSpinBoxDeclaration(
-    const StringView stableKey,
-    const b8 validOptions,
-    const u64 instanceGeneration,
-    mut NumericEditBoxResult outResult,
-    mut WidgetState outWidget,
-    mut ControlToken outToken,
-    mut WidgetId outDecId,
-    mut WidgetId outIncId
-){
+b8 Builder::prepareSpinBoxDeclaration(const StringView stableKey, const b8 validOptions, const u64 instanceGeneration, mut NumericEditBoxResult outResult, mut WidgetState outWidget, mut ControlToken outToken, mut WidgetId outDecId, mut WidgetId outIncId){
     if(this.itemDeclarationBlocked() || !this.m_skin.has_value() || !validOptions){
         this.m_context.fail();
         return false;
@@ -818,19 +764,7 @@ b8 Builder::paintSpinBoxBegin(const BuilderItem item, const LayoutBox box){
         spinActions |= s_AccessibilityActionIncrement | s_AccessibilityActionDecrement | s_AccessibilityActionSetValue;
     if(item.contextMenu)
         spinActions |= s_AccessibilityActionContextMenu;
-    this.emitAccessibleRangeNode(
-        frame.widget,
-        AccessibilityRole::SpinButton,
-        box.rectangle,
-        StringView(),
-        StringView(),
-        curVal,
-        minVal,
-        maxVal,
-        stepVal,
-        spinState,
-        spinActions
-    );
+    this.emitAccessibleRangeNode(frame.widget, AccessibilityRole::SpinButton, box.rectangle, StringView(), StringView(), curVal, minVal, maxVal, stepVal, spinState, spinActions);
     if(!this.m_context.pushScrollOwner(frame.widget))
         return false;
     this.m_context.pushAccessibleParent(frame.widget.id);
@@ -867,8 +801,7 @@ b8 Builder::paintSpinBoxEnd(const BuilderItem item, const LayoutBox box){
     HitTargetFactory targets;
     const HitTarget decTarget = targets.makeActivatablePartHitTarget(decBox.rectangle, clip, frame.canStep, frame.token, 1u);
     const HitTarget incTarget = targets.makeActivatablePartHitTarget(incBox.rectangle, clip, frame.canStep, frame.token, 2u);
-    return this.m_context.addPartTarget(frame.widget, decId.value(), decTarget)
-        && this.m_context.addPartTarget(frame.widget, incId.value(), incTarget);
+    return this.m_context.addPartTarget(frame.widget, decId.value(), decTarget) && this.m_context.addPartTarget(frame.widget, incId.value(), incTarget);
 }
 
 

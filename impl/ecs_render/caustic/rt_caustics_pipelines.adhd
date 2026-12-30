@@ -63,7 +63,8 @@ StringView SelectSwCausticDeferredCsgVariant(const b8 hasCsg){
 
 b8 AreAllCausticResolveStagePipelinesReady(const GpuKernelPipelineCache kernelPipelineCache){
     const Name shaderId = GpuShaderId(CausticResolvePipeline, "compute");
-    return kernelPipelineCache.findPipeline(shaderId, GpuVariantName(CausticResolvePipeline, CausticResolvePipeline::NwbCausticResolveCompiledStage::V0), false).has_value()
+    return
+        kernelPipelineCache.findPipeline(shaderId, GpuVariantName(CausticResolvePipeline, CausticResolvePipeline::NwbCausticResolveCompiledStage::V0), false).has_value()
         && kernelPipelineCache.findPipeline(shaderId, GpuVariantName(CausticResolvePipeline, CausticResolvePipeline::NwbCausticResolveCompiledStage::V1), false).has_value()
         && kernelPipelineCache.findPipeline(shaderId, GpuVariantName(CausticResolvePipeline, CausticResolvePipeline::NwbCausticResolveCompiledStage::V5), false).has_value()
         && kernelPipelineCache.findPipeline(shaderId, GpuVariantName(CausticResolvePipeline, CausticResolvePipeline::NwbCausticResolveCompiledStage::V6), false).has_value()
@@ -82,77 +83,33 @@ u32 ComputeCausticHalfTargetExtent(const u32 extent){
     return DivideUpWrappingU32(extent, 2u);
 }
 
-b8 EnsureSwCausticPipelineVariant(
-    const b8 csg,
-    mut GpuKernelPipelineCache kernelPipelineCache,
-    mut Device device,
-    mut RendererShaderSystem shaderSystem,
-    mut RtCausticState caustics
-){
-    const b8 fastReady = RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
-        device,
-        shaderSystem,
-        GpuShaderId(CausticPhotonSwFastPipeline, "compute"),
-        SelectSwCausticFastCsgVariant(csg),
-        false
-    );
-    const b8 deferredReady = fastReady && RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
-        device,
-        shaderSystem,
-        GpuShaderId(CausticPhotonSwDeferredPipeline, "compute"),
-        SelectSwCausticDeferredCsgVariant(csg),
-        false
-    );
+b8 EnsureSwCausticPipelineVariant(const b8 csg, mut GpuKernelPipelineCache kernelPipelineCache, mut Device device, mut RendererShaderSystem shaderSystem, mut RtCausticState caustics){
+    const b8 fastReady = RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache, device, shaderSystem, GpuShaderId(CausticPhotonSwFastPipeline, "compute"), SelectSwCausticFastCsgVariant(csg), false);
+    const b8 deferredReady = fastReady && RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache, device, shaderSystem, GpuShaderId(CausticPhotonSwDeferredPipeline, "compute"), SelectSwCausticDeferredCsgVariant(csg), false);
     if(deferredReady){
         caustics.m_hwCausticSplitPipelineFailed = false;
         return true;
     }
     caustics.m_hwCausticSplitPipelineFailed = true;
-    if(!RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
-        device,
-        shaderSystem,
-        GpuShaderId(CausticPhotonSwPipeline, "compute"),
-        SelectRayTracingCsgVariant(csg),
-        false
-    )){
+    if(!RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache, device, shaderSystem, GpuShaderId(CausticPhotonSwPipeline, "compute"), SelectRayTracingCsgVariant(csg), false)){
         error("RendererSystem: failed to create software caustic compute pipeline");
         return false;
     }
     return true;
 }
 
-b8 EnsureHwCausticPipeline(
-    const Name shaderId,
-    const StringView variant,
-    mut GraphicsRuntime graphics,
-    mut GpuKernelPipelineCache kernelPipelineCache,
-    mut RendererShaderSystem shaderSystem
-){
+b8 EnsureHwCausticPipeline(const Name shaderId, const StringView variant, mut GraphicsRuntime graphics, mut GpuKernelPipelineCache kernelPipelineCache, mut RendererShaderSystem shaderSystem){
     if(!graphics.queryFeatureSupport(Feature::RayTracingAccelStruct) || !graphics.queryFeatureSupport(Feature::RayQuery))
         return false;
 
-    if(!RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache,
-        graphics.getDevice(),
-        shaderSystem,
-        shaderId,
-        variant,
-        true
-    )){
+    if(!RegisterRendererComputePipeline(s_SubsystemNameRefractive, kernelPipelineCache, graphics.getDevice(), shaderSystem, shaderId, variant, true)){
         error("RendererSystem: failed to create hardware caustic compute pipeline");
         return false;
     }
     return true;
 }
 
-b8 EnsureHwCausticScratchBuffer(
-    const u64 byteSize,
-    const b8 isIndirectArgs,
-    const Name debugName,
-    mut GraphicsRuntime graphics,
-    mut GpuDescriptorHeap heap,
-    mut BufferHandle inOutBuffer,
-    mut GpuTypedDescriptor<GpuBuffer<u32>> inOutHeapHandle
-){
+b8 EnsureHwCausticScratchBuffer(const u64 byteSize, const b8 isIndirectArgs, const Name debugName, mut GraphicsRuntime graphics, mut GpuDescriptorHeap heap, mut BufferHandle inOutBuffer, mut GpuTypedDescriptor<GpuBuffer<u32>> inOutHeapHandle){
     if(!inOutBuffer.valid() || inOutBuffer.deref().getCreationDescription().byteSize < byteSize){
         BufferDesc desc;
         desc
@@ -223,13 +180,7 @@ b8 CausticPipelineSet::ensureCausticResolvePipeline(){
     variants[4u] = GpuVariantName(CausticResolvePipeline, CausticResolvePipeline::NwbCausticResolveCompiledStage::V4);
     variants[5u] = GpuVariantName(CausticResolvePipeline, CausticResolvePipeline::NwbCausticResolveCompiledStage::V2);
     for(usize i = 0u; i < variants.size(); ++i){
-        if(!RegisterRendererComputePipeline(s_SubsystemNameRefractive, this.m_kernelPipelineCache,
-            device,
-            this.m_shaderSystem,
-            GpuShaderId(CausticResolvePipeline, "compute"),
-            variants[i],
-            false
-        )){
+        if(!RegisterRendererComputePipeline(s_SubsystemNameRefractive, this.m_kernelPipelineCache, device, this.m_shaderSystem, GpuShaderId(CausticResolvePipeline, "compute"), variants[i], false)){
             error("RendererSystem: failed to create specialized caustic resolve pipeline");
             resolve.m_failed = true;
             return false;
@@ -240,13 +191,7 @@ b8 CausticPipelineSet::ensureCausticResolvePipeline(){
 
 b8 CausticPipelineSet::ensureCausticGeometryDownsamplePipeline(){
     this.m_kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(CausticGeometryDownsamplePipeline, "compute"), 0u);
-    if(!RegisterRendererComputePipeline(s_SubsystemNameRefractive, this.m_kernelPipelineCache,
-        this.m_graphics.getDevice(),
-        this.m_shaderSystem,
-        GpuShaderId(CausticGeometryDownsamplePipeline, "compute"),
-        s_ShaderArchiveDefaultVariant,
-        false
-    )){
+    if(!RegisterRendererComputePipeline(s_SubsystemNameRefractive, this.m_kernelPipelineCache, this.m_graphics.getDevice(), this.m_shaderSystem, GpuShaderId(CausticGeometryDownsamplePipeline, "compute"), s_ShaderArchiveDefaultVariant, false)){
         error("RendererSystem: failed to create caustic geometry downsample compute pipeline");
         return false;
     }
@@ -255,13 +200,7 @@ b8 CausticPipelineSet::ensureCausticGeometryDownsamplePipeline(){
 
 b8 CausticPipelineSet::ensureCausticAccumulatorDecayPipeline(){
     this.m_kernelPipelineCache.setShaderPreferredWaveSize(GpuShaderId(CausticAccumulatorDecayPipeline, "compute"), 0u);
-    if(!RegisterRendererComputePipeline(s_SubsystemNameRefractive, this.m_kernelPipelineCache,
-        this.m_graphics.getDevice(),
-        this.m_shaderSystem,
-        GpuShaderId(CausticAccumulatorDecayPipeline, "compute"),
-        s_ShaderArchiveDefaultVariant,
-        false
-    )){
+    if(!RegisterRendererComputePipeline(s_SubsystemNameRefractive, this.m_kernelPipelineCache, this.m_graphics.getDevice(), this.m_shaderSystem, GpuShaderId(CausticAccumulatorDecayPipeline, "compute"), s_ShaderArchiveDefaultVariant, false)){
         error("RendererSystem: failed to create caustic accumulator decay compute pipeline");
         return false;
     }
@@ -297,7 +236,8 @@ b8 CausticActivityResources::prepareCausticResolveActivity(const u32 halfWidth, 
             .setCanHaveUAVs(true)
             .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
             .enableAutomaticStateTracking(ResourceStates::UnorderedAccess)
-            .setDebugName(CausticResolveActivityBufferName(index));
+            .setDebugName(CausticResolveActivityBufferName(index))
+        ;
         const Expected<BufferHandle> bufferResult = this.m_graphics.createBuffer(desc);
         if(!bufferResult.has_value()){
             this.releaseCausticResolveActivity();
@@ -412,8 +352,12 @@ b8 RendererRayTracingSystem::createCausticTargets(mut DeferredFrameTargets targe
 b8 RendererRayTracingSystem::prepareGpuBvhCausticResources(mut DeferredFrameTargets targets){
     if(this.m_graphics.queryFeatureSupport(Feature::RayTracingAccelStruct) && this.m_graphics.queryFeatureSupport(Feature::RayQuery))
         return true;
-    if(this.m_rayTracingState.caustics.m_causticRefractiveInstanceCount == 0u || this.m_rayTracingState.sceneBvh.m_sceneBvhInstanceCount == 0u || this.m_rayTracingState.shadow.m_swShadowMeshCount == 0u
-        || !this.m_rayTracingState.caustics.m_causticEmissionTargets.buffer().valid())
+    if(
+        this.m_rayTracingState.caustics.m_causticRefractiveInstanceCount == 0u
+        || this.m_rayTracingState.sceneBvh.m_sceneBvhInstanceCount == 0u
+        || this.m_rayTracingState.shadow.m_swShadowMeshCount == 0u
+        || !this.m_rayTracingState.caustics.m_causticEmissionTargets.buffer().valid()
+    )
         return true;
     const MeshViewBufferSnapshot meshView = this.m_meshSystem.meshViewBufferSnapshot();
     return this.prepareCausticResources(meshView, false, targets);
@@ -422,8 +366,12 @@ b8 RendererRayTracingSystem::prepareGpuBvhCausticResources(mut DeferredFrameTarg
 b8 RendererRayTracingSystem::prepareHwCausticResources(mut DeferredFrameTargets targets){
     if(!this.m_graphics.queryFeatureSupport(Feature::RayTracingAccelStruct) || !this.m_graphics.queryFeatureSupport(Feature::RayQuery))
         return true;
-    if(this.m_rayTracingState.caustics.m_causticRefractiveInstanceCount == 0u || !this.m_rayTracingState.sceneBvh.m_tlas.valid() || this.m_rayTracingState.shadow.m_shadowMeshCount == 0u
-        || !this.m_rayTracingState.caustics.m_causticEmissionTargets.buffer().valid())
+    if(
+        this.m_rayTracingState.caustics.m_causticRefractiveInstanceCount == 0u
+        || !this.m_rayTracingState.sceneBvh.m_tlas.valid()
+        || this.m_rayTracingState.shadow.m_shadowMeshCount == 0u
+        || !this.m_rayTracingState.caustics.m_causticEmissionTargets.buffer().valid()
+    )
         return true;
     const MeshViewBufferSnapshot meshView = this.m_meshSystem.meshViewBufferSnapshot();
     return this.prepareCausticResources(meshView, true, targets);

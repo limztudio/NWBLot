@@ -215,12 +215,7 @@ b8 SnapWriteArticulation<TSink : ISnapshotSink>(const Articulation art, mut TSin
     Vector<u64> warmTKeys;
     Vector<f32x4> warmTVals;
     art.snapshotCollectWarmContacts(warmNKeys, warmNVals, warmTKeys, warmTVals);
-    if(
-        !SnapshotWriteU64Vec(warmNKeys, w)
-        || !SnapshotWriteF32Vec(warmNVals, w)
-        || !SnapshotWriteU64Vec(warmTKeys, w)
-        || !SnapshotWriteVec4Vec(warmTVals, w)
-    )
+    if(!SnapshotWriteU64Vec(warmNKeys, w) || !SnapshotWriteF32Vec(warmNVals, w) || !SnapshotWriteU64Vec(warmTKeys, w) || !SnapshotWriteVec4Vec(warmTVals, w))
         return false;
     Vector<f32> warmMimic;
     Vector<f32> warmTendon;
@@ -228,13 +223,7 @@ b8 SnapWriteArticulation<TSink : ISnapshotSink>(const Articulation art, mut TSin
     Vector<f32> warmLoop;
     Vector<f32> warmRb;
     art.snapshotCollectWarmConstraints(warmMimic, warmTendon, warmSpatialTendon, warmLoop, warmRb);
-    if(
-        !SnapshotWriteF32Vec(warmMimic, w)
-        || !SnapshotWriteF32Vec(warmTendon, w)
-        || !SnapshotWriteF32Vec(warmSpatialTendon, w)
-        || !SnapshotWriteF32Vec(warmLoop, w)
-        || !SnapshotWriteF32Vec(warmRb, w)
-    )
+    if(!SnapshotWriteF32Vec(warmMimic, w) || !SnapshotWriteF32Vec(warmTendon, w) || !SnapshotWriteF32Vec(warmSpatialTendon, w) || !SnapshotWriteF32Vec(warmLoop, w) || !SnapshotWriteF32Vec(warmRb, w))
         return false;
     return true;
 }
@@ -383,14 +372,7 @@ b8 SnapReadArticulation(const Span<u8> bytes, mut SnapshotByteReader r, mut Arti
             if(!r.readF32(bytes, tc.coefficients[k]))
                 return false;
         }
-        if(
-            !r.readF32(bytes, tc.restLength)
-            || !r.readF32(bytes, tc.lowerLimit)
-            || !r.readF32(bytes, tc.upperLimit)
-            || !r.readF32(bytes, tc.compliance)
-            || !r.readB8(bytes, tc.isEquality)
-            || !r.readB8(bytes, tc.enabled)
-        )
+        if(!r.readF32(bytes, tc.restLength) || !r.readF32(bytes, tc.lowerLimit) || !r.readF32(bytes, tc.upperLimit) || !r.readF32(bytes, tc.compliance) || !r.readB8(bytes, tc.isEquality) || !r.readB8(bytes, tc.enabled))
             return false;
     }
 
@@ -405,10 +387,7 @@ b8 SnapReadArticulation(const Span<u8> bytes, mut SnapshotByteReader r, mut Arti
             return false;
         st.attachments.resize(attCnt);
         for(u32 k = 0u; k < attCnt; ++k){
-            if(
-                !r.readU32(bytes, st.attachments[k].linkIndex)
-                || !r.readVec4F(bytes, st.attachments[k].localPoint.x, st.attachments[k].localPoint.y, st.attachments[k].localPoint.z, st.attachments[k].localPoint.w)
-            )
+            if(!r.readU32(bytes, st.attachments[k].linkIndex) || !r.readVec4F(bytes, st.attachments[k].localPoint.x, st.attachments[k].localPoint.y, st.attachments[k].localPoint.z, st.attachments[k].localPoint.w))
                 return false;
         }
         if(
@@ -498,12 +477,7 @@ b8 SnapReadArticulation(const Span<u8> bytes, mut SnapshotByteReader r, mut Arti
     outArt.forceTorqueSensors.resize(ftCnt);
     for(u32 i = 0u; i < ftCnt; ++i){
         mut ArticulationForceTorqueSensor sens = outArt.forceTorqueSensors[i];
-        if(
-            !r.readU32(bytes, sens.linkIndex)
-            || !r.readTransform3D(bytes, sens.localPose)
-            || !r.readVec4F(bytes, sens.force.x, sens.force.y, sens.force.z, sens.force.w)
-            || !r.readVec4F(bytes, sens.torque.x, sens.torque.y, sens.torque.z, sens.torque.w)
-        )
+        if(!r.readU32(bytes, sens.linkIndex) || !r.readTransform3D(bytes, sens.localPose) || !r.readVec4F(bytes, sens.force.x, sens.force.y, sens.force.z, sens.force.w) || !r.readVec4F(bytes, sens.torque.x, sens.torque.y, sens.torque.z, sens.torque.w))
             return false;
     }
     u32 csCnt = 0u;
@@ -526,12 +500,7 @@ b8 SnapReadArticulation(const Span<u8> bytes, mut SnapshotByteReader r, mut Arti
     Vector<f32> warmNVals;
     Vector<u64> warmTKeys;
     Vector<f32x4> warmTVals;
-    if(
-        !SnapshotReadU64Vec(bytes, r, warmNKeys)
-        || !SnapshotReadF32Vec(bytes, r, warmNVals)
-        || !SnapshotReadU64Vec(bytes, r, warmTKeys)
-        || !SnapshotReadVec4Vec(bytes, r, warmTVals)
-    )
+    if(!SnapshotReadU64Vec(bytes, r, warmNKeys) || !SnapshotReadF32Vec(bytes, r, warmNVals) || !SnapshotReadU64Vec(bytes, r, warmTKeys) || !SnapshotReadVec4Vec(bytes, r, warmTVals))
         return false;
     if(warmNKeys.size() != warmNVals.size() || warmTKeys.size() != warmTVals.size())
         return false;
@@ -541,28 +510,11 @@ b8 SnapReadArticulation(const Span<u8> bytes, mut SnapshotByteReader r, mut Arti
     Vector<f32> warmSpatialTendon;
     Vector<f32> warmLoop;
     Vector<f32> warmRb;
-    if(
-        !SnapshotReadF32Vec(bytes, r, warmMimic)
-        || !SnapshotReadF32Vec(bytes, r, warmTendon)
-        || !SnapshotReadF32Vec(bytes, r, warmSpatialTendon)
-        || !SnapshotReadF32Vec(bytes, r, warmLoop)
-        || !SnapshotReadF32Vec(bytes, r, warmRb)
-    )
+    if(!SnapshotReadF32Vec(bytes, r, warmMimic) || !SnapshotReadF32Vec(bytes, r, warmTendon) || !SnapshotReadF32Vec(bytes, r, warmSpatialTendon) || !SnapshotReadF32Vec(bytes, r, warmLoop) || !SnapshotReadF32Vec(bytes, r, warmRb))
         return false;
 
-    outArt.finalizeSnapshotRestore(
-        Span<u64>(warmNKeys),
-        Span<f32>(warmNVals),
-        Span<u64>(warmTKeys),
-        Span<f32x4>(warmTVals)
-    );
-    outArt.snapshotRestoreWarmConstraints(
-        Span<f32>(warmMimic),
-        Span<f32>(warmTendon),
-        Span<f32>(warmSpatialTendon),
-        Span<f32>(warmLoop),
-        Span<f32>(warmRb)
-    );
+    outArt.finalizeSnapshotRestore(Span<u64>(warmNKeys), Span<f32>(warmNVals), Span<u64>(warmTKeys), Span<f32x4>(warmTVals));
+    outArt.snapshotRestoreWarmConstraints(Span<f32>(warmMimic), Span<f32>(warmTendon), Span<f32>(warmSpatialTendon), Span<f32>(warmLoop), Span<f32>(warmRb));
     return true;
 }
 

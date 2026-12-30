@@ -174,7 +174,10 @@ MethodDecl* ImporterContext::buildMethodDecl(CXCursor cursor, const MStringView 
     struct TemplateDepthGuard final{
         u32& depth;
         b8 active = false;
-        TemplateDepthGuard(u32& d, const b8 enable)noexcept : depth(d), active(enable){ if(active) ++depth; }
+        TemplateDepthGuard(u32& d, const b8 enable)noexcept
+            : depth(d)
+            , active(enable)
+        { if(active) ++depth; }
         ~TemplateDepthGuard()noexcept{ if(active) --depth; }
     } templateDepthGuard(m_templateDeclDepth, isTemplate);
 
@@ -263,9 +266,7 @@ MethodDecl* ImporterContext::buildMethodDecl(CXCursor cursor, const MStringView 
         const CXType paramType = ::clang_getCursorType(paramCursor);
         const TypeCacheKey paramCacheKey{ static_cast<i32>(paramType.kind), 1u, paramType.data[0], paramType.data[1] };
         const auto cachedParam = m_typeCache.find(paramCacheKey);
-        const b8 knownNonPack = !MapRawBuiltinScalarKind(paramType.kind).empty()
-            || paramType.kind == CXType_Enum
-            || (cachedParam != m_typeCache.end() && cachedParam->second != nullptr);
+        const b8 knownNonPack = !MapRawBuiltinScalarKind(paramType.kind).empty() || paramType.kind == CXType_Enum || (cachedParam != m_typeCache.end() && cachedParam->second != nullptr);
         if(!knownNonPack){
             const MString paramTypeSpelling = ConsumeClangString(m_arena, ::clang_getTypeSpelling(paramType));
             if(MStringView(paramTypeSpelling.data(), paramTypeSpelling.size()).find(CppImporterSemantics::s_VariadicPackToken) != MStringView::npos)
@@ -288,9 +289,7 @@ MethodDecl* ImporterContext::buildMethodDecl(CXCursor cursor, const MStringView 
         ParamDecl param;
         const MString paramNameString = ConsumeClangString(m_arena, ::clang_getCursorSpelling(paramCursor));
         const MStringView paramNameView(paramNameString.data(), paramNameString.size());
-        param.name = !IsAsciiIdentifier(paramNameView)
-            ? CppImporterSemantics::s_ParamNameFallback
-            : InternArenaString(m_arena, paramNameString);
+        param.name = !IsAsciiIdentifier(paramNameView) ? CppImporterSemantics::s_ParamNameFallback : InternArenaString(m_arena, paramNameString);
         param.type = mappedParamType;
         param.mode = mappedParamType->refMode;
         if(param.mode == ParamPassingMode::Const)
@@ -530,9 +529,12 @@ void ImporterContext::tryAddClassField(CXCursor child, CXType recordType, const 
         const long long fsize = ::clang_Type_getSizeOf(ftype);
         const long long falign = ::clang_Type_getAlignOf(ftype);
         const long long bitOffset = ::clang_Type_getOffsetOf(recordType, fieldNameStr.c_str());
-        if(fsize > 0) field->resolvedSize = static_cast<usize>(fsize);
-        if(falign > 0) field->resolvedAlign = static_cast<usize>(falign);
-        if(bitOffset >= 0) field->resolvedOffset = static_cast<usize>(bitOffset) / 8u;
+        if(fsize > 0)
+            field->resolvedSize = static_cast<usize>(fsize);
+        if(falign > 0)
+            field->resolvedAlign = static_cast<usize>(falign);
+        if(bitOffset >= 0)
+            field->resolvedOffset = static_cast<usize>(bitOffset) / 8u;
     }
 
     targetClass.fields.push_back(field);

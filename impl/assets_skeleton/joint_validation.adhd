@@ -17,10 +17,7 @@ b8 IsAllowedSkeletonMetadataField(const StringView fieldName){
 }
 
 b8 IsAllowedSkeletonJointMetadataField(const StringView fieldName){
-    return fieldName == s_SkeletonNameField
-        || fieldName == s_SkeletonParentField
-        || fieldName == s_SkeletonLocalBindPoseField
-    ;
+    return fieldName == s_SkeletonNameField || fieldName == s_SkeletonParentField || fieldName == s_SkeletonLocalBindPoseField;
 }
 
 b8 IsValidSkeletonJointCount(const usize jointCount){
@@ -79,11 +76,7 @@ b8 ValidateSkeletonJointLookupEntry(const Name jointName, const u32 jointIndex, 
     return true;
 }
 
-b8 ValidateSkeletonPayloadData(
-    const Span<SkeletonJoint> joints,
-    const HashMap<Name, u32> jointIndices,
-    mut Vector<u8> namedJoints
-){
+b8 ValidateSkeletonPayloadData(const Span<SkeletonJoint> joints, const HashMap<Name, u32> jointIndices, mut Vector<u8> namedJoints){
     if(!ValidateSkeletonJointCounts(joints.size(), jointIndices.size()))
         return false;
     if(namedJoints.size() < joints.size())
@@ -123,11 +116,7 @@ b8 ValidateSkeletonJointBinaryPadding(const SkeletonJointBinary jointBinary){
     return false;
 }
 
-b8 AppendUnpackedSkeletonJointBinary(
-    const SkeletonJointBinary jointBinary,
-    mut Vector<SkeletonJoint> inOutJoints,
-    mut HashMap<Name, u32> inOutJointIndices
-){
+b8 AppendUnpackedSkeletonJointBinary(const SkeletonJointBinary jointBinary, mut Vector<SkeletonJoint> inOutJoints, mut HashMap<Name, u32> inOutJointIndices){
     if(!ValidateSkeletonJointBinaryPadding(jointBinary))
         return false;
     const Name jointName(jointBinary.nameHash);
@@ -139,13 +128,7 @@ b8 AppendUnpackedSkeletonJointBinary(
     return true;
 }
 
-b8 ReadSkeletonJointsPayload(
-    const Span<u8> binary,
-    const SkeletonHeaderBinary header,
-    mut usize inOutCursor,
-    mut Vector<SkeletonJoint> outJoints,
-    mut HashMap<Name, u32> outJointIndices
-){
+b8 ReadSkeletonJointsPayload(const Span<u8> binary, const SkeletonHeaderBinary header, mut usize inOutCursor, mut Vector<SkeletonJoint> outJoints, mut HashMap<Name, u32> outJointIndices){
     if(!ValidateSkeletonHeaderBinary(header))
         return false;
     if(header.jointCount > cast<u64>(usize.max / s_SkeletonJointBinaryBytes)){
@@ -179,11 +162,7 @@ b8 ReadSkeletonJointsPayload(
     return true;
 }
 
-b8 SerializeSkeletonBinaryPayload(
-    const Span<SkeletonJoint> joints,
-    const HashMap<Name, u32> jointIndices,
-    mut Vector<u8> outBinary
-){
+b8 SerializeSkeletonBinaryPayload(const Span<SkeletonJoint> joints, const HashMap<Name, u32> jointIndices, mut Vector<u8> outBinary){
     usize reserveBytes = s_SkeletonHeaderBinaryBytes;
     if(!AddBinaryRepeatedReserveBytes(reserveBytes, joints.size(), s_SkeletonJointBinaryBytes) || !CanStoreValueCount(outBinary, reserveBytes)){
         error("SkeletonAssetCodec::serialize failed: cooked payload size overflows");
@@ -205,15 +184,9 @@ b8 SerializeSkeletonBinaryPayload(
     return true;
 }
 
-b8 DeserializeSkeletonBinaryPayload(
-    const Span<u8> binary,
-    mut Vector<SkeletonJoint> outJoints,
-    mut HashMap<Name, u32> outJointIndices
-){
+b8 DeserializeSkeletonBinaryPayload(const Span<u8> binary, mut Vector<SkeletonJoint> outJoints, mut HashMap<Name, u32> outJointIndices){
     usize cursor = 0u;
-    const Expected<SkeletonHeaderBinary> headerResult = ReadMagicHeaderPayload<SkeletonHeaderBinary>(
-        binary, s_SkeletonBinaryMagic, "Skeleton::loadBinary", "skeleton", cursor
-    );
+    const Expected<SkeletonHeaderBinary> headerResult = ReadMagicHeaderPayload<SkeletonHeaderBinary>(binary, s_SkeletonBinaryMagic, "Skeleton::loadBinary", "skeleton", cursor);
     if(!headerResult.has_value())
         return false;
     if(!ReadSkeletonJointsPayload(binary, headerResult.value(), cursor, outJoints, outJointIndices))

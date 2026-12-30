@@ -425,8 +425,13 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, c
     }
 
     b8 needUploadShapeMats = false;
-    if(!this.m_resCollisionSetupValid || this.m_cachedResidentMaterialVersion != world.m_shapeMaterialVersion
-        || this.m_cachedResidentTopologyVersion != world.m_topologyVersion || !this.m_shapeMatSlot.hasValidUav() || this.m_shapeMatSlot.capacity < world.m_shapes.size()){
+    if(
+        !this.m_resCollisionSetupValid
+        || this.m_cachedResidentMaterialVersion != world.m_shapeMaterialVersion
+        || this.m_cachedResidentTopologyVersion != world.m_topologyVersion
+        || !this.m_shapeMatSlot.hasValidUav()
+        || this.m_shapeMatSlot.capacity < world.m_shapes.size()
+    ){
         const usize shapeVecSize = Max(world.m_shapes.size(), cast<usize>(1u));
         if(!this.ensureTypedBuffer<GpuPhysicsShapeMaterial>(Name("physics/gpu/shape_mats"), cast<u32>(shapeVecSize), false, graphics, device, heap, this.m_shapeMatSlot))
             return false;
@@ -463,32 +468,15 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, c
                     if(!boTaskNameRes.has_value())
                         return MakeUnexpected(Failure());
                     GpuTaskDesc boDesc;
-                    boDesc.setIdentity(boTaskNameRes.value())
-                        .setMarkerLabel("Physics TOI Fallback Read Body Out")
-                        .setScheduling(sched)
-                    ;
+                    boDesc.setIdentity(boTaskNameRes.value()).setMarkerLabel("Physics TOI Fallback Read Body Out").setScheduling(sched);
                     if(!appliedExt && !extWaits.empty()){
                         boDesc.setExternalDependencies(Span<GpuExternalCompletionId>(extWaits));
                         appliedExt = true;
                     }
                     GpuTaskLifecycleHooks boHooks;
-                    boHooks.setAccepted(lambda[mut this](const QueueSubmissionToken tok) -> void{
-                        this.m_bodyOutReadback.attachToken(tok);
-                    });
-                    boHooks.setDiscarded(lambda[mut this]() -> void{
-                        this.m_bodyOutReadback.cancel();
-                    });
-                    const Expected<GpuTaskId> boTaskRes = this.m_bodyOutReadback.scheduleGraphReadback(
-                        boDesc,
-                        boRes,
-                        resCount,
-                        0u,
-                        ResourceQueueSharing::GraphicsAsyncComputeAndTransfer,
-                        Name("physics/gpu/body_outputs_rb"),
-                        boHooks,
-                        graph,
-                        device
-                    );
+                    boHooks.setAccepted(lambda[mut this](const QueueSubmissionToken tok) -> void{ this.m_bodyOutReadback.attachToken(tok); });
+                    boHooks.setDiscarded(lambda[mut this]() -> void{ this.m_bodyOutReadback.cancel(); });
+                    const Expected<GpuTaskId> boTaskRes = this.m_bodyOutReadback.scheduleGraphReadback(boDesc, boRes, resCount, 0u, ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name("physics/gpu/body_outputs_rb"), boHooks, graph, device);
                     if(!boTaskRes.has_value())
                         return MakeUnexpected(Failure());
                     chainDep = boTaskRes.value();
@@ -508,10 +496,7 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, c
                         return MakeUnexpected(Failure());
                     }
                     GpuTaskDesc prevDesc;
-                    prevDesc.setIdentity(prevTaskNameRes.value())
-                        .setMarkerLabel("Physics TOI Fallback Read Prev Poses")
-                        .setScheduling(sched)
-                    ;
+                    prevDesc.setIdentity(prevTaskNameRes.value()).setMarkerLabel("Physics TOI Fallback Read Prev Poses").setScheduling(sched);
                     if(chainDep.valid())
                         prevDesc.setDependency(chainDep);
                     else if(!appliedExt && !extWaits.empty()){
@@ -519,12 +504,8 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, c
                         appliedExt = true;
                     }
                     GpuTaskLifecycleHooks prevHooks;
-                    prevHooks.setAccepted(lambda[mut this](const QueueSubmissionToken tok) -> void{
-                        this.m_resPrevPoseReadback.attachToken(tok);
-                    });
-                    prevHooks.setDiscarded(lambda[mut this]() -> void{
-                        this.m_resPrevPoseReadback.cancel();
-                    });
+                    prevHooks.setAccepted(lambda[mut this](const QueueSubmissionToken tok) -> void{ this.m_resPrevPoseReadback.attachToken(tok); });
+                    prevHooks.setDiscarded(lambda[mut this]() -> void{ this.m_resPrevPoseReadback.cancel(); });
                     const Expected<GpuTaskId> prevTaskRes = this.m_resPrevPoseReadback.scheduleGraphReadback(
                         prevDesc,
                         prevRes,
@@ -804,10 +785,7 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, c
             return false;
     }
 
-    if(
-        !this.ensurePipeline(GpuShaderId(NarrowphaseBulletToiPipeline, "compute"), s_PhysicsShaderDefaultVariant)
-        || !this.ensureResidentToiPipelines()
-    )
+    if(!this.ensurePipeline(GpuShaderId(NarrowphaseBulletToiPipeline, "compute"), s_PhysicsShaderDefaultVariant) || !this.ensureResidentToiPipelines())
         return false;
 
     if(!this.ensureComputeQueue(device))
@@ -918,10 +896,34 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, c
                 return MakeUnexpected(Failure());
 
             u64 upIdx = 0u;
-            if(!this.appendStandaloneGraphUpload<GpuPhysicsBulletToiMeta>(this.m_resBulletMetaSlot.buffer(), Span<GpuPhysicsBulletToiMeta>(this.m_resBulletMetaScratch), 0u, ResourceStates::UnorderedAccess, batchPrefix, upIdx++, "Physics upload bullet meta", extWaitSpan, graph, appliedExt, chainDep))
+            if(!this.appendStandaloneGraphUpload<GpuPhysicsBulletToiMeta>(
+                this.m_resBulletMetaSlot.buffer(),
+                Span<GpuPhysicsBulletToiMeta>(this.m_resBulletMetaScratch),
+                0u,
+                ResourceStates::UnorderedAccess,
+                batchPrefix,
+                upIdx++,
+                "Physics upload bullet meta",
+                extWaitSpan,
+                graph,
+                appliedExt,
+                chainDep
+            ))
                 return MakeUnexpected(Failure());
             if(needUploadShapeMats){
-                if(!this.appendStandaloneGraphUpload<GpuPhysicsShapeMaterial>(this.m_shapeMatSlot.buffer(), Span<GpuPhysicsShapeMaterial>(this.m_resShapeMatsScratch), 0u, ResourceStates::UnorderedAccess, batchPrefix, upIdx++, "Physics upload shape materials", extWaitSpan, graph, appliedExt, chainDep))
+                if(!this.appendStandaloneGraphUpload<GpuPhysicsShapeMaterial>(
+                    this.m_shapeMatSlot.buffer(),
+                    Span<GpuPhysicsShapeMaterial>(this.m_resShapeMatsScratch),
+                    0u,
+                    ResourceStates::UnorderedAccess,
+                    batchPrefix,
+                    upIdx++,
+                    "Physics upload shape materials",
+                    extWaitSpan,
+                    graph,
+                    appliedExt,
+                    chainDep
+                ))
                     return MakeUnexpected(Failure());
             }
             if(uploadHulls){
@@ -931,12 +933,36 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, c
             }
             if(uploadNodes){
                 const Span<GpuPhysicsMeshBvhNode> nodeSpan(this.m_cachedMeshNodes.data() + cast<usize>(nodeUpOff), this.m_cachedMeshNodes.size() - cast<usize>(nodeUpOff));
-                if(!this.appendStandaloneGraphUpload<GpuPhysicsMeshBvhNode>(this.m_meshNodeSlot.buffer(), nodeSpan, cast<u64>(nodeUpOff) * cast<u64>(size_of<GpuPhysicsMeshBvhNode>()), ResourceStates::UnorderedAccess, batchPrefix, upIdx++, "Physics upload mesh nodes", extWaitSpan, graph, appliedExt, chainDep))
+                if(!this.appendStandaloneGraphUpload<GpuPhysicsMeshBvhNode>(
+                    this.m_meshNodeSlot.buffer(),
+                    nodeSpan,
+                    cast<u64>(nodeUpOff) * cast<u64>(size_of<GpuPhysicsMeshBvhNode>()),
+                    ResourceStates::UnorderedAccess,
+                    batchPrefix,
+                    upIdx++,
+                    "Physics upload mesh nodes",
+                    extWaitSpan,
+                    graph,
+                    appliedExt,
+                    chainDep
+                ))
                     return MakeUnexpected(Failure());
             }
             if(uploadTris){
                 const Span<GpuPhysicsMeshTriangle> triSpan(this.m_cachedMeshTris.data() + cast<usize>(triUpOff), this.m_cachedMeshTris.size() - cast<usize>(triUpOff));
-                if(!this.appendStandaloneGraphUpload<GpuPhysicsMeshTriangle>(this.m_meshTriSlot.buffer(), triSpan, cast<u64>(triUpOff) * cast<u64>(size_of<GpuPhysicsMeshTriangle>()), ResourceStates::UnorderedAccess, batchPrefix, upIdx++, "Physics upload mesh tris", extWaitSpan, graph, appliedExt, chainDep))
+                if(!this.appendStandaloneGraphUpload<GpuPhysicsMeshTriangle>(
+                    this.m_meshTriSlot.buffer(),
+                    triSpan,
+                    cast<u64>(triUpOff) * cast<u64>(size_of<GpuPhysicsMeshTriangle>()),
+                    ResourceStates::UnorderedAccess,
+                    batchPrefix,
+                    upIdx++,
+                    "Physics upload mesh tris",
+                    extWaitSpan,
+                    graph,
+                    appliedExt,
+                    chainDep
+                ))
                     return MakeUnexpected(Failure());
             }
             if(!this.appendStandaloneGraphUpload<GpuPhysicsToiBodySweep>(toiParams.buffers.bodySweepBuffer, sweepsSpan, 0u, ResourceStates::UnorderedAccess, batchPrefix, upIdx++, "Physics upload TOI sweeps", extWaitSpan, graph, appliedExt, chainDep))
@@ -985,11 +1011,7 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, c
             compSched.allowPacketMerge = true;
             compSched.mergeWithPrevious = chainDep.valid();
             GpuTaskDesc compDesc;
-            compDesc.setIdentity(compNameRes.value())
-                .setMarkerLabel("Physics Bullet TOI Fallback")
-                .setScheduling(compSched)
-                .setResourceUses(collector.span())
-            ;
+            compDesc.setIdentity(compNameRes.value()).setMarkerLabel("Physics Bullet TOI Fallback").setScheduling(compSched).setResourceUses(collector.span());
             if(chainDep.valid())
                 compDesc.setDependency(chainDep);
             else if(!appliedExt && !extWaits.empty()){
@@ -1063,17 +1085,7 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, c
                     ))
                         return false;
                     if(syncFbPosesValid){
-                        return GpuDispatch(
-                            ctx,
-                            ResidentSyncPosesKernel,
-                            resCount,
-                            bodySimsH,
-                            bodyOutsH,
-                            0u,
-                            awakeBodyOff,
-                            dt,
-                            bodyPosesH
-                        );
+                        return GpuDispatch(ctx, ResidentSyncPosesKernel, resCount, bodySimsH, bodyOutsH, 0u, awakeBodyOff, dt, bodyPosesH);
                     }
                     return !ctx.hasCommandRecordingFailed();
                 });
@@ -1095,19 +1107,11 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, c
                     return MakeUnexpected(Failure());
                 const u32 slotIdx = slotOpt.value();
                 GpuTaskLifecycleHooks counterHooks;
-                counterHooks.setAccepted(lambda[mut this, const slotIdx](const QueueSubmissionToken acceptedTok) -> void{
-                    this.m_resEventReadbackRing.acceptCounterSlot(slotIdx, acceptedTok);
-                });
-                counterHooks.setDiscarded(lambda[mut this, const slotIdx]() -> void{
-                    this.m_resEventReadbackRing.discardSlot(slotIdx);
-                });
+                counterHooks.setAccepted(lambda[mut this, const slotIdx](const QueueSubmissionToken acceptedTok) -> void{ this.m_resEventReadbackRing.acceptCounterSlot(slotIdx, acceptedTok); });
+                counterHooks.setDiscarded(lambda[mut this, const slotIdx]() -> void{ this.m_resEventReadbackRing.discardSlot(slotIdx); });
                 GpuTaskLifecycleHooks eventHooks;
-                eventHooks.setAccepted(lambda[mut this, const slotIdx](const QueueSubmissionToken acceptedTok) -> void{
-                    this.m_resEventReadbackRing.acceptEventSlot(slotIdx, acceptedTok);
-                });
-                eventHooks.setDiscarded(lambda[mut this, const slotIdx]() -> void{
-                    this.m_resEventReadbackRing.discardSlot(slotIdx);
-                });
+                eventHooks.setAccepted(lambda[mut this, const slotIdx](const QueueSubmissionToken acceptedTok) -> void{ this.m_resEventReadbackRing.acceptEventSlot(slotIdx, acceptedTok); });
+                eventHooks.setDiscarded(lambda[mut this, const slotIdx]() -> void{ this.m_resEventReadbackRing.discardSlot(slotIdx); });
                 GpuTaskId rbLast;
                 if(!this.m_resEventReadbackRing.scheduleGraphReadbackSlot(
                     slotIdx,
@@ -1151,18 +1155,10 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, c
                 rbSched.cost = GpuTaskCostHint::Tiny;
                 rbSched.allowPacketMerge = false;
                 GpuTaskDesc boDesc;
-                boDesc.setIdentity(boNameRes.value())
-                    .setMarkerLabel("Physics body output readback")
-                    .setScheduling(rbSched)
-                    .setDependency(chainDep)
-                ;
+                boDesc.setIdentity(boNameRes.value()).setMarkerLabel("Physics body output readback").setScheduling(rbSched).setDependency(chainDep);
                 GpuTaskLifecycleHooks boHooks;
-                boHooks.setAccepted(lambda[mut this](const QueueSubmissionToken acceptedTok) -> void{
-                    this.m_bodyOutReadback.attachToken(acceptedTok);
-                });
-                boHooks.setDiscarded(lambda[mut this]() -> void{
-                    this.m_bodyOutReadback.cancel();
-                });
+                boHooks.setAccepted(lambda[mut this](const QueueSubmissionToken acceptedTok) -> void{ this.m_bodyOutReadback.attachToken(acceptedTok); });
+                boHooks.setDiscarded(lambda[mut this]() -> void{ this.m_bodyOutReadback.cancel(); });
                 const Expected<GpuTaskId> boTaskRes = this.m_bodyOutReadback.scheduleGraphReadback(
                     boDesc,
                     boRes,
@@ -1205,12 +1201,8 @@ b8 PhysicsGpuDispatcherState::stepGpuBulletToiResident(mut PhysicsWorld world, c
                 }
                 const u32 slotIdx = slotOpt.value();
                 GpuTaskLifecycleHooks asyncBoHooks;
-                asyncBoHooks.setAccepted(lambda[mut this, const slotIdx](const QueueSubmissionToken acceptedTok) -> void{
-                    this.m_resAsyncBodyOutReadbackRing.acceptSlot(slotIdx, acceptedTok);
-                });
-                asyncBoHooks.setDiscarded(lambda[mut this, const slotIdx]() -> void{
-                    this.m_resAsyncBodyOutReadbackRing.discardSlot(slotIdx);
-                });
+                asyncBoHooks.setAccepted(lambda[mut this, const slotIdx](const QueueSubmissionToken acceptedTok) -> void{ this.m_resAsyncBodyOutReadbackRing.acceptSlot(slotIdx, acceptedTok); });
+                asyncBoHooks.setDiscarded(lambda[mut this, const slotIdx]() -> void{ this.m_resAsyncBodyOutReadbackRing.discardSlot(slotIdx); });
                 GpuTaskId asyncBoTask;
                 if(!this.m_resAsyncBodyOutReadbackRing.scheduleGraphReadbackSlot(
                     slotIdx,

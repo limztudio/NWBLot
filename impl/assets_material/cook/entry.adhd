@@ -124,13 +124,7 @@ Expected<Name> ReadMaterialCookName(const StringView text){
     return s_NameNone;
 }
 
-b8 ExtractAdhdSurfaceParamNickname(
-    const Path file,
-    const Span<Path> includeDirectories,
-    const StringView expectedClassName,
-    mut String outNickname,
-    mut String outMessage
-){
+b8 ExtractAdhdSurfaceParamNickname(const Path file, const Span<Path> includeDirectories, const StringView expectedClassName, mut String outNickname, mut String outMessage){
     outNickname.clear();
     outMessage.clear();
     Vector<AdhdExtractedClassMetadata> classes;
@@ -199,15 +193,7 @@ b8 ExtractAdhdSurfaceParamNickname(
     return true;
 }
 
-b8 ExtractAdhdAttributedInterfaceClass(
-    const Path file,
-    const Span<Path> includeDirectories,
-    const StringView attrName,
-    const StringView requiredInterfaceName,
-    const StringView expectedNickname,
-    mut String outClassName,
-    mut String outMessage
-){
+b8 ExtractAdhdAttributedInterfaceClass(const Path file, const Span<Path> includeDirectories, const StringView attrName, const StringView requiredInterfaceName, const StringView expectedNickname, mut String outClassName, mut String outMessage){
     outClassName.clear();
     outMessage.clear();
     Vector<AdhdExtractedClassMetadata> classes;
@@ -363,27 +349,13 @@ Expected<usize> FindOrBuildMaterialTypedLayout(const Name materialInterface, con
     return index;
 }
 
-void CopyMaterialTypedLayoutDefaults(
-    const MaterialTypedLayout layout,
-    mut u64 hash,
-    mut TypedLayoutBlockVector blocks,
-    mut TypedLayoutFieldVector fields,
-    mut TypedBlockByteVector bytes
-){
-    AssignMaterialTypedLayoutPayload(layout.layoutHash, layout.typedLayoutBlocks, layout.typedLayoutFields,
-        layout.typedBlockBytes, hash, blocks, fields, bytes);
+void CopyMaterialTypedLayoutDefaults(const MaterialTypedLayout layout, mut u64 hash, mut TypedLayoutBlockVector blocks, mut TypedLayoutFieldVector fields, mut TypedBlockByteVector bytes){
+    AssignMaterialTypedLayoutPayload(layout.layoutHash, layout.typedLayoutBlocks, layout.typedLayoutFields, layout.typedBlockBytes, hash, blocks, fields, bytes);
 }
 
-b8 ApplyMaterialTypedLayoutParameters(
-    const MaterialTypedLayout layout,
-    const Name name,
-    const MaterialParameterMap parameters,
-    mut TypedBlockByteVector bytes,
-    mut ResourceReferenceVector references
-){
+b8 ApplyMaterialTypedLayoutParameters(const MaterialTypedLayout layout, const Name name, const MaterialParameterMap parameters, mut TypedBlockByteVector bytes, mut ResourceReferenceVector references){
     MaterialTypedParameterApplication application;
-    return application.applyMaterialTypedLayoutParametersToStorage(layout.interfacePath, layout.parameterLookup,
-        layout.typedLayoutFields, name, parameters, bytes, references);
+    return application.applyMaterialTypedLayoutParametersToStorage(layout.interfacePath, layout.parameterLookup, layout.typedLayoutFields, name, parameters, bytes, references);
 }
 
 

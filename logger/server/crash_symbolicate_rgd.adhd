@@ -10,6 +10,10 @@
 
 const StringView s_RgdInspectFailedStatusLine = "status=inspect_failed\n";
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 b8 NeedsTrailingReportNewline(const StringView text){
     if(text.empty())
         return true;

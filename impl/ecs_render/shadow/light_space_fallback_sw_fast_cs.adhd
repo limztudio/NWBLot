@@ -247,17 +247,7 @@ void NwbSwShadowEvalInstanceCuts(
     }
 }
 
-b8 NwbSwShadowRayAabbIntervalPaddedFma(
-    const VectorSingle invDir,
-    const VectorSingle minBias,
-    const VectorSingle maxBias,
-    const f32 tMin,
-    const f32 tMax,
-    const VectorSingle boxMin,
-    const VectorSingle boxMax,
-    mut f32 outTEntry,
-    mut f32 outTExit
-){
+b8 NwbSwShadowRayAabbIntervalPaddedFma(const VectorSingle invDir, const VectorSingle minBias, const VectorSingle maxBias, const f32 tMin, const f32 tMax, const VectorSingle boxMin, const VectorSingle boxMax, mut f32 outTEntry, mut f32 outTExit){
     const VectorSingle invDir3 = VectorSingle(invDir.xyz, 0.0f);
     const VectorSingle t0 = Fma(VectorSingle(boxMin.xyz, 0.0f), invDir3, VectorSingle(minBias.xyz, 0.0f));
     const VectorSingle t1 = Fma(VectorSingle(boxMax.xyz, 0.0f), invDir3, VectorSingle(maxBias.xyz, 0.0f));
@@ -518,14 +508,7 @@ u32 NwbSwShadowTestOpaqueMeshFast(
     return 0u;
 }
 
-b8 NwbSwFastPointHullHitsAabb(
-    const VectorSingle oMin,
-    const VectorSingle oMax,
-    const VectorSingle lMin,
-    const VectorSingle lMax,
-    const VectorSingle bMin,
-    const VectorSingle bMax
-){
+b8 NwbSwFastPointHullHitsAabb(const VectorSingle oMin, const VectorSingle oMax, const VectorSingle lMin, const VectorSingle lMax, const VectorSingle bMin, const VectorSingle bMax){
     const VectorSingle eps = VectorSingle(1.0e-12f);
     const VectorSingle negEps = VectorSingle(-1.0e-12f);
     const VectorSingle zero = VectorSingle(0.0f);
@@ -694,13 +677,7 @@ u32 NwbSwShadowOpaqueBlockedCsgFast(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void NwbSwFastInitShared(
-    const u32 csgContextSlot,
-    const b8 contextValid,
-    const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
-    const u32 instanceCount,
-    const u32 localIndex
-){
+void NwbSwFastInitShared(const u32 csgContextSlot, const b8 contextValid, const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots, const u32 instanceCount, const u32 localIndex){
     NwbLightSpaceInitDeferredWorkgroup(localIndex);
     if(localIndex == 0u){
         NwbCsgRayContextHeader h = NwbCsgRayContextHeader();
@@ -771,13 +748,7 @@ void NwbSwFastInitShared(
 #endif
 }
 
-void NwbSwFastAppendDeferred(
-    const u32 localIndex,
-    const b8 anyDeferred,
-    const u32x2u pixel,
-    mut GpuBuffer<u32> deferredFallbackList,
-    mut GpuBuffer<u32> deferredFallbackArgs
-){
+void NwbSwFastAppendDeferred(const u32 localIndex, const b8 anyDeferred, const u32x2u pixel, mut GpuBuffer<u32> deferredFallbackList, mut GpuBuffer<u32> deferredFallbackArgs){
     NwbLightSpaceAppendDeferredWorkgroup(localIndex, anyDeferred, pixel, deferredFallbackList, deferredFallbackArgs);
 }
 
@@ -803,7 +774,23 @@ b8 NwbLightSpaceSwFastTracePixel<const b8 directMode>(
     VectorSingle normal = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
     VectorSingle positionError = VectorSingle(0.0f);
     if(laneActive)
-        receiverValid = NwbLightSpaceLoadReceiverAndStoreGeometryWithHeader<directMode, false, directMode>(deferred, receiverView, receiverCsgSampleState, g_NwbSwFastCsgHeader, params.width, params.height, params.receiverFactor, params.csgFlags, pixel, fullExtent, background, position, normal, positionError, geometryStorage);
+        receiverValid = NwbLightSpaceLoadReceiverAndStoreGeometryWithHeader<directMode, false, directMode>(
+            deferred,
+            receiverView,
+            receiverCsgSampleState,
+            g_NwbSwFastCsgHeader,
+            params.width,
+            params.height,
+            params.receiverFactor,
+            params.csgFlags,
+            pixel,
+            fullExtent,
+            background,
+            position,
+            normal,
+            positionError,
+            geometryStorage
+        );
     const u32 sampleCount = Clamp(params.sampleCount, 1u, s_ShaderSwShadowTransparentSpp);
     const u32 lightCount = Min(NwbLightSpaceSceneLightCount(deferred), s_ShaderMaxSceneLights);
     const GpuBuffer<NwbSceneLight> lights = NwbLightSpaceSceneLights(deferred);
@@ -1033,10 +1020,7 @@ b8 NwbLightSpaceSwFastTracePixel<const b8 directMode>(
                 b8 cutsPossible = false;
                 if(currentPose && hitsGlobalReceiver && (g_NwbSwFastOrdCount >= 32u || (laneCandMask >> g_NwbSwFastOrdCount) != 0u))
                     cutsPossible = NwbSwShadowOpaqueCutterSegment(origin, direction, minimum, maximum, cutEntryT, cutExitT);
-                const u32 blockStatus = NwbSwShadowOpaqueBlockedCsgFast(
-                    contextSlots, csgContext.slot, localIndex, params.instanceCount,
-                    origin, direction, minimum, maximum, hitsGlobalReceiver, cutsPossible, cutEntryT, cutExitT, currentPose, laneCandMask
-                );
+                const u32 blockStatus = NwbSwShadowOpaqueBlockedCsgFast(contextSlots, csgContext.slot, localIndex, params.instanceCount, origin, direction, minimum, maximum, hitsGlobalReceiver, cutsPossible, cutEntryT, cutExitT, currentPose, laneCandMask);
                 if(blockStatus == 1u){
                     visibility = VectorHalf(0.0h);
                 }
@@ -1195,10 +1179,7 @@ class LightSpaceDirectSwCsgPipeline{
 
         const u32x2u fullExtent = u32x2u(params.width, params.height);
         const u32 receiverFactor = params.receiverFactor;
-        const u32x2u halfExtent = u32x2u(
-            (fullExtent.x + receiverFactor - 1u) / receiverFactor,
-            (fullExtent.y + receiverFactor - 1u) / receiverFactor
-        );
+        const u32x2u halfExtent = u32x2u((fullExtent.x + receiverFactor - 1u) / receiverFactor, (fullExtent.y + receiverFactor - 1u) / receiverFactor);
         const u32x2u pixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
         const b8 active = pixel.x < halfExtent.x && pixel.y < halfExtent.y;
 

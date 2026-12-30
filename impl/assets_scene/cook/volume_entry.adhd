@@ -178,13 +178,7 @@ Expected<PrefabAsset> CookPrefabVolumeEntry(const PrefabCookEntry entry){
     return BuildPrefabAssetFromComponents(entry.virtualPath, entry.isStatic, entry.components);
 }
 
-b8 ValidateStaticEntitySceneComponents(
-    const Span<SceneCookEntry> scenes,
-    const Span<EntityCookEntry> entities,
-    const Span<PrefabCookEntry> prefabs,
-    const Span<LogicComponentCookEntry> logics,
-    const Span<SceneParentComponentCookEntry> sceneParents
-){
+b8 ValidateStaticEntitySceneComponents(const Span<SceneCookEntry> scenes, const Span<EntityCookEntry> entities, const Span<PrefabCookEntry> prefabs, const Span<LogicComponentCookEntry> logics, const Span<SceneParentComponentCookEntry> sceneParents){
     b8 hasStatic = false;
     for(usize i = 0u; i < entities.size(); ++i){
         if(entities[i].isStatic){
@@ -303,13 +297,7 @@ b8 PrepareStaticEntitySceneValidation(mut CookVolumePrepareContext context){
     const Span<LogicComponentCookEntry> freshLogics = TryCookEntrySpan<LogicComponentCookEntry>(registry, LogicComponentAsset::AssetTypeName());
     const Span<SceneParentComponentCookEntry> freshSceneParents = TryCookEntrySpan<SceneParentComponentCookEntry>(registry, SceneParentComponentAsset::AssetTypeName());
 
-    if(
-        freshScenes.empty()
-        && freshEntities.empty()
-        && freshPrefabs.empty()
-        && freshLogics.empty()
-        && freshSceneParents.empty()
-    )
+    if(freshScenes.empty() && freshEntities.empty() && freshPrefabs.empty() && freshLogics.empty() && freshSceneParents.empty())
         return true;
 
     Vector<SceneCookEntry> scenes;
@@ -324,13 +312,7 @@ b8 PrepareStaticEntitySceneValidation(mut CookVolumePrepareContext context){
     logics.assign(freshLogics.begin(), freshLogics.end());
     sceneParents.assign(freshSceneParents.begin(), freshSceneParents.end());
 
-    const Array<Name, 5u> requestedTypes(
-        SceneAsset::AssetTypeName(),
-        EntityAsset::AssetTypeName(),
-        PrefabAsset::AssetTypeName(),
-        LogicComponentAsset::AssetTypeName(),
-        SceneParentComponentAsset::AssetTypeName()
-    );
+    const Array<Name, 5u> requestedTypes(SceneAsset::AssetTypeName(), EntityAsset::AssetTypeName(), PrefabAsset::AssetTypeName(), LogicComponentAsset::AssetTypeName(), SceneParentComponentAsset::AssetTypeName());
     if(!VisitCachedBuiltAssetEntriesOfTypes(
         context,
         Span<Name>(requestedTypes),
@@ -350,13 +332,7 @@ b8 PrepareStaticEntitySceneValidation(mut CookVolumePrepareContext context){
     ))
         return false;
 
-    return ValidateStaticEntitySceneComponents(
-        Span<SceneCookEntry>(scenes),
-        Span<EntityCookEntry>(entities),
-        Span<PrefabCookEntry>(prefabs),
-        Span<LogicComponentCookEntry>(logics),
-        Span<SceneParentComponentCookEntry>(sceneParents)
-    );
+    return ValidateStaticEntitySceneComponents(Span<SceneCookEntry>(scenes), Span<EntityCookEntry>(entities), Span<PrefabCookEntry>(prefabs), Span<LogicComponentCookEntry>(logics), Span<SceneParentComponentCookEntry>(sceneParents));
 }
 
 Expected<ProjectAsset> CookProjectVolumeEntry(const ProjectCookEntry entry){
@@ -385,13 +361,7 @@ b8 PrepareSceneAssets(mut CookVolumePrepareContext context){
         });
 }
 
-b8 CollectSubsystemExternalSourcesRecursive(
-    const StringView subsystemTypeNameText,
-    const Span<GlobalPath> subsystemRoots,
-    const Span<Path> includeDirs,
-    mut HashSet<NameHash> visited,
-    mut CookExternalSourceOutput output
-){
+b8 CollectSubsystemExternalSourcesRecursive(const StringView subsystemTypeNameText, const Span<GlobalPath> subsystemRoots, const Span<Path> includeDirs, mut HashSet<NameHash> visited, mut CookExternalSourceOutput output){
     const Expected<Name> parsedScript = ParseName(subsystemTypeNameText);
     if(!parsedScript.has_value() || parsedScript.value() == s_NameNone){
         output.disableCache();
@@ -524,7 +494,8 @@ b8 ExtractSceneDependencies(const CookDependencyItemContext context, mut ICookDe
 }
 
 b8 RegisterSceneCookDependencies(mut CookDependencyRegistry registry){
-    return registry.registerDefaultEntryAsset(s_DefaultProjectVirtualPath, ProjectAsset::AssetTypeName(), s_DefaultProjectVirtualPathText)
+    return
+        registry.registerDefaultEntryAsset(s_DefaultProjectVirtualPath, ProjectAsset::AssetTypeName(), s_DefaultProjectVirtualPathText)
         && registry.registerType(TransformComponentAsset::AssetTypeName(), ExtractTransformComponentDependencies, IComponent::AssetTypeName())
         && registry.registerType(LocalTransformComponentAsset::AssetTypeName(), ExtractLocalTransformComponentDependencies, IComponent::AssetTypeName())
         && registry.registerType(SceneParentComponentAsset::AssetTypeName(), ExtractSceneParentComponentDependencies, IComponent::AssetTypeName())
@@ -535,7 +506,8 @@ b8 RegisterSceneCookDependencies(mut CookDependencyRegistry registry){
         && registry.registerType(EntityAsset::AssetTypeName(), ExtractEntityDependencies)
         && registry.registerType(PrefabAsset::AssetTypeName(), ExtractPrefabDependencies)
         && registry.registerType(ProjectAsset::AssetTypeName(), ExtractProjectDependencies)
-        && registry.registerType(SceneAsset::AssetTypeName(), ExtractSceneDependencies);
+        && registry.registerType(SceneAsset::AssetTypeName(), ExtractSceneDependencies)
+    ;
 }
 
 registration CookEntry(TransformComponentCookEntry, TransformComponentAsset, TransformComponentCodec, s_TransformDiagnosticPrefix, true, "component", true, ParseTransformComponentCookMetadata, CookTransformVolumeEntry);

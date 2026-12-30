@@ -134,14 +134,7 @@ b8 NwbGiCsgOccluded(
 }
 #endif
 
-NwbGiTraceHit NwbGiReconstructHit(
-    const NwbRayTraceMaterialContextSlots slots,
-    const NwbGiGeometryHit geometry,
-    const u32 materialSlot,
-    const MatrixSingle worldToObject,
-    const VectorSingle origin,
-    const VectorSingle direction
-){
+NwbGiTraceHit NwbGiReconstructHit(const NwbRayTraceMaterialContextSlots slots, const NwbGiGeometryHit geometry, const u32 materialSlot, const MatrixSingle worldToObject, const VectorSingle origin, const VectorSingle direction){
     NwbGiTraceHit closest;
     closest.hit = geometry.hit;
     closest.t = geometry.distance;
@@ -182,9 +175,7 @@ NwbGiTraceHit NwbGiReconstructHit(
         const VectorSingle n1 = VectorSingle(cast<f32>(a1.normal.x), cast<f32>(a1.normal.y), cast<f32>(a1.normal.z), 0.0f);
         const VectorSingle n2 = VectorSingle(cast<f32>(a2.normal.x), cast<f32>(a2.normal.y), cast<f32>(a2.normal.z), 0.0f);
         const VectorSingle objectNormal = n0 * weights.x + n1 * weights.y + n2 * weights.z;
-        const VectorSingle uv0 = VectorSingle(a0.uv0.x, a0.uv0.y, 0.0f, 0.0f) * weights.x
-            + VectorSingle(a1.uv0.x, a1.uv0.y, 0.0f, 0.0f) * weights.y
-            + VectorSingle(a2.uv0.x, a2.uv0.y, 0.0f, 0.0f) * weights.z;
+        const VectorSingle uv0 = VectorSingle(a0.uv0.x, a0.uv0.y, 0.0f, 0.0f) * weights.x + VectorSingle(a1.uv0.x, a1.uv0.y, 0.0f, 0.0f) * weights.y + VectorSingle(a2.uv0.x, a2.uv0.y, 0.0f, 0.0f) * weights.z;
         surfaceHit.uv0 = f32x2u(uv0.x, uv0.y);
         surfaceHit.worldNormal = NwbSafeNormalize(NwbGiTransformNormal(worldToObject, objectNormal), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f)).xyz;
     }

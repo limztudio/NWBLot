@@ -24,13 +24,7 @@ class RefractionTargetBuilder : NoCopy{
         this.m_graphics = graphics;
     }
 
-    public b8 createImages(
-        mut DeferredFrameTargets createdTargets,
-        mut AvboitFrameTargets avboitTargets,
-        const Format accumColorFormat,
-        const Format accumExtinctionFormat,
-        const Color transparentBlack
-    );
+    public b8 createImages(mut DeferredFrameTargets createdTargets, mut AvboitFrameTargets avboitTargets, const Format accumColorFormat, const Format accumExtinctionFormat, const Color transparentBlack);
     public b8 createTileBuffers(const u64 tileCount, mut AvboitFrameTargets avboitTargets);
     public b8 ensureCsgBuffers(mut AvboitFrameTargets avboitTargets);
 }

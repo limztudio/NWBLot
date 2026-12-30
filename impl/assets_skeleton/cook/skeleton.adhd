@@ -32,13 +32,7 @@ b8 SerializeSkeletonAsset(const Skeleton skeleton, mut Vector<u8> outBinary){
     return SerializeSkeletonBinaryPayload(skeleton.joints(), skeleton.jointIndices(), outBinary);
 }
 
-Expected<Array<f32, 4>> ParseSkeletonJointMatrixRow(
-    const Path nwbFilePath,
-    const MetascriptValue rowValue,
-    const StringView metaKind,
-    const StringView label,
-    const usize rowIndex
-){
+Expected<Array<f32, 4>> ParseSkeletonJointMatrixRow(const Path nwbFilePath, const MetascriptValue rowValue, const StringView metaKind, const StringView label, const usize rowIndex){
     if(!rowValue.isList()){
         ValidateSkeletonJointMatrixColumnList(false, 0u, nwbFilePath, metaKind, label, rowIndex);
         return MakeUnexpected(Failure());
@@ -65,12 +59,7 @@ Expected<Array<f32, 4>> ParseSkeletonJointMatrixRow(
     return row;
 }
 
-Expected<SkeletonJointMatrix> ParseSkeletonJointMatrix(
-    const Path nwbFilePath,
-    const MetascriptValue value,
-    const StringView metaKind,
-    const StringView label
-){
+Expected<SkeletonJointMatrix> ParseSkeletonJointMatrix(const Path nwbFilePath, const MetascriptValue value, const StringView metaKind, const StringView label){
     if(!value.isList()){
         ValidateSkeletonJointMatrixRowList(false, 0u, nwbFilePath, metaKind, label);
         return MakeUnexpected(Failure());
@@ -96,9 +85,7 @@ Expected<SkeletonJointMatrix> ParseSkeletonJointMatrix(
 Expected<SkeletonCookJoint> ParseSkeletonCookJoint(const Path nwbFilePath, const MetascriptValue jointValue){
     SkeletonCookJoint joint;
 
-    if(!ValidateMetadataAssetFields(nwbFilePath, jointValue, s_SkeletonJointDiagnosticPrefix, lambda[](const StringView fieldName) -> b8{
-        return IsAllowedSkeletonJointMetadataField(fieldName);
-    }))
+    if(!ValidateMetadataAssetFields(nwbFilePath, jointValue, s_SkeletonJointDiagnosticPrefix, lambda[](const StringView fieldName) -> b8{ return IsAllowedSkeletonJointMetadataField(fieldName); }))
         return MakeUnexpected(Failure());
 
     const Expected<Name> nameResult = ReadMetadataNameField(nwbFilePath, jointValue, s_SkeletonJointMetaKind, s_SkeletonNameField, true);
@@ -132,9 +119,7 @@ Expected<SkeletonCookJoint> ParseSkeletonCookJoint(const Path nwbFilePath, const
 Expected<Vector<SkeletonCookJoint>> ParseSkeletonCookJoints(const Path nwbFilePath, const MetascriptValue asset){
     if(!CheckMetadataAssetMap(nwbFilePath, asset, s_SkeletonMetaDiagnosticPrefix))
         return MakeUnexpected(Failure());
-    if(!ValidateMetadataAssetFields(nwbFilePath, asset, s_SkeletonMetaDiagnosticPrefix, lambda[](const StringView fieldName) -> b8{
-        return IsAllowedSkeletonMetadataField(fieldName);
-    }))
+    if(!ValidateMetadataAssetFields(nwbFilePath, asset, s_SkeletonMetaDiagnosticPrefix, lambda[](const StringView fieldName) -> b8{ return IsAllowedSkeletonMetadataField(fieldName); }))
         return MakeUnexpected(Failure());
 
     const Expected<Span<MetascriptValue>> joints = ReadMetadataListField(nwbFilePath, asset, s_SkeletonMetaDiagnosticPrefix, s_SkeletonJointsField);

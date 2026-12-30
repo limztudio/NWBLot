@@ -245,11 +245,7 @@ class UiPaintPipeline{
             if(absPx >= halfSize.x + range || absPy >= halfSize.y + range){
                 coverage = 0.0f;
             }
-            else if(
-                absPx + fullRange <= halfSize.x
-                && absPy + fullRange <= halfSize.y
-                && (corner <= 1.0e-4f || this.sdRoundedBox(p, halfSize, corner) <= -fullRange)
-            ){
+            else if(absPx + fullRange <= halfSize.x && absPy + fullRange <= halfSize.y && (corner <= 1.0e-4f || this.sdRoundedBox(p, halfSize, corner) <= -fullRange)){
                 coverage = 1.0f;
             }
             else{
@@ -258,10 +254,7 @@ class UiPaintPipeline{
                 if(yMax > yMin){
                     if(corner <= 1.0e-4f || absPy + range <= innerHalfH || absPx + fullRange <= innerHalfW){
                         const f32 yCover = 0.5f * (this.erf(yMax * invSqrt2Sigma) - this.erf(yMin * invSqrt2Sigma));
-                        const f32 xCover = 0.5f * (
-                            this.erf((p.x + halfSize.x) * invSqrt2Sigma)
-                            - this.erf((p.x - halfSize.x) * invSqrt2Sigma)
-                        );
+                        const f32 xCover = 0.5f * (this.erf((p.x + halfSize.x) * invSqrt2Sigma) - this.erf((p.x - halfSize.x) * invSqrt2Sigma));
                         coverage = Clamp(xCover * yCover, 0.0f, 1.0f);
                     }
                     else{
@@ -278,10 +271,7 @@ class UiPaintPipeline{
                             f32 rowHalfWidth = halfSize.x;
                             if(dy > 0.0f && corner > 0.0f)
                                 rowHalfWidth = innerHalfW + Sqrt(Max(corner * corner - dy * dy, 0.0f));
-                            const f32 xCover = 0.5f * (
-                                this.erf((p.x + rowHalfWidth) * invSqrt2Sigma)
-                                - this.erf((p.x - rowHalfWidth) * invSqrt2Sigma)
-                            );
+                            const f32 xCover = 0.5f * (this.erf((p.x + rowHalfWidth) * invSqrt2Sigma) - this.erf((p.x - rowHalfWidth) * invSqrt2Sigma));
                             coverage = coverage + weightY * xCover;
                         }
                         coverage = Clamp(coverage, 0.0f, 1.0f);
@@ -294,13 +284,7 @@ class UiPaintPipeline{
         return vertexColor * coverage;
     }
 
-    private VectorSingle evaluateBlur(
-        const VectorSingle uv,
-        const GpuTexture2D<f32x4> texture,
-        const GpuSampler sampler,
-        const GpuBuffer<UiBlurRecord> blurs,
-        const u32 effectIndex
-    )const{
+    private VectorSingle evaluateBlur(const VectorSingle uv, const GpuTexture2D<f32x4> texture, const GpuSampler sampler, const GpuBuffer<UiBlurRecord> blurs, const u32 effectIndex)const{
         if(effectIndex == s_ShaderUiInvalidEffectIndex)
             return VectorSingle(0.0f);
         const UiBlurRecord blur = blurs.loadUniform(effectIndex);
@@ -319,29 +303,18 @@ class UiPaintPipeline{
             const VectorSingle delta0 = texelStep * packed.x;
             const VectorSingle uv0Pos = Clamp(uvVec + delta0, uvMin, uvMax);
             const VectorSingle uv0Neg = Clamp(uvVec - delta0, uvMin, uvMax);
-            accum = accum + (
-                VectorSingle(texture.sampleLevelUniform(sampler, f32x2u(uv0Pos.x, uv0Pos.y), 0.0f))
-                + VectorSingle(texture.sampleLevelUniform(sampler, f32x2u(uv0Neg.x, uv0Neg.y), 0.0f))
-            ) * packed.y;
+            accum = accum + (VectorSingle(texture.sampleLevelUniform(sampler, f32x2u(uv0Pos.x, uv0Pos.y), 0.0f)) + VectorSingle(texture.sampleLevelUniform(sampler, f32x2u(uv0Neg.x, uv0Neg.y), 0.0f))) * packed.y;
             if(p + 1u < pairCount){
                 const VectorSingle delta1 = texelStep * packed.z;
                 const VectorSingle uv1Pos = Clamp(uvVec + delta1, uvMin, uvMax);
                 const VectorSingle uv1Neg = Clamp(uvVec - delta1, uvMin, uvMax);
-                accum = accum + (
-                    VectorSingle(texture.sampleLevelUniform(sampler, f32x2u(uv1Pos.x, uv1Pos.y), 0.0f))
-                    + VectorSingle(texture.sampleLevelUniform(sampler, f32x2u(uv1Neg.x, uv1Neg.y), 0.0f))
-                ) * packed.w;
+                accum = accum + (VectorSingle(texture.sampleLevelUniform(sampler, f32x2u(uv1Pos.x, uv1Pos.y), 0.0f)) + VectorSingle(texture.sampleLevelUniform(sampler, f32x2u(uv1Neg.x, uv1Neg.y), 0.0f))) * packed.w;
             }
         }
         return accum;
     }
 
-    public NwbUiVertexOutput vertex(
-        [semantic("SV_VertexID")] const u32 vertexIndex,
-        const f32x2u scale,
-        const f32x2u translate,
-        const GpuBuffer<Vertex> vertices
-    ){
+    public NwbUiVertexOutput vertex([semantic("SV_VertexID")] const u32 vertexIndex, const f32x2u scale, const f32x2u translate, const GpuBuffer<Vertex> vertices){
         const Vertex input = vertices.loadUniform(vertexIndex);
         const f32x2u inputPos = f32x2u(input.position.x, input.position.y);
         const VectorSingle pos = VectorSingle(inputPos);
@@ -397,12 +370,7 @@ class UiPaintPipeline{
             else if(material == s_ShaderUiMaterialEffectLayerComposite)
                 resolvedColor = sampled * inputColor.w;
             else
-                resolvedColor = VectorSingle(
-                    sampled.x * sampled.w * inputColor.x,
-                    sampled.y * sampled.w * inputColor.y,
-                    sampled.z * sampled.w * inputColor.z,
-                    sampled.w * inputColor.w
-                );
+                resolvedColor = VectorSingle(sampled.x * sampled.w * inputColor.x, sampled.y * sampled.w * inputColor.y, sampled.z * sampled.w * inputColor.z, sampled.w * inputColor.w);
         }
 
         if(clipMaskIndex != s_ShaderUiInvalidEffectIndex)

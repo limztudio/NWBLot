@@ -39,8 +39,7 @@ class PaintDrawList : MoveOnly{
     }
 
     public b8 canAppendQuad()const{
-        return this.vertices.size() <= cast<usize>(u32.max - s_PaintQuadVertexCount)
-            && this.indices.size() <= cast<usize>(u32.max - s_PaintQuadIndexCount);
+        return this.vertices.size() <= cast<usize>(u32.max - s_PaintQuadVertexCount) && this.indices.size() <= cast<usize>(u32.max - s_PaintQuadIndexCount);
     }
 
     public void appendQuadIndices(const u32 a, const u32 b, const u32 c, const u32 d){
@@ -84,12 +83,7 @@ Color PremultiplyPaintColor(const Color color){
     return Color(premul.x, premul.y, premul.z, premul.w);
 }
 
-void ReservePaintSnapshot(
-    const usize quadCount,
-    const usize clipDepth,
-    mut PaintDrawList drawList,
-    mut Vector<PaintClipEntry> clips
-){
+void ReservePaintSnapshot(const usize quadCount, const usize clipDepth, mut PaintDrawList drawList, mut Vector<PaintClipEntry> clips){
     if(quadCount > cast<usize>(u32.max / s_PaintQuadIndexCount) || clipDepth == usize.max){
         assert(false);
         return;
@@ -142,12 +136,7 @@ void PushPaintClipValidatedParent(const b8 recording, const Rect clip, mut Vecto
     clips.push_back(ComputeIntersectedPaintClipEntry(clips.back(), clip));
 }
 
-b8 PopPaintClip(
-    const b8 recording,
-    const usize overlayDepth,
-    const Array<PaintOverlayFrame, s_PaintMaxOverlayDepth> overlays,
-    mut Vector<PaintClipEntry> clips
-){
+b8 PopPaintClip(const b8 recording, const usize overlayDepth, const Array<PaintOverlayFrame, s_PaintMaxOverlayDepth> overlays, mut Vector<PaintClipEntry> clips){
     if(!recording){
         ReportPaintClipPopRecordingOff();
         return false;
@@ -158,15 +147,7 @@ b8 PopPaintClip(
     return true;
 }
 
-b8 BeginPaintOverlay(
-    const b8 recording,
-    const u32 layer,
-    const DisplayMetrics display,
-    mut Array<PaintOverlayFrame, s_PaintMaxOverlayDepth> overlays,
-    mut usize inOutOverlayDepth,
-    mut u32 inOutLayer,
-    mut Vector<PaintClipEntry> clips
-){
+b8 BeginPaintOverlay(const b8 recording, const u32 layer, const DisplayMetrics display, mut Array<PaintOverlayFrame, s_PaintMaxOverlayDepth> overlays, mut usize inOutOverlayDepth, mut u32 inOutLayer, mut Vector<PaintClipEntry> clips){
     if(!recording || layer == 0u || layer == s_PaintZOrderSentinelLayer || inOutOverlayDepth == s_PaintMaxOverlayDepth)
         return false;
     PaintOverlayFrame frame;
@@ -183,13 +164,7 @@ b8 BeginPaintOverlay(
     return true;
 }
 
-b8 EndPaintOverlay(
-    const b8 recording,
-    const Array<PaintOverlayFrame, s_PaintMaxOverlayDepth> overlays,
-    mut usize inOutOverlayDepth,
-    mut u32 outLayer,
-    mut Vector<PaintClipEntry> clips
-){
+b8 EndPaintOverlay(const b8 recording, const Array<PaintOverlayFrame, s_PaintMaxOverlayDepth> overlays, mut usize inOutOverlayDepth, mut u32 outLayer, mut Vector<PaintClipEntry> clips){
     if(!recording || inOutOverlayDepth == 0u || clips.size() != overlays[inOutOverlayDepth - 1u].clipDepth + 1u)
         return false;
     clips.pop_back();
@@ -202,14 +177,7 @@ Rect ScaleAxisAlignedPaintRect(const PaintTransform2D xf, const Rect rectangle){
     return Rect(rectangle.x * xf.m00 + xf.tx, rectangle.y * xf.m11 + xf.ty, rectangle.width * xf.m00, rectangle.height * xf.m11);
 }
 
-void TransformPaintRectQuad(
-    const PaintTransform2D xf,
-    const Rect rectangle,
-    mut Point outP00,
-    mut Point outP10,
-    mut Point outP11,
-    mut Point outP01
-){
+void TransformPaintRectQuad(const PaintTransform2D xf, const Rect rectangle, mut Point outP00, mut Point outP10, mut Point outP11, mut Point outP01){
     outP00 = ApplyPaintTransform(xf, Point(rectangle.x, rectangle.y));
     const Point ex(xf.m00 * rectangle.width, xf.m10 * rectangle.width);
     const Point ey(xf.m01 * rectangle.height, xf.m11 * rectangle.height);
@@ -260,15 +228,7 @@ usize AppendPaintCommand(
         const DrawCommand previous = drawList.commands[lastIndex];
         const b8 sameMaterial =
             previous.material == material
-            && (
-                material == PaintMaterial::Solid
-                || (
-                    previous.glyphPageIndex == glyphPageIndex
-                    && previous.sdfPageIndex == sdfPageIndex
-                    && previous.sdfChannel == sdfChannel
-                    && previous.textureImageIndex == textureImageIndex
-                )
-            );
+            && (material == PaintMaterial::Solid || (previous.glyphPageIndex == glyphPageIndex && previous.sdfPageIndex == sdfPageIndex && previous.sdfChannel == sdfChannel && previous.textureImageIndex == textureImageIndex));
         if(
             material != PaintMaterial::EffectLayerComposite
             && previous.layer == layer
@@ -306,15 +266,7 @@ usize AppendPaintCommand(
     return pushedIndex;
 }
 
-b8 TryAppendClippedQuadVertices(
-    const Rect rectangle,
-    const VectorSingle clipOrigin,
-    const VectorSingle clipEnd,
-    const Rect uv,
-    const b8 applyUv,
-    const Color premultiplied,
-    mut PaintDrawList drawList
-){
+b8 TryAppendClippedQuadVertices(const Rect rectangle, const VectorSingle clipOrigin, const VectorSingle clipEnd, const Rect uv, const b8 applyUv, const Color premultiplied, mut PaintDrawList drawList){
     const VectorSingle rectOrigin(rectangle.x, rectangle.y, 0.0f, 0.0f);
     const VectorSingle rectEnd = rectOrigin + VectorSingle(rectangle.width, rectangle.height, 0.0f, 0.0f);
     if(!IsFinite(rectEnd.xy))
@@ -394,11 +346,7 @@ void EmitPaintQuadValidated(
     if(!TryAppendClippedQuadVertices(rectangle, clipOrigin, clipEnd, uv, applyUv, premultiplied, drawList))
         return;
     drawList.appendQuadIndices(vertexBase);
-    AppendPaintCommand(
-        clipEntry, firstIndex, s_PaintQuadIndexCount, layer, material,
-        glyphPageIndex, sdfPageIndex, sdfChannel, textureImageIndex, effectIndex,
-        drawList
-    );
+    AppendPaintCommand(clipEntry, firstIndex, s_PaintQuadIndexCount, layer, material, glyphPageIndex, sdfPageIndex, sdfChannel, textureImageIndex, effectIndex, drawList);
 }
 
 
@@ -459,22 +407,10 @@ void EmitPaintTransformedQuad(
     drawList.vertices.push_back(Vertex(p01, Point(u0, v1), premultiplied));
     drawList.appendQuadIndices(vertexBase);
 
-    AppendPaintCommand(
-        clipEntry, firstIndex, s_PaintQuadIndexCount, layer, material,
-        glyphPageIndex, sdfPageIndex, sdfChannel, textureImageIndex, effectIndex,
-        drawList
-    );
+    AppendPaintCommand(clipEntry, firstIndex, s_PaintQuadIndexCount, layer, material, glyphPageIndex, sdfPageIndex, sdfChannel, textureImageIndex, effectIndex, drawList);
 }
 
-void EmitPaintFilledConvexPolygon(
-    const b8 recording,
-    const PaintClipEntry clipEntry,
-    const Span<Point> points,
-    const Color color,
-    const f32 aaWidth,
-    const u32 layer,
-    mut PaintDrawList drawList
-){
+void EmitPaintFilledConvexPolygon(const b8 recording, const PaintClipEntry clipEntry, const Span<Point> points, const Color color, const f32 aaWidth, const u32 layer, mut PaintDrawList drawList){
     if(!recording || points.size() < 3u || !IsValidPaintColor(color) || color.a <= 0.0f)
         return;
     if(!(clipEntry.rect.width > 0.0f) || !(clipEntry.rect.height > 0.0f) || !IsFinite(VectorSingle(clipEntry.right, clipEntry.bottom, aaWidth, 0.0f).xyz))
@@ -628,11 +564,7 @@ void EmitPaintFilledConvexPolygon(
         }
     }
 
-    AppendPaintCommand(
-        clipEntry, firstIndex, emittedIndices, layer, PaintMaterial::Solid,
-        u32.max, u32.max, 0u, u32.max, u32.max,
-        drawList
-    );
+    AppendPaintCommand(clipEntry, firstIndex, emittedIndices, layer, PaintMaterial::Solid, u32.max, u32.max, 0u, u32.max, u32.max, drawList);
 }
 
 
@@ -671,24 +603,10 @@ void EmitPaintGradientQuadRaw(
     drawList.vertices.push_back(Vertex(p11, zeroUv, c11Premul));
     drawList.vertices.push_back(Vertex(p01, zeroUv, c01Premul));
     drawList.appendQuadIndices(vertexBase);
-    AppendPaintCommand(
-        clipEntry, firstIndex, s_PaintQuadIndexCount, layer, PaintMaterial::Solid,
-        u32.max, u32.max, 0u, u32.max, u32.max,
-        drawList
-    );
+    AppendPaintCommand(clipEntry, firstIndex, s_PaintQuadIndexCount, layer, PaintMaterial::Solid, u32.max, u32.max, 0u, u32.max, u32.max, drawList);
 }
 
-void EmitPaintGradientRect(
-    const b8 recording,
-    const PaintClipEntry clipEntry,
-    const Rect rectangle,
-    const Color topLeftColor,
-    const Color topRightColor,
-    const Color bottomRightColor,
-    const Color bottomLeftColor,
-    const u32 layer,
-    mut PaintDrawList drawList
-){
+void EmitPaintGradientRect(const b8 recording, const PaintClipEntry clipEntry, const Rect rectangle, const Color topLeftColor, const Color topRightColor, const Color bottomRightColor, const Color bottomLeftColor, const u32 layer, mut PaintDrawList drawList){
     if(!recording || rectangle.width <= 0.0f || rectangle.height <= 0.0f)
         return;
     if(!IsValidPaintColor(topLeftColor) || !IsValidPaintColor(topRightColor) || !IsValidPaintColor(bottomRightColor) || !IsValidPaintColor(bottomLeftColor))
@@ -731,15 +649,7 @@ void EmitPaintGradientRect(
         c01 = LerpPremultipliedColor(topLeft, botLeft, t.w);
     }
 
-    EmitPaintGradientQuadRaw(
-        clipEntry,
-        Point(clippedOrigin.x, clippedOrigin.y),
-        Point(clippedEnd.x, clippedOrigin.y),
-        Point(clippedEnd.x, clippedEnd.y),
-        Point(clippedOrigin.x, clippedEnd.y),
-        c00, c10, c11, c01,
-        layer, drawList
-    );
+    EmitPaintGradientQuadRaw(clipEntry, Point(clippedOrigin.x, clippedOrigin.y), Point(clippedEnd.x, clippedOrigin.y), Point(clippedEnd.x, clippedEnd.y), Point(clippedOrigin.x, clippedEnd.y), c00, c10, c11, c01, layer, drawList);
 }
 
 void EmitPaintTransformedGradientRect(
@@ -773,14 +683,7 @@ void EmitPaintTransformedGradientRect(
     if(!IntersectsPaintClipQuadBounds(clipEntry, p00, p10, p11, p01))
         return;
 
-    EmitPaintGradientQuadRaw(
-        clipEntry, p00, p10, p11, p01,
-        PremultiplyPaintColor(topLeftColor),
-        PremultiplyPaintColor(topRightColor),
-        PremultiplyPaintColor(bottomRightColor),
-        PremultiplyPaintColor(bottomLeftColor),
-        layer, drawList
-    );
+    EmitPaintGradientQuadRaw(clipEntry, p00, p10, p11, p01, PremultiplyPaintColor(topLeftColor), PremultiplyPaintColor(topRightColor), PremultiplyPaintColor(bottomRightColor), PremultiplyPaintColor(bottomLeftColor), layer, drawList);
 }
 
 

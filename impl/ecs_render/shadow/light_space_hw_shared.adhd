@@ -59,7 +59,8 @@ const u32 s_LightSpaceHwMaxLdsReceivers = 32u;
 
 
 b8 NwbLightSpaceHwSameCutter(const NwbCsgCutter a, const NwbCsgCutter b){
-    return a.shapeType == b.shapeType
+    return
+        a.shapeType == b.shapeType
         && a.worldToShapeScaleBound == b.worldToShapeScaleBound
         && a.localHalfExtentsXY == b.localHalfExtentsXY
         && a.localHalfExtentsZFlags == b.localHalfExtentsZFlags
@@ -67,7 +68,8 @@ b8 NwbLightSpaceHwSameCutter(const NwbCsgCutter a, const NwbCsgCutter b){
         && All(VectorSingle(a.worldToShapeRow1) == VectorSingle(b.worldToShapeRow1))
         && All(VectorSingle(a.worldToShapeRow2) == VectorSingle(b.worldToShapeRow2))
         && All(VectorSingle(a.parameter0) == VectorSingle(b.parameter0))
-        && All(VectorSingle(a.parameter1) == VectorSingle(b.parameter1));
+        && All(VectorSingle(a.parameter1) == VectorSingle(b.parameter1))
+    ;
 }
 
 void NwbLightSpaceHwInitShared<const b8 needOpaqueCsgMask>(const u32 csgContextSlot, const b8 contextValid, const u32 localIndex){
@@ -195,13 +197,7 @@ void NwbLightSpaceHwRecordSeenCut4(const f32 signedT, const u32 index, mut Vecto
     seen = Select(VectorSingle(cast<f32>(index)) == VectorSingle(0.0f, 1.0f, 2.0f, 3.0f), VectorSingle(signedT), seen);
 }
 
-void NwbLightSpaceHwFastAppendDeferred(
-    const u32 localIndex,
-    const b8 anyDeferred,
-    const u32x2u pixel,
-    mut GpuBuffer<u32> deferredFallbackList,
-    mut GpuBuffer<u32> deferredFallbackArgs
-){
+void NwbLightSpaceHwFastAppendDeferred(const u32 localIndex, const b8 anyDeferred, const u32x2u pixel, mut GpuBuffer<u32> deferredFallbackList, mut GpuBuffer<u32> deferredFallbackArgs){
     NwbLightSpaceAppendDeferredWorkgroup(localIndex, anyDeferred, pixel, deferredFallbackList, deferredFallbackArgs);
 }
 

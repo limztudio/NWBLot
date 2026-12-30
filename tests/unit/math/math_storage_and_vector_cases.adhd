@@ -148,18 +148,8 @@ void VerifyMath_AlignedShortDoubleStoresAndStreamsPreservePoisonedPaddingAndNeig
 
     const VectorDouble pairSource = VectorDouble(-0.0, onePlusEps, posInf, qnan);
     const VectorDouble tripleSource = VectorDouble(-0.0, onePlusEps, pow40Plus1, qnan);
-    const MatrixDouble matrixSource = MakeRowsDouble(
-        VectorDouble(-0.0, onePlusEps, pow40Plus1, posInf),
-        VectorDouble(2.0, -0.0, negPow40Minus1, qnan),
-        VectorDouble(powNeg40, -3.0, onePlusEps, negInf),
-        VectorDouble(qnan, posInf, negInf, qnan)
-    );
-    const MatrixDouble identity = MakeRowsDouble(
-        VectorDouble(1.0, 0.0, 0.0, 0.0),
-        VectorDouble(0.0, 1.0, 0.0, 0.0),
-        VectorDouble(0.0, 0.0, 1.0, 0.0),
-        VectorDouble(0.0, 0.0, 0.0, 1.0)
-    );
+    const MatrixDouble matrixSource = MakeRowsDouble(VectorDouble(-0.0, onePlusEps, pow40Plus1, posInf), VectorDouble(2.0, -0.0, negPow40Minus1, qnan), VectorDouble(powNeg40, -3.0, onePlusEps, negInf), VectorDouble(qnan, posInf, negInf, qnan));
+    const MatrixDouble identity = MakeRowsDouble(VectorDouble(1.0, 0.0, 0.0, 0.0), VectorDouble(0.0, 1.0, 0.0, 0.0), VectorDouble(0.0, 0.0, 1.0, 0.0), VectorDouble(0.0, 0.0, 0.0, 1.0));
 
     Array<f64, 9> matrixExpected = Array<f64, 9>();
     matrixExpected[0u] = -0.0; matrixExpected[1u] = onePlusEps; matrixExpected[2u] = pow40Plus1;

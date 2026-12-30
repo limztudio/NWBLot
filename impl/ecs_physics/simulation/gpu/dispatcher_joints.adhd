@@ -28,10 +28,7 @@ void PrepareGpuJointConstraintDirect(
 
     const Body bodyA = bodies[bodyIdA];
     const Body bodyB = bodies[bodyIdB];
-    if(
-        bodyA.setIndex >= sets.size() || bodyA.localIndex >= sets[bodyA.setIndex].sims.size()
-        || bodyB.setIndex >= sets.size() || bodyB.localIndex >= sets[bodyB.setIndex].sims.size()
-    ){
+    if(bodyA.setIndex >= sets.size() || bodyA.localIndex >= sets[bodyA.setIndex].sims.size() || bodyB.setIndex >= sets.size() || bodyB.localIndex >= sets[bodyB.setIndex].sims.size()){
         outGjc.indicesTypeFlags = u32x4(s_NullIndex, s_NullIndex, cast<u32>(joint.type), 0u);
         return;
     }
@@ -171,12 +168,7 @@ void PrepareGpuJointConstraintDirect(
         refRot = SafeNormalizeQuat(QuaternionMultiply(QuaternionRotationNormal(steerAxis, joint.steeringAngle), refRot));
     }
 
-    outGjc.indicesTypeFlags = u32x4(
-        RemapAwakeIndexToGpu(indexA, awakeToGpuSlot),
-        RemapAwakeIndexToGpu(indexB, awakeToGpuSlot),
-        cast<u32>(joint.type),
-        jFlags
-    );
+    outGjc.indicesTypeFlags = u32x4(RemapAwakeIndexToGpu(indexA, awakeToGpuSlot), RemapAwakeIndexToGpu(indexB, awakeToGpuSlot), cast<u32>(joint.type), jFlags);
     outGjc.params0 = f32x4(packedLength, joint.minLength(), joint.maxLength(), joint.correctionFactor);
     outGjc.qA0 = simA.transform.rotation;
     outGjc.qB0 = simB.transform.rotation;
@@ -379,14 +371,7 @@ Expected<Name> BuildPhysicsExportBufferName(const StringView prefix, const u32 g
     return ParseName(text.view());
 }
 
-b8 AllocatePhysicsGpuTypedBuffer<T>(
-    const Name debugName,
-    const u32 targetCount,
-    const b8 isIndirectArgs,
-    mut GraphicsRuntime graphics,
-    mut GpuDescriptorHeap heap,
-    mut PhysicsGpuTypedSlot<T> slot
-){
+b8 AllocatePhysicsGpuTypedBuffer<T>(const Name debugName, const u32 targetCount, const b8 isIndirectArgs, mut GraphicsRuntime graphics, mut GpuDescriptorHeap heap, mut PhysicsGpuTypedSlot<T> slot){
     const u32 stride = cast<u32>(size_of<T>());
     BufferDesc desc;
     desc
@@ -402,10 +387,7 @@ b8 AllocatePhysicsGpuTypedBuffer<T>(
     if(!bufferResult.has_value())
         return false;
 
-    const Expected<GpuOwnedBuffer<GpuBuffer<T>>> ownedResult = WrapOwnedGpuBuffer<GpuBuffer<T>>(
-        bufferResult.value(),
-        RegisterGpuRWBuffer<T>(heap, bufferResult.value())
-    );
+    const Expected<GpuOwnedBuffer<GpuBuffer<T>>> ownedResult = WrapOwnedGpuBuffer<GpuBuffer<T>>(bufferResult.value(), RegisterGpuRWBuffer<T>(heap, bufferResult.value()));
     if(!ownedResult.has_value())
         return false;
 
@@ -415,13 +397,7 @@ b8 AllocatePhysicsGpuTypedBuffer<T>(
     return true;
 }
 
-b8 AllocatePhysicsGpuAtomicBuffer<T>(
-    const Name debugName,
-    const u32 targetCount,
-    mut GraphicsRuntime graphics,
-    mut GpuDescriptorHeap heap,
-    mut PhysicsGpuAtomicSlot<T> slot
-){
+b8 AllocatePhysicsGpuAtomicBuffer<T>(const Name debugName, const u32 targetCount, mut GraphicsRuntime graphics, mut GpuDescriptorHeap heap, mut PhysicsGpuAtomicSlot<T> slot){
     const u32 stride = cast<u32>(size_of<T>());
     BufferDesc desc;
     desc
@@ -437,10 +413,7 @@ b8 AllocatePhysicsGpuAtomicBuffer<T>(
     if(!bufferResult.has_value())
         return false;
 
-    Expected<GpuOwnedBuffer<GpuBuffer<T>>> ownedResult = WrapOwnedGpuBuffer<GpuBuffer<T>>(
-        bufferResult.value(),
-        RegisterGpuRWBuffer<T>(heap, bufferResult.value())
-    );
+    Expected<GpuOwnedBuffer<GpuBuffer<T>>> ownedResult = WrapOwnedGpuBuffer<GpuBuffer<T>>(bufferResult.value(), RegisterGpuRWBuffer<T>(heap, bufferResult.value()));
     if(!ownedResult.has_value())
         return false;
 
@@ -456,42 +429,19 @@ b8 AllocatePhysicsGpuAtomicBuffer<T>(
     return true;
 }
 
-Expected<GpuTypedDescriptor<GpuRawBuffer>> RegisterPhysicsRawSlotDescriptor(
-    mut GpuDescriptorHeap heap,
-    const BufferHandle buf,
-    const GpuRawBuffer bufferTypeTag
-){
+Expected<GpuTypedDescriptor<GpuRawBuffer>> RegisterPhysicsRawSlotDescriptor(mut GpuDescriptorHeap heap, const BufferHandle buf, const GpuRawBuffer bufferTypeTag){
     return RegisterGpuRawBuffer(heap, buf);
 }
 
-Expected<GpuTypedDescriptor<GpuRWRawBuffer>> RegisterPhysicsRawSlotDescriptor(
-    mut GpuDescriptorHeap heap,
-    const BufferHandle buf,
-    const GpuRWRawBuffer bufferTypeTag
-){
+Expected<GpuTypedDescriptor<GpuRWRawBuffer>> RegisterPhysicsRawSlotDescriptor(mut GpuDescriptorHeap heap, const BufferHandle buf, const GpuRWRawBuffer bufferTypeTag){
     return RegisterGpuRWRawBuffer(heap, buf);
 }
 
-b8 AllocatePhysicsGpuRawBuffer<HandleT>(
-    const Name debugName,
-    const u32 targetByteCount,
-    const b8 isReadWrite,
-    mut GraphicsRuntime graphics,
-    mut GpuDescriptorHeap heap,
-    mut PhysicsGpuRawSlot<HandleT> slot
-){
+b8 AllocatePhysicsGpuRawBuffer<HandleT>(const Name debugName, const u32 targetByteCount, const b8 isReadWrite, mut GraphicsRuntime graphics, mut GpuDescriptorHeap heap, mut PhysicsGpuRawSlot<HandleT> slot){
     BufferDesc desc;
-    desc
-        .setDebugName(debugName)
-        .setByteSize(cast<u64>(targetByteCount))
-        .setCanHaveRawViews(true)
-        .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
-    ;
+    desc.setDebugName(debugName).setByteSize(cast<u64>(targetByteCount)).setCanHaveRawViews(true).setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute);
     if(isReadWrite){
-        desc
-            .setCanHaveUAVs(true)
-            .enableAutomaticStateTracking(ResourceStates::UnorderedAccess)
-        ;
+        desc.setCanHaveUAVs(true).enableAutomaticStateTracking(ResourceStates::UnorderedAccess);
     }
     else{
         desc.enableAutomaticStateTracking(ResourceStates::Common);
@@ -501,10 +451,7 @@ b8 AllocatePhysicsGpuRawBuffer<HandleT>(
         return false;
 
     const HandleT tagHandle = HandleT();
-    const Expected<GpuOwnedBuffer<HandleT>> ownedResult = WrapOwnedGpuBuffer<HandleT>(
-        bufferResult.value(),
-        RegisterPhysicsRawSlotDescriptor(heap, bufferResult.value(), tagHandle)
-    );
+    const Expected<GpuOwnedBuffer<HandleT>> ownedResult = WrapOwnedGpuBuffer<HandleT>(bufferResult.value(), RegisterPhysicsRawSlotDescriptor(heap, bufferResult.value(), tagHandle));
     if(!ownedResult.has_value())
         return false;
 
@@ -529,11 +476,7 @@ GpuPhysicsShapeMaterial PackResidentShapeMaterial(const PhysicsWorld world, cons
     return PackGpuShapeMaterial(shape, resBodySlot, worldRot, isCpuSleeping, resBodySlot == s_NullIndex);
 }
 
-void FillResidentShapeMaterialsScratch(
-    const PhysicsWorld world,
-    const Vector<u32> residentBodyIdToSlot,
-    mut Vector<GpuPhysicsShapeMaterial> outShapeMats
-){
+void FillResidentShapeMaterialsScratch(const PhysicsWorld world, const Vector<u32> residentBodyIdToSlot, mut Vector<GpuPhysicsShapeMaterial> outShapeMats){
     outShapeMats.resize(Max(world.m_shapes.size(), cast<usize>(1u)));
     for(usize i = 0u; i < world.m_shapes.size(); ++i)
         outShapeMats[i] = PackResidentShapeMaterial(world, residentBodyIdToSlot, world.m_shapes[i]);

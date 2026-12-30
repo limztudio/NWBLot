@@ -93,40 +93,17 @@ struct ItemVirtualPath{
 
 class ReferenceResolutionContext final : NoCopy{
 public:
-    ReferenceResolutionContext(
-        const Path& inNwbFilePath,
-        const Core::Metascript::Document& inDoc,
-        const DeclarationLookup& inDeclarations,
-        AStringView inBaseVirtualPath,
-        const ScratchNameHashSet& inAssetVariableHashes,
-        Alloc::ScratchArena& inScratchArena
-    );
+    ReferenceResolutionContext(const Path& inNwbFilePath, const Core::Metascript::Document& inDoc, const DeclarationLookup& inDeclarations, AStringView inBaseVirtualPath, const ScratchNameHashSet& inAssetVariableHashes, Alloc::ScratchArena& inScratchArena);
 
 
 public:
-    [[nodiscard]] Expected<Core::Metascript::Value> resolveValue(
-        const Core::Metascript::Value& source,
-        Core::Metascript::MetaArena& valueArena,
-        ScratchNameHashSet* referencedAssetVariableHashes = nullptr
-    );
-    [[nodiscard]] Expected<ExpandedAssetMetadata> expandItemDeclaration(
-        const Core::Metascript::Document::Declaration& itemDeclaration,
-        TStringView diagnosticPrefix,
-        const NameHash* activeItemHash = nullptr
-    );
+    [[nodiscard]] Expected<Core::Metascript::Value> resolveValue(const Core::Metascript::Value& source, Core::Metascript::MetaArena& valueArena, ScratchNameHashSet* referencedAssetVariableHashes = nullptr);
+    [[nodiscard]] Expected<ExpandedAssetMetadata> expandItemDeclaration(const Core::Metascript::Document::Declaration& itemDeclaration, TStringView diagnosticPrefix, const NameHash* activeItemHash = nullptr);
 
 
 private:
-    [[nodiscard]] Expected<Core::Metascript::Value> resolveList(
-        const Core::Metascript::Value& source,
-        Core::Metascript::MetaArena& valueArena,
-        ScratchNameHashSet* referencedAssetVariableHashes
-    );
-    [[nodiscard]] Expected<Core::Metascript::Value> resolveMap(
-        const Core::Metascript::Value& source,
-        Core::Metascript::MetaArena& valueArena,
-        ScratchNameHashSet* referencedAssetVariableHashes
-    );
+    [[nodiscard]] Expected<Core::Metascript::Value> resolveList(const Core::Metascript::Value& source, Core::Metascript::MetaArena& valueArena, ScratchNameHashSet* referencedAssetVariableHashes);
+    [[nodiscard]] Expected<Core::Metascript::Value> resolveMap(const Core::Metascript::Value& source, Core::Metascript::MetaArena& valueArena, ScratchNameHashSet* referencedAssetVariableHashes);
     [[nodiscard]] Expected<Core::Metascript::Value> resolveDeclaredVariableValue(
         const Core::Metascript::Document::Declaration& declaration,
         NameHash variableHash,
@@ -136,11 +113,7 @@ private:
         Core::Metascript::MetaArena& valueArena,
         ScratchNameHashSet* referencedAssetVariableHashes
     );
-    [[nodiscard]] Expected<Core::Metascript::Value> resolveReference(
-        const Core::Metascript::Value& source,
-        Core::Metascript::MetaArena& valueArena,
-        ScratchNameHashSet* referencedAssetVariableHashes
-    );
+    [[nodiscard]] Expected<Core::Metascript::Value> resolveReference(const Core::Metascript::Value& source, Core::Metascript::MetaArena& valueArena, ScratchNameHashSet* referencedAssetVariableHashes);
 
 
 private:

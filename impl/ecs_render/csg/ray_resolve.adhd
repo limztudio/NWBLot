@@ -95,14 +95,7 @@ VectorSingle NwbCsgRayCollectionSegment(const NwbCsgRayInstance instance, const 
     return NwbCsgRayReceiverSegment(instance, root, origin, direction);
 }
 
-b8 NwbCsgRayReceiverSegmentRemoved(
-    const VectorSingle segment,
-    const VectorSingle origin,
-    const f32 minimum,
-    const f32 maximum,
-    const Array<NwbCsgRayCutInterval, s_ShaderCsgRayCutArrayCapacity> cuts,
-    const u32 cutCount
-){
+b8 NwbCsgRayReceiverSegmentRemoved(const VectorSingle segment, const VectorSingle origin, const f32 minimum, const f32 maximum, const Array<NwbCsgRayCutInterval, s_ShaderCsgRayCutArrayCapacity> cuts, const u32 cutCount){
     const VectorSingle receiverSegment = VectorSingle(Max(segment.x, minimum), Min(segment.y, maximum), 0.0f, 0.0f);
     if(cutCount != 0u && receiverSegment.y > receiverSegment.x){
         const f32 cutoffMargin = s_CsgRayCutoffEpsilonScale * s_FloatEpsilon * (Length(VectorSingle(origin.xyz, 0.0f).xyz) + Max(Abs(receiverSegment.x), Abs(receiverSegment.y)) + 1.0f);
@@ -373,7 +366,14 @@ NwbCsgRayResolution NwbCsgRayResolveBoundaryWithCrossings<const u32 StackSize>(
 
     result.boundary = NwbCsgRayResolveCollectedBoundary(materialSlot, instanceIndex, root, localOrigin, minimum, maximum, cuts, cutCount, crossings, crossingCount, openVisitor.boundary);
 #if NWB_CSG_RAY_OPTICAL_REUSE
-    if(requestCertificate && !windowDependent && result.boundary.hit && result.boundary.failure == 0u && !openVisitor.hasPositiveOpenEvent && (NwbHeapRtInstanceMaterials(materialSlot).loadUniform(instanceIndex).flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u){
+    if(
+        requestCertificate
+        && !windowDependent
+        && result.boundary.hit
+        && result.boundary.failure == 0u
+        && !openVisitor.hasPositiveOpenEvent
+        && (NwbHeapRtInstanceMaterials(materialSlot).loadUniform(instanceIndex).flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u
+    ){
         const VectorSingle position = VectorSingle(origin.xyz, 0.0f) + VectorSingle(direction.xyz, 0.0f) * result.boundary.distance;
         const f32 tolerance = s_OpticsPositionToleranceScale * Max(NwbOpticsPositionUncertainty(origin), NwbOpticsPositionUncertainty(position));
         const f32 windowMinimum = Max(0.0f, result.boundary.distance - tolerance);

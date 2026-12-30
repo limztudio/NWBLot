@@ -254,7 +254,13 @@ b8 GpuGraphSubmissionTransaction::beginPacketSubmission(const GpuTaskGraph& grap
     return beginPacketSubmissionBatch(graph, compiledGraph, Span<const GpuSubmissionPacketId>(&packetID, 1u), recordingAttemptGeneration, &leasePtr) == 1u;
 }
 
-usize GpuGraphSubmissionTransaction::beginPacketSubmissionBatch(const GpuTaskGraph& graph, const GpuCompiledGraph& compiledGraph, const Span<const GpuSubmissionPacketId> packets, const u64 recordingAttemptGeneration, GpuPacketSubmissionLease* const* const outLeases)noexcept{
+usize GpuGraphSubmissionTransaction::beginPacketSubmissionBatch(
+    const GpuTaskGraph& graph,
+    const GpuCompiledGraph& compiledGraph,
+    const Span<const GpuSubmissionPacketId> packets,
+    const u64 recordingAttemptGeneration,
+    GpuPacketSubmissionLease* const* const outLeases
+)noexcept{
     GpuCompiledGraph::ReadView planAccess(compiledGraph);
     if(!planAccess.valid() || packets.empty() || !outLeases)
         return 0u;
@@ -399,15 +405,7 @@ b8 GpuGraphSubmissionTransaction::acceptSubmittingPacketBatch(
     GpuSubmissionPacketId* const outFailedPacket
 ){
     GpuCompiledGraph::ReadView planAccess(compiledGraph);
-    const b8 batchHeaderValid =
-        !packets.empty()
-        && planAccess.valid()
-        && receipts != nullptr
-        && leases != nullptr
-        && nativeSubmissionInfos != nullptr
-        && timingTicketOffsets != nullptr
-        && timingTicketCounts != nullptr
-    ;
+    const b8 batchHeaderValid = !packets.empty() && planAccess.valid() && receipts != nullptr && leases != nullptr && nativeSubmissionInfos != nullptr && timingTicketOffsets != nullptr && timingTicketCounts != nullptr;
     if(!batchHeaderValid)
         FOUNDATION_FATAL_ASSERT_MSG(false, "native-accepted packet batch must retain its transaction submission leases");
 
@@ -568,13 +566,26 @@ void GpuGraphSubmissionTransaction::commitAcceptedPacket(const GpuTaskGraph& gra
     commitAcceptedPacketBatch(graph, compiledGraph, Span<const GpuSubmissionPacketId>(&packetID, 1u), &receipt, &nativeSubmissionInfo);
 }
 
-void GpuGraphSubmissionTransaction::commitAcceptedPacketBatch(const GpuTaskGraph& graph, const GpuCompiledGraph& compiledGraph, const Span<const GpuSubmissionPacketId> packets, const QueueSubmissionReceipt* const receipts, const NativeSubmissionInfo* const nativeSubmissionInfos)noexcept{
+void GpuGraphSubmissionTransaction::commitAcceptedPacketBatch(
+    const GpuTaskGraph& graph,
+    const GpuCompiledGraph& compiledGraph,
+    const Span<const GpuSubmissionPacketId> packets,
+    const QueueSubmissionReceipt* const receipts,
+    const NativeSubmissionInfo* const nativeSubmissionInfos
+)noexcept{
     GpuCompiledGraph::ReadView planAccess(compiledGraph);
     NothrowScopedLock lock(m_mutex);
     commitAcceptedPacketBatchLocked(graph, compiledGraph, planAccess, packets, receipts, nativeSubmissionInfos);
 }
 
-void GpuGraphSubmissionTransaction::commitAcceptedPacketBatchLocked(const GpuTaskGraph& graph, const GpuCompiledGraph& compiledGraph, const GpuCompiledGraph::ReadView& planAccess, const Span<const GpuSubmissionPacketId> packets, const QueueSubmissionReceipt* const receipts, const NativeSubmissionInfo* const nativeSubmissionInfos)noexcept{
+void GpuGraphSubmissionTransaction::commitAcceptedPacketBatchLocked(
+    const GpuTaskGraph& graph,
+    const GpuCompiledGraph& compiledGraph,
+    const GpuCompiledGraph::ReadView& planAccess,
+    const Span<const GpuSubmissionPacketId> packets,
+    const QueueSubmissionReceipt* const receipts,
+    const NativeSubmissionInfo* const nativeSubmissionInfos
+)noexcept{
     if(!validForLocked(planAccess) || packets.empty() || !receipts || !nativeSubmissionInfos)
         FOUNDATION_FATAL_ASSERT_MSG(false, "accepted packet batch commit must retain its exact transaction and compiled packets");
 

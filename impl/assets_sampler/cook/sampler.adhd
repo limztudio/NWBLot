@@ -37,18 +37,7 @@ b8 ValidateSamplerCookMetadataDescription(
     const u32 addressW,
     const u32 reductionType
 ){
-    if(IsValidSamplerDescriptionParameters(
-        borderColorR,
-        borderColorG,
-        borderColorB,
-        borderColorA,
-        maxAnisotropy,
-        mipBias,
-        addressU,
-        addressV,
-        addressW,
-        reductionType
-    ))
+    if(IsValidSamplerDescriptionParameters(borderColorR, borderColorG, borderColorB, borderColorA, maxAnisotropy, mipBias, addressU, addressV, addressW, reductionType))
         return true;
 
     error("{} '{}': sampler description is invalid", s_SamplerMetaDiagnosticPrefix, PathToString(nwbFilePath));
@@ -144,9 +133,7 @@ Expected<SamplerCookEntry> ParseSamplerCookMetadataValue(const Name virtualPath,
         return MakeUnexpected(Failure());
     if(!AssignCookEntryVirtualPath(virtualPath, nwbFilePath, s_SamplerMetaDiagnosticPrefix, entry))
         return MakeUnexpected(Failure());
-    if(!ValidateMetadataAssetFields(nwbFilePath, asset, s_SamplerMetaDiagnosticPrefix, lambda[](const StringView fieldName) -> b8{
-        return IsAllowedSamplerMetadataField(fieldName);
-    }))
+    if(!ValidateMetadataAssetFields(nwbFilePath, asset, s_SamplerMetaDiagnosticPrefix, lambda[](const StringView fieldName) -> b8{ return IsAllowedSamplerMetadataField(fieldName); }))
         return MakeUnexpected(Failure());
 
     SamplerDesc description;
@@ -206,12 +193,7 @@ Expected<SamplerCookEntry> ParseSamplerCookMetadataValue(const Name virtualPath,
     return entry;
 }
 
-Expected<SamplerCookEntry> ParseSamplerCookMetadata(
-    const Path assetRoot,
-    const StringView virtualRoot,
-    const Path nwbFilePath,
-    const MetascriptDocument doc
-){
+Expected<SamplerCookEntry> ParseSamplerCookMetadata(const Path assetRoot, const StringView virtualRoot, const Path nwbFilePath, const MetascriptDocument doc){
     return ParseCookMetadataDocument<SamplerCookEntry>(
         assetRoot,
         virtualRoot,

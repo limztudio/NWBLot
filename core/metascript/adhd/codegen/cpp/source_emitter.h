@@ -101,17 +101,7 @@ public:
 
 
 private:
-    static void EmitCpuAtomicBody(
-        MString& out,
-        CpuAtomicOp::Enum op,
-        MStringView destVar,
-        MStringView elemType,
-        MStringView valExpr,
-        MStringView cmpExpr,
-        MStringView parallelCond,
-        b8 isConstexprParallel,
-        MStringView prevOutVar
-    );
+    static void EmitCpuAtomicBody(MString& out, CpuAtomicOp::Enum op, MStringView destVar, MStringView elemType, MStringView valExpr, MStringView cmpExpr, MStringView parallelCond, b8 isConstexprParallel, MStringView prevOutVar);
 
 
 public:
@@ -136,11 +126,7 @@ public:
         m_activeOwnerClass = ownerClass;
         m_activeOwnerNeedsArena = ownerNeedsArena;
     }
-    void setActiveTemplateContext(
-        const Span<const TemplateParamDecl> templateParams,
-        const Span<const TypeArg> templateArgs,
-        const Span<const FieldDecl* const> orderedFields
-    )const noexcept{
+    void setActiveTemplateContext(const Span<const TemplateParamDecl> templateParams, const Span<const TypeArg> templateArgs, const Span<const FieldDecl* const> orderedFields)const noexcept{
         m_activeTemplateParams = templateParams;
         m_activeTemplateArgs = templateArgs;
         m_activeOrderedFields = orderedFields;
@@ -154,35 +140,18 @@ public:
     [[nodiscard]] const ClassDecl* activeOwnerClass()const noexcept{ return m_activeOwnerClass; }
     [[nodiscard]] b8 activeOwnerNeedsArena()const noexcept{ return m_activeOwnerNeedsArena; }
     [[nodiscard]] MStringView activeClassArenaExpr()const noexcept{
-        return (m_activeOwnerClass && m_activeOwnerClass->usesStaticClassArena())
-            ? MStringView("static_cast<::ArenaBase&>(s_ClassArena)")
-            : MStringView("(*this->__adhd_arena)");
+        return (m_activeOwnerClass && m_activeOwnerClass->usesStaticClassArena()) ? MStringView("static_cast<::ArenaBase&>(s_ClassArena)") : MStringView("(*this->__adhd_arena)");
     }
 
     void emitSynthesizedNoexceptClauses(MString& out, Span<const NoexceptClause> clauses)const;
     void emitOutOfClassCallable(MString& out, const ClassDecl* ownerClass, const MethodDecl& callable, b8 emitBody, b8 emitInlineKeyword, b8 includeTemplateDefaults = false)const;
 
     [[nodiscard]] b8 isDualIndirectBuffer(const Expr* ibArg)const noexcept;
-    void emitCpuBindlessHandleResolveCpp(
-        MString& out,
-        const TypeRef& handleType,
-        MStringView slotOrAddrExpr,
-        MStringView countExpr,
-        MStringView byteOffsetExpr,
-        MStringView allowMutCond,
-        MStringView isParallelExpr
-    )const;
+    void emitCpuBindlessHandleResolveCpp(MString& out, const TypeRef& handleType, MStringView slotOrAddrExpr, MStringView countExpr, MStringView byteOffsetExpr, MStringView allowMutCond, MStringView isParallelExpr)const;
 
     void emitCpuQualifiedElementCpp(MString& out, const TypeRef& elemType, MStringView allowMutCond)const;
     void emitCpuTextureTypeCpp(MString& out, GpuHandleKind::Enum kind, const TypeRef& elemType, b8 resolver = false)const;
-    void emitCpuHandleValueCpp(
-        MString& out,
-        CpuHandleSource source,
-        const TypeRef& tr,
-        MStringView allowMutCond,
-        MStringView srcExpr,
-        MStringView isParallelExpr
-    )const;
+    void emitCpuHandleValueCpp(MString& out, CpuHandleSource source, const TypeRef& tr, MStringView allowMutCond, MStringView srcExpr, MStringView isParallelExpr)const;
     void emitGpuCpuHelperMethods(MString& out, const ClassDecl* ownerPipeline, const MVector<CpuRunnerHelperSpec>& helpers, b8 runnerUsesWaveSync = false, b8 runnerUsesSpecConsts = false)const;
     void emitCpuRunnerTypeCpp(MString& out, const TypeRef& type, b8 isMut)const;
     void emitCpuRunnerHandleStructDefs(MString& out, const MethodDecl& kernel, Span<const CpuRunnerHelperSpec> helpers, const ClassDecl* ownerPipeline)const;

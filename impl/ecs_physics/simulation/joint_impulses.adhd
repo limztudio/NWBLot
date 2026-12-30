@@ -8,11 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void WarmStartJointConstraintWithExtra(
-    mut Span<BodyState> states,
-    const JointConstraint jc,
-    const Span<JointExtraData> jointExtraData
-){
+void WarmStartJointConstraintWithExtra(mut Span<BodyState> states, const JointConstraint jc, const Span<JointExtraData> jointExtraData){
     const f32 invMassA = jc.invMassA();
     const f32 invMassB = jc.invMassB();
     const MatrixSingle invIAMat = Matrix3FromSymMat3(jc.invIA);
@@ -188,10 +184,7 @@ void WarmStartJointConstraintWithExtra(
         const f32 axialLin = jc.motorImpulse + jc.lowerLimitImpulse + jc.upperLimitImpulse + springAx;
         VectorSingle linP = linImp;
         if(axialLin != 0.0f){
-            const VectorSingle axisA0 = SafeNormalizeVec3(
-                Vector3Rotate(jc.localAxisA(), VectorSingle(jc.qA0)),
-                VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)
-            );
+            const VectorSingle axisA0 = SafeNormalizeVec3(Vector3Rotate(jc.localAxisA(), VectorSingle(jc.qA0)), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
             linP = linP + axisA0 * axialLin;
         }
         if(linP.x != 0.0f || linP.y != 0.0f || linP.z != 0.0f){
@@ -207,10 +200,7 @@ void WarmStartJointConstraintWithExtra(
     }
 
     if(jc.type == JointType::Wheel){
-        const VectorSingle axisA0 = SafeNormalizeVec3(
-            Vector3Rotate(jc.localAxisA(), VectorSingle(jc.qA0)),
-            VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)
-        );
+        const VectorSingle axisA0 = SafeNormalizeVec3(Vector3Rotate(jc.localAxisA(), VectorSingle(jc.qA0)), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
         const f32 axialLin = jc.coneOrSuspensionImpulse + jc.lowerLimitImpulse + jc.upperLimitImpulse;
         VectorSingle linP = linImp;
         if(axialLin != 0.0f)
@@ -244,10 +234,7 @@ void WarmStartJointConstraintWithExtra(
             springAng = jc.coneOrSuspensionImpulse;
         const f32 axialAng = jc.motorImpulse + jc.lowerLimitImpulse + jc.upperLimitImpulse + springAng;
         if(axialAng != 0.0f){
-            const VectorSingle axisA0 = SafeNormalizeVec3(
-                Vector3Rotate(jc.localAxisA(), VectorSingle(jc.qA0)),
-                VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)
-            );
+            const VectorSingle axisA0 = SafeNormalizeVec3(Vector3Rotate(jc.localAxisA(), VectorSingle(jc.qA0)), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
             angP = angP + axisA0 * axialAng;
         }
     }
@@ -255,16 +242,10 @@ void WarmStartJointConstraintWithExtra(
         const f32 twistImp = jc.lowerLimitImpulse + jc.upperLimitImpulse + jc.motorImpulse;
         const f32 coneImp = jc.coneOrSuspensionImpulse;
         if(twistImp != 0.0f || coneImp != 0.0f){
-            const VectorSingle axisB0 = SafeNormalizeVec3(
-                Vector3Rotate(jc.localAxisB(), VectorSingle(jc.qB0)),
-                VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)
-            );
+            const VectorSingle axisB0 = SafeNormalizeVec3(Vector3Rotate(jc.localAxisB(), VectorSingle(jc.qB0)), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
             angP = angP + axisB0 * twistImp;
             if(coneImp != 0.0f){
-                const VectorSingle axisA0 = SafeNormalizeVec3(
-                    Vector3Rotate(jc.localAxisA(), VectorSingle(jc.qA0)),
-                    VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)
-                );
+                const VectorSingle axisA0 = SafeNormalizeVec3(Vector3Rotate(jc.localAxisA(), VectorSingle(jc.qA0)), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
                 VectorSingle swingAxis0(0.0f);
                 f32 dummyViol = 0.0f;
                 ComputeSphericalConeSwingAxisAndViolation(jc, VectorSingle(jc.qA0), axisA0, axisB0, swingAxis0, dummyViol);
@@ -278,10 +259,7 @@ void WarmStartJointConstraintWithExtra(
         }
     }
 
-    if(
-        (jc.type == JointType::Fixed || jc.type == JointType::Revolute || jc.type == JointType::Motor || jc.type == JointType::Spherical)
-        && (angP.x != 0.0f || angP.y != 0.0f || angP.z != 0.0f)
-    ){
+    if((jc.type == JointType::Fixed || jc.type == JointType::Revolute || jc.type == JointType::Motor || jc.type == JointType::Spherical) && (angP.x != 0.0f || angP.y != 0.0f || angP.z != 0.0f)){
         ApplyAngularImpulseToBody(states, jc.indexA, invIAMat, angP, -1.0f);
         ApplyAngularImpulseToBody(states, jc.indexB, invIBMat, angP, 1.0f);
     }
@@ -312,12 +290,7 @@ void ResetJointConstraintSubStepImpulsesWithExtra(mut JointConstraint jc, mut Sp
     }
 }
 
-void ComputeJointConstraintTotalImpulsesWithExtra(
-    const JointConstraint jc,
-    const Span<JointExtraData> jointExtraData,
-    mut VectorSingle outLinP,
-    mut VectorSingle outAngL
-){
+void ComputeJointConstraintTotalImpulsesWithExtra(const JointConstraint jc, const Span<JointExtraData> jointExtraData, mut VectorSingle outLinP, mut VectorSingle outAngL){
     outLinP = jc.linearImpulse();
     outAngL = jc.angularImpulse();
     if(jc.type == JointType::Distance){
@@ -464,13 +437,7 @@ void ComputeJointConstraintTotalImpulsesWithExtra(
     }
 }
 
-void ComputeJointConstraintTotalImpulsesWithExtraCached(
-    const JointConstraint jc,
-    const Span<JointExtraData> jointExtraData,
-    const JointConstraintStepCache cache,
-    mut VectorSingle outLinP,
-    mut VectorSingle outAngL
-){
+void ComputeJointConstraintTotalImpulsesWithExtraCached(const JointConstraint jc, const Span<JointExtraData> jointExtraData, const JointConstraintStepCache cache, mut VectorSingle outLinP, mut VectorSingle outAngL){
     if(jc.type == JointType::Path && cache.hasCachedPathTan){
         outLinP = jc.linearImpulse() + VectorSingle(cache.cachedPathTanW) * (jc.motorImpulse + jc.lowerLimitImpulse + jc.upperLimitImpulse);
         outAngL = jc.angularImpulse();
@@ -479,13 +446,7 @@ void ComputeJointConstraintTotalImpulsesWithExtraCached(
     ComputeJointConstraintTotalImpulsesWithExtra(jc, jointExtraData, outLinP, outAngL);
 }
 
-void InitJointConstraintStepCacheFromJoint(
-    const Joint joint,
-    const Vector<JointExtraData> jointExtraData,
-    const JointConstraint jc,
-    const f32 h,
-    mut JointConstraintStepCache outCache
-){
+void InitJointConstraintStepCacheFromJoint(const Joint joint, const Vector<JointExtraData> jointExtraData, const JointConstraint jc, const f32 h, mut JointConstraintStepCache outCache){
     outCache.hasRevoluteAngle = false;
     outCache.slerpSoftnessReady = false;
     outCache.revoluteBaseAngle = 0.0f;

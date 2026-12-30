@@ -38,13 +38,7 @@ class StressFrameGraphSnapshotWriter{
             this.appendJsonText(node.label, out);
             StringAppendFormat(out, ",\"kind\":{},\"flags\":{}", cast<u32>(node.kind), cast<u32>(node.flags));
             if(node.compiledTask.present){
-                StringAppendFormat(
-                    out,
-                    ",\"plan_generation\":{},\"packet_index\":{},\"packetization_decision\":{}",
-                    node.compiledTask.planGeneration,
-                    node.compiledTask.packetIndex,
-                    cast<u32>(node.compiledTask.packetizationDecision)
-                );
+                StringAppendFormat(out, ",\"plan_generation\":{},\"packet_index\":{},\"packetization_decision\":{}", node.compiledTask.planGeneration, node.compiledTask.packetIndex, cast<u32>(node.compiledTask.packetizationDecision));
             }
             if(node.queueAssignment.present){
                 out.append(",\"queue_class\":");
@@ -56,13 +50,7 @@ class StressFrameGraphSnapshotWriter{
                 StringView dedicatedText = "false";
                 if(node.queueAssignment.dedicated)
                     dedicatedText = "true";
-                StringAppendFormat(
-                    out,
-                    ",\"dedicated\":{},\"assignment_reason\":{},\"assignment_modifiers\":{}",
-                    dedicatedText,
-                    cast<u32>(node.queueAssignment.reason),
-                    cast<u32>(node.queueAssignment.modifiers)
-                );
+                StringAppendFormat(out, ",\"dedicated\":{},\"assignment_reason\":{},\"assignment_modifiers\":{}", dedicatedText, cast<u32>(node.queueAssignment.reason), cast<u32>(node.queueAssignment.modifiers));
             }
             if(node.runtimeStatistics.present){
                 const FrameGraphRuntimeStatistics statistics = node.runtimeStatistics;
@@ -96,14 +84,7 @@ class StressFrameGraphSnapshotWriter{
             const FrameGraphEdgePayload edge = payload.edges[index];
             if(index != 0u)
                 out.append(",\n");
-            StringAppendFormat(
-                out,
-                "{{\"from\":{},\"to\":{},\"kind\":{},\"flags\":{}}}",
-                edge.fromNodeIndex,
-                edge.toNodeIndex,
-                cast<u32>(edge.kind),
-                cast<u32>(edge.flags)
-            );
+            StringAppendFormat(out, "{{\"from\":{},\"to\":{},\"kind\":{},\"flags\":{}}}", edge.fromNodeIndex, edge.toNodeIndex, cast<u32>(edge.kind), cast<u32>(edge.flags));
         }
         out.append("\n],\n\"physical_queues\":[\n");
         for(usize index = 0u; index < payload.physicalQueueRuntimeStatistics.size(); ++index){
@@ -135,13 +116,7 @@ class StressFrameGraphSnapshotWriter{
             const FrameGraphPacketSubmissionStatisticsRecord packet = payload.packetSubmissionStatistics[index];
             if(index != 0u)
                 out.append(",\n");
-            StringAppendFormat(
-                out,
-                "{{\"owner_node\":{},\"plan_generation\":{},\"packet_index\":{},\"queue\":",
-                packet.ownerNodeIndex,
-                packet.packetGeneration,
-                packet.packetIndex
-            );
+            StringAppendFormat(out, "{{\"owner_node\":{},\"plan_generation\":{},\"packet_index\":{},\"queue\":", packet.ownerNodeIndex, packet.packetGeneration, packet.packetIndex);
             this.appendQueue(packet.queue, out);
             out.append(",\"queue_class\":");
             this.appendJsonText(this.queueClassLabel(packet.queueClass), out);
@@ -407,14 +382,7 @@ b8 CaptureStressFrameGraphSnapshot(const StringView outputPath, const u64 comple
         error("StressFrameGraphSnapshot: readable snapshot output failed");
         return false;
     }
-    [essential] info(
-        "StressFrameGraphSnapshot: complete source_frame={} completed_frames={} nodes={} edges={} packets={}"
-        , sourceFrame
-        , completedFrames
-        , nodeCount
-        , edgeCount
-        , packetCount
-    );
+    [essential] info("StressFrameGraphSnapshot: complete source_frame={} completed_frames={} nodes={} edges={} packets={}", sourceFrame, completedFrames, nodeCount, edgeCount, packetCount);
     return true;
 }
 

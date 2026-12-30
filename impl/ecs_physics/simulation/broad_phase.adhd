@@ -16,8 +16,7 @@ class ShapeBroadPhaseFilter{
     public u32 queryLayerMask = 0u;
 
     public b8 matches(const u64 categories, const u32 layers)const{
-        return (categories == u64.max || (this.categoryBits & categories) != 0u)
-            && (layers == u32.max || (this.layerBits & layers) != 0u);
+        return (categories == u64.max || (this.categoryBits & categories) != 0u) && (layers == u32.max || (this.layerBits & layers) != 0u);
     }
 }
 
@@ -40,15 +39,7 @@ class BroadPhase{
             this.trees[i].shiftOrigin(negDelta);
     }
 
-    public void createProxyWithFlags(
-        const BodyType bodyType,
-        const Aabb3D aabb,
-        const ShapeBroadPhaseFilter filter,
-        const u8 nodeFlags,
-        const u32 shapeId,
-        const b8 forceMove,
-        mut u32 outProxyKey
-    ){
+    public void createProxyWithFlags(const BodyType bodyType, const Aabb3D aabb, const ShapeBroadPhaseFilter filter, const u8 nodeFlags, const u32 shapeId, const b8 forceMove, mut u32 outProxyKey){
         const u32 treeIdx = ResolveBroadPhaseTreeType(bodyType);
         const u32 proxyId = this.trees[treeIdx].createProxyWithFlags(aabb, filter.categoryBits, filter.layerBits, nodeFlags, shapeId);
         outProxyKey = EncodeBroadPhaseProxyKey(proxyId, treeIdx);

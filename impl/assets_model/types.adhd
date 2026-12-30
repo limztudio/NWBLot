@@ -18,11 +18,7 @@ const usize s_ModelSkinnedMeshObjectBinaryBytes = 304u;
 
 
 b8 IsAllowedModelMetadataField(const StringView fieldName){
-    return
-        fieldName == s_ModelSkeletonsField
-        || fieldName == s_ModelStaticMeshesField
-        || fieldName == s_ModelSkinnedMeshesField
-    ;
+    return fieldName == s_ModelSkeletonsField || fieldName == s_ModelStaticMeshesField || fieldName == s_ModelSkinnedMeshesField;
 }
 
 b8 IsAllowedModelSkeletonObjectField(const StringView fieldName){
@@ -30,22 +26,11 @@ b8 IsAllowedModelSkeletonObjectField(const StringView fieldName){
 }
 
 b8 IsAllowedModelStaticMeshObjectField(const StringView fieldName){
-    return
-        fieldName == s_ModelMeshField
-        || fieldName == s_ModelMaterialField
-        || fieldName == s_ModelParentObjectField
-        || fieldName == s_ModelParentJointField
-        || fieldName == s_ModelTransformField
-    ;
+    return fieldName == s_ModelMeshField || fieldName == s_ModelMaterialField || fieldName == s_ModelParentObjectField || fieldName == s_ModelParentJointField || fieldName == s_ModelTransformField;
 }
 
 b8 IsAllowedModelSkinnedMeshObjectField(const StringView fieldName){
-    return
-        fieldName == s_ModelSkinField
-        || fieldName == s_ModelMaterialField
-        || fieldName == s_ModelSkeletonField
-        || fieldName == s_ModelTransformField
-    ;
+    return fieldName == s_ModelSkinField || fieldName == s_ModelMaterialField || fieldName == s_ModelSkeletonField || fieldName == s_ModelTransformField;
 }
 
 b8 IsModelObjectFlaggedSkeleton(const u8 flags){
@@ -60,14 +45,7 @@ void MarkDuplicateModelObjectNameFlags(mut u8 inOutFlags){
     inOutFlags |= s_ModelDuplicateObjectNameFlag;
 }
 
-void ResolveModelStaticMeshParentState(
-    const Name objectName,
-    const Name parentObject,
-    const b8 foundParent,
-    const u8 parentFlags,
-    mut b8 outParentExists,
-    mut b8 outParentIsSkeleton
-){
+void ResolveModelStaticMeshParentState(const Name objectName, const Name parentObject, const b8 foundParent, const u8 parentFlags, mut b8 outParentExists, mut b8 outParentIsSkeleton){
     outParentExists = parentObject == objectName;
     outParentIsSkeleton = false;
     if(parentObject != s_NameNone && foundParent){
@@ -146,13 +124,7 @@ b8 ValidateModelSkeletonObject(const ModelSkeletonObject object, const usize ind
     return true;
 }
 
-b8 ValidateModelStaticMeshObject(
-    const ModelStaticMeshObject object,
-    const usize index,
-    const b8 nameIsUnique,
-    const b8 parentExists,
-    const b8 parentIsSkeleton
-){
+b8 ValidateModelStaticMeshObject(const ModelStaticMeshObject object, const usize index, const b8 nameIsUnique, const b8 parentExists, const b8 parentIsSkeleton){
     if(!IsFiniteSkeletonJointMatrix(MatrixSingle(object.transform))){
         error("Model::validatePayload failed: static mesh object {} has non-finite transform", index);
         return false;
@@ -185,12 +157,7 @@ b8 ValidateModelStaticMeshObject(
     return true;
 }
 
-b8 ValidateModelSkinnedMeshObject(
-    const ModelSkinnedMeshObject object,
-    const usize index,
-    const b8 nameIsUnique,
-    const b8 targetIsSkeleton
-){
+b8 ValidateModelSkinnedMeshObject(const ModelSkinnedMeshObject object, const usize index, const b8 nameIsUnique, const b8 targetIsSkeleton){
     if(!IsFiniteSkeletonJointMatrix(MatrixSingle(object.transform))){
         error("Model::validatePayload failed: skinned mesh object {} has non-finite transform", index);
         return false;
@@ -214,22 +181,14 @@ b8 ValidateModelSkinnedMeshObject(
     return true;
 }
 
-void IndexModelObjectName(
-    const Name objectName,
-    const u8 flags,
-    mut HashMap<Name, u8> objectNames
-){
+void IndexModelObjectName(const Name objectName, const u8 flags, mut HashMap<Name, u8> objectNames){
     if(objectNames.contains(objectName))
         MarkDuplicateModelObjectNameFlags(objectNames[objectName]);
     else
         objectNames[objectName] = flags;
 }
 
-b8 ValidateSingleModelPayloadObject(
-    const Span<ModelSkeletonObject> skeletonObjects,
-    const Span<ModelStaticMeshObject> staticMeshObjects,
-    const Span<ModelSkinnedMeshObject> skinnedMeshObjects
-){
+b8 ValidateSingleModelPayloadObject(const Span<ModelSkeletonObject> skeletonObjects, const Span<ModelStaticMeshObject> staticMeshObjects, const Span<ModelSkinnedMeshObject> skinnedMeshObjects){
     if(!skeletonObjects.empty())
         return ValidateModelSkeletonObject(skeletonObjects[0u], 0u, true);
 
@@ -244,16 +203,8 @@ b8 ValidateSingleModelPayloadObject(
     return ValidateModelSkinnedMeshObject(skinnedMeshObjects[0u], 0u, true, false);
 }
 
-b8 ValidateModelPayloadObjects(
-    const Span<ModelSkeletonObject> skeletonObjects,
-    const Span<ModelStaticMeshObject> staticMeshObjects,
-    const Span<ModelSkinnedMeshObject> skinnedMeshObjects
-){
-    const Expected<usize> objectCountResult = ResolveModelObjectCount(
-        skeletonObjects.size(),
-        staticMeshObjects.size(),
-        skinnedMeshObjects.size()
-    );
+b8 ValidateModelPayloadObjects(const Span<ModelSkeletonObject> skeletonObjects, const Span<ModelStaticMeshObject> staticMeshObjects, const Span<ModelSkinnedMeshObject> skinnedMeshObjects){
+    const Expected<usize> objectCountResult = ResolveModelObjectCount(skeletonObjects.size(), staticMeshObjects.size(), skinnedMeshObjects.size());
     if(!objectCountResult.has_value())
         return false;
     const usize objectCount = objectCountResult.value();

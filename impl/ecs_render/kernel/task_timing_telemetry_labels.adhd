@@ -73,31 +73,11 @@ void AppendCommandArenaWorkerStatistics(const GpuCommandArenaWorkerStatistics st
     );
 }
 
-void AppendGraphSummaryTelemetry(
-    const GpuTaskGraphCompileStatistics compileStatistics,
-    const GpuTaskGraphRecordingStatistics recordingStatistics,
-    const GpuTaskGraphSubmissionStatistics submissionStatistics,
-    mut String label
-){
+void AppendGraphSummaryTelemetry(const GpuTaskGraphCompileStatistics compileStatistics, const GpuTaskGraphRecordingStatistics recordingStatistics, const GpuTaskGraphSubmissionStatistics submissionStatistics, mut String label){
     const VectorDouble millisecondsScale = VectorDouble(s_MillisecondsPerSecondTelemetry);
-    const VectorDouble frameTimingMs = VectorDouble(
-        compileStatistics.declarationSeconds,
-        compileStatistics.totalSeconds,
-        recordingStatistics.recordingElapsedSeconds,
-        submissionStatistics.submissionSeconds
-    ) * millisecondsScale;
-    const VectorDouble compileTimingMs = VectorDouble(
-        compileStatistics.analysisSeconds,
-        compileStatistics.queueAssignmentSeconds,
-        compileStatistics.planningSeconds,
-        compileStatistics.validationSeconds
-    ) * millisecondsScale;
-    const VectorDouble analysisPlanningTimingMs = VectorDouble(
-        compileStatistics.dependencyAnalysisSeconds,
-        compileStatistics.hazardAnalysisSeconds,
-        compileStatistics.topologicalOrderSeconds,
-        compileStatistics.packetizationSeconds
-    ) * millisecondsScale;
+    const VectorDouble frameTimingMs = VectorDouble(compileStatistics.declarationSeconds, compileStatistics.totalSeconds, recordingStatistics.recordingElapsedSeconds, submissionStatistics.submissionSeconds) * millisecondsScale;
+    const VectorDouble compileTimingMs = VectorDouble(compileStatistics.analysisSeconds, compileStatistics.queueAssignmentSeconds, compileStatistics.planningSeconds, compileStatistics.validationSeconds) * millisecondsScale;
+    const VectorDouble analysisPlanningTimingMs = VectorDouble(compileStatistics.dependencyAnalysisSeconds, compileStatistics.hazardAnalysisSeconds, compileStatistics.topologicalOrderSeconds, compileStatistics.packetizationSeconds) * millisecondsScale;
     const VectorDouble planningRecordingTimingMs = VectorDouble(
         compileStatistics.resourceStatePlanningSeconds,
         compileStatistics.packetDependencyPlanningSeconds,
@@ -265,12 +245,7 @@ void AppendPhysicalQueueSummaryTelemetry(
     );
 }
 
-Expected<CompiledPacketQueueInspection> InspectCompiledPacketForQueue(
-    const GpuCompiledGraphReadView plan,
-    const GpuRecordedGraph recordedGraph,
-    const usize packetIndex,
-    const GpuPhysicalQueueId queueId
-){
+Expected<CompiledPacketQueueInspection> InspectCompiledPacketForQueue(const GpuCompiledGraphReadView plan, const GpuRecordedGraph recordedGraph, const usize packetIndex, const GpuPhysicalQueueId queueId){
     CompiledPacketQueueInspection result;
     const GpuSubmissionPacketId packet = plan.packetIdAt(packetIndex);
     const GpuCompiledPacketView packetView = plan.packet(packet);
@@ -319,15 +294,7 @@ b8 AppendPhysicalQueueRuntimeTelemetryEntry(
     if(!commandArenaStatistics.valid())
         return true;
 
-    AppendPhysicalQueueSummaryTelemetry(
-        queueInfo,
-        queueRuntimeStatistics,
-        queueStatistics,
-        queueCompileStatistics,
-        queueRecordingStatistics,
-        commandArenaStatistics,
-        label
-    );
+    AppendPhysicalQueueSummaryTelemetry(queueInfo, queueRuntimeStatistics, queueStatistics, queueCompileStatistics, queueRecordingStatistics, commandArenaStatistics, label);
 
     const GpuCommandArenaWorkerStatistics directCommandArenaStatistics = device.getCommandArenaWorkerStatistics(queueInfo.id, 0u, 0u);
     if(directCommandArenaStatistics.valid())
@@ -354,11 +321,7 @@ b8 AppendPhysicalQueueRuntimeTelemetryEntry(
     return true;
 }
 
-void AppendLogicalOwnershipTransferTelemetryEntry(
-    const usize transferIndex,
-    const GpuCompiledOwnershipTransfer transfer,
-    mut String label
-){
+void AppendLogicalOwnershipTransferTelemetryEntry(const usize transferIndex, const GpuCompiledOwnershipTransfer transfer, mut String label){
     assert(transfer.valid());
     StringAppendFormat(
         label,
@@ -382,10 +345,7 @@ void AppendLogicalOwnershipTransferTelemetryEntry(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-usize FindRendererTaskTimingPendingSample(
-    const Span<RendererTaskTimingPendingSample> pendingSamples,
-    const GpuTimingSampleAttribution attribution
-){
+usize FindRendererTaskTimingPendingSample(const Span<RendererTaskTimingPendingSample> pendingSamples, const GpuTimingSampleAttribution attribution){
     for(usize pendingIndex = 0u; pendingIndex < pendingSamples.size(); ++pendingIndex){
         if(pendingSamples[pendingIndex].attribution == attribution)
             return pendingIndex;
@@ -418,38 +378,19 @@ b8 TrackRendererTaskTimingSample(
     return true;
 }
 
-void AcceptRendererTaskTimingSubmission(
-    const GpuTimingSampleAttribution attribution,
-    const QueueSubmissionToken token,
-    const b8 feedbackActive,
-    const b8 submissionAccepted,
-    mut Vector<RendererTaskTimingPendingSample> pendingSamples
-){
+void AcceptRendererTaskTimingSubmission(const GpuTimingSampleAttribution attribution, const QueueSubmissionToken token, const b8 feedbackActive, const b8 submissionAccepted, mut Vector<RendererTaskTimingPendingSample> pendingSamples){
     const usize pendingIndex = FindRendererTaskTimingPendingSample(pendingSamples, attribution);
     if(pendingIndex == pendingSamples.size())
         return;
     if(pendingSamples[pendingIndex].submissionResolved)
         return;
 
-    const b8 physicalQueueMatches =
-        token.physicalQueueIndex == pendingSamples[pendingIndex].expectedQueue.index
-        && token.deviceGeneration == pendingSamples[pendingIndex].expectedQueue.deviceGeneration
-    ;
+    const b8 physicalQueueMatches = token.physicalQueueIndex == pendingSamples[pendingIndex].expectedQueue.index && token.deviceGeneration == pendingSamples[pendingIndex].expectedQueue.deviceGeneration;
     pendingSamples[pendingIndex].submissionResolved = true;
-    pendingSamples[pendingIndex].accepted =
-        submissionAccepted
-        && feedbackActive
-        && token.valid()
-        && token.hasPhysicalQueueIdentity()
-        && token.queue == pendingSamples[pendingIndex].key.queue
-        && physicalQueueMatches
-    ;
+    pendingSamples[pendingIndex].accepted = submissionAccepted && feedbackActive && token.valid() && token.hasPhysicalQueueIdentity() && token.queue == pendingSamples[pendingIndex].key.queue && physicalQueueMatches;
 }
 
-void DiscardRendererTaskTimingRecording(
-    const GpuTimingSampleAttribution attribution,
-    mut Vector<RendererTaskTimingPendingSample> pendingSamples
-){
+void DiscardRendererTaskTimingRecording(const GpuTimingSampleAttribution attribution, mut Vector<RendererTaskTimingPendingSample> pendingSamples){
     const usize pendingIndex = FindRendererTaskTimingPendingSample(pendingSamples, attribution);
     if(pendingIndex == pendingSamples.size())
         return;
@@ -460,11 +401,7 @@ void DiscardRendererTaskTimingRecording(
     pendingSamples[pendingIndex].accepted = false;
 }
 
-void CompleteRendererTaskTimingSample(
-    const GpuTimingSample sample,
-    const b8 feedbackActive,
-    mut Vector<RendererTaskTimingPendingSample> pendingSamples
-){
+void CompleteRendererTaskTimingSample(const GpuTimingSample sample, const b8 feedbackActive, mut Vector<RendererTaskTimingPendingSample> pendingSamples){
     const usize pendingIndex = FindRendererTaskTimingPendingSample(pendingSamples, sample.attribution);
     if(pendingIndex == pendingSamples.size())
         return;
@@ -488,11 +425,7 @@ void CompleteRendererTaskTimingSample(
     pendingSamples[pendingIndex].hasUsableSample = true;
 }
 
-RendererTaskTimingFeedbackDrainResult DrainRendererTaskTimingPendingSamples(
-    const u16 deviceGeneration,
-    mut GpuTaskTimingHistoryStore history,
-    mut Vector<RendererTaskTimingPendingSample> pendingSamples
-){
+RendererTaskTimingFeedbackDrainResult DrainRendererTaskTimingPendingSamples(const u16 deviceGeneration, mut GpuTaskTimingHistoryStore history, mut Vector<RendererTaskTimingPendingSample> pendingSamples){
     RendererTaskTimingFeedbackDrainResult result;
     usize writeIndex = 0u;
     for(usize readIndex = 0u; readIndex < pendingSamples.size(); ++readIndex){
@@ -513,11 +446,7 @@ RendererTaskTimingFeedbackDrainResult DrainRendererTaskTimingPendingSamples(
         }
 
         if(!sample.recordsNonCommittingTimingSample && !sample.assignmentRecorded){
-            if(!history.noteAcceptedAssignment(
-                sample.key,
-                sample.expectedQueue,
-                sample.sourceFrameIndex
-            )){
+            if(!history.noteAcceptedAssignment(sample.key, sample.expectedQueue, sample.sourceFrameIndex)){
                 ++result.retiredSampleCount;
                 ++result.rejectedAssignmentCount;
                 continue;
@@ -533,11 +462,7 @@ RendererTaskTimingFeedbackDrainResult DrainRendererTaskTimingPendingSamples(
             continue;
         }
         if(sample.hasUsableSample){
-            if(history.recordNonCommittingSample(
-                sample.key,
-                sample.expectedQueue,
-                sample.durationSeconds
-            ))
+            if(history.recordNonCommittingSample(sample.key, sample.expectedQueue, sample.durationSeconds))
                 ++result.recordedSampleCount;
             else
                 ++result.rejectedSampleCount;
@@ -578,16 +503,8 @@ b8 CanBuildPacketSubmissionTelemetry(const b8 statisticsValid, const u32 ownerNo
     return statisticsValid && ownerNodeIndex != u32.max;
 }
 
-b8 CanBeginRendererTaskTimingFeedbackSample(
-    const Name scopeName,
-    const Span<Name> feedbackCollectionScopes,
-    const b8 keyValid,
-    const b8 expectedQueueValid
-){
-    return scopeName != Name()
-        && ContainsRendererTaskTimingFeedbackScope(feedbackCollectionScopes, scopeName)
-        && keyValid
-        && expectedQueueValid;
+b8 CanBeginRendererTaskTimingFeedbackSample(const Name scopeName, const Span<Name> feedbackCollectionScopes, const b8 keyValid, const b8 expectedQueueValid){
+    return scopeName != Name() && ContainsRendererTaskTimingFeedbackScope(feedbackCollectionScopes, scopeName) && keyValid && expectedQueueValid;
 }
 
 b8 CanPublishRendererTaskTimingFeedbackSnapshot(const b8 active, const b8 subscriptionValid, const b8 policyEnabled){

@@ -117,9 +117,7 @@ void VerifyCpuTaskMpmcTests_ExternalProducersCanWaitForMainThreadTasksWhileTheOw
             const joinKinds,
             const producer
         ]() -> void{
-            ScopeExit finish(lambda[mut finished]() -> void{
-                finished.fetch_add(1u, MemoryOrder::release);
-            });
+            ScopeExit finish(lambda[mut finished]() -> void{ finished.fetch_add(1u, MemoryOrder::release); });
             ready.fetch_add(1u, MemoryOrder::release);
             if(!WaitUntil(start, s_MpmcGateTimeoutMS)){
                 localExpired.store(true, MemoryOrder::release);
@@ -214,9 +212,7 @@ void VerifyCpuTaskMpmcTests_CanceledCompletionCannotLoseConcurrentHandleScopeOrS
     CpuTaskScheduler scheduler(0u);
     for(u32 round = 0u; round < rounds; ++round){
         CpuTaskScope scope(scheduler);
-        const auto handleTaskAdmission = SubmitCpuTaskForTest(scope, lambda[mut callbacks]() -> void{
-            ++callbacks;
-        }, mainOptions);
+        const auto handleTaskAdmission = SubmitCpuTaskForTest(scope, lambda[mut callbacks]() -> void{ ++callbacks; }, mainOptions);
         ASSERT_TRUE(handleTaskAdmission.has_value());
         const CpuTaskHandle handle = handleTaskAdmission.value();
         ASSERT_TRUE(handle.valid());
@@ -306,17 +302,13 @@ void VerifyCpuTaskProgressTests_ScopeJoinWakesForANewlyReadyUnscopedMainThreadPr
         workerEntered.wait(false, MemoryOrder::acquire);
         Array<CpuTaskHandle, 1> gateDeps = Array<CpuTaskHandle, 1>();
         gateDeps[0u] = gate;
-        const auto prerequisiteTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut callbacks]() -> void{
-            ++callbacks;
-        }, mainThread, gateDeps.data(), 1u);
+        const auto prerequisiteTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut callbacks]() -> void{ ++callbacks; }, mainThread, gateDeps.data(), 1u);
         ASSERT_TRUE(prerequisiteTaskAdmission.has_value());
         const CpuTaskHandle prerequisite = prerequisiteTaskAdmission.value();
         ASSERT_TRUE(prerequisite.valid());
         Array<CpuTaskHandle, 1> prerequisiteDeps = Array<CpuTaskHandle, 1>();
         prerequisiteDeps[0u] = prerequisite;
-        const auto secondCpuTaskAdmission = SubmitCpuTaskForTest(scope, lambda[mut callbacks]() -> void{
-            ++callbacks;
-        }, mainThread, prerequisiteDeps.data(), 1u);
+        const auto secondCpuTaskAdmission = SubmitCpuTaskForTest(scope, lambda[mut callbacks]() -> void{ ++callbacks; }, mainThread, prerequisiteDeps.data(), 1u);
         ASSERT_TRUE(secondCpuTaskAdmission.has_value());
         ASSERT_TRUE(secondCpuTaskAdmission.value().valid());
         releaser = JoiningThread(lambda[mut joining, mut release, const round, const releaseSchedules]() -> void{
@@ -376,18 +368,14 @@ void VerifyCpuTaskProgressTests_ConcurrentSameScopeJoinsRetainLatePublishedDesce
             count = entered.load(MemoryOrder::acquire);
         }
         for(usize index = 0u; index < roots.size(); ++index){
-            const auto rootTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut visits]() -> void{
-                visits.fetch_add(1u, MemoryOrder::relaxed);
-            });
+            const auto rootTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut visits]() -> void{ visits.fetch_add(1u, MemoryOrder::relaxed); });
             ASSERT_TRUE(rootTaskAdmission.has_value());
             roots[index] = rootTaskAdmission.value();
             ASSERT_TRUE(roots[index].valid());
         }
         const auto secondCpuTaskAdmission = SubmitCpuTaskForTest(scope, lambda[mut scheduler, mut visits]() -> void{
             const auto thirdCpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut scheduler, mut visits]() -> void{
-                const auto fourthCpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut visits]() -> void{
-                    visits.fetch_add(1u, MemoryOrder::relaxed);
-                });
+                const auto fourthCpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut visits]() -> void{ visits.fetch_add(1u, MemoryOrder::relaxed); });
                 EXPECT_TRUE(fourthCpuTaskAdmission.has_value());
                 if(fourthCpuTaskAdmission.has_value()){
                     EXPECT_TRUE(fourthCpuTaskAdmission.value().valid());
@@ -405,15 +393,11 @@ void VerifyCpuTaskProgressTests_ConcurrentSameScopeJoinsRetainLatePublishedDesce
         scheduler.wait();
         EXPECT_EQ(joined.load(MemoryOrder::acquire), workers);
         EXPECT_EQ(visits.load(MemoryOrder::acquire), rootCount + 1u);
-        const auto laterTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut visits]() -> void{
-            visits.fetch_add(1u, MemoryOrder::relaxed);
-        });
+        const auto laterTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut visits]() -> void{ visits.fetch_add(1u, MemoryOrder::relaxed); });
         ASSERT_TRUE(laterTaskAdmission.has_value());
         const CpuTaskHandle later = laterTaskAdmission.value();
         ASSERT_TRUE(later.valid());
-        const auto fifthCpuTaskAdmission = SubmitCpuTaskForTest(scope, lambda[mut visits]() -> void{
-            visits.fetch_add(1u, MemoryOrder::relaxed);
-        }, later);
+        const auto fifthCpuTaskAdmission = SubmitCpuTaskForTest(scope, lambda[mut visits]() -> void{ visits.fetch_add(1u, MemoryOrder::relaxed); }, later);
         ASSERT_TRUE(fifthCpuTaskAdmission.has_value());
         ASSERT_TRUE(fifthCpuTaskAdmission.value().valid());
         scope.wait();

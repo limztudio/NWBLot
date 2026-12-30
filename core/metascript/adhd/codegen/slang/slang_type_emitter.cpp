@@ -60,11 +60,7 @@ void AppendNumericToken(MString& out, const MStringView text){
 }
 
 [[nodiscard]] b8 ClassifyPrintfScalar(const MStringView scalarBase, SlangPrintfValueInfo& outInfo)noexcept{
-    if(
-        scalarBase == BuiltinTypeSemantics::BoolScalarTypeName()
-        || scalarBase == BuiltinTypeSemantics::ByteScalarTypeName()
-        || scalarBase == "u16"
-    ){
+    if(scalarBase == BuiltinTypeSemantics::BoolScalarTypeName() || scalarBase == BuiltinTypeSemantics::ByteScalarTypeName() || scalarBase == "u16"){
         outInfo.specifier = "%u";
         outInfo.castPrefix = "uint(";
         outInfo.castSuffix = ")";
@@ -350,13 +346,7 @@ void SlangTypeEmitter::EmitGpuHandleDefaultInitializer(MString& out, const GpuHa
     out.append(" }");
 }
 
-MString SlangTypeEmitter::FormatDispatchInterfaceHelperName(
-    MetaArena& arena,
-    const InterfaceDecl& iface,
-    const MethodDecl& method,
-    const SymbolTable& symbols,
-    const DispatchInterfaceStatefulMode::Enum statefulMode
-){
+MString SlangTypeEmitter::FormatDispatchInterfaceHelperName(MetaArena& arena, const InterfaceDecl& iface, const MethodDecl& method, const SymbolTable& symbols, const DispatchInterfaceStatefulMode::Enum statefulMode){
     u32 overloadIndex = 0u;
     u32 totalOverloads = 0u;
     const auto countOverloads = [&](const auto& self, const InterfaceDecl& cur, const u32 depth)noexcept -> void{
@@ -424,9 +414,7 @@ b8 SlangTypeEmitter::HasGenericFieldDefaults(const ClassDecl& decl)noexcept{
 const TypeArg* SlangTypeEmitter::findActiveTemplateArg(const MStringView name)const noexcept{
     if(name.empty())
         return nullptr;
-    const usize count = m_activeTemplateParams.size() < m_activeTemplateArgs.size()
-        ? m_activeTemplateParams.size()
-        : m_activeTemplateArgs.size();
+    const usize count = m_activeTemplateParams.size() < m_activeTemplateArgs.size() ? m_activeTemplateParams.size() : m_activeTemplateArgs.size();
     for(usize i = 0u; i < count; ++i){
         if(m_activeTemplateParams[i].name == name)
             return &m_activeTemplateArgs[i];
@@ -447,19 +435,8 @@ void SlangTypeEmitter::appendGpuHandleMangledSuffix(MString& out, const TypeRef&
     }
 }
 
-void SlangTypeEmitter::emitGpuHandleType(
-    MString& out,
-    const GpuHandleKind::Enum kind,
-    const ParamPassingMode::Enum mode,
-    const TypeRef* const elemType,
-    const MStringView qualifyNamespace,
-    const b8 isGloballyCoherent
-)const{
-    const b8 isInherentlyWritable = (kind == GpuHandleKind::RWRawBuffer
-        || kind == GpuHandleKind::RWTexture2D
-        || kind == GpuHandleKind::RWTexture3D
-        || kind == GpuHandleKind::RWTexture2DArray
-        || kind == GpuHandleKind::RWTexture1D);
+void SlangTypeEmitter::emitGpuHandleType(MString& out, const GpuHandleKind::Enum kind, const ParamPassingMode::Enum mode, const TypeRef* const elemType, const MStringView qualifyNamespace, const b8 isGloballyCoherent)const{
+    const b8 isInherentlyWritable = (kind == GpuHandleKind::RWRawBuffer || kind == GpuHandleKind::RWTexture2D || kind == GpuHandleKind::RWTexture3D || kind == GpuHandleKind::RWTexture2DArray || kind == GpuHandleKind::RWTexture1D);
     const b8 isWritable = (mode == ParamPassingMode::Mut || mode == ParamPassingMode::Out || isInherentlyWritable);
     const b8 isCoherent = isWritable && isGloballyCoherent;
     switch(kind){
@@ -585,9 +562,7 @@ void SlangTypeEmitter::emitConstantToken(MString& out, const MStringView text, c
     }
     if(atGlobalScope || !qualifyNamespace.empty()){
         if(const Stmt* gc = m_symbols.findGlobalConstant(text)){
-            const MStringView nsPrefix = !gc->cppNamespace.empty()
-                ? gc->cppNamespace
-                : (gc->isSlangExtern ? MStringView{} : qualifyNamespace);
+            const MStringView nsPrefix = !gc->cppNamespace.empty() ? gc->cppNamespace : (gc->isSlangExtern ? MStringView{} : qualifyNamespace);
             if(!nsPrefix.empty()){
                 out.append(nsPrefix.data(), nsPrefix.size());
                 out.append("::");
@@ -599,14 +574,7 @@ void SlangTypeEmitter::emitConstantToken(MString& out, const MStringView text, c
     __hidden_adhd_slang_type_emitter::AppendNumericToken(out, text);
 }
 
-void SlangTypeEmitter::emitConstantExpr(
-    MString& out,
-    const Expr& expr,
-    const MStringView qualifyNamespace,
-    const b8 atGlobalScope,
-    const u8 parentPrecedence,
-    const b8 isRightChild
-)const{
+void SlangTypeEmitter::emitConstantExpr(MString& out, const Expr& expr, const MStringView qualifyNamespace, const b8 atGlobalScope, const u8 parentPrecedence, const b8 isRightChild)const{
     struct Hooks{
         const SlangTypeEmitter& self;
         MStringView qualifyNamespace;
@@ -670,9 +638,7 @@ void SlangTypeEmitter::emitType(MString& out, const TypeRef& type, const MString
             emitType(out, *type.templateArgs[0].type, qualifyNamespace, atGlobalScope);
         out.push_back('[');
         u64 count = 0u;
-        if(type.templateArgs[1].constantExpr
-            && !IsSimpleConstantExpr(*type.templateArgs[1].constantExpr)
-            && TryEvaluateGpuHandleArrayExtent(type.templateArgs[1], m_symbols, count)){
+        if(type.templateArgs[1].constantExpr && !IsSimpleConstantExpr(*type.templateArgs[1].constantExpr) && TryEvaluateGpuHandleArrayExtent(type.templateArgs[1], m_symbols, count)){
             AppendUnsignedDecimal(out, static_cast<u32>(count));
             out.push_back('u');
         }
@@ -686,8 +652,7 @@ void SlangTypeEmitter::emitType(MString& out, const TypeRef& type, const MString
     const GpuHandleKind::Enum handleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
     if(handleKind != GpuHandleKind::None){
         const TypeRef* elemType = !type.templateArgs.empty() ? type.templateArgs[0].type : nullptr;
-        const ParamPassingMode::Enum fieldOrLocalMode =
-            BuiltinTypeSemantics::IsGpuWritableHandleKind(handleKind) ? ParamPassingMode::Mut : ParamPassingMode::Const;
+        const ParamPassingMode::Enum fieldOrLocalMode = BuiltinTypeSemantics::IsGpuWritableHandleKind(handleKind) ? ParamPassingMode::Mut : ParamPassingMode::Const;
         emitGpuHandleType(out, handleKind, fieldOrLocalMode, elemType, qualifyNamespace);
         return;
     }
@@ -754,14 +719,7 @@ void SlangTypeEmitter::emitType(MString& out, const TypeRef& type, const MString
         emitTypeArgList(out, type.templateArgs, qualifyNamespace, atGlobalScope);
 }
 
-void SlangTypeEmitter::emitTypeForAccess(
-    MString& out,
-    const TypeRef& type,
-    const ParamPassingMode::Enum mode,
-    const b8 isGloballyCoherent,
-    const MStringView qualifyNamespace,
-    const b8 atGlobalScope
-)const{
+void SlangTypeEmitter::emitTypeForAccess(MString& out, const TypeRef& type, const ParamPassingMode::Enum mode, const b8 isGloballyCoherent, const MStringView qualifyNamespace, const b8 atGlobalScope)const{
     if(const TypeArg* targ = findActiveTemplateArg(type.name); targ && targ->type){
         const Span<const TemplateParamDecl> prevParams = m_activeTemplateParams;
         const Span<const TypeArg> prevArgs = m_activeTemplateArgs;
@@ -778,9 +736,7 @@ void SlangTypeEmitter::emitTypeForAccess(
             emitTypeForAccess(out, *effective.templateArgs[0].type, mode, isGloballyCoherent, qualifyNamespace, atGlobalScope);
             out.push_back('[');
             u64 count = 0u;
-            if(effective.templateArgs[1].constantExpr
-                && !IsSimpleConstantExpr(*effective.templateArgs[1].constantExpr)
-                && TryEvaluateGpuHandleArrayExtent(effective.templateArgs[1], m_symbols, count)){
+            if(effective.templateArgs[1].constantExpr && !IsSimpleConstantExpr(*effective.templateArgs[1].constantExpr) && TryEvaluateGpuHandleArrayExtent(effective.templateArgs[1], m_symbols, count)){
                 AppendUnsignedDecimal(out, static_cast<u32>(count));
                 out.push_back('u');
             }
@@ -792,12 +748,7 @@ void SlangTypeEmitter::emitTypeForAccess(
         }
         const TypeRef* elemUnw = m_symbols.unwrapTypeAlias(effective.templateArgs[0].type);
         const MStringView elemBase = m_symbols.resolveBaseTypeName(elemUnw ? elemUnw->name : effective.templateArgs[0].type->name);
-        if(isGloballyCoherent && (elemBase == "RWStructuredBuffer"
-            || elemBase == "RWByteAddressBuffer"
-            || elemBase == "RWTexture2D"
-            || elemBase == "RWTexture3D"
-            || elemBase == "RWTexture2DArray"
-            || elemBase == "RWTexture1D")){
+        if(isGloballyCoherent && (elemBase == "RWStructuredBuffer" || elemBase == "RWByteAddressBuffer" || elemBase == "RWTexture2D" || elemBase == "RWTexture3D" || elemBase == "RWTexture2DArray" || elemBase == "RWTexture1D")){
             out.append("globallycoherent ");
         }
         emitType(out, type, qualifyNamespace, atGlobalScope);
@@ -810,8 +761,7 @@ void SlangTypeEmitter::emitTypeForAccess(
         return;
     }
     if(isGloballyCoherent){
-        if(const ClassDecl* cls = m_symbols.findClass(baseName);
-            cls && (!cls->isExtern || cls->isSlangStruct) && !cls->isGpuPipeline && GpuPartitionAnalyzer::ContainsGpuHandleField(effective, m_symbols, true)){
+        if(const ClassDecl* cls = m_symbols.findClass(baseName); cls && (!cls->isExtern || cls->isSlangStruct) && !cls->isGpuPipeline && GpuPartitionAnalyzer::ContainsGpuHandleField(effective, m_symbols, true)){
             if(!qualifyNamespace.empty()){
                 const MStringView declNs = !cls->cppNamespace.empty() ? cls->cppNamespace : (cls->isImported ? MStringView{} : qualifyNamespace);
                 if(!declNs.empty()){
@@ -826,12 +776,7 @@ void SlangTypeEmitter::emitTypeForAccess(
             return;
         }
     }
-    if(isGloballyCoherent && (baseName == "RWStructuredBuffer"
-        || baseName == "RWByteAddressBuffer"
-        || baseName == "RWTexture2D"
-        || baseName == "RWTexture3D"
-        || baseName == "RWTexture2DArray"
-        || baseName == "RWTexture1D")){
+    if(isGloballyCoherent && (baseName == "RWStructuredBuffer" || baseName == "RWByteAddressBuffer" || baseName == "RWTexture2D" || baseName == "RWTexture3D" || baseName == "RWTexture2DArray" || baseName == "RWTexture1D")){
         out.append("globallycoherent ");
     }
     emitType(out, type, qualifyNamespace, atGlobalScope);
@@ -856,13 +801,7 @@ void SlangTypeEmitter::emitTypeArgList(MString& out, const Span<const TypeArg> a
     out.push_back('>');
 }
 
-void SlangTypeEmitter::emitTemplateParams(
-    MString& out,
-    const Span<const TemplateParamDecl> params,
-    const MStringView extraParams,
-    const MStringView qualifyNamespace,
-    const b8 atGlobalScope
-)const{
+void SlangTypeEmitter::emitTemplateParams(MString& out, const Span<const TemplateParamDecl> params, const MStringView extraParams, const MStringView qualifyNamespace, const b8 atGlobalScope)const{
     if(params.empty() && extraParams.empty())
         return;
     out.push_back('<');

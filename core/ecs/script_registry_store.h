@@ -57,21 +57,12 @@ public:
                 continue;
             if(existing.factory == factory && existing.info.className == info.className)
                 return;
-            NWB_LOGGER_ERROR(
-                FOUNDATION_TEXT("{}: conflicting registration for {} '{}' (existing '{}', incoming '{}')"),
-                registryName,
-                kind,
-                ConvertString(info.typeNameText),
-                ConvertString(existing.info.className),
-                ConvertString(info.className)
-            );
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("{}: conflicting registration for {} '{}' (existing '{}', incoming '{}')"), registryName, kind, ConvertString(info.typeNameText), ConvertString(existing.info.className), ConvertString(info.className));
             return;
         }
 
         m_records.push_back(Record{ info, factory });
-        Sort(m_records.begin(), m_records.end(), [](const Record& lhs, const Record& rhs)noexcept{
-            return lhs.info.typeNameText < rhs.info.typeNameText;
-        });
+        Sort(m_records.begin(), m_records.end(), [](const Record& lhs, const Record& rhs)noexcept{ return lhs.info.typeNameText < rhs.info.typeNameText; });
     }
 
     [[nodiscard]] Factory findFactory(const Name& typeName)const noexcept{

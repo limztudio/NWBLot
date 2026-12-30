@@ -31,13 +31,7 @@ StringView SelectTelemetryMemoryPeakBasisText(const usize sourceIndex){
     }
 }
 
-void AccumulateTelemetryMemorySourceSummary(
-    const u64 snapshotUsedBytes,
-    const u64 snapshotPeakUsedBytes,
-    const b8 deltaHasSamples,
-    const i64 deltaUsedBytes,
-    mut TelemetryMemorySummary source
-){
+void AccumulateTelemetryMemorySourceSummary(const u64 snapshotUsedBytes, const u64 snapshotPeakUsedBytes, const b8 deltaHasSamples, const i64 deltaUsedBytes, mut TelemetryMemorySummary source){
     ++source.eventCount;
     if(snapshotUsedBytes > source.maxUsedBytes)
         source.maxUsedBytes = snapshotUsedBytes;

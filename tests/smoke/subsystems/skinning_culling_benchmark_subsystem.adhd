@@ -51,13 +51,7 @@ class SkinningCullingBenchmarkSubsystem : ISubsystem{
         if(this.m_gpuTimingEnabled)
             rt.setPerfCapture(PerfCaptureOptionsGpuTimingOnly());
 
-        Expected<SkeletonJointMatrixVector> bindJoints = LoadSmokeSkeletonBindJoints(
-            s_BenchmarkModel,
-            s_SkinningBenchmarkProjectName,
-            s_SmokeNameSkeleton,
-            true,
-            rt.assetManager
-        );
+        Expected<SkeletonJointMatrixVector> bindJoints = LoadSmokeSkeletonBindJoints(s_BenchmarkModel, s_SkinningBenchmarkProjectName, s_SmokeNameSkeleton, true, rt.assetManager);
         if(!bindJoints.has_value()){
             error("SkinningCullingBenchmark: benchmark mesh has no skeleton joints");
             this.requestQuit(rt);
@@ -128,13 +122,7 @@ class SkinningCullingBenchmarkSubsystem : ISubsystem{
         }
 
         this.m_totalTimeSeconds = this.m_totalTimeSeconds + cast<f64>(safeDelta);
-        AnimateSkinningBenchmarkPoses(
-            world,
-            Span<EntityID>(this.m_entities),
-            Span<f32x3x4>(this.m_bindJoints),
-            cast<f32>(this.m_totalTimeSeconds),
-            this.m_staticPreview
-        );
+        AnimateSkinningBenchmarkPoses(world, Span<EntityID>(this.m_entities), Span<f32x3x4>(this.m_bindJoints), cast<f32>(this.m_totalTimeSeconds), this.m_staticPreview);
         context.setWorldTickDelta(safeDelta);
         return true;
     }
@@ -222,35 +210,16 @@ class SkinningCullingBenchmarkSubsystem : ISubsystem{
         const BenchmarkCase benchmarkCase = GetSkinningBenchmarkCase(this.m_caseIndex);
         this.m_runtimeMeshProvider.setMode(benchmarkCase.mode);
         this.configureCamera(benchmarkCase.view, world);
-        [essential] info(
-            "SkinningCullingBenchmark: begin repeat={}/{} mode={} view={}"
-            , this.m_repeatIndex + 1u
-            , this.repeatCount()
-            , BenchmarkModeName(benchmarkCase.mode)
-            , BenchmarkViewName(benchmarkCase.view)
-        );
+        [essential] info("SkinningCullingBenchmark: begin repeat={}/{} mode={} view={}", this.m_repeatIndex + 1u, this.repeatCount(), BenchmarkModeName(benchmarkCase.mode), BenchmarkViewName(benchmarkCase.view));
     }
 
     private void finishCase(){
         const BenchmarkCase benchmarkCase = GetSkinningBenchmarkCase(this.m_caseIndex);
-        [essential] info(
-            "SkinningCullingBenchmark: end repeat={}/{} mode={} view={} sample_frames={}"
-            , this.m_repeatIndex + 1u
-            , this.repeatCount()
-            , BenchmarkModeName(benchmarkCase.mode)
-            , BenchmarkViewName(benchmarkCase.view)
-            , this.sampleFrameCount()
-        );
+        [essential] info("SkinningCullingBenchmark: end repeat={}/{} mode={} view={} sample_frames={}", this.m_repeatIndex + 1u, this.repeatCount(), BenchmarkModeName(benchmarkCase.mode), BenchmarkViewName(benchmarkCase.view), this.sampleFrameCount());
     }
 
     private void finishBenchmark(){
-        [essential] info(
-            "SkinningCullingBenchmark: completed repeats={} cases={} warmup_frames={} sample_frames={}"
-            , this.repeatCount()
-            , cast<u32>(this.caseCount())
-            , this.warmupFrameCount()
-            , this.sampleFrameCount()
-        );
+        [essential] info("SkinningCullingBenchmark: completed repeats={} cases={} warmup_frames={} sample_frames={}", this.repeatCount(), cast<u32>(this.caseCount()), this.warmupFrameCount(), this.sampleFrameCount());
     }
 
     private void advanceCaseOrFinish(mut World world){

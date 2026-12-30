@@ -49,16 +49,8 @@ void VerifyAdhdCompiler_EnforcesDomainBoundariesAndRemovedCompat(){
     for(const StringView badSrc : gpuViolations)
         ExpectCompilationFails(arena.arena, badSrc, "impl/shaders/gpu_violation.adhd");
 
-    ExpectCompilationFails(
-        arena.arena,
-        "[groupshared] Array<u32, 4> g_Sh; u32 OnlyGpu(){ return g_Sh[0]; }\r\nu32 CpuCaller(){ Vector<u32> hostOnly; return OnlyGpu(); }\r\n",
-        "impl/shaders/call_gpu_from_cpu.adhd"
-    );
-    ExpectCompilationFails(
-        arena.arena,
-        "[gpu_kernel(1, 1, 1)] void BadHalfField(){ }\r\nclass BadHalfHolder{ public VectorHalf hv = VectorHalf(0.0h); }\r\n",
-        "impl/shaders/bad_vhalf_field.adhd"
-    );
+    ExpectCompilationFails(arena.arena, "[groupshared] Array<u32, 4> g_Sh; u32 OnlyGpu(){ return g_Sh[0]; }\r\nu32 CpuCaller(){ Vector<u32> hostOnly; return OnlyGpu(); }\r\n", "impl/shaders/call_gpu_from_cpu.adhd");
+    ExpectCompilationFails(arena.arena, "[gpu_kernel(1, 1, 1)] void BadHalfField(){ }\r\nclass BadHalfHolder{ public VectorHalf hv = VectorHalf(0.0h); }\r\n", "impl/shaders/bad_vhalf_field.adhd");
 }
 
 void VerifyAdhdCompiler_RequiresMethodCallsAcrossCpuAndSlang(){
@@ -212,22 +204,8 @@ void VerifyAdhdCompiler_SlangExternManualAndDirectImport(){
     EXPECT_NE(emittedView.find("NativeSample"), usize.max);
     EXPECT_NE(emittedView.find("NativeToneMap"), usize.max);
 
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "[slang_header(\"native_manual.slang\"), slang_name(\"NoSuchSlangSymbol\")]\r\nextern f32 BadMissing(const f32 v);\r\n",
-        "impl/shaders/bad_missing.adhd",
-        cppDirs,
-        slangDirs,
-        "NoSuchSlangSymbol"
-    );
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "[slang_header(\"native_manual.slang\"), slang_name(\"NativeManualGain\")]\r\nextern f32 BadSig(const f32 a, const f32 b);\r\n",
-        "impl/shaders/bad_sig.adhd",
-        cppDirs,
-        slangDirs,
-        "overload"
-    );
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "[slang_header(\"native_manual.slang\"), slang_name(\"NoSuchSlangSymbol\")]\r\nextern f32 BadMissing(const f32 v);\r\n", "impl/shaders/bad_missing.adhd", cppDirs, slangDirs, "NoSuchSlangSymbol");
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "[slang_header(\"native_manual.slang\"), slang_name(\"NativeManualGain\")]\r\nextern f32 BadSig(const f32 a, const f32 b);\r\n", "impl/shaders/bad_sig.adhd", cppDirs, slangDirs, "overload");
 
     EXPECT_TRUE(RemoveAllIfExists(rootDir).has_value());
 }
@@ -361,38 +339,10 @@ void VerifyAdhdCompiler_TypedKernelsCpuExecutionAndUnifiedMetadata(){
     AdhdTestArena arena = AdhdTestArena();
     HeapStorageVector<GlobalString> emptyDirs(arena.arena);
 
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "class BadCompute{ [numthreads(2)] public void compute([semantic(\"SV_DispatchThreadID\")] const u32x3u idx){} }",
-        "impl/render/retired_dispatchthreadid.adhd",
-        emptyDirs,
-        emptyDirs,
-        "GpuIndex3()"
-    );
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "class BadCompute{ [numthreads(2)] public void compute([semantic(\"SV_GroupThreadID\")] const u32x3u idx){} }",
-        "impl/render/retired_groupthreadid.adhd",
-        emptyDirs,
-        emptyDirs,
-        "GpuLocalIndex3()"
-    );
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "class BadCompute{ [numthreads(2)] public void compute([semantic(\"SV_GroupID\")] const u32x3u idx){} }",
-        "impl/render/retired_groupid.adhd",
-        emptyDirs,
-        emptyDirs,
-        "GpuGroupId3()"
-    );
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "class BadCompute{ [numthreads(2)] public void compute([semantic(\"SV_GroupIndex\")] const u32 idx){} }",
-        "impl/render/retired_groupindex.adhd",
-        emptyDirs,
-        emptyDirs,
-        "GpuGroupIndex()"
-    );
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "class BadCompute{ [numthreads(2)] public void compute([semantic(\"SV_DispatchThreadID\")] const u32x3u idx){} }", "impl/render/retired_dispatchthreadid.adhd", emptyDirs, emptyDirs, "GpuIndex3()");
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "class BadCompute{ [numthreads(2)] public void compute([semantic(\"SV_GroupThreadID\")] const u32x3u idx){} }", "impl/render/retired_groupthreadid.adhd", emptyDirs, emptyDirs, "GpuLocalIndex3()");
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "class BadCompute{ [numthreads(2)] public void compute([semantic(\"SV_GroupID\")] const u32x3u idx){} }", "impl/render/retired_groupid.adhd", emptyDirs, emptyDirs, "GpuGroupId3()");
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "class BadCompute{ [numthreads(2)] public void compute([semantic(\"SV_GroupIndex\")] const u32 idx){} }", "impl/render/retired_groupindex.adhd", emptyDirs, emptyDirs, "GpuGroupIndex()");
     ExpectSlangDirCompileFailsWithMessage(
         arena.arena,
         "class V{ [semantic(\"SV_Position\")] public f32x4 pos = f32x4(0.0f); } class BadMesh{ [numthreads(1)] public void mesh([semantic(\"SV_GroupID\")] const u32x3u group, out OutputVertices<V, 3> verts, out OutputIndices<u32x3u, 1> tris){ SetMeshOutputCounts(3u, 1u); } }",
@@ -487,14 +437,7 @@ void VerifyAdhdCompiler_TypedKernelsCpuExecutionAndUnifiedMetadata(){
         emptyDirs,
         "GPU ABI mismatch"
     );
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "class BadAbi{ public u32 tag = 0u; public f32x4 vec = f32x4(0.0f); }\r\n[gpu_kernel] void K(const GpuBuffer<BadAbi> buf){}\r\n",
-        "impl/shaders/bad_abi_buf.adhd",
-        emptyDirs,
-        emptyDirs,
-        "GPU ABI mismatch"
-    );
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "class BadAbi{ public u32 tag = 0u; public f32x4 vec = f32x4(0.0f); }\r\n[gpu_kernel] void K(const GpuBuffer<BadAbi> buf){}\r\n", "impl/shaders/bad_abi_buf.adhd", emptyDirs, emptyDirs, "GPU ABI mismatch");
     ExpectSlangDirCompileFailsWithMessage(
         arena.arena,
         "class Chain{ public GpuBuffer<Chain> children; }\r\n[gpu_kernel] void K(const GpuBuffer<Chain> values){}\r\n",
@@ -610,14 +553,7 @@ void VerifyAdhdCompiler_NestedResourcesAtomicsAndGroupSemantics(){
         emptyDirs,
         "pass writable buffers as 'mut GpuSpan<T>', 'mut GpuBuffer<T>', or a struct with writable handle fields"
     );
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "class MutWrap{ public GpuSpan<f32> s; }\r\n[gpu_kernel] void BadMutWrite(const MutWrap w){ w.s[0u] = 1.0f; }\r\n",
-        "impl/fx/bad_mut_wrap.adhd",
-        emptyDirs,
-        emptyDirs,
-        "cannot mutate 'const' parameter"
-    );
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "class MutWrap{ public GpuSpan<f32> s; }\r\n[gpu_kernel] void BadMutWrite(const MutWrap w){ w.s[0u] = 1.0f; }\r\n", "impl/fx/bad_mut_wrap.adhd", emptyDirs, emptyDirs, "cannot mutate 'const' parameter");
 }
 
 void VerifyAdhdCompiler_TiledComputeGraphicsResourceCollectionAndCpuLanes(){
@@ -715,21 +651,9 @@ void VerifyAdhdCompiler_TiledComputeGraphicsResourceCollectionAndCpuLanes(){
         emptyDirs,
         "cannot run on CPU"
     );
-    ExpectCompilationFails(
-        arena.arena,
-        "[gpu_kernel] void BadGsInit(){ [groupshared] u32 x = 1u; }\r\n",
-        "impl/wave4/bad_gs_init.adhd"
-    );
-    ExpectCompilationFails(
-        arena.arena,
-        "u32 g_MutDim = 64u;\r\n[gpu_kernel(g_MutDim)] void BadDim(){}\r\n",
-        "impl/wave4/bad_dim_nonconst.adhd"
-    );
-    ExpectCompilationFails(
-        arena.arena,
-        "const u32 s_TooBig = 2048u;\r\n[gpu_kernel(s_TooBig)] void BadBigDim(){}\r\n",
-        "impl/wave4/bad_dim_big.adhd"
-    );
+    ExpectCompilationFails(arena.arena, "[gpu_kernel] void BadGsInit(){ [groupshared] u32 x = 1u; }\r\n", "impl/wave4/bad_gs_init.adhd");
+    ExpectCompilationFails(arena.arena, "u32 g_MutDim = 64u;\r\n[gpu_kernel(g_MutDim)] void BadDim(){}\r\n", "impl/wave4/bad_dim_nonconst.adhd");
+    ExpectCompilationFails(arena.arena, "const u32 s_TooBig = 2048u;\r\n[gpu_kernel(s_TooBig)] void BadBigDim(){}\r\n", "impl/wave4/bad_dim_big.adhd");
     ExpectSlangDirCompileFailsWithMessage(
         arena.arena,
         "[gpu_kernel] void K(mut GpuSpan<u32> b){}\r\n[gpu_kernel] void Outer(mut GpuSpan<u32> b){ const u32 s = GpuParamsByteSize(K); }\r\n",

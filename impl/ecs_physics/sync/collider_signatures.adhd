@@ -54,10 +54,7 @@ u64 MixColliderCompoundSubShapeInlineSignatureWithDepth(const u64 hIn, const Com
     h = PhysicsHashMixU64(h, cast<u64>(sub.hullPoints.size()));
     for(usize i = 0u; i < sub.hullPoints.size(); ++i)
         h = PhysicsHashMixVec4(h, VectorSingle(sub.hullPoints[i]));
-    return PhysicsHashMixU64(h, ComputeEcsInlineMeshHash(
-        Span<f32x4>(sub.meshVertices.data(), sub.meshVertices.size()),
-        Span<u32>(sub.meshIndices.data(), sub.meshIndices.size())
-    ));
+    return PhysicsHashMixU64(h, ComputeEcsInlineMeshHash(Span<f32x4>(sub.meshVertices.data(), sub.meshVertices.size()), Span<u32>(sub.meshIndices.data(), sub.meshIndices.size())));
 }
 
 u64 MixColliderCompoundSubShapeInlineSignature(const u64 hIn, const CompoundSubShapeEntry sub){
@@ -82,10 +79,7 @@ u64 MixColliderShapeEntryInlineSignature(const u64 hIn, const ColliderShapeEntry
     h = PhysicsHashMixU64(h, cast<u64>(e.hullPoints.size()));
     for(usize i = 0u; i < e.hullPoints.size(); ++i)
         h = PhysicsHashMixVec4(h, VectorSingle(e.hullPoints[i]));
-    h = PhysicsHashMixU64(h, ComputeEcsInlineMeshHash(
-        Span<f32x4>(e.meshVertices.data(), e.meshVertices.size()),
-        Span<u32>(e.meshIndices.data(), e.meshIndices.size())
-    ));
+    h = PhysicsHashMixU64(h, ComputeEcsInlineMeshHash(Span<f32x4>(e.meshVertices.data(), e.meshVertices.size()), Span<u32>(e.meshIndices.data(), e.meshIndices.size())));
     h = PhysicsHashMixU64(h, cast<u64>(e.heightfieldRows));
     h = PhysicsHashMixU64(h, cast<u64>(e.heightfieldCols));
     h = PhysicsHashMixU64(h, cast<u64>(e.heightfieldHeights.size()));
@@ -150,33 +144,16 @@ b8 EcsColliderShapeCanUseMeshFallback(const ColliderShapeEntry entry){
     if(targetType == ShapeType::Scaled)
         targetType = entry.scaledChildType;
     if(targetType == ShapeType::Mesh){
-        return !entry.collisionMeshAsset.valid()
-            && !entry.meshAsset.valid()
-            && !entry.compoundHullAsset.valid()
-            && entry.meshVertices.empty()
-            && entry.meshIndices.empty();
+        return !entry.collisionMeshAsset.valid() && !entry.meshAsset.valid() && !entry.compoundHullAsset.valid() && entry.meshVertices.empty() && entry.meshIndices.empty();
     }
     if(targetType == ShapeType::Sdf && (entry.sdfBuildFromMesh || entry.sdfDistances.empty())){
-        return !entry.sdfAsset.valid()
-            && !entry.collisionMeshAsset.valid()
-            && !entry.meshAsset.valid()
-            && !entry.compoundHullAsset.valid()
-            && entry.meshVertices.empty()
-            && entry.meshIndices.empty();
+        return !entry.sdfAsset.valid() && !entry.collisionMeshAsset.valid() && !entry.meshAsset.valid() && !entry.compoundHullAsset.valid() && entry.meshVertices.empty() && entry.meshIndices.empty();
     }
     if(targetType == ShapeType::Hull && !entry.isBox){
-        return !entry.convexHullAsset.valid()
-            && !entry.compoundHullAsset.valid()
-            && !entry.meshAsset.valid()
-            && entry.hullPoints.empty();
+        return !entry.convexHullAsset.valid() && !entry.compoundHullAsset.valid() && !entry.meshAsset.valid() && entry.hullPoints.empty();
     }
     if(targetType == ShapeType::Compound && entry.autoConvexDecompose && entry.compoundSubShapes.empty()){
-        return !entry.compoundShapeAsset.valid()
-            && !entry.collisionMeshAsset.valid()
-            && !entry.meshAsset.valid()
-            && !entry.compoundHullAsset.valid()
-            && entry.meshVertices.empty()
-            && entry.meshIndices.empty();
+        return !entry.compoundShapeAsset.valid() && !entry.collisionMeshAsset.valid() && !entry.meshAsset.valid() && !entry.compoundHullAsset.valid() && entry.meshVertices.empty() && entry.meshIndices.empty();
     }
     return false;
 }
@@ -267,7 +244,8 @@ b8 MatchesFailedColliderAssets(const EcsEntityPhysicsRecord rec, const ColliderC
     Name expectedMeshAsset = col.primaryShape.meshAsset.name();
     if(!col.primaryShape.meshAsset.valid())
         expectedMeshAsset = primaryFallbackMeshName;
-    return rec.failedMeshSignature != 0u
+    return
+        rec.failedMeshSignature != 0u
         && rec.failedMeshSignature == sig
         && rec.failedMeshAsset == expectedMeshAsset
         && rec.failedHullAsset == col.primaryShape.convexHullAsset.name()
@@ -277,17 +255,11 @@ b8 MatchesFailedColliderAssets(const EcsEntityPhysicsRecord rec, const ColliderC
         && rec.failedSdfAsset == col.primaryShape.sdfAsset.name()
         && rec.failedChainAsset == col.primaryShape.chainAsset.name()
         && rec.failedCompoundShapeAsset == col.primaryShape.compoundShapeAsset.name()
-        && rec.failedMaterialAsset == col.primaryShape.materialAsset.name();
+        && rec.failedMaterialAsset == col.primaryShape.materialAsset.name()
+    ;
 }
 
-b8 CanUpdateEcsShapeEntryInPlace(
-    const ShapeType entryType,
-    const b8 autoDecompose,
-    const b8 isCompoundHull,
-    const b8 recDecomposed,
-    const ShapeId existingShapeId,
-    const PhysicsWorld physicsWorld
-){
+b8 CanUpdateEcsShapeEntryInPlace(const ShapeType entryType, const b8 autoDecompose, const b8 isCompoundHull, const b8 recDecomposed, const ShapeId existingShapeId, const PhysicsWorld physicsWorld){
     if(recDecomposed)
         return false;
     if(entryType != ShapeType::Compound && (autoDecompose || isCompoundHull))
@@ -342,14 +314,7 @@ b8 EcsColliderEntryHasAssetRefs(const ColliderShapeEntry entry){
     return EcsCompoundSubShapesHaveAssetRefsWithDepth(entry.compoundSubShapes, 0u);
 }
 
-u64 ResolveEcsAttachedInlineMeshTopologySignature(
-    const ShapeId shapeId,
-    const ColliderShapeEntry entry,
-    const Span<f32x4> meshVerts,
-    const Span<u32> meshIndices,
-    const VectorSingle signedScale,
-    const PhysicsWorld physicsWorld
-){
+u64 ResolveEcsAttachedInlineMeshTopologySignature(const ShapeId shapeId, const ColliderShapeEntry entry, const Span<f32x4> meshVerts, const Span<u32> meshIndices, const VectorSingle signedScale, const PhysicsWorld physicsWorld){
     if(
         !shapeId.valid()
         || shapeId.index >= cast<u32>(physicsWorld.m_shapes.size())

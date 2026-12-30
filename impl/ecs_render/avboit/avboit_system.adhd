@@ -50,12 +50,7 @@ class RendererAvboitTaskGraphTimingTickets{
     public mut GpuTimingSubmissionTicket integration;
     public mut GpuTimingSubmissionTicket accumulation;
 
-    public RendererAvboitTaskGraphTimingTickets(
-        mut GpuTimingSubmissionTicket inPre,
-        mut GpuTimingSubmissionTicket inDepthWarp,
-        mut GpuTimingSubmissionTicket inIntegration,
-        mut GpuTimingSubmissionTicket inAccumulation
-    ){
+    public RendererAvboitTaskGraphTimingTickets(mut GpuTimingSubmissionTicket inPre, mut GpuTimingSubmissionTicket inDepthWarp, mut GpuTimingSubmissionTicket inIntegration, mut GpuTimingSubmissionTicket inAccumulation){
         this.pre = inPre;
         this.depthWarp = inDepthWarp;
         this.integration = inIntegration;
@@ -76,13 +71,7 @@ class RendererAvboitSystem : NoCopy{
     private GpuKernelPipelineCache m_kernelPipelineCache;
     private RendererAvboitTaskGraphStageState m_taskGraphStage;
 
-    public RendererAvboitSystem(
-        mut GraphicsRuntime graphics,
-        mut RendererAvboitState avboitState,
-        mut RendererShaderSystem shaderSystem,
-        mut RendererMaterialSystem materialSystem,
-        mut RendererCsgSystem csgSystem
-    ){
+    public RendererAvboitSystem(mut GraphicsRuntime graphics, mut RendererAvboitState avboitState, mut RendererShaderSystem shaderSystem, mut RendererMaterialSystem materialSystem, mut RendererCsgSystem csgSystem){
         this.m_graphics = graphics;
         this.m_avboitState = avboitState;
         this.m_shaderSystem = shaderSystem;
@@ -283,9 +272,26 @@ class RendererAvboitSystem : NoCopy{
             framebuffer = targets.avboit.accumulationFramebuffer;
         const auto draws = snapshot.drawItemsView();
         const auto csgFrame = snapshot.csgFrameDataView();
-        this.renderAvboitMaterialPass(framebuffer, pass, draws, csgFrame, csg, bindings,
-            snapshot.instanceCount, snapshot.materialTypedByteCount, outputOwned, csgOutputOwned, reused, timing,
-            avboitAccumRenderArea, avboitAccumHasRenderArea, avboitForegroundEmpty, avboitSkipEmptyRenderPass, commands, targets.avboit);
+        this.renderAvboitMaterialPass(
+            framebuffer,
+            pass,
+            draws,
+            csgFrame,
+            csg,
+            bindings,
+            snapshot.instanceCount,
+            snapshot.materialTypedByteCount,
+            outputOwned,
+            csgOutputOwned,
+            reused,
+            timing,
+            avboitAccumRenderArea,
+            avboitAccumHasRenderArea,
+            avboitForegroundEmpty,
+            avboitSkipEmptyRenderPass,
+            commands,
+            targets.avboit
+        );
     }
     public void dispatchAvboitDepthWarp(const GpuTimingSampleAttribution timingAttribution, mut CommandList commandList, mut AvboitFrameTargets targets, mut b8 timingRecorded);
     public void dispatchAvboitIntegration(const GpuTimingSampleAttribution timingAttribution, mut CommandList commandList, mut AvboitFrameTargets targets, const b8 hasLowDirtyRect, const Rect lowDirtyRect, mut b8 timingRecorded);

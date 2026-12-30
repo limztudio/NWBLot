@@ -17,15 +17,7 @@ Expected<usize> TryComputeRgba8FallbackMipBytes(const u32 width, const u32 heigh
     return cast<usize>(texelCount * cast<u64>(s_TextureRgbaBytesPerTexel));
 }
 
-Expected<u64> ValidateTextureAssetMipLevels(
-    const Span<TextureMipLevel> mipLevels,
-    const TexturePayloadFormat payloadFormat,
-    const TexturePayloadDimension dimension,
-    const u32 width,
-    const u32 height,
-    const u32 depth,
-    const StringView failureContext
-){
+Expected<u64> ValidateTextureAssetMipLevels(const Span<TextureMipLevel> mipLevels, const TexturePayloadFormat payloadFormat, const TexturePayloadDimension dimension, const u32 width, const u32 height, const u32 depth, const StringView failureContext){
     const Expected<u32> mipCountResult = ComputeCompleteMipCount(dimension, width, height, depth);
     if(!mipCountResult.has_value()){
         error("{} failed: base resolution is invalid", failureContext);
@@ -142,15 +134,7 @@ b8 ValidateTextureAssetPayload(
         return false;
     }
 
-    const Expected<u64> primaryPayloadByteCountResult = ValidateTextureAssetMipLevels(
-        mipLevels,
-        payloadFormat,
-        dimension,
-        width,
-        height,
-        depth,
-        "Texture::validatePayload"
-    );
+    const Expected<u64> primaryPayloadByteCountResult = ValidateTextureAssetMipLevels(mipLevels, payloadFormat, dimension, width, height, depth, "Texture::validatePayload");
     if(!primaryPayloadByteCountResult.has_value())
         return false;
 

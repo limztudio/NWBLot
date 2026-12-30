@@ -445,9 +445,12 @@ FrontierExtractionResult ExtractFileDependencies(const DependencyProviderCatalog
     const Name virtualPath = providers.virtualPaths[index];
     const Optional<const MetascriptDocument> owner(document);
     const Optional<const DependencyPathHints> hintOwner(hints);
-    if(!document.visitVariable(s_MetadataAssetVariable, lambda[const providerOwner, const fileOwner, const declaredType, const virtualPath, const owner, const hintOwner, mut requests](const MetascriptValue value) -> b8{
-        return ExtractSingleAssetDependencies(providerOwner.value(), fileOwner.value(), declaredType, virtualPath, value, owner, hintOwner.value(), requests);
-    }))
+    if(!document.visitVariable(
+        s_MetadataAssetVariable,
+        lambda[const providerOwner, const fileOwner, const declaredType, const virtualPath, const owner, const hintOwner, mut requests](const MetascriptValue value) -> b8{
+            return ExtractSingleAssetDependencies(providerOwner.value(), fileOwner.value(), declaredType, virtualPath, value, owner, hintOwner.value(), requests);
+        }
+    ))
         return result;
     result.requests = requests;
     result.ok = true;

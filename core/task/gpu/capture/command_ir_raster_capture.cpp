@@ -110,8 +110,10 @@ const GpuCommandIrComputeHeapOwner* GpuCommandIrCapture::computeHeapOwner(const 
 
 b8 GpuCommandIrCapture::captureSetGraphicsState(const GpuTaskId task, const GpuSubmissionPacketId packet, const GpuPhysicalQueueId queue, const GpuCommandIrRasterStateDesc& state){
     if(
-        !state.pipeline.valid() || state.pipeline.generation != task.generation
-        || !state.colorAttachment.valid() || state.colorAttachment.generation != task.generation
+        !state.pipeline.valid()
+        || state.pipeline.generation != task.generation
+        || !state.colorAttachment.valid()
+        || state.colorAttachment.generation != task.generation
         || !GpuCommandIrDetail::IsRasterViewportValid(state.viewport)
         || (state.hasScissor && (state.scissor.maxX <= state.scissor.minX || state.scissor.maxY <= state.scissor.minY))
         || state.vertexBuffers.size() > s_MaxVertexAttributes
@@ -244,7 +246,9 @@ b8 GpuCommandIrCapture::appendRasterBytes(
     const u32 ownerCount = (stateOwner ? 1u : 0u) + (heapOwner ? 1u : 0u) + (computeStateOwner ? 1u : 0u) + (computeHeapOwner ? 1u : 0u);
     FOUNDATION_ASSERT(ownerCount <= 1u);
     if(
-        !task.valid() || !packet.valid() || !queue.valid()
+        !task.valid()
+        || !packet.valid()
+        || !queue.valid()
         || (m_graphGeneration != 0u && m_graphGeneration != task.generation)
         || (m_planGeneration != 0u && m_planGeneration != packet.generation)
         || m_nextSerial == Limit<u64>::s_Max

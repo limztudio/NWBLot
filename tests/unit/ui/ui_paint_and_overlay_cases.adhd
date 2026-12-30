@@ -109,12 +109,7 @@ UiSkinSliceInsets MakeUiPaintOverlaySliceInsets(const u32 left, const u32 top, c
     return insets;
 }
 
-void RecordUiPaintImageMixedOverflowBaseline(
-    mut PaintBuilder builder,
-    const Span<SharedGlyphPage> glyphs,
-    const SharedSdfAtlasPage sdf,
-    const SharedImageSource image
-){
+void RecordUiPaintImageMixedOverflowBaseline(mut PaintBuilder builder, const Span<SharedGlyphPage> glyphs, const SharedSdfAtlasPage sdf, const SharedImageSource image){
     ASSERT_TRUE(UiPaintOverlayPrepareGlyphsAndSingleSdfAndImage(builder, glyphs, sdf, image));
     builder.fillRect(Rect(2.0f, 3.0f, 5.0f, 7.0f), Color(0.6f, 0.3f, 0.2f, 0.5f));
     ASSERT_TRUE(builder.drawGlyph(glyphs[0u], Rect(12.0f, 13.0f, 5.0f, 7.0f), Rect(0.125f, 0.25f, 0.5f, 0.5f)));
@@ -132,12 +127,7 @@ void RecordUiPaintImageNullThirdPassInitial(mut PaintBuilder builder, const Shar
     ASSERT_TRUE(builder.drawImage(image, Rect(12.0f, 3.0f, 8.0f, 4.0f)));
 }
 
-void RecordUiPaintImageNullThirdPassRetry(
-    mut PaintBuilder builder,
-    const SharedGlyphPage upgrade,
-    const SharedSdfAtlasPage sdf,
-    const SharedImageSource addition
-){
+void RecordUiPaintImageNullThirdPassRetry(mut PaintBuilder builder, const SharedGlyphPage upgrade, const SharedSdfAtlasPage sdf, const SharedImageSource addition){
     ASSERT_TRUE(UiPaintOverlayPrepareOneEach(builder, upgrade, sdf, addition));
     ASSERT_TRUE(builder.drawSdfGlyph(sdf, 1u, Rect(22.0f, 3.0f, 4.0f, 5.0f), Rect(0.0f, 0.0f, 0.5f, 0.5f), Color()));
     ASSERT_TRUE(builder.drawImage(addition, Rect(32.0f, 3.0f, 8.0f, 4.0f)));
@@ -951,10 +941,14 @@ void VerifyUiPaintTests_VectorPrimitivesShearCapAaAndGradientEdgeCases(mut UiPai
     f32 maxY = minY;
     for(usize vi = 1u; vi < capSnap.vertices().size(); ++vi){
         const Point pt = capSnap.vertices()[vi].position;
-        if(pt.x < minX) minX = pt.x;
-        if(pt.x > maxX) maxX = pt.x;
-        if(pt.y < minY) minY = pt.y;
-        if(pt.y > maxY) maxY = pt.y;
+        if(pt.x < minX)
+            minX = pt.x;
+        if(pt.x > maxX)
+            maxX = pt.x;
+        if(pt.y < minY)
+            minY = pt.y;
+        if(pt.y > maxY)
+            maxY = pt.y;
     }
     EXPECT_NEAR(minX, 48.0f, 0.05f);
     EXPECT_NEAR(maxX, 52.0f, 0.05f);
@@ -973,8 +967,10 @@ void VerifyUiPaintTests_VectorPrimitivesShearCapAaAndGradientEdgeCases(mut UiPai
     f32 dpiMaxY = dpiMinY;
     for(usize vi = 1u; vi < dpiSnap.vertices().size(); ++vi){
         const f32 vy = dpiSnap.vertices()[vi].position.y;
-        if(vy < dpiMinY) dpiMinY = vy;
-        if(vy > dpiMaxY) dpiMaxY = vy;
+        if(vy < dpiMinY)
+            dpiMinY = vy;
+        if(vy > dpiMaxY)
+            dpiMaxY = vy;
     }
     EXPECT_NEAR(dpiMinY, 47.5f, 0.05f);
     EXPECT_NEAR(dpiMaxY, 52.5f, 0.05f);
@@ -1002,13 +998,7 @@ void VerifyUiPaintTests_VectorPrimitivesShearCapAaAndGradientEdgeCases(mut UiPai
 
     self.m_builder.begin(DisplayMetrics(200.0f, 100.0f), 22u, 3u, AssetRef<UiSkin>(s_TestSkinPath), self.m_skin);
     self.m_builder.pushClip(Rect(25.0f, 0.0f, 50.0f, 100.0f));
-    self.m_builder.fillRectGradient(
-        Rect(0.0f, 0.0f, 100.0f, 100.0f),
-        Color(0.0f, 0.0f, 0.0f, 1.0f),
-        Color(1.0f, 0.0f, 0.0f, 1.0f),
-        Color(1.0f, 1.0f, 0.0f, 1.0f),
-        Color(0.0f, 1.0f, 0.0f, 1.0f)
-    );
+    self.m_builder.fillRectGradient(Rect(0.0f, 0.0f, 100.0f, 100.0f), Color(0.0f, 0.0f, 0.0f, 1.0f), Color(1.0f, 0.0f, 0.0f, 1.0f), Color(1.0f, 1.0f, 0.0f, 1.0f), Color(0.0f, 1.0f, 0.0f, 1.0f));
     ASSERT_TRUE(self.m_builder.popClip());
     const DrawSnapshot gradSnap = self.m_builder.freeze();
     ASSERT_EQ(gradSnap.vertices().size(), 4u);

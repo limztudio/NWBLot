@@ -27,14 +27,7 @@ namespace __hidden_adhd_script_metadata{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] b8 ExtractReflectedEnumEntries(
-    const EnumDecl& enumDecl,
-    const SymbolTable& symbols,
-    MetaArena& arena,
-    const MStringView evalError,
-    MVector<ScriptEnumEntryMetadata>& outEntries,
-    MVector<ParseError>& outErrors
-){
+[[nodiscard]] b8 ExtractReflectedEnumEntries(const EnumDecl& enumDecl, const SymbolTable& symbols, MetaArena& arena, const MStringView evalError, MVector<ScriptEnumEntryMetadata>& outEntries, MVector<ParseError>& outErrors){
     i64 nextValue = 0;
     for(const EnumEntry& entry : enumDecl.entries){
         if(entry.valueExpr){
@@ -55,11 +48,7 @@ namespace __hidden_adhd_script_metadata{
     return true;
 }
 
-[[nodiscard]] Optional<MStringView> ExtractAssetRefString(
-    const Expr* expr,
-    const SymbolTable& symbols,
-    const u32 depth = 0u
-){
+[[nodiscard]] Optional<MStringView> ExtractAssetRefString(const Expr* expr, const SymbolTable& symbols, const u32 depth = 0u){
     if(!expr || depth >= 8u)
         return {};
 
@@ -85,12 +74,7 @@ namespace __hidden_adhd_script_metadata{
     return {};
 }
 
-void ExtractConstructorAssetRefDefaults(
-    const ClassDecl& subsystemClass,
-    const SymbolTable& symbols,
-    MetaArena& arena,
-    ExtractedScriptClassMetadata& metadata
-){
+void ExtractConstructorAssetRefDefaults(const ClassDecl& subsystemClass, const SymbolTable& symbols, MetaArena& arena, ExtractedScriptClassMetadata& metadata){
     const MethodDecl* defaultCtor = nullptr;
     for(const MethodDecl* method : subsystemClass.methods){
         if(method && method->isConstructor && method->params.empty() && method->hasBody){

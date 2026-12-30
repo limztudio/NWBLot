@@ -8,15 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ReadUnpackedModelObjects<BinaryT, ObjectT>(
-    const Span<u8> binary,
-    const u64 rawCount,
-    const usize binaryStrideBytes,
-    const StringView label,
-    const Func<16u, ObjectT(const BinaryT)> unpackFn,
-    mut usize cursor,
-    mut Vector<ObjectT> outObjects
-){
+b8 ReadUnpackedModelObjects<BinaryT, ObjectT>(const Span<u8> binary, const u64 rawCount, const usize binaryStrideBytes, const StringView label, const Func<16u, ObjectT(const BinaryT)> unpackFn, mut usize cursor, mut Vector<ObjectT> outObjects){
     if(rawCount > cast<u64>(usize.max / binaryStrideBytes)){
         error("Model::loadBinary failed: '{}' payload byte size overflows", label);
         return false;
@@ -50,12 +42,7 @@ class ModelBinaryCodec{
         return false;
     }
 
-    public b8 serialize(
-        const Span<ModelSkeletonObject> skeletonObjects,
-        const Span<ModelStaticMeshObject> staticMeshObjects,
-        const Span<ModelSkinnedMeshObject> skinnedMeshObjects,
-        mut Vector<u8> outBinary
-    )const{
+    public b8 serialize(const Span<ModelSkeletonObject> skeletonObjects, const Span<ModelStaticMeshObject> staticMeshObjects, const Span<ModelSkinnedMeshObject> skinnedMeshObjects, mut Vector<u8> outBinary)const{
         usize reserveBytes = s_ModelHeaderBinaryBytes;
         const b8 canReserve =
             AddBinaryRepeatedReserveBytes(reserveBytes, skeletonObjects.size(), s_ModelSkeletonObjectBinaryBytes)
@@ -71,11 +58,7 @@ class ModelBinaryCodec{
         outBinary.clear();
         outBinary.reserve(reserveBytes);
 
-        const ModelHeaderBinary header = MakeModelHeaderBinary(
-            cast<u64>(skeletonObjects.size()),
-            cast<u64>(staticMeshObjects.size()),
-            cast<u64>(skinnedMeshObjects.size())
-        );
+        const ModelHeaderBinary header = MakeModelHeaderBinary(cast<u64>(skeletonObjects.size()), cast<u64>(staticMeshObjects.size()), cast<u64>(skinnedMeshObjects.size()));
         AppendPOD(outBinary, header);
         for(const ModelSkeletonObject object : skeletonObjects)
             AppendPOD(outBinary, PackModelSkeletonObjectBinary(object));
@@ -86,20 +69,9 @@ class ModelBinaryCodec{
         return true;
     }
 
-    public b8 deserialize(
-        const Span<u8> binary,
-        mut Vector<ModelSkeletonObject> outSkeletonObjects,
-        mut Vector<ModelStaticMeshObject> outStaticMeshObjects,
-        mut Vector<ModelSkinnedMeshObject> outSkinnedMeshObjects
-    )const{
+    public b8 deserialize(const Span<u8> binary, mut Vector<ModelSkeletonObject> outSkeletonObjects, mut Vector<ModelStaticMeshObject> outStaticMeshObjects, mut Vector<ModelSkinnedMeshObject> outSkinnedMeshObjects)const{
         usize cursor = 0u;
-        const Expected<ModelHeaderBinary> headerResult = ReadMagicHeaderPayload<ModelHeaderBinary>(
-            binary,
-            s_ModelBinaryMagic,
-            "Model::loadBinary",
-            "model",
-            cursor
-        );
+        const Expected<ModelHeaderBinary> headerResult = ReadMagicHeaderPayload<ModelHeaderBinary>(binary, s_ModelBinaryMagic, "Model::loadBinary", "model", cursor);
         if(!headerResult.has_value())
             return false;
         const ModelHeaderBinary header = headerResult.value();

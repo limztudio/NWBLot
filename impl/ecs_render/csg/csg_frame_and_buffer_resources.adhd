@@ -30,21 +30,11 @@ class CsgReceiverPassWorkSummary{
     }
 }
 
-b8 HasValidCsgGraphResourceCapacities(
-    const usize receiverRangeCapacity,
-    const usize cutterCapacity,
-    const usize receiverRangeCount,
-    const usize cutterCount
-){
+b8 HasValidCsgGraphResourceCapacities(const usize receiverRangeCapacity, const usize cutterCapacity, const usize receiverRangeCount, const usize cutterCount){
     return receiverRangeCapacity >= receiverRangeCount && cutterCapacity >= cutterCount;
 }
 
-b8 ShouldEvaluateCsgPassCutters(
-    const b8 materialTransparent,
-    const b8 affectOpaquePass,
-    const b8 affectTransparentPass,
-    const CsgReceiverPass pass
-){
+b8 ShouldEvaluateCsgPassCutters(const b8 materialTransparent, const b8 affectOpaquePass, const b8 affectTransparentPass, const CsgReceiverPass pass){
     switch(pass){
     case CsgReceiverPass::Opaque:
         return !materialTransparent && affectOpaquePass;
@@ -63,14 +53,7 @@ CsgReceiverPassWorkSummary SummarizeCsgReceiverPassWork(const u32 opaqueCutterCo
     return summary;
 }
 
-b8 ReserveCsgStructuredBuffer(
-    const usize requiredCount,
-    const usize elementByteSize,
-    const Name debugName,
-    mut GraphicsRuntime graphics,
-    mut BufferHandle buffer,
-    mut usize inOutCapacity
-){
+b8 ReserveCsgStructuredBuffer(const usize requiredCount, const usize elementByteSize, const Name debugName, mut GraphicsRuntime graphics, mut BufferHandle buffer, mut usize inOutCapacity){
     if(requiredCount == 0u)
         return true;
     if(buffer.valid() && inOutCapacity >= requiredCount)
@@ -82,13 +65,7 @@ b8 ReserveCsgStructuredBuffer(
     const u64 byteSize = resolvedCapacity.value().byteSize;
 
     BufferDesc bufferDesc;
-    bufferDesc
-        .setByteSize(byteSize)
-        .setStructStride(cast<u32>(elementByteSize))
-        .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
-        .setDebugName(debugName)
-        .enableAutomaticStateTracking(ResourceStates::ShaderResource)
-    ;
+    bufferDesc.setByteSize(byteSize).setStructStride(cast<u32>(elementByteSize)).setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setDebugName(debugName).enableAutomaticStateTracking(ResourceStates::ShaderResource);
 
     const Expected<BufferHandle> createdBufferResult = graphics.createBuffer(bufferDesc);
     if(!createdBufferResult.has_value())
@@ -142,12 +119,7 @@ b8 EnsureCsgIntervalSampleStateBuffer(const Name name, mut GraphicsRuntime graph
         return true;
 
     BufferDesc desc;
-    desc.setByteSize(sizeof(CsgIntervalSampleStateGpuData))
-        .setIsConstantBuffer(true)
-        .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
-        .setDebugName(name)
-        .enableAutomaticStateTracking(ResourceStates::ConstantBuffer)
-    ;
+    desc.setByteSize(sizeof(CsgIntervalSampleStateGpuData)).setIsConstantBuffer(true).setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setDebugName(name).enableAutomaticStateTracking(ResourceStates::ConstantBuffer);
     const Expected<BufferHandle> result = graphics.createBuffer(desc);
     if(!result.has_value()){
         buffer.reset();
@@ -230,9 +202,12 @@ b8 RendererCsgSystem::prepareCsgFrameResources(const usize receiverRangeCount, c
         !heap.isInitialized()
         || !EnsureHeapBuffer(GpuDescriptorClass::StorageBuffer, false, heap, this.m_csgState.m_receiverRangeBuffer.deref(), this.m_csgState.m_receiverRangeBufferHeapHandle)
         || !EnsureHeapBuffer(GpuDescriptorClass::StorageBuffer, false, heap, this.m_csgState.m_cutterBuffer.deref(), this.m_csgState.m_cutterBufferHeapHandle)
-        || !this.m_csgState.m_clipContextSlotsBuffer.valid() || !this.m_csgState.m_clipContextSlotsHeapHandle.valid()
-        || !this.m_csgState.m_intervalSampleStateBuffer.valid() || !this.m_csgState.m_intervalSampleStateHeapHandle.valid()
-        || !this.m_csgState.m_transparentIntervalSampleStateBuffer.valid() || !this.m_csgState.m_transparentIntervalSampleStateHeapHandle.valid()
+        || !this.m_csgState.m_clipContextSlotsBuffer.valid()
+        || !this.m_csgState.m_clipContextSlotsHeapHandle.valid()
+        || !this.m_csgState.m_intervalSampleStateBuffer.valid()
+        || !this.m_csgState.m_intervalSampleStateHeapHandle.valid()
+        || !this.m_csgState.m_transparentIntervalSampleStateBuffer.valid()
+        || !this.m_csgState.m_transparentIntervalSampleStateHeapHandle.valid()
     ){
         error("RendererSystem: CSG clip context heap registration is incomplete");
         return false;
@@ -339,16 +314,7 @@ void RendererCsgSystem::releaseCsgClipContextHeapHandles(){
 
 static_assert(size_of<RendererCsgState>() == s_RendererCsgStateByteSize, "RendererCsgState should keep its compact CPU-only layout");
 
-u32 CountFrameReceiverCutters(
-    const RendererCsgSystem system,
-    const CsgFrameReceiverLookup lookup,
-    const EntityID entity,
-    const CsgResolvedReceiver resolved,
-    const b8 transparent,
-    const NwbCsgBounds bounds,
-    const CsgReceiverPass pass,
-    mut World world
-){
+u32 CountFrameReceiverCutters(const RendererCsgSystem system, const CsgFrameReceiverLookup lookup, const EntityID entity, const CsgResolvedReceiver resolved, const b8 transparent, const NwbCsgBounds bounds, const CsgReceiverPass pass, mut World world){
     if(!ShouldEvaluateCsgPassCutters(transparent, resolved.receiver.affectOpaquePass, resolved.receiver.affectTransparentPass, pass))
         return 0u;
     const auto draw = lookup.resolveReceiverDrawState(entity, pass);
@@ -365,12 +331,7 @@ u32 CountFrameReceiverCutters(
     return clip.value().cutterCount;
 }
 
-void CacheCsgFrameState(
-    mut RendererCsgState cache,
-    const Expected<CsgFrameStateCacheSignature> signature,
-    const CsgFrameState state,
-    const b8 cacheable
-){
+void CacheCsgFrameState(mut RendererCsgState cache, const Expected<CsgFrameStateCacheSignature> signature, const CsgFrameState state, const b8 cacheable){
     cache.m_frameStateCacheValid = cacheable;
     if(cacheable){
         cache.m_frameStateCacheSignature = signature.value();

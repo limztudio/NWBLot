@@ -103,11 +103,7 @@ static b8 IsSelfDefaultedClassImpl(const ClassDecl& cls, const ClassDecl* caller
 }
 
 b8 SymbolTable::IsArenaBackedContainer(const MStringView typeName)noexcept{
-    return MatchObjectOrGenericType(
-        typeName,
-        [](const BuiltinObjectTypeInfo& obj)noexcept{ return obj.isArenaBacked; },
-        [](const BuiltinGenericTypeInfo& info)noexcept{ return info.isArenaBacked; }
-    );
+    return MatchObjectOrGenericType(typeName, [](const BuiltinObjectTypeInfo& obj)noexcept{ return obj.isArenaBacked; }, [](const BuiltinGenericTypeInfo& info)noexcept{ return info.isArenaBacked; });
 }
 
 b8 SymbolTable::IsSimdRegisterVectorType(const MStringView typeName)noexcept{
@@ -193,13 +189,7 @@ b8 SymbolTable::IsValidShaderStageName(const MStringView stage)noexcept{
 b8 SymbolTable::IsShaderOpaqueHandleType(const MStringView baseTypeName)noexcept{
     if(baseTypeName.empty())
         return false;
-    return
-        IsShaderOnlyBuiltinType(baseTypeName)
-        && !BuiltinTypeSemantics::IsScalarType(baseTypeName)
-        && !IsUnalignedVectorType(baseTypeName)
-        && baseTypeName != "RayDesc"
-        && baseTypeName != "BuiltInTriangleIntersectionAttributes"
-    ;
+    return IsShaderOnlyBuiltinType(baseTypeName) && !BuiltinTypeSemantics::IsScalarType(baseTypeName) && !IsUnalignedVectorType(baseTypeName) && baseTypeName != "RayDesc" && baseTypeName != "BuiltInTriangleIntersectionAttributes";
 }
 
 b8 SymbolTable::NamespaceMatchesSuffix(const MStringView declNs, MStringView qualifier)noexcept{
@@ -655,15 +645,7 @@ b8 SymbolTable::build(TranslationUnit& unit, MVector<ParseError>& errors, const 
             buf.append("Variants");
             variantStructName = InternArenaString(m_arena, MStringView(buf.data(), buf.size()));
         }
-        registerGpuVariantTarget(
-            cls->name,
-            variantStructName,
-            cls->cppNamespace,
-            cls->requiredHeader,
-            cls,
-            nullptr,
-            Span<const ShaderDefineAxis>(unionDefines.data(), unionDefines.size())
-        );
+        registerGpuVariantTarget(cls->name, variantStructName, cls->cppNamespace, cls->requiredHeader, cls, nullptr, Span<const ShaderDefineAxis>(unionDefines.data(), unionDefines.size()));
     }
     for(const MethodDecl* fn : unit.freeFunctions){
         if(!fn || !fn->isGpuKernel || fn->shaderDefines.empty())
@@ -672,15 +654,7 @@ b8 SymbolTable::build(TranslationUnit& unit, MVector<ParseError>& errors, const 
         kernelStructBuf.append(fn->name.data(), fn->name.size());
         kernelStructBuf.append(fn->templateParams.empty() ? "GpuKernel" : "GpuKernelVariants");
         const MStringView kernelStructName = InternArenaString(m_arena, MStringView(kernelStructBuf.data(), kernelStructBuf.size()));
-        registerGpuVariantTarget(
-            fn->name,
-            kernelStructName,
-            fn->cppNamespace,
-            fn->requiredHeader,
-            nullptr,
-            fn,
-            Span<const ShaderDefineAxis>(fn->shaderDefines.data(), fn->shaderDefines.size())
-        );
+        registerGpuVariantTarget(fn->name, kernelStructName, fn->cppNamespace, fn->requiredHeader, nullptr, fn, Span<const ShaderDefineAxis>(fn->shaderDefines.data(), fn->shaderDefines.size()));
     }
 
     return ok;
@@ -795,14 +769,7 @@ MethodDecl* SymbolTable::findUniqueFreeFunction(const MStringView name, b8& outA
     const TypeComparator comparator(*this);
     for(usize idx = it->second; idx != s_InvalidCallableIndex; idx = m_freeFunctionNext[idx]){
         MethodDecl* const candidate = m_freeFunctions[idx];
-        if(
-            !candidate->templateParams.empty()
-            || (function && (
-                function->cppNamespace != candidate->cppNamespace
-                || !comparator.doParamListsMatch(function->params, candidate->params)
-                || !comparator.areEquivalent(function->returnType, candidate->returnType)
-            ))
-        ){
+        if(!candidate->templateParams.empty() || (function && (function->cppNamespace != candidate->cppNamespace || !comparator.doParamListsMatch(function->params, candidate->params) || !comparator.areEquivalent(function->returnType, candidate->returnType)))){
             outAmbiguous = true;
             return nullptr;
         }
@@ -813,8 +780,7 @@ MethodDecl* SymbolTable::findUniqueFreeFunction(const MStringView name, b8& outA
 }
 
 const TypeRef* SymbolTable::classConstructorType(const Expr& call)const{
-    if(call.kind != ExprKind::Call || !call.lhs || call.lhs->kind != ExprKind::Identifier
-        || call.isBuiltinCall || (call.resolvedCallee && !call.resolvedCallee->isConstructor))
+    if(call.kind != ExprKind::Call || !call.lhs || call.lhs->kind != ExprKind::Identifier || call.isBuiltinCall || (call.resolvedCallee && !call.resolvedCallee->isConstructor))
         return nullptr;
     const MStringView name = call.lhs->text;
     if(!findClass(resolveBaseTypeName(name)))
@@ -833,11 +799,7 @@ const Stmt* SymbolTable::findGlobalConstantRef(const Expr& e)const noexcept{
     if(e.kind == ExprKind::ScopeAccess && !e.scopeChain.empty()){
         if(e.scopeChain.size() == 1u && !e.hasLeadingScope)
             return findGlobalConstant(e.scopeChain[0]);
-        const MStringView qual = SymbolTable::JoinScopeQualifier(
-            Span<const MStringView>(e.scopeChain.data(), e.scopeChain.size() - 1u),
-            e.hasLeadingScope,
-            m_arena
-        );
+        const MStringView qual = SymbolTable::JoinScopeQualifier(Span<const MStringView>(e.scopeChain.data(), e.scopeChain.size() - 1u), e.hasLeadingScope, m_arena);
         return findGlobalConstantQualified(qual, e.scopeChain.back());
     }
     return nullptr;
@@ -1121,11 +1083,7 @@ b8 SymbolTable::isSelfDefaultedType(const MStringView typeName, const ClassDecl*
     if(!hasTypeSymbol(baseName)){
         if(FindBuiltinEnum(baseName) != nullptr)
             return true;
-        return MatchObjectOrGenericType(
-            baseName,
-            [](const BuiltinObjectTypeInfo& obj)noexcept{ return obj.isSelfDefaulted; },
-            [](const BuiltinGenericTypeInfo& info)noexcept{ return info.isSelfDefaulted; }
-        );
+        return MatchObjectOrGenericType(baseName, [](const BuiltinObjectTypeInfo& obj)noexcept{ return obj.isSelfDefaulted; }, [](const BuiltinGenericTypeInfo& info)noexcept{ return info.isSelfDefaulted; });
     }
     return false;
 }
@@ -1179,11 +1137,7 @@ b8 SymbolTable::isSmallValueType(MStringView typeName)const noexcept{
     if(!hasTypeSymbol(typeName)){
         if(FindBuiltinEnum(typeName) != nullptr)
             return true;
-        return MatchObjectOrGenericType(
-            typeName,
-            [](const BuiltinObjectTypeInfo& obj)noexcept{ return obj.isSmallValue; },
-            [](const BuiltinGenericTypeInfo& info)noexcept{ return info.isSmallValue; }
-        );
+        return MatchObjectOrGenericType(typeName, [](const BuiltinObjectTypeInfo& obj)noexcept{ return obj.isSmallValue; }, [](const BuiltinGenericTypeInfo& info)noexcept{ return info.isSmallValue; });
     }
     return false;
 }
@@ -1551,12 +1505,7 @@ void SymbolTable::countInterfaceMethodsUpToTwo(const TypeRef& ifaceType, const M
     }
 }
 
-const SymbolTable::TypeSymbolEntry* SymbolTable::findTypeEntry(
-    const MStringView qualifier,
-    const MStringView name,
-    const TypeSymbolKind::Enum* const requiredKind,
-    b8* const outAmbiguous
-)const noexcept{
+const SymbolTable::TypeSymbolEntry* SymbolTable::findTypeEntry(const MStringView qualifier, const MStringView name, const TypeSymbolKind::Enum* const requiredKind, b8* const outAmbiguous)const noexcept{
     const auto resolveInChain = [&](const MStringView lookupQual, const MStringView lookupName)noexcept -> const TypeSymbolEntry*{
         return __hidden_adhd_symbol_table::FindNamespaceChainedEntry(
             m_typeHead,

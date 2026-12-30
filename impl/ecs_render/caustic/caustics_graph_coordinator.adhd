@@ -21,13 +21,7 @@ class CausticsGraphContext{
     public b8 allowAsyncCompute = false;
     public b8 fuseUpsample = false;
 
-    public CausticsGraphContext(
-        mut RendererMeshSystem mesh,
-        mut RendererRayTracingSystem rayTracing,
-        mut GpuTaskGraph graph,
-        const GpuTaskId shadowVisibilityTask,
-        const borrow b8 shadowPrepared
-    ){
+    public CausticsGraphContext(mut RendererMeshSystem mesh, mut RendererRayTracingSystem rayTracing, mut GpuTaskGraph graph, const GpuTaskId shadowVisibilityTask, const borrow b8 shadowPrepared){
         this.mesh = mesh;
         this.rayTracing = rayTracing;
         this.graph = graph;

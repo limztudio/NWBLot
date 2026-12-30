@@ -242,8 +242,7 @@ i32 ImportFbx(const ToolCli app, const OptionPresence presence, mut ImportOption
         const Path directory = outputPath.parentPath() / outputPath.stem();
         if(!ValidateOutputOverwrite(directory / s_MeshSplitFileName, options, prompted))
             return s_NwbMeshExitFailure;
-        if(wantsSkinning && (!ValidateOutputOverwrite(directory / s_SkeletonSplitFileName, options, prompted)
-            || !ValidateOutputOverwrite(directory / s_SkinSplitFileName, options, prompted)))
+        if(wantsSkinning && (!ValidateOutputOverwrite(directory / s_SkeletonSplitFileName, options, prompted) || !ValidateOutputOverwrite(directory / s_SkinSplitFileName, options, prompted)))
             return s_NwbMeshExitFailure;
     }
     const auto built = BuildMesh(instances, selection.value(), options, wantsSkinning, color.value());
@@ -251,26 +250,11 @@ i32 ImportFbx(const ToolCli app, const OptionPresence presence, mut ImportOption
         return s_NwbMeshExitFailure;
     const MeshBuildResult result = built.value();
     const SourceMeshStreams mesh = result.mesh;
-    if(!WriteNwbAsset(outputPath, mesh, options.assetType, options.virtualRoot, options.separateAssets,
-        result.skeletonJoints, result.skeletonBindPoseMatrices, result.inverseBindMatrices))
+    if(!WriteNwbAsset(outputPath, mesh, options.assetType, options.virtualRoot, options.separateAssets, result.skeletonJoints, result.skeletonBindPoseMatrices, result.inverseBindMatrices))
         return s_NwbMeshExitFailure;
     [essential] info(
         "{}"
-        , FormatFbxWriteCompletionReport(
-            PathToGenericString(outputPath),
-            mesh.positions.size(),
-            mesh.normals.size(),
-            mesh.vertexRefs.size(),
-            mesh.indices.size(),
-            options.assetType,
-            assetType.value(),
-            options.separateAssets,
-            options.normalMode,
-            result.sawVertexColors,
-            result.sawVertexUvs,
-            result.skeletonJoints.size(),
-            result.tangentReport
-        )
+        , FormatFbxWriteCompletionReport(PathToGenericString(outputPath), mesh.positions.size(), mesh.normals.size(), mesh.vertexRefs.size(), mesh.indices.size(), options.assetType, assetType.value(), options.separateAssets, options.normalMode, result.sawVertexColors, result.sawVertexUvs, result.skeletonJoints.size(), result.tangentReport)
     );
     return s_NwbMeshExitSuccess;
 }

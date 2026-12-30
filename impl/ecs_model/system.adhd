@@ -35,11 +35,7 @@ class ModelObjectRendererHooks{
         this.accesses = FixedVector<ComponentAccess, 4u>();
     }
 
-    public ModelObjectRendererHooks(
-        const ModelObjectRendererCallback inApply,
-        const ModelObjectRendererSyncCallback inSync,
-        const Span<ComponentAccess> inAccesses
-    ){
+    public ModelObjectRendererHooks(const ModelObjectRendererCallback inApply, const ModelObjectRendererSyncCallback inSync, const Span<ComponentAccess> inAccesses){
         this.apply = inApply;
         this.sync = inSync;
         this.accesses = FixedVector<ComponentAccess, 4u>();
@@ -142,12 +138,7 @@ class ModelSystem{
         runtime.objectCount = 0u;
 
         HashMap<Name, EntityID> spawnedObjects;
-        spawnedObjects.reserve(
-            model.skeletonObjects().size()
-            + model.staticMeshObjects().size()
-            + model.skinnedMeshObjects().size()
-            + 1u
-        );
+        spawnedObjects.reserve(model.skeletonObjects().size() + model.staticMeshObjects().size() + model.skinnedMeshObjects().size() + 1u);
 
         b8 complete = true;
         for(const ModelSkeletonObject object : model.skeletonObjects()){
@@ -280,20 +271,11 @@ MatrixSingle ComputeModelObjectWorldMatrix(const MatrixSingle parentMatrix, cons
     return Mul(parentMatrix, localMatrix);
 }
 
-MatrixSingle ComputeModelJointAttachmentWorldMatrix(
-    const MatrixSingle parentMatrix,
-    const MatrixSingle jointMatrix,
-    const MatrixSingle localMatrix
-){
+MatrixSingle ComputeModelJointAttachmentWorldMatrix(const MatrixSingle parentMatrix, const MatrixSingle jointMatrix, const MatrixSingle localMatrix){
     return Mul(Mul(parentMatrix, jointMatrix), localMatrix);
 }
 
-void ResolveModelAttachmentJointQueries(
-    const Span<usize> parentOrder,
-    const World world,
-    mut Vector<SkeletonJointMatrix> jointPalette,
-    mut Vector<ModelAttachmentJointQuery> queries
-){
+void ResolveModelAttachmentJointQueries(const Span<usize> parentOrder, const World world, mut Vector<SkeletonJointMatrix> jointPalette, mut Vector<ModelAttachmentJointQuery> queries){
     const usize queryCount = queries.size();
     usize groupBegin = 0u;
     while(groupBegin < queryCount){
@@ -368,12 +350,7 @@ b8 IsPureTranslationMatrix(const MatrixSingle matrix){
     const VectorSingle r0 = matrix[0u];
     const VectorSingle r1 = matrix[1u];
     const VectorSingle r2 = matrix[2u];
-    return
-        r0.x == 1.0f && r0.y == 0.0f && r0.z == 0.0f
-        && r1.x == 0.0f && r1.y == 1.0f && r1.z == 0.0f
-        && r2.x == 0.0f && r2.y == 0.0f && r2.z == 1.0f
-        && IsFinite(VectorSingle(r0.w, r1.w, r2.w, 0.0f))
-    ;
+    return r0.x == 1.0f && r0.y == 0.0f && r0.z == 0.0f && r1.x == 0.0f && r1.y == 1.0f && r1.z == 0.0f && r2.x == 0.0f && r2.y == 0.0f && r2.z == 1.0f && IsFinite(VectorSingle(r0.w, r1.w, r2.w, 0.0f));
 }
 
 void UpdateNonStaticModelObjectTransform(const World world, const ModelObjectComponent object, mut TransformComponent outTransform){
@@ -385,12 +362,7 @@ void UpdateNonStaticModelObjectTransform(const World world, const ModelObjectCom
     if(IsPureTranslationMatrix(localMatrix)){
         const VectorSingle localPos(localMatrix[0u].w, localMatrix[1u].w, localMatrix[2u].w, 0.0f);
         if(!hasOwner){
-            AssignDecomposedTransformComponent(
-                localPos,
-                VectorSingle(0.0f, 0.0f, 0.0f, 1.0f),
-                VectorSingle(1.0f, 1.0f, 1.0f, 0.0f),
-                outTransform
-            );
+            AssignDecomposedTransformComponent(localPos, VectorSingle(0.0f, 0.0f, 0.0f, 1.0f), VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), outTransform);
             return;
         }
         const TransformComponent owner = world.getComponent<TransformComponent>(object.owner);
@@ -412,12 +384,7 @@ void UpdateNonStaticModelObjectTransform(const World world, const ModelObjectCom
                 AssignDecomposedTransformComponent(ownerPos, ownerRot, ownerScale, outTransform);
                 return;
             }
-            AssignDecomposedTransformComponent(
-                ownerPos + RotateSceneVector3(ownerScale * localPos, ownerRot),
-                ownerRot,
-                ownerScale,
-                outTransform
-            );
+            AssignDecomposedTransformComponent(ownerPos + RotateSceneVector3(ownerScale * localPos, ownerRot), ownerRot, ownerScale, outTransform);
             return;
         }
     }
@@ -425,17 +392,10 @@ void UpdateNonStaticModelObjectTransform(const World world, const ModelObjectCom
     MatrixSingle ownerMatrix = MatrixIdentity();
     if(hasOwner)
         ownerMatrix = LoadTransformMatrix(world.getComponent<TransformComponent>(object.owner));
-    TryDecomposeAndAssignTransformComponent(
-        ComputeModelObjectWorldMatrix(ownerMatrix, localMatrix),
-        outTransform
-    );
+    TryDecomposeAndAssignTransformComponent(ComputeModelObjectWorldMatrix(ownerMatrix, localMatrix), outTransform);
 }
 
-void AppendModelStaticMeshAttachmentJointQuery(
-    const ModelStaticMeshAttachmentComponent attachment,
-    mut b8 inOutSharedParent,
-    mut Vector<ModelAttachmentJointQuery> inOutJointQueries
-){
+void AppendModelStaticMeshAttachmentJointQuery(const ModelStaticMeshAttachmentComponent attachment, mut b8 inOutSharedParent, mut Vector<ModelAttachmentJointQuery> inOutJointQueries){
     if(!attachment.hasJointAttachment())
         return;
     if(!inOutJointQueries.empty() && inOutJointQueries.front().parentEntity != attachment.parentEntity)
@@ -496,18 +456,13 @@ void UpdateModelStaticMeshAttachmentTransform(
                 return;
         }
     }
-    TryDecomposeAndAssignTransformComponent(
-        ComputeModelJointAttachmentWorldMatrix(parentMatrix, jointMatrix, localMatrix),
-        outTransform
-    );
+    TryDecomposeAndAssignTransformComponent(ComputeModelJointAttachmentWorldMatrix(parentMatrix, jointMatrix, localMatrix), outTransform);
 }
 
 void ModelSystem::syncModelRuntimes(){
     this.clearInactiveModelRuntimes();
     mut ModelSystem system = this;
-    this.m_world.view<ModelComponent>().each(lambda[mut system](const EntityID entity, const ModelComponent component) -> void{
-        system.ensureModelRuntime(entity, component);
-    });
+    this.m_world.view<ModelComponent>().each(lambda[mut system](const EntityID entity, const ModelComponent component) -> void{ system.ensureModelRuntime(entity, component); });
 }
 
 void ModelSystem::clearInactiveModelRuntimes(){
@@ -551,23 +506,13 @@ void ModelSystem::updateModelObjectTransforms(){
         return;
     const usize chunkCount = (count + s_ParallelModelObjectTransformGrainSize - 1u) / s_ParallelModelObjectTransformGrainSize;
     if(chunkCount <= 1u){
-        objects.eachRange(
-            0u,
-            count,
-            lambda[const world](const EntityID entity, const ModelObjectComponent object, mut TransformComponent transform) -> void{
-                UpdateNonStaticModelObjectTransform(world, object, transform);
-            });
+        objects.eachRange(0u, count, lambda[const world](const EntityID entity, const ModelObjectComponent object, mut TransformComponent transform) -> void{ UpdateNonStaticModelObjectTransform(world, object, transform); });
         return;
     }
     parallel_for(usize chunkIndex = 0u; chunkIndex < chunkCount; ++chunkIndex){
         const usize first = chunkIndex * s_ParallelModelObjectTransformGrainSize;
         const usize last = Min(first + s_ParallelModelObjectTransformGrainSize, count);
-        objects.eachRange(
-            first,
-            last,
-            lambda[const world](const EntityID entity, const ModelObjectComponent object, mut TransformComponent transform) -> void{
-                UpdateNonStaticModelObjectTransform(world, object, transform);
-            });
+        objects.eachRange(first, last, lambda[const world](const EntityID entity, const ModelObjectComponent object, mut TransformComponent transform) -> void{ UpdateNonStaticModelObjectTransform(world, object, transform); });
     }
 }
 

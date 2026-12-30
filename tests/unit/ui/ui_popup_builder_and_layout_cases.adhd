@@ -177,14 +177,7 @@ void AddUiPopupContextOwner(mut UiPopupContextTests self, const WidgetState owne
     EXPECT_TRUE(self.m_context.addTarget(owner, target));
 }
 
-Expected<PopupFrame> PrepareUiPopupContextFrame(
-    mut UiPopupContextTests self,
-    const u64 generation,
-    const b8 open,
-    const Rect bounds,
-    const b8 keepClosedChild,
-    const b8 autofocus
-){
+Expected<PopupFrame> PrepareUiPopupContextFrame(mut UiPopupContextTests self, const u64 generation, const b8 open, const Rect bounds, const b8 keepClosedChild, const b8 autofocus){
     PopupFrame frame = PopupFrame();
     EXPECT_TRUE(self.begin(generation));
     Rect baseBounds = Rect();

@@ -129,17 +129,7 @@ void VerifyUiTextWrapTabImeTests_TextAreaSoftWrapConvergenceSelectionAndVertical
     EditBoxRange firstLineRange = EditBoxRange();
     firstLineRange.begin = 0u;
     firstLineRange.end = softLineEnd;
-    const Expected<Rect> seg0 = ResolveEditCaretRangeOnLine(
-        view.layout().utf8(),
-        view.layout().lines(),
-        view.layout().clusters(),
-        view.caretGeometry().boundaries(),
-        view.caretGeometry().lines(),
-        firstLineRange,
-        0u,
-        1.0f,
-        view.layout().direction()
-    );
+    const Expected<Rect> seg0 = ResolveEditCaretRangeOnLine(view.layout().utf8(), view.layout().lines(), view.layout().clusters(), view.caretGeometry().boundaries(), view.caretGeometry().lines(), firstLineRange, 0u, 1.0f, view.layout().direction());
     ASSERT_TRUE(seg0.has_value());
     EXPECT_GT(seg0.value().width, 0.0f);
 
@@ -290,12 +280,7 @@ void VerifyUiTextWrapTabImeTests_MultiClauseImeValidationMaskingAndPaintGeometry
             ++convertedVertices;
         else if(c.r == style.preeditTarget.r && c.g == style.preeditTarget.g && c.b == style.preeditTarget.b && c.a == style.preeditTarget.a)
             ++targetVertices;
-        else if(
-            Abs(VectorSingle(c.r - expectedHighlight.r)).x < 1.0e-5f
-            && Abs(VectorSingle(c.g - expectedHighlight.g)).x < 1.0e-5f
-            && Abs(VectorSingle(c.b - expectedHighlight.b)).x < 1.0e-5f
-            && Abs(VectorSingle(c.a - expectedHighlight.a)).x < 1.0e-5f
-        )
+        else if(Abs(VectorSingle(c.r - expectedHighlight.r)).x < 1.0e-5f && Abs(VectorSingle(c.g - expectedHighlight.g)).x < 1.0e-5f && Abs(VectorSingle(c.b - expectedHighlight.b)).x < 1.0e-5f && Abs(VectorSingle(c.a - expectedHighlight.a)).x < 1.0e-5f)
             ++highlightVertices;
     }
     EXPECT_GE(rawVertices, 8u);

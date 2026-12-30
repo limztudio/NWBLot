@@ -202,26 +202,12 @@ void VerifyAdhdCompiler_CpuGpuTaskDependenciesAndGpuFor(){
         String badRawGraph;
         badRawGraph.append(scopeMocks);
         badRawGraph.append("void BadRawGraph(mut GpuTaskGraph g, mut GpuSpan<u32> b){ gpu_for(g, u32 i = 0u; i < 4u; ++i){ b[i] = i; } }\r\n");
-        ExpectSlangDirCompileFailsWithMessage(
-            arena.arena,
-            StringView(badRawGraph),
-            "impl/g2/bad_raw_graph.adhd",
-            emptyDirs,
-            emptyDirs,
-            "raw 'GpuTaskGraph' cannot be passed directly to 'gpu_for'"
-        );
+        ExpectSlangDirCompileFailsWithMessage(arena.arena, StringView(badRawGraph), "impl/g2/bad_raw_graph.adhd", emptyDirs, emptyDirs, "raw 'GpuTaskGraph' cannot be passed directly to 'gpu_for'");
     }
     {
         String badConsumer;
         badConsumer.append("class Cmd{ public void bindKernel(const Name id, const StringView v, const u32 requiredWaveSize){} public void declareKernelResources<B>(const B b){} public void setPushConstants<P>(const P p){} public void dispatch(const u32 x, const u32 y, const u32 z){} }\r\nvoid BadConsumer(mut Cmd c, mut GpuSpan<u32> b){ gpu_for g1(c, u32 i = 0u; i < 4u; ++i){ b[i] = i; } parallel p : g1 {} }\r\n");
-        ExpectSlangDirCompileFailsWithMessage(
-            arena.arena,
-            StringView(badConsumer),
-            "impl/g2/bad_par_consumer.adhd",
-            emptyDirs,
-            emptyDirs,
-            "CPU 'parallel' or 'wait' consumers of a named 'gpu_for' require 'GpuGraphComputeScope' or 'GpuGraphComputePass'"
-        );
+        ExpectSlangDirCompileFailsWithMessage(arena.arena, StringView(badConsumer), "impl/g2/bad_par_consumer.adhd", emptyDirs, emptyDirs, "CPU 'parallel' or 'wait' consumers of a named 'gpu_for' require 'GpuGraphComputeScope' or 'GpuGraphComputePass'");
     }
 }
 
@@ -442,14 +428,7 @@ void VerifyAdhdCompiler_RunCpuPortabilityAndDispatchAuto(){
         String badNonCpuRun;
         badNonCpuRun.append("[gpu_kernel(32)]\r\nvoid NonCpuK(mut GpuSpan<f32> b){ CoopVec<f32, 4> cv; cv.fill(1.0f); b[GpuIndex()] = cv[0]; }\r\n");
         badNonCpuRun.append("void F(mut Vector<f32> v){ GpuRunCpu(NonCpuK, 4u, v); }\r\n");
-        ExpectSlangDirCompileFailsWithMessage(
-            arena.arena,
-            StringView(badNonCpuRun),
-            "impl/g4/bad_non_cpu_run.adhd",
-            emptyDirs,
-            emptyDirs,
-            "'[gpu_kernel]' uses shader-only intrinsics or unsupported resource types and cannot run on CPU"
-        );
+        ExpectSlangDirCompileFailsWithMessage(arena.arena, StringView(badNonCpuRun), "impl/g4/bad_non_cpu_run.adhd", emptyDirs, emptyDirs, "'[gpu_kernel]' uses shader-only intrinsics or unsupported resource types and cannot run on CPU");
 
         String badAutoNonCpuRun;
         badAutoNonCpuRun.append("[gpu_kernel(32), cpu_threshold(16u)]\r\nvoid NonCpuAutoK(mut GpuSpan<f32> b){ CoopVec<f32, 4> cv; cv.fill(1.0f); b[GpuIndex()] = cv[0]; }\r\n");
@@ -661,47 +640,12 @@ void VerifyAdhdCompiler_Buckets1To3Regressions(){
         EXPECT_NE(hdr.find("readAt("), usize.max);
     }
 
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "[gpu_kernel] void K(mut GpuSpan<u32> dst){ dst[0u] = cast<u32>(DivideUp(1.5f, 2.0f)); }\r\n",
-        "impl/reg/bad_divup.adhd",
-        emptyDirs,
-        emptyDirs,
-        "integer"
-    );
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "[gpu_kernel] void K(mut GpuSpan<u32> dst){ dst[0u] = cast<u32>(DivideUp(1.5f, 2.0f)); }\r\n", "impl/reg/bad_divup.adhd", emptyDirs, emptyDirs, "integer");
 
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "[gpu_kernel] void K(const GpuSpan<b8> s){}\r\n",
-        "impl/reg/bad_b8_span.adhd",
-        emptyDirs,
-        emptyDirs,
-        "GPU ABI"
-    );
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "[gpu_kernel] void K(const GpuSpan<b8x2> s){}\r\n",
-        "impl/reg/bad_b8x2_span.adhd",
-        emptyDirs,
-        emptyDirs,
-        "GPU ABI"
-    );
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "[gpu_kernel] void K(const GpuSpan<f64x3> s){}\r\n",
-        "impl/reg/bad_f64x3_span.adhd",
-        emptyDirs,
-        emptyDirs,
-        "GPU ABI"
-    );
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "class ArrBool{ public Array<b8, 4> flags; }\r\n[gpu_kernel] void K(const GpuBuffer<ArrBool> b){}\r\n",
-        "impl/reg/bad_arr_b8.adhd",
-        emptyDirs,
-        emptyDirs,
-        "GPU ABI"
-    );
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "[gpu_kernel] void K(const GpuSpan<b8> s){}\r\n", "impl/reg/bad_b8_span.adhd", emptyDirs, emptyDirs, "GPU ABI");
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "[gpu_kernel] void K(const GpuSpan<b8x2> s){}\r\n", "impl/reg/bad_b8x2_span.adhd", emptyDirs, emptyDirs, "GPU ABI");
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "[gpu_kernel] void K(const GpuSpan<f64x3> s){}\r\n", "impl/reg/bad_f64x3_span.adhd", emptyDirs, emptyDirs, "GPU ABI");
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "class ArrBool{ public Array<b8, 4> flags; }\r\n[gpu_kernel] void K(const GpuBuffer<ArrBool> b){}\r\n", "impl/reg/bad_arr_b8.adhd", emptyDirs, emptyDirs, "GPU ABI");
     ExpectSlangDirCompileFailsWithMessage(
         arena.arena,
         "class TailStride{ public f32x4 v = f32x4(0.0f); public u32 tail = 0u; }\r\n[gpu_kernel] void K(const GpuConstant<TailStride> cb){}\r\n",
@@ -710,14 +654,7 @@ void VerifyAdhdCompiler_Buckets1To3Regressions(){
         emptyDirs,
         "GPU ABI size/stride mismatch on 'TailStride'"
     );
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "class EmptyGpu{}\r\n[gpu_kernel] void K(const GpuBuffer<EmptyGpu> b){}\r\n",
-        "impl/reg/bad_empty_gpu.adhd",
-        emptyDirs,
-        emptyDirs,
-        "empty struct has 1-byte C++ sizeof vs 0-byte GPU layout"
-    );
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "class EmptyGpu{}\r\n[gpu_kernel] void K(const GpuBuffer<EmptyGpu> b){}\r\n", "impl/reg/bad_empty_gpu.adhd", emptyDirs, emptyDirs, "empty struct has 1-byte C++ sizeof vs 0-byte GPU layout");
     ExpectSlangDirCompileFailsWithMessage(
         arena.arena,
         "[align(16)] class BadAlign{ public u32 x = 0u; }\r\n[gpu_kernel] void K(const GpuBuffer<BadAlign> b){}\r\n",

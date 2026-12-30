@@ -38,6 +38,10 @@ class NwbOpticalInstance{
 
 const u32 s_ShaderRtOpticalInstanceFirstElement = 2u;
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 u32 NwbOpticalInstanceByteOffset(const u32 instance){
     return cast<u32>(size_of<NwbOpticalSceneHeader>()) + instance * cast<u32>(size_of<NwbOpticalInstance>());
 }

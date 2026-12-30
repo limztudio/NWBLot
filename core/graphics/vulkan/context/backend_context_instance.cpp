@@ -273,7 +273,8 @@ b8 BackendContext::createVulkanInstance(Alloc::ScratchArena& scratchArena){
     }
 
     if(applicationInfo.apiVersion < s_MinimumVersion){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: API version {}.{}.{} is too low, at least {}.{}.{} is required.")
+        NWB_LOGGER_ERROR(
+            FOUNDATION_TEXT("Vulkan: API version {}.{}.{} is too low, at least {}.{}.{} is required.")
             , VK_API_VERSION_MAJOR(applicationInfo.apiVersion)
             , VK_API_VERSION_MINOR(applicationInfo.apiVersion)
             , VK_API_VERSION_PATCH(applicationInfo.apiVersion)
@@ -290,19 +291,16 @@ b8 BackendContext::createVulkanInstance(Alloc::ScratchArena& scratchArena){
     }
 
 #if !defined(NWB_FINAL)
-    const b8 debugPrintfValidationEnabled = m_deviceParams.enableDebugRuntime
-        && isLayerEnabled(VulkanDetail::s_ValidationLayerName)
-        && isInstanceExtensionEnabled(VK_EXT_LAYER_SETTINGS_EXTENSION_NAME);
+    const b8 debugPrintfValidationEnabled = m_deviceParams.enableDebugRuntime && isLayerEnabled(VulkanDetail::s_ValidationLayerName) && isInstanceExtensionEnabled(VK_EXT_LAYER_SETTINGS_EXTENSION_NAME);
     if(m_deviceParams.enableDebugRuntime){
         auto ss = VulkanDetail::ScratchStringStream(s_FileOpenWrite, scratchArena);
         ss << "Vulkan GPU debug: instance setup"
-           << "\n    Vulkan API: " << VulkanDetail::VulkanVersionToString(scratchArena, applicationInfo.apiVersion)
-           << "\n    validation layer enabled: " << BoolToYesNoText(isLayerEnabled(VulkanDetail::s_ValidationLayerName))
-           << "\n    debug utils extension enabled: " << BoolToYesNoText(isInstanceExtensionEnabled(VK_EXT_DEBUG_UTILS_EXTENSION_NAME))
-           << "\n    debug printf validation enabled: " << BoolToYesNoText(debugPrintfValidationEnabled)
-           << "\n    enabled instance extensions: " << m_enabledExtensions.instance.size()
-           << "\n    enabled layers: " << m_enabledExtensions.layers.size()
-        ;
+            << "\n    Vulkan API: " << VulkanDetail::VulkanVersionToString(scratchArena, applicationInfo.apiVersion)
+            << "\n    validation layer enabled: " << BoolToYesNoText(isLayerEnabled(VulkanDetail::s_ValidationLayerName))
+            << "\n    debug utils extension enabled: " << BoolToYesNoText(isInstanceExtensionEnabled(VK_EXT_DEBUG_UTILS_EXTENSION_NAME))
+            << "\n    debug printf validation enabled: " << BoolToYesNoText(debugPrintfValidationEnabled)
+            << "\n    enabled instance extensions: " << m_enabledExtensions.instance.size()
+            << "\n    enabled layers: " << m_enabledExtensions.layers.size();
         NWB_LOGGER_ESSENTIAL_INFO(ConvertString(ss.str()));
     }
 #endif

@@ -10,14 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ValidateShadowMaterialContextUploadBatch(
-    const b8 instanceMaterialsBlobValid,
-    const b8 instancesBlobValid,
-    const b8 materialTypedBlobValid,
-    const b8 instanceMaterialsImported,
-    const b8 instancesImported,
-    const b8 materialTypedImported
-){
+b8 ValidateShadowMaterialContextUploadBatch(const b8 instanceMaterialsBlobValid, const b8 instancesBlobValid, const b8 materialTypedBlobValid, const b8 instanceMaterialsImported, const b8 instancesImported, const b8 materialTypedImported){
     if(instanceMaterialsBlobValid != instancesBlobValid || instanceMaterialsBlobValid != materialTypedBlobValid){
         warning("RendererSystem: incomplete frozen shadow material-context upload batch");
         return false;
@@ -47,16 +40,7 @@ Name SelectCausticEmissionTargetsIdentity(const b8 hardwareRayTracingSupported, 
     return softwareIdentity;
 }
 
-b8 CanReusePreparedShadowMaterialContext(
-    const PreparedShadowMaterialContextRoute route,
-    const b8 staticScene,
-    const b8 hwHashValid,
-    const u64 hwHash,
-    const b8 swHashValid,
-    const u64 swHash,
-    const u64 expectedHash,
-    const b8 buffersReady
-){
+b8 CanReusePreparedShadowMaterialContext(const PreparedShadowMaterialContextRoute route, const b8 staticScene, const b8 hwHashValid, const u64 hwHash, const b8 swHashValid, const u64 swHash, const u64 expectedHash, const b8 buffersReady){
     if(!staticScene || !buffersReady)
         return false;
     return MatchesPreparedShadowMaterialContextHash(route, hwHashValid, hwHash, swHashValid, swHash, expectedHash);
@@ -145,8 +129,7 @@ b8 ShadowPrepareUploadChainBuilder::declareSelectorAndContextUploads(const Shado
         deferredBindlessSlotsUploadTaskResultUpload.source = bindlessSlotsBlob;
         deferredBindlessSlotsUploadTaskResultUpload.destination = inputs.currentBindlessSlots;
         deferredBindlessSlotsUploadTaskResultUpload.finalState = ResourceStates::ConstantBuffer;
-        const auto deferredBindlessSlotsUploadTaskResult = this.m_graph.addUploadBufferTask(
-            uploadDesc,deferredBindlessSlotsUploadTaskResultUpload);
+        const auto deferredBindlessSlotsUploadTaskResult = this.m_graph.addUploadBufferTask(uploadDesc,deferredBindlessSlotsUploadTaskResultUpload);
         if(!deferredBindlessSlotsUploadTaskResult.has_value()){
             chain.tasks.bindlessSlots = GpuTaskId();
             warning("RendererSystem: could not declare deferred bindless selector upload");
@@ -181,10 +164,7 @@ b8 ShadowPrepareUploadChainBuilder::declareSelectorAndContextUploads(const Shado
     }
 
     const usize slotsBufferIdentity = inputs.rayTracingResources.materialContextSlotsBuffer.identity();
-    if(this.m_raytracingSystem.rayTraceMaterialContextSlotsUploadNeeded(
-        rayTraceMaterialContextSlots.value(),
-        slotsBufferIdentity
-    )){
+    if(this.m_raytracingSystem.rayTraceMaterialContextSlotsUploadNeeded(rayTraceMaterialContextSlots.value(), slotsBufferIdentity)){
         chain.rayTraceMaterialContextSlots = rayTraceMaterialContextSlots.value();
         const auto rayTraceMaterialContextSlotsBlobResult = this.m_graph.copyUploadValue(rayTraceMaterialContextSlots.value());
         if(!rayTraceMaterialContextSlotsBlobResult.has_value()){
@@ -199,11 +179,7 @@ b8 ShadowPrepareUploadChainBuilder::declareSelectorAndContextUploads(const Shado
         materialContextUploadScheduling.allowPacketMerge = true;
         materialContextUploadScheduling.mergeWithPrevious = chain.completionTask.valid();
         GpuTaskDesc materialContextUploadDesc;
-        materialContextUploadDesc
-            .setIdentity(s_ShadowRaytraceMaterialContextSlotsUpload)
-            .setMarkerLabel("Ray-Trace Material Context Slots Upload")
-            .setScheduling(materialContextUploadScheduling)
-        ;
+        materialContextUploadDesc.setIdentity(s_ShadowRaytraceMaterialContextSlotsUpload).setMarkerLabel("Ray-Trace Material Context Slots Upload").setScheduling(materialContextUploadScheduling);
         if(!chain.pendingContextReadCompletions.empty()){
             materialContextUploadDesc.setExternalDependencies(chain.pendingContextReadCompletions);
             chain.pendingContextReadCompletions.clear();
@@ -214,8 +190,7 @@ b8 ShadowPrepareUploadChainBuilder::declareSelectorAndContextUploads(const Shado
         rayTraceMaterialContextSlotsUploadTaskResultUpload.source = rayTraceMaterialContextSlotsBlob;
         rayTraceMaterialContextSlotsUploadTaskResultUpload.destination = inputs.materialContextSlots;
         rayTraceMaterialContextSlotsUploadTaskResultUpload.finalState = ResourceStates::ConstantBuffer;
-        const auto rayTraceMaterialContextSlotsUploadTaskResult = this.m_graph.addUploadBufferTask(
-            materialContextUploadDesc,rayTraceMaterialContextSlotsUploadTaskResultUpload);
+        const auto rayTraceMaterialContextSlotsUploadTaskResult = this.m_graph.addUploadBufferTask(materialContextUploadDesc,rayTraceMaterialContextSlotsUploadTaskResultUpload);
         if(!rayTraceMaterialContextSlotsUploadTaskResult.has_value()){
             chain.tasks.rayTraceMaterialContextSlots = GpuTaskId();
             warning("RendererSystem: could not declare ray-trace material-context selector upload");
@@ -239,12 +214,7 @@ b8 ShadowPrepareUploadChainBuilder::declareSelectorAndContextUploads(const Shado
     }
     chain.causticEmissionTargets = causticEmissionTargetsResult.value();
 
-    const auto causticEmissionTargetsBlob = this.m_raytracingSystem.retainPreparedCausticEmissionTargetUpload(
-        this.m_graph,
-        chain.causticEmissionTargetsUploadHash,
-        chain.causticEmissionTargetsUploadByteSize,
-        chain.causticEmissionTargetsUploadBufferIdentity
-    );
+    const auto causticEmissionTargetsBlob = this.m_raytracingSystem.retainPreparedCausticEmissionTargetUpload(this.m_graph, chain.causticEmissionTargetsUploadHash, chain.causticEmissionTargetsUploadByteSize, chain.causticEmissionTargetsUploadBufferIdentity);
     if(!causticEmissionTargetsBlob.has_value()){
         warning("RendererSystem: could not retain preflighted caustic emission-target upload data");
         return false;
@@ -257,12 +227,7 @@ b8 ShadowPrepareUploadChainBuilder::declareSelectorAndContextUploads(const Shado
         if(csgTraceContextResult.has_value())
             chain.csgTraceContext = csgTraceContextResult.value();
     }
-    const auto csgTraceContextBlob = this.m_raytracingSystem.retainPreparedCsgTraceContextUpload(
-        this.m_graph,
-        chain.csgTraceContextUploadHash,
-        chain.csgTraceContextUploadByteSize,
-        chain.csgTraceContextUploadBufferIdentity
-    );
+    const auto csgTraceContextBlob = this.m_raytracingSystem.retainPreparedCsgTraceContextUpload(this.m_graph, chain.csgTraceContextUploadHash, chain.csgTraceContextUploadByteSize, chain.csgTraceContextUploadBufferIdentity);
     if(!csgTraceContextBlob.has_value() || (inputs.rayTracingResources.csgTraceContextBuffer.valid() && !csgTraceContextResult.has_value())){
         error("RendererSystem: could not retain current CSG ray context");
         return false;
@@ -276,11 +241,7 @@ b8 ShadowPrepareUploadChainBuilder::declareSelectorAndContextUploads(const Shado
         csgUploadScheduling.allowPacketMerge = true;
         csgUploadScheduling.mergeWithPrevious = chain.completionTask.valid();
         GpuTaskDesc csgUploadDesc;
-        csgUploadDesc
-            .setIdentity(s_ShadowRaytraceCsgContextUpload)
-            .setMarkerLabel("Current CSG Ray Context Upload")
-            .setScheduling(csgUploadScheduling)
-        ;
+        csgUploadDesc.setIdentity(s_ShadowRaytraceCsgContextUpload).setMarkerLabel("Current CSG Ray Context Upload").setScheduling(csgUploadScheduling);
         if(!chain.pendingContextReadCompletions.empty()){
             csgUploadDesc.setExternalDependencies(chain.pendingContextReadCompletions);
             chain.pendingContextReadCompletions.clear();
@@ -305,8 +266,18 @@ b8 ShadowPrepareUploadChainBuilder::declareSelectorAndContextUploads(const Shado
             warning("RendererSystem: caustic emission-target upload has no imported destination");
             return false;
         }
-        const auto causticUploadTaskResult = AppendChainedUploadBufferTask(s_ShadowRaytraceCausticEmissionTargetsUpload, "Caustic Emission Targets Upload", GpuTaskCostHint::Medium, causticEmissionTargetsBlob.value().value(),
-            chain.causticEmissionTargets, "RendererSystem: could not declare caustic emission-target upload", ResourceStates::Common, this.m_graph, chain.pendingContextReadCompletions, chain.completionTask);
+        const auto causticUploadTaskResult = AppendChainedUploadBufferTask(
+            s_ShadowRaytraceCausticEmissionTargetsUpload,
+            "Caustic Emission Targets Upload",
+            GpuTaskCostHint::Medium,
+            causticEmissionTargetsBlob.value().value(),
+            chain.causticEmissionTargets,
+            "RendererSystem: could not declare caustic emission-target upload",
+            ResourceStates::Common,
+            this.m_graph,
+            chain.pendingContextReadCompletions,
+            chain.completionTask
+        );
         if(!causticUploadTaskResult.has_value()){
             chain.tasks.causticEmissionTargets = GpuTaskId();
             return false;
@@ -335,8 +306,18 @@ b8 ShadowPrepareUploadChainBuilder::declareSurfelFrameConstantsUpload(const Shad
             warning("RendererSystem: surfel-frame constants upload has no imported destination");
             return false;
         }
-        const auto surfelConstantsTaskResult = AppendChainedUploadBufferTask(s_ShadowSurfelConstantsUpload, "Surfel Frame Constants Upload", GpuTaskCostHint::Tiny, surfelFrameConstantsBlob.value().value(), chain.surfelFrameConstants,
-            "RendererSystem: could not declare surfel-frame constants upload", ResourceStates::ConstantBuffer, this.m_graph, chain.pendingContextReadCompletions, chain.completionTask);
+        const auto surfelConstantsTaskResult = AppendChainedUploadBufferTask(
+            s_ShadowSurfelConstantsUpload,
+            "Surfel Frame Constants Upload",
+            GpuTaskCostHint::Tiny,
+            surfelFrameConstantsBlob.value().value(),
+            chain.surfelFrameConstants,
+            "RendererSystem: could not declare surfel-frame constants upload",
+            ResourceStates::ConstantBuffer,
+            this.m_graph,
+            chain.pendingContextReadCompletions,
+            chain.completionTask
+        );
         if(!surfelConstantsTaskResult.has_value()){
             chain.tasks.surfelFrameConstants = GpuTaskId();
             return false;
@@ -370,24 +351,54 @@ b8 ShadowPrepareUploadChainBuilder::declareShadowMaterialContextUploads(const Sh
     if(!ValidateShadowMaterialContextUploadBatch(shadowInstanceMaterialsBlob.valid(), shadowInstancesBlob.valid(), shadowMaterialTypedBlob.valid(), chain.shadowInstanceMaterials.valid(), chain.shadowInstances.valid(), chain.shadowMaterialTyped.valid()))
         return false;
     if(chain.shadowMaterialContextBatchGraphOwned){
-        const auto shadowInstanceMaterialTaskResult = AppendChainedUploadBufferTask(s_ShadowDeferredEffectsInstanceMaterialUpload, "Shadow Instance Materials Upload", GpuTaskCostHint::Medium, shadowInstanceMaterialsBlob,
-            chain.shadowInstanceMaterials, "RendererSystem: could not declare shadow instance-material upload", ResourceStates::Common, this.m_graph, chain.pendingContextReadCompletions, chain.completionTask);
+        const auto shadowInstanceMaterialTaskResult = AppendChainedUploadBufferTask(
+            s_ShadowDeferredEffectsInstanceMaterialUpload,
+            "Shadow Instance Materials Upload",
+            GpuTaskCostHint::Medium,
+            shadowInstanceMaterialsBlob,
+            chain.shadowInstanceMaterials,
+            "RendererSystem: could not declare shadow instance-material upload",
+            ResourceStates::Common,
+            this.m_graph,
+            chain.pendingContextReadCompletions,
+            chain.completionTask
+        );
         if(!shadowInstanceMaterialTaskResult.has_value()){
             chain.tasks.shadowInstanceMaterial = GpuTaskId();
             return false;
         }
         chain.tasks.shadowInstanceMaterial = shadowInstanceMaterialTaskResult.value();
 
-        const auto shadowInstanceTaskResult = AppendChainedUploadBufferTask(s_ShadowDeferredEffectsShadowInstancesUpload, "Shadow Instances Upload", GpuTaskCostHint::Medium, shadowInstancesBlob, chain.shadowInstances,
-            "RendererSystem: could not declare shadow instance upload", ResourceStates::Common, this.m_graph, chain.pendingContextReadCompletions, chain.completionTask);
+        const auto shadowInstanceTaskResult = AppendChainedUploadBufferTask(
+            s_ShadowDeferredEffectsShadowInstancesUpload,
+            "Shadow Instances Upload",
+            GpuTaskCostHint::Medium,
+            shadowInstancesBlob,
+            chain.shadowInstances,
+            "RendererSystem: could not declare shadow instance upload",
+            ResourceStates::Common,
+            this.m_graph,
+            chain.pendingContextReadCompletions,
+            chain.completionTask
+        );
         if(!shadowInstanceTaskResult.has_value()){
             chain.tasks.shadowInstance = GpuTaskId();
             return false;
         }
         chain.tasks.shadowInstance = shadowInstanceTaskResult.value();
 
-        const auto shadowMaterialTypedTaskResult = AppendChainedUploadBufferTask(s_ShadowDeferredEffectsMaterialTypedUpload, "Shadow Typed Materials Upload", GpuTaskCostHint::Medium, shadowMaterialTypedBlob, chain.shadowMaterialTyped,
-            "RendererSystem: could not declare shadow typed-material upload", ResourceStates::ShaderResource, this.m_graph, chain.pendingContextReadCompletions, chain.completionTask);
+        const auto shadowMaterialTypedTaskResult = AppendChainedUploadBufferTask(
+            s_ShadowDeferredEffectsMaterialTypedUpload,
+            "Shadow Typed Materials Upload",
+            GpuTaskCostHint::Medium,
+            shadowMaterialTypedBlob,
+            chain.shadowMaterialTyped,
+            "RendererSystem: could not declare shadow typed-material upload",
+            ResourceStates::ShaderResource,
+            this.m_graph,
+            chain.pendingContextReadCompletions,
+            chain.completionTask
+        );
         if(!shadowMaterialTypedTaskResult.has_value()){
             chain.tasks.shadowMaterialTyped = GpuTaskId();
             return false;
@@ -418,16 +429,36 @@ b8 ShadowPrepareUploadChainBuilder::declareSceneBvhUploads(const ShadowPrepareUp
     if(!ValidateSceneBvhUploadBatch(sceneBvhNodesBlob.valid(), sceneBvhInstancesBlob.valid(), chain.sceneBvhNodes.valid(), chain.sceneBvhInstances.valid()))
         return false;
     if(chain.sceneBvhBatchGraphOwned){
-        const auto sceneBvhNodesTaskResult = AppendChainedUploadBufferTask(s_ShadowPassSceneBvhNodesUpload, "Scene BVH Nodes Upload", GpuTaskCostHint::Medium, sceneBvhNodesBlob, chain.sceneBvhNodes,
-            "RendererSystem: could not declare software scene-BVH node upload", ResourceStates::Common, this.m_graph, chain.pendingContextReadCompletions, chain.completionTask);
+        const auto sceneBvhNodesTaskResult = AppendChainedUploadBufferTask(
+            s_ShadowPassSceneBvhNodesUpload,
+            "Scene BVH Nodes Upload",
+            GpuTaskCostHint::Medium,
+            sceneBvhNodesBlob,
+            chain.sceneBvhNodes,
+            "RendererSystem: could not declare software scene-BVH node upload",
+            ResourceStates::Common,
+            this.m_graph,
+            chain.pendingContextReadCompletions,
+            chain.completionTask
+        );
         if(!sceneBvhNodesTaskResult.has_value()){
             chain.tasks.sceneBvhNodes = GpuTaskId();
             return false;
         }
         chain.tasks.sceneBvhNodes = sceneBvhNodesTaskResult.value();
 
-        const auto sceneBvhInstancesTaskResult = AppendChainedUploadBufferTask(s_ShadowPassSceneInstancesUpload, "Scene BVH Instances Upload", GpuTaskCostHint::Medium, sceneBvhInstancesBlob, chain.sceneBvhInstances,
-            "RendererSystem: could not declare software scene-BVH instance upload", ResourceStates::Common, this.m_graph, chain.pendingContextReadCompletions, chain.completionTask);
+        const auto sceneBvhInstancesTaskResult = AppendChainedUploadBufferTask(
+            s_ShadowPassSceneInstancesUpload,
+            "Scene BVH Instances Upload",
+            GpuTaskCostHint::Medium,
+            sceneBvhInstancesBlob,
+            chain.sceneBvhInstances,
+            "RendererSystem: could not declare software scene-BVH instance upload",
+            ResourceStates::Common,
+            this.m_graph,
+            chain.pendingContextReadCompletions,
+            chain.completionTask
+        );
         if(!sceneBvhInstancesTaskResult.has_value()){
             chain.tasks.sceneBvhInstances = GpuTaskId();
             return false;

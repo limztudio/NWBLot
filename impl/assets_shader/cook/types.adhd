@@ -37,10 +37,7 @@ StringView CurrentBuildShaderConfigurationText(){
 #endif
 }
 
-Expected<ShaderVariantAssignment, ShaderVariantSegmentFailure> TryParseVariantSignatureSegment(
-    const StringView variantSignature,
-    mut usize inOutCursor
-){
+Expected<ShaderVariantAssignment, ShaderVariantSegmentFailure> TryParseVariantSignatureSegment(const StringView variantSignature, mut usize inOutCursor){
     const usize begin = inOutCursor;
     usize segmentEnd = variantSignature.size();
     for(usize i = begin; i < variantSignature.size(); ++i){
@@ -83,9 +80,7 @@ b8 BuildSortedShaderVariantName(mut Vector<ShaderVariantAssignment> assignments,
         result.assign(s_ShaderDefaultVariantText);
         return true;
     }
-    SortSequence<ShaderVariantAssignment>(assignments, lambda[](const ShaderVariantAssignment lhs, const ShaderVariantAssignment rhs) -> b8{
-        return lhs.key < rhs.key;
-    });
+    SortSequence<ShaderVariantAssignment>(assignments, lambda[](const ShaderVariantAssignment lhs, const ShaderVariantAssignment rhs) -> b8{ return lhs.key < rhs.key; });
     usize bytes = assignments.size() - 1u;
     for(usize index = 0u; index < assignments.size(); ++index){
         if(index > 0u && assignments[index - 1u].key == assignments[index].key)
@@ -104,11 +99,7 @@ b8 BuildSortedShaderVariantName(mut Vector<ShaderVariantAssignment> assignments,
     return true;
 }
 
-b8 ValidateVariantSignaturePreamble(
-    const StringView contextLabel,
-    const StringView variantSignature,
-    const b8 definesEmpty
-){
+b8 ValidateVariantSignaturePreamble(const StringView contextLabel, const StringView variantSignature, const b8 definesEmpty){
     if(variantSignature.empty()){
         error("Meta '{}': shader variant must not be empty", contextLabel);
         return false;
@@ -126,15 +117,7 @@ b8 ValidateVariantSignaturePreamble(
     return true;
 }
 
-b8 ValidateVariantSignatureAssignmentStatus(
-    const StringView contextLabel,
-    const StringView variantSignature,
-    const StringView defineName,
-    const StringView defineValue,
-    const b8 defineKnown,
-    const b8 valueFound,
-    const b8 insertedUnique
-){
+b8 ValidateVariantSignatureAssignmentStatus(const StringView contextLabel, const StringView variantSignature, const StringView defineName, const StringView defineValue, const b8 defineKnown, const b8 valueFound, const b8 insertedUnique){
     if(!defineKnown){
         error("Meta '{}': variant '{}' references unknown define '{}'", contextLabel, variantSignature, defineName);
         return false;
@@ -150,24 +133,14 @@ b8 ValidateVariantSignatureAssignmentStatus(
     return true;
 }
 
-void ReportVariantSignatureSegmentError(
-    const StringView contextLabel,
-    const StringView variantSignature,
-    const VariantSignatureSegmentError segmentError,
-    const StringView segment
-){
+void ReportVariantSignatureSegmentError(const StringView contextLabel, const StringView variantSignature, const VariantSignatureSegmentError segmentError, const StringView segment){
     if(segmentError == VariantSignatureSegmentError::EmptySegment)
         error("Meta '{}': variant '{}' has invalid empty segment", contextLabel, variantSignature);
     else
         error("Meta '{}': variant '{}' has invalid assignment '{}'", contextLabel, variantSignature, segment);
 }
 
-b8 ValidateVariantSignatureSeenCount(
-    const StringView contextLabel,
-    const StringView variantSignature,
-    const usize seenCount,
-    const usize expectedCount
-){
+b8 ValidateVariantSignatureSeenCount(const StringView contextLabel, const StringView variantSignature, const usize seenCount, const usize expectedCount){
     if(seenCount == expectedCount)
         return true;
 

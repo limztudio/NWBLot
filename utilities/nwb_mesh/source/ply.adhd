@@ -34,9 +34,12 @@ class PlyElement{
     public void add(const PlyProperty prop){
         const usize index = this.properties.size();
         if(this.name == "vertex"){
-            if(prop.name == "x") this.x = index;
-            else if(prop.name == "y") this.y = index;
-            else if(prop.name == "z") this.z = index;
+            if(prop.name == "x")
+                this.x = index;
+            else if(prop.name == "y")
+                this.y = index;
+            else if(prop.name == "z")
+                this.z = index;
         }
         else if(this.name == "face" && prop.countKind != SourceScalar::Unknown && (prop.name == "vertex_indices" || prop.name == "vertex_index"))
             this.face = index;
@@ -45,14 +48,22 @@ class PlyElement{
 }
 
 SourceScalar PlyScalar(const StringView name){
-    if(name == "char" || name == "int8") return SourceScalar::I8;
-    if(name == "uchar" || name == "uint8") return SourceScalar::U8;
-    if(name == "short" || name == "int16") return SourceScalar::I16;
-    if(name == "ushort" || name == "uint16") return SourceScalar::U16;
-    if(name == "int" || name == "int32") return SourceScalar::I32;
-    if(name == "uint" || name == "uint32") return SourceScalar::U32;
-    if(name == "float" || name == "float32") return SourceScalar::F32;
-    if(name == "double" || name == "float64") return SourceScalar::F64;
+    if(name == "char" || name == "int8")
+        return SourceScalar::I8;
+    if(name == "uchar" || name == "uint8")
+        return SourceScalar::U8;
+    if(name == "short" || name == "int16")
+        return SourceScalar::I16;
+    if(name == "ushort" || name == "uint16")
+        return SourceScalar::U16;
+    if(name == "int" || name == "int32")
+        return SourceScalar::I32;
+    if(name == "uint" || name == "uint32")
+        return SourceScalar::U32;
+    if(name == "float" || name == "float32")
+        return SourceScalar::F32;
+    if(name == "double" || name == "float64")
+        return SourceScalar::F64;
     return SourceScalar::Unknown;
 }
 
@@ -80,10 +91,14 @@ b8 ReadPlyHeader(mut TextCursor cursor, const StringView requested, mut PlyForma
             StringView version = "";
             if(!tokens.token(version) || version != "1.0")
                 return false;
-            if(word == "ascii") format = PlyFormat::Ascii;
-            else if(word == "binary_little_endian") format = PlyFormat::BinaryLE;
-            else if(word == "binary_big_endian") format = PlyFormat::BinaryBE;
-            else return false;
+            if(word == "ascii")
+                format = PlyFormat::Ascii;
+            else if(word == "binary_little_endian")
+                format = PlyFormat::BinaryLE;
+            else if(word == "binary_big_endian")
+                format = PlyFormat::BinaryBE;
+            else
+                return false;
         }
         else if(tag == "element"){
             u64 count = 0ul;
@@ -218,9 +233,12 @@ b8 LoadPlyMesh(const Span<u8> bytes, const StringView name, mut SourceMesh mesh)
                 f32 value = 0.0f;
                 if(!ReadPlyScalar(bytes, cursor, format, prop.kind, i == element.x || i == element.y || i == element.z, value))
                     return false;
-                if(i == element.x) x = value;
-                else if(i == element.y) y = value;
-                else if(i == element.z) z = value;
+                if(i == element.x)
+                    x = value;
+                else if(i == element.y)
+                    y = value;
+                else if(i == element.z)
+                    z = value;
             }
             if(vertex){
                 if(mesh.vertices.size() >= u32.max)

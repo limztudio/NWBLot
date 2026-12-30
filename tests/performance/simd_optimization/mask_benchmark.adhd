@@ -38,8 +38,7 @@ u32 MaskKernelBaselineMoveDouble(const VectorDouble value){
     if(s_BenchmarkUsesSsePairs)
         return BenchmarkPairMoveMask(value, false) | (BenchmarkPairMoveMask(value, true) << 2u);
     const VectorDouble bits = BenchmarkSignLanes(value);
-    return cast<u32>(SimdGetDoubleLaneBits(bits, 0u) | (SimdGetDoubleLaneBits(bits, 1u) << 1u) |
-        (SimdGetDoubleLaneBits(bits, 2u) << 2u) | (SimdGetDoubleLaneBits(bits, 3u) << 3u));
+    return cast<u32>(SimdGetDoubleLaneBits(bits, 0u) | (SimdGetDoubleLaneBits(bits, 1u) << 1u) | (SimdGetDoubleLaneBits(bits, 2u) << 2u) | (SimdGetDoubleLaneBits(bits, 3u) << 3u));
 }
 
 u32 MaskKernelMoveDouble<const b8 Candidate>(const VectorDouble value){

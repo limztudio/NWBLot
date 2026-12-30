@@ -9,13 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32 PackPaintGradientRecord(
-    const PaintGradient gradient,
-    const b8 hasTransform,
-    const PaintTransform2D xf,
-    const f32 transformScale,
-    mut Vector<UiGradientRecord> outRecords
-){
+u32 PackPaintGradientRecord(const PaintGradient gradient, const b8 hasTransform, const PaintTransform2D xf, const f32 transformScale, mut Vector<UiGradientRecord> outRecords){
     Array<PaintGradientStop, s_PaintMaxGradientStops> sorted;
     const u32 count = gradient.stopCount;
     for(u32 i = 0u; i < count; ++i){
@@ -91,14 +85,7 @@ u32 PackPaintGradientRecord(
     return index;
 }
 
-u32 PackPaintDropShadowRecord(
-    const Point center,
-    const Point halfSize,
-    const f32 cornerRadius,
-    const f32 sigma,
-    const b8 inset,
-    mut Vector<UiDropShadowRecord> outRecords
-){
+u32 PackPaintDropShadowRecord(const Point center, const Point halfSize, const f32 cornerRadius, const f32 sigma, const b8 inset, mut Vector<UiDropShadowRecord> outRecords){
     f32 insetFloat = 0.0f;
     if(inset)
         insetFloat = 1.0f;
@@ -143,13 +130,7 @@ u32 PackPaintAnalyticClipRecord(
     return index;
 }
 
-u32 PackPaintBlurRecord(
-    const f32 texelStepX,
-    const f32 texelStepY,
-    const f32 sigma,
-    const Rect uvBounds,
-    mut Vector<UiBlurRecord> outRecords
-){
+u32 PackPaintBlurRecord(const f32 texelStepX, const f32 texelStepY, const f32 sigma, const Rect uvBounds, mut Vector<UiBlurRecord> outRecords){
     const f32 clampedSigma = Max(sigma, 0.25f);
     const f32 invTwoSigmaSq = 0.5f / (clampedSigma * clampedSigma);
     const VectorSingle negInvTwoSigmaSqVec(-invTwoSigmaSq);
@@ -259,12 +240,7 @@ b8 IntersectsPaintClipPoints(const PaintClipEntry clipEntry, const Span<Point> p
         minXY = Min(minXY, p);
         maxXY = Max(maxXY, p);
     }
-    return
-        maxXY.x + pad > clipEntry.rect.x
-        && minXY.x - pad < clipEntry.right
-        && maxXY.y + pad > clipEntry.rect.y
-        && minXY.y - pad < clipEntry.bottom
-    ;
+    return maxXY.x + pad > clipEntry.rect.x && minXY.x - pad < clipEntry.right && maxXY.y + pad > clipEntry.rect.y && minXY.y - pad < clipEntry.bottom;
 }
 
 
@@ -307,12 +283,7 @@ void EmitPaintTriangulatedMesh(
         maxXY = Max(maxXY, p);
     }
     const f32 halfAa = 0.5f * aaWidth;
-    if(
-        maxXY.x + halfAa <= clipEntry.rect.x
-        || minXY.x - halfAa >= clipEntry.right
-        || maxXY.y + halfAa <= clipEntry.rect.y
-        || minXY.y - halfAa >= clipEntry.bottom
-    )
+    if(maxXY.x + halfAa <= clipEntry.rect.x || minXY.x - halfAa >= clipEntry.right || maxXY.y + halfAa <= clipEntry.rect.y || minXY.y - halfAa >= clipEntry.bottom)
         return;
 
     usize fringeEdgeCount = 0u;
@@ -325,10 +296,7 @@ void EmitPaintTriangulatedMesh(
 
     const usize addedVerts = triVerts.size() + fringeEdgeCount * 2u;
     const usize addedIndices = triIndices.size() + fringeEdgeCount * 9u;
-    if(
-        drawList.vertices.size() > cast<usize>(u32.max) - addedVerts
-        || drawList.indices.size() > cast<usize>(u32.max) - addedIndices
-    ){
+    if(drawList.vertices.size() > cast<usize>(u32.max) - addedVerts || drawList.indices.size() > cast<usize>(u32.max) - addedIndices){
         assert(false);
         return;
     }
@@ -418,11 +386,7 @@ void EmitPaintTriangulatedMesh(
         }
     }
 
-    AppendPaintCommand(
-        clipEntry, firstIndex, cast<u32>(emittedIndices), layer, material,
-        u32.max, u32.max, 0u, u32.max, effectIndex,
-        drawList
-    );
+    AppendPaintCommand(clipEntry, firstIndex, cast<u32>(emittedIndices), layer, material, u32.max, u32.max, 0u, u32.max, effectIndex, drawList);
 }
 
 

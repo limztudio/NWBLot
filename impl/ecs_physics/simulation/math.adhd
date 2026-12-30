@@ -39,11 +39,7 @@ SymMat3 SymMat3FromMatrix3(const MatrixSingle m){
 }
 
 MatrixSingle Matrix3FromSymMat3(const SymMat3 m){
-    return MatrixSingle(
-        VectorSingle(m.m00, m.m01, m.m02, 0.0f),
-        VectorSingle(m.m01, m.m11, m.m12, 0.0f),
-        VectorSingle(m.m02, m.m12, m.m22, 0.0f)
-    );
+    return MatrixSingle(VectorSingle(m.m00, m.m01, m.m02, 0.0f), VectorSingle(m.m01, m.m11, m.m12, 0.0f), VectorSingle(m.m02, m.m12, m.m22, 0.0f));
 }
 
 VectorSingle SymMat3MulVec(const SymMat3 m, const VectorSingle v){
@@ -76,27 +72,13 @@ VectorSingle InverseTransformPointValues(const VectorSingle xfPos, const VectorS
     return VectorSingle(Vector3InverseRotate(VectorSingle(worldPoint - xfPos, 0.0f), xfRot), 0.0f);
 }
 
-void RelativeTransformValues(
-    const VectorSingle frameAPos,
-    const VectorSingle frameARot,
-    const VectorSingle frameBPos,
-    const VectorSingle frameBRot,
-    mut VectorSingle outRelPos,
-    mut VectorSingle outRelRot
-){
+void RelativeTransformValues(const VectorSingle frameAPos, const VectorSingle frameARot, const VectorSingle frameBPos, const VectorSingle frameBRot, mut VectorSingle outRelPos, mut VectorSingle outRelRot){
     const VectorSingle qAInv = QuaternionConjugate(frameARot);
     outRelRot = SafeNormalizeQuat(QuaternionMultiply(qAInv, frameBRot));
     outRelPos = Vector3InverseRotate(VectorSingle(frameBPos - frameAPos, 0.0f), frameARot);
 }
 
-void ComposeTransformValues(
-    const VectorSingle parentPos,
-    const VectorSingle parentRot,
-    const VectorSingle localPos,
-    const VectorSingle localRot,
-    mut VectorSingle outPos,
-    mut VectorSingle outRot
-){
+void ComposeTransformValues(const VectorSingle parentPos, const VectorSingle parentRot, const VectorSingle localPos, const VectorSingle localRot, mut VectorSingle outPos, mut VectorSingle outRot){
     outPos = TransformPointValues(parentPos, parentRot, localPos);
     outRot = SafeNormalizeQuat(QuaternionMultiply(parentRot, localRot));
 }
@@ -112,9 +94,7 @@ b8 IsIdentityTransform(const Transform3D xf){
     const VectorSingle posAbs = Abs(VectorSingle(xf.position, 0.0f));
     const VectorSingle rot = VectorSingle(xf.rotation);
     const VectorSingle rotAbs = Abs(VectorSingle(rot.x, rot.y, rot.z, Abs(rot).w - 1.0f));
-    return Vector3LessOrEqual(posAbs, VectorSingle(1.0e-6f))
-        && Vector3LessOrEqual(rotAbs, VectorSingle(1.0e-6f))
-        && rotAbs.w <= 1.0e-5f;
+    return Vector3LessOrEqual(posAbs, VectorSingle(1.0e-6f)) && Vector3LessOrEqual(rotAbs, VectorSingle(1.0e-6f)) && rotAbs.w <= 1.0e-5f;
 }
 
 VectorSingle IntegrateDeltaQuaternion(const VectorSingle q, const VectorSingle omega, const f32 h){
@@ -134,11 +114,7 @@ MatrixSingle Matrix3Scale(const MatrixSingle a, const f32 s){
 }
 
 MatrixSingle Matrix3SkewSymmetric(const VectorSingle v){
-    return MatrixSingle(
-        VectorSingle(0.0f, -v.z, v.y, 0.0f),
-        VectorSingle(v.z, 0.0f, -v.x, 0.0f),
-        VectorSingle(-v.y, v.x, 0.0f, 0.0f)
-    );
+    return MatrixSingle(VectorSingle(0.0f, -v.z, v.y, 0.0f), VectorSingle(v.z, 0.0f, -v.x, 0.0f), VectorSingle(-v.y, v.x, 0.0f, 0.0f));
 }
 
 VectorSingle Matrix3SolveLinear(const MatrixSingle m, const VectorSingle b){
@@ -178,11 +154,7 @@ MatrixSingle Matrix3Mul(const MatrixSingle a, const MatrixSingle b){
     const VectorSingle a1 = a[1u];
     const VectorSingle a2 = a[2u];
 
-    return MatrixSingle(
-        b0 * a0.x + b1 * a0.y + b2 * a0.z,
-        b0 * a1.x + b1 * a1.y + b2 * a1.z,
-        b0 * a2.x + b1 * a2.y + b2 * a2.z
-    );
+    return MatrixSingle(b0 * a0.x + b1 * a0.y + b2 * a0.z, b0 * a1.x + b1 * a1.y + b2 * a1.z, b0 * a2.x + b1 * a2.y + b2 * a2.z);
 }
 
 MatrixSingle Matrix3Transpose(const MatrixSingle m){
@@ -206,13 +178,7 @@ b8 IsValidCustomMass(const f32 mass, const VectorSingle diagonal, const VectorSi
     return determinant >= 0.0;
 }
 
-void AddParallelAxisInertiaShift(
-    mut VectorSingle row0,
-    mut VectorSingle row1,
-    mut VectorSingle row2,
-    const f32 mass,
-    const VectorSingle offset
-){
+void AddParallelAxisInertiaShift(mut VectorSingle row0, mut VectorSingle row1, mut VectorSingle row2, const f32 mass, const VectorSingle offset){
     const VectorSingle d = VectorSingle(offset.xyz, 0.0f);
     const VectorSingle dSq = d * d;
     const VectorSingle diag = (VectorSingle(dSq.yzxw) + VectorSingle(dSq.zxyw)) * mass;
@@ -251,11 +217,7 @@ MatrixSingle Matrix3NegSkewSymSkew(const MatrixSingle m, const VectorSingle r){
     const VectorSingle mc1 = mt[2u] * r.x - mt[0u] * r.z;
     const VectorSingle mc2 = mt[0u] * r.y - mt[1u] * r.x;
     const MatrixSingle t = Matrix3Transpose(MatrixSingle(mc0, mc1, mc2));
-    return MatrixSingle(
-        t[1u] * r.z - t[2u] * r.y,
-        t[2u] * r.x - t[0u] * r.z,
-        t[0u] * r.y - t[1u] * r.x
-    );
+    return MatrixSingle(t[1u] * r.z - t[2u] * r.y, t[2u] * r.x - t[0u] * r.z, t[0u] * r.y - t[1u] * r.x);
 }
 
 Softness MakeSoftness(const f32 hertz, const f32 zeta, const f32 h){
@@ -281,15 +243,7 @@ b8 AabbOverlapsExpandedValues(const VectorSingle minA, const VectorSingle maxA, 
     return Vector3LessOrEqual(minA, maxB + p) && Vector3LessOrEqual(minB, maxA + p);
 }
 
-void TransformLocalAabbValuesToWorld(
-    const VectorSingle lMin,
-    const VectorSingle lMax,
-    const f32 radius,
-    const VectorSingle xfPos,
-    const VectorSingle xfRot,
-    mut VectorSingle outMin,
-    mut VectorSingle outMax
-){
+void TransformLocalAabbValuesToWorld(const VectorSingle lMin, const VectorSingle lMax, const f32 radius, const VectorSingle xfPos, const VectorSingle xfRot, mut VectorSingle outMin, mut VectorSingle outMax){
     const VectorSingle localCenter = (lMin + lMax) * 0.5f;
     const VectorSingle localExtent = (lMax - lMin) * 0.5f;
     VectorSingle worldCenter = VectorSingle(xfPos, 0.0f);
@@ -337,15 +291,7 @@ void ComputeRayCastSlabValues(const VectorSingle translation, mut VectorSingle o
     outParallelMask = mask;
 }
 
-b8 AabbRayCastValues(
-    const VectorSingle bMin,
-    const VectorSingle bMax,
-    const VectorSingle origin,
-    const VectorSingle invDir,
-    const u32 parallelMask,
-    const f32 maxFraction,
-    mut f32 outMinFraction
-){
+b8 AabbRayCastValues(const VectorSingle bMin, const VectorSingle bMax, const VectorSingle origin, const VectorSingle invDir, const u32 parallelMask, const f32 maxFraction, mut f32 outMinFraction){
     if(parallelMask == 0u){
         const VectorSingle t1 = (bMin - origin) * invDir;
         const VectorSingle t2 = (bMax - origin) * invDir;
@@ -450,14 +396,7 @@ class BvhMetricSpillStack<const usize FixedCap> : NoCopy{
         this.m_stack.push(entry);
     }
 
-    public void pushOrderedPair(
-        const u32 childA,
-        const b8 hitA,
-        const f32 tA,
-        const u32 childB,
-        const b8 hitB,
-        const f32 tB
-    ){
+    public void pushOrderedPair(const u32 childA, const b8 hitA, const f32 tA, const u32 childB, const b8 hitB, const f32 tB){
         b8 firstHit = hitA;
         u32 firstChild = childA;
         f32 firstT = tA;
@@ -541,9 +480,7 @@ VectorSingle QuatFromBasisCols(const VectorSingle c0, const VectorSingle c1, con
 }
 
 u64 HashGridCellCoord3D(const i64 cx, const i64 cy, const i64 cz){
-    return (cast<u64>(cx) * cast<u64>(73856093u))
-        ^ (cast<u64>(cy) * cast<u64>(19349663u))
-        ^ (cast<u64>(cz) * cast<u64>(83492791u));
+    return (cast<u64>(cx) * cast<u64>(73856093u)) ^ (cast<u64>(cy) * cast<u64>(19349663u)) ^ (cast<u64>(cz) * cast<u64>(83492791u));
 }
 
 void ComputePointsAabbValues(const Span<f32x4> pts, mut VectorSingle outMin, mut VectorSingle outMax){
@@ -569,13 +506,7 @@ class FlatBvhNode{
     public u32 primCount = 0u;
 }
 
-void BuildFlatBvh(
-    const Vector<f32x4> primMins,
-    const Vector<f32x4> primMaxs,
-    const usize primCount,
-    mut Vector<u32> outOrder,
-    mut Vector<FlatBvhNode> outNodes
-){
+void BuildFlatBvh(const Vector<f32x4> primMins, const Vector<f32x4> primMaxs, const usize primCount, mut Vector<u32> outOrder, mut Vector<FlatBvhNode> outNodes){
     outNodes.clear();
     outOrder.resize(primCount);
     if(primCount == 0u)
@@ -641,16 +572,20 @@ void BuildFlatBvh(
         usize splitIdx = bStart + (count / 2u);
         if(span > 1.0e-6f){
             f32 splitVal = (cMin.x + cMax.x) * 0.5f;
-            if(axis == 1u) splitVal = (cMin.y + cMax.y) * 0.5f;
-            else if(axis == 2u) splitVal = (cMin.z + cMax.z) * 0.5f;
+            if(axis == 1u)
+                splitVal = (cMin.y + cMax.y) * 0.5f;
+            else if(axis == 2u)
+                splitVal = (cMin.z + cMax.z) * 0.5f;
             usize lo = bStart;
             usize hi = bEnd;
             while(lo < hi){
                 const u32 idxLo = outOrder[lo];
                 const VectorSingle cenLo = (VectorSingle(primMins[idxLo]) + VectorSingle(primMaxs[idxLo])) * 0.5f;
                 f32 cVal = cenLo.x;
-                if(axis == 1u) cVal = cenLo.y;
-                else if(axis == 2u) cVal = cenLo.z;
+                if(axis == 1u)
+                    cVal = cenLo.y;
+                else if(axis == 2u)
+                    cVal = cenLo.z;
                 if(cVal < splitVal){
                     ++lo;
                 }
@@ -693,16 +628,7 @@ VectorSingle ApplyAngularLocks(const VectorSingle w, const u32 flags){
     return NwbPhysicsApplyAngularLocks(w, flags);
 }
 
-void ComputeAnisotropicFrictionBasisAndScales(
-    const b8 enabled,
-    const VectorSingle unitNormal,
-    const VectorSingle frictionDir,
-    const VectorSingle anisoScales,
-    mut VectorSingle outT1,
-    mut VectorSingle outT2,
-    mut f32 outScale1,
-    mut f32 outScale2
-){
+void ComputeAnisotropicFrictionBasisAndScales(const b8 enabled, const VectorSingle unitNormal, const VectorSingle frictionDir, const VectorSingle anisoScales, mut VectorSingle outT1, mut VectorSingle outT2, mut f32 outScale1, mut f32 outScale2){
     NwbPhysicsComputeTangentBasisFromUnitNormal(unitNormal, outT1, outT2);
     outScale1 = 1.0f;
     outScale2 = 1.0f;
@@ -711,11 +637,7 @@ void ComputeAnisotropicFrictionBasisAndScales(
     NwbPhysicsProjectAnisotropicFrictionBasisAndScales(unitNormal, frictionDir, anisoScales, outT1, outT2, outScale1, outScale2);
 }
 
-f32 ComputeWorldAnisotropicFrictionScaleAlongDir(
-    const VectorSingle frictionDirW,
-    const VectorSingle anisoScales,
-    const VectorSingle tangentDir
-){
+f32 ComputeWorldAnisotropicFrictionScaleAlongDir(const VectorSingle frictionDirW, const VectorSingle anisoScales, const VectorSingle tangentDir){
     const VectorSingle afVec = Max(VectorSingle(anisoScales.x, anisoScales.y, anisoScales.z, 0.0f), VectorSingle(0.0f));
     const VectorSingle e0 = SafeNormalizeVec3(VectorSingle(frictionDirW.x, frictionDirW.y, frictionDirW.z, 0.0f), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
     VectorSingle refUp(0.0f, 1.0f, 0.0f, 0.0f);
@@ -730,12 +652,7 @@ f32 ComputeWorldAnisotropicFrictionScaleAlongDir(
     return Sqrt(VectorSingle(sq)).x;
 }
 
-f32 ComputeAnisotropicFrictionScaleAlongDir(
-    const SurfaceMaterial mat,
-    const VectorSingle shapeRot,
-    const VectorSingle surfNormal,
-    const VectorSingle tangentDir
-){
+f32 ComputeAnisotropicFrictionScaleAlongDir(const SurfaceMaterial mat, const VectorSingle shapeRot, const VectorSingle surfNormal, const VectorSingle tangentDir){
     if(!mat.hasAnisotropicFriction || !IsFinite(VectorSingle(mat.anisotropicFriction).xyz) || !IsFinite(VectorSingle(mat.frictionDirection).xyz))
         return 1.0f;
     const VectorSingle tDir = SafeNormalizeVec3(tangentDir - surfNormal * Dot(tangentDir.xyz, surfNormal.xyz), VectorSingle(0.0f));

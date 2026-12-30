@@ -210,7 +210,8 @@ Expected<GpuTaskId> GpuTaskGraph::addReadbackBufferTask(const GpuTaskDesc& desc,
             .setType(GpuGraphResourceType::Buffer)
             .setInitialState(readbackDesc.stagingBuffer->resolveTaskGraphImportInitialState())
             .setExternalFinalState(stagingDesc.keepInitialState ? stagingDesc.initialState : ResourceStates::Unknown)
-            .setQueueSharing(stagingDesc.queueSharing);
+            .setQueueSharing(stagingDesc.queueSharing)
+        ;
         const Expected<GpuGraphResourceId> importedStaging = appendResourceWithinMutation(
             autoDesc,
             &stagingQueueAdmission,

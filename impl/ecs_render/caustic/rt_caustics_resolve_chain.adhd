@@ -21,11 +21,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<CausticsStageTargets> ImportCausticsStageTargets(
-    const DeferredFrameTargets targets,
-    const b8 hardwareCaustics,
-    mut GpuTaskGraph graph
-){
+Expected<CausticsStageTargets> ImportCausticsStageTargets(const DeferredFrameTargets targets, const b8 hardwareCaustics, mut GpuTaskGraph graph){
     CausticsStageTargetNaming naming;
     if(hardwareCaustics){
         naming = CausticsStageTargetNaming(
@@ -59,22 +55,10 @@ Expected<CausticsStageTargets> ImportCausticsStageTargets(
         warning("{}", naming.importWarnText);
         return MakeUnexpected(Failure());
     }
-    return CausticsStageTargets(
-        causticAccumulatorResult.value(),
-        causticHistoryResult.value(),
-        causticResolveHalfResult.value(),
-        causticResolveGeometryResult.value(),
-        sceneGeometryDomainResult.value()
-    );
+    return CausticsStageTargets(causticAccumulatorResult.value(), causticHistoryResult.value(), causticResolveHalfResult.value(), causticResolveGeometryResult.value(), sceneGeometryDomainResult.value());
 }
 
-usize ComputePhotonResourceUseCapacity(
-    const usize baseCapacity,
-    const b8 hasCsgTraceContextBuffer,
-    const usize csgTraceBoundsBufferCount,
-    const b8 traceGeometryStatesGraphOwned,
-    const usize traceGeometryResourceCount
-){
+usize ComputePhotonResourceUseCapacity(const usize baseCapacity, const b8 hasCsgTraceContextBuffer, const usize csgTraceBoundsBufferCount, const b8 traceGeometryStatesGraphOwned, const usize traceGeometryResourceCount){
     usize capacity = baseCapacity + csgTraceBoundsBufferCount;
     if(hasCsgTraceContextBuffer)
         capacity += 1u;
@@ -147,13 +131,9 @@ b8 CausticsGraphCoordinator::declareDeferredSoftwareCausticsTask(
 
     Vector<GpuTaskResourceUse> photonResourceUses;
     const b8 softwareTraceGeometryStatesGraphOwned = softwareTraceGeometrySet.valid();
-    photonResourceUses.reserve(ComputePhotonResourceUseCapacity(
-        s_SoftwarePhotonResourceUseCapacity,
-        rayTracingResources.csgTraceContextBuffer.valid(),
-        rayTracingResources.csgTraceBoundsBuffers.size(),
-        softwareTraceGeometryStatesGraphOwned,
-        softwareTraceGeometryResources.size()
-    ));
+    photonResourceUses.reserve(
+        ComputePhotonResourceUseCapacity(s_SoftwarePhotonResourceUseCapacity, rayTracingResources.csgTraceContextBuffer.valid(), rayTracingResources.csgTraceBoundsBuffers.size(), softwareTraceGeometryStatesGraphOwned, softwareTraceGeometryResources.size())
+    );
     photonResourceUses.push_back(ReadTextureUse(worldPosition, s_FramebufferSubresources, ResourceStates::ShaderResource));
     photonResourceUses.push_back(ReadTextureUse(depth, s_FramebufferSubresources, ResourceStates::ShaderResource));
     photonResourceUses.push_back(ReadUse(currentBindlessSlots, ResourceStates::ConstantBuffer));
@@ -288,11 +268,7 @@ Expected<CausticsStagePrefixResult> CausticsResolveChainBuilder::declarePrefixTa
             irradianceClearDesc.setIdentity(Name(s_CausticsNameRenderHardwareCausticsIrradianceClear)).setMarkerLabel("Hardware Caustics Irradiance Clear");
         else
             irradianceClearDesc.setIdentity(Name(s_CausticsNameRenderSoftwareCausticsIrradianceClear)).setMarkerLabel("Software Caustics Irradiance Clear");
-        irradianceClearDesc
-            .setScheduling(irradianceClearScheduling)
-            .setDependencies(inputs.initialDependencies)
-            .setExternalDependencies(inputs.externalDependencies)
-        ;
+        irradianceClearDesc.setScheduling(irradianceClearScheduling).setDependencies(inputs.initialDependencies).setExternalDependencies(inputs.externalDependencies);
         GpuClearTextureTaskDesc irradianceClear;
         irradianceClear.destination = inputs.causticIrradiance;
         irradianceClear.subresources = s_FramebufferSubresources;
@@ -327,10 +303,7 @@ Expected<CausticsStagePrefixResult> CausticsResolveChainBuilder::declarePrefixTa
             accumulatorBootstrapClearDesc.setIdentity(Name(s_CausticsNameRenderSoftwareCausticsAccumulatorBootstrapClear)).setMarkerLabel("Software Caustics Accumulator Bootstrap Clear");
         accumulatorBootstrapClearDesc.setScheduling(accumulatorBootstrapClearScheduling);
         if(inputs.fuseUpsample){
-            accumulatorBootstrapClearDesc
-                .setDependencies(inputs.initialDependencies)
-                .setExternalDependencies(inputs.externalDependencies)
-            ;
+            accumulatorBootstrapClearDesc.setDependencies(inputs.initialDependencies).setExternalDependencies(inputs.externalDependencies);
         }
         else
             accumulatorBootstrapClearDesc.setDependency(result.photonDependencyTask);
@@ -366,15 +339,9 @@ Expected<CausticsStagePrefixResult> CausticsResolveChainBuilder::declarePrefixTa
             accumulatorDecayDesc.setIdentity(Name(s_CausticsNameRenderHardwareCausticsAccumulatorDecay)).setMarkerLabel("Hardware Caustics Accumulator Decay");
         else
             accumulatorDecayDesc.setIdentity(Name(s_CausticsNameRenderSoftwareCausticsAccumulatorDecay)).setMarkerLabel("Software Caustics Accumulator Decay");
-        accumulatorDecayDesc
-            .setScheduling(accumulatorDecayScheduling)
-            .setResourceUses(accumulatorDecayUses)
-        ;
+        accumulatorDecayDesc.setScheduling(accumulatorDecayScheduling).setResourceUses(accumulatorDecayUses);
         if(inputs.fuseUpsample){
-            accumulatorDecayDesc
-                .setDependencies(inputs.initialDependencies)
-                .setExternalDependencies(inputs.externalDependencies)
-            ;
+            accumulatorDecayDesc.setDependencies(inputs.initialDependencies).setExternalDependencies(inputs.externalDependencies);
         }
         else
             accumulatorDecayDesc.setDependency(result.photonDependencyTask);

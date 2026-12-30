@@ -10,6 +10,10 @@ const u32 s_ReflectionDeferredSparseGroups = 2u;
 const u32 s_RefractionSparseGroups = 1u;
 const u32 s_RefractionDeferredSparseGroups = 16u;
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 u32 NwbOpticalDispatchGroups(const u32 rays, const u32 groupSize, const u32 sparseGroups){
     return Max(Min(rays, sparseGroups), (rays + groupSize - 1u) / groupSize);
 }

@@ -27,9 +27,12 @@ b8 ValidUiTextureImageSource(const ImageSource source){
         return false;
     return
         source.texture().virtualPath() == source.identity().name()
-        && cast<u8>(source.texture().dimension()) == 0u && source.texture().depth() == 1u
-        && source.texture().width() != 0u && source.texture().height() != 0u
-        && !source.texture().mipLevels().empty() && !source.texture().payloadBytes().empty()
+        && cast<u8>(source.texture().dimension()) == 0u
+        && source.texture().depth() == 1u
+        && source.texture().width() != 0u
+        && source.texture().height() != 0u
+        && !source.texture().mipLevels().empty()
+        && !source.texture().payloadBytes().empty()
         && IsValidTexturePayloadFormat(source.texture().payloadFormat())
         && IsValidTextureAlphaMode(source.texture().alphaMode())
     ;
@@ -40,35 +43,19 @@ b8 SameSkinBindingKey<TUiSkin, TTexture>(const SkinBindingRecord<TUiSkin, TTextu
 }
 
 b8 SameSkinBinding<TUiSkin, TTexture>(const SkinBindingRecord<TUiSkin, TTexture> lhs, const SkinBindingRecord<TUiSkin, TTexture> rhs){
-    return SameSkinBindingKey(lhs, rhs)
-        && lhs.atlasWidth == rhs.atlasWidth
-        && lhs.atlasHeight == rhs.atlasHeight
-        && lhs.referenceDensity == rhs.referenceDensity;
+    return SameSkinBindingKey(lhs, rhs) && lhs.atlasWidth == rhs.atlasWidth && lhs.atlasHeight == rhs.atlasHeight && lhs.referenceDensity == rhs.referenceDensity;
 }
 
 b8 IsValidDisplayMetricsForGpuSubmit(const DisplayMetrics display){
-    return
-        IsFinite(VectorSingle(display.logicalWidth, display.logicalHeight, display.pixelScaleX, display.pixelScaleY))
-        && display.logicalWidth > 0.0f && display.logicalHeight > 0.0f
-        && display.pixelScaleX > 0.0f && display.pixelScaleY > 0.0f
-    ;
+    return IsFinite(VectorSingle(display.logicalWidth, display.logicalHeight, display.pixelScaleX, display.pixelScaleY)) && display.logicalWidth > 0.0f && display.logicalHeight > 0.0f && display.pixelScaleX > 0.0f && display.pixelScaleY > 0.0f;
 }
 
 b8 ValidSnapshotImageCounts(const usize glyphPageCount, const usize sdfPageCount, const usize textureImageCount){
-    return
-        glyphPageCount <= s_PaintMaxImages
-        && sdfPageCount <= s_PaintMaxImages
-        && textureImageCount <= s_PaintMaxImages
-        && glyphPageCount + sdfPageCount + textureImageCount <= s_PaintMaxImages
-    ;
+    return glyphPageCount <= s_PaintMaxImages && sdfPageCount <= s_PaintMaxImages && textureImageCount <= s_PaintMaxImages && glyphPageCount + sdfPageCount + textureImageCount <= s_PaintMaxImages;
 }
 
 b8 IsValidPaintUvRect(const Rect uv){
-    return
-        IsFinite(VectorSingle(uv.x, uv.y, uv.width, uv.height))
-        && uv.x >= 0.0f && uv.y >= 0.0f && uv.width > 0.0f && uv.height > 0.0f
-        && uv.x + uv.width <= 1.0f && uv.y + uv.height <= 1.0f
-    ;
+    return IsFinite(VectorSingle(uv.x, uv.y, uv.width, uv.height)) && uv.x >= 0.0f && uv.y >= 0.0f && uv.width > 0.0f && uv.height > 0.0f && uv.x + uv.width <= 1.0f && uv.y + uv.height <= 1.0f;
 }
 
 Insets MaxUiPadding(const Insets lhs, const Insets rhs){
@@ -121,16 +108,7 @@ Rect ResolveSkinRegionUv(const UiSkinRect pixels, const u32 atlasWidth, const u3
     return uv;
 }
 
-void ResolveNineSliceCoordinates(
-    const UiSkinRect pixels,
-    const UiSkinSliceInsets borders,
-    const Rect rectangle,
-    const f32 referenceDensity,
-    mut VectorSingle outX,
-    mut VectorSingle outY,
-    mut VectorSingle outU,
-    mut VectorSingle outV
-){
+void ResolveNineSliceCoordinates(const UiSkinRect pixels, const UiSkinSliceInsets borders, const Rect rectangle, const f32 referenceDensity, mut VectorSingle outX, mut VectorSingle outY, mut VectorSingle outU, mut VectorSingle outV){
     const VectorSingle normalizedBorders = VectorSingle(cast<f32>(borders.left), cast<f32>(borders.right), cast<f32>(borders.top), cast<f32>(borders.bottom)) / VectorSingle(referenceDensity);
     const f32 borderLeft = normalizedBorders.x;
     const f32 borderRight = normalizedBorders.y;
@@ -159,31 +137,13 @@ void ResolveNineSliceCoordinates(
     }
     outX = VectorSingle(rectangle.x, firstX, secondX, endX);
     outY = VectorSingle(rectangle.y, firstY, secondY, endY);
-    outU = VectorSingle(
-        cast<f32>(pixels.x),
-        cast<f32>(pixels.x + borders.left),
-        cast<f32>(pixels.x + pixels.width - borders.right),
-        cast<f32>(pixels.x + pixels.width)
-    );
-    outV = VectorSingle(
-        cast<f32>(pixels.y),
-        cast<f32>(pixels.y + borders.top),
-        cast<f32>(pixels.y + pixels.height - borders.bottom),
-        cast<f32>(pixels.y + pixels.height)
-    );
+    outU = VectorSingle(cast<f32>(pixels.x), cast<f32>(pixels.x + borders.left), cast<f32>(pixels.x + pixels.width - borders.right), cast<f32>(pixels.x + pixels.width));
+    outV = VectorSingle(cast<f32>(pixels.y), cast<f32>(pixels.y + borders.top), cast<f32>(pixels.y + pixels.height - borders.bottom), cast<f32>(pixels.y + pixels.height));
 }
 
-b8 CanAdmitPaintImageBindingCounts(
-    const usize existingGlyphCount,
-    const usize existingSdfCount,
-    const usize existingTextureCount,
-    const usize addedGlyphs,
-    const usize addedSdf,
-    const usize addedTextures
-){
+b8 CanAdmitPaintImageBindingCounts(const usize existingGlyphCount, const usize existingSdfCount, const usize existingTextureCount, const usize addedGlyphs, const usize addedSdf, const usize addedTextures){
     const usize existingCount = existingGlyphCount + existingSdfCount + existingTextureCount;
-    return existingCount <= s_PaintMaxImages
-        && addedGlyphs + addedSdf + addedTextures <= s_PaintMaxImages - existingCount;
+    return existingCount <= s_PaintMaxImages && addedGlyphs + addedSdf + addedTextures <= s_PaintMaxImages - existingCount;
 }
 
 PaintTransform2D PaintTransformIdentity(){

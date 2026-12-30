@@ -35,9 +35,7 @@ b8 GpuTaskGraph::packetsReadyForSubmission(const GpuCompiledGraph& compiledGraph
     const usize rangeEnd = static_cast<usize>(range.first.index) + range.packetCount;
     for(usize packetIndex = range.first.index; packetIndex < rangeEnd; ++packetIndex){
         const GpuSubmissionPacketId packet = planAccess.packetIdAt(packetIndex);
-        const b8 valid = validatePacketTasksWithinLock(planAccess, packet, [&](const GpuTaskNode& task)noexcept{
-            return task.lifecycleState() == TaskLifecycleState::Recorded && task.lifecycleAttemptGeneration == recordingAttemptGeneration;
-        });
+        const b8 valid = validatePacketTasksWithinLock(planAccess, packet, [&](const GpuTaskNode& task)noexcept{ return task.lifecycleState() == TaskLifecycleState::Recorded && task.lifecycleAttemptGeneration == recordingAttemptGeneration; });
         if(!valid)
             return false;
     }
@@ -124,7 +122,13 @@ void GpuTaskGraph::beginPacketSubmissionAcceptance(const GpuCompiledGraph& compi
     beginPacketSubmissionAcceptanceBatch(compiledGraph, planAccess, Span<const GpuSubmissionPacketId>(&packet, 1u), &receipt, &leasePtr);
 }
 
-void GpuTaskGraph::beginPacketSubmissionAcceptanceBatch(const GpuCompiledGraph& compiledGraph, const GpuCompiledGraph::ReadView& planAccess, const Span<const GpuSubmissionPacketId> packets, const QueueSubmissionReceipt* const receipts, GpuPacketSubmissionLease* const* const leases)const noexcept{
+void GpuTaskGraph::beginPacketSubmissionAcceptanceBatch(
+    const GpuCompiledGraph& compiledGraph,
+    const GpuCompiledGraph::ReadView& planAccess,
+    const Span<const GpuSubmissionPacketId> packets,
+    const QueueSubmissionReceipt* const receipts,
+    GpuPacketSubmissionLease* const* const leases
+)const noexcept{
     const b8 batchInputValid = planAccess.validFor(compiledGraph) && !packets.empty() && receipts != nullptr && leases != nullptr;
     FOUNDATION_FATAL_ASSERT_MSG(batchInputValid, "native-accepted packet batch must retain its exact graph submission leases");
 

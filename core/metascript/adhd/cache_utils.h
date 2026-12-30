@@ -105,19 +105,13 @@ inline void AddExistingUnique(MVector<MString>& list, MStringMap<u8>& seen, cons
     return ::Path<MetaArena>(arena, fileName);
 #else
     const auto envTmp = ReadEnvironmentVariable(arena, "TMPDIR");
-    const MStringView dirText = (envTmp && *envTmp && !(*envTmp)->empty())
-        ? MStringView((*envTmp)->data(), (*envTmp)->size())
-        : MStringView("/tmp");
+    const MStringView dirText = (envTmp && *envTmp && !(*envTmp)->empty()) ? MStringView((*envTmp)->data(), (*envTmp)->size()) : MStringView("/tmp");
     ::Path<MetaArena> dir(arena, dirText);
     return dir / ::Path<MetaArena>(arena, fileName);
 #endif
 }
 
-inline void WriteBinaryFileAtomic(
-    MetaArena& scratchArena,
-    const ::Path<MetaArena>& targetPath,
-    const Vector<u8, MetaArena>& bytes
-){
+inline void WriteBinaryFileAtomic(MetaArena& scratchArena, const ::Path<MetaArena>& targetPath, const Vector<u8, MetaArena>& bytes){
     static Atomic<u64> s_TmpSeq{ 0u };
     const u64 seq = s_TmpSeq.fetch_add(1u, MemoryOrder::relaxed);
 #if defined(FOUNDATION_PLATFORM_WINDOWS)
@@ -127,14 +121,7 @@ inline void WriteBinaryFileAtomic(
     const u64 pid = static_cast<u64>(::getpid());
     const u64 tid = 0u;
 #endif
-    const MString tmpName = StringFormat(
-        scratchArena,
-        "{}.tmp.{}.{}.{}",
-        PathToGenericString<MChar>(scratchArena, targetPath),
-        pid,
-        tid,
-        seq
-    );
+    const MString tmpName = StringFormat(scratchArena, "{}.tmp.{}.{}.{}", PathToGenericString<MChar>(scratchArena, targetPath), pid, tid, seq);
     const ::Path<MetaArena> tmpPath(scratchArena, MStringView(tmpName.data(), tmpName.size()));
     if(!WriteBinaryFile(tmpPath, bytes)){
         if(const auto removed = RemoveFile(tmpPath); !removed || !*removed)

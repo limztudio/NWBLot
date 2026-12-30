@@ -163,13 +163,7 @@ class SurfelGiTaskBuilder : NoCopy{
         this.m_graph = graph;
     }
 
-    public Expected<GpuTaskId> declarePhaseTask(
-        const GpuTaskDesc desc,
-        const DeferredLightingGraphResources deferredLightingResources,
-        const SurfelGraphPhase phase,
-        mut DeferredFrameTargets targets,
-        mut GpuTimingSubmissionTicket timingTicket
-    );
+    public Expected<GpuTaskId> declarePhaseTask(const GpuTaskDesc desc, const DeferredLightingGraphResources deferredLightingResources, const SurfelGraphPhase phase, mut DeferredFrameTargets targets, mut GpuTimingSubmissionTicket timingTicket);
     public Expected<GpuTaskId> declarePhaseTask(
         const GpuTaskDesc desc,
         const DeferredLightingGraphResources deferredLightingResources,

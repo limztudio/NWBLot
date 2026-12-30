@@ -45,12 +45,7 @@ class FluidGerstnerSoaBlock{
     public f32x4 phase0(0.0f, 0.0f, 0.0f, 0.0f);
 }
 
-b8 FluidRayIntersectsPositiveAabb(
-    const VectorSingle orig,
-    const VectorSingle invDir,
-    const VectorSingle bMin,
-    const VectorSingle bMax
-){
+b8 FluidRayIntersectsPositiveAabb(const VectorSingle orig, const VectorSingle invDir, const VectorSingle bMin, const VectorSingle bMax){
     const VectorSingle t0 = (bMin - orig) * invDir;
     const VectorSingle t1 = (bMax - orig) * invDir;
     const f32 tNear = Max(0.0f, Max(t0.x, Max(t0.y, t0.z)));
@@ -58,13 +53,7 @@ b8 FluidRayIntersectsPositiveAabb(
     return tFar >= tNear;
 }
 
-b8 FluidRayHitsTriangleStrict(
-    const VectorSingle orig,
-    const VectorSingle dir,
-    const VectorSingle v0,
-    const VectorSingle v1,
-    const VectorSingle v2
-){
+b8 FluidRayHitsTriangleStrict(const VectorSingle orig, const VectorSingle dir, const VectorSingle v0, const VectorSingle v1, const VectorSingle v2){
     const VectorSingle e1 = v1 - v0;
     const VectorSingle e2 = v2 - v0;
     const VectorSingle pvec = Cross(dir, e2);
@@ -320,18 +309,12 @@ class FluidVolume{
     }
 
     public void prepareEvaluationCaches(){
-        if(
-            !this.m_cachedNormShapeRotValid
-            || !FluidVec4BitEqual(VectorSingle(this.m_cachedNormShapeRotSrc), VectorSingle(this.shapeTransform.rotation))
-        ){
+        if(!this.m_cachedNormShapeRotValid || !FluidVec4BitEqual(VectorSingle(this.m_cachedNormShapeRotSrc), VectorSingle(this.shapeTransform.rotation))){
             this.m_cachedNormShapeRotSrc = this.shapeTransform.rotation;
             this.m_cachedNormShapeRot = f32x4(SafeNormalizeQuat(VectorSingle(this.shapeTransform.rotation)));
             this.m_cachedNormShapeRotValid = true;
         }
-        if(
-            !this.m_cachedNormObbRotValid
-            || !FluidVec4BitEqual(VectorSingle(this.m_cachedNormObbRotSrc), VectorSingle(this.obbRotation))
-        ){
+        if(!this.m_cachedNormObbRotValid || !FluidVec4BitEqual(VectorSingle(this.m_cachedNormObbRotSrc), VectorSingle(this.obbRotation))){
             this.m_cachedNormObbRotSrc = this.obbRotation;
             this.m_cachedNormObbRot = f32x4(SafeNormalizeQuat(VectorSingle(this.obbRotation)));
             this.m_cachedNormObbRotValid = true;
@@ -339,12 +322,7 @@ class FluidVolume{
 
         if(this.shape == FluidVolumeShape::ConvexHull && !this.hullVertices.empty()){
             const u64 sig = PhysicsHashVec4Sig(this.hullVertices);
-            if(
-                !this.m_cachedLocalAabbValid
-                || this.m_cachedLocalAabbShape != cast<u8>(FluidVolumeShape::ConvexHull)
-                || this.m_cachedLocalAabbCount != this.hullVertices.size()
-                || this.m_cachedLocalAabbSig != sig
-            ){
+            if(!this.m_cachedLocalAabbValid || this.m_cachedLocalAabbShape != cast<u8>(FluidVolumeShape::ConvexHull) || this.m_cachedLocalAabbCount != this.hullVertices.size() || this.m_cachedLocalAabbSig != sig){
                 VectorSingle bMin = VectorSingle(this.hullVertices[0u], 0.0f);
                 VectorSingle bMax = bMin;
                 for(usize vi = 1u; vi < this.hullVertices.size(); ++vi){
@@ -362,12 +340,7 @@ class FluidVolume{
         }
         else if(this.shape == FluidVolumeShape::Mesh && !this.meshVertices.empty()){
             const u64 vertSig = PhysicsHashVec4Sig(this.meshVertices);
-            if(
-                !this.m_cachedLocalAabbValid
-                || this.m_cachedLocalAabbShape != cast<u8>(FluidVolumeShape::Mesh)
-                || this.m_cachedLocalAabbCount != this.meshVertices.size()
-                || this.m_cachedLocalAabbSig != vertSig
-            ){
+            if(!this.m_cachedLocalAabbValid || this.m_cachedLocalAabbShape != cast<u8>(FluidVolumeShape::Mesh) || this.m_cachedLocalAabbCount != this.meshVertices.size() || this.m_cachedLocalAabbSig != vertSig){
                 VectorSingle bMin = VectorSingle(this.meshVertices[0u], 0.0f);
                 VectorSingle bMax = bMin;
                 for(usize vi = 1u; vi < this.meshVertices.size(); ++vi){
@@ -385,13 +358,7 @@ class FluidVolume{
             const usize triCount = this.meshIndices.size() / 3u;
             if(triCount >= 8u){
                 const u64 bvhSig = PhysicsHashMixU64(vertSig, PhysicsHashU32Sig(this.meshIndices));
-                if(
-                    !this.m_cachedBvhValid
-                    || this.m_cachedBvhShape != cast<u8>(FluidVolumeShape::Mesh)
-                    || this.m_cachedBvhCount != triCount
-                    || this.m_cachedBvhSig != bvhSig
-                    || this.m_cachedBvhNodes.empty()
-                ){
+                if(!this.m_cachedBvhValid || this.m_cachedBvhShape != cast<u8>(FluidVolumeShape::Mesh) || this.m_cachedBvhCount != triCount || this.m_cachedBvhSig != bvhSig || this.m_cachedBvhNodes.empty()){
                     this.m_cachedBvhPrimMins.resize(triCount);
                     this.m_cachedBvhPrimMaxs.resize(triCount);
                     const f32x4 emptyMin(1.0e30f, 1.0e30f, 1.0e30f, 0.0f);
@@ -422,12 +389,7 @@ class FluidVolume{
         }
         else if(this.shape == FluidVolumeShape::SplineRiver && this.riverPoints.size() >= 2u){
             const u64 riverSig = PhysicsHashVec4Sig(this.riverPoints);
-            if(
-                !this.m_cachedLocalAabbValid
-                || this.m_cachedLocalAabbShape != cast<u8>(FluidVolumeShape::SplineRiver)
-                || this.m_cachedLocalAabbCount != this.riverPoints.size()
-                || this.m_cachedLocalAabbSig != riverSig
-            ){
+            if(!this.m_cachedLocalAabbValid || this.m_cachedLocalAabbShape != cast<u8>(FluidVolumeShape::SplineRiver) || this.m_cachedLocalAabbCount != this.riverPoints.size() || this.m_cachedLocalAabbSig != riverSig){
                 VectorSingle bMin = VectorSingle(this.riverPoints[0u], 0.0f);
                 VectorSingle bMax = bMin;
                 for(usize pi = 1u; pi < this.riverPoints.size(); ++pi){
@@ -444,13 +406,7 @@ class FluidVolume{
             }
             const usize segCount = this.riverPoints.size() - 1u;
             if(segCount >= 6u){
-                if(
-                    !this.m_cachedBvhValid
-                    || this.m_cachedBvhShape != cast<u8>(FluidVolumeShape::SplineRiver)
-                    || this.m_cachedBvhCount != segCount
-                    || this.m_cachedBvhSig != riverSig
-                    || this.m_cachedBvhNodes.empty()
-                ){
+                if(!this.m_cachedBvhValid || this.m_cachedBvhShape != cast<u8>(FluidVolumeShape::SplineRiver) || this.m_cachedBvhCount != segCount || this.m_cachedBvhSig != riverSig || this.m_cachedBvhNodes.empty()){
                     this.m_cachedBvhPrimMins.resize(segCount);
                     this.m_cachedBvhPrimMaxs.resize(segCount);
                     for(usize si = 0u; si < segCount; ++si){
@@ -471,12 +427,7 @@ class FluidVolume{
         if(this.shape == FluidVolumeShape::GerstnerOcean && !this.gerstnerWaves.empty()){
             const VectorSingle surfN = this.normalizedSurfaceNormal();
             const u64 waveSig = this.computeGerstnerWaveSignature();
-            if(
-                !this.m_cachedGerstnerValid
-                || this.m_cachedGerstnerCount != this.gerstnerWaves.size()
-                || this.m_cachedGerstnerSig != waveSig
-                || !FluidVec3BitEqual(VectorSingle(this.m_cachedGerstnerSurfNorm), surfN)
-            ){
+            if(!this.m_cachedGerstnerValid || this.m_cachedGerstnerCount != this.gerstnerWaves.size() || this.m_cachedGerstnerSig != waveSig || !FluidVec3BitEqual(VectorSingle(this.m_cachedGerstnerSurfNorm), surfN)){
                 VectorSingle t1(0.0f);
                 VectorSingle t2(0.0f);
                 ComputeTangentBasisFromUnitNormal(surfN, t1, t2);
@@ -570,30 +521,19 @@ class FluidVolume{
     }
 
     public VectorSingle normalizedShapeRotation()const{
-        if(
-            this.m_cachedNormShapeRotValid
-            && FluidVec4BitEqual(VectorSingle(this.m_cachedNormShapeRotSrc), VectorSingle(this.shapeTransform.rotation))
-        )
+        if(this.m_cachedNormShapeRotValid && FluidVec4BitEqual(VectorSingle(this.m_cachedNormShapeRotSrc), VectorSingle(this.shapeTransform.rotation)))
             return VectorSingle(this.m_cachedNormShapeRot);
         return SafeNormalizeQuat(VectorSingle(this.shapeTransform.rotation));
     }
 
     public VectorSingle normalizedObbRotation()const{
-        if(
-            this.m_cachedNormObbRotValid
-            && FluidVec4BitEqual(VectorSingle(this.m_cachedNormObbRotSrc), VectorSingle(this.obbRotation))
-        )
+        if(this.m_cachedNormObbRotValid && FluidVec4BitEqual(VectorSingle(this.m_cachedNormObbRotSrc), VectorSingle(this.obbRotation)))
             return VectorSingle(this.m_cachedNormObbRot);
         return SafeNormalizeQuat(VectorSingle(this.obbRotation));
     }
 
     public b8 tryGetCachedLocalAabb(const u8 shapeVal, const usize elemCount, const u64 sig, mut VectorSingle outMin, mut VectorSingle outMax)const{
-        if(
-            this.m_cachedLocalAabbValid
-            && this.m_cachedLocalAabbShape == shapeVal
-            && this.m_cachedLocalAabbCount == elemCount
-            && this.m_cachedLocalAabbSig == sig
-        ){
+        if(this.m_cachedLocalAabbValid && this.m_cachedLocalAabbShape == shapeVal && this.m_cachedLocalAabbCount == elemCount && this.m_cachedLocalAabbSig == sig){
             outMin = VectorSingle(this.m_cachedLocalAabbMin);
             outMax = VectorSingle(this.m_cachedLocalAabbMax);
             return true;
@@ -610,35 +550,21 @@ class FluidVolume{
             return false;
         if(this.shape == FluidVolumeShape::GerstnerOcean && !this.gerstnerWaves.empty()){
             const u64 waveSig = this.computeGerstnerWaveSignature();
-            return this.m_cachedGerstnerValid
-                && this.m_cachedGerstnerCount == this.gerstnerWaves.size()
-                && this.m_cachedGerstnerSig == waveSig
-                && FluidVec3BitEqual(VectorSingle(this.m_cachedGerstnerSurfNorm), surfNorm);
+            return this.m_cachedGerstnerValid && this.m_cachedGerstnerCount == this.gerstnerWaves.size() && this.m_cachedGerstnerSig == waveSig && FluidVec3BitEqual(VectorSingle(this.m_cachedGerstnerSurfNorm), surfNorm);
         }
         if(this.shape == FluidVolumeShape::ConvexHull && !this.hullVertices.empty()){
             const u64 hullSig = PhysicsHashVec4Sig(this.hullVertices);
-            return this.m_cachedLocalAabbValid
-                && this.m_cachedLocalAabbShape == cast<u8>(FluidVolumeShape::ConvexHull)
-                && this.m_cachedLocalAabbCount == this.hullVertices.size()
-                && this.m_cachedLocalAabbSig == hullSig;
+            return this.m_cachedLocalAabbValid && this.m_cachedLocalAabbShape == cast<u8>(FluidVolumeShape::ConvexHull) && this.m_cachedLocalAabbCount == this.hullVertices.size() && this.m_cachedLocalAabbSig == hullSig;
         }
         if(this.shape == FluidVolumeShape::Mesh && this.meshIndices.size() >= 3u){
             const usize triCount = this.meshIndices.size() / 3u;
             const u64 meshSig = PhysicsHashMixU64(PhysicsHashVec4Sig(this.meshVertices), PhysicsHashU32Sig(this.meshIndices));
-            return this.m_cachedBvhValid
-                && this.m_cachedBvhShape == cast<u8>(FluidVolumeShape::Mesh)
-                && this.m_cachedBvhCount == triCount
-                && this.m_cachedBvhSig == meshSig
-                && !this.m_cachedBvhNodes.empty();
+            return this.m_cachedBvhValid && this.m_cachedBvhShape == cast<u8>(FluidVolumeShape::Mesh) && this.m_cachedBvhCount == triCount && this.m_cachedBvhSig == meshSig && !this.m_cachedBvhNodes.empty();
         }
         if(this.shape == FluidVolumeShape::SplineRiver && this.riverPoints.size() >= 2u){
             const usize segCount = this.riverPoints.size() - 1u;
             const u64 riverSig = PhysicsHashVec4Sig(this.riverPoints);
-            return this.m_cachedBvhValid
-                && this.m_cachedBvhShape == cast<u8>(FluidVolumeShape::SplineRiver)
-                && this.m_cachedBvhCount == segCount
-                && this.m_cachedBvhSig == riverSig
-                && !this.m_cachedBvhNodes.empty();
+            return this.m_cachedBvhValid && this.m_cachedBvhShape == cast<u8>(FluidVolumeShape::SplineRiver) && this.m_cachedBvhCount == segCount && this.m_cachedBvhSig == riverSig && !this.m_cachedBvhNodes.empty();
         }
         return false;
     }
@@ -714,16 +640,7 @@ class FluidVolume{
         this.m_waveGridPeakAbs = Max(this.m_waveGridPeakAbs, Min(Max(0.25f, this.waveMaxAmplitude), Abs(VectorSingle(impulseVel * 0.05f)).x));
     }
 
-    private void stepDynamicWaveBoundaries(
-        const u32 nx,
-        const u32 nz,
-        const usize rowStride,
-        const f32 effC,
-        const f32 subDt,
-        const f32 safeCell,
-        const f32 dampEdge,
-        const f32 maxAmp
-    ){
+    private void stepDynamicWaveBoundaries(const u32 nx, const u32 nz, const usize rowStride, const f32 effC, const f32 subDt, const f32 safeCell, const f32 dampEdge, const f32 maxAmp){
         if(this.openWaveBoundaries && nx >= 3u && nz >= 3u){
             const f32 alpha = (effC * subDt) / safeCell;
             const f32 invAlpha = 1.0f / (1.0f + alpha);
@@ -888,15 +805,7 @@ class FluidVolume{
         outDhDt2 = (omx * (h01 - h00) + tx * (h11 - h10)) * invCell;
     }
 
-    private void accumulateDynamicWaveHeightAndSlope(
-        const b8 hasDynWave,
-        const b8 wantNormal,
-        const VectorSingle p,
-        const VectorSingle waveT1,
-        const VectorSingle waveT2,
-        mut f32 inOutHeight,
-        mut VectorSingle inOutSlope
-    )const{
+    private void accumulateDynamicWaveHeightAndSlope(const b8 hasDynWave, const b8 wantNormal, const VectorSingle p, const VectorSingle waveT1, const VectorSingle waveT2, mut f32 inOutHeight, mut VectorSingle inOutSlope)const{
         if(!hasDynWave)
             return;
         f32 dynH = 0.0f;
@@ -1046,41 +955,24 @@ class FluidVolume{
             }
             else{
                 const usize wCount = this.gerstnerWaves.size();
-                b8 useGerstnerSoa = (
-                    this.m_cachedGerstnerValid
-                    && this.m_cachedGerstnerCount == wCount
-                    && FluidVec3BitEqual(VectorSingle(this.m_cachedGerstnerSurfNorm), surfNorm)
-                );
+                b8 useGerstnerSoa = (this.m_cachedGerstnerValid && this.m_cachedGerstnerCount == wCount && FluidVec3BitEqual(VectorSingle(this.m_cachedGerstnerSurfNorm), surfNorm));
                 if(useGerstnerSoa && !trustPreparedCache)
                     useGerstnerSoa = (this.m_cachedGerstnerSig == this.computeGerstnerWaveSignature());
                 if(useGerstnerSoa){
                     VectorSingle trochShift(0.0f);
                     for(usize bi = 0u; bi < this.m_cachedGerstnerSoa.size(); ++bi){
                         const FluidGerstnerSoaBlock blk = this.m_cachedGerstnerSoa[bi];
-                        const VectorSingle ph0 =
-                            (VectorSingle(blk.dirX) * p.x + VectorSingle(blk.dirY) * p.y + VectorSingle(blk.dirZ) * p.z) * VectorSingle(blk.kVal)
-                            - VectorSingle(blk.kSpeed) * timeSec
-                            + VectorSingle(blk.phase0)
-                        ;
+                        const VectorSingle ph0 = (VectorSingle(blk.dirX) * p.x + VectorSingle(blk.dirY) * p.y + VectorSingle(blk.dirZ) * p.z) * VectorSingle(blk.kVal) - VectorSingle(blk.kSpeed) * timeSec + VectorSingle(blk.phase0);
                         VectorSingle sin0(0.0f);
                         VectorSingle cos0(0.0f);
                         VectorSinCos(sin0, cos0, ph0);
                         const VectorSingle stW = cos0 * VectorSingle(blk.steepAmp);
-                        trochShift = trochShift + VectorSingle(
-                            Dot(stW, VectorSingle(blk.dirX)),
-                            Dot(stW, VectorSingle(blk.dirY)),
-                            Dot(stW, VectorSingle(blk.dirZ)),
-                            0.0f
-                        );
+                        trochShift = trochShift + VectorSingle(Dot(stW, VectorSingle(blk.dirX)), Dot(stW, VectorSingle(blk.dirY)), Dot(stW, VectorSingle(blk.dirZ)), 0.0f);
                     }
                     const VectorSingle pEval = p + trochShift;
                     for(usize bi = 0u; bi < this.m_cachedGerstnerSoa.size(); ++bi){
                         const FluidGerstnerSoaBlock blk = this.m_cachedGerstnerSoa[bi];
-                        const VectorSingle phase =
-                            (VectorSingle(blk.dirX) * pEval.x + VectorSingle(blk.dirY) * pEval.y + VectorSingle(blk.dirZ) * pEval.z) * VectorSingle(blk.kVal)
-                            - VectorSingle(blk.kSpeed) * timeSec
-                            + VectorSingle(blk.phase0)
-                        ;
+                        const VectorSingle phase = (VectorSingle(blk.dirX) * pEval.x + VectorSingle(blk.dirY) * pEval.y + VectorSingle(blk.dirZ) * pEval.z) * VectorSingle(blk.kVal) - VectorSingle(blk.kSpeed) * timeSec + VectorSingle(blk.phase0);
                         VectorSingle sinV(0.0f);
                         VectorSingle cosV(0.0f);
                         VectorSinCos(sinV, cosV, phase);
@@ -1088,22 +980,12 @@ class FluidVolume{
                         if(wantFlowVel){
                             const VectorSingle orbW = sinV * VectorSingle(blk.ampKSpeed);
                             const f32 vertOrb = -Dot(cosV, VectorSingle(blk.ampKSpeed));
-                            orbitalVel = orbitalVel + VectorSingle(
-                                Dot(orbW, VectorSingle(blk.dirX)),
-                                Dot(orbW, VectorSingle(blk.dirY)),
-                                Dot(orbW, VectorSingle(blk.dirZ)),
-                                0.0f
-                            ) + surfNorm * vertOrb;
+                            orbitalVel = orbitalVel + VectorSingle(Dot(orbW, VectorSingle(blk.dirX)), Dot(orbW, VectorSingle(blk.dirY)), Dot(orbW, VectorSingle(blk.dirZ)), 0.0f) + surfNorm * vertOrb;
                         }
                         if(wantNormal){
                             const VectorSingle denom = Max(VectorSingle(0.2f), VectorSingle(1.0f) - sinV * VectorSingle(blk.steepAmpKHalf));
                             const VectorSingle slopeW = (cosV * VectorSingle(blk.ampK)) / denom;
-                            slope = slope + VectorSingle(
-                                Dot(slopeW, VectorSingle(blk.dirX)),
-                                Dot(slopeW, VectorSingle(blk.dirY)),
-                                Dot(slopeW, VectorSingle(blk.dirZ)),
-                                0.0f
-                            );
+                            slope = slope + VectorSingle(Dot(slopeW, VectorSingle(blk.dirX)), Dot(slopeW, VectorSingle(blk.dirY)), Dot(slopeW, VectorSingle(blk.dirZ)), 0.0f);
                         }
                     }
                 }
@@ -1221,11 +1103,7 @@ class FluidVolume{
                 VectorSingle hMax(0.0f);
                 b8 gotHullAabb = false;
                 if(trustPreparedCache){
-                    if(
-                        this.m_cachedLocalAabbValid
-                        && this.m_cachedLocalAabbShape == cast<u8>(FluidVolumeShape::ConvexHull)
-                        && this.m_cachedLocalAabbCount == this.hullVertices.size()
-                    ){
+                    if(this.m_cachedLocalAabbValid && this.m_cachedLocalAabbShape == cast<u8>(FluidVolumeShape::ConvexHull) && this.m_cachedLocalAabbCount == this.hullVertices.size()){
                         hMin = VectorSingle(this.m_cachedLocalAabbMin);
                         hMax = VectorSingle(this.m_cachedLocalAabbMax);
                         gotHullAabb = true;
@@ -1282,12 +1160,7 @@ class FluidVolume{
             u32 hits2 = 0u;
             const usize triCount = this.meshIndices.size() / 3u;
             const usize vCnt = this.meshVertices.size();
-            b8 useMeshBvh = (
-                this.m_cachedBvhValid
-                && this.m_cachedBvhShape == cast<u8>(FluidVolumeShape::Mesh)
-                && this.m_cachedBvhCount == triCount
-                && !this.m_cachedBvhNodes.empty()
-            );
+            b8 useMeshBvh = (this.m_cachedBvhValid && this.m_cachedBvhShape == cast<u8>(FluidVolumeShape::Mesh) && this.m_cachedBvhCount == triCount && !this.m_cachedBvhNodes.empty());
             if(useMeshBvh && !trustPreparedCache){
                 const u64 meshSig = PhysicsHashMixU64(PhysicsHashVec4Sig(this.meshVertices), PhysicsHashU32Sig(this.meshIndices));
                 useMeshBvh = (this.m_cachedBvhSig == meshSig);
@@ -1404,12 +1277,7 @@ class FluidVolume{
             VectorSingle bestClosest(0.0f);
             VectorSingle bestTan(1.0f, 0.0f, 0.0f, 0.0f);
             const usize segCount = this.riverPoints.size() - 1u;
-            b8 useRiverBvh = (
-                this.m_cachedBvhValid
-                && this.m_cachedBvhShape == cast<u8>(FluidVolumeShape::SplineRiver)
-                && this.m_cachedBvhCount == segCount
-                && !this.m_cachedBvhNodes.empty()
-            );
+            b8 useRiverBvh = (this.m_cachedBvhValid && this.m_cachedBvhShape == cast<u8>(FluidVolumeShape::SplineRiver) && this.m_cachedBvhCount == segCount && !this.m_cachedBvhNodes.empty());
             if(useRiverBvh && !trustPreparedCache){
                 const u64 riverSig = PhysicsHashVec4Sig(this.riverPoints);
                 useRiverBvh = (this.m_cachedBvhSig == riverSig);
@@ -1442,12 +1310,16 @@ class FluidVolume{
                         const f32 dL = PointAabbDistSqValues(p, VectorSingle(this.m_cachedBvhNodes[node.left].bMin), VectorSingle(this.m_cachedBvhNodes[node.left].bMax));
                         const f32 dR = PointAabbDistSqValues(p, VectorSingle(this.m_cachedBvhNodes[node.right].bMin), VectorSingle(this.m_cachedBvhNodes[node.right].bMax));
                         if(dL < dR){
-                            if(dR < bestSegDistSq) bvhStack.push(node.right);
-                            if(dL < bestSegDistSq) bvhStack.push(node.left);
+                            if(dR < bestSegDistSq)
+                                bvhStack.push(node.right);
+                            if(dL < bestSegDistSq)
+                                bvhStack.push(node.left);
                         }
                         else{
-                            if(dL < bestSegDistSq) bvhStack.push(node.left);
-                            if(dR < bestSegDistSq) bvhStack.push(node.right);
+                            if(dL < bestSegDistSq)
+                                bvhStack.push(node.left);
+                            if(dR < bestSegDistSq)
+                                bvhStack.push(node.right);
                         }
                     }
                 }
@@ -1534,14 +1406,7 @@ class FluidVolume{
             outNormal = SafeNormalizeVec3(surfNorm - boxSlope, surfNorm);
     }
 
-    public f32 signedDepthWithWaveBasisTrusted(
-        const VectorSingle p,
-        const VectorSingle surfNorm,
-        const VectorSingle waveT1,
-        const VectorSingle waveT2,
-        const f32 timeSec,
-        const b8 trustPreparedCache
-    )const{
+    public f32 signedDepthWithWaveBasisTrusted(const VectorSingle p, const VectorSingle surfNorm, const VectorSingle waveT1, const VectorSingle waveT2, const f32 timeSec, const b8 trustPreparedCache)const{
         f32 d = 0.0f;
         VectorSingle fv(0.0f);
         VectorSingle fn(0.0f);
@@ -1576,14 +1441,7 @@ class FluidVolume{
         this.evaluateSurfaceInternal(p, surfNorm, waveT1, waveT2, timeSec, wantNormal, true, trustPreparedCache, outDepth, outFlowVel, outNormal);
     }
 
-    public void evaluateSurfaceAt(
-        const VectorSingle p,
-        const VectorSingle surfNorm,
-        const f32 timeSec,
-        mut f32 outDepth,
-        mut VectorSingle outFlowVel,
-        mut VectorSingle outNormal
-    )const{
+    public void evaluateSurfaceAt(const VectorSingle p, const VectorSingle surfNorm, const f32 timeSec, mut f32 outDepth, mut VectorSingle outFlowVel, mut VectorSingle outNormal)const{
         VectorSingle t1(0.0f);
         VectorSingle t2(0.0f);
         this.computeSurfaceTangentBasis(surfNorm, t1, t2);

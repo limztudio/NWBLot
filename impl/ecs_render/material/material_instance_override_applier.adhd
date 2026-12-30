@@ -16,37 +16,19 @@ extern void BlendMaskedBytes(mut Span<u8> inOutDst, const Span<u8> overrideBytes
 
 
 class MaterialInstanceOverrideApplier{
-    private b8 validateInterface(
-        const u32 entityId,
-        const Name instanceInterface,
-        const Name materialName,
-        const Name materialInterface
-    )const{
+    private b8 validateInterface(const u32 entityId, const Name instanceInterface, const Name materialName, const Name materialInterface)const{
         if(instanceInterface == s_NameNone){
             error("RendererSystem: material instance overrides for entity {} require a material interface", entityId);
             return false;
         }
         if(instanceInterface != materialInterface){
-            error(
-                "RendererSystem: material instance overrides for entity {} target interface '{}' but material '{}' uses '{}'"
-                , entityId
-                , instanceInterface.resolvedText()
-                , materialName.resolvedText()
-                , materialInterface.resolvedText()
-            );
+            error("RendererSystem: material instance overrides for entity {} target interface '{}' but material '{}' uses '{}'", entityId, instanceInterface.resolvedText(), materialName.resolvedText(), materialInterface.resolvedText());
             return false;
         }
         return true;
     }
 
-    public b8 apply(
-        const u32 entityId,
-        const Name materialName,
-        const Name materialInterface,
-        const u64 materialTypedLayoutHash,
-        const MaterialInstanceComponent materialInstance,
-        mut Span<u8> inOutMutableTypedBytes
-    )const{
+    public b8 apply(const u32 entityId, const Name materialName, const Name materialInterface, const u64 materialTypedLayoutHash, const MaterialInstanceComponent materialInstance, mut Span<u8> inOutMutableTypedBytes)const{
         const Span<u8> overrideBytes = materialInstance.mutableOverrideBytes();
         const Span<u8> overrideMask = materialInstance.mutableOverrideMask();
         if(overrideBytes.empty() && overrideMask.empty())
@@ -56,11 +38,7 @@ class MaterialInstanceOverrideApplier{
             return false;
 
         if(materialInstance.typedLayoutHash() == 0u || materialTypedLayoutHash == 0u || materialInstance.typedLayoutHash() != materialTypedLayoutHash){
-            error(
-                "RendererSystem: material instance overrides for entity {} have typed layout hash mismatch for material '{}'"
-                , entityId
-                , materialName.resolvedText()
-            );
+            error("RendererSystem: material instance overrides for entity {} have typed layout hash mismatch for material '{}'", entityId, materialName.resolvedText());
             return false;
         }
 
@@ -84,11 +62,7 @@ class MaterialInstanceOverrideApplier{
         return true;
     }
 
-    public void patchConstantResourceSlot(
-        const u32 constantByteOffset,
-        const u32 resolvedHeapSlot,
-        mut Vector<u8> inOutConstantTypedBytes
-    )const{
+    public void patchConstantResourceSlot(const u32 constantByteOffset, const u32 resolvedHeapSlot, mut Vector<u8> inOutConstantTypedBytes)const{
         assert(cast<usize>(constantByteOffset) <= inOutConstantTypedBytes.size() && 4u <= inOutConstantTypedBytes.size() - cast<usize>(constantByteOffset));
         const usize offset = cast<usize>(constantByteOffset);
         inOutConstantTypedBytes[offset + 0u] = cast<u8>(resolvedHeapSlot & 0xFFu);

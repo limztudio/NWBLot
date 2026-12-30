@@ -29,6 +29,10 @@ inline constexpr StringView s_LinuxPlatformName = "linux";
 inline constexpr StringView s_AndroidPlatformName = "android";
 inline constexpr StringView s_UnknownPlatformName = "unknown";
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [[nodiscard]] inline StringView PosixSignalName(const u64 signalNumber)noexcept{
 #if defined(SIGILL)
     if(signalNumber == static_cast<u64>(SIGILL))

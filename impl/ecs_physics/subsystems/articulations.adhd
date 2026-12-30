@@ -11,12 +11,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void DestroyArticulationImportedProxies(
-    mut PhysicsWorld physicsWorld,
-    mut EcsArticulationLiveState live,
-    mut Vector<EcsSlotOwner> bodyIndexToEntity,
-    mut Vector<EcsSlotOwner> shapeIndexToEntity
-){
+void DestroyArticulationImportedProxies(mut PhysicsWorld physicsWorld, mut EcsArticulationLiveState live, mut Vector<EcsSlotOwner> bodyIndexToEntity, mut Vector<EcsSlotOwner> shapeIndexToEntity){
     for(usize i = 0u; i < live.importedProxyShapes.size(); ++i)
         EraseSlotOwnerIfMatches(live.importedProxyShapes[i].index, live.importedProxyShapes[i].generation, shapeIndexToEntity);
     live.importedProxyShapes.clear();
@@ -60,10 +55,7 @@ void PruneRemovedEcsArticulationLiveStates(
     scratchRemove.clear();
 }
 
-void CopyImportedVisualGeomFromImport(
-    const ArticulationImportedGeom src,
-    mut ArticulationImportedVisualGeom dst
-){
+void CopyImportedVisualGeomFromImport(const ArticulationImportedGeom src, mut ArticulationImportedVisualGeom dst){
     dst.linkIndex = src.linkIndex;
     dst.geomType = src.geomType;
     dst.localTransform = src.localTransform;
@@ -85,11 +77,7 @@ void ResolveArticulationProxyBodies(
 ){
     if(ac.initialized && !ac.dirty){
         const auto syncIt = proxySyncStates.find(entity);
-        if(
-            syncIt != proxySyncStates.end()
-            && syncIt.value().syncedProxyTopologyVersion == physicsWorld.m_topologyVersion
-            && syncIt.value().syncedProxyNamedVersion == namedEntitiesVersion
-        )
+        if(syncIt != proxySyncStates.end() && syncIt.value().syncedProxyTopologyVersion == physicsWorld.m_topologyVersion && syncIt.value().syncedProxyNamedVersion == namedEntitiesVersion)
             return;
     }
     for(usize i = 0u; i < ac.proxyEntityNames.size(); ++i){
@@ -168,11 +156,7 @@ ArticulationLinkDef ScaleArticulationLinkDef(const ArticulationLinkDef src, cons
     return dst;
 }
 
-void ScaleArticulationLoopConstraints(
-    const Span<ArticulationLoopConstraint> srcLoops,
-    const VectorSingle signedScale,
-    mut Vector<ArticulationLoopConstraint> dstLoops
-){
+void ScaleArticulationLoopConstraints(const Span<ArticulationLoopConstraint> srcLoops, const VectorSingle signedScale, mut Vector<ArticulationLoopConstraint> dstLoops){
     dstLoops.resize(srcLoops.size());
     for(usize i = 0u; i < srcLoops.size(); ++i){
         ArticulationLoopConstraint lc = srcLoops[i];
@@ -182,11 +166,7 @@ void ScaleArticulationLoopConstraints(
     }
 }
 
-b8 ArticulationStructuralChanged(
-    const ArticulationComponent ac,
-    const EcsArticulationLiveState live,
-    const VectorSingle signedScale
-){
+b8 ArticulationStructuralChanged(const ArticulationComponent ac, const EcsArticulationLiveState live, const VectorSingle signedScale){
     if(!live.hasSyncedRootScale || live.syncedIsFixedBase != ac.isFixedBase)
         return true;
     if(!EcsVec4NearlyEqual(VectorSingle(live.syncedRootScale), signedScale, 1.0e-5f))
@@ -220,10 +200,7 @@ b8 ArticulationStructuralChanged(
     return false;
 }
 
-Expected<Vector<ArticulationLinkDef>> BuildArticulationLinksFromSkeletonPose(
-    const SkeletonPoseComponent pose,
-    const b8 isFixedBase
-){
+Expected<Vector<ArticulationLinkDef>> BuildArticulationLinksFromSkeletonPose(const SkeletonPoseComponent pose, const b8 isFixedBase){
     if(!ValidSkeletonPoseTopology(pose))
         return MakeUnexpected(Failure());
     const usize jointCount = pose.localJoints.size();
@@ -244,10 +221,7 @@ Expected<Vector<ArticulationLinkDef>> BuildArticulationLinksFromSkeletonPose(
     return built.linkDefs;
 }
 
-Expected<Vector<ArticulationLinkDef>> BuildArticulationLinksFromSkeletonAsset(
-    const Skeleton skeleton,
-    const b8 isFixedBase
-){
+Expected<Vector<ArticulationLinkDef>> BuildArticulationLinksFromSkeletonAsset(const Skeleton skeleton, const b8 isFixedBase){
     const JointVector srcJoints = skeleton.joints();
     if(srcJoints.empty())
         return MakeUnexpected(Failure());
@@ -269,12 +243,7 @@ Expected<Vector<ArticulationLinkDef>> BuildArticulationLinksFromSkeletonAsset(
     return built.linkDefs;
 }
 
-void ResolveEcsArticulationLinkBasis(
-    const ArticulationLinkDef d,
-    mut VectorSingle outAxis0,
-    mut VectorSingle outAxis1,
-    mut VectorSingle outAxis2
-){
+void ResolveEcsArticulationLinkBasis(const ArticulationLinkDef d, mut VectorSingle outAxis0, mut VectorSingle outAxis1, mut VectorSingle outAxis2){
     outAxis0 = SafeNormalizeVec3(VectorSingle(d.jointAxisLocal), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
     const VectorSingle rawSec = VectorSingle(d.jointAxisSecondaryLocal);
     const VectorSingle perp = rawSec - outAxis0 * Dot(outAxis0.xyz, rawSec.xyz);
@@ -287,10 +256,7 @@ void ResolveEcsArticulationLinkBasis(
     }
 }
 
-void ApplyArticulationDriveFromSkeleton(
-    mut ArticulationComponent ac,
-    const Span<SkeletonJointMatrix> modelJoints
-){
+void ApplyArticulationDriveFromSkeleton(mut ArticulationComponent ac, const Span<SkeletonJointMatrix> modelJoints){
     const f32 gain = Max(0.0f, ac.driveStrengthMultiplier);
     const usize n = Min(ac.articulation.linkDefs.size(), ac.articulation.linkStates.size());
     for(usize li = 1u; li < n; ++li){
@@ -309,12 +275,7 @@ void ApplyArticulationDriveFromSkeleton(
             childJointIdx = ac.linkJointIndices[li];
             parJointIdx = ac.linkJointIndices[ad.parentIndex];
         }
-        if(
-            childJointIdx == s_SkeletonInvalidJointIndex
-            || parJointIdx == s_SkeletonInvalidJointIndex
-            || cast<usize>(childJointIdx) >= modelJoints.size()
-            || cast<usize>(parJointIdx) >= modelJoints.size()
-        )
+        if(childJointIdx == s_SkeletonInvalidJointIndex || parJointIdx == s_SkeletonInvalidJointIndex || cast<usize>(childJointIdx) >= modelJoints.size() || cast<usize>(parJointIdx) >= modelJoints.size())
             continue;
         const Transform3D parModelXf = Transform3DFromSkeletonJointMatrix(MatrixSingle(modelJoints[cast<usize>(parJointIdx)]));
         const Transform3D childModelXf = Transform3DFromSkeletonJointMatrix(MatrixSingle(modelJoints[cast<usize>(childJointIdx)]));
@@ -362,12 +323,7 @@ void ApplyArticulationDriveFromSkeleton(
     }
 }
 
-void ScaleArticulationSpatialTendons(
-    const Span<ArticulationSpatialTendon> srcTendons,
-    const VectorSingle signedScale,
-    const f32 maxAbsScale,
-    mut Vector<ArticulationSpatialTendon> dstTendons
-){
+void ScaleArticulationSpatialTendons(const Span<ArticulationSpatialTendon> srcTendons, const VectorSingle signedScale, const f32 maxAbsScale, mut Vector<ArticulationSpatialTendon> dstTendons){
     dstTendons.resize(srcTendons.size());
     for(usize i = 0u; i < srcTendons.size(); ++i){
         ArticulationSpatialTendon st = srcTendons[i];
@@ -381,12 +337,7 @@ void ScaleArticulationSpatialTendons(
     }
 }
 
-void ScaleArticulationRigidBodyConstraints(
-    const Span<ArticulationRigidBodyConstraint> srcConstraints,
-    const VectorSingle signedScale,
-    const f32 maxAbsScale,
-    mut Vector<ArticulationRigidBodyConstraint> dstConstraints
-){
+void ScaleArticulationRigidBodyConstraints(const Span<ArticulationRigidBodyConstraint> srcConstraints, const VectorSingle signedScale, const f32 maxAbsScale, mut Vector<ArticulationRigidBodyConstraint> dstConstraints){
     dstConstraints.resize(srcConstraints.size());
     for(usize i = 0u; i < srcConstraints.size(); ++i){
         ArticulationRigidBodyConstraint rc = srcConstraints[i];
@@ -397,13 +348,7 @@ void ScaleArticulationRigidBodyConstraints(
     }
 }
 
-void ResolveArticulationRigidBodyConstraintBodies(
-    const EntityID entity,
-    const EcsScopedEntityNames scopedNames,
-    const HashMap<EntityID, EcsEntityPhysicsRecord> entityRecords,
-    const PhysicsWorld physicsWorld,
-    mut ArticulationComponent ac
-){
+void ResolveArticulationRigidBodyConstraintBodies(const EntityID entity, const EcsScopedEntityNames scopedNames, const HashMap<EntityID, EcsEntityPhysicsRecord> entityRecords, const PhysicsWorld physicsWorld, mut ArticulationComponent ac){
     const usize rbCount = ac.rigidBodyConstraints.size();
     const usize nameCount = ac.rigidBodyConstraintEntityNames.size();
     if(nameCount > 0u && ac.rigidBodyConstraintEntities.size() < nameCount)
@@ -430,12 +375,7 @@ void ResolveArticulationRigidBodyConstraintBodies(
     }
 }
 
-void DrainEcsArticulationBreakEvents(
-    const EntityID entity,
-    const Span<ArticulationJointBreakEvent> events,
-    const b8 isRagdoll,
-    mut Vector<EcsArticulationJointBreakEvent> outEvents
-){
+void DrainEcsArticulationBreakEvents(const EntityID entity, const Span<ArticulationJointBreakEvent> events, const b8 isRagdoll, mut Vector<EcsArticulationJointBreakEvent> outEvents){
     for(usize ei = 0u; ei < events.size(); ++ei){
         const ArticulationJointBreakEvent srcEv = events[ei];
         EcsArticulationJointBreakEvent outEv;
@@ -447,13 +387,7 @@ void DrainEcsArticulationBreakEvents(
     }
 }
 
-void ComputeEcsArticulationLiveSignatures(
-    const ArticulationComponent ac,
-    const VectorSingle signedScale,
-    const VectorSingle absScale,
-    mut u64 outLiveSig,
-    mut u64 outConstraintsSig
-){
+void ComputeEcsArticulationLiveSignatures(const ArticulationComponent ac, const VectorSingle signedScale, const VectorSingle absScale, mut u64 outLiveSig, mut u64 outConstraintsSig){
     u64 h = PhysicsHashMixU64(cast<u64>(0x9e3779b97f4a7c15u), cast<u64>(ac.links.size()));
     h = PhysicsHashMixU64(h, cast<u64>(ac.subSteps));
     h = PhysicsHashMixU64(h, cast<u64>(ac.solverIterations));
@@ -667,27 +601,13 @@ void SyncArticulationLiveSettings(
         if(!ac.tendonConstraints.empty() || !ac.articulation.tendonConstraints.empty())
             ac.articulation.tendonConstraints = ac.tendonConstraints;
         if(!ac.spatialTendons.empty() || !ac.articulation.spatialTendons.empty()){
-            ScaleArticulationSpatialTendons(
-                Span<ArticulationSpatialTendon>(ac.spatialTendons.data(), ac.spatialTendons.size()),
-                signedScale,
-                maxS,
-                ac.articulation.spatialTendons
-            );
+            ScaleArticulationSpatialTendons(Span<ArticulationSpatialTendon>(ac.spatialTendons.data(), ac.spatialTendons.size()), signedScale, maxS, ac.articulation.spatialTendons);
         }
         if(!ac.loopConstraints.empty() || !ac.articulation.loopConstraints.empty()){
-            ScaleArticulationLoopConstraints(
-                Span<ArticulationLoopConstraint>(ac.loopConstraints.data(), ac.loopConstraints.size()),
-                signedScale,
-                ac.articulation.loopConstraints
-            );
+            ScaleArticulationLoopConstraints(Span<ArticulationLoopConstraint>(ac.loopConstraints.data(), ac.loopConstraints.size()), signedScale, ac.articulation.loopConstraints);
         }
         if(!ac.rigidBodyConstraints.empty() || !ac.articulation.rigidBodyConstraints.empty()){
-            ScaleArticulationRigidBodyConstraints(
-                Span<ArticulationRigidBodyConstraint>(ac.rigidBodyConstraints.data(), ac.rigidBodyConstraints.size()),
-                signedScale,
-                maxS,
-                ac.articulation.rigidBodyConstraints
-            );
+            ScaleArticulationRigidBodyConstraints(Span<ArticulationRigidBodyConstraint>(ac.rigidBodyConstraints.data(), ac.rigidBodyConstraints.size()), signedScale, maxS, ac.articulation.rigidBodyConstraints);
         }
     }
 
@@ -718,10 +638,7 @@ void WriteBackEcsArticulationPoses(
     const f32 alpha = Clamp(interpolationAlpha, 0.0f, 1.0f);
     const b8 doInterp = interpolateTransforms && (alpha < (1.0f - 1.0e-6f));
     artView.each(
-        lambda[const physRef, const scopedRef, const ownersRef, const doInterp, const alpha, const updateStaticProxies, const hasAnyPhysicsParents, mut world, mut scratch](
-            const EntityID entity,
-            const ArticulationComponent ac
-        ) -> void{
+        lambda[const physRef, const scopedRef, const ownersRef, const doInterp, const alpha, const updateStaticProxies, const hasAnyPhysicsParents, mut world, mut scratch](const EntityID entity, const ArticulationComponent ac) -> void{
             if(!ac.enabled || !ac.initialized)
                 return;
             const auto liveIt = scratch.articulationLiveStates.find(entity);
@@ -768,10 +685,7 @@ void WriteBackEcsArticulationPoses(
             }
 
             const usize stateCount = ac.articulation.linkStates.size();
-            const b8 canInterpLinks = doInterp
-                && hasLiveSnap
-                && liveIt.value().prevLinkWorldTransforms.size() == stateCount
-                && liveIt.value().currLinkWorldTransforms.size() == stateCount;
+            const b8 canInterpLinks = doInterp && hasLiveSnap && liveIt.value().prevLinkWorldTransforms.size() == stateCount && liveIt.value().currLinkWorldTransforms.size() == stateCount;
 
             if(ac.writeBackLinkTransforms){
                 const Span<EntityID> explicitLinks(ac.linkEntities.data(), ac.linkEntities.size());
@@ -817,7 +731,14 @@ void WriteBackEcsArticulationPoses(
                         scratch.skeletonMappedWorldXfsScratch.push_back(linkXf);
                     }
                     if(!scratch.skeletonMappedJointsScratch.empty())
-                        WriteWorldJointTransformsToSkeleton(skelEnt, Span<u32>(scratch.skeletonMappedJointsScratch.data(), scratch.skeletonMappedJointsScratch.size()), Span<Transform3D>(scratch.skeletonMappedWorldXfsScratch.data(), scratch.skeletonMappedWorldXfsScratch.size()), hasAnyPhysicsParents, world, scratch);
+                        WriteWorldJointTransformsToSkeleton(
+                            skelEnt,
+                            Span<u32>(scratch.skeletonMappedJointsScratch.data(), scratch.skeletonMappedJointsScratch.size()),
+                            Span<Transform3D>(scratch.skeletonMappedWorldXfsScratch.data(), scratch.skeletonMappedWorldXfsScratch.size()),
+                            hasAnyPhysicsParents,
+                            world,
+                            scratch
+                        );
                 }
             }
             if(liveIt != scratch.articulationLiveStates.end()){

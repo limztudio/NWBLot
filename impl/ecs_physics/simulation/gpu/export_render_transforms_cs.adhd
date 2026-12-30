@@ -81,18 +81,7 @@ void ExportRenderTransformsBodyOutPatchKernel(
     VectorSingle origin = VectorSingle(0.0f);
     VectorSingle rot = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
     VectorSingle unusedVel = VectorSingle(0.0f);
-    NwbPhysicsExportResolveResidentPose(
-        bodyIdx,
-        bo,
-        localCenter,
-        prevPoses,
-        interpAlpha,
-        VectorSingle(b.localOffsetPosFlag),
-        VectorSingle(b.localOffsetRot),
-        origin,
-        rot,
-        unusedVel
-    );
+    NwbPhysicsExportResolveResidentPose(bodyIdx, bo, localCenter, prevPoses, interpAlpha, VectorSingle(b.localOffsetPosFlag), VectorSingle(b.localOffsetRot), origin, rot, unusedVel);
     const u32 stride = Max(strideFloat4, 3u);
     const u32 baseIdx = baseFloat4Offset + dstIdx * stride;
     f32 prevW1 = 0.0f;
@@ -111,14 +100,7 @@ void ExportRenderTransformsBodyOutPatchKernel(
 }
 
 [gpu_kernel(s_GpuWorkgroupSize)]
-void ExportRenderTransformsBodyPosePatchKernel(
-    const GpuSpan<GpuPhysicsRenderTransformBinding> bindings,
-    const GpuSpan<GpuPhysicsExportPose> exportPoses,
-    const u32 exportMode,
-    const u32 strideFloat4,
-    const u32 baseFloat4Offset,
-    mut GpuBuffer<f32x4> outFloat4
-){
+void ExportRenderTransformsBodyPosePatchKernel(const GpuSpan<GpuPhysicsRenderTransformBinding> bindings, const GpuSpan<GpuPhysicsExportPose> exportPoses, const u32 exportMode, const u32 strideFloat4, const u32 baseFloat4Offset, mut GpuBuffer<f32x4> outFloat4){
     const u32 tid = GpuIndex();
     const GpuPhysicsRenderTransformBinding b = bindings[tid];
     const u32x4 bodyDest = b.bodyDestFlags;

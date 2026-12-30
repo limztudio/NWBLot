@@ -50,7 +50,9 @@ public:
 
 
 public:
-    explicit ParallelStatementEmitter(const SourceEmitter& emitter)noexcept : m_emitter(emitter){}
+    explicit ParallelStatementEmitter(const SourceEmitter& emitter)noexcept
+        : m_emitter(emitter)
+    {}
 
 
 public:

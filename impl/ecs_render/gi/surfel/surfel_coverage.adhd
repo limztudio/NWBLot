@@ -26,6 +26,10 @@ b8 NwbSurfelUpsampleNormalCompatible(const f32 normalDot){
 
 const f32 s_SurfelCoverageLog2E = 1.4426950408889634f;
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 f32 NwbSurfelUpsampleGeometryWeight(const f32 bilinearWeight, const f32 worldDistanceSquared, const f32 invTwoSigmaWorldSq){
     return bilinearWeight * Exp2(-worldDistanceSquared * (invTwoSigmaWorldSq * s_SurfelCoverageLog2E));
 }

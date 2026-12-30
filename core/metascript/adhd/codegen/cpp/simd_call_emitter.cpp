@@ -82,9 +82,7 @@ b8 SimdCallEmitter::tryEmit(MString& out, const Expr& expr, const MStringView si
                 if(i > 0u)
                     out.append(", ");
                 if(callArgs[i]){
-                    const MStringView argSimd = (!callArgs[i]->isMutArg && !callArgs[i]->resolvedSimdType.empty())
-                        ? callArgs[i]->resolvedSimdType
-                        : simdType;
+                    const MStringView argSimd = (!callArgs[i]->isMutArg && !callArgs[i]->resolvedSimdType.empty()) ? callArgs[i]->resolvedSimdType : simdType;
                     const u32 activeLanes = requiredLanes ? Min(requiredLanes, SimdMathOperandLanes(*callArgs[i])) : 4u;
                     if(activeLanes < requiredLanes)
                         out.append(isDouble ? "::VectorDoubleAndInt(" : "::VectorAndInt(");
@@ -122,13 +120,9 @@ b8 SimdCallEmitter::tryEmit(MString& out, const Expr& expr, const MStringView si
         }
         const SpecialFunctionKind::Enum specialFn = FindSpecialFunctionKind(callee);
         if(specialFn == SpecialFunctionKind::Lerp && expr.arguments.size() == 3u && expr.arguments[0] && expr.arguments[1] && expr.arguments[2]){
-            const Expr* scalarT = GetExprVectorOrMatrixType(*expr.arguments[2]).empty()
-                ? expr.arguments[2]
-                : SimdExpressionAnalysis::TryUnwrapSimdSplatScalarArg(*expr.arguments[2], m_emitter.m_symbols);
+            const Expr* scalarT = GetExprVectorOrMatrixType(*expr.arguments[2]).empty() ? expr.arguments[2] : SimdExpressionAnalysis::TryUnwrapSimdSplatScalarArg(*expr.arguments[2], m_emitter.m_symbols);
             const b8 vectorT = !scalarT || SimdOptimizationAnalysis::CanEmitScalarAsSimdVectorWithoutReplicate(*scalarT, simdType, m_emitter.m_symbols);
-            const MStringView lerpFn = vectorT
-                ? (isDouble ? CodegenSymbols::s_SimdLerpVDouble : CodegenSymbols::s_SimdLerpVSingle)
-                : (isDouble ? CodegenSymbols::s_SimdLerpDouble : CodegenSymbols::s_SimdLerpSingle);
+            const MStringView lerpFn = vectorT ? (isDouble ? CodegenSymbols::s_SimdLerpVDouble : CodegenSymbols::s_SimdLerpVSingle) : (isDouble ? CodegenSymbols::s_SimdLerpDouble : CodegenSymbols::s_SimdLerpSingle);
             out.append(lerpFn.data(), lerpFn.size());
             m_emitter.emitSimdRegExpr(out, *expr.arguments[0], simdType);
             out.append(", ");
@@ -188,19 +182,21 @@ b8 SimdCallEmitter::tryEmit(MString& out, const Expr& expr, const MStringView si
             const Expr* matA = nullptr;
             const Expr* matB = nullptr;
             if(
-                arg0.kind == ExprKind::Call && arg0.lhs && arg0.lhs->kind == ExprKind::Identifier
-                && arg0.isBuiltinCall && FindSpecialFunctionKind(arg0.lhs->text) == SpecialFunctionKind::Mul && arg0.arguments.size() == 2u && arg0.arguments[0] && arg0.arguments[1]
+                arg0.kind == ExprKind::Call
+                && arg0.lhs
+                && arg0.lhs->kind == ExprKind::Identifier
+                && arg0.isBuiltinCall
+                && FindSpecialFunctionKind(arg0.lhs->text) == SpecialFunctionKind::Mul
+                && arg0.arguments.size() == 2u
+                && arg0.arguments[0]
+                && arg0.arguments[1]
                 && SymbolTable::IsSimdRegisterMatrixType(arg0.arguments[0]->resolvedSimdType)
                 && SymbolTable::IsSimdRegisterMatrixType(arg0.arguments[1]->resolvedSimdType)
             ){
                 matA = arg0.arguments[0];
                 matB = arg0.arguments[1];
             }
-            else if(
-                arg0.kind == ExprKind::Binary && arg0.op == TokenType::Star && arg0.lhs && arg0.rhs
-                && SymbolTable::IsSimdRegisterMatrixType(arg0.lhs->resolvedSimdType)
-                && SymbolTable::IsSimdRegisterMatrixType(arg0.rhs->resolvedSimdType)
-            ){
+            else if(arg0.kind == ExprKind::Binary && arg0.op == TokenType::Star && arg0.lhs && arg0.rhs && SymbolTable::IsSimdRegisterMatrixType(arg0.lhs->resolvedSimdType) && SymbolTable::IsSimdRegisterMatrixType(arg0.rhs->resolvedSimdType)){
                 matA = arg0.lhs;
                 matB = arg0.rhs;
             }

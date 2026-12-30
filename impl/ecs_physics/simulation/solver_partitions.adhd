@@ -9,16 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void ComputeRangeSolverIterations(
-    const PhysicsWorld world,
-    const Span<BodySim> sims,
-    const Span<u32> bodyIndices,
-    const usize bodyStart,
-    const usize bodyEnd,
-    mut u32 outVelIters,
-    mut u32 outProjIters,
-    mut u32 outContactPosIters
-){
+void ComputeRangeSolverIterations(const PhysicsWorld world, const Span<BodySim> sims, const Span<u32> bodyIndices, const usize bodyStart, const usize bodyEnd, mut u32 outVelIters, mut u32 outProjIters, mut u32 outContactPosIters){
     outVelIters = 1u;
     outProjIters = 4u;
     outContactPosIters = 0u;
@@ -145,7 +136,22 @@ void SolveSingleComponentBatchCpu(
         for(u32 vIter = 0u; vIter < velIters; ++vIter){
             for(u32 ci = contactStart; ci < contactEnd; ++ci){
                 const CpuContactSlotRef ref = compContactSlots[ci];
-                SolveContactConstraintCachedWithKinematics(states, colorConstraints[ref.color][ref.index], colorCaches[ref.color][ref.index], invH, true, true, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha, movingKinSlots, movingKinStates, kinStride, subStep);
+                SolveContactConstraintCachedWithKinematics(
+                    states,
+                    colorConstraints[ref.color][ref.index],
+                    colorCaches[ref.color][ref.index],
+                    invH,
+                    true,
+                    true,
+                    enableBlockSolver,
+                    enableSplitImpulse,
+                    enableXpbdContacts,
+                    xpbdAlpha,
+                    movingKinSlots,
+                    movingKinStates,
+                    kinStride,
+                    subStep
+                );
             }
             for(usize ei = extraStart; ei < extraEnd; ++ei)
                 SolveContactConstraintCachedWithKinematics(states, extraConstraints[ei], extraCaches[ei], invH, true, true, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha, movingKinSlots, movingKinStates, kinStride, subStep);
@@ -163,7 +169,22 @@ void SolveSingleComponentBatchCpu(
             const b8 postReuseSep = (vIter > 0u);
             for(u32 ci = contactStart; ci < contactEnd; ++ci){
                 const CpuContactSlotRef ref = compContactSlots[ci];
-                SolveContactConstraintCachedWithKinematics(states, colorConstraints[ref.color][ref.index], colorCaches[ref.color][ref.index], invH, false, postReuseSep, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha, movingKinSlots, movingKinStates, kinStride, postStage);
+                SolveContactConstraintCachedWithKinematics(
+                    states,
+                    colorConstraints[ref.color][ref.index],
+                    colorCaches[ref.color][ref.index],
+                    invH,
+                    false,
+                    postReuseSep,
+                    enableBlockSolver,
+                    enableSplitImpulse,
+                    enableXpbdContacts,
+                    xpbdAlpha,
+                    movingKinSlots,
+                    movingKinStates,
+                    kinStride,
+                    postStage
+                );
             }
             for(usize ei = extraStart; ei < extraEnd; ++ei)
                 SolveContactConstraintCachedWithKinematics(states, extraConstraints[ei], extraCaches[ei], invH, false, postReuseSep, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha, movingKinSlots, movingKinStates, kinStride, postStage);
@@ -205,7 +226,32 @@ void SolveSingleComponentBatchCpu(
 
     if(world.m_def.enableShockPropagation){
         const Span<CpuContactSlotRef> compSlotSlice = Span<CpuContactSlotRef>(compContactSlots.data() + cast<usize>(contactStart), cast<usize>(contactEnd - contactStart));
-        ApplyShockPropagationColorPass(gravity, invH, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha, subStepCount, movingKinSlots, movingKinStates, kinStride, colorCaches, extraCaches, extraStart, extraEnd, compSlotSlice, states, colorConstraints, extraConstraints, bucketScratch.shockDynLevels, bucketScratch.shockCandidates, bucketScratch.shockCandidatePairs, bucketScratch.shockGroundedRefs, bucketScratch.shockConstraints, bucketScratch.shockCaches);
+        ApplyShockPropagationColorPass(
+            gravity,
+            invH,
+            enableBlockSolver,
+            enableSplitImpulse,
+            enableXpbdContacts,
+            xpbdAlpha,
+            subStepCount,
+            movingKinSlots,
+            movingKinStates,
+            kinStride,
+            colorCaches,
+            extraCaches,
+            extraStart,
+            extraEnd,
+            compSlotSlice,
+            states,
+            colorConstraints,
+            extraConstraints,
+            bucketScratch.shockDynLevels,
+            bucketScratch.shockCandidates,
+            bucketScratch.shockCandidatePairs,
+            bucketScratch.shockGroundedRefs,
+            bucketScratch.shockConstraints,
+            bucketScratch.shockCaches
+        );
     }
 
     for(usize ei = extraStart; ei < extraEnd; ++ei)
@@ -238,10 +284,7 @@ void SolveSingleComponentBatchCpu(
         mut Joint joint = world.m_joints[jc.jointId];
         StoreJointConstraintImpulsesWithExtraCached(invH, world.m_jointExtraData, jointCaches[jointIdx], jc, joint);
         if(checkBreakJoints && (joint.breakForce > 0.0f || joint.breakTorque > 0.0f)){
-            const VectorSingle peakVec = Max(
-                VectorSingle(Length(joint.lastConstraintForce().xyz), Length(joint.lastConstraintTorque().xyz), 0.0f, 0.0f),
-                VectorSingle(jc.maxLinearImpulseMag(), jc.maxAngularImpulseMag(), 0.0f, 0.0f) * invH
-            );
+            const VectorSingle peakVec = Max(VectorSingle(Length(joint.lastConstraintForce().xyz), Length(joint.lastConstraintTorque().xyz), 0.0f, 0.0f), VectorSingle(jc.maxLinearImpulseMag(), jc.maxAngularImpulseMag(), 0.0f, 0.0f) * invH);
             const f32 peakForce = peakVec.x;
             const f32 peakTorque = peakVec.y;
             const b8 brokeForce = joint.breakForce > 0.0f && peakForce > joint.breakForce;
@@ -254,13 +297,7 @@ void SolveSingleComponentBatchCpu(
         FinalizeAwakeBodyAt(world, dt, cast<usize>(compBodyIndices[bi]));
 }
 
-void GatherJointAwakeDynamicIndices(
-    const JointConstraint jc,
-    const Span<BodyState> statesView,
-    const u32 dynBit,
-    mut Array<u32, 4u> outIndices,
-    mut u32 outCount
-){
+void GatherJointAwakeDynamicIndices(const JointConstraint jc, const Span<BodyState> statesView, const u32 dynBit, mut Array<u32, 4u> outIndices, mut u32 outCount){
     outCount = 0u;
     Array<u32, 4u> raw;
     raw[0u] = jc.indexA;
@@ -320,10 +357,7 @@ void RecordComponentCrossIslandEdge(
     else if(bA.islandId != bB.islandId){
         const Island islA = world.m_islands[bA.islandId];
         const Island islB = world.m_islands[bB.islandId];
-        if(
-            !islA.alive || islA.setIndex != s_AwakeSetIndex || islA.localIndex >= awakeIslandCount
-            || !islB.alive || islB.setIndex != s_AwakeSetIndex || islB.localIndex >= awakeIslandCount
-        )
+        if(!islA.alive || islA.setIndex != s_AwakeSetIndex || islA.localIndex >= awakeIslandCount || !islB.alive || islB.setIndex != s_AwakeSetIndex || islB.localIndex >= awakeIslandCount)
             canTryIslandFastPath = false;
         else if(islA.localIndex != islB.localIndex)
             crossIslandEdges.push_back((cast<u64>(islA.localIndex) << 32u) | cast<u64>(islB.localIndex));
@@ -1052,7 +1086,32 @@ b8 SolvePartitionSubStepsCpuImpl(
     }
 
     if(world.m_def.enableShockPropagation){
-        ApplyShockPropagationColorPass(gravity, invH, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha, 0u, Span<u32>(), Span<BodyState>(), 0u, colorCaches, extraCaches, 0u, extraConstraints.size(), Span<CpuContactSlotRef>(), states, colorConstraints, extraConstraints, world.m_cpuScratch.shockDynLevels, world.m_cpuScratch.shockCandidates, world.m_cpuScratch.shockCandidatePairs, world.m_cpuScratch.shockGroundedRefs, world.m_cpuScratch.shockConstraints, world.m_cpuScratch.shockCaches);
+        ApplyShockPropagationColorPass(
+            gravity,
+            invH,
+            enableBlockSolver,
+            enableSplitImpulse,
+            enableXpbdContacts,
+            xpbdAlpha,
+            0u,
+            Span<u32>(),
+            Span<BodyState>(),
+            0u,
+            colorCaches,
+            extraCaches,
+            0u,
+            extraConstraints.size(),
+            Span<CpuContactSlotRef>(),
+            states,
+            colorConstraints,
+            extraConstraints,
+            world.m_cpuScratch.shockDynLevels,
+            world.m_cpuScratch.shockCandidates,
+            world.m_cpuScratch.shockCandidatePairs,
+            world.m_cpuScratch.shockGroundedRefs,
+            world.m_cpuScratch.shockConstraints,
+            world.m_cpuScratch.shockCaches
+        );
     }
 
     for(usize c = 0u; c < s_OverflowColorIndex; ++c){

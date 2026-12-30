@@ -62,14 +62,7 @@ class ReplicatedProductionEvaluator<const u32 KindIndex, const b8 Estimate> : ID
 }
 
 class ReplicatedAdditionalCheck<const u32 KindIndex> : IAdditionalReductionCheck{
-    public b8 check(
-        const VectorDouble lhs,
-        const VectorDouble rhs,
-        const Observation expected,
-        const Observation actual,
-        const usize index,
-        mut u32 failures
-    )const override{
+    public b8 check(const VectorDouble lhs, const VectorDouble rhs, const Observation expected, const Observation actual, const usize index, mut u32 failures)const override{
         const Expected<Observation> production = ObserveBinary(ReplicatedProductionEvaluator<KindIndex, false>(), lhs, rhs);
         if(!production.has_value())
             return false;
@@ -366,9 +359,7 @@ VectorDouble ReplicatedKernelProductionValue<const u32 KindIndex, const b8 Estim
 }
 
 VectorDouble ReplicatedKernelProduction<const u32 KindIndex, const b8 Estimate>(const VectorDouble lhs, const VectorDouble rhs){
-    return EvaluateBinaryKernel(lambda[](const VectorDouble left, const VectorDouble right) -> VectorDouble{
-        return ReplicatedKernelProductionValue<KindIndex, Estimate>(left, right);
-    }, lhs, rhs);
+    return EvaluateBinaryKernel(lambda[](const VectorDouble left, const VectorDouble right) -> VectorDouble{ return ReplicatedKernelProductionValue<KindIndex, Estimate>(left, right); }, lhs, rhs);
 }
 
 VectorDouble ReplicatedKernelReduce<const u32 KindIndex, const b8 Candidate>(const VectorDouble lhs, const VectorDouble rhs){
@@ -462,13 +453,7 @@ b8 IsReplicatedProductionCandidate(const u32 kindIndex){
 }
 
 u32 VerifyReplicatedReduction<const u32 KindIndex>(mut u64 seed){
-    return VerifyReductionCases(
-        ReplicatedOperationName(KindIndex),
-        ReplicatedEvaluator<KindIndex, false>(),
-        ReplicatedEvaluator<KindIndex, true>(),
-        ReplicatedAdditionalCheck<KindIndex>(),
-        seed
-    );
+    return VerifyReductionCases(ReplicatedOperationName(KindIndex), ReplicatedEvaluator<KindIndex, false>(), ReplicatedEvaluator<KindIndex, true>(), ReplicatedAdditionalCheck<KindIndex>(), seed);
 }
 
 u32 VerifyReplicatedBenchmark(){
@@ -501,14 +486,7 @@ void NormalizeReplicatedDataset(const StringView opName, mut Dataset data){
 
 void RunReplicatedVariant<const u32 KindIndex>(const Dataset data, const b8 candidate, const usize iterations, const b8 latency){
     const usize operations = iterations * 4u;
-    SelectVariant(
-        ReplicatedOperationName(KindIndex),
-        candidate,
-        latency,
-        operations,
-        ReplicatedWorkloadRunner<KindIndex, true>(data, iterations),
-        ReplicatedWorkloadRunner<KindIndex, false>(data, iterations)
-    );
+    SelectVariant(ReplicatedOperationName(KindIndex), candidate, latency, operations, ReplicatedWorkloadRunner<KindIndex, true>(data, iterations), ReplicatedWorkloadRunner<KindIndex, false>(data, iterations));
 }
 
 i32 RunReplicatedBenchmarkCli(const Span<StringView> args){

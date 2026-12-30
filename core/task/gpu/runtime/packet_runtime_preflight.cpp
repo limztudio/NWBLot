@@ -294,7 +294,9 @@ b8 GpuNativePacketRecorder::preflightPacketResources(
         case GpuGraphResourceType::Buffer:{
             Buffer* const buffer = cached.buffer;
             if(!cached.baseValidated){
-                if(!(buffer && buffer->getDeviceGeneration() == planAccess.deviceGeneration() && buffer->getCreationDescription().queueSharing == cached.queueSharing && ResourceQueueAdmissionAdmitsQueue(buffer->getQueueAdmissionSnapshot(), *packetQueueInfo) && m_device.isBufferReadyForGpuUse(buffer)))
+                if(
+                    !(buffer && buffer->getDeviceGeneration() == planAccess.deviceGeneration() && buffer->getCreationDescription().queueSharing == cached.queueSharing && ResourceQueueAdmissionAdmitsQueue(buffer->getQueueAdmissionSnapshot(), *packetQueueInfo) && m_device.isBufferReadyForGpuUse(buffer))
+                )
                     return MakeUnexpected(Failure{});
                 const auto permanentState = permanentBufferState(buffer);
                 if(!permanentState)
@@ -306,7 +308,11 @@ b8 GpuNativePacketRecorder::preflightPacketResources(
                 return cached.permanentState;
             if(cached.hasLastValidatedState && cached.lastValidatedState == requiredState)
                 return cached.permanentState;
-            if(!GraphicsBackend::IsBufferResourceStateMaskValid(requiredState) || !GraphicsBackend::IsBufferDescriptionCompatibleWithResourceStates(buffer->getCreationDescription(), requiredState) || !GraphicsBackend::IsBufferReadyForState(m_device, requiredState, buffer))
+            if(
+                !GraphicsBackend::IsBufferResourceStateMaskValid(requiredState)
+                || !GraphicsBackend::IsBufferDescriptionCompatibleWithResourceStates(buffer->getCreationDescription(), requiredState)
+                || !GraphicsBackend::IsBufferReadyForState(m_device, requiredState, buffer)
+            )
                 return MakeUnexpected(Failure{});
             cached.lastValidatedState = requiredState;
             cached.hasLastValidatedState = true;
@@ -340,7 +346,11 @@ b8 GpuNativePacketRecorder::preflightPacketResources(
                 return cached.permanentState;
             if(cached.hasLastValidatedState && cached.lastValidatedState == requiredState)
                 return cached.permanentState;
-            if(!GraphicsBackend::IsBufferResourceStateMaskValid(requiredState) || !GraphicsBackend::IsBufferDescriptionCompatibleWithResourceStates(backingBuffer->getCreationDescription(), requiredState) || !GraphicsBackend::IsBufferReadyForState(m_device, requiredState, backingBuffer))
+            if(
+                !GraphicsBackend::IsBufferResourceStateMaskValid(requiredState)
+                || !GraphicsBackend::IsBufferDescriptionCompatibleWithResourceStates(backingBuffer->getCreationDescription(), requiredState)
+                || !GraphicsBackend::IsBufferReadyForState(m_device, requiredState, backingBuffer)
+            )
                 return MakeUnexpected(Failure{});
             cached.lastValidatedState = requiredState;
             cached.hasLastValidatedState = true;
@@ -499,10 +509,7 @@ b8 GpuNativePacketRecorder::preflightPacketResources(
             if(!planAccess.validPacket(seed.sourcePacket) || seed.sourcePacket.index >= packetID.index || !validateResourceReady(seed.resource))
                 return false;
             const auto& cached = getCachedResource(seed.resource);
-            if(
-                (cached.type == GpuGraphResourceType::Texture && !validateTextureRange(cached.texture, seed.range.textureSubresources))
-                || (cached.type == GpuGraphResourceType::Buffer && !validateBufferRange(cached.buffer, seed.range.bufferRange))
-            )
+            if((cached.type == GpuGraphResourceType::Texture && !validateTextureRange(cached.texture, seed.range.textureSubresources)) || (cached.type == GpuGraphResourceType::Buffer && !validateBufferRange(cached.buffer, seed.range.bufferRange)))
                 return false;
         }
         FOUNDATION_ASSERT(compiledTask->prologueBarrierCount == 0u || compiledTaskView.prologueBarriers != nullptr);

@@ -842,9 +842,7 @@ void VerifyFrameGraphReport_RejectsMalformedOwnerTablesBeforeReportingAndRetains
     ASSERT_EQ(header.runtimeStatisticsCount, 1u);
     ASSERT_EQ(header.physicalQueueRuntimeStatisticsCount, 2u);
     ASSERT_EQ(header.packetSubmissionStatisticsCount, 3u);
-    const usize queueOffset = s_EncodedFrameGraphPayloadHeaderByteSize
-        + cast<usize>(header.nodeCount) * s_EncodedFrameGraphNodeByteSize
-        + s_EncodedFrameGraphRuntimeStatisticsByteSize;
+    const usize queueOffset = s_EncodedFrameGraphPayloadHeaderByteSize + cast<usize>(header.nodeCount) * s_EncodedFrameGraphNodeByteSize + s_EncodedFrameGraphRuntimeStatisticsByteSize;
     const usize packetOffset = queueOffset + 2u * s_EncodedFrameGraphPhysicalQueueRuntimeStatisticsByteSize;
     ASSERT_LE(packetOffset + 3u * s_EncodedFrameGraphPacketSubmissionStatisticsByteSize, original.size());
 

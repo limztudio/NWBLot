@@ -49,13 +49,7 @@ b8 ModelObjectMaterialInstancesEqual(const MaterialInstanceComponent lhs, const 
     const Span<u8> rhsBytes = rhs.mutableOverrideBytes();
     const Span<u8> lhsMask = lhs.mutableOverrideMask();
     const Span<u8> rhsMask = rhs.mutableOverrideMask();
-    if(
-        lhs.materialInterface != rhs.materialInterface
-        || lhs.typedLayoutHash() != rhs.typedLayoutHash()
-        || lhs.revision() != rhs.revision()
-        || lhsBytes.size() != rhsBytes.size()
-        || lhsMask.size() != rhsMask.size()
-    )
+    if(lhs.materialInterface != rhs.materialInterface || lhs.typedLayoutHash() != rhs.typedLayoutHash() || lhs.revision() != rhs.revision() || lhsBytes.size() != rhsBytes.size() || lhsMask.size() != rhsMask.size())
         return false;
     if(lhs.revision() != 0u)
         return true;

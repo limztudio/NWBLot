@@ -210,13 +210,7 @@ LightComponent MakePointLightComponent(const VectorSingle color, const f32 inten
     return light;
 }
 
-LightComponent MakeSpotLightComponent(
-    const VectorSingle color,
-    const f32 intensity,
-    const f32 range,
-    const f32 innerConeCos,
-    const f32 outerConeCos
-){
+LightComponent MakeSpotLightComponent(const VectorSingle color, const f32 intensity, const f32 range, const f32 innerConeCos, const f32 outerConeCos){
     LightComponent light;
     light.type = LightType::Spot;
     light.setColor(color);
@@ -227,23 +221,13 @@ LightComponent MakeSpotLightComponent(
     return light;
 }
 
-void AssignDecomposedTransformComponent(
-    const VectorSingle translation,
-    const VectorSingle rotation,
-    const VectorSingle scale,
-    mut TransformComponent outTransform
-){
+void AssignDecomposedTransformComponent(const VectorSingle translation, const VectorSingle rotation, const VectorSingle scale, mut TransformComponent outTransform){
     outTransform.position = f32x4(translation, 0.0f);
     outTransform.rotation = f32x4(rotation);
     outTransform.scale = f32x4(scale, 0.0f);
 }
 
-void AssignDecomposedLocalTransformComponent(
-    const VectorSingle translation,
-    const VectorSingle rotation,
-    const VectorSingle scale,
-    mut LocalTransformComponent outTransform
-){
+void AssignDecomposedLocalTransformComponent(const VectorSingle translation, const VectorSingle rotation, const VectorSingle scale, mut LocalTransformComponent outTransform){
     outTransform.position = f32x4(translation, 0.0f);
     outTransform.rotation = f32x4(rotation);
     outTransform.scale = f32x4(scale, 0.0f);
@@ -261,12 +245,7 @@ TransformComponent MakeEulerTransformComponent(const f32 pitchRadians, const f32
     return transform;
 }
 
-TransformComponent MakePositionEulerTransformComponent(
-    const VectorSingle position,
-    const f32 pitchRadians,
-    const f32 yawRadians,
-    const f32 rollRadians
-){
+TransformComponent MakePositionEulerTransformComponent(const VectorSingle position, const f32 pitchRadians, const f32 yawRadians, const f32 rollRadians){
     TransformComponent transform;
     transform.position = f32x4(position);
     transform.rotation = f32x4(QuaternionRotationRollPitchYawFromVector(VectorSingle(pitchRadians, yawRadians, rollRadians, 0.0f)));

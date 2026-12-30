@@ -27,14 +27,7 @@ interface IDoubleBinaryEvaluator{
 }
 
 interface IAdditionalReductionCheck{
-    b8 check(
-        const VectorDouble lhs,
-        const VectorDouble rhs,
-        const Observation expected,
-        const Observation actual,
-        const usize index,
-        mut u32 failures
-    )const;
+    b8 check(const VectorDouble lhs, const VectorDouble rhs, const Observation expected, const Observation actual, const usize index, mut u32 failures)const;
 }
 
 interface IRoundingModeVerifier{
@@ -58,14 +51,7 @@ class Observation{
 }
 
 class NoAdditionalReductionCheck : IAdditionalReductionCheck{
-    public b8 check(
-        const VectorDouble lhs,
-        const VectorDouble rhs,
-        const Observation expected,
-        const Observation actual,
-        const usize index,
-        mut u32 failures
-    )const override{
+    public b8 check(const VectorDouble lhs, const VectorDouble rhs, const Observation expected, const Observation actual, const usize index, mut u32 failures)const override{
         return true;
     }
 }
@@ -160,11 +146,7 @@ VectorDouble BaselineSum(const VectorDouble value){
     return VectorDoubleAdd(xyz, VectorDoubleSplatW(value));
 }
 
-Expected<Observation> ObserveBinary<EvalT : IDoubleBinaryEvaluator>(
-    const EvalT evaluator,
-    const VectorDouble lhs,
-    const VectorDouble rhs
-){
+Expected<Observation> ObserveBinary<EvalT : IDoubleBinaryEvaluator>(const EvalT evaluator, const VectorDouble lhs, const VectorDouble rhs){
     Observation observation = Observation();
     if(!ClearFloatingPointExceptions(FE_ALL_EXCEPT))
         return MakeUnexpected(Failure());
@@ -181,13 +163,7 @@ u32 VerifyReductionCases<
     BaselineT : IDoubleBinaryEvaluator,
     CandidateT : IDoubleBinaryEvaluator,
     AdditionalT : IAdditionalReductionCheck
->(
-    const StringView operation,
-    const BaselineT baseline,
-    const CandidateT candidate,
-    const AdditionalT additional,
-    mut u64 seed
-){
+>(const StringView operation, const BaselineT baseline, const CandidateT candidate, const AdditionalT additional, mut u64 seed){
     Array<u64, 14> exceptional;
     exceptional[0] = 0u;
     exceptional[1] = 0x8000000000000000ull;
@@ -227,15 +203,7 @@ u32 VerifyReductionCases<
         if(!EqualObservation(expected.value(), actual.value())){
             ++failures;
             if(failures <= 3u){
-                WriteBenchmarkStdout(StringFormat(
-                    "reduction mismatch operation={} case={} flags={}/{} errno={}/{}\n",
-                    operation,
-                    index,
-                    expected.value().flags,
-                    actual.value().flags,
-                    expected.value().error,
-                    actual.value().error
-                ));
+                WriteBenchmarkStdout(StringFormat("reduction mismatch operation={} case={} flags={}/{} errno={}/{}\n", operation, index, expected.value().flags, actual.value().flags, expected.value().error, actual.value().error));
             }
         }
     }
@@ -269,13 +237,7 @@ VerificationSweep VerifyRoundingModes<VerifyT : IRoundingModeVerifier>(const Ver
     return sweep;
 }
 
-void MeasureWorkload<WorkloadT : IDoubleWorkloadRunner>(
-    const StringView operation,
-    const b8 candidate,
-    const b8 latency,
-    const usize operations,
-    const WorkloadT workload
-){
+void MeasureWorkload<WorkloadT : IDoubleWorkloadRunner>(const StringView operation, const b8 candidate, const b8 latency, const usize operations, const WorkloadT workload){
     const Timer start = TimerNow();
     const VectorDouble result = workload.run();
     const f64 nanoseconds = DurationInNS<f64>(TimerNow(), start);
@@ -304,27 +266,14 @@ void MeasureWorkload<WorkloadT : IDoubleWorkloadRunner>(
 void SelectVariant<
     CandidateWorkloadT : IDoubleWorkloadRunner,
     BaselineWorkloadT : IDoubleWorkloadRunner
->(
-    const StringView operation,
-    const b8 candidate,
-    const b8 latency,
-    const usize operations,
-    const CandidateWorkloadT candidateWorkload,
-    const BaselineWorkloadT baselineWorkload
-){
+>(const StringView operation, const b8 candidate, const b8 latency, const usize operations, const CandidateWorkloadT candidateWorkload, const BaselineWorkloadT baselineWorkload){
     if(candidate)
         MeasureWorkload(operation, true, latency, operations, candidateWorkload);
     else
         MeasureWorkload(operation, false, latency, operations, baselineWorkload);
 }
 
-Expected<MeasureOptions> ParseMeasureOptions(
-    const StringView variantArg,
-    const StringView iterationsArg,
-    const StringView workloadArg,
-    const usize maximumIterations,
-    const b8 allowLatency
-){
+Expected<MeasureOptions> ParseMeasureOptions(const StringView variantArg, const StringView iterationsArg, const StringView workloadArg, const usize maximumIterations, const b8 allowLatency){
     const b8 candidate = variantArg == "candidate";
     if(!candidate && variantArg != "baseline")
         return MakeUnexpected(Failure());

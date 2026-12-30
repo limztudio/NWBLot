@@ -272,13 +272,7 @@ void PushFlatPathUniquePoint(const Point pt, const usize subpathBegin, mut Vecto
     outPoints.push_back(pt);
 }
 
-void FinalizeFlatPathSubpath(
-    const b8 hasOpen,
-    const b8 closed,
-    const usize subpathBegin,
-    mut Vector<Point> outPoints,
-    mut Vector<PaintPathSubpath> outSubpaths
-){
+void FinalizeFlatPathSubpath(const b8 hasOpen, const b8 closed, const usize subpathBegin, mut Vector<Point> outPoints, mut Vector<PaintPathSubpath> outSubpaths){
     if(!hasOpen)
         return;
     if(closed && outPoints.size() > subpathBegin + 1u){
@@ -307,15 +301,7 @@ void PushSampledBezierPoint(const Point pt, const b8 deduplicate, const usize su
         outPoints.push_back(pt);
 }
 
-void SamplePaintQuadraticBezier(
-    const Point p0,
-    const Point p1,
-    const Point p2,
-    const f32 transformScale,
-    const b8 deduplicate,
-    const usize subpathBegin,
-    mut Vector<Point> outPoints
-){
+void SamplePaintQuadraticBezier(const Point p0, const Point p1, const Point p2, const f32 transformScale, const b8 deduplicate, const usize subpathBegin, mut Vector<Point> outPoints){
     const VectorSingle p0v(p0.x, p0.y, p0.x, p0.y);
     const VectorSingle p2v(p2.x, p2.y, p2.x, p2.y);
     const VectorSingle mid = (p0v + p2v) * 0.5f;
@@ -364,16 +350,7 @@ void SamplePaintQuadraticBezier(
     }
 }
 
-void SamplePaintCubicBezier(
-    const Point p0,
-    const Point p1,
-    const Point p2,
-    const Point p3,
-    const f32 transformScale,
-    const b8 deduplicate,
-    const usize subpathBegin,
-    mut Vector<Point> outPoints
-){
+void SamplePaintCubicBezier(const Point p0, const Point p1, const Point p2, const Point p3, const f32 transformScale, const b8 deduplicate, const usize subpathBegin, mut Vector<Point> outPoints){
     const VectorSingle p0v(p0.x, p0.y, p0.x, p0.y);
     const VectorSingle chordVec = VectorSingle(p3.x, p3.y, 0.0f, 0.0f) - VectorSingle(p0.x, p0.y, 0.0f, 0.0f);
     const VectorSingle chordXY(chordVec.x, chordVec.y, chordVec.x, chordVec.y);
@@ -432,14 +409,7 @@ void SamplePaintCubicBezier(
     }
 }
 
-void FlattenPaintPath(
-    const PaintPath path,
-    const b8 hasTransform,
-    const PaintTransform2D xf,
-    const f32 transformScale,
-    mut Vector<Point> outPoints,
-    mut Vector<PaintPathSubpath> outSubpaths
-){
+void FlattenPaintPath(const PaintPath path, const b8 hasTransform, const PaintTransform2D xf, const f32 transformScale, mut Vector<Point> outPoints, mut Vector<PaintPathSubpath> outSubpaths){
     outPoints.clear();
     outSubpaths.clear();
     const Vector<PaintPathVerb> verbs = path.verbs();
@@ -662,11 +632,7 @@ void ReverseRingSlice(mut Vector<Point> verts, const usize begin, const usize co
     }
 }
 
-usize BridgeHoleIntoRing(
-    const usize holeBaseNode,
-    const usize holeMaxOffset,
-    mut Vector<PaintTriRingNode> nodes
-){
+usize BridgeHoleIntoRing(const usize holeBaseNode, const usize holeMaxOffset, mut Vector<PaintTriRingNode> nodes){
     const Point m = nodes[holeBaseNode + holeMaxOffset].pt;
     f32 bestIntersectX = s_UiMaxFloat;
     usize bestEdgeA = usize.max;
@@ -816,12 +782,7 @@ b8 IsSimpleConvexCWRing(const Span<Point> verts, const usize begin, const usize 
     return true;
 }
 
-void RemoveRingNodeFromReflex(
-    const usize nodeIdx,
-    mut Vector<usize> reflexNodes,
-    mut Vector<u8> isReflex,
-    mut Vector<u32> reflexPos
-){
+void RemoveRingNodeFromReflex(const usize nodeIdx, mut Vector<usize> reflexNodes, mut Vector<u8> isReflex, mut Vector<u32> reflexPos){
     if(isReflex[nodeIdx] == 0u)
         return;
     const usize pos = cast<usize>(reflexPos[nodeIdx]);
@@ -836,13 +797,7 @@ void RemoveRingNodeFromReflex(
     reflexPos[nodeIdx] = u32.max;
 }
 
-void SyncRingNodeReflex(
-    const Vector<PaintTriRingNode> nodes,
-    const usize nodeIdx,
-    mut Vector<usize> reflexNodes,
-    mut Vector<u8> isReflex,
-    mut Vector<u32> reflexPos
-){
+void SyncRingNodeReflex(const Vector<PaintTriRingNode> nodes, const usize nodeIdx, mut Vector<usize> reflexNodes, mut Vector<u8> isReflex, mut Vector<u32> reflexPos){
     if(!nodes[nodeIdx].active){
         RemoveRingNodeFromReflex(nodeIdx, reflexNodes, isReflex, reflexPos);
         return;
@@ -864,14 +819,7 @@ void SyncRingNodeReflex(
         RemoveRingNodeFromReflex(nodeIdx, reflexNodes, isReflex, reflexPos);
 }
 
-void EarClipRingIntoIndices(
-    const usize startCount,
-    mut Vector<PaintTriRingNode> nodes,
-    mut Vector<usize> reflexNodes,
-    mut Vector<u8> isReflex,
-    mut Vector<u32> reflexPos,
-    mut Vector<u32> outTriIndices
-){
+void EarClipRingIntoIndices(const usize startCount, mut Vector<PaintTriRingNode> nodes, mut Vector<usize> reflexNodes, mut Vector<u8> isReflex, mut Vector<u32> reflexPos, mut Vector<u32> outTriIndices){
     if(startCount < 3u || nodes.empty())
         return;
     reflexNodes.clear();
@@ -942,11 +890,7 @@ void EarClipRingIntoIndices(
                 const f32 triMinY = Min(p.y, Min(v.y, n.y)) - 1.0e-4f;
                 const f32 triMaxY = Max(p.y, Max(v.y, n.y)) + 1.0e-4f;
                 for(const usize qNode : reflexNodes){
-                    if(
-                        nodes[qNode].vertIndex != nodes[pNode].vertIndex
-                        && nodes[qNode].vertIndex != nodes[vNode].vertIndex
-                        && nodes[qNode].vertIndex != nodes[nNode].vertIndex
-                    ){
+                    if(nodes[qNode].vertIndex != nodes[pNode].vertIndex && nodes[qNode].vertIndex != nodes[vNode].vertIndex && nodes[qNode].vertIndex != nodes[nNode].vertIndex){
                         const Point q = nodes[qNode].pt;
                         if(q.x < triMinX || q.x > triMaxX || q.y < triMinY || q.y > triMaxY)
                             continue;
@@ -956,11 +900,7 @@ void EarClipRingIntoIndices(
                         const f32 qvy = q.y - v.y;
                         const f32 qnx = q.x - n.x;
                         const f32 qny = q.y - n.y;
-                        if(
-                            qpx * qpx + qpy * qpy > s_PaintPathCoincidentEpsilonSq
-                            && qvx * qvx + qvy * qvy > s_PaintPathCoincidentEpsilonSq
-                            && qnx * qnx + qny * qny > s_PaintPathCoincidentEpsilonSq
-                        ){
+                        if(qpx * qpx + qpy * qpy > s_PaintPathCoincidentEpsilonSq && qvx * qvx + qvy * qvy > s_PaintPathCoincidentEpsilonSq && qnx * qnx + qny * qny > s_PaintPathCoincidentEpsilonSq){
                             if(IsPointInTriangleInclusiveCW(q, p, v, n)){
                                 isEar = false;
                                 break;
@@ -1133,10 +1073,7 @@ void TriangulatePaintPolygons(
         for(usize j = 0u; j < i; ++j){
             if(scratch.contours[j].absArea2 <= scratch.contours[i].absArea2)
                 continue;
-            if(
-                probe.x < scratch.contours[j].minX || probe.x > scratch.contours[j].maxX
-                || probe.y < scratch.contours[j].minY || probe.y > scratch.contours[j].maxY
-            )
+            if(probe.x < scratch.contours[j].minX || probe.x > scratch.contours[j].maxX || probe.y < scratch.contours[j].minY || probe.y > scratch.contours[j].maxY)
                 continue;
             if(ComputePointContourWinding(probe, Span<Point>(scratch.orientedPoints), scratch.contours[j].vertBegin, scratch.contours[j].vertCount) != 0){
                 ++depth;

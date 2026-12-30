@@ -190,11 +190,7 @@ class GpuGraphicsShaderLoadOptions{
     public ShaderLoadOptions fragment;
 
     public b8 isDefault()const{
-        return this.vertex.isDefault()
-            && this.hull.isDefault()
-            && this.domain.isDefault()
-            && this.geometry.isDefault()
-            && this.fragment.isDefault();
+        return this.vertex.isDefault() && this.hull.isDefault() && this.domain.isDefault() && this.geometry.isDefault() && this.fragment.isDefault();
     }
 
     public u64 cacheKey()const{
@@ -216,9 +212,7 @@ class GpuMeshletShaderLoadOptions{
     public ShaderLoadOptions fragment;
 
     public b8 isDefault()const{
-        return this.amplification.isDefault()
-            && this.mesh.isDefault()
-            && this.fragment.isDefault();
+        return this.amplification.isDefault() && this.mesh.isDefault() && this.fragment.isDefault();
     }
 
     public u64 cacheKey()const{
@@ -241,12 +235,7 @@ class GpuRayTracingShaderLoadOptions{
     public ShaderLoadOptions callable;
 
     public b8 isDefault()const{
-        return this.rayGeneration.isDefault()
-            && this.miss.isDefault()
-            && this.closestHit.isDefault()
-            && this.anyHit.isDefault()
-            && this.intersection.isDefault()
-            && this.callable.isDefault();
+        return this.rayGeneration.isDefault() && this.miss.isDefault() && this.closestHit.isDefault() && this.anyHit.isDefault() && this.intersection.isDefault() && this.callable.isDefault();
     }
 
     public u64 cacheKey()const{
@@ -264,26 +253,22 @@ class GpuRayTracingShaderLoadOptions{
 }
 
 b8 ApplySpecializationsToGraphicsLoadOptions(mut GpuGraphicsShaderLoadOptions opts, const Span<ShaderSpecialization> entries){
-    return opts.vertex.setSpecializations(entries)
-        && opts.hull.setSpecializations(entries)
-        && opts.domain.setSpecializations(entries)
-        && opts.geometry.setSpecializations(entries)
-        && opts.fragment.setSpecializations(entries);
+    return opts.vertex.setSpecializations(entries) && opts.hull.setSpecializations(entries) && opts.domain.setSpecializations(entries) && opts.geometry.setSpecializations(entries) && opts.fragment.setSpecializations(entries);
 }
 
 b8 ApplySpecializationsToMeshletLoadOptions(mut GpuMeshletShaderLoadOptions opts, const Span<ShaderSpecialization> entries){
-    return opts.amplification.setSpecializations(entries)
-        && opts.mesh.setSpecializations(entries)
-        && opts.fragment.setSpecializations(entries);
+    return opts.amplification.setSpecializations(entries) && opts.mesh.setSpecializations(entries) && opts.fragment.setSpecializations(entries);
 }
 
 b8 ApplySpecializationsToRayTracingLoadOptions(mut GpuRayTracingShaderLoadOptions opts, const Span<ShaderSpecialization> entries){
-    return opts.rayGeneration.setSpecializations(entries)
+    return
+        opts.rayGeneration.setSpecializations(entries)
         && opts.miss.setSpecializations(entries)
         && opts.closestHit.setSpecializations(entries)
         && opts.anyHit.setSpecializations(entries)
         && opts.intersection.setSpecializations(entries)
-        && opts.callable.setSpecializations(entries);
+        && opts.callable.setSpecializations(entries)
+    ;
 }
 
 void ApplyDeclaredWaveSize(mut ShaderLoadOptions options, const u32 size){
@@ -328,10 +313,7 @@ interface IGpuKernelSpecializationTarget{
 }
 
 interface IGpuGraphicsSpecializationTarget{
-    void restoreGraphicsLoadOptionsOpt(
-        const Optional<GpuGraphicsShaderLoadOptions> previousGraphics,
-        const Optional<GpuMeshletShaderLoadOptions> previousMeshlet
-    );
+    void restoreGraphicsLoadOptionsOpt(const Optional<GpuGraphicsShaderLoadOptions> previousGraphics, const Optional<GpuMeshletShaderLoadOptions> previousMeshlet);
 }
 
 interface IGpuRayTracingSpecializationTarget{
@@ -357,11 +339,7 @@ class GpuGraphicsSpecializationGuard<TargetT : IGpuGraphicsSpecializationTarget>
     private Optional<GpuGraphicsShaderLoadOptions> m_previousGraphics;
     private Optional<GpuMeshletShaderLoadOptions> m_previousMeshlet;
 
-    public GpuGraphicsSpecializationGuard(
-        mut TargetT target,
-        const Optional<GpuGraphicsShaderLoadOptions> previousGraphics,
-        const Optional<GpuMeshletShaderLoadOptions> previousMeshlet
-    ){
+    public GpuGraphicsSpecializationGuard(mut TargetT target, const Optional<GpuGraphicsShaderLoadOptions> previousGraphics, const Optional<GpuMeshletShaderLoadOptions> previousMeshlet){
         this.m_target = target;
         this.m_previousGraphics = previousGraphics;
         this.m_previousMeshlet = previousMeshlet;
@@ -492,7 +470,8 @@ b8 MatchesCachedStagePairPipeline<PipelineHandleT>(
     const b8 includeAccelStruct,
     const u64 loadOptionsKey
 ){
-    return entry.amplificationShaderId == amplificationShaderId
+    return
+        entry.amplificationShaderId == amplificationShaderId
         && entry.hullShaderId == hullShaderId
         && entry.domainShaderId == domainShaderId
         && entry.geometryShaderId == geometryShaderId
@@ -500,7 +479,8 @@ b8 MatchesCachedStagePairPipeline<PipelineHandleT>(
         && entry.stateKey == stateKey
         && entry.includeAccelStruct == includeAccelStruct
         && entry.loadOptionsKey == loadOptionsKey
-        && entry.variantName == effectiveVariant;
+        && entry.variantName == effectiveVariant
+    ;
 }
 
 Optional<PipelineHandleT> FindCachedStagePairPipeline<PipelineHandleT>(
@@ -573,10 +553,7 @@ u32 CountStagePairTableEntries<PipelineHandleT>(const HashMap<Name, Vector<Cache
     return total;
 }
 
-u32 InvalidateStagePairTableShader<PipelineHandleT>(
-    mut HashMap<Name, Vector<CachedStagePairPipeline<PipelineHandleT>>> table,
-    const Name shaderAssetId
-){
+u32 InvalidateStagePairTableShader<PipelineHandleT>(mut HashMap<Name, Vector<CachedStagePairPipeline<PipelineHandleT>>> table, const Name shaderAssetId){
     if(shaderAssetId == s_NameNone)
         return 0u;
     u32 removed = 0u;
@@ -593,13 +570,7 @@ u32 InvalidateStagePairTableShader<PipelineHandleT>(
         usize writeIndex = 0u;
         for(usize i = 0u; i < variants.size(); ++i){
             const CachedStagePairPipeline<PipelineHandleT> entry = variants[i];
-            if(
-                entry.amplificationShaderId == shaderAssetId
-                || entry.hullShaderId == shaderAssetId
-                || entry.domainShaderId == shaderAssetId
-                || entry.geometryShaderId == shaderAssetId
-                || entry.fragmentShaderId == shaderAssetId
-            ){
+            if(entry.amplificationShaderId == shaderAssetId || entry.hullShaderId == shaderAssetId || entry.domainShaderId == shaderAssetId || entry.geometryShaderId == shaderAssetId || entry.fragmentShaderId == shaderAssetId){
                 ++removed;
                 continue;
             }
@@ -615,11 +586,7 @@ u32 InvalidateStagePairTableShader<PipelineHandleT>(
     return removed;
 }
 
-String MakeStagePairCacheVariantKey(
-    const StringView amplificationVariantName,
-    const StringView primaryVariantName,
-    const StringView fragmentVariantName
-){
+String MakeStagePairCacheVariantKey(const StringView amplificationVariantName, const StringView primaryVariantName, const StringView fragmentVariantName){
     if(amplificationVariantName == primaryVariantName){
         if(primaryVariantName == fragmentVariantName)
             return String(primaryVariantName);
@@ -636,13 +603,7 @@ String MakeStagePairCacheVariantKey(
     return combined;
 }
 
-String MakeGraphicsStageCacheVariantKey(
-    const StringView vertexVariantName,
-    const StringView hullVariantName,
-    const StringView domainVariantName,
-    const StringView geometryVariantName,
-    const StringView fragmentVariantName
-){
+String MakeGraphicsStageCacheVariantKey(const StringView vertexVariantName, const StringView hullVariantName, const StringView domainVariantName, const StringView geometryVariantName, const StringView fragmentVariantName){
     if(vertexVariantName == hullVariantName && vertexVariantName == domainVariantName && vertexVariantName == geometryVariantName){
         if(vertexVariantName == fragmentVariantName)
             return String(vertexVariantName);
@@ -727,7 +688,18 @@ b8 LoadStagePairShaders<PrimaryShaderT : IShader, PathResolverT>(
     outPrimaryShader.reset();
     outFragmentShader.reset();
     if(amplificationShaderId != s_NameNone){
-        if(!Load<AmplificationShader, PathResolverT>(amplificationShaderId, effectiveAmplificationVariant, amplificationShaderId, s_GpuKernelDispatcherOwnerName, assetManager, Optional<Name>(), loadOptions.amplification, graphics, shaderPathResolver, outAmplificationShader))
+        if(!Load<AmplificationShader, PathResolverT>(
+            amplificationShaderId,
+            effectiveAmplificationVariant,
+            amplificationShaderId,
+            s_GpuKernelDispatcherOwnerName,
+            assetManager,
+            Optional<Name>(),
+            loadOptions.amplification,
+            graphics,
+            shaderPathResolver,
+            outAmplificationShader
+        ))
             return false;
     }
     if(!Load<PrimaryShaderT, PathResolverT>(primaryShaderId, effectivePrimaryVariant, primaryShaderId, s_GpuKernelDispatcherOwnerName, assetManager, Optional<Name>(), loadOptions.mesh, graphics, shaderPathResolver, outPrimaryShader))

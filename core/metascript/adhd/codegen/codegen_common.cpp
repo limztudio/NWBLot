@@ -152,8 +152,7 @@ GlobalInitializerAnalysis::Kind GlobalInitializerAnalysis::classify(const Stmt& 
         const TypeRef* unwrapped = m_symbols.unwrapTypeAlias(type);
         const TypeRef* element = UnwrapArrayElementType(m_symbols, type);
         const ClassDecl* cls = element ? m_symbols.findClassForTypeRef(*element) : nullptr;
-        if(cls && (classNeedsRuntime(*cls, element)
-            || (m_target == Slang && unwrapped && unwrapped->name == "Array" && SlangTypeEmitter::NeedsArrayFactory(*cls, m_symbols))))
+        if(cls && (classNeedsRuntime(*cls, element) || (m_target == Slang && unwrapped && unwrapped->name == "Array" && SlangTypeEmitter::NeedsArrayFactory(*cls, m_symbols))))
             kind = Runtime;
     }
     m_kinds[&decl] = kind;
@@ -166,8 +165,7 @@ b8 GlobalInitializerAnalysis::classNeedsRuntime(const ClassDecl& cls, const Type
     for(const ClassInit& entry : m_classes){
         if(entry.cls != &cls)
             continue;
-        if(cls.templateParams.empty() || instance == entry.instance
-            || (instance && entry.instance && TypeComparator(m_symbols).areEquivalent(instance, entry.instance)))
+        if(cls.templateParams.empty() || instance == entry.instance || (instance && entry.instance && TypeComparator(m_symbols).areEquivalent(instance, entry.instance)))
             return entry.runtime;
     }
     const usize index = m_classes.size();
@@ -204,8 +202,7 @@ GlobalInitializerAnalysis::Kind GlobalInitializerAnalysis::classifyExpr(const Ex
     if(const Stmt* global = m_symbols.findGlobalConstantRef(*expr); global && !global->isExtern && classify(*global) != Constant)
         kind = Runtime;
     if(expr->kind == ExprKind::Call){
-        const MStringView target = expr->lhs && expr->lhs->kind == ExprKind::Identifier
-            ? m_symbols.resolveBaseTypeName(expr->lhs->text) : MStringView{};
+        const MStringView target = expr->lhs && expr->lhs->kind == ExprKind::Identifier ? m_symbols.resolveBaseTypeName(expr->lhs->text) : MStringView{};
         const MethodDecl* callee = expr->resolvedCallee;
         if(!callee && !target.empty() && !expr->isBuiltinCall)
             callee = m_symbols.findFreeFunction(target);
@@ -328,8 +325,7 @@ void PartitionUnitDeclarations(const TranslationUnit& unit, const SymbolTable& s
         if(!expr)
             return BeforeAliases;
         if(expr->isGpuHostIntrinsic()){
-            if((expr->resolvedGpuPipeline && !expr->resolvedGpuPipeline->isImported && !expr->resolvedGpuPipeline->isExtern)
-                || (expr->resolvedGpuKernel && !expr->resolvedGpuKernel->isImported && !expr->resolvedGpuKernel->isExtern))
+            if((expr->resolvedGpuPipeline && !expr->resolvedGpuPipeline->isImported && !expr->resolvedGpuPipeline->isExtern) || (expr->resolvedGpuKernel && !expr->resolvedGpuKernel->isImported && !expr->resolvedGpuKernel->isExtern))
                 return AfterGpuWrappers;
         }
         if(expr->kind == ExprKind::ScopeAccess && expr->scopeChain.size() >= 2u){
@@ -341,8 +337,7 @@ void PartitionUnitDeclarations(const TranslationUnit& unit, const SymbolTable& s
                 vt = symbols.findGpuVariantTargetQualified(q3, expr->scopeChain[scSize - 3u]);
             }
             if(vt){
-                if((vt->pipeline && !vt->pipeline->isImported && !vt->pipeline->isExtern)
-                    || (vt->kernel && !vt->kernel->isImported && !vt->kernel->isExtern))
+                if((vt->pipeline && !vt->pipeline->isImported && !vt->pipeline->isExtern) || (vt->kernel && !vt->kernel->isImported && !vt->kernel->isExtern))
                     return AfterGpuWrappers;
             }
         }
@@ -452,8 +447,7 @@ b8 CaseNeedsDoWhileBreakLowering(const Span<const Stmt* const> statements)noexce
         const Stmt* s = statements[i];
         if(!s)
             continue;
-        const b8 isLast = (i + 1u == statements.size())
-            || (i + 2u == statements.size() && statements.back() && statements.back()->kind == StmtKind::Break);
+        const b8 isLast = (i + 1u == statements.size()) || (i + 2u == statements.size() && statements.back() && statements.back()->kind == StmtKind::Break);
         if(s->kind == StmtKind::Break && !isLast)
             return true;
         if(s->kind == StmtKind::Block || s->kind == StmtKind::If){
@@ -471,8 +465,7 @@ b8 TypeRefUsesLocalGpuVariantEnum(const TypeRef& type, const SymbolTable& symbol
         return false;
     if(const EnumDecl* ed = symbols.findEnum(type.name)){
         if(const GpuVariantEnumOwner* owner = symbols.findGpuVariantOwnerForEnum(ed)){
-            if((owner->pipeline && !owner->pipeline->isImported && !owner->pipeline->isExtern)
-                || (owner->kernel && !owner->kernel->isImported && !owner->kernel->isExtern))
+            if((owner->pipeline && !owner->pipeline->isImported && !owner->pipeline->isExtern) || (owner->kernel && !owner->kernel->isImported && !owner->kernel->isExtern))
                 return true;
         }
     }

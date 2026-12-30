@@ -25,12 +25,7 @@ class SoftwareBvhBuilder : NoCopy{
     private mut GpuKernelPipelineCache m_kernelPipelineCache;
     private mut RtSceneBvhState m_state;
 
-    public SoftwareBvhBuilder(
-        mut GraphicsRuntime graphics,
-        mut RendererShaderSystem shaderSystem,
-        mut GpuKernelPipelineCache kernelPipelineCache,
-        mut RtSceneBvhState state
-    ){
+    public SoftwareBvhBuilder(mut GraphicsRuntime graphics, mut RendererShaderSystem shaderSystem, mut GpuKernelPipelineCache kernelPipelineCache, mut RtSceneBvhState state){
         this.m_graphics = graphics;
         this.m_shaderSystem = shaderSystem;
         this.m_kernelPipelineCache = kernelPipelineCache;
@@ -101,14 +96,7 @@ u32 ComputeMeshTrianglePrimitiveCount(const u32 primitiveIndexCount){
     return primitiveIndexCount / s_RayTracingTriangleIndexCount;
 }
 
-b8 MeshSwBvhResourcesReady(
-    const GpuKernelPipelineCache kernelPipelineCache,
-    const RtSceneBvhState state,
-    const BufferHandle nodeBuffer,
-    const BufferHandle parentBuffer,
-    const GpuDescriptorHandle nodeHeapHandle,
-    const GpuDescriptorHandle parentHeapHandle
-){
+b8 MeshSwBvhResourcesReady(const GpuKernelPipelineCache kernelPipelineCache, const RtSceneBvhState state, const BufferHandle nodeBuffer, const BufferHandle parentBuffer, const GpuDescriptorHandle nodeHeapHandle, const GpuDescriptorHandle parentHeapHandle){
     return
         nodeBuffer.valid()
         && parentBuffer.valid()

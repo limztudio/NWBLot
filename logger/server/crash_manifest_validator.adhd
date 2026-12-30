@@ -14,6 +14,10 @@ const StringView s_ManifestJsonFalseLiteral = "false";
 const StringView s_ManifestJsonQuote = "\"";
 const StringView s_ManifestJsonKeySuffix = "\": ";
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 Expected<usize> FindGeneratedCrashJsonValueCursor(const StringView manifest, const StringView key){
     usize cursor = manifest.find(s_ManifestJsonQuote);
     while(cursor < manifest.size()){
@@ -147,13 +151,7 @@ Expected<b8> FindGeneratedCrashJsonBoolValue(const StringView manifest, const St
     return MakeUnexpected(Failure());
 }
 
-b8 HasNonEmptyRequiredManifestSummary(
-    const StringView crashId,
-    const StringView platform,
-    const StringView reasonKind,
-    const StringView artifactStrategy,
-    const StringView event
-){
+b8 HasNonEmptyRequiredManifestSummary(const StringView crashId, const StringView platform, const StringView reasonKind, const StringView artifactStrategy, const StringView event){
     return !crashId.empty() && !platform.empty() && !reasonKind.empty() && !artifactStrategy.empty() && !event.empty();
 }
 
@@ -179,8 +177,19 @@ Expected<CrashPackageSummary, CrashIngestFailure> ValidateCrashManifest(const Pa
     const auto file = FindGeneratedCrashJsonStringValue(text, s_ManifestTriggerFileKey);
     const auto line = FindGeneratedCrashJsonUnsignedValue(text, s_ManifestTriggerLineKey);
     const auto strategy = FindGeneratedCrashJsonStringValue(text, s_ManifestArtifactStrategyKey);
-    if(!format.has_value() || !crashId.has_value() || !platform.has_value() || !reason.has_value() || !code.has_value()
-        || !thread.has_value() || !event.has_value() || !expression.has_value() || !message.has_value() || !file.has_value() || !line.has_value() || !strategy.has_value()
+    if(
+        !format.has_value()
+        || !crashId.has_value()
+        || !platform.has_value()
+        || !reason.has_value()
+        || !code.has_value()
+        || !thread.has_value()
+        || !event.has_value()
+        || !expression.has_value()
+        || !message.has_value()
+        || !file.has_value()
+        || !line.has_value()
+        || !strategy.has_value()
         || !HasGeneratedCrashJsonStringValue(text, s_ManifestApplicationKey)
         || !HasGeneratedCrashJsonStringValue(text, s_ManifestVersionKey)
         || !HasGeneratedCrashJsonStringValue(text, s_ManifestBuildIdKey)
@@ -193,7 +202,8 @@ Expected<CrashPackageSummary, CrashIngestFailure> ValidateCrashManifest(const Pa
         || !FindGeneratedCrashJsonUnsignedValue(text, s_ManifestFramePointerKey).has_value()
         || !HasGeneratedCrashJsonStringValue(text, s_ManifestTriggerCategoryKey)
         || !HasGeneratedCrashJsonStringValue(text, s_ManifestDumpDetailModeKey)
-        || !HasGeneratedCrashJsonStringValue(text, s_ManifestHandlerLifetimeKey))
+        || !HasGeneratedCrashJsonStringValue(text, s_ManifestHandlerLifetimeKey)
+    )
         return MakeUnexpected(MakeCrashIngestFailure("manifest.json is missing required fields"));
     if(format.value() != s_ManifestFormatValue)
         return MakeUnexpected(MakeCrashIngestFailure("manifest.json has unsupported crash package format"));

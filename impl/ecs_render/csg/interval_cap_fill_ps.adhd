@@ -25,11 +25,7 @@ class CsgIntervalCapFillPipeline{
         const VectorSingle capNormal = VectorSingle(cap.normal, 0.0f);
         const NwbMeshSurface surface = NwbCsgCapSurface(csgContextHeapSlot, cap, receiver, -capNormal);
 
-        const VectorSingle clampedBaseColor = Clamp(
-            VectorSingle(cast<f32>(surface.albedo.x), cast<f32>(surface.albedo.y), cast<f32>(surface.albedo.z), 0.0f),
-            VectorSingle(0.0f),
-            VectorSingle(1.0f)
-        );
+        const VectorSingle clampedBaseColor = Clamp(VectorSingle(cast<f32>(surface.albedo.x), cast<f32>(surface.albedo.y), cast<f32>(surface.albedo.z), 0.0f), VectorSingle(0.0f), VectorSingle(1.0f));
         const VectorHalf encodedNormal = NwbGBufferEncodeNormal(VectorSingle(surface.normal));
         const VectorHalf specularRoughness = NwbPackMeshSurfaceReflection(VectorHalf(surface.specularF0), surface.roughness);
 

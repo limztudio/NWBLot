@@ -54,15 +54,7 @@ class LayoutTree : NoCopy{
     }
 
     public b8 arrange(const Rect viewport){
-        return ArrangeLayoutTree(
-            Span<LayoutTreeNode>(this.m_nodes),
-            this.m_buildFailed,
-            viewport,
-            this.m_scratch,
-            this.m_inheritedClips,
-            this.m_stagedBoxes,
-            this.m_boxes
-        );
+        return ArrangeLayoutTree(Span<LayoutTreeNode>(this.m_nodes), this.m_buildFailed, viewport, this.m_scratch, this.m_inheritedClips, this.m_stagedBoxes, this.m_boxes);
     }
 
     public u32 nodeCount()const{

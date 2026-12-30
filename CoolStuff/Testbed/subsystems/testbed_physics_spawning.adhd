@@ -123,52 +123,19 @@ EntityID SpawnTestbedMeshPrimitive(
     return id;
 }
 
-EntityID SpawnPhysicsStaticBox(
-    const TestbedPrefabs prefabs,
-    const AssetManager assetManager,
-    mut World world,
-    const VectorSingle pos,
-    const VectorSingle scale,
-    const f32 friction,
-    const f32 restitution
-){
+EntityID SpawnPhysicsStaticBox(const TestbedPrefabs prefabs, const AssetManager assetManager, mut World world, const VectorSingle pos, const VectorSingle scale, const f32 friction, const f32 restitution){
     return SpawnTestbedMeshPrimitive(prefabs.staticBox, assetManager, world, pos, scale, BodyType::Static, VectorSingle(0.0f), 1.0f, friction, restitution);
 }
 
-EntityID SpawnPhysicsDynamicBox(
-    const TestbedPrefabs prefabs,
-    const AssetManager assetManager,
-    mut World world,
-    const VectorSingle pos,
-    const VectorSingle scale,
-    const f32 friction,
-    const f32 restitution
-){
+EntityID SpawnPhysicsDynamicBox(const TestbedPrefabs prefabs, const AssetManager assetManager, mut World world, const VectorSingle pos, const VectorSingle scale, const f32 friction, const f32 restitution){
     return SpawnTestbedMeshPrimitive(prefabs.dynamicBox, assetManager, world, pos, scale, BodyType::Dynamic, VectorSingle(0.0f), 1.0f, friction, restitution);
 }
 
-EntityID SpawnPhysicsDynamicSphere(
-    const TestbedPrefabs prefabs,
-    const AssetManager assetManager,
-    mut World world,
-    const VectorSingle pos,
-    const VectorSingle scale,
-    const VectorSingle linVel,
-    const f32 density,
-    const f32 friction,
-    const f32 restitution
-){
+EntityID SpawnPhysicsDynamicSphere(const TestbedPrefabs prefabs, const AssetManager assetManager, mut World world, const VectorSingle pos, const VectorSingle scale, const VectorSingle linVel, const f32 density, const f32 friction, const f32 restitution){
     return SpawnTestbedMeshPrimitive(prefabs.sphere, assetManager, world, pos, scale, BodyType::Dynamic, linVel, density, friction, restitution);
 }
 
-void BindVehicleWheelVisuals(
-    const TestbedPrefabs prefabs,
-    const AssetManager assetManager,
-    const VectorSingle vehPos,
-    mut World world,
-    mut VehicleComponent vc,
-    mut Vector<EntityID> outEntities
-){
+void BindVehicleWheelVisuals(const TestbedPrefabs prefabs, const AssetManager assetManager, const VectorSingle vehPos, mut World world, mut VehicleComponent vc, mut Vector<EntityID> outEntities){
     vc.wheelEntities.reserve(vc.wheels.size());
     for(usize wi = 0u; wi < vc.wheels.size(); ++wi){
         const VehicleWheelDef wheel = vc.wheels[wi];
@@ -191,11 +158,7 @@ void BindVehicleWheelVisuals(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void TrackSpawnedTestbedEntity(
-    const EntityID entity,
-    mut Vector<EntityID> allEntities,
-    mut EntityID outSelectedEntity
-){
+void TrackSpawnedTestbedEntity(const EntityID entity, mut Vector<EntityID> allEntities, mut EntityID outSelectedEntity){
     if(!entity.valid())
         return;
     allEntities.push_back(entity);
@@ -237,13 +200,7 @@ EntityID SpawnTestbedRagdollEntity(mut World world, const VectorSingle pos, cons
     return ent.id();
 }
 
-EntityID SpawnTestbedVehicleEntity(
-    const TestbedPrefabs prefabs,
-    const AssetManager assetManager,
-    const VectorSingle pos,
-    mut World world,
-    mut Vector<EntityID> outEntities
-){
+EntityID SpawnTestbedVehicleEntity(const TestbedPrefabs prefabs, const AssetManager assetManager, const VectorSingle pos, mut World world, mut Vector<EntityID> outEntities){
     TransformComponent chassisXf;
     chassisXf.position = f32x4(pos, 0.0f);
     chassisXf.rotation = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
@@ -299,12 +256,7 @@ EntityID SpawnShowcaseForceFieldEntity(
     return ent.id();
 }
 
-EntityID SpawnShowcaseBasicShape(
-    mut World world,
-    const ShapeType shapeType,
-    const VectorSingle pos,
-    const BodyType bodyType
-){
+EntityID SpawnShowcaseBasicShape(mut World world, const ShapeType shapeType, const VectorSingle pos, const BodyType bodyType){
     Entity entity = world.createEntity();
     mut TransformComponent xf = entity.addComponent<TransformComponent>();
     xf.position = f32x4(pos, 0.0f);
@@ -349,15 +301,7 @@ EntityID SpawnShowcaseBasicShape(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void SpawnTestbedItem(
-    const TestbedSpawnKind kind,
-    const TestbedPrefabs prefabs,
-    const AssetManager assetManager,
-    mut World world,
-    mut TestbedShowcaseRefs refs,
-    mut Vector<EntityID> allEntities,
-    mut EntityID outSelectedEntity
-){
+void SpawnTestbedItem(const TestbedSpawnKind kind, const TestbedPrefabs prefabs, const AssetManager assetManager, mut World world, mut TestbedShowcaseRefs refs, mut Vector<EntityID> allEntities, mut EntityID outSelectedEntity){
     const SceneCameraView cameraView = ResolveSceneCameraView(world);
     if(!cameraView.valid())
         return;
@@ -464,12 +408,7 @@ void SpawnTestbedItem(
     }
 }
 
-void ShootTestbedProjectileTracked(
-    const TestbedPrefabs prefabs,
-    const AssetManager assetManager,
-    mut World world,
-    mut Vector<EntityID> outEntities
-){
+void ShootTestbedProjectileTracked(const TestbedPrefabs prefabs, const AssetManager assetManager, mut World world, mut Vector<EntityID> outEntities){
     const SceneCameraView cameraView = ResolveSceneCameraView(world);
     if(!cameraView.valid())
         return;
@@ -477,17 +416,7 @@ void ShootTestbedProjectileTracked(
     const MatrixSingle basis = BuildSceneViewBasis(VectorSingle(camXf.position), SafeNormalizeQuat(VectorSingle(camXf.rotation)));
     const VectorSingle camPos = basis[3u];
     const VectorSingle camFwd = basis[2u];
-    const EntityID projId = SpawnPhysicsDynamicSphere(
-        prefabs,
-        assetManager,
-        world,
-        camPos + camFwd * 1.1f,
-        VectorSingle(0.24f, 0.24f, 0.24f, 0.0f),
-        camFwd * 18.0f,
-        3.0f,
-        0.4f,
-        0.45f
-    );
+    const EntityID projId = SpawnPhysicsDynamicSphere(prefabs, assetManager, world, camPos + camFwd * 1.1f, VectorSingle(0.24f, 0.24f, 0.24f, 0.0f), camFwd * 18.0f, 3.0f, 0.4f, 0.45f);
     if(projId.valid()){
         if(world.hasComponent<RigidBodyComponent>(projId)){
             mut RigidBodyComponent rb = world.getComponent<RigidBodyComponent>(projId);

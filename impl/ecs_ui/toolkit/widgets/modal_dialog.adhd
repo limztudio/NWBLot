@@ -79,18 +79,18 @@ class DialogState : NoCopy{
 
 
 b8 IsValidDialogOptions(const DialogOptions options){
-    return IsFinite(VectorSingle(options.size.x, options.size.y, 0.0f, 0.0f))
-        && options.size.x > 0.0f
-        && options.size.y > 0.0f;
+    return IsFinite(VectorSingle(options.size.x, options.size.y, 0.0f, 0.0f)) && options.size.x > 0.0f && options.size.y > 0.0f;
 }
 
 b8 IsValidDialogStyle(const DialogStyle style){
-    return IsValidPaintColor(style.headerDividerColor)
+    return
+        IsValidPaintColor(style.headerDividerColor)
         && IsValidPaintColor(style.closeIconColor)
         && IsBoundedUiPadding(style.bodyPadding)
         && IsFinite(VectorSingle(style.headerHeight, style.closeButtonSize, 0.0f, 0.0f))
         && style.headerHeight > 0.0f
-        && style.closeButtonSize > 0.0f;
+        && style.closeButtonSize > 0.0f
+    ;
 }
 
 void ApplySkinPaletteToDialogStyle(const UiSkinPalette palette, mut DialogStyle style){

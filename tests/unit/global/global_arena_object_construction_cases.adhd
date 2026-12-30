@@ -115,26 +115,20 @@ void VerifyArrayOwnerReentry<S, const usize Empty>(mut S oldStorage, mut S newSt
 
 void VerifyArenaObjectConstruction_RawObjectFailureReleasesAlignedStorageAndConstructedMembers(){
     HeapStorageHandle storage(s_GlobalArenaCaseArenaObjectRawConstructorFailure);
-    VerifyConstructionFailure(storage, 1u, lambda[mut storage](mut ConstructionState state) -> b8{
-        return ProbePresent(OwnRawScalar(storage, state));
-    });
+    VerifyConstructionFailure(storage, 1u, lambda[mut storage](mut ConstructionState state) -> b8{ return ProbePresent(OwnRawScalar(storage, state)); });
     EXPECT_EQ(storage.memoryStats().usedBytes, 0u);
 }
 
 void VerifyArenaObjectConstruction_GenericUniqueObjectFailureReleasesAlignedStorageAndConstructedMembers(){
     HeapStorageHandle storage(s_GlobalArenaCaseArenaObjectGenericConstructorFailure);
-    VerifyConstructionFailure(storage, 1u, lambda[mut storage](mut ConstructionState state) -> b8{
-        return ProbePresent(GenericObject<ScalarKind>(storage, storage, state));
-    });
+    VerifyConstructionFailure(storage, 1u, lambda[mut storage](mut ConstructionState state) -> b8{ return ProbePresent(GenericObject<ScalarKind>(storage, storage, state)); });
     EXPECT_EQ(storage.memoryStats().usedBytes, 0u);
 }
 
 
 void VerifyArenaObjectConstruction_GenericArrayFailureDestroysOnlyCompletedElementsAndReleasesStorage(){
     HeapStorageHandle storage(s_GlobalArenaCaseArenaObjectGenericArrayFailure);
-    VerifyConstructionFailure(storage, 3u, lambda[mut storage](mut ConstructionState state) -> b8{
-        return ProbePresent(GenericObject<ProbeArrayKind>(storage, 4u));
-    });
+    VerifyConstructionFailure(storage, 3u, lambda[mut storage](mut ConstructionState state) -> b8{ return ProbePresent(GenericObject<ProbeArrayKind>(storage, 4u)); });
     EXPECT_EQ(storage.memoryStats().usedBytes, 0u);
 }
 

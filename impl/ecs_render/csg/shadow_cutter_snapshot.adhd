@@ -88,7 +88,8 @@ b8 HasActiveShadowCsgRange(const CsgShadowReceiverRangeGpu range){
 }
 
 b8 ShadowCsgCutterEquals(const NwbCsgCutter lhs, const NwbCsgCutter rhs){
-    return lhs.shapeType == rhs.shapeType
+    return
+        lhs.shapeType == rhs.shapeType
         && lhs.worldToShapeScaleBound == rhs.worldToShapeScaleBound
         && lhs.localHalfExtentsXY == rhs.localHalfExtentsXY
         && lhs.localHalfExtentsZFlags == rhs.localHalfExtentsZFlags
@@ -96,7 +97,8 @@ b8 ShadowCsgCutterEquals(const NwbCsgCutter lhs, const NwbCsgCutter rhs){
         && All(VectorSingle(lhs.worldToShapeRow1) == VectorSingle(rhs.worldToShapeRow1))
         && All(VectorSingle(lhs.worldToShapeRow2) == VectorSingle(rhs.worldToShapeRow2))
         && All(VectorSingle(lhs.parameter0) == VectorSingle(rhs.parameter0))
-        && All(VectorSingle(lhs.parameter1) == VectorSingle(rhs.parameter1));
+        && All(VectorSingle(lhs.parameter1) == VectorSingle(rhs.parameter1))
+    ;
 }
 
 void AppendReceiverCutters(
@@ -127,24 +129,9 @@ void AppendReceiverCutters(
         const MatrixSingle shapeToWorld = MatrixSingle(cutter.shapeToWorld);
         const MatrixSingle worldToShape = MatrixSingle(cutter.worldToShape);
         const Span<u8> parameters(cutter.parameterBytes);
-        CsgSnapshotIdentityBuilder().updateShadowCutterSnapshotHashes(
-            cutter.entity,
-            cutter.shapeType,
-            worldToShape,
-            shapeToWorld,
-            parameters,
-            snapshot.contentIdentity,
-            snapshot.identity
-        );
+        CsgSnapshotIdentityBuilder().updateShadowCutterSnapshotHashes(cutter.entity, cutter.shapeType, worldToShape, shapeToWorld, parameters, snapshot.contentIdentity, snapshot.identity);
         const usize prevCutterCount = snapshot.cutters.size();
-        AppendShadowCutterRecord(
-            cutter.shapeTypeId,
-            worldToShape,
-            shapeToWorld,
-            parameters,
-            range,
-            snapshot.cutters
-        );
+        AppendShadowCutterRecord(cutter.shapeTypeId, worldToShape, shapeToWorld, parameters, range, snapshot.cutters);
         if(snapshot.cutters.size() > prevCutterCount){
             hasAnyCutters = true;
             if(!cutter.finiteBounds){
@@ -191,10 +178,7 @@ void AppendReceiverCutters(
             for(u32 k = 0u; k < count; ++k){
                 const usize lhsIdx = cast<usize>(candidateFirst + k);
                 const usize rhsIdx = cast<usize>(newFirst + k);
-                if(
-                    snapshot.cutterEntityIds[lhsIdx] != snapshot.cutterEntityIds[rhsIdx]
-                    || !ShadowCsgCutterEquals(snapshot.cutters[lhsIdx], snapshot.cutters[rhsIdx])
-                ){
+                if(snapshot.cutterEntityIds[lhsIdx] != snapshot.cutterEntityIds[rhsIdx] || !ShadowCsgCutterEquals(snapshot.cutters[lhsIdx], snapshot.cutters[rhsIdx])){
                     matched = false;
                     break;
                 }

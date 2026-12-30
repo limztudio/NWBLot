@@ -148,14 +148,11 @@ PointerGesture MakeUiSliderBehaviorGesture(const UiSliderBehaviorTests self, con
 }
 
 b8 BeginUiSliderPopupParent(mut UiSliderPopupTests self, const u64 generation){
-    return self.begin(generation)
-        && self.m_builder.beginPopup(s_UiFixtureParentPopupKey, MakeNestedParentPopupOptions(), self.m_parent)
-        && self.m_builder.slider(s_UiSliderKey, MakeSliderFixtureOptions(), self.m_state);
+    return self.begin(generation) && self.m_builder.beginPopup(s_UiFixtureParentPopupKey, MakeNestedParentPopupOptions(), self.m_parent) && self.m_builder.slider(s_UiSliderKey, MakeSliderFixtureOptions(), self.m_state);
 }
 
 b8 BeginUiSliderPopupChild(mut UiSliderPopupTests self){
-    return self.m_builder.beginPopup(s_UiFixtureChildPopupKey, MakeNestedChildPopupOptions(), self.m_child)
-        && self.m_builder.slider(s_UiSliderKey, MakeSliderFixtureOptions(), self.m_childState);
+    return self.m_builder.beginPopup(s_UiFixtureChildPopupKey, MakeNestedChildPopupOptions(), self.m_child) && self.m_builder.slider(s_UiSliderKey, MakeSliderFixtureOptions(), self.m_childState);
 }
 
 b8 DeclareUiSliderPopupFamily(mut UiSliderPopupTests self, const u64 generation){

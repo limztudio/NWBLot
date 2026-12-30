@@ -25,16 +25,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NwbRayTraceGeometryHit NwbRayTraceCsgBoundaryGeometry(
-    const u32 contextSlot,
-    const u32 materialSlot,
-    const u32 instanceIndex,
-    const VectorSingle origin,
-    const VectorSingle direction,
-    const f32 minimum,
-    const f32 maximum,
-    const NwbCsgRayBoundary boundary
-){
+NwbRayTraceGeometryHit NwbRayTraceCsgBoundaryGeometry(const u32 contextSlot, const u32 materialSlot, const u32 instanceIndex, const VectorSingle origin, const VectorSingle direction, const f32 minimum, const f32 maximum, const NwbCsgRayBoundary boundary){
     NwbRayTraceGeometryHit geometry;
     geometry.queryBudgetUnits = 1u;
     geometry.distance = maximum;
@@ -128,10 +119,7 @@ NwbRayTraceGeometryHit NwbRayTraceCsgBoundaryGeometry(
                     geometry.distance = minimum;
                     return geometry;
                 }
-                const b8 boundaryMatch =
-                    interval.y > interval.x
-                    && interval.y > 0.0f
-                    && (NwbCsgRaySameDistance(interval.x, boundary.distance) || NwbCsgRaySameDistance(interval.y, boundary.distance));
+                const b8 boundaryMatch = interval.y > interval.x && interval.y > 0.0f && (NwbCsgRaySameDistance(interval.x, boundary.distance) || NwbCsgRaySameDistance(interval.y, boundary.distance));
 #else
                 Array<f32x2u, s_ShaderCsgMaxIntervalsPerCutter> intervals;
                 u32 intervalCount = 0u;
@@ -154,11 +142,7 @@ NwbRayTraceGeometryHit NwbRayTraceCsgBoundaryGeometry(
                 if(!boundaryMatch)
                     continue;
                 VectorSingle otherNormal = VectorSingle(0.0f);
-                if(
-                    !NwbCsgCutterNormalUnique(other, worldPosition)
-                    || !NwbCsgCutterCapNormal(other, worldPosition, otherNormal)
-                    || Dot(otherNormal.xyz, geomNormal.xyz) < 1.0f - s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon
-                ){
+                if(!NwbCsgCutterNormalUnique(other, worldPosition) || !NwbCsgCutterCapNormal(other, worldPosition, otherNormal) || Dot(otherNormal.xyz, geomNormal.xyz) < 1.0f - s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon){
                     geometry.failure = s_ShaderCsgRayFailureAmbiguousNormal;
                     geometry.distance = minimum;
                     return geometry;
@@ -434,11 +418,7 @@ void NwbRayTraceCsgClosestGeometryHitWithFastHint(
                 const NwbBvhNode skipRoot = NwbCsgRayReceiverRoot(skipRec);
                 if(
                     NwbCsgRayPointOutsideObjectAabb(skipRec, skipRoot, p0, 0.0f)
-                    && (
-                        !fastHit
-                        || closest.distance < fastDistance - s_ShaderCsgBoundsEpsilon
-                        || NwbCsgRayPointOutsideObjectAabb(skipRec, skipRoot, o3 + d3 * closest.distance, s_ShaderCsgBoundsEpsilon)
-                    )
+                    && (!fastHit || closest.distance < fastDistance - s_ShaderCsgBoundsEpsilon || NwbCsgRayPointOutsideObjectAabb(skipRec, skipRoot, o3 + d3 * closest.distance, s_ShaderCsgBoundsEpsilon))
                 )
                     continue;
 #if NWB_CSG_SINGLE_CUTTER

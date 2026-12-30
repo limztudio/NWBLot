@@ -54,19 +54,7 @@ class ShadowReprojectMergePipeline{
         );
 
         for(u32 slot = slotStart; slot < slotEnd; ++slot){
-            const NwbShadowMergeResult result = NwbShadowMergeChannel(
-                texel,
-                reprojection.texel,
-                hw,
-                hh,
-                slot,
-                valid,
-                historyAccepted,
-                softTrace,
-                historyIn,
-                momentsIn,
-                validTapMask
-            );
+            const NwbShadowMergeResult result = NwbShadowMergeChannel(texel, reprojection.texel, hw, hh, slot, valid, historyAccepted, softTrace, historyIn, momentsIn, validTapMask);
             historyOut.store(u32x3u(h.x, h.y, slot), result.history);
             momentsOut.store(u32x3u(h.x, h.y, slot), result.moments);
         }

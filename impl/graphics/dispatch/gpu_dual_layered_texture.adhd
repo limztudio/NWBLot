@@ -29,18 +29,8 @@ extern GpuConstCpuTextureCube<T> MakeGpuConstCpuTextureCube<T>(const auto contai
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 EnsureOwnedDualTexture2DArrayStaging(
-    const TextureDesc srcDesc,
-    mut Device device,
-    mut StagingTextureHandle staging,
-    mut TextureDesc cachedDesc
-){
-    if(staging.valid()
-        && cachedDesc.width == srcDesc.width
-        && cachedDesc.height == srcDesc.height
-        && cachedDesc.arraySize == srcDesc.arraySize
-        && cachedDesc.format == srcDesc.format
-        && cachedDesc.queueSharing == srcDesc.queueSharing)
+b8 EnsureOwnedDualTexture2DArrayStaging(const TextureDesc srcDesc, mut Device device, mut StagingTextureHandle staging, mut TextureDesc cachedDesc){
+    if(staging.valid() && cachedDesc.width == srcDesc.width && cachedDesc.height == srcDesc.height && cachedDesc.arraySize == srcDesc.arraySize && cachedDesc.format == srcDesc.format && cachedDesc.queueSharing == srcDesc.queueSharing)
         return true;
     const Expected<StagingTextureHandle> stRes = device.createStagingTexture(srcDesc, CpuAccessMode::Read);
     if(!stRes.has_value())
@@ -50,32 +40,15 @@ b8 EnsureOwnedDualTexture2DArrayStaging(
     return true;
 }
 
-b8 IsOwnedDualTexture2DArrayReadbackReady<T>(
-    const GpuDualTexture2DArraySyncState<T> sync,
-    mut Device device
-){
+b8 IsOwnedDualTexture2DArrayReadbackReady<T>(const GpuDualTexture2DArraySyncState<T> sync, mut Device device){
     return sync.common.canApplyReadback() && sync.readback.isReady(device);
 }
 
-b8 ReadOwnedDualArrayStagingSlice<T>(
-    const TextureSlice slice,
-    const usize offset,
-    const usize count,
-    mut Device device,
-    mut StagingTextureHandle staging,
-    mut Span<T> allTexels
-){
+b8 ReadOwnedDualArrayStagingSlice<T>(const TextureSlice slice, const usize offset, const usize count, mut Device device, mut StagingTextureHandle staging, mut Span<T> allTexels){
     return device.readStagingTexture(allTexels.subspan(offset, count), staging.deref(), slice);
 }
 
-b8 FinishOwnedDualTexture2DArrayMappedReadback<T>(
-    const u32 width,
-    const u32 height,
-    const u32 arraySize,
-    mut Device device,
-    mut GpuDualTexture2DArraySyncState<T> sync,
-    mut Vector<T> outTexels
-){
+b8 FinishOwnedDualTexture2DArrayMappedReadback<T>(const u32 width, const u32 height, const u32 arraySize, mut Device device, mut GpuDualTexture2DArraySyncState<T> sync, mut Vector<T> outTexels){
     sync.readback.cancel();
     if(!sync.readbackStaging.valid() || width == 0u || height == 0u || arraySize == 0u)
         return false;
@@ -95,15 +68,7 @@ b8 FinishOwnedDualTexture2DArrayMappedReadback<T>(
     return true;
 }
 
-b8 SyncOwnedDualTexture2DArrayFromGpu<T>(
-    const u32 width,
-    const u32 height,
-    const u32 arraySize,
-    mut Device device,
-    mut RhiTexture srcTexture,
-    mut GpuDualTexture2DArraySyncState<T> sync,
-    mut Vector<T> outTexels
-){
+b8 SyncOwnedDualTexture2DArrayFromGpu<T>(const u32 width, const u32 height, const u32 arraySize, mut Device device, mut RhiTexture srcTexture, mut GpuDualTexture2DArraySyncState<T> sync, mut Vector<T> outTexels){
     const usize totalTexels = cast<usize>(width) * cast<usize>(height) * cast<usize>(arraySize);
     if(totalTexels == 0u){
         outTexels.clear();
@@ -130,11 +95,7 @@ b8 SyncOwnedDualTexture2DArrayFromGpu<T>(
         slice.arraySlice = sliceIdx;
         cmd.copyTexture(sync.readbackStaging.deref(), srcTexture, slice, slice);
     }
-    const Expected<QueueSubmissionToken> tokenRes = SubmitOwnedDualReadbackCommandList(
-        device,
-        cmd,
-        sync.common.lastGpuWriteToken
-    );
+    const Expected<QueueSubmissionToken> tokenRes = SubmitOwnedDualReadbackCommandList(device, cmd, sync.common.lastGpuWriteToken);
     if(!tokenRes.has_value())
         return false;
     if(!device.waitForSubmissionToken(tokenRes.value()))
@@ -156,11 +117,7 @@ class GpuOwnedDualTexture2DArray<T> : MoveOnly{
 
     public b8 valid()const{
         const u64 expectedCount = cast<u64>(this.width) * cast<u64>(this.height) * cast<u64>(this.arraySize);
-        return this.m_gpu.resource.valid()
-            && this.width > 0u
-            && this.height > 0u
-            && this.arraySize > 0u
-            && cast<u64>(this.m_cpuData.size()) == expectedCount;
+        return this.m_gpu.resource.valid() && this.width > 0u && this.height > 0u && this.arraySize > 0u && cast<u64>(this.m_cpuData.size()) == expectedCount;
     }
 
     public void initializeCpu(const usize count){
@@ -490,9 +447,7 @@ class GpuOwnedDualTextureCube<T> : MoveOnly{
 
     public b8 valid()const{
         const u64 expectedCount = cast<u64>(this.faceSize) * cast<u64>(this.faceSize) * 6ull;
-        return this.m_gpu.resource.valid()
-            && this.faceSize > 0u
-            && cast<u64>(this.m_cpuData.size()) == expectedCount;
+        return this.m_gpu.resource.valid() && this.faceSize > 0u && cast<u64>(this.m_cpuData.size()) == expectedCount;
     }
 
     public void initializeCpu(const usize count){
@@ -641,12 +596,7 @@ Expected<GpuOwnedDualTextureCube<T>> CreateOwnedGpuDualTextureCube<T>(mut Device
     return dual;
 }
 
-Expected<GpuOwnedDualTextureCube<T>> CreateOwnedGpuDualTextureCube<T>(
-    mut Device device,
-    const u32 faceSize,
-    const Format format,
-    const Name debugName
-){
+Expected<GpuOwnedDualTextureCube<T>> CreateOwnedGpuDualTextureCube<T>(mut Device device, const u32 faceSize, const Format format, const Name debugName){
     TextureDesc desc;
     desc.setWidth(faceSize)
         .setHeight(faceSize)

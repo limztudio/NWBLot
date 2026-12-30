@@ -119,13 +119,7 @@ Expected<AssetRef<T>> ReadGraphicsComponentReference<T>(const Path file, const M
     return ParseReservedAssetRefText<T>(file, prefix, field, text.value().text);
 }
 
-Expected<AssetRef<T>> ReadSingleGraphicsComponentReference<T, Entry>(
-    const Name virtualPath,
-    const Path file,
-    const MetascriptValue asset,
-    const StringView prefix,
-    mut Entry entry
-){
+Expected<AssetRef<T>> ReadSingleGraphicsComponentReference<T, Entry>(const Name virtualPath, const Path file, const MetascriptValue asset, const StringView prefix, mut Entry entry){
     if(!CheckMetadataAssetMap(file, asset, prefix) || !AssignCookEntryVirtualPath(virtualPath, file, prefix, entry))
         return MakeUnexpected(Failure());
     if(!ValidateMetadataAssetFields(file, asset, prefix, lambda[](const StringView key) -> b8{ return key == s_GraphicsComponentAssetField; }))
@@ -135,9 +129,7 @@ Expected<AssetRef<T>> ReadSingleGraphicsComponentReference<T, Entry>(
 
 Expected<ModelComponentCookEntry> ParseModelComponentCookMetadata(const Name virtualPath, const Path file, const MetascriptValue value){
     ModelComponentCookEntry entry;
-    const Expected<AssetRef<Model>> reference = ReadSingleGraphicsComponentReference<Model, ModelComponentCookEntry>(
-        virtualPath, file, value, s_ModelComponentDiagnosticPrefix, entry
-    );
+    const Expected<AssetRef<Model>> reference = ReadSingleGraphicsComponentReference<Model, ModelComponentCookEntry>(virtualPath, file, value, s_ModelComponentDiagnosticPrefix, entry);
     if(!reference.has_value())
         return MakeUnexpected(Failure());
     entry.component.model = reference.value();
@@ -148,9 +140,7 @@ Expected<ModelComponentCookEntry> ParseModelComponentCookMetadata(const Name vir
 
 Expected<MeshComponentCookEntry> ParseMeshComponentCookMetadata(const Name virtualPath, const Path file, const MetascriptValue value){
     MeshComponentCookEntry entry;
-    const Expected<AssetRef<Mesh>> reference = ReadSingleGraphicsComponentReference<Mesh, MeshComponentCookEntry>(
-        virtualPath, file, value, s_MeshComponentDiagnosticPrefix, entry
-    );
+    const Expected<AssetRef<Mesh>> reference = ReadSingleGraphicsComponentReference<Mesh, MeshComponentCookEntry>(virtualPath, file, value, s_MeshComponentDiagnosticPrefix, entry);
     if(!reference.has_value())
         return MakeUnexpected(Failure());
     entry.component.mesh = reference.value();
@@ -193,14 +183,14 @@ Expected<OpticalBoundaryMode> ReadRendererOpticalBoundaryMode(const Path file, c
 
 Expected<RendererComponentCookEntry> ParseRendererComponentCookMetadata(const Name virtualPath, const Path file, const MetascriptValue asset){
     RendererComponentCookEntry entry;
-    if(!CheckMetadataAssetMap(file, asset, s_RendererComponentDiagnosticPrefix)
+    if(
+        !CheckMetadataAssetMap(file, asset, s_RendererComponentDiagnosticPrefix)
         || !AssignCookEntryVirtualPath(virtualPath, file, s_RendererComponentDiagnosticPrefix, entry)
-        || !ValidateMetadataAssetFields(file, asset, s_RendererComponentDiagnosticPrefix, IsAllowedRendererComponentMetadataField))
+        || !ValidateMetadataAssetFields(file, asset, s_RendererComponentDiagnosticPrefix, IsAllowedRendererComponentMetadataField)
+    )
         return MakeUnexpected(Failure());
 
-    const Expected<AssetRef<Material>> material = ReadGraphicsComponentReference<Material>(
-        file, asset, s_RendererComponentDiagnosticPrefix, s_RendererComponentMaterialField
-    );
+    const Expected<AssetRef<Material>> material = ReadGraphicsComponentReference<Material>(file, asset, s_RendererComponentDiagnosticPrefix, s_RendererComponentMaterialField);
     if(!material.has_value())
         return MakeUnexpected(Failure());
     entry.component.material = material.value();
@@ -225,13 +215,7 @@ Expected<RendererComponentCookEntry> ParseRendererComponentCookMetadata(const Na
     return entry;
 }
 
-Expected<Name> ReadUnpaddedNameField(
-    const Path file,
-    const MetascriptValue asset,
-    const StringView prefix,
-    const StringView field,
-    const b8 required
-){
+Expected<Name> ReadUnpaddedNameField(const Path file, const MetascriptValue asset, const StringView prefix, const StringView field, const b8 required){
     const Expected<MetadataStringField> rawField = ReadMetadataStringField(file, asset, prefix, field, required);
     if(!rawField.has_value())
         return MakeUnexpected(Failure());
@@ -272,12 +256,7 @@ b8 ReadOptionalSkeletonSkinningModeField(const Path file, const MetascriptValue 
     return false;
 }
 
-Expected<f32x3x4> ReadMetadataAffineMatrix3x4Value(
-    const Path file,
-    const MetascriptValue value,
-    const StringView prefix,
-    const StringView field
-){
+Expected<f32x3x4> ReadMetadataAffineMatrix3x4Value(const Path file, const MetascriptValue value, const StringView prefix, const StringView field){
     if(!value.isList() || value.listView().size() != 12u){
         error("{} '{}': field '{}' entries must be 12-element numeric lists", prefix, file, field);
         return MakeUnexpected(Failure());
@@ -290,20 +269,10 @@ Expected<f32x3x4> ReadMetadataAffineMatrix3x4Value(
             return MakeUnexpected(Failure());
         elements[i] = element.value();
     }
-    return f32x3x4(
-        elements[0u], elements[1u], elements[2u], elements[3u],
-        elements[4u], elements[5u], elements[6u], elements[7u],
-        elements[8u], elements[9u], elements[10u], elements[11u]
-    );
+    return f32x3x4(elements[0u], elements[1u], elements[2u], elements[3u], elements[4u], elements[5u], elements[6u], elements[7u], elements[8u], elements[9u], elements[10u], elements[11u]);
 }
 
-b8 ReadOptionalAffineMatrix3x4Field(
-    const Path file,
-    const MetascriptValue asset,
-    const StringView prefix,
-    const StringView field,
-    mut MatrixSingle inOutMatrix
-){
+b8 ReadOptionalAffineMatrix3x4Field(const Path file, const MetascriptValue asset, const StringView prefix, const StringView field, mut MatrixSingle inOutMatrix){
     const Optional<const MetascriptValue> fieldVal = asset.borrowField(field);
     if(!fieldVal.has_value())
         return true;
@@ -314,13 +283,7 @@ b8 ReadOptionalAffineMatrix3x4Field(
     return true;
 }
 
-b8 ReadOptionalMatrix3x4ListField(
-    const Path file,
-    const MetascriptValue asset,
-    const StringView prefix,
-    const StringView field,
-    mut Vector<SkeletonJointMatrix> outMatrices
-){
+b8 ReadOptionalMatrix3x4ListField(const Path file, const MetascriptValue asset, const StringView prefix, const StringView field, mut Vector<SkeletonJointMatrix> outMatrices){
     if(!asset.hasField(field))
         return true;
     const Expected<Span<MetascriptValue>> listResult = ReadMetadataListField(file, asset, prefix, field);
@@ -342,15 +305,7 @@ b8 ReadOptionalMatrix3x4ListField(
     return true;
 }
 
-b8 ReadOptionalIntegerListField<OutT>(
-    const Path file,
-    const MetascriptValue asset,
-    const StringView prefix,
-    const StringView field,
-    const StringView overflowLabel,
-    const Func<64u, b8(const i64, mut OutT)> parseEntry,
-    mut Vector<OutT> outValues
-){
+b8 ReadOptionalIntegerListField<OutT>(const Path file, const MetascriptValue asset, const StringView prefix, const StringView field, const StringView overflowLabel, const Func<64u, b8(const i64, mut OutT)> parseEntry, mut Vector<OutT> outValues){
     if(!asset.hasField(field))
         return true;
     const Expected<Span<MetascriptValue>> listResult = ReadMetadataListField(file, asset, prefix, field);
@@ -376,13 +331,7 @@ b8 ReadOptionalIntegerListField<OutT>(
     return true;
 }
 
-b8 ReadOptionalParentJointListField(
-    const Path file,
-    const MetascriptValue asset,
-    const StringView prefix,
-    const StringView field,
-    mut Vector<u32> outParentJoints
-){
+b8 ReadOptionalParentJointListField(const Path file, const MetascriptValue asset, const StringView prefix, const StringView field, mut Vector<u32> outParentJoints){
     const borrow auto fileRef = file;
     const borrow StringView prefixRef = prefix;
     const borrow StringView fieldRef = field;
@@ -408,13 +357,7 @@ b8 ReadOptionalParentJointListField(
     );
 }
 
-b8 ReadOptionalByteListField(
-    const Path file,
-    const MetascriptValue asset,
-    const StringView prefix,
-    const StringView field,
-    mut Vector<u8> outBytes
-){
+b8 ReadOptionalByteListField(const Path file, const MetascriptValue asset, const StringView prefix, const StringView field, mut Vector<u8> outBytes){
     const borrow auto fileRef = file;
     const borrow StringView prefixRef = prefix;
     const borrow StringView fieldRef = field;
@@ -438,14 +381,14 @@ b8 ReadOptionalByteListField(
 
 Expected<MaterialInstanceComponentCookEntry> ParseMaterialInstanceComponentCookMetadata(const Name virtualPath, const Path file, const MetascriptValue asset){
     MaterialInstanceComponentCookEntry entry;
-    if(!CheckMetadataAssetMap(file, asset, s_MaterialInstanceComponentDiagnosticPrefix)
+    if(
+        !CheckMetadataAssetMap(file, asset, s_MaterialInstanceComponentDiagnosticPrefix)
         || !AssignCookEntryVirtualPath(virtualPath, file, s_MaterialInstanceComponentDiagnosticPrefix, entry)
-        || !ValidateMetadataAssetFields(file, asset, s_MaterialInstanceComponentDiagnosticPrefix, IsAllowedMaterialInstanceComponentMetadataField))
+        || !ValidateMetadataAssetFields(file, asset, s_MaterialInstanceComponentDiagnosticPrefix, IsAllowedMaterialInstanceComponentMetadataField)
+    )
         return MakeUnexpected(Failure());
 
-    const Expected<MetadataStringField> interfaceField = ReadMetadataStringField(
-        file, asset, s_MaterialInstanceComponentDiagnosticPrefix, s_MaterialInstanceInterfaceField, true
-    );
+    const Expected<MetadataStringField> interfaceField = ReadMetadataStringField(file, asset, s_MaterialInstanceComponentDiagnosticPrefix, s_MaterialInstanceInterfaceField, true);
     if(!interfaceField.has_value())
         return MakeUnexpected(Failure());
     const StringView trimmedInterface = TrimView(interfaceField.value().text);
@@ -499,10 +442,7 @@ Expected<MaterialInstanceComponentCookEntry> ParseMaterialInstanceComponentCookM
                 error("{} '{}': override '{}' has invalid typed value '{}'", s_MaterialInstanceComponentDiagnosticPrefix, fileTextRef, paramKey, paramValue.asString());
                 return false;
             }
-            const MaterialLayoutFieldType fieldType = MaterialLayoutFieldTypeFromParameterType(
-                cast<MaterialParameterValueType>(typed.value().meta.z),
-                typed.value().meta.w
-            );
+            const MaterialLayoutFieldType fieldType = MaterialLayoutFieldTypeFromParameterType(cast<MaterialParameterValueType>(typed.value().meta.z), typed.value().meta.w);
             if(!IsMaterialLayoutNumericFieldType(fieldType)){
                 error("{} '{}': override '{}' must have a numeric field type", s_MaterialInstanceComponentDiagnosticPrefix, fileTextRef, paramKey);
                 return false;
@@ -515,7 +455,8 @@ Expected<MaterialInstanceComponentCookEntry> ParseMaterialInstanceComponentCookM
             ov.value = MaterialTypedValueToLayoutValue(typed.value());
             entry.pendingOverrides.push_back(ov);
             return true;
-        }))
+        }
+        ))
             return MakeUnexpected(Failure());
 
         if(entry.pendingOverrides.size() > 1u)
@@ -537,9 +478,11 @@ Expected<MaterialInstanceComponentCookEntry> ParseMaterialInstanceComponentCookM
 
 Expected<SkeletonJointPaletteComponentCookEntry> ParseSkeletonJointPaletteComponentCookMetadata(const Name virtualPath, const Path file, const MetascriptValue asset){
     SkeletonJointPaletteComponentCookEntry entry;
-    if(!CheckMetadataAssetMap(file, asset, s_SkeletonJointPaletteComponentDiagnosticPrefix)
+    if(
+        !CheckMetadataAssetMap(file, asset, s_SkeletonJointPaletteComponentDiagnosticPrefix)
         || !AssignCookEntryVirtualPath(virtualPath, file, s_SkeletonJointPaletteComponentDiagnosticPrefix, entry)
-        || !ValidateMetadataAssetFields(file, asset, s_SkeletonJointPaletteComponentDiagnosticPrefix, IsAllowedSkeletonJointPaletteComponentMetadataField))
+        || !ValidateMetadataAssetFields(file, asset, s_SkeletonJointPaletteComponentDiagnosticPrefix, IsAllowedSkeletonJointPaletteComponentMetadataField)
+    )
         return MakeUnexpected(Failure());
 
     if(!ReadOptionalSkeletonSkinningModeField(file, asset, s_SkeletonJointPaletteComponentDiagnosticPrefix, entry.component.skinningMode))
@@ -553,9 +496,11 @@ Expected<SkeletonJointPaletteComponentCookEntry> ParseSkeletonJointPaletteCompon
 
 Expected<SkeletonPoseComponentCookEntry> ParseSkeletonPoseComponentCookMetadata(const Name virtualPath, const Path file, const MetascriptValue asset){
     SkeletonPoseComponentCookEntry entry;
-    if(!CheckMetadataAssetMap(file, asset, s_SkeletonPoseComponentDiagnosticPrefix)
+    if(
+        !CheckMetadataAssetMap(file, asset, s_SkeletonPoseComponentDiagnosticPrefix)
         || !AssignCookEntryVirtualPath(virtualPath, file, s_SkeletonPoseComponentDiagnosticPrefix, entry)
-        || !ValidateMetadataAssetFields(file, asset, s_SkeletonPoseComponentDiagnosticPrefix, IsAllowedSkeletonPoseComponentMetadataField))
+        || !ValidateMetadataAssetFields(file, asset, s_SkeletonPoseComponentDiagnosticPrefix, IsAllowedSkeletonPoseComponentMetadataField)
+    )
         return MakeUnexpected(Failure());
 
     if(!ReadOptionalSkeletonSkinningModeField(file, asset, s_SkeletonPoseComponentDiagnosticPrefix, entry.component.skinningMode))
@@ -571,21 +516,19 @@ Expected<SkeletonPoseComponentCookEntry> ParseSkeletonPoseComponentCookMetadata(
 
 Expected<SkinnedMeshBindingComponentCookEntry> ParseSkinnedMeshBindingComponentCookMetadata(const Name virtualPath, const Path file, const MetascriptValue asset){
     SkinnedMeshBindingComponentCookEntry entry;
-    if(!CheckMetadataAssetMap(file, asset, s_SkinnedMeshBindingComponentDiagnosticPrefix)
+    if(
+        !CheckMetadataAssetMap(file, asset, s_SkinnedMeshBindingComponentDiagnosticPrefix)
         || !AssignCookEntryVirtualPath(virtualPath, file, s_SkinnedMeshBindingComponentDiagnosticPrefix, entry)
-        || !ValidateMetadataAssetFields(file, asset, s_SkinnedMeshBindingComponentDiagnosticPrefix, IsAllowedSkinnedMeshBindingComponentMetadataField))
+        || !ValidateMetadataAssetFields(file, asset, s_SkinnedMeshBindingComponentDiagnosticPrefix, IsAllowedSkinnedMeshBindingComponentMetadataField)
+    )
         return MakeUnexpected(Failure());
 
-    const Expected<AssetRef<Skin>> skinRef = ReadGraphicsComponentReference<Skin>(
-        file, asset, s_SkinnedMeshBindingComponentDiagnosticPrefix, s_SkinnedMeshBindingSkinField
-    );
+    const Expected<AssetRef<Skin>> skinRef = ReadGraphicsComponentReference<Skin>(file, asset, s_SkinnedMeshBindingComponentDiagnosticPrefix, s_SkinnedMeshBindingSkinField);
     if(!skinRef.has_value())
         return MakeUnexpected(Failure());
     entry.component.skin = skinRef.value();
 
-    const Expected<Name> skeletonEntityName = ReadUnpaddedNameField(
-        file, asset, s_SkinnedMeshBindingComponentDiagnosticPrefix, s_SkinnedMeshBindingSkeletonEntityNameField, false
-    );
+    const Expected<Name> skeletonEntityName = ReadUnpaddedNameField(file, asset, s_SkinnedMeshBindingComponentDiagnosticPrefix, s_SkinnedMeshBindingSkeletonEntityNameField, false);
     if(!skeletonEntityName.has_value())
         return MakeUnexpected(Failure());
     entry.component.skeletonEntityName = skeletonEntityName.value();
@@ -594,14 +537,7 @@ Expected<SkinnedMeshBindingComponentCookEntry> ParseSkinnedMeshBindingComponentC
     return entry;
 }
 
-b8 ReadCsgMeshReceiverCookData(
-    const Name virtualPath,
-    const Path file,
-    const MetascriptValue asset,
-    const StringView prefix,
-    mut Name outVirtualPath,
-    mut CsgReceiverSettings outSettings
-){
+b8 ReadCsgMeshReceiverCookData(const Name virtualPath, const Path file, const MetascriptValue asset, const StringView prefix, mut Name outVirtualPath, mut CsgReceiverSettings outSettings){
     if(!ValidateOptionalSceneMetadataMap(file, asset, prefix))
         return false;
     TypedComponentCookEntry<CsgReceiverSettings> tempEntry;
@@ -623,12 +559,7 @@ b8 ReadCsgMeshReceiverCookData(
     return ReadOptionalMetadataBoolField(file, asset, prefix, s_CsgReceiverAffectTransparentPassField, outSettings.affectTransparentPass);
 }
 
-Expected<TypedComponentCookEntry<CsgMeshReceiverComponent<Kind>>> ParseCsgMeshReceiverComponentCookMetadata<AssetT : IComponent, const u8 Kind>(
-    const Name virtualPath,
-    const Path file,
-    const MetascriptValue asset,
-    const StringView prefix
-){
+Expected<TypedComponentCookEntry<CsgMeshReceiverComponent<Kind>>> ParseCsgMeshReceiverComponentCookMetadata<AssetT : IComponent, const u8 Kind>(const Name virtualPath, const Path file, const MetascriptValue asset, const StringView prefix){
     TypedComponentCookEntry<CsgMeshReceiverComponent<Kind>> entry;
     CsgReceiverSettings receiver;
     if(!ReadCsgMeshReceiverCookData(virtualPath, file, asset, prefix, entry.virtualPath, receiver))
@@ -640,22 +571,20 @@ Expected<TypedComponentCookEntry<CsgMeshReceiverComponent<Kind>>> ParseCsgMeshRe
 }
 
 Expected<StaticCsgMeshComponentCookEntry> ParseStaticCsgMeshComponentCookMetadata(const Name virtualPath, const Path file, const MetascriptValue asset){
-    return ParseCsgMeshReceiverComponentCookMetadata<StaticCsgMeshComponentAsset, 0u>(
-        virtualPath, file, asset, s_StaticCsgMeshComponentDiagnosticPrefix
-    );
+    return ParseCsgMeshReceiverComponentCookMetadata<StaticCsgMeshComponentAsset, 0u>(virtualPath, file, asset, s_StaticCsgMeshComponentDiagnosticPrefix);
 }
 
 Expected<SkinnedCsgMeshComponentCookEntry> ParseSkinnedCsgMeshComponentCookMetadata(const Name virtualPath, const Path file, const MetascriptValue asset){
-    return ParseCsgMeshReceiverComponentCookMetadata<SkinnedCsgMeshComponentAsset, 1u>(
-        virtualPath, file, asset, s_SkinnedCsgMeshComponentDiagnosticPrefix
-    );
+    return ParseCsgMeshReceiverComponentCookMetadata<SkinnedCsgMeshComponentAsset, 1u>(virtualPath, file, asset, s_SkinnedCsgMeshComponentDiagnosticPrefix);
 }
 
 Expected<CsgCutterComponentCookEntry> ParseCsgCutterComponentCookMetadata(const Name virtualPath, const Path file, const MetascriptValue asset){
     CsgCutterComponentCookEntry entry;
-    if(!CheckMetadataAssetMap(file, asset, s_CsgCutterComponentDiagnosticPrefix)
+    if(
+        !CheckMetadataAssetMap(file, asset, s_CsgCutterComponentDiagnosticPrefix)
         || !AssignCookEntryVirtualPath(virtualPath, file, s_CsgCutterComponentDiagnosticPrefix, entry)
-        || !ValidateMetadataAssetFields(file, asset, s_CsgCutterComponentDiagnosticPrefix, IsAllowedCsgCutterComponentMetadataField))
+        || !ValidateMetadataAssetFields(file, asset, s_CsgCutterComponentDiagnosticPrefix, IsAllowedCsgCutterComponentMetadataField)
+    )
         return MakeUnexpected(Failure());
 
     const Expected<Name> receiverGroup = ReadUnpaddedNameField(file, asset, s_CsgCutterComponentDiagnosticPrefix, s_CsgReceiverGroupField, false);

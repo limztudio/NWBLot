@@ -93,22 +93,18 @@ inline constexpr Array<MaterialTypeTableEntry, 45> s_MaterialTypeEntries = {{
     { .adhdTypeName = "GpuSampler",   .fieldType = MaterialFieldType::Sampler        },
 }};
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [[nodiscard]] MaterialFieldType::Enum ScalarFieldTypeForVector(const MaterialFieldType::Enum fieldType)noexcept{
     if(!MaterialMetadataExtractor::IsNumericFieldType(fieldType))
         return MaterialFieldType::None;
-    const u32 groupIndex = (static_cast<u32>(fieldType) - MaterialMetadataExtractor::s_FirstNumericFieldId)
-        / MaterialMetadataExtractor::s_ComponentsPerValueType;
-    return static_cast<MaterialFieldType::Enum>(
-        MaterialMetadataExtractor::s_FirstNumericFieldId + groupIndex * MaterialMetadataExtractor::s_ComponentsPerValueType
-    );
+    const u32 groupIndex = (static_cast<u32>(fieldType) - MaterialMetadataExtractor::s_FirstNumericFieldId) / MaterialMetadataExtractor::s_ComponentsPerValueType;
+    return static_cast<MaterialFieldType::Enum>(MaterialMetadataExtractor::s_FirstNumericFieldId + groupIndex * MaterialMetadataExtractor::s_ComponentsPerValueType);
 }
 
-[[nodiscard]] b8 PackDefaultComponent(
-    const MaterialFieldType::Enum fieldType,
-    const u32 componentIndex,
-    const u32 rawWord,
-    Array<u32, 4u>& inOutWords
-)noexcept{
+[[nodiscard]] b8 PackDefaultComponent(const MaterialFieldType::Enum fieldType, const u32 componentIndex, const u32 rawWord, Array<u32, 4u>& inOutWords)noexcept{
     if(componentIndex >= 4u || !MaterialMetadataExtractor::IsNumericFieldType(fieldType))
         return false;
 
@@ -117,9 +113,7 @@ inline constexpr Array<MaterialTypeTableEntry, 45> s_MaterialTypeEntries = {{
     case MaterialFieldType::b8:
     case MaterialFieldType::i8:
     case MaterialFieldType::u8:{
-        const u32 byteVal = (scalarType == MaterialFieldType::b8)
-            ? (rawWord != 0u ? 1u : 0u)
-            : (rawWord & 0xffu);
+        const u32 byteVal = (scalarType == MaterialFieldType::b8) ? (rawWord != 0u ? 1u : 0u) : (rawWord & 0xffu);
         const u32 shift = componentIndex * 8u;
         const u32 mask = ~(0xffu << shift);
         inOutWords[0] = (inOutWords[0] & mask) | (byteVal << shift);
@@ -160,11 +154,7 @@ inline constexpr Array<MaterialTypeTableEntry, 45> s_MaterialTypeEntries = {{
     return *value;
 }
 
-[[nodiscard]] Expected<f32> EvaluateConstFloatExpr(
-    const Expr* expr,
-    const SymbolTable& symbols,
-    const u32 depth
-)noexcept{
+[[nodiscard]] Expected<f32> EvaluateConstFloatExpr(const Expr* expr, const SymbolTable& symbols, const u32 depth)noexcept{
     if(!expr || depth > 16u)
         return MakeUnexpected(Failure{});
 
@@ -206,11 +196,7 @@ inline constexpr Array<MaterialTypeTableEntry, 45> s_MaterialTypeEntries = {{
     }
 }
 
-[[nodiscard]] Expected<u32> EvaluateScalarWord(
-    const Expr* expr,
-    const MaterialFieldType::Enum scalarType,
-    const SymbolTable& symbols
-)noexcept{
+[[nodiscard]] Expected<u32> EvaluateScalarWord(const Expr* expr, const MaterialFieldType::Enum scalarType, const SymbolTable& symbols)noexcept{
     if(!expr)
         return MakeUnexpected(Failure{});
 
@@ -328,17 +314,22 @@ inline constexpr Array<MaterialTypeTableEntry, 45> s_MaterialTypeEntries = {{
     return words;
 }
 
-[[nodiscard]] b8 MatchesMaterialLoader(
-    const MethodDecl& fn,
-    const SymbolTable& symbols,
-    const ClassDecl& context,
-    const ClassDecl* instance,
-    const b8 hasByteOffset
-)noexcept{
+[[nodiscard]] b8 MatchesMaterialLoader(const MethodDecl& fn, const SymbolTable& symbols, const ClassDecl& context, const ClassDecl* instance, const b8 hasByteOffset)noexcept{
     const usize paramCount = hasByteOffset ? (instance ? 3u : 2u) : 1u;
-    if(fn.params.size() != paramCount || !fn.returnType || !fn.hasBody || fn.isExtern || fn.isVariadic || fn.returnsReference
-        || !fn.templateParams.empty() || fn.declaringClass || !fn.ownerClassName.empty() || SymbolTable::IsShaderEntrypoint(fn)
-        || fn.isSynthesizedGpuHelper || (fn.isImported && fn.declaredBodylessInImport))
+    if(
+        fn.params.size() != paramCount
+        || !fn.returnType
+        || !fn.hasBody
+        || fn.isExtern
+        || fn.isVariadic
+        || fn.returnsReference
+        || !fn.templateParams.empty()
+        || fn.declaringClass
+        || !fn.ownerClassName.empty()
+        || SymbolTable::IsShaderEntrypoint(fn)
+        || fn.isSynthesizedGpuHelper
+        || (fn.isImported && fn.declaredBodylessInImport)
+    )
         return false;
 
     for(usize i = 0u; i < paramCount; ++i){
@@ -359,9 +350,21 @@ inline constexpr Array<MaterialTypeTableEntry, 45> s_MaterialTypeEntries = {{
 }
 
 [[nodiscard]] const ClassDecl* ResolveMaterialBlockClassForField(const FieldDecl& field, const SymbolTable& symbols)noexcept{
-    if(field.access != AccessSpecifier::Public || field.isStatic || field.isConst || field.isTransient || field.isReflect
-        || field.defaultExpr || field.hasCtorInit || field.isGloballyCoherent || !field.shaderSemantic.empty()
-        || !field.vertexFormat.empty() || field.hasVertexBufferIndex || field.isVertexInstanced || field.shaderInterpolationMask != 0u)
+    if(
+        field.access != AccessSpecifier::Public
+        || field.isStatic
+        || field.isConst
+        || field.isTransient
+        || field.isReflect
+        || field.defaultExpr
+        || field.hasCtorInit
+        || field.isGloballyCoherent
+        || !field.shaderSemantic.empty()
+        || !field.vertexFormat.empty()
+        || field.hasVertexBufferIndex
+        || field.isVertexInstanced
+        || field.shaderInterpolationMask != 0u
+    )
         return nullptr;
     const TypeRef* type = symbols.unwrapTypeAlias(field.type);
     if(!type || type->isFuncType || type->isAuto || type->refMode != ParamPassingMode::None || !type->templateArgs.empty())
@@ -371,12 +374,32 @@ inline constexpr Array<MaterialTypeTableEntry, 45> s_MaterialTypeEntries = {{
 }
 
 [[nodiscard]] b8 IsMaterialInterface(const ClassDecl& cls, const SymbolTable& symbols)noexcept{
-    if(cls.isExtern || cls.isAbstract || cls.isExtensible || cls.isSerialize || cls.isReflect || cls.isArenaOwner
-        || cls.isGpuPipeline || cls.isGpuStageIo || cls.isGpuSpecConstants || cls.isMaterialBlock() || cls.isMaterialPatch()
-        || cls.isMaterialContext || cls.isMaterialInstance || cls.recordAlignment || cls.isLogic || !cls.assetTypeName.empty()
-        || !cls.systemTypeName.empty() || cls.isSubsystem || !cls.componentTypeName.empty()
-        || !cls.templateParams.empty() || !cls.implementedInterfaces.empty() || !cls.friendClasses.empty()
-        || !cls.methods.empty() || cls.fields.empty())
+    if(
+        cls.isExtern
+        || cls.isAbstract
+        || cls.isExtensible
+        || cls.isSerialize
+        || cls.isReflect
+        || cls.isArenaOwner
+        || cls.isGpuPipeline
+        || cls.isGpuStageIo
+        || cls.isGpuSpecConstants
+        || cls.isMaterialBlock()
+        || cls.isMaterialPatch()
+        || cls.isMaterialContext
+        || cls.isMaterialInstance
+        || cls.recordAlignment
+        || cls.isLogic
+        || !cls.assetTypeName.empty()
+        || !cls.systemTypeName.empty()
+        || cls.isSubsystem
+        || !cls.componentTypeName.empty()
+        || !cls.templateParams.empty()
+        || !cls.implementedInterfaces.empty()
+        || !cls.friendClasses.empty()
+        || !cls.methods.empty()
+        || cls.fields.empty()
+    )
         return false;
     for(const FieldDecl* field : cls.fields){
         if(!field || !ResolveMaterialBlockClassForField(*field, symbols))
@@ -470,8 +493,7 @@ Expected<MaterialMetadataExtractor::ResolvedMaterialBindings, MaterialMetadataEx
         if(!fn || !__hidden_adhd_material_metadata::MatchesMaterialLoader(*fn, symbols, *bindings.contextClass, nullptr, false))
             continue;
         const TypeRef* result = symbols.unwrapTypeAlias(fn->returnType);
-        if(!result || result->isFuncType || !result->templateArgs.empty() || symbols.resolveRefMode(fn->returnType) != ParamPassingMode::None
-            || symbols.resolveBaseTypeName(result->name) != bindings.instanceClass->name)
+        if(!result || result->isFuncType || !result->templateArgs.empty() || symbols.resolveRefMode(fn->returnType) != ParamPassingMode::None || symbols.resolveBaseTypeName(result->name) != bindings.instanceClass->name)
             continue;
         if(bindings.instanceLoader && bindings.instanceLoader != fn){
             bindings.ambiguousInstanceLoader = true;
@@ -483,13 +505,7 @@ Expected<MaterialMetadataExtractor::ResolvedMaterialBindings, MaterialMetadataEx
     return bindings;
 }
 
-MethodDecl* MaterialMetadataExtractor::FindMaterialFieldLoader(
-    const SymbolTable& symbols,
-    const ResolvedMaterialBindings& bindings,
-    const MaterialBlockClassKind::Enum blockClass,
-    const MaterialFieldType::Enum fieldType,
-    b8* const outAmbiguous
-)noexcept{
+MethodDecl* MaterialMetadataExtractor::FindMaterialFieldLoader(const SymbolTable& symbols, const ResolvedMaterialBindings& bindings, const MaterialBlockClassKind::Enum blockClass, const MaterialFieldType::Enum fieldType, b8* const outAmbiguous)noexcept{
     if(outAmbiguous)
         *outAmbiguous = false;
     if(!bindings.contextClass || fieldType == MaterialFieldType::None || blockClass == MaterialBlockClassKind::None)
@@ -530,10 +546,7 @@ Expected<MaterialFieldType::Enum, MStringView> MaterialMetadataExtractor::Classi
     }
 
     const TypeRef* unwrapped = symbols.unwrapTypeAlias(typeRef);
-    if(!unwrapped
-        || unwrapped->isFuncType
-        || symbols.resolveRefMode(typeRef) != ParamPassingMode::None
-        || symbols.resolveRefMode(unwrapped) != ParamPassingMode::None){
+    if(!unwrapped || unwrapped->isFuncType || symbols.resolveRefMode(typeRef) != ParamPassingMode::None || symbols.resolveRefMode(unwrapped) != ParamPassingMode::None){
         return MakeUnexpected(MStringView("material fields must be scalar, packed numeric vector, GpuTexture2D, or GpuSampler values (arrays, references, and functions are not permitted)"));
     }
 
@@ -555,35 +568,17 @@ Expected<MaterialFieldType::Enum, MStringView> MaterialMetadataExtractor::Classi
     return *classified;
 }
 
-b8 MaterialMetadataExtractor::ValidateMaterialBlockClass(
-    const ClassDecl& blockClass,
-    const SymbolTable& symbols,
-    MetaArena& arena,
-    MVector<ParseError>& outErrors
-){
+b8 MaterialMetadataExtractor::ValidateMaterialBlockClass(const ClassDecl& blockClass, const SymbolTable& symbols, MetaArena& arena, MVector<ParseError>& outErrors){
     ExtractedMaterialBlock dummyBlock(arena);
     return ExtractBlock(blockClass, blockClass.name, 0u, symbols, arena, dummyBlock, outErrors);
 }
 
-b8 MaterialMetadataExtractor::ValidateMaterialInterfaceClass(
-    const ClassDecl& interfaceClass,
-    const SymbolTable& symbols,
-    MetaArena& arena,
-    MVector<ParseError>& outErrors
-){
+b8 MaterialMetadataExtractor::ValidateMaterialInterfaceClass(const ClassDecl& interfaceClass, const SymbolTable& symbols, MetaArena& arena, MVector<ParseError>& outErrors){
     ExtractedMaterialInterface dummyInterface(arena);
     return ExtractInterface(interfaceClass, symbols, arena, dummyInterface, outErrors);
 }
 
-b8 MaterialMetadataExtractor::ExtractBlock(
-    const ClassDecl& blockClass,
-    const MStringView blockInstanceName,
-    const u32 storageByteBegin,
-    const SymbolTable& symbols,
-    MetaArena& arena,
-    ExtractedMaterialBlock& outBlock,
-    MVector<ParseError>& outErrors
-){
+b8 MaterialMetadataExtractor::ExtractBlock(const ClassDecl& blockClass, const MStringView blockInstanceName, const u32 storageByteBegin, const SymbolTable& symbols, MetaArena& arena, ExtractedMaterialBlock& outBlock, MVector<ParseError>& outErrors){
     if(!blockClass.isMaterialConstant && !blockClass.isMaterialMutable){
         ReportAdhdDiagnosticClamped(arena, outErrors, blockClass.span, "expected '[material_constant]' or '[material_mutable]' on material block class");
         return false;
@@ -605,9 +600,7 @@ b8 MaterialMetadataExtractor::ExtractBlock(
 
     outBlock.name.assign(blockInstanceName.data(), blockInstanceName.size());
     outBlock.className.assign(blockClass.name.data(), blockClass.name.size());
-    outBlock.blockClass = blockClass.isMaterialConstant
-        ? MaterialBlockClassKind::MaterialConstant
-        : MaterialBlockClassKind::MaterialMutable;
+    outBlock.blockClass = blockClass.isMaterialConstant ? MaterialBlockClassKind::MaterialConstant : MaterialBlockClassKind::MaterialMutable;
     outBlock.storageByteBegin = storageByteBegin;
     outBlock.byteSize = 0u;
     outBlock.fields.clear();
@@ -693,13 +686,7 @@ b8 MaterialMetadataExtractor::ExtractBlock(
     return ok;
 }
 
-b8 MaterialMetadataExtractor::ExtractInterface(
-    const ClassDecl& interfaceClass,
-    const SymbolTable& symbols,
-    MetaArena& arena,
-    ExtractedMaterialInterface& outInterface,
-    MVector<ParseError>& outErrors
-){
+b8 MaterialMetadataExtractor::ExtractInterface(const ClassDecl& interfaceClass, const SymbolTable& symbols, MetaArena& arena, ExtractedMaterialInterface& outInterface, MVector<ParseError>& outErrors){
     if(!interfaceClass.isMaterialInterface){
         ReportAdhdDiagnosticClamped(arena, outErrors, interfaceClass.span, "expected a material interface consisting of public material block fields");
         return false;
@@ -769,14 +756,7 @@ b8 MaterialMetadataExtractor::ExtractInterface(
     return ok;
 }
 
-b8 MaterialMetadataExtractor::ExtractFromTranslationUnit(
-    const TranslationUnit& unit,
-    const SymbolTable& symbols,
-    const b8 includeImported,
-    MetaArena& arena,
-    MVector<ExtractedMaterialInterface>& outInterfaces,
-    MVector<ParseError>& outErrors
-){
+b8 MaterialMetadataExtractor::ExtractFromTranslationUnit(const TranslationUnit& unit, const SymbolTable& symbols, const b8 includeImported, MetaArena& arena, MVector<ExtractedMaterialInterface>& outInterfaces, MVector<ParseError>& outErrors){
     outInterfaces.clear();
     b8 ok = true;
 
@@ -803,10 +783,7 @@ b8 MaterialMetadataExtractor::ExtractFromTranslationUnit(
     return ok;
 }
 
-b8 MaterialMetadataExtractor::MayDeclareMaterialInterface(
-    const MStringView sourceText,
-    MetaArena& arena
-){
+b8 MaterialMetadataExtractor::MayDeclareMaterialInterface(const MStringView sourceText, MetaArena& arena){
     MStringView effectiveSource = sourceText;
     if(HasUtf8Bom(effectiveSource))
         effectiveSource.remove_prefix(TextDetail::s_Utf8BomByteCount);
@@ -842,9 +819,15 @@ b8 MaterialMetadataExtractor::MayDeclareMaterialInterface(
             if(type.type != TokenType::Identifier || type.text == KeywordSemantics::s_Const || BuiltinTypeSemantics::IsBuiltinTypeName(type.text))
                 break;
             Token field = lexer.next();
-            while(field.type == TokenType::Identifier || field.type == TokenType::ColonColon || field.type == TokenType::Less
-                || field.type == TokenType::Greater || field.type == TokenType::GreaterGreater || field.type == TokenType::Comma
-                || field.type == TokenType::IntegerLiteral)
+            while(
+                field.type == TokenType::Identifier
+                || field.type == TokenType::ColonColon
+                || field.type == TokenType::Less
+                || field.type == TokenType::Greater
+                || field.type == TokenType::GreaterGreater
+                || field.type == TokenType::Comma
+                || field.type == TokenType::IntegerLiteral
+            )
                 field = lexer.next();
             if(field.type != TokenType::Semicolon)
                 break;
@@ -941,13 +924,7 @@ void ResolveMaterialTypes(MetaArena& arena, TranslationUnit& unit, const SymbolT
         MStringView name;
         ParamPassingMode::Enum mode;
     };
-    auto addSynthMethod = [&](
-        ClassDecl& owner,
-        const MStringView name,
-        const MStringView returnTypeName,
-        const b8 isConstMethod,
-        const Span<const SynthByteSpanParam> byteSpanParams
-    ){
+    auto addSynthMethod = [&](ClassDecl& owner, const MStringView name, const MStringView returnTypeName, const b8 isConstMethod, const Span<const SynthByteSpanParam> byteSpanParams){
         MethodDecl* m = AllocateAstNode<MethodDecl>(arena);
         m->name = InternArenaString(arena, name);
         m->returnType = makeSimpleTypeRef(returnTypeName, owner.span);

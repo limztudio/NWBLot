@@ -57,12 +57,7 @@ struct PacketMergeSummary{
     }
     for(const GpuTaskResourceUse& use : GpuTaskGraphCompilerDetail::CompilerGraphAccess::TaskResourceUses(graph, task)){
         const GpuExternalCompletionId initialCompletion = GpuTaskGraphCompilerDetail::CompilerGraphAccess::ResourceNode(graph, use.resource.index).initialAvailabilityCompletion;
-        if(
-            initialCompletion.valid()
-            && use.resource.index < seenInitialAvailability.size()
-            && seenInitialAvailability[use.resource.index] == 0u
-            && isBlockingExternalCompletion(initialCompletion)
-        )
+        if(initialCompletion.valid() && use.resource.index < seenInitialAvailability.size() && seenInitialAvailability[use.resource.index] == 0u && isBlockingExternalCompletion(initialCompletion))
             return true;
     }
     return false;
@@ -99,7 +94,11 @@ static void AccumulatePacketMergeSummary(
 }
 
 
-[[nodiscard]] Expected<GpuSubmissionPacketRange> ResolvePacketTimingEnvelope(const GpuTaskGraph::DeclarationReadView& graph, const GpuTaskGraphPacketTimingEnvelopeOptions& options, GpuTaskGraphCompilerDetail::GpuTaskGraphCompiledPlanStorage& compiledPlan)noexcept{
+[[nodiscard]] Expected<GpuSubmissionPacketRange> ResolvePacketTimingEnvelope(
+    const GpuTaskGraph::DeclarationReadView& graph,
+    const GpuTaskGraphPacketTimingEnvelopeOptions& options,
+    GpuTaskGraphCompilerDetail::GpuTaskGraphCompiledPlanStorage& compiledPlan
+)noexcept{
     const b8 hasFirstTask = options.firstTask.valid();
     const b8 hasLastTask = options.lastTask.valid();
     if(hasFirstTask != hasLastTask)
@@ -311,10 +310,7 @@ namespace GpuTaskGraphCompilerDetail{
             __hidden_gpu_task_graph_compiler_packetization::AccumulatePacketMergeSummary(task, taskID, assignment.queue, analysis, assignments, trackConsumerFrontiers, precedingPacketSummary);
         }
         for(const GpuTaskResourceUse& use : CompilerGraphAccess::TaskResourceUses(graph, task)){
-            if(
-                CompilerGraphAccess::ResourceNode(graph, use.resource.index).initialAvailabilityCompletion.valid()
-                && use.resource.index < seenInitialAvailability.size()
-            )
+            if(CompilerGraphAccess::ResourceNode(graph, use.resource.index).initialAvailabilityCompletion.valid() && use.resource.index < seenInitialAvailability.size())
                 seenInitialAvailability[use.resource.index] = 1u;
         }
         compiledPlan.packetTasks.push_back(taskID);

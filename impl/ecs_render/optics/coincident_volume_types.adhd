@@ -59,13 +59,7 @@ b8 ValidCoincidentOpticalVolumeCandidate(const CoincidentOpticalVolumeCandidate 
 }
 
 b8 RendererComponentOpticalVolumeMergingEnabled(const RendererComponent renderer){
-    return
-        renderer.visible
-        && (
-            renderer.opticalVolumeCoincidence == OpticalVolumeCoincidence::IdenticalMaterial
-            || (renderer.opticalVolumeCoincidence == OpticalVolumeCoincidence::SharedGroup && renderer.opticalVolumeGroup != s_NameNone)
-        )
-    ;
+    return renderer.visible && (renderer.opticalVolumeCoincidence == OpticalVolumeCoincidence::IdenticalMaterial || (renderer.opticalVolumeCoincidence == OpticalVolumeCoincidence::SharedGroup && renderer.opticalVolumeGroup != s_NameNone));
 }
 
 b8 OpticalBoundaryModeIsClosed(const OpticalBoundaryMode mode){
@@ -76,19 +70,8 @@ b8 CoincidentOpticalVolumeCandidateOutranks(const CoincidentOpticalVolumeCandida
     return candidate.priority > previous.priority || (candidate.priority == previous.priority && candidate.entity.id < previous.entity.id);
 }
 
-b8 CoincidentOpticalVolumeTransformsEqual(
-    const VectorSingle lhsPosition,
-    const VectorSingle lhsRotation,
-    const VectorSingle lhsScale,
-    const VectorSingle rhsPosition,
-    const VectorSingle rhsRotation,
-    const VectorSingle rhsScale
-){
-    return
-        Vector3Equal(lhsPosition, rhsPosition)
-        && Vector4Equal(lhsRotation, rhsRotation)
-        && Vector3Equal(lhsScale, rhsScale)
-    ;
+b8 CoincidentOpticalVolumeTransformsEqual(const VectorSingle lhsPosition, const VectorSingle lhsRotation, const VectorSingle lhsScale, const VectorSingle rhsPosition, const VectorSingle rhsRotation, const VectorSingle rhsScale){
+    return Vector3Equal(lhsPosition, rhsPosition) && Vector4Equal(lhsRotation, rhsRotation) && Vector3Equal(lhsScale, rhsScale);
 }
 
 u32 OpticalFloatingHashBits(const f32 value){
@@ -129,17 +112,15 @@ usize HashCoincidentOpticalVolumeCandidate(const CoincidentOpticalVolumeCandidat
 
 b8 EqualCoincidentOpticalVolumeCandidates(const CoincidentOpticalVolumeCandidate lhs, const CoincidentOpticalVolumeCandidate rhs){
     if(
-        lhs.mesh != rhs.mesh || lhs.material != rhs.material || lhs.group != rhs.group
+        lhs.mesh != rhs.mesh
+        || lhs.material != rhs.material
+        || lhs.group != rhs.group
         || !CoincidentOpticalVolumeTransformsEqual(VectorSingle(lhs.position), VectorSingle(lhs.rotation), VectorSingle(lhs.scale), VectorSingle(rhs.position), VectorSingle(rhs.rotation), VectorSingle(rhs.scale))
     )
         return false;
     if(lhs.group != s_NameNone)
         return true;
-    if(
-        lhs.boundaryMode != rhs.boundaryMode
-        || lhs.mediumPriority != rhs.mediumPriority
-        || lhs.mutableTypedBytes.size() != rhs.mutableTypedBytes.size()
-    )
+    if(lhs.boundaryMode != rhs.boundaryMode || lhs.mediumPriority != rhs.mediumPriority || lhs.mutableTypedBytes.size() != rhs.mutableTypedBytes.size())
         return false;
     for(usize i = 0u; i < lhs.mutableTypedBytes.size(); ++i){
         if(lhs.mutableTypedBytes[i] != rhs.mutableTypedBytes[i])
@@ -148,12 +129,7 @@ b8 EqualCoincidentOpticalVolumeCandidates(const CoincidentOpticalVolumeCandidate
     return true;
 }
 
-CoincidentOpticalVolumeCandidate MakeCoincidentOpticalVolumeCandidate(
-    const EntityID entity,
-    const AssetRef<Mesh> mesh,
-    const RendererComponent renderer,
-    const Span<u8> mutableTypedBytes
-){
+CoincidentOpticalVolumeCandidate MakeCoincidentOpticalVolumeCandidate(const EntityID entity, const AssetRef<Mesh> mesh, const RendererComponent renderer, const Span<u8> mutableTypedBytes){
     CoincidentOpticalVolumeCandidate candidate;
     candidate.entity = entity;
     candidate.mesh = mesh;
@@ -169,10 +145,7 @@ CoincidentOpticalVolumeCandidate MakeCoincidentOpticalVolumeCandidate(
     return candidate;
 }
 
-void SelectSuppressedCoincidentOpticalVolumes(
-    const Span<CoincidentOpticalVolumeCandidate> candidates,
-    mut HashSet<EntityID> outSuppressed
-){
+void SelectSuppressedCoincidentOpticalVolumes(const Span<CoincidentOpticalVolumeCandidate> candidates, mut HashSet<EntityID> outSuppressed){
     outSuppressed.clear();
     const usize candidateCount = candidates.size();
     if(candidateCount < s_MinCoincidentCandidateCount)

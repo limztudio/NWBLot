@@ -154,13 +154,7 @@ public:
 public:
     [[nodiscard]] b8 checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>& errors);
     [[nodiscard]] b8 collectImplicitGpuTemplateInstantiations(TranslationUnit& unit, MVector<ParseError>& errors);
-    [[nodiscard]] const GpuTemplateInstantiation* findOrSynthesizeGpuTemplateInstantiation(
-        Span<const TypeArg> args,
-        SourceSpan span,
-        MethodDecl* kernel,
-        ClassDecl* pipeline,
-        MVector<ParseError>& errors
-    );
+    [[nodiscard]] const GpuTemplateInstantiation* findOrSynthesizeGpuTemplateInstantiation(Span<const TypeArg> args, SourceSpan span, MethodDecl* kernel, ClassDecl* pipeline, MVector<ParseError>& errors);
     void buildCallArgHints(const ClassDecl* ownerClass, const MethodDecl* method, Span<const Expr* const> args, Span<const ScopedVarInfo> scope, MVector<MStringView>& outArgTypes, MVector<u8>& outArgIsMut)const;
     [[nodiscard]] MetaArena& arena()const noexcept{ return m_arena; }
 
@@ -202,15 +196,7 @@ private:
     void initSimdConstructor(Expr& expr, MStringView expected, SourceSpan span);
     void adaptSimdStorageInitializer(const TypeRef* type, SourceSpan span, Expr*& value, b8& directInit, MVector<Expr*>& args);
     void adaptSimdVectorValue(MStringView expected, Expr& expr);
-    [[nodiscard]] b8 adaptSimdInput(
-        const ClassDecl* ownerClass,
-        const MethodDecl& method,
-        Span<const ScopedVarInfo> scope,
-        MStringView expected,
-        b8 writable,
-        Expr& expr,
-        MVector<ParseError>& errors
-    );
+    [[nodiscard]] b8 adaptSimdInput(const ClassDecl* ownerClass, const MethodDecl& method, Span<const ScopedVarInfo> scope, MStringView expected, b8 writable, Expr& expr, MVector<ParseError>& errors);
     void markSimdResultWrapperAdaptation(const TypeRef* targetTypeRef, Expr& argExpr)const noexcept;
     void markFormatArgWrap(const ClassDecl* ownerClass, const MethodDecl* method, Span<const ScopedVarInfo> scope, b8 requireDiagnosticWrapFlag, Expr& arg)const noexcept;
     void deduceGlobalConstantAutoType(Stmt& gc, MethodDecl& dummyCtx, Span<const ScopedVarInfo> emptyScope)const noexcept;
@@ -246,13 +232,7 @@ private:
     );
 
     [[nodiscard]] b8 checkInterfaceDecl(InterfaceDecl& iface, MVector<ParseError>& errors);
-    [[nodiscard]] b8 validateClassImplementsInterfaceMethods(
-        const ClassDecl& classDecl,
-        const TypeRef& ifaceRef,
-        MStringView missingMethodMessage,
-        MVector<const MethodDecl*>& outMatchedImpls,
-        MVector<ParseError>& errors
-    )const;
+    [[nodiscard]] b8 validateClassImplementsInterfaceMethods(const ClassDecl& classDecl, const TypeRef& ifaceRef, MStringView missingMethodMessage, MVector<const MethodDecl*>& outMatchedImpls, MVector<ParseError>& errors)const;
     [[nodiscard]] b8 checkCallableSignature(const ClassDecl* enclosingClass, MethodDecl& method, MVector<ParseError>& errors);
     [[nodiscard]] b8 hasFieldInlineOrAutoDefault(const ClassDecl& classDecl, const FieldDecl& field)const noexcept;
     [[nodiscard]] b8 checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors);
@@ -281,11 +261,7 @@ private:
     [[nodiscard]] b8 checkCpuInterfaceRegistryCall(b8 isMutationTarget, Expr::GpuKernelCallKind::Enum callKind, ClassDecl* ownerClass, Span<ScopedVarInfo> scope, MethodDecl& method, Expr& expr, MVector<ParseError>& errors);
     [[nodiscard]] b8 checkInterfaceStateIntrinsicCall(b8 isMutationTarget, Expr::GpuKernelCallKind::Enum callKind, ClassDecl* ownerClass, Span<ScopedVarInfo> scope, MethodDecl& method, Expr& expr, MVector<ParseError>& errors);
 
-    [[nodiscard]] GpuVariantScopeCallMatch resolveGpuVariantScopeCall(
-        MStringView qual,
-        MStringView targetName,
-        MStringView memberName
-    )const noexcept;
+    [[nodiscard]] GpuVariantScopeCallMatch resolveGpuVariantScopeCall(MStringView qual, MStringView targetName, MStringView memberName)const noexcept;
     [[nodiscard]] Expected<MVector<TypeArg>, MStringView> deduceGpuHostIntrinsicTemplateArgs(
         const ClassDecl* ownerClass,
         const MethodDecl& enclosingMethod,
@@ -352,46 +328,17 @@ private:
         b8& outDependent,
         MVector<ParseError>& errors
     )const;
-    [[nodiscard]] b8 evaluatePipelineStateExprs(
-        const ClassDecl* enclosingClass,
-        Span<const TemplateParamDecl> subParams,
-        Span<const TypeArg> subArgs,
-        SourceSpan span,
-        b8 allowDependent,
-        GpuPipelineStateDesc& ps,
-        MVector<ParseError>& errors
-    )const;
-    [[nodiscard]] b8 canonicalizeGpuTemplateArgs(
-        Span<const TemplateParamDecl> tmplParams,
-        SourceSpan span,
-        MVector<TypeArg>& args,
-        MVector<ParseError>& errors
-    )const;
+    [[nodiscard]] b8 evaluatePipelineStateExprs(const ClassDecl* enclosingClass, Span<const TemplateParamDecl> subParams, Span<const TypeArg> subArgs, SourceSpan span, b8 allowDependent, GpuPipelineStateDesc& ps, MVector<ParseError>& errors)const;
+    [[nodiscard]] b8 canonicalizeGpuTemplateArgs(Span<const TemplateParamDecl> tmplParams, SourceSpan span, MVector<TypeArg>& args, MVector<ParseError>& errors)const;
     [[nodiscard]] b8 isValueHelperTemplate(const MethodDecl& method, b8 allowAggregate)const noexcept;
     [[nodiscard]] b8 canDeferTemplateOperator(const ClassDecl* ownerClass, const MethodDecl& method, const TemplateParamDecl& param);
     void specializeNumericHelper(const MethodDecl& target, const TypeRef* receiver, const MethodDecl* caller, Expr& call, MVector<ParseError>& errors);
     [[nodiscard]] TypeRef* cloneSpecializedType(const TypeRef* type, Span<const TemplateParamDecl> params, Span<const TypeArg> args);
-    [[nodiscard]] MethodDecl* cloneSpecializedMethod(
-        const MethodDecl& original, MStringView name, Span<const TemplateParamDecl> params, Span<const TypeArg> args
-    );
-    [[nodiscard]] b8 concretizeGpuTemplateInstantiation(
-        TranslationUnit& unit,
-        GpuTemplateInstantiation& inst,
-        MethodDecl* kernel,
-        ClassDecl* pipeline,
-        MVector<MString>* localResolvedVirtualNames,
-        MVector<ParseError>& errors
-    );
+    [[nodiscard]] MethodDecl* cloneSpecializedMethod(const MethodDecl& original, MStringView name, Span<const TemplateParamDecl> params, Span<const TypeArg> args);
+    [[nodiscard]] b8 concretizeGpuTemplateInstantiation(TranslationUnit& unit, GpuTemplateInstantiation& inst, MethodDecl* kernel, ClassDecl* pipeline, MVector<MString>* localResolvedVirtualNames, MVector<ParseError>& errors);
     [[nodiscard]] b8 finalizeGpuPipelineRayTracingSizes(TranslationUnit& unit, MVector<ParseError>& errors)const;
     [[nodiscard]] b8 finalizeGpuPipelineAmplificationPayloads(TranslationUnit& unit, MVector<ParseError>& errors)const;
-    void queueCpuRunCheck(
-        SourceSpan span,
-        const MethodDecl* kernel,
-        const ClassDecl* pipeline,
-        MStringView errorMessage,
-        Span<const TemplateParamDecl> templateParams = {},
-        Span<const TypeArg> templateArgs = {}
-    );
+    void queueCpuRunCheck(SourceSpan span, const MethodDecl* kernel, const ClassDecl* pipeline, MStringView errorMessage, Span<const TemplateParamDecl> templateParams = {}, Span<const TypeArg> templateArgs = {});
     [[nodiscard]] b8 checkCpuThresholdExpr(ClassDecl* pipeline, MethodDecl& context, Expr& threshold, MVector<ParseError>& errors);
     [[nodiscard]] b8 prepareGpuDeclarations(b8 fullCheck, TranslationUnit& unit, MVector<ParseError>& errors);
     [[nodiscard]] b8 checkGpuTemplateInstantiations(TranslationUnit& unit, MVector<ParseError>& errors);

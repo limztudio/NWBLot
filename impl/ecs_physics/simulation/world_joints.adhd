@@ -176,22 +176,8 @@ Expected<JointId> PhysicsWorld::createJoint(const JointDef def){
         }
     }
 
-    const b8 needsAxisA =
-        (ds.type == JointType::Spherical)
-        || (ds.type == JointType::Revolute)
-        || (ds.type == JointType::Prismatic)
-        || (ds.type == JointType::Wheel)
-        || (ds.type == JointType::Gear)
-        || (ds.type == JointType::RackAndPinion)
-    ;
-    const b8 needsAxisB =
-        (ds.type == JointType::Spherical)
-        || (ds.type == JointType::Revolute)
-        || (ds.type == JointType::Wheel)
-        || (ds.type == JointType::Gear)
-        || (ds.type == JointType::RackAndPinion)
-        || (ds.type == JointType::Path && ds.pathLockRotation)
-    ;
+    const b8 needsAxisA = (ds.type == JointType::Spherical) || (ds.type == JointType::Revolute) || (ds.type == JointType::Prismatic) || (ds.type == JointType::Wheel) || (ds.type == JointType::Gear) || (ds.type == JointType::RackAndPinion);
+    const b8 needsAxisB = (ds.type == JointType::Spherical) || (ds.type == JointType::Revolute) || (ds.type == JointType::Wheel) || (ds.type == JointType::Gear) || (ds.type == JointType::RackAndPinion) || (ds.type == JointType::Path && ds.pathLockRotation);
     if(needsAxisA && LengthSq(VectorSingle(ds.localAxisA, 0.0f).xyz) <= s_NormalizeEpsilonSq)
         return MakeUnexpected(Failure());
     if(needsAxisB && LengthSq(VectorSingle(ds.localAxisB, 0.0f).xyz) <= s_NormalizeEpsilonSq)
@@ -287,14 +273,7 @@ Expected<JointId> PhysicsWorld::createJoint(const JointDef def){
 
     const b8 needSphericalExtra = (
         ds.type == JointType::Spherical
-        && (
-            ds.enableSlerpDrive
-            || ds.slerpHertz > 0.0f
-            || ds.targetOrientation.x != 0.0f
-            || ds.targetOrientation.y != 0.0f
-            || ds.targetOrientation.z != 0.0f
-            || Abs(VectorSingle(ds.targetOrientation.w)).x < 1.0f - 1.0e-5f
-        )
+        && (ds.enableSlerpDrive || ds.slerpHertz > 0.0f || ds.targetOrientation.x != 0.0f || ds.targetOrientation.y != 0.0f || ds.targetOrientation.z != 0.0f || Abs(VectorSingle(ds.targetOrientation.w)).x < 1.0f - 1.0e-5f)
     );
     if(ds.type == JointType::SixDof || ds.type == JointType::Pulley || ds.type == JointType::Path || needSphericalExtra){
         const u32 extraIdx = this.allocJointExtraDataInternal();
@@ -378,17 +357,7 @@ Expected<JointId> PhysicsWorld::createJoint(const JointDef def){
     }
 
     if(ds.enabled && this.m_bodies[bodyIdA].setIndex != s_DisabledSetIndex && this.m_bodies[bodyIdB].setIndex != s_DisabledSetIndex){
-        LinkJointToIslandWithGraph(
-            this.m_graph,
-            this.m_bodies,
-            this.m_islands,
-            this.m_freeIslandIds,
-            this.m_solverSets,
-            this.m_freeSolverSetIds,
-            this.m_contacts,
-            this.m_joints,
-            jIdx
-        );
+        LinkJointToIslandWithGraph(this.m_graph, this.m_bodies, this.m_islands, this.m_freeIslandIds, this.m_solverSets, this.m_freeSolverSetIds, this.m_contacts, this.m_joints, jIdx);
     }
 
     ++this.m_jointTopologyVersion;
@@ -637,22 +606,8 @@ b8 PhysicsWorld::setJointEnabled(const JointId jointId, const b8 enabled){
             UnlinkJointFromIsland(this.m_islands, this.m_solverSets, this.m_joints, idx);
     }
     else{
-        if(
-            this.m_joints[idx].islandId == s_NullIndex
-            && this.m_bodies[bodyIdA].setIndex != s_DisabledSetIndex
-            && this.m_bodies[bodyIdB].setIndex != s_DisabledSetIndex
-        ){
-            LinkJointToIslandWithGraph(
-                this.m_graph,
-                this.m_bodies,
-                this.m_islands,
-                this.m_freeIslandIds,
-                this.m_solverSets,
-                this.m_freeSolverSetIds,
-                this.m_contacts,
-                this.m_joints,
-                idx
-            );
+        if(this.m_joints[idx].islandId == s_NullIndex && this.m_bodies[bodyIdA].setIndex != s_DisabledSetIndex && this.m_bodies[bodyIdB].setIndex != s_DisabledSetIndex){
+            LinkJointToIslandWithGraph(this.m_graph, this.m_bodies, this.m_islands, this.m_freeIslandIds, this.m_solverSets, this.m_freeSolverSetIds, this.m_contacts, this.m_joints, idx);
         }
         this.wakeJointBodies(idx);
     }
@@ -697,11 +652,7 @@ b8 PhysicsWorld::setJointLimitProperties(const JointId jointId, const f32 restit
 }
 
 b8 PhysicsWorld::setJointMassScales(const JointId jointId, const f32 invMassA, const f32 invMassB, const f32 invInertiaA, const f32 invInertiaB){
-    if(
-        !this.isValidJoint(jointId)
-        || !IsFinite(VectorSingle(invMassA, invMassB, invInertiaA, invInertiaB))
-        || invMassA < 0.0f || invMassB < 0.0f || invInertiaA < 0.0f || invInertiaB < 0.0f
-    )
+    if(!this.isValidJoint(jointId) || !IsFinite(VectorSingle(invMassA, invMassB, invInertiaA, invInertiaB)) || invMassA < 0.0f || invMassB < 0.0f || invInertiaA < 0.0f || invInertiaB < 0.0f)
         return false;
     mut Joint j = this.m_joints[jointId.index];
     j.invMassScaleA = invMassA;
@@ -1121,26 +1072,10 @@ void PhysicsWorld::destroyJointInternal(const u32 jointIdx){
     const u32 bodyIdA = this.m_joints[jointIdx].edges[0u].bodyId;
     const u32 bodyIdB = this.m_joints[jointIdx].edges[1u].bodyId;
     if(bodyIdA < this.m_bodies.size() && this.m_bodies[bodyIdA].alive){
-        WakeBodyWithGraph(
-            this.m_graph,
-            this.m_bodies,
-            this.m_islands,
-            this.m_solverSets,
-            this.m_freeSolverSetIds,
-            this.m_contacts,
-            bodyIdA
-        );
+        WakeBodyWithGraph(this.m_graph, this.m_bodies, this.m_islands, this.m_solverSets, this.m_freeSolverSetIds, this.m_contacts, bodyIdA);
     }
     if(bodyIdB < this.m_bodies.size() && this.m_bodies[bodyIdB].alive){
-        WakeBodyWithGraph(
-            this.m_graph,
-            this.m_bodies,
-            this.m_islands,
-            this.m_solverSets,
-            this.m_freeSolverSetIds,
-            this.m_contacts,
-            bodyIdB
-        );
+        WakeBodyWithGraph(this.m_graph, this.m_bodies, this.m_islands, this.m_solverSets, this.m_freeSolverSetIds, this.m_contacts, bodyIdB);
     }
 
     if(this.m_joints[jointIdx].islandId != s_NullIndex)

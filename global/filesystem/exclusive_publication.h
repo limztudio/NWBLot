@@ -64,8 +64,7 @@ template<typename ArenaT>
         constexpr u32 s_MaxReadAttempts = 32u;
         for(u32 attempt = 1u; !result && attempt < s_MaxReadAttempts; ++attempt){
             const ErrorCode readError = result.error();
-            const b8 transientSharingViolation = (retryMissing && IsMissingPathError(readError))
-                || (readError.category() == SystemCategory() && (readError.value() == ERROR_SHARING_VIOLATION || readError.value() == ERROR_LOCK_VIOLATION));
+            const b8 transientSharingViolation = (retryMissing && IsMissingPathError(readError)) || (readError.category() == SystemCategory() && (readError.value() == ERROR_SHARING_VIOLATION || readError.value() == ERROR_LOCK_VIOLATION));
             if(!transientSharingViolation)
                 break;
             SleepMS(1u);

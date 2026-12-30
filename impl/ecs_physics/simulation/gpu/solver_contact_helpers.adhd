@@ -9,14 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-GpuPhysicsContactImpulseOut NwbPhysicsBuildContactImpulseOut(
-    const u32 constraintIdx,
-    const GpuBuffer<GpuPhysicsContactConstraint> constraints,
-    const GpuBuffer<f32x4> totalImpulses,
-    const b8 hasRolling,
-    const b8 hasHitEvents,
-    const b8 skipTotalImp
-){
+GpuPhysicsContactImpulseOut NwbPhysicsBuildContactImpulseOut(const u32 constraintIdx, const GpuBuffer<GpuPhysicsContactConstraint> constraints, const GpuBuffer<f32x4> totalImpulses, const b8 hasRolling, const b8 hasHitEvents, const b8 skipTotalImp){
     GpuPhysicsContactImpulseOut outImp;
     const GpuPhysicsContactConstraint cc = constraints[constraintIdx];
     const VectorSingle normImp = cc.normalImpulses;
@@ -74,17 +67,7 @@ void NwbPhysicsClearContactWarmStart(const u32 constraintIdx, mut GpuBuffer<GpuP
     constraints[constraintIdx] = cc;
 }
 
-void NwbPhysicsApplyContactCustomScales(
-    const u32 metaW,
-    const GpuBuffer<f32x4> contactAux,
-    mut f32 invMassA,
-    mut VectorSingle invIA0,
-    mut VectorSingle invIA1,
-    mut f32 invMassB,
-    mut VectorSingle invIB0,
-    mut VectorSingle invIB1,
-    mut f32 outMaxNormalImpulse
-){
+void NwbPhysicsApplyContactCustomScales(const u32 metaW, const GpuBuffer<f32x4> contactAux, mut f32 invMassA, mut VectorSingle invIA0, mut VectorSingle invIA1, mut f32 invMassB, mut VectorSingle invIB0, mut VectorSingle invIB1, mut f32 outMaxNormalImpulse){
     outMaxNormalImpulse = 3.4e38f;
     if(metaW == s_NullIndex || (metaW & s_GpuContactAuxHasCustomScale) == 0u)
         return;
@@ -1002,16 +985,7 @@ void NwbPhysicsSolveContactVelocity(
                 rollingMass1 = contactAux[rollingBase + 1u];
             }
             VectorSingle newR = oldR;
-            const VectorSingle appliedR = NwbPhysicsStepContactRolling(
-                wA,
-                wB,
-                normal,
-                rollingMass0,
-                rollingMass1,
-                rollingResistance,
-                totalNormalImpulse,
-                newR
-            );
+            const VectorSingle appliedR = NwbPhysicsStepContactRolling(wA, wB, normal, rollingMass0, rollingMass1, rollingResistance, totalNormalImpulse, newR);
             if(appliedR.x != 0.0f || appliedR.y != 0.0f || appliedR.z != 0.0f){
                 cc.rollingImpulsePad = VectorSingle(newR.xyz, oldRRaw.w);
                 ccDirty = true;
@@ -1051,14 +1025,7 @@ void NwbPhysicsSolveSingleContact(
     mut GpuBuffer<f32x4> totalImpulses
 ){
     if(mode == s_GpuSolverModeExportImpulses){
-        impulseOuts[constraintIdx] = NwbPhysicsBuildContactImpulseOut(
-            constraintIdx,
-            constraints,
-            totalImpulses,
-            hasRolling,
-            (flags & s_GpuSolverFlagHasHitEvents) != 0u,
-            (flags & s_GpuSolverFlagSkipTotalImpulse) != 0u
-        );
+        impulseOuts[constraintIdx] = NwbPhysicsBuildContactImpulseOut(constraintIdx, constraints, totalImpulses, hasRolling, (flags & s_GpuSolverFlagHasHitEvents) != 0u, (flags & s_GpuSolverFlagSkipTotalImpulse) != 0u);
         return;
     }
     if(mode == s_GpuSolverModeWarmStart){

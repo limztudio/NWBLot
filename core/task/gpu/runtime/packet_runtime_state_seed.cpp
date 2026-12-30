@@ -36,11 +36,7 @@ Expected<const CommandListResourceStateHandoff*> GpuRecordedGraph::buildPacketIn
         return MakeUnexpected(Failure{});
 
     const u8 packetFlags = planAccess.packetRuntimeFlags(packetID.index);
-    constexpr u8 s_AnyStateSeedFlags =
-        GpuCompiledGraph::PacketRuntimeFlag::HasInitialOwnerHandoff
-        | GpuCompiledGraph::PacketRuntimeFlag::HasPersistentStateQueries
-        | GpuCompiledGraph::PacketRuntimeFlag::HasPrologueStateSeeds
-    ;
+    constexpr u8 s_AnyStateSeedFlags = GpuCompiledGraph::PacketRuntimeFlag::HasInitialOwnerHandoff | GpuCompiledGraph::PacketRuntimeFlag::HasPersistentStateQueries | GpuCompiledGraph::PacketRuntimeFlag::HasPrologueStateSeeds;
     if((packetFlags & s_AnyStateSeedFlags) == 0u)
         return nullptr;
 

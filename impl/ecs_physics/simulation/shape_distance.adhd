@@ -413,13 +413,7 @@ VectorSingle ComputeUnscaledProxyViewSupport(const ShapeProxyView proxy, const V
         const VectorSingle c = VectorSingle(proxy.param0, 0.0f);
         return c + NwbPhysicsSupportConeLocal(proxy.param0.w, proxy.param1.x, localDir);
     }
-    return NwbPhysicsSupportTaperedCapsuleLocal(
-        VectorSingle(proxy.param0, 0.0f),
-        VectorSingle(proxy.param1, 0.0f),
-        proxy.param0.w,
-        proxy.param1.w,
-        localDir
-    );
+    return NwbPhysicsSupportTaperedCapsuleLocal(VectorSingle(proxy.param0, 0.0f), VectorSingle(proxy.param1, 0.0f), proxy.param0.w, proxy.param1.w, localDir);
 }
 
 VectorSingle ComputeProxyViewSupport(const ShapeProxyView proxy, const VectorSingle localDir, mut u8 outIdx){
@@ -538,12 +532,7 @@ DistanceOutput ShapeDistanceCoreWithSimplexViews(
     if(IsProxyViewEmpty(proxyA) || IsProxyViewEmpty(proxyB))
         return out;
 
-    const b8 bothPointClouds =
-        proxyA.kind == ProxyKind::PointCloud
-        && proxyB.kind == ProxyKind::PointCloud
-        && proxyA.scaleMinMargin.w < 0.0f
-        && proxyB.scaleMinMargin.w < 0.0f
-    ;
+    const b8 bothPointClouds = proxyA.kind == ProxyKind::PointCloud && proxyB.kind == ProxyKind::PointCloud && proxyA.scaleMinMargin.w < 0.0f && proxyB.scaleMinMargin.w < 0.0f;
 
     VectorSingle axA(1.0f, 0.0f, 0.0f, 0.0f);
     VectorSingle ayA(0.0f, 1.0f, 0.0f, 0.0f);
@@ -738,38 +727,18 @@ DistanceOutput ShapeDistanceWithSimplexViews(
     return ShapeDistanceCoreWithSimplexViews(proxyA, posA, rotA, proxyB, posB, rotB, true, useRadii, cache, outSimplex);
 }
 
-DistanceOutput ShapeDistanceProxyViews(
-    const ShapeProxyView proxyA,
-    const VectorSingle posA,
-    const VectorSingle rotA,
-    const ShapeProxyView proxyB,
-    const VectorSingle posB,
-    const VectorSingle rotB,
-    const b8 useRadii,
-    mut SimplexCache cache
-){
+DistanceOutput ShapeDistanceProxyViews(const ShapeProxyView proxyA, const VectorSingle posA, const VectorSingle rotA, const ShapeProxyView proxyB, const VectorSingle posB, const VectorSingle rotB, const b8 useRadii, mut SimplexCache cache){
     Simplex unusedSimplex;
     return ShapeDistanceWithSimplexViews(proxyA, posA, rotA, proxyB, posB, rotB, useRadii, cache, unusedSimplex);
 }
 
-DistanceOutput ShapeDistanceLocalWithSimplexViews(
-    const ShapeProxyView proxyA,
-    const ShapeProxyView proxyB,
-    const b8 useRadii,
-    mut SimplexCache cache,
-    mut Simplex outSimplex
-){
+DistanceOutput ShapeDistanceLocalWithSimplexViews(const ShapeProxyView proxyA, const ShapeProxyView proxyB, const b8 useRadii, mut SimplexCache cache, mut Simplex outSimplex){
     const VectorSingle zeroPos(0.0f);
     const VectorSingle identityRot(0.0f, 0.0f, 0.0f, 1.0f);
     return ShapeDistanceCoreWithSimplexViews(proxyA, zeroPos, identityRot, proxyB, zeroPos, identityRot, false, useRadii, cache, outSimplex);
 }
 
-DistanceOutput ShapeDistanceLocalProxyViews(
-    const ShapeProxyView proxyA,
-    const ShapeProxyView proxyB,
-    const b8 useRadii,
-    mut SimplexCache cache
-){
+DistanceOutput ShapeDistanceLocalProxyViews(const ShapeProxyView proxyA, const ShapeProxyView proxyB, const b8 useRadii, mut SimplexCache cache){
     Simplex unusedSimplex;
     return ShapeDistanceLocalWithSimplexViews(proxyA, proxyB, useRadii, cache, unusedSimplex);
 }

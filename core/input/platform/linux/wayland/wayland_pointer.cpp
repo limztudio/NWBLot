@@ -33,6 +33,9 @@ static constexpr f64 s_WaylandScrollAxisUnit = 120.0;
 static constexpr u32 s_WaylandPointerFrameSeatVersion = 5u;
 
 
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 static i32 TranslatePointerButton(u32 button)noexcept{
     switch(button){
     case BTN_LEFT: return MouseButton::Left;

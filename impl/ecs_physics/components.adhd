@@ -350,11 +350,7 @@ b8 EntityUsesLocalHierarchyTransform(const World world, const EntityID entity){
     return world.hasComponent<PhysicsParentComponent>(entity) || world.hasComponent<SceneParentComponent>(entity);
 }
 
-EcsWorldPose ResolveEntityWorldPoseMemoized(
-    const EntityID entity,
-    mut World world,
-    mut HashMap<EntityID, EcsWorldPose> poseCache
-){
+EcsWorldPose ResolveEntityWorldPoseMemoized(const EntityID entity, mut World world, mut HashMap<EntityID, EcsWorldPose> poseCache){
     EcsWorldPose pose;
     if(!entity.valid() || !world.alive(entity))
         return pose;

@@ -26,15 +26,33 @@ namespace Pipeline{
 class CookVolumePreparation final : NoCopy{
 public:
     CookVolumePreparation(AssetCookWorkspace& workspace, const CookFileCatalog& catalog)
-        : m_workspace(workspace), m_catalog(catalog), m_parsed(workspace.arena), m_configuration(workspace.arena), m_writers(workspace.arena), m_seen(workspace.scratch),
-          m_context{workspace.arena, catalog.paths, m_configuration, m_parsed, plannedFileCount, m_writers, workspace.scratch}{}
+        : m_workspace(workspace)
+        , m_catalog(catalog)
+        , m_parsed(workspace.arena)
+        , m_configuration(workspace.arena)
+        , m_writers(workspace.arena)
+        , m_seen(workspace.scratch)
+        , m_context{workspace.arena, catalog.paths, m_configuration, m_parsed, plannedFileCount, m_writers, workspace.scratch}
+    {}
 
 
 public:
     [[nodiscard]] b8 registerEntryTypes(){ return Core::Assets::RegisterAutoCollectedCookEntryTypes(m_parsed.entryRegistry, m_workspace.scratch); }
     [[nodiscard]] b8 parse(Core::CpuTaskScheduler& scheduler){
         const b8 allowEmptyMetadata = !m_catalog.paths.shaderSources.empty();
-        return Core::Assets::ParseAssetMetadata(m_workspace.arena, scheduler, m_workspace.scratch, m_parsed, m_catalog.files, m_catalog.paths.repoRoot, m_catalog.paths.logicRoots, m_catalog.paths.subsystemRoots, m_catalog.paths.shaderRoots, m_catalog.paths.cacheDirectory, allowEmptyMetadata);
+        return Core::Assets::ParseAssetMetadata(
+            m_workspace.arena,
+            scheduler,
+            m_workspace.scratch,
+            m_parsed,
+            m_catalog.files,
+            m_catalog.paths.repoRoot,
+            m_catalog.paths.logicRoots,
+            m_catalog.paths.subsystemRoots,
+            m_catalog.paths.shaderRoots,
+            m_catalog.paths.cacheDirectory,
+            allowEmptyMetadata
+        );
     }
     void setConfiguration(const AStringView value){ m_configuration.assign(value); }
     void setEmitShaderDebugInfo(const b8 enabled){ m_context.emitShaderDebugInfo = enabled; }

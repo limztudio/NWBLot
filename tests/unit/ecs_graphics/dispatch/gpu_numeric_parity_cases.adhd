@@ -61,6 +61,10 @@ class WeightedSample<T>{
 
 const ArrayRow s_DefaultRow();
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 f32 DoubleResidual(const u32 i){
     const f64 high = 16777216.0;
     return cast<f32>(Remainder(high + cast<f64>(i), 4.0));
@@ -94,22 +98,11 @@ void HalfBoundaryKernel(const GpuSpan<f32> values, mut GpuSpan<u32x4> bits){
     const VectorHalf stored = VectorHalf(f32x4(value));
     const VectorHalf padded = VectorHalf(f32x2u(value));
     const f16 integer = cast<f16>(i & 0xffffu);
-    bits[i] = u32x4(
-        bit_cast<u32>(cast<f32>(narrowed)),
-        bit_cast<u32>(cast<f32>(stored.x)),
-        bit_cast<u32>(cast<f32>(padded.x)),
-        bit_cast<u32>(cast<f32>(integer))
-    );
+    bits[i] = u32x4(bit_cast<u32>(cast<f32>(narrowed)), bit_cast<u32>(cast<f32>(stored.x)), bit_cast<u32>(cast<f32>(padded.x)), bit_cast<u32>(cast<f32>(integer)));
 }
 
 [gpu_kernel(8)]
-void SharedNumericParityKernel(
-    const GpuSpan<f32x4> inputs,
-    const GpuSpan<f16x4> halfInputs,
-    mut GpuSpan<u32x4> bits,
-    mut GpuSpan<f32x4> results,
-    mut GpuSpan<f16x4> halfResults
-){
+void SharedNumericParityKernel(const GpuSpan<f32x4> inputs, const GpuSpan<f16x4> halfInputs, mut GpuSpan<u32x4> bits, mut GpuSpan<f32x4> results, mut GpuSpan<f16x4> halfResults){
     const u32 i = GpuIndex();
     const u32 base = i * s_SharedNumericRows;
     const VectorSingle a = VectorSingle(inputs[i]);
@@ -204,33 +197,18 @@ void SharedNumericParityKernel(
     results[base + 28u] = f32x4(VectorSingle(modified));
     results[base + 29u] = f32x4(cast<f32>(compressed[channel]), cast<f32>(modified[channel]), cast<f32>(compressed.x), cast<f32>(modified.w));
     const u32 high = 16777217u + 4u * i;
-    results[base + 30u] = f32x4(
-        cast<f32>(Step(high, high - 1u)),
-        cast<f32>(Mad(high, 2u, 1u) - high * 2u),
-        cast<f32>(Lerp(high, high + 1u, 1u) - high),
-        Fma(i, 2u, 1u)
-    );
+    results[base + 30u] = f32x4(cast<f32>(Step(high, high - 1u)), cast<f32>(Mad(high, 2u, 1u) - high * 2u), cast<f32>(Lerp(high, high + 1u, 1u) - high), Fma(i, 2u, 1u));
     results[base + 31u] = f32x4(Remainder(4u * i + 3u, 2u), FMod(4u * i + 3u, 2u), SmoothStep(0, 2, 1), LdExp(1, -1));
     results[base + 32u] = f32x4(PrecisionMarker(h), PrecisionMarker(a), PrecisionMarker(h.wzyx), PrecisionMarker(VectorSingle(h)));
     const VectorSingle offset = VectorSingle(2049.0f + cast<f32>(i) * 4.0f);
     const f32x4 raw = f32x4(offset);
-    results[base + 33u] = f32x4(
-        FirstHalfLane(offset),
-        FirstHalfLane(VectorHalf(raw)),
-        FirstHalfLane(VectorHalf(offset.xy, offset.zw)),
-        FirstHalfLane(NarrowSample(offset))
-    );
+    results[base + 33u] = f32x4(FirstHalfLane(offset), FirstHalfLane(VectorHalf(raw)), FirstHalfLane(VectorHalf(offset.xy, offset.zw)), FirstHalfLane(NarrowSample(offset)));
     ArrayRow row;
     ArrayBlock<ArraySample> block;
     Array<ArrayRow, 2u> grid;
     Array<WeightedSample<ArraySample>, 3u> weighted;
     const u32 column = i % 3u;
-    results[base + 34u] = f32x4(
-        row[column].value,
-        block.row[column].value,
-        grid[i % 2u][column].value,
-        weighted[column].sample.value * weighted[column].weight + s_DefaultRow[column].value
-    );
+    results[base + 34u] = f32x4(row[column].value, block.row[column].value, grid[i % 2u][column].value, weighted[column].sample.value * weighted[column].weight + s_DefaultRow[column].value);
 }
 
 void VerifySharedNumericCpuGpuParity(){

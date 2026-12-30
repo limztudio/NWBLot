@@ -55,11 +55,7 @@ struct GpuCpuMappedSpan{
 
 
 template<typename DstT, typename SrcT>
-[[nodiscard]] inline GpuCpuMappedSpan<SrcT, DstT> MakeGpuCpuMappedSpan(
-    const Span<const SrcT> inSource,
-    DstT (*inConvert)(const SrcT&, b8)noexcept,
-    const b8 inParallel
-)noexcept{
+[[nodiscard]] inline GpuCpuMappedSpan<SrcT, DstT> MakeGpuCpuMappedSpan(const Span<const SrcT> inSource, DstT (*inConvert)(const SrcT&, b8)noexcept, const b8 inParallel)noexcept{
     return GpuCpuMappedSpan<SrcT, DstT>{ inSource, inConvert, inParallel };
 }
 

@@ -15,10 +15,7 @@ usize ComputePhysicsGrain(const usize itemCount, const usize minGrain){
 }
 
 b8 CanShiftPhysicsOrigin(const VectorDouble delta){
-    return IsFinite(delta)
-        && (delta.x != 0.0 || delta.y != 0.0 || delta.z != 0.0)
-        && IsFinite(ConvertVectorDoubleToSingle(delta).xyz)
-    ;
+    return IsFinite(delta) && (delta.x != 0.0 || delta.y != 0.0 || delta.z != 0.0) && IsFinite(ConvertVectorDoubleToSingle(delta).xyz);
 }
 
 f32 AabbPairMinDistanceSq(const VectorSingle minA, const VectorSingle maxA, const VectorSingle minB, const VectorSingle maxB){
@@ -28,16 +25,7 @@ f32 AabbPairMinDistanceSq(const VectorSingle minA, const VectorSingle maxA, cons
     return LengthSq(d.xyz);
 }
 
-void ComputeKinematicTargetVelocities(
-    const VectorSingle curPos,
-    const VectorSingle curQ,
-    const VectorSingle targetPos,
-    const VectorSingle targetQ,
-    const u32 bodyFlags,
-    const f32 invDt,
-    mut VectorSingle outLinVel,
-    mut VectorSingle outAngVel
-){
+void ComputeKinematicTargetVelocities(const VectorSingle curPos, const VectorSingle curQ, const VectorSingle targetPos, const VectorSingle targetQ, const u32 bodyFlags, const f32 invDt, mut VectorSingle outLinVel, mut VectorSingle outAngVel){
     outLinVel = ApplyLinearLocks(VectorSingle(targetPos - curPos, 0.0f) * invDt, bodyFlags);
     VectorSingle qDelta = QuaternionMultiply(targetQ, QuaternionConjugate(curQ));
     if(qDelta.w < 0.0f)
@@ -52,14 +40,7 @@ void ComputeKinematicTargetVelocities(
     }
 }
 
-Expected<DistanceOutput> ComputeInfinitePlaneVsInfinitePlaneDistance(
-    const PlaneShape plA,
-    const VectorSingle posA,
-    const VectorSingle rotA,
-    const PlaneShape plB,
-    const VectorSingle posB,
-    const VectorSingle rotB
-){
+Expected<DistanceOutput> ComputeInfinitePlaneVsInfinitePlaneDistance(const PlaneShape plA, const VectorSingle posA, const VectorSingle rotA, const PlaneShape plB, const VectorSingle posB, const VectorSingle rotB){
     const VectorSingle up(0.0f, 1.0f, 0.0f, 0.0f);
     const VectorSingle nA = SafeNormalizeVec3(Vector3Rotate(plA.normal(), rotA), up);
     const VectorSingle p0A = TransformPointValues(posA, rotA, plA.normal() * plA.offset());
@@ -104,15 +85,7 @@ Expected<DistanceOutput> ComputeInfinitePlaneVsInfinitePlaneDistance(
     return outD;
 }
 
-Expected<DistanceOutput> ComputeInfinitePlaneMeshDistance(
-    const PlaneShape pl,
-    const VectorSingle posPlane,
-    const VectorSingle rotPlane,
-    const MeshShape mesh,
-    const VectorSingle posMesh,
-    const VectorSingle rotMesh,
-    const b8 flipOrder
-){
+Expected<DistanceOutput> ComputeInfinitePlaneMeshDistance(const PlaneShape pl, const VectorSingle posPlane, const VectorSingle rotPlane, const MeshShape mesh, const VectorSingle posMesh, const VectorSingle rotMesh, const b8 flipOrder){
     if(mesh.nodes.empty() || mesh.triangles.empty())
         return MakeUnexpected(Failure());
     const VectorSingle up(0.0f, 1.0f, 0.0f, 0.0f);
@@ -197,15 +170,7 @@ Expected<DistanceOutput> ComputeInfinitePlaneMeshDistance(
     return outD;
 }
 
-Expected<DistanceOutput> ComputeInfinitePlaneHeightfieldDistance(
-    const PlaneShape pl,
-    const VectorSingle posPlane,
-    const VectorSingle rotPlane,
-    const HeightfieldShape hf,
-    const VectorSingle posHf,
-    const VectorSingle rotHf,
-    const b8 flipOrder
-){
+Expected<DistanceOutput> ComputeInfinitePlaneHeightfieldDistance(const PlaneShape pl, const VectorSingle posPlane, const VectorSingle rotPlane, const HeightfieldShape hf, const VectorSingle posHf, const VectorSingle rotHf, const b8 flipOrder){
     if(!hf.isValid())
         return MakeUnexpected(Failure());
     const VectorSingle up(0.0f, 1.0f, 0.0f, 0.0f);
@@ -403,23 +368,19 @@ void BuildConvexLocalAabbAndPoints(
         f32 cx = lMin.x;
         f32 cy = lMin.y;
         f32 cz = lMin.z;
-        if((mask & 1u) != 0u) cx = lMax.x;
-        if((mask & 2u) != 0u) cy = lMax.y;
-        if((mask & 4u) != 0u) cz = lMax.z;
+        if((mask & 1u) != 0u)
+            cx = lMax.x;
+        if((mask & 2u) != 0u)
+            cy = lMax.y;
+        if((mask & 4u) != 0u)
+            cz = lMax.z;
         const VectorSingle lp = TransformPointValues(posConvexInTarget, rotConvexInTarget, VectorSingle(cx, cy, cz, 0.0f));
         outMin = Min(outMin, lp);
         outMax = Max(outMax, lp);
     }
 }
 
-void ComputeShapeProxyViewWorldAabbValues(
-    const ShapeProxyView view,
-    const VectorSingle xfPos,
-    const VectorSingle xfRot,
-    const f32 extraRadius,
-    mut VectorSingle outMin,
-    mut VectorSingle outMax
-){
+void ComputeShapeProxyViewWorldAabbValues(const ShapeProxyView view, const VectorSingle xfPos, const VectorSingle xfRot, const f32 extraRadius, mut VectorSingle outMin, mut VectorSingle outMax){
     if(view.kind == ProxyKind::PointCloud){
         const b8 isScaled = view.scaleMinMargin.w >= 0.0f;
         const f32 rad = view.radius + extraRadius;
@@ -508,12 +469,7 @@ void TraverseHeightfieldDistanceRings<EvalCellFn>(
     const VectorSingle gridClamp = Clamp(
         VectorSingle((cMin.x - ox) / sx, (cMax.x - ox) / sx, (cMin.z - oz) / sz, (cMax.z - oz) / sz),
         VectorSingle(0.0f),
-        VectorSingle(
-            cast<f32>(cellCols) - 1.0e-4f,
-            cast<f32>(cellCols) - 1.0e-4f,
-            cast<f32>(cellRows) - 1.0e-4f,
-            cast<f32>(cellRows) - 1.0e-4f
-        )
+        VectorSingle(cast<f32>(cellCols) - 1.0e-4f, cast<f32>(cellCols) - 1.0e-4f, cast<f32>(cellRows) - 1.0e-4f, cast<f32>(cellRows) - 1.0e-4f)
     );
     const isize bx0 = cast<isize>(gridClamp.x);
     const isize bx1 = cast<isize>(gridClamp.y);

@@ -646,8 +646,7 @@ void VerifyRefractionTargets_OnlySplitHardwareCsgNeedsContinuationBuffers(){
 
 void VerifyOpticalDispatchQueue(const u32 groupSize, const u32 target){
     const u32 full = groupSize * target;
-    const Array<u32, 15u> sizes(0u, 1u, 2u, groupSize - 1u, groupSize, groupSize + 1u, target - 1u, target, target + 1u,
-        2u * target - 1u, 2u * target, full - 1u, full, full + 1u, full + groupSize - 1u);
+    const Array<u32, 15u> sizes(0u, 1u, 2u, groupSize - 1u, groupSize, groupSize + 1u, target - 1u, target, target + 1u, 2u * target - 1u, 2u * target, full - 1u, full, full + 1u, full + groupSize - 1u);
     for(const u32 rays : sizes){
         const u32 groups = NwbOpticalDispatchGroups(rays, groupSize, target);
         u32 next = 0u;

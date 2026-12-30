@@ -17,13 +17,7 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void HeaderPreambleEmitter::Emit(
-    MString& out,
-    const TranslationUnit& unit,
-    const SymbolTable& symbols,
-    const MStringView namespacePath,
-    const Span<const NamespacePreambleConfig> namespacePreambles
-){
+void HeaderPreambleEmitter::Emit(MString& out, const TranslationUnit& unit, const SymbolTable& symbols, const MStringView namespacePath, const Span<const NamespacePreambleConfig> namespacePreambles){
     const auto resolveConfiguredNamespacePreamble = [&](const MStringView ns)noexcept -> MStringView{
         if(ns.empty())
             return {};
@@ -45,9 +39,7 @@ void HeaderPreambleEmitter::Emit(
         out.append("\r\n");
     };
     auto emitPreambleGroup = [&](const PreambleHeaderGroup::Enum group){
-        ContractSemantics::ForEachPreambleHeader(group, [&](const MStringView hdr){
-            appendInclude(hdr);
-        });
+        ContractSemantics::ForEachPreambleHeader(group, [&](const MStringView hdr){ appendInclude(hdr); });
     };
 
     out.append(s_AdhdGeneratedFileBanner.data(), s_AdhdGeneratedFileBanner.size());

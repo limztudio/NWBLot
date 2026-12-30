@@ -83,12 +83,7 @@ VectorSingle NwbRayTraceTriangleGeometricNormalFromVertices(const VectorSingle v
     const VectorSingle row0 = worldToObject[0];
     const VectorSingle row1 = worldToObject[1];
     const VectorSingle row2 = worldToObject[2];
-    const VectorSingle worldNormal = VectorSingle(
-        Dot(VectorSingle(row0.x, row1.x, row2.x, 0.0f).xyz, normal.xyz),
-        Dot(VectorSingle(row0.y, row1.y, row2.y, 0.0f).xyz, normal.xyz),
-        Dot(VectorSingle(row0.z, row1.z, row2.z, 0.0f).xyz, normal.xyz),
-        0.0f
-    );
+    const VectorSingle worldNormal = VectorSingle(Dot(VectorSingle(row0.x, row1.x, row2.x, 0.0f).xyz, normal.xyz), Dot(VectorSingle(row0.y, row1.y, row2.y, 0.0f).xyz, normal.xyz), Dot(VectorSingle(row0.z, row1.z, row2.z, 0.0f).xyz, normal.xyz), 0.0f);
     return NwbRayTraceNormalizeGeometryVector(worldNormal);
 }
 

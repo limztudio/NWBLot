@@ -350,10 +350,7 @@ b8 Builder::beginDockedPanel(const StringView stableKey, const u64 panelKey, con
 }
 
 b8 Builder::endDockedPanel(){
-    if(
-        this.declarationBlocked()
-        || !this.m_scope.value().canPopChildScope(BuilderScopeKind::DockPanel)
-    ){
+    if(this.declarationBlocked() || !this.m_scope.value().canPopChildScope(BuilderScopeKind::DockPanel)){
         this.m_context.fail();
         return false;
     }
@@ -362,11 +359,7 @@ b8 Builder::endDockedPanel(){
 }
 
 b8 Builder::endDockSpace(){
-    if(
-        this.declarationBlocked()
-        || !this.m_scope.value().canPopChildScope(BuilderScopeKind::DockSpace)
-        || this.m_scope.value().m_dockSpaceStack.empty()
-    ){
+    if(this.declarationBlocked() || !this.m_scope.value().canPopChildScope(BuilderScopeKind::DockSpace) || this.m_scope.value().m_dockSpaceStack.empty()){
         this.m_context.fail();
         return false;
     }
@@ -398,15 +391,7 @@ b8 Builder::paintDockSpace(const BuilderItem item, const LayoutBox box){
     const HitTarget host = targets.makeFocusableHostHitTarget(dockRect, clip, item.enabled, false, frame.token);
     if(!this.m_context.addTarget(frame.widget, host))
         return false;
-    this.emitAccessibleNode(
-        frame.widget,
-        AccessibilityRole::DockSpace,
-        dockRect,
-        StringView(),
-        StringView(),
-        ResolveAccessibleVisibilityStateBits(item.enabled, clip),
-        s_AccessibilityActionNone
-    );
+    this.emitAccessibleNode(frame.widget, AccessibilityRole::DockSpace, dockRect, StringView(), StringView(), ResolveAccessibleVisibilityStateBits(item.enabled, clip), s_AccessibilityActionNone);
 
     this.m_paint.pushClip(clip);
     this.m_paint.fillRect(dockRect, style.backgroundColor);
@@ -470,12 +455,7 @@ b8 Builder::paintDockSpace(const BuilderItem item, const LayoutBox box){
                 Rect closeRect;
                 if(frame.options.allowTabClose && tabRect.width > style.tabCloseSize + style.tabPaddingX){
                     const f32 cs = Min(style.tabCloseSize, tabRect.height - 4.0f);
-                    closeRect = Rect(
-                        tabRect.x + tabRect.width - style.tabPaddingX * 0.5f - cs,
-                        tabRect.y + (tabRect.height - cs) * 0.5f,
-                        cs,
-                        cs
-                    );
+                    closeRect = Rect(tabRect.x + tabRect.width - style.tabPaddingX * 0.5f - cs, tabRect.y + (tabRect.height - cs) * 0.5f, cs, cs);
                     labelMaxW = Max(0.0f, closeRect.x - 4.0f - (tabRect.x + style.tabPaddingX));
                 }
 
@@ -495,18 +475,8 @@ b8 Builder::paintDockSpace(const BuilderItem item, const LayoutBox box){
 
                 if(frame.options.allowTabClose && closeRect.width > 0.0f && closeRect.height > 0.0f){
                     const f32 pad = closeRect.width * s_DockClosePaddingFraction;
-                    this.m_paint.drawLine(
-                        Point(closeRect.x + pad, closeRect.y + pad),
-                        Point(closeRect.x + closeRect.width - pad, closeRect.y + closeRect.height - pad),
-                        s_DockCloseThickness,
-                        style.textColor
-                    );
-                    this.m_paint.drawLine(
-                        Point(closeRect.x + closeRect.width - pad, closeRect.y + pad),
-                        Point(closeRect.x + pad, closeRect.y + closeRect.height - pad),
-                        s_DockCloseThickness,
-                        style.textColor
-                    );
+                    this.m_paint.drawLine(Point(closeRect.x + pad, closeRect.y + pad), Point(closeRect.x + closeRect.width - pad, closeRect.y + closeRect.height - pad), s_DockCloseThickness, style.textColor);
+                    this.m_paint.drawLine(Point(closeRect.x + closeRect.width - pad, closeRect.y + pad), Point(closeRect.x + pad, closeRect.y + closeRect.height - pad), s_DockCloseThickness, style.textColor);
                 }
 
                 if(item.enabled){
@@ -533,18 +503,7 @@ b8 Builder::paintDockSpace(const BuilderItem item, const LayoutBox box){
                 u32 dockTabState = ResolveAccessibleVisibilityStateBits(item.enabled, tabRect) | s_AccessibilityStateFocusable;
                 if(isActive)
                     dockTabState |= s_AccessibilityStateSelected;
-                this.emitAccessiblePartNode(
-                    tabId.value(),
-                    frame.widget.id,
-                    AccessibilityRole::Tab,
-                    tabRect,
-                    dockTabName,
-                    dockTabState,
-                    s_AccessibilityActionSelect | s_AccessibilityActionFocus,
-                    0,
-                    0,
-                    0
-                );
+                this.emitAccessiblePartNode(tabId.value(), frame.widget.id, AccessibilityRole::Tab, tabRect, dockTabName, dockTabState, s_AccessibilityActionSelect | s_AccessibilityActionFocus, 0, 0, 0);
             }
             const b8 barPop = this.m_paint.popClip();
             if(!paintOk || !barPop){

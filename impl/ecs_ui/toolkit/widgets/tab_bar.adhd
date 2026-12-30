@@ -200,7 +200,8 @@ b8 IsValidTabBarOptions(const TabBarOptions options){
 }
 
 b8 IsValidTabBarStyle(const TabBarStyle style){
-    return IsValidUiPadding(style.tabPadding)
+    return
+        IsValidUiPadding(style.tabPadding)
         && IsFinite(VectorSingle(style.tabGap, style.closeGap, style.closeExtent, style.minimumTabWidth))
         && IsFinite(VectorSingle(style.activeIndicatorHeight))
         && style.tabGap >= 0.0f
@@ -211,7 +212,8 @@ b8 IsValidTabBarStyle(const TabBarStyle style){
         && IsValidPaintColor(style.hoverTint)
         && IsValidPaintColor(style.pressedTint)
         && IsValidPaintColor(style.disabledTint)
-        && IsValidPaintColor(style.indicatorColor);
+        && IsValidPaintColor(style.indicatorColor)
+    ;
 }
 
 b8 ValidateAndHashTabBarItems(const Span<TabBarItem> tabs, mut u64 outContentHash){
@@ -284,12 +286,7 @@ b8 IsTabBarInteractive(const Span<TabBarItem> tabs, const TabBarOptions options)
     return false;
 }
 
-void ReconcileTabBarState(
-    const Span<TabBarItem> tabs,
-    const u64 contentHash,
-    mut TabBarState state,
-    mut TabBarResult result
-){
+void ReconcileTabBarState(const Span<TabBarItem> tabs, const u64 contentHash, mut TabBarState state, mut TabBarResult result){
     if(state.m_contentHash != contentHash){
         state.m_contentHash = contentHash;
         AdvanceNonWrappingRevision(state.m_contentRevision);
@@ -344,13 +341,7 @@ u64 ResolveTabBarNavigationTarget(const Span<TabBarItem> tabs, const u64 cursor,
     return FindEnabledTabBarKey(tabs, start, reverse);
 }
 
-b8 ApplyTabBarControlAction(
-    const WidgetId hostId,
-    const Span<TabBarItem> tabs,
-    const ControlAction action,
-    mut TabBarState state,
-    mut TabBarResult result
-){
+b8 ApplyTabBarControlAction(const WidgetId hostId, const Span<TabBarItem> tabs, const ControlAction action, mut TabBarState state, mut TabBarResult result){
     u64 candidate = 0u;
     b8 activate = false;
     switch(action.kind){
@@ -405,22 +396,8 @@ b8 ApplyTabBarControlAction(
     return true;
 }
 
-Expected<TabBarPlacement> PlaceTabBar(
-    const Rect bounds,
-    const Rect clip,
-    const Span<TabBarItem> tabs,
-    const Span<f32> labelWidths,
-    const TabBarStyle style,
-    const TabBarMetrics metrics,
-    const u64 selectedKey,
-    const b8 equalWidths
-){
-    if(
-        !IsValidUiRect(bounds)
-        || !IsValidUiRect(clip)
-        || tabs.size() != labelWidths.size()
-        || tabs.size() > cast<usize>(s_TabBarMaxTabs)
-    )
+Expected<TabBarPlacement> PlaceTabBar(const Rect bounds, const Rect clip, const Span<TabBarItem> tabs, const Span<f32> labelWidths, const TabBarStyle style, const TabBarMetrics metrics, const u64 selectedKey, const b8 equalWidths){
+    if(!IsValidUiRect(bounds) || !IsValidUiRect(clip) || tabs.size() != labelWidths.size() || tabs.size() > cast<usize>(s_TabBarMaxTabs))
         return MakeUnexpected(Failure());
     TabBarPlacement placement;
     placement.bounds = bounds;

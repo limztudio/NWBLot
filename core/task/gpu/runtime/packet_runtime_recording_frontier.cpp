@@ -42,11 +42,7 @@ public:
         , m_scratchArena(scratchArena)
         , m_count(parallelPacketIndices.size() + serialPacketIndices.size())
     {
-        if(
-            m_count == 0u
-            || MultiplyOverflows<usize>(m_count, sizeof(GpuPacketRecordingLease))
-            || MultiplyOverflows<usize>(m_count, sizeof(GpuPacketRecordingAccess))
-        )
+        if(m_count == 0u || MultiplyOverflows<usize>(m_count, sizeof(GpuPacketRecordingLease)) || MultiplyOverflows<usize>(m_count, sizeof(GpuPacketRecordingAccess)))
             return;
 
         if(m_count <= s_InlineCapacity){
@@ -79,14 +75,7 @@ public:
             m_packetIds[index] = m_planAccess.packetIdAt(packetIndex);
         }
         m_constructed = true;
-        m_claimed = m_graph.beginPacketRecordingBatch(
-            m_compiledGraph,
-            m_planAccess,
-            Span<const GpuSubmissionPacketId>(m_packetIds, m_count),
-            recordingAttemptGeneration,
-            m_leases,
-            m_accesses
-        );
+        m_claimed = m_graph.beginPacketRecordingBatch(m_compiledGraph, m_planAccess, Span<const GpuSubmissionPacketId>(m_packetIds, m_count), recordingAttemptGeneration, m_leases, m_accesses);
     }
     ~PreclaimedFrontierBatch()noexcept{
         if(m_constructed){
@@ -132,12 +121,7 @@ public:
             }
         }
         if(completedCount != 0u){
-            const b8 batchCompleted = m_graph.completePacketRecordingBatch(
-                m_compiledGraph,
-                m_planAccess,
-                Span<const GpuSubmissionPacketId>(m_compactPackets, completedCount),
-                m_compactLeases
-            );
+            const b8 batchCompleted = m_graph.completePacketRecordingBatch(m_compiledGraph, m_planAccess, Span<const GpuSubmissionPacketId>(m_compactPackets, completedCount), m_compactLeases);
             FOUNDATION_FATAL_ASSERT_MSG(batchCompleted, "recorded artifact publication must retain its exact graph packet batch claim");
         }
         if(unstartedCount != 0u){
@@ -149,20 +133,11 @@ public:
                     ++writeIndex;
                 }
             }
-            m_graph.rollbackUnstartedPacketRecordingBatch(
-                m_compiledGraph,
-                m_planAccess,
-                Span<const GpuSubmissionPacketId>(m_compactPackets, writeIndex),
-                m_compactLeases
-            );
+            m_graph.rollbackUnstartedPacketRecordingBatch(m_compiledGraph, m_planAccess, Span<const GpuSubmissionPacketId>(m_compactPackets, writeIndex), m_compactLeases);
         }
     }
 
-    void unwindWithoutCallbacks(
-        const Span<const u8> results,
-        const GpuRecordedGraph::ArtifactOperation& artifactOperation,
-        GpuRecordedGraph& recordedGraph
-    )noexcept{
+    void unwindWithoutCallbacks(const Span<const u8> results, const GpuRecordedGraph::ArtifactOperation& artifactOperation, GpuRecordedGraph& recordedGraph)noexcept{
         if(!m_claimed)
             return;
 
@@ -183,12 +158,7 @@ public:
             }
         }
         if(unstartedCount != 0u){
-            m_graph.rollbackUnstartedPacketRecordingBatch(
-                m_compiledGraph,
-                m_planAccess,
-                Span<const GpuSubmissionPacketId>(m_compactPackets, unstartedCount),
-                m_compactLeases
-            );
+            m_graph.rollbackUnstartedPacketRecordingBatch(m_compiledGraph, m_planAccess, Span<const GpuSubmissionPacketId>(m_compactPackets, unstartedCount), m_compactLeases);
         }
     }
 
@@ -346,13 +316,7 @@ b8 GpuNativePacketRecorder::recordPacketRangeInCompileOrderWithAccess(
 )const{
     if(outFailedPacket)
         *outFailedPacket = {};
-    if(
-        !declarationAccess.validFor(graph)
-        || !planAccess.validFor(compiledGraph)
-        || !artifactOperation.exclusiveFor(outRecordedGraph)
-        || !range.valid()
-        || !planAccess.validPacketRange(range)
-    )
+    if(!declarationAccess.validFor(graph) || !planAccess.validFor(compiledGraph) || !artifactOperation.exclusiveFor(outRecordedGraph) || !range.valid() || !planAccess.validPacketRange(range))
         return false;
 
     const Timer recordingOperationBegin = TimerNow();
@@ -384,13 +348,7 @@ b8 GpuNativePacketRecorder::recordPacketRangeInReadyFrontiersWithAccess(
 
     if(outFailedPacket)
         *outFailedPacket = {};
-    if(
-        !declarationAccess.validFor(graph)
-        || !planAccess.validFor(compiledGraph)
-        || !artifactOperation.exclusiveFor(outRecordedGraph)
-        || !range.valid()
-        || !planAccess.validPacketRange(range)
-    )
+    if(!declarationAccess.validFor(graph) || !planAccess.validFor(compiledGraph) || !artifactOperation.exclusiveFor(outRecordedGraph) || !range.valid() || !planAccess.validPacketRange(range))
         return false;
 
     const usize rangeBegin = range.first.index;
@@ -713,7 +671,20 @@ b8 GpuNativePacketRecorder::recordPacketRangeInReadyFrontiersWithAccess(
                 activePreclaimedBatch = &preclaimedBatch;
                 GpuPacketRecordingAbort serialAbort;
                 u32 serialAbortPacketIndex = Limit<u32>::s_Max;
-                ReadyFrontierRecordingUnwindScope recordingUnwind(graph, compiledGraph, planAccess, artifactOperation, parallelPacketIndices, recordingAttemptGeneration, outRecordedGraph, frontierResults, parallelAborts, &preclaimedBatch, &serialAbortPacketIndex, &serialAbort);
+                ReadyFrontierRecordingUnwindScope recordingUnwind(
+                    graph,
+                    compiledGraph,
+                    planAccess,
+                    artifactOperation,
+                    parallelPacketIndices,
+                    recordingAttemptGeneration,
+                    outRecordedGraph,
+                    frontierResults,
+                    parallelAborts,
+                    &preclaimedBatch,
+                    &serialAbortPacketIndex,
+                    &serialAbort
+                );
 
                 alignas(64) Atomic<usize> nextParallelIndex{ 0u };
                 Optional<CpuTaskAdmissionError::Enum> parallelSubmitError;
@@ -737,9 +708,7 @@ b8 GpuNativePacketRecorder::recordPacketRangeInReadyFrontiersWithAccess(
                         }
                     }
                     if(!parallelSubmitError){
-                        const auto stopParallelWork = ScopeExit([&]()noexcept{
-                            nextParallelIndex.store(parallelCount, MemoryOrder::release);
-                        });
+                        const auto stopParallelWork = ScopeExit([&]()noexcept{ nextParallelIndex.store(parallelCount, MemoryOrder::release); });
                         for(usize serialIndex = 0u; serialIndex < serialCount; ++serialIndex){
                             const u32 packetIndex = serialPacketIndices[serialIndex];
                             const GpuSubmissionPacketId packet = planAccess.packetIdAt(packetIndex);

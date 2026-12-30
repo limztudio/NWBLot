@@ -94,9 +94,7 @@ void VerifyOsCursor_ValidationDeduplicationAndThreadGuard(){
     cursor.rejectNative = false;
 
     b8 otherThreadResult = true;
-    Thread other = Thread(lambda[mut cursor, mut otherThreadResult]() -> void{
-        otherThreadResult = cursor.setCursor(CursorShape::TextInput);
-    });
+    Thread other = Thread(lambda[mut cursor, mut otherThreadResult]() -> void{ otherThreadResult = cursor.setCursor(CursorShape::TextInput); });
     other.join();
     EXPECT_FALSE(otherThreadResult);
     EXPECT_EQ(cursor.currentCursor(), CursorShape::Hand);

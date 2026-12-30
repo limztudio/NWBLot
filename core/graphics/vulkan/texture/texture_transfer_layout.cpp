@@ -60,7 +60,12 @@ inline Expected<u64> AddAlignedStagingMipSize(const u64 size, const u64 mipSize,
 };
 
 
-Expected<VulkanDetail::TextureTransferLayout::StagingLayout> VulkanDetail::TextureTransferLayout::BuildStagingLayout(Alloc::GlobalArena& arena, const TextureDesc& desc, const VulkanDetail::TextureFormatBlockLayout& formatLayout, const u32 bufferOffsetAlignment){
+Expected<VulkanDetail::TextureTransferLayout::StagingLayout> VulkanDetail::TextureTransferLayout::BuildStagingLayout(
+    Alloc::GlobalArena& arena,
+    const TextureDesc& desc,
+    const VulkanDetail::TextureFormatBlockLayout& formatLayout,
+    const u32 bufferOffsetAlignment
+){
     FOUNDATION_ASSERT(desc.mipLevels != 0u);
     StagingLayout result{ 0u, VulkanDetail::StagingTextureMipLayoutVector(arena) };
     result.mipLayouts.reserve(desc.mipLevels);

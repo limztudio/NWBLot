@@ -368,36 +368,19 @@ class SnapshotByteReader{
     }
 
     public b8 readTransform3D(const Span<u8> data, mut Transform3D outXf){
-        return
-            this.readVec4F(data, outXf.position.x, outXf.position.y, outXf.position.z, outXf.position.w)
-            && this.readVec4F(data, outXf.rotation.x, outXf.rotation.y, outXf.rotation.z, outXf.rotation.w)
-        ;
+        return this.readVec4F(data, outXf.position.x, outXf.position.y, outXf.position.z, outXf.position.w) && this.readVec4F(data, outXf.rotation.x, outXf.rotation.y, outXf.rotation.z, outXf.rotation.w);
     }
 
     public b8 readAabb3D(const Span<u8> data, mut Aabb3D outBox){
-        return
-            this.readVec4F(data, outBox.lowerBound.x, outBox.lowerBound.y, outBox.lowerBound.z, outBox.lowerBound.w)
-            && this.readVec4F(data, outBox.upperBound.x, outBox.upperBound.y, outBox.upperBound.z, outBox.upperBound.w)
-        ;
+        return this.readVec4F(data, outBox.lowerBound.x, outBox.lowerBound.y, outBox.lowerBound.z, outBox.lowerBound.w) && this.readVec4F(data, outBox.upperBound.x, outBox.upperBound.y, outBox.upperBound.z, outBox.upperBound.w);
     }
 
     public b8 readSymMat3(const Span<u8> data, mut SymMat3 outM){
-        return
-            this.readF32(data, outM.m00)
-            && this.readF32(data, outM.m01)
-            && this.readF32(data, outM.m02)
-            && this.readF32(data, outM.m11)
-            && this.readF32(data, outM.m12)
-            && this.readF32(data, outM.m22)
-        ;
+        return this.readF32(data, outM.m00) && this.readF32(data, outM.m01) && this.readF32(data, outM.m02) && this.readF32(data, outM.m11) && this.readF32(data, outM.m12) && this.readF32(data, outM.m22);
     }
 
     public b8 readMat3(const Span<u8> data, mut Mat3 outM){
-        return
-            this.readVec4F(data, outM.row0.x, outM.row0.y, outM.row0.z, outM.row0.w)
-            && this.readVec4F(data, outM.row1.x, outM.row1.y, outM.row1.z, outM.row1.w)
-            && this.readVec4F(data, outM.row2.x, outM.row2.y, outM.row2.z, outM.row2.w)
-        ;
+        return this.readVec4F(data, outM.row0.x, outM.row0.y, outM.row0.z, outM.row0.w) && this.readVec4F(data, outM.row1.x, outM.row1.y, outM.row1.z, outM.row1.w) && this.readVec4F(data, outM.row2.x, outM.row2.y, outM.row2.z, outM.row2.w);
     }
 
     public b8 readFilter(const Span<u8> data, mut Filter outF){
@@ -569,10 +552,7 @@ void SnapWriteSpatialVec<TSink : ISnapshotSink>(const SpatialVec v, mut TSink w)
 }
 
 b8 SnapReadSpatialVec(const Span<u8> bytes, mut SnapshotByteReader r, mut SpatialVec outV){
-    return
-        r.readVec4F(bytes, outV.ang.x, outV.ang.y, outV.ang.z, outV.ang.w)
-        && r.readVec4F(bytes, outV.lin.x, outV.lin.y, outV.lin.z, outV.lin.w)
-    ;
+    return r.readVec4F(bytes, outV.ang.x, outV.ang.y, outV.ang.z, outV.ang.w) && r.readVec4F(bytes, outV.lin.x, outV.lin.y, outV.lin.z, outV.lin.w);
 }
 
 b8 SnapshotWriteF32Vec<TSink : ISnapshotSink>(const Vector<f32> v, mut TSink w){

@@ -9,17 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void UpdateShockPerPointFrictionMass(
-    const b8 hasA,
-    const b8 hasB,
-    const u32 flagsA,
-    const u32 flagsB,
-    const VectorSingle t1,
-    const VectorSingle t2,
-    const u32 count,
-    mut ContactConstraint outSc,
-    mut ContactConstraintStepCache outCache
-){
+void UpdateShockPerPointFrictionMass(const b8 hasA, const b8 hasB, const u32 flagsA, const u32 flagsB, const VectorSingle t1, const VectorSingle t2, const u32 count, mut ContactConstraint outSc, mut ContactConstraintStepCache outCache){
     f32 lin00 = 0.0f;
     f32 lin01 = 0.0f;
     f32 lin11 = 0.0f;
@@ -70,17 +60,7 @@ void UpdateShockPerPointFrictionMass(
     }
 }
 
-void RecomputeFrozenSingleBodyShockMass(
-    const b8 activeIsA,
-    const u32 flagsA,
-    const u32 flagsB,
-    const VectorSingle n,
-    const VectorSingle t1,
-    const VectorSingle t2,
-    const u32 count,
-    mut ContactConstraint outSc,
-    mut ContactConstraintStepCache outCache
-){
+void RecomputeFrozenSingleBodyShockMass(const b8 activeIsA, const u32 flagsA, const u32 flagsB, const VectorSingle n, const VectorSingle t1, const VectorSingle t2, const u32 count, mut ContactConstraint outSc, mut ContactConstraintStepCache outCache){
     f32 invMassActive = outSc.invMassB;
     u32 flagsActive = flagsB;
     VectorSingle cActive = VectorSingle(outSc.centerBTwistImpulse, 0.0f);
@@ -157,14 +137,7 @@ void RecomputeFrozenSingleBodyShockMass(
     outSc.centerATwistMass.w = twistMassVal;
 }
 
-void PrepareFrozenShockConstraint(
-    const Span<BodyState> states,
-    const ContactConstraint c,
-    const ContactConstraintStepCache cache,
-    const b8 supportIsA,
-    mut ContactConstraint outSc,
-    mut ContactConstraintStepCache outCache
-){
+void PrepareFrozenShockConstraint(const Span<BodyState> states, const ContactConstraint c, const ContactConstraintStepCache cache, const b8 supportIsA, mut ContactConstraint outSc, mut ContactConstraintStepCache outCache){
     outSc = c;
     outCache = cache;
     const u32 count = Min(c.pointCount, cast<u32>(s_MaxManifoldPoints));

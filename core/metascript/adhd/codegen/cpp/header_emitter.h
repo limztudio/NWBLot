@@ -27,24 +27,9 @@ public:
 
 
 public:
-    [[nodiscard]] static b8 TryResolveGpuPushConstantSimdStorage(
-        MStringView baseName,
-        MString& ownedTypeBuf,
-        GpuPushConstantSimdStorage& out
-    );
+    [[nodiscard]] static b8 TryResolveGpuPushConstantSimdStorage(MStringView baseName, MString& ownedTypeBuf, GpuPushConstantSimdStorage& out);
 
-    [[nodiscard]] static b8 EmitGpuScalarFieldTransferCpp(
-        const SymbolTable& symbols,
-        const TypeRef& typeRef,
-        usize constOff,
-        MStringView dynOffExpr,
-        MStringView fieldExpr,
-        MStringView indentStr,
-        b8 isPack,
-        u32 depth,
-        MString& out,
-        MetaArena& arena
-    );
+    [[nodiscard]] static b8 EmitGpuScalarFieldTransferCpp(const SymbolTable& symbols, const TypeRef& typeRef, usize constOff, MStringView dynOffExpr, MStringView fieldExpr, MStringView indentStr, b8 isPack, u32 depth, MString& out, MetaArena& arena);
 
 
 private:
@@ -52,11 +37,7 @@ private:
 
 
 public:
-    HeaderEmitter(
-        MetaArena& arena,
-        const SymbolTable& symbols,
-        const Span<const NamespacePreambleConfig> namespacePreambles = {}
-    )noexcept
+    HeaderEmitter(MetaArena& arena, const SymbolTable& symbols, const Span<const NamespacePreambleConfig> namespacePreambles = {})noexcept
         : m_arena(arena)
         , m_symbols(symbols)
         , m_namespacePreambles(namespacePreambles)

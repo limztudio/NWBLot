@@ -114,15 +114,7 @@ class StressCsgScene{
             Name receiverGroup = s_SmokeNameStressCsgTransparent;
             if(row == 1u)
                 receiverGroup = s_SmokeNameStressCsgOpaque;
-            this.m_cutters[row] = CreateSmokeCsgBoxCutter(
-                receiverGroup,
-                s_CsgBoxShapeName,
-                true,
-                VectorSingle(s_StressCutterHalfX, s_StressCutterHalfY, s_StressCutterHalfZ, 0.0f),
-                VectorSingle(0.0f, 0.0f, 0.0f, 0.0f),
-                QuaternionIdentity(),
-                world
-            );
+            this.m_cutters[row] = CreateSmokeCsgBoxCutter(receiverGroup, s_CsgBoxShapeName, true, VectorSingle(s_StressCutterHalfX, s_StressCutterHalfY, s_StressCutterHalfZ, 0.0f), VectorSingle(0.0f, 0.0f, 0.0f, 0.0f), QuaternionIdentity(), world);
         }
 
         const VectorSingle standaloneScale(0.92f, 1.15f, 0.92f, 0.0f);
@@ -325,14 +317,7 @@ class StressCsgScene{
         col.primaryShape.restitutionCombineMode = MaterialCombineMode::Max;
     }
 
-    private EntityID createPhysicsCutter(
-        const Name receiverGroup,
-        const u32 shapeKind,
-        const VectorSingle startPos,
-        const VectorSingle initialVel,
-        const VectorSingle initialAngVel,
-        mut World world
-    ){
+    private EntityID createPhysicsCutter(const Name receiverGroup, const u32 shapeKind, const VectorSingle startPos, const VectorSingle initialVel, const VectorSingle initialAngVel, mut World world){
         const VectorSingle startRot = QuaternionIdentity();
         Entity entity = world.createEntity();
         mut TransformComponent xf = entity.addComponent<TransformComponent>();
@@ -420,15 +405,7 @@ class StressCrowdScene{
             return false;
         }
 
-        const EntityID directionalLight = CreateSmokeDirectionalLight(
-            s_StressCrowdDirectionalLightPitch,
-            s_StressCrowdDirectionalLightYaw,
-            0.0f,
-            VectorSingle(1.0f, 0.96f, 0.88f, 0.0f),
-            s_StressCrowdDirectionalLightIntensity,
-            true,
-            world
-        );
+        const EntityID directionalLight = CreateSmokeDirectionalLight(s_StressCrowdDirectionalLightPitch, s_StressCrowdDirectionalLightYaw, 0.0f, VectorSingle(1.0f, 0.96f, 0.88f, 0.0f), s_StressCrowdDirectionalLightIntensity, true, world);
         const EntityID pointLight = CreateSmokePointLight(
             VectorSingle(0.8f, s_StressCrowdPointLightHeight, -0.6f, 0.0f),
             VectorSingle(0.60f, 0.76f, 1.00f, 0.0f),
@@ -481,10 +458,7 @@ class StressCrowdScene{
             if(this.m_opaqueOnly || (index % 2u) != 0u)
                 continue;
             const EntityID meshEntity = FindSpawnedModelObject(this.m_characterOwners[index], s_SmokeNameMesh, ModelObjectKind::SkinnedMesh, world);
-            if(
-                !world.hasComponent<RendererComponent>(meshEntity)
-                || world.getComponent<RendererComponent>(meshEntity).opticalBoundaryMode != OpticalBoundaryMode::ClosedNested
-            ){
+            if(!world.hasComponent<RendererComponent>(meshEntity) || world.getComponent<RendererComponent>(meshEntity).opticalBoundaryMode != OpticalBoundaryMode::ClosedNested){
                 error("StressTestSmokeProject: closed refractor renderer is unavailable (index {})", index);
                 return false;
             }
@@ -497,14 +471,12 @@ class StressCrowdScene{
             allCharactersValid = allCharactersValid && owner.valid();
 
         [essential] assert(
-            activeCamera.valid() && directionalLight.valid() && pointLight.valid() && this.m_groundEntity.valid() && allCharactersValid
-            && this.m_wallPosX.valid() && this.m_wallNegX.valid() && this.m_wallPosZ.valid() && this.m_ceiling.valid(),
-            "StressTestSmokeProject failed to create all scene entities"
+            activeCamera.valid() && directionalLight.valid() && pointLight.valid() && this.m_groundEntity.valid() && allCharactersValid && this.m_wallPosX.valid() && this.m_wallNegX.valid() && this.m_wallPosZ.valid() && this.m_ceiling.valid()
+            , "StressTestSmokeProject failed to create all scene entities"
         );
 
         if(hardwareShadowBoundaryBenchmark){
-            const b8 rayQueryCapable = context.graphics.queryFeatureSupport(Feature::RayTracingAccelStruct)
-                && context.graphics.queryFeatureSupport(Feature::RayQuery);
+            const b8 rayQueryCapable = context.graphics.queryFeatureSupport(Feature::RayTracingAccelStruct) && context.graphics.queryFeatureSupport(Feature::RayQuery);
             if(!rayQueryCapable){
                 [essential] info("StressTestSmokeProject: hardware shadow boundary skipped because RayQuery-capable hardware is unavailable");
             }
@@ -520,12 +492,7 @@ class StressCrowdScene{
         u32 transparentCharacterCount = this.m_charactersPerClass;
         if(this.m_opaqueOnly)
             transparentCharacterCount = 0u;
-        [essential] info(
-            "StressTestSmokeProject: spawned {} spinning characters ({} transparent + {} opaque) over ground, directional + point light"
-            , spawnedOwnerCount
-            , transparentCharacterCount
-            , characterCount - transparentCharacterCount
-        );
+        [essential] info("StressTestSmokeProject: spawned {} spinning characters ({} transparent + {} opaque) over ground, directional + point light", spawnedOwnerCount, transparentCharacterCount, characterCount - transparentCharacterCount);
         StringView layout = "two_rows_v1";
         f32 rowSpacingScale = 1.0f;
         f32 rowStaggerScale = 0.25f;
@@ -615,15 +582,7 @@ class StressCrowdScene{
     }
 
     private EntityID createWall(const VectorSingle position, const VectorSingle colorTint, const f32 yawDeg, const f32 spanScale, mut World world){
-        const EntityID entity = CreateTintedStaticMeshEntity(
-            s_StressGroundMesh,
-            s_StressOpaqueMaterial,
-            NameTextAscii(s_SmokeSurfaceMaterialInterface),
-            colorTint,
-            position,
-            VectorSingle(spanScale, 1.0f, s_StressCrowdBoxHeight, 0.0f),
-            world
-        );
+        const EntityID entity = CreateTintedStaticMeshEntity(s_StressGroundMesh, s_StressOpaqueMaterial, NameTextAscii(s_SmokeSurfaceMaterialInterface), colorTint, position, VectorSingle(spanScale, 1.0f, s_StressCrowdBoxHeight, 0.0f), world);
         if(entity.valid()){
             const VectorSingle pitchQuat = QuaternionRotationRollPitchYawFromVector(VectorSingle(s_HalfPi, 0.0f, 0.0f, 0.0f));
             const VectorSingle yawQuat = QuaternionRotationRollPitchYawFromVector(VectorSingle(0.0f, yawDeg, 0.0f, 0.0f) * (s_Pi / 180.0f));

@@ -162,9 +162,7 @@ b8 CopyDocumentVariable(const StringView name, mut MetascriptDocument document, 
 b8 MakeDocumentVariableEmptyMap(mut MetascriptDocument document, const StringView name){
     return document.visitVariable(name, lambda[](mut MetascriptValue variable) -> b8{
         variable.makeMap();
-        return variable.forEachMapEntry(lambda[](const StringView key, const MetascriptValue entry) -> b8{
-            return false;
-        });
+        return variable.forEachMapEntry(lambda[](const StringView key, const MetascriptValue entry) -> b8{ return false; });
     });
 }
 
@@ -192,15 +190,7 @@ b8 LoadMetadata(mut MetascriptDocument document){
     return document.parse(text);
 }
 
-void RunBunchMetadataChecks(
-    const Path directory,
-    const MetascriptDocument document,
-    mut HeapStorage testArena,
-    mut ScratchStorage scratch,
-    mut CookEntryRegistry registry,
-    mut CpuTaskScheduler scheduler,
-    mut CookEntryPathHashSet parsedPaths
-){
+void RunBunchMetadataChecks(const Path directory, const MetascriptDocument document, mut HeapStorage testArena, mut ScratchStorage scratch, mut CookEntryRegistry registry, mut CpuTaskScheduler scheduler, mut CookEntryPathHashSet parsedPaths){
     ASSERT_TRUE(RegisterAutoCollectedCookEntryTypes(registry, scratch));
     const Path filePath = directory / s_LatinMetadataFilename;
     const Expected<ExpandedAssetMetadataVector> expandedResult = ExpandAssetBunch(directory, s_FontVirtualRoot, filePath, document, scratch);

@@ -173,41 +173,25 @@ class ListMeasureKey{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsValidScrollableSelectionOptions(
-    const LayoutSize width,
-    const LayoutSize height,
-    const ListSelectionMode selectionMode,
-    const ScrollbarPolicy horizontalScrollbar,
-    const ScrollbarPolicy verticalScrollbar,
-    const f32 wheelRows,
-    const f32 wheelColumns
-){
-    return IsValidLayoutSize(width)
+b8 IsValidScrollableSelectionOptions(const LayoutSize width, const LayoutSize height, const ListSelectionMode selectionMode, const ScrollbarPolicy horizontalScrollbar, const ScrollbarPolicy verticalScrollbar, const f32 wheelRows, const f32 wheelColumns){
+    return
+        IsValidLayoutSize(width)
         && IsValidLayoutSize(height)
         && selectionMode < ListSelectionMode::kCount
         && horizontalScrollbar <= ScrollbarPolicy::Never
         && verticalScrollbar <= ScrollbarPolicy::Never
         && IsFinite(VectorSingle(wheelRows, wheelColumns, 0.0f, 0.0f))
         && wheelRows > 0.0f
-        && wheelColumns > 0.0f;
+        && wheelColumns > 0.0f
+    ;
 }
 
 b8 IsValidScrollableSelectionOptions<OptionsT>(const OptionsT options){
-    return IsValidScrollableSelectionOptions(
-        options.width,
-        options.height,
-        options.selectionMode,
-        options.horizontalScrollbar,
-        options.verticalScrollbar,
-        options.wheelRows,
-        options.wheelColumns
-    );
+    return IsValidScrollableSelectionOptions(options.width, options.height, options.selectionMode, options.horizontalScrollbar, options.verticalScrollbar, options.wheelRows, options.wheelColumns);
 }
 
 b8 IsValidVirtualListDeclarationOptions(const ListOptions options){
-    return IsValidScrollableSelectionOptions(options)
-        && IsFinite(VectorSingle(options.contentWidth))
-        && options.contentWidth >= 0.0f;
+    return IsValidScrollableSelectionOptions(options) && IsFinite(VectorSingle(options.contentWidth)) && options.contentWidth >= 0.0f;
 }
 
 b8 IsValidListOptions(const ListOptions options){

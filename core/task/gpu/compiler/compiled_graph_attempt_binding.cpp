@@ -29,15 +29,7 @@ b8 GpuCompiledGraph::beginRecordingAttempt(
 )const noexcept{
     if(!packet.valid())
         return false;
-    return beginRecordingAttemptRange(
-        graph,
-        declarations,
-        GpuSubmissionPacketRange{ packet, 1u },
-        expectedPlanGeneration,
-        recordingAttemptGeneration,
-        previousRecordingAttemptGeneration,
-        planAccess
-    );
+    return beginRecordingAttemptRange(graph, declarations, GpuSubmissionPacketRange{ packet, 1u }, expectedPlanGeneration, recordingAttemptGeneration, previousRecordingAttemptGeneration, planAccess);
 }
 
 b8 GpuCompiledGraph::beginRecordingAttemptRange(

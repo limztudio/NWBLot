@@ -215,9 +215,7 @@ Expected<PerfTimingPayload> ParsePerfTimingPayload(const void* const payload, co
 }
 
 b8 RecordPerfTiming(Recorder& recorder, const PerfTimingSource::Enum source, const Name& scopeName, const AStringView scopeText, const Perf::TimingStats& stats, const u32 streamId){
-    return recorder.recordBuiltPayload(EventKind::PerfFrame, stats.publishFrameIndex, streamId, [source, &scopeName, scopeText, &stats](TelemetryArena&, TelemetryBytes& payload){
-        return BuildPerfTimingPayload(source, scopeName, scopeText, stats, payload);
-    });
+    return recorder.recordBuiltPayload(EventKind::PerfFrame, stats.publishFrameIndex, streamId, [source, &scopeName, scopeText, &stats](TelemetryArena&, TelemetryBytes& payload){ return BuildPerfTimingPayload(source, scopeName, scopeText, stats, payload); });
 }
 
 b8 BuildPerfMemoryPayload(const Name& scopeName, const AStringView scopeText, const Perf::MemorySnapshot& snapshot, const Perf::MemoryDelta& delta, TelemetryBytes& outPayload){

@@ -22,22 +22,12 @@ u32 ResolveGpuPresentationMode(const b8 hdr10Active, const u32 hdr10Mode, const 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 EnsureGpuIndexBuffer(
-    const usize requiredCount,
-    const usize initialCapacity,
-    const Name debugName,
-    mut Device device,
-    mut BufferHandle inOutBuffer,
-    mut usize inOutCapacity
-){
+b8 EnsureGpuIndexBuffer(const usize requiredCount, const usize initialCapacity, const Name debugName, mut Device device, mut BufferHandle inOutBuffer, mut usize inOutCapacity){
     if(inOutCapacity >= requiredCount)
         return true;
     const usize capacity = ComputeGpuGrowingBufferCapacity(inOutCapacity, requiredCount, initialCapacity, size_of<u32>());
     BufferDesc description;
-    description.setByteSize(cast<u64>(capacity * size_of<u32>())).setIsIndexBuffer(true)
-        .setDebugName(debugName).enableAutomaticStateTracking(ResourceStates::Common)
-        .setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer)
-    ;
+    description.setByteSize(cast<u64>(capacity * size_of<u32>())).setIsIndexBuffer(true).setDebugName(debugName).enableAutomaticStateTracking(ResourceStates::Common).setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer);
     auto bufferResult = device.createBuffer(description);
     if(!bufferResult.has_value())
         return false;
@@ -50,15 +40,7 @@ b8 EnsureGpuIndexBuffer(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 EnsureTypedUiBuffer<T>(
-    const SharedPool versions,
-    const usize requiredCount,
-    const usize initialCapacity,
-    const Name debugName,
-    mut Device device,
-    mut GraphicsRuntime graphics,
-    mut GpuVersion<GpuTypedBufferVersion<T>> target
-){
+b8 EnsureTypedUiBuffer<T>(const SharedPool versions, const usize requiredCount, const usize initialCapacity, const Name debugName, mut Device device, mut GraphicsRuntime graphics, mut GpuVersion<GpuTypedBufferVersion<T>> target){
     if(requiredCount == 0u)
         return true;
     if(requiredCount > usize.max / size_of<T>())
@@ -74,12 +56,7 @@ b8 EnsureTypedUiBuffer<T>(
         return false;
     GpuVersion<GpuTypedBufferVersion<T>> nextVer = verResult.value();
     BufferDesc bufferDesc;
-    bufferDesc.setByteSize(cast<u64>(capacity * size_of<T>()))
-        .setStructStride(cast<u32>(size_of<T>()))
-        .setDebugName(debugName)
-        .enableAutomaticStateTracking(ResourceStates::Common)
-        .setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer)
-    ;
+    bufferDesc.setByteSize(cast<u64>(capacity * size_of<T>())).setStructStride(cast<u32>(size_of<T>())).setDebugName(debugName).enableAutomaticStateTracking(ResourceStates::Common).setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer);
     const auto ownedBuffer = CreateOwnedGpuBuffer<T>(device, bufferDesc);
     if(!ownedBuffer.has_value())
         return false;
@@ -159,8 +136,12 @@ b8 GpuRendererState::prepare(const AcquiredPresentationFrame acquired){
         if(slot.inFlight.valid())
             continue;
         GpuImageResources imageResources(this.m_graphics, this.m_imageCache, this.m_versions);
-        if(!imageResources.prepareGlyphPages(this.m_pending.deref().m_snapshot, this.m_pending.deref().m_glyphPages) || !imageResources.prepareSdfPages(this.m_pending.deref().m_snapshot,
-            this.m_pending.deref().m_sdfPages) || !imageResources.prepareTextureImages(this.m_pending.deref().m_snapshot, this.m_pending.deref().m_textureImages) || !this.prepareBuffers(slot, this.m_pending.deref().m_snapshot))
+        if(
+            !imageResources.prepareGlyphPages(this.m_pending.deref().m_snapshot, this.m_pending.deref().m_glyphPages)
+            || !imageResources.prepareSdfPages(this.m_pending.deref().m_snapshot, this.m_pending.deref().m_sdfPages)
+            || !imageResources.prepareTextureImages(this.m_pending.deref().m_snapshot, this.m_pending.deref().m_textureImages)
+            || !this.prepareBuffers(slot, this.m_pending.deref().m_snapshot)
+        )
             return false;
         const Vector<PaintEffectLayer> effectLayers = this.m_pending.deref().m_snapshot.effectLayers();
         if(!effectLayers.empty()){

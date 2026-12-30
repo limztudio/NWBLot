@@ -134,7 +134,9 @@ using Deque = std::deque<T, ContainerDetail::ArenaAllocator<T, ArenaT>>;
 
 class AllocationIdentity{
 public:
-    explicit constexpr AllocationIdentity(const ArenaBase& arena)noexcept : m_arena(&arena){}
+    explicit constexpr AllocationIdentity(const ArenaBase& arena)noexcept
+        : m_arena(&arena)
+    {}
 
 
 public:
@@ -198,10 +200,7 @@ template<typename DestinationVector, typename SourceVector>
 template<typename Container>
 inline void ReserveGrowingCapacity(Container& container, const usize requiredCapacity)noexcept([]()consteval noexcept{
     if constexpr(requires(const Container& c){ c.capacity(); }){
-        constexpr b8 s_ReserveIsNothrow =
-            noexcept(static_cast<b8>(DeclVal<const usize&>() <= DeclVal<Container&>().capacity()))
-            && noexcept(static_cast<usize>(DeclVal<Container&>().capacity()))
-            && noexcept(DeclVal<Container&>().reserve(DeclVal<usize&>()));
+        constexpr b8 s_ReserveIsNothrow = noexcept(static_cast<b8>(DeclVal<const usize&>() <= DeclVal<Container&>().capacity())) && noexcept(static_cast<usize>(DeclVal<Container&>().capacity())) && noexcept(DeclVal<Container&>().reserve(DeclVal<usize&>()));
         if constexpr(requires(const Container& c){ c.max_size(); })
             return s_ReserveIsNothrow && noexcept(static_cast<b8>(DeclVal<usize&>() > DeclVal<Container&>().max_size()));
         else
@@ -228,10 +227,7 @@ inline void ReserveGrowingCapacity(Container& container, const usize requiredCap
 }
 
 template<typename Container>
-inline void ReserveAdditionalCapacity(Container& container, const usize additionalCount)noexcept(
-    noexcept(DeclVal<void(*)(usize)noexcept>()(container.size()))
-    && noexcept(ReserveGrowingCapacity(container, usize{}))
-){
+inline void ReserveAdditionalCapacity(Container& container, const usize additionalCount)noexcept(noexcept(DeclVal<void(*)(usize)noexcept>()(container.size())) && noexcept(ReserveGrowingCapacity(container, usize{}))){
     if(additionalCount <= 1u)
         return;
 

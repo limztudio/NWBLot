@@ -72,12 +72,7 @@ void ApplySkinPaletteToProgressStyle(const UiSkinPalette palette, mut ProgressSt
 }
 
 b8 IsValidProgressMetrics(const ProgressMetrics metrics){
-    if(
-        !IsValidUiPadding(metrics.padding)
-        || !IsValidUiExtent(metrics.fillMinimum)
-        || !IsValidUiExtent(metrics.contentSize)
-        || cast<u8>(metrics.orientation) > cast<u8>(ProgressOrientation::Vertical)
-    )
+    if(!IsValidUiPadding(metrics.padding) || !IsValidUiExtent(metrics.fillMinimum) || !IsValidUiExtent(metrics.contentSize) || cast<u8>(metrics.orientation) > cast<u8>(ProgressOrientation::Vertical))
         return false;
     const VectorDouble leading(cast<f64>(metrics.padding.left), cast<f64>(metrics.padding.top), cast<f64>(metrics.padding.left), cast<f64>(metrics.padding.top));
     const VectorDouble trailing(cast<f64>(metrics.padding.right), cast<f64>(metrics.padding.bottom), cast<f64>(metrics.padding.right), cast<f64>(metrics.padding.bottom));
@@ -88,10 +83,7 @@ b8 IsValidProgressMetrics(const ProgressMetrics metrics){
     const VectorDouble size = padding + fillSize;
     const f64 width = size.x;
     const f64 height = size.y;
-    return width <= s_UiMaxFloatF64
-        && height <= s_UiMaxFloatF64
-        && cast<f64>(metrics.contentSize.x) >= cast<f64>(cast<f32>(width))
-        && cast<f64>(metrics.contentSize.y) >= cast<f64>(cast<f32>(height));
+    return width <= s_UiMaxFloatF64 && height <= s_UiMaxFloatF64 && cast<f64>(metrics.contentSize.x) >= cast<f64>(cast<f32>(width)) && cast<f64>(metrics.contentSize.y) >= cast<f64>(cast<f32>(height));
 }
 
 Expected<ProgressMetrics> MeasureProgress(const ProgressOptions options, const ProgressStyle style, const UiSkinRegion track, const UiSkinRegion fill, const f32 density){

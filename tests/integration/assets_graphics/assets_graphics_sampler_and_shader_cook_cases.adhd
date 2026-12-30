@@ -28,6 +28,9 @@ const StringView s_ShaderMainCase = "MainCase_fragment";
 const StringView s_StandalonePipelineFragmentEntry = "NwbStandalonePixelPipeline_fragment";
 
 
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 b8 WriteStandaloneShaderProbe(const GraphicsTestPath assetRoot){
     return WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "standalone_ps.adhd"), s_StandaloneShaderProbeSource);
 }
@@ -72,12 +75,7 @@ void VerifyAssetsGraphics_SamplerCodecRejectsUnsupportedReductionAndFixedBorderC
         EXPECT_FALSE(codec.serialize(sampler, GraphicsCodecBytes(binary)));
     }
 
-    const Array<usize, 4u> offsets(
-        offset_of<SamplerBinaryHeader>(borderColorR),
-        offset_of<SamplerBinaryHeader>(borderColorG),
-        offset_of<SamplerBinaryHeader>(borderColorB),
-        offset_of<SamplerBinaryHeader>(borderColorA)
-    );
+    const Array<usize, 4u> offsets(offset_of<SamplerBinaryHeader>(borderColorR), offset_of<SamplerBinaryHeader>(borderColorG), offset_of<SamplerBinaryHeader>(borderColorB), offset_of<SamplerBinaryHeader>(borderColorA));
     for(const usize borderOffset : offsets){
         binary = validBinary;
         const f32 nonblack = 1.0f;
@@ -173,12 +171,7 @@ void VerifyAssetsGraphics_SamplerCodecRejectsWideEnumAliasesBeforeNarrowingAndPr
     ASSERT_TRUE(codec.serialize(sampler, GraphicsCodecBytes(binary)));
     ASSERT_EQ(binary.size(), size_of<SamplerBinaryHeader>());
 
-    const Array<usize, 4u> offsets(
-        offset_of<SamplerBinaryHeader>(addressU),
-        offset_of<SamplerBinaryHeader>(addressV),
-        offset_of<SamplerBinaryHeader>(addressW),
-        offset_of<SamplerBinaryHeader>(reductionType)
-    );
+    const Array<usize, 4u> offsets(offset_of<SamplerBinaryHeader>(addressU), offset_of<SamplerBinaryHeader>(addressV), offset_of<SamplerBinaryHeader>(addressW), offset_of<SamplerBinaryHeader>(reductionType));
     for(const usize offset : offsets){
         const Array<u32, 2u> rawValues(0x100u, 0x101u);
         for(const u32 rawValue : rawValues){

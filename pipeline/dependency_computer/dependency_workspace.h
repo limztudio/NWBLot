@@ -23,7 +23,10 @@ namespace Pipeline{
 
 class CookDependencyAccess final : NoCopy{
 public:
-    explicit CookDependencyAccess(AssetCookWorkspace& workspace) : m_workspace(workspace), registry(workspace.arena){}
+    explicit CookDependencyAccess(AssetCookWorkspace& workspace)
+        : m_workspace(workspace)
+        , registry(workspace.arena)
+    {}
 
 
 public:
@@ -39,11 +42,7 @@ public:
     }
 
     template<typename Visit>
-    [[nodiscard]] Expected<b8, Core::Assets::AssetBunchExpandFailure::Enum> visitExpanded(
-        const Core::Assets::DiscoveredNwbFile& file,
-        const Core::Metascript::Document& document,
-        Visit&& visit
-    )const{
+    [[nodiscard]] Expected<b8, Core::Assets::AssetBunchExpandFailure::Enum> visitExpanded(const Core::Assets::DiscoveredNwbFile& file, const Core::Metascript::Document& document, Visit&& visit)const{
         Core::Assets::ScratchArena scratch(m_workspace.arena.allocationLog());
         const auto expanded = Core::Assets::AssetsBunchCook::ExpandAssetBunchForAssetCook({file.assetRoot, file.virtualRoot, file.filePath, document, scratch});
         if(!expanded)
@@ -71,7 +70,9 @@ public:
     )const{
         class Collector final : public Core::Assets::ICookDependencyCollector{
         public:
-            explicit Collector(Visit& callback) : m_callback(callback){}
+            explicit Collector(Visit& callback)
+                : m_callback(callback)
+            {}
 
 
         public:
@@ -84,8 +85,7 @@ public:
         Core::Assets::AssetArena arena(m_workspace.arena.allocationLog());
         Core::Assets::ScratchArena scratch(m_workspace.arena.allocationLog());
         Collector collector(visit);
-        return registry.extractDependencies({file.assetRoot, file.virtualRoot, file.filePath, resolvedPaths, type, path, asset,
-            document ? document->get() : nullptr, arena, scratch}, collector);
+        return registry.extractDependencies({file.assetRoot, file.virtualRoot, file.filePath, resolvedPaths, type, path, asset, document ? document->get() : nullptr, arena, scratch}, collector);
     }
 
     [[nodiscard]] b8 matchesAssetType(const Core::Assets::ResolvedCookPaths& resolvedPaths, const Name actualType, const Name expectedType)const{

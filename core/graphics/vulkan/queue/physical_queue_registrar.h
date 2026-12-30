@@ -19,7 +19,9 @@ NWB_VULKAN_BEGIN
 
 class Device::PhysicalQueueRegistrar final : NoCopy{
 public:
-    explicit PhysicalQueueRegistrar(Device& device)noexcept : m_device(device){}
+    explicit PhysicalQueueRegistrar(Device& device)noexcept
+        : m_device(device)
+    {}
 
 
 public:

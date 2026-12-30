@@ -20,17 +20,7 @@ void ReportPaintLineInvalidColor(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ComputeLiangBarskyClipT(
-    const f32 minX,
-    const f32 maxX,
-    const f32 minY,
-    const f32 maxY,
-    const Point p0,
-    const f32 dx,
-    const f32 dy,
-    mut f32 outT0,
-    mut f32 outT1
-){
+b8 ComputeLiangBarskyClipT(const f32 minX, const f32 maxX, const f32 minY, const f32 maxY, const Point p0, const f32 dx, const f32 dy, mut f32 outT0, mut f32 outT1){
     const VectorSingle p(-dx, dx, -dy, dy);
     const VectorSingle q(p0.x - minX, maxX - p0.x, p0.y - minY, maxY - p0.y);
     const VectorSingle parallel = VectorLessOrEqual(Abs(p), VectorSingle(1.0e-12f));
@@ -51,14 +41,7 @@ b8 ComputeLiangBarskyClipT(
     return true;
 }
 
-b8 ClipPaintLineSegmentToPaddedBounds(
-    const f32 minX,
-    const f32 maxX,
-    const f32 minY,
-    const f32 maxY,
-    mut Point p0,
-    mut Point p1
-){
+b8 ClipPaintLineSegmentToPaddedBounds(const f32 minX, const f32 maxX, const f32 minY, const f32 maxY, mut Point p0, mut Point p1){
     const f32 dx = p1.x - p0.x;
     const f32 dy = p1.y - p0.y;
     f32 t0 = 0.0f;
@@ -74,18 +57,7 @@ b8 ClipPaintLineSegmentToPaddedBounds(
     return true;
 }
 
-b8 PushSolidQuadToBuffers(
-    const Point a,
-    const Point b,
-    const Point c,
-    const Point d,
-    const Color ca,
-    const Color cb,
-    const Color cc,
-    const Color cd,
-    mut PaintDrawList drawList,
-    mut u32 inOutEmittedIndices
-){
+b8 PushSolidQuadToBuffers(const Point a, const Point b, const Point c, const Point d, const Color ca, const Color cb, const Color cc, const Color cd, mut PaintDrawList drawList, mut u32 inOutEmittedIndices){
     if(!drawList.canAppendQuad()){
         assert(false);
         return false;
@@ -100,14 +72,7 @@ b8 PushSolidQuadToBuffers(
     return true;
 }
 
-b8 PushSolidTriToBuffers(
-    const Point a,
-    const Point b,
-    const Point c,
-    const Color color,
-    mut PaintDrawList drawList,
-    mut u32 inOutEmittedIndices
-){
+b8 PushSolidTriToBuffers(const Point a, const Point b, const Point c, const Color color, mut PaintDrawList drawList, mut u32 inOutEmittedIndices){
     if(drawList.vertices.size() > cast<usize>(u32.max - 3u) || drawList.indices.size() > cast<usize>(u32.max - 3u)){
         assert(false);
         return false;
@@ -236,27 +201,13 @@ b8 EmitPaintStrokeSegmentPreNormalized(
         const VectorSingle p1V(p1.x, p1.y, 0.0f, 0.0f);
         const VectorSingle endMax = Max(p0V, p1V) + absN;
         const VectorSingle endMin = Min(p0V, p1V) - absN;
-        if(
-            endMax.x <= clipEntry.rect.x
-            || endMax.y <= clipEntry.rect.y
-            || endMin.x >= clipEntry.right
-            || endMin.y >= clipEntry.bottom
-        )
+        if(endMax.x <= clipEntry.rect.x || endMax.y <= clipEntry.rect.y || endMin.x >= clipEntry.right || endMin.y >= clipEntry.bottom)
             return true;
     }
     return EmitPaintStrokeQuadAndAA(p0, p1, ux, uy, halfW, premultiplied, antiAlias, aaCapStart, aaCapEnd, effAa, drawList, inOutEmittedIndices);
 }
 
-b8 EmitPaintClippedStrokeSegment(
-    const PaintClipEntry clipEntry,
-    const Point inStart,
-    const Point inEnd,
-    const f32 thickness,
-    const Color premultiplied,
-    const b8 antiAlias,
-    mut PaintDrawList drawList,
-    mut u32 inOutEmittedIndices
-){
+b8 EmitPaintClippedStrokeSegment(const PaintClipEntry clipEntry, const Point inStart, const Point inEnd, const f32 thickness, const Color premultiplied, const b8 antiAlias, mut PaintDrawList drawList, mut u32 inOutEmittedIndices){
     if(!(clipEntry.rect.width > 0.0f) || !(clipEntry.rect.height > 0.0f) || !IsFinite(VectorSingle(clipEntry.right, clipEntry.bottom, 0.0f, 0.0f).xy))
         return true;
     if(!IsFinite(VectorSingle(inStart.x, inStart.y, inEnd.x, inEnd.y)) || !IsFinite(VectorSingle(thickness)) || thickness <= 0.0f)
@@ -275,12 +226,7 @@ b8 EmitPaintClippedStrokeSegment(
     const VectorSingle eVec(inEnd.x, inEnd.y, 0.0f, 0.0f);
     const VectorSingle endMax = Max(sVec, eVec);
     const VectorSingle endMin = Min(sVec, eVec);
-    if(
-        endMax.x < minX
-        || endMin.x > maxX
-        || endMax.y < minY
-        || endMin.y > maxY
-    )
+    if(endMax.x < minX || endMin.x > maxX || endMax.y < minY || endMin.y > maxY)
         return true;
 
     const VectorSingle dVec = eVec - sVec;
@@ -289,11 +235,7 @@ b8 EmitPaintClippedStrokeSegment(
         return true;
 
     const VectorSingle dirVec = dVec * Rsqrt(lenSqVec);
-    return EmitPaintStrokeSegmentPreNormalized(
-        clipEntry, minX, maxX, minY, maxY,
-        inStart, inEnd, dirVec.x, dirVec.y, halfW, premultiplied, antiAlias, false, false, 1.0f,
-        drawList, inOutEmittedIndices
-    );
+    return EmitPaintStrokeSegmentPreNormalized(clipEntry, minX, maxX, minY, maxY, inStart, inEnd, dirVec.x, dirVec.y, halfW, premultiplied, antiAlias, false, false, 1.0f, drawList, inOutEmittedIndices);
 }
 
 
@@ -419,51 +361,21 @@ b8 EmitPaintArcWedgeSpan(
     VectorSingle sStepVec(0.0f);
     VectorSingle cStepVec(0.0f);
     VectorSinCos(sStepVec, cStepVec, VectorSingle(stepAngle));
-    return EmitPaintArcWedgeSpanPrecomputed(
-        center, basisU, basisV, segs, cStepVec.x, sStepVec.x, radiusStart, radiusEnd, premultiplied, antiAlias, aaWidth,
-        drawList, inOutEmittedIndices
-    );
+    return EmitPaintArcWedgeSpanPrecomputed(center, basisU, basisV, segs, cStepVec.x, sStepVec.x, radiusStart, radiusEnd, premultiplied, antiAlias, aaWidth, drawList, inOutEmittedIndices);
 }
 
-b8 EmitPaintRoundCapWedges(
-    const PaintClipEntry clipEntry,
-    const Point center,
-    const Point u0,
-    const Point u2,
-    const f32 radius,
-    const Color premultiplied,
-    const b8 antiAlias,
-    const f32 aaWidth,
-    mut PaintDrawList drawList,
-    mut u32 inOutEmittedIndices
-){
+b8 EmitPaintRoundCapWedges(const PaintClipEntry clipEntry, const Point center, const Point u0, const Point u2, const f32 radius, const Color premultiplied, const b8 antiAlias, const f32 aaWidth, mut PaintDrawList drawList, mut u32 inOutEmittedIndices){
     f32 cullRadius = radius;
     if(antiAlias)
         cullRadius += Max(0.25f, aaWidth);
-    if(
-        center.x + cullRadius <= clipEntry.rect.x
-        || center.y + cullRadius <= clipEntry.rect.y
-        || center.x - cullRadius >= clipEntry.right
-        || center.y - cullRadius >= clipEntry.bottom
-    )
+    if(center.x + cullRadius <= clipEntry.rect.x || center.y + cullRadius <= clipEntry.rect.y || center.x - cullRadius >= clipEntry.right || center.y - cullRadius >= clipEntry.bottom)
         return true;
 
     const u32 segs = Clamp(cast<u32>(Ceil(VectorSingle(radius * 0.5f)).x) + 4u, 4u, 16u);
-    Array<f32, 13u> cosLut(
-        0.707106781f, 0.809016994f, 0.866025404f, 0.900968868f,
-        0.923879533f, 0.939692621f, 0.951056516f, 0.959492974f,
-        0.965925826f, 0.970941817f, 0.974927912f, 0.978147601f, 0.980785280f
-    );
-    Array<f32, 13u> sinLut(
-        0.707106781f, 0.587785252f, 0.500000000f, 0.433883739f,
-        0.382683432f, 0.342020143f, 0.309016994f, 0.281732557f,
-        0.258819045f, 0.239315664f, 0.222520934f, 0.207911691f, 0.195090322f
-    );
+    Array<f32, 13u> cosLut(0.707106781f, 0.809016994f, 0.866025404f, 0.900968868f, 0.923879533f, 0.939692621f, 0.951056516f, 0.959492974f, 0.965925826f, 0.970941817f, 0.974927912f, 0.978147601f, 0.980785280f);
+    Array<f32, 13u> sinLut(0.707106781f, 0.587785252f, 0.500000000f, 0.433883739f, 0.382683432f, 0.342020143f, 0.309016994f, 0.281732557f, 0.258819045f, 0.239315664f, 0.222520934f, 0.207911691f, 0.195090322f);
     const usize lutIdx = cast<usize>(segs - 4u);
-    return EmitPaintArcWedgeSpanPrecomputed(
-        center, u0, u2, segs, cosLut[lutIdx], sinLut[lutIdx], radius, radius, premultiplied, antiAlias, aaWidth,
-        drawList, inOutEmittedIndices
-    );
+    return EmitPaintArcWedgeSpanPrecomputed(center, u0, u2, segs, cosLut[lutIdx], sinLut[lutIdx], radius, radius, premultiplied, antiAlias, aaWidth, drawList, inOutEmittedIndices);
 }
 
 b8 EmitPaintArcWedgesNormalized(
@@ -485,12 +397,7 @@ b8 EmitPaintArcWedgesNormalized(
     const f32 effAa = Max(0.25f, aaWidth);
     if(antiAlias)
         cullRadius += effAa;
-    if(
-        center.x + cullRadius <= clipEntry.rect.x
-        || center.y + cullRadius <= clipEntry.rect.y
-        || center.x - cullRadius >= clipEntry.right
-        || center.y - cullRadius >= clipEntry.bottom
-    )
+    if(center.x + cullRadius <= clipEntry.rect.x || center.y + cullRadius <= clipEntry.rect.y || center.x - cullRadius >= clipEntry.right || center.y - cullRadius >= clipEntry.bottom)
         return true;
 
     const f32 cross = u0.x * u4.y - u0.y * u4.x;
@@ -594,21 +501,10 @@ b8 EmitPaintStrokeWithCapsPreNormalized(
     const VectorSingle eVec(segEnd.x, segEnd.y, 0.0f, 0.0f);
     const VectorSingle segMax = Max(sVec, eVec);
     const VectorSingle segMin = Min(sVec, eVec);
-    if(
-        !(
-            segMax.x < minX
-            || segMin.x > maxX
-            || segMax.y < minY
-            || segMin.y > maxY
-        )
-    ){
+    if(!(segMax.x < minX || segMin.x > maxX || segMax.y < minY || segMin.y > maxY)){
         const b8 aaCapStart = style.antiAlias && capStart && style.cap != PaintLineCap::Round;
         const b8 aaCapEnd = style.antiAlias && capEnd && style.cap != PaintLineCap::Round;
-        if(!EmitPaintStrokeSegmentPreNormalized(
-            clipEntry, minX, maxX, minY, maxY,
-            segStart, segEnd, ux, uy, halfW, premultiplied, style.antiAlias, aaCapStart, aaCapEnd, aaWidth,
-            drawList, inOutEmittedIndices
-        ))
+        if(!EmitPaintStrokeSegmentPreNormalized(clipEntry, minX, maxX, minY, maxY, segStart, segEnd, ux, uy, halfW, premultiplied, style.antiAlias, aaCapStart, aaCapEnd, aaWidth, drawList, inOutEmittedIndices))
             return false;
     }
 
@@ -646,10 +542,7 @@ b8 EmitPaintStrokeWithCaps(
         return true;
 
     const VectorSingle dirVec = dVec * Rsqrt(lenSqVec);
-    return EmitPaintStrokeWithCapsPreNormalized(
-        clipEntry, start, end, dirVec.x, dirVec.y, style, capHalfLen, aaWidth, capStart, capEnd, premultiplied,
-        drawList, inOutEmittedIndices
-    );
+    return EmitPaintStrokeWithCapsPreNormalized(clipEntry, start, end, dirVec.x, dirVec.y, style, capHalfLen, aaWidth, capStart, capEnd, premultiplied, drawList, inOutEmittedIndices);
 }
 
 b8 EmitPaintDashedSegmentPreNormalized(
@@ -786,26 +679,14 @@ b8 EmitPaintDashedSegment(
     const VectorSingle dirVec = dVec / VectorSingle(segLen);
     const f32 origPhase = inOutPhase;
     inOutPhase = WrapPaintDashPhase(origPhase + segLen, cycle);
-    return EmitPaintDashedSegmentPreNormalized(
-        clipEntry, start, end, segLen, dirVec.x, dirVec.y, style, capHalfLen, aaWidth, suppressStartCap, suppressEndCap, premultiplied, origPhase,
-        drawList, inOutEmittedIndices
-    );
+    return EmitPaintDashedSegmentPreNormalized(clipEntry, start, end, segLen, dirVec.x, dirVec.y, style, capHalfLen, aaWidth, suppressStartCap, suppressEndCap, premultiplied, origPhase, drawList, inOutEmittedIndices);
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void EmitPaintLine(
-    const b8 recording,
-    const PaintClipEntry clipEntry,
-    const Point start,
-    const Point end,
-    const f32 thickness,
-    const Color color,
-    const u32 layer,
-    mut PaintDrawList drawList
-){
+void EmitPaintLine(const b8 recording, const PaintClipEntry clipEntry, const Point start, const Point end, const f32 thickness, const Color color, const u32 layer, mut PaintDrawList drawList){
     if(!recording){
         ReportPaintLineRecordingOff();
         return;
@@ -823,11 +704,7 @@ void EmitPaintLine(
     if(!EmitPaintClippedStrokeSegment(clipEntry, start, end, thickness, premultiplied, false, drawList, emittedIndices))
         return;
 
-    AppendPaintCommand(
-        clipEntry, firstIndex, emittedIndices, layer, PaintMaterial::Solid,
-        u32.max, u32.max, 0u, u32.max, u32.max,
-        drawList
-    );
+    AppendPaintCommand(clipEntry, firstIndex, emittedIndices, layer, PaintMaterial::Solid, u32.max, u32.max, 0u, u32.max, u32.max, drawList);
 }
 
 f32 ComputePaintTransformedPerpScale(const PaintTransform2D xf, const f32 lx, const f32 ly){
@@ -841,13 +718,7 @@ f32 ComputePaintTransformedPerpScale(const PaintTransform2D xf, const f32 lx, co
     return (Abs(VectorSingle(det)) * Rsqrt(aLenSq)).x;
 }
 
-void ComputePaintTransformedSegmentScales(
-    const PaintTransform2D xf,
-    const f32 lx,
-    const f32 ly,
-    mut f32 outPerpScale,
-    mut f32 outAlongScale
-){
+void ComputePaintTransformedSegmentScales(const PaintTransform2D xf, const f32 lx, const f32 ly, mut f32 outPerpScale, mut f32 outAlongScale){
     const VectorSingle col0(xf.m00, xf.m10, 0.0f, 0.0f);
     const VectorSingle col1(xf.m01, xf.m11, 0.0f, 0.0f);
     const VectorSingle a = col0 * VectorSingle(lx) + col1 * VectorSingle(ly);
@@ -863,18 +734,7 @@ void ComputePaintTransformedSegmentScales(
     outPerpScale = (Abs(VectorSingle(det)) * invALen).x;
 }
 
-void EmitPaintLineStyledCore(
-    const b8 recording,
-    const PaintClipEntry clipEntry,
-    const Point start,
-    const Point end,
-    const PaintLineStyle style,
-    const f32 capHalfLen,
-    const f32 aaWidth,
-    const Color color,
-    const u32 layer,
-    mut PaintDrawList drawList
-){
+void EmitPaintLineStyledCore(const b8 recording, const PaintClipEntry clipEntry, const Point start, const Point end, const PaintLineStyle style, const f32 capHalfLen, const f32 aaWidth, const Color color, const u32 layer, mut PaintDrawList drawList){
     if(!recording){
         ReportPaintLineRecordingOff();
         return;
@@ -883,13 +743,7 @@ void EmitPaintLineStyledCore(
         ReportPaintLineInvalidColor();
         return;
     }
-    if(
-        !(clipEntry.rect.width > 0.0f)
-        || !(clipEntry.rect.height > 0.0f)
-        || !IsFinite(VectorSingle(clipEntry.right, clipEntry.bottom, style.thickness, 0.0f).xyz)
-        || color.a <= 0.0f
-        || style.thickness <= 0.0f
-    )
+    if(!(clipEntry.rect.width > 0.0f) || !(clipEntry.rect.height > 0.0f) || !IsFinite(VectorSingle(clipEntry.right, clipEntry.bottom, style.thickness, 0.0f).xyz) || color.a <= 0.0f || style.thickness <= 0.0f)
         return;
     if(!IsFinite(VectorSingle(start.x, start.y, end.x, end.y)))
         return;
@@ -908,11 +762,7 @@ void EmitPaintLineStyledCore(
         EmitPaintStrokeWithCaps(clipEntry, start, end, style, capHalfLen, aaWidth, true, true, premultiplied, drawList, emittedIndices);
     }
 
-    AppendPaintCommand(
-        clipEntry, firstIndex, emittedIndices, layer, PaintMaterial::Solid,
-        u32.max, u32.max, 0u, u32.max, u32.max,
-        drawList
-    );
+    AppendPaintCommand(clipEntry, firstIndex, emittedIndices, layer, PaintMaterial::Solid, u32.max, u32.max, 0u, u32.max, u32.max, drawList);
 }
 
 

@@ -49,7 +49,11 @@ b8 TypeChecker::checkTemplateParamBounds(const Span<const TemplateParamDecl> par
             else{
                 const TypeRef* unwrappedConstType = m_symbols.unwrapTypeAlias(param.constValueType);
                 const MStringView baseConstName = unwrappedConstType ? m_symbols.resolveBaseTypeName(unwrappedConstType->name) : MStringView{};
-                if(!unwrappedConstType || m_symbols.resolveRefMode(param.constValueType) != ParamPassingMode::None || !(BuiltinTypeSemantics::IsIntegralOrBoolScalarType(baseConstName) || m_symbols.findEnum(baseConstName) != nullptr || FindBuiltinEnum(baseConstName) != nullptr)){
+                if(
+                    !unwrappedConstType
+                    || m_symbols.resolveRefMode(param.constValueType) != ParamPassingMode::None
+                    || !(BuiltinTypeSemantics::IsIntegralOrBoolScalarType(baseConstName) || m_symbols.findEnum(baseConstName) != nullptr || FindBuiltinEnum(baseConstName) != nullptr)
+                ){
                     reportError(errors, param.span, "non-type template parameter must have an integer, b8, enum, or flag value type");
                     ok = false;
                 }
@@ -369,18 +373,11 @@ b8 TypeChecker::checkTypeRef(TypeRef& typeRef, MVector<ParseError>& errors, cons
             break;
         }
         case GenericParamKind::OneOrTwoType:{
-            if(
-                (typeRef.templateArgs.size() != 1u && typeRef.templateArgs.size() != 2u)
-                || !typeRef.templateArgs[0].type
-                || (typeRef.templateArgs.size() == 2u && !typeRef.templateArgs[1].type)
-            ){
+            if((typeRef.templateArgs.size() != 1u && typeRef.templateArgs.size() != 2u) || !typeRef.templateArgs[0].type || (typeRef.templateArgs.size() == 2u && !typeRef.templateArgs[1].type)){
                 reportError(errors, typeRef.span, "built-in generic type requires 1 or 2 type arguments");
                 ok = false;
             }
-            else if(
-                typeRef.templateArgs.size() == 2u
-                && (typeRef.name == "ConstantBuffer" || typeRef.name == "StructuredBuffer" || typeRef.name == "RWStructuredBuffer")
-            ){
+            else if(typeRef.templateArgs.size() == 2u && (typeRef.name == "ConstantBuffer" || typeRef.name == "StructuredBuffer" || typeRef.name == "RWStructuredBuffer")){
                 const MStringView layoutBase = m_symbols.resolveBaseTypeName(typeRef.templateArgs[1].type->name);
                 if(layoutBase != "Std430DataLayout" && layoutBase != "Std140DataLayout" && layoutBase != "ScalarDataLayout"){
                     reportError(errors, typeRef.span, "second template argument on GPU buffer must be 'Std430DataLayout', 'Std140DataLayout', or 'ScalarDataLayout'");
@@ -390,9 +387,7 @@ b8 TypeChecker::checkTypeRef(TypeRef& typeRef, MVector<ParseError>& errors, cons
             break;
         }
         case GenericParamKind::TypeAndCount:{
-            b8 validCapacity = typeRef.templateArgs.size() == 2u
-                && typeRef.templateArgs[0].type != nullptr
-                && NormalizeConstantTemplateArg(enclosingClass, enclosingMethod, m_symbols, typeRef.templateArgs[1], m_arena);
+            b8 validCapacity = typeRef.templateArgs.size() == 2u && typeRef.templateArgs[0].type != nullptr && NormalizeConstantTemplateArg(enclosingClass, enclosingMethod, m_symbols, typeRef.templateArgs[1], m_arena);
             if(validCapacity){
                 const Expr* const capExpr = typeRef.templateArgs[1].constantExpr;
                 if(!capExpr || IsBoolValuedConstExpr(capExpr, m_symbols) || IsValidScopedEnumTemplateArg(capExpr, m_symbols)){
@@ -428,8 +423,7 @@ b8 TypeChecker::checkTypeRef(TypeRef& typeRef, MVector<ParseError>& errors, cons
             break;
         }
         case GenericParamKind::SingleConst:{
-            const b8 validConstArg = typeRef.templateArgs.size() == 1u
-                && NormalizeConstantTemplateArg(enclosingClass, enclosingMethod, m_symbols, typeRef.templateArgs[0], m_arena);
+            const b8 validConstArg = typeRef.templateArgs.size() == 1u && NormalizeConstantTemplateArg(enclosingClass, enclosingMethod, m_symbols, typeRef.templateArgs[0], m_arena);
             if(!validConstArg){
                 reportError(errors, typeRef.span, "built-in shader type requires 1 compile-time constant argument");
                 ok = false;
@@ -451,9 +445,7 @@ b8 TypeChecker::checkTypeRef(TypeRef& typeRef, MVector<ParseError>& errors, cons
         const b8 allowFirstVoidArg = genericInfo && genericInfo->inlineLayoutKind == InlineLayoutKind::Expected;
         const usize nsSep = typeRef.name.rfind(ContractSemantics::s_CppScopeSeparator);
         const MStringView outerBaseName = (nsSep == MStringView::npos) ? typeRef.name : typeRef.name.substr(nsSep + ContractSemantics::s_CppScopeSeparator.size());
-        const b8 allowInterfaceArgs = (genericInfo && genericInfo->isAssetHandle)
-            || IsAssetHandleType(typeRef.name)
-            || AllowsInterfaceTypeArg(outerBaseName);
+        const b8 allowInterfaceArgs = (genericInfo && genericInfo->isAssetHandle) || IsAssetHandleType(typeRef.name) || AllowsInterfaceTypeArg(outerBaseName);
         if(!checkTemplateArgTypes(errors, typeRef.templateArgs, enclosingClass, enclosingMethod, typeRef.span, allowFirstVoidArg, allowInterfaceArgs))
             ok = false;
         const b8 allowsDirectSimdValueArg = genericInfo && (genericInfo->inlineLayoutKind == InlineLayoutKind::Expected || genericInfo->inlineLayoutKind == InlineLayoutKind::Optional);
@@ -477,7 +469,11 @@ b8 TypeChecker::checkTypeRef(TypeRef& typeRef, MVector<ParseError>& errors, cons
                 invalidSimdHold = true;
             }
             if(invalidSimdHold){
-                reportError(errors, argType->span.line > 0u ? argType->span : typeRef.span, "containers and generic types cannot hold SIMD calculation types ('VectorHalf', 'VectorSingle', 'VectorDouble', 'MatrixSingle', 'MatrixDouble'); use memory-layout types instead");
+                reportError(
+                    errors,
+                    argType->span.line > 0u ? argType->span : typeRef.span,
+                    "containers and generic types cannot hold SIMD calculation types ('VectorHalf', 'VectorSingle', 'VectorDouble', 'MatrixSingle', 'MatrixDouble'); use memory-layout types instead"
+                );
                 ok = false;
             }
         }

@@ -44,12 +44,7 @@ namespace GpuSpanDetail{
     };
 
     template<u32 WaveSize, typename WaveMask>
-    inline void RunCpuCoroutineWorkgroup(
-        const u32 groupLanes,
-        const bool usesWaveSync,
-        CpuLaneTask<WaveMask>* const laneTasks,
-        CpuWaveState<WaveMask>* const waves = nullptr
-    )noexcept{
+    inline void RunCpuCoroutineWorkgroup(const u32 groupLanes, const bool usesWaveSync, CpuLaneTask<WaveMask>* const laneTasks, CpuWaveState<WaveMask>* const waves = nullptr)noexcept{
         struct ActiveCoroBuffer final{
             CpuActiveCoro<WaveMask> inlineStorage[1024u]{};
             CpuActiveCoro<WaveMask>* heapStorage = nullptr;

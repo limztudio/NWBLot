@@ -21,12 +21,7 @@ namespace __hidden_simd_constant_analysis{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] b8 IsIdentityMatrixRowCtorExpr(
-    const Expr& expr,
-    const u32 rowIndex,
-    const SymbolTable& symbols,
-    const Span<const Stmt* const> localVarDecls = {}
-)noexcept{
+[[nodiscard]] b8 IsIdentityMatrixRowCtorExpr(const Expr& expr, const u32 rowIndex, const SymbolTable& symbols, const Span<const Stmt* const> localVarDecls = {})noexcept{
     Span<const Expr* const> rowArgs;
     if(expr.kind == ExprKind::Call && expr.lhs && expr.lhs->kind == ExprKind::Identifier){
         const MStringView baseCallee = symbols.resolveBaseTypeName(expr.lhs->text);
@@ -61,12 +56,7 @@ namespace __hidden_simd_constant_analysis{
 }
 
 
-[[nodiscard]] b8 IsSimdUnitOrNegUnitFloatVectorExpr(
-    const Expr& expr,
-    const b8 isDouble,
-    const b8 expectNegative,
-    const SymbolTable* const symbols
-)noexcept{
+[[nodiscard]] b8 IsSimdUnitOrNegUnitFloatVectorExpr(const Expr& expr, const b8 isDouble, const b8 expectNegative, const SymbolTable* const symbols)noexcept{
     if(expr.resolvedSimdType.empty() && expr.resolvedUnalignedType.empty())
         return expectNegative ? SimdConstantAnalysis::IsNegativeUnitFloatLiteral(expr, symbols) : SimdConstantAnalysis::IsUnitFloatLiteral(expr, symbols);
     if(expr.kind == ExprKind::Unary && !expr.isPostfix && expr.op == TokenType::Minus && expr.lhs)
@@ -78,9 +68,7 @@ namespace __hidden_simd_constant_analysis{
     const MStringView expectedSimd = FindFloatSimdRegisterTypeName(isDouble);
     if(expr.resolvedSimdType != expectedSimd)
         return false;
-    const MStringView expectedConst = expectNegative
-        ? (isDouble ? CodegenSymbols::s_SimdNegOneDouble : CodegenSymbols::s_SimdNegOneSingle)
-        : (isDouble ? CodegenSymbols::s_SimdOneDouble : CodegenSymbols::s_SimdOneSingle);
+    const MStringView expectedConst = expectNegative ? (isDouble ? CodegenSymbols::s_SimdNegOneDouble : CodegenSymbols::s_SimdNegOneSingle) : (isDouble ? CodegenSymbols::s_SimdOneDouble : CodegenSymbols::s_SimdOneSingle);
     if(expr.kind == ExprKind::Call && expr.lhs && expr.lhs->kind == ExprKind::Identifier){
         const MStringView baseCallee = symbols ? symbols->resolveBaseTypeName(expr.lhs->text) : expr.lhs->text;
         if(baseCallee == expectedSimd)

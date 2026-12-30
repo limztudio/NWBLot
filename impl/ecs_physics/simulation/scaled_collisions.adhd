@@ -166,7 +166,30 @@ void CollideScaledChainAndUnwrappedMulti(
                 const ShapeProxyView segView = MakeSpanProxyView(Span<f32x3u>(segPts), chainR);
                 Manifold segP;
                 segExtras.clear();
-                CollideConvexProxyWithUnwrappedLeafMulti(segView, posA, rotA, leafTypeB, g0B, g1B, gIdxB, scaleB, invScaleB, isScaledB, posB, rotB, maxDistance, hullShapes, meshShapes, heightfieldShapes, chainShapes, sdfShapes, shapeIdB, triFilter, segP, segExtras);
+                CollideConvexProxyWithUnwrappedLeafMulti(
+                    segView,
+                    posA,
+                    rotA,
+                    leafTypeB,
+                    g0B,
+                    g1B,
+                    gIdxB,
+                    scaleB,
+                    invScaleB,
+                    isScaledB,
+                    posB,
+                    rotB,
+                    maxDistance,
+                    hullShapes,
+                    meshShapes,
+                    heightfieldShapes,
+                    chainShapes,
+                    sdfShapes,
+                    shapeIdB,
+                    triFilter,
+                    segP,
+                    segExtras
+                );
                 AppendMergedMultiManifold(segP, segExtras, outManifold, outExtraManifolds);
             }
         }
@@ -359,17 +382,7 @@ void CollideScaledMeshAndMeshDualBvh(
                                 deepestSep = sep;
                                 chosenNormal = candN;
                             }
-                            PushMeshCandidateWithTris(
-                                candPt,
-                                worldAncA,
-                                worldAncB,
-                                candN,
-                                sep,
-                                MakeFeatureId(3u, cast<u8>(tAi & 0xffu), 3u, cast<u8>(tBi & 0xffu)),
-                                tAi,
-                                tBi,
-                                candidates
-                            );
+                            PushMeshCandidateWithTris(candPt, worldAncA, worldAncB, candN, sep, MakeFeatureId(3u, cast<u8>(tAi & 0xffu), 3u, cast<u8>(tBi & 0xffu)), tAi, tBi, candidates);
                         }
                     }
                 }
@@ -455,7 +468,30 @@ void CollideScaledMeshAndUnwrappedMulti(
                 const ShapeProxyView triView = MakeSpanProxyView(Span<f32x3u>(triPts), meshRA);
                 Manifold triP;
                 triExtras.clear();
-                CollideConvexProxyWithUnwrappedLeafMulti(triView, posA, rotA, leafTypeB, g0B, g1B, gIdxB, scaleB, invScaleB, isScaledB, posB, rotB, maxDistance, hullShapes, meshShapes, heightfieldShapes, chainShapes, sdfShapes, shapeIdB, triFilter, triP, triExtras);
+                CollideConvexProxyWithUnwrappedLeafMulti(
+                    triView,
+                    posA,
+                    rotA,
+                    leafTypeB,
+                    g0B,
+                    g1B,
+                    gIdxB,
+                    scaleB,
+                    invScaleB,
+                    isScaledB,
+                    posB,
+                    rotB,
+                    maxDistance,
+                    hullShapes,
+                    meshShapes,
+                    heightfieldShapes,
+                    chainShapes,
+                    sdfShapes,
+                    shapeIdB,
+                    triFilter,
+                    triP,
+                    triExtras
+                );
                 AppendMergedMultiManifold(triP, triExtras, outManifold, outExtraManifolds);
             }
         }
@@ -534,7 +570,30 @@ void CollideScaledHeightfieldAndUnwrappedMulti(
                 const ShapeProxyView triView = MakeSpanProxyView(Span<f32x3u>(triPts), thickA);
                 Manifold triP;
                 triExtras.clear();
-                CollideConvexProxyWithUnwrappedLeafMulti(triView, posA, rotA, leafTypeB, g0B, g1B, gIdxB, scaleB, invScaleB, isScaledB, posB, rotB, maxDistance, hullShapes, meshShapes, heightfieldShapes, chainShapes, sdfShapes, shapeIdB, triFilter, triP, triExtras);
+                CollideConvexProxyWithUnwrappedLeafMulti(
+                    triView,
+                    posA,
+                    rotA,
+                    leafTypeB,
+                    g0B,
+                    g1B,
+                    gIdxB,
+                    scaleB,
+                    invScaleB,
+                    isScaledB,
+                    posB,
+                    rotB,
+                    maxDistance,
+                    hullShapes,
+                    meshShapes,
+                    heightfieldShapes,
+                    chainShapes,
+                    sdfShapes,
+                    shapeIdB,
+                    triFilter,
+                    triP,
+                    triExtras
+                );
                 AppendMergedMultiManifold(triP, triExtras, outManifold, outExtraManifolds);
             }
         }
@@ -605,7 +664,26 @@ void CollideScaledSdfAndScaledMeshMulti(
                 pts[2u] = f32x4(tv2);
                 pts[3u] = f32x4((tv0 + tv1 + tv2) * (1.0f / 3.0f));
                 for(usize si = 0u; si < 4u; ++si){
-                    TryPushScaledSdfSampleCandidate(sdfA, invScaleA, posA, rotA, relPosBtoA, relRotBtoA, posB, rotB, VectorSingle(pts[si], 0.0f), meshRB, maxDistance, singleSided, triWorldN, MakeFeatureId(7u, cast<u8>(si), 3u, cast<u8>(ti & 0xffu)), ti, deepestSep, chosenNormal, candidates);
+                    TryPushScaledSdfSampleCandidate(
+                        sdfA,
+                        invScaleA,
+                        posA,
+                        rotA,
+                        relPosBtoA,
+                        relRotBtoA,
+                        posB,
+                        rotB,
+                        VectorSingle(pts[si], 0.0f),
+                        meshRB,
+                        maxDistance,
+                        singleSided,
+                        triWorldN,
+                        MakeFeatureId(7u, cast<u8>(si), 3u, cast<u8>(ti & 0xffu)),
+                        ti,
+                        deepestSep,
+                        chosenNormal,
+                        candidates
+                    );
                 }
             }
         }
@@ -1016,7 +1094,30 @@ void CollideUnwrappedLeafPairMulti(
         if(plA.isFiniteExtent()){
             Array<f32x3u, 4u> quadPtsA;
             const ShapeProxyView pA = MakeScaledFinitePlaneQuadProxyView(plA, inScaleA, quadPtsA);
-            CollideConvexProxyWithUnwrappedLeafMulti(pA, posA, rotA, inLeafTypeB, inG0B, inG1B, inIdxB, inScaleB, inInvScaleB, inIsScaledB, posB, rotB, maxDistance, hullShapes, meshShapes, heightfieldShapes, chainShapes, sdfShapes, shapeIdB, triFilter, outPrimary, outExtraManifolds);
+            CollideConvexProxyWithUnwrappedLeafMulti(
+                pA,
+                posA,
+                rotA,
+                inLeafTypeB,
+                inG0B,
+                inG1B,
+                inIdxB,
+                inScaleB,
+                inInvScaleB,
+                inIsScaledB,
+                posB,
+                rotB,
+                maxDistance,
+                hullShapes,
+                meshShapes,
+                heightfieldShapes,
+                chainShapes,
+                sdfShapes,
+                shapeIdB,
+                triFilter,
+                outPrimary,
+                outExtraManifolds
+            );
             return;
         }
         const PlaneShape scaledPl = MakeScaledPlaneShape(plA, inScaleA, inInvScaleA);
@@ -1035,7 +1136,30 @@ void CollideUnwrappedLeafPairMulti(
         if(plB.isFiniteExtent()){
             Array<f32x3u, 4u> quadPtsB;
             const ShapeProxyView pB = MakeScaledFinitePlaneQuadProxyView(plB, inScaleB, quadPtsB);
-            CollideConvexProxyWithUnwrappedLeafMulti(pB, posB, rotB, inLeafTypeA, g0A, g1A, inIdxA, inScaleA, inInvScaleA, isScA, posA, rotA, maxDistance, hullShapes, meshShapes, heightfieldShapes, chainShapes, sdfShapes, shapeIdA, triFilter, outPrimary, outExtraManifolds);
+            CollideConvexProxyWithUnwrappedLeafMulti(
+                pB,
+                posB,
+                rotB,
+                inLeafTypeA,
+                g0A,
+                g1A,
+                inIdxA,
+                inScaleA,
+                inInvScaleA,
+                isScA,
+                posA,
+                rotA,
+                maxDistance,
+                hullShapes,
+                meshShapes,
+                heightfieldShapes,
+                chainShapes,
+                sdfShapes,
+                shapeIdA,
+                triFilter,
+                outPrimary,
+                outExtraManifolds
+            );
             FlipMultiManifoldsInPlace(outPrimary, outExtraManifolds);
             return;
         }
@@ -1075,7 +1199,30 @@ void CollideUnwrappedLeafPairMulti(
                 return;
             }
         }
-        CollideConvexProxyWithUnwrappedLeafMulti(viewA, posA, rotA, inLeafTypeB, g0B, g1B, inIdxB, inScaleB, inInvScaleB, isScB, posB, rotB, maxDistance, hullShapes, meshShapes, heightfieldShapes, chainShapes, sdfShapes, shapeIdB, triFilter, outPrimary, outExtraManifolds);
+        CollideConvexProxyWithUnwrappedLeafMulti(
+            viewA,
+            posA,
+            rotA,
+            inLeafTypeB,
+            g0B,
+            g1B,
+            inIdxB,
+            inScaleB,
+            inInvScaleB,
+            isScB,
+            posB,
+            rotB,
+            maxDistance,
+            hullShapes,
+            meshShapes,
+            heightfieldShapes,
+            chainShapes,
+            sdfShapes,
+            shapeIdB,
+            triFilter,
+            outPrimary,
+            outExtraManifolds
+        );
         return;
     }
 
@@ -1106,7 +1253,30 @@ void CollideUnwrappedLeafPairMulti(
                 return;
             }
         }
-        CollideConvexProxyWithUnwrappedLeafMulti(viewB, posB, rotB, inLeafTypeA, g0A, g1A, inIdxA, inScaleA, inInvScaleA, isScA, posA, rotA, maxDistance, hullShapes, meshShapes, heightfieldShapes, chainShapes, sdfShapes, shapeIdA, triFilter, outPrimary, outExtraManifolds);
+        CollideConvexProxyWithUnwrappedLeafMulti(
+            viewB,
+            posB,
+            rotB,
+            inLeafTypeA,
+            g0A,
+            g1A,
+            inIdxA,
+            inScaleA,
+            inInvScaleA,
+            isScA,
+            posA,
+            rotA,
+            maxDistance,
+            hullShapes,
+            meshShapes,
+            heightfieldShapes,
+            chainShapes,
+            sdfShapes,
+            shapeIdA,
+            triFilter,
+            outPrimary,
+            outExtraManifolds
+        );
         FlipMultiManifoldsInPlace(outPrimary, outExtraManifolds);
         return;
     }
@@ -1152,11 +1322,63 @@ void CollideUnwrappedLeafPairMulti(
             return;
         }
         if(inLeafTypeA == ShapeType::Chain && inIdxA < chainShapes.size()){
-            CollideScaledChainAndUnwrappedMulti(chainShapes[inIdxA], inScaleA, inInvScaleA, posA, rotA, inLeafTypeB, g0B, g1B, inIdxB, inScaleB, inInvScaleB, isScB, posB, rotB, maxDistance, hullShapes, meshShapes, heightfieldShapes, chainShapes, sdfShapes, shapeIdA, shapeIdB, triFilter, outPrimary, outExtraManifolds);
+            CollideScaledChainAndUnwrappedMulti(
+                chainShapes[inIdxA],
+                inScaleA,
+                inInvScaleA,
+                posA,
+                rotA,
+                inLeafTypeB,
+                g0B,
+                g1B,
+                inIdxB,
+                inScaleB,
+                inInvScaleB,
+                isScB,
+                posB,
+                rotB,
+                maxDistance,
+                hullShapes,
+                meshShapes,
+                heightfieldShapes,
+                chainShapes,
+                sdfShapes,
+                shapeIdA,
+                shapeIdB,
+                triFilter,
+                outPrimary,
+                outExtraManifolds
+            );
             return;
         }
         if(inLeafTypeB == ShapeType::Chain && inIdxB < chainShapes.size()){
-            CollideScaledChainAndUnwrappedMulti(chainShapes[inIdxB], inScaleB, inInvScaleB, posB, rotB, inLeafTypeA, g0A, g1A, inIdxA, inScaleA, inInvScaleA, isScA, posA, rotA, maxDistance, hullShapes, meshShapes, heightfieldShapes, chainShapes, sdfShapes, shapeIdB, shapeIdA, triFilter, outPrimary, outExtraManifolds);
+            CollideScaledChainAndUnwrappedMulti(
+                chainShapes[inIdxB],
+                inScaleB,
+                inInvScaleB,
+                posB,
+                rotB,
+                inLeafTypeA,
+                g0A,
+                g1A,
+                inIdxA,
+                inScaleA,
+                inInvScaleA,
+                isScA,
+                posA,
+                rotA,
+                maxDistance,
+                hullShapes,
+                meshShapes,
+                heightfieldShapes,
+                chainShapes,
+                sdfShapes,
+                shapeIdB,
+                shapeIdA,
+                triFilter,
+                outPrimary,
+                outExtraManifolds
+            );
             FlipMultiManifoldsInPlace(outPrimary, outExtraManifolds);
             return;
         }
@@ -1205,25 +1427,155 @@ void CollideUnwrappedLeafPairMulti(
         return;
     }
     if(inLeafTypeA == ShapeType::Chain && inIdxA < chainShapes.size()){
-        CollideScaledChainAndUnwrappedMulti(chainShapes[inIdxA], inScaleA, inInvScaleA, posA, rotA, inLeafTypeB, g0B, g1B, inIdxB, inScaleB, inInvScaleB, isScB, posB, rotB, maxDistance, hullShapes, meshShapes, heightfieldShapes, chainShapes, sdfShapes, shapeIdA, shapeIdB, triFilter, outPrimary, outExtraManifolds);
+        CollideScaledChainAndUnwrappedMulti(
+            chainShapes[inIdxA],
+            inScaleA,
+            inInvScaleA,
+            posA,
+            rotA,
+            inLeafTypeB,
+            g0B,
+            g1B,
+            inIdxB,
+            inScaleB,
+            inInvScaleB,
+            isScB,
+            posB,
+            rotB,
+            maxDistance,
+            hullShapes,
+            meshShapes,
+            heightfieldShapes,
+            chainShapes,
+            sdfShapes,
+            shapeIdA,
+            shapeIdB,
+            triFilter,
+            outPrimary,
+            outExtraManifolds
+        );
         return;
     }
     if(inLeafTypeB == ShapeType::Chain && inIdxB < chainShapes.size()){
-        CollideScaledChainAndUnwrappedMulti(chainShapes[inIdxB], inScaleB, inInvScaleB, posB, rotB, inLeafTypeA, g0A, g1A, inIdxA, inScaleA, inInvScaleA, isScA, posA, rotA, maxDistance, hullShapes, meshShapes, heightfieldShapes, chainShapes, sdfShapes, shapeIdB, shapeIdA, triFilter, outPrimary, outExtraManifolds);
+        CollideScaledChainAndUnwrappedMulti(
+            chainShapes[inIdxB],
+            inScaleB,
+            inInvScaleB,
+            posB,
+            rotB,
+            inLeafTypeA,
+            g0A,
+            g1A,
+            inIdxA,
+            inScaleA,
+            inInvScaleA,
+            isScA,
+            posA,
+            rotA,
+            maxDistance,
+            hullShapes,
+            meshShapes,
+            heightfieldShapes,
+            chainShapes,
+            sdfShapes,
+            shapeIdB,
+            shapeIdA,
+            triFilter,
+            outPrimary,
+            outExtraManifolds
+        );
         FlipMultiManifoldsInPlace(outPrimary, outExtraManifolds);
         return;
     }
     if(inLeafTypeA == ShapeType::Mesh && inIdxA < meshShapes.size()){
-        CollideScaledMeshAndUnwrappedMulti(meshShapes[inIdxA], inScaleA, inInvScaleA, posA, rotA, inLeafTypeB, g0B, g1B, inIdxB, inScaleB, inInvScaleB, isScB, posB, rotB, maxDistance, hullShapes, meshShapes, heightfieldShapes, chainShapes, sdfShapes, shapeIdA, shapeIdB, triFilter, outPrimary, outExtraManifolds);
+        CollideScaledMeshAndUnwrappedMulti(
+            meshShapes[inIdxA],
+            inScaleA,
+            inInvScaleA,
+            posA,
+            rotA,
+            inLeafTypeB,
+            g0B,
+            g1B,
+            inIdxB,
+            inScaleB,
+            inInvScaleB,
+            isScB,
+            posB,
+            rotB,
+            maxDistance,
+            hullShapes,
+            meshShapes,
+            heightfieldShapes,
+            chainShapes,
+            sdfShapes,
+            shapeIdA,
+            shapeIdB,
+            triFilter,
+            outPrimary,
+            outExtraManifolds
+        );
         return;
     }
     if(inLeafTypeB == ShapeType::Mesh && inIdxB < meshShapes.size()){
-        CollideScaledMeshAndUnwrappedMulti(meshShapes[inIdxB], inScaleB, inInvScaleB, posB, rotB, inLeafTypeA, g0A, g1A, inIdxA, inScaleA, inInvScaleA, isScA, posA, rotA, maxDistance, hullShapes, meshShapes, heightfieldShapes, chainShapes, sdfShapes, shapeIdB, shapeIdA, triFilter, outPrimary, outExtraManifolds);
+        CollideScaledMeshAndUnwrappedMulti(
+            meshShapes[inIdxB],
+            inScaleB,
+            inInvScaleB,
+            posB,
+            rotB,
+            inLeafTypeA,
+            g0A,
+            g1A,
+            inIdxA,
+            inScaleA,
+            inInvScaleA,
+            isScA,
+            posA,
+            rotA,
+            maxDistance,
+            hullShapes,
+            meshShapes,
+            heightfieldShapes,
+            chainShapes,
+            sdfShapes,
+            shapeIdB,
+            shapeIdA,
+            triFilter,
+            outPrimary,
+            outExtraManifolds
+        );
         FlipMultiManifoldsInPlace(outPrimary, outExtraManifolds);
         return;
     }
     if(inLeafTypeA == ShapeType::Heightfield && inIdxA < heightfieldShapes.size()){
-        CollideScaledHeightfieldAndUnwrappedMulti(heightfieldShapes[inIdxA], inScaleA, inInvScaleA, posA, rotA, inLeafTypeB, g0B, g1B, inIdxB, inScaleB, inInvScaleB, isScB, posB, rotB, maxDistance, hullShapes, meshShapes, heightfieldShapes, chainShapes, sdfShapes, shapeIdA, shapeIdB, triFilter, outPrimary, outExtraManifolds);
+        CollideScaledHeightfieldAndUnwrappedMulti(
+            heightfieldShapes[inIdxA],
+            inScaleA,
+            inInvScaleA,
+            posA,
+            rotA,
+            inLeafTypeB,
+            g0B,
+            g1B,
+            inIdxB,
+            inScaleB,
+            inInvScaleB,
+            isScB,
+            posB,
+            rotB,
+            maxDistance,
+            hullShapes,
+            meshShapes,
+            heightfieldShapes,
+            chainShapes,
+            sdfShapes,
+            shapeIdA,
+            shapeIdB,
+            triFilter,
+            outPrimary,
+            outExtraManifolds
+        );
     }
 }
 

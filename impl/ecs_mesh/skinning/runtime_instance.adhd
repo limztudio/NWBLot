@@ -169,9 +169,7 @@ class RuntimeSkinPayloadScratch{
 
 
 Expected<SkinnedRuntimeMeshIdentity> ResolveSkinnedRuntimeMeshIdentity(const EntityID entity, const RuntimeMeshHandle runtimeMesh, const MeshSkinningRuntimeInstance instance){
-    const Expected<SkinnedRuntimeMeshIdentity> identity = TryResolveSkinnedRuntimeMeshIdentity(
-        entity, runtimeMesh, instance.entity, instance.dirtyFlags, instance.sourceName, instance.handle.value, instance.editRevision
-    );
+    const Expected<SkinnedRuntimeMeshIdentity> identity = TryResolveSkinnedRuntimeMeshIdentity(entity, runtimeMesh, instance.entity, instance.dirtyFlags, instance.sourceName, instance.handle.value, instance.editRevision);
     if(!identity.has_value())
         return MakeUnexpected(Failure());
     assert(instance.valid(), "runtime mesh instance must be ready");
@@ -181,13 +179,7 @@ Expected<SkinnedRuntimeMeshIdentity> ResolveSkinnedRuntimeMeshIdentity(const Ent
     return identity.value();
 }
 
-Expected<RuntimeMeshDesc> BuildSkinnedRuntimeMeshDesc(
-    const EntityID entity,
-    const RuntimeMeshHandle runtimeMesh,
-    const MeshSkinningRuntimeInstance instance,
-    const b8 boundsFresh,
-    const b8 conesFresh
-){
+Expected<RuntimeMeshDesc> BuildSkinnedRuntimeMeshDesc(const EntityID entity, const RuntimeMeshHandle runtimeMesh, const MeshSkinningRuntimeInstance instance, const b8 boundsFresh, const b8 conesFresh){
     const Expected<SkinnedRuntimeMeshIdentity> identity = ResolveSkinnedRuntimeMeshIdentity(entity, runtimeMesh, instance);
     if(!identity.has_value())
         return MakeUnexpected(Failure());
@@ -243,42 +235,18 @@ MeshSkinningResourceBuffers CaptureMeshSkinningResourceBuffers(const MeshSkinnin
     return buffers;
 }
 
-Expected<Span<SkeletonJointMatrix>> ResolveMeshSkinningGpuJointPalette(
-    const MeshSkinningRuntimeInstance instance,
-    const RuntimeSkinPayloadScratch payload
-){
+Expected<Span<SkeletonJointMatrix>> ResolveMeshSkinningGpuJointPalette(const MeshSkinningRuntimeInstance instance, const RuntimeSkinPayloadScratch payload){
     const usize jointCount = cast<usize>(instance.skeletonJointCount);
     if(!CanResolveGpuJointPalette(payload.hasActiveSkin(), payload.skinInfluenceCount, instance.skin.size(), jointCount, payload.jointMatrices.size()))
         return MakeUnexpected(Failure());
     return Span<SkeletonJointMatrix>(payload.jointMatrices).subspan(0u, jointCount);
 }
 
-b8 BuildMeshSkinningJointPaletteValidated(
-    const MeshSkinningRuntimeInstance instance,
-    const Span<SkeletonJointMatrix> sourceJoints,
-    const u32 skinningMode,
-    const b8 sourceJointsValidated,
-    mut Vector<SkeletonJointMatrix> outJointPalette
-){
-    return BuildSkinJointPaletteToGlobalVectorValidated(
-        instance.handle.value,
-        instance.skeletonJointCount,
-        instance.skin.size(),
-        sourceJoints,
-        sourceJointsValidated,
-        instance.inverseBindMatrices,
-        false,
-        skinningMode,
-        outJointPalette
-    );
+b8 BuildMeshSkinningJointPaletteValidated(const MeshSkinningRuntimeInstance instance, const Span<SkeletonJointMatrix> sourceJoints, const u32 skinningMode, const b8 sourceJointsValidated, mut Vector<SkeletonJointMatrix> outJointPalette){
+    return BuildSkinJointPaletteToGlobalVectorValidated(instance.handle.value, instance.skeletonJointCount, instance.skin.size(), sourceJoints, sourceJointsValidated, instance.inverseBindMatrices, false, skinningMode, outJointPalette);
 }
 
-b8 PopulateRuntimeSkinPayloadFromCachedPose(
-    const MeshSkinningRuntimeInstance instance,
-    const Span<SkeletonJointMatrix> cachedPoseJoints,
-    const u32 cachedSkinningMode,
-    mut RuntimeSkinPayloadScratch payload
-){
+b8 PopulateRuntimeSkinPayloadFromCachedPose(const MeshSkinningRuntimeInstance instance, const Span<SkeletonJointMatrix> cachedPoseJoints, const u32 cachedSkinningMode, mut RuntimeSkinPayloadScratch payload){
     payload.skinInfluenceCount = 0u;
     payload.jointMatrices.clear();
     payload.resolvedSkinningMode = cachedSkinningMode;
@@ -289,11 +257,7 @@ b8 PopulateRuntimeSkinPayloadFromCachedPose(
     return true;
 }
 
-b8 PopulateRuntimeSkinPayloadFromPose(
-    const MeshSkinningRuntimeInstance instance,
-    const SkeletonPoseComponent skeletonPose,
-    mut RuntimeSkinPayloadScratch payload
-){
+b8 PopulateRuntimeSkinPayloadFromPose(const MeshSkinningRuntimeInstance instance, const SkeletonPoseComponent skeletonPose, mut RuntimeSkinPayloadScratch payload){
     payload.reset(cast<u32>(SkeletonSkinningMode::LinearBlend));
 
     const Expected<u32> skinningMode = TryBuildStoredJointPaletteVectorFromSkeletonPose(skeletonPose, payload.poseJoints);
@@ -312,11 +276,7 @@ b8 PopulateRuntimeSkinPayloadFromPose(
     return true;
 }
 
-b8 PopulateRuntimeSkinPayloadFromPalette(
-    const MeshSkinningRuntimeInstance instance,
-    const SkeletonJointPaletteComponent jointPalette,
-    mut RuntimeSkinPayloadScratch payload
-){
+b8 PopulateRuntimeSkinPayloadFromPalette(const MeshSkinningRuntimeInstance instance, const SkeletonJointPaletteComponent jointPalette, mut RuntimeSkinPayloadScratch payload){
     payload.reset(jointPalette.skinningMode);
 
     if(!BuildMeshSkinningJointPaletteValidated(instance, jointPalette.joints, payload.resolvedSkinningMode, false, payload.jointMatrices))

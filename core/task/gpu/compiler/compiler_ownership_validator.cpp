@@ -50,7 +50,12 @@ b8 GpuTaskGraphOwnershipValidator::ValidateCompletionQueues(const GpuTaskGraph::
 }
 
 
-b8 GpuTaskGraphOwnershipValidator::ValidateInitialOwnership(const GpuTaskGraph::DeclarationReadView& graph, const GpuPhysicalQueueTopology& topology, const GpuTaskGraphCompilerDetail::GpuTaskGraphCompiledPlanStorage& compiledPlan, Alloc::ScratchArena& scratchArena){
+b8 GpuTaskGraphOwnershipValidator::ValidateInitialOwnership(
+    const GpuTaskGraph::DeclarationReadView& graph,
+    const GpuPhysicalQueueTopology& topology,
+    const GpuTaskGraphCompilerDetail::GpuTaskGraphCompiledPlanStorage& compiledPlan,
+    Alloc::ScratchArena& scratchArena
+){
     using namespace GpuTaskGraphCompilerDetail;
     using namespace __hidden_gpu_task_graph_ownership_validator;
 
@@ -70,10 +75,7 @@ b8 GpuTaskGraphOwnershipValidator::ValidateInitialOwnership(const GpuTaskGraph::
 
     for(usize resourceIndex = 0u; resourceIndex < graph.resourceCount(); ++resourceIndex){
         const auto& resourceNode = CompilerGraphAccess::ResourceNode(graph, resourceIndex);
-        if(
-            resourceNode.type == GpuGraphResourceType::HazardDomain
-            || (!resourceNode.externalFinalReleaseDestinationQueue.valid() && resourceNode.initialOwnerHandoffSourceCount == 0u && !resourceNode.initialOwnerQueue.valid())
-        )
+        if(resourceNode.type == GpuGraphResourceType::HazardDomain || (!resourceNode.externalFinalReleaseDestinationQueue.valid() && resourceNode.initialOwnerHandoffSourceCount == 0u && !resourceNode.initialOwnerQueue.valid()))
             continue;
         const GpuTaskGraphResourceView resource = graph.resourceAt(resourceIndex);
         const b8 hasExternalFinalRelease = resource.externalFinalReleaseDestinationQueue.valid();

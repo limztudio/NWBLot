@@ -42,12 +42,7 @@ class DeferredFrameTopologyValidator : NoCopy{
         mut FrameExecuteTimingState timing
     )const;
 
-    public Expected<usize> bindNormalTimingTickets(
-        const DeferredFrameTopologyResult topology,
-        const b8 hardwareShadowSupported,
-        mut FrameExecuteTimingState timing,
-        mut Span<GpuTaskGraphTaskTimingTicket> tickets
-    )const;
+    public Expected<usize> bindNormalTimingTickets(const DeferredFrameTopologyResult topology, const b8 hardwareShadowSupported, mut FrameExecuteTimingState timing, mut Span<GpuTaskGraphTaskTimingTicket> tickets)const;
 }
 
 

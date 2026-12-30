@@ -67,7 +67,11 @@ Expected<void, ErrorCode> ClipboardBuffer::unlock()noexcept{
 
 
 DesktopListEvent::DesktopListEvent(const ListAction::Enum kind, void* parent, void* list, void* item, const u32 itemIndex)noexcept
-    : action(kind), index(itemIndex), m_parent(parent), m_list(list), m_item(item)
+    : action(kind)
+    , index(itemIndex)
+    , m_parent(parent)
+    , m_list(list)
+    , m_item(item)
 {}
 
 b8 DesktopListEvent::measure(const TStringView text, u32& height)const{
@@ -218,7 +222,9 @@ struct DesktopListWindow::State{
         return DefWindowProc(parent, message, wParam, lParam);
     }
 
-    explicit State(Core::Alloc::GlobalArena& storage) : className(storage){}
+    explicit State(Core::Alloc::GlobalArena& storage)
+        : className(storage)
+    {}
 
     [[nodiscard]] b8 dispatch(DesktopListEvent& event)noexcept{
         if(!handler || dispatchFailed)

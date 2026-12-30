@@ -90,16 +90,7 @@ class PositionAlignedSkinnedMesh{
 }
 
 SourceMeshStreamCounts CountSourceMeshStreams(const SourceMeshStreams mesh){
-    return MakeSourceMeshStreamCounts(
-        mesh.positions.size(),
-        mesh.normals.size(),
-        mesh.tangents.size(),
-        mesh.uv0.size(),
-        mesh.colors.size(),
-        mesh.skin.size(),
-        mesh.vertexRefs.size(),
-        mesh.indices.size()
-    );
+    return MakeSourceMeshStreamCounts(mesh.positions.size(), mesh.normals.size(), mesh.tangents.size(), mesh.uv0.size(), mesh.colors.size(), mesh.skin.size(), mesh.vertexRefs.size(), mesh.indices.size());
 }
 
 void ReserveSourceMeshStreamsCapacity(const usize estimatedTriangleCorners, const b8 wantsSkinning, mut SourceMeshStreams outMesh){

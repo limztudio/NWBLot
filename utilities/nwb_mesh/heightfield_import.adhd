@@ -48,10 +48,18 @@ void AddHeightfieldOptions(mut ToolCli app, mut HeightfieldOptions options){
 }
 
 b8 HasHeightfieldOptions(const ToolCli app){
-    return app.count(s_ColumnsOption) != 0u || app.count(s_RowsOption) != 0u || app.count(s_RawFormatOption) != 0u
-        || app.count(s_RawBigEndianOption) != 0u || app.count(s_HeightmapChannelOption) != 0u
-        || app.count(s_MinHeightOption) != 0u || app.count(s_MaxHeightOption) != 0u
-        || app.count(s_HoleMaskOption) != 0u || app.count(s_HoleMaskChannelOption) != 0u || app.count(s_HoleMaskThresholdOption) != 0u;
+    return
+        app.count(s_ColumnsOption) != 0u
+        || app.count(s_RowsOption) != 0u
+        || app.count(s_RawFormatOption) != 0u
+        || app.count(s_RawBigEndianOption) != 0u
+        || app.count(s_HeightmapChannelOption) != 0u
+        || app.count(s_MinHeightOption) != 0u
+        || app.count(s_MaxHeightOption) != 0u
+        || app.count(s_HoleMaskOption) != 0u
+        || app.count(s_HoleMaskChannelOption) != 0u
+        || app.count(s_HoleMaskThresholdOption) != 0u
+    ;
 }
 
 
@@ -59,38 +67,58 @@ b8 HasHeightfieldOptions(const ToolCli app){
 
 
 StringView RawFormatFromExtension(const StringView extension){
-    if(EqualsAsciiIgnoreCase(extension, ".r8")) return "u8";
-    if(EqualsAsciiIgnoreCase(extension, ".r16") || EqualsAsciiIgnoreCase(extension, ".u16")
-        || EqualsAsciiIgnoreCase(extension, ".raw") || EqualsAsciiIgnoreCase(extension, ".bin")) return "u16";
-    if(EqualsAsciiIgnoreCase(extension, ".i16")) return "i16";
-    if(EqualsAsciiIgnoreCase(extension, ".i32")) return "i32";
-    if(EqualsAsciiIgnoreCase(extension, ".f16")) return "f16";
-    if(EqualsAsciiIgnoreCase(extension, ".r32") || EqualsAsciiIgnoreCase(extension, ".f32")) return "f32";
+    if(EqualsAsciiIgnoreCase(extension, ".r8"))
+        return "u8";
+    if(EqualsAsciiIgnoreCase(extension, ".r16") || EqualsAsciiIgnoreCase(extension, ".u16") || EqualsAsciiIgnoreCase(extension, ".raw") || EqualsAsciiIgnoreCase(extension, ".bin"))
+        return "u16";
+    if(EqualsAsciiIgnoreCase(extension, ".i16"))
+        return "i16";
+    if(EqualsAsciiIgnoreCase(extension, ".i32"))
+        return "i32";
+    if(EqualsAsciiIgnoreCase(extension, ".f16"))
+        return "f16";
+    if(EqualsAsciiIgnoreCase(extension, ".r32") || EqualsAsciiIgnoreCase(extension, ".f32"))
+        return "f32";
     return "";
 }
 
 b8 IsHeightfieldSource(const StringView extension){
-    return !RawFormatFromExtension(extension).empty() || EqualsAsciiIgnoreCase(extension, ".hdr")
-        || EqualsAsciiIgnoreCase(extension, ".exr") || EqualsAsciiIgnoreCase(extension, ".png")
-        || EqualsAsciiIgnoreCase(extension, ".tga") || EqualsAsciiIgnoreCase(extension, ".qoi")
-        || EqualsAsciiIgnoreCase(extension, ".jpg") || EqualsAsciiIgnoreCase(extension, ".jpeg")
-        || EqualsAsciiIgnoreCase(extension, ".jfif");
+    return
+        !RawFormatFromExtension(extension).empty()
+        || EqualsAsciiIgnoreCase(extension, ".hdr")
+        || EqualsAsciiIgnoreCase(extension, ".exr")
+        || EqualsAsciiIgnoreCase(extension, ".png")
+        || EqualsAsciiIgnoreCase(extension, ".tga")
+        || EqualsAsciiIgnoreCase(extension, ".qoi")
+        || EqualsAsciiIgnoreCase(extension, ".jpg")
+        || EqualsAsciiIgnoreCase(extension, ".jpeg")
+        || EqualsAsciiIgnoreCase(extension, ".jfif")
+    ;
 }
 
 u32 HeightfieldChannel(const StringView text){
-    if(text == "r") return 0u;
-    if(text == "g") return 1u;
-    if(text == "b") return 2u;
-    if(text == "a") return 3u;
-    if(text == "luminance") return 4u;
-    if(text == "min_luma_alpha") return 5u;
+    if(text == "r")
+        return 0u;
+    if(text == "g")
+        return 1u;
+    if(text == "b")
+        return 2u;
+    if(text == "a")
+        return 3u;
+    if(text == "luminance")
+        return 4u;
+    if(text == "min_luma_alpha")
+        return 5u;
     return u32.max;
 }
 
 u32 RawSampleBits(const StringView format){
-    if(format == "u8" || format == "i8") return 8u;
-    if(format == "u16" || format == "i16" || format == "f16") return 16u;
-    if(format == "u32" || format == "i32" || format == "f32") return 32u;
+    if(format == "u8" || format == "i8")
+        return 8u;
+    if(format == "u16" || format == "i16" || format == "f16")
+        return 16u;
+    if(format == "u32" || format == "i32" || format == "f32")
+        return 32u;
     return 0u;
 }
 

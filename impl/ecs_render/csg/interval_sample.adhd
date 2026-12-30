@@ -77,14 +77,7 @@ VectorSingle NwbCsgIntervalSampleVisibleCapNormal(const u32 viewSlot, const Vect
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbCsgReceiverRemovedIntervalPixelDiscardAtPixelWithSlots(
-    const CsgClipContextSlots csgSlots,
-    const u32 removedIntervalLayerCount,
-    const u32x2u intervalPixel,
-    const u32 receiverIndex,
-    const f32 receiverLinearDepth,
-    const f32 linearDepthTolerance
-){
+b8 NwbCsgReceiverRemovedIntervalPixelDiscardAtPixelWithSlots(const CsgClipContextSlots csgSlots, const u32 removedIntervalLayerCount, const u32x2u intervalPixel, const u32 receiverIndex, const f32 receiverLinearDepth, const f32 linearDepthTolerance){
     const u32 rawIntervalCount = csgSlots.removedIntervalCount.loadUniform(u32x3u(intervalPixel.x, intervalPixel.y, 0u)).x;
     const u32 intervalCount = Min(rawIntervalCount, removedIntervalLayerCount);
     [unroll] for(u32 layerIndex = 0u; layerIndex < s_ShaderCsgRemovedIntervalLayerCount; ++layerIndex){

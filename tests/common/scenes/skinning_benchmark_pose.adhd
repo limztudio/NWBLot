@@ -22,19 +22,12 @@ b8 ShouldAnimateSkinningBenchmarkJoint(const u32 jointIndex, const u32 character
     return jointIndex != 0u && (ComputeSkinningBenchmarkJointSeed(jointIndex, characterIndex) % modulo) == 0u;
 }
 
-MatrixSingle BuildSkinningBenchmarkAnimatedJointMatrix(
-    const MatrixSingle bindJoint,
-    const u32 jointIndex,
-    const u32 characterIndex,
-    const f32 timeSeconds,
-    const b8 staticPreview
-){
+MatrixSingle BuildSkinningBenchmarkAnimatedJointMatrix(const MatrixSingle bindJoint, const u32 jointIndex, const u32 characterIndex, const f32 timeSeconds, const b8 staticPreview){
     if(!ShouldAnimateSkinningBenchmarkJoint(jointIndex, characterIndex, staticPreview))
         return bindJoint;
 
     const u32 seed = ComputeSkinningBenchmarkJointSeed(jointIndex, characterIndex);
-    const VectorSingle phaseCandidates = VectorSingle(cast<f32>(seed & 255u), cast<f32>(characterIndex), 0.0f, 0.0f)
-        * VectorSingle(0.0245436926f, 1.04719758f, 0.0f, 0.0f);
+    const VectorSingle phaseCandidates = VectorSingle(cast<f32>(seed & 255u), cast<f32>(characterIndex), 0.0f, 0.0f) * VectorSingle(0.0245436926f, 1.04719758f, 0.0f, 0.0f);
     f32 phaseLane = phaseCandidates.y;
     f32 primarySpeed = 0.34f;
     f32 secondarySpeed = 0.21f;
@@ -52,27 +45,13 @@ MatrixSingle BuildSkinningBenchmarkAnimatedJointMatrix(
         rollJitter = 0.008f;
     }
     const VectorSingle phase = VectorSingle(phaseLane, phaseLane, 0.0f, 0.0f);
-    VectorSingle wavePhases = VectorSingle(timeSeconds, timeSeconds, 0.0f, 0.0f)
-        * VectorSingle(primarySpeed, secondarySpeed, 0.0f, 0.0f)
-        + phase;
+    VectorSingle wavePhases = VectorSingle(timeSeconds, timeSeconds, 0.0f, 0.0f) * VectorSingle(primarySpeed, secondarySpeed, 0.0f, 0.0f) + phase;
     wavePhases = wavePhases + VectorSingle(0.0f, 0.5f, 0.0f, 0.0f);
     const VectorSingle waves = Sin(wavePhases);
-    const VectorSingle coefficientIndices = VectorSingle(
-        cast<f32>((seed >> 16u) % 5u),
-        cast<f32>((seed >> 3u) & 3u),
-        cast<f32>((seed >> 6u) & 3u),
-        cast<f32>((seed >> 9u) & 3u)
-    );
-    const VectorSingle coefficients = coefficientIndices
-        * VectorSingle(angleJitter, 0.035f, 0.04f, rollJitter)
-        + VectorSingle(baseAngle, 0.18f, 0.58f, rollBase);
+    const VectorSingle coefficientIndices = VectorSingle(cast<f32>((seed >> 16u) % 5u), cast<f32>((seed >> 3u) & 3u), cast<f32>((seed >> 6u) & 3u), cast<f32>((seed >> 9u) & 3u));
+    const VectorSingle coefficients = coefficientIndices * VectorSingle(angleJitter, 0.035f, 0.04f, rollJitter) + VectorSingle(baseAngle, 0.18f, 0.58f, rollBase);
     const f32 angle = waves.x * coefficients.x;
-    const VectorSingle rotationAngles = VectorSingle(
-        angle * coefficients.y,
-        angle * coefficients.z,
-        waves.y * coefficients.w,
-        0.0f
-    );
+    const VectorSingle rotationAngles = VectorSingle(angle * coefficients.y, angle * coefficients.z, waves.y * coefficients.w, 0.0f);
 
     const MatrixSingle rotation = MatrixRotationRollPitchYawFromVector(rotationAngles);
     const MatrixSingle matrix = Mul(bindJoint, rotation);
@@ -86,13 +65,7 @@ MatrixSingle BuildSkinningBenchmarkAnimatedJointMatrix(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void AnimateSkinningBenchmarkPoseJoints(
-    const Span<f32x3x4> bindJoints,
-    const u32 entityIndex,
-    const f32 timeSeconds,
-    const b8 staticPreview,
-    mut Vector<f32x3x4> outLocalJoints
-){
+void AnimateSkinningBenchmarkPoseJoints(const Span<f32x3x4> bindJoints, const u32 entityIndex, const f32 timeSeconds, const b8 staticPreview, mut Vector<f32x3x4> outLocalJoints){
     const usize count = Min(bindJoints.size(), outLocalJoints.size());
     for(usize i = 0u; i < count; ++i){
         const u32 jointIndex = cast<u32>(i);

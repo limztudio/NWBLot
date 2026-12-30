@@ -37,11 +37,7 @@ class ShadowRayquerySoftPipeline{
             return;
 
         const u32x2u base = u32x2u(halfPixel.x * params.receiverFactor, halfPixel.y * params.receiverFactor);
-        const i32x3u texel = i32x3u(
-            cast<i32>(Min(base.x, params.width - 1u)),
-            cast<i32>(Min(base.y, params.height - 1u)),
-            0
-        );
+        const i32x3u texel = i32x3u(cast<i32>(Min(base.x, params.width - 1u)), cast<i32>(Min(base.y, params.height - 1u)), 0);
         const u32 sampleCount = Min(Max(params.softSampleCount, 1u), s_ShaderSwShadowSoftSpp);
 
         const DeferredBindlessResourceSlots deferredResources = NwbLoadDeferredBindlessResources(deferredResourcesHandle);
@@ -71,12 +67,7 @@ class ShadowRayquerySoftPipeline{
                 accum = accum + NwbShadowRqLightVisible(tlas, worldPosition, normal, light, sampleJitter);
             }
             const VectorHalf transmittance = accum * (1.0h / cast<f16>(sampleCount));
-            outputStorage.store(u32x3u(halfPixel.x, halfPixel.y, cast<u32>(slot)), f32x4(
-                cast<f32>(transmittance.x),
-                cast<f32>(transmittance.y),
-                cast<f32>(transmittance.z),
-                1.0f
-            ));
+            outputStorage.store(u32x3u(halfPixel.x, halfPixel.y, cast<u32>(slot)), f32x4(cast<f32>(transmittance.x), cast<f32>(transmittance.y), cast<f32>(transmittance.z), 1.0f));
         }
     }
 }

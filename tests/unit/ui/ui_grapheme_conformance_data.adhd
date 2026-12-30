@@ -1547,6 +1547,10 @@ const Array<StringView, 266u> s_GraphemeOffsets1 = Array<StringView, 266u>(
     "0,9,15,18"
 );
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 StringView GetUiGraphemeText(const usize index){
     if(index < 500u)
         return s_GraphemeText0[index - 0u];

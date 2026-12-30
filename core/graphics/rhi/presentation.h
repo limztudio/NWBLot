@@ -74,10 +74,12 @@ public:
         if(!valid() || !token.valid() || !token.hasPhysicalQueueIdentity())
             return PresentationReceiptStatus::Pending;
         if(
-            availabilityCompletion.value != token.value || availabilityCompletion.queue != token.queue
+            availabilityCompletion.value != token.value
+            || availabilityCompletion.queue != token.queue
             || availabilityCompletion.physicalQueueIndex != token.physicalQueueIndex
             || availabilityCompletion.deviceGeneration != token.deviceGeneration
-            || index != acquired.index || nativeInitialState != acquired.nativeInitialState
+            || index != acquired.index
+            || nativeInitialState != acquired.nativeInitialState
         )
             return PresentationReceiptStatus::Pending;
         return accepted ? PresentationReceiptStatus::Accepted : PresentationReceiptStatus::Rejected;

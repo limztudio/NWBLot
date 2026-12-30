@@ -14,6 +14,10 @@
 
 const u32 s_ShaderCsgReceiverEventPairCount = 2u;
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 u32 NwbCsgClampReceiverEventCount(const u32 rawCount, const u32 capacity, mut u32 flags){
     if(rawCount > capacity)
         flags |= s_ShaderCsgReceiverSpanEventOverflowFlag;
@@ -35,13 +39,7 @@ void NwbCsgReceiverSpanBuildSortEvents(mut Array<u32x3u, s_ShaderCsgReceiverEven
     }
 }
 
-void NwbCsgReceiverSpanPairEventsToArray(
-    const Array<u32x3u, s_ShaderCsgReceiverEventLayerCount> events,
-    const u32 eventCount,
-    mut Array<u32x4, s_ShaderCsgReceiverSpanLayerCount> outSpans,
-    mut u32 inOutSpanCount,
-    mut u32 inOutFlags
-){
+void NwbCsgReceiverSpanPairEventsToArray(const Array<u32x3u, s_ShaderCsgReceiverEventLayerCount> events, const u32 eventCount, mut Array<u32x4, s_ShaderCsgReceiverSpanLayerCount> outSpans, mut u32 inOutSpanCount, mut u32 inOutFlags){
     u32 winding = 0u;
     f32 spanEnterDepth = 0.0f;
     u32 spanReceiverIndex = 0u;
@@ -93,14 +91,7 @@ void NwbCsgReceiverSpanPairEventsToArray(
         inOutFlags |= s_ShaderCsgReceiverSpanAmbiguousFlag;
 }
 
-void NwbCsgBuildReceiverSpans(
-    const GpuRWTexture2DArray<u32x2u> eventData,
-    const u32x2u pixel,
-    const u32 eventCount,
-    mut Array<u32x4, s_ShaderCsgReceiverSpanLayerCount> spans,
-    mut u32 spanCount,
-    mut u32 flags
-){
+void NwbCsgBuildReceiverSpans(const GpuRWTexture2DArray<u32x2u> eventData, const u32x2u pixel, const u32 eventCount, mut Array<u32x4, s_ShaderCsgReceiverSpanLayerCount> spans, mut u32 spanCount, mut u32 flags){
     Array<u32x3u, s_ShaderCsgReceiverEventLayerCount> events;
     [loop] for(u32 i = 0u; i < eventCount; ++i){
         const u32x2u event = eventData.loadUniform(u32x3u(pixel.x, pixel.y, i));

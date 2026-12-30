@@ -9,14 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void NwbBvhLoadTrianglePositions(
-    const u32 triangle,
-    const GpuBuffer<u32> indices,
-    const GpuBuffer<f32x3u> positions,
-    mut VectorSingle outP0,
-    mut VectorSingle outP1,
-    mut VectorSingle outP2
-){
+void NwbBvhLoadTrianglePositions(const u32 triangle, const GpuBuffer<u32> indices, const GpuBuffer<f32x3u> positions, mut VectorSingle outP0, mut VectorSingle outP1, mut VectorSingle outP2){
     const u32 indexBase = triangle * s_RaytraceTriangleCornerCount;
     const u32 i0 = indices[indexBase + 0u];
     const u32 i1 = indices[indexBase + 1u];

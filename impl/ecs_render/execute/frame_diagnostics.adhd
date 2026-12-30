@@ -10,12 +10,7 @@
 
 
 class DeferredFrameDiagnostics{
-    public void reportLaggedLightingTransitionIfNeeded(
-        const LaggedLightingReport report,
-        const u64 targetGeneration,
-        mut LaggedLightingReport inOutLastReport,
-        mut u64 inOutLastGeneration
-    ){
+    public void reportLaggedLightingTransitionIfNeeded(const LaggedLightingReport report, const u64 targetGeneration, mut LaggedLightingReport inOutLastReport, mut u64 inOutLastGeneration){
         if(inOutLastReport == report && inOutLastGeneration == targetGeneration)
             return;
 
@@ -30,24 +25,15 @@ class DeferredFrameDiagnostics{
             break;
         case LaggedLightingReport::BootstrapAccepted:
             [essential]
-            info(
-                "RendererSystem: frame-lagged async lighting bootstrap accepted (target generation {})"
-                , targetGeneration
-            );
+            info("RendererSystem: frame-lagged async lighting bootstrap accepted (target generation {})", targetGeneration);
             break;
         case LaggedLightingReport::ActiveHistoryAccepted:
             [essential]
-            info(
-                "RendererSystem: frame-lagged async lighting active history accepted (target generation {})"
-                , targetGeneration
-            );
+            info("RendererSystem: frame-lagged async lighting active history accepted (target generation {})", targetGeneration);
             break;
         case LaggedLightingReport::CurrentFrameAccepted:
             [essential]
-            info(
-                "RendererSystem: frame-lagged async lighting current-frame path accepted (target generation {})"
-                , targetGeneration
-            );
+            info("RendererSystem: frame-lagged async lighting current-frame path accepted (target generation {})", targetGeneration);
             break;
         }
     }
@@ -109,28 +95,11 @@ class DeferredFrameDiagnostics{
             , diagnosticDecision
             , diagnosticPacketIndex
         );
-        error(
-            "RendererSystem: compiled deferred graph topology was unavailable (declared={} scheduled={})"
-            , graphDeclared
-            , graphScheduled
-        );
+        error("RendererSystem: compiled deferred graph topology was unavailable (declared={} scheduled={})", graphDeclared, graphScheduled);
     }
 
-    public void logDeferredGraphSchedulingFailure(
-        const u32 analysisStatus,
-        const u32 analysisTaskIndex,
-        const u32 analysisResourceIndex,
-        const u32 queueStatus,
-        const u32 queueTaskIndex
-    ){
-        warning(
-            "RendererSystem: deferred graph scheduling failed: analysis={} task={} resource={} queue={} queueTask={}"
-            , analysisStatus
-            , analysisTaskIndex
-            , analysisResourceIndex
-            , queueStatus
-            , queueTaskIndex
-        );
+    public void logDeferredGraphSchedulingFailure(const u32 analysisStatus, const u32 analysisTaskIndex, const u32 analysisResourceIndex, const u32 queueStatus, const u32 queueTaskIndex){
+        warning("RendererSystem: deferred graph scheduling failed: analysis={} task={} resource={} queue={} queueTask={}", analysisStatus, analysisTaskIndex, analysisResourceIndex, queueStatus, queueTaskIndex);
     }
 
     public void logCommittedDeferredFrameTargets(const DeferredFrameTargets targets){

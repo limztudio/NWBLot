@@ -144,14 +144,8 @@ NwbMeshSurface NwbRayTraceEvaluateGeometrySurfaceNoMatrix(
         const NwbRayTraceVertexAttrib a1 = NwbRayTraceDecodeVertexAttrib(attributeBuffer[triangleBase + 1u]);
         const NwbRayTraceVertexAttrib a2 = NwbRayTraceDecodeVertexAttrib(attributeBuffer[triangleBase + 2u]);
         const VectorSingle weights = VectorSingle(1.0f - barycentrics.x - barycentrics.y, barycentrics.x, barycentrics.y, 0.0f);
-        const VectorSingle interpNormal =
-            NwbRayTraceAttribNormal(a0) * weights.x
-            + NwbRayTraceAttribNormal(a1) * weights.y
-            + NwbRayTraceAttribNormal(a2) * weights.z;
-        const VectorSingle interpUv =
-            VectorSingle(a0.uv0.x, a0.uv0.y, 0.0f, 0.0f) * weights.x
-            + VectorSingle(a1.uv0.x, a1.uv0.y, 0.0f, 0.0f) * weights.y
-            + VectorSingle(a2.uv0.x, a2.uv0.y, 0.0f, 0.0f) * weights.z;
+        const VectorSingle interpNormal = NwbRayTraceAttribNormal(a0) * weights.x + NwbRayTraceAttribNormal(a1) * weights.y + NwbRayTraceAttribNormal(a2) * weights.z;
+        const VectorSingle interpUv = VectorSingle(a0.uv0.x, a0.uv0.y, 0.0f, 0.0f) * weights.x + VectorSingle(a1.uv0.x, a1.uv0.y, 0.0f, 0.0f) * weights.y + VectorSingle(a2.uv0.x, a2.uv0.y, 0.0f, 0.0f) * weights.z;
         surfaceHit.worldNormal = NwbRayTraceTransformSurfaceNormal(worldToObject, interpNormal).xyz;
         surfaceHit.uv0 = f32x2u(interpUv.x, interpUv.y);
     }
@@ -160,13 +154,7 @@ NwbMeshSurface NwbRayTraceEvaluateGeometrySurfaceNoMatrix(
     return NwbShadowDispatchSurface(material.surfaceDispatchId, inputs);
 }
 
-NwbRayTraceSurfaceHit NwbRayTraceReconstructGeometryHitOnlyNoMatrix(
-    const u32 instanceMaterialHeapSlot,
-    const VectorSingle origin,
-    const VectorSingle direction,
-    const NwbRayTraceGeometryHit geometry,
-    const MatrixSingle worldToObject
-){
+NwbRayTraceSurfaceHit NwbRayTraceReconstructGeometryHitOnlyNoMatrix(const u32 instanceMaterialHeapSlot, const VectorSingle origin, const VectorSingle direction, const NwbRayTraceGeometryHit geometry, const MatrixSingle worldToObject){
     NwbRayTraceSurfaceHit hit;
 #if NWB_RT_CSG_ENABLED
     hit.queryBudgetUnits = geometry.queryBudgetUnits;
@@ -223,12 +211,7 @@ NwbMeshSurface NwbRayTraceEvaluateGeometrySurface(
     return NwbRayTraceEvaluateGeometrySurfaceNoMatrix(material, instanceHeapSlot, materialTypedHeapSlot, viewHeapSlot, position, direction, geometry, MatrixSingle(geometry.worldToObject));
 }
 
-NwbRayTraceSurfaceHit NwbRayTraceReconstructGeometryHitOnly(
-    const u32 instanceMaterialHeapSlot,
-    const VectorSingle origin,
-    const VectorSingle direction,
-    const NwbRayTraceGeometryHit geometry
-){
+NwbRayTraceSurfaceHit NwbRayTraceReconstructGeometryHitOnly(const u32 instanceMaterialHeapSlot, const VectorSingle origin, const VectorSingle direction, const NwbRayTraceGeometryHit geometry){
     return NwbRayTraceReconstructGeometryHitOnlyNoMatrix(instanceMaterialHeapSlot, origin, direction, geometry, MatrixSingle(geometry.worldToObject));
 }
 

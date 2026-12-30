@@ -157,10 +157,7 @@ b8 GpuNativePacketRecorder::recordPacket(
         return false;
 
     const u64 recordingAttemptGeneration = outRecordedGraph.recordingAttemptGenerationWithinArtifactOperation(artifactAccess);
-    if(
-        m_device.getDeviceGeneration() != planAccess.deviceGeneration()
-        || !outRecordedGraph.validForWithinArtifactOperation(graph, declarationAccess, compiledGraph, planAccess, artifactAccess)
-    )
+    if(m_device.getDeviceGeneration() != planAccess.deviceGeneration() || !outRecordedGraph.validForWithinArtifactOperation(graph, declarationAccess, compiledGraph, planAccess, artifactAccess))
         return false;
     if(commandIrCapture && commandIrCapture->recordCount() != 0u && (commandIrCapture->graphGeneration() != planAccess.generation() || commandIrCapture->planGeneration() != planAccess.planGeneration()))
         return false;
@@ -427,7 +424,8 @@ b8 GpuNativePacketRecorder::recordPacket(
                 recorded = false;
             }
             else if(!recorded && recordThunkInvoked){
-                NWB_LOGGER_CRITICAL_WARNING(FOUNDATION_TEXT("Gpu task graph: semantic record thunk for task identity '{}' marker '{}' returned false for packet {}:{} on assigned physical queue class {} index {} device generation {}")
+                NWB_LOGGER_CRITICAL_WARNING(
+                    FOUNDATION_TEXT("Gpu task graph: semantic record thunk for task identity '{}' marker '{}' returned false for packet {}:{} on assigned physical queue class {} index {} device generation {}")
                     , ConvertString(taskView.identity.resolvedText())
                     , ConvertString(taskView.markerLabel)
                     , packetID.index
@@ -452,7 +450,8 @@ b8 GpuNativePacketRecorder::recordPacket(
                 commandList->cancelTaskCapabilityTracking();
         }
         if(recorded && (!GpuPacketRecordingDetail::HasQueueCapabilities(taskView.commands.allowedCapabilities(), usedCapabilities) || !GpuPacketRecordingDetail::HasQueueCapabilities(queue->capabilities, usedCapabilities))){
-            NWB_LOGGER_CRITICAL_WARNING(FOUNDATION_TEXT("Gpu task graph: rejecting task '{}' because capability mask {} is outside declared mask {} on assigned queue {}:{} (mask {})")
+            NWB_LOGGER_CRITICAL_WARNING(
+                FOUNDATION_TEXT("Gpu task graph: rejecting task '{}' because capability mask {} is outside declared mask {} on assigned queue {}:{} (mask {})")
                 , ConvertString(taskView.markerLabel)
                 , static_cast<u32>(usedCapabilities)
                 , static_cast<u32>(taskView.commands.allowedCapabilities())
@@ -536,10 +535,7 @@ b8 GpuNativePacketRecorder::recordPacket(
     packetTimingRecordingScope.reset();
     if(recorded && commandList->commandRecordingFailed())
         recorded = false;
-    const b8 needsStateExport =
-        (planAccess.packetRuntimeFlags(packetID.index) & (GpuCompiledGraph::PacketRuntimeFlag::HasBackendResourceUse | GpuCompiledGraph::PacketRuntimeFlag::HasExportedStateConsumer)) != 0u
-        || commandList->hasPendingOwnershipReleases()
-    ;
+    const b8 needsStateExport = (planAccess.packetRuntimeFlags(packetID.index) & (GpuCompiledGraph::PacketRuntimeFlag::HasBackendResourceUse | GpuCompiledGraph::PacketRuntimeFlag::HasExportedStateConsumer)) != 0u || commandList->hasPendingOwnershipReleases();
     recorded = graphRecordingOwnership.finish(recorded, needsStateExport ? packetStateSeed : nullptr);
     if(!recorded){
         packetStateSeed->reset();

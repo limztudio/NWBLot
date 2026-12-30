@@ -279,7 +279,8 @@ template<typename PathT>
     using PathChar = typename PathT::value_type;
     using Extension = Decay_T<decltype(DeclVal<const PathT&>().extensionView())>;
     return
-        noexcept(DeclVal<void(*)(Extension)noexcept>()(DeclVal<const PathT&>().extensionView())) && IsNothrowDestructible_V<Extension>
+        noexcept(DeclVal<void(*)(Extension)noexcept>()(DeclVal<const PathT&>().extensionView()))
+        && IsNothrowDestructible_V<Extension>
         && noexcept(static_cast<b8>(DeclVal<const Extension&>().size() != DeclVal<usize>()))
         && noexcept(static_cast<b8>(DeclVal<usize&>() < DeclVal<const Extension&>().size()))
         && noexcept(static_cast<b8>(ToAsciiLower(DeclVal<const Extension&>()[DeclVal<usize&>()]) != static_cast<PathChar>(ToAsciiLower(DeclVal<const AStringView&>()[DeclVal<usize&>()]))))

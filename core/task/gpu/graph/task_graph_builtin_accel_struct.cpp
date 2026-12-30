@@ -121,13 +121,7 @@ Expected<GpuTaskId> GpuTaskGraph::addBuildBlasTask(const GpuTaskDesc& desc, cons
     if(!mutation.valid())
         return MakeUnexpected(Failure{});
 
-    if(
-        !validResource(buildDesc.destination)
-        || !buildDesc.geometries
-        || buildDesc.geometryCount == 0u
-        || buildDesc.geometryCount > Limit<u32>::s_Max
-        || (buildDesc.geometryInputBufferCount != 0u && !buildDesc.geometryInputBuffers)
-    )
+    if(!validResource(buildDesc.destination) || !buildDesc.geometries || buildDesc.geometryCount == 0u || buildDesc.geometryCount > Limit<u32>::s_Max || (buildDesc.geometryInputBufferCount != 0u && !buildDesc.geometryInputBuffers))
         return MakeUnexpected(Failure{});
 
     const GpuGraphResourceNode& destNode = m_resources[buildDesc.destination.index];
@@ -156,12 +150,10 @@ Expected<GpuTaskId> GpuTaskGraph::addBuildBlasTask(const GpuTaskDesc& desc, cons
     if(!GpuTaskGraphBuiltinDetail::MergeCallerTaskResourceUses(resourceUses, desc, extraUses))
         return rejectInvalidBuiltinPayload<BuildTask>(payload);
 
-    if(!GpuTaskGraphBuiltinDetail::MergeBuiltinResourceUse(resourceUses, GpuTaskResourceUse{
-        .resource = buildDesc.destination,
-        .range = {},
-        .requiredState = ResourceStates::AccelStructWrite,
-        .access = performUpdate ? GpuTaskResourceAccess::ReadWrite : GpuTaskResourceAccess::Write,
-    }))
+    if(!GpuTaskGraphBuiltinDetail::MergeBuiltinResourceUse(
+        resourceUses,
+        GpuTaskResourceUse{ .resource = buildDesc.destination, .range = {}, .requiredState = ResourceStates::AccelStructWrite, .access = performUpdate ? GpuTaskResourceAccess::ReadWrite : GpuTaskResourceAccess::Write, }
+    ))
         return rejectInvalidBuiltinPayload<BuildTask>(payload);
 
     const auto addInputBufferPtr = [&](Buffer* const buffer) -> b8{
@@ -210,12 +202,7 @@ Expected<GpuTaskId> GpuTaskGraph::addBuildBlasTask(const GpuTaskDesc& desc, cons
         if(bufNode.type != GpuGraphResourceType::Buffer || !bufNode.buffer)
             return rejectInvalidBuiltinPayload<BuildTask>(payload);
         __hidden_gpu_task_graph_builtin_accel_struct::RetainBufferHandleUnique(payload->retainedInputBuffers, bufNode.buffer.get());
-        if(!GpuTaskGraphBuiltinDetail::MergeBuiltinResourceUse(resourceUses, GpuTaskResourceUse{
-            .resource = bufRes,
-            .range = {},
-            .requiredState = ResourceStates::AccelStructBuildInput,
-            .access = GpuTaskResourceAccess::Read,
-        }))
+        if(!GpuTaskGraphBuiltinDetail::MergeBuiltinResourceUse(resourceUses, GpuTaskResourceUse{ .resource = bufRes, .range = {}, .requiredState = ResourceStates::AccelStructBuildInput, .access = GpuTaskResourceAccess::Read, }))
             return rejectInvalidBuiltinPayload<BuildTask>(payload);
     }
 
@@ -234,13 +221,7 @@ Expected<GpuTaskId> GpuTaskGraph::addBuildTlasTask(const GpuTaskDesc& desc, cons
 
     const b8 hasCpuInstances = buildDesc.instances != nullptr;
     const b8 hasGpuBuffer = buildDesc.instanceBuffer.valid();
-    if(
-        !validResource(buildDesc.destination)
-        || buildDesc.instanceCount == 0u
-        || buildDesc.instanceCount > Limit<u32>::s_Max
-        || hasCpuInstances == hasGpuBuffer
-        || (buildDesc.referencedBlasCount != 0u && !buildDesc.referencedBlases)
-    )
+    if(!validResource(buildDesc.destination) || buildDesc.instanceCount == 0u || buildDesc.instanceCount > Limit<u32>::s_Max || hasCpuInstances == hasGpuBuffer || (buildDesc.referencedBlasCount != 0u && !buildDesc.referencedBlases))
         return MakeUnexpected(Failure{});
 
     const GpuGraphResourceNode& destNode = m_resources[buildDesc.destination.index];
@@ -270,12 +251,10 @@ Expected<GpuTaskId> GpuTaskGraph::addBuildTlasTask(const GpuTaskDesc& desc, cons
     if(!GpuTaskGraphBuiltinDetail::MergeCallerTaskResourceUses(resourceUses, desc, extraUses))
         return rejectInvalidBuiltinPayload<BuildTask>(payload);
 
-    if(!GpuTaskGraphBuiltinDetail::MergeBuiltinResourceUse(resourceUses, GpuTaskResourceUse{
-        .resource = buildDesc.destination,
-        .range = {},
-        .requiredState = ResourceStates::AccelStructWrite,
-        .access = performUpdate ? GpuTaskResourceAccess::ReadWrite : GpuTaskResourceAccess::Write,
-    }))
+    if(!GpuTaskGraphBuiltinDetail::MergeBuiltinResourceUse(
+        resourceUses,
+        GpuTaskResourceUse{ .resource = buildDesc.destination, .range = {}, .requiredState = ResourceStates::AccelStructWrite, .access = performUpdate ? GpuTaskResourceAccess::ReadWrite : GpuTaskResourceAccess::Write, }
+    ))
         return rejectInvalidBuiltinPayload<BuildTask>(payload);
 
     if(hasGpuBuffer){
@@ -292,12 +271,10 @@ Expected<GpuTaskId> GpuTaskGraph::addBuildTlasTask(const GpuTaskDesc& desc, cons
             return rejectInvalidBuiltinPayload<BuildTask>(payload);
 
         payload->instanceBuffer = bufNode.buffer;
-        if(!GpuTaskGraphBuiltinDetail::MergeBuiltinResourceUse(resourceUses, GpuTaskResourceUse{
-            .resource = buildDesc.instanceBuffer,
-            .range = GpuTaskResourceRange{ .bufferRange = BufferRange(buildDesc.instanceBufferOffsetBytes, instanceBytes) },
-            .requiredState = ResourceStates::AccelStructBuildInput,
-            .access = GpuTaskResourceAccess::Read,
-        }))
+        if(!GpuTaskGraphBuiltinDetail::MergeBuiltinResourceUse(
+            resourceUses,
+            GpuTaskResourceUse{ .resource = buildDesc.instanceBuffer, .range = GpuTaskResourceRange{ .bufferRange = BufferRange(buildDesc.instanceBufferOffsetBytes, instanceBytes) }, .requiredState = ResourceStates::AccelStructBuildInput, .access = GpuTaskResourceAccess::Read, }
+        ))
             return rejectInvalidBuiltinPayload<BuildTask>(payload);
     }
     else{
@@ -308,12 +285,7 @@ Expected<GpuTaskId> GpuTaskGraph::addBuildTlasTask(const GpuTaskDesc& desc, cons
             __hidden_gpu_task_graph_builtin_accel_struct::RetainAccelStructHandleUnique(payload->retainedBlases, instance.bottomLevelAS);
             const GpuGraphResourceId blasRes = findImportedAccelStructResource(instance.bottomLevelAS);
             if(blasRes.valid()){
-                if(!GpuTaskGraphBuiltinDetail::MergeBuiltinResourceUse(resourceUses, GpuTaskResourceUse{
-                    .resource = blasRes,
-                    .range = {},
-                    .requiredState = ResourceStates::AccelStructRead,
-                    .access = GpuTaskResourceAccess::Read,
-                }))
+                if(!GpuTaskGraphBuiltinDetail::MergeBuiltinResourceUse(resourceUses, GpuTaskResourceUse{ .resource = blasRes, .range = {}, .requiredState = ResourceStates::AccelStructRead, .access = GpuTaskResourceAccess::Read, }))
                     return rejectInvalidBuiltinPayload<BuildTask>(payload);
             }
         }
@@ -327,12 +299,7 @@ Expected<GpuTaskId> GpuTaskGraph::addBuildTlasTask(const GpuTaskDesc& desc, cons
         if(blasNode.type != GpuGraphResourceType::AccelStruct || !blasNode.accelStruct || blasNode.accelStruct->getDescription().isTopLevel)
             return rejectInvalidBuiltinPayload<BuildTask>(payload);
         __hidden_gpu_task_graph_builtin_accel_struct::RetainAccelStructHandleUnique(payload->retainedBlases, blasNode.accelStruct.get());
-        if(!GpuTaskGraphBuiltinDetail::MergeBuiltinResourceUse(resourceUses, GpuTaskResourceUse{
-            .resource = blasRes,
-            .range = {},
-            .requiredState = ResourceStates::AccelStructRead,
-            .access = GpuTaskResourceAccess::Read,
-        }))
+        if(!GpuTaskGraphBuiltinDetail::MergeBuiltinResourceUse(resourceUses, GpuTaskResourceUse{ .resource = blasRes, .range = {}, .requiredState = ResourceStates::AccelStructRead, .access = GpuTaskResourceAccess::Read, }))
             return rejectInvalidBuiltinPayload<BuildTask>(payload);
     }
 

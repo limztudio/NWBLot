@@ -42,10 +42,7 @@ inline void FOUNDATION_SIMD_CALL Transform(
     SIMDVectorSingle fittedMax{};
     b8 hasValidDepth = true;
     for(u32 index = 0u; index < BoundingFrustum::s_CornerCount; ++index){
-        const SIMDVectorSingle corner = Vector3Transform(
-            CollisionDetail::FrustumCornerFromSlopes(frustumOrigin, frustumOrientation, slopes, nearDepth, farDepth, index),
-            matrix
-        );
+        const SIMDVectorSingle corner = Vector3Transform(CollisionDetail::FrustumCornerFromSlopes(frustumOrigin, frustumOrientation, slopes, nearDepth, farDepth, index), matrix);
         if(index == 0u)
             minBounds = maxBounds = corner;
         else
@@ -314,9 +311,7 @@ inline void FOUNDATION_SIMD_CALL Transform(
         return CollisionDetail::FrustumCornerFromSlopes(otherFrustumOrigin, otherFrustumOrientation, otherSlopes, otherNearDepth, otherFarDepth, static_cast<u32>(index));
     };
 
-    return
-        CollisionDetail::FrustumPlaneSeriesIntersectPointSeries<BoundingFrustum::s_CornerCount>(thisPlaneAt, otherCornerAt)
-        && CollisionDetail::FrustumPlaneSeriesIntersectPointSeries<BoundingFrustum::s_CornerCount>(otherPlaneAt, thisCornerAt);
+    return CollisionDetail::FrustumPlaneSeriesIntersectPointSeries<BoundingFrustum::s_CornerCount>(thisPlaneAt, otherCornerAt) && CollisionDetail::FrustumPlaneSeriesIntersectPointSeries<BoundingFrustum::s_CornerCount>(otherPlaneAt, thisCornerAt);
 }
 
 
@@ -353,10 +348,7 @@ inline void FOUNDATION_SIMD_CALL Transform(
     SIMDVectorDouble fittedMax{};
     b8 hasValidDepth = true;
     for(u64 index = 0u; index < BoundingDoubleFrustum::s_DoubleCornerCount; ++index){
-        const SIMDVectorDouble corner = VectorDouble3Transform(
-            CollisionDoubleDetail::FrustumCornerFromSlopes(frustumOrigin, frustumOrientation, slopes, nearDepth, farDepth, index),
-            matrix
-        );
+        const SIMDVectorDouble corner = VectorDouble3Transform(CollisionDoubleDetail::FrustumCornerFromSlopes(frustumOrigin, frustumOrientation, slopes, nearDepth, farDepth, index), matrix);
         if(index == 0u)
             minBounds = maxBounds = corner;
         else
@@ -627,7 +619,8 @@ inline void FOUNDATION_SIMD_CALL Transform(
 
     return
         CollisionDoubleDetail::FrustumPlaneSeriesIntersectPointSeries<BoundingDoubleFrustum::s_DoubleCornerCount>(thisPlaneAt, otherCornerAt)
-        && CollisionDoubleDetail::FrustumPlaneSeriesIntersectPointSeries<BoundingDoubleFrustum::s_DoubleCornerCount>(otherPlaneAt, thisCornerAt);
+        && CollisionDoubleDetail::FrustumPlaneSeriesIntersectPointSeries<BoundingDoubleFrustum::s_DoubleCornerCount>(otherPlaneAt, thisCornerAt)
+    ;
 }
 
 

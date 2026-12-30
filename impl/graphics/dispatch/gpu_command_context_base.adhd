@@ -24,12 +24,7 @@ class GpuCommandContextBase : IGpuCommandListProvider, IGpuGraphCommandContext, 
     protected Shared<GpuGraphWriteBackState> m_writeBackState;
     private StringView m_unappliedWriteBackWarning = StringView();
 
-    protected void initCommandContextBase(
-        mut GraphicsRuntime graphics,
-        mut IGpuSpillSubmissionRecorder spillOwner,
-        mut CommandList commandList,
-        const StringView unappliedWriteBackWarning
-    ){
+    protected void initCommandContextBase(mut GraphicsRuntime graphics, mut IGpuSpillSubmissionRecorder spillOwner, mut CommandList commandList, const StringView unappliedWriteBackWarning){
         this.m_graphics = Optional<mut GraphicsRuntime>(graphics);
         this.m_spillOwner = Optional<mut IGpuSpillSubmissionRecorder>(spillOwner);
         this.m_commandList = Optional<mut CommandList>(commandList);
@@ -38,10 +33,7 @@ class GpuCommandContextBase : IGpuCommandListProvider, IGpuGraphCommandContext, 
 
     public ~GpuCommandContextBase(){
         if(this.m_writeBackState.valid()){
-            DestroyWriteBackStateOnCmdContext(
-                this.m_writeBackState,
-                this.m_unappliedWriteBackWarning
-            );
+            DestroyWriteBackStateOnCmdContext(this.m_writeBackState, this.m_unappliedWriteBackWarning);
         }
     }
 

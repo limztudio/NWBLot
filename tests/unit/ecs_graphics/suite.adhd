@@ -229,18 +229,7 @@ Expected<SuiteCsgClipWorkBounds> ResolveSuiteCsgClipWorkBounds(const CsgShapeReg
     b8 resolvedValid = false;
     VectorSingle resolvedMin = VectorZero();
     VectorSingle resolvedMax = VectorZero();
-    if(!ResolveCsgClipWorkBoundsValues(
-        receiverBounds.valid,
-        VectorSingle(receiverBounds.minBounds),
-        VectorSingle(receiverBounds.maxBounds),
-        cutterBoundsResolved,
-        cutterFiniteBounds,
-        cutterMinBounds,
-        cutterMaxBounds,
-        resolvedValid,
-        resolvedMin,
-        resolvedMax
-    ))
+    if(!ResolveCsgClipWorkBoundsValues(receiverBounds.valid, VectorSingle(receiverBounds.minBounds), VectorSingle(receiverBounds.maxBounds), cutterBoundsResolved, cutterFiniteBounds, cutterMinBounds, cutterMaxBounds, resolvedValid, resolvedMin, resolvedMax))
         return MakeUnexpected(Failure());
 
     SuiteCsgClipWorkBounds outWorkBounds;
@@ -254,15 +243,7 @@ Expected<SuiteCsgClipWorkBounds> ResolveSuiteCsgBoxWorkBounds(const CsgShapeRegi
     return ResolveSuiteCsgClipWorkBounds(registry, shape, transform, PodBytes(parameters), receiver);
 }
 
-Expected<SuiteCsgClipWorkBounds> ResolveSuiteCsgTranslatedBoxWorkBounds(
-    const CsgShapeRegistry registry,
-    const CsgShapeTypeInfo shape,
-    const f32 x,
-    const f32 y,
-    const f32 z,
-    const CsgBoxShapeParameters parameters,
-    const SuiteCsgClipWorkBounds receiver
-){
+Expected<SuiteCsgClipWorkBounds> ResolveSuiteCsgTranslatedBoxWorkBounds(const CsgShapeRegistry registry, const CsgShapeTypeInfo shape, const f32 x, const f32 y, const f32 z, const CsgBoxShapeParameters parameters, const SuiteCsgClipWorkBounds receiver){
     return ResolveSuiteCsgBoxWorkBounds(registry, shape, MatrixTranslation(x, y, z), parameters, receiver);
 }
 
@@ -315,10 +296,7 @@ b8 SuiteFinishLightSpaceCsgGather(mut CsgShadowSnapshotContext context, mut Ligh
 }
 
 u32 ReadSuiteU32LittleEndian(const Span<u8> bytes, const usize offset){
-    return cast<u32>(bytes[offset])
-        | (cast<u32>(bytes[offset + 1u]) << 8u)
-        | (cast<u32>(bytes[offset + 2u]) << 16u)
-        | (cast<u32>(bytes[offset + 3u]) << 24u);
+    return cast<u32>(bytes[offset]) | (cast<u32>(bytes[offset + 1u]) << 8u) | (cast<u32>(bytes[offset + 2u]) << 16u) | (cast<u32>(bytes[offset + 3u]) << 24u);
 }
 
 Span<u8> AsSuiteByteSpan(const Span<u8> bytes){
@@ -329,55 +307,23 @@ Span<u32> AsSuiteU32Span(const Span<u32> words){
     return words;
 }
 
-Expected<SuiteCsgClipWorkBounds> SuiteResolveCsgBoxWorkBounds(
-    const CsgShapeRegistry registry,
-    const CsgShapeTypeInfo shape,
-    const MatrixSingle shapeToWorld,
-    const CsgBoxShapeParameters parameters,
-    const SuiteCsgClipWorkBounds receiver
-){
+Expected<SuiteCsgClipWorkBounds> SuiteResolveCsgBoxWorkBounds(const CsgShapeRegistry registry, const CsgShapeTypeInfo shape, const MatrixSingle shapeToWorld, const CsgBoxShapeParameters parameters, const SuiteCsgClipWorkBounds receiver){
     return ResolveSuiteCsgBoxWorkBounds(registry, shape, shapeToWorld, parameters, receiver);
 }
 
-Expected<SuiteCsgClipWorkBounds> SuiteResolveCsgTranslatedBoxWorkBounds(
-    const CsgShapeRegistry registry,
-    const CsgShapeTypeInfo shape,
-    const f32 tx,
-    const f32 ty,
-    const f32 tz,
-    const CsgBoxShapeParameters parameters,
-    const SuiteCsgClipWorkBounds receiver
-){
+Expected<SuiteCsgClipWorkBounds> SuiteResolveCsgTranslatedBoxWorkBounds(const CsgShapeRegistry registry, const CsgShapeTypeInfo shape, const f32 tx, const f32 ty, const f32 tz, const CsgBoxShapeParameters parameters, const SuiteCsgClipWorkBounds receiver){
     return ResolveSuiteCsgTranslatedBoxWorkBounds(registry, shape, tx, ty, tz, parameters, receiver);
 }
 
-void SuiteExpandPerspectiveCsgWorldBounds(
-    mut CsgFrameWorkRegion region,
-    const VectorSingle minBounds,
-    const VectorSingle maxBounds,
-    const u32 width,
-    const u32 height
-){
+void SuiteExpandPerspectiveCsgWorldBounds(mut CsgFrameWorkRegion region, const VectorSingle minBounds, const VectorSingle maxBounds, const u32 width, const u32 height){
     ExpandSuitePerspectiveWorldBounds(region, minBounds, maxBounds, width, height);
 }
 
-Expected<SuiteCsgClipWorkBounds> SuiteResolveCsgEmptyWorkBounds(
-    const CsgShapeRegistry registry,
-    const CsgShapeTypeInfo shape,
-    const MatrixSingle shapeToWorld,
-    const SuiteCsgClipWorkBounds receiver
-){
+Expected<SuiteCsgClipWorkBounds> SuiteResolveCsgEmptyWorkBounds(const CsgShapeRegistry registry, const CsgShapeTypeInfo shape, const MatrixSingle shapeToWorld, const SuiteCsgClipWorkBounds receiver){
     return ResolveSuiteCsgEmptyWorkBounds(registry, shape, shapeToWorld, receiver);
 }
 
-void SuiteExpandCsgWorldBounds(
-    mut CsgFrameWorkRegion region,
-    const MatrixSingle viewProj,
-    const VectorSingle minBounds,
-    const VectorSingle maxBounds,
-    const u32 width,
-    const u32 height
-){
+void SuiteExpandCsgWorldBounds(mut CsgFrameWorkRegion region, const MatrixSingle viewProj, const VectorSingle minBounds, const VectorSingle maxBounds, const u32 width, const u32 height){
     region.expandWorldBounds(viewProj, minBounds, maxBounds, width, height);
 }
 
@@ -1074,12 +1020,7 @@ void VerifyEcsGraphics_CsgCutterWorkBoundsKeepUnknownReceiverFallbacksAndResetPr
     TestValueSlot<CsgShapeRegistry> registryStorage;
     mut CsgShapeRegistry registry = registryStorage.constructIn(arena);
     ASSERT_TRUE(RegisterBuiltInCsgShapeTypes(registry));
-    const MatrixSingle identityMat = MatrixSingle(
-        1.0f, 0.0f, 0.0f, 0.0f,
-        0.0f, 1.0f, 0.0f, 0.0f,
-        0.0f, 0.0f, 1.0f, 0.0f,
-        0.0f, 0.0f, 0.0f, 1.0f
-    );
+    const MatrixSingle identityMat = MatrixSingle(1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f);
     const Expected<CsgShapeTypeInfo> foundShape2 = registry.findShapeType(s_CsgBoxShapeName);
     ASSERT_TRUE(foundShape2.has_value());
     CsgShapeTypeInfo shape = foundShape2.value();
@@ -1171,12 +1112,7 @@ void VerifyEcsGraphics_CsgReceiverWorkRegionFallsBackConservativelyAndClampsLarg
     EXPECT_TRUE(crossing.fullFrame);
     EXPECT_EQ(crossing.resolveRect(1001u, 701u).maxX, 1001);
 
-    const MatrixSingle identityMat = MatrixSingle(
-        1.0f, 0.0f, 0.0f, 0.0f,
-        0.0f, 1.0f, 0.0f, 0.0f,
-        0.0f, 0.0f, 1.0f, 0.0f,
-        0.0f, 0.0f, 0.0f, 1.0f
-    );
+    const MatrixSingle identityMat = MatrixSingle(1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f);
     CsgFrameWorkRegion invalid = CsgFrameWorkRegion();
     SuiteExpandCsgWorldBounds(invalid, identityMat, VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), VectorSingle(0.0f, 0.0f, 0.0f, 0.0f), 1001u, 701u);
     EXPECT_TRUE(invalid.fullFrame);

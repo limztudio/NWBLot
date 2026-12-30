@@ -182,9 +182,7 @@ void VerifyGlobal_PathNativeComponentsMatchOwningIterationAndRemainValidAfterAdv
             rootText = PlatformTextLiteral("C:\\");
         }
         const MeasuredPath path = storage.makeValue<MeasuredPath>(rawPath);
-        const Array<PlatformStringView, 5u> expected = Array<PlatformStringView, 5u>(
-            rootText, PlatformTextLiteral("Root"), PlatformTextLiteral("."), PlatformTextLiteral("\uD55C\uAE00"), PlatformTextLiteral("File.TXT")
-        );
+        const Array<PlatformStringView, 5u> expected = Array<PlatformStringView, 5u>(rootText, PlatformTextLiteral("Root"), PlatformTextLiteral("."), PlatformTextLiteral("\uD55C\uAE00"), PlatformTextLiteral("File.TXT"));
         PathComponent cursor = path.begin();
         const PlatformStringView first = cursor.nativeComponent();
         while(!SameComponent(cursor, path.end())){

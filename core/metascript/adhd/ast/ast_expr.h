@@ -117,6 +117,10 @@ inline constexpr Array<LiteralTokenInfo, 5> s_LiteralTokens = {{
     { .tokenType = TokenType::StringLiteral,  .exprKind = ExprKind::StringLiteral,  .adhdTypeName = "StringView" },
 }};
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [[nodiscard]] constexpr b8 IsLiteralExprKind(const ExprKind::Enum kind)noexcept{
     if(kind == ExprKind::BoolLiteral)
         return true;
@@ -152,6 +156,10 @@ inline constexpr Array<CastKeywordInfo, 2> s_CastKeywords = {{
     { .keyword = "cast",     .exprKind = ExprKind::Cast    },
     { .keyword = "bit_cast", .exprKind = ExprKind::BitCast },
 }};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
 
 [[nodiscard]] constexpr b8 TryParseCastKeyword(const MStringView text, ExprKind::Enum& outKind)noexcept{
     for(const CastKeywordInfo& entry : s_CastKeywords){
@@ -490,25 +498,11 @@ public:
     }
 
     [[nodiscard]] constexpr b8 isGpuHostIntrinsic()const noexcept{
-        return
-            gpuKernelCallKind != GpuKernelCallKind::None
-            && gpuKernelCallKind != GpuKernelCallKind::LoadMaterial
-            && gpuKernelCallKind != GpuKernelCallKind::DispatchInterface
-            && gpuKernelCallKind != GpuKernelCallKind::InterfaceStateByteSize
-        ;
+        return gpuKernelCallKind != GpuKernelCallKind::None && gpuKernelCallKind != GpuKernelCallKind::LoadMaterial && gpuKernelCallKind != GpuKernelCallKind::DispatchInterface && gpuKernelCallKind != GpuKernelCallKind::InterfaceStateByteSize;
     }
 
     [[nodiscard]] constexpr b8 hasCpuOnlyLowering()const noexcept{
-        return
-            injectScratchArena
-            || injectClassArena
-            || returnsFromThisArena
-            || useAdhdMapIndex
-            || isStringSubstr
-            || adaptToTChar
-            || adaptToByteView
-            || formatArgWrapKind != 0u
-        ;
+        return injectScratchArena || injectClassArena || returnsFromThisArena || useAdhdMapIndex || isStringSubstr || adaptToTChar || adaptToByteView || formatArgWrapKind != 0u;
     }
 
     [[nodiscard]] constexpr b8 isGpuCpuRun()const noexcept{
@@ -603,6 +597,10 @@ inline constexpr Array<GpuHostIntrinsicInfo, 63u> s_GpuHostIntrinsics = {{
     { "GpuGraphDispatchRaysIndirect",        Expr::GpuKernelCallKind::DispatchRaysIndirect,        true },
     { "GpuGraphDispatchRaysIndirectVariant", Expr::GpuKernelCallKind::DispatchRaysIndirectVariant, true },
 }};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
 
 [[nodiscard]] constexpr const GpuHostIntrinsicInfo* FindGpuHostIntrinsic(const MStringView fnName)noexcept{
     for(const GpuHostIntrinsicInfo& info : s_GpuHostIntrinsics){
@@ -851,9 +849,7 @@ inline void FormatConstantExprAdhd(MString& out, const Expr& expr, const u8 pare
 }
 
 [[nodiscard]] inline Span<const TypeArg> EffectiveCallTemplateArgs(const Expr& expr)noexcept{
-    return !expr.callTemplateArgs.empty()
-        ? Span<const TypeArg>(expr.callTemplateArgs.data(), expr.callTemplateArgs.size())
-        : Span<const TypeArg>(expr.deducedTemplateArgs.data(), expr.deducedTemplateArgs.size());
+    return !expr.callTemplateArgs.empty() ? Span<const TypeArg>(expr.callTemplateArgs.data(), expr.callTemplateArgs.size()) : Span<const TypeArg>(expr.deducedTemplateArgs.data(), expr.deducedTemplateArgs.size());
 }
 
 

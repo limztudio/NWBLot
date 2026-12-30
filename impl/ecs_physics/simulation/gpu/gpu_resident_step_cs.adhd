@@ -10,14 +10,7 @@
 
 
 [gpu_kernel(s_GpuWorkgroupSize)]
-void ResidentSyncPosesKernel(
-    const GpuBuffer<GpuPhysicsBodySim> bodySims,
-    const GpuBuffer<GpuPhysicsBodyOut> bodyOuts,
-    const u32 itemOffset,
-    const u32 poseOffset,
-    const f32 deltaTime,
-    mut GpuBuffer<GpuPhysicsBodyPose> bodyPoses
-){
+void ResidentSyncPosesKernel(const GpuBuffer<GpuPhysicsBodySim> bodySims, const GpuBuffer<GpuPhysicsBodyOut> bodyOuts, const u32 itemOffset, const u32 poseOffset, const f32 deltaTime, mut GpuBuffer<GpuPhysicsBodyPose> bodyPoses){
     if(!bodyPoses.valid())
         return;
     const u32 idx = itemOffset + GpuIndex();
@@ -72,18 +65,7 @@ void ResidentIntegrateSubstepKernel(
     const u32 steps = Max(subStepCount, 1u);
     const f32 h = deltaTime / cast<f32>(steps);
     GpuPhysicsBodySim sim;
-    GpuPhysicsBodyOut bo = NwbPhysicsSolveFreeBodyAndReturnOut(
-        bodySims,
-        bodyStates,
-        idx,
-        deltaTime,
-        steps,
-        h,
-        maxLinearVelocity,
-        VectorSingle(gravityX, gravityY, gravityZ, 0.0f),
-        sim,
-        bodyOuts
-    );
+    GpuPhysicsBodyOut bo = NwbPhysicsSolveFreeBodyAndReturnOut(bodySims, bodyStates, idx, deltaTime, steps, h, maxLinearVelocity, VectorSingle(gravityX, gravityY, gravityZ, 0.0f), sim, bodyOuts);
     if(prevPoses.valid()){
         const VectorSingle simPosInvMass = sim.positionInvMass;
         prevPoses[idx * 2u + 0u] = VectorSingle(simPosInvMass.xyz, 1.0f);
@@ -134,7 +116,8 @@ void ResidentCommitStepKernel(
     const VectorSingle simForce = sim.forceLinearDamping;
     const VectorSingle simTorque = sim.torqueAngularDamping;
     const u32 preFlags = bo.flags;
-    if((preFlags & cast<u32>(BodyFlags::GpuSleeping)) != 0u
+    if(
+        (preFlags & cast<u32>(BodyFlags::GpuSleeping)) != 0u
         && All(boLinVel == VectorSingle(0.0f))
         && All(VectorSingle(boAngVel.xyz, 0.0f) == VectorSingle(0.0f))
         && All(VectorSingle(simPos.xyz, 0.0f) == VectorSingle(boPos.xyz, 0.0f))
@@ -147,7 +130,8 @@ void ResidentCommitStepKernel(
         const VectorSingle prevAngVel = prevState.angularVelocityPad;
         const VectorSingle prevDeltaPos = VectorSingle(prevState.deltaPosition, 0.0f);
         const VectorSingle prevDeltaRot = prevState.deltaRotation;
-        if(prevState.flags == preFlags
+        if(
+            prevState.flags == preFlags
             && prevState.deltaFlags == preFlags
             && All(prevLinVel == VectorSingle(0.0f))
             && All(VectorSingle(prevAngVel.xyz, 0.0f) == VectorSingle(0.0f))
@@ -158,10 +142,7 @@ void ResidentCommitStepKernel(
                 return;
             const GpuPhysicsBodyPose prevPose = bodyPoses[poseOffset + idx];
             const VectorSingle prevPoseRot = prevPose.rotation;
-            if(All(prevPoseRot == boRot)
-                && prevPose.originPad.w == sim.invInertiaWorld1.w
-                && All(VectorSingle(prevPose.sweepDisp, 0.0f) == VectorSingle(0.0f))
-            ){
+            if(All(prevPoseRot == boRot) && prevPose.originPad.w == sim.invInertiaWorld1.w && All(VectorSingle(prevPose.sweepDisp, 0.0f) == VectorSingle(0.0f))){
                 return;
             }
         }
@@ -192,21 +173,7 @@ void ResidentCommitStepKernel(
         bo.flags = bodyFlags;
         bo.angularVelocityPad = VectorSingle(0.0f);
         dirtyBodyOut = true;
-        NwbPhysicsEmitEvent(
-            prepCounters,
-            events,
-            maxEvents,
-            s_GpuEventBodySleep,
-            idx,
-            0u,
-            0u,
-            VectorSingle(bo.positionSleepTime),
-            VectorSingle(0.0f, 1.0f, 0.0f, 0.0f),
-            idx,
-            s_NullIndex,
-            0.0f,
-            0u
-        );
+        NwbPhysicsEmitEvent(prepCounters, events, maxEvents, s_GpuEventBodySleep, idx, 0u, 0u, VectorSingle(bo.positionSleepTime), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), idx, s_NullIndex, 0.0f, 0u);
     }
     if(dirtyBodyOut)
         bodyOuts[idx] = bo;
@@ -263,11 +230,7 @@ void ResidentToiBuildBodySimsKernel(
 }
 
 [gpu_kernel(s_GpuWorkgroupSize)]
-void ResidentToiFinalizeIndirectKernel(
-    mut GpuRWRawBuffer toiCounters,
-    out GpuBuffer<u32> toiIndirect,
-    const u32 maxToiPairs
-){
+void ResidentToiFinalizeIndirectKernel(mut GpuRWRawBuffer toiCounters, out GpuBuffer<u32> toiIndirect, const u32 maxToiPairs){
     if(GpuIndex() != 0u)
         return;
     const u32 rawPairCount = toiCounters.loadU32(s_GpuToiCounterPairCountOff);

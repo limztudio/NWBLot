@@ -119,7 +119,11 @@ Expected<MeshletPipelineHandle> Device::createMeshletPipeline(const MeshletPipel
     if(!configurePipelineBindings(desc.bindingLayouts, s_OperationName, scratchArena, *pso))
         return MakeUnexpected(Failure{});
 
-    auto rasterizer = VulkanDetail::GraphicsPipelineStateBuilder::BuildPipelineRasterizationState(desc.renderState.rasterState, VulkanDetail::ConvertFillMode(desc.renderState.rasterState.fillMode), desc.renderState.rasterState.depthClipEnable ? VK_FALSE : VK_TRUE);
+    auto rasterizer = VulkanDetail::GraphicsPipelineStateBuilder::BuildPipelineRasterizationState(
+        desc.renderState.rasterState,
+        VulkanDetail::ConvertFillMode(desc.renderState.rasterState.fillMode),
+        desc.renderState.rasterState.depthClipEnable ? VK_FALSE : VK_TRUE
+    );
 
     const Array<VkDynamicState, 4> dynamicStates = {{ VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR, VK_DYNAMIC_STATE_BLEND_CONSTANTS, VK_DYNAMIC_STATE_STENCIL_REFERENCE }};
     const auto fixedState = VulkanDetail::GraphicsPipelineStateBuilder::BuildGraphicsPipelineFixedState(fbinfo, desc.renderState, dynamicStates, s_OperationName, scratchArena);
@@ -160,15 +164,7 @@ void CommandList::setMeshletState(const MeshletState& state){
         && sameActiveRenderPass
         && sameFramebuffer
         && !indirectParamsChanged
-        && (
-            !pipelineChanged
-            || (
-                state.framebuffer->m_staticStructureValid
-                && state.framebuffer->m_allAttachmentsManagedNonVirtual
-                && state.framebuffer->m_allAttachmentsExclusiveSharing
-                && !m_stateTracker.hasPermanentTextureStates()
-            )
-        )
+        && (!pipelineChanged || (state.framebuffer->m_staticStructureValid && state.framebuffer->m_allAttachmentsManagedNonVirtual && state.framebuffer->m_allAttachmentsExclusiveSharing && !m_stateTracker.hasPermanentTextureStates()))
     ){
         if(pipelineChanged && state.pipeline){
             if(&state.pipeline->m_context != &m_context){
@@ -260,15 +256,7 @@ void CommandList::setMeshletState(const MeshletState& state){
     m_dirtyPipelineStateMask |= s_DirtyMeshletState;
     m_hasBoundMeshletState = true;
 
-    applyRasterPipelineAndDynamicState(
-        state.pipeline,
-        pipelineChanged,
-        state.blendConstantColor,
-        blendConstantsChanged,
-        state.dynamicStencilRefValue,
-        dynamicStencilRefChanged,
-        true
-    );
+    applyRasterPipelineAndDynamicState(state.pipeline, pipelineChanged, state.blendConstantColor, blendConstantsChanged, state.dynamicStencilRefValue, dynamicStencilRefChanged, true);
 
     if(updateViewport || updateScissor)
         setViewportState(state.viewport, updateViewport, updateScissor);

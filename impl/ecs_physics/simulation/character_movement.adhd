@@ -288,7 +288,29 @@ b8 CharacterController::tryStepUp(
     b8 hitSteep = false;
     b8 hitCeil = false;
     f32 unusedBounce = 0.0f;
-    VectorSingle movedTop = this.slideMoveFrom(topPos, horizDelta, dt, this.def.pushDynamicBodies, true, false, false, useMulti, baseView, leafBases, leafXfs, effRot, halfExt, world, ioCacheValid, ioCandMin, ioCandMax, this.m_scratchStepContacts, hitSteep, hitCeil, unusedBounce);
+    VectorSingle movedTop = this.slideMoveFrom(
+        topPos,
+        horizDelta,
+        dt,
+        this.def.pushDynamicBodies,
+        true,
+        false,
+        false,
+        useMulti,
+        baseView,
+        leafBases,
+        leafXfs,
+        effRot,
+        halfExt,
+        world,
+        ioCacheValid,
+        ioCandMin,
+        ioCandMax,
+        this.m_scratchStepContacts,
+        hitSteep,
+        hitCeil,
+        unusedBounce
+    );
 
     const VectorSingle downVec = up * (-(lifted + this.def.stepDownHeight));
     ShapeCastHit downHit = this.castValidatedWithCache(world, useMulti, baseView, leafBases, leafXfs, effRot, effRot, false, halfExt, movedTop, downVec, ioCacheValid, ioCandMin, ioCandMax);
@@ -306,7 +328,29 @@ b8 CharacterController::tryStepUp(
         const f32 maxSlopeSin = Sqrt(VectorSingle(Max(0.0f, 1.0f - this.m_minWalkableCos * this.m_minWalkableCos))).x;
         const f32 extraForward = effR * (1.0f - maxSlopeSin) + 0.02f;
         const VectorSingle extraHoriz = horizDelta * (extraForward * Rsqrt(VectorSingle(horizLenSq)).x);
-        const VectorSingle probeTop = this.slideMoveFrom(movedTop, extraHoriz, dt, this.def.pushDynamicBodies, true, false, false, useMulti, baseView, leafBases, leafXfs, effRot, halfExt, world, ioCacheValid, ioCandMin, ioCandMax, this.m_scratchStepContacts, hitSteep, hitCeil, unusedBounce);
+        const VectorSingle probeTop = this.slideMoveFrom(
+            movedTop,
+            extraHoriz,
+            dt,
+            this.def.pushDynamicBodies,
+            true,
+            false,
+            false,
+            useMulti,
+            baseView,
+            leafBases,
+            leafXfs,
+            effRot,
+            halfExt,
+            world,
+            ioCacheValid,
+            ioCandMin,
+            ioCandMax,
+            this.m_scratchStepContacts,
+            hitSteep,
+            hitCeil,
+            unusedBounce
+        );
         const ShapeCastHit probeDown = this.castValidatedWithCache(world, useMulti, baseView, leafBases, leafXfs, effRot, effRot, false, halfExt, probeTop, downVec, ioCacheValid, ioCandMin, ioCandMax);
         if(!probeDown.hit)
             return false;
@@ -362,12 +406,7 @@ VectorSingle CharacterController::computeEffectiveProxyRotationFor(const VectorS
     return SafeNormalizeQuat(QuaternionMultiply(alignQ, baseRot));
 }
 
-void CharacterController::computeCombinedGroundFriction(
-    const VectorSingle surfNormal,
-    const VectorSingle moveDir,
-    mut f32 outMuKinetic,
-    mut f32 outMuStatic
-)const{
+void CharacterController::computeCombinedGroundFriction(const VectorSingle surfNormal, const VectorSingle moveDir, mut f32 outMuKinetic, mut f32 outMuStatic)const{
     const MaterialCombineMode fricMode = ResolveMaterialCombineMode(MaterialCombineMode::GeometricMean, this.groundMaterial.frictionCombineMode, MaterialCombineMode::GeometricMean);
     const f32 charMu = Max(0.0f, this.def.characterFriction);
     f32 matStat = this.groundMaterial.staticFriction;
@@ -414,13 +453,7 @@ VectorSingle CharacterController::computeGroundPointVelocity(const PhysicsWorld 
     return gVel;
 }
 
-void CharacterController::applySupportedGroundHit(
-    const PhysicsWorld world,
-    const ShapeId hitShapeId,
-    const u32 hitTriIdx,
-    const u32 hitSubIdx,
-    const VectorSingle hitPoint
-){
+void CharacterController::applySupportedGroundHit(const PhysicsWorld world, const ShapeId hitShapeId, const u32 hitTriIdx, const u32 hitSubIdx, const VectorSingle hitPoint){
     VectorSingle gVel(0.0f);
     const Expected<BodyId> bodyResult = world.tryGetShapeBody(hitShapeId);
     if(bodyResult.has_value()){
@@ -672,7 +705,22 @@ void CharacterController::update(mut PhysicsWorld world, const f32 dt){
     }
 
     if(this.m_hasPrevProxyRotation && this.isRotationalSweepRelevant(VectorSingle(this.m_prevProxyRotation), effRot)){
-        const ShapeCastHit uRotHit = this.castValidatedWithCache(world, useMulti, baseView, leafProxies, leafTransforms, VectorSingle(this.m_prevProxyRotation), effRot, true, halfExt, VectorSingle(this.position), VectorSingle(0.0f), cacheValid, candMin, candMax);
+        const ShapeCastHit uRotHit = this.castValidatedWithCache(
+            world,
+            useMulti,
+            baseView,
+            leafProxies,
+            leafTransforms,
+            VectorSingle(this.m_prevProxyRotation),
+            effRot,
+            true,
+            halfExt,
+            VectorSingle(this.position),
+            VectorSingle(0.0f),
+            cacheValid,
+            candMin,
+            candMax
+        );
         if(uRotHit.hit){
             const f32 safeU = Max(0.0f, uRotHit.fraction - 0.002f);
             effRot = QuatSlerp(VectorSingle(this.m_prevProxyRotation), effRot, safeU);
@@ -753,7 +801,29 @@ void CharacterController::update(mut PhysicsWorld world, const f32 dt){
                 if(LengthSq(VectorSingle(remCarryDelta, 0.0f).xyz) > 1.0e-10f){
                     b8 subCarrySteep = false;
                     b8 subCarryCeil = false;
-                    carriedEnd = this.slideMoveFrom(slideStartPos, remCarryDelta, dt, this.def.pushDynamicBodies, false, false, false, useMulti, baseView, leafProxies, leafTransforms, activeCarryEffRot, halfExt, world, cacheValid, candMin, candMax, this.m_scratchStepContacts, subCarrySteep, subCarryCeil, unusedCarryBounce);
+                    carriedEnd = this.slideMoveFrom(
+                        slideStartPos,
+                        remCarryDelta,
+                        dt,
+                        this.def.pushDynamicBodies,
+                        false,
+                        false,
+                        false,
+                        useMulti,
+                        baseView,
+                        leafProxies,
+                        leafTransforms,
+                        activeCarryEffRot,
+                        halfExt,
+                        world,
+                        cacheValid,
+                        candMin,
+                        candMax,
+                        this.m_scratchStepContacts,
+                        subCarrySteep,
+                        subCarryCeil,
+                        unusedCarryBounce
+                    );
                     if(subCarrySteep)
                         carrySteep = true;
                     if(subCarryCeil)
@@ -951,13 +1021,7 @@ void CharacterController::update(mut PhysicsWorld world, const f32 dt){
         this.stepEvents.push_back(airEv);
     }
 
-    if(
-        this.def.applyStandingWeight
-        && dt > 0.0f
-        && (this.groundState == CharacterGroundState::OnGround || this.groundState == CharacterGroundState::OnSteepGround)
-        && this.groundBodyId.valid()
-        && world.isValidBody(this.groundBodyId)
-    ){
+    if(this.def.applyStandingWeight && dt > 0.0f && (this.groundState == CharacterGroundState::OnGround || this.groundState == CharacterGroundState::OnSteepGround) && this.groundBodyId.valid() && world.isValidBody(this.groundBodyId)){
         const Expected<BodyType> gbType = world.tryGetBodyType(this.groundBodyId);
         if(gbType.has_value() && gbType.value() == BodyType::Dynamic && this.def.mass > 0.0f){
             const f32 gIntoGround = -Dot((world.gravity() * this.def.gravityScale).xyz, VectorSingle(this.groundNormal).xyz);

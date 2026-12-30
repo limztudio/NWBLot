@@ -27,12 +27,7 @@ b8 NwbOpticalReadInstance(const NwbOpticalTraceConfig config, const u32 instance
 
 b8 NwbOpticalSetMediumProperties(const NwbMeshSurface surface, mut NwbOpticalMedium medium, mut NwbOpticalTraceResult result){
     medium.ior = cast<f32>(surface.refractionIor);
-    const VectorSingle absorptionTint = VectorSingle(
-        cast<f32>(surface.shadowAbsorptionTint.x),
-        cast<f32>(surface.shadowAbsorptionTint.y),
-        cast<f32>(surface.shadowAbsorptionTint.z),
-        0.0f
-    );
+    const VectorSingle absorptionTint = VectorSingle(cast<f32>(surface.shadowAbsorptionTint.x), cast<f32>(surface.shadowAbsorptionTint.y), cast<f32>(surface.shadowAbsorptionTint.z), 0.0f);
     if(!IsFinite(medium.ior) || medium.ior < 1.0f || !IsFinite(absorptionTint)){
         result.termination = s_ShaderOpticalTerminationUnsupported;
         return false;

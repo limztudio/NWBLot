@@ -217,14 +217,7 @@ Expected<TextureUploadAspectLayout> GetTextureUploadAspectLayout(const FormatInf
     return __hidden_graphics_format::BuildUploadAspectLayout(formatInfo, *aspect);
 }
 
-Expected<TextureUploadLayout, TStringView> ResolveTextureUploadLayout(
-    const TextureDesc& desc,
-    const u32 arraySlice,
-    const u32 mipLevel,
-    const usize rowPitch,
-    const usize depthPitch,
-    const TextureUploadAspect::Enum aspect
-)noexcept{
+Expected<TextureUploadLayout, TStringView> ResolveTextureUploadLayout(const TextureDesc& desc, const u32 arraySlice, const u32 mipLevel, const usize rowPitch, const usize depthPitch, const TextureUploadAspect::Enum aspect)noexcept{
     if(desc.sampleCount != 1u)
         return MakeUnexpected(TStringView(FOUNDATION_TEXT("destination texture must be single-sampled")));
     if(desc.width == 0u || desc.height == 0u || desc.depth == 0u || mipLevel >= desc.mipLevels || mipLevel >= sizeof(u32) * s_BitsPerByte || arraySlice >= desc.arraySize)

@@ -130,13 +130,7 @@ struct LoaderShutdownHandler final : IShutdownCallback{
     NWB::Core::RuntimeContext& runtimeContext;
     NWB::Core::GraphicsRuntime& graphics;
 
-    LoaderShutdownHandler(
-        NWB::Core::ECS::World& inWorld,
-        NWB::Impl::ActiveSceneSubsystems& inSubsystems,
-        NWB::Core::Assets::AssetManager& inAssetManager,
-        NWB::Core::RuntimeContext& inRuntimeContext,
-        NWB::Core::GraphicsRuntime& inGraphics
-    )noexcept
+    LoaderShutdownHandler(NWB::Core::ECS::World& inWorld, NWB::Impl::ActiveSceneSubsystems& inSubsystems, NWB::Core::Assets::AssetManager& inAssetManager, NWB::Core::RuntimeContext& inRuntimeContext, NWB::Core::GraphicsRuntime& inGraphics)noexcept
         : world(inWorld)
         , activeSceneSubsystems(inSubsystems)
         , assetManager(inAssetManager)
@@ -183,13 +177,7 @@ struct UpdateCallbackContext{
         , reloadedShaderIds(arena)
     {}
 #else
-    UpdateCallbackContext(
-        NWB::Core::Frame& inFrame,
-        NWB::Core::ECS::World& inWorld,
-        NWB::Impl::ActiveSceneSubsystems& inSubsystems,
-        NWB::Core::Assets::AssetManager& inAssetManager,
-        NWB::Core::RuntimeContext& inRuntimeContext
-    )noexcept
+    UpdateCallbackContext(NWB::Core::Frame& inFrame, NWB::Core::ECS::World& inWorld, NWB::Impl::ActiveSceneSubsystems& inSubsystems, NWB::Core::Assets::AssetManager& inAssetManager, NWB::Core::RuntimeContext& inRuntimeContext)noexcept
         : frame(inFrame)
         , world(inWorld)
         , activeSceneSubsystems(inSubsystems)
@@ -229,6 +217,10 @@ public:
 #if !defined(NWB_FINAL) && defined(NWB_SHADER_HOT_RELOAD_ENABLED)
 inline constexpr f32 s_ShaderHotReloadPollIntervalSeconds = 0.25f;
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 void AppendShaderHotReloadDirectory(
     const ::Path<::ArenaBase>& dir,
     const b8 requireExists,
@@ -256,11 +248,7 @@ void AppendShaderHotReloadDirectory(
     outDirs.emplace_back(arena, normalized);
 }
 
-b8 ReadShaderHotReloadLinesFromFile(
-    const ::Path<::ArenaBase>& listPath,
-    NWB::Core::Alloc::GlobalArena& arena,
-    Vector<AString<NWB::Core::Alloc::GlobalArena>, NWB::Core::Alloc::GlobalArena>& outLines
-){
+b8 ReadShaderHotReloadLinesFromFile(const ::Path<::ArenaBase>& listPath, NWB::Core::Alloc::GlobalArena& arena, Vector<AString<NWB::Core::Alloc::GlobalArena>, NWB::Core::Alloc::GlobalArena>& outLines){
     AString<NWB::Core::Alloc::GlobalArena> content(arena);
     if(!ReadTextFile(listPath, content))
         return false;
@@ -280,11 +268,7 @@ b8 ReadShaderHotReloadLinesFromFile(
     return true;
 }
 
-b8 ReadShaderHotReloadPathsFromFile(
-    const ::Path<::ArenaBase>& listPath,
-    NWB::Core::Alloc::GlobalArena& arena,
-    Vector<::Path<::ArenaBase>, NWB::Core::Alloc::GlobalArena>& outPaths
-){
+b8 ReadShaderHotReloadPathsFromFile(const ::Path<::ArenaBase>& listPath, NWB::Core::Alloc::GlobalArena& arena, Vector<::Path<::ArenaBase>, NWB::Core::Alloc::GlobalArena>& outPaths){
     Vector<AString<NWB::Core::Alloc::GlobalArena>, NWB::Core::Alloc::GlobalArena> lines(arena);
     if(!ReadShaderHotReloadLinesFromFile(listPath, arena, lines))
         return false;
@@ -313,28 +297,20 @@ void AppendShaderHotReloadIncludeDirsFromFile(
         AppendShaderHotReloadDirectory(dir, true, arena, outDirs, seenGenericKeys);
 }
 
-UniquePtr<NWB::Core::Assets::IShaderHotReloader> InitLoaderShaderHotReloader(
-    NWB::Core::Alloc::GlobalArena& arena,
-    const LoaderOptions& options,
-    const ::Path<NWB::Core::Alloc::GlobalArena>& resourceMountDirectory
-){
+UniquePtr<NWB::Core::Assets::IShaderHotReloader> InitLoaderShaderHotReloader(NWB::Core::Alloc::GlobalArena& arena, const LoaderOptions& options, const ::Path<NWB::Core::Alloc::GlobalArena>& resourceMountDirectory){
     auto created = NWB::Core::Assets::CreateRegisteredShaderHotReloader(arena);
     if(!created)
         return nullptr;
     auto reloader = Move(*created);
     const TString repoRootNative = ConvertString(arena, AStringView(NWB_SHADER_HOT_RELOAD_REPO_ROOT));
-    const AStringView listPathView = options.shaderHotReloadListPath.empty()
-        ? AStringView(NWB_SHADER_HOT_RELOAD_LIST_PATH)
-        : AStringView(options.shaderHotReloadListPath.data(), options.shaderHotReloadListPath.size());
+    const AStringView listPathView = options.shaderHotReloadListPath.empty() ? AStringView(NWB_SHADER_HOT_RELOAD_LIST_PATH) : AStringView(options.shaderHotReloadListPath.data(), options.shaderHotReloadListPath.size());
     const TString listPathNative = ConvertString(arena, listPathView);
     const TString includesListPathNative = ConvertString(arena, AStringView(NWB_SHADER_HOT_RELOAD_INCLUDES_PATH));
 
     const ::Path<::ArenaBase> repoRoot(arena, TStringView(repoRootNative));
     const ::Path<::ArenaBase> shaderListPath(arena, TStringView(listPathNative));
     const ::Path<::ArenaBase> includesListPath(arena, TStringView(includesListPathNative));
-    const ::Path<::ArenaBase> compositionManifestPath = resourceMountDirectory.empty()
-        ? ::Path<::ArenaBase>(arena)
-        : (::Path<::ArenaBase>(arena, resourceMountDirectory.native()) / FOUNDATION_TEXT("shader_composition.manifest"));
+    const ::Path<::ArenaBase> compositionManifestPath = resourceMountDirectory.empty() ? ::Path<::ArenaBase>(arena) : (::Path<::ArenaBase>(arena, resourceMountDirectory.native()) / FOUNDATION_TEXT("shader_composition.manifest"));
 
     Vector<::Path<::ArenaBase>, NWB::Core::Alloc::GlobalArena> includeDirs(arena);
     Vector<AString<NWB::Core::Alloc::GlobalArena>, NWB::Core::Alloc::GlobalArena> seenGenericKeys(arena);
@@ -360,13 +336,7 @@ UniquePtr<NWB::Core::Assets::IShaderHotReloader> InitLoaderShaderHotReloader(
     }
 
     const b8 emitDebugInfo = true;
-    if(!reloader->init(
-        repoRoot,
-        Span<const ::Path<::ArenaBase>>(includeDirs.data(), includeDirs.size()),
-        compositionManifestPath,
-        Span<const ::Path<::ArenaBase>>(shaderFiles.data(), shaderFiles.size()),
-        emitDebugInfo
-    ))
+    if(!reloader->init(repoRoot, Span<const ::Path<::ArenaBase>>(includeDirs.data(), includeDirs.size()), compositionManifestPath, Span<const ::Path<::ArenaBase>>(shaderFiles.data(), shaderFiles.size()), emitDebugInfo))
         return nullptr;
 
     NWB_LOGGER_ESSENTIAL_INFO(FOUNDATION_TEXT("Loader: shader hot-reload watching {} shader sources"), reloader->watchedSourceCount());
@@ -379,9 +349,7 @@ b8 ProjectTickCallback(void* userData, const f32 delta){
     auto& updateContext = *MakeNotNull(static_cast<UpdateCallbackContext*>(userData));
 #if !defined(NWB_FINAL) && defined(NWB_SHADER_HOT_RELOAD_ENABLED)
     if(updateContext.shaderHotReloader && updateContext.assetBinaryOverrides && updateContext.graphics){
-        const f32 finiteClampedDelta = (delta > 0.0f && delta < 1.0f)
-            ? delta
-            : ((delta - delta == 0.0f && delta >= 1.0f) ? s_ShaderHotReloadPollIntervalSeconds : 0.0f);
+        const f32 finiteClampedDelta = (delta > 0.0f && delta < 1.0f) ? delta : ((delta - delta == 0.0f && delta >= 1.0f) ? s_ShaderHotReloadPollIntervalSeconds : 0.0f);
         updateContext.shaderHotReloadTimer += finiteClampedDelta;
         if(updateContext.shaderHotReloadTimer >= s_ShaderHotReloadPollIntervalSeconds){
             updateContext.shaderHotReloadTimer = 0.0f;
@@ -534,9 +502,7 @@ int RunProjectRuntime(const LoaderOptions& options, NWB::Core::Alloc::ScratchAre
             NWB::Core::Assets::RegisterAutoCollectedAssetCodecs(bootAssetRegistry);
             NWB::Core::Assets::AssetManager bootAssetManager(bootArena, bootAssetRegistry, bootBinarySource);
 
-            const AStringView projectPathText = options.projectAssetPath.empty()
-                ? ProjectAssetPathRegistry::DefaultPath()
-                : AStringView(options.projectAssetPath.data(), options.projectAssetPath.size());
+            const AStringView projectPathText = options.projectAssetPath.empty() ? ProjectAssetPathRegistry::DefaultPath() : AStringView(options.projectAssetPath.data(), options.projectAssetPath.size());
             const auto projectPathName = Name::FromText(projectPathText);
             if(!projectPathName){
                 NWB_LOGGER_FATAL(FOUNDATION_TEXT("Loader: invalid project asset virtual path '{}'"), ConvertString(projectPathText));

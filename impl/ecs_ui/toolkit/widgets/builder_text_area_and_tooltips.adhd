@@ -33,9 +33,7 @@ class TextAreaEditActions : IEditActionSink{
     }
 
     public b8 apply(mut EditModel model, const EditAction action, const b8 readOnly)override{
-        return !this.m_context.failed() && SameAddress(model, this.m_model)
-            && model.instanceGeneration() == this.m_instanceGeneration && this.m_state.revision() == this.m_revision
-            && action <= EditAction::Abandon;
+        return !this.m_context.failed() && SameAddress(model, this.m_model) && model.instanceGeneration() == this.m_instanceGeneration && this.m_state.revision() == this.m_revision && action <= EditAction::Abandon;
     }
 }
 
@@ -71,9 +69,7 @@ b8 IsTooltipHoverEligible(
     const PopupToken currentPopup,
     const b8 overAnchor
 ){
-    return optionsEnabled && anchorEnabled && windowFocused && pointerKnown
-        && !pointerBusy && !primaryDown && !secondaryDown && !captureValid
-        && acceptedEnabled && acceptedPopup == currentPopup && overAnchor;
+    return optionsEnabled && anchorEnabled && windowFocused && pointerKnown && !pointerBusy && !primaryDown && !secondaryDown && !captureValid && acceptedEnabled && acceptedPopup == currentPopup && overAnchor;
 }
 
 b8 ShouldDismissPaintedTooltip(
@@ -89,10 +85,7 @@ b8 ShouldDismissPaintedTooltip(
     const Rect clip,
     const Point pointer
 ){
-    return !anchorEnabled || !pointerKnown || !windowFocused || pointerBusy
-        || primaryDown || secondaryDown
-        || (topPopup.valid() && topPopup != statePopup)
-        || !UiRectIntersectionContainsPoint(anchorRect, clip, pointer);
+    return !anchorEnabled || !pointerKnown || !windowFocused || pointerBusy || primaryDown || secondaryDown || (topPopup.valid() && topPopup != statePopup) || !UiRectIntersectionContainsPoint(anchorRect, clip, pointer);
 }
 
 b8 Builder::tooltip(const StringView stableKey, const StringView anchorKey, const StringView text, const TooltipOptions options, mut TooltipState state){
@@ -382,8 +375,11 @@ void Builder::snapshotTextArea(mut BuilderTextAreaFrame frame){
 
 b8 Builder::textAreaMatches(const BuilderTextAreaFrame frame)const{
     return
-        this.popupAncestorsVisible() && frame.model.has_value() && frame.state.has_value()
-        && frame.state.value().revision() == frame.stateRevision && frame.state.value().navigation().matches(frame.navigation)
+        this.popupAncestorsVisible()
+        && frame.model.has_value()
+        && frame.state.has_value()
+        && frame.state.value().revision() == frame.stateRevision
+        && frame.state.value().navigation().matches(frame.navigation)
         && frame.model.value().matchesStamp(frame.modelStamp)
         && frame.state.value().m_visual.matchesStamp(frame.modelStamp, frame.focused)
     ;
@@ -529,16 +525,7 @@ b8 Builder::paintTextArea(const BuilderItem item, const LayoutBox box){
     state.m_visual.scroll = placement.scroll;
     state.m_scrollY = placement.scrollY;
     HitTargetFactory targets;
-    const HitTarget target = targets.makeTextAreaHitTarget(
-        box.rectangle,
-        this.visibleClip(box.clip),
-        editFrame.editOptions.enabled,
-        item.contextMenu,
-        token,
-        step,
-        state.scrollbars(),
-        editFrame.editOptions.acceptTab
-    );
+    const HitTarget target = targets.makeTextAreaHitTarget(box.rectangle, this.visibleClip(box.clip), editFrame.editOptions.enabled, item.contextMenu, token, step, state.scrollbars(), editFrame.editOptions.acceptTab);
     if(!this.m_context.addTarget(item.state, target) || !this.paintTextAreaScrollbars(item, state.scrollbars(), clip, token))
         return false;
     this.emitTextInputAccessibleNode(item, box, clip, editFrame, view, AccessibilityRole::TextArea, s_AccessibilityStateMultiline);

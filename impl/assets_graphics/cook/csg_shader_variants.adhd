@@ -45,11 +45,7 @@ Expected<b8, NameTextError> SupportsCsgClipShaderVariant(const HashSet<ShaderSta
     return shaderKeys.contains(shaderKey);
 }
 
-b8 PopulateCsgClipDefineCombo(
-    const StringView entryName,
-    const HashMap<StringView, StringView> sourceCombo,
-    mut HashMap<StringView, StringView> outCombo
-){
+b8 PopulateCsgClipDefineCombo(const StringView entryName, const HashMap<StringView, StringView> sourceCombo, mut HashMap<StringView, StringView> outCombo){
     const Expected<usize> capacity = TryComputeCsgClipDefineCapacity(entryName, sourceCombo.size());
     if(!capacity.has_value())
         return false;

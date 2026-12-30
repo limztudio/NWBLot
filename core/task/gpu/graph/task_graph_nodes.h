@@ -125,16 +125,8 @@ struct GpuTaskNode{
     GpuTaskTimingMetadata timing;
     alignas(alignof(u16)) mutable u16 lifecycleWord = 0u;
 
-    [[nodiscard]] static constexpr u16 MakeLifecycleWord(
-        const TaskLifecycleState::Enum state,
-        const b8 inProgress = false,
-        const b8 completed = false
-    )noexcept{
-        return static_cast<u16>(
-            static_cast<u16>(state)
-            | (inProgress ? s_RecordThunkInProgressBit : 0u)
-            | (completed ? s_RecordThunkCompletedBit : 0u)
-        );
+    [[nodiscard]] static constexpr u16 MakeLifecycleWord(const TaskLifecycleState::Enum state, const b8 inProgress = false, const b8 completed = false)noexcept{
+        return static_cast<u16>(static_cast<u16>(state) | (inProgress ? s_RecordThunkInProgressBit : 0u) | (completed ? s_RecordThunkCompletedBit : 0u));
     }
 
     [[nodiscard]] static constexpr TaskLifecycleState::Enum DecodeLifecycleState(const u16 word)noexcept{
@@ -161,12 +153,7 @@ struct GpuTaskNode{
         AtomicRef<u16>(lifecycleWord).store(MakeLifecycleWord(state, inProgress, completed), MemoryOrder::release);
     }
 
-    [[nodiscard]] b8 compareExchangeLifecycleWord(
-        u16& expected,
-        const u16 desired,
-        const MemoryOrder successOrder = MemoryOrder::acq_rel,
-        const MemoryOrder failureOrder = MemoryOrder::acquire
-    )const noexcept{
+    [[nodiscard]] b8 compareExchangeLifecycleWord(u16& expected, const u16 desired, const MemoryOrder successOrder = MemoryOrder::acq_rel, const MemoryOrder failureOrder = MemoryOrder::acquire)const noexcept{
         return AtomicRef<u16>(lifecycleWord).compare_exchange_strong(expected, desired, successOrder, failureOrder);
     }
 };

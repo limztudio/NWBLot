@@ -146,14 +146,7 @@ inline constexpr Array<NamedEnumCase<TextureAlphaMode::Enum>, 4u> s_AlphaModeCas
 }
 
 [[nodiscard]] constexpr b8 IsValidTextureResolution(const TextureDimension::Enum dimension, const u32 width, const u32 height, const u32 depth)noexcept{
-    return
-        IsValidTextureDimension(dimension)
-        && width > 0u
-        && height > 0u
-        && depth > 0u
-        && (dimension == TextureDimension::Texture3D || depth == 1u)
-        && (dimension != TextureDimension::TextureCube || width == height)
-    ;
+    return IsValidTextureDimension(dimension) && width > 0u && height > 0u && depth > 0u && (dimension == TextureDimension::Texture3D || depth == 1u) && (dimension != TextureDimension::TextureCube || width == height);
 }
 
 [[nodiscard]] constexpr b8 IsValidTextureAlphaTransport(const TexturePayloadFormat::Enum format, const TextureAlphaMode::Enum alphaMode)noexcept{
@@ -165,10 +158,7 @@ inline constexpr Array<NamedEnumCase<TextureAlphaMode::Enum>, 4u> s_AlphaModeCas
 }
 
 [[nodiscard]] constexpr b8 IsValidTextureAlphaConstant(const TextureAlphaMode::Enum alphaMode, const u8 alphaConstantUnorm8)noexcept{
-    return alphaMode == TextureAlphaMode::ConstantUnorm8
-        ? alphaConstantUnorm8 <= s_MaxConstantAlphaUnorm8
-        : alphaConstantUnorm8 == s_OpaqueAlphaUnorm8
-    ;
+    return alphaMode == TextureAlphaMode::ConstantUnorm8 ? alphaConstantUnorm8 <= s_MaxConstantAlphaUnorm8 : alphaConstantUnorm8 == s_OpaqueAlphaUnorm8;
 }
 
 [[nodiscard]] constexpr b8 IsValidTextureDescriptor(
@@ -180,11 +170,7 @@ inline constexpr Array<NamedEnumCase<TextureAlphaMode::Enum>, 4u> s_AlphaModeCas
     const TextureAlphaMode::Enum alphaMode,
     const u8 alphaConstantUnorm8
 )noexcept{
-    return
-        IsValidTextureResolution(dimension, width, height, depth)
-        && IsValidTextureAlphaTransport(format, alphaMode)
-        && IsValidTextureAlphaConstant(alphaMode, alphaConstantUnorm8)
-    ;
+    return IsValidTextureResolution(dimension, width, height, depth) && IsValidTextureAlphaTransport(format, alphaMode) && IsValidTextureAlphaConstant(alphaMode, alphaConstantUnorm8);
 }
 
 [[nodiscard]] inline Expected<u64> ComputeExpectedPayloadByteCount(const u64 primaryPayloadBytes, const TextureAlphaMode::Enum alphaMode)noexcept{
@@ -347,12 +333,8 @@ template<typename MipVectorT, typename MakeLevelFn>
 }
 
 template<typename MipVectorT>
-[[nodiscard]] inline b8 CollectMipChainLayout(
-    const TexturePayloadFormat::Enum format, const TextureDimension::Enum dimension,
-    const u32 width, const u32 height, const u32 depth, MipVectorT& output, MipChainLayoutError& error
-){
-    auto levels = BuildMipChainLayout(format, dimension, width, height, depth, MipVectorT(output.get_allocator()),
-        [](const MipLevelLayout& level){ return level; });
+[[nodiscard]] inline b8 CollectMipChainLayout(const TexturePayloadFormat::Enum format, const TextureDimension::Enum dimension, const u32 width, const u32 height, const u32 depth, MipVectorT& output, MipChainLayoutError& error){
+    auto levels = BuildMipChainLayout(format, dimension, width, height, depth, MipVectorT(output.get_allocator()), [](const MipLevelLayout& level){ return level; });
     if(!levels){
         error = levels.error();
         return false;

@@ -72,22 +72,8 @@ b8 Material::validatePayload()const{
     return this.validatePayload(s_MaterialValidatePayloadContextText);
 }
 
-void Material::setTypedLayout(
-    const u64 layoutHash,
-    const Span<MaterialTypedLayoutBlock> blocks,
-    const Span<MaterialTypedLayoutField> fields,
-    const Span<u8> blockBytes
-){
-    AssignMaterialTypedLayoutPayload(
-        layoutHash,
-        blocks,
-        fields,
-        blockBytes,
-        this.m_typedLayoutHash,
-        this.m_typedLayoutBlocks,
-        this.m_typedLayoutFields,
-        this.m_typedBlockBytes
-    );
+void Material::setTypedLayout(const u64 layoutHash, const Span<MaterialTypedLayoutBlock> blocks, const Span<MaterialTypedLayoutField> fields, const Span<u8> blockBytes){
+    AssignMaterialTypedLayoutPayload(layoutHash, blocks, fields, blockBytes, this.m_typedLayoutHash, this.m_typedLayoutBlocks, this.m_typedLayoutFields, this.m_typedBlockBytes);
 }
 
 void Material::setResourceReferences(const Span<MaterialResourceReference> resourceReferences){

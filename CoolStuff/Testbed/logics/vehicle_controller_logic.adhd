@@ -39,15 +39,7 @@ class VehicleControllerLogic : ILogic{
         if(!IsTestbedControlTarget(world, entityId, TestbedControlMode::Vehicle))
             return;
         mut VehicleComponent vc = world.getComponent<VehicleComponent>(entityId);
-        vc.input = BuildTestbedVehicleInput(
-            vc.controller,
-            VectorSingle(this.m_moveAxes),
-            this.m_handbrakePressed,
-            this.reverseThrottleScale,
-            this.steerScale,
-            this.handbrakeStrength,
-            this.gearSwitchSpeedMps
-        );
+        vc.input = BuildTestbedVehicleInput(vc.controller, VectorSingle(this.m_moveAxes), this.m_handbrakePressed, this.reverseThrottleScale, this.steerScale, this.handbrakeStrength, this.gearSwitchSpeedMps);
     }
 }
 

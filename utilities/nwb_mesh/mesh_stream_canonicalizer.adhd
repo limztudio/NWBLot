@@ -84,9 +84,7 @@ CanonicalStreamResult<Value> DeduplicateCanonicalStream<Value>(const Span<Value>
         sortedEntries[index].sourceIndex = index;
     }
 
-    SortSequence<StreamSortEntry<Value>>(sortedEntries, lambda[](const StreamSortEntry<Value> left, const StreamSortEntry<Value> right) -> b8{
-        return LessStreamSortEntry<Value>(left, right);
-    });
+    SortSequence<StreamSortEntry<Value>>(sortedEntries, lambda[](const StreamSortEntry<Value> left, const StreamSortEntry<Value> right) -> b8{ return LessStreamSortEntry<Value>(left, right); });
 
     usize uniqueCount = 0u;
     for(usize sortedIndex = 0u; sortedIndex < sortedEntries.size(); ++sortedIndex){
@@ -148,16 +146,7 @@ Expected<CanonicalizeMeshStreamsResult> CanonicalizeMeshStreams(
     if(preserveIndices && !ValidateSkinnedMeshCanonicalizeCounts(positions.size(), skin.size()))
         return MakeUnexpected(Failure());
     CanonicalizeMeshStreamsResult out;
-    out.report.before = MakeSourceMeshStreamCounts(
-        positions.size(),
-        normals.size(),
-        tangents.size(),
-        uv0.size(),
-        colors.size(),
-        skin.size(),
-        inOutVertexRefs.size(),
-        indexCount
-    );
+    out.report.before = MakeSourceMeshStreamCounts(positions.size(), normals.size(), tangents.size(), uv0.size(), colors.size(), skin.size(), inOutVertexRefs.size(), indexCount);
 
     CanonicalStreamResult<Vec3> positionResult;
     CanonicalStreamResult<Vec3> normalResult;
@@ -199,15 +188,7 @@ Expected<CanonicalizeMeshStreamsResult> CanonicalizeMeshStreams(
     )
         return MakeUnexpected(Failure());
 
-    if(!RemapSourceVertexRefs(
-        positionResult.remap,
-        normalResult.remap,
-        tangentResult.remap,
-        uv0Result.remap,
-        colorResult.remap,
-        skinResult.remap,
-        inOutVertexRefs
-    ))
+    if(!RemapSourceVertexRefs(positionResult.remap, normalResult.remap, tangentResult.remap, uv0Result.remap, colorResult.remap, skinResult.remap, inOutVertexRefs))
         return MakeUnexpected(Failure());
 
     const usize afterPositions = TakeCanonicalStream<Vec3>(positionResult, out.positions, out.compactedPositions);
@@ -217,16 +198,7 @@ Expected<CanonicalizeMeshStreamsResult> CanonicalizeMeshStreams(
     const usize afterColors = TakeCanonicalStream<Vec4>(colorResult, out.colors, out.compactedColors);
     const usize afterSkin = TakeCanonicalStream<MeshSkinInfluence>(skinResult, out.skin, out.compactedSkin);
 
-    out.report.after = MakeSourceMeshStreamCounts(
-        afterPositions,
-        afterNormals,
-        afterTangents,
-        afterUv0,
-        afterColors,
-        afterSkin,
-        inOutVertexRefs.size(),
-        indexCount
-    );
+    out.report.after = MakeSourceMeshStreamCounts(afterPositions, afterNormals, afterTangents, afterUv0, afterColors, afterSkin, inOutVertexRefs.size(), indexCount);
     return out;
 }
 

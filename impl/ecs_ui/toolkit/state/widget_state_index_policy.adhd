@@ -32,13 +32,7 @@ class WidgetStateIndexPolicy{
         return entry.root == root && entry.lastSeenFrame != frameGeneration;
     }
 
-    public b8 matchesDeclaration(
-        const b8 rootActive,
-        const WidgetRoot activeRoot,
-        const u64 frameGeneration,
-        const WidgetState state,
-        const WidgetState current
-    )const{
+    public b8 matchesDeclaration(const b8 rootActive, const WidgetRoot activeRoot, const u64 frameGeneration, const WidgetState state, const WidgetState current)const{
         return
             rootActive
             && state.root == activeRoot
@@ -78,24 +72,14 @@ class WidgetStateIndexPolicy{
         return index;
     }
 
-    public Expected<usize> findIndex(
-        const Span<WidgetState> entries,
-        const WidgetId id,
-        mut HashMap<u64, usize> inOutIndex,
-        mut b8 inOutIndexDirty,
-        mut b8 outInvariantFailed
-    )const{
+    public Expected<usize> findIndex(const Span<WidgetState> entries, const WidgetId id, mut HashMap<u64, usize> inOutIndex, mut b8 inOutIndexDirty, mut b8 outInvariantFailed)const{
         outInvariantFailed = !this.refreshIndex(entries, inOutIndex, inOutIndexDirty);
         if(outInvariantFailed)
             return MakeUnexpected(Failure());
         return this.lookup(entries, id, inOutIndex);
     }
 
-    public void eraseAt(
-        const usize index,
-        mut Vector<WidgetState> inOutEntries,
-        mut b8 outIndexDirty
-    )const{
+    public void eraseAt(const usize index, mut Vector<WidgetState> inOutEntries, mut b8 outIndexDirty)const{
         if(index >= inOutEntries.size())
             return;
         for(usize i = index; i + 1u < inOutEntries.size(); ++i)
@@ -104,12 +88,7 @@ class WidgetStateIndexPolicy{
         outIndexDirty = true;
     }
 
-    public void compactRetireUnseen(
-        const u64 frameGeneration,
-        mut Vector<WidgetState> inOutEntries,
-        mut b8 outIndexDirty,
-        mut Vector<WidgetId> outRetiredIds
-    )const{
+    public void compactRetireUnseen(const u64 frameGeneration, mut Vector<WidgetState> inOutEntries, mut b8 outIndexDirty, mut Vector<WidgetId> outRetiredIds)const{
         outRetiredIds.clear();
         usize kept = 0u;
         for(usize index = 0u; index < inOutEntries.size(); ++index){
@@ -128,12 +107,7 @@ class WidgetStateIndexPolicy{
         }
     }
 
-    public void compactRetainRoots(
-        const HashSet<WidgetRoot> retainedRoots,
-        mut Vector<WidgetState> inOutEntries,
-        mut b8 outIndexDirty,
-        mut Vector<WidgetId> outRetiredIds
-    )const{
+    public void compactRetainRoots(const HashSet<WidgetRoot> retainedRoots, mut Vector<WidgetState> inOutEntries, mut b8 outIndexDirty, mut Vector<WidgetId> outRetiredIds)const{
         outRetiredIds.clear();
         usize kept = 0u;
         for(usize index = 0u; index < inOutEntries.size(); ++index){

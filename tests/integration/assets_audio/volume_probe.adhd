@@ -160,9 +160,7 @@ b8 RenderStreamedBlock(mut AudioRenderer renderer, mut CpuTaskScheduler tasks, m
 }
 
 b8 CompareResidentPlayback(mut World world, mut AudioRenderer renderer, const Span<f32> output, mut Span<f32> comparison){
-    world.view<AudioEmitterComponent>().each(lambda[](const EntityID entity, mut AudioEmitterComponent emitter) -> void{
-        emitter.streaming = false;
-    });
+    world.view<AudioEmitterComponent>().each(lambda[](const EntityID entity, mut AudioEmitterComponent emitter) -> void{ emitter.streaming = false; });
     if(!world.tick(0.016f).has_value() || !renderer.render(comparison).has_value())
         return false;
     for(usize i = 0u; i < output.size(); ++i){
@@ -226,9 +224,7 @@ b8 CheckEventPlayback(mut World world, mut AudioSystem system, mut AudioRenderer
         if((i < 6u && output[i] != 0.0f) || (i >= 6u && output[i] != 0.09375f))
             return false;
     }
-    world.view<AudioListenerComponent>().each(lambda[](const EntityID entity, mut AudioListenerComponent listener) -> void{
-        listener.snapshot = AssetRef<AudioSnapshotAsset>();
-    });
+    world.view<AudioListenerComponent>().each(lambda[](const EntityID entity, mut AudioListenerComponent listener) -> void{ listener.snapshot = AssetRef<AudioSnapshotAsset>(); });
     if(!world.tick(0.016f).has_value() || !RenderStreamedBlock(renderer, tasks, samples))
         return false;
     if(output[0u] != 0.140625f || output[2u] != 0.1875f)
@@ -397,17 +393,13 @@ b8 CheckAudioScene(const Path directory, const b8 compressed){
             emitter.stop();
     });
     b8 listenerFound = false;
-    world.view<AudioListenerComponent>().each(lambda[mut listenerFound](const EntityID entity, const AudioListenerComponent listener) -> void{
-        listenerFound = listener.speedOfSound == 125.0f;
-    });
+    world.view<AudioListenerComponent>().each(lambda[mut listenerFound](const EntityID entity, const AudioListenerComponent listener) -> void{ listenerFound = listener.speedOfSound == 125.0f; });
     b8 roomFound = false;
     world.view<AudioReverbZoneComponent>().each(lambda[mut roomFound](const EntityID entity, const AudioReverbZoneComponent room) -> void{
         roomFound = !room.enabled && room.priority == 17u && room.radius == 8.0f && room.fadeDistance == 1.5f && room.wet == 0.75f;
     });
     b8 wallFound = false;
-    world.view<AudioOccluderComponent>().each(lambda[mut wallFound](const EntityID entity, const AudioOccluderComponent wall) -> void{
-        wallFound = !wall.enabled && wall.transmission == 0.125f && wall.occlusion == 0.75f;
-    });
+    world.view<AudioOccluderComponent>().each(lambda[mut wallFound](const EntityID entity, const AudioOccluderComponent wall) -> void{ wallFound = !wall.enabled && wall.transmission == 0.125f && wall.occlusion == 0.75f; });
     if(!spatial || !listenerFound || !roomFound || !wallFound || !world.tick(0.016f).has_value())
         return false;
     if(!RenderStreamedBlock(renderer, tasks, samples))

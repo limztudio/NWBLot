@@ -78,15 +78,7 @@ class NumericHost : IEditBoxHost{
     public EditBoxResult editInPopup(const WidgetState widget, const EditBoxOptions options, const PopupToken popup, mut EditModel model)override{
         return EditBoxResult();
     }
-    public EditBoxResult editNavigated(
-        const WidgetState widget,
-        const EditBoxOptions options,
-        const PopupToken popup,
-        mut EditModel model,
-        mut EditNavigationState navigation,
-        mut IEditNavigationResolver resolver,
-        mut IEditActionSink sink
-    )override{
+    public EditBoxResult editNavigated(const WidgetState widget, const EditBoxOptions options, const PopupToken popup, mut EditModel model, mut EditNavigationState navigation, mut IEditNavigationResolver resolver, mut IEditActionSink sink)override{
         return EditBoxResult();
     }
     public EditBoxResult editActions(const WidgetState widget, const EditBoxOptions options, const PopupToken popup, mut EditModel draft, mut IEditActionSink sink)override{
@@ -342,11 +334,7 @@ b8 AcceptPopupTooltipFixture(mut PopupToolsFixture self, const u64 generation){
     if(!self.m_builder.beginPopup("plain", options, self.m_plainPopup))
         return false;
     self.m_anchorActivated = self.m_builder.button(s_AnchorKey, "Popup anchor", self.m_anchorOptions);
-    return self.m_builder.tooltip(s_TooltipKey, s_AnchorKey, "Overlay help", self.m_tooltipOptions, self.m_tooltip)
-        && self.m_builder.endPopup()
-        && self.m_context.endRoot()
-        && self.m_context.finishFrame()
-        && self.m_context.commitFrame(generation);
+    return self.m_builder.tooltip(s_TooltipKey, s_AnchorKey, "Overlay help", self.m_tooltipOptions, self.m_tooltip) && self.m_builder.endPopup() && self.m_context.endRoot() && self.m_context.finishFrame() && self.m_context.commitFrame(generation);
 }
 
 b8 MovePopupToolsToAnchor(mut PopupToolsFixture self, const StringView parent){

@@ -109,11 +109,23 @@ b8 SoftShadowSplitResourceUseBuilder::build(const SoftShadowSplitResourceInputs 
     const auto shadowTypedMaterialsResult = ImportExternalBuffer(this.m_graph, inputs.rayTracingResources.shadowMaterialTypedBuffer, Name(s_SceneShadowMaterialTypedName), s_SceneShadowMaterialTypedLabel);
     const auto shadowInstancesResult = ImportExternalBuffer(this.m_graph, inputs.rayTracingResources.shadowInstanceBuffer, Name(s_SceneShadowInstancesName), s_SceneShadowInstancesLabel);
     if(
-        !shadowSoftHalfAResult.has_value() || !shadowSoftHalfBResult.has_value() || !shadowSoftGeometryResult.has_value() || !shadowSoftGeometryPreviousResult.has_value()
-        || !opaqueHistoryAResult.has_value() || !opaqueHistoryBResult.has_value() || !opaqueMomentsAResult.has_value() || !opaqueMomentsBResult.has_value()
-        || !transparentSoftHalfResult.has_value() || !transparentHistoryAResult.has_value() || !transparentHistoryBResult.has_value() || !transparentMomentsAResult.has_value() || !transparentMomentsBResult.has_value()
+        !shadowSoftHalfAResult.has_value()
+        || !shadowSoftHalfBResult.has_value()
+        || !shadowSoftGeometryResult.has_value()
+        || !shadowSoftGeometryPreviousResult.has_value()
+        || !opaqueHistoryAResult.has_value()
+        || !opaqueHistoryBResult.has_value()
+        || !opaqueMomentsAResult.has_value()
+        || !opaqueMomentsBResult.has_value()
+        || !transparentSoftHalfResult.has_value()
+        || !transparentHistoryAResult.has_value()
+        || !transparentHistoryBResult.has_value()
+        || !transparentMomentsAResult.has_value()
+        || !transparentMomentsBResult.has_value()
         || ((hardwareTransparentTrace && !inputs.sceneTlas.valid()) || (!hardwareTransparentTrace && (!sceneBvhNodesResult.has_value() || !sceneInstancesResult.has_value())))
-        || !shadowInstanceMaterialsResult.has_value() || !shadowTypedMaterialsResult.has_value() || !shadowInstancesResult.has_value()
+        || !shadowInstanceMaterialsResult.has_value()
+        || !shadowTypedMaterialsResult.has_value()
+        || !shadowInstancesResult.has_value()
     ){
         warning("RendererSystem: could not import prepared soft-transparent shadow-fold resources");
         return false;
@@ -361,7 +373,8 @@ Expected<SoftShadowLightSpaceMaps> SoftShadowSplitTaskChainBuilder::declareLight
             ReadUse(receiverCapState, ResourceStates::ConstantBuffer),
             ReadTextureUse(receiverCapDepth, layers, ResourceStates::UnorderedAccess),
             ReadTextureUse(receiverCapData, layers, ResourceStates::UnorderedAccess),
-            ReadTextureUse(receiverCapCount, TextureSubresourceSet(0u, 1u, 0u, 1u), ResourceStates::UnorderedAccess));
+            ReadTextureUse(receiverCapCount, TextureSubresourceSet(0u, 1u, 0u, 1u), ResourceStates::UnorderedAccess)
+        );
         for(const GpuTaskResourceUse use : receiverReads){
             uses.opaque.push_back(use);
             uses.transparentTrace.push_back(use);
@@ -450,14 +463,7 @@ b8 SoftShadowSplitTaskChainBuilder::declareOpaqueTasks(
     if(inputs.prefixTask.valid() && inputs.prefixTask != shadowTraceDependency)
         opaqueDependencies.push_back(inputs.prefixTask);
     GpuTaskDesc opaqueDesc;
-    opaqueDesc
-        .setIdentity(Name(s_ShadowPassOpaque))
-        .setMarkerLabel(s_ShadowVisibilityOpaqueLabel)
-        .setScheduling(opaqueScheduling)
-        .setDependencies(opaqueDependencies)
-        .setExternalDependencies(inputs.historyWriterDrainDependencies)
-        .setResourceUses(uses.opaque)
-    ;
+    opaqueDesc.setIdentity(Name(s_ShadowPassOpaque)).setMarkerLabel(s_ShadowVisibilityOpaqueLabel).setScheduling(opaqueScheduling).setDependencies(opaqueDependencies).setExternalDependencies(inputs.historyWriterDrainDependencies).setResourceUses(uses.opaque);
     const Array<GpuTaskResourceSetUse, 1u> singleTraceSet(inputs.traceGeometrySetUse);
     if(route.hardwareCsgShadow)
         opaqueDesc.setResourceSetUses(inputs.traceResourceSetUses);
@@ -475,10 +481,7 @@ b8 SoftShadowSplitTaskChainBuilder::declareOpaqueTasks(
         inputs.opaqueFrameIndex,
         inputs.transparentTraceProduced
     );
-    const auto opaqueTaskResult = this.m_raytracingSystem.declareShadowVisibilityOpaqueTask(
-        this.m_graph, opaqueDesc, splitContext, inputs.shadowPrepared, route.hardwareShadowSupported,
-        inputs.rayTracingPlan.lightSpace
-    );
+    const auto opaqueTaskResult = this.m_raytracingSystem.declareShadowVisibilityOpaqueTask(this.m_graph, opaqueDesc, splitContext, inputs.shadowPrepared, route.hardwareShadowSupported, inputs.rayTracingPlan.lightSpace);
     if(!opaqueTaskResult.has_value()){
         tasks.opaque = GpuTaskId();
         warning("RendererSystem: could not declare deferred opaque shadow-visibility graph task");
@@ -496,11 +499,7 @@ b8 SoftShadowSplitTaskChainBuilder::declareOpaqueTasks(
             .setDependencies(opaqueFirstWaveletDependencies)
             .setResourceUses(Span<GpuTaskResourceUse>(uses.opaqueFirstWavelet).first(uses.opaqueFirstWaveletCount))
         ;
-        const auto opaqueFirstWaveletTaskResult = this.m_raytracingSystem.declareShadowVisibilityOpaqueFirstWaveletTask(
-            this.m_graph, opaqueFirstWaveletDesc, splitContext,
-            route.hardwareShadowSupported, route.combinedSoftUpsample,
-            route.combinedSoftWavelet
-        );
+        const auto opaqueFirstWaveletTaskResult = this.m_raytracingSystem.declareShadowVisibilityOpaqueFirstWaveletTask(this.m_graph, opaqueFirstWaveletDesc, splitContext, route.hardwareShadowSupported, route.combinedSoftUpsample, route.combinedSoftWavelet);
         if(!opaqueFirstWaveletTaskResult.has_value()){
             tasks.opaqueFirstWavelet = GpuTaskId();
             warning("RendererSystem: could not declare deferred opaque soft-shadow first-wavelet graph task");
@@ -519,9 +518,7 @@ b8 SoftShadowSplitTaskChainBuilder::declareOpaqueTasks(
             .setDependencies(opaqueResolveDependencies)
             .setResourceUses(Span<GpuTaskResourceUse>(uses.opaqueResolve).first(uses.opaqueResolveCount))
         ;
-        const auto opaqueResolveTaskResult = this.m_raytracingSystem.declareShadowVisibilityOpaqueResolveTailTask(
-            this.m_graph, opaqueResolveDesc, splitContext, route.hardwareShadowSupported
-        );
+        const auto opaqueResolveTaskResult = this.m_raytracingSystem.declareShadowVisibilityOpaqueResolveTailTask(this.m_graph, opaqueResolveDesc, splitContext, route.hardwareShadowSupported);
         if(!opaqueResolveTaskResult.has_value()){
             tasks.opaqueResolve = GpuTaskId();
             warning("RendererSystem: could not declare deferred opaque soft-shadow resolve-tail graph task");
@@ -564,9 +561,7 @@ b8 SoftShadowSplitTaskChainBuilder::declareTransparentTasks(
         .setResourceUses(uses.transparentTrace)
         .setResourceSetUses(inputs.traceResourceSetUses)
     ;
-    const auto transparentTraceTaskResult = this.m_raytracingSystem.declareShadowTransparentSoftTraceTask(
-        this.m_graph, traceDesc, splitContext, inputs.rayTracingPlan.lightSpace
-    );
+    const auto transparentTraceTaskResult = this.m_raytracingSystem.declareShadowTransparentSoftTraceTask(this.m_graph, traceDesc, splitContext, inputs.rayTracingPlan.lightSpace);
     if(!transparentTraceTaskResult.has_value()){
         tasks.transparentTrace = GpuTaskId();
         warning("RendererSystem: could not declare deferred transparent soft-shadow trace graph task");
@@ -585,10 +580,7 @@ b8 SoftShadowSplitTaskChainBuilder::declareTransparentTasks(
             .setDependencies(transparentTemporalMergeDependencies)
             .setResourceUses(Span<GpuTaskResourceUse>(uses.transparentTemporalMerge).first(uses.transparentTemporalMergeCount))
         ;
-        const auto transparentTemporalMergeTaskResult = this.m_raytracingSystem.declareShadowTransparentSoftTemporalMergeTask(
-            this.m_graph, transparentTemporalMergeDesc, splitContext,
-            route.combinedSoftTemporal, route.hardwareShadowSupported
-        );
+        const auto transparentTemporalMergeTaskResult = this.m_raytracingSystem.declareShadowTransparentSoftTemporalMergeTask(this.m_graph, transparentTemporalMergeDesc, splitContext, route.combinedSoftTemporal, route.hardwareShadowSupported);
         if(!transparentTemporalMergeTaskResult.has_value()){
             tasks.transparentTemporalMerge = GpuTaskId();
             warning("RendererSystem: could not declare deferred transparent soft-shadow temporal-merge graph task");
@@ -607,10 +599,7 @@ b8 SoftShadowSplitTaskChainBuilder::declareTransparentTasks(
         .setDependencies(transparentFirstWaveletDependencies)
         .setResourceUses(Span<GpuTaskResourceUse>(uses.transparentFirstWavelet).first(uses.transparentFirstWaveletCount))
     ;
-    const auto transparentFirstWaveletTaskResult = this.m_raytracingSystem.declareShadowTransparentSoftFirstWaveletTask(
-        this.m_graph, transparentFirstWaveletDesc, splitContext,
-        !uses.graphOwnsTransparentTemporalMergeEntryStates, route.combinedSoftWavelet
-    );
+    const auto transparentFirstWaveletTaskResult = this.m_raytracingSystem.declareShadowTransparentSoftFirstWaveletTask(this.m_graph, transparentFirstWaveletDesc, splitContext, !uses.graphOwnsTransparentTemporalMergeEntryStates, route.combinedSoftWavelet);
     if(!transparentFirstWaveletTaskResult.has_value()){
         tasks.transparentFirstWavelet = GpuTaskId();
         warning("RendererSystem: could not declare deferred transparent soft-shadow first-wavelet graph task");
@@ -627,9 +616,7 @@ b8 SoftShadowSplitTaskChainBuilder::declareTransparentTasks(
         .setDependencies(foldDependencies)
         .setResourceUses(Span<GpuTaskResourceUse>(uses.transparentFold).first(uses.transparentFoldCount))
     ;
-    const auto foldTaskResult = this.m_raytracingSystem.declareShadowTransparentSoftFoldTask(
-        this.m_graph, foldDesc, splitContext, route.combinedSoftUpsample
-    );
+    const auto foldTaskResult = this.m_raytracingSystem.declareShadowTransparentSoftFoldTask(this.m_graph, foldDesc, splitContext, route.combinedSoftUpsample);
     if(!foldTaskResult.has_value()){
         tasks.fold = GpuTaskId();
         warning("RendererSystem: could not declare deferred soft-transparent shadow-fold graph task");

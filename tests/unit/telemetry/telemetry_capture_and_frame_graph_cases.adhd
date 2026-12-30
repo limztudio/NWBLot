@@ -616,13 +616,7 @@ void VerifyTelemetry_DiagnosticCaptureGuardConcurrentLifetimeStress(){
     }
 
     const usize eventCountAfterFinalDestruction = recorder.eventCount();
-    CaptureDiagnosticEvent(MakeDiagnosticEvent(
-        s_DiagnosticEventError,
-        s_TelemetryGuardCategory,
-        "ignored after destruction",
-        "",
-        0u
-    ));
+    CaptureDiagnosticEvent(MakeDiagnosticEvent(s_DiagnosticEventError, s_TelemetryGuardCategory, "ignored after destruction", "", 0u));
     EXPECT_EQ(recorder.eventCount(), eventCountAfterFinalDestruction);
 
     const EventView events = recorder.view();
@@ -813,9 +807,7 @@ void VerifyCpuTaskProfileIntegration_NativeWorkerSamplesAreRecordedOnTheCollecto
     ThreadId executionThread = ThreadId();
     CpuTaskOptions taskOptions = CpuTaskOptions();
     taskOptions.profileLabel = label;
-    const auto taskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut executionThread]() -> void{
-        executionThread = QueryCurrentThreadId();
-    }, taskOptions);
+    const auto taskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut executionThread]() -> void{ executionThread = QueryCurrentThreadId(); }, taskOptions);
     ASSERT_TRUE(taskAdmission.has_value());
     const CpuTaskHandle task = taskAdmission.value();
     ASSERT_TRUE(task.valid());
@@ -945,9 +937,7 @@ void VerifyTelemetry_FrameGraphQueueAssignmentPayloadRejectsMalformedRecords(){
 
     TelemetryBytes payload = TelemetryBytes(testArena.arena);
     ASSERT_TRUE(BuildTestFrameGraphPayload(908u, nodes, edges, testArena.scratchArena, payload));
-    const usize assignmentOffset = s_EncodedFrameGraphPayloadHeaderByteSize
-        + s_EncodedFrameGraphNodeByteSize * nodes.size()
-        + s_EncodedFrameGraphEdgeByteSize * edges.size();
+    const usize assignmentOffset = s_EncodedFrameGraphPayloadHeaderByteSize + s_EncodedFrameGraphNodeByteSize * nodes.size() + s_EncodedFrameGraphEdgeByteSize * edges.size();
     const usize secondAssignmentOffset = assignmentOffset + s_EncodedFrameGraphQueueAssignmentByteSize;
     EncodedFrameGraphQueueAssignment first = EncodedFrameGraphQueueAssignment();
     EncodedFrameGraphQueueAssignment second = EncodedFrameGraphQueueAssignment();
@@ -1006,10 +996,7 @@ void VerifyTelemetry_FrameGraphCompiledTaskPayloadRejectsMalformedRecords(){
 
     TelemetryBytes payload = TelemetryBytes(testArena.arena);
     ASSERT_TRUE(BuildTestFrameGraphPayload(909u, nodes, edges, testArena.scratchArena, payload));
-    const usize compiledTaskOffset = s_EncodedFrameGraphPayloadHeaderByteSize
-        + s_EncodedFrameGraphNodeByteSize * nodes.size()
-        + s_EncodedFrameGraphEdgeByteSize * edges.size()
-        + s_EncodedFrameGraphQueueAssignmentByteSize * 2u;
+    const usize compiledTaskOffset = s_EncodedFrameGraphPayloadHeaderByteSize + s_EncodedFrameGraphNodeByteSize * nodes.size() + s_EncodedFrameGraphEdgeByteSize * edges.size() + s_EncodedFrameGraphQueueAssignmentByteSize * 2u;
     const usize secondCompiledTaskOffset = compiledTaskOffset + s_EncodedFrameGraphCompiledTaskByteSize;
     EncodedFrameGraphCompiledTask first = EncodedFrameGraphCompiledTask();
     EncodedFrameGraphCompiledTask second = EncodedFrameGraphCompiledTask();
@@ -1207,10 +1194,7 @@ void VerifyTelemetry_FrameGraphPacketSubmissionStatisticsPayloadRejectsMalformed
 
     BuildTestPacketSubmissionFrameGraph(testArena, nodes, edges, physicalQueueRuntimeStatistics, packetSubmissionStatistics);
     ASSERT_TRUE(BuildTestFrameGraphPayload(920u, nodes, edges, physicalQueueRuntimeStatistics, packetSubmissionStatistics, testArena.scratchArena, payload));
-    const usize packetSubmissionStatisticsOffset = s_EncodedFrameGraphPayloadHeaderByteSize
-        + s_EncodedFrameGraphNodeByteSize
-        + s_EncodedFrameGraphRuntimeStatisticsByteSize
-        + s_EncodedFrameGraphPhysicalQueueRuntimeStatisticsByteSize * 2u;
+    const usize packetSubmissionStatisticsOffset = s_EncodedFrameGraphPayloadHeaderByteSize + s_EncodedFrameGraphNodeByteSize + s_EncodedFrameGraphRuntimeStatisticsByteSize + s_EncodedFrameGraphPhysicalQueueRuntimeStatisticsByteSize * 2u;
     EncodedFrameGraphPacketSubmissionStatistics encodedStatistics = EncodedFrameGraphPacketSubmissionStatistics();
     ReadTelemetryPod(payload, packetSubmissionStatisticsOffset, encodedStatistics);
     encodedStatistics.reserved = 1u;

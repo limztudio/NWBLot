@@ -19,6 +19,10 @@ namespace Tests::TelemetryCases{
 
 inline constexpr b8 s_CaptureIsNothrow = noexcept(DeclVal<Core::Telemetry::DiagnosticCaptureGuard&>().capture(DeclVal<const DiagnosticEventRecord&>()));
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [[nodiscard]] inline const Core::Telemetry::TelemetryArena& TelemetryHeapStorage(const HeapStorage& storage)noexcept{ return storage.arena; }
 
 inline constexpr usize s_PlatformUnitBytes = sizeof(tchar);

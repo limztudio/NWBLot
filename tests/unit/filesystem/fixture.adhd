@@ -52,7 +52,8 @@ class BlockingRestoreLogger : Utf8LogSink{
     public BlockingRestoreLogger(const Path path, const b8 throws){ this.m_path = path; this.m_throws = throws; }
     public void receive(const StringView text, const LogType kind)override{
         this.m_received = EnsureDirectories(this.m_path).has_value();
-        if(this.m_throws) ThrowTestException<i32>(s_FilesystemPublishLogFailure);
+        if(this.m_throws)
+            ThrowTestException<i32>(s_FilesystemPublishLogFailure);
     }
     public b8 blocked()const{ return this.m_received; }
 }

@@ -32,13 +32,7 @@ class OpaqueComputeEmulationProducerBuilder : NoCopy{
     private mut GpuTaskGraph m_graph;
     public OpaqueComputeEmulationProducerBuilder(mut GpuTaskGraph graph){ this.m_graph = graph; }
 
-    private GpuTaskDesc producerDesc(
-        const Name identity,
-        const StringView label,
-        const borrow GpuTaskId dependency,
-        const Span<GpuTaskResourceUse> resources,
-        const Span<GpuTaskResourceSetUse> sets
-    )const{
+    private GpuTaskDesc producerDesc(const Name identity, const StringView label, const borrow GpuTaskId dependency, const Span<GpuTaskResourceUse> resources, const Span<GpuTaskResourceSetUse> sets)const{
         GpuTaskSchedulingHint scheduling;
         scheduling.cost = GpuTaskCostHint::Medium;
         scheduling.forceSubmissionBoundary = false;
@@ -49,11 +43,7 @@ class OpaqueComputeEmulationProducerBuilder : NoCopy{
         task.setIdentity(identity).setMarkerLabel(label).setScheduling(scheduling).setDependency(dependency).setResourceUses(resources).setResourceSetUses(sets);
         return task;
     }
-    private void appendSets(
-        const OpaqueComputeEmulationProducerInputs inputs,
-        const GpuTaskResourceSetUse output,
-        mut FixedVector<GpuTaskResourceSetUse, s_OpaqueProducerResourceSetUseCapacity> sets
-    )const{
+    private void appendSets(const OpaqueComputeEmulationProducerInputs inputs, const GpuTaskResourceSetUse output, mut FixedVector<GpuTaskResourceSetUse, s_OpaqueProducerResourceSetUseCapacity> sets)const{
         sets.push_back(inputs.materialGeometrySetUse);
         if(inputs.materialSampledTextureSetUse.resourceSet.valid())
             sets.push_back(inputs.materialSampledTextureSetUse);
@@ -81,10 +71,7 @@ class OpaqueComputeEmulationProducerBuilder : NoCopy{
         const Shared<OpaqueRegularComputeEmulationGraphTaskPayload> sharedPayload = sharedResult.value();
         GpuGraphComputePass computePass(desc, this.m_graph, payload.materialSystem.graphics(), payload.materialSystem.kernelPipelineCache());
         computePass.setRebindableTimingTicket(payload.timingTicket);
-        const auto added = computePass.submitBatch(
-            lambda[const sharedPayload](mut GpuKernelCommandContext cmdCtx, const GpuTaskRecordContext context) -> b8{
-                return sharedPayload.deref().record(cmdCtx.commandList());
-            });
+        const auto added = computePass.submitBatch(lambda[const sharedPayload](mut GpuKernelCommandContext cmdCtx, const GpuTaskRecordContext context) -> b8{ return sharedPayload.deref().record(cmdCtx.commandList()); });
         if(!added.has_value())
             warning("RendererSystem: could not declare opaque compute-emulation producer");
         return added;
@@ -124,10 +111,7 @@ class OpaqueComputeEmulationProducerBuilder : NoCopy{
         const Shared<OpaqueCsgReceiverComputeEmulationGraphTaskPayload> sharedPayload = sharedResult.value();
         GpuGraphComputePass computePass(desc, this.m_graph, payload.materialSystem.graphics(), payload.materialSystem.kernelPipelineCache());
         computePass.setRebindableTimingTicket(payload.timingTicket);
-        const auto added = computePass.submitBatch(
-            lambda[const sharedPayload](mut GpuKernelCommandContext cmdCtx, const GpuTaskRecordContext context) -> b8{
-                return sharedPayload.deref().record(cmdCtx.commandList());
-            });
+        const auto added = computePass.submitBatch(lambda[const sharedPayload](mut GpuKernelCommandContext cmdCtx, const GpuTaskRecordContext context) -> b8{ return sharedPayload.deref().record(cmdCtx.commandList()); });
         if(!added.has_value())
             warning("RendererSystem: could not declare opaque CSG receiver compute-emulation producer");
         return added;

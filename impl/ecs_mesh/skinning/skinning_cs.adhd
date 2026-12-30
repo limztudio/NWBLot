@@ -31,13 +31,7 @@ class SkinningDeformPipeline{
         return v.w;
     }
 
-    private b8 transformJointNormal(
-        const VectorSingle row0,
-        const VectorSingle row1,
-        const VectorSingle row2,
-        const VectorSingle normal,
-        out VectorSingle transformedNormal
-    )const{
+    private b8 transformJointNormal(const VectorSingle row0, const VectorSingle row1, const VectorSingle row2, const VectorSingle normal, out VectorSingle transformedNormal)const{
         const VectorSingle r0 = VectorSingle(row0.xyz, 0.0f);
         const VectorSingle r1 = VectorSingle(row1.xyz, 0.0f);
         const VectorSingle r2 = VectorSingle(row2.xyz, 0.0f);
@@ -59,11 +53,7 @@ class SkinningDeformPipeline{
         return NwbFiniteFloat3(transformedNormal);
     }
 
-    private b8 isJointMatrixInvertible(
-        const VectorSingle row0,
-        const VectorSingle row1,
-        const VectorSingle row2
-    )const{
+    private b8 isJointMatrixInvertible(const VectorSingle row0, const VectorSingle row1, const VectorSingle row2)const{
         if(!NwbFiniteFloat3(row0) || !NwbFiniteFloat3(row1) || !NwbFiniteFloat3(row2))
             return false;
         const VectorSingle r0 = VectorSingle(row0.xyz, 0.0f);
@@ -74,14 +64,7 @@ class SkinningDeformPipeline{
         return NwbFiniteFloat(determinant) && Abs(determinant) > s_SkinnedMeshEpsilon;
     }
 
-    private b8 applyLinearSkinPosition(
-        const GpuBuffer<MeshSkinningInfluenceGpu> skinInfluences,
-        const GpuBuffer<SkeletonJointMatrix> jointPalette,
-        const u32 skinCount,
-        const u32 jointCount,
-        const u32 skinIndex,
-        mut VectorSingle position
-    )const{
+    private b8 applyLinearSkinPosition(const GpuBuffer<MeshSkinningInfluenceGpu> skinInfluences, const GpuBuffer<SkeletonJointMatrix> jointPalette, const u32 skinCount, const u32 jointCount, const u32 skinIndex, mut VectorSingle position)const{
         if(skinIndex >= skinCount || jointCount == 0u)
             return true;
 
@@ -151,12 +134,7 @@ class SkinningDeformPipeline{
             if(!this.transformJointNormal(row0, row1, row2, normal, transformedNormal))
                 continue;
 
-            const VectorSingle transformedTangent = VectorSingle(
-                Dot(row0.xyz, tangent.xyz),
-                Dot(row1.xyz, tangent.xyz),
-                Dot(row2.xyz, tangent.xyz),
-                0.0f
-            );
+            const VectorSingle transformedTangent = VectorSingle(Dot(row0.xyz, tangent.xyz), Dot(row1.xyz, tangent.xyz), Dot(row2.xyz, tangent.xyz), 0.0f);
             const f32 weightF = cast<f32>(weight);
             skinnedNormal = skinnedNormal + weightF * transformedNormal;
             skinnedTangent = skinnedTangent + weightF * transformedTangent;
@@ -233,14 +211,7 @@ class SkinningDeformPipeline{
         return true;
     }
 
-    private b8 applyDualQuaternionSkinPosition(
-        const GpuBuffer<MeshSkinningInfluenceGpu> skinInfluences,
-        const GpuBuffer<SkeletonJointMatrix> jointPalette,
-        const u32 skinCount,
-        const u32 jointCount,
-        const u32 skinIndex,
-        mut VectorSingle position
-    )const{
+    private b8 applyDualQuaternionSkinPosition(const GpuBuffer<MeshSkinningInfluenceGpu> skinInfluences, const GpuBuffer<SkeletonJointMatrix> jointPalette, const u32 skinCount, const u32 jointCount, const u32 skinIndex, mut VectorSingle position)const{
         b8 hasSkin = false;
         VectorSingle blendedReal = VectorSingle(0.0f);
         VectorSingle blendedDual = VectorSingle(0.0f);

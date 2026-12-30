@@ -8,14 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbSurfelSpawnCoversCandidate(
-    const b8 sameCell,
-    const f32 normalAlignment,
-    const f32 distanceSquared,
-    const f32 planeDistance,
-    const f32 radius,
-    const f32 normalBias
-){
+b8 NwbSurfelSpawnCoversCandidate(const b8 sameCell, const f32 normalAlignment, const f32 distanceSquared, const f32 planeDistance, const f32 radius, const f32 normalBias){
     const f32 supportRadius = radius * s_ShaderSurfelSpawnSupportScale;
     return sameCell && normalAlignment >= s_ShaderSurfelSpawnNormalGate && distanceSquared <= supportRadius * supportRadius && planeDistance <= normalBias;
 }

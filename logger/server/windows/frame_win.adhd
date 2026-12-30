@@ -24,6 +24,10 @@ b8 CanSynchronizeDisplayedMessageCount(const i64 existingCount, const usize mess
 
 const u32 s_CopyKey = 'C';
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 void CaptureClipboardFailure(const StringView operation, const ErrorCode code){
     const String detail = StringFormat("{}: native_category={} native_code={}", operation, ErrorCodeCategoryName(code), code.value());
     CaptureDiagnosticEventAtCallSite(LogDiagnostic(s_LogServerValueClipboardDiagnosticCategory, detail));

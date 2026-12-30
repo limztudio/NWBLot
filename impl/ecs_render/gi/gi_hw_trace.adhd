@@ -480,15 +480,7 @@ NwbGiTraceHit NwbGiHwTraceClosest(
     return NwbGiReconstructHit(slots, geometry, slots.instanceMaterial.slot, worldToObject, origin, direction);
 }
 
-b8 NwbGiHwTraceOccluded(
-    const GpuAccelStruct tlas,
-    const NwbRayTraceMaterialContextSlots slots,
-    const VectorSingle origin,
-    const VectorSingle direction,
-    const f32 tMin,
-    const f32 tMax,
-    mut GpuBuffer<u32> counterBuffer
-){
+b8 NwbGiHwTraceOccluded(const GpuAccelStruct tlas, const NwbRayTraceMaterialContextSlots slots, const VectorSingle origin, const VectorSingle direction, const f32 tMin, const f32 tMax, mut GpuBuffer<u32> counterBuffer){
     RayDesc ray;
     ray.Origin = VectorSingle(origin.xyz, 0.0f).xyz;
     ray.Direction = VectorSingle(direction.xyz, 0.0f).xyz;

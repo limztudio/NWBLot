@@ -102,27 +102,12 @@ Expected<SdfGlyphSupportOffset> TryComputeSdfGlyphSupportOffset(
             const usize idx1 = idx0 + channels;
             const usize idx2 = idx1 + channels;
             const usize idx3 = idx2 + channels;
-            const VectorSingle values(
-                cast<f32>(pixels[idx0]),
-                cast<f32>(pixels[idx1]),
-                cast<f32>(pixels[idx2]),
-                cast<f32>(pixels[idx3])
-            );
-            const VectorSingle rights(
-                cast<f32>(pixels[idx1]),
-                cast<f32>(pixels[idx2]),
-                cast<f32>(pixels[idx3]),
-                cast<f32>(pixels[idx3 + channels])
-            );
+            const VectorSingle values(cast<f32>(pixels[idx0]), cast<f32>(pixels[idx1]), cast<f32>(pixels[idx2]), cast<f32>(pixels[idx3]));
+            const VectorSingle rights(cast<f32>(pixels[idx1]), cast<f32>(pixels[idx2]), cast<f32>(pixels[idx3]), cast<f32>(pixels[idx3 + channels]));
             maxGradX = Max(maxGradX, Abs(rights - values));
             if(y != lastY){
                 const usize downIdx0 = (downRowOffset + cast<usize>(x)) * channels + ch;
-                const VectorSingle downs(
-                    cast<f32>(pixels[downIdx0]),
-                    cast<f32>(pixels[downIdx0 + channels]),
-                    cast<f32>(pixels[downIdx0 + channels * 2u]),
-                    cast<f32>(pixels[downIdx0 + channels * 3u])
-                );
+                const VectorSingle downs(cast<f32>(pixels[downIdx0]), cast<f32>(pixels[downIdx0 + channels]), cast<f32>(pixels[downIdx0 + channels * 2u]), cast<f32>(pixels[downIdx0 + channels * 3u]));
                 maxGradY = Max(maxGradY, Abs(downs - values));
             }
             x += 4u;

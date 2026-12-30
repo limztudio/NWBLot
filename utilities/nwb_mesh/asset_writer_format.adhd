@@ -14,15 +14,7 @@ b8 IsSkinnedAssetBunch(const b8 hasSkinName, const b8 hasSkeletonName, const b8 
     return hasSkinName && hasSkeletonName && hasSkinInfluences;
 }
 
-String BuildMeshAssetDocumentText(
-    const Span<Vec3> positions,
-    const Span<Vec3> normals,
-    const Span<Vec4> tangents,
-    const Span<Vec2> uv0,
-    const Span<Vec4> colors,
-    const Span<SourceVertexRef> vertexRefs,
-    const Span<u32> indices
-){
+String BuildMeshAssetDocumentText(const Span<Vec3> positions, const Span<Vec3> normals, const Span<Vec4> tangents, const Span<Vec2> uv0, const Span<Vec4> colors, const Span<SourceVertexRef> vertexRefs, const Span<u32> indices){
     String out;
     out.reserve(512u + vertexRefs.size() * 48u + indices.size() * 8u);
     out.append("mesh asset;\n\n");
@@ -30,26 +22,11 @@ String BuildMeshAssetDocumentText(
     return out;
 }
 
-String BuildModelAssetDocumentText(
-    const StringView meshName,
-    const b8 hasSkeletonAndSkin,
-    const StringView skinName,
-    const StringView skeletonName
-){
+String BuildModelAssetDocumentText(const StringView meshName, const b8 hasSkeletonAndSkin, const StringView skinName, const StringView skeletonName){
     String out;
     out.reserve(256u);
     out.append("model asset;\n\n");
-    AppendModelAssetBodyText(
-        s_AssetVariableName,
-        meshName,
-        hasSkeletonAndSkin,
-        skinName,
-        skeletonName,
-        s_SkeletonAssetTypeText,
-        true,
-        true,
-        out
-    );
+    AppendModelAssetBodyText(s_AssetVariableName, meshName, hasSkeletonAndSkin, skinName, skeletonName, s_SkeletonAssetTypeText, true, true, out);
     return out;
 }
 
@@ -57,30 +34,10 @@ void AppendAssetBunchModelAndFooterText(const b8 skinnedBunch, mut String out){
     out.append(s_AssetSectionSeparatorText);
     out.append("model model;\n\n");
     if(skinnedBunch){
-        AppendModelAssetBodyText(
-            s_ModelAssetTypeText,
-            s_MeshAssetTypeText,
-            true,
-            s_SkinAssetTypeText,
-            s_SkeletonAssetTypeText,
-            s_SkeletonAssetTypeText,
-            false,
-            true,
-            out
-        );
+        AppendModelAssetBodyText(s_ModelAssetTypeText, s_MeshAssetTypeText, true, s_SkinAssetTypeText, s_SkeletonAssetTypeText, s_SkeletonAssetTypeText, false, true, out);
     }
     else{
-        AppendModelAssetBodyText(
-            s_ModelAssetTypeText,
-            s_MeshAssetTypeText,
-            false,
-            "",
-            "",
-            s_SkeletonAssetTypeText,
-            false,
-            false,
-            out
-        );
+        AppendModelAssetBodyText(s_ModelAssetTypeText, s_MeshAssetTypeText, false, "", "", s_SkeletonAssetTypeText, false, false, out);
     }
 
     out.append(s_AssetSectionSeparatorText);

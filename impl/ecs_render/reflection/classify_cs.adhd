@@ -114,8 +114,7 @@ b8 NwbReflectionClassifySurfacePixelWithContext<const b8 glass, const b8 trackWo
         surfaceBias = surface.bias;
 
         const b8 hybrid = params.traceMode == s_ShaderReflectionModeHybrid;
-        hardware = params.hardwareEnabled != 0u
-            && (params.traceMode == s_ShaderReflectionModeHardware || (hybrid && cast<f32>(maxWeight) >= params.minHybridHardwareWeight));
+        hardware = params.hardwareEnabled != 0u && (params.traceMode == s_ShaderReflectionModeHardware || (hybrid && cast<f32>(maxWeight) >= params.minHybridHardwareWeight));
         screen = params.traceMode == s_ShaderReflectionModeScreen || hybrid;
         screenConfidenceThreshold = params.screenConfidenceThreshold;
         bypassScreenTrace = tile.bypass && hardware && surface.roughness == 0.0h;
@@ -219,17 +218,7 @@ b8 NwbReflectionClassifySurfacePixel<const b8 glass>(
 [groupshared] Array<u32, 2u> g_NwbReflectionCandMask;
 [groupshared] u32 g_NwbReflectionCandBase;
 
-void NwbReflectionPushHardwareCandidates(
-    const b8 hardware,
-    const b8 candidate,
-    const ReflectionFrameParameters params,
-    const u32 width,
-    const u32 height,
-    const u32x2u pixel,
-    const b8 glass,
-    const u32 groupIndex,
-    const b8 publishStage0Args
-){
+void NwbReflectionPushHardwareCandidates(const b8 hardware, const b8 candidate, const ReflectionFrameParameters params, const u32 width, const u32 height, const u32x2u pixel, const b8 glass, const u32 groupIndex, const b8 publishStage0Args){
     if(!hardware)
         return;
     if(candidate){
@@ -343,9 +332,7 @@ class ReflectionClassifyPipeline{
     }
 
     [numthreads(s_ShaderReflectionClassifyGroupSize, s_ShaderReflectionClassifyGroupSize)]
-    public void compute(
-        const GpuConstant<ReflectionFrameParameters> frameParameters
-    ){
+    public void compute(const GpuConstant<ReflectionFrameParameters> frameParameters){
         const u32x3u dispatchThreadId = GpuIndex3();
         const u32x3u groupId = GpuGroupId3();
         const u32 groupIndex = GpuGroupIndex();
@@ -526,12 +513,7 @@ class ReflectionClassifyPipeline{
     }
 }
 
-void NwbReflectionReserveCompactArgs(
-    const u32 count,
-    const u32 argsWordOffset,
-    mut GpuBuffer<u32> classifyArgs,
-    out u32 outBase
-){
+void NwbReflectionReserveCompactArgs(const u32 count, const u32 argsWordOffset, mut GpuBuffer<u32> classifyArgs, out u32 outBase){
     outBase = classifyArgs.atomicAdd(argsWordOffset + 3u, count);
     const u32 neededGroups = (outBase + count + s_ShaderReflectionTraceGroupSize - 1u) / s_ShaderReflectionTraceGroupSize;
     if(neededGroups <= s_ShaderReflectionMaxGroupCountX){
@@ -934,11 +916,7 @@ class ReflectionCompactPixelsPipeline{
 [shader_define("NWB_REFLECTION_CLASSIFY_SURFACE", "0", "1"), shader_define("NWB_REFLECTION_DIAGNOSTICS", "0", "1")]
 class ReflectionClassifyDensePipeline{
     [numthreads(s_ShaderReflectionTraceGroupSize)]
-    public void compute(
-        const GpuConstant<ReflectionFrameParameters> frameParameters,
-        const GpuBuffer<u32> classifyPixels,
-        const GpuBuffer<u32> classifyArgs
-    ){
+    public void compute(const GpuConstant<ReflectionFrameParameters> frameParameters, const GpuBuffer<u32> classifyPixels, const GpuBuffer<u32> classifyArgs){
         const u32x3u groupId = GpuGroupId3();
         const u32 groupIndex = GpuGroupIndex();
         {
@@ -1057,7 +1035,20 @@ class ReflectionClassifyDensePipeline{
 #endif
             }
             VectorHalf result = VectorHalf(0.0h);
-            candidate = NwbReflectionClassifySurfacePixelWithContext<NWB_REFLECTION_CLASSIFY_SURFACE != 0, NWB_REFLECTION_DIAGNOSTICS != 0>(frameParameters, traceParams, initResources, initView, pixel, firstSample, -1.0f, NwbReflectionFeedbackTile(), hasOpaqueSpecular, result, observations, work);
+            candidate = NwbReflectionClassifySurfacePixelWithContext<NWB_REFLECTION_CLASSIFY_SURFACE != 0, NWB_REFLECTION_DIAGNOSTICS != 0>(
+                frameParameters,
+                traceParams,
+                initResources,
+                initView,
+                pixel,
+                firstSample,
+                -1.0f,
+                NwbReflectionFeedbackTile(),
+                hasOpaqueSpecular,
+                result,
+                observations,
+                work
+            );
             NwbReflectionStore(traceParams, pixel, glass, VectorHalf(result.xyz, 0.0h), result.w);
         }
 

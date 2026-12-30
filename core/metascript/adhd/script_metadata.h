@@ -102,15 +102,7 @@ public:
         MVector<ParseError>& outErrors
     );
 
-    [[nodiscard]] static b8 ExtractFromSource(
-        ScriptMetadataKind::Enum kind,
-        MStringView source,
-        MStringView virtualFilePath,
-        IIncludeResolver* includeResolver,
-        MetaArena& arena,
-        ExtractedScriptClassMetadata& outMetadata,
-        MVector<ParseError>& outErrors
-    );
+    [[nodiscard]] static b8 ExtractFromSource(ScriptMetadataKind::Enum kind, MStringView source, MStringView virtualFilePath, IIncludeResolver* includeResolver, MetaArena& arena, ExtractedScriptClassMetadata& outMetadata, MVector<ParseError>& outErrors);
 };
 
 

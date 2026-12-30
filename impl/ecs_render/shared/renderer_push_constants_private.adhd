@@ -42,14 +42,7 @@ static_assert(align_of<NwbSceneLight>() >= align_of<f32x4>(), "NwbSceneLight mus
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NwbMeshDrawPushConstants BuildShaderDrivenPushConstants(
-    const u32 meshletCount,
-    const u32 instanceIndex,
-    const u32 materialConstantByteOffset,
-    const ViewportState viewportState,
-    const MeshFrameHeapSlots frameHeapSlots,
-    const u32 dispatchFlags
-){
+NwbMeshDrawPushConstants BuildShaderDrivenPushConstants(const u32 meshletCount, const u32 instanceIndex, const u32 materialConstantByteOffset, const ViewportState viewportState, const MeshFrameHeapSlots frameHeapSlots, const u32 dispatchFlags){
     const b8 hasViewport = !viewportState.viewports.empty();
     Viewport viewport = Viewport();
     Rect scissorRect = Rect();
@@ -74,35 +67,15 @@ NwbMeshDrawPushConstants BuildShaderDrivenPushConstants(
 
 MeshFrameHeapSlots ResolveMeshFrameHeapSlots(const MeshFrameBindingSnapshot frameBindings, const GpuBuffer<NwbMeshGeneratedVertex> generatedVertex){
     assert(frameBindings.bindingValid());
-    return MakeMeshFrameHeapSlots(
-        GpuBuffer<NwbMeshInstanceData>(frameBindings.instanceHeapHandle.slot()),
-        GpuRawBuffer(frameBindings.materialTypedHeapHandle.slot()),
-        frameBindings.meshView.heapHandle.handle,
-        generatedVertex
-    );
+    return MakeMeshFrameHeapSlots(GpuBuffer<NwbMeshInstanceData>(frameBindings.instanceHeapHandle.slot()), GpuRawBuffer(frameBindings.materialTypedHeapHandle.slot()), frameBindings.meshView.heapHandle.handle, generatedVertex);
 }
 
 MeshFrameHeapSlots ResolveMeshFrameHeapSlots(const MeshFrameBindingSnapshot frameBindings){
     return ResolveMeshFrameHeapSlots(frameBindings, GpuBuffer<NwbMeshGeneratedVertex>());
 }
 
-void SetShaderDrivenPushConstants(
-    mut CommandList commandList,
-    const u32 meshletCount,
-    const u32 instanceIndex,
-    const u32 materialConstantByteOffset,
-    const ViewportState viewportState,
-    const MeshFrameHeapSlots frameHeapSlots,
-    const u32 dispatchFlags
-){
-    const NwbMeshDrawPushConstants pushConstants = BuildShaderDrivenPushConstants(
-        meshletCount,
-        instanceIndex,
-        materialConstantByteOffset,
-        viewportState,
-        frameHeapSlots,
-        dispatchFlags
-    );
+void SetShaderDrivenPushConstants(mut CommandList commandList, const u32 meshletCount, const u32 instanceIndex, const u32 materialConstantByteOffset, const ViewportState viewportState, const MeshFrameHeapSlots frameHeapSlots, const u32 dispatchFlags){
+    const NwbMeshDrawPushConstants pushConstants = BuildShaderDrivenPushConstants(meshletCount, instanceIndex, materialConstantByteOffset, viewportState, frameHeapSlots, dispatchFlags);
     commandList.setPushConstants(pushConstants);
 }
 
@@ -118,14 +91,7 @@ void SetTransparentDrawPushConstants(
     const u32 csgContextHeapSlot
 ){
     const NwbAvboitDrawPushConstants pushConstants = ResolveTransparentDrawPushConstants(
-        BuildShaderDrivenPushConstants(
-            meshletCount,
-            instanceIndex,
-            materialConstantByteOffset,
-            viewportState,
-            frameHeapSlots,
-            dispatchFlags
-        ),
+        BuildShaderDrivenPushConstants(meshletCount, instanceIndex, materialConstantByteOffset, viewportState, frameHeapSlots, dispatchFlags),
         BuildRendererAvboitPushConstants(targets),
         csgContextHeapSlot
     );

@@ -28,7 +28,11 @@ using ThreadHandle = HANDLE;
 
 class SuspendedThread final : NoCopy{
 public:
-    explicit SuspendedThread(HANDLE thread)noexcept : m_thread(thread), m_previousSuspendCount(::SuspendThread(thread)), m_active(m_previousSuspendCount != DWORD(-1)){}
+    explicit SuspendedThread(HANDLE thread)noexcept
+        : m_thread(thread)
+        , m_previousSuspendCount(::SuspendThread(thread))
+        , m_active(m_previousSuspendCount != DWORD(-1))
+    {}
     ~SuspendedThread()noexcept{
         if(m_active && ::ResumeThread(m_thread) == DWORD(-1))
             TerminateInvariant();
@@ -56,7 +60,8 @@ public:
     ~FileHandle()noexcept{ if(valid()) ::CloseHandle(m_handle); }
     [[nodiscard]] b8 valid()const noexcept{ return m_handle != INVALID_HANDLE_VALUE; }
     [[nodiscard]] b8 close()noexcept{
-        if(!::CloseHandle(m_handle)) return false;
+        if(!::CloseHandle(m_handle))
+            return false;
         m_handle = INVALID_HANDLE_VALUE;
         return true;
     }

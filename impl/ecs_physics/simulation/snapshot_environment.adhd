@@ -47,13 +47,7 @@ b8 SnapWritePhysicsEnvironment<TSink : ISnapshotSink>(const PhysicsEnvironment e
         SnapWriteVec4(w, VectorSingle(fv.obbHalfExtents));
         SnapWriteVec4(w, VectorSingle(fv.obbRotation));
         SnapWriteTransform3D(w, fv.shapeTransform);
-        if(
-            !SnapshotWriteVec4Vec(fv.hullVertices, w)
-            || !SnapshotWriteVec4Vec(fv.hullPlanes, w)
-            || !SnapshotWriteVec4Vec(fv.meshVertices, w)
-            || !SnapshotWriteU32Vec(w, fv.meshIndices)
-            || !SnapshotWriteVec4Vec(fv.riverPoints, w)
-        )
+        if(!SnapshotWriteVec4Vec(fv.hullVertices, w) || !SnapshotWriteVec4Vec(fv.hullPlanes, w) || !SnapshotWriteVec4Vec(fv.meshVertices, w) || !SnapshotWriteU32Vec(w, fv.meshIndices) || !SnapshotWriteVec4Vec(fv.riverPoints, w))
             return false;
         w.writeF32(fv.riverHalfWidth);
         w.writeF32(fv.riverDepth);
@@ -275,11 +269,7 @@ b8 SnapReadPhysicsEnvironment(const Span<u8> bytes, mut SnapshotByteReader r, mu
             || !SnapshotReadVec4Vec(bytes, r, ff.vectorFieldSamples)
         )
             return false;
-        if(
-            typeByte >= cast<u8>(ForceFieldType::kCount)
-            || shapeByte >= cast<u8>(ForceFieldShape::kCount)
-            || falloffByte >= cast<u8>(ForceFieldFalloffMode::kCount)
-        )
+        if(typeByte >= cast<u8>(ForceFieldType::kCount) || shapeByte >= cast<u8>(ForceFieldShape::kCount) || falloffByte >= cast<u8>(ForceFieldFalloffMode::kCount))
             return false;
         ff.type = cast<ForceFieldType>(typeByte);
         ff.shape = cast<ForceFieldShape>(shapeByte);

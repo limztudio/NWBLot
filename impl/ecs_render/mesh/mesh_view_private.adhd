@@ -27,17 +27,7 @@ NwbMeshViewBuffer ResolveMeshViewState(const f32 fallbackAspectRatio, mut World 
         projection = cameraView.projection;
     }
 
-    return MeshViewStatePolicy().build(
-        viewBasis[0u],
-        viewBasis[1u],
-        viewBasis[2u],
-        viewBasis[3u],
-        LoadFloat(projection.projectionParams),
-        projection.tanHalfVerticalFov,
-        projection.aspectRatio,
-        projection.nearPlane,
-        projection.farPlane
-    );
+    return MeshViewStatePolicy().build(viewBasis[0u], viewBasis[1u], viewBasis[2u], viewBasis[3u], LoadFloat(projection.projectionParams), projection.tanHalfVerticalFov, projection.aspectRatio, projection.nearPlane, projection.farPlane);
 }
 
 

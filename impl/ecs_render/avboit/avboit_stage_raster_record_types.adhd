@@ -68,14 +68,7 @@ class AvboitRasterRecordStageOutputs{
     public mut Array<GpuTaskId, s_SharedComputeEmulationMaximumPhaseCount> sharedComputeEmulationTasks;
     public mut usize sharedComputeEmulationTaskCount;
     public mut GpuTaskId rasterTask;
-    public AvboitRasterRecordStageOutputs(
-        mut GpuTaskId reused,
-        mut GpuTaskId stream,
-        mut GpuTaskId compute,
-        mut Array<GpuTaskId, s_SharedComputeEmulationMaximumPhaseCount> shared,
-        mut usize sharedCount,
-        mut GpuTaskId raster
-    ){
+    public AvboitRasterRecordStageOutputs(mut GpuTaskId reused, mut GpuTaskId stream, mut GpuTaskId compute, mut Array<GpuTaskId, s_SharedComputeEmulationMaximumPhaseCount> shared, mut usize sharedCount, mut GpuTaskId raster){
         this.reusedGeometryProducer = reused;
         this.streamTask = stream;
         this.computeEmulationTask = compute;
@@ -99,27 +92,11 @@ class AvboitPassUploadReadinessPolicy{
     )const{
         if(!hasCsgDrawItems)
             return true;
-        return csgHasWork
-            && receiverRangesValid
-            && cuttersValid
-            && clipContextSlotsValid
-            && (!requiresIntervalSampleState || intervalSampleStateValid)
-            && csgFrameReady
-            && csgDrawResourcesReady;
+        return csgHasWork && receiverRangesValid && cuttersValid && clipContextSlotsValid && (!requiresIntervalSampleState || intervalSampleStateValid) && csgFrameReady && csgDrawResourcesReady;
     }
 
-    public b8 arePassResourcesReady(
-        const b8 materialInstancesValid,
-        const b8 materialTypedValid,
-        const b8 frameBindingsReady,
-        const b8 regularDrawResourcesReady,
-        const b8 csgReady
-    )const{
-        return materialInstancesValid
-            && materialTypedValid
-            && frameBindingsReady
-            && regularDrawResourcesReady
-            && csgReady;
+    public b8 arePassResourcesReady(const b8 materialInstancesValid, const b8 materialTypedValid, const b8 frameBindingsReady, const b8 regularDrawResourcesReady, const b8 csgReady)const{
+        return materialInstancesValid && materialTypedValid && frameBindingsReady && regularDrawResourcesReady && csgReady;
     }
 }
 

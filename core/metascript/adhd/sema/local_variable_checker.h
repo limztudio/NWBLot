@@ -23,7 +23,9 @@ private:
 
 
 public:
-    explicit LocalVariableChecker(TypeChecker& checker)noexcept : m_checker(checker){}
+    explicit LocalVariableChecker(TypeChecker& checker)noexcept
+        : m_checker(checker)
+    {}
 
 
 public:

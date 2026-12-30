@@ -25,12 +25,7 @@ interface INwbOpticalRadianceProvider{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NwbMeshSurface NwbOpticalEvaluateHitSurface(
-    const NwbOpticalTraceConfig config,
-    const VectorSingle hitPosition,
-    const VectorSingle direction,
-    const NwbRayTraceGeometryHit geometry
-){
+NwbMeshSurface NwbOpticalEvaluateHitSurface(const NwbOpticalTraceConfig config, const VectorSingle hitPosition, const VectorSingle direction, const NwbRayTraceGeometryHit geometry){
     const NwbRtInstanceMaterial material = config.instanceMaterials.loadUniform(geometry.instance);
 #if NWB_RT_NO_GEOMETRY_MATRIX
     MatrixSingle worldToObject = MatrixSingle(0.0f);

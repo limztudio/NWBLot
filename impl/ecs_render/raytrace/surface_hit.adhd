@@ -47,14 +47,7 @@ NwbRayTraceGeometryHit NwbRayTraceClosestGeometryHitWithQuery<const b8 storeMatr
     return hit;
 }
 
-NwbRayTraceGeometryHit NwbRayTraceClosestGeometryHitWithMask<const b8 storeMatrix>(
-    const GpuAccelStruct tlas,
-    const u32 instanceMask,
-    const VectorSingle origin,
-    const VectorSingle direction,
-    const f32 minDistance,
-    const f32 maxDistance
-){
+NwbRayTraceGeometryHit NwbRayTraceClosestGeometryHitWithMask<const b8 storeMatrix>(const GpuAccelStruct tlas, const u32 instanceMask, const VectorSingle origin, const VectorSingle direction, const f32 minDistance, const f32 maxDistance){
     RayQuery<RAY_FLAG_FORCE_OPAQUE> query;
     return NwbRayTraceClosestGeometryHitWithQuery<storeMatrix, RAY_FLAG_FORCE_OPAQUE>(tlas, instanceMask, origin, direction, minDistance, maxDistance, query);
 }
@@ -71,14 +64,7 @@ NwbRayTraceGeometryHit NwbRayTraceClosestGeometryHitWithSharedQuery<const b8 sto
     return NwbRayTraceClosestGeometryHitWithQuery<storeMatrix, RAY_FLAG_NONE>(tlas, instanceMask, origin, direction, minDistance, maxDistance, query);
 }
 
-NwbRayTraceGeometryHit NwbRayTraceClosestOrdinaryGeometryHitShared(
-    const GpuAccelStruct tlas,
-    const VectorSingle origin,
-    const VectorSingle direction,
-    const f32 minDistance,
-    const f32 maxDistance,
-    mut RayQuery<RAY_FLAG_NONE> query
-){
+NwbRayTraceGeometryHit NwbRayTraceClosestOrdinaryGeometryHitShared(const GpuAccelStruct tlas, const VectorSingle origin, const VectorSingle direction, const f32 minDistance, const f32 maxDistance, mut RayQuery<RAY_FLAG_NONE> query){
 #if NWB_RT_CSG_ENABLED
     return NwbRayTraceClosestGeometryHitWithSharedQuery<true>(tlas, s_ShaderRtShadowBaseInstanceMask, origin, direction, minDistance, maxDistance, query);
 #else
@@ -198,15 +184,7 @@ NwbRayTraceGeometryHit NwbRayTraceCsgFallbackFromFastHit(
 }
 #endif
 
-NwbRayTraceGeometryHit NwbRayTraceClosestGeometryHit(
-    const GpuAccelStruct tlas,
-    const u32 csgContextSlot,
-    const u32 csgMaterialSlot,
-    const VectorSingle origin,
-    const VectorSingle direction,
-    const f32 minDistance,
-    const f32 maxDistance
-){
+NwbRayTraceGeometryHit NwbRayTraceClosestGeometryHit(const GpuAccelStruct tlas, const u32 csgContextSlot, const u32 csgMaterialSlot, const VectorSingle origin, const VectorSingle direction, const f32 minDistance, const f32 maxDistance){
 #if NWB_RT_CSG_ENABLED
     const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(csgContextSlot);
     const b8 fastValid = NwbCsgRaySupportsGlobalFastPath(csgHeader);

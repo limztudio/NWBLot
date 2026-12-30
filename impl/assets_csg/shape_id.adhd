@@ -12,6 +12,10 @@ const Name s_CsgBoxShapeName = "box";
 const Name s_CsgSphereShapeName = "sphere";
 const Name s_CsgCapsuleShapeName = "capsule";
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 Expected<CsgShapeTypeId> TryResolveCsgShapeTypeIdFromName(const Name shapeName){
     if(shapeName == s_NameNone)
         return MakeUnexpected(Failure());

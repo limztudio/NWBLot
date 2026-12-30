@@ -123,13 +123,7 @@ b8 Builder::endModalDialog(){
 
 MenuBarResult Builder::menuBar(const StringView stableKey, const Span<MenuBarMenu> menus, const MenuBarOptions options, mut MenuBarState state){
     MenuBarResult result;
-    if(
-        this.itemDeclarationBlocked()
-        || !this.m_skin.has_value()
-        || !IsValidMenuBarMenus(menus)
-        || !IsValidMenuBarOptions(options)
-        || !IsValidMenuBarStyle(this.m_menuBarStyle)
-    ){
+    if(this.itemDeclarationBlocked() || !this.m_skin.has_value() || !IsValidMenuBarMenus(menus) || !IsValidMenuBarOptions(options) || !IsValidMenuBarStyle(this.m_menuBarStyle)){
         this.m_context.fail();
         return result;
     }
@@ -253,12 +247,7 @@ MenuBarResult Builder::menuBar(const StringView stableKey, const Span<MenuBarMen
                     }
                 }
             }
-            else if(
-                act.kind == ControlActionKind::Left
-                || act.kind == ControlActionKind::Right
-                || act.kind == ControlActionKind::Home
-                || act.kind == ControlActionKind::End
-            ){
+            else if(act.kind == ControlActionKind::Left || act.kind == ControlActionKind::Right || act.kind == ControlActionKind::Home || act.kind == ControlActionKind::End){
                 u64 nextKey = 0u;
                 if(act.kind == ControlActionKind::Home)
                     nextKey = FindAdjacentEnabledMenuKey(Span<u64>(this.m_menuBarKeysScratch), Span<u8>(this.m_menuBarEnabledScratch), 0u, true);
@@ -305,13 +294,7 @@ MenuBarResult Builder::menuBar(const StringView stableKey, const Span<MenuBarMen
             }
         }
 
-        if(
-            state.isOpen()
-            && inputRef.pointerKnown()
-            && !inputRef.primaryDown()
-            && !inputRef.secondaryDown()
-            && !inputRef.capture().valid()
-        ){
+        if(state.isOpen() && inputRef.pointerKnown() && !inputRef.primaryDown() && !inputRef.secondaryDown() && !inputRef.capture().valid()){
             const Point ptr = inputRef.pointerPosition();
             for(usize ri = 0u; ri < state.m_itemRects.size() && ri < state.m_itemKeys.size(); ++ri){
                 const u64 hoverKey = state.m_itemKeys[ri];
@@ -425,12 +408,7 @@ MenuBarResult Builder::menuBar(const StringView stableKey, const Span<MenuBarMen
     item.state = frame.widget;
     item.enabled = frame.options.enabled;
     item.menuBar = cast<u32>(this.m_scope.value().m_menuBars.size());
-    const LayoutNodeDesc description = BuildSizedLeafNodeDesc(
-        options.width,
-        LayoutSize(LayoutSizePolicy::Fixed, frame.style.height),
-        Point(totalWidth, frame.style.height),
-        options.layout
-    );
+    const LayoutNodeDesc description = BuildSizedLeafNodeDesc(options.width, LayoutSize(LayoutSizePolicy::Fixed, frame.style.height), Point(totalWidth, frame.style.height), options.layout);
     if(!this.addItemNode(description, item))
         return MenuBarResult();
     AppendOwned<BuilderMenuBarFrame>(this.m_scope.value().m_menuBars, frame);
@@ -448,14 +426,7 @@ class PopupMenuListActionHandler : IListActionHandler{
     private mut b8 m_activated;
     private mut u64 m_activatedKey;
 
-    public PopupMenuListActionHandler(
-        const borrow IListDataSource source,
-        const ListOptions options,
-        const ListInputMatches matches,
-        mut ListState listState,
-        mut b8 outActivated,
-        mut u64 outActivatedKey
-    ){
+    public PopupMenuListActionHandler(const borrow IListDataSource source, const ListOptions options, const ListInputMatches matches, mut ListState listState, mut b8 outActivated, mut u64 outActivatedKey){
         this.m_source = source;
         this.m_options = options;
         this.m_listState = listState;
@@ -540,15 +511,7 @@ b8 Builder::paintPopupListOverlay(
     if(painted){
         b8 pushedParent = false;
         if(emitMenuAccessibleNode){
-            this.emitAccessibleNode(
-                popupWidget,
-                AccessibilityRole::Menu,
-                placement.value().bounds,
-                StringView(),
-                StringView(),
-                ResolveAccessibleVisibilityStateBits(enabled, placement.value().bounds),
-                s_AccessibilityActionNone
-            );
+            this.emitAccessibleNode(popupWidget, AccessibilityRole::Menu, placement.value().bounds, StringView(), StringView(), ResolveAccessibleVisibilityStateBits(enabled, placement.value().bounds), s_AccessibilityActionNone);
             pushedParent = this.m_context.pushAccessibleParent(popupWidget.id);
         }
         auto item = this.makeItem();
@@ -573,17 +536,7 @@ b8 Builder::applyMenuBarListInput(mut BuilderMenuBarFrame frame, mut MenuBarResu
     const ListInputMatches matches = lambda[const this, mut frame]() -> b8{ return this.menuBarMatches(frame); };
     b8 activated = false;
     u64 itemKey = 0u;
-    if(!this.applyPopupMenuListInput(
-        frame.rows,
-        frame.listToken,
-        frame.popupToken,
-        frame.options.wheelRows,
-        frame.source.value(),
-        matches,
-        frame.state.value().m_list,
-        activated,
-        itemKey
-    ))
+    if(!this.applyPopupMenuListInput(frame.rows, frame.listToken, frame.popupToken, frame.options.wheelRows, frame.source.value(), matches, frame.state.value().m_list, activated, itemKey))
         return false;
     if(activated){
         result.activated = true;
@@ -609,12 +562,14 @@ void Builder::snapshotMenuBar(mut BuilderMenuBarFrame frame){
 }
 
 b8 Builder::menuBarMatches(const BuilderMenuBarFrame frame)const{
-    return frame.state.has_value()
+    return
+        frame.state.has_value()
         && this.popupStateTokenMatches(frame.state.value().revision(), frame.revision)
         && frame.source.has_value()
         && frame.source.value().instanceGeneration() == frame.listToken.contentGeneration
         && frame.source.value().revision() == frame.listToken.contentRevision
-        && frame.source.value().rowCount() == frame.rowCount;
+        && frame.source.value().rowCount() == frame.rowCount
+    ;
 }
 
 b8 Builder::paintMenuBar(const BuilderItem item, const LayoutBox box){
@@ -631,12 +586,7 @@ b8 Builder::paintMenuBar(const BuilderItem item, const LayoutBox box){
     this.m_paint.pushClip(clip);
     this.m_paint.drawRegionByIndex(bgIdx.value(), box.rectangle);
     const f32 borderY = Max(box.rectangle.y, box.rectangle.y + box.rectangle.height - s_MenuBarBorderThickness);
-    this.m_paint.drawLine(
-        Point(box.rectangle.x, borderY),
-        Point(box.rectangle.x + box.rectangle.width, borderY),
-        s_MenuBarBorderThickness,
-        frame.style.borderColor
-    );
+    this.m_paint.drawLine(Point(box.rectangle.x, borderY), Point(box.rectangle.x + box.rectangle.width, borderY), s_MenuBarBorderThickness, frame.style.borderColor);
 
     const auto itemRoot = TryMakeWidgetId(frame.widget.id, s_WidgetPartMenuItem);
     if(!itemRoot.has_value()){
@@ -651,15 +601,7 @@ b8 Builder::paintMenuBar(const BuilderItem item, const LayoutBox box){
         this.m_paint.popClip();
         return false;
     }
-    this.emitAccessibleNode(
-        frame.widget,
-        AccessibilityRole::MenuBar,
-        box.rectangle,
-        StringView(),
-        StringView(),
-        ResolveAccessibleVisibilityStateBits(item.enabled, clip) | s_AccessibilityStateFocusable,
-        s_AccessibilityActionFocus
-    );
+    this.emitAccessibleNode(frame.widget, AccessibilityRole::MenuBar, box.rectangle, StringView(), StringView(), ResolveAccessibleVisibilityStateBits(item.enabled, clip) | s_AccessibilityStateFocusable, s_AccessibilityActionFocus);
 
     state.m_itemRects.clear();
     state.m_itemKeys.clear();
@@ -767,20 +709,7 @@ b8 Builder::paintMenuBarPopup(mut BuilderMenuBarFrame frame){
     options.gap = 0.0f;
     const ListInputMatches checkMatches = lambda[const this, mut frame]() -> b8{ return this.menuBarMatches(frame); };
     PopupPlacement placement;
-    const b8 ok = this.paintPopupListOverlay(
-        frame.popup,
-        frame.rows,
-        frame.list,
-        frame.options.enabled,
-        frame.popupToken,
-        frame.parentToken,
-        options,
-        frame.popupStyle,
-        background.value(),
-        false,
-        checkMatches,
-        placement
-    );
+    const b8 ok = this.paintPopupListOverlay(frame.popup, frame.rows, frame.list, frame.options.enabled, frame.popupToken, frame.parentToken, options, frame.popupStyle, background.value(), false, checkMatches, placement);
     if(ok)
         frame.state.value().m_popup.m_placement = placement;
     return ok;
@@ -922,24 +851,12 @@ ToastResult Builder::toastStack(const StringView stableKey, const ToastOptions o
         }
     }
 
-    AdvanceToastTimers(
-        this.m_deltaSeconds,
-        options.pauseOnHover,
-        inputRef.pointerKnown(),
-        inputRef.pointerPosition(),
-        options.maxVisible,
-        state,
-        result.dismissedCount,
-        result.lastDismissedId
-    );
+    AdvanceToastTimers(this.m_deltaSeconds, options.pauseOnHover, inputRef.pointerKnown(), inputRef.pointerPosition(), options.maxVisible, state, result.dismissedCount, result.lastDismissedId);
 
     const DisplayMetrics display = this.m_paint.displayMetrics();
     const f32 cardW = Min(frame.style.cardWidth, Max(40.0f, display.logicalWidth - frame.style.margin * 2.0f));
     const f32 closeOffset = frame.style.closeButtonSize + frame.style.gap;
-    const f32 innerW = Max(
-        16.0f,
-        cardW - frame.style.accentWidth - frame.style.padding.left - frame.style.padding.right - closeOffset
-    );
+    const f32 innerW = Max(16.0f, cardW - frame.style.accentWidth - frame.style.padding.left - frame.style.padding.right - closeOffset);
     const usize visibleCount = Min(cast<usize>(options.maxVisible), state.count());
     frame.entries.reserve(visibleCount);
     for(usize idx = 0u; idx < visibleCount; ++idx){
@@ -1049,12 +966,7 @@ b8 Builder::paintToasts(){
             unionMaxX = Max(unionMaxX, cardRect.x + cardRect.width);
             unionMaxY = Max(unionMaxY, cardRect.y + cardRect.height);
 
-            const Rect closeRect(
-                cardRect.x + cardRect.width - frame.style.padding.right - frame.style.closeButtonSize,
-                cardRect.y + frame.style.padding.top,
-                frame.style.closeButtonSize,
-                frame.style.closeButtonSize
-            );
+            const Rect closeRect(cardRect.x + cardRect.width - frame.style.padding.right - frame.style.closeButtonSize, cardRect.y + frame.style.padding.top, frame.style.closeButtonSize, frame.style.closeButtonSize);
             state.m_closeRectsScratch.push_back(closeRect);
 
             this.m_paint.pushClip(cardRect);
@@ -1101,15 +1013,7 @@ b8 Builder::paintToasts(){
             return false;
 
         const Rect hostRect(unionMinX, unionMinY, Max(0.0f, unionMaxX - unionMinX), Max(0.0f, unionMaxY - unionMinY));
-        this.emitAccessibleNode(
-            frame.widget,
-            AccessibilityRole::Region,
-            hostRect,
-            StringView(),
-            StringView(),
-            ResolveAccessibleVisibilityStateBits(frame.options.enabled, hostRect),
-            s_AccessibilityActionNone
-        );
+        this.emitAccessibleNode(frame.widget, AccessibilityRole::Region, hostRect, StringView(), StringView(), ResolveAccessibleVisibilityStateBits(frame.options.enabled, hostRect), s_AccessibilityActionNone);
         for(usize idx = 0u; idx < frame.entries.size(); ++idx){
             const ToastPaintEntry entry = frame.entries[idx];
             const Rect cardRect = state.m_visibleRects[idx];
@@ -1167,12 +1071,7 @@ b8 Builder::paintToasts(){
 
 ColorPickerResult Builder::colorPicker(const StringView stableKey, const ColorPickerOptions options, mut ColorPickerState state){
     ColorPickerResult result;
-    if(
-        this.itemDeclarationBlocked()
-        || !this.m_skin.has_value()
-        || !IsValidColorPickerOptions(options)
-        || !IsValidColorPickerStyle(this.m_colorPickerStyle)
-    ){
+    if(this.itemDeclarationBlocked() || !this.m_skin.has_value() || !IsValidColorPickerOptions(options) || !IsValidColorPickerStyle(this.m_colorPickerStyle)){
         this.m_context.fail();
         return result;
     }
@@ -1255,8 +1154,7 @@ ColorPickerResult Builder::colorPicker(const StringView stableKey, const ColorPi
         }
 
         const WidgetId cap = inputRef.capture();
-        state.m_dragging = inputRef.primaryDown()
-            && (cap == svPartId.value() || cap == huePartId.value() || (options.showAlpha && cap == alphaPartId.value()));
+        state.m_dragging = inputRef.primaryDown() && (cap == svPartId.value() || cap == huePartId.value() || (options.showAlpha && cap == alphaPartId.value()));
     }
 
     frame.hsv = state.hsv();
@@ -1328,12 +1226,7 @@ ColorPickerResult Builder::colorPicker(const StringView stableKey, const ColorPi
     item.state = frame.widget;
     item.enabled = enabled;
     item.colorPicker = cast<u32>(this.m_scope.value().m_colorPickers.size());
-    const LayoutNodeDesc description = BuildSizedLeafNodeDesc(
-        options.width,
-        LayoutSize(LayoutSizePolicy::Fixed, intrinsicH),
-        Point(s_ColorPickerDefaultWidth, intrinsicH),
-        options.layout
-    );
+    const LayoutNodeDesc description = BuildSizedLeafNodeDesc(options.width, LayoutSize(LayoutSizePolicy::Fixed, intrinsicH), Point(s_ColorPickerDefaultWidth, intrinsicH), options.layout);
     if(!this.addItemNode(description, item))
         return ColorPickerResult();
     AppendOwned<BuilderColorPickerFrame>(this.m_scope.value().m_colorPickers, frame);
@@ -1421,11 +1314,7 @@ b8 Builder::paintColorPicker(const BuilderItem item, const LayoutBox box){
     }
     this.m_paint.strokeRect(hueRect, s_ColorPickerBarBorderThickness, style.borderColor);
     const f32 huePosX = Clamp(hueRect.x + (frame.hsv.h / 360.0f) * hueRect.width, hueRect.x, hueRight);
-    this.m_paint.strokeRect(
-        Rect(huePosX - s_ColorPickerIndicatorHalfWidth, hueRect.y, s_ColorPickerIndicatorHalfWidth * 2.0f, hueRect.height),
-        s_ColorPickerBarBorderThickness,
-        whiteColor
-    );
+    this.m_paint.strokeRect(Rect(huePosX - s_ColorPickerIndicatorHalfWidth, hueRect.y, s_ColorPickerIndicatorHalfWidth * 2.0f, hueRect.height), s_ColorPickerBarBorderThickness, whiteColor);
 
     if(frame.options.showAlpha){
         this.m_paint.pushClip(alphaRect);
@@ -1453,11 +1342,7 @@ b8 Builder::paintColorPicker(const BuilderItem item, const LayoutBox box){
         this.m_paint.fillRectGradient(alphaRect, alphaZero, alphaOne, alphaOne, alphaZero);
         this.m_paint.strokeRect(alphaRect, s_ColorPickerBarBorderThickness, style.borderColor);
         const f32 alphaPosX = Clamp(alphaRect.x + frame.hsv.a * alphaRect.width, alphaRect.x, alphaRect.x + alphaRect.width);
-        this.m_paint.strokeRect(
-            Rect(alphaPosX - s_ColorPickerIndicatorHalfWidth, alphaRect.y, s_ColorPickerIndicatorHalfWidth * 2.0f, alphaRect.height),
-            s_ColorPickerBarBorderThickness,
-            whiteColor
-        );
+        this.m_paint.strokeRect(Rect(alphaPosX - s_ColorPickerIndicatorHalfWidth, alphaRect.y, s_ColorPickerIndicatorHalfWidth * 2.0f, alphaRect.height), s_ColorPickerBarBorderThickness, whiteColor);
     }
 
     if(frame.options.showPreview || frame.options.showHexLabel){
@@ -1511,15 +1396,7 @@ b8 Builder::paintColorPicker(const BuilderItem item, const LayoutBox box){
     u32 pickerActions = s_AccessibilityActionFocus;
     if(item.contextMenu)
         pickerActions |= s_AccessibilityActionContextMenu;
-    this.emitAccessibleNode(
-        frame.widget,
-        AccessibilityRole::ColorPicker,
-        bounds,
-        StringView(),
-        hexValue,
-        ResolveAccessibleVisibilityStateBits(item.enabled, clip) | s_AccessibilityStateFocusable,
-        pickerActions
-    );
+    this.emitAccessibleNode(frame.widget, AccessibilityRole::ColorPicker, bounds, StringView(), hexValue, ResolveAccessibleVisibilityStateBits(item.enabled, clip) | s_AccessibilityStateFocusable, pickerActions);
     if(item.enabled){
         const Rect svClip = IntersectUiRectsBounds(svRect, clip);
         if(!this.m_context.addPartTarget(frame.widget, svPartId.value(), targets.makeColorPickerPartHitTarget(svRect, svClip, true, frame.token))){

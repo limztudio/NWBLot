@@ -109,11 +109,7 @@ b8x2 NwbMaterialLoadBool2AtBase(const NwbMeshMaterialContext material, const u32
 }
 
 b8x3 NwbMaterialLoadBool3AtBase(const NwbMeshMaterialContext material, const u32 storageByteOffset, const u32 byteOffset){
-    return b8x3(
-        NwbMaterialLoadBoolAtBase(material, storageByteOffset, byteOffset + 0u),
-        NwbMaterialLoadBoolAtBase(material, storageByteOffset, byteOffset + 1u),
-        NwbMaterialLoadBoolAtBase(material, storageByteOffset, byteOffset + 2u)
-    );
+    return b8x3(NwbMaterialLoadBoolAtBase(material, storageByteOffset, byteOffset + 0u), NwbMaterialLoadBoolAtBase(material, storageByteOffset, byteOffset + 1u), NwbMaterialLoadBoolAtBase(material, storageByteOffset, byteOffset + 2u));
 }
 
 b8x4 NwbMaterialLoadBool4AtBase(const NwbMeshMaterialContext material, const u32 storageByteOffset, const u32 byteOffset){
@@ -130,11 +126,7 @@ i8x2 NwbMaterialLoadChar2AtBase(const NwbMeshMaterialContext material, const u32
 }
 
 i8x3 NwbMaterialLoadChar3AtBase(const NwbMeshMaterialContext material, const u32 storageByteOffset, const u32 byteOffset){
-    return i8x3(
-        NwbMaterialLoadCharAtBase(material, storageByteOffset, byteOffset + 0u),
-        NwbMaterialLoadCharAtBase(material, storageByteOffset, byteOffset + 1u),
-        NwbMaterialLoadCharAtBase(material, storageByteOffset, byteOffset + 2u)
-    );
+    return i8x3(NwbMaterialLoadCharAtBase(material, storageByteOffset, byteOffset + 0u), NwbMaterialLoadCharAtBase(material, storageByteOffset, byteOffset + 1u), NwbMaterialLoadCharAtBase(material, storageByteOffset, byteOffset + 2u));
 }
 
 i8x4 NwbMaterialLoadChar4AtBase(const NwbMeshMaterialContext material, const u32 storageByteOffset, const u32 byteOffset){
@@ -151,11 +143,7 @@ u8x2 NwbMaterialLoadUChar2AtBase(const NwbMeshMaterialContext material, const u3
 }
 
 u8x3 NwbMaterialLoadUChar3AtBase(const NwbMeshMaterialContext material, const u32 storageByteOffset, const u32 byteOffset){
-    return u8x3(
-        NwbMaterialLoadUCharAtBase(material, storageByteOffset, byteOffset + 0u),
-        NwbMaterialLoadUCharAtBase(material, storageByteOffset, byteOffset + 1u),
-        NwbMaterialLoadUCharAtBase(material, storageByteOffset, byteOffset + 2u)
-    );
+    return u8x3(NwbMaterialLoadUCharAtBase(material, storageByteOffset, byteOffset + 0u), NwbMaterialLoadUCharAtBase(material, storageByteOffset, byteOffset + 1u), NwbMaterialLoadUCharAtBase(material, storageByteOffset, byteOffset + 2u));
 }
 
 u8x4 NwbMaterialLoadUChar4AtBase(const NwbMeshMaterialContext material, const u32 storageByteOffset, const u32 byteOffset){
@@ -172,11 +160,7 @@ i16x2 NwbMaterialLoadShort2AtBase(const NwbMeshMaterialContext material, const u
 }
 
 i16x3 NwbMaterialLoadShort3AtBase(const NwbMeshMaterialContext material, const u32 storageByteOffset, const u32 byteOffset){
-    return i16x3(
-        NwbMaterialLoadShortAtBase(material, storageByteOffset, byteOffset + 0u),
-        NwbMaterialLoadShortAtBase(material, storageByteOffset, byteOffset + 2u),
-        NwbMaterialLoadShortAtBase(material, storageByteOffset, byteOffset + 4u)
-    );
+    return i16x3(NwbMaterialLoadShortAtBase(material, storageByteOffset, byteOffset + 0u), NwbMaterialLoadShortAtBase(material, storageByteOffset, byteOffset + 2u), NwbMaterialLoadShortAtBase(material, storageByteOffset, byteOffset + 4u));
 }
 
 i16x4 NwbMaterialLoadShort4AtBase(const NwbMeshMaterialContext material, const u32 storageByteOffset, const u32 byteOffset){
@@ -193,11 +177,7 @@ u16x2 NwbMaterialLoadUShort2AtBase(const NwbMeshMaterialContext material, const 
 }
 
 u16x3 NwbMaterialLoadUShort3AtBase(const NwbMeshMaterialContext material, const u32 storageByteOffset, const u32 byteOffset){
-    return u16x3(
-        NwbMaterialLoadUShortAtBase(material, storageByteOffset, byteOffset + 0u),
-        NwbMaterialLoadUShortAtBase(material, storageByteOffset, byteOffset + 2u),
-        NwbMaterialLoadUShortAtBase(material, storageByteOffset, byteOffset + 4u)
-    );
+    return u16x3(NwbMaterialLoadUShortAtBase(material, storageByteOffset, byteOffset + 0u), NwbMaterialLoadUShortAtBase(material, storageByteOffset, byteOffset + 2u), NwbMaterialLoadUShortAtBase(material, storageByteOffset, byteOffset + 4u));
 }
 
 u16x4 NwbMaterialLoadUShort4AtBase(const NwbMeshMaterialContext material, const u32 storageByteOffset, const u32 byteOffset){
@@ -214,11 +194,7 @@ i32x2u NwbMaterialLoadInt2AtBase(const NwbMeshMaterialContext material, const u3
 }
 
 i32x3u NwbMaterialLoadInt3AtBase(const NwbMeshMaterialContext material, const u32 storageByteOffset, const u32 byteOffset){
-    return i32x3u(
-        NwbMaterialLoadIntAtBase(material, storageByteOffset, byteOffset + 0u),
-        NwbMaterialLoadIntAtBase(material, storageByteOffset, byteOffset + 4u),
-        NwbMaterialLoadIntAtBase(material, storageByteOffset, byteOffset + 8u)
-    );
+    return i32x3u(NwbMaterialLoadIntAtBase(material, storageByteOffset, byteOffset + 0u), NwbMaterialLoadIntAtBase(material, storageByteOffset, byteOffset + 4u), NwbMaterialLoadIntAtBase(material, storageByteOffset, byteOffset + 8u));
 }
 
 i32x4 NwbMaterialLoadInt4AtBase(const NwbMeshMaterialContext material, const u32 storageByteOffset, const u32 byteOffset){
@@ -235,11 +211,7 @@ u32x2u NwbMaterialLoadUInt2AtBase(const NwbMeshMaterialContext material, const u
 }
 
 u32x3u NwbMaterialLoadUInt3AtBase(const NwbMeshMaterialContext material, const u32 storageByteOffset, const u32 byteOffset){
-    return u32x3u(
-        NwbMaterialLoadUIntAtBase(material, storageByteOffset, byteOffset + 0u),
-        NwbMaterialLoadUIntAtBase(material, storageByteOffset, byteOffset + 4u),
-        NwbMaterialLoadUIntAtBase(material, storageByteOffset, byteOffset + 8u)
-    );
+    return u32x3u(NwbMaterialLoadUIntAtBase(material, storageByteOffset, byteOffset + 0u), NwbMaterialLoadUIntAtBase(material, storageByteOffset, byteOffset + 4u), NwbMaterialLoadUIntAtBase(material, storageByteOffset, byteOffset + 8u));
 }
 
 u32x4 NwbMaterialLoadUInt4AtBase(const NwbMeshMaterialContext material, const u32 storageByteOffset, const u32 byteOffset){
@@ -256,11 +228,7 @@ f32x2u NwbMaterialLoadFloat2AtBase(const NwbMeshMaterialContext material, const 
 }
 
 f32x3u NwbMaterialLoadFloat3AtBase(const NwbMeshMaterialContext material, const u32 storageByteOffset, const u32 byteOffset){
-    return f32x3u(
-        NwbMaterialLoadFloatAtBase(material, storageByteOffset, byteOffset + 0u),
-        NwbMaterialLoadFloatAtBase(material, storageByteOffset, byteOffset + 4u),
-        NwbMaterialLoadFloatAtBase(material, storageByteOffset, byteOffset + 8u)
-    );
+    return f32x3u(NwbMaterialLoadFloatAtBase(material, storageByteOffset, byteOffset + 0u), NwbMaterialLoadFloatAtBase(material, storageByteOffset, byteOffset + 4u), NwbMaterialLoadFloatAtBase(material, storageByteOffset, byteOffset + 8u));
 }
 
 f32x4 NwbMaterialLoadFloat4AtBase(const NwbMeshMaterialContext material, const u32 storageByteOffset, const u32 byteOffset){

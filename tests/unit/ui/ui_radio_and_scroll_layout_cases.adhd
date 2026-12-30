@@ -472,16 +472,7 @@ void VerifyUiRadioGroupStateTests_ResetRetiresSelectionSnapshotsEvenWhenAlreadyE
 
 
 void VerifyUiScrollLayoutTests_EmptyContentUsesFullPaddedViewportAndEmptyVisibleRange(){
-    const auto placementResult = CalculateScrollPlacement(
-        Rect(10.0f, 20.0f, 200.0f, 120.0f),
-        Rect(0.0f, 0.0f, 400.0f, 300.0f),
-        Insets(8.0f, 6.0f, 4.0f, 14.0f),
-        12.0f,
-        16.0f,
-        0u,
-        20.0f,
-        500.0
-    );
+    const auto placementResult = CalculateScrollPlacement(Rect(10.0f, 20.0f, 200.0f, 120.0f), Rect(0.0f, 0.0f, 400.0f, 300.0f), Insets(8.0f, 6.0f, 4.0f, 14.0f), 12.0f, 16.0f, 0u, 20.0f, 500.0);
     ASSERT_TRUE(placementResult.has_value());
     const ScrollPlacement placement = placementResult.value();
     ExpectUiRect(placement.viewport, Rect(18.0f, 26.0f, 188.0f, 100.0f));
@@ -795,16 +786,7 @@ void VerifyUiScrollbarLayoutTests_DisjointAndZeroAreaClipsKeepOffsetsAndLogicalB
 
 void VerifyUiScrollbarLayoutTests_ExcessivePaddingCollapsesViewportWithoutNegativeTracks(){
     const Rect bounds = Rect(10.0f, 20.0f, 100.0f, 80.0f);
-    const auto placementResult = CalculateScrollViewportPlacement(
-        bounds,
-        bounds,
-        Insets(200.0f, 120.0f, 200.0f, 120.0f),
-        Point(399.0f, 300.0f),
-        1.0f,
-        Point(60.0f, 70.0f),
-        12.0f,
-        16.0f
-    );
+    const auto placementResult = CalculateScrollViewportPlacement(bounds, bounds, Insets(200.0f, 120.0f, 200.0f, 120.0f), Point(399.0f, 300.0f), 1.0f, Point(60.0f, 70.0f), 12.0f, 16.0f);
     ASSERT_TRUE(placementResult.has_value());
     const ScrollViewportPlacement placement = placementResult.value();
     ExpectUiRect(placement.viewport, Rect(110.0f, 100.0f, 0.0f, 0.0f));

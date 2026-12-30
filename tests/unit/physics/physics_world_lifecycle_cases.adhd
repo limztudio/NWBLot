@@ -163,10 +163,7 @@ void VerifyPhysicsEdgeCases_BodyComponentCollisionAndDebugDrawParity(){
             const Contact c = wakeWorld.m_contacts[ci];
             if((c.flags & cast<u32>(ContactFlags::Alive)) == 0u)
                 continue;
-            const b8 isKinPair =
-                (c.edges[0u].bodyId == sleepDynId.index && c.edges[1u].bodyId == kinId.index)
-                || (c.edges[1u].bodyId == sleepDynId.index && c.edges[0u].bodyId == kinId.index)
-            ;
+            const b8 isKinPair = (c.edges[0u].bodyId == sleepDynId.index && c.edges[1u].bodyId == kinId.index) || (c.edges[1u].bodyId == sleepDynId.index && c.edges[0u].bodyId == kinId.index);
             if(isKinPair && (c.flags & cast<u32>(ContactFlags::Touching)) != 0u){
                 linkedKinContact = (c.colorIndex != s_NullIndex && c.islandId != s_NullIndex);
                 break;
@@ -223,11 +220,7 @@ void VerifyPhysicsEdgeCases_BodyComponentCollisionAndDebugDrawParity(){
 
         MassData customMd;
         customMd.setCenterMass(VectorSingle(0.0f), 4.0f);
-        customMd.inertia = Mat3(
-            VectorSingle(1.0f, 0.0f, 0.0f, 0.0f),
-            VectorSingle(0.0f, 1.0f, 0.0f, 0.0f),
-            VectorSingle(0.0f, 0.0f, 1.0f, 0.0f)
-        );
+        customMd.inertia = Mat3(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
         EXPECT_TRUE(massHullWorld.setBodyMassData(massId, customMd));
         const Body mb = massHullWorld.m_bodies[massId.index];
         const BodySim msim = massHullWorld.m_solverSets[mb.setIndex].sims[mb.localIndex];
@@ -569,11 +562,7 @@ void VerifyPhysicsEdgeCases_EntityLifecycleOriginShiftsAndContactWarmStarting(){
 
         MassData md;
         md.setCenterMass(VectorSingle(0.0f), 2.0f);
-        md.inertia = Mat3(
-            VectorSingle(1.0f, 0.0f, 0.0f, 0.0f),
-            VectorSingle(0.0f, 1.0f, 0.0f, 0.0f),
-            VectorSingle(0.0f, 0.0f, 1.0f, 0.0f)
-        );
+        md.inertia = Mat3(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
         EXPECT_TRUE(mw.setBodyMassData(bId, md));
         EXPECT_TRUE(mw.isBodyAwake(bId));
 

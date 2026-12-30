@@ -59,14 +59,7 @@ EntityID ResolveFrameSkinningSkeletonEntityWithCache(
 }
 
 EntityID ResolveFrameSkinningSkeletonEntity(mut MeshSkinningSystem system, const EntityID fallbackEntity, const SkinnedMeshBindingComponent binding){
-    return ResolveFrameSkinningSkeletonEntityWithCache(
-        system.m_world,
-        system.m_frameSceneNameIndex,
-        system.m_frameSceneNameIndexBuilt,
-        system.m_unresolvedSkeletonQueries,
-        fallbackEntity,
-        binding
-    );
+    return ResolveFrameSkinningSkeletonEntityWithCache(system.m_world, system.m_frameSceneNameIndex, system.m_frameSceneNameIndexBuilt, system.m_unresolvedSkeletonQueries, fallbackEntity, binding);
 }
 
 b8 ShouldRepackSkinnedMeshNormals(const b8 hasActiveSkin, const b8 copiesRestStreams, const b8 hasAttributeBuffer){
@@ -84,33 +77,11 @@ SkinningFramePlanFlags BuildSkinningFramePlanFlags(const b8 hasActiveSkin, const
     return out;
 }
 
-b8 CanConfirmGraphOwnedSkinningDispatch(
-    const b8 updatesMeshletBounds,
-    const b8 hasLocalBoundsResource,
-    const b8 hasMeshletLocalBoundsResource,
-    const u32 resourcesEditRevision,
-    const u32 commitEditRevision,
-    const b8 buffersMatch,
-    const b8 handlesMatch
-){
-    return
-        updatesMeshletBounds
-        && hasLocalBoundsResource
-        && hasMeshletLocalBoundsResource
-        && resourcesEditRevision == commitEditRevision
-        && buffersMatch
-        && handlesMatch
-    ;
+b8 CanConfirmGraphOwnedSkinningDispatch(const b8 updatesMeshletBounds, const b8 hasLocalBoundsResource, const b8 hasMeshletLocalBoundsResource, const u32 resourcesEditRevision, const u32 commitEditRevision, const b8 buffersMatch, const b8 handlesMatch){
+    return updatesMeshletBounds && hasLocalBoundsResource && hasMeshletLocalBoundsResource && resourcesEditRevision == commitEditRevision && buffersMatch && handlesMatch;
 }
 
-b8 ValidateFramePlanDispatchState(
-    const u64 handleValue,
-    const b8 hasBoundsPipelines,
-    const b8 hasActiveSkin,
-    const b8 hasActiveSkinResourcesAndPipeline,
-    const b8 repacksNormals,
-    const b8 hasRepackPipeline
-){
+b8 ValidateFramePlanDispatchState(const u64 handleValue, const b8 hasBoundsPipelines, const b8 hasActiveSkin, const b8 hasActiveSkinResourcesAndPipeline, const b8 repacksNormals, const b8 hasRepackPipeline){
     if(!hasBoundsPipelines){
         error("MeshSkinningSystem: runtime mesh '{}' has incomplete graph-owned dispatch state", handleValue);
         return false;
@@ -130,11 +101,7 @@ void LogSkinningFramePlanError(const StringView actionLabel, const StringView de
     error("MeshSkinningSystem: failed to {} {} for runtime mesh '{}'", actionLabel, detailLabel, handleValue);
 }
 
-void ConfirmMeshSkinningInstanceDispatch(
-    const MeshSkinningGraphDispatchPlan plan,
-    const MeshSkinningRuntimeResources resources,
-    mut MeshSkinningRuntimeInstance instance
-){
+void ConfirmMeshSkinningInstanceDispatch(const MeshSkinningGraphDispatchPlan plan, const MeshSkinningRuntimeResources resources, mut MeshSkinningRuntimeInstance instance){
     if(instance.editRevision != plan.submissionCommit.editRevision)
         return;
     if(!CanConfirmGraphOwnedSkinningDispatch(
@@ -201,13 +168,7 @@ b8 PopulateFrameRuntimeSkinPayload(
     return BuildRuntimeSkinPayload(instance, jointPalette, Optional<SkinningComponentView<SkeletonPoseComponent>>(), payload);
 }
 
-usize HashSkinningPoseKey(
-    const Name sourceName,
-    const u32 skinningMode,
-    const b8 hasActiveSkin,
-    const b8 hasAttributeBuffer,
-    const Span<SkeletonJointMatrix> joints
-){
+usize HashSkinningPoseKey(const Name sourceName, const u32 skinningMode, const b8 hasActiveSkin, const b8 hasAttributeBuffer, const Span<SkeletonJointMatrix> joints){
     usize seed = HashValue(sourceName.hash());
     seed = HashCombineValue(seed, skinningMode);
     usize flags = 0u;
@@ -229,15 +190,7 @@ usize HashSkinningPoseKey(
     return seed;
 }
 
-Optional<RuntimeMeshHandle> TryFindMatchingSkinningPoseLeader(
-    const MeshSkinningSystem system,
-    const Name sourceName,
-    const u32 skinningMode,
-    const b8 hasActiveSkin,
-    const b8 hasAttributeBuffer,
-    const usize poseHash,
-    const Span<SkeletonJointMatrix> joints
-){
+Optional<RuntimeMeshHandle> TryFindMatchingSkinningPoseLeader(const MeshSkinningSystem system, const Name sourceName, const u32 skinningMode, const b8 hasActiveSkin, const b8 hasAttributeBuffer, const usize poseHash, const Span<SkeletonJointMatrix> joints){
     const auto head = system.m_framePoseBucketHead.find(poseHash);
     if(head == system.m_framePoseBucketHead.end())
         return Optional<RuntimeMeshHandle>();
@@ -259,15 +212,7 @@ Optional<RuntimeMeshHandle> TryFindMatchingSkinningPoseLeader(
     return Optional<RuntimeMeshHandle>();
 }
 
-void RegisterSkinningPoseLeader(
-    mut MeshSkinningSystem system,
-    const EntityID entity,
-    const MeshSkinningRuntimeInstance instance,
-    const u32 skinningMode,
-    const b8 hasActiveSkin,
-    const usize poseHash,
-    const Span<SkeletonJointMatrix> joints
-){
+void RegisterSkinningPoseLeader(mut MeshSkinningSystem system, const EntityID entity, const MeshSkinningRuntimeInstance instance, const u32 skinningMode, const b8 hasActiveSkin, const usize poseHash, const Span<SkeletonJointMatrix> joints){
     CachedSkinningPoseBucket bucket;
     bucket.sourceName = instance.sourceName;
     bucket.leaderHandle = instance.handle;
@@ -355,12 +300,7 @@ NwbRuntimeMeshBounds ComputeConservativeSkinningLocalBounds(
         const VectorSingle h = (jMax - jMin) * 0.5f;
         const VectorSingle c4 = VectorSingle(c.x, c.y, c.z, 1.0f);
         const VectorSingle xc = VectorSingle(Dot(row0, c4), Dot(row1, c4), Dot(row2, c4), 0.0f);
-        const VectorSingle xh = VectorSingle(
-            Dot(Abs(VectorSingle(row0.xyz, 0.0f)), h),
-            Dot(Abs(VectorSingle(row1.xyz, 0.0f)), h),
-            Dot(Abs(VectorSingle(row2.xyz, 0.0f)), h),
-            0.0f
-        );
+        const VectorSingle xh = VectorSingle(Dot(Abs(VectorSingle(row0.xyz, 0.0f)), h), Dot(Abs(VectorSingle(row1.xyz, 0.0f)), h), Dot(Abs(VectorSingle(row2.xyz, 0.0f)), h), 0.0f);
         const VectorSingle boxMin = xc - xh;
         const VectorSingle boxMax = xc + xh;
         animMin = Min(animMin, boxMin);
@@ -378,28 +318,16 @@ NwbRuntimeMeshBounds ComputeConservativeSkinningLocalBounds(
             continue;
         const VectorSingle curMin = VectorSingle(bandMin[b]);
         const VectorSingle curMax = VectorSingle(bandMax[b]);
-        const VectorSingle bPad = Max(
-            VectorSingle(2.5e-3f, 2.5e-3f, 2.5e-3f, 0.0f),
-            (Abs(curMin) + Abs(curMax)) * VectorSingle(2.5e-3f, 2.5e-3f, 2.5e-3f, 0.0f)
-        );
+        const VectorSingle bPad = Max(VectorSingle(2.5e-3f, 2.5e-3f, 2.5e-3f, 0.0f), (Abs(curMin) + Abs(curMax)) * VectorSingle(2.5e-3f, 2.5e-3f, 2.5e-3f, 0.0f));
         outBandMin[b] = f32x4(curMin - bPad);
         outBandMax[b] = f32x4(curMax + bPad);
     }
     outBandMask = bandMask;
-    const VectorSingle pad = Max(
-        VectorSingle(2.5e-3f, 2.5e-3f, 2.5e-3f, 0.0f),
-        (Abs(animMin) + Abs(animMax)) * VectorSingle(2.5e-3f, 2.5e-3f, 2.5e-3f, 0.0f)
-    );
+    const VectorSingle pad = Max(VectorSingle(2.5e-3f, 2.5e-3f, 2.5e-3f, 0.0f), (Abs(animMin) + Abs(animMax)) * VectorSingle(2.5e-3f, 2.5e-3f, 2.5e-3f, 0.0f));
     return MakeRuntimeMeshLocalBounds(animMin - pad, animMax + pad);
 }
 
-void BuildConservativeSkinningMeshletSubranges(
-    const MeshSkinningRuntimeInstance instance,
-    const b8 hasActiveSkin,
-    const u32 skinningMode,
-    const Span<SkeletonJointMatrix> jointPalette,
-    mut Vector<MeshletConservativeSubrange> outSubranges
-){
+void BuildConservativeSkinningMeshletSubranges(const MeshSkinningRuntimeInstance instance, const b8 hasActiveSkin, const u32 skinningMode, const Span<SkeletonJointMatrix> jointPalette, mut Vector<MeshletConservativeSubrange> outSubranges){
     outSubranges.clear();
     if(instance.meshlets.empty() || instance.restPositions.empty())
         return;
@@ -473,12 +401,7 @@ void BuildConservativeSkinningMeshletSubranges(
                     if((w >= -eps && w <= eps) || jid >= jointCount || jointInvertible[jid] == 0u)
                         continue;
                     const SkeletonJointMatrix mat = jointPalette[jid];
-                    const VectorSingle xf(
-                        Dot(VectorSingle(mat[0u]), pos4),
-                        Dot(VectorSingle(mat[1u]), pos4),
-                        Dot(VectorSingle(mat[2u]), pos4),
-                        0.0f
-                    );
+                    const VectorSingle xf(Dot(VectorSingle(mat[0u]), pos4), Dot(VectorSingle(mat[1u]), pos4), Dot(VectorSingle(mat[2u]), pos4), 0.0f);
                     skinned = skinned + cast<f32>(w) * xf;
                     totalWeight = totalWeight + w;
                 }
@@ -497,10 +420,7 @@ void BuildConservativeSkinningMeshletSubranges(
             outSubranges.clear();
             return;
         }
-        const VectorSingle pad = Max(
-            VectorSingle(2.0e-3f, 2.0e-3f, 2.0e-3f, 0.0f),
-            (Abs(boxMin) + Abs(boxMax)) * VectorSingle(2.0e-3f, 2.0e-3f, 2.0e-3f, 0.0f)
-        );
+        const VectorSingle pad = Max(VectorSingle(2.0e-3f, 2.0e-3f, 2.0e-3f, 0.0f), (Abs(boxMin) + Abs(boxMax)) * VectorSingle(2.0e-3f, 2.0e-3f, 2.0e-3f, 0.0f));
         MeshletConservativeSubrange sr;
         sr.firstIndex = ml.primitiveOffset;
         sr.indexCount = idxCount;
@@ -571,13 +491,7 @@ b8 MeshSkinningSystem::collectFrameSkinningPlan(const EntityID entity, const Ski
             instance.conservativeAnimatedBandMax,
             instance.conservativeAnimatedBandMask
         );
-        BuildConservativeSkinningMeshletSubranges(
-            instance,
-            hasActiveSkin,
-            payload.resolvedSkinningMode,
-            jointPaletteUpload,
-            instance.conservativeMeshletSubranges
-        );
+        BuildConservativeSkinningMeshletSubranges(instance, hasActiveSkin, payload.resolvedSkinningMode, jointPaletteUpload, instance.conservativeMeshletSubranges);
         if(!instance.conservativeMeshletSubranges.empty() && instance.conservativeAnimatedBounds.valid()){
             const f32 animMinY = instance.conservativeAnimatedBounds.minBounds.y;
             const f32 invAnimBandSpanY = cast<f32>(s_RuntimeMeshBandBoundsCount) / Max(instance.conservativeAnimatedBounds.maxBounds.y - animMinY, 1.0e-3f);
@@ -688,10 +602,7 @@ b8 MeshSkinningFramePlanBuilder::declare(mut MeshSkinningGraphDispatchPlan plan)
     if(plan.copiedRestStreams && !this.declareRestToSkinnedCopy(instance, plan))
         return false;
     if(plan.hasActiveSkin){
-        const Span<SkeletonJointMatrix> jointPaletteUpload = Span<SkeletonJointMatrix>(this.m_system.m_frameUploadJoints).subspan(
-            plan.jointPaletteUploadOffset,
-            cast<usize>(plan.jointCount)
-        );
+        const Span<SkeletonJointMatrix> jointPaletteUpload = Span<SkeletonJointMatrix>(this.m_system.m_frameUploadJoints).subspan(plan.jointPaletteUploadOffset, cast<usize>(plan.jointCount));
         if(!this.declareJointPaletteUpload(instance, jointPaletteUpload, plan))
             return false;
     }
@@ -784,11 +695,7 @@ b8 MeshSkinningFramePlanBuilder::declareJointPaletteUpload(const MeshSkinningRun
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 DispatchSkinningDeformationPlan(
-    const MeshSkinningGraphDispatchPlan plan,
-    const GpuTaskRecordContext context,
-    mut GpuKernelCommandContext ctx
-){
+b8 DispatchSkinningDeformationPlan(const MeshSkinningGraphDispatchPlan plan, const GpuTaskRecordContext context, mut GpuKernelCommandContext ctx){
     if(!plan.hasActiveSkin)
         return false;
 
@@ -804,8 +711,7 @@ b8 DispatchSkinningDeformationPlan(
     const b8 attributeSkins = context.declarations.borrowBuffer(plan.attributeSkinResource).has_value();
     const b8 skinInfluences = context.declarations.borrowBuffer(plan.skinResource).has_value();
     const b8 jointPalette = context.declarations.borrowBuffer(plan.jointPaletteResource).has_value();
-    if(!skinnedPosition || !restPosition || !restNormal || !restTangent || !skinnedNormal || !skinnedTangent || !meshletDesc || !meshletPositionRefDeltas || !meshletAttributeRefDeltas
-        || !attributeSkins || !skinInfluences || !jointPalette)
+    if(!skinnedPosition || !restPosition || !restNormal || !restTangent || !skinnedNormal || !skinnedTangent || !meshletDesc || !meshletPositionRefDeltas || !meshletAttributeRefDeltas || !attributeSkins || !skinInfluences || !jointPalette)
         return false;
 
     return GpuDispatchGroups(
@@ -833,11 +739,7 @@ b8 DispatchSkinningDeformationPlan(
     );
 }
 
-b8 DispatchSkinningBoundsPlan(
-    const MeshSkinningGraphDispatchPlan plan,
-    const GpuTaskRecordContext context,
-    mut GpuKernelCommandContext ctx
-){
+b8 DispatchSkinningBoundsPlan(const MeshSkinningGraphDispatchPlan plan, const GpuTaskRecordContext context, mut GpuKernelCommandContext ctx){
     if(!plan.updatesMeshletBounds)
         return false;
 
@@ -868,11 +770,7 @@ b8 DispatchSkinningBoundsPlan(
     );
 }
 
-b8 DispatchSkinningRepackPlan(
-    const MeshSkinningGraphDispatchPlan plan,
-    const GpuTaskRecordContext context,
-    mut GpuKernelCommandContext ctx
-){
+b8 DispatchSkinningRepackPlan(const MeshSkinningGraphDispatchPlan plan, const GpuTaskRecordContext context, mut GpuKernelCommandContext ctx){
     const b8 skinnedNormal = context.declarations.borrowBuffer(plan.skinnedNormalResource).has_value();
     const b8 meshletAttributeRefDeltas = context.declarations.borrowBuffer(plan.meshletAttributeRefDeltaResource).has_value();
     const b8 attributeBuffer = context.declarations.borrowBuffer(plan.attributeResource).has_value();
@@ -937,8 +835,7 @@ b8 MeshSkinningSystem::recordGraphOwnedSkinningLocalBoundsBatch(const Span<MeshS
         return false;
     const u32 modeFlags = s_RuntimeMeshLocalBoundsModeStrictAllValid | s_RuntimeMeshLocalBoundsModeApplyMargin;
     for(const MeshSkinningLocalBoundsDispatch plan : dispatches){
-        if(!context.declarations.borrowBuffer(plan.meshletLocalBoundsResource).has_value()
-            || !context.declarations.borrowBuffer(plan.localBoundsResource).has_value())
+        if(!context.declarations.borrowBuffer(plan.meshletLocalBoundsResource).has_value() || !context.declarations.borrowBuffer(plan.localBoundsResource).has_value())
             return false;
         if(!GpuDispatchGroups(ctx, RuntimeMeshLocalBoundsPipeline, 1u, 1u, 1u, plan.meshletLocalBounds, plan.meshletCount, modeFlags, plan.localBounds))
             return false;

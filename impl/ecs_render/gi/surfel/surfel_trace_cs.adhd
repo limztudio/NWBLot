@@ -29,20 +29,7 @@ class SurfelTracePipeline{
         const u32x3u groupID = GpuGroupId3();
         const u32x3u groupThreadID = GpuLocalIndex3();
         NwbGiSwTraceBackend backend;
-        NwbSurfelTraceDispatch<NwbGiSwTraceBackend>(
-            backend,
-            groupID,
-            groupThreadID,
-            constantsBuffer,
-            snapshotPool,
-            snapshotCellHead,
-            sceneShading,
-            lightList,
-            materialContextSlots,
-            pool,
-            guidePool,
-            counter
-        );
+        NwbSurfelTraceDispatch<NwbGiSwTraceBackend>(backend, groupID, groupThreadID, constantsBuffer, snapshotPool, snapshotCellHead, sceneShading, lightList, materialContextSlots, pool, guidePool, counter);
     }
 }
 

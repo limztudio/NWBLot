@@ -10,9 +10,7 @@
 
 class AvboitIntegratePipeline{
     [numthreads(s_ShaderAvboitIntegrateGroupSizeX)]
-    public void compute(
-        const NwbAvboitPushHeader pushHeader
-    ){
+    public void compute(const NwbAvboitPushHeader pushHeader){
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32 lowWidth = NwbAvboitPushLowWidth(pushHeader);
         const u32 lowHeight = NwbAvboitPushLowHeight(pushHeader);

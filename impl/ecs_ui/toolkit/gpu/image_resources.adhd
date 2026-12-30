@@ -56,14 +56,7 @@ class GpuImageResources : NoCopy{
         GpuSampledTextures textures;
         const Expected<GpuPageUploadResult> uploadedPage = textures.createAndUploadPage(
             this.m_graphics,
-            GpuPageTextureUploadDesc(
-                s_GpuGlyphPageTextureName,
-                Span<u8>(page.deref().pixels()),
-                cast<usize>(binding.width) * cast<usize>(binding.channelCount),
-                binding.width,
-                binding.height,
-                pageFormat
-            )
+            GpuPageTextureUploadDesc(s_GpuGlyphPageTextureName, Span<u8>(page.deref().pixels()), cast<usize>(binding.width) * cast<usize>(binding.channelCount), binding.width, binding.height, pageFormat)
         );
         if(!uploadedPage.has_value())
             return MakeUnexpected(Failure());
@@ -111,9 +104,12 @@ class GpuImageResources : NoCopy{
         mut Device device = this.m_graphics.getDevice();
         const SdfAtlasPageBinding binding = page.deref().binding();
         Format format = Format::RGBA8_UNORM;
-        if(binding.channelCount == 1u) format = Format::R8_UNORM;
-        else if(binding.channelCount == 2u) format = Format::RG8_UNORM;
-        else if(binding.channelCount == 3u) format = Format::RGB8_UNORM;
+        if(binding.channelCount == 1u)
+            format = Format::R8_UNORM;
+        else if(binding.channelCount == 2u)
+            format = Format::RG8_UNORM;
+        else if(binding.channelCount == 3u)
+            format = Format::RGB8_UNORM;
         u32 uploadChannels = binding.channelCount;
         if(ShouldExpandGpuRgbSdfUpload(binding.channelCount, SupportsTextureFormat(format, device))){
             format = Format::RGBA8_UNORM;
@@ -132,17 +128,7 @@ class GpuImageResources : NoCopy{
             uploadPixels = Span<u8>(expanded);
         }
         GpuSampledTextures textures;
-        const Expected<GpuPageUploadResult> uploadedPage = textures.createAndUploadPage(
-            this.m_graphics,
-            GpuPageTextureUploadDesc(
-                s_GpuSdfPageTextureName,
-                uploadPixels,
-                cast<usize>(binding.width) * uploadChannels,
-                binding.width,
-                binding.height,
-                format
-            )
-        );
+        const Expected<GpuPageUploadResult> uploadedPage = textures.createAndUploadPage(this.m_graphics, GpuPageTextureUploadDesc(s_GpuSdfPageTextureName, uploadPixels, cast<usize>(binding.width) * uploadChannels, binding.width, binding.height, format));
         if(!uploadedPage.has_value())
             return MakeUnexpected(Failure());
         version.deref().m_texture = uploadedPage.value().texture;
@@ -250,11 +236,7 @@ b8 ValidGpuClipMaskChain(const u32 headIndex, const Span<UiAnalyticClipRecord> c
     return cursor == s_ShaderUiInvalidEffectIndex;
 }
 
-b8 ValidGpuDrawCommandBindingsAndEffects(
-    const DrawCommand command,
-    const b8 allowLayerComposite,
-    const DrawSnapshot snapshot
-){
+b8 ValidGpuDrawCommandBindingsAndEffects(const DrawCommand command, const b8 allowLayerComposite, const DrawSnapshot snapshot){
     const Vector<SharedGlyphPage> glyphPages = snapshot.glyphPages();
     const Vector<SharedSdfAtlasPage> sdfPages = snapshot.sdfPages();
     const Vector<SharedImageSource> images = snapshot.textureImages();
@@ -274,11 +256,31 @@ b8 ValidGpuDrawCommandBindingsAndEffects(
     if(command.material == PaintMaterial::Solid || command.material == PaintMaterial::Skin)
         return command.glyphPageIndex == 0xffffffffu && command.sdfPageIndex == 0xffffffffu && command.sdfChannel == 0u && command.textureImageIndex == 0xffffffffu && command.effectIndex == s_ShaderUiInvalidEffectIndex;
     if(command.material == PaintMaterial::Glyph)
-        return cast<usize>(command.glyphPageIndex) < glyphCount && glyphPages[command.glyphPageIndex].deref().binding().channelCount == 1u && command.sdfPageIndex == 0xffffffffu && command.sdfChannel == 0u && command.textureImageIndex == 0xffffffffu && command.effectIndex == s_ShaderUiInvalidEffectIndex;
+        return
+            cast<usize>(command.glyphPageIndex) < glyphCount
+            && glyphPages[command.glyphPageIndex].deref().binding().channelCount == 1u
+            && command.sdfPageIndex == 0xffffffffu
+            && command.sdfChannel == 0u
+            && command.textureImageIndex == 0xffffffffu
+            && command.effectIndex == s_ShaderUiInvalidEffectIndex
+        ;
     if(command.material == PaintMaterial::ColorGlyph)
-        return cast<usize>(command.glyphPageIndex) < glyphCount && glyphPages[command.glyphPageIndex].deref().binding().channelCount == 4u && command.sdfPageIndex == 0xffffffffu && command.sdfChannel == 0u && command.textureImageIndex == 0xffffffffu && command.effectIndex == s_ShaderUiInvalidEffectIndex;
+        return
+            cast<usize>(command.glyphPageIndex) < glyphCount
+            && glyphPages[command.glyphPageIndex].deref().binding().channelCount == 4u
+            && command.sdfPageIndex == 0xffffffffu
+            && command.sdfChannel == 0u
+            && command.textureImageIndex == 0xffffffffu
+            && command.effectIndex == s_ShaderUiInvalidEffectIndex
+        ;
     if(command.material == PaintMaterial::SdfGlyph)
-        return command.glyphPageIndex == 0xffffffffu && cast<usize>(command.sdfPageIndex) < sdfCount && command.sdfChannel < sdfPages[command.sdfPageIndex].deref().binding().channelCount && command.textureImageIndex == 0xffffffffu && command.effectIndex == s_ShaderUiInvalidEffectIndex;
+        return
+            command.glyphPageIndex == 0xffffffffu
+            && cast<usize>(command.sdfPageIndex) < sdfCount
+            && command.sdfChannel < sdfPages[command.sdfPageIndex].deref().binding().channelCount
+            && command.textureImageIndex == 0xffffffffu
+            && command.effectIndex == s_ShaderUiInvalidEffectIndex
+        ;
     if(command.material == PaintMaterial::Image)
         return cast<usize>(command.textureImageIndex) < imageCount && command.glyphPageIndex == 0xffffffffu && command.sdfPageIndex == 0xffffffffu && command.sdfChannel == 0u && command.effectIndex == s_ShaderUiInvalidEffectIndex;
 
@@ -400,14 +402,7 @@ Expected<GpuGraphResourceId> TryDeclareGpuAtlasPage(
     if(!nameTable.resolvePair(slot, index, readyPrefix, texturePrefix, readyIdentity, textureIdentity))
         return MakeUnexpected(Failure());
     const Expected<GpuGraphResourceId, GpuSampledTextureImportError> texture = ImportGpuSampledTextureWithNames(
-        GpuSampledTextureImportDesc(
-            readyMarkerLabel,
-            kindLabel,
-            readinessToken,
-            textureMarkerLabel,
-            textureRef,
-            index
-        ),
+        GpuSampledTextureImportDesc(readyMarkerLabel, kindLabel, readinessToken, textureMarkerLabel, textureRef, index),
         readyIdentity,
         textureIdentity,
         graph,
@@ -415,27 +410,13 @@ Expected<GpuGraphResourceId> TryDeclareGpuAtlasPage(
     );
     if(!texture.has_value()){
         if(texture.error() == GpuSampledTextureImportError::Texture)
-            error(
-                "GpuRenderer: {} {} texture import failed (atlas={}, {}={}, generation={})"
-                , kindLabel
-                , index
-                , atlasIdentity
-                , slotWord
-                , bindingIndex
-                , bindingGeneration
-            );
+            error("GpuRenderer: {} {} texture import failed (atlas={}, {}={}, generation={})", kindLabel, index, atlasIdentity, slotWord, bindingIndex, bindingGeneration);
         return MakeUnexpected(Failure());
     }
     return texture.value();
 }
 
-Expected<GpuSampledGraphResources> DeclareGpuGlyphPages(
-    const DrawSnapshot snapshot,
-    const Vector<GpuVersion<GpuGlyphVersion>> versions,
-    mut GpuTaskGraph graph,
-    mut GpuSampledTextureNameTable nameTable,
-    mut GpuRasterResourceUses uses
-){
+Expected<GpuSampledGraphResources> DeclareGpuGlyphPages(const DrawSnapshot snapshot, const Vector<GpuVersion<GpuGlyphVersion>> versions, mut GpuTaskGraph graph, mut GpuSampledTextureNameTable nameTable, mut GpuRasterResourceUses uses){
     GpuSampledGraphResources resources;
     if(versions.size() != snapshot.glyphPages().size()){
         error("GpuRenderer: prepared glyph page count does not match the immutable snapshot");
@@ -469,13 +450,7 @@ Expected<GpuSampledGraphResources> DeclareGpuGlyphPages(
     return resources;
 }
 
-Expected<GpuSampledGraphResources> DeclareGpuSdfPages(
-    const DrawSnapshot snapshot,
-    const Vector<GpuVersion<GpuSdfAtlasVersion>> versions,
-    mut GpuTaskGraph graph,
-    mut GpuSampledTextureNameTable nameTable,
-    mut GpuRasterResourceUses uses
-){
+Expected<GpuSampledGraphResources> DeclareGpuSdfPages(const DrawSnapshot snapshot, const Vector<GpuVersion<GpuSdfAtlasVersion>> versions, mut GpuTaskGraph graph, mut GpuSampledTextureNameTable nameTable, mut GpuRasterResourceUses uses){
     GpuSampledGraphResources resources;
     if(versions.size() != snapshot.sdfPages().size()){
         error("GpuRenderer: prepared SDF page count does not match the immutable snapshot");
@@ -509,13 +484,7 @@ Expected<GpuSampledGraphResources> DeclareGpuSdfPages(
     return resources;
 }
 
-Expected<GpuSampledGraphResources> DeclareGpuTextureImages(
-    const DrawSnapshot snapshot,
-    const Vector<GpuVersion<GpuTextureImageVersion>> versions,
-    mut GpuTaskGraph graph,
-    mut GpuSampledTextureNameTable nameTable,
-    mut GpuRasterResourceUses uses
-){
+Expected<GpuSampledGraphResources> DeclareGpuTextureImages(const DrawSnapshot snapshot, const Vector<GpuVersion<GpuTextureImageVersion>> versions, mut GpuTaskGraph graph, mut GpuSampledTextureNameTable nameTable, mut GpuRasterResourceUses uses){
     GpuSampledGraphResources resources;
     if(versions.size() != snapshot.textureImages().size()){
         error("GpuRenderer: prepared texture image count does not match the immutable snapshot");
@@ -531,14 +500,7 @@ Expected<GpuSampledGraphResources> DeclareGpuTextureImages(
         if(!nameTable.resolvePair(2u, index, s_GpuTextureImageReadyPrefix, s_GpuTextureImagePrefix, readyIdentity, textureIdentity))
             return MakeUnexpected(Failure());
         const Expected<GpuGraphResourceId, GpuSampledTextureImportError> texture = ImportGpuSampledTextureWithNames(
-            GpuSampledTextureImportDesc(
-                s_GpuTextureImageReadyMarkerLabel,
-                "texture",
-                image.deref().m_texture.readinessToken,
-                s_GpuTextureImageMarkerLabel,
-                image.deref().m_texture.texture,
-                index
-            ),
+            GpuSampledTextureImportDesc(s_GpuTextureImageReadyMarkerLabel, "texture", image.deref().m_texture.readinessToken, s_GpuTextureImageMarkerLabel, image.deref().m_texture.texture, index),
             readyIdentity,
             textureIdentity,
             graph,

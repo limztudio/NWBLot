@@ -52,11 +52,7 @@ class NwbHardwareTransparentStream{
 
 u32x3u NwbHwShadowWaveLoadTriIndices(const u32 slot, const u32 indexBase){
     const GpuBuffer<u32> indexBuffer = GpuBuffer<u32>(slot);
-    return u32x3u(
-        indexBuffer[indexBase + 0u],
-        indexBuffer[indexBase + 1u],
-        indexBuffer[indexBase + 2u]
-    );
+    return u32x3u(indexBuffer[indexBase + 0u], indexBuffer[indexBase + 1u], indexBuffer[indexBase + 2u]);
 }
 
 VectorSingle NwbHwShadowWaveLoadPos(const u32 slot, const u32 vertexIndex){
@@ -100,10 +96,7 @@ u32 NwbHwShadowFacing(const VectorSingle geometricNormal, const VectorSingle obj
 u32 NwbHwShadowCrossingFacing(const NwbRayTraceMaterialContextSlots contextSlots, const RayDesc ray, const NwbHardwareTransparentCrossing crossing){
     const NwbRtInstanceMaterial material = contextSlots.instanceMaterial.loadUniform(crossing.instance);
     const NwbMeshInstanceData instance = contextSlots.meshInstances.loadUniform(material.meshInstanceIndex);
-    return NwbHwShadowFacing(
-        NwbHwShadowGeometricNormal(material, crossing.primitive),
-        NwbHwShadowObjectDirection(instance, VectorSingle(ray.Direction, 0.0f))
-    );
+    return NwbHwShadowFacing(NwbHwShadowGeometricNormal(material, crossing.primitive), NwbHwShadowObjectDirection(instance, VectorSingle(ray.Direction, 0.0f)));
 }
 
 NwbHardwareTransparentCrossingOptics NwbHwShadowShadeCrossing(const NwbRayTraceMaterialContextSlots contextSlots, const RayDesc ray, const NwbHardwareTransparentCrossing crossing){
@@ -126,14 +119,8 @@ NwbHardwareTransparentCrossingOptics NwbHwShadowShadeCrossing(const NwbRayTraceM
     const VectorSingle instanceScale = VectorSingle(instance.scale, 1.0f);
     const VectorSingle instanceRotation = VectorSingle(instance.rotation);
 
-    const VectorSingle interpUv =
-        VectorSingle(a0.uv0.x, a0.uv0.y, 0.0f, 0.0f) * bary.x
-        + VectorSingle(a1.uv0.x, a1.uv0.y, 0.0f, 0.0f) * bary.y
-        + VectorSingle(a2.uv0.x, a2.uv0.y, 0.0f, 0.0f) * bary.z;
-    const VectorSingle worldNormal = NwbSafeNormalize(
-        NwbRotateVectorByQuaternion(objectNormal / instanceScale, instanceRotation),
-        VectorSingle(0.0f, 0.0f, 1.0f, 0.0f)
-    );
+    const VectorSingle interpUv = VectorSingle(a0.uv0.x, a0.uv0.y, 0.0f, 0.0f) * bary.x + VectorSingle(a1.uv0.x, a1.uv0.y, 0.0f, 0.0f) * bary.y + VectorSingle(a2.uv0.x, a2.uv0.y, 0.0f, 0.0f) * bary.z;
+    const VectorSingle worldNormal = NwbSafeNormalize(NwbRotateVectorByQuaternion(objectNormal / instanceScale, instanceRotation), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
     const VectorSingle worldPos = rayOrigin + rayDir * crossing.distance;
 
     NwbShadowHit hit;

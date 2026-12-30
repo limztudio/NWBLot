@@ -37,8 +37,19 @@ b8 GpuInferredDependencyCollector::InferredDependencyEqual::operator()(const usi
     return lhs.producer == rhs.producer && lhs.consumer == rhs.consumer && lhs.resource == rhs.resource && lhs.resourceVersion == rhs.resourceVersion && lhs.hazard == rhs.hazard;
 }
 
-GpuInferredDependencyCollector::GpuInferredDependencyCollector(Alloc::ScratchArena& arena, GraphicsVector<GpuTaskDependencyEdge>& edges, GraphicsVector<GpuTaskDependencyEdge>& inferredEdges, usize& explicitEdgeCount, usize& inferredEdgeCount, usize& resourceVersionEdgeCount)
-    : m_edges(edges), m_inferredEdges(inferredEdges), m_explicitEdgeCount(explicitEdgeCount), m_inferredEdgeCount(inferredEdgeCount), m_resourceVersionEdgeCount(resourceVersionEdgeCount)
+GpuInferredDependencyCollector::GpuInferredDependencyCollector(
+    Alloc::ScratchArena& arena,
+    GraphicsVector<GpuTaskDependencyEdge>& edges,
+    GraphicsVector<GpuTaskDependencyEdge>& inferredEdges,
+    usize& explicitEdgeCount,
+    usize& inferredEdgeCount,
+    usize& resourceVersionEdgeCount
+)
+    : m_edges(edges)
+    , m_inferredEdges(inferredEdges)
+    , m_explicitEdgeCount(explicitEdgeCount)
+    , m_inferredEdgeCount(inferredEdgeCount)
+    , m_resourceVersionEdgeCount(resourceVersionEdgeCount)
     , m_firstRawEdgeByConsumer(arena)
     , m_consumerRawEdgeCount(arena)
     , m_rawEdgeMeta(arena)

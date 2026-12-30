@@ -120,10 +120,7 @@ b8 BuildMeshSkinningGraphResourceUsesInto(const Span<MeshSkinningGraphDispatchPl
     for(const MeshSkinningGraphDispatchPlan plan : plans){
         if(!plan.updatesMeshletBounds)
             continue;
-        if(
-            !localBounds.add(plan.meshletLocalBoundsResource, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read)
-            || !localBounds.add(plan.localBoundsResource, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Write)
-        ){
+        if(!localBounds.add(plan.meshletLocalBoundsResource, ResourceStates::ShaderResource, GpuTaskResourceAccess::Read) || !localBounds.add(plan.localBoundsResource, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Write)){
             ReportSkinningGraphResourceUseError(SkinningGraphResourceUseError::LocalBoundsUsesFailed);
             return false;
         }

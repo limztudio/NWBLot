@@ -189,12 +189,7 @@ class SurfelSpawnPipeline{
                 const u32 nextInCell = neighbour.nextInCell;
                 const u32 neighbourState = neighbour.sampleState;
                 const u32 neighbourLastSeen = neighbour.lastSeenFrame;
-                if(
-                    NwbSurfelIsAlive(neighbourState)
-                    && NwbSurfelSampleCount(neighbourState) >= s_ShaderSurfelSeedNeighborMinSampleCount
-                    && frameIndex - neighbourLastSeen <= maxAge
-                    && NwbSurfelSameCell(neighbour.cell, seedCell)
-                ){
+                if(NwbSurfelIsAlive(neighbourState) && NwbSurfelSampleCount(neighbourState) >= s_ShaderSurfelSeedNeighborMinSampleCount && frameIndex - neighbourLastSeen <= maxAge && NwbSurfelSameCell(neighbour.cell, seedCell)){
                     const VectorSingle delta = worldPosition - VectorSingle(neighbour.position, 0.0f);
                     const f32 dist = Length(delta.xyz);
                     const VectorSingle neighbourNormal = NwbUnpackOctNormalSnorm16(neighbour.packedNormal);

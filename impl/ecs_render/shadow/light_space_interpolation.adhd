@@ -8,26 +8,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbLightSpaceInterpolateBarycentrics(
-    const u32x2u pixel,
-    const u32x2u extent,
-    const VectorSingle clip0,
-    const VectorSingle clip1,
-    const VectorSingle clip2,
-    mut VectorSingle weights
-){
+b8 NwbLightSpaceInterpolateBarycentrics(const u32x2u pixel, const u32x2u extent, const VectorSingle clip0, const VectorSingle clip1, const VectorSingle clip2, mut VectorSingle weights){
     weights = VectorSingle(0.0f);
     if(extent.x == 0u || extent.y == 0u || pixel.x >= extent.x || pixel.y >= extent.y)
         return false;
     if(!IsFinite(clip0) || !IsFinite(clip1) || !IsFinite(clip2))
         return false;
 
-    const VectorSingle ndc = VectorSingle(
-        (cast<f32>(pixel.x) + 0.5f) * 2.0f / cast<f32>(extent.x) - 1.0f,
-        1.0f - (cast<f32>(pixel.y) + 0.5f) * 2.0f / cast<f32>(extent.y),
-        0.0f,
-        0.0f
-    );
+    const VectorSingle ndc = VectorSingle((cast<f32>(pixel.x) + 0.5f) * 2.0f / cast<f32>(extent.x) - 1.0f, 1.0f - (cast<f32>(pixel.y) + 0.5f) * 2.0f / cast<f32>(extent.y), 0.0f, 0.0f);
     const VectorSingle q0 = VectorSingle(clip0.xy - ndc.xy * clip0.w, 0.0f, 0.0f);
     const VectorSingle q1 = VectorSingle(clip1.xy - ndc.xy * clip1.w, 0.0f, 0.0f);
     const VectorSingle q2 = VectorSingle(clip2.xy - ndc.xy * clip2.w, 0.0f, 0.0f);
@@ -39,12 +27,7 @@ b8 NwbLightSpaceInterpolateBarycentrics(
     const VectorSingle a = q0 / scale;
     const VectorSingle b = q1 / scale;
     const VectorSingle c = q2 / scale;
-    const VectorSingle areas = VectorSingle(
-        b.x * c.y - b.y * c.x,
-        c.x * a.y - c.y * a.x,
-        a.x * b.y - a.y * b.x,
-        0.0f
-    );
+    const VectorSingle areas = VectorSingle(b.x * c.y - b.y * c.x, c.x * a.y - c.y * a.x, a.x * b.y - a.y * b.x, 0.0f);
     const f32 denominator = areas.x + areas.y + areas.z;
     if(!IsFinite(VectorSingle(areas.xyz, 0.0f)) || !IsFinite(denominator) || denominator == 0.0f)
         return false;

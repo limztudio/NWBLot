@@ -234,16 +234,10 @@ b8 RendererFramePipeline::validateResources(const u32 width, const u32 height, c
         entry.resourcesValidated = entry.feature.value().validateResources(this.m_graphics, width, height, sampleCount);
         if(!entry.resourcesValidated){
             if(this.m_graphics.isDeviceRecreationRequested()){
-                [essential] warning(
-                    "RendererSystem: render feature '{}' requested recreation during resource validation"
-                    , entry.feature.value().featureName().resolvedText()
-                );
+                [essential] warning("RendererSystem: render feature '{}' requested recreation during resource validation", entry.feature.value().featureName().resolvedText());
                 return false;
             }
-            warning(
-                "RendererSystem: render feature '{}' resource validation failed"
-                , entry.feature.value().featureName().resolvedText()
-            );
+            warning("RendererSystem: render feature '{}' resource validation failed", entry.feature.value().featureName().resolvedText());
         }
     }
 
@@ -311,8 +305,10 @@ b8 RendererFramePipeline::prepareResources(const FramebufferPtr framebuffer){
         return false;
     }
 
-    if(this.m_frameTargets.csgIntervalsEnabled() != this.isCsgFeatureEnabled()
-        || HasFrameTargetScaleFactorMismatch(this.m_frameTargets.surfelResolveFactor, this.m_raytracingSystem.requestedSurfelResolveFactor(), this.m_frameTargets.shadowReceiverFactor, this.m_raytracingSystem.requestedShadowReceiverFactor())){
+    if(
+        this.m_frameTargets.csgIntervalsEnabled() != this.isCsgFeatureEnabled()
+        || HasFrameTargetScaleFactorMismatch(this.m_frameTargets.surfelResolveFactor, this.m_raytracingSystem.requestedSurfelResolveFactor(), this.m_frameTargets.shadowReceiverFactor, this.m_raytracingSystem.requestedShadowReceiverFactor())
+    ){
         const TextureDesc presentationDesc = presentationFrame.backBuffer.texture.deref().getDescription();
         if(!this.validateResources(presentationDesc.width, presentationDesc.height, presentationDesc.sampleCount))
             return false;
@@ -466,32 +462,20 @@ b8 RendererFramePipeline::prepareResources(const FramebufferPtr framebuffer){
             entry.resourcesValidated = entry.feature.value().validateResources(this.m_graphics, deferredTargets.width, deferredTargets.height, 1u);
             if(!entry.resourcesValidated){
                 if(this.m_graphics.isDeviceRecreationRequested()){
-                    [essential] warning(
-                        "RendererSystem: render feature '{}' requested recreation during lazy validation"
-                        , entry.feature.value().featureName().resolvedText()
-                    );
+                    [essential] warning("RendererSystem: render feature '{}' requested recreation during lazy validation", entry.feature.value().featureName().resolvedText());
                     return false;
                 }
-                warning(
-                    "RendererSystem: render feature '{}' resource validation failed; skipping feature for this frame"
-                    , entry.feature.value().featureName().resolvedText()
-                );
+                warning("RendererSystem: render feature '{}' resource validation failed; skipping feature for this frame", entry.feature.value().featureName().resolvedText());
                 continue;
             }
         }
         entry.framePrepared = entry.feature.value().prepareFrame(this.m_world, this.m_graphics, deferredTargets.width, deferredTargets.height);
         if(!entry.framePrepared){
             if(this.m_graphics.isDeviceRecreationRequested()){
-                [essential] warning(
-                    "RendererSystem: render feature '{}' requested recreation during preparation"
-                    , entry.feature.value().featureName().resolvedText()
-                );
+                [essential] warning("RendererSystem: render feature '{}' requested recreation during preparation", entry.feature.value().featureName().resolvedText());
                 return false;
             }
-            warning(
-                "RendererSystem: render feature '{}' preparation failed; skipping feature for this frame"
-                , entry.feature.value().featureName().resolvedText()
-            );
+            warning("RendererSystem: render feature '{}' preparation failed; skipping feature for this frame", entry.feature.value().featureName().resolvedText());
         }
     }
 
@@ -512,8 +496,7 @@ void RendererFramePipeline::syncGraphicsContributors(){
 
     if(CanEnableDebugRuntime()){
         const Optional<mut IDebugLineProvider> desiredLines = this.m_graphics.borrowDebugLineProvider();
-        const b8 linesChanged = desiredLines.has_value() != this.m_debugLineProvider.has_value()
-            || (desiredLines.has_value() && this.m_debugLineProvider.has_value() && !SameAddress(desiredLines.value(), this.m_debugLineProvider.value()));
+        const b8 linesChanged = desiredLines.has_value() != this.m_debugLineProvider.has_value() || (desiredLines.has_value() && this.m_debugLineProvider.has_value() && !SameAddress(desiredLines.value(), this.m_debugLineProvider.value()));
         if(linesChanged)
             this.setDebugLineProvider(desiredLines);
     }

@@ -23,13 +23,7 @@ GpuGraphResourceVersionId GpuAnalysis_MakeResourceVersionId(const u64 generation
     return id;
 }
 
-GpuTaskDependencyEdge GpuAnalysis_MakeEdge(
-    const GpuTaskId producer,
-    const GpuTaskId consumer,
-    const GpuGraphResourceId resource,
-    const GpuGraphResourceVersionId resourceVersion,
-    const GpuTaskHazardTypeEnum hazard
-){
+GpuTaskDependencyEdge GpuAnalysis_MakeEdge(const GpuTaskId producer, const GpuTaskId consumer, const GpuGraphResourceId resource, const GpuGraphResourceVersionId resourceVersion, const GpuTaskHazardTypeEnum hazard){
     GpuTaskDependencyEdge edge = GpuTaskDependencyEdge();
     edge.producer = producer;
     edge.consumer = consumer;
@@ -62,30 +56,14 @@ void GpuAnalysis_CheckPacketQueries(const usize taskCount){
             dependencies.push_back(dependency);
         const auto derivedNameResult = IndexedName(s_GpuCaseCompiledQueryTask, declarationIndex);
         ASSERT_TRUE(derivedNameResult.has_value());
-        const auto taskAdmission = AddTaskWithCommands(
-            derivedNameResult.value(),
-            "Compiled Query Task",
-            GraphicsCommands(),
-            scheduling,
-            GpuTaskTimingMetadata(),
-            dependencies,
-            graph
-        );
+        const auto taskAdmission = AddTaskWithCommands(derivedNameResult.value(), "Compiled Query Task", GraphicsCommands(), scheduling, GpuTaskTimingMetadata(), dependencies, graph);
         ASSERT_TRUE(taskAdmission.has_value());
         tasks[orderIndex] = taskAdmission.value();
         ASSERT_TRUE(tasks[orderIndex].valid());
     }
     Array<GpuTaskId, 1> backTaskDeps = Array<GpuTaskId, 1>();
     backTaskDeps[0u] = tasks.back();
-    const auto nextPacketTaskResult = AddTaskWithCommands(
-        s_GpuCaseCompiledQueryNextPacket,
-        "Next Packet",
-        GraphicsCommands(),
-        GpuTaskSchedulingHint(),
-        GpuTaskTimingMetadata(),
-        backTaskDeps,
-        graph
-    );
+    const auto nextPacketTaskResult = AddTaskWithCommands(s_GpuCaseCompiledQueryNextPacket, "Next Packet", GraphicsCommands(), GpuTaskSchedulingHint(), GpuTaskTimingMetadata(), backTaskDeps, graph);
     ASSERT_TRUE(nextPacketTaskResult.has_value());
     const GpuTaskId nextPacketTask = nextPacketTaskResult.value();
     ASSERT_TRUE(nextPacketTask.valid());
@@ -171,13 +149,7 @@ void VerifyGpuAnalysis_RejectsPartialColorWithoutAReadyTask(){
     EXPECT_FALSE(layer.validShape());
 }
 
-void GpuAnalysis_BuildVersionChain(
-    mut GpuTaskGraph graph,
-    const GpuGraphResourceVersionOriginEnum origin,
-    const usize taskCount,
-    const b8 disjointClobber,
-    const b8 overlappingClobber
-){
+void GpuAnalysis_BuildVersionChain(mut GpuTaskGraph graph, const GpuGraphResourceVersionOriginEnum origin, const usize taskCount, const b8 disjointClobber, const b8 overlappingClobber){
     usize minTasks = 2u;
     if(overlappingClobber)
         minTasks = 3u;
@@ -665,12 +637,7 @@ void VerifyGpuAnalysis_ReportsEarlierUncoveredVersionUseBeforeLaterDuplicate(){
     EXPECT_EQ(analysis.diagnostic().resourceVersion, versionUses[0u].version);
 }
 
-Expected<GpuTaskId> GpuAnalysis_AddIndexedTask(
-    mut GpuTaskGraph graph,
-    const usize taskIndex,
-    const Span<GpuTaskId> dependencies,
-    const Span<GpuTaskResourceUse> resourceUses
-){
+Expected<GpuTaskId> GpuAnalysis_AddIndexedTask(mut GpuTaskGraph graph, const usize taskIndex, const Span<GpuTaskId> dependencies, const Span<GpuTaskResourceUse> resourceUses){
     GpuTaskDesc desc = GpuTaskDesc();
     const auto resourceNameResult = IndexedName(s_GpuCaseTaskGraphAnalysisTask, taskIndex);
     if(!resourceNameResult.has_value())
@@ -701,12 +668,7 @@ void GpuAnalysis_ExpectEdgeEqual(const GpuTaskDependencyEdge expected, const Gpu
     EXPECT_EQ(actual.hazard, expected.hazard);
 }
 
-void GpuAnalysis_ExpectDagAnalysis(
-    const GpuTaskGraph graph,
-    const Span<GpuTaskDependencyEdge> expectedEdges,
-    mut TestScratchArena scratch,
-    mut GpuTaskGraphAnalysis analysis
-){
+void GpuAnalysis_ExpectDagAnalysis(const GpuTaskGraph graph, const Span<GpuTaskDependencyEdge> expectedEdges, mut TestScratchArena scratch, mut GpuTaskGraphAnalysis analysis){
     const GpuTaskGraphDeclarationReadView declarations = GpuTaskGraphDeclarationReadView(graph);
     ASSERT_TRUE(declarations.valid());
     const GpuTaskGraphCompiler compiler = GpuTaskGraphCompiler();
@@ -765,10 +727,7 @@ void GpuAnalysis_ExpectDagAnalysis(
             const GpuTaskId sourceTask = declarations.taskAt(source).id;
             const GpuTaskId destinationTask = declarations.taskAt(destination).id;
             EXPECT_EQ(schedulingReachability.reaches(sourceTask, destinationTask), reachable[source * taskCount + destination] != 0u);
-            EXPECT_EQ(
-                schedulingReachability.transitivelyIndependent(sourceTask, destinationTask),
-                source != destination && reachable[source * taskCount + destination] == 0u && reachable[destination * taskCount + source] == 0u
-            );
+            EXPECT_EQ(schedulingReachability.transitivelyIndependent(sourceTask, destinationTask), source != destination && reachable[source * taskCount + destination] == 0u && reachable[destination * taskCount + source] == 0u);
         }
     }
 
@@ -1052,13 +1011,7 @@ void VerifyGpuAnalysis_MatchesIndependentReferenceForPermutedDagsAndDuplicateDep
                     const GpuTaskId producer = MakeGpuTaskId(generation, cast<u32>(producerIndex));
                     dependencies.push_back(producer);
                     dependencies.push_back(producer);
-                    expectedEdges.push_back(GpuAnalysis_MakeEdge(
-                        producer,
-                        MakeGpuTaskId(generation, cast<u32>(consumerIndex)),
-                        GpuGraphResourceId(),
-                        GpuGraphResourceVersionId(),
-                        GpuTaskHazardType::Explicit
-                    ));
+                    expectedEdges.push_back(GpuAnalysis_MakeEdge(producer, MakeGpuTaskId(generation, cast<u32>(consumerIndex)), GpuGraphResourceId(), GpuGraphResourceVersionId(), GpuTaskHazardType::Explicit));
                 }
                 const auto taskResult = GpuAnalysis_AddIndexedTask(graph, consumerIndex, dependencies);
                 ASSERT_TRUE(taskResult.has_value());
@@ -1084,14 +1037,7 @@ void GpuAnalysis_RunInferredReasonPromotion(mut TestArena testArena, mut TestScr
     usize explicitCount = 0u;
     usize inferredCount = 0u;
     usize versionCount = 0u;
-    GpuInferredDependencyCollector collector = GpuInferredDependencyCollector(
-        scratch.scratchArena,
-        edges,
-        inferred,
-        explicitCount,
-        inferredCount,
-        versionCount
-    );
+    GpuInferredDependencyCollector collector = GpuInferredDependencyCollector(scratch.scratchArena, edges, inferred, explicitCount, inferredCount, versionCount);
     collector.reserve(20u);
     GpuTaskDependencyEdge edge = GpuTaskDependencyEdge();
     edge.producer = MakeGpuTaskId(1u, 0u);
@@ -1305,15 +1251,7 @@ void VerifyGpuAnalysis_ExtendsMergedGroupAfterLegalityWitnessFallsBackToGraphics
     GpuTaskSchedulingHint scheduling = GpuTaskSchedulingHint();
     scheduling.cost = GpuTaskCostHint::Large;
     const Span<GpuTaskId> emptyDeps = Span<GpuTaskId>();
-    const auto firstResult = AddTaskWithCommands(
-        s_GpuCaseTaskGraphAutomaticWitnessCompute,
-        "Automatic Witness Compute",
-        ComputeCommands(),
-        scheduling,
-        GpuTaskTimingMetadata(),
-        emptyDeps,
-        graph
-    );
+    const auto firstResult = AddTaskWithCommands(s_GpuCaseTaskGraphAutomaticWitnessCompute, "Automatic Witness Compute", ComputeCommands(), scheduling, GpuTaskTimingMetadata(), emptyDeps, graph);
     ASSERT_TRUE(firstResult.has_value());
     const GpuTaskId first = firstResult.value();
     ASSERT_TRUE(first.valid());
@@ -1324,30 +1262,14 @@ void VerifyGpuAnalysis_ExtendsMergedGroupAfterLegalityWitnessFallsBackToGraphics
     primaryGraphicsCommands.requiresPrimaryGraphicsQueue = true;
     Array<GpuTaskId, 1> firstDeps = Array<GpuTaskId, 1>();
     firstDeps[0u] = first;
-    const auto graphicsResult = AddTaskWithCommands(
-        s_GpuCaseTaskGraphAutomaticWitnessGraphics,
-        "Automatic Witness Graphics",
-        primaryGraphicsCommands,
-        scheduling,
-        GpuTaskTimingMetadata(),
-        firstDeps,
-        graph
-    );
+    const auto graphicsResult = AddTaskWithCommands(s_GpuCaseTaskGraphAutomaticWitnessGraphics, "Automatic Witness Graphics", primaryGraphicsCommands, scheduling, GpuTaskTimingMetadata(), firstDeps, graph);
     ASSERT_TRUE(graphicsResult.has_value());
     const GpuTaskId graphics = graphicsResult.value();
     ASSERT_TRUE(graphics.valid());
 
     Array<GpuTaskId, 1> graphicsDeps = Array<GpuTaskId, 1>();
     graphicsDeps[0u] = graphics;
-    const auto lastResult = AddTaskWithCommands(
-        s_GpuCaseTaskGraphAutomaticWitnessFinalCompute,
-        "Automatic Witness Final Compute",
-        ComputeCommands(),
-        scheduling,
-        GpuTaskTimingMetadata(),
-        graphicsDeps,
-        graph
-    );
+    const auto lastResult = AddTaskWithCommands(s_GpuCaseTaskGraphAutomaticWitnessFinalCompute, "Automatic Witness Final Compute", ComputeCommands(), scheduling, GpuTaskTimingMetadata(), graphicsDeps, graph);
     ASSERT_TRUE(lastResult.has_value());
     const GpuTaskId last = lastResult.value();
     ASSERT_TRUE(last.valid());
@@ -1394,15 +1316,7 @@ void VerifyGpuAnalysis_SplitsMergedGroupForDisjointExternalQueueContracts(){
     GpuTaskCommandRequirements commands = ComputeCommands();
     commands.externalQueue = queues[1u].id;
     const Span<GpuTaskId> emptyDeps = Span<GpuTaskId>();
-    const auto firstResult = AddTaskWithCommands(
-        s_GpuCaseTaskGraphAutomaticWitnessExternalCompute,
-        "Automatic Witness External Compute",
-        commands,
-        scheduling,
-        GpuTaskTimingMetadata(),
-        emptyDeps,
-        graph
-    );
+    const auto firstResult = AddTaskWithCommands(s_GpuCaseTaskGraphAutomaticWitnessExternalCompute, "Automatic Witness External Compute", commands, scheduling, GpuTaskTimingMetadata(), emptyDeps, graph);
     ASSERT_TRUE(firstResult.has_value());
     const GpuTaskId first = firstResult.value();
     ASSERT_TRUE(first.valid());
@@ -1411,15 +1325,7 @@ void VerifyGpuAnalysis_SplitsMergedGroupForDisjointExternalQueueContracts(){
     commands.externalQueue = queues[0u].id;
     Array<GpuTaskId, 1> firstDeps = Array<GpuTaskId, 1>();
     firstDeps[0u] = first;
-    const auto secondResult = AddTaskWithCommands(
-        s_GpuCaseTaskGraphAutomaticWitnessExternalGraphics,
-        "Automatic Witness External Graphics",
-        commands,
-        scheduling,
-        GpuTaskTimingMetadata(),
-        firstDeps,
-        graph
-    );
+    const auto secondResult = AddTaskWithCommands(s_GpuCaseTaskGraphAutomaticWitnessExternalGraphics, "Automatic Witness External Graphics", commands, scheduling, GpuTaskTimingMetadata(), firstDeps, graph);
     ASSERT_TRUE(secondResult.has_value());
     const GpuTaskId second = secondResult.value();
     ASSERT_TRUE(second.valid());

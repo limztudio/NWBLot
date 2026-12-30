@@ -38,15 +38,8 @@ const Array<StringView, s_ColorRoleCount> s_PaletteRoleNames(
 );
 static_assert(s_PaletteRoleNames.size() == s_ColorRoleCount);
 
-const Array<u32, 3u> s_BoundaryStageCounts( 128u, 129u, 128u);
-const Array<StringView, 6u> s_MalformedTypographyValues(
-    "",
-    "{}",
-    "{\"default_font_size\": 0.0}",
-    "{\"default_font_size\": 2049.0}",
-    "{\"default_font_size\": \"large\"}",
-    "{\"default_font_size\": 16.0, \"body\": 18.0}"
-);
+const Array<u32, 3u> s_BoundaryStageCounts(128u, 129u, 128u);
+const Array<StringView, 6u> s_MalformedTypographyValues("", "{}", "{\"default_font_size\": 0.0}", "{\"default_font_size\": 2049.0}", "{\"default_font_size\": \"large\"}", "{\"default_font_size\": 16.0, \"body\": 18.0}");
 const Array<StringView, 22u> s_InvalidCookOverrides(
     "asset.schema_version = 1;\r\n",
     "asset.schema_version = 2;\r\n",
@@ -824,17 +817,7 @@ void VerifyAssetsUiSkin_TextureValidationRejectsIdentityDimensionAndExtentMismat
         Texture texture(texName);
         MipLevelVector mips;
         Vector<u8> payload;
-        texture.setPayload(
-            width,
-            height,
-            mips,
-            payload,
-            dimension,
-            1u,
-            TexturePayloadFormat::UastcLdr4x4,
-            TextureAlphaMode::EmbeddedLdr,
-            s_TextureOpaqueAlphaUnorm8
-        );
+        texture.setPayload(width, height, mips, payload, dimension, 1u, TexturePayloadFormat::UastcLdr4x4, TextureAlphaMode::EmbeddedLdr, s_TextureOpaqueAlphaUnorm8);
         EXPECT_FALSE(skin.validateTexture(texture));
     }
 }

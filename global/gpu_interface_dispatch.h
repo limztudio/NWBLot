@@ -227,9 +227,7 @@ public:
         const SlotRecord* const record = slot.m_record.get();
         if(!record || !record->statefulInvoke)
             return false;
-        return record->statefulInvoke(state, &callback, [](void* const context, InterfaceT& instance){
-            (*static_cast<CallbackT*>(context))(instance);
-        });
+        return record->statefulInvoke(state, &callback, [](void* const context, InterfaceT& instance){ (*static_cast<CallbackT*>(context))(instance); });
     }
 };
 

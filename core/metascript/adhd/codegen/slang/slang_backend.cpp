@@ -16,12 +16,7 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 SlangBackend::CheckPortability(
-    const TranslationUnit& unit,
-    const SymbolTable& symbols,
-    MetaArena& arena,
-    MVector<ParseError>& errors
-){
+b8 SlangBackend::CheckPortability(const TranslationUnit& unit, const SymbolTable& symbols, MetaArena& arena, MVector<ParseError>& errors){
     SlangPortabilityChecker portabilityChecker(arena, symbols);
     return portabilityChecker.checkTranslationUnit(unit, errors);
 }

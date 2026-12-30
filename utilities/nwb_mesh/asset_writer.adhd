@@ -141,15 +141,7 @@ b8 WriteMeshAsset(const Path outputPath, const SourceMeshStreams mesh){
     if(!ValidatePlainMeshSourceSkin(CountSourceMeshStreams(mesh), mesh.vertexRefs, mesh.indices))
         return false;
 
-    const String doc = BuildMeshAssetDocumentText(
-        mesh.positions,
-        mesh.normals,
-        mesh.tangents,
-        mesh.uv0,
-        mesh.colors,
-        mesh.vertexRefs,
-        mesh.indices
-    );
+    const String doc = BuildMeshAssetDocumentText(mesh.positions, mesh.normals, mesh.tangents, mesh.uv0, mesh.colors, mesh.vertexRefs, mesh.indices);
     return WriteNwbTextFile(outputPath, s_MeshAssetTypeText, doc);
 }
 
@@ -183,31 +175,24 @@ b8 WriteModelAsset(const Path outputPath, const StringView meshName, const Optio
         skin = skinName.value();
         skeleton = skeletonName.value();
     }
-    const String doc = BuildModelAssetDocumentText(
-        meshName,
-        hasSkeletonAndSkin,
-        skin,
-        skeleton
-    );
+    const String doc = BuildModelAssetDocumentText(meshName, hasSkeletonAndSkin, skin, skeleton);
     return WriteNwbTextFile(outputPath, s_ModelAssetTypeText, doc);
 }
 
-b8 WriteAssetBunch(const Path outputPath, const SourceMeshStreams mesh, const Optional<StringView> skinName, const Optional<StringView> skeletonName, const Span<UfbxNode> skeletonJoints, const Span<JointMatrix> skeletonBindPoseMatrices, const Span<MeshSkinInfluence> skinInfluences, const Span<JointMatrix> inverseBindMatrices){
+b8 WriteAssetBunch(
+    const Path outputPath,
+    const SourceMeshStreams mesh,
+    const Optional<StringView> skinName,
+    const Optional<StringView> skeletonName,
+    const Span<UfbxNode> skeletonJoints,
+    const Span<JointMatrix> skeletonBindPoseMatrices,
+    const Span<MeshSkinInfluence> skinInfluences,
+    const Span<JointMatrix> inverseBindMatrices
+){
     String doc;
     doc.reserve(1024u + mesh.vertexRefs.size() * 48u + mesh.indices.size() * 8u);
     doc.append("mesh mesh;\n\n");
-    AppendMeshAssetBodyText(
-        mesh.positions,
-        mesh.normals,
-        mesh.tangents,
-        mesh.uv0,
-        mesh.colors,
-        mesh.vertexRefs,
-        mesh.indices,
-        s_MeshAssetTypeText,
-        "",
-        doc
-    );
+    AppendMeshAssetBodyText(mesh.positions, mesh.normals, mesh.tangents, mesh.uv0, mesh.colors, mesh.vertexRefs, mesh.indices, s_MeshAssetTypeText, "", doc);
 
     const b8 skinnedBunch = IsSkinnedAssetBunch(skinName.has_value(), skeletonName.has_value(), !skinInfluences.empty());
     if(skinnedBunch){
@@ -233,7 +218,16 @@ String BuildVirtualBasePath(const Path outputPath, const StringView virtualRoot)
     return BuildFbxVirtualBasePath(path, filename, virtualRoot);
 }
 
-b8 WriteNwbAsset(const Path outputPath, const SourceMeshStreams mesh, const StringView assetTypeText, const StringView virtualRoot, const b8 separateAssets, const Span<UfbxNode> skeletonJoints, const Span<JointMatrix> skeletonBindPoseMatrices, const Span<JointMatrix> inverseBindMatrices){
+b8 WriteNwbAsset(
+    const Path outputPath,
+    const SourceMeshStreams mesh,
+    const StringView assetTypeText,
+    const StringView virtualRoot,
+    const b8 separateAssets,
+    const Span<UfbxNode> skeletonJoints,
+    const Span<JointMatrix> skeletonBindPoseMatrices,
+    const Span<JointMatrix> inverseBindMatrices
+){
 
     const auto assetTypeResult = ParseAssetTypeText(assetTypeText);
     if(!assetTypeResult.has_value()){

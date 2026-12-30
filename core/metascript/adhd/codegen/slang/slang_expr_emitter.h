@@ -33,9 +33,7 @@ struct SlangKernelSemantics{
     }};
 
     [[nodiscard]] static u8 CallableMask(const MethodDecl* method)noexcept{
-        return method && !method->isSlangExtern && !SymbolTable::IsShaderEntrypoint(*method)
-            ? method->deducedKernelSemanticMask
-            : KernelSemanticBit::None;
+        return method && !method->isSlangExtern && !SymbolTable::IsShaderEntrypoint(*method) ? method->deducedKernelSemanticMask : KernelSemanticBit::None;
     }
 
     static void AppendArgs(const u8 mask, MString& out, b8& needComma){
@@ -239,23 +237,10 @@ struct SlangUniformityInfo{
 
     [[nodiscard]] b8 isParamUniform(const MethodDecl* method, MStringView name)const noexcept;
 
-    [[nodiscard]] b8 isExprUniform(
-        const Expr& expr,
-        const MethodDecl* activeMethod,
-        const ClassDecl* ownerClass,
-        const SymbolTable& symbols,
-        const SlangTypeEmitter& typeEmitter
-    )const noexcept;
+    [[nodiscard]] b8 isExprUniform(const Expr& expr, const MethodDecl* activeMethod, const ClassDecl* ownerClass, const SymbolTable& symbols, const SlangTypeEmitter& typeEmitter)const noexcept;
 };
 
-[[nodiscard]] const TypeRef* ResolveFallbackTypeRef(
-    const Expr& target,
-    const MethodDecl* activeMethod,
-    const ClassDecl* ownerClass,
-    const SymbolTable& symbols,
-    const SlangTypeEmitter* typeEmitter = nullptr,
-    u32 depth = 0u
-)noexcept;
+[[nodiscard]] const TypeRef* ResolveFallbackTypeRef(const Expr& target, const MethodDecl* activeMethod, const ClassDecl* ownerClass, const SymbolTable& symbols, const SlangTypeEmitter* typeEmitter = nullptr, u32 depth = 0u)noexcept;
 
 class SlangExprEmitter final{
 private:

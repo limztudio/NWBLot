@@ -28,18 +28,8 @@ class SmokeBoxBounds{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void ComputeCsgCutterTransforms(
-    const VectorSingle center,
-    const VectorSingle rotation,
-    mut MatrixSingle outWorldToShape,
-    mut MatrixSingle outShapeToWorld
-){
-    const MatrixSingle shapeToWorld = MatrixAffineTransformation(
-        VectorSingle(1.0f, 1.0f, 1.0f, 1.0f),
-        VectorSingle(0.0f, 0.0f, 0.0f, 0.0f),
-        rotation,
-        center
-    );
+void ComputeCsgCutterTransforms(const VectorSingle center, const VectorSingle rotation, mut MatrixSingle outWorldToShape, mut MatrixSingle outShapeToWorld){
+    const MatrixSingle shapeToWorld = MatrixAffineTransformation(VectorSingle(1.0f, 1.0f, 1.0f, 1.0f), VectorSingle(0.0f, 0.0f, 0.0f, 0.0f), rotation, center);
     outWorldToShape = Inverse(shapeToWorld);
     outShapeToWorld = shapeToWorld;
 }

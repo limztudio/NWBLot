@@ -82,7 +82,14 @@ class CsgRayProbePipeline{
             u32x3u triangle = triangles[i];
             if(reversed)
                 triangle = u32x3u(triangle.z, triangle.y, triangle.x);
-            const NwbCsgRayTriangleIntersection hit = this.probeTriangle(VectorSingle(positions[triangle.x], 0.0f), VectorSingle(positions[triangle.y], 0.0f), VectorSingle(positions[triangle.z], 0.0f), VectorSingle(2.0f, 2.0f, 2.0f, 0.0f), VectorSingle(-1.0f, -1.0f, -1.0f, 0.0f), true);
+            const NwbCsgRayTriangleIntersection hit = this.probeTriangle(
+                VectorSingle(positions[triangle.x], 0.0f),
+                VectorSingle(positions[triangle.y], 0.0f),
+                VectorSingle(positions[triangle.z], 0.0f),
+                VectorSingle(2.0f, 2.0f, 2.0f, 0.0f),
+                VectorSingle(-1.0f, -1.0f, -1.0f, 0.0f),
+                true
+            );
             if(hit.failure != 0u)
                 return false;
             if(!hit.hit || !hit.owned)

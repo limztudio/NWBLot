@@ -151,12 +151,7 @@ class SoftBodyParticleUploadRange{
     public usize count = 0u;
 }
 
-b8 AppendSoftBodyParticleUpload(
-    const SoftBodyGpuDeformDispatchItem item,
-    const GpuDispatchOutcome outcome,
-    const usize frameParticleCount,
-    mut Vector<SoftBodyParticleUploadRange> ranges
-){
+b8 AppendSoftBodyParticleUpload(const SoftBodyGpuDeformDispatchItem item, const GpuDispatchOutcome outcome, const usize frameParticleCount, mut Vector<SoftBodyParticleUploadRange> ranges){
     if(outcome == GpuDispatchOutcome::CpuCompleted)
         return !item.usesExternalParticles;
     if(outcome != GpuDispatchOutcome::GpuScheduled)
@@ -210,14 +205,7 @@ b8 CreateSoftBodyTopologyTypedBuffer<ElemT>(
     return AssignRuntimeMeshDescriptorHandle(descriptors.registerBuffer<ElemT>(heap, outBuffer), outSrv);
 }
 
-b8 CreateSoftBodyDeformResources(
-    const EntityID entity,
-    const Name baseName,
-    const SoftBodyRuntimeMeshCpuState cpu,
-    const RuntimeMeshDynamicGpuBuffers gpu,
-    mut GraphicsRuntime graphics,
-    mut SoftBodyDeformGpuResources outDeform
-){
+b8 CreateSoftBodyDeformResources(const EntityID entity, const Name baseName, const SoftBodyRuntimeMeshCpuState cpu, const RuntimeMeshDynamicGpuBuffers gpu, mut GraphicsRuntime graphics, mut SoftBodyDeformGpuResources outDeform){
     outDeform.reset();
     if(!cpu.topologyValid || cpu.emptySurface || !gpu.valid())
         return true;
@@ -279,13 +267,7 @@ b8 CreateSoftBodyDeformResources(
     return true;
 }
 
-b8 DeclareSoftBodyDeformTopologyUploads(
-    const SoftBodyRuntimeMeshCpuState cpu,
-    const SoftBodyDeformGpuResources deformGpu,
-    const GpuTaskLifecycleHooks finalTaskHooks,
-    mut GpuTaskGraph graph,
-    mut Vector<GpuTaskId> outTasks
-){
+b8 DeclareSoftBodyDeformTopologyUploads(const SoftBodyRuntimeMeshCpuState cpu, const SoftBodyDeformGpuResources deformGpu, const GpuTaskLifecycleHooks finalTaskHooks, mut GpuTaskGraph graph, mut Vector<GpuTaskId> outTasks){
     if(cpu.emptySurface || !deformGpu.topologyReady)
         return true;
 
@@ -299,8 +281,10 @@ b8 DeclareSoftBodyDeformTopologyUploads(
         return false;
 
     if(deformGpu.useCage){
-        return DeclareRuntimeMeshBatchTypedUpload<u32x4>(deformGpu.cageParticleIndicesBuffer, "SoftBody CageIndices", Span<u32x4>(cpu.gpuCageParticleIndices), ResourceStates::Common, emptyHooks, graph, outTasks)
-            && DeclareRuntimeMeshBatchTypedUpload<f32x4>(deformGpu.cageBaryWeightsBuffer, "SoftBody CageWeights", Span<f32x4>(cpu.gpuCageBaryWeights), ResourceStates::Common, finalTaskHooks, graph, outTasks);
+        return
+            DeclareRuntimeMeshBatchTypedUpload<u32x4>(deformGpu.cageParticleIndicesBuffer, "SoftBody CageIndices", Span<u32x4>(cpu.gpuCageParticleIndices), ResourceStates::Common, emptyHooks, graph, outTasks)
+            && DeclareRuntimeMeshBatchTypedUpload<f32x4>(deformGpu.cageBaryWeightsBuffer, "SoftBody CageWeights", Span<f32x4>(cpu.gpuCageBaryWeights), ResourceStates::Common, finalTaskHooks, graph, outTasks)
+        ;
     }
     return DeclareRuntimeMeshBatchTypedUpload<u32>(deformGpu.vertToParticleBuffer, "SoftBody VertToParticle", Span<u32>(cpu.gpuVertToParticle), ResourceStates::Common, finalTaskHooks, graph, outTasks);
 }
@@ -311,13 +295,16 @@ b8 ImportSoftBodyDeformBuffer(const BufferHandle buffer, const StringView label,
 
 b8 ImportSoftBodyDeformBuffers(const SoftBodyGpuDeformDispatchItem item, mut GpuTaskGraph graph){
     if(item.deformGpu.useCage){
-        if(!ImportSoftBodyDeformBuffer(item.deformGpu.cageParticleIndicesBuffer, "SoftBody CageIndices", ResourceStates::Unknown, graph)
-            || !ImportSoftBodyDeformBuffer(item.deformGpu.cageBaryWeightsBuffer, "SoftBody CageWeights", ResourceStates::Unknown, graph))
+        if(
+            !ImportSoftBodyDeformBuffer(item.deformGpu.cageParticleIndicesBuffer, "SoftBody CageIndices", ResourceStates::Unknown, graph)
+            || !ImportSoftBodyDeformBuffer(item.deformGpu.cageBaryWeightsBuffer, "SoftBody CageWeights", ResourceStates::Unknown, graph)
+        )
             return false;
     }
     else if(!ImportSoftBodyDeformBuffer(item.deformGpu.vertToParticleBuffer, "SoftBody VertToParticle", ResourceStates::Unknown, graph))
         return false;
-    return ImportSoftBodyDeformBuffer(item.meshGpu.buffers.positionBuffer, "SoftBody Positions", ResourceStates::ShaderResource, graph)
+    return
+        ImportSoftBodyDeformBuffer(item.meshGpu.buffers.positionBuffer, "SoftBody Positions", ResourceStates::ShaderResource, graph)
         && ImportSoftBodyDeformBuffer(item.meshGpu.triangleIndexBuffer, "SoftBody TriIndices", ResourceStates::Unknown, graph)
         && ImportSoftBodyDeformBuffer(item.deformGpu.vertTriRangeBuffer, "SoftBody VertTriRange", ResourceStates::Unknown, graph)
         && ImportSoftBodyDeformBuffer(item.deformGpu.vertTriListBuffer, "SoftBody VertTriList", ResourceStates::Unknown, graph)
@@ -374,10 +361,7 @@ b8 DispatchSoftBodyDeformPositions(const SoftBodyGpuDeformDispatchItem item, mut
     return GpuDispatchAuto(batch, SoftBodyDeformPositionsDirectKernel, item.renderVertexCount, particles, indices, item.particleOffset, item.worldToLocal, positions);
 }
 
-b8 RecordSoftBodyDeformNormalsAndMeshletBoundsBatch(
-    const Span<SoftBodyGpuDeformDispatchItem> items,
-    mut GpuGraphComputeBatch batch
-){
+b8 RecordSoftBodyDeformNormalsAndMeshletBoundsBatch(const Span<SoftBodyGpuDeformDispatchItem> items, mut GpuGraphComputeBatch batch){
     for(usize i = 0u; i < items.size(); ++i){
         const SoftBodyGpuDeformDispatchItem item = items[i];
         if(item.renderVertexCount == 0u || item.meshletCount == 0u)
@@ -424,10 +408,7 @@ b8 RecordSoftBodyDeformNormalsAndMeshletBoundsBatch(
     return true;
 }
 
-b8 RecordSoftBodyDeformRepackAndLocalBoundsBatch(
-    const Span<SoftBodyGpuDeformDispatchItem> items,
-    mut GpuGraphComputeBatch batch
-){
+b8 RecordSoftBodyDeformRepackAndLocalBoundsBatch(const Span<SoftBodyGpuDeformDispatchItem> items, mut GpuGraphComputeBatch batch){
     for(usize i = 0u; i < items.size(); ++i){
         const SoftBodyGpuDeformDispatchItem item = items[i];
         if(item.cornerCount > 0u && item.meshletCount > 0u){
@@ -448,17 +429,7 @@ b8 RecordSoftBodyDeformRepackAndLocalBoundsBatch(
                 return false;
         }
         if(item.meshletCount > 0u){
-            if(!GpuGraphDispatchGroups(
-                batch,
-                RuntimeMeshLocalBoundsPipeline,
-                1u,
-                1u,
-                1u,
-                item.deformGpu.meshletLocalBoundsSrv,
-                item.meshletCount,
-                s_RuntimeMeshLocalBoundsModeNone,
-                item.deformGpu.localBoundsUav
-            ))
+            if(!GpuGraphDispatchGroups(batch, RuntimeMeshLocalBoundsPipeline, 1u, 1u, 1u, item.deformGpu.meshletLocalBoundsSrv, item.meshletCount, s_RuntimeMeshLocalBoundsModeNone, item.deformGpu.localBoundsUav))
                 return false;
         }
     }

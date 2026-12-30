@@ -314,13 +314,7 @@ b8 NwbPhysicsSubsysCollideParticleShape(
         return outPen > 1.0e-5f;
     }
 
-    if(
-        sType == cast<u32>(ShapeType::Mesh)
-        && meshNodes.valid()
-        && meshTris.valid()
-        && sp.filterData.w != s_NullIndex
-        && sp.geomMeta != s_NullIndex
-    ){
+    if(sType == cast<u32>(ShapeType::Mesh) && meshNodes.valid() && meshTris.valid() && sp.filterData.w != s_NullIndex && sp.geomMeta != s_NullIndex){
         const u32 nodeBase = sp.filterData.w;
         const u32 triBase = sp.geomMeta;
         const f32 rSqLimit = sumR * sumR;
@@ -571,20 +565,12 @@ class SoftCollideWorldPipeline{
 }
 
 [gpu_kernel(s_GpuWorkgroupSize)]
-void SoftSelfClearKernel(
-    out GpuBuffer<u32> hashHeads
-){
+void SoftSelfClearKernel(out GpuBuffer<u32> hashHeads){
     hashHeads[GpuIndex()] = s_NullIndex;
 }
 
 [gpu_kernel(s_GpuWorkgroupSize)]
-void SoftSelfInsertKernel(
-    const GpuBuffer<f32x4> particles,
-    const u32 selfTableMask,
-    const f32 minDist,
-    mut GpuBuffer<u32> hashHeads,
-    out GpuBuffer<u32> hashNext
-){
+void SoftSelfInsertKernel(const GpuBuffer<f32x4> particles, const u32 selfTableMask, const f32 minDist, mut GpuBuffer<u32> hashHeads, out GpuBuffer<u32> hashNext){
     const u32 tid = GpuIndex();
     f32 invCell = 1.0f;
     if(minDist > 1.0e-5f)
@@ -660,13 +646,7 @@ void SoftSelfSolveKernel(
                         const f32 dSq = Dot(diff.xyz, diff.xyz);
                         const VectorSingle scaledOther = Floor(posOther * invCell);
                         const i32x3u otherCell = i32x3u(cast<i32>(scaledOther.x), cast<i32>(scaledOther.y), cast<i32>(scaledOther.z));
-                        if(
-                            dSq < minDistSq
-                            && dSq > 1.0e-12f
-                            && otherCell.x == targetCell.x
-                            && otherCell.y == targetCell.y
-                            && otherCell.z == targetCell.z
-                        ){
+                        if(dSq < minDistSq && dSq > 1.0e-12f && otherCell.x == targetCell.x && otherCell.y == targetCell.y && otherCell.z == targetCell.z){
                             b8 isAdj = false;
                             u32 lo = 0u;
                             u32 hi = adjCount;
@@ -717,11 +697,7 @@ void SoftSelfSolveKernel(
 }
 
 [gpu_kernel(s_GpuWorkgroupSize)]
-void SoftBackstopKernel(
-    mut GpuBuffer<f32x4> particles,
-    const GpuBuffer<GpuPhysicsSoftBackstop> backstops,
-    const GpuBuffer<u32> backstopRanges
-){
+void SoftBackstopKernel(mut GpuBuffer<f32x4> particles, const GpuBuffer<GpuPhysicsSoftBackstop> backstops, const GpuBuffer<u32> backstopRanges){
     const u32 tid = GpuIndex();
     const VectorSingle posInvMass = particles[tid];
     if(posInvMass.w <= 0.0f)
@@ -748,6 +724,10 @@ void SoftBackstopKernel(
 const f32 s_GpuSoftPairDeltaScale = 1048576.0f;
 const f32 s_GpuSoftPairDeltaInvScale = 1.0f / 1048576.0f;
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 void NwbPhysicsSoftPairAccumDelta(mut GpuBuffer<i32> deltas, const u32 pIdx, const VectorSingle corr){
     const VectorSingle clamped = Clamp(VectorSingle(corr.xyz, 0.0f), VectorSingle(-64.0f), VectorSingle(64.0f));
     const VectorSingle scaled = Round(clamped * s_GpuSoftPairDeltaScale);
@@ -762,17 +742,12 @@ void NwbPhysicsSoftPairAccumDelta(mut GpuBuffer<i32> deltas, const u32 pIdx, con
 }
 
 [gpu_kernel(s_GpuWorkgroupSize)]
-void SoftPairClearDeltaKernel(
-    out GpuBuffer<i32> deltas
-){
+void SoftPairClearDeltaKernel(out GpuBuffer<i32> deltas){
     deltas[GpuIndex()] = 0;
 }
 
 [gpu_kernel(s_GpuWorkgroupSize)]
-void SoftPairApplyDeltaKernel(
-    mut GpuBuffer<f32x4> particles,
-    const GpuBuffer<i32> deltas
-){
+void SoftPairApplyDeltaKernel(mut GpuBuffer<f32x4> particles, const GpuBuffer<i32> deltas){
     const u32 tid = GpuIndex();
     const u32 baseIdx = tid * 4u;
     const i32 cnt = deltas[baseIdx + 3u];
@@ -782,12 +757,7 @@ void SoftPairApplyDeltaKernel(
     if(posInvMass.w <= 0.0f)
         return;
     const f32 invScale = s_GpuSoftPairDeltaInvScale / cast<f32>(cnt);
-    const VectorSingle delta = VectorSingle(
-        cast<f32>(deltas[baseIdx + 0u]),
-        cast<f32>(deltas[baseIdx + 1u]),
-        cast<f32>(deltas[baseIdx + 2u]),
-        0.0f
-    ) * invScale;
+    const VectorSingle delta = VectorSingle(cast<f32>(deltas[baseIdx + 0u]), cast<f32>(deltas[baseIdx + 1u]), cast<f32>(deltas[baseIdx + 2u]), 0.0f) * invScale;
     const VectorSingle nextPos = VectorSingle(posInvMass.xyz, 0.0f) + delta;
     particles[tid] = VectorSingle(nextPos.xyz, posInvMass.w);
 }
@@ -844,13 +814,7 @@ void SoftPairParticleSolveKernel(
                         const f32 dSq = Dot(diff.xyz, diff.xyz);
                         const VectorSingle scaledOther = Floor(posOther * invCell);
                         const i32x3u otherCell = i32x3u(cast<i32>(scaledOther.x), cast<i32>(scaledOther.y), cast<i32>(scaledOther.z));
-                        if(
-                            dSq < minDistSq
-                            && dSq > 1.0e-12f
-                            && otherCell.x == targetCell.x
-                            && otherCell.y == targetCell.y
-                            && otherCell.z == targetCell.z
-                        ){
+                        if(dSq < minDistSq && dSq > 1.0e-12f && otherCell.x == targetCell.x && otherCell.y == targetCell.y && otherCell.z == targetCell.z){
                             const f32 invD = Rsqrt(dSq);
                             const f32 d = dSq * invD;
                             const f32 wOther = Max(posOtherRaw.w, 0.0f);
@@ -1077,9 +1041,12 @@ class SoftPairPointTriPipeline{
                         ts0 = triStates[triMeta.x];
                         ts1 = triStates[triMeta.y];
                         ts2 = triStates[triMeta.z];
-                        if((ts0.flags & 1u) != 0u) w0 = 0.0f;
-                        if((ts1.flags & 1u) != 0u) w1 = 0.0f;
-                        if((ts2.flags & 1u) != 0u) w2 = 0.0f;
+                        if((ts0.flags & 1u) != 0u)
+                            w0 = 0.0f;
+                        if((ts1.flags & 1u) != 0u)
+                            w1 = 0.0f;
+                        if((ts2.flags & 1u) != 0u)
+                            w2 = 0.0f;
                     }
 
                     const f32 denom = wp + w0 * bu * bu + w1 * bv * bv + w2 * bw * bw;
@@ -1106,11 +1073,7 @@ class SoftPairPointTriPipeline{
                         v2Delta -= nrm * (lambdaMag * w2 * bw);
 
                     if(effFric > 0.0f && triStates.valid()){
-                        const VectorSingle triDisp =
-                            ((v0 + v0Delta) - VectorSingle(ts0.prevPosition, 0.0f)) * bu
-                            + ((v1 + v1Delta) - VectorSingle(ts1.prevPosition, 0.0f)) * bv
-                            + ((v2 + v2Delta) - VectorSingle(ts2.prevPosition, 0.0f)) * bw
-                        ;
+                        const VectorSingle triDisp = ((v0 + v0Delta) - VectorSingle(ts0.prevPosition, 0.0f)) * bu + ((v1 + v1Delta) - VectorSingle(ts1.prevPosition, 0.0f)) * bv + ((v2 + v2Delta) - VectorSingle(ts2.prevPosition, 0.0f)) * bw;
                         const VectorSingle relDisp = ((pCur + ptDelta) - pPrev) - triDisp;
                         const VectorSingle relTan = relDisp - nrm * Dot(relDisp.xyz, nrm.xyz);
                         const f32 tanSq = Dot(relTan.xyz, relTan.xyz);
@@ -1237,8 +1200,10 @@ class SoftPairEdgeEdgePipeline{
                     const GpuPhysicsSoftParticleState stA1 = statesA[aP1];
                     a0Prev = VectorSingle(stA0.prevPosition, 0.0f);
                     a1Prev = VectorSingle(stA1.prevPosition, 0.0f);
-                    if((stA0.flags & 1u) != 0u) w0 = 0.0f;
-                    if((stA1.flags & 1u) != 0u) w1 = 0.0f;
+                    if((stA0.flags & 1u) != 0u)
+                        w0 = 0.0f;
+                    if((stA1.flags & 1u) != 0u)
+                        w1 = 0.0f;
                 }
                 else{
                     a0Prev = VectorSingle(rA0.xyz, 0.0f);
@@ -1361,8 +1326,10 @@ class SoftPairEdgeEdgePipeline{
                     if(statesB.valid()){
                         stB0 = statesB[bMeta.x];
                         stB1 = statesB[bMeta.y];
-                        if((stB0.flags & 1u) != 0u) w2 = 0.0f;
-                        if((stB1.flags & 1u) != 0u) w3 = 0.0f;
+                        if((stB0.flags & 1u) != 0u)
+                            w2 = 0.0f;
+                        if((stB1.flags & 1u) != 0u)
+                            w3 = 0.0f;
                     }
                     if(w2 <= 0.0f && w3 <= 0.0f)
                         continue;
@@ -1385,10 +1352,14 @@ class SoftPairEdgeEdgePipeline{
                     VectorSingle dA1 = VectorSingle(0.0f);
                     VectorSingle dB0 = VectorSingle(0.0f);
                     VectorSingle dB1 = VectorSingle(0.0f);
-                    if(w0 > 0.0f) dA0 += nrm * (lambdaMag * w0 * aW0);
-                    if(w1 > 0.0f) dA1 += nrm * (lambdaMag * w1 * aW1);
-                    if(w2 > 0.0f) dB0 -= nrm * (lambdaMag * w2 * bW0);
-                    if(w3 > 0.0f) dB1 -= nrm * (lambdaMag * w3 * bW1);
+                    if(w0 > 0.0f)
+                        dA0 += nrm * (lambdaMag * w0 * aW0);
+                    if(w1 > 0.0f)
+                        dA1 += nrm * (lambdaMag * w1 * aW1);
+                    if(w2 > 0.0f)
+                        dB0 -= nrm * (lambdaMag * w2 * bW0);
+                    if(w3 > 0.0f)
+                        dB1 -= nrm * (lambdaMag * w3 * bW1);
 
                     if(effFric > 0.0f && statesA.valid() && statesB.valid()){
                         const VectorSingle dispA0 = (a0 + dA0) - a0Prev;
@@ -1403,17 +1374,25 @@ class SoftPairEdgeEdgePipeline{
                             const f32 tanLen = tanSq * invTan;
                             const f32 maxSlide = Min(tanLen, effFric * pen);
                             const VectorSingle tanCorr = relTan * (invTan * maxSlide / denom);
-                            if(w0 > 0.0f) dA0 -= tanCorr * (w0 * aW0);
-                            if(w1 > 0.0f) dA1 -= tanCorr * (w1 * aW1);
-                            if(w2 > 0.0f) dB0 += tanCorr * (w2 * bW0);
-                            if(w3 > 0.0f) dB1 += tanCorr * (w3 * bW1);
+                            if(w0 > 0.0f)
+                                dA0 -= tanCorr * (w0 * aW0);
+                            if(w1 > 0.0f)
+                                dA1 -= tanCorr * (w1 * aW1);
+                            if(w2 > 0.0f)
+                                dB0 += tanCorr * (w2 * bW0);
+                            if(w3 > 0.0f)
+                                dB1 += tanCorr * (w3 * bW1);
                         }
                     }
 
-                    if(w0 > 0.0f) NwbPhysicsSoftPairAccumDelta(deltasA, aP0, dA0);
-                    if(w1 > 0.0f) NwbPhysicsSoftPairAccumDelta(deltasA, aP1, dA1);
-                    if(w2 > 0.0f) NwbPhysicsSoftPairAccumDelta(deltasB, bMeta.x, dB0);
-                    if(w3 > 0.0f) NwbPhysicsSoftPairAccumDelta(deltasB, bMeta.y, dB1);
+                    if(w0 > 0.0f)
+                        NwbPhysicsSoftPairAccumDelta(deltasA, aP0, dA0);
+                    if(w1 > 0.0f)
+                        NwbPhysicsSoftPairAccumDelta(deltasA, aP1, dA1);
+                    if(w2 > 0.0f)
+                        NwbPhysicsSoftPairAccumDelta(deltasB, bMeta.x, dB0);
+                    if(w3 > 0.0f)
+                        NwbPhysicsSoftPairAccumDelta(deltasB, bMeta.y, dB1);
                 }
             }
             GroupMemoryBarrierWithGroupSync();

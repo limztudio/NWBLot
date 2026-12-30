@@ -39,12 +39,7 @@ class CausticsResolveChainInputs{
     public mut Optional<GpuTimingMeasure> resolveTiming;
     public b8 fuseUpsample = false;
 
-    public CausticsResolveChainInputs(
-        mut DeferredFrameTargets targets,
-        mut b8 producerDispatched,
-        mut GpuTimingSubmissionTicket timingTicket,
-        mut Optional<GpuTimingMeasure> resolveTiming
-    ){
+    public CausticsResolveChainInputs(mut DeferredFrameTargets targets, mut b8 producerDispatched, mut GpuTimingSubmissionTicket timingTicket, mut Optional<GpuTimingMeasure> resolveTiming){
         this.targets = targets;
         this.producerDispatched = producerDispatched;
         this.timingTicket = timingTicket;
@@ -83,13 +78,7 @@ class CausticsStagePrefixInputs{
     public b8 allowAsyncCompute = false;
     public b8 fuseUpsample = false;
 
-    public CausticsStagePrefixInputs(
-        const MeshViewBufferSnapshot meshViewSnapshot,
-        const borrow b8 shadowPreparationReady,
-        mut DeferredFrameTargets targets,
-        mut GpuTimingSubmissionTicket timingTicket,
-        mut Optional<GpuTimingMeasure> photonTiming
-    ){
+    public CausticsStagePrefixInputs(const MeshViewBufferSnapshot meshViewSnapshot, const borrow b8 shadowPreparationReady, mut DeferredFrameTargets targets, mut GpuTimingSubmissionTicket timingTicket, mut Optional<GpuTimingMeasure> photonTiming){
         this.targets = targets;
         this.meshViewSnapshot = meshViewSnapshot;
         this.shadowPreparationReady = shadowPreparationReady;
@@ -112,12 +101,7 @@ class CausticsGeometryAndResolveInputs{
     public b8 hardwareCaustics = false;
     public b8 fuseUpsample = false;
 
-    public CausticsGeometryAndResolveInputs(
-        mut DeferredFrameTargets targets,
-        mut b8 producerDispatched,
-        mut GpuTimingSubmissionTicket timingTicket,
-        mut Optional<GpuTimingMeasure> resolveTiming
-    ){
+    public CausticsGeometryAndResolveInputs(mut DeferredFrameTargets targets, mut b8 producerDispatched, mut GpuTimingSubmissionTicket timingTicket, mut Optional<GpuTimingMeasure> resolveTiming){
         this.targets = targets;
         this.producerDispatched = producerDispatched;
         this.timingTicket = timingTicket;
@@ -161,13 +145,7 @@ class CausticPipelineSet : NoCopy{
     private mut RtCausticState m_caustic;
     private b8 m_hasCsg;
 
-    public CausticPipelineSet(
-        mut GraphicsRuntime graphics,
-        mut RendererShaderSystem shaderSystem,
-        mut GpuKernelPipelineCache kernelPipelineCache,
-        mut RtCausticState caustic,
-        const b8 hasCsg
-    ){
+    public CausticPipelineSet(mut GraphicsRuntime graphics, mut RendererShaderSystem shaderSystem, mut GpuKernelPipelineCache kernelPipelineCache, mut RtCausticState caustic, const b8 hasCsg){
         this.m_graphics = graphics;
         this.m_shaderSystem = shaderSystem;
         this.m_kernelPipelineCache = kernelPipelineCache;

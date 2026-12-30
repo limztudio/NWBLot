@@ -32,12 +32,7 @@ namespace SlangExternResolver{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] b8 ResolveTranslationUnit(
-    const SlangExternResolveOptions& options,
-    MetaArena& arena,
-    TranslationUnit& unit,
-    MVector<ParseError>& outErrors
-);
+[[nodiscard]] b8 ResolveTranslationUnit(const SlangExternResolveOptions& options, MetaArena& arena, TranslationUnit& unit, MVector<ParseError>& outErrors);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

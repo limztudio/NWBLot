@@ -43,7 +43,15 @@ struct TextureViewKeyHasher{
 
 
 class Texture final : public RefCounter<GraphicsResource>{
-    friend Expected<VkImageViewCreateInfo> VulkanDetail::BuildTextureImageViewCreateInfo(Texture& texture, const TextureSubresourceSet& resolvedSubresources, TextureDimension::Enum dimension, Format::Enum format, TStringView operationName, b8 assertFailure, b8 depthOnlyAspect);
+    friend Expected<VkImageViewCreateInfo> VulkanDetail::BuildTextureImageViewCreateInfo(
+        Texture& texture,
+        const TextureSubresourceSet& resolvedSubresources,
+        TextureDimension::Enum dimension,
+        Format::Enum format,
+        TStringView operationName,
+        b8 assertFailure,
+        b8 depthOnlyAspect
+    );
 
     friend class BackendContext;
     friend class Device;

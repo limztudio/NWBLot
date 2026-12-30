@@ -106,7 +106,10 @@ StringView DeclarationType(const Document doc, const StringView name){ return do
 StringView DeclarationVariable(const Document doc, const StringView name){
     StringView result = "";
     doc.forEachDeclaration(lambda[const name, mut result](const StringView type, const StringView variable) -> b8{
-        if(name == variable){ result = variable; return false; }
+        if(name == variable){
+            result = variable;
+            return false;
+        }
         return true;
     });
     return result;
@@ -481,9 +484,7 @@ void VerifyAdhdReflection_RejectsInvalidContainerEntriesWithoutPublishingEmptyNa
     ASSERT_EQ(value.enumAssets.size(), 1u);
 
     Vector<Name> dependencies = Vector<Name>();
-    const b8 extracted = VisitReflectedDependencies<ReflectionContainerFixture>(input, lambda[mut dependencies](const Name name) -> void{
-        dependencies.push_back(name);
-    });
+    const b8 extracted = VisitReflectedDependencies<ReflectionContainerFixture>(input, lambda[mut dependencies](const Name name) -> void{ dependencies.push_back(name); });
     ASSERT_TRUE(extracted);
     ASSERT_EQ(dependencies.size(), 2u);
     b8 hasProjectAsset = false;
@@ -569,10 +570,7 @@ void VerifyAdhdCompiler_StringAndCompactSubstrPreserveOwnershipAndSingleEvaluati
 void VerifyAdhdCompiler_HighByteFrontBackAndIndexMaintainUnsignedSemanticsAndMutation(){
     const StringView viewValue = StringView("\x80\x7F\xFF", 3u);
     CompactString compactValue = CompactString("\x80\xFE");
-    const u32 expected = (0x80u + 0xffu + 0x80u + 0xfeu)
-        + cast<u32>(1000 + 0x80)
-        + cast<u32>(2000 + 0xfe)
-        + (0x40u + 0x81u + 0x80u);
+    const u32 expected = (0x80u + 0xffu + 0x80u + 0xfeu) + cast<u32>(1000 + 0x80) + cast<u32>(2000 + 0xfe) + (0x40u + 0x81u + 0x80u);
     EXPECT_EQ(ExerciseHighByteStringOps(viewValue, compactValue), expected);
     EXPECT_EQ(BorrowLocalStringAcrossValueCall(), 76u + 72u);
 }
@@ -986,50 +984,64 @@ void VerifySimdZeroArithmeticPreservesExceptionalValuesAndFlags(){
                 const auto apply32 = lambda[const operation, const value32, const zero32, const negativeZero32](const b8 reference) -> VectorSingle{
                     switch(operation){
                     case 0u:
-                        if(reference) return VectorSubtract(value32, zero32);
+                        if(reference)
+                            return VectorSubtract(value32, zero32);
                         return SubZeroRightSingle(value32);
                     case 1u:
-                        if(reference) return VectorSubtract(zero32, value32);
+                        if(reference)
+                            return VectorSubtract(zero32, value32);
                         return SubZeroLeftSingle(value32);
                     case 2u:
-                        if(reference) return VectorMultiply(value32, zero32);
+                        if(reference)
+                            return VectorMultiply(value32, zero32);
                         return MulZeroRightSingle(value32);
                     case 3u:
-                        if(reference) return VectorMultiply(zero32, value32);
+                        if(reference)
+                            return VectorMultiply(zero32, value32);
                         return MulZeroLeftSingle(value32);
                     case 4u:
-                        if(reference) return VectorDivide(zero32, value32);
+                        if(reference)
+                            return VectorDivide(zero32, value32);
                         return ZeroDivideSingle(value32);
                     case 5u:
-                        if(reference) return VectorAdd(VectorSubtract(zero32, value32), VectorSubtract(negativeZero32, zero32));
+                        if(reference)
+                            return VectorAdd(VectorSubtract(zero32, value32), VectorSubtract(negativeZero32, zero32));
                         return NestedZeroSubSingle(value32, negativeZero32);
                     default:
-                        if(reference) return VectorNegate(VectorSubtract(zero32, value32));
+                        if(reference)
+                            return VectorNegate(VectorSubtract(zero32, value32));
                         return NegateZeroSubSingle(value32);
                     }
                 };
                 const auto apply64 = lambda[const operation, const value64, const zero64, const negativeZero64](const b8 reference) -> VectorDouble{
                     switch(operation){
                     case 0u:
-                        if(reference) return VectorDoubleSubtract(value64, zero64);
+                        if(reference)
+                            return VectorDoubleSubtract(value64, zero64);
                         return SubZeroRightDouble(value64);
                     case 1u:
-                        if(reference) return VectorDoubleSubtract(zero64, value64);
+                        if(reference)
+                            return VectorDoubleSubtract(zero64, value64);
                         return SubZeroLeftDouble(value64);
                     case 2u:
-                        if(reference) return VectorDoubleMultiply(value64, zero64);
+                        if(reference)
+                            return VectorDoubleMultiply(value64, zero64);
                         return MulZeroRightDouble(value64);
                     case 3u:
-                        if(reference) return VectorDoubleMultiply(zero64, value64);
+                        if(reference)
+                            return VectorDoubleMultiply(zero64, value64);
                         return MulZeroLeftDouble(value64);
                     case 4u:
-                        if(reference) return VectorDoubleDivide(zero64, value64);
+                        if(reference)
+                            return VectorDoubleDivide(zero64, value64);
                         return ZeroDivideDouble(value64);
                     case 5u:
-                        if(reference) return VectorDoubleAdd(VectorDoubleSubtract(zero64, value64), VectorDoubleSubtract(negativeZero64, zero64));
+                        if(reference)
+                            return VectorDoubleAdd(VectorDoubleSubtract(zero64, value64), VectorDoubleSubtract(negativeZero64, zero64));
                         return NestedZeroSubDouble(value64, negativeZero64);
                     default:
-                        if(reference) return VectorDoubleNegate(VectorDoubleSubtract(zero64, value64));
+                        if(reference)
+                            return VectorDoubleNegate(VectorDoubleSubtract(zero64, value64));
                         return NegateZeroSubDouble(value64);
                     }
                 };

@@ -392,9 +392,7 @@ class TextLayout : MoveOnly{
             else{
                 const b8 hasTab = TextSliceContainsTab(request.text, byteBegin, byteEnd);
                 if(!hasTab){
-                    const TextLayoutStatus runStatus = this.shapeBidiLogicalRuns(
-                        request, bidiPara, byteBegin, byteEnd, logicalRuns, logicalShaped, shaper, wrapClusters
-                    );
+                    const TextLayoutStatus runStatus = this.shapeBidiLogicalRuns(request, bidiPara, byteBegin, byteEnd, logicalRuns, logicalShaped, shaper, wrapClusters);
                     if(runStatus != TextLayoutStatus::Success)
                         return runStatus;
                 }
@@ -402,9 +400,7 @@ class TextLayout : MoveOnly{
                 usize clusterCursor = 0u;
                 while(true){
                     if(hasTab){
-                        const TextLayoutStatus runStatus = this.shapeBidiLogicalRuns(
-                            request, bidiPara, segBegin, byteEnd, logicalRuns, logicalShaped, shaper, wrapClusters
-                        );
+                        const TextLayoutStatus runStatus = this.shapeBidiLogicalRuns(request, bidiPara, segBegin, byteEnd, logicalRuns, logicalShaped, shaper, wrapClusters);
                         if(runStatus != TextLayoutStatus::Success)
                             return runStatus;
                         clusterCursor = 0u;
@@ -412,11 +408,7 @@ class TextLayout : MoveOnly{
                     usize visualEnd = byteEnd;
                     usize segBreakEnd = breakEnd;
                     usize nextSegBegin = byteEnd;
-                    ResolveNextWrappedBidiSegment(
-                        request.text, segBegin, byteEnd, breakEnd, request,
-                        Span<BidiWrapCluster>(wrapClusters), clusterCursor,
-                        visualEnd, segBreakEnd, nextSegBegin
-                    );
+                    ResolveNextWrappedBidiSegment(request.text, segBegin, byteEnd, breakEnd, request, Span<BidiWrapCluster>(wrapClusters), clusterCursor, visualEnd, segBreakEnd, nextSegBegin);
                     const TextLayoutStatus bidiStatus = this.placeBidiVisualSegment(
                         request, bidiPara, segBegin, visualEnd, segBreakEnd,
                         logicalRuns, logicalShaped, shaper, bidiScratch,
@@ -519,21 +511,7 @@ class TextLayout : MoveOnly{
                         usize visualEnd = byteEnd;
                         usize segBreakEnd = breakEnd;
                         usize nextSegBegin = byteEnd;
-                        ResolveNextWrappedSliceLtr<SharedFontFace>(
-                            request.text,
-                            byteBegin,
-                            segBegin,
-                            byteEnd,
-                            breakEnd,
-                            request,
-                            Span<ShapedGlyph>(fullRun.glyphs),
-                            glyphCursor,
-                            lineGlyphBegin,
-                            lineGlyphEnd,
-                            visualEnd,
-                            segBreakEnd,
-                            nextSegBegin
-                        );
+                        ResolveNextWrappedSliceLtr<SharedFontFace>(request.text, byteBegin, segBegin, byteEnd, breakEnd, request, Span<ShapedGlyph>(fullRun.glyphs), glyphCursor, lineGlyphBegin, lineGlyphEnd, visualEnd, segBreakEnd, nextSegBegin);
                         const Span<ShapedGlyph> lineSpan(fullRun.glyphs.data() + lineGlyphBegin, lineGlyphEnd - lineGlyphBegin);
                         const TextLayoutStatus lineStatus = PlaceValidatedShapedLineInto<SharedFontFace>(
                             segBegin, visualEnd, segBreakEnd, byteBegin,
@@ -572,18 +550,10 @@ class TextLayout : MoveOnly{
                         if(request.direction == TextDirection::LeftToRight){
                             usize lineGlyphBegin = glyphCursor;
                             usize lineGlyphEnd = fullRun.glyphs.size();
-                            ResolveNextWrappedSliceLtr<SharedFontFace>(
-                                request.text, byteBegin, segBegin, byteEnd, breakEnd, request,
-                                Span<ShapedGlyph>(fullRun.glyphs), glyphCursor, lineGlyphBegin, lineGlyphEnd,
-                                visualEnd, segBreakEnd, nextSegBegin
-                            );
+                            ResolveNextWrappedSliceLtr<SharedFontFace>(request.text, byteBegin, segBegin, byteEnd, breakEnd, request, Span<ShapedGlyph>(fullRun.glyphs), glyphCursor, lineGlyphBegin, lineGlyphEnd, visualEnd, segBreakEnd, nextSegBegin);
                         }
                         else{
-                            ResolveNextWrappedRangeRtl<SharedFontFace>(
-                                request.text, byteBegin, segBegin, byteEnd, breakEnd, request,
-                                Span<ShapedGlyph>(fullRun.glyphs), glyphCursor,
-                                visualEnd, segBreakEnd, nextSegBegin
-                            );
+                            ResolveNextWrappedRangeRtl<SharedFontFace>(request.text, byteBegin, segBegin, byteEnd, breakEnd, request, Span<ShapedGlyph>(fullRun.glyphs), glyphCursor, visualEnd, segBreakEnd, nextSegBegin);
                         }
                         const ShapeRequest segRequest = MakeTextLineShapeRequest(request, segBegin, visualEnd);
                         const TextLayoutStatus segShapeStatus = shaper.shapeInto(segRequest, segRun);

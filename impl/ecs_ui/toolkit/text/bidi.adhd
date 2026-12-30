@@ -254,26 +254,42 @@ u8 ComputeBidiBaseLevel(const Span<BidiCharEntry> chars, const usize startIndex,
 }
 
 u32 FindMatchingBidiBracketClose(const u32 cp){
-    if(cp == 0x28u) return 0x29u;
-    if(cp == 0x5Bu) return 0x5Du;
-    if(cp == 0x7Bu) return 0x7Du;
-    if(cp == 0x3008u) return 0x3009u;
-    if(cp == 0x300Au) return 0x300Bu;
-    if(cp == 0x300Cu) return 0x300Du;
-    if(cp == 0x300Eu) return 0x300Fu;
-    if(cp == 0x3010u) return 0x3011u;
+    if(cp == 0x28u)
+        return 0x29u;
+    if(cp == 0x5Bu)
+        return 0x5Du;
+    if(cp == 0x7Bu)
+        return 0x7Du;
+    if(cp == 0x3008u)
+        return 0x3009u;
+    if(cp == 0x300Au)
+        return 0x300Bu;
+    if(cp == 0x300Cu)
+        return 0x300Du;
+    if(cp == 0x300Eu)
+        return 0x300Fu;
+    if(cp == 0x3010u)
+        return 0x3011u;
     return 0u;
 }
 
 u32 FindMatchingBidiBracketOpen(const u32 cp){
-    if(cp == 0x29u) return 0x28u;
-    if(cp == 0x5Du) return 0x5Bu;
-    if(cp == 0x7Du) return 0x7Bu;
-    if(cp == 0x3009u) return 0x3008u;
-    if(cp == 0x300Bu) return 0x300Au;
-    if(cp == 0x300Du) return 0x300Cu;
-    if(cp == 0x300Fu) return 0x300Eu;
-    if(cp == 0x3011u) return 0x3010u;
+    if(cp == 0x29u)
+        return 0x28u;
+    if(cp == 0x5Du)
+        return 0x5Bu;
+    if(cp == 0x7Du)
+        return 0x7Bu;
+    if(cp == 0x3009u)
+        return 0x3008u;
+    if(cp == 0x300Bu)
+        return 0x300Au;
+    if(cp == 0x300Du)
+        return 0x300Cu;
+    if(cp == 0x300Fu)
+        return 0x300Eu;
+    if(cp == 0x3011u)
+        return 0x3010u;
     return 0u;
 }
 
@@ -291,13 +307,7 @@ b8 IsBidiNeutralClass(const BidiClass cls){
     return cls == BidiClass::ON || cls == BidiClass::WS || cls == BidiClass::B || cls == BidiClass::S || cls == BidiClass::LRI || cls == BidiClass::RLI || cls == BidiClass::FSI || cls == BidiClass::PDI;
 }
 
-void ResolveBidiIsolateSequence(
-    const Span<usize> indices,
-    const BidiClass sos,
-    const BidiClass eos,
-    const u8 seqLevel,
-    mut Vector<BidiCharEntry> chars
-){
+void ResolveBidiIsolateSequence(const Span<usize> indices, const BidiClass sos, const BidiClass eos, const u8 seqLevel, mut Vector<BidiCharEntry> chars){
     if(indices.empty())
         return;
     const usize n = indices.size();

@@ -43,13 +43,7 @@ class OpaqueEmulationMergeValidator : NoCopy{
 
     private b8 intervalSampleMerges(const GpuCompiledGraphReadView compiledPlan, const Optional<GpuPhysicalQueueInfo> opaqueCsgIntervalSampleComputeEmulationQueue)const;
 
-    public void validate(
-        const GpuCompiledGraphReadView compiledPlan,
-        const Span<GpuTaskId> timingTasks,
-        const b8 timingBindingsValid,
-        const b8 hasOpaqueCsgFrameWork,
-        mut OpaqueEmulationMergeValidationResult outResult
-    )const;
+    public void validate(const GpuCompiledGraphReadView compiledPlan, const Span<GpuTaskId> timingTasks, const b8 timingBindingsValid, const b8 hasOpaqueCsgFrameWork, mut OpaqueEmulationMergeValidationResult outResult)const;
 }
 
 class SurfelCausticsMergeValidator : NoCopy{
@@ -59,13 +53,7 @@ class SurfelCausticsMergeValidator : NoCopy{
         this.m_pipeline = pipeline;
     }
 
-    public void validate(
-        const GpuCompiledGraphReadView compiledPlan,
-        const GpuTaskId causticsTask,
-        const GpuTaskId terminalPresentationTask,
-        const b8 captureLaggedLightingHistory,
-        mut SurfelCausticsMergeValidationResult outResult
-    )const;
+    public void validate(const GpuCompiledGraphReadView compiledPlan, const GpuTaskId causticsTask, const GpuTaskId terminalPresentationTask, const b8 captureLaggedLightingHistory, mut SurfelCausticsMergeValidationResult outResult)const;
 }
 
 

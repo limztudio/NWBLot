@@ -20,11 +20,7 @@ class NwbOpticalBootstrapEvent{
 
 
 #if NWB_OPTICAL_CLOSED_MEDIA
-void NwbOpticalInsertBootstrapEvent(
-    mut Array<NwbOpticalBootstrapEvent, s_ShaderOpticalMaxCandidateEvents> events,
-    mut u32 eventCount,
-    const NwbOpticalBootstrapEvent event
-){
+void NwbOpticalInsertBootstrapEvent(mut Array<NwbOpticalBootstrapEvent, s_ShaderOpticalMaxCandidateEvents> events, mut u32 eventCount, const NwbOpticalBootstrapEvent event){
     u32 insertion = eventCount;
     [loop] while(insertion != 0u){
         if(events[insertion - 1u].distance <= event.distance)

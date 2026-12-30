@@ -34,8 +34,19 @@ class RayTraceSceneQueryReadinessPolicy{
         const b8 hasInstanceBuffer,
         const b8 hasMaterialContextSlotsBuffer
     )const{
-        return hardwareSupported && traceResourcesPreflighted && rayQuerySupported && heapInitialized && heapHasAccelStructLayout
-            && hasTlas && tlasHeapHandleValid && hasInstanceMaterialBuffer && hasMaterialTypedBuffer && hasInstanceBuffer && hasMaterialContextSlotsBuffer;
+        return
+            hardwareSupported
+            && traceResourcesPreflighted
+            && rayQuerySupported
+            && heapInitialized
+            && heapHasAccelStructLayout
+            && hasTlas
+            && tlasHeapHandleValid
+            && hasInstanceMaterialBuffer
+            && hasMaterialTypedBuffer
+            && hasInstanceBuffer
+            && hasMaterialContextSlotsBuffer
+        ;
     }
 
     public b8 canPublishHardwareSceneGraphResources(const b8 hardwareSupported, const b8 traceResourcesPreflighted, const b8 materialContextSlotsValid)const{
@@ -60,14 +71,16 @@ static_assert(offset_of<NwbRayTraceMaterialContextSlots>(opticalInstanceCount) =
 static_assert(offset_of<NwbRayTraceMaterialContextSlots>(csgContext) == 28u);
 
 b8 RayTraceMaterialContextSlotsEqual(const NwbRayTraceMaterialContextSlots lhs, const NwbRayTraceMaterialContextSlots rhs){
-    return lhs.sceneBvhNodes.slot == rhs.sceneBvhNodes.slot
+    return
+        lhs.sceneBvhNodes.slot == rhs.sceneBvhNodes.slot
         && lhs.sceneInstances.slot == rhs.sceneInstances.slot
         && lhs.instanceMaterial.slot == rhs.instanceMaterial.slot
         && lhs.materialTyped.slot == rhs.materialTyped.slot
         && lhs.meshInstances.slot == rhs.meshInstances.slot
         && lhs.opticalScene.slot == rhs.opticalScene.slot
         && lhs.opticalInstanceCount == rhs.opticalInstanceCount
-        && lhs.csgContext.slot == rhs.csgContext.slot;
+        && lhs.csgContext.slot == rhs.csgContext.slot
+    ;
 }
 
 NwbRayTraceMaterialContextSlots PackRayTraceMaterialContextSlots(
@@ -158,8 +171,7 @@ RayTracingSceneGraphResources RendererRayTracingSystem::snapshotSceneGraphResour
 }
 
 Expected<NwbRayTraceMaterialContextSlots> RendererRayTracingSystem::snapshotRayTraceMaterialContextSlots(){
-    if(!this.m_rayTracingState.sceneBvh.m_rayTraceMaterialContextSlotsBuffer.valid()
-        || !IsDescriptorClass(this.m_rayTracingState.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle, GpuDescriptorClass::UniformBuffer))
+    if(!this.m_rayTracingState.sceneBvh.m_rayTraceMaterialContextSlotsBuffer.valid() || !IsDescriptorClass(this.m_rayTracingState.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle, GpuDescriptorClass::UniformBuffer))
         return MakeUnexpected(Failure());
 
     const auto sceneBvhNodes = ResolveRayTraceStorageHandle<GpuBuffer<NwbBvhNode>>(this.m_rayTracingState.sceneBvh.m_sceneBvhNodes.owned.buffer, this.m_rayTracingState.sceneBvh.m_sceneBvhNodes.owned.descriptor.descriptor);
@@ -215,30 +227,15 @@ Expected<NwbRayTraceMaterialContextSlots> RendererRayTracingSystem::snapshotRayT
     return PackRayTraceMaterialContextSlots(sceneBvhNodes.value(), sceneInstances.value(), instanceMaterial.value(), materialTyped.value(), meshInstances.value(), opticalValid, opticalBuffer, opticalInstanceCount, hasCsgContext, csgContextBuffer);
 }
 
-b8 RendererRayTracingSystem::rayTraceMaterialContextSlotsUploadNeeded(
-    const NwbRayTraceMaterialContextSlots slots,
-    const usize bufferIdentity
-)const{
+b8 RendererRayTracingSystem::rayTraceMaterialContextSlotsUploadNeeded(const NwbRayTraceMaterialContextSlots slots, const usize bufferIdentity)const{
     const RtSceneBvhState sceneBvh = this.m_rayTracingState.sceneBvh;
-    if(
-        bufferIdentity != 0u
-        && sceneBvh.m_acceptedRayTraceMaterialContextSlotsValid
-        && sceneBvh.m_acceptedRayTraceMaterialContextSlotsBufferIdentity == bufferIdentity
-        && RayTraceMaterialContextSlotsEqual(sceneBvh.m_acceptedRayTraceMaterialContextSlots, slots)
-    )
+    if(bufferIdentity != 0u && sceneBvh.m_acceptedRayTraceMaterialContextSlotsValid && sceneBvh.m_acceptedRayTraceMaterialContextSlotsBufferIdentity == bufferIdentity && RayTraceMaterialContextSlotsEqual(sceneBvh.m_acceptedRayTraceMaterialContextSlots, slots))
         return false;
     return true;
 }
 
-void RendererRayTracingSystem::confirmPreparedRayTraceMaterialContextSlotsUpload(
-    const NwbRayTraceMaterialContextSlots slots,
-    const usize bufferIdentity
-){
-    if(
-        bufferIdentity == 0u
-        || !this.m_rayTracingState.sceneBvh.m_rayTraceMaterialContextSlotsBuffer.valid()
-        || this.m_rayTracingState.sceneBvh.m_rayTraceMaterialContextSlotsBuffer.identity() != bufferIdentity
-    )
+void RendererRayTracingSystem::confirmPreparedRayTraceMaterialContextSlotsUpload(const NwbRayTraceMaterialContextSlots slots, const usize bufferIdentity){
+    if(bufferIdentity == 0u || !this.m_rayTracingState.sceneBvh.m_rayTraceMaterialContextSlotsBuffer.valid() || this.m_rayTracingState.sceneBvh.m_rayTraceMaterialContextSlotsBuffer.identity() != bufferIdentity)
         return;
     this.m_rayTracingState.sceneBvh.m_acceptedRayTraceMaterialContextSlots = slots;
     this.m_rayTracingState.sceneBvh.m_acceptedRayTraceMaterialContextSlotsBufferIdentity = bufferIdentity;
@@ -281,7 +278,8 @@ b8 RayTraceMaterialResources::ensureRayTraceMaterialContextSlotsBuffer(){
 
     BufferDesc slotsBufferDesc;
     slotsBufferDesc.setByteSize(size_of<NwbRayTraceMaterialContextSlots>()).setIsConstantBuffer(true)
-        .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setDebugName(Name(s_RenderNameRaytraceMaterialContextSlots)).enableAutomaticStateTracking(ResourceStates::ConstantBuffer);
+        .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setDebugName(Name(s_RenderNameRaytraceMaterialContextSlots)).enableAutomaticStateTracking(ResourceStates::ConstantBuffer)
+    ;
     auto rayTraceMaterialContextSlotsBufferResult = this.m_graphics.createBuffer(slotsBufferDesc);
     if(rayTraceMaterialContextSlotsBufferResult.has_value()){
         this.m_scene.m_rayTraceMaterialContextSlotsBuffer = rayTraceMaterialContextSlotsBufferResult.value();

@@ -24,16 +24,11 @@ namespace __hidden_metascript_preprocessor{
 
 constexpr u32 s_MaxIncludeDepth = 64u;
 
-[[nodiscard]] b8 ParseSingleMacroDirectiveName(
-    const MStringView rest,
-    const u32 line,
-    const MStringView expectedMsg,
-    const MStringView trailingMsg,
-    const b8 rejectDefined,
-    MetaArena& arena,
-    MVector<ParseError>& errors,
-    MStringView& outName
-){
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[[nodiscard]] b8 ParseSingleMacroDirectiveName(const MStringView rest, const u32 line, const MStringView expectedMsg, const MStringView trailingMsg, const b8 rejectDefined, MetaArena& arena, MVector<ParseError>& errors, MStringView& outName){
     if(rest.empty() || !IsAsciiIdentifierStart(rest[0])){
         errors.push_back(ParseError{line, 1u, MString(expectedMsg.data(), expectedMsg.size(), arena)});
         return false;
@@ -586,16 +581,7 @@ b8 Preprocessor::handleDirective(const MStringView directiveLine, const u32 line
         }
         else{
             MStringView macroName;
-            if(!__hidden_metascript_preprocessor::ParseSingleMacroDirectiveName(
-                rest,
-                line,
-                MStringView("expected macro name after #ifdef/#ifndef"),
-                MStringView("unexpected tokens after macro name in #ifdef/#ifndef"),
-                false,
-                m_arena,
-                m_errors,
-                macroName
-            ))
+            if(!__hidden_metascript_preprocessor::ParseSingleMacroDirectiveName(rest, line, MStringView("expected macro name after #ifdef/#ifndef"), MStringView("unexpected tokens after macro name in #ifdef/#ifndef"), false, m_arena, m_errors, macroName))
                 return false;
             const auto macroIt = m_macros.find(macroName);
             const b8 defined = macroIt != m_macros.end();
@@ -760,16 +746,7 @@ b8 Preprocessor::handleDefine(const MStringView rest, const u32 line){
 
 b8 Preprocessor::handleUndef(const MStringView rest, const u32 line){
     MStringView name;
-    if(!__hidden_metascript_preprocessor::ParseSingleMacroDirectiveName(
-        rest,
-        line,
-        MStringView("expected macro name after #undef"),
-        MStringView("unexpected tokens after macro name in #undef"),
-        true,
-        m_arena,
-        m_errors,
-        name
-    ))
+    if(!__hidden_metascript_preprocessor::ParseSingleMacroDirectiveName(rest, line, MStringView("expected macro name after #undef"), MStringView("unexpected tokens after macro name in #undef"), true, m_arena, m_errors, name))
         return false;
     undefineMacro(name);
     return true;

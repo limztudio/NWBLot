@@ -589,11 +589,13 @@ void VerifyMathNativeReduction_PackedDot3KeepsInvalidPriorityWhenAnotherActiveLa
     const i32 child = ForkTestChild();
     ASSERT_GE(child, 0);
     if(child == 0){
-        if(!InstallFloatingTrap(lambda[](const b8 invalid) -> void{
-            if(invalid)
-                ExitTestChild(0);
-            ExitTestChild(1);
-        }))
+        if(!InstallFloatingTrap(
+            lambda[](const b8 invalid) -> void{
+                if(invalid)
+                    ExitTestChild(0);
+                ExitTestChild(1);
+            }
+        ))
             ExitTestChild(3);
         if(!ClearFloatingPointExceptions(s_FeAllExcept).has_value() || !EnableFloatingTraps())
             ExitTestChild(4);

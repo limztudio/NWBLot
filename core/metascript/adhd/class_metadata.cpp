@@ -19,13 +19,7 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ClassMetadataExtractor::ExtractFromSource(
-    MetaArena& arena,
-    MVector<ExtractedClassMetadata>& outClasses,
-    MVector<ParseError>& outErrors,
-    const MStringView sourceText,
-    const ClassMetadataOptions& options
-){
+b8 ClassMetadataExtractor::ExtractFromSource(MetaArena& arena, MVector<ExtractedClassMetadata>& outClasses, MVector<ParseError>& outErrors, const MStringView sourceText, const ClassMetadataOptions& options){
     outClasses.clear();
 
     MStringView effectiveSource = sourceText;

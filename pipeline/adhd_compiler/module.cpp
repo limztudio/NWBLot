@@ -30,6 +30,10 @@ inline constexpr int s_ExitFailure = 1;
 inline constexpr AStringView s_CliHelpRequestName = "CallForHelp";
 inline constexpr Name s_AdhdCompilerArena("pipeline/adhd_compiler");
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 static b8 AssignText(const AStringView text, Core::Assets::AssetString& output){
     if(!text.empty() && !IsSingleLinePathText(text)){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Pipeline: paths must not contain nulls or newlines"));

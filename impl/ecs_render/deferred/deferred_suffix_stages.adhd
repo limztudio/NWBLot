@@ -26,17 +26,7 @@ b8 ValidDeferredOutputLayerTextureShape(
     const u32 arraySize,
     const b8 coversEntireTexture
 ){
-    return
-        isSampledImageClass
-        && width == expectedWidth
-        && height == expectedHeight
-        && isTexture2D
-        && isRgba16Float
-        && sampleCount == 1u
-        && mipLevels == 1u
-        && arraySize == 1u
-        && coversEntireTexture
-    ;
+    return isSampledImageClass && width == expectedWidth && height == expectedHeight && isTexture2D && isRgba16Float && sampleCount == 1u && mipLevels == 1u && arraySize == 1u && coversEntireTexture;
 }
 
 b8 ValidDeferredOutputLayer(const GpuTaskGraph graph, const GpuTaskGraphOutputLayer output, const AcquiredPresentationFrame frame){
@@ -55,9 +45,19 @@ b8 ValidDeferredOutputLayer(const GpuTaskGraph graph, const GpuTaskGraphOutputLa
     const borrow GpuTaskGraphResourceVersionView versionRef = version;
     return VisitGpuTaskTexture(declarations, output.color, lambda[const backBuffer, const outputRef, const versionRef](mut RhiTexture texture) -> b8{
         const TextureDesc desc = texture.getDescription();
-        return ValidDeferredOutputLayerTextureShape(outputRef.sampledImage.descriptorClass() == GpuDescriptorClass::SampledImage,
-            desc.width, desc.height, backBuffer.width, backBuffer.height, desc.dimension == TextureDimension::Texture2D, desc.format == Format::RGBA16_FLOAT,
-            desc.sampleCount, desc.mipLevels, desc.arraySize, versionRef.range.textureSubresources.isEntireTexture(desc));
+        return ValidDeferredOutputLayerTextureShape(
+            outputRef.sampledImage.descriptorClass() == GpuDescriptorClass::SampledImage,
+            desc.width,
+            desc.height,
+            backBuffer.width,
+            backBuffer.height,
+            desc.dimension == TextureDimension::Texture2D,
+            desc.format == Format::RGBA16_FLOAT,
+            desc.sampleCount,
+            desc.mipLevels,
+            desc.arraySize,
+            versionRef.range.textureSubresources.isEntireTexture(desc)
+        );
     });
 }
 
@@ -150,13 +150,7 @@ Expected<DeferredGraphSuffixResult> DeferredGraphSuffixBuilder::declare(
         if(inputs.reflectionGraph.opaqueCompletion.valid() && inputs.reflectionGraph.opaqueCompletion != inputs.reflectionGraph.completion)
             compositeDependencies.push_back(inputs.reflectionGraph.opaqueCompletion);
         GpuTaskDesc compositeDesc;
-        compositeDesc
-            .setIdentity(Name(s_RenderNameRenderDeferredComposite))
-            .setMarkerLabel(s_DeferredCompositeLabel)
-            .setScheduling(compositeScheduling)
-            .setDependencies(compositeDependencies)
-            .setResourceUses(compositeResourceUses)
-        ;
+        compositeDesc.setIdentity(Name(s_RenderNameRenderDeferredComposite)).setMarkerLabel(s_DeferredCompositeLabel).setScheduling(compositeScheduling).setDependencies(compositeDependencies).setResourceUses(compositeResourceUses);
         const auto compositeTaskResult = this.m_deferredSystem.declareDeferredCompositeTask(compositeDesc, inputs.avboitForegroundEmpty, inputs.avboitAccumEmpty, inputs.reflectionCompositeInputs, this.m_graph, inputs.targets, compositeTimingTicket);
         if(!compositeTaskResult.has_value()){
             result.compositeTask = GpuTaskId();
@@ -167,15 +161,7 @@ Expected<DeferredGraphSuffixResult> DeferredGraphSuffixBuilder::declare(
 
         prePresentCompositeTask = result.compositeTask;
         if(hasDebugLines){
-            const auto debugLinesTaskResult = this.m_deferredSystem.declareDeferredDebugLinesTasks(
-                compositeColor,
-                inputs.depth,
-                result.compositeTask,
-                MatrixSingle(inputs.viewProj),
-                this.m_graph,
-                inputs.targets,
-                this.m_debugLineProvider.value()
-            );
+            const auto debugLinesTaskResult = this.m_deferredSystem.declareDeferredDebugLinesTasks(compositeColor, inputs.depth, result.compositeTask, MatrixSingle(inputs.viewProj), this.m_graph, inputs.targets, this.m_debugLineProvider.value());
             if(!debugLinesTaskResult.has_value()){
                 warning("RendererSystem: could not declare deferred debug-lines graph tasks");
                 return MakeUnexpected(Failure());
@@ -186,14 +172,7 @@ Expected<DeferredGraphSuffixResult> DeferredGraphSuffixBuilder::declare(
 
         RendererFeatureFrameResources compositeFeatureResources = inputs.featureResources;
         compositeFeatureResources.compositeColor = compositeColor;
-        const auto postCompositeFeatureResult = DeclareRendererFeatureStagePasses(
-            RendererFeatureStage::AfterComposite,
-            prePresentCompositeTask,
-            compositeFeatureResources,
-            this.m_renderFeatures,
-            this.m_graph,
-            this.m_graphics
-        );
+        const auto postCompositeFeatureResult = DeclareRendererFeatureStagePasses(RendererFeatureStage::AfterComposite, prePresentCompositeTask, compositeFeatureResources, this.m_renderFeatures, this.m_graph, this.m_graphics);
         if(!postCompositeFeatureResult.has_value())
             return MakeUnexpected(Failure());
         prePresentCompositeTask = postCompositeFeatureResult.value();
@@ -279,17 +258,13 @@ Expected<DeferredGraphSuffixResult> DeferredGraphSuffixBuilder::declare(
     if(outputLayer.readyTask.valid())
         presentDependencies.push_back(outputLayer.readyTask);
     GpuTaskDesc presentDesc;
-    presentDesc.setIdentity(s_RenderNameRenderDeferredPresent).setMarkerLabel(s_DeferredPresentLabel).setScheduling(presentScheduling)
-        .setDependencies(presentDependencies).setResourceUses(presentResourceUses).setResourceVersionUses(outputVersions);
+    presentDesc.setIdentity(s_RenderNameRenderDeferredPresent).setMarkerLabel(s_DeferredPresentLabel).setScheduling(presentScheduling).setDependencies(presentDependencies).setResourceUses(presentResourceUses).setResourceVersionUses(outputVersions);
     GpuGraphGraphicsPass presentPass(presentDesc, this.m_graph, this.m_graphics, this.m_deferredSystem.graphicsPipelineCache());
     presentPass.setRequiresPrimaryGraphicsQueue(true);
     presentPass.setTimingTicket(presentTimingTicket);
     const Optional<mut IGpuTaskGraphOutputLayerContributor> presentContributor = this.m_outputLayerContributor;
     const u64 outputLayerFrameGeneration = outputLayer.frameGeneration;
-    presentPass.setAccepted(
-        lambda[const presentContributor, const outputLayerFrameGeneration](const QueueSubmissionToken token) -> void{
-            AcceptDeferredOutputLayer(presentContributor, outputLayerFrameGeneration, token);
-        });
+    presentPass.setAccepted(lambda[const presentContributor, const outputLayerFrameGeneration](const QueueSubmissionToken token) -> void{ AcceptDeferredOutputLayer(presentContributor, outputLayerFrameGeneration, token); });
     mut RendererDeferredSystem deferredSystemRef = this.m_deferredSystem;
     mut GraphicsRuntime graphicsRef = this.m_graphics;
     mut DeferredFrameTargets presentTargetsRef = inputs.targets;

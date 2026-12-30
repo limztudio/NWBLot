@@ -108,8 +108,7 @@ b8 AttributeParser::parseAttributeItem(MVector<ParsedAttribute>& outAttributes){
                 TokenType::Enum prevKind = TokenType::EndOfFile;
                 while(!m_cursor.check(TokenType::EndOfFile)){
                     const Token& cur = m_cursor.current();
-                    if(nestedParens == 0u && nestedBrackets == 0u
-                        && (cur.type == TokenType::Comma || cur.type == TokenType::RightParen || cur.type == TokenType::RightBracket || cur.type == TokenType::Semicolon || cur.type == TokenType::LeftBrace))
+                    if(nestedParens == 0u && nestedBrackets == 0u && (cur.type == TokenType::Comma || cur.type == TokenType::RightParen || cur.type == TokenType::RightBracket || cur.type == TokenType::Semicolon || cur.type == TokenType::LeftBrace))
                         break;
                     if(cur.type == TokenType::LeftBracket)
                         ++nestedBrackets;
@@ -170,12 +169,7 @@ b8 AttributeParser::parseAttributeItem(MVector<ParsedAttribute>& outAttributes){
                         attr.arguments.push_back(numArg);
                     }
                     else{
-                        if(
-                            tok.type != TokenType::Identifier
-                            && tok.type != TokenType::IntegerLiteral
-                            && tok.type != TokenType::FloatLiteral
-                            && tok.type != TokenType::DoubleLiteral
-                        ){
+                        if(tok.type != TokenType::Identifier && tok.type != TokenType::IntegerLiteral && tok.type != TokenType::FloatLiteral && tok.type != TokenType::DoubleLiteral){
                             m_cursor.errorExpected("expected attribute argument (string, identifier, or number)");
                             return false;
                         }

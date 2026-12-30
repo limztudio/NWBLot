@@ -65,13 +65,7 @@ template<typename PathArenaT, typename MetadataValue>
 }
 
 template<typename PathArenaT, typename MetadataValue>
-[[nodiscard]] inline b8 ReadOptionalMetadataBoolField(
-    const ::Path<PathArenaT>& nwbFilePath,
-    const MetadataValue& asset,
-    const AStringView diagnosticPrefix,
-    const AStringView fieldLabel,
-    b8& outValue
-){
+[[nodiscard]] inline b8 ReadOptionalMetadataBoolField(const ::Path<PathArenaT>& nwbFilePath, const MetadataValue& asset, const AStringView diagnosticPrefix, const AStringView fieldLabel, b8& outValue){
     const MetadataValue* const fieldValue = asset.findField(fieldLabel);
     if(!fieldValue)
         return true;
@@ -83,13 +77,7 @@ template<typename PathArenaT, typename MetadataValue>
 }
 
 template<typename PathArenaT, typename MetadataValue>
-[[nodiscard]] inline b8 ReadOptionalFiniteF32Field(
-    const ::Path<PathArenaT>& nwbFilePath,
-    const MetadataValue& asset,
-    const AStringView diagnosticPrefix,
-    const AStringView fieldLabel,
-    f32& outValue
-){
+[[nodiscard]] inline b8 ReadOptionalFiniteF32Field(const ::Path<PathArenaT>& nwbFilePath, const MetadataValue& asset, const AStringView diagnosticPrefix, const AStringView fieldLabel, f32& outValue){
     const MetadataValue* const fieldValue = asset.findField(fieldLabel);
     if(!fieldValue)
         return true;
@@ -101,13 +89,7 @@ template<typename PathArenaT, typename MetadataValue>
 }
 
 template<typename PathArenaT, typename MetadataValue>
-[[nodiscard]] inline b8 ReadOptionalI32Field(
-    const ::Path<PathArenaT>& nwbFilePath,
-    const MetadataValue& asset,
-    const AStringView diagnosticPrefix,
-    const AStringView fieldLabel,
-    i32& outValue
-){
+[[nodiscard]] inline b8 ReadOptionalI32Field(const ::Path<PathArenaT>& nwbFilePath, const MetadataValue& asset, const AStringView diagnosticPrefix, const AStringView fieldLabel, i32& outValue){
     const MetadataValue* const fieldValue = asset.findField(fieldLabel);
     if(!fieldValue)
         return true;
@@ -156,16 +138,12 @@ template<typename EntryT>
 
 template<typename EntryT>
 [[nodiscard]] inline Expected<EntryT> ReadCookDependencyEntry(const CookDependencyItemContext& context, const AStringView prefix, Expected<EntryT>(*reader)(::ArenaBase&, Name, const Path&, const Core::Metascript::Value&)){
-    return ReadCookDependencyWith<EntryT>(context, prefix, [&](const Name path, const Path& file, const Core::Metascript::Value& value){
-        return reader(context.arena, path, file, value);
-    });
+    return ReadCookDependencyWith<EntryT>(context, prefix, [&](const Name path, const Path& file, const Core::Metascript::Value& value){ return reader(context.arena, path, file, value); });
 }
 
 template<typename EntryT>
 [[nodiscard]] inline Expected<EntryT> ReadDynamicCookDependencyEntry(const CookDependencyItemContext& context, const AStringView prefix, Expected<EntryT>(*reader)(::ArenaBase&, Name, Name, const Path&, const Core::Metascript::Value&)){
-    return ReadCookDependencyWith<EntryT>(context, prefix, [&](const Name path, const Path& file, const Core::Metascript::Value& value){
-        return reader(context.arena, context.assetType, path, file, value);
-    });
+    return ReadCookDependencyWith<EntryT>(context, prefix, [&](const Name path, const Path& file, const Core::Metascript::Value& value){ return reader(context.arena, context.assetType, path, file, value); });
 }
 
 template<typename EntryT, ParseMetadataValueFn<EntryT> ParseValFn>
@@ -302,7 +280,9 @@ public:
 template<typename Asset>
 class CompositeRootRegistration final{
 public:
-    CompositeRootRegistration() : m_registration(Asset::AssetTypeName()){}
+    CompositeRootRegistration()
+        : m_registration(Asset::AssetTypeName())
+    {}
 
 private:
     CompositeRootAssetTypeAutoRegistrar m_registration;
@@ -352,11 +332,7 @@ public:
     }
 };
 
-using CookExternalSourceCollectorFunction = b8 (*)(
-    const CookExternalSourceCollectContext& context,
-    Vector<::Path<ScratchArena>, ScratchArena>& outPaths,
-    b8& outCanUseCache
-);
+using CookExternalSourceCollectorFunction = b8 (*)(const CookExternalSourceCollectContext& context, Vector<::Path<ScratchArena>, ScratchArena>& outPaths, b8& outCanUseCache);
 
 class NonStandaloneAssetTypeAutoRegistrar final{
 public:
@@ -366,7 +342,9 @@ public:
 template<typename Asset>
 class NonStandaloneAssetRegistration final{
 public:
-    NonStandaloneAssetRegistration() : m_registration(Asset::AssetTypeName(), Asset::s_AssetTypeText){}
+    NonStandaloneAssetRegistration()
+        : m_registration(Asset::AssetTypeName(), Asset::s_AssetTypeText)
+    {}
 private:
     NonStandaloneAssetTypeAutoRegistrar m_registration;
 };
@@ -396,7 +374,19 @@ void RegisterAssetPairedSidecarRule(const AssetPairedSidecarRule& rule);
 void RegisterCookExternalSourceCollector(CookExternalSourceCollectorFunction function);
 [[nodiscard]] b8 AddPlannedFileCount(u64 additionalFileCount, u64& inOutPlannedFileCount);
 [[nodiscard]] Expected<ExpandedAssetMetadataVector, AssetBunchExpandFailure::Enum> TryAutoCollectedAssetBunchExpanders(const AssetBunchExpandContext& context);
-[[nodiscard]] b8 ParseAssetMetadata(CookArena& cookArena, Core::CpuTaskScheduler& cpuScheduler, ScratchArena& scratchArena, ParsedAssetMetadata& outMetadata, Span<const DiscoveredNwbFile> nwbFiles, const Path& repoRoot, Span<const Path> logicRoots, Span<const Path> subsystemRoots, Span<const Path> shaderRoots, const Path& assetCacheDirectory, b8 allowEmptyMetadata = false);
+[[nodiscard]] b8 ParseAssetMetadata(
+    CookArena& cookArena,
+    Core::CpuTaskScheduler& cpuScheduler,
+    ScratchArena& scratchArena,
+    ParsedAssetMetadata& outMetadata,
+    Span<const DiscoveredNwbFile> nwbFiles,
+    const Path& repoRoot,
+    Span<const Path> logicRoots,
+    Span<const Path> subsystemRoots,
+    Span<const Path> shaderRoots,
+    const Path& assetCacheDirectory,
+    b8 allowEmptyMetadata = false
+);
 
 #define NWB_COOK_DISPATCH(fn) \
     [](auto&&... __nwbCookArgs) -> decltype(fn(::Forward<decltype(__nwbCookArgs)>(__nwbCookArgs)...)){ \
@@ -418,9 +408,7 @@ struct ValueReader final{
     }
 
     [[nodiscard]] static Expected<Entry> ParseDocument(const Path& root, const AStringView virtualRoot, const Path& path, const Core::Metascript::Document& document, CookEntryParseContext& context){
-        return ParseCookMetadataDocument<Entry>(root, virtualRoot, path, document, DiagnosticPrefix, [&](const Name virtualPath, const Core::Metascript::Value& value){
-            return ParseValue(virtualPath, path, value, context);
-        }, context.scratchArena);
+        return ParseCookMetadataDocument<Entry>(root, virtualRoot, path, document, DiagnosticPrefix, [&](const Name virtualPath, const Core::Metascript::Value& value){ return ParseValue(virtualPath, path, value, context); }, context.scratchArena);
     }
 };
 
@@ -434,13 +422,7 @@ template<typename Build>
 };
 
 template<typename Entry, typename Asset, typename Codec, const AStringView& DiagnosticPrefix, b8 AcceptsValue, typename Read, typename Build>
-[[nodiscard]] inline b8 RegisterCookEntry(
-    CookEntryRegistry& registry,
-    const TStringView label,
-    const b8 logsFailure,
-    Read,
-    Build
-){
+[[nodiscard]] inline b8 RegisterCookEntry(CookEntryRegistry& registry, const TStringView label, const b8 logsFailure, Read, Build){
     using Bucket = CookEntryBucket<Entry, Asset, Codec>;
     typename Bucket::DocumentParseFunction readDocument;
     typename Bucket::ValueParseFunction readValue = nullptr;
@@ -513,14 +495,7 @@ template<typename Entry, typename Asset, typename Codec, const AStringView& Diag
     );
 
 template<typename Entry, typename Asset, typename Codec, const AStringView& DiagnosticPrefix, typename Match, typename Read, typename Build>
-[[nodiscard]] inline b8 RegisterDynamicCookEntry(
-    CookEntryRegistry& registry,
-    const TStringView label,
-    const b8 logsFailure,
-    Match,
-    Read,
-    Build
-){
+[[nodiscard]] inline b8 RegisterDynamicCookEntry(CookEntryRegistry& registry, const TStringView label, const b8 logsFailure, Match, Read, Build){
     using Bucket = CookEntryBucket<Entry, Asset, Codec>;
     using Reader = CookEntryRegistrationDetail::ValueReader<Entry, DiagnosticPrefix, Read, true>;
     const typename Bucket::BuildAssetFunction build = [](Entry& entry, AssetArena& arena, ScratchArena&){

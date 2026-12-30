@@ -324,9 +324,7 @@ NWB_ADHD_GTEST(EcsGraphics, AsyncReadbackAndOwnedPrimitives, VerifyAsyncReadback
 
 Expected<QueueSubmissionToken> SubmitHostGatedEmptyCommandList(mut Device device, const GpuHostSignalToken hostSignal){
     CommandListParameters cmdParams;
-    cmdParams.setQueueType(CommandQueue::Graphics)
-        .setPhysicalQueue(device.getPrimaryPhysicalQueue(CommandQueue::Graphics))
-    ;
+    cmdParams.setQueueType(CommandQueue::Graphics).setPhysicalQueue(device.getPrimaryPhysicalQueue(CommandQueue::Graphics));
     const Expected<CommandListHandle> cmdRes = device.createCommandList(cmdParams);
     if(!cmdRes.has_value() || !cmdRes.value().valid())
         return MakeUnexpected(Failure());
@@ -339,11 +337,7 @@ Expected<QueueSubmissionToken> SubmitHostGatedEmptyCommandList(mut Device device
     waitSignals[0u] = hostSignal;
     QueueSubmissionDesc submitDesc;
     submitDesc.setWaitHostSignals(Span<GpuHostSignalToken>(waitSignals));
-    const Expected<QueueSubmissionReceipt> receipt = device.executeCommandLists(
-        cmd,
-        device.getPrimaryPhysicalQueue(CommandQueue::Graphics),
-        submitDesc
-    );
+    const Expected<QueueSubmissionReceipt> receipt = device.executeCommandLists(cmd, device.getPrimaryPhysicalQueue(CommandQueue::Graphics), submitDesc);
     if(!receipt.has_value() || !receipt.value().token.valid())
         return MakeUnexpected(Failure());
     return receipt.value().token;
@@ -454,10 +448,7 @@ void VerifyDispatcherAndReadbackGuards(){
                 ASSERT_TRUE(h.valid);
                 gPass.commitWriteBackSpan<u32>(h);
                 batch = gPass.writeBackBatch();
-                const Expected<GpuTaskId> subRes = gPass.submitBatch(
-                    lambda[](mut GpuKernelCommandContext kctx, const GpuTaskRecordContext recCtx) -> b8{
-                        return true;
-                    });
+                const Expected<GpuTaskId> subRes = gPass.submitBatch(lambda[](mut GpuKernelCommandContext kctx, const GpuTaskRecordContext recCtx) -> b8{ return true; });
                 ASSERT_TRUE(subRes.has_value());
             }
 
@@ -493,12 +484,7 @@ void VerifyDispatcherAndReadbackGuards(){
             graph.reset();
 
             BufferDesc srcDesc;
-            srcDesc.setByteSize(16u)
-                .setCpuAccess(CpuAccessMode::Write)
-                .setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer)
-                .setDebugName(Name("unit/w4a/rb_src"))
-                .enableAutomaticStateTracking(ResourceStates::CopySource)
-            ;
+            srcDesc.setByteSize(16u).setCpuAccess(CpuAccessMode::Write).setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer).setDebugName(Name("unit/w4a/rb_src")).enableAutomaticStateTracking(ResourceStates::CopySource);
             const Expected<BufferHandle> srcBufRes = device.createBuffer(srcDesc);
             ASSERT_TRUE(srcBufRes.has_value());
             BufferHandle srcBuf = srcBufRes.value();
@@ -508,9 +494,7 @@ void VerifyDispatcherAndReadbackGuards(){
             const GpuHostSignalToken hostSignal = sigRes.value();
 
             CommandListParameters cmdParams;
-            cmdParams.setQueueType(CommandQueue::Graphics)
-                .setPhysicalQueue(device.getPrimaryPhysicalQueue(CommandQueue::Graphics))
-            ;
+            cmdParams.setQueueType(CommandQueue::Graphics).setPhysicalQueue(device.getPrimaryPhysicalQueue(CommandQueue::Graphics));
             const Expected<CommandListHandle> cmdRes = device.createCommandList(cmdParams);
             ASSERT_TRUE(cmdRes.has_value() && cmdRes.value().valid());
             mut CommandList cmd = cmdRes.value().deref();
@@ -529,11 +513,7 @@ void VerifyDispatcherAndReadbackGuards(){
             waitSignals[0u] = hostSignal;
             QueueSubmissionDesc submitDesc;
             submitDesc.setWaitHostSignals(Span<GpuHostSignalToken>(waitSignals));
-            const Expected<QueueSubmissionReceipt> rbReceipt = device.executeCommandLists(
-                cmd,
-                device.getPrimaryPhysicalQueue(CommandQueue::Graphics),
-                submitDesc
-            );
+            const Expected<QueueSubmissionReceipt> rbReceipt = device.executeCommandLists(cmd, device.getPrimaryPhysicalQueue(CommandQueue::Graphics), submitDesc);
             ASSERT_TRUE(rbReceipt.has_value() && rbReceipt.value().token.valid());
             rbHandle.attachToken(rbReceipt.value().token);
 

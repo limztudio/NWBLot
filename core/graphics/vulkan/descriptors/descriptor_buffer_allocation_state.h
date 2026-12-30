@@ -43,7 +43,10 @@ private:
 
 
 public:
-    explicit DescriptorBufferAllocationState(Alloc::GlobalArena& arena)noexcept : m_freeRanges(arena), m_liveAllocations(arena){}
+    explicit DescriptorBufferAllocationState(Alloc::GlobalArena& arena)noexcept
+        : m_freeRanges(arena)
+        , m_liveAllocations(arena)
+    {}
 
 
 public:

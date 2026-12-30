@@ -51,12 +51,7 @@ class MeshFrameBindings : NoCopy{
         );
         if(viewHandleResult.has_value())
             stagedDescriptors.track(viewHandleResult.value().descriptor);
-        if(
-            !instanceHandleResult.has_value()
-            || !instanceUavHandleResult.has_value()
-            || !materialTypedHandleResult.has_value()
-            || !viewHandleResult.has_value()
-        ){
+        if(!instanceHandleResult.has_value() || !instanceUavHandleResult.has_value() || !materialTypedHandleResult.has_value() || !viewHandleResult.has_value()){
             stagedDescriptors.releaseAll(heap);
             return false;
         }

@@ -20,7 +20,9 @@ namespace Tests::GraphicsPathSdk{
 
 class NativeUnits{
 public:
-    NativeUnits(::ArenaBase& arena, Span<const u32> units) : m_text(arena){
+    NativeUnits(::ArenaBase& arena, Span<const u32> units)
+        : m_text(arena)
+    {
         m_text.reserve(units.size());
         for(const auto unit : units)
             m_text.push_back(static_cast<tchar>(unit));

@@ -73,10 +73,7 @@ b8 UrdfParseVec3(const StringView s, mut VectorSingle outVec){
     return true;
 }
 
-b8 ParseUrdfArticulation(
-    const StringView urdfXml,
-    mut ArticulationImportResult outResult
-){
+b8 ParseUrdfArticulation(const StringView urdfXml, mut ArticulationImportResult outResult){
     outResult.links.clear();
     outResult.collisionGeoms.clear();
     outResult.visualGeoms.clear();
@@ -149,12 +146,18 @@ b8 ParseUrdfArticulation(
             XmlReadAttribute(tag, "name", curJoint.name);
             StringView jtText = "";
             if(XmlReadAttribute(tag, "type", jtText)){
-                if(jtText == "fixed") curJoint.jointType = ArticulationJointType::Fixed;
-                else if(jtText == "revolute") curJoint.jointType = ArticulationJointType::Revolute;
-                else if(jtText == "continuous") curJoint.jointType = ArticulationJointType::Revolute;
-                else if(jtText == "prismatic") curJoint.jointType = ArticulationJointType::Prismatic;
-                else if(jtText == "planar") curJoint.jointType = ArticulationJointType::Planar;
-                else if(jtText == "spherical") curJoint.jointType = ArticulationJointType::Spherical;
+                if(jtText == "fixed")
+                    curJoint.jointType = ArticulationJointType::Fixed;
+                else if(jtText == "revolute")
+                    curJoint.jointType = ArticulationJointType::Revolute;
+                else if(jtText == "continuous")
+                    curJoint.jointType = ArticulationJointType::Revolute;
+                else if(jtText == "prismatic")
+                    curJoint.jointType = ArticulationJointType::Prismatic;
+                else if(jtText == "planar")
+                    curJoint.jointType = ArticulationJointType::Planar;
+                else if(jtText == "spherical")
+                    curJoint.jointType = ArticulationJointType::Spherical;
                 else if(jtText == "floating"){
                     curJoint.jointType = ArticulationJointType::Fixed;
                     curJoint.isFloating = true;
@@ -240,12 +243,18 @@ b8 ParseUrdfArticulation(
                     f32 ixx = 0.05f; f32 ixy = 0.0f; f32 ixz = 0.0f;
                     f32 iyy = 0.05f; f32 iyz = 0.0f; f32 izz = 0.05f;
                     StringView vs = "";
-                    if(XmlReadAttribute(tag, "ixx", vs)) UrdfParseF32(vs, ixx);
-                    if(XmlReadAttribute(tag, "ixy", vs)) UrdfParseF32(vs, ixy);
-                    if(XmlReadAttribute(tag, "ixz", vs)) UrdfParseF32(vs, ixz);
-                    if(XmlReadAttribute(tag, "iyy", vs)) UrdfParseF32(vs, iyy);
-                    if(XmlReadAttribute(tag, "iyz", vs)) UrdfParseF32(vs, iyz);
-                    if(XmlReadAttribute(tag, "izz", vs)) UrdfParseF32(vs, izz);
+                    if(XmlReadAttribute(tag, "ixx", vs))
+                        UrdfParseF32(vs, ixx);
+                    if(XmlReadAttribute(tag, "ixy", vs))
+                        UrdfParseF32(vs, ixy);
+                    if(XmlReadAttribute(tag, "ixz", vs))
+                        UrdfParseF32(vs, ixz);
+                    if(XmlReadAttribute(tag, "iyy", vs))
+                        UrdfParseF32(vs, iyy);
+                    if(XmlReadAttribute(tag, "iyz", vs))
+                        UrdfParseF32(vs, iyz);
+                    if(XmlReadAttribute(tag, "izz", vs))
+                        UrdfParseF32(vs, izz);
                     curLink.rawInertiaTensor = SymMat3(Max(1.0e-4f, ixx), ixy, ixz, Max(1.0e-4f, iyy), iyz, Max(1.0e-4f, izz));
                     const VectorSingle qI = QuatFromUrdfRpy(curLink.inertialRpy.x, curLink.inertialRpy.y, curLink.inertialRpy.z);
                     curLink.inertiaTensor = RotateSymInertiaTensor(curLink.rawInertiaTensor, qI);

@@ -27,12 +27,7 @@ b8 SimdConstructorEmitter::tryEmitScalarLane(const b8 isDouble, const b8 isInt)c
         for(u32 i = 0u; i < 4u; ++i){
             if(i >= arguments.size() || (arguments[i] && SimdExpressionAnalysis::IsZeroScalarLiteral(*arguments[i], &m_emitter.m_symbols)))
                 continue;
-            if(
-                arguments[i]
-                && arguments[i]->resolvedSimdType.empty()
-                && arguments[i]->resolvedUnalignedType.empty()
-                && SimdExpressionAnalysis::IsPureSimdAddressExpr(*arguments[i])
-            ){
+            if(arguments[i] && arguments[i]->resolvedSimdType.empty() && arguments[i]->resolvedUnalignedType.empty() && SimdExpressionAnalysis::IsPureSimdAddressExpr(*arguments[i])){
                 if(!repeatedScalar){
                     repeatedScalar = arguments[i];
                 }

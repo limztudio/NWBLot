@@ -23,13 +23,7 @@ b8 ShouldEmitGeneratedMaterialPixelShader(const b8 hasExplicitShaders, const Str
     return !hasExplicitShaders && !surfaceSource.empty();
 }
 
-Expected<Vector<ShaderCookEntry>> BuildMaterialPassPixelShaderEntries(
-    const Name sharedMesh,
-    const MaterialPixelPass pass,
-    const MaterialPixelShaderPassSpec spec,
-    const Span<Path> includeDirectories,
-    mut Span<MaterialCookEntry> entries
-){
+Expected<Vector<ShaderCookEntry>> BuildMaterialPassPixelShaderEntries(const Name sharedMesh, const MaterialPixelPass pass, const MaterialPixelShaderPassSpec spec, const Span<Path> includeDirectories, mut Span<MaterialCookEntry> entries){
     if(spec.authoring.empty() || spec.pipelineClass.empty() || spec.surfaceInterface.empty() || spec.prefix.empty()){
         error("Material cook: pixel shader pass spec is incomplete");
         return MakeUnexpected(Failure());
@@ -134,8 +128,7 @@ Expected<Vector<ShaderCookEntry>> BuildMaterialPassPixelShaderEntries(
     for(const MaterialPixelShaderPendingUpdate update : pendingUpdates){
         mut MaterialCookEntry entry = entries[update.entryIndex];
         if(mainPass){
-            if(!entry.stageShaders.emplace(ShaderType::PixelStage, AssetRef<IShader>(update.shaderName)).second
-                || !entry.stageShaders.emplace(ShaderType::MeshStage, AssetRef<IShader>(sharedMesh)).second){
+            if(!entry.stageShaders.emplace(ShaderType::PixelStage, AssetRef<IShader>(update.shaderName)).second || !entry.stageShaders.emplace(ShaderType::MeshStage, AssetRef<IShader>(sharedMesh)).second){
                 error("Material cook: failed to assign generated stage shaders for material '{}'", entry.virtualPathText());
                 return MakeUnexpected(Failure());
             }

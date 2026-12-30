@@ -21,8 +21,7 @@ b8 ValidateOutputPaths(const TexConvOutputPaths outputPaths, const b8 force){
 
 Expected<String> BuildMetadata(const PreparedTexture payload){
     const auto mipCount = ComputeCompleteMipCount(payload.dimension, payload.width, payload.height, payload.depth);
-    if(!IsCompleteTexConvMipCount(mipCount.has_value(), mipCount.value_or(0u), payload.mipCount)
-        || !IsValidTextureDescriptor(payload.format, payload.dimension, payload.width, payload.height, payload.depth, payload.alphaMode, payload.alphaConstantUnorm8))
+    if(!IsCompleteTexConvMipCount(mipCount.has_value(), mipCount.value_or(0u), payload.mipCount) || !IsValidTextureDescriptor(payload.format, payload.dimension, payload.width, payload.height, payload.depth, payload.alphaMode, payload.alphaConstantUnorm8))
         return MakeUnexpected(Failure());
 
     const StringView format = PayloadFormatText(payload.format);
@@ -30,11 +29,7 @@ Expected<String> BuildMetadata(const PreparedTexture payload){
     const StringView alphaMode = AlphaModeText(payload.alphaMode);
     if(!IsValidTexConvDescriptorText(format, dimension, alphaMode))
         return MakeUnexpected(Failure());
-    return BuildTexConvMetadataText(
-        format, dimension, payload.width, payload.height, payload.depth,
-        payload.dimension == TexturePayloadDimension::Texture3D, alphaMode,
-        payload.alphaMode == TextureAlphaMode::ConstantUnorm8, payload.alphaConstantUnorm8
-    );
+    return BuildTexConvMetadataText(format, dimension, payload.width, payload.height, payload.depth, payload.dimension == TexturePayloadDimension::Texture3D, alphaMode, payload.alphaMode == TextureAlphaMode::ConstantUnorm8, payload.alphaConstantUnorm8);
 }
 
 b8 WriteOutputs(const TexConvOutputPaths outputPaths, const PreparedTexture payload, const b8 force){

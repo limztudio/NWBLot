@@ -20,8 +20,7 @@ class MaterialInstanceMutableCache : NoCopy{
     }
 
     private b8 matches(const MaterialInstanceMutableCacheEntry entry, const MaterialSurfaceInfo surface, const MaterialInstanceComponent instance)const{
-        return MaterialInstanceMutableCacheEntryMatches(entry.materialName, entry.materialInterface, entry.typedLayoutHash, entry.revision,
-            surface.materialName, surface.materialInterface, surface.typedLayoutHash, instance);
+        return MaterialInstanceMutableCacheEntryMatches(entry.materialName, entry.materialInterface, entry.typedLayoutHash, entry.revision, surface.materialName, surface.materialInterface, surface.typedLayoutHash, instance);
     }
 
     public Expected<Span<u8>> prepare(mut World world, const EntityID entity, const MaterialSurfaceInfo surface, const Optional<const MaterialInstanceComponent> instance){
@@ -35,8 +34,7 @@ class MaterialInstanceMutableCache : NoCopy{
             return Span<u8>(entry.mutableTypedBytes);
 
         MaterialSurfaceBuilder().copyTypedBytes(surface.mutableDefaultTypedBytes, entry.mutableTypedBytes);
-        if(!MaterialInstanceOverrideApplier().apply(entity.id, surface.materialName, surface.materialInterface, surface.typedLayoutHash,
-            instance.value(), entry.mutableTypedBytes)){
+        if(!MaterialInstanceOverrideApplier().apply(entity.id, surface.materialName, surface.materialInterface, surface.typedLayoutHash, instance.value(), entry.mutableTypedBytes)){
             this.m_entries.erase(stored.first);
             return MakeUnexpected(Failure());
         }

@@ -328,8 +328,7 @@ class PointerSourceTable : NoCopy{
 
     public b8 hasSource(const InputSource source)const{
         if(this.m_table.hasIndexedLookup()){
-            return this.m_table.findIndexedIndex(source, PointerIntent::Activate).has_value()
-                || this.m_table.findIndexedIndex(source, PointerIntent::ContextMenu).has_value();
+            return this.m_table.findIndexedIndex(source, PointerIntent::Activate).has_value() || this.m_table.findIndexedIndex(source, PointerIntent::ContextMenu).has_value();
         }
         for(const PointerSource held : this.m_table.span()){
             if(held.source == source)

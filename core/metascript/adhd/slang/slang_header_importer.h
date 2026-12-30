@@ -33,12 +33,7 @@ namespace SlangHeaderImporter{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] b8 ImportHeaders(
-    const SlangHeaderImportOptions& options,
-    MetaArena& arena,
-    TranslationUnit& outUnit,
-    MVector<ParseError>& outErrors
-);
+[[nodiscard]] b8 ImportHeaders(const SlangHeaderImportOptions& options, MetaArena& arena, TranslationUnit& outUnit, MVector<ParseError>& outErrors);
 
 [[nodiscard]] MString FormatExternAdhd(const TranslationUnit& unit, MetaArena& arena);
 

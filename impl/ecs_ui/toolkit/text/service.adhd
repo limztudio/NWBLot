@@ -34,11 +34,7 @@ class SdfSupportCacheKey{
     }
 
     public b8 operator==(const SdfSupportCacheKey other)const{
-        return this.atlasIdentity == other.atlasIdentity
-            && this.glyphId == other.glyphId
-            && this.fontSizeBits == other.fontSizeBits
-            && this.pixelScaleXBits == other.pixelScaleXBits
-            && this.pixelScaleYBits == other.pixelScaleYBits;
+        return this.atlasIdentity == other.atlasIdentity && this.glyphId == other.glyphId && this.fontSizeBits == other.fontSizeBits && this.pixelScaleXBits == other.pixelScaleXBits && this.pixelScaleYBits == other.pixelScaleYBits;
     }
 
     public usize hash()const{
@@ -435,14 +431,7 @@ class TextService : NoCopy{
             }
         }
 
-        if(
-            !IsFinite(VectorSingle(deviceScale.x, deviceScale.y, raster.rasterPpem, raster.rasterScale))
-            || raster.rasterPpem < 1.0f
-            || raster.rasterPpem > s_TextMaxRasterPpemF32
-            || raster.rasterScale <= 0.0f
-            || deviceScale.x <= 0.0f
-            || deviceScale.y <= 0.0f
-        )
+        if(!IsFinite(VectorSingle(deviceScale.x, deviceScale.y, raster.rasterPpem, raster.rasterScale)) || raster.rasterPpem < 1.0f || raster.rasterPpem > s_TextMaxRasterPpemF32 || raster.rasterScale <= 0.0f || deviceScale.x <= 0.0f || deviceScale.y <= 0.0f)
             return false;
 
         Rect activeCullClip = clip;
@@ -472,10 +461,7 @@ class TextService : NoCopy{
             const f64 layoutMinY = topLeftVec.y + layoutUnion.y - layoutPad;
             const f64 layoutMaxX = topLeftVec.x + layoutUnion.z + layoutPad;
             const f64 layoutMaxY = topLeftVec.y + layoutUnion.w + layoutPad;
-            if(
-                FitsTextCoordinates(VectorDouble(layoutMinX, layoutMinY, layoutMaxX, layoutMaxY))
-                && (layoutMaxX <= activeClipMin.x || layoutMaxY <= activeClipMin.y || layoutMinX >= activeClipMax.x || layoutMinY >= activeClipMax.y)
-            )
+            if(FitsTextCoordinates(VectorDouble(layoutMinX, layoutMinY, layoutMaxX, layoutMaxY)) && (layoutMaxX <= activeClipMin.x || layoutMaxY <= activeClipMin.y || layoutMinX >= activeClipMax.x || layoutMinY >= activeClipMax.y))
                 return true;
         }
 
@@ -534,10 +520,7 @@ class TextService : NoCopy{
                 Rect localRect;
                 VectorDouble rawRectangle(0.0);
                 if(record.drawable != 0u){
-                    if(
-                        !IsFinite(VectorSingle(record.planeLeft, record.planeTop, record.planeRight, record.planeBottom))
-                        || record.planeRight <= record.planeLeft || record.planeBottom <= record.planeTop
-                    )
+                    if(!IsFinite(VectorSingle(record.planeLeft, record.planeTop, record.planeRight, record.planeBottom)) || record.planeRight <= record.planeLeft || record.planeBottom <= record.planeTop)
                         return false;
                     const VectorDouble origin = topLeftVec + VectorDouble(cast<f64>(glyph.position.x), cast<f64>(glyph.position.y), 0.0, 0.0);
                     const VectorDouble planeOrigin(cast<f64>(record.planeLeft), cast<f64>(record.planeTop), 0.0, 0.0);
@@ -561,12 +544,7 @@ class TextService : NoCopy{
                         if(hasLocalCullClip){
                             const f64 lMinX = cast<f64>(localRect.x);
                             const f64 lMinY = cast<f64>(localRect.y);
-                            if(
-                                lMinX >= activeClipMax.x
-                                || lMinY >= activeClipMax.y
-                                || lMinX + cast<f64>(localRect.width) <= activeClipMin.x
-                                || lMinY + cast<f64>(localRect.height) <= activeClipMin.y
-                            )
+                            if(lMinX >= activeClipMax.x || lMinY >= activeClipMax.y || lMinX + cast<f64>(localRect.width) <= activeClipMin.x || lMinY + cast<f64>(localRect.height) <= activeClipMin.y)
                                 continue;
                         }
                         const Rect xfBounds = ComputeTransformedPaintRectBounds(xf, localRect);
@@ -590,7 +568,13 @@ class TextService : NoCopy{
                 }
                 else{
                     const VectorDouble maxXY = VectorDouble(rawRectangle.x, rawRectangle.y, 0.0, 0.0) + VectorDouble(rawRectangle.z, rawRectangle.w, 0.0, 0.0);
-                    if(!FitsTextCoordinates(VectorDouble(rawRectangle.x, rawRectangle.y, maxXY.x, maxXY.y)) || maxXY.x < rawRectangle.x || maxXY.y < rawRectangle.y || maxXY.x - rawRectangle.x > s_TextMaxCoordinateF64 || maxXY.y - rawRectangle.y > s_TextMaxCoordinateF64)
+                    if(
+                        !FitsTextCoordinates(VectorDouble(rawRectangle.x, rawRectangle.y, maxXY.x, maxXY.y))
+                        || maxXY.x < rawRectangle.x
+                        || maxXY.y < rawRectangle.y
+                        || maxXY.x - rawRectangle.x > s_TextMaxCoordinateF64
+                        || maxXY.y - rawRectangle.y > s_TextMaxCoordinateF64
+                    )
                         return false;
                     if(maxXY.x <= rawRectangle.x || maxXY.y <= rawRectangle.y || maxXY.x <= screenClipMin.x || maxXY.y <= screenClipMin.y || rawRectangle.x >= screenClipMax.x || rawRectangle.y >= screenClipMax.y)
                         continue;

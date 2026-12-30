@@ -61,7 +61,13 @@ public:
 public:
     [[nodiscard]] ContainmentType::Enum FOUNDATION_SIMD_CALL containsSphereValues(SIMDVectorSingle boxCenter, SIMDVectorSingle boxExtents, SIMDVectorSingle sphereValue)const noexcept;
     [[nodiscard]] ContainmentType::Enum FOUNDATION_SIMD_CALL containsBoxValues(SIMDVectorSingle boxCenter, SIMDVectorSingle boxExtents, SIMDVectorSingle otherBoxCenter, SIMDVectorSingle otherBoxExtents)const noexcept;
-    [[nodiscard]] ContainmentType::Enum FOUNDATION_SIMD_CALL containsOrientedBoxValues(SIMDVectorSingle boxCenter, SIMDVectorSingle boxExtents, SIMDVectorSingle otherBoxCenter, SIMDVectorSingle otherBoxExtents, SIMDVectorSingle otherBoxOrientation)const noexcept;
+    [[nodiscard]] ContainmentType::Enum FOUNDATION_SIMD_CALL containsOrientedBoxValues(
+        SIMDVectorSingle boxCenter,
+        SIMDVectorSingle boxExtents,
+        SIMDVectorSingle otherBoxCenter,
+        SIMDVectorSingle otherBoxExtents,
+        SIMDVectorSingle otherBoxOrientation
+    )const noexcept;
     [[nodiscard]] ContainmentType::Enum FOUNDATION_SIMD_CALL containsFrustumValues(
         SIMDVectorSingle boxCenter, SIMDVectorSingle boxExtents, SIMDVectorSingle frustumOrigin, SIMDVectorSingle frustumOrientation, f32 rightSlopeValue, f32 leftSlopeValue, f32 topSlopeValue, f32 bottomSlopeValue, f32 nearPlaneValue, f32 farPlaneValue
     )const noexcept;
@@ -135,7 +141,13 @@ public:
 public:
     [[nodiscard]] ContainmentType::Enum FOUNDATION_SIMD_CALL containsSphereValues(SIMDVectorDouble boxCenter, SIMDVectorDouble boxExtents, SIMDVectorDouble sphereValue)const noexcept;
     [[nodiscard]] ContainmentType::Enum FOUNDATION_SIMD_CALL containsBoxValues(SIMDVectorDouble boxCenter, SIMDVectorDouble boxExtents, SIMDVectorDouble otherBoxCenter, SIMDVectorDouble otherBoxExtents)const noexcept;
-    [[nodiscard]] ContainmentType::Enum FOUNDATION_SIMD_CALL containsOrientedBoxValues(SIMDVectorDouble boxCenter, SIMDVectorDouble boxExtents, SIMDVectorDouble otherBoxCenter, SIMDVectorDouble otherBoxExtents, SIMDVectorDouble otherBoxOrientation)const noexcept;
+    [[nodiscard]] ContainmentType::Enum FOUNDATION_SIMD_CALL containsOrientedBoxValues(
+        SIMDVectorDouble boxCenter,
+        SIMDVectorDouble boxExtents,
+        SIMDVectorDouble otherBoxCenter,
+        SIMDVectorDouble otherBoxExtents,
+        SIMDVectorDouble otherBoxOrientation
+    )const noexcept;
     [[nodiscard]] ContainmentType::Enum FOUNDATION_SIMD_CALL containsFrustumValues(
         SIMDVectorDouble boxCenter, SIMDVectorDouble boxExtents, SIMDVectorDouble frustumOrigin, SIMDVectorDouble frustumOrientation, f64 rightSlopeValue, f64 leftSlopeValue, f64 topSlopeValue, f64 bottomSlopeValue, f64 nearPlaneValue, f64 farPlaneValue
     )const noexcept;

@@ -51,12 +51,7 @@ template<typename PathArenaT>
     return !outPathText.empty();
 }
 
-[[nodiscard]] static b8 AppendPairedSidecarChecksums(
-    const Path& nwbFilePath,
-    const Span<const AssetPairedSidecarRule> pairedSidecarRules,
-    ScratchArena& scratchArena,
-    Vector<u8, ScratchArena>& shaInput
-){
+[[nodiscard]] static b8 AppendPairedSidecarChecksums(const Path& nwbFilePath, const Span<const AssetPairedSidecarRule> pairedSidecarRules, ScratchArena& scratchArena, Vector<u8, ScratchArena>& shaInput){
     for(const AssetPairedSidecarRule& rule : pairedSidecarRules){
         if(!AppendString(shaInput, rule.sidecarExtension))
             return false;
@@ -102,10 +97,7 @@ template<typename PathArenaT>
     CookMetadataDetail::LazyCookDocumentParser<Core::Metascript::MetaArena> localParser;
     localParser.metaText = metaText;
     localParser.arenaName = Name("cook_meta/ext_parse");
-    const CookMetadataDetail::EnsureCookParsedDocumentFunction effectiveEnsureDoc =
-        (ensureParsedDocument != nullptr)
-        ? ensureParsedDocument
-        : &CookMetadataDetail::LazyCookDocumentParser<Core::Metascript::MetaArena>::Ensure;
+    const CookMetadataDetail::EnsureCookParsedDocumentFunction effectiveEnsureDoc = (ensureParsedDocument != nullptr) ? ensureParsedDocument : &CookMetadataDetail::LazyCookDocumentParser<Core::Metascript::MetaArena>::Ensure;
     void* const effectiveEnsureUser = (ensureParsedDocument != nullptr) ? ensureParsedDocumentUser : &localParser;
 
     const CookExternalSourceCollectContext collectContext{
@@ -147,9 +139,7 @@ template<typename PathArenaT>
         entries.push_back(Move(entry));
     }
 
-    Sort(entries.begin(), entries.end(), [](const ExternalSourceEntry& lhs, const ExternalSourceEntry& rhs)noexcept{
-        return AStringView(lhs.canonicalText) < AStringView(rhs.canonicalText);
-    });
+    Sort(entries.begin(), entries.end(), [](const ExternalSourceEntry& lhs, const ExternalSourceEntry& rhs)noexcept{ return AStringView(lhs.canonicalText) < AStringView(rhs.canonicalText); });
     usize uniqueCount = 0u;
     for(usize i = 0u; i < entries.size(); ++i){
         if(uniqueCount == 0u || AStringView(entries[i].canonicalText) != AStringView(entries[uniqueCount - 1u].canonicalText)){
@@ -223,13 +213,7 @@ template<typename PathArenaT>
 ){
     Alloc::ScratchArena::Scope checksumScope(scratchArena);
     outCanUseCache = true;
-    const auto derivedVirtualPath = AssetPathsDetail::BuildDerivedAssetVirtualPathText(
-        discoveredNwbFile.assetRoot,
-        discoveredNwbFile.virtualRoot.view(),
-        discoveredNwbFile.filePath,
-        scratchArena,
-        scratchArena
-    );
+    const auto derivedVirtualPath = AssetPathsDetail::BuildDerivedAssetVirtualPathText(discoveredNwbFile.assetRoot, discoveredNwbFile.virtualRoot.view(), discoveredNwbFile.filePath, scratchArena, scratchArena);
     if(!derivedVirtualPath)
         outCanUseCache = false;
     const AStringView derivedVirtualPathView = derivedVirtualPath ? AStringView(*derivedVirtualPath) : AStringView{};
@@ -240,11 +224,7 @@ template<typename PathArenaT>
     shaInput.reserve(sizeof(u16) + sourcePathText.size() + discoveredNwbFile.virtualRoot.view().size() + derivedVirtualPathView.size() + sizeof(Sha256Digest) * 3u + 16u);
     AppendPOD(shaInput, s_BuiltAssetVersion);
     AppendPOD(shaInput, producerDigest);
-    if(
-        !AppendString(shaInput, sourcePathText)
-        || !AppendString(shaInput, discoveredNwbFile.virtualRoot.view())
-        || !AppendString(shaInput, derivedVirtualPathView)
-    )
+    if(!AppendString(shaInput, sourcePathText) || !AppendString(shaInput, discoveredNwbFile.virtualRoot.view()) || !AppendString(shaInput, derivedVirtualPathView))
         outCanUseCache = false;
     AppendPOD(shaInput, metaSha256);
     if(!AppendPairedSidecarChecksums(discoveredNwbFile.filePath, pairedSidecarRules, scratchArena, shaInput))
@@ -333,14 +313,7 @@ b8 ComputeNwbFileAssetCacheData(
     return canonicalPathOk && canUseCache;
 }
 
-void PopulateNwbFileAssetCacheRecord(
-    const Path& assetCacheDirectory,
-    const AStringView sourcePathText,
-    const AStringView cacheFileName,
-    const Sha256Digest& paramSha256,
-    const b8 canUseCache,
-    NwbFileAssetCacheRecord& outRecord
-){
+void PopulateNwbFileAssetCacheRecord(const Path& assetCacheDirectory, const AStringView sourcePathText, const AStringView cacheFileName, const Sha256Digest& paramSha256, const b8 canUseCache, NwbFileAssetCacheRecord& outRecord){
     outRecord.sourcePathText.assign(sourcePathText.data(), sourcePathText.size());
     const Path combinedCachePath = assetCacheDirectory / cacheFileName;
     const auto absoluteCachePath = AbsolutePath(combinedCachePath);
@@ -388,13 +361,7 @@ void PrepareNwbFileAssetCacheRecord(
     PopulateNwbFileAssetCacheRecord(assetCacheDirectory, AStringView(inOutSourcePathText), AStringView(inOutCacheFileName), paramSha256, canUseCache, outRecord);
 }
 
-NwbCacheLoadResult::Enum TryLoadNwbFileAssetCache(
-    NwbFileAssetCacheRecord& inOutRecord,
-    ScratchArena& scratchArena,
-    CookEntryPathHashSet& seenPropertyAssetPathHashes,
-    const ParsedAssetMetadata& metadata,
-    const CookMetadataRegistrySnapshot& registrySnapshot
-){
+NwbCacheLoadResult::Enum TryLoadNwbFileAssetCache(NwbFileAssetCacheRecord& inOutRecord, ScratchArena& scratchArena, CookEntryPathHashSet& seenPropertyAssetPathHashes, const ParsedAssetMetadata& metadata, const CookMetadataRegistrySnapshot& registrySnapshot){
     inOutRecord.cachedVirtualPaths.clear();
     inOutRecord.cachedAssetTypes.clear();
 

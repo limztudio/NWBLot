@@ -18,7 +18,24 @@ extern MatrixDouble MatrixDoubleRotationZ(const auto a0);
 
 extern MatrixDouble MatrixDoubleScaling(const auto a0, const auto a1, const auto a2);
 
-extern MatrixDouble MatrixDoubleSet(const f64 a0, const f64 a1, const f64 a2, const f64 a3, const f64 a4, const f64 a5, const f64 a6, const f64 a7, const f64 a8, const f64 a9, const f64 a10, const f64 a11, const f64 a12, const f64 a13, const f64 a14, const f64 a15);
+extern MatrixDouble MatrixDoubleSet(
+    const f64 a0,
+    const f64 a1,
+    const f64 a2,
+    const f64 a3,
+    const f64 a4,
+    const f64 a5,
+    const f64 a6,
+    const f64 a7,
+    const f64 a8,
+    const f64 a9,
+    const f64 a10,
+    const f64 a11,
+    const f64 a12,
+    const f64 a13,
+    const f64 a14,
+    const f64 a15
+);
 
 extern MatrixDouble MatrixDoubleTranslation(const auto a0, const auto a1, const auto a2);
 

@@ -40,8 +40,7 @@ void LogicReflectionEmitter::emitDeclarations(MString& out, const ClassDecl& dec
 
 void LogicReflectionEmitter::emitDefinitions(MString& out, const ClassDecl& decl, MetaArena& arena)const{
     static constexpr MStringView s_EnumPrefix = "s_NwbLogicEnum_";
-    const MVector<ScriptReflectionEmitterUtils::ReflectedScriptFieldItem> reflectedFields =
-        ScriptReflectionEmitterUtils::CollectReflectedScriptFields(decl, m_symbols, arena, false);
+    const MVector<ScriptReflectionEmitterUtils::ReflectedScriptFieldItem> reflectedFields = ScriptReflectionEmitterUtils::CollectReflectedScriptFields(decl, m_symbols, arena, false);
     const Span<const ScriptReflectionEmitterUtils::ReflectedScriptFieldItem> fieldSpan(reflectedFields.data(), reflectedFields.size());
 
     ScriptReflectionEmitterUtils::EmitReflectedEnumEntryArrays(out, s_EnumPrefix, decl, fieldSpan, m_typeEmitter);

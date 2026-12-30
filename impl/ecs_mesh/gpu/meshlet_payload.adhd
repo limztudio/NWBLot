@@ -32,13 +32,7 @@ u32 NwbMeshletDecodeRefDelta(const GpuRawBuffer buffer, const u32 channelByteOff
     return NwbMeshletDecodeRefDeltaAtOffset(buffer, channelByteOffset + localIndex * MeshletRefDeltaByteWidthValue(width), width);
 }
 
-MeshletPositionStreamRef NwbMeshletDecodePositionRef(
-    const GpuRawBuffer buffer,
-    const MeshletDesc meshlet,
-    const NwbMeshletRefDecodeInfo decodeInfo,
-    const u32 localPositionIndex,
-    const b8 skinRequired
-){
+MeshletPositionStreamRef NwbMeshletDecodePositionRef(const GpuRawBuffer buffer, const MeshletDesc meshlet, const NwbMeshletRefDecodeInfo decodeInfo, const u32 localPositionIndex, const b8 skinRequired){
     const u32 positionDelta = NwbMeshletDecodeRefDelta(buffer, decodeInfo.positionByteOffset, localPositionIndex, decodeInfo.positionWidth);
     MeshletPositionStreamRef ref;
     ref.position = meshlet.positionBase + positionDelta;
@@ -50,12 +44,7 @@ MeshletPositionStreamRef NwbMeshletDecodePositionRef(
     return ref;
 }
 
-MeshletAttributeStreamRef NwbMeshletDecodeAttributeRef(
-    const GpuRawBuffer buffer,
-    const MeshletDesc meshlet,
-    const NwbMeshletRefDecodeInfo decodeInfo,
-    const u32 localAttributeIndex
-){
+MeshletAttributeStreamRef NwbMeshletDecodeAttributeRef(const GpuRawBuffer buffer, const MeshletDesc meshlet, const NwbMeshletRefDecodeInfo decodeInfo, const u32 localAttributeIndex){
     MeshletAttributeStreamRef ref;
     ref.normal = meshlet.normalBase + NwbMeshletDecodeRefDelta(buffer, decodeInfo.normalByteOffset, localAttributeIndex, decodeInfo.normalWidth);
     ref.tangent = meshlet.tangentBase + NwbMeshletDecodeRefDelta(buffer, decodeInfo.tangentByteOffset, localAttributeIndex, decodeInfo.tangentWidth);

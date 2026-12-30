@@ -23,11 +23,11 @@ const StringView s_SkinnedMeshBindingKindLabel = "skinned_mesh_binding_component
 const StringView s_StaticCsgMeshLoadPayloadContext = "StaticCsgMeshComponentAsset::loadComponentPayload";
 const StringView s_SkinnedCsgMeshLoadPayloadContext = "SkinnedCsgMeshComponentAsset::loadComponentPayload";
 
-b8 DeserializeCsgMeshReceiverPayload<const u8 Kind>(
-    const Span<u8> payload,
-    const StringView context,
-    mut CsgMeshReceiverComponent<Kind> outComponent
-){
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 DeserializeCsgMeshReceiverPayload<const u8 Kind>(const Span<u8> payload, const StringView context, mut CsgMeshReceiverComponent<Kind> outComponent){
     const Expected<CsgReceiverSettings> resolved = GraphicsComponentBinaryCodec().deserializeCsgReceiver(payload, context);
     if(!resolved.has_value())
         return false;
@@ -35,12 +35,7 @@ b8 DeserializeCsgMeshReceiverPayload<const u8 Kind>(
     return true;
 }
 
-b8 ValidateSingleAssetRefComponentPayload(
-    const IComponent componentAsset,
-    const b8 validAssetRef,
-    const StringView context,
-    const StringView kindLabel
-){
+b8 ValidateSingleAssetRefComponentPayload(const IComponent componentAsset, const b8 validAssetRef, const StringView context, const StringView kindLabel){
     if(!componentAsset.checkVirtualPath(context))
         return false;
     return GraphicsComponentBinaryCodec().validateAssetRef(validAssetRef, componentAsset.virtualPath(), context, kindLabel);
@@ -214,12 +209,7 @@ b8 SkinnedMeshBindingComponentAsset::loadComponentPayload(const Span<u8> payload
 }
 
 b8 SkinnedMeshBindingComponentAsset::validatePayload()const{
-    return ValidateSingleAssetRefComponentPayload(
-        this,
-        this.component.skin.valid(),
-        s_SkinnedMeshBindingValidatePayloadContext,
-        s_SkinnedMeshBindingKindLabel
-    );
+    return ValidateSingleAssetRefComponentPayload(this, this.component.skin.valid(), s_SkinnedMeshBindingValidatePayloadContext, s_SkinnedMeshBindingKindLabel);
 }
 
 b8 SkinnedMeshBindingComponentAsset::serializeComponentPayload(mut Vector<u8> outPayload)const{

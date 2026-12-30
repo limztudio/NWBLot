@@ -154,11 +154,7 @@ Expected<QueueSubmissionReceipt> Device::executeGraphCommandLists(CommandList* c
     return executeCommandListsInternal(commandLists, numCommandLists, executionQueue, submitDesc, true);
 }
 
-Device::GraphCommandListBatchResult Device::executeGraphCommandListsBatch(
-    const Span<const GraphCommandListBatchEntry> entries,
-    const GpuPhysicalQueueId& executionQueue,
-    Span<QueueSubmissionReceipt> outReceipts
-){
+Device::GraphCommandListBatchResult Device::executeGraphCommandListsBatch(const Span<const GraphCommandListBatchEntry> entries, const GpuPhysicalQueueId& executionQueue, Span<QueueSubmissionReceipt> outReceipts){
     SubmissionOperationLease submissionOperation(*this);
     if(!submissionOperation.valid() || entries.empty() || outReceipts.size() != entries.size())
         return GraphCommandListBatchResult{ GraphCommandListBatchResult::Status::ValidationFailed };
@@ -350,11 +346,7 @@ Device::GraphCommandListBatchResult Device::executeGraphCommandListsBatch(
         captureDeviceLoss(VulkanArenaScope::s_QueueSubmitContext);
 
     if(!submissionAccepted){
-        return GraphCommandListBatchResult{
-            (batchResult.status == Queue::BatchSubmissionResult::Status::NativeSubmitFailed || hookInvoked)
-                ? GraphCommandListBatchResult::Status::NativeSubmitFailed
-                : GraphCommandListBatchResult::Status::ValidationFailed
-        };
+        return GraphCommandListBatchResult{ (batchResult.status == Queue::BatchSubmissionResult::Status::NativeSubmitFailed || hookInvoked) ? GraphCommandListBatchResult::Status::NativeSubmitFailed : GraphCommandListBatchResult::Status::ValidationFailed };
     }
 
     for(usize entryIndex = 0u; entryIndex < entries.size(); ++entryIndex){

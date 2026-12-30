@@ -120,12 +120,14 @@ class PreparedShadowMaterialContext : NoCopy{
     }
 
     public b8 storageMatches(const RendererRayTracingState state)const{
-        return state.shadow.m_shadowInstanceMaterials.owned.buffer == this.m_instanceMaterialBuffer
+        return
+            state.shadow.m_shadowInstanceMaterials.owned.buffer == this.m_instanceMaterialBuffer
             && state.shadow.m_shadowInstances.owned.buffer == this.m_instanceBuffer
             && state.shadow.m_shadowMaterialTypedBuffer == this.m_materialTypedBuffer
             && state.shadow.m_shadowInstanceMaterials.owned.descriptor.descriptor == this.m_instanceMaterialHeapHandle
             && state.shadow.m_shadowInstances.owned.srv.descriptor == this.m_instanceHeapHandle
-            && state.shadow.m_shadowMaterialTypedHeapHandle == this.m_materialTypedHeapHandle;
+            && state.shadow.m_shadowMaterialTypedHeapHandle == this.m_materialTypedHeapHandle
+        ;
     }
     public b8 softwareSnapshotCovers(const usize sceneInstanceCount)const{
         return ShadowMaterialContextPolicy().softwareSnapshotCovers(this.m_ready, this.m_route, this.m_instanceMaterialCount, this.m_instanceCount, sceneInstanceCount);
@@ -166,13 +168,9 @@ class PreparedShadowMaterialContext : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsPreparedShadowMaterialStorageReady(
-    const RendererRayTracingState state,
-    const usize instanceMaterialCount,
-    const usize instanceCount,
-    const usize materialTypedByteCount
-){
-    return state.shadow.m_shadowInstanceMaterials.owned.buffer.valid()
+b8 IsPreparedShadowMaterialStorageReady(const RendererRayTracingState state, const usize instanceMaterialCount, const usize instanceCount, const usize materialTypedByteCount){
+    return
+        state.shadow.m_shadowInstanceMaterials.owned.buffer.valid()
         && state.shadow.m_shadowInstances.owned.buffer.valid()
         && state.shadow.m_shadowMaterialTypedBuffer.valid()
         && cast<usize>(state.shadow.m_shadowInstanceMaterials.capacity) >= instanceMaterialCount
@@ -185,12 +183,7 @@ b8 IsPreparedShadowMaterialStorageReady(
     ;
 }
 
-b8 HasPreparedShadowMaterialContextBuffers(
-    const RendererRayTracingState state,
-    const usize materialCount,
-    const usize instanceCount,
-    const usize materialTypedUploadBytes
-){
+b8 HasPreparedShadowMaterialContextBuffers(const RendererRayTracingState state, const usize materialCount, const usize instanceCount, const usize materialTypedUploadBytes){
     const usize wordByteSize = 4u;
     const usize requiredMaterialTypedBytes = AlignUp(Max(materialTypedUploadBytes, wordByteSize), wordByteSize);
     return IsPreparedShadowMaterialStorageReady(state, materialCount, instanceCount, requiredMaterialTypedBytes);

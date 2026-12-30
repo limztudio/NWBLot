@@ -54,66 +54,33 @@ class NwbRefractionEntry{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbRefractionResolvePixel(
-    const GpuBuffer<u32> tileList,
-    const GpuBuffer<u32> tileArguments,
-    const u32 width,
-    const u32 height,
-    const u32x3u groupId,
-    const u32x3u groupThreadId,
-    mut u32x2u pixel
-){
+b8 NwbRefractionResolvePixel(const GpuBuffer<u32> tileList, const GpuBuffer<u32> tileArguments, const u32 width, const u32 height, const u32x3u groupId, const u32x3u groupThreadId, mut u32x2u pixel){
     pixel = u32x2u(0u, 0u);
 #if NWB_REFRACTION_DENSE_GRID
-    pixel = u32x2u(
-        groupId.x * s_ShaderRefractionGroupSize + groupThreadId.x,
-        groupId.y * s_ShaderRefractionGroupSize + groupThreadId.y
-    );
+    pixel = u32x2u(groupId.x * s_ShaderRefractionGroupSize + groupThreadId.x, groupId.y * s_ShaderRefractionGroupSize + groupThreadId.y);
 #else
     const u32 queueIndex = groupId.y * s_ShaderRefractionMaxGroupCountX + groupId.x;
     if(groupId.y != 0u && queueIndex >= tileArguments[s_ShaderRefractionTileCounterWordIndex])
         return false;
     const u32 tilesX = (width + s_ShaderRefractionGroupSize - 1u) / s_ShaderRefractionGroupSize;
     const u32 tile = tileList[queueIndex];
-    pixel = u32x2u(
-        (tile % tilesX) * s_ShaderRefractionGroupSize + groupThreadId.x,
-        (tile / tilesX) * s_ShaderRefractionGroupSize + groupThreadId.y
-    );
+    pixel = u32x2u((tile % tilesX) * s_ShaderRefractionGroupSize + groupThreadId.x, (tile / tilesX) * s_ShaderRefractionGroupSize + groupThreadId.y);
 #endif
     return pixel.x < width && pixel.y < height;
 }
 
-VectorSingle NwbRefractionReconstruct(
-    const NwbMeshViewBuffer view,
-    const u32 width,
-    const u32 height,
-    const u32x2u pixel,
-    const f32 depth
-){
+VectorSingle NwbRefractionReconstruct(const NwbMeshViewBuffer view, const u32 width, const u32 height, const u32x2u pixel, const f32 depth){
     const f32 u = (cast<f32>(pixel.x) + 0.5f) / cast<f32>(width);
     const f32 v = (cast<f32>(pixel.y) + 0.5f) / cast<f32>(height);
     const VectorSingle ndcXY = NwbUvToNdc(VectorSingle(u, v, 0.0f, 0.0f));
-    const VectorSingle world = Mul(
-        MatrixSingle(view.clipToWorld),
-        VectorSingle(ndcXY.x, ndcXY.y, depth, 1.0f)
-    );
+    const VectorSingle world = Mul(MatrixSingle(view.clipToWorld), VectorSingle(ndcXY.x, ndcXY.y, depth, 1.0f));
     return VectorSingle((world / VectorSingle(world.w)).xyz, 0.0f);
 }
 
-b8 NwbRefractionProject(
-    const NwbMeshViewBuffer view,
-    const u32 width,
-    const u32 height,
-    const VectorSingle world,
-    mut u32x2u pixel,
-    mut f32 depth
-){
+b8 NwbRefractionProject(const NwbMeshViewBuffer view, const u32 width, const u32 height, const VectorSingle world, mut u32x2u pixel, mut f32 depth){
     pixel = u32x2u(0u, 0u);
     depth = 1.0f;
-    const VectorSingle clip = Mul(
-        MatrixSingle(view.worldToClip),
-        VectorSingle(world.xyz, 1.0f)
-    );
+    const VectorSingle clip = Mul(MatrixSingle(view.worldToClip), VectorSingle(world.xyz, 1.0f));
     if(clip.w <= s_RefractionMinClipW)
         return false;
     const VectorSingle ndc = clip / VectorSingle(clip.w);
@@ -123,22 +90,12 @@ b8 NwbRefractionProject(
     const f32 d = ndc.z;
     if(u < 0.0f || u >= 1.0f || v < 0.0f || v >= 1.0f || d < 0.0f || d >= 1.0f)
         return false;
-    pixel = u32x2u(
-        cast<u32>(u * cast<f32>(width)),
-        cast<u32>(v * cast<f32>(height))
-    );
+    pixel = u32x2u(cast<u32>(u * cast<f32>(width)), cast<u32>(v * cast<f32>(height)));
     depth = d;
     return true;
 }
 
-VectorHalf NwbRefractionOpaqueBackground(
-    const GpuTexture2D<f32x4> opaqueColor,
-    const GpuTexture2D<f32x4> opaqueReflection,
-    const GpuTexture2D<f32x4> opaqueSpecular,
-    const GpuRawBuffer reflectionClassifyArgs,
-    const u32 flags,
-    const u32x2u pixel
-){
+VectorHalf NwbRefractionOpaqueBackground(const GpuTexture2D<f32x4> opaqueColor, const GpuTexture2D<f32x4> opaqueReflection, const GpuTexture2D<f32x4> opaqueSpecular, const GpuRawBuffer reflectionClassifyArgs, const u32 flags, const u32x2u pixel){
     const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
     const VectorSingle opaqueSample = VectorSingle(opaqueColor.loadUniform(texel));
     VectorHalf opaque = VectorHalf(cast<f16>(opaqueSample.x), cast<f16>(opaqueSample.y), cast<f16>(opaqueSample.z), 0.0h);
@@ -156,26 +113,14 @@ VectorHalf NwbRefractionOpaqueBackground(
     return opaque;
 }
 
-VectorHalf NwbRefractionCompositeBehindBackground(
-    const GpuTexture2D<f32x4> avboitAccumColor,
-    const GpuTexture2D<f32x4> avboitForegroundExtinction,
-    const i32x3u texel,
-    const VectorHalf opaque,
-    const f16 behindExtinction
-){
+VectorHalf NwbRefractionCompositeBehindBackground(const GpuTexture2D<f32x4> avboitAccumColor, const GpuTexture2D<f32x4> avboitForegroundExtinction, const i32x3u texel, const VectorHalf opaque, const f16 behindExtinction){
     const VectorSingle behindSample = VectorSingle(avboitAccumColor.loadUniform(texel));
     const VectorHalf behind = VectorHalf(cast<f16>(behindSample.x), cast<f16>(behindSample.y), cast<f16>(behindSample.z), 0.0h);
     const f16 frontExtinction = cast<f16>(avboitForegroundExtinction.loadUniform(texel).x);
     const f16 extinctionSaturation = cast<f16>(s_ShaderAvboitExtinctionSaturation);
     const f16 frontTransmittance = Exp(-Min(frontExtinction, extinctionSaturation));
     const f16 backTransmittance = Exp(-Min(behindExtinction, extinctionSaturation));
-    return VectorHalf(
-        (
-            VectorHalf(behind.xyz, 0.0h) / VectorHalf(Max(frontTransmittance, s_RefractionFrontTransmittanceMin))
-            + VectorHalf(opaque.xyz, 0.0h) * backTransmittance
-        ).xyz,
-        0.0h
-    );
+    return VectorHalf((VectorHalf(behind.xyz, 0.0h) / VectorHalf(Max(frontTransmittance, s_RefractionFrontTransmittanceMin)) + VectorHalf(opaque.xyz, 0.0h) * backTransmittance).xyz, 0.0h);
 }
 
 VectorHalf NwbRefractionAttenuation(const VectorHalf tint, const f32 thickness, const f16 ior, const f16 entryCosine, const f16 exitCosine){
@@ -323,15 +268,7 @@ VectorHalf NwbRefractionBackgroundForPixel(
     return NwbRefractionCompositeBehindBackground(avboitAccumColor, avboitForegroundExtinction, texel, opaque, behindExtinction);
 }
 
-b8 NwbRefractionScreenBackgroundPixel(
-    const NwbMeshViewBuffer view,
-    const GpuTexture2D<f32x4> gbufferDepth,
-    const u32 width,
-    const u32 height,
-    const NwbRefractionEntry entry,
-    const VectorSingle direction,
-    mut u32x2u outSamplePixel
-){
+b8 NwbRefractionScreenBackgroundPixel(const NwbMeshViewBuffer view, const GpuTexture2D<f32x4> gbufferDepth, const u32 width, const u32 height, const NwbRefractionEntry entry, const VectorSingle direction, mut u32x2u outSamplePixel){
     outSamplePixel = u32x2u(0u, 0u);
     const VectorSingle entryPosition = VectorSingle(entry.position);
     u32x2u sourcePixel = u32x2u(0u, 0u);
@@ -342,10 +279,7 @@ b8 NwbRefractionScreenBackgroundPixel(
     if(sourceOpaqueDepth >= 1.0f)
         return false;
     const VectorSingle sourceOpaque = NwbRefractionReconstruct(view, width, height, sourcePixel, sourceOpaqueDepth);
-    const f32 maxDistance = Min(
-        Max(Length((sourceOpaque - entryPosition).xyz) * 2.0f, entry.bias * s_RefractionScreenMaxDistanceBiasScale),
-        s_RefractionMaxDistance
-    );
+    const f32 maxDistance = Min(Max(Length((sourceOpaque - entryPosition).xyz) * 2.0f, entry.bias * s_RefractionScreenMaxDistanceBiasScale), s_RefractionMaxDistance);
     const f32 stepCountF = cast<f32>(s_RefractionScreenStepCount);
     const f32 stepScale = maxDistance * (1.0f / (stepCountF * stepCountF));
     const f32 entryCameraDistance = entry.cameraDistance;
@@ -386,10 +320,7 @@ b8 NwbRefractionScreenBackgroundPixel(
             const f32 alongRay = Dot(delta.xyz, dir3.xyz);
             if(alongRay <= entry.bias)
                 return false;
-            const f32 tolerance = Max(
-                entry.bias * s_RefractionBiasToleranceScale,
-                (t - previousT) * s_RefractionScreenStepToleranceScale
-            );
+            const f32 tolerance = Max(entry.bias * s_RefractionBiasToleranceScale, (t - previousT) * s_RefractionScreenStepToleranceScale);
             const VectorSingle perpendicular = VectorSingle((delta - dir3 * alongRay).xyz, 0.0f);
             if(Dot(perpendicular.xyz, perpendicular.xyz) >= tolerance * tolerance)
                 return false;

@@ -37,12 +37,7 @@ b8 GpuTaskScheduler::submitPacketRangeWithinSubmissionOperation(
     if(outFailedPacket)
         *outFailedPacket = {};
     SubmissionAttemptExceptionFinalizer exceptionFinalizer(graph, transaction, compiledGraph, recordedGraph);
-    if(
-        !artifactOperation.validFor(recordedGraph)
-        || !GpuGraphSubmissionTransaction::SubmissionOperation::ActiveExclusiveFor(transaction)
-        || !planAccess.validFor(compiledGraph)
-        || !declarationAccess.validFor(graph)
-    )
+    if(!artifactOperation.validFor(recordedGraph) || !GpuGraphSubmissionTransaction::SubmissionOperation::ActiveExclusiveFor(transaction) || !planAccess.validFor(compiledGraph) || !declarationAccess.validFor(graph))
         return false;
 
     SubmissionAttemptExceptionScope preflightExceptionScope(compiledGraph, recordedGraph, graph, transaction, outFailedPacket);

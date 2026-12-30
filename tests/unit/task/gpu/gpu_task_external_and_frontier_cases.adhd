@@ -23,6 +23,10 @@ const Name s_GpuExtFrontierMetadataCompletion = "tests/task_graph/metadata_exter
 const Name s_GpuExtFrontierSecondMergeDomain = "tests/task_graph/frontier_scored_second_domain";
 const Name s_GpuExtFrontierCrossQueueMergeDomain = "tests/task_graph/frontier_scored_cross_queue";
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 b8 GpuExtFrontier_FirstTransferMatchesSliceStart(const GpuCompiledGraphReadView plan){
     const Span<GpuCompiledOwnershipTransfer> transfers = LogicalOwnershipTransfers(plan);
     const Optional<GpuCompiledOwnershipTransfer> firstOpt = LogicalOwnershipTransferAtValue(plan, 0u);
@@ -30,7 +34,8 @@ b8 GpuExtFrontier_FirstTransferMatchesSliceStart(const GpuCompiledGraphReadView 
         return false;
     const GpuCompiledOwnershipTransfer sliceFirst = transfers[0u];
     const GpuCompiledOwnershipTransfer indexedFirst = firstOpt.value();
-    return sliceFirst.resource == indexedFirst.resource
+    return
+        sliceFirst.resource == indexedFirst.resource
         && sliceFirst.range.bufferRange == indexedFirst.range.bufferRange
         && sliceFirst.range.textureSubresources == indexedFirst.range.textureSubresources
         && sliceFirst.sourceTask == indexedFirst.sourceTask
@@ -45,7 +50,8 @@ b8 GpuExtFrontier_FirstTransferMatchesSliceStart(const GpuCompiledGraphReadView 
         && sliceFirst.declaredQueueSharing == indexedFirst.declaredQueueSharing
         && sliceFirst.resourceType == indexedFirst.resourceType
         && sliceFirst.route == indexedFirst.route
-        && sliceFirst.concurrentSharingCouldAvoid == indexedFirst.concurrentSharingCouldAvoid;
+        && sliceFirst.concurrentSharingCouldAvoid == indexedFirst.concurrentSharingCouldAvoid
+    ;
 }
 
 void VerifyGpuExtFrontier_RejectsSubmissionRangeWithMissingLatePacketCompletionToken(){
@@ -396,16 +402,7 @@ void VerifyGpuExtFrontier_ExportsExclusiveImportedResourceOwnershipToExternalQue
     const Span<GpuTaskResourceSetUse> emptySets = Span<GpuTaskResourceSetUse>();
     const Span<GpuTaskResourceVersionUse> emptyVersions = Span<GpuTaskResourceVersionUse>();
     const Span<GpuExternalCompletionId> emptyExternals = Span<GpuExternalCompletionId>();
-    const auto taskResult = AddTask(
-        s_GpuCaseTaskGraphExternalFinalReleaseWriter,
-        "External Final Release Writer",
-        emptyDeps,
-        uses,
-        emptySets,
-        emptyVersions,
-        emptyExternals,
-        graph
-    );
+    const auto taskResult = AddTask(s_GpuCaseTaskGraphExternalFinalReleaseWriter, "External Final Release Writer", emptyDeps, uses, emptySets, emptyVersions, emptyExternals, graph);
     ASSERT_TRUE(taskResult.has_value());
     const GpuTaskId task = taskResult.value();
     ASSERT_TRUE(task.valid());
@@ -632,18 +629,7 @@ void VerifyGpuExtFrontier_OrdersExternalFinalTransitionAfterOverlappingConcurren
     GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
     GpuTaskResourceRange range = GpuTaskResourceRange();
     range.textureSubresources = TextureSubresourceSet(0u, 1u, 0u, 1u);
-    const auto pairResult = AddExternalFinalReadPair(
-        graph,
-        GpuGraphResourceType::Texture,
-        range,
-        range,
-        ResourceStates::ShaderResource,
-        ResourceStates::CopySource,
-        ResourceQueueSharing::GraphicsAndAsyncCompute,
-        false,
-        false,
-        GpuPhysicalQueueId()
-    );
+    const auto pairResult = AddExternalFinalReadPair(graph, GpuGraphResourceType::Texture, range, range, ResourceStates::ShaderResource, ResourceStates::CopySource, ResourceQueueSharing::GraphicsAndAsyncCompute, false, false, GpuPhysicalQueueId());
     ASSERT_TRUE(pairResult.has_value());
     const ExternalFinalReadPair pair = pairResult.value();
     ASSERT_TRUE(pair.resource.valid());
@@ -727,14 +713,7 @@ void VerifyGpuExtFrontier_RejectsUnpublishableExternalFinalStateContracts(){
     EXPECT_FALSE(compiledPlan.valid());
 }
 
-void VerifyExternalFinalReadCase(
-    const u32 finalizingMipSlice,
-    const ResourceStates finalizingState,
-    const b8 allowSameQueueCoalescing,
-    const b8 expectSamePacket,
-    const b8 expectTransitionBarrier,
-    const b8 checkEarlierTaskPlan
-){
+void VerifyExternalFinalReadCase(const u32 finalizingMipSlice, const ResourceStates finalizingState, const b8 allowSameQueueCoalescing, const b8 expectSamePacket, const b8 expectTransitionBarrier, const b8 checkEarlierTaskPlan){
     TestArena testArena = TestArena();
     GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
     GpuTaskResourceRange earlierRange = GpuTaskResourceRange();
@@ -818,18 +797,7 @@ void VerifyGpuExtFrontier_OrdersExternalFinalTransitionsForWholeAllocationResour
     for(const WholeAllocationCase testCase : testCases){
         TestArena testArena = TestArena();
         GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
-        const auto pairResult = AddExternalFinalReadPair(
-            graph,
-            testCase.resourceType,
-            GpuTaskResourceRange(),
-            GpuTaskResourceRange(),
-            testCase.readState,
-            testCase.finalState,
-            ResourceQueueSharing::GraphicsAndAsyncCompute,
-            false,
-            false,
-            GpuPhysicalQueueId()
-        );
+        const auto pairResult = AddExternalFinalReadPair(graph, testCase.resourceType, GpuTaskResourceRange(), GpuTaskResourceRange(), testCase.readState, testCase.finalState, ResourceQueueSharing::GraphicsAndAsyncCompute, false, false, GpuPhysicalQueueId());
         ASSERT_TRUE(pairResult.has_value());
         const ExternalFinalReadPair pair = pairResult.value();
         ASSERT_TRUE(pair.resource.valid());
@@ -868,18 +836,7 @@ void VerifyGpuExtFrontier_ElidesSamePacketReleaseOnlyExternalFinalizationSelfDep
     queues[1u] = DedicatedComputeQueue();
     GpuTaskResourceRange range = GpuTaskResourceRange();
     range.textureSubresources = TextureSubresourceSet(0u, 1u, 0u, 1u);
-    const auto pairResult = AddExternalFinalReadPair(
-        graph,
-        GpuGraphResourceType::Texture,
-        range,
-        range,
-        ResourceStates::ShaderResource,
-        ResourceStates::ShaderResource,
-        ResourceQueueSharing::Exclusive,
-        true,
-        false,
-        queues[1u].id
-    );
+    const auto pairResult = AddExternalFinalReadPair(graph, GpuGraphResourceType::Texture, range, range, ResourceStates::ShaderResource, ResourceStates::ShaderResource, ResourceQueueSharing::Exclusive, true, false, queues[1u].id);
     ASSERT_TRUE(pairResult.has_value());
     const ExternalFinalReadPair pair = pairResult.value();
     ASSERT_TRUE(pair.resource.valid());
@@ -914,13 +871,7 @@ void VerifyGpuExtFrontier_AvoidsTransitiveExternalFinalizationPacketDependencies
     GpuTaskResourceRange range = GpuTaskResourceRange();
     range.textureSubresources = TextureSubresourceSet(0u, 1u, 0u, 1u);
     GpuTaskId terminalReader = GpuTaskId();
-    const Expected<ExternalFinalReadPair> pairResult = AddExternalFinalReadPairWithTerminalReader(
-        range,
-        s_GpuCaseTaskGraphExternalFinalTransitiveTerminalReader,
-        "External Final Transitive Terminal Reader",
-        graph,
-        terminalReader
-    );
+    const Expected<ExternalFinalReadPair> pairResult = AddExternalFinalReadPairWithTerminalReader(range, s_GpuCaseTaskGraphExternalFinalTransitiveTerminalReader, "External Final Transitive Terminal Reader", graph, terminalReader);
     ASSERT_TRUE(pairResult.has_value());
     const ExternalFinalReadPair pair = pairResult.value();
     ASSERT_TRUE(terminalReader.valid());

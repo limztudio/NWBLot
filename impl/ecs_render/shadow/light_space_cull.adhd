@@ -52,10 +52,7 @@ b8 NwbLightSpaceBoundsOutside(const NwbRayTraceMaterialContextSlots contextSlots
         const VectorSingle scaled = local * scale3;
         const VectorSingle world = NwbRotateVectorByQuaternion(scaled, rotation) + translation3;
         const VectorSingle magnitude = Abs(scaled);
-        const VectorSingle twiceCross = 2.0f * (
-            VectorSingle(q.yzx, 0.0f) * VectorSingle(magnitude.zxy, 0.0f)
-            + VectorSingle(q.zxy, 0.0f) * VectorSingle(magnitude.yzx, 0.0f)
-        );
+        const VectorSingle twiceCross = 2.0f * (VectorSingle(q.yzx, 0.0f) * VectorSingle(magnitude.zxy, 0.0f) + VectorSingle(q.zxy, 0.0f) * VectorSingle(magnitude.yzx, 0.0f));
         const VectorSingle worldError = roundoff * (
             magnitude
             + absRotW * twiceCross
@@ -108,13 +105,7 @@ class NwbLightSpaceViewCutterNdc{
     public f32x4 worldMax = f32x4(0.0f);
 }
 
-b8 NwbLightSpaceComputeWorldAabb(
-    const NwbMeshInstanceData transform,
-    const VectorSingle minimum,
-    const VectorSingle maximum,
-    mut VectorSingle outWorldMin,
-    mut VectorSingle outWorldMax
-){
+b8 NwbLightSpaceComputeWorldAabb(const NwbMeshInstanceData transform, const VectorSingle minimum, const VectorSingle maximum, mut VectorSingle outWorldMin, mut VectorSingle outWorldMax){
     const VectorSingle min3 = VectorSingle(minimum.xyz, 0.0f);
     const VectorSingle max3 = VectorSingle(maximum.xyz, 0.0f);
     const VectorSingle scale3 = VectorSingle(transform.scale, 0.0f);
@@ -241,12 +232,7 @@ NwbLightSpaceViewCutterNdc NwbLightSpaceComputeViewCutterNdc(const LightSpaceVie
     return NwbLightSpaceProjectCutterBoxNdc(view, expCutMin, expCutMax);
 }
 
-NwbLightSpaceViewCutterNdc NwbLightSpaceComputeInstanceCutterNdc(
-    const LightSpaceViewGpu view,
-    const NwbLightSpaceViewCutterNdc viewCutterNdc,
-    const VectorSingle instWorldMin,
-    const VectorSingle instWorldMax
-){
+NwbLightSpaceViewCutterNdc NwbLightSpaceComputeInstanceCutterNdc(const LightSpaceViewGpu view, const NwbLightSpaceViewCutterNdc viewCutterNdc, const VectorSingle instWorldMin, const VectorSingle instWorldMax){
     if(!viewCutterNdc.valid || viewCutterNdc.noOpaqueCutters)
         return viewCutterNdc;
     const f32 pad = Max(s_ShaderCsgBoundsEpsilon * 4.0f, 1.0e-2f);
@@ -316,10 +302,7 @@ void NwbLightSpaceEvaluateChunkBounds(
         const VectorSingle scaled = local * scale3;
         const VectorSingle world = NwbRotateVectorByQuaternion(scaled, rotation) + translation3;
         const VectorSingle magnitude = Abs(scaled);
-        const VectorSingle twiceCross = 2.0f * (
-            VectorSingle(q.yzx, 0.0f) * VectorSingle(magnitude.zxy, 0.0f)
-            + VectorSingle(q.zxy, 0.0f) * VectorSingle(magnitude.yzx, 0.0f)
-        );
+        const VectorSingle twiceCross = 2.0f * (VectorSingle(q.yzx, 0.0f) * VectorSingle(magnitude.zxy, 0.0f) + VectorSingle(q.zxy, 0.0f) * VectorSingle(magnitude.yzx, 0.0f));
         const VectorSingle worldError = roundoff * (
             magnitude
             + absRotW * twiceCross
@@ -390,13 +373,7 @@ void NwbLightSpaceEvaluateChunkBounds(
     const VectorSingle cutNdc = VectorSingle(cutterNdc.cutNdcMinMax);
     const f32 texelNdcPad = 4.0f / cast<f32>(Max(Min(view.map.x, view.map.y), 1u));
     const f32 depthPad = Max(s_ShaderCsgBoundsEpsilon * 4.0f, roundoff * 256.0f + 1.0e-3f);
-    if(
-        chunkNdcMaxX < cutNdc.x - texelNdcPad
-        || chunkNdcMinX > cutNdc.z + texelNdcPad
-        || chunkNdcMaxY < cutNdc.y - texelNdcPad
-        || chunkNdcMinY > cutNdc.w + texelNdcPad
-        || chunkMaxDepth < cutterNdc.minDepth - depthPad
-    )
+    if(chunkNdcMaxX < cutNdc.x - texelNdcPad || chunkNdcMinX > cutNdc.z + texelNdcPad || chunkNdcMaxY < cutNdc.y - texelNdcPad || chunkNdcMinY > cutNdc.w + texelNdcPad || chunkMaxDepth < cutterNdc.minDepth - depthPad)
         outCutsPossible = false;
 }
 

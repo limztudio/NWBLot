@@ -25,12 +25,7 @@ template<typename ContextT>
     if(asset.assetType() == expectedAssetType)
         return true;
 
-    NWB_LOGGER_ERROR(
-        FOUNDATION_TEXT("{} failed: invalid asset type '{}', expected '{}'")
-        , Forward<ContextT>(failureContext)
-        , ConvertString(asset.assetType().resolvedText())
-        , ConvertString(expectedAssetType.resolvedText())
-    );
+    NWB_LOGGER_ERROR(FOUNDATION_TEXT("{} failed: invalid asset type '{}', expected '{}'"), Forward<ContextT>(failureContext), ConvertString(asset.assetType().resolvedText()), ConvertString(expectedAssetType.resolvedText()));
     return false;
 }
 

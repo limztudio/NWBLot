@@ -176,14 +176,7 @@ b8 NwbPhysicsIsPointInsideClosedMeshStack(
     return votes >= 2u;
 }
 
-b8 NwbPhysicsIsPointInsideClosedMesh(
-    const u32 nodeBase,
-    const u32 triBase,
-    const GpuBuffer<GpuPhysicsMeshBvhNode> meshNodes,
-    const GpuBuffer<GpuPhysicsMeshTriangle> meshTris,
-    const VectorSingle localPoint,
-    mut b8 outOverflow
-){
+b8 NwbPhysicsIsPointInsideClosedMesh(const u32 nodeBase, const u32 triBase, const GpuBuffer<GpuPhysicsMeshBvhNode> meshNodes, const GpuBuffer<GpuPhysicsMeshTriangle> meshTris, const VectorSingle localPoint, mut b8 outOverflow){
     Array<u32, s_GpuMeshBvhStackSize> stack;
     return NwbPhysicsIsPointInsideClosedMeshStack(nodeBase, triBase, meshNodes, meshTris, localPoint, outOverflow, stack);
 }
@@ -414,27 +407,7 @@ b8 NwbPhysicsFindClosedMeshClosestPoint(
     VectorSingle bestTv0 = VectorSingle(0.0f);
     VectorSingle bestTv1 = VectorSingle(0.0f);
     VectorSingle bestTv2 = VectorSingle(0.0f);
-    const b8 found = NwbPhysicsFindClosestPointInMeshBvh(
-        nodeBase,
-        triBase,
-        meshNodes,
-        meshTris,
-        localPoint,
-        1.0e30f,
-        false,
-        true,
-        stack,
-        stackDistSq,
-        outPt,
-        unusedDiff,
-        bestCross,
-        outLocalTriIdx,
-        outBestDistSq,
-        bestTv0,
-        bestTv1,
-        bestTv2,
-        outOverflow
-    );
+    const b8 found = NwbPhysicsFindClosestPointInMeshBvh(nodeBase, triBase, meshNodes, meshTris, localPoint, 1.0e30f, false, true, stack, stackDistSq, outPt, unusedDiff, bestCross, outLocalTriIdx, outBestDistSq, bestTv0, bestTv1, bestTv2, outOverflow);
     if(found){
         outTriN = NwbPhysicsSafeNormal(bestCross, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
         const VectorSingle bw = NwbPhysicsClosestPointBaryTriangle(outPt, bestTv0, bestTv1, bestTv2);
@@ -443,26 +416,12 @@ b8 NwbPhysicsFindClosedMeshClosestPoint(
     return found;
 }
 
-f32 NwbPhysicsHfReadRawHeight(
-    const GpuRawBuffer data,
-    const u32 hfBase,
-    const u32 cols,
-    const u32 col,
-    const u32 row
-){
+f32 NwbPhysicsHfReadRawHeight(const GpuRawBuffer data, const u32 hfBase, const u32 cols, const u32 col, const u32 row){
     const u32 hIdx = row * cols + col;
     return data.load<f32>(hfBase + cast<u32>(size_of<GpuPhysicsHeightfieldHeader>()) + hIdx * 4u);
 }
 
-b8 NwbPhysicsHfIsCellHoleBitSet(
-    const GpuRawBuffer data,
-    const u32 hfBase,
-    const u32 cols,
-    const u32 rows,
-    const u32 hfFlags,
-    const u32 cx,
-    const u32 cz
-){
+b8 NwbPhysicsHfIsCellHoleBitSet(const GpuRawBuffer data, const u32 hfBase, const u32 cols, const u32 rows, const u32 hfFlags, const u32 cx, const u32 cz){
     if((hfFlags & s_GpuHfFlagHasHoles) == 0u || cx + 1u >= cols || cz + 1u >= rows)
         return false;
     const u32 holeByteBase = hfBase + cast<u32>(size_of<GpuPhysicsHeightfieldHeader>()) + ((cols * rows + 3u) & ~3u) * 4u;
@@ -471,19 +430,7 @@ b8 NwbPhysicsHfIsCellHoleBitSet(
     return (word & (1u << (cellIdx & 31u))) != 0u;
 }
 
-b8 NwbPhysicsHfComputeCellRange(
-    const u32 cols,
-    const u32 rows,
-    const VectorSingle hfOrigin,
-    const f32 sx,
-    const f32 sz,
-    const VectorSingle boundsMinXZ,
-    const VectorSingle boundsMaxXZ,
-    mut u32 outCx0,
-    mut u32 outCx1,
-    mut u32 outCz0,
-    mut u32 outCz1
-){
+b8 NwbPhysicsHfComputeCellRange(const u32 cols, const u32 rows, const VectorSingle hfOrigin, const f32 sx, const f32 sz, const VectorSingle boundsMinXZ, const VectorSingle boundsMaxXZ, mut u32 outCx0, mut u32 outCx1, mut u32 outCz0, mut u32 outCz1){
     outCx0 = 0u;
     outCx1 = 0u;
     outCz0 = 0u;
@@ -605,19 +552,7 @@ b8 NwbPhysicsHfLoadCellVertices(
     return true;
 }
 
-b8 NwbPhysicsHfGridVertexSmooth(
-    const GpuRawBuffer data,
-    const u32 hfBase,
-    const u32 cols,
-    const u32 rows,
-    const VectorSingle hfOrigin,
-    const f32 sx,
-    const f32 sz,
-    const f32 sy,
-    const u32 hfFlags,
-    const u32 vx,
-    const u32 vz
-){
+b8 NwbPhysicsHfGridVertexSmooth(const GpuRawBuffer data, const u32 hfBase, const u32 cols, const u32 rows, const VectorSingle hfOrigin, const f32 sx, const f32 sz, const f32 sy, const u32 hfFlags, const u32 vx, const u32 vz){
     if(vx == 0u || vx + 1u >= cols || vz == 0u || vz + 1u >= rows)
         return false;
     for(u32 hk = 0u; hk < 4u; ++hk){
@@ -639,11 +574,7 @@ b8 NwbPhysicsHfGridVertexSmooth(
     const f32 r02 = NwbPhysicsHfReadRawHeight(data, hfBase, cols, vx - 1u, vz + 1u);
     const f32 r12 = NwbPhysicsHfReadRawHeight(data, hfBase, cols, vx, vz + 1u);
     const f32 r22 = NwbPhysicsHfReadRawHeight(data, hfBase, cols, vx + 1u, vz + 1u);
-    if(
-        !IsFinite(VectorSingle(r00, r10, r20, 0.0f))
-        || !IsFinite(VectorSingle(r01, r11, r21, 0.0f))
-        || !IsFinite(VectorSingle(r02, r12, r22, 0.0f))
-    )
+    if(!IsFinite(VectorSingle(r00, r10, r20, 0.0f)) || !IsFinite(VectorSingle(r01, r11, r21, 0.0f)) || !IsFinite(VectorSingle(r02, r12, r22, 0.0f)))
         return false;
     const f32 xm = hfOrigin.x + cast<f32>(vx - 1u) * sx;
     const f32 x0 = xm + sx;
@@ -880,60 +811,23 @@ b8 NwbPhysicsSdfLoadHeader(const GpuRawBuffer data, const u32 sdfBase, mut NwbPh
     outSdf.dimZ = dimZFlags & 0x7fffffffu;
     outSdf.isClosed = (dimZFlags & 0x80000000u) != 0u;
     outSdf.margin = hdr.margin;
-    return outSdf.dimX >= 2u
-        && outSdf.dimY >= 2u
-        && outSdf.dimZ >= 2u
-        && outSdf.cellSize.x > 0.0f
-        && outSdf.cellSize.y > 0.0f
-        && outSdf.cellSize.z > 0.0f
-        && outSdf.margin >= 0.0f;
+    return outSdf.dimX >= 2u && outSdf.dimY >= 2u && outSdf.dimZ >= 2u && outSdf.cellSize.x > 0.0f && outSdf.cellSize.y > 0.0f && outSdf.cellSize.z > 0.0f && outSdf.margin >= 0.0f;
 }
 
-VectorSingle NwbPhysicsSdfReadGridPairX(
-    const GpuRawBuffer data,
-    const u32 sdfBase,
-    const u32 dimX,
-    const u32 dimY,
-    const u32 x0,
-    const u32 y,
-    const u32 z
-){
+VectorSingle NwbPhysicsSdfReadGridPairX(const GpuRawBuffer data, const u32 sdfBase, const u32 dimX, const u32 dimY, const u32 x0, const u32 y, const u32 z){
     const u32 idx0 = (z * dimY + y) * dimX + x0;
     const f32x2u pair = data.load<f32x2u>(sdfBase + cast<u32>(size_of<GpuPhysicsSdfHeader>()) + idx0 * 4u);
     return VectorSingle(pair.x, pair.y, 0.0f, 0.0f);
 }
 
-void NwbPhysicsSdfSampleTrilinear(
-    const GpuRawBuffer data,
-    const u32 sdfBase,
-    const NwbPhysicsSdfHeader sdf,
-    const VectorSingle localP,
-    mut VectorSingle outClampedP,
-    mut f32 outDistGrid,
-    mut VectorSingle outRawGradUnscaled
-){
+void NwbPhysicsSdfSampleTrilinear(const GpuRawBuffer data, const u32 sdfBase, const NwbPhysicsSdfHeader sdf, const VectorSingle localP, mut VectorSingle outClampedP, mut f32 outDistGrid, mut VectorSingle outRawGradUnscaled){
     u32 x0 = 0u;
     u32 y0 = 0u;
     u32 z0 = 0u;
     f32 tx = 0.0f;
     f32 ty = 0.0f;
     f32 tz = 0.0f;
-    NwbPhysicsSdfComputeGridCell(
-        localP,
-        VectorSingle(sdf.boundsMin, 0.0f),
-        VectorSingle(sdf.boundsMax, 0.0f),
-        VectorSingle(sdf.invCellSize, 0.0f),
-        sdf.dimX,
-        sdf.dimY,
-        sdf.dimZ,
-        outClampedP,
-        x0,
-        y0,
-        z0,
-        tx,
-        ty,
-        tz
-    );
+    NwbPhysicsSdfComputeGridCell(localP, VectorSingle(sdf.boundsMin, 0.0f), VectorSingle(sdf.boundsMax, 0.0f), VectorSingle(sdf.invCellSize, 0.0f), sdf.dimX, sdf.dimY, sdf.dimZ, outClampedP, x0, y0, z0, tx, ty, tz);
 
     const VectorSingle pair00 = NwbPhysicsSdfReadGridPairX(data, sdfBase, sdf.dimX, sdf.dimY, x0, y0, z0);
     const VectorSingle pair10 = NwbPhysicsSdfReadGridPairX(data, sdfBase, sdf.dimX, sdf.dimY, x0, y0 + 1u, z0);
@@ -945,14 +839,7 @@ void NwbPhysicsSdfSampleTrilinear(
     NwbPhysicsSdfCombineTrilinear(c0Vec, c1Vec, tx, ty, tz, outDistGrid, outRawGradUnscaled);
 }
 
-void NwbPhysicsSdfSampleEffectiveDistAndGrad(
-    const GpuRawBuffer data,
-    const u32 sdfBase,
-    const NwbPhysicsSdfHeader sdf,
-    const VectorSingle localP,
-    mut f32 outDist,
-    mut VectorSingle outGrad
-){
+void NwbPhysicsSdfSampleEffectiveDistAndGrad(const GpuRawBuffer data, const u32 sdfBase, const NwbPhysicsSdfHeader sdf, const VectorSingle localP, mut f32 outDist, mut VectorSingle outGrad){
     VectorSingle clampedP = VectorSingle(0.0f);
     f32 dGrid = 0.0f;
     VectorSingle rawGradUnscaled = VectorSingle(0.0f);
@@ -960,25 +847,14 @@ void NwbPhysicsSdfSampleEffectiveDistAndGrad(
     NwbPhysicsSdfResolveEffectiveDistAndGrad(localP, clampedP, dGrid, rawGradUnscaled, VectorSingle(sdf.invCellSize, 0.0f), sdf.margin, sdf.isClosed, true, outDist, outGrad);
 }
 
-f32 NwbPhysicsSdfSampleEffectiveDistance(
-    const GpuRawBuffer data,
-    const u32 sdfBase,
-    const NwbPhysicsSdfHeader sdf,
-    const VectorSingle localP
-){
+f32 NwbPhysicsSdfSampleEffectiveDistance(const GpuRawBuffer data, const u32 sdfBase, const NwbPhysicsSdfHeader sdf, const VectorSingle localP){
     f32 outDist = 0.0f;
     VectorSingle unusedGrad = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
     NwbPhysicsSdfSampleEffectiveDistAndGrad(data, sdfBase, sdf, localP, outDist, unusedGrad);
     return outDist;
 }
 
-void NwbPhysicsWriteDispatchIndirectArgs(
-    mut GpuBuffer<u32> args,
-    const u32 slot,
-    const u32 groupCountX,
-    const u32 groupCountY,
-    const u32 groupCountZ
-){
+void NwbPhysicsWriteDispatchIndirectArgs(mut GpuBuffer<u32> args, const u32 slot, const u32 groupCountX, const u32 groupCountY, const u32 groupCountZ){
     const u32 base = slot * s_GpuIndirectDispatchUintStride;
     args[base + 0u] = groupCountX;
     args[base + 1u] = groupCountY;

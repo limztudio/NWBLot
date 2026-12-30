@@ -153,14 +153,7 @@ void VerifyAdhdCompiler_TemplatedGpuKernelsAndPipelines(){
         "'[shader_define]' must be declared on '[gpu_kernel]', '[gpu_pipeline]', or its stage methods, not 'gpu_instantiate'"
     );
 
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "[gpu_kernel(WG)]\r\nvoid BadWgZero<const u32 WG>(mut GpuSpan<u32> a){ a[GpuIndex()] = 1u; }\r\ngpu_instantiate BadWgZero<0>;\r\n",
-        "impl/w1c/wg_zero.adhd",
-        emptyDirs,
-        emptyDirs,
-        "positive integer >= 1"
-    );
+    ExpectSlangDirCompileFailsWithMessage(arena.arena, "[gpu_kernel(WG)]\r\nvoid BadWgZero<const u32 WG>(mut GpuSpan<u32> a){ a[GpuIndex()] = 1u; }\r\ngpu_instantiate BadWgZero<0>;\r\n", "impl/w1c/wg_zero.adhd", emptyDirs, emptyDirs, "positive integer >= 1");
 
     ExpectSlangDirCompileFailsWithMessage(
         arena.arena,
@@ -265,15 +258,7 @@ class InterfaceDispatchIncludeResolver : MetascriptIIncludeResolver{
     }
 }
 
-void ExpectInterfaceDispatchFailure(
-    mut HeapStorage arena,
-    mut MetascriptIIncludeResolver resolver,
-    const StringView src,
-    const StringView vpath,
-    const StringView expectedMsg,
-    const b8 bindDuplicateId,
-    const b8 bindNonImpl
-){
+void ExpectInterfaceDispatchFailure(mut HeapStorage arena, mut MetascriptIIncludeResolver resolver, const StringView src, const StringView vpath, const StringView expectedMsg, const b8 bindDuplicateId, const b8 bindNonImpl){
     CompilerOptions badOpts;
     badOpts.virtualFilePath = vpath;
     badOpts.source = src;
@@ -349,7 +334,15 @@ void VerifyAdhdCompiler_InterfaceDispatchAndInstantiation(){
     }
 
     ExpectInterfaceDispatchFailure(arena.arena, resolver, "interface IMut{ f32 eval(const f32 x); }\r\nf32 Bad(){ return GpuDispatchInterface<IMut>(0u, 0.0f).eval(1.0f); }\r\n", "impl/wc1/bad_nonconst.adhd", "const", false, false);
-    ExpectInterfaceDispatchFailure(arena.arena, resolver, "#include \"iface_shared.adhd\"\r\nclass CImpl : ITestOp{ public f32 eval(const f32 x)const override{ return x; } public void evalOut(const f32 x, mut f32 acc)const override{ acc = x; } }\r\nf32 Bad(){ return GpuDispatchInterface<ITestOp>(0u, 0.0f).eval(1.0f); }\r\n", "impl/wc1/bad_dup_id.adhd", "duplicate dispatch ID", true, false);
+    ExpectInterfaceDispatchFailure(
+        arena.arena,
+        resolver,
+        "#include \"iface_shared.adhd\"\r\nclass CImpl : ITestOp{ public f32 eval(const f32 x)const override{ return x; } public void evalOut(const f32 x, mut f32 acc)const override{ acc = x; } }\r\nf32 Bad(){ return GpuDispatchInterface<ITestOp>(0u, 0.0f).eval(1.0f); }\r\n",
+        "impl/wc1/bad_dup_id.adhd",
+        "duplicate dispatch ID",
+        true,
+        false
+    );
     ExpectInterfaceDispatchFailure(arena.arena, resolver, "#include \"iface_shared.adhd\"\r\nf32 Bad(){ return GpuDispatchInterface<ITestOp>(0u, 0.0f).eval(1.0f); }\r\n", "impl/wc1/bad_nonimpl.adhd", "does not implement", false, true);
     ExpectInterfaceDispatchFailure(arena.arena, resolver, "#include \"iface_shared.adhd\"\r\nvoid Bad(){ const auto d = GpuDispatchInterface<ITestOp>(0u, 0.0f); }\r\n", "impl/wc1/bad_bare.adhd", ".method(args...)", false, false);
     ExpectInterfaceDispatchFailure(arena.arena, resolver, "#include \"iface_shared.adhd\"\r\nvoid Bad(){ const auto fn = GpuDispatchInterface<ITestOp>(0u, 0.0f).eval; }\r\n", "impl/wc1/bad_uncalled.adhd", "invoked as a method call", false, false);
@@ -461,7 +454,14 @@ void VerifyAdhdCompiler_AttributeAndAutoTypeDeduction(){
         ExpectSlangDirCompileFailsWithMessage(arena.arena, "[push_constant] u32 gPc;\r\n", "impl/g3/ret_pc.adhd", emptyDirs, emptyDirs, "'[push_constant]' is retired");
         ExpectSlangDirCompileFailsWithMessage(arena.arena, "[gpu_kernel(32), no_param_spill] void BadK(mut GpuSpan<u32> dst){ dst[GpuIndex()] = 1u; }\r\n", "impl/g3/ret_nps_k.adhd", emptyDirs, emptyDirs, "'[no_param_spill]' is retired");
         ExpectSlangDirCompileFailsWithMessage(arena.arena, "[no_param_spill] class BadPipe{ public void compute(mut GpuSpan<u32> dst){ dst[GpuIndex()] = 1u; } }\r\n", "impl/g3/ret_nps_p.adhd", emptyDirs, emptyDirs, "'[no_param_spill]' is retired");
-        ExpectSlangDirCompileFailsWithMessage(arena.arena, "class Cmd{ public void bindKernel(const Name id, const StringView v, const u32 requiredWaveSize){} public void declareKernelResources<B>(const B b){} public void setPushConstants<P>(const P p){} public void dispatch(const u32 x, const u32 y, const u32 z){} }\r\nvoid BadGf(mut Cmd c, mut GpuSpan<u32> dst){ [no_param_spill] gpu_for(c, u32 i = 0u; i < 4u; ++i){ dst[i] = 1u; } }\r\n", "impl/g3/ret_nps_gf.adhd", emptyDirs, emptyDirs, "'[no_param_spill]' is retired");
+        ExpectSlangDirCompileFailsWithMessage(
+            arena.arena,
+            "class Cmd{ public void bindKernel(const Name id, const StringView v, const u32 requiredWaveSize){} public void declareKernelResources<B>(const B b){} public void setPushConstants<P>(const P p){} public void dispatch(const u32 x, const u32 y, const u32 z){} }\r\nvoid BadGf(mut Cmd c, mut GpuSpan<u32> dst){ [no_param_spill] gpu_for(c, u32 i = 0u; i < 4u; ++i){ dst[i] = 1u; } }\r\n",
+            "impl/g3/ret_nps_gf.adhd",
+            emptyDirs,
+            emptyDirs,
+            "'[no_param_spill]' is retired"
+        );
         ExpectSlangDirCompileFailsWithMessage(arena.arena, "UnboundedArray<StructuredBuffer<u32>> gB;\r\n", "impl/g3/ret_uba.adhd", emptyDirs, emptyDirs, "'UnboundedArray' globals are retired");
     }
 
@@ -800,25 +800,11 @@ void VerifyAdhdCompiler_TemplatesVariantsNamespacesAndRayTracingGroups(){
     {
         String badRec;
         badRec.append("class R{ public u32 x; }\r\nclass P{ public void compute([shader_record] const R r){} }\r\n");
-        ExpectSlangDirCompileFailsWithMessage(
-            arena.arena,
-            StringView(badRec),
-            "impl/g3/bad_rec_comp.adhd",
-            emptyDirs,
-            emptyDirs,
-            "'[shader_record]' is only permitted on ray-tracing stage methods in '[gpu_pipeline]'"
-        );
+        ExpectSlangDirCompileFailsWithMessage(arena.arena, StringView(badRec), "impl/g3/bad_rec_comp.adhd", emptyDirs, emptyDirs, "'[shader_record]' is only permitted on ray-tracing stage methods in '[gpu_pipeline]'");
         String badHg;
         badHg.append("[ray_tracing(max_recursion_depth = 1u), ray_hit_group(name = \"Hg\", closest_hit = \"nope\")]\r\n");
         badHg.append("class P{ public void raygeneration(){} [ray_stage(\"closesthit\")] public void hitA(mut f32x4 p, const BuiltInTriangleIntersectionAttributes a){} }\r\n");
-        ExpectSlangDirCompileFailsWithMessage(
-            arena.arena,
-            StringView(badHg),
-            "impl/g3/bad_hg_name.adhd",
-            emptyDirs,
-            emptyDirs,
-            "'[ray_hit_group]' 'closest_hit' method name must refer to a 'public' closesthit stage method"
-        );
+        ExpectSlangDirCompileFailsWithMessage(arena.arena, StringView(badHg), "impl/g3/bad_hg_name.adhd", emptyDirs, emptyDirs, "'[ray_hit_group]' 'closest_hit' method name must refer to a 'public' closesthit stage method");
     }
 }
 

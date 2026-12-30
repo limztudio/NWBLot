@@ -41,12 +41,7 @@ b8 IsRefractionProbeTileActive(const u32 phase, const u32 tile){
     if(phase == 1u)
         return false;
     if(phase == 2u){
-        return tile == 0u
-            || tile == s_RefractionTileProbeTilesX - 1u
-            || tile == (s_RefractionTileProbeTilesY - 1u) * s_RefractionTileProbeTilesX
-            || tile == s_RefractionTileProbeTileCount - 1u
-            || tile == 65534u
-            || tile == 65535u;
+        return tile == 0u || tile == s_RefractionTileProbeTilesX - 1u || tile == (s_RefractionTileProbeTilesY - 1u) * s_RefractionTileProbeTilesX || tile == s_RefractionTileProbeTileCount - 1u || tile == 65534u || tile == 65535u;
     }
     if(phase == 5u)
         return tile != s_RefractionTileProbeMissingTile;
@@ -56,11 +51,16 @@ b8 IsRefractionProbeTileActive(const u32 phase, const u32 tile){
 }
 
 u32 ExpectedRefractionProbeTileCount(const u32 phase){
-    if(phase == 0u) return s_RefractionTileProbeTileCount;
-    if(phase == 1u) return 0u;
-    if(phase == 2u) return 6u;
-    if(phase == 3u) return s_RefractionTileProbeMaxGroupCountX;
-    if(phase == 4u) return s_RefractionTileProbeMaxGroupCountX + 1u;
+    if(phase == 0u)
+        return s_RefractionTileProbeTileCount;
+    if(phase == 1u)
+        return 0u;
+    if(phase == 2u)
+        return 6u;
+    if(phase == 3u)
+        return s_RefractionTileProbeMaxGroupCountX;
+    if(phase == 4u)
+        return s_RefractionTileProbeMaxGroupCountX + 1u;
     return s_RefractionTileProbeTileCount - 1u;
 }
 
@@ -236,12 +236,7 @@ Expected<GpuTaskId> DeclareRefractionTileProbe(mut RefractionTileProbeTask paylo
     initTask.arguments = payload.arguments;
     initTask.visits = payload.visits;
     initTask.phase = payload.phase;
-    const Array<GpuTaskResourceUse, 4u> initUses(
-        ProbeWriteUse(depthId, ResourceStates::CopyDest),
-        ProbeWriteUse(queueId, ResourceStates::CopyDest),
-        ProbeWriteUse(argumentsId, ResourceStates::CopyDest),
-        ProbeWriteUse(visitsId, ResourceStates::CopyDest)
-    );
+    const Array<GpuTaskResourceUse, 4u> initUses(ProbeWriteUse(depthId, ResourceStates::CopyDest), ProbeWriteUse(queueId, ResourceStates::CopyDest), ProbeWriteUse(argumentsId, ResourceStates::CopyDest), ProbeWriteUse(visitsId, ResourceStates::CopyDest));
     const auto initId = DeclareTrackedProbeTask(probeName, "Refraction tile probe initialization", initUses, initTask, Optional<GpuTaskId>(), graph, payload.progress);
     if(!initId.has_value())
         return MakeUnexpected(Failure());
@@ -250,9 +245,7 @@ Expected<GpuTaskId> DeclareRefractionTileProbe(mut RefractionTileProbeTask paylo
     GpuTaskDesc classifyDesc;
     classifyDesc.setIdentity(probeName).setMarkerLabel("Refraction tile probe classify").setDependency(initId.value());
     GpuGraphComputePass classifyPass(classifyDesc, graph, payload.graphics, payload.pipelineCache);
-    classifyPass.setBeforeLaunch(lambda[mut progress](mut GpuKernelCommandContext cmd) -> void{
-        progress.stage = "production tile classification";
-    });
+    classifyPass.setBeforeLaunch(lambda[mut progress](mut GpuKernelCommandContext cmd) -> void{ progress.stage = "production tile classification"; });
     const auto classifyId = GpuGraphDispatchGroups(
         classifyPass,
         RefractionClassifyTilesPipeline,
@@ -271,31 +264,16 @@ Expected<GpuTaskId> DeclareRefractionTileProbe(mut RefractionTileProbeTask paylo
     GpuTaskDesc finalizeDesc;
     finalizeDesc.setIdentity(probeName).setMarkerLabel("Refraction tile probe finalize").setDependency(classifyId.value());
     GpuGraphComputePass finalizePass(finalizeDesc, graph, payload.graphics, payload.pipelineCache);
-    finalizePass.setBeforeLaunch(lambda[mut progress](mut GpuKernelCommandContext cmd) -> void{
-        progress.stage = "production indirect route finalization";
-    });
-    const auto finalizeId = GpuGraphDispatchGroups(
-        finalizePass,
-        RefractionFinalizeTilesPipeline,
-        1u,
-        1u,
-        1u,
-        payload.argumentsBuf,
-        s_RefractionTileProbeWidth,
-        s_RefractionTileProbeHeight
-    );
+    finalizePass.setBeforeLaunch(lambda[mut progress](mut GpuKernelCommandContext cmd) -> void{ progress.stage = "production indirect route finalization"; });
+    const auto finalizeId = GpuGraphDispatchGroups(finalizePass, RefractionFinalizeTilesPipeline, 1u, 1u, 1u, payload.argumentsBuf, s_RefractionTileProbeWidth, s_RefractionTileProbeHeight);
     if(!finalizeId.has_value())
         return MakeUnexpected(Failure());
 
-    const Array<GpuTaskResourceUse, 1u> indirectArgUse(
-        ProbeReadUse(argumentsId, ResourceStates::IndirectArgument)
-    );
+    const Array<GpuTaskResourceUse, 1u> indirectArgUse(ProbeReadUse(argumentsId, ResourceStates::IndirectArgument));
     GpuTaskDesc compactDesc;
     compactDesc.setIdentity(probeName).setMarkerLabel("Refraction tile probe compact verify").setDependency(finalizeId.value());
     GpuGraphComputePass verifyCompactPass(compactDesc, indirectArgUse, graph, payload.graphics, payload.pipelineCache);
-    verifyCompactPass.setBeforeLaunch(lambda[mut progress](mut GpuKernelCommandContext cmd) -> void{
-        progress.stage = "compact indirect mapping verification";
-    });
+    verifyCompactPass.setBeforeLaunch(lambda[mut progress](mut GpuKernelCommandContext cmd) -> void{ progress.stage = "compact indirect mapping verification"; });
     const auto verifyCompactId = GpuGraphDispatchIndirectVariant(
         verifyCompactPass,
         RefractionTileProbePipeline,
@@ -314,9 +292,7 @@ Expected<GpuTaskId> DeclareRefractionTileProbe(mut RefractionTileProbeTask paylo
     GpuTaskDesc denseDesc;
     denseDesc.setIdentity(probeName).setMarkerLabel("Refraction tile probe dense verify").setDependency(verifyCompactId.value());
     GpuGraphComputePass verifyDensePass(denseDesc, indirectArgUse, graph, payload.graphics, payload.pipelineCache);
-    verifyDensePass.setBeforeLaunch(lambda[mut progress](mut GpuKernelCommandContext cmd) -> void{
-        progress.stage = "dense indirect mapping verification";
-    });
+    verifyDensePass.setBeforeLaunch(lambda[mut progress](mut GpuKernelCommandContext cmd) -> void{ progress.stage = "dense indirect mapping verification"; });
     const auto verifyDenseId = GpuGraphDispatchIndirectVariant(
         verifyDensePass,
         RefractionTileProbePipeline,
@@ -356,14 +332,7 @@ void BuildRefractionProbeReversedTiles(mut Vector<u32> outTiles){
         outTiles[tile] = s_RefractionTileProbeTileCount - 1u - tile;
 }
 
-b8 VerifyRefractionTileProbeReadback(
-    const u32 phase,
-    const Span<u32> words,
-    const u64 argBytes,
-    const u64 queueBytes,
-    const u64 visitBytes,
-    const u64 readbackBytes
-){
+b8 VerifyRefractionTileProbeReadback(const u32 phase, const Span<u32> words, const u64 argBytes, const u64 queueBytes, const u64 visitBytes, const u64 readbackBytes){
     const u32 count = ExpectedRefractionProbeTileCount(phase);
     const b8 dense = count == s_RefractionTileProbeTileCount;
     u32 compactX = Min(count, s_RefractionTileProbeMaxGroupCountX);
@@ -392,13 +361,7 @@ b8 VerifyRefractionTileProbeReadback(
         if(word < 8u)
             expected = expectedArguments[word];
         if(words[word] != expected){
-            error(
-                "RefractionTileProbe: phase {} argument word {} expected {} observed {}"
-                , phase
-                , word
-                , expected
-                , words[word]
-            );
+            error("RefractionTileProbe: phase {} argument word {} expected {} observed {}", phase, word, expected, words[word]);
             return false;
         }
     }
@@ -409,12 +372,7 @@ b8 VerifyRefractionTileProbeReadback(
     for(u32 index = 0u; index < count; ++index){
         const u32 tile = words[queueBase + index];
         if(tile >= s_RefractionTileProbeTileCount || !IsRefractionProbeTileActive(phase, tile) || seen[tile] != 0u){
-            error(
-                "RefractionTileProbe: phase {} invalid or duplicate queue tile {} at {}"
-                , phase
-                , tile
-                , index
-            );
+            error("RefractionTileProbe: phase {} invalid or duplicate queue tile {} at {}", phase, tile, index);
             return false;
         }
         seen[tile] = 1u;
@@ -447,13 +405,7 @@ b8 VerifyRefractionTileProbeReadback(
                 , words[visitBase + s_SmokeRefractionProbeMappingErrorCount]
                 , words[visitBase + s_SmokeRefractionProbeEdgeLaneCount]
             );
-            error(
-                "RefractionTileProbe: phase {} queue tail overwritten at {} expected 0x{:08x} observed 0x{:08x}"
-                , phase
-                , index
-                , s_RefractionTileProbeSentinel
-                , tile
-            );
+            error("RefractionTileProbe: phase {} queue tail overwritten at {} expected 0x{:08x} observed 0x{:08x}", phase, index, s_RefractionTileProbeSentinel, tile);
             return false;
         }
     }
@@ -465,14 +417,7 @@ b8 VerifyRefractionTileProbeReadback(
             expected = 1u;
         const u32 visitVal = words[visitBase + s_SmokeRefractionProbeHeaderWords + tile];
         if(cast<u32>(seen[tile]) != expected || visitVal != expected){
-            error(
-                "RefractionTileProbe: phase {} queue/resolve tile {} expected {} queue {} visits {}"
-                , phase
-                , tile
-                , expected
-                , seen[tile]
-                , visitVal
-            );
+            error("RefractionTileProbe: phase {} queue/resolve tile {} expected {} queue {} visits {}", phase, tile, expected, seen[tile], visitVal);
             return false;
         }
         const u32 width = Min(s_RefractionTileProbeGroupSize, s_RefractionTileProbeWidth - (tile % s_RefractionTileProbeTilesX) * s_RefractionTileProbeGroupSize);
@@ -493,13 +438,7 @@ b8 VerifyRefractionTileProbeReadback(
 
     for(u32 word = 0u; word < s_SmokeRefractionProbeHeaderWords; ++word){
         if(words[visitBase + word] != expectedHeader[word]){
-            error(
-                "RefractionTileProbe: phase {} counter {} expected {} observed {}"
-                , phase
-                , word
-                , expectedHeader[word]
-                , words[visitBase + word]
-            );
+            error("RefractionTileProbe: phase {} counter {} expected {} observed {}", phase, word, expectedHeader[word], words[visitBase + word]);
             return false;
         }
     }
@@ -509,13 +448,7 @@ b8 VerifyRefractionTileProbeReadback(
         const u32 tile = ((pixel / s_RefractionTileProbeWidth) / s_RefractionTileProbeGroupSize) * s_RefractionTileProbeTilesX + (pixel % s_RefractionTileProbeWidth) / s_RefractionTileProbeGroupSize;
         const u32 actual = words[pixelVisitBase + pixel];
         if(actual != cast<u32>(seen[tile])){
-            error(
-                "RefractionTileProbe: phase {} pixel {} expected {} observed {}"
-                , phase
-                , pixel
-                , seen[tile]
-                , actual
-            );
+            error("RefractionTileProbe: phase {} pixel {} expected {} observed {}", phase, pixel, seen[tile], actual);
             return false;
         }
     }
@@ -555,34 +488,10 @@ b8 RunRefractionTileProbe(const ISceneContext sceneContext, mut RuntimeContext c
         return false;
 
     GpuKernelPipelineCache pipelineCache(graphics);
-    const auto classifyResult = pipelineCache.acquire<ShaderArchivePathResolver>(
-        GpuShaderId(RefractionClassifyTilesPipeline, "compute"),
-        s_DefaultVariant,
-        false,
-        context.assetManager,
-        context.shaderPathResolver
-    );
-    const auto finalizeResult = pipelineCache.acquire<ShaderArchivePathResolver>(
-        GpuShaderId(RefractionFinalizeTilesPipeline, "compute"),
-        s_DefaultVariant,
-        false,
-        context.assetManager,
-        context.shaderPathResolver
-    );
-    const auto verifyCompactResult = pipelineCache.acquire<ShaderArchivePathResolver>(
-        GpuShaderId(RefractionTileProbePipeline, "compute"),
-        "NWB_REFRACTION_DENSE_GRID=0",
-        false,
-        context.assetManager,
-        context.shaderPathResolver
-    );
-    const auto verifyDenseResult = pipelineCache.acquire<ShaderArchivePathResolver>(
-        GpuShaderId(RefractionTileProbePipeline, "compute"),
-        "NWB_REFRACTION_DENSE_GRID=1",
-        false,
-        context.assetManager,
-        context.shaderPathResolver
-    );
+    const auto classifyResult = pipelineCache.acquire<ShaderArchivePathResolver>(GpuShaderId(RefractionClassifyTilesPipeline, "compute"), s_DefaultVariant, false, context.assetManager, context.shaderPathResolver);
+    const auto finalizeResult = pipelineCache.acquire<ShaderArchivePathResolver>(GpuShaderId(RefractionFinalizeTilesPipeline, "compute"), s_DefaultVariant, false, context.assetManager, context.shaderPathResolver);
+    const auto verifyCompactResult = pipelineCache.acquire<ShaderArchivePathResolver>(GpuShaderId(RefractionTileProbePipeline, "compute"), "NWB_REFRACTION_DENSE_GRID=0", false, context.assetManager, context.shaderPathResolver);
+    const auto verifyDenseResult = pipelineCache.acquire<ShaderArchivePathResolver>(GpuShaderId(RefractionTileProbePipeline, "compute"), "NWB_REFRACTION_DENSE_GRID=1", false, context.assetManager, context.shaderPathResolver);
     if(!classifyResult.has_value() || !finalizeResult.has_value() || !verifyCompactResult.has_value() || !verifyDenseResult.has_value())
         return false;
     pipelineCache.beginFrame();
@@ -593,7 +502,8 @@ b8 RunRefractionTileProbe(const ISceneContext sceneContext, mut RuntimeContext c
         .setStructStride(size_of<u32>())
         .setCanHaveUAVs(true)
         .setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer)
-        .enableAutomaticStateTracking(ResourceStates::ShaderResource);
+        .enableAutomaticStateTracking(ResourceStates::ShaderResource)
+    ;
     reversedSetup.setData<u32>(Span<u32>(reversedTiles));
     reversedSetup.queue = CommandQueue::Graphics;
     const auto reversedQueue = graphics.standaloneGraph().setupBuffer(reversedSetup);
@@ -609,7 +519,8 @@ b8 RunRefractionTileProbe(const ISceneContext sceneContext, mut RuntimeContext c
         .setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer)
         .setName(probeName)
         .setInitialState(ResourceStates::CopyDest)
-        .setKeepInitialState(true);
+        .setKeepInitialState(true)
+    ;
     const auto depth = graphics.createTexture(depthDesc);
     if(!queue.has_value() || !reversedQueue.has_value() || !arguments.has_value() || !visits.has_value() || !readbackReady || !depth.has_value()){
         readbackHandle.release();
@@ -646,8 +557,7 @@ b8 RunRefractionTileProbe(const ISceneContext sceneContext, mut RuntimeContext c
     const u64 readbackBytes = payload.readback.deref().getCreationDescription().byteSize;
     for(u32 phase = 0u; phase < s_RefractionTileProbePhaseCount; ++phase){
         payload.phase = phase;
-        const auto token = graphics.standaloneGraph().submitStandaloneTaskGraph(
-            lambda[mut payload](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{ return DeclareRefractionTileProbe(payload, graph); }, GpuPhysicalQueueId());
+        const auto token = graphics.standaloneGraph().submitStandaloneTaskGraph(lambda[mut payload](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{ return DeclareRefractionTileProbe(payload, graph); }, GpuPhysicalQueueId());
         if(!token.has_value()){
             readbackHandle.release();
             error("RefractionTileProbe: phase {} standalone graph rejected at {}", phase, progress.stage);
@@ -656,16 +566,15 @@ b8 RunRefractionTileProbe(const ISceneContext sceneContext, mut RuntimeContext c
         readbackHandle.markGraphCopyScheduled(s_RefractionTileProbeReadbackWords);
         readbackHandle.attachToken(token.value());
         Vector<u32> words;
-        if(!readbackHandle.waitAndRead(device, words)
-            || !VerifyRefractionTileProbeReadback(phase, Span<u32>(words), argBytes, queueBytes, visitBytes, readbackBytes)){
+        if(!readbackHandle.waitAndRead(device, words) || !VerifyRefractionTileProbeReadback(phase, Span<u32>(words), argBytes, queueBytes, visitBytes, readbackBytes)){
             readbackHandle.release();
             return false;
         }
     }
     readbackHandle.release();
     [essential] info(
-            "RefractionTileProbe: passed 6 phases at 2049x2049 with 66049 tiles, production finalizer, specialized dense/compact mapping, all 32 argument bytes, all-but-one sparse boundary, queue uniqueness, 65535/65536 boundary, indirect Y tail, 25190406 pixel checks and guards"
-        );
+        "RefractionTileProbe: passed 6 phases at 2049x2049 with 66049 tiles, production finalizer, specialized dense/compact mapping, all 32 argument bytes, all-but-one sparse boundary, queue uniqueness, 65535/65536 boundary, indirect Y tail, 25190406 pixel checks and guards"
+    );
     return true;
 }
 

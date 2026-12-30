@@ -99,20 +99,10 @@ class GpuSharedResources : NoCopy{
     }
     public mut GraphicsRuntime graphics(){ return this.m_graphics; }
     public Optional<GraphicsPipelineHandle> findPaintPipeline(const PaintBlendMode mode)const{
-        return this.m_pipelineCache.findGraphics(
-            GpuShaderId(UiPaintPipeline, "vertex"),
-            GpuShaderId(UiPaintPipeline, "fragment"),
-            s_DefaultVariant,
-            cast<u64>(mode)
-        );
+        return this.m_pipelineCache.findGraphics(GpuShaderId(UiPaintPipeline, "vertex"), GpuShaderId(UiPaintPipeline, "fragment"), s_DefaultVariant, cast<u64>(mode));
     }
     public Optional<GraphicsPipelineHandle> findOutputPipeline(const FramebufferInfo info)const{
-        return this.m_pipelineCache.findGraphics(
-            GpuShaderId(UiOutputPipeline, "vertex"),
-            GpuShaderId(UiOutputPipeline, "fragment"),
-            s_DefaultVariant,
-            CombinePipelineStateKeyWithFramebuffer(GpuPipelineStateKey(UiOutputPipeline), info)
-        );
+        return this.m_pipelineCache.findGraphics(GpuShaderId(UiOutputPipeline, "vertex"), GpuShaderId(UiOutputPipeline, "fragment"), s_DefaultVariant, CombinePipelineStateKeyWithFramebuffer(GpuPipelineStateKey(UiOutputPipeline), info));
     }
 }
 
@@ -166,18 +156,14 @@ Expected<GpuVersion<GpuTargetVersion>> CreateGpuTargetNamed(const SharedPool ver
     if(!queue.valid())
         return MakeUnexpected(Failure());
     const borrow GpuVersion<GpuTargetVersion> targetRef = target;
-    const Expected<QueueSubmissionToken> submitted = graphics.standaloneGraph().submitStandaloneTaskGraph(
-        lambda[const targetRef](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{ return DeclareGpuTargetInitialization(targetRef, graph); }, queue);
+    const Expected<QueueSubmissionToken> submitted = graphics.standaloneGraph().submitStandaloneTaskGraph(lambda[const targetRef](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{ return DeclareGpuTargetInitialization(targetRef, graph); }, queue);
     if(!submitted.has_value())
         return MakeUnexpected(submitted.error());
     target.deref().m_readinessToken = submitted.value();
     if(!IsValidGpuSubmissionReadinessToken(submitted.value().valid(), submitted.value().hasPhysicalQueueIdentity()))
         return MakeUnexpected(Failure());
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
-    const Expected<GpuOwnedTexture<GpuTexture2D<f32x4>>> wrapped = WrapOwnedGpuTexture<GpuTexture2D<f32x4>>(
-        color.value(),
-        RegisterGpuTexture2D<f32x4>(heap, color.value())
-    );
+    const Expected<GpuOwnedTexture<GpuTexture2D<f32x4>>> wrapped = WrapOwnedGpuTexture<GpuTexture2D<f32x4>>(color.value(), RegisterGpuTexture2D<f32x4>(heap, color.value()));
     if(!wrapped.has_value())
         return MakeUnexpected(Failure());
     target.deref().m_color = wrapped.value();

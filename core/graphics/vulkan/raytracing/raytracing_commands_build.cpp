@@ -176,16 +176,7 @@ void CommandList::buildBottomLevelAccelStructs(const RayTracingBottomLevelBuildD
             }
 
             b8 hasOpacityMicromap = false;
-            if(!VulkanDetail::PrepareBlasOpacityMicromapUsageOffsetsRange(
-                m_context,
-                desc.geometries,
-                desc.numGeometries,
-                geometryCursor,
-                s_BuildBlasOperation,
-                opacityMicromapUsageOffsets,
-                totalOpacityMicromapUsageCount,
-                hasOpacityMicromap
-            )){
+            if(!VulkanDetail::PrepareBlasOpacityMicromapUsageOffsetsRange(m_context, desc.geometries, desc.numGeometries, geometryCursor, s_BuildBlasOperation, opacityMicromapUsageOffsets, totalOpacityMicromapUsageCount, hasOpacityMicromap)){
                 return;
             }
 
@@ -350,15 +341,7 @@ void CommandList::buildBottomLevelAccelStructs(const RayTracingBottomLevelBuildD
                 return;
             chunkHasPriorBuild = chunkHasPriorBuild || *hasPriorBuildResult;
 
-            VulkanDetail::AttachBlasOpacityMicromapGeometriesRange(
-                item.geometries,
-                item.numGeometries,
-                item.geometryOffset,
-                opacityMicromapUsageOffsets,
-                opacityMicromapUsageCounts,
-                opacityMicromapGeometries,
-                blasScratch
-            );
+            VulkanDetail::AttachBlasOpacityMicromapGeometriesRange(item.geometries, item.numGeometries, item.geometryOffset, opacityMicromapUsageOffsets, opacityMicromapUsageCounts, opacityMicromapGeometries, blasScratch);
         }
 
         VkDeviceAddress transformBaseAddress = 0u;
@@ -474,13 +457,7 @@ void CommandList::buildBottomLevelAccelStructs(const RayTracingBottomLevelBuildD
             buildInfo.pGeometries = blasScratch.geometries.data() + item.geometryOffset;
 
             auto sizeInfo = VulkanDetail::MakeVkStruct<VkAccelerationStructureBuildSizesInfoKHR>(VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_SIZES_INFO_KHR);
-            m_context.deviceDispatch.vkGetAccelerationStructureBuildSizesKHR(
-                m_context.device,
-                VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR,
-                &buildInfo,
-                blasScratch.primitiveCounts.data() + item.geometryOffset,
-                &sizeInfo
-            );
+            m_context.deviceDispatch.vkGetAccelerationStructureBuildSizesKHR(m_context.device, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, &buildInfo, blasScratch.primitiveCounts.data() + item.geometryOffset, &sizeInfo);
 
             if(!item.asBuffer || item.asBuffer->getCreationDescription().byteSize < sizeInfo.accelerationStructureSize){
                 NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to build BLAS: acceleration structure storage is too small"));

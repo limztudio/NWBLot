@@ -16,12 +16,7 @@ void LogCsgShapeAlreadyRegistered(const Name name){
     error("CsgShapeRegistry: shape type '{}' is already registered", name.resolvedText());
 }
 
-b8 ValidateCsgShapeTypeDescFields(
-    const Name name,
-    const u32 parameterByteSize,
-    const usize defaultParameterByteCount,
-    const b8 hasBoundsCallback
-){
+b8 ValidateCsgShapeTypeDescFields(const Name name, const u32 parameterByteSize, const usize defaultParameterByteCount, const b8 hasBoundsCallback){
     if(name == s_NameNone){
         error("CsgShapeRegistry: rejected shape type with empty name");
         return false;
@@ -49,24 +44,13 @@ Expected<CsgShapeTypeId> TryResolveCsgShapeRegistryId(const Name name){
     return canonicalIdResult.value();
 }
 
-b8 ValidateCsgShapeRegistryInsertion(
-    const Name name,
-    const CsgShapeTypeId canonicalId,
-    const usize currentShapeTypeCount,
-    const b8 hasCanonicalIdCollision,
-    const Name conflictingName
-){
+b8 ValidateCsgShapeRegistryInsertion(const Name name, const CsgShapeTypeId canonicalId, const usize currentShapeTypeCount, const b8 hasCanonicalIdCollision, const Name conflictingName){
     if(currentShapeTypeCount >= cast<usize>(u16.max)){
         error("CsgShapeRegistry: rejected shape type '{}' because the registry is full", name.resolvedText());
         return false;
     }
     if(hasCanonicalIdCollision){
-        error(
-            "CsgShapeRegistry: shape types '{}' and '{}' collide on canonical GPU id {}"
-            , conflictingName.resolvedText()
-            , name.resolvedText()
-            , canonicalId
-        );
+        error("CsgShapeRegistry: shape types '{}' and '{}' collide on canonical GPU id {}", conflictingName.resolvedText(), name.resolvedText(), canonicalId);
         return false;
     }
     return true;
@@ -84,12 +68,7 @@ Expected<CsgBuiltInShapeKind> TryResolveBuiltInCsgShapeKind(const Name shapeType
     return MakeUnexpected(Failure());
 }
 
-Expected<Span<u8>> TryResolveCsgShapeParameterBytes(
-    const u32 expectedByteSize,
-    const Span<u8> defaultParameterBytes,
-    const b8 hasExplicitParameterData,
-    const Span<u8> parameterBytes
-){
+Expected<Span<u8>> TryResolveCsgShapeParameterBytes(const u32 expectedByteSize, const Span<u8> defaultParameterBytes, const b8 hasExplicitParameterData, const Span<u8> parameterBytes){
     Span<u8> resolved = parameterBytes;
     if(parameterBytes.empty() && !hasExplicitParameterData && !defaultParameterBytes.empty())
         resolved = defaultParameterBytes;
@@ -98,10 +77,7 @@ Expected<Span<u8>> TryResolveCsgShapeParameterBytes(
     return resolved;
 }
 
-Expected<CsgShapeBounds> TryTransformCsgShapeLocalBounds(
-    const MatrixSingle shapeToWorld,
-    const CsgShapeBounds localBounds
-){
+Expected<CsgShapeBounds> TryTransformCsgShapeLocalBounds(const MatrixSingle shapeToWorld, const CsgShapeBounds localBounds){
     if(!localBounds.finiteBounds)
         return CsgShapeBounds();
     const VectorSingle localMin(localBounds.minBounds, s_CsgShapeBoundsW);

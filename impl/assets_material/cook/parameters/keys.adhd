@@ -20,11 +20,7 @@ Expected<CompactString> BuildMaterialParameterKey(const StringView instanceName,
         return MakeUnexpected(Failure());
 
     CompactString outKey;
-    if(
-        !outKey.assign(instanceName)
-        || !outKey.append(s_MaterialParameterKeySeparator)
-        || !outKey.append(fieldName)
-    )
+    if(!outKey.assign(instanceName) || !outKey.append(s_MaterialParameterKeySeparator) || !outKey.append(fieldName))
         return MakeUnexpected(Failure());
     return outKey;
 }

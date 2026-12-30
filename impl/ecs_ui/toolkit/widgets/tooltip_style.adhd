@@ -25,19 +25,11 @@ class TooltipStyle{
 
 class TooltipOptions{
     public b8 operator==(const TooltipOptions rhs)const{
-        return this.enabled == rhs.enabled
-            && this.side == rhs.side
-            && this.delaySeconds == rhs.delaySeconds
-            && this.maximumWidth == rhs.maximumWidth
-            && this.gap == rhs.gap;
+        return this.enabled == rhs.enabled && this.side == rhs.side && this.delaySeconds == rhs.delaySeconds && this.maximumWidth == rhs.maximumWidth && this.gap == rhs.gap;
     }
 
     public b8 operator!=(const TooltipOptions rhs)const{
-        return this.enabled != rhs.enabled
-            || this.side != rhs.side
-            || this.delaySeconds != rhs.delaySeconds
-            || this.maximumWidth != rhs.maximumWidth
-            || this.gap != rhs.gap;
+        return this.enabled != rhs.enabled || this.side != rhs.side || this.delaySeconds != rhs.delaySeconds || this.maximumWidth != rhs.maximumWidth || this.gap != rhs.gap;
     }
 
     public b8 enabled = true;
@@ -103,11 +95,7 @@ class TooltipState : NoCopy{
 
 
 b8 IsValidTooltipOptions(const TooltipOptions options){
-    return IsFinite(VectorSingle(options.delaySeconds, options.maximumWidth, options.gap, 0.0f).xyz)
-        && options.delaySeconds >= 0.0f
-        && options.maximumWidth > 0.0f
-        && options.gap >= 0.0f
-        && options.side <= PopupPlacementSide::Center;
+    return IsFinite(VectorSingle(options.delaySeconds, options.maximumWidth, options.gap, 0.0f).xyz) && options.delaySeconds >= 0.0f && options.maximumWidth > 0.0f && options.gap >= 0.0f && options.side <= PopupPlacementSide::Center;
 }
 
 void ApplySkinPaletteToTooltipStyle(const UiSkinPalette palette, mut TooltipStyle style){
@@ -136,11 +124,7 @@ Expected<b8> TryEvaluateTooltipStateUpdate(
 ){
     if(!anchor.valid() || declarationGeneration == 0u || (!popup.valid() && !popup.empty()) || !IsFinite(VectorSingle(deltaSeconds)) || deltaSeconds < 0.0f || !IsValidTooltipOptions(options))
         return MakeUnexpected(Failure());
-    const b8 sameBinding = inOutAnchor == anchor
-        && inOutDeclarationGeneration == declarationGeneration
-        && inOutPopup == popup
-        && inOutFocusLossGeneration == focusLossGeneration
-        && inOutHoverActivityGeneration == hoverActivityGeneration;
+    const b8 sameBinding = inOutAnchor == anchor && inOutDeclarationGeneration == declarationGeneration && inOutPopup == popup && inOutFocusLossGeneration == focusLossGeneration && inOutHoverActivityGeneration == hoverActivityGeneration;
     const b8 sameOptions = inOutOptions == options;
     const b8 activeHover = options.enabled && hovered;
     f64 elapsed = 0.0;
@@ -165,16 +149,13 @@ Expected<b8> TryEvaluateTooltipStateUpdate(
     return changed;
 }
 
-PopupOptions BuildTooltipPopupOptions(
-    const Rect anchorRect,
-    const Point measured,
-    const Insets padding,
-    const UiSkinRegion background,
-    const TooltipOptions tooltipOptions
-){
+PopupOptions BuildTooltipPopupOptions(const Rect anchorRect, const Point measured, const Insets padding, const UiSkinRegion background, const TooltipOptions tooltipOptions){
     PopupOptions options;
     options.anchor = anchorRect;
-    const VectorSingle padded = Max((VectorSingle(measured.x, measured.y, measured.x, measured.y) + VectorSingle(padding.left, padding.top, padding.left, padding.top)) + VectorSingle(padding.right, padding.bottom, padding.right, padding.bottom), VectorSingle(background.minimumWidth, background.minimumHeight, background.minimumWidth, background.minimumHeight));
+    const VectorSingle padded = Max(
+        (VectorSingle(measured.x, measured.y, measured.x, measured.y) + VectorSingle(padding.left, padding.top, padding.left, padding.top)) + VectorSingle(padding.right, padding.bottom, padding.right, padding.bottom),
+        VectorSingle(background.minimumWidth, background.minimumHeight, background.minimumWidth, background.minimumHeight)
+    );
     const f32 paddedWidth = padded.x;
     const f32 paddedHeight = padded.y;
     options.size = Point(Min(paddedWidth, tooltipOptions.maximumWidth), paddedHeight);
@@ -211,12 +192,7 @@ void ResetTooltipStateFields(
     outVisible = false;
 }
 
-b8 BindTooltipOwner(
-    const WidgetId owner,
-    const u64 ownerDeclaration,
-    mut WidgetId inOutOwner,
-    mut u64 inOutOwnerDeclaration
-){
+b8 BindTooltipOwner(const WidgetId owner, const u64 ownerDeclaration, mut WidgetId inOutOwner, mut u64 inOutOwnerDeclaration){
     if(inOutOwner == owner && inOutOwnerDeclaration == ownerDeclaration)
         return false;
     inOutOwner = owner;

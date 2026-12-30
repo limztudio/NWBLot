@@ -29,10 +29,7 @@ class ShadowGeometryDownsamplePipeline{
         if(halfTexel.x >= params.halfWidth || halfTexel.y >= params.halfHeight)
             return;
 
-        const i32x2u full = i32x2u(
-            Min(cast<i32>(halfTexel.x * params.receiverFactor), cast<i32>(params.width) - 1),
-            Min(cast<i32>(halfTexel.y * params.receiverFactor), cast<i32>(params.height) - 1)
-        );
+        const i32x2u full = i32x2u(Min(cast<i32>(halfTexel.x * params.receiverFactor), cast<i32>(params.width) - 1), Min(cast<i32>(halfTexel.y * params.receiverFactor), cast<i32>(params.height) - 1));
 
         const i32x3u fullTexel = i32x3u(full.x, full.y, 0);
         const f32 depth = depthTex.loadUniform(fullTexel).x;

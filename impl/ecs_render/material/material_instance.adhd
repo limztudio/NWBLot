@@ -24,19 +24,11 @@ b8 ValidateMaterialInstanceInterfaceMatch(const MaterialInstanceComponent compon
     if(component.materialInterface == materialInterface)
         return true;
 
-    error(
-        "MaterialInstanceComponent: typed override targets interface '{}' but component expects '{}'"
-        , materialInterface.resolvedText()
-        , component.materialInterface.resolvedText()
-    );
+    error("MaterialInstanceComponent: typed override targets interface '{}' but component expects '{}'", materialInterface.resolvedText(), component.materialInterface.resolvedText());
     return false;
 }
 
-b8 SetMaterialMutable<TMaterial>(
-    mut MaterialInstanceComponent component,
-    const Name materialInterface,
-    const TMaterial value
-){
+b8 SetMaterialMutable<TMaterial>(mut MaterialInstanceComponent component, const Name materialInterface, const TMaterial value){
     if(!ValidateMaterialInstanceInterfaceMatch(component, materialInterface))
         return false;
 
@@ -58,12 +50,7 @@ b8 SetMaterialMutable<TMaterial>(
     return component.setPackedMutableOverrides(layoutHash, Span<u8>(packedBytes), Span<u8>(fullMask));
 }
 
-b8 SetMaterialMutable<TMaterial>(
-    mut World world,
-    const EntityID entity,
-    const Name materialInterface,
-    const TMaterial value
-){
+b8 SetMaterialMutable<TMaterial>(mut World world, const EntityID entity, const Name materialInterface, const TMaterial value){
     if(!world.hasComponent<MaterialInstanceComponent>(entity)){
         LogMissingMaterialInstanceComponent(entity);
         return false;
@@ -73,11 +60,7 @@ b8 SetMaterialMutable<TMaterial>(
     return SetMaterialMutable<TMaterial>(component, materialInterface, value);
 }
 
-b8 PatchMaterialMutable<TPatch>(
-    mut MaterialInstanceComponent component,
-    const Name materialInterface,
-    const TPatch patch
-){
+b8 PatchMaterialMutable<TPatch>(mut MaterialInstanceComponent component, const Name materialInterface, const TPatch patch){
     if(!ValidateMaterialInstanceInterfaceMatch(component, materialInterface))
         return false;
 
@@ -94,11 +77,7 @@ b8 PatchMaterialMutable<TPatch>(
     Vector<u8> patchedBytes;
     Vector<u8> patchedMask;
     if(!existingBytes.empty()){
-        if(
-            component.typedLayoutHash() != layoutHash
-            || existingBytes.size() != byteCount
-            || existingMask.size() != byteCount
-        ){
+        if(component.typedLayoutHash() != layoutHash || existingBytes.size() != byteCount || existingMask.size() != byteCount){
             error("MaterialInstanceComponent: patch layout mismatch against existing overrides for '{}'", materialInterface.resolvedText());
             return false;
         }
@@ -122,12 +101,7 @@ b8 PatchMaterialMutable<TPatch>(
     return component.setPackedMutableOverrides(layoutHash, Span<u8>(patchedBytes), Span<u8>(patchedMask));
 }
 
-b8 PatchMaterialMutable<TPatch>(
-    mut World world,
-    const EntityID entity,
-    const Name materialInterface,
-    const TPatch patch
-){
+b8 PatchMaterialMutable<TPatch>(mut World world, const EntityID entity, const Name materialInterface, const TPatch patch){
     if(!world.hasComponent<MaterialInstanceComponent>(entity)){
         LogMissingMaterialInstanceComponent(entity);
         return false;

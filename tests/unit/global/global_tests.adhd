@@ -557,20 +557,14 @@ void VerifyGlobal_CollectionValidationAndOrderingPreserveBoundaries(){
         Vector<u8> state;
         state.resize(items.size(), 0u);
         Vector<NullableU32> sorted;
-        SortU32Pointers(NullableU32View(items), lambda[](const u32 current, const u32 dependency) -> b8{
-            return (current == 1u && dependency == 2u) || (current == 2u && dependency == 1u);
-        }, state, sorted);
+        SortU32Pointers(NullableU32View(items), lambda[](const u32 current, const u32 dependency) -> b8{ return (current == 1u && dependency == 2u) || (current == 2u && dependency == 1u); }, state, sorted);
         for(const NullableU32 address : sorted){
             if(SameU32Address(address, NullableU32()))
                 sortedValues.push_back(0u);
             else
                 sortedValues.push_back(ReadU32Address(address));
         }
-        pointerIdentitiesMatched = sorted.size() == 4u
-            && SameU32Address(sorted[0u], AddressU32(two))
-            && SameU32Address(sorted[1u], AddressU32(one))
-            && SameU32Address(sorted[2u], NullableU32())
-            && SameU32Address(sorted[3u], AddressU32(three));
+        pointerIdentitiesMatched = sorted.size() == 4u && SameU32Address(sorted[0u], AddressU32(two)) && SameU32Address(sorted[1u], AddressU32(one)) && SameU32Address(sorted[2u], NullableU32()) && SameU32Address(sorted[3u], AddressU32(three));
     }
     ASSERT_EQ(sortedValues.size(), 4u);
     EXPECT_EQ(sortedValues[0u], 2u);
@@ -601,9 +595,7 @@ void VerifyGlobal_IntervalCoverageHandlesOverlapAndThrows(){
         RequireNothrowExpression(VisitOverlappingSortedIntervals(empty, begin, end, noVisit));
         RequireThrowingExpression(VisitOverlappingSortedIntervals(empty, begin, end, FailIntervalVisit));
         ExpectRuntimeException(VisitOverlappingSortedIntervals(sortedIntervals, begin, end, FailIntervalVisit));
-        VisitOverlappingSortedIntervals(sortedIntervals, begin, end, lambda[mut overlapFlags](const IntervalProbe interval) -> void{
-            overlapFlags[interval.index] = 1u;
-        });
+        VisitOverlappingSortedIntervals(sortedIntervals, begin, end, lambda[mut overlapFlags](const IntervalProbe interval) -> void{ overlapFlags[interval.index] = 1u; });
     }
     for(const u8 overlap : overlapFlags)
         EXPECT_EQ(overlap, 1u);
@@ -661,8 +653,7 @@ void VerifyGlobal_DiagnosticEventHookRejectsReentryAndHonorsBoundedText(){
         capturedCategory = capture.category.view();
         capturedExpression = capture.expression.view();
         capturedMessage = capture.message.view();
-        nonNullFields = HasTextAddress(capturedName) && HasTextAddress(capturedCategory)
-            && HasTextAddress(capturedExpression) && HasTextAddress(capturedMessage) && HasTextAddress(capture.file.view());
+        nonNullFields = HasTextAddress(capturedName) && HasTextAddress(capturedCategory) && HasTextAddress(capturedExpression) && HasTextAddress(capturedMessage) && HasTextAddress(capture.file.view());
     }
     EXPECT_EQ(captureCount, 1u);
     ASSERT_TRUE(nonNullFields);

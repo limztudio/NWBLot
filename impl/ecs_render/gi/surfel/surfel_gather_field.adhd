@@ -113,12 +113,7 @@ b8 NwbSurfelGatherField<const b8 boundedByPoolCapacity>(
                                         const VectorSingle shR = NwbUnpackHalf4(u32x2u(w2.z, w2.w));
                                         const VectorSingle shG = NwbUnpackHalf4(u32x2u(w3.x, w3.y));
                                         const VectorSingle shB = NwbUnpackHalf4(u32x2u(w3.z, w3.w));
-                                        const VectorSingle rec = VectorSingle(
-                                            Max(Dot(shR, shBasis), 0.0f),
-                                            Max(Dot(shG, shBasis), 0.0f),
-                                            Max(Dot(shB, shBasis), 0.0f),
-                                            0.0f
-                                        );
+                                        const VectorSingle rec = VectorSingle(Max(Dot(shR, shBasis), 0.0f), Max(Dot(shG, shBasis), 0.0f), Max(Dot(shB, shBasis), 0.0f), 0.0f);
                                         irradianceSum = irradianceSum + rec * weight;
                                         totalWeight = totalWeight + weight;
                                     }

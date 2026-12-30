@@ -127,7 +127,10 @@ private:
 
 class DocumentWorkspace final : NoCopy{
 public:
-    explicit DocumentWorkspace(const Name scope) : m_arena(scope), document(m_arena){}
+    explicit DocumentWorkspace(const Name scope)
+        : m_arena(scope)
+        , document(m_arena)
+    {}
 
 private:
     MetaArena m_arena;

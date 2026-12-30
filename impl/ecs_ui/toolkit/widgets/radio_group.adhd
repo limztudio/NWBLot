@@ -120,17 +120,7 @@ Expected<RadioGroupChoices> CollectRadioGroupChoices(const IListDataSource sourc
     if(!MatchesRadioGroupSource(source, state, snapshot, candidate, guard) || !MatchesRadioGroupSource(source, state, snapshot, candidate, guard))
         return MakeUnexpected(Failure());
     AdvanceNonWrappingRevision(state.m_revision);
-    CommitRadioGroupReconcileState(
-        snapshot,
-        candidate,
-        selected,
-        cursor,
-        state.m_selected,
-        state.m_cursor,
-        state.m_sourceGeneration,
-        state.m_sourceRevision,
-        result
-    );
+    CommitRadioGroupReconcileState(snapshot, candidate, selected, cursor, state.m_selected, state.m_cursor, state.m_sourceGeneration, state.m_sourceRevision, result);
     return candidate;
 }
 

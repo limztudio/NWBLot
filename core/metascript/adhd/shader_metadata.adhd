@@ -70,10 +70,7 @@ extern class AdhdMetadataOptions{
 };
 
 [cpp_name("::NWB::Core::Metascript::Adhd::ShaderMetadataExtractor::ExtractFromSource")]
-extern b8 ReadAdhdShaderEntries(
-    mut GlobalAllocator storage, mut AdhdCompilerList<CompilerShaderEntry> entries, mut AdhdCompilerList<MetascriptParseError> errors,
-    const StringView text, const StringView path, const AdhdMetadataOptions options
-);
+extern b8 ReadAdhdShaderEntries(mut GlobalAllocator storage, mut AdhdCompilerList<CompilerShaderEntry> entries, mut AdhdCompilerList<MetascriptParseError> errors, const StringView text, const StringView path, const AdhdMetadataOptions options);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

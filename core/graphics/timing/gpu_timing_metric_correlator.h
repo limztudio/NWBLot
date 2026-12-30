@@ -92,12 +92,7 @@ public:
 
 public:
     [[nodiscard]] b8 prepareOverlapMetric(const Name& firstScope, const Name& secondScope, const Name& outputScope);
-    [[nodiscard]] b8 preparePacketEnvelopeMetrics(
-        u64 sourceFrameIndex,
-        Span<const GpuPacketEnvelopeMetricScope> scopeInputs,
-        const Name& queueOverlapScope,
-        Span<const GpuPacketEnvelopeMetricQueueOutput> queueOutputInputs
-    );
+    [[nodiscard]] b8 preparePacketEnvelopeMetrics(u64 sourceFrameIndex, Span<const GpuPacketEnvelopeMetricScope> scopeInputs, const Name& queueOverlapScope, Span<const GpuPacketEnvelopeMetricQueueOutput> queueOutputInputs);
     void recordTimestampRange(const Name& scopeName, u64 frameIndex, const GpuComparableTimestampRange& range, Alloc::ScratchArena& scratchArena, GpuTimingSinkSampleVector& performanceSamples);
     [[nodiscard]] b8 hasOutputRole(const Name& scopeName)const noexcept;
     void discardPendingRanges()noexcept;

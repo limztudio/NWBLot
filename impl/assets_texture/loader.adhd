@@ -46,41 +46,16 @@ class TextureGpuResource : NoCopy{
 
 
 class TextureMipDecoder : NoCopy{
-    public Expected<TextureDecodedMipUpload> decode(
-        const Texture textureAsset,
-        const TextureMipLevel mip,
-        const u32 mipLevel,
-        const Format format
-    );
+    public Expected<TextureDecodedMipUpload> decode(const Texture textureAsset, const TextureMipLevel mip, const u32 mipLevel, const Format format);
 
-    public Expected<QueueSubmissionToken, TextureUploadFailure> decodeAndUploadStaticTextureMips(
-        const Texture textureAsset,
-        const Format format,
-        const TextureHandle texture,
-        mut GraphicsRuntime graphics
-    );
+    public Expected<QueueSubmissionToken, TextureUploadFailure> decodeAndUploadStaticTextureMips(const Texture textureAsset, const Format format, const TextureHandle texture, mut GraphicsRuntime graphics);
 
-    private Expected<TextureDecodedMipUpload> decodeLdr(
-        const Texture textureAsset,
-        const TextureMipLevel mip,
-        const u32 mipLevel,
-        const Format format
-    );
+    private Expected<TextureDecodedMipUpload> decodeLdr(const Texture textureAsset, const TextureMipLevel mip, const u32 mipLevel, const Format format);
 
-    private Expected<TextureDecodedMipUpload> decodeHdr(
-        const Texture textureAsset,
-        const TextureMipLevel mip,
-        const u32 mipLevel,
-        const Format format
-    );
+    private Expected<TextureDecodedMipUpload> decodeHdr(const Texture textureAsset, const TextureMipLevel mip, const u32 mipLevel, const Format format);
 };
 
-Expected<TextureDecodedMipUpload> TextureMipDecoder::decode(
-    const Texture textureAsset,
-    const TextureMipLevel mip,
-    const u32 mipLevel,
-    const Format format
-){
+Expected<TextureDecodedMipUpload> TextureMipDecoder::decode(const Texture textureAsset, const TextureMipLevel mip, const u32 mipLevel, const Format format){
     if(textureAsset.payloadFormat() == TexturePayloadFormat::UastcLdr4x4)
         return this.decodeLdr(textureAsset, mip, mipLevel, format);
     if(textureAsset.payloadFormat() == TexturePayloadFormat::UastcHdr4x4)
@@ -104,19 +79,11 @@ b8 HasPartiallyInitializedTextureGpuResource(const b8 hasTexture, const b8 hasDe
     return hasTexture || hasDescriptor || hasKnownFormat;
 }
 
-b8 ShouldRetryTextureCreateWithFallback(
-    const b8 isLdrPayload,
-    const b8 isRgba8Format,
-    const b8 isHdrPayload,
-    const b8 isOpaqueAlpha
-){
+b8 ShouldRetryTextureCreateWithFallback(const b8 isLdrPayload, const b8 isRgba8Format, const b8 isHdrPayload, const b8 isOpaqueAlpha){
     return (isLdrPayload && !isRgba8Format) || (isHdrPayload && isOpaqueAlpha);
 }
 
-usize ComputeTextureUploadRegionReserveCount(
-    const Span<TextureMipLevel> mipLevels,
-    const b8 isVolumeTexture
-){
+usize ComputeTextureUploadRegionReserveCount(const Span<TextureMipLevel> mipLevels, const b8 isVolumeTexture){
     if(isVolumeTexture)
         return mipLevels.size();
     usize totalRegions = 0u;
@@ -177,25 +144,17 @@ Format SelectNextTextureUploadFallback(const TexturePayloadFormat payloadFormat,
     return SelectHdrOpaqueUploadFallback(failedFormat, device);
 }
 
-Expected<TextureHandle> TryCreateStaticTexture(
-    const Texture textureAsset,
-    mut TextureDesc textureDesc,
-    mut GraphicsRuntime graphics,
-    mut Device device,
-    mut Format inOutFormat
-){
+Expected<TextureHandle> TryCreateStaticTexture(const Texture textureAsset, mut TextureDesc textureDesc, mut GraphicsRuntime graphics, mut Device device, mut Format inOutFormat){
     while(true){
         Expected<TextureHandle> textureResult = graphics.createTexture(textureDesc);
         if(textureResult.has_value())
             return textureResult;
-        if(
-            !ShouldRetryTextureCreateWithFallback(
-                textureAsset.payloadFormat() == TexturePayloadFormat::UastcLdr4x4,
-                inOutFormat == Format::RGBA8_UNORM,
-                textureAsset.payloadFormat() == TexturePayloadFormat::UastcHdr4x4,
-                textureAsset.alphaMode() == TextureAlphaMode::Opaque
-            )
-        )
+        if(!ShouldRetryTextureCreateWithFallback(
+            textureAsset.payloadFormat() == TexturePayloadFormat::UastcLdr4x4,
+            inOutFormat == Format::RGBA8_UNORM,
+            textureAsset.payloadFormat() == TexturePayloadFormat::UastcHdr4x4,
+            textureAsset.alphaMode() == TextureAlphaMode::Opaque
+        ))
             return textureResult;
         const Format fallbackFormat = SelectNextTextureUploadFallback(textureAsset.payloadFormat(), inOutFormat, device);
         if(fallbackFormat == Format::UNKNOWN)

@@ -18,15 +18,7 @@ b8 ShouldCollectMeshNode(const b8 hasNode, const b8 hasMesh, const b8 includeHid
     return hasNode && hasMesh && (includeHidden || visible);
 }
 
-void AppendFbxMeshInstanceLine(
-    const usize index,
-    const b8 hasNode,
-    const StringView rawNodeName,
-    const StringView rawMeshName,
-    const usize numTriangles,
-    const b8 visible,
-    mut String outReport
-){
+void AppendFbxMeshInstanceLine(const usize index, const b8 hasNode, const StringView rawNodeName, const StringView rawMeshName, const usize numTriangles, const b8 visible, mut String outReport){
     const StringView nodeName = ResolveFbxNodeDisplayName(hasNode, rawNodeName);
     const StringView meshName = ResolveFbxMeshDisplayName(rawMeshName);
     outReport.append("  [");
@@ -102,15 +94,7 @@ void PrintMeshInstances(const Span<MeshInstance> instances){
     report.reserve(32u + instances.size() * 64u);
     report.append("Mesh instances:\n");
     for(const MeshInstance instance : instances){
-        AppendFbxMeshInstanceLine(
-            instance.index,
-            instance.node.valid(),
-            instance.node.name(),
-            instance.mesh.name(),
-            instance.mesh.triangleCount(),
-            instance.node.visible(),
-            report
-        );
+        AppendFbxMeshInstanceLine(instance.index, instance.node.valid(), instance.node.name(), instance.mesh.name(), instance.mesh.triangleCount(), instance.node.visible(), report);
     }
     [essential] info("{}", report);
 }

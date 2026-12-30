@@ -46,9 +46,7 @@ b8 GpuDescriptorHeap::DescriptorBufferWriter::initialize(const u32 offsetAlignme
                 NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: GpuDescriptorHeap: descriptor-buffer layout has no offset for class {}."), static_cast<u32>(cls));
                 return MakeUnexpected(Failure{});
             }
-            const VkDescriptorType descriptorType = cls == GpuDescriptorClass::AccelStruct
-                ? VK_DESCRIPTOR_TYPE_STORAGE_BUFFER
-                : VulkanDetail::ConvertDescriptorType(DescriptorClassPolicy::ClassToResourceType(cls));
+            const VkDescriptorType descriptorType = cls == GpuDescriptorClass::AccelStruct ? VK_DESCRIPTOR_TYPE_STORAGE_BUFFER : VulkanDetail::ConvertDescriptorType(DescriptorClassPolicy::ClassToResourceType(cls));
             const u32 descriptorSize = m_heap.m_context.descriptorBufferManager->getDescriptorSize(descriptorType);
             const u64 requiredBytes = static_cast<u64>(descriptorCount) * descriptorSize;
             if(descriptorSize == 0u || it->second > setSizeBytes || requiredBytes > static_cast<u64>(setSizeBytes - it->second)){

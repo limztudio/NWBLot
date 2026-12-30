@@ -17,12 +17,7 @@ b8 TextSliceContainsTab(const StringView text, const usize byteBegin, const usiz
     return false;
 }
 
-void ResolveNextTextLineRange(
-    const StringView text,
-    const usize byteBegin,
-    mut usize outByteEnd,
-    mut usize outBreakEnd
-){
+void ResolveNextTextLineRange(const StringView text, const usize byteBegin, mut usize outByteEnd, mut usize outBreakEnd){
     usize byteEnd = byteBegin;
     while(byteEnd < text.size() && text[byteEnd] != '\r' && text[byteEnd] != '\n')
         ++byteEnd;
@@ -69,16 +64,7 @@ Expected<TextLine> TryBuildInitialTextLine(
     return line;
 }
 
-Expected<Point> TryAdvanceTextGlyphPosition(
-    const f32 baseline,
-    const Point offset,
-    const Point advance,
-    const Rect ink,
-    const GlyphCoverageBounds coverage,
-    mut f32 inOutPen,
-    mut VectorDouble inOutInkBounds,
-    mut b8 inOutHasInk
-){
+Expected<Point> TryAdvanceTextGlyphPosition(const f32 baseline, const Point offset, const Point advance, const Rect ink, const GlyphCoverageBounds coverage, mut f32 inOutPen, mut VectorDouble inOutInkBounds, mut b8 inOutHasInk){
     const VectorDouble advanced = VectorDouble(cast<f64>(inOutPen), cast<f64>(baseline), cast<f64>(inOutPen), 0.0) + VectorDouble(cast<f64>(offset.x), cast<f64>(offset.y), cast<f64>(advance.x), 0.0);
     if(!FitsTextCoordinate(advanced.x) || !FitsTextCoordinate(advanced.y) || !FitsTextCoordinate(advanced.z))
         return MakeUnexpected(Failure());
@@ -92,17 +78,7 @@ Expected<Point> TryAdvanceTextGlyphPosition(
     return position;
 }
 
-TextCluster MakeTextCluster(
-    const u32 lineByteBegin,
-    const u32 glyphByteBegin,
-    const u32 glyphByteEnd,
-    const u32 firstGlyph,
-    const u32 glyphCount,
-    const u32 lineIndex,
-    const TextDirection direction,
-    const f32 clusterLeft,
-    const f32 pen
-){
+TextCluster MakeTextCluster(const u32 lineByteBegin, const u32 glyphByteBegin, const u32 glyphByteEnd, const u32 firstGlyph, const u32 glyphCount, const u32 lineIndex, const TextDirection direction, const f32 clusterLeft, const f32 pen){
     TextCluster cluster;
     cluster.byteBegin = lineByteBegin + glyphByteBegin;
     cluster.byteEnd = lineByteBegin + glyphByteEnd;
@@ -138,13 +114,7 @@ void ExpandMeasuredTextBoundsWithSdfSupport(const VectorDouble support, mut Vect
     inOutBounds = VectorDouble(minXY.x, minXY.y, maxXY.x, maxXY.y);
 }
 
-void ExpandMeasuredTextBoundsWithRaster(
-    const Point glyphPosition,
-    const Rect raster,
-    const f32 rasterScale,
-    const DisplayMetrics display,
-    mut VectorDouble inOutBounds
-){
+void ExpandMeasuredTextBoundsWithRaster(const Point glyphPosition, const Rect raster, const f32 rasterScale, const DisplayMetrics display, mut VectorDouble inOutBounds){
     if(raster.width <= 0.0f || raster.height <= 0.0f)
         return;
     const VectorDouble scaleVec(cast<f64>(rasterScale));
@@ -188,16 +158,7 @@ b8 PlaceShapedRunClustersInto<TFace>(
         const u32 firstGlyph = cast<u32>(inOutGlyphs.size());
         for(usize index = first; index < end; ++index){
             const ShapedGlyphRecord<TFace> glyph = runGlyphs[index];
-            const Expected<Point> position = TryAdvanceTextGlyphPosition(
-                baseline,
-                glyph.offset,
-                glyph.advance,
-                glyph.ink,
-                glyph.coverage,
-                inOutPen,
-                inOutInkBounds,
-                inOutHasInk
-            );
+            const Expected<Point> position = TryAdvanceTextGlyphPosition(baseline, glyph.offset, glyph.advance, glyph.ink, glyph.coverage, inOutPen, inOutInkBounds, inOutHasInk);
             if(!position.has_value())
                 return false;
             PlacedGlyphRecord<TFace> placed;
@@ -210,29 +171,13 @@ b8 PlaceShapedRunClustersInto<TFace>(
             placed.coverage = glyph.coverage;
             inOutGlyphs.push_back(placed);
         }
-        inOutClusters.push_back(MakeTextCluster(
-            originByte,
-            runGlyphs[first].byteBegin,
-            runGlyphs[first].byteEnd,
-            firstGlyph,
-            cast<u32>(end - first),
-            lineIndex,
-            direction,
-            clusterLeft,
-            inOutPen
-        ));
+        inOutClusters.push_back(MakeTextCluster(originByte, runGlyphs[first].byteBegin, runGlyphs[first].byteEnd, firstGlyph, cast<u32>(end - first), lineIndex, direction, clusterLeft, inOutPen));
         first = end;
     }
     return true;
 }
 
-TextLayoutStatus FinalizePlacedShapedLine(
-    const f32 pen,
-    const usize clusterCount,
-    mut TextLine line,
-    mut Vector<TextLine> inOutLines,
-    mut Point inOutMeasure
-){
+TextLayoutStatus FinalizePlacedShapedLine(const f32 pen, const usize clusterCount, mut TextLine line, mut Vector<TextLine> inOutLines, mut Point inOutMeasure){
     const f32 nextHeight = line.top + line.height;
     if(!IsFinite(VectorSingle(pen, nextHeight, pen, nextHeight).xy))
         return TextLayoutStatus::InvalidParameters;
@@ -260,34 +205,12 @@ TextLayoutStatus PlaceValidatedShapedLineInto<TFace>(
     mut VectorDouble inOutInkBounds,
     mut b8 inOutHasInk
 ){
-    const Expected<TextLine> lineResult = TryBuildInitialTextLine(
-        byteBegin,
-        byteEnd,
-        breakEnd,
-        inOutGlyphs.size(),
-        runGlyphs.size(),
-        inOutClusters.size(),
-        inOutMeasure.y,
-        runMetrics,
-        lineHeightMultiplier,
-        lineHeightOverride
-    );
+    const Expected<TextLine> lineResult = TryBuildInitialTextLine(byteBegin, byteEnd, breakEnd, inOutGlyphs.size(), runGlyphs.size(), inOutClusters.size(), inOutMeasure.y, runMetrics, lineHeightMultiplier, lineHeightOverride);
     if(!lineResult.has_value())
         return TextLayoutStatus::InvalidParameters;
     TextLine line = lineResult.value();
     f32 pen = 0.0f;
-    if(!PlaceShapedRunClustersInto<TFace>(
-        cast<u32>(glyphByteOrigin),
-        runGlyphs,
-        direction,
-        line.baseline,
-        cast<u32>(inOutLines.size()),
-        pen,
-        inOutGlyphs,
-        inOutClusters,
-        inOutInkBounds,
-        inOutHasInk
-    ))
+    if(!PlaceShapedRunClustersInto<TFace>(cast<u32>(glyphByteOrigin), runGlyphs, direction, line.baseline, cast<u32>(inOutLines.size()), pen, inOutGlyphs, inOutClusters, inOutInkBounds, inOutHasInk))
         return TextLayoutStatus::InvalidParameters;
     return FinalizePlacedShapedLine(pen, inOutClusters.size(), line, inOutLines, inOutMeasure);
 }
@@ -311,23 +234,7 @@ TextLayoutStatus PlaceShapedLineInto<TFace>(
 ){
     if(!ValidateShapedRun(runMetrics, runGlyphs, lineText, direction))
         return TextLayoutStatus::FontFailure;
-    return PlaceValidatedShapedLineInto<TFace>(
-        byteBegin,
-        byteEnd,
-        breakEnd,
-        byteBegin,
-        runMetrics,
-        runGlyphs,
-        direction,
-        lineHeightMultiplier,
-        lineHeightOverride,
-        inOutGlyphs,
-        inOutClusters,
-        inOutLines,
-        inOutMeasure,
-        inOutInkBounds,
-        inOutHasInk
-    );
+    return PlaceValidatedShapedLineInto<TFace>(byteBegin, byteEnd, breakEnd, byteBegin, runMetrics, runGlyphs, direction, lineHeightMultiplier, lineHeightOverride, inOutGlyphs, inOutClusters, inOutLines, inOutMeasure, inOutInkBounds, inOutHasInk);
 }
 
 TextLayoutStatus PlaceShapedBidiLineInto<TFace>(
@@ -354,35 +261,13 @@ TextLayoutStatus PlaceShapedBidiLineInto<TFace>(
         mergedMetrics = MaxFontMetrics(mergedMetrics, run.metrics);
         totalGlyphs += run.glyphs.size();
     }
-    const Expected<TextLine> lineResult = TryBuildInitialTextLine(
-        byteBegin,
-        byteEnd,
-        breakEnd,
-        inOutGlyphs.size(),
-        totalGlyphs,
-        inOutClusters.size(),
-        inOutMeasure.y,
-        mergedMetrics,
-        lineHeightMultiplier,
-        lineHeightOverride
-    );
+    const Expected<TextLine> lineResult = TryBuildInitialTextLine(byteBegin, byteEnd, breakEnd, inOutGlyphs.size(), totalGlyphs, inOutClusters.size(), inOutMeasure.y, mergedMetrics, lineHeightMultiplier, lineHeightOverride);
     if(!lineResult.has_value())
         return TextLayoutStatus::InvalidParameters;
     TextLine line = lineResult.value();
     f32 pen = 0.0f;
     for(const ShapedBidiLineRun<TFace> run : runs){
-        if(!PlaceShapedRunClustersInto<TFace>(
-            run.runByteOffset,
-            run.glyphs,
-            run.direction,
-            line.baseline,
-            cast<u32>(inOutLines.size()),
-            pen,
-            inOutGlyphs,
-            inOutClusters,
-            inOutInkBounds,
-            inOutHasInk
-        ))
+        if(!PlaceShapedRunClustersInto<TFace>(run.runByteOffset, run.glyphs, run.direction, line.baseline, cast<u32>(inOutLines.size()), pen, inOutGlyphs, inOutClusters, inOutInkBounds, inOutHasInk))
             return TextLayoutStatus::InvalidParameters;
     }
     return FinalizePlacedShapedLine(pen, inOutClusters.size(), line, inOutLines, inOutMeasure);
@@ -724,14 +609,7 @@ void ResolveNextWrappedRangeRtl<TFace>(
         outBreakEnd = nextBegin;
 }
 
-void ApplyTextLayoutAlignment<TFace>(
-    const TextAlignment alignment,
-    const Point measure,
-    mut Vector<TextLine> lines,
-    mut Vector<PlacedGlyphRecord<TFace>> glyphs,
-    mut Vector<TextCluster> clusters,
-    mut Rect inOutInkBounds
-){
+void ApplyTextLayoutAlignment<TFace>(const TextAlignment alignment, const Point measure, mut Vector<TextLine> lines, mut Vector<PlacedGlyphRecord<TFace>> glyphs, mut Vector<TextCluster> clusters, mut Rect inOutInkBounds){
     if(alignment == TextAlignment::Leading || lines.size() <= 1u)
         return;
     b8 anyShifted = false;

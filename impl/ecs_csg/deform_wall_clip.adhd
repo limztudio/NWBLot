@@ -9,14 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<u32> SplitCsgDeformEdgeVertex(
-    const u32 first,
-    const u32 second,
-    const f32 firstDistance,
-    const f32 secondDistance,
-    mut Vector<CsgDeformVertex> vertices,
-    mut HashMap<u64, u32> edgeSplits
-){
+Expected<u32> SplitCsgDeformEdgeVertex(const u32 first, const u32 second, const f32 firstDistance, const f32 secondDistance, mut Vector<CsgDeformVertex> vertices, mut HashMap<u64, u32> edgeSplits){
     if(vertices.size() + 1u > s_MaxDeformVertices)
         return MakeUnexpected(Failure());
     const u64 edge = PackUnorderedU32Pair(first, second);
@@ -75,13 +68,7 @@ Expected<b8, CsgDeformViabilityReason> ClipCsgDeformShellWithDistances(
     return true;
 }
 
-void PrepareCsgDeformPreviewBuffers(
-    const Span<CsgDeformVertex> inputVertices,
-    const Span<CsgDeformTriangle> inputTriangles,
-    const usize cutCount,
-    mut Vector<CsgDeformVertex> outVertices,
-    mut Vector<CsgDeformTriangle> outTriangles
-){
+void PrepareCsgDeformPreviewBuffers(const Span<CsgDeformVertex> inputVertices, const Span<CsgDeformTriangle> inputTriangles, const usize cutCount, mut Vector<CsgDeformVertex> outVertices, mut Vector<CsgDeformTriangle> outTriangles){
     const usize inputVertexCount = inputVertices.size();
     const usize inputTriangleCount = inputTriangles.size();
     outVertices.clear();

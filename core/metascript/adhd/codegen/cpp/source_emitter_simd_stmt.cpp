@@ -21,12 +21,7 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] static b8 AreCompatibleAlignedUnalignedStorageTypes(
-    const MStringView srcType,
-    const MStringView dstType,
-    StorageVectorSimdInfo& outSrc,
-    StorageVectorSimdInfo& outDst
-)noexcept{
+[[nodiscard]] static b8 AreCompatibleAlignedUnalignedStorageTypes(const MStringView srcType, const MStringView dstType, StorageVectorSimdInfo& outSrc, StorageVectorSimdInfo& outDst)noexcept{
     if(srcType.empty() || dstType.empty() || srcType == dstType)
         return false;
     if(!SymbolTable::IsSimdOrUnalignedStorageType(srcType) || !SymbolTable::IsSimdOrUnalignedStorageType(dstType))
@@ -35,15 +30,7 @@ NWB_ADHD_BEGIN
         return false;
     if(!TryGetStorageOrRegSimdInfo(srcType, outSrc) || !TryGetStorageOrRegSimdInfo(dstType, outDst))
         return false;
-    return
-        !outSrc.isMatrix && !outDst.isMatrix
-        && outSrc.lanes == outDst.lanes
-        && outSrc.isDouble == outDst.isDouble
-        && outSrc.isInt == outDst.isInt
-        && outSrc.isSigned == outDst.isSigned
-        && !outSrc.loadFn.empty()
-        && !outDst.storeFn.empty()
-    ;
+    return !outSrc.isMatrix && !outDst.isMatrix && outSrc.lanes == outDst.lanes && outSrc.isDouble == outDst.isDouble && outSrc.isInt == outDst.isInt && outSrc.isSigned == outDst.isSigned && !outSrc.loadFn.empty() && !outDst.storeFn.empty();
 }
 
 b8 SourceEmitter::isDirectSimdRegExpr(const Expr& expr)const noexcept{
@@ -122,9 +109,7 @@ b8 SourceEmitter::tryEmitSimdVarDeclStmt(MString& out, const Stmt& stmt, const u
         if(!storeArgs.empty()){
             MString storeCallStr(m_arena);
             if(SimdStorageEmitter(*this).tryEmit(storeCallStr, baseVarType, storeArgs, destination)){
-                emitStorageDeclaration([&](){
-                    out.append(storeCallStr.data(), storeCallStr.size());
-                });
+                emitStorageDeclaration([&](){ out.append(storeCallStr.data(), storeCallStr.size()); });
                 return true;
             }
         }
@@ -186,10 +171,7 @@ b8 SourceEmitter::tryEmitSimdAssignStmt(MString& out, const Stmt& stmt, const u3
         }
         const MStringView rhsStorageType = GetExprVectorOrMatrixType(rhs);
         StorageVectorSimdInfo rhsStorageInfo{};
-        if(
-            stmt.expr->op == TokenType::Equal
-            && AreCompatibleAlignedUnalignedStorageTypes(rhsStorageType, lhsStorageType, rhsStorageInfo, lhsStorageInfo)
-        ){
+        if(stmt.expr->op == TokenType::Equal && AreCompatibleAlignedUnalignedStorageTypes(rhsStorageType, lhsStorageType, rhsStorageInfo, lhsStorageInfo)){
             MString rhsExprText(m_arena);
             emitExpr(rhsExprText, rhs);
             MString lhsExprText(m_arena);
@@ -230,9 +212,7 @@ b8 SourceEmitter::tryEmitSimdReturnStmt(MString& out, const Stmt& stmt, const u3
         }
     }
     if(m_activeReturnType && stmt.expr && !stmt.expr->wrapInSimdResult && m_symbols.resolveRefMode(m_activeReturnType) == ParamPassingMode::None){
-        const TypeRef* resolvedRet = (!m_activeTemplateParams.empty() && m_activeTemplateArgs.size() == m_activeTemplateParams.size())
-            ? m_symbols.substituteTypeParams(*m_activeReturnType, m_activeTemplateParams, m_activeTemplateArgs)
-            : m_activeReturnType;
+        const TypeRef* resolvedRet = (!m_activeTemplateParams.empty() && m_activeTemplateArgs.size() == m_activeTemplateParams.size()) ? m_symbols.substituteTypeParams(*m_activeReturnType, m_activeTemplateParams, m_activeTemplateArgs) : m_activeReturnType;
         if(!resolvedRet)
             resolvedRet = m_activeReturnType;
         const TypeRef* unwRet = m_symbols.unwrapTypeAlias(resolvedRet);
@@ -263,9 +243,7 @@ b8 SourceEmitter::tryEmitSimdReturnStmt(MString& out, const Stmt& stmt, const u3
 void SourceEmitter::emitSimdInitializer(MString& out, const Expr& expr, const MStringView target)const{
     const MStringView source = GetExprVectorOrMatrixType(expr);
     StorageVectorSimdInfo info{};
-    if(source != target && !SymbolTable::IsSimdMatrixType(target)
-        && TryGetStorageOrRegSimdInfo(source, info) && !info.isMatrix
-        && (target == "VectorHalf" || info.isInt != IsIntSimdType(target) || info.isDouble != IsDoubleSimdType(target))){
+    if(source != target && !SymbolTable::IsSimdMatrixType(target) && TryGetStorageOrRegSimdInfo(source, info) && !info.isMatrix && (target == "VectorHalf" || info.isInt != IsIntSimdType(target) || info.isDouble != IsDoubleSimdType(target))){
         const Expr* arg = &expr;
         SimdConstructorEmitter(*this, out, target, Span<const Expr* const>(&arg, 1u)).emit();
         return;

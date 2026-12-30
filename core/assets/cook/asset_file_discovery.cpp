@@ -31,13 +31,7 @@ namespace __hidden_asset_file_discovery{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] static b8 ScanAssetRoot(
-    const ResolvedAssetRoot& assetRoot,
-    const AStringView expectedExtension,
-    CookArena& cookArena,
-    ScratchArena& scratchArena,
-    DiscoveredNwbFileVector& outFiles
-){
+[[nodiscard]] static b8 ScanAssetRoot(const ResolvedAssetRoot& assetRoot, const AStringView expectedExtension, CookArena& cookArena, ScratchArena& scratchArena, DiscoveredNwbFileVector& outFiles){
     const auto directory = IsDirectory(assetRoot.path);
     if(!directory || !*directory){
         if(!directory){
@@ -97,7 +91,9 @@ Expected<DiscoveredNwbFileVector> AssetFileDiscovery::Discover(const Span<const 
         DiscoveredNwbFileVector files;
         b8 ok = false;
 
-        explicit DiscoveredRootFiles(CookArena& arena)noexcept : files(arena){}
+        explicit DiscoveredRootFiles(CookArena& arena)noexcept
+            : files(arena)
+        {}
     };
 
     Vector<DiscoveredRootFiles, CookArena> rootResults(cookArena);
@@ -152,9 +148,7 @@ Expected<DiscoveredNwbFileVector> AssetFileDiscovery::Discover(const Span<const 
         }
     }
 
-    Sort(files.begin(), files.end(), [](const DiscoveredNwbFile& lhs, const DiscoveredNwbFile& rhs)noexcept{
-        return lhs.normalizedPathText < rhs.normalizedPathText;
-    });
+    Sort(files.begin(), files.end(), [](const DiscoveredNwbFile& lhs, const DiscoveredNwbFile& rhs)noexcept{ return lhs.normalizedPathText < rhs.normalizedPathText; });
 
     return files;
 }

@@ -570,9 +570,7 @@ public:
     [[nodiscard]] Span<T> resolveBuffer(const u64 slot)const noexcept{
         using ValueT = RemoveConst_T<T>;
         const BufferEntry* const e = m_buffers.findBySlot(slot);
-        if(!e || !e->data || (!IsConst_V<T> && !e->isWritable)
-            || e->typeTag != TypeTag<ValueT>()
-            || (reinterpret_cast<uintptr_t>(e->data) % alignof(ValueT)) != 0u)
+        if(!e || !e->data || (!IsConst_V<T> && !e->isWritable) || e->typeTag != TypeTag<ValueT>() || (reinterpret_cast<uintptr_t>(e->data) % alignof(ValueT)) != 0u)
             return Span<T>{};
         const usize count = e->byteSize / sizeof(ValueT);
         if constexpr(IsConst_V<T>)
@@ -596,8 +594,7 @@ public:
             if(gpuAddress < e.baseAddress || gpuAddress - e.baseAddress >= e.byteSize)
                 continue;
             const u64 rel = gpuAddress - e.baseAddress;
-            if((!IsConst_V<T> && !e.isWritable)
-                || (e.typeTag && (e.typeTag != TypeTag<ValueT>() || rel % sizeof(ValueT) != 0u)))
+            if((!IsConst_V<T> && !e.isWritable) || (e.typeTag && (e.typeTag != TypeTag<ValueT>() || rel % sizeof(ValueT) != 0u)))
                 return {};
             u8* const raw = static_cast<u8*>(e.data) + static_cast<usize>(rel);
             if(reinterpret_cast<uintptr_t>(raw) % alignof(ValueT) != 0u)
@@ -626,9 +623,7 @@ public:
     [[nodiscard]] GpuCpuConstant<T> resolveConstant(const u64 slot)const noexcept{
         using ValueT = RemoveConst_T<T>;
         const ConstantEntry* const e = m_constants.findBySlot(slot);
-        if(!e || !e->data || e->byteSize < sizeof(ValueT)
-            || e->typeTag != TypeTag<ValueT>()
-            || (reinterpret_cast<uintptr_t>(e->data) % alignof(ValueT)) != 0u)
+        if(!e || !e->data || e->byteSize < sizeof(ValueT) || e->typeTag != TypeTag<ValueT>() || (reinterpret_cast<uintptr_t>(e->data) % alignof(ValueT)) != 0u)
             return GpuCpuConstant<T>{};
         return GpuCpuConstant<T>(*static_cast<const ValueT*>(e->data));
     }
@@ -759,19 +754,9 @@ private:
         return true;
     }
 
-    [[nodiscard]] const TextureEntry* findTexture(
-        const u64 slot,
-        const u8 dimKind,
-        const usize elemByteSize,
-        const void* const typeTag,
-        const usize elemAlign,
-        const b8 requireWritable
-    )const noexcept{
+    [[nodiscard]] const TextureEntry* findTexture(const u64 slot, const u8 dimKind, const usize elemByteSize, const void* const typeTag, const usize elemAlign, const b8 requireWritable)const noexcept{
         const TextureEntry* const e = m_textures.findBySlot(slot);
-        if(!e || !e->data || e->dimKind != dimKind || e->elemByteSize != elemByteSize
-            || e->typeTag != typeTag
-            || (reinterpret_cast<uintptr_t>(e->data) % elemAlign) != 0u
-            || (requireWritable && !e->isWritable))
+        if(!e || !e->data || e->dimKind != dimKind || e->elemByteSize != elemByteSize || e->typeTag != typeTag || (reinterpret_cast<uintptr_t>(e->data) % elemAlign) != 0u || (requireWritable && !e->isWritable))
             return nullptr;
         return e;
     }

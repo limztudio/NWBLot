@@ -479,13 +479,7 @@ void VerifyPhysicsEdgeCases_SoftBodyConstraintsMeshTopologyAndCollision(){
         tetParams.shapeMatchingStiffness = 0.7f;
         tetParams.shapeMatchingCompliance = 0.01f;
         SoftBodyCageBinding outCage;
-        const SoftBody openTetSb = CreateTetrahedralSoftBodyFromMesh(
-            Span<f32x3u>(openBoxVerts.data(), openBoxVerts.size()),
-            Span<u32>(openBoxIndices.data(), openBoxIndices.size()),
-            0.35f,
-            tetParams,
-            outCage
-        );
+        const SoftBody openTetSb = CreateTetrahedralSoftBodyFromMesh(Span<f32x3u>(openBoxVerts.data(), openBoxVerts.size()), Span<u32>(openBoxIndices.data(), openBoxIndices.size()), 0.35f, tetParams, outCage);
         EXPECT_FALSE(openTetSb.volumeConstraints.empty());
         EXPECT_FALSE(openTetSb.shapeMatchClusters.empty());
         EXPECT_NEAR(openTetSb.shapeMatchingCompliance, 0.01f, 1.0e-5f);
@@ -907,12 +901,12 @@ void VerifyPhysicsEdgeCases_ArticulationKinematicsSubtreesAndSnapshots(){
         Vector<f32> warmSpatialTendon;
         warmSpatialTendon.push_back(0.75f);
         Vector<f32> warmLoop;
-        for(u32 i = 0u; i < 6u; ++i) warmLoop.push_back(cast<f32>(i + 1u) * 0.1f);
+        for(u32 i = 0u; i < 6u; ++i)
+            warmLoop.push_back(cast<f32>(i + 1u) * 0.1f);
         Vector<f32> warmRigidBody;
-        for(u32 i = 0u; i < 6u; ++i) warmRigidBody.push_back(cast<f32>(i + 1u) * 0.2f);
-        ikArticulation.snapshotRestoreWarmConstraints(
-            Span<f32>(warmMimic), Span<f32>(warmTendon), Span<f32>(warmSpatialTendon), Span<f32>(warmLoop), Span<f32>(warmRigidBody)
-        );
+        for(u32 i = 0u; i < 6u; ++i)
+            warmRigidBody.push_back(cast<f32>(i + 1u) * 0.2f);
+        ikArticulation.snapshotRestoreWarmConstraints(Span<f32>(warmMimic), Span<f32>(warmTendon), Span<f32>(warmSpatialTendon), Span<f32>(warmLoop), Span<f32>(warmRigidBody));
         ikLinks[1u].maxVelocity3 = f32x4(3.5f, 0.0f, 0.0f, 0.0f);
         ikArticulation.linkDefs[1u].maxVelocity3 = ikLinks[1u].maxVelocity3;
 
@@ -952,10 +946,7 @@ void VerifyPhysicsEdgeCases_ArticulationKinematicsSubtreesAndSnapshots(){
 }
 
 void VerifyPhysicsEdgeCases_RodInitializationReplacesOnlyValidTopology(){
-    SoftBody rod = CreateClothGrid(
-        VectorSingle(0.0f), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f),
-        4u, 4u, 0.25f, 0.1f, 1.0e-5f, 1.0e-4f
-    );
+    SoftBody rod = CreateClothGrid(VectorSingle(0.0f), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), 4u, 4u, 0.25f, 0.1f, 1.0e-5f, 1.0e-4f);
     SoftBodyAttachment attachment;
     attachment.particleIndex = 7u;
     rod.attachments.push_back(attachment);

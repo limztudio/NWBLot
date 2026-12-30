@@ -33,12 +33,7 @@ class CameraControllerLogic : ILogic{
     private f32 m_orbitYaw = s_Pi;
     private f32 m_orbitPitch = -0.25f;
 
-    public void setFrameInput(
-        const VectorSingle moveAxes,
-        const b8 boosted,
-        const VectorSingle mouseDelta,
-        const f32 unscaledDelta
-    ){
+    public void setFrameInput(const VectorSingle moveAxes, const b8 boosted, const VectorSingle mouseDelta, const f32 unscaledDelta){
         this.m_moveAxes = f32x4(moveAxes, 0.0f);
         this.m_boosted = boosted;
         this.m_mouseDelta = f32x4(mouseDelta, 0.0f);

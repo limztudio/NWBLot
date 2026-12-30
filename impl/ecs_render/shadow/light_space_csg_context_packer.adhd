@@ -167,11 +167,7 @@ class LightSpaceCsgContextPacker{
                 anyOpaqueReceiver = true;
                 if(!allClosed)
                     allOpaqueClosed = false;
-                if(
-                    (r.flags & s_ShaderCsgRayReceiverUnsupported) != 0u
-                    || r.cutterCount != 1u
-                    || cast<usize>(r.firstCutter) >= cutters.size()
-                ){
+                if((r.flags & s_ShaderCsgRayReceiverUnsupported) != 0u || r.cutterCount != 1u || cast<usize>(r.firstCutter) >= cutters.size()){
                     sharedOpaqueCutterOk = false;
                 }
                 else{
@@ -204,12 +200,7 @@ class LightSpaceCsgContextPacker{
                 anyTransparentReceiver = true;
                 if(!allClosed)
                     allTransparentClosed = false;
-                if(
-                    (r.flags & s_ShaderCsgRayReceiverUnsupported) != 0u
-                    || r.cutterCount > s_ShaderCsgRayMaxCutters
-                    || cast<usize>(r.firstCutter) > cutters.size()
-                    || cast<usize>(r.cutterCount) > cutters.size() - cast<usize>(r.firstCutter)
-                ){
+                if((r.flags & s_ShaderCsgRayReceiverUnsupported) != 0u || r.cutterCount > s_ShaderCsgRayMaxCutters || cast<usize>(r.firstCutter) > cutters.size() || cast<usize>(r.cutterCount) > cutters.size() - cast<usize>(r.firstCutter)){
                     sharedTransparentSliceOk = false;
                     incomingSharedTransSlice = false;
                 }
@@ -221,11 +212,7 @@ class LightSpaceCsgContextPacker{
                 else if(r.firstCutter != refTransparentSliceFirst || r.cutterCount != refTransparentSliceCount){
                     sharedTransparentSliceOk = false;
                 }
-                if(
-                    (r.flags & s_ShaderCsgRayReceiverUnsupported) != 0u
-                    || r.cutterCount != 1u
-                    || cast<usize>(r.firstCutter) >= cutters.size()
-                ){
+                if((r.flags & s_ShaderCsgRayReceiverUnsupported) != 0u || r.cutterCount != 1u || cast<usize>(r.firstCutter) >= cutters.size()){
                     sharedTransparentCutterOk = false;
                 }
                 else{

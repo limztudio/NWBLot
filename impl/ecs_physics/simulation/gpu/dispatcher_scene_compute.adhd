@@ -207,17 +207,7 @@ b8 RecordGpuBatchSpatialQueryCompute(mut GpuKernelCommandContext ctx, const Phys
 
     const b8 doResidentSync = params.rebuildSceneAccel && params.residentSyncCount > 0u;
     if(doResidentSync){
-        if(!GpuDispatch(
-            ctx,
-            ResidentSyncPosesKernel,
-            params.residentSyncCount,
-            params.residentBodySims,
-            params.residentBodyOuts,
-            0u,
-            params.residentPoseOffset,
-            0.0f,
-            params.bodyPoses
-        ))
+        if(!GpuDispatch(ctx, ResidentSyncPosesKernel, params.residentSyncCount, params.residentBodySims, params.residentBodyOuts, 0u, params.residentPoseOffset, 0.0f, params.bodyPoses))
             return false;
     }
 
@@ -297,37 +287,14 @@ b8 RecordExportRenderTransformsDispatchesBody(
         const GpuSpan<GpuPhysicsRenderTransformBinding> resBindSpan(bindings, resCount, bindBase * cast<u32>(size_of<GpuPhysicsRenderTransformBinding>()));
         const GpuSpan<GpuPhysicsBodyOut> bodyOutSpan(resOuts, resBodyCount, 0u);
         const GpuSpan<GpuPhysicsBodySim> bodySimSpan(resSims, resBodyCount, 0u);
-        lastOk = GpuDispatch(
-            ctx,
-            ExportRenderTransformsBodyOutPatchKernel,
-            resCount,
-            resBindSpan,
-            bodyOutSpan,
-            bodySimSpan,
-            resPrevPoses,
-            exportMode,
-            strideFloat4,
-            baseFloat4Offset,
-            interpAlpha,
-            outFloat4
-        );
+        lastOk = GpuDispatch(ctx, ExportRenderTransformsBodyOutPatchKernel, resCount, resBindSpan, bodyOutSpan, bodySimSpan, resPrevPoses, exportMode, strideFloat4, baseFloat4Offset, interpAlpha, outFloat4);
         if(!lastOk)
             return false;
     }
     if(poseBindCount > 0u && poseCount > 0u){
         const GpuSpan<GpuPhysicsRenderTransformBinding> poseBindSpan(bindings, poseBindCount, (bindBase + resCount) * cast<u32>(size_of<GpuPhysicsRenderTransformBinding>()));
         const GpuSpan<GpuPhysicsExportPose> bodyPoseSpan(exportPoses, poseCount, poseBase * cast<u32>(size_of<GpuPhysicsExportPose>()));
-        lastOk = GpuDispatch(
-            ctx,
-            ExportRenderTransformsBodyPosePatchKernel,
-            poseBindCount,
-            poseBindSpan,
-            bodyPoseSpan,
-            exportMode,
-            strideFloat4,
-            baseFloat4Offset,
-            outFloat4
-        );
+        lastOk = GpuDispatch(ctx, ExportRenderTransformsBodyPosePatchKernel, poseBindCount, poseBindSpan, bodyPoseSpan, exportMode, strideFloat4, baseFloat4Offset, outFloat4);
     }
     return lastOk;
 }

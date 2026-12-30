@@ -28,22 +28,12 @@ class ShadowResolveWaveletCombinedPipeline{
         return VectorHalf(cast<f16>(sampled.x), cast<f16>(sampled.y), cast<f16>(sampled.z), cast<f16>(sampled.w));
     }
 
-    private VectorHalf combinedShadowWaveletVisibility(
-        const GpuTexture2DArray<f32x4> inputColor,
-        const i32x2u texel,
-        const u32 slot
-    )const{
+    private VectorHalf combinedShadowWaveletVisibility(const GpuTexture2DArray<f32x4> inputColor, const i32x2u texel, const u32 slot)const{
         const VectorSingle sample = VectorSingle(inputColor.loadUniform(i32x4u(texel.x, texel.y, cast<i32>(slot), 0)));
         return VectorHalf(cast<f16>(sample.w), cast<f16>(sample.x), cast<f16>(sample.y), cast<f16>(sample.z));
     }
 
-    private void combinedShadowWaveletStore(
-        mut GpuRWTexture2DArray<f32x4> rgbOut,
-        const u32x2u pixel,
-        const u32 slot,
-        const f16 opaque,
-        const VectorHalf rgb
-    )const{
+    private void combinedShadowWaveletStore(mut GpuRWTexture2DArray<f32x4> rgbOut, const u32x2u pixel, const u32 slot, const f16 opaque, const VectorHalf rgb)const{
         rgbOut.storeUniform(u32x3u(pixel.x, pixel.y, slot), f32x4(cast<f32>(rgb.x), cast<f32>(rgb.y), cast<f32>(rgb.z), cast<f32>(opaque)));
     }
 
@@ -72,10 +62,7 @@ class ShadowResolveWaveletCombinedPipeline{
         const i32 step = s_CombinedShadowWaveletStep;
         const i32 tileWidth = cast<i32>(s_CombinedShadowWaveletTileSide);
         const u32 tileTexels = s_CombinedShadowWaveletTileTexels;
-        const i32x2u tileOrigin = i32x2u(
-            cast<i32>(groupID.x) * cast<i32>(s_ShaderShadowResolveGroupSize) - s_ShadowResolveKernelRadius * step,
-            cast<i32>(groupID.y) * cast<i32>(s_ShaderShadowResolveGroupSize) - s_ShadowResolveKernelRadius * step
-        );
+        const i32x2u tileOrigin = i32x2u(cast<i32>(groupID.x) * cast<i32>(s_ShaderShadowResolveGroupSize) - s_ShadowResolveKernelRadius * step, cast<i32>(groupID.y) * cast<i32>(s_ShaderShadowResolveGroupSize) - s_ShadowResolveKernelRadius * step);
         const u32 lane = groupThreadID.y * s_ShaderShadowResolveGroupSize + groupThreadID.x;
         const u32 threadCount = s_ShaderShadowResolveGroupSize * s_ShaderShadowResolveGroupSize;
         const b8 singleWaveTile = WaveGetLaneCount() >= threadCount;
@@ -107,12 +94,7 @@ class ShadowResolveWaveletCombinedPipeline{
             u32 tileVary = 0u;
             if(singleWaveTile){
                 refOpaque = cast<f16>(WaveReadLaneFirst(cast<f32>(visibility0.x)));
-                refRgb = VectorHalf(
-                    cast<f16>(WaveReadLaneFirst(cast<f32>(visibility0.y))),
-                    cast<f16>(WaveReadLaneFirst(cast<f32>(visibility0.z))),
-                    cast<f16>(WaveReadLaneFirst(cast<f32>(visibility0.w))),
-                    0.0h
-                );
+                refRgb = VectorHalf(cast<f16>(WaveReadLaneFirst(cast<f32>(visibility0.y))), cast<f16>(WaveReadLaneFirst(cast<f32>(visibility0.z))), cast<f16>(WaveReadLaneFirst(cast<f32>(visibility0.w))), 0.0h);
                 u32 localVary = 0u;
                 if(visibility0.x != refOpaque)
                     localVary |= 1u;

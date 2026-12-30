@@ -220,11 +220,7 @@ void PhysicsWorld::rayCastCollectDouble(const RayCastDoubleInput input, const Ra
     if(!this.toLocalRayCastInput(input, localIn))
         return;
     const borrow RayCastDoubleCollectorCallback collectorRef = collector;
-    this.rayCastCollect(
-        localIn,
-        lambda[const this, const collectorRef](const RayCastHit h) -> f32{
-            return this.invokeRayCastDoubleCollector(collectorRef, this.toDoubleRayCastHit(h));
-        });
+    this.rayCastCollect(localIn, lambda[const this, const collectorRef](const RayCastHit h) -> f32{ return this.invokeRayCastDoubleCollector(collectorRef, this.toDoubleRayCastHit(h)); });
 }
 
 void PhysicsWorld::shapeCastCollectDouble(const ShapeProxy queryProxy, const ShapeCastDoubleInput input, const ShapeCastDoubleCollectorCallback collector)const{
@@ -232,12 +228,7 @@ void PhysicsWorld::shapeCastCollectDouble(const ShapeProxy queryProxy, const Sha
     if(!this.toLocalShapeCastInput(input, localIn))
         return;
     const borrow ShapeCastDoubleCollectorCallback collectorRef = collector;
-    this.shapeCastCollect(
-        queryProxy,
-        localIn,
-        lambda[const this, const collectorRef](const ShapeCastHit h) -> f32{
-            return this.invokeShapeCastDoubleCollector(collectorRef, this.toDoubleShapeCastHit(h));
-        });
+    this.shapeCastCollect(queryProxy, localIn, lambda[const this, const collectorRef](const ShapeCastHit h) -> f32{ return this.invokeShapeCastDoubleCollector(collectorRef, this.toDoubleShapeCastHit(h)); });
 }
 
 void PhysicsWorld::shapeCastCollectShapeDouble(const ShapeId queryShapeId, const ShapeCastDoubleInput input, const ShapeCastDoubleCollectorCallback collector)const{
@@ -245,12 +236,7 @@ void PhysicsWorld::shapeCastCollectShapeDouble(const ShapeId queryShapeId, const
     if(!this.toLocalShapeCastInput(input, localIn))
         return;
     const borrow ShapeCastDoubleCollectorCallback collectorRef = collector;
-    this.shapeCastCollectShape(
-        queryShapeId,
-        localIn,
-        lambda[const this, const collectorRef](const ShapeCastHit h) -> f32{
-            return this.invokeShapeCastDoubleCollector(collectorRef, this.toDoubleShapeCastHit(h));
-        });
+    this.shapeCastCollectShape(queryShapeId, localIn, lambda[const this, const collectorRef](const ShapeCastHit h) -> f32{ return this.invokeShapeCastDoubleCollector(collectorRef, this.toDoubleShapeCastHit(h)); });
 }
 
 ClosestPointDoubleHit PhysicsWorld::closestPointDouble(const VectorDouble worldPoint, const f32 maxDistance, const Filter filter, const b8 hitSensors)const{

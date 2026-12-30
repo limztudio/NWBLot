@@ -30,11 +30,7 @@ class Model{
     public b8 validatePayload()const;
     public b8 loadBinary(const Span<u8> binary);
 
-    public void setObjects(
-        const SkeletonObjectVector skeletonObjects,
-        const StaticMeshObjectVector staticMeshObjects,
-        const SkinnedMeshObjectVector skinnedMeshObjects
-    ){
+    public void setObjects(const SkeletonObjectVector skeletonObjects, const StaticMeshObjectVector staticMeshObjects, const SkinnedMeshObjectVector skinnedMeshObjects){
         this.m_skeletonObjects = skeletonObjects;
         this.m_staticMeshObjects = staticMeshObjects;
         this.m_skinnedMeshObjects = skinnedMeshObjects;

@@ -106,10 +106,7 @@ class ReflectionCpuTimingProbe{
             outputPathView = StringView(outputPath.value());
         if(!this.m_publications.initialize(true, true, outputPathView))
             return false;
-        [essential] info(
-            "ReflectionCpuTiming: configured case={} preparation_presentations=64 warmup_seconds=5 minimum_seconds=30 minimum_presentations=100 minimum_positive_intervals=11 diagnostic_only=1"
-            , caseName
-        );
+        [essential] info("ReflectionCpuTiming: configured case={} preparation_presentations=64 warmup_seconds=5 minimum_seconds=30 minimum_presentations=100 minimum_positive_intervals=11 diagnostic_only=1", caseName);
         return true;
     }
 
@@ -136,12 +133,7 @@ class ReflectionCpuTimingProbe{
             this.m_measuring = true;
             this.m_intervalSourceFrame = sourceFrame;
             const f64 warmupSeconds = DurationInSeconds<f64>(now, this.m_preparationBegin);
-            [essential] info(
-                "ReflectionCpuTiming: measurement begin presentations={} source_frame={} warmup_seconds={}"
-                , presentations
-                , sourceFrame
-                , warmupSeconds
-            );
+            [essential] info("ReflectionCpuTiming: measurement begin presentations={} source_frame={} warmup_seconds={}", presentations, sourceFrame, warmupSeconds);
         }
 
         if(!this.m_publications.observe(this.m_context.perfSession, this.m_presentation, presentations, false))
@@ -206,15 +198,7 @@ class ReflectionCpuTimingProbe{
 }
 
 class ReflectionSmokeConfiguration{
-    public b8 configure(
-        mut RendererSystem renderer,
-        mut GraphicsRuntime graphics,
-        const b8 extendedCase,
-        const b8 feedbackCase,
-        const b8 opticalCase,
-        const b8 furnace,
-        const b8 opticalTir
-    ){
+    public b8 configure(mut RendererSystem renderer, mut GraphicsRuntime graphics, const b8 extendedCase, const b8 feedbackCase, const b8 opticalCase, const b8 furnace, const b8 opticalTir){
         this.settingsData.environmentTop = f32x3u(0.0f, 0.0f, 0.0f);
         this.settingsData.environmentBottom = f32x3u(0.0f, 0.0f, 0.0f);
         this.settingsData.maxHardwareRaysPerFrame = 2u * 960u * 720u;
@@ -329,8 +313,7 @@ class ReflectionSmokeConfiguration{
         renderer.setRefractionEnabled(true);
         renderer.setRefractionHardwareTracingEnabled(true);
 
-        const b8 hardwareAvailable = graphics.queryFeatureSupport(Feature::RayTracingAccelStruct)
-            && graphics.queryFeatureSupport(Feature::RayQuery);
+        const b8 hardwareAvailable = graphics.queryFeatureSupport(Feature::RayTracingAccelStruct) && graphics.queryFeatureSupport(Feature::RayQuery);
         StringView hwStatus = "unavailable";
         if(hardwareAvailable)
             hwStatus = "available";
@@ -388,26 +371,13 @@ class ReflectionSpatialOwnerProbe{
             return false;
         }
 
-        if(
-            settings.traceMode != ReflectionTraceMode::Hardware
-            || !debugOptions.diagnosticsEnabled
-            || !settings.temporalEnabled
-            || settings.temporalMaxSamples != 1u
-            || !settings.spatialFilterEnabled
-            || settings.screenFeedbackEnabled
-        ){
+        if(settings.traceMode != ReflectionTraceMode::Hardware || !debugOptions.diagnosticsEnabled || !settings.temporalEnabled || settings.temporalMaxSamples != 1u || !settings.spatialFilterEnabled || settings.screenFeedbackEnabled){
             error("ReflectionSpatialOwner: requires hardware, diagnostics, spatial, temporal cap1 and feedback off");
             return false;
         }
         settings.spatialRadius = this.m_radii[0u];
         settings.samplingSeed = 99u;
-        [essential] info(
-            "ReflectionSpatialOwner: selection={} initial_radius={} final_radius={} phases={}"
-            , selection
-            , this.m_radii[0u]
-            , this.m_radii[this.m_lastPhase]
-            , this.m_lastPhase + 1u
-        );
+        [essential] info("ReflectionSpatialOwner: selection={} initial_radius={} final_radius={} phases={}", selection, this.m_radii[0u], this.m_radii[this.m_lastPhase], this.m_lastPhase + 1u);
         return true;
     }
 
@@ -469,14 +439,16 @@ class ReflectionSpatialOwnerProbe{
     }
 
     public b8 canFinish(const ReflectionStatistics statistics, const u64 capturedSource)const{
-        return this.m_finalReset
+        return
+            this.m_finalReset
             && capturedSource == this.m_finalSource
             && this.m_captureWork.valid()
             && statistics.hardwareReady
             && statistics.historyEligible
             && statistics.samplingSeed == 0u
             && statistics.historyStartGraphicsFrame == this.m_finalSource
-            && statistics.graphicsFrameIndex >= Max(capturedSource, this.m_captureWork.lastSampleFrameIndex);
+            && statistics.graphicsFrameIndex >= Max(capturedSource, this.m_captureWork.lastSampleFrameIndex)
+        ;
     }
 
     private b8 observeTiming(const TimingView timing){
@@ -495,21 +467,10 @@ class ReflectionSpatialOwnerProbe{
         }
         this.m_hasPublication = true;
         this.m_lastPublish = work.publishFrameIndex;
-        [essential] info(
-            "ReflectionSpatialOwnerWork: publish={} first={} last={} samples={}"
-            , work.publishFrameIndex
-            , work.firstSampleFrameIndex
-            , work.lastSampleFrameIndex
-            , work.sampleCount
-        );
+        [essential] info("ReflectionSpatialOwnerWork: publish={} first={} last={} samples={}", work.publishFrameIndex, work.firstSampleFrameIndex, work.lastSampleFrameIndex, work.sampleCount);
         if(this.m_started && !this.m_finalReset && !this.m_phaseWork.valid() && work.firstSampleFrameIndex >= this.m_phaseSource)
             this.m_phaseWork = work;
-        if(
-            this.m_finalReset
-            && work.firstSampleFrameIndex <= this.m_finalSource
-            && work.lastSampleFrameIndex >= this.m_finalSource
-            && work.sampleCount == work.lastSampleFrameIndex - work.firstSampleFrameIndex + 1u
-        )
+        if(this.m_finalReset && work.firstSampleFrameIndex <= this.m_finalSource && work.lastSampleFrameIndex >= this.m_finalSource && work.sampleCount == work.lastSampleFrameIndex - work.firstSampleFrameIndex + 1u)
             this.m_captureWork = work;
         return true;
     }
@@ -524,13 +485,7 @@ class ReflectionSpatialOwnerProbe{
         this.m_phaseSource = this.m_context.graphics.getFrameIndex();
         this.m_phaseWork = TimingStats();
         this.m_started = true;
-        [essential] info(
-            "ReflectionSpatialOwnerPhase: index={} radius={} seed={} graphics_frame={}"
-            , this.m_phase
-            , settings.spatialRadius
-            , settings.samplingSeed
-            , this.m_phaseSource
-        );
+        [essential] info("ReflectionSpatialOwnerPhase: index={} radius={} seed={} graphics_frame={}", this.m_phase, settings.spatialRadius, settings.samplingSeed, this.m_phaseSource);
         return true;
     }
 

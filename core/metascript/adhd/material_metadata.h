@@ -213,13 +213,7 @@ public:
 
     [[nodiscard]] static u64 ComputeTypedLayoutHash(const ExtractedMaterialInterface& extracted)noexcept;
     [[nodiscard]] static Expected<ResolvedMaterialBindings, BindingError> ResolveMaterialBindings(const SymbolTable& symbols)noexcept;
-    [[nodiscard]] static MethodDecl* FindMaterialFieldLoader(
-        const SymbolTable& symbols,
-        const ResolvedMaterialBindings& bindings,
-        MaterialBlockClassKind::Enum blockClass,
-        MaterialFieldType::Enum fieldType,
-        b8* outAmbiguous = nullptr
-    )noexcept;
+    [[nodiscard]] static MethodDecl* FindMaterialFieldLoader(const SymbolTable& symbols, const ResolvedMaterialBindings& bindings, MaterialBlockClassKind::Enum blockClass, MaterialFieldType::Enum fieldType, b8* outAmbiguous = nullptr)noexcept;
 
     template<typename OnClassFn, typename OnMethodFn>
     [[nodiscard]] static b8 VisitLoadMaterialDependencies(
@@ -278,51 +272,17 @@ public:
     [[nodiscard]] static Expected<MaterialFieldType::Enum> ClassifyTypeName(MStringView baseTypeName)noexcept;
     [[nodiscard]] static Expected<MaterialFieldType::Enum, MStringView> ClassifyFieldType(const TypeRef* typeRef, const SymbolTable& symbols)noexcept;
 
-    [[nodiscard]] static b8 ValidateMaterialBlockClass(
-        const ClassDecl& blockClass,
-        const SymbolTable& symbols,
-        MetaArena& arena,
-        MVector<ParseError>& outErrors
-    );
+    [[nodiscard]] static b8 ValidateMaterialBlockClass(const ClassDecl& blockClass, const SymbolTable& symbols, MetaArena& arena, MVector<ParseError>& outErrors);
 
-    [[nodiscard]] static b8 ValidateMaterialInterfaceClass(
-        const ClassDecl& interfaceClass,
-        const SymbolTable& symbols,
-        MetaArena& arena,
-        MVector<ParseError>& outErrors
-    );
+    [[nodiscard]] static b8 ValidateMaterialInterfaceClass(const ClassDecl& interfaceClass, const SymbolTable& symbols, MetaArena& arena, MVector<ParseError>& outErrors);
 
-    [[nodiscard]] static b8 ExtractBlock(
-        const ClassDecl& blockClass,
-        MStringView blockInstanceName,
-        u32 storageByteBegin,
-        const SymbolTable& symbols,
-        MetaArena& arena,
-        ExtractedMaterialBlock& outBlock,
-        MVector<ParseError>& outErrors
-    );
+    [[nodiscard]] static b8 ExtractBlock(const ClassDecl& blockClass, MStringView blockInstanceName, u32 storageByteBegin, const SymbolTable& symbols, MetaArena& arena, ExtractedMaterialBlock& outBlock, MVector<ParseError>& outErrors);
 
-    [[nodiscard]] static b8 ExtractInterface(
-        const ClassDecl& interfaceClass,
-        const SymbolTable& symbols,
-        MetaArena& arena,
-        ExtractedMaterialInterface& outInterface,
-        MVector<ParseError>& outErrors
-    );
+    [[nodiscard]] static b8 ExtractInterface(const ClassDecl& interfaceClass, const SymbolTable& symbols, MetaArena& arena, ExtractedMaterialInterface& outInterface, MVector<ParseError>& outErrors);
 
-    [[nodiscard]] static b8 ExtractFromTranslationUnit(
-        const TranslationUnit& unit,
-        const SymbolTable& symbols,
-        b8 includeImported,
-        MetaArena& arena,
-        MVector<ExtractedMaterialInterface>& outInterfaces,
-        MVector<ParseError>& outErrors
-    );
+    [[nodiscard]] static b8 ExtractFromTranslationUnit(const TranslationUnit& unit, const SymbolTable& symbols, b8 includeImported, MetaArena& arena, MVector<ExtractedMaterialInterface>& outInterfaces, MVector<ParseError>& outErrors);
 
-    [[nodiscard]] static b8 MayDeclareMaterialInterface(
-        MStringView sourceText,
-        MetaArena& arena
-    );
+    [[nodiscard]] static b8 MayDeclareMaterialInterface(MStringView sourceText, MetaArena& arena);
 
     [[nodiscard]] static b8 ExtractFromSource(
         MetaArena& arena,
@@ -336,10 +296,7 @@ public:
     );
 };
 
-[[nodiscard]] inline b8 ExtractMaterialInterfaces(
-    MStringView source, MStringView path, Span<const MString> macros, b8 includeImported, MetaArena& arena,
-    MVector<ExtractedMaterialInterface>& interfaces, MVector<ParseError>& errors, IIncludeResolver& resolver
-){
+[[nodiscard]] inline b8 ExtractMaterialInterfaces(MStringView source, MStringView path, Span<const MString> macros, b8 includeImported, MetaArena& arena, MVector<ExtractedMaterialInterface>& interfaces, MVector<ParseError>& errors, IIncludeResolver& resolver){
     return MaterialMetadataExtractor::ExtractFromSource(arena, interfaces, errors, source, path, macros, includeImported, &resolver);
 }
 

@@ -138,11 +138,7 @@ void EmitContinuousSensorPassThroughPairsForSet(mut PhysicsWorld world, const Sp
         candOrder[ci] = ci;
     if(candCount > 1u){
         const Span<u64> pairKeySpan = Span<u64>(candPairKeys);
-        SortSequence<usize>(
-            candOrder,
-            lambda[const pairKeySpan](const usize lhs, const usize rhs) -> b8{
-                return pairKeySpan[lhs] < pairKeySpan[rhs];
-            });
+        SortSequence<usize>(candOrder, lambda[const pairKeySpan](const usize lhs, const usize rhs) -> b8{ return pairKeySpan[lhs] < pairKeySpan[rhs]; });
     }
 
     u64 prevPairKey = u64.max;
@@ -172,7 +168,9 @@ void EmitContinuousSensorPassThroughPairsForSet(mut PhysicsWorld world, const Sp
         const BodySim simA = world.m_solverSets[bA.setIndex].sims[bA.localIndex];
         const BodySim simB = world.m_solverSets[bB.setIndex].sims[bB.localIndex];
 
-        if(CollideShapePair(sA, VectorSingle(simA.transform.position), VectorSingle(simA.transform.rotation), sB, VectorSingle(simB.transform.position), VectorSingle(simB.transform.rotation), 0.0f, world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_compoundShapes, world.m_scaledShapes, world.m_chainShapes, world.m_sdfShapes).pointCount() > 0u)
+        if(
+            CollideShapePair(sA, VectorSingle(simA.transform.position), VectorSingle(simA.transform.rotation), sB, VectorSingle(simB.transform.position), VectorSingle(simB.transform.rotation), 0.0f, world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_compoundShapes, world.m_scaledShapes, world.m_chainShapes, world.m_sdfShapes).pointCount() > 0u
+        )
             continue;
 
         Sweep3D sweepA;
@@ -228,10 +226,7 @@ void EmitContinuousSensorPassThroughPairsForSet(mut PhysicsWorld world, const Sp
             VectorSingle effPosB(0.0f);
             VectorSingle effRotB(0.0f, 0.0f, 0.0f, 1.0f);
             NwbPhysicsEvalSweepPose(VectorSingle(effSweepB.c0), VectorSingle(effSweepB.c1), VectorSingle(effSweepB.q0), VectorSingle(effSweepB.q1), VectorSingle(effSweepB.localCenter), 0.0f, effPosB, effRotB);
-            const b8 hasRotAny =
-                NwbPhysicsQuatAngle(VectorSingle(sweepA.q0), VectorSingle(sweepA.q1)) > 1.0e-5f
-                || NwbPhysicsQuatAngle(VectorSingle(sweepB.q0), VectorSingle(sweepB.q1)) > 1.0e-5f
-            ;
+            const b8 hasRotAny = NwbPhysicsQuatAngle(VectorSingle(sweepA.q0), VectorSingle(sweepA.q1)) > 1.0e-5f || NwbPhysicsQuatAngle(VectorSingle(sweepB.q0), VectorSingle(sweepB.q1)) > 1.0e-5f;
             LocalRayHit extHit;
             if(TrySweepExtendedShapePair(
                 sA,
@@ -276,9 +271,59 @@ void EmitContinuousSensorPassThroughPairsForSet(mut PhysicsWorld world, const Sp
                     f32 hitFrac = 1.0f;
                     b8 hitMesh = false;
                     if(meshA.triangles.size() <= meshB.triangles.size())
-                        hitMesh = SweepMeshVsMeshDirected(sA, meshA, posStartA, rotStartA, dA, sweepA, meshB, sB, posStartB, rotStartB, dB, sweepB, world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_compoundShapes, world.m_scaledShapes, world.m_chainShapes, world.m_sdfShapes, shapeIdA, shapeIdB, leafTriFilter, true, hitFrac);
+                        hitMesh = SweepMeshVsMeshDirected(
+                            sA,
+                            meshA,
+                            posStartA,
+                            rotStartA,
+                            dA,
+                            sweepA,
+                            meshB,
+                            sB,
+                            posStartB,
+                            rotStartB,
+                            dB,
+                            sweepB,
+                            world.m_hullShapes,
+                            world.m_meshShapes,
+                            world.m_heightfieldShapes,
+                            world.m_compoundShapes,
+                            world.m_scaledShapes,
+                            world.m_chainShapes,
+                            world.m_sdfShapes,
+                            shapeIdA,
+                            shapeIdB,
+                            leafTriFilter,
+                            true,
+                            hitFrac
+                        );
                     else
-                        hitMesh = SweepMeshVsMeshDirected(sB, meshB, posStartB, rotStartB, dB, sweepB, meshA, sA, posStartA, rotStartA, dA, sweepA, world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_compoundShapes, world.m_scaledShapes, world.m_chainShapes, world.m_sdfShapes, shapeIdB, shapeIdA, leafTriFilter, true, hitFrac);
+                        hitMesh = SweepMeshVsMeshDirected(
+                            sB,
+                            meshB,
+                            posStartB,
+                            rotStartB,
+                            dB,
+                            sweepB,
+                            meshA,
+                            sA,
+                            posStartA,
+                            rotStartA,
+                            dA,
+                            sweepA,
+                            world.m_hullShapes,
+                            world.m_meshShapes,
+                            world.m_heightfieldShapes,
+                            world.m_compoundShapes,
+                            world.m_scaledShapes,
+                            world.m_chainShapes,
+                            world.m_sdfShapes,
+                            shapeIdB,
+                            shapeIdA,
+                            leafTriFilter,
+                            true,
+                            hitFrac
+                        );
                     if(hitMesh){
                         toi.pointFraction = f32x4(0.0f, 0.0f, 0.0f, hitFrac);
                         toi.normalFlags = f32x3_u32(0.0f, 1.0f, 0.0f, 1u);

@@ -29,12 +29,7 @@ b8 GltfLocalTransform(const JsonValue node, mut MatrixSingle matrix){
         Array<f32, 16u> m;
         if(!GltfNumbers(transform, m))
             return false;
-        matrix = MatrixSingle(
-            VectorSingle(m[0u], m[4u], m[8u], m[12u]),
-            VectorSingle(m[1u], m[5u], m[9u], m[13u]),
-            VectorSingle(m[2u], m[6u], m[10u], m[14u]),
-            VectorSingle(m[3u], m[7u], m[11u], m[15u])
-        );
+        matrix = MatrixSingle(VectorSingle(m[0u], m[4u], m[8u], m[12u]), VectorSingle(m[1u], m[5u], m[9u], m[13u]), VectorSingle(m[2u], m[6u], m[10u], m[14u]), VectorSingle(m[3u], m[7u], m[11u], m[15u]));
         return true;
     }
     Array<f32, 3u> t(0.0f, 0.0f, 0.0f);
@@ -43,9 +38,7 @@ b8 GltfLocalTransform(const JsonValue node, mut MatrixSingle matrix){
     const JsonValue translation = node.field("translation");
     const JsonValue rotation = node.field("rotation");
     const JsonValue scale = node.field("scale");
-    if((translation.present() && !GltfNumbers(translation, t))
-        || (rotation.present() && !GltfNumbers(rotation, q))
-        || (scale.present() && !GltfNumbers(scale, s)))
+    if((translation.present() && !GltfNumbers(translation, t)) || (rotation.present() && !GltfNumbers(rotation, q)) || (scale.present() && !GltfNumbers(scale, s)))
         return false;
     matrix = Mul(Mul(MatrixTranslation(t[0u], t[1u], t[2u]), MatrixRotationQuaternion(VectorSingle(q[0u], q[1u], q[2u], q[3u]))), MatrixScaling(s[0u], s[1u], s[2u]));
     return true;

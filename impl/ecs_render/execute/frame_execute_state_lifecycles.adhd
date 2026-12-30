@@ -16,11 +16,7 @@ class FrameExecuteStateLifecycleSet : NoCopy{
     public Array<GpuTaskGraphTaskAcceptedCallback, s_FrameExecuteLifecycleCallbackCapacity> acceptedCallbacks;
     public usize acceptedCallbackCount = 0u;
 
-    public FrameExecuteStateLifecycleSet(
-        mut RendererFramePipeline renderer,
-        mut DeferredFrameTargets targets,
-        const b8 usesLaggedHistory
-    ){
+    public FrameExecuteStateLifecycleSet(mut RendererFramePipeline renderer, mut DeferredFrameTargets targets, const b8 usesLaggedHistory){
         this.shadowPrepareStateLifecycle = ShadowPrepareStateLifecycleContext(renderer);
         this.shadowVisibilityStateLifecycle = ShadowVisibilityStateLifecycleContext(renderer, targets);
         this.surfelGiStateLifecycle = SurfelGiStateLifecycleContext(renderer);

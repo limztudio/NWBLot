@@ -19,12 +19,7 @@ class NwbSmokeCsgSpanStateBxdf : INwbDeferredBxdf{
         if(!NwbCsgLoadDiagnosticEvents(resources, pixel, events))
             return VectorHalf(0.0h);
         const u32x2u spanCounts = NwbCsgDiagnosticSpanCounts(resources, events);
-        return VectorHalf(
-            cast<f16>(spanCounts.x) / s_ShaderCsgDiagnosticMaxDisplayLevel,
-            cast<f16>(spanCounts.y) / s_ShaderCsgDiagnosticMaxDisplayLevel,
-            cast<f16>(events.rawCount) / s_ShaderCsgDiagnosticMaxDisplayLevel,
-            0.0h
-        );
+        return VectorHalf(cast<f16>(spanCounts.x) / s_ShaderCsgDiagnosticMaxDisplayLevel, cast<f16>(spanCounts.y) / s_ShaderCsgDiagnosticMaxDisplayLevel, cast<f16>(events.rawCount) / s_ShaderCsgDiagnosticMaxDisplayLevel, 0.0h);
 #else
         return VectorHalf(0.0h);
 #endif

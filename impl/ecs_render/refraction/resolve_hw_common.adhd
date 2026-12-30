@@ -198,14 +198,7 @@ NwbRefractionPendingHit NwbRefractionToPendingHit(const NwbRayTraceGeometryHit g
     return pending;
 }
 
-void NwbRefractionPackShadeOutcome(
-    const VectorSingle position,
-    const VectorSingle rayDirection,
-    const NwbRefractionPendingHit geometry,
-    const VectorHalf contAtten,
-    out NwbRefractionOutputWords outWords,
-    out u32 outOutcome
-){
+void NwbRefractionPackShadeOutcome(const VectorSingle position, const VectorSingle rayDirection, const NwbRefractionPendingHit geometry, const VectorHalf contAtten, out NwbRefractionOutputWords outWords, out u32 outOutcome){
     NwbRefractionShadeRecord rec;
     rec.packedPixel = 0u;
     rec.position = position.xyz;
@@ -491,19 +484,11 @@ b8 NwbRefractionTryResolveHardware(
         }
 #endif
 #if NWB_REFRACTION_CSG_FAST || NWB_REFRACTION_CSG_STREAM
-        if(
-            !association.valid
-            && (entry.frontBoundary || entry.capBoundary)
-            && associationTolerance <= s_RefractionCertifiedAssociationMaxTolerance
-            && cast<f32>(entry.cosine) > 0.05f
-        ){
+        if(!association.valid && (entry.frontBoundary || entry.capBoundary) && associationTolerance <= s_RefractionCertifiedAssociationMaxTolerance && cast<f32>(entry.cosine) > 0.05f){
 #if !(NWB_CSG_RAY_USE_LDS_HEADER && !NWB_REFRACTION_CSG_FAST)
             const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(csgContextSlot);
 #endif
-            if(
-                NwbCsgRaySupportsActiveReceiverBounds(NWB_REFR_HDR(csgHeader))
-                && (NWB_REFR_HDR(csgHeader).headerFlags & s_ShaderCsgRayHeaderNoOrdinaryTransparent) != 0u
-            ){
+            if(NwbCsgRaySupportsActiveReceiverBounds(NWB_REFR_HDR(csgHeader)) && (NWB_REFR_HDR(csgHeader).headerFlags & s_ShaderCsgRayHeaderNoOrdinaryTransparent) != 0u){
                 const VectorSingle entryPos = VectorSingle(VectorSingle(entry.position).xyz, 0.0f);
 #if NWB_REFRACTION_CSG_FAST
                 if(!NwbCsgRayPointOutsideTransparentCutter(NWB_REFR_HDR(csgHeader), entryPos, associationTolerance)){
@@ -767,8 +752,7 @@ b8 NwbRefractionTryResolveHardware(
                     if(!defCertified && insideVolume && fastClosest.hit && fastClosest.instance == association.primaryInstance && association.primaryInstance < NWB_REFR_HDR(csgHeader).instanceCount){
                         const u32x4u dRange = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, NWB_REFR_HDR(csgHeader), association.primaryInstance);
                         const f32 dCheckT = fastClosest.distance + entry.bias;
-                        const b8 dCanCheck = (dRange.z & s_ShaderCsgRayReceiverIsolated) != 0u
-                            || ((dRange.z & s_ShaderCsgRayReceiverClassIsolated) != 0u && !NwbCsgRayHitsOpaqueReceivers(NWB_REFR_HDR(csgHeader), origin, rayDirection, minimum, dCheckT));
+                        const b8 dCanCheck = (dRange.z & s_ShaderCsgRayReceiverIsolated) != 0u || ((dRange.z & s_ShaderCsgRayReceiverClassIsolated) != 0u && !NwbCsgRayHitsOpaqueReceivers(NWB_REFR_HDR(csgHeader), origin, rayDirection, minimum, dCheckT));
                         if(dCanCheck && (dRange.z & s_ShaderCsgRayReceiverUnsupported) == 0u && dRange.y == 1u && dRange.x < NWB_REFR_HDR(csgHeader).cutterCount){
                             const NwbCsgCutter dCut = NwbCsgRayLoadCutterFromHeader(csgContextSlot, NWB_REFR_HDR(csgHeader), dRange.x);
                             VectorSingle dInt = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
@@ -791,21 +775,7 @@ b8 NwbRefractionTryResolveHardware(
                 u32 preferredPriorityInst = s_ShaderCsgRayInvalidIndex;
                 if(insideVolume && association.valid)
                     preferredPriorityInst = association.primaryInstance;
-                geometry = NwbRayTraceCsgFallbackFromFastHit(
-                    tlas,
-                    csgContextSlot,
-                    instanceMaterialHeapSlot,
-                    NWB_REFR_HDR(csgHeader),
-                    fallbackFastValid,
-                    fastClosest,
-                    origin,
-                    rayDirection,
-                    minimum,
-                    maximum,
-                    preferredPriorityInst,
-                    keptFast,
-                    sharedQuery
-                );
+                geometry = NwbRayTraceCsgFallbackFromFastHit(tlas, csgContextSlot, instanceMaterialHeapSlot, NWB_REFR_HDR(csgHeader), fallbackFastValid, fastClosest, origin, rayDirection, minimum, maximum, preferredPriorityInst, keptFast, sharedQuery);
 #if !NWB_RT_NO_GEOMETRY_MATRIX
                 if(fromResume && keptFast && geometry.hit)
                     geometry.worldToObject = NwbOpticalReconstructWorldToObject<true>(csgContextSlot, instanceMaterialHeapSlot, instanceHeapSlot, geometry.instance);
@@ -852,12 +822,7 @@ b8 NwbRefractionTryResolveHardware(
 #if !NWB_REFRACTION_CSG_STREAM
                 if(association.valid && geometry.instance == association.primaryInstance && association.primaryInstance < NWB_REFR_HDR(postCsgHeader).instanceCount){
                     const u32x4u pRange = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, NWB_REFR_HDR(postCsgHeader), association.primaryInstance);
-                    if(
-                        (pRange.z & s_ShaderCsgRayReceiverIsolated) != 0u
-                        && (pRange.z & s_ShaderCsgRayReceiverUnsupported) == 0u
-                        && pRange.x <= NWB_REFR_HDR(postCsgHeader).cutterCount
-                        && pRange.y <= NWB_REFR_HDR(postCsgHeader).cutterCount - pRange.x
-                    ){
+                    if((pRange.z & s_ShaderCsgRayReceiverIsolated) != 0u && (pRange.z & s_ShaderCsgRayReceiverUnsupported) == 0u && pRange.x <= NWB_REFR_HDR(postCsgHeader).cutterCount && pRange.y <= NWB_REFR_HDR(postCsgHeader).cutterCount - pRange.x){
                         b8 clearOfCutters = true;
                         [loop] for(u32 ci = 0u; ci < pRange.y; ++ci){
                             const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, NWB_REFR_HDR(postCsgHeader), pRange.x + ci);
@@ -965,39 +930,13 @@ b8 NwbRefractionTryResolveHardware(
             if(!needEntry && association.valid && !exitedViaCap)
                 bgExcludeInst = association.primaryInstance;
 #if NWB_REFRACTION_CSG_ANALYTIC_ONLY
-            csgCertified = NwbCsgRayCertifyExteriorHit(
-                csgContextSlot,
-                NWB_REFR_HDR(bgCsgHeader),
-                origin,
-                rayDirection,
-                minimum,
-                geometry.distance,
-                0.0f,
-                geometry.instance,
-                geometry.frontFace,
-                bgIsCsg,
-                bgIsTrans,
-                false,
-                true,
-                bgExcludeInst
-            );
+            csgCertified = NwbCsgRayCertifyExteriorHit(csgContextSlot, NWB_REFR_HDR(bgCsgHeader), origin, rayDirection, minimum, geometry.distance, 0.0f, geometry.instance, geometry.frontFace, bgIsCsg, bgIsTrans, false, true, bgExcludeInst);
 #else
             if(bgIsCsg || needEntry){
                 f32 hitTol = 0.0f;
                 if(needEntry)
                     hitTol = associationTolerance;
-                csgCertified = NwbCsgRayHitCertifiedForClassExclude(
-                    csgContextSlot,
-                    NWB_REFR_HDR(bgCsgHeader),
-                    origin,
-                    rayDirection,
-                    minimum,
-                    geometry.distance,
-                    hitTol,
-                    bgIsCsg,
-                    bgIsTrans,
-                    bgExcludeInst
-                );
+                csgCertified = NwbCsgRayHitCertifiedForClassExclude(csgContextSlot, NWB_REFR_HDR(bgCsgHeader), origin, rayDirection, minimum, geometry.distance, hitTol, bgIsCsg, bgIsTrans, bgExcludeInst);
             }
 #endif
         }
@@ -1068,10 +1007,7 @@ b8 NwbRefractionTryResolveHardware(
                     }
                 }
             }
-            else if(
-                geometry.hit
-                && (NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(geometry.instance).flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u
-            ){
+            else if(geometry.hit && (NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot).loadUniform(geometry.instance).flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u){
                 streamInst = geometry.instance;
                 otherCheckMax = geometry.distance + s_ShaderCsgBoundsEpsilon;
                 needOtherCheck = true;
@@ -1104,7 +1040,10 @@ b8 NwbRefractionTryResolveHardware(
                     && (entry.bias * 2.0f) <= (s_CsgReceiverMaskPadScale - 1.0f) * s_ShaderCsgBoundsEpsilon
                     && (
                         (streamInstFlags & s_ShaderCsgRayReceiverIsolated) != 0u
-                        || (((streamInstFlags & s_ShaderCsgRayReceiverClassIsolated) != 0u || sharedClosedTransOk) && ((streamInstFlags & s_ShaderCsgRayReceiverCrossClassIsolated) != 0u || NwbCsgRayPointOutsideOpaqueReceivers(NWB_REFR_HDR(csgHeader), p0, s_ShaderCsgBoundsEpsilon)))
+                        || (
+                            ((streamInstFlags & s_ShaderCsgRayReceiverClassIsolated) != 0u || sharedClosedTransOk)
+                            && ((streamInstFlags & s_ShaderCsgRayReceiverCrossClassIsolated) != 0u || NwbCsgRayPointOutsideOpaqueReceivers(NWB_REFR_HDR(csgHeader), p0, s_ShaderCsgBoundsEpsilon))
+                        )
                     )
                 ){
                     tryStream = true;
@@ -1380,7 +1319,27 @@ b8 NwbRefractionTryResolveHardware(
 #if !NWB_REFRACTION_ALL_TRANSPARENT_REFRACTIVE
             VectorHalf radiance = VectorHalf(0.0h);
             NwbRefractionCount(s_ShaderRefractionCounterCachedHitAttempts);
-            if(NwbRefractionHardwareCachedHit(viewBuffer.loadUniform(), refractionDepth, refractionInstance, avboitAccumColor, avboitAccumExtinction, avboitForegroundExtinction, opaqueColor, opaqueReflection, opaqueSpecular, reflectionClassifyArgs, gbufferDepth, gbufferWorldPosition, width, height, flags, position, entry, false, radiance)){
+            if(NwbRefractionHardwareCachedHit(
+                viewBuffer.loadUniform(),
+                refractionDepth,
+                refractionInstance,
+                avboitAccumColor,
+                avboitAccumExtinction,
+                avboitForegroundExtinction,
+                opaqueColor,
+                opaqueReflection,
+                opaqueSpecular,
+                reflectionClassifyArgs,
+                gbufferDepth,
+                gbufferWorldPosition,
+                width,
+                height,
+                flags,
+                position,
+                entry,
+                false,
+                radiance
+            )){
                 NwbRefractionCount(s_ShaderRefractionCounterCachedOpaqueReturns);
                 const VectorHalf combined = (accumulated + radiance * transmittance) * NwbRefractionUnpackContAtten(outPackedContAttenXY, outPackedContAttenZ);
                 outRadiance = VectorHalf(combined.x, combined.y, combined.z, 1.0h);
@@ -1392,7 +1351,27 @@ b8 NwbRefractionTryResolveHardware(
 #else
             VectorHalf radiance = VectorHalf(0.0h);
             NwbRefractionCount(s_ShaderRefractionCounterCachedHitAttempts);
-            if(NwbRefractionHardwareCachedHit(viewBuffer.loadUniform(), refractionDepth, refractionInstance, avboitAccumColor, avboitAccumExtinction, avboitForegroundExtinction, opaqueColor, opaqueReflection, opaqueSpecular, reflectionClassifyArgs, gbufferDepth, gbufferWorldPosition, width, height, flags, position, entry, layer == 0u, radiance)){
+            if(NwbRefractionHardwareCachedHit(
+                viewBuffer.loadUniform(),
+                refractionDepth,
+                refractionInstance,
+                avboitAccumColor,
+                avboitAccumExtinction,
+                avboitForegroundExtinction,
+                opaqueColor,
+                opaqueReflection,
+                opaqueSpecular,
+                reflectionClassifyArgs,
+                gbufferDepth,
+                gbufferWorldPosition,
+                width,
+                height,
+                flags,
+                position,
+                entry,
+                layer == 0u,
+                radiance
+            )){
                 NwbRefractionCount(s_ShaderRefractionCounterCachedOpaqueReturns);
                 const VectorHalf combined = (accumulated + radiance * transmittance) * NwbRefractionUnpackContAtten(outPackedContAttenXY, outPackedContAttenZ);
                 outRadiance = VectorHalf(combined.x, combined.y, combined.z, 1.0h);

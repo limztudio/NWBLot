@@ -46,19 +46,11 @@ class GpuReentrantTelemetryResult{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-FrameGraphBuilder GpuDecl_MakeFrameGraphBuilder(
-    mut TestScratchArena scratch,
-    mut FrameGraphNodeDescs nodes,
-    mut FrameGraphEdgeDescs edges,
-    mut FrameGraphPendingNameEdges pendingEdges
-){
+FrameGraphBuilder GpuDecl_MakeFrameGraphBuilder(mut TestScratchArena scratch, mut FrameGraphNodeDescs nodes, mut FrameGraphEdgeDescs edges, mut FrameGraphPendingNameEdges pendingEdges){
     return FrameGraphBuilder(scratch.scratchArena, nodes, edges, pendingEdges);
 }
 
-Optional<GpuTaskQueueAssignmentTelemetry> GpuDecl_FindTrackedTelemetry(
-    const GpuTaskGraphQueueAssignmentTelemetryTracker tracker,
-    const GpuTaskId task
-){
+Optional<GpuTaskQueueAssignmentTelemetry> GpuDecl_FindTrackedTelemetry(const GpuTaskGraphQueueAssignmentTelemetryTracker tracker, const GpuTaskId task){
     return CopyGpuSnapshotValue<GpuTaskQueueAssignmentTelemetry>(BorrowTrackedQueueTelemetry(tracker, task));
 }
 
@@ -70,15 +62,7 @@ Expected<GpuTaskId> GpuDecl_AddSetTask(const Name identity, const StringView lab
     return AddTask(identity, label, emptyDeps, emptyUses, sets, emptyVersions, emptyExternals, graph);
 }
 
-Expected<GpuTaskId> GpuDecl_AddStateTaskFull(
-    mut GpuTaskGraph graph,
-    const Name identity,
-    const GpuTaskResourceUse use,
-    const GpuTaskCommandRequirements commands,
-    const Span<GpuTaskId> dependencies,
-    const b8 mergeWithPrevious,
-    const b8 allowPacketMerge
-){
+Expected<GpuTaskId> GpuDecl_AddStateTaskFull(mut GpuTaskGraph graph, const Name identity, const GpuTaskResourceUse use, const GpuTaskCommandRequirements commands, const Span<GpuTaskId> dependencies, const b8 mergeWithPrevious, const b8 allowPacketMerge){
     GpuTaskSchedulingHint scheduling = GpuTaskSchedulingHint();
     scheduling.forceSubmissionBoundary = !allowPacketMerge;
     scheduling.allowPacketMerge = allowPacketMerge;
@@ -94,12 +78,7 @@ Expected<GpuTaskId> GpuDecl_AddStateTaskFull(
     return graph.addTask(description, commands);
 }
 
-Expected<GpuTaskId> GpuDecl_AddStateTask(
-    mut GpuTaskGraph graph,
-    const Name identity,
-    const GpuTaskResourceUse use,
-    const GpuTaskCommandRequirements commands
-){
+Expected<GpuTaskId> GpuDecl_AddStateTask(mut GpuTaskGraph graph, const Name identity, const GpuTaskResourceUse use, const GpuTaskCommandRequirements commands){
     const Span<GpuTaskId> emptyDeps = Span<GpuTaskId>();
     return GpuDecl_AddStateTaskFull(graph, identity, use, commands, emptyDeps, false, false);
 }
@@ -136,11 +115,7 @@ void GpuDecl_CheckSingleLaneStateChangeScratch(mut usize scratchPeak, const usiz
     ResourceQueueSharingMask sharing = ResourceQueueSharing::Exclusive;
     if(concurrentSharing)
         sharing = ResourceQueueSharing::GraphicsAndAsyncCompute;
-    const auto resourceResult = AddResourceMetadata(graph, GpuGraphResourceType::Buffer, s_ConcurrentReadStateSingleLaneReadStateResource,
-        "Single Lane Read State Resource",
-        ResourceStates::Common,
-        sharing
-    );
+    const auto resourceResult = AddResourceMetadata(graph, GpuGraphResourceType::Buffer, s_ConcurrentReadStateSingleLaneReadStateResource, "Single Lane Read State Resource", ResourceStates::Common, sharing);
     ASSERT_TRUE(resourceResult.has_value());
     const GpuGraphResourceId resource = resourceResult.value();
     ASSERT_TRUE(resource.valid());
@@ -261,11 +236,7 @@ void VerifyGpuDecl_KeepsConcurrentReadersIndependentAfterStateEstablishingProduc
 void VerifyGpuDecl_KeepsCompatibleTextureReadMasksIndependentWithoutChangingSemanticStates(){
     TestArena testArena = TestArena();
     GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
-    const auto resourceResult = AddResourceMetadata(graph, GpuGraphResourceType::Texture, s_ConcurrentReadStateCompatibleReadResource,
-        "Compatible Read Resource",
-        ResourceStates::Common,
-        ResourceQueueSharing::GraphicsAndAsyncCompute
-    );
+    const auto resourceResult = AddResourceMetadata(graph, GpuGraphResourceType::Texture, s_ConcurrentReadStateCompatibleReadResource, "Compatible Read Resource", ResourceStates::Common, ResourceQueueSharing::GraphicsAndAsyncCompute);
     ASSERT_TRUE(resourceResult.has_value());
     const GpuGraphResourceId resource = resourceResult.value();
     ASSERT_TRUE(resource.valid());
@@ -297,12 +268,7 @@ void VerifyGpuDecl_KeepsCompatibleTextureReadMasksIndependentWithoutChangingSema
     ASSERT_TRUE(depthTask.valid());
     b8 hasSemanticTransition = false;
     for(const GpuCompiledBarrier barrier : PrologueBarriers(depthTask)){
-        if(
-            barrier.resource == resource
-            && barrier.type == GpuCompiledBarrierType::TextureTransition
-            && barrier.before == ResourceStates::ShaderResource
-            && barrier.after == ResourceStates::DepthRead
-        )
+        if(barrier.resource == resource && barrier.type == GpuCompiledBarrierType::TextureTransition && barrier.before == ResourceStates::ShaderResource && barrier.after == ResourceStates::DepthRead)
             hasSemanticTransition = true;
     }
     EXPECT_TRUE(hasSemanticTransition);
@@ -453,11 +419,7 @@ void VerifyGpuDecl_JoinsConcurrentReadersBeforeTaskInternalReadStateChange(){
 void VerifyGpuDecl_PreservesReaderJoinAcrossPartialTaskInternalStateEpoch(){
     TestArena testArena = TestArena();
     GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
-    const auto resourceResult = AddResourceMetadata(graph, GpuGraphResourceType::Buffer, s_ConcurrentReadStatePartialReadEpochResource,
-        "Partial Read Epoch Resource",
-        ResourceStates::Common,
-        ResourceQueueSharing::GraphicsAndAsyncCompute
-    );
+    const auto resourceResult = AddResourceMetadata(graph, GpuGraphResourceType::Buffer, s_ConcurrentReadStatePartialReadEpochResource, "Partial Read Epoch Resource", ResourceStates::Common, ResourceQueueSharing::GraphicsAndAsyncCompute);
     ASSERT_TRUE(resourceResult.has_value());
     const GpuGraphResourceId resource = resourceResult.value();
     ASSERT_TRUE(resource.valid());
@@ -518,11 +480,7 @@ void VerifyGpuDecl_PreservesReaderJoinAcrossPartialTaskInternalStateEpoch(){
 void VerifyGpuDecl_PreservesExplicitDependencyWhenConcurrentReaderUsesEarlierStateSource(){
     TestArena testArena = TestArena();
     GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
-    const auto resourceResult = AddResourceMetadata(graph, GpuGraphResourceType::Buffer, s_ConcurrentReadStateReadExplicitDependencyResource,
-        "Read Explicit Dependency Resource",
-        ResourceStates::Common,
-        ResourceQueueSharing::GraphicsAndAsyncCompute
-    );
+    const auto resourceResult = AddResourceMetadata(graph, GpuGraphResourceType::Buffer, s_ConcurrentReadStateReadExplicitDependencyResource, "Read Explicit Dependency Resource", ResourceStates::Common, ResourceQueueSharing::GraphicsAndAsyncCompute);
     ASSERT_TRUE(resourceResult.has_value());
     const GpuGraphResourceId resource = resourceResult.value();
     ASSERT_TRUE(resource.valid());
@@ -540,15 +498,7 @@ void VerifyGpuDecl_PreservesExplicitDependencyWhenConcurrentReaderUsesEarlierSta
 
     Array<GpuTaskId, 1> computeDeps = Array<GpuTaskId, 1>();
     computeDeps[0u] = computeReader;
-    const auto graphicsReaderResult = GpuDecl_AddStateTaskFull(
-        graph,
-        s_ConcurrentReadStateReadExplicitDependencyGraphics,
-        use,
-        GraphicsCommands(),
-        computeDeps,
-        false,
-        false
-    );
+    const auto graphicsReaderResult = GpuDecl_AddStateTaskFull(graph, s_ConcurrentReadStateReadExplicitDependencyGraphics, use, GraphicsCommands(), computeDeps, false, false);
     ASSERT_TRUE(graphicsReaderResult.has_value());
     const GpuTaskId graphicsReader = graphicsReaderResult.value();
     ASSERT_TRUE(firstReader.valid());
@@ -566,11 +516,7 @@ void VerifyGpuDecl_PreservesExplicitDependencyWhenConcurrentReaderUsesEarlierSta
 void VerifyGpuDecl_KeepsPartialReadOrderingWhenSourcePacketChangesAdjacentRange(){
     TestArena testArena = TestArena();
     GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
-    const auto resourceResult = AddResourceMetadata(graph, GpuGraphResourceType::Buffer, s_ConcurrentReadStateReadPacketTailResource,
-        "Read Packet Tail Resource",
-        ResourceStates::Common,
-        ResourceQueueSharing::GraphicsAndAsyncCompute
-    );
+    const auto resourceResult = AddResourceMetadata(graph, GpuGraphResourceType::Buffer, s_ConcurrentReadStateReadPacketTailResource, "Read Packet Tail Resource", ResourceStates::Common, ResourceQueueSharing::GraphicsAndAsyncCompute);
     ASSERT_TRUE(resourceResult.has_value());
     const GpuGraphResourceId resource = resourceResult.value();
     ASSERT_TRUE(resource.valid());
@@ -581,15 +527,7 @@ void VerifyGpuDecl_KeepsPartialReadOrderingWhenSourcePacketChangesAdjacentRange(
     use.range.bufferRange = BufferRange(0u, 128u);
     use.requiredState = ResourceStates::ShaderResource;
     use.access = GpuTaskResourceAccess::Read;
-    const auto firstReaderResult = GpuDecl_AddStateTaskFull(
-        graph,
-        s_ConcurrentReadStateReadPacketTailFirst,
-        use,
-        GraphicsCommands(),
-        emptyDeps,
-        false,
-        true
-    );
+    const auto firstReaderResult = GpuDecl_AddStateTaskFull(graph, s_ConcurrentReadStateReadPacketTailFirst, use, GraphicsCommands(), emptyDeps, false, true);
     ASSERT_TRUE(firstReaderResult.has_value());
     const GpuTaskId firstReader = firstReaderResult.value();
 
@@ -597,15 +535,7 @@ void VerifyGpuDecl_KeepsPartialReadOrderingWhenSourcePacketChangesAdjacentRange(
     use.requiredState = ResourceStates::CopySource;
     Array<GpuTaskId, 1> firstDeps = Array<GpuTaskId, 1>();
     firstDeps[0u] = firstReader;
-    const auto packetTailResult = GpuDecl_AddStateTaskFull(
-        graph,
-        s_ConcurrentReadStateReadPacketTailChangedRange,
-        use,
-        GraphicsCommands(),
-        firstDeps,
-        true,
-        true
-    );
+    const auto packetTailResult = GpuDecl_AddStateTaskFull(graph, s_ConcurrentReadStateReadPacketTailChangedRange, use, GraphicsCommands(), firstDeps, true, true);
     ASSERT_TRUE(packetTailResult.has_value());
     const GpuTaskId packetTail = packetTailResult.value();
 
@@ -685,8 +615,7 @@ void VerifyGpuDecl_CopiesCallerMetadataAndDestroysTypedPayloadOnReset(){
     desc.setMarkerLabel(markerLabel);
     desc.setDependencies(dependencies);
     desc.setResourceUses(uses);
-    const auto taskResult = graph.addPayloadTaskFrom<GpuDeclaredPayloadLifetime>(desc,
-        lambda[mut destructionCount]() -> GpuDeclaredPayloadLifetime{ return GpuDeclaredPayloadLifetime(destructionCount); });
+    const auto taskResult = graph.addPayloadTaskFrom<GpuDeclaredPayloadLifetime>(desc, lambda[mut destructionCount]() -> GpuDeclaredPayloadLifetime{ return GpuDeclaredPayloadLifetime(destructionCount); });
     dependencies[0u] = GpuTaskId();
     uses[0u].resource = GpuGraphResourceId();
     markerLabel.replace(0u, 1u, "X");
@@ -836,12 +765,7 @@ void VerifyGpuDecl_RejectsReentrantTelemetryReadsDuringDeclarationMutationWithou
     FrameGraphNodeDescs recoveredNodes = FrameGraphNodeDescs(testArena.arena);
     FrameGraphEdgeDescs recoveredEdges = FrameGraphEdgeDescs(testArena.arena);
     FrameGraphPendingNameEdges recoveredPendingEdges = FrameGraphPendingNameEdges(testArena.arena);
-    FrameGraphBuilder recoveredBuilder = GpuDecl_MakeFrameGraphBuilder(
-        scratch,
-        recoveredNodes,
-        recoveredEdges,
-        recoveredPendingEdges
-    );
+    FrameGraphBuilder recoveredBuilder = GpuDecl_MakeFrameGraphBuilder(scratch, recoveredNodes, recoveredEdges, recoveredPendingEdges);
     const GpuTaskGraphReadViews reads = GpuTaskGraphReadViews(graph, compiledGraph);
     ASSERT_TRUE(reads.valid());
     ASSERT_TRUE(tracker.updateWithScratch(reads.declarations, assignments, reads.compiled, transaction, scratch.scratchArena));
@@ -1119,16 +1043,7 @@ void GpuDecl_DeclareDenseDependencies(mut GpuTaskGraph graph, const usize taskCo
         Span<GpuTaskId> depSpan = emptyDeps;
         if(scenario != GpuDeclDenseScenario::Inferred)
             depSpan = tasks;
-        const auto taskResult = AddTask(
-            derivedNameResult.value(),
-            "Dense Dependency Task",
-            depSpan,
-            uses,
-            emptySets,
-            emptyVersions,
-            emptyExternals,
-            graph
-        );
+        const auto taskResult = AddTask(derivedNameResult.value(), "Dense Dependency Task", depSpan, uses, emptySets, emptyVersions, emptyExternals, graph);
         ASSERT_TRUE(taskResult.has_value());
         const GpuTaskId task = taskResult.value();
         ASSERT_TRUE(task.valid());
@@ -1495,16 +1410,7 @@ void VerifyGpuDecl_UsesTheFullExplicitOrderToOrientInferredHazards(){
     const Span<GpuTaskResourceSetUse> emptySets = Span<GpuTaskResourceSetUse>();
     const Span<GpuTaskResourceVersionUse> emptyVersions = Span<GpuTaskResourceVersionUse>();
     const Span<GpuExternalCompletionId> emptyExternals = Span<GpuExternalCompletionId>();
-    const auto firstResult = AddTask(
-        s_GpuCaseTaskGraphExplicitFirst,
-        "Explicit First",
-        futureThirdDeps,
-        firstUses,
-        emptySets,
-        emptyVersions,
-        emptyExternals,
-        graph
-    );
+    const auto firstResult = AddTask(s_GpuCaseTaskGraphExplicitFirst, "Explicit First", futureThirdDeps, firstUses, emptySets, emptyVersions, emptyExternals, graph);
     ASSERT_TRUE(firstResult.has_value());
     const GpuTaskId first = firstResult.value();
     const auto secondResult = AddGpuUseTask(s_GpuCaseTaskGraphExplicitSecond, "Explicit Second", secondUses, graph);

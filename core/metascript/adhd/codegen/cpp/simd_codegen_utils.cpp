@@ -37,9 +37,7 @@ NWB_ADHD_BEGIN
         outInfo.isSigned = vecInfo->isSignedInt;
         outInfo.loadFn = vecInfo->loadCppFunc;
         outInfo.storeFn = vecInfo->storeCppFunc;
-        outInfo.canonicalRegType = outInfo.isInt
-            ? FindIntSimdStorageVectorTypeName(outInfo.isDouble, outInfo.isSigned)
-            : FindFloatSimdRegisterTypeName(outInfo.isDouble);
+        outInfo.canonicalRegType = outInfo.isInt ? FindIntSimdStorageVectorTypeName(outInfo.isDouble, outInfo.isSigned) : FindFloatSimdRegisterTypeName(outInfo.isDouble);
         return !outInfo.canonicalRegType.empty();
     }
     if(const BuiltinUnalignedVectorInfo* unalignedInfo = FindBuiltinUnalignedVectorType(typeName)){
@@ -71,9 +69,7 @@ NWB_ADHD_BEGIN
             outInfo.loadFn = CodegenSymbols::SimdLoadFunc(outInfo.isDouble, outInfo.isInt);
             outInfo.storeFn = CodegenSymbols::SimdStoreFunc(outInfo.isDouble, outInfo.isInt);
         }
-        outInfo.canonicalRegType = outInfo.isInt
-            ? FindIntSimdStorageVectorTypeName(outInfo.isDouble, outInfo.isSigned)
-            : FindFloatSimdRegisterTypeName(outInfo.isDouble);
+        outInfo.canonicalRegType = outInfo.isInt ? FindIntSimdStorageVectorTypeName(outInfo.isDouble, outInfo.isSigned) : FindFloatSimdRegisterTypeName(outInfo.isDouble);
         return !outInfo.canonicalRegType.empty();
     }
     if(const BuiltinSimdMatrixInfo* matInfo = FindBuiltinSimdMatrixType(typeName)){
@@ -123,9 +119,7 @@ NWB_ADHD_BEGIN
 
 [[nodiscard]] MStringView SimdSplatIntrinsic(const u32 lane, const b8 isDouble)noexcept{
     const u32 idx = lane < 4u ? lane : 3u;
-    return isDouble
-        ? CodegenSymbols::s_DoubleSplatIntrinsics[idx]
-        : CodegenSymbols::s_SingleSplatIntrinsics[idx];
+    return isDouble ? CodegenSymbols::s_DoubleSplatIntrinsics[idx] : CodegenSymbols::s_SingleSplatIntrinsics[idx];
 }
 
 [[nodiscard]] MStringView SimdInPlaceLaneMaskConstant(const u8 laneMask, const b8 isDouble)noexcept{

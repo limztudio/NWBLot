@@ -290,9 +290,12 @@ b8 ValidateSoftwareShadowSettings(const SoftwareShadowSettings settings){
         && cast<u8>(settings.coverage) <= cast<u8>(SoftwareShadowCoverage::FittedVolume)
         && cast<u8>(settings.blockerSearch) <= cast<u8>(SoftwareShadowBlockerSearch::Center1)
         && cast<u8>(settings.captureCadence) <= cast<u8>(SoftwareShadowCaptureCadence::ReuseTwoFrames)
-        && settings.directionalResolution >= s_ShadowMinResolution && settings.directionalResolution <= s_ShadowMaxResolution
-        && settings.pointResolution >= s_ShadowMinResolution && settings.pointResolution <= s_ShadowMaxResolution
-        && settings.memoryBudgetBytes > 0ull && settings.memoryBudgetBytes <= s_ShadowMaxMemoryBudgetBytes
+        && settings.directionalResolution >= s_ShadowMinResolution
+        && settings.directionalResolution <= s_ShadowMaxResolution
+        && settings.pointResolution >= s_ShadowMinResolution
+        && settings.pointResolution <= s_ShadowMaxResolution
+        && settings.memoryBudgetBytes > 0ull
+        && settings.memoryBudgetBytes <= s_ShadowMaxMemoryBudgetBytes
     ;
 }
 
@@ -314,29 +317,17 @@ u32 ResolveSoftwareShadowRequiredReuses(const SoftwareShadowCaptureCadence caden
     return s_ShadowCaptureReuseLimitOneFrame;
 }
 
-void LogAcceptedLightSpaceCaptureReuseIfNeeded(
-    const b8 ticketReuse,
-    const u32 acceptedReuseAge,
-    const SoftwareShadowCaptureCadence captureCadence,
-    mut b8 inOutCaptureReuseLogged
-){
+void LogAcceptedLightSpaceCaptureReuseIfNeeded(const b8 ticketReuse, const u32 acceptedReuseAge, const SoftwareShadowCaptureCadence captureCadence, mut b8 inOutCaptureReuseLogged){
     const u32 requiredReuses = ResolveSoftwareShadowRequiredReuses(captureCadence);
     if(ticketReuse && !inOutCaptureReuseLogged && acceptedReuseAge == requiredReuses){
         inOutCaptureReuseLogged = true;
         [essential]
-        info(
-            "RendererSystem: accepted light-space capture reuse (cadence={})"
-            , cast<u32>(captureCadence) + 1u
-        );
+        info("RendererSystem: accepted light-space capture reuse (cadence={})", cast<u32>(captureCadence) + 1u);
     }
 }
 
 b8 ShouldSkipLightSpacePipeline(const u32 index, const b8 csg, const b8 hardwareCsg){
-    if(
-        (index >= s_LightSpaceFirstCsgDirectHwPipelineIndex && index <= s_LightSpaceLastCsgDirectHwPipelineIndex)
-        || index == s_LightSpaceCsgDirectHwSharedPipelineIndex
-        || index == s_LightSpaceCsgDirectHwStreamClosedPipelineIndex
-    )
+    if((index >= s_LightSpaceFirstCsgDirectHwPipelineIndex && index <= s_LightSpaceLastCsgDirectHwPipelineIndex) || index == s_LightSpaceCsgDirectHwSharedPipelineIndex || index == s_LightSpaceCsgDirectHwStreamClosedPipelineIndex)
         return !csg || !hardwareCsg;
     if(index == s_LightSpaceCsgSwStreamFallbackPipelineIndex || index == s_LightSpaceCsgDirectSwPipelineIndex)
         return !csg || hardwareCsg;
@@ -344,9 +335,11 @@ b8 ShouldSkipLightSpacePipeline(const u32 index, const b8 csg, const b8 hardware
         return !csg;
     if(csg)
         return index >= s_LightSpaceFirstNonCsgOnlyPipelineIndex && index <= s_LightSpaceLastNonCsgOnlyPipelineIndex;
-    return (index >= s_LightSpaceFirstCsgOnlyPipelineIndex && index <= s_LightSpaceLastCsgOnlyPipelineIndex)
+    return
+        (index >= s_LightSpaceFirstCsgOnlyPipelineIndex && index <= s_LightSpaceLastCsgOnlyPipelineIndex)
         || (index >= s_LightSpaceFirstCsgFastFallbackPipelineIndex && index <= s_LightSpaceLastCsgFastFallbackPipelineIndex)
-        || (index >= s_LightSpaceFirstCsgAuxPipelineIndex && index <= s_LightSpaceLastCsgAuxPipelineIndex);
+        || (index >= s_LightSpaceFirstCsgAuxPipelineIndex && index <= s_LightSpaceLastCsgAuxPipelineIndex)
+    ;
 }
 
 b8 IsLightSpaceDiagnosticIntervalDue(const u32 frameIndex, const u32 acceptedFrame){

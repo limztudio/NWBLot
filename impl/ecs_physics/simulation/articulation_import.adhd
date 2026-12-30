@@ -58,12 +58,7 @@ SymMat3 RotateSymInertiaTensor(const SymMat3 rawI, const VectorSingle rotQ){
     return SymMat3FromMatrix3(iWorld);
 }
 
-b8 BuildArticulationFromSkeleton(
-    const Span<ArticulationSkeletonJointInput> joints,
-    const Transform3D rootTransform,
-    const b8 isFixedBase,
-    mut Articulation outArticulation
-){
+b8 BuildArticulationFromSkeleton(const Span<ArticulationSkeletonJointInput> joints, const Transform3D rootTransform, const b8 isFixedBase, mut Articulation outArticulation){
     const usize n = joints.size();
     if(n == 0u)
         return false;

@@ -89,7 +89,10 @@ struct SlangApi{
         return (generic && typeParameter) ? ::spReflectionGeneric_GetTypeParameterConstraintCount(reinterpret_cast<SlangReflectionGeneric*>(generic), reinterpret_cast<SlangReflectionVariable*>(typeParameter)) : 0u;
     }
     [[nodiscard]] static slang::TypeReflection* GetGenericTypeParameterConstraintType(slang::GenericReflection* generic, slang::VariableReflection* typeParameter, const u32 index)noexcept{
-        return (generic && typeParameter) ? reinterpret_cast<slang::TypeReflection*>(::spReflectionGeneric_GetTypeParameterConstraintType(reinterpret_cast<SlangReflectionGeneric*>(generic), reinterpret_cast<SlangReflectionVariable*>(typeParameter), index)) : nullptr;
+        return (generic && typeParameter)
+            ? reinterpret_cast<slang::TypeReflection*>(::spReflectionGeneric_GetTypeParameterConstraintType(reinterpret_cast<SlangReflectionGeneric*>(generic), reinterpret_cast<SlangReflectionVariable*>(typeParameter), index))
+            : nullptr
+        ;
     }
     [[nodiscard]] static slang::DeclReflection* GetGenericInnerDeclaration(slang::GenericReflection* generic)noexcept{
         return generic ? reinterpret_cast<slang::DeclReflection*>(::spReflectionGeneric_GetInnerDecl(reinterpret_cast<SlangReflectionGeneric*>(generic))) : nullptr;
@@ -199,12 +202,7 @@ namespace SlangRuntime{
 
 [[nodiscard]] Expected<SlangLoadedModule, MString> LoadModuleFromFile(MStringView rawHeaderPath, Span<const MString> searchDirectories, Span<const MString> defines, MetaArena& arena);
 
-void BuildSearchDirectories(
-    MStringView virtualFilePath,
-    Span<const MString> explicitDirs,
-    MetaArena& arena,
-    MVector<MString>& outDirs
-);
+void BuildSearchDirectories(MStringView virtualFilePath, Span<const MString> explicitDirs, MetaArena& arena, MVector<MString>& outDirs);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

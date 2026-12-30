@@ -966,12 +966,7 @@ void VerifyPhysicsEdgeCases_SubsystemInteractionsAndHeightfieldAsset(){
         PhysicsWorld world;
         world.setGravity(VectorSingle(0.0f));
 
-        SoftBody windCloth = CreateClothGrid(
-            VectorSingle(0.0f, 2.0f, 0.0f, 0.0f),
-            VectorSingle(1.0f, 0.0f, 0.0f, 0.0f),
-            VectorSingle(0.0f, 0.0f, 1.0f, 0.0f),
-            2u, 2u, 0.5f, 0.5f, 0.001f, 0.01f
-        );
+        SoftBody windCloth = CreateClothGrid(VectorSingle(0.0f, 2.0f, 0.0f, 0.0f), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), 2u, 2u, 0.5f, 0.5f, 0.001f, 0.01f);
         windCloth.particles[0u].isFixed = true;
         windCloth.particles[1u].isFixed = true;
         windCloth.windVelocity = f32x4(25.0f, 0.0f, 0.0f, 0.0f);

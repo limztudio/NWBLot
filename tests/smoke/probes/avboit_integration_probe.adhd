@@ -211,14 +211,7 @@ class AvboitIntegrationProbeTask{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 VerifyAvboitIntegrationSliceValues(
-    const AvboitIntegrationPhaseState state,
-    const u32 phase,
-    const u32 slice,
-    const Span<f32> observedPixels,
-    const Span<f32> expectedPixels,
-    mut Array<u32, s_AvboitIntegrationProbePixelCount> extinctionFixed
-){
+b8 VerifyAvboitIntegrationSliceValues(const AvboitIntegrationPhaseState state, const u32 phase, const u32 slice, const Span<f32> observedPixels, const Span<f32> expectedPixels, mut Array<u32, s_AvboitIntegrationProbePixelCount> extinctionFixed){
     for(u32 pixel = 0u; pixel < s_AvboitIntegrationProbePixelCount; ++pixel){
         const f32 expected = expectedPixels[pixel];
         const f32 actual = observedPixels[pixel];
@@ -234,14 +227,7 @@ b8 VerifyAvboitIntegrationSliceValues(
             }
         }
         if(mismatch){
-            error(
-                "AvboitIntegrationProbe: mismatch phase {} pixel {} slice {} expected {} observed {}"
-                , phase
-                , pixel
-                , slice
-                , expected
-                , actual
-            );
+            error("AvboitIntegrationProbe: mismatch phase {} pixel {} slice {} expected {} observed {}", phase, pixel, slice, expected, actual);
             return false;
         }
         if(slice < state.activeSlices){
@@ -332,27 +318,15 @@ Expected<GpuTaskId> DeclareAvboitIntegrationProbe(const AvboitIntegrationProbeTa
     GpuTaskDesc dispatchDesc;
     dispatchDesc.setIdentity(probeName).setMarkerLabel("AVBOIT sparse integration dispatch").setDependency(initId.value());
     GpuGraphComputePass computePass(dispatchDesc, dispatchUses, graph, payload.graphics, payload.pipelineCache);
-    computePass.setBeforeLaunch(lambda[mut progress](mut GpuKernelCommandContext cmd) -> void{
-        progress.stage = "integration dispatch";
-    });
-    const auto dispatchId = GpuGraphDispatchGroups(
-        computePass,
-        AvboitIntegratePipeline,
-        DivideUp(s_AvboitIntegrationProbePixelCount, cast<u32>(s_AvboitIntegrateGroupSizeX)),
-        1u,
-        1u,
-        payload.push
-    );
+    computePass.setBeforeLaunch(lambda[mut progress](mut GpuKernelCommandContext cmd) -> void{ progress.stage = "integration dispatch"; });
+    const auto dispatchId = GpuGraphDispatchGroups(computePass, AvboitIntegratePipeline, DivideUp(s_AvboitIntegrationProbePixelCount, cast<u32>(s_AvboitIntegrateGroupSizeX)), 1u, 1u, payload.push);
     if(!dispatchId.has_value())
         return MakeUnexpected(Failure());
 
     AvboitIntegrationReadbackTask readbackTask(payload.progress);
     readbackTask.volume = payload.volume;
     readbackTask.readback = payload.readback;
-    const Array<GpuTaskResourceUse, 2u> readbackUses(
-        ProbeReadUse(volumeId, ResourceStates::CopySource),
-        ProbeWriteUse(readbackId, ResourceStates::Unknown)
-    );
+    const Array<GpuTaskResourceUse, 2u> readbackUses(ProbeReadUse(volumeId, ResourceStates::CopySource), ProbeWriteUse(readbackId, ResourceStates::Unknown));
     return DeclareTrackedProbeTask(probeName, "AVBOIT integration probe volume readback", readbackUses, readbackTask, Optional<GpuTaskId>(dispatchId.value()), graph, payload.progress);
 }
 
@@ -360,18 +334,10 @@ Expected<GpuTaskId> DeclareAvboitIntegrationProbe(const AvboitIntegrationProbeTa
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<BufferHandle> CreateProbeSlots(
-    const Name name,
-    const DeferredBindlessResourceSlots slots,
-    mut GraphicsRuntime graphics,
-    mut GpuProbeDescriptors descriptors,
-    mut GpuConstant<DeferredBindlessResourceSlots> outConstant
-){
+Expected<BufferHandle> CreateProbeSlots(const Name name, const DeferredBindlessResourceSlots slots, mut GraphicsRuntime graphics, mut GpuProbeDescriptors descriptors, mut GpuConstant<DeferredBindlessResourceSlots> outConstant){
     const Array<DeferredBindlessResourceSlots, 1u> data(slots);
     StandaloneBufferSetupDesc setup;
-    setup.bufferDesc.setDebugName(name).setByteSize(size_of<DeferredBindlessResourceSlots>()).setIsConstantBuffer(true)
-        .setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer)
-        .enableAutomaticStateTracking(ResourceStates::ConstantBuffer);
+    setup.bufferDesc.setDebugName(name).setByteSize(size_of<DeferredBindlessResourceSlots>()).setIsConstantBuffer(true).setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer).enableAutomaticStateTracking(ResourceStates::ConstantBuffer);
     setup.queue = CommandQueue::Graphics;
     setup.setData<DeferredBindlessResourceSlots>(Span<DeferredBindlessResourceSlots>(data));
     const auto buffer = graphics.standaloneGraph().setupBuffer(setup);
@@ -411,13 +377,7 @@ b8 RunAvboitIntegrationProbe(const ISceneContext sceneContext, mut RuntimeContex
     if(!sceneContext.hasSubsystemByName(s_SubsystemNameTransparent))
         return false;
     GpuKernelPipelineCache pipelineCache(graphics);
-    const auto pipelineResult = pipelineCache.acquire<ShaderArchivePathResolver>(
-        GpuShaderId(AvboitIntegratePipeline, "compute"),
-        s_DefaultVariant,
-        false,
-        context.assetManager,
-        context.shaderPathResolver
-    );
+    const auto pipelineResult = pipelineCache.acquire<ShaderArchivePathResolver>(GpuShaderId(AvboitIntegratePipeline, "compute"), s_DefaultVariant, false, context.assetManager, context.shaderPathResolver);
     if(!pipelineResult.has_value())
         return false;
     pipelineCache.beginFrame();
@@ -476,12 +436,7 @@ b8 RunAvboitIntegrationProbe(const ISceneContext sceneContext, mut RuntimeContex
     payload.slots = slotBuffer.value();
     payload.volume = volume.value();
     payload.readback = readback.value();
-    payload.push.nwbAvboitFrame = u32x4(
-        s_AvboitIntegrationProbeWidth * 4u,
-        s_AvboitIntegrationProbeHeight * 4u,
-        s_AvboitIntegrationProbeWidth,
-        s_AvboitIntegrationProbeHeight
-    );
+    payload.push.nwbAvboitFrame = u32x4(s_AvboitIntegrationProbeWidth * 4u, s_AvboitIntegrationProbeHeight * 4u, s_AvboitIntegrationProbeWidth, s_AvboitIntegrationProbeHeight);
     payload.push.nwbAvboitVolume = u32x4(s_AvboitIntegrationProbeSliceCount, s_AvboitIntegrationProbeSliceCount, s_AvboitIntegrationProbeWordCount, 1u);
     payload.push.nwbAvboitParams = f32x4(VectorSetByIndex(VectorZero(), cast<f32>(s_AvboitIntegrationProbeFixedScale), s_ShaderAvboitPushParamsExtinctionFixedScale));
     payload.push.nwbAvboitHeapSlots.x = slotsConst.slot;
@@ -497,8 +452,7 @@ b8 RunAvboitIntegrationProbe(const ISceneContext sceneContext, mut RuntimeContex
         payload.overflowSlices = phaseState.overflowSlices;
         payload.controlWords.fill(0u);
         payload.controlWords[s_ShaderAvboitControlActivePhysicalSlices] = phaseState.activeSlices;
-        const auto token = graphics.standaloneGraph().submitStandaloneTaskGraph(
-            lambda[mut payload](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{ return DeclareAvboitIntegrationProbe(payload, graph); }, GpuPhysicalQueueId());
+        const auto token = graphics.standaloneGraph().submitStandaloneTaskGraph(lambda[mut payload](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{ return DeclareAvboitIntegrationProbe(payload, graph); }, GpuPhysicalQueueId());
         if(!token.has_value()){
             error("AvboitIntegrationProbe: phase {} standalone graph rejected at {}", phase, progress.stage);
             return false;

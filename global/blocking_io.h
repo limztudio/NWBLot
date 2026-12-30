@@ -44,15 +44,11 @@ template<typename PointerT, typename OperationT>
 }
 
 [[nodiscard]] inline b8 ReadAllFileDescriptor(const int fd, const usize byteCount, void* const data)noexcept{
-    return TransferAllPosix(static_cast<u8*>(data), byteCount, [fd](u8* const cursor, const usize remaining)noexcept{
-        return read(fd, cursor, remaining);
-    });
+    return TransferAllPosix(static_cast<u8*>(data), byteCount, [fd](u8* const cursor, const usize remaining)noexcept{ return read(fd, cursor, remaining); });
 }
 
 [[nodiscard]] inline b8 WriteAllFileDescriptor(const int fd, const void* const data, const usize byteCount)noexcept{
-    return TransferAllPosix(static_cast<const u8*>(data), byteCount, [fd](const u8* const cursor, const usize remaining)noexcept{
-        return write(fd, cursor, remaining);
-    });
+    return TransferAllPosix(static_cast<const u8*>(data), byteCount, [fd](const u8* const cursor, const usize remaining)noexcept{ return write(fd, cursor, remaining); });
 }
 #endif
 

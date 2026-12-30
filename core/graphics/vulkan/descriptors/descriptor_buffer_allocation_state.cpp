@@ -164,9 +164,7 @@ b8 DescriptorBufferAllocationState::isLive(const DescriptorBufferSegment& segmen
     )
         return false;
 
-    const auto found = LowerBound(m_liveAllocations.begin(), m_liveAllocations.end(), segment.offsetBytes, [](const DescriptorBufferSegment& item, const u32 value)noexcept{
-        return item.offsetBytes < value;
-    });
+    const auto found = LowerBound(m_liveAllocations.begin(), m_liveAllocations.end(), segment.offsetBytes, [](const DescriptorBufferSegment& item, const u32 value)noexcept{ return item.offsetBytes < value; });
     if(found == m_liveAllocations.end())
         return false;
 
@@ -175,9 +173,7 @@ b8 DescriptorBufferAllocationState::isLive(const DescriptorBufferSegment& segmen
 }
 
 b8 DescriptorBufferAllocationState::ownsAt(const DescriptorBufferSegment& allocation, const u32 dstOffsetBytes)const noexcept{
-    const auto firstAfter = UpperBound(m_liveAllocations.begin(), m_liveAllocations.end(), dstOffsetBytes, [](const u32 value, const DescriptorBufferSegment& item)noexcept{
-        return value < item.offsetBytes;
-    });
+    const auto firstAfter = UpperBound(m_liveAllocations.begin(), m_liveAllocations.end(), dstOffsetBytes, [](const u32 value, const DescriptorBufferSegment& item)noexcept{ return value < item.offsetBytes; });
 
     b8 ownsLiveAllocation = false;
     if(firstAfter != m_liveAllocations.begin()){

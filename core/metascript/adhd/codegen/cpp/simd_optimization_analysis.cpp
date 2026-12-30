@@ -51,13 +51,7 @@ NWB_ADHD_BEGIN
     }
     if(expr.kind == ExprKind::Unary && !expr.isPostfix && expr.op == TokenType::Minus && expr.lhs && expr.lhs->resolvedSimdType == simdType)
         return expr.lhs;
-    if(
-        expr.kind == ExprKind::Call
-        && expr.lhs
-        && expr.lhs->kind == ExprKind::Identifier
-        && expr.arguments.size() == 4u
-        && symbols.resolveBaseTypeName(expr.lhs->text) == simdType
-    ){
+    if(expr.kind == ExprKind::Call && expr.lhs && expr.lhs->kind == ExprKind::Identifier && expr.arguments.size() == 4u && symbols.resolveBaseTypeName(expr.lhs->text) == simdType){
         const Expr* negBase = nullptr;
         for(u32 i = 0u; i < 4u; ++i){
             const Expr* curBase = nullptr;

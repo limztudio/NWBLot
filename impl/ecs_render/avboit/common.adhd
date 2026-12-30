@@ -118,14 +118,7 @@ b8 NwbAvboitCsgPixelDiscard(const NwbAvboitDrawPushConstants push, const VectorS
         return false;
     const VectorSingle worldPos3 = VectorSingle(worldPosition.xyz, 0.0f);
     const f32 worldDistanceTolerance = NwbCsgPixelWorldDistanceTolerance(worldPos3);
-    const u32 clipState = NwbCsgReceiverPixelClipStateFromRange(
-        csgContextHeapSlot,
-        receiverRange,
-        rasterPosition,
-        worldPos3,
-        worldDistanceTolerance,
-        worldDistanceTolerance * s_ShaderCsgReceiverIntervalWorldToleranceScale
-    );
+    const u32 clipState = NwbCsgReceiverPixelClipStateFromRange(csgContextHeapSlot, receiverRange, rasterPosition, worldPos3, worldDistanceTolerance, worldDistanceTolerance * s_ShaderCsgReceiverIntervalWorldToleranceScale);
     if(clipState == 2u)
         return true;
     if(clipState == 1u)

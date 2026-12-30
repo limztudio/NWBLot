@@ -10,10 +10,7 @@
 
 b8 Articulation::checkSleepWakeNeeded(mut PhysicsWorld world){
     if(!this.fixedBase){
-        if(
-            Length(VectorSingle(this.baseVelocity.lin).xyz) > this.sleepLinearThreshold
-            || Length(VectorSingle(this.baseVelocity.ang).xyz) > this.sleepAngularThreshold
-        )
+        if(Length(VectorSingle(this.baseVelocity.lin).xyz) > this.sleepLinearThreshold || Length(VectorSingle(this.baseVelocity.ang).xyz) > this.sleepAngularThreshold)
             return true;
     }
     const usize n = this.linkDefs.size();
@@ -24,16 +21,10 @@ b8 Articulation::checkSleepWakeNeeded(mut PhysicsWorld world){
         const ArticulationLinkState s = this.linkStates[i];
         if(LengthSq(VectorSingle(s.externalTau3).xyz) > 1.0e-10f)
             return true;
-        if(
-            LengthSq(VectorSingle(s.externalForce.ang).xyz) > 1.0e-10f
-            || LengthSq(VectorSingle(s.externalForce.lin).xyz) > 1.0e-10f
-        )
+        if(LengthSq(VectorSingle(s.externalForce.ang).xyz) > 1.0e-10f || LengthSq(VectorSingle(s.externalForce.lin).xyz) > 1.0e-10f)
             return true;
         if(this.isFloatingRootLink(i)){
-            if(
-                Length(VectorSingle(s.spatialVelocity.lin).xyz) > this.sleepLinearThreshold
-                || Length(VectorSingle(s.spatialVelocity.ang).xyz) > this.sleepAngularThreshold
-            )
+            if(Length(VectorSingle(s.spatialVelocity.lin).xyz) > this.sleepLinearThreshold || Length(VectorSingle(s.spatialVelocity.ang).xyz) > this.sleepAngularThreshold)
                 return true;
         }
         else if(!this.isRootLink(i)){
@@ -372,7 +363,20 @@ void Articulation::runSubstepSweptCcd(mut PhysicsWorld world, const f32 subDt){
 
             VectorSingle sMin(0.0f);
             VectorSingle sMax(0.0f);
-            ComputeShapeWorldAabbValues(s, VectorSingle(0.0f), VectorSingle(0.0f, 0.0f, 0.0f, 1.0f), world.m_hullShapes, world.m_meshShapes, world.m_heightfieldShapes, world.m_compoundShapes, world.m_scaledShapes, world.m_chainShapes, world.m_sdfShapes, sMin, sMax);
+            ComputeShapeWorldAabbValues(
+                s,
+                VectorSingle(0.0f),
+                VectorSingle(0.0f, 0.0f, 0.0f, 1.0f),
+                world.m_hullShapes,
+                world.m_meshShapes,
+                world.m_heightfieldShapes,
+                world.m_compoundShapes,
+                world.m_scaledShapes,
+                world.m_chainShapes,
+                world.m_sdfShapes,
+                sMin,
+                sMax
+            );
             const f32 shapeRadius = 0.5f * Length((sMax - sMin).xyz);
             if(sDispSq < minMoveSq && (rotAngle * shapeRadius) < this.ccdMotionThreshold)
                 continue;
@@ -696,11 +700,7 @@ void Articulation::step(mut PhysicsWorld world, const f32 dt){
                 const ArticulationLinkDef d = this.linkDefs[i];
                 if(d.breakForce <= 0.0f && d.breakTorque <= 0.0f)
                     continue;
-                const SpatialVec rJoint = SpatialTransformForceC2P(
-                    VectorSingle(d.jointToChild.position),
-                    VectorSingle(d.jointToChild.rotation),
-                    this.linkStates[i].measuredReactionForce
-                );
+                const SpatialVec rJoint = SpatialTransformForceC2P(VectorSingle(d.jointToChild.position), VectorSingle(d.jointToChild.rotation), this.linkStates[i].measuredReactionForce);
                 const f32 fMag = Length(VectorSingle(rJoint.lin).xyz);
                 const f32 tMag = Length(VectorSingle(rJoint.ang).xyz);
                 const b8 forceExceeded = (d.breakForce > 0.0f && fMag > d.breakForce);

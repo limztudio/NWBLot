@@ -101,10 +101,7 @@ private:
     static void BeforePublishLogger(void* const context, Common::ILogger* const previousLogger)noexcept{
         auto& self = *static_cast<CaptureSessionCaptureScope*>(context);
         self.m_previousForwardLogger = self.m_session.m_textLogCapture.forwardLogger();
-        Common::ILogger* const forwardLogger = previousLogger == &self.m_session.m_textLogCapture
-            ? self.m_previousForwardLogger
-            : previousLogger
-        ;
+        Common::ILogger* const forwardLogger = previousLogger == &self.m_session.m_textLogCapture ? self.m_previousForwardLogger : previousLogger;
         self.m_session.m_textLogCapture.setForwardLogger(forwardLogger);
     }
 
@@ -117,19 +114,8 @@ private:
 public:
     explicit CaptureSessionCaptureScope(CaptureSession& session)
         : m_session(session)
-        , m_diagnostic(
-            session.recorder(),
-            session.frameIndex(),
-            session.streamId(),
-            &session.m_frameIndex,
-            &session.m_streamId
-        )
-        , m_logRegistration(
-            session.m_textLogCapture,
-            &CaptureSessionCaptureScope::BeforePublishLogger,
-            &CaptureSessionCaptureScope::AfterUnpublishLogger,
-            this
-        )
+        , m_diagnostic(session.recorder(), session.frameIndex(), session.streamId(), &session.m_frameIndex, &session.m_streamId)
+        , m_logRegistration(session.m_textLogCapture, &CaptureSessionCaptureScope::BeforePublishLogger, &CaptureSessionCaptureScope::AfterUnpublishLogger, this)
     {}
     CaptureSessionCaptureScope(CaptureSessionCaptureScope&&) = delete;
     ~CaptureSessionCaptureScope()noexcept = default;

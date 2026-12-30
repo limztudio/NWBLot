@@ -66,14 +66,7 @@ class LightSpaceCaptureIdentityBuilder{
         return outHash;
     }
 
-    public LightSpaceCaptureIdentity buildCaptureIdentity(
-        const u64 sceneIdentity,
-        const b8 sceneTrusted,
-        const Span<NwbSceneLight> lights,
-        const u32 width,
-        const u32 height,
-        const LightSpacePlan plan
-    )const{
+    public LightSpaceCaptureIdentity buildCaptureIdentity(const u64 sceneIdentity, const b8 sceneTrusted, const Span<NwbSceneLight> lights, const u32 width, const u32 height, const LightSpacePlan plan)const{
         LightSpaceCaptureIdentity identity;
         identity.scene = sceneIdentity;
         identity.trusted = sceneTrusted;
@@ -142,10 +135,7 @@ class LightSpaceCaptureIdentityBuilder{
         return UpdateFnv64U64(identity, cast<u64>(textureCount));
     }
 
-    public void updateCsgInstances(
-        const Span<NwbCsgRayInstance> instances,
-        mut u64 inOutIdentity
-    )const{
+    public void updateCsgInstances(const Span<NwbCsgRayInstance> instances, mut u64 inOutIdentity)const{
         const u64 instanceBytes = cast<u64>(instances.size() * size_of<NwbCsgRayInstance>());
         inOutIdentity = UpdateFnv64U64(inOutIdentity, instanceBytes);
         for(const NwbCsgRayInstance inst : instances){

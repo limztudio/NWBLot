@@ -28,7 +28,16 @@ inline constexpr TStringView s_SubresourceRangeOutsideTextureReason = FOUNDATION
 inline constexpr TStringView s_ByteRangeOutsideBufferReason = FOUNDATION_TEXT("byte range is empty or outside the buffer");
 inline constexpr TStringView s_DestinationQueueUnavailableReason = FOUNDATION_TEXT("destination queue is unavailable");
 
-[[nodiscard]] VkImageMemoryBarrier2 BuildTextureStateBarrier(VkImage image, VkImageAspectFlags aspectMask, const TextureSubresourceSet& subresources, ResourceStates::Mask oldState, ResourceStates::Mask stateBits, b8 rayTracingStageAvailable, b8 srcComputeOnly = false, b8 dstComputeOnly = false)noexcept;
+[[nodiscard]] VkImageMemoryBarrier2 BuildTextureStateBarrier(
+    VkImage image,
+    VkImageAspectFlags aspectMask,
+    const TextureSubresourceSet& subresources,
+    ResourceStates::Mask oldState,
+    ResourceStates::Mask stateBits,
+    b8 rayTracingStageAvailable,
+    b8 srcComputeOnly = false,
+    b8 dstComputeOnly = false
+)noexcept;
 
 [[nodiscard]] ResourceStates::Mask NormalizeOwnershipState(ResourceStates::Mask state)noexcept;
 

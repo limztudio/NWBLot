@@ -8,21 +8,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsCurrentRouterControlAction(
-    const Span<HitTarget> targets,
-    const Span<TargetLookup> lookup,
-    const Span<PopupRecord> popups,
-    const ControlAction action
-){
+b8 IsCurrentRouterControlAction(const Span<HitTarget> targets, const Span<TargetLookup> lookup, const Span<PopupRecord> popups, const ControlAction action){
     const Expected<usize> hostIndex = FindTargetIndexInTable(targets, lookup, action.id.target, action.id.declarationGeneration);
     if(!hostIndex.has_value())
         return false;
     const HitTarget host = targets[hostIndex.value()];
-    if(
-        !IsRouterTargetInteractive(targets, lookup, popups, host)
-        || !host.focusable || host.owner.valid()
-        || !action.control.valid() || host.control != action.control || host.popup != action.popup
-    )
+    if(!IsRouterTargetInteractive(targets, lookup, popups, host) || !host.focusable || host.owner.valid() || !action.control.valid() || host.control != action.control || host.popup != action.popup)
         return false;
     if(action.kind == ControlActionKind::Wheel)
         return host.scrollable;
@@ -45,9 +36,13 @@ b8 IsCurrentRouterControlAction(
         return false;
     const HitTarget source = targets[sourceIndex.value()];
     return
-        IsRouterTargetInteractive(targets, lookup, popups, source) && source.activatable
-        && source.owner == host.id && source.ownerDeclarationGeneration == host.declarationGeneration
-        && source.control == action.control && source.popup == action.popup && source.value == action.value
+        IsRouterTargetInteractive(targets, lookup, popups, source)
+        && source.activatable
+        && source.owner == host.id
+        && source.ownerDeclarationGeneration == host.declarationGeneration
+        && source.control == action.control
+        && source.popup == action.popup
+        && source.value == action.value
     ;
 }
 
@@ -80,13 +75,7 @@ Expected<ControlAction> TryConsumeRouterControlAction(
     return MakeUnexpected(Failure());
 }
 
-b8 FenceRouterControlTargets(
-    const WidgetId host,
-    const u64 declarationGeneration,
-    const ControlToken token,
-    const Span<TargetLookup> lookup,
-    mut Vector<HitTarget> targets
-){
+b8 FenceRouterControlTargets(const WidgetId host, const u64 declarationGeneration, const ControlToken token, const Span<TargetLookup> lookup, mut Vector<HitTarget> targets){
     const Expected<usize> acceptedIndex = FindTargetIndexInTable(targets, lookup, host, 0u);
     if(!acceptedIndex.has_value())
         return false;
@@ -115,13 +104,7 @@ b8 FenceRouterControlTargets(
     return true;
 }
 
-void ReconcileRouterControlActions(
-    const Span<HitTarget> targets,
-    const Span<TargetLookup> lookup,
-    const Span<PopupRecord> popups,
-    mut Vector<ControlAction> controlActions,
-    mut Vector<CommandSource> commandSources
-){
+void ReconcileRouterControlActions(const Span<HitTarget> targets, const Span<TargetLookup> lookup, const Span<PopupRecord> popups, mut Vector<ControlAction> controlActions, mut Vector<CommandSource> commandSources){
     usize keptActions = 0u;
     for(usize index = 0u; index < controlActions.size(); ++index){
         if(IsCurrentRouterControlAction(targets, lookup, popups, controlActions[index])){
@@ -142,9 +125,7 @@ void ReconcileRouterControlActions(
         b8 validFocus = false;
         if(focusedIndex.has_value()){
             const HitTarget focused = targets[focusedIndex.value()];
-            validFocus = IsRouterTargetInteractive(targets, lookup, popups, focused)
-                && focused.popup == source.focusOwner.popup
-                && focused.control == source.focusOwner.control;
+            validFocus = IsRouterTargetInteractive(targets, lookup, popups, focused) && focused.popup == source.focusOwner.popup && focused.control == source.focusOwner.control;
         }
         if(!validFocus)
             source.focusOwner = TargetOwner();
@@ -172,10 +153,14 @@ b8 TryRouteControlNavigation(
         inOutHeld.controlOwner = owner;
     }
     if(
-        owner.host == host.id && owner.declarationGeneration == host.declarationGeneration
-        && owner.popup == host.popup && owner.control == host.control
-        && inOutHeld.focusOwner.target == source.id && inOutHeld.focusOwner.declarationGeneration == source.declarationGeneration
-        && inOutHeld.focusOwner.popup == source.popup && inOutHeld.focusOwner.control == source.control
+        owner.host == host.id
+        && owner.declarationGeneration == host.declarationGeneration
+        && owner.popup == host.popup
+        && owner.control == host.control
+        && inOutHeld.focusOwner.target == source.id
+        && inOutHeld.focusOwner.declarationGeneration == source.declarationGeneration
+        && inOutHeld.focusOwner.popup == source.popup
+        && inOutHeld.focusOwner.control == source.control
     )
         AppendRouterControlAction(host, source, layoutGeneration, kind.value(), 0.0, 0.0, event.extend || event.shift, event.control, controlActions, inOutNextActionSequence, inOutResult);
     return true;

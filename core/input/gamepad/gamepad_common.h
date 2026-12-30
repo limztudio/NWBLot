@@ -38,13 +38,7 @@ struct GamepadScanSchedule{
 };
 
 
-[[nodiscard]] inline GamepadScanSchedule AdvanceGamepadScanSchedule(
-    const f32 delta,
-    const b8 allowFallbackCountdown,
-    b8& inOutTopologyDirty,
-    f32& inOutFallbackScanCooldown,
-    u32& inOutFallbackScanSlot
-)noexcept{
+[[nodiscard]] inline GamepadScanSchedule AdvanceGamepadScanSchedule(const f32 delta, const b8 allowFallbackCountdown, b8& inOutTopologyDirty, f32& inOutFallbackScanCooldown, u32& inOutFallbackScanSlot)noexcept{
     GamepadScanSchedule schedule;
     schedule.scanAllDisconnected = inOutTopologyDirty;
     if(schedule.scanAllDisconnected){

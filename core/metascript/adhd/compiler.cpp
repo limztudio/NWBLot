@@ -91,12 +91,7 @@ void RewriteTypeRef(const ModuleRenameMaps& maps, TypeRef* const tr, MVector<MSt
         RewriteTypeRef(maps, fp.type, shadows, arena);
 }
 
-void RewriteTemplateParamsAndPushShadows(
-    const ModuleRenameMaps& maps,
-    MVector<TemplateParamDecl>& tparams,
-    MVector<MStringView>& shadows,
-    MetaArena& arena
-){
+void RewriteTemplateParamsAndPushShadows(const ModuleRenameMaps& maps, MVector<TemplateParamDecl>& tparams, MVector<MStringView>& shadows, MetaArena& arena){
     for(TemplateParamDecl& tp : tparams){
         RewriteTypeRef(maps, tp.constValueType, shadows, arena);
         for(TypeRef* bound : tp.interfaceBounds)
@@ -809,12 +804,7 @@ void RewriteMethodDecl(const ClassDecl* const ownerClass, const ModuleRenameMaps
     return true;
 }
 
-void CollectGpuDependencies(
-    const TranslationUnit& unit,
-    const Preprocessor& preprocessor,
-    MetaArena& arena,
-    MVector<MString>& outGpuDependencies
-){
+void CollectGpuDependencies(const TranslationUnit& unit, const Preprocessor& preprocessor, MetaArena& arena, MVector<MString>& outGpuDependencies){
     outGpuDependencies.clear();
 
     MStringMap<u8> gpuDepSet(arena);
@@ -934,9 +924,7 @@ void CollectGpuDependencies(
     outGpuDependencies.reserve(queue.size());
     for(MString& dep : queue)
         outGpuDependencies.push_back(Move(dep));
-    Sort(outGpuDependencies.begin(), outGpuDependencies.end(), [](const MString& lhs, const MString& rhs)noexcept{
-        return MStringView(lhs.data(), lhs.size()) < MStringView(rhs.data(), rhs.size());
-    });
+    Sort(outGpuDependencies.begin(), outGpuDependencies.end(), [](const MString& lhs, const MString& rhs)noexcept{ return MStringView(lhs.data(), lhs.size()) < MStringView(rhs.data(), rhs.size()); });
 }
 
 
@@ -1073,9 +1061,7 @@ b8 Compiler::Compile(const CompileOptions& options, MetaArena& arena, CompileRes
         outResult.unit.sourceFiles.push_back(resInc);
         const MStringView resView(resInc.data(), resInc.size());
         if(HasAdhdExtension(resView)){
-            MString canonical = options.includeResolver
-                ? options.includeResolver->resolveCanonicalIncludePath(resView, arena)
-                : MString(arena);
+            MString canonical = options.includeResolver ? options.includeResolver->resolveCanonicalIncludePath(resView, arena) : MString(arena);
             if(canonical.empty()){
                 const MStringView spelling = preprocessor.includeSpelling(i);
                 canonical.assign(spelling.data(), spelling.size());
@@ -1234,10 +1220,7 @@ b8 Compiler::Compile(const CompileOptions& options, MetaArena& arena, CompileRes
     const MString derivedNamespace = options.customNamespace.empty() ? DeriveNamespaceFromPath(options.virtualFilePath, arena) : MString(arena);
     const MStringView rawNamespacePath = options.customNamespace.empty() ? MStringView(derivedNamespace.data(), derivedNamespace.size()) : options.customNamespace;
     const MStringView namespacePath = InternArenaString(arena, rawNamespacePath);
-    outResult.unit.shaderVirtualFilePath = InternArenaString(
-        arena,
-        options.shaderVirtualFilePath.empty() ? options.virtualFilePath : options.shaderVirtualFilePath
-    );
+    outResult.unit.shaderVirtualFilePath = InternArenaString(arena, options.shaderVirtualFilePath.empty() ? options.virtualFilePath : options.shaderVirtualFilePath);
     outResult.unit.cppNamespace = namespacePath;
     MaterializeBuiltinSlangStructs(arena, outResult.unit);
 
@@ -1247,17 +1230,7 @@ b8 Compiler::Compile(const CompileOptions& options, MetaArena& arena, CompileRes
 
     if(options.emitCpp){
         const MString headerFilename = DeriveHeaderFilename(options.virtualFilePath, arena);
-        if(!CppBackend::Emit(
-            arena,
-            outResult.generatedHeader,
-            outResult.generatedSource,
-            outResult.errors,
-            outResult.unit,
-            outResult.symbols,
-            namespacePath,
-            MStringView(headerFilename.data(), headerFilename.size()),
-            options.namespacePreambles
-        )){
+        if(!CppBackend::Emit(arena, outResult.generatedHeader, outResult.generatedSource, outResult.errors, outResult.unit, outResult.symbols, namespacePath, MStringView(headerFilename.data(), headerFilename.size()), options.namespacePreambles)){
             return false;
         }
     }
@@ -1281,11 +1254,7 @@ MString Compiler::DeriveNamespaceFromPath(const MStringView virtualFilePath, Met
     MString ns(arena);
     ns.append(ContractSemantics::s_DefaultRootNamespace.data(), ContractSemantics::s_DefaultRootNamespace.size());
 
-    if(
-        virtualFilePath.empty()
-        || GlobalFilesystemPathDetail::IsSeparator(virtualFilePath[0])
-        || GlobalFilesystemPathDetail::RootNameLength(virtualFilePath) != 0u
-    )
+    if(virtualFilePath.empty() || GlobalFilesystemPathDetail::IsSeparator(virtualFilePath[0]) || GlobalFilesystemPathDetail::RootNameLength(virtualFilePath) != 0u)
         return ns;
 
     usize lastSlash = virtualFilePath.size();

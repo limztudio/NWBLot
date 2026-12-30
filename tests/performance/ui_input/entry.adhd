@@ -95,13 +95,7 @@ class PublicationCase : IUiBenchmarkCase{
     private usize m_stops;
     private u64 m_generation = 0u;
 
-    public PublicationCase(
-        mut Context context,
-        mut BenchmarkTextInput textInput,
-        mut BenchmarkClipboard clipboard,
-        mut BenchmarkShaper shaper,
-        const usize stops
-    ){
+    public PublicationCase(mut Context context, mut BenchmarkTextInput textInput, mut BenchmarkClipboard clipboard, mut BenchmarkShaper shaper, const usize stops){
         this.m_context = context;
         this.m_host = UiEditBoxHost(context, textInput, clipboard);
         this.m_model = EditModel(MakeBenchmarkEditLimits(stops));
@@ -254,9 +248,7 @@ class PaintCase : IUiBenchmarkCase{
         }
         this.m_snapshot = this.m_builder.freeze();
         const usize expectedCommands = cast<usize>(this.m_commands);
-        return this.m_snapshot.commands().size() == expectedCommands
-            && this.m_snapshot.indices().size() == expectedCommands * 6u
-            && this.m_snapshot.vertices().size() == expectedCommands * 4u;
+        return this.m_snapshot.commands().size() == expectedCommands && this.m_snapshot.indices().size() == expectedCommands * 6u && this.m_snapshot.vertices().size() == expectedCommands * 4u;
     }
 
     public Expected<u64> checksum()const override{
@@ -443,13 +435,7 @@ class PointerWorkload : IUiBenchmarkCase{
         if(active){
             const WidgetId firstWidget = MakeWidgetId(1u);
             const Expected<PointerGesture> gesture = this.m_router.consumePointerGesture(firstWidget, 1u);
-            if(
-                !gesture.has_value()
-                || gesture.value().state != PointerGestureState::Active
-                || gesture.value().inputSource != firstSource
-                || gesture.value().position.x != position.x
-                || gesture.value().position.y != position.y
-            )
+            if(!gesture.has_value() || gesture.value().state != PointerGestureState::Active || gesture.value().inputSource != firstSource || gesture.value().position.x != position.x || gesture.value().position.y != position.y)
                 return false;
         }
         return !result.activationOverflow && !result.gestureOverflow;
@@ -615,12 +601,7 @@ b8 Measure<CaseT : IUiBenchmarkCase>(const StringView name, const u64 setupCheck
 b8 MeasurePointerWorkload(mut PointerWorkload workload){
     if(!workload.initialize())
         return false;
-    const String name = StringFormat(
-        "{}_targets_{}_sources_{}",
-        ResolvePointerWorkloadName(workload.kind()),
-        workload.targetCount(),
-        workload.contactCount()
-    );
+    const String name = StringFormat("{}_targets_{}_sources_{}", ResolvePointerWorkloadName(workload.kind()), workload.targetCount(), workload.contactCount());
     return Measure(name, workload.setupChecksum(), workload);
 }
 
@@ -749,9 +730,7 @@ b8 RunEditBenchmarks(){
 }
 
 b8 RunAllUiInputBenchmarks(){
-    return RunPointerBenchmarks()
-        && RunPaintBenchmarks()
-        && RunEditBenchmarks();
+    return RunPointerBenchmarks() && RunPaintBenchmarks() && RunEditBenchmarks();
 }
 
 i32 RunUiInputBenchmark(){

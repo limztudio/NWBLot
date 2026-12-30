@@ -238,11 +238,7 @@ Expected<GpuCommandIrBuiltinTaskRecord, GpuCommandIrStreamReadStatus::Enum> GpuC
         return MakeUnexpected(GpuCommandIrStreamReadStatus::Error);
 
     if(m_state.nextRecordIndex == m_state.recordCount)
-        return MakeUnexpected(
-            GpuCommandIrDetail::CheckStreamEndOfStream(m_state)
-                ? GpuCommandIrStreamReadStatus::End
-                : GpuCommandIrStreamReadStatus::Error
-        );
+        return MakeUnexpected(GpuCommandIrDetail::CheckStreamEndOfStream(m_state) ? GpuCommandIrStreamReadStatus::End : GpuCommandIrStreamReadStatus::Error);
 
     const usize recordOffset = m_state.cursor;
     GpuCommandIrHeader header;

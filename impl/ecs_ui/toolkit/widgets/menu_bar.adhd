@@ -144,37 +144,35 @@ b8 IsValidMenuBarMenus(const Span<MenuBarMenu> menus){
 }
 
 b8 IsValidMenuBarOptions(const MenuBarOptions options){
-    return IsValidLayoutSize(options.width)
-        && IsFinite(VectorSingle(options.wheelRows))
-        && options.wheelRows > 0.0f;
+    return IsValidLayoutSize(options.width) && IsFinite(VectorSingle(options.wheelRows)) && options.wheelRows > 0.0f;
 }
 
 b8 IsValidMenuBarStyle(const MenuBarStyle style){
-    return IsValidPaintColor(style.borderColor)
+    return
+        IsValidPaintColor(style.borderColor)
         && IsFinite(VectorSingle(style.height, style.itemPaddingX, style.itemGap, style.dropdownSize.x))
         && IsFinite(VectorSingle(style.dropdownSize.y))
         && style.height > 0.0f
         && style.itemPaddingX >= 0.0f
         && style.itemGap >= 0.0f
         && style.dropdownSize.x > 0.0f
-        && style.dropdownSize.y > 0.0f;
+        && style.dropdownSize.y > 0.0f
+    ;
 }
 
 b8 IsValidToolbarOptions(const ToolbarOptions options){
-    return (options.direction == LayoutDirection::Row || options.direction == LayoutDirection::Column)
+    return
+        (options.direction == LayoutDirection::Row || options.direction == LayoutDirection::Column)
         && IsValidLayoutSize(options.width)
         && IsValidLayoutSize(options.height)
         && IsBoundedUiPadding(options.padding)
         && IsFinite(VectorSingle(options.gap))
-        && options.gap >= 0.0f;
+        && options.gap >= 0.0f
+    ;
 }
 
 b8 IsValidStatusBarOptions(const StatusBarOptions options){
-    return IsValidLayoutSize(options.width)
-        && IsBoundedUiPadding(options.padding)
-        && IsFinite(VectorSingle(options.height, options.gap, 0.0f, 0.0f))
-        && options.height > 0.0f
-        && options.gap >= 0.0f;
+    return IsValidLayoutSize(options.width) && IsBoundedUiPadding(options.padding) && IsFinite(VectorSingle(options.height, options.gap, 0.0f, 0.0f)) && options.height > 0.0f && options.gap >= 0.0f;
 }
 
 Expected<usize> FindMenuBarIndexByKey(const Span<MenuBarMenu> menus, const u64 key){

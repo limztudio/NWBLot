@@ -30,26 +30,13 @@ b8 ValidateOptionalSceneMetadataMap(const Path nwbFilePath, const MetascriptValu
     return false;
 }
 
-b8 ReadSceneFloatListValue(
-    const Path nwbFilePath,
-    const MetascriptValue listValue,
-    const StringView diagnosticPrefix,
-    const StringView fieldLabel,
-    const usize expectedCount,
-    mut VectorSingle outValue
-){
+b8 ReadSceneFloatListValue(const Path nwbFilePath, const MetascriptValue listValue, const StringView diagnosticPrefix, const StringView fieldLabel, const usize expectedCount, mut VectorSingle outValue){
     usize count = 0u;
     if(listValue.isList())
         count = listValue.listView().size();
 
     if(!listValue.isList() || count != expectedCount || expectedCount > s_SceneQuaternionComponentCount){
-        error(
-            "{} '{}': field '{}' must be a {}-element numeric list"
-            , diagnosticPrefix
-            , PathToString(nwbFilePath)
-            , fieldLabel
-            , expectedCount
-        );
+        error("{} '{}': field '{}' must be a {}-element numeric list", diagnosticPrefix, PathToString(nwbFilePath), fieldLabel, expectedCount);
         return false;
     }
 
@@ -70,13 +57,7 @@ b8 ReadSceneFloatListValue(
     return true;
 }
 
-b8 ParseSceneQuaternionValue(
-    const Path nwbFilePath,
-    const MetascriptValue listValue,
-    const StringView diagnosticPrefix,
-    const StringView fieldLabel,
-    mut VectorSingle outQuaternion
-){
+b8 ParseSceneQuaternionValue(const Path nwbFilePath, const MetascriptValue listValue, const StringView diagnosticPrefix, const StringView fieldLabel, mut VectorSingle outQuaternion){
     VectorSingle raw(0.0f);
     if(!ReadSceneFloatListValue(nwbFilePath, listValue, diagnosticPrefix, fieldLabel, s_SceneQuaternionComponentCount, raw))
         return false;
@@ -88,13 +69,7 @@ b8 ParseSceneQuaternionValue(
     return true;
 }
 
-b8 ReadOptionalSceneFloat3Field(
-    const Path nwbFilePath,
-    const MetascriptValue asset,
-    const StringView diagnosticPrefix,
-    const StringView fieldLabel,
-    mut VectorSingle outValue
-){
+b8 ReadOptionalSceneFloat3Field(const Path nwbFilePath, const MetascriptValue asset, const StringView diagnosticPrefix, const StringView fieldLabel, mut VectorSingle outValue){
     b8 parsedOk = true;
     VectorSingle parsedValue = outValue;
     const b8 found = asset.visitField(
@@ -110,17 +85,8 @@ b8 ReadOptionalSceneFloat3Field(
     return true;
 }
 
-b8 ParseDecomposedTransformData(
-    const Path nwbFilePath,
-    const StringView diagnosticPrefix,
-    const MetascriptValue asset,
-    mut VectorSingle outPosition,
-    mut VectorSingle outRotation,
-    mut VectorSingle outScale
-){
-    if(!ValidateMetadataAssetFields(nwbFilePath, asset, diagnosticPrefix, lambda[](const StringView fieldName) -> b8{
-        return IsAllowedTransformComponentField(fieldName);
-    }))
+b8 ParseDecomposedTransformData(const Path nwbFilePath, const StringView diagnosticPrefix, const MetascriptValue asset, mut VectorSingle outPosition, mut VectorSingle outRotation, mut VectorSingle outScale){
+    if(!ValidateMetadataAssetFields(nwbFilePath, asset, diagnosticPrefix, lambda[](const StringView fieldName) -> b8{ return IsAllowedTransformComponentField(fieldName); }))
         return false;
 
     if(!ReadOptionalSceneFloat3Field(nwbFilePath, asset, diagnosticPrefix, s_TransformPositionField, outPosition))
@@ -137,11 +103,7 @@ b8 ParseDecomposedTransformData(
     if(hasEulerDegrees)
         ++rotationFieldCount;
     if(rotationFieldCount > 1u){
-        error(
-            "{} '{}': only one of 'rotation', 'rotation_euler', or 'rotation_euler_degrees' may be specified"
-            , diagnosticPrefix
-            , PathToString(nwbFilePath)
-        );
+        error("{} '{}': only one of 'rotation', 'rotation_euler', or 'rotation_euler_degrees' may be specified", diagnosticPrefix, PathToString(nwbFilePath));
         return false;
     }
 
@@ -199,19 +161,11 @@ Expected<LocalTransformComponent> ParseLocalTransformComponentData(const Path nw
 }
 
 Expected<SceneParentComponent> ParseSceneParentComponentData(const Path nwbFilePath, const MetascriptValue asset){
-    if(!ValidateMetadataAssetFields(nwbFilePath, asset, s_SceneParentDiagnosticPrefix, lambda[](const StringView fieldName) -> b8{
-        return fieldName == s_SceneParentEntityNameField || fieldName == s_SceneParentInheritScaleField;
-    }))
+    if(!ValidateMetadataAssetFields(nwbFilePath, asset, s_SceneParentDiagnosticPrefix, lambda[](const StringView fieldName) -> b8{ return fieldName == s_SceneParentEntityNameField || fieldName == s_SceneParentInheritScaleField; }))
         return MakeUnexpected(Failure());
 
     SceneParentComponent component;
-    const Expected<MetadataStringField> parentNameField = ReadMetadataStringField(
-        nwbFilePath,
-        asset,
-        s_SceneParentDiagnosticPrefix,
-        s_SceneParentEntityNameField,
-        false
-    );
+    const Expected<MetadataStringField> parentNameField = ReadMetadataStringField(nwbFilePath, asset, s_SceneParentDiagnosticPrefix, s_SceneParentEntityNameField, false);
     if(!parentNameField.has_value())
         return MakeUnexpected(Failure());
     if(parentNameField.value().present){
@@ -234,20 +188,14 @@ Expected<SceneParentComponent> ParseSceneParentComponentData(const Path nwbFileP
 }
 
 Expected<CameraComponent> ParseCameraComponentData(const Path nwbFilePath, const MetascriptValue asset){
-    if(!ValidateMetadataAssetFields(nwbFilePath, asset, s_CameraDiagnosticPrefix, lambda[](const StringView fieldName) -> b8{
-        return IsAllowedCameraComponentField(fieldName);
-    }))
+    if(!ValidateMetadataAssetFields(nwbFilePath, asset, s_CameraDiagnosticPrefix, lambda[](const StringView fieldName) -> b8{ return IsAllowedCameraComponentField(fieldName); }))
         return MakeUnexpected(Failure());
 
     CameraComponent component;
     const b8 hasFovDegrees = asset.hasField(s_CameraVerticalFovDegreesField);
     const b8 hasFovRadians = asset.hasField(s_CameraVerticalFovRadiansField);
     if(hasFovDegrees && hasFovRadians){
-        error(
-            "{} '{}': only one of 'vertical_fov_degrees' or 'vertical_fov_radians' may be specified"
-            , s_CameraDiagnosticPrefix
-            , PathToString(nwbFilePath)
-        );
+        error("{} '{}': only one of 'vertical_fov_degrees' or 'vertical_fov_radians' may be specified", s_CameraDiagnosticPrefix, PathToString(nwbFilePath));
         return MakeUnexpected(Failure());
     }
 
@@ -280,9 +228,7 @@ Expected<CameraComponent> ParseCameraComponentData(const Path nwbFilePath, const
 }
 
 Expected<LightComponent> ParseLightComponentData(const Path nwbFilePath, const MetascriptValue asset){
-    if(!ValidateMetadataAssetFields(nwbFilePath, asset, s_LightDiagnosticPrefix, lambda[](const StringView fieldName) -> b8{
-        return IsAllowedLightComponentField(fieldName);
-    }))
+    if(!ValidateMetadataAssetFields(nwbFilePath, asset, s_LightDiagnosticPrefix, lambda[](const StringView fieldName) -> b8{ return IsAllowedLightComponentField(fieldName); }))
         return MakeUnexpected(Failure());
 
     LightComponent component;
@@ -298,13 +244,7 @@ Expected<LightComponent> ParseLightComponentData(const Path nwbFilePath, const M
         else if(typeText == s_LightTypeSpot)
             component.type = LightType::Spot;
         else{
-            error(
-                "{} '{}': field '{}' {}"
-                , s_LightDiagnosticPrefix
-                , PathToString(nwbFilePath)
-                , s_LightTypeField
-                , s_LightTypeHint
-            );
+            error("{} '{}': field '{}' {}", s_LightDiagnosticPrefix, PathToString(nwbFilePath), s_LightTypeField, s_LightTypeHint);
             return MakeUnexpected(Failure());
         }
     }

@@ -240,12 +240,7 @@ class Articulation{
         this.m_sleepAggregateAabbValid = false;
     }
 
-    public void snapshotCollectWarmContacts(
-        mut Vector<u64> outNKeys,
-        mut Vector<f32> outNVals,
-        mut Vector<u64> outTKeys,
-        mut Vector<f32x4> outTVals
-    )const{
+    public void snapshotCollectWarmContacts(mut Vector<u64> outNKeys, mut Vector<f32> outNVals, mut Vector<u64> outTKeys, mut Vector<f32x4> outTVals)const{
         outNKeys.clear();
         outNVals.clear();
         outTKeys.clear();
@@ -265,9 +260,7 @@ class Articulation{
                 rawNVals.push_back(entry.second);
             }
             if(orderN.size() > 1u){
-                SortSequence<usize>(orderN, lambda[const rawNKeys](const usize lhs, const usize rhs) -> b8{
-                    return rawNKeys[lhs] < rawNKeys[rhs];
-                });
+                SortSequence<usize>(orderN, lambda[const rawNKeys](const usize lhs, const usize rhs) -> b8{ return rawNKeys[lhs] < rawNKeys[rhs]; });
             }
             outNKeys.reserve(orderN.size());
             outNVals.reserve(orderN.size());
@@ -292,9 +285,7 @@ class Articulation{
                 rawTVals.push_back(entry.second);
             }
             if(orderT.size() > 1u){
-                SortSequence<usize>(orderT, lambda[const rawTKeys](const usize lhs, const usize rhs) -> b8{
-                    return rawTKeys[lhs] < rawTKeys[rhs];
-                });
+                SortSequence<usize>(orderT, lambda[const rawTKeys](const usize lhs, const usize rhs) -> b8{ return rawTKeys[lhs] < rawTKeys[rhs]; });
             }
             outTKeys.reserve(orderT.size());
             outTVals.reserve(orderT.size());
@@ -306,20 +297,9 @@ class Articulation{
         }
     }
 
-    public void finalizeSnapshotRestore(
-        const Span<u64> warmNKeys,
-        const Span<f32> warmNVals,
-        const Span<u64> warmTKeys,
-        const Span<f32x4> warmTVals
-    );
+    public void finalizeSnapshotRestore(const Span<u64> warmNKeys, const Span<f32> warmNVals, const Span<u64> warmTKeys, const Span<f32x4> warmTVals);
 
-    public void snapshotCollectWarmConstraints(
-        mut Vector<f32> outMimic,
-        mut Vector<f32> outTendon,
-        mut Vector<f32> outSpatialTendon,
-        mut Vector<f32> outLoop,
-        mut Vector<f32> outRb
-    )const{
+    public void snapshotCollectWarmConstraints(mut Vector<f32> outMimic, mut Vector<f32> outTendon, mut Vector<f32> outSpatialTendon, mut Vector<f32> outLoop, mut Vector<f32> outRb)const{
         outMimic = this.m_warmMimicLambda;
         outTendon = this.m_warmTendonLambda;
         outSpatialTendon = this.m_warmSpatialTendonLambda;
@@ -337,13 +317,7 @@ class Articulation{
         }
     }
 
-    public void snapshotRestoreWarmConstraints(
-        const Span<f32> inMimic,
-        const Span<f32> inTendon,
-        const Span<f32> inSpatialTendon,
-        const Span<f32> inLoop,
-        const Span<f32> inRb
-    );
+    public void snapshotRestoreWarmConstraints(const Span<f32> inMimic, const Span<f32> inTendon, const Span<f32> inSpatialTendon, const Span<f32> inLoop, const Span<f32> inRb);
     private void refreshDetachedMask();
 
     public b8 isRootLink(const usize idx)const{
@@ -415,26 +389,8 @@ class Articulation{
         outHi = this.readLinkDofVal(VectorSingle(d.upperLimits), dofIdx);
     }
 
-    private b8 evaluateEllipticSwingLimit(
-        const ArticulationLinkDef d,
-        const f32 swingY,
-        const f32 swingZ,
-        mut f32 outClampedY,
-        mut f32 outClampedZ,
-        mut f32 outInvR,
-        mut b8 outHasGradNorm,
-        mut f32 outNormY,
-        mut f32 outNormZ
-    )const;
-    private void resolveAxisDriveParams(
-        const ArticulationLinkDef d,
-        const u32 dofIdx,
-        mut f32 outPos,
-        mut f32 outVel,
-        mut f32 outStiffness,
-        mut f32 outDamping,
-        mut f32 outMaxForce
-    )const;
+    private b8 evaluateEllipticSwingLimit(const ArticulationLinkDef d, const f32 swingY, const f32 swingZ, mut f32 outClampedY, mut f32 outClampedZ, mut f32 outInvR, mut b8 outHasGradNorm, mut f32 outNormY, mut f32 outNormZ)const;
+    private void resolveAxisDriveParams(const ArticulationLinkDef d, const u32 dofIdx, mut f32 outPos, mut f32 outVel, mut f32 outStiffness, mut f32 outDamping, mut f32 outMaxForce)const;
     private void computeForwardDynamicsAbaCore(const VectorSingle gravityWorld, const f32 subDt, const b8 runSyncAndCache, const b8 computeReactions);
 
     public void computeForwardDynamicsABA(const VectorSingle gravityWorld){
@@ -444,20 +400,9 @@ class Articulation{
     private void computeLinkSpatialVelocitiesInternal();
     public void computeLinkSpatialVelocities();
 
-    private b8 evaluateGeneralImpulseSweep(
-        const Span<SpatialVec> extImpP,
-        const Span<f32x4> jointImpU,
-        mut Vector<f32x4> outDqd,
-        mut Vector<SpatialVec> outDv,
-        mut Vector<SpatialVec> pAccumScratch,
-        mut Vector<f32x4> uValScratch
-    )const{
+    private b8 evaluateGeneralImpulseSweep(const Span<SpatialVec> extImpP, const Span<f32x4> jointImpU, mut Vector<f32x4> outDqd, mut Vector<SpatialVec> outDv, mut Vector<SpatialVec> pAccumScratch, mut Vector<f32x4> uValScratch)const{
         const usize n = this.linkDefs.size();
-        if(n == 0u
-            || this.m_iaList.size() != n
-            || this.m_abcData.size() != n
-            || this.m_relP2C.size() != n
-            || this.m_linkSubspaces.size() != n)
+        if(n == 0u || this.m_iaList.size() != n || this.m_abcData.size() != n || this.m_relP2C.size() != n || this.m_linkSubspaces.size() != n)
             return false;
 
         outDqd.assign(n, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
@@ -573,15 +518,7 @@ class Articulation{
         mut Vector<SpatialVec> outDv
     ){
         const usize n = this.linkDefs.size();
-        if(n == 0u
-            || linkA >= n
-            || (hasB && linkB >= n)
-            || this.isLinkDetached(linkA)
-            || (hasB && this.isLinkDetached(linkB))
-            || this.m_iaList.size() != n
-            || this.m_abcData.size() != n
-            || this.m_relP2C.size() != n
-            || this.m_linkSubspaces.size() != n)
+        if(n == 0u || linkA >= n || (hasB && linkB >= n) || this.isLinkDetached(linkA) || (hasB && this.isLinkDetached(linkB)) || this.m_iaList.size() != n || this.m_abcData.size() != n || this.m_relP2C.size() != n || this.m_linkSubspaces.size() != n)
             return false;
 
         ++this.m_sparseChainStampVal;
@@ -753,25 +690,11 @@ class Articulation{
         return true;
     }
 
-    private b8 evaluateSparseOneLinkImpulseSweep(
-        const usize linkIdx,
-        const SpatialVec extImp,
-        const VectorSingle jointImp,
-        mut Vector<f32x4> outDqd,
-        mut Vector<SpatialVec> outDv
-    ){
+    private b8 evaluateSparseOneLinkImpulseSweep(const usize linkIdx, const SpatialVec extImp, const VectorSingle jointImp, mut Vector<f32x4> outDqd, mut Vector<SpatialVec> outDv){
         return this.evaluateSparseTwoLinkImpulseSweep(linkIdx, extImp, jointImp, false, 0u, SpatialVec(), VectorSingle(0.0f), outDqd, outDv);
     }
 
-    private b8 evaluateWorldImpulseSweepScaled(
-        const usize linkIdx,
-        const VectorSingle worldPoint,
-        const VectorSingle worldImpulse,
-        const f32 linearScale,
-        const f32 angularScale,
-        mut Vector<f32x4> outDqd3,
-        mut Vector<SpatialVec> outDv
-    ){
+    private b8 evaluateWorldImpulseSweepScaled(const usize linkIdx, const VectorSingle worldPoint, const VectorSingle worldImpulse, const f32 linearScale, const f32 angularScale, mut Vector<f32x4> outDqd3, mut Vector<SpatialVec> outDv){
         const usize n = this.linkDefs.size();
         if(linkIdx >= n)
             return false;
@@ -783,22 +706,11 @@ class Articulation{
         return this.evaluateSparseOneLinkImpulseSweep(linkIdx, extImp, VectorSingle(0.0f), outDqd3, outDv);
     }
 
-    private b8 evaluateWorldImpulseSweep(
-        const usize linkIdx,
-        const VectorSingle worldPoint,
-        const VectorSingle worldImpulse,
-        mut Vector<f32x4> outDqd3,
-        mut Vector<SpatialVec> outDv
-    ){
+    private b8 evaluateWorldImpulseSweep(const usize linkIdx, const VectorSingle worldPoint, const VectorSingle worldImpulse, mut Vector<f32x4> outDqd3, mut Vector<SpatialVec> outDv){
         return this.evaluateWorldImpulseSweepScaled(linkIdx, worldPoint, worldImpulse, 1.0f, 1.0f, outDqd3, outDv);
     }
 
-    private b8 evaluateWorldAngularImpulseSweep(
-        const usize linkIdx,
-        const VectorSingle worldTorqueImpulse,
-        mut Vector<f32x4> outDqd3,
-        mut Vector<SpatialVec> outDv
-    ){
+    private b8 evaluateWorldAngularImpulseSweep(const usize linkIdx, const VectorSingle worldTorqueImpulse, mut Vector<f32x4> outDqd3, mut Vector<SpatialVec> outDv){
         const usize n = this.linkDefs.size();
         if(linkIdx >= n)
             return false;
@@ -853,13 +765,7 @@ class Articulation{
 
     private void applyCachedUnitImpulseDelta(const usize unitBaseOff, const u32 unitCount, const f32 scale);
 
-    private void accumulateSplitPosDeltaFromCachedUnit(
-        const usize unitBaseOff,
-        const u32 unitCount,
-        const f32 scale,
-        mut Vector<f32x4> posDqd,
-        mut Vector<SpatialVec> posDv
-    )const{
+    private void accumulateSplitPosDeltaFromCachedUnit(const usize unitBaseOff, const u32 unitCount, const f32 scale, mut Vector<f32x4> posDqd, mut Vector<SpatialVec> posDv)const{
         const usize n = this.linkDefs.size();
         const usize cnt = cast<usize>(unitCount);
         for(usize ei = 0u; ei < cnt; ++ei){
@@ -1042,10 +948,7 @@ class Articulation{
                 }
             }
             const Transform3D rp = work[i].relXf;
-            work[d.parentIndex].f = SpatialAdd(
-                work[d.parentIndex].f,
-                SpatialTransformForceC2P(VectorSingle(rp.position), VectorSingle(rp.rotation), work[i].f)
-            );
+            work[d.parentIndex].f = SpatialAdd(work[d.parentIndex].f, SpatialTransformForceC2P(VectorSingle(rp.position), VectorSingle(rp.rotation), work[i].f));
         }
 
         outRootWrench = work[0u].f;
@@ -1085,33 +988,16 @@ class Articulation{
         this.computeInverseDynamicsRneaCore(gravityWorld, rootAccel, targetQddPacked, forceZeroQdd, Span<ArticulationSubspace>(scratch.localSubs), scratch.rneaWork, outTorquesPacked, outRootWrench);
     }
 
-    public void computeInverseDynamicsRNEAWithScratch(
-        const VectorSingle gravityWorld,
-        const SpatialVec rootAccel,
-        const Span<f32> targetQddPacked,
-        mut ArticulationDynamicsScratch scratch,
-        mut Vector<f32> outTorquesPacked,
-        mut SpatialVec outRootWrench
-    )const{
+    public void computeInverseDynamicsRNEAWithScratch(const VectorSingle gravityWorld, const SpatialVec rootAccel, const Span<f32> targetQddPacked, mut ArticulationDynamicsScratch scratch, mut Vector<f32> outTorquesPacked, mut SpatialVec outRootWrench)const{
         this.computeInverseDynamicsRneaImpl(gravityWorld, rootAccel, targetQddPacked, false, scratch, outTorquesPacked, outRootWrench);
     }
 
-    public void computeInverseDynamicsRNEA(
-        const VectorSingle gravityWorld,
-        const SpatialVec rootAccel,
-        const Span<f32> targetQddPacked,
-        mut Vector<f32> outTorquesPacked,
-        mut SpatialVec outRootWrench
-    )const{
+    public void computeInverseDynamicsRNEA(const VectorSingle gravityWorld, const SpatialVec rootAccel, const Span<f32> targetQddPacked, mut Vector<f32> outTorquesPacked, mut SpatialVec outRootWrench)const{
         ArticulationDynamicsScratch scratch;
         this.computeInverseDynamicsRneaImpl(gravityWorld, rootAccel, targetQddPacked, false, scratch, outTorquesPacked, outRootWrench);
     }
 
-    public void computeGravityAndCoriolisTorquesWithScratch(
-        const VectorSingle gravityWorld,
-        mut ArticulationDynamicsScratch scratch,
-        mut Vector<f32> outBiasTorquesPacked
-    )const{
+    public void computeGravityAndCoriolisTorquesWithScratch(const VectorSingle gravityWorld, mut ArticulationDynamicsScratch scratch, mut Vector<f32> outBiasTorquesPacked)const{
         SpatialVec unusedRootWrench;
         this.computeInverseDynamicsRneaImpl(gravityWorld, SpatialVec(), Span<f32>(), true, scratch, outBiasTorquesPacked, unusedRootWrench);
     }
@@ -1122,15 +1008,7 @@ class Articulation{
         this.computeInverseDynamicsRneaImpl(gravityWorld, SpatialVec(), Span<f32>(), true, scratch, outBiasTorquesPacked, unusedRootWrench);
     }
 
-    private void computeMassMatrixCrbaCore(
-        const usize n,
-        const usize nd,
-        const Span<Transform3D> relP2C,
-        const Span<ArticulationSubspace> subs,
-        const Span<u32> offsets,
-        mut Vector<SpatialMat6> icList,
-        mut Vector<f32> outMassMatrix
-    )const{
+    private void computeMassMatrixCrbaCore(const usize n, const usize nd, const Span<Transform3D> relP2C, const Span<ArticulationSubspace> subs, const Span<u32> offsets, mut Vector<SpatialMat6> icList, mut Vector<f32> outMassMatrix)const{
         for(usize rev = 0u; rev < n; ++rev){
             const usize i = n - 1u - rev;
             if(this.isRootLink(i))
@@ -1210,11 +1088,7 @@ class Articulation{
         }
     }
 
-    public void computeMassMatrixCRBAWithScratch(
-        mut Vector<f32> outMassMatrix,
-        mut u32 outDofCount,
-        mut ArticulationDynamicsScratch scratch
-    )const{
+    public void computeMassMatrixCRBAWithScratch(mut Vector<f32> outMassMatrix, mut u32 outDofCount, mut ArticulationDynamicsScratch scratch)const{
         const usize n = this.linkDefs.size();
         outDofCount = this.totalDofCount();
         const usize nd = cast<usize>(outDofCount);
@@ -1240,15 +1114,7 @@ class Articulation{
         }
 
         if(canUseRelCache && canUseSubspaceCache && !this.m_hasPoseDependentSubspace && canUseDofOffCache){
-            this.computeMassMatrixCrbaCore(
-                n,
-                nd,
-                Span<Transform3D>(this.m_relP2C),
-                Span<ArticulationSubspace>(this.m_linkSubspaces),
-                Span<u32>(this.m_linkDofOffsets),
-                scratch.crbaIcList,
-                outMassMatrix
-            );
+            this.computeMassMatrixCrbaCore(n, nd, Span<Transform3D>(this.m_relP2C), Span<ArticulationSubspace>(this.m_linkSubspaces), Span<u32>(this.m_linkDofOffsets), scratch.crbaIcList, outMassMatrix);
             return;
         }
 
@@ -1274,15 +1140,7 @@ class Articulation{
             }
         }
 
-        this.computeMassMatrixCrbaCore(
-            n,
-            nd,
-            Span<Transform3D>(scratch.crbaRelP2C),
-            Span<ArticulationSubspace>(scratch.crbaSubs),
-            Span<u32>(scratch.crbaOffsets),
-            scratch.crbaIcList,
-            outMassMatrix
-        );
+        this.computeMassMatrixCrbaCore(n, nd, Span<Transform3D>(scratch.crbaRelP2C), Span<ArticulationSubspace>(scratch.crbaSubs), Span<u32>(scratch.crbaOffsets), scratch.crbaIcList, outMassMatrix);
     }
 
     public void computeMassMatrixCRBA(mut Vector<f32> outMassMatrix, mut u32 outDofCount)const{
@@ -1290,14 +1148,7 @@ class Articulation{
         this.computeMassMatrixCRBAWithScratch(outMassMatrix, outDofCount, scratch);
     }
 
-    private void computeLinkJacobianWithXfs(
-        const usize linkIdx,
-        const VectorSingle worldPoint,
-        const b8 canUseLiveXfs,
-        const Span<Transform3D> fallbackXfs,
-        mut Vector<f32> outJacobian6xN,
-        mut u32 outDofCount
-    )const{
+    private void computeLinkJacobianWithXfs(const usize linkIdx, const VectorSingle worldPoint, const b8 canUseLiveXfs, const Span<Transform3D> fallbackXfs, mut Vector<f32> outJacobian6xN, mut u32 outDofCount)const{
         const usize n = this.linkDefs.size();
         outDofCount = this.totalDofCount();
         const usize nd = cast<usize>(outDofCount);
@@ -1352,9 +1203,12 @@ class Articulation{
             const VectorSingle r0W = worldPoint - VectorSingle(xfRoot.position);
             for(u32 a = 0u; a < 3u; ++a){
                 VectorSingle axisL(0.0f);
-                if(a == 0u) axisL = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-                else if(a == 1u) axisL = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-                else axisL = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
+                if(a == 0u)
+                    axisL = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+                else if(a == 1u)
+                    axisL = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+                else
+                    axisL = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
                 const VectorSingle wW = Vector3Rotate(axisL, q0);
                 const VectorSingle vW = Cross(wW, r0W);
                 outJacobian6xN[0u * nd + offR + cast<usize>(a)] = wW.x;
@@ -1371,13 +1225,7 @@ class Articulation{
         }
     }
 
-    public void computeLinkJacobianWithScratch(
-        const usize linkIdx,
-        const VectorSingle worldPoint,
-        mut ArticulationDynamicsScratch scratch,
-        mut Vector<f32> outJacobian6xN,
-        mut u32 outDofCount
-    )const{
+    public void computeLinkJacobianWithScratch(const usize linkIdx, const VectorSingle worldPoint, mut ArticulationDynamicsScratch scratch, mut Vector<f32> outJacobian6xN, mut u32 outDofCount)const{
         const usize n = this.linkDefs.size();
         outDofCount = this.totalDofCount();
         const usize nd = cast<usize>(outDofCount);
@@ -1386,14 +1234,7 @@ class Articulation{
             return;
         }
 
-        b8 canUseLiveXfs = (
-            !this.m_cachesDirty
-            && !this.m_fkDirty
-            && this.m_fkValid
-            && !this.baseTransformChangedSinceSync()
-            && this.linkStates.size() == n
-            && this.m_syncedQ3.size() == n
-        );
+        b8 canUseLiveXfs = (!this.m_cachesDirty && !this.m_fkDirty && this.m_fkValid && !this.baseTransformChangedSinceSync() && this.linkStates.size() == n && this.m_syncedQ3.size() == n);
         if(canUseLiveXfs){
             for(usize i = 0u; i < n; ++i){
                 const ArticulationLinkState s = this.linkStates[i];
@@ -1458,14 +1299,18 @@ class Articulation{
     private b8 isOwnProxyBody(const BodyId bodyId)const;
 
     private f32 readLinkDofVal(const VectorSingle v, const u32 dof)const{
-        if(dof == 0u) return v.x;
-        if(dof == 1u) return v.y;
+        if(dof == 0u)
+            return v.x;
+        if(dof == 1u)
+            return v.y;
         return v.z;
     }
 
     private VectorSingle withVecComp(const VectorSingle v, const u32 idx, const f32 val)const{
-        if(idx == 0u) return VectorSingle(val, v.y, v.z, v.w);
-        if(idx == 1u) return VectorSingle(v.x, val, v.z, v.w);
+        if(idx == 0u)
+            return VectorSingle(val, v.y, v.z, v.w);
+        if(idx == 1u)
+            return VectorSingle(v.x, val, v.z, v.w);
         return VectorSingle(v.x, v.y, val, v.w);
     }
 
@@ -1483,59 +1328,15 @@ class Articulation{
     }
 
     private void ensureLinkShapeCache(const PhysicsWorld world);
-    private void warmStartContactImpulses(
-        const f32 maxNormalImp,
-        const VectorSingle nOut,
-        const f32 muLim,
-        const b8 useAniso,
-        const VectorSingle anisoFriction,
-        mut ArticulationContactConstraint c
-    )const;
-    private void collideSelfLinkPair(
-        const PhysicsWorld world,
-        const usize i,
-        const usize j,
-        const f32 margin,
-        const VectorSingle padVec,
-        const f32 baseFriction,
-        const f32 baseRest
-    );
+    private void warmStartContactImpulses(const f32 maxNormalImp, const VectorSingle nOut, const f32 muLim, const b8 useAniso, const VectorSingle anisoFriction, mut ArticulationContactConstraint c)const;
+    private void collideSelfLinkPair(const PhysicsWorld world, const usize i, const usize j, const f32 margin, const VectorSingle padVec, const f32 baseFriction, const f32 baseRest);
     private void gatherSubstepContacts(mut PhysicsWorld world);
-    private b8 tryStorePgsUnitResponse(
-        const usize n,
-        const b8 useActiveLinks,
-        const usize maxUnitEntries,
-        mut usize unitEntriesUsed,
-        mut usize outOffset,
-        mut u32 outCount
-    );
-    private void applyDynamicHitBodyImpulse(
-        mut PhysicsWorld world,
-        const BodyId bodyId,
-        const VectorSingle impOnLink,
-        const VectorSingle rBCom,
-        const f32 massScaleB,
-        const f32 inertiaScaleB
-    )const;
-    private void computeArticulationTangentBasisAndScales(
-        const ArticulationContactConstraint c,
-        const VectorSingle nOut,
-        mut VectorSingle outT1,
-        mut VectorSingle outT2,
-        mut f32 outScale1,
-        mut f32 outScale2
-    )const;
+    private b8 tryStorePgsUnitResponse(const usize n, const b8 useActiveLinks, const usize maxUnitEntries, mut usize unitEntriesUsed, mut usize outOffset, mut u32 outCount);
+    private void applyDynamicHitBodyImpulse(mut PhysicsWorld world, const BodyId bodyId, const VectorSingle impOnLink, const VectorSingle rBCom, const f32 massScaleB, const f32 inertiaScaleB)const;
+    private void computeArticulationTangentBasisAndScales(const ArticulationContactConstraint c, const VectorSingle nOut, mut VectorSingle outT1, mut VectorSingle outT2, mut f32 outScale1, mut f32 outScale2)const;
     private void clampFrictionEllipse(const f32 c1, const f32 c2, const f32 lim1, const f32 lim2, mut f32 out1, mut f32 out2)const;
 
-    private void queryBroadphaseCandidateShapes(
-        const PhysicsWorld world,
-        const VectorSingle qMin,
-        const VectorSingle qMax,
-        const u64 queryMask,
-        const u32 queryLayerMask,
-        const b8 includeStaticTree,
-        mut Vector<u32> outCandidates
-    ){
+    private void queryBroadphaseCandidateShapes(const PhysicsWorld world, const VectorSingle qMin, const VectorSingle qMax, const u64 queryMask, const u32 queryLayerMask, const b8 includeStaticTree, mut Vector<u32> outCandidates){
         ++this.m_broadphaseQueryStamp;
         if(this.m_broadphaseQueryStamp == 0u){
             this.m_broadphaseStampScratch.assign(world.m_shapes.size(), 0u);
@@ -1659,14 +1460,7 @@ class Articulation{
         this.applyFluidVolumeInternal(world, fluid, timeSec, dt);
     }
 
-    private void applyForceFieldInternal(
-        const PhysicsWorld world,
-        const ForceField field,
-        const f32 timeSec,
-        const f32 dt,
-        const b8 checkFilter,
-        mut Vector<u8> gravOverrideSubtracted
-    ){
+    private void applyForceFieldInternal(const PhysicsWorld world, const ForceField field, const f32 timeSec, const f32 dt, const b8 checkFilter, mut Vector<u8> gravOverrideSubtracted){
         if(!field.enabled || !IsPositivePhysicsTimeStep(dt) || this.linkDefs.empty())
             return;
         if(checkFilter && !ShouldCollideFilters(this.contactFilter, field.filter))
@@ -1840,12 +1634,7 @@ class Articulation{
                             const f32 spinSp = spinSq * invSpin;
                             const VectorSingle spinDir = relSpin * invSpin;
                             const VectorSingle spinDirLocal = Vector3InverseRotate(spinDir, rotL);
-                            const f32 effI = Max(
-                                1.0e-4f,
-                                spinDirLocal.x * spinDirLocal.x * d.inertiaDiag.x
-                                + spinDirLocal.y * spinDirLocal.y * d.inertiaDiag.y
-                                + spinDirLocal.z * spinDirLocal.z * d.inertiaDiag.z
-                            );
+                            const f32 effI = Max(1.0e-4f, spinDirLocal.x * spinDirLocal.x * d.inertiaDiag.x + spinDirLocal.y * spinDirLocal.y * d.inertiaDiag.y + spinDirLocal.z * spinDirLocal.z * d.inertiaDiag.z);
                             const f32 angMag = Min(coupling * effI * spinSp, effI * spinSp * invDt * 0.9f);
                             tOut = spinDir * angMag;
                         }

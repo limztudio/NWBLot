@@ -26,13 +26,7 @@ class HardwareTransparentGatherPipeline{
         const f32 directionLenSq = Dot(rayDir.xyz, rayDir.xyz);
         if(!IsFinite(directionLenSq) || directionLenSq <= 0.0f)
             return false;
-        return NwbOpticalSegmentOutsideBounds(
-            VectorSingle(ray.Origin, 0.0f),
-            VectorSingle((rayDir * Rsqrt(directionLenSq)).xyz, 0.0f),
-            ray.TMax,
-            boundsMin,
-            boundsMax
-        );
+        return NwbOpticalSegmentOutsideBounds(VectorSingle(ray.Origin, 0.0f), VectorSingle((rayDir * Rsqrt(directionLenSq)).xyz, 0.0f), ray.TMax, boundsMin, boundsMax);
     }
 
     [numthreads(s_ShaderHwTransparentGroupSize, s_ShaderHwTransparentGroupSize)]
@@ -52,10 +46,7 @@ class HardwareTransparentGatherPipeline{
             return;
         const u32 pixel = halfPixel.y * extent.x + halfPixel.x;
         RayDesc ray;
-        if(
-            NwbHwShadowBuildRay(params, deferredResources.loadUniform(), halfPixel, ray)
-            && !this.rayOutsideTransparentBounds(materialContextSlots.loadUniform(), ray)
-        ){
+        if(NwbHwShadowBuildRay(params, deferredResources.loadUniform(), halfPixel, ray) && !this.rayOutsideTransparentBounds(materialContextSlots.loadUniform(), ray)){
             NwbHwShadowCollect(tlas, ray, pixel, extent.x * extent.y, crossings, overflowList, overflowArgs);
         }
         else{

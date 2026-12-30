@@ -133,12 +133,7 @@ namespace GpuSpanDetail{
         }
     }
 
-    inline void ComputeLinearTexelCoords3D(
-        const f32 u, const f32 v, const f32 w,
-        const u32 width, const u32 height, const u32 depth,
-        i32& outX0, i32& outY0, i32& outZ0,
-        f32& outTx, f32& outTy, f32& outTz
-    )noexcept{
+    inline void ComputeLinearTexelCoords3D(const f32 u, const f32 v, const f32 w, const u32 width, const u32 height, const u32 depth, i32& outX0, i32& outY0, i32& outZ0, f32& outTx, f32& outTy, f32& outTz)noexcept{
         const SIMDVectorSingle uv = VectorSet(u, v, w, 0.0f);
         const SIMDVectorSingle dims = VectorSet(static_cast<f32>(width), static_cast<f32>(height), static_cast<f32>(depth), 1.0f);
         const SIMDVectorSingle scaled = VectorMultiplyAdd(uv, dims, VectorReplicate(-0.5f));
@@ -156,11 +151,7 @@ namespace GpuSpanDetail{
         outTz = fracs.z;
     }
 
-    inline void ComputeNearestTexelCoords3D(
-        const f32 u, const f32 v, const f32 w,
-        const u32 width, const u32 height, const u32 depth,
-        i32& outX0, i32& outY0, i32& outZ0
-    )noexcept{
+    inline void ComputeNearestTexelCoords3D(const f32 u, const f32 v, const f32 w, const u32 width, const u32 height, const u32 depth, i32& outX0, i32& outY0, i32& outZ0)noexcept{
         const SIMDVectorSingle uv = VectorSet(u, v, w, 0.0f);
         const SIMDVectorSingle dims = VectorSet(static_cast<f32>(width), static_cast<f32>(height), static_cast<f32>(depth), 1.0f);
         const SIMDVectorSingle floored = VectorFloor(VectorMultiply(uv, dims));
@@ -196,11 +187,7 @@ namespace GpuSpanDetail{
     }
 
     template<typename ValueT>
-    [[nodiscard]] inline ValueT TrilinearFilter(
-        const ValueT& c000, const ValueT& c100, const ValueT& c010, const ValueT& c110,
-        const ValueT& c001, const ValueT& c101, const ValueT& c011, const ValueT& c111,
-        const f32 tx, const f32 ty, const f32 tz
-    )noexcept{
+    [[nodiscard]] inline ValueT TrilinearFilter(const ValueT& c000, const ValueT& c100, const ValueT& c010, const ValueT& c110, const ValueT& c001, const ValueT& c101, const ValueT& c011, const ValueT& c111, const f32 tx, const f32 ty, const f32 tz)noexcept{
         const SIMDVectorSingle r00 = VectorLerp(LoadFilterFloatVec(c000), LoadFilterFloatVec(c100), tx);
         const SIMDVectorSingle r10 = VectorLerp(LoadFilterFloatVec(c010), LoadFilterFloatVec(c110), tx);
         const SIMDVectorSingle r01 = VectorLerp(LoadFilterFloatVec(c001), LoadFilterFloatVec(c101), tx);
@@ -227,21 +214,29 @@ namespace GpuSpanDetail{
             if constexpr(Channel == 0u)
                 return v.x;
             else if constexpr(Channel == 1u){
-                if constexpr(requires{ v.y; }) return v.y;
-                else return ScalarT{};
+                if constexpr(requires{ v.y; })
+                    return v.y;
+                else
+                    return ScalarT{};
             }
             else if constexpr(Channel == 2u){
-                if constexpr(requires{ v.z; }) return v.z;
-                else return ScalarT{};
+                if constexpr(requires{ v.z; })
+                    return v.z;
+                else
+                    return ScalarT{};
             }
             else{
-                if constexpr(requires{ v.w; }) return v.w;
-                else return ScalarT{};
+                if constexpr(requires{ v.w; })
+                    return v.w;
+                else
+                    return ScalarT{};
             }
         }
         else{
-            if constexpr(Channel == 0u) return v;
-            else return ValueT{};
+            if constexpr(Channel == 0u)
+                return v;
+            else
+                return ValueT{};
         }
     }
 
@@ -291,12 +286,7 @@ namespace GpuSpanDetail{
     }
 
     template<typename ValueT, typename TexT, typename SampleMipFn>
-    [[nodiscard]] inline ValueT SampleMipFiltered(
-        const TexT& tex,
-        const GpuCpuSampler& sampler,
-        const f32 lod,
-        SampleMipFn&& sampleSingleMip
-    )noexcept{
+    [[nodiscard]] inline ValueT SampleMipFiltered(const TexT& tex, const GpuCpuSampler& sampler, const f32 lod, SampleMipFn&& sampleSingleMip)noexcept{
         if(!tex.valid())
             return ValueT{};
         const u32 mCount = tex.mipCount();
@@ -318,10 +308,7 @@ namespace GpuSpanDetail{
                 return out;
             }
         }
-        const u32 nearestMip = Min<u32>(
-            static_cast<u32>(VectorGetX(VectorFloor(VectorAdd(VectorReplicate(clampedLod), VectorReplicate(0.5f))))),
-            maxMip
-        );
+        const u32 nearestMip = Min<u32>(static_cast<u32>(VectorGetX(VectorFloor(VectorAdd(VectorReplicate(clampedLod), VectorReplicate(0.5f))))), maxMip);
         return sampleSingleMip(tex.mipView(nearestMip));
     }
 

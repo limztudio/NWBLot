@@ -190,11 +190,7 @@ void EnvApplyFluidBuoyancyKernel(
         const f32 dispMass = flBoundsMaxDens.w * subVol;
         VectorSingle fluidForce = VectorSingle(0.0f);
         VectorSingle forceAtCob = VectorSingle(0.0f);
-        NwbPhysicsSubsysComputeFluidDragLiftForce(
-            fl, bodyMass, subFrac, areaEst * subFrac, dispMass, invDt, grav, simInvIWorld1.z,
-            localFlowVel, bodyLinVel + Cross(bodyAngVel.xyz, relCob.xyz), localSurfN,
-            fluidForce, forceAtCob
-        );
+        NwbPhysicsSubsysComputeFluidDragLiftForce(fl, bodyMass, subFrac, areaEst * subFrac, dispMass, invDt, grav, simInvIWorld1.z, localFlowVel, bodyLinVel + Cross(bodyAngVel.xyz, relCob.xyz), localSurfN, fluidForce, forceAtCob);
         addForce += fluidForce;
         addTorque += Cross(relCob.xyz, forceAtCob.xyz);
 
@@ -214,21 +210,7 @@ void EnvApplyFluidBuoyancyKernel(
         const f32 impactSpeed = Max(0.0f, -Dot(bodyLinVel.xyz, localSurfN.xyz));
         const f32 impactImpulse = bodyMass * impactSpeed;
         if(maxEvents > 0u && events.valid() && prepCounters.valid() && subFrac > 1.0e-5f)
-            NwbPhysicsEmitEvent(
-                prepCounters,
-                events,
-                maxEvents,
-                s_GpuEventFluidSplash,
-                tid,
-                fl.fluidIndex,
-                0u,
-                VectorSingle(cob.xyz, subFrac),
-                VectorSingle(localSurfN.xyz, impactSpeed),
-                tid,
-                fl.fluidIndex,
-                impactImpulse,
-                0u
-            );
+            NwbPhysicsEmitEvent(prepCounters, events, maxEvents, s_GpuEventFluidSplash, tid, fl.fluidIndex, 0u, VectorSingle(cob.xyz, subFrac), VectorSingle(localSurfN.xyz, impactSpeed), tid, fl.fluidIndex, impactImpulse, 0u);
     }
     NwbPhysicsSubsysCommitResidentForceTorque(maxEvents, tid, addForce, addTorque, bodySims, bodyStates, prepCounters, events, sim, st, bFlags);
 }

@@ -120,11 +120,7 @@ ReferenceResolutionContext::ReferenceResolutionContext(
     , m_resolvingVariableHashes(AddSize(inDoc.declarations().size(), inDoc.declarations().size()), Hasher<NameHash>(), EqualTo<NameHash>(), inScratchArena)
 {}
 
-Expected<Metascript::Value> ReferenceResolutionContext::resolveValue(
-    const Metascript::Value& source,
-    Metascript::MetaArena& valueArena,
-    ScratchNameHashSet* const referencedAssetVariableHashes
-){
+Expected<Metascript::Value> ReferenceResolutionContext::resolveValue(const Metascript::Value& source, Metascript::MetaArena& valueArena, ScratchNameHashSet* const referencedAssetVariableHashes){
     if(source.isReference())
         return resolveReference(source, valueArena, referencedAssetVariableHashes);
     if(source.isList())
@@ -137,11 +133,7 @@ Expected<Metascript::Value> ReferenceResolutionContext::resolveValue(
     return result;
 }
 
-Expected<ExpandedAssetMetadata> ReferenceResolutionContext::expandItemDeclaration(
-    const Metascript::Document::Declaration& itemDeclaration,
-    const TStringView diagnosticPrefix,
-    const NameHash* const activeItemHash
-){
+Expected<ExpandedAssetMetadata> ReferenceResolutionContext::expandItemDeclaration(const Metascript::Document::Declaration& itemDeclaration, const TStringView diagnosticPrefix, const NameHash* const activeItemHash){
     const AStringView variableName = itemDeclaration.variable;
     const Metascript::Value* const itemValue = m_doc.findVariable(variableName);
     if(!itemValue){
@@ -169,11 +161,7 @@ Expected<ExpandedAssetMetadata> ReferenceResolutionContext::expandItemDeclaratio
     return ExpandedAssetMetadata{ *assetType ? **assetType : s_NameNone, virtualPath->identity, Move(*resolvedItemValue) };
 }
 
-Expected<Metascript::Value> ReferenceResolutionContext::resolveList(
-    const Metascript::Value& source,
-    Metascript::MetaArena& valueArena,
-    ScratchNameHashSet* const referencedAssetVariableHashes
-){
+Expected<Metascript::Value> ReferenceResolutionContext::resolveList(const Metascript::Value& source, Metascript::MetaArena& valueArena, ScratchNameHashSet* const referencedAssetVariableHashes){
     Metascript::Value result(valueArena);
     result.makeList();
     result.asList().reserve(source.asList().size());
@@ -186,11 +174,7 @@ Expected<Metascript::Value> ReferenceResolutionContext::resolveList(
     return result;
 }
 
-Expected<Metascript::Value> ReferenceResolutionContext::resolveMap(
-    const Metascript::Value& source,
-    Metascript::MetaArena& valueArena,
-    ScratchNameHashSet* const referencedAssetVariableHashes
-){
+Expected<Metascript::Value> ReferenceResolutionContext::resolveMap(const Metascript::Value& source, Metascript::MetaArena& valueArena, ScratchNameHashSet* const referencedAssetVariableHashes){
     Metascript::Value result(valueArena);
     result.makeMap();
     result.asMap().reserve(source.asMap().size());
@@ -228,11 +212,7 @@ Expected<Metascript::Value> ReferenceResolutionContext::resolveDeclaredVariableV
     return resolved;
 }
 
-Expected<Metascript::Value> ReferenceResolutionContext::resolveReference(
-    const Metascript::Value& source,
-    Metascript::MetaArena& valueArena,
-    ScratchNameHashSet* const referencedAssetVariableHashes
-){
+Expected<Metascript::Value> ReferenceResolutionContext::resolveReference(const Metascript::Value& source, Metascript::MetaArena& valueArena, ScratchNameHashSet* const referencedAssetVariableHashes){
     const Metascript::MStringView reference = source.asReference();
     const Metascript::Document::Declaration* declaration = m_declarations.find(reference);
     if(!declaration){
@@ -247,28 +227,12 @@ Expected<Metascript::Value> ReferenceResolutionContext::resolveReference(
     }
     const NameHash variableHash = *variableHashResult;
     if(m_assetVariableHashes.find(variableHash) == m_assetVariableHashes.end()){
-        return resolveDeclaredVariableValue(
-            *declaration,
-            variableHash,
-            reference,
-            s_AssetBunchDiagnosticPrefix,
-            FOUNDATION_TEXT("cyclic local metadata reference"),
-            valueArena,
-            referencedAssetVariableHashes
-        );
+        return resolveDeclaredVariableValue(*declaration, variableHash, reference, s_AssetBunchDiagnosticPrefix, FOUNDATION_TEXT("cyclic local metadata reference"), valueArena, referencedAssetVariableHashes);
     }
 
     if(referencedAssetVariableHashes){
         if(referencedAssetVariableHashes->insert(variableHash).second){
-            const auto nestedResolved = resolveDeclaredVariableValue(
-                *declaration,
-                variableHash,
-                reference,
-                s_CompositeAssetDiagnosticPrefix,
-                FOUNDATION_TEXT("cyclic asset reference"),
-                valueArena,
-                referencedAssetVariableHashes
-            );
+            const auto nestedResolved = resolveDeclaredVariableValue(*declaration, variableHash, reference, s_CompositeAssetDiagnosticPrefix, FOUNDATION_TEXT("cyclic asset reference"), valueArena, referencedAssetVariableHashes);
             if(!nestedResolved)
                 return MakeUnexpected(Failure{});
         }

@@ -247,7 +247,9 @@ struct KeyboardInputResult{
     b8 blocksText = false;
 
     constexpr KeyboardInputResult(const b8 consumedValue = false, const b8 blocksTextValue = false)noexcept
-        : consumed(consumedValue), blocksText(blocksTextValue){}
+        : consumed(consumedValue)
+        , blocksText(blocksTextValue)
+    {}
 };
 
 interface IInputEventHandler{

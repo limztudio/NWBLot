@@ -62,14 +62,7 @@ namespace __hidden_gpu_command_ir_raster_lowering{
     CommandList& commandList,
     GpuCommandIrDetail::BackendRasterReplayState& state
 )noexcept{
-    if(
-        owner.recordIndex != recordIndex
-        || !owner.pipeline
-        || !owner.framebuffer
-        || owner.pipeline.get() != graph.graphicsPipelineFor(pipeline)
-        || owner.colorAttachment != colorAttachment
-        || owner.vertexBuffers.size() != wire.vertexBindingCount
-    )
+    if(owner.recordIndex != recordIndex || !owner.pipeline || !owner.framebuffer || owner.pipeline.get() != graph.graphicsPipelineFor(pipeline) || owner.colorAttachment != colorAttachment || owner.vertexBuffers.size() != wire.vertexBindingCount)
         return GpuCommandIrReplayError::InvalidRasterOwner;
 
     Device& device = commandList.getDevice();
@@ -129,11 +122,7 @@ namespace __hidden_gpu_command_ir_raster_lowering{
     return ValidateBuffer(ResourceStates::IndexBuffer, queue, *index, commandList);
 }
 
-[[nodiscard]] static GpuCommandIrReplayError::Enum ValidateDraw(
-    const GpuCommandIrWireOpcode::Enum opcode,
-    const GpuCommandIrDrawRecord& draw,
-    const GpuCommandIrDetail::BackendRasterReplayState& state
-)noexcept{
+[[nodiscard]] static GpuCommandIrReplayError::Enum ValidateDraw(const GpuCommandIrWireOpcode::Enum opcode, const GpuCommandIrDrawRecord& draw, const GpuCommandIrDetail::BackendRasterReplayState& state)noexcept{
     const b8 indexed = opcode == GpuCommandIrWireOpcode::DrawIndexed;
     if(indexed){
         FOUNDATION_ASSERT(state.cachedIndexBufferDesc);
@@ -192,10 +181,7 @@ GpuCommandIrReplayError::Enum ValidateRasterWireBackendOperand(
         const u8* const vertexPtr = wire.vertexBindingCount != 0u ? blobBytes.data() + static_cast<usize>(wire.blobOffsetBytes) : nullptr;
         const GpuGraphPipelineId pipeline{ .generation = generation, .index = wire.pipelineIndex };
         const GpuGraphResourceId colorAttachment{ .generation = generation, .index = wire.colorAttachmentIndex };
-        const GpuGraphResourceId indexResource = wire.indexResourceIndex != Limit<u32>::s_Max
-            ? GpuGraphResourceId{ .generation = generation, .index = wire.indexResourceIndex }
-            : GpuGraphResourceId{}
-        ;
+        const GpuGraphResourceId indexResource = wire.indexResourceIndex != Limit<u32>::s_Max ? GpuGraphResourceId{ .generation = generation, .index = wire.indexResourceIndex } : GpuGraphResourceId{};
         const Viewport viewport{ wire.viewportMinX, wire.viewportMaxX, wire.viewportMinY, wire.viewportMaxY, wire.viewportMinZ, wire.viewportMaxZ };
         const Format::Enum indexFormat = static_cast<Format::Enum>(wire.indexFormat);
 
@@ -262,20 +248,7 @@ GpuCommandIrReplayError::Enum ValidateRasterWireBackendOperand(
             return GpuCommandIrReplayError::None;
         }
 
-        const GpuCommandIrReplayError::Enum error = __hidden_gpu_command_ir_raster_lowering::ValidateStateOwner(
-            wire,
-            vertexPtr,
-            pipeline,
-            colorAttachment,
-            indexResource,
-            viewport,
-            *owner,
-            graph,
-            queue,
-            recordIndex,
-            commandList,
-            state
-        );
+        const GpuCommandIrReplayError::Enum error = __hidden_gpu_command_ir_raster_lowering::ValidateStateOwner(wire, vertexPtr, pipeline, colorAttachment, indexResource, viewport, *owner, graph, queue, recordIndex, commandList, state);
         if(error != GpuCommandIrReplayError::None)
             return error;
 
@@ -402,13 +375,7 @@ GpuCommandIrReplayError::Enum ValidateRasterWireBackendOperand(
     }
 }
 
-void LowerSetGraphicsStateWireRecord(
-    const u8* const recordPtr,
-    const GpuCommandIrRasterStateOwner& owner,
-    const BinaryByteView blobBytes,
-    CommandList& commandList,
-    GraphicsState& reusableState
-){
+void LowerSetGraphicsStateWireRecord(const u8* const recordPtr, const GpuCommandIrRasterStateOwner& owner, const BinaryByteView blobBytes, CommandList& commandList, GraphicsState& reusableState){
     const auto wire = ReadWirePod<GpuCommandIrSetGraphicsStateRecord>(recordPtr);
     FOUNDATION_ASSERT(owner.pipeline && owner.framebuffer);
     reusableState.pipeline = owner.pipeline.get();

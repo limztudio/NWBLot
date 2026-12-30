@@ -189,10 +189,7 @@ b8 ExtractAdhdShaderMetadata(
     return true;
 }
 
-b8 ExtractAdhdShaderMetadata(
-    const Path sourcePath, const Path repoRoot, const StringView virtualSourcePath, const Span<StringView> reservedDefines, const StringView meshComputeEmulationDefine,
-    mut Vector<AdhdExtractedShaderEntry> entries, mut String message
-){
+b8 ExtractAdhdShaderMetadata(const Path sourcePath, const Path repoRoot, const StringView virtualSourcePath, const Span<StringView> reservedDefines, const StringView meshComputeEmulationDefine, mut Vector<AdhdExtractedShaderEntry> entries, mut String message){
     Vector<Path> directories;
     if(!repoRoot.empty())
         AppendOwnedPath(directories, repoRoot);

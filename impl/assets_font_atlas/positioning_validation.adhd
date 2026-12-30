@@ -74,7 +74,12 @@ class FontAtlasTableValidator{
                 for(u32 pair = 0u; pair < pairs; ++pair){
                     const u64 record = set + s_FontAtlasOtU16Bytes + cast<u64>(pair) * (stride + s_FontAtlasOtU16Bytes);
                     const u32 second = cast<u32>(this.m_reader.u16At(record));
-                    if(second >= this.m_reader.glyphCount() || (pair > 0u && second <= previous) || !this.m_reader.value(record + s_FontAtlasOtU16Bytes, firstFormat, set) || !this.m_reader.value(record + s_FontAtlasOtU16Bytes + this.m_reader.valueSize(firstFormat), secondFormat, set))
+                    if(
+                        second >= this.m_reader.glyphCount()
+                        || (pair > 0u && second <= previous)
+                        || !this.m_reader.value(record + s_FontAtlasOtU16Bytes, firstFormat, set)
+                        || !this.m_reader.value(record + s_FontAtlasOtU16Bytes + this.m_reader.valueSize(firstFormat), secondFormat, set)
+                    )
                         return false;
                     previous = second;
                 }
@@ -130,7 +135,12 @@ class FontAtlasTableValidator{
                 return false;
             if(format == 1u)
                 return this.m_reader.value(offset + s_FontAtlasSinglePosHeaderBytes, valueFormat, offset);
-            if(format != s_FontAtlasSinglePosArrayFormat || !this.m_reader.range(offset, s_FontAtlasSinglePosArrayHeaderBytes) || count.value() != cast<u32>(this.m_reader.u16At(offset + s_FontAtlasSinglePosValueCountOffset)) || !this.m_reader.spend(count.value()))
+            if(
+                format != s_FontAtlasSinglePosArrayFormat
+                || !this.m_reader.range(offset, s_FontAtlasSinglePosArrayHeaderBytes)
+                || count.value() != cast<u32>(this.m_reader.u16At(offset + s_FontAtlasSinglePosValueCountOffset))
+                || !this.m_reader.spend(count.value())
+            )
                 return false;
             for(u32 index = 0u; index < count.value(); ++index)
                 if(!this.m_reader.value(offset + s_FontAtlasSinglePosArrayHeaderBytes + cast<u64>(index) * this.m_reader.valueSize(valueFormat), valueFormat, offset))
@@ -188,21 +198,9 @@ b8 ValidateFontAtlasPositioningTableBytes(const u32 tag, const Span<u8> bytes, c
     return valid;
 }
 
-b8 ValidateFontAtlasPositioningTableEntry(
-    const u32 tag,
-    const Span<u8> tableBytes,
-    const Span<u8> expectedSha256Bytes,
-    const u32 sourceGlyphCount,
-    mut u32 inOutPreviousTag,
-    mut u64 inOutPositioningBytes
-){
+b8 ValidateFontAtlasPositioningTableEntry(const u32 tag, const Span<u8> tableBytes, const Span<u8> expectedSha256Bytes, const u32 sourceGlyphCount, mut u32 inOutPreviousTag, mut u64 inOutPositioningBytes){
     inOutPositioningBytes += cast<u64>(tableBytes.size());
-    if(
-        tag <= inOutPreviousTag
-        || inOutPositioningBytes > cast<u64>(s_FontAtlasMaxPositioningBytes)
-        || !DoesFontAtlasDigestMatchBytes(tableBytes, expectedSha256Bytes)
-        || !ValidateFontAtlasPositioningTableBytes(tag, tableBytes, sourceGlyphCount)
-    ){
+    if(tag <= inOutPreviousTag || inOutPositioningBytes > cast<u64>(s_FontAtlasMaxPositioningBytes) || !DoesFontAtlasDigestMatchBytes(tableBytes, expectedSha256Bytes) || !ValidateFontAtlasPositioningTableBytes(tag, tableBytes, sourceGlyphCount)){
         error("FontAtlas validation failed: positioning order, bounds, hash, or structure");
         return false;
     }
@@ -210,12 +208,7 @@ b8 ValidateFontAtlasPositioningTableEntry(
     return true;
 }
 
-Expected<Span<u8>> FindFontAtlasSourcePositioningTableBytes(
-    const FontSfntDirectory directory,
-    const u32 tag,
-    const u32 sourceGlyphCount,
-    mut u64 inOutTotalBytes
-){
+Expected<Span<u8>> FindFontAtlasSourcePositioningTableBytes(const FontSfntDirectory directory, const u32 tag, const u32 sourceGlyphCount, mut u64 inOutTotalBytes){
     for(u16 index = 0u; index < directory.tableCount(); ++index){
         const Expected<u32> tableTag = directory.tableTag(cast<usize>(index));
         if(!tableTag.has_value())
@@ -251,12 +244,7 @@ Expected<FontSfntDirectory> ValidateFontAtlasSourceHeaderAndMetrics(
     const u32 payloadUnitsPerEm,
     const u32 payloadSourceGlyphCount
 ){
-    if(
-        payloadFontName != fontVirtualPath
-        || payloadFaceIndex != fontFaceIndex
-        || !DoesFontAtlasDigestMatchBytes(sourceBytes, payloadFontSha256Bytes)
-        || sourceBytes.size() < s_FontSfntHeaderBytes
-    ){
+    if(payloadFontName != fontVirtualPath || payloadFaceIndex != fontFaceIndex || !DoesFontAtlasDigestMatchBytes(sourceBytes, payloadFontSha256Bytes) || sourceBytes.size() < s_FontSfntHeaderBytes){
         error("FontAtlas source match failed: font identity, source hash, or face index differs");
         return MakeUnexpected(Failure());
     }

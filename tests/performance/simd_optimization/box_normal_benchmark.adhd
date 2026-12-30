@@ -323,15 +323,7 @@ u32 VerifyBoxNormalSingle(){
             if(!equal){
                 ++failures;
                 if(failures <= 8u){
-                    WriteBenchmarkStdout(StringFormat(
-                        "mismatch precision=4 mode={} index={} flags={}/{} errno={}/{}\n",
-                        mode,
-                        index,
-                        originalFlags,
-                        candidateFlags,
-                        originalErrno,
-                        candidateErrno
-                    ));
+                    WriteBenchmarkStdout(StringFormat("mismatch precision=4 mode={} index={} flags={}/{} errno={}/{}\n", mode, index, originalFlags, candidateFlags, originalErrno, candidateErrno));
                 }
             }
         }
@@ -366,15 +358,7 @@ u32 VerifyBoxNormalDouble(){
             if(!equal){
                 ++failures;
                 if(failures <= 8u){
-                    WriteBenchmarkStdout(StringFormat(
-                        "mismatch precision=8 mode={} index={} flags={}/{} errno={}/{}\n",
-                        mode,
-                        index,
-                        originalFlags,
-                        candidateFlags,
-                        originalErrno,
-                        candidateErrno
-                    ));
+                    WriteBenchmarkStdout(StringFormat("mismatch precision=8 mode={} index={} flags={}/{} errno={}/{}\n", mode, index, originalFlags, candidateFlags, originalErrno, candidateErrno));
                 }
             }
         }
@@ -415,14 +399,7 @@ i32 MeasureBoxNormalSingle(const b8 candidate, const b8 latency, const usize ite
     const u64 checksum = DispatchBoxNormalSingleWorkload(data, candidate, latency, iterations);
     const f64 elapsedNs = DurationInNS<f64>(TimerNow(), begin);
     const f64 seconds = elapsedNs / s_NanosecondsPerSecond;
-    WriteBenchmarkStdout(StringFormat(
-        "{{\"precision\":4,\"candidate\":{},\"latency\":{},\"iterations\":{},\"seconds\":{:.17g},\"checksum\":{}}}\n",
-        BoolToBoxNormalFlag(candidate),
-        BoolToBoxNormalFlag(latency),
-        iterations,
-        seconds,
-        checksum
-    ));
+    WriteBenchmarkStdout(StringFormat("{{\"precision\":4,\"candidate\":{},\"latency\":{},\"iterations\":{},\"seconds\":{:.17g},\"checksum\":{}}}\n", BoolToBoxNormalFlag(candidate), BoolToBoxNormalFlag(latency), iterations, seconds, checksum));
     return 0;
 }
 
@@ -433,14 +410,7 @@ i32 MeasureBoxNormalDouble(const b8 candidate, const b8 latency, const usize ite
     const u64 checksum = DispatchBoxNormalDoubleWorkload(data, candidate, latency, iterations);
     const f64 elapsedNs = DurationInNS<f64>(TimerNow(), begin);
     const f64 seconds = elapsedNs / s_NanosecondsPerSecond;
-    WriteBenchmarkStdout(StringFormat(
-        "{{\"precision\":8,\"candidate\":{},\"latency\":{},\"iterations\":{},\"seconds\":{:.17g},\"checksum\":{}}}\n",
-        BoolToBoxNormalFlag(candidate),
-        BoolToBoxNormalFlag(latency),
-        iterations,
-        seconds,
-        checksum
-    ));
+    WriteBenchmarkStdout(StringFormat("{{\"precision\":8,\"candidate\":{},\"latency\":{},\"iterations\":{},\"seconds\":{:.17g},\"checksum\":{}}}\n", BoolToBoxNormalFlag(candidate), BoolToBoxNormalFlag(latency), iterations, seconds, checksum));
     return 0;
 }
 

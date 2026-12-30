@@ -26,10 +26,7 @@ VectorSingle LoadUfbxVector(const UfbxVec3 value){
 }
 
 b8 IsFiniteFbxMatrix4x4(const MatrixSingle matrix){
-    return IsFiniteSkeletonJointRow(matrix[0u])
-        && IsFiniteSkeletonJointRow(matrix[1u])
-        && IsFiniteSkeletonJointRow(matrix[2u])
-        && IsFiniteSkeletonJointRow(matrix[3u]);
+    return IsFiniteSkeletonJointRow(matrix[0u]) && IsFiniteSkeletonJointRow(matrix[1u]) && IsFiniteSkeletonJointRow(matrix[2u]) && IsFiniteSkeletonJointRow(matrix[3u]);
 }
 
 b8 TryInvertFbxJointMatrix(const MatrixSingle matrix, mut MatrixSingle outMatrix){
@@ -45,12 +42,7 @@ b8 TryInvertFbxJointMatrix(const MatrixSingle matrix, mut MatrixSingle outMatrix
     return true;
 }
 
-b8 TryBuildFbxLocalBindPoseMatrix(
-    const MatrixSingle globalBindPose,
-    const b8 hasParentGlobalBindPose,
-    const MatrixSingle parentGlobalBindPose,
-    mut MatrixSingle outMatrix
-){
+b8 TryBuildFbxLocalBindPoseMatrix(const MatrixSingle globalBindPose, const b8 hasParentGlobalBindPose, const MatrixSingle parentGlobalBindPose, mut MatrixSingle outMatrix){
     if(!IsFiniteFbxMatrix4x4(globalBindPose))
         return false;
     if(!hasParentGlobalBindPose){
@@ -72,31 +64,11 @@ b8 IsFiniteFbxMatrixDoubleRow(const VectorDouble row){
 }
 
 b8 FiniteUfbxMatrix(const MatrixDouble matrix){
-    return IsFiniteFbxMatrixDoubleRow(matrix[0u])
-        && IsFiniteFbxMatrixDoubleRow(matrix[1u])
-        && IsFiniteFbxMatrixDoubleRow(matrix[2u]);
+    return IsFiniteFbxMatrixDoubleRow(matrix[0u]) && IsFiniteFbxMatrixDoubleRow(matrix[1u]) && IsFiniteFbxMatrixDoubleRow(matrix[2u]);
 }
 
-MatrixDouble MakeUfbxMatrixDouble(
-    const f64 m00,
-    const f64 m01,
-    const f64 m02,
-    const f64 m03,
-    const f64 m10,
-    const f64 m11,
-    const f64 m12,
-    const f64 m13,
-    const f64 m20,
-    const f64 m21,
-    const f64 m22,
-    const f64 m23
-){
-    return MatrixDouble(
-        VectorDouble(m00, m01, m02, m03),
-        VectorDouble(m10, m11, m12, m13),
-        VectorDouble(m20, m21, m22, m23),
-        VectorDouble(0.0, 0.0, 0.0, 1.0)
-    );
+MatrixDouble MakeUfbxMatrixDouble(const f64 m00, const f64 m01, const f64 m02, const f64 m03, const f64 m10, const f64 m11, const f64 m12, const f64 m13, const f64 m20, const f64 m21, const f64 m22, const f64 m23){
+    return MatrixDouble(VectorDouble(m00, m01, m02, m03), VectorDouble(m10, m11, m12, m13), VectorDouble(m20, m21, m22, m23), VectorDouble(0.0, 0.0, 0.0, 1.0));
 }
 
 MatrixDouble LoadUfbxMatrix(const UfbxMatrix matrix){
@@ -112,12 +84,7 @@ VectorSingle ConvertFbxJointRowDoubleToSingle(const VectorDouble row){
 }
 
 MatrixSingle ConvertJointMatrix(const MatrixDouble matrix){
-    return MatrixSingle(
-        ConvertFbxJointRowDoubleToSingle(matrix[0u]),
-        ConvertFbxJointRowDoubleToSingle(matrix[1u]),
-        ConvertFbxJointRowDoubleToSingle(matrix[2u]),
-        VectorSingle(0.0f, 0.0f, 0.0f, 1.0f)
-    );
+    return MatrixSingle(ConvertFbxJointRowDoubleToSingle(matrix[0u]), ConvertFbxJointRowDoubleToSingle(matrix[1u]), ConvertFbxJointRowDoubleToSingle(matrix[2u]), VectorSingle(0.0f, 0.0f, 0.0f, 1.0f));
 }
 
 b8 TryConvertFbxInverseBindMatrix(const MatrixDouble inverseBindDouble, const f64 determinant, mut MatrixSingle outMatrix){

@@ -18,10 +18,7 @@ class PositionAlignedSkinnedMeshStreamsResult{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Vector<SourceVertexRef> CompactSourceVertexRefsWithoutTangents(
-    const Span<SourceVertexRef> sourceVertexRefs,
-    mut Span<u32> inOutIndices
-){
+Vector<SourceVertexRef> CompactSourceVertexRefsWithoutTangents(const Span<SourceVertexRef> sourceVertexRefs, mut Span<u32> inOutIndices){
     HashMap<SourceVertexRef, u32> compactLookup;
     compactLookup.reserve(sourceVertexRefs.size());
     Vector<SourceVertexRef> compactVertexRefs;
@@ -69,11 +66,7 @@ b8 EnsureTriangleIndexScratchCapacityCount(const usize maxFaceTriangles, mut Vec
     return true;
 }
 
-Expected<PositionAlignedSkinnedMeshStreamsResult> BuildPositionAlignedSkinnedMeshStreams(
-    const Span<Vec3> sourcePositions,
-    const Span<MeshSkinInfluence> sourceSkin,
-    const Span<SourceVertexRef> sourceVertexRefs
-){
+Expected<PositionAlignedSkinnedMeshStreamsResult> BuildPositionAlignedSkinnedMeshStreams(const Span<Vec3> sourcePositions, const Span<MeshSkinInfluence> sourceSkin, const Span<SourceVertexRef> sourceVertexRefs){
     PositionAlignedSkinnedMeshStreamsResult out;
     out.vertexRefs.reserve(sourceVertexRefs.size());
     out.positions.reserve(sourceVertexRefs.size());
@@ -107,15 +100,7 @@ Expected<PositionAlignedSkinnedMeshStreamsResult> BuildPositionAlignedSkinnedMes
     return out;
 }
 
-b8 RemapSourceVertexRefs(
-    const Span<u32> positions,
-    const Span<u32> normals,
-    const Span<u32> tangents,
-    const Span<u32> uv0,
-    const Span<u32> colors,
-    const Span<u32> skin,
-    mut Span<SourceVertexRef> inOutVertexRefs
-){
+b8 RemapSourceVertexRefs(const Span<u32> positions, const Span<u32> normals, const Span<u32> tangents, const Span<u32> uv0, const Span<u32> colors, const Span<u32> skin, mut Span<SourceVertexRef> inOutVertexRefs){
     for(usize i = 0u; i < inOutVertexRefs.size(); ++i){
         SourceVertexRef ref = inOutVertexRefs[i];
         if(!RemapSourceVertexRef(positions, normals, tangents, uv0, colors, skin, ref))

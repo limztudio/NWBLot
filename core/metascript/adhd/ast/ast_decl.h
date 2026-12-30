@@ -35,13 +35,7 @@ struct EnumEntry{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] constexpr b8 IsDeclCppExtern(
-    const b8 isExtern,
-    const b8 isSlangExtern,
-    const MStringView cppRequiredHeader,
-    const MStringView cppExportName,
-    const b8 hasCppExternParent = false
-)noexcept{
+[[nodiscard]] constexpr b8 IsDeclCppExtern(const b8 isExtern, const b8 isSlangExtern, const MStringView cppRequiredHeader, const MStringView cppExportName, const b8 hasCppExternParent = false)noexcept{
     return isExtern && (!isSlangExtern || !cppRequiredHeader.empty() || !cppExportName.empty() || hasCppExternParent);
 }
 
@@ -1069,15 +1063,7 @@ template<typename DeclT>
 }
 
 [[nodiscard]] constexpr b8 HasShaderParamAttrs(const ParamDecl& param)noexcept{
-    return
-        !param.shaderSemantic.empty()
-        || param.isGloballyCoherent
-        || param.isShaderPayload
-        || param.isShaderRecord
-        || param.isPatchConstantInput
-        || param.geometryInputPrimitive != GeometryInputPrimitiveKind::None
-        || param.shaderInterpolationMask != 0u
-    ;
+    return !param.shaderSemantic.empty() || param.isGloballyCoherent || param.isShaderPayload || param.isShaderRecord || param.isPatchConstantInput || param.geometryInputPrimitive != GeometryInputPrimitiveKind::None || param.shaderInterpolationMask != 0u;
 }
 
 [[nodiscard]] constexpr b8 HasShaderMethodAttrs(const MethodDecl& method, const b8 includeGpuKernel = false)noexcept{

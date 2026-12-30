@@ -16,12 +16,7 @@ GpuGraphResourceId MakeGpuResourceId(const u64 generation, const u32 index){
     return id;
 }
 
-QueueSubmissionToken MakeGpuSubmissionToken(
-    const u64 value,
-    const u16 physicalQueueIndex,
-    const u16 deviceGeneration,
-    const CommandQueue queue
-){
+QueueSubmissionToken MakeGpuSubmissionToken(const u64 value, const u16 physicalQueueIndex, const u16 deviceGeneration, const CommandQueue queue){
     QueueSubmissionToken token = QueueSubmissionToken();
     token.value = value;
     token.physicalQueueIndex = physicalQueueIndex;

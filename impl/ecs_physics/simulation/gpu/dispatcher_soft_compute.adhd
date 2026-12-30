@@ -117,14 +117,7 @@ b8 RecordGpuSoftBodyStepCompute(mut GpuKernelCommandContext ctx, const PhysicsSo
     const u32 pGroups = ComputeDispatchGroups(params.particleCount);
 
     if(params.useResidentAwakeShapes){
-        if(!DispatchBroadphaseUpdateAabbsKernel(
-            ctx,
-            params.resPoses,
-            params.resShapes,
-            params.resAabbs,
-            params.resAwakeShapeCount,
-            params.resAwakeShapeOffset
-        ))
+        if(!DispatchBroadphaseUpdateAabbsKernel(ctx, params.resPoses, params.resShapes, params.resAabbs, params.resAwakeShapeCount, params.resAwakeShapeOffset))
             return false;
     }
 
@@ -251,18 +244,7 @@ b8 RecordGpuSoftBodyStepCompute(mut GpuKernelCommandContext ctx, const PhysicsSo
                         params.shapeOut
                     ))
                         return false;
-                    if(!GpuDispatchGroups(
-                        ctx,
-                        SoftPressureMergePipeline,
-                        1u,
-                        1u,
-                        1u,
-                        wgCount,
-                        resetLambdaFlag,
-                        params.pressureTargetVol,
-                        pressureAlphaTilde,
-                        params.shapeOut
-                    ))
+                    if(!GpuDispatchGroups(ctx, SoftPressureMergePipeline, 1u, 1u, 1u, wgCount, resetLambdaFlag, params.pressureTargetVol, pressureAlphaTilde, params.shapeOut))
                         return false;
                 }
                 if(!GpuDispatch(ctx, SoftPressureApplyKernel, params.particleCount, curPos, params.pressureGrad, params.shapeOut))

@@ -19,19 +19,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsRejectedReusedEmulationOutputHandoff(
-    const b8 emulationOutputReused,
-    const b8 emulationOutputEntryStateGraphOwned,
-    const b8 csgEmulationOutputEntryStateGraphOwned
-){
+b8 IsRejectedReusedEmulationOutputHandoff(const b8 emulationOutputReused, const b8 emulationOutputEntryStateGraphOwned, const b8 csgEmulationOutputEntryStateGraphOwned){
     return emulationOutputReused && (!emulationOutputEntryStateGraphOwned || csgEmulationOutputEntryStateGraphOwned);
 }
 
-b8 UsesSplitEmulationTiming(
-    const b8 emulationOutputEntryStateGraphOwned,
-    const b8 csgEmulationOutputEntryStateGraphOwned,
-    const b8 emulationOutputReused
-){
+b8 UsesSplitEmulationTiming(const b8 emulationOutputEntryStateGraphOwned, const b8 csgEmulationOutputEntryStateGraphOwned, const b8 emulationOutputReused){
     return (emulationOutputEntryStateGraphOwned || csgEmulationOutputEntryStateGraphOwned) && !emulationOutputReused;
 }
 
@@ -115,17 +107,7 @@ b8 MaterialPassDrawRecorder::setMaterialPassDrawPushConstantsPrepared(
         csgContextHeapSlot = clipContextHeapSlot.value();
     }
     if(usesAvboit){
-        SetTransparentDrawPushConstants(
-            context.commandList,
-            mesh.meshletCount,
-            drawItem.instanceIndex,
-            drawItem.materialConstantByteOffset,
-            context.viewportState,
-            context.avboitTargets.value(),
-            baseFrameHeapSlots,
-            dispatchFlags,
-            csgContextHeapSlot
-        );
+        SetTransparentDrawPushConstants(context.commandList, mesh.meshletCount, drawItem.instanceIndex, drawItem.materialConstantByteOffset, context.viewportState, context.avboitTargets.value(), baseFrameHeapSlots, dispatchFlags, csgContextHeapSlot);
         return true;
     }
 
@@ -148,16 +130,7 @@ void MaterialPassDrawRecorder::dispatchComputeMaterialPassDrawItemPrepared(
         drawItem.materialConstantByteOffset,
         context.viewportState,
         frameHeapSlots,
-        ResolveMaterialPassDrawDispatchFlags(
-            mesh.runtimeMesh,
-            mesh.dynamicMeshletBoundsFresh,
-            mesh.dynamicMeshletConesFresh,
-            context.pass,
-            drawItem.pipelineKey.twoSided,
-            drawItem.meshletConeCullScaleSafe,
-            drawItem.pipelineKey.csgMode,
-            drawItem.shadingModelId
-        )
+        ResolveMaterialPassDrawDispatchFlags(mesh.runtimeMesh, mesh.dynamicMeshletBoundsFresh, mesh.dynamicMeshletConesFresh, context.pass, drawItem.pipelineKey.twoSided, drawItem.meshletConeCullScaleSafe, drawItem.pipelineKey.csgMode, drawItem.shadingModelId)
     );
     if(context.conservativeGeometryScissor)
         assert(pipelineResources.sharedGeometryComputeProgram);
@@ -213,13 +186,7 @@ void MaterialPassDrawRecorder::drawComputeMaterialPassDrawItemPrepared(
     const b8 indexed = pipelineResources.indexedGeometryOutput;
     const b8 scissorChanged = drawItem.hasScissorRect != lastHasScissor
         || (drawItem.hasScissorRect && (drawItem.scissorRect.minX != lastScissor.minX || drawItem.scissorRect.maxX != lastScissor.maxX || drawItem.scissorRect.minY != lastScissor.minY || drawItem.scissorRect.maxY != lastScissor.maxY));
-    if(
-        pipeline != lastPipeline
-        || mesh.emulationVertexBuffer != lastBuffer
-        || indexed != lastIndexed
-        || (indexed && mesh.emulationIndexByteOffset != lastIndexByteOffset)
-        || scissorChanged
-    ){
+    if(pipeline != lastPipeline || mesh.emulationVertexBuffer != lastBuffer || indexed != lastIndexed || (indexed && mesh.emulationIndexByteOffset != lastIndexByteOffset) || scissorChanged){
         GraphicsState graphicsState;
         graphicsState.setPipeline(pipeline.deref());
         graphicsState.setFramebuffer(context.framebuffer.deref());
@@ -405,21 +372,7 @@ void MaterialPassDrawRecorder::renderComputeMaterialPassDrawItemsRasterOnly(mut 
         assert(this.materialPassDrawResourcesReady(mesh, context.frameBindings));
         assert(pipelineResources.emulationPipeline.valid());
         assert(mesh.emulationVertexBuffer.valid());
-        this.drawComputeMaterialPassDrawItemPrepared(
-            drawItem,
-            mesh,
-            pipelineResources,
-            baseFrameHeapSlots,
-            usesAvboit,
-            clipContextHeapSlot,
-            context,
-            lastPipeline,
-            lastBuffer,
-            lastIndexByteOffset,
-            lastIndexed,
-            lastHasScissor,
-            lastScissor
-        );
+        this.drawComputeMaterialPassDrawItemPrepared(drawItem, mesh, pipelineResources, baseFrameHeapSlots, usesAvboit, clipContextHeapSlot, context, lastPipeline, lastBuffer, lastIndexByteOffset, lastIndexed, lastHasScissor, lastScissor);
     }
 }
 
@@ -665,22 +618,10 @@ void RendererMaterialSystem::renderPreparedAvboitMaterialPass(
 
     ViewportState viewportState;
     viewportState.addViewportAndScissorRect(framebuffer.deref().getFramebufferInfo().getViewport());
-    MaterialPassDrawContext regularDrawContext(
-        commands,
-        viewportState,
-        frameBindings,
-        pass,
-        emulationOutputEntryStateGraphOwned
-    );
+    MaterialPassDrawContext regularDrawContext(commands, viewportState, frameBindings, pass, emulationOutputEntryStateGraphOwned);
     regularDrawContext.setFramebuffer(framebuffer);
     regularDrawContext.setAvboitTargets(avboitTargets);
-    MaterialPassDrawContext csgDrawContext(
-        commands,
-        viewportState,
-        frameBindings,
-        pass,
-        csgEmulationOutputEntryStateGraphOwned
-    );
+    MaterialPassDrawContext csgDrawContext(commands, viewportState, frameBindings, pass, csgEmulationOutputEntryStateGraphOwned);
     csgDrawContext.setFramebuffer(framebuffer).setCsgResources(csgResources);
     csgDrawContext.setAvboitTargets(avboitTargets);
     const borrow MaterialPassDrawItemPartitionsView drawItemsRef = drawItems;
@@ -770,14 +711,7 @@ b8 RendererMaterialSystem::recordObjectGeometryDecode(const MaterialPassDrawCont
         return false;
     mut CommandList commandList = context.commandList;
     const MeshFrameHeapSlots slots = ResolveMeshFrameHeapSlots(context.frameBindings, GpuBuffer<NwbMeshGeneratedVertex>(cache.heapHandle.slot()));
-    const NwbMeshDrawPushConstants meshPush = BuildShaderDrivenPushConstants(
-        mesh.meshletCount,
-        drawItem.instanceIndex,
-        drawItem.materialConstantByteOffset,
-        context.viewportState,
-        slots,
-        0u
-    );
+    const NwbMeshDrawPushConstants meshPush = BuildShaderDrivenPushConstants(mesh.meshletCount, drawItem.instanceIndex, drawItem.materialConstantByteOffset, context.viewportState, slots, 0u);
     NwbMeshIndexedPushConstants push;
     push.draw = meshPush;
     push.emulationOutput = u32x4(cache.indexByteOffset, 0u, 0u, 0u);

@@ -143,13 +143,7 @@ QueueSubmissionToken AcceptedToken(const GpuTaskTimingKey key, const GpuPhysical
     return token;
 }
 
-GpuTimingSample PublishedSample(
-    const GpuTimingSampleAttribution attribution,
-    const Name scopeName,
-    const GpuPhysicalQueueId queue,
-    const u64 sourceFrameIndex,
-    const f64 durationSeconds
-){
+GpuTimingSample PublishedSample(const GpuTimingSampleAttribution attribution, const Name scopeName, const GpuPhysicalQueueId queue, const u64 sourceFrameIndex, const f64 durationSeconds){
     GpuTimingSample sample = GpuTimingSample();
     sample.sourceFrameIndex = sourceFrameIndex;
     sample.durationSeconds = durationSeconds;

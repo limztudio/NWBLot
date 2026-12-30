@@ -32,8 +32,12 @@ struct NameProvider{
 class NamedAsset final : public NameProvider, public TypedAsset<NamedAsset>{
 public:
     NamedAsset() = default;
-    explicit NamedAsset(const Name& path) : TypedAsset(path){}
-    NamedAsset(AssetArena&, const Name& path) : TypedAsset(path){}
+    explicit NamedAsset(const Name& path)
+        : TypedAsset(path)
+    {}
+    NamedAsset(AssetArena&, const Name& path)
+        : TypedAsset(path)
+    {}
 
 
 public:
@@ -62,9 +66,13 @@ public:
 
 public:
     explicit NamedShader(AssetArena& arena)noexcept(noexcept(DeclVal<void(*)(const Name&)noexcept>()(NameProvider::AssetTypeName())))
-        : Base(), m_bytes(arena){}
+        : Base()
+        , m_bytes(arena)
+    {}
     NamedShader(AssetArena& arena, const Name& path)noexcept(noexcept(DeclVal<void(*)(const Name&)noexcept>()(NameProvider::AssetTypeName())))
-        : Base(path), m_bytes(arena){}
+        : Base(path)
+        , m_bytes(arena)
+    {}
 
 
 public:
@@ -89,7 +97,9 @@ public:
 
 
 public:
-    explicit ComparisonAsset(const Name& type)noexcept : IAsset(type){}
+    explicit ComparisonAsset(const Name& type)noexcept
+        : IAsset(type)
+    {}
 };
 
 template<typename T, typename Arena>

@@ -132,17 +132,10 @@ void AppendArchiveFile(const StringView relativePath, const StringView content, 
     archive.append(s_ArchiveEntryEndText);
 }
 
-String BuildManifest(
-    const StringView crashId,
-    const StringView platform,
-    const StringView event,
-    const StringView reasonKind,
-    const u64 reasonCode,
-    const ManifestEventField eventField,
-    const ManifestTriggerFields trigger
-){
+String BuildManifest(const StringView crashId, const StringView platform, const StringView event, const StringView reasonKind, const u64 reasonCode, const ManifestEventField eventField, const ManifestTriggerFields trigger){
     String manifest = "{\n";
-    StringAppendFormat(manifest,
+    StringAppendFormat(
+        manifest,
         "  \"format\": \"{}\",\n  \"crash_id\": \"{}\",\n  \"application\": \"logger_server_test\",\n  \"version\": \"1\",\n  \"build_id\": \"unit-test\",\n  \"abi\": \"test-abi\",\n  \"platform\": \"{}\",\n  \"reason_kind\": \"{}\",\n  \"reason_code\": {},\n  \"process_id\": 1,\n  \"thread_id\": 7,\n  \"has_exception_context\": false,\n  \"fault_address\": 0,\n  \"instruction_pointer\": 0,\n  \"stack_pointer\": 0,\n  \"frame_pointer\": 0,\n",
         s_ManifestFormatValue,
         crashId,
@@ -152,7 +145,8 @@ String BuildManifest(
     );
     if(eventField == ManifestEventField::Include)
         StringAppendFormat(manifest, "  \"event\": \"{}\",\n", event);
-    StringAppendFormat(manifest,
+    StringAppendFormat(
+        manifest,
         "  \"trigger_category\": \"{}\",\n  \"trigger_expression\": \"{}\",\n  \"trigger_message\": \"{}\",\n  \"trigger_file\": \"{}\",\n  \"trigger_line\": {},\n  \"dump_detail_mode\": \"small\",\n  \"artifact_strategy\": \"unit_test\",\n  \"handler_lifetime\": \"unit_test\"\n",
         trigger.category,
         trigger.expression,
@@ -164,16 +158,7 @@ String BuildManifest(
     return manifest;
 }
 
-void BeginArchiveWithManifest(
-    const StringView crashId,
-    const StringView platform,
-    const StringView event,
-    const StringView reasonKind,
-    const u64 reasonCode,
-    const ManifestEventField eventField,
-    const ManifestTriggerFields trigger,
-    mut String archive
-){
+void BeginArchiveWithManifest(const StringView crashId, const StringView platform, const StringView event, const StringView reasonKind, const u64 reasonCode, const ManifestEventField eventField, const ManifestTriggerFields trigger, mut String archive){
     archive.append(s_ArchiveHeaderText);
     const String manifest = BuildManifest(crashId, platform, event, reasonKind, reasonCode, eventField, trigger);
     AppendArchiveFile(s_ManifestFileName, StringView(manifest), archive);

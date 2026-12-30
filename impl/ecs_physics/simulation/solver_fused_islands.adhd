@@ -179,7 +179,32 @@ void SolveSingleComponentFusedCpu(
     }
 
     if(world.m_def.enableShockPropagation){
-        ApplyShockPropagationLinearPass(gravity, invH, enableBlockSolver, enableSplitImpulse, enableXpbdContacts, xpbdAlpha, subStepCount, movingKinSlots, movingKinStates, kinStride, localCaches, extraCaches, cast<u32>(conCnt), extraStart, extraEnd, states, localConstraints, extraConstraints, bucketScratch.shockDynLevels, bucketScratch.shockCandidates, bucketScratch.shockCandidatePairs, bucketScratch.shockGroundedRefs, bucketScratch.shockConstraints, bucketScratch.shockCaches);
+        ApplyShockPropagationLinearPass(
+            gravity,
+            invH,
+            enableBlockSolver,
+            enableSplitImpulse,
+            enableXpbdContacts,
+            xpbdAlpha,
+            subStepCount,
+            movingKinSlots,
+            movingKinStates,
+            kinStride,
+            localCaches,
+            extraCaches,
+            cast<u32>(conCnt),
+            extraStart,
+            extraEnd,
+            states,
+            localConstraints,
+            extraConstraints,
+            bucketScratch.shockDynLevels,
+            bucketScratch.shockCandidates,
+            bucketScratch.shockCandidatePairs,
+            bucketScratch.shockGroundedRefs,
+            bucketScratch.shockConstraints,
+            bucketScratch.shockCaches
+        );
     }
 
     const u32 hitEvtBit = cast<u32>(ContactFlags::EnableHitEvents);
@@ -241,14 +266,7 @@ void SolveSingleComponentFusedCpu(
         FinalizeAwakeBodyAt(world, dt, cast<usize>(compBodyIndices[bi]));
 }
 
-b8 ResolveFusedIslandEdgeLocation(
-    const PhysicsWorld world,
-    const Span<u32> awakeBodyIslLoc,
-    const u32 bodyIdA,
-    const u32 bodyIdB,
-    mut Vector<u64> crossIslandEdges,
-    mut u32 outIslLoc
-){
+b8 ResolveFusedIslandEdgeLocation(const PhysicsWorld world, const Span<u32> awakeBodyIslLoc, const u32 bodyIdA, const u32 bodyIdB, mut Vector<u64> crossIslandEdges, mut u32 outIslLoc){
     const Body bA = world.m_bodies[bodyIdA];
     const Body bB = world.m_bodies[bodyIdB];
     u32 locA = s_NullIndex;
@@ -277,13 +295,7 @@ b8 ResolveFusedIslandEdgeLocation(
     return true;
 }
 
-b8 TrySolveIslandsFusedCpu(
-    mut PhysicsWorld world,
-    mut Vector<u32> outBrokenJointIds,
-    mut b8 outHandled,
-    const f32 dt,
-    const u32 subStepCount
-){
+b8 TrySolveIslandsFusedCpu(mut PhysicsWorld world, mut Vector<u32> outBrokenJointIds, mut b8 outHandled, const f32 dt, const u32 subStepCount){
     outHandled = false;
     const usize totalAwake = world.m_solverSets[s_AwakeSetIndex].states.size();
     const Vector<u32> awakeIslIds = world.m_solverSets[s_AwakeSetIndex].islands;
@@ -377,11 +389,7 @@ b8 TrySolveIslandsFusedCpu(
         }
     }
     if(world.m_def.deterministicMode && activeJointIds.size() > 1u){
-        SortSequence<u32>(
-            activeJointIds,
-            lambda[](const u32 lhs, const u32 rhs) -> b8{
-                return lhs < rhs;
-            });
+        SortSequence<u32>(activeJointIds, lambda[](const u32 lhs, const u32 rhs) -> b8{ return lhs < rhs; });
     }
     world.m_cpuScratch.parAllAwakeDynamic = !anyKin;
 
@@ -819,18 +827,10 @@ b8 TrySolveIslandsFusedCpu(
                 });
         }
         if(prevBreakCount == 0u && world.m_jointBreakEvents.size() > 1u){
-            SortSequence<JointBreakEvent>(
-                world.m_jointBreakEvents,
-                lambda[](const JointBreakEvent lhs, const JointBreakEvent rhs) -> b8{
-                    return lhs.jointId.index < rhs.jointId.index;
-                });
+            SortSequence<JointBreakEvent>(world.m_jointBreakEvents, lambda[](const JointBreakEvent lhs, const JointBreakEvent rhs) -> b8{ return lhs.jointId.index < rhs.jointId.index; });
         }
         if(prevBrokenCount == 0u && outBrokenJointIds.size() > 1u){
-            SortSequence<u32>(
-                outBrokenJointIds,
-                lambda[](const u32 lhs, const u32 rhs) -> b8{
-                    return lhs < rhs;
-                });
+            SortSequence<u32>(outBrokenJointIds, lambda[](const u32 lhs, const u32 rhs) -> b8{ return lhs < rhs; });
         }
     }
 

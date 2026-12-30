@@ -141,14 +141,7 @@ void CaptureMetadataRegistrySnapshot(CookMetadataRegistrySnapshot& outSnapshot);
     const CookMetadataRegistrySnapshot& registrySnapshot,
     EnsureCookParsedDocumentFunction ensureParsedDocument = nullptr
 );
-void PopulateNwbFileAssetCacheRecord(
-    const Path& assetCacheDirectory,
-    AStringView sourcePathText,
-    AStringView cacheFileName,
-    const Sha256Digest& paramSha256,
-    b8 canUseCache,
-    NwbFileAssetCacheRecord& outRecord
-);
+void PopulateNwbFileAssetCacheRecord(const Path& assetCacheDirectory, AStringView sourcePathText, AStringView cacheFileName, const Sha256Digest& paramSha256, b8 canUseCache, NwbFileAssetCacheRecord& outRecord);
 void PrepareNwbFileAssetCacheRecord(
     ScratchArena& scratchArena,
     ScratchString& inOutSourcePathText,

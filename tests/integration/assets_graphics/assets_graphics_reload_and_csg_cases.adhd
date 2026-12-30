@@ -18,6 +18,9 @@ const StringView s_CsgAuthoredDefine = "AUTHORED";
 const StringView s_RendererComponentMetadata = "renderer_component asset;\nasset.material = \"project/materials/glass\";\nasset.visible = 1;\nasset.optical_volume_coincidence = \"shared_group\";\nasset.optical_volume_group = \"lens_assembly\";\nasset.optical_volume_priority = 4;\nasset.optical_boundary_mode = \"closed_priority\";\nasset.optical_medium_priority = 9;\n";
 
 
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 void VerifyAssetsGraphics_SkinBinaryRejectsInvalidWeightsJointsMatricesAndReservedFieldsWithoutReplacingState(){
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
@@ -517,17 +520,11 @@ void VerifyAssetsGraphics_CsgCookAutoGeneratesModuleIncludeAndRejectsRetiredFiel
     EXPECT_FALSE(ParseCsgShapeFromAdhd(Path(StringView(PathToString(missingAttrPath))), repoPath).has_value());
 
     const GraphicsTestPath missingIfacePath = JoinGraphicsPath(root, "missing_iface.adhd");
-    ASSERT_TRUE(WriteGraphicsFixtureText(
-        missingIfacePath,
-        "#include \"impl/ecs_render/csg/shape_eval_types.adhd\"\n[csg_shape(\"bad\")]\nclass NwbMissingIfaceEval{}\n"
-    ));
+    ASSERT_TRUE(WriteGraphicsFixtureText(missingIfacePath, "#include \"impl/ecs_render/csg/shape_eval_types.adhd\"\n[csg_shape(\"bad\")]\nclass NwbMissingIfaceEval{}\n"));
     EXPECT_FALSE(ParseCsgShapeFromAdhd(Path(StringView(PathToString(missingIfacePath))), repoPath).has_value());
 
     const GraphicsTestPath undeclaredAttrPath = JoinGraphicsPath(root, "undeclared_attr.adhd");
-    ASSERT_TRUE(WriteGraphicsFixtureText(
-        undeclaredAttrPath,
-        "[csg_shape(\"unincluded\")]\nclass NwbUndeclaredEval{}\n"
-    ));
+    ASSERT_TRUE(WriteGraphicsFixtureText(undeclaredAttrPath, "[csg_shape(\"unincluded\")]\nclass NwbUndeclaredEval{}\n"));
     EXPECT_FALSE(ParseCsgShapeFromAdhd(Path(StringView(PathToString(undeclaredAttrPath))), repoPath).has_value());
 
     const GraphicsTestPath badPathAttrPath = JoinGraphicsPath(root, "bad_path_attr.adhd");

@@ -955,46 +955,32 @@ HRESULT STDMETHODCALLTYPE Win32UiaNodeProvider::GetPatternProvider(const PATTERN
             AddRef();
             return S_OK;
         }
-        if(patternId == UIA_TogglePatternId
-            && ((node.actionBits & AccessibilityActionBits::Toggle) != 0u || node.role == AccessibilityRole::CheckBox || node.role == AccessibilityRole::ToggleButton)
-        ){
+        if(patternId == UIA_TogglePatternId && ((node.actionBits & AccessibilityActionBits::Toggle) != 0u || node.role == AccessibilityRole::CheckBox || node.role == AccessibilityRole::ToggleButton)){
             *pRetVal = static_cast<IToggleProvider*>(this);
             AddRef();
             return S_OK;
         }
-        if(patternId == UIA_SelectionItemPatternId
-            && (
-                (node.actionBits & AccessibilityActionBits::Select) != 0u
-                || node.role == AccessibilityRole::RadioButton
-                || node.role == AccessibilityRole::ListItem
-                || node.role == AccessibilityRole::TreeItem
-                || node.role == AccessibilityRole::Tab
-            )
+        if(
+            patternId == UIA_SelectionItemPatternId
+            && ((node.actionBits & AccessibilityActionBits::Select) != 0u || node.role == AccessibilityRole::RadioButton || node.role == AccessibilityRole::ListItem || node.role == AccessibilityRole::TreeItem || node.role == AccessibilityRole::Tab)
         ){
             *pRetVal = static_cast<ISelectionItemProvider*>(this);
             AddRef();
             return S_OK;
         }
-        if(patternId == UIA_ExpandCollapsePatternId
-            && ((node.actionBits & (AccessibilityActionBits::Expand | AccessibilityActionBits::Collapse)) != 0u
-                || (node.stateBits & (AccessibilityStateBits::Expanded | AccessibilityStateBits::Collapsed)) != 0u)
-        ){
+        if(patternId == UIA_ExpandCollapsePatternId && ((node.actionBits & (AccessibilityActionBits::Expand | AccessibilityActionBits::Collapse)) != 0u || (node.stateBits & (AccessibilityStateBits::Expanded | AccessibilityStateBits::Collapsed)) != 0u)){
             *pRetVal = static_cast<IExpandCollapseProvider*>(this);
             AddRef();
             return S_OK;
         }
-        if(patternId == UIA_RangeValuePatternId
-            && (node.role == AccessibilityRole::Slider || node.role == AccessibilityRole::SpinButton || node.role == AccessibilityRole::ProgressBar)
-        ){
+        if(patternId == UIA_RangeValuePatternId && (node.role == AccessibilityRole::Slider || node.role == AccessibilityRole::SpinButton || node.role == AccessibilityRole::ProgressBar)){
             Win32UiaRangeValueTearoff* const tearoff = new (s_NoThrow) Win32UiaRangeValueTearoff(m_shared, m_nodeId);
             if(!tearoff)
                 return E_OUTOFMEMORY;
             *pRetVal = static_cast<IRangeValueProvider*>(tearoff);
             return S_OK;
         }
-        if(patternId == UIA_ValuePatternId
-            && (node.role == AccessibilityRole::TextField || node.role == AccessibilityRole::TextArea || node.role == AccessibilityRole::ComboBox)
-        ){
+        if(patternId == UIA_ValuePatternId && (node.role == AccessibilityRole::TextField || node.role == AccessibilityRole::TextArea || node.role == AccessibilityRole::ComboBox)){
             Win32UiaValueTearoff* const tearoff = new (s_NoThrow) Win32UiaValueTearoff(m_shared, m_nodeId);
             if(!tearoff)
                 return E_OUTOFMEMORY;
@@ -1193,12 +1179,7 @@ Optional<isize> Win32AccessibilityService::handleObjectMessage(const usize wPara
     if(static_cast<long>(lParam) != static_cast<long>(UiaRootObjectId))
         return {};
     const auto returnProvider = reinterpret_cast<Win32AccessibilityDetail::UiaReturnRawElementProviderFn>(m_returnRawElementProviderProc);
-    const LRESULT result = returnProvider(
-        static_cast<HWND>(m_nativeWindowHandle.get()),
-        static_cast<WPARAM>(wParam),
-        static_cast<LPARAM>(lParam),
-        m_rootProvider
-    );
+    const LRESULT result = returnProvider(static_cast<HWND>(m_nativeWindowHandle.get()), static_cast<WPARAM>(wParam), static_cast<LPARAM>(lParam), m_rootProvider);
     return Optional<isize>(static_cast<isize>(result));
 }
 
@@ -1206,14 +1187,7 @@ IRawElementProviderSimple* Win32AccessibilityService::rootProvider()noexcept{
     return m_rootProvider;
 }
 
-void Win32AccessibilityService::onTreePublished(
-    const Span<const AccessibilityNodeData> nodes,
-    const AStringView textStorage,
-    const u64 focusedId,
-    [[maybe_unused]] const u64 version,
-    const f32 scaleX,
-    const f32 scaleY
-){
+void Win32AccessibilityService::onTreePublished(const Span<const AccessibilityNodeData> nodes, const AStringView textStorage, const u64 focusedId, [[maybe_unused]] const u64 version, const f32 scaleX, const f32 scaleY){
     if(!m_shared)
         return;
 
@@ -1332,9 +1306,7 @@ void Win32AccessibilityService::onAnnouncement(const AStringView text, const Acc
     BSTR display = Win32AccessibilityDetail::AllocBstrFromUtf8(text);
     if(display){
         const auto raiseNotification = reinterpret_cast<Win32AccessibilityDetail::UiaRaiseNotificationEventFn>(m_raiseNotificationEventProc);
-        const enum NotificationProcessing processing = politeness == AccessibilityLiveMode::Assertive
-            ? NotificationProcessing_ImportantMostRecent
-            : NotificationProcessing_All;
+        const enum NotificationProcessing processing = politeness == AccessibilityLiveMode::Assertive ? NotificationProcessing_ImportantMostRecent : NotificationProcessing_All;
         raiseNotification(m_rootProvider, NotificationKind_Other, processing, display, reinterpret_cast<BSTR>(m_notificationActivityBstr));
         SysFreeString(display);
     }

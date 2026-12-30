@@ -8,15 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbPhysicsQueryRayAabbNormal(
-    const VectorSingle origin,
-    const VectorSingle invDir,
-    const VectorSingle bMin,
-    const VectorSingle bMax,
-    const f32 maxFrac,
-    mut f32 outT,
-    mut VectorSingle outNormal
-){
+b8 NwbPhysicsQueryRayAabbNormal(const VectorSingle origin, const VectorSingle invDir, const VectorSingle bMin, const VectorSingle bMax, const f32 maxFrac, mut f32 outT, mut VectorSingle outNormal){
     const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
     const VectorSingle d3 = VectorSingle(invDir.xyz, 0.0f);
     const VectorSingle t0 = (VectorSingle(bMin.xyz, 0.0f) - o3) * d3;
@@ -70,33 +62,13 @@ b8 NwbPhysicsQueryRayAabbNormal(
     return true;
 }
 
-b8 NwbPhysicsQueryRayTriangleT(
-    const VectorSingle origin,
-    const VectorSingle dir,
-    const VectorSingle v0,
-    const VectorSingle v1,
-    const VectorSingle v2,
-    const b8 cullBackfaces,
-    const f32 maxT,
-    mut f32 outT,
-    mut VectorSingle outFaceCross
-){
+b8 NwbPhysicsQueryRayTriangleT(const VectorSingle origin, const VectorSingle dir, const VectorSingle v0, const VectorSingle v1, const VectorSingle v2, const b8 cullBackfaces, const f32 maxT, mut f32 outT, mut VectorSingle outFaceCross){
     f32 unusedU = 0.0f;
     f32 unusedV = 0.0f;
     return NwbPhysicsRayTriangleTUV(origin, dir, v0, v1, v2, cullBackfaces, maxT, outT, unusedU, unusedV, outFaceCross);
 }
 
-b8 NwbPhysicsQueryRayTriangle(
-    const VectorSingle origin,
-    const VectorSingle dir,
-    const VectorSingle v0,
-    const VectorSingle v1,
-    const VectorSingle v2,
-    const b8 cullBackfaces,
-    const f32 maxT,
-    mut f32 outT,
-    mut VectorSingle outNormal
-){
+b8 NwbPhysicsQueryRayTriangle(const VectorSingle origin, const VectorSingle dir, const VectorSingle v0, const VectorSingle v1, const VectorSingle v2, const b8 cullBackfaces, const f32 maxT, mut f32 outT, mut VectorSingle outNormal){
     VectorSingle faceCross = VectorSingle(0.0f);
     if(!NwbPhysicsQueryRayTriangleT(origin, dir, v0, v1, v2, cullBackfaces, maxT, outT, faceCross)){
         outNormal = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
@@ -109,16 +81,7 @@ b8 NwbPhysicsQueryRayTriangle(
     return true;
 }
 
-void NwbPhysicsQueryRayOpenCylinder(
-    const VectorSingle origin,
-    const VectorSingle dir,
-    const VectorSingle ea,
-    const VectorSingle eb,
-    const f32 radius,
-    mut f32 bestT,
-    mut b8 anyHit,
-    mut VectorSingle bestN
-){
+void NwbPhysicsQueryRayOpenCylinder(const VectorSingle origin, const VectorSingle dir, const VectorSingle ea, const VectorSingle eb, const f32 radius, mut f32 bestT, mut b8 anyHit, mut VectorSingle bestN){
     const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
     const VectorSingle dir3 = VectorSingle(dir.xyz, 0.0f);
     const VectorSingle ea3 = VectorSingle(ea.xyz, 0.0f);
@@ -228,11 +191,7 @@ b8 NwbPhysicsQuerySweptSphereTriangle(
         if(tPlane >= 0.0f && tPlane <= maxT){
             const VectorSingle planePt = (o3 + dir3 * tPlane) - faceHitN * radius;
             const f32 edgeTol = -1.0e-5f * faceCrossLenSq;
-            if(
-                Dot(Cross((v13 - v03).xyz, (planePt - v03).xyz).xyz, faceCross.xyz) >= edgeTol
-                && Dot(Cross((v23 - v13).xyz, (planePt - v13).xyz).xyz, faceCross.xyz) >= edgeTol
-                && Dot(Cross((v03 - v23).xyz, (planePt - v23).xyz).xyz, faceCross.xyz) >= edgeTol
-            ){
+            if(Dot(Cross((v13 - v03).xyz, (planePt - v03).xyz).xyz, faceCross.xyz) >= edgeTol && Dot(Cross((v23 - v13).xyz, (planePt - v13).xyz).xyz, faceCross.xyz) >= edgeTol && Dot(Cross((v03 - v23).xyz, (planePt - v23).xyz).xyz, faceCross.xyz) >= edgeTol){
                 outT = tPlane;
                 outNormal = faceHitN;
                 outRawDist = radius;
@@ -273,15 +232,7 @@ b8 NwbPhysicsQuerySweptSphereTriangle(
     return true;
 }
 
-b8 NwbPhysicsQueryRaySegmentZero(
-    const VectorSingle origin,
-    const VectorSingle dir,
-    const f32 maxFrac,
-    const VectorSingle p0,
-    const VectorSingle p1,
-    mut f32 outT,
-    mut VectorSingle outNormal
-){
+b8 NwbPhysicsQueryRaySegmentZero(const VectorSingle origin, const VectorSingle dir, const f32 maxFrac, const VectorSingle p0, const VectorSingle p1, mut f32 outT, mut VectorSingle outNormal){
     outT = 0.0f;
     outNormal = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
     const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
@@ -482,17 +433,7 @@ b8 NwbPhysicsQueryRayPlane(
     return true;
 }
 
-b8 NwbPhysicsQueryRayCylinderSharp(
-    const VectorSingle origin,
-    const VectorSingle dir,
-    const f32 maxFrac,
-    const VectorSingle center,
-    const VectorSingle worldQ,
-    const f32 r,
-    const f32 hh,
-    mut f32 outT,
-    mut VectorSingle outNormal
-){
+b8 NwbPhysicsQueryRayCylinderSharp(const VectorSingle origin, const VectorSingle dir, const f32 maxFrac, const VectorSingle center, const VectorSingle worldQ, const f32 r, const f32 hh, mut f32 outT, mut VectorSingle outNormal){
     outT = 0.0f;
     outNormal = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
     const VectorSingle localOrig = NwbPhysicsQuatInvRotate(VectorSingle(origin.xyz, 0.0f) - VectorSingle(center.xyz, 0.0f), worldQ);
@@ -622,17 +563,7 @@ b8 NwbPhysicsRayHullClipPlaneStep(
     return tLower <= tUpper;
 }
 
-b8 NwbPhysicsQueryRayTaperedCapsule(
-    const VectorSingle origin,
-    const VectorSingle dir,
-    const f32 maxFrac,
-    const VectorSingle p0,
-    const VectorSingle p1,
-    const f32 r0,
-    const f32 r1,
-    mut f32 outT,
-    mut VectorSingle outNormal
-){
+b8 NwbPhysicsQueryRayTaperedCapsule(const VectorSingle origin, const VectorSingle dir, const f32 maxFrac, const VectorSingle p0, const VectorSingle p1, const f32 r0, const f32 r1, mut f32 outT, mut VectorSingle outNormal){
     const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
     const VectorSingle dir3 = VectorSingle(dir.xyz, 0.0f);
     const VectorSingle p03 = VectorSingle(p0.xyz, 0.0f);
@@ -739,17 +670,7 @@ b8 NwbPhysicsQueryRayTaperedCapsule(
     return anyHit;
 }
 
-b8 NwbPhysicsQueryRayConeSharp(
-    const VectorSingle origin,
-    const VectorSingle dir,
-    const f32 maxFrac,
-    const VectorSingle center,
-    const VectorSingle worldQ,
-    const f32 rCone,
-    const f32 hhCone,
-    mut f32 outT,
-    mut VectorSingle outNormal
-){
+b8 NwbPhysicsQueryRayConeSharp(const VectorSingle origin, const VectorSingle dir, const f32 maxFrac, const VectorSingle center, const VectorSingle worldQ, const f32 rCone, const f32 hhCone, mut f32 outT, mut VectorSingle outNormal){
     outT = maxFrac;
     outNormal = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
     const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
@@ -895,18 +816,7 @@ void NwbPhysicsHfInitDda(
     }
 }
 
-b8 NwbPhysicsHfStepDda(
-    const i32 stepX,
-    const i32 stepZ,
-    const f32 tDeltaX,
-    const f32 tDeltaZ,
-    const f32 tLimit,
-    mut i32 cx,
-    mut i32 cz,
-    mut f32 tMaxX,
-    mut f32 tMaxZ,
-    mut f32 curT
-){
+b8 NwbPhysicsHfStepDda(const i32 stepX, const i32 stepZ, const f32 tDeltaX, const f32 tDeltaZ, const f32 tLimit, mut i32 cx, mut i32 cz, mut f32 tMaxX, mut f32 tMaxZ, mut f32 curT){
     if(tMaxX <= tMaxZ){
         if(stepX == 0 || tMaxX > tLimit)
             return false;
@@ -923,13 +833,7 @@ b8 NwbPhysicsHfStepDda(
     return true;
 }
 
-void NwbPhysicsClosestPointSphereLocal(
-    const VectorSingle relPt,
-    const f32 radius,
-    mut VectorSingle outClosestRel,
-    mut VectorSingle outNormal,
-    mut f32 outDistSq
-){
+void NwbPhysicsClosestPointSphereLocal(const VectorSingle relPt, const f32 radius, mut VectorSingle outClosestRel, mut VectorSingle outNormal, mut f32 outDistSq){
     const VectorSingle d = VectorSingle(relPt.xyz, 0.0f);
     const f32 lenSq = Dot(d.xyz, d.xyz);
     const f32 r = Max(radius, 0.0f);
@@ -946,15 +850,7 @@ void NwbPhysicsClosestPointSphereLocal(
     outDistSq = dist * dist;
 }
 
-void NwbPhysicsClosestPointCapsuleLocal(
-    const VectorSingle pt,
-    const VectorSingle p0,
-    const VectorSingle p1,
-    const f32 radius,
-    mut VectorSingle outClosest,
-    mut VectorSingle outNormal,
-    mut f32 outDistSq
-){
+void NwbPhysicsClosestPointCapsuleLocal(const VectorSingle pt, const VectorSingle p0, const VectorSingle p1, const f32 radius, mut VectorSingle outClosest, mut VectorSingle outNormal, mut f32 outDistSq){
     const VectorSingle pt3 = VectorSingle(pt.xyz, 0.0f);
     const VectorSingle segPt = NwbPhysicsClosestPointOnSegment(pt3, VectorSingle(p0.xyz, 0.0f), VectorSingle(p1.xyz, 0.0f));
     const VectorSingle d = pt3 - segPt;
@@ -979,14 +875,7 @@ void NwbPhysicsClosestPointCapsuleLocal(
     }
 }
 
-void NwbPhysicsClosestPointBoxLocal(
-    const VectorSingle relPt,
-    const VectorSingle halfExtents,
-    const f32 convexRadius,
-    mut VectorSingle outClosestRel,
-    mut VectorSingle outNormal,
-    mut f32 outDistSq
-){
+void NwbPhysicsClosestPointBoxLocal(const VectorSingle relPt, const VectorSingle halfExtents, const f32 convexRadius, mut VectorSingle outClosestRel, mut VectorSingle outNormal, mut f32 outDistSq){
     const VectorSingle dLocal = VectorSingle(relPt.xyz, 0.0f);
     const VectorSingle ext = VectorSingle(halfExtents.xyz, 0.0f);
     const VectorSingle clamped = Clamp(dLocal, -ext, ext);
@@ -1031,15 +920,7 @@ void NwbPhysicsClosestPointBoxLocal(
     outDistSq = 0.0f;
 }
 
-void NwbPhysicsClosestPointCylinderLocal(
-    const VectorSingle relPt,
-    const f32 rCore,
-    const f32 hhCore,
-    const f32 cr,
-    mut VectorSingle outClosestRel,
-    mut VectorSingle outNormal,
-    mut f32 outDistSq
-){
+void NwbPhysicsClosestPointCylinderLocal(const VectorSingle relPt, const f32 rCore, const f32 hhCore, const f32 cr, mut VectorSingle outClosestRel, mut VectorSingle outNormal, mut f32 outDistSq){
     const VectorSingle localP = VectorSingle(relPt.xyz, 0.0f);
     const f32 radial = Sqrt(localP.x * localP.x + localP.z * localP.z);
     f32 cx = localP.x;
@@ -1085,15 +966,7 @@ void NwbPhysicsClosestPointCylinderLocal(
     outDistSq = 0.0f;
 }
 
-void NwbPhysicsClosestPointConeLocal(
-    const VectorSingle relPt,
-    const f32 rCone,
-    const f32 hhCone,
-    const f32 cr,
-    mut VectorSingle outClosestRel,
-    mut VectorSingle outNormal,
-    mut f32 outDistSq
-){
+void NwbPhysicsClosestPointConeLocal(const VectorSingle relPt, const f32 rCone, const f32 hhCone, const f32 cr, mut VectorSingle outClosestRel, mut VectorSingle outNormal, mut f32 outDistSq){
     const VectorSingle localP = VectorSingle(relPt.xyz, 0.0f);
     const f32 rCore = Max(rCone, 0.0f);
     const f32 hhCore = Max(hhCone, 0.0f);
@@ -1153,16 +1026,7 @@ void NwbPhysicsClosestPointConeLocal(
     outDistSq = effDist * effDist;
 }
 
-void NwbPhysicsClosestPointTaperedCapsuleLocal(
-    const VectorSingle pt,
-    const VectorSingle p0,
-    const VectorSingle p1,
-    const f32 r0In,
-    const f32 r1In,
-    mut VectorSingle outClosest,
-    mut VectorSingle outNormal,
-    mut f32 outDistSq
-){
+void NwbPhysicsClosestPointTaperedCapsuleLocal(const VectorSingle pt, const VectorSingle p0, const VectorSingle p1, const f32 r0In, const f32 r1In, mut VectorSingle outClosest, mut VectorSingle outNormal, mut f32 outDistSq){
     const VectorSingle p3 = VectorSingle(pt.xyz, 0.0f);
     const VectorSingle p03 = VectorSingle(p0.xyz, 0.0f);
     const VectorSingle p13 = VectorSingle(p1.xyz, 0.0f);

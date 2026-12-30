@@ -115,13 +115,7 @@ b8 LoadCornerOutputTangentVector(const UfbxMesh mesh, const UfbxMatrix geometryT
     return true;
 }
 
-void AccumulateTriangleNormals(
-    const VectorSingle p0,
-    const VectorSingle p1,
-    const VectorSingle p2,
-    const f64 epsilon,
-    mut PositionNormalMap outNormals
-){
+void AccumulateTriangleNormals(const VectorSingle p0, const VectorSingle p1, const VectorSingle p2, const f64 epsilon, mut PositionNormalMap outNormals){
     const VectorDouble face = BuildTriangleAreaNormal64(p0, p1, p2);
     if(!HasUsableSourceTriangleArea(TriangleAreaNormalLengthSquared(face).x, epsilon))
         return;
@@ -144,13 +138,18 @@ Expected<PositionNormalMap> BuildSmoothPositionNormals(const UfbxMesh mesh, cons
     outNormals.reserve(mesh.vertexCount());
 
     const borrow ImportOptions importOptions = options;
-    if(!VisitTriangulatedMeshTriangles(mesh, options.flipWinding, lambda[const mesh, const node, const importOptions, const wantsSkinning, mut outNormals](const TriangleCornerIndices cornerIndices) -> b8{
-        const VectorSingle p0 = LoadCornerOutputPositionVector(mesh, node, importOptions, wantsSkinning, cornerIndices[0u]);
-        const VectorSingle p1 = LoadCornerOutputPositionVector(mesh, node, importOptions, wantsSkinning, cornerIndices[1u]);
-        const VectorSingle p2 = LoadCornerOutputPositionVector(mesh, node, importOptions, wantsSkinning, cornerIndices[2u]);
-        AccumulateTriangleNormals(p0, p1, p2, importOptions.triangleAreaLengthSquaredEpsilon, outNormals);
-        return true;
-    }, inOutTriangleIndices))
+    if(!VisitTriangulatedMeshTriangles(
+        mesh,
+        options.flipWinding,
+        lambda[const mesh, const node, const importOptions, const wantsSkinning, mut outNormals](const TriangleCornerIndices cornerIndices) -> b8{
+            const VectorSingle p0 = LoadCornerOutputPositionVector(mesh, node, importOptions, wantsSkinning, cornerIndices[0u]);
+            const VectorSingle p1 = LoadCornerOutputPositionVector(mesh, node, importOptions, wantsSkinning, cornerIndices[1u]);
+            const VectorSingle p2 = LoadCornerOutputPositionVector(mesh, node, importOptions, wantsSkinning, cornerIndices[2u]);
+            AccumulateTriangleNormals(p0, p1, p2, importOptions.triangleAreaLengthSquaredEpsilon, outNormals);
+            return true;
+        },
+        inOutTriangleIndices
+    ))
         return MakeUnexpected(Failure());
     VisitMutableMappedValues<PositionNormalRecord>(outNormals, lambda[](mut PositionNormalRecord record) -> void{
         VectorDouble normal(0.0);
@@ -163,14 +162,7 @@ Expected<PositionNormalMap> BuildSmoothPositionNormals(const UfbxMesh mesh, cons
     return outNormals;
 }
 
-b8 AppendSourceTriangle(
-    const NormalMode normalMode,
-    const b8 wantsSkinning,
-    const f64 epsilon,
-    const PositionNormalMap positionNormals,
-    mut Array<SourceTriangleCorner, s_MeshletTriangleIndexCount> triangleCorners,
-    mut SourceMeshBuildContext inOutMesh
-){
+b8 AppendSourceTriangle(const NormalMode normalMode, const b8 wantsSkinning, const f64 epsilon, const PositionNormalMap positionNormals, mut Array<SourceTriangleCorner, s_MeshletTriangleIndexCount> triangleCorners, mut SourceMeshBuildContext inOutMesh){
     const VectorSingle p0(triangleCorners[0u].position, 0.0f);
     const VectorSingle p1(triangleCorners[1u].position, 0.0f);
     const VectorSingle p2(triangleCorners[2u].position, 0.0f);
@@ -214,7 +206,19 @@ b8 AppendSourceTriangle(
     return true;
 }
 
-b8 AppendInstanceMesh(const MeshInstance instance, const ImportOptions options, const b8 wantsSkinning, const NormalMode normalMode, const Vec4 defaultColor, mut Vector<u32> inOutTriangleIndices, mut SourceMeshBuildContext inOutMesh, mut FbxSkinExportContext inOutSkinContext, mut b8 inOutSawVertexColors, mut b8 inOutSawVertexUvs, mut b8 inOutUsedDefaultUvs){
+b8 AppendInstanceMesh(
+    const MeshInstance instance,
+    const ImportOptions options,
+    const b8 wantsSkinning,
+    const NormalMode normalMode,
+    const Vec4 defaultColor,
+    mut Vector<u32> inOutTriangleIndices,
+    mut SourceMeshBuildContext inOutMesh,
+    mut FbxSkinExportContext inOutSkinContext,
+    mut b8 inOutSawVertexColors,
+    mut b8 inOutSawVertexUvs,
+    mut b8 inOutUsedDefaultUvs
+){
     const UfbxMesh mesh = instance.mesh;
     const UfbxNode node = instance.node;
     if(!mesh.valid() || !node.valid()){
@@ -346,17 +350,7 @@ b8 FinalizeMeshStreams(const NormalMode normalMode, const b8 usedDefaultUvs, con
             return false;
         result.tangentReport = tangentReport.value();
     }
-    const auto canonicalized = CanonicalizeMeshStreams(
-        result.mesh.positions,
-        result.mesh.normals,
-        result.mesh.tangents,
-        result.mesh.uv0,
-        result.mesh.colors,
-        result.mesh.skin,
-        result.mesh.indices.size(),
-        PositionSkinRemap::Deduplicate,
-        result.mesh.vertexRefs
-    );
+    const auto canonicalized = CanonicalizeMeshStreams(result.mesh.positions, result.mesh.normals, result.mesh.tangents, result.mesh.uv0, result.mesh.colors, result.mesh.skin, result.mesh.indices.size(), PositionSkinRemap::Deduplicate, result.mesh.vertexRefs);
     if(!canonicalized.has_value())
         return false;
     ApplyCanonicalizedStreams(canonicalized.value(), result.mesh);

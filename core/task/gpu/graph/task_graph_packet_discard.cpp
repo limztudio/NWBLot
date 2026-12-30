@@ -31,7 +31,12 @@ b8 GpuTaskGraph::abandonPacketRecordingWithoutCallbacks(const GpuCompiledGraph& 
     for(usize taskIndex = 0u; taskIndex < packetPlan.taskCount; ++taskIndex){
         const GpuTaskNode& task = m_tasks[tasks[taskIndex].index];
         const u16 lifecycleWord = task.loadLifecycleWord();
-        if(GpuTaskNode::DecodeLifecycleState(lifecycleWord) != TaskLifecycleState::Recording || task.lifecycleAttemptGeneration != lease.m_recordingAttemptGeneration || task.recordingClaimGeneration != lease.m_claimGeneration || GpuTaskNode::DecodeRecordThunkInProgress(lifecycleWord))
+        if(
+            GpuTaskNode::DecodeLifecycleState(lifecycleWord) != TaskLifecycleState::Recording
+            || task.lifecycleAttemptGeneration != lease.m_recordingAttemptGeneration
+            || task.recordingClaimGeneration != lease.m_claimGeneration
+            || GpuTaskNode::DecodeRecordThunkInProgress(lifecycleWord)
+        )
             return false;
     }
     discardPacketTasksWithinLock(Span<const GpuTaskId>(tasks, packetPlan.taskCount));

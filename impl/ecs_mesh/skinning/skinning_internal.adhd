@@ -142,14 +142,7 @@ class MeshSkinningFrameResourceImports : NoCopy{
         if(!buffer.valid())
             return MakeUnexpected(Failure());
         const BufferDesc description = buffer.deref().getCreationDescription();
-        return ImportRuntimeMeshGraphBuffer(
-            this.m_graph,
-            buffer,
-            label,
-            description.initialState,
-            externalFinalState,
-            GpuExternalCompletionId()
-        );
+        return ImportRuntimeMeshGraphBuffer(this.m_graph, buffer, label, description.initialState, externalFinalState, GpuExternalCompletionId());
     }
 }
 
@@ -158,11 +151,7 @@ class MeshSkinningFramePlanBuilder : NoCopy{
     private mut GpuTaskGraph m_graph;
     private mut Vector<GpuTaskId> m_uploadTasks;
 
-    public MeshSkinningFramePlanBuilder(
-        mut MeshSkinningSystem system,
-        mut GpuTaskGraph graph,
-        mut Vector<GpuTaskId> uploadTasks
-    ){
+    public MeshSkinningFramePlanBuilder(mut MeshSkinningSystem system, mut GpuTaskGraph graph, mut Vector<GpuTaskId> uploadTasks){
         this.m_system = system;
         this.m_graph = graph;
         this.m_uploadTasks = uploadTasks;
@@ -190,13 +179,7 @@ class MeshSkinningFramePlanBuilder : NoCopy{
 
 Expected<Vector<u32>> TryBuildMeshSkinningTraceIndices(const MeshSkinningRuntimeInstance instance){
     const usize indexCount = instance.meshletPrimitiveIndices.size();
-    const Expected<Vector<u32>> triangleIndices = BuildMeshletTriangleIndices(
-        instance.meshlets,
-        instance.meshletLocalVertexRefs,
-        instance.meshletPositionRefDeltas,
-        instance.meshletPrimitiveIndices,
-        instance.restPositions.size()
-    );
+    const Expected<Vector<u32>> triangleIndices = BuildMeshletTriangleIndices(instance.meshlets, instance.meshletLocalVertexRefs, instance.meshletPositionRefDeltas, instance.meshletPrimitiveIndices, instance.restPositions.size());
     if(!triangleIndices.has_value()){
         error("MeshSkinningRuntimeCache: failed to reconstruct ray tracing triangle indices for runtime mesh '{}'", instance.handle.value);
         return MakeUnexpected(Failure());
@@ -207,14 +190,7 @@ Expected<Vector<u32>> TryBuildMeshSkinningTraceIndices(const MeshSkinningRuntime
 }
 
 Expected<Vector<AttribGpu>> TryBuildMeshSkinningTraceAttributes(const MeshSkinningRuntimeInstance instance){
-    const Expected<Vector<AttribGpu>> triangleAttributes = BuildMeshletTriangleAttributes(
-        instance.meshlets,
-        instance.meshletLocalVertexRefs,
-        instance.meshletAttributeRefDeltas,
-        instance.meshletPrimitiveIndices,
-        instance.restNormals,
-        instance.uv0
-    );
+    const Expected<Vector<AttribGpu>> triangleAttributes = BuildMeshletTriangleAttributes(instance.meshlets, instance.meshletLocalVertexRefs, instance.meshletAttributeRefDeltas, instance.meshletPrimitiveIndices, instance.restNormals, instance.uv0);
     if(!triangleAttributes.has_value()){
         error("MeshSkinningRuntimeCache: failed to reconstruct shadow trace triangle attributes for runtime mesh '{}'", instance.handle.value);
         return MakeUnexpected(Failure());

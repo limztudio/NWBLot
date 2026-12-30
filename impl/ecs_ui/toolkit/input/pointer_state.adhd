@@ -140,16 +140,7 @@ class InputPointerState : NoCopy{
         );
     }
 
-    public void routeWheel(
-        const InputEvent event,
-        const b8 hasHit,
-        const HitTarget hit,
-        const InputTargetTable targets,
-        const InputPopupState popups,
-        mut Vector<ControlAction> controlActions,
-        mut u64 nextActionSequence,
-        mut InputRoutingResult result
-    ){
+    public void routeWheel(const InputEvent event, const b8 hasHit, const HitTarget hit, const InputTargetTable targets, const InputPopupState popups, mut Vector<ControlAction> controlActions, mut u64 nextActionSequence, mut InputRoutingResult result){
         RoutePointerWheel(
             targets.targets(),
             targets.lookup(),

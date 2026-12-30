@@ -27,10 +27,18 @@ b8 CrashProtocol::IsCurrentCrashRequest(const CrashRequest& request)noexcept{
         return false;
     const auto terminated = [](const auto& buffer)noexcept{ return FixedBufferView(buffer).size() < buffer.size(); };
     if(
-        !terminated(request.crashId) || !terminated(request.applicationName) || !terminated(request.versionText)
-        || !terminated(request.buildId) || !terminated(request.abi) || !terminated(request.spoolDirectory)
-        || !terminated(request.logServerUrl) || !terminated(request.crashUploadToken) || !terminated(request.event)
-        || !terminated(request.triggerCategory) || !terminated(request.triggerExpression) || !terminated(request.triggerMessage)
+        !terminated(request.crashId)
+        || !terminated(request.applicationName)
+        || !terminated(request.versionText)
+        || !terminated(request.buildId)
+        || !terminated(request.abi)
+        || !terminated(request.spoolDirectory)
+        || !terminated(request.logServerUrl)
+        || !terminated(request.crashUploadToken)
+        || !terminated(request.event)
+        || !terminated(request.triggerCategory)
+        || !terminated(request.triggerExpression)
+        || !terminated(request.triggerMessage)
         || !terminated(request.triggerFile)
     )
         return false;

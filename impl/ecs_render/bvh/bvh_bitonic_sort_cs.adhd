@@ -28,13 +28,7 @@ class BvhBitonicSortPipeline{
     }
 
     [numthreads(s_ShaderBvhSortGroupSize)]
-    public void compute(
-        mut GpuBuffer<u32> keys,
-        mut GpuBuffer<u32> payloads,
-        const u32 compareDistance,
-        const u32 sequenceSize,
-        const u32 mode
-    ){
+    public void compute(mut GpuBuffer<u32> keys, mut GpuBuffer<u32> payloads, const u32 compareDistance, const u32 sequenceSize, const u32 mode){
         const u32x3u dispatchThreadID = GpuIndex3();
         const u32x3u groupID = GpuGroupId3();
         const u32x3u groupThreadID = GpuLocalIndex3();

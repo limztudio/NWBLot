@@ -89,15 +89,7 @@ class OpaqueUploadChainBuilder : NoCopy{
                 return MakeUnexpected(Failure());
             result.csgFrameBuffersUploaded = true;
         }
-        if(inputs.hasOpaqueDrawItems && !AppendInstanceTransformPatch(
-            inputs.instanceTransformPatchContributor,
-            instanceData,
-            inputs.materialInstances,
-            inputs.frameBindings,
-            Name("render.graphics_prefix.opaque.physics_patch"),
-            this.m_graph,
-            dependency
-        ))
+        if(inputs.hasOpaqueDrawItems && !AppendInstanceTransformPatch(inputs.instanceTransformPatchContributor, instanceData, inputs.materialInstances, inputs.frameBindings, Name("render.graphics_prefix.opaque.physics_patch"), this.m_graph, dependency))
             return MakeUnexpected(Failure());
         result.csgUploadTask = dependency;
         return result;
@@ -113,8 +105,10 @@ b8 DeclareOpaqueMaterialUploads(const Span<NwbMeshInstanceData> instances, const
     const auto typedBlob = graph.copyUploadBytes<u32>(bytes);
     if(!instanceBlob.has_value() || !typedBlob.has_value())
         return false;
-    return AppendImmutableBufferUpload(instanceBlob.value(), instanceBuffer, s_RenderNameRenderGraphicsPrefixMaterialInstancesUpload, "Material Instances Upload", graph, dependency)
-        && AppendImmutableBufferUpload(typedBlob.value(), typedBuffer, s_RenderNameRenderGraphicsPrefixMaterialTypedUpload, "Material Typed Upload", graph, dependency);
+    return
+        AppendImmutableBufferUpload(instanceBlob.value(), instanceBuffer, s_RenderNameRenderGraphicsPrefixMaterialInstancesUpload, "Material Instances Upload", graph, dependency)
+        && AppendImmutableBufferUpload(typedBlob.value(), typedBuffer, s_RenderNameRenderGraphicsPrefixMaterialTypedUpload, "Material Typed Upload", graph, dependency)
+    ;
 }
 
 b8 DeclareOpaqueCsgUploads(
@@ -134,10 +128,12 @@ b8 DeclareOpaqueCsgUploads(
     const auto intervalBlob = graph.copyUploadValue(intervalState);
     if(!receiverBlob.has_value() || !cutterBlob.has_value() || !clipBlob.has_value() || !intervalBlob.has_value())
         return false;
-    return AppendImmutableBufferUpload(receiverBlob.value(), receivers, s_RenderNameRenderGraphicsPrefixCsgReceiverRangesUpload, "CSG Receiver Ranges Upload", graph, dependency)
+    return
+        AppendImmutableBufferUpload(receiverBlob.value(), receivers, s_RenderNameRenderGraphicsPrefixCsgReceiverRangesUpload, "CSG Receiver Ranges Upload", graph, dependency)
         && AppendImmutableBufferUpload(cutterBlob.value(), cutters, s_RenderNameRenderGraphicsPrefixCsgCuttersUpload, "CSG Cutters Upload", graph, dependency)
         && AppendImmutableBufferUpload(clipBlob.value(), slots, s_RenderNameRenderGraphicsPrefixCsgClipContextSlotsUpload, "CSG Clip Context Slots Upload", ResourceStates::ConstantBuffer, graph, dependency)
-        && AppendImmutableBufferUpload(intervalBlob.value(), samples, s_RenderNameRenderGraphicsPrefixCsgIntervalSampleStateUpload, "CSG Interval Sample State Upload", ResourceStates::ConstantBuffer, graph, dependency);
+        && AppendImmutableBufferUpload(intervalBlob.value(), samples, s_RenderNameRenderGraphicsPrefixCsgIntervalSampleStateUpload, "CSG Interval Sample State Upload", ResourceStates::ConstantBuffer, graph, dependency)
+    ;
 }
 
 b8 ValidateAddressableUploadElementCount(const usize count, const usize elementStride){

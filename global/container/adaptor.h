@@ -109,11 +109,13 @@ template<typename TargetT, typename... TupleArgs>
 [[nodiscard]] FOUNDATION_INLINE decltype(auto) AdaptTupleForArena(::ArenaBase& arena, std::tuple<TupleArgs...>&& tup){
     if constexpr(::LeadingArenaConstructible<TargetT> && IsConstructible_V<TargetT, ::ArenaBase&, TupleArgs...>)
         return std::tuple_cat(std::forward_as_tuple(arena), Move(tup));
-    else if constexpr(requires{
-        typename TargetT::allocator_type;
-        requires IsConstructible_V<typename TargetT::allocator_type, ::ArenaBase&>;
-        requires IsConstructible_V<TargetT, TupleArgs..., typename TargetT::allocator_type>;
-    })
+    else if constexpr(
+        requires{
+            typename TargetT::allocator_type;
+            requires IsConstructible_V<typename TargetT::allocator_type, ::ArenaBase&>;
+            requires IsConstructible_V<TargetT, TupleArgs..., typename TargetT::allocator_type>;
+        }
+    )
         return std::tuple_cat(Move(tup), std::make_tuple(typename TargetT::allocator_type(arena)));
     else
         return Move(tup);
@@ -126,11 +128,7 @@ template<typename K, typename V, typename KTuple, typename VTuple>
 FOUNDATION_INLINE void ConstructPairPiecewiseInArena(::ArenaBase& arena, std::pair<K, V>* const p, KTuple&& kTuple, VTuple&& vTuple){
     using FirstRaw = RemoveConst_T<K>;
     using SecondRaw = RemoveConst_T<V>;
-    ::new (static_cast<void*>(p)) std::pair<K, V>(
-        std::piecewise_construct,
-        AdaptTupleForArena<FirstRaw>(arena, Forward<KTuple>(kTuple)),
-        AdaptTupleForArena<SecondRaw>(arena, Forward<VTuple>(vTuple))
-    );
+    ::new (static_cast<void*>(p)) std::pair<K, V>(std::piecewise_construct, AdaptTupleForArena<FirstRaw>(arena, Forward<KTuple>(kTuple)), AdaptTupleForArena<SecondRaw>(arena, Forward<VTuple>(vTuple)));
 }
 
 template<typename U, typename... Args>
@@ -148,12 +146,7 @@ FOUNDATION_INLINE void ConstructInArena(::ArenaBase& arena, U* const p, Args&&..
         }
         else if constexpr(sizeof...(Args) == 2u){
             auto allArgs = std::forward_as_tuple(Forward<Args>(args)...);
-            ConstructPairPiecewiseInArena(
-                arena,
-                p,
-                std::forward_as_tuple(std::get<0u>(Move(allArgs))),
-                std::forward_as_tuple(std::get<1u>(Move(allArgs)))
-            );
+            ConstructPairPiecewiseInArena(arena, p, std::forward_as_tuple(std::get<0u>(Move(allArgs))), std::forward_as_tuple(std::get<1u>(Move(allArgs))));
         }
         else if constexpr(sizeof...(Args) == 1u){
             auto allArgs = std::forward_as_tuple(Forward<Args>(args)...);
@@ -190,17 +183,21 @@ FOUNDATION_INLINE void ConstructInArena(::ArenaBase& arena, U* const p, Args&&..
     else if constexpr(::LeadingArenaConstructible<U> && IsConstructible_V<U, ::ArenaBase&, Args...>){
         ::new (static_cast<void*>(p)) U(arena, Forward<Args>(args)...);
     }
-    else if constexpr(requires{
-        typename U::allocator_type;
-        requires IsConstructible_V<typename U::allocator_type, ::ArenaBase&>;
-        requires IsConstructible_V<U, Args..., typename U::allocator_type>;
-    }){
+    else if constexpr(
+        requires{
+            typename U::allocator_type;
+            requires IsConstructible_V<typename U::allocator_type, ::ArenaBase&>;
+            requires IsConstructible_V<U, Args..., typename U::allocator_type>;
+        }
+    ){
         ::new (static_cast<void*>(p)) U(Forward<Args>(args)..., typename U::allocator_type(arena));
     }
-    else if constexpr(requires{
-        typename U::container_type::allocator_type;
-        requires IsConstructible_V<typename U::container_type::allocator_type, ::ArenaBase&>;
-    }){
+    else if constexpr(
+        requires{
+            typename U::container_type::allocator_type;
+            requires IsConstructible_V<typename U::container_type::allocator_type, ::ArenaBase&>;
+        }
+    ){
         using ContAlloc = typename U::container_type::allocator_type;
         if constexpr(sizeof...(Args) == 0u && IsConstructible_V<typename U::container_type, ContAlloc>)
             ::new (static_cast<void*>(p)) U(typename U::container_type(ContAlloc(arena)));

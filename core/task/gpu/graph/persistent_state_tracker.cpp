@@ -29,28 +29,20 @@ namespace __hidden_gpu_persistent_state_tracker{
 
 static constexpr Name s_PersistentStateScratchArena("core/task/gpu/persistent_state_tracker");
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [[nodiscard]] b8 SubresourceKeyLess(const u32 lhsArraySlice, const u32 lhsMipLevel, const u32 rhsArraySlice, const u32 rhsMipLevel)noexcept{
     return lhsArraySlice < rhsArraySlice || (lhsArraySlice == rhsArraySlice && lhsMipLevel < rhsMipLevel);
 }
 
 template<typename StateA, typename StateB>
 [[nodiscard]] b8 SameCoalesceableState(const StateA& a, const StateB& b)noexcept{
-    return
-        !a.releaseDestinationQueue.valid()
-        && !b.releaseDestinationQueue.valid()
-        && a.state == b.state
-        && a.queueSharing == b.queueSharing
-        && a.ownerQueue == b.ownerQueue
-    ;
+    return !a.releaseDestinationQueue.valid() && !b.releaseDestinationQueue.valid() && a.state == b.state && a.queueSharing == b.queueSharing && a.ownerQueue == b.ownerQueue;
 }
 
-[[nodiscard]] b8 IsOwnershipCompatibleWithQueue(
-    const Device& device,
-    const u32 destinationDomain,
-    const b8 usesConcurrentSharing,
-    const GpuPhysicalQueueId ownerQueue,
-    const GpuPhysicalQueueId releaseDestinationQueue
-)noexcept{
+[[nodiscard]] b8 IsOwnershipCompatibleWithQueue(const Device& device, const u32 destinationDomain, const b8 usesConcurrentSharing, const GpuPhysicalQueueId ownerQueue, const GpuPhysicalQueueId releaseDestinationQueue)noexcept{
     if(usesConcurrentSharing)
         return !ownerQueue.valid() && !releaseDestinationQueue.valid();
     if(destinationDomain == GraphicsBackend::s_InvalidQueueOwnershipDomain)

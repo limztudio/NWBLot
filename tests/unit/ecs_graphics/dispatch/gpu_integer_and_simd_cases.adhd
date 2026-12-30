@@ -16,6 +16,10 @@
 
 const u32 s_SharedIntegerRows = 63u;
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [gpu_kernel(8), cpu_threshold(1u)]
 void SharedIntegerParityKernel(mut GpuSpan<u64> rows, const i8 sign, const u8 tag, const i16 bias, const u16 mask){
     const u32 base = GpuIndex() * s_SharedIntegerRows;
@@ -279,10 +283,7 @@ void VerifySharedSimdSwizzles(){
         ASSERT_TRUE(PrepareTestKernelCache(kernelCache, device, shaderLib));
 
         const Array<f32x4, 2u> inputs(f32x4(3.0f, 4.0f, 12.0f, 7.0f), f32x4(2.0f, -3.0f, 5.0f, 11.0f));
-        const Array<f32, 16u> expected(
-            -6.0f, 54.0f, 131.0f, 27.0f, 16.0f, 169.0f, Sqrt(50.0f), -17.0f,
-            56.0f, 9.0f, -17.0f, 0.0f, 0.6f, 0.8f, 0.0f, 0.0f
-        );
+        const Array<f32, 16u> expected(-6.0f, 54.0f, 131.0f, 27.0f, 16.0f, 169.0f, Sqrt(50.0f), -17.0f, 56.0f, 9.0f, -17.0f, 0.0f, 0.6f, 0.8f, 0.0f, 0.0f);
         Vector<f32> cpu(expected.size(), -1.0f);
         Vector<f32> gpu(expected.size(), -1.0f);
         GpuRunCpu(SharedSimdSwizzles, 1u, inputs, cpu);

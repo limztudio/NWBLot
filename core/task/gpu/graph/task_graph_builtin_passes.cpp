@@ -27,12 +27,7 @@ namespace __hidden_gpu_task_graph_builtin_passes{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] static b8 ValidateAndPopulatePassAccelStructHandles(
-    const GpuDescriptorHeap* const heap,
-    const Span<const GpuDescriptorHandle> src,
-    Array<GpuDescriptorHandle, s_MaxBoundAccelStructHandles>& dst,
-    u32& outCount
-)noexcept{
+[[nodiscard]] static b8 ValidateAndPopulatePassAccelStructHandles(const GpuDescriptorHeap* const heap, const Span<const GpuDescriptorHandle> src, Array<GpuDescriptorHandle, s_MaxBoundAccelStructHandles>& dst, u32& outCount)noexcept{
     outCount = 0u;
     if(heap && !heap->isInitialized())
         return false;
@@ -163,12 +158,7 @@ struct GraphicsPassTask : public GpuTaskGraphBuiltinDetail::SingletonTokenTaskBa
     [[nodiscard]] static b8 Record(const Payload& payload, const GpuTaskRecordContext& context, CommandList& commandList){
         FOUNDATION_ASSERT(payload.pipeline && payload.framebuffer);
         if(context.commandIrCapture){
-            if(
-                payload.descriptorHeap != nullptr
-                || !payload.colorAttachmentResource.valid()
-                || payload.viewport.viewports.empty()
-                || (payload.drawMode != GpuGraphicsDrawMode::Draw && payload.drawMode != GpuGraphicsDrawMode::DrawIndexed)
-            )
+            if(payload.descriptorHeap != nullptr || !payload.colorAttachmentResource.valid() || payload.viewport.viewports.empty() || (payload.drawMode != GpuGraphicsDrawMode::Draw && payload.drawMode != GpuGraphicsDrawMode::DrawIndexed))
                 return false;
 
             GpuCommandIrRasterStateDesc irState;
@@ -209,11 +199,7 @@ struct GraphicsPassTask : public GpuTaskGraphBuiltinDetail::SingletonTokenTaskBa
         }
 
         GraphicsState state;
-        state.setPipeline(payload.pipeline.get())
-            .setFramebuffer(payload.framebuffer.get())
-            .setViewport(payload.viewport)
-            .setBlendConstantColor(payload.blendConstantColor)
-            .setDynamicStencilRefValue(payload.dynamicStencilRefValue);
+        state.setPipeline(payload.pipeline.get()).setFramebuffer(payload.framebuffer.get()).setViewport(payload.viewport).setBlendConstantColor(payload.blendConstantColor).setDynamicStencilRefValue(payload.dynamicStencilRefValue);
         for(const GraphicsVertexBufferEntry& vb : payload.vertexBuffers)
             state.addVertexBuffer(VertexBufferBinding{ .buffer = vb.buffer.get(), .offset = vb.offset, .slot = vb.slot });
         if(payload.indexBuffer)
@@ -263,11 +249,7 @@ struct MeshletPassTask : public GpuTaskGraphBuiltinDetail::SingletonTokenTaskBas
             return false;
 
         MeshletState state;
-        state.setPipeline(payload.pipeline.get())
-            .setFramebuffer(payload.framebuffer.get())
-            .setViewport(payload.viewport)
-            .setBlendConstantColor(payload.blendConstantColor)
-            .setDynamicStencilRefValue(payload.dynamicStencilRefValue);
+        state.setPipeline(payload.pipeline.get()).setFramebuffer(payload.framebuffer.get()).setViewport(payload.viewport).setBlendConstantColor(payload.blendConstantColor).setDynamicStencilRefValue(payload.dynamicStencilRefValue);
         if(payload.indirectBuffer)
             state.setIndirectParams(payload.indirectBuffer.get());
 
@@ -465,12 +447,10 @@ Expected<GpuTaskId> GpuTaskGraph::addGraphicsPassTask(const GpuTaskDesc& desc, c
             .slot = vb.slot,
             .offset = vb.offset,
         });
-        if(!GpuTaskGraphBuiltinDetail::MergeBuiltinResourceUse(resourceUses, GpuTaskResourceUse{
-            .resource = vb.resource,
-            .range = GpuTaskResourceRange{ .bufferRange = BufferRange(vb.offset, vbDesc.byteSize - vb.offset) },
-            .requiredState = ResourceStates::VertexBuffer,
-            .access = GpuTaskResourceAccess::Read,
-        }))
+        if(!GpuTaskGraphBuiltinDetail::MergeBuiltinResourceUse(
+            resourceUses,
+            GpuTaskResourceUse{ .resource = vb.resource, .range = GpuTaskResourceRange{ .bufferRange = BufferRange(vb.offset, vbDesc.byteSize - vb.offset) }, .requiredState = ResourceStates::VertexBuffer, .access = GpuTaskResourceAccess::Read, }
+        ))
             return rejectInvalidBuiltinPayload<PassTask>(payload);
     }
 
@@ -487,12 +467,10 @@ Expected<GpuTaskId> GpuTaskGraph::addGraphicsPassTask(const GpuTaskDesc& desc, c
         payload->indexBuffer = ibNode.buffer;
         payload->indexFormat = passDesc.indexFormat;
         payload->indexOffset = passDesc.indexOffset;
-        if(!GpuTaskGraphBuiltinDetail::MergeBuiltinResourceUse(resourceUses, GpuTaskResourceUse{
-            .resource = passDesc.indexBuffer,
-            .range = GpuTaskResourceRange{ .bufferRange = BufferRange(passDesc.indexOffset, ibDesc.byteSize - passDesc.indexOffset) },
-            .requiredState = ResourceStates::IndexBuffer,
-            .access = GpuTaskResourceAccess::Read,
-        }))
+        if(!GpuTaskGraphBuiltinDetail::MergeBuiltinResourceUse(
+            resourceUses,
+            GpuTaskResourceUse{ .resource = passDesc.indexBuffer, .range = GpuTaskResourceRange{ .bufferRange = BufferRange(passDesc.indexOffset, ibDesc.byteSize - passDesc.indexOffset) }, .requiredState = ResourceStates::IndexBuffer, .access = GpuTaskResourceAccess::Read, }
+        ))
             return rejectInvalidBuiltinPayload<PassTask>(payload);
     }
     else if(needsIndex)

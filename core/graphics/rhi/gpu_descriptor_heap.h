@@ -64,7 +64,9 @@ public:
 
 public:
     constexpr GpuDescriptorHandle()noexcept = default;
-    constexpr explicit GpuDescriptorHandle(u32 raw)noexcept : value(raw){}
+    constexpr explicit GpuDescriptorHandle(u32 raw)noexcept
+        : value(raw)
+    {}
 
 
 public:
@@ -81,11 +83,11 @@ static constexpr usize s_GpuDescriptorHandleByteSize = 4;
 static_assert(sizeof(GpuDescriptorHandle) == s_GpuDescriptorHandleByteSize, "GpuDescriptorHandle is supposed to be a single 32-bit word");
 inline constexpr usize s_MaxBoundAccelStructHandles = 16u;
 
-[[nodiscard]] inline b8 CopyUniqueAccelStructHandles(
-    const Span<const GpuDescriptorHandle> src,
-    Array<GpuDescriptorHandle, s_MaxBoundAccelStructHandles>& dst,
-    u32& outCount
-)noexcept{
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[[nodiscard]] inline b8 CopyUniqueAccelStructHandles(const Span<const GpuDescriptorHandle> src, Array<GpuDescriptorHandle, s_MaxBoundAccelStructHandles>& dst, u32& outCount)noexcept{
     outCount = 0u;
     for(const GpuDescriptorHandle handle : src){
         if(!handle.valid() || handle.descriptorClass() != GpuDescriptorClass::AccelStruct)

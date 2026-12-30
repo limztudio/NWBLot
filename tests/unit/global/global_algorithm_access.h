@@ -41,7 +41,10 @@ struct U32VectorView{
     using value_type = u32;
     const u32* values;
     usize count;
-    explicit U32VectorView(const Span<const u32> span)noexcept : values(span.data()), count(span.size()){}
+    explicit U32VectorView(const Span<const u32> span)noexcept
+        : values(span.data())
+        , count(span.size())
+    {}
     [[nodiscard]] u32 operator[](const usize index)const noexcept{ return values[index]; }
     [[nodiscard]] b8 empty()const noexcept{ return count == 0u; }
     [[nodiscard]] usize size()const noexcept{ return count; }

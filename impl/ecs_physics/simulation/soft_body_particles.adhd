@@ -39,12 +39,7 @@ void EvaluateSoftBodyCcdCandidate(
     }
 }
 
-void ResolveSplitVertexForRefPoint(
-    const VectorSingle refPos,
-    const u32 headIdx,
-    const Vector<SoftBodySplitVertexOp> ops,
-    mut u32 ioVertIdx
-){
+void ResolveSplitVertexForRefPoint(const VectorSingle refPos, const u32 headIdx, const Vector<SoftBodySplitVertexOp> ops, mut u32 ioVertIdx){
     u32 opIdx = headIdx;
     while(opIdx != s_NullIndex){
         const SoftBodySplitVertexOp op = ops[opIdx];
@@ -139,21 +134,7 @@ void ApplySoftBodyParticleCcdRange(
                 VectorSingle prevDelta(0.0f);
                 b8 emitImpulse = false;
                 VectorSingle bodyImpulse(0.0f);
-                ComputeSoftBodyRigidContactResponse(
-                    ptDisp,
-                    pt.invMass,
-                    cand,
-                    cMat,
-                    hitN,
-                    rawPen,
-                    hitSurfEnd,
-                    hStep,
-                    invDtCol,
-                    posDelta,
-                    prevDelta,
-                    emitImpulse,
-                    bodyImpulse
-                );
+                ComputeSoftBodyRigidContactResponse(ptDisp, pt.invMass, cand, cMat, hitN, rawPen, hitSurfEnd, hStep, invDtCol, posDelta, prevDelta, emitImpulse, bodyImpulse);
                 pt.position = f32x4(p1 + posDelta, 0.0f);
                 if(LengthSq(VectorSingle(prevDelta, 0.0f).xyz) > 0.0f)
                     pt.prevPosition = f32x4(p0 + prevDelta, 0.0f);
@@ -199,9 +180,12 @@ void CollideSoftBodySurfaceTriangleItem(
     f32 w0 = particles[tri.p0].invMass;
     f32 w1 = particles[tri.p1].invMass;
     f32 w2 = particles[tri.p2].invMass;
-    if(particles[tri.p0].isFixed) w0 = 0.0f;
-    if(particles[tri.p1].isFixed) w1 = 0.0f;
-    if(particles[tri.p2].isFixed) w2 = 0.0f;
+    if(particles[tri.p0].isFixed)
+        w0 = 0.0f;
+    if(particles[tri.p1].isFixed)
+        w1 = 0.0f;
+    if(particles[tri.p2].isFixed)
+        w2 = 0.0f;
     const f32 wSum = w0 + w1 + w2;
     if(wSum <= 1.0e-12f)
         return;
@@ -300,33 +284,25 @@ void CollideSoftBodySurfaceTriangleItem(
         VectorSingle prevDelta(0.0f);
         b8 emitImpulse = false;
         VectorSingle bodyImpulse(0.0f);
-        ComputeSoftBodyRigidContactResponse(
-            triDisp,
-            effInvM,
-            cand,
-            cMat,
-            outN,
-            ov.penetrationDepth,
-            VectorSingle(ov.pointB),
-            hStep,
-            invDtCol,
-            posDelta,
-            prevDelta,
-            emitImpulse,
-            bodyImpulse
-        );
+        ComputeSoftBodyRigidContactResponse(triDisp, effInvM, cand, cMat, outN, ov.penetrationDepth, VectorSingle(ov.pointB), hStep, invDtCol, posDelta, prevDelta, emitImpulse, bodyImpulse);
 
         const f32 invEff = 1.0f / effInvM;
         const f32 scale0 = (u * w0) * invEff;
         const f32 scale1 = (v * w1) * invEff;
         const f32 scale2 = (w * w2) * invEff;
-        if(w0 > 0.0f) particles[tri.p0].position = f32x4(VectorSingle(particles[tri.p0].position) + posDelta * scale0, 0.0f);
-        if(w1 > 0.0f) particles[tri.p1].position = f32x4(VectorSingle(particles[tri.p1].position) + posDelta * scale1, 0.0f);
-        if(w2 > 0.0f) particles[tri.p2].position = f32x4(VectorSingle(particles[tri.p2].position) + posDelta * scale2, 0.0f);
+        if(w0 > 0.0f)
+            particles[tri.p0].position = f32x4(VectorSingle(particles[tri.p0].position) + posDelta * scale0, 0.0f);
+        if(w1 > 0.0f)
+            particles[tri.p1].position = f32x4(VectorSingle(particles[tri.p1].position) + posDelta * scale1, 0.0f);
+        if(w2 > 0.0f)
+            particles[tri.p2].position = f32x4(VectorSingle(particles[tri.p2].position) + posDelta * scale2, 0.0f);
         if(LengthSq(VectorSingle(prevDelta, 0.0f).xyz) > 0.0f){
-            if(w0 > 0.0f) particles[tri.p0].prevPosition = f32x4(VectorSingle(particles[tri.p0].prevPosition) + prevDelta * scale0, 0.0f);
-            if(w1 > 0.0f) particles[tri.p1].prevPosition = f32x4(VectorSingle(particles[tri.p1].prevPosition) + prevDelta * scale1, 0.0f);
-            if(w2 > 0.0f) particles[tri.p2].prevPosition = f32x4(VectorSingle(particles[tri.p2].prevPosition) + prevDelta * scale2, 0.0f);
+            if(w0 > 0.0f)
+                particles[tri.p0].prevPosition = f32x4(VectorSingle(particles[tri.p0].prevPosition) + prevDelta * scale0, 0.0f);
+            if(w1 > 0.0f)
+                particles[tri.p1].prevPosition = f32x4(VectorSingle(particles[tri.p1].prevPosition) + prevDelta * scale1, 0.0f);
+            if(w2 > 0.0f)
+                particles[tri.p2].prevPosition = f32x4(VectorSingle(particles[tri.p2].prevPosition) + prevDelta * scale2, 0.0f);
         }
 
         const u32 sIdx = ov.shapeId.index;
@@ -351,15 +327,7 @@ void CollideSoftBodySurfaceTriangleItem(
     }
 }
 
-b8 InvertSoftBodyMat3Cols(
-    const VectorSingle c0,
-    const VectorSingle c1,
-    const VectorSingle c2,
-    mut VectorSingle outInvCol0,
-    mut VectorSingle outInvCol1,
-    mut VectorSingle outInvCol2,
-    mut f32 outDet
-){
+b8 InvertSoftBodyMat3Cols(const VectorSingle c0, const VectorSingle c1, const VectorSingle c2, mut VectorSingle outInvCol0, mut VectorSingle outInvCol1, mut VectorSingle outInvCol2, mut f32 outDet){
     const VectorSingle cr12 = Cross(c1, c2);
     const f32 det = Dot(c0.xyz, cr12.xyz);
     outDet = det;
@@ -380,24 +348,9 @@ b8 InvertSoftBodyMat3Cols(
     return true;
 }
 
-void SetSoftBodyVolumeRestEdgeLengths(
-    mut SoftBodyVolumeConstraint vc,
-    const VectorSingle d01,
-    const VectorSingle d02,
-    const VectorSingle d03
-){
-    const VectorSingle sq0123(
-        LengthSq(d01.xyz),
-        LengthSq(d02.xyz),
-        LengthSq(d03.xyz),
-        LengthSq((d02 - d01).xyz)
-    );
-    const VectorSingle sq45(
-        LengthSq((d03 - d01).xyz),
-        LengthSq((d03 - d02).xyz),
-        1.0f,
-        1.0f
-    );
+void SetSoftBodyVolumeRestEdgeLengths(mut SoftBodyVolumeConstraint vc, const VectorSingle d01, const VectorSingle d02, const VectorSingle d03){
+    const VectorSingle sq0123(LengthSq(d01.xyz), LengthSq(d02.xyz), LengthSq(d03.xyz), LengthSq((d02 - d01).xyz));
+    const VectorSingle sq45(LengthSq((d03 - d01).xyz), LengthSq((d03 - d02).xyz), 1.0f, 1.0f);
     const VectorSingle len0123 = Sqrt(Max(sq0123, VectorSingle(0.0f)));
     const VectorSingle len45 = Sqrt(Max(sq45, VectorSingle(0.0f)));
     vc.restEdgeLen0123 = f32x4(len0123);
@@ -405,12 +358,7 @@ void SetSoftBodyVolumeRestEdgeLengths(
     vc.hasRestEdgeLengths = true;
 }
 
-void ComputeSoftBodyLameConstants(
-    const f32 youngsModulus,
-    const f32 poissonsRatio,
-    const f32 restVolume,
-    mut VectorSingle outParams
-){
+void ComputeSoftBodyLameConstants(const f32 youngsModulus, const f32 poissonsRatio, const f32 restVolume, mut VectorSingle outParams){
     const f32 nu = Clamp(poissonsRatio, 0.0f, 0.48f);
     const f32 mu = youngsModulus / (2.0f * (1.0f + nu));
     f32 lam = (youngsModulus * nu) / ((1.0f + nu) * (1.0f - 2.0f * nu));
@@ -420,13 +368,7 @@ void ComputeSoftBodyLameConstants(
     outParams = VectorSingle(mu, lam, vRest, 1.0f + mu / lam);
 }
 
-void SolveSoftBodyVolumeConstraint(
-    const f32 invDt2,
-    const VectorSingle precomputedLame,
-    const b8 hasPrecomputedLame,
-    mut SoftBodyVolumeConstraint vc,
-    mut Span<SoftBodyParticle> particles
-){
+void SolveSoftBodyVolumeConstraint(const f32 invDt2, const VectorSingle precomputedLame, const b8 hasPrecomputedLame, mut SoftBodyVolumeConstraint vc, mut Span<SoftBodyParticle> particles){
     const usize pCount = particles.size();
     if(vc.p0 >= pCount || vc.p1 >= pCount || vc.p2 >= pCount || vc.p3 >= pCount)
         return;
@@ -434,10 +376,14 @@ void SolveSoftBodyVolumeConstraint(
     f32 w1 = particles[vc.p1].invMass;
     f32 w2 = particles[vc.p2].invMass;
     f32 w3 = particles[vc.p3].invMass;
-    if(particles[vc.p0].isFixed) w0 = 0.0f;
-    if(particles[vc.p1].isFixed) w1 = 0.0f;
-    if(particles[vc.p2].isFixed) w2 = 0.0f;
-    if(particles[vc.p3].isFixed) w3 = 0.0f;
+    if(particles[vc.p0].isFixed)
+        w0 = 0.0f;
+    if(particles[vc.p1].isFixed)
+        w1 = 0.0f;
+    if(particles[vc.p2].isFixed)
+        w2 = 0.0f;
+    if(particles[vc.p3].isFixed)
+        w3 = 0.0f;
     if(w0 + w1 + w2 + w3 <= 1.0e-12f)
         return;
 
@@ -492,20 +438,19 @@ void SolveSoftBodyVolumeConstraint(
                 const VectorSingle g2 = (f0 * rc0.y + f1 * rc1.y + f2 * rc2.y) * invR;
                 const VectorSingle g3 = (f0 * rc0.z + f1 * rc1.z + f2 * rc2.z) * invR;
                 const VectorSingle g0 = -(g1 + g2 + g3);
-                const f32 denomD =
-                    w0 * LengthSq(VectorSingle(g0, 0.0f).xyz)
-                    + w1 * LengthSq(VectorSingle(g1, 0.0f).xyz)
-                    + w2 * LengthSq(VectorSingle(g2, 0.0f).xyz)
-                    + w3 * LengthSq(VectorSingle(g3, 0.0f).xyz)
-                ;
+                const f32 denomD = w0 * LengthSq(VectorSingle(g0, 0.0f).xyz) + w1 * LengthSq(VectorSingle(g1, 0.0f).xyz) + w2 * LengthSq(VectorSingle(g2, 0.0f).xyz) + w3 * LengthSq(VectorSingle(g3, 0.0f).xyz);
                 const f32 alphaD = invDt2 / Max(1.0e-6f, mu * vRest);
                 if(denomD + alphaD > 1.0e-12f){
                     const f32 dLamD = (-rD - alphaD * vc.devLambda) / (denomD + alphaD);
                     vc.devLambda += dLamD;
-                    if(w0 > 0.0f) x0 = x0 + g0 * (dLamD * w0);
-                    if(w1 > 0.0f) x1 = x1 + g1 * (dLamD * w1);
-                    if(w2 > 0.0f) x2 = x2 + g2 * (dLamD * w2);
-                    if(w3 > 0.0f) x3 = x3 + g3 * (dLamD * w3);
+                    if(w0 > 0.0f)
+                        x0 = x0 + g0 * (dLamD * w0);
+                    if(w1 > 0.0f)
+                        x1 = x1 + g1 * (dLamD * w1);
+                    if(w2 > 0.0f)
+                        x2 = x2 + g2 * (dLamD * w2);
+                    if(w3 > 0.0f)
+                        x3 = x3 + g3 * (dLamD * w3);
                 }
             }
         }
@@ -526,53 +471,59 @@ void SolveSoftBodyVolumeConstraint(
             const VectorSingle g2 = p0 * rc0.y + p1 * rc1.y + p2 * rc2.y;
             const VectorSingle g3 = p0 * rc0.z + p1 * rc1.z + p2 * rc2.z;
             const VectorSingle g0 = -(g1 + g2 + g3);
-            const f32 denomH =
-                w0 * LengthSq(VectorSingle(g0, 0.0f).xyz)
-                + w1 * LengthSq(VectorSingle(g1, 0.0f).xyz)
-                + w2 * LengthSq(VectorSingle(g2, 0.0f).xyz)
-                + w3 * LengthSq(VectorSingle(g3, 0.0f).xyz)
-            ;
+            const f32 denomH = w0 * LengthSq(VectorSingle(g0, 0.0f).xyz) + w1 * LengthSq(VectorSingle(g1, 0.0f).xyz) + w2 * LengthSq(VectorSingle(g2, 0.0f).xyz) + w3 * LengthSq(VectorSingle(g3, 0.0f).xyz);
             const f32 alphaH = invDt2 / Max(1.0e-6f, lam * vRest);
             if(denomH + alphaH > 1.0e-12f){
                 const f32 dLamH = (-cH - alphaH * vc.lambda) / (denomH + alphaH);
                 vc.lambda += dLamH;
-                if(w0 > 0.0f) x0 = x0 + g0 * (dLamH * w0);
-                if(w1 > 0.0f) x1 = x1 + g1 * (dLamH * w1);
-                if(w2 > 0.0f) x2 = x2 + g2 * (dLamH * w2);
-                if(w3 > 0.0f) x3 = x3 + g3 * (dLamH * w3);
+                if(w0 > 0.0f)
+                    x0 = x0 + g0 * (dLamH * w0);
+                if(w1 > 0.0f)
+                    x1 = x1 + g1 * (dLamH * w1);
+                if(w2 > 0.0f)
+                    x2 = x2 + g2 * (dLamH * w2);
+                if(w3 > 0.0f)
+                    x3 = x3 + g3 * (dLamH * w3);
             }
         }
 
-        if(w0 > 0.0f) particles[vc.p0].position = f32x4(x0, 0.0f);
-        if(w1 > 0.0f) particles[vc.p1].position = f32x4(x1, 0.0f);
-        if(w2 > 0.0f) particles[vc.p2].position = f32x4(x2, 0.0f);
-        if(w3 > 0.0f) particles[vc.p3].position = f32x4(x3, 0.0f);
+        if(w0 > 0.0f)
+            particles[vc.p0].position = f32x4(x0, 0.0f);
+        if(w1 > 0.0f)
+            particles[vc.p1].position = f32x4(x1, 0.0f);
+        if(w2 > 0.0f)
+            particles[vc.p2].position = f32x4(x2, 0.0f);
+        if(w3 > 0.0f)
+            particles[vc.p3].position = f32x4(x3, 0.0f);
         return;
     }
 
     if(!NwbPhysicsSolveSoftVolumeValues(vc.restVolume, vc.compliance, invDt2, w0, w1, w2, w3, x0, x1, x2, x3, vc.lambda))
         return;
 
-    if(w0 > 0.0f) particles[vc.p0].position = f32x4(x0, 0.0f);
-    if(w1 > 0.0f) particles[vc.p1].position = f32x4(x1, 0.0f);
-    if(w2 > 0.0f) particles[vc.p2].position = f32x4(x2, 0.0f);
-    if(w3 > 0.0f) particles[vc.p3].position = f32x4(x3, 0.0f);
+    if(w0 > 0.0f)
+        particles[vc.p0].position = f32x4(x0, 0.0f);
+    if(w1 > 0.0f)
+        particles[vc.p1].position = f32x4(x1, 0.0f);
+    if(w2 > 0.0f)
+        particles[vc.p2].position = f32x4(x2, 0.0f);
+    if(w3 > 0.0f)
+        particles[vc.p3].position = f32x4(x3, 0.0f);
 }
 
-void SolveSoftBodyAnisotropicClothConstraint(
-    const f32 invDt2,
-    mut SoftBodyAnisotropicClothConstraint ac,
-    mut Span<SoftBodyParticle> particles
-){
+void SolveSoftBodyAnisotropicClothConstraint(const f32 invDt2, mut SoftBodyAnisotropicClothConstraint ac, mut Span<SoftBodyParticle> particles){
     const usize pCount = particles.size();
     if(ac.p0 >= pCount || ac.p1 >= pCount || ac.p2 >= pCount || ac.restArea <= 1.0e-9f)
         return;
     f32 w0 = particles[ac.p0].invMass;
     f32 w1 = particles[ac.p1].invMass;
     f32 w2 = particles[ac.p2].invMass;
-    if(particles[ac.p0].isFixed) w0 = 0.0f;
-    if(particles[ac.p1].isFixed) w1 = 0.0f;
-    if(particles[ac.p2].isFixed) w2 = 0.0f;
+    if(particles[ac.p0].isFixed)
+        w0 = 0.0f;
+    if(particles[ac.p1].isFixed)
+        w1 = 0.0f;
+    if(particles[ac.p2].isFixed)
+        w2 = 0.0f;
     if(w0 + w1 + w2 <= 1.0e-12f)
         return;
 
@@ -595,9 +546,12 @@ void SolveSoftBodyAnisotropicClothConstraint(
         if(denom + alpha > 1.0e-12f){
             const f32 dLam = (-cu - alpha * ac.lambdaWarp) / (denom + alpha);
             ac.lambdaWarp += dLam;
-            if(w0 > 0.0f) x0 = x0 + g0 * (dLam * w0);
-            if(w1 > 0.0f) x1 = x1 + g1 * (dLam * w1);
-            if(w2 > 0.0f) x2 = x2 + g2 * (dLam * w2);
+            if(w0 > 0.0f)
+                x0 = x0 + g0 * (dLam * w0);
+            if(w1 > 0.0f)
+                x1 = x1 + g1 * (dLam * w1);
+            if(w2 > 0.0f)
+                x2 = x2 + g2 * (dLam * w2);
         }
     }
     if(ac.weftStiffness > 0.0f){
@@ -611,9 +565,12 @@ void SolveSoftBodyAnisotropicClothConstraint(
         if(denom + alpha > 1.0e-12f){
             const f32 dLam = (-cv - alpha * ac.lambdaWeft) / (denom + alpha);
             ac.lambdaWeft += dLam;
-            if(w0 > 0.0f) x0 = x0 + g0 * (dLam * w0);
-            if(w1 > 0.0f) x1 = x1 + g1 * (dLam * w1);
-            if(w2 > 0.0f) x2 = x2 + g2 * (dLam * w2);
+            if(w0 > 0.0f)
+                x0 = x0 + g0 * (dLam * w0);
+            if(w1 > 0.0f)
+                x1 = x1 + g1 * (dLam * w1);
+            if(w2 > 0.0f)
+                x2 = x2 + g2 * (dLam * w2);
         }
     }
     if(ac.shearStiffness > 0.0f){
@@ -630,22 +587,23 @@ void SolveSoftBodyAnisotropicClothConstraint(
         if(denom + alpha > 1.0e-12f){
             const f32 dLam = (-cs - alpha * ac.lambdaShear) / (denom + alpha);
             ac.lambdaShear += dLam;
-            if(w0 > 0.0f) x0 = x0 + g0 * (dLam * w0);
-            if(w1 > 0.0f) x1 = x1 + g1 * (dLam * w1);
-            if(w2 > 0.0f) x2 = x2 + g2 * (dLam * w2);
+            if(w0 > 0.0f)
+                x0 = x0 + g0 * (dLam * w0);
+            if(w1 > 0.0f)
+                x1 = x1 + g1 * (dLam * w1);
+            if(w2 > 0.0f)
+                x2 = x2 + g2 * (dLam * w2);
         }
     }
-    if(w0 > 0.0f) particles[ac.p0].position = f32x4(x0, 0.0f);
-    if(w1 > 0.0f) particles[ac.p1].position = f32x4(x1, 0.0f);
-    if(w2 > 0.0f) particles[ac.p2].position = f32x4(x2, 0.0f);
+    if(w0 > 0.0f)
+        particles[ac.p0].position = f32x4(x0, 0.0f);
+    if(w1 > 0.0f)
+        particles[ac.p1].position = f32x4(x1, 0.0f);
+    if(w2 > 0.0f)
+        particles[ac.p2].position = f32x4(x2, 0.0f);
 }
 
-f32 ComputeSoftBodyDihedralAngle(
-    const VectorSingle x0,
-    const VectorSingle x1,
-    const VectorSingle x2,
-    const VectorSingle x3
-){
+f32 ComputeSoftBodyDihedralAngle(const VectorSingle x0, const VectorSingle x1, const VectorSingle x2, const VectorSingle x3){
     const VectorSingle e = x1 - x0;
     const f32 eLenSq = LengthSq(VectorSingle(e, 0.0f).xyz);
     if(eLenSq <= 1.0e-12f)
@@ -695,22 +653,16 @@ u32 FindFirstAvailableColorBit64(const u64 usedMask){
     return bitIdx;
 }
 
-void SolveSoftBodyDistancePairItem(
-    const u32 p0,
-    const u32 p1,
-    const f32 restLength,
-    const f32 compliance,
-    const f32 invDt2,
-    mut f32 ioLambda,
-    mut Span<SoftBodyParticle> particles
-){
+void SolveSoftBodyDistancePairItem(const u32 p0, const u32 p1, const f32 restLength, const f32 compliance, const f32 invDt2, mut f32 ioLambda, mut Span<SoftBodyParticle> particles){
     const usize pCount = particles.size();
     if(p0 >= pCount || p1 >= pCount || p0 == p1)
         return;
     f32 w0 = particles[p0].invMass;
     f32 w1 = particles[p1].invMass;
-    if(particles[p0].isFixed) w0 = 0.0f;
-    if(particles[p1].isFixed) w1 = 0.0f;
+    if(particles[p0].isFixed)
+        w0 = 0.0f;
+    if(particles[p1].isFixed)
+        w1 = 0.0f;
     const f32 wSum = w0 + w1;
     if(wSum <= 1.0e-12f)
         return;
@@ -718,15 +670,13 @@ void SolveSoftBodyDistancePairItem(
     VectorSingle x1 = VectorSingle(particles[p1].position);
     if(!NwbPhysicsSolveSoftDistanceValues(restLength, compliance, invDt2, w0, w1, x0, x1, ioLambda))
         return;
-    if(w0 > 0.0f) particles[p0].position = f32x4(x0, 0.0f);
-    if(w1 > 0.0f) particles[p1].position = f32x4(x1, 0.0f);
+    if(w0 > 0.0f)
+        particles[p0].position = f32x4(x0, 0.0f);
+    if(w1 > 0.0f)
+        particles[p1].position = f32x4(x1, 0.0f);
 }
 
-void SolveSoftBodyDihedralBendingItem(
-    const f32 invDt2,
-    mut SoftBodyDihedralBendingConstraint dbc,
-    mut Span<SoftBodyParticle> particles
-){
+void SolveSoftBodyDihedralBendingItem(const f32 invDt2, mut SoftBodyDihedralBendingConstraint dbc, mut Span<SoftBodyParticle> particles){
     const usize pCount = particles.size();
     if(dbc.p0 >= pCount || dbc.p1 >= pCount || dbc.p2 >= pCount || dbc.p3 >= pCount)
         return;
@@ -734,10 +684,14 @@ void SolveSoftBodyDihedralBendingItem(
     f32 w1 = particles[dbc.p1].invMass;
     f32 w2 = particles[dbc.p2].invMass;
     f32 w3 = particles[dbc.p3].invMass;
-    if(particles[dbc.p0].isFixed) w0 = 0.0f;
-    if(particles[dbc.p1].isFixed) w1 = 0.0f;
-    if(particles[dbc.p2].isFixed) w2 = 0.0f;
-    if(particles[dbc.p3].isFixed) w3 = 0.0f;
+    if(particles[dbc.p0].isFixed)
+        w0 = 0.0f;
+    if(particles[dbc.p1].isFixed)
+        w1 = 0.0f;
+    if(particles[dbc.p2].isFixed)
+        w2 = 0.0f;
+    if(particles[dbc.p3].isFixed)
+        w3 = 0.0f;
     if(w0 + w1 + w2 + w3 <= 1.0e-12f)
         return;
 
@@ -748,19 +702,17 @@ void SolveSoftBodyDihedralBendingItem(
     if(!NwbPhysicsSolveSoftDihedralBendingValues(dbc.restAngle, dbc.compliance, invDt2, w0, w1, w2, w3, x0, x1, x2, x3, dbc.lambda))
         return;
 
-    if(w0 > 0.0f) particles[dbc.p0].position = f32x4(x0, 0.0f);
-    if(w1 > 0.0f) particles[dbc.p1].position = f32x4(x1, 0.0f);
-    if(w2 > 0.0f) particles[dbc.p2].position = f32x4(x2, 0.0f);
-    if(w3 > 0.0f) particles[dbc.p3].position = f32x4(x3, 0.0f);
+    if(w0 > 0.0f)
+        particles[dbc.p0].position = f32x4(x0, 0.0f);
+    if(w1 > 0.0f)
+        particles[dbc.p1].position = f32x4(x1, 0.0f);
+    if(w2 > 0.0f)
+        particles[dbc.p2].position = f32x4(x2, 0.0f);
+    if(w3 > 0.0f)
+        particles[dbc.p3].position = f32x4(x3, 0.0f);
 }
 
-void ApplySoftBodyVolumePlasticityItem(
-    const Vector<SoftBodyParticle> particles,
-    const f32 h,
-    mut SoftBodyVolumeConstraint vc,
-    mut b8 outYielded,
-    mut VectorSingle outNewLame
-){
+void ApplySoftBodyVolumePlasticityItem(const Vector<SoftBodyParticle> particles, const f32 h, mut SoftBodyVolumeConstraint vc, mut b8 outYielded, mut VectorSingle outNewLame){
     outYielded = false;
     outNewLame = VectorSingle(0.0f);
     const usize pCount = particles.size();
@@ -797,11 +749,7 @@ void ApplySoftBodyVolumePlasticityItem(
     f32 detM = 0.0f;
     if(!InvertSoftBodyMat3Cols(rc0, rc1, rc2, m0, m1, m2, detM))
         return;
-    const MatrixSingle fMat(
-        VectorSingle(f0.x, f1.x, f2.x, 0.0f),
-        VectorSingle(f0.y, f1.y, f2.y, 0.0f),
-        VectorSingle(f0.z, f1.z, f2.z, 0.0f)
-    );
+    const MatrixSingle fMat(VectorSingle(f0.x, f1.x, f2.x, 0.0f), VectorSingle(f0.y, f1.y, f2.y, 0.0f), VectorSingle(f0.z, f1.z, f2.z, 0.0f));
     VectorSingle polarQ(0.0f, 0.0f, 0.0f, 1.0f);
     ExtractPolarRotationQuat(fMat, polarQ);
     const VectorSingle ds0Unrot = Vector3InverseRotate(ds0, polarQ);
@@ -843,18 +791,15 @@ void ApplySoftBodyVolumePlasticityItem(
     }
 }
 
-void SolveSoftBodyTetherItem(
-    const f32 invDt2,
-    const usize pCount,
-    mut SoftBodyTetherConstraint tc,
-    mut Span<SoftBodyParticle> particles
-){
+void SolveSoftBodyTetherItem(const f32 invDt2, const usize pCount, mut SoftBodyTetherConstraint tc, mut Span<SoftBodyParticle> particles){
     if(tc.anchorIndex >= pCount || tc.particleIndex >= pCount || tc.anchorIndex == tc.particleIndex)
         return;
     f32 wP = particles[tc.particleIndex].invMass;
-    if(particles[tc.particleIndex].isFixed) wP = 0.0f;
+    if(particles[tc.particleIndex].isFixed)
+        wP = 0.0f;
     f32 wA = particles[tc.anchorIndex].invMass;
-    if(particles[tc.anchorIndex].isFixed) wA = 0.0f;
+    if(particles[tc.anchorIndex].isFixed)
+        wA = 0.0f;
     VectorSingle xP = VectorSingle(particles[tc.particleIndex].position);
     VectorSingle xA = VectorSingle(particles[tc.anchorIndex].position);
     f32 lambdaVal = tc.lambda;
@@ -1024,12 +969,7 @@ void ApplySoftBodyFluidParticle(
         pt.externalForce = f32x4(VectorSingle(pt.externalForce) + f, 0.0f);
 }
 
-void SolveSoftBodyGoalItem(
-    const f32 h,
-    const usize pCount,
-    const SoftBodyGoalConstraint g,
-    mut Span<SoftBodyParticle> particles
-){
+void SolveSoftBodyGoalItem(const f32 h, const usize pCount, const SoftBodyGoalConstraint g, mut Span<SoftBodyParticle> particles){
     if(g.particleIndex >= pCount)
         return;
     mut SoftBodyParticle pt = particles[g.particleIndex];
@@ -1043,11 +983,7 @@ void SolveSoftBodyGoalItem(
         pt.prevPosition = f32x4(nextPrev, 0.0f);
 }
 
-void SolveSoftBodyBackstopItem(
-    const usize pCount,
-    const SoftBodyBackstopConstraint bs,
-    mut Span<SoftBodyParticle> particles
-){
+void SolveSoftBodyBackstopItem(const usize pCount, const SoftBodyBackstopConstraint bs, mut Span<SoftBodyParticle> particles){
     if(bs.particleIndex >= pCount)
         return;
     mut SoftBodyParticle pt = particles[bs.particleIndex];

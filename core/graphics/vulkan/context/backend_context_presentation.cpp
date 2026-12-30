@@ -140,9 +140,7 @@ b8 BackendContext::abandonAcquiredFrame(){
     if(m_swapChainLifecycle.m_swapChainLifecycleState != SwapChainLifecycleState::Ready)
         return false;
     UniqueLock<Futex> presentationLock(m_framePresentation.m_framePresentationMutex);
-    m_framePresentation.m_framePresentationCondition.wait(presentationLock, [this]()noexcept{
-        return m_framePresentation.m_framePresentationSignalState != FramePresentationSignalState::Queued;
-    });
+    m_framePresentation.m_framePresentationCondition.wait(presentationLock, [this]()noexcept{ return m_framePresentation.m_framePresentationSignalState != FramePresentationSignalState::Queued; });
     if(!m_frameAcquired)
         return true;
     if(m_frameAbandonmentComplete){
@@ -163,7 +161,12 @@ b8 BackendContext::abandonAcquiredFrame(){
     }
 
     const b8 currentImageReady = m_swapChain && m_swapChainIndex < m_swapChainImages.size() && m_swapChainIndex < m_presentSemaphores.size() && m_swapChainImages[m_swapChainIndex].rhiHandle && m_presentSemaphores[m_swapChainIndex] != VK_NULL_HANDLE;
-    const b8 presentationSignalIdle = m_framePresentation.m_framePresentationSignalState == FramePresentationSignalState::Idle && m_framePresentation.m_framePresentationSemaphore == VK_NULL_HANDLE && !m_framePresentation.m_framePresentationQueue.valid() && m_framePresentation.m_framePresentationSwapChainIndex == Limit<u32>::s_Max;
+    const b8 presentationSignalIdle =
+        m_framePresentation.m_framePresentationSignalState == FramePresentationSignalState::Idle
+        && m_framePresentation.m_framePresentationSemaphore == VK_NULL_HANDLE
+        && !m_framePresentation.m_framePresentationQueue.valid()
+        && m_framePresentation.m_framePresentationSwapChainIndex == Limit<u32>::s_Max
+    ;
     const b8 presentationSignalTracked =
         currentImageReady
         && m_framePresentation.m_framePresentationSignalState != FramePresentationSignalState::Idle

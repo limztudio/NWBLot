@@ -205,13 +205,7 @@ public:
 
 #if defined(NWB_COOK)
 template<typename AssetT, typename WriterFn>
-[[nodiscard]] inline b8 InvokeAssetCodecSerialize(
-    const IAssetCodec& codec,
-    const IAsset& asset,
-    const TStringView failureContext,
-    WriterFn&& writer,
-    AssetBytes& outBinary
-){
+[[nodiscard]] inline b8 InvokeAssetCodecSerialize(const IAssetCodec& codec, const IAsset& asset, const TStringView failureContext, WriterFn&& writer, AssetBytes& outBinary){
     if(!codec.checkSerializeAssetType(asset, failureContext))
         return false;
     return writer(*::MakeNotNull(::checked_cast<const AssetT*>(&asset)), outBinary);

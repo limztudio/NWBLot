@@ -156,10 +156,7 @@ struct PendingUpload final{
         *dstZeroCopyBuf,
         Core::GpuGraphResourceDesc().setIdentity(Name("tests/gpu_upload/zero_res")).setMarkerLabel(AStringView("Zero Res")).setType(Core::GpuGraphResourceType::Buffer).setInitialState(Core::ResourceStates::Common)
     );
-    const auto texRes = graph.importTexture(
-        *dstTex,
-        Core::GpuGraphResourceDesc().setIdentity(Name("tests/gpu_upload/tex_res")).setMarkerLabel(AStringView("Tex Res")).setType(Core::GpuGraphResourceType::Texture).setInitialState(Core::ResourceStates::Common)
-    );
+    const auto texRes = graph.importTexture(*dstTex, Core::GpuGraphResourceDesc().setIdentity(Name("tests/gpu_upload/tex_res")).setMarkerLabel(AStringView("Tex Res")).setType(Core::GpuGraphResourceType::Texture).setInitialState(Core::ResourceStates::Common));
     if(!copyBufRes || !zeroBufRes || !texRes)
         return false;
 

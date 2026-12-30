@@ -78,14 +78,7 @@ void AppendLittleEndian32(llvm::SmallVectorImpl<uint8_t> &output, const uint32_t
     output.append(std::begin(bytes), std::end(bytes));
 }
 
-[[nodiscard]] bool ExtractArrayBytesInTargetOrder(
-    const llvm::Constant *initializer,
-    const uint64_t elementCount,
-    const uint32_t elementBytes,
-    const bool targetIsLittleEndian,
-    const bool hostIsLittleEndian,
-    std::vector<uint8_t> &outBytes
-){
+[[nodiscard]] bool ExtractArrayBytesInTargetOrder(const llvm::Constant *initializer, const uint64_t elementCount, const uint32_t elementBytes, const bool targetIsLittleEndian, const bool hostIsLittleEndian, std::vector<uint8_t> &outBytes){
     const size_t totalBytes = static_cast<size_t>(elementCount) * elementBytes;
     if(llvm::isa<llvm::ConstantAggregateZero>(initializer)){
         outBytes.assign(totalBytes, 0u);
@@ -170,13 +163,7 @@ struct LiteralPoolKey{
     }
 };
 
-[[nodiscard]] bool TryBuildLiteralCandidate(
-    const llvm::DataLayout &dataLayout,
-    const bool targetIsLittleEndian,
-    const bool hostIsLittleEndian,
-    llvm::GlobalVariable *globalVariable,
-    LiteralCandidate &outCandidate
-){
+[[nodiscard]] bool TryBuildLiteralCandidate(const llvm::DataLayout &dataLayout, const bool targetIsLittleEndian, const bool hostIsLittleEndian, llvm::GlobalVariable *globalVariable, LiteralCandidate &outCandidate){
     auto *arrayType = llvm::dyn_cast<llvm::ArrayType>(globalVariable->getValueType());
     if(!arrayType)
         return false;
@@ -236,14 +223,7 @@ struct LiteralPoolKey{
     return true;
 }
 
-[[nodiscard]] llvm::Constant *EmitPooledLiteralRecord(
-    llvm::Module &module,
-    const llvm::DataLayout &dataLayout,
-    const LiteralCandidate &candidate,
-    const TargetSectionFormat &sectionFormat,
-    const bool targetIsLittleEndian,
-    const bool hostIsLittleEndian
-){
+[[nodiscard]] llvm::Constant *EmitPooledLiteralRecord(llvm::Module &module, const llvm::DataLayout &dataLayout, const LiteralCandidate &candidate, const TargetSectionFormat &sectionFormat, const bool targetIsLittleEndian, const bool hostIsLittleEndian){
     llvm::LLVMContext &context = module.getContext();
 
     llvm::SmallVector<uint8_t, 128> hashInput;
@@ -278,11 +258,7 @@ struct LiteralPoolKey{
     llvm::ArrayType *const prefixType = llvm::ArrayType::get(byteType, payloadOffset - StringLiteralDetail::s_RecordHeaderBytes);
     llvm::ArrayType *const tailType = llvm::ArrayType::get(byteType, stride - payloadOffset - candidate.rawBytes.size());
 
-    llvm::StructType *const recordType = llvm::StructType::get(
-        context,
-        { int32Type, int32Type, int32Type, int32Type, int64Type, prefixType, candidate.arrayType, tailType },
-        true
-    );
+    llvm::StructType *const recordType = llvm::StructType::get(context, { int32Type, int32Type, int32Type, int32Type, int64Type, prefixType, candidate.arrayType, tailType }, true);
     if(dataLayout.getTypeAllocSize(recordType) != stride)
         llvm::report_fatal_error("Packed LLVM record layout differs from its declared stride");
 
@@ -303,14 +279,7 @@ struct LiteralPoolKey{
             llvm::Constant::getNullValue(tailType)
         });
 
-    auto *recordGlobal = new llvm::GlobalVariable(
-        module,
-        recordType,
-        false,
-        llvm::GlobalValue::WeakODRLinkage,
-        recordInitializer,
-        recordName
-    );
+    auto *recordGlobal = new llvm::GlobalVariable(module, recordType, false, llvm::GlobalValue::WeakODRLinkage, recordInitializer, recordName);
     recordGlobal->setVisibility(llvm::GlobalValue::HiddenVisibility);
     recordGlobal->setAlignment(llvm::Align(candidate.alignment));
     recordGlobal->setUnnamedAddr(llvm::GlobalValue::UnnamedAddr::Global);

@@ -89,13 +89,7 @@ b8 ValidateUiSubsystemFontCount(const usize fontCount, const usize maxFontSource
     return false;
 }
 
-void ResolveUiNativeKeyAdmission(
-    const u8 storedOwner,
-    const b8 routerOwnsKey,
-    mut b8 outHeld,
-    mut u8 outPreviousOwner,
-    mut b8 outCustomOwned
-){
+void ResolveUiNativeKeyAdmission(const u8 storedOwner, const b8 routerOwnsKey, mut b8 outHeld, mut u8 outPreviousOwner, mut b8 outCustomOwned){
     outHeld = storedOwner != 0u;
     if(outHeld){
         outPreviousOwner = storedOwner - 1u;
@@ -107,15 +101,7 @@ void ResolveUiNativeKeyAdmission(
     }
 }
 
-void FinalizeUiNativeKeyState(
-    const b8 isRelease,
-    const b8 held,
-    const u8 previousOwner,
-    const b8 routerClaimsKey,
-    mut u8 outStoredOwner,
-    mut b8 inOutBlockNativeChars,
-    mut b8 outConsumed
-){
+void FinalizeUiNativeKeyState(const b8 isRelease, const b8 held, const u8 previousOwner, const b8 routerClaimsKey, mut u8 outStoredOwner, mut b8 inOutBlockNativeChars, mut b8 outConsumed){
     u8 owner = previousOwner;
     if(!held){
         if(routerClaimsKey)

@@ -276,11 +276,7 @@ void VerifyAvboitClearChain_FailedDeclarationResetsStageAndLeavesGraphClean(){
     ASSERT_TRUE(uploadTask.valid());
 
     const GpuGraphResourceId resource = MakeGpuResourceId(1u, 1u);
-    AvboitClearChainInputs inputs(
-        resource, resource, resource, resource, resource,
-        resource, resource, resource, resource, resource,
-        resource, uploadTask, true
-    );
+    AvboitClearChainInputs inputs(resource, resource, resource, resource, resource, resource, resource, resource, resource, resource, resource, uploadTask, true);
     RendererAvboitTaskGraphStageState stageState = RendererAvboitTaskGraphStageState();
     stageState.m_clearFirstTask = uploadTask;
     stageState.m_clearTask = uploadTask;

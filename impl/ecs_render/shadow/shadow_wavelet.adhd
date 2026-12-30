@@ -19,24 +19,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-f32 NwbShadowResolveCenterSigmaLum(
-    const GpuTexture2D<f32x4> geometry,
-    const GpuTexture2DArray<f32x4> inputColor,
-    const GpuTexture2DArray<f32x4> moments,
-    const i32x2u texel,
-    const u32 slot,
-    const i32 hw,
-    const i32 hh,
-    const u32 momentsValid
-){
+f32 NwbShadowResolveCenterSigmaLum(const GpuTexture2D<f32x4> geometry, const GpuTexture2DArray<f32x4> inputColor, const GpuTexture2DArray<f32x4> moments, const i32x2u texel, const u32 slot, const i32 hw, const i32 hh, const u32 momentsValid){
     if(momentsValid != 0u){
         const VectorSingle momentSample = VectorSingle(moments.load(i32x4u(texel.x, texel.y, cast<i32>(slot), 0)));
-        const VectorSingle mom = VectorSingle(
-            cast<f32>(cast<f16>(momentSample.x)),
-            cast<f32>(cast<f16>(momentSample.y)),
-            cast<f32>(cast<f16>(momentSample.z)),
-            0.0f
-        );
+        const VectorSingle mom = VectorSingle(cast<f32>(cast<f16>(momentSample.x)), cast<f32>(cast<f16>(momentSample.y)), cast<f32>(cast<f16>(momentSample.z)), 0.0f);
         if(mom.z >= s_ShadowResolveVarianceMinHistory){
             const f32 varTemporal = Max(mom.y - mom.x * mom.x, 0.0f);
             return s_ShadowResolveSigmaLum * Sqrt(varTemporal) + s_ShadowResolveSigmaLumEps;
@@ -69,22 +55,10 @@ f32 NwbShadowResolveCenterSigmaLum(
     return s_ShadowResolveSigmaLum * Sqrt(cast<f32>(varSpatial)) + s_ShadowResolveSigmaLumEps;
 }
 
-f32 NwbShadowResolveCenterSigmaLumLds(
-    const GpuTexture2DArray<f32x4> moments,
-    const i32x2u texel,
-    const u32 slot,
-    const u32 momentsValid,
-    const i32 tileW,
-    const u32x3u groupThreadID
-){
+f32 NwbShadowResolveCenterSigmaLumLds(const GpuTexture2DArray<f32x4> moments, const i32x2u texel, const u32 slot, const u32 momentsValid, const i32 tileW, const u32x3u groupThreadID){
     if(momentsValid != 0u){
         const VectorSingle momentSample = VectorSingle(moments.load(i32x4u(texel.x, texel.y, cast<i32>(slot), 0)));
-        const VectorSingle mom = VectorSingle(
-            cast<f32>(cast<f16>(momentSample.x)),
-            cast<f32>(cast<f16>(momentSample.y)),
-            cast<f32>(cast<f16>(momentSample.z)),
-            0.0f
-        );
+        const VectorSingle mom = VectorSingle(cast<f32>(cast<f16>(momentSample.x)), cast<f32>(cast<f16>(momentSample.y)), cast<f32>(cast<f16>(momentSample.z)), 0.0f);
         if(mom.z >= s_ShadowResolveVarianceMinHistory){
             const f32 varTemporal = Max(mom.y - mom.x * mom.x, 0.0f);
             return s_ShadowResolveSigmaLum * Sqrt(varTemporal) + s_ShadowResolveSigmaLumEps;

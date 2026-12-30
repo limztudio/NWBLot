@@ -6,14 +6,7 @@
 #include "impl/ecs_physics/simulation/shared/spatial_query_common.adhd"
 
 
-b8 NwbPhysicsQueryRayAabbFast(
-    const VectorSingle origin,
-    const VectorSingle invDir,
-    const VectorSingle bMin,
-    const VectorSingle bMax,
-    const f32 maxFrac,
-    mut f32 outT
-){
+b8 NwbPhysicsQueryRayAabbFast(const VectorSingle origin, const VectorSingle invDir, const VectorSingle bMin, const VectorSingle bMax, const f32 maxFrac, mut f32 outT){
     f32 tExit = 0.0f;
     return NwbPhysicsRayAabbSlab(origin, invDir, bMin, bMax, 0.0f, maxFrac, outT, tExit);
 }
@@ -182,21 +175,7 @@ b8 NwbPhysicsQueryMeshClosestOutwardNormal(
 ){
     VectorSingle bestClosePt = VectorSingle(0.0f);
     f32 bestDistSq = 1.0e30f;
-    return NwbPhysicsFindClosedMeshClosestPoint(
-        nodeBase,
-        triBase,
-        meshNodes,
-        meshTris,
-        localPoint,
-        stack,
-        stackMetric,
-        bestClosePt,
-        outNormalLocal,
-        outTriIdx,
-        outBary,
-        bestDistSq,
-        outOverflow
-    );
+    return NwbPhysicsFindClosedMeshClosestPoint(nodeBase, triBase, meshNodes, meshTris, localPoint, stack, stackMetric, bestClosePt, outNormalLocal, outTriIdx, outBary, bestDistSq, outOverflow);
 }
 
 b8 NwbPhysicsQueryClosedMeshOriginHit(
@@ -370,10 +349,7 @@ b8 NwbPhysicsQueryRayMesh(
         return false;
     VectorSingle unusedHitPoint = VectorSingle(0.0f);
     const VectorSingle sampleLocal = localOrig3 + localDir3 * bestT;
-    NwbPhysicsQueryFinalizeTriangleBaryHit(
-        bestT, sampleLocal, sampleLocal, bestLocalN, bestTriIdx, bestTv0, bestTv1, bestTv2,
-        VectorSingle(0.0f), bodyRot, outT, unusedHitPoint, outNormal, outTriIdx, outBary
-    );
+    NwbPhysicsQueryFinalizeTriangleBaryHit(bestT, sampleLocal, sampleLocal, bestLocalN, bestTriIdx, bestTv0, bestTv1, bestTv2, VectorSingle(0.0f), bodyRot, outT, unusedHitPoint, outNormal, outTriIdx, outBary);
     return true;
 }
 
@@ -509,10 +485,7 @@ b8 NwbPhysicsQuerySphereCastMesh(
     const f32 surfDist = Max(bestRawDist - skinR, 0.0f);
     const VectorSingle sampleLocal = localOrig3 + localDir3 * bestT;
     const VectorSingle hitPtLocal = sampleLocal - bestLocalN * Min(surfDist, castRadius);
-    NwbPhysicsQueryFinalizeTriangleBaryHit(
-        bestT, hitPtLocal, sampleLocal, bestLocalN, bestTriIdx, bestTv0, bestTv1, bestTv2,
-        shapeOrig, shapeRot, outT, outPoint, outNormal, outTriIdx, outBary
-    );
+    NwbPhysicsQueryFinalizeTriangleBaryHit(bestT, hitPtLocal, sampleLocal, bestLocalN, bestTriIdx, bestTv0, bestTv1, bestTv2, shapeOrig, shapeRot, outT, outPoint, outNormal, outTriIdx, outBary);
     return true;
 }
 
@@ -557,27 +530,7 @@ f32 NwbPhysicsQueryMeshPointDistSq(
     VectorSingle bestTv1 = VectorSingle(0.0f);
     VectorSingle bestTv2 = VectorSingle(0.0f);
 
-    const b8 foundTri = NwbPhysicsFindClosestPointInMeshBvh(
-        nodeBase,
-        triBase,
-        meshNodes,
-        meshTris,
-        localPoint,
-        initBoundSq,
-        true,
-        false,
-        stack,
-        stackMetric,
-        bestClosePt,
-        bestDiff,
-        bestTriCross,
-        bestTriIdx,
-        minDistSq,
-        bestTv0,
-        bestTv1,
-        bestTv2,
-        outOverflow
-    );
+    const b8 foundTri = NwbPhysicsFindClosestPointInMeshBvh(nodeBase, triBase, meshNodes, meshTris, localPoint, initBoundSq, true, false, stack, stackMetric, bestClosePt, bestDiff, bestTriCross, bestTriIdx, minDistSq, bestTv0, bestTv1, bestTv2, outOverflow);
     if(outOverflow)
         return 1.0e30f;
 
@@ -895,7 +848,35 @@ b8 NwbPhysicsQuerySphereCastHeightfield(
     if(cellSpan <= 256u){
         for(i32 cz = cz0; cz <= cz1; ++cz){
             for(i32 cx = cx0; cx <= cx1; ++cx)
-                NwbPhysicsQuerySphereCastHfCell(geomArena, hfBase, cols, rows, hfOrigin, sx, sz, sy, hfFlags, flipDiag, cullBackfaces, hfMinY, hfMaxY, cx, cz, localOrig3, localDir3, localInvDir, totalR, anyHit, bestT, bestLocalN, bestRawDist, bestTriIdx, bestTv0, bestTv1, bestTv2);
+                NwbPhysicsQuerySphereCastHfCell(
+                    geomArena,
+                    hfBase,
+                    cols,
+                    rows,
+                    hfOrigin,
+                    sx,
+                    sz,
+                    sy,
+                    hfFlags,
+                    flipDiag,
+                    cullBackfaces,
+                    hfMinY,
+                    hfMaxY,
+                    cx,
+                    cz,
+                    localOrig3,
+                    localDir3,
+                    localInvDir,
+                    totalR,
+                    anyHit,
+                    bestT,
+                    bestLocalN,
+                    bestRawDist,
+                    bestTriIdx,
+                    bestTv0,
+                    bestTv1,
+                    bestTv2
+                );
         }
     }
     else{
@@ -928,12 +909,7 @@ b8 NwbPhysicsQuerySphereCastHeightfield(
                 finishedTraversal = true;
                 break;
             }
-            if(
-                (stepX > 0 && cx - haloX > maxCellX)
-                || (stepX < 0 && cx + haloX < 0)
-                || (stepZ > 0 && cz - haloZ > maxCellZ)
-                || (stepZ < 0 && cz + haloZ < 0)
-            ){
+            if((stepX > 0 && cx - haloX > maxCellX) || (stepX < 0 && cx + haloX < 0) || (stepZ > 0 && cz - haloZ > maxCellZ) || (stepZ < 0 && cz + haloZ < 0)){
                 finishedTraversal = true;
                 break;
             }
@@ -946,7 +922,35 @@ b8 NwbPhysicsQuerySphereCastHeightfield(
                     const i32 testX = cx + dx;
                     if(testX < 0 || testX > maxCellX)
                         continue;
-                    NwbPhysicsQuerySphereCastHfCell(geomArena, hfBase, cols, rows, hfOrigin, sx, sz, sy, hfFlags, flipDiag, cullBackfaces, hfMinY, hfMaxY, testX, testZ, localOrig3, localDir3, localInvDir, totalR, anyHit, bestT, bestLocalN, bestRawDist, bestTriIdx, bestTv0, bestTv1, bestTv2);
+                    NwbPhysicsQuerySphereCastHfCell(
+                        geomArena,
+                        hfBase,
+                        cols,
+                        rows,
+                        hfOrigin,
+                        sx,
+                        sz,
+                        sy,
+                        hfFlags,
+                        flipDiag,
+                        cullBackfaces,
+                        hfMinY,
+                        hfMaxY,
+                        testX,
+                        testZ,
+                        localOrig3,
+                        localDir3,
+                        localInvDir,
+                        totalR,
+                        anyHit,
+                        bestT,
+                        bestLocalN,
+                        bestRawDist,
+                        bestTriIdx,
+                        bestTv0,
+                        bestTv1,
+                        bestTv2
+                    );
                 }
             }
 
@@ -1189,15 +1193,7 @@ b8 NwbPhysicsQueryRayOrSphereCastSdf(
     return false;
 }
 
-f32 NwbPhysicsQueryPointSdfDistSq(
-    const GpuRawBuffer geomArena,
-    const GpuPhysicsShapeProxy spProxy,
-    const VectorSingle shapeRot,
-    const VectorSingle localP,
-    const f32 maxDist,
-    mut VectorSingle outNormal,
-    mut b8 outNeedsFallback
-){
+f32 NwbPhysicsQueryPointSdfDistSq(const GpuRawBuffer geomArena, const GpuPhysicsShapeProxy spProxy, const VectorSingle shapeRot, const VectorSingle localP, const f32 maxDist, mut VectorSingle outNormal, mut b8 outNeedsFallback){
     outNormal = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
     outNeedsFallback = false;
     const u32 sdfBase = spProxy.filterData.w;
@@ -1244,15 +1240,7 @@ f32 NwbPhysicsQueryPointSdfDistSq(
     return Dot(diff.xyz, diff.xyz);
 }
 
-f32 NwbPhysicsPrimitivePointDistSq(
-    const VectorSingle p,
-    const GpuPhysicsBodyPose pose,
-    const GpuPhysicsShapeProxy sp,
-    const GpuRawBuffer geomArena,
-    const f32 maxQueryDist,
-    mut VectorSingle outNormal,
-    mut b8 outNeedsFallback
-){
+f32 NwbPhysicsPrimitivePointDistSq(const VectorSingle p, const GpuPhysicsBodyPose pose, const GpuPhysicsShapeProxy sp, const GpuRawBuffer geomArena, const f32 maxQueryDist, mut VectorSingle outNormal, mut b8 outNeedsFallback){
     const u32 shapeType = sp.bodyIndexTypeShape.y;
     const u32 shapeFlags = sp.bodyIndexTypeShape.w;
     const VectorSingle p3 = VectorSingle(p.xyz, 0.0f);
@@ -1485,19 +1473,12 @@ f32 NwbPhysicsProxySkinRadius(const GpuPhysicsShapeProxy sp){
     return Max(spLocalCenter.w, 0.0f);
 }
 
-NwbPhysicsGpuSupportCache NwbPhysicsTranslateSupportCache(
-    const NwbPhysicsGpuSupportCache cache,
-    const VectorSingle delta
-){
+NwbPhysicsGpuSupportCache NwbPhysicsTranslateSupportCache(const NwbPhysicsGpuSupportCache cache, const VectorSingle delta){
     NwbPhysicsGpuSupportCache shifted = cache;
     const VectorSingle delta3 = VectorSingle(delta.xyz, 0.0f);
     const VectorSingle p0 = shifted.p0OrCenter;
     shifted.p0OrCenter = VectorSingle(p0.xyz, 0.0f) + delta3;
-    if(
-        shifted.shapeType == cast<u32>(ShapeType::Capsule)
-        || shifted.shapeType == cast<u32>(ShapeType::Segment)
-        || shifted.shapeType == cast<u32>(ShapeType::TaperedCapsule)
-    ){
+    if(shifted.shapeType == cast<u32>(ShapeType::Capsule) || shifted.shapeType == cast<u32>(ShapeType::Segment) || shifted.shapeType == cast<u32>(ShapeType::TaperedCapsule)){
         const VectorSingle p1 = shifted.p1OrExtent;
         shifted.p1OrExtent = VectorSingle(p1.xyz, 0.0f) + delta3;
     }
@@ -1571,13 +1552,27 @@ b8 NwbPhysicsQueryConvexOrTriShapeOp(
         }
     }
 
-    if(isCast && !isRotShape && !triB && targetCache.isBox
-        && (qCache0.shapeType == cast<u32>(ShapeType::Cylinder) || qCache0.shapeType == cast<u32>(ShapeType::Sphere))){
+    if(isCast && !isRotShape && !triB && targetCache.isBox && (qCache0.shapeType == cast<u32>(ShapeType::Cylinder) || qCache0.shapeType == cast<u32>(ShapeType::Sphere))){
         if(NwbPhysicsCastRoundShapeOnBoxFace(
-            VectorSingle(qCache0.p0OrCenter), VectorSingle(qCache0.axX), VectorSingle(qCache0.axY), VectorSingle(qCache0.axZ),
-            VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), qCache0.extraParams.x, qCache0.extraParams.y, qSkinR,
-            rayDir3, maxFrac, VectorSingle(targetCache.p0OrCenter), VectorSingle(targetCache.axX), VectorSingle(targetCache.axY), VectorSingle(targetCache.axZ),
-            VectorSingle(targetCache.p1OrExtent), bSkinR, outT, outPoint, outNormal
+            VectorSingle(qCache0.p0OrCenter),
+            VectorSingle(qCache0.axX),
+            VectorSingle(qCache0.axY),
+            VectorSingle(qCache0.axZ),
+            VectorSingle(1.0f, 1.0f, 1.0f, 0.0f),
+            qCache0.extraParams.x,
+            qCache0.extraParams.y,
+            qSkinR,
+            rayDir3,
+            maxFrac,
+            VectorSingle(targetCache.p0OrCenter),
+            VectorSingle(targetCache.axX),
+            VectorSingle(targetCache.axY),
+            VectorSingle(targetCache.axZ),
+            VectorSingle(targetCache.p1OrExtent),
+            bSkinR,
+            outT,
+            outPoint,
+            outNormal
         ))
             return true;
     }
@@ -1606,11 +1601,7 @@ b8 NwbPhysicsQueryConvexOrTriShapeOp(
         VectorSingle pB = zeroVec;
         f32 gjkDist = 0.0f;
         b8 hitDeep = false;
-        NwbPhysicsRunGjkDistanceCached(
-            qCacheT, false, zeroVec, zeroVec, zeroVec,
-            targetCache, triB, tv0, tv1, tv2,
-            geomArena, pA, pB, gjkDist, hitDeep
-        );
+        NwbPhysicsRunGjkDistanceCached(qCacheT, false, zeroVec, zeroVec, zeroVec, targetCache, triB, tv0, tv1, tv2, geomArena, pA, pB, gjkDist, hitDeep);
 
         if(!hitDeep && gjkDist > 1.0e-5f){
             const f32 sep = gjkDist - totalR;
@@ -1645,11 +1636,7 @@ b8 NwbPhysicsQueryConvexOrTriShapeOp(
             if(zeroDir)
                 rawHint = VectorSingle(hintN.xyz, 0.0f);
             const VectorSingle safeHintAtoB = NwbPhysicsSafeNormal(rawHint, VectorSingle(0.0f, -1.0f, 0.0f, 0.0f));
-            if(!NwbPhysicsRunEpaCached(
-                qCacheT, false, zeroVec, zeroVec, zeroVec,
-                targetCache, triB, tv0, tv1, tv2,
-                geomArena, safeHintAtoB, epaN, epaPtA, epaPtB, epaDepth
-            )){
+            if(!NwbPhysicsRunEpaCached(qCacheT, false, zeroVec, zeroVec, zeroVec, targetCache, triB, tv0, tv1, tv2, geomArena, safeHintAtoB, epaN, epaPtA, epaPtB, epaDepth)){
                 outNeedsFallback = true;
                 return false;
             }
@@ -1721,10 +1708,28 @@ void NwbPhysicsQueryEvalTriAgainstQueryShape(
         0.0f,
         0.0f,
         localQCache0,
-        localQOrig, qSkinR, localQRelMin, localQRelMax,
-        localDir, localInvDir, bestMetric, isCast,
-        dummyTarget, true, tv0, tv1, tv2, triSkinR, triMin, triMax, -triN,
-        geomArena, candT, candPtL, candNL, outFallback
+        localQOrig,
+        qSkinR,
+        localQRelMin,
+        localQRelMax,
+        localDir,
+        localInvDir,
+        bestMetric,
+        isCast,
+        dummyTarget,
+        true,
+        tv0,
+        tv1,
+        tv2,
+        triSkinR,
+        triMin,
+        triMax,
+        -triN,
+        geomArena,
+        candT,
+        candPtL,
+        candNL,
+        outFallback
     ))
         return;
 
@@ -2002,10 +2007,7 @@ b8 NwbPhysicsQueryMeshVsQueryShape(
             outNeedsFallback = true;
         return false;
     }
-    NwbPhysicsQueryFinalizeTriangleBaryHit(
-        bestMetric, bestPtLocal, bestPtLocal, bestNLocal, bestTriIdx, bestTv0, bestTv1, bestTv2,
-        shapeOrig, shapeRot, outT, outPoint, outNormal, outTriIdx, outBary
-    );
+    NwbPhysicsQueryFinalizeTriangleBaryHit(bestMetric, bestPtLocal, bestPtLocal, bestNLocal, bestTriIdx, bestTv0, bestTv1, bestTv2, shapeOrig, shapeRot, outT, outPoint, outNormal, outTriIdx, outBary);
     return true;
 }
 
@@ -2139,10 +2141,7 @@ b8 NwbPhysicsQueryHeightfieldVsQueryShape(
 
     if(!anyHit)
         return false;
-    NwbPhysicsQueryFinalizeTriangleBaryHit(
-        bestMetric, bestPtLocal, bestPtLocal, bestNLocal, bestTriIdx, bestTv0, bestTv1, bestTv2,
-        shapeOrig, shapeRot, outT, outPoint, outNormal, outTriIdx, outBary
-    );
+    NwbPhysicsQueryFinalizeTriangleBaryHit(bestMetric, bestPtLocal, bestPtLocal, bestNLocal, bestTriIdx, bestTv0, bestTv1, bestTv2, shapeOrig, shapeRot, outT, outPoint, outNormal, outTriIdx, outBary);
     return true;
 }
 
@@ -2202,12 +2201,7 @@ void NwbPhysicsTestSpatialQueryShape(
     mut Array<f32, s_GpuMeshBvhStackSize> meshStackMetric
 ){
     const GpuPhysicsShapeProxy spProxy = shapes[shapeIdx];
-    const u32x4u meta = u32x4u(
-        spProxy.bodyIndexTypeShape.x,
-        spProxy.bodyIndexTypeShape.y,
-        spProxy.bodyIndexTypeShape.z,
-        spProxy.bodyIndexTypeShape.w
-    );
+    const u32x4u meta = u32x4u(spProxy.bodyIndexTypeShape.x, spProxy.bodyIndexTypeShape.y, spProxy.bodyIndexTypeShape.z, spProxy.bodyIndexTypeShape.w);
     if((qFlags & s_GpuQueryFlagHasAux) != 0u){
         if(ignoreBodyIdx != s_NullIndex && meta.x == ignoreBodyIdx)
             return;
@@ -2220,12 +2214,7 @@ void NwbPhysicsTestSpatialQueryShape(
         needsCpuFallback = true;
         return;
     }
-    const u32x4u filter = u32x4u(
-        spProxy.filterData.x,
-        spProxy.filterData.y,
-        spProxy.filterData.z,
-        spProxy.filterData.w
-    );
+    const u32x4u filter = u32x4u(spProxy.filterData.x, spProxy.filterData.y, spProxy.filterData.z, spProxy.filterData.w);
     if(!NwbPhysicsQueryPassesFilter(qCat, qMask, qFlags, filter, auxGroupIndex))
         return;
 
@@ -2281,12 +2270,7 @@ void NwbPhysicsTestSpatialQueryShape(
         }
         else if(shapeType == cast<u32>(ShapeType::Mesh)){
             if(hasMesh){
-                if(
-                    !meshNodes.valid()
-                    || !meshTris.valid()
-                    || filter.w == s_NullIndex
-                    || spProxy.geomMeta == s_NullIndex
-                ){
+                if(!meshNodes.valid() || !meshTris.valid() || filter.w == s_NullIndex || spProxy.geomMeta == s_NullIndex){
                     needsCpuFallback = true;
                     return;
                 }
@@ -2329,11 +2313,7 @@ void NwbPhysicsTestSpatialQueryShape(
 
             const VectorSingle poseOrigin3 = VectorSingle(poseOriginRaw.xyz, 0.0f);
             if(isRotShape){
-                if(
-                    shapeType == cast<u32>(ShapeType::Plane)
-                    || shapeType == cast<u32>(ShapeType::Heightfield)
-                    || shapeType == cast<u32>(ShapeType::Mesh)
-                ){
+                if(shapeType == cast<u32>(ShapeType::Plane) || shapeType == cast<u32>(ShapeType::Heightfield) || shapeType == cast<u32>(ShapeType::Mesh)){
                     opFallback = true;
                 }
                 else{
@@ -2370,7 +2350,30 @@ void NwbPhysicsTestSpatialQueryShape(
                 VectorSingle shapeOrig = poseOrigin3;
                 VectorSingle shapeRot = poseRotRaw;
                 NwbPhysicsResolveShapeWorldPose(spProxy, poseOrigin3, poseRotRaw, shapeOrig, shapeRot);
-                shapeHit = NwbPhysicsQueryMeshVsQueryShape(meshNodes, meshTris, geomArena, spProxy, shapeOrig, shapeRot, qShapeProxy, qStartOrig, qStartRot, qSkinR, rayDir3, evalMaxFrac, isCastOp, qFlags, hitMetric, hitPt, hitN, candTriIdx, candBary, opFallback, meshStack, meshStackMetric);
+                shapeHit = NwbPhysicsQueryMeshVsQueryShape(
+                    meshNodes,
+                    meshTris,
+                    geomArena,
+                    spProxy,
+                    shapeOrig,
+                    shapeRot,
+                    qShapeProxy,
+                    qStartOrig,
+                    qStartRot,
+                    qSkinR,
+                    rayDir3,
+                    evalMaxFrac,
+                    isCastOp,
+                    qFlags,
+                    hitMetric,
+                    hitPt,
+                    hitN,
+                    candTriIdx,
+                    candBary,
+                    opFallback,
+                    meshStack,
+                    meshStackMetric
+                );
             }
             else{
                 VectorSingle shapeOrig = poseOrigin3;

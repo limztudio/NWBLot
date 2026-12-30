@@ -36,21 +36,11 @@ class ScrollAreaOptions{
 
 class ScrollAreaScrollSnapshot{
     public b8 operator==(const ScrollAreaScrollSnapshot rhs)const{
-        return this.widget == rhs.widget
-            && this.popup == rhs.popup
-            && this.declarationGeneration == rhs.declarationGeneration
-            && this.stateRevision == rhs.stateRevision
-            && this.inputGeneration == rhs.inputGeneration
-            && this.enabled == rhs.enabled;
+        return this.widget == rhs.widget && this.popup == rhs.popup && this.declarationGeneration == rhs.declarationGeneration && this.stateRevision == rhs.stateRevision && this.inputGeneration == rhs.inputGeneration && this.enabled == rhs.enabled;
     }
 
     public b8 operator!=(const ScrollAreaScrollSnapshot rhs)const{
-        return this.widget != rhs.widget
-            || this.popup != rhs.popup
-            || this.declarationGeneration != rhs.declarationGeneration
-            || this.stateRevision != rhs.stateRevision
-            || this.inputGeneration != rhs.inputGeneration
-            || this.enabled != rhs.enabled;
+        return this.widget != rhs.widget || this.popup != rhs.popup || this.declarationGeneration != rhs.declarationGeneration || this.stateRevision != rhs.stateRevision || this.inputGeneration != rhs.inputGeneration || this.enabled != rhs.enabled;
     }
 
     public WidgetId widget;
@@ -62,16 +52,7 @@ class ScrollAreaScrollSnapshot{
 }
 
 class ScrollAreaScrollState{
-    public ControlToken prepare(
-        const WidgetState widget,
-        const PopupToken popup,
-        const u64 stateGeneration,
-        const u64 stateRevision,
-        const u64 inputGeneration,
-        const b8 enabled,
-        const ScrollViewportPlacement inPlacement,
-        const Point inStep
-    ){
+    public ControlToken prepare(const WidgetState widget, const PopupToken popup, const u64 stateGeneration, const u64 stateRevision, const u64 inputGeneration, const b8 enabled, const ScrollViewportPlacement inPlacement, const Point inStep){
         ScrollAreaScrollSnapshot next;
         next.widget = widget.id;
         next.popup = popup;
@@ -79,13 +60,7 @@ class ScrollAreaScrollState{
         next.stateRevision = stateRevision;
         next.inputGeneration = inputGeneration;
         next.enabled = enabled;
-        if(
-            !this.prepared
-            || next != this.snapshot
-            || !SameScrollViewportPlacementGeometry(inPlacement, this.placement)
-            || inStep.x != this.step.x
-            || inStep.y != this.step.y
-        )
+        if(!this.prepared || next != this.snapshot || !SameScrollViewportPlacementGeometry(inPlacement, this.placement) || inStep.x != this.step.x || inStep.y != this.step.y)
             ++this.revision;
         this.snapshot = next;
         this.placement = inPlacement;
@@ -165,7 +140,8 @@ class ScrollAreaState : NoCopy{
 
 
 b8 IsValidScrollAreaOptions(const ScrollAreaOptions options){
-    return options.direction >= LayoutDirection::Row
+    return
+        options.direction >= LayoutDirection::Row
         && options.direction <= LayoutDirection::Grid
         && IsValidLayoutSize(options.width)
         && IsValidLayoutSize(options.height)
@@ -178,15 +154,11 @@ b8 IsValidScrollAreaOptions(const ScrollAreaOptions options){
         && options.justifyContent <= LayoutJustify::SpaceEvenly
         && options.gridColumns >= 1u
         && options.horizontalScrollbar <= ScrollbarPolicy::Never
-        && options.verticalScrollbar <= ScrollbarPolicy::Never;
+        && options.verticalScrollbar <= ScrollbarPolicy::Never
+    ;
 }
 
-b8 TryApplyScrollAreaControlAction(
-    const ControlAction action,
-    const ScrollViewportPlacement accepted,
-    const Point step,
-    mut Point inOutScroll
-){
+b8 TryApplyScrollAreaControlAction(const ControlAction action, const ScrollViewportPlacement accepted, const Point step, mut Point inOutScroll){
     Point next = inOutScroll;
     if(action.kind == ControlActionKind::Wheel || action.kind == ControlActionKind::Activate){
         b8 unusedManual = false;

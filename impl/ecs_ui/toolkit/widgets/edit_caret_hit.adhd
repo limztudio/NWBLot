@@ -172,15 +172,7 @@ Expected<EditBoxCaretStop> TryFindEditCaretStopByCommittedByte(const Span<EditBo
     return MakeUnexpected(Failure());
 }
 
-Expected<usize> ResolveEditCaretPageTarget(
-    const Span<EditCaretLine> lines,
-    const Span<EditBoxCaretStop> stops,
-    const usize activeCaret,
-    const Rect caret,
-    const b8 down,
-    const f32 preferredX,
-    const f32 viewportHeight
-){
+Expected<usize> ResolveEditCaretPageTarget(const Span<EditCaretLine> lines, const Span<EditBoxCaretStop> stops, const usize activeCaret, const Rect caret, const b8 down, const f32 preferredX, const f32 viewportHeight){
     const Expected<EditBoxCaretStop> current = TryFindEditCaretStopByCommittedByte(stops, activeCaret);
     if(lines.empty() || !current.has_value() || cast<usize>(current.value().lineIndex) >= lines.size())
         return MakeUnexpected(Failure());

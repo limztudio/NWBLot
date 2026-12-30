@@ -17,6 +17,9 @@
 const Name s_DeferredBindlessSlotsBufferName = "ECSRender_DeferredBindlessResourceSlots";
 
 
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 void LogDeferredBindlessHeapMissing(){
     error("RendererSystem: deferred lighting/compositor requires the global descriptor heap");
 }
@@ -195,11 +198,7 @@ void RendererDeferredSystem::resetDeferredBindlessFrameResources(mut DeferredFra
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void ResetCreatedDeferredFrameTargets(
-    mut RendererAvboitSystem avboit,
-    mut RendererDeferredSystem deferred,
-    mut DeferredFrameTargets createdTargets
-){
+void ResetCreatedDeferredFrameTargets(mut RendererAvboitSystem avboit, mut RendererDeferredSystem deferred, mut DeferredFrameTargets createdTargets){
     avboit.resetAvboitFrameTargets(createdTargets.avboit);
     deferred.resetDeferredFrameTargets(createdTargets);
 }
@@ -216,12 +215,7 @@ b8 RendererDeferredSystem::createDeferredBindlessFrameResources(mut DeferredFram
     assert(!targets.csgIntervalsEnabled() || targets.csgIntervalTargetsValid());
 
     mut DeferredBindlessFrameResources bindless = targets.bindless;
-    DeferredBindlessDescriptorSources sources(
-        this.m_deferredState.m_sampler.deref(),
-        avboitLinearSampler,
-        this.m_deferredState.m_sceneShadingBuffer.deref(),
-        this.m_deferredState.m_lightBuffer.deref()
-    );
+    DeferredBindlessDescriptorSources sources(this.m_deferredState.m_sampler.deref(), avboitLinearSampler, this.m_deferredState.m_sceneShadingBuffer.deref(), this.m_deferredState.m_lightBuffer.deref());
     DeferredBindlessDescriptorRegistrar registrar(heap, targets, sources);
     if(!registrar.registerAll().has_value()){
         LogDeferredBindlessRegistrationFailed();
@@ -255,13 +249,7 @@ b8 RendererDeferredSystem::createDeferredBindlessFrameResources(mut DeferredFram
     return true;
 }
 
-Expected<DeferredFrameTargets> DeferredFrameTargetBuilder::build(
-    const u32 width,
-    const u32 height,
-    const u32 shadowReceiverFactor,
-    const u32 surfelResolveFactor,
-    const b8 csgEnabled
-){
+Expected<DeferredFrameTargets> DeferredFrameTargetBuilder::build(const u32 width, const u32 height, const u32 shadowReceiverFactor, const u32 surfelResolveFactor, const b8 csgEnabled){
     Expected<DeferredFrameTargets> createdTargetsResult = this.m_deferred.createDeferredFrameTargets(width, height, csgEnabled);
     if(!createdTargetsResult.has_value())
         return MakeUnexpected(Failure());

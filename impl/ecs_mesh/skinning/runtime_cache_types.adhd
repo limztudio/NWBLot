@@ -94,13 +94,7 @@ b8 CanBuildMeshSkinningInfluences(const u32 skeletonJointCount, const usize skin
 }
 
 b8 CanResolveGpuJointPalette(const b8 hasActiveSkin, const usize payloadSkinInfluenceCount, const usize instanceSkinSize, const usize jointCount, const usize payloadJointMatrixCount){
-    return
-        hasActiveSkin
-        && payloadSkinInfluenceCount == instanceSkinSize
-        && jointCount > 0u
-        && jointCount <= cast<usize>(u16.max) + 1u
-        && payloadJointMatrixCount >= jointCount
-    ;
+    return hasActiveSkin && payloadSkinInfluenceCount == instanceSkinSize && jointCount > 0u && jointCount <= cast<usize>(u16.max) + 1u && payloadJointMatrixCount >= jointCount;
 }
 
 b8 HasCompleteSplitMeshSkinningPayload(

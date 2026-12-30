@@ -20,12 +20,7 @@ const StringView s_SamplerAssetKindLabel = "sampler";
 
 
 void LogMaterialResourceLoadFailed(const Name materialName, const StringView resourceKindLabel, const Name assetName){
-    error(
-        "RendererSystem: material '{}' failed to load {} asset '{}'"
-        , materialName.resolvedText()
-        , resourceKindLabel
-        , assetName.resolvedText()
-    );
+    error("RendererSystem: material '{}' failed to load {} asset '{}'", materialName.resolvedText(), resourceKindLabel, assetName.resolvedText());
 }
 
 void LogEmptyRendererMaterial(){
@@ -224,12 +219,7 @@ Expected<mut MaterialSurfaceInfo> RendererMaterialSystem::createMaterialSurfaceI
                 const MaterialTypedLayoutField field = createdInfo.typedLayoutFields[cast<usize>(block.fieldBegin) + cast<usize>(fieldIdx)];
                 if(
                     field.fieldName == specularFieldName
-                    && (
-                        field.fieldType == MaterialLayoutFieldType::f16x3
-                        || field.fieldType == MaterialLayoutFieldType::f16x4
-                        || field.fieldType == MaterialLayoutFieldType::f32x3
-                        || field.fieldType == MaterialLayoutFieldType::f32x4
-                    )
+                    && (field.fieldType == MaterialLayoutFieldType::f16x3 || field.fieldType == MaterialLayoutFieldType::f16x4 || field.fieldType == MaterialLayoutFieldType::f32x3 || field.fieldType == MaterialLayoutFieldType::f32x4)
                 ){
                     createdInfo.hasKnownSpecularF0Field = true;
                     createdInfo.specularF0FieldInMutable = !isConstant;
@@ -263,12 +253,7 @@ Expected<mut MaterialSurfaceInfo> RendererMaterialSystem::findMaterialSurfaceInf
     return Expected<mut MaterialSurfaceInfo>(surface);
 }
 
-void PrepareVisibleMaterialInstanceMutableCacheRow(
-    mut RendererMaterialSystem system,
-    const EntityID entity,
-    const RendererComponent renderer,
-    const MaterialInstanceComponent instance
-){
+void PrepareVisibleMaterialInstanceMutableCacheRow(mut RendererMaterialSystem system, const EntityID entity, const RendererComponent renderer, const MaterialInstanceComponent instance){
     if(!renderer.visible || !instance.hasMutableOverrides())
         return;
     const auto surfaceInfo = system.findMaterialSurfaceInfo(renderer.material);
@@ -300,10 +285,12 @@ b8 RendererMaterialSystem::prepareVisibleMaterialSurfaceInfos(){
 }
 
 b8 RendererMaterialSystem::hasNoVisibleRefractiveRenderers()const{
-    return this.m_materialState.m_visibleRefractiveRenderersValid
+    return
+        this.m_materialState.m_visibleRefractiveRenderersValid
         && !this.m_materialState.m_hasVisibleRefractiveRenderers
         && this.m_materialState.m_visibleRefractiveRenderersVersion == this.m_world.componentMutationVersion<RendererComponent>()
-        && this.m_materialState.m_visibleRefractiveSurfaceCount == this.m_materialState.m_surfaceInfos.size();
+        && this.m_materialState.m_visibleRefractiveSurfaceCount == this.m_materialState.m_surfaceInfos.size()
+    ;
 }
 
 void RendererMaterialSystem::prepareVisibleMaterialInstanceMutableCache(){

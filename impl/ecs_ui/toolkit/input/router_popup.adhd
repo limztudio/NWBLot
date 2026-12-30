@@ -45,11 +45,7 @@ Expected<PopupDismissReason> TryConsumeRouterPopupDismissal(const PopupToken tok
     return MakeUnexpected(Failure());
 }
 
-Expected<PopupDismissRequest> TryPrepareRouterPopupDismissal(
-    const Span<PopupRecord> popups,
-    const b8 canAppendDismissal,
-    const PopupDismissReason reason
-){
+Expected<PopupDismissRequest> TryPrepareRouterPopupDismissal(const Span<PopupRecord> popups, const b8 canAppendDismissal, const PopupDismissReason reason){
     if(popups.empty() || !canAppendDismissal)
         return MakeUnexpected(Failure());
     const PopupRecord top = popups.back();
@@ -62,11 +58,7 @@ Expected<PopupDismissRequest> TryPrepareRouterPopupDismissal(
     return request;
 }
 
-b8 TryDismissRouterPopup(
-    const PopupDismissReason reason,
-    mut Vector<PopupRecord> popups,
-    mut Vector<PopupDismissal> popupDismissals
-){
+b8 TryDismissRouterPopup(const PopupDismissReason reason, mut Vector<PopupRecord> popups, mut Vector<PopupDismissal> popupDismissals){
     if(popups.empty() || popupDismissals.size() == s_InputMaxPopups)
         return false;
     const PopupRecord top = popups.back();
@@ -120,13 +112,7 @@ b8 TryStageRouterPopups(const Span<PopupScope> scopes, const Span<PopupRecord> p
     return true;
 }
 
-b8 IsEligibleRouterPopupRestoreTarget(
-    const Span<HitTarget> targets,
-    const Span<TargetLookup> lookup,
-    const WidgetId id,
-    const u64 declaration,
-    const PopupToken scope
-){
+b8 IsEligibleRouterPopupRestoreTarget(const Span<HitTarget> targets, const Span<TargetLookup> lookup, const WidgetId id, const u64 declaration, const PopupToken scope){
     const Expected<usize> targetIndex = FindTargetIndexInTable(targets, lookup, id, declaration);
     if(!targetIndex.has_value())
         return false;
@@ -145,21 +131,13 @@ void RetireRouterCommandFocus(mut Vector<CommandSource> commandSources){
     }
 }
 
-void ResetRouterPopupState(
-    mut Vector<PopupRecord> popups,
-    mut Vector<PopupRecord> stagedPopups,
-    mut Vector<PopupDismissal> popupDismissals
-){
+void ResetRouterPopupState(mut Vector<PopupRecord> popups, mut Vector<PopupRecord> stagedPopups, mut Vector<PopupDismissal> popupDismissals){
     popups.clear();
     stagedPopups.clear();
     popupDismissals.clear();
 }
 
-b8 ApplyRouterPopupDismissRequest(
-    const PopupDismissRequest request,
-    mut Vector<PopupRecord> popups,
-    mut Vector<PopupDismissal> popupDismissals
-){
+b8 ApplyRouterPopupDismissRequest(const PopupDismissRequest request, mut Vector<PopupRecord> popups, mut Vector<PopupDismissal> popupDismissals){
     if(!request.requested || popups.empty() || popups.back().scope.token != request.expectedTop)
         return false;
     if(!TryDismissRouterPopup(request.reason, popups, popupDismissals))

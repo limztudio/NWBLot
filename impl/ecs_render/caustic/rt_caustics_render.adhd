@@ -126,14 +126,7 @@ Expected<GpuTaskId> DeclareCausticResolveStagePass(
     if(activitySlots.output.valid())
         activityFlags |= s_ShaderCausticResolveActivityOutputFlag;
 
-    const NwbCausticResolveParams resolveParams = ResolveCausticResolveParams(
-        targets.width,
-        targets.height,
-        effectiveIntensity,
-        stepWidth,
-        stage,
-        activityFlags
-    );
+    const NwbCausticResolveParams resolveParams = ResolveCausticResolveParams(targets.width, targets.height, effectiveIntensity, stepWidth, stage, activityFlags);
     GpuTexture2D<f32x4> worldPositionTex = GpuTexture2D<f32x4>();
     GpuTexture2D<f32x4> depthTex = GpuTexture2D<f32x4>();
     GpuTexture2D<f32x4> inputColorTex = GpuTexture2D<f32x4>();
@@ -286,12 +279,7 @@ Expected<Optional<GpuUploadBlobId>> RendererRayTracingSystem::retainPreparedCaus
 }
 
 void RendererRayTracingSystem::confirmPreparedCausticEmissionTargetUpload(const u64 hash, const usize byteSize, const usize bufferIdentity){
-    if(
-        bufferIdentity == 0u
-        || byteSize == 0u
-        || !this.m_rayTracingState.caustics.m_causticEmissionTargets.buffer().valid()
-        || this.m_rayTracingState.caustics.m_causticEmissionTargets.buffer().identity() != bufferIdentity
-    )
+    if(bufferIdentity == 0u || byteSize == 0u || !this.m_rayTracingState.caustics.m_causticEmissionTargets.buffer().valid() || this.m_rayTracingState.caustics.m_causticEmissionTargets.buffer().identity() != bufferIdentity)
         return;
     this.m_rayTracingState.caustics.m_acceptedCausticEmissionTargetsHash = hash;
     this.m_rayTracingState.caustics.m_acceptedCausticEmissionTargetsByteSize = byteSize;
@@ -300,25 +288,11 @@ void RendererRayTracingSystem::confirmPreparedCausticEmissionTargetUpload(const 
 }
 
 b8 RendererRayTracingSystem::dispatchCausticAccumulatorDecay(mut GpuKernelCommandContext ctx, mut DeferredFrameTargets targets){
-    if(
-        !targets.causticAccumulator.valid()
-        || !targets.bindless.causticAccumulatorStorage.valid()
-        || !this.m_kernelPipelineCache.findPipeline(GpuShaderId(CausticAccumulatorDecayPipeline, "compute"), s_ShaderArchiveDefaultVariant, false).has_value()
-    )
+    if(!targets.causticAccumulator.valid() || !targets.bindless.causticAccumulatorStorage.valid() || !this.m_kernelPipelineCache.findPipeline(GpuShaderId(CausticAccumulatorDecayPipeline, "compute"), s_ShaderArchiveDefaultVariant, false).has_value())
         return false;
 
     const RayTracingDispatchGroups groups = ResolveRayTracingDispatchGroups(targets.width, targets.height, s_CausticResolveDownscaleFactor, cast<u32>(s_ShaderCausticResolveGroupSize));
-    return GpuDispatchGroups(
-        ctx,
-        CausticAccumulatorDecayPipeline,
-        groups.x,
-        groups.y,
-        1u,
-        targets.bindless.causticAccumulatorStorage,
-        groups.width,
-        groups.height,
-        s_DefaultCausticTemporalDecay
-    );
+    return GpuDispatchGroups(ctx, CausticAccumulatorDecayPipeline, groups.x, groups.y, 1u, targets.bindless.causticAccumulatorStorage, groups.width, groups.height, s_DefaultCausticTemporalDecay);
 }
 
 b8 RendererRayTracingSystem::hasCausticWork(const MeshViewBufferSnapshot meshView)const{
@@ -329,13 +303,7 @@ b8 RendererRayTracingSystem::hasCausticWork(const MeshViewBufferSnapshot meshVie
         this.m_kernelPipelineCache.findPipeline(GpuShaderId(CausticPhotonSwFastPipeline, "compute"), SelectSwCausticFastCsgVariant(csg), false).has_value()
         && this.m_kernelPipelineCache.findPipeline(GpuShaderId(CausticPhotonSwDeferredPipeline, "compute"), SelectSwCausticDeferredCsgVariant(csg), false).has_value();
     const b8 pipelineReady = splitPipelinesReady || this.m_kernelPipelineCache.findPipeline(GpuShaderId(CausticPhotonSwPipeline, "compute"), variant, false).has_value();
-    return
-        !hardwareShadowSupported
-        && pipelineReady
-        && this.m_rayTracingState.sceneBvh.m_sceneBvhInstanceCount > 0u
-        && this.m_rayTracingState.shadow.m_swShadowMeshCount > 0u
-        && this.hasCommonCausticWork(meshView)
-    ;
+    return !hardwareShadowSupported && pipelineReady && this.m_rayTracingState.sceneBvh.m_sceneBvhInstanceCount > 0u && this.m_rayTracingState.shadow.m_swShadowMeshCount > 0u && this.hasCommonCausticWork(meshView);
 }
 
 b8 RendererRayTracingSystem::dispatchGpuBvhCaustics(const MeshViewBufferSnapshot meshView, const Optional<mut Optional<GpuTimingMeasure>> causticPhotonTiming, mut GpuKernelCommandContext ctx, mut DeferredFrameTargets targets){
@@ -348,24 +316,14 @@ b8 RendererRayTracingSystem::dispatchGpuBvhCaustics(const MeshViewBufferSnapshot
     if(csg)
         csgVariant = CausticPhotonSwPipeline::NwbRtCsgEnabled::V1;
     const StringView variant = GpuVariantName(CausticPhotonSwPipeline, csgVariant);
-    if(!this.m_kernelPipelineCache.findPipeline(GpuShaderId(CausticPhotonSwPipeline, "compute"), variant, false).has_value()
-        || !this.m_rayTracingState.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle.valid()
-        || !this.causticResolveResourcesReady(targets))
+    if(!this.m_kernelPipelineCache.findPipeline(GpuShaderId(CausticPhotonSwPipeline, "compute"), variant, false).has_value() || !this.m_rayTracingState.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle.valid() || !this.causticResolveResourcesReady(targets))
         return false;
     const u32 temporalPhaseCount = s_CausticTemporalPhaseCount;
     const CausticPhotonBudget photonBudget = MakeCausticPhotonBudget(this.m_causticQualitySettings, s_ShaderCausticSwGridSide, temporalPhaseCount);
 
     Optional<GpuTimingMeasure> localTiming;
     StartCausticPhotonTiming(causticPhotonTiming, this.m_graphics, ctx.commandList(), localTiming);
-    const NwbCausticPhotonParams params = MakeCausticPhotonParams(
-        this.m_rayTracingState,
-        targets,
-        photonBudget,
-        this.m_rayTracingState.sceneBvh.m_sceneBvhInstanceCount,
-        cast<u32>(this.m_graphics.getFrameIndex()),
-        temporalPhaseCount,
-        0u
-    );
+    const NwbCausticPhotonParams params = MakeCausticPhotonParams(this.m_rayTracingState, targets, photonBudget, this.m_rayTracingState.sceneBvh.m_sceneBvhInstanceCount, cast<u32>(this.m_graphics.getFrameIndex()), temporalPhaseCount, 0u);
     const GpuTexture2D<f32x4> depthTex(targets.bindless.slots.gbufferDepth.slot);
     const GpuTexture2D<f32x4> worldPositionTex(targets.bindless.slots.gbufferWorldPosition.slot);
     const GpuBuffer<CausticEmissionTarget> emissionTargets = this.m_rayTracingState.caustics.m_causticEmissionTargets.handle();
@@ -400,8 +358,14 @@ b8 RendererRayTracingSystem::dispatchGpuBvhCaustics(const MeshViewBufferSnapshot
         groupOffset += groupCount;
     }
     FinishCausticPhotonTiming(causticPhotonTiming, ctx.commandList(), localTiming);
-    LogCausticProducerDispatchIfNeeded("software", photonBudget, temporalPhaseCount, this.m_rayTracingState.caustics.m_causticLightCount,
-        this.m_rayTracingState.caustics.m_causticRefractiveInstanceCount, this.m_rayTracingState.caustics.m_swCausticDispatchLogged);
+    LogCausticProducerDispatchIfNeeded(
+        "software",
+        photonBudget,
+        temporalPhaseCount,
+        this.m_rayTracingState.caustics.m_causticLightCount,
+        this.m_rayTracingState.caustics.m_causticRefractiveInstanceCount,
+        this.m_rayTracingState.caustics.m_swCausticDispatchLogged
+    );
     return true;
 }
 
@@ -447,9 +411,11 @@ b8 RendererRayTracingSystem::dispatchHwCausticsDirect(const MeshViewBufferSnapsh
     if(this.m_lightSpaceShadow.m_csg.snapshot.hasCsg)
         directVariantEnum = CausticPhotonHwPipeline::NwbRtCsgEnabled::V1;
     const StringView directVariant = GpuVariantName(CausticPhotonHwPipeline, directVariantEnum);
-    if(!this.m_kernelPipelineCache.findPipeline(GpuShaderId(CausticPhotonHwPipeline, "compute"), directVariant, true).has_value()
+    if(
+        !this.m_kernelPipelineCache.findPipeline(GpuShaderId(CausticPhotonHwPipeline, "compute"), directVariant, true).has_value()
         || !this.m_rayTracingState.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle.valid()
-        || !this.causticResolveResourcesReady(targets))
+        || !this.causticResolveResourcesReady(targets)
+    )
         return false;
     const u32 temporalPhaseCount = s_CausticTemporalPhaseCount;
     const CausticPhotonBudget photonBudget = MakeCausticPhotonBudget(this.m_causticQualitySettings, s_CausticHwPhotonGridSide, temporalPhaseCount);
@@ -464,15 +430,7 @@ b8 RendererRayTracingSystem::dispatchHwCausticsDirect(const MeshViewBufferSnapsh
     const GpuBuffer<NwbSceneLight> lightList = targets.bindless.slots.lightList;
     const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots = this.m_rayTracingState.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle.handle;
 
-    const NwbCausticPhotonParams directParams = MakeCausticPhotonParams(
-        this.m_rayTracingState,
-        targets,
-        photonBudget,
-        this.m_rayTracingState.sceneBvh.m_tlasInstanceCount,
-        cast<u32>(this.m_graphics.getFrameIndex()),
-        temporalPhaseCount,
-        0u
-    );
+    const NwbCausticPhotonParams directParams = MakeCausticPhotonParams(this.m_rayTracingState, targets, photonBudget, this.m_rayTracingState.sceneBvh.m_tlasInstanceCount, cast<u32>(this.m_graphics.getFrameIndex()), temporalPhaseCount, 0u);
     if(!GpuDispatchGroupsVariant(
         ctx,
         CausticPhotonHwPipeline,
@@ -493,8 +451,14 @@ b8 RendererRayTracingSystem::dispatchHwCausticsDirect(const MeshViewBufferSnapsh
     ))
         return false;
     FinishCausticPhotonTiming(causticPhotonTiming, ctx.commandList(), localTiming);
-    LogCausticProducerDispatchIfNeeded("hardware", photonBudget, temporalPhaseCount, this.m_rayTracingState.caustics.m_causticLightCount,
-        this.m_rayTracingState.caustics.m_causticRefractiveInstanceCount, this.m_rayTracingState.caustics.m_hwCausticDispatchLogged);
+    LogCausticProducerDispatchIfNeeded(
+        "hardware",
+        photonBudget,
+        temporalPhaseCount,
+        this.m_rayTracingState.caustics.m_causticLightCount,
+        this.m_rayTracingState.caustics.m_causticRefractiveInstanceCount,
+        this.m_rayTracingState.caustics.m_hwCausticDispatchLogged
+    );
     return true;
 }
 
@@ -611,8 +575,14 @@ b8 RendererRayTracingSystem::dispatchSwCausticsSplitDeferred(const MeshViewBuffe
         causticPhotonTiming.value().finishTiming(ctx.commandList());
         causticPhotonTiming.reset();
     }
-    LogCausticProducerDispatchIfNeeded("software", photonBudget, temporalPhaseCount, this.m_rayTracingState.caustics.m_causticLightCount,
-        this.m_rayTracingState.caustics.m_causticRefractiveInstanceCount, this.m_rayTracingState.caustics.m_swCausticDispatchLogged);
+    LogCausticProducerDispatchIfNeeded(
+        "software",
+        photonBudget,
+        temporalPhaseCount,
+        this.m_rayTracingState.caustics.m_causticLightCount,
+        this.m_rayTracingState.caustics.m_causticRefractiveInstanceCount,
+        this.m_rayTracingState.caustics.m_swCausticDispatchLogged
+    );
     return true;
 }
 
@@ -739,8 +709,14 @@ b8 RendererRayTracingSystem::dispatchHwCausticsSplitDeferred(const MeshViewBuffe
         causticPhotonTiming.value().finishTiming(ctx.commandList());
         causticPhotonTiming.reset();
     }
-    LogCausticProducerDispatchIfNeeded("hardware", photonBudget, temporalPhaseCount, this.m_rayTracingState.caustics.m_causticLightCount,
-        this.m_rayTracingState.caustics.m_causticRefractiveInstanceCount, this.m_rayTracingState.caustics.m_hwCausticDispatchLogged);
+    LogCausticProducerDispatchIfNeeded(
+        "hardware",
+        photonBudget,
+        temporalPhaseCount,
+        this.m_rayTracingState.caustics.m_causticLightCount,
+        this.m_rayTracingState.caustics.m_causticRefractiveInstanceCount,
+        this.m_rayTracingState.caustics.m_hwCausticDispatchLogged
+    );
     return true;
 }
 
@@ -750,23 +726,17 @@ b8 RendererRayTracingSystem::dispatchCausticGeometryDownsample(mut GpuKernelComm
     const RayTracingDispatchGroups groups = ResolveRayTracingDispatchGroups(targets.width, targets.height, s_CausticResolveDownscaleFactor, cast<u32>(s_ShaderCausticResolveGroupSize));
     const GpuTexture2D<f32x4> worldPosition = targets.bindless.slots.gbufferWorldPosition;
     const GpuTexture2D<f32x4> depth = targets.bindless.slots.gbufferDepth;
-    return GpuDispatchGroups(
-        ctx,
-        CausticGeometryDownsamplePipeline,
-        groups.x,
-        groups.y,
-        1u,
-        worldPosition,
-        depth,
-        targets.width,
-        targets.height,
-        groups.width,
-        groups.height,
-        targets.bindless.causticResolveGeometryStorage
-    );
+    return GpuDispatchGroups(ctx, CausticGeometryDownsamplePipeline, groups.x, groups.y, 1u, worldPosition, depth, targets.width, targets.height, groups.width, groups.height, targets.bindless.causticResolveGeometryStorage);
 }
 
-Expected<GpuTaskId> RendererRayTracingSystem::declareCausticResolvePrepareTask(const GpuTaskDesc desc, const borrow b8 causticProducerDispatched, mut GpuTaskGraph graph, mut DeferredFrameTargets targets, mut GpuTimingSubmissionTicket timingTicket, mut Optional<GpuTimingMeasure> causticResolveTiming){
+Expected<GpuTaskId> RendererRayTracingSystem::declareCausticResolvePrepareTask(
+    const GpuTaskDesc desc,
+    const borrow b8 causticProducerDispatched,
+    mut GpuTaskGraph graph,
+    mut DeferredFrameTargets targets,
+    mut GpuTimingSubmissionTicket timingTicket,
+    mut Optional<GpuTimingMeasure> causticResolveTiming
+){
     if(!targets.bindless.valid())
         return MakeUnexpected(Failure());
 
@@ -794,14 +764,7 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareCausticResolvePrepareTask(c
     if(activitySlots.output.valid())
         activityFlags |= s_ShaderCausticResolveActivityOutputFlag;
 
-    const NwbCausticResolveParams resolveParams = ResolveCausticResolveParams(
-        targets.width,
-        targets.height,
-        effectiveIntensity,
-        1u,
-        CausticResolveStage::PrepareDownsample,
-        activityFlags
-    );
+    const NwbCausticResolveParams resolveParams = ResolveCausticResolveParams(targets.width, targets.height, effectiveIntensity, 1u, CausticResolveStage::PrepareDownsample, activityFlags);
     const GpuTexture2D<f32x4> worldPositionTex(targets.bindless.slots.gbufferWorldPosition.slot);
     const GpuTexture2D<f32x4> depthTex(targets.bindless.slots.gbufferDepth.slot);
     const GpuTexture2D<f32x4> inputColorTex = GpuTexture2D<f32x4>();
@@ -812,7 +775,11 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareCausticResolvePrepareTask(c
     const GpuRWTexture2D<f32x4> geometryOutput(targets.bindless.causticResolveGeometryStorage.slot);
 
     Vector<GpuTaskResourceUse> prepareResourceUses;
-    if(!graph.collectBindlessResourceUses(prepareResourceUses, this.m_graphics.getDevice().getDescriptorHeap(), GpuCollectResources(CausticResolvePipeline, worldPositionTex, depthTex, inputColorTex, geometryTex, accumulatorTex, activityInput, activitySlots.output, resolveOutput, geometryOutput)))
+    if(!graph.collectBindlessResourceUses(
+        prepareResourceUses,
+        this.m_graphics.getDevice().getDescriptorHeap(),
+        GpuCollectResources(CausticResolvePipeline, worldPositionTex, depthTex, inputColorTex, geometryTex, accumulatorTex, activityInput, activitySlots.output, resolveOutput, geometryOutput)
+    ))
         return MakeUnexpected(Failure());
     GpuTaskDesc prepareDesc = desc;
     prepareDesc.setResourceUses(prepareResourceUses);
@@ -833,9 +800,7 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareCausticResolvePrepareTask(c
             return GpuGraphPassGuardResult::Skip;
         return GpuGraphPassGuardResult::Proceed;
     });
-    pass.setDiscarded(lambda[mut timingRef]() -> void{
-        DiscardGpuTimingMeasure(timingRef);
-    });
+    pass.setDiscarded(lambda[mut timingRef]() -> void{ DiscardGpuTimingMeasure(timingRef); });
     return pass.submitBatch(lambda[mut gfxRef, mut timingRef, const groups, const worldPositionTex, const depthTex, const inputColorTex, const geometryTex, const accumulatorTex, const activityInput, const resolveParams, const activitySlots, const resolveOutput, const geometryOutput](mut GpuKernelCommandContext cmdCtx, const GpuTaskRecordContext context) -> b8{
         timingRef.emplace(gfxRef.gpuTiming(), s_TimingScopeCausticResolve, gfxRef.getDevice(), cmdCtx.commandList());
         if(!GpuDispatchGroupsVariant(
@@ -903,11 +868,7 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareCausticResolveUpsampleTask(
     const f32 effectiveIntensity = EffectiveCausticIntensity(s_DefaultCausticTemporalDecay);
 
     const CausticResolvePassResources halfB = MakeCausticResolvePassResources(targets, true);
-    const CausticResolvePassResources irradiance(
-        targets.causticIrradiance,
-        targets.bindless.slots.causticIrradiance.slot,
-        targets.bindless.causticIrradianceStorage.slot
-    );
+    const CausticResolvePassResources irradiance(targets.causticIrradiance, targets.bindless.slots.causticIrradiance.slot, targets.bindless.causticIrradianceStorage.slot);
     return DeclareCausticResolveStagePass(
         desc,
         causticProducerDispatched,
@@ -996,11 +957,7 @@ b8 RendererRayTracingSystem::prepareCausticEmissionTargetResources(){
     if(bufferWillReallocate)
         this.m_rayTracingState.caustics.m_acceptedCausticEmissionTargetsValid = false;
 
-    CausticEmissionTargetBuilder().captureBytes(
-        Span<CausticEmissionTarget>(targets),
-        this.m_preparedCausticEmissionTargetBytes,
-        this.m_rayTracingState.caustics.m_causticRefractiveInstanceCount
-    );
+    CausticEmissionTargetBuilder().captureBytes(Span<CausticEmissionTarget>(targets), this.m_preparedCausticEmissionTargetBytes, this.m_rayTracingState.caustics.m_causticRefractiveInstanceCount);
     this.m_rayTracingState.caustics.m_causticTargetBoundsMin = f32x4(combinedMin);
     this.m_rayTracingState.caustics.m_causticTargetBoundsMax = f32x4(combinedMax);
 

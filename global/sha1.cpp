@@ -49,11 +49,7 @@ namespace __hidden_sha1{
     return s_Supported;
 }
 
-[[gnu::target("sha2,neon")]] void CompressBlocksArmv8Sha1(
-    Array<u32, Sha1Detail::s_StateWordCount>& state,
-    const u8* blocks,
-    const usize blockCount
-)noexcept{
+[[gnu::target("sha2,neon")]] void CompressBlocksArmv8Sha1(Array<u32, Sha1Detail::s_StateWordCount>& state, const u8* blocks, const usize blockCount)noexcept{
     const uint32x4_t k0 = vdupq_n_u32(Sha1Detail::s_RoundConstantPhase1);
     const uint32x4_t k1 = vdupq_n_u32(Sha1Detail::s_RoundConstantPhase2);
     const uint32x4_t k2 = vdupq_n_u32(Sha1Detail::s_RoundConstantPhase3);
@@ -192,11 +188,7 @@ namespace __hidden_sha1{
     state[4u] = e;
 }
 #elif defined(__x86_64__) || defined(_M_X64)
-[[gnu::target("sha,sse4.1")]] void CompressBlocksX86ShaNi(
-    Array<u32, Sha1Detail::s_StateWordCount>& state,
-    const u8* blocks,
-    const usize blockCount
-)noexcept{
+[[gnu::target("sha,sse4.1")]] void CompressBlocksX86ShaNi(Array<u32, Sha1Detail::s_StateWordCount>& state, const u8* blocks, const usize blockCount)noexcept{
     const __m128i bswapMask = _mm_set_epi8(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15);
     __m128i abcd = _mm_set_epi32(static_cast<int>(state[0u]), static_cast<int>(state[1u]), static_cast<int>(state[2u]), static_cast<int>(state[3u]));
     __m128i e0 = _mm_set_epi32(static_cast<int>(state[4u]), 0, 0, 0);
@@ -372,11 +364,7 @@ inline void ScalarRoundStep(const u32 a, const u32 c, const u32 d, const u32 wor
     b = Sha1Detail::RotateLeft(b, Sha1Detail::s_RoundRotateLeftB);
 }
 
-void CompressBlocksScalar(
-    Array<u32, Sha1Detail::s_StateWordCount>& state,
-    const u8* blocks,
-    const usize blockCount
-)noexcept{
+void CompressBlocksScalar(Array<u32, Sha1Detail::s_StateWordCount>& state, const u8* blocks, const usize blockCount)noexcept{
     for(usize blockIndex = 0u; blockIndex < blockCount; ++blockIndex){
         Array<u32, Sha1Detail::s_RoundCount> words;
         ShaBe32Detail::UnpackBlockWords(blocks, words.data());

@@ -66,18 +66,7 @@ EntityID CreatePointLightEntity(mut World world, const VectorSingle position, co
     return lightEntity.id();
 }
 
-EntityID CreateSpotLightEntity(
-    mut World world,
-    const VectorSingle position,
-    const f32 pitchRadians,
-    const f32 yawRadians,
-    const f32 rollRadians,
-    const VectorSingle color,
-    const f32 intensity,
-    const f32 range,
-    const f32 innerConeCos,
-    const f32 outerConeCos
-){
+EntityID CreateSpotLightEntity(mut World world, const VectorSingle position, const f32 pitchRadians, const f32 yawRadians, const f32 rollRadians, const VectorSingle color, const f32 intensity, const f32 range, const f32 innerConeCos, const f32 outerConeCos){
     Entity lightEntity = world.createEntity();
     lightEntity.addComponent<TransformComponent>() = MakePositionEulerTransformComponent(position, pitchRadians, yawRadians, rollRadians);
     lightEntity.addComponent<LightComponent>() = MakeSpotLightComponent(color, intensity, range, innerConeCos, outerConeCos);

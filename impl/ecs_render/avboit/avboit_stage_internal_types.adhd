@@ -56,14 +56,7 @@ class FrameGraphAvboitStage : NoCopy{
     private mut RendererAvboitSystem m_avboitSystem;
     private mut RendererTaskTimingFeedback m_timingFeedback;
 
-    public FrameGraphAvboitStage(
-        mut GpuTaskGraph graph,
-        mut GraphicsRuntime graphics,
-        mut RendererMaterialSystem materials,
-        mut RendererCsgSystem csg,
-        mut RendererAvboitSystem avboit,
-        mut RendererTaskTimingFeedback timing
-    ){
+    public FrameGraphAvboitStage(mut GpuTaskGraph graph, mut GraphicsRuntime graphics, mut RendererMaterialSystem materials, mut RendererCsgSystem csg, mut RendererAvboitSystem avboit, mut RendererTaskTimingFeedback timing){
         this.m_graph = graph;
         this.m_graphics = graphics;
         this.m_materialSystem = materials;

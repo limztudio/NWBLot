@@ -68,7 +68,8 @@ class ContextMenuResult{
 
 
 b8 IsValidPopupOptions(const PopupOptions options, const DisplayMetrics display){
-    return IsValidUiRect(options.anchor)
+    return
+        IsValidUiRect(options.anchor)
         && IsFinite(VectorSingle(options.size.x, options.size.y, 0.0f, 0.0f))
         && options.size.x > 0.0f
         && options.size.y > 0.0f
@@ -82,7 +83,8 @@ b8 IsValidPopupOptions(const PopupOptions options, const DisplayMetrics display)
         && IsFinite(VectorSingle(display.pixelScaleX))
         && display.pixelScaleX > 0.0f
         && IsFinite(VectorSingle(display.pixelScaleY))
-        && display.pixelScaleY > 0.0f;
+        && display.pixelScaleY > 0.0f
+    ;
 }
 
 PopupPlacementSide OppositePopupPlacementSide(const PopupPlacementSide side){
@@ -164,7 +166,12 @@ Expected<PopupPlacement> PlacePopup(const PopupOptions options, const DisplayMet
         originY = centered.y;
         break;
     }
-    const VectorDouble maximum = VectorDouble(cast<f64>(display.logicalWidth), cast<f64>(display.logicalHeight), cast<f64>(display.logicalWidth), cast<f64>(display.logicalHeight)) - VectorDouble(cast<f64>(width), cast<f64>(height), cast<f64>(width), cast<f64>(height));
+    const VectorDouble maximum = VectorDouble(
+        cast<f64>(display.logicalWidth),
+        cast<f64>(display.logicalHeight),
+        cast<f64>(display.logicalWidth),
+        cast<f64>(display.logicalHeight)
+    ) - VectorDouble(cast<f64>(width), cast<f64>(height), cast<f64>(width), cast<f64>(height));
     const f64 maxX = maximum.x;
     const f64 maxY = maximum.y;
     const f32 x = cast<f32>(Clamp(originX, 0.0, maxX));
@@ -178,24 +185,12 @@ Expected<PopupPlacement> PlacePopup(const PopupOptions options, const DisplayMet
 }
 
 b8 IsValidContextMenuDeclarationOptions(const ContextMenuOptions options, const usize currentMenuCount, const usize maxPopups){
-    return
-        IsFinite(VectorSingle(options.size.x, options.size.y, 0.0f, 0.0f))
-        && options.size.x > 0.0f && options.size.y > 0.0f
-        && IsFinite(VectorSingle(options.wheelRows)) && options.wheelRows > 0.0f
-        && currentMenuCount < maxPopups
-    ;
+    return IsFinite(VectorSingle(options.size.x, options.size.y, 0.0f, 0.0f)) && options.size.x > 0.0f && options.size.y > 0.0f && IsFinite(VectorSingle(options.wheelRows)) && options.wheelRows > 0.0f && currentMenuCount < maxPopups;
 }
 
 b8 IsContextMenuAnchorVisible(const Rect anchorRect, const Rect clip, const b8 anchorEnabled){
     const VectorSingle ends = VectorSingle(anchorRect.x, anchorRect.y, clip.x, clip.y) + VectorSingle(anchorRect.width, anchorRect.height, clip.width, clip.height);
-    return
-        anchorEnabled
-        && clip.width > 0.0f && clip.height > 0.0f
-        && anchorRect.x < ends.z
-        && anchorRect.y < ends.w
-        && ends.x > clip.x
-        && ends.y > clip.y
-    ;
+    return anchorEnabled && clip.width > 0.0f && clip.height > 0.0f && anchorRect.x < ends.z && anchorRect.y < ends.w && ends.x > clip.x && ends.y > clip.y;
 }
 
 

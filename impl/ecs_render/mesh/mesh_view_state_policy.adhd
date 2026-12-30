@@ -13,18 +13,8 @@ class MeshViewStatePolicy{
         const f32 tx = -Dot(positionDepthBias.xyz, right.xyz);
         const f32 ty = -Dot(positionDepthBias.xyz, up.xyz);
         const f32 tz = -Dot(positionDepthBias.xyz, forward.xyz) + positionDepthBias.w;
-        const MatrixSingle worldToView(
-            right.x, right.y, right.z, tx,
-            up.x, up.y, up.z, ty,
-            forward.x, forward.y, forward.z, tz,
-            0.0f, 0.0f, 0.0f, 1.0f
-        );
-        const MatrixSingle viewToClip(
-            projection.x, 0.0f, 0.0f, 0.0f,
-            0.0f, projection.y, 0.0f, 0.0f,
-            0.0f, 0.0f, projection.z, projection.w,
-            0.0f, 0.0f, 1.0f, 0.0f
-        );
+        const MatrixSingle worldToView(right.x, right.y, right.z, tx, up.x, up.y, up.z, ty, forward.x, forward.y, forward.z, tz, 0.0f, 0.0f, 0.0f, 1.0f);
+        const MatrixSingle viewToClip(projection.x, 0.0f, 0.0f, 0.0f, 0.0f, projection.y, 0.0f, 0.0f, 0.0f, 0.0f, projection.z, projection.w, 0.0f, 0.0f, 1.0f, 0.0f);
         return Mul(viewToClip, worldToView);
     }
 
@@ -133,11 +123,7 @@ class MeshViewStatePolicy{
         return !this.equalViewStateBits(storedView, viewState);
     }
 
-    public void storeConfirmed(
-        const NwbMeshViewBuffer viewState,
-        mut NwbMeshViewBuffer outStoredView,
-        mut b8 outValid
-    )const{
+    public void storeConfirmed(const NwbMeshViewBuffer viewState, mut NwbMeshViewBuffer outStoredView, mut b8 outValid)const{
         outStoredView = viewState;
         outValid = true;
     }

@@ -109,13 +109,7 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
 
     const DeferredLightingGraphResources deferredLightingResources = context.deferred.lightingGraphResources();
 
-    if(
-        !deferredTargets.valid()
-        || !shadowPrepareTask.valid()
-        || !deferredLightingResources.valid()
-        || !GraphicsPrefixResourcesValid(resources, hasOpaqueCsgFrameWork)
-        || timingTickets.size() < cast<usize>(DeferredGraphicsPrefixTimingSlot::kCount)
-    )
+    if(!deferredTargets.valid() || !shadowPrepareTask.valid() || !deferredLightingResources.valid() || !GraphicsPrefixResourcesValid(resources, hasOpaqueCsgFrameWork) || timingTickets.size() < cast<usize>(DeferredGraphicsPrefixTimingSlot::kCount))
         return MakeUnexpected(Failure());
     for(usize timingSlot = 0u; timingSlot < cast<usize>(DeferredGraphicsPrefixTimingSlot::kCount); ++timingSlot){
         if(!timingTickets[timingSlot].has_value())
@@ -123,9 +117,16 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
     }
     const RayTracingLightingClassificationInput rayTracingLightingInput = context.rayTracing.snapshotLightingClassificationInput();
     PrefixSceneUploadBuilder prefixSceneUploadBuilder(context.graph, context.deferred, context.mesh, context.graphics);
-    PrefixSceneUploadInputs prefixInputs(meshViewState,
-        timingTickets[cast<usize>(DeferredGraphicsPrefixTimingSlot::MeshViewSetup)], timingTickets[cast<usize>(DeferredGraphicsPrefixTimingSlot::SceneShadingSetup)],
-        asyncPrefixTimingSpansOnePacket, context.shadowVisibilityTask, asyncPrefixTiming, this.m_graphicsPrefixMeshViewSetupReady, this.m_graphicsPrefixSceneShadingSetupReady);
+    PrefixSceneUploadInputs prefixInputs(
+        meshViewState,
+        timingTickets[cast<usize>(DeferredGraphicsPrefixTimingSlot::MeshViewSetup)],
+        timingTickets[cast<usize>(DeferredGraphicsPrefixTimingSlot::SceneShadingSetup)],
+        asyncPrefixTimingSpansOnePacket,
+        context.shadowVisibilityTask,
+        asyncPrefixTiming,
+        this.m_graphicsPrefixMeshViewSetupReady,
+        this.m_graphicsPrefixSceneShadingSetupReady
+    );
     prefixInputs.rayTracingLightingInput = rayTracingLightingInput;
     prefixInputs.preflightedLights = context.rayTracing.preflightedSceneLights();
     prefixInputs.meshView = resources.meshView;
@@ -164,15 +165,7 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
         materialTypedBytes
     );
 
-    GbufferGraphTask gbufferPayload(
-        context.graphics,
-        context.material,
-        context.csg,
-        deferredTargets,
-        timingTickets[cast<usize>(DeferredGraphicsPrefixTimingSlot::Gbuffer)],
-        this.m_graphicsPrefixMeshViewSetupReady,
-        this.m_graphicsPrefixSceneShadingSetupReady
-    );
+    GbufferGraphTask gbufferPayload(context.graphics, context.material, context.csg, deferredTargets, timingTickets[cast<usize>(DeferredGraphicsPrefixTimingSlot::Gbuffer)], this.m_graphicsPrefixMeshViewSetupReady, this.m_graphicsPrefixSceneShadingSetupReady);
     gbufferPayload.frameBindings = frameBindings;
     gbufferPayload.csgResources = csgResources;
 
@@ -215,17 +208,7 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
         deferredTargets,
         opaqueCsgIntervalSampleComputeEmulationTiming
     );
-    opaqueCsgIntervalStage.capturePayloads(
-        frameBindings,
-        csgResources,
-        opaqueDrawItems,
-        csgFrameData,
-        instanceData.size(),
-        materialTypedBytes.size(),
-        gbufferPayload.materialDrawBuffersUploaded,
-        gbufferPayload.csgFrameBuffersUploaded,
-        hasOpaqueCsgFrameWork
-    );
+    opaqueCsgIntervalStage.capturePayloads(frameBindings, csgResources, opaqueDrawItems, csgFrameData, instanceData.size(), materialTypedBytes.size(), gbufferPayload.materialDrawBuffersUploaded, gbufferPayload.csgFrameBuffersUploaded, hasOpaqueCsgFrameWork);
 
     OpaqueCsgIntervalClearBuilder opaqueCsgIntervalClearBuilder(context.graph, context.csg);
     CsgIntervalRectClearDesc clearInputs;
@@ -265,13 +248,7 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
     const GpuGraphResourceSetId gbufferMaterialSampledTextureSet = gbufferMaterialResources.value().sampledTextureSet;
     const b8 gbufferMaterialSampledTexturesCollected = gbufferMaterialResources.value().sampledTexturesCollected;
 
-    OpaqueComputeEmulationPlanner opaqueComputeEmulationPlanner(
-        context.material,
-        deferredTargets,
-        timingTickets[cast<usize>(DeferredGraphicsPrefixTimingSlot::Gbuffer)],
-        this.m_graphicsPrefixMeshViewSetupReady,
-        this.m_graphicsPrefixSceneShadingSetupReady
-    );
+    OpaqueComputeEmulationPlanner opaqueComputeEmulationPlanner(context.material, deferredTargets, timingTickets[cast<usize>(DeferredGraphicsPrefixTimingSlot::Gbuffer)], this.m_graphicsPrefixMeshViewSetupReady, this.m_graphicsPrefixSceneShadingSetupReady);
     opaqueComputeEmulationPlanner.capture(
         opaqueDrawItems,
         csgFrameData,
@@ -396,14 +373,9 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
     gbufferPass.setRebindableTimingTicket(gbufferPayload.timingTicket);
     if(gbufferPayload.regularSharedComputeEmulationTiming.has_value()){
         mut Optional<GpuTimingMeasure> sharedTimingRef = gbufferPayload.regularSharedComputeEmulationTiming.value();
-        gbufferPass.setDiscarded(lambda[mut sharedTimingRef]() -> void{
-            DiscardGpuTimingMeasure(sharedTimingRef);
-        });
+        gbufferPass.setDiscarded(lambda[mut sharedTimingRef]() -> void{ DiscardGpuTimingMeasure(sharedTimingRef); });
     }
-    const auto graphicsPrefixGbufferTaskResult = gbufferPass.submitBatch(
-        lambda[const gbufferShared](mut GpuGraphicsCommandContext cmdCtx, const GpuTaskRecordContext recordContext) -> b8{
-            return gbufferShared.deref().record(cmdCtx.commandList());
-        });
+    const auto graphicsPrefixGbufferTaskResult = gbufferPass.submitBatch(lambda[const gbufferShared](mut GpuGraphicsCommandContext cmdCtx, const GpuTaskRecordContext recordContext) -> b8{ return gbufferShared.deref().record(cmdCtx.commandList()); });
     if(!graphicsPrefixGbufferTaskResult.has_value()){
         this.m_graphicsPrefixGbufferTask = GpuTaskId();
         warning("RendererSystem: could not declare opaque G-buffer task");
@@ -414,8 +386,16 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
     GpuTaskId gbufferCompletionTask = this.m_graphicsPrefixGbufferTask;
     if(opaqueSharedComputeEmulationOutputStatesGraphOwned){
         OpaqueSharedComputeEmulationChainBuilder sharedComputeEmulationChainBuilder(context.graph, context.material);
-        OpaqueSharedComputeEmulationChainInputs sharedInputs(deferredTargets, resources, frameBindings, opaqueSharedComputeEmulationPlan,
-            timingTickets[cast<usize>(DeferredGraphicsPrefixTimingSlot::Gbuffer)], this.m_graphicsPrefixMeshViewSetupReady, this.m_graphicsPrefixSceneShadingSetupReady, opaqueRegularSharedComputeEmulationTiming);
+        OpaqueSharedComputeEmulationChainInputs sharedInputs(
+            deferredTargets,
+            resources,
+            frameBindings,
+            opaqueSharedComputeEmulationPlan,
+            timingTickets[cast<usize>(DeferredGraphicsPrefixTimingSlot::Gbuffer)],
+            this.m_graphicsPrefixMeshViewSetupReady,
+            this.m_graphicsPrefixSceneShadingSetupReady,
+            opaqueRegularSharedComputeEmulationTiming
+        );
         sharedInputs.objectGeometryReads = objectGeometryReads;
         sharedInputs.materialGeometrySetUse = gbufferMaterialGeometrySetUse;
         sharedInputs.materialSampledTextureSetUse = gbufferMaterialSampledTextureSetUse;

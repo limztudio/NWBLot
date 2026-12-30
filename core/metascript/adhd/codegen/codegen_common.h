@@ -149,14 +149,7 @@ inline void AppendSignedI64Decimal(MString& out, const i64 value){
 }
 
 template<typename Hooks>
-void EmitConstantExprCommon(
-    MString& out,
-    const Expr& expr,
-    const SymbolTable& symbols,
-    const u8 parentPrecedence,
-    const b8 isRightChild,
-    Hooks&& hooks
-){
+void EmitConstantExprCommon(MString& out, const Expr& expr, const SymbolTable& symbols, const u8 parentPrecedence, const b8 isRightChild, Hooks&& hooks){
     switch(expr.kind){
     case ExprKind::IntegerLiteral:
         hooks.emitIntOrFallback(out, expr);

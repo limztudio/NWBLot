@@ -183,14 +183,7 @@ namespace GpuTaskGraphCompilerDetail{
         if(resource.type == GpuGraphResourceType::Texture || resource.type == GpuGraphResourceType::Buffer){
             stateFragments.clear();
             const auto fullResolvedRange = ResolveResourceRangeForPlanning(graph, resource, GpuTaskResourceRange{});
-            if(!CollectTerminalResourceStateFragmentsWithScratch(
-                trackedResourceStates,
-                resourceHistory,
-                resource,
-                fullResolvedRange ? &(*fullResolvedRange) : nullptr,
-                plan.rangeScratch,
-                stateFragments
-            ))
+            if(!CollectTerminalResourceStateFragmentsWithScratch(trackedResourceStates, resourceHistory, resource, fullResolvedRange ? &(*fullResolvedRange) : nullptr, plan.rangeScratch, stateFragments))
                 return false;
             for(const TrackedResourceStateFragment& fragment : stateFragments){
                 FOUNDATION_ASSERT(fragment.state);

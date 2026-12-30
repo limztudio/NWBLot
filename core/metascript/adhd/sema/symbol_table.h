@@ -265,15 +265,7 @@ public:
     [[nodiscard]] const GpuVariantEnumOwner* findGpuVariantOwnerForEnum(const EnumDecl* enumDecl)const noexcept;
     [[nodiscard]] MethodDecl* findGpuKernelQualified(MStringView qualifier, MStringView name, b8* outAmbiguous = nullptr)const noexcept;
     [[nodiscard]] const GpuTemplateInstantiation* findGpuTemplateInstantiationQualified(MStringView qualifier, MStringView targetName, Span<const TypeArg> args)const noexcept;
-    void registerGpuSpecConstantsClass(
-        MStringView targetName,
-        MStringView cppStructSimpleName,
-        MStringView cppNamespace,
-        b8 isImported,
-        MStringView requiredHeader,
-        Span<const Stmt* const> specConsts,
-        Span<const TemplateParamDecl> templateParams = {}
-    );
+    void registerGpuSpecConstantsClass(MStringView targetName, MStringView cppStructSimpleName, MStringView cppNamespace, b8 isImported, MStringView requiredHeader, Span<const Stmt* const> specConsts, Span<const TemplateParamDecl> templateParams = {});
 
 
 private:

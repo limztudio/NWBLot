@@ -19,7 +19,9 @@ NWB_ADHD_BEGIN
 
 class ConstructorArgumentEmitter final{
 public:
-    explicit ConstructorArgumentEmitter(const SourceEmitter& emitter)noexcept : m_emitter(emitter){}
+    explicit ConstructorArgumentEmitter(const SourceEmitter& emitter)noexcept
+        : m_emitter(emitter)
+    {}
 
 
 public:

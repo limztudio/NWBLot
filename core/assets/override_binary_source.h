@@ -75,12 +75,7 @@ public:
         return m_fallback.readAssetBinary(virtualPath, outBinary);
     }
 
-    [[nodiscard]] virtual b8 visitAssetBinary(
-        const Name& virtualPath,
-        AssetArena& fallbackArena,
-        void* const context,
-        b8 (* const visitor)(void* context, Span<const u8> bytes)
-    )const override{
+    [[nodiscard]] virtual b8 visitAssetBinary(const Name& virtualPath, AssetArena& fallbackArena, void* const context, b8 (* const visitor)(void* context, Span<const u8> bytes))const override{
         if(!visitor)
             return false;
 

@@ -53,13 +53,7 @@ Expected<SelectableMetrics> MeasureSelectable(const UiSkin skin, const Selectabl
     return metrics;
 }
 
-Optional<usize> ResolveSelectableRegionIndex(
-    const PaintBuilder paint,
-    const SelectableStyle style,
-    const b8 enabled,
-    const b8 selected,
-    const b8 hovered
-){
+Optional<usize> ResolveSelectableRegionIndex(const PaintBuilder paint, const SelectableStyle style, const b8 enabled, const b8 selected, const b8 hovered){
     Name preferred = style.normal;
     Name fallback = style.fallback;
     if(!enabled){
@@ -125,20 +119,7 @@ b8 PaintSelectable(
     const Color textColor,
     const Color disabledTextColor
 ){
-    return PaintSelectable(
-        paint,
-        text,
-        layout,
-        textBounds,
-        padding,
-        bounds,
-        clip,
-        style,
-        flags,
-        textColor,
-        disabledTextColor,
-        0.0f
-    );
+    return PaintSelectable(paint, text, layout, textBounds, padding, bounds, clip, style, flags, textColor, disabledTextColor, 0.0f);
 }
 
 

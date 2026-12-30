@@ -168,12 +168,7 @@ struct GpuCpuRayQuery{
         return m;
     }
 
-    void TraceRayInline(
-        const GpuCpuAccelStruct& accel,
-        const u32 rayFlags,
-        const u32 instanceMask,
-        const GpuCpuRayDesc& ray
-    )noexcept{
+    void TraceRayInline(const GpuCpuAccelStruct& accel, const u32 rayFlags, const u32 instanceMask, const GpuCpuRayDesc& ray)noexcept{
         m_accel = accel;
         m_ray = ray;
         m_rayFlags = StaticFlags | rayFlags;

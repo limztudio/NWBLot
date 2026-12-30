@@ -112,10 +112,7 @@ b8 MaterialInstanceMutableCacheEntryMatches(
     ;
 }
 
-Expected<MaterialTypedByteAppendRange, MaterialTypedByteAppendStatus> ResolveMaterialTypedByteAppendRange(
-    const usize currentByteCount,
-    const usize appendByteCount
-){
+Expected<MaterialTypedByteAppendRange, MaterialTypedByteAppendStatus> ResolveMaterialTypedByteAppendRange(const usize currentByteCount, const usize appendByteCount){
     MaterialTypedByteAppendRange outRange;
     if(appendByteCount == 0u)
         return outRange;
@@ -148,10 +145,7 @@ b8 MaterialTypedByteRangeEmptyOffsetValid(const MaterialTypedByteRange range){
     return range.byteCount != 0u || range.byteOffset == 0u;
 }
 
-Expected<MaterialTypedByteAppendRange> TryBuildMaterialTypedByteAppendRange(
-    const usize currentByteCount,
-    const usize appendByteCount
-){
+Expected<MaterialTypedByteAppendRange> TryBuildMaterialTypedByteAppendRange(const usize currentByteCount, const usize appendByteCount){
     const Expected<MaterialTypedByteAppendRange, MaterialTypedByteAppendStatus> appendRange = ResolveMaterialTypedByteAppendRange(currentByteCount, appendByteCount);
     if(appendRange.has_value())
         return appendRange.value();
@@ -247,20 +241,11 @@ void ValidateMaterialTypedUploadRanges(const Span<MaterialTypedInstanceRanges> i
         ValidateMaterialTypedInstanceRange(ranges, uploadByteCount);
 }
 
-b8 IsMaterialPassDrawBuffersReady(
-    const usize instanceCount,
-    const usize materialTypedByteCount,
-    const b8 hasInstanceBuffer,
-    const usize instanceBufferCapacity,
-    const b8 hasMaterialTypedBuffer,
-    const usize materialTypedBufferCapacity
-){
+b8 IsMaterialPassDrawBuffersReady(const usize instanceCount, const usize materialTypedByteCount, const b8 hasInstanceBuffer, const usize instanceBufferCapacity, const b8 hasMaterialTypedBuffer, const usize materialTypedBufferCapacity){
     if(materialTypedByteCount == 0u || (materialTypedByteCount & (cast<usize>(s_MaterialTypedWordBytes) - 1u)) != 0u)
         return false;
 
-    return (instanceCount == 0u || (hasInstanceBuffer && instanceBufferCapacity >= instanceCount))
-        && hasMaterialTypedBuffer
-        && materialTypedBufferCapacity >= materialTypedByteCount;
+    return (instanceCount == 0u || (hasInstanceBuffer && instanceBufferCapacity >= instanceCount)) && hasMaterialTypedBuffer && materialTypedBufferCapacity >= materialTypedByteCount;
 }
 
 

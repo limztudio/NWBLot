@@ -42,13 +42,7 @@ u64 ComputeJointPaletteBufferByteSize(const u32 jointCount, const usize jointMat
     return cast<u64>(jointCount) * cast<u64>(jointMatrixByteSize);
 }
 
-Expected<GpuOwnedBuffer<GpuBuffer<SkeletonJointMatrix>>> CreateSkinningJointPaletteBuffer(
-    mut GraphicsRuntime graphics,
-    const Name debugName,
-    const u32 jointCount,
-    const usize jointMatrixByteSize,
-    const u64 handleValue
-){
+Expected<GpuOwnedBuffer<GpuBuffer<SkeletonJointMatrix>>> CreateSkinningJointPaletteBuffer(mut GraphicsRuntime graphics, const Name debugName, const u32 jointCount, const usize jointMatrixByteSize, const u64 handleValue){
     BufferDesc jointPaletteBufferDesc = BufferDesc();
     jointPaletteBufferDesc
         .setByteSize(ComputeJointPaletteBufferByteSize(jointCount, jointMatrixByteSize))
@@ -65,10 +59,7 @@ Expected<GpuOwnedBuffer<GpuBuffer<SkeletonJointMatrix>>> CreateSkinningJointPale
     return jointPaletteBufferResult.value();
 }
 
-b8 MeshSkinningSystem::createRuntimeResourceBindlessHeapHandles(
-    mut MeshSkinningRuntimeInstance instance,
-    mut MeshSkinningRuntimeResources resources
-){
+b8 MeshSkinningSystem::createRuntimeResourceBindlessHeapHandles(mut MeshSkinningRuntimeInstance instance, mut MeshSkinningRuntimeResources resources){
     mut Device device = this.m_graphics.getDevice();
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
     if(!heap.isInitialized()){
@@ -119,12 +110,7 @@ b8 MeshSkinningSystem::createRuntimeResourceBindlessHeapHandles(
     return false;
 }
 
-b8 DeclareSkinningRuntimeInitialUploads(
-    const MeshSkinningRuntimeInstance instance,
-    const GpuTaskLifecycleHooks finalHooks,
-    mut GpuTaskGraph graph,
-    mut Vector<GpuTaskId> outTasks
-){
+b8 DeclareSkinningRuntimeInitialUploads(const MeshSkinningRuntimeInstance instance, const GpuTaskLifecycleHooks finalHooks, mut GpuTaskGraph graph, mut Vector<GpuTaskId> outTasks){
     const GpuTaskLifecycleHooks emptyHooks = GpuTaskLifecycleHooks();
     b8 ok = DeclareRuntimeMeshBatchTypedUpload<f32x3u>(instance.restPositionBuffer, s_RuntimeCacheRestPositionLabel, instance.restPositions, ResourceStates::Common, emptyHooks, graph, outTasks);
     ok = ok && DeclareRuntimeMeshBatchTypedUpload<f16x4u>(instance.restNormalBuffer, s_RuntimeCacheRestNormalLabel, instance.restNormals, ResourceStates::Common, emptyHooks, graph, outTasks);
@@ -221,15 +207,7 @@ Expected<Optional<GpuTaskId>> MeshSkinningSystem::declareFrameGraphTasks(mut Gpu
                 if(token.valid())
                     this.confirmSkinBufferUpload(handleValue, editRevision);
             });
-        if(!DeclareRuntimeMeshBatchTypedUpload<MeshSkinningInfluenceGpu>(
-            it.value().skinBuffer.buffer,
-            s_SkinningInfluencesLabel,
-            Span<MeshSkinningInfluenceGpu>(it.value().pendingSkinInfluences),
-            ResourceStates::ShaderResource,
-            hooks,
-            graph,
-            uploadTasks
-        )){
+        if(!DeclareRuntimeMeshBatchTypedUpload<MeshSkinningInfluenceGpu>(it.value().skinBuffer.buffer, s_SkinningInfluencesLabel, Span<MeshSkinningInfluenceGpu>(it.value().pendingSkinInfluences), ResourceStates::ShaderResource, hooks, graph, uploadTasks)){
             error("MeshSkinningSystem: failed to declare skinning influence upload for runtime mesh '{}'", handleValue);
             return MakeUnexpected(Failure());
         }
@@ -257,13 +235,7 @@ Expected<Optional<GpuTaskId>> MeshSkinningSystem::declareFrameGraphTasks(mut Gpu
     localBoundsDispatches.reserve(dispatchPlans.size());
     for(const MeshSkinningGraphDispatchPlan plan : dispatchPlans){
         if(plan.updatesMeshletBounds){
-            localBoundsDispatches.push_back(MeshSkinningLocalBoundsDispatch(
-                plan.meshletLocalBoundsResource,
-                plan.localBoundsResource,
-                plan.meshletCount,
-                plan.bindlessHandles.meshletLocalBounds,
-                plan.bindlessHandles.localBounds
-            ));
+            localBoundsDispatches.push_back(MeshSkinningLocalBoundsDispatch(plan.meshletLocalBoundsResource, plan.localBoundsResource, plan.meshletCount, plan.bindlessHandles.meshletLocalBounds, plan.bindlessHandles.localBounds));
         }
     }
 
@@ -283,13 +255,7 @@ Expected<Optional<GpuTaskId>> MeshSkinningSystem::declareFrameGraphTasks(mut Gpu
         }
 
         GpuTaskDesc deformationDesc;
-        deformationDesc
-            .setIdentity(s_FrameDeformationTaskName)
-            .setMarkerLabel(s_FrameDeformationTaskLabel)
-            .setScheduling(MakeSkinningDispatchScheduling(hasUploads))
-            .setResourceUses(resourceUses.deformation)
-            .setTiming(packetTimingMeta)
-        ;
+        deformationDesc.setIdentity(s_FrameDeformationTaskName).setMarkerLabel(s_FrameDeformationTaskLabel).setScheduling(MakeSkinningDispatchScheduling(hasUploads)).setResourceUses(resourceUses.deformation).setTiming(packetTimingMeta);
         if(hasUploads)
             deformationDesc.setDependency(uploadTasks.back());
         GpuGraphComputePass deformPass(deformationDesc, graph, this.m_graphics, this.m_kernelPipelineCache);
@@ -307,13 +273,7 @@ Expected<Optional<GpuTaskId>> MeshSkinningSystem::declareFrameGraphTasks(mut Gpu
     }
 
     GpuTaskDesc postDispatchDesc;
-    postDispatchDesc
-        .setIdentity(s_FrameBoundsRepackTaskName)
-        .setMarkerLabel(s_FrameBoundsRepackTaskLabel)
-        .setScheduling(MakeSkinningDispatchScheduling(hasDeformationTask || hasUploads))
-        .setResourceUses(resourceUses.postDispatch)
-        .setTiming(packetTimingMeta)
-    ;
+    postDispatchDesc.setIdentity(s_FrameBoundsRepackTaskName).setMarkerLabel(s_FrameBoundsRepackTaskLabel).setScheduling(MakeSkinningDispatchScheduling(hasDeformationTask || hasUploads)).setResourceUses(resourceUses.postDispatch).setTiming(packetTimingMeta);
     if(hasDeformationTask)
         postDispatchDesc.setDependency(postDispatchDependency);
     else if(hasUploads)
@@ -330,14 +290,7 @@ Expected<Optional<GpuTaskId>> MeshSkinningSystem::declareFrameGraphTasks(mut Gpu
     const GpuTaskId postDispatchTask = postDispatchTaskResult.value();
 
     GpuTaskDesc localBoundsDesc;
-    localBoundsDesc
-        .setIdentity(s_FrameLocalBoundsTaskName)
-        .setMarkerLabel(s_FrameLocalBoundsTaskLabel)
-        .setScheduling(MakeSkinningDispatchScheduling(true))
-        .setDependency(postDispatchTask)
-        .setResourceUses(resourceUses.localBounds)
-        .setTiming(packetTimingMeta)
-    ;
+    localBoundsDesc.setIdentity(s_FrameLocalBoundsTaskName).setMarkerLabel(s_FrameLocalBoundsTaskLabel).setScheduling(MakeSkinningDispatchScheduling(true)).setDependency(postDispatchTask).setResourceUses(resourceUses.localBounds).setTiming(packetTimingMeta);
     GpuGraphComputePass localBoundsPass(localBoundsDesc, graph, this.m_graphics, this.m_kernelPipelineCache);
     localBoundsPass.setTimingScope(s_TimingScopeMeshSkinningLocalBounds);
     localBoundsPass.setAccepted(
@@ -345,10 +298,7 @@ Expected<Optional<GpuTaskId>> MeshSkinningSystem::declareFrameGraphTasks(mut Gpu
             if(token.valid())
                 this.confirmAllGraphOwnedSkinningDispatches();
         });
-    localBoundsPass.setDiscarded(
-        lambda[mut this]() -> void{
-            this.discardAllGraphOwnedSkinningDispatches();
-        });
+    localBoundsPass.setDiscarded(lambda[mut this]() -> void{ this.discardAllGraphOwnedSkinningDispatches(); });
     const auto localBoundsTaskResult = localBoundsPass.submitBatch(
         lambda[mut this](mut GpuKernelCommandContext cmdCtx, const GpuTaskRecordContext recordCtx) -> b8{
             return this.recordGraphOwnedSkinningLocalBoundsBatch(Span<MeshSkinningLocalBoundsDispatch>(this.m_frameLocalBoundsDispatches), recordCtx, cmdCtx);
@@ -460,23 +410,14 @@ Expected<b8> MeshSkinningSystem::ensureRuntimeResources(mut MeshSkinningRuntimeI
             error("MeshSkinningSystem: failed to create skin buffer for runtime mesh '{}'", instance.handle.value);
             return MakeUnexpected(Failure());
         }
-        auto skinBufferResult = CreateRuntimeMeshBuffer(
-            this.m_graphics,
-            skinBufferName,
-            cast<u64>(skinByteCount.value()),
-            cast<u32>(size_of<MeshSkinningInfluenceGpu>()),
-            BufferFlags(false, false, false, ResourceQueueSharing::GraphicsAndAsyncCompute, false)
-        );
+        auto skinBufferResult = CreateRuntimeMeshBuffer(this.m_graphics, skinBufferName, cast<u64>(skinByteCount.value()), cast<u32>(size_of<MeshSkinningInfluenceGpu>()), BufferFlags(false, false, false, ResourceQueueSharing::GraphicsAndAsyncCompute, false));
         if(!skinBufferResult.has_value()){
             if(skinBufferResult.error() == BufferSetupFailure::ByteSizeOverflow)
                 error("MeshSkinningSystem: skin influence payload byte size overflows");
             error("MeshSkinningSystem: failed to create skin buffer for runtime mesh '{}'", instance.handle.value);
             return MakeUnexpected(Failure());
         }
-        const Expected<GpuOwnedBuffer<GpuBuffer<MeshSkinningInfluenceGpu>>> ownedSkinBufferResult = WrapOwnedGpuBuffer<GpuBuffer<MeshSkinningInfluenceGpu>>(
-            skinBufferResult.value(),
-            RegisterGpuBuffer<MeshSkinningInfluenceGpu>(heap, skinBufferResult.value())
-        );
+        const Expected<GpuOwnedBuffer<GpuBuffer<MeshSkinningInfluenceGpu>>> ownedSkinBufferResult = WrapOwnedGpuBuffer<GpuBuffer<MeshSkinningInfluenceGpu>>(skinBufferResult.value(), RegisterGpuBuffer<MeshSkinningInfluenceGpu>(heap, skinBufferResult.value()));
         if(!ownedSkinBufferResult.has_value()){
             error("MeshSkinningSystem: failed to register skin buffer for runtime mesh '{}'", instance.handle.value);
             return MakeUnexpected(Failure());

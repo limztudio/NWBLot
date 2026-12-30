@@ -20,10 +20,7 @@ b8 HasUiEditModelGenerationsChanged(
     const u64 afterSelectionGeneration,
     const u64 afterCompositionGeneration
 ){
-    return afterRevision != beforeRevision
-        || afterExternalRevision != beforeExternalRevision
-        || afterSelectionGeneration != beforeSelectionGeneration
-        || afterCompositionGeneration != beforeCompositionGeneration;
+    return afterRevision != beforeRevision || afterExternalRevision != beforeExternalRevision || afterSelectionGeneration != beforeSelectionGeneration || afterCompositionGeneration != beforeCompositionGeneration;
 }
 
 b8 IsUiEditEntryRebound(
@@ -36,10 +33,7 @@ b8 IsUiEditEntryRebound(
     const u64 currentNavigationInstance,
     const u64 nextNavigationInstance
 ){
-    return currentOwner != nextOwner
-        || currentPopup != nextPopup
-        || currentActionCapable != nextActionCapable
-        || currentNavigationInstance != nextNavigationInstance;
+    return currentOwner != nextOwner || currentPopup != nextPopup || currentActionCapable != nextActionCapable || currentNavigationInstance != nextNavigationInstance;
 }
 
 b8 IsMutatingUiEditClipboardAction(const EditClipboardAction action){
@@ -457,20 +451,7 @@ b8 UiEditBoxHost::applyAction(const EditBoxOptions options, const EditAction act
     const u64 externalRevision = model.externalRevision();
     if(this.m_borrowRejected || !actions.apply(model, action, options.readOnly) || this.m_borrowRejected)
         return false;
-    if(
-        navigation.has_value()
-        && ShouldResetUiEditNavigationAfterAction(
-            action,
-            revision,
-            externalRevision,
-            selectionGeneration,
-            compositionGeneration,
-            model.revision(),
-            model.externalRevision(),
-            model.selectionGeneration(),
-            model.compositionGeneration()
-        )
-    )
+    if(navigation.has_value() && ShouldResetUiEditNavigationAfterAction(action, revision, externalRevision, selectionGeneration, compositionGeneration, model.revision(), model.externalRevision(), model.selectionGeneration(), model.compositionGeneration()))
         navigation.value().state.reset();
     MergeUiEditActionToResult(action, result);
     if(action != EditAction::Submit || model.externalRevision() != externalRevision){
@@ -481,20 +462,7 @@ b8 UiEditBoxHost::applyAction(const EditBoxOptions options, const EditAction act
 }
 
 void UiEditBoxHost::synchronizeSession(const EditBoxOptions options, const b8 inputMethod, mut UiEditBoxEntry entry, mut EditModel model){
-    SynchronizeUiEditBoxSession(
-        options,
-        inputMethod,
-        this.m_context.input().focus() == entry.widget.id,
-        this.m_display,
-        entry.displayed,
-        entry.owner,
-        entry.popup,
-        this.m_session,
-        model,
-        this.m_lastNativeSequence,
-        entry.rejectedNative,
-        this.m_nativePublished
-    );
+    SynchronizeUiEditBoxSession(options, inputMethod, this.m_context.input().focus() == entry.widget.id, this.m_display, entry.displayed, entry.owner, entry.popup, this.m_session, model, this.m_lastNativeSequence, entry.rejectedNative, this.m_nativePublished);
 }
 
 

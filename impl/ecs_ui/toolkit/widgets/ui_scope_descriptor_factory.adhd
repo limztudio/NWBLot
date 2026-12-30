@@ -20,13 +20,7 @@
 
 
 class UiScopeDescriptorFactory{
-    public PopupScope comboPopup(
-        const PopupToken token,
-        const PopupToken parent,
-        const PopupPlacement placement,
-        const WidgetId focusAnchor,
-        const u64 focusAnchorDeclarationGeneration
-    )const{
+    public PopupScope comboPopup(const PopupToken token, const PopupToken parent, const PopupPlacement placement, const WidgetId focusAnchor, const u64 focusAnchorDeclarationGeneration)const{
         PopupScope scope;
         scope.token = token;
         scope.parent = parent;
@@ -38,12 +32,7 @@ class UiScopeDescriptorFactory{
         return scope;
     }
 
-    public PopupScope popupFrame(
-        const PopupToken token,
-        const PopupToken parent,
-        const PopupPlacement placement,
-        const PopupOptions options
-    )const{
+    public PopupScope popupFrame(const PopupToken token, const PopupToken parent, const PopupPlacement placement, const PopupOptions options)const{
         PopupScope scope;
         scope.token = token;
         scope.parent = parent;
@@ -57,12 +46,7 @@ class UiScopeDescriptorFactory{
         return scope;
     }
 
-    public LayoutNodeDesc popupRoot(
-        const Rect bounds,
-        const Insets popupPadding,
-        const UiSkinInsets backgroundPadding,
-        const f32 gap
-    )const{
+    public LayoutNodeDesc popupRoot(const Rect bounds, const Insets popupPadding, const UiSkinInsets backgroundPadding, const f32 gap)const{
         LayoutNodeDesc description;
         description.direction = LayoutDirection::Column;
         description.width = LayoutSize(LayoutSizePolicy::Fixed, bounds.width);
@@ -72,11 +56,7 @@ class UiScopeDescriptorFactory{
         return description;
     }
 
-    public PopupScope basicPopup(
-        const PopupToken token,
-        const PopupToken parent,
-        const PopupPlacement placement
-    )const{
+    public PopupScope basicPopup(const PopupToken token, const PopupToken parent, const PopupPlacement placement)const{
         PopupScope scope;
         scope.token = token;
         scope.parent = parent;
@@ -85,12 +65,7 @@ class UiScopeDescriptorFactory{
         return scope;
     }
 
-    public LayoutNodeDesc panelRoot(
-        const Rect bounds,
-        const LayoutDirection direction,
-        const UiSkinInsets panelPadding,
-        const f32 gap
-    )const{
+    public LayoutNodeDesc panelRoot(const Rect bounds, const LayoutDirection direction, const UiSkinInsets panelPadding, const f32 gap)const{
         LayoutNodeDesc description;
         description.direction = direction;
         description.width = LayoutSize(LayoutSizePolicy::Fixed, bounds.width);
@@ -100,10 +75,7 @@ class UiScopeDescriptorFactory{
         return description;
     }
 
-    public LayoutNodeDesc container(
-        const LayoutDirection direction,
-        const ContainerOptions options
-    )const{
+    public LayoutNodeDesc container(const LayoutDirection direction, const ContainerOptions options)const{
         LayoutNodeDesc description;
         description.direction = direction;
         description.clipChildren = options.clipChildren;
@@ -145,7 +117,8 @@ b8 MatchesContextMenuFrameStateValues(
     const u64 anchorDeclaration,
     const u64 expectedAnchorDeclaration
 ){
-    return popupAncestorsVisible
+    return
+        popupAncestorsVisible
         && stateRevision == expectedRevision
         && isOpen == expectedOpen
         && popupInstanceGeneration == expectedPopupInstanceGeneration
@@ -155,30 +128,19 @@ b8 MatchesContextMenuFrameStateValues(
         && owner == expectedOwner
         && ownerDeclaration == expectedOwnerDeclaration
         && anchorWidget == expectedAnchorWidget
-        && anchorDeclaration == expectedAnchorDeclaration;
+        && anchorDeclaration == expectedAnchorDeclaration
+    ;
 }
 
 b8 IsComboActionEligibleToOpen(const ControlActionKind kind){
     return kind == ControlActionKind::Submit || kind == ControlActionKind::Up || kind == ControlActionKind::Down;
 }
 
-b8 ShouldIgnoreComboEditorAction(
-    const b8 fromEditor,
-    const b8 compositionActive,
-    const ControlActionKind kind,
-    const b8 editorSubmitted
-){
+b8 ShouldIgnoreComboEditorAction(const b8 fromEditor, const b8 compositionActive, const ControlActionKind kind, const b8 editorSubmitted){
     return fromEditor && (compositionActive || (kind == ControlActionKind::Submit && !editorSubmitted));
 }
 
-u8 SelectNextSliderInputStream(
-    const b8 hasControl,
-    const u64 controlSequence,
-    const b8 hasTrack,
-    const u64 trackSequence,
-    const b8 hasThumb,
-    const u64 thumbSequence
-){
+u8 SelectNextSliderInputStream(const b8 hasControl, const u64 controlSequence, const b8 hasTrack, const u64 trackSequence, const b8 hasThumb, const u64 thumbSequence){
     if(hasControl && (!hasTrack || controlSequence < trackSequence) && (!hasThumb || controlSequence < thumbSequence))
         return 0u;
     if(hasTrack && (!hasThumb || trackSequence < thumbSequence))

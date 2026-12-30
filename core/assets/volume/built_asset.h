@@ -47,12 +47,7 @@ using BuiltAssetPayloadVector = Vector<BuiltAssetPayload, ScratchArena>;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] b8 WriteBuiltAssets(
-    const Path& outputDirectory,
-    Span<const NwbFileAssetCacheRecord> fileCacheRecords,
-    const AssetsVolumeCookDetail::AssetVolumePackManifest& manifest,
-    Alloc::ScratchArena& scratchArena
-);
+[[nodiscard]] b8 WriteBuiltAssets(const Path& outputDirectory, Span<const NwbFileAssetCacheRecord> fileCacheRecords, const AssetsVolumeCookDetail::AssetVolumePackManifest& manifest, Alloc::ScratchArena& scratchArena);
 [[nodiscard]] Expected<BuiltAssetPayloadVector> ReadBuiltAsset(const Path& path, AssetBytes& inOutBytes, Alloc::ScratchArena& scratchArena);
 
 

@@ -398,9 +398,7 @@ void VerifyInputDispatcher_HandlerExceptionsRestoreDirectAndNestedDispatchDepth(
         FocusHandler added(dispatcher);
         dispatcher.addHandlerToBack(throwing);
 
-        EXPECT_TRUE(ThrowsException<u32>(lambda[mut dispatcher]() -> void{
-            dispatcher.keyboardUpdate(Key::W, 0, InputAction::Press, 0);
-        }));
+        EXPECT_TRUE(ThrowsException<u32>(lambda[mut dispatcher]() -> void{ dispatcher.keyboardUpdate(Key::W, 0, InputAction::Press, 0); }));
         EXPECT_EQ(throwing.m_keyUpdates, 1u);
         dispatcher.removeHandler(throwing);
         dispatcher.addHandlerToBack(added);

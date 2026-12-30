@@ -20,10 +20,7 @@
 
 class TraceGeometryImportPolicy{
     public b8 hasHardwareRole(const u8 roles)const{
-        const PreparedShadowTraceGeometryRole hardwareMask =
-            PreparedShadowTraceGeometryRole::HardwarePosition
-            | PreparedShadowTraceGeometryRole::HardwareIndex
-            | PreparedShadowTraceGeometryRole::HardwareAttribute;
+        const PreparedShadowTraceGeometryRole hardwareMask = PreparedShadowTraceGeometryRole::HardwarePosition | PreparedShadowTraceGeometryRole::HardwareIndex | PreparedShadowTraceGeometryRole::HardwareAttribute;
         return (roles & cast<u8>(hardwareMask)) != 0u;
     }
 
@@ -164,9 +161,7 @@ Expected<FrameGraphTraceGeometryResult> FrameGraphTraceGeometryImporter::declare
 
     result.softwareTraceResourcesPrepared = !result.softwareTraceGeometry.empty();
     FrameGraphSoftwareBvhBuildStateImporter softwareBvhBuildStateImporter(this.m_graph, this.m_meshSystem);
-    auto softwareBvhBuildStateResult = softwareBvhBuildStateImporter.declare(
-        FrameGraphSoftwareBvhBuildStateInputs(rayTracingShadowResources, result.softwareTraceResourcesPrepared)
-    );
+    auto softwareBvhBuildStateResult = softwareBvhBuildStateImporter.declare(FrameGraphSoftwareBvhBuildStateInputs(rayTracingShadowResources, result.softwareTraceResourcesPrepared));
     if(!softwareBvhBuildStateResult.has_value()){
         warning("RendererSystem: could not import shared software BVH build state");
         return MakeUnexpected(Failure());

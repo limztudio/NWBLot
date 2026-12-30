@@ -163,17 +163,11 @@ Expected<GpuTaskId> GpuTaskGraph::addTask(const GpuTaskDesc& desc, const GpuTask
 }
 
 Expected<GpuTaskId> GpuTaskGraph::addBarrierTask(const GpuTaskDesc& desc, const GpuTaskCommandRequirements& commands){
-    return addTask<__hidden_gpu_task_graph_declarations::BarrierGraphTask>(
-        desc,
-        __hidden_gpu_task_graph_declarations::BarrierGraphTask::Payload{ commands }
-    );
+    return addTask<__hidden_gpu_task_graph_declarations::BarrierGraphTask>(desc, __hidden_gpu_task_graph_declarations::BarrierGraphTask::Payload{ commands });
 }
 
 Expected<GpuTaskId> GpuTaskGraph::addBarrierTask(const GpuTaskDesc& desc, const GpuTaskCommandRequirements& commands, GpuTaskLifecycleHooks hooks){
-    return addTask<__hidden_gpu_task_graph_declarations::HookedBarrierGraphTask>(
-        desc,
-        __hidden_gpu_task_graph_declarations::HookedBarrierGraphTask::Payload{ commands, Move(hooks) }
-    );
+    return addTask<__hidden_gpu_task_graph_declarations::HookedBarrierGraphTask>(desc, __hidden_gpu_task_graph_declarations::HookedBarrierGraphTask::Payload{ commands, Move(hooks) });
 }
 
 b8 GpuTaskGraph::setNormalExecutionPrelude(const GpuTaskId& task){
@@ -242,10 +236,7 @@ void GpuTaskGraph::takeTaskCompletionBindingsForPacketRange(
         for(usize i = 0u; i < m_taskCompletionBindings.size(); ++i){
             BoundTaskCompletion& entry = m_taskCompletionBindings[i];
             const GpuCompiledTaskView taskView = planAccess.findTask(entry.task);
-            const b8 inRange = taskView.valid()
-                && taskView.plan->packet.valid()
-                && taskView.plan->packet.index >= normalRange.first.index
-                && static_cast<usize>(taskView.plan->packet.index) < rangeEnd;
+            const b8 inRange = taskView.valid() && taskView.plan->packet.valid() && taskView.plan->packet.index >= normalRange.first.index && static_cast<usize>(taskView.plan->packet.index) < rangeEnd;
             if(inRange){
                 taken.push_back(Move(entry));
             }
@@ -261,11 +252,7 @@ void GpuTaskGraph::takeTaskCompletionBindingsForPacketRange(
     const u64 expectedDomainIdentity = expectedScheduler.domainIdentity();
     outBindings.reserve(outBindings.size() + taken.size());
     for(const BoundTaskCompletion& entry : taken){
-        if(
-            entry.schedulerAnchor.matchesScheduler(expectedScheduler)
-            && entry.completionTask.valid()
-            && entry.completionTask.domainIdentity == expectedDomainIdentity
-        ){
+        if(entry.schedulerAnchor.matchesScheduler(expectedScheduler) && entry.completionTask.valid() && entry.completionTask.domainIdentity == expectedDomainIdentity){
             outBindings.push_back(GpuTaskGraphTaskCompletionBinding{ .task = entry.task, .completionTask = entry.completionTask });
         }
         else{

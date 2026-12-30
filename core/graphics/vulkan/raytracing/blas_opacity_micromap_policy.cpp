@@ -172,15 +172,7 @@ void BlasOpacityMicromapPolicy::AttachBlasOpacityMicromapGeometries(
     OpacityMicromapGeometryVector& inOutOpacityMicromapGeometries,
     BlasGeometryScratch& inOutBlasScratch
 )noexcept{
-    AttachBlasOpacityMicromapGeometriesRange(
-        geometries,
-        geometryCount,
-        0u,
-        opacityMicromapUsageOffsets,
-        opacityMicromapUsageCounts,
-        inOutOpacityMicromapGeometries,
-        inOutBlasScratch
-    );
+    AttachBlasOpacityMicromapGeometriesRange(geometries, geometryCount, 0u, opacityMicromapUsageOffsets, opacityMicromapUsageCounts, inOutOpacityMicromapGeometries, inOutBlasScratch);
 }
 
 

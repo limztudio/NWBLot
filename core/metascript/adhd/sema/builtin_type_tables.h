@@ -299,6 +299,10 @@ inline constexpr Array<BuiltinSimdMatrixInfo, 13> s_BuiltinSimdMatrixTypes = {{
         { .adhdName = "f64x4x4u", .cppExportName = "Double44U", .elemScalarType = "f64", .rowVectorType = "f64x4u", .regCppType = "::SIMDMatrixDouble", .loadCppFunc = "::LoadDouble", .storeCppFunc = "::StoreDouble", .elemCount = 16u, .byteSize = 128u, .byteAlign = 8u, .isDoubleReg = true },
 }};
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 template<typename EntryT, usize N>
 [[nodiscard]] consteval b8 AreAdhdNamesUnique(const Array<EntryT, N>& table)noexcept{
     for(usize i = 0u; i < N; ++i){
@@ -320,9 +324,13 @@ template<usize N>
         if(obj.formatArgWrapKind != 0u){
             b8 foundWrap = false;
             for(const BuiltinFormatArgWrapInfo& wrap : s_FormatArgWraps){
-                if(wrap.wrapKindId == obj.formatArgWrapKind){ foundWrap = true; break; }
+                if(wrap.wrapKindId == obj.formatArgWrapKind){
+                    foundWrap = true;
+                    break;
+                }
             }
-            if(!foundWrap) return false;
+            if(!foundWrap)
+                return false;
         }
         if(obj.isNothrowDefaultConstructible != (!obj.isAbstract && (obj.isSelfDefaulted || obj.isBorrowView)))
             return false;

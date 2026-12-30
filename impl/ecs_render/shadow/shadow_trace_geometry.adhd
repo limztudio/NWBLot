@@ -100,13 +100,7 @@ class ShadowTraceBufferIndex : NoCopy{
         return false;
     }
 
-    public b8 appendBuffer(
-        const BufferHandle buffer,
-        const MeshRayTracingResourceSnapshot mesh,
-        const StringView suffix,
-        const PreparedShadowTraceGeometryRole role,
-        mut PreparedShadowTraceGeometryBufferVector prepared
-    ){
+    public b8 appendBuffer(const BufferHandle buffer, const MeshRayTracingResourceSnapshot mesh, const StringView suffix, const PreparedShadowTraceGeometryRole role, mut PreparedShadowTraceGeometryBufferVector prepared){
         if(!buffer.valid())
             return false;
         const usize key = buffer.identity();
@@ -123,14 +117,7 @@ class ShadowTraceBufferIndex : NoCopy{
         return false;
     }
 
-    public b8 appendSelectedBuffer(
-        const usize key,
-        const Span<MeshRayTracingResourceSnapshot> meshes,
-        const u32 member,
-        const StringView suffix,
-        const PreparedShadowTraceGeometryRole role,
-        mut PreparedShadowTraceGeometryBufferVector prepared
-    ){
+    public b8 appendSelectedBuffer(const usize key, const Span<MeshRayTracingResourceSnapshot> meshes, const u32 member, const StringView suffix, const PreparedShadowTraceGeometryRole role, mut PreparedShadowTraceGeometryBufferVector prepared){
         if(this.m_map.has_value()){
             const auto found = this.m_map.value().find(key);
             if(found == this.m_map.value().end() || found.value().firstMesh[member] == s_ShadowTraceMissingIndex)
@@ -220,14 +207,7 @@ b8 AppendShadowTraceBufferRecord(
     return true;
 }
 
-b8 AppendShadowTraceBuffer(
-    const BufferHandle buffer,
-    const MeshRayTracingResourceSnapshot mesh,
-    const StringView suffix,
-    const PreparedShadowTraceGeometryRole role,
-    mut ShadowTraceBufferIndex index,
-    mut PreparedShadowTraceGeometryBufferVector prepared
-){
+b8 AppendShadowTraceBuffer(const BufferHandle buffer, const MeshRayTracingResourceSnapshot mesh, const StringView suffix, const PreparedShadowTraceGeometryRole role, mut ShadowTraceBufferIndex index, mut PreparedShadowTraceGeometryBufferVector prepared){
     return index.appendBuffer(buffer, mesh, suffix, role, prepared);
 }
 
@@ -248,12 +228,7 @@ b8 AppendSelectedShadowTraceBuffers(
     return true;
 }
 
-b8 FreezePreparedShadowTraceGeometryBuffers(
-    const Span<MeshRayTracingResourceSnapshot> meshes,
-    const ShadowTraceGeometrySelection selection,
-    mut Vector<BufferHandle> accepted,
-    mut PreparedShadowTraceGeometryBufferVector prepared
-){
+b8 FreezePreparedShadowTraceGeometryBuffers(const Span<MeshRayTracingResourceSnapshot> meshes, const ShadowTraceGeometrySelection selection, mut Vector<BufferHandle> accepted, mut PreparedShadowTraceGeometryBufferVector prepared){
     prepared.clear();
     const auto capacity = TryComputeShadowTraceBucketCapacity(meshes.size());
     if(!capacity.has_value())

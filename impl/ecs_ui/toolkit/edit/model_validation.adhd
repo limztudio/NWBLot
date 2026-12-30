@@ -8,27 +8,13 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 CanEraseAroundEditSelection(
-    const usize beforeBytes,
-    const usize afterBytes,
-    const usize start,
-    const usize end,
-    const usize textSize,
-    const Span<usize> boundaries
-){
+b8 CanEraseAroundEditSelection(const usize beforeBytes, const usize afterBytes, const usize start, const usize end, const usize textSize, const Span<usize> boundaries){
     if(beforeBytes > start || afterBytes > textSize - end)
         return false;
     return IsEditBoundary(boundaries, start - beforeBytes) && IsEditBoundary(boundaries, end + afterBytes);
 }
 
-b8 CanReplaceEditRange(
-    const usize begin,
-    const usize end,
-    const usize replacementSize,
-    const usize textSize,
-    const usize maxBytes,
-    const Span<usize> boundaries
-){
+b8 CanReplaceEditRange(const usize begin, const usize end, const usize replacementSize, const usize textSize, const usize maxBytes, const Span<usize> boundaries){
     if(begin > end || !IsEditBoundary(boundaries, begin) || !IsEditBoundary(boundaries, end) || replacementSize > maxBytes)
         return false;
     const usize retainedBytes = textSize - (end - begin);
@@ -49,15 +35,7 @@ b8 TryBuildEditModelBoundaries(const StringView value, const EditTextMode textMo
     return TryBuildGraphemeBoundariesInto(value, textMode == EditTextMode::SingleLine, outBoundaries);
 }
 
-b8 CanUpdateEditComposition(
-    const StringView value,
-    const usize anchor,
-    const usize caret,
-    const Span<EditPreeditClause> clauses,
-    const usize retainedBytes,
-    const usize maxBytes,
-    const EditTextMode textMode
-){
+b8 CanUpdateEditComposition(const StringView value, const usize anchor, const usize caret, const Span<EditPreeditClause> clauses, const usize retainedBytes, const usize maxBytes, const EditTextMode textMode){
     if(value.size() > maxBytes || retainedBytes > maxBytes - value.size())
         return false;
     if(!IsUtf8ScalarBoundary(value, anchor) || !IsUtf8ScalarBoundary(value, caret) || !ValidateEditTextForMode(value, textMode))

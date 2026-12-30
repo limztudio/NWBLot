@@ -214,9 +214,7 @@ template<::ArenaLike ScratchArenaT>
         const TangentFrameRebuildDetail::TangentFrameAccumulator& accumulator = accumulators[vertexIndex];
         SIMDVectorDouble normalizedNormal{};
         const b8 hasNormal = VectorDouble3TryNormalize(LoadDouble(accumulator.normal), normalizedNormal);
-        const SIMDVectorSingle normal = hasNormal
-            ? ConvertVectorDoubleToSingle(normalizedNormal)
-            : FrameNormalizeDirection(LoadFloat(vertex.normal), VectorSet(0.0f, 0.0f, 1.0f, 0.0f));
+        const SIMDVectorSingle normal = hasNormal ? ConvertVectorDoubleToSingle(normalizedNormal) : FrameNormalizeDirection(LoadFloat(vertex.normal), VectorSet(0.0f, 0.0f, 1.0f, 0.0f));
         if(!FrameValidDirection(normal))
             return MakeUnexpected(Failure{});
 

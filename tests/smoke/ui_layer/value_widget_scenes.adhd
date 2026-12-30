@@ -17,10 +17,7 @@ const StringView s_UiSearchComboSmokeTag = "UiSearchComboSmoke";
 const StringView s_UiSliderSmokeTag = "UiSliderSmoke";
 const StringView s_UiSliderTitleKey = "title";
 const StringView s_UiSliderValueKey = "value";
-const Array<StringView, 15u> s_UiProgressSmokeRectNames(
-    "before", "after", "zero", "quarter", "full", "below", "above", "tiny", "frozen", "external", "external_clip", "parent_progress", "child_progress", "parent",
-    "child"
-);
+const Array<StringView, 15u> s_UiProgressSmokeRectNames("before", "after", "zero", "quarter", "full", "below", "above", "tiny", "frozen", "external", "external_clip", "parent_progress", "child_progress", "parent", "child");
 const Array<StringView, 41u> s_UiRadioGroupSmokeRectNames(
     "before", "group", "after", "open", "disabled_group", "parent", "popup_group", "popup_close", "row10", "indicator10", "mark10", "row20", "indicator20",
     "mark20", "row30", "indicator30", "mark30", "row40", "indicator40", "mark40", "row50", "indicator50", "mark50", "disabled_row30", "disabled_indicator30",
@@ -196,17 +193,7 @@ void CopySmokeRadioGroupChoices(mut UiRadioGroupSnapshot snapshot, const RadioGr
     }
 }
 
-void ObserveRadioGroupSmokeTargets(
-    const InputRouter input,
-    const u64 parentGen,
-    const b8 parentOpen,
-    const u64 mainRadioGen,
-    const u64 popupRadioGen,
-    mut Span<SnapshotRect> rectangles,
-    mut u32 outFocusCode,
-    mut u32 outFocusScope,
-    mut u64 outPopupCount
-){
+void ObserveRadioGroupSmokeTargets(const InputRouter input, const u64 parentGen, const b8 parentOpen, const u64 mainRadioGen, const u64 popupRadioGen, mut Span<SnapshotRect> rectangles, mut u32 outFocusCode, mut u32 outFocusScope, mut u64 outPopupCount){
     outFocusCode = 0u;
     outFocusScope = 0u;
     outPopupCount = input.popupCount();
@@ -253,17 +240,7 @@ void CopySmokeSliderPlacement(mut UiSliderSnapshot snapshot, const SliderPlaceme
     snapshot.rectangles[base + 5u] = placement.thumb;
 }
 
-void ObserveSliderSmokeTargets(
-    const InputRouter input,
-    const u64 parentGen,
-    const b8 parentOpen,
-    const u64 mainSliderGen,
-    const u64 popupSliderGen,
-    mut Span<SnapshotRect> rectangles,
-    mut u32 outFocusCode,
-    mut u32 outFocusScope,
-    mut u64 outPopupCount
-){
+void ObserveSliderSmokeTargets(const InputRouter input, const u64 parentGen, const b8 parentOpen, const u64 mainSliderGen, const u64 popupSliderGen, mut Span<SnapshotRect> rectangles, mut u32 outFocusCode, mut u32 outFocusScope, mut u64 outPopupCount){
     outFocusCode = 0u;
     outFocusScope = 0u;
     outPopupCount = input.popupCount();
@@ -435,15 +412,7 @@ b8 UiProgressSmokeScene::paintPopups(mut Builder ui, const f32 right){
 void UiProgressSmokeScene::observeState(mut UiPaintContext context){
     UiProgressSnapshot current = this.m_declared;
     current.display = context.display;
-    const PassiveSmokeTargetObservation observation = ObservePassiveSmokeTargets(
-        context.ui.input(),
-        this.m_parent.instanceGeneration(),
-        this.m_child.instanceGeneration(),
-        2u,
-        13u,
-        10u,
-        current.rectangles
-    );
+    const PassiveSmokeTargetObservation observation = ObservePassiveSmokeTargets(context.ui.input(), this.m_parent.instanceGeneration(), this.m_child.instanceGeneration(), 2u, 13u, 10u, current.rectangles);
     current.values[0u] = cast<u64>(this.m_phase);
     current.values[1u] = cast<u64>(observation.focusCode);
     current.values[2u] = cast<u64>(this.m_beforeClicks);
@@ -452,8 +421,7 @@ void UiProgressSmokeScene::observeState(mut UiPaintContext context){
     current.values[5u] = cast<u64>(this.m_child.isOpen());
     current.values[6u] = context.ui.input().popupCount();
     current.values[7u] = cast<u64>(observation.passiveTargets);
-    const b8 stateChanged = current.values != this.m_snapshot.values
-        || current.bits != this.m_snapshot.bits;
+    const b8 stateChanged = current.values != this.m_snapshot.values || current.bits != this.m_snapshot.bits;
     const PassiveSmokeSnapshotUpdate update = PublishPassiveSmokeSnapshot(stateChanged, current, this.m_snapshot);
     if(!update.published)
         return;
@@ -588,17 +556,7 @@ void UiRadioGroupSmokeScene::observeState(mut UiPaintContext context){
     u32 focusCode = 0u;
     u32 focusScope = 0u;
     u64 popupCount = 0u;
-    ObserveRadioGroupSmokeTargets(
-        context.ui.input(),
-        this.m_parent.instanceGeneration(),
-        this.m_parent.isOpen(),
-        this.m_state.inputGeneration(),
-        this.m_popupRadio.inputGeneration(),
-        current.rectangles,
-        focusCode,
-        focusScope,
-        popupCount
-    );
+    ObserveRadioGroupSmokeTargets(context.ui.input(), this.m_parent.instanceGeneration(), this.m_parent.isOpen(), this.m_state.inputGeneration(), this.m_popupRadio.inputGeneration(), current.rectangles, focusCode, focusScope, popupCount);
     current.values[0u] = this.m_state.selectedKey();
     current.values[1u] = this.m_state.cursorKey();
     current.values[2u] = cast<u64>(focusCode);
@@ -622,14 +580,7 @@ void UiRadioGroupSmokeScene::observeState(mut UiPaintContext context){
     current.values[20u] = this.m_disabled.selectedKey();
     current.values[21u] = this.m_source.rowCount();
 
-    const PassiveSmokeSnapshotUpdate update = EvaluatePassiveSmokeSnapshotChange(
-        current.values != this.m_snapshot.values,
-        current.display,
-        this.m_snapshot.display,
-        current.rectangles,
-        this.m_snapshot.rectangles,
-        cast<u64>(this.m_snapshot.sequence)
-    );
+    const PassiveSmokeSnapshotUpdate update = EvaluatePassiveSmokeSnapshotChange(current.values != this.m_snapshot.values, current.display, this.m_snapshot.display, current.rectangles, this.m_snapshot.rectangles, cast<u64>(this.m_snapshot.sequence));
     if(!update.published)
         return;
     current.sequence = this.m_snapshot.sequence + 1u;
@@ -802,10 +753,7 @@ void UiSearchComboSmokeScene::observeState(mut TextService text){
 
 
 UiSliderSmokeScene::UiSliderSmokeScene(){
-    const b8 initialized = this.m_state.setValue(0.25)
-        && this.m_disabled.setValue(0.75)
-        && this.m_constant.setValue(0.5)
-        && this.m_popupSlider.setValue(0.5);
+    const b8 initialized = this.m_state.setValue(0.25) && this.m_disabled.setValue(0.75) && this.m_constant.setValue(0.5) && this.m_popupSlider.setValue(0.5);
     [essential] assert(initialized, "UI slider smoke states must initialize");
 }
 
@@ -819,12 +767,7 @@ b8 UiSliderSmokeScene::paint(mut UiPaintContext context){
     const VectorSingle minRight(240.0f);
     const VectorSingle calcRight(context.display.logicalWidth - right - 24.0f);
     const f32 rightWidth = VectorSelect(calcRight, minRight, VectorGreater(minRight, calcRight)).x;
-    if(
-        !this.paintMain(context.ui, Rect(24.0f, 24.0f, leftWidth, 220.0f))
-        || !this.paintOther(context.ui, Rect(right, 24.0f, rightWidth, 180.0f))
-        || !this.paintPopup(context.ui, right)
-        || context.ui.failed()
-    )
+    if(!this.paintMain(context.ui, Rect(24.0f, 24.0f, leftWidth, 220.0f)) || !this.paintOther(context.ui, Rect(right, 24.0f, rightWidth, 180.0f)) || !this.paintPopup(context.ui, right) || context.ui.failed())
         return false;
     this.observeState(context);
     this.paintMarkers(context);
@@ -945,17 +888,7 @@ void UiSliderSmokeScene::observeState(mut UiPaintContext context){
     u32 focusCode = 0u;
     u32 focusScope = 0u;
     u64 popupCount = 0u;
-    ObserveSliderSmokeTargets(
-        context.ui.input(),
-        this.m_parent.instanceGeneration(),
-        this.m_parent.isOpen(),
-        this.m_state.inputGeneration(),
-        this.m_popupSlider.inputGeneration(),
-        current.rectangles,
-        focusCode,
-        focusScope,
-        popupCount
-    );
+    ObserveSliderSmokeTargets(context.ui.input(), this.m_parent.instanceGeneration(), this.m_parent.isOpen(), this.m_state.inputGeneration(), this.m_popupSlider.inputGeneration(), current.rectangles, focusCode, focusScope, popupCount);
     const b8 open = this.m_parent.isOpen();
     current.values[0u] = cast<u64>(focusCode);
     current.values[1u] = cast<u64>(this.m_changes);
@@ -978,16 +911,8 @@ void UiSliderSmokeScene::observeState(mut UiPaintContext context){
     current.bits[2u] = bit_cast<u64>(this.m_constant.value());
     current.bits[3u] = bit_cast<u64>(this.m_popupSlider.value());
 
-    const b8 stateChanged = current.values != this.m_snapshot.values
-        || current.bits != this.m_snapshot.bits;
-    const PassiveSmokeSnapshotUpdate update = EvaluatePassiveSmokeSnapshotChange(
-        stateChanged,
-        current.display,
-        this.m_snapshot.display,
-        current.rectangles,
-        this.m_snapshot.rectangles,
-        this.m_snapshot.sequence
-    );
+    const b8 stateChanged = current.values != this.m_snapshot.values || current.bits != this.m_snapshot.bits;
+    const PassiveSmokeSnapshotUpdate update = EvaluatePassiveSmokeSnapshotChange(stateChanged, current.display, this.m_snapshot.display, current.rectangles, this.m_snapshot.rectangles, this.m_snapshot.sequence);
     if(!update.published)
         return;
     current.sequence = this.m_snapshot.sequence + 1u;

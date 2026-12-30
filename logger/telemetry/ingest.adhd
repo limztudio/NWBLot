@@ -84,12 +84,26 @@ void PublishTelemetryReport(const TelemetryReport report, mut TelemetryIngestRes
     result.wrotePerfCsv = csv.published;
     result.wroteGraph = graph.published;
     if(json.error || csv.error || graph.error){
-        result.message = StringFormat("Telemetry report publication failed: raw='{}' json='{}' error={} csv='{}' error={} graph='{}' error={}",
-            PathToString(result.rawPath), PathToString(result.jsonPath), json.error.value(), PathToString(result.perfCsvPath), csv.error.value(), PathToString(result.graphPath), graph.error.value());
+        result.message = StringFormat(
+            "Telemetry report publication failed: raw='{}' json='{}' error={} csv='{}' error={} graph='{}' error={}",
+            PathToString(result.rawPath),
+            PathToString(result.jsonPath),
+            json.error.value(),
+            PathToString(result.perfCsvPath),
+            csv.error.value(),
+            PathToString(result.graphPath),
+            graph.error.value()
+        );
         return;
     }
-    result.message = StringFormat("Telemetry upload processed: events={} parse_failures={} raw='{}' json='{}' csv='{}'",
-        result.summary.eventCount, result.summary.parseFailureCount, PathToString(result.rawPath), PathToString(result.jsonPath), PathToString(result.perfCsvPath));
+    result.message = StringFormat(
+        "Telemetry upload processed: events={} parse_failures={} raw='{}' json='{}' csv='{}'",
+        result.summary.eventCount,
+        result.summary.parseFailureCount,
+        PathToString(result.rawPath),
+        PathToString(result.jsonPath),
+        PathToString(result.perfCsvPath)
+    );
     if(result.summary.parseFailureCount == 0u)
         result.type = LogType::EssentialInfo;
     else
@@ -120,8 +134,7 @@ TelemetryIngestResult ProcessTelemetryUpload(const BinaryByteView bytes, const T
     const auto decoded = DecodeTelemetryUpload(bytes.span().data(), bytes.size(), storage, recorder);
     if(!decoded.has_value()){
         result.decode = decoded.error();
-        result.message = StringFormat("Telemetry upload stored but decode failed: raw='{}' bytes_read={} status={}",
-            PathToString(result.rawPath), result.decode.bytesRead, cast<u32>(result.decode.status));
+        result.message = StringFormat("Telemetry upload stored but decode failed: raw='{}' bytes_read={} status={}", PathToString(result.rawPath), result.decode.bytesRead, cast<u32>(result.decode.status));
         return result;
     }
     result.decode.bytesRead = decoded.value();

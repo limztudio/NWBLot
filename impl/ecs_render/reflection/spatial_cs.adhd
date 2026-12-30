@@ -121,14 +121,7 @@ class ReflectionSpatialPipeline{
             }
         }
     }
-    const b8 filterEligible = insideImage
-        && center.w > 0.0h
-        && IsFinite(depth)
-        && depth >= 0.0f
-        && depth < 1.0f
-        && specularFinite
-        && specular.w > 0.0h
-        && Max(specular.x, Max(specular.y, specular.z)) > 0.0h;
+    const b8 filterEligible = insideImage && center.w > 0.0h && IsFinite(depth) && depth >= 0.0f && depth < 1.0f && specularFinite && specular.w > 0.0h && Max(specular.x, Max(specular.y, specular.z)) > 0.0h;
 
     if(groupIndex == 0u)
         g_NwbReflectionSpatialTileEligible = 0u;
@@ -167,12 +160,7 @@ class ReflectionSpatialPipeline{
     for(u32 tileIndex = groupIndex; tileIndex < s_ReflectionSpatialTileTexels; tileIndex += groupThreads){
         const u32 haloX = tileIndex % s_ReflectionSpatialTileWidth;
         const u32 haloY = tileIndex / s_ReflectionSpatialTileWidth;
-        if(
-            haloX >= s_ReflectionSpatialCacheRadius
-            && haloY >= s_ReflectionSpatialCacheRadius
-            && haloX < s_ReflectionSpatialCacheRadius + s_ShaderReflectionSpatialGroupSize
-            && haloY < s_ReflectionSpatialCacheRadius + s_ShaderReflectionSpatialGroupSize
-        )
+        if(haloX >= s_ReflectionSpatialCacheRadius && haloY >= s_ReflectionSpatialCacheRadius && haloX < s_ReflectionSpatialCacheRadius + s_ShaderReflectionSpatialGroupSize && haloY < s_ReflectionSpatialCacheRadius + s_ShaderReflectionSpatialGroupSize)
             continue;
         const i32 sourceX = tileOriginX + cast<i32>(haloX);
         const i32 sourceY = tileOriginY + cast<i32>(haloY);
@@ -226,10 +214,7 @@ class ReflectionSpatialPipeline{
     const VectorSingle row1 = VectorSingle(viewData.worldToClip[1]);
     const f32 focalX = Length(VectorSingle(row0.xyz, 0.0f).xyz);
     const f32 focalY = Length(VectorSingle(row1.xyz, 0.0f).xyz);
-    const f32 pixelFootprint = Max(
-        2.0f * Abs(clip.w) / Max(cast<f32>(width) * focalX, s_ReflectionSpatialFocalMin),
-        2.0f * Abs(clip.w) / Max(cast<f32>(height) * focalY, s_ReflectionSpatialFocalMin)
-    );
+    const f32 pixelFootprint = Max(2.0f * Abs(clip.w) / Max(cast<f32>(width) * focalX, s_ReflectionSpatialFocalMin), 2.0f * Abs(clip.w) / Max(cast<f32>(height) * focalY, s_ReflectionSpatialFocalMin));
     const VectorSingle cameraPosition = VectorSingle(viewData.cameraPosition);
     const VectorSingle viewDirection = NwbSafeNormalize(VectorSingle(cameraPosition.xyz, 0.0f) - position, normal);
     const f32 tangentFootprint = pixelFootprint / Max(Abs(Dot(normal.xyz, viewDirection.xyz)), s_ReflectionSpatialViewCosineMin);
@@ -264,14 +249,7 @@ class ReflectionSpatialPipeline{
             const f32 neighborDepth = neighborPositionDepth.w;
             const VectorHalf neighborSpecular = VectorHalf(g_NwbReflectionSpatialSpecular[neighborIndex]);
             const VectorSingle neighborSpecF = VectorSingle(cast<f32>(neighborSpecular.x), cast<f32>(neighborSpecular.y), cast<f32>(neighborSpecular.z), cast<f32>(neighborSpecular.w));
-            if(
-                !IsFinite(neighborDepth)
-                || neighborDepth < 0.0f
-                || neighborDepth >= 1.0f
-                || !IsFinite(neighborSpecF)
-                || neighborSpecular.w <= 0.0h
-                || Max(neighborSpecular.x, Max(neighborSpecular.y, neighborSpecular.z)) <= 0.0h
-            )
+            if(!IsFinite(neighborDepth) || neighborDepth < 0.0f || neighborDepth >= 1.0f || !IsFinite(neighborSpecF) || neighborSpecular.w <= 0.0h || Max(neighborSpecular.x, Max(neighborSpecular.y, neighborSpecular.z)) <= 0.0h)
                 continue;
 
             const f16 roughnessDifference = Abs(neighborSpecular.w - roughness);
@@ -292,10 +270,7 @@ class ReflectionSpatialPipeline{
 
             const VectorSingle displacement = neighborPosition - position;
             const VectorSingle positionUncertainty = (Abs(position) + Abs(neighborPosition)) * s_ReflectionSpatialPositionRelativeError;
-            const f32 planeTolerance = Max(
-                s_ReflectionSpatialPlaneToleranceMin,
-                Max(Dot(positionUncertainty.xyz, Abs(normal).xyz), Dot(positionUncertainty.xyz, Abs(neighborNormal).xyz)) + pixelFootprint * s_ReflectionSpatialPlaneFootprintScale
-            );
+            const f32 planeTolerance = Max(s_ReflectionSpatialPlaneToleranceMin, Max(Dot(positionUncertainty.xyz, Abs(normal).xyz), Dot(positionUncertainty.xyz, Abs(neighborNormal).xyz)) + pixelFootprint * s_ReflectionSpatialPlaneFootprintScale);
             const f32 planeDistance = Max(Abs(Dot(displacement.xyz, normal.xyz)), Abs(Dot(displacement.xyz, neighborNormal.xyz)));
             if(planeDistance > planeTolerance * 2.0f)
                 continue;

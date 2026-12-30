@@ -15,9 +15,7 @@
 
 template<typename ReplacementT, typename StringT>
 void ApplyTextReplacements(const Span<ReplacementT> inOutReplacements, StringT& inOutSource){
-    Sort(inOutReplacements.begin(), inOutReplacements.end(), [](const ReplacementT& lhs, const ReplacementT& rhs)noexcept(noexcept(static_cast<b8>(lhs.begin > rhs.begin))) -> b8{
-        return static_cast<b8>(lhs.begin > rhs.begin);
-    });
+    Sort(inOutReplacements.begin(), inOutReplacements.end(), [](const ReplacementT& lhs, const ReplacementT& rhs)noexcept(noexcept(static_cast<b8>(lhs.begin > rhs.begin))) -> b8{ return static_cast<b8>(lhs.begin > rhs.begin); });
 
     usize capacity = inOutSource.size();
     for(const ReplacementT& replacement : inOutReplacements){

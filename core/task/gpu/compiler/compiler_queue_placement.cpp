@@ -328,11 +328,7 @@ namespace GpuTaskGraphCompilerDetail{
                 if((!cacheActive || combined.legalQueueMask != 0u) && AccumulateExactQueueConstraint(singleton.initialOwnershipQueue, combined.initialOwnershipQueue)){
                     FOUNDATION_ASSERT(legalityWitness);
                     const b8 witnessLegal = (!combined.initialOwnershipQueue.valid() || combined.initialOwnershipQueue == legalityWitness->id)
-                        && (
-                            legalityCache
-                                ? legalityCache->isLegal(graph, topology, taskID, legalityWitnessIndex)
-                                : IsLegalQueueAssignmentCandidate(graph, topology, graph.taskAt(taskID.index), *legalityWitness)
-                        );
+                        && (legalityCache ? legalityCache->isLegal(graph, topology, taskID, legalityWitnessIndex) : IsLegalQueueAssignmentCandidate(graph, topology, graph.taskAt(taskID.index), *legalityWitness));
                     if(witnessLegal)
                         combinedWitness = legalityWitness;
                     else
@@ -383,20 +379,9 @@ namespace GpuTaskGraphCompilerDetail{
     GpuQueueAssignmentScore score;
     for(usize taskOffset = 0u; taskOffset < group.assignmentCount; ++taskOffset){
         const GpuTaskId taskID = analysis.topologicalOrder()[group.assignmentOffset + taskOffset];
-        __hidden_gpu_task_graph_compiler_queue_placement::AccumulateScore(BuildTaskQueueAssignmentScore(
-            graph,
-            analysis,
-            assignments,
-            assignmentIndicesByTask,
-            topology,
-            schedulingReachability,
-            scoringData,
-            taskID,
-            CompilerGraphAccess::TaskNode(graph, taskID.index).scheduling,
-            candidate,
-            exclusions,
-            computeOverlap
-        ), score
+        __hidden_gpu_task_graph_compiler_queue_placement::AccumulateScore(
+            BuildTaskQueueAssignmentScore(graph, analysis, assignments, assignmentIndicesByTask, topology, schedulingReachability, scoringData, taskID, CompilerGraphAccess::TaskNode(graph, taskID.index).scheduling, candidate, exclusions, computeOverlap),
+            score
         );
     }
     if(group.assignmentCount == 1u)

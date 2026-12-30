@@ -60,12 +60,7 @@ public:
 
 
 private:
-    [[nodiscard]] b8 analyzeInternal(
-        const GpuTaskGraph::DeclarationReadView& graph,
-        Alloc::ScratchArena& scratchArena,
-        GpuTaskGraphAnalysis& outAnalysis,
-        GpuTaskGraphCompilerDetail::DenseDescendantBitMatrix* outDenseDesc
-    )const;
+    [[nodiscard]] b8 analyzeInternal(const GpuTaskGraph::DeclarationReadView& graph, Alloc::ScratchArena& scratchArena, GpuTaskGraphAnalysis& outAnalysis, GpuTaskGraphCompilerDetail::DenseDescendantBitMatrix* outDenseDesc)const;
 
     [[nodiscard]] b8 assignQueuesInternal(
         const GpuTaskGraph::DeclarationReadView& graph,
@@ -99,12 +94,7 @@ inline constexpr usize s_BitsPerWord = sizeof(u64) * s_BitsPerByte;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] inline Unexpected<GpuTaskGraphAnalysisDiagnostic> GraphValidationFailure(
-    const GpuTaskGraphAnalysisStatus::Enum status,
-    const GpuTaskId task,
-    const GpuTaskId relatedTask = {},
-    const GpuGraphResourceId resource = {}
-)noexcept{
+[[nodiscard]] inline Unexpected<GpuTaskGraphAnalysisDiagnostic> GraphValidationFailure(const GpuTaskGraphAnalysisStatus::Enum status, const GpuTaskId task, const GpuTaskId relatedTask = {}, const GpuGraphResourceId resource = {})noexcept{
     return MakeUnexpected(GpuTaskGraphAnalysisDiagnostic{ .task = task, .relatedTask = relatedTask, .resource = resource, .resourceVersion = {}, .status = status });
 }
 
@@ -390,7 +380,13 @@ struct GpuTaskGraphResourceStatePlan{
 
 [[nodiscard]] b8 ResourceNodeUsesConcurrentQueueSharing(const GpuTaskGraph::DeclarationReadView& graph, const GpuTaskGraphDetail::GpuGraphResourceNode& resource, const GpuPhysicalQueueTopology& topology)noexcept;
 
-[[nodiscard]] b8 ResourceNodeSharesQueuePairConcurrently(const GpuTaskGraph::DeclarationReadView& graph, const GpuTaskGraphDetail::GpuGraphResourceNode& resource, const GpuPhysicalQueueTopology& topology, const GpuPhysicalQueueInfo& sourceQueue, const GpuPhysicalQueueInfo& destinationQueue)noexcept;
+[[nodiscard]] b8 ResourceNodeSharesQueuePairConcurrently(
+    const GpuTaskGraph::DeclarationReadView& graph,
+    const GpuTaskGraphDetail::GpuGraphResourceNode& resource,
+    const GpuPhysicalQueueTopology& topology,
+    const GpuPhysicalQueueInfo& sourceQueue,
+    const GpuPhysicalQueueInfo& destinationQueue
+)noexcept;
 
 [[nodiscard]] b8 IsValidQueueTopology(const GpuPhysicalQueueTopology& topology)noexcept;
 
@@ -754,13 +750,7 @@ struct GpuTaskQueuePlacementGroup{
     const GpuTaskQueueLegalityCache* legalityCache = nullptr
 )noexcept;
 
-[[nodiscard]] b8 IsBetterAutomaticQueueAssignmentCandidate(
-    const GpuQueueAssignmentScore& candidateScore,
-    const GpuPhysicalQueueInfo& candidate,
-    const GpuQueueAssignmentScore& currentScore,
-    const GpuPhysicalQueueInfo* current,
-    b8 compareTotalScore
-)noexcept;
+[[nodiscard]] b8 IsBetterAutomaticQueueAssignmentCandidate(const GpuQueueAssignmentScore& candidateScore, const GpuPhysicalQueueInfo& candidate, const GpuQueueAssignmentScore& currentScore, const GpuPhysicalQueueInfo* current, b8 compareTotalScore)noexcept;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

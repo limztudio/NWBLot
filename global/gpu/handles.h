@@ -61,8 +61,7 @@ struct GpuSpan{
     constexpr GpuSpan()noexcept = default;
     constexpr GpuSpan(const u64 inSlot, const u64 inCount, const u64 inByteOffset = 0u)noexcept{
         const u32 checkedSlot = GpuSlotHandle::CheckedSlot(inSlot);
-        if(checkedSlot == Limit<u32>::s_Max || inCount > Limit<u32>::s_Max
-            || inByteOffset > Limit<u32>::s_Max || inByteOffset % sizeof(T) != 0u)
+        if(checkedSlot == Limit<u32>::s_Max || inCount > Limit<u32>::s_Max || inByteOffset > Limit<u32>::s_Max || inByteOffset % sizeof(T) != 0u)
             return;
         slot = checkedSlot;
         count = static_cast<u32>(inCount);
@@ -72,8 +71,7 @@ struct GpuSpan{
         : GpuSpan(GpuSpan(inBuffer.slot, Limit<u32>::s_Max), inCount, inByteOffset)
     {}
     constexpr GpuSpan(const GpuSpan& base, const u64 length, const u64 relativeByteOffset = 0u)noexcept{
-        if(!base.valid() || length > Limit<u32>::s_Max
-            || relativeByteOffset % sizeof(T) != 0u || relativeByteOffset > Limit<u32>::s_Max - base.byteOffset)
+        if(!base.valid() || length > Limit<u32>::s_Max || relativeByteOffset % sizeof(T) != 0u || relativeByteOffset > Limit<u32>::s_Max - base.byteOffset)
             return;
         const u32 first = static_cast<u32>(relativeByteOffset / sizeof(T));
         if(first > base.count)
@@ -110,7 +108,9 @@ struct GpuPtr{
     u64 address = 0u;
 
     constexpr GpuPtr()noexcept = default;
-    explicit constexpr GpuPtr(const u64 addr)noexcept : address(addr){}
+    explicit constexpr GpuPtr(const u64 addr)noexcept
+        : address(addr)
+    {}
 
     [[nodiscard]] constexpr b8 valid()const noexcept{ return address != 0u; }
     [[nodiscard]] constexpr u64 raw()const noexcept{ return address; }

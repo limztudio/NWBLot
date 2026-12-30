@@ -23,15 +23,7 @@ class EditCaretStopTable{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<Rect> ResolveEditCaretRectOnLine(
-    const StringView text,
-    const Span<TextLine> lines,
-    const Span<TextCluster> clusters,
-    const Span<usize> boundaries,
-    const u32 lineIndex,
-    const usize byte,
-    const TextDirection direction
-){
+Expected<Rect> ResolveEditCaretRectOnLine(const StringView text, const Span<TextLine> lines, const Span<TextCluster> clusters, const Span<usize> boundaries, const u32 lineIndex, const usize byte, const TextDirection direction){
     if(cast<usize>(lineIndex) >= lines.size() || !IsUtf8ScalarBoundary(text, byte))
         return MakeUnexpected(Failure());
     const TextLine line = lines[cast<usize>(lineIndex)];
@@ -83,14 +75,7 @@ Expected<Rect> ResolveEditCaretRectOnLine(
     return Rect(x, line.top, 0.0f, line.height);
 }
 
-Expected<Rect> ResolveEditCaretRect(
-    const StringView text,
-    const Span<TextLine> lines,
-    const Span<TextCluster> clusters,
-    const Span<usize> boundaries,
-    const usize byte,
-    const TextDirection direction
-){
+Expected<Rect> ResolveEditCaretRect(const StringView text, const Span<TextLine> lines, const Span<TextCluster> clusters, const Span<usize> boundaries, const usize byte, const TextDirection direction){
     if(lines.empty() || !IsUtf8ScalarBoundary(text, byte))
         return MakeUnexpected(Failure());
     return ResolveEditCaretRectOnLine(text, lines, clusters, boundaries, LineForEditCaretByte(lines, byte), byte, direction);
@@ -190,11 +175,7 @@ Expected<Rect> ResolveEditCaretRangeOnLine(
     const f32 breakWidth,
     const TextDirection direction
 ){
-    if(
-        cast<usize>(lineIndex) >= caretLines.size() || range.begin > range.end || range.end > text.size()
-        || !IsFinite(VectorSingle(breakWidth)) || breakWidth < 0.0f
-        || !IsUtf8ScalarBoundary(text, range.begin)
-    )
+    if(cast<usize>(lineIndex) >= caretLines.size() || range.begin > range.end || range.end > text.size() || !IsFinite(VectorSingle(breakWidth)) || breakWidth < 0.0f || !IsUtf8ScalarBoundary(text, range.begin))
         return MakeUnexpected(Failure());
     if(range.begin == range.end)
         return Rect();
@@ -390,40 +371,20 @@ Expected<EditBoxPlacement> TryArrangeEditBox(
     );
 }
 
-Expected<usize> TryHitTestEditBoxView(
-    const b8 viewReady,
-    const b8 geometryReady,
-    const Point point,
-    const EditBoxPlacement placement,
-    const Span<EditCaretLine> lines,
-    const Span<EditBoxCaretStop> stops
-){
+Expected<usize> TryHitTestEditBoxView(const b8 viewReady, const b8 geometryReady, const Point point, const EditBoxPlacement placement, const Span<EditCaretLine> lines, const Span<EditBoxCaretStop> stops){
     if(!viewReady || !geometryReady || !IsFinite(VectorSingle(point.x, point.y, placement.textOrigin.x, placement.textOrigin.y)))
         return MakeUnexpected(Failure());
     const VectorSingle local = VectorSingle(point.x, point.y, point.x, point.y) - VectorSingle(placement.textOrigin.x, placement.textOrigin.y, placement.textOrigin.x, placement.textOrigin.y);
     return HitEditCaretGeometry(lines, stops, Point(local.x, local.y));
 }
 
-Expected<Rect> TryResolveEditCaretRectWhenReady(
-    const b8 ready,
-    const StringView text,
-    const Span<TextLine> lines,
-    const Span<TextCluster> clusters,
-    const Span<usize> boundaries,
-    const usize byte,
-    const TextDirection direction
-){
+Expected<Rect> TryResolveEditCaretRectWhenReady(const b8 ready, const StringView text, const Span<TextLine> lines, const Span<TextCluster> clusters, const Span<usize> boundaries, const usize byte, const TextDirection direction){
     if(!ready)
         return MakeUnexpected(Failure());
     return ResolveEditCaretRect(text, lines, clusters, boundaries, byte, direction);
 }
 
-Expected<usize> TryHitTestEditCaretGeometryWhenReady(
-    const b8 ready,
-    const Span<EditCaretLine> lines,
-    const Span<EditBoxCaretStop> stops,
-    const Point localPoint
-){
+Expected<usize> TryHitTestEditCaretGeometryWhenReady(const b8 ready, const Span<EditCaretLine> lines, const Span<EditBoxCaretStop> stops, const Point localPoint){
     if(!ready)
         return MakeUnexpected(Failure());
     return HitEditCaretGeometry(lines, stops, localPoint);

@@ -12,12 +12,7 @@ b8 FitsTextCoordinates(const VectorDouble values){
     if(!IsFinite(values))
         return false;
     const VectorDouble magnitude = Abs(values);
-    return
-        magnitude.x <= s_TextMaxCoordinateF64
-        && magnitude.y <= s_TextMaxCoordinateF64
-        && magnitude.z <= s_TextMaxCoordinateF64
-        && magnitude.w <= s_TextMaxCoordinateF64
-    ;
+    return magnitude.x <= s_TextMaxCoordinateF64 && magnitude.y <= s_TextMaxCoordinateF64 && magnitude.z <= s_TextMaxCoordinateF64 && magnitude.w <= s_TextMaxCoordinateF64;
 }
 
 TextGlyphIntersection TryIntersectTextBounds(const f64 minX, const f64 minY, const f64 maxX, const f64 maxY, const Rect clip){
@@ -69,24 +64,14 @@ b8 IsValidTextGlyphLocation(const Point glyphPosition, const Point topLeft){
     return IsFinite(VectorSingle(glyphPosition.x, glyphPosition.y, topLeft.x, topLeft.y));
 }
 
-b8 TryLoadGlyphAtlasRectangle(
-    const Point glyphPosition,
-    const Point topLeft,
-    const f32 fontSize,
-    const u32 unitsPerEm,
-    const FontAtlasGlyph record,
-    mut VectorDouble outRectangle
-){
+b8 TryLoadGlyphAtlasRectangle(const Point glyphPosition, const Point topLeft, const f32 fontSize, const u32 unitsPerEm, const FontAtlasGlyph record, mut VectorDouble outRectangle){
     if(!IsValidTextGlyphLocation(glyphPosition, topLeft) || !IsValidTextFontSize(fontSize) || unitsPerEm == 0u)
         return false;
     if(record.drawable == 0u){
         outRectangle = VectorDouble(0.0);
         return true;
     }
-    if(
-        !IsFinite(VectorSingle(record.planeLeft, record.planeTop, record.planeRight, record.planeBottom))
-        || record.planeRight <= record.planeLeft || record.planeBottom <= record.planeTop
-    )
+    if(!IsFinite(VectorSingle(record.planeLeft, record.planeTop, record.planeRight, record.planeBottom)) || record.planeRight <= record.planeLeft || record.planeBottom <= record.planeTop)
         return false;
     const VectorDouble scaleVec(cast<f64>(fontSize) / cast<f64>(unitsPerEm));
     const VectorDouble origin = VectorDouble(cast<f64>(topLeft.x), cast<f64>(topLeft.y), 0.0, 0.0) + VectorDouble(cast<f64>(glyphPosition.x), cast<f64>(glyphPosition.y), 0.0, 0.0);
@@ -108,17 +93,7 @@ b8 TryLoadGlyphAtlasRectangle(
     return true;
 }
 
-TextGlyphIntersection IntersectTextCoverageInk(
-    const Point glyphPosition,
-    const Point topLeft,
-    const Rect ink,
-    const b8 coverageKnown,
-    const u32 unitsPerEm,
-    const f32 fontSize,
-    const f32 physicalSize,
-    const Rect clip,
-    const Point pixelScale
-){
+TextGlyphIntersection IntersectTextCoverageInk(const Point glyphPosition, const Point topLeft, const Rect ink, const b8 coverageKnown, const u32 unitsPerEm, const f32 fontSize, const f32 physicalSize, const Rect clip, const Point pixelScale){
     const f64 fontSizeF64 = cast<f64>(fontSize);
     const f64 shapedSize = VectorDoubleFloor(VectorDouble((fontSizeF64 * s_TextFixedPointScaleF64) + s_TextHalfPixel)).x / s_TextFixedPointScaleF64;
     f64 correctionScalar = 1.0;
@@ -140,21 +115,15 @@ TextGlyphIntersection IntersectTextCoverageInk(
     return TryIntersectTextBounds(minXY.x, minXY.y, maxXY.x, maxXY.y, clip);
 }
 
-Expected<Rect> TryResolveGlyphCoverageRectangle(
-    const Point glyphPosition,
-    const u32 pageIndex,
-    const Rect recordPixels,
-    const i32 bearingX,
-    const i32 bearingY,
-    const f32 rasterScale,
-    const Point topLeft,
-    const Point pixelScale
-){
+Expected<Rect> TryResolveGlyphCoverageRectangle(const Point glyphPosition, const u32 pageIndex, const Rect recordPixels, const i32 bearingX, const i32 bearingY, const f32 rasterScale, const Point topLeft, const Point pixelScale){
     if(
         !IsValidTextGlyphLocation(glyphPosition, topLeft)
-        || !IsFinite(VectorSingle(rasterScale)) || rasterScale <= 0.0f
+        || !IsFinite(VectorSingle(rasterScale))
+        || rasterScale <= 0.0f
         || !IsValidUiRect(recordPixels)
-        || !IsFinite(VectorSingle(pixelScale.x, pixelScale.y, pixelScale.x, pixelScale.y).xy) || pixelScale.x <= 0.0f || pixelScale.y <= 0.0f
+        || !IsFinite(VectorSingle(pixelScale.x, pixelScale.y, pixelScale.x, pixelScale.y).xy)
+        || pixelScale.x <= 0.0f
+        || pixelScale.y <= 0.0f
     )
         return MakeUnexpected(Failure());
     if(pageIndex == s_GlyphAtlasNoPage)
@@ -173,12 +142,7 @@ Expected<Rect> TryResolveGlyphCoverageRectangle(
 }
 
 Rect ToTextGlyphAtlasRect(const VectorDouble rectangle){
-    return Rect(
-        cast<f32>(rectangle.x),
-        cast<f32>(rectangle.y),
-        cast<f32>(rectangle.z),
-        cast<f32>(rectangle.w)
-    );
+    return Rect(cast<f32>(rectangle.x), cast<f32>(rectangle.y), cast<f32>(rectangle.z), cast<f32>(rectangle.w));
 }
 
 TextGlyphIntersection IntersectGlyphAtlasRectangle(const VectorDouble rectangle, const Rect clip){
@@ -186,19 +150,16 @@ TextGlyphIntersection IntersectGlyphAtlasRectangle(const VectorDouble rectangle,
     return TryIntersectTextBounds(rectangle.x, rectangle.y, maxXY.x, maxXY.y, clip);
 }
 
-TextGlyphIntersection ValidateTextGlyphCandidateInputs(
-    const Point glyphPosition,
-    const Point topLeft,
-    const f32 fontSize,
-    const f32 physicalSize,
-    const Rect clip,
-    const Point pixelScale
-){
+TextGlyphIntersection ValidateTextGlyphCandidateInputs(const Point glyphPosition, const Point topLeft, const f32 fontSize, const f32 physicalSize, const Rect clip, const Point pixelScale){
     if(
-        !IsValidTextGlyphLocation(glyphPosition, topLeft) || !IsValidTextFontSize(fontSize)
+        !IsValidTextGlyphLocation(glyphPosition, topLeft)
+        || !IsValidTextFontSize(fontSize)
         || !IsFinite(VectorSingle(physicalSize, pixelScale.x, pixelScale.y, 0.0f))
-        || physicalSize < 1.0f || physicalSize > s_TextMaxRasterPpemF32 || !IsValidUiRect(clip)
-        || pixelScale.x <= 0.0f || pixelScale.y <= 0.0f
+        || physicalSize < 1.0f
+        || physicalSize > s_TextMaxRasterPpemF32
+        || !IsValidUiRect(clip)
+        || pixelScale.x <= 0.0f
+        || pixelScale.y <= 0.0f
     )
         return TextGlyphIntersection::Invalid;
     if(clip.width <= 0.0f || clip.height <= 0.0f)

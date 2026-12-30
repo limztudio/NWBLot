@@ -22,9 +22,7 @@ class WidgetStateStore : NoCopy{
     public Expected<mut WidgetState> touch(const WidgetId id, const WidgetRoot root, const WidgetKind kind, const u64 frameGeneration){
         b8 invariantFailed = false;
         this.m_lastTouchKindChanged = false;
-        const Expected<usize> index = WidgetStateIndexPolicy().touch(
-            id, root, kind, frameGeneration, this.m_entries, this.m_index, this.m_nextDeclarationGeneration, this.m_indexDirty, invariantFailed, this.m_lastTouchKindChanged
-        );
+        const Expected<usize> index = WidgetStateIndexPolicy().touch(id, root, kind, frameGeneration, this.m_entries, this.m_index, this.m_nextDeclarationGeneration, this.m_indexDirty, invariantFailed, this.m_lastTouchKindChanged);
         if(invariantFailed)
             TerminateInvariant();
         if(!index.has_value())

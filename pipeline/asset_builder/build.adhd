@@ -144,12 +144,7 @@ b8 BuildAssets(const AssetBuildOptions options){
     prepare.setConfiguration(effectiveConfig);
     prepare.setEmitShaderDebugInfo(ShouldEmitShaderDebugInfo(effectiveConfig));
     u64 seenReserveCount = 0u;
-    if(
-        !prepare.registerPreparers()
-        || !AddPlannedFileCount(cast<u64>(prepare.entryCount()), prepare.plannedFileCount)
-        || !AddPlannedFileCount(prepare.plannedFileCount, seenReserveCount)
-        || !AddPlannedFileCount(prepare.cachedEntryCount(), seenReserveCount)
-    )
+    if(!prepare.registerPreparers() || !AddPlannedFileCount(cast<u64>(prepare.entryCount()), prepare.plannedFileCount) || !AddPlannedFileCount(prepare.plannedFileCount, seenReserveCount) || !AddPlannedFileCount(prepare.cachedEntryCount(), seenReserveCount))
         return false;
     CookVolumeManifest manifest(workspace);
     if(!manifest.reserve(prepare.plannedFileCount))

@@ -37,8 +37,11 @@ class UiEditGeometry{
         const Point position
     )const{
         if(
-            generation == 0u || stops.empty() || lines.empty()
-            || geometryModelGeneration != owner.modelGeneration || geometryPopup != popup
+            generation == 0u
+            || stops.empty()
+            || lines.empty()
+            || geometryModelGeneration != owner.modelGeneration
+            || geometryPopup != popup
             || (textMode != EditTextMode::SingleLine && textMode != EditTextMode::Multiline)
             || (textMode == EditTextMode::SingleLine && lines.size() != 1u)
         )
@@ -47,35 +50,14 @@ class UiEditGeometry{
         return Point(local.x, local.y);
     }
 
-    private Expected<Point> resolveLocalStopTablePosition(
-        const UiEditBoxGeometry geometry,
-        const UiTextEditOwner owner,
-        const PopupToken popup,
-        const Point position
-    )const{
+    private Expected<Point> resolveLocalStopTablePosition(const UiEditBoxGeometry geometry, const UiTextEditOwner owner, const PopupToken popup, const Point position)const{
         if(!geometry.stopTable.valid())
             return MakeUnexpected(Failure());
         const EditCaretStopTable stopTable = geometry.stopTable.deref();
-        return this.localTextPosition(
-            geometry.generation,
-            stopTable.stops,
-            stopTable.lines,
-            geometry.modelGeneration,
-            geometry.popup,
-            geometry.textMode,
-            geometry.placement,
-            owner,
-            popup,
-            position
-        );
+        return this.localTextPosition(geometry.generation, stopTable.stops, stopTable.lines, geometry.modelGeneration, geometry.popup, geometry.textMode, geometry.placement, owner, popup, position);
     }
 
-    public Expected<usize> hitCaret(
-        const UiEditBoxGeometry geometry,
-        const UiTextEditOwner owner,
-        const PopupToken popup,
-        const Point position
-    )const{
+    public Expected<usize> hitCaret(const UiEditBoxGeometry geometry, const UiTextEditOwner owner, const PopupToken popup, const Point position)const{
         const Expected<Point> local = this.resolveLocalStopTablePosition(geometry, owner, popup, position);
         if(!local.has_value())
             return MakeUnexpected(Failure());
@@ -83,12 +65,7 @@ class UiEditGeometry{
         return HitEditCaretGeometry(stopTable.lines, stopTable.stops, local.value());
     }
 
-    public Expected<usize> hitWord(
-        const UiEditBoxGeometry geometry,
-        const UiTextEditOwner owner,
-        const PopupToken popup,
-        const Point position
-    )const{
+    public Expected<usize> hitWord(const UiEditBoxGeometry geometry, const UiTextEditOwner owner, const PopupToken popup, const Point position)const{
         const Expected<Point> local = this.resolveLocalStopTablePosition(geometry, owner, popup, position);
         if(!local.has_value())
             return MakeUnexpected(Failure());
@@ -140,16 +117,11 @@ class UiEditGeometry{
     }
 
     public b8 focusedReady(const UiEditBoxGeometry displayed, const UiTextEditOwner owner, const PopupToken popup)const{
-        return displayed.generation != 0u
-            && displayed.options.enabled
-            && displayed.modelGeneration == owner.modelGeneration
-            && displayed.popup == popup;
+        return displayed.generation != 0u && displayed.options.enabled && displayed.modelGeneration == owner.modelGeneration && displayed.popup == popup;
     }
 
     public b8 sessionReady(const UiEditBoxGeometry displayed, const UiTextEditOwner owner, const PopupToken popup)const{
-        return displayed.generation != 0u
-            && displayed.modelGeneration == owner.modelGeneration
-            && displayed.popup == popup;
+        return displayed.generation != 0u && displayed.modelGeneration == owner.modelGeneration && displayed.popup == popup;
     }
 };
 

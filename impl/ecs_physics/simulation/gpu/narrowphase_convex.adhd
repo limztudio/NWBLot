@@ -588,17 +588,7 @@ b8 NwbPhysicsTryClipCapsuleAgainstHullFace(
     const VectorSingle bestLocalN3 = VectorSingle(bestLocalN.xyz, 0.0f);
     VectorSingle faceNUnused = bestLocalN3;
     f32 faceOffUnused = bestFaceOff;
-    const u32 faceVertCount = NwbPhysicsGatherHullWorldFacePoly(
-        pH,
-        VectorSingle(0.0f),
-        VectorSingle(0.0f, 0.0f, 0.0f, 1.0f),
-        geomArena,
-        bestFace,
-        faceVerts,
-        faceFeats,
-        faceNUnused,
-        faceOffUnused
-    );
+    const u32 faceVertCount = NwbPhysicsGatherHullWorldFacePoly(pH, VectorSingle(0.0f), VectorSingle(0.0f, 0.0f, 0.0f, 1.0f), geomArena, bestFace, faceVerts, faceFeats, faceNUnused, faceOffUnused);
     if(faceVertCount < 3u){
         result.pairInfo.w = s_GpuManifoldFlagCpuFallback;
         return true;
@@ -884,25 +874,7 @@ void NwbPhysicsSolveCapsuleHullDeep(
         return;
     }
 
-    if(NwbPhysicsTryClipCapsuleAgainstHullFace(
-        capIsA,
-        pH,
-        origH,
-        qH,
-        bPosA3,
-        bPosB3,
-        l0,
-        l1,
-        rC,
-        rH,
-        totalR,
-        bestFace,
-        bestLocalN,
-        bestFaceOff,
-        geomArena,
-        maxDist,
-        result
-    ))
+    if(NwbPhysicsTryClipCapsuleAgainstHullFace(capIsA, pH, origH, qH, bPosA3, bPosB3, l0, l1, rC, rH, totalR, bestFace, bestLocalN, bestFaceOff, geomArena, maxDist, result))
         return;
 
     const VectorSingle worldOut = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(bestLocalN, qH), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));

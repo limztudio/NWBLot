@@ -85,14 +85,7 @@ Expected<u64> ComputeSlangCompilerFingerprint(){
     return ShaderSourceFingerprint().finalizeCompilerFingerprint(buildTag, s_CommonCompilerArguments, Spirv15BaselineCapabilities(), BuildSlangStageMappings(), fingerprint);
 }
 
-b8 RunSlangShaderCompiler(
-    const ShaderCompilerRequest request,
-    const StringView loweredSlang,
-    const StringView slangStage,
-    const StringView optimization,
-    const u32 capabilityMask,
-    mut Vector<u8> outBytecode
-){
+b8 RunSlangShaderCompiler(const ShaderCompilerRequest request, const StringView loweredSlang, const StringView slangStage, const StringView optimization, const u32 capabilityMask, mut Vector<u8> outBytecode){
     const Span<StringView> baselineCapabilities = Spirv15BaselineCapabilities();
     Vector<StringView> extraCapabilities;
     CollectSpirvCapabilitiesForMask(capabilityMask, extraCapabilities);
@@ -120,18 +113,7 @@ b8 RunSlangShaderCompiler(
     }
 
     String diagnostics;
-    if(!CompileSlangSourceToSpirv(
-        loweredSlang,
-        request.sourcePath,
-        request.entryPoint,
-        slangStage,
-        Span<StringView>(compilerArgs),
-        Span<Path>(request.includeDirectories),
-        request.defines,
-        !request.emitDebugInfo,
-        outBytecode,
-        diagnostics
-    )){
+    if(!CompileSlangSourceToSpirv(loweredSlang, request.sourcePath, request.entryPoint, slangStage, Span<StringView>(compilerArgs), Span<Path>(request.includeDirectories), request.defines, !request.emitDebugInfo, outBytecode, diagnostics)){
         if(!diagnostics.empty())
             error("Shader compile failed for '{}' (variant '{}'):\n{}", request.shaderName, request.variantName, diagnostics);
         else
@@ -204,21 +186,11 @@ b8 ReadVerifiedSpirvBytecodeFile(const Path spvPath, const StringView entryPoint
     return true;
 }
 
-b8 PublishVerifiedSpirvFile(
-    const Path targetPath,
-    const StringView entryPoint,
-    const ShaderType shaderType,
-    const Vector<u8> expectedBytecode,
-    const b8 reportErrorOnFail
-){
+b8 PublishVerifiedSpirvFile(const Path targetPath, const StringView entryPoint, const ShaderType shaderType, const Vector<u8> expectedBytecode, const b8 reportErrorOnFail){
     if(StagedFileWriter(targetPath).writeBinaryAtomic(expectedBytecode))
         return true;
     Vector<u8> published;
-    if(
-        ReadBinaryFile(targetPath, published).has_value()
-        && published == expectedBytecode
-        && ResolveSpirvEntryPointName(Span<u8>(published), entryPoint, ShaderType::ToMask(shaderType)).has_value()
-    )
+    if(ReadBinaryFile(targetPath, published).has_value() && published == expectedBytecode && ResolveSpirvEntryPointName(Span<u8>(published), entryPoint, ShaderType::ToMask(shaderType)).has_value())
         return true;
     if(reportErrorOnFail)
         error("ShaderCook: failed to publish verified bytecode cache '{}'", targetPath);
@@ -232,14 +204,7 @@ Path BuildLoweredSlangCachePath(const Path cacheDir, const u64 loweredChecksum){
     return cacheDir / fileName;
 }
 
-b8 CompileLoweredSlangToBytecodeValidated(
-    const ShaderCompilerRequest request,
-    const StringView loweredSlang,
-    const u32 capabilityMask,
-    const SlangCompilerValidatedInputs validated,
-    const ShaderType shaderType,
-    mut Vector<u8> bytecode
-){
+b8 CompileLoweredSlangToBytecodeValidated(const ShaderCompilerRequest request, const StringView loweredSlang, const u32 capabilityMask, const SlangCompilerValidatedInputs validated, const ShaderType shaderType, mut Vector<u8> bytecode){
     bytecode.clear();
     if(!RunSlangShaderCompiler(request, loweredSlang, validated.stage, validated.optimization, capabilityMask, bytecode))
         return false;
@@ -250,14 +215,19 @@ b8 CompileLoweredSlangToBytecodeValidated(
     return true;
 }
 
-b8 CompileLoweredSlangToBytecode(
-    const ShaderCompilerRequest request,
-    const StringView loweredSlang,
-    const u32 capabilityMask,
-    mut Vector<u8> bytecode
-){
+b8 CompileLoweredSlangToBytecode(const ShaderCompilerRequest request, const StringView loweredSlang, const u32 capabilityMask, mut Vector<u8> bytecode){
     bytecode.clear();
-    const Expected<SlangCompilerValidatedInputs> validated = SlangCompilerRequestValidator().validateInputs(request.shaderName, request.sourcePath.empty(), request.outputPath.empty(), false, request.entryPoint, request.stage, request.buildConfiguration, request.emitDebugInfo, BuildSlangStageMappings());
+    const Expected<SlangCompilerValidatedInputs> validated = SlangCompilerRequestValidator().validateInputs(
+        request.shaderName,
+        request.sourcePath.empty(),
+        request.outputPath.empty(),
+        false,
+        request.entryPoint,
+        request.stage,
+        request.buildConfiguration,
+        request.emitDebugInfo,
+        BuildSlangStageMappings()
+    );
     if(!validated.has_value())
         return false;
     const Expected<Optional<Name>, NameTextError> stageName = ToName(request.stage);
@@ -267,14 +237,7 @@ b8 CompileLoweredSlangToBytecode(
     return CompileLoweredSlangToBytecodeValidated(request, loweredSlang, capabilityMask, validated.value(), shaderType, bytecode);
 }
 
-b8 CompileLoweredSlangVariantValidated(
-    const ShaderCompilerRequest request,
-    const StringView loweredSlang,
-    const u32 capabilityMask,
-    const b8 hasExternalIncludes,
-    const SlangCompilerValidatedInputs validated,
-    mut Vector<u8> bytecode
-){
+b8 CompileLoweredSlangVariantValidated(const ShaderCompilerRequest request, const StringView loweredSlang, const u32 capabilityMask, const b8 hasExternalIncludes, const SlangCompilerValidatedInputs validated, mut Vector<u8> bytecode){
     bytecode.clear();
     const Expected<Optional<Name>, NameTextError> stageName = ToName(request.stage);
     if(!ValidateCompiledShaderStageName(request.shaderName, request.variantName, stageName.has_value() && stageName.value().has_value()))
@@ -293,16 +256,7 @@ b8 CompileLoweredSlangVariantValidated(
     const b8 canUseL2Cache = request.useLoweredSlangCache && !hasExternalIncludes;
     Path loweredCachePath;
     if(canUseL2Cache){
-        const u64 loweredChecksum = ComputeLoweredSlangCacheChecksum(
-            loweredSlang,
-            capabilityMask,
-            request.stage,
-            request.entryPoint,
-            validated.optimization,
-            request.emitDebugInfo,
-            request.compilerFingerprint,
-            request.defines
-        );
+        const u64 loweredChecksum = ComputeLoweredSlangCacheChecksum(loweredSlang, capabilityMask, request.stage, request.entryPoint, validated.optimization, request.emitDebugInfo, request.compilerFingerprint, request.defines);
         loweredCachePath = BuildLoweredSlangCachePath(parent, loweredChecksum);
         if(ReadVerifiedSpirvBytecodeFile(loweredCachePath, request.entryPoint, shaderType, bytecode)){
             if(request.publishOutputFile && !PublishVerifiedSpirvFile(request.outputPath, request.entryPoint, shaderType, bytecode, true)){
@@ -328,7 +282,17 @@ b8 CompileLoweredSlangVariantValidated(
 b8 CompileSlangShaderVariant(const ShaderCompilerRequest request, mut Vector<u8> bytecode, mut Vector<Path> outGpuDependencies){
     bytecode.clear();
     outGpuDependencies.clear();
-    const Expected<SlangCompilerValidatedInputs> validated = SlangCompilerRequestValidator().validateInputs(request.shaderName, request.sourcePath.empty(), request.outputPath.empty(), true, request.entryPoint, request.stage, request.buildConfiguration, request.emitDebugInfo, BuildSlangStageMappings());
+    const Expected<SlangCompilerValidatedInputs> validated = SlangCompilerRequestValidator().validateInputs(
+        request.shaderName,
+        request.sourcePath.empty(),
+        request.outputPath.empty(),
+        true,
+        request.entryPoint,
+        request.stage,
+        request.buildConfiguration,
+        request.emitDebugInfo,
+        BuildSlangStageMappings()
+    );
     if(!validated.has_value())
         return false;
     String loweredSlang;

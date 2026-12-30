@@ -12,16 +12,8 @@ b8 CanOrderReusedAvboitGeometry(const b8 localProducerValid, const usize sharedP
     return !localProducerValid && sharedPhaseCount == 0u && !sourceMatchesConsumer;
 }
 
-b8 HasValidAvboitSharedPhaseBounds(
-    const usize phaseCount,
-    const usize sharedTaskCapacity,
-    const b8 regularComputeEmulationValid,
-    const b8 streamTaskValid
-){
-    return phaseCount <= sharedTaskCapacity
-        && IsSupportedSharedComputeEmulationPhaseCount(phaseCount)
-        && !regularComputeEmulationValid
-        && streamTaskValid;
+b8 HasValidAvboitSharedPhaseBounds(const usize phaseCount, const usize sharedTaskCapacity, const b8 regularComputeEmulationValid, const b8 streamTaskValid){
+    return phaseCount <= sharedTaskCapacity && IsSupportedSharedComputeEmulationPhaseCount(phaseCount) && !regularComputeEmulationValid && streamTaskValid;
 }
 
 
@@ -36,21 +28,11 @@ b8 IsAvboitCompiledTaskValid(const GpuCompiledGraphReadView compiledGraph, const
     return compiledGraph.valid() && task.valid() && compiledGraph.findTask(task).valid();
 }
 
-b8 IsOptionalAvboitTaskPrecedingInSharedPacket(
-    const GpuCompiledGraphReadView compiledGraph,
-    const GpuTaskId optionalTask,
-    const GpuTaskId consumerTask
-){
-    return !optionalTask.valid()
-        || !compiledGraph.tasksSharePacket(optionalTask, consumerTask)
-        || compiledGraph.taskPrecedesInSamePacket(optionalTask, consumerTask);
+b8 IsOptionalAvboitTaskPrecedingInSharedPacket(const GpuCompiledGraphReadView compiledGraph, const GpuTaskId optionalTask, const GpuTaskId consumerTask){
+    return !optionalTask.valid() || !compiledGraph.tasksSharePacket(optionalTask, consumerTask) || compiledGraph.taskPrecedesInSamePacket(optionalTask, consumerTask);
 }
 
-b8 IsAvboitTaskBoundaryOrdered(
-    const GpuCompiledGraphReadView compiledGraph,
-    const GpuTaskId producerTask,
-    const GpuTaskId consumerTask
-){
+b8 IsAvboitTaskBoundaryOrdered(const GpuCompiledGraphReadView compiledGraph, const GpuTaskId producerTask, const GpuTaskId consumerTask){
     if(!producerTask.valid() || !consumerTask.valid())
         return false;
     if(compiledGraph.tasksSharePacket(producerTask, consumerTask))
@@ -58,17 +40,8 @@ b8 IsAvboitTaskBoundaryOrdered(
     return compiledGraph.taskPrecedesOrSharesPacket(producerTask, consumerTask);
 }
 
-b8 IsAvboitReusedGeometryOrdered(
-    const GpuCompiledGraphReadView compiledGraph,
-    const GpuTaskId source,
-    const GpuTaskId consumer,
-    const GpuTaskId localProducer,
-    const usize sharedPhaseCount
-){
-    return !source.valid()
-        || (CanOrderReusedAvboitGeometry(localProducer.valid(), sharedPhaseCount, source == consumer)
-            && IsAvboitCompiledTaskValid(compiledGraph, source)
-            && IsAvboitTaskBoundaryOrdered(compiledGraph, source, consumer));
+b8 IsAvboitReusedGeometryOrdered(const GpuCompiledGraphReadView compiledGraph, const GpuTaskId source, const GpuTaskId consumer, const GpuTaskId localProducer, const usize sharedPhaseCount){
+    return !source.valid() || (CanOrderReusedAvboitGeometry(localProducer.valid(), sharedPhaseCount, source == consumer) && IsAvboitCompiledTaskValid(compiledGraph, source) && IsAvboitTaskBoundaryOrdered(compiledGraph, source, consumer));
 }
 
 b8 IsAvboitComputeEmulationMerged(
@@ -92,8 +65,7 @@ b8 IsAvboitComputeEmulationMerged(
     Array<GpuTaskId, 2u> taskPair;
     taskPair[0u] = computeEmulationTask;
     taskPair[1u] = rasterTask;
-    return compiledGraph.tasksFormContiguousPacketSequence(taskPair)
-        && IsOptionalAvboitTaskPrecedingInSharedPacket(compiledGraph, streamTask, computeEmulationTask);
+    return compiledGraph.tasksFormContiguousPacketSequence(taskPair) && IsOptionalAvboitTaskPrecedingInSharedPacket(compiledGraph, streamTask, computeEmulationTask);
 }
 
 b8 IsAvboitSharedComputeEmulationChainValid(
@@ -125,10 +97,7 @@ b8 IsAvboitSharedComputeEmulationChainValid(
         const GpuTaskId task = sharedTasks[phaseIndex];
         if(!task.valid())
             return false;
-        if(
-            !IsAvboitQueueOnClass(compiledGraph.findQueueInfoForTask(task), CommandQueue::Graphics)
-            || !compiledGraph.tasksSharePacket(sharedTasks[0u], task)
-        )
+        if(!IsAvboitQueueOnClass(compiledGraph.findQueueInfoForTask(task), CommandQueue::Graphics) || !compiledGraph.tasksSharePacket(sharedTasks[0u], task))
             return false;
     }
     for(usize phaseIndex = phaseCount; phaseIndex < sharedTasks.size(); ++phaseIndex){

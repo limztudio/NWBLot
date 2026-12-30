@@ -19,6 +19,10 @@ const StringView s_AftermathAdmissionFailedDetail = "detail=Aftermath runtime ad
 const StringView s_AftermathDetailTruncatedTrueSuffix = "\nnative_detail_truncated=true\n";
 const StringView s_AftermathDetailTruncatedFalseSuffix = "\nnative_detail_truncated=false\n";
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 usize ComputeAftermathBoundedJsonLength(const u32 jsonSize){
     usize jsonLength = 0u;
     if(jsonSize > 0u)

@@ -33,17 +33,8 @@ class GpuGraphicsCommandContext : GpuCommandContextBase, IGpuGraphicsSpecializat
     private u64 m_stateKey = 0u;
     private b8 m_hasExplicitStateKey = false;
 
-    public GpuGraphicsCommandContext(
-        mut GraphicsRuntime graphics,
-        mut GpuGraphicsPipelineCache pipelineCache,
-        mut CommandList commandList
-    ){
-        this.initCommandContextBase(
-            graphics,
-            pipelineCache,
-            commandList,
-            "GpuGraphicsCommandContext destroyed with unapplied pending write-backs"
-        );
+    public GpuGraphicsCommandContext(mut GraphicsRuntime graphics, mut GpuGraphicsPipelineCache pipelineCache, mut CommandList commandList){
+        this.initCommandContextBase(graphics, pipelineCache, commandList, "GpuGraphicsCommandContext destroyed with unapplied pending write-backs");
         this.m_pipelineCache = Optional<mut GpuGraphicsPipelineCache>(pipelineCache);
     }
 
@@ -67,10 +58,7 @@ class GpuGraphicsCommandContext : GpuCommandContextBase, IGpuGraphicsSpecializat
         this.m_stateDirty = true;
     }
 
-    public void restoreGraphicsLoadOptionsOpt(
-        const Optional<GpuGraphicsShaderLoadOptions> previousGraphics,
-        const Optional<GpuMeshletShaderLoadOptions> previousMeshlet
-    )override{
+    public void restoreGraphicsLoadOptionsOpt(const Optional<GpuGraphicsShaderLoadOptions> previousGraphics, const Optional<GpuMeshletShaderLoadOptions> previousMeshlet)override{
         if(previousGraphics.has_value())
             this.m_graphicsLoadOptions = previousGraphics.value();
         else
@@ -85,8 +73,7 @@ class GpuGraphicsCommandContext : GpuCommandContextBase, IGpuGraphicsSpecializat
     public GpuGraphicsSpecializationGuard<GpuGraphicsCommandContext> pushSpecializations(const Span<ShaderSpecialization> entries){
         const Optional<GpuGraphicsShaderLoadOptions> previousGraphics = Optional<GpuGraphicsShaderLoadOptions>(this.m_graphicsLoadOptions);
         const Optional<GpuMeshletShaderLoadOptions> previousMeshlet = Optional<GpuMeshletShaderLoadOptions>(this.m_meshletLoadOptions);
-        if(!ApplySpecializationsToGraphicsLoadOptions(this.m_graphicsLoadOptions, entries)
-            || !ApplySpecializationsToMeshletLoadOptions(this.m_meshletLoadOptions, entries)){
+        if(!ApplySpecializationsToGraphicsLoadOptions(this.m_graphicsLoadOptions, entries) || !ApplySpecializationsToMeshletLoadOptions(this.m_meshletLoadOptions, entries)){
             this.m_recordingOk = false;
         }
         this.m_stateDirty = true;
@@ -377,15 +364,7 @@ class GpuGraphicsCommandContext : GpuCommandContextBase, IGpuGraphicsSpecializat
         this.commitBoundGraphicsPipeline(pipelineOpt.value(), vertexShaderId, hullShaderId, domainShaderId, geometryShaderId, fragmentShaderId, variantName, effectiveStateKey, loadOptionsKey, effectiveHandles);
     }
 
-    public void bindGraphicsPipeline(
-        const Name vertexShaderId,
-        const Name hullShaderId,
-        const Name domainShaderId,
-        const Name geometryShaderId,
-        const Name fragmentShaderId,
-        const StringView variantName,
-        const u64 defaultStateKey
-    ){
+    public void bindGraphicsPipeline(const Name vertexShaderId, const Name hullShaderId, const Name domainShaderId, const Name geometryShaderId, const Name fragmentShaderId, const StringView variantName, const u64 defaultStateKey){
         this.bindGraphicsPipelineWithOptions(vertexShaderId, hullShaderId, domainShaderId, geometryShaderId, fragmentShaderId, variantName, defaultStateKey, this.m_graphicsLoadOptions);
     }
 
@@ -393,14 +372,7 @@ class GpuGraphicsCommandContext : GpuCommandContextBase, IGpuGraphicsSpecializat
         this.bindGraphicsPipeline(vertexShaderId, s_NameNone, s_NameNone, s_NameNone, fragmentShaderId, variantName, defaultStateKey);
     }
 
-    private void bindMeshletPipelineWithOptions(
-        const Name amplificationShaderId,
-        const Name meshShaderId,
-        const Name fragmentShaderId,
-        const StringView variantName,
-        const u64 defaultStateKey,
-        const GpuMeshletShaderLoadOptions loadOptions
-    ){
+    private void bindMeshletPipelineWithOptions(const Name amplificationShaderId, const Name meshShaderId, const Name fragmentShaderId, const StringView variantName, const u64 defaultStateKey, const GpuMeshletShaderLoadOptions loadOptions){
         const u64 effectiveStateKey = this.resolveEffectiveStateKey(defaultStateKey);
         const u64 loadOptionsKey = loadOptions.cacheKey();
         GpuBoundAccelStructList effectiveHandles;
@@ -433,12 +405,7 @@ class GpuGraphicsCommandContext : GpuCommandContextBase, IGpuGraphicsSpecializat
         this.bindMeshletPipelineWithOptions(amplificationShaderId, meshShaderId, fragmentShaderId, variantName, defaultStateKey, this.m_meshletLoadOptions);
     }
 
-    private b8 prepareDeclaredRasterPipeline<PipelineT>(
-        out FramebufferInfo outEffectiveFbInfo,
-        out b8 outHasFbInfo,
-        out u64 outEffectiveStateKey,
-        out GpuBoundAccelStructList outEffectiveHandles
-    ){
+    private b8 prepareDeclaredRasterPipeline<PipelineT>(out FramebufferInfo outEffectiveFbInfo, out b8 outHasFbInfo, out u64 outEffectiveStateKey, out GpuBoundAccelStructList outEffectiveHandles){
         PipelineDeclaration<PipelineT> declared;
         const u64 defaultStateKey = declared.stateKey;
         outEffectiveFbInfo = FramebufferInfo();
@@ -492,14 +459,7 @@ class GpuGraphicsCommandContext : GpuCommandContextBase, IGpuGraphicsSpecializat
             && AccelStructHandleListsEqual(this.m_boundAccelStructHandles, effectiveHandles)
         )
             return;
-        const Optional<GraphicsPipelineHandle> pipelineOpt = this.m_pipelineCache.value().acquireDeclaredGraphicsPipeline<PipelineT>(
-            variantName,
-            effectiveStateKey,
-            effectiveFbInfo,
-            hasFbInfo,
-            !effectiveHandles.empty(),
-            effectiveLoadOptions
-        );
+        const Optional<GraphicsPipelineHandle> pipelineOpt = this.m_pipelineCache.value().acquireDeclaredGraphicsPipeline<PipelineT>(variantName, effectiveStateKey, effectiveFbInfo, hasFbInfo, !effectiveHandles.empty(), effectiveLoadOptions);
         if(!pipelineOpt.has_value()){
             this.resetBoundPipelines();
             this.m_recordingOk = false;
@@ -533,14 +493,7 @@ class GpuGraphicsCommandContext : GpuCommandContextBase, IGpuGraphicsSpecializat
             && AccelStructHandleListsEqual(this.m_boundAccelStructHandles, effectiveHandles)
         )
             return;
-        const Optional<MeshletPipelineHandle> pipelineOpt = this.m_pipelineCache.value().acquireDeclaredMeshletPipeline<PipelineT>(
-            variantName,
-            effectiveStateKey,
-            effectiveFbInfo,
-            hasFbInfo,
-            !effectiveHandles.empty(),
-            effectiveLoadOptions
-        );
+        const Optional<MeshletPipelineHandle> pipelineOpt = this.m_pipelineCache.value().acquireDeclaredMeshletPipeline<PipelineT>(variantName, effectiveStateKey, effectiveFbInfo, hasFbInfo, !effectiveHandles.empty(), effectiveLoadOptions);
         if(!pipelineOpt.has_value()){
             this.resetBoundPipelines();
             this.m_recordingOk = false;
@@ -551,23 +504,14 @@ class GpuGraphicsCommandContext : GpuCommandContextBase, IGpuGraphicsSpecializat
 
     public void draw(const u32 vertexCount, const u32 instanceCount, const u32 startVertex, const u32 startInstance){
         DrawArguments args;
-        args.setVertexCount(vertexCount)
-            .setInstanceCount(instanceCount)
-            .setStartVertexLocation(startVertex)
-            .setStartInstanceLocation(startInstance)
-        ;
+        args.setVertexCount(vertexCount).setInstanceCount(instanceCount).setStartVertexLocation(startVertex).setStartInstanceLocation(startInstance);
         this.m_commandList.value().draw(args);
         this.m_declaredAccelStructHandles.clear();
     }
 
     public void drawIndexed(const u32 indexCount, const u32 instanceCount, const u32 startIndex, const i32 baseVertex, const u32 startInstance){
         DrawArguments args;
-        args.setVertexCount(indexCount)
-            .setInstanceCount(instanceCount)
-            .setStartIndexLocation(startIndex)
-            .setStartVertexLocation(cast<u32>(baseVertex))
-            .setStartInstanceLocation(startInstance)
-        ;
+        args.setVertexCount(indexCount).setInstanceCount(instanceCount).setStartIndexLocation(startIndex).setStartVertexLocation(cast<u32>(baseVertex)).setStartInstanceLocation(startInstance);
         this.m_commandList.value().drawIndexed(args);
         this.m_declaredAccelStructHandles.clear();
     }

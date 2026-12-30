@@ -81,12 +81,7 @@ class PaintImageBindings : MoveOnly{
         return true;
     }
 
-    public b8 prepareAndResolveGlyphs(
-        const Span<SharedGlyphPage> glyphs,
-        const Span<SharedSdfAtlasPage> sdf,
-        mut Vector<u32> outGlyphIndices,
-        mut Vector<u32> outSdfIndices
-    ){
+    public b8 prepareAndResolveGlyphs(const Span<SharedGlyphPage> glyphs, const Span<SharedSdfAtlasPage> sdf, mut Vector<u32> outGlyphIndices, mut Vector<u32> outSdfIndices){
         if(!WithinPaintImageSpanLimits(glyphs.size(), sdf.size(), 0u))
             return false;
         const Expected<usize> addedGlyphs = CountNewPaintBindings<GlyphPage, CoverageBindingPolicy>(glyphs, this.m_glyphPages, CoverageBindingPolicy());
@@ -172,12 +167,7 @@ void PublishPaintBindings<T, TPolicy : IPaintBindingPolicy<T>>(const Span<Shared
     }
 }
 
-void PublishAndResolvePaintBindings<T, TPolicy : IPaintBindingPolicy<T>>(
-    const Span<Shared<T>> batch,
-    const TPolicy policy,
-    mut Vector<Shared<T>> bound,
-    mut Vector<u32> outIndices
-){
+void PublishAndResolvePaintBindings<T, TPolicy : IPaintBindingPolicy<T>>(const Span<Shared<T>> batch, const TPolicy policy, mut Vector<Shared<T>> bound, mut Vector<u32> outIndices){
     outIndices.clear();
     outIndices.reserve(batch.size());
     for(const Shared<T> candidate : batch){

@@ -66,10 +66,7 @@ Expected<u64> GraphUploadStagingPool::ComputeEffectiveAlignment(const Device& de
     if(requestedAlignment == 0u || (requestedAlignment & (requestedAlignment - 1u)) != 0u)
         return MakeUnexpected(Failure{});
 
-    const u64 baseAlign = Max<u64>(
-        static_cast<u64>(s_DefaultUploadSuballocationAlignment),
-        Max<u64>(1u, device.getPhysicalDeviceLimits().optimalBufferCopyOffsetAlignment)
-    );
+    const u64 baseAlign = Max<u64>(static_cast<u64>(s_DefaultUploadSuballocationAlignment), Max<u64>(1u, device.getPhysicalDeviceLimits().optimalBufferCopyOffsetAlignment));
     return CommonAlignmentChecked<u64>(baseAlign, static_cast<u64>(requestedAlignment));
 }
 

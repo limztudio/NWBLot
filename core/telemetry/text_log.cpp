@@ -131,9 +131,7 @@ Expected<TextLogPayload> ParseTextLogPayload(const void* const payload, const us
 }
 
 b8 RecordTextLog(Recorder& recorder, const Common::LogType::Enum type, const TStringView message, const u64 frameIndex, const u32 streamId){
-    return recorder.recordBuiltPayload(EventKind::TextLog, frameIndex, streamId, [type, message](TelemetryArena&, TelemetryBytes& payload){
-        return TextLogPayloadBuilder::BuildUnaliased(type, message, payload);
-    });
+    return recorder.recordBuiltPayload(EventKind::TextLog, frameIndex, streamId, [type, message](TelemetryArena&, TelemetryBytes& payload){ return TextLogPayloadBuilder::BuildUnaliased(type, message, payload); });
 }
 
 

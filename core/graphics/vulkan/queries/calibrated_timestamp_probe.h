@@ -26,13 +26,7 @@ namespace VulkanDetail{
 
 class CalibratedTimestampProbe final{
 public:
-    [[nodiscard]] static b8 Query(
-        VkPhysicalDevice physicalDevice,
-        VkDevice device,
-        PFN_vkGetPhysicalDeviceCalibrateableTimeDomainsKHR enumerateTimeDomains,
-        PFN_vkGetCalibratedTimestampsKHR getCalibratedTimestamps,
-        Alloc::ScratchArena& scratchArena
-    );
+    [[nodiscard]] static b8 Query(VkPhysicalDevice physicalDevice, VkDevice device, PFN_vkGetPhysicalDeviceCalibrateableTimeDomainsKHR enumerateTimeDomains, PFN_vkGetCalibratedTimestampsKHR getCalibratedTimestamps, Alloc::ScratchArena& scratchArena);
 };
 
 

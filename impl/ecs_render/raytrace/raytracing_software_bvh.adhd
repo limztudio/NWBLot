@@ -148,13 +148,7 @@ void SoftwareBvhBuilder::releaseSwBvhScratchHeapHandles(){
 }
 
 b8 SoftwareBvhBuilder::ensureBvhSortPipeline(){
-    if(!RegisterRendererComputePipeline(s_SubsystemNameBvh, this.m_kernelPipelineCache,
-        this.m_graphics.getDevice(),
-        this.m_shaderSystem,
-        GpuShaderId(BvhBitonicSortPipeline, "compute"),
-        s_ShaderArchiveDefaultVariant,
-        false
-    )){
+    if(!RegisterRendererComputePipeline(s_SubsystemNameBvh, this.m_kernelPipelineCache, this.m_graphics.getDevice(), this.m_shaderSystem, GpuShaderId(BvhBitonicSortPipeline, "compute"), s_ShaderArchiveDefaultVariant, false)){
         error("RendererSystem: failed to create BVH sort compute pipeline");
         return false;
     }
@@ -179,7 +173,8 @@ b8 SoftwareBvhBuilder::ensureBvhSortBuffers(const usize paddedCount){
 
     BufferDesc keysBufferDesc;
     keysBufferDesc.setByteSize(cast<u64>(size_of<u32>() * capacity)).setStructStride(size_of<u32>()).setCanHaveUAVs(true)
-        .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setDebugName(Name(s_RenderNameBvhSortKeys)).enableAutomaticStateTracking(ResourceStates::Common);
+        .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setDebugName(Name(s_RenderNameBvhSortKeys)).enableAutomaticStateTracking(ResourceStates::Common)
+    ;
     auto keysBufferResult = this.m_graphics.createBuffer(keysBufferDesc);
     if(!keysBufferResult.has_value()){
         error("RendererSystem: failed to create BVH sort keys buffer");
@@ -189,7 +184,8 @@ b8 SoftwareBvhBuilder::ensureBvhSortBuffers(const usize paddedCount){
 
     BufferDesc payloadBufferDesc;
     payloadBufferDesc.setByteSize(cast<u64>(size_of<u32>() * capacity)).setStructStride(size_of<u32>()).setCanHaveUAVs(true)
-        .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setDebugName(Name(s_RenderNameBvhSortPayload)).enableAutomaticStateTracking(ResourceStates::Common);
+        .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setDebugName(Name(s_RenderNameBvhSortPayload)).enableAutomaticStateTracking(ResourceStates::Common)
+    ;
     auto payloadBufferResult = this.m_graphics.createBuffer(payloadBufferDesc);
     if(!payloadBufferResult.has_value()){
         error("RendererSystem: failed to create BVH sort payload buffer");
@@ -235,18 +231,7 @@ b8 SoftwareBvhBuilder::bvhBitonicSort(mut CommandList commandList, const u32 pad
         u32 dispatchGroups = groupCount;
         if(step.mode == s_BvhSortModeGlobal && globalGroupCount != 0u)
             dispatchGroups = globalGroupCount;
-        if(!GpuDispatchGroups(
-            ctx,
-            BvhBitonicSortPipeline,
-            dispatchGroups,
-            1u,
-            1u,
-            keys,
-            payloads,
-            step.compareDistance,
-            step.sequenceSize,
-            step.mode
-        ))
+        if(!GpuDispatchGroups(ctx, BvhBitonicSortPipeline, dispatchGroups, 1u, 1u, keys, payloads, step.compareDistance, step.sequenceSize, step.mode))
             return false;
     }
     return true;
@@ -255,27 +240,9 @@ b8 SoftwareBvhBuilder::bvhBitonicSort(mut CommandList commandList, const u32 pad
 b8 SoftwareBvhBuilder::ensureBvhBuildPipeline(){
     mut Device device = this.m_graphics.getDevice();
     if(
-        !RegisterRendererComputePipeline(s_SubsystemNameBvh, this.m_kernelPipelineCache,
-            device,
-            this.m_shaderSystem,
-            GpuShaderId(BvhMortonPipeline, "compute"),
-            s_ShaderArchiveDefaultVariant,
-            false
-        )
-        || !RegisterRendererComputePipeline(s_SubsystemNameBvh, this.m_kernelPipelineCache,
-            device,
-            this.m_shaderSystem,
-            GpuShaderId(BvhTopologyPipeline, "compute"),
-            s_ShaderArchiveDefaultVariant,
-            false
-        )
-        || !RegisterRendererComputePipeline(s_SubsystemNameBvh, this.m_kernelPipelineCache,
-            device,
-            this.m_shaderSystem,
-            GpuShaderId(BvhFitPipeline, "compute"),
-            s_ShaderArchiveDefaultVariant,
-            false
-        )
+        !RegisterRendererComputePipeline(s_SubsystemNameBvh, this.m_kernelPipelineCache, device, this.m_shaderSystem, GpuShaderId(BvhMortonPipeline, "compute"), s_ShaderArchiveDefaultVariant, false)
+        || !RegisterRendererComputePipeline(s_SubsystemNameBvh, this.m_kernelPipelineCache, device, this.m_shaderSystem, GpuShaderId(BvhTopologyPipeline, "compute"), s_ShaderArchiveDefaultVariant, false)
+        || !RegisterRendererComputePipeline(s_SubsystemNameBvh, this.m_kernelPipelineCache, device, this.m_shaderSystem, GpuShaderId(BvhFitPipeline, "compute"), s_ShaderArchiveDefaultVariant, false)
     ){
         error("RendererSystem: failed to create BVH build compute pipeline");
         return false;
@@ -294,12 +261,7 @@ b8 SoftwareBvhBuilder::ensureBvhVisitCounterBuffer(const usize primitiveCount){
             return true;
 
         if(!this.m_state.m_bvhVisitCounterHeapHandle.valid()){
-            const auto acquired = RegisterTypedSlotDescriptor<GpuBuffer<u32>>(
-                heap,
-                true,
-                GpuDescriptorClass::StorageBuffer,
-                MakeHeapBufferDescriptorWriteItem(this.m_state.m_bvhVisitCounterBuffer.deref(), GpuDescriptorClass::StorageBuffer, true)
-            );
+            const auto acquired = RegisterTypedSlotDescriptor<GpuBuffer<u32>>(heap, true, GpuDescriptorClass::StorageBuffer, MakeHeapBufferDescriptorWriteItem(this.m_state.m_bvhVisitCounterBuffer.deref(), GpuDescriptorClass::StorageBuffer, true));
             if(acquired.has_value()){
                 this.m_state.m_bvhVisitCounterHeapHandle = acquired.value();
                 return true;
@@ -313,7 +275,8 @@ b8 SoftwareBvhBuilder::ensureBvhVisitCounterBuffer(const usize primitiveCount){
 
     BufferDesc counterBufferDesc;
     counterBufferDesc.setByteSize(cast<u64>(size_of<u32>() * capacity)).setStructStride(size_of<u32>()).setCanHaveUAVs(true)
-        .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setDebugName(Name(s_RenderNameBvhVisitCounter)).enableAutomaticStateTracking(ResourceStates::Common);
+        .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setDebugName(Name(s_RenderNameBvhVisitCounter)).enableAutomaticStateTracking(ResourceStates::Common)
+    ;
     auto counterBufferResult = this.m_graphics.createBuffer(counterBufferDesc);
     if(!counterBufferResult.has_value()){
         error("RendererSystem: failed to create BVH visit counter buffer");
@@ -321,12 +284,7 @@ b8 SoftwareBvhBuilder::ensureBvhVisitCounterBuffer(const usize primitiveCount){
     }
     BufferHandle counterBuffer = counterBufferResult.value();
 
-    const auto counterHeapHandle = RegisterTypedSlotDescriptor<GpuBuffer<u32>>(
-        heap,
-        true,
-        GpuDescriptorClass::StorageBuffer,
-        MakeHeapBufferDescriptorWriteItem(counterBuffer.deref(), GpuDescriptorClass::StorageBuffer, true)
-    );
+    const auto counterHeapHandle = RegisterTypedSlotDescriptor<GpuBuffer<u32>>(heap, true, GpuDescriptorClass::StorageBuffer, MakeHeapBufferDescriptorWriteItem(counterBuffer.deref(), GpuDescriptorClass::StorageBuffer, true));
     if(!counterHeapHandle.has_value()){
         error("RendererSystem: failed to register BVH visit counter in the descriptor heap");
         return false;
@@ -344,28 +302,13 @@ b8 SoftwareBvhBuilder::ensureSceneBvhBuffers(const u32 instanceCount){
     if(!device.getDescriptorHeap().isInitialized())
         return false;
     const usize requiredNodes = ComputeBinaryBvhNodeCount(cast<usize>(instanceCount));
-    if(!EnsureGrowingGpuStructuredBuffer<NwbBvhNode>(
-        device,
-        this.m_state.m_sceneBvhNodes,
-        requiredNodes,
-        ComputeBinaryBvhNodeCount(s_SceneBvhInitialInstanceCapacity),
-        Name(s_RenderNameSceneBvhNodes),
-        true,
-        ResourceQueueSharing::GraphicsAndAsyncCompute
-    )){
+    if(!EnsureGrowingGpuStructuredBuffer<NwbBvhNode>(device, this.m_state.m_sceneBvhNodes, requiredNodes, ComputeBinaryBvhNodeCount(s_SceneBvhInitialInstanceCapacity), Name(s_RenderNameSceneBvhNodes), true, ResourceQueueSharing::GraphicsAndAsyncCompute)){
         error("RendererSystem: failed to create scene BVH node buffer");
         return false;
     }
 
     const u32 previousInstanceCapacity = this.m_state.m_sceneInstances.capacity;
-    if(!EnsureGrowingGpuRwStructuredBuffer<NwbSwBvhInstance>(
-        device,
-        this.m_state.m_sceneInstances,
-        cast<usize>(instanceCount),
-        s_SceneBvhInitialInstanceCapacity,
-        Name(s_RenderNameSceneBvhInstances),
-        ResourceQueueSharing::GraphicsAndAsyncCompute
-    )){
+    if(!EnsureGrowingGpuRwStructuredBuffer<NwbSwBvhInstance>(device, this.m_state.m_sceneInstances, cast<usize>(instanceCount), s_SceneBvhInitialInstanceCapacity, Name(s_RenderNameSceneBvhInstances), ResourceQueueSharing::GraphicsAndAsyncCompute)){
         error("RendererSystem: failed to create scene BVH instance buffer");
         return false;
     }
@@ -396,7 +339,8 @@ b8 SoftwareBvhBuilder::createMeshBvhStorage(const usize primitiveCount, mut Buff
 
     BufferDesc nodeBufferDesc;
     nodeBufferDesc.setByteSize(cast<u64>(size_of<NwbBvhNode>() * nodeCount)).setStructStride(size_of<NwbBvhNode>()).setCanHaveUAVs(true)
-        .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setDebugName(Name(s_RenderNameBvhMeshNodes)).enableAutomaticStateTracking(ResourceStates::Common);
+        .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setDebugName(Name(s_RenderNameBvhMeshNodes)).enableAutomaticStateTracking(ResourceStates::Common)
+    ;
     auto newNodeBufferResult = this.m_graphics.createBuffer(nodeBufferDesc);
     if(!newNodeBufferResult.has_value()){
         error("RendererSystem: failed to create per-mesh BVH node buffer");
@@ -406,7 +350,8 @@ b8 SoftwareBvhBuilder::createMeshBvhStorage(const usize primitiveCount, mut Buff
 
     BufferDesc parentBufferDesc;
     parentBufferDesc.setByteSize(cast<u64>(size_of<u32>() * nodeCount)).setStructStride(size_of<u32>()).setCanHaveUAVs(true)
-        .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setDebugName(Name(s_RenderNameBvhMeshParent)).enableAutomaticStateTracking(ResourceStates::Common);
+        .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setDebugName(Name(s_RenderNameBvhMeshParent)).enableAutomaticStateTracking(ResourceStates::Common)
+    ;
     auto newParentBufferResult = this.m_graphics.createBuffer(parentBufferDesc);
     if(!newParentBufferResult.has_value()){
         error("RendererSystem: failed to create per-mesh BVH parent buffer");
@@ -475,20 +420,7 @@ b8 SoftwareBvhBuilder::buildMeshSwBvhPrepared(
     const GpuBuffer<u32> visitCounters = this.m_state.m_bvhVisitCounterHeapHandle.handle;
 
     GpuKernelCommandContext ctx(this.m_graphics, this.m_kernelPipelineCache, commandList);
-    if(!GpuDispatchGroups(
-        ctx,
-        BvhMortonPipeline,
-        dispatchPlan.mortonGroups,
-        1u,
-        1u,
-        positions,
-        indices,
-        primitiveCount,
-        f32x3u(aabbMin),
-        f32x3u(aabbMax),
-        keys,
-        payloads
-    ))
+    if(!GpuDispatchGroups(ctx, BvhMortonPipeline, dispatchPlan.mortonGroups, 1u, 1u, positions, indices, primitiveCount, f32x3u(aabbMin), f32x3u(aabbMax), keys, payloads))
         return false;
 
     {
@@ -499,35 +431,11 @@ b8 SoftwareBvhBuilder::buildMeshSwBvhPrepared(
     }
 
     if(dispatchPlan.hasTopologyDispatch()){
-        if(!GpuDispatchGroups(
-            ctx,
-            BvhTopologyPipeline,
-            dispatchPlan.topologyGroups,
-            1u,
-            1u,
-            keys,
-            primitiveCount,
-            nodes,
-            parents
-        ))
+        if(!GpuDispatchGroups(ctx, BvhTopologyPipeline, dispatchPlan.topologyGroups, 1u, 1u, keys, primitiveCount, nodes, parents))
             return false;
     }
 
-    return GpuDispatchGroups(
-        ctx,
-        BvhFitPipeline,
-        dispatchPlan.fitGroups,
-        1u,
-        1u,
-        positions,
-        indices,
-        payloads,
-        parents,
-        primitiveCount,
-        s_ShaderBvhBuildModeFull,
-        nodes,
-        visitCounters
-    );
+    return GpuDispatchGroups(ctx, BvhFitPipeline, dispatchPlan.fitGroups, 1u, 1u, positions, indices, payloads, parents, primitiveCount, s_ShaderBvhBuildModeFull, nodes, visitCounters);
 }
 
 b8 SoftwareBvhBuilder::refitMeshSwBvhPrepared(
@@ -551,21 +459,7 @@ b8 SoftwareBvhBuilder::refitMeshSwBvhPrepared(
     const GpuBuffer<u32> visitCounters = this.m_state.m_bvhVisitCounterHeapHandle.handle;
 
     GpuKernelCommandContext ctx(this.m_graphics, this.m_kernelPipelineCache, commandList);
-    return GpuDispatchGroups(
-        ctx,
-        BvhFitPipeline,
-        ResolveBvhMeshRefitGroups(primitiveCount),
-        1u,
-        1u,
-        positions,
-        indices,
-        readPayloads,
-        readParents,
-        primitiveCount,
-        s_BvhBuildModeRefit,
-        nodes,
-        visitCounters
-    );
+    return GpuDispatchGroups(ctx, BvhFitPipeline, ResolveBvhMeshRefitGroups(primitiveCount), 1u, 1u, positions, indices, readPayloads, readParents, primitiveCount, s_BvhBuildModeRefit, nodes, visitCounters);
 }
 
 

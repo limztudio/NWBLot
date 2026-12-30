@@ -78,12 +78,7 @@ class AvboitPreGraphTaskPayload{
     public b8 hasTransparentRenderers = false;
     public b8 transparentCsgStreamsUploaded = false;
 
-    public AvboitPreGraphTaskPayload(
-        mut RendererAvboitSystem avboitSystemIn,
-        mut DeferredFrameTargets targetsIn,
-        mut GpuTimingSubmissionTicket timingTicketIn,
-        mut Optional<GpuTimingMeasure> transparentCsgIntervalsTimingIn
-    ){
+    public AvboitPreGraphTaskPayload(mut RendererAvboitSystem avboitSystemIn, mut DeferredFrameTargets targetsIn, mut GpuTimingSubmissionTicket timingTicketIn, mut Optional<GpuTimingMeasure> transparentCsgIntervalsTimingIn){
         this.avboitSystem = avboitSystemIn;
         this.targets = targetsIn;
         this.timingTicket = timingTicketIn;
@@ -104,12 +99,7 @@ class TransparentCsgIntervalRecordInputs{
     public TransparentCsgComputeIntervalSnapshot transparentCsgSnapshot;
     public b8 csgFrameBuffersUploaded = false;
 
-    public TransparentCsgIntervalRecordInputs(
-        mut RendererCsgSystem csgSystemIn,
-        mut DeferredFrameTargets targetsIn,
-        mut GpuTimingSubmissionTicket timingTicketIn,
-        mut Optional<GpuTimingMeasure> transparentCsgIntervalsTimingIn
-    ){
+    public TransparentCsgIntervalRecordInputs(mut RendererCsgSystem csgSystemIn, mut DeferredFrameTargets targetsIn, mut GpuTimingSubmissionTicket timingTicketIn, mut Optional<GpuTimingMeasure> transparentCsgIntervalsTimingIn){
         this.csgSystem = csgSystemIn;
         this.targets = targetsIn;
         this.timingTicket = timingTicketIn;
@@ -126,14 +116,7 @@ b8 EvaluateTransparentCsgIntervalReadiness(
     const b8 csgResourcesReady,
     const b8 receiverSurfaceDrawResourcesReady
 ){
-    return csgFrameBuffersUploaded
-        && hasFramebuffer
-        && hasReceiverSurfaceDrawItems
-        && hasCsgFrameWork
-        && drawBuffersReady
-        && csgResourcesReady
-        && receiverSurfaceDrawResourcesReady
-    ;
+    return csgFrameBuffersUploaded && hasFramebuffer && hasReceiverSurfaceDrawItems && hasCsgFrameWork && drawBuffersReady && csgResourcesReady && receiverSurfaceDrawResourcesReady;
 }
 
 

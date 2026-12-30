@@ -31,12 +31,7 @@ b8 ValidateSourceStreamIndexWithContext(const StringView context, const StringVi
 }
 
 b8 IsAllowedSkinMetadataField(const StringView fieldName){
-    return
-        fieldName == s_SkinMetaMeshField
-        || fieldName == s_SkinMetaSkeletonField
-        || fieldName == s_SkinInfluencesField
-        || fieldName == s_SkinInverseBindMatricesField
-    ;
+    return fieldName == s_SkinMetaMeshField || fieldName == s_SkinMetaSkeletonField || fieldName == s_SkinInfluencesField || fieldName == s_SkinInverseBindMatricesField;
 }
 
 b8 IsAllowedMeshAssetField(const StringView fieldName){
@@ -56,13 +51,7 @@ b8 IsAllowedSkinInfluenceMetadataField(const StringView fieldName){
 }
 
 Expected<void, SkinInfluenceWeightFailure> TryNormalizeSkinInfluenceWeights(const VectorSingle weightVec, mut VectorSingle outWeights){
-    if(
-        !IsFinite(weightVec)
-        || weightVec.x < 0.0f
-        || weightVec.y < 0.0f
-        || weightVec.z < 0.0f
-        || weightVec.w < 0.0f
-    )
+    if(!IsFinite(weightVec) || weightVec.x < 0.0f || weightVec.y < 0.0f || weightVec.z < 0.0f || weightVec.w < 0.0f)
         return MakeUnexpected(SkinInfluenceWeightFailure::NegativeWeight);
 
     const VectorSingle totalWeight = VectorSingle(Dot(weightVec, VectorSingle(1.0f)));

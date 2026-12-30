@@ -22,7 +22,13 @@ NWB_CORE_BEGIN
 namespace __hidden_gpu_command_ir_upload_lowering{
 
 
-[[nodiscard]] static GpuCommandIrReplayError::Enum ValidateUploadBufferBackendImpl(const GpuGraphResourceId destinationId, const ResourceStates::Mask finalState, const GpuTaskGraphDeclarationReadView& graph, const GpuPhysicalQueueInfo& queue, CommandList& commandList)noexcept{
+[[nodiscard]] static GpuCommandIrReplayError::Enum ValidateUploadBufferBackendImpl(
+    const GpuGraphResourceId destinationId,
+    const ResourceStates::Mask finalState,
+    const GpuTaskGraphDeclarationReadView& graph,
+    const GpuPhysicalQueueInfo& queue,
+    CommandList& commandList
+)noexcept{
     auto& destination = *MakeNotNull(graph.bufferForResource(destinationId));
     if(!GraphicsBackend::IsBufferReadyForState(commandList.getDevice(), ResourceStates::CopyDest, &destination) || !ResourceQueueAdmissionAdmitsQueue(destination.getQueueAdmissionSnapshot(), queue))
         return GpuCommandIrReplayError::BackendResourceNotReady;
@@ -32,7 +38,13 @@ namespace __hidden_gpu_command_ir_upload_lowering{
     return GpuCommandIrReplayError::None;
 }
 
-[[nodiscard]] static GpuCommandIrReplayError::Enum ValidateUploadTextureBackendImpl(const GpuGraphResourceId destinationId, const ResourceStates::Mask finalState, const GpuTaskGraphDeclarationReadView& graph, const GpuPhysicalQueueInfo& queue, CommandList& commandList)noexcept{
+[[nodiscard]] static GpuCommandIrReplayError::Enum ValidateUploadTextureBackendImpl(
+    const GpuGraphResourceId destinationId,
+    const ResourceStates::Mask finalState,
+    const GpuTaskGraphDeclarationReadView& graph,
+    const GpuPhysicalQueueInfo& queue,
+    CommandList& commandList
+)noexcept{
     auto& destination = *MakeNotNull(graph.textureForResource(destinationId));
     if(!GraphicsBackend::IsTextureReadyForState(commandList.getDevice(), ResourceStates::CopyDest, &destination) || !ResourceQueueAdmissionAdmitsQueue(destination.getQueueAdmissionSnapshot(), queue))
         return GpuCommandIrReplayError::BackendResourceNotReady;
@@ -42,7 +54,16 @@ namespace __hidden_gpu_command_ir_upload_lowering{
     return GpuCommandIrReplayError::None;
 }
 
-[[nodiscard]] static b8 LowerUploadBufferImpl(const GpuGraphResourceId destinationId, const u64 blobOffsetBytes, const u64 blobSizeBytes, const u64 destinationOffsetBytes, const ResourceStates::Mask finalState, const BinaryByteView blobBytes, const GpuTaskGraphDeclarationReadView& graph, CommandList& commandList){
+[[nodiscard]] static b8 LowerUploadBufferImpl(
+    const GpuGraphResourceId destinationId,
+    const u64 blobOffsetBytes,
+    const u64 blobSizeBytes,
+    const u64 destinationOffsetBytes,
+    const ResourceStates::Mask finalState,
+    const BinaryByteView blobBytes,
+    const GpuTaskGraphDeclarationReadView& graph,
+    CommandList& commandList
+){
     FOUNDATION_ASSERT(blobBytes.data() && blobSizeBytes != 0u && blobOffsetBytes <= static_cast<u64>(blobBytes.size()) && blobSizeBytes <= static_cast<u64>(blobBytes.size()) - blobOffsetBytes);
     const auto bytes = MakeNotNull(static_cast<const void*>(blobBytes.data() + static_cast<usize>(blobOffsetBytes)));
     const usize byteCount = static_cast<usize>(blobSizeBytes);
@@ -118,14 +139,7 @@ GpuCommandIrReplayError::Enum ValidateUploadWireBackendOperand(
     return GpuCommandIrReplayError::StreamChangedDuringReplay;
 }
 
-b8 LowerUploadWireOperation(
-    const GpuCommandIrWireOpcode::Enum opcode,
-    const u8* const recordPtr,
-    const u64 graphGeneration,
-    const BinaryByteView blobBytes,
-    const GpuTaskGraphDeclarationReadView& graph,
-    CommandList& commandList
-){
+b8 LowerUploadWireOperation(const GpuCommandIrWireOpcode::Enum opcode, const u8* const recordPtr, const u64 graphGeneration, const BinaryByteView blobBytes, const GpuTaskGraphDeclarationReadView& graph, CommandList& commandList){
     if(opcode == GpuCommandIrWireOpcode::UploadBuffer){
         const auto wire = ReadWirePod<GpuCommandIrUploadBufferRecord>(recordPtr);
         return __hidden_gpu_command_ir_upload_lowering::LowerUploadBufferImpl(

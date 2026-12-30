@@ -89,7 +89,14 @@ struct TrackedResourceAccessLists{
 };
 
 
-b8 GpuResourceHazardTracker::Append(const GpuTaskGraph::DeclarationReadView& graph, const Span<const GpuTaskId> orderedTasks, Alloc::ScratchArena& scratchArena, GpuInferredDependencyCollector& edgeCollector, GpuTaskId& invalidTask, GpuGraphResourceId& invalidResource){
+b8 GpuResourceHazardTracker::Append(
+    const GpuTaskGraph::DeclarationReadView& graph,
+    const Span<const GpuTaskId> orderedTasks,
+    Alloc::ScratchArena& scratchArena,
+    GpuInferredDependencyCollector& edgeCollector,
+    GpuTaskId& invalidTask,
+    GpuGraphResourceId& invalidResource
+){
     using namespace __hidden_gpu_resource_hazard_tracker;
     using namespace GpuTaskGraphCompilerDetail;
     const usize potentialAccessCount = CompilerGraphAccess::TotalResourceUseCount(graph);

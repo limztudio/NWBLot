@@ -135,11 +135,26 @@ b8 BuildTestFrameGraphPayload(const u64 frameIndex, const FrameGraphNodeDescs no
     return BuildFrameGraphPayload(frameIndex, nodes, edges, scratchArena, outPayload);
 }
 
-b8 BuildTestFrameGraphPayload(const u64 frameIndex, const FrameGraphNodeDescs nodes, const FrameGraphEdgeDescs edges, const FrameGraphPhysicalQueueRuntimeStatisticsRecords physicalQueueRuntimeStatistics, mut ScratchStorage scratchArena, mut TelemetryBytes outPayload){
+b8 BuildTestFrameGraphPayload(
+    const u64 frameIndex,
+    const FrameGraphNodeDescs nodes,
+    const FrameGraphEdgeDescs edges,
+    const FrameGraphPhysicalQueueRuntimeStatisticsRecords physicalQueueRuntimeStatistics,
+    mut ScratchStorage scratchArena,
+    mut TelemetryBytes outPayload
+){
     return BuildFrameGraphPayload(frameIndex, nodes, edges, physicalQueueRuntimeStatistics, scratchArena, outPayload);
 }
 
-b8 BuildTestFrameGraphPayload(const u64 frameIndex, const FrameGraphNodeDescs nodes, const FrameGraphEdgeDescs edges, const FrameGraphPhysicalQueueRuntimeStatisticsRecords physicalQueueRuntimeStatistics, const FrameGraphPacketSubmissionStatisticsRecords packetSubmissionStatistics, mut ScratchStorage scratchArena, mut TelemetryBytes outPayload){
+b8 BuildTestFrameGraphPayload(
+    const u64 frameIndex,
+    const FrameGraphNodeDescs nodes,
+    const FrameGraphEdgeDescs edges,
+    const FrameGraphPhysicalQueueRuntimeStatisticsRecords physicalQueueRuntimeStatistics,
+    const FrameGraphPacketSubmissionStatisticsRecords packetSubmissionStatistics,
+    mut ScratchStorage scratchArena,
+    mut TelemetryBytes outPayload
+){
     return BuildFrameGraphPayload(frameIndex, nodes, edges, physicalQueueRuntimeStatistics, packetSubmissionStatistics, scratchArena, outPayload);
 }
 
@@ -147,7 +162,16 @@ b8 RecordTestFrameGraph(mut TelemetryRecorder recorder, mut ScratchStorage scrat
     return RecordFrameGraph(recorder, scratchArena, frameIndex, nodes, edges, streamId);
 }
 
-b8 RecordTestFrameGraph(mut TelemetryRecorder recorder, mut ScratchStorage scratchArena, const u64 frameIndex, const FrameGraphNodeDescs nodes, const FrameGraphEdgeDescs edges, const FrameGraphPhysicalQueueRuntimeStatisticsRecords physicalQueueRuntimeStatistics, const FrameGraphPacketSubmissionStatisticsRecords packetSubmissionStatistics, const u32 streamId){
+b8 RecordTestFrameGraph(
+    mut TelemetryRecorder recorder,
+    mut ScratchStorage scratchArena,
+    const u64 frameIndex,
+    const FrameGraphNodeDescs nodes,
+    const FrameGraphEdgeDescs edges,
+    const FrameGraphPhysicalQueueRuntimeStatisticsRecords physicalQueueRuntimeStatistics,
+    const FrameGraphPacketSubmissionStatisticsRecords packetSubmissionStatistics,
+    const u32 streamId
+){
     return RecordFrameGraph(recorder, scratchArena, frameIndex, nodes, edges, physicalQueueRuntimeStatistics, packetSubmissionStatistics, streamId);
 }
 
@@ -1135,13 +1159,7 @@ void Suite_ApplyInvalidPerfMemoryHeaderCase(const u32 invalidCase, mut EncodedPe
     }
 }
 
-b8 Suite_ReparsePerfMemoryCandidate(
-    const TelemetryBytes validBytes,
-    const u32 invalidCase,
-    const usize candidateByteCount,
-    mut TelemetryBytes scratchBytes,
-    mut Expected<PerfMemoryPayload> outPriorParsed
-){
+b8 Suite_ReparsePerfMemoryCandidate(const TelemetryBytes validBytes, const u32 invalidCase, const usize candidateByteCount, mut TelemetryBytes scratchBytes, mut Expected<PerfMemoryPayload> outPriorParsed){
     CopyTelemetryBytes(validBytes, scratchBytes);
     outPriorParsed = ParsePerfMemoryBytes(scratchBytes);
     EncodedPerfMemoryPayloadHeader header = EncodedPerfMemoryPayloadHeader();
@@ -1540,12 +1558,7 @@ void VerifyAllocationOwnerTelemetry_ResolvesLoadedOwnerSymbolsByFullIdentityAndP
     ASSERT_FALSE(beforeRecord.empty());
     EXPECT_EQ(CountText(beforeRecord, StringView(firstHashText)), 2u);
 
-    const String namesymText = StringFormat(
-        "{}\tproducer=runtime\n{}\truntime\tOwners/Loaded First\n{}\truntime\tOwners/Loaded Second\n",
-        s_FileHeader,
-        firstHashText,
-        secondHashText
-    );
+    const String namesymText = StringFormat("{}\tproducer=runtime\n{}\truntime\tOwners/Loaded First\n{}\truntime\tOwners/Loaded Second\n", s_FileHeader, firstHashText, secondHashText);
     ASSERT_TRUE(LoadFromMemory(StringView(namesymText), reportScratch));
     const Expected<TelemetryReport> afterReportResult = BuildTelemetryReport(recorder.view());
     ASSERT_TRUE(afterReportResult.has_value());

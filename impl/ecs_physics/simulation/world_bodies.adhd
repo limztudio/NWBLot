@@ -371,13 +371,7 @@ b8 PhysicsWorld::setBodyTransform(const BodyId bodyId, const VectorSingle positi
 b8 PhysicsWorld::setKinematicTarget(const BodyId bodyId, const Transform3D targetTransform, const f32 dt){
     const VectorSingle targetPos = VectorSingle(targetTransform.position);
     const VectorSingle rawTargetRot = VectorSingle(targetTransform.rotation);
-    if(
-        !this.isValidBody(bodyId)
-        || !IsFinite(VectorSingle(dt))
-        || dt <= 0.0f
-        || !IsValidPositionVec3(targetPos)
-        || !IsFinite(rawTargetRot)
-    )
+    if(!this.isValidBody(bodyId) || !IsFinite(VectorSingle(dt)) || dt <= 0.0f || !IsValidPositionVec3(targetPos) || !IsFinite(rawTargetRot))
         return false;
 
     const u32 idx = bodyId.index;
@@ -435,10 +429,7 @@ Expected<f32x4> PhysicsWorld::tryGetLinearVelocity(const BodyId bodyId)const{
     if(!this.isValidBody(bodyId))
         return MakeUnexpected(Failure());
     const Body body = this.m_bodies[bodyId.index];
-    if(
-        (body.setIndex == s_AwakeSetIndex || (body.setIndex == s_DisabledSetIndex && body.type != BodyType::Static))
-        && body.localIndex < this.m_solverSets[body.setIndex].states.size()
-    )
+    if((body.setIndex == s_AwakeSetIndex || (body.setIndex == s_DisabledSetIndex && body.type != BodyType::Static)) && body.localIndex < this.m_solverSets[body.setIndex].states.size())
         return this.m_solverSets[body.setIndex].states[body.localIndex].linearVelocity;
     return f32x4(0.0f, 0.0f, 0.0f, 0.0f);
 }
@@ -447,10 +438,7 @@ Expected<f32x4> PhysicsWorld::tryGetAngularVelocity(const BodyId bodyId)const{
     if(!this.isValidBody(bodyId))
         return MakeUnexpected(Failure());
     const Body body = this.m_bodies[bodyId.index];
-    if(
-        (body.setIndex == s_AwakeSetIndex || (body.setIndex == s_DisabledSetIndex && body.type != BodyType::Static))
-        && body.localIndex < this.m_solverSets[body.setIndex].states.size()
-    )
+    if((body.setIndex == s_AwakeSetIndex || (body.setIndex == s_DisabledSetIndex && body.type != BodyType::Static)) && body.localIndex < this.m_solverSets[body.setIndex].states.size())
         return this.m_solverSets[body.setIndex].states[body.localIndex].angularVelocity;
     return f32x4(0.0f, 0.0f, 0.0f, 0.0f);
 }
@@ -589,15 +577,7 @@ b8 PhysicsWorld::wakeBody(const BodyId bodyId){
     const u32 idx = bodyId.index;
     const u32 oldSet = this.m_bodies[idx].setIndex;
     const usize prevAwakeCount = this.m_solverSets[s_AwakeSetIndex].sims.size();
-    WakeBodyWithGraph(
-        this.m_graph,
-        this.m_bodies,
-        this.m_islands,
-        this.m_solverSets,
-        this.m_freeSolverSetIds,
-        this.m_contacts,
-        idx
-    );
+    WakeBodyWithGraph(this.m_graph, this.m_bodies, this.m_islands, this.m_solverSets, this.m_freeSolverSetIds, this.m_contacts, idx);
     const usize newAwakeCount = this.m_solverSets[s_AwakeSetIndex].sims.size();
     if(newAwakeCount > prevAwakeCount)
         ++this.m_poseMutationVersion;
@@ -652,11 +632,7 @@ b8 PhysicsWorld::setBodyMassData(const BodyId bodyId, const MassData massData){
     const Mat3 inertia = massData.inertia;
     const VectorSingle diag(inertia.row0.x, inertia.row1.y, inertia.row2.z, 0.0f);
     const VectorSingle off(inertia.row0.y, inertia.row0.z, inertia.row1.z, 0.0f);
-    if(
-        !IsFinite(massCenter.xyz)
-        || off.x != inertia.row1.x || off.y != inertia.row2.x || off.z != inertia.row2.y
-        || !IsValidCustomMass(massVal, diag, off)
-    )
+    if(!IsFinite(massCenter.xyz) || off.x != inertia.row1.x || off.y != inertia.row2.x || off.z != inertia.row2.y || !IsValidCustomMass(massVal, diag, off))
         return false;
 
     if(this.m_bodies[bodyId.index].setIndex != s_DisabledSetIndex){
@@ -668,11 +644,7 @@ b8 PhysicsWorld::setBodyMassData(const BodyId bodyId, const MassData massData){
     mut Body body = this.m_bodies[bodyId.index];
     mut BodySim sim = this.m_solverSets[body.setIndex].sims[body.localIndex];
     const VectorSingle worldCenter = TransformPointValues(VectorSingle(sim.transform.position), VectorSingle(sim.transform.rotation), massCenter);
-    const MatrixSingle bodyInertia(
-        VectorSingle(massData.inertia.row0),
-        VectorSingle(massData.inertia.row1),
-        VectorSingle(massData.inertia.row2)
-    );
+    const MatrixSingle bodyInertia(VectorSingle(massData.inertia.row0), VectorSingle(massData.inertia.row1), VectorSingle(massData.inertia.row2));
     body.mass = massVal;
     body.inertiaLocal = SymMat3FromMatrix3(bodyInertia);
     sim.setInvMass(1.0f / massVal);
@@ -749,22 +721,8 @@ void PhysicsWorld::relinkBodyJointsToIslands(const u32 bodyIdx){
         if(j.alive() && j.enabled() && j.islandId == s_NullIndex){
             const Body bA = this.m_bodies[j.edges[0u].bodyId];
             const Body bB = this.m_bodies[j.edges[1u].bodyId];
-            if(
-                bA.alive && bB.alive
-                && bA.setIndex != s_DisabledSetIndex && bB.setIndex != s_DisabledSetIndex
-                && (bA.type == BodyType::Dynamic || bB.type == BodyType::Dynamic)
-            ){
-                LinkJointToIslandWithGraph(
-                    this.m_graph,
-                    this.m_bodies,
-                    this.m_islands,
-                    this.m_freeIslandIds,
-                    this.m_solverSets,
-                    this.m_freeSolverSetIds,
-                    this.m_contacts,
-                    this.m_joints,
-                    jId
-                );
+            if(bA.alive && bB.alive && bA.setIndex != s_DisabledSetIndex && bB.setIndex != s_DisabledSetIndex && (bA.type == BodyType::Dynamic || bB.type == BodyType::Dynamic)){
+                LinkJointToIslandWithGraph(this.m_graph, this.m_bodies, this.m_islands, this.m_freeIslandIds, this.m_solverSets, this.m_freeSolverSetIds, this.m_contacts, this.m_joints, jId);
             }
         }
         key = nextKey;
@@ -888,12 +846,7 @@ b8 PhysicsWorld::applyAngularAcceleration(const BodyId bodyId, const VectorSingl
     const f32 c22 = a00 * a11 - a01 * a01;
     const f32 det = a00 * c00 + a01 * c01 + a02 * c02;
     if(det > 1.0e-18f){
-        const VectorSingle rawTorque(
-            c00 * rx + c01 * ry + c02 * rz,
-            c01 * rx + c11 * ry + c12 * rz,
-            c02 * rx + c12 * ry + c22 * rz,
-            0.0f
-        );
+        const VectorSingle rawTorque(c00 * rx + c01 * ry + c02 * rz, c01 * rx + c11 * ry + c12 * rz, c02 * rx + c12 * ry + c22 * rz, 0.0f);
         const VectorSingle torque = ApplyAngularLocks(rawTorque * (1.0f / det), body.flags);
         sim.setTorque(sim.torque() + torque);
     }
@@ -948,11 +901,7 @@ VectorSingle PhysicsWorld::getPointVelocity(const BodyId bodyId, const VectorSin
     if(!this.isValidBody(bodyId) || !IsValidPositionVec3(worldPoint))
         return VectorSingle(0.0f);
     const Body body = this.m_bodies[bodyId.index];
-    if(
-        (body.setIndex == s_AwakeSetIndex || (body.setIndex == s_DisabledSetIndex && body.type != BodyType::Static))
-        && body.localIndex < this.m_solverSets[body.setIndex].states.size()
-        && body.localIndex < this.m_solverSets[body.setIndex].sims.size()
-    ){
+    if((body.setIndex == s_AwakeSetIndex || (body.setIndex == s_DisabledSetIndex && body.type != BodyType::Static)) && body.localIndex < this.m_solverSets[body.setIndex].states.size() && body.localIndex < this.m_solverSets[body.setIndex].sims.size()){
         const BodySim sim = this.m_solverSets[body.setIndex].sims[body.localIndex];
         const BodyState state = this.m_solverSets[body.setIndex].states[body.localIndex];
         const VectorSingle r(worldPoint - sim.center(), 0.0f);
@@ -1227,15 +1176,7 @@ b8 PhysicsWorld::setBodyAwake(const BodyId bodyId, const b8 awake){
             ev.awake = false;
             sleepEvents.push_back(ev);
         }
-        SleepIslandWithGraph(
-            this.m_graph,
-            this.m_bodies,
-            this.m_islands,
-            this.m_solverSets,
-            this.m_freeSolverSetIds,
-            this.m_contacts,
-            body.islandId
-        );
+        SleepIslandWithGraph(this.m_graph, this.m_bodies, this.m_islands, this.m_solverSets, this.m_freeSolverSetIds, this.m_contacts, body.islandId);
         for(usize i = 0u; i < sleepEvents.size(); ++i){
             this.m_bodyWakeEvents.push_back(sleepEvents[i]);
             if(!this.m_inStep)
@@ -1339,13 +1280,7 @@ b8 PhysicsWorld::setBodyType(const BodyId bodyId, const BodyType newType){
         }
     }
 
-    const u32 dynClearMask =
-        cast<u32>(BodyFlags::Dynamic)
-        | cast<u32>(BodyFlags::IsFast)
-        | cast<u32>(BodyFlags::IsSpeedCapped)
-        | cast<u32>(BodyFlags::HadTimeOfImpact)
-        | cast<u32>(BodyFlags::HasEnlargedShapeAabb)
-    ;
+    const u32 dynClearMask = cast<u32>(BodyFlags::Dynamic) | cast<u32>(BodyFlags::IsFast) | cast<u32>(BodyFlags::IsSpeedCapped) | cast<u32>(BodyFlags::HadTimeOfImpact) | cast<u32>(BodyFlags::HasEnlargedShapeAabb);
     const b8 isBullet = (this.m_bodies[idx].flags & cast<u32>(BodyFlags::IsBullet)) != 0u;
 
     if(this.m_bodies[idx].setIndex == s_DisabledSetIndex){
@@ -1492,12 +1427,7 @@ b8 PhysicsWorld::setBodyEnabled(const BodyId bodyId, const b8 enabled){
 
 void PhysicsWorld::explode(const ExplosionDef def){
     const VectorSingle pos = VectorSingle(def.position);
-    if(
-        !IsValidPositionVec3(pos)
-        || !IsFinite(VectorSingle(def.radius, def.falloff, def.impulsePerLength, 0.0f))
-        || def.radius < 0.0f
-        || def.falloff < 0.0f
-    )
+    if(!IsValidPositionVec3(pos) || !IsFinite(VectorSingle(def.radius, def.falloff, def.impulsePerLength, 0.0f)) || def.radius < 0.0f || def.falloff < 0.0f)
         return;
 
     const f32 maxR = def.radius + def.falloff;

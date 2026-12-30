@@ -244,20 +244,7 @@ void VerifyAdhdCompiler_SamplersArrayHandlesAndHelperBarriers(){
     Vector<f32x4> smpOutVecs(4u, f32x4(0.0f));
     Vector<f32> smpOutCmp(4u, 0.0f);
 
-    GpuRunCpu(
-        SeamSamplerAndCubeKernel,
-        2u,
-        2u,
-        tex2d,
-        cubeVec,
-        depth2d,
-        cubeDepth,
-        linearWrapSmp,
-        pointBorderSmp,
-        cmpLessSmp,
-        smpOutVecs,
-        smpOutCmp
-    );
+    GpuRunCpu(SeamSamplerAndCubeKernel, 2u, 2u, tex2d, cubeVec, depth2d, cubeDepth, linearWrapSmp, pointBorderSmp, cmpLessSmp, smpOutVecs, smpOutCmp);
     EXPECT_NEAR(smpOutVecs[0u].x, 1.0f, 0.01f);
     EXPECT_FLOAT_EQ(smpOutVecs[1u].x, 9.0f);
     EXPECT_FLOAT_EQ(smpOutVecs[2u].x, 1.0f);

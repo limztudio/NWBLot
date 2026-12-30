@@ -86,9 +86,7 @@ CsgResolvedReceiver MakeCsgResolvedReceiver(const CsgReceiverSettings receiver, 
 }
 
 b8 HasCsgFrameCandidates(mut World world){
-    return world.view<CsgCutterComponent>().candidateCount() > 0u
-        && (world.view<StaticCsgMeshComponent>().candidateCount() > 0u
-            || world.view<SkinnedCsgMeshComponent>().candidateCount() > 0u);
+    return world.view<CsgCutterComponent>().candidateCount() > 0u && (world.view<StaticCsgMeshComponent>().candidateCount() > 0u || world.view<SkinnedCsgMeshComponent>().candidateCount() > 0u);
 }
 
 void AddCsgFrameReceiverWork(const CsgReceiverKind receiverKind, const b8 opaqueWork, const b8 transparentWork, const u32 cutterCount, mut CsgFrameState inOutState){

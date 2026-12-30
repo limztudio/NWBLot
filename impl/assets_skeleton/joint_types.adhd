@@ -66,10 +66,7 @@ b8 IsFiniteSkeletonJointRow(const VectorSingle row){
 }
 
 b8 IsFiniteSkeletonJointMatrix(const MatrixSingle matrix){
-    return IsFiniteSkeletonJointRow(matrix[0u])
-        && IsFiniteSkeletonJointRow(matrix[1u])
-        && IsFiniteSkeletonJointRow(matrix[2u])
-    ;
+    return IsFiniteSkeletonJointRow(matrix[0u]) && IsFiniteSkeletonJointRow(matrix[1u]) && IsFiniteSkeletonJointRow(matrix[2u]);
 }
 
 SkeletonJointBinary PackSkeletonJointBinary(const NameHash nameHash, const SkeletonJoint joint){
@@ -87,23 +84,14 @@ SkeletonJoint UnpackSkeletonJointBinary(const SkeletonJointBinary jointBinary){
     return joint;
 }
 
-void CollectSkeletonJointNameHashes(
-    const usize jointCount,
-    const HashMap<Name, u32> jointIndices,
-    mut Vector<NameHash> outJointNameHashes
-){
+void CollectSkeletonJointNameHashes(const usize jointCount, const HashMap<Name, u32> jointIndices, mut Vector<NameHash> outJointNameHashes){
     outJointNameHashes.clear();
     outJointNameHashes.resize(jointCount);
     for(const auto jointLookup : jointIndices)
         outJointNameHashes[cast<usize>(jointLookup.second)] = jointLookup.first.hash();
 }
 
-b8 BuildSkeletonCookJoints(
-    const Name virtualPath,
-    const Span<SkeletonCookJoint> cookJoints,
-    mut Vector<SkeletonJoint> outJoints,
-    mut HashMap<Name, u32> outJointIndices
-){
+b8 BuildSkeletonCookJoints(const Name virtualPath, const Span<SkeletonCookJoint> cookJoints, mut Vector<SkeletonJoint> outJoints, mut HashMap<Name, u32> outJointIndices){
     outJoints.reserve(cookJoints.size());
     outJointIndices.reserve(cookJoints.size());
 
@@ -112,22 +100,13 @@ b8 BuildSkeletonCookJoints(
         u32 parentIndex = s_SkeletonInvalidJointIndex;
         if(cookJoint.parent != s_NameNone){
             if(!outJointIndices.contains(cookJoint.parent)){
-                error(
-                    "Skeleton meta '{}': joint '{}' references missing or later parent '{}'"
-                    , virtualPath.resolvedText()
-                    , cookJoint.name.resolvedText()
-                    , cookJoint.parent.resolvedText()
-                );
+                error("Skeleton meta '{}': joint '{}' references missing or later parent '{}'", virtualPath.resolvedText(), cookJoint.name.resolvedText(), cookJoint.parent.resolvedText());
                 return false;
             }
             parentIndex = outJointIndices[cookJoint.parent];
         }
         if(!outJointIndices.try_emplace(cookJoint.name, cast<u32>(outJoints.size())).second){
-            error(
-                "Skeleton meta '{}': duplicate joint name '{}'"
-                , virtualPath.resolvedText()
-                , cookJoint.name.resolvedText()
-            );
+            error("Skeleton meta '{}': duplicate joint name '{}'", virtualPath.resolvedText(), cookJoint.name.resolvedText());
             return false;
         }
 

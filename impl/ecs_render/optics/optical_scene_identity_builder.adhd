@@ -9,12 +9,7 @@
 
 
 class OpticalSceneIdentityBuilder{
-    public u64 baseHash(
-        const NwbOpticalSceneHeader header,
-        const Span<NwbOpticalInstance> instances,
-        const b8 hasRuntimeBounds,
-        const b8 boundsCompleteExceptRuntime
-    )const{
+    public u64 baseHash(const NwbOpticalSceneHeader header, const Span<NwbOpticalInstance> instances, const b8 hasRuntimeBounds, const b8 boundsCompleteExceptRuntime)const{
         u64 hash = 14695981039346656037ul;
         hash = UpdateFnv64U32(hash, bit_cast<u32>(header.boundsMin.x));
         hash = UpdateFnv64U32(hash, bit_cast<u32>(header.boundsMin.y));
@@ -39,11 +34,7 @@ class OpticalSceneIdentityBuilder{
         return hash;
     }
 
-    public u64 updateRuntimeBounds(
-        const u64 hash,
-        const MatrixSingle objectToWorld,
-        const u32 instanceIndex
-    )const{
+    public u64 updateRuntimeBounds(const u64 hash, const MatrixSingle objectToWorld, const u32 instanceIndex)const{
         u64 result = hash;
         for(u32 rowIndex = 0u; rowIndex < 3u; ++rowIndex){
             const VectorSingle row = objectToWorld[rowIndex];

@@ -131,9 +131,7 @@ struct GpuCpuTexture1D : GpuSpanDetail::GpuCpuTextureOpsBase<GpuCpuTexture1D<T>,
     }
     [[nodiscard]] ValueT sampleUniform(const GpuCpuSampler& s, const f32 u)const noexcept{ return sample(s, u); }
     [[nodiscard]] ValueT sampleLevel(const GpuCpuSampler& sampler, const f32 u, const f32 lod)const noexcept{
-        return GpuSpanDetail::SampleMipFiltered<ValueT>(*this, sampler, lod, [&](const GpuCpuTexture1D<T>& mv)noexcept{
-            return mv.sampleSingleMip(sampler, u);
-        });
+        return GpuSpanDetail::SampleMipFiltered<ValueT>(*this, sampler, lod, [&](const GpuCpuTexture1D<T>& mv)noexcept{ return mv.sampleSingleMip(sampler, u); });
     }
     [[nodiscard]] ValueT sampleLevelUniform(const GpuCpuSampler& s, const f32 u, const f32 lod)const noexcept{ return sampleLevel(s, u, lod); }
     [[nodiscard]] ValueT sampleGrad(const GpuCpuSampler& sampler, const f32 u, const f32 ddx, const f32 ddy)const noexcept{

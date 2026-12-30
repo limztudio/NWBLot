@@ -72,11 +72,7 @@ Expected<ShapeId> PhysicsWorld::attachPreparedShapeInternal(const BodyId bodyId,
     mut Body body = this.m_bodies[bodyId.index];
     if(body.setIndex != s_DisabledSetIndex)
         ++this.m_activeShapeCount;
-    if(
-        body.type == BodyType::Dynamic
-        && body.shapeCount == 0u
-        && this.m_shapelessDynamicBodyCount > 0u
-    )
+    if(body.type == BodyType::Dynamic && body.shapeCount == 0u && this.m_shapelessDynamicBodyCount > 0u)
         --this.m_shapelessDynamicBodyCount;
     if(body.type == BodyType::Dynamic && shape.type == ShapeType::Mesh)
         ++this.m_dynamicMeshShapeCount;
@@ -87,20 +83,25 @@ Expected<ShapeId> PhysicsWorld::attachPreparedShapeInternal(const BodyId bodyId,
     const BodySim bodySim = this.m_solverSets[body.setIndex].sims[body.localIndex];
     VectorSingle boxMin(0.0f);
     VectorSingle boxMax(0.0f);
-    ComputeShapeWorldAabbValues(shape, VectorSingle(bodySim.transform.position), VectorSingle(bodySim.transform.rotation), this.m_hullShapes, this.m_meshShapes, this.m_heightfieldShapes, this.m_compoundShapes, this.m_scaledShapes, this.m_chainShapes, this.m_sdfShapes, boxMin, boxMax);
+    ComputeShapeWorldAabbValues(
+        shape,
+        VectorSingle(bodySim.transform.position),
+        VectorSingle(bodySim.transform.rotation),
+        this.m_hullShapes,
+        this.m_meshShapes,
+        this.m_heightfieldShapes,
+        this.m_compoundShapes,
+        this.m_scaledShapes,
+        this.m_chainShapes,
+        this.m_sdfShapes,
+        boxMin,
+        boxMax
+    );
     shape.aabb = Aabb3D(boxMin, boxMax);
 
     if(body.setIndex != s_DisabledSetIndex){
         u32 proxyKey = s_NullIndex;
-        this.m_broadPhase.createProxyWithFlags(
-            body.type,
-            shape.aabb,
-            this.shapeBroadPhaseFilter(shape),
-            this.computeShapeTreeNodeFlags(shape),
-            shapeIdx,
-            true,
-            proxyKey
-        );
+        this.m_broadPhase.createProxyWithFlags(body.type, shape.aabb, this.shapeBroadPhaseFilter(shape), this.computeShapeTreeNodeFlags(shape), shapeIdx, true, proxyKey);
         shape.proxyKey = proxyKey;
 
         if(def.invokeContactCreation)
@@ -114,15 +115,7 @@ Expected<ShapeId> PhysicsWorld::attachPreparedShapeInternal(const BodyId bodyId,
     else
         this.markBodyMassDirty(bodyId.index);
 
-    if(
-        shape.type == ShapeType::Hull
-        || shape.type == ShapeType::Mesh
-        || shape.type == ShapeType::Heightfield
-        || shape.type == ShapeType::Compound
-        || shape.type == ShapeType::Scaled
-        || shape.type == ShapeType::Chain
-        || shape.type == ShapeType::Sdf
-    )
+    if(shape.type == ShapeType::Hull || shape.type == ShapeType::Mesh || shape.type == ShapeType::Heightfield || shape.type == ShapeType::Compound || shape.type == ShapeType::Scaled || shape.type == ShapeType::Chain || shape.type == ShapeType::Sdf)
         ++this.m_geomDataStamp;
     this.markSetTopologyDirty(this.m_bodies[bodyId.index].setIndex);
     return this.makeShapeId(shapeIdx);
@@ -255,18 +248,7 @@ Expected<ShapeId> PhysicsWorld::createChainShape(const BodyId bodyId, const Chai
         if(!IsValidPositionVec3(VectorSingle(def.points[i])))
             return MakeUnexpected(Failure());
     }
-    const Expected<ChainShape> chainRes = MakeChainShape(
-        Span<f32x4>(def.points),
-        def.radius,
-        def.isLoop,
-        def.shapeDef.material,
-        Span<SurfaceMaterial>(),
-        Span<u16>(),
-        false,
-        VectorSingle(0.0f),
-        false,
-        VectorSingle(0.0f)
-    );
+    const Expected<ChainShape> chainRes = MakeChainShape(Span<f32x4>(def.points), def.radius, def.isLoop, def.shapeDef.material, Span<SurfaceMaterial>(), Span<u16>(), false, VectorSingle(0.0f), false, VectorSingle(0.0f));
     if(!chainRes.has_value())
         return MakeUnexpected(Failure());
     return this.createChainShape(bodyId, def.shapeDef, chainRes.value());
@@ -286,16 +268,7 @@ Expected<ShapeId> PhysicsWorld::createCompoundShape(const BodyId bodyId, const S
 Expected<ShapeId> PhysicsWorld::createCompoundShape(const BodyId bodyId, const ShapeDef def, const Span<CompoundSubShape> children){
     if(!this.isValidBody(bodyId) || !this.validateShapeDef(def))
         return MakeUnexpected(Failure());
-    const Expected<CompoundShape> built = MakeCompoundShape(
-        children,
-        this.m_hullShapes,
-        this.m_meshShapes,
-        this.m_heightfieldShapes,
-        this.m_compoundShapes,
-        this.m_scaledShapes,
-        this.m_chainShapes,
-        this.m_sdfShapes
-    );
+    const Expected<CompoundShape> built = MakeCompoundShape(children, this.m_hullShapes, this.m_meshShapes, this.m_heightfieldShapes, this.m_compoundShapes, this.m_scaledShapes, this.m_chainShapes, this.m_sdfShapes);
     if(!built.has_value())
         return MakeUnexpected(Failure());
     return this.createCompoundShape(bodyId, def, built.value());
@@ -319,10 +292,7 @@ Expected<ShapeId> PhysicsWorld::createScaledShape(const BodyId bodyId, const Sha
     ScaledShape flattened;
     if(!this.flattenScaledShape(scaled, flattened))
         return MakeUnexpected(Failure());
-    if(
-        this.m_bodies[bodyId.index].type == BodyType::Dynamic
-        && !this.shapeAllowsDynamicBody(flattened.childType, VectorSingle(flattened.geom0), VectorSingle(flattened.geom1), flattened.childGeometryIndex, 0u)
-    )
+    if(this.m_bodies[bodyId.index].type == BodyType::Dynamic && !this.shapeAllowsDynamicBody(flattened.childType, VectorSingle(flattened.geom0), VectorSingle(flattened.geom1), flattened.childGeometryIndex, 0u))
         return MakeUnexpected(Failure());
     Shape proto;
     proto.type = ShapeType::Scaled;
@@ -333,10 +303,7 @@ Expected<ShapeId> PhysicsWorld::createScaledShape(const BodyId bodyId, const Sha
 Expected<ShapeId> PhysicsWorld::createScaledShapeFromGeometry(const BodyId bodyId, const ShapeDef def, const ScaledGeometryId id){
     if(!this.isValidBody(bodyId) || !this.validateShapeDef(def) || !this.isScaledGeometryValid(id))
         return MakeUnexpected(Failure());
-    if(
-        this.m_bodies[bodyId.index].type == BodyType::Dynamic
-        && !this.shapeAllowsDynamicBody(ShapeType::Scaled, VectorSingle(0.0f), VectorSingle(0.0f), id.index, 0u)
-    )
+    if(this.m_bodies[bodyId.index].type == BodyType::Dynamic && !this.shapeAllowsDynamicBody(ShapeType::Scaled, VectorSingle(0.0f), VectorSingle(0.0f), id.index, 0u))
         return MakeUnexpected(Failure());
     this.retainChildGeometryRef(ShapeType::Scaled, id.index);
     Shape proto;
@@ -385,13 +352,7 @@ Expected<ShapeId> PhysicsWorld::createHullShapeFromGeometry(const BodyId bodyId,
     return this.attachPreparedShapeInternal(bodyId, def, proto);
 }
 
-Expected<Vector<ShapeId>> PhysicsWorld::createCompoundHullShapesFromMesh(
-    const BodyId bodyId,
-    const ShapeDef def,
-    const Span<f32x4> vertices,
-    const Span<u32> indices,
-    const VhacdParams params
-){
+Expected<Vector<ShapeId>> PhysicsWorld::createCompoundHullShapesFromMesh(const BodyId bodyId, const ShapeDef def, const Span<f32x4> vertices, const Span<u32> indices, const VhacdParams params){
     if(!this.isValidBody(bodyId) || !this.validateShapeDef(def))
         return MakeUnexpected(Failure());
     const Expected<VhacdResult> decomp = ComputeConvexDecomposition(vertices, indices, params);
@@ -518,12 +479,7 @@ b8 PhysicsWorld::destroyShape(const ShapeId shapeId, const b8 updateBodyMass){
         --this.m_restitutionShapeCount;
     if(this.m_shapes[idx].isSensor() && this.m_shapes[idx].enableSensorEvents() && this.m_sensorEventShapeCount > 0u)
         --this.m_sensorEventShapeCount;
-    if(
-        bodyIdx < this.m_bodies.size()
-        && this.m_bodies[bodyIdx].alive
-        && this.m_bodies[bodyIdx].setIndex != s_DisabledSetIndex
-        && this.m_activeShapeCount > 0u
-    )
+    if(bodyIdx < this.m_bodies.size() && this.m_bodies[bodyIdx].alive && this.m_bodies[bodyIdx].setIndex != s_DisabledSetIndex && this.m_activeShapeCount > 0u)
         --this.m_activeShapeCount;
     if(this.isFilterGpuUnsupported(this.m_shapes[idx].filter) && this.m_gpuUnsupportedFilterShapeCount > 0u)
         --this.m_gpuUnsupportedFilterShapeCount;
@@ -604,22 +560,13 @@ void PhysicsWorld::updateBodyMassInternal(const u32 bodyIdx){
     u32 shapeIdx = body.headShapeId;
     while(shapeIdx != s_NullIndex){
         const Shape shape = this.m_shapes[shapeIdx];
-        if(
-            shape.type != ShapeType::Heightfield
-            && (shape.type != ShapeType::Plane || shape.planeShape().isFiniteExtent())
-            && !shape.isSensor()
-            && shape.density > 0.0f
-        ){
+        if(shape.type != ShapeType::Heightfield && (shape.type != ShapeType::Plane || shape.planeShape().isFiniteExtent()) && !shape.isSensor() && shape.density > 0.0f){
             const MassData md = this.computeShapeMassData(shape, shape.density);
 
             const f32 mdMass = md.mass();
             if(mdMass > 0.0f){
                 VectorSingle sc = md.center();
-                MatrixSingle localInertiaMat(
-                    VectorSingle(md.inertia.row0),
-                    VectorSingle(md.inertia.row1),
-                    VectorSingle(md.inertia.row2)
-                );
+                MatrixSingle localInertiaMat(VectorSingle(md.inertia.row0), VectorSingle(md.inertia.row1), VectorSingle(md.inertia.row2));
                 if(shape.hasLocalTransform()){
                     const VectorSingle lPos(shape.localTransform.position);
                     const VectorSingle lRot = SafeNormalizeQuat(VectorSingle(shape.localTransform.rotation));

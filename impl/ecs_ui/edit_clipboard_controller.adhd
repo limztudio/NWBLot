@@ -12,13 +12,7 @@
 
 
 class UiEditClipboardPolicy{
-    public Expected<b8, UiEditClipboardStatus> validateAction(
-        const EditClipboardAction action,
-        const b8 validChannel,
-        const b8 readOnly,
-        const b8 compositionActive,
-        const b8 hasSelection
-    )const{
+    public Expected<b8, UiEditClipboardStatus> validateAction(const EditClipboardAction action, const b8 validChannel, const b8 readOnly, const b8 compositionActive, const b8 hasSelection)const{
         if(action == EditClipboardAction::None || cast<u8>(action) > cast<u8>(EditClipboardAction::PublishSelection))
             return MakeUnexpected(UiEditClipboardStatus::InvalidAction);
         if(!validChannel)
@@ -98,13 +92,7 @@ class UiEditClipboardController : NoCopy{
             return MakeUiEditClipboardStatusResult(UiEditClipboardStatus::InvalidOwner);
         if(!this.cancel())
             return MakeUiEditClipboardStatusResult(UiEditClipboardStatus::NativeFailure);
-        const Expected<b8, UiEditClipboardStatus> reads = UiEditClipboardPolicy().validateAction(
-            action,
-            cast<u8>(channel) <= cast<u8>(ClipboardChannel::PrimarySelection),
-            readOnly,
-            model.composition().active,
-            model.hasSelection()
-        );
+        const Expected<b8, UiEditClipboardStatus> reads = UiEditClipboardPolicy().validateAction(action, cast<u8>(channel) <= cast<u8>(ClipboardChannel::PrimarySelection), readOnly, model.composition().active, model.hasSelection());
         if(!reads.has_value())
             return MakeUiEditClipboardStatusResult(reads.error());
         const ClipboardCapabilities capabilities = this.m_service.capabilities(channel);
@@ -247,14 +235,7 @@ UiEditClipboardResult MakeUiEditClipboardStatusResult(const UiEditClipboardStatu
     return outResult;
 }
 
-UiEditClipboardResult MakeAppliedUiEditClipboardResult(
-    const u64 previousRevision,
-    const u64 currentRevision,
-    const usize previousAnchor,
-    const usize currentAnchor,
-    const usize previousCaret,
-    const usize currentCaret
-){
+UiEditClipboardResult MakeAppliedUiEditClipboardResult(const u64 previousRevision, const u64 currentRevision, const usize previousAnchor, const usize currentAnchor, const usize previousCaret, const usize currentCaret){
     UiEditClipboardResult outResult;
     outResult.status = UiEditClipboardStatus::Applied;
     outResult.textChanged = currentRevision != previousRevision;

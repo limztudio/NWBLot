@@ -308,9 +308,17 @@ template<typename CharT>
 
 [[nodiscard]] inline constexpr b8 IsUnicodeWhitespace(const u32 scalar)noexcept{
     return
-        (scalar >= 0x09u && scalar <= 0x0du) || scalar == 0x20u || scalar == 0x85u || scalar == 0xa0u
-        || scalar == 0x1680u || (scalar >= 0x2000u && scalar <= 0x200au) || scalar == 0x2028u || scalar == 0x2029u
-        || scalar == 0x202fu || scalar == 0x205fu || scalar == 0x3000u
+        (scalar >= 0x09u && scalar <= 0x0du)
+        || scalar == 0x20u
+        || scalar == 0x85u
+        || scalar == 0xa0u
+        || scalar == 0x1680u
+        || (scalar >= 0x2000u && scalar <= 0x200au)
+        || scalar == 0x2028u
+        || scalar == 0x2029u
+        || scalar == 0x202fu
+        || scalar == 0x205fu
+        || scalar == 0x3000u
     ;
 }
 

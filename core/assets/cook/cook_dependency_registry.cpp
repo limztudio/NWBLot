@@ -71,11 +71,7 @@ b8 CookDependencyRegistry::registerDefaultEntryAsset(const Name& virtualPath, co
         return false;
     }
     if(m_defaultEntryAsset.virtualPath && (m_defaultEntryAsset.virtualPath != virtualPath || m_defaultEntryAsset.assetType != assetType)){
-        NWB_LOGGER_ERROR(
-            FOUNDATION_TEXT("AssetCook: duplicate default cook entry asset registration '{}' (already registered '{}')")
-            , ConvertString(virtualPathText)
-            , ConvertString(m_defaultEntryAsset.virtualPathText)
-        );
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("AssetCook: duplicate default cook entry asset registration '{}' (already registered '{}')"), ConvertString(virtualPathText), ConvertString(m_defaultEntryAsset.virtualPathText));
         return false;
     }
 

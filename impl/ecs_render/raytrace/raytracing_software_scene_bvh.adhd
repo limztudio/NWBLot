@@ -57,9 +57,11 @@ b8 PreparedSceneSwBvhTraversal::capture(const Span<PreparedSceneSwBvhMesh> meshe
 }
 
 b8 PreparedSceneSwBvhTraversal::matchesWorld(const World world)const{
-    return world.componentMutationVersion<RendererComponent>() == this.m_preparedSceneSwBvhRendererMutationVersion
+    return
+        world.componentMutationVersion<RendererComponent>() == this.m_preparedSceneSwBvhRendererMutationVersion
         && world.componentMutationVersion<TransformComponent>() == this.m_preparedSceneSwBvhTransformMutationVersion
-        && world.componentMutationVersion<MaterialInstanceComponent>() == this.m_preparedSceneSwBvhMaterialMutationVersion;
+        && world.componentMutationVersion<MaterialInstanceComponent>() == this.m_preparedSceneSwBvhMaterialMutationVersion
+    ;
 }
 
 b8 PreparedSceneBvhUpload::capture(const RendererRayTracingState state, const b8 staticScene, const u64 staticSceneHash, const Span<NwbBvhNode> nodes, const Span<NwbSwBvhInstance> instances){
@@ -116,17 +118,26 @@ b8 PreparedSceneBvhUpload::publishAcceptedUpload(mut RendererRayTracingState sta
 }
 
 b8 PreparedSceneBvhUpload::storageMatches(const RendererRayTracingState state)const{
-    return state.sceneBvh.m_sceneBvhNodes.owned.buffer == this.m_nodeBuffer
+    return
+        state.sceneBvh.m_sceneBvhNodes.owned.buffer == this.m_nodeBuffer
         && state.sceneBvh.m_sceneInstances.owned.buffer == this.m_instanceBuffer
         && cast<usize>(state.sceneBvh.m_sceneBvhNodes.capacity) == this.m_nodeCapacity
         && cast<usize>(state.sceneBvh.m_sceneInstances.capacity) == this.m_instanceCapacity
         && state.sceneBvh.m_sceneBvhNodes.owned.descriptor.descriptor == this.m_nodeHeapHandle.descriptor
-        && state.sceneBvh.m_sceneInstances.owned.srv.descriptor == this.m_instanceHeapHandle;
+        && state.sceneBvh.m_sceneInstances.owned.srv.descriptor == this.m_instanceHeapHandle
+    ;
 }
 
 b8 PreparedSceneBvhUpload::snapshotAccepted(const RendererRayTracingState state)const{
-    return SceneBvhUploadPolicy().snapshotAccepted(this.m_uploadRequired, this.m_static, state.sceneBvh.m_sceneSwBvhStaticSceneHashValid, state.sceneBvh.m_sceneSwBvhStaticSceneHash, this.m_staticSceneHash,
-        state.sceneBvh.m_sceneBvhInstanceCount, this.m_instanceCount);
+    return SceneBvhUploadPolicy().snapshotAccepted(
+        this.m_uploadRequired,
+        this.m_static,
+        state.sceneBvh.m_sceneSwBvhStaticSceneHashValid,
+        state.sceneBvh.m_sceneSwBvhStaticSceneHash,
+        this.m_staticSceneHash,
+        state.sceneBvh.m_sceneBvhInstanceCount,
+        this.m_instanceCount
+    );
 }
 
 
@@ -265,10 +276,14 @@ b8 RendererRayTracingSystem::recordPreparedSceneSwBvhTraversal(){
     for(usize index = 0u; index < meshes.size(); ++index){
         const PreparedSceneSwBvhMesh prepared = meshes[index];
         if(
-            !prepared.nodeBuffer.valid() || !SameAddress(state.shadow.m_swShadowMeshNodeBuffers[index], prepared.nodeBuffer.deref())
-            || !prepared.positionBuffer.valid() || !SameAddress(state.shadow.m_swShadowMeshPositionBuffers[index], prepared.positionBuffer.deref())
-            || !prepared.triangleIndexBuffer.valid() || !SameAddress(state.shadow.m_swShadowMeshIndexBuffers[index], prepared.triangleIndexBuffer.deref())
-            || !prepared.attributeBuffer.valid() || !SameAddress(state.shadow.m_swShadowMeshAttributeBuffers[index], prepared.attributeBuffer.deref())
+            !prepared.nodeBuffer.valid()
+            || !SameAddress(state.shadow.m_swShadowMeshNodeBuffers[index], prepared.nodeBuffer.deref())
+            || !prepared.positionBuffer.valid()
+            || !SameAddress(state.shadow.m_swShadowMeshPositionBuffers[index], prepared.positionBuffer.deref())
+            || !prepared.triangleIndexBuffer.valid()
+            || !SameAddress(state.shadow.m_swShadowMeshIndexBuffers[index], prepared.triangleIndexBuffer.deref())
+            || !prepared.attributeBuffer.valid()
+            || !SameAddress(state.shadow.m_swShadowMeshAttributeBuffers[index], prepared.attributeBuffer.deref())
             || state.shadow.m_swShadowMeshNodeHandles[index] != prepared.nodeHeapHandle
             || state.shadow.m_swShadowMeshPositionHandles[index] != prepared.positionHeapHandle
             || state.shadow.m_swShadowMeshIndexHandles[index] != prepared.triangleIndexHeapHandle

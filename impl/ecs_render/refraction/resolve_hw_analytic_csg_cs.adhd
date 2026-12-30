@@ -120,6 +120,7 @@ VectorHalf NwbRefractionResolveAnalyticCsg(
 
     b8 doDefer = false;
     NwbRayTraceGeometryHit deferGeom;
+    RayQuery<RAY_FLAG_FORCE_OPAQUE> sharedQuery;
     if(!doFallback && !volumeExited){
         b8 useCached = true;
         [loop] while(queryIndex < maxQueries){
@@ -139,7 +140,7 @@ VectorHalf NwbRefractionResolveAnalyticCsg(
                 geom.cutter = s_ShaderCsgRayInvalidIndex;
             }
             else{
-                geom = NwbRayTraceClosestGeometryHitWithMask<false>(tlas, s_ShaderRayTracingAllInstanceMask, origin, dir, entryBias, s_RefractionMaxDistance);
+                geom = NwbRayTraceClosestGeometryHitWithQuery<false, RAY_FLAG_FORCE_OPAQUE>(tlas, s_ShaderRayTracingAllInstanceMask, origin, dir, entryBias, s_RefractionMaxDistance, sharedQuery);
             }
 
             b8 hitCap = false;
@@ -274,7 +275,7 @@ VectorHalf NwbRefractionResolveAnalyticCsg(
                     }
                 }
                 const u32 bgMask = NwbCsgRayPruneHwClassTraceMask(csgH, bgOrigin, dir, localMinimum, s_RefractionMaxDistance, true, true);
-                bgGeom = NwbRayTraceClosestGeometryHitWithMask<false>(tlas, bgMask, bgOrigin, dir, localMinimum, s_RefractionMaxDistance);
+                bgGeom = NwbRayTraceClosestGeometryHitWithQuery<false, RAY_FLAG_FORCE_OPAQUE>(tlas, bgMask, bgOrigin, dir, localMinimum, s_RefractionMaxDistance, sharedQuery);
                 if(!bgGeom.hit){
                     if((bgMask & (s_ShaderRtCsgOpaqueInstanceMask | s_ShaderRtCsgTransparentInstanceMask)) == 0u || NwbCsgRayMissCertifiedExclude(csgContextSlot, csgH, bgOrigin, dir, localMinimum, s_RefractionMaxDistance, bgExcludeInst))
                         bgCertified = true;

@@ -118,7 +118,8 @@ class LightSpaceCsgContextPacker{
         Vector<u8> allClosedFlags;
         allClosedFlags.resize(receiverRanges.size(), 0u);
         b8 incomingSharedTransSlice = (headerFlags & s_ShaderCsgRayHeaderSharedTransparentCutterSlice) != 0u;
-        b8 hasOpaqueReceiver = false;
+        b8 anyOpaqueReceiver = false;
+        b8 hasRefOpaqueCutter = false;
         b8 allOpaqueClosed = true;
         b8 sharedOpaqueCutterOk = true;
         u32 refOpaqueCutterIndex = 0u;
@@ -163,6 +164,7 @@ class LightSpaceCsgContextPacker{
                 allClosedFlags[index] = 1u;
 
             if((r.flags & s_ShaderCsgRayReceiverTransparent) == 0u){
+                anyOpaqueReceiver = true;
                 if(!allClosed)
                     allOpaqueClosed = false;
                 if(
@@ -177,8 +179,8 @@ class LightSpaceCsgContextPacker{
                     if(((cutter.localHalfExtentsZFlags >> 16u) & s_ShaderCsgCutterFlagExactBox) == 0u){
                         sharedOpaqueCutterOk = false;
                     }
-                    else if(!hasOpaqueReceiver){
-                        hasOpaqueReceiver = true;
+                    else if(!hasRefOpaqueCutter){
+                        hasRefOpaqueCutter = true;
                         refOpaqueCutterIndex = r.firstCutter;
                     }
                     else{
@@ -254,9 +256,9 @@ class LightSpaceCsgContextPacker{
             }
         }
         u32 effectiveHeaderFlags = headerFlags & ~s_ShaderCsgRayHeaderSharedTransparentCutterSlice;
-        if(hasOpaqueReceiver && allOpaqueClosed)
+        if(anyOpaqueReceiver && allOpaqueClosed)
             effectiveHeaderFlags |= s_ShaderCsgRayHeaderAllOpaqueClosed;
-        if(hasOpaqueReceiver && sharedOpaqueCutterOk && refOpaqueCutterIndex <= s_ShaderCsgRayHeaderSharedOpaqueCutterMask){
+        if(anyOpaqueReceiver && hasRefOpaqueCutter && sharedOpaqueCutterOk && refOpaqueCutterIndex <= s_ShaderCsgRayHeaderSharedOpaqueCutterMask){
             effectiveHeaderFlags |= s_ShaderCsgRayHeaderSingleSharedOpaqueCutter;
             effectiveHeaderFlags |= (refOpaqueCutterIndex << s_ShaderCsgRayHeaderSharedOpaqueCutterShift);
         }

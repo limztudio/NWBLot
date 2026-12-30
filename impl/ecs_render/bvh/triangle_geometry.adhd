@@ -37,6 +37,26 @@ NwbRtMaterialPtrView NwbRtLoadMaterialPtrs(const u32 instanceMaterialHeapSlot, c
     return GpuBuffer<NwbRtMaterialPtrView>(instanceMaterialHeapSlot).loadUniform(instance);
 }
 
+class NwbRtMaterialVecPtrView{
+    public u32 surfaceDispatchId = 0u;
+    public u32 flags = 0u;
+    public u32 shadingModelId = 0u;
+    public u32 materialConstantByteOffset = 0u;
+    public u32 meshInstanceIndex = 0u;
+    public u32 pad5 = 0u;
+    public u32 pad6 = 0u;
+    public u32 pad7 = 0u;
+    public u32 pad8 = 0u;
+    public u32 pad9 = 0u;
+    public const Ptr<u32x3u> indicesVecPtr;
+    public const Ptr<f32x3u> positionsPtr;
+    public const Ptr<f32x4u> nodesVecPtr;
+}
+
+NwbRtMaterialVecPtrView NwbRtLoadMaterialVecPtrs(const u32 instanceMaterialHeapSlot, const u32 instance){
+    return GpuBuffer<NwbRtMaterialVecPtrView>(instanceMaterialHeapSlot).loadUniform(instance);
+}
+
 VectorSingle NwbRayTraceScaleGeometryVector(const VectorSingle value){
     const VectorSingle v3 = VectorSingle(value.xyz, 0.0f);
     if(!IsFinite(v3))

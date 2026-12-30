@@ -67,11 +67,11 @@ const Array<StringView, 2u> s_SimdSpecRectMutationSources = Array<StringView, 2u
 const StringView s_SimdSpecInvalidBoundArgSource =
     "interface ITask {\r\n    void execute(const f32 dt);\r\n}\r\nclass PlainData {\r\n    public u32 value = 0;\r\n}\r\nclass TaskRunner<T : ITask> {\r\n    public T task = T();\r\n}\r\nvoid BadUse() {\r\n    TaskRunner<PlainData> runner = TaskRunner<PlainData>();\r\n}\r\n";
 const StringView s_SimdSpecDowncastInterfaceSource =
-    "interface ITask {\r\n    void execute(const f32 dt);\r\n}\r\nclass PhysicsTask : ITask {\r\n    public void execute(const f32 dt) override {}\r\n}\r\nvoid BadDowncast(const ITask task) {\r\n    PhysicsTask p = cast<PhysicsTask>(task);\r\n}\r\n";
+    "interface ITask {\r\n    void execute(const f32 dt);\r\n}\r\nclass PhysicsTask : ITask {\r\n    public void execute(const f32 dt)override {}\r\n}\r\nvoid BadDowncast(const ITask task) {\r\n    PhysicsTask p = cast<PhysicsTask>(task);\r\n}\r\n";
 const StringView s_SimdSpecConstViolationSource = "class Counter {\r\n    private u32 count = 0;\r\n    public void bump() {\r\n        this.count += 1;\r\n    }\r\n}\r\nvoid BadConstCall(const Counter c) {\r\n    c.bump();\r\n}\r\n";
 const StringView s_SimdSpecByValueInterfaceVarSource =
-    "interface IComponent {\r\n    void step(const f32 dt);\r\n}\r\nclass Comp : IComponent {\r\n    public void step(const f32 dt) override {}\r\n}\r\nvoid BadByValue() {\r\n    Comp c = Comp();\r\n    IComponent val = c;\r\n}\r\n";
-const StringView s_SimdSpecMismatchedOverrideConstSource = "interface IComponent {\r\n    u32 id()const;\r\n}\r\nclass BadComp : IComponent {\r\n    public u32 id() override {\r\n        return 0;\r\n    }\r\n}\r\n";
+    "interface IComponent {\r\n    void step(const f32 dt);\r\n}\r\nclass Comp : IComponent {\r\n    public void step(const f32 dt)override {}\r\n}\r\nvoid BadByValue() {\r\n    Comp c = Comp();\r\n    IComponent val = c;\r\n}\r\n";
+const StringView s_SimdSpecMismatchedOverrideConstSource = "interface IComponent {\r\n    u32 id()const;\r\n}\r\nclass BadComp : IComponent {\r\n    public u32 id()override {\r\n        return 0;\r\n    }\r\n}\r\n";
 const StringView s_SimdSpecSplitImplSource = "#include \"shared_service.adhd\"\r\ni32 SharedService::accumulate(const i32 delta) {\r\n    this.m_total += delta;\r\n    return this.m_total;\r\n}\r\n";
 const StringView s_SimdSpecTransitiveImplSource = "#include \"split_decl.adhd\"\r\ni32 ComputeCrossFile(const i32 x) {\r\n    return x + s_LeafBias;\r\n}\r\nT CrossBox<T>::fetch()const {\r\n    return this.m_item;\r\n}\r\n";
 
@@ -154,7 +154,7 @@ void VerifyAdhdCompiler_ExpandsVariadicMacrosLiftsCtorsAndRejectsDuplicateSignat
     const StringView extIfaceSrcView = GeneratedSourceView(extIfaceRes);
     EXPECT_NE(extIfaceHdrView.find("class CallbackRunner final : public IExternalCallback{"), usize.max);
     EXPECT_NE(extIfaceHdrView.find("virtual ~CallbackRunner()noexcept override"), usize.max);
-    EXPECT_NE(extIfaceHdrView.find("virtual b8 onTick(const f32 dt) override"), usize.max);
+    EXPECT_NE(extIfaceHdrView.find("virtual b8 onTick(const f32 dt)override"), usize.max);
     EXPECT_NE(extIfaceSrcView.find("RegisterSelf((*this));"), usize.max);
     EXPECT_NE(extIfaceSrcView.find("ExternalEnum::Active"), usize.max);
 
@@ -476,7 +476,7 @@ void VerifyAdhdCompiler_OmitsIncludedDeclarationsFromGeneratedOutputAndRejectsIn
 
     ExpectCompileFails(arena, "enum<u8> Mode {\r\n    Idle = 0,\r\n    Active = 1,\r\n}\r\nMode BadBitwise() {\r\n    return Mode::Idle | Mode::Active;\r\n}\r\n", "impl/bad_enum_bitwise.adhd");
     ExpectCompileFails(arena, "class Mask {\r\n    public u32 bits = 0;\r\n    public Mask operator~(const Mask other)const {\r\n        return Mask();\r\n    }\r\n}\r\n", "impl/bad_op_arity.adhd");
-    ExpectCompileFails(arena, "interface IBatch {\r\n    void process(const Span<i32> items);\r\n}\r\nclass BadBatch : IBatch {\r\n    public void process(const Span<f32> items) override {}\r\n}\r\n", "impl/bad_tpl_override.adhd");
+    ExpectCompileFails(arena, "interface IBatch {\r\n    void process(const Span<i32> items);\r\n}\r\nclass BadBatch : IBatch {\r\n    public void process(const Span<f32> items)override {}\r\n}\r\n", "impl/bad_tpl_override.adhd");
     ExpectCompileFails(arena, "class DupClass {\r\n    public u32 value = 0;\r\n    private u32 value = 1;\r\n}\r\n", "impl/dup_field.adhd");
     ExpectCompileFails(arena, "class KnownClass {\r\n    public u32 count = 0;\r\n    public u32 readBad()const {\r\n        return this.missingField;\r\n    }\r\n}\r\n", "impl/unknown_this.adhd");
     ExpectCompileFails(arena, "interface IFactory {\r\n    IFactory cloneSelf();\r\n}\r\n", "impl/bad_iface_ret.adhd");

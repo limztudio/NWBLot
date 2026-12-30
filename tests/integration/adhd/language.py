@@ -60,7 +60,7 @@ def run_layout_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
     header = (output / "layout.adhd.h").read_text(encoding="utf-8")
     if "#define EXAMPLE_LAYOUT_BEGIN NWB_BEGIN namespace Example::Layout{" not in header or "#define EXAMPLE_LAYOUT_END }; NWB_END" not in header:
         raise AssertionError(f"namespace wrapper lost its configured namespace:\n{header}")
-    if "const ::NWB::Core::QueueSubmissionToken& token)noexcept override" not in header or "prepareTaskGraphOutputLayer(const ::NWB::Core::AcquiredPresentationFrame& frame) override" not in header:
+    if "const ::NWB::Core::QueueSubmissionToken& token)noexcept override" not in header or "prepareTaskGraphOutputLayer(const ::NWB::Core::AcquiredPresentationFrame& frame)override" not in header:
         raise AssertionError("SDK overrides must preserve the virtual signature")
     if header.count("static_assert(") < 5 or 'offsetof(AdhdLayoutType, key)' not in header or '"entry size"' not in header:
         raise AssertionError(f"layout checks missing from their defining header:\n{header}")

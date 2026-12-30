@@ -242,7 +242,7 @@ void VerifyAdhdCompiler_InfersExceptionSpecificationsAutomatically(){
     EXPECT_NE(hdr.find("    ~UnwindGuard()noexcept(false);"), usize.max);
     EXPECT_NE(hdr.find("virtual u32 run() = 0;"), usize.max);
     EXPECT_EQ(hdr.find("virtual u32 run()noexcept = 0;"), usize.max);
-    EXPECT_NE(hdr.find("virtual u32 run() override{"), usize.max);
+    EXPECT_NE(hdr.find("virtual u32 run()override{"), usize.max);
     EXPECT_NE(hdr.find("virtual ~ClampedDtor()noexcept override;"), usize.max);
     EXPECT_NE(hdr.find("u32 CreateUnwindingLambdaOnly()noexcept"), usize.max);
     EXPECT_EQ(hdr.find("InvokeUnwindingLambda()noexcept"), usize.max);

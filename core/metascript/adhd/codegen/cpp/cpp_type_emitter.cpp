@@ -611,7 +611,7 @@ void CppTypeEmitter::emitMethodSignature(MString& out, const ClassDecl* ownerCla
     else if(method.isDestructor)
         out.append("noexcept(false)");
     if(isDeclarationInClass && (method.isOverride || isOverrideDestructor))
-        out.append(" override");
+        out.append(out.back() == ')' ? "override" : " override");
 }
 
 void CppTypeEmitter::appendTemplateParamDeclCpp(MString& out, const TemplateParamDecl& param)const{

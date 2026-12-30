@@ -181,7 +181,7 @@ void VerifyAdhdCompiler_SystemUpdateUnwindRespectsSdkContract(){
     CompileResult result = CompileResult(arena.arena);
     ASSERT_TRUE(Compile("[system(\"unwind_sys\")] class UnwindSystem { public Expected<void, CpuTaskAdmissionError> update(mut World world, const f32 delta)override { Vector<u32> scratch; scratch.push_back(1u); return Expected<void, CpuTaskAdmissionError>(); } }", "impl/ecs_sample/unwind_system.adhd", arena.arena, result));
     const StringView header = GeneratedHeaderView(result);
-    EXPECT_NE(header.find("update(::NWB::Core::ECS::World& world, const f32 delta) override"), usize.max);
+    EXPECT_NE(header.find("update(::NWB::Core::ECS::World& world, const f32 delta)override"), usize.max);
     EXPECT_EQ(header.find("update(::NWB::Core::ECS::World& world, const f32 delta)noexcept override"), usize.max);
     {
         const ScopedTestTrace trace("pure_update_sys");
@@ -195,7 +195,7 @@ void VerifyAdhdCompiler_SystemUpdateUnwindRespectsSdkContract(){
         CompileResult clampedRes = CompileResult(arena.arena);
         ASSERT_TRUE(Compile("[cpp_header(\"<opaque/probe.h>\"), cpp_name(\"::OpaqueProbe\")] extern void OpaqueProbe(); [system(\"clamped_sys\")] class ClampedSystem { public void prepare(mut World world)override{ OpaqueProbe(); } public CpuTaskOptions taskOptions()const override{ OpaqueProbe(); return CpuTaskOptions(); } }", "impl/ecs_sample/clamped_system.adhd", arena.arena, clampedRes));
         const StringView clampedHeader = GeneratedHeaderView(clampedRes);
-        EXPECT_NE(clampedHeader.find("prepare(::NWB::Core::ECS::World& world) override"), usize.max);
+        EXPECT_NE(clampedHeader.find("prepare(::NWB::Core::ECS::World& world)override"), usize.max);
         EXPECT_EQ(clampedHeader.find("prepare(::NWB::Core::ECS::World& world)noexcept override"), usize.max);
         EXPECT_NE(clampedHeader.find("taskOptions()const noexcept override"), usize.max);
     }

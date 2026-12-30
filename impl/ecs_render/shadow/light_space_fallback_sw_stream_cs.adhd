@@ -145,7 +145,9 @@ class LightSpaceFallbackSwStreamPipeline{
                     b8 sampleDeferred = false;
                     if(lightCone.valid && NwbShadowSampleLightCone(lightCone, normal, jitter, direction, minimum, maximum)){
                         const VectorSingle origin = VectorSingle(position.xyz, 0.0f) + VectorSingle(normal.xyz, 0.0f) * minimum;
-                        if(NwbCsgRayHitsOpaqueReceivers(csgHeader, origin, direction, minimum, maximum)){
+                        f32 opqEntry = minimum;
+                        f32 opqExit = maximum;
+                        if(NwbCsgRayHitsOpaqueReceiversSegment(csgHeader, origin, direction, minimum, maximum, opqEntry, opqExit)){
                             const b8 useCachedBounds = g_NwbSwStreamUseCachedBounds != 0u;
                             VectorSingle invDir3 = VectorSingle(0.0f);
                             VectorSingle minBias3 = VectorSingle(0.0f);
@@ -164,8 +166,8 @@ class LightSpaceFallbackSwStreamPipeline{
                                     candMask = (1u << opaqueActiveCount) - 1u;
                                 const u32 activeCnt = csgHeader.activeReceiverCount;
                                 if(candMask != 0u && activeCnt <= s_CsgReceiverMaskBits && (csgHeader.headerFlags & s_ShaderCsgRayHeaderReceiverMasksValid) != 0u){
-                                    const VectorSingle p0 = o3 + d3 * minimum;
-                                    const VectorSingle p1 = o3 + d3 * maximum;
+                                    const VectorSingle p0 = o3 + d3 * Max(minimum, opqEntry);
+                                    const VectorSingle p1 = o3 + d3 * Min(maximum, opqExit);
                                     if(IsFinite(p0) && IsFinite(p1)){
                                         const u32 xb0 = NwbCsgReceiverBin(Min(p0.x, p1.x), csgHeader.globalReceiverMinX, csgHeader.globalReceiverMaxX, activeCnt);
                                         const u32 xb1 = NwbCsgReceiverBin(Max(p0.x, p1.x), csgHeader.globalReceiverMinX, csgHeader.globalReceiverMaxX, activeCnt);

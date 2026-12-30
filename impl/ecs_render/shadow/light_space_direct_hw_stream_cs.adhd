@@ -186,7 +186,9 @@ u32 NwbLightSpaceHwDirectStreamTraceRay(
     const f32 maximum,
     const b8 slabOnly
 ){
-    if(!NwbCsgRayHitsOpaqueReceivers(g_NwbHwFastCsgHeader, origin, direction, minimum, maximum))
+    f32 opqEntry = minimum;
+    f32 opqExit = maximum;
+    if(!NwbCsgRayHitsOpaqueReceiversSegment(g_NwbHwFastCsgHeader, origin, direction, minimum, maximum, opqEntry, opqExit))
         return 0u;
     if(g_NwbHwFastHasActiveBounds == 0u)
         return 2u;
@@ -202,8 +204,8 @@ u32 NwbLightSpaceHwDirectStreamTraceRay(
             candMask = (1u << opaqueActiveCount) - 1u;
         const u32 activeCnt = g_NwbHwFastCsgHeader.activeReceiverCount;
         if(candMask != 0u && activeCnt <= s_CsgReceiverMaskBits && (g_NwbHwFastCsgHeader.headerFlags & s_ShaderCsgRayHeaderReceiverMasksValid) != 0u){
-            const VectorSingle p0 = o3 + d3 * minimum;
-            const VectorSingle p1 = o3 + d3 * maximum;
+            const VectorSingle p0 = o3 + d3 * Max(minimum, opqEntry);
+            const VectorSingle p1 = o3 + d3 * Min(maximum, opqExit);
             if(IsFinite(p0) && IsFinite(p1)){
                 const u32 xb0 = NwbCsgReceiverBin(Min(p0.x, p1.x), g_NwbHwFastCsgHeader.globalReceiverMinX, g_NwbHwFastCsgHeader.globalReceiverMaxX, activeCnt);
                 const u32 xb1 = NwbCsgReceiverBin(Max(p0.x, p1.x), g_NwbHwFastCsgHeader.globalReceiverMinX, g_NwbHwFastCsgHeader.globalReceiverMaxX, activeCnt);

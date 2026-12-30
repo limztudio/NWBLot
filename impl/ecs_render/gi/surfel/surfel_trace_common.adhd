@@ -881,18 +881,23 @@ b8 NwbSurfelTraceIndexedRay<T : INwbGiTraceBackend>(
     const u32 rayIndex = packed & 63u;
     if(partialSlot >= constants.poolCapacity)
         return false;
-    const NwbSurfelCsgPartialState partial = partialStates.loadUniform(partialSlot);
-    const u32 surfelIndex = partial.surfelIndex;
-    if(surfelIndex >= constants.poolCapacity || rayIndex >= partial.rayCount)
+    const GpuBuffer<u32x4u> rawPartials = GpuBuffer<u32x4u>(partialStates.slot);
+    const u32x4u pHead0 = rawPartials.loadUniform(partialSlot * 13u + 0u);
+    const u32 surfelIndex = pHead0.x;
+    const u32 partialRayCount = pHead0.z;
+    const u32 partialUniformRayCount = pHead0.w;
+    if(surfelIndex >= constants.poolCapacity || rayIndex >= partialRayCount)
         return false;
-    const NwbSurfel surfel = pool.loadUniform(surfelIndex);
-    const VectorSingle pos = VectorSingle(surfel.position, 0.0f);
-    const VectorSingle n = NwbUnpackOctNormalSnorm16(surfel.packedNormal);
+    const GpuBuffer<u32x4u> rawPool = GpuBuffer<u32x4u>(pool.slot);
+    const u32x4u sWord0 = rawPool.loadUniform(surfelIndex * 4u + 0u);
+    const u32 sPackedNormal = rawPool.loadUniform(surfelIndex * 4u + 1u).w;
+    const VectorSingle pos = VectorSingle(AsFloat(sWord0.x), AsFloat(sWord0.y), AsFloat(sWord0.z), 0.0f);
+    const VectorSingle n = NwbUnpackOctNormalSnorm16(sPackedNormal);
     VectorSingle tangent = VectorSingle(0.0f);
     VectorSingle bitangent = VectorSingle(0.0f);
     NwbSurfelBuildOrthonormalBasis(n, tangent, bitangent);
     NwbSurfelGuide guide;
-    if(partial.rayCount != partial.uniformRayCount){
+    if(partialRayCount != partialUniformRayCount){
         const u32 guideBase = surfelIndex * s_ShaderSurfelGuideFloat4sPerSurfel;
         guide.w0 = guidePool.loadUniform(guideBase + 0u);
         guide.w1 = guidePool.loadUniform(guideBase + 1u);
@@ -902,7 +907,7 @@ b8 NwbSurfelTraceIndexedRay<T : INwbGiTraceBackend>(
     u32 bin = 0u;
     f32 inversePdf = s_ShaderTwoPi;
     VectorSingle rayDir = VectorSingle(0.0f);
-    NwbSurfelPrepareRay(constants, surfelIndex, rayIndex, partial.rayCount, partial.uniformRayCount, guide, tangent, bitangent, n, bin, inversePdf, rayDir);
+    NwbSurfelPrepareRay(constants, surfelIndex, rayIndex, partialRayCount, partialUniformRayCount, guide, tangent, bitangent, n, bin, inversePdf, rayDir);
 
     const NwbSurfelCsgRayResult cached = streamRayResults.loadUniform(globalRayIdx);
     b8 useCachedHit = false;
@@ -943,7 +948,7 @@ b8 NwbSurfelTraceIndexedRay<T : INwbGiTraceBackend>(
         rayResult.shR = shR;
         rayResult.shG = shG;
         rayResult.shB = shB;
-        if(partial.updateGuide != 0u)
+        if(rawPartials.loadUniform(partialSlot * 13u + 1u).x != 0u)
             rayResult.bin = bin;
         else
             rayResult.bin = s_ShaderSurfelGuideBinCount;

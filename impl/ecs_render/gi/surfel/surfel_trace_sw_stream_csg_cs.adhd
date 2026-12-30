@@ -44,7 +44,6 @@ class SurfelTraceSwStreamCsgPipeline{
         NwbGiSwTraceBackend backend;
         backend.setLane(groupThreadID.x);
         NwbSurfelTraceStreamRayDispatch<NwbGiSwTraceBackend>(
-            backend,
             groupID,
             groupThreadID,
             constantsBuffer,
@@ -58,6 +57,7 @@ class SurfelTraceSwStreamCsgPipeline{
             streamRayList,
             partialStates,
             streamRayArgs,
+            backend,
             counter,
             streamRayResults,
             fallbackRayList,

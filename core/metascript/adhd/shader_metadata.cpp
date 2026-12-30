@@ -631,15 +631,15 @@ public:
 }
 
 [[nodiscard]] b8 ExtractFromSourceImpl(
+    MetaArena& arena,
+    MVector<ExtractedShaderEntry>& outEntries,
+    MVector<ExtractedOwnerMeta>& outOwners,
+    MVector<ParseError>& outErrors,
     const MStringView sourceText,
     const MStringView sourceRelPath,
     const Span<const MString> macroDefinitions,
     const Span<const MStringView> reservedDefines,
     const b8 expandIncludes,
-    MetaArena& arena,
-    MVector<ExtractedShaderEntry>& outEntries,
-    MVector<ExtractedOwnerMeta>& outOwners,
-    MVector<ParseError>& outErrors,
     IIncludeResolver* const includeResolver
 ){
     outEntries.clear();
@@ -648,8 +648,16 @@ public:
     const b8 canExpandIncludes = !expandIncludes && includeResolver != nullptr;
     const auto extractWithIncludes = [&]() -> b8{
         return ExtractFromSourceImpl(
-            sourceText, sourceRelPath, macroDefinitions, reservedDefines, true,
-            arena, outEntries, outOwners, outErrors, includeResolver
+            arena,
+            outEntries,
+            outOwners,
+            outErrors,
+            sourceText,
+            sourceRelPath,
+            macroDefinitions,
+            reservedDefines,
+            true,
+            includeResolver
         );
     };
 
@@ -1985,15 +1993,15 @@ b8 ShaderMetadataExtractor::ExtractFromSource(
 ){
     MVector<__hidden_adhd_shader_metadata::ExtractedOwnerMeta> primaryOwners(arena);
     if(!__hidden_adhd_shader_metadata::ExtractFromSourceImpl(
+        arena,
+        outEntries,
+        primaryOwners,
+        outErrors,
         sourceText,
         sourceRelPath,
         options.macroDefinitions,
         options.reservedDefines,
         false,
-        arena,
-        outEntries,
-        primaryOwners,
-        outErrors,
         options.includeResolver
     ))
         return false;
@@ -2022,15 +2030,15 @@ b8 ShaderMetadataExtractor::ExtractFromSource(
     MVector<__hidden_adhd_shader_metadata::ExtractedOwnerMeta> shadowOwners(arena);
     MVector<ParseError> shadowErrors(arena);
     if(!__hidden_adhd_shader_metadata::ExtractFromSourceImpl(
+        arena,
+        shadowEntries,
+        shadowOwners,
+        shadowErrors,
         sourceText,
         sourceRelPath,
         Span<const MString>(shadowMacros.data(), shadowMacros.size()),
         options.reservedDefines,
         false,
-        arena,
-        shadowEntries,
-        shadowOwners,
-        shadowErrors,
         options.includeResolver
     )){
         for(ParseError& err : shadowErrors)

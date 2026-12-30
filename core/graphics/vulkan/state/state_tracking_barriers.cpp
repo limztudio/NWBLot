@@ -378,7 +378,7 @@ void CommandList::setTextureState(Texture* textureResource, TextureSubresourceSe
         retainResource(&texture);
         ResourceStates::Mask subresourceOldState = ResourceStates::Unknown;
         b8 subresourceOldComputeOnly = false;
-        if(!m_stateTracker.tryTransitionSingleSubresourceTransientTexture(resolvedSubresources.baseMipLevel, resolvedSubresources.baseArraySlice, stateBits, false, uavBarrierEnabled, forceMemoryDependency, texture, subresourceOldState, subresourceOldComputeOnly, dstComputeOnly))
+        if(!m_stateTracker.tryTransitionSingleSubresourceTransientTexture(resolvedSubresources.baseMipLevel, resolvedSubresources.baseArraySlice, stateBits, false, uavBarrierEnabled, forceMemoryDependency, dstComputeOnly, texture, subresourceOldState, subresourceOldComputeOnly))
             return;
 
         VkImageMemoryBarrier2 barrier = VulkanStateTrackingDetail::BuildTextureStateBarrier(texture.m_image, texture.m_aspectMask, resolvedSubresources, subresourceOldState, stateBits, rayTracingStageAvailable, subresourceOldComputeOnly, dstComputeOnly);

@@ -55,25 +55,23 @@ namespace __hidden_adhd_script_metadata{
     return true;
 }
 
-[[nodiscard]] b8 TryExtractAssetRefString(
+[[nodiscard]] Optional<MStringView> ExtractAssetRefString(
     const Expr* expr,
     const SymbolTable& symbols,
-    MString& outText,
     const u32 depth = 0u
 ){
     if(!expr || depth >= 8u)
-        return false;
+        return {};
 
     if(expr->kind == ExprKind::StringLiteral){
-        outText.assign(expr->text.data(), expr->text.size());
-        return true;
+        return expr->text;
     }
 
     if(expr->kind == ExprKind::Identifier || expr->kind == ExprKind::ScopeAccess){
         const Stmt* const constStmt = symbols.findGlobalConstantRef(*expr);
         if(constStmt && constStmt->expr)
-            return TryExtractAssetRefString(constStmt->expr, symbols, outText, depth + 1u);
-        return false;
+            return ExtractAssetRefString(constStmt->expr, symbols, depth + 1u);
+        return {};
     }
 
     if(expr->kind == ExprKind::Call && expr->lhs && expr->arguments.size() == 1u){
@@ -81,10 +79,10 @@ namespace __hidden_adhd_script_metadata{
         if(expr->lhs->kind == ExprKind::Identifier)
             calleeName = symbols.resolveBaseTypeName(expr->lhs->text);
         if(calleeName == "AssetRef" || calleeName == "Name" || calleeName == "StringView")
-            return TryExtractAssetRefString(expr->arguments[0], symbols, outText, depth + 1u);
+            return ExtractAssetRefString(expr->arguments[0], symbols, depth + 1u);
     }
 
-    return false;
+    return {};
 }
 
 void ExtractConstructorAssetRefDefaults(
@@ -103,7 +101,6 @@ void ExtractConstructorAssetRefDefaults(
     if(!defaultCtor)
         return;
 
-    MString extracted(arena);
     for(const Stmt* stmt : defaultCtor->body){
         if(!stmt || stmt->kind != StmtKind::ExprStmt || !stmt->expr)
             continue;
@@ -116,9 +113,8 @@ void ExtractConstructorAssetRefDefaults(
             ScriptFieldMetadata& field = metadata.fields[index];
             if(field.kind != ECS::LogicFieldKind::AssetRef)
                 continue;
-            extracted.clear();
-            if(TryExtractAssetRefString(expr->rhs, symbols, extracted))
-                field.defaultAssetRef.assign(extracted.data(), extracted.size());
+            if(const auto text = ExtractAssetRefString(expr->rhs, symbols))
+                field.defaultAssetRef.assign(text->data(), text->size());
             continue;
         }
 
@@ -134,11 +130,8 @@ void ExtractConstructorAssetRefDefaults(
                 field.defaultAssetRefList.clear();
             }
             else if((methodName == "push_back" || methodName == "emplace_back") && expr->arguments.size() == 1u){
-                extracted.clear();
-                if(TryExtractAssetRefString(expr->arguments[0], symbols, extracted)){
-                    MString& item = field.defaultAssetRefList.emplace_back(arena);
-                    item.assign(extracted.data(), extracted.size());
-                }
+                if(const auto text = ExtractAssetRefString(expr->arguments[0], symbols))
+                    field.defaultAssetRefList.emplace_back(text->data(), text->size(), arena);
             }
         }
     }
@@ -252,25 +245,25 @@ b8 ScriptMetadataExtractor::ExtractFromSource(
             return false;
         }
 
-        ClassifiedLogicFieldType info;
-        if(!ClassifyLogicReflectedFieldType(*field->type, result.symbols, info, subsystem)){
+        const auto info = ClassifyLogicReflectedFieldType(*field->type, result.symbols, subsystem);
+        if(!info){
             ReportAdhdDiagnosticClamped(arena, outErrors, field->span, subsystem ? "unsupported reflected field type on '[subsystem]' class" : "unsupported reflected field type on '[logic]' class");
             return false;
         }
 
         ScriptFieldMetadata& outField = outMetadata.fields.emplace_back(arena);
         outField.name.assign(field->name.data(), field->name.size());
-        outField.kind = info.kind;
-        const b8 assetReference = info.kind == ECS::LogicFieldKind::AssetRef || info.kind == ECS::LogicFieldKind::AssetRefList;
-        if(!subsystem || !assetReference || info.hasDeclaredAssetType)
-            outField.auxTypeName.assign(info.auxTypeName.data(), info.auxTypeName.size());
-        if(subsystem && info.kind == ECS::LogicFieldKind::AssetRef && field->defaultExpr){
-            if(!__hidden_adhd_script_metadata::TryExtractAssetRefString(field->defaultExpr, result.symbols, outField.defaultAssetRef))
-                outField.defaultAssetRef.clear();
+        outField.kind = info->kind;
+        const b8 assetReference = info->kind == ECS::LogicFieldKind::AssetRef || info->kind == ECS::LogicFieldKind::AssetRefList;
+        if(!subsystem || !assetReference || info->hasDeclaredAssetType)
+            outField.auxTypeName.assign(info->auxTypeName.data(), info->auxTypeName.size());
+        if(subsystem && info->kind == ECS::LogicFieldKind::AssetRef && field->defaultExpr){
+            if(const auto text = __hidden_adhd_script_metadata::ExtractAssetRefString(field->defaultExpr, result.symbols))
+                outField.defaultAssetRef.assign(text->data(), text->size());
         }
-        else if(info.kind == ECS::LogicFieldKind::EnumValue && info.enumDecl){
+        else if(info->kind == ECS::LogicFieldKind::EnumValue && info->enumDecl){
             if(!__hidden_adhd_script_metadata::ExtractReflectedEnumEntries(
-                *info.enumDecl,
+                *info->enumDecl,
                 result.symbols,
                 arena,
                 subsystem ? "failed to evaluate enum entry value on '[subsystem]' field" : "failed to evaluate enum entry value on '[logic]' field",

@@ -856,13 +856,13 @@ b8 MaterialMetadataExtractor::MayDeclareMaterialInterface(
 }
 
 b8 MaterialMetadataExtractor::ExtractFromSource(
+    MetaArena& arena,
+    MVector<ExtractedMaterialInterface>& outInterfaces,
+    MVector<ParseError>& outErrors,
     const MStringView sourceText,
     const MStringView virtualFilePath,
     const Span<const MString> macroDefinitions,
     const b8 includeImported,
-    MetaArena& arena,
-    MVector<ExtractedMaterialInterface>& outInterfaces,
-    MVector<ParseError>& outErrors,
     IIncludeResolver* const includeResolver
 ){
     outInterfaces.clear();

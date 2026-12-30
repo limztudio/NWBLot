@@ -293,10 +293,10 @@ private:
         b8 checkRecentCache,
         b8 uavBarrierEnabled,
         b8 forceMemoryDependency,
+        b8 dstComputeOnly,
         Texture& texture,
         ResourceStates::Mask& outOldState,
-        b8& outOldComputeOnly,
-        b8 dstComputeOnly = false
+        b8& outOldComputeOnly
     );
     void seedResolvedTransientTexture(Texture& texture, const TextureSubresourceSet& resolvedSubresources, ResourceStates::Mask state);
     [[nodiscard]] TextureSubresourceState getResolvedTransientTextureSubresourceState(Texture& texture, ArraySlice arraySlice, MipLevel mipLevel)const noexcept;

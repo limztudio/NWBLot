@@ -81,7 +81,7 @@ void CpuTaskScheduler::runWaitSchedulerLoop(){
             UniqueLock lock(m_mutex);
             if(m_outstanding == 0u && m_activeFastRanges.load(MemoryOrder::acquire) == 0u)
                 return;
-            if(!claimNextLocked(nullptr, claims[active], CpuAffinity::Any, mainThread, false, false, 0u)){
+            if(!claimNextLocked(claims[active], nullptr, CpuAffinity::Any, mainThread, false, false, 0u)){
                 do{
                     const u32 epoch = m_joinEpoch.load(MemoryOrder::relaxed);
                     ++m_joinWaiters;
@@ -96,7 +96,7 @@ void CpuTaskScheduler::runWaitSchedulerLoop(){
                     lock.lock();
                     if(m_outstanding == 0u && m_activeFastRanges.load(MemoryOrder::acquire) == 0u)
                         return;
-                }while(!claimNextLocked(nullptr, claims[active], CpuAffinity::Any, mainThread, false, false, 0u));
+                }while(!claimNextLocked(claims[active], nullptr, CpuAffinity::Any, mainThread, false, false, 0u));
             }
         }
         const u32 next = active ^ 1u;
@@ -136,7 +136,7 @@ void CpuTaskScheduler::runWaitTaskLoop(const TaskHandle handle){
             TaskMeta* awaited = resolveLocked(handle);
             if(!awaited)
                 return;
-            if(!claimNextLocked(nullptr, claims[active], affinity, mainThread, executing, executing, workerIndex)){
+            if(!claimNextLocked(claims[active], nullptr, affinity, mainThread, executing, executing, workerIndex)){
                 do{
                     const u32 epoch = m_joinEpoch.load(MemoryOrder::relaxed);
                     awaited->hasHandleWaiter = true;
@@ -151,7 +151,7 @@ void CpuTaskScheduler::runWaitTaskLoop(const TaskHandle handle){
                     awaited = resolveLocked(handle);
                     if(!awaited)
                         return;
-                }while(!claimNextLocked(nullptr, claims[active], affinity, mainThread, executing, executing, workerIndex));
+                }while(!claimNextLocked(claims[active], nullptr, affinity, mainThread, executing, executing, workerIndex));
             }
         }
         const u32 next = active ^ 1u;
@@ -194,7 +194,7 @@ void CpuTaskScheduler::runWaitScopeLoop(CpuTaskScope& scope)noexcept(!Validate){
             }
             if(scope.m_pending.load(MemoryOrder::acquire) == 0u)
                 return;
-            if(!claimNextLocked(&wait, claims[active], affinity, mainThread, executing, cooperative, workerIndex)){
+            if(!claimNextLocked(claims[active], &wait, affinity, mainThread, executing, cooperative, workerIndex)){
                 do{
                     if constexpr(Validate){
                         if(m_scopePublicationGeneration != lastValidatedPublicationGeneration){
@@ -221,7 +221,7 @@ void CpuTaskScheduler::runWaitScopeLoop(CpuTaskScope& scope)noexcept(!Validate){
                     }
                     if(scope.m_pending.load(MemoryOrder::acquire) == 0u)
                         return;
-                }while(!claimNextLocked(&wait, claims[active], affinity, mainThread, executing, cooperative, workerIndex));
+                }while(!claimNextLocked(claims[active], &wait, affinity, mainThread, executing, cooperative, workerIndex));
             }
         }
         const ClaimPipeline pipeline{

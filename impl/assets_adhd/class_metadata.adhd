@@ -37,7 +37,7 @@ b8 ExtractAdhdClassMetadata(const Path path, const Span<Path> includeDirectories
     BindAdhdResolver(options, resolver);
     AdhdCompilerList<CompilerClassMetadata> extracted(source.storage);
     AdhdCompilerList<MetascriptParseError> errors(source.storage);
-    if(!ReadAdhdClassMetadata(StringView(source.text), source.storage, extracted, errors, options)){
+    if(!ReadAdhdClassMetadata(source.storage, extracted, errors, StringView(source.text), options)){
         FormatAdhdErrors(sourcePath, errors, "ADHD class metadata scan failed", outMessage);
         return false;
     }

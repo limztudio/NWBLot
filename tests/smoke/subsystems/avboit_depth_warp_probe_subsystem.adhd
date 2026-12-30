@@ -38,8 +38,8 @@ class AvboitDepthWarpProbeSubsystem : ISubsystem{
             return false;
 
         if(!InitializeDepthWarpProbeProject(
-            rt,
             sceneOpt.value(),
+            rt,
             this.m_cases,
             this.m_pipelineCache.deref(),
             this.m_coverage,

@@ -1364,8 +1364,8 @@ b8 NwbGiSwTraceOccludedFast(
     const f32 tMin,
     const f32 tMax,
     const u32 lane,
-    mut GpuBuffer<u32> counterBuffer,
     const b8 shadowNonCsgClear,
+    mut GpuBuffer<u32> counterBuffer,
     mut b8 outAmbiguous,
     mut b8 outNonCsgClear
 ){
@@ -1559,9 +1559,9 @@ class NwbGiSwTraceBackend : INwbGiTraceBackend{
 #if NWB_GI_CSG_STREAM
         const b8 nonCsgClear = this.m_shadowNonCsgClear;
         this.m_shadowNonCsgClear = false;
-        return NwbGiSwTraceOccludedFast(materialSlots, origin, direction, tMin, tMax, this.m_lane, counter, nonCsgClear, outAmbiguous, outNonCsgClear);
+        return NwbGiSwTraceOccludedFast(materialSlots, origin, direction, tMin, tMax, this.m_lane, nonCsgClear, counter, outAmbiguous, outNonCsgClear);
 #else
-        return NwbGiSwTraceOccludedFast(materialSlots, origin, direction, tMin, tMax, this.m_lane, counter, false, outAmbiguous, outNonCsgClear);
+        return NwbGiSwTraceOccludedFast(materialSlots, origin, direction, tMin, tMax, this.m_lane, false, counter, outAmbiguous, outNonCsgClear);
 #endif
     }
 #endif

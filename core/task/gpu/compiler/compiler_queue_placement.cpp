@@ -271,11 +271,11 @@ namespace GpuTaskGraphCompilerDetail{
 
 
 [[nodiscard]] Expected<void, GpuTaskQueueAssignmentDiagnostic> BuildQueuePlacementGroups(
+    Vector<GpuTaskQueuePlacementGroup, Alloc::ScratchArena>& outGroups,
     const GpuTaskGraph::DeclarationReadView& graph,
     const GpuTaskGraphAnalysis& analysis,
     const GpuPhysicalQueueTopology& topology,
     Alloc::ScratchArena& scratchArena,
-    Vector<GpuTaskQueuePlacementGroup, Alloc::ScratchArena>& outGroups,
     GpuTaskQueueLegalityCache* const legalityCache,
     const GpuPersistentStateTracker* const persistentStateTracker
 ){

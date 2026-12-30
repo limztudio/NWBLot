@@ -245,10 +245,10 @@ b8 StateTracker::tryTransitionSingleSubresourceTransientTexture(
     const b8 checkRecentCache,
     const b8 uavBarrierEnabled,
     const b8 forceMemoryDependency,
+    const b8 dstComputeOnly,
     Texture& texture,
     ResourceStates::Mask& outOldState,
-    b8& outOldComputeOnly,
-    const b8 dstComputeOnly
+    b8& outOldComputeOnly
 ){
     const TextureSubresourceStateKey key{ &texture, mipLevel, arraySlice };
     if(checkRecentCache){

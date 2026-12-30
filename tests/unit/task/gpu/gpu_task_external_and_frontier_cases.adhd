@@ -915,10 +915,10 @@ void VerifyGpuExtFrontier_AvoidsTransitiveExternalFinalizationPacketDependencies
     range.textureSubresources = TextureSubresourceSet(0u, 1u, 0u, 1u);
     GpuTaskId terminalReader = GpuTaskId();
     const Expected<ExternalFinalReadPair> pairResult = AddExternalFinalReadPairWithTerminalReader(
-        graph,
         range,
         s_GpuCaseTaskGraphExternalFinalTransitiveTerminalReader,
         "External Final Transitive Terminal Reader",
+        graph,
         terminalReader
     );
     ASSERT_TRUE(pairResult.has_value());

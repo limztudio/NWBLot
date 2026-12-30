@@ -759,7 +759,7 @@ void GpuAnalysis_ExpectDagAnalysis(
     }
 
     GpuTaskSchedulingReachability schedulingReachability = GpuTaskSchedulingReachability(scratch.scratchArena);
-    ASSERT_TRUE(BuildGpuTaskSchedulingReachability(declarations, analysis, schedulingReachability));
+    ASSERT_TRUE(BuildGpuTaskSchedulingReachability(schedulingReachability, declarations, analysis));
     for(usize source = 0u; source < taskCount; ++source){
         for(usize destination = 0u; destination < taskCount; ++destination){
             const GpuTaskId sourceTask = declarations.taskAt(source).id;
@@ -1225,7 +1225,7 @@ void VerifyGpuAnalysis_EmptySchedulingReachabilityAvoidsStorageAndResetsAcrossDe
     const ArenaMemoryStats before = reachabilityScratch.scratchArena.memoryStats();
     {
         const GpuTaskGraphDeclarationReadView declarations = GpuTaskGraphDeclarationReadView(graph);
-        ASSERT_TRUE(BuildGpuTaskSchedulingReachability(declarations, analysis, reachability));
+        ASSERT_TRUE(BuildGpuTaskSchedulingReachability(reachability, declarations, analysis));
     }
     const ArenaMemoryStats after = reachabilityScratch.scratchArena.memoryStats();
     EXPECT_EQ(after.allocationCount, before.allocationCount);
@@ -1273,7 +1273,7 @@ void VerifyGpuAnalysis_EmptySchedulingReachabilityAvoidsStorageAndResetsAcrossDe
         const GpuTaskGraphDeclarationReadView declarations = GpuTaskGraphDeclarationReadView(dependentGraph);
         ASSERT_TRUE(compiler.analyze(declarations, analysisScratch.scratchArena, dependentAnalysis));
         ASSERT_FALSE(dependentAnalysis.schedulingEdges().empty());
-        ASSERT_TRUE(BuildGpuTaskSchedulingReachability(declarations, dependentAnalysis, reachability));
+        ASSERT_TRUE(BuildGpuTaskSchedulingReachability(reachability, declarations, dependentAnalysis));
     }
     EXPECT_TRUE(reachability.reaches(producer, consumer));
     EXPECT_FALSE(reachability.reaches(consumer, producer));
@@ -1286,7 +1286,7 @@ void VerifyGpuAnalysis_EmptySchedulingReachabilityAvoidsStorageAndResetsAcrossDe
     const ArenaMemoryStats beforeReuse = reachabilityScratch.scratchArena.memoryStats();
     {
         const GpuTaskGraphDeclarationReadView declarations = GpuTaskGraphDeclarationReadView(graph);
-        ASSERT_TRUE(BuildGpuTaskSchedulingReachability(declarations, analysis, reachability));
+        ASSERT_TRUE(BuildGpuTaskSchedulingReachability(reachability, declarations, analysis));
     }
     EXPECT_EQ(reachabilityScratch.scratchArena.memoryStats().allocationCount, beforeReuse.allocationCount);
     EXPECT_FALSE(reachability.reaches(tasks[0u], tasks[taskCount - 1u]));

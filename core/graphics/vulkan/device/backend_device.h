@@ -158,7 +158,7 @@ public:
     Expected<StagingTextureMapping> mapStagingTexture(StagingTexture& staging, const TextureSlice& slice, CpuAccessMode::Enum requestedAccess);
     void unmapStagingTexture(StagingTexture& staging);
     template<GpuMutableContiguousPodContainer OutContainer>
-    [[nodiscard]] b8 readStagingTexture(StagingTexture& staging, const TextureSlice& slice, OutContainer&& outValues, const usize dstRowPitch = 0u, const usize dstRowCount = 0u){
+    [[nodiscard]] b8 readStagingTexture(OutContainer&& outValues, StagingTexture& staging, const TextureSlice& slice, const usize dstRowPitch = 0u, const usize dstRowCount = 0u){
         return readStagingTextureBytes(staging, outValues.data(), slice, ContiguousContainerByteSize(outValues), dstRowPitch, dstRowCount);
     }
     [[nodiscard]] Expected<BufferHandle> createBuffer(const BufferDesc& d);

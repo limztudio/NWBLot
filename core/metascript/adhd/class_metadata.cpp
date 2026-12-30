@@ -20,10 +20,10 @@ NWB_ADHD_BEGIN
 
 
 b8 ClassMetadataExtractor::ExtractFromSource(
-    const MStringView sourceText,
     MetaArena& arena,
     MVector<ExtractedClassMetadata>& outClasses,
     MVector<ParseError>& outErrors,
+    const MStringView sourceText,
     const ClassMetadataOptions& options
 ){
     outClasses.clear();

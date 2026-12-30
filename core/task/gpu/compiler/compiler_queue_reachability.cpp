@@ -63,7 +63,7 @@ b8 GpuTaskSchedulingReachability::hasRelatedBit(const u32 sourceIndex, const u32
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 BuildGpuTaskSchedulingReachability(const GpuTaskGraph::DeclarationReadView& graph, const GpuTaskGraphAnalysis& analysis, GpuTaskSchedulingReachability& outReachability, DenseDescendantBitMatrix* const precomputedStrictDesc){
+b8 BuildGpuTaskSchedulingReachability(GpuTaskSchedulingReachability& outReachability, const GpuTaskGraph::DeclarationReadView& graph, const GpuTaskGraphAnalysis& analysis, DenseDescendantBitMatrix* const precomputedStrictDesc){
     const auto reset = [&outReachability]()noexcept{
         outReachability.m_words.clear();
         outReachability.m_topologicalRanks.clear();

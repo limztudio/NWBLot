@@ -101,7 +101,7 @@ extern Expected<void, GpuTaskGraphAnalysisDiagnostic> BuildResourceVersionDepend
 
 
 [cpp_name("::NWB::Core::GpuTaskGraphCompilerDetail::BuildGpuTaskSchedulingReachability")]
-extern b8 BuildGpuTaskSchedulingReachability(const GpuTaskGraphDeclarationReadView graph, const GpuTaskGraphAnalysis analysis, mut GpuTaskSchedulingReachability out);
+extern b8 BuildGpuTaskSchedulingReachability(mut GpuTaskSchedulingReachability out, const GpuTaskGraphDeclarationReadView graph, const GpuTaskGraphAnalysis analysis);
 
 
 [cpp_name("::NWB::Core::GpuTaskGraphCompilerDetail::BuildQueuePlacementGroups")]

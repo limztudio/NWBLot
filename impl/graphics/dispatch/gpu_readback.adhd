@@ -826,7 +826,7 @@ class GpuTextureReadbackHandle<T>{
         if(!this.m_stagingTexture.valid())
             return false;
         outTexels.resize(cast<usize>(count));
-        return device.readStagingTexture(this.m_stagingTexture.deref(), readSlice, outTexels);
+        return device.readStagingTexture(outTexels, this.m_stagingTexture.deref(), readSlice);
     }
 }
 

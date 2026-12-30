@@ -87,10 +87,10 @@ void NwbLightSpaceShadeReadSortedHeader(
     const NwbLightSpaceEvent regEv1,
     const NwbLightSpaceEvent regEv2,
     const NwbLightSpaceEvent regEv3,
-    mut GpuBuffer<u32> events,
     const LightSpaceViewGpu view,
     const u32x2u pixel,
     const u32 index,
+    mut GpuBuffer<u32> events,
     out f32 outDepth,
     out u32 outInstAndFacing
 ){
@@ -113,7 +113,7 @@ void NwbLightSpaceShadeReadSortedHeader(
         }
         return;
     }
-    NwbLightSpaceLoadEventHeaderMut(events, view, pixel, index, outDepth, outInstAndFacing);
+    NwbLightSpaceLoadEventHeaderMut(view, pixel, index, events, outDepth, outInstAndFacing);
 }
 
 [shader_define("NWB_LIGHT_SPACE_CSG_SHADE", "0", "1")]
@@ -560,7 +560,7 @@ class LightSpaceShadePipeline{
                         [loop] for(u32 k = 0u; k < count; ++k){
                             f32 evDepth = 0.0f;
                             u32 evInstAndFacing = 0u;
-                            NwbLightSpaceShadeReadSortedHeader(useRegSort, regEv0, regEv1, regEv2, regEv3, events, view, pixel, k, evDepth, evInstAndFacing);
+                            NwbLightSpaceShadeReadSortedHeader(useRegSort, regEv0, regEv1, regEv2, regEv3, view, pixel, k, events, evDepth, evInstAndFacing);
                             const u32 inst = evInstAndFacing & s_ShaderLightSpaceEventInstanceMask;
                             if(inst != curInst){
                                 if(curActive && (runIndex & 1u) != 0u){

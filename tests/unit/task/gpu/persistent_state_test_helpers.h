@@ -496,7 +496,7 @@ struct GraphStateResetScope final : NoCopy{
     }
 
     Array<u32, static_cast<usize>(s_Mip0Width) * static_cast<usize>(s_Mip0Height)> mip0Pixels{};
-    if(!device->readStagingTexture(**rbMip0Tex, Core::TextureSlice(), mip0Pixels, static_cast<usize>(s_Mip0Width) * sizeof(u32), s_Mip0Height))
+    if(!device->readStagingTexture(mip0Pixels, **rbMip0Tex, Core::TextureSlice(), static_cast<usize>(s_Mip0Width) * sizeof(u32), s_Mip0Height))
         return false;
     for(const u32 pixel : mip0Pixels){
         if(pixel != 0xFF0000FFu)
@@ -504,7 +504,7 @@ struct GraphStateResetScope final : NoCopy{
     }
 
     Array<u32, static_cast<usize>(s_Mip1Width) * static_cast<usize>(s_Mip1Height)> mip1Pixels{};
-    if(!device->readStagingTexture(**rbMip1Tex, Core::TextureSlice(), mip1Pixels, static_cast<usize>(s_Mip1Width) * sizeof(u32), s_Mip1Height))
+    if(!device->readStagingTexture(mip1Pixels, **rbMip1Tex, Core::TextureSlice(), static_cast<usize>(s_Mip1Width) * sizeof(u32), s_Mip1Height))
         return false;
     for(const u32 pixel : mip1Pixels){
         if(pixel != 0xFF00FF00u)

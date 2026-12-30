@@ -74,8 +74,8 @@ private:
         const GpuTaskGraphQueueAssignmentOptions& options,
         b8 hasNonHazardDomainResource,
         Alloc::ScratchArena& scratchArena,
-        GpuTaskGraphQueueAssignments& outAssignments,
-        GpuTaskGraphCompilerDetail::DenseDescendantBitMatrix* denseDesc
+        GpuTaskGraphCompilerDetail::DenseDescendantBitMatrix* denseDesc,
+        GpuTaskGraphQueueAssignments& outAssignments
     )const;
 
 
@@ -437,7 +437,7 @@ struct DenseDescendantBitMatrix{
 
 class GpuTaskSchedulingReachability final : NoCopy{
     friend struct GpuTaskQueueScoringData;
-    friend b8 BuildGpuTaskSchedulingReachability(const GpuTaskGraph::DeclarationReadView& graph, const GpuTaskGraphAnalysis& analysis, GpuTaskSchedulingReachability& outReachability, DenseDescendantBitMatrix* precomputedStrictDesc);
+    friend b8 BuildGpuTaskSchedulingReachability(GpuTaskSchedulingReachability& outReachability, const GpuTaskGraph::DeclarationReadView& graph, const GpuTaskGraphAnalysis& analysis, DenseDescendantBitMatrix* precomputedStrictDesc);
 
 
 private:
@@ -474,7 +474,7 @@ private:
     b8 m_valid = false;
 };
 
-[[nodiscard]] b8 BuildGpuTaskSchedulingReachability(const GpuTaskGraph::DeclarationReadView& graph, const GpuTaskGraphAnalysis& analysis, GpuTaskSchedulingReachability& outReachability, DenseDescendantBitMatrix* precomputedStrictDesc = nullptr);
+[[nodiscard]] b8 BuildGpuTaskSchedulingReachability(GpuTaskSchedulingReachability& outReachability, const GpuTaskGraph::DeclarationReadView& graph, const GpuTaskGraphAnalysis& analysis, DenseDescendantBitMatrix* precomputedStrictDesc = nullptr);
 
 [[nodiscard]] inline const GpuTaskQueueAssignment* FindQueueAssignment(const Span<const GpuTaskQueueAssignment> assignments, const Span<const u32> assignmentIndicesByTask, const GpuTaskId& task)noexcept{
     if(!task.valid() || task.index >= assignmentIndicesByTask.size())
@@ -646,11 +646,11 @@ struct GpuTaskQueuePlacementGroup{
 )noexcept;
 
 [[nodiscard]] Expected<void, GpuTaskQueueAssignmentDiagnostic> BuildQueuePlacementGroups(
+    Vector<GpuTaskQueuePlacementGroup, Alloc::ScratchArena>& outGroups,
     const GpuTaskGraph::DeclarationReadView& graph,
     const GpuTaskGraphAnalysis& analysis,
     const GpuPhysicalQueueTopology& topology,
     Alloc::ScratchArena& scratchArena,
-    Vector<GpuTaskQueuePlacementGroup, Alloc::ScratchArena>& outGroups,
     GpuTaskQueueLegalityCache* legalityCache = nullptr,
     const GpuPersistentStateTracker* persistentStateTracker = nullptr
 );

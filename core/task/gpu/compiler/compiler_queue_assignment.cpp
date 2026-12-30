@@ -126,7 +126,7 @@ b8 GpuTaskGraphCompiler::assignQueues(
             }
         }
     }
-    return assignQueuesInternal(graph, analysis, topology, options, hasNonHazardDomainResource, scratchArena, outAssignments, nullptr);
+    return assignQueuesInternal(graph, analysis, topology, options, hasNonHazardDomainResource, scratchArena, nullptr, outAssignments);
 }
 
 b8 GpuTaskGraphCompiler::assignQueuesInternal(
@@ -136,8 +136,8 @@ b8 GpuTaskGraphCompiler::assignQueuesInternal(
     const GpuTaskGraphQueueAssignmentOptions& options,
     const b8 hasNonHazardDomainResource,
     Alloc::ScratchArena& scratchArena,
-    GpuTaskGraphQueueAssignments& outAssignments,
-    GpuTaskGraphCompilerDetail::DenseDescendantBitMatrix* const denseDesc
+    GpuTaskGraphCompilerDetail::DenseDescendantBitMatrix* const denseDesc,
+    GpuTaskGraphQueueAssignments& outAssignments
 )const{
     using namespace GpuTaskGraphCompilerDetail;
 
@@ -202,7 +202,7 @@ b8 GpuTaskGraphCompiler::assignQueuesInternal(
         }
     }
     Vector<GpuTaskQueuePlacementGroup, Alloc::ScratchArena> groups(scratchArena);
-    const auto placementGroups = BuildQueuePlacementGroups(graph, analysis, topology, scratchArena, groups, &legalityCache, ownershipTracker);
+    const auto placementGroups = BuildQueuePlacementGroups(groups, graph, analysis, topology, scratchArena, &legalityCache, ownershipTracker);
     if(!placementGroups){
         outAssignments.m_diagnostic = placementGroups.error();
         return false;
@@ -257,7 +257,7 @@ b8 GpuTaskGraphCompiler::assignQueuesInternal(
         }
     }
     GpuTaskSchedulingReachability schedulingReachability(scratchArena);
-    if(needsSchedulingReachability && !BuildGpuTaskSchedulingReachability(graph, analysis, schedulingReachability, denseDesc))
+    if(needsSchedulingReachability && !BuildGpuTaskSchedulingReachability(schedulingReachability, graph, analysis, denseDesc))
         return fail(GpuTaskGraphQueueAssignmentStatus::InvalidGraphAnalysis);
     GpuTaskQueueScoringData scoringData(scratchArena, graph, analysis, schedulingReachability, options, &topology, hasNonHazardDomainResource);
 

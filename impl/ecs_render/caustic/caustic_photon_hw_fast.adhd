@@ -153,7 +153,7 @@ void NwbCausticFastTracePhoton(
             }
         }
 #endif
-        if(!NwbCausticFastBackShiftOrigin(combinedMin, combinedMax, origin, direction, backShiftDistance)){
+        if(!NwbCausticFastBackShiftOrigin(combinedMin, combinedMax, direction, origin, backShiftDistance)){
             outDefer = true;
             return;
         }

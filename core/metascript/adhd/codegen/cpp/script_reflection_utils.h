@@ -57,10 +57,9 @@ struct ReflectedScriptFieldItem{
     for(const FieldDecl* field : decl.orderedFields){
         if(!field || field->isStatic || !IsFieldReflected(*field) || !field->type)
             continue;
-        ClassifiedLogicFieldType info;
-        if(!ClassifyLogicReflectedFieldType(*field->type, symbols, info, allowAssetRefList))
-            continue;
-        reflectedFields.push_back(ReflectedScriptFieldItem{ field, info });
+        const auto info = ClassifyLogicReflectedFieldType(*field->type, symbols, allowAssetRefList);
+        if(info)
+            reflectedFields.push_back(ReflectedScriptFieldItem{ field, *info });
     }
     return reflectedFields;
 }

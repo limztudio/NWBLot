@@ -240,8 +240,8 @@ EntityID SpawnTestbedRagdollEntity(mut World world, const VectorSingle pos, cons
 EntityID SpawnTestbedVehicleEntity(
     const TestbedPrefabs prefabs,
     const AssetManager assetManager,
-    mut World world,
     const VectorSingle pos,
+    mut World world,
     mut Vector<EntityID> outEntities
 ){
     TransformComponent chassisXf;
@@ -456,7 +456,7 @@ void SpawnTestbedItem(
         TrackSpawnedTestbedEntity(id, allEntities, outSelectedEntity);
     }
     else if(kind == TestbedSpawnKind::Vehicle){
-        const EntityID vehId = SpawnTestbedVehicleEntity(prefabs, assetManager, world, spawnPos, allEntities);
+        const EntityID vehId = SpawnTestbedVehicleEntity(prefabs, assetManager, spawnPos, world, allEntities);
         if(vehId.valid()){
             refs.vehicleEntity = vehId;
             TrackSpawnedTestbedEntity(vehId, allEntities, outSelectedEntity);

@@ -95,10 +95,10 @@ Expected<GpuTaskId> DeclareReflectionDepthPyramidTasks(
     const ReflectionDepthPyramidSnapshot pyramid,
     const GpuGraphResourceId sourceDepthResource,
     const GpuTaskId initialDependency,
+    const b8 allowAsyncCompute,
     mut GpuTaskGraph graph,
     mut GraphicsRuntime graphics,
     mut GpuKernelPipelineCache pipelineCache,
-    const b8 allowAsyncCompute,
     mut GpuGraphResourceId outDepthPyramid
 ){
     GpuTaskSchedulingHint depthScheduling = ReflectionGraphicsComputeScheduling(GpuTaskCostHint::Medium, true);

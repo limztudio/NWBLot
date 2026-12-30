@@ -46,7 +46,6 @@ class SurfelTraceHwStreamCsgPipeline{
         NwbGiHwTraceBackend backend;
         backend.tlas = tlas;
         NwbSurfelTraceStreamRayDispatch<NwbGiHwTraceBackend>(
-            backend,
             groupID,
             groupThreadID,
             constantsBuffer,
@@ -60,6 +59,7 @@ class SurfelTraceHwStreamCsgPipeline{
             streamRayList,
             partialStates,
             streamRayArgs,
+            backend,
             counter,
             streamRayResults,
             fallbackRayList,

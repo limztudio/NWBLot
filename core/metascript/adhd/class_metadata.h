@@ -81,10 +81,10 @@ struct ClassMetadataOptions{
 class ClassMetadataExtractor final{
 public:
     [[nodiscard]] static b8 ExtractFromSource(
-        MStringView sourceText,
         MetaArena& arena,
         MVector<ExtractedClassMetadata>& outClasses,
         MVector<ParseError>& outErrors,
+        MStringView sourceText,
         const ClassMetadataOptions& options = {}
     );
 };

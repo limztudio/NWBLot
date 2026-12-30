@@ -70,7 +70,9 @@ static_assert(!s_InvalidWideName && s_InvalidWideName.error() == NameTextError::
 
 class MutableSymbolText{
 public:
-    explicit MutableSymbolText(Span<char> bytes)noexcept : m_bytes(bytes){}
+    explicit MutableSymbolText(Span<char> bytes)noexcept
+        : m_bytes(bytes)
+    {}
 
 
 public:
@@ -86,10 +88,8 @@ class ScopedNameCallbacks final : NoCopy{
 public:
     template<typename Probe>
     explicit ScopedNameCallbacks(Probe& probe){
-        SetNameSymbolRecordCallback([](const NameHash&, AStringView, void* context){
-            static_cast<Probe*>(context)->record();
-        }, &probe);
-        SetNameSymbolResolveCallback([](void* context, char* text, usize capacity, const NameHash&){
+        SetNameSymbolRecordCallback([](const NameHash&, AStringView, void* context){ static_cast<Probe*>(context)->record(); }, &probe);
+        SetNameSymbolResolveCallback([](char* text, usize capacity, const NameHash&, void* context){
             MutableSymbolText output(Span<char>(text, capacity));
             return static_cast<Probe*>(context)->resolve(output);
         }, &probe);

@@ -233,7 +233,7 @@ void GpuRoutingCheckIndexedScores<const usize TaskCount>(const GpuRoutingPartial
 
     TestScratchArena scratch = TestScratchArena(s_TaskGraphScratchArena);
     GpuTaskSchedulingReachability reachability = GpuTaskSchedulingReachability(scratch.scratchArena);
-    ASSERT_TRUE(BuildGpuTaskSchedulingReachability(view, analysis, reachability));
+    ASSERT_TRUE(BuildGpuTaskSchedulingReachability(reachability, view, analysis));
     GpuTaskQueueScoringData scoringData = GpuTaskQueueScoringData(
         scratch.scratchArena,
         view,
@@ -254,7 +254,7 @@ void GpuRoutingCheckIndexedScores<const usize TaskCount>(const GpuRoutingPartial
     }
     scoringData.rebuildAssignmentLoads(assignments, topology);
     ScratchStorageVector<GpuTaskQueuePlacementGroup> groups = ScratchStorageVector<GpuTaskQueuePlacementGroup>(scratch.scratchArena);
-    ASSERT_TRUE(BuildQueuePlacementGroups(view, analysis, topology, scratch.scratchArena, groups).has_value());
+    ASSERT_TRUE(BuildQueuePlacementGroups(groups, view, analysis, topology, scratch.scratchArena).has_value());
 
     Vector<Array<b8, TaskCount>> reachable = Vector<Array<b8, TaskCount>>();
     reachable.resize(TaskCount);
@@ -1016,7 +1016,7 @@ void VerifyGpuRouting_SparsePartialRowsAndDenseThresholdsBoundPeakScratch(){
         TestScratchArena scratch = TestScratchArena(s_TaskGraphScratchArena);
         GpuTaskSchedulingReachability reachability = GpuTaskSchedulingReachability(scratch.scratchArena);
         ASSERT_EQ(scratch.scratchArena.memoryStats().usedBytes, reachabilityBookkeepingBytes);
-        ASSERT_TRUE(BuildGpuTaskSchedulingReachability(view, analysis, reachability));
+        ASSERT_TRUE(BuildGpuTaskSchedulingReachability(reachability, view, analysis));
         const usize wordsPerRow = (testCase.taskCount + bitsPerWord - 1u) / bitsPerWord;
         const usize matrixBytes = testCase.taskCount * wordsPerRow * 8u;
         const usize denseBytes = matrixBytes + testCase.taskCount * s_DenseReachabilityTaskMetadataBytes;
@@ -1061,7 +1061,7 @@ void VerifyGpuRouting_RebuildingRelationsClearsCompactedDenseOrderedAndFailedSta
         GpuTaskGraphAnalysis analysis = GpuTaskGraphAnalysis(testArena.arena);
         ASSERT_TRUE(Analyze(graph, scratch, analysis));
         const GpuTaskGraphDeclarationReadView view = GpuTaskGraphDeclarationReadView(graph);
-        ASSERT_TRUE(BuildGpuTaskSchedulingReachability(view, analysis, reachability));
+        ASSERT_TRUE(BuildGpuTaskSchedulingReachability(reachability, view, analysis));
         for(usize source = 0u; source < taskCount; ++source){
             for(usize destination = 0u; destination < taskCount; ++destination){
                 const GpuTaskId from = view.taskAt(source).id;
@@ -1081,7 +1081,7 @@ void VerifyGpuRouting_RebuildingRelationsClearsCompactedDenseOrderedAndFailedSta
     ASSERT_FALSE(TestHasFatalFailure());
     const GpuTaskGraphDeclarationReadView view = GpuTaskGraphDeclarationReadView(graph);
     GpuTaskGraphAnalysis invalidAnalysis = GpuTaskGraphAnalysis(testArena.arena);
-    EXPECT_FALSE(BuildGpuTaskSchedulingReachability(view, invalidAnalysis, reachability));
+    EXPECT_FALSE(BuildGpuTaskSchedulingReachability(reachability, view, invalidAnalysis));
     EXPECT_FALSE(reachability.reaches(view.taskAt(512u).id, view.taskAt(511u).id));
     EXPECT_FALSE(reachability.transitivelyIndependent(view.taskAt(0u).id, view.taskAt(1u).id));
 }
@@ -1101,7 +1101,7 @@ void VerifyGpuRouting_PartialAssignmentsExcludeRelatedTasksWithoutRequiringOwnAs
     const GpuPhysicalQueueTopology topology = MakeTopology(queues);
     TestScratchArena scratch = TestScratchArena(s_TaskGraphScratchArena);
     GpuTaskSchedulingReachability reachability = GpuTaskSchedulingReachability(scratch.scratchArena);
-    ASSERT_TRUE(BuildGpuTaskSchedulingReachability(view, analysis, reachability));
+    ASSERT_TRUE(BuildGpuTaskSchedulingReachability(reachability, view, analysis));
     GpuTaskQueueScoringData scoringData = GpuTaskQueueScoringData(
         scratch.scratchArena,
         view,
@@ -1262,7 +1262,7 @@ void VerifyGpuRouting_OrderedAndUnusedReachabilityAvoidMaskAllocationsAcrossQueu
         TestScratchArena scratch = TestScratchArena(s_TaskGraphScratchArena);
         GpuTaskSchedulingReachability reachability = GpuTaskSchedulingReachability(scratch.scratchArena);
         if(buildReachability){
-            ASSERT_TRUE(BuildGpuTaskSchedulingReachability(view, analysis, reachability));
+            ASSERT_TRUE(BuildGpuTaskSchedulingReachability(reachability, view, analysis));
             ASSERT_FALSE(reachability.mayContainIndependentTasks());
         }
         Array<GpuPhysicalQueueInfo, 2> queues = Array<GpuPhysicalQueueInfo, 2>();
@@ -1611,7 +1611,7 @@ void VerifyGpuRouting_SerialSchedulingReachabilityPreservesStrictQueriesAcrossRe
     ASSERT_TRUE(Analyze(graph, scratch, analysis));
     GpuTaskSchedulingReachability reachability = GpuTaskSchedulingReachability(scratch.scratchArena);
     const GpuTaskGraphDeclarationReadView declarations = GpuTaskGraphDeclarationReadView(graph);
-    ASSERT_TRUE(BuildGpuTaskSchedulingReachability(declarations, analysis, reachability));
+    ASSERT_TRUE(BuildGpuTaskSchedulingReachability(reachability, declarations, analysis));
     for(usize sourceIndex = 0u; sourceIndex < taskCount; ++sourceIndex){
         for(usize destinationIndex = 0u; destinationIndex < taskCount; ++destinationIndex){
             EXPECT_EQ(reachability.reaches(tasks[sourceIndex], tasks[destinationIndex]), sourceIndex < destinationIndex);
@@ -1676,16 +1676,16 @@ void VerifyGpuRouting_SerialSchedulingReachabilityPreservesStrictQueriesAcrossRe
     GpuTaskGraphAnalysis partialAnalysis = GpuTaskGraphAnalysis(testArena.arena);
     ASSERT_TRUE(Analyze(partialGraph, scratch, partialAnalysis));
     const GpuTaskGraphDeclarationReadView partialDeclarations = GpuTaskGraphDeclarationReadView(partialGraph);
-    ASSERT_TRUE(BuildGpuTaskSchedulingReachability(partialDeclarations, partialAnalysis, reachability));
+    ASSERT_TRUE(BuildGpuTaskSchedulingReachability(reachability, partialDeclarations, partialAnalysis));
     EXPECT_TRUE(reachability.reaches(producer, consumer));
     EXPECT_FALSE(reachability.reaches(consumer, producer));
     EXPECT_TRUE(reachability.transitivelyIndependent(producer, independent));
     EXPECT_FALSE(reachability.reaches(tasks[0u], tasks[taskCount - 1u]));
 
-    ASSERT_TRUE(BuildGpuTaskSchedulingReachability(declarations, analysis, reachability));
+    ASSERT_TRUE(BuildGpuTaskSchedulingReachability(reachability, declarations, analysis));
     EXPECT_TRUE(reachability.reaches(tasks[0u], tasks[taskCount - 1u]));
     EXPECT_FALSE(reachability.transitivelyIndependent(tasks[0u], tasks[taskCount - 1u]));
-    EXPECT_FALSE(BuildGpuTaskSchedulingReachability(declarations, partialAnalysis, reachability));
+    EXPECT_FALSE(BuildGpuTaskSchedulingReachability(reachability, declarations, partialAnalysis));
     EXPECT_FALSE(reachability.reaches(tasks[0u], tasks[taskCount - 1u]));
     EXPECT_FALSE(reachability.transitivelyIndependent(tasks[0u], tasks[taskCount - 1u]));
 }

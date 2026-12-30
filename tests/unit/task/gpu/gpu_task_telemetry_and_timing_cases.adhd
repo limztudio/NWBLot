@@ -508,10 +508,10 @@ void VerifyGpuTelemetry_TerminalFinalizationReachabilityCrossesPackedWordBoundar
 
         GpuTaskId terminalReader = GpuTaskId();
         const Expected<ExternalFinalReadPair> pairResult = AddExternalFinalReadPairWithTerminalReader(
-            graph,
             range,
             s_GpuCaseTaskGraphTerminalPackedReachabilityReader,
             "Terminal Packed Reachability Reader",
+            graph,
             terminalReader
         );
         ASSERT_TRUE(pairResult.has_value());
@@ -845,7 +845,7 @@ void VerifyGpuTelemetry_RanksEqualDurationsAfterShorterCandidateAppears(){
     candidateOrders[4u][3u] = 4u;
 
     GpuTaskSchedulingReachability reachability = GpuTaskSchedulingReachability(scratch.scratchArena);
-    ASSERT_TRUE(BuildGpuTaskSchedulingReachability(declarations, analysis, reachability));
+    ASSERT_TRUE(BuildGpuTaskSchedulingReachability(reachability, declarations, analysis));
     GpuTaskQueueScoringData scoringData = GpuTaskQueueScoringData(
         scratch.scratchArena,
         declarations,

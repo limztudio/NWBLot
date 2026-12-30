@@ -772,7 +772,7 @@ void VerifyGpuSubmission_PackedSchedulingReachabilityPreservesStrictClosureAcros
         u64 graphGeneration = 0u;
         {
             const GpuTaskGraphDeclarationReadView declarations = GpuTaskGraphDeclarationReadView(graph);
-            ASSERT_TRUE(BuildGpuTaskSchedulingReachability(declarations, analysis, reachability));
+            ASSERT_TRUE(BuildGpuTaskSchedulingReachability(reachability, declarations, analysis));
             graphGeneration = declarations.generation();
         }
 
@@ -821,7 +821,7 @@ void VerifyGpuSubmission_PackedSchedulingReachabilityPreservesStrictClosureAcros
             GpuTaskGraphAnalysis emptyAnalysis = GpuTaskGraphAnalysis(testArena.arena);
             ASSERT_TRUE(Analyze(emptyGraph, operationScratch, emptyAnalysis));
             const GpuTaskGraphDeclarationReadView declarations = GpuTaskGraphDeclarationReadView(emptyGraph);
-            ASSERT_TRUE(BuildGpuTaskSchedulingReachability(declarations, emptyAnalysis, reachability));
+            ASSERT_TRUE(BuildGpuTaskSchedulingReachability(reachability, declarations, emptyAnalysis));
             EXPECT_FALSE(reachability.reaches(tasks[0u], tasks[lastEvenTask]));
             EXPECT_FALSE(reachability.transitivelyIndependent(tasks[0u], tasks[lastOddTask]));
             EXPECT_TRUE(declarations.valid());

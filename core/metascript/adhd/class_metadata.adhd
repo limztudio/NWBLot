@@ -27,10 +27,7 @@ extern class AdhdClassMetadataOptions{
 };
 
 [cpp_name("::NWB::Core::Metascript::Adhd::ClassMetadataExtractor::ExtractFromSource")]
-extern b8 ReadAdhdClassMetadata(
-    const StringView text, mut GlobalAllocator storage, mut AdhdCompilerList<CompilerClassMetadata> classes,
-    mut AdhdCompilerList<MetascriptParseError> errors, const AdhdClassMetadataOptions options
-);
+extern b8 ReadAdhdClassMetadata(mut GlobalAllocator storage, mut AdhdCompilerList<CompilerClassMetadata> classes, mut AdhdCompilerList<MetascriptParseError> errors, const StringView text, const AdhdClassMetadataOptions options);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

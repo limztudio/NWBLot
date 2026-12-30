@@ -65,7 +65,7 @@ b8 ReadOwnedDualArrayStagingSlice<T>(
     mut StagingTextureHandle staging,
     mut Span<T> allTexels
 ){
-    return device.readStagingTexture(staging.deref(), slice, allTexels.subspan(offset, count));
+    return device.readStagingTexture(allTexels.subspan(offset, count), staging.deref(), slice);
 }
 
 b8 FinishOwnedDualTexture2DArrayMappedReadback<T>(

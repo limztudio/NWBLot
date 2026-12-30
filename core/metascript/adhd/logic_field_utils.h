@@ -62,14 +62,9 @@ struct ClassifiedLogicFieldType{
     return "::NWB::Core::ECS::LogicFieldKind::None";
 }
 
-[[nodiscard]] inline b8 ResolveAssetRefTargetTypeName(
-    const TypeRef& assetRefType,
-    const SymbolTable& symbols,
-    MStringView& outAssetTypeName,
-    b8& outHasDeclaredAssetType
-)noexcept{
+[[nodiscard]] inline Expected<ClassifiedLogicFieldType> ClassifyAssetRefField(const TypeRef& assetRefType, const SymbolTable& symbols, const ECS::LogicFieldKind::Enum kind)noexcept{
     if(assetRefType.templateArgs.size() != 1u || !assetRefType.templateArgs[0].type)
-        return false;
+        return MakeUnexpected(Failure{});
     const MStringView targetName = symbols.resolveBaseTypeName(assetRefType.templateArgs[0].type->name);
     MStringView assetTypeText = targetName;
     b8 hasDeclaredAssetType = false;
@@ -81,65 +76,38 @@ struct ClassifiedLogicFieldType{
         assetTypeText = targetIface->assetTypeName;
         hasDeclaredAssetType = true;
     }
-    outAssetTypeName = assetTypeText;
-    outHasDeclaredAssetType = hasDeclaredAssetType;
-    return true;
+    return ClassifiedLogicFieldType{ .kind = kind, .auxTypeName = assetTypeText, .hasDeclaredAssetType = hasDeclaredAssetType };
 }
 
-[[nodiscard]] inline b8 ClassifyLogicReflectedFieldType(
-    const TypeRef& fieldType,
-    const SymbolTable& symbols,
-    ClassifiedLogicFieldType& outInfo,
-    const b8 allowAssetRefList = false
-)noexcept{
-    outInfo = {};
+[[nodiscard]] inline Expected<ClassifiedLogicFieldType> ClassifyLogicReflectedFieldType(const TypeRef& fieldType, const SymbolTable& symbols, const b8 allowAssetRefList = false)noexcept{
     if(symbols.resolveRefMode(&fieldType) != ParamPassingMode::None || fieldType.isFuncType || fieldType.isAuto)
-        return false;
+        return MakeUnexpected(Failure{});
 
     const TypeRef* const unwrapped = symbols.unwrapTypeAlias(&fieldType);
     if(!unwrapped || unwrapped->refMode != ParamPassingMode::None || unwrapped->isFuncType || unwrapped->isAuto)
-        return false;
+        return MakeUnexpected(Failure{});
 
     const MStringView baseName = symbols.resolveBaseTypeName(unwrapped->name);
-    if(baseName == "AssetRef"){
-        MStringView assetTypeText;
-        b8 hasDeclaredAssetType = false;
-        if(!ResolveAssetRefTargetTypeName(*unwrapped, symbols, assetTypeText, hasDeclaredAssetType))
-            return false;
-        outInfo.kind = ECS::LogicFieldKind::AssetRef;
-        outInfo.auxTypeName = assetTypeText;
-        outInfo.hasDeclaredAssetType = hasDeclaredAssetType;
-        return true;
-    }
+    if(baseName == "AssetRef")
+        return ClassifyAssetRefField(*unwrapped, symbols, ECS::LogicFieldKind::AssetRef);
 
     if(allowAssetRefList && baseName == "Vector" && unwrapped->templateArgs.size() == 1u && unwrapped->templateArgs[0].type){
         const TypeRef* const elemType = symbols.unwrapTypeAlias(unwrapped->templateArgs[0].type);
         if(elemType && elemType->refMode == ParamPassingMode::None && !elemType->isFuncType && !elemType->isAuto){
             const MStringView elemBase = symbols.resolveBaseTypeName(elemType->name);
-            if(elemBase == "AssetRef"){
-                MStringView assetTypeText;
-                b8 hasDeclaredAssetType = false;
-                if(!ResolveAssetRefTargetTypeName(*elemType, symbols, assetTypeText, hasDeclaredAssetType))
-                    return false;
-                outInfo.kind = ECS::LogicFieldKind::AssetRefList;
-                outInfo.auxTypeName = assetTypeText;
-                outInfo.hasDeclaredAssetType = hasDeclaredAssetType;
-                return true;
-            }
+            if(elemBase == "AssetRef")
+                return ClassifyAssetRefField(*elemType, symbols, ECS::LogicFieldKind::AssetRefList);
         }
-        return false;
+        return MakeUnexpected(Failure{});
     }
 
     if(!unwrapped->templateArgs.empty())
-        return false;
+        return MakeUnexpected(Failure{});
 
     if(const EnumDecl* const enumDecl = symbols.findEnum(baseName)){
         if(enumDecl->isFlag)
-            return false;
-        outInfo.kind = ECS::LogicFieldKind::EnumValue;
-        outInfo.auxTypeName = enumDecl->name;
-        outInfo.enumDecl = enumDecl;
-        return true;
+            return MakeUnexpected(Failure{});
+        return ClassifiedLogicFieldType{ .kind = ECS::LogicFieldKind::EnumValue, .auxTypeName = enumDecl->name, .enumDecl = enumDecl };
     }
 
     struct Mapping{
@@ -177,11 +145,10 @@ struct ClassifiedLogicFieldType{
 
     for(const Mapping& entry : s_Mappings){
         if(baseName == entry.name){
-            outInfo.kind = entry.kind;
-            return true;
+            return ClassifiedLogicFieldType{ .kind = entry.kind };
         }
     }
-    return false;
+    return MakeUnexpected(Failure{});
 }
 
 

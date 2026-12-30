@@ -41,8 +41,8 @@ class NwbCausticFastSplat{
 b8 NwbCausticFastBackShiftOrigin(
     const VectorSingle combinedMin,
     const VectorSingle combinedMax,
-    mut VectorSingle ioOrigin,
     const VectorSingle direction,
+    mut VectorSingle ioOrigin,
     mut f32 outBackShiftDistance
 ){
     const VectorSingle sceneCenter = (combinedMin + combinedMax) * 0.5f;

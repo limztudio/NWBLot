@@ -406,13 +406,13 @@ inline void RunExtractMaterialMetadata(
     MetaApi::MVector<CompilerApi::ExtractedMaterialInterface> interfaces(arena);
     MetaApi::MVector<MetaApi::ParseError> errors(arena);
     const b8 extracted = CompilerApi::MaterialMetadataExtractor::ExtractFromSource(
+        arena,
+        interfaces,
+        errors,
         source,
         virtualPath,
         {},
-        false,
-        arena,
-        interfaces,
-        errors
+        false
     );
     out.errorCount = errors.size();
     if(!errors.empty())
@@ -667,7 +667,7 @@ inline void RunExtractClassMetadata(
 
     MetaApi::MVector<CompilerApi::ExtractedClassMetadata> classes(arena);
     MetaApi::MVector<MetaApi::ParseError> errors(arena);
-    const b8 extracted = CompilerApi::ClassMetadataExtractor::ExtractFromSource(source, arena, classes, errors);
+    const b8 extracted = CompilerApi::ClassMetadataExtractor::ExtractFromSource(arena, classes, errors, source);
     out.errorCount = errors.size();
     if(!errors.empty())
         out.firstError.assign(errors[0].message.data(), errors[0].message.size());

@@ -598,7 +598,7 @@ void CreateShowcasePhysicsScene(
     }
 
     {
-        const EntityID vehId = SpawnTestbedVehicleEntity(prefabs, assetManager, world, VectorSingle(4.0f, 0.9f, -3.4f, 0.0f), outEntities);
+        const EntityID vehId = SpawnTestbedVehicleEntity(prefabs, assetManager, VectorSingle(4.0f, 0.9f, -3.4f, 0.0f), world, outEntities);
         if(vehId.valid()){
             Entity vehEnt = world.entity(vehId);
             mut VehicleComponent vc = vehEnt.getComponent<VehicleComponent>();

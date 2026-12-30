@@ -185,7 +185,7 @@ void NwbLightSpaceLoadEventHeader(const GpuBuffer<u32> events, const LightSpaceV
     outInstanceAndFacing = events.loadUniform(primaryBase + 1u);
 }
 
-void NwbLightSpaceLoadEventHeaderMut(mut GpuBuffer<u32> events, const LightSpaceViewGpu view, const u32x2u pixel, const u32 eventIndex, out f32 outDepth, out u32 outInstanceAndFacing){
+void NwbLightSpaceLoadEventHeaderMut(const LightSpaceViewGpu view, const u32x2u pixel, const u32 eventIndex, mut GpuBuffer<u32> events, out f32 outDepth, out u32 outInstanceAndFacing){
     const u32 primaryBase = NwbLightSpaceEventPrimaryBase(view, pixel, eventIndex);
     outDepth = AsFloat(events.loadUniform(primaryBase + 0u));
     outInstanceAndFacing = events.loadUniform(primaryBase + 1u);

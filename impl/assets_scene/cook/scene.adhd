@@ -296,92 +296,91 @@ Expected<ActiveCameraComponentCookEntry> ParseActiveCameraComponentCookMetadata(
     return entry;
 }
 
-b8 ReadRawLogicVariable(const Path file, const StringView key, const MetascriptValue val, mut RawLogicVariableEntry outVar, const b8 allowStringList){
-    if(key.empty() || !outVar.fieldName.assign(key)){
+Expected<RawLogicVariableEntry> ReadRawLogicVariable(const Path file, const StringView key, const MetascriptValue val, const b8 allowStringList){
+    RawLogicVariableEntry variable;
+    if(key.empty() || !variable.fieldName.assign(key)){
         error("{} '{}': variable name '{}' is empty or exceeds LogicText capacity", s_LogicDiagnosticPrefix, PathToString(file), key);
-        return false;
+        return MakeUnexpected(Failure());
     }
     if(val.isInteger()){
-        outVar.rawKind = RawLogicVariableKind::Integer;
-        outVar.intValue = val.asInteger();
-        return true;
+        variable.rawKind = RawLogicVariableKind::Integer;
+        variable.intValue = val.asInteger();
+        return variable;
     }
     if(val.isDouble()){
-        outVar.rawKind = RawLogicVariableKind::Float;
-        outVar.floatValue = val.asDouble();
-        if(!IsFinite(VectorDouble(outVar.floatValue, 0.0, 0.0, 0.0).x)){
+        variable.rawKind = RawLogicVariableKind::Float;
+        variable.floatValue = val.asDouble();
+        if(!IsFinite(VectorDouble(variable.floatValue, 0.0, 0.0, 0.0).x)){
             error("{} '{}': variable '{}' float value must be finite", s_LogicDiagnosticPrefix, PathToString(file), key);
-            return false;
+            return MakeUnexpected(Failure());
         }
-        return true;
+        return variable;
     }
     if(val.isString()){
-        outVar.rawKind = RawLogicVariableKind::String;
-        if(!outVar.textValue.assign(val.asString())){
+        variable.rawKind = RawLogicVariableKind::String;
+        if(!variable.textValue.assign(val.asString())){
             error("{} '{}': variable '{}' string exceeds LogicText capacity", s_LogicDiagnosticPrefix, PathToString(file), key);
-            return false;
+            return MakeUnexpected(Failure());
         }
-        return true;
+        return variable;
     }
     if(val.isList()){
         const Span<MetascriptValue> items = val.listView();
         if(allowStringList){
             if(items.empty()){
-                outVar.rawKind = RawLogicVariableKind::StringList;
-                outVar.listStrings.clear();
-                return true;
+                variable.rawKind = RawLogicVariableKind::StringList;
+                return variable;
             }
             if(items[0u].isString()){
-                outVar.rawKind = RawLogicVariableKind::StringList;
-                outVar.listStrings.clear();
-                outVar.listStrings.reserve(items.size());
+                variable.rawKind = RawLogicVariableKind::StringList;
+                variable.listStrings.reserve(items.size());
                 for(usize i = 0u; i < items.size(); ++i){
                     if(!items[i].isString()){
                         error("{} '{}': variable '{}' string list elements must all be strings", s_SceneDiagnosticPrefix, PathToString(file), key);
-                        return false;
+                        return MakeUnexpected(Failure());
                     }
                     LogicText text;
                     if(!text.assign(items[i].asString())){
                         error("{} '{}': variable '{}' string list item exceeds LogicText capacity", s_SceneDiagnosticPrefix, PathToString(file), key);
-                        return false;
+                        return MakeUnexpected(Failure());
                     }
-                    outVar.listStrings.push_back(text);
+                    variable.listStrings.push_back(text);
                 }
-                return true;
+                return variable;
             }
         }
         if(items.empty() || items.size() > 4u){
             error("{} '{}': variable '{}' list must have 1..4 numeric elements", s_LogicDiagnosticPrefix, PathToString(file), key);
-            return false;
+            return MakeUnexpected(Failure());
         }
-        outVar.rawKind = RawLogicVariableKind::NumericList;
-        outVar.listCount = cast<u32>(items.size());
+        variable.rawKind = RawLogicVariableKind::NumericList;
+        variable.listCount = cast<u32>(items.size());
         for(usize i = 0u; i < items.size(); ++i){
             const MetascriptValue item = items[i];
             if(item.isInteger()){
-                outVar.listIsFloat[i] = 0u;
-                outVar.listInts[i] = item.asInteger();
-                outVar.listFloats[i] = cast<f64>(item.asInteger());
+                variable.listIsFloat[i] = 0u;
+                variable.listInts[i] = item.asInteger();
+                variable.listFloats[i] = cast<f64>(item.asInteger());
             }
             else if(item.isDouble()){
                 const f64 fv = item.asDouble();
                 if(!IsFinite(VectorDouble(fv, 0.0, 0.0, 0.0).x)){
                     error("{} '{}': variable '{}' list element must be finite", s_LogicDiagnosticPrefix, PathToString(file), key);
-                    return false;
+                    return MakeUnexpected(Failure());
                 }
-                outVar.listIsFloat[i] = 1u;
-                outVar.listFloats[i] = fv;
-                outVar.listInts[i] = 0;
+                variable.listIsFloat[i] = 1u;
+                variable.listFloats[i] = fv;
+                variable.listInts[i] = 0;
             }
             else{
                 error("{} '{}': variable '{}' list elements must be numeric", s_LogicDiagnosticPrefix, PathToString(file), key);
-                return false;
+                return MakeUnexpected(Failure());
             }
         }
-        return true;
+        return variable;
     }
     error("{} '{}': variable '{}' has unsupported value type", s_LogicDiagnosticPrefix, PathToString(file), key);
-    return false;
+    return MakeUnexpected(Failure());
 }
 
 Expected<LogicComponentCookEntry> ParseLogicComponentCookMetadata(const Name logicTypeName, const Name path, const Path file, const MetascriptValue value){
@@ -419,12 +418,12 @@ Expected<LogicComponentCookEntry> ParseLogicComponentCookMetadata(const Name log
                 return false;
             }
         }
-        RawLogicVariableEntry rawVar;
-        if(!ReadRawLogicVariable(fileRef, key, val, rawVar, false)){
+        const auto variable = ReadRawLogicVariable(fileRef, key, val, false);
+        if(!variable.has_value()){
             varsOk = false;
             return false;
         }
-        entry.rawVariables.push_back(rawVar);
+        entry.rawVariables.push_back(variable.value());
         return true;
     });
     if(!varsOk)
@@ -969,12 +968,12 @@ b8 ReadSceneSubsystemEntries(const Path file, const MetascriptValue value, mut V
                         return false;
                     }
                 }
-                RawLogicVariableEntry rawVar;
-                if(!ReadRawLogicVariable(fileRef, key, val, rawVar, true)){
+                const auto variable = ReadRawLogicVariable(fileRef, key, val, true);
+                if(!variable.has_value()){
                     varsOk = false;
                     return false;
                 }
-                entry.rawVariables.push_back(rawVar);
+                entry.rawVariables.push_back(variable.value());
                 return true;
             });
             if(!varsOk)

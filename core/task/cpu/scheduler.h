@@ -747,7 +747,7 @@ private:
     void activateDequeuedReadyNodeLocked(usize queueIndex, ReadyQueue& queue, TaskMeta& meta, TaskMeta*& outMeta)noexcept;
     [[nodiscard]] u32 claimTaskLocked(u16 candidateMask, CpuAffinity::Enum affinity, ScopeWait* preferredScope, TaskMeta*& outMeta)noexcept;
     [[nodiscard]] ParallelRangeGroup* claimRangeLocked(u16 eligibleMask, ScopeWait* preferredScope)noexcept;
-    [[nodiscard]] b8 claimNextLocked(ScopeWait* preferredScope, ClaimedExecution& outClaim, CpuAffinity::Enum affinity, b8 mainThread, b8 executing, b8 cooperative, usize workerIndex, b8 countDepth = true)noexcept;
+    [[nodiscard]] b8 claimNextLocked(ClaimedExecution& outClaim, ScopeWait* preferredScope, CpuAffinity::Enum affinity, b8 mainThread, b8 executing, b8 cooperative, usize workerIndex, b8 countDepth = true)noexcept;
     [[nodiscard]] u32 findScopeReadyLocked(usize queue, ScopeWait& wait, u32& previous)noexcept;
     void invalidateScopeSearchLocked(b8 publication)noexcept;
     void ensureSearchBuffersLocked();

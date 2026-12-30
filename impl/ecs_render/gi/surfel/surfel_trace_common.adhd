@@ -146,7 +146,6 @@ void NwbSurfelPrepareRay(
 }
 
 u32 NwbSurfelTracePreparedRay<T : INwbGiTraceBackend>(
-    mut T backend,
     const NwbSurfelConstants constants,
     const GpuBuffer<NwbSurfel> snapshotPool,
     const GpuBuffer<u32> snapshotCellHead,
@@ -159,6 +158,7 @@ u32 NwbSurfelTracePreparedRay<T : INwbGiTraceBackend>(
     const f32 inversePdf,
     const b8 primaryKnownCertified,
     const b8 useCachedHit,
+    mut T backend,
     mut NwbGiTraceHit inOutHit,
     mut GpuBuffer<u32> counter,
     out f32x4 outShR,
@@ -271,8 +271,25 @@ u32 NwbSurfelTraceAndWriteRay<T : INwbGiTraceBackend>(
     f32 obs = 0.0f;
     NwbGiTraceHit traceHit;
     const u32 outcome = NwbSurfelTracePreparedRay<T>(
-        backend, constants, snapshotPool, snapshotCellHead, sceneShading, lightList, materialContextSlots,
-        pos, n, rayDir, inversePdf, false, false, traceHit, counter, shR, shG, shB, obs
+        constants,
+        snapshotPool,
+        snapshotCellHead,
+        sceneShading,
+        lightList,
+        materialContextSlots,
+        pos,
+        n,
+        rayDir,
+        inversePdf,
+        false,
+        false,
+        backend,
+        traceHit,
+        counter,
+        shR,
+        shG,
+        shB,
+        obs
     );
 #if NWB_GI_CSG_FAST
     if(outcome == 2u){
@@ -890,8 +907,25 @@ b8 NwbSurfelTraceIndexedRay<T : INwbGiTraceBackend>(
     f32x4 shB = f32x4(0.0f);
     f32 obs = 0.0f;
     const u32 outcome = NwbSurfelTracePreparedRay<T>(
-        backend, constants, snapshotPool, snapshotCellHead, sceneShading, lightList, materialContextSlots,
-        pos, n, rayDir, inversePdf, primaryKnownCertified, useCachedHit, cachedHit, counter, shR, shG, shB, obs
+        constants,
+        snapshotPool,
+        snapshotCellHead,
+        sceneShading,
+        lightList,
+        materialContextSlots,
+        pos,
+        n,
+        rayDir,
+        inversePdf,
+        primaryKnownCertified,
+        useCachedHit,
+        backend,
+        cachedHit,
+        counter,
+        shR,
+        shG,
+        shB,
+        obs
     );
 #if NWB_GI_CSG_STREAM
     if(shadowClearHint)
@@ -921,7 +955,6 @@ b8 NwbSurfelTraceIndexedRay<T : INwbGiTraceBackend>(
 [groupshared] u32 g_NwbSurfelFallbackBase;
 
 void NwbSurfelTraceStreamRayDispatch<T : INwbGiTraceBackend>(
-    mut T backend,
     const u32x3u groupID,
     const u32x3u groupThreadID,
     const GpuConstant<NwbSurfelConstants> constantsBuffer,
@@ -935,6 +968,7 @@ void NwbSurfelTraceStreamRayDispatch<T : INwbGiTraceBackend>(
     const GpuBuffer<u32> streamRayList,
     const GpuBuffer<NwbSurfelCsgPartialState> partialStates,
     const GpuBuffer<u32> streamRayArgs,
+    mut T backend,
     mut GpuBuffer<u32> counter,
     mut GpuBuffer<NwbSurfelCsgRayResult> streamRayResults,
     mut GpuBuffer<u32> outFallbackRayList,

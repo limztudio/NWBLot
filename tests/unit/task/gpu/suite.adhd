@@ -166,10 +166,10 @@ Expected<ExternalFinalReadPair> AddExternalFinalReadPair(
 }
 
 Expected<ExternalFinalReadPair> AddExternalFinalReadPairWithTerminalReader(
-    mut GpuTaskGraph graph,
     const GpuTaskResourceRange range,
     const Name terminalIdentity,
     const StringView terminalLabel,
+    mut GpuTaskGraph graph,
     mut GpuTaskId outTerminalReader
 ){
     outTerminalReader = GpuTaskId();

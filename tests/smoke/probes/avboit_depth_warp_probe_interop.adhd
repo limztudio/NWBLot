@@ -225,8 +225,8 @@ Expected<GpuTaskId> DeclareDepthWarpBatch(mut DepthWarpProbeBatchTask payload, m
 }
 
 b8 InitializeDepthWarpProbeProject(
-    mut RuntimeContext context,
     const ISceneContext sceneContext,
+    mut RuntimeContext context,
     mut Vector<AvboitDepthWarpCase> cases,
     mut GpuKernelPipelineCache pipelineCache,
     mut BufferHandle outCoverage,

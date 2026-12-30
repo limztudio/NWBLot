@@ -27,13 +27,13 @@ b8 SlangBackend::CheckPortability(
 }
 
 b8 SlangBackend::Emit(
-    const TranslationUnit& unit,
-    const SymbolTable& symbols,
-    const MStringView namespacePath,
     MetaArena& arena,
     MString& outSlang,
     MVector<ParseError>& errors,
     CompiledSlangMetadata* const outMetadata,
+    const TranslationUnit& unit,
+    const SymbolTable& symbols,
+    const MStringView namespacePath,
     const b8 strictHalfRounding,
     const b8 strictRawBufferBounds
 ){

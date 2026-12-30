@@ -395,7 +395,7 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
 
     const auto texCont = scope.submit([device, stagingTex = *stagingReadTex, &texVerified]()noexcept{
         Array<u32, 16u> pixels{};
-        if(!device->readStagingTexture(*stagingTex, Core::TextureSlice(), pixels, 4u * sizeof(u32), 4u))
+        if(!device->readStagingTexture(pixels, *stagingTex, Core::TextureSlice(), 4u * sizeof(u32), 4u))
             return;
         for(const u32 rgba : pixels){
             if(rgba != 0xFF0000FFu)
@@ -800,7 +800,7 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
     Atomic<b8> greenVerified{ false };
     const auto rbCont = scope.submit([device, stagingTex = *stagingTex, &greenVerified]()noexcept{
         Array<u32, 64u> pixels{};
-        if(!device->readStagingTexture(*stagingTex, Core::TextureSlice(), pixels, 8u * sizeof(u32), 8u))
+        if(!device->readStagingTexture(pixels, *stagingTex, Core::TextureSlice(), 8u * sizeof(u32), 8u))
             return;
         for(const u32 rgba : pixels){
             if(rgba != 0xFF00FF00u)

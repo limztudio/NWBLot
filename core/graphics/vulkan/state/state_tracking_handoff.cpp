@@ -71,7 +71,7 @@ void CommandList::setResourceStatesForFramebufferValidated(Framebuffer& framebuf
             retainResource(&texture);
             ResourceStates::Mask subresourceOldState = ResourceStates::Unknown;
             b8 subresourceOldComputeOnly = false;
-            if(m_stateTracker.tryTransitionSingleSubresourceTransientTexture(resolved.baseMipLevel, resolved.baseArraySlice, stateBits, true, false, false, texture, subresourceOldState, subresourceOldComputeOnly, false))
+            if(m_stateTracker.tryTransitionSingleSubresourceTransientTexture(resolved.baseMipLevel, resolved.baseArraySlice, stateBits, true, false, false, false, texture, subresourceOldState, subresourceOldComputeOnly))
                 appendBarrier(VulkanStateTrackingDetail::BuildTextureStateBarrier(texture.m_image, texture.m_aspectMask, resolved, subresourceOldState, stateBits, rayTracingStageAvailable, subresourceOldComputeOnly, false));
             return true;
         }

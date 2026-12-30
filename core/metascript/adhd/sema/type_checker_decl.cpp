@@ -1791,15 +1791,13 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
                         reportError(errors, field->span, "'[logic]' class cannot declare a reflected field named 'enabled' (reserved for logic component enabled state)");
                         ok = false;
                     }
-                    ClassifiedLogicFieldType classified;
-                    if(!ClassifyLogicReflectedFieldType(*field->type, m_symbols, classified)){
+                    if(!ClassifyLogicReflectedFieldType(*field->type, m_symbols)){
                         reportError(errors, field->span, "reflected field type on '[logic]' class is not supported; mark internal fields 'private' or '[transient]'");
                         ok = false;
                     }
                 }
                 if(classDecl.isSubsystem && !field->isStatic && IsFieldReflected(*field)){
-                    ClassifiedLogicFieldType classified;
-                    if(!ClassifyLogicReflectedFieldType(*field->type, m_symbols, classified, true)){
+                    if(!ClassifyLogicReflectedFieldType(*field->type, m_symbols, true)){
                         reportError(errors, field->span, "reflected field type on '[subsystem]' class is not supported; mark internal fields 'private' or '[transient]'");
                         ok = false;
                     }

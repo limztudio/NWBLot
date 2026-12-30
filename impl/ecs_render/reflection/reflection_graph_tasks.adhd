@@ -714,7 +714,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
     GpuGraphResourceId depthPyramid;
     GpuTaskId depthPyramidTask;
     if(screen){
-        const auto depthPyramidTaskResult = DeclareReflectionDepthPyramidTasks(resources.depthPyramid, inputs.opaqueDepth, setupDependency, graph, graphics, reflectionSystem.kernelPipelineCache(), inputs.allowAsyncCompute, depthPyramid);
+        const auto depthPyramidTaskResult = DeclareReflectionDepthPyramidTasks(resources.depthPyramid, inputs.opaqueDepth, setupDependency, inputs.allowAsyncCompute, graph, graphics, reflectionSystem.kernelPipelineCache(), depthPyramid);
         if(!depthPyramidTaskResult.has_value())
             return MakeUnexpected(Failure());
         depthPyramidTask = depthPyramidTaskResult.value();

@@ -325,13 +325,13 @@ public:
     );
 
     [[nodiscard]] static b8 ExtractFromSource(
+        MetaArena& arena,
+        MVector<ExtractedMaterialInterface>& outInterfaces,
+        MVector<ParseError>& outErrors,
         MStringView sourceText,
         MStringView virtualFilePath,
         Span<const MString> macroDefinitions,
         b8 includeImported,
-        MetaArena& arena,
-        MVector<ExtractedMaterialInterface>& outInterfaces,
-        MVector<ParseError>& outErrors,
         IIncludeResolver* includeResolver = nullptr
     );
 };
@@ -340,7 +340,7 @@ public:
     MStringView source, MStringView path, Span<const MString> macros, b8 includeImported, MetaArena& arena,
     MVector<ExtractedMaterialInterface>& interfaces, MVector<ParseError>& errors, IIncludeResolver& resolver
 ){
-    return MaterialMetadataExtractor::ExtractFromSource(source, path, macros, includeImported, arena, interfaces, errors, &resolver);
+    return MaterialMetadataExtractor::ExtractFromSource(arena, interfaces, errors, source, path, macros, includeImported, &resolver);
 }
 
 void ResolveMaterialTypes(MetaArena& arena, TranslationUnit& unit, const SymbolTable& symbols, b8 synthesizeHostTypes);

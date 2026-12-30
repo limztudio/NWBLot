@@ -37,13 +37,13 @@ namespace SlangBackend{
 );
 
 [[nodiscard]] b8 Emit(
-    const TranslationUnit& unit,
-    const SymbolTable& symbols,
-    MStringView namespacePath,
     MetaArena& arena,
     MString& outSlang,
     MVector<ParseError>& errors,
-    CompiledSlangMetadata* outMetadata = nullptr,
+    CompiledSlangMetadata* outMetadata,
+    const TranslationUnit& unit,
+    const SymbolTable& symbols,
+    MStringView namespacePath,
     b8 strictHalfRounding = true,
     b8 strictRawBufferBounds = true
 );

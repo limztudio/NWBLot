@@ -125,11 +125,11 @@ b8 ILogic::writeLogicFieldByName(const AStringView fieldName, const LogicFieldVa
 
 
 LogicAutoRegistrar::LogicAutoRegistrar(const Name& typeName, const AStringView typeNameText, const AStringView className, const LogicFactoryFunction factory)noexcept{
-    (void)LogicRegistry::Register(typeName, typeNameText, className, factory);
+    LogicRegistry::Register(typeName, typeNameText, className, factory);
 }
 
-b8 LogicRegistry::Register(const Name& typeName, const AStringView typeNameText, const AStringView className, const LogicFactoryFunction factory){
-    return __hidden_ecs_logic::GetLogicRegistryStore().registerRecord({ typeName, typeNameText, className }, factory, FOUNDATION_TEXT("LogicRegistry"), FOUNDATION_TEXT("logic"));
+void LogicRegistry::Register(const Name& typeName, const AStringView typeNameText, const AStringView className, const LogicFactoryFunction factory){
+    __hidden_ecs_logic::GetLogicRegistryStore().registerRecord({ typeName, typeNameText, className }, factory, FOUNDATION_TEXT("LogicRegistry"), FOUNDATION_TEXT("logic"));
 }
 
 UniquePtr<ILogic> LogicRegistry::Create(const Name& typeName, ::ArenaBase& arena){

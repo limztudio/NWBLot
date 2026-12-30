@@ -104,11 +104,11 @@ b8 ISubsystem::writeSubsystemAssetRefListByName(const AStringView fieldName, con
 
 
 SubsystemAutoRegistrar::SubsystemAutoRegistrar(const Name& typeName, const AStringView typeNameText, const AStringView className, const SubsystemFactoryFunction factory)noexcept{
-    (void)SubsystemRegistry::Register(typeName, typeNameText, className, factory);
+    SubsystemRegistry::Register(typeName, typeNameText, className, factory);
 }
 
-b8 SubsystemRegistry::Register(const Name& typeName, const AStringView typeNameText, const AStringView className, const SubsystemFactoryFunction factory){
-    return __hidden_ecs_subsystem::GetSubsystemRegistryStore().registry.registerRecord({ typeName, typeNameText, className }, factory, FOUNDATION_TEXT("SubsystemRegistry"), FOUNDATION_TEXT("subsystem"));
+void SubsystemRegistry::Register(const Name& typeName, const AStringView typeNameText, const AStringView className, const SubsystemFactoryFunction factory){
+    __hidden_ecs_subsystem::GetSubsystemRegistryStore().registry.registerRecord({ typeName, typeNameText, className }, factory, FOUNDATION_TEXT("SubsystemRegistry"), FOUNDATION_TEXT("subsystem"));
 }
 
 UniquePtr<ISubsystem> SubsystemRegistry::Create(const Name& typeName, ::ArenaBase& arena){

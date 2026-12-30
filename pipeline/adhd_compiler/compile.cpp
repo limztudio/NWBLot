@@ -2110,7 +2110,7 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
             sortedPaths.reserve(seenShaderPaths.size());
             for(const auto& kv : seenShaderPaths)
                 sortedPaths.push_back(MStringView(kv.first.data(), kv.first.size()));
-            std::sort(sortedPaths.begin(), sortedPaths.end());
+            Sort(sortedPaths.begin(), sortedPaths.end());
             for(const MStringView p : sortedPaths){
                 emittedShaderList.append(p.data(), p.size());
                 emittedShaderList.push_back('\n');
@@ -2168,7 +2168,7 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
         sortedDepViews.reserve(allDepPaths.size());
         for(const MString& s : allDepPaths)
             sortedDepViews.push_back(MStringView(s.data(), s.size()));
-        std::sort(sortedDepViews.begin(), sortedDepViews.end());
+        Sort(sortedDepViews.begin(), sortedDepViews.end());
         for(const MStringView depView : sortedDepViews){
             outDep.push_back(' ');
             AppendDepfileEscapedPath(depView, outDep);

@@ -44,10 +44,10 @@ public:
 
 
 public:
-    [[nodiscard]] b8 registerRecord(const Info& info, const Factory factory, const TStringView registryName, const TStringView kind){
+    void registerRecord(const Info& info, const Factory factory, const TStringView registryName, const TStringView kind){
         if(!info.typeName || info.typeNameText.empty() || info.className.empty() || !factory){
             NWB_LOGGER_ERROR(FOUNDATION_TEXT("{}: invalid registration for {} '{}'"), registryName, kind, ConvertString(info.typeNameText));
-            return false;
+            return;
         }
 
         ScopedLock lock(m_mutex);
@@ -55,7 +55,7 @@ public:
             if(existing.info.typeName != info.typeName)
                 continue;
             if(existing.factory == factory && existing.info.className == info.className)
-                return true;
+                return;
             NWB_LOGGER_ERROR(
                 FOUNDATION_TEXT("{}: conflicting registration for {} '{}' (existing '{}', incoming '{}')"),
                 registryName,
@@ -64,14 +64,13 @@ public:
                 ConvertString(existing.info.className),
                 ConvertString(info.className)
             );
-            return false;
+            return;
         }
 
         m_records.push_back(Record{ info, factory });
         Sort(m_records.begin(), m_records.end(), [](const Record& lhs, const Record& rhs)noexcept{
             return lhs.info.typeNameText < rhs.info.typeNameText;
         });
-        return true;
     }
 
     [[nodiscard]] Factory findFactory(const Name& typeName)const noexcept{

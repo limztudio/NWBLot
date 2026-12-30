@@ -87,8 +87,8 @@ struct GpuCpuAccelStruct{
         : triangles(inTriangles)
     {}
     template<typename ContainerT>
-    requires (!std::is_same_v<std::remove_cvref_t<ContainerT>, Span<const GpuCpuAccelTriangle>>)
-        && (!std::is_same_v<std::remove_cvref_t<ContainerT>, GpuCpuAccelStruct>)
+    requires (!IsSame_V<RemoveCVRef_T<ContainerT>, Span<const GpuCpuAccelTriangle>>)
+        && (!IsSame_V<RemoveCVRef_T<ContainerT>, GpuCpuAccelStruct>)
         && requires(const ContainerT& c){ Span<const GpuCpuAccelTriangle>(c.data(), c.size()); }
     constexpr GpuCpuAccelStruct(const ContainerT& inTriangles)noexcept
         : triangles(inTriangles.data(), inTriangles.size())

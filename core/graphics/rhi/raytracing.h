@@ -8,6 +8,7 @@
 #include "framebuffer.h"
 
 #include <global/span.h>
+#include <global/type_borrow.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -353,8 +354,8 @@ struct alignas(8) RayTracingPackedInstance{
     Array<u8, RayTracingInstanceDesc::s_ByteSize> bytes{};
 };
 static_assert(sizeof(RayTracingPackedInstance) == RayTracingInstanceDesc::s_ByteSize, "RayTracingPackedInstance must match 64-byte hardware instance layout");
-static_assert(std::is_standard_layout_v<RayTracingPackedInstance>, "RayTracingPackedInstance must be standard layout");
-static_assert(std::is_trivially_copyable_v<RayTracingPackedInstance>, "RayTracingPackedInstance must be trivially copyable");
+static_assert(IsStandardLayout_V<RayTracingPackedInstance>, "RayTracingPackedInstance must be standard layout");
+static_assert(IsTriviallyCopyable_V<RayTracingPackedInstance>, "RayTracingPackedInstance must be trivially copyable");
 
 [[nodiscard]] RayTracingPackedInstance PackTopLevelAccelStructInstance(const RayTracingInstanceDesc& desc, const RayTracingAccelStruct* blas)noexcept;
 [[nodiscard]] inline RayTracingPackedInstance PackTopLevelAccelStructInstance(const RayTracingInstanceDesc& desc, const RayTracingAccelStruct& blas)noexcept{

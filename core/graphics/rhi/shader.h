@@ -7,9 +7,8 @@
 
 #include "resource.h"
 
+#include <global/bit.h>
 #include <global/hash_utils.h>
-
-#include <bit>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -147,7 +146,7 @@ struct ShaderSpecialization{
     [[nodiscard]] static ShaderSpecialization FromI32(u32 id, i32 v)noexcept{
         ShaderSpecialization out;
         out.constantID = id;
-        out.bits = std::bit_cast<u32>(v);
+        out.bits = BitCast<u32>(v);
         return out;
     }
     [[nodiscard]] static ShaderSpecialization FromU32(u32 id, u32 v)noexcept{
@@ -159,7 +158,7 @@ struct ShaderSpecialization{
     [[nodiscard]] static ShaderSpecialization FromF32(u32 id, f32 v)noexcept{
         ShaderSpecialization out;
         out.constantID = id;
-        out.bits = std::bit_cast<u32>(v);
+        out.bits = BitCast<u32>(v);
         return out;
     }
 

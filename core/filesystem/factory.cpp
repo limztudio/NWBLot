@@ -26,15 +26,14 @@ namespace __hidden_filesystem_factory{
 
 class FilesystemProviderStore final : NoCopy{
 public:
-    [[nodiscard]] b8 registerCallbacks(FilesystemProviderCallbacks callbacks){
+    void registerCallbacks(FilesystemProviderCallbacks callbacks){
         if(!callbacks.filesystemFactory){
             NWB_LOGGER_ERROR(FOUNDATION_TEXT("FilesystemProviderRegistry: filesystem factory must not be null"));
-            return false;
+            return;
         }
         ScopedLock lock(m_mutex);
         m_callbacks = Move(callbacks);
         m_registered = true;
-        return true;
     }
 
     [[nodiscard]] b8 tryAcquire(FilesystemProviderCallbacks& outCallbacks){
@@ -67,8 +66,8 @@ private:
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 FilesystemProviderRegistry::Register(FilesystemProviderCallbacks callbacks){
-    return __hidden_filesystem_factory::GetFilesystemProviderStore().registerCallbacks(Move(callbacks));
+void FilesystemProviderRegistry::Register(FilesystemProviderCallbacks callbacks){
+    __hidden_filesystem_factory::GetFilesystemProviderStore().registerCallbacks(Move(callbacks));
 }
 
 b8 FilesystemProviderRegistry::TryAcquire(FilesystemProviderCallbacks& outCallbacks){
@@ -76,7 +75,7 @@ b8 FilesystemProviderRegistry::TryAcquire(FilesystemProviderCallbacks& outCallba
 }
 
 FilesystemProviderAutoRegistrar::FilesystemProviderAutoRegistrar(FilesystemProviderCallbacks callbacks)noexcept{
-    (void)FilesystemProviderRegistry::Register(Move(callbacks));
+    FilesystemProviderRegistry::Register(Move(callbacks));
 }
 
 Expected<UniquePtr<IFilesystem>> CreateFilesystem(Alloc::GlobalArena& arena, const VolumeMountDesc& desc, const FilesystemFactory& factory){

@@ -13,7 +13,7 @@
 
 template<typename T>
 struct GpuCpuTexture2DArray : GpuSpanDetail::GpuCpuTextureOpsBase<GpuCpuTexture2DArray<T>, T>{
-    using ValueT = std::remove_const_t<T>;
+    using ValueT = RemoveConst_T<T>;
 
     Span<T> texels{};
     Span<const GpuCpuTextureMipLevel> mipLevels{};
@@ -44,8 +44,8 @@ struct GpuCpuTexture2DArray : GpuSpanDetail::GpuCpuTextureOpsBase<GpuCpuTexture2
         , slicePitchTexels(GpuSpanDetail::ComputeDefaultSlicePitchTexels(inWidth, inHeight, inRowPitchTexels, inSlicePitchTexels))
     {}
     template<typename ContainerT>
-    requires (!std::is_same_v<std::remove_cvref_t<ContainerT>, Span<T>>)
-        && (!std::is_same_v<std::remove_cvref_t<ContainerT>, GpuCpuTexture2DArray<ValueT>>)
+    requires (!IsSame_V<RemoveCVRef_T<ContainerT>, Span<T>>)
+        && (!IsSame_V<RemoveCVRef_T<ContainerT>, GpuCpuTexture2DArray<ValueT>>)
         && requires(ContainerT& c){ Span<T>(c.data(), c.size()); }
     constexpr GpuCpuTexture2DArray(ContainerT& inContainer, const u32 inWidth, const u32 inHeight, const u32 inArraySize, const u32 inRowPitchTexels = 0u, const u32 inSlicePitchTexels = 0u, const Span<const GpuCpuTextureMipLevel> inMips = {})noexcept
         : texels(inContainer.data(), inContainer.size())
@@ -57,7 +57,7 @@ struct GpuCpuTexture2DArray : GpuSpanDetail::GpuCpuTextureOpsBase<GpuCpuTexture2
         , slicePitchTexels(GpuSpanDetail::ComputeDefaultSlicePitchTexels(inWidth, inHeight, inRowPitchTexels, inSlicePitchTexels))
     {}
     template<typename U>
-    requires (std::is_const_v<T> && !std::is_const_v<U> && std::is_same_v<ValueT, U>)
+    requires (IsConst_V<T> && !IsConst_V<U> && IsSame_V<ValueT, U>)
     constexpr GpuCpuTexture2DArray(const GpuCpuTexture2DArray<U>& mutableTex)noexcept
         : texels(mutableTex.texels.data(), mutableTex.texels.size())
         , mipLevels(mutableTex.mipLevels)
@@ -226,12 +226,12 @@ struct GpuCpuTexture2DArray : GpuSpanDetail::GpuCpuTextureOpsBase<GpuCpuTexture2
 
 
 template<typename T>
-using GpuConstCpuTexture2DArray = GpuCpuTexture2DArray<const std::remove_const_t<T>>;
+using GpuConstCpuTexture2DArray = GpuCpuTexture2DArray<const RemoveConst_T<T>>;
 
 
 template<typename T, typename ContainerT>
 [[nodiscard]] constexpr GpuConstCpuTexture2DArray<T> MakeGpuConstCpuTexture2DArray(const ContainerT& container, const u32 width, const u32 height, const u32 arraySize)noexcept{
-    return GpuConstCpuTexture2DArray<T>(Span<const std::remove_const_t<T>>(container.data(), container.size()), width, height, arraySize);
+    return GpuConstCpuTexture2DArray<T>(Span<const RemoveConst_T<T>>(container.data(), container.size()), width, height, arraySize);
 }
 
 

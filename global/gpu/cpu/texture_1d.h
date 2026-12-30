@@ -13,7 +13,7 @@
 
 template<typename T>
 struct GpuCpuTexture1D : GpuSpanDetail::GpuCpuTextureOpsBase<GpuCpuTexture1D<T>, T>{
-    using ValueT = std::remove_const_t<T>;
+    using ValueT = RemoveConst_T<T>;
 
     Span<T> texels{};
     Span<const GpuCpuTextureMipLevel> mipLevels{};
@@ -32,8 +32,8 @@ struct GpuCpuTexture1D : GpuSpanDetail::GpuCpuTextureOpsBase<GpuCpuTexture1D<T>,
         , width(inWidth)
     {}
     template<typename ContainerT>
-    requires (!std::is_same_v<std::remove_cvref_t<ContainerT>, Span<T>>)
-        && (!std::is_same_v<std::remove_cvref_t<ContainerT>, GpuCpuTexture1D<ValueT>>)
+    requires (!IsSame_V<RemoveCVRef_T<ContainerT>, Span<T>>)
+        && (!IsSame_V<RemoveCVRef_T<ContainerT>, GpuCpuTexture1D<ValueT>>)
         && requires(ContainerT& c){ Span<T>(c.data(), c.size()); }
     constexpr GpuCpuTexture1D(ContainerT& inContainer, const u32 inWidth, const Span<const GpuCpuTextureMipLevel> inMips = {})noexcept
         : texels(inContainer.data(), inContainer.size())
@@ -41,7 +41,7 @@ struct GpuCpuTexture1D : GpuSpanDetail::GpuCpuTextureOpsBase<GpuCpuTexture1D<T>,
         , width(inWidth)
     {}
     template<typename U>
-    requires (std::is_const_v<T> && !std::is_const_v<U> && std::is_same_v<ValueT, U>)
+    requires (IsConst_V<T> && !IsConst_V<U> && IsSame_V<ValueT, U>)
     constexpr GpuCpuTexture1D(const GpuCpuTexture1D<U>& mutableTex)noexcept
         : texels(mutableTex.texels.data(), mutableTex.texels.size())
         , mipLevels(mutableTex.mipLevels)
@@ -178,7 +178,7 @@ struct GpuCpuTexture1D : GpuSpanDetail::GpuCpuTextureOpsBase<GpuCpuTexture1D<T>,
 
 
 template<typename T>
-using GpuConstCpuTexture1D = GpuCpuTexture1D<const std::remove_const_t<T>>;
+using GpuConstCpuTexture1D = GpuCpuTexture1D<const RemoveConst_T<T>>;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

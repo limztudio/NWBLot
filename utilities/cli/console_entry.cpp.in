@@ -11,24 +11,25 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-namespace{
+namespace __hidden_console_entry{
 
-i32 Run(const i32 argc, char** argv){
-    try{
-        return @entry_function@(::NWB::Bindings::Cli11::ConsoleArguments{ argc, argv });
-    }
-    catch(...){
-        return @entry_failure@;
-    }
+
+[[nodiscard]] static i32 Run(const i32 argc, char** argv)noexcept{
+    return InvokeTerminalEntry<GeneralException>(
+        [argc, argv](){ return @entry_function@(::NWB::Bindings::Cli11::ConsoleArguments{ argc, argv }); },
+        [](const GeneralException&)noexcept{ return @entry_failure@; },
+        []()noexcept{ return @entry_failure@; }
+    );
 }
 
-}
+
+};
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_DEFINE_CONSOLE_TOOL_ENTRY_POINT(NWB::Log::ClientStandalone, FOUNDATION_TEXT("@entry_label@"), @entry_failure@, Run)
+NWB_DEFINE_CONSOLE_TOOL_ENTRY_POINT(NWB::Log::ClientStandalone, FOUNDATION_TEXT("@entry_label@"), @entry_failure@, __hidden_console_entry::Run)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

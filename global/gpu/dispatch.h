@@ -21,11 +21,11 @@
 
 template<typename CmdT, typename T = u8>
 concept AdhdStagingContext = requires(const CmdT& cmd, const Span<const T> values, const Span<const u8> bytes){
-    { cmd.template findResidentSpan<T>(values) } -> std::same_as<GpuSpan<T>>;
-    { cmd.template findResidentBuffer<T>(values) } -> std::same_as<GpuBuffer<T>>;
-    { cmd.findResidentRaw(bytes) } -> std::same_as<GpuRawBuffer>;
-    { cmd.template hasPendingWriteBack<T>(values) } -> std::same_as<b8>;
-    { cmd.hasPendingWriteBackRaw(bytes) } -> std::same_as<b8>;
+    { cmd.template findResidentSpan<T>(values) } -> SameAs<GpuSpan<T>>;
+    { cmd.template findResidentBuffer<T>(values) } -> SameAs<GpuBuffer<T>>;
+    { cmd.findResidentRaw(bytes) } -> SameAs<GpuRawBuffer>;
+    { cmd.template hasPendingWriteBack<T>(values) } -> SameAs<b8>;
+    { cmd.hasPendingWriteBackRaw(bytes) } -> SameAs<b8>;
 };
 
 template<typename CmdT, typename HandleT>
@@ -34,14 +34,14 @@ inline void AdhdDiscardWriteBack(CmdT& cmd, const HandleT& handle)noexcept{
         cmd.writeBackBatch().discardLastUnrecorded(handle.entryIndex);
 }
 
-template<typename T, AdhdStagingContext<std::remove_const_t<T>> CmdT>
-[[nodiscard]] inline GpuSpan<std::remove_const_t<T>> AdhdFindResidentSpan(const CmdT& cmd, const Span<const T> values)noexcept{
-    return cmd.template findResidentSpan<std::remove_const_t<T>>(values);
+template<typename T, AdhdStagingContext<RemoveConst_T<T>> CmdT>
+[[nodiscard]] inline GpuSpan<RemoveConst_T<T>> AdhdFindResidentSpan(const CmdT& cmd, const Span<const T> values)noexcept{
+    return cmd.template findResidentSpan<RemoveConst_T<T>>(values);
 }
 
-template<typename T, AdhdStagingContext<std::remove_const_t<T>> CmdT>
-[[nodiscard]] inline GpuBuffer<std::remove_const_t<T>> AdhdFindResidentBuffer(const CmdT& cmd, const Span<const T> values)noexcept{
-    return cmd.template findResidentBuffer<std::remove_const_t<T>>(values);
+template<typename T, AdhdStagingContext<RemoveConst_T<T>> CmdT>
+[[nodiscard]] inline GpuBuffer<RemoveConst_T<T>> AdhdFindResidentBuffer(const CmdT& cmd, const Span<const T> values)noexcept{
+    return cmd.template findResidentBuffer<RemoveConst_T<T>>(values);
 }
 
 template<AdhdStagingContext CmdT>
@@ -49,9 +49,9 @@ template<AdhdStagingContext CmdT>
     return cmd.findResidentRaw(values);
 }
 
-template<typename T, AdhdStagingContext<std::remove_const_t<T>> CmdT>
+template<typename T, AdhdStagingContext<RemoveConst_T<T>> CmdT>
 [[nodiscard]] inline b8 AdhdHasPendingWriteBack(const CmdT& cmd, const Span<const T> values)noexcept{
-    return cmd.template hasPendingWriteBack<std::remove_const_t<T>>(values);
+    return cmd.template hasPendingWriteBack<RemoveConst_T<T>>(values);
 }
 
 template<AdhdStagingContext CmdT>

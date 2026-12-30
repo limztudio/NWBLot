@@ -140,7 +140,7 @@ private:
         {}
         ~ReservationStorage()noexcept = default;
     };
-    static_assert(std::is_trivially_destructible_v<Atomic<u64>> && std::is_trivially_destructible_v<Atomic<ArenaMemoryShardTable*>>);
+    static_assert(IsTriviallyDestructible_V<Atomic<u64>> && IsTriviallyDestructible_V<Atomic<ArenaMemoryShardTable*>>);
 
 
 private:

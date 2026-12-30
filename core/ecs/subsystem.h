@@ -271,7 +271,7 @@ public:
 
 class SubsystemRegistry final{
 public:
-    [[nodiscard]] static b8 Register(const Name& typeName, AStringView typeNameText, AStringView className, SubsystemFactoryFunction factory);
+    static void Register(const Name& typeName, AStringView typeNameText, AStringView className, SubsystemFactoryFunction factory);
     [[nodiscard]] static UniquePtr<ISubsystem> Create(const Name& typeName, ::ArenaBase& arena);
     [[nodiscard]] static UniquePtr<ISubsystem> Create(const Name& typeName);
     [[nodiscard]] static b8 Contains(const Name& typeName)noexcept;

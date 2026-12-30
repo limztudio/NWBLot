@@ -8,8 +8,7 @@
 #include <engine_namespace.h>
 
 #include <global/simd/vector4.h>
-
-#include <cmath>
+#include <global/simplemath.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -71,8 +70,7 @@ template<typename T>
     else if constexpr(IsSame_V<T, f64>)
         return _mm_cvtsd_f64(_mm_sqrt_sd(_mm_setzero_pd(), _mm_set_sd(a)));
 #endif
-    using std::sqrt;
-    return static_cast<T>(sqrt(a));
+    return Sqrt(a);
 }
 
 };

@@ -46,10 +46,10 @@ inline void GpuUnpackSimdDouble4(const SIMDVectorDouble& vec, Array<f64, 4u>& ou
 }
 template<typename LaneT>
 inline void GpuStoreWriteBackSimdLanes(const u64 addr, const Array<LaneT, 4u>& lanes)noexcept{
-    static_assert(::std::is_same_v<LaneT, f32> || ::std::is_same_v<LaneT, f64>);
+    static_assert(::IsSame_V<LaneT, f32> || ::IsSame_V<LaneT, f64>);
     if(addr == 0u)
         return;
-    if constexpr(::std::is_same_v<LaneT, f64>){
+    if constexpr(::IsSame_V<LaneT, f64>){
         const Double4 packed(lanes[0u], lanes[1u], lanes[2u], lanes[3u]);
         *reinterpret_cast<SIMDVectorDouble*>(addr) = ::LoadDouble(packed);
     }

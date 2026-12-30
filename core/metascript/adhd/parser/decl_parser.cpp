@@ -243,7 +243,8 @@ b8 DeclParser::parseAttributeDecl(TranslationUnit& unit, const Span<const Parsed
         }
         b8 seenDefault = false;
         do{
-            (void)m_cursor.matchIdentifier(KeywordSemantics::s_Const);
+            if(m_cursor.checkIdentifier(KeywordSemantics::s_Const))
+                m_cursor.advance();
             if(!m_cursor.check(TokenType::Identifier)){
                 m_cursor.errorExpected("expected parameter type in 'attribute' declaration");
                 return false;

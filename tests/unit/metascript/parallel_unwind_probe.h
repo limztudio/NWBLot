@@ -9,8 +9,7 @@
 #include <global/atomic.h>
 #include <global/scope_exit.h>
 #include <global/sync.h>
-
-#include <chrono>
+#include <global/timer.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -41,7 +40,7 @@ private:
 
     [[nodiscard]] b8 waitForSignal(const Atomic<b8>& signal)const noexcept{
         UniqueLock<Futex> lock(m_mutex);
-        return m_cv.wait_for(lock, std::chrono::milliseconds(2000), [&signal]()noexcept{
+        return m_cv.wait_until(lock, TimerAddMS(TimerNow(), 2000), [&signal]()noexcept{
             return signal.load(MemoryOrder::acquire);
         });
     }

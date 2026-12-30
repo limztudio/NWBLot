@@ -142,8 +142,8 @@ namespace GpuSpanDetail{
     };
 
     template<typename WaveMask, typename ValT>
-    [[nodiscard]] inline CpuWaveReadFirstAwaiter<WaveMask, std::remove_cvref_t<ValT>> WaveReadFirst(CpuWaveState<WaveMask>& w, const u32 lane, const CpuWaveKey& key, const ValT& val)noexcept{
-        using CleanT = std::remove_cvref_t<ValT>;
+    [[nodiscard]] inline CpuWaveReadFirstAwaiter<WaveMask, RemoveCVRef_T<ValT>> WaveReadFirst(CpuWaveState<WaveMask>& w, const u32 lane, const CpuWaveKey& key, const ValT& val)noexcept{
+        using CleanT = RemoveCVRef_T<ValT>;
         (void)w; (void)lane;
         return CpuWaveReadFirstAwaiter<WaveMask, CleanT>{ key, val };
     }
@@ -171,36 +171,36 @@ namespace GpuSpanDetail{
     };
 
     template<u32 WaveSize, typename WaveMask, typename ValT>
-    [[nodiscard]] inline CpuWaveReadAtAwaiter<WaveSize, WaveMask, std::remove_cvref_t<ValT>> WaveReadAt(CpuWaveState<WaveMask>& w, const u32 lane, const CpuWaveKey& key, const ValT& val, const u32 targetLane)noexcept{
-        using CleanT = std::remove_cvref_t<ValT>;
+    [[nodiscard]] inline CpuWaveReadAtAwaiter<WaveSize, WaveMask, RemoveCVRef_T<ValT>> WaveReadAt(CpuWaveState<WaveMask>& w, const u32 lane, const CpuWaveKey& key, const ValT& val, const u32 targetLane)noexcept{
+        using CleanT = RemoveCVRef_T<ValT>;
         (void)w; (void)lane;
         return CpuWaveReadAtAwaiter<WaveSize, WaveMask, CleanT>{ key, val, targetLane };
     }
 
     template<u32 WaveSize, typename WaveMask, typename ValT>
-    [[nodiscard]] inline CpuWaveReadAtAwaiter<WaveSize, WaveMask, std::remove_cvref_t<ValT>> QuadReadAcross(CpuWaveState<WaveMask>& w, const u32 lane, const CpuWaveKey& key, const ValT& val, const u32 laneXorMask)noexcept{
+    [[nodiscard]] inline CpuWaveReadAtAwaiter<WaveSize, WaveMask, RemoveCVRef_T<ValT>> QuadReadAcross(CpuWaveState<WaveMask>& w, const u32 lane, const CpuWaveKey& key, const ValT& val, const u32 laneXorMask)noexcept{
         return WaveReadAt<WaveSize, WaveMask>(w, lane, key, val, lane ^ laneXorMask);
     }
 
     template<u32 WaveSize, typename WaveMask, typename ValT>
-    [[nodiscard]] inline CpuWaveReadAtAwaiter<WaveSize, WaveMask, std::remove_cvref_t<ValT>> QuadReadLane(CpuWaveState<WaveMask>& w, const u32 lane, const CpuWaveKey& key, const ValT& val, const u32 quadLane)noexcept{
+    [[nodiscard]] inline CpuWaveReadAtAwaiter<WaveSize, WaveMask, RemoveCVRef_T<ValT>> QuadReadLane(CpuWaveState<WaveMask>& w, const u32 lane, const CpuWaveKey& key, const ValT& val, const u32 quadLane)noexcept{
         return WaveReadAt<WaveSize, WaveMask>(w, lane, key, val, (lane & ~3u) | (quadLane & 3u));
     }
 
     template<int Op, typename CleanT>
     inline void ApplyWaveCombine(CleanT& acc, const CleanT& cur)noexcept{
         const auto applyScalar = [](auto& a, const auto& b)noexcept{
-            using S = std::remove_cvref_t<decltype(a)>;
+            using S = RemoveCVRef_T<decltype(a)>;
             if constexpr(Op == 0 || Op == 5 || Op == 8) a = static_cast<S>(a + b);
             else if constexpr(Op == 1 || Op == 6 || Op == 9){ if(b < a) a = b; }
             else if constexpr(Op == 2 || Op == 7 || Op == 10){ if(b > a) a = b; }
-            else if constexpr(Op == 3){ if constexpr(std::is_integral_v<S>) a = static_cast<S>(a | b); }
-            else if constexpr(Op == 4){ if constexpr(std::is_integral_v<S>) a = static_cast<S>(a & b); }
+            else if constexpr(Op == 3){ if constexpr(IsIntegral_V<S>) a = static_cast<S>(a | b); }
+            else if constexpr(Op == 4){ if constexpr(IsIntegral_V<S>) a = static_cast<S>(a & b); }
             else if constexpr(Op == 11 || Op == 12) a = static_cast<S>(a * b);
-            else if constexpr(Op == 13){ if constexpr(std::is_integral_v<S>) a = static_cast<S>(a ^ b); }
+            else if constexpr(Op == 13){ if constexpr(IsIntegral_V<S>) a = static_cast<S>(a ^ b); }
         };
         static_assert(Op >= 0 && Op <= 13, "Unsupported WaveCombine Op");
-        if constexpr(std::is_same_v<CleanT, SIMDVectorSingle>){
+        if constexpr(IsSame_V<CleanT, SIMDVectorSingle>){
             if constexpr(Op == 0) acc = VectorAdd(acc, cur);
             else if constexpr(Op == 1) acc = VectorMin(acc, cur);
             else if constexpr(Op == 2) acc = VectorMax(acc, cur);
@@ -215,7 +215,7 @@ namespace GpuSpanDetail{
             else if constexpr(Op == 12) acc = VectorMultiplyInt(acc, cur);
             else if constexpr(Op == 13) acc = VectorXorInt(acc, cur);
         }
-        else if constexpr(std::is_same_v<CleanT, SIMDVectorDouble>){
+        else if constexpr(IsSame_V<CleanT, SIMDVectorDouble>){
             if constexpr(Op == 0) acc = VectorDoubleAdd(acc, cur);
             else if constexpr(Op == 1) acc = VectorDoubleMin(acc, cur);
             else if constexpr(Op == 2) acc = VectorDoubleMax(acc, cur);
@@ -245,25 +245,25 @@ namespace GpuSpanDetail{
     [[nodiscard]] inline CleanT WavePrefixIdentity()noexcept{
         static_assert(Op >= 0 && Op <= 13, "Unsupported WaveCombine Op");
         if constexpr(Op == 0 || Op == 5 || Op == 8){
-            if constexpr(std::is_same_v<CleanT, SIMDVectorSingle>) return VectorZero();
-            else if constexpr(std::is_same_v<CleanT, SIMDVectorDouble>) return VectorDoubleZero();
+            if constexpr(IsSame_V<CleanT, SIMDVectorSingle>) return VectorZero();
+            else if constexpr(IsSame_V<CleanT, SIMDVectorDouble>) return VectorDoubleZero();
             else return CleanT{};
         }
         else{
-            if constexpr(std::is_same_v<CleanT, SIMDVectorSingle>){
+            if constexpr(IsSame_V<CleanT, SIMDVectorSingle>){
                 if constexpr(Op == 11) return VectorReplicate(1.0f);
                 else return LoadInt(UInt4U(1u, 1u, 1u, 1u));
             }
-            else if constexpr(std::is_same_v<CleanT, SIMDVectorDouble>){
+            else if constexpr(IsSame_V<CleanT, SIMDVectorDouble>){
                 if constexpr(Op == 11) return VectorDoubleReplicate(1.0);
                 else return VectorDoubleSetInt(1ull, 1ull, 1ull, 1ull);
             }
             else if constexpr(requires(CleanT c){ c.x; c.y; }){
                 CleanT out{};
-                out.x = static_cast<std::remove_cvref_t<decltype(out.x)>>(1);
-                out.y = static_cast<std::remove_cvref_t<decltype(out.y)>>(1);
-                if constexpr(requires{ out.z; }) out.z = static_cast<std::remove_cvref_t<decltype(out.z)>>(1);
-                if constexpr(requires{ out.w; }) out.w = static_cast<std::remove_cvref_t<decltype(out.w)>>(1);
+                out.x = static_cast<RemoveCVRef_T<decltype(out.x)>>(1);
+                out.y = static_cast<RemoveCVRef_T<decltype(out.y)>>(1);
+                if constexpr(requires{ out.z; }) out.z = static_cast<RemoveCVRef_T<decltype(out.z)>>(1);
+                if constexpr(requires{ out.w; }) out.w = static_cast<RemoveCVRef_T<decltype(out.w)>>(1);
                 return out;
             }
             else
@@ -301,8 +301,8 @@ namespace GpuSpanDetail{
     };
 
     template<int Op, typename WaveMask, typename ValT>
-    [[nodiscard]] inline CpuWaveReduceAwaiter<Op, WaveMask, std::remove_cvref_t<ValT>> WaveReduceOp(CpuWaveState<WaveMask>& w, const u32 lane, const CpuWaveKey& key, const ValT& val)noexcept{
-        using CleanT = std::remove_cvref_t<ValT>;
+    [[nodiscard]] inline CpuWaveReduceAwaiter<Op, WaveMask, RemoveCVRef_T<ValT>> WaveReduceOp(CpuWaveState<WaveMask>& w, const u32 lane, const CpuWaveKey& key, const ValT& val)noexcept{
+        using CleanT = RemoveCVRef_T<ValT>;
         (void)w; (void)lane;
         return CpuWaveReduceAwaiter<Op, WaveMask, CleanT>{ key, val };
     }
@@ -331,8 +331,8 @@ namespace GpuSpanDetail{
     };
 
     template<int Op, typename WaveMask, typename ValT>
-    [[nodiscard]] inline CpuWavePrefixAwaiter<Op, WaveMask, std::remove_cvref_t<ValT>> WavePrefixOp(CpuWaveState<WaveMask>& w, const u32 lane, const CpuWaveKey& key, const ValT& val)noexcept{
-        using CleanT = std::remove_cvref_t<ValT>;
+    [[nodiscard]] inline CpuWavePrefixAwaiter<Op, WaveMask, RemoveCVRef_T<ValT>> WavePrefixOp(CpuWaveState<WaveMask>& w, const u32 lane, const CpuWaveKey& key, const ValT& val)noexcept{
+        using CleanT = RemoveCVRef_T<ValT>;
         (void)w; (void)lane;
         return CpuWavePrefixAwaiter<Op, WaveMask, CleanT>{ key, val };
     }

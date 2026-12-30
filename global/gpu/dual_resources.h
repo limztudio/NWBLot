@@ -21,8 +21,8 @@
 
 template<typename ResourceT>
 concept AdhdDualDispatchResource = requires(const ResourceT& resource){
-    { resource.canRunCpu() } -> std::same_as<b8>;
-    { resource.pendingUploadBytes() } -> std::same_as<u64>;
+    { resource.canRunCpu() } -> SameAs<b8>;
+    { resource.pendingUploadBytes() } -> SameAs<u64>;
 };
 
 template<typename StorageT, typename T>
@@ -46,7 +46,7 @@ struct GpuDualResourceBase{
         , cpu(inCpuData, inCpuSize)
     {}
     template<typename ContainerT>
-    requires (!std::is_same_v<std::remove_cvref_t<ContainerT>, Span<T>>)
+    requires (!IsSame_V<RemoveCVRef_T<ContainerT>, Span<T>>)
         && requires(ContainerT& c){ Span<T>(c.data(), c.size()); }
     constexpr GpuDualResourceBase(const GpuHandleT inGpu, ContainerT& inCpuContainer)noexcept
         : gpu(inGpu)
@@ -56,7 +56,7 @@ struct GpuDualResourceBase{
     template<AdhdDualDispatchResource OwnerT>
     requires requires(OwnerT& owner, const OwnerT& state){
         { state.readCpu() } -> GpuBorrowedCpuStorage<const T>;
-        { state.isGpuDirty() } -> std::same_as<b8>;
+        { state.isGpuDirty() } -> SameAs<b8>;
         { owner.acquireCpuRead() } -> GpuBorrowedCpuStorage<const T>;
         { owner.acquireCpuWrite(false) } -> GpuBorrowedCpuStorage<T>;
     }
@@ -72,7 +72,7 @@ struct GpuDualResourceBase{
         const Span<const T> snapshot = cpuSnapshot();
         if(!snapshot.data() || (m_ops && !m_ops->canRunCpu(m_owner)))
             return false;
-        if constexpr(std::is_same_v<GpuHandleT, GpuSpan<T>>)
+        if constexpr(IsSame_V<GpuHandleT, GpuSpan<T>>)
             return !validGpu() || gpu.count == snapshot.size();
         return true;
     }
@@ -150,7 +150,7 @@ private:
     [[nodiscard]] auto prepare(CmdT& cmd, const b8 overwriteAll)const{
         using HandleT = std::conditional_t<Write, GpuHandleT, ReadHandleT>;
         if(!m_ops){
-            if constexpr(std::is_same_v<HandleT, GpuHandleT>)
+            if constexpr(IsSame_V<HandleT, GpuHandleT>)
                 return gpu;
             else
                 return HandleT(gpu.slot);
@@ -167,7 +167,7 @@ private:
                 else
                     return owner.acquireGpuRead(cmd);
             }();
-            if constexpr(std::is_same_v<HandleT, GpuBuffer<T>>)
+            if constexpr(IsSame_V<HandleT, GpuBuffer<T>>)
                 return HandleT(acquired.slot);
             else
                 return acquired;

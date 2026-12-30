@@ -84,7 +84,7 @@ private:
     void advance(u64 increment)noexcept;
 
     template<b8 Streaming>
-    [[nodiscard]] u32 resample(Span<f32> output, AudioGainRamp envelope, Span<const f32> source, u32 capacity, u64& read)noexcept NWB_AUDIO_NONBLOCKING;
+    [[nodiscard]] Conditional_T<Streaming, u32, void> resample(Span<f32> output, AudioGainRamp envelope, Span<const f32> source, u32 capacity, u64& read)noexcept NWB_AUDIO_NONBLOCKING;
 };
 
 

@@ -13,7 +13,7 @@
 
 template<typename T>
 struct GpuCpuTexture2D : GpuSpanDetail::GpuCpuTextureOpsBase<GpuCpuTexture2D<T>, T>{
-    using ValueT = std::remove_const_t<T>;
+    using ValueT = RemoveConst_T<T>;
 
     Span<T> texels{};
     Span<const GpuCpuTextureMipLevel> mipLevels{};
@@ -38,8 +38,8 @@ struct GpuCpuTexture2D : GpuSpanDetail::GpuCpuTextureOpsBase<GpuCpuTexture2D<T>,
         , rowPitchTexels(inRowPitchTexels != 0u ? inRowPitchTexels : inWidth)
     {}
     template<typename ContainerT>
-    requires (!std::is_same_v<std::remove_cvref_t<ContainerT>, Span<T>>)
-        && (!std::is_same_v<std::remove_cvref_t<ContainerT>, GpuCpuTexture2D<ValueT>>)
+    requires (!IsSame_V<RemoveCVRef_T<ContainerT>, Span<T>>)
+        && (!IsSame_V<RemoveCVRef_T<ContainerT>, GpuCpuTexture2D<ValueT>>)
         && requires(ContainerT& c){ Span<T>(c.data(), c.size()); }
     constexpr GpuCpuTexture2D(ContainerT& inContainer, const u32 inWidth, const u32 inHeight, const u32 inRowPitchTexels = 0u, const Span<const GpuCpuTextureMipLevel> inMips = {})noexcept
         : texels(inContainer.data(), inContainer.size())
@@ -49,7 +49,7 @@ struct GpuCpuTexture2D : GpuSpanDetail::GpuCpuTextureOpsBase<GpuCpuTexture2D<T>,
         , rowPitchTexels(inRowPitchTexels != 0u ? inRowPitchTexels : inWidth)
     {}
     template<typename U>
-    requires (std::is_const_v<T> && !std::is_const_v<U> && std::is_same_v<ValueT, U>)
+    requires (IsConst_V<T> && !IsConst_V<U> && IsSame_V<ValueT, U>)
     constexpr GpuCpuTexture2D(const GpuCpuTexture2D<U>& mutableTex)noexcept
         : texels(mutableTex.texels.data(), mutableTex.texels.size())
         , mipLevels(mutableTex.mipLevels)
@@ -266,7 +266,7 @@ struct GpuCpuTexture2D : GpuSpanDetail::GpuCpuTextureOpsBase<GpuCpuTexture2D<T>,
 
 template<typename T>
 struct GpuCpuTexture2DMS{
-    using ValueT = std::remove_const_t<T>;
+    using ValueT = RemoveConst_T<T>;
 
     Span<T> texels{};
     u32 width = 0u;
@@ -291,8 +291,8 @@ struct GpuCpuTexture2DMS{
         , rowPitchTexels(inRowPitchTexels != 0u ? inRowPitchTexels : inWidth)
     {}
     template<typename ContainerT>
-    requires (!std::is_same_v<std::remove_cvref_t<ContainerT>, Span<T>>)
-        && (!std::is_same_v<std::remove_cvref_t<ContainerT>, GpuCpuTexture2DMS<ValueT>>)
+    requires (!IsSame_V<RemoveCVRef_T<ContainerT>, Span<T>>)
+        && (!IsSame_V<RemoveCVRef_T<ContainerT>, GpuCpuTexture2DMS<ValueT>>)
         && requires(ContainerT& c){ Span<T>(c.data(), c.size()); }
     constexpr GpuCpuTexture2DMS(ContainerT& inContainer, const u32 inWidth, const u32 inHeight, const u32 inSampleCount = 1u, const u32 inRowPitchTexels = 0u)noexcept
         : texels(inContainer.data(), inContainer.size())
@@ -302,7 +302,7 @@ struct GpuCpuTexture2DMS{
         , rowPitchTexels(inRowPitchTexels != 0u ? inRowPitchTexels : inWidth)
     {}
     template<typename U>
-    requires (std::is_const_v<T> && !std::is_const_v<U> && std::is_same_v<ValueT, U>)
+    requires (IsConst_V<T> && !IsConst_V<U> && IsSame_V<ValueT, U>)
     constexpr GpuCpuTexture2DMS(const GpuCpuTexture2DMS<U>& mutableTex)noexcept
         : texels(mutableTex.texels.data(), mutableTex.texels.size())
         , width(mutableTex.width)
@@ -373,16 +373,16 @@ struct GpuCpuTexture2DMS{
 
 
 template<typename T>
-using GpuConstCpuTexture2D = GpuCpuTexture2D<const std::remove_const_t<T>>;
+using GpuConstCpuTexture2D = GpuCpuTexture2D<const RemoveConst_T<T>>;
 
 
 template<typename T>
-using GpuConstCpuTexture2DMS = GpuCpuTexture2DMS<const std::remove_const_t<T>>;
+using GpuConstCpuTexture2DMS = GpuCpuTexture2DMS<const RemoveConst_T<T>>;
 
 
 template<typename T, typename ContainerT>
 [[nodiscard]] constexpr GpuConstCpuTexture2D<T> MakeGpuConstCpuTexture2D(const ContainerT& container, const u32 width, const u32 height)noexcept{
-    return GpuConstCpuTexture2D<T>(Span<const std::remove_const_t<T>>(container.data(), container.size()), width, height);
+    return GpuConstCpuTexture2D<T>(Span<const RemoveConst_T<T>>(container.data(), container.size()), width, height);
 }
 
 

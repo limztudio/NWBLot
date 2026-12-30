@@ -10,7 +10,6 @@
 #include "not_null.h"
 #include "type.h"
 
-#include <cstring>
 #include <new>
 #include <utility>
 
@@ -224,8 +223,8 @@ private:
 template<typename T, u32 MaxElements>
 requires (
     (MaxElements > 0u)
-    && std::is_trivially_copyable_v<T>
-    && std::is_trivially_destructible_v<T>
+    && IsTriviallyCopyable_V<T>
+    && IsTriviallyDestructible_V<T>
     && std::is_nothrow_swappable_v<T>
 )
 class FixedVector<T, MaxElements>{
@@ -279,12 +278,12 @@ public:
 public:
     reference at(size_type pos){
         requireIndex(pos);
-        return *std::launder(reinterpret_cast<pointer>(m_storage + pos * sizeof(T)));
+        return *Launder(reinterpret_cast<pointer>(m_storage + pos * sizeof(T)));
     }
 
     const_reference at(size_type pos)const{
         requireIndex(pos);
-        return *std::launder(reinterpret_cast<const_pointer>(m_storage + pos * sizeof(T)));
+        return *Launder(reinterpret_cast<const_pointer>(m_storage + pos * sizeof(T)));
     }
 
 
@@ -297,19 +296,19 @@ public:
 public:
     reference back(){
         requireNonEmpty(MakeNotNull("FixedVector back on empty vector"));
-        return *std::launder(reinterpret_cast<pointer>(m_storage + (m_currentSize - 1u) * sizeof(T)));
+        return *Launder(reinterpret_cast<pointer>(m_storage + (m_currentSize - 1u) * sizeof(T)));
     }
 
     const_reference back()const{
         requireNonEmpty(MakeNotNull("FixedVector back on empty vector"));
-        return *std::launder(reinterpret_cast<const_pointer>(m_storage + (m_currentSize - 1u) * sizeof(T)));
+        return *Launder(reinterpret_cast<const_pointer>(m_storage + (m_currentSize - 1u) * sizeof(T)));
     }
 
 
 public:
-    pointer data()noexcept{ return std::launder(reinterpret_cast<pointer>(m_storage)); }
+    pointer data()noexcept{ return Launder(reinterpret_cast<pointer>(m_storage)); }
 
-    const_pointer data()const noexcept{ return std::launder(reinterpret_cast<const_pointer>(m_storage)); }
+    const_pointer data()const noexcept{ return Launder(reinterpret_cast<const_pointer>(m_storage)); }
 
     iterator begin()noexcept{ return data(); }
 
@@ -352,10 +351,10 @@ public:
             swap(lhs[i], rhs[i]);
         }
         if(m_currentSize < other.m_currentSize){
-            std::memcpy(m_storage + minSize * sizeof(T), other.m_storage + minSize * sizeof(T), (other.m_currentSize - minSize) * sizeof(T));
+            FOUNDATION_MEMCPY(m_storage + minSize * sizeof(T), sizeof(m_storage) - minSize * sizeof(T), other.m_storage + minSize * sizeof(T), (other.m_currentSize - minSize) * sizeof(T));
         }
         else if(other.m_currentSize < m_currentSize){
-            std::memcpy(other.m_storage + minSize * sizeof(T), m_storage + minSize * sizeof(T), (m_currentSize - minSize) * sizeof(T));
+            FOUNDATION_MEMCPY(other.m_storage + minSize * sizeof(T), sizeof(m_storage) - minSize * sizeof(T), m_storage + minSize * sizeof(T), (m_currentSize - minSize) * sizeof(T));
         }
         Swap(m_currentSize, other.m_currentSize);
     }

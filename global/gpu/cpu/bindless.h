@@ -23,7 +23,7 @@
 
 template<typename T>
 struct GpuCpuPtr{
-    using ValueT = std::remove_const_t<T>;
+    using ValueT = RemoveConst_T<T>;
 
     u64 address = 0u;
     bool isParallel = false;
@@ -39,7 +39,7 @@ struct GpuCpuPtr{
         : GpuCpuPtr(inPtr.address, inParallel)
     {}
     template<typename U>
-    requires (std::is_same_v<T, U> || (std::is_const_v<T> && std::is_same_v<ValueT, U>))
+    requires (IsSame_V<T, U> || (IsConst_V<T> && IsSame_V<ValueT, U>))
     constexpr GpuCpuPtr(const GpuCpuPtr<U>& inPtr, const bool inParallel)noexcept
         : address(inPtr.address)
         , isParallel(inParallel)
@@ -66,13 +66,13 @@ struct GpuCpuPtr{
         : GpuCpuPtr(Span<T>(inArray, N), inParallel)
     {}
     template<typename ContainerT>
-    requires (!std::is_same_v<std::remove_cvref_t<ContainerT>, Span<T>>)
+    requires (!IsSame_V<RemoveCVRef_T<ContainerT>, Span<T>>)
         && requires(ContainerT& c){ Span<T>(c.data(), c.size()); }
     GpuCpuPtr(ContainerT& inContainer, const bool inParallel = false)noexcept
         : GpuCpuPtr(Span<T>(inContainer.data(), inContainer.size()), inParallel)
     {}
     template<typename U>
-    requires (std::is_const_v<T> && !std::is_const_v<U> && std::is_same_v<ValueT, U>)
+    requires (IsConst_V<T> && !IsConst_V<U> && IsSame_V<ValueT, U>)
     constexpr GpuCpuPtr(const GpuCpuPtr<U>& mutablePtr)noexcept
         : GpuCpuPtr(mutablePtr, mutablePtr.isParallel)
     {}
@@ -110,20 +110,20 @@ struct GpuCpuPtr{
     }
     [[nodiscard]] ValueT loadUniform(const usize idx = 0u)const noexcept{ return load(idx); }
     template<typename AssignT>
-    void store(const AssignT& value)const noexcept requires (!std::is_const_v<T>){ store(0u, value); }
+    void store(const AssignT& value)const noexcept requires (!IsConst_V<T>){ store(0u, value); }
     template<typename AssignT>
-    void store(const usize idx, const AssignT& value)const noexcept requires (!std::is_const_v<T>){
+    void store(const usize idx, const AssignT& value)const noexcept requires (!IsConst_V<T>){
         if(T* const p = rawPointer(idx))
             *p = static_cast<ValueT>(value);
     }
     template<typename AssignT>
-    void storeUniform(const AssignT& value)const noexcept requires (!std::is_const_v<T>){ store(value); }
+    void storeUniform(const AssignT& value)const noexcept requires (!IsConst_V<T>){ store(value); }
     template<typename AssignT>
-    void storeUniform(const usize idx, const AssignT& value)const noexcept requires (!std::is_const_v<T>){ store(idx, value); }
+    void storeUniform(const usize idx, const AssignT& value)const noexcept requires (!IsConst_V<T>){ store(idx, value); }
 
     template<typename ParallelFn, typename SeqFn>
     [[nodiscard]] ValueT applyAtomicOp(const usize idx, ParallelFn&& parallelFn, SeqFn&& seqFn)const noexcept
-        requires (!std::is_const_v<T> && (std::is_integral_v<ValueT> || std::is_same_v<ValueT, f32>))
+        requires (!IsConst_V<T> && (IsIntegral_V<ValueT> || IsSame_V<ValueT, f32>))
     {
         ValueT* const p = rawPointer(idx);
         if(!p)
@@ -137,10 +137,10 @@ struct GpuCpuPtr{
         return prev;
     }
 
-    ValueT atomicAdd(const usize idx, const ValueT value)const noexcept requires (!std::is_const_v<T> && (std::is_integral_v<ValueT> || std::is_same_v<ValueT, f32>)){
+    ValueT atomicAdd(const usize idx, const ValueT value)const noexcept requires (!IsConst_V<T> && (IsIntegral_V<ValueT> || IsSame_V<ValueT, f32>)){
         return applyAtomicOp(idx, [&](ValueT& r){
             ::std::atomic_ref<ValueT> ar(r);
-            if constexpr(std::is_integral_v<ValueT>)
+            if constexpr(IsIntegral_V<ValueT>)
                 return ar.fetch_add(value);
             else{
                 ValueT prev = ar.load();
@@ -149,7 +149,7 @@ struct GpuCpuPtr{
             }
         }, [&](ValueT& r){ r += value; });
     }
-    ValueT atomicMul(const usize idx, const ValueT value)const noexcept requires (!std::is_const_v<T> && (std::is_integral_v<ValueT> || std::is_same_v<ValueT, f32>)){
+    ValueT atomicMul(const usize idx, const ValueT value)const noexcept requires (!IsConst_V<T> && (IsIntegral_V<ValueT> || IsSame_V<ValueT, f32>)){
         return applyAtomicOp(idx, [&](ValueT& r){
             ::std::atomic_ref<ValueT> ar(r);
             ValueT prev = ar.load();
@@ -157,7 +157,7 @@ struct GpuCpuPtr{
             return prev;
         }, [&](ValueT& r){ r = static_cast<ValueT>(r * value); });
     }
-    ValueT atomicMin(const usize idx, const ValueT value)const noexcept requires (!std::is_const_v<T> && (std::is_integral_v<ValueT> || std::is_same_v<ValueT, f32>)){
+    ValueT atomicMin(const usize idx, const ValueT value)const noexcept requires (!IsConst_V<T> && (IsIntegral_V<ValueT> || IsSame_V<ValueT, f32>)){
         return applyAtomicOp(idx, [&](ValueT& r){
             ::std::atomic_ref<ValueT> ar(r);
             ValueT prev = ar.load();
@@ -165,7 +165,7 @@ struct GpuCpuPtr{
             return prev;
         }, [&](ValueT& r){ if(value < r) r = value; });
     }
-    ValueT atomicMax(const usize idx, const ValueT value)const noexcept requires (!std::is_const_v<T> && (std::is_integral_v<ValueT> || std::is_same_v<ValueT, f32>)){
+    ValueT atomicMax(const usize idx, const ValueT value)const noexcept requires (!IsConst_V<T> && (IsIntegral_V<ValueT> || IsSame_V<ValueT, f32>)){
         return applyAtomicOp(idx, [&](ValueT& r){
             ::std::atomic_ref<ValueT> ar(r);
             ValueT prev = ar.load();
@@ -173,25 +173,25 @@ struct GpuCpuPtr{
             return prev;
         }, [&](ValueT& r){ if(value > r) r = value; });
     }
-    ValueT atomicAnd(const usize idx, const ValueT value)const noexcept requires (!std::is_const_v<T> && std::is_integral_v<ValueT>){
+    ValueT atomicAnd(const usize idx, const ValueT value)const noexcept requires (!IsConst_V<T> && IsIntegral_V<ValueT>){
         return applyAtomicOp(idx, [&](ValueT& r){ return ::std::atomic_ref<ValueT>(r).fetch_and(value); }, [&](ValueT& r){ r &= value; });
     }
-    ValueT atomicOr(const usize idx, const ValueT value)const noexcept requires (!std::is_const_v<T> && std::is_integral_v<ValueT>){
+    ValueT atomicOr(const usize idx, const ValueT value)const noexcept requires (!IsConst_V<T> && IsIntegral_V<ValueT>){
         return applyAtomicOp(idx, [&](ValueT& r){ return ::std::atomic_ref<ValueT>(r).fetch_or(value); }, [&](ValueT& r){ r |= value; });
     }
-    ValueT atomicXor(const usize idx, const ValueT value)const noexcept requires (!std::is_const_v<T> && std::is_integral_v<ValueT>){
+    ValueT atomicXor(const usize idx, const ValueT value)const noexcept requires (!IsConst_V<T> && IsIntegral_V<ValueT>){
         return applyAtomicOp(idx, [&](ValueT& r){ return ::std::atomic_ref<ValueT>(r).fetch_xor(value); }, [&](ValueT& r){ r ^= value; });
     }
-    ValueT atomicExchange(const usize idx, const ValueT value)const noexcept requires (!std::is_const_v<T> && (std::is_integral_v<ValueT> || std::is_same_v<ValueT, f32>)){
+    ValueT atomicExchange(const usize idx, const ValueT value)const noexcept requires (!IsConst_V<T> && (IsIntegral_V<ValueT> || IsSame_V<ValueT, f32>)){
         return applyAtomicOp(idx, [&](ValueT& r){ return ::std::atomic_ref<ValueT>(r).exchange(value); }, [&](ValueT& r){ r = value; });
     }
-    ValueT atomicCompareExchange(const usize idx, const ValueT compareValue, const ValueT value)const noexcept requires (!std::is_const_v<T> && (std::is_integral_v<ValueT> || std::is_same_v<ValueT, f32>)){
+    ValueT atomicCompareExchange(const usize idx, const ValueT compareValue, const ValueT value)const noexcept requires (!IsConst_V<T> && (IsIntegral_V<ValueT> || IsSame_V<ValueT, f32>)){
         return applyAtomicOp(idx, [&](ValueT& r){
             ValueT expected = compareValue;
             ::std::atomic_ref<ValueT>(r).compare_exchange_strong(expected, value);
             return expected;
         }, [&](ValueT& r){
-            if constexpr(std::is_same_v<ValueT, f32>){
+            if constexpr(IsSame_V<ValueT, f32>){
                 if(::std::bit_cast<u32>(r) == ::std::bit_cast<u32>(compareValue))
                     r = value;
             }
@@ -214,7 +214,7 @@ static_assert(sizeof(GpuCpuPtr<u32>) == 32u && alignof(GpuCpuPtr<u32>) == 8u, "G
 
 
 template<typename T>
-using GpuConstCpuPtr = GpuCpuPtr<const std::remove_const_t<T>>;
+using GpuConstCpuPtr = GpuCpuPtr<const RemoveConst_T<T>>;
 
 template<typename SrcT, typename DstT>
 struct GpuCpuMappedPtr{
@@ -340,14 +340,14 @@ public:
 
     template<typename T>
     b8 bindBuffer(const u64 slot, const Span<T> span)noexcept{
-        using ValueT = std::remove_const_t<T>;
+        using ValueT = RemoveConst_T<T>;
         const auto byteSizeRes = TryMultiply<usize>(span.size(), sizeof(ValueT));
         if(!byteSizeRes.has_value())
             return false;
         BufferEntry* const e = m_buffers.allocOrFindBySlot(slot);
         if(!e)
             return false;
-        e->isWritable = !std::is_const_v<T>;
+        e->isWritable = !IsConst_V<T>;
         e->typeTag = TypeTag<ValueT>();
         e->elemAlign = alignof(ValueT);
         e->data = const_cast<void*>(static_cast<const void*>(span.data()));
@@ -355,10 +355,10 @@ public:
         return true;
     }
     template<typename ContainerT>
-    requires (!std::is_same_v<std::remove_cvref_t<ContainerT>, Span<std::remove_pointer_t<decltype(std::declval<ContainerT&>().data())>>>)
+    requires (!IsSame_V<RemoveCVRef_T<ContainerT>, Span<RemovePointer_T<decltype(std::declval<ContainerT&>().data())>>>)
         && requires(ContainerT& c){ c.data(); c.size(); }
     b8 bindBuffer(const u64 slot, ContainerT& container)noexcept{
-        using ElemT = std::remove_pointer_t<decltype(container.data())>;
+        using ElemT = RemovePointer_T<decltype(container.data())>;
         return bindBuffer<ElemT>(slot, Span<ElemT>(container.data(), container.size()));
     }
 
@@ -387,7 +387,7 @@ public:
 
     template<typename T>
     b8 bindConstant(const u64 slot, const T& value)noexcept{
-        using ValueT = std::remove_const_t<T>;
+        using ValueT = RemoveConst_T<T>;
         ConstantEntry* const e = m_constants.allocOrFindBySlot(slot);
         if(!e)
             return false;
@@ -402,31 +402,31 @@ public:
 
     template<typename T>
     b8 bindTexture1D(const u64 slot, const GpuCpuTexture1D<T>& tex)noexcept{
-        return storeTexture(slot, 1u, sizeof(std::remove_const_t<T>), TypeTag<std::remove_const_t<T>>(), alignof(std::remove_const_t<T>), tex.mipLevels, tex.width, 1u, 1u, tex.width, 0u, !std::is_const_v<T>, tex.texels);
+        return storeTexture(slot, 1u, sizeof(RemoveConst_T<T>), TypeTag<RemoveConst_T<T>>(), alignof(RemoveConst_T<T>), tex.mipLevels, tex.width, 1u, 1u, tex.width, 0u, !IsConst_V<T>, tex.texels);
     }
     template<typename T>
     b8 bindTexture2D(const u64 slot, const GpuCpuTexture2D<T>& tex)noexcept{
-        return storeTexture(slot, 2u, sizeof(std::remove_const_t<T>), TypeTag<std::remove_const_t<T>>(), alignof(std::remove_const_t<T>), tex.mipLevels, tex.width, tex.height, 1u, tex.rowPitchTexels, 0u, !std::is_const_v<T>, tex.texels);
+        return storeTexture(slot, 2u, sizeof(RemoveConst_T<T>), TypeTag<RemoveConst_T<T>>(), alignof(RemoveConst_T<T>), tex.mipLevels, tex.width, tex.height, 1u, tex.rowPitchTexels, 0u, !IsConst_V<T>, tex.texels);
     }
     template<typename T>
     b8 bindTexture3D(const u64 slot, const GpuCpuTexture3D<T>& tex)noexcept{
-        return storeTexture(slot, 3u, sizeof(std::remove_const_t<T>), TypeTag<std::remove_const_t<T>>(), alignof(std::remove_const_t<T>), tex.mipLevels, tex.width, tex.height, tex.depth, tex.rowPitchTexels, tex.slicePitchTexels, !std::is_const_v<T>, tex.texels);
+        return storeTexture(slot, 3u, sizeof(RemoveConst_T<T>), TypeTag<RemoveConst_T<T>>(), alignof(RemoveConst_T<T>), tex.mipLevels, tex.width, tex.height, tex.depth, tex.rowPitchTexels, tex.slicePitchTexels, !IsConst_V<T>, tex.texels);
     }
     template<typename T>
     b8 bindTexture2DArray(const u64 slot, const GpuCpuTexture2DArray<T>& tex)noexcept{
-        return storeTexture(slot, 4u, sizeof(std::remove_const_t<T>), TypeTag<std::remove_const_t<T>>(), alignof(std::remove_const_t<T>), tex.mipLevels, tex.width, tex.height, tex.arraySize, tex.rowPitchTexels, tex.slicePitchTexels, !std::is_const_v<T>, tex.texels);
+        return storeTexture(slot, 4u, sizeof(RemoveConst_T<T>), TypeTag<RemoveConst_T<T>>(), alignof(RemoveConst_T<T>), tex.mipLevels, tex.width, tex.height, tex.arraySize, tex.rowPitchTexels, tex.slicePitchTexels, !IsConst_V<T>, tex.texels);
     }
     template<typename T>
     b8 bindTexture2DMS(const u64 slot, const GpuCpuTexture2DMS<T>& tex)noexcept{
-        return storeTexture(slot, 5u, sizeof(std::remove_const_t<T>), TypeTag<std::remove_const_t<T>>(), alignof(std::remove_const_t<T>), {}, tex.width, tex.height, tex.sampleCount, tex.rowPitchTexels, 0u, false, tex.texels);
+        return storeTexture(slot, 5u, sizeof(RemoveConst_T<T>), TypeTag<RemoveConst_T<T>>(), alignof(RemoveConst_T<T>), {}, tex.width, tex.height, tex.sampleCount, tex.rowPitchTexels, 0u, false, tex.texels);
     }
     template<typename T>
     b8 bindTextureCube(const u64 slot, const GpuCpuTextureCube<T>& tex)noexcept{
-        return storeTexture(slot, 6u, sizeof(std::remove_const_t<T>), TypeTag<std::remove_const_t<T>>(), alignof(std::remove_const_t<T>), tex.mipLevels, tex.faceSize, tex.faceSize, 1u, tex.rowPitchTexels, tex.faceStrideTexels, false, tex.texels);
+        return storeTexture(slot, 6u, sizeof(RemoveConst_T<T>), TypeTag<RemoveConst_T<T>>(), alignof(RemoveConst_T<T>), tex.mipLevels, tex.faceSize, tex.faceSize, 1u, tex.rowPitchTexels, tex.faceStrideTexels, false, tex.texels);
     }
     template<typename T>
     b8 bindTextureCubeArray(const u64 slot, const GpuCpuTextureCubeArray<T>& tex)noexcept{
-        return storeTexture(slot, 7u, sizeof(std::remove_const_t<T>), TypeTag<std::remove_const_t<T>>(), alignof(std::remove_const_t<T>), tex.mipLevels, tex.faceSize, tex.faceSize, tex.cubeCount, tex.rowPitchTexels, tex.faceStrideTexels, false, tex.texels);
+        return storeTexture(slot, 7u, sizeof(RemoveConst_T<T>), TypeTag<RemoveConst_T<T>>(), alignof(RemoveConst_T<T>), tex.mipLevels, tex.faceSize, tex.faceSize, tex.cubeCount, tex.rowPitchTexels, tex.faceStrideTexels, false, tex.texels);
     }
 
     b8 bindSampler(const u64 slot, const GpuCpuSampler& sampler)noexcept{
@@ -453,11 +453,11 @@ public:
 
     template<typename T>
     b8 bindBufferDeviceAddress(const u64 gpuAddress, const Span<T> span)noexcept{
-        using ValueT = std::remove_const_t<T>;
+        using ValueT = RemoveConst_T<T>;
         if(gpuAddress % alignof(ValueT) != 0u || reinterpret_cast<uintptr_t>(span.data()) % alignof(ValueT) != 0u)
             return false;
         const auto bytes = TryMultiply<u64>(static_cast<u64>(span.size()), sizeof(ValueT));
-        return bytes.has_value() && bindDeviceAddress(gpuAddress, bytes.value(), !std::is_const_v<T>, TypeTag<ValueT>(), const_cast<ValueT*>(span.data()));
+        return bytes.has_value() && bindDeviceAddress(gpuAddress, bytes.value(), !IsConst_V<T>, TypeTag<ValueT>(), const_cast<ValueT*>(span.data()));
     }
     b8 bindRawBufferDeviceAddress(const u64 gpuAddress, const Span<u8> bytes)noexcept{
         return bindDeviceAddress(gpuAddress, static_cast<u64>(bytes.size()), true, nullptr, bytes.data());
@@ -468,14 +468,14 @@ public:
 
     template<typename T>
     [[nodiscard]] Span<T> resolveBuffer(const u64 slot)const noexcept{
-        using ValueT = std::remove_const_t<T>;
+        using ValueT = RemoveConst_T<T>;
         const BufferEntry* const e = m_buffers.findBySlot(slot);
-        if(!e || !e->data || (!std::is_const_v<T> && !e->isWritable)
+        if(!e || !e->data || (!IsConst_V<T> && !e->isWritable)
             || e->typeTag != TypeTag<ValueT>()
             || (reinterpret_cast<uintptr_t>(e->data) % alignof(ValueT)) != 0u)
             return Span<T>{};
         const usize count = e->byteSize / sizeof(ValueT);
-        if constexpr(std::is_const_v<T>)
+        if constexpr(IsConst_V<T>)
             return Span<T>(static_cast<const ValueT*>(e->data), count);
         else
             return Span<T>(static_cast<ValueT*>(e->data), count);
@@ -488,7 +488,7 @@ public:
 
     template<typename T>
     [[nodiscard]] GpuCpuPtr<T> resolveBufferDeviceAddress(const u64 gpuAddress, const b8 isParallel = false)const noexcept{
-        using ValueT = std::remove_const_t<T>;
+        using ValueT = RemoveConst_T<T>;
         if(!gpuAddress || gpuAddress % alignof(ValueT) != 0u)
             return {};
         for(usize i = 0u; i < m_deviceAddresses.count; ++i){
@@ -496,7 +496,7 @@ public:
             if(gpuAddress < e.baseAddress || gpuAddress - e.baseAddress >= e.byteSize)
                 continue;
             const u64 rel = gpuAddress - e.baseAddress;
-            if((!std::is_const_v<T> && !e.isWritable)
+            if((!IsConst_V<T> && !e.isWritable)
                 || (e.typeTag && (e.typeTag != TypeTag<ValueT>() || rel % sizeof(ValueT) != 0u)))
                 return {};
             u8* const raw = static_cast<u8*>(e.data) + static_cast<usize>(rel);
@@ -524,7 +524,7 @@ public:
 
     template<typename T>
     [[nodiscard]] GpuCpuConstant<T> resolveConstant(const u64 slot)const noexcept{
-        using ValueT = std::remove_const_t<T>;
+        using ValueT = RemoveConst_T<T>;
         const ConstantEntry* const e = m_constants.findBySlot(slot);
         if(!e || !e->data || e->byteSize < sizeof(ValueT)
             || e->typeTag != TypeTag<ValueT>()
@@ -535,56 +535,56 @@ public:
 
     template<typename T>
     [[nodiscard]] GpuCpuTexture1D<T> resolveTexture1D(const u64 slot)const noexcept{
-        using ValueT = std::remove_const_t<T>;
-        const TextureEntry* const e = findTexture(slot, 1u, sizeof(ValueT), TypeTag<ValueT>(), alignof(ValueT), !std::is_const_v<T>);
+        using ValueT = RemoveConst_T<T>;
+        const TextureEntry* const e = findTexture(slot, 1u, sizeof(ValueT), TypeTag<ValueT>(), alignof(ValueT), !IsConst_V<T>);
         if(!e)
             return GpuCpuTexture1D<T>{};
         return GpuCpuTexture1D<T>(MakeTextureSpan<T>(*e), e->width, Span<const GpuCpuTextureMipLevel>(e->mipLevels, e->mipCount));
     }
     template<typename T>
     [[nodiscard]] GpuCpuTexture2D<T> resolveTexture2D(const u64 slot)const noexcept{
-        using ValueT = std::remove_const_t<T>;
-        const TextureEntry* const e = findTexture(slot, 2u, sizeof(ValueT), TypeTag<ValueT>(), alignof(ValueT), !std::is_const_v<T>);
+        using ValueT = RemoveConst_T<T>;
+        const TextureEntry* const e = findTexture(slot, 2u, sizeof(ValueT), TypeTag<ValueT>(), alignof(ValueT), !IsConst_V<T>);
         if(!e)
             return GpuCpuTexture2D<T>{};
         return GpuCpuTexture2D<T>(MakeTextureSpan<T>(*e), e->width, e->height, e->rowPitchTexels, Span<const GpuCpuTextureMipLevel>(e->mipLevels, e->mipCount));
     }
     template<typename T>
     [[nodiscard]] GpuCpuTexture3D<T> resolveTexture3D(const u64 slot)const noexcept{
-        using ValueT = std::remove_const_t<T>;
-        const TextureEntry* const e = findTexture(slot, 3u, sizeof(ValueT), TypeTag<ValueT>(), alignof(ValueT), !std::is_const_v<T>);
+        using ValueT = RemoveConst_T<T>;
+        const TextureEntry* const e = findTexture(slot, 3u, sizeof(ValueT), TypeTag<ValueT>(), alignof(ValueT), !IsConst_V<T>);
         if(!e)
             return GpuCpuTexture3D<T>{};
         return GpuCpuTexture3D<T>(MakeTextureSpan<T>(*e), e->width, e->height, e->depthOrArray, e->rowPitchTexels, e->slicePitchTexels, Span<const GpuCpuTextureMipLevel>(e->mipLevels, e->mipCount));
     }
     template<typename T>
     [[nodiscard]] GpuCpuTexture2DArray<T> resolveTexture2DArray(const u64 slot)const noexcept{
-        using ValueT = std::remove_const_t<T>;
-        const TextureEntry* const e = findTexture(slot, 4u, sizeof(ValueT), TypeTag<ValueT>(), alignof(ValueT), !std::is_const_v<T>);
+        using ValueT = RemoveConst_T<T>;
+        const TextureEntry* const e = findTexture(slot, 4u, sizeof(ValueT), TypeTag<ValueT>(), alignof(ValueT), !IsConst_V<T>);
         if(!e)
             return GpuCpuTexture2DArray<T>{};
         return GpuCpuTexture2DArray<T>(MakeTextureSpan<T>(*e), e->width, e->height, e->depthOrArray, e->rowPitchTexels, e->slicePitchTexels, Span<const GpuCpuTextureMipLevel>(e->mipLevels, e->mipCount));
     }
     template<typename T>
     [[nodiscard]] GpuCpuTexture2DMS<T> resolveTexture2DMS(const u64 slot)const noexcept{
-        using ValueT = std::remove_const_t<T>;
-        const TextureEntry* const e = findTexture(slot, 5u, sizeof(ValueT), TypeTag<ValueT>(), alignof(ValueT), !std::is_const_v<T>);
+        using ValueT = RemoveConst_T<T>;
+        const TextureEntry* const e = findTexture(slot, 5u, sizeof(ValueT), TypeTag<ValueT>(), alignof(ValueT), !IsConst_V<T>);
         if(!e)
             return GpuCpuTexture2DMS<T>{};
         return GpuCpuTexture2DMS<T>(MakeTextureSpan<T>(*e), e->width, e->height, e->depthOrArray, e->rowPitchTexels);
     }
     template<typename T>
     [[nodiscard]] GpuCpuTextureCube<T> resolveTextureCube(const u64 slot)const noexcept{
-        using ValueT = std::remove_const_t<T>;
-        const TextureEntry* const e = findTexture(slot, 6u, sizeof(ValueT), TypeTag<ValueT>(), alignof(ValueT), !std::is_const_v<T>);
+        using ValueT = RemoveConst_T<T>;
+        const TextureEntry* const e = findTexture(slot, 6u, sizeof(ValueT), TypeTag<ValueT>(), alignof(ValueT), !IsConst_V<T>);
         if(!e)
             return GpuCpuTextureCube<T>{};
         return GpuCpuTextureCube<T>(MakeTextureSpan<T>(*e), e->width, e->rowPitchTexels, e->slicePitchTexels, Span<const GpuCpuTextureMipLevel>(e->mipLevels, e->mipCount));
     }
     template<typename T>
     [[nodiscard]] GpuCpuTextureCubeArray<T> resolveTextureCubeArray(const u64 slot)const noexcept{
-        using ValueT = std::remove_const_t<T>;
-        const TextureEntry* const e = findTexture(slot, 7u, sizeof(ValueT), TypeTag<ValueT>(), alignof(ValueT), !std::is_const_v<T>);
+        using ValueT = RemoveConst_T<T>;
+        const TextureEntry* const e = findTexture(slot, 7u, sizeof(ValueT), TypeTag<ValueT>(), alignof(ValueT), !IsConst_V<T>);
         if(!e)
             return GpuCpuTextureCubeArray<T>{};
         return GpuCpuTextureCubeArray<T>(MakeTextureSpan<T>(*e), e->width, e->depthOrArray, e->rowPitchTexels, e->slicePitchTexels, Span<const GpuCpuTextureMipLevel>(e->mipLevels, e->mipCount));
@@ -747,8 +747,8 @@ private:
 
     template<typename T>
     [[nodiscard]] static Span<T> MakeTextureSpan(const TextureEntry& e)noexcept{
-        using ValueT = std::remove_const_t<T>;
-        if constexpr(std::is_const_v<T>)
+        using ValueT = RemoveConst_T<T>;
+        if constexpr(IsConst_V<T>)
             return Span<T>(static_cast<const ValueT*>(e.data), e.texelCount);
         else
             return Span<T>(static_cast<ValueT*>(e.data), e.texelCount);

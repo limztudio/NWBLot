@@ -7,6 +7,8 @@
 
 #include "type_borrow.h"
 
+#include <new>
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -107,6 +109,9 @@ constexpr T&& Forward(RemoveReference_T<T>&& v)noexcept{
 
 template<typename T>
 constexpr RemoveReference_T<T>&& Move(T&& v)noexcept{ return static_cast<RemoveReference_T<T>&&>(v); }
+
+template<typename T>
+[[nodiscard]] constexpr T* Launder(T* location)noexcept{ return std::launder(location); }
 
 template<typename T, typename... Args>
 constexpr T* ConstructAt(T* location, Args&&... args)noexcept(noexcept(std::construct_at(location, Forward<Args>(args)...))){

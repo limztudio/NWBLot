@@ -14,7 +14,7 @@
 
 template<typename T>
 struct GpuCpuTextureCube{
-    using ValueT = std::remove_const_t<T>;
+    using ValueT = RemoveConst_T<T>;
 
     Span<T> texels{};
     Span<const GpuCpuTextureMipLevel> mipLevels{};
@@ -39,8 +39,8 @@ struct GpuCpuTextureCube{
         , faceStrideTexels(GpuSpanDetail::ComputeDefaultSlicePitchTexels(inFaceSize, inFaceSize, inRowPitchTexels, inFaceStrideTexels))
     {}
     template<typename ContainerT>
-    requires (!std::is_same_v<std::remove_cvref_t<ContainerT>, Span<T>>)
-        && (!std::is_same_v<std::remove_cvref_t<ContainerT>, GpuCpuTextureCube<ValueT>>)
+    requires (!IsSame_V<RemoveCVRef_T<ContainerT>, Span<T>>)
+        && (!IsSame_V<RemoveCVRef_T<ContainerT>, GpuCpuTextureCube<ValueT>>)
         && requires(ContainerT& c){ Span<T>(c.data(), c.size()); }
     constexpr GpuCpuTextureCube(ContainerT& inContainer, const u32 inFaceSize, const u32 inRowPitchTexels = 0u, const u32 inFaceStrideTexels = 0u, const Span<const GpuCpuTextureMipLevel> inMips = {})noexcept
         : texels(inContainer.data(), inContainer.size())
@@ -50,7 +50,7 @@ struct GpuCpuTextureCube{
         , faceStrideTexels(GpuSpanDetail::ComputeDefaultSlicePitchTexels(inFaceSize, inFaceSize, inRowPitchTexels, inFaceStrideTexels))
     {}
     template<typename U>
-    requires (std::is_const_v<T> && !std::is_const_v<U> && std::is_same_v<ValueT, U>)
+    requires (IsConst_V<T> && !IsConst_V<U> && IsSame_V<ValueT, U>)
     constexpr GpuCpuTextureCube(const GpuCpuTextureCube<U>& mutableTex)noexcept
         : texels(mutableTex.texels.data(), mutableTex.texels.size())
         , mipLevels(mutableTex.mipLevels)
@@ -206,7 +206,7 @@ static_assert(sizeof(GpuCpuTextureCube<u32>) == 48u);
 
 template<typename T>
 struct GpuCpuTextureCubeArray{
-    using ValueT = std::remove_const_t<T>;
+    using ValueT = RemoveConst_T<T>;
 
     Span<T> texels{};
     Span<const GpuCpuTextureMipLevel> mipLevels{};
@@ -234,8 +234,8 @@ struct GpuCpuTextureCubeArray{
         , faceStrideTexels(GpuSpanDetail::ComputeDefaultSlicePitchTexels(inFaceSize, inFaceSize, inRowPitchTexels, inFaceStrideTexels))
     {}
     template<typename ContainerT>
-    requires (!std::is_same_v<std::remove_cvref_t<ContainerT>, Span<T>>)
-        && (!std::is_same_v<std::remove_cvref_t<ContainerT>, GpuCpuTextureCubeArray<ValueT>>)
+    requires (!IsSame_V<RemoveCVRef_T<ContainerT>, Span<T>>)
+        && (!IsSame_V<RemoveCVRef_T<ContainerT>, GpuCpuTextureCubeArray<ValueT>>)
         && requires(ContainerT& c){ Span<T>(c.data(), c.size()); }
     constexpr GpuCpuTextureCubeArray(ContainerT& inContainer, const u32 inFaceSize, const u32 inCubeCount, const u32 inRowPitchTexels = 0u, const u32 inFaceStrideTexels = 0u, const Span<const GpuCpuTextureMipLevel> inMips = {})noexcept
         : texels(inContainer.data(), inContainer.size())
@@ -246,7 +246,7 @@ struct GpuCpuTextureCubeArray{
         , faceStrideTexels(GpuSpanDetail::ComputeDefaultSlicePitchTexels(inFaceSize, inFaceSize, inRowPitchTexels, inFaceStrideTexels))
     {}
     template<typename U>
-    requires (std::is_const_v<T> && !std::is_const_v<U> && std::is_same_v<ValueT, U>)
+    requires (IsConst_V<T> && !IsConst_V<U> && IsSame_V<ValueT, U>)
     constexpr GpuCpuTextureCubeArray(const GpuCpuTextureCubeArray<U>& mutableTex)noexcept
         : texels(mutableTex.texels.data(), mutableTex.texels.size())
         , mipLevels(mutableTex.mipLevels)
@@ -366,16 +366,16 @@ struct GpuCpuTextureCubeArray{
 
 
 template<typename T>
-using GpuConstCpuTextureCube = GpuCpuTextureCube<const std::remove_const_t<T>>;
+using GpuConstCpuTextureCube = GpuCpuTextureCube<const RemoveConst_T<T>>;
 
 
 template<typename T>
-using GpuConstCpuTextureCubeArray = GpuCpuTextureCubeArray<const std::remove_const_t<T>>;
+using GpuConstCpuTextureCubeArray = GpuCpuTextureCubeArray<const RemoveConst_T<T>>;
 
 
 template<typename T, typename ContainerT>
 [[nodiscard]] constexpr GpuConstCpuTextureCube<T> MakeGpuConstCpuTextureCube(const ContainerT& container, const u32 faceSize)noexcept{
-    return GpuConstCpuTextureCube<T>(Span<const std::remove_const_t<T>>(container.data(), container.size()), faceSize);
+    return GpuConstCpuTextureCube<T>(Span<const RemoveConst_T<T>>(container.data(), container.size()), faceSize);
 }
 
 

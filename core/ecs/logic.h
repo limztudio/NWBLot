@@ -277,7 +277,7 @@ public:
 
 class LogicRegistry final{
 public:
-    [[nodiscard]] static b8 Register(const Name& typeName, AStringView typeNameText, AStringView className, LogicFactoryFunction factory);
+    static void Register(const Name& typeName, AStringView typeNameText, AStringView className, LogicFactoryFunction factory);
     [[nodiscard]] static UniquePtr<ILogic> Create(const Name& typeName, ::ArenaBase& arena);
     [[nodiscard]] static b8 Contains(const Name& typeName)noexcept;
     [[nodiscard]] static usize RegisteredCount()noexcept;

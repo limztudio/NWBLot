@@ -12,7 +12,6 @@
 #include "numeric_text.h"
 
 #include <bit>
-#include <cstring>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -69,19 +68,19 @@ inline constexpr u32 s_HexDigitsPerByte = 2u;
 )noexcept{
     const usize remainder = inputSize - offset;
     if(remainder > 0u)
-        std::memcpy(outTail.data(), inputData + offset, remainder);
+        FOUNDATION_MEMCPY(outTail.data(), outTail.size(), inputData + offset, remainder);
     outTail[remainder] = s_PaddingMarker;
 
     const usize tailBlockCount = remainder >= s_LengthFieldOffset ? 2u : 1u;
     const usize totalTailBytes = tailBlockCount * s_BlockByteCount;
     const usize lengthOffset = totalTailBytes - s_LengthFieldByteCount;
     if(lengthOffset > remainder + 1u)
-        std::memset(outTail.data() + remainder + 1u, 0, lengthOffset - (remainder + 1u));
+        FOUNDATION_MEMSET(outTail.data() + remainder + 1u, 0, lengthOffset - (remainder + 1u));
 
     const u64 bitCount = static_cast<u64>(inputSize) * s_BitsPerByte;
     if constexpr(std::endian::native == std::endian::little){
         const u64 bigEndianBitCount = ByteSwap64(bitCount);
-        std::memcpy(outTail.data() + lengthOffset, &bigEndianBitCount, sizeof(u64));
+        FOUNDATION_MEMCPY(outTail.data() + lengthOffset, outTail.size() - lengthOffset, &bigEndianBitCount, sizeof(u64));
     }
     else{
         for(u32 index = 0u; index < s_LengthFieldByteCount; ++index)
@@ -98,7 +97,7 @@ template<typename DigestT, u32 StateWordCount>
     if constexpr(std::endian::native == std::endian::little){
         for(u32 index = 0u; index < StateWordCount; ++index){
             const u32 bigEndianWord = ByteSwap32(state[index]);
-            std::memcpy(digest.bytes + index * s_WordByteCount, &bigEndianWord, sizeof(u32));
+            FOUNDATION_MEMCPY(digest.bytes + index * s_WordByteCount, sizeof(digest.bytes) - index * s_WordByteCount, &bigEndianWord, sizeof(u32));
         }
     }
     else{
@@ -112,7 +111,7 @@ inline void UnpackBlockWords(const u8* const block, u32* const outWords)noexcept
     if constexpr(std::endian::native == std::endian::little){
         for(u32 index = 0u; index < s_BlockWordCount; ++index){
             u32 word = 0u;
-            std::memcpy(&word, block + index * s_WordByteCount, sizeof(u32));
+            FOUNDATION_MEMCPY(&word, sizeof(word), block + index * s_WordByteCount, sizeof(u32));
             outWords[index] = ByteSwap32(word);
         }
     }

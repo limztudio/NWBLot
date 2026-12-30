@@ -28,21 +28,21 @@
 namespace GpuSpanDetail{
     template<typename ValueT>
     inline constexpr b8 s_IsFloatFilterableTexel =
-        std::is_same_v<ValueT, f32>
-        || std::is_same_v<ValueT, Float2U>
-        || std::is_same_v<ValueT, Float3U>
-        || std::is_same_v<ValueT, Float4U>
-        || std::is_same_v<ValueT, Float4>
-        || std::is_same_v<ValueT, Float16>
-        || std::is_same_v<ValueT, Half2>
-        || std::is_same_v<ValueT, Half3>
-        || std::is_same_v<ValueT, Half4>;
+        IsSame_V<ValueT, f32>
+        || IsSame_V<ValueT, Float2U>
+        || IsSame_V<ValueT, Float3U>
+        || IsSame_V<ValueT, Float4U>
+        || IsSame_V<ValueT, Float4>
+        || IsSame_V<ValueT, Float16>
+        || IsSame_V<ValueT, Half2>
+        || IsSame_V<ValueT, Half3>
+        || IsSame_V<ValueT, Half4>;
 
     template<typename ValueT>
     [[nodiscard]] inline SIMDVectorSingle LoadFilterFloatVec(const ValueT& v)noexcept{
-        if constexpr(std::is_same_v<ValueT, Float16>)
+        if constexpr(IsSame_V<ValueT, Float16>)
             return VectorReplicate(static_cast<f32>(v));
-        else if constexpr(std::is_same_v<ValueT, Half2> || std::is_same_v<ValueT, Half3> || std::is_same_v<ValueT, Half4>)
+        else if constexpr(IsSame_V<ValueT, Half2> || IsSame_V<ValueT, Half3> || IsSame_V<ValueT, Half4>)
             return LoadHalf(v);
         else
             return LoadFloat(v);
@@ -50,18 +50,18 @@ namespace GpuSpanDetail{
 
     template<typename ValueT>
     inline void StoreFilterFloatVec(const SIMDVectorSingle v, ValueT& out)noexcept{
-        if constexpr(std::is_same_v<ValueT, Float16>){
+        if constexpr(IsSame_V<ValueT, Float16>){
             f32 s = 0.0f;
             StoreFloat(v, s);
             out = Float16(s);
         }
-        else if constexpr(std::is_same_v<ValueT, Half2>){
+        else if constexpr(IsSame_V<ValueT, Half2>){
             out = Half2::FromFloatVec(v);
         }
-        else if constexpr(std::is_same_v<ValueT, Half3>){
+        else if constexpr(IsSame_V<ValueT, Half3>){
             out = Half3::FromFloatVec(v);
         }
-        else if constexpr(std::is_same_v<ValueT, Half4>){
+        else if constexpr(IsSame_V<ValueT, Half4>){
             out = Half4::FromFloatVec(v);
         }
         else{
@@ -71,23 +71,23 @@ namespace GpuSpanDetail{
 
     template<typename ValueT>
     [[nodiscard]] constexpr ValueT BorderTexelValue(const Float4U& borderColor)noexcept{
-        if constexpr(std::is_same_v<ValueT, Float16>)
+        if constexpr(IsSame_V<ValueT, Float16>)
             return Float16(borderColor.x);
-        else if constexpr(std::is_same_v<ValueT, Half2>)
+        else if constexpr(IsSame_V<ValueT, Half2>)
             return Half2(Float16(borderColor.x), Float16(borderColor.y));
-        else if constexpr(std::is_same_v<ValueT, Half3>)
+        else if constexpr(IsSame_V<ValueT, Half3>)
             return Half3(Float16(borderColor.x), Float16(borderColor.y), Float16(borderColor.z));
-        else if constexpr(std::is_same_v<ValueT, Half4>)
+        else if constexpr(IsSame_V<ValueT, Half4>)
             return Half4(Float16(borderColor.x), Float16(borderColor.y), Float16(borderColor.z), Float16(borderColor.w));
-        else if constexpr(std::is_same_v<ValueT, Float2U>)
+        else if constexpr(IsSame_V<ValueT, Float2U>)
             return Float2U(borderColor.x, borderColor.y);
-        else if constexpr(std::is_same_v<ValueT, Float3U>)
+        else if constexpr(IsSame_V<ValueT, Float3U>)
             return Float3U(borderColor.x, borderColor.y, borderColor.z);
-        else if constexpr(std::is_same_v<ValueT, Float4U>)
+        else if constexpr(IsSame_V<ValueT, Float4U>)
             return borderColor;
-        else if constexpr(std::is_same_v<ValueT, Float4>)
+        else if constexpr(IsSame_V<ValueT, Float4>)
             return Float4(borderColor.x, borderColor.y, borderColor.z, borderColor.w);
-        else if constexpr(std::is_same_v<ValueT, f32>)
+        else if constexpr(IsSame_V<ValueT, f32>)
             return borderColor.x;
         else
             return ValueT{};
@@ -223,7 +223,7 @@ namespace GpuSpanDetail{
     template<u32 Channel, typename ValueT>
     [[nodiscard]] constexpr auto ExtractGatherChannel(const ValueT& v)noexcept{
         if constexpr(requires{ v.x; }){
-            using ScalarT = std::remove_cvref_t<decltype(v.x)>;
+            using ScalarT = RemoveCVRef_T<decltype(v.x)>;
             if constexpr(Channel == 0u)
                 return v.x;
             else if constexpr(Channel == 1u){
@@ -251,22 +251,22 @@ namespace GpuSpanDetail{
         const auto s11 = ExtractGatherChannel<Channel>(c11);
         const auto s10 = ExtractGatherChannel<Channel>(c10);
         const auto s00 = ExtractGatherChannel<Channel>(c00);
-        using ScalarT = std::remove_cvref_t<decltype(s00)>;
-        if constexpr(std::is_same_v<ValueT, Half4U>)
+        using ScalarT = RemoveCVRef_T<decltype(s00)>;
+        if constexpr(IsSame_V<ValueT, Half4U>)
             return Half4U(s01, s11, s10, s00);
-        else if constexpr(std::is_same_v<ScalarT, Float16>)
+        else if constexpr(IsSame_V<ScalarT, Float16>)
             return Half4(s01, s11, s10, s00);
-        else if constexpr(std::is_same_v<ScalarT, u32>)
+        else if constexpr(IsSame_V<ScalarT, u32>)
             return UInt4(s01, s11, s10, s00);
-        else if constexpr(std::is_same_v<ScalarT, i32>)
+        else if constexpr(IsSame_V<ScalarT, i32>)
             return Int4(s01, s11, s10, s00);
-        else if constexpr(std::is_same_v<ScalarT, u16>)
+        else if constexpr(IsSame_V<ScalarT, u16>)
             return UShort4(s01, s11, s10, s00);
-        else if constexpr(std::is_same_v<ScalarT, i16>)
+        else if constexpr(IsSame_V<ScalarT, i16>)
             return Short4(s01, s11, s10, s00);
-        else if constexpr(std::is_same_v<ScalarT, u8>)
+        else if constexpr(IsSame_V<ScalarT, u8>)
             return UChar4(s01, s11, s10, s00);
-        else if constexpr(std::is_same_v<ScalarT, i8>)
+        else if constexpr(IsSame_V<ScalarT, i8>)
             return Char4(s01, s11, s10, s00);
         else
             return Float4(static_cast<f32>(s01), static_cast<f32>(s11), static_cast<f32>(s10), static_cast<f32>(s00));
@@ -349,7 +349,7 @@ namespace GpuSpanDetail{
 
     template<typename Derived, typename T>
     struct GpuCpuTextureOpsBase{
-        using ValueT = std::remove_const_t<T>;
+        using ValueT = RemoveConst_T<T>;
 
 
     private:
@@ -391,22 +391,22 @@ namespace GpuSpanDetail{
         }
 
         template<typename CoordT, typename AssignT>
-        constexpr void store(const CoordT& coord, const AssignT& value)const noexcept requires (!std::is_const_v<T>){
+        constexpr void store(const CoordT& coord, const AssignT& value)const noexcept requires (!IsConst_V<T>){
             if(T* const p = resolveTexelPtr(coord))
                 *p = static_cast<T>(value);
         }
 
         template<typename CoordT, typename AssignT>
-        constexpr void storeUniform(const CoordT& coord, const AssignT& value)const noexcept requires (!std::is_const_v<T>){
+        constexpr void storeUniform(const CoordT& coord, const AssignT& value)const noexcept requires (!IsConst_V<T>){
             store(coord, value);
         }
 
-        template<typename CoordT> ValueT atomicAdd(const CoordT& coord, const ValueT value)const noexcept requires (!std::is_const_v<T> && (std::is_integral_v<T> || std::is_same_v<T, f32>)){
+        template<typename CoordT> ValueT atomicAdd(const CoordT& coord, const ValueT value)const noexcept requires (!IsConst_V<T> && (IsIntegral_V<T> || IsSame_V<T, f32>)){
             T* const p = resolveTexelPtr(coord);
             if(!p)
                 return ValueT{};
             ::std::atomic_ref<T> ref(*p);
-            if constexpr(std::is_integral_v<T>)
+            if constexpr(IsIntegral_V<T>)
                 return ref.fetch_add(value);
             else{
                 ValueT prev = ref.load();
@@ -414,23 +414,23 @@ namespace GpuSpanDetail{
                 return prev;
             }
         }
-        template<typename CoordT> ValueT atomicAnd(const CoordT& coord, const ValueT value)const noexcept requires (!std::is_const_v<T> && std::is_integral_v<T>){
+        template<typename CoordT> ValueT atomicAnd(const CoordT& coord, const ValueT value)const noexcept requires (!IsConst_V<T> && IsIntegral_V<T>){
             T* const p = resolveTexelPtr(coord);
             return p ? ::std::atomic_ref<T>(*p).fetch_and(value) : ValueT{};
         }
-        template<typename CoordT> ValueT atomicOr(const CoordT& coord, const ValueT value)const noexcept requires (!std::is_const_v<T> && std::is_integral_v<T>){
+        template<typename CoordT> ValueT atomicOr(const CoordT& coord, const ValueT value)const noexcept requires (!IsConst_V<T> && IsIntegral_V<T>){
             T* const p = resolveTexelPtr(coord);
             return p ? ::std::atomic_ref<T>(*p).fetch_or(value) : ValueT{};
         }
-        template<typename CoordT> ValueT atomicXor(const CoordT& coord, const ValueT value)const noexcept requires (!std::is_const_v<T> && std::is_integral_v<T>){
+        template<typename CoordT> ValueT atomicXor(const CoordT& coord, const ValueT value)const noexcept requires (!IsConst_V<T> && IsIntegral_V<T>){
             T* const p = resolveTexelPtr(coord);
             return p ? ::std::atomic_ref<T>(*p).fetch_xor(value) : ValueT{};
         }
-        template<typename CoordT> ValueT atomicExchange(const CoordT& coord, const ValueT value)const noexcept requires (!std::is_const_v<T> && (std::is_integral_v<T> || std::is_same_v<T, f32>)){
+        template<typename CoordT> ValueT atomicExchange(const CoordT& coord, const ValueT value)const noexcept requires (!IsConst_V<T> && (IsIntegral_V<T> || IsSame_V<T, f32>)){
             T* const p = resolveTexelPtr(coord);
             return p ? ::std::atomic_ref<T>(*p).exchange(value) : ValueT{};
         }
-        template<typename CoordT> ValueT atomicMin(const CoordT& coord, const ValueT value)const noexcept requires (!std::is_const_v<T> && (std::is_integral_v<T> || std::is_same_v<T, f32>)){
+        template<typename CoordT> ValueT atomicMin(const CoordT& coord, const ValueT value)const noexcept requires (!IsConst_V<T> && (IsIntegral_V<T> || IsSame_V<T, f32>)){
             T* const p = resolveTexelPtr(coord);
             if(!p)
                 return ValueT{};
@@ -439,7 +439,7 @@ namespace GpuSpanDetail{
             while(value < prev && !ref.compare_exchange_weak(prev, value)){}
             return prev;
         }
-        template<typename CoordT> ValueT atomicMax(const CoordT& coord, const ValueT value)const noexcept requires (!std::is_const_v<T> && (std::is_integral_v<T> || std::is_same_v<T, f32>)){
+        template<typename CoordT> ValueT atomicMax(const CoordT& coord, const ValueT value)const noexcept requires (!IsConst_V<T> && (IsIntegral_V<T> || IsSame_V<T, f32>)){
             T* const p = resolveTexelPtr(coord);
             if(!p)
                 return ValueT{};
@@ -448,7 +448,7 @@ namespace GpuSpanDetail{
             while(value > prev && !ref.compare_exchange_weak(prev, value)){}
             return prev;
         }
-        template<typename CoordT> ValueT atomicCompareExchange(const CoordT& coord, const ValueT compareValue, const ValueT value)const noexcept requires (!std::is_const_v<T> && std::is_integral_v<T>){
+        template<typename CoordT> ValueT atomicCompareExchange(const CoordT& coord, const ValueT compareValue, const ValueT value)const noexcept requires (!IsConst_V<T> && IsIntegral_V<T>){
             T* const p = resolveTexelPtr(coord);
             if(!p)
                 return ValueT{};

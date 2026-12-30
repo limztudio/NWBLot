@@ -7,6 +7,8 @@
 
 #include "operations_file_io.h"
 
+#include <global/diagnostics.h>
+
 #if !defined(FOUNDATION_PLATFORM_WINDOWS)
 #include <sys/mman.h>
 #endif
@@ -33,11 +35,11 @@ public:
     RandomAccessFile(RandomAccessFile&& other)noexcept
         : m_handle(Exchange(other.m_handle, s_InvalidHandle))
     {}
-    ~RandomAccessFile()noexcept{ (void)close(); }
+    ~RandomAccessFile()noexcept{ closeForCleanup(); }
 
     RandomAccessFile& operator=(RandomAccessFile&& other)noexcept{
         if(this != &other){
-            (void)close();
+            closeForCleanup();
             m_handle = Exchange(other.m_handle, s_InvalidHandle);
         }
         return *this;
@@ -111,6 +113,13 @@ public:
 
 
 private:
+    void closeForCleanup()noexcept{
+        if(const auto result = close(); !result){
+            const DiagnosticEventText diagnostic = MakeDiagnosticEventText("Random-access file close failed with error {}", result.error().value());
+            CaptureDiagnosticEvent("file_cleanup", diagnostic.view(), __FILE__, __LINE__);
+        }
+    }
+
     template<typename Byte>
     [[nodiscard]] Expected<usize, ErrorCode> transfer(const u64 offset, const Span<Byte> bytes)const noexcept{
         if(offset > static_cast<u64>(Limit<Offset>::s_Max))

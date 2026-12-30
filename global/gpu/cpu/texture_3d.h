@@ -13,7 +13,7 @@
 
 template<typename T>
 struct GpuCpuTexture3D : GpuSpanDetail::GpuCpuTextureOpsBase<GpuCpuTexture3D<T>, T>{
-    using ValueT = std::remove_const_t<T>;
+    using ValueT = RemoveConst_T<T>;
 
     Span<T> texels{};
     Span<const GpuCpuTextureMipLevel> mipLevels{};
@@ -44,8 +44,8 @@ struct GpuCpuTexture3D : GpuSpanDetail::GpuCpuTextureOpsBase<GpuCpuTexture3D<T>,
         , slicePitchTexels(GpuSpanDetail::ComputeDefaultSlicePitchTexels(inWidth, inHeight, inRowPitchTexels, inSlicePitchTexels))
     {}
     template<typename ContainerT>
-    requires (!std::is_same_v<std::remove_cvref_t<ContainerT>, Span<T>>)
-        && (!std::is_same_v<std::remove_cvref_t<ContainerT>, GpuCpuTexture3D<ValueT>>)
+    requires (!IsSame_V<RemoveCVRef_T<ContainerT>, Span<T>>)
+        && (!IsSame_V<RemoveCVRef_T<ContainerT>, GpuCpuTexture3D<ValueT>>)
         && requires(ContainerT& c){ Span<T>(c.data(), c.size()); }
     constexpr GpuCpuTexture3D(ContainerT& inContainer, const u32 inWidth, const u32 inHeight, const u32 inDepth, const u32 inRowPitchTexels = 0u, const u32 inSlicePitchTexels = 0u, const Span<const GpuCpuTextureMipLevel> inMips = {})noexcept
         : texels(inContainer.data(), inContainer.size())
@@ -57,7 +57,7 @@ struct GpuCpuTexture3D : GpuSpanDetail::GpuCpuTextureOpsBase<GpuCpuTexture3D<T>,
         , slicePitchTexels(GpuSpanDetail::ComputeDefaultSlicePitchTexels(inWidth, inHeight, inRowPitchTexels, inSlicePitchTexels))
     {}
     template<typename U>
-    requires (std::is_const_v<T> && !std::is_const_v<U> && std::is_same_v<ValueT, U>)
+    requires (IsConst_V<T> && !IsConst_V<U> && IsSame_V<ValueT, U>)
     constexpr GpuCpuTexture3D(const GpuCpuTexture3D<U>& mutableTex)noexcept
         : texels(mutableTex.texels.data(), mutableTex.texels.size())
         , mipLevels(mutableTex.mipLevels)
@@ -214,12 +214,12 @@ struct GpuCpuTexture3D : GpuSpanDetail::GpuCpuTextureOpsBase<GpuCpuTexture3D<T>,
 
 
 template<typename T>
-using GpuConstCpuTexture3D = GpuCpuTexture3D<const std::remove_const_t<T>>;
+using GpuConstCpuTexture3D = GpuCpuTexture3D<const RemoveConst_T<T>>;
 
 
 template<typename T, typename ContainerT>
 [[nodiscard]] constexpr GpuConstCpuTexture3D<T> MakeGpuConstCpuTexture3D(const ContainerT& container, const u32 width, const u32 height, const u32 depth)noexcept{
-    return GpuConstCpuTexture3D<T>(Span<const std::remove_const_t<T>>(container.data(), container.size()), width, height, depth);
+    return GpuConstCpuTexture3D<T>(Span<const RemoveConst_T<T>>(container.data(), container.size()), width, height, depth);
 }
 
 

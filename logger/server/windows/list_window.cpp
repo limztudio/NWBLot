@@ -8,6 +8,7 @@
 #include <global/filesystem/operations.h>
 #include <global/limit.h>
 #include <global/scope_exit.h>
+#include <global/terminal_entry.h>
 
 #include <windows.h>
 
@@ -157,35 +158,7 @@ struct DesktopListWindow::State{
     Handler handler;
     TString<Core::Alloc::GlobalArena> className;
     b8 registered = false;
-
-    explicit State(Core::Alloc::GlobalArena& storage) : className(storage){}
-
-    [[nodiscard]] b8 dispatch(DesktopListEvent& event)noexcept{
-        if(!handler)
-            return false;
-        try{
-            return handler(event);
-        }
-        catch(...){
-            CaptureDiagnosticEvent("windows_desktop", "List event handler failed", __FILE__, __LINE__);
-            return false;
-        }
-    }
-
-    void layout(const HWND parent)noexcept{
-        if(!list)
-            return;
-        RECT rect{};
-        if(!GetClientRect(parent, &rect) || !MoveWindow(list, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, TRUE))
-            CaptureDesktopFailure("MoveWindow");
-    }
-
-    [[nodiscard]] b8 keyDown(const HWND parent, const WPARAM key)noexcept{
-        DesktopListEvent event(ListAction::KeyDown, parent, list, nullptr);
-        event.key = static_cast<u32>(key);
-        event.control = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
-        return dispatch(event);
-    }
+    b8 dispatchFailed = false;
 
     static LRESULT CALLBACK ListProc(HWND child, UINT message, WPARAM wParam, LPARAM lParam)noexcept{
         const HWND parent = GetParent(child);
@@ -244,6 +217,35 @@ struct DesktopListWindow::State{
         }
         return DefWindowProc(parent, message, wParam, lParam);
     }
+
+    explicit State(Core::Alloc::GlobalArena& storage) : className(storage){}
+
+    [[nodiscard]] b8 dispatch(DesktopListEvent& event)noexcept{
+        if(!handler || dispatchFailed)
+            return false;
+        const auto failWindow = [this]()noexcept{
+            dispatchFailed = true;
+            CaptureDiagnosticEvent("windows_desktop", "List event handler failed", __FILE__, __LINE__);
+            PostQuitMessage(1);
+            return 0;
+        };
+        return InvokeTerminalEntry<GeneralException>([this, &event](){ return handler(event); }, [&failWindow](const GeneralException&)noexcept{ return failWindow(); }, failWindow) != 0;
+    }
+
+    void layout(const HWND parent)noexcept{
+        if(!list)
+            return;
+        RECT rect{};
+        if(!GetClientRect(parent, &rect) || !MoveWindow(list, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, TRUE))
+            CaptureDesktopFailure("MoveWindow");
+    }
+
+    [[nodiscard]] b8 keyDown(const HWND parent, const WPARAM key)noexcept{
+        DesktopListEvent event(ListAction::KeyDown, parent, list, nullptr);
+        event.key = static_cast<u32>(key);
+        event.control = (GetKeyState(VK_CONTROL) & 0x8000) != 0;
+        return dispatch(event);
+    }
 };
 
 
@@ -300,7 +302,7 @@ b8 DesktopListWindow::create(const TStringView className, const TStringView titl
     if(!state.original)
         return false;
     state.layout(parent);
-    return true;
+    return !state.dispatchFailed;
 }
 
 void DesktopListWindow::show()noexcept{ ShowWindow(m_state->window.load(MemoryOrder::acquire), SW_SHOW); }
@@ -310,7 +312,7 @@ b8 DesktopListWindow::run(){
     for(;;){
         const BOOL result = GetMessage(&message, nullptr, 0, 0);
         if(result <= 0)
-            return result == 0;
+            return result == 0 && !m_state->dispatchFailed;
         TranslateMessage(&message);
         DispatchMessage(&message);
     }

@@ -152,7 +152,7 @@ private:
             if constexpr(IsTriviallyCopyable_V<FuncType>){
                 static constexpr Ops s_TrivialOps{
                     +[](Storage& storage){
-                        FuncType& f = *std::launder(reinterpret_cast<FuncType*>(storage.data));
+                        FuncType& f = *Launder(reinterpret_cast<FuncType*>(storage.data));
                         f();
                     },
                     nullptr,
@@ -164,15 +164,15 @@ private:
             else{
                 static constexpr Ops s_NonTrivialOps{
                     +[](Storage& storage){
-                        FuncType& f = *std::launder(reinterpret_cast<FuncType*>(storage.data));
+                        FuncType& f = *Launder(reinterpret_cast<FuncType*>(storage.data));
                         f();
                     },
                     +[](Storage& storage)noexcept{
-                        FuncType& f = *std::launder(reinterpret_cast<FuncType*>(storage.data));
+                        FuncType& f = *Launder(reinterpret_cast<FuncType*>(storage.data));
                         f.~FuncType();
                     },
                     +[](Storage& dst, Storage& src)noexcept{
-                        FuncType& source = *std::launder(reinterpret_cast<FuncType*>(src.data));
+                        FuncType& source = *Launder(reinterpret_cast<FuncType*>(src.data));
                         ::new(static_cast<void*>(dst.data)) FuncType(Move(source));
                         source.~FuncType();
                     },

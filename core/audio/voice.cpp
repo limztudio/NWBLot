@@ -348,7 +348,7 @@ void AudioVoice::mix(const Span<f32> output, AudioGainRamp envelope)noexcept NWB
     }
 
     u64 read = 0u;
-    (void)resample<false>(output, envelope, samples, static_cast<u32>(length / s_FrameUnits), read);
+    resample<false>(output, envelope, samples, static_cast<u32>(length / s_FrameUnits), read);
 }
 
 AudioVoiceState::Enum AudioVoice::mix(AudioStreamLane& stream, const Span<f32> output, AudioGainRamp envelope, AudioMixerReport* const report)noexcept NWB_AUDIO_NONBLOCKING{
@@ -419,7 +419,7 @@ void AudioVoice::advance(const u64 increment)noexcept{
 }
 
 template<b8 Streaming>
-u32 AudioVoice::resample(Span<f32> output, AudioGainRamp envelope, const Span<const f32> source, const u32 capacity, u64& read)noexcept NWB_AUDIO_NONBLOCKING{
+Conditional_T<Streaming, u32, void> AudioVoice::resample(Span<f32> output, AudioGainRamp envelope, const Span<const f32> source, const u32 capacity, u64& read)noexcept NWB_AUDIO_NONBLOCKING{
     const u64 end = read + streamFrames;
     const b8 silent = Streaming && __hidden_audio_voice::Silent(*this, envelope);
     const SIMDVectorSingle gains = VectorSet(left, right, left, right);
@@ -480,12 +480,13 @@ u32 AudioVoice::resample(Span<f32> output, AudioGainRamp envelope, const Span<co
                 read += (remaining + fraction) / s_FrameUnits;
             else
                 read += increment / s_FrameUnits + (fraction + increment % s_FrameUnits) / s_FrameUnits;
+            rendered += count;
         }
         advance(increment);
-        rendered += count;
         output = output.subspan(count * s_AudioChannels);
     }
-    return rendered;
+    if constexpr(Streaming)
+        return rendered;
 }
 
 

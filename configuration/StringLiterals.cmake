@@ -1,6 +1,6 @@
 include_guard(GLOBAL)
 
-function(_nwb_probe_clang_triplet_version compiler_path out_var)
+function(nwb_probe_clang_triplet_version compiler_path out_var)
     execute_process(
         COMMAND "${compiler_path}" --version
         RESULT_VARIABLE _nwb_ver_rc
@@ -29,8 +29,8 @@ function(nwb_configure_string_literals)
         return()
     endif()
 
-    _nwb_probe_clang_triplet_version("${CMAKE_C_COMPILER}" _nwb_c_clang_version)
-    _nwb_probe_clang_triplet_version("${CMAKE_CXX_COMPILER}" _nwb_cxx_clang_version)
+    nwb_probe_clang_triplet_version("${CMAKE_C_COMPILER}" _nwb_c_clang_version)
+    nwb_probe_clang_triplet_version("${CMAKE_CXX_COMPILER}" _nwb_cxx_clang_version)
     if(NOT _nwb_c_clang_version STREQUAL _nwb_cxx_clang_version)
         message(FATAL_ERROR "String obfuscation requires matching C (${_nwb_c_clang_version}) and C++ (${_nwb_cxx_clang_version}) Clang versions.")
     endif()

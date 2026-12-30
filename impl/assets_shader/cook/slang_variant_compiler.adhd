@@ -112,15 +112,22 @@ b8 RunSlangShaderCompiler(const ShaderCompilerRequest request, const StringView 
         compilerArgs.push_back(capability);
     }
 
-    String diagnostics;
-    if(!CompileSlangSourceToSpirv(loweredSlang, request.sourcePath, request.entryPoint, slangStage, Span<StringView>(compilerArgs), Span<Path>(request.includeDirectories), request.defines, !request.emitDebugInfo, outBytecode, diagnostics)){
-        if(!diagnostics.empty())
-            error("Shader compile failed for '{}' (variant '{}'):\n{}", request.shaderName, request.variantName, diagnostics);
-        else
-            error("Shader compile failed for '{}' (variant '{}')", request.shaderName, request.variantName);
+    const Expected<String, String> diagnostics = CompileSlangSourceToSpirv(
+        loweredSlang,
+        request.sourcePath,
+        request.entryPoint,
+        slangStage,
+        Span<StringView>(compilerArgs),
+        Span<Path>(request.includeDirectories),
+        request.defines,
+        !request.emitDebugInfo,
+        outBytecode
+    );
+    if(!diagnostics.has_value()){
+        error("Shader compile failed for '{}' (variant '{}'):\n{}", request.shaderName, request.variantName, diagnostics.error());
         return false;
     }
-    return ValidateUnexpectedCompilerDiagnosticsEmpty(request.shaderName, request.variantName, StringView(diagnostics));
+    return ValidateUnexpectedCompilerDiagnosticsEmpty(request.shaderName, request.variantName, StringView(diagnostics.value()));
 }
 
 u64 ComputeLoweredSlangCacheChecksum(
@@ -296,13 +303,10 @@ b8 CompileSlangShaderVariant(const ShaderCompilerRequest request, mut Vector<u8>
     if(!validated.has_value())
         return false;
     String loweredSlang;
-    u32 capabilityMask = 0u;
-    b8 hasExternalIncludes = false;
-    String adhdError;
     Vector<ShaderProgrammaticInstantiation> programmaticInsts;
     if(request.programmaticInstantiation.has_value())
         programmaticInsts.push_back(request.programmaticInstantiation.value());
-    if(!CompileAdhdShaderToSlang(
+    const Expected<AdhdShaderLoweringInfo, String> lowered = CompileAdhdShaderToSlang(
         request.sourcePath,
         request.repoRoot,
         request.entryPoint,
@@ -313,15 +317,13 @@ b8 CompileSlangShaderVariant(const ShaderCompilerRequest request, mut Vector<u8>
         Span<ShaderProgrammaticInstantiation>(programmaticInsts),
         request.emitOnlyProgrammaticGpuEntrypoints,
         loweredSlang,
-        capabilityMask,
-        hasExternalIncludes,
-        outGpuDependencies,
-        adhdError
-    )){
-        error("Shader compile failed for '{}' (variant '{}'):\n{}", request.shaderName, request.variantName, adhdError);
+        outGpuDependencies
+    );
+    if(!lowered.has_value()){
+        error("Shader compile failed for '{}' (variant '{}'):\n{}", request.shaderName, request.variantName, lowered.error());
         return false;
     }
-    return CompileLoweredSlangVariantValidated(request, StringView(loweredSlang), capabilityMask, hasExternalIncludes, validated.value(), bytecode);
+    return CompileLoweredSlangVariantValidated(request, StringView(loweredSlang), lowered.value().capabilityMask, lowered.value().hasExternalIncludes, validated.value(), bytecode);
 }
 
 

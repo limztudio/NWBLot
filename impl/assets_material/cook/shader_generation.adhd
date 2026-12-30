@@ -72,21 +72,18 @@ Expected<ShaderInterfaceDispatchTable> BuildDeferredBxdfDispatchTable(const Stri
 
     ShaderInterfaceDispatchTable table;
     table.interfaceName.assign(bxdfInterfaceName);
-    String className;
-    String errMsg;
     for(usize id = 0u; id < slots; ++id){
         if(sources[id].empty())
             continue;
-        className.clear();
-        errMsg.clear();
-        if(!ExtractAdhdAttributedInterfaceClass(Path(sources[id]), includeDirectories, s_MaterialBxdfAttrName, bxdfInterfaceName, names[id], className, errMsg)){
-            error("Deferred bxdf dispatch: model id {} failed to inspect '{}': {}", id, sources[id], errMsg);
+        const Expected<String, String> className = ExtractAdhdAttributedInterfaceClass(Path(sources[id]), includeDirectories, s_MaterialBxdfAttrName, bxdfInterfaceName, names[id]);
+        if(!className.has_value()){
+            error("Deferred bxdf dispatch: model id {} failed to inspect '{}': {}", id, sources[id], className.error());
             return MakeUnexpected(Failure());
         }
         AppendArenaElement<ShaderInterfaceDispatchEntry>(table.entries);
         mut ShaderInterfaceDispatchEntry dst = table.entries[table.entries.size() - 1u];
         dst.dispatchId = cast<u32>(id);
-        dst.className.assign(StringView(className));
+        dst.className.assign(StringView(className.value()));
         dst.sourcePath.assign(sources[id]);
     }
     return table;
@@ -124,8 +121,6 @@ Expected<ShaderInterfaceDispatchTable> BuildShadowSurfaceDispatchTable(const Str
 
     ShaderInterfaceDispatchTable table;
     table.interfaceName.assign(surfaceInterfaceName);
-    String className;
-    String errMsg;
     for(usize id = 0u; id < slots; ++id){
         if(surfaces[id].empty())
             continue;
@@ -134,16 +129,15 @@ Expected<ShaderInterfaceDispatchTable> BuildShadowSurfaceDispatchTable(const Str
             error("Shadow surface dispatch: model id {} references unknown material interface '{}'", id, interfaceNames[id]);
             return MakeUnexpected(Failure());
         }
-        className.clear();
-        errMsg.clear();
-        if(!ExtractAdhdAttributedInterfaceClass(Path(surfaces[id]), includeDirectories, s_MaterialSurfaceAttrName, surfaceInterfaceName, surfaceNames[id], className, errMsg)){
-            error("Shadow surface dispatch: model id {} failed to inspect '{}': {}", id, surfaces[id], errMsg);
+        const Expected<String, String> className = ExtractAdhdAttributedInterfaceClass(Path(surfaces[id]), includeDirectories, s_MaterialSurfaceAttrName, surfaceInterfaceName, surfaceNames[id]);
+        if(!className.has_value()){
+            error("Shadow surface dispatch: model id {} failed to inspect '{}': {}", id, surfaces[id], className.error());
             return MakeUnexpected(Failure());
         }
         AppendArenaElement<ShaderInterfaceDispatchEntry>(table.entries);
         mut ShaderInterfaceDispatchEntry dst = table.entries[table.entries.size() - 1u];
         dst.dispatchId = cast<u32>(id);
-        dst.className.assign(StringView(className));
+        dst.className.assign(StringView(className.value()));
         dst.sourcePath.assign(surfaces[id]);
     }
     return table;

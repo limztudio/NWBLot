@@ -12,7 +12,7 @@ extern class AdhdSourceResolver{
 extern void BindAdhdResolver(mut auto options, mut AdhdSourceResolver resolver);
 
 [cpp_name("::NWB::Core::Metascript::Adhd::ReadAdhdBridgeSourceFile")]
-extern b8 ReadAdhdSourceFile(const auto path, const b8 requireFile, const StringView label, mut GlobalAllocator storage, mut GlobalPath effective, mut GlobalString generic, mut GlobalString text, mut String message);
+extern Expected<void, GlobalString> ReadAdhdSourceFile(const auto path, const b8 requireFile, const StringView label, mut GlobalAllocator storage, mut GlobalPath effective, mut GlobalString generic, mut GlobalString text);
 
 [cpp_name("::NWB::Core::Metascript::Adhd::FormatAdhdBridgeErrors")]
 extern void FormatAdhdErrors(const StringView path, const AdhdCompilerList<MetascriptParseError> errors, const StringView fallback, mut String message);

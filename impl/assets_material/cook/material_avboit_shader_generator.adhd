@@ -53,7 +53,6 @@ Expected<Vector<ShaderCookEntry>> BuildMaterialPassPixelShaderEntries(const Name
     Vector<StringView> templateArgViews;
     templateArgViews.reserve(1u);
 
-    String errMsg;
     String ep;
     for(usize idx = 0u; idx < entries.size(); ++idx){
         const MaterialCookEntry entry = entries[idx];
@@ -75,11 +74,12 @@ Expected<Vector<ShaderCookEntry>> BuildMaterialPassPixelShaderEntries(const Name
             surfaceClassName.assign(StringView(surfaceClassCache.at(entry.surfaceSource)));
         }
         else{
-            errMsg.clear();
-            if(!ExtractAdhdAttributedInterfaceClass(Path(StringView(entry.surfaceSource)), includeDirectories, s_MaterialSurfaceAttrName, spec.surfaceInterface, StringView(entry.surfaceName), surfaceClassName, errMsg)){
-                error("Material cook: material '{}' failed to inspect surface '{}': {}", entry.virtualPathText(), entry.surfaceSource, errMsg);
+            const Expected<String, String> className = ExtractAdhdAttributedInterfaceClass(Path(StringView(entry.surfaceSource)), includeDirectories, s_MaterialSurfaceAttrName, spec.surfaceInterface, StringView(entry.surfaceName));
+            if(!className.has_value()){
+                error("Material cook: material '{}' failed to inspect surface '{}': {}", entry.virtualPathText(), entry.surfaceSource, className.error());
                 return MakeUnexpected(Failure());
             }
+            surfaceClassName = className.value();
             surfaceClassCache.emplace(entry.surfaceSource, surfaceClassName);
         }
 

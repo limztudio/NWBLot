@@ -66,55 +66,35 @@ void CopyMaterialInterface(const CompilerMaterialInterface source, mut AdhdExtra
     }
 }
 
-b8 ReadAdhdMaterialInterface(const Path sourcePath, const Span<Path> includeDirectories, const b8 required, mut b8 found, mut AdhdExtractedMaterialInterface result, mut String message){
-    found = false;
-    result.name.clear();
-    result.constantByteSize = 0u;
-    result.mutableByteSize = 0u;
-    result.hasMutableBlocks = false;
-    result.blocks.clear();
+Expected<Optional<AdhdExtractedMaterialInterface>, String> ReadAdhdMaterialInterface(const Path sourcePath, const Span<Path> includeDirectories, const b8 inspectUnconditionally){
     AdhdSource source;
-    if(!source.load(sourcePath, true, "ADHD material source", message))
-        return false;
+    const Expected<void, GlobalString> loaded = source.load(sourcePath, true, "ADHD material source");
+    if(!loaded.has_value())
+        return MakeUnexpected(String(StringView(loaded.error())));
     const StringView text(source.text);
-    if(!required && !MayDeclareMaterialInterface(text, source.storage))
-        return true;
+    if(!inspectUnconditionally && !MayDeclareMaterialInterface(text, source.storage))
+        return Optional<AdhdExtractedMaterialInterface>();
     const String parent = PathToGenericString(source.effective.parentPath());
     const StringView path(source.generic);
     AdhdSourceResolver resolver(parent, includeDirectories, source.storage, path);
     AdhdCompilerList<CompilerMaterialInterface> interfaces(source.storage);
     AdhdCompilerList<MetascriptParseError> errors(source.storage);
     if(!ReadMaterialInterfaces(text, path, Span<GlobalString>(), false, source.storage, interfaces, errors, resolver)){
+        String message;
         FormatAdhdErrors(path, errors, "ADHD material interface inspection failed with no diagnostics", message);
-        return false;
+        return MakeUnexpected(message);
     }
-    if(interfaces.empty() && !required)
-        return true;
-    if(interfaces.size() != 1u){
-        message.assign("ADHD material interface '");
+    if(interfaces.empty())
+        return Optional<AdhdExtractedMaterialInterface>();
+    if(interfaces.size() > 1u){
+        String message("ADHD material interface '");
         message.append(path);
-        if(interfaces.empty())
-            message.append("' must declare one material interface class containing only public '[material_constant]' or '[material_mutable]' block fields without initializers");
-        else
-            message.append("' must declare at most one material interface class (found multiple)");
-        return false;
+        message.append("' must declare at most one material interface class (found multiple)");
+        return MakeUnexpected(message);
     }
+    AdhdExtractedMaterialInterface result;
     CopyMaterialInterface(interfaces[0u], result);
-    found = true;
-    return true;
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-b8 ExtractAdhdMaterialInterface(const Path sourcePath, const Span<Path> includeDirectories, mut AdhdExtractedMaterialInterface result, mut String message){
-    b8 found = false;
-    return ReadAdhdMaterialInterface(sourcePath, includeDirectories, true, found, result, message);
-}
-
-b8 TryExtractAdhdMaterialInterfaceIfPresent(const Path sourcePath, const Span<Path> includeDirectories, mut b8 found, mut AdhdExtractedMaterialInterface result, mut String message){
-    return ReadAdhdMaterialInterface(sourcePath, includeDirectories, false, found, result, message);
+    return result;
 }
 
 

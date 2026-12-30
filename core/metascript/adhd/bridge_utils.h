@@ -202,15 +202,14 @@ inline void FormatAdhdBridgeErrors(const AStringView sourcePathText, const Span<
 }
 
 template<typename SourceInputT>
-[[nodiscard]] inline b8 ReadAdhdBridgeSourceFile(
+[[nodiscard]] inline Expected<void, MString> ReadAdhdBridgeSourceFile(
     const SourceInputT& sourceInput,
     const b8 requireRegularFile,
     const AStringView sourceKindLabel,
     MetaArena& metaArena,
     ::Path<MetaArena>& outEffectivePath,
     MString& outSourceGeneric,
-    MString& outSourceText,
-    AString<::ArenaBase>& outErrorMessage
+    MString& outSourceText
 ){
     using MetaPath = ::Path<MetaArena>;
 
@@ -219,40 +218,35 @@ template<typename SourceInputT>
     outEffectivePath = resolvedSource ? *resolvedSource : localSourcePath;
     outSourceGeneric = PathToGenericString<MChar>(metaArena, outEffectivePath);
 
+    const auto sourceFailure = [&](const MStringView action, const ErrorCode& code){
+        const auto detail = ErrorCodeMessage(metaArena, code);
+        MString message(action, metaArena);
+        message.append(sourceKindLabel);
+        message.append(" '");
+        message.append(outSourceGeneric.data(), outSourceGeneric.size());
+        message.append("': ");
+        message.append(detail.data(), detail.size());
+        return MakeUnexpected(Move(message));
+    };
+
     if(requireRegularFile){
         const auto regular = IsRegularFile(outEffectivePath);
-        if(!regular){
-            const auto errMsg = ErrorCodeMessage(metaArena, regular.error());
-            outErrorMessage.assign("failed to inspect ");
-            outErrorMessage.append(sourceKindLabel);
-            outErrorMessage.append(" '");
-            outErrorMessage.append(outSourceGeneric.data(), outSourceGeneric.size());
-            outErrorMessage.append("': ");
-            outErrorMessage.append(errMsg.data(), errMsg.size());
-            return false;
-        }
+        if(!regular)
+            return sourceFailure("failed to inspect ", regular.error());
         if(!*regular){
-            outErrorMessage.assign(sourceKindLabel);
-            outErrorMessage.append(" is not a regular file: '");
-            outErrorMessage.append(outSourceGeneric.data(), outSourceGeneric.size());
-            outErrorMessage.push_back('\'');
-            return false;
+            MString message(sourceKindLabel, metaArena);
+            message.append(" is not a regular file: '");
+            message.append(outSourceGeneric.data(), outSourceGeneric.size());
+            message.push_back('\'');
+            return MakeUnexpected(Move(message));
         }
     }
 
     const auto read = ReadTextFile(outEffectivePath, outSourceText);
-    if(!read){
-        const auto errMsg = ErrorCodeMessage(metaArena, read.error());
-        outErrorMessage.assign("failed to read ");
-        outErrorMessage.append(sourceKindLabel);
-        outErrorMessage.append(" '");
-        outErrorMessage.append(outSourceGeneric.data(), outSourceGeneric.size());
-        outErrorMessage.append("': ");
-        outErrorMessage.append(errMsg.data(), errMsg.size());
-        return false;
-    }
+    if(!read)
+        return sourceFailure("failed to read ", read.error());
     ::StripUtf8Bom(outSourceText);
-    return true;
+    return {};
 }
 
 

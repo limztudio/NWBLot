@@ -14,21 +14,31 @@
 Expected<MaterialInterfaceEntry> LoadMaterialInterfaceEntry(const Path file, const StringView expectedNickname, const Span<Path> includeDirectories){
     MaterialInterfaceEntry entry;
     entry.source.assign(StringView(PathToString(file)));
-    String errMsg;
-    if(!ExtractAdhdMaterialInterface(file, includeDirectories, entry.extracted, errMsg)){
-        error("Material surface_param '{}' ('{}'): {}", expectedNickname, file, errMsg);
+    const Expected<Optional<AdhdExtractedMaterialInterface>, String> extracted = ReadAdhdMaterialInterface(file, includeDirectories, true);
+    if(!extracted.has_value()){
+        error("Material surface_param '{}' ('{}'): {}", expectedNickname, file, extracted.error());
         return MakeUnexpected(Failure());
     }
-    String declaredNickname;
-    if(!ExtractAdhdSurfaceParamNickname(file, includeDirectories, StringView(entry.extracted.name), declaredNickname, errMsg)){
-        error("Material surface_param '{}' ('{}'): {}", expectedNickname, file, errMsg);
+    if(!extracted.value().has_value()){
+        error(
+            "Material surface_param '{}' ('{}'): ADHD material interface '{}' must declare one material interface class containing only public '[material_constant]' or '[material_mutable]' block fields without initializers"
+            , expectedNickname
+            , file
+            , PathToGenericString(file)
+        );
         return MakeUnexpected(Failure());
     }
-    if(!expectedNickname.empty() && StringView(declaredNickname) != expectedNickname){
-        error("Material surface_param '{}' ('{}'): declares '[surface_param(\"{}\")]', expected '{}'", expectedNickname, file, declaredNickname, expectedNickname);
+    entry.extracted = extracted.value().value();
+    const Expected<String, String> nickname = ExtractAdhdSurfaceParamNickname(file, includeDirectories, StringView(entry.extracted.name));
+    if(!nickname.has_value()){
+        error("Material surface_param '{}' ('{}'): {}", expectedNickname, file, nickname.error());
         return MakeUnexpected(Failure());
     }
-    entry.virtualPath.assign(StringView(declaredNickname));
+    if(!expectedNickname.empty() && StringView(nickname.value()) != expectedNickname){
+        error("Material surface_param '{}' ('{}'): declares '[surface_param(\"{}\")]', expected '{}'", expectedNickname, file, nickname.value(), expectedNickname);
+        return MakeUnexpected(Failure());
+    }
+    entry.virtualPath.assign(StringView(nickname.value()));
     return entry;
 }
 

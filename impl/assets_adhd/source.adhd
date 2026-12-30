@@ -8,9 +8,8 @@ class AdhdSource : NoCopy{
     public GlobalString generic(this.storage);
     public GlobalString text(this.storage);
 
-    public b8 load(const Path path, const b8 requireFile, const StringView label, mut String message){
-        message.clear();
-        return ReadAdhdSourceFile(path.native(), requireFile, label, this.storage, this.effective, this.generic, this.text, message);
+    public Expected<void, GlobalString> load(const Path path, const b8 requireFile, const StringView label){
+        return ReadAdhdSourceFile(path.native(), requireFile, label, this.storage, this.effective, this.generic, this.text);
     }
 }
 

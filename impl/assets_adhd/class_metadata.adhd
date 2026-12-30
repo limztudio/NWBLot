@@ -25,11 +25,11 @@ class AdhdExtractedClassMetadata{
     public Vector<AdhdExtractedCustomAttribute> customAttributes;
 }
 
-b8 ExtractAdhdClassMetadata(const Path path, const Span<Path> includeDirectories, mut Vector<AdhdExtractedClassMetadata> outClasses, mut String outMessage){
-    outClasses.clear();
+Expected<Vector<AdhdExtractedClassMetadata>, String> ExtractAdhdClassMetadata(const Path path, const Span<Path> includeDirectories){
     AdhdSource source;
-    if(!source.load(path, true, "ADHD class metadata source", outMessage))
-        return false;
+    const Expected<void, GlobalString> loaded = source.load(path, true, "ADHD class metadata source");
+    if(!loaded.has_value())
+        return MakeUnexpected(String(StringView(loaded.error())));
     const StringView sourcePath(source.generic);
     const String parent = PathToGenericString(source.effective.parentPath());
     AdhdSourceResolver resolver(parent, includeDirectories, source.storage, sourcePath);
@@ -38,14 +38,16 @@ b8 ExtractAdhdClassMetadata(const Path path, const Span<Path> includeDirectories
     AdhdCompilerList<CompilerClassMetadata> extracted(source.storage);
     AdhdCompilerList<MetascriptParseError> errors(source.storage);
     if(!ReadAdhdClassMetadata(source.storage, extracted, errors, StringView(source.text), options)){
-        FormatAdhdErrors(sourcePath, errors, "ADHD class metadata scan failed", outMessage);
-        return false;
+        String message;
+        FormatAdhdErrors(sourcePath, errors, "ADHD class metadata scan failed", message);
+        return MakeUnexpected(message);
     }
-    outClasses.reserve(extracted.size());
+    Vector<AdhdExtractedClassMetadata> classes;
+    classes.reserve(extracted.size());
     for(usize i = 0u; i < extracted.size(); ++i){
         const borrow CompilerClassMetadata srcCls = extracted[i];
-        outClasses.emplace_back();
-        mut AdhdExtractedClassMetadata dstCls = outClasses.back();
+        classes.emplace_back();
+        mut AdhdExtractedClassMetadata dstCls = classes.back();
         dstCls.name.assign(StringView(srcCls.name));
         dstCls.implementedInterfaces.reserve(srcCls.implementedInterfaces.size());
         for(usize ii = 0u; ii < srcCls.implementedInterfaces.size(); ++ii)
@@ -67,7 +69,7 @@ b8 ExtractAdhdClassMetadata(const Path path, const Span<Path> includeDirectories
             }
         }
     }
-    return true;
+    return classes;
 }
 
 

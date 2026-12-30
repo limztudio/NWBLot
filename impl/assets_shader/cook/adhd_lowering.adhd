@@ -106,19 +106,22 @@ void BuildAdhdInstantiations(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 CompileAdhdShaderToSlang(
+class AdhdShaderLoweringInfo{
+    public u32 capabilityMask = 0u;
+    public b8 hasExternalIncludes = false;
+}
+
+Expected<AdhdShaderLoweringInfo, String> CompileAdhdShaderToSlang(
     const Path sourcePath, const Path repoRoot, const StringView entryPoint, const Span<Path> includeDirectories,
     const Span<ShaderMacroDefinition> defines, const Span<StringView> reservedDefines, const Span<ShaderInterfaceDispatchTable> dispatch,
-    const Span<ShaderProgrammaticInstantiation> instances, const b8 programmaticOnly, mut String slang, mut u32 mask, mut b8 externalIncludes,
-    mut Vector<Path> dependencies, mut String message
+    const Span<ShaderProgrammaticInstantiation> instances, const b8 programmaticOnly, mut String slang, mut Vector<Path> dependencies
 ){
     slang.clear();
-    mask = 0u;
-    externalIncludes = false;
     dependencies.clear();
     AdhdSource source;
-    if(!source.load(sourcePath, false, "ADHD shader source", message))
-        return false;
+    const Expected<void, GlobalString> loaded = source.load(sourcePath, false, "ADHD shader source");
+    if(!loaded.has_value())
+        return MakeUnexpected(String(StringView(loaded.error())));
     const StringView path(source.generic);
     const String repo = AdhdRepositoryPath(repoRoot);
     const StringView relative = AdhdVirtualPath(path, repo, "");
@@ -170,27 +173,29 @@ b8 CompileAdhdShaderToSlang(
 
     AdhdLoweringResult result(source.storage);
     if(!LowerAdhdShader(options, source.storage, result)){
+        String message;
         FormatAdhdErrors(path, result.errors, "ADHD shader compilation failed with no diagnostics", message);
-        return false;
+        return MakeUnexpected(message);
     }
     if(result.generatedSlang.empty()){
-        message.assign("ADHD shader source '");
+        String message("ADHD shader source '");
         message.append(path);
         message.append("' produced no GPU shader code");
-        return false;
+        return MakeUnexpected(message);
     }
-    externalIncludes = result.slangMetadata.hasExternalIncludes;
+    AdhdShaderLoweringInfo lowering;
+    lowering.hasExternalIncludes = result.slangMetadata.hasExternalIncludes;
     for(usize i = 0u; i < result.slangMetadata.entrypoints.size(); ++i){
         const borrow AdhdLoweredEntry entry = result.slangMetadata.entrypoints[i];
         if(entryPoint.empty() || StringView(entry.entryPoint) == entryPoint)
-            mask |= entry.capabilityMask;
+            lowering.capabilityMask |= entry.capabilityMask;
     }
     HashSet<String> seen;
     AddShaderDependency(path, seen, dependencies);
     for(usize i = 0u; i < result.slangMetadata.gpuDependencies.size(); ++i)
         AddShaderDependency(StringView(result.slangMetadata.gpuDependencies[i]), seen, dependencies);
     slang.assign(StringView(result.generatedSlang));
-    return true;
+    return lowering;
 }
 
 

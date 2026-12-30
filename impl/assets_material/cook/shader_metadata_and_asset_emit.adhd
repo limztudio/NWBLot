@@ -451,22 +451,22 @@ Expected<MaterialInterfaceDependency> ResolveMaterialInterfaceDependencyCached<P
                 continue;
             }
 
-            b8 hasIface = false;
-            AdhdExtractedMaterialInterface extracted;
-            String extractErr;
-            if(!TryExtractAdhdMaterialInterfaceIfPresent(normDep, includeDirectories, hasIface, extracted, extractErr)){
-                error("Material interface dependency: failed to inspect '{}' referenced by shader '{}': {}", depKey, shaderName, extractErr);
+            const Expected<Optional<AdhdExtractedMaterialInterface>, String> extracted = ReadAdhdMaterialInterface(normDep, includeDirectories, false);
+            if(!extracted.has_value()){
+                error("Material interface dependency: failed to inspect '{}' referenced by shader '{}': {}", depKey, shaderName, extracted.error());
                 return MakeUnexpected(Failure());
             }
-            if(!hasIface){
+            if(!extracted.value().has_value()){
                 nonInterfaceCache.emplace(depKey, false);
                 continue;
             }
 
-            if(!ExtractAdhdSurfaceParamNickname(normDep, includeDirectories, StringView(extracted.name), ifacePath, extractErr)){
-                error("Material interface dependency: failed to read '[surface_param]' on '{}' referenced by shader '{}': {}", depKey, shaderName, extractErr);
+            const Expected<String, String> nickname = ExtractAdhdSurfaceParamNickname(normDep, includeDirectories, StringView(extracted.value().value().name));
+            if(!nickname.has_value()){
+                error("Material interface dependency: failed to read '[surface_param]' on '{}' referenced by shader '{}': {}", depKey, shaderName, nickname.error());
                 return MakeUnexpected(Failure());
             }
+            ifacePath = nickname.value();
             interfaceSourcePath = normDep;
         }
 

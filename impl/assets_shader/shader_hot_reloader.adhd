@@ -160,10 +160,17 @@ b8 ExpandHotReloadEntryVariantCombos(const ShaderCookEntry entry, const Span<Sha
     return true;
 }
 
-b8 PrepareShaderHotReloadVariant(
+class ShaderHotReloadVariant{
+    public Name virtualPath = s_NameNone;
+    public u32 capabilityMask = 0u;
+    public u64 loweredHash = 0u;
+    public b8 selfContained = false;
+}
+
+Expected<ShaderHotReloadVariant, Optional<String>> PrepareShaderHotReloadVariant(
     const Path repoRoot,
     const Path sourcePath,
-    const Vector<Path> includeDirectories,
+    const Span<Path> includeDirectories,
     const Span<ShaderInterfaceDispatchTable> dispatchTables,
     const ShaderCookEntry entry,
     const Name shaderName,
@@ -173,66 +180,55 @@ b8 PrepareShaderHotReloadVariant(
     const u64 compilerFingerprint,
     mut String outVariant,
     mut Vector<ShaderMacroDefinition> outArguments,
-    mut Name outVirtualPath,
     mut String outLoweredSlang,
-    mut u32 outCapabilityMask,
-    mut u64 outLoweredHash,
-    mut b8 outSelfContained,
-    mut Vector<Path> outGpuDependencies,
-    mut String outAdhdError
+    mut Vector<Path> outGpuDependencies
 ){
     outVariant.clear();
     outArguments.clear();
-    outVirtualPath = s_NameNone;
     outLoweredSlang.clear();
-    outCapabilityMask = 0u;
-    outLoweredHash = 0u;
-    outSelfContained = false;
     outGpuDependencies.clear();
-    outAdhdError.clear();
 
     const Expected<String> canonicalVariant = BuildCanonicalShaderVariantName(combo);
     if(!canonicalVariant.has_value())
-        return false;
+        return MakeUnexpected(Optional<String>());
     outVariant = canonicalVariant.value();
 
     const Expected<Name> virtualPath = BuildVirtualPathName(shaderName, StringView(outVariant), stageName);
     if(!virtualPath.has_value()){
         error("ShaderHotReloader: failed to build virtual path for '{}' stage '{}' variant '{}'", entry.name, entry.archiveStage, outVariant);
-        return false;
+        return MakeUnexpected(Optional<String>());
     }
-    outVirtualPath = virtualPath.value();
 
     if(!MergeAndSortShaderDefines("ShaderHotReloader", entry.name, combo, entry.implicitDefines, outArguments))
-        return false;
+        return MakeUnexpected(Optional<String>());
 
     Vector<ShaderProgrammaticInstantiation> programmaticInsts;
     if(entry.programmaticInstantiation.has_value())
         programmaticInsts.push_back(entry.programmaticInstantiation.value());
 
-    b8 hasExternalIncludes = false;
-    if(!CompileAdhdShaderToSlang(
+    const Expected<AdhdShaderLoweringInfo, String> lowered = CompileAdhdShaderToSlang(
         sourcePath,
         repoRoot,
         entry.entryPoint,
-        Span<Path>(includeDirectories),
+        includeDirectories,
         Span<ShaderMacroDefinition>(outArguments),
         Span<StringView>(s_ReservedShaderDefines),
         dispatchTables,
         Span<ShaderProgrammaticInstantiation>(programmaticInsts),
         entry.emitOnlyProgrammaticGpuEntrypoints,
         outLoweredSlang,
-        outCapabilityMask,
-        hasExternalIncludes,
-        outGpuDependencies,
-        outAdhdError
-    ))
-        return false;
+        outGpuDependencies
+    );
+    if(!lowered.has_value())
+        return MakeUnexpected(Optional<String>(lowered.error()));
 
-    outSelfContained = !hasExternalIncludes;
-    outLoweredHash = ComputeLoweredSlangCacheChecksum(
+    ShaderHotReloadVariant prepared;
+    prepared.virtualPath = virtualPath.value();
+    prepared.capabilityMask = lowered.value().capabilityMask;
+    prepared.selfContained = !lowered.value().hasExternalIncludes;
+    prepared.loweredHash = ComputeLoweredSlangCacheChecksum(
         StringView(outLoweredSlang),
-        outCapabilityMask,
+        prepared.capabilityMask,
         entry.stage,
         entry.entryPoint,
         ResolveAutomaticSlangOptimizationArgument(CurrentBuildShaderConfigurationText(), emitDebugInfo),
@@ -240,7 +236,7 @@ b8 PrepareShaderHotReloadVariant(
         compilerFingerprint,
         Span<ShaderMacroDefinition>(outArguments)
     );
-    return true;
+    return prepared;
 }
 
 void CaptureShaderHotReloadLoweredHashes(
@@ -267,13 +263,8 @@ void CaptureShaderHotReloadLoweredHashes(
 
     String variant;
     Vector<ShaderMacroDefinition> arguments;
-    Name virtualPath = s_NameNone;
     String loweredSlang;
-    u32 capabilityMask = 0u;
-    u64 loweredHash = 0u;
-    b8 selfContained = false;
     Vector<Path> variantGpuDeps;
-    String adhdError;
     Vector<ShaderDefineCombo> combos;
     for(const ShaderCookEntry entry : entries){
         const Expected<Optional<Name>, NameTextError> parsedShader = ToName(entry.name);
@@ -283,10 +274,10 @@ void CaptureShaderHotReloadLoweredHashes(
         if(!ExpandHotReloadEntryVariantCombos(entry, optionalVariantDefines, combos))
             continue;
         for(const ShaderDefineCombo combo : combos){
-            if(!PrepareShaderHotReloadVariant(
+            const Expected<ShaderHotReloadVariant, Optional<String>> prepared = PrepareShaderHotReloadVariant(
                 repoRoot,
                 sourcePath,
-                includeDirectories,
+                Span<Path>(includeDirectories),
                 dispatchTables,
                 entry,
                 parsedShader.value().value(),
@@ -296,17 +287,13 @@ void CaptureShaderHotReloadLoweredHashes(
                 compilerFingerprint,
                 variant,
                 arguments,
-                virtualPath,
                 loweredSlang,
-                capabilityMask,
-                loweredHash,
-                selfContained,
-                variantGpuDeps,
-                adhdError
-            ))
+                variantGpuDeps
+            );
+            if(!prepared.has_value())
                 continue;
-            if(selfContained)
-                outHashes.insert_or_assign(virtualPath, loweredHash);
+            if(prepared.value().selfContained)
+                outHashes.insert_or_assign(prepared.value().virtualPath, prepared.value().loweredHash);
         }
     }
 }
@@ -338,13 +325,8 @@ b8 CompileShaderSourceOverrides(
     Vector<u64> pendingHashes;
     String variant;
     Vector<ShaderMacroDefinition> arguments;
-    Name virtualPath = s_NameNone;
     String loweredSlang;
-    u32 capabilityMask = 0u;
-    u64 loweredHash = 0u;
-    b8 selfContained = false;
     Vector<Path> variantGpuDeps;
-    String adhdError;
     Vector<ShaderDefineCombo> combos;
 
     for(const ShaderCookEntry entry : entries){
@@ -363,10 +345,10 @@ b8 CompileShaderSourceOverrides(
         }
 
         for(const ShaderDefineCombo combo : combos){
-            if(!PrepareShaderHotReloadVariant(
+            const Expected<ShaderHotReloadVariant, Optional<String>> prepared = PrepareShaderHotReloadVariant(
                 repoRoot,
                 sourcePath,
-                includeDirectories,
+                Span<Path>(includeDirectories),
                 dispatchTables,
                 entry,
                 shaderName,
@@ -376,22 +358,20 @@ b8 CompileShaderSourceOverrides(
                 compilerFingerprint,
                 variant,
                 arguments,
-                virtualPath,
                 loweredSlang,
-                capabilityMask,
-                loweredHash,
-                selfContained,
-                variantGpuDeps,
-                adhdError
-            )){
-                if(!adhdError.empty())
-                    error("Shader compile failed for '{}' (variant '{}'):\n{}", entry.name, variant, adhdError);
+                variantGpuDeps
+            );
+            if(!prepared.has_value()){
+                if(prepared.error().has_value())
+                    error("Shader compile failed for '{}' (variant '{}'):\n{}", entry.name, variant, prepared.error().value());
                 return false;
             }
 
-            if(selfContained){
+            const borrow ShaderHotReloadVariant variantInfo = prepared.value();
+            const Name virtualPath = variantInfo.virtualPath;
+            if(variantInfo.selfContained){
                 const auto existingHash = inOutLoweredHashes.find(virtualPath);
-                if(existingHash != inOutLoweredHashes.end() && existingHash.value() == loweredHash)
+                if(existingHash != inOutLoweredHashes.end() && existingHash.value() == variantInfo.loweredHash)
                     continue;
             }
 
@@ -411,7 +391,7 @@ b8 CompileShaderSourceOverrides(
             request.emitDebugInfo = emitDebugInfo;
             request.includeDirectories = includeDirectories;
 
-            if(!CompileLoweredSlangToBytecode(request, StringView(loweredSlang), capabilityMask, scratchBytecode))
+            if(!CompileLoweredSlangToBytecode(request, StringView(loweredSlang), variantInfo.capabilityMask, scratchBytecode))
                 return false;
 
             AppendArenaElement<ShaderHotReloadStagedPayload>(outStaged);
@@ -423,9 +403,9 @@ b8 CompileShaderSourceOverrides(
             }
             target.shaderName = shaderName;
             target.virtualPath = virtualPath;
-            if(selfContained){
+            if(variantInfo.selfContained){
                 pendingHashKeys.push_back(virtualPath);
-                pendingHashes.push_back(loweredHash);
+                pendingHashes.push_back(variantInfo.loweredHash);
             }
         }
     }

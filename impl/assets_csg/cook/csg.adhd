@@ -27,13 +27,13 @@ type CsgShapeCookEntryVector = Vector<CsgShapeCookEntry>;
 
 
 Expected<CsgShapeCookEntry> ParseCsgShapeFromAdhd(const Path adhdFilePath, const Span<Path> includeDirectories){
-    Vector<AdhdExtractedClassMetadata> classes;
-    String errMsg;
-    if(!ExtractAdhdClassMetadata(adhdFilePath, includeDirectories, classes, errMsg)){
-        error("CSG shape '{}': {}", adhdFilePath, errMsg);
+    const Expected<Vector<AdhdExtractedClassMetadata>, String> extracted = ExtractAdhdClassMetadata(adhdFilePath, includeDirectories);
+    if(!extracted.has_value()){
+        error("CSG shape '{}': {}", adhdFilePath, extracted.error());
         return MakeUnexpected(Failure());
     }
 
+    const borrow Vector<AdhdExtractedClassMetadata> classes = extracted.value();
     b8 found = false;
     CsgShapeCookEntry entry;
     for(usize ci = 0u; ci < classes.size(); ++ci){

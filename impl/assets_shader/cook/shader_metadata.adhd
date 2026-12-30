@@ -39,14 +39,13 @@ class ShaderCookEntry{
 
 b8 ExtractAdhdShaderCookEntries(const Path sourcePath, const Path repoRoot, const Span<Path> includeDirectories, const StringView virtualSourcePath, mut Vector<ShaderCookEntry> outEntries){
     outEntries.clear();
-    Vector<AdhdExtractedShaderEntry> extracted;
-    String errMsg;
-    if(!ExtractAdhdShaderMetadata(sourcePath, repoRoot, includeDirectories, virtualSourcePath, Span<StringView>(s_ReservedShaderDefines), s_MeshComputeImplicitDefineText, extracted, errMsg)){
-        error("Shader: {}", errMsg);
+    const Expected<Vector<AdhdExtractedShaderEntry>, String> extracted = ExtractAdhdShaderMetadata(sourcePath, repoRoot, includeDirectories, virtualSourcePath, Span<StringView>(s_ReservedShaderDefines), s_MeshComputeImplicitDefineText);
+    if(!extracted.has_value()){
+        error("Shader: {}", extracted.error());
         return false;
     }
-    outEntries.reserve(extracted.size());
-    for(const AdhdExtractedShaderEntry src : extracted){
+    outEntries.reserve(extracted.value().size());
+    for(const AdhdExtractedShaderEntry src : extracted.value()){
         const Expected<Optional<Name>, NameTextError> stageName = ToName(src.archiveStage);
         if(!stageName.has_value() || !stageName.value().has_value()){
             error("Shader '{}': failed to resolve stage '{}'", src.sourcePath, src.archiveStage);

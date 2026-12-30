@@ -150,14 +150,13 @@ void CopyShaderEntry(const CompilerShaderEntry source, const StringView path, mu
     }
 }
 
-b8 ExtractAdhdShaderMetadata(
-    const Path sourcePath, const Path repoRoot, const Span<Path> includeDirectories, const StringView virtualSourcePath, const Span<StringView> reservedDefines, const StringView meshComputeEmulationDefine,
-    mut Vector<AdhdExtractedShaderEntry> entries, mut String message
+Expected<Vector<AdhdExtractedShaderEntry>, String> ExtractAdhdShaderMetadata(
+    const Path sourcePath, const Path repoRoot, const Span<Path> includeDirectories, const StringView virtualSourcePath, const Span<StringView> reservedDefines, const StringView meshComputeEmulationDefine
 ){
-    entries.clear();
     AdhdSource source;
-    if(!source.load(sourcePath, true, "ADHD shader source", message))
-        return false;
+    const Expected<void, GlobalString> loaded = source.load(sourcePath, true, "ADHD shader source");
+    if(!loaded.has_value())
+        return MakeUnexpected(String(StringView(loaded.error())));
     const StringView path(source.generic);
     const String repo = AdhdRepositoryPath(repoRoot);
     const StringView relative = AdhdVirtualPath(path, repo, virtualSourcePath);
@@ -172,28 +171,23 @@ b8 ExtractAdhdShaderMetadata(
     AdhdCompilerList<CompilerShaderEntry> extracted(source.storage);
     AdhdCompilerList<MetascriptParseError> errors(source.storage);
     if(!ReadAdhdShaderEntries(source.storage, extracted, errors, StringView(source.text), relative, options)){
+        String message;
         FormatAdhdErrors(path, errors, "ADHD shader compilation failed with no diagnostics", message);
-        return false;
+        return MakeUnexpected(message);
     }
     if(extracted.empty()){
-        message.assign("ADHD shader source '");
+        String message("ADHD shader source '");
         message.append(path);
         message.append("' declares no [gpu_kernel], pipeline stage, or gpu_for entrypoints");
-        return false;
+        return MakeUnexpected(message);
     }
+    Vector<AdhdExtractedShaderEntry> entries;
     entries.reserve(extracted.size());
     for(usize i = 0u; i < extracted.size(); ++i){
         entries.emplace_back();
         CopyShaderEntry(extracted[i], path, entries.back());
     }
-    return true;
-}
-
-b8 ExtractAdhdShaderMetadata(const Path sourcePath, const Path repoRoot, const StringView virtualSourcePath, const Span<StringView> reservedDefines, const StringView meshComputeEmulationDefine, mut Vector<AdhdExtractedShaderEntry> entries, mut String message){
-    Vector<Path> directories;
-    if(!repoRoot.empty())
-        AppendOwnedPath(directories, repoRoot);
-    return ExtractAdhdShaderMetadata(sourcePath, repoRoot, Span<Path>(directories), virtualSourcePath, reservedDefines, meshComputeEmulationDefine, entries, message);
+    return entries;
 }
 
 

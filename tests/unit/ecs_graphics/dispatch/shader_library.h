@@ -6,7 +6,9 @@
 
 
 #include <core/alloc/scratch.h>
+#include <core/graphics/backend_selection/backend.h>
 #include <core/graphics/runtime/runtime.h>
+
 #include <3rd_parties/slang/nwb_global_session.h>
 
 
@@ -130,37 +132,41 @@ public:
         return m_session && m_module != nullptr;
     }
 
-    [[nodiscard]] Core::ComputePipelineHandle createBindlessComputePipeline(
-        Core::GraphicsBackend::Device& device,
-        const Core::BindingLayoutHandle& pushLayout,
-        const Name& shaderId,
-        const b8 includeAccelStruct
-    )const{
-        const auto& heap = device.getDescriptorHeap();
-        if(!initialized() || !pushLayout || !heap.isInitialized() || (includeAccelStruct && !heap.hasAccelStructLayout()))
-            return Core::ComputePipelineHandle();
+    [[nodiscard]] Expected<Core::ShaderHandle> createShader(Core::GraphicsBackend::Device& device, const Name& shaderId, const Core::ShaderType::Enum shaderType)const{
+        if(!initialized())
+            return MakeUnexpected(Failure{});
 
+        SlangStage stage = SLANG_STAGE_NONE;
+        switch(shaderType){
+        case Core::ShaderType::ComputeStage: stage = SLANG_STAGE_COMPUTE; break;
+        case Core::ShaderType::VertexStage: stage = SLANG_STAGE_VERTEX; break;
+        case Core::ShaderType::PixelStage: stage = SLANG_STAGE_FRAGMENT; break;
+        case Core::ShaderType::MeshStage: stage = SLANG_STAGE_MESH; break;
+        case Core::ShaderType::RayGenerationStage: stage = SLANG_STAGE_RAY_GENERATION; break;
+        default:
+            return MakeUnexpected(Failure{});
+        }
         const auto entryIt = m_entryNamesById.find(shaderId);
         if(entryIt == m_entryNamesById.end())
-            return Core::ComputePipelineHandle();
+            return MakeUnexpected(Failure{});
 
         const AString<Core::Alloc::ScratchArena>& entryNameZ = entryIt.value();
         const AStringView entryView(entryNameZ.data(), entryNameZ.size());
         Slang::ComPtr<slang::IEntryPoint> entryPoint;
         Slang::ComPtr<slang::IBlob> entryDiagBlob;
-        if(SLANG_FAILED(m_module->findAndCheckEntryPoint(entryNameZ.c_str(), SLANG_STAGE_COMPUTE, entryPoint.writeRef(), entryDiagBlob.writeRef())) || !entryPoint)
-            return Core::ComputePipelineHandle();
+        if(SLANG_FAILED(m_module->findAndCheckEntryPoint(entryNameZ.c_str(), stage, entryPoint.writeRef(), entryDiagBlob.writeRef())) || !entryPoint)
+            return MakeUnexpected(Failure{});
 
         slang::IComponentType* componentTypes[2] = { m_module, entryPoint.get() };
         Slang::ComPtr<slang::IComponentType> compositeProgram;
         Slang::ComPtr<slang::IBlob> compositeDiagBlob;
         if(SLANG_FAILED(m_session->createCompositeComponentType(componentTypes, 2, compositeProgram.writeRef(), compositeDiagBlob.writeRef())) || !compositeProgram)
-            return Core::ComputePipelineHandle();
+            return MakeUnexpected(Failure{});
 
         Slang::ComPtr<slang::IComponentType> linkedProgram;
         Slang::ComPtr<slang::IBlob> linkDiagBlob;
         if(SLANG_FAILED(compositeProgram->link(linkedProgram.writeRef(), linkDiagBlob.writeRef())) || !linkedProgram)
-            return Core::ComputePipelineHandle();
+            return MakeUnexpected(Failure{});
 
         Slang::ComPtr<slang::IBlob> spirvBlob;
         Slang::ComPtr<slang::IBlob> codeDiagBlob;
@@ -170,13 +176,23 @@ public:
             || spirvBlob->getBufferSize() == 0u
             || !spirvBlob->getBufferPointer()
         )
-            return Core::ComputePipelineHandle();
+            return MakeUnexpected(Failure{});
 
         const Span<const u8> spirvBytes(static_cast<const u8*>(spirvBlob->getBufferPointer()), spirvBlob->getBufferSize());
-        const Expected<Core::ShaderHandle> shaderRes = device.createShader(
-            Core::ShaderDesc().setShaderType(Core::ShaderType::Compute).setEntryName(entryView).setDebugName(shaderId),
-            spirvBytes
-        );
+        return device.createShader(Core::ShaderDesc().setShaderType(Core::ShaderType::ToMask(shaderType)).setEntryName(entryView).setDebugName(shaderId), spirvBytes);
+    }
+
+    [[nodiscard]] Core::ComputePipelineHandle createBindlessComputePipeline(
+        Core::GraphicsBackend::Device& device,
+        const Core::BindingLayoutHandle& pushLayout,
+        const Name& shaderId,
+        const b8 includeAccelStruct
+    )const{
+        const auto& heap = device.getDescriptorHeap();
+        if(!pushLayout || !heap.isInitialized() || (includeAccelStruct && !heap.hasAccelStructLayout()))
+            return Core::ComputePipelineHandle();
+
+        const auto shaderRes = createShader(device, shaderId, Core::ShaderType::ComputeStage);
         if(!shaderRes.has_value() || !shaderRes.value().valid())
             return Core::ComputePipelineHandle();
 

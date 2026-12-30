@@ -1,0 +1,44 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbCacheVertex{
+    [semantic("SV_Position")] public f32x4 position = f32x4(0.0f);
+}
+
+class NwbCacheComputePipeline{
+    [numthreads(1)]
+    public void compute(){}
+}
+
+class NwbCacheRasterPipeline{
+    public NwbCacheVertex vertex([semantic("SV_VertexID")] const u32 index){
+        NwbCacheVertex output;
+        output.position = f32x4(cast<f32>(index & 1u), cast<f32>(index >> 1u), 0.0f, 1.0f);
+        return output;
+    }
+
+    public f32x4 fragment(const NwbCacheVertex input){
+        return input.position;
+    }
+}
+
+class NwbCacheMeshPipeline{
+    [numthreads(1, 1, 1)]
+    public void mesh(out OutputVertices<NwbCacheVertex, 3> vertices, out OutputIndices<u32x3u, 1> indices){
+        SetMeshOutputCounts(3u, 1u);
+        vertices[0u].position = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
+        vertices[1u].position = f32x4(1.0f, 0.0f, 0.0f, 1.0f);
+        vertices[2u].position = f32x4(0.0f, 1.0f, 0.0f, 1.0f);
+        indices[0u] = u32x3u(0u, 1u, 2u);
+    }
+}
+
+[ray_tracing(max_recursion_depth = 1u)]
+class NwbCacheRayPipeline{
+    public void raygeneration(){}
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

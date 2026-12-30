@@ -32,7 +32,7 @@ EXPECTED_COUNTS = (1050, 2550, 512, 4112)
 MANIFEST = re.compile(r"AvboitDepthWarpProbe: manifest boundary=(\d+) exhaustive=(\d+) randomized=(\d+) total=(\d+) seed=0x6b47c2d1")
 COMPLETION = re.compile(r"AvboitDepthWarpProbe: passed (\d+) cases with full LUT/control comparison and sentinel tails")
 SHUTDOWN = "AvboitDepthWarpProbe: shutdown completed=1"
-DUAL_READBACK_COMPLETION = "OpticalBoundsProbe: coherent GpuOwnedDualRawBuffer + GpuOwnedDualBuffer + auto-staged GpuRawBuffer/GpuBuffer/GpuConstant passed Vulkan validation with exact 276 word parity"
+DUAL_READBACK_COMPLETION = "OpticalBoundsProbe: coherent GpuOwnedDualRawBuffer + GpuOwnedDualBuffer + auto-staged GpuRawBuffer/GpuBuffer/GpuConstant passed GPU validation with exact 276 word parity"
 OPTICAL_COMPLETION = "OpticalBoundsProbe: passed 8 scenarios with exact CPU parity, mixed contributors, partial groups, rejection and sentinel checks"
 INTEGRATION_COMPLETION = "AvboitIntegrationProbe: passed 5 phases with empty, late, partial, saturation, wrapped overflow and active-to-empty clear checks"
 REFRACTION_COMPLETION = "RefractionTileProbe: passed 6 phases at 2049x2049 with 66049 tiles, production finalizer, specialized dense/compact mapping, all 32 argument bytes, all-but-one sparse boundary, queue uniqueness, 65535/65536 boundary, indirect Y tail, 25190406 pixel checks and guards"

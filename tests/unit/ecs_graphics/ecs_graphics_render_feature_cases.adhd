@@ -6,7 +6,6 @@
 #include <tests/common/ecs_test_world.adhd>
 #include <tests/common/gtest_macros.adhd>
 #include <tests/unit/ecs_graphics/dispatch/headless_runtime.adhd>
-#include <tests/unit/ecs_graphics/dispatch/pipeline_cache_context.adhd>
 #include <impl/ecs_render/module.adhd>
 #include <impl/ecs_render/render_feature.adhd>
 
@@ -204,8 +203,9 @@ void VerifyRenderFeatureStagePassChainingAndValidation(){
     CapturingLogger logger = CapturingLogger();
     const LoggerRegistrationGuard loggerGuard = LoggerRegistrationGuard(logger, LoggerBreakPolicy::ReportOnly);
     HeapStorage storage(Name("unit/ecs_graphics/render_feature_stage_chaining"));
-    PipelineCacheTestContext gfxCtx(storage.arena);
-    mut GraphicsRuntime graphics = gfxCtx.graphics();
+    HeadlessGraphicsRuntimeFixture session;
+    ASSERT_TRUE(session.initialized());
+    mut GraphicsRuntime graphics = session.graphics();
     GpuTaskGraph graph(storage.arena);
 
     GpuTaskSchedulingHint seedScheduling;

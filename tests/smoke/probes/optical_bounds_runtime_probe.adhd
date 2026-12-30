@@ -478,7 +478,7 @@ b8 VerifyCoherentDualAndAutoStagingProbe(mut GraphicsRuntime graphics, mut GpuKe
         lambda[mut texTask](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{ return DeclareDualTexture2DRoundtrip(texTask, graph); }, GpuPhysicalQueueId());
     if(!texToken.has_value()){
         dualTexRes.value().release(heap);
-        error("OpticalBoundsProbe: DualTexture2D Vulkan submission failed");
+        error("OpticalBoundsProbe: DualTexture2D GPU submission failed");
         return false;
     }
     if(!dualTexRes.value().waitAndFinishReadback(device)){
@@ -549,7 +549,7 @@ b8 VerifyCoherentDualAndAutoStagingProbe(mut GraphicsRuntime graphics, mut GpuKe
         lambda[mut payload](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{ return DeclareCoherentOpticalProbe(payload, graph); }, GpuPhysicalQueueId());
     if(!token.has_value()){
         ReleaseCoherentOpticalProbe(cohData, heap);
-        error("OpticalBoundsProbe: coherent Vulkan submission failed");
+        error("OpticalBoundsProbe: coherent GPU submission failed");
         return false;
     }
 
@@ -580,7 +580,7 @@ b8 VerifyCoherentDualAndAutoStagingProbe(mut GraphicsRuntime graphics, mut GpuKe
         }
     }
     ReleaseCoherentOpticalProbe(cohData, heap);
-    [essential] info("OpticalBoundsProbe: coherent GpuOwnedDualRawBuffer + GpuOwnedDualBuffer + auto-staged GpuRawBuffer/GpuBuffer/GpuConstant passed Vulkan validation with exact {} word parity", sceneWords);
+    [essential] info("OpticalBoundsProbe: coherent GpuOwnedDualRawBuffer + GpuOwnedDualBuffer + auto-staged GpuRawBuffer/GpuBuffer/GpuConstant passed GPU validation with exact {} word parity", sceneWords);
     return true;
 }
 

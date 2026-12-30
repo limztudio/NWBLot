@@ -2,21 +2,84 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/graphics/dispatch/gpu_kernel_dispatcher.adhd>
+#include "gpu_cache_pipelines.adhd"
+#include "headless_runtime.adhd"
+#include "shader_library.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[cpp_name("::NWB::Tests::EcsGraphics::PipelineCacheTestContext")]
-extern class PipelineCacheTestContext : NoCopy{
-    PipelineCacheTestContext(const auto arena);
-    mut GraphicsRuntime graphics();
-    ComputePipelineHandle makeComputePipelineHandle();
-    GraphicsPipelineHandle makeGraphicsPipelineHandle();
-    MeshletPipelineHandle makeMeshletPipelineHandle();
-    RayTracingShaderTableHandle makeRayTracingShaderTableHandle(mut Device device);
-};
+class PipelineCacheTestContext : NoCopy{
+    public b8 initialized()const{ return this.session.initialized() && this.m_shaders.initialized(); }
+
+    public Expected<ComputePipelineHandle> createComputePipeline(){
+        mut Device device = this.session.device();
+        const auto shader = this.m_shaders.createShader(device, GpuShaderId(NwbCacheComputePipeline, "compute"), ShaderType::ComputeStage);
+        if(!shader.has_value())
+            return MakeUnexpected(Failure());
+
+        ComputePipelineDesc desc;
+        desc.setComputeShader(shader.value());
+        return device.createComputePipeline(desc);
+    }
+
+    public Expected<GraphicsPipelineHandle> createGraphicsPipeline(){
+        mut Device device = this.session.device();
+        const auto vertex = this.m_shaders.createShader(device, GpuShaderId(NwbCacheRasterPipeline, "vertex"), ShaderType::VertexStage);
+        if(!vertex.has_value())
+            return MakeUnexpected(Failure());
+        const auto pixel = this.m_shaders.createShader(device, GpuShaderId(NwbCacheRasterPipeline, "fragment"), ShaderType::PixelStage);
+        if(!pixel.has_value())
+            return MakeUnexpected(Failure());
+
+        GraphicsPipelineDesc desc;
+        desc.setVertexShader(vertex.value()).setPixelShader(pixel.value());
+        desc.renderState.depthStencilState.depthTestEnable = false;
+        desc.renderState.depthStencilState.depthWriteEnable = false;
+        FramebufferInfo framebuffer;
+        framebuffer.addColorFormat(Format::RGBA8_UNORM);
+        return device.createGraphicsPipeline(desc, framebuffer);
+    }
+
+    public Expected<MeshletPipelineHandle> createMeshletPipeline(){
+        mut Device device = this.session.device();
+        const auto mesh = this.m_shaders.createShader(device, GpuShaderId(NwbCacheMeshPipeline, "mesh"), ShaderType::MeshStage);
+        if(!mesh.has_value())
+            return MakeUnexpected(Failure());
+        const auto pixel = this.m_shaders.createShader(device, GpuShaderId(NwbCacheRasterPipeline, "fragment"), ShaderType::PixelStage);
+        if(!pixel.has_value())
+            return MakeUnexpected(Failure());
+
+        MeshletPipelineDesc desc;
+        desc.setMeshShader(mesh.value()).setPixelShader(pixel.value());
+        desc.renderState.depthStencilState.depthTestEnable = false;
+        desc.renderState.depthStencilState.depthWriteEnable = false;
+        FramebufferInfo framebuffer;
+        framebuffer.addColorFormat(Format::RGBA8_UNORM);
+        return device.createMeshletPipeline(desc, framebuffer);
+    }
+
+    public Expected<RayTracingShaderTableHandle> createRayTracingShaderTable(){
+        mut Device device = this.session.device();
+        const auto rayGeneration = this.m_shaders.createShader(device, GpuShaderId(NwbCacheRayPipeline, "raygeneration"), ShaderType::RayGenerationStage);
+        if(!rayGeneration.has_value())
+            return MakeUnexpected(Failure());
+
+        RayTracingPipelineShaderDesc shader;
+        shader.setShader(rayGeneration.value()).setExportName("raygen");
+        RayTracingPipelineDesc desc;
+        desc.addShader(shader);
+        const auto pipeline = device.createRayTracingPipeline(desc);
+        if(!pipeline.has_value())
+            return MakeUnexpected(Failure());
+        return pipeline.value().deref().createShaderTable();
+    }
+
+
+    public HeadlessGraphicsRuntimeFixture session;
+    private CompiledTestShaderLibrary m_shaders("gpu_cache_pipelines");
+}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

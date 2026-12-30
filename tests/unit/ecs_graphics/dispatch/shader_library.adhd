@@ -19,6 +19,7 @@ extern class CompiledTestShaderLibrary : NoCopy{
     CompiledTestShaderLibrary(const StringView moduleName);
     b8 initialized()const;
     CompiledTestShaderLibraryView view()const;
+    Expected<ShaderHandle> createShader(mut Device device, const Name shaderId, const ShaderType shaderType)const;
     ComputePipelineHandle createBindlessComputePipeline(mut Device device, const BindingLayoutHandle pushLayout, const Name shaderId, const b8 includeAccelStruct)const;
 };
 

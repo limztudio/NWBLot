@@ -22,7 +22,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-namespace __hidden_new{
+namespace __hidden_allocation_operators{
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -113,7 +113,7 @@ void operator delete[](void* p, AlignValT, const NoThrowT&)noexcept{
 }
 
 NWB_ALLOC_NEW_ATTRIBUTES(n) void* operator new(usize n)noexcept(false){
-    return __hidden_new::InternalOperatorNew(n).get();
+    return __hidden_allocation_operators::InternalOperatorNew(n).get();
 }
 
 NWB_ALLOC_NEW_NOTHROW_ATTRIBUTES(n) void* operator new(usize n, const NoThrowT&)noexcept{
@@ -121,7 +121,7 @@ NWB_ALLOC_NEW_NOTHROW_ATTRIBUTES(n) void* operator new(usize n, const NoThrowT&)
 }
 
 void* operator new(usize n, AlignValT alignment)noexcept(false){
-    return __hidden_new::InternalOperatorNew(n, static_cast<usize>(alignment)).get();
+    return __hidden_allocation_operators::InternalOperatorNew(n, static_cast<usize>(alignment)).get();
 }
 
 void* operator new(usize n, AlignValT alignment, const NoThrowT&)noexcept{
@@ -129,7 +129,7 @@ void* operator new(usize n, AlignValT alignment, const NoThrowT&)noexcept{
 }
 
 NWB_ALLOC_NEW_ATTRIBUTES(n) void* operator new[](usize n)noexcept(false){
-    return __hidden_new::InternalOperatorNew(n).get();
+    return __hidden_allocation_operators::InternalOperatorNew(n).get();
 }
 
 NWB_ALLOC_NEW_NOTHROW_ATTRIBUTES(n) void* operator new[](usize n, const NoThrowT&)noexcept{
@@ -137,7 +137,7 @@ NWB_ALLOC_NEW_NOTHROW_ATTRIBUTES(n) void* operator new[](usize n, const NoThrowT
 }
 
 void* operator new[](usize n, AlignValT alignment)noexcept(false){
-    return __hidden_new::InternalOperatorNew(n, static_cast<usize>(alignment)).get();
+    return __hidden_allocation_operators::InternalOperatorNew(n, static_cast<usize>(alignment)).get();
 }
 
 void* operator new[](usize n, AlignValT alignment, const NoThrowT&)noexcept{

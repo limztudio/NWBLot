@@ -19,7 +19,7 @@ LIT_RETURN = "Return"
 LIT_ESCAPE = "Escape"
 LIT_SPACE = "space"
 LIT_HOME = "Home"
-LIT_A = "a"
+LIT_LOWERCASE_A = "a"
 LIT_F9 = "F9"
 LIT_COMBO = "combo"
 LIT_FILTER_QUERY = "12"
@@ -104,14 +104,14 @@ class SearchComboRun(KeyedRun):
         self.native.tap("End")
         self.query_expectation(LIT_FILTER_QUERY)
         self.checkpoint("end_moves_query_caret_without_list_navigation")
-        self.native.tap(LIT_A, control=True)
+        self.native.tap(LIT_LOWERCASE_A, control=True)
         self.native.tap("c", control=True)
         self.query_expectation(LIT_FILTER_QUERY, 0, 2)
         self.checkpoint("query_selection_copies_through_os_clipboard")
         self.native.text(LIT_EXCLUSION_QUERY)
         self.query_expectation(LIT_EXCLUSION_QUERY)
         self.checkpoint("typing_replaces_query_selection", count=11111, dynamic=(LIT_CURSOR,))
-        self.native.tap(LIT_A, control=True)
+        self.native.tap(LIT_LOWERCASE_A, control=True)
         self.native.tap("v", control=True)
         self.query_expectation(LIT_FILTER_QUERY)
         self.checkpoint("query_paste_uses_os_clipboard", count=1111, dynamic=(LIT_CURSOR,))

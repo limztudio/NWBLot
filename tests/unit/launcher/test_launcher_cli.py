@@ -17,18 +17,18 @@ from launcher.process import ProcessLauncher
 from launcher.profile import ProfileSessionController
 
 LIT_NAN = "nan"
-LIT_INF = "inf"
-LIT_INF_2 = "-inf"
+LIT_POSITIVE_INFINITY = "inf"
+LIT_NEGATIVE_INFINITY = "-inf"
 LIT_VALIDATE_LAUNCH_PATHS = "validate_launch_paths"
 LIT_STOP_EXISTING_PROCESS = "stop_existing_process"
 LIT_ABSENT_RUNTIME = "absent_runtime"
 LIT_RESOLVE_PROFILE_LOG_PORT = "resolve_profile_log_port"
 LIT_RESOLVE_EXECUTABLE_PATH = "resolve_executable_path"
-LIT_WINDOWS = "windows"
-LIT_WINDOWS_2 = "Windows"
+LIT_WINDOWS_PLATFORM = "windows"
+LIT_WINDOWS_SYSTEM_NAME = "Windows"
 LIT_AMD64 = "AMD64"
-LIT_ARM64 = "arm64"
-LIT_ARM64_2 = "ARM64"
+LIT_ARM64_ARCH = "arm64"
+LIT_WINDOWS_ARM64_ARCH = "ARM64"
 LIT_SYSTEM = "system"
 LIT_MACHINE = "machine"
 LIT_REPO = "repo"
@@ -44,8 +44,8 @@ LIT_WINDOWS_ENV_ARCH6432 = "PROCESSOR_ARCHITEW6432"
 
 class LauncherPlatformTests(unittest.TestCase):
     def test_missing_native_windows_api_rejects_environment_and_process_guesses(self):
-        with (mock.patch.object(platform, LIT_SYSTEM, return_value=LIT_WINDOWS_2), mock.patch.object(platform, LIT_MACHINE, return_value=LIT_AMD64) as machine, mock.patch.object(ctypes, LIT_WINDOWS_DLL, return_value=mock.Mock(spec=()), create=True),
-            mock.patch.dict(os.environ, {LIT_WINDOWS_ENV_ARCH6432: LIT_ARM64_2}, clear=True),):
+        with (mock.patch.object(platform, LIT_SYSTEM, return_value=LIT_WINDOWS_SYSTEM_NAME), mock.patch.object(platform, LIT_MACHINE, return_value=LIT_AMD64) as machine, mock.patch.object(ctypes, LIT_WINDOWS_DLL, return_value=mock.Mock(spec=()), create=True),
+            mock.patch.dict(os.environ, {LIT_WINDOWS_ENV_ARCH6432: LIT_WINDOWS_ARM64_ARCH}, clear=True),):
             with self.assertRaisesRegex(SystemExit, launcher.WINDOWS_WOW64_PROC2):
                 HostProbe.host_arch_name()
             machine.assert_not_called()
@@ -55,7 +55,7 @@ class LauncherPlatformTests(unittest.TestCase):
         kernel32.GetCurrentProcess.return_value = 1
         query = getattr(kernel32, launcher.WINDOWS_WOW64_PROC2)
         query.return_value = 0
-        with (mock.patch.object(platform, LIT_SYSTEM, return_value=LIT_WINDOWS_2), mock.patch.object(platform, LIT_MACHINE, return_value=LIT_AMD64) as machine, mock.patch.object(ctypes, LIT_WINDOWS_DLL, return_value=kernel32, create=True),
+        with (mock.patch.object(platform, LIT_SYSTEM, return_value=LIT_WINDOWS_SYSTEM_NAME), mock.patch.object(platform, LIT_MACHINE, return_value=LIT_AMD64) as machine, mock.patch.object(ctypes, LIT_WINDOWS_DLL, return_value=kernel32, create=True),
             mock.patch.object(ctypes, LIT_WINDOWS_LAST_ERROR, return_value=87, create=True), mock.patch.dict(os.environ, {LIT_WINDOWS_ENV_ARCH6432: LIT_AMD64}, clear=True),):
             with self.assertRaisesRegex(SystemExit, "Windows error 87"):
                 HostProbe.host_arch_name()
@@ -65,7 +65,7 @@ class LauncherPlatformTests(unittest.TestCase):
                 return 1
 
             query.side_effect = report_arm64
-            self.assertEqual(LIT_ARM64, HostProbe.host_arch_name())
+            self.assertEqual(LIT_ARM64_ARCH, HostProbe.host_arch_name())
             machine.assert_not_called()
 
     def test_unknown_native_windows_machine_is_rejected(self):
@@ -82,7 +82,7 @@ class LauncherPlatformTests(unittest.TestCase):
                 HostProbe.query_windows_native_machine_name()
 
     def test_explicit_architecture_must_match_configure_preset(self):
-        args = argparse.Namespace(repo_root=Path(os.sep) / LIT_REPO, platform=LIT_WINDOWS, arch=LIT_ARM64, domain=None, configure_preset="windows-clang-x64", build_dir=None, config=LIT_DBG, cmake=None,)
+        args = argparse.Namespace(repo_root=Path(os.sep) / LIT_REPO, platform=LIT_WINDOWS_PLATFORM, arch=LIT_ARM64_ARCH, domain=None, configure_preset="windows-clang-x64", build_dir=None, config=LIT_DBG, cmake=None,)
         with self.assertRaisesRegex(SystemExit, "conflicts with configure preset"):
             CmakeSettings.resolve_launch_settings(args, LIT_FULL)
 
@@ -117,12 +117,12 @@ class LauncherDurationBoundaryTests(unittest.TestCase):
 
     def test_cli_rejects_nonfinite_and_nonpositive_durations(self):
         for option in ("--run-seconds", "--profile-logserver-timeout"):
-            for value in (LIT_NAN, LIT_INF, LIT_INF_2, "0", "-1"):
+            for value in (LIT_NAN, LIT_POSITIVE_INFINITY, LIT_NEGATIVE_INFINITY, "0", "-1"):
                 with self.subTest(option=option, value=value), mock.patch("sys.stderr"), self.assertRaises(SystemExit):
                     LauncherCli.make_parser({}).parse_args([LIT_RUN, LIT_TESTBED, f"{option}={value}"])
 
     def test_direct_invalid_run_duration_cannot_validate_stop_or_spawn(self):
-        for duration in (float(LIT_NAN), float(LIT_INF), float(LIT_INF_2), 0.0, -1.0):
+        for duration in (float(LIT_NAN), float(LIT_POSITIVE_INFINITY), float(LIT_NEGATIVE_INFINITY), 0.0, -1.0):
             args = argparse.Namespace(run_seconds=duration, kill_existing=True, dry_run=False, detach=False, gpudbg=False)
             with self.subTest(duration=duration), mock.patch.object(ProcessLauncher, LIT_VALIDATE_LAUNCH_PATHS) as validate, mock.patch.object(ProcessLauncher, LIT_STOP_EXISTING_PROCESS) as stop, mock.patch.object(subprocess, LIT_POPEN) as spawn:
                 with self.assertRaises(SystemExit):
@@ -132,7 +132,7 @@ class LauncherDurationBoundaryTests(unittest.TestCase):
                 spawn.assert_not_called()
 
     def test_direct_invalid_profile_timeout_cannot_resolve_or_spawn_server(self):
-        for duration in (float(LIT_NAN), float(LIT_INF), float(LIT_INF_2), 0.0, -1.0):
+        for duration in (float(LIT_NAN), float(LIT_POSITIVE_INFINITY), float(LIT_NEGATIVE_INFINITY), 0.0, -1.0):
             args = argparse.Namespace(with_profile=True, profile_logserver_timeout=duration)
             with self.subTest(duration=duration), mock.patch.object(ProfileSessionController, LIT_RESOLVE_PROFILE_LOG_PORT) as port, mock.patch.object(BuildController, LIT_RESOLVE_EXECUTABLE_PATH) as resolve, mock.patch.object(subprocess, LIT_POPEN) as spawn:
                 with self.assertRaises(SystemExit):

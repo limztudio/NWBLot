@@ -158,7 +158,7 @@ void ReleaseRouterCommand(
         AppendRouterActivation(focused, layoutGeneration, InputActionSource::Command, event.source, actions, inOutNextActionSequence, inOutResult);
 }
 
-void RouteRouterActiveCommandAction(
+void RouteActiveCommandAction(
     const Span<HitTarget> targets,
     const Span<TargetLookup> lookup,
     const Span<PopupRecord> popups,
@@ -198,7 +198,7 @@ void RouteRouterActiveCommandAction(
             }
         }
         else
-            controlHandled = TryRouteRouterControlNavigation(event, control, focused, alreadyPressed, layoutGeneration, inOutSource, controlActions, inOutNextActionSequence, inOutResult);
+            controlHandled = TryRouteControlNavigation(event, control, focused, alreadyPressed, layoutGeneration, inOutSource, controlActions, inOutNextActionSequence, inOutResult);
     }
     if(controlHandled && hasCommandOwner)
         inOutSource.delegated = true;

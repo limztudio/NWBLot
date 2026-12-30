@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 RouteRouterPrimary(
+b8 RoutePrimaryPointer(
     const Span<HitTarget> targets,
     const Span<TargetLookup> lookup,
     const InputEvent event,
@@ -199,7 +199,7 @@ b8 RouteRouterPrimary(
     return true;
 }
 
-InputPointerRouteEffects RouteRouterPrimaryWithEffects(
+InputPointerRouteEffects RoutePrimaryPointerWithEffects(
     const Span<HitTarget> targets,
     const Span<TargetLookup> lookup,
     const InputEvent event,
@@ -232,7 +232,7 @@ InputPointerRouteEffects RouteRouterPrimaryWithEffects(
     mut InputRoutingResult inOutResult
 ){
     InputPointerRouteEffects effects;
-    effects.ok = RouteRouterPrimary(
+    effects.ok = RoutePrimaryPointer(
         targets,
         lookup,
         event,
@@ -270,7 +270,7 @@ InputPointerRouteEffects RouteRouterPrimaryWithEffects(
     return effects;
 }
 
-InputPointerRouteEffects RouteRouterSecondaryWithEffects(
+InputPointerRouteEffects RouteSecondaryPointerWithEffects(
     const Span<HitTarget> targets,
     const Span<TargetLookup> lookup,
     const b8 windowFocused,
@@ -292,7 +292,7 @@ InputPointerRouteEffects RouteRouterSecondaryWithEffects(
     mut InputRoutingResult inOutResult
 ){
     InputPointerRouteEffects effects;
-    RouteRouterSecondary(
+    RouteSecondaryPointer(
         targets,
         lookup,
         windowFocused,

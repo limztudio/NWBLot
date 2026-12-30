@@ -184,11 +184,11 @@ void SoftBody::solveRodConstraints(const f32 invDt2){
             w0 = 0.0f;
         if(this.particles[el.p1].isFixed)
             w1 = 0.0f;
-        const f32 L = Max(1.0e-5f, el.restLength);
-        const f32 invL = 1.0f / L;
+        const f32 restLength = Max(1.0e-5f, el.restLength);
+        const f32 inverseRestLength = 1.0f / restLength;
         const f32 wq = Max(0.0f, el.invInertia);
         const f32 alpha = Max(0.0f, el.stretchShearCompliance) * invDt2;
-        const f32 axialDenom = (w0 + w1) * (invL * invL) + alpha;
+        const f32 axialDenom = (w0 + w1) * (inverseRestLength * inverseRestLength) + alpha;
         const f32 shearDenom = axialDenom + wq;
         if(shearDenom <= 1.0e-12f)
             continue;
@@ -196,9 +196,9 @@ void SoftBody::solveRodConstraints(const f32 invDt2){
         const VectorSingle d3 = Vector3Rotate(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), q);
         const VectorSingle x0 = VectorSingle(this.particles[el.p0].position);
         const VectorSingle x1 = VectorSingle(this.particles[el.p1].position);
-        const VectorSingle C = (x1 - x0) * invL - d3;
+        const VectorSingle constraintError = (x1 - x0) * inverseRestLength - d3;
         const VectorSingle lam = VectorSingle(el.stretchShearLambda);
-        const VectorSingle rhs = -C - lam * alpha;
+        const VectorSingle rhs = -constraintError - lam * alpha;
         const f32 shearMass = 1.0f / shearDenom;
         VectorSingle dLam = rhs * shearMass;
         if(wq > 0.0f && axialDenom > 1.0e-12f){
@@ -207,9 +207,9 @@ void SoftBody::solveRodConstraints(const f32 invDt2){
         }
         el.stretchShearLambda = f32x4(lam + dLam, 0.0f);
         if(w0 > 0.0f)
-            this.particles[el.p0].position = f32x4(x0 - dLam * (w0 * invL), 0.0f);
+            this.particles[el.p0].position = f32x4(x0 - dLam * (w0 * inverseRestLength), 0.0f);
         if(w1 > 0.0f)
-            this.particles[el.p1].position = f32x4(x1 + dLam * (w1 * invL), 0.0f);
+            this.particles[el.p1].position = f32x4(x1 + dLam * (w1 * inverseRestLength), 0.0f);
         if(wq > 0.0f){
             const VectorSingle dThetaW = Cross(d3, VectorSingle(0.0f) - dLam) * wq;
             q = IntegrateDeltaQuaternion(q, dThetaW, 1.0f);
@@ -237,13 +237,13 @@ void SoftBody::solveRodConstraints(const f32 invDt2){
         VectorSingle qErr = QuaternionMultiply(QuaternionConjugate(restD), qRel);
         if(qErr.w < 0.0f)
             qErr = VectorSingle(0.0f) - qErr;
-        const VectorSingle C = VectorSingle(qErr.x, qErr.y, qErr.z, 0.0f) * 2.0f;
+        const VectorSingle constraintError = VectorSingle(qErr.x, qErr.y, qErr.z, 0.0f) * 2.0f;
         const f32 bComp = Max(0.0f, bt.bendCompliance) * invDt2;
         const f32 tComp = Max(0.0f, bt.twistCompliance) * invDt2;
         const VectorSingle alphaVec(bComp, bComp, tComp, 0.0f);
         const VectorSingle lam = VectorSingle(bt.lambda);
         const VectorSingle denomVec = VectorSingle(wSum, wSum, wSum, 1.0f) + alphaVec;
-        const VectorSingle dLam = (VectorSingle(0.0f) - C - alphaVec * lam) / denomVec;
+        const VectorSingle dLam = (VectorSingle(0.0f) - constraintError - alphaVec * lam) / denomVec;
         bt.lambda = f32x4(lam + dLam, 0.0f);
         const VectorSingle qFrame = QuaternionMultiply(qA, restD);
         const VectorSingle dThetaW = Vector3Rotate(VectorSingle(dLam, 0.0f), qFrame);

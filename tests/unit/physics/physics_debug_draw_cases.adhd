@@ -18,7 +18,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyPhysicsEdgeCases_Wave6And7EcsAssetsAndDebugDrawEdgeCases(){
+void VerifyPhysicsEdgeCases_EcsAssetsAndDebugDrawEdgeCases(){
     {
         CapturingLogger logger = CapturingLogger();
         LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
@@ -450,7 +450,7 @@ void VerifyPhysicsEdgeCases_Wave6And7EcsAssetsAndDebugDrawEdgeCases(){
     }
 }
 
-void VerifyPhysicsEdgeCases_Wave3EcsAssetsDebugDrawAndSoftBodyMesh(){
+void VerifyPhysicsEdgeCases_CompoundAssetsDebugDrawAndSoftBodyMesh(){
     {
         SubsystemPhysicsComponentBinaryCodec subCodec;
         Vector<u8> payload;
@@ -816,7 +816,7 @@ void VerifyPhysicsEdgeCases_Wave3EcsAssetsDebugDrawAndSoftBodyMesh(){
     }
 }
 
-void VerifyPhysicsEdgeCases_Wave4AEcsDebugDrawAndSoftBodyMesh(){
+void VerifyPhysicsEdgeCases_EcsDebugLabelsAndSoftBodyMesh(){
     const f32 dt = 1.0f / 60.0f;
 
     {
@@ -1233,9 +1233,9 @@ void VerifyPhysicsEdgeCases_RodDebugSegmentsAndFrames(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_ADHD_GTEST(PhysicsEdgeCases, Wave6And7EcsAssetsAndDebugDrawEdgeCases, VerifyPhysicsEdgeCases_Wave6And7EcsAssetsAndDebugDrawEdgeCases)
-NWB_ADHD_GTEST(PhysicsEdgeCases, Wave4AEcsDebugDrawAndSoftBodyMesh, VerifyPhysicsEdgeCases_Wave4AEcsDebugDrawAndSoftBodyMesh)
-NWB_ADHD_GTEST(PhysicsEdgeCases, Wave3EcsAssetsDebugDrawAndSoftBodyMesh, VerifyPhysicsEdgeCases_Wave3EcsAssetsDebugDrawAndSoftBodyMesh)
+NWB_ADHD_GTEST(PhysicsEdgeCases, EcsAssetsAndDebugDrawEdgeCases, VerifyPhysicsEdgeCases_EcsAssetsAndDebugDrawEdgeCases)
+NWB_ADHD_GTEST(PhysicsEdgeCases, EcsDebugLabelsAndSoftBodyMesh, VerifyPhysicsEdgeCases_EcsDebugLabelsAndSoftBodyMesh)
+NWB_ADHD_GTEST(PhysicsEdgeCases, CompoundAssetsDebugDrawAndSoftBodyMesh, VerifyPhysicsEdgeCases_CompoundAssetsDebugDrawAndSoftBodyMesh)
 NWB_ADHD_GTEST(PhysicsEdgeCases, RodDebugSegmentsAndFrames, VerifyPhysicsEdgeCases_RodDebugSegmentsAndFrames)
 
 

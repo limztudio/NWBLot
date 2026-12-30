@@ -112,7 +112,7 @@ Expected<DeferredGraphSuffixResult> DeferredGraphSuffixBuilder::declare(
     GpuGraphResourceId compositeColor;
     GpuTaskId prePresentCompositeTask;
     if(!directCompositePresent){
-        GpuGraphResourceDesc colorDesc = TextureResourceDesc(s_RenderNameRenderDeferredCompositeCompositeColor, "Composite Color");
+        GpuGraphResourceDesc colorDesc = TextureResourceDesc(s_RenderNameRenderDeferredCompositeColor, "Composite Color");
         colorDesc.setInitialState(ResourceStates::Unknown);
         const auto compositeColorResult = this.m_graph.importTexture(inputs.targets.compositeColor, colorDesc);
         if(!compositeColorResult.has_value()){

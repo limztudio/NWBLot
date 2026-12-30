@@ -863,7 +863,7 @@ void VerifyPhysicsEdgeCases_PostMergeSolverLocksToiAndQueries(){
     }
 }
 
-void SetupWave1DeterminismWorld(mut PhysicsWorld w, mut Vector<BodyId> outBodies){
+void SetupSolverDeterminismWorld(mut PhysicsWorld w, mut Vector<BodyId> outBodies){
     WorldDef wd = w.worldDef();
     wd.deterministicMode = true;
     w.setWorldDef(wd);
@@ -887,7 +887,7 @@ void SetupWave1DeterminismWorld(mut PhysicsWorld w, mut Vector<BodyId> outBodies
     }
 }
 
-void VerifyPhysicsEdgeCases_Wave1CoreFixesAndFeatures(){
+void VerifyPhysicsEdgeCases_CoreShapeQueriesMaterialsAndSolverDeterminism(){
     const f32 dt = 1.0f / 60.0f;
     const MeshShape cubeMesh = BuildClosedCubeMesh(0.5f).value();
 
@@ -1067,8 +1067,8 @@ void VerifyPhysicsEdgeCases_Wave1CoreFixesAndFeatures(){
         Vector<BodyId> parBodies;
         PhysicsWorld wSerial;
         PhysicsWorld wPar;
-        SetupWave1DeterminismWorld(wSerial, serialBodies);
-        SetupWave1DeterminismWorld(wPar, parBodies);
+        SetupSolverDeterminismWorld(wSerial, serialBodies);
+        SetupSolverDeterminismWorld(wPar, parBodies);
         wSerial.setCpuParallelEnabled(false);
         wPar.setCpuParallelEnabled(true);
 
@@ -1393,7 +1393,7 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, BodyMutatorsGyroAndRotationClamp, VerifyPhysics
 NWB_ADHD_GTEST(PhysicsEdgeCases, BulletToiContinuousAndCallbacks, VerifyPhysicsEdgeCases_BulletToiContinuousAndCallbacks)
 NWB_ADHD_GTEST(PhysicsEdgeCases, WakeupsEventsGettersPreSolveAndHullMerge, VerifyPhysicsEdgeCases_WakeupsEventsGettersPreSolveAndHullMerge)
 NWB_ADHD_GTEST(PhysicsEdgeCases, PostMergeSolverLocksToiAndQueries, VerifyPhysicsEdgeCases_PostMergeSolverLocksToiAndQueries)
-NWB_ADHD_GTEST(PhysicsEdgeCases, Wave1CoreFixesAndFeatures, VerifyPhysicsEdgeCases_Wave1CoreFixesAndFeatures)
+NWB_ADHD_GTEST(PhysicsEdgeCases, CoreShapeQueriesMaterialsAndSolverDeterminism, VerifyPhysicsEdgeCases_CoreShapeQueriesMaterialsAndSolverDeterminism)
 NWB_ADHD_GTEST(PhysicsEdgeCases, NonDynamicContactRuleTransitions, VerifyPhysicsEdgeCases_NonDynamicContactRuleTransitions)
 NWB_ADHD_GTEST(PhysicsEdgeCases, SmallMotionWithLargeCenterOffset, VerifyPhysicsEdgeCases_SmallMotionWithLargeCenterOffset)
 NWB_ADHD_GTEST(PhysicsEdgeCases, InertiaIsIndependentOfLocalOrigin, VerifyPhysicsEdgeCases_InertiaIsIndependentOfLocalOrigin)

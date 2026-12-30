@@ -135,15 +135,15 @@ def run_gpu_diagnostics_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path
         raise AssertionError(f"missing forward barrier diagnostic:\n{result.stdout}\n{result.stderr}")
 
 
-def run_wave1b_per_stage_and_typed_variants_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+def run_per_stage_and_typed_variants_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
 
-    w1b_root = root / "wave1b_e2e"
-    src_root = w1b_root / "src"
-    w1b_dir = src_root / "impl" / "w1b"
-    out_dir = w1b_root / "gen"
+    variant_root = root / "wave1b_e2e"
+    src_root = variant_root / "src"
+    variant_dir = src_root / "impl" / "w1b"
+    out_dir = variant_root / "gen"
     shaders_out = out_dir / "impl" / "w1b"
     consumer_out = out_dir / "impl" / "w1b_consumer"
-    w1b_dir.mkdir(parents=True)
+    variant_dir.mkdir(parents=True)
     shaders_out.mkdir(parents=True)
     consumer_out.mkdir(parents=True)
 
@@ -186,7 +186,7 @@ def run_wave1b_per_stage_and_typed_variants_e2e_cli_tests(compiler: pathlib.Path
         encoding="utf-8",
     )
 
-    shaders_adhd = w1b_dir / "shaders.adhd"
+    shaders_adhd = variant_dir / "shaders.adhd"
     shaders_adhd.write_text(
         "class W1BVertOut{\r\n"
         "    [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f);\r\n"
@@ -211,7 +211,7 @@ def run_wave1b_per_stage_and_typed_variants_e2e_cli_tests(compiler: pathlib.Path
         encoding="utf-8",
     )
 
-    consumer_adhd = w1b_dir / "consumer.adhd"
+    consumer_adhd = variant_dir / "consumer.adhd"
     consumer_adhd.write_text(
         "#include \"impl/w1b/shaders.adhd\"\r\n"
         "[cpp_header(\"mock_w1b_cmd.h\"), cpp_name(\"::MockW1BCmd\")]\r\n"
@@ -245,14 +245,14 @@ def run_wave1b_per_stage_and_typed_variants_e2e_cli_tests(compiler: pathlib.Path
     )
 
     list_out = out_dir / "w1b_shaders.list"
-    list_res = run_adhd_compiler(compiler, ['--input', str(shaders_adhd), '--emit-shader-list', str(list_out), '-I', str(src_root)], cwd=w1b_root)
+    list_res = run_adhd_compiler(compiler, ['--input', str(shaders_adhd), '--emit-shader-list', str(list_out), '-I', str(src_root)], cwd=variant_root)
     if list_res.returncode != 0:
         raise AssertionError(f"wave1b --emit-shader-list failed:\n{list_res.stdout}\n{list_res.stderr}")
     list_text = list_out.read_text(encoding="utf-8")
     if shaders_adhd.resolve().as_posix() not in list_text:
         raise AssertionError(f"wave1b shader list missing shaders.adhd:\n{list_text}")
 
-    ns_map = w1b_root / "namespaces.txt"
+    ns_map = variant_root / "namespaces.txt"
     ns_map.write_text(
         f"{shaders_adhd.resolve()}\tNWB::Impl::Wave1B\n"
         f"{consumer_adhd.resolve()}\tNWB::Impl::Wave1BConsumer\n",
@@ -263,7 +263,7 @@ def run_wave1b_per_stage_and_typed_variants_e2e_cli_tests(compiler: pathlib.Path
         (shaders_adhd, shaders_out, "NWB::Impl::Wave1B"),
         (consumer_adhd, consumer_out, "NWB::Impl::Wave1BConsumer"),
     ):
-        res = run_adhd_compiler(compiler, ['--input', str(inp), '--output', str(outp), '--namespace', ns, '--namespace-map', str(ns_map), '-I', str(src_root), '--cpp-include-dir', str(out_dir), '--cpp-include-dir', str(REPO_ROOT)], cwd=w1b_root)
+        res = run_adhd_compiler(compiler, ['--input', str(inp), '--output', str(outp), '--namespace', ns, '--namespace-map', str(ns_map), '-I', str(src_root), '--cpp-include-dir', str(out_dir), '--cpp-include-dir', str(REPO_ROOT)], cwd=variant_root)
         if res.returncode != 0:
             raise AssertionError(f"wave1b compile failed for {inp.name}:\n{res.stdout}\n{res.stderr}")
 
@@ -314,15 +314,15 @@ def run_wave1b_per_stage_and_typed_variants_e2e_cli_tests(compiler: pathlib.Path
         compile_and_run_cxx([driver_cpp, shaders_out / 'shaders.adhd.cpp', consumer_out / 'consumer.adhd.cpp'], out_dir, driver_exe, run_cwd=out_dir, label='C++ harness')
 
 
-def run_wave1c_templated_gpu_kernels_and_pipelines_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
-    w1c_root = root / "w1c_e2e"
-    src_root = w1c_root / "src"
-    w1c_dir = src_root / "impl" / "w1c"
+def run_templated_gpu_kernels_and_pipelines_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+    template_root = root / "w1c_e2e"
+    src_root = template_root / "src"
+    template_dir = src_root / "impl" / "w1c"
     consumer_dir = src_root / "impl" / "w1c_consumer"
-    out_dir = w1c_root / "out"
+    out_dir = template_root / "out"
     shaders_out = out_dir / "impl" / "w1c"
     consumer_out = out_dir / "impl" / "w1c_consumer"
-    for p in (w1c_dir, consumer_dir, shaders_out, consumer_out):
+    for p in (template_dir, consumer_dir, shaders_out, consumer_out):
         p.mkdir(parents=True)
 
     (out_dir / "mock_w1c_cmd.h").write_text(
@@ -379,7 +379,7 @@ def run_wave1c_templated_gpu_kernels_and_pipelines_e2e_cli_tests(compiler: pathl
         encoding="utf-8",
     )
 
-    shaders_adhd = w1c_dir / "shaders.adhd"
+    shaders_adhd = template_dir / "shaders.adhd"
     shaders_adhd.write_text(
         "class VertIn<V>{\r\n"
         "    [semantic(\"POSITION\")] public V pos;\r\n"
@@ -467,14 +467,14 @@ def run_wave1c_templated_gpu_kernels_and_pipelines_e2e_cli_tests(compiler: pathl
     )
 
     list_out = out_dir / "w1c_shaders.list"
-    list_res = run_adhd_compiler(compiler, ['--input', str(shaders_adhd), '--emit-shader-list', str(list_out), '-I', str(src_root)], cwd=w1c_root)
+    list_res = run_adhd_compiler(compiler, ['--input', str(shaders_adhd), '--emit-shader-list', str(list_out), '-I', str(src_root)], cwd=template_root)
     if list_res.returncode != 0:
         raise AssertionError(f"wave1c --emit-shader-list failed:\n{list_res.stdout}\n{list_res.stderr}")
     list_text = list_out.read_text(encoding="utf-8")
     if shaders_adhd.resolve().as_posix() not in list_text:
         raise AssertionError(f"wave1c shader list missing shaders.adhd:\n{list_text}")
 
-    ns_map = w1c_root / "namespaces.txt"
+    ns_map = template_root / "namespaces.txt"
     ns_map.write_text(
         f"{shaders_adhd.resolve()}\tNWB::Impl::Wave1C\n"
         f"{consumer_adhd.resolve()}\tNWB::Impl::Wave1CConsumer\n",
@@ -485,7 +485,7 @@ def run_wave1c_templated_gpu_kernels_and_pipelines_e2e_cli_tests(compiler: pathl
         (shaders_adhd, shaders_out, "NWB::Impl::Wave1C"),
         (consumer_adhd, consumer_out, "NWB::Impl::Wave1CConsumer"),
     ):
-        res = run_adhd_compiler(compiler, ['--input', str(inp), '--output', str(outp), '--namespace', ns, '--namespace-map', str(ns_map), '-I', str(src_root), '--cpp-include-dir', str(out_dir), '--cpp-include-dir', str(REPO_ROOT)], cwd=w1c_root)
+        res = run_adhd_compiler(compiler, ['--input', str(inp), '--output', str(outp), '--namespace', ns, '--namespace-map', str(ns_map), '-I', str(src_root), '--cpp-include-dir', str(out_dir), '--cpp-include-dir', str(REPO_ROOT)], cwd=template_root)
         if res.returncode != 0:
             raise AssertionError(f"wave1c compile failed for {inp.name}:\n{res.stdout}\n{res.stderr}")
 

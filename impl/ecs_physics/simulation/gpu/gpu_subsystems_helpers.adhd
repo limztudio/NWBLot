@@ -325,19 +325,19 @@ void NwbPhysicsSubsysFluidEvalSurfaceWithBasis(
         f32 waveSum = 0.0f;
         VectorSingle slope = VectorSingle(0.0f);
         VectorSingle orbitalVel = VectorSingle(0.0f);
-        const VectorSingle t1_3 = VectorSingle(waveT1.xyz, 0.0f);
+        const VectorSingle waveTangentU = VectorSingle(waveT1.xyz, 0.0f);
         if(gCnt == 0u || !gerstnerWaves.valid()){
             const f32 waveAmp = dragLiftWaveAmpFreq.z;
             if(waveAmp != 0.0f){
                 const f32 k = dragLiftWaveAmpFreq.w;
                 const f32 waveSpd = fl.waveSpeed;
-                const f32 phase = Dot(p3.xyz, t1_3.xyz) * k - timeSec * waveSpd;
+                const f32 phase = Dot(p3.xyz, waveTangentU.xyz) * k - timeSec * waveSpd;
                 f32 sV = 0.0f;
                 f32 cV = 0.0f;
                 SinCos(phase, sV, cV);
                 waveSum = waveAmp * sV;
-                slope = t1_3 * (waveAmp * k * cV);
-                orbitalVel = t1_3 * (waveAmp * waveSpd * sV);
+                slope = waveTangentU * (waveAmp * k * cV);
+                orbitalVel = waveTangentU * (waveAmp * waveSpd * sV);
             }
         }
         else{

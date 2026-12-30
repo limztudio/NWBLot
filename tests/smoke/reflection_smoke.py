@@ -32,11 +32,11 @@ from reflection.statistics import (
     ReflectionStatistics,
 )
 
-LIT_LOG_2 = "log"
+LIT_LOG_KEY = "log"
 
 LIT_CASE_MODE = "{case}_{mode}"
 LIT_BMP = ".bmp"
-LIT_LOG = ".log"
+LIT_LOG_EXTENSION = ".log"
 LIT_EXECUTABLE = "--executable"
 LIT_WORKING_DIRECTORY = "--working-directory"
 LIT_TIMEOUT = "--timeout"
@@ -120,12 +120,12 @@ def capture(args, case, mode, budget=DEFAULT_RAY_BUDGET):
 def write_report(args, captures, metrics=None, statistics=None):
     metadata = {"frames": args.frames, "frame_source": "actual application framebuffer readback", "size": [960, 720], "hardware_required": args.require_hardware, "application_args": args.application_arg,
         "settings": {"environment_top": [0, 0, 0], "environment_bottom": [0, 0, 0], "max_hardware_rays_per_frame": 1382400, "roughness": 0, "glass_ior": 3.8}, "suite": args.suite, LIT_CAPTURES: [{LIT_CASE: case, LIT_MODE: mode, LIT_HARDWARE_BUDGET: budget,
-            LIT_FILE: capture_stem(case, mode, budget) + LIT_BMP, LIT_LOG_2: capture_stem(case, mode, budget) + LIT_LOG} for case, mode, budget in captures], "statistics": statistics,
+            LIT_FILE: capture_stem(case, mode, budget) + LIT_BMP, LIT_LOG_KEY: capture_stem(case, mode, budget) + LIT_LOG_EXTENSION} for case, mode, budget in captures], "statistics": statistics,
         "metrics": metrics, LIT_LIMITATIONS: "Smooth single-bounce reflection with on-screen and offscreen geometric marker checks. Wall-mirror screen hits approach marker backs and have provisional confidence; the floor case approaches their fronts. Completed per-frame counters separately check floor hybrid ray reduction and bounded budgets; they do not establish GPU speed. Hardware secondary-hit lighting is approximate; roughness reconstruction and temporal history are not validated here."}
     items = []
     for item in metadata[LIT_CAPTURES]:
         label = item[LIT_CASE] + " / " + item[LIT_MODE] + " / budget " + str(item[LIT_HARDWARE_BUDGET])
-        items.append((Path(item[LIT_FILE]).stem, label, item[LIT_FILE], item[LIT_LOG_2], "Completed-frame log", f"Actual {label} framebuffer", None))
+        items.append((Path(item[LIT_FILE]).stem, label, item[LIT_FILE], item[LIT_LOG_KEY], "Completed-frame log", f"Actual {label} framebuffer", None))
     style = "body{background:#141922;color:#e7edf5;font:16px system-ui;margin:28px}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(440px,1fr));gap:20px}article{background:#202937;padding:16px}img{display:block;width:100%;margin-top:12px}a{color:#88c9ff}pre{white-space:pre-wrap}h2{font-size:19px}"
     write_evidence_gallery_report(args.output_directory, manifest_name="reflection_manifest.json", html_name="reflection.html",
         metadata=metadata, title="Reflection smoke captures", heading="Reflection smoke - actual renderer captures",

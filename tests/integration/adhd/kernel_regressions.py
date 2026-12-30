@@ -3,7 +3,7 @@ import pathlib
 from .toolchain import REPO_ROOT, compile_and_run_cxx, compile_slang_spirv, resolve_cxx_compiler, run_adhd_compiler
 
 
-def run_buckets1_to_3_regressions_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+def run_kernel_dispatch_and_draw_regressions_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
     work = root / "buckets1_to_3_e2e"
     src_root = work / "src"
     reg_dir = src_root / "impl" / "reg"

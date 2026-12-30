@@ -531,9 +531,9 @@ b8 IsClangTypeConstLValueRef(const CXType type)noexcept{
     return false;
 }
 
-b8 HasDefaultInitializerExpr(const CXCursor parmCursor)noexcept{
+b8 HasDefaultInitializerExpr(const CXCursor paramCursor)noexcept{
     b8 found = false;
-    ::clang_visitChildren(parmCursor, [](CXCursor child, CXCursor, CXClientData clientData) -> CXChildVisitResult{
+    ::clang_visitChildren(paramCursor, [](CXCursor child, CXCursor, CXClientData clientData) -> CXChildVisitResult{
         auto* outFound = static_cast<b8*>(clientData);
         const CXCursorKind k = ::clang_getCursorKind(child);
         if(k >= CXCursor_FirstExpr && k <= CXCursor_LastExpr){

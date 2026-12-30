@@ -160,20 +160,20 @@ void VerifyClipboardPipe_PartialUnicodeStaysPendingUntilValidEof(){
     ClipboardPipeContext ctx = ClipboardPipeContext();
     ASSERT_TRUE(ctx.openPipe());
     ASSERT_EQ(ctx.writeRaw("\xED"), 1);
-    const Expected<b8, ClipboardPipeReadFailure> step1 = ctx.readPipe();
-    ASSERT_TRUE(step1.has_value());
-    EXPECT_FALSE(step1.value());
+    const Expected<b8, ClipboardPipeReadFailure> partialFirstCodePoint = ctx.readPipe();
+    ASSERT_TRUE(partialFirstCodePoint.has_value());
+    EXPECT_FALSE(partialFirstCodePoint.value());
 
     ASSERT_EQ(ctx.writeRaw("\x95\x9C\xF0\x9F"), 4);
-    const Expected<b8, ClipboardPipeReadFailure> step2 = ctx.readPipe();
-    ASSERT_TRUE(step2.has_value());
-    EXPECT_FALSE(step2.value());
+    const Expected<b8, ClipboardPipeReadFailure> partialSecondCodePoint = ctx.readPipe();
+    ASSERT_TRUE(partialSecondCodePoint.has_value());
+    EXPECT_FALSE(partialSecondCodePoint.value());
 
     ASSERT_EQ(ctx.writeRaw("\x98\x80"), 2);
     ctx.closeWriteEnd();
-    const Expected<b8, ClipboardPipeReadFailure> step3 = ctx.readPipe();
-    ASSERT_TRUE(step3.has_value());
-    EXPECT_TRUE(step3.value());
+    const Expected<b8, ClipboardPipeReadFailure> completeAtEof = ctx.readPipe();
+    ASSERT_TRUE(completeAtEof.has_value());
+    EXPECT_TRUE(completeAtEof.value());
     EXPECT_EQ(ctx.receivedText(), "\xED\x95\x9C\xF0\x9F\x98\x80");
 }
 

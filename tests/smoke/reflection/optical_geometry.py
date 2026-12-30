@@ -8,7 +8,7 @@ from pathlib import Path
 
 from scenes.vec3 import add, cross, dot, mul, unit
 
-LIT_E = "e"
+LIT_FLOAT16_FORMAT = "e"
 LIT_OPTICAL_CSG_UNSPECIFIED_CAP = "optical_csg_unspecified_cap"
 LIT_OPTICAL_CSG_CAP = "optical_csg_cap"
 LIT_OPTICAL_CSG_CAVITY = "optical_csg_cavity"
@@ -29,7 +29,7 @@ LIT_UTF_8 = "utf-8"
 
 
 def half(value):
-    return struct.unpack(LIT_E, struct.pack(LIT_E, value))[0]
+    return struct.unpack(LIT_FLOAT16_FORMAT, struct.pack(LIT_FLOAT16_FORMAT, value))[0]
 
 
 @dataclass(frozen=True)

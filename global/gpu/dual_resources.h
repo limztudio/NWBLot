@@ -63,7 +63,7 @@ struct GpuDualResourceBase{
     GpuDualResourceBase(const GpuHandleT inGpu, OwnerT& owner)noexcept
         : gpu(inGpu)
         , m_owner(&owner)
-        , m_ops(&s_ops<OwnerT>)
+        , m_ops(&s_OwnerOperations<OwnerT>)
     {}
 
     [[nodiscard]] constexpr b8 validGpu()const noexcept{ return gpu.valid(); }
@@ -108,7 +108,7 @@ struct GpuDualResourceBase{
 
     template<typename OwnerT>
     [[nodiscard]] OwnerT& ownerAs()const noexcept{
-        if(m_ops != &s_ops<OwnerT>)
+        if(m_ops != &s_OwnerOperations<OwnerT>)
             TerminateInvariant();
         return *static_cast<OwnerT*>(m_owner);
     }
@@ -128,7 +128,7 @@ private:
     };
 
     template<typename OwnerT>
-    inline static constexpr OwnerOps s_ops{
+    inline static constexpr OwnerOps s_OwnerOperations{
         [](void* ptr){ return static_cast<OwnerT*>(ptr)->canRunCpu(); },
         [](void* ptr){ return static_cast<OwnerT*>(ptr)->isGpuDirty(); },
         [](const void* ptr){

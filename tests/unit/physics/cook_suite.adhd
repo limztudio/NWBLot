@@ -397,7 +397,7 @@ void VerifyPhysicsCook_SubsystemDiagnosticsNewFieldsAndGenerators(){
 }
 
 
-void VerifyPhysicsCook_Wave4RigAssetsFractureAndSubsystemParity(){
+void VerifyPhysicsCook_RigAssetsFractureAndSubsystemParity(){
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
     HeapStorage testArena(s_TestArena);
@@ -613,7 +613,7 @@ void VerifyPhysicsCook_Wave4RigAssetsFractureAndSubsystemParity(){
     EXPECT_TRUE(RemoveAllIfExists(tempRoot).has_value());
 }
 
-void VerifyPhysicsCook_Wave4DependenciesAndSceneEntityValidation(){
+void VerifyPhysicsCook_DependenciesAndSceneEntityValidation(){
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
     HeapStorage testArena(s_TestArena);
@@ -805,7 +805,7 @@ void VerifyPhysicsCook_Wave4DependenciesAndSceneEntityValidation(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyPhysicsCook_Wave4BAssetsCodecs(){
+void VerifyPhysicsCook_AssetCodecMetadataValidation(){
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
     HeapStorage testArena(s_TestArena);
@@ -1061,9 +1061,9 @@ void VerifyPhysicsCook_NwbGeometrySources(){
 NWB_ADHD_GTEST(PhysicsCookCases, TetBoundaryUsesSourceOrder, VerifyPhysicsCook_TetBoundaryUsesSourceOrder)
 NWB_ADHD_GTEST(PhysicsCookCases, NwbGeometrySources, VerifyPhysicsCook_NwbGeometrySources)
 NWB_ADHD_GTEST(PhysicsCookCases, SubsystemDiagnosticsNewFieldsAndGenerators, VerifyPhysicsCook_SubsystemDiagnosticsNewFieldsAndGenerators)
-NWB_ADHD_GTEST(PhysicsCookCases, Wave4RigAssetsFractureAndSubsystemParity, VerifyPhysicsCook_Wave4RigAssetsFractureAndSubsystemParity)
-NWB_ADHD_GTEST(PhysicsCookCases, Wave4DependenciesAndSceneEntityValidation, VerifyPhysicsCook_Wave4DependenciesAndSceneEntityValidation)
-NWB_ADHD_GTEST(PhysicsCookCases, Wave4BAssetsCodecs, VerifyPhysicsCook_Wave4BAssetsCodecs)
+NWB_ADHD_GTEST(PhysicsCookCases, RigAssetsFractureAndSubsystemParity, VerifyPhysicsCook_RigAssetsFractureAndSubsystemParity)
+NWB_ADHD_GTEST(PhysicsCookCases, DependenciesAndSceneEntityValidation, VerifyPhysicsCook_DependenciesAndSceneEntityValidation)
+NWB_ADHD_GTEST(PhysicsCookCases, AssetCodecMetadataValidation, VerifyPhysicsCook_AssetCodecMetadataValidation)
 
 void VerifyPhysicsCook_StaticEntityValidation(){
     CapturingLogger logger = CapturingLogger();

@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyAdhdCompiler_Wave3ARayTracingIntrinsicsAndIndirect(){
+void VerifyAdhdCompiler_RayTracingIntrinsicsAndIndirectDispatch(){
     AdhdTestArena arena;
     HeapStorageVector<GlobalString> emptyDirs(arena.arena);
 
@@ -90,7 +90,7 @@ void VerifyAdhdCompiler_Wave3ARayTracingIntrinsicsAndIndirect(){
     );
 }
 
-void VerifyAdhdCompiler_Wave3BMeshAmplificationAndPerPrimitive(){
+void VerifyAdhdCompiler_MeshAmplificationAndPerPrimitiveOutputs(){
     AdhdTestArena arena;
     HeapStorageVector<GlobalString> emptyDirs(arena.arena);
     {
@@ -243,7 +243,7 @@ void VerifyAdhdCompiler_Wave3BMeshAmplificationAndPerPrimitive(){
     );
 }
 
-void VerifyAdhdCompiler_Wave3CTessellationAndGeometryStages(){
+void VerifyAdhdCompiler_TessellationAndGeometryStages(){
     AdhdTestArena arena;
     HeapStorageVector<GlobalString> emptyDirs(arena.arena);
     {
@@ -484,14 +484,14 @@ void VerifyAdhdCompiler_GpuBuiltinTypeIdentity(){
     );
 }
 
-void VerifyAdhdCompiler_Wave5AGpuHardwareFeatures(){
+void VerifyAdhdCompiler_GpuHardwareFeatures(){
     AdhdTestArena arena = AdhdTestArena();
     HeapStorageVector<GlobalString> emptyDirs(arena.arena);
 
-    const StringView w5Src = "class MockW5Cmd{\r\n    public void bindKernel(const Name id, const StringView v, const u32 requiredWaveSize){}\r\n    public void declareKernelResources<B>(const B b){}\r\n    public void setPushConstants<P>(const P p){}\r\n    public void dispatch(const u32 gx, const u32 gy, const u32 gz){}\r\n}\r\nclass W5Node{\r\n    public Ptr<W5Node> next;\r\n    public f32 val = 0.0f;\r\n}\r\nclass W5CoherentBundle{\r\n    [globallycoherent] public GpuBuffer<f32> rwBuf;\r\n    [globallycoherent] public GpuRWRawBuffer rwRaw;\r\n    [globallycoherent] public GpuRWTexture2D<f32x4> rwTex;\r\n    public GpuBuffer<f32> roBuf;\r\n    public GpuRawBuffer roRaw;\r\n}\r\n[wavesize(16), gpu_kernel(16)]\r\nvoid W5PtrWaveQuadKernel(const Ptr<W5Node> nodes, mut Ptr<f32> rwPtr, mut GpuSpan<u32> outWords, mut GpuSpan<f32> outFloats){\r\n    const u32 tid = GpuIndex();\r\n    const W5Node n0 = nodes[0u];\r\n    const Ptr<W5Node> nNext = n0.next;\r\n    const Ptr<W5Node> nOff = nodes.offset(1u);\r\n    const Ptr<W5Node> nByte = nodes.byteOffset(16u);\r\n    const u64 addrVal = nOff.address + nByte.address;\r\n    const u32x4 ballot = WaveActiveBallot((tid & 1u) == 0u);\r\n    const u32 pSum = WavePrefixSum(tid + 1u);\r\n    const u32 aProd = WaveActiveProduct(tid + 1u);\r\n    const f32 pProd = WavePrefixProduct(1.5f);\r\n    const u32 aXor = WaveActiveBitXor(tid + 1u);\r\n    const f32 qx = QuadReadAcrossX(n0.val);\r\n    const f32 qy = QuadReadAcrossY(nNext.load().val);\r\n    const f32 qd = QuadReadAcrossDiagonal(pProd);\r\n    const f32 ql = QuadReadLaneAt(qd, 2u);\r\n    const f32 prevMin = rwPtr.atomicMin(tid, qx);\r\n    const f32 prevMax = rwPtr.atomicMax(tid, qy);\r\n    const f32 prevCas = rwPtr.atomicCompareExchange(tid, 1.5f, ql);\r\n    outWords[tid] = ballot.x + pSum + aProd + aXor + cast<u32>(addrVal);\r\n    outFloats[tid] = prevMin + prevMax + prevCas + ql;\r\n}\r\n[gpu_kernel(16)]\r\nvoid W5StructuredF32AtomicCoherentKernel([globallycoherent] mut GpuSpan<f32> rwSpan, [globallycoherent] mut GpuRWRawBuffer rwRaw, mut W5CoherentBundle bundle, mut GpuSpan<f32> outVals){\r\n    const u32 tid = GpuIndex();\r\n    const f32 roLoaded = bundle.roBuf.asStructuredBuffer().Load(cast<i32>(tid));\r\n    const u32 rawWord = bundle.roRaw.get().Load<u32>(tid * 4u);\r\n    const f32 sMin = rwSpan.atomicMin(tid, roLoaded);\r\n    const f32 sMax = rwSpan.atomicMax(tid, roLoaded + 1.0f);\r\n    const f32 sCas = rwSpan.atomicCompareExchange(tid, 0.0f, 2.0f);\r\n    const f32 rMin = rwRaw.atomicMinF32(tid * 4u, 1.0f);\r\n    const f32 rMax = rwRaw.atomicMaxF32(tid * 4u, 4.0f);\r\n    const f32 rCas = rwRaw.atomicCompareExchangeF32(tid * 4u, 1.0f, 5.0f);\r\n    bundle.rwBuf[tid] = sMin + sMax + sCas;\r\n    bundle.rwTex.store(u32x2u(tid, 0u), f32x4(rMin, rMax, rCas, cast<f32>(rawWord)));\r\n    outVals[tid] = sCas + rCas;\r\n}\r\n[gpu_kernel(16)]\r\nvoid W5CoopVecKernel(const GpuBuffer<u32> inVecBuf, const GpuBuffer<u32> matBuf, const GpuBuffer<u32> biasBuf, mut GpuBuffer<u32> rwOutMatBuf, mut GpuBuffer<u32> rwBiasBuf){\r\n    const CoopVec<f16, 16> cvIn = CoopVec<f16, 16>::load(inVecBuf.rawBuffer(), 0);\r\n    const CoopVec<f16, 16> cvRep = CoopVec<f16, 16>::replicate(cast<f16>(1.0f));\r\n    const CoopVec<f16, 16> cvSum = cvIn + cvRep;\r\n    const CoopVec<f16, 16> mm = coopVecMatMul<f16, 16>(cvSum, CoopVecComponentType::Float16, matBuf.rawBuffer(), 0, CoopVecComponentType::Float16, CoopVecMatrixLayout::InferencingOptimal, false, 32u);\r\n    const CoopVec<f16, 16> mma = coopVecMatMulAdd<f16, 16>(mm, CoopVecComponentType::Float16, matBuf.rawBuffer(), 0, CoopVecComponentType::Float16, biasBuf.rawBuffer(), 0, CoopVecComponentType::Float16, CoopVecMatrixLayout::InferencingOptimal, false, 32u);\r\n    coopVecOuterProductAccumulate(cvIn, mma, rwOutMatBuf.rawBuffer(), 0, 32u, CoopVecMatrixLayout::TrainingOptimal, CoopVecComponentType::Float16);\r\n    coopVecReduceSumAccumulate(mma, rwBiasBuf.rawBuffer(), 0);\r\n}\r\nvoid LaunchW5GpuForWaveSize(mut MockW5Cmd cmd, mut Ptr<u32> ptrBuf){\r\n    [numthreads(16, 1, 1), wavesize(16)]\r\n    gpu_for(cmd, u32 i = 0u; i < 16u; ++i){\r\n        ptrBuf.atomicAdd(i, WavePrefixSum(1u));\r\n    }\r\n}\r\n";
+    const StringView hardwareFeatureSource = "class MockW5Cmd{\r\n    public void bindKernel(const Name id, const StringView v, const u32 requiredWaveSize){}\r\n    public void declareKernelResources<B>(const B b){}\r\n    public void setPushConstants<P>(const P p){}\r\n    public void dispatch(const u32 gx, const u32 gy, const u32 gz){}\r\n}\r\nclass W5Node{\r\n    public Ptr<W5Node> next;\r\n    public f32 val = 0.0f;\r\n}\r\nclass W5CoherentBundle{\r\n    [globallycoherent] public GpuBuffer<f32> rwBuf;\r\n    [globallycoherent] public GpuRWRawBuffer rwRaw;\r\n    [globallycoherent] public GpuRWTexture2D<f32x4> rwTex;\r\n    public GpuBuffer<f32> roBuf;\r\n    public GpuRawBuffer roRaw;\r\n}\r\n[wavesize(16), gpu_kernel(16)]\r\nvoid W5PtrWaveQuadKernel(const Ptr<W5Node> nodes, mut Ptr<f32> rwPtr, mut GpuSpan<u32> outWords, mut GpuSpan<f32> outFloats){\r\n    const u32 tid = GpuIndex();\r\n    const W5Node n0 = nodes[0u];\r\n    const Ptr<W5Node> nNext = n0.next;\r\n    const Ptr<W5Node> nOff = nodes.offset(1u);\r\n    const Ptr<W5Node> nByte = nodes.byteOffset(16u);\r\n    const u64 addrVal = nOff.address + nByte.address;\r\n    const u32x4 ballot = WaveActiveBallot((tid & 1u) == 0u);\r\n    const u32 pSum = WavePrefixSum(tid + 1u);\r\n    const u32 aProd = WaveActiveProduct(tid + 1u);\r\n    const f32 pProd = WavePrefixProduct(1.5f);\r\n    const u32 aXor = WaveActiveBitXor(tid + 1u);\r\n    const f32 qx = QuadReadAcrossX(n0.val);\r\n    const f32 qy = QuadReadAcrossY(nNext.load().val);\r\n    const f32 qd = QuadReadAcrossDiagonal(pProd);\r\n    const f32 ql = QuadReadLaneAt(qd, 2u);\r\n    const f32 prevMin = rwPtr.atomicMin(tid, qx);\r\n    const f32 prevMax = rwPtr.atomicMax(tid, qy);\r\n    const f32 prevCas = rwPtr.atomicCompareExchange(tid, 1.5f, ql);\r\n    outWords[tid] = ballot.x + pSum + aProd + aXor + cast<u32>(addrVal);\r\n    outFloats[tid] = prevMin + prevMax + prevCas + ql;\r\n}\r\n[gpu_kernel(16)]\r\nvoid W5StructuredF32AtomicCoherentKernel([globallycoherent] mut GpuSpan<f32> rwSpan, [globallycoherent] mut GpuRWRawBuffer rwRaw, mut W5CoherentBundle bundle, mut GpuSpan<f32> outVals){\r\n    const u32 tid = GpuIndex();\r\n    const f32 roLoaded = bundle.roBuf.asStructuredBuffer().Load(cast<i32>(tid));\r\n    const u32 rawWord = bundle.roRaw.get().Load<u32>(tid * 4u);\r\n    const f32 sMin = rwSpan.atomicMin(tid, roLoaded);\r\n    const f32 sMax = rwSpan.atomicMax(tid, roLoaded + 1.0f);\r\n    const f32 sCas = rwSpan.atomicCompareExchange(tid, 0.0f, 2.0f);\r\n    const f32 rMin = rwRaw.atomicMinF32(tid * 4u, 1.0f);\r\n    const f32 rMax = rwRaw.atomicMaxF32(tid * 4u, 4.0f);\r\n    const f32 rCas = rwRaw.atomicCompareExchangeF32(tid * 4u, 1.0f, 5.0f);\r\n    bundle.rwBuf[tid] = sMin + sMax + sCas;\r\n    bundle.rwTex.store(u32x2u(tid, 0u), f32x4(rMin, rMax, rCas, cast<f32>(rawWord)));\r\n    outVals[tid] = sCas + rCas;\r\n}\r\n[gpu_kernel(16)]\r\nvoid W5CoopVecKernel(const GpuBuffer<u32> inVecBuf, const GpuBuffer<u32> matBuf, const GpuBuffer<u32> biasBuf, mut GpuBuffer<u32> rwOutMatBuf, mut GpuBuffer<u32> rwBiasBuf){\r\n    const CoopVec<f16, 16> cvIn = CoopVec<f16, 16>::load(inVecBuf.rawBuffer(), 0);\r\n    const CoopVec<f16, 16> cvRep = CoopVec<f16, 16>::replicate(cast<f16>(1.0f));\r\n    const CoopVec<f16, 16> cvSum = cvIn + cvRep;\r\n    const CoopVec<f16, 16> mm = coopVecMatMul<f16, 16>(cvSum, CoopVecComponentType::Float16, matBuf.rawBuffer(), 0, CoopVecComponentType::Float16, CoopVecMatrixLayout::InferencingOptimal, false, 32u);\r\n    const CoopVec<f16, 16> mma = coopVecMatMulAdd<f16, 16>(mm, CoopVecComponentType::Float16, matBuf.rawBuffer(), 0, CoopVecComponentType::Float16, biasBuf.rawBuffer(), 0, CoopVecComponentType::Float16, CoopVecMatrixLayout::InferencingOptimal, false, 32u);\r\n    coopVecOuterProductAccumulate(cvIn, mma, rwOutMatBuf.rawBuffer(), 0, 32u, CoopVecMatrixLayout::TrainingOptimal, CoopVecComponentType::Float16);\r\n    coopVecReduceSumAccumulate(mma, rwBiasBuf.rawBuffer(), 0);\r\n}\r\nvoid LaunchW5GpuForWaveSize(mut MockW5Cmd cmd, mut Ptr<u32> ptrBuf){\r\n    [numthreads(16, 1, 1), wavesize(16)]\r\n    gpu_for(cmd, u32 i = 0u; i < 16u; ++i){\r\n        ptrBuf.atomicAdd(i, WavePrefixSum(1u));\r\n    }\r\n}\r\n";
 
     CompilerOptions opts;
-    opts.source = w5Src;
+    opts.source = hardwareFeatureSource;
     opts.virtualFilePath = "impl/w5/hardware_features.adhd";
     CompileResult res(arena.arena);
     ASSERT_TRUE(CompileOptionsResult(opts, arena.arena, res));
@@ -563,7 +563,7 @@ void VerifyAdhdCompiler_Wave5AGpuHardwareFeatures(){
     );
 }
 
-void VerifyAdhdCompiler_Wave5BTexturesAndMultiTlas(){
+void VerifyAdhdCompiler_TexturesAndMultipleTlasBindings(){
     AdhdTestArena arena = AdhdTestArena();
     HeapStorageVector<GlobalString> emptyDirs(arena.arena);
 
@@ -614,12 +614,12 @@ void VerifyAdhdCompiler_Wave5BTexturesAndMultiTlas(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_ADHD_GTEST(AdhdCompiler, Wave3ARayTracingIntrinsicsAndIndirect, VerifyAdhdCompiler_Wave3ARayTracingIntrinsicsAndIndirect)
-NWB_ADHD_GTEST(AdhdCompiler, Wave3BMeshAmplificationAndPerPrimitive, VerifyAdhdCompiler_Wave3BMeshAmplificationAndPerPrimitive)
-NWB_ADHD_GTEST(AdhdCompiler, Wave3CTessellationAndGeometryStages, VerifyAdhdCompiler_Wave3CTessellationAndGeometryStages)
+NWB_ADHD_GTEST(AdhdCompiler, RayTracingIntrinsicsAndIndirectDispatch, VerifyAdhdCompiler_RayTracingIntrinsicsAndIndirectDispatch)
+NWB_ADHD_GTEST(AdhdCompiler, MeshAmplificationAndPerPrimitiveOutputs, VerifyAdhdCompiler_MeshAmplificationAndPerPrimitiveOutputs)
+NWB_ADHD_GTEST(AdhdCompiler, TessellationAndGeometryStages, VerifyAdhdCompiler_TessellationAndGeometryStages)
 NWB_ADHD_GTEST(AdhdCompiler, GpuBuiltinTypeIdentity, VerifyAdhdCompiler_GpuBuiltinTypeIdentity)
-NWB_ADHD_GTEST(AdhdCompiler, Wave5AGpuHardwareFeatures, VerifyAdhdCompiler_Wave5AGpuHardwareFeatures)
-NWB_ADHD_GTEST(AdhdCompiler, Wave5BTexturesAndMultiTlas, VerifyAdhdCompiler_Wave5BTexturesAndMultiTlas)
+NWB_ADHD_GTEST(AdhdCompiler, GpuHardwareFeatures, VerifyAdhdCompiler_GpuHardwareFeatures)
+NWB_ADHD_GTEST(AdhdCompiler, TexturesAndMultipleTlasBindings, VerifyAdhdCompiler_TexturesAndMultipleTlasBindings)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

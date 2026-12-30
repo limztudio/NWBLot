@@ -14,7 +14,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyPhysicsEdgeCases_Phase2C1EcsAssetsAndSubsystems(){
+void VerifyPhysicsEdgeCases_EcsAssetsAndSubsystems(){
     {
         EXPECT_EQ(size_of<SoftBodyAttachmentBinary>(), cast<usize>(32u));
         EXPECT_EQ(offset_of<SoftBodyAttachmentBinary>(reserved0), cast<usize>(24u));
@@ -483,7 +483,7 @@ void VerifyPhysicsEdgeCases_Phase2C1EcsAssetsAndSubsystems(){
     }
 }
 
-void VerifyPhysicsEdgeCases_Phase2C2SubsystemFeaturesAndHeightfieldAsset(){
+void VerifyPhysicsEdgeCases_SubsystemInteractionsAndHeightfieldAsset(){
     const f32 dt = 1.0f / 60.0f;
 
     {
@@ -1282,8 +1282,8 @@ void VerifyPhysicsEdgeCases_Phase2C2SubsystemFeaturesAndHeightfieldAsset(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_ADHD_GTEST(PhysicsEdgeCases, Phase2C1EcsAssetsAndSubsystems, VerifyPhysicsEdgeCases_Phase2C1EcsAssetsAndSubsystems)
-NWB_ADHD_GTEST(PhysicsEdgeCases, Phase2C2SubsystemFeaturesAndHeightfieldAsset, VerifyPhysicsEdgeCases_Phase2C2SubsystemFeaturesAndHeightfieldAsset)
+NWB_ADHD_GTEST(PhysicsEdgeCases, EcsAssetsAndSubsystems, VerifyPhysicsEdgeCases_EcsAssetsAndSubsystems)
+NWB_ADHD_GTEST(PhysicsEdgeCases, SubsystemInteractionsAndHeightfieldAsset, VerifyPhysicsEdgeCases_SubsystemInteractionsAndHeightfieldAsset)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

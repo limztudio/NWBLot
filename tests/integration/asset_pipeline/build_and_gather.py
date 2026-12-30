@@ -36,7 +36,7 @@ from asset_pipeline.commands import (
 from asset_pipeline.dependencies import LIT_ASSETS
 from asset_pipeline.sampler import (
     LIT_LINEAR,
-    LIT_N,
+    LIT_LINE_FEED,
     LIT_NEAREST,
     sampler_filters,
     write_sampler,
@@ -159,7 +159,7 @@ def run_pipeline_tests(args: argparse.Namespace, root: pathlib.Path) -> None:
     for index, asset in enumerate((first_asset, second_asset)):
         directory = root / f"individual-{index}"
         list_path = root / f"input-{index}.txt"
-        list_path.write_text(str(asset) + LIT_N, encoding=LIT_UTF_8)
+        list_path.write_text(str(asset) + LIT_LINE_FEED, encoding=LIT_UTF_8)
         cache_hit_output = run_command([str(args.asset_builder), *build_options, LIT_INPUT_LIST, str(list_path), LIT_OUTPUT, str(directory)], root,)
         if "[ESSENTIAL INFO]:" not in cache_hit_output or "AssetBuilder: built 1 assets (1 cached)" not in cache_hit_output:
             raise AssertionError(f"builder did not report cached asset summary via [essential] info(...):\n{cache_hit_output[-4000:]}")

@@ -645,8 +645,8 @@ b8 NwbPhysicsQueryRayTaperedCapsule(
             domC = p03;
         return NwbPhysicsQueryRaySphere(o3, dir3, maxFrac, domC, Max(r0, r1), outT, outNormal);
     }
-    const f32 L = Sqrt(segLenSq);
-    if(Abs(r0 - r1) >= L - 1.0e-6f){
+    const f32 segmentLength = Sqrt(segLenSq);
+    if(Abs(r0 - r1) >= segmentLength - 1.0e-6f){
         VectorSingle domC = p13;
         if(r0 >= r1)
             domC = p03;
@@ -654,8 +654,8 @@ b8 NwbPhysicsQueryRayTaperedCapsule(
         return NwbPhysicsQueryRaySphere(o3, dir3, maxFrac, domC, domR, outT, outNormal);
     }
 
-    const VectorSingle axis = seg / L;
-    const f32 sinA = (r0 - r1) / L;
+    const VectorSingle axis = seg / segmentLength;
+    const f32 sinA = (r0 - r1) / segmentLength;
     const f32 cosA = Sqrt(Max(1.0f - sinA * sinA, 0.0f));
     const VectorSingle relStart = o3 - p03;
     const f32 mDotA = Dot(relStart.xyz, axis.xyz);
@@ -663,7 +663,7 @@ b8 NwbPhysicsQueryRayTaperedCapsule(
     const f32 startX = Length(startPerp.xyz);
     const f32 sStart = -startX * sinA + mDotA * cosA;
     const VectorSingle relEnd = o3 - p13;
-    if(Dot(relStart.xyz, relStart.xyz) <= r0 * r0 || Dot(relEnd.xyz, relEnd.xyz) <= r1 * r1 || (sStart >= 0.0f && sStart <= L * cosA && (startX * cosA + mDotA * sinA) <= r0)){
+    if(Dot(relStart.xyz, relStart.xyz) <= r0 * r0 || Dot(relEnd.xyz, relEnd.xyz) <= r1 * r1 || (sStart >= 0.0f && sStart <= segmentLength * cosA && (startX * cosA + mDotA * sinA) <= r0)){
         outT = 0.0f;
         outNormal = NwbPhysicsSafeNormal(-dir3, axis);
         return true;
@@ -694,7 +694,7 @@ b8 NwbPhysicsQueryRayTaperedCapsule(
     const f32 qb = 2.0f * (Dot(startPerp.xyz, dirPerp.xyz) * c2 - k0 * k1);
     const f32 qc = Dot(startPerp.xyz, startPerp.xyz) * c2 - k0 * k0;
     const f32 yMinMantle = r0 * sinA;
-    const f32 yMaxMantle = L + r1 * sinA;
+    const f32 yMaxMantle = segmentLength + r1 * sinA;
     if(Abs(qa) > 1.0e-10f){
         const f32 disc = qb * qb - 4.0f * qa * qc;
         if(disc >= 0.0f){
@@ -1180,9 +1180,9 @@ void NwbPhysicsClosestPointTaperedCapsuleLocal(
         outClosest = VectorSingle((domC + relC).xyz, 0.0f);
         return;
     }
-    const f32 L = Sqrt(segLenSq);
-    const VectorSingle u = seg / L;
-    const f32 sinA = (r0 - r1) / L;
+    const f32 segmentLength = Sqrt(segLenSq);
+    const VectorSingle u = seg / segmentLength;
+    const f32 sinA = (r0 - r1) / segmentLength;
     const f32 cosA = Sqrt(Max(1.0f - sinA * sinA, 0.0f));
     const VectorSingle rel = p3 - p03;
     const f32 y = Dot(rel.xyz, u.xyz);
@@ -1203,7 +1203,7 @@ void NwbPhysicsClosestPointTaperedCapsuleLocal(
         outDistSq = dist0 * dist0;
         return;
     }
-    if(s >= L * cosA){
+    if(s >= segmentLength * cosA){
         const VectorSingle d1 = p3 - p13;
         const f32 lenSq1 = Dot(d1.xyz, d1.xyz);
         outNormal = NwbPhysicsSafeNormal(d1, u);

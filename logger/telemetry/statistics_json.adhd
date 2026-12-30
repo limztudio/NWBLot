@@ -90,7 +90,7 @@ void AppendFrameGraphCompileRuntimeStatisticsJson(const FrameGraphCompileRuntime
 }
 
 void AppendFrameGraphRecordingRuntimeStatisticsJson(const FrameGraphRecordingRuntimeStatistics statistics, mut String out){
-    StringAppendFormat(out, s_LogTelemetryReportJsonJsonRecordingCountsFormat, statistics.packetCount, statistics.taskCount, statistics.commandListCount, statistics.barrierCount);
+    StringAppendFormat(out, s_LogTelemetryReportJsonRecordingCountsFormat, statistics.packetCount, statistics.taskCount, statistics.commandListCount, statistics.barrierCount);
     StringAppendFormat(out, "\"workerRoutedPacketCount\": {}, \"parallelPacketCount\": {}", statistics.workerRoutedPacketCount, statistics.parallelPacketCount);
     StringAppendFormat(
         out,
@@ -135,7 +135,7 @@ void AppendSubmissionRuntimeStatisticsJson<Statistics>(const Statistics statisti
         statistics.mergedTimelineWaitCount,
         statistics.acceptedFrontierSubmissionCount
     );
-    StringAppendFormat(out, s_LogTelemetryReportJsonJsonInheritedTimelineWaitElisionCountFormat, statistics.inheritedTimelineWaitElisionCount);
+    StringAppendFormat(out, s_LogTelemetryReportJsonInheritedTimelineWaitElisionCountFormat, statistics.inheritedTimelineWaitElisionCount);
     StringAppendFormat(out, ", \"recoverySubmissionCount\": {}", statistics.recoverySubmissionCount);
     StringAppendFormat(out, ", \"submissionSeconds\": {:.9}}}", statistics.submissionSeconds);
 }
@@ -170,7 +170,7 @@ void AppendFrameGraphPhysicalQueueCompileRuntimeStatisticsJson(const FrameGraphP
 }
 
 void AppendFrameGraphPhysicalQueueRecordingRuntimeStatisticsJson(const FrameGraphPhysicalQueueRecordingRuntimeStatistics statistics, mut String out){
-    StringAppendFormat(out, s_LogTelemetryReportJsonJsonRecordingCountsFormat, statistics.packetCount, statistics.taskCount, statistics.commandListCount, statistics.barrierCount);
+    StringAppendFormat(out, s_LogTelemetryReportJsonRecordingCountsFormat, statistics.packetCount, statistics.taskCount, statistics.commandListCount, statistics.barrierCount);
     StringAppendFormat(
         out,
         "\"workerRoutedPacketCount\": {}, \"parallelPacketCount\": {}, \"commandListAcquisitionSeconds\": {:.9}, \"graphBarrierRecordingSeconds\": {:.9}, \"taskRecordSeconds\": {:.9}, \"recordingSeconds\": {:.9}}}",
@@ -186,13 +186,13 @@ void AppendFrameGraphPhysicalQueueRecordingRuntimeStatisticsJson(const FrameGrap
 void AppendFrameGraphPhysicalQueueRuntimeStatisticsJson(const FrameGraphPhysicalQueueRuntimeStatistics statistics, mut String out){
     out.append("{\"queue\": ");
     AppendPhysicalQueueJsonText(statistics.queue.valid(), statistics.queue.index, statistics.queue.deviceGeneration, out);
-    out.append(s_LogTelemetryReportJsonJsonQueueClassKey);
+    out.append(s_LogTelemetryReportJsonQueueClassKey);
     AppendJsonQuotedText(out, SelectFrameGraphQueueClassText(cast<u32>(statistics.queueClass)));
     out.append(", \"compile\": ");
     AppendFrameGraphPhysicalQueueCompileRuntimeStatisticsJson(statistics.compile, out);
-    out.append(s_LogTelemetryReportJsonJsonRecordingKey);
+    out.append(s_LogTelemetryReportJsonRecordingKey);
     AppendFrameGraphPhysicalQueueRecordingRuntimeStatisticsJson(statistics.recording, out);
-    out.append(s_LogTelemetryReportJsonJsonSubmissionKey);
+    out.append(s_LogTelemetryReportJsonSubmissionKey);
     AppendSubmissionRuntimeStatisticsJson(statistics.submission, out);
     out.push_back('}');
 }
@@ -200,7 +200,7 @@ void AppendFrameGraphPhysicalQueueRuntimeStatisticsJson(const FrameGraphPhysical
 void AppendFrameGraphPacketSubmissionStatisticsJson(const FrameGraphPacketSubmissionStatisticsRecord statistics, mut String out){
     StringAppendFormat(out, "{{\"packet\": {{\"index\": {}, \"generation\": {}}}, \"queue\": ", statistics.packetIndex, statistics.packetGeneration);
     AppendPhysicalQueueJsonText(statistics.queue.valid(), statistics.queue.index, statistics.queue.deviceGeneration, out);
-    out.append(s_LogTelemetryReportJsonJsonQueueClassKey);
+    out.append(s_LogTelemetryReportJsonQueueClassKey);
     AppendJsonQuotedText(out, SelectFrameGraphQueueClassText(cast<u32>(statistics.queueClass)));
     StringAppendFormat(
         out,
@@ -212,7 +212,7 @@ void AppendFrameGraphPacketSubmissionStatisticsJson(const FrameGraphPacketSubmis
         statistics.timelineWaitCount,
         statistics.mergedTimelineWaitCount
     );
-    StringAppendFormat(out, s_LogTelemetryReportJsonJsonInheritedTimelineWaitElisionCountFormat, statistics.inheritedTimelineWaitElisionCount);
+    StringAppendFormat(out, s_LogTelemetryReportJsonInheritedTimelineWaitElisionCountFormat, statistics.inheritedTimelineWaitElisionCount);
     StringAppendFormat(
         out,
         ", \"joinsAcceptedQueueFrontier\": {}, \"recoverySubmission\": {}, \"submissionSeconds\": {:.9}}}",
@@ -245,9 +245,9 @@ void AppendFrameGraphRuntimeStatisticsJson(
         statistics.deviceGeneration
     );
     AppendFrameGraphCompileRuntimeStatisticsJson(statistics.compile, out);
-    out.append(s_LogTelemetryReportJsonJsonRecordingKey);
+    out.append(s_LogTelemetryReportJsonRecordingKey);
     AppendFrameGraphRecordingRuntimeStatisticsJson(statistics.recording, out);
-    out.append(s_LogTelemetryReportJsonJsonSubmissionKey);
+    out.append(s_LogTelemetryReportJsonSubmissionKey);
     AppendSubmissionRuntimeStatisticsJson(statistics.submission, out);
     out.append(", \"physicalQueues\": ");
     if(!physicalQueueRuntimeStatisticsPresent)

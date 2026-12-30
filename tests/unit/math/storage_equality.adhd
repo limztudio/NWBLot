@@ -109,7 +109,7 @@ b8 ObserveMxcsrEquality<T, const usize Count>(const u32 bits, const usize except
         && ObserveStorageComparison<T>(lhs, rhs, Count, false, false, actualDefault);
 }
 
-void BooleanFallback<const usize Count>(const usize flip, mut b8 initial, mut b8 flipped, mut b8 legacy, mut b8 restored){
+void BooleanFallback<const usize Count>(const usize flip, mut b8 initial, mut b8 flipped, mut b8 strictComparison, mut b8 restored){
     RawEqualityStorage<b8, Count> lhs;
     RawEqualityStorage<b8, Count> rhs;
     for(usize lane = 0u; lane < Count; ++lane){
@@ -119,24 +119,24 @@ void BooleanFallback<const usize Count>(const usize flip, mut b8 initial, mut b8
     initial = EqualStorage(lhs, rhs);
     rhs.raw[flip] = !rhs.raw[flip];
     flipped = EqualStorage(lhs, rhs);
-    legacy = CompareStorageLanes<RawEqualityStorage<b8, Count>>(lhs, rhs, Count, true);
+    strictComparison = CompareStorageLanes<RawEqualityStorage<b8, Count>>(lhs, rhs, Count, true);
     rhs.raw[flip] = lhs.raw[flip];
     restored = EqualStorage(lhs, rhs);
 }
 
-void RunBooleanFallbackStepByIndex(const usize kind, const usize lane, mut b8 initial, mut b8 flipped, mut b8 legacy, mut b8 restored){
+void RunBooleanFallbackBySizeIndex(const usize kind, const usize lane, mut b8 initial, mut b8 flipped, mut b8 strictComparison, mut b8 restored){
     if(kind == 0u)
-        BooleanFallback<1u>(lane, initial, flipped, legacy, restored);
+        BooleanFallback<1u>(lane, initial, flipped, strictComparison, restored);
     else if(kind == 1u)
-        BooleanFallback<2u>(lane, initial, flipped, legacy, restored);
+        BooleanFallback<2u>(lane, initial, flipped, strictComparison, restored);
     else if(kind == 2u)
-        BooleanFallback<7u>(lane, initial, flipped, legacy, restored);
+        BooleanFallback<7u>(lane, initial, flipped, strictComparison, restored);
     else if(kind == 3u)
-        BooleanFallback<16u>(lane, initial, flipped, legacy, restored);
+        BooleanFallback<16u>(lane, initial, flipped, strictComparison, restored);
     else if(kind == 4u)
-        BooleanFallback<17u>(lane, initial, flipped, legacy, restored);
+        BooleanFallback<17u>(lane, initial, flipped, strictComparison, restored);
     else
-        BooleanFallback<33u>(lane, initial, flipped, legacy, restored);
+        BooleanFallback<33u>(lane, initial, flipped, strictComparison, restored);
 }
 
 PageBoundaryCaseResult ObservePageBoundary<T>(const usize count, const b8 boolean){

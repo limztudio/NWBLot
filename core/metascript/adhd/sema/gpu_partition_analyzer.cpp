@@ -112,7 +112,7 @@ namespace __hidden_adhd_gpu_partition{
 [[nodiscard]] u32 LookupShaderStageRequirements(const Expr& expr, const SymbolTable& symbols)noexcept{
     if(expr.kind != ExprKind::Call || !expr.lhs)
         return ShaderStageRequirementBit::None;
-    constexpr auto DisallowAllExcept = [](const u32 allowedStages)noexcept -> u32{
+    constexpr auto disallowedStagesExcept = [](const u32 allowedStages)noexcept -> u32{
         return ShaderStageRequirementBit::AllStages & ~allowedStages;
     };
     if(expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs && expr.lhs->lhs->cachedTypeRef){
@@ -120,24 +120,24 @@ namespace __hidden_adhd_gpu_partition{
         const TypeRef& recvEff = recvUnw ? *recvUnw : *expr.lhs->lhs->cachedTypeRef;
         const MStringView recvBase = symbols.resolveBaseTypeName(recvEff.name);
         if(IsGeometryStreamType(recvBase) && (expr.lhs->text == "Append" || expr.lhs->text == "RestartStrip"))
-            return DisallowAllExcept(ShaderStageRequirementBit::Geometry);
+            return disallowedStagesExcept(ShaderStageRequirementBit::Geometry);
     }
     if(!expr.isBuiltinCall)
         return ShaderStageRequirementBit::None;
     if(expr.lhs->kind == ExprKind::Identifier){
         const MStringView fnName = expr.lhs->text;
         if(fnName == "TraceRay")
-            return DisallowAllExcept(ShaderStageRequirementBit::RayGen | ShaderStageRequirementBit::ClosestHit | ShaderStageRequirementBit::Miss);
+            return disallowedStagesExcept(ShaderStageRequirementBit::RayGen | ShaderStageRequirementBit::ClosestHit | ShaderStageRequirementBit::Miss);
         if(fnName == "CallShader")
-            return DisallowAllExcept(ShaderStageRequirementBit::RayGen | ShaderStageRequirementBit::ClosestHit | ShaderStageRequirementBit::Miss | ShaderStageRequirementBit::Callable);
+            return disallowedStagesExcept(ShaderStageRequirementBit::RayGen | ShaderStageRequirementBit::ClosestHit | ShaderStageRequirementBit::Miss | ShaderStageRequirementBit::Callable);
         if(fnName == "ReportHit")
-            return DisallowAllExcept(ShaderStageRequirementBit::Intersection);
+            return disallowedStagesExcept(ShaderStageRequirementBit::Intersection);
         if(fnName == "IgnoreHit" || fnName == "AcceptHitAndEndSearch")
-            return DisallowAllExcept(ShaderStageRequirementBit::AnyHit);
+            return disallowedStagesExcept(ShaderStageRequirementBit::AnyHit);
         if(fnName == "DispatchRaysIndex" || fnName == "DispatchRaysDimensions")
             return ShaderStageRequirementBit::NonRayTracing;
         if(fnName == "WorldRayOrigin" || fnName == "WorldRayDirection" || fnName == "RayTMin" || fnName == "RayTCurrent" || fnName == "RayFlags")
-            return DisallowAllExcept(ShaderStageRequirementBit::AnyHit | ShaderStageRequirementBit::ClosestHit | ShaderStageRequirementBit::Miss | ShaderStageRequirementBit::Intersection);
+            return disallowedStagesExcept(ShaderStageRequirementBit::AnyHit | ShaderStageRequirementBit::ClosestHit | ShaderStageRequirementBit::Miss | ShaderStageRequirementBit::Intersection);
         if(fnName == "ObjectRayOrigin"
             || fnName == "ObjectRayDirection"
             || fnName == "InstanceIndex"
@@ -147,21 +147,21 @@ namespace __hidden_adhd_gpu_partition{
             || fnName == "ObjectToWorld3x4"
             || fnName == "WorldToObject3x4"
         )
-            return DisallowAllExcept(ShaderStageRequirementBit::AnyHit | ShaderStageRequirementBit::ClosestHit | ShaderStageRequirementBit::Intersection);
+            return disallowedStagesExcept(ShaderStageRequirementBit::AnyHit | ShaderStageRequirementBit::ClosestHit | ShaderStageRequirementBit::Intersection);
         if(fnName == "HitKind")
-            return DisallowAllExcept(ShaderStageRequirementBit::AnyHit | ShaderStageRequirementBit::ClosestHit);
+            return disallowedStagesExcept(ShaderStageRequirementBit::AnyHit | ShaderStageRequirementBit::ClosestHit);
         if(fnName == "ReorderThread")
-            return DisallowAllExcept(ShaderStageRequirementBit::RayGen);
+            return disallowedStagesExcept(ShaderStageRequirementBit::RayGen);
         if(fnName == "SetMeshOutputCounts")
-            return DisallowAllExcept(ShaderStageRequirementBit::Mesh);
+            return disallowedStagesExcept(ShaderStageRequirementBit::Mesh);
         if(fnName == "DispatchMesh")
-            return DisallowAllExcept(ShaderStageRequirementBit::Amplification);
+            return disallowedStagesExcept(ShaderStageRequirementBit::Amplification);
         return ShaderStageRequirementBit::None;
     }
     if(expr.lhs->kind == ExprKind::ScopeAccess && expr.lhs->scopeChain.size() == 2u && expr.lhs->scopeChain[0] == "HitObject"){
         const MStringView memberName = expr.lhs->scopeChain[1];
         if(memberName == "MakeNop" || memberName == "MakeMiss" || memberName == "TraceRay" || memberName == "Invoke")
-            return DisallowAllExcept(ShaderStageRequirementBit::RayGen);
+            return disallowedStagesExcept(ShaderStageRequirementBit::RayGen);
     }
     return ShaderStageRequirementBit::None;
 }
@@ -2545,7 +2545,7 @@ private:
             changed = true;
     }
 
-    [[nodiscard]] static b8 isBuiltinTypeCpuOnly(const MStringView baseName)noexcept{
+    [[nodiscard]] static b8 IsCpuOnlyBuiltinType(const MStringView baseName)noexcept{
         if(baseName.empty() || baseName == "Array" || baseName == "Optional")
             return false;
         if(BuiltinTypeSemantics::ClassifyGpuHandleType(baseName) != GpuHandleKind::None)
@@ -2573,7 +2573,7 @@ private:
                 return true;
         }
         if(!m_symbols.hasTypeSymbol(typeRef.name) && !m_symbols.hasTypeSymbol(baseName)){
-            if(isBuiltinTypeCpuOnly(baseName))
+            if(IsCpuOnlyBuiltinType(baseName))
                 return true;
         }
         for(const TypeArg& targ : typeRef.templateArgs){

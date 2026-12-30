@@ -18,7 +18,7 @@ import math
 from pathlib import Path
 
 from scenes.mesh import (
-    LIT_N,
+    LIT_LINE_FEED,
     Mesh,
     serialize,
     validate,
@@ -110,7 +110,7 @@ def main() -> None:
     for filename, mesh, components, euler, bounds in assets:
         validate(mesh, components, euler, bounds)
         path = ROOT / filename
-        content = serialize(mesh).replace(LIT_N, "\r\n").encode(LIT_UTF_8)
+        content = serialize(mesh).replace(LIT_LINE_FEED, "\r\n").encode(LIT_UTF_8)
         if args.check:
             assert path.read_bytes() == content, f"Stale generated mesh or non-CRLF line endings: {path}"
         else:

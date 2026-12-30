@@ -246,12 +246,12 @@ Expected<GpuTaskId> DeclareSplitCausticPhotonTasks(
     mut Optional<GpuTimingMeasure> causticPhotonTiming,
     mut b8 causticProducerDispatched
 ){
-    const auto argsResResult = graph.importBuffer(rtSystem.hwCausticDeferredArgsBuffer(), BufferResourceDesc(Name(s_RenderNameCausticHwDeferredArgs), "Caustics Deferred Args"));
-    const auto queueResResult = graph.importBuffer(rtSystem.hwCausticDeferredQueueBuffer(), BufferResourceDesc(Name(s_RenderNameCausticHwDeferredQueue), "Caustics Deferred Queue"));
-    if(!argsResResult.has_value() || !queueResResult.has_value())
+    const auto deferredArgsImport = graph.importBuffer(rtSystem.hwCausticDeferredArgsBuffer(), BufferResourceDesc(Name(s_RenderNameCausticHwDeferredArgs), "Caustics Deferred Args"));
+    const auto deferredQueueImport = graph.importBuffer(rtSystem.hwCausticDeferredQueueBuffer(), BufferResourceDesc(Name(s_RenderNameCausticHwDeferredQueue), "Caustics Deferred Queue"));
+    if(!deferredArgsImport.has_value() || !deferredQueueImport.has_value())
         return MakeUnexpected(Failure());
-    const GpuGraphResourceId deferredArgsRes = argsResResult.value();
-    const GpuGraphResourceId deferredQueueRes = queueResResult.value();
+    const GpuGraphResourceId deferredArgsRes = deferredArgsImport.value();
+    const GpuGraphResourceId deferredQueueRes = deferredQueueImport.value();
 
     Array<u32, 4u> emptyArgs;
     emptyArgs[0u] = 0u;

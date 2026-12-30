@@ -20,7 +20,7 @@ LIT_DBG = "dbg"
 LIT_OPT = "opt"
 LIT_FIN = "fin"
 LIT_TOOLDBG = "tooldbg"
-LIT_O = "-o"
+LIT_OUTPUT_OPTION = "-o"
 LIT_PASS_PLUGIN = "--pass-plugin"
 LIT_ASCII = "ascii"
 LIT_UTF_16_LE = "utf-16-le"
@@ -92,7 +92,7 @@ class LiteralQualification:
             arguments.extend("-D" + define for define in defines)
             if self.windows:
                 arguments.extend(["-D_DLL", "-D_MT", "-Xclang", "--dependent-lib=" + self.library])
-            arguments.extend(["-I", str(self.options.source_dir), "-c", str(source), LIT_O, str(output)])
+            arguments.extend(["-I", str(self.options.source_dir), "-c", str(source), LIT_OUTPUT_OPTION, str(output)])
         return [str(compiler), *arguments]
 
     def decoded_startup_and_escaped_lifetime(self) -> dict:
@@ -211,7 +211,7 @@ char* MutableB(){{ return g_MutableB; }}
         if self.clang_cl:
             link_arguments = [*self.target_flags, LIT_DEBUG_CRT_FLAG if self.options.configuration in (LIT_DBG, LIT_TOOLDBG) else LIT_RELEASE_CRT_FLAG, *map(str, objects), str(self.options.runtime_object), "/Fe" + str(executable)]
         else:
-            link_arguments = [*self.target_flags, *map(str, objects), str(self.options.runtime_object), LIT_O, str(executable)]
+            link_arguments = [*self.target_flags, *map(str, objects), str(self.options.runtime_object), LIT_OUTPUT_OPTION, str(executable)]
             if self.windows:
                 link_arguments.extend(["-Wl,/nodefaultlib:libcmt", "-Wl,/defaultlib:" + self.library])
         require_success(run([str(self.options.compiler), *link_arguments], self.directory), "Link startup fixture")

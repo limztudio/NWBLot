@@ -310,12 +310,12 @@ u32 NwbPhysicsBuildProxyPlanarPatchWorld(
         const VectorSingle seg = p1 - p0;
         const f32 lenSq = Dot(seg.xyz, seg.xyz);
         if(lenSq > 1.0e-12f){
-            const f32 L = Sqrt(lenSq);
+            const f32 segmentLength = Sqrt(lenSq);
             const f32 dR0 = localRot.x;
             const f32 dR1 = localRot.y;
-            if(Abs(dR0 - dR1) < L - 1.0e-5f){
-                const VectorSingle u = seg / L;
-                const f32 targetCos = (dR0 - dR1) / L;
+            if(Abs(dR0 - dR1) < segmentLength - 1.0e-5f){
+                const VectorSingle u = seg / segmentLength;
+                const f32 targetCos = (dR0 - dR1) / segmentLength;
                 if(Abs(Dot(u.xyz, dir.xyz) - targetCos) <= 0.08f){
                     outVerts[0u] = VectorSingle((p0 + dir * dR0).xyz, 0.0f);
                     outVerts[1u] = VectorSingle((p1 + dir * dR1).xyz, 0.0f);

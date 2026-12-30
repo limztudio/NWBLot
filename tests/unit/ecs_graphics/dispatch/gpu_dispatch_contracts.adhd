@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<GpuTaskId> TryAddWave4KernelTaskForCompilation(
+Expected<GpuTaskId> TryAddKernelTaskForCompilation(
     const GpuResourceBindings<1> bindings,
     mut GpuTaskGraph graph,
     mut GraphicsRuntime graphics,
@@ -32,7 +32,7 @@ b8 TryCollectBindlessResourceUsesForCompilation(
     return graph.collectBindlessResourceUses(outUses, heap, bindings);
 }
 
-Expected<GpuTaskId> TryAddWave5GraphicsTaskForCompilation(
+Expected<GpuTaskId> TryAddGraphicsTaskForCompilation(
     const GpuResourceBindings<1> bindings,
     mut GpuTaskGraph graph,
     mut GraphicsRuntime graphics,
@@ -79,7 +79,7 @@ Expected<b8> TryCompileUnifiedGraphImports(
 }
 
 
-Expected<GpuTaskId> TryAddWave6MeshIndirectAndRayTracingTasksForCompilation(
+Expected<GpuTaskId> TryAddMeshIndirectAndRayTracingTasksForCompilation(
     const GpuResourceBindings<1> bindings,
     mut GpuTaskGraph graph,
     mut GraphicsRuntime graphics,
@@ -100,7 +100,7 @@ Expected<GpuTaskId> TryAddWave6MeshIndirectAndRayTracingTasksForCompilation(
         });
 }
 
-void TryRecordWave6RayTracingContextForCompilation(
+void TryRecordRayTracingContextForCompilation(
     mut GraphicsRuntime graphics,
     mut GpuRayTracingPipelineCache rtCache,
     mut CommandList commandList
@@ -119,7 +119,7 @@ void TryRecordWave6RayTracingContextForCompilation(
 
 
 [gpu_kernel(4)]
-void Wave1OwnedCoherentTestKernel(
+void OwnedCoherentTestKernel(
     const GpuSpan<u32> roSpan,
     const GpuBuffer<u32> roBuf,
     const GpuRawBuffer roRaw,
@@ -135,7 +135,7 @@ void Wave1OwnedCoherentTestKernel(
     rwRaw.storeU32(idx * 4u, val + 1u);
 }
 
-b8 TryWave1OwnedDualAndUploadForCompilation(
+b8 TryCompileOwnedDualResourceUploads(
     mut Device device,
     mut GpuKernelCommandContext cmdCtx,
     const Span<u32> hostData,
@@ -156,8 +156,8 @@ b8 TryWave1OwnedDualAndUploadForCompilation(
     const GpuOwnedDualBuffer<u32> inDual = dualInRes.value();
     mut GpuOwnedDualBuffer<u32> outDual = dualOutRes.value();
     mut GpuOwnedDualRawBuffer outRaw = dualRawRes.value();
-    GpuDispatch(cmdCtx, Wave1OwnedCoherentTestKernel, cast<u32>(hostData.size()), inDual, hostData, hostBytes, cfgVal, outDual, outRaw);
-    const auto collected = GpuCollectResources(Wave1OwnedCoherentTestKernel, inDual, uploadedBuf, uploadedRaw, uploadedConst, outDual, outRaw);
+    GpuDispatch(cmdCtx, OwnedCoherentTestKernel, cast<u32>(hostData.size()), inDual, hostData, hostBytes, cfgVal, outDual, outRaw);
+    const auto collected = GpuCollectResources(OwnedCoherentTestKernel, inDual, uploadedBuf, uploadedRaw, uploadedConst, outDual, outRaw);
     [numthreads(4), cpu_threshold(16u)]
     gpu_for(cmdCtx, u32 i = 0u; i < cast<u32>(hostData.size()); ++i){
         outDual[i] = inDual[i] + hostData[i];
@@ -170,7 +170,7 @@ b8 TryWave1OwnedDualAndUploadForCompilation(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 TryCompileDispatcherRuntimeFixes(
+b8 TryCompileDispatcherPipelineBindings(
     mut GraphicsRuntime graphics,
     mut Device device,
     mut CommandList cmd,
@@ -216,7 +216,7 @@ b8 TryCompileDispatcherRuntimeFixes(
 
 
 [shader_define("MODE", "default", "custom")]
-class WaveAGraphDispatchPipe{
+class GraphDispatchTestPipeline{
     [numthreads(8)]
     public void compute(
         const GpuSpan<u32> src,
@@ -229,7 +229,7 @@ class WaveAGraphDispatchPipe{
 }
 
 
-Expected<GpuTaskId> TryExerciseWaveE1GpuGraphComputePassHooksAndSentinelBindings(
+Expected<GpuTaskId> TryCompileComputePassHooksAndSentinelBindings(
     mut GpuTaskGraph graph,
     mut GraphicsRuntime graphics,
     mut GpuKernelPipelineCache kernelCache
@@ -277,11 +277,11 @@ Expected<GpuTaskId> TryExerciseWaveE1GpuGraphComputePassHooksAndSentinelBindings
     pass.setDiscarded(lambda[]() -> void{
     });
 
-    return GpuGraphDispatchGroups(pass, WaveAGraphDispatchPipe, 1u, 1u, 1u, emptySrc, 5u, emptyDst);
+    return GpuGraphDispatchGroups(pass, GraphDispatchTestPipeline, 1u, 1u, 1u, emptySrc, 5u, emptyDst);
 }
 
 
-Expected<GpuTaskId> Wave3GraphReadbackAndRayTracingPassInstantiateHelper(
+Expected<GpuTaskId> TryCompileGraphReadbackAndRayTracingPass(
     mut GpuTaskGraph graph,
     mut Device device,
     mut GraphicsRuntime graphics,

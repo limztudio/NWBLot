@@ -113,11 +113,11 @@ b8 HeapBindingRangesConflict(const HeapBindingRange& first, const HeapBindingRes
         return false;
 
     const u64 granularity = Max<u64>(bufferImageGranularity, 1u);
-    const u64 firstFirstPage = first.absoluteBegin / granularity;
-    const u64 firstLastPage = (first.absoluteEnd - 1u) / granularity;
-    const u64 secondFirstPage = second.absoluteBegin / granularity;
-    const u64 secondLastPage = (second.absoluteEnd - 1u) / granularity;
-    return firstFirstPage <= secondLastPage && secondFirstPage <= firstLastPage;
+    const u64 firstRangeStartPage = first.absoluteBegin / granularity;
+    const u64 firstRangeEndPage = (first.absoluteEnd - 1u) / granularity;
+    const u64 secondRangeStartPage = second.absoluteBegin / granularity;
+    const u64 secondRangeEndPage = (second.absoluteEnd - 1u) / granularity;
+    return firstRangeStartPage <= secondRangeEndPage && secondRangeStartPage <= firstRangeEndPage;
 }
 
 u32 BuildNonProtectedMemoryTypeBits(const VkPhysicalDeviceMemoryProperties& memoryProperties)noexcept{

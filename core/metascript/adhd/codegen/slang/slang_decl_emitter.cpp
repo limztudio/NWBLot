@@ -1664,13 +1664,13 @@ void EmitTypedTextureOrSamplerHandleDecl(
         }
         if(hasGather){
             struct GatherPair{ MStringView method; MStringView uniformMethod; MStringView hlslName; };
-            static constexpr GatherPair kGathers[] = {
+            static constexpr GatherPair s_GatherPairs[] = {
                 { "gatherRed",   "gatherRedUniform",   "GatherRed" },
                 { "gatherGreen", "gatherGreenUniform", "GatherGreen" },
                 { "gatherBlue",  "gatherBlueUniform",  "GatherBlue" },
                 { "gatherAlpha", "gatherAlphaUniform", "GatherAlpha" },
             };
-            for(const GatherPair& gp : kGathers){
+            for(const GatherPair& gp : s_GatherPairs){
                 out.append("    ").append(gatherRetType).append(" ").append(gp.method).append("(__AdhdGpuSampler s, ").append(uvType).append(" uv) { return ").append(arrName).append("[NonUniformResourceIndex(slot)].").append(gp.hlslName).append("(__adhd_gpu_samplers[NonUniformResourceIndex(s.slot)], uv); }\r\n");
                 out.append("    ").append(gatherRetType).append(" ").append(gp.uniformMethod).append("(__AdhdGpuSampler s, ").append(uvType).append(" uv) { return ").append(arrName).append("[slot].").append(gp.hlslName).append("(__adhd_gpu_samplers[s.slot], uv); }\r\n");
             }

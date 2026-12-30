@@ -30,7 +30,7 @@ namespace __hidden_gpu_packet_runtime_submission_gate{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-inline Atomic<u64> s_NextAcceptanceRevision{ 1u };
+inline Atomic<u64> g_NextAcceptanceRevision{ 1u };
 inline constexpr u32 s_WriterBit = 1u << 31u;
 inline constexpr u32 s_ReaderMask = s_WriterBit - 1u;
 
@@ -51,7 +51,7 @@ namespace GpuPacketRuntimeDetail{
 
 
 u64 AllocateAcceptanceRevision()noexcept{
-    const u64 identity = TryNextAtomicIdentity(__hidden_gpu_packet_runtime_submission_gate::s_NextAcceptanceRevision);
+    const u64 identity = TryNextAtomicIdentity(__hidden_gpu_packet_runtime_submission_gate::g_NextAcceptanceRevision);
     if(identity == 0u)
         FOUNDATION_FATAL_ASSERT_MSG(false, "GPU task graph acceptance revision identity exhausted");
     return identity;

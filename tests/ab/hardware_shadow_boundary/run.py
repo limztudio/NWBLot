@@ -57,7 +57,7 @@ from capture.reporting import write_json
 from capture.validation import validate_capture_result
 
 LIT_HEALTHY_EXECUTABLE = "--healthy-executable"
-LIT_BASELINE_EXECUTABLE_2 = "--baseline-executable"
+LIT_BASELINE_EXECUTABLE_OPTION = "--baseline-executable"
 LIT_RUNTIME_DIR = "--runtime-dir"
 LIT_OUTPUT_DIR = "--output-dir"
 
@@ -68,7 +68,7 @@ LIT_NATURAL_OPAQUE_SHADOW_BASELINE_LOG = "StressTestSmokeProject: enabled natura
 LIT_SOFTWARE_SHADOW_DISPATCH_LOG = "RendererSystem: dispatched software shadow traversal"
 LIT_HARDWARE_SHADOW_BENCHMARK_LOGSERVER = "hardware-shadow benchmark logserver"
 LIT_STORE_TRUE = "store_true"
-LIT_BASELINE_EXECUTABLE = "baseline_executable"
+LIT_BASELINE_EXECUTABLE_DEST = "baseline_executable"
 LIT_WARMUP_SECONDS = "--warmup-seconds"
 LIT_MEASURE_SECONDS = "--measure-seconds"
 LIT_STARTUP_TIMEOUT = "--startup-timeout"
@@ -185,7 +185,7 @@ def run_single_arm(args: argparse.Namespace, mode: str, executable: Path, symbol
 def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(LIT_HEALTHY_EXECUTABLE, type=Path, help="Path to nwb_hardware_shadow_boundary_healthy_benchmark.")
-    parser.add_argument(LIT_BASELINE_EXECUTABLE_2, dest=LIT_BASELINE_EXECUTABLE, type=Path, help="Path to the benchmark binary reused for the opaque baseline.",)
+    parser.add_argument(LIT_BASELINE_EXECUTABLE_OPTION, dest=LIT_BASELINE_EXECUTABLE_DEST, type=Path, help="Path to the benchmark binary reused for the opaque baseline.",)
     parser.add_argument(LIT_RUNTIME_DIR, type=Path, help="Cooked stress-scene runtime root used as process working directory.")
     parser.add_argument(LIT_OUTPUT_DIR, type=Path, help="Fresh artifact directory for timing files, logs, captures, and reports.")
     parser.add_argument("--logserver-executable", type=Path, help="Optional path to nwb_logserver/logserver.")
@@ -204,7 +204,7 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     parser.add_argument("--report-only", action=LIT_STORE_TRUE, help="Write the report but return success if a measurement gate fails.")
     args = parser.parse_args(argv)
 
-    required = ("healthy_executable", LIT_BASELINE_EXECUTABLE, "runtime_dir", "output_dir")
+    required = ("healthy_executable", LIT_BASELINE_EXECUTABLE_DEST, "runtime_dir", "output_dir")
     missing = [f"--{name.replace('_', '-')}" for name in required if getattr(args, name) is None]
     if missing:
         parser.error(f"missing required arguments: {', '.join(missing)}")

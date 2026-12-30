@@ -24,9 +24,9 @@ namespace Tests::EcsProbes{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-inline thread_local b8 s_CallerThread = false;
-inline void SetCallerThreadFlag(const b8 value)noexcept{ s_CallerThread = value; }
-[[nodiscard]] inline b8 IsCallerThreadFlagSet()noexcept{ return s_CallerThread; }
+inline thread_local b8 g_IsCallerThread = false;
+inline void SetCallerThreadFlag(const b8 value)noexcept{ g_IsCallerThread = value; }
+[[nodiscard]] inline b8 IsCallerThreadFlagSet()noexcept{ return g_IsCallerThread; }
 
 template<typename T>
 [[nodiscard]] usize TryComponentAddress(Core::ECS::World& world, const Core::ECS::EntityID id)noexcept(noexcept(world.tryGetComponent<T>(id))){

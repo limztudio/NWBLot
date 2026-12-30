@@ -700,9 +700,9 @@ class CharacterController{
 
     private f32 pushDynamicBody(
         const ShapeId shapeId,
-        const VectorSingle hitPt,
+        const VectorSingle hitPoint,
         const VectorSingle outNormal,
-        const VectorSingle approachVel,
+        const VectorSingle approachVelocity,
         const f32 combinedRestitution,
         const f32 restitutionThreshold,
         const f32 dt,
@@ -779,7 +779,7 @@ class CharacterController{
             if(!walkable)
                 outHitSteepWall = true;
 
-            const VectorSingle approachVel = remDelta / Max(dt * remFrac, 1.0e-4f);
+            const VectorSingle approachVelocity = remDelta / Max(dt * remFrac, 1.0e-4f);
             if(emitSlideEvents && (nDotUp < -0.5f || !walkable)){
                 CharacterControllerEvent ev;
                 if(nDotUp < -0.5f)
@@ -792,7 +792,7 @@ class CharacterController{
                     ev.otherBodyId = world.makeBodyId(world.m_shapes[hit.shapeId.index].bodyId);
                 ev.point = hit.point;
                 ev.normal = f32x4(n, 0.0f);
-                ev.speed = Max(0.0f, -Dot(approachVel.xyz, n.xyz));
+                ev.speed = Max(0.0f, -Dot(approachVelocity.xyz, n.xyz));
                 this.pushOrMergeStepEvent(ev);
             }
             const f32 safeFrac = Max(0.0f, hit.fraction - 0.002f);
@@ -804,15 +804,15 @@ class CharacterController{
             remFrac = Max(1.0e-3f, remFrac * (1.0f - safeFrac));
 
             const f32 combinedRest = this.computeCombinedContactRestitution(world, hit.shapeId, hit.triangleIndex, hit.subShapeIndex);
-            const f32 targetVn = this.pushDynamicBody(hit.shapeId, VectorSingle(hit.point), n, approachVel, combinedRest, world.m_def.restitutionThreshold, dt, pushBodies, speculative, world);
+            const f32 targetNormalVelocity = this.pushDynamicBody(hit.shapeId, VectorSingle(hit.point), n, approachVelocity, combinedRest, world.m_def.restitutionThreshold, dt, pushBodies, speculative, world);
             if(!speculative && (!walkable || nDotUp < -0.5f) && this.m_lastBlockingNormals.size() < 8u)
-                this.m_lastBlockingNormals.push_back(f32x4(n.x, n.y, n.z, targetVn));
-            if(walkable && combinedRest > 0.0f && targetVn > outBestFloorBounceVn)
-                outBestFloorBounceVn = targetVn;
-            if(!speculative && nDotUp < -0.5f && combinedRest > 0.0f && targetVn < 0.0f){
+                this.m_lastBlockingNormals.push_back(f32x4(n.x, n.y, n.z, targetNormalVelocity));
+            if(walkable && combinedRest > 0.0f && targetNormalVelocity > outBestFloorBounceVn)
+                outBestFloorBounceVn = targetNormalVelocity;
+            if(!speculative && nDotUp < -0.5f && combinedRest > 0.0f && targetNormalVelocity < 0.0f){
                 const f32 curVn = Dot(VectorSingle(this.linearVelocity).xyz, n.xyz);
-                if(curVn < targetVn)
-                    this.linearVelocity = f32x4(VectorSingle(this.linearVelocity) + n * (targetVn - curVn), 0.0f);
+                if(curVn < targetNormalVelocity)
+                    this.linearVelocity = f32x4(VectorSingle(this.linearVelocity) + n * (targetNormalVelocity - curVn), 0.0f);
             }
 
             this.recordContactTo(world, hit.shapeId, hit.triangleIndex, VectorSingle(hit.point), n, 0.0f, fireAddedCallback, dstContacts);
@@ -881,7 +881,7 @@ class CharacterController{
         const ShapeId hitShapeId,
         const u32 hitTriIdx,
         const u32 hitSubIdx,
-        const VectorSingle hitPt
+        const VectorSingle hitPoint
     );
     private void updateGroundState(
         const PhysicsWorld world,

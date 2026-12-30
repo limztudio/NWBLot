@@ -10,9 +10,9 @@ LIT_COMMAND_TIMEOUT_SECONDS = 30.0
 LIT_APPEND = "append"
 LIT_HELP = "--help"
 LIT_NWB_ASSET_PIPELINE = "NWB asset pipeline"
-LIT_OUTPUT = "--output"
+LIT_OUTPUT_OPTION = "--output"
 LIT_NWB_UNKNOWN_OPTION = "--nwb-unknown-option"
-LIT_OUTPUT_2 = "output"
+LIT_OUTPUT_DIRECTORY = "output"
 LIT_MAIN = "__main__"
 LIT_UTF_8 = "utf-8"
 LIT_STARTUP_MARKERS = ("Log server:", "Loader:", "GraphicsRuntime:", "Vulkan:")
@@ -31,15 +31,15 @@ def run(executable: pathlib.Path, arguments: list[str], root: pathlib.Path) -> s
 
 
 def verify_pipeline(executable: pathlib.Path, root: pathlib.Path) -> None:
-    for arguments in ([], [LIT_NWB_UNKNOWN_OPTION], [LIT_OUTPUT, str(root / LIT_OUTPUT_2)]):
+    for arguments in ([], [LIT_NWB_UNKNOWN_OPTION], [LIT_OUTPUT_OPTION, str(root / LIT_OUTPUT_DIRECTORY)]):
         result = run(executable, arguments, root)
         assert result.returncode == 1, (executable, arguments, result)
-        if LIT_OUTPUT not in arguments:
-            assert LIT_NWB_ASSET_PIPELINE in result.stderr and LIT_OUTPUT in result.stderr, result
+        if LIT_OUTPUT_OPTION not in arguments:
+            assert LIT_NWB_ASSET_PIPELINE in result.stderr and LIT_OUTPUT_OPTION in result.stderr, result
             assert "failed to parse command line" in result.stdout + result.stderr, result
         else:
             assert "provide --input or --input-list" in result.stdout + result.stderr, result
-        assert not (root / LIT_OUTPUT_2).exists(), (executable, arguments, "created output after failure")
+        assert not (root / LIT_OUTPUT_DIRECTORY).exists(), (executable, arguments, "created output after failure")
 
 
 def verify_utility(executable: pathlib.Path, root: pathlib.Path) -> None:

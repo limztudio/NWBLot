@@ -284,17 +284,17 @@ void VerifyMath_DoubleTransformStreamsPreservePaddedStridesDuringAlignedUnaligne
         EXPECT_EQ(fixture.unaligned[index].value.x, 0.25 * cast<f64>(index) + (basePow40 + 0.5));
     }
 
-    b8 step2Match = false;
-    b8 step3Match = false;
-    b8 step4Match = false;
+    b8 unalignedInPlaceMatch = false;
+    b8 unalignedToAlignedMatch = false;
+    b8 alignedInPlaceMatch = false;
     BoundingDoubleBox bounds = BoundingDoubleBox();
-    step2Match = TransformTriple(fixture.unaligned[0u].value, size_of<UnalignedTripleRecord>(), fixture.unaligned[0u].value, size_of<UnalignedTripleRecord>(), 3u, matrix) == TestValueAddress(fixture.unaligned[0u].value);
-    step3Match = TransformTriple(fixture.aligned[0u].value, size_of<AlignedTripleRecord>(), fixture.unaligned[0u].value, size_of<UnalignedTripleRecord>(), 3u, matrix) == TestValueAddress(fixture.aligned[0u].value);
-    step4Match = TransformTriple(fixture.aligned[0u].value, size_of<AlignedTripleRecord>(), fixture.aligned[0u].value, size_of<AlignedTripleRecord>(), 3u, matrix) == TestValueAddress(fixture.aligned[0u].value);
+    unalignedInPlaceMatch = TransformTriple(fixture.unaligned[0u].value, size_of<UnalignedTripleRecord>(), fixture.unaligned[0u].value, size_of<UnalignedTripleRecord>(), 3u, matrix) == TestValueAddress(fixture.unaligned[0u].value);
+    unalignedToAlignedMatch = TransformTriple(fixture.aligned[0u].value, size_of<AlignedTripleRecord>(), fixture.unaligned[0u].value, size_of<UnalignedTripleRecord>(), 3u, matrix) == TestValueAddress(fixture.aligned[0u].value);
+    alignedInPlaceMatch = TransformTriple(fixture.aligned[0u].value, size_of<AlignedTripleRecord>(), fixture.aligned[0u].value, size_of<AlignedTripleRecord>(), 3u, matrix) == TestValueAddress(fixture.aligned[0u].value);
     StreamBounds(bounds, 3u, fixture.aligned[0u].value, size_of<AlignedTripleRecord>());
-    EXPECT_TRUE(step2Match);
-    EXPECT_TRUE(step3Match);
-    EXPECT_TRUE(step4Match);
+    EXPECT_TRUE(unalignedInPlaceMatch);
+    EXPECT_TRUE(unalignedToAlignedMatch);
+    EXPECT_TRUE(alignedInPlaceMatch);
     for(usize index = 0u; index < 3u; ++index){
         ScopedTestTrace trace(index);
         EXPECT_EQ(fixture.aligned[index].value.x, 0.25 * cast<f64>(index) + (basePow40 + 1.25));
@@ -623,12 +623,12 @@ void VerifyMath_StorageEqualityFallsBackForBooleanArrays(){
         for(usize lane = 0u; lane < counts[idx]; ++lane){
             b8 initialEqual = false;
             b8 flippedEqual = true;
-            b8 flippedLegacy = true;
+            b8 flippedStrictComparison = true;
             b8 restoredEqual = false;
-            RunBooleanFallbackStepByIndex(idx, lane, initialEqual, flippedEqual, flippedLegacy, restoredEqual);
+            RunBooleanFallbackBySizeIndex(idx, lane, initialEqual, flippedEqual, flippedStrictComparison, restoredEqual);
             EXPECT_TRUE(initialEqual);
             EXPECT_FALSE(flippedEqual);
-            EXPECT_EQ(flippedEqual, flippedLegacy);
+            EXPECT_EQ(flippedEqual, flippedStrictComparison);
             EXPECT_TRUE(restoredEqual);
         }
     }
@@ -642,7 +642,7 @@ void VerifyMath_StorageEqualityFallsBackForWideIntegralArrays(){
 
     b8 initialEqual = false;
     b8 highDiffEqual = true;
-    b8 highDiffLegacy = true;
+    b8 highDiffStrictComparison = true;
     b8 lowDiffEqual = true;
     {
         const WideStorageInteger high = WideStorageBit(100u);
@@ -654,14 +654,14 @@ void VerifyMath_StorageEqualityFallsBackForWideIntegralArrays(){
         initialEqual = EqualStorage(lhs, rhs);
         rhs.raw[1u] = AddWide(rhs.raw[1u], WideStorageBit(110u));
         highDiffEqual = EqualStorage(lhs, rhs);
-        highDiffLegacy = CompareStorageLanes<RawEqualityStorage<WideStorageInteger, 3u>>(lhs, rhs, 3u, true);
+        highDiffStrictComparison = CompareStorageLanes<RawEqualityStorage<WideStorageInteger, 3u>>(lhs, rhs, 3u, true);
         rhs = lhs;
         rhs.raw[2u] = AddWide(rhs.raw[2u], 1);
         lowDiffEqual = EqualStorage(lhs, rhs);
     }
     EXPECT_TRUE(initialEqual);
     EXPECT_FALSE(highDiffEqual);
-    EXPECT_EQ(highDiffEqual, highDiffLegacy);
+    EXPECT_EQ(highDiffEqual, highDiffStrictComparison);
     EXPECT_FALSE(lowDiffEqual);
 }
 

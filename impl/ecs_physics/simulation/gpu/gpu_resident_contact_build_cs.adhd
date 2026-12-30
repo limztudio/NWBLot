@@ -198,11 +198,11 @@ class ResidentContactBuildPipeline{
                             b8 markWake = false;
                             const u32 bodyMaskWakeStride = cast<u32>(size_of<GpuPhysicsBodyMaskWake>());
                             if(dynA && sleepingA && hasB && !sleepingB){
-                                bodyMaskWake.storeU32(slotA * bodyMaskWakeStride + s_GpuBodyMaskWakeWakeFlagOff, 1u);
+                                bodyMaskWake.storeU32(slotA * bodyMaskWakeStride + s_GpuBodyMaskWakeFlagOffset, 1u);
                                 markWake = true;
                             }
                             if(dynB && sleepingB && hasA && !sleepingA){
-                                bodyMaskWake.storeU32(slotB * bodyMaskWakeStride + s_GpuBodyMaskWakeWakeFlagOff, 1u);
+                                bodyMaskWake.storeU32(slotB * bodyMaskWakeStride + s_GpuBodyMaskWakeFlagOffset, 1u);
                                 markWake = true;
                             }
                             if(markWake)
@@ -230,8 +230,8 @@ class ResidentContactBuildPipeline{
                             if(dynA && dynB && slotA != slotB){
                                 const u32 firstSlot = Min(slotA, slotB);
                                 const u32 secondSlot = Max(slotA, slotB);
-                                const u32 colorOffFirst = firstSlot * bodyMaskWakeStride + s_GpuBodyMaskWakeColorMaskOff;
-                                const u32 colorOffSecond = secondSlot * bodyMaskWakeStride + s_GpuBodyMaskWakeColorMaskOff;
+                                const u32 colorOffFirst = firstSlot * bodyMaskWakeStride + s_GpuBodyMaskColorMaskOffset;
+                                const u32 colorOffSecond = secondSlot * bodyMaskWakeStride + s_GpuBodyMaskColorMaskOffset;
                                 u32 triedMask = 0u;
                                 for(u32 attempt = 0u; attempt < s_ShaderPhysicsOverflowColorIndex; ++attempt){
                                     const u32 candMask = (~(bodyMaskWake.loadU32(colorOffFirst) | bodyMaskWake.loadU32(colorOffSecond) | triedMask)) & kParallelColorMask;
@@ -256,7 +256,7 @@ class ResidentContactBuildPipeline{
                                 u32 singleSlot = slotB;
                                 if(dynA)
                                     singleSlot = slotA;
-                                const u32 colorOffSingle = singleSlot * bodyMaskWakeStride + s_GpuBodyMaskWakeColorMaskOff;
+                                const u32 colorOffSingle = singleSlot * bodyMaskWakeStride + s_GpuBodyMaskColorMaskOffset;
                                 u32 knownUsed = bodyMaskWake.loadU32(colorOffSingle);
                                 for(u32 attempt = 0u; attempt < s_ShaderPhysicsOverflowColorIndex; ++attempt){
                                     const u32 candMask = (~knownUsed) & kParallelColorMask;
@@ -489,11 +489,11 @@ class ResidentContactBuildPipeline{
                 const VectorSingle rB = originToComB + VectorSingle(gmAnchorB.xyz, 0.0f);
                 VectorSingle rnA = VectorSingle(0.0f);
                 VectorSingle rnB = VectorSingle(0.0f);
-                VectorSingle invIArnA = VectorSingle(0.0f);
-                VectorSingle invIBrnB = VectorSingle(0.0f);
+                VectorSingle normalResponseA = VectorSingle(0.0f);
+                VectorSingle normalResponseB = VectorSingle(0.0f);
                 f32 nm = 0.0f;
                 f32 relVel = 0.0f;
-                NwbPhysicsComputeContactPointNormalMassAndRelVel(hasA, hasB, invIA0, invIA1, invIB0, invIB1, n, rA, rB, baseLinearKN, baseVRelN, wA, wB, rnA, rnB, invIArnA, invIBrnB, nm, relVel);
+                NwbPhysicsComputeContactPointNormalMassAndRelVel(hasA, hasB, invIA0, invIA1, invIB0, invIB1, n, rA, rB, baseLinearKN, baseVRelN, wA, wB, rnA, rnB, normalResponseA, normalResponseB, nm, relVel);
                 NwbPhysicsSetFloat4Lane(normMassArr, i, nm);
                 gc.points[i].rABaseSep = VectorSingle(rA.xyz, gmAnchorB.w);
                 gc.points[i].rBRelVel = VectorSingle(rB.xyz, relVel);
@@ -531,19 +531,19 @@ class ResidentContactBuildPipeline{
             f32 lin01 = 0.0f;
             f32 lin11 = 0.0f;
             NwbPhysicsComputeTangentLinearMass2x2(flagsA, flagsB, invMassA, invMassB, t1, t2, lin00, lin01, lin11);
-            VectorSingle irt1A = VectorSingle(0.0f);
-            VectorSingle irt2A = VectorSingle(0.0f);
-            VectorSingle irt1B = VectorSingle(0.0f);
-            VectorSingle irt2B = VectorSingle(0.0f);
+            VectorSingle tangent1ResponseA = VectorSingle(0.0f);
+            VectorSingle tangent2ResponseA = VectorSingle(0.0f);
+            VectorSingle tangent1ResponseB = VectorSingle(0.0f);
+            VectorSingle tangent2ResponseB = VectorSingle(0.0f);
             f32 tan00 = 0.0f;
             f32 tan01 = 0.0f;
             f32 tan11 = 0.0f;
-            NwbPhysicsComputeTangent2x2InverseMass(hasA, hasB, lin00, lin01, lin11, invIA0, invIA1, invIB0, invIB1, t1, t2, centerA, centerB, irt1A, irt2A, irt1B, irt2B, tan00, tan01, tan11);
+            NwbPhysicsComputeTangent2x2InverseMass(hasA, hasB, lin00, lin01, lin11, invIA0, invIA1, invIB0, invIB1, t1, t2, centerA, centerB, tangent1ResponseA, tangent2ResponseA, tangent1ResponseB, tangent2ResponseB, tan00, tan01, tan11);
 
-            VectorSingle unusedInvIAn = VectorSingle(0.0f);
-            VectorSingle unusedInvIBn = VectorSingle(0.0f);
+            VectorSingle unusedTwistResponseA = VectorSingle(0.0f);
+            VectorSingle unusedTwistResponseB = VectorSingle(0.0f);
             f32 twistMassVal = 0.0f;
-            NwbPhysicsComputeTwistEffectiveMass(hasA, hasB, false, maxLeverArm, invIA0, invIA1, invIB0, invIB1, n, unusedInvIAn, unusedInvIBn, twistMassVal);
+            NwbPhysicsComputeTwistEffectiveMass(hasA, hasB, false, maxLeverArm, invIA0, invIA1, invIB0, invIB1, n, unusedTwistResponseA, unusedTwistResponseB, twistMassVal);
             f32 clampedWarmTwist = 0.0f;
             const f32 effFriction = Max(friction, auxStatFric);
             if(twistMassVal > 0.0f && maxLeverArm > 0.0f && effFriction > 0.0f)

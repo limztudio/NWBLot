@@ -108,18 +108,18 @@ b8 NwbPhysicsResPropagateSleepWakeEdge(
     const u32 byteOffA = slotA * cast<u32>(size_of<GpuPhysicsBodyMaskWake>());
     const u32 byteOffB = slotB * cast<u32>(size_of<GpuPhysicsBodyMaskWake>());
     if(sleepCoherency){
-        const u32 tA = bodyMaskWake.loadU32(byteOffA + s_GpuBodyMaskWakeCoherentSleepOff);
-        const u32 tB = bodyMaskWake.loadU32(byteOffB + s_GpuBodyMaskWakeCoherentSleepOff);
+        const u32 tA = bodyMaskWake.loadU32(byteOffA + s_GpuBodyMaskCoherentSleepOffset);
+        const u32 tB = bodyMaskWake.loadU32(byteOffB + s_GpuBodyMaskCoherentSleepOffset);
         if(tA == 0xffffffffu || tB == 0xffffffffu)
             return false;
         const u32 tMin = Min(tA, tB);
         b8 changed = false;
         if(tMin < tA){
-            bodyMaskWake.atomicMin(byteOffA + s_GpuBodyMaskWakeCoherentSleepOff, tMin);
+            bodyMaskWake.atomicMin(byteOffA + s_GpuBodyMaskCoherentSleepOffset, tMin);
             changed = true;
         }
         if(tMin < tB){
-            bodyMaskWake.atomicMin(byteOffB + s_GpuBodyMaskWakeCoherentSleepOff, tMin);
+            bodyMaskWake.atomicMin(byteOffB + s_GpuBodyMaskCoherentSleepOffset, tMin);
             changed = true;
         }
         return changed;
@@ -131,15 +131,15 @@ b8 NwbPhysicsResPropagateSleepWakeEdge(
     const b8 dynB = (flagsB & cast<u32>(BodyFlags::Dynamic)) != 0u;
     if(!dynA && !dynB)
         return false;
-    const b8 awakeA = ((flagsA & cast<u32>(BodyFlags::GpuSleeping)) == 0u) || (dynA && bodyMaskWake.loadU32(byteOffA + s_GpuBodyMaskWakeWakeFlagOff) != 0u);
-    const b8 awakeB = ((flagsB & cast<u32>(BodyFlags::GpuSleeping)) == 0u) || (dynB && bodyMaskWake.loadU32(byteOffB + s_GpuBodyMaskWakeWakeFlagOff) != 0u);
+    const b8 awakeA = ((flagsA & cast<u32>(BodyFlags::GpuSleeping)) == 0u) || (dynA && bodyMaskWake.loadU32(byteOffA + s_GpuBodyMaskWakeFlagOffset) != 0u);
+    const b8 awakeB = ((flagsB & cast<u32>(BodyFlags::GpuSleeping)) == 0u) || (dynB && bodyMaskWake.loadU32(byteOffB + s_GpuBodyMaskWakeFlagOffset) != 0u);
     if(awakeA && dynB && !awakeB){
-        bodyMaskWake.storeU32(byteOffB + s_GpuBodyMaskWakeWakeFlagOff, 1u);
+        bodyMaskWake.storeU32(byteOffB + s_GpuBodyMaskWakeFlagOffset, 1u);
         prepCounters.storeU32(s_GpuPrepCounterAnyWakeFlagOff, 1u);
         return true;
     }
     if(awakeB && dynA && !awakeA){
-        bodyMaskWake.storeU32(byteOffA + s_GpuBodyMaskWakeWakeFlagOff, 1u);
+        bodyMaskWake.storeU32(byteOffA + s_GpuBodyMaskWakeFlagOffset, 1u);
         prepCounters.storeU32(s_GpuPrepCounterAnyWakeFlagOff, 1u);
         return true;
     }

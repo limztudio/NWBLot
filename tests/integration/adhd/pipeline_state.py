@@ -12,14 +12,14 @@ from .toolchain import (
 )
 
 
-def run_wave2_declarative_pipeline_state_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+def run_declarative_pipeline_state_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
 
-    w2_root = root / "w2_e2e"
-    src_root = w2_root / "src"
-    w2_dir = src_root / "impl" / "w2"
-    out_dir = w2_root / "out"
+    state_root = root / "w2_e2e"
+    src_root = state_root / "src"
+    state_dir = src_root / "impl" / "w2"
+    out_dir = state_root / "out"
     shaders_out = out_dir / "impl" / "w2"
-    for p in (w2_dir, shaders_out):
+    for p in (state_dir, shaders_out):
         p.mkdir(parents=True)
 
     (out_dir / "mock_w2_rhi.h").write_text(
@@ -130,7 +130,7 @@ def run_wave2_declarative_pipeline_state_e2e_cli_tests(compiler: pathlib.Path, r
         encoding="utf-8",
     )
 
-    pipes_adhd = w2_dir / "pipes.adhd"
+    pipes_adhd = state_dir / "pipes.adhd"
     pipes_adhd.write_text(
         "class W2VertIn{\r\n"
         "    [semantic(\"POSITION\")] public f32x4u pos;\r\n"
@@ -237,11 +237,11 @@ def run_wave2_declarative_pipeline_state_e2e_cli_tests(compiler: pathlib.Path, r
     )
 
     list_out = out_dir / "w2_shaders.list"
-    list_res = run_adhd_compiler(compiler, ['--input', str(pipes_adhd), '--emit-shader-list', str(list_out), '-I', str(src_root)], cwd=w2_root)
+    list_res = run_adhd_compiler(compiler, ['--input', str(pipes_adhd), '--emit-shader-list', str(list_out), '-I', str(src_root)], cwd=state_root)
     if list_res.returncode != 0 or pipes_adhd.resolve().as_posix() not in list_out.read_text(encoding="utf-8"):
         raise AssertionError(f"wave2 --emit-shader-list failed:\n{list_res.stdout}\n{list_res.stderr}")
 
-    comp_res = run_adhd_compiler(compiler, ['--input', str(pipes_adhd), '--output', str(shaders_out), '--namespace', 'NWB::Impl::Wave2', '-I', str(src_root), '--cpp-include-dir', str(out_dir), '--cpp-include-dir', str(REPO_ROOT)], cwd=w2_root)
+    comp_res = run_adhd_compiler(compiler, ['--input', str(pipes_adhd), '--output', str(shaders_out), '--namespace', 'NWB::Impl::Wave2', '-I', str(src_root), '--cpp-include-dir', str(out_dir), '--cpp-include-dir', str(REPO_ROOT)], cwd=state_root)
     if comp_res.returncode != 0:
         raise AssertionError(f"wave2 compile failed:\n{comp_res.stdout}\n{comp_res.stderr}")
 

@@ -194,10 +194,10 @@ def check_asset_cook_roles(compiler: pathlib.Path, root: pathlib.Path) -> None:
         check(snippet, "unsupported attribute on callable", False)
 
 
-def run_wave1a_serialize_reflect_operators_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
-    w1a_root = root / "wave1a_e2e"
-    src_dir = w1a_root / "impl" / "w1a"
-    out_dir = w1a_root / "gen"
+def run_serialization_reflection_and_operators_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+    serialization_root = root / "wave1a_e2e"
+    src_dir = serialization_root / "impl" / "w1a"
+    out_dir = serialization_root / "gen"
     src_dir.mkdir(parents=True)
     out_dir.mkdir(parents=True)
 
@@ -260,7 +260,7 @@ def run_wave1a_serialize_reflect_operators_e2e_cli_tests(compiler: pathlib.Path,
         encoding="utf-8",
     )
 
-    comp = run_adhd_compiler(compiler, ['--input', str(adhd_path), '--output', str(out_dir), '--namespace', 'NWB::Impl::Wave1A', '-I', str(w1a_root)], cwd=w1a_root)
+    comp = run_adhd_compiler(compiler, ['--input', str(adhd_path), '--output', str(out_dir), '--namespace', 'NWB::Impl::Wave1A', '-I', str(serialization_root)], cwd=serialization_root)
     if comp.returncode != 0:
         raise AssertionError(f"wave1a serialize/operators compile failed:\n{comp.stdout}\n{comp.stderr}")
 

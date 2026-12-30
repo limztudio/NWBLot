@@ -5,14 +5,14 @@ from .gpu_fixtures import make_mock_resident_adhd, make_mock_resident_methods_cp
 from .toolchain import REPO_ROOT, compile_and_run_cxx, compile_slang_spirv, resolve_cxx_compiler, run_adhd_compiler
 
 
-def run_wave4_gpu_for_enhancements_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+def run_gpu_for_launch_and_resources_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
 
     work = root / "wave4_gpu_for_e2e"
     src_root = work / "src"
-    w4_dir = src_root / "impl" / "w4"
+    loop_dir = src_root / "impl" / "w4"
     out_dir = work / "out"
     shaders_out = out_dir / "impl" / "w4"
-    w4_dir.mkdir(parents=True)
+    loop_dir.mkdir(parents=True)
     shaders_out.mkdir(parents=True)
 
     (out_dir / "mock_w4_rhi.h").write_text(
@@ -114,7 +114,7 @@ def run_wave4_gpu_for_enhancements_e2e_cli_tests(compiler: pathlib.Path, root: p
         encoding="utf-8",
     )
 
-    mock_adhd = w4_dir / "mock_rhi.adhd"
+    mock_adhd = loop_dir / "mock_rhi.adhd"
     mock_adhd.write_text(
         "[cpp_header(\"mock_w4_rhi.h\"), cpp_name(\"::MockW4WriteBackHandle\")]\r\n"
         "extern class MockW4WriteBackHandle<T>{\r\n"
@@ -143,8 +143,8 @@ def run_wave4_gpu_for_enhancements_e2e_cli_tests(compiler: pathlib.Path, root: p
         encoding="utf-8",
     )
 
-    w4_adhd = w4_dir / "wave4_gpu_for.adhd"
-    w4_adhd.write_text(
+    loop_source = loop_dir / "wave4_gpu_for.adhd"
+    loop_source.write_text(
         "#include \"impl/w4/mock_rhi.adhd\"\r\n\r\n"
         "interface IW4RunnerOp{\r\n"
         "    f32 compute(const u32 i)const;\r\n"
@@ -252,7 +252,7 @@ def run_wave4_gpu_for_enhancements_e2e_cli_tests(compiler: pathlib.Path, root: p
         encoding="utf-8",
     )
 
-    comp_res = run_adhd_compiler(compiler, ['--input', str(mock_adhd), '--input', str(w4_adhd), '--output', str(shaders_out), '--namespace', 'NWB::Impl::Wave4', '-I', str(src_root), '--cpp-include-dir', str(out_dir), '--cpp-include-dir', str(REPO_ROOT)], cwd=work)
+    comp_res = run_adhd_compiler(compiler, ['--input', str(mock_adhd), '--input', str(loop_source), '--output', str(shaders_out), '--namespace', 'NWB::Impl::Wave4', '-I', str(src_root), '--cpp-include-dir', str(out_dir), '--cpp-include-dir', str(REPO_ROOT)], cwd=work)
     if comp_res.returncode != 0:
         raise AssertionError(f"wave4 compile failed:\n{comp_res.stdout}\n{comp_res.stderr}")
 

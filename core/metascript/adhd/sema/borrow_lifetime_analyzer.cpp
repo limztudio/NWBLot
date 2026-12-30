@@ -209,7 +209,7 @@ struct CallBinding{
     const CallBinding* outer;
     const Expr* lambda = nullptr;
 
-    [[nodiscard]] static ResourceRange resolve(MetaArena& arena, const SymbolTable& symbols, ResourceRange view, const CallBinding* binding, const CallBinding* active = nullptr, const Expr* localFallback = nullptr){
+    [[nodiscard]] static ResourceRange Resolve(MetaArena& arena, const SymbolTable& symbols, ResourceRange view, const CallBinding* binding, const CallBinding* active = nullptr, const Expr* localFallback = nullptr){
         const Expr* base = view.owner;
         if(!binding || !base)
             return view;
@@ -218,7 +218,7 @@ struct CallBinding{
             for(const ResourceRange* option = &view; option; option = option->next){
                 ResourceRange single = *option;
                 single.next = nullptr;
-                mapped.append(arena, resolve(arena, symbols, single, binding, active, localFallback));
+                mapped.append(arena, Resolve(arena, symbols, single, binding, active, localFallback));
             }
             return mapped;
         }
@@ -230,7 +230,7 @@ struct CallBinding{
                     continue;
                 ResourceRange actual = TraceRange(call.arguments[i], symbols, false, active);
                 actual.compose(view);
-                return resolve(arena, symbols, actual, binding->outer, active);
+                return Resolve(arena, symbols, actual, binding->outer, active);
             }
             if(binding->lambda){
                 for(const LambdaCapture& cap : binding->lambda->lambdaCaptures){
@@ -246,14 +246,14 @@ struct CallBinding{
                     source->resolvedLocalDecl = cap.resolvedDecl;
                     ResourceRange actual = TraceRange(source, symbols, false, active);
                     actual.compose(view);
-                    return resolve(arena, symbols, actual, binding->outer, active);
+                    return Resolve(arena, symbols, actual, binding->outer, active);
                 }
             }
         }
         if(base->kind == ExprKind::ThisMember && call.lhs && call.lhs->kind == ExprKind::MemberAccess)
-            return ProjectMember(arena, view, resolve(arena, symbols, TraceRange(call.lhs->lhs, symbols, false, active), binding->outer, active));
+            return ProjectMember(arena, view, Resolve(arena, symbols, TraceRange(call.lhs->lhs, symbols, false, active), binding->outer, active));
         if(base->kind == ExprKind::MemberAccess || base->kind == ExprKind::Index){
-            const ResourceRange baseResolved = resolve(arena, symbols, TraceRange(base->lhs, symbols, false, active), binding, active, localFallback);
+            const ResourceRange baseResolved = Resolve(arena, symbols, TraceRange(base->lhs, symbols, false, active), binding, active, localFallback);
             if(localFallback){
                 if(!baseResolved.next && baseResolved.owner == localFallback)
                     return { localFallback };
@@ -298,7 +298,7 @@ struct CallBinding{
                 continue;
             if(stmt->kind == StmtKind::Return){
                 const ResourceRange returned = TraceRange(stmt->expr, symbols, pointer, &nested);
-                result.append(arena, CallBinding::resolve(arena, symbols, returned, &frame, &nested, &call));
+                result.append(arena, CallBinding::Resolve(arena, symbols, returned, &frame, &nested, &call));
                 return false;
             }
             if(stmt->kind == StmtKind::If){
@@ -306,7 +306,7 @@ struct CallBinding{
                 const b8 negated = condition && condition->kind == ExprKind::Unary && condition->op == TokenType::Bang;
                 if(negated)
                     condition = condition->lhs ? condition->lhs : condition->rhs;
-                const ResourceRange bound = CallBinding::resolve(arena, symbols, { condition }, &nested, &nested);
+                const ResourceRange bound = CallBinding::Resolve(arena, symbols, { condition }, &nested, &nested);
                 i64 value = 0;
                 const b8 known = !bound.next && KnownBoolean(bound.owner, symbols, value);
                 const b8 taken = (value != 0) != negated;
@@ -841,7 +841,7 @@ struct WriteBackUse{
     };
 
     [[nodiscard]] ResourceRange range(const Expr* expr, const b8 pointer = false)const{
-        return CallBinding::resolve(arena, symbols, TraceRange(expr, symbols, pointer), binding);
+        return CallBinding::Resolve(arena, symbols, TraceRange(expr, symbols, pointer), binding);
     }
 
     [[nodiscard]] b8 finishesBatch(const Expr* expr)const{
@@ -1460,13 +1460,13 @@ b8 BorrowLifetimeAnalyzer::checkGpuWriteBackLifetimes(const Span<const MethodDec
                     if(effect.lambda != lambda || (!lambda && effect.method != expr->resolvedCallee))
                         continue;
                     const CallBinding binding{ *expr, expr->resolvedCallee, nullptr, lambda };
-                    const ResourceRange destination = CallBinding::resolve(arena, symbols, effect.dst, &binding);
-                    const ResourceRange command = CallBinding::resolve(arena, symbols, { effect.cmd }, &binding);
+                    const ResourceRange destination = CallBinding::Resolve(arena, symbols, effect.dst, &binding);
+                    const ResourceRange command = CallBinding::Resolve(arena, symbols, { effect.cmd }, &binding);
                     if(command.owner){
                         LaunchCounts counts = effect.counts;
                         for(const Expr*& count : counts){
                             if(count && count->kind == ExprKind::Identifier)
-                                count = CallBinding::resolve(arena, symbols, { count }, &binding).owner;
+                                count = CallBinding::Resolve(arena, symbols, { count }, &binding).owner;
                         }
                         checkWrite(site, *command.owner, destination, expr, counts);
                     }

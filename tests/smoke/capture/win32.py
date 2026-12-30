@@ -7,8 +7,8 @@ from capture.windows_pixels import WinBitmapInfo, WinBitmapInfoHeader, WindowsSc
 LIT_WINDOW_POLL_SECONDS = 0.1
 LIT_FOCUS_SETTLE_SECONDS = 0.1
 LIT_KEY_PRESS_SECONDS = 0.05
-LIT_X = "x"
-LIT_Y = "y"
+LIT_X_FIELD = "x"
+LIT_Y_FIELD = "y"
 LIT_DWMAPI = "dwmapi"
 LIT_HWND_CLIENT_RECT_UNAVAILABLE = "HWND 0x{hwnd:x} client rect is unavailable"
 WINDOWS_ENUM_CALLBACK = getattr(ctypes, "WINFUNCTYPE", ctypes.CFUNCTYPE)(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p,)
@@ -33,7 +33,7 @@ class WinRect(ctypes.Structure):
 
 
 class WinPoint(ctypes.Structure):
-    _fields_ = [(LIT_X, ctypes.c_long), (LIT_Y, ctypes.c_long),]
+    _fields_ = [(LIT_X_FIELD, ctypes.c_long), (LIT_Y_FIELD, ctypes.c_long),]
 
 
 class WindowsUserObjectFlags(ctypes.Structure):

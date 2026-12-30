@@ -24,8 +24,8 @@ LIT_UTF_8 = "utf-8"
 LIT_WINDOWS = "Windows"
 LIT_LINUX = "Linux"
 LIT_LOGSERVER = "logserver"
-LIT_P = "-p"
-LIT_A = "-a"
+LIT_LOG_PORT_OPTION = "-p"
+LIT_LOG_ADDRESS_OPTION = "-a"
 LIT_BEFORE_LOG_COLLECTION = "before log collection"
 
 
@@ -161,7 +161,7 @@ def launch_logserver(args, executable, env, *, extra_arguments=()):
     token = secrets.token_hex(16)
     with ReadinessChannel() as readiness_channel:
         process = CapturedProcessOutput.launch_captured_process(
-            [str(logserver), LIT_P, str(requested_port), READINESS_OPTION, token, READINESS_NOTIFY_PORT_OPTION, str(readiness_channel.port), *extra_arguments],
+            [str(logserver), LIT_LOG_PORT_OPTION, str(requested_port), READINESS_OPTION, token, READINESS_NOTIFY_PORT_OPTION, str(readiness_channel.port), *extra_arguments],
             args.working_directory,
             env,
             LIT_LOGSERVER,
@@ -192,9 +192,9 @@ def launch_logserver(args, executable, env, *, extra_arguments=()):
 def launch_testbed(args, executable, env, log_port):
     command = [str(executable)]
     if log_port:
-        command.extend([LIT_A, "http://localhost", LIT_P, str(log_port)])
+        command.extend([LIT_LOG_ADDRESS_OPTION, "http://localhost", LIT_LOG_PORT_OPTION, str(log_port)])
     else:
-        command.extend([LIT_A, "", LIT_P, "0"])
+        command.extend([LIT_LOG_ADDRESS_OPTION, "", LIT_LOG_PORT_OPTION, "0"])
     command.extend(args.application_arg)
 
     return CapturedProcessOutput.launch_captured_process(command, args.working_directory, env, LIT_TESTBED,)

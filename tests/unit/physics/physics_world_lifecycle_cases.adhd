@@ -15,7 +15,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyPhysicsEdgeCases_AuditFixesAndParityEdgeCases(){
+void VerifyPhysicsEdgeCases_BodyComponentCollisionAndDebugDrawParity(){
     EcsTestWorld tw;
 
     {
@@ -467,7 +467,7 @@ void VerifyPhysicsEdgeCases_AuditFixesAndParityEdgeCases(){
     }
 }
 
-void VerifyPhysicsEdgeCases_AuditV4ParityAndLifecycle(){
+void VerifyPhysicsEdgeCases_EntityLifecycleOriginShiftsAndContactWarmStarting(){
     {
         PhysicsWorld trWorld;
         BodyDef floorBd;
@@ -811,8 +811,8 @@ void VerifyPhysicsEdgeCases_DoubleOriginRebaseRestoresBoundsAndCenter(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_ADHD_GTEST(PhysicsEdgeCases, AuditFixesAndParityEdgeCases, VerifyPhysicsEdgeCases_AuditFixesAndParityEdgeCases)
-NWB_ADHD_GTEST(PhysicsEdgeCases, AuditV4ParityAndLifecycle, VerifyPhysicsEdgeCases_AuditV4ParityAndLifecycle)
+NWB_ADHD_GTEST(PhysicsEdgeCases, BodyComponentCollisionAndDebugDrawParity, VerifyPhysicsEdgeCases_BodyComponentCollisionAndDebugDrawParity)
+NWB_ADHD_GTEST(PhysicsEdgeCases, EntityLifecycleOriginShiftsAndContactWarmStarting, VerifyPhysicsEdgeCases_EntityLifecycleOriginShiftsAndContactWarmStarting)
 NWB_ADHD_GTEST(PhysicsEdgeCases, InvalidBodyAndShapeSettingsAreAtomic, VerifyPhysicsEdgeCases_InvalidBodyAndShapeSettingsAreAtomic)
 NWB_ADHD_GTEST(PhysicsEdgeCases, DoubleOriginRebaseRestoresBoundsAndCenter, VerifyPhysicsEdgeCases_DoubleOriginRebaseRestoresBoundsAndCenter)
 

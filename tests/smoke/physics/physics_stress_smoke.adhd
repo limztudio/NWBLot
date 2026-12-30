@@ -189,13 +189,13 @@ b8 RunPhysicsGpuParitySmoke(
         return false;
     if(!RunGpuParitySubsystemsSubtest(gpuDispatcher))
         return false;
-    if(!RunGpuParityWave4CContributorAndSoftBodyMeshSubtest(context, activeSubsystems))
+    if(!RunGpuContributorAndSoftBodyMeshParitySubtest(context, activeSubsystems))
         return false;
-    if(!RunGpuParityWave5And6Subtest(graphics, gpuDispatcher, context, activeSubsystems))
+    if(!RunGpuMeshQueryAndDebugDrawParitySubtest(graphics, gpuDispatcher, context, activeSubsystems))
         return false;
-    if(!RunGpuParityStageF3ZeroReadbackUnblockSubtest(context.graphics, context, activeSubsystems))
+    if(!RunResidentTransformAndKinematicParitySubtest(context.graphics, context, activeSubsystems))
         return false;
-    if(!RunGpuParityWave5C4ZeroReadbackUnblockSubtest(context.graphics, context, activeSubsystems))
+    if(!RunResidentSoftBodyPairSeparationSubtest(context.graphics, context, activeSubsystems))
         return false;
 
     [essential] info("PhysicsStressSmoke: gpu_parity_passed hull_y={:.3f} bullet_y={:.3f}", hullY, bulletY);

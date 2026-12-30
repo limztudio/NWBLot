@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void RouteRouterCommand(
+void RouteInputCommand(
     const Span<HitTarget> targets,
     const Span<TargetLookup> lookup,
     const b8 windowFocused,
@@ -103,7 +103,7 @@ void RouteRouterCommand(
         hasFocused = true;
         focused = targets[focusedIndex.value()];
     }
-    if(hasFocused && windowFocused && IsRouterTargetInteractive(targets, lookup, popups, focused) && TryRouteRouterContextMenuCommand(event, focused, alreadyPressed, source)){
+    if(hasFocused && windowFocused && IsRouterTargetInteractive(targets, lookup, popups, focused) && TryRouteContextMenuCommand(event, focused, alreadyPressed, source)){
         commandSources[sourceIndex] = source;
         consumed = true;
     }
@@ -193,7 +193,7 @@ void RouteRouterCommand(
     }
     else{
         consumed = consumed || HasBlockingRouterPopup(popups) || hasFocused;
-        RouteRouterActiveCommandAction(
+        RouteActiveCommandAction(
             targets,
             lookup,
             popups,

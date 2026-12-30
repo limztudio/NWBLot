@@ -13,7 +13,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyPhysicsEdgeCases_Wave2B2ASoftBodyFixesAndFeatures(){
+void VerifyPhysicsEdgeCases_SoftBodyConstraintsMeshTopologyAndCollision(){
     {
         SoftBody clothSb;
         clothSb.subSteps = 4u;
@@ -616,7 +616,7 @@ void VerifyPhysicsEdgeCases_Wave2B2ASoftBodyFixesAndFeatures(){
     }
 }
 
-void VerifyPhysicsEdgeCases_Wave2B2BArticulationFixesAndFeatures(){
+void VerifyPhysicsEdgeCases_ArticulationKinematicsSubtreesAndSnapshots(){
     {
         const StringView urdfXml = "<robot name=\"wave2b2b_urdf\"><link name=\"world\"/><link name=\"base_link\"><inertial><origin xyz=\"0 0 0\" rpy=\"0 0 0\"/><mass value=\"2.0\"/><inertia ixx=\"1.0\" ixy=\"0\" ixz=\"0\" iyy=\"4.0\" iyz=\"0\" izz=\"2.0\"/></inertial></link><link name=\"arm\"/><link name=\"slider\"/><link name=\"follower\"/><link name=\"free_island\"/><joint name=\"world_to_base\" type=\"fixed\"><parent link=\"world\"/><child link=\"base_link\"/><origin xyz=\"1.5 2.5 -0.5\" rpy=\"0 0 0\"/></joint><joint name=\"j_arm\" type=\"revolute\"><parent link=\"base_link\"/><child link=\"arm\"/><origin xyz=\"0 1 0\" rpy=\"0 0 0\"/><axis xyz=\"0 0 1\"/><limit lower=\"-1.57\" upper=\"1.57\" effort=\"50\" velocity=\"1.5\"/></joint><joint name=\"j_planar\" type=\"planar\"><parent link=\"arm\"/><child link=\"slider\"/><origin xyz=\"0 0 0\" rpy=\"0 0 0\"/><axis xyz=\"0 0 1\"/></joint><joint name=\"j_mimic\" type=\"revolute\"><parent link=\"base_link\"/><child link=\"follower\"/><origin xyz=\"0 -1 0\" rpy=\"0 0 0\"/><axis xyz=\"0 0 1\"/><limit lower=\"-3.0\" upper=\"3.0\" effort=\"50\" velocity=\"2.0\"/><mimic joint=\"j_arm\" multiplier=\"2.0\" offset=\"0.1\"/></joint><joint name=\"j_free_island\" type=\"floating\"><parent link=\"world\"/><child link=\"free_island\"/><origin xyz=\"5 0 0\" rpy=\"0 0 0\"/></joint></robot>";
         ArticulationImportResult ur;
@@ -865,58 +865,58 @@ void VerifyPhysicsEdgeCases_Wave2B2BArticulationFixesAndFeatures(){
     }
 
     {
-        Vector<ArticulationLinkDef> ikDefs;
-        ikDefs.resize(3u);
-        ikDefs[0u].parentIndex = s_NullIndex;
-        ikDefs[0u].floatingRoot = true;
-        ikDefs[1u].parentIndex = 0u;
-        ikDefs[1u].jointType = ArticulationJointType::Prismatic;
-        ikDefs[1u].jointAxisLocal = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
-        ikDefs[1u].lowerLimits = f32x4(-2.0f, -2.0f, -2.0f, 0.0f);
-        ikDefs[1u].upperLimits = f32x4(2.0f, 2.0f, 2.0f, 0.0f);
-        ikDefs[1u].enableLimit = true;
-        ikDefs[2u].parentIndex = 1u;
-        ikDefs[2u].jointType = ArticulationJointType::Planar;
-        ikDefs[2u].jointAxisLocal = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
-        ikDefs[2u].jointAxisSecondaryLocal = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
-        ikDefs[2u].lowerLimits = f32x4(-2.0f, -2.0f, -s_Pi, 0.0f);
-        ikDefs[2u].upperLimits = f32x4(2.0f, 2.0f, s_Pi, 0.0f);
-        ikDefs[2u].enableLimit = true;
+        Vector<ArticulationLinkDef> ikLinks;
+        ikLinks.resize(3u);
+        ikLinks[0u].parentIndex = s_NullIndex;
+        ikLinks[0u].floatingRoot = true;
+        ikLinks[1u].parentIndex = 0u;
+        ikLinks[1u].jointType = ArticulationJointType::Prismatic;
+        ikLinks[1u].jointAxisLocal = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+        ikLinks[1u].lowerLimits = f32x4(-2.0f, -2.0f, -2.0f, 0.0f);
+        ikLinks[1u].upperLimits = f32x4(2.0f, 2.0f, 2.0f, 0.0f);
+        ikLinks[1u].enableLimit = true;
+        ikLinks[2u].parentIndex = 1u;
+        ikLinks[2u].jointType = ArticulationJointType::Planar;
+        ikLinks[2u].jointAxisLocal = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
+        ikLinks[2u].jointAxisSecondaryLocal = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
+        ikLinks[2u].lowerLimits = f32x4(-2.0f, -2.0f, -s_Pi, 0.0f);
+        ikLinks[2u].upperLimits = f32x4(2.0f, 2.0f, s_Pi, 0.0f);
+        ikLinks[2u].enableLimit = true;
 
-        Articulation ikArt;
-        ASSERT_TRUE(ikArt.init(Transform3D(), true, Span<ArticulationLinkDef>(ikDefs.data(), ikDefs.size())));
-        ArticulationIkTarget tgt;
-        tgt.linkIndex = 2u;
-        tgt.targetPosition = f32x4(1.2f, 0.8f, 0.0f, 0.0f);
-        tgt.matchPosition = true;
-        Array<ArticulationIkTarget, 1u> tgts;
-        tgts[0u] = tgt;
-        ArticulationIkParams parms;
-        parms.method = ArticulationIkMethod::Fabrik;
-        parms.maxIterations = 32u;
-        parms.positionTolerance = 1.0e-2f;
-        const ArticulationIkResult fabRes = ikArt.solveInverseKinematics(Span<ArticulationIkTarget>(tgts.data(), 1u), parms);
-        EXPECT_TRUE(fabRes.converged);
-        EXPECT_LT(fabRes.maxPositionError, 0.02f);
+        Articulation ikArticulation;
+        ASSERT_TRUE(ikArticulation.init(Transform3D(), true, Span<ArticulationLinkDef>(ikLinks.data(), ikLinks.size())));
+        ArticulationIkTarget ikTarget;
+        ikTarget.linkIndex = 2u;
+        ikTarget.targetPosition = f32x4(1.2f, 0.8f, 0.0f, 0.0f);
+        ikTarget.matchPosition = true;
+        Array<ArticulationIkTarget, 1u> ikTargets;
+        ikTargets[0u] = ikTarget;
+        ArticulationIkParams ikParameters;
+        ikParameters.method = ArticulationIkMethod::Fabrik;
+        ikParameters.maxIterations = 32u;
+        ikParameters.positionTolerance = 1.0e-2f;
+        const ArticulationIkResult fabrikResult = ikArticulation.solveInverseKinematics(Span<ArticulationIkTarget>(ikTargets.data(), 1u), ikParameters);
+        EXPECT_TRUE(fabrikResult.converged);
+        EXPECT_LT(fabrikResult.maxPositionError, 0.02f);
 
-        Vector<f32> wM;
-        wM.push_back(1.25f);
-        Vector<f32> wT;
-        wT.push_back(-0.5f);
-        Vector<f32> wST;
-        wST.push_back(0.75f);
-        Vector<f32> wLoop;
-        for(u32 i = 0u; i < 6u; ++i) wLoop.push_back(cast<f32>(i + 1u) * 0.1f);
-        Vector<f32> wRb;
-        for(u32 i = 0u; i < 6u; ++i) wRb.push_back(cast<f32>(i + 1u) * 0.2f);
-        ikArt.snapshotRestoreWarmConstraints(
-            Span<f32>(wM), Span<f32>(wT), Span<f32>(wST), Span<f32>(wLoop), Span<f32>(wRb)
+        Vector<f32> warmMimic;
+        warmMimic.push_back(1.25f);
+        Vector<f32> warmTendon;
+        warmTendon.push_back(-0.5f);
+        Vector<f32> warmSpatialTendon;
+        warmSpatialTendon.push_back(0.75f);
+        Vector<f32> warmLoop;
+        for(u32 i = 0u; i < 6u; ++i) warmLoop.push_back(cast<f32>(i + 1u) * 0.1f);
+        Vector<f32> warmRigidBody;
+        for(u32 i = 0u; i < 6u; ++i) warmRigidBody.push_back(cast<f32>(i + 1u) * 0.2f);
+        ikArticulation.snapshotRestoreWarmConstraints(
+            Span<f32>(warmMimic), Span<f32>(warmTendon), Span<f32>(warmSpatialTendon), Span<f32>(warmLoop), Span<f32>(warmRigidBody)
         );
-        ikDefs[1u].maxVelocity3 = f32x4(3.5f, 0.0f, 0.0f, 0.0f);
-        ikArt.linkDefs[1u].maxVelocity3 = ikDefs[1u].maxVelocity3;
+        ikLinks[1u].maxVelocity3 = f32x4(3.5f, 0.0f, 0.0f, 0.0f);
+        ikArticulation.linkDefs[1u].maxVelocity3 = ikLinks[1u].maxVelocity3;
 
         PhysicsSubsystemsBundle snapIn = PhysicsSubsystemsBundle();
-        snapIn.articulations.push_back(ikArt);
+        snapIn.articulations.push_back(ikArticulation);
         Vector<u8> snapBytes;
         ASSERT_TRUE(SerializePhysicsSubsystemsSnapshot(snapIn, snapBytes));
         PhysicsSubsystemsBundle snapOut = PhysicsSubsystemsBundle();
@@ -936,7 +936,7 @@ void VerifyPhysicsEdgeCases_Wave2B2BArticulationFixesAndFeatures(){
 
         PhysicsRigBinaryCodec codec = PhysicsRigBinaryCodec();
         ArticulationAssetData aIn;
-        aIn.links = ikDefs;
+        aIn.links = ikLinks;
         Vector<u8> bin;
         ASSERT_TRUE(codec.serializeArticulation(aIn, bin));
         ArticulationAssetData aOut;
@@ -1147,8 +1147,8 @@ void VerifyPhysicsEdgeCases_InverseDynamicsIncludesArmatureWithoutChangingBias()
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_ADHD_GTEST(PhysicsEdgeCases, Wave2B2ASoftBodyFixesAndFeatures, VerifyPhysicsEdgeCases_Wave2B2ASoftBodyFixesAndFeatures)
-NWB_ADHD_GTEST(PhysicsEdgeCases, Wave2B2BArticulationFixesAndFeatures, VerifyPhysicsEdgeCases_Wave2B2BArticulationFixesAndFeatures)
+NWB_ADHD_GTEST(PhysicsEdgeCases, SoftBodyConstraintsMeshTopologyAndCollision, VerifyPhysicsEdgeCases_SoftBodyConstraintsMeshTopologyAndCollision)
+NWB_ADHD_GTEST(PhysicsEdgeCases, ArticulationKinematicsSubtreesAndSnapshots, VerifyPhysicsEdgeCases_ArticulationKinematicsSubtreesAndSnapshots)
 NWB_ADHD_GTEST(PhysicsEdgeCases, RodInitializationReplacesOnlyValidTopology, VerifyPhysicsEdgeCases_RodInitializationReplacesOnlyValidTopology)
 NWB_ADHD_GTEST(PhysicsEdgeCases, RodAxialStretchIsIndependentOfRotationalInertia, VerifyPhysicsEdgeCases_RodAxialStretchIsIndependentOfRotationalInertia)
 NWB_ADHD_GTEST(PhysicsEdgeCases, RodPoseRespectsNonuniformAndMirroredScale, VerifyPhysicsEdgeCases_RodPoseRespectsNonuniformAndMirroredScale)

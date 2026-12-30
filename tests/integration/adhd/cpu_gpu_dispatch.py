@@ -11,14 +11,14 @@ from .gpu_fixtures import (
 from .toolchain import REPO_ROOT, compile_and_run_cxx, compile_slang_spirv, resolve_cxx_compiler, run_adhd_compiler
 
 
-def run_group2_cpu_gpu_unification_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+def run_cpu_gpu_task_dependencies_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
 
     work = root / "group2_unification_e2e"
     src_root = work / "src"
-    g2_dir = src_root / "impl" / "g2"
+    graph_dir = src_root / "impl" / "g2"
     out_dir = work / "out"
     shaders_out = out_dir / "impl" / "g2"
-    g2_dir.mkdir(parents=True)
+    graph_dir.mkdir(parents=True)
     shaders_out.mkdir(parents=True)
 
     (out_dir / "mock_g2_rhi.h").write_text(
@@ -149,7 +149,7 @@ def run_group2_cpu_gpu_unification_e2e_cli_tests(compiler: pathlib.Path, root: p
         encoding="utf-8",
     )
 
-    mock_adhd = g2_dir / "mock_g2.adhd"
+    mock_adhd = graph_dir / "mock_g2.adhd"
     mock_adhd.write_text(
         make_mock_wb_handles_adhd("mock_g2_rhi.h", "MockG2", include_bool=True)
         + "[cpp_header(\"mock_g2_rhi.h\"), cpp_name(\"::MockG2Cmd\")]\r\n"
@@ -192,8 +192,8 @@ def run_group2_cpu_gpu_unification_e2e_cli_tests(compiler: pathlib.Path, root: p
         encoding="utf-8",
     )
 
-    g2_adhd = g2_dir / "group2_fx.adhd"
-    g2_adhd.write_text(
+    graph_source = graph_dir / "group2_fx.adhd"
+    graph_source.write_text(
         "#include \"impl/g2/mock_g2.adhd\"\r\n\r\n"
         "class GpuOwnedDualRawBuffer{\r\n"
         "    private GpuRawBuffer m_ro;\r\n"
@@ -278,7 +278,7 @@ def run_group2_cpu_gpu_unification_e2e_cli_tests(compiler: pathlib.Path, root: p
         compiler,
         [
             '--input', str(mock_adhd),
-            '--input', str(g2_adhd),
+            '--input', str(graph_source),
             '--output', str(shaders_out),
             '--namespace', 'NWB::Impl::G2E2E',
             '-I', str(src_root),
@@ -419,13 +419,13 @@ def run_group2_cpu_gpu_unification_e2e_cli_tests(compiler: pathlib.Path, root: p
     print("PASS: group2 cpu-gpu unification e2e CLI tests")
 
 
-def run_group4_parity_runcpu_and_dispatch_auto_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+def run_cpu_portability_and_auto_dispatch_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
     work = root / "group4_e2e"
     src_root = work / "src"
-    g4_dir = src_root / "impl" / "g4"
+    auto_dispatch_dir = src_root / "impl" / "g4"
     out_dir = work / "out"
     shaders_out = out_dir / "impl" / "g4"
-    g4_dir.mkdir(parents=True)
+    auto_dispatch_dir.mkdir(parents=True)
     shaders_out.mkdir(parents=True)
 
     (out_dir / "mock_g4_rhi.h").write_text(
@@ -502,7 +502,7 @@ def run_group4_parity_runcpu_and_dispatch_auto_e2e_cli_tests(compiler: pathlib.P
         encoding="utf-8",
     )
 
-    mock_adhd = g4_dir / "mock_g4.adhd"
+    mock_adhd = auto_dispatch_dir / "mock_g4.adhd"
     mock_adhd.write_text(
         make_mock_wb_handles_adhd("mock_g4_rhi.h", "MockG4", include_bool=False)
         + "[cpp_header(\"mock_g4_rhi.h\"), cpp_name(\"::MockG4Cmd\")]\r\n"
@@ -527,8 +527,8 @@ def run_group4_parity_runcpu_and_dispatch_auto_e2e_cli_tests(compiler: pathlib.P
         encoding="utf-8",
     )
 
-    g4_adhd = g4_dir / "group4_e2e.adhd"
-    g4_adhd.write_text(
+    auto_dispatch_source = auto_dispatch_dir / "group4_e2e.adhd"
+    auto_dispatch_source.write_text(
         "#include \"impl/g4/mock_g4.adhd\"\r\n\r\n"
         "[spec_const] const u32 kG4Mul = 2u;\r\n\r\n"
         "interface IG4Op{\r\n"
@@ -680,7 +680,7 @@ def run_group4_parity_runcpu_and_dispatch_auto_e2e_cli_tests(compiler: pathlib.P
 
     for inp_path, ns, o_dir in (
         (mock_adhd, 'NWB::Impl::G4E2E', shaders_out),
-        (g4_adhd, 'NWB::Impl::G4E2E', shaders_out),
+        (auto_dispatch_source, 'NWB::Impl::G4E2E', shaders_out),
     ):
         comp_res = run_adhd_compiler(
             compiler,

@@ -80,28 +80,28 @@ class ContactConstraint{
 }
 
 class ContactPointStepCache{
-    public f32x4 rnACachedSep(0.0f, 0.0f, 0.0f, 0.0f);
-    public f32x4 rnB(0.0f, 0.0f, 0.0f, 0.0f);
-    public f32x4 invIA_rnA(0.0f, 0.0f, 0.0f, 0.0f);
-    public f32x4 invIB_rnB(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 normalJacobianAAndSeparation(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 normalJacobianB(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 normalImpulseAngularResponseA(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 normalImpulseAngularResponseB(0.0f, 0.0f, 0.0f, 0.0f);
 }
 
 class ContactPointTangentCache{
-    public f32x4 irt1A(0.0f, 0.0f, 0.0f, 0.0f);
-    public f32x4 irt2A(0.0f, 0.0f, 0.0f, 0.0f);
-    public f32x4 irt1B(0.0f, 0.0f, 0.0f, 0.0f);
-    public f32x4 irt2B(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 tangent1ImpulseAngularResponseA(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 tangent2ImpulseAngularResponseA(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 tangent1ImpulseAngularResponseB(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 tangent2ImpulseAngularResponseB(0.0f, 0.0f, 0.0f, 0.0f);
 }
 
 class ContactConstraintStepCache{
     public Array<ContactPointStepCache, s_MaxManifoldPoints> points;
     public f32x4 tangent2(0.0f, 0.0f, 1.0f, 0.0f);
-    public f32x4 invIA_n(0.0f, 0.0f, 0.0f, 0.0f);
-    public f32x4 invIB_n(0.0f, 0.0f, 0.0f, 0.0f);
-    public f32x4 irt1A(0.0f, 0.0f, 0.0f, 0.0f);
-    public f32x4 irt2A(0.0f, 0.0f, 0.0f, 0.0f);
-    public f32x4 irt1B(0.0f, 0.0f, 0.0f, 0.0f);
-    public f32x4 irt2B(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 twistImpulseAngularResponseA(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 twistImpulseAngularResponseB(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 tangent1ImpulseAngularResponseA(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 tangent2ImpulseAngularResponseA(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 tangent1ImpulseAngularResponseB(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 tangent2ImpulseAngularResponseB(0.0f, 0.0f, 0.0f, 0.0f);
     public SymMat3 rollingMass;
     public Array<f32, 16u> blockK;
     public Array<f32, 10u> blockCholBias;
@@ -365,8 +365,8 @@ void PrepareContactConstraintPoint(
     mut ManifoldConstraintPoint outMcp,
     mut VectorSingle outRnA,
     mut VectorSingle outRnB,
-    mut VectorSingle outInvIArnA,
-    mut VectorSingle outInvIBrnB
+    mut VectorSingle outNormalResponseA,
+    mut VectorSingle outNormalResponseB
 ){
     const VectorSingle rA = VectorSingle(originToComA + VectorSingle(mp.anchorANormalImpulse, 0.0f), 0.0f);
     const VectorSingle rB = VectorSingle(originToComB + VectorSingle(mp.anchorBTotalImpulse, 0.0f), 0.0f);
@@ -389,8 +389,8 @@ void PrepareContactConstraintPoint(
         wB,
         outRnA,
         outRnB,
-        outInvIArnA,
-        outInvIBrnB,
+        outNormalResponseA,
+        outNormalResponseB,
         normalMassVal,
         relVelN
     );
@@ -425,12 +425,12 @@ void FinalizeContactConstraintFrame(
     const f32 warmTwistImpulse,
     const b8 needNormalsEvenWithoutLever,
     mut ContactConstraint outConstraint,
-    mut VectorSingle outInvIAn,
-    mut VectorSingle outInvIBn,
-    mut VectorSingle outIrt1A,
-    mut VectorSingle outIrt2A,
-    mut VectorSingle outIrt1B,
-    mut VectorSingle outIrt2B
+    mut VectorSingle outTwistResponseA,
+    mut VectorSingle outTwistResponseB,
+    mut VectorSingle outTangent1ResponseA,
+    mut VectorSingle outTangent2ResponseA,
+    mut VectorSingle outTangent1ResponseB,
+    mut VectorSingle outTangent2ResponseB
 ){
     VectorSingle centerA(0.0f);
     VectorSingle centerB(0.0f);
@@ -475,10 +475,10 @@ void FinalizeContactConstraintFrame(
         t2,
         centerA,
         centerB,
-        outIrt1A,
-        outIrt2A,
-        outIrt1B,
-        outIrt2B,
+        outTangent1ResponseA,
+        outTangent2ResponseA,
+        outTangent1ResponseB,
+        outTangent2ResponseB,
         outConstraint.tangentMass00,
         outConstraint.tangentMass01,
         outConstraint.tangentMass11
@@ -495,8 +495,8 @@ void FinalizeContactConstraintFrame(
         effIB0,
         effIB1,
         n,
-        outInvIAn,
-        outInvIBn,
+        outTwistResponseA,
+        outTwistResponseB,
         twistMassVal
     );
     f32 clampedWarmTwist = 0.0f;
@@ -612,8 +612,8 @@ void PrepareContactConstraintCore(
         mut ManifoldConstraintPoint mcp = outConstraint.points[i];
         VectorSingle rnA(0.0f);
         VectorSingle rnB(0.0f);
-        VectorSingle invIArnA(0.0f);
-        VectorSingle invIBrnB(0.0f);
+        VectorSingle normalResponseA(0.0f);
+        VectorSingle normalResponseB(0.0f);
         PrepareContactConstraintPoint(
             manifold.points[i],
             n,
@@ -631,13 +631,13 @@ void PrepareContactConstraintCore(
             mcp,
             rnA,
             rnB,
-            invIArnA,
-            invIBrnB
+            normalResponseA,
+            normalResponseB
         );
-        VectorSingle ptIrt1A(0.0f);
-        VectorSingle ptIrt2A(0.0f);
-        VectorSingle ptIrt1B(0.0f);
-        VectorSingle ptIrt2B(0.0f);
+        VectorSingle pointTangent1ResponseA(0.0f);
+        VectorSingle pointTangent2ResponseA(0.0f);
+        VectorSingle pointTangent1ResponseB(0.0f);
+        VectorSingle pointTangent2ResponseB(0.0f);
         if(outConstraint.usePerPointFriction){
             if(enableWarmStarting)
                 mcp.pointFrictionImpulse = manifold.pointFrictionImpulses[i];
@@ -657,10 +657,10 @@ void PrepareContactConstraintCore(
                 t2,
                 VectorSingle(mcp.rABaseSep, 0.0f),
                 VectorSingle(mcp.rBRelVel, 0.0f),
-                ptIrt1A,
-                ptIrt2A,
-                ptIrt1B,
-                ptIrt2B,
+                pointTangent1ResponseA,
+                pointTangent2ResponseA,
+                pointTangent1ResponseB,
+                pointTangent2ResponseB,
                 mcp.tangentMass00,
                 mcp.tangentMass01,
                 mcp.tangentMass11
@@ -674,16 +674,16 @@ void PrepareContactConstraintCore(
         }
         if(writeCache){
             mut ContactPointStepCache ptCache = outCache.points[i];
-            ptCache.rnACachedSep = f32x4(rnA, mcp.rABaseSep.w);
-            ptCache.rnB = f32x4(rnB, 0.0f);
-            ptCache.invIA_rnA = f32x4(invIArnA, 0.0f);
-            ptCache.invIB_rnB = f32x4(invIBrnB, 0.0f);
+            ptCache.normalJacobianAAndSeparation = f32x4(rnA, mcp.rABaseSep.w);
+            ptCache.normalJacobianB = f32x4(rnB, 0.0f);
+            ptCache.normalImpulseAngularResponseA = f32x4(normalResponseA, 0.0f);
+            ptCache.normalImpulseAngularResponseB = f32x4(normalResponseB, 0.0f);
             if(outConstraint.usePerPointFriction){
                 mut ContactPointTangentCache ptTan = outCache.pointTangents[i];
-                ptTan.irt1A = f32x4(ptIrt1A, 0.0f);
-                ptTan.irt2A = f32x4(ptIrt2A, 0.0f);
-                ptTan.irt1B = f32x4(ptIrt1B, 0.0f);
-                ptTan.irt2B = f32x4(ptIrt2B, 0.0f);
+                ptTan.tangent1ImpulseAngularResponseA = f32x4(pointTangent1ResponseA, 0.0f);
+                ptTan.tangent2ImpulseAngularResponseA = f32x4(pointTangent2ResponseA, 0.0f);
+                ptTan.tangent1ImpulseAngularResponseB = f32x4(pointTangent1ResponseB, 0.0f);
+                ptTan.tangent2ImpulseAngularResponseB = f32x4(pointTangent2ResponseB, 0.0f);
             }
         }
         if(!outConstraint.usePerPointFriction){
@@ -712,12 +712,12 @@ void PrepareContactConstraintCore(
         return;
     }
 
-    VectorSingle invIAn(0.0f);
-    VectorSingle invIBn(0.0f);
-    VectorSingle irt1A(0.0f);
-    VectorSingle irt2A(0.0f);
-    VectorSingle irt1B(0.0f);
-    VectorSingle irt2B(0.0f);
+    VectorSingle twistResponseA(0.0f);
+    VectorSingle twistResponseB(0.0f);
+    VectorSingle tangent1ResponseA(0.0f);
+    VectorSingle tangent2ResponseA(0.0f);
+    VectorSingle tangent1ResponseB(0.0f);
+    VectorSingle tangent2ResponseB(0.0f);
     FinalizeContactConstraintFrame(
         hasA,
         hasB,
@@ -736,20 +736,20 @@ void PrepareContactConstraintCore(
         warmTwistImpulse,
         false,
         outConstraint,
-        invIAn,
-        invIBn,
-        irt1A,
-        irt2A,
-        irt1B,
-        irt2B
+        twistResponseA,
+        twistResponseB,
+        tangent1ResponseA,
+        tangent2ResponseA,
+        tangent1ResponseB,
+        tangent2ResponseB
     );
     if(writeCache){
-        outCache.irt1A = f32x4(irt1A, 0.0f);
-        outCache.irt2A = f32x4(irt2A, 0.0f);
-        outCache.irt1B = f32x4(irt1B, 0.0f);
-        outCache.irt2B = f32x4(irt2B, 0.0f);
-        outCache.invIA_n = f32x4(invIAn, 0.0f);
-        outCache.invIB_n = f32x4(invIBn, 0.0f);
+        outCache.tangent1ImpulseAngularResponseA = f32x4(tangent1ResponseA, 0.0f);
+        outCache.tangent2ImpulseAngularResponseA = f32x4(tangent2ResponseA, 0.0f);
+        outCache.tangent1ImpulseAngularResponseB = f32x4(tangent1ResponseB, 0.0f);
+        outCache.tangent2ImpulseAngularResponseB = f32x4(tangent2ResponseB, 0.0f);
+        outCache.twistImpulseAngularResponseA = f32x4(twistResponseA, 0.0f);
+        outCache.twistImpulseAngularResponseB = f32x4(twistResponseB, 0.0f);
 
         if(mat.rollingResistance > 0.0f){
             outCache.rollingMass = ComputeTangentPlaneRollingMass(outConstraint.invIA, outConstraint.invIB, t1, t2);
@@ -880,30 +880,30 @@ void BuildContactConstraintStepCache(const ContactConstraint c, mut ContactConst
     const b8 buildPerPoint = c.usePerPointFriction;
     const u32 count = Min(c.pointCount, cast<u32>(s_MaxManifoldPoints));
     if(!buildPerPoint){
-        VectorSingle invIAn(0.0f);
-        VectorSingle irt1A(0.0f);
-        VectorSingle irt2A(0.0f);
+        VectorSingle twistResponseA(0.0f);
+        VectorSingle tangent1ResponseA(0.0f);
+        VectorSingle tangent2ResponseA(0.0f);
         if(hasA){
-            invIAn = SymMat3MulVec(c.invIA, n);
+            twistResponseA = SymMat3MulVec(c.invIA, n);
             const VectorSingle centerA = VectorSingle(c.centerATwistMass, 0.0f);
-            irt1A = SymMat3MulVec(c.invIA, Cross(centerA, t1));
-            irt2A = SymMat3MulVec(c.invIA, Cross(centerA, t2));
+            tangent1ResponseA = SymMat3MulVec(c.invIA, Cross(centerA, t1));
+            tangent2ResponseA = SymMat3MulVec(c.invIA, Cross(centerA, t2));
         }
-        VectorSingle invIBn(0.0f);
-        VectorSingle irt1B(0.0f);
-        VectorSingle irt2B(0.0f);
+        VectorSingle twistResponseB(0.0f);
+        VectorSingle tangent1ResponseB(0.0f);
+        VectorSingle tangent2ResponseB(0.0f);
         if(hasB){
-            invIBn = SymMat3MulVec(c.invIB, n);
+            twistResponseB = SymMat3MulVec(c.invIB, n);
             const VectorSingle centerB = VectorSingle(c.centerBTwistImpulse, 0.0f);
-            irt1B = SymMat3MulVec(c.invIB, Cross(centerB, t1));
-            irt2B = SymMat3MulVec(c.invIB, Cross(centerB, t2));
+            tangent1ResponseB = SymMat3MulVec(c.invIB, Cross(centerB, t1));
+            tangent2ResponseB = SymMat3MulVec(c.invIB, Cross(centerB, t2));
         }
-        outCache.invIA_n = f32x4(invIAn, 0.0f);
-        outCache.invIB_n = f32x4(invIBn, 0.0f);
-        outCache.irt1A = f32x4(irt1A, 0.0f);
-        outCache.irt2A = f32x4(irt2A, 0.0f);
-        outCache.irt1B = f32x4(irt1B, 0.0f);
-        outCache.irt2B = f32x4(irt2B, 0.0f);
+        outCache.twistImpulseAngularResponseA = f32x4(twistResponseA, 0.0f);
+        outCache.twistImpulseAngularResponseB = f32x4(twistResponseB, 0.0f);
+        outCache.tangent1ImpulseAngularResponseA = f32x4(tangent1ResponseA, 0.0f);
+        outCache.tangent2ImpulseAngularResponseA = f32x4(tangent2ResponseA, 0.0f);
+        outCache.tangent1ImpulseAngularResponseB = f32x4(tangent1ResponseB, 0.0f);
+        outCache.tangent2ImpulseAngularResponseB = f32x4(tangent2ResponseB, 0.0f);
     }
 
     if(c.rollingResistance > 0.0f)
@@ -917,41 +917,41 @@ void BuildContactConstraintStepCache(const ContactConstraint c, mut ContactConst
         if(hasA){
             const VectorSingle rA = VectorSingle(pt.rABaseSep, 0.0f);
             const VectorSingle rnA = Cross(rA, n);
-            ptCache.rnACachedSep = f32x4(rnA, pt.rABaseSep.w);
-            ptCache.invIA_rnA = f32x4(SymMat3MulVec(c.invIA, rnA), 0.0f);
+            ptCache.normalJacobianAAndSeparation = f32x4(rnA, pt.rABaseSep.w);
+            ptCache.normalImpulseAngularResponseA = f32x4(SymMat3MulVec(c.invIA, rnA), 0.0f);
             if(buildPerPoint){
                 mut ContactPointTangentCache ptTan = outCache.pointTangents[i];
-                ptTan.irt1A = f32x4(SymMat3MulVec(c.invIA, Cross(rA, t1)), 0.0f);
-                ptTan.irt2A = f32x4(SymMat3MulVec(c.invIA, Cross(rA, t2)), 0.0f);
+                ptTan.tangent1ImpulseAngularResponseA = f32x4(SymMat3MulVec(c.invIA, Cross(rA, t1)), 0.0f);
+                ptTan.tangent2ImpulseAngularResponseA = f32x4(SymMat3MulVec(c.invIA, Cross(rA, t2)), 0.0f);
             }
         }
         else{
-            ptCache.rnACachedSep = f32x4(0.0f, 0.0f, 0.0f, pt.rABaseSep.w);
-            ptCache.invIA_rnA = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+            ptCache.normalJacobianAAndSeparation = f32x4(0.0f, 0.0f, 0.0f, pt.rABaseSep.w);
+            ptCache.normalImpulseAngularResponseA = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
             if(buildPerPoint){
                 mut ContactPointTangentCache ptTan = outCache.pointTangents[i];
-                ptTan.irt1A = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
-                ptTan.irt2A = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+                ptTan.tangent1ImpulseAngularResponseA = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+                ptTan.tangent2ImpulseAngularResponseA = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
             }
         }
         if(hasB){
             const VectorSingle rB = VectorSingle(pt.rBRelVel, 0.0f);
             const VectorSingle rnB = Cross(rB, n);
-            ptCache.rnB = f32x4(rnB, 0.0f);
-            ptCache.invIB_rnB = f32x4(SymMat3MulVec(c.invIB, rnB), 0.0f);
+            ptCache.normalJacobianB = f32x4(rnB, 0.0f);
+            ptCache.normalImpulseAngularResponseB = f32x4(SymMat3MulVec(c.invIB, rnB), 0.0f);
             if(buildPerPoint){
                 mut ContactPointTangentCache ptTan = outCache.pointTangents[i];
-                ptTan.irt1B = f32x4(SymMat3MulVec(c.invIB, Cross(rB, t1)), 0.0f);
-                ptTan.irt2B = f32x4(SymMat3MulVec(c.invIB, Cross(rB, t2)), 0.0f);
+                ptTan.tangent1ImpulseAngularResponseB = f32x4(SymMat3MulVec(c.invIB, Cross(rB, t1)), 0.0f);
+                ptTan.tangent2ImpulseAngularResponseB = f32x4(SymMat3MulVec(c.invIB, Cross(rB, t2)), 0.0f);
             }
         }
         else{
-            ptCache.rnB = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
-            ptCache.invIB_rnB = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+            ptCache.normalJacobianB = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+            ptCache.normalImpulseAngularResponseB = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
             if(buildPerPoint){
                 mut ContactPointTangentCache ptTan = outCache.pointTangents[i];
-                ptTan.irt1B = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
-                ptTan.irt2B = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+                ptTan.tangent1ImpulseAngularResponseB = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+                ptTan.tangent2ImpulseAngularResponseB = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
             }
         }
     }
@@ -1001,9 +1001,9 @@ void WarmStartContactConstraintCached(mut Span<BodyState> states, const ContactC
         anyWarmApplied = true;
         sumNormalImp += ni;
         if(dynA)
-            wA = wA - VectorSingle(ptCache.invIA_rnA) * ni;
+            wA = wA - VectorSingle(ptCache.normalImpulseAngularResponseA) * ni;
         if(dynB)
-            wB = wB + VectorSingle(ptCache.invIB_rnB) * ni;
+            wB = wB + VectorSingle(ptCache.normalImpulseAngularResponseB) * ni;
     }
     if(sumNormalImp != 0.0f){
         const VectorSingle sumP = n * sumNormalImp;
@@ -1027,11 +1027,11 @@ void WarmStartContactConstraintCached(mut Span<BodyState> states, const ContactC
             const VectorSingle fP = t1 * fx + t2 * fy;
             if(dynA){
                 vA = vA - fP * c.invMassA;
-                wA = wA - (VectorSingle(ptTan.irt1A, 0.0f) * fx + VectorSingle(ptTan.irt2A, 0.0f) * fy);
+                wA = wA - (VectorSingle(ptTan.tangent1ImpulseAngularResponseA, 0.0f) * fx + VectorSingle(ptTan.tangent2ImpulseAngularResponseA, 0.0f) * fy);
             }
             if(dynB){
                 vB = vB + fP * c.invMassB;
-                wB = wB + (VectorSingle(ptTan.irt1B, 0.0f) * fx + VectorSingle(ptTan.irt2B, 0.0f) * fy);
+                wB = wB + (VectorSingle(ptTan.tangent1ImpulseAngularResponseB, 0.0f) * fx + VectorSingle(ptTan.tangent2ImpulseAngularResponseB, 0.0f) * fy);
             }
         }
     }
@@ -1043,20 +1043,20 @@ void WarmStartContactConstraintCached(mut Span<BodyState> states, const ContactC
             const VectorSingle fP = t1 * fx + t2 * fy;
             if(dynA){
                 vA = vA - fP * c.invMassA;
-                wA = wA - (VectorSingle(cache.irt1A, 0.0f) * fx + VectorSingle(cache.irt2A, 0.0f) * fy);
+                wA = wA - (VectorSingle(cache.tangent1ImpulseAngularResponseA, 0.0f) * fx + VectorSingle(cache.tangent2ImpulseAngularResponseA, 0.0f) * fy);
             }
             if(dynB){
                 vB = vB + fP * c.invMassB;
-                wB = wB + (VectorSingle(cache.irt1B, 0.0f) * fx + VectorSingle(cache.irt2B, 0.0f) * fy);
+                wB = wB + (VectorSingle(cache.tangent1ImpulseAngularResponseB, 0.0f) * fx + VectorSingle(cache.tangent2ImpulseAngularResponseB, 0.0f) * fy);
             }
         }
 
         if(c.centerBTwistImpulse.w != 0.0f && c.centerATwistMass.w > 0.0f && c.maxLeverArm > 0.0f){
             anyWarmApplied = true;
             if(dynA)
-                wA = wA - VectorSingle(cache.invIA_n, 0.0f) * c.centerBTwistImpulse.w;
+                wA = wA - VectorSingle(cache.twistImpulseAngularResponseA, 0.0f) * c.centerBTwistImpulse.w;
             if(dynB)
-                wB = wB + VectorSingle(cache.invIB_n, 0.0f) * c.centerBTwistImpulse.w;
+                wB = wB + VectorSingle(cache.twistImpulseAngularResponseB, 0.0f) * c.centerBTwistImpulse.w;
         }
     }
 
@@ -1290,9 +1290,9 @@ b8 SolveContactNormalBlock(
         softRatioArr[i] = impulseScale / Max(massScale, 1.0e-5f);
         f32 angRel = 0.0f;
         if(hasB)
-            angRel += Dot(wB.xyz, VectorSingle(cache.points[i].rnB).xyz);
+            angRel += Dot(wB.xyz, VectorSingle(cache.points[i].normalJacobianB).xyz);
         if(hasA)
-            angRel -= Dot(wA.xyz, VectorSingle(cache.points[i].rnACachedSep, 0.0f).xyz);
+            angRel -= Dot(wA.xyz, VectorSingle(cache.points[i].normalJacobianAAndSeparation, 0.0f).xyz);
         vnArr[i] = vnLin + angRel;
     }
 
@@ -1301,14 +1301,14 @@ b8 SolveContactNormalBlock(
 
     if(!cache.blockKValid){
         for(u32 i = 0u; i < pc; ++i){
-            const VectorSingle rnAi(cache.points[i].rnACachedSep, 0.0f);
-            const VectorSingle rnBi(cache.points[i].rnB);
+            const VectorSingle rnAi(cache.points[i].normalJacobianAAndSeparation, 0.0f);
+            const VectorSingle rnBi(cache.points[i].normalJacobianB);
             for(u32 j = i; j < pc; ++j){
                 f32 kij = stepInvMassSum;
                 if(dynA)
-                    kij += Dot(rnAi.xyz, VectorSingle(cache.points[j].invIA_rnA).xyz);
+                    kij += Dot(rnAi.xyz, VectorSingle(cache.points[j].normalImpulseAngularResponseA).xyz);
                 if(dynB)
-                    kij += Dot(rnBi.xyz, VectorSingle(cache.points[j].invIB_rnB).xyz);
+                    kij += Dot(rnBi.xyz, VectorSingle(cache.points[j].normalImpulseAngularResponseB).xyz);
                 cache.blockK[i * 4u + j] = kij;
                 cache.blockK[j * 4u + i] = kij;
             }
@@ -1457,9 +1457,9 @@ b8 SolveContactNormalBlock(
             outAnyApplied = true;
             sumDelta += delta;
             if(dynA)
-                ioWA = ioWA - VectorSingle(cache.points[i].invIA_rnA) * delta;
+                ioWA = ioWA - VectorSingle(cache.points[i].normalImpulseAngularResponseA) * delta;
             if(dynB)
-                ioWB = ioWB + VectorSingle(cache.points[i].invIB_rnB) * delta;
+                ioWB = ioWB + VectorSingle(cache.points[i].normalImpulseAngularResponseB) * delta;
         }
     }
     if(sumDelta != 0.0f){
@@ -1580,7 +1580,7 @@ void SolveContactConstraintCachedWithKinematics(
         mut ContactPointStepCache ptCache = cache.points[i];
         f32 currentSep = 0.0f;
         if(reuseCachedSep){
-            currentSep = ptCache.rnACachedSep.w;
+            currentSep = ptCache.normalJacobianAAndSeparation.w;
         }
         else{
             currentSep = pt.rABaseSep.w + baseDeltaPosN;
@@ -1589,7 +1589,7 @@ void SolveContactConstraintCachedWithKinematics(
                 const VectorSingle rB = VectorSingle(pt.rBRelVel, 0.0f);
                 currentSep += Dot(rB.xyz, rotDeltaNB.xyz) - Dot(rA.xyz, rotDeltaNA.xyz);
             }
-            ptCache.rnACachedSep.w = currentSep;
+            ptCache.normalJacobianAAndSeparation.w = currentSep;
         }
         pointSeps[i] = currentSep;
     }
@@ -1625,8 +1625,8 @@ void SolveContactConstraintCachedWithKinematics(
             ))
                 continue;
 
-            const VectorSingle rnA = VectorSingle(ptCache.rnACachedSep, 0.0f);
-            const VectorSingle rnB = VectorSingle(ptCache.rnB);
+            const VectorSingle rnA = VectorSingle(ptCache.normalJacobianAAndSeparation, 0.0f);
+            const VectorSingle rnB = VectorSingle(ptCache.normalJacobianB);
             f32 angRel = 0.0f;
             if(hasB)
                 angRel += Dot(wB.xyz, rnB.xyz);
@@ -1645,7 +1645,7 @@ void SolveContactConstraintCachedWithKinematics(
                 const VectorSingle p = n * delta;
                 if(dynA){
                     vA = vA - p * c.invMassA;
-                    wA = wA - VectorSingle(ptCache.invIA_rnA) * delta;
+                    wA = wA - VectorSingle(ptCache.normalImpulseAngularResponseA) * delta;
                     if(lockedA){
                         vA = ApplyLinearLocks(vA, flagsA);
                         wA = ApplyAngularLocks(wA, flagsA);
@@ -1653,7 +1653,7 @@ void SolveContactConstraintCachedWithKinematics(
                 }
                 if(dynB){
                     vB = vB + p * c.invMassB;
-                    wB = wB + VectorSingle(ptCache.invIB_rnB) * delta;
+                    wB = wB + VectorSingle(ptCache.normalImpulseAngularResponseB) * delta;
                     if(lockedB){
                         vB = ApplyLinearLocks(vB, flagsB);
                         wB = ApplyAngularLocks(wB, flagsB);
@@ -1721,10 +1721,10 @@ void SolveContactConstraintCachedWithKinematics(
                     c.invMassB,
                     t1,
                     t2,
-                    VectorSingle(ptTan.irt1A, 0.0f),
-                    VectorSingle(ptTan.irt2A, 0.0f),
-                    VectorSingle(ptTan.irt1B, 0.0f),
-                    VectorSingle(ptTan.irt2B, 0.0f),
+                    VectorSingle(ptTan.tangent1ImpulseAngularResponseA, 0.0f),
+                    VectorSingle(ptTan.tangent2ImpulseAngularResponseA, 0.0f),
+                    VectorSingle(ptTan.tangent1ImpulseAngularResponseB, 0.0f),
+                    VectorSingle(ptTan.tangent2ImpulseAngularResponseB, 0.0f),
                     applied.x,
                     applied.y,
                     vA,
@@ -1778,10 +1778,10 @@ void SolveContactConstraintCachedWithKinematics(
                 c.invMassB,
                 t1,
                 t2,
-                VectorSingle(cache.irt1A, 0.0f),
-                VectorSingle(cache.irt2A, 0.0f),
-                VectorSingle(cache.irt1B, 0.0f),
-                VectorSingle(cache.irt2B, 0.0f),
+                VectorSingle(cache.tangent1ImpulseAngularResponseA, 0.0f),
+                VectorSingle(cache.tangent2ImpulseAngularResponseA, 0.0f),
+                VectorSingle(cache.tangent1ImpulseAngularResponseB, 0.0f),
+                VectorSingle(cache.tangent2ImpulseAngularResponseB, 0.0f),
                 applied.x,
                 applied.y,
                 vA,
@@ -1800,12 +1800,12 @@ void SolveContactConstraintCachedWithKinematics(
         if(appliedT != 0.0f){
             anyApplied = true;
             if(dynA){
-                wA = wA - VectorSingle(cache.invIA_n, 0.0f) * appliedT;
+                wA = wA - VectorSingle(cache.twistImpulseAngularResponseA, 0.0f) * appliedT;
                 if(angLockedA)
                     wA = ApplyAngularLocks(wA, flagsA);
             }
             if(dynB){
-                wB = wB + VectorSingle(cache.invIB_n, 0.0f) * appliedT;
+                wB = wB + VectorSingle(cache.twistImpulseAngularResponseB, 0.0f) * appliedT;
                 if(angLockedB)
                     wB = ApplyAngularLocks(wB, flagsB);
             }
@@ -1864,10 +1864,10 @@ void ApplyFrictionVelocityDelta(
     const f32 invMassB,
     const VectorSingle t1,
     const VectorSingle t2,
-    const VectorSingle irt1A,
-    const VectorSingle irt2A,
-    const VectorSingle irt1B,
-    const VectorSingle irt2B,
+    const VectorSingle tangent1ResponseA,
+    const VectorSingle tangent2ResponseA,
+    const VectorSingle tangent1ResponseB,
+    const VectorSingle tangent2ResponseB,
     const f32 appliedFx,
     const f32 appliedFy,
     mut VectorSingle vA,
@@ -1878,7 +1878,7 @@ void ApplyFrictionVelocityDelta(
     const VectorSingle p = t1 * appliedFx + t2 * appliedFy;
     if(dynA){
         vA = vA - p * invMassA;
-        wA = wA - (irt1A * appliedFx + irt2A * appliedFy);
+        wA = wA - (tangent1ResponseA * appliedFx + tangent2ResponseA * appliedFy);
         if(lockedA){
             vA = ApplyLinearLocks(vA, flagsA);
             wA = ApplyAngularLocks(wA, flagsA);
@@ -1886,7 +1886,7 @@ void ApplyFrictionVelocityDelta(
     }
     if(dynB){
         vB = vB + p * invMassB;
-        wB = wB + (irt1B * appliedFx + irt2B * appliedFy);
+        wB = wB + (tangent1ResponseB * appliedFx + tangent2ResponseB * appliedFy);
         if(lockedB){
             vB = ApplyLinearLocks(vB, flagsB);
             wB = ApplyAngularLocks(wB, flagsB);
@@ -2000,7 +2000,7 @@ b8 ProjectContactConstraintPositionWithKinematics(
             if(linLockedA)
                 dpA = ApplyLinearLocks(dpA, flagsA);
             deltaPosA = deltaPosA - dpA;
-            VectorSingle dThA = -VectorSingle(ptCache.invIA_rnA) * corrImpulse;
+            VectorSingle dThA = -VectorSingle(ptCache.normalImpulseAngularResponseA) * corrImpulse;
             if(angLockedA)
                 dThA = ApplyAngularLocks(dThA, flagsA);
             deltaRotA = IntegrateDeltaQuaternion(deltaRotA, dThA, 1.0f);
@@ -2010,7 +2010,7 @@ b8 ProjectContactConstraintPositionWithKinematics(
             if(linLockedB)
                 dpB = ApplyLinearLocks(dpB, flagsB);
             deltaPosB = deltaPosB + dpB;
-            VectorSingle dThB = VectorSingle(ptCache.invIB_rnB) * corrImpulse;
+            VectorSingle dThB = VectorSingle(ptCache.normalImpulseAngularResponseB) * corrImpulse;
             if(angLockedB)
                 dThB = ApplyAngularLocks(dThB, flagsB);
             deltaRotB = IntegrateDeltaQuaternion(deltaRotB, dThB, 1.0f);
@@ -2122,9 +2122,9 @@ void ApplyRestitutionContactConstraintCached(
         const ContactPointStepCache ptCache = cache.points[i];
         f32 angRel = 0.0f;
         if(hasB)
-            angRel += Dot(wB.xyz, VectorSingle(ptCache.rnB).xyz);
+            angRel += Dot(wB.xyz, VectorSingle(ptCache.normalJacobianB).xyz);
         if(hasA)
-            angRel -= Dot(wA.xyz, VectorSingle(ptCache.rnACachedSep, 0.0f).xyz);
+            angRel -= Dot(wA.xyz, VectorSingle(ptCache.normalJacobianAAndSeparation, 0.0f).xyz);
         const f32 vn = vnLin + angRel;
         const f32 impulse = NwbPhysicsComputeContactRestitutionImpulse(vn, relVel, pt.normalMass, restitution, restitutionThreshold, pt.totalNormalImpulse, pt.restitutionImpulse, c.maxNormalImpulse);
         if(impulse > 0.0f){
@@ -2134,7 +2134,7 @@ void ApplyRestitutionContactConstraintCached(
             const VectorSingle p = n * impulse;
             if(dynA){
                 vA = vA - p * c.invMassA;
-                wA = wA - VectorSingle(ptCache.invIA_rnA) * impulse;
+                wA = wA - VectorSingle(ptCache.normalImpulseAngularResponseA) * impulse;
                 if(lockedA){
                     vA = ApplyLinearLocks(vA, flagsA);
                     wA = ApplyAngularLocks(wA, flagsA);
@@ -2142,7 +2142,7 @@ void ApplyRestitutionContactConstraintCached(
             }
             if(dynB){
                 vB = vB + p * c.invMassB;
-                wB = wB + VectorSingle(ptCache.invIB_rnB) * impulse;
+                wB = wB + VectorSingle(ptCache.normalImpulseAngularResponseB) * impulse;
                 if(lockedB){
                     vB = ApplyLinearLocks(vB, flagsB);
                     wB = ApplyAngularLocks(wB, flagsB);

@@ -216,7 +216,7 @@ struct ActiveEnumEvalContext{
     usize evaluatedCount = 0u;
 };
 
-inline thread_local const ActiveEnumEvalContext* s_ActiveEnumCtx = nullptr;
+inline thread_local const ActiveEnumEvalContext* g_ActiveEnumContext = nullptr;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -313,10 +313,10 @@ b8 IsValidScopedEnumTemplateArg(const Expr* const expr, const SymbolTable& symbo
 b8 TryEvaluateEnumEntryConstant(const EnumDecl& ed, const MStringView targetEntry, const SymbolTable& symbols, const u32 depth, i64& outVal)noexcept{
     if(depth > 16u)
         return false;
-    if(__hidden_adhd_const_eval::s_ActiveEnumCtx && __hidden_adhd_const_eval::s_ActiveEnumCtx->enumDecl == &ed){
-        for(usize k = 0u; k < __hidden_adhd_const_eval::s_ActiveEnumCtx->evaluatedCount; ++k){
+    if(__hidden_adhd_const_eval::g_ActiveEnumContext && __hidden_adhd_const_eval::g_ActiveEnumContext->enumDecl == &ed){
+        for(usize k = 0u; k < __hidden_adhd_const_eval::g_ActiveEnumContext->evaluatedCount; ++k){
             if(ed.entries[k].name == targetEntry){
-                outVal = __hidden_adhd_const_eval::s_ActiveEnumCtx->evaluatedValues[k];
+                outVal = __hidden_adhd_const_eval::g_ActiveEnumContext->evaluatedValues[k];
                 return true;
             }
         }
@@ -325,7 +325,7 @@ b8 TryEvaluateEnumEntryConstant(const EnumDecl& ed, const MStringView targetEntr
 
     constexpr usize s_MaxCachedEntries = 256u;
     Array<i64, s_MaxCachedEntries> cachedValues{};
-    const __hidden_adhd_const_eval::ActiveEnumEvalContext* prevCtx = __hidden_adhd_const_eval::s_ActiveEnumCtx;
+    const __hidden_adhd_const_eval::ActiveEnumEvalContext* prevCtx = __hidden_adhd_const_eval::g_ActiveEnumContext;
     __hidden_adhd_const_eval::ActiveEnumEvalContext localCtx{ &ed, cachedValues.data(), 0u };
 
     const auto* underlying = BuiltinTypeSemantics::FindBuiltinScalarType(ed.sizeTypeName);
@@ -336,9 +336,9 @@ b8 TryEvaluateEnumEntryConstant(const EnumDecl& ed, const MStringView targetEntr
         i64 curVal = 0;
         if(entry.valueExpr){
             localCtx.evaluatedCount = idx < s_MaxCachedEntries ? idx : s_MaxCachedEntries;
-            __hidden_adhd_const_eval::s_ActiveEnumCtx = &localCtx;
+            __hidden_adhd_const_eval::g_ActiveEnumContext = &localCtx;
             const b8 evalOk = TryEvaluateExprConstant(entry.valueExpr, symbols, depth + 1u, &ed, curVal);
-            __hidden_adhd_const_eval::s_ActiveEnumCtx = prevCtx;
+            __hidden_adhd_const_eval::g_ActiveEnumContext = prevCtx;
             if(!evalOk)
                 return false;
         }

@@ -386,7 +386,7 @@ void VerifyPhysicsEdgeCases_GpuStructParityAndAssetParentCodec(){
     EXPECT_FALSE(badCfg.validatePayload());
 }
 
-void VerifyPhysicsEdgeCases_Phase2BGpuParityAndPacking(){
+void VerifyPhysicsEdgeCases_GpuParityAndPacking(){
     {
         PhysicsWorld pw;
         BodyDef stBd;
@@ -542,7 +542,7 @@ void VerifyPhysicsEdgeCases_Phase2BGpuParityAndPacking(){
     }
 }
 
-void VerifyPhysicsEdgeCases_Phase2BGpuResidentSubsystemsAndColoring(){
+void VerifyPhysicsEdgeCases_GpuResidentSubsystemsAndColoring(){
     {
         SoftBody sbBs;
         SoftBodyParticle p0;
@@ -694,7 +694,7 @@ void VerifyPhysicsEdgeCases_Phase2BGpuResidentSubsystemsAndColoring(){
     }
 }
 
-void VerifyPhysicsEdgeCases_Wave4CGpuExportAndSoftBodyMesh(){
+void VerifyPhysicsEdgeCases_GpuExportAndSoftBodyMesh(){
     const Mesh emptyMesh(Name("unit/physics/wave4c_empty_mesh"));
     {
         CapturingLogger logger = CapturingLogger();
@@ -925,7 +925,7 @@ void VerifyPhysicsEdgeCases_Wave4CGpuExportAndSoftBodyMesh(){
     }
 }
 
-void VerifyPhysicsEdgeCases_Wave4GpuParityAndFixes(){
+void VerifyPhysicsEdgeCases_GpuMeshBoundsAndBodyOutputParity(){
     {
         EXPECT_EQ(size_of<GpuPhysicsWarmCacheEntry>(), cast<usize>(80u));
         EXPECT_EQ(s_GpuJointFlagBroken, 0x80u);
@@ -970,7 +970,7 @@ void VerifyPhysicsEdgeCases_Wave4GpuParityAndFixes(){
     }
 }
 
-void VerifyPhysicsEdgeCases_Wave3BGpuSubsystems(){
+void VerifyPhysicsEdgeCases_GpuForceFieldPackingAndSoftBodyColoring(){
     {
         ForceField vf;
         vf.initVectorFieldGrid(Aabb3D(VectorSingle(-1.0f), VectorSingle(1.0f)), 2u, 3u, 4u);
@@ -1173,11 +1173,11 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, GpuWorldStepAdmission, VerifyPhysicsEdgeCases_G
 NWB_ADHD_GTEST(PhysicsEdgeCases, RigidVelocityStepParity, VerifyPhysicsEdgeCases_RigidVelocityStepParity)
 NWB_ADHD_GTEST(PhysicsEdgeCases, GpuLayoutAndEcsCpuFallbackContract, VerifyPhysicsEdgeCases_GpuLayoutAndEcsCpuFallbackContract)
 NWB_ADHD_GTEST(PhysicsEdgeCases, GpuStructParityAndAssetParentCodec, VerifyPhysicsEdgeCases_GpuStructParityAndAssetParentCodec)
-NWB_ADHD_GTEST(PhysicsEdgeCases, Phase2BGpuParityAndPacking, VerifyPhysicsEdgeCases_Phase2BGpuParityAndPacking)
-NWB_ADHD_GTEST(PhysicsEdgeCases, Phase2BGpuResidentSubsystemsAndColoring, VerifyPhysicsEdgeCases_Phase2BGpuResidentSubsystemsAndColoring)
-NWB_ADHD_GTEST(PhysicsEdgeCases, Wave4CGpuExportAndSoftBodyMesh, VerifyPhysicsEdgeCases_Wave4CGpuExportAndSoftBodyMesh)
-NWB_ADHD_GTEST(PhysicsEdgeCases, Wave3BGpuSubsystems, VerifyPhysicsEdgeCases_Wave3BGpuSubsystems)
-NWB_ADHD_GTEST(PhysicsEdgeCases, Wave4GpuParityAndFixes, VerifyPhysicsEdgeCases_Wave4GpuParityAndFixes)
+NWB_ADHD_GTEST(PhysicsEdgeCases, GpuParityAndPacking, VerifyPhysicsEdgeCases_GpuParityAndPacking)
+NWB_ADHD_GTEST(PhysicsEdgeCases, GpuResidentSubsystemsAndColoring, VerifyPhysicsEdgeCases_GpuResidentSubsystemsAndColoring)
+NWB_ADHD_GTEST(PhysicsEdgeCases, GpuExportAndSoftBodyMesh, VerifyPhysicsEdgeCases_GpuExportAndSoftBodyMesh)
+NWB_ADHD_GTEST(PhysicsEdgeCases, GpuForceFieldPackingAndSoftBodyColoring, VerifyPhysicsEdgeCases_GpuForceFieldPackingAndSoftBodyColoring)
+NWB_ADHD_GTEST(PhysicsEdgeCases, GpuMeshBoundsAndBodyOutputParity, VerifyPhysicsEdgeCases_GpuMeshBoundsAndBodyOutputParity)
 NWB_ADHD_GTEST(PhysicsEdgeCases, GpuReadbackUpdatesDoubleBodyOrigin, VerifyPhysicsEdgeCases_GpuReadbackUpdatesDoubleBodyOrigin)
 NWB_ADHD_GTEST(PhysicsEdgeCases, GpuEventsTrackGenerationsAndBothSensorDirections, VerifyPhysicsEdgeCases_GpuEventsTrackGenerationsAndBothSensorDirections)
 

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Dict, Iterable
 
-LIT_A = "A"
+LIT_ASCII_UPPERCASE_A = "A"
 
 LIT_UTF_8 = "utf-8"
 
@@ -17,8 +17,8 @@ NAME_HASH_LANE_SEEDS = (FNV64_OFFSET_BASIS, FNV64_OFFSET_BASIS ^ 0x0123456789ABC
 def debug_name_hash_token(text: str) -> str:
     lanes = list(NAME_HASH_LANE_SEEDS)
     for byte in text.encode(LIT_UTF_8):
-        if ord(LIT_A) <= byte <= ord("Z"):
-            byte += ord("a") - ord(LIT_A)
+        if ord(LIT_ASCII_UPPERCASE_A) <= byte <= ord("Z"):
+            byte += ord("a") - ord(LIT_ASCII_UPPERCASE_A)
         elif byte == ord("\\"):
             byte = ord("/")
         for index, lane in enumerate(lanes):

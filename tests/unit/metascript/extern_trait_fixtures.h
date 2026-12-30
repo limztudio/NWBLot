@@ -81,11 +81,11 @@ struct UnsyncVectorHolder{
     {}
 };
 
-inline constexpr ::usize kFixtureFixedCap = 5u;
+inline constexpr ::usize s_FixtureFixedCapacity = 5u;
 
 struct FixedCapFixture{
-    ::Array<::u32, kFixtureFixedCap * 2u> values;
-    ::FixedVector<::u32, kFixtureFixedCap + 3u> items;
+    ::Array<::u32, s_FixtureFixedCapacity * 2u> values;
+    ::FixedVector<::u32, s_FixtureFixedCapacity + 3u> items;
 };
 
 template<typename T>

@@ -363,7 +363,7 @@ namespace GpuSpanDetail{
             return (idx < self().texels.size()) ? (self().texels.data() + idx) : nullptr;
         }
 
-        [[nodiscard]] static T& fallbackTexel()noexcept{
+        [[nodiscard]] static T& FallbackTexel()noexcept{
             thread_local ValueT s_Fallback{};
             s_Fallback = ValueT{};
             return s_Fallback;
@@ -375,7 +375,7 @@ namespace GpuSpanDetail{
         [[nodiscard]] T& operator[](const CoordT& coord)const noexcept{
             if(T* const p = resolveTexelPtr(coord))
                 return *p;
-            return fallbackTexel();
+            return FallbackTexel();
         }
 
         template<typename CoordT>

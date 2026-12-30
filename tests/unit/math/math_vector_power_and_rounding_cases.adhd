@@ -259,7 +259,7 @@ void VerifyMath_MultiplyExpressionsPreserveCompilerRoundingPolicyAndSignedZero()
     for(usize lane = 0u; lane < 4u; ++lane){
         ScopedTestTrace trace(lane);
         EXPECT_EQ(GetSingleLaneBits(sum, lane), bit_cast<u32>(ScalarMultiplyAddReference<f32>(first[lane], second[lane], addend[lane])));
-        EXPECT_EQ(GetSingleLaneBits(subtraction, lane), bit_cast<u32>(LegacyNegativeMultiplySubtractExpression(first[lane], second[lane], difference[lane])));
+        EXPECT_EQ(GetSingleLaneBits(subtraction, lane), bit_cast<u32>(ScalarSubtractProduct(first[lane], second[lane], difference[lane])));
     }
 }
 
@@ -423,7 +423,7 @@ void VerifyMath_DoubleVectorRetainsPrecisionCancellationSubnormalsAndSignedZero(
         const u64 expectedExpression = bit_cast<u64>(ScalarMultiplyAddReference<f64>(firstLane, secondLane, addendLane));
         EXPECT_EQ(GetDoubleLaneBits(expression, lane), expectedExpression);
         EXPECT_EQ(GetDoubleLaneBits(namedExpression, lane), expectedExpression);
-        EXPECT_EQ(GetDoubleLaneBits(separate, lane), bit_cast<u64>(LegacyDoubleMultiplyThenAdd(firstLane, secondLane, addendLane)));
+        EXPECT_EQ(GetDoubleLaneBits(separate, lane), bit_cast<u64>(ScalarDoubleMultiplyThenAdd(firstLane, secondLane, addendLane)));
     }
 
     const f64 sub1 = bit_cast<f64>(cast<u64>(1u));

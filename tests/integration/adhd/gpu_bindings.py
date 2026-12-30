@@ -3,7 +3,7 @@ import pathlib
 from .toolchain import REPO_ROOT, compile_and_run_cxx, compile_slang_spirv, resolve_cxx_compiler, run_adhd_compiler
 
 
-def run_seamless_gpu_end_to_end_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+def run_gpu_resource_bindings_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
 
     work = root / "seamless_gpu_e2e"
     src_root = work / "src"
@@ -326,7 +326,7 @@ def run_seamless_gpu_end_to_end_cli_tests(compiler: pathlib.Path, root: pathlib.
         compile_and_run_cxx([driver_cpp, out_dir / 'seamless_fx.adhd.cpp'], out_dir, driver_exe, run_cwd=out_dir, label='C++ harness')
 
 
-def run_seamless_high_leverage_end_to_end_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+def run_cpu_lanes_and_pipeline_dispatch_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
 
     work = root / "seamless_hl_e2e"
     src_root = work / "src"
@@ -334,8 +334,8 @@ def run_seamless_high_leverage_end_to_end_cli_tests(compiler: pathlib.Path, root
     src_root.mkdir(parents=True)
     out_dir.mkdir(parents=True)
 
-    hl_adhd = src_root / "hl_fx.adhd"
-    hl_adhd.write_text(
+    pipeline_source = src_root / "hl_fx.adhd"
+    pipeline_source.write_text(
         "class HlPipeState{\r\n"
         "    public GpuSpan<u32> dst;\r\n"
         "    public u32 bias = 0u;\r\n"
@@ -438,7 +438,7 @@ def run_seamless_high_leverage_end_to_end_cli_tests(compiler: pathlib.Path, root
     (out_dir / "impl").mkdir(parents=True, exist_ok=True)
     (out_dir / "impl" / "global.adhd.h").write_text("#pragma once\n", encoding="utf-8")
 
-    compile_res = run_adhd_compiler(compiler, ['--input', str(hl_adhd), '--output', str(out_dir), '--namespace', 'NWB::Impl::HighLeverage', '--include-dir', str(src_root), '--cpp-include-dir', str(out_dir)], cwd=work)
+    compile_res = run_adhd_compiler(compiler, ['--input', str(pipeline_source), '--output', str(out_dir), '--namespace', 'NWB::Impl::HighLeverage', '--include-dir', str(src_root), '--cpp-include-dir', str(out_dir)], cwd=work)
     if compile_res.returncode != 0:
         raise AssertionError(f"compiling hl_fx.adhd failed:\n{compile_res.stdout}\n{compile_res.stderr}")
 

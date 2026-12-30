@@ -39,7 +39,7 @@ const StringView s_SkeletonJointRight = "right";
 
 
 class ModelMetadata{
-    private HeapStorage m_metadataArena = HeapStorage(s_AssetCaseTestsModelCookMetadataMetadata);
+    private HeapStorage m_metadataArena = HeapStorage(s_AssetCaseTestsModelCookMetadataArena);
     private TestValueSlot<MetascriptValue> m_assetStorage;
     private mut MetascriptValue m_asset;
     public ModelCookEntry entry;

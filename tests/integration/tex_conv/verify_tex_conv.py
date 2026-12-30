@@ -12,15 +12,15 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "common"))
 
-from image_fixtures import TextureImageFixtures, LIT_A, LIT_B, LIT_G, LIT_R, LIT_Y, EXR_UINT, EXR_FLOAT  # noqa: E402
+from image_fixtures import TextureImageFixtures, LIT_ALPHA_CHANNEL, LIT_BLUE_CHANNEL, LIT_GREEN_CHANNEL, LIT_RED_CHANNEL, LIT_LUMINANCE_CHANNEL, EXR_UINT, EXR_FLOAT  # noqa: E402
 from prepared_texture_reader import (PreparedTextureReader, LIT_METADATA_SUFFIX, LIT_FORMAT, LIT_DIMENSION, LIT_ALPHA_MODE, LIT_CUBE, LIT_VOLUME, LIT_ALPHA_CONSTANT, LIT_MIPS)  # noqa: E402
 
 LIT_BACKUP_SUFFIX = ".old"
 LIT_TEXTURE_SUFFIX = ".tex"
 
 LIT_FORCE = "--force"
-LIT_CUBE_2 = "--cube"
-LIT_VOLUME_2 = "--volume"
+LIT_CUBE_OPTION = "--cube"
+LIT_VOLUME_OPTION = "--volume"
 LIT_OUTPUT = "--output"
 LIT_ORIGINAL_MASK = "original_mask"
 LIT_MASK = "mask"
@@ -104,8 +104,8 @@ def verify_publication_failure_preserves_outputs(executable: str, source_path: p
 
 def run_conversion(executable: str, output_dir: pathlib.Path, name: str, inputs: tuple[pathlib.Path, ...], *options: str) -> pathlib.Path:
     base = output_dir / name
-    mode = tuple(option for option in options if option in (LIT_CUBE_2, LIT_VOLUME_2))
-    remaining = tuple(option for option in options if option not in (LIT_CUBE_2, LIT_VOLUME_2))
+    mode = tuple(option for option in options if option in (LIT_CUBE_OPTION, LIT_VOLUME_OPTION))
+    remaining = tuple(option for option in options if option not in (LIT_CUBE_OPTION, LIT_VOLUME_OPTION))
     command = [executable, *mode, *(str(path) for path in inputs), *remaining, LIT_FORCE, LIT_OUTPUT, str(base)]
     result = subprocess.run(command, cwd=output_dir, text=True, capture_output=True)
     if result.returncode != 0:
@@ -163,7 +163,7 @@ def main() -> int:
     checker = tuple(((x * 37 + y * 11) & 255, (x * 17 + y * 53) & 255, (x * 71 + y * 29) & 255, 255 if (x + y) % 3 else 128) for y in range(5) for x in range(7))
     source_path = output_dir / "checker.png"
     TextureImageFixtures.write_png_pixels(source_path, 7, 5, 6, checker)
-    for arguments in ((), (str(source_path), LIT_VOLUME_2, str(source_path))):
+    for arguments in ((), (str(source_path), LIT_VOLUME_OPTION, str(source_path))):
         invalid_modes = subprocess.run([args.tex_conv, *arguments], cwd=output_dir, text=True, capture_output=True)
         if invalid_modes.returncode != 1 or "provide exactly one of a 2D input, --cube, or --volume" not in invalid_modes.stdout + invalid_modes.stderr:
             raise AssertionError(f"invalid input modes were not rejected: {arguments}\n{invalid_modes.stdout}\n{invalid_modes.stderr}")
@@ -193,7 +193,7 @@ def main() -> int:
         value = 255 if index == 2 else 0
         TextureImageFixtures.write_png_pixels(path, 1, 1, 6, ((value, value, value, 255),))
         pulse_paths.append(path)
-    pulse = run_conversion(args.tex_conv, output_dir, "pulse", tuple(pulse_paths), LIT_VOLUME_2, LIT_LINEAR)
+    pulse = run_conversion(args.tex_conv, output_dir, "pulse", tuple(pulse_paths), LIT_VOLUME_OPTION, LIT_LINEAR)
     for level, count in ((1, 2), (2, 1)):
         require_pixels(decode_pixels(args.prepared_decode, pulse, level), ((0.2, 0.2, 0.2, 1.0),) * count)
 
@@ -238,7 +238,7 @@ def main() -> int:
     radiance_pixels = ((4.5, 0.25, 1.5, 1.0),) * 8
     TextureImageFixtures.write_radiance_hdr_pixels(radiance_path, 4, 2, radiance_pixels)
     mixed_original = (prepared.with_suffix(LIT_METADATA_SUFFIX).read_bytes(), prepared.read_bytes())
-    mixed = subprocess.run([args.tex_conv, LIT_VOLUME_2, str(gray), str(radiance_path), LIT_FORCE, LIT_OUTPUT, str(prepared.with_suffix(LIT_METADATA_SUFFIX))], cwd=output_dir, text=True, capture_output=True)
+    mixed = subprocess.run([args.tex_conv, LIT_VOLUME_OPTION, str(gray), str(radiance_path), LIT_FORCE, LIT_OUTPUT, str(prepared.with_suffix(LIT_METADATA_SUFFIX))], cwd=output_dir, text=True, capture_output=True)
     if mixed.returncode != 1:
         raise AssertionError(f"mixed HDR and LDR volume was accepted\n{mixed.stdout}\n{mixed.stderr}")
     if (prepared.with_suffix(LIT_METADATA_SUFFIX).read_bytes(), prepared.read_bytes()) != mixed_original:
@@ -270,7 +270,7 @@ def main() -> int:
         require_pixels(decode_pixels(args.prepared_decode, result), tuple(expected), absolute=0.025, relative=0.05)
 
     equal = tuple((value,) * 4 for value in (0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 0.25))
-    exr_cases = (("equal_rgba_constant", ((0.5,) * 4,) * 8, (LIT_A, LIT_B, LIT_G, LIT_R), 2), ("equal_rgba_varying", equal, (LIT_A, LIT_B, LIT_G, LIT_R), 3), ("single_luminance", equal, (LIT_Y,), 0))
+    exr_cases = (("equal_rgba_constant", ((0.5,) * 4,) * 8, (LIT_ALPHA_CHANNEL, LIT_BLUE_CHANNEL, LIT_GREEN_CHANNEL, LIT_RED_CHANNEL), 2), ("equal_rgba_varying", equal, (LIT_ALPHA_CHANNEL, LIT_BLUE_CHANNEL, LIT_GREEN_CHANNEL, LIT_RED_CHANNEL), 3), ("single_luminance", equal, (LIT_LUMINANCE_CHANNEL,), 0))
     for name, pixels, channels, alpha_mode in exr_cases:
         path = output_dir / f"{name}.exr"
         TextureImageFixtures.write_openexr(path, pixels, channels)

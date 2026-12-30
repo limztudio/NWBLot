@@ -130,7 +130,7 @@ VectorSingle ClampDebugVectorLength(const VectorSingle v, const f32 maxLen){
     return v * (Rsqrt(lenSq) * maxLen);
 }
 
-b8 ScaleAndClampDebugVector(const VectorSingle v, const f32 scale, const f32 minSq, const f32 maxLen, mut VectorSingle outScaled, mut f32 outOutLen){
+b8 ScaleAndClampDebugVector(const VectorSingle v, const f32 scale, const f32 minSq, const f32 maxLen, mut VectorSingle outScaled, mut f32 outScaledLength){
     const VectorSingle rawSqVec = VectorSingle(LengthSq(VectorSingle(v, 0.0f).xyz));
     if(!IsFinite(rawSqVec) || rawSqVec.x <= minSq)
         return false;
@@ -139,11 +139,11 @@ b8 ScaleAndClampDebugVector(const VectorSingle v, const f32 scale, const f32 min
     if(scaledSq > maxLen * maxLen){
         const f32 invRawLen = Rsqrt(rawSqVec).x;
         outScaled = v * (invRawLen * maxLen);
-        outOutLen = maxLen;
+        outScaledLength = maxLen;
     }
     else{
         outScaled = v * scale;
-        outOutLen = Sqrt(VectorSingle(scaledSq)).x;
+        outScaledLength = Sqrt(VectorSingle(scaledSq)).x;
     }
     return true;
 }

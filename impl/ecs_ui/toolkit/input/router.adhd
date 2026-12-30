@@ -506,7 +506,7 @@ class InputRouter : NoCopy{
             this.m_hoverState.forgetSource();
     }
     private Optional<const HitTarget> findHitTarget(const Point position)const{
-        const Expected<usize> hitIndex = FindRouterHitTargetIndexIndexed(this.m_targetTable.targets(), this.m_targetTable.lookup(), this.m_popupState.records(), this.m_targetTable.spatialIndex(), position);
+        const Expected<usize> hitIndex = FindRouterHitTarget(this.m_targetTable.targets(), this.m_targetTable.lookup(), this.m_popupState.records(), this.m_targetTable.spatialIndex(), position);
         if(!hitIndex.has_value())
             return Optional<const HitTarget>();
         return Optional<const HitTarget>(this.m_targetTable.targets()[hitIndex.value()]);
@@ -656,7 +656,7 @@ class InputRouter : NoCopy{
     private void routeCommand(const InputEvent event, mut InputRoutingResult result){
         b8 dismissedPopup = false;
         PopupDismissRequest popupDismissal;
-        RouteRouterCommand(
+        RouteInputCommand(
             this.m_targetTable.targets(),
             this.m_targetTable.lookup(),
             this.m_windowFocused,

@@ -78,7 +78,7 @@ NWB_ADHD_GTEST(EcsGraphics, GraphicsRuntimeShaderInvalidationBus, VerifyGraphics
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyWave2PipelineStateKeyHashingAndRtConfig(){
+void VerifyPipelineStateKeyHashingAndRayTracingConfig(){
     FramebufferInfo fbA;
     fbA.addColorFormat(Format::RGBA16_FLOAT);
     fbA.depthFormat = Format::D32;
@@ -199,10 +199,10 @@ void VerifyWave2PipelineStateKeyHashingAndRtConfig(){
     EXPECT_EQ(logger.errorCount(), 0u);
 }
 
-NWB_ADHD_GTEST(EcsGraphics, Wave2PipelineStateKeyHashingAndRtConfig, VerifyWave2PipelineStateKeyHashingAndRtConfig)
+NWB_ADHD_GTEST(EcsGraphics, PipelineStateKeyHashingAndRayTracingConfig, VerifyPipelineStateKeyHashingAndRayTracingConfig)
 
 
-void VerifyWave3ARayTracingSbtBuilderAndIndirect(){
+void VerifyRayTracingSbtBuilderAndIndirectDispatch(){
     EXPECT_EQ(size_of<RayTracingDispatchRaysIndirectArguments>(), 12u);
     RayTracingDispatchRaysIndirectArguments indirectArgs;
     indirectArgs.setDimensions(320u, 240u, 2u);
@@ -303,13 +303,13 @@ void VerifyWave3ARayTracingSbtBuilderAndIndirect(){
     EXPECT_EQ(logger.errorCount(), 0u);
 }
 
-NWB_ADHD_GTEST(EcsGraphics, Wave3ARayTracingSbtBuilderAndIndirect, VerifyWave3ARayTracingSbtBuilderAndIndirect)
+NWB_ADHD_GTEST(EcsGraphics, RayTracingSbtBuilderAndIndirectDispatch, VerifyRayTracingSbtBuilderAndIndirectDispatch)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyWave5BTexturesAndMultiTlas(){
+void VerifyTexturesAndMultipleTlasBindings(){
     EXPECT_EQ(s_DefaultBindlessHeapAbi.sampledImage1DBinding, 9u);
     EXPECT_EQ(s_DefaultBindlessHeapAbi.sampledImage2DMSBinding, 10u);
     EXPECT_EQ(s_DefaultBindlessHeapAbi.sampledImageCubeArrayBinding, 11u);
@@ -399,7 +399,7 @@ void VerifyWave5BTexturesAndMultiTlas(){
     EXPECT_NE(gfxCache.findMeshlet(asId, msId, psId, "default", 9u, false, 0u).value().identity(), gfxCache.findMeshlet(asId, msId, psId, "default", 9u, true, 0u).value().identity());
 }
 
-NWB_ADHD_GTEST(EcsGraphics, Wave5BTexturesAndMultiTlas, VerifyWave5BTexturesAndMultiTlas)
+NWB_ADHD_GTEST(EcsGraphics, TexturesAndMultipleTlasBindings, VerifyTexturesAndMultipleTlasBindings)
 
 void VerifyInvalidStageKeysCannotAcquireOrReplacePipelines(){
     HeapStorage storage(Name("unit/ecs_graphics/invalid_stage_keys"));
@@ -471,7 +471,7 @@ void VerifyComputeWaveSizePrefersSupportedWidthsWithoutOverridingRequirements(){
 
 NWB_ADHD_GTEST(EcsGraphics, ComputeWaveSizePreference, VerifyComputeWaveSizePrefersSupportedWidthsWithoutOverridingRequirements)
 
-void VerifyWave5CSpecConstantsAndWaveSizeRuntime(){
+void VerifySpecializationConstantsAndWaveSizeRuntime(){
     const ShaderSpecialization bTrue = MakeShaderSpecBool(0u, true);
     const ShaderSpecialization bFalse = MakeShaderSpecBool(0u, false);
     const ShaderSpecialization iNeg = MakeShaderSpecI32(2u, -7);
@@ -649,7 +649,7 @@ void VerifyWave5CSpecConstantsAndWaveSizeRuntime(){
     EXPECT_EQ(logger.errorCount(), 0u);
 }
 
-NWB_ADHD_GTEST(EcsGraphics, Wave5CSpecConstantsAndWaveSizeRuntime, VerifyWave5CSpecConstantsAndWaveSizeRuntime)
+NWB_ADHD_GTEST(EcsGraphics, SpecializationConstantsAndWaveSizeRuntime, VerifySpecializationConstantsAndWaveSizeRuntime)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -346,8 +346,8 @@ b8 ShadowPrepareResourcePlanner::prepare(const ShadowPrepareResourceInputs input
         if(softwareBvhBuildStateSetResult.has_value())
             softwareBvhBuildStateSet = softwareBvhBuildStateSetResult.value();
     }
-    const b8 softwareBvhBuildStateStatesGraphOwned = softwareBvhBuildStateSet.valid();
-    if(!softwareBvhBuildStateStatesGraphOwned){
+    const b8 graphOwnsSoftwareBvhBuildState = softwareBvhBuildStateSet.valid();
+    if(!graphOwnsSoftwareBvhBuildState){
         for(const GpuGraphResourceId resource : inputs.softwareBvhBuildStateResources){
             result.resourceUses.push_back(ReadWriteUse(resource, ResourceStates::UnorderedAccess));
         }
@@ -356,7 +356,7 @@ b8 ShadowPrepareResourcePlanner::prepare(const ShadowPrepareResourceInputs input
     softwareBvhBuildStateSetUse.resourceSet = softwareBvhBuildStateSet;
     softwareBvhBuildStateSetUse.requiredState = ResourceStates::UnorderedAccess;
     softwareBvhBuildStateSetUse.access = GpuTaskResourceAccess::ReadWrite;
-    if(softwareBvhBuildStateStatesGraphOwned)
+    if(graphOwnsSoftwareBvhBuildState)
         result.resourceSetUses[result.resourceSetUseCount++] = softwareBvhBuildStateSetUse;
 
     if(inputs.rayTracingShadowResources.sceneTlas.valid()){

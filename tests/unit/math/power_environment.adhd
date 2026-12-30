@@ -27,10 +27,10 @@ extern VectorDouble DoubleMultiplyAddExpression(const VectorDouble first, const 
 extern VectorDouble DoubleMultiplyThenAdd(const VectorDouble first, const VectorDouble second, const VectorDouble addend);
 
 [cpp_name("::NWB::Tests::MathCases::ReferenceSeparateProduct")]
-extern f64 LegacyDoubleMultiplyThenAdd(const f64 first, const f64 second, const f64 addend);
+extern f64 ScalarDoubleMultiplyThenAdd(const f64 first, const f64 second, const f64 addend);
 
 [cpp_name("::NWB::Tests::MathCases::ReferenceNegativeProduct")]
-extern f32 LegacyNegativeMultiplySubtractExpression(const f32 first, const f32 second, const f32 addend);
+extern f32 ScalarSubtractProduct(const f32 first, const f32 second, const f32 addend);
 
 [cpp_name("NWB_GTEST_POWER_STATUS_CASE")]
 extern registration GoogleTestPowerStatusCase(suite, caseName, verifier);

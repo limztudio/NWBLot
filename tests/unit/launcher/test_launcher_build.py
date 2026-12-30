@@ -43,7 +43,7 @@ from launcher.host import HostProbe
 from launcher.profile import ProfileSessionController
 
 LIT_START_PROFILE_SESSION = "start_profile_session"
-LIT_BUILD_2 = "--build"
+LIT_BUILD_OPTION = "--build"
 LIT_APPLICATION_ARGUMENT = "application argument"
 LIT_COOLSTUFF = "CoolStuff"
 LIT_EMPTY = "--"
@@ -86,7 +86,7 @@ class LauncherBuildBoundaryTests(LauncherTestCase):
         commands = [call.args[0] for call in self.process.call_args_list]
         self.assertEqual(2, len(commands))
         self.assertEqual(str(custom), commands[0][commands[0].index("-B") + 1])
-        self.assertEqual(str(custom), commands[1][commands[1].index(LIT_BUILD_2) + 1])
+        self.assertEqual(str(custom), commands[1][commands[1].index(LIT_BUILD_OPTION) + 1])
         self.assertFalse(custom.exists())
         self.assertEqual(caller_existed, caller_directory.exists())
         self.popen.assert_not_called()
@@ -116,7 +116,7 @@ class LauncherBuildBoundaryTests(LauncherTestCase):
                     LauncherCli.main([*invocation, *self.arguments])
                 self.assertEqual(23, failure.exception.code)
                 self.assertEqual(1, self.process.call_count)
-                self.assertNotIn(LIT_BUILD_2, self.process.call_args.args[0])
+                self.assertNotIn(LIT_BUILD_OPTION, self.process.call_args.args[0])
                 self.profile_build.assert_not_called()
                 self.popen.assert_not_called()
 
@@ -131,7 +131,7 @@ class LauncherBuildBoundaryTests(LauncherTestCase):
                     LauncherCli.main([*invocation, *self.arguments])
                 self.assertEqual(37, failure.exception.code)
                 self.assertEqual(2, self.process.call_count)
-                self.assertIn(LIT_BUILD_2, self.process.call_args.args[0])
+                self.assertIn(LIT_BUILD_OPTION, self.process.call_args.args[0])
                 self.profile_build.assert_not_called()
                 self.popen.assert_not_called()
 

@@ -3,7 +3,7 @@ import re
 from dataclasses import dataclass
 
 from capture.outcome import SmokeFailure
-from reflection.feedback_image_analysis import LIT_FEEDBACK_2, LIT_FLOOR, LIT_HYBRID, LIT_ONSCREEN, LIT_OPAQUE_GLASS
+from reflection.feedback_image_analysis import LIT_FEEDBACK_KEY, LIT_FLOOR, LIT_HYBRID, LIT_ONSCREEN, LIT_OPAQUE_GLASS
 from reflection.marker_parser import parse_integer_marker_records
 from reflection.statistics import DEFAULT_RAY_BUDGET
 
@@ -158,7 +158,7 @@ class ReflectionFeedbackEvidence:
         stable = [sample for sample in feedback if joined[(sample[LIT_SEQUENCE], sample[LIT_GENERATION])]["frame"] >= 32]
         if len(stable) < 8:
             raise SmokeFailure("feedback capture needs at least eight completed steady observations")
-        return {LIT_CAPTURED_GRAPHICS_FRAME: source, "covering_completed_feedback": captured, "exact_first_frame_counters_available": captured[LIT_GRAPHICS_FRAME] == source, LIT_FEEDBACK_2: feedback, LIT_STABLE_FEEDBACK: stable, LIT_STATISTICS: statistics}
+        return {LIT_CAPTURED_GRAPHICS_FRAME: source, "covering_completed_feedback": captured, "exact_first_frame_counters_available": captured[LIT_GRAPHICS_FRAME] == source, LIT_FEEDBACK_KEY: feedback, LIT_STABLE_FEEDBACK: stable, LIT_STATISTICS: statistics}
 
     @staticmethod
     def validate_diagnostics_off(log_text, spec):

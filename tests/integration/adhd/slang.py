@@ -467,8 +467,8 @@ def run_slang_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
     if clang_exe is not None:
         compile_and_run_cxx([shared_cpp], shared_simd_out, extra_flags=('-fsyntax-only',), label='generated shared_math_simd.adhd.cpp failed')
 
-    phase1_shader = slang_src / "phase1_shader_features.adhd"
-    phase1_shader.write_text(
+    feature_shader = slang_src / "phase1_shader_features.adhd"
+    feature_shader.write_text(
         "class PushLayout{\r\n"
         "    public f32x4x4 model = f32x4x4(0.0f);\r\n"
         "    public f32 gain = 1.0f;\r\n"
@@ -521,19 +521,19 @@ def run_slang_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
         "}\r\n\r\n",
         encoding="utf-8",
     )
-    phase1_res = run_adhd_compiler(compiler, ['--input', str(phase1_shader), '--output', str(stage_out), '--namespace', 'NWB::Phase1Shader'], cwd=root)
-    if phase1_res.returncode != 0:
-        raise AssertionError(f"unified compile failed for phase1_shader_features.adhd:\n{phase1_res.stdout}\n{phase1_res.stderr}")
-    phase1_slangi = stage_out / "phase1_shader_features.adhd.slangi"
-    for p1_stage, p1_entry, p1_cap in (
+    feature_result = run_adhd_compiler(compiler, ['--input', str(feature_shader), '--output', str(stage_out), '--namespace', 'NWB::Phase1Shader'], cwd=root)
+    if feature_result.returncode != 0:
+        raise AssertionError(f"unified compile failed for phase1_shader_features.adhd:\n{feature_result.stdout}\n{feature_result.stderr}")
+    feature_slangi = stage_out / "phase1_shader_features.adhd.slangi"
+    for feature_stage, feature_entry, feature_capability in (
         ("compute", "main", "spirv_1_5+spvRayQueryKHR"),
         ("vertex", "Phase1Pipe_vertex", "spirv_1_5"),
     ):
-        phase1_spv = stage_out / f"phase1_shader_features_{p1_entry}.spv"
-        compile_slang_spirv(compiler, phase1_slangi, p1_stage, p1_entry, out_path=phase1_spv, capability=p1_cap, extra_args=['-I', str(stage_out)], cwd=stage_out, validate=False)
+        feature_spirv = stage_out / f"phase1_shader_features_{feature_entry}.spv"
+        compile_slang_spirv(compiler, feature_slangi, feature_stage, feature_entry, out_path=feature_spirv, capability=feature_capability, extra_args=['-I', str(stage_out)], cwd=stage_out, validate=False)
 
-    phase1_cook_shader = slang_src / "phase1_cook_foundation.adhd"
-    phase1_cook_shader.write_text(
+    cook_shader = slang_src / "phase1_cook_foundation.adhd"
+    cook_shader.write_text(
         "const u32 s_GroupSize = 32u;\r\n"
         "[gpu_kernel(s_GroupSize, 1, 1)]\r\n"
         "void CookFoundationMain(const GpuRawBuffer g_Ro, mut GpuRWRawBuffer g_AliasRw, out GpuRWRawBuffer g_Out){\r\n"
@@ -549,12 +549,12 @@ def run_slang_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
         "}\r\n\r\n",
         encoding="utf-8",
     )
-    phase1_cook_res = run_adhd_compiler(compiler, ['--input', str(phase1_cook_shader), '--output', str(stage_out), '--namespace', 'NWB::Phase1Cook'], cwd=root)
-    if phase1_cook_res.returncode != 0:
-        raise AssertionError(f"unified compile failed for phase1_cook_foundation.adhd:\n{phase1_cook_res.stdout}\n{phase1_cook_res.stderr}")
-    phase1_cook_slangi = stage_out / "phase1_cook_foundation.adhd.slangi"
-    phase1_cook_spv = stage_out / "phase1_cook_foundation_CookFoundationMain.spv"
-    compile_slang_spirv(compiler, phase1_cook_slangi, 'compute', 'CookFoundationMain', out_path=phase1_cook_spv, emit_directly=True, profile='spirv_1_5', extra_args=['-warnings-as-errors', 'all'], cwd=stage_out, validate=False)
+    cook_result = run_adhd_compiler(compiler, ['--input', str(cook_shader), '--output', str(stage_out), '--namespace', 'NWB::Phase1Cook'], cwd=root)
+    if cook_result.returncode != 0:
+        raise AssertionError(f"unified compile failed for phase1_cook_foundation.adhd:\n{cook_result.stdout}\n{cook_result.stderr}")
+    cook_slangi = stage_out / "phase1_cook_foundation.adhd.slangi"
+    cook_spirv = stage_out / "phase1_cook_foundation_CookFoundationMain.spv"
+    compile_slang_spirv(compiler, cook_slangi, 'compute', 'CookFoundationMain', out_path=cook_spirv, emit_directly=True, profile='spirv_1_5', extra_args=['-warnings-as-errors', 'all'], cwd=stage_out, validate=False)
 
     bad_cases = (
         ("bad_storage_add.adhd", "f32 Bad(const f32x4 a){ const f32x4 b = a + a; return b.x; }\r\n\r\n"),

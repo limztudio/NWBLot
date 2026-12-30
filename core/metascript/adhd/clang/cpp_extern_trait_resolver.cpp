@@ -621,8 +621,8 @@ void PopulateCallableParams(const CXCursor cursor, const b8 isTemplate, MetaAren
     outCand.params.reserve(paramCursors.size());
 
     for(usize idx = 0u; idx < paramCursors.size(); ++idx){
-        const CXCursor parm = paramCursors[idx];
-        const CXType rawType = ::clang_getCursorType(parm);
+        const CXCursor paramCursor = paramCursors[idx];
+        const CXType rawType = ::clang_getCursorType(paramCursor);
         const CXType canonType = ::clang_getCanonicalType(rawType);
         const MString spelling = ConsumeClangString(arena, ::clang_getTypeSpelling(rawType));
         if(MStringView(spelling.data(), spelling.size()).find(CppImporterSemantics::s_VariadicPackToken) != MStringView::npos){
@@ -683,7 +683,7 @@ void PopulateCallableParams(const CXCursor cursor, const b8 isTemplate, MetaAren
 
         outCand.params.push_back(pinfo);
 
-        const b8 hasDefault = HasDefaultInitializerExpr(parm);
+        const b8 hasDefault = HasDefaultInitializerExpr(paramCursor);
         if(!hasDefault && !seenDefault)
             minArgs = idx + 1u;
         else if(hasDefault)
@@ -1683,34 +1683,34 @@ void CollectBaseConstructorsAndConversions(
         if(collectBaseCtors && isCtor && (acc == CX_CXXPublic || acc == CX_CXXProtected)){
             if(::clang_CXXConstructor_isCopyConstructor(ch) || ::clang_CXXConstructor_isMoveConstructor(ch))
                 continue;
-            MVector<CXCursor> parmCursors(arena);
-            CollectCallableParamCursors(ch, ck == CXCursor_FunctionTemplate, arena, parmCursors);
-            CachedBaseCtorInfo bc(arena);
-            bc.isNothrow = IsClangCursorNothrow(ch);
+            MVector<CXCursor> paramCursors(arena);
+            CollectCallableParamCursors(ch, ck == CXCursor_FunctionTemplate, arena, paramCursors);
+            CachedBaseCtorInfo baseConstructor(arena);
+            baseConstructor.isNothrow = IsClangCursorNothrow(ch);
             usize minArgs = 0u;
             b8 seenDefault = false;
             b8 hasVariadicPack = (::clang_Cursor_isVariadic(ch) != 0u);
-            bc.params.reserve(parmCursors.size());
-            for(usize idx = 0u; idx < parmCursors.size(); ++idx){
-                const CXCursor parm = parmCursors[idx];
-                const CXType rawParamType = ::clang_getCursorType(parm);
-                const MString spell = ConsumeClangString(arena, ::clang_getTypeSpelling(rawParamType));
-                if(MStringView(spell.data(), spell.size()).find(CppImporterSemantics::s_VariadicPackToken) != MStringView::npos){
+            baseConstructor.params.reserve(paramCursors.size());
+            for(usize idx = 0u; idx < paramCursors.size(); ++idx){
+                const CXCursor paramCursor = paramCursors[idx];
+                const CXType rawParamType = ::clang_getCursorType(paramCursor);
+                const MString paramTypeSpelling = ConsumeClangString(arena, ::clang_getTypeSpelling(rawParamType));
+                if(MStringView(paramTypeSpelling.data(), paramTypeSpelling.size()).find(CppImporterSemantics::s_VariadicPackToken) != MStringView::npos){
                     hasVariadicPack = true;
                     break;
                 }
-                CachedBaseCtorParam bp(arena);
-                bp.canonicalType = resolveTypeWithTemplateArgs(rawParamType, bp.isReference, bp.isConst);
-                bc.params.push_back(Move(bp));
-                const b8 hasDef = HasDefaultInitializerExpr(parm);
-                if(!hasDef && !seenDefault)
+                CachedBaseCtorParam baseParam(arena);
+                baseParam.canonicalType = resolveTypeWithTemplateArgs(rawParamType, baseParam.isReference, baseParam.isConst);
+                baseConstructor.params.push_back(Move(baseParam));
+                const b8 hasDefault = HasDefaultInitializerExpr(paramCursor);
+                if(!hasDefault && !seenDefault)
                     minArgs = idx + 1u;
-                else if(hasDef)
+                else if(hasDefault)
                     seenDefault = true;
             }
             if(!hasVariadicPack){
-                bc.minArgs = static_cast<u32>(minArgs);
-                outOutcome.baseConstructors.push_back(Move(bc));
+                baseConstructor.minArgs = static_cast<u32>(minArgs);
+                outOutcome.baseConstructors.push_back(Move(baseConstructor));
             }
             continue;
         }
@@ -1939,8 +1939,8 @@ void CollectMethodSignatureParams(
 
     outArgCount = static_cast<u32>(paramCursors.size());
     outParamCanonicalTypes.reserve(paramCursors.size());
-    for(const CXCursor parm : paramCursors){
-        const CXType canonType = ::clang_getCanonicalType(::clang_getCursorType(parm));
+    for(const CXCursor paramCursor : paramCursors){
+        const CXType canonType = ::clang_getCanonicalType(::clang_getCursorType(paramCursor));
         MString typeStr = ConsumeClangString(arena, ::clang_getTypeSpelling(canonType));
         if(canonType.kind == CXType_Invalid
             || canonType.kind == CXType_Unexposed

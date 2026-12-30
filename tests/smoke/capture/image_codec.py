@@ -4,10 +4,10 @@ from dataclasses import dataclass
 
 from capture.outcome import SmokeFailure
 
-LIT_B_BM = b"BM"
+LIT_BMP_SIGNATURE = b"BM"
 LIT_LITTLE = "little"
 LIT_BIG = "big"
-LIT_N_2SIHHI = "<2sIHHI"
+LIT_BMP_FILE_HEADER_FORMAT = "<2sIHHI"
 
 
 @dataclass(frozen=True)
@@ -35,7 +35,7 @@ class Bmp24Codec:
         padding = b"\0" * (row_stride - width * 3)
 
         with path.open("wb") as out:
-            out.write(struct.pack(LIT_N_2SIHHI, LIT_B_BM, file_size, 0, 0, 14 + 40))
+            out.write(struct.pack(LIT_BMP_FILE_HEADER_FORMAT, LIT_BMP_SIGNATURE, file_size, 0, 0, 14 + 40))
             out.write(struct.pack("<IIIHHIIIIII", 40, width, height, 1, 24, 0, image_size, 0, 0, 0, 0))
             for row in reversed(rows_rgb):
                 encoded = bytearray()
@@ -54,8 +54,8 @@ class Bmp24Codec:
         if len(data) < 54:
             raise SmokeFailure(f"application capture BMP '{path}' is shorter than the required headers")
 
-        signature, declared_file_size, _, _, pixel_offset = struct.unpack_from(LIT_N_2SIHHI, data, 0)
-        if signature != LIT_B_BM:
+        signature, declared_file_size, _, _, pixel_offset = struct.unpack_from(LIT_BMP_FILE_HEADER_FORMAT, data, 0)
+        if signature != LIT_BMP_SIGNATURE:
             raise SmokeFailure(f"application capture BMP '{path}' has an invalid signature")
         if declared_file_size != len(data):
             raise SmokeFailure(f"application capture BMP '{path}' declares {declared_file_size} bytes but contains {len(data)}")
@@ -99,7 +99,7 @@ class Bmp24Codec:
             data = path.read_bytes()
         except OSError as error:
             raise SmokeFailure(f"could not read BMP '{path}': {error}") from error
-        if len(data) < 54 or not data.startswith(LIT_B_BM):
+        if len(data) < 54 or not data.startswith(LIT_BMP_SIGNATURE):
             raise SmokeFailure(f"capture is not a BMP: {path}")
 
         pixel_offset = struct.unpack_from("<I", data, 10)[0]
@@ -142,7 +142,7 @@ class Bmp24Codec:
         image_size = row_stride * height
         padding = b"\0" * (row_stride - width * 3)
         with path.open("wb") as output:
-            output.write(struct.pack(LIT_N_2SIHHI, LIT_B_BM, 14 + 40 + image_size, 0, 0, 54))
+            output.write(struct.pack(LIT_BMP_FILE_HEADER_FORMAT, LIT_BMP_SIGNATURE, 14 + 40 + image_size, 0, 0, 54))
             output.write(struct.pack("<IIIHHIIIIII", 40, width, height, 1, 24, 0, image_size, 0, 0, 0, 0))
             for row_index in range(height - 1, -1, -1):
                 row = rgb[row_index * width * 3:(row_index + 1) * width * 3]

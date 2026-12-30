@@ -162,7 +162,7 @@ void RecordRouterWindowPress(const HitTarget hit, mut u64 inOutNextActionSequenc
     inOutWindowPresses.push_back(record);
 }
 
-void RouteRouterSecondary(
+void RouteSecondaryPointer(
     const Span<HitTarget> targets,
     const Span<TargetLookup> lookup,
     const b8 windowFocused,

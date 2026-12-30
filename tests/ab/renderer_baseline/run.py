@@ -76,9 +76,9 @@ from renderer_baseline_corpus import (  # noqa: E402
 )
 
 LIT_INVALID_SETTLE_SECONDS = "--settle-seconds must be positive and finite"
-LIT_SETTLE_SECONDS_2 = "--settle-seconds"
+LIT_SETTLE_SECONDS_OPTION = "--settle-seconds"
 LIT_STARTUP_TIMEOUT = "--startup-timeout"
-LIT_MAXIMUM_MEAN_ABS_2 = "--maximum-mean-abs"
+LIT_MAXIMUM_MEAN_ABS_OPTION = "--maximum-mean-abs"
 
 LIT_GIT = "git"
 LIT_UNAVAILABLE = "unavailable"
@@ -88,7 +88,7 @@ LIT_SOURCE_WORKTREE_CLEAN = "source_worktree_clean"
 LIT_CANDIDATE_BMP = "candidate.bmp"
 LIT_BASELINE_BMP = "baseline.bmp"
 LIT_DIFFERENCE_BMP = "difference.bmp"
-LIT_PROFILE_2 = "--profile"
+LIT_PROFILE_OPTION = "--profile"
 LIT_EXECUTABLE = "--executable"
 LIT_RUNTIME_DIR = "--runtime-dir"
 LIT_OUTPUT_DIR = "--output-dir"
@@ -315,7 +315,7 @@ def run(args: argparse.Namespace) -> int:
 
 def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(LIT_PROFILE_2, choices=profile_names(), help="Renderer scene to capture.")
+    parser.add_argument(LIT_PROFILE_OPTION, choices=profile_names(), help="Renderer scene to capture.")
     parser.add_argument(LIT_EXECUTABLE, type=Path, help="Selected smoke executable.")
     parser.add_argument(LIT_RUNTIME_DIR, type=Path, help="Selected cooked smoke runtime directory.")
     parser.add_argument(LIT_OUTPUT_DIR, type=Path, help="New, empty artifact directory.")
@@ -330,11 +330,11 @@ def make_parser() -> argparse.ArgumentParser:
     validation_group.add_argument("--gpu-validation", dest=LIT_GPU_VALIDATION, action=LIT_STORE_TRUE)
     validation_group.add_argument("--no-gpu-validation", dest=LIT_GPU_VALIDATION, action="store_false")
     parser.set_defaults(gpu_validation=False)
-    parser.add_argument(LIT_SETTLE_SECONDS_2, type=float, help="Override the profile's fixed temporal settle duration.")
+    parser.add_argument(LIT_SETTLE_SECONDS_OPTION, type=float, help="Override the profile's fixed temporal settle duration.")
     parser.add_argument(LIT_STARTUP_TIMEOUT, type=float, default=180.0, help="Seconds to wait for the native window and, separately, its capture-ready marker.")
     parser.add_argument("--require-exact", action=LIT_STORE_TRUE, help="Require bit-exact RGB output for a comparison.")
     parser.add_argument("--maximum-max-abs", type=int, help="Optional maximum per-channel RGB difference.")
-    parser.add_argument(LIT_MAXIMUM_MEAN_ABS_2, type=float, help="Optional maximum mean absolute RGB difference.")
+    parser.add_argument(LIT_MAXIMUM_MEAN_ABS_OPTION, type=float, help="Optional maximum mean absolute RGB difference.")
     parser.add_argument("--maximum-changed-fraction", type=float, help="Optional maximum fraction of changed pixels.")
     parser.add_argument("--reject-log", action=LIT_APPEND, default=[], help="Additional runtime log text that invalidates a capture.")
     return parser
@@ -342,14 +342,14 @@ def make_parser() -> argparse.ArgumentParser:
 
 def validate_args(args: argparse.Namespace) -> None:
     if args.verify_corpus is not None:
-        conflicting = [name for name, value in ((LIT_PROFILE_2, args.profile), (LIT_EXECUTABLE, args.executable), (LIT_RUNTIME_DIR, args.runtime_dir), (LIT_OUTPUT_DIR, args.output_dir), (LIT_REFERENCE_DIR, args.reference_dir),
+        conflicting = [name for name, value in ((LIT_PROFILE_OPTION, args.profile), (LIT_EXECUTABLE, args.executable), (LIT_RUNTIME_DIR, args.runtime_dir), (LIT_OUTPUT_DIR, args.output_dir), (LIT_REFERENCE_DIR, args.reference_dir),
                 (LIT_REFERENCE_CORPUS, args.reference_corpus),) if value is not None]
         if conflicting:
             raise SmokeFailure("--verify-corpus cannot be combined with " + ", ".join(conflicting))
         return
     if args.corpus_root is not None and args.reference_corpus is None:
         raise SmokeFailure("--corpus-root requires --reference-corpus or --verify-corpus")
-    missing = [flag for flag, value in ((LIT_PROFILE_2, args.profile), (LIT_EXECUTABLE, args.executable), (LIT_RUNTIME_DIR, args.runtime_dir), (LIT_OUTPUT_DIR, args.output_dir)) if value is None]
+    missing = [flag for flag, value in ((LIT_PROFILE_OPTION, args.profile), (LIT_EXECUTABLE, args.executable), (LIT_RUNTIME_DIR, args.runtime_dir), (LIT_OUTPUT_DIR, args.output_dir)) if value is None]
     if missing:
         raise SmokeFailure("renderer baseline runner requires " + ", ".join(missing))
     if not math.isfinite(args.startup_timeout) or args.startup_timeout <= 0.0:

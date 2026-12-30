@@ -135,7 +135,7 @@ class MultilineViewFixture{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Rect MultilineViewViewport(){ return Rect(0.0f, 0.0f, 500.0f, 500.0f); }
+Rect MultilineEditViewport(){ return Rect(0.0f, 0.0f, 500.0f, 500.0f); }
 
 HitTarget MakeHorizontalNavigationPart(const HitTarget host){
     HitTarget part = HitTarget();
@@ -359,7 +359,7 @@ void CollectUiSolidRects(const DrawSnapshot snapshot, const Color color, mut Pai
 }
 
 b8 PlaceMultilineViewFixture(mut MultilineViewFixture self, const f32 width, const f32 height, const Point previousScroll){
-    const Expected<EditBoxPlacement> placement = self.m_view.arrange(Rect(10.0f, 20.0f, width, height), Insets(), MultilineViewViewport(), previousScroll, 1.0f, true);
+    const Expected<EditBoxPlacement> placement = self.m_view.arrange(Rect(10.0f, 20.0f, width, height), Insets(), MultilineEditViewport(), previousScroll, 1.0f, true);
     if(!placement.has_value())
         return false;
     self.m_placement = placement.value();
@@ -367,7 +367,7 @@ b8 PlaceMultilineViewFixture(mut MultilineViewFixture self, const f32 width, con
 }
 
 Expected<DrawSnapshot> PaintMultilineViewFixture(mut MultilineViewFixture self, const EditBoxStyle style, const EditBoxPaintFlags flags){
-    self.m_paint.begin(DisplayMetrics(MultilineViewViewport().width, MultilineViewViewport().height, 1.0f, 1.0f), 1u, 1u, MakeUiFixtureAssetRef<UiSkin>(s_MultilineViewSkinPath), self.m_skin);
+    self.m_paint.begin(DisplayMetrics(MultilineEditViewport().width, MultilineEditViewport().height, 1.0f, 1.0f), 1u, 1u, MakeUiFixtureAssetRef<UiSkin>(s_MultilineViewSkinPath), self.m_skin);
     if(!self.m_view.paint(self.m_text, self.m_paint, self.m_skin, self.m_placement, style, flags, Optional<const TextLayout>()))
         return MakeUnexpected(Failure());
     EXPECT_FALSE(self.m_paint.popClip());

@@ -133,7 +133,7 @@ void SeamExpectCompileFails(mut HeapStorage arena, const StringView badSource, c
     EXPECT_FALSE(CompileOptionsResult(badOpts, arena, badRes));
 }
 
-void VerifyAdhdCompiler_Phase1TransitiveCoordsRecursionAtomicsAndMultiTlas(){
+void VerifyAdhdCompiler_TransitiveCoordinatesRecursionAtomicsAndMultipleTlas(){
     AdhdTestArena arena = AdhdTestArena();
 
     Vector<u32> coordOut(16u, 0u);
@@ -196,7 +196,7 @@ void VerifyAdhdCompiler_Phase1TransitiveCoordsRecursionAtomicsAndMultiTlas(){
 }
 
 
-void VerifyAdhdCompiler_Phase4SamplersArrayHandlesAndHelperBarriers(){
+void VerifyAdhdCompiler_SamplersArrayHandlesAndHelperBarriers(){
     AdhdTestArena arena = AdhdTestArena();
 
     Vector<f32x4> tex2dPixels(4u, f32x4(0.0f));
@@ -380,8 +380,8 @@ void VerifyAdhdCompiler_DependentRawBufferTemplateAndSimdStore(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_ADHD_GTEST(AdhdCompiler, Phase1TransitiveCoordsRecursionAtomicsAndMultiTlas, VerifyAdhdCompiler_Phase1TransitiveCoordsRecursionAtomicsAndMultiTlas)
-NWB_ADHD_GTEST(AdhdCompiler, Phase4SamplersArrayHandlesAndHelperBarriers, VerifyAdhdCompiler_Phase4SamplersArrayHandlesAndHelperBarriers)
+NWB_ADHD_GTEST(AdhdCompiler, TransitiveCoordinatesRecursionAtomicsAndMultipleTlas, VerifyAdhdCompiler_TransitiveCoordinatesRecursionAtomicsAndMultipleTlas)
+NWB_ADHD_GTEST(AdhdCompiler, SamplersArrayHandlesAndHelperBarriers, VerifyAdhdCompiler_SamplersArrayHandlesAndHelperBarriers)
 NWB_ADHD_GTEST(AdhdCompiler, GeneralizedExternRegistration, VerifyAdhdCompiler_GeneralizedExternRegistration)
 NWB_ADHD_GTEST(AdhdCompiler, DependentRawBufferTemplateAndSimdStore, VerifyAdhdCompiler_DependentRawBufferTemplateAndSimdStore)
 

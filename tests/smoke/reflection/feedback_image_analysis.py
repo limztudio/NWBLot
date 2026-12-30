@@ -17,8 +17,8 @@ LIT_DIRECT = "direct"
 LIT_REFLECTION = "reflection"
 LIT_PIXELS = "pixels"
 LIT_CENTROID = "centroid"
-LIT_BASELINE_2 = "baseline"
-LIT_FEEDBACK_2 = "feedback"
+LIT_BASELINE_KEY = "baseline"
+LIT_FEEDBACK_KEY = "feedback"
 
 
 class ReflectionFeedbackImageAnalysis:
@@ -58,7 +58,7 @@ class ReflectionFeedbackImageAnalysis:
     def compare_static_images(baseline, feedback, case):
         if case == LIT_ROUGH_FURNACE:
             from reflection.roughness_reference import analyze_furnace
-            return {LIT_BASELINE_2: analyze_furnace(baseline, 1.0), LIT_FEEDBACK_2: analyze_furnace(feedback, 1.0)}
+            return {LIT_BASELINE_KEY: analyze_furnace(baseline, 1.0), LIT_FEEDBACK_KEY: analyze_furnace(feedback, 1.0)}
         if case == LIT_FEEDBACK_LONG_MISS:
             before, after = ReflectionFeedbackImageAnalysis.analyze_long_miss_panels(baseline), ReflectionFeedbackImageAnalysis.analyze_long_miss_panels(feedback)
         elif case == LIT_OPAQUE_GLASS:
@@ -75,7 +75,7 @@ class ReflectionFeedbackImageAnalysis:
             before, after = ReflectionImageAnalysis.analyze_panels(baseline, case, LIT_HYBRID), ReflectionImageAnalysis.analyze_panels(feedback, case, LIT_HYBRID)
         else:
             before, after = ReflectionImageAnalysis.analyze_markers(baseline), ReflectionImageAnalysis.analyze_markers(feedback)
-        return {LIT_BASELINE_2: before, LIT_FEEDBACK_2: after, "image_equivalence": ReflectionRoughnessImageEvidence.compare_exact_scene(baseline, feedback)}
+        return {LIT_BASELINE_KEY: before, LIT_FEEDBACK_KEY: after, "image_equivalence": ReflectionRoughnessImageEvidence.compare_exact_scene(baseline, feedback)}
 
     @staticmethod
     def compare_mutation_images(initial, changed, fresh):

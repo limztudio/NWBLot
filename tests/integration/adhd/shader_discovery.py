@@ -154,9 +154,9 @@ def run_shader_list_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> Non
         "-I",
         str(src_root),
     ]
-    res1 = run_subprocess_captured(cmd, cwd=root)
-    if res1.returncode != 0:
-        raise AssertionError(f"standalone --emit-shader-list failed: {res1.stdout}\n{res1.stderr}")
+    initial_list_result = run_subprocess_captured(cmd, cwd=root)
+    if initial_list_result.returncode != 0:
+        raise AssertionError(f"standalone --emit-shader-list failed: {initial_list_result.stdout}\n{initial_list_result.stderr}")
     list_lines = [line.strip() for line in list_out.read_text(encoding="utf-8").splitlines() if line.strip()]
     expected_list_lines = sorted([cs_file.resolve().as_posix(), ps_file.resolve().as_posix()])
     if list_lines != expected_list_lines:
@@ -198,9 +198,9 @@ def run_shader_list_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> Non
     old_ns = list_out.stat().st_mtime_ns - 5_000_000_000
     os.utime(list_out, ns=(old_ns, old_ns))
     recorded_mtime = list_out.stat().st_mtime_ns
-    res2 = run_subprocess_captured(cmd, cwd=root)
-    if res2.returncode != 0:
-        raise AssertionError(f"repeated --emit-shader-list failed: {res2.stdout}\n{res2.stderr}")
+    repeated_list_result = run_subprocess_captured(cmd, cwd=root)
+    if repeated_list_result.returncode != 0:
+        raise AssertionError(f"repeated --emit-shader-list failed: {repeated_list_result.stdout}\n{repeated_list_result.stderr}")
     if list_out.stat().st_mtime_ns != recorded_mtime:
         raise AssertionError("identical --emit-shader-list output modified existing file mtime")
 

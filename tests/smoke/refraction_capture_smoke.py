@@ -11,7 +11,7 @@ from pathlib import Path
 from capture.image_codec import Bmp24Codec
 from capture.outcome import SKIP_EXIT_CODE, SmokeFailure
 from capture.suite import add_capture_suite_arguments
-from refraction.image_evidence import LIT_N, compare_refraction_frames
+from refraction.image_evidence import LIT_LINE_FEED, compare_refraction_frames
 
 LIT_CAPTURE_TIMEOUT_MARGIN_SECONDS = 30
 
@@ -96,7 +96,7 @@ def main(argv):
             width, height, rows = result
             difference = [[tuple(min(abs(a - b) * 3, 255) for a, b in zip(before, after)) for before, after in zip(reference_row, output_row)] for reference_row, output_row in zip(baseline[2], rows)]
             Bmp24Codec.write_bmp_24(args.output_directory / f"refraction_{name}_difference.bmp", width, height, difference)
-        (args.output_directory / "refraction_metrics.json").write_text(json.dumps(metrics, indent=2) + LIT_N, encoding=LIT_UTF_8)
+        (args.output_directory / "refraction_metrics.json").write_text(json.dumps(metrics, indent=2) + LIT_LINE_FEED, encoding=LIT_UTF_8)
         print("PASS: clear-glass displacement, foreground AVBOIT preservation, exterior stability, and both resolve routes\n" + json.dumps(metrics, indent=2))
         return 0
     except (SmokeFailure, subprocess.TimeoutExpired) as exc:

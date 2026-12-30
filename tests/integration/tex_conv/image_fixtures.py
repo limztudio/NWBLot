@@ -6,19 +6,19 @@ import struct
 
 from png_fixture import write_png_rows
 
-LIT_A = "A"
-LIT_B = "B"
-LIT_G = "G"
-LIT_R = "R"
-LIT_Y = "Y"
+LIT_ALPHA_CHANNEL = "A"
+LIT_BLUE_CHANNEL = "B"
+LIT_GREEN_CHANNEL = "G"
+LIT_RED_CHANNEL = "R"
+LIT_LUMINANCE_CHANNEL = "Y"
 LIT_ASCII = "ascii"
-LIT_X00 = b"\x00"
+LIT_ZERO_BYTE = b"\x00"
 LIT_COMPRESSION = "compression"
 LIT_BOX2I = "box2i"
-LIT_N_4I = "<4i"
+LIT_EXR_BOX2I_FORMAT = "<4i"
 LIT_LINEORDER = "lineOrder"
 LIT_FLOAT = "float"
-LIT_F = "<f"
+LIT_LITTLE_ENDIAN_FLOAT32_FORMAT = "<f"
 EXR_UINT = 0
 EXR_FLOAT = 2
 
@@ -63,10 +63,10 @@ class TextureImageFixtures:
 
     @staticmethod
     def exr_attribute(name: str, kind: str, value: bytes) -> bytes:
-        return name.encode(LIT_ASCII) + LIT_X00 + kind.encode(LIT_ASCII) + LIT_X00 + struct.pack("<I", len(value)) + value
+        return name.encode(LIT_ASCII) + LIT_ZERO_BYTE + kind.encode(LIT_ASCII) + LIT_ZERO_BYTE + struct.pack("<I", len(value)) + value
 
     @staticmethod
-    def write_openexr(path: pathlib.Path, pixels: tuple[tuple[float, float, float, float], ...], channel_names: tuple[str, ...] = (LIT_A, LIT_B, LIT_G, LIT_R), channel_types: tuple[int, ...] = ()) -> None:
+    def write_openexr(path: pathlib.Path, pixels: tuple[tuple[float, float, float, float], ...], channel_names: tuple[str, ...] = (LIT_ALPHA_CHANNEL, LIT_BLUE_CHANNEL, LIT_GREEN_CHANNEL, LIT_RED_CHANNEL), channel_types: tuple[int, ...] = ()) -> None:
         width = 4
         height = 2
         if len(pixels) != width * height:
@@ -77,19 +77,19 @@ class TextureImageFixtures:
             raise AssertionError("EXR fixture requires one supported pixel type per channel")
         channels = bytearray()
         for channel, pixel_type in zip(channel_names, channel_types):
-            channels.extend(channel.encode(LIT_ASCII) + LIT_X00)
+            channels.extend(channel.encode(LIT_ASCII) + LIT_ZERO_BYTE)
             channels.extend(struct.pack("<iB3xii", pixel_type, 0, 1, 1))
         channels.append(0)
 
         header = bytearray()
         header.extend(TextureImageFixtures.exr_attribute("channels", "chlist", bytes(channels)))
-        header.extend(TextureImageFixtures.exr_attribute(LIT_COMPRESSION, LIT_COMPRESSION, LIT_X00))
-        header.extend(TextureImageFixtures.exr_attribute("dataWindow", LIT_BOX2I, struct.pack(LIT_N_4I, 0, 0, width - 1, height - 1)))
-        header.extend(TextureImageFixtures.exr_attribute("displayWindow", LIT_BOX2I, struct.pack(LIT_N_4I, 0, 0, width - 1, height - 1)))
-        header.extend(TextureImageFixtures.exr_attribute(LIT_LINEORDER, LIT_LINEORDER, LIT_X00))
-        header.extend(TextureImageFixtures.exr_attribute("pixelAspectRatio", LIT_FLOAT, struct.pack(LIT_F, 1.0)))
+        header.extend(TextureImageFixtures.exr_attribute(LIT_COMPRESSION, LIT_COMPRESSION, LIT_ZERO_BYTE))
+        header.extend(TextureImageFixtures.exr_attribute("dataWindow", LIT_BOX2I, struct.pack(LIT_EXR_BOX2I_FORMAT, 0, 0, width - 1, height - 1)))
+        header.extend(TextureImageFixtures.exr_attribute("displayWindow", LIT_BOX2I, struct.pack(LIT_EXR_BOX2I_FORMAT, 0, 0, width - 1, height - 1)))
+        header.extend(TextureImageFixtures.exr_attribute(LIT_LINEORDER, LIT_LINEORDER, LIT_ZERO_BYTE))
+        header.extend(TextureImageFixtures.exr_attribute("pixelAspectRatio", LIT_FLOAT, struct.pack(LIT_LITTLE_ENDIAN_FLOAT32_FORMAT, 1.0)))
         header.extend(TextureImageFixtures.exr_attribute("screenWindowCenter", "v2f", struct.pack("<2f", 0.0, 0.0)))
-        header.extend(TextureImageFixtures.exr_attribute("screenWindowWidth", LIT_FLOAT, struct.pack(LIT_F, 1.0)))
+        header.extend(TextureImageFixtures.exr_attribute("screenWindowWidth", LIT_FLOAT, struct.pack(LIT_LITTLE_ENDIAN_FLOAT32_FORMAT, 1.0)))
         header.append(0)
 
         chunk_data_size = width * len(channel_names) * 4
@@ -102,7 +102,7 @@ class TextureImageFixtures:
             output.extend(struct.pack("<ii", row, chunk_data_size))
             row_pixels = pixels[row * width : (row + 1) * width]
             for channel, pixel_type in zip(channel_names, channel_types):
-                component = {LIT_R: 0, LIT_G: 1, LIT_B: 2, LIT_A: 3, LIT_Y: 0}[channel]
+                component = {LIT_RED_CHANNEL: 0, LIT_GREEN_CHANNEL: 1, LIT_BLUE_CHANNEL: 2, LIT_ALPHA_CHANNEL: 3, LIT_LUMINANCE_CHANNEL: 0}[channel]
                 packing = "I" if pixel_type == EXR_UINT else "f"
                 output.extend(struct.pack(f"<{width}{packing}", *(pixel[component] for pixel in row_pixels)))
         path.write_bytes(output)

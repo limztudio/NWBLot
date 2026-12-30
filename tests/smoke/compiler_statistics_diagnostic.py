@@ -12,7 +12,7 @@ from benchmark.compiler_statistics_rows import (
     LIT_INPUTS,
     LIT_LIMITS,
     LIT_MAIN,
-    LIT_N,
+    LIT_LINE_FEED,
     LIT_PATH,
     LIT_STATUS,
     LIT_UTF_8,
@@ -55,9 +55,9 @@ def main(argv=None):
         for frozen in inputs:
             CompilerStatisticsRows.require(file_snapshot(Path(frozen[LIT_PATH]))[1] == frozen, "input changed during validation: " + frozen[LIT_PATH])
         output.parent.mkdir(parents=True, exist_ok=True)
-        with output.open("x", encoding=LIT_UTF_8, newline=LIT_N) as stream:
+        with output.open("x", encoding=LIT_UTF_8, newline=LIT_LINE_FEED) as stream:
             json.dump(result, stream, indent=2, allow_nan=False)
-            stream.write(LIT_N)
+            stream.write(LIT_LINE_FEED)
         return 0 if passed else 1
     except (SmokeFailure, OSError, ValueError) as error:
         print("FAIL: " + str(error), file=sys.stderr)

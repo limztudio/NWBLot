@@ -223,7 +223,7 @@ void ResidentSleepInitKernel(
             else
                 initVal = 0u;
         }
-        bodyMaskWake.storeU32(tid * cast<u32>(size_of<GpuPhysicsBodyMaskWake>()) + s_GpuBodyMaskWakeCoherentSleepOff, initVal);
+        bodyMaskWake.storeU32(tid * cast<u32>(size_of<GpuPhysicsBodyMaskWake>()) + s_GpuBodyMaskCoherentSleepOffset, initVal);
         needSleep = (isDyn && !isSlp && initVal > 0u);
     }
     if(WaveActiveCountBits(needSleep) > 0u && WaveIsFirstLane()){

@@ -505,7 +505,7 @@ void VerifyPhysicsEdgeCases_CoreCollisionLocksJointsAndEvents(){
     EXPECT_GT(interiorWorld.tryGetBodyTransform(insideBody).value().position.y, 0.65f);
 }
 
-void VerifyPhysicsEdgeCases_Wave2CoreShapesSolverSnapshot(){
+void VerifyPhysicsEdgeCases_CoreShapesSolverAndSnapshot(){
     const f32 dt = 1.0f / 60.0f;
 
     {
@@ -909,7 +909,7 @@ void VerifyPhysicsEdgeCases_Wave2CoreShapesSolverSnapshot(){
     }
 }
 
-void VerifyPhysicsEdgeCases_Wave54ContactsPathsClustersAndQueries(){
+void VerifyPhysicsEdgeCases_ContactsPathsClustersAndQueries(){
     EXPECT_EQ(size_of<GpuPhysicsSpatialQueryResult>(), 64u);
     EXPECT_EQ(offset_of<GpuPhysicsSpatialQueryResult>(hitBary), 48u);
     EXPECT_EQ(offset_of<GpuPhysicsSpatialQueryResult>(hitTriangleIndex), 60u);
@@ -1003,7 +1003,7 @@ void VerifyPhysicsEdgeCases_Wave54ContactsPathsClustersAndQueries(){
     }
 }
 
-void VerifyPhysicsEdgeCases_Wave4FiltersBroadPhaseLayersAndReferenceJoints(){
+void VerifyPhysicsEdgeCases_FiltersBroadPhaseLayersAndReferenceJoints(){
     {
         PhysicsWorld pw;
         const f32 dt = 1.0f / 60.0f;
@@ -1850,9 +1850,9 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, RayCastAndShapeCastEdgeCases, VerifyPhysicsEdge
 NWB_ADHD_GTEST(PhysicsEdgeCases, MeshFanEdgesUseBothVertexIds, VerifyPhysicsEdgeCases_MeshFanEdgesUseBothVertexIds)
 NWB_ADHD_GTEST(PhysicsEdgeCases, MeshInternalEdgesClosedVolumeAndDualMesh, VerifyPhysicsEdgeCases_MeshInternalEdgesClosedVolumeAndDualMesh)
 NWB_ADHD_GTEST(PhysicsEdgeCases, CoreCollisionLocksJointsAndEvents, VerifyPhysicsEdgeCases_CoreCollisionLocksJointsAndEvents)
-NWB_ADHD_GTEST(PhysicsEdgeCases, Wave2CoreShapesSolverSnapshot, VerifyPhysicsEdgeCases_Wave2CoreShapesSolverSnapshot)
-NWB_ADHD_GTEST(PhysicsEdgeCases, Wave54ContactsPathsClustersAndQueries, VerifyPhysicsEdgeCases_Wave54ContactsPathsClustersAndQueries)
-NWB_ADHD_GTEST(PhysicsEdgeCases, Wave4FiltersBroadPhaseLayersAndReferenceJoints, VerifyPhysicsEdgeCases_Wave4FiltersBroadPhaseLayersAndReferenceJoints)
+NWB_ADHD_GTEST(PhysicsEdgeCases, CoreShapesSolverAndSnapshot, VerifyPhysicsEdgeCases_CoreShapesSolverAndSnapshot)
+NWB_ADHD_GTEST(PhysicsEdgeCases, ContactsPathsClustersAndQueries, VerifyPhysicsEdgeCases_ContactsPathsClustersAndQueries)
+NWB_ADHD_GTEST(PhysicsEdgeCases, FiltersBroadPhaseLayersAndReferenceJoints, VerifyPhysicsEdgeCases_FiltersBroadPhaseLayersAndReferenceJoints)
 NWB_ADHD_GTEST(PhysicsEdgeCases, WorldHandleIsolation, VerifyPhysicsEdgeCases_WorldHandleIsolation)
 NWB_ADHD_GTEST(PhysicsEdgeCases, BatchedCastsPreserveOrderAndCallbackAffinity, VerifyPhysicsEdgeCases_BatchedCastsPreserveOrderAndCallbackAffinity)
 NWB_ADHD_GTEST(PhysicsEdgeCases, CompoundLeafLayerFiltering, VerifyPhysicsEdgeCases_CompoundLeafLayerFiltering)

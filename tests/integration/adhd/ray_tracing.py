@@ -4,11 +4,11 @@ from .gpu_fixtures import make_mock_spec_guard_cpp
 from .toolchain import REPO_ROOT, compile_and_run_cxx, compile_slang_spirv, resolve_cxx_compiler, run_adhd_compiler
 
 
-def run_wave3a_raytracing_intrinsics_and_indirect_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+def run_ray_tracing_intrinsics_and_indirect_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
 
-    w3a_root = root / "wave3a_rt"
-    src_root = w3a_root / "src" / "impl" / "w3a"
-    out_dir = w3a_root / "out"
+    ray_tracing_root = root / "wave3a_rt"
+    src_root = ray_tracing_root / "src" / "impl" / "w3a"
+    out_dir = ray_tracing_root / "out"
     shaders_out = out_dir / "impl" / "w3a"
     src_root.mkdir(parents=True)
     shaders_out.mkdir(parents=True)
@@ -142,7 +142,7 @@ def run_wave3a_raytracing_intrinsics_and_indirect_e2e_cli_tests(compiler: pathli
         encoding="utf-8",
     )
 
-    comp_res = run_adhd_compiler(compiler, ['--input', str(rt_adhd), '--output', str(shaders_out), '--namespace', 'NWB::Impl::Wave3A', '-I', str(w3a_root / 'src'), '--cpp-include-dir', str(out_dir), '--cpp-include-dir', str(REPO_ROOT)], cwd=w3a_root)
+    comp_res = run_adhd_compiler(compiler, ['--input', str(rt_adhd), '--output', str(shaders_out), '--namespace', 'NWB::Impl::Wave3A', '-I', str(ray_tracing_root / 'src'), '--cpp-include-dir', str(out_dir), '--cpp-include-dir', str(REPO_ROOT)], cwd=ray_tracing_root)
     if comp_res.returncode != 0:
         raise AssertionError(f"wave3a compile failed:\n{comp_res.stdout}\n{comp_res.stderr}")
 
@@ -195,16 +195,16 @@ def run_wave3a_raytracing_intrinsics_and_indirect_e2e_cli_tests(compiler: pathli
         compile_and_run_cxx([driver_cpp, shaders_out / 'rt_wave3a.adhd.cpp'], out_dir, driver_exe, run_cwd=out_dir, label='C++ harness')
 
 
-def run_group3_attributes_ergonomics_and_rt_sbt_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+def run_attributes_and_shader_binding_tables_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
 
     work = root / "group3_e2e"
     src_root = work / "src"
-    g3_dir = src_root / "impl" / "g3"
+    binding_table_dir = src_root / "impl" / "g3"
     shared_dir = src_root / "impl" / "g3_shared"
     out_dir = work / "out"
     shaders_out = out_dir / "impl" / "g3"
     shared_out = out_dir / "impl" / "g3_shared"
-    g3_dir.mkdir(parents=True)
+    binding_table_dir.mkdir(parents=True)
     shared_dir.mkdir(parents=True)
     shaders_out.mkdir(parents=True)
     shared_out.mkdir(parents=True)
@@ -276,7 +276,7 @@ def run_group3_attributes_ergonomics_and_rt_sbt_e2e_cli_tests(compiler: pathlib.
         encoding="utf-8",
     )
 
-    mock_adhd = g3_dir / "mock_g3.adhd"
+    mock_adhd = binding_table_dir / "mock_g3.adhd"
     mock_adhd.write_text(
         "[cpp_header(\"mock_g3_rhi.h\"), cpp_name(\"::MockG3Cmd\")]\r\n"
         "extern class MockG3Cmd{\r\n"
@@ -313,8 +313,8 @@ def run_group3_attributes_ergonomics_and_rt_sbt_e2e_cli_tests(compiler: pathlib.
         encoding="utf-8",
     )
 
-    g3_adhd = g3_dir / "group3_e2e.adhd"
-    g3_adhd.write_text(
+    binding_table_source = binding_table_dir / "group3_e2e.adhd"
+    binding_table_source.write_text(
         "#include \"impl/g3/mock_g3.adhd\"\r\n"
         "#include \"impl/g3_shared/shared_stage.adhd\"\r\n\r\n"
         "[spec_const] const u32 kG3Mul = 2u;\r\n"
@@ -440,7 +440,7 @@ def run_group3_attributes_ergonomics_and_rt_sbt_e2e_cli_tests(compiler: pathlib.
     for inp_path, ns, o_dir in (
         (mock_adhd, 'NWB::Impl::G3E2E', shaders_out),
         (shared_adhd, 'NWB::Impl', shared_out),
-        (g3_adhd, 'NWB::Impl::G3E2E', shaders_out),
+        (binding_table_source, 'NWB::Impl::G3E2E', shaders_out),
     ):
         comp_res = run_adhd_compiler(
             compiler,

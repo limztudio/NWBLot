@@ -32,8 +32,8 @@ from font_package_evidence import (
     LIT_TABLES,
     LIT_UNITS_PER_EM,
     LIT_WIDTH,
-    LIT_X,
-    LIT_Y,
+    LIT_GLYPH_X_KEY,
+    LIT_GLYPH_Y_KEY,
 )
 
 LIT_METADATA_SUFFIX = ".nwb"
@@ -53,7 +53,7 @@ LIT_ATLAS_BIN = "atlas.bin"
 LIT_UTF_8 = "utf-8"
 LIT_SOURCE_SFNT = "source.sfnt"
 LIT_MAXP = "maxp"
-LIT_PPEM_2 = "--ppem"
+LIT_PPEM_OPTION = "--ppem"
 LIT_EXTENT = "--extent"
 LIT_OVERWRITE = "--overwrite"
 LIT_B_OWNED_BY_ANOTHER_OPERATION = b"owned by another operation"
@@ -142,10 +142,10 @@ class FontBuilderCli(unittest.TestCase):
             glyphs = [glyph for glyph in atlas[LIT_GLYPHS] if glyph[LIT_DRAWABLE] and glyph[LIT_GROUP] == index]
             self.assertTrue(glyphs)
             self.assertEqual(channels, max(glyph[LIT_CHANNEL] for glyph in glyphs) + 1)
-            self.assertEqual(width, max(glyph[LIT_X] + glyph[LIT_WIDTH] + 1 for glyph in glyphs))
-            self.assertEqual(height, max(glyph[LIT_Y] + glyph[LIT_HEIGHT] + 1 for glyph in glyphs))
+            self.assertEqual(width, max(glyph[LIT_GLYPH_X_KEY] + glyph[LIT_WIDTH] + 1 for glyph in glyphs))
+            self.assertEqual(height, max(glyph[LIT_GLYPH_Y_KEY] + glyph[LIT_HEIGHT] + 1 for glyph in glyphs))
             for glyph in glyphs:
-                x, y, glyph_width, glyph_height = (glyph[key] for key in (LIT_X, LIT_Y, LIT_WIDTH, LIT_HEIGHT))
+                x, y, glyph_width, glyph_height = (glyph[key] for key in (LIT_GLYPH_X_KEY, LIT_GLYPH_Y_KEY, LIT_WIDTH, LIT_HEIGHT))
                 channel = glyph[LIT_CHANNEL]
                 self.assertGreaterEqual(x, 1)
                 self.assertGreaterEqual(y, 1)
@@ -187,7 +187,7 @@ class FontBuilderCli(unittest.TestCase):
 
     def test_non_power_of_two_capacity_keeps_payload_within_exact_extent(self):
         output = self.root / "non_power_of_two" / LIT_BODY_NWB
-        options = (LIT_PPEM_2, "33", LIT_EXTENT, "1023")
+        options = (LIT_PPEM_OPTION, "33", LIT_EXTENT, "1023")
         self.invoke(self.latin, output, *options)
         payloads = self.decode_package(output)
         atlas = self.assert_pair(output, payloads)
@@ -285,7 +285,7 @@ class FontBuilderCli(unittest.TestCase):
 
     def test_korean_full_font_preserves_single_channel_tail_group(self):
         output = self.root / "korean" / "hangul.nwb"
-        self.invoke(self.korean, output, LIT_PPEM_2, "32", LIT_EXTENT, "2048")
+        self.invoke(self.korean, output, LIT_PPEM_OPTION, "32", LIT_EXTENT, "2048")
         atlas = self.assert_pair(output)
         self.assert_compact_groups(atlas)
         self.assertEqual(atlas[LIT_GROUPS][-1][2], 1)

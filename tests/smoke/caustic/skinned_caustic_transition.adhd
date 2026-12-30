@@ -17,7 +17,7 @@
 
 const Name s_SmokeTimingNameRenderHardwareCausticsPhotons = "render.hardware_caustics.photons";
 const Name s_SmokeTimingNameRenderCausticPhotons = "render.caustic_photons";
-const Name s_SmokeTimingNameMeshSkinningSkinning = "mesh_skinning.skinning";
+const Name s_SmokeTimingNameMeshSkinning = "mesh_skinning.skinning";
 const u64 s_SkinnedCausticTransitionPhaseFrames = 64u;
 const f32 s_SkinnedCausticPoseAnimationSpeed = 1.1f;
 const u32 s_SkinnedCausticTransitionPhaseCount = 4u;
@@ -137,7 +137,7 @@ class SkinnedCausticTransition : ISmokeCapturePredicate{
             [essential] info("SkinnedCausticTransition: phase {} csg={} graphics frame {}", phase, activeFlag, frame);
         }
         this.foldTransitionTiming(s_SmokeTimingNameRenderCausticPhotons, this.m_lastPhotonPublication, this.m_phasePhotonSamples);
-        this.foldTransitionTiming(s_SmokeTimingNameMeshSkinningSkinning, this.m_lastSkinningPublication, this.m_phaseSkinningSamples);
+        this.foldTransitionTiming(s_SmokeTimingNameMeshSkinning, this.m_lastSkinningPublication, this.m_phaseSkinningSamples);
         this.recordTransitionRoute(frame, world);
     }
 

@@ -35,14 +35,14 @@ from caustic.qualification import (
     LIT_EXECUTABLE,
     LIT_IDENTITY,
     LIT_IMAGE,
-    LIT_LOG,
-    LIT_LOG_2,
+    LIT_LOG_KEY,
+    LIT_LOG_EXTENSION,
     LIT_LOGSERVER,
     LIT_LOGSERVER_BINARIES,
     LIT_LOGSERVER_PATH,
     LIT_METRICS,
-    LIT_OFF,
-    LIT_ON_2,
+    LIT_OFF_SUFFIX,
+    LIT_ON_SUFFIX,
     LIT_PATH,
     LIT_POLICY,
     LIT_RUNTIME,
@@ -105,7 +105,7 @@ def main(argv=None):
             for enabled in (True, False):
                 if RendererBenchmarkIdentity.freeze_arm(arm) != identity or RendererBenchmarkIdentity.binary_identity(args.logserver_executable) != logger_binaries:
                     raise SmokeFailure(LIT_FROZEN_CAUSTIC_DEPENDENCY_CHANGED)
-                key = preset + (LIT_ON_2 if enabled else LIT_OFF)
+                key = preset + (LIT_ON_SUFFIX if enabled else LIT_OFF_SUFFIX)
                 image = output / (key + ".bmp")
                 workload = RendererWorkloadRegistry.workloads()["caustic-" + preset]
                 env, _ = configure_environment(os.environ, workload, output / "unused.txt")
@@ -117,14 +117,14 @@ def main(argv=None):
                 run_window_capture_subprocess(command, env=env, timeout=args.timeout, failure_message=key + " actual capture failed: {code}", allow_skip=False)
                 if RendererBenchmarkIdentity.freeze_arm(arm) != identity or RendererBenchmarkIdentity.binary_identity(args.logserver_executable) != logger_binaries:
                     raise SmokeFailure(LIT_FROZEN_CAUSTIC_DEPENDENCY_CHANGED)
-                log = image.with_suffix(LIT_LOG_2)
+                log = image.with_suffix(LIT_LOG_EXTENSION)
                 text = log.read_text(encoding=LIT_UTF_8)
                 validate_gpu_debug(text, args.application_arg)
                 runtime = CausticWorkload(WIDTH, HEIGHT).validate_log(text, settings, capture=True)
                 frames[key] = Bmp24Codec.read_bmp_24_rows(image)
                 if frames[key][:2] != (WIDTH, HEIGHT):
                     raise SmokeFailure("actual caustic framebuffer has the wrong native extent")
-                report[LIT_CAPTURES][key] = {LIT_SETTINGS: settings, LIT_RUNTIME: runtime, LIT_COMMAND: command, LIT_IMAGE: {LIT_PATH: image.name, LIT_IDENTITY: file_identity(image)}, LIT_LOG: {LIT_PATH: log.name, LIT_IDENTITY: file_identity(log)}}
+                report[LIT_CAPTURES][key] = {LIT_SETTINGS: settings, LIT_RUNTIME: runtime, LIT_COMMAND: command, LIT_IMAGE: {LIT_PATH: image.name, LIT_IDENTITY: file_identity(image)}, LIT_LOG_KEY: {LIT_PATH: log.name, LIT_IDENTITY: file_identity(log)}}
                 write_json(output / "captures.json", report[LIT_CAPTURES], sort_keys=True, allow_nan=False)
         analysis = CausticFootprint(POLICY, PRESETS)
         report[LIT_METRICS] = measure_footprints(analysis, frames)

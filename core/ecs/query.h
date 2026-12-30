@@ -475,7 +475,7 @@ public:
                 if(!ECSDetail::ProbeSparsePools(entityId, probeOrder, sparseViews, d))
                     continue;
                 d[m_anchorPoolIndex] = static_cast<u32>(i);
-                invokeWithIdAndDenseIndices(entityId, instanceIdAtAnchor(i), slices, d, func, IndexSequenceFor<Ts...>{});
+                InvokeWithIdAndDenseIndices(entityId, instanceIdAtAnchor(i), slices, d, func, IndexSequenceFor<Ts...>{});
             }
         }
     }
@@ -500,9 +500,9 @@ private:
 
     template<usize AnchorIdx, typename SliceTupleT, typename Func>
     static FOUNDATION_INLINE void RunAnchorLoop2Range(const EntityID* const anchorData, const usize first, const usize last, const SliceTupleT& slices, Func& func)noexcept(noexcept(DeclVal<Func&>()(DeclVal<EntityID&>(), DeclVal<Ts&>()...))){
-        constexpr usize OtherIdx = 1u - AnchorIdx;
+        constexpr usize otherIndex = 1u - AnchorIdx;
         auto* const cAnchor = Get<AnchorIdx>(slices).components;
-        const auto& sOther = Get<OtherIdx>(slices);
+        const auto& sOther = Get<otherIndex>(slices);
         for(usize i = first; i < last; ++i){
             EntityID entityId = anchorData[i];
             const u32 otherDense = sOther.sparse.findDenseIndex(entityId);
@@ -588,7 +588,7 @@ private:
     }
 
     template<typename SliceTupleT, typename Func, usize... Is>
-    static FOUNDATION_INLINE void invokeWithIdAndDenseIndices(EntityID entityId, ComponentInstanceId instanceId, const SliceTupleT& slices, const Array<u32, sizeof...(Ts)>& d, Func& func, IndexSequence<Is...>){
+    static FOUNDATION_INLINE void InvokeWithIdAndDenseIndices(EntityID entityId, ComponentInstanceId instanceId, const SliceTupleT& slices, const Array<u32, sizeof...(Ts)>& d, Func& func, IndexSequence<Is...>){
         func(entityId, instanceId, Get<Is>(slices).components[d[Is]]...);
     }
 

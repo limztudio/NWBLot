@@ -3,7 +3,7 @@ import zlib
 
 from capture.outcome import SmokeFailure
 
-LIT_I = ">I"
+LIT_BIG_ENDIAN_UINT32_FORMAT = ">I"
 
 
 class FramebufferPngEncoder:
@@ -14,7 +14,7 @@ class FramebufferPngEncoder:
             raise SmokeFailure("cannot encode a malformed framebuffer as PNG")
 
         def chunk(kind, payload):
-            return struct.pack(LIT_I, len(payload)) + kind + payload + struct.pack(LIT_I, zlib.crc32(kind + payload) & 0xffffffff)
+            return struct.pack(LIT_BIG_ENDIAN_UINT32_FORMAT, len(payload)) + kind + payload + struct.pack(LIT_BIG_ENDIAN_UINT32_FORMAT, zlib.crc32(kind + payload) & 0xffffffff)
 
         scanlines = bytearray()
         for row in rows:

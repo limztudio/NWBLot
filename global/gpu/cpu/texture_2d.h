@@ -343,28 +343,28 @@ struct GpuCpuTexture2DMS{
         if(sampleCount == 1u)
             return Float2U(0.0f, 0.0f);
         if(sampleCount == 2u){
-            static constexpr Float2U kPos2[2] = { { 0.25f, 0.25f }, { -0.25f, -0.25f } };
-            return kPos2[static_cast<u32>(sampleIndex) & 1u];
+            static constexpr Float2U s_SamplePositions2[2] = { { 0.25f, 0.25f }, { -0.25f, -0.25f } };
+            return s_SamplePositions2[static_cast<u32>(sampleIndex) & 1u];
         }
         if(sampleCount == 4u){
-            static constexpr Float2U kPos4[4] = { { -0.125f, -0.375f }, { 0.375f, -0.125f }, { -0.375f, 0.125f }, { 0.125f, 0.375f } };
-            return kPos4[static_cast<u32>(sampleIndex) & 3u];
+            static constexpr Float2U s_SamplePositions4[4] = { { -0.125f, -0.375f }, { 0.375f, -0.125f }, { -0.375f, 0.125f }, { 0.125f, 0.375f } };
+            return s_SamplePositions4[static_cast<u32>(sampleIndex) & 3u];
         }
         if(sampleCount == 8u){
-            static constexpr Float2U kPos8[8] = {
+            static constexpr Float2U s_SamplePositions8[8] = {
                 {  0.0625f, -0.1875f }, { -0.0625f,  0.1875f }, {  0.3125f,  0.0625f }, { -0.1875f, -0.3125f },
                 { -0.3125f,  0.3125f }, { -0.4375f, -0.0625f }, {  0.1875f,  0.4375f }, {  0.4375f, -0.4375f },
             };
-            return kPos8[static_cast<u32>(sampleIndex) & 7u];
+            return s_SamplePositions8[static_cast<u32>(sampleIndex) & 7u];
         }
         if(sampleCount == 16u){
-            static constexpr Float2U kPos16[16] = {
+            static constexpr Float2U s_SamplePositions16[16] = {
                 {  0.0625f,  0.0625f }, { -0.0625f, -0.1875f }, { -0.1875f,  0.1250f }, {  0.2500f, -0.0625f },
                 { -0.3125f, -0.1250f }, {  0.1250f,  0.3125f }, {  0.3125f,  0.1875f }, {  0.1875f, -0.3125f },
                 { -0.1250f,  0.3750f }, {  0.0000f, -0.4375f }, { -0.2500f, -0.3750f }, { -0.3750f,  0.2500f },
                 { -0.5000f,  0.0000f }, {  0.4375f, -0.2500f }, {  0.3750f,  0.4375f }, { -0.4375f, -0.5000f },
             };
-            return kPos16[static_cast<u32>(sampleIndex) & 15u];
+            return s_SamplePositions16[static_cast<u32>(sampleIndex) & 15u];
         }
         FOUNDATION_ASSERT(false && "Unsupported MSAA sample count");
         return Float2U(0.0f, 0.0f);

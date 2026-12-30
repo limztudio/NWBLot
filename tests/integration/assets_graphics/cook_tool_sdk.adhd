@@ -148,9 +148,9 @@ extern const u32 s_BuiltAssetMagic;
 extern const u16 s_BuiltAssetVersion;
 [cpp_header("<core/assets/cook/built_asset_format.h>"), cpp_name("::NWB::Core::Assets::s_BuiltAssetFlagStandalone")]
 extern const u32 s_BuiltAssetFlagStandalone;
-[cpp_header("<tests/integration/assets_graphics/material_texture_failure_probes.h>"), cpp_name("::NWB::Tests::AssetsGraphicsStep2Probe::VerifyFindOrBuildMaterialTypedLayoutOom")]
+[cpp_header("<tests/integration/assets_graphics/material_texture_failure_probes.h>"), cpp_name("::NWB::Tests::MaterialTextureFailureProbes::VerifyFindOrBuildMaterialTypedLayoutOom")]
 extern b8 VerifyFindOrBuildMaterialTypedLayoutOom(const auto entryA, const Name nameA, const auto entryB, const Name nameB);
-[cpp_header("<tests/integration/assets_graphics/material_texture_failure_probes.h>"), cpp_name("::NWB::Tests::AssetsGraphicsStep2Probe::VerifyTextureUploadFailureDecodeVsSubmitAndZeroByteGuard")]
+[cpp_header("<tests/integration/assets_graphics/material_texture_failure_probes.h>"), cpp_name("::NWB::Tests::MaterialTextureFailureProbes::VerifyTextureUploadFailureDecodeVsSubmitAndZeroByteGuard")]
 extern b8 VerifyTextureUploadFailureDecodeVsSubmitAndZeroByteGuard(const auto textureAsset);
 
 

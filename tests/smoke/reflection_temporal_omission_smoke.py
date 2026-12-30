@@ -32,10 +32,10 @@ from reflection.timing import TIMING_IN_FLIGHT_RANGES, TrialCleanupStatus, run_t
 LIT_VARIANT = "variant"
 LIT_COMPLETED_GPU_FRAMES = "completed_gpu_frames"
 LIT_TESTS_SMOKE = "tests/smoke"
-LIT_EXECUTABLE = "--executable"
-LIT_WORKING_DIRECTORY = "--working-directory"
+LIT_EXECUTABLE_OPTION = "--executable"
+LIT_WORKING_DIRECTORY_OPTION = "--working-directory"
 LIT_OUTPUT_DIRECTORY = "--output-directory"
-LIT_LOGSERVER_EXECUTABLE = "--logserver-executable"
+LIT_LOGSERVER_EXECUTABLE_OPTION = "--logserver-executable"
 LIT_ROUGH = "rough"
 LIT_TIMEOUT = "--timeout"
 LIT_NAMESYM = "--namesym"
@@ -43,9 +43,9 @@ LIT_BINARIES = "binaries"
 LIT_RUNTIME = "runtime"
 LIT_LOGSERVER = "logserver"
 LIT_SOURCE = "source"
-LIT_EXECUTABLE_2 = "executable"
-LIT_WORKING_DIRECTORY_2 = "working_directory"
-LIT_LOGSERVER_EXECUTABLE_2 = "logserver_executable"
+LIT_EXECUTABLE_KEY = "executable"
+LIT_WORKING_DIRECTORY_KEY = "working_directory"
+LIT_LOGSERVER_EXECUTABLE_KEY = "logserver_executable"
 LIT_REPORT_JSON = "report.json"
 LIT_MAIN = "__main__"
 
@@ -63,7 +63,7 @@ def source_identity(namesym):
 
 
 def acquisition_args(args, directory, cap):
-    argv = [LIT_EXECUTABLE, str(args.executable), LIT_WORKING_DIRECTORY, str(args.working_directory), LIT_OUTPUT_DIRECTORY, str(directory), LIT_LOGSERVER_EXECUTABLE, str(args.logserver_executable),
+    argv = [LIT_EXECUTABLE_OPTION, str(args.executable), LIT_WORKING_DIRECTORY_OPTION, str(args.working_directory), LIT_OUTPUT_DIRECTORY, str(directory), LIT_LOGSERVER_EXECUTABLE_OPTION, str(args.logserver_executable),
         "--family", LIT_ROUGH, "--width", "960", "--height", "720", "--ray-budget", "1382400", "--optical-queries", "16", "--screen-steps", "96", "--sampling-seed", "0", "--roughness", "0.4",
         "--history-samples", str(cap), "--warmup-intervals", "2", "--sample-intervals", "6", "--minimum-frame-samples", "100", LIT_TIMEOUT, str(args.timeout), "--require-hardware"]
     if args.namesym:
@@ -80,8 +80,8 @@ def run(args):
         frozen = {LIT_BINARIES: RendererBenchmarkIdentity.binary_identity(args.executable), LIT_RUNTIME: RendererBenchmarkIdentity.runtime_identity(args.working_directory), LIT_LOGSERVER: file_identity(args.logserver_executable), LIT_SOURCE: source_identity(args.namesym)}
         executable_identity = file_identity(args.executable)
         symbols = load_name_symbols(args.namesym, KNOWN_SCOPES)
-        plan = {"purpose": "native temporal recording omission and active-history control; no timing inference", LIT_EXECUTABLE_2: str(args.executable), LIT_WORKING_DIRECTORY_2: str(args.working_directory),
-            LIT_LOGSERVER_EXECUTABLE_2: str(args.logserver_executable), "frozen": frozen, LIT_VARIANT: asdict(VARIANT), "history_sample_caps": list(CAPS), "family": LIT_ROUGH,
+        plan = {"purpose": "native temporal recording omission and active-history control; no timing inference", LIT_EXECUTABLE_KEY: str(args.executable), LIT_WORKING_DIRECTORY_KEY: str(args.working_directory),
+            LIT_LOGSERVER_EXECUTABLE_KEY: str(args.logserver_executable), "frozen": frozen, LIT_VARIANT: asdict(VARIANT), "history_sample_caps": list(CAPS), "family": LIT_ROUGH,
             "dimensions": [960, 720], "roughness": .4, "sampling_seed": 0, "ray_budget": 1382400, "optical_queries": 16, "screen_steps": 96, "diagnostics": False, "capture": False, "spatial": False, "feedback": False, "fixed_delta_seconds": .016666667,
             "warmup_reports": 2, "minimum_retained_reports": 6, "minimum_gpu_frames": 100, "timeout_per_trial_seconds": args.timeout, "timing_in_flight_ranges": TIMING_IN_FLIGHT_RANGES,
             "artifact_policy": "Every invocation gets a unique directory; failed launches and all raw reports are retained."}
@@ -121,14 +121,14 @@ def run(args):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    parser.add_argument(LIT_EXECUTABLE, type=Path, required=True)
-    parser.add_argument(LIT_WORKING_DIRECTORY, type=Path, required=True)
-    parser.add_argument(LIT_LOGSERVER_EXECUTABLE, type=Path, required=True)
+    parser.add_argument(LIT_EXECUTABLE_OPTION, type=Path, required=True)
+    parser.add_argument(LIT_WORKING_DIRECTORY_OPTION, type=Path, required=True)
+    parser.add_argument(LIT_LOGSERVER_EXECUTABLE_OPTION, type=Path, required=True)
     parser.add_argument(LIT_OUTPUT_DIRECTORY, type=Path, required=True)
     parser.add_argument(LIT_NAMESYM, type=Path)
     parser.add_argument(LIT_TIMEOUT, type=float, default=90)
     args = parser.parse_args(argv)
-    for field in (LIT_EXECUTABLE_2, LIT_WORKING_DIRECTORY_2, LIT_LOGSERVER_EXECUTABLE_2, "output_directory", "namesym"):
+    for field in (LIT_EXECUTABLE_KEY, LIT_WORKING_DIRECTORY_KEY, LIT_LOGSERVER_EXECUTABLE_KEY, "output_directory", "namesym"):
         if getattr(args, field) is not None:
             setattr(args, field, getattr(args, field).resolve())
     acquisition_args(args, args.output_directory, CAPS[0])

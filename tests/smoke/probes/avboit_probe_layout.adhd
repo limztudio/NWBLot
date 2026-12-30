@@ -14,8 +14,8 @@ const u32 s_AvboitXorShift2 = 17u;
 const u32 s_AvboitXorShift3 = 5u;
 const u32 s_AvboitCoverageWords = 9u;
 const u32 s_AvboitTotalCaseCount = s_AvboitBoundaryCaseCount + s_AvboitExhaustiveCaseCount + s_AvboitRandomCaseCount;
-const u32 s_AvboitVirtualCountCount = 21u;
-const u32 s_AvboitPhysicalCountCount = 5u;
+const u32 s_AvboitVirtualCountVariants = 21u;
+const u32 s_AvboitPhysicalCountVariants = 5u;
 const u32 s_AvboitProbeControlWordCount = 8u;
 
 

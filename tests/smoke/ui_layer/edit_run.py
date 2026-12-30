@@ -18,7 +18,7 @@ LIT_PRIMARY = "primary"
 LIT_SECONDARY = "secondary"
 LIT_PASSED = "passed"
 LIT_UTF_8 = "utf-8"
-LIT_A = "a"
+LIT_LOWERCASE_A = "a"
 LIT_INSERT = "Insert"
 LIT_TAB = "Tab"
 LIT_DELETE = "Delete"
@@ -26,14 +26,14 @@ LIT_F5 = "F5"
 LIT_END = "End"
 LIT_TARGET = "Target"
 LIT_BACKSPACE = "BackSpace"
-LIT_Z = "z"
-LIT_Y = "y"
+LIT_LOWERCASE_Z = "z"
+LIT_LOWERCASE_Y = "y"
 LIT_LEFT = "Left"
-LIT_C = "c"
-LIT_V = "v"
-LIT_X = "x"
+LIT_LOWERCASE_C = "c"
+LIT_LOWERCASE_V = "v"
+LIT_LOWERCASE_X = "x"
 LIT_F7 = "F7"
-LIT_Q = "q"
+LIT_LOWERCASE_Q = "q"
 LIT_F6 = "F6"
 LIT_SIMPLE = "simple"
 LIT_EDIT_GRACEFUL_EXIT_TIMEOUT_SECONDS = 60.0
@@ -84,22 +84,22 @@ class EditRun(UiFixtureRunBase):
     def alternate_clipboard(self):
         primary = "Alternate"
         length = len(primary.encode(LIT_UTF_8))
-        self.native.tap(LIT_A, control=True)
+        self.native.tap(LIT_LOWERCASE_A, control=True)
         self.native.text(primary)
-        self.native.tap(LIT_A, control=True)
+        self.native.tap(LIT_LOWERCASE_A, control=True)
         self.native.tap(LIT_INSERT, control=True)
         self.native.tap(LIT_TAB)
-        self.native.tap(LIT_A, control=True)
+        self.native.tap(LIT_LOWERCASE_A, control=True)
         self.native.tap(LIT_INSERT, shift=True)
         self.checkpoint("alternate_clipboard_copy_paste", model(primary, 0, length), model(primary, focused=True), extent=(800, 600))
-        self.native.tap(LIT_A, control=True)
+        self.native.tap(LIT_LOWERCASE_A, control=True)
         self.native.tap(LIT_DELETE, shift=True)
         self.checkpoint("alternate_clipboard_cut", model(primary, 0, length), model("", focused=True), extent=(800, 600))
         self.native.tap(LIT_INSERT, shift=True)
         self.checkpoint("alternate_clipboard_cut_paste", model(primary, 0, length), model(primary, focused=True), extent=(800, 600))
         self.native.tap(LIT_TAB, shift=True)
         self.native.tap(LIT_F5)
-        self.native.tap(LIT_A, control=True)
+        self.native.tap(LIT_LOWERCASE_A, control=True)
         self.native.tap(LIT_DELETE, shift=True)
         self.native.tap(LIT_INSERT, shift=True)
         self.checkpoint("alternate_clipboard_read_only", model(primary, 0, length, True), model(primary), readonly=True, selection=True, extent=(800, 600))
@@ -116,45 +116,45 @@ class EditRun(UiFixtureRunBase):
         self.native.tap(LIT_BACKSPACE)
         primary = LIT_PRIMARY_BACKSPACED_TEXT
         self.checkpoint("korean_grapheme_backspace", model(primary, focused=True), model(secondary))
-        self.native.text(LIT_Z)
-        primary += LIT_Z
+        self.native.text(LIT_LOWERCASE_Z)
+        primary += LIT_LOWERCASE_Z
         self.checkpoint("native_text_commit", model(primary, focused=True), model(secondary))
-        self.native.tap(LIT_Z, control=True)
+        self.native.tap(LIT_LOWERCASE_Z, control=True)
         self.checkpoint("undo", model(LIT_PRIMARY_BACKSPACED_TEXT, focused=True), model(secondary))
-        self.native.tap(LIT_Y, control=True)
+        self.native.tap(LIT_LOWERCASE_Y, control=True)
         self.checkpoint("redo", model(primary, focused=True), model(secondary))
         self.native.tap(LIT_LEFT, shift=True)
         self.native.tap(LIT_LEFT, shift=True)
         self.checkpoint("grapheme_selection", model(primary, 10, 6, True), model(secondary), selection=True)
-        self.native.tap(LIT_C, control=True)
+        self.native.tap(LIT_LOWERCASE_C, control=True)
         self.checkpoint("copy_preserves_selection", model(primary, 10, 6, True), model(secondary), selection=True)
         self.native.tap(LIT_TAB)
-        self.native.tap(LIT_A, control=True)
-        self.native.tap(LIT_V, control=True)
+        self.native.tap(LIT_LOWERCASE_A, control=True)
+        self.native.tap(LIT_LOWERCASE_V, control=True)
         secondary = "한z"
         self.checkpoint("clipboard_paste_second_owner", model(primary, 10, 6), model(secondary, focused=True))
-        self.native.tap(LIT_Z, control=True)
+        self.native.tap(LIT_LOWERCASE_Z, control=True)
         self.checkpoint("paste_undo", model(primary, 10, 6), model(LIT_TARGET, 0, 6, True), selection=True)
-        self.native.tap(LIT_Y, control=True)
+        self.native.tap(LIT_LOWERCASE_Y, control=True)
         self.checkpoint("paste_redo", model(primary, 10, 6), model(secondary, focused=True))
-        self.native.tap(LIT_A, control=True)
-        self.native.tap(LIT_X, control=True)
+        self.native.tap(LIT_LOWERCASE_A, control=True)
+        self.native.tap(LIT_LOWERCASE_X, control=True)
         self.checkpoint("clipboard_cut", model(primary, 10, 6), model("", focused=True))
-        self.native.tap(LIT_V, control=True)
+        self.native.tap(LIT_LOWERCASE_V, control=True)
         self.checkpoint("cut_paste_roundtrip", model(primary, 10, 6), model(secondary, focused=True))
         self.native.tap(LIT_TAB, shift=True)
         self.native.tap(LIT_END)
         self.native.tap(LIT_F5)
-        self.native.tap(LIT_A, control=True)
-        self.native.text(LIT_Z)
+        self.native.tap(LIT_LOWERCASE_A, control=True)
+        self.native.text(LIT_LOWERCASE_Z)
         self.native.tap(LIT_BACKSPACE)
-        self.native.tap(LIT_X, control=True)
-        self.native.tap(LIT_V, control=True)
+        self.native.tap(LIT_LOWERCASE_X, control=True)
+        self.native.tap(LIT_LOWERCASE_V, control=True)
         self.checkpoint("read_only_edit_barriers", model(primary, 0, 10, True), model(secondary), readonly=True, selection=True)
-        self.native.tap(LIT_C, control=True)
+        self.native.tap(LIT_LOWERCASE_C, control=True)
         self.native.tap(LIT_TAB)
-        self.native.tap(LIT_A, control=True)
-        self.native.tap(LIT_V, control=True)
+        self.native.tap(LIT_LOWERCASE_A, control=True)
+        self.native.tap(LIT_LOWERCASE_V, control=True)
         secondary = primary
         self.checkpoint("read_only_copy", model(primary, 0, 10), model(secondary, focused=True), readonly=True)
         self.native.tap(LIT_F5)
@@ -163,16 +163,16 @@ class EditRun(UiFixtureRunBase):
         self.native.tap(LIT_F7)
         primary, secondary = LIT_PRIMARY_INITIAL_TEXT, LIT_TARGET
         self.checkpoint("external_model_replacement", model(primary, focused=True), model(secondary))
-        self.native.text(LIT_X, settle=False)
+        self.native.text(LIT_LOWERCASE_X, settle=False)
         self.native.key(LIT_LEFT, True)
         self.native.key(LIT_LEFT, False)
-        self.native.text(LIT_Y, settle=False)
+        self.native.text(LIT_LOWERCASE_Y, settle=False)
         primary += "yx"
         self.checkpoint("commit_arrow_commit_order", model(primary, 13, 13, True), model(secondary))
         self.native.tap(LIT_END)
-        self.native.text_then_tab(LIT_Q)
+        self.native.text_then_tab(LIT_LOWERCASE_Q)
         before = model(primary)
-        after = model(primary + LIT_Q)
+        after = model(primary + LIT_LOWERCASE_Q)
         self.checkpoint("queued_commit_focus_fence", before, model(secondary, focused=True), allowed_primary=[before, after])
         self.native.tap(LIT_TAB, shift=True)
         self.native.text("r", settle=False)
@@ -182,19 +182,19 @@ class EditRun(UiFixtureRunBase):
         self.checkpoint("queued_commit_replacement_fence", model(primary, focused=True), model(secondary))
         self.native.tap(LIT_F6)
         self.checkpoint("hidden_focused_owner", model(primary), model(secondary), visible=False)
-        self.native.text(LIT_Z)
+        self.native.text(LIT_LOWERCASE_Z)
         self.checkpoint("hidden_owner_commit_barrier", model(primary), model(secondary), visible=False)
         self.native.tap(LIT_F6)
         self.checkpoint("restored_owner_requires_focus", model(primary), model(secondary))
         self.focus(LIT_PRIMARY)
         self.native.tap(LIT_END)
         self.native.focus_loss_and_gain()
-        self.native.text(LIT_Z)
+        self.native.text(LIT_LOWERCASE_Z)
         self.checkpoint("native_focus_loss_commit_barrier", model(primary), model(secondary))
         self.backend.resize_client(self.handle, 800, 600)
         self.checkpoint("client_resized", model(primary), model(secondary), extent=(800, 600))
         self.focus(LIT_PRIMARY)
-        self.native.tap(LIT_A, control=True)
+        self.native.tap(LIT_LOWERCASE_A, control=True)
         primary = "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz"
         self.native.text(primary)
         self.checkpoint("resized_horizontal_scroll", model(primary, focused=True), model(secondary), extent=(800, 600), scrolled=True)

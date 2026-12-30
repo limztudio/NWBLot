@@ -267,7 +267,7 @@ class HardwareTests(unittest.TestCase):
         self.assertFalse(lane["byte_storage_verified"] or lane["byte_float64_verified"])
 
     def test_graph_runtime_coverage_is_required(self):
-        case = "EcsGraphics.Group2CpuGpuScopeAndRuntimeTracking"
+        case = "EcsGraphics.CpuGpuScopeAndRuntimeTracking"
         self.assertIn(case, hardware.PARITY_FILTER.split(":"))
         self.adapters[case] = "missing"
         self.calibrate(error=case)

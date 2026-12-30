@@ -28,7 +28,7 @@ namespace __hidden_gpu_task_timing_feedback{
 
 inline constexpr usize s_LinearHistoryCount = 16u;
 inline constexpr usize s_HistoryIndexBucketsPerEntry = 4u;
-inline Atomic<u64> s_NextTimingHistoryStoreId = 1u;
+inline Atomic<u64> g_NextTimingHistoryStoreId = 1u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -183,7 +183,7 @@ GpuTaskTimingHistoryStore::GpuTaskTimingHistoryStore(::ArenaBase& arena, const u
     : m_arena(arena)
     , m_histories(arena)
     , m_assignments(arena)
-    , m_storeId(__hidden_gpu_task_timing_feedback::s_NextTimingHistoryStoreId.fetch_add(1u, MemoryOrder::relaxed))
+    , m_storeId(__hidden_gpu_task_timing_feedback::g_NextTimingHistoryStoreId.fetch_add(1u, MemoryOrder::relaxed))
     , m_maximumSamplesPerHistory(maximumSamplesPerHistory == 0u ? 1u : maximumSamplesPerHistory)
 {
     FOUNDATION_ASSERT(maximumSamplesPerHistory != 0u);

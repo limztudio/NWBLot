@@ -4,11 +4,11 @@ from .gpu_fixtures import MOCK_RENDER_STATE_CPP
 from .toolchain import REPO_ROOT, compile_and_run_cxx, compile_slang_spirv, resolve_cxx_compiler, run_adhd_compiler, validate_spirv
 
 
-def run_wave3b_mesh_amp_perprimitive_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+def run_mesh_amplification_and_per_primitive_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
 
-    w3b_root = root / "wave3b_mesh_amp"
-    src_root = w3b_root / "src" / "impl" / "w3b"
-    out_dir = w3b_root / "out"
+    mesh_root = root / "wave3b_mesh_amp"
+    src_root = mesh_root / "src" / "impl" / "w3b"
+    out_dir = mesh_root / "out"
     shaders_out = out_dir / "impl" / "w3b"
     src_root.mkdir(parents=True)
     shaders_out.mkdir(parents=True)
@@ -131,7 +131,7 @@ def run_wave3b_mesh_amp_perprimitive_e2e_cli_tests(compiler: pathlib.Path, root:
         encoding="utf-8",
     )
 
-    comp_res = run_adhd_compiler(compiler, ['--input', str(mesh_adhd), '--output', str(shaders_out), '--namespace', 'NWB::Impl::Wave3B', '-I', str(w3b_root / 'src'), '--cpp-include-dir', str(out_dir), '--cpp-include-dir', str(REPO_ROOT)], cwd=w3b_root)
+    comp_res = run_adhd_compiler(compiler, ['--input', str(mesh_adhd), '--output', str(shaders_out), '--namespace', 'NWB::Impl::Wave3B', '-I', str(mesh_root / 'src'), '--cpp-include-dir', str(out_dir), '--cpp-include-dir', str(REPO_ROOT)], cwd=mesh_root)
     if comp_res.returncode != 0:
         raise AssertionError(f"wave3b compile failed:\n{comp_res.stdout}\n{comp_res.stderr}")
 
@@ -238,11 +238,11 @@ def run_wave3b_mesh_amp_perprimitive_e2e_cli_tests(compiler: pathlib.Path, root:
         compile_and_run_cxx([driver_cpp, shaders_out / 'mesh_wave3b.adhd.cpp'], out_dir, driver_exe, run_cwd=out_dir, label='C++ harness')
 
 
-def run_wave3c_tess_geometry_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+def run_tessellation_and_geometry_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
 
-    w3c_root = root / "wave3c_tess_geom"
-    src_root = w3c_root / "src" / "impl" / "w3c"
-    out_dir = w3c_root / "out"
+    tessellation_root = root / "wave3c_tess_geom"
+    src_root = tessellation_root / "src" / "impl" / "w3c"
+    out_dir = tessellation_root / "out"
     shaders_out = out_dir / "impl" / "w3c"
     src_root.mkdir(parents=True)
     shaders_out.mkdir(parents=True)
@@ -411,7 +411,7 @@ def run_wave3c_tess_geometry_e2e_cli_tests(compiler: pathlib.Path, root: pathlib
         encoding="utf-8",
     )
 
-    comp_res = run_adhd_compiler(compiler, ['--input', str(tess_adhd), '--output', str(shaders_out), '--namespace', 'NWB::Impl::Wave3C', '-I', str(w3c_root / 'src'), '--cpp-include-dir', str(out_dir), '--cpp-include-dir', str(REPO_ROOT)], cwd=w3c_root)
+    comp_res = run_adhd_compiler(compiler, ['--input', str(tess_adhd), '--output', str(shaders_out), '--namespace', 'NWB::Impl::Wave3C', '-I', str(tessellation_root / 'src'), '--cpp-include-dir', str(out_dir), '--cpp-include-dir', str(REPO_ROOT)], cwd=tessellation_root)
     if comp_res.returncode != 0:
         raise AssertionError(f"wave3c compile failed:\n{comp_res.stdout}\n{comp_res.stderr}")
 

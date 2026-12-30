@@ -3,7 +3,7 @@ import json
 from capture.image_regions import ImageRegions
 from capture.outcome import SmokeFailure
 
-LIT_N = "\n"
+LIT_LINE_FEED = "\n"
 GLASS_REGION = (0.39, 0.38, 0.61, 0.58)
 EXTERIOR_REGIONS = ((0.29, 0.35, 0.35, 0.68), (0.65, 0.35, 0.71, 0.68))
 FOREGROUND_REGION = (0.30, 0.58, 0.70, 0.67)
@@ -61,5 +61,5 @@ def compare_refraction_frames(reference, refracted):
     elif foreground_retained < foreground_before * 0.97 or foreground_added > foreground_before * 0.03:
         failures.append("foreground AVBOIT panel moved, disappeared, or bent through the glass")
     if failures:
-        raise SmokeFailure("; ".join(failures) + LIT_N + json.dumps(metrics, indent=2))
+        raise SmokeFailure("; ".join(failures) + LIT_LINE_FEED + json.dumps(metrics, indent=2))
     return metrics

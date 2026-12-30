@@ -66,10 +66,10 @@ void BuildTargetSpatialIndex(const Span<HitTarget> targets, mut TargetSpatialInd
         const HitTarget target = targets[index];
         if(!target.enabled)
             continue;
-        const VectorSingle rectRect(target.rectangle.x, target.rectangle.y, target.rectangle.x + target.rectangle.width, target.rectangle.y + target.rectangle.height);
+        const VectorSingle targetRect(target.rectangle.x, target.rectangle.y, target.rectangle.x + target.rectangle.width, target.rectangle.y + target.rectangle.height);
         const VectorSingle clipRect(target.clip.x, target.clip.y, target.clip.x + target.clip.width, target.clip.y + target.clip.height);
-        const VectorSingle maxBounds = VectorSelect(clipRect, rectRect, VectorGreater(rectRect, clipRect));
-        const VectorSingle minBounds = VectorSelect(clipRect, rectRect, VectorLess(rectRect, clipRect));
+        const VectorSingle maxBounds = VectorSelect(clipRect, targetRect, VectorGreater(targetRect, clipRect));
+        const VectorSingle minBounds = VectorSelect(clipRect, targetRect, VectorLess(targetRect, clipRect));
         const f32 x0 = maxBounds.x;
         const f32 y0 = maxBounds.y;
         const f32 x1 = minBounds.z;
@@ -254,7 +254,7 @@ void ConsiderRouterHitTargetCandidate(
     }
 }
 
-Expected<usize> FindRouterHitTargetIndex(
+Expected<usize> FindRouterHitTargetLinear(
     const Span<HitTarget> targets,
     const Span<TargetLookup> lookup,
     const Span<PopupRecord> popups,
@@ -286,7 +286,7 @@ Expected<usize> FindRouterHitTargetIndex(
     return foundIndex;
 }
 
-Expected<usize> FindRouterHitTargetIndexIndexed(
+Expected<usize> FindRouterHitTarget(
     const Span<HitTarget> targets,
     const Span<TargetLookup> lookup,
     const Span<PopupRecord> popups,
@@ -296,7 +296,7 @@ Expected<usize> FindRouterHitTargetIndexIndexed(
     if(!IsFinite(VectorSingle(position.x, position.y, 0.0f, 0.0f)))
         return MakeUnexpected(Failure());
     if(!spatial.active)
-        return FindRouterHitTargetIndex(targets, lookup, popups, position);
+        return FindRouterHitTargetLinear(targets, lookup, popups, position);
     if(position.x < spatial.minX || position.y < spatial.minY || position.x > spatial.maxX || position.y > spatial.maxY)
         return MakeUnexpected(Failure());
 

@@ -30,9 +30,9 @@ const Name s_SmokeNameAvboitDepthWarpProbe = "AvboitDepthWarpProbe";
 const u32 s_AvboitDepthWarpGuardWords = 4u;
 const u32 s_AvboitDepthWarpBatchSize = 64u;
 const u32 s_AvboitDepthWarpSentinel = 0xa5f07c39u;
-const u32 s_AvboitDepthWarpWarpWords = s_AvboitMaxVirtualCount + s_AvboitDepthWarpGuardWords;
+const u32 s_AvboitDepthWarpBufferWords = s_AvboitMaxVirtualCount + s_AvboitDepthWarpGuardWords;
 const u32 s_AvboitDepthWarpControlWords = s_AvboitProbeControlWordCount + s_AvboitDepthWarpGuardWords;
-const u32 s_AvboitDepthWarpResultWords = s_AvboitDepthWarpWarpWords + s_AvboitDepthWarpControlWords;
+const u32 s_AvboitDepthWarpResultWords = s_AvboitDepthWarpBufferWords + s_AvboitDepthWarpControlWords;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -91,8 +91,8 @@ class DepthWarpReadbackCopyTask{
 
     public b8 record(mut CommandList commandList, const GpuTaskRecordContext context)const{
         const u64 offset = cast<u64>(this.batchIndex) * s_AvboitDepthWarpResultWords * size_of<u32>();
-        commandList.copyBuffer(this.readback.deref(), this.warp.deref(), offset, 0u, s_AvboitDepthWarpWarpWords * size_of<u32>());
-        commandList.copyBuffer(this.readback.deref(), this.control.deref(), offset + s_AvboitDepthWarpWarpWords * size_of<u32>(), 0u, s_AvboitDepthWarpControlWords * size_of<u32>());
+        commandList.copyBuffer(this.readback.deref(), this.warp.deref(), offset, 0u, s_AvboitDepthWarpBufferWords * size_of<u32>());
+        commandList.copyBuffer(this.readback.deref(), this.control.deref(), offset + s_AvboitDepthWarpBufferWords * size_of<u32>(), 0u, s_AvboitDepthWarpControlWords * size_of<u32>());
         return !commandList.commandRecordingFailed();
     }
 }
@@ -117,8 +117,8 @@ b8 VerifyDepthWarpProbeCaseWords(const AvboitDepthWarpCase probe, const u32 ordi
         u32 expected = s_AvboitDepthWarpSentinel;
         if(word < probe.virtualCount)
             expected = oracle.warp[word];
-        else if(word >= s_AvboitDepthWarpWarpWords && word < s_AvboitDepthWarpWarpWords + s_AvboitProbeControlWordCount)
-            expected = oracle.control[word - s_AvboitDepthWarpWarpWords];
+        else if(word >= s_AvboitDepthWarpBufferWords && word < s_AvboitDepthWarpBufferWords + s_AvboitProbeControlWordCount)
+            expected = oracle.control[word - s_AvboitDepthWarpBufferWords];
         if(resultWords[word] != expected){
             error(
                 "AvboitDepthWarpProbe: mismatch case {} scenario {} virtual {} physical {} word {} expected {} observed {}"
@@ -258,7 +258,7 @@ b8 InitializeDepthWarpProbeProject(
         context.shaderPathResolver
     );
     const auto coverage = CreateGpuProbeWordBuffer(graphics, s_SmokeNameDepthWarpProbeCoverage, s_AvboitCoverageWords, false);
-    const auto warp = CreateGpuProbeWordBuffer(graphics, s_SmokeNameDepthWarpProbeWarp, s_AvboitDepthWarpWarpWords, false);
+    const auto warp = CreateGpuProbeWordBuffer(graphics, s_SmokeNameDepthWarpProbeWarp, s_AvboitDepthWarpBufferWords, false);
     const auto control = CreateGpuProbeWordBuffer(graphics, s_SmokeNameDepthWarpProbeControl, s_AvboitDepthWarpControlWords, false);
     const b8 readbackReady = outReadback.ensureStagingCapacity(device, s_AvboitDepthWarpBatchSize * s_AvboitDepthWarpResultWords, ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, s_SmokeNameDepthWarpProbeReadback);
     if(!pipelineResult.has_value() || !coverage.has_value() || !warp.has_value() || !control.has_value() || !readbackReady){

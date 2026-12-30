@@ -56,9 +56,9 @@ b8 CanonicalNativeTextEquals(const TStringView nativeText, const AStringView exp
 Expected<ACompactString> ExtractAssetVirtualRoot(const AStringView virtualPath, Alloc::ScratchArena& scratchArena){
     ACompactString virtualRoot;
 
-    const ::Path<Alloc::ScratchArena> virtualPathPath(scratchArena, virtualPath);
-    const auto componentIt = virtualPathPath.begin();
-    if(componentIt == virtualPathPath.end())
+    const ::Path<Alloc::ScratchArena> parsedVirtualPath(scratchArena, virtualPath);
+    const auto componentIt = parsedVirtualPath.begin();
+    if(componentIt == parsedVirtualPath.end())
         return MakeUnexpected(Failure{});
 
     AString<Alloc::ScratchArena> convertedComponentText(scratchArena);
@@ -92,9 +92,9 @@ b8 HasReservedAssetVirtualRoot(const AStringView virtualPath){
 }
 
 Expected<Path> ResolveVirtualAssetPath(const Span<const ResolvedAssetRoot> assetRoots, const AStringView virtualPath, AssetArena& arena, Alloc::ScratchArena& scratchArena){
-    const ::Path<Alloc::ScratchArena> virtualPathPath(scratchArena, virtualPath);
-    auto componentIt = virtualPathPath.begin();
-    if(componentIt == virtualPathPath.end())
+    const ::Path<Alloc::ScratchArena> parsedVirtualPath(scratchArena, virtualPath);
+    auto componentIt = parsedVirtualPath.begin();
+    if(componentIt == parsedVirtualPath.end())
         return MakeUnexpected(Failure{});
 
     ACompactString requestedVirtualRoot;
@@ -120,7 +120,7 @@ Expected<Path> ResolveVirtualAssetPath(const Span<const ResolvedAssetRoot> asset
             resolvedPath /= componentText;
             return true;
         };
-        for(auto subIt = componentIt; subIt != virtualPathPath.end(); ++subIt){
+        for(auto subIt = componentIt; subIt != parsedVirtualPath.end(); ++subIt){
 #if !defined(FOUNDATION_UNICODE)
             const AStringView nativeComponent = subIt.nativeComponent();
             b8 alreadyCanonical = true;

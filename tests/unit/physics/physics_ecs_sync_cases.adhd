@@ -349,7 +349,7 @@ void VerifyPhysicsEdgeCases_PostMergeEcsSyncAndLifecycle(){
     EXPECT_FALSE(jointEnt.getComponent<JointComponent>().runtimeJointId.valid());
 }
 
-void VerifyPhysicsEdgeCases_Wave3AEcsPhysicsSyncBridgesSnapshotEvents(){
+void VerifyPhysicsEdgeCases_EcsPhysicsSyncBridgesSnapshotAndEvents(){
     const f32 dt = 1.0f / 60.0f;
 
     {
@@ -1367,7 +1367,7 @@ void VerifyPhysicsEdgeCases_DoubleQueryBatchesAndFrozenWorld(){
 
 NWB_ADHD_GTEST(PhysicsEdgeCases, EcsLifecycleHierarchyAndDebugDraw, VerifyPhysicsEdgeCases_EcsLifecycleHierarchyAndDebugDraw)
 NWB_ADHD_GTEST(PhysicsEdgeCases, PostMergeEcsSyncAndLifecycle, VerifyPhysicsEdgeCases_PostMergeEcsSyncAndLifecycle)
-NWB_ADHD_GTEST(PhysicsEdgeCases, Wave3AEcsPhysicsSyncBridgesSnapshotEvents, VerifyPhysicsEdgeCases_Wave3AEcsPhysicsSyncBridgesSnapshotEvents)
+NWB_ADHD_GTEST(PhysicsEdgeCases, EcsPhysicsSyncBridgesSnapshotAndEvents, VerifyPhysicsEdgeCases_EcsPhysicsSyncBridgesSnapshotAndEvents)
 NWB_ADHD_GTEST(PhysicsEdgeCases, EcsOriginShiftRespectsLocalAndBakedState, VerifyPhysicsEdgeCases_EcsOriginShiftRespectsLocalAndBakedState)
 NWB_ADHD_GTEST(PhysicsEdgeCases, DoubleQueryBatchesAndFrozenWorld, VerifyPhysicsEdgeCases_DoubleQueryBatchesAndFrozenWorld)
 

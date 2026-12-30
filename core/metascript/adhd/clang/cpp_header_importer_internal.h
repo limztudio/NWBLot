@@ -302,7 +302,7 @@ using CacheDetail::NormalizeSlashes;
 [[nodiscard]] MString ConsumeClangString(MetaArena& arena, CXString cxStr);
 [[nodiscard]] b8 IsClangCursorNothrow(CXCursor cursor)noexcept;
 [[nodiscard]] b8 IsClangTypeConstLValueRef(CXType type)noexcept;
-[[nodiscard]] b8 HasDefaultInitializerExpr(CXCursor parmCursor)noexcept;
+[[nodiscard]] b8 HasDefaultInitializerExpr(CXCursor paramCursor)noexcept;
 void VisitDirectChildren(CXCursor parent, MVector<CXCursor>& outChildren);
 [[nodiscard]] MStringView MapCppOperatorSpelling(MStringView spelling)noexcept;
 void CollectCallableParamCursors(CXCursor cursor, b8 isTemplate, MetaArena& arena, MVector<CXCursor>& outParams);

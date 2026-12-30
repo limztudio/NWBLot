@@ -20,9 +20,9 @@ NWB_CORE_BEGIN
 
 
 namespace OpacityMicromapFormat{
-    static constexpr u8 s_OpacityMicromapFormatOC1_2_StateBase = 1;
+    static constexpr u8 s_TwoStateOpacityMicromapBase = 1;
     enum Enum : u8{
-        OC1_2_State = s_OpacityMicromapFormatOC1_2_StateBase,
+        OC1_2_State = s_TwoStateOpacityMicromapBase,
         OC1_4_State,
     };
 };

@@ -4,11 +4,11 @@ from capture.outcome import SmokeFailure
 
 LIT_TYPE = "type"
 LIT_ROOT = "root"
-LIT_X = "x"
-LIT_Y = "y"
+LIT_X_FIELD = "x"
+LIT_Y_FIELD = "y"
 LIT_SAME_SCREEN = "same_screen"
 LINUX_X_INPUT_EVENT_PREFIX = [(LIT_TYPE, ctypes.c_int), ("serial", ctypes.c_ulong), ("send_event", ctypes.c_int), ("display", ctypes.c_void_p), ("window", ctypes.c_ulong), (LIT_ROOT, ctypes.c_ulong), ("subwindow", ctypes.c_ulong), ("time", ctypes.c_ulong),
-    (LIT_X, ctypes.c_int), (LIT_Y, ctypes.c_int), ("x_root", ctypes.c_int), ("y_root", ctypes.c_int), ("state", ctypes.c_uint),]
+    (LIT_X_FIELD, ctypes.c_int), (LIT_Y_FIELD, ctypes.c_int), ("x_root", ctypes.c_int), ("y_root", ctypes.c_int), ("state", ctypes.c_uint),]
 
 
 class LinuxXKeyEvent(ctypes.Structure):

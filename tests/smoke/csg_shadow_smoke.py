@@ -34,7 +34,7 @@ LIT_HARDWARE = "hardware"
 LIT_REUSE_ONE_FRAME = "reuse_one_frame"
 LIT_LOGSERVER_EXECUTABLE = "--logserver-executable"
 LIT_DIRECTIONAL = "directional"
-LIT_N = "\n"
+LIT_LINE_FEED = "\n"
 LIT_UTF_8 = "utf-8"
 LIT_MAIN = "__main__"
 LIT_APPEND = "append"
@@ -133,14 +133,14 @@ def main(argv):
         metrics["blocker_search"] = args.blocker_search
         metrics["capture_cadence"] = args.capture_cadence
         metrics["map_resolution_divisor"] = args.map_resolution_divisor
-        (args.output_directory / "result.json").write_text(json.dumps(metrics, indent=2) + LIT_N, encoding=LIT_UTF_8)
+        (args.output_directory / "result.json").write_text(json.dumps(metrics, indent=2) + LIT_LINE_FEED, encoding=LIT_UTF_8)
         if args.atlas == LIT_ANALYTIC:
             print("PASS: CSG shadows match analytic plane, ellipsoid, capsule and cutter-union optical lengths")
         else:
             print("PASS: CSG shadows match carved geometry, thickness, overlap, cutter motion and camera shift")
         return 0
     except (SmokeFailure, subprocess.TimeoutExpired) as error:
-        (args.output_directory / "failure.json").write_text(json.dumps({"error": str(error)}, indent=2) + LIT_N, encoding=LIT_UTF_8)
+        (args.output_directory / "failure.json").write_text(json.dumps({"error": str(error)}, indent=2) + LIT_LINE_FEED, encoding=LIT_UTF_8)
         print(str(error), file=sys.stderr)
         return 1
 

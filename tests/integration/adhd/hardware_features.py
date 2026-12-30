@@ -4,7 +4,7 @@ import re
 from .toolchain import compile_and_run_cxx, compile_slang_spirv, resolve_cxx_compiler, run_adhd_compiler
 
 
-def run_wave5a_gpu_hardware_features_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+def run_gpu_hardware_features_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
 
     out_dir = root / "wave5a_e2e_out"
     shaders_out = out_dir / "impl" / "w5"
@@ -180,7 +180,7 @@ def run_wave5a_gpu_hardware_features_e2e_cli_tests(compiler: pathlib.Path, root:
     print("PASS: wave5a e2e CLI tests")
 
 
-def run_wave5b_textures_and_multi_tlas_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+def run_textures_and_multiple_tlas_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
 
     out_dir = root / "wave5b_e2e_out"
     shaders_out = out_dir / "impl" / "w5b"
@@ -282,7 +282,7 @@ def run_wave5b_textures_and_multi_tlas_e2e_cli_tests(compiler: pathlib.Path, roo
     print("PASS: wave5b e2e CLI tests")
 
 
-def run_wave5c_spec_constants_and_wavesize_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+def run_specialization_constants_and_wave_size_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
 
     out_dir = root / "wave5c_e2e_out"
     shaders_out = out_dir / "impl" / "w5c"

@@ -930,11 +930,11 @@ b8 MeshShape::refitBvhWithCache(
             if(oppTri <= cast<u32>(ti))
                 continue;
             const u32 oppEdge = (packed >> 4u) & 0x3u;
-            const u32 oppOppSlot = (packed >> 2u) & 0x3u;
+            const u32 adjacentOppositeSlot = (packed >> 2u) & 0x3u;
             const MeshTriangle triB = this.triangles[oppTri];
             const VectorSingle nB(triB.normal.x, triB.normal.y, triB.normal.z, 0.0f);
             const VectorSingle pEdgeA = GetMeshTriangleCornerPos(triA, e);
-            const VectorSingle pOppB = GetMeshTriangleCornerPos(triB, oppOppSlot);
+            const VectorSingle pOppB = GetMeshTriangleCornerPos(triB, adjacentOppositeSlot);
             const b8 coplanar = Dot(nA.xyz, nB.xyz) >= 0.999f;
             const b8 concave = Dot(nA.xyz, VectorSingle(pOppB - pEdgeA, 0.0f).xyz) > 1.0e-5f;
             if(coplanar || concave){

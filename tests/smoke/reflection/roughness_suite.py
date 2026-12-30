@@ -34,8 +34,8 @@ LIT_CAMERA = "camera"
 LIT_TRANSFORM = "transform"
 LIT_MATERIAL = "material"
 LIT_LIGHT = "light"
-LIT_RESET_2 = "_reset"
-LIT_FRESH = "_fresh"
+LIT_RESET_SUFFIX = "_reset"
+LIT_FRESH_SUFFIX = "_fresh"
 LIT_CAMERA_SETTLED = "camera_settled"
 LIT_DEFORM_BIND = "deform_bind"
 LIT_HARDWARE = "hardware"
@@ -62,7 +62,7 @@ ROUGH_CAPTURES = (CaptureSpec(LIT_MIRROR, roughness=0), CaptureSpec(LIT_ROUGH_02
     CaptureSpec(LIT_FURNACE_MIRROR, case=LIT_ROUGH_FURNACE, roughness=0), CaptureSpec(LIT_FURNACE_ROUGH, case=LIT_ROUGH_FURNACE, roughness=1, samples=256), CaptureSpec(LIT_FURNACE_ROUGH_RAW, case=LIT_ROUGH_FURNACE, roughness=1, temporal=False),
     CaptureSpec(LIT_GLASS_SMOOTH, case=LIT_ROUGH_GLASS, roughness=0), CaptureSpec(LIT_GLASS_AUTHORED_ROUGH, case=LIT_ROUGH_GLASS, roughness=0.6),)
 TEMPORAL_CAPTURES = tuple(CaptureSpec(kind + suffix, case=LIT_TEMPORAL + kind, roughness=0 if kind == LIT_DEFORM else 0.4, final_state=fresh) for kind in (LIT_CAMERA, LIT_TRANSFORM, LIT_MATERIAL, LIT_LIGHT, LIT_DEFORM)
-    for suffix, fresh in ((LIT_RESET_2, False), (LIT_FRESH, True))) + (CaptureSpec(LIT_CAMERA_SETTLED, case="temporal_camera", post_reset_samples=64), CaptureSpec(LIT_DEFORM_BIND, case=LIT_ROUGH_DEFORM, roughness=0),)
+    for suffix, fresh in ((LIT_RESET_SUFFIX, False), (LIT_FRESH_SUFFIX, True))) + (CaptureSpec(LIT_CAMERA_SETTLED, case="temporal_camera", post_reset_samples=64), CaptureSpec(LIT_DEFORM_BIND, case=LIT_ROUGH_DEFORM, roughness=0),)
 
 
 def spec_environment(spec):
@@ -127,9 +127,9 @@ def analyze_suite(args):
             metrics[name] = analyze_furnace(frame(name), roughness)
     else:
         for kind in (LIT_CAMERA, LIT_TRANSFORM, LIT_MATERIAL, LIT_LIGHT, LIT_DEFORM):
-            metrics[kind] = ReflectionRoughnessImageEvidence.compare_exact_scene(frame(kind + LIT_RESET_2), frame(kind + LIT_FRESH))
+            metrics[kind] = ReflectionRoughnessImageEvidence.compare_exact_scene(frame(kind + LIT_RESET_SUFFIX), frame(kind + LIT_FRESH_SUFFIX))
             if kind in (LIT_TRANSFORM, LIT_MATERIAL, LIT_LIGHT):
-                _, grid, _, _ = frame_grid(frame(kind + LIT_RESET_2))
+                _, grid, _, _ = frame_grid(frame(kind + LIT_RESET_SUFFIX))
                 red, green = sum(value[0] for value in grid), sum(value[1] for value in grid)
                 if red > 0.001 or green < 1.0:
                     raise SmokeFailure(f"{kind} mutation retained the removed red reflection or lost its unchanged green control")

@@ -152,7 +152,7 @@ void ReconcileRouterControlActions(
     }
 }
 
-b8 TryRouteRouterControlNavigation(
+b8 TryRouteControlNavigation(
     const InputEvent event,
     const HitTarget host,
     const HitTarget source,
@@ -181,7 +181,7 @@ b8 TryRouteRouterControlNavigation(
     return true;
 }
 
-void RouteRouterWheel(
+void RoutePointerWheel(
     const Span<HitTarget> targets,
     const Span<TargetLookup> lookup,
     const Span<PopupRecord> popups,

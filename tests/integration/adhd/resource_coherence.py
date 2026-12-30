@@ -4,7 +4,7 @@ from .gpu_fixtures import make_mock_resident_methods_adhd
 from .toolchain import compile_and_run_cxx, compile_slang_spirv, resolve_cxx_compiler, run_adhd_compiler
 
 
-def run_seamless_wave1_extensions_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+def run_staged_span_and_dual_resource_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
 
     work = root / "seamless_wave1_e2e"
     src_root = work / "src"
@@ -12,8 +12,8 @@ def run_seamless_wave1_extensions_e2e_cli_tests(compiler: pathlib.Path, root: pa
     src_root.mkdir(parents=True)
     out_dir.mkdir(parents=True)
 
-    w1_adhd = src_root / "wave1_fx.adhd"
-    w1_adhd.write_text(
+    staged_span_source = src_root / "wave1_fx.adhd"
+    staged_span_source.write_text(
         "[gpu_kernel(8)]\r\n"
         "void ReduceGroupSum(const GpuSpan<u32> input, mut GpuSpan<u32> groupSums){\r\n"
         "    [groupshared] Array<u32, 8u> sharedMem;\r\n"
@@ -115,7 +115,7 @@ def run_seamless_wave1_extensions_e2e_cli_tests(compiler: pathlib.Path, root: pa
     (out_dir / "impl").mkdir(parents=True, exist_ok=True)
     (out_dir / "impl" / "global.adhd.h").write_text("#pragma once\n", encoding="utf-8")
 
-    compile_res = run_adhd_compiler(compiler, ['--input', str(w1_adhd), '--output', str(out_dir), '--namespace', 'NWB::Impl::Wave1E2E', '--include-dir', str(src_root), '--cpp-include-dir', str(out_dir)], cwd=work)
+    compile_res = run_adhd_compiler(compiler, ['--input', str(staged_span_source), '--output', str(out_dir), '--namespace', 'NWB::Impl::Wave1E2E', '--include-dir', str(src_root), '--cpp-include-dir', str(out_dir)], cwd=work)
     if compile_res.returncode != 0:
         raise AssertionError(f"compiling wave1_fx.adhd failed:\n{compile_res.stdout}\n{compile_res.stderr}")
 
@@ -182,7 +182,7 @@ def run_seamless_wave1_extensions_e2e_cli_tests(compiler: pathlib.Path, root: pa
         compile_and_run_cxx([driver_cpp, out_dir / 'wave1_fx.adhd.cpp'], out_dir, driver_exe, run_cwd=out_dir, label='C++ harness')
 
 
-def run_seamless_coherence_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+def run_dual_resource_coherence_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
 
     work = root / "coherence_e2e"
     src_root = work / "src"

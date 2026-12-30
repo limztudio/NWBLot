@@ -254,11 +254,11 @@ void VerifyGlobal_PathViewAccessorsAndSelfAliasingMutationsPreserveBoundariesWit
 
         MeasuredPath aliased = storage.makeValue<MeasuredPath>("alpha_segment_0123456789/beta_segment_0123456789/gamma_segment_0123456789/delta.ext");
         AppendPathText(aliased, aliased.extensionView());
-        const b8 step1 = aliased.filenameView() == PlatformTextLiteral("delta.ext.ext");
+        const b8 appendedOwnExtension = aliased.filenameView() == PlatformTextLiteral("delta.ext.ext");
         aliased.replaceExtension(aliased.stemView());
-        const b8 step2 = aliased.filenameView() == PlatformTextLiteral("delta.ext.delta.ext");
+        const b8 replacedExtensionWithStem = aliased.filenameView() == PlatformTextLiteral("delta.ext.delta.ext");
         AppendSubpath(aliased, aliased.parentPathView());
-        const b8 step3 = aliased.filenameView() == PlatformTextLiteral("gamma_segment_0123456789");
+        const b8 appendedOwnParentPath = aliased.filenameView() == PlatformTextLiteral("gamma_segment_0123456789");
 
         MeasuredPath extension = storage.makeValue<MeasuredPath>("name.ext");
         extension.replaceExtension(extension.extensionView());
@@ -268,9 +268,9 @@ void VerifyGlobal_PathViewAccessorsAndSelfAliasingMutationsPreserveBoundariesWit
         self.replaceExtension(self);
 
         selfAliasingMutationsMatched =
-            step1
-            && step2
-            && step3
+            appendedOwnExtension
+            && replacedExtensionWithStem
+            && appendedOwnParentPath
             && extension.native() == PlatformTextLiteral("name.ext")
             && filename.native() == PlatformTextLiteral("name.name.ext")
             && self.native() == PlatformTextLiteral("name.name.ext")

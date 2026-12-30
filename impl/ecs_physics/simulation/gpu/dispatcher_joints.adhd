@@ -459,7 +459,7 @@ b8 AllocatePhysicsGpuAtomicBuffer<T>(
 Expected<GpuTypedDescriptor<GpuRawBuffer>> RegisterPhysicsRawSlotDescriptor(
     mut GpuDescriptorHeap heap,
     const BufferHandle buf,
-    const GpuRawBuffer _tag
+    const GpuRawBuffer bufferTypeTag
 ){
     return RegisterGpuRawBuffer(heap, buf);
 }
@@ -467,7 +467,7 @@ Expected<GpuTypedDescriptor<GpuRawBuffer>> RegisterPhysicsRawSlotDescriptor(
 Expected<GpuTypedDescriptor<GpuRWRawBuffer>> RegisterPhysicsRawSlotDescriptor(
     mut GpuDescriptorHeap heap,
     const BufferHandle buf,
-    const GpuRWRawBuffer _tag
+    const GpuRWRawBuffer bufferTypeTag
 ){
     return RegisterGpuRWRawBuffer(heap, buf);
 }

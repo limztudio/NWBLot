@@ -268,21 +268,21 @@ MethodDecl* ImporterContext::buildMethodDecl(CXCursor cursor, const MStringView 
     usize requiredPrefixCount = 0u;
     b8 seenDefault = false;
     for(usize idx = 0u; idx < paramCursors.size(); ++idx){
-        const CXCursor parm = paramCursors[idx];
-        const CXType parmType = ::clang_getCursorType(parm);
-        const TypeCacheKey parmCacheKey{ static_cast<i32>(parmType.kind), 1u, parmType.data[0], parmType.data[1] };
-        const auto cachedParmIt = m_typeCache.find(parmCacheKey);
-        const b8 knownNonPack = !MapRawBuiltinScalarKind(parmType.kind).empty()
-            || parmType.kind == CXType_Enum
-            || (cachedParmIt != m_typeCache.end() && cachedParmIt->second != nullptr);
+        const CXCursor paramCursor = paramCursors[idx];
+        const CXType paramType = ::clang_getCursorType(paramCursor);
+        const TypeCacheKey paramCacheKey{ static_cast<i32>(paramType.kind), 1u, paramType.data[0], paramType.data[1] };
+        const auto cachedParam = m_typeCache.find(paramCacheKey);
+        const b8 knownNonPack = !MapRawBuiltinScalarKind(paramType.kind).empty()
+            || paramType.kind == CXType_Enum
+            || (cachedParam != m_typeCache.end() && cachedParam->second != nullptr);
         if(!knownNonPack){
-            const MString parmTypeSpelling = ConsumeClangString(m_arena, ::clang_getTypeSpelling(parmType));
-            if(MStringView(parmTypeSpelling.data(), parmTypeSpelling.size()).find(CppImporterSemantics::s_VariadicPackToken) != MStringView::npos)
+            const MString paramTypeSpelling = ConsumeClangString(m_arena, ::clang_getTypeSpelling(paramType));
+            if(MStringView(paramTypeSpelling.data(), paramTypeSpelling.size()).find(CppImporterSemantics::s_VariadicPackToken) != MStringView::npos)
                 return nullptr;
         }
 
-        const b8 hasDefault = HasDefaultInitializerExpr(parm);
-        TypeRef* mappedParamType = mapType(parmType, true);
+        const b8 hasDefault = HasDefaultInitializerExpr(paramCursor);
+        TypeRef* mappedParamType = mapType(paramType, true);
         if(!mappedParamType){
             if(hasDefault)
                 break;
@@ -295,15 +295,15 @@ MethodDecl* ImporterContext::buildMethodDecl(CXCursor cursor, const MStringView 
             seenDefault = true;
 
         ParamDecl param;
-        const MString pNameStr = ConsumeClangString(m_arena, ::clang_getCursorSpelling(parm));
-        const MStringView pNameView(pNameStr.data(), pNameStr.size());
-        param.name = !IsAsciiIdentifier(pNameView)
+        const MString paramNameString = ConsumeClangString(m_arena, ::clang_getCursorSpelling(paramCursor));
+        const MStringView paramNameView(paramNameString.data(), paramNameString.size());
+        param.name = !IsAsciiIdentifier(paramNameView)
             ? CppImporterSemantics::s_ParamNameFallback
-            : InternArenaString(m_arena, pNameStr);
+            : InternArenaString(m_arena, paramNameString);
         param.type = mappedParamType;
         param.mode = mappedParamType->refMode;
         if(param.mode == ParamPassingMode::Const)
-            param.cppConstReference = IsClangTypeConstLValueRef(parmType);
+            param.cppConstReference = IsClangTypeConstLValueRef(paramType);
         decl->params.push_back(param);
     }
 

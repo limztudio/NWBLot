@@ -42,7 +42,7 @@ void ReadSkinningBenchmarkPoseJoints(const EcsTestWorld context, const EntityID 
     }
 }
 
-void VerifySkinningBenchmarkPoseStep1(const Span<f32x3x4> bindJoints, const Span<f32x3x4> localJoints, mut Vector<f32x3x4> firstPose){
+void VerifyAndCaptureInitialSkinningPose(const Span<f32x3x4> bindJoints, const Span<f32x3x4> localJoints, mut Vector<f32x3x4> firstPose){
     EXPECT_TRUE(JointMatrixBitsEqual(MatrixSingle(localJoints[0u]), MatrixSingle(bindJoints[0u])));
     u32 changedJoints = 0u;
     for(usize i = 0u; i < bindJoints.size(); ++i){
@@ -53,19 +53,19 @@ void VerifySkinningBenchmarkPoseStep1(const Span<f32x3x4> bindJoints, const Span
     EXPECT_GT(changedJoints, 0u);
 }
 
-void VerifySkinningBenchmarkPoseStep2(const Span<f32x3x4> firstPose, const Span<f32x3x4> localJoints){
+void VerifyRepeatedSkinningPose(const Span<f32x3x4> firstPose, const Span<f32x3x4> localJoints){
     for(usize i = 0u; i < firstPose.size(); ++i)
         EXPECT_TRUE(JointMatrixBitsEqual(MatrixSingle(localJoints[i]), MatrixSingle(firstPose[i])));
 }
 
-void VerifySkinningBenchmarkPoseStep3(const Span<f32x3x4> firstPose, const Span<f32x3x4> localJoints){
+void VerifySkinningPoseChangesOverTime(const Span<f32x3x4> firstPose, const Span<f32x3x4> localJoints){
     b8 changedWithTime = false;
     for(usize i = 1u; i < firstPose.size(); ++i)
         changedWithTime = changedWithTime || !JointMatrixBitsEqual(MatrixSingle(localJoints[i]), MatrixSingle(firstPose[i]));
     EXPECT_TRUE(changedWithTime);
 }
 
-void VerifySkinningBenchmarkPoseStep4(const Span<f32x3x4> bindJoints, const Span<f32x3x4> localJoints){
+void VerifyBenchmarkModeSkinningPose(const Span<f32x3x4> bindJoints, const Span<f32x3x4> localJoints){
     EXPECT_TRUE(JointMatrixBitsEqual(MatrixSingle(localJoints[0u]), MatrixSingle(bindJoints[0u])));
     b8 changedInBenchmarkMode = false;
     for(usize i = 1u; i < bindJoints.size(); ++i)
@@ -98,19 +98,19 @@ void VerifySkinningBenchmarkPose(){
 
     AnimateSkinningBenchmarkTestEntities(context, entities, bindJoints, 0.25f, true);
     ReadSkinningBenchmarkPoseJoints(context, skeleton, localJoints);
-    VerifySkinningBenchmarkPoseStep1(bindJoints, localJoints, firstPose);
+    VerifyAndCaptureInitialSkinningPose(bindJoints, localJoints, firstPose);
 
     AnimateSkinningBenchmarkTestEntities(context, entities, bindJoints, 0.25f, true);
     ReadSkinningBenchmarkPoseJoints(context, skeleton, localJoints);
-    VerifySkinningBenchmarkPoseStep2(firstPose, localJoints);
+    VerifyRepeatedSkinningPose(firstPose, localJoints);
 
     AnimateSkinningBenchmarkTestEntities(context, entities, bindJoints, 1.0f, true);
     ReadSkinningBenchmarkPoseJoints(context, skeleton, localJoints);
-    VerifySkinningBenchmarkPoseStep3(firstPose, localJoints);
+    VerifySkinningPoseChangesOverTime(firstPose, localJoints);
 
     AnimateSkinningBenchmarkTestEntities(context, entities, bindJoints, 0.25f, false);
     ReadSkinningBenchmarkPoseJoints(context, skeleton, localJoints);
-    VerifySkinningBenchmarkPoseStep4(bindJoints, localJoints);
+    VerifyBenchmarkModeSkinningPose(bindJoints, localJoints);
 }
 
 NWB_ADHD_GTEST(SkinningBenchmarkPose, MissingPoseIsSkippedAndSeededJointsAreDeterministic, VerifySkinningBenchmarkPose)

@@ -287,7 +287,7 @@ b8 CommandList::canUseTextureUploadSlice(const GpuUploadStagingSlice& slice, con
         slice.valid()
         && slice.deviceGeneration == m_context.deviceGeneration
         && &slice.buffer->m_context == &m_context
-        && slice.lease->buffer.get() == slice.buffer
+        && slice.lease->m_buffer.get() == slice.buffer
         && plan.requiredBytes <= slice.sizeBytes
         && __hidden_texture_transfer::IsValidTextureUploadRange(plan, slice.buffer->m_creationDesc, slice.offsetBytes)
         && (slice.offsetBytes % optimalAlign) == 0u

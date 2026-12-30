@@ -14,7 +14,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyPhysicsEdgeCases_Wave3AAssetsPhysicsCodecsAndCompoundHull(){
+void VerifyPhysicsEdgeCases_PhysicsAssetCodecsAndCompoundHull(){
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
     const f32 dt = 1.0f / 60.0f;
@@ -495,7 +495,7 @@ void VerifyPhysicsEdgeCases_Wave3AAssetsPhysicsCodecsAndCompoundHull(){
     }
 }
 
-void VerifyPhysicsEdgeCases_Wave4CodecsRigAssetsAndFractureComponent(){
+void VerifyPhysicsEdgeCases_RigAssetCodecsAndFractureComponent(){
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
 
@@ -984,8 +984,8 @@ void VerifyPhysicsEdgeCases_RodRigAndComponentPayloads(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_ADHD_GTEST(PhysicsEdgeCases, Wave3AAssetsPhysicsCodecsAndCompoundHull, VerifyPhysicsEdgeCases_Wave3AAssetsPhysicsCodecsAndCompoundHull)
-NWB_ADHD_GTEST(PhysicsEdgeCases, Wave4CodecsRigAssetsAndFractureComponent, VerifyPhysicsEdgeCases_Wave4CodecsRigAssetsAndFractureComponent)
+NWB_ADHD_GTEST(PhysicsEdgeCases, PhysicsAssetCodecsAndCompoundHull, VerifyPhysicsEdgeCases_PhysicsAssetCodecsAndCompoundHull)
+NWB_ADHD_GTEST(PhysicsEdgeCases, RigAssetCodecsAndFractureComponent, VerifyPhysicsEdgeCases_RigAssetCodecsAndFractureComponent)
 NWB_ADHD_GTEST(PhysicsEdgeCases, RodRigAndComponentPayloads, VerifyPhysicsEdgeCases_RodRigAndComponentPayloads)
 
 

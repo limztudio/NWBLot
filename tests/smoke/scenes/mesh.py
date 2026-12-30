@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 
 from scenes.vec3 import Vec3, cross, dot, mul, sub, unit
 
-LIT_N = "\n"
+LIT_LINE_FEED = "\n"
 Triangle = tuple[int, int, int]
 
 
@@ -116,4 +116,4 @@ def serialize(mesh: Mesh) -> str:
         lines.append(f"asset.{name} = [")
         lines.extend("    [" + ", ".join(number(value) for value in row) + "]," for row in rows)
         lines.extend(["];", ""])
-    return LIT_N.join(lines)
+    return LIT_LINE_FEED.join(lines)

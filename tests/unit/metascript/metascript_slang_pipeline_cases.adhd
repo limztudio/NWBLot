@@ -253,7 +253,7 @@ void VerifyAdhdCompiler_ShaderCookAttributesAndMetadataExtraction(){
     );
 }
 
-class Wave1BIncludeResolver : MetascriptIIncludeResolver{
+class TypedVariantIncludeResolver : MetascriptIIncludeResolver{
     public b8 resolveInclude(const StringView includePath, const b8 isSystem, mut GlobalAllocator rArena, mut GlobalString outResolvedKey, mut GlobalString outContent)override{
         if(includePath == "impl/w1b/shaders.adhd"){
             outResolvedKey = GlobalString("/w1b/shaders.adhd", rArena);
@@ -271,7 +271,7 @@ class Wave1BIncludeResolver : MetascriptIIncludeResolver{
     }
 }
 
-void VerifyAdhdCompiler_Wave1BPerStageCookAttrsAndTypedVariants(){
+void VerifyAdhdCompiler_PerStageCookAttributesAndTypedVariants(){
     AdhdTestArena arena;
     HeapStorageVector<GlobalString> emptyDirs(arena.arena);
 
@@ -435,7 +435,7 @@ void VerifyAdhdCompiler_Wave1BPerStageCookAttrsAndTypedVariants(){
     }
 
     {
-        Wave1BIncludeResolver resolver;
+        TypedVariantIncludeResolver resolver;
         CompilerOptions crossOpts;
         crossOpts.virtualFilePath = "impl/w1b_consumer/consumer.adhd";
         crossOpts.source =
@@ -458,7 +458,7 @@ void VerifyAdhdCompiler_Wave1BPerStageCookAttrsAndTypedVariants(){
     }
 }
 
-void VerifyAdhdCompiler_Wave2DeclarativePipelineState(){
+void VerifyAdhdCompiler_DeclarativePipelineState(){
     AdhdTestArena arena;
     HeapStorageVector<GlobalString> emptyDirs(arena.arena);
 
@@ -620,7 +620,7 @@ void VerifyAdhdCompiler_Wave2DeclarativePipelineState(){
     );
 }
 
-void VerifyAdhdCompiler_Wave5CSpecConstantsAndWaveSize(){
+void VerifyAdhdCompiler_SpecializationConstantsAndWaveSize(){
     AdhdTestArena arena = AdhdTestArena();
     HeapStorageVector<GlobalString> emptyDirs(arena.arena);
 
@@ -712,7 +712,7 @@ void VerifyAdhdCompiler_Wave5CSpecConstantsAndWaveSize(){
     );
 }
 
-void VerifyAdhdCompiler_Wave3B2MetadataAndAstFixes(){
+void VerifyAdhdCompiler_ShaderMetadataAndAstExtraction(){
     AdhdTestArena arena = AdhdTestArena();
 
     {
@@ -788,10 +788,10 @@ void VerifyAdhdCompiler_Wave3B2MetadataAndAstFixes(){
 
 
 NWB_ADHD_GTEST(AdhdCompiler, ShaderCookAttributesAndMetadataExtraction, VerifyAdhdCompiler_ShaderCookAttributesAndMetadataExtraction)
-NWB_ADHD_GTEST(AdhdCompiler, Wave1BPerStageCookAttrsAndTypedVariants, VerifyAdhdCompiler_Wave1BPerStageCookAttrsAndTypedVariants)
-NWB_ADHD_GTEST(AdhdCompiler, Wave2DeclarativePipelineState, VerifyAdhdCompiler_Wave2DeclarativePipelineState)
-NWB_ADHD_GTEST(AdhdCompiler, Wave5CSpecConstantsAndWaveSize, VerifyAdhdCompiler_Wave5CSpecConstantsAndWaveSize)
-NWB_ADHD_GTEST(AdhdCompiler, Wave3B2MetadataAndAstFixes, VerifyAdhdCompiler_Wave3B2MetadataAndAstFixes)
+NWB_ADHD_GTEST(AdhdCompiler, PerStageCookAttributesAndTypedVariants, VerifyAdhdCompiler_PerStageCookAttributesAndTypedVariants)
+NWB_ADHD_GTEST(AdhdCompiler, DeclarativePipelineState, VerifyAdhdCompiler_DeclarativePipelineState)
+NWB_ADHD_GTEST(AdhdCompiler, SpecializationConstantsAndWaveSize, VerifyAdhdCompiler_SpecializationConstantsAndWaveSize)
+NWB_ADHD_GTEST(AdhdCompiler, ShaderMetadataAndAstExtraction, VerifyAdhdCompiler_ShaderMetadataAndAstExtraction)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

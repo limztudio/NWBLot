@@ -322,7 +322,7 @@ void VerifyPhysicsEdgeCases_BinaryPaddingMotorScaleAndFilterNoOp(){
     }
 }
 
-void VerifyPhysicsEdgeCases_Wave4BCodecsAndImportersRoundTrip(){
+void VerifyPhysicsEdgeCases_CodecsAndImportersRoundTrip(){
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
 
@@ -569,7 +569,7 @@ void VerifyPhysicsEdgeCases_InvalidCustomInertiaLeavesBodiesAsleep(){
 NWB_ADHD_GTEST(PhysicsEdgeCases, InvalidAssetPathPreservesPhysicsComponentsOnReload, VerifyPhysicsEdgeCases_InvalidAssetPathPreservesPhysicsComponentsOnReload)
 NWB_ADHD_GTEST(PhysicsEdgeCases, ComponentAssetsBinaryRoundTripAndValidation, VerifyPhysicsEdgeCases_ComponentAssetsBinaryRoundTripAndValidation)
 NWB_ADHD_GTEST(PhysicsEdgeCases, BinaryPaddingMotorScaleAndFilterNoOp, VerifyPhysicsEdgeCases_BinaryPaddingMotorScaleAndFilterNoOp)
-NWB_ADHD_GTEST(PhysicsEdgeCases, Wave4BCodecsAndImportersRoundTrip, VerifyPhysicsEdgeCases_Wave4BCodecsAndImportersRoundTrip)
+NWB_ADHD_GTEST(PhysicsEdgeCases, CodecsAndImportersRoundTrip, VerifyPhysicsEdgeCases_CodecsAndImportersRoundTrip)
 NWB_ADHD_GTEST(PhysicsEdgeCases, InvalidCustomInertiaLeavesBodiesAsleep, VerifyPhysicsEdgeCases_InvalidCustomInertiaLeavesBodiesAsleep)
 
 

@@ -27,7 +27,7 @@ const usize s_GpuCmdIrHdrPlanGenOffset = offset_of<GpuCommandIrStreamHeader>(pla
 const usize s_GpuCmdIrHdrRecordCountOffset = offset_of<GpuCommandIrStreamHeader>(recordCount);
 const usize s_GpuCmdIrRecByteSizeOffset = offset_of<GpuCommandIrHeader>(byteSize);
 const usize s_GpuCmdIrRecOpcodeOffset = offset_of<GpuCommandIrHeader>(opcode);
-const usize s_GpuCmdIrPushBlobOffsetOffset = offset_of<GpuCommandIrSetPushConstantsRecord>(blobOffsetBytes);
+const usize s_GpuCmdIrPushBlobOffsetField = offset_of<GpuCommandIrSetPushConstantsRecord>(blobOffsetBytes);
 const usize s_GpuCmdIrGfxViewportMaxXOffset = offset_of<GpuCommandIrSetGraphicsStateRecord>(viewportMaxX);
 const usize s_GpuCmdIrCopyBufDataSizeOffset = offset_of<GpuCommandIrCopyBufferRecord>(dataSizeBytes);
 const usize s_GpuCmdIrCopyBufSrcResOffset = offset_of<GpuCommandIrCopyBufferRecord>(sourceResourceIndex);
@@ -38,7 +38,7 @@ const usize s_GpuCmdIrClearTexNumMipsOffset = offset_of<GpuCommandIrClearTexture
 const usize s_GpuCmdIrClearTexValueTypeOffset = offset_of<GpuCommandIrClearTextureRecord>(clearTextureValueType);
 const usize s_GpuCmdIrClearTexFlagsOffset = offset_of<GpuCommandIrClearTextureRecord>(clearFlags);
 const usize s_GpuCmdIrClearTexReservedOffset = offset_of<GpuCommandIrClearTextureRecord>(reserved);
-const usize s_GpuCmdIrUploadTexBlobOffsetOffset = offset_of<GpuCommandIrUploadTextureRecord>(blobOffsetBytes);
+const usize s_GpuCmdIrUploadTexBlobOffsetField = offset_of<GpuCommandIrUploadTextureRecord>(blobOffsetBytes);
 const usize s_GpuCmdIrUploadTexBlobSizeOffset = offset_of<GpuCommandIrUploadTextureRecord>(blobSizeBytes);
 type GpuCmdIrReplayErrorEnum = GpuCommandIrReplayError;
 const usize s_GpuCmdIrTextureByteCount = 96u;
@@ -439,7 +439,7 @@ void VerifyGpuCmdIr_RejectsLateOutOfBlobPushAndEarlierVersion(){
     GraphicsBytes malformed = GraphicsBytes(testArena.arena);
     CopyCommandIrBytes(capture.commandBytes(), malformed);
     const usize secondRecord = s_GpuCmdIrStreamHeaderBytes + s_GpuCmdIrSetGraphicsStateRecordBytes;
-    WriteCommandIrWord<u64>(secondRecord + s_GpuCmdIrPushBlobOffsetOffset, u64.max, malformed);
+    WriteCommandIrWord<u64>(secondRecord + s_GpuCmdIrPushBlobOffsetField, u64.max, malformed);
     const GpuCommandIrStreamValidationResult invalid = ValidateGpuCommandIrStream(MakeGraphicsByteView(malformed));
     EXPECT_EQ(invalid.error, GpuCommandIrStreamValidationError::InvalidBlobRange);
     EXPECT_EQ(invalid.recordIndex, 1u);
@@ -1187,7 +1187,7 @@ void VerifyGpuCmdIr_LateBadBlobOffsetRejectsWithoutOverwritingTheFailingRecord()
     const usize secondUploadOffset = s_GpuCmdIrStreamHeaderBytes + s_GpuCmdIrUploadBufferRecordBytes;
     GraphicsBytes bytes = GraphicsBytes(testArena.arena);
     CopyCommandIrBytes(capture.commandBytes(), bytes);
-    WriteCommandIrWord<u64>(secondUploadOffset + s_GpuCmdIrUploadTexBlobOffsetOffset, u64.max, bytes);
+    WriteCommandIrWord<u64>(secondUploadOffset + s_GpuCmdIrUploadTexBlobOffsetField, u64.max, bytes);
     const BinaryByteView malformed = MakeGraphicsByteView(bytes);
     const GpuCommandIrStreamValidationResult validation = ValidateGpuCommandIrStream(malformed);
     EXPECT_TRUE(validation.failed());

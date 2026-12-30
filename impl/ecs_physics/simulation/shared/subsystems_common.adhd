@@ -100,14 +100,14 @@ f32 NwbPhysicsFluidWaveOffsetValues(
     if(waveAmp == 0.0f)
         return 0.0f;
     const VectorSingle p3 = VectorSingle(pos.xyz, 0.0f);
-    const VectorSingle t1_3 = VectorSingle(t1.xyz, 0.0f);
-    const VectorSingle t2_3 = VectorSingle(t2.xyz, 0.0f);
-    const f32 u = Dot(p3.xyz, t1_3.xyz) * waveFreq + phaseOffsetU + timeSec * waveSpd;
-    const f32 v = Dot(p3.xyz, t2_3.xyz) * (waveFreq * 0.77f) + phaseOffsetV - timeSec * (waveSpd * 0.83f);
+    const VectorSingle waveTangentU = VectorSingle(t1.xyz, 0.0f);
+    const VectorSingle waveTangentV = VectorSingle(t2.xyz, 0.0f);
+    const f32 u = Dot(p3.xyz, waveTangentU.xyz) * waveFreq + phaseOffsetU + timeSec * waveSpd;
+    const f32 v = Dot(p3.xyz, waveTangentV.xyz) * (waveFreq * 0.77f) + phaseOffsetV - timeSec * (waveSpd * 0.83f);
     VectorSingle sV = VectorSingle(0.0f);
     VectorSingle cV = VectorSingle(0.0f);
     SinCos(VectorSingle(u, v, 0.0f, 0.0f), sV, cV);
-    outSlope = t1_3 * (waveAmp * waveFreq * cV.x * cV.y) + t2_3 * (-waveAmp * (waveFreq * 0.77f) * sV.x * sV.y);
+    outSlope = waveTangentU * (waveAmp * waveFreq * cV.x * cV.y) + waveTangentV * (-waveAmp * (waveFreq * 0.77f) * sV.x * sV.y);
     return waveAmp * (sV.x * cV.y);
 }
 

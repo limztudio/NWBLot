@@ -67,7 +67,7 @@ NWB_ADHD_GTEST(EcsGraphics, GpuSpillAllocatorRingAndCapacityInvariants, VerifyGp
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyWave1TextureFixesAndCoherence(){
+void VerifyTextureSamplingAndDualResourceCoherence(){
     Vector<f32x4> cmpPixels(4u, f32x4(0.0f));
     cmpPixels[0u] = f32x4(1.0f, 0.0f, 0.0f, 1.0f);
     cmpPixels[1u] = f32x4(2.0f, 0.0f, 0.0f, 1.0f);
@@ -110,7 +110,7 @@ void VerifyWave1TextureFixesAndCoherence(){
     EXPECT_FALSE(coherence.isGpuAhead());
 }
 
-NWB_ADHD_GTEST(EcsGraphics, Wave1TextureFixesAndCoherence, VerifyWave1TextureFixesAndCoherence)
+NWB_ADHD_GTEST(EcsGraphics, TextureSamplingAndDualResourceCoherence, VerifyTextureSamplingAndDualResourceCoherence)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -406,7 +406,7 @@ NWB_ADHD_GTEST(EcsGraphics, GpuSpillAllocatorTimelineGuardedRecycling, VerifyGpu
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyWave4ADispatcherAndReadbackGuards(){
+void VerifyDispatcherAndReadbackGuards(){
     {
         CapturingLogger errLogger = CapturingLogger();
         const LoggerRegistrationGuard loggerGuard = LoggerRegistrationGuard(errLogger, LoggerBreakPolicy::ReportOnly);
@@ -562,7 +562,7 @@ void VerifyWave4ADispatcherAndReadbackGuards(){
     EXPECT_EQ(logger.errorCount(), 0u);
 }
 
-NWB_ADHD_GTEST(EcsGraphics, Wave4ADispatcherAndReadbackGuards, VerifyWave4ADispatcherAndReadbackGuards)
+NWB_ADHD_GTEST(EcsGraphics, DispatcherAndReadbackGuards, VerifyDispatcherAndReadbackGuards)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

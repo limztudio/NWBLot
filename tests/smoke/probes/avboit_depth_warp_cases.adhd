@@ -126,9 +126,9 @@ u32 AvboitPhysicalCount(const u32 index){
 
 void BuildAvboitDepthWarpCases(mut Vector<AvboitDepthWarpCase> cases){
     cases.reserve(s_AvboitTotalCaseCount);
-    for(u32 vIdx = 0u; vIdx < s_AvboitVirtualCountCount; ++vIdx){
+    for(u32 vIdx = 0u; vIdx < s_AvboitVirtualCountVariants; ++vIdx){
         const u32 virtualCount = AvboitVirtualCount(vIdx);
-        for(u32 pIdx = 0u; pIdx < s_AvboitPhysicalCountCount; ++pIdx){
+        for(u32 pIdx = 0u; pIdx < s_AvboitPhysicalCountVariants; ++pIdx){
             const u32 physicalCount = AvboitPhysicalCount(pIdx);
             for(u32 pattern = 0u; pattern < 10u; ++pattern){
                 AvboitDepthWarpCase probe;
@@ -155,7 +155,7 @@ void BuildAvboitDepthWarpCases(mut Vector<AvboitDepthWarpCase> cases){
     }
     for(u32 virtualCount = 1u; virtualCount <= 8u; ++virtualCount){
         for(u32 mask = 0u; mask < (1u << virtualCount); ++mask){
-            for(u32 pIdx = 0u; pIdx < s_AvboitPhysicalCountCount; ++pIdx){
+            for(u32 pIdx = 0u; pIdx < s_AvboitPhysicalCountVariants; ++pIdx){
                 AvboitDepthWarpCase probe;
                 probe.virtualCount = virtualCount;
                 probe.physicalCount = AvboitPhysicalCount(pIdx);
@@ -170,7 +170,7 @@ void BuildAvboitDepthWarpCases(mut Vector<AvboitDepthWarpCase> cases){
     for(u32 index = 0u; index < s_AvboitRandomCaseCount; ++index){
         AvboitDepthWarpCase probe;
         probe.virtualCount = 1u + index * s_AvboitRandomVirtualCountStride % s_AvboitMaxVirtualCount;
-        probe.physicalCount = AvboitPhysicalCount(index % s_AvboitPhysicalCountCount);
+        probe.physicalCount = AvboitPhysicalCount(index % s_AvboitPhysicalCountVariants);
         probe.scenario = s_AvboitRandomScenarioId;
         for(u32 slice = 0u; slice < probe.virtualCount; ++slice){
             random ^= random << s_AvboitXorShift1;

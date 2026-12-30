@@ -539,7 +539,7 @@ public:
         const TextureEntry* const e = findTexture(slot, 1u, sizeof(ValueT), TypeTag<ValueT>(), alignof(ValueT), !std::is_const_v<T>);
         if(!e)
             return GpuCpuTexture1D<T>{};
-        return GpuCpuTexture1D<T>(makeTexSpan<T>(*e), e->width, Span<const GpuCpuTextureMipLevel>(e->mipLevels, e->mipCount));
+        return GpuCpuTexture1D<T>(MakeTextureSpan<T>(*e), e->width, Span<const GpuCpuTextureMipLevel>(e->mipLevels, e->mipCount));
     }
     template<typename T>
     [[nodiscard]] GpuCpuTexture2D<T> resolveTexture2D(const u64 slot)const noexcept{
@@ -547,7 +547,7 @@ public:
         const TextureEntry* const e = findTexture(slot, 2u, sizeof(ValueT), TypeTag<ValueT>(), alignof(ValueT), !std::is_const_v<T>);
         if(!e)
             return GpuCpuTexture2D<T>{};
-        return GpuCpuTexture2D<T>(makeTexSpan<T>(*e), e->width, e->height, e->rowPitchTexels, Span<const GpuCpuTextureMipLevel>(e->mipLevels, e->mipCount));
+        return GpuCpuTexture2D<T>(MakeTextureSpan<T>(*e), e->width, e->height, e->rowPitchTexels, Span<const GpuCpuTextureMipLevel>(e->mipLevels, e->mipCount));
     }
     template<typename T>
     [[nodiscard]] GpuCpuTexture3D<T> resolveTexture3D(const u64 slot)const noexcept{
@@ -555,7 +555,7 @@ public:
         const TextureEntry* const e = findTexture(slot, 3u, sizeof(ValueT), TypeTag<ValueT>(), alignof(ValueT), !std::is_const_v<T>);
         if(!e)
             return GpuCpuTexture3D<T>{};
-        return GpuCpuTexture3D<T>(makeTexSpan<T>(*e), e->width, e->height, e->depthOrArray, e->rowPitchTexels, e->slicePitchTexels, Span<const GpuCpuTextureMipLevel>(e->mipLevels, e->mipCount));
+        return GpuCpuTexture3D<T>(MakeTextureSpan<T>(*e), e->width, e->height, e->depthOrArray, e->rowPitchTexels, e->slicePitchTexels, Span<const GpuCpuTextureMipLevel>(e->mipLevels, e->mipCount));
     }
     template<typename T>
     [[nodiscard]] GpuCpuTexture2DArray<T> resolveTexture2DArray(const u64 slot)const noexcept{
@@ -563,7 +563,7 @@ public:
         const TextureEntry* const e = findTexture(slot, 4u, sizeof(ValueT), TypeTag<ValueT>(), alignof(ValueT), !std::is_const_v<T>);
         if(!e)
             return GpuCpuTexture2DArray<T>{};
-        return GpuCpuTexture2DArray<T>(makeTexSpan<T>(*e), e->width, e->height, e->depthOrArray, e->rowPitchTexels, e->slicePitchTexels, Span<const GpuCpuTextureMipLevel>(e->mipLevels, e->mipCount));
+        return GpuCpuTexture2DArray<T>(MakeTextureSpan<T>(*e), e->width, e->height, e->depthOrArray, e->rowPitchTexels, e->slicePitchTexels, Span<const GpuCpuTextureMipLevel>(e->mipLevels, e->mipCount));
     }
     template<typename T>
     [[nodiscard]] GpuCpuTexture2DMS<T> resolveTexture2DMS(const u64 slot)const noexcept{
@@ -571,7 +571,7 @@ public:
         const TextureEntry* const e = findTexture(slot, 5u, sizeof(ValueT), TypeTag<ValueT>(), alignof(ValueT), !std::is_const_v<T>);
         if(!e)
             return GpuCpuTexture2DMS<T>{};
-        return GpuCpuTexture2DMS<T>(makeTexSpan<T>(*e), e->width, e->height, e->depthOrArray, e->rowPitchTexels);
+        return GpuCpuTexture2DMS<T>(MakeTextureSpan<T>(*e), e->width, e->height, e->depthOrArray, e->rowPitchTexels);
     }
     template<typename T>
     [[nodiscard]] GpuCpuTextureCube<T> resolveTextureCube(const u64 slot)const noexcept{
@@ -579,7 +579,7 @@ public:
         const TextureEntry* const e = findTexture(slot, 6u, sizeof(ValueT), TypeTag<ValueT>(), alignof(ValueT), !std::is_const_v<T>);
         if(!e)
             return GpuCpuTextureCube<T>{};
-        return GpuCpuTextureCube<T>(makeTexSpan<T>(*e), e->width, e->rowPitchTexels, e->slicePitchTexels, Span<const GpuCpuTextureMipLevel>(e->mipLevels, e->mipCount));
+        return GpuCpuTextureCube<T>(MakeTextureSpan<T>(*e), e->width, e->rowPitchTexels, e->slicePitchTexels, Span<const GpuCpuTextureMipLevel>(e->mipLevels, e->mipCount));
     }
     template<typename T>
     [[nodiscard]] GpuCpuTextureCubeArray<T> resolveTextureCubeArray(const u64 slot)const noexcept{
@@ -587,7 +587,7 @@ public:
         const TextureEntry* const e = findTexture(slot, 7u, sizeof(ValueT), TypeTag<ValueT>(), alignof(ValueT), !std::is_const_v<T>);
         if(!e)
             return GpuCpuTextureCubeArray<T>{};
-        return GpuCpuTextureCubeArray<T>(makeTexSpan<T>(*e), e->width, e->depthOrArray, e->rowPitchTexels, e->slicePitchTexels, Span<const GpuCpuTextureMipLevel>(e->mipLevels, e->mipCount));
+        return GpuCpuTextureCubeArray<T>(MakeTextureSpan<T>(*e), e->width, e->depthOrArray, e->rowPitchTexels, e->slicePitchTexels, Span<const GpuCpuTextureMipLevel>(e->mipLevels, e->mipCount));
     }
     [[nodiscard]] GpuCpuSampler resolveSampler(const u64 slot)const noexcept{
         const SamplerEntry* const e = m_samplers.findBySlot(slot);
@@ -746,7 +746,7 @@ private:
     }
 
     template<typename T>
-    [[nodiscard]] static Span<T> makeTexSpan(const TextureEntry& e)noexcept{
+    [[nodiscard]] static Span<T> MakeTextureSpan(const TextureEntry& e)noexcept{
         using ValueT = std::remove_const_t<T>;
         if constexpr(std::is_const_v<T>)
             return Span<T>(static_cast<const ValueT*>(e.data), e.texelCount);

@@ -57,7 +57,7 @@ LIT_LOG = ".log"
 LIT_IMAGES = "images"
 LIT_SCOPE = "scope"
 LIT_LONG_MISS_BASELINE = "long_miss_baseline"
-LIT_N = "\n"
+LIT_LINE_FEED = "\n"
 
 
 @dataclass(frozen=True)
@@ -207,7 +207,7 @@ def run_suite(args):
         write_report(args, completed, evidence, metrics)
         label = "diagnostics-off feedback image equivalence" if universe is DIAGNOSTICS_OFF_CAPTURES \
             else "reflection feedback image, accepted-state and traversal checks"
-        print("PASS: " + label + LIT_N + json.dumps(metrics, indent=2), flush=True)
+        print("PASS: " + label + LIT_LINE_FEED + json.dumps(metrics, indent=2), flush=True)
         return 0
     except (SmokeFailure, OSError, subprocess.TimeoutExpired) as exc:
         print("FAIL: " + str(exc), file=sys.stderr)

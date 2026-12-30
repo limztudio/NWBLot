@@ -269,7 +269,7 @@ b8 CheckResidentModelChildPatch(
         && ComputeVec3MaxDiff(VectorSingle(patch[2u]), VectorSingle(expected.scale)) < 1.0e-4f;
 }
 
-b8 RunGpuParityStageF3ZeroReadbackUnblockSubtest(
+b8 RunResidentTransformAndKinematicParitySubtest(
     mut GraphicsRuntime graphics,
     mut RuntimeContext context,
     const SceneContextRef sceneContext
@@ -685,7 +685,7 @@ b8 RunGpuParityStageF3ZeroReadbackUnblockSubtest(
     return true;
 }
 
-b8 RunGpuParityWave5C4ZeroReadbackUnblockSubtest(
+b8 RunResidentSoftBodyPairSeparationSubtest(
     mut GraphicsRuntime graphics,
     mut RuntimeContext context,
     const SceneContextRef sceneContext

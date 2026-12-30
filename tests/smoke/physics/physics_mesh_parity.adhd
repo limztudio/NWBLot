@@ -207,7 +207,7 @@ b8 ExecuteSmokeDualBufferBatchPatch(
     return ok;
 }
 
-b8 RunGpuParityWave4CContributorAndSoftBodyMeshSubtest(
+b8 RunGpuContributorAndSoftBodyMeshParitySubtest(
     mut RuntimeContext context,
     const SceneContextRef sceneContext
 ){
@@ -736,7 +736,7 @@ b8 RunGpuParityWave4CContributorAndSoftBodyMeshSubtest(
     return true;
 }
 
-b8 RunGpuParityWave5And6Subtest(
+b8 RunGpuMeshQueryAndDebugDrawParitySubtest(
     mut GraphicsRuntime graphics,
     mut PhysicsGpuDispatcher gpuDispatcher,
     mut RuntimeContext context,

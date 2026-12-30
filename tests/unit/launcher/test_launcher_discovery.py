@@ -18,8 +18,8 @@ LIT_ASYNC_SHADOW_M4 = "async_shadow_m4"
 LIT_UTILITIES = "utilities"
 LIT_TEX_CONV = "tex_conv"
 LIT_SAME_NAME = "same_name"
-LIT_A = r"\A"
-LIT_Z = r"\Z"
+LIT_REGEX_STRING_START = r"\A"
+LIT_REGEX_STRING_END = r"\Z"
 
 
 class LauncherDiscoveryTests(unittest.TestCase):
@@ -61,7 +61,7 @@ class LauncherDiscoveryTests(unittest.TestCase):
             path.parent.mkdir(parents=True)
             path.write_text("", encoding=LIT_UTF_8)
 
-            with self.assertRaisesRegex(SystemExit, LIT_A + re.escape(f"missing category launcher: {Path(LIT_UTILITIES) / LIT_LAUNCH_PY}") + LIT_Z,):
+            with self.assertRaisesRegex(SystemExit, LIT_REGEX_STRING_START + re.escape(f"missing category launcher: {Path(LIT_UTILITIES) / LIT_LAUNCH_PY}") + LIT_REGEX_STRING_END,):
                 LauncherDiscovery.discover_repo_launchers(root)
     def test_nested_leaf_requires_an_intermediate_router(self):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -70,7 +70,7 @@ class LauncherDiscoveryTests(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text("", encoding=LIT_UTF_8)
 
-            with self.assertRaisesRegex(SystemExit, LIT_A + re.escape(f"missing directory launcher: {Path(LIT_TESTS) / LIT_AB / LIT_LAUNCH_PY}") + LIT_Z,):
+            with self.assertRaisesRegex(SystemExit, LIT_REGEX_STRING_START + re.escape(f"missing directory launcher: {Path(LIT_TESTS) / LIT_AB / LIT_LAUNCH_PY}") + LIT_REGEX_STRING_END,):
                 LauncherDiscovery.discover_repo_launchers(root)
 
 

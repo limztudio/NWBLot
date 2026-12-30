@@ -293,7 +293,7 @@ void ReconcileRouterAllTargets(
     b8 hasHovered = false;
     HitTarget hovered;
     if(pointerKnown){
-        const Expected<usize> hoveredIndex = FindRouterHitTargetIndexIndexed(targets, lookup, popups, spatial, pointer);
+        const Expected<usize> hoveredIndex = FindRouterHitTarget(targets, lookup, popups, spatial, pointer);
         hasHovered = hoveredIndex.has_value();
         if(hasHovered)
             hovered = targets[hoveredIndex.value()];

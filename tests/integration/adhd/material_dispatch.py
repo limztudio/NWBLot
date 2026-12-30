@@ -4,7 +4,7 @@ import re
 from .toolchain import compile_and_run_cxx, compile_slang_spirv, resolve_cxx_compiler, run_adhd_compiler
 
 
-def run_wave_a_material_host_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+def run_material_host_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
     out_dir = root / "wave_a_mat_e2e_out"
     shaders_out = out_dir / "impl" / "wa"
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -387,26 +387,26 @@ def run_wave_a_material_host_e2e_cli_tests(compiler: pathlib.Path, root: pathlib
     print("PASS: wave_a material host e2e CLI tests")
 
 
-def run_wave_c1_interface_dispatch_and_instantiation_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+def run_interface_dispatch_and_instantiation_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
     clang_exe = resolve_cxx_compiler()
 
-    wc1_root = root / "wc1_e2e"
-    src_root = wc1_root / "src"
-    out_root = wc1_root / "out"
-    wc1_src = src_root / "impl" / "wc1"
+    interface_root = root / "wc1_e2e"
+    src_root = interface_root / "src"
+    out_root = interface_root / "out"
+    interface_source = src_root / "impl" / "wc1"
     owner_src = src_root / "impl" / "wc1_owner"
     consumer_src = src_root / "impl" / "wc1_consumer"
-    for p in (wc1_src, owner_src, consumer_src, out_root):
+    for p in (interface_source, owner_src, consumer_src, out_root):
         p.mkdir(parents=True, exist_ok=True)
 
-    iface_hdr = wc1_src / "iface_shared.adhd"
+    iface_hdr = interface_source / "iface_shared.adhd"
     iface_hdr.write_text(
         "interface IWaveC1Op{\r\n"
         "    f32 eval(const f32 x)const;\r\n"
         "}\r\n",
         encoding="utf-8",
     )
-    mod_a = wc1_src / "mod_a.adhd"
+    mod_a = interface_source / "mod_a.adhd"
     mod_a.write_text(
         "#include \"iface_shared.adhd\"\r\n"
         "const f32 k_Mul = 2.0f;\r\n"
@@ -417,7 +417,7 @@ def run_wave_c1_interface_dispatch_and_instantiation_e2e_cli_tests(compiler: pat
         "}\r\n",
         encoding="utf-8",
     )
-    mod_b = wc1_src / "mod_b.adhd"
+    mod_b = interface_source / "mod_b.adhd"
     mod_b.write_text(
         "#include \"iface_shared.adhd\"\r\n"
         "const f32 k_Mul = 5.0f;\r\n"
@@ -427,7 +427,7 @@ def run_wave_c1_interface_dispatch_and_instantiation_e2e_cli_tests(compiler: pat
         "}\r\n",
         encoding="utf-8",
     )
-    disp_shader = wc1_src / "disp_kernel.adhd"
+    disp_shader = interface_source / "disp_kernel.adhd"
     disp_shader.write_text(
         "#include \"iface_shared.adhd\"\r\n"
         "[gpu_kernel(4)]\r\n"
@@ -448,8 +448,8 @@ def run_wave_c1_interface_dispatch_and_instantiation_e2e_cli_tests(compiler: pat
     )
     disp_out = out_root / "disp_out"
     disp_out.mkdir(parents=True, exist_ok=True)
-    disp_depfile = wc1_root / "disp_kernel.d"
-    disp_res = run_adhd_compiler(compiler, ['--input', str(disp_shader), '--output', str(disp_out), '--include-dir', str(src_root), '--depfile', str(disp_depfile), '--interface-dispatch', f'IWaveC1Op=1:Impl@{mod_a.as_posix()}', '--interface-dispatch', f'IWaveC1Op=2:Impl@{mod_b.as_posix()}'], cwd=wc1_root)
+    disp_depfile = interface_root / "disp_kernel.d"
+    disp_res = run_adhd_compiler(compiler, ['--input', str(disp_shader), '--output', str(disp_out), '--include-dir', str(src_root), '--depfile', str(disp_depfile), '--interface-dispatch', f'IWaveC1Op=1:Impl@{mod_a.as_posix()}', '--interface-dispatch', f'IWaveC1Op=2:Impl@{mod_b.as_posix()}'], cwd=interface_root)
     if disp_res.returncode != 0:
         raise AssertionError(f"wave_c1 multi-module --interface-dispatch compile failed:\n{disp_res.stdout}\n{disp_res.stderr}")
     disp_dep_text = disp_depfile.read_text(encoding="utf-8", errors="replace")
@@ -471,14 +471,14 @@ def run_wave_c1_interface_dispatch_and_instantiation_e2e_cli_tests(compiler: pat
         label="wave_c1 disp_kernel",
     )
 
-    prog_iface = wc1_src / "prog_iface.adhd"
+    prog_iface = interface_source / "prog_iface.adhd"
     prog_iface.write_text(
         "interface ICliColorProvider{\r\n"
         "    f32 colorScale()const;\r\n"
         "}\r\n",
         encoding="utf-8",
     )
-    prog_provider = wc1_src / "prog_provider.adhd"
+    prog_provider = interface_source / "prog_provider.adhd"
     prog_provider.write_text(
         "#include \"prog_iface.adhd\"\r\n"
         "class CliProgProvider : ICliColorProvider{\r\n"
@@ -486,7 +486,7 @@ def run_wave_c1_interface_dispatch_and_instantiation_e2e_cli_tests(compiler: pat
         "}\r\n",
         encoding="utf-8",
     )
-    prog_pipe = wc1_src / "prog_pipe.adhd"
+    prog_pipe = interface_source / "prog_pipe.adhd"
     prog_pipe.write_text(
         "#include \"prog_iface.adhd\"\r\n"
         "class ProgVIn{\r\n"
@@ -513,7 +513,7 @@ def run_wave_c1_interface_dispatch_and_instantiation_e2e_cli_tests(compiler: pat
     )
     prog_out = out_root / "prog_out"
     prog_out.mkdir(parents=True, exist_ok=True)
-    prog_res = run_adhd_compiler(compiler, ['--input', str(prog_pipe), '--output', str(prog_out), '--include-dir', str(src_root), '--gpu-instantiate', f'CliProgPipe<CliProgProvider>@{prog_provider.as_posix()}=impl/wc1/custom_cli_prog', '--emit-only-programmatic-gpu'], cwd=wc1_root)
+    prog_res = run_adhd_compiler(compiler, ['--input', str(prog_pipe), '--output', str(prog_out), '--include-dir', str(src_root), '--gpu-instantiate', f'CliProgPipe<CliProgProvider>@{prog_provider.as_posix()}=impl/wc1/custom_cli_prog', '--emit-only-programmatic-gpu'], cwd=interface_root)
     if prog_res.returncode != 0:
         raise AssertionError(f"wave_c1 programmatic --gpu-instantiate compile failed:\n{prog_res.stdout}\n{prog_res.stderr}")
     prog_hdr = (prog_out / "prog_pipe.adhd.h").read_text(encoding="utf-8")
@@ -572,7 +572,7 @@ def run_wave_c1_interface_dispatch_and_instantiation_e2e_cli_tests(compiler: pat
         "}\r\n",
         encoding="utf-8",
     )
-    ns_map = wc1_root / "namespaces.txt"
+    ns_map = interface_root / "namespaces.txt"
     ns_map.write_text(
         f"{iface_hdr.resolve()}\tNWB::Impl::Wc1\n"
         f"{disp_shader.resolve()}\tNWB::Impl::Wc1\n"
@@ -595,7 +595,7 @@ def run_wave_c1_interface_dispatch_and_instantiation_e2e_cli_tests(compiler: pat
         (consumer_adhd, cpp_out_root / "impl" / "wc1_consumer", "NWB::Impl::Wc1Consumer", []),
     ]
     for src_item, dst_dir, ns_name, extra_args in compile_pairs:
-        c_res = run_adhd_compiler(compiler, ['--input', str(src_item), '--output', str(dst_dir), '--namespace', ns_name, '--namespace-map', str(ns_map), '--include-dir', str(src_root), *extra_args], cwd=wc1_root)
+        c_res = run_adhd_compiler(compiler, ['--input', str(src_item), '--output', str(dst_dir), '--namespace', ns_name, '--namespace-map', str(ns_map), '--include-dir', str(src_root), *extra_args], cwd=interface_root)
         if c_res.returncode != 0:
             raise AssertionError(f"wave_c1 C++ compile step failed for {src_item.name}:\n{c_res.stdout}\n{c_res.stderr}")
 
@@ -635,6 +635,6 @@ def run_wave_c1_interface_dispatch_and_instantiation_e2e_cli_tests(compiler: pat
             "}\n",
             encoding="utf-8",
         )
-        compile_and_run_cxx([driver_cpp, cpp_out_root / 'impl' / 'wc1' / 'iface_shared.adhd.cpp', cpp_out_root / 'impl' / 'wc1' / 'disp_kernel.adhd.cpp', cpp_out_root / 'impl' / 'wc1_owner' / 'owner_kernel.adhd.cpp', cpp_out_root / 'impl' / 'wc1_consumer' / 'consumer_host.adhd.cpp'], cpp_out_root, driver_exe, cwd=wc1_root, run_cwd=wc1_root, build_timeout=45, run_timeout=30, label='C++ harness')
+        compile_and_run_cxx([driver_cpp, cpp_out_root / 'impl' / 'wc1' / 'iface_shared.adhd.cpp', cpp_out_root / 'impl' / 'wc1' / 'disp_kernel.adhd.cpp', cpp_out_root / 'impl' / 'wc1_owner' / 'owner_kernel.adhd.cpp', cpp_out_root / 'impl' / 'wc1_consumer' / 'consumer_host.adhd.cpp'], cpp_out_root, driver_exe, cwd=interface_root, run_cwd=interface_root, build_timeout=45, run_timeout=30, label='C++ harness')
 
     print("PASS: wave_c1 interface dispatch and instantiation e2e CLI tests")

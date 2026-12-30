@@ -9,7 +9,7 @@
 
 
 usize EstimateJsonReportReserve(const Span<FrameGraphReportRecord> graphs){
-    usize reserveBytes = s_LogTelemetryReportJsonJsonReportReserveBytes;
+    usize reserveBytes = s_LogTelemetryReportJsonReserveBytes;
     for(const FrameGraphReportRecord graph : graphs){
         usize labelBytes = 0u;
         usize runtimeStatisticsNodes = 0u;
@@ -36,20 +36,20 @@ void AppendFrameGraphQueueAssignmentJson(const FrameGraphQueueAssignment assignm
         return;
     }
 
-    out.append(s_LogTelemetryReportJsonJsonInitialQueueKey);
+    out.append(s_LogTelemetryReportJsonInitialQueueKey);
     AppendPhysicalQueueJsonText(assignment.initialQueue.valid(), assignment.initialQueue.index, assignment.initialQueue.deviceGeneration, out);
-    out.append(s_LogTelemetryReportJsonJsonPlannedQueueKey);
+    out.append(s_LogTelemetryReportJsonPlannedQueueKey);
     AppendPhysicalQueueJsonText(assignment.plannedQueue.valid(), assignment.plannedQueue.index, assignment.plannedQueue.deviceGeneration, out);
-    out.append(s_LogTelemetryReportJsonJsonAcceptedQueueKey);
+    out.append(s_LogTelemetryReportJsonAcceptedQueueKey);
     AppendPhysicalQueueJsonText(assignment.acceptedQueue.valid(), assignment.acceptedQueue.index, assignment.acceptedQueue.deviceGeneration, out);
-    out.append(s_LogTelemetryReportJsonJsonPreviousAcceptedQueueKey);
+    out.append(s_LogTelemetryReportJsonPreviousAcceptedQueueKey);
     AppendPhysicalQueueJsonText(assignment.previousAcceptedQueue.valid(), assignment.previousAcceptedQueue.index, assignment.previousAcceptedQueue.deviceGeneration, out);
-    out.append(s_LogTelemetryReportJsonJsonQueueClassKey);
+    out.append(s_LogTelemetryReportJsonQueueClassKey);
     AppendJsonQuotedText(out, SelectFrameGraphQueueClassText(cast<u32>(assignment.queueClass)));
-    out.append(s_LogTelemetryReportJsonJsonReasonKey);
+    out.append(s_LogTelemetryReportJsonReasonKey);
     AppendJsonQuotedText(out, SelectFrameGraphQueueAssignmentReasonText(cast<u32>(assignment.reason)));
     StringAppendFormat(out, ", \"modifierMask\": {}", cast<u32>(assignment.modifiers));
-    out.append(s_LogTelemetryReportJsonJsonAcceptanceKey);
+    out.append(s_LogTelemetryReportJsonAcceptanceKey);
     AppendJsonQuotedText(out, SelectFrameGraphQueueAssignmentAcceptanceText(cast<u32>(assignment.acceptance)));
     StringAppendFormat(out, ", \"dedicated\": {}", SelectJsonBoolLiteral(assignment.dedicated));
     StringAppendFormat(
@@ -118,9 +118,9 @@ void BuildJson(const TelemetryReportSummary summary, const Span<FrameGraphReport
     for(usize graphIndex = 0u; graphIndex < graphs.size(); ++graphIndex)
         AppendFrameGraphJson(graphs[graphIndex], graphIndex, graphIndex + 1u == graphs.size(), out);
     out.append("    ]\n");
-    out.append(s_LogTelemetryReportJsonJsonSectionClose);
+    out.append(s_LogTelemetryReportJsonSectionClose);
     StringAppendFormat(out, "  \"parseFailures\": {}\n", summary.parseFailureCount);
-    out.append(s_LogTelemetryReportJsonJsonDocumentClose);
+    out.append(s_LogTelemetryReportJsonDocumentClose);
 }
 
 

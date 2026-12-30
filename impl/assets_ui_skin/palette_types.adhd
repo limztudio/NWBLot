@@ -206,9 +206,9 @@ class UiSkinRequiredRegion{
         this.text = "";
     }
 
-    public UiSkinRequiredRegion(const Name _name, const StringView _text){
-        this.name = _name;
-        this.text = _text;
+    public UiSkinRequiredRegion(const Name regionName, const StringView regionText){
+        this.name = regionName;
+        this.text = regionText;
     }
 
     public Name name;

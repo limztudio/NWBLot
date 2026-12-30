@@ -30,7 +30,7 @@ LIT_SOURCE_WINDOW = "source_window"
 LIT_LIMITS = "limits"
 LIT_PATH = "path"
 LIT_INPUTS = "inputs"
-LIT_N = "\n"
+LIT_LINE_FEED = "\n"
 LIT_MAIN = "__main__"
 LIT_APPEND = "append"
 

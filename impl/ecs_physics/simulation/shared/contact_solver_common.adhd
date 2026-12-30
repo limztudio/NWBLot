@@ -44,21 +44,21 @@ void NwbPhysicsComputeContactPointNormalMassAndRelVel(
     const VectorSingle wB,
     mut VectorSingle outRnA,
     mut VectorSingle outRnB,
-    mut VectorSingle outInvIArnA,
-    mut VectorSingle outInvIBrnB,
+    mut VectorSingle outNormalResponseA,
+    mut VectorSingle outNormalResponseB,
     mut f32 outNormalMass,
     mut f32 outRelVelN
 ){
     outRnA = Cross(rA.xyz, n.xyz);
     outRnB = Cross(rB.xyz, n.xyz);
-    outInvIArnA = VectorSingle(0.0f);
+    outNormalResponseA = VectorSingle(0.0f);
     if(hasA)
-        outInvIArnA = NwbPhysicsMulSymmetric3(invIA0, invIA1, outRnA);
-    outInvIBrnB = VectorSingle(0.0f);
+        outNormalResponseA = NwbPhysicsMulSymmetric3(invIA0, invIA1, outRnA);
+    outNormalResponseB = VectorSingle(0.0f);
     if(hasB)
-        outInvIBrnB = NwbPhysicsMulSymmetric3(invIB0, invIB1, outRnB);
+        outNormalResponseB = NwbPhysicsMulSymmetric3(invIB0, invIB1, outRnB);
 
-    const f32 kN = baseLinearKN + Dot(outRnA.xyz, outInvIArnA.xyz) + Dot(outRnB.xyz, outInvIBrnB.xyz);
+    const f32 kN = baseLinearKN + Dot(outRnA.xyz, outNormalResponseA.xyz) + Dot(outRnB.xyz, outNormalResponseB.xyz);
     outNormalMass = 0.0f;
     if(kN > 1.0e-12f)
         outNormalMass = 1.0f / kN;
@@ -107,10 +107,10 @@ void NwbPhysicsComputeTangent2x2InverseMass(
     const VectorSingle t2,
     const VectorSingle rA,
     const VectorSingle rB,
-    mut VectorSingle outIrt1A,
-    mut VectorSingle outIrt2A,
-    mut VectorSingle outIrt1B,
-    mut VectorSingle outIrt2B,
+    mut VectorSingle outTangent1ResponseA,
+    mut VectorSingle outTangent2ResponseA,
+    mut VectorSingle outTangent1ResponseB,
+    mut VectorSingle outTangent2ResponseB,
     mut f32 outMass00,
     mut f32 outMass01,
     mut f32 outMass11
@@ -120,22 +120,22 @@ void NwbPhysicsComputeTangent2x2InverseMass(
     const VectorSingle rt1B = Cross(rB.xyz, t1.xyz);
     const VectorSingle rt2B = Cross(rB.xyz, t2.xyz);
 
-    outIrt1A = VectorSingle(0.0f);
-    outIrt2A = VectorSingle(0.0f);
+    outTangent1ResponseA = VectorSingle(0.0f);
+    outTangent2ResponseA = VectorSingle(0.0f);
     if(hasA){
-        outIrt1A = NwbPhysicsMulSymmetric3(invIA0, invIA1, rt1A);
-        outIrt2A = NwbPhysicsMulSymmetric3(invIA0, invIA1, rt2A);
+        outTangent1ResponseA = NwbPhysicsMulSymmetric3(invIA0, invIA1, rt1A);
+        outTangent2ResponseA = NwbPhysicsMulSymmetric3(invIA0, invIA1, rt2A);
     }
-    outIrt1B = VectorSingle(0.0f);
-    outIrt2B = VectorSingle(0.0f);
+    outTangent1ResponseB = VectorSingle(0.0f);
+    outTangent2ResponseB = VectorSingle(0.0f);
     if(hasB){
-        outIrt1B = NwbPhysicsMulSymmetric3(invIB0, invIB1, rt1B);
-        outIrt2B = NwbPhysicsMulSymmetric3(invIB0, invIB1, rt2B);
+        outTangent1ResponseB = NwbPhysicsMulSymmetric3(invIB0, invIB1, rt1B);
+        outTangent2ResponseB = NwbPhysicsMulSymmetric3(invIB0, invIB1, rt2B);
     }
 
-    const f32 k00 = lin00 + Dot(rt1A.xyz, outIrt1A.xyz) + Dot(rt1B.xyz, outIrt1B.xyz);
-    const f32 k01 = lin01 + Dot(rt1A.xyz, outIrt2A.xyz) + Dot(rt1B.xyz, outIrt2B.xyz);
-    const f32 k11 = lin11 + Dot(rt2A.xyz, outIrt2A.xyz) + Dot(rt2B.xyz, outIrt2B.xyz);
+    const f32 k00 = lin00 + Dot(rt1A.xyz, outTangent1ResponseA.xyz) + Dot(rt1B.xyz, outTangent1ResponseB.xyz);
+    const f32 k01 = lin01 + Dot(rt1A.xyz, outTangent2ResponseA.xyz) + Dot(rt1B.xyz, outTangent2ResponseB.xyz);
+    const f32 k11 = lin11 + Dot(rt2A.xyz, outTangent2ResponseA.xyz) + Dot(rt2B.xyz, outTangent2ResponseB.xyz);
     NwbPhysicsInvertSymmetric2(k00, k01, k11, 1.0e-18f, outMass00, outMass01, outMass11);
 }
 
@@ -191,22 +191,22 @@ void NwbPhysicsComputeTwistEffectiveMass(
     const VectorSingle invIB0,
     const VectorSingle invIB1,
     const VectorSingle n,
-    mut VectorSingle outInvIAn,
-    mut VectorSingle outInvIBn,
+    mut VectorSingle outTwistResponseA,
+    mut VectorSingle outTwistResponseB,
     mut f32 outTwistMass
 ){
-    outInvIAn = VectorSingle(0.0f);
-    outInvIBn = VectorSingle(0.0f);
+    outTwistResponseA = VectorSingle(0.0f);
+    outTwistResponseB = VectorSingle(0.0f);
     if(needInvINormals || maxLeverArm > 0.0f){
         if(hasA)
-            outInvIAn = NwbPhysicsMulSymmetric3(invIA0, invIA1, n);
+            outTwistResponseA = NwbPhysicsMulSymmetric3(invIA0, invIA1, n);
         if(hasB)
-            outInvIBn = NwbPhysicsMulSymmetric3(invIB0, invIB1, n);
+            outTwistResponseB = NwbPhysicsMulSymmetric3(invIB0, invIB1, n);
     }
 
     outTwistMass = 0.0f;
     if(maxLeverArm > 0.0f){
-        const f32 kTwist = Dot(n.xyz, outInvIAn.xyz) + Dot(n.xyz, outInvIBn.xyz);
+        const f32 kTwist = Dot(n.xyz, outTwistResponseA.xyz) + Dot(n.xyz, outTwistResponseB.xyz);
         if(kTwist > 1.0e-12f)
             outTwistMass = 1.0f / kTwist;
     }

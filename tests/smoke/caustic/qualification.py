@@ -36,7 +36,7 @@ LIT_UTF_8 = "utf-8"
 LIT_SCHEMA = "schema"
 LIT_POLICY = "policy"
 LIT_ARM = "arm"
-LIT_ON = "on"
+LIT_ON_STATE = "on"
 LIT_CAPTURES = "captures"
 LIT_QUALIFICATION_TOOL = "qualification_tool"
 LIT_LAUNCHER = "launcher"
@@ -46,7 +46,7 @@ LIT_LOGSERVER = "logserver"
 LIT_LOGSERVER_BINARIES = "logserver_binaries"
 LIT_SETTINGS = "settings"
 LIT_IMAGE = "image"
-LIT_LOG = "log"
+LIT_LOG_KEY = "log"
 LIT_PATH = "path"
 LIT_IDENTITY = "identity"
 LIT_APPLICATION_ARGS = "application_args"
@@ -54,10 +54,10 @@ LIT_RUNTIME = "runtime"
 LIT_EXECUTABLE = "executable"
 LIT_TIMEOUT_SECONDS = "timeout_seconds"
 LIT_COMMAND = "command"
-LIT_ON_2 = "_on"
-LIT_OFF = "_off"
+LIT_ON_SUFFIX = "_on"
+LIT_OFF_SUFFIX = "_off"
 LIT_METRICS = "metrics"
-LIT_LOG_2 = ".log"
+LIT_LOG_EXTENSION = ".log"
 SCHEMA = "caustic-visible-footprint-v1"
 POLICY = {"width": WIDTH, "height": HEIGHT, "presentation_count": FRAME_COUNT, LIT_CAMERA_HEIGHT: .85, "camera_pitch": 0, LIT_VERTICAL_FOV_DEGREES: 60, "sphere_center": [0, .85, 0], LIT_SPHERE_RADIUS: .7, LIT_SPHERE_EXCLUSION_MARGIN: .001,
     LIT_GROUND_Y: -.08, LIT_GROUND_X: [-1.75, 1.75], LIT_GROUND_Z: [-1.47, 1.63], LIT_RECEIVER_EDGE_MARGIN: .02, LIT_POSITIVE_CHANNEL_SUM_THRESHOLD: 24, LIT_MINIMUM_POSITIVE_PIXELS: 100, LIT_MINIMUM_CHANNEL_GAIN: 1500,
@@ -65,7 +65,7 @@ POLICY = {"width": WIDTH, "height": HEIGHT, "presentation_count": FRAME_COUNT, L
 
 
 def measure_footprints(analysis, frames):
-    return {preset: analysis.footprint(frames[preset + LIT_ON_2], frames[preset + LIT_OFF], distance) for preset, distance in PRESETS.items()}
+    return {preset: analysis.footprint(frames[preset + LIT_ON_SUFFIX], frames[preset + LIT_OFF_SUFFIX], distance) for preset, distance in PRESETS.items()}
 
 
 def qualification_sources():
@@ -83,7 +83,7 @@ def validate_report(path, identity):
     report = json.loads(path.read_text(encoding=LIT_UTF_8))
     if report.get(LIT_SCHEMA) != SCHEMA or report.get(LIT_POLICY) != POLICY or report.get(LIT_ARM) != identity:
         raise SmokeFailure("caustic qualification policy or frozen arm identity changed")
-    expected = {preset + "_" + state for preset in PRESETS for state in (LIT_ON, "off")}
+    expected = {preset + "_" + state for preset in PRESETS for state in (LIT_ON_STATE, "off")}
     if set(report.get(LIT_CAPTURES, {})) != expected:
         raise SmokeFailure("qualification must retain all four real on/off captures")
     if any(report.get(key) != value for key, value in qualification_sources().items()):
@@ -104,16 +104,16 @@ def validate_report(path, identity):
     paths.extend(logger.parent / name for name in logger_binaries)
     for key, record in report[LIT_CAPTURES].items():
         preset, state = key.rsplit("_", 1)
-        if record.get(LIT_SETTINGS) != CausticWorkload.environment(preset, state == LIT_ON):
+        if record.get(LIT_SETTINGS) != CausticWorkload.environment(preset, state == LIT_ON_STATE):
             raise SmokeFailure("capture settings differ from the paired policy")
         files = {}
-        for kind in (LIT_IMAGE, LIT_LOG):
+        for kind in (LIT_IMAGE, LIT_LOG_KEY):
             evidence = (path.parent / record[kind][LIT_PATH]).resolve()
             if file_identity(evidence) != record[kind][LIT_IDENTITY]:
                 raise SmokeFailure("qualification raw " + kind + " changed")
             paths.append(evidence)
             files[kind] = evidence
-        text = files[LIT_LOG].read_text(encoding=LIT_UTF_8)
+        text = files[LIT_LOG_KEY].read_text(encoding=LIT_UTF_8)
         validate_gpu_debug(text, report[LIT_APPLICATION_ARGS])
         actual = CausticWorkload(WIDTH, HEIGHT).validate_log(text, record[LIT_SETTINGS], capture=True)
         if actual != record[LIT_RUNTIME]:
@@ -135,6 +135,6 @@ def validate_report(path, identity):
 def capture_command(args, image, *, launcher=None):
     capture = SimpleNamespace(executable=args.executable, working_directory=args.runtime, logserver_executable=args.logserver_executable, timeout=args.timeout, application_arg=args.application_arg)
     return build_window_capture_command(
-        capture, image, script_path=launcher, frames=FRAME_COUNT, log_output=image.with_suffix(LIT_LOG_2),
+        capture, image, script_path=launcher, frames=FRAME_COUNT, log_output=image.with_suffix(LIT_LOG_EXTENSION),
         expect_logs=(LIT_TRANSPARENTMULTISMOKEPROJECT_SHUTDOWN, *requested_gpu_debug_markers(args.application_arg)),
     )

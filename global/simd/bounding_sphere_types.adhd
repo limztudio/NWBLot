@@ -56,6 +56,9 @@ extern void BoundingDoubleSphereCreateFromFrustum(mut auto a0, const auto a1);
 [cpp_name("::BoundingDoubleSphere::CreateMerged")]
 extern void BoundingDoubleSphereCreateMerged(mut auto a0, const auto a1, const auto a2);
 
+[cpp_name("::BoundingDoubleSphere::FromCenterExtentsValue")]
+extern VectorDouble BoundingDoubleSphereFromCenterExtentsValue(const VectorDouble a0, const VectorDouble a1);
+
 [cpp_name("::BoundingDoubleSphere::IntersectsPlaneValue")]
 extern PlaneIntersectionType BoundingDoubleSphereIntersectsPlaneValue(const VectorDouble a0, const VectorDouble a1);
 
@@ -67,9 +70,6 @@ extern b8 BoundingDoubleSphereIntersectsTriangleValue(const VectorDouble a0, con
 
 [cpp_name("::BoundingDoubleSphere::MergeSphereValues")]
 extern VectorDouble BoundingDoubleSphereMergeSphereValues(const VectorDouble a0, const VectorDouble a1, mut auto a2, mut auto a3);
-
-[cpp_name("::BoundingDoubleSphere::SphereFromCenterExtentsValue")]
-extern VectorDouble BoundingDoubleSphereSphereFromCenterExtentsValue(const VectorDouble a0, const VectorDouble a1);
 
 [cpp_name("::BoundingDoubleSphere::TransformSphereValue")]
 extern VectorDouble BoundingDoubleSphereTransformSphereValue(const VectorDouble a0, const auto a1, const auto a2 = {}, const auto a3 = {});
@@ -95,6 +95,9 @@ extern void BoundingSphereCreateFromPoints(mut auto a0, const isize a1, const au
 [cpp_name("::BoundingSphere::CreateMerged")]
 extern void BoundingSphereCreateMerged(mut auto a0, const auto a1, const auto a2);
 
+[cpp_name("::BoundingSphere::FromCenterExtentsValue")]
+extern VectorSingle BoundingSphereFromCenterExtentsValue(const VectorSingle a0, const VectorSingle a1);
+
 [cpp_name("::BoundingSphere::IntersectsPlaneValue")]
 extern PlaneIntersectionType BoundingSphereIntersectsPlaneValue(const VectorSingle a0, const VectorSingle a1);
 
@@ -106,9 +109,6 @@ extern b8 BoundingSphereIntersectsTriangleValue(const VectorSingle a0, const Vec
 
 [cpp_name("::BoundingSphere::MergeSphereValues")]
 extern VectorSingle BoundingSphereMergeSphereValues(const VectorSingle a0, const VectorSingle a1, mut auto a2, mut auto a3);
-
-[cpp_name("::BoundingSphere::SphereFromCenterExtentsValue")]
-extern VectorSingle BoundingSphereSphereFromCenterExtentsValue(const VectorSingle a0, const VectorSingle a1);
 
 [cpp_name("::BoundingSphere::TransformSphereValue")]
 extern VectorSingle BoundingSphereTransformSphereValue(const VectorSingle a0, const auto a1, const auto a2 = {}, const auto a3 = {});

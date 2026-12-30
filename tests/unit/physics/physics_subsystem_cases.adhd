@@ -12,7 +12,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyPhysicsEdgeCases_Wave3SubsystemsPartAEdgeCases(){
+void VerifyPhysicsEdgeCases_CharacterRagdollArticulationAndFractureEdgeCases(){
     const f32 dt = 1.0f / 60.0f;
 
     {
@@ -231,7 +231,7 @@ void VerifyPhysicsEdgeCases_Wave3SubsystemsPartAEdgeCases(){
     }
 }
 
-void VerifyPhysicsEdgeCases_Wave4SubsystemsPartBEdgeCases(){
+void VerifyPhysicsEdgeCases_ClothSoftBodyOceanAndVehicleEdgeCases(){
     const f32 dt = 1.0f / 60.0f;
 
     {
@@ -551,7 +551,7 @@ void VerifyVhacdThinHullGap(){
     }
 }
 
-void VerifyPhysicsEdgeCases_Wave2ASubsystemsFixesAndFeatures(){
+void VerifyPhysicsEdgeCases_CharacterVehicleFluidAndGravityInteractions(){
     const f32 dt = 1.0f / 60.0f;
 
     {
@@ -1211,10 +1211,10 @@ void VerifyPhysicsEdgeCases_SuspensionTracksMovingSupports(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_ADHD_GTEST(PhysicsEdgeCases, Wave3SubsystemsPartAEdgeCases, VerifyPhysicsEdgeCases_Wave3SubsystemsPartAEdgeCases)
-NWB_ADHD_GTEST(PhysicsEdgeCases, Wave4SubsystemsPartBEdgeCases, VerifyPhysicsEdgeCases_Wave4SubsystemsPartBEdgeCases)
+NWB_ADHD_GTEST(PhysicsEdgeCases, CharacterRagdollArticulationAndFractureEdgeCases, VerifyPhysicsEdgeCases_CharacterRagdollArticulationAndFractureEdgeCases)
+NWB_ADHD_GTEST(PhysicsEdgeCases, ClothSoftBodyOceanAndVehicleEdgeCases, VerifyPhysicsEdgeCases_ClothSoftBodyOceanAndVehicleEdgeCases)
 NWB_ADHD_GTEST(PhysicsEdgeCases, VhacdThinHullGap, VerifyVhacdThinHullGap)
-NWB_ADHD_GTEST(PhysicsEdgeCases, Wave2ASubsystemsFixesAndFeatures, VerifyPhysicsEdgeCases_Wave2ASubsystemsFixesAndFeatures)
+NWB_ADHD_GTEST(PhysicsEdgeCases, CharacterVehicleFluidAndGravityInteractions, VerifyPhysicsEdgeCases_CharacterVehicleFluidAndGravityInteractions)
 NWB_ADHD_GTEST(PhysicsEdgeCases, NonFiniteTimeStepsPreserveSimulationState, VerifyPhysicsEdgeCases_NonFiniteTimeStepsPreserveSimulationState)
 NWB_ADHD_GTEST(PhysicsEdgeCases, SuspensionTravelDoesNotPreloadSprings, VerifyPhysicsEdgeCases_SuspensionTravelDoesNotPreloadSprings)
 NWB_ADHD_GTEST(PhysicsEdgeCases, StiffSuspensionSettlesAtStaticLoad, VerifyPhysicsEdgeCases_StiffSuspensionSettlesAtStaticLoad)

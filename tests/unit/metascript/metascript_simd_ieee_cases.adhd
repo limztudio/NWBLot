@@ -266,9 +266,9 @@ void VerifySimdArithmeticPreservesExceptionalValuesRoundingAndContraction(){
                 }
             };
             for(u32 operation = 0u; operation < 19u; ++operation){
-                ScopedTestTrace trace_operation(operation);
-                ScopedTestTrace trace_sample(sample);
-                ScopedTestTrace trace_rounding(rounding);
+                ScopedTestTrace operationTrace(operation);
+                ScopedTestTrace sampleTrace(sample);
+                ScopedTestTrace roundingTrace(rounding);
                 ASSERT_TRUE(ClearFloatingPointExceptions(FE_ALL_EXCEPT));
                 const auto expected32 = apply32(operation, true);
                 const i32 expectedFlags32 = TestFloatingPointExceptions(FE_ALL_EXCEPT);
@@ -320,9 +320,9 @@ void VerifyScalarSimdArithmeticRetainsPromotionsAssignmentResultsAndExceptionFla
 
 
             for(u32 operation = 0u; operation < 30u; ++operation){
-                ScopedTestTrace trace_rounding(rounding);
-                ScopedTestTrace trace_sample(sample);
-                ScopedTestTrace trace_operation(operation);
+                ScopedTestTrace roundingTrace(rounding);
+                ScopedTestTrace sampleTrace(sample);
+                ScopedTestTrace operationTrace(operation);
                 ASSERT_TRUE(ClearFloatingPointExceptions(FE_ALL_EXCEPT));
                 const f32 expected = ReferenceScalar32(a32, b32, wider, operation);
                 const i32 flags = TestFloatingPointExceptions(FE_ALL_EXCEPT);
@@ -340,9 +340,9 @@ void VerifyScalarSimdArithmeticRetainsPromotionsAssignmentResultsAndExceptionFla
                 EXPECT_EQ(TestFloatingPointExceptions(FE_ALL_EXCEPT), flags);
             }
             for(u32 operation = 0u; operation < 22u; ++operation){
-                ScopedTestTrace trace_rounding(rounding);
-                ScopedTestTrace trace_sample(sample);
-                ScopedTestTrace trace_operation(operation);
+                ScopedTestTrace roundingTrace(rounding);
+                ScopedTestTrace sampleTrace(sample);
+                ScopedTestTrace operationTrace(operation);
                 ASSERT_TRUE(ClearFloatingPointExceptions(FE_ALL_EXCEPT));
                 const f64 expected = ReferenceScalar64(a64, b64, operation);
                 const i32 flags = TestFloatingPointExceptions(FE_ALL_EXCEPT);

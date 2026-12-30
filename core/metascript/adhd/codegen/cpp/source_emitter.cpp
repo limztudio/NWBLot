@@ -68,9 +68,9 @@ inline void AppendCpuStructMangledName(
         mixSlice(MStringView(raw.data(), raw.size()));
     }
     out.append("_h");
-    static constexpr char kHex[] = "0123456789abcdef";
+    static constexpr char s_HexDigits[] = "0123456789abcdef";
     for(u32 shift = 60u; ; shift -= 4u){
-        out.push_back(kHex[(hash >> shift) & 0xfu]);
+        out.push_back(s_HexDigits[(hash >> shift) & 0xfu]);
         if(shift == 0u)
             break;
     }

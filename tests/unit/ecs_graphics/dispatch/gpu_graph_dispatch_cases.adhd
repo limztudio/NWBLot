@@ -25,7 +25,7 @@ extern b8 ExecuteAsyncExternalCompletionTest(
 
 
 [gpu_kernel(4)]
-void Group2Stage5RuntimeKernel(
+void GraphSpanOverflowKernel(
     const Ptr<u32> roPtr,
     mut GpuSpan<u32> mutSpan,
     out GpuSpan<u32> outSpan
@@ -39,7 +39,7 @@ void Group2Stage5RuntimeKernel(
     outSpan[idx] = v + roPtr.offset(overflowIndex).load();
 }
 
-class Group2CpuGpuRuntimeRunner{
+class CpuGpuGraphRunner{
     public void runUnifiedDagPipeline(
         const Vector<u32> hostSeed,
         const GpuOwnedDualBuffer<u32> indDual,
@@ -60,24 +60,24 @@ class Group2CpuGpuRuntimeRunner{
             prepRan = true;
         }
 
-        gpu_for step1(scope, u32 i = 0u; i < preparedCount; ++i) : prep {
+        gpu_for reduceSeed(scope, u32 i = 0u; i < preparedCount; ++i) : prep {
             hostMid[i] = hostSeed[i] + 5u;
             outSum += hostSeed[i];
             outVec += VectorSingle(1.0f, 2.0f, 3.0f, 4.0f);
             outFlag = outFlag || (i == 2u);
         }
 
-        gpu_for step2(scope, u32 i = 0u; i < 4u; ++i) : step1 {
+        gpu_for writeOutput(scope, u32 i = 0u; i < 4u; ++i) : reduceSeed {
             hostOut[i] = hostMid[i] + 1u;
         }
 
         [numthreads(4)]
-        gpu_for step3(scope, indirect(indDual, 0u), u32 i) : step2 {
+        gpu_for applyIndirectOffset(scope, indirect(indDual, 0u), u32 i) : writeOutput {
             if(i < hostOut.size())
                 hostOut[i] = hostOut[i] + 2u;
         }
 
-        parallel post : step3 {
+        parallel post : applyIndirectOffset {
             postSawAll = (
                 hostSeed[0u] == 10u
                 && hostOut.size() == 4u
@@ -107,7 +107,7 @@ class Group2CpuGpuRuntimeRunner{
             thrDual[i] = thrDual[i] + 100u;
         }
 
-        wait(step1, post);
+        wait(reduceSeed, post);
     }
 
     public void runDynamicRepublish(
@@ -149,7 +149,7 @@ class Group2CpuGpuRuntimeRunner{
     }
 }
 
-void VerifyGroup2CpuGpuScopeAndRuntimeTracking(){
+void VerifyCpuGpuScopeAndRuntimeTracking(){
     CapturingLogger logger = CapturingLogger();
     const LoggerRegistrationGuard loggerGuard = LoggerRegistrationGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
     {
@@ -203,7 +203,7 @@ void VerifyGroup2CpuGpuScopeAndRuntimeTracking(){
 
             {
                 GpuGraphComputeScope scope(graphics, kernelCache, "unit.g2.dag");
-                Group2CpuGpuRuntimeRunner runner;
+                CpuGpuGraphRunner runner;
                 runner.runUnifiedDagPipeline(
                     hostSeed,
                     indDual,
@@ -257,7 +257,7 @@ void VerifyGroup2CpuGpuScopeAndRuntimeTracking(){
                     Vector<u32> continued(4u, 0u);
                     Vector<u32> joined(4u, 0u);
                     GpuGraphComputeScope scope(graphics, kernelCache, "unit.g2.dynamic_republish");
-                    Group2CpuGpuRuntimeRunner runner;
+                    CpuGpuGraphRunner runner;
                     runner.runDynamicRepublish(scope, values, other, continued, joined, middleCount, finalCount);
                     for(u32 j = 0u; j < 4u; ++j){
                         u32 expected = j + 1u;
@@ -375,7 +375,7 @@ void VerifyGroup2CpuGpuScopeAndRuntimeTracking(){
                 const Expected<GpuTaskId> bdaUpTaskRes = dScope.graph().addUploadBufferTask(bdaUpDesc, bdaUpTask);
                 ASSERT_TRUE(bdaUpTaskRes.has_value());
                 dScope.addTaskDependency(bdaUpTaskRes.value());
-                const Expected<GpuTaskId> dTask = GpuGraphDispatch(dScope, Group2Stage5RuntimeKernel, 4u, roPtr, dispatchMutVec, dispatchOutVec);
+                const Expected<GpuTaskId> dTask = GpuGraphDispatch(dScope, GraphSpanOverflowKernel, 4u, roPtr, dispatchMutVec, dispatchOutVec);
                 ASSERT_TRUE(dTask.has_value());
                 ASSERT_TRUE(dScope.executeAndSync());
             }
@@ -396,7 +396,7 @@ void VerifyGroup2CpuGpuScopeAndRuntimeTracking(){
     EXPECT_EQ(logger.errorCount(), 0u);
 }
 
-NWB_ADHD_GTEST(EcsGraphics, Group2CpuGpuScopeAndRuntimeTracking, VerifyGroup2CpuGpuScopeAndRuntimeTracking)
+NWB_ADHD_GTEST(EcsGraphics, CpuGpuScopeAndRuntimeTracking, VerifyCpuGpuScopeAndRuntimeTracking)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

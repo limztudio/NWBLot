@@ -49,27 +49,27 @@ void PopulateTemplateParams(
 ){
     if(!gen)
         return;
-    const u32 typeCount = SlangApi::genTypeParamCount(gen);
+    const u32 typeCount = SlangApi::GetGenericTypeParameterCount(gen);
     for(u32 i = 0u; i < typeCount; ++i){
-        slang::VariableReflection* tpVar = SlangApi::genTypeParam(gen, i);
-        const char* rawName = SlangApi::varName(tpVar);
+        slang::VariableReflection* tpVar = SlangApi::GetGenericTypeParameter(gen, i);
+        const char* rawName = SlangApi::GetVariableName(tpVar);
         if(!rawName || rawName[0] == '\0')
             continue;
         TemplateParamDecl tp(arena);
         tp.name = InternArenaString(arena, MStringView(rawName));
-        const u32 constraintCount = SlangApi::genTypeParamConstraintCount(gen, tpVar);
+        const u32 constraintCount = SlangApi::GetGenericTypeParameterConstraintCount(gen, tpVar);
         for(u32 ci = 0u; ci < constraintCount; ++ci){
-            if(TypeRef* bound = MapSlangTypeToAdhd(false, SlangApi::genTypeParamConstraintType(gen, tpVar, ci), arena))
+            if(TypeRef* bound = MapSlangTypeToAdhd(false, SlangApi::GetGenericTypeParameterConstraintType(gen, tpVar, ci), arena))
                 tp.interfaceBounds.push_back(bound);
         }
         outParams.push_back(Move(tp));
     }
 
-    const u32 valCount = SlangApi::genValueParamCount(gen);
+    const u32 valCount = SlangApi::GetGenericValueParameterCount(gen);
     for(u32 i = 0u; i < valCount; ++i){
-        slang::VariableReflection* vpVar = SlangApi::genValueParam(gen, i);
-        const char* rawName = SlangApi::varName(vpVar);
-        TypeRef* valType = MapSlangTypeToAdhd(false, SlangApi::varType(vpVar), arena);
+        slang::VariableReflection* vpVar = SlangApi::GetGenericValueParameter(gen, i);
+        const char* rawName = SlangApi::GetVariableName(vpVar);
+        TypeRef* valType = MapSlangTypeToAdhd(false, SlangApi::GetVariableType(vpVar), arena);
         if(!rawName || rawName[0] == '\0' || !valType)
             continue;
         TemplateParamDecl vp(arena);
@@ -90,12 +90,12 @@ void PopulateTemplateParams(
 ){
     if(!fn)
         return nullptr;
-    const char* rawName = SlangApi::fnName(fn);
+    const char* rawName = SlangApi::GetFunctionName(fn);
     const MStringView leafName = rawName ? MStringView(rawName) : MStringView{};
     if(IsInternalSlangName(leafName) && leafName != "__init")
         return nullptr;
 
-    TypeRef* retType = MapSlangTypeToAdhd(true, SlangApi::fnReturnType(fn), arena);
+    TypeRef* retType = MapSlangTypeToAdhd(true, SlangApi::GetFunctionReturnType(fn), arena);
     if(!retType && leafName != "__init")
         return nullptr;
 
@@ -121,25 +121,25 @@ void PopulateTemplateParams(
             ? InternArenaString(arena, leafName)
             : JoinScopedCppName(arena, scopePrefix, leafName);
         decl->returnType = retType;
-        decl->isStatic = SlangApi::fnHasModifier(fn, slang::Modifier::Static);
+        decl->isStatic = SlangApi::FunctionHasModifier(fn, slang::Modifier::Static);
         if(ownerClass != nullptr && !decl->isStatic)
-            decl->isConst = !SlangApi::fnHasModifier(fn, slang::Modifier::Mutating);
+            decl->isConst = !SlangApi::FunctionHasModifier(fn, slang::Modifier::Mutating);
     }
 
     if(enclosingGen)
         PopulateTemplateParams(enclosingGen, arena, decl->templateParams);
 
-    const u32 paramCount = SlangApi::fnParamCount(fn);
+    const u32 paramCount = SlangApi::GetFunctionParameterCount(fn);
     usize minArgs = 0u;
     b8 seenDefault = false;
     for(u32 i = 0u; i < paramCount; ++i){
-        slang::VariableReflection* paramVar = SlangApi::fnParam(fn, i);
-        TypeRef* pType = MapSlangTypeToAdhd(true, SlangApi::varType(paramVar), arena);
+        slang::VariableReflection* paramVar = SlangApi::GetFunctionParameter(fn, i);
+        TypeRef* pType = MapSlangTypeToAdhd(true, SlangApi::GetVariableType(paramVar), arena);
         if(!pType)
             return nullptr;
 
         ParamDecl p;
-        const char* pNameRaw = SlangApi::varName(paramVar);
+        const char* pNameRaw = SlangApi::GetVariableName(paramVar);
         if(pNameRaw && pNameRaw[0] != '\0'){
             p.name = InternArenaString(arena, MStringView(pNameRaw));
         }
@@ -153,14 +153,14 @@ void PopulateTemplateParams(
         }
         p.type = pType;
 
-        if(SlangApi::varHasModifier(paramVar, slang::Modifier::Out))
+        if(SlangApi::VariableHasModifier(paramVar, slang::Modifier::Out))
             p.mode = ParamPassingMode::Out;
-        else if(SlangApi::varHasModifier(paramVar, slang::Modifier::InOut))
+        else if(SlangApi::VariableHasModifier(paramVar, slang::Modifier::InOut))
             p.mode = ParamPassingMode::Mut;
         else
             p.mode = ParamPassingMode::Const;
 
-        if(SlangApi::varHasDefault(paramVar))
+        if(SlangApi::VariableHasDefaultValue(paramVar))
             seenDefault = true;
         else if(!seenDefault)
             ++minArgs;
@@ -197,7 +197,7 @@ public:
         }
         for(MethodDecl* fn : m_unit.freeFunctions){
             if(fn && !fn->name.empty()){
-                m_seenFunctions.emplace(BuildFnKey(*fn), 1u);
+                m_seenFunctions.emplace(buildFunctionKey(*fn), 1u);
                 auto [it, inserted] = m_freeFnByName.emplace(MString(fn->name.data(), fn->name.size(), arena), MVector<MethodDecl*>(arena));
                 it.value().push_back(fn);
             }
@@ -241,7 +241,7 @@ private:
         dst.slangRequiredHeader = src.slangRequiredHeader;
     }
 
-    MString BuildFnKey(const MethodDecl& m)const{
+    MString buildFunctionKey(const MethodDecl& m)const{
         MString key(m_arena);
         if(!m.slangExportName.empty())
             key.append(m.slangExportName.data(), m.slangExportName.size());
@@ -264,9 +264,9 @@ private:
         const MStringView headerAttrLiteral,
         const SourceSpan& span
     ){
-        const u32 childCount = SlangApi::declChildCount(parent);
+        const u32 childCount = SlangApi::GetDeclarationChildCount(parent);
         for(u32 i = 0u; i < childCount; ++i){
-            slang::DeclReflection* child = SlangApi::declChild(parent, i);
+            slang::DeclReflection* child = SlangApi::GetDeclarationChild(parent, i);
             if(child)
                 collectDecl(child, scopePrefix, headerAttrLiteral, span);
         }
@@ -278,8 +278,8 @@ private:
         const MStringView headerAttrLiteral,
         const SourceSpan& span
     ){
-        const slang::DeclReflection::Kind kind = SlangApi::declKind(decl);
-        const char* rawName = SlangApi::declName(decl);
+        const slang::DeclReflection::Kind kind = SlangApi::GetDeclarationKind(decl);
+        const char* rawName = SlangApi::GetDeclarationName(decl);
         const MStringView name = rawName ? MStringView(rawName) : MStringView{};
 
         switch(kind){
@@ -306,13 +306,13 @@ private:
             collectFunction(decl, nullptr, scopePrefix, headerAttrLiteral, span);
             break;
         case slang::DeclReflection::Kind::Generic:{
-            slang::GenericReflection* gen = SlangApi::declAsGeneric(decl);
+            slang::GenericReflection* gen = SlangApi::AsGenericDeclaration(decl);
             if(!gen)
                 break;
-            slang::DeclReflection* inner = SlangApi::genInnerDecl(gen);
+            slang::DeclReflection* inner = SlangApi::GetGenericInnerDeclaration(gen);
             if(!inner)
                 break;
-            const SlangDeclKind innerKind = SlangApi::genInnerKind(gen);
+            const SlangDeclKind innerKind = SlangApi::GetGenericInnerKind(gen);
             if(innerKind == SLANG_DECL_KIND_FUNC)
                 collectFunction(inner, gen, scopePrefix, headerAttrLiteral, span);
             else if(innerKind == SLANG_DECL_KIND_STRUCT)
@@ -330,7 +330,7 @@ private:
         const MStringView headerAttrLiteral,
         const SourceSpan& span
     ){
-        const char* rawName = SlangApi::declName(enumDecl);
+        const char* rawName = SlangApi::GetDeclarationName(enumDecl);
         const MStringView name = rawName ? MStringView(rawName) : MStringView{};
         if(IsInternalSlangName(name))
             return;
@@ -357,8 +357,8 @@ private:
         decl->isGpuOnly = true;
 
         MStringView underlyingName = "u32";
-        if(slang::TypeReflection* et = SlangApi::declType(enumDecl)){
-            const MStringView mapped = MapSlangScalarToAdhdName(SlangApi::typeScalar(et));
+        if(slang::TypeReflection* et = SlangApi::GetDeclarationType(enumDecl)){
+            const MStringView mapped = MapSlangScalarToAdhdName(SlangApi::GetScalarType(et));
             if(!mapped.empty())
                 underlyingName = mapped;
         }
@@ -372,39 +372,39 @@ private:
             decl->underlyingAlign = 4u;
         }
 
-        if(slang::TypeReflection* enumType = SlangApi::declType(enumDecl)){
-            const u32 fieldCount = SlangApi::typeFieldCount(enumType);
+        if(slang::TypeReflection* enumType = SlangApi::GetDeclarationType(enumDecl)){
+            const u32 fieldCount = SlangApi::GetTypeFieldCount(enumType);
             for(u32 i = 0u; i < fieldCount; ++i){
-                slang::VariableReflection* v = SlangApi::typeField(enumType, i);
+                slang::VariableReflection* v = SlangApi::GetTypeField(enumType, i);
                 if(!v)
                     continue;
-                const char* cName = SlangApi::varName(v);
+                const char* cName = SlangApi::GetVariableName(v);
                 if(!cName || cName[0] == '\0')
                     continue;
                 EnumEntry entry;
                 entry.name = InternArenaString(m_arena, MStringView(cName));
                 entry.span = span;
                 i64 intVal = 0;
-                if(SlangApi::varDefaultInt(v, intVal))
+                if(SlangApi::TryGetDefaultIntegerValue(v, intVal))
                     entry.valueExpr = AllocateSignedIntegerLiteral(m_arena, intVal);
                 decl->entries.push_back(entry);
             }
         }
         if(decl->entries.empty()){
-            const u32 childCount = SlangApi::declChildCount(enumDecl);
+            const u32 childCount = SlangApi::GetDeclarationChildCount(enumDecl);
             for(u32 i = 0u; i < childCount; ++i){
-                slang::DeclReflection* child = SlangApi::declChild(enumDecl, i);
-                if(!child || SlangApi::declKind(child) != slang::DeclReflection::Kind::Variable)
+                slang::DeclReflection* child = SlangApi::GetDeclarationChild(enumDecl, i);
+                if(!child || SlangApi::GetDeclarationKind(child) != slang::DeclReflection::Kind::Variable)
                     continue;
-                const char* cName = SlangApi::declName(child);
+                const char* cName = SlangApi::GetDeclarationName(child);
                 if(!cName || cName[0] == '\0')
                     continue;
                 EnumEntry entry;
                 entry.name = InternArenaString(m_arena, MStringView(cName));
                 entry.span = span;
-                if(slang::VariableReflection* v = SlangApi::declAsVariable(child)){
+                if(slang::VariableReflection* v = SlangApi::AsVariableDeclaration(child)){
                     i64 intVal = 0;
-                    if(SlangApi::varDefaultInt(v, intVal))
+                    if(SlangApi::TryGetDefaultIntegerValue(v, intVal))
                         entry.valueExpr = AllocateSignedIntegerLiteral(m_arena, intVal);
                 }
                 decl->entries.push_back(entry);
@@ -421,14 +421,14 @@ private:
         const MStringView headerAttrLiteral,
         const SourceSpan& span
     ){
-        slang::VariableReflection* var = SlangApi::declAsVariable(varDecl);
+        slang::VariableReflection* var = SlangApi::AsVariableDeclaration(varDecl);
         if(!var)
             return;
-        const char* rawName = SlangApi::declName(varDecl);
+        const char* rawName = SlangApi::GetDeclarationName(varDecl);
         const MStringView name = rawName ? MStringView(rawName) : MStringView{};
         if(IsInternalSlangName(name))
             return;
-        if(!SlangApi::declHasModifier(varDecl, slang::Modifier::Const) && !SlangApi::varHasModifier(var, slang::Modifier::Const))
+        if(!SlangApi::DeclarationHasModifier(varDecl, slang::Modifier::Const) && !SlangApi::VariableHasModifier(var, slang::Modifier::Const))
             return;
         const MStringView slangExportName = JoinScopedCppName(m_arena, scopePrefix, name);
         if(const auto it = m_constantByName.find(name); it != m_constantByName.end()){
@@ -442,7 +442,7 @@ private:
             return;
         }
 
-        TypeRef* mappedType = MapSlangTypeToAdhd(false, SlangApi::varType(var), m_arena);
+        TypeRef* mappedType = MapSlangTypeToAdhd(false, SlangApi::GetVariableType(var), m_arena);
         if(!mappedType)
             return;
 
@@ -460,7 +460,7 @@ private:
         stmt->isGpuOnly = true;
 
         i64 intVal = 0;
-        if(SlangApi::varDefaultInt(var, intVal))
+        if(SlangApi::TryGetDefaultIntegerValue(var, intVal))
             stmt->expr = AllocateSignedIntegerLiteral(m_arena, intVal);
 
         m_constantByName.emplace(MString(stmt->name.data(), stmt->name.size(), m_arena), stmt);
@@ -474,7 +474,7 @@ private:
         const MStringView headerAttrLiteral,
         const SourceSpan& span
     ){
-        const char* rawName = SlangApi::declName(structDecl);
+        const char* rawName = SlangApi::GetDeclarationName(structDecl);
         const MStringView name = rawName ? MStringView(rawName) : MStringView{};
         if(IsInternalSlangName(name))
             return;
@@ -504,14 +504,14 @@ private:
         if(enclosingGen)
             PopulateTemplateParams(enclosingGen, m_arena, cls->templateParams);
 
-        if(slang::TypeReflection* structType = SlangApi::declType(structDecl)){
-            const u32 fieldCount = SlangApi::typeFieldCount(structType);
+        if(slang::TypeReflection* structType = SlangApi::GetDeclarationType(structDecl)){
+            const u32 fieldCount = SlangApi::GetTypeFieldCount(structType);
             for(u32 fi = 0u; fi < fieldCount; ++fi){
-                slang::VariableReflection* fv = SlangApi::typeField(structType, fi);
-                const char* fNameRaw = SlangApi::varName(fv);
+                slang::VariableReflection* fv = SlangApi::GetTypeField(structType, fi);
+                const char* fNameRaw = SlangApi::GetVariableName(fv);
                 if(!fNameRaw || fNameRaw[0] == '\0')
                     continue;
-                TypeRef* fType = MapSlangTypeToAdhd(false, SlangApi::varType(fv), m_arena);
+                TypeRef* fType = MapSlangTypeToAdhd(false, SlangApi::GetVariableType(fv), m_arena);
                 if(!fType)
                     continue;
                 FieldDecl* field = AllocateAstNode<FieldDecl>(m_arena);
@@ -537,19 +537,19 @@ private:
         const MStringView headerAttrLiteral,
         const SourceSpan& span
     ){
-        const u32 childCount = SlangApi::declChildCount(structDecl);
+        const u32 childCount = SlangApi::GetDeclarationChildCount(structDecl);
         for(u32 ci = 0u; ci < childCount; ++ci){
-            slang::DeclReflection* child = SlangApi::declChild(structDecl, ci);
+            slang::DeclReflection* child = SlangApi::GetDeclarationChild(structDecl, ci);
             if(!child)
                 continue;
-            const slang::DeclReflection::Kind ck = SlangApi::declKind(child);
+            const slang::DeclReflection::Kind ck = SlangApi::GetDeclarationKind(child);
             if(ck == slang::DeclReflection::Kind::Func){
                 addStructFunction(child, nullptr, cls, headerAttrLiteral, span);
             }
             else if(ck == slang::DeclReflection::Kind::Generic){
-                slang::GenericReflection* mGen = SlangApi::declAsGeneric(child);
-                if(mGen && SlangApi::genInnerKind(mGen) == SLANG_DECL_KIND_FUNC)
-                    addStructFunction(SlangApi::genInnerDecl(mGen), mGen, cls, headerAttrLiteral, span);
+                slang::GenericReflection* mGen = SlangApi::AsGenericDeclaration(child);
+                if(mGen && SlangApi::GetGenericInnerKind(mGen) == SLANG_DECL_KIND_FUNC)
+                    addStructFunction(SlangApi::GetGenericInnerDeclaration(mGen), mGen, cls, headerAttrLiteral, span);
             }
         }
     }
@@ -561,7 +561,7 @@ private:
         const MStringView headerAttrLiteral,
         const SourceSpan& span
     ){
-        slang::FunctionReflection* fn = SlangApi::declAsFunction(fnDecl);
+        slang::FunctionReflection* fn = SlangApi::AsFunctionDeclaration(fnDecl);
         if(!fn)
             return;
         auto addOrMerge = [&](slang::FunctionReflection* singleFn){
@@ -576,10 +576,10 @@ private:
             }
             cls->methods.push_back(m);
         };
-        if(SlangApi::fnOverloaded(fn)){
-            const u32 ovCount = SlangApi::fnOverloadCount(fn);
+        if(SlangApi::IsFunctionOverloaded(fn)){
+            const u32 ovCount = SlangApi::GetFunctionOverloadCount(fn);
             for(u32 oi = 0u; oi < ovCount; ++oi)
-                addOrMerge(SlangApi::fnOverload(fn, oi));
+                addOrMerge(SlangApi::GetFunctionOverload(fn, oi));
             return;
         }
         addOrMerge(fn);
@@ -592,7 +592,7 @@ private:
         const MStringView headerAttrLiteral,
         const SourceSpan& span
     ){
-        slang::FunctionReflection* fn = SlangApi::declAsFunction(fnDecl);
+        slang::FunctionReflection* fn = SlangApi::AsFunctionDeclaration(fnDecl);
         if(!fn)
             return;
 
@@ -608,7 +608,7 @@ private:
                     }
                 }
             }
-            const MString key = BuildFnKey(*decl);
+            const MString key = buildFunctionKey(*decl);
             if(m_seenFunctions.find(MStringView(key.data(), key.size())) != m_seenFunctions.end())
                 return;
             m_seenFunctions.emplace(key, 1u);
@@ -617,10 +617,10 @@ private:
             m_unit.freeFunctions.push_back(decl);
         };
 
-        if(SlangApi::fnOverloaded(fn)){
-            const u32 ovCount = SlangApi::fnOverloadCount(fn);
+        if(SlangApi::IsFunctionOverloaded(fn)){
+            const u32 ovCount = SlangApi::GetFunctionOverloadCount(fn);
             for(u32 oi = 0u; oi < ovCount; ++oi)
-                tryAdd(SlangApi::fnOverload(fn, oi));
+                tryAdd(SlangApi::GetFunctionOverload(fn, oi));
             return;
         }
         tryAdd(fn);

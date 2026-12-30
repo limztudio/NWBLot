@@ -29,7 +29,7 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-namespace __hidden_adhd_adhd_stmt{
+namespace __hidden_adhd_type_checker_stmt{
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -794,7 +794,7 @@ public:
                     freeCallee = (expr.resolvedCallee && !expr.resolvedCallee->declaringClass)
                         ? expr.resolvedCallee
                         : m_symbols.findFreeFunction(expr.lhs->text, &argCount);
-                    if(!freeCallee && FindOuterVar(expr.lhs->text))
+                    if(!freeCallee && findOuterVariable(expr.lhs->text))
                         scanExpr(*expr.lhs, false);
                 }
                 else if(expr.lhs->kind == ExprKind::ThisMember && !expr.lhs->text.empty() && m_ownerClass){
@@ -893,7 +893,7 @@ public:
                                 const TypeRef* foundType = nullptr;
                                 if(target.kind == ExprKind::Identifier){
                                     if(!ContainsStringView(m_localNames, target.text)){
-                                        if(const ScopedVarInfo* ov = FindOuterVar(target.text))
+                                        if(const ScopedVarInfo* ov = findOuterVariable(target.text))
                                             foundType = ov->type;
                                     }
                                 }
@@ -968,7 +968,7 @@ public:
     }
 
 private:
-    [[nodiscard]] const ScopedVarInfo* FindOuterVar(const MStringView name)const noexcept{
+    [[nodiscard]] const ScopedVarInfo* findOuterVariable(const MStringView name)const noexcept{
         for(usize i = m_outerScope.size(); i > 0u; --i){
             if(m_outerScope[i - 1u].name == name)
                 return &m_outerScope[i - 1u];
@@ -978,7 +978,7 @@ private:
 
     [[nodiscard]] b8 isWholeCapturableTarget(const Expr& e)const noexcept{
         if(e.kind == ExprKind::Identifier)
-            return !e.text.empty() && !KeywordSemantics::IsThisKeyword(e.text) && !ContainsStringView(m_localNames, e.text) && FindOuterVar(e.text) != nullptr;
+            return !e.text.empty() && !KeywordSemantics::IsThisKeyword(e.text) && !ContainsStringView(m_localNames, e.text) && findOuterVariable(e.text) != nullptr;
         if(e.kind == ExprKind::ThisMember && !e.text.empty() && m_ownerClass){
             const FieldDecl* field = SymbolTable::FindClassField(*m_ownerClass, e.text);
             return field != nullptr && !field->isStatic;
@@ -1004,7 +1004,7 @@ private:
         outChain.clear();
         if(isWholeCapturableTarget(e)){
             if(e.kind == ExprKind::Identifier)
-                outOuter = FindOuterVar(e.text);
+                outOuter = findOuterVariable(e.text);
             else
                 outOwnerField = SymbolTable::FindClassField(*m_ownerClass, e.text);
             return outOuter != nullptr || outOwnerField != nullptr;
@@ -1023,7 +1023,7 @@ private:
             return false;
         const TypeRef* rootType = nullptr;
         if(cur->kind == ExprKind::Identifier){
-            outOuter = FindOuterVar(cur->text);
+            outOuter = findOuterVariable(cur->text);
             if(!outOuter)
                 return false;
             rootType = outOuter->type;
@@ -1079,7 +1079,7 @@ private:
         const ScopedVarInfo* ov = nullptr;
         const FieldDecl* of = nullptr;
         if(cur->kind == ExprKind::Identifier)
-            ov = !ContainsStringView(m_localNames, cur->text) ? FindOuterVar(cur->text) : nullptr;
+            ov = !ContainsStringView(m_localNames, cur->text) ? findOuterVariable(cur->text) : nullptr;
         else if(cur->kind == ExprKind::ThisMember && !cur->text.empty() && m_ownerClass)
             of = SymbolTable::FindClassField(*m_ownerClass, cur->text);
         if(!ov && !of)
@@ -1133,7 +1133,7 @@ private:
 
     void recordWholeTargetUnconditionalWrite(const Expr& lhsExpr){
         if(lhsExpr.kind == ExprKind::Identifier){
-            if(const ScopedVarInfo* outer = FindOuterVar(lhsExpr.text)){
+            if(const ScopedVarInfo* outer = findOuterVariable(lhsExpr.text)){
                 MVector<MStringView> emptyChain(m_arena);
                 upsertGpuForCapture(outer, nullptr, emptyChain, lhsExpr.text, true, false, GpuForReductionKind::None, true);
             }
@@ -1196,7 +1196,7 @@ private:
     ){
         if(m_inCapturedMethod || name.empty() || ContainsStringView(m_localNames, name))
             return false;
-        const ScopedVarInfo* outer = FindOuterVar(name);
+        const ScopedVarInfo* outer = findOuterVariable(name);
         if(!outer)
             return false;
         MVector<MStringView> emptyChain(m_arena);
@@ -2018,9 +2018,9 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 const Expr* step = inner.gpuForStepExprs[ia];
                 if(!init || init->name.empty() || ContainsStringView(outerNamesSpan, init->name))
                     return false;
-                if(__hidden_adhd_adhd_stmt::ExprReferencesAnyName(init->expr, outerNamesSpan)
-                    || (cond && __hidden_adhd_adhd_stmt::ExprReferencesAnyName(cond->rhs, outerNamesSpan))
-                    || __hidden_adhd_adhd_stmt::ExprReferencesAnyName(step, outerNamesSpan))
+                if(__hidden_adhd_type_checker_stmt::ExprReferencesAnyName(init->expr, outerNamesSpan)
+                    || (cond && __hidden_adhd_type_checker_stmt::ExprReferencesAnyName(cond->rhs, outerNamesSpan))
+                    || __hidden_adhd_type_checker_stmt::ExprReferencesAnyName(step, outerNamesSpan))
                     return false;
             }
             return true;
@@ -2613,9 +2613,9 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             }
         }
 
-        MVector<__hidden_adhd_adhd_stmt::GpuForCaptureInfo> captures(m_arena);
-        MVector<__hidden_adhd_adhd_stmt::GpuForCapturedMethodInfo> capturedMethods(m_arena);
-        __hidden_adhd_adhd_stmt::GpuForCaptureCollector collector(
+        MVector<__hidden_adhd_type_checker_stmt::GpuForCaptureInfo> captures(m_arena);
+        MVector<__hidden_adhd_type_checker_stmt::GpuForCapturedMethodInfo> capturedMethods(m_arena);
+        __hidden_adhd_type_checker_stmt::GpuForCaptureCollector collector(
             m_arena,
             *this,
             m_symbols,
@@ -2660,7 +2660,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 outChain.push_back(revChain[ci - 1u]);
             return true;
         };
-        const auto matchesTargetPath = [&](const Expr* const targetExpr, const __hidden_adhd_adhd_stmt::GpuForCaptureInfo& cap) -> b8{
+        const auto matchesTargetPath = [&](const Expr* const targetExpr, const __hidden_adhd_type_checker_stmt::GpuForCaptureInfo& cap) -> b8{
             const ScopedVarInfo* tOuter = nullptr;
             const FieldDecl* tField = nullptr;
             MVector<MStringView> tChain(m_arena);
@@ -2676,7 +2676,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             }
             return true;
         };
-        for(__hidden_adhd_adhd_stmt::GpuForCaptureInfo& cap : captures){
+        for(__hidden_adhd_type_checker_stmt::GpuForCaptureInfo& cap : captures){
             if(cap.writeOnlyKind == GpuForWriteOnlyKind::None)
                 continue;
             if(stmt.gpuForIsIndirect || hasCustomStartOrStep || dim != 1u){
@@ -2803,7 +2803,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             const FieldDecl* rOwnerField = nullptr;
             MVector<MStringView> rMemberChain(m_arena);
             if(extractTargetPath(stmt.gpuForRangeExpr, rOuter, rOwnerField, rMemberChain)){
-                for(__hidden_adhd_adhd_stmt::GpuForCaptureInfo& cap : captures){
+                for(__hidden_adhd_type_checker_stmt::GpuForCaptureInfo& cap : captures){
                     const b8 sameTarget = ((rOuter && cap.outerVar && cap.outerVar->name == rOuter->name)
                         || (rOwnerField && cap.ownerField == rOwnerField))
                         && rMemberChain.size() == cap.memberChain.size();
@@ -2937,7 +2937,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             return curType;
         };
 
-        for(__hidden_adhd_adhd_stmt::GpuForCaptureInfo& cap : captures){
+        for(__hidden_adhd_type_checker_stmt::GpuForCaptureInfo& cap : captures){
             if(!cap.outerVar && !cap.ownerField)
                 continue;
 
@@ -3117,7 +3117,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             else if(isWriteBackScalar){
                 u8 vecLanes = 0u;
                 MStringView vecLaneBase;
-                const b8 isVectorRed = __hidden_adhd_adhd_stmt::TryResolveVectorReductionInfo(effCapBase, vecLanes, vecLaneBase);
+                const b8 isVectorRed = __hidden_adhd_type_checker_stmt::TryResolveVectorReductionInfo(effCapBase, vecLanes, vecLaneBase);
                 const b8 isBoolRed = (effCapBase == "b8");
 
                 TypeRef* elemType = nullptr;
@@ -3157,8 +3157,8 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                     && !cap.hasNonReductionMutation
                     && !cap.readOutsideReduction
                     && cap.hasAnyReductionOp
-                    && cap.reductionKind != __hidden_adhd_adhd_stmt::GpuForReductionKind::None
-                    && __hidden_adhd_adhd_stmt::IsAtomicReductionSupported(effCapBase, cap.reductionKind);
+                    && cap.reductionKind != __hidden_adhd_type_checker_stmt::GpuForReductionKind::None
+                    && __hidden_adhd_type_checker_stmt::IsAtomicReductionSupported(effCapBase, cap.reductionKind);
                 if(isVectorRed && !cap.isPureReduction){
                     reportError(errors, stmt.span, "vector reductions inside 'gpu_for' cannot read or non-atomically assign the reduced vector; accumulate into a local vector first");
                     ok = false;
@@ -3365,9 +3365,9 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             b8 closureChanged = true;
             while(closureChanged){
                 closureChanged = false;
-                for(__hidden_adhd_adhd_stmt::GpuForCapturedMethodInfo& caller : capturedMethods){
+                for(__hidden_adhd_type_checker_stmt::GpuForCapturedMethodInfo& caller : capturedMethods){
                     for(const MethodDecl* calleeDecl : caller.calledMethods){
-                        for(const __hidden_adhd_adhd_stmt::GpuForCapturedMethodInfo& callee : capturedMethods){
+                        for(const __hidden_adhd_type_checker_stmt::GpuForCapturedMethodInfo& callee : capturedMethods){
                             if(callee.method != calleeDecl)
                                 continue;
                             if(callee.usesWholeThis && !caller.usesWholeThis){
@@ -3391,7 +3391,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                     }
                 }
             }
-            for(__hidden_adhd_adhd_stmt::GpuForCapturedMethodInfo& info : capturedMethods){
+            for(__hidden_adhd_type_checker_stmt::GpuForCapturedMethodInfo& info : capturedMethods){
                 if(info.usesWholeThis && hasBareThisParam)
                     info.extraFieldParams.push_back(bareThisParam);
                 for(usize fi = 0u; fi < capturedFieldDecls.size() && fi < capturedFieldParams.size(); ++fi){
@@ -3517,15 +3517,15 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             }
             if(e.kind == ExprKind::Call && e.lhs && e.lhs->kind == ExprKind::ThisMember && !e.lhs->text.empty()){
                 const usize origArgCount = e.arguments.size();
-                MVector<const __hidden_adhd_adhd_stmt::GpuForCapturedMethodInfo*> matchingMethods(m_arena);
-                for(const __hidden_adhd_adhd_stmt::GpuForCapturedMethodInfo& cm : capturedMethods){
+                MVector<const __hidden_adhd_type_checker_stmt::GpuForCapturedMethodInfo*> matchingMethods(m_arena);
+                for(const __hidden_adhd_type_checker_stmt::GpuForCapturedMethodInfo& cm : capturedMethods){
                     if(!cm.method || cm.method->name != e.lhs->text || !cm.method->acceptsArgCount(origArgCount))
                         continue;
                     if(!e.callTemplateArgs.empty() && cm.method->templateParams.empty())
                         continue;
                     matchingMethods.push_back(&cm);
                 }
-                const __hidden_adhd_adhd_stmt::GpuForCapturedMethodInfo* matchedMethod = nullptr;
+                const __hidden_adhd_type_checker_stmt::GpuForCapturedMethodInfo* matchedMethod = nullptr;
                 if(matchingMethods.size() == 1u){
                     matchedMethod = matchingMethods[0];
                 }
@@ -3549,7 +3549,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                         Span<const MStringView>(argTypeNames.data(), argTypeNames.size()),
                         Span<const u8>(argIsMut.data(), argIsMut.size())
                     );
-                    for(const __hidden_adhd_adhd_stmt::GpuForCapturedMethodInfo* candidate : matchingMethods){
+                    for(const __hidden_adhd_type_checker_stmt::GpuForCapturedMethodInfo* candidate : matchingMethods){
                         if(candidate->method == resolved){
                             matchedMethod = candidate;
                             break;
@@ -3609,7 +3609,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                     cur = cur->lhs;
                 }
                 if(cur && !revChain.empty()){
-                    for(const __hidden_adhd_adhd_stmt::GpuForCaptureInfo& cap : captures){
+                    for(const __hidden_adhd_type_checker_stmt::GpuForCaptureInfo& cap : captures){
                         if(cap.memberChain.size() != revChain.size())
                             continue;
                         const b8 sameRoot = (cur->kind == ExprKind::Identifier && !ContainsStringView(shadowed, cur->text) && cap.outerVar && cap.outerVar->name == cur->text)
@@ -3639,7 +3639,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                     e.text = "__adhd_this";
                     return;
                 }
-                for(const __hidden_adhd_adhd_stmt::GpuForCaptureInfo& cap : captures){
+                for(const __hidden_adhd_type_checker_stmt::GpuForCaptureInfo& cap : captures){
                     if(cap.ownerField && cap.memberChain.empty() && cap.ownerField->name == e.text){
                         e.kind = ExprKind::Identifier;
                         e.text = cap.rewrittenName;
@@ -3834,7 +3834,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             MStringView scalarBufName;
             MStringView elemBase;
             TypeRef* elemType = nullptr;
-            __hidden_adhd_adhd_stmt::GpuForReductionKind::Enum reductionKind = __hidden_adhd_adhd_stmt::GpuForReductionKind::None;
+            __hidden_adhd_type_checker_stmt::GpuForReductionKind::Enum reductionKind = __hidden_adhd_type_checker_stmt::GpuForReductionKind::None;
             b8 isPureReduction = false;
             MStringView redVarName;
             MStringView redHasName;
@@ -3843,7 +3843,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
         };
         MVector<ScalarWriteBackPlan> scalarPlans(m_arena);
         b8 anyPureReduction = false;
-        for(const __hidden_adhd_adhd_stmt::GpuForCaptureInfo& cap : captures){
+        for(const __hidden_adhd_type_checker_stmt::GpuForCaptureInfo& cap : captures){
             if(cap.scalarBufName.empty())
                 continue;
             const TypeRef* capType = cap.ownerField ? cap.ownerField->type : cap.outerVar->type;
@@ -3919,7 +3919,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 sub->kind = ExprKind::Binary;
                 sub->op = TokenType::Minus;
                 sub->text = "-";
-                sub->lhs = __hidden_adhd_adhd_stmt::MakeZeroScalarExpr(m_arena, sp.elemBase, exprSpan);
+                sub->lhs = __hidden_adhd_type_checker_stmt::MakeZeroScalarExpr(m_arena, sp.elemBase, exprSpan);
                 sub->rhs = val;
                 sub->span = exprSpan;
                 return sub;
@@ -3976,10 +3976,10 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                         Stmt* updateStmt = nullptr;
 
                         Expr* redTarget = nullptr;
-                        __hidden_adhd_adhd_stmt::GpuForReductionKind::Enum redKind = __hidden_adhd_adhd_stmt::GpuForReductionKind::None;
+                        __hidden_adhd_type_checker_stmt::GpuForReductionKind::Enum redKind = __hidden_adhd_type_checker_stmt::GpuForReductionKind::None;
                         Expr* redOther = nullptr;
                         b8 redSubRhs = false;
-                        if(__hidden_adhd_adhd_stmt::TryDecomposeAssignReduction(*root, redTarget, redKind, redOther, redSubRhs)
+                        if(__hidden_adhd_type_checker_stmt::TryDecomposeAssignReduction(*root, redTarget, redKind, redOther, redSubRhs)
                             && redTarget && redTarget->kind == ExprKind::Identifier)
                         {
                             const ScalarWriteBackPlan* candidate = findScalarPlan(redTarget->text, Span<const MStringView>(shadowed.data(), shadowed.size()));
@@ -4072,13 +4072,13 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                     else{
                     const ScalarWriteBackPlan* sp = findScalarPlan(e.lhs->text, Span<const MStringView>(shadowed.data(), shadowed.size()));
                     if(sp && !sp->isPureReduction){
-                        const __hidden_adhd_adhd_stmt::GpuForReductionKind::Enum redKind = __hidden_adhd_adhd_stmt::GpuForReductionKind::Add;
-                        if(!__hidden_adhd_adhd_stmt::IsAtomicScalarReductionSupported(sp->elemBase, redKind)){
+                        const __hidden_adhd_type_checker_stmt::GpuForReductionKind::Enum redKind = __hidden_adhd_type_checker_stmt::GpuForReductionKind::Add;
+                        if(!__hidden_adhd_type_checker_stmt::IsAtomicScalarReductionSupported(sp->elemBase, redKind)){
                             reportError(errors, e.span, "atomic scalar mutation on this type inside 'gpu_for' requires 'u32', 'i32', 'u64', 'i64', 'f32', 'f16', or 'f64'");
                             ok = false;
                             return;
                         }
-                        Expr* one = __hidden_adhd_adhd_stmt::MakeOneScalarExpr(m_arena, sp->elemBase, e.span);
+                        Expr* one = __hidden_adhd_type_checker_stmt::MakeOneScalarExpr(m_arena, sp->elemBase, e.span);
                         Expr* delta = (e.op == TokenType::MinusMinus) ? buildNegatedScalarExpr(*sp, one, e.span) : one;
                         Expr* atomicExpr = buildScalarAtomicCall(*sp, "atomicAdd", delta, e.span);
                         if(isExprRoot || e.isPostfix){
@@ -4086,8 +4086,8 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                         }
                         else{
                             Expr* deltaCopy = (e.op == TokenType::MinusMinus)
-                                ? buildNegatedScalarExpr(*sp, __hidden_adhd_adhd_stmt::MakeOneScalarExpr(m_arena, sp->elemBase, e.span), e.span)
-                                : __hidden_adhd_adhd_stmt::MakeOneScalarExpr(m_arena, sp->elemBase, e.span);
+                                ? buildNegatedScalarExpr(*sp, __hidden_adhd_type_checker_stmt::MakeOneScalarExpr(m_arena, sp->elemBase, e.span), e.span)
+                                : __hidden_adhd_type_checker_stmt::MakeOneScalarExpr(m_arena, sp->elemBase, e.span);
                             Expr* addNew = AllocateAstNode<Expr>(m_arena);
                             addNew->kind = ExprKind::Binary;
                             addNew->op = TokenType::Plus;
@@ -4117,10 +4117,10 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                     const ScalarWriteBackPlan* sp = findScalarPlan(e.lhs->text, Span<const MStringView>(shadowed.data(), shadowed.size()));
                     if(sp && !sp->isPureReduction){
                         Expr* redTarget = nullptr;
-                        __hidden_adhd_adhd_stmt::GpuForReductionKind::Enum rk = __hidden_adhd_adhd_stmt::GpuForReductionKind::None;
+                        __hidden_adhd_type_checker_stmt::GpuForReductionKind::Enum rk = __hidden_adhd_type_checker_stmt::GpuForReductionKind::None;
                         Expr* redOther = nullptr;
                         b8 redSubRhs = false;
-                        if(__hidden_adhd_adhd_stmt::TryDecomposeAssignReduction(e, redTarget, rk, redOther, redSubRhs)
+                        if(__hidden_adhd_type_checker_stmt::TryDecomposeAssignReduction(e, redTarget, rk, redOther, redSubRhs)
                             && redOther != nullptr)
                         {
                             if(!isExprRoot){
@@ -4128,7 +4128,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                                 ok = false;
                                 return;
                             }
-                            if(sp->vectorLanes > 0u || !__hidden_adhd_adhd_stmt::IsAtomicScalarReductionSupported(sp->elemBase, rk)){
+                            if(sp->vectorLanes > 0u || !__hidden_adhd_type_checker_stmt::IsAtomicScalarReductionSupported(sp->elemBase, rk)){
                                 reportError(errors, e.span, "atomic scalar compound mutation is not supported for this operator and scalar type");
                                 ok = false;
                                 return;
@@ -4136,7 +4136,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                             Expr* mutableVal = redOther;
                             self(self, mutableVal, shadowed, false);
                             Expr* valArg = redSubRhs ? buildNegatedScalarExpr(*sp, mutableVal, e.span) : mutableVal;
-                            const MStringView atomicMethod = __hidden_adhd_adhd_stmt::ReductionAtomicMethodName(rk);
+                            const MStringView atomicMethod = __hidden_adhd_type_checker_stmt::ReductionAtomicMethodName(rk);
                             ePtr = buildScalarAtomicCall(*sp, atomicMethod, valArg, e.span);
                             return;
                         }
@@ -4358,8 +4358,8 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 if(!sp.isPureReduction)
                     continue;
                 Expr* identity = (sp.vectorLanes > 0u)
-                    ? __hidden_adhd_adhd_stmt::MakeVectorReductionIdentityExpr(m_arena, sp.elemBase, sp.vectorLaneBase, sp.vectorLanes, sp.reductionKind, stmt.span)
-                    : __hidden_adhd_adhd_stmt::MakeReductionIdentityExpr(m_arena, sp.elemBase, sp.reductionKind, stmt.span);
+                    ? __hidden_adhd_type_checker_stmt::MakeVectorReductionIdentityExpr(m_arena, sp.elemBase, sp.vectorLaneBase, sp.vectorLanes, sp.reductionKind, stmt.span)
+                    : __hidden_adhd_type_checker_stmt::MakeReductionIdentityExpr(m_arena, sp.elemBase, sp.reductionKind, stmt.span);
                 stmt.statements.push_back(makeDecl(sp.redVarName, sp.elemType, identity, false));
                 stmt.statements.push_back(makeDecl(sp.redHasName, makeType("b8"), makeFalse(), false));
             }
@@ -4418,12 +4418,12 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             for(const ScalarWriteBackPlan& sp : scalarPlans){
                 if(!sp.isPureReduction)
                     continue;
-                const MStringView atomicMethod = __hidden_adhd_adhd_stmt::ReductionAtomicMethodName(sp.reductionKind);
+                const MStringView atomicMethod = __hidden_adhd_type_checker_stmt::ReductionAtomicMethodName(sp.reductionKind);
                 const MStringView atomicElemBase = (sp.vectorLanes > 0u) ? sp.vectorLaneBase : sp.elemBase;
                 const b8 usePortableF32Cas = (atomicElemBase == "f32")
-                    && (sp.reductionKind == __hidden_adhd_adhd_stmt::GpuForReductionKind::Add
-                        || sp.reductionKind == __hidden_adhd_adhd_stmt::GpuForReductionKind::Min
-                        || sp.reductionKind == __hidden_adhd_adhd_stmt::GpuForReductionKind::Max);
+                    && (sp.reductionKind == __hidden_adhd_type_checker_stmt::GpuForReductionKind::Add
+                        || sp.reductionKind == __hidden_adhd_type_checker_stmt::GpuForReductionKind::Min
+                        || sp.reductionKind == __hidden_adhd_type_checker_stmt::GpuForReductionKind::Max);
                 const auto makeAtomicEpStmt = [&](const u32 bufIndex, Expr* const valExpr) -> Stmt*{
                     const auto makeIdxLit = [&]() -> Expr*{
                         MString idxStr(m_arena);
@@ -4478,7 +4478,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                     casLoop->span = stmt.span;
 
                     Expr* nextArg = nullptr;
-                    if(sp.reductionKind == __hidden_adhd_adhd_stmt::GpuForReductionKind::Add){
+                    if(sp.reductionKind == __hidden_adhd_type_checker_stmt::GpuForReductionKind::Add){
                         Expr* addExpr = AllocateAstNode<Expr>(m_arena);
                         addExpr->kind = ExprKind::Binary;
                         addExpr->op = TokenType::Plus;
@@ -4493,7 +4493,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                         nextArg = makeIdent("__adhd_cas_next");
                     }
                     else{
-                        const b8 isMin = (sp.reductionKind == __hidden_adhd_adhd_stmt::GpuForReductionKind::Min);
+                        const b8 isMin = (sp.reductionKind == __hidden_adhd_type_checker_stmt::GpuForReductionKind::Min);
                         Expr* cmpExpr = AllocateAstNode<Expr>(m_arena);
                         cmpExpr->kind = ExprKind::Binary;
                         cmpExpr->op = isMin ? TokenType::Less : TokenType::Greater;
@@ -4554,11 +4554,11 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 ifStmt->span = stmt.span;
                 Expr* hasRef = makeIdent(sp.redHasName);
                 if(sp.elemBase == "b8"){
-                    const b8 isOr = sp.reductionKind == __hidden_adhd_adhd_stmt::GpuForReductionKind::LogicalOr;
+                    const b8 isOr = sp.reductionKind == __hidden_adhd_type_checker_stmt::GpuForReductionKind::LogicalOr;
                     Expr* acc = makeIdent(sp.redVarName);
                     Expr* any = makeCall("WaveActiveAnyTrue", makeAnd(hasRef, isOr ? acc : makeNot(acc)));
                     ifStmt->condition = makeAnd(any, makeCall("WaveIsFirstLane"));
-                    Expr* mask = __hidden_adhd_adhd_stmt::MakeTypedScalarLiteralExpr(m_arena, isOr ? "1u" : "0u", stmt.span);
+                    Expr* mask = __hidden_adhd_type_checker_stmt::MakeTypedScalarLiteralExpr(m_arena, isOr ? "1u" : "0u", stmt.span);
                     ifStmt->statements.push_back(makeAtomicEpStmt(0u, mask));
                 }
                 else{
@@ -4567,7 +4567,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                         stmt.statements.push_back(makeDecl(id, type, value, true));
                         return makeIdent(id);
                     };
-                    const b8 useWave = __hidden_adhd_adhd_stmt::SupportsWaveReduction(atomicElemBase, sp.reductionKind);
+                    const b8 useWave = __hidden_adhd_type_checker_stmt::SupportsWaveReduction(atomicElemBase, sp.reductionKind);
                     if(useWave){
                         MString anyName("__adhd_red_any_", m_arena);
                         anyName.append(sp.varName.data(), sp.varName.size());
@@ -4591,7 +4591,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                                 AppendUnsignedDecimal(waveName, lane);
                             }
                             TypeRef* type = isVector ? makeType(sp.vectorLaneBase) : sp.elemType;
-                            Expr* wave = makeCall(__hidden_adhd_adhd_stmt::ReductionWaveBuiltinName(sp.reductionKind), arg);
+                            Expr* wave = makeCall(__hidden_adhd_type_checker_stmt::ReductionWaveBuiltinName(sp.reductionKind), arg);
                             arg = declareWave(waveName, type, wave);
                         }
                         ifStmt->statements.push_back(makeAtomicEpStmt(lane, arg));

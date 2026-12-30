@@ -39,8 +39,8 @@ LIT_STAGE = "stage"
 LIT_CAPTURE = "capture"
 LIT_NATIVE_WINDOW = "native_window"
 LIT_UTF_8 = "utf-8"
-LIT_X = "x"
-LIT_Y = "y"
+LIT_LOWERCASE_X = "x"
+LIT_LOWERCASE_Y = "y"
 LIT_TRACK = "_track"
 LIT_THUMB = "_thumb"
 LIT_LINE_HEIGHT = "line_height"
@@ -49,10 +49,10 @@ LIT_LEFT = "Left"
 LIT_RIGHT = "Right"
 LIT_DOWN = "Down"
 LIT_UP = "Up"
-LIT_C = "c"
-LIT_Z = "z"
-LIT_A = "a"
-LIT_V = "v"
+LIT_LOWERCASE_C = "c"
+LIT_LOWERCASE_Z = "z"
+LIT_LOWERCASE_A = "a"
+LIT_LOWERCASE_V = "v"
 LIT_RETURN = "Return"
 LIT_BLURS = "blurs"
 LIT_RESET = "reset"
@@ -180,7 +180,7 @@ class TextAreaRun(UiFixtureRunBase):
         self.checkpoint(name, allow_offscreen_caret=True, **changes)
 
     def track_click(self, axis, after):
-        name = LIT_X if axis == 0 else LIT_Y
+        name = LIT_LOWERCASE_X if axis == 0 else LIT_LOWERCASE_Y
         track, thumb = (self.snapshot[LIT_RECTANGLES][name + suffix] for suffix in (LIT_TRACK, LIT_THUMB))
         start = thumb[axis] + thumb[axis + 2] if after else track[axis]
         end = track[axis] + track[axis + 2] if after else thumb[axis]
@@ -191,7 +191,7 @@ class TextAreaRun(UiFixtureRunBase):
         self.native.click(*self.point(*position))
 
     def thumb_drag(self, axis, at_end):
-        name = LIT_X if axis == 0 else LIT_Y
+        name = LIT_LOWERCASE_X if axis == 0 else LIT_LOWERCASE_Y
         track, thumb = (self.snapshot[LIT_RECTANGLES][name + suffix] for suffix in (LIT_TRACK, LIT_THUMB))
         if track[axis + 2] <= thumb[axis + 2]:
             raise SmokeFailure(f"the accepted {name} scrollbar thumb has no travel")
@@ -293,26 +293,26 @@ class TextAreaRun(UiFixtureRunBase):
         self.native.tap(LIT_DOWN, shift=True)
         self.native.tap(LIT_DOWN, shift=True)
         self.checkpoint("shift_down_paints_multiple_selection_lines", anchor=5, caret=14, minimum_selection_lines=2)
-        self.native.tap(LIT_C, control=True)
+        self.native.tap(LIT_LOWERCASE_C, control=True)
         self.checkpoint("cross_line_copy_preserves_selection", minimum_selection_lines=2)
         self.require_clipboard(LIT_CROSS_LINE_CLIPBOARD_TEXT)
-        self.native.tap(LIT_X, control=True)
+        self.native.tap(LIT_LOWERCASE_X, control=True)
         self.checkpoint("cross_line_cut_is_one_completed_edit", text="abcdef\n한국어", anchor=5, caret=5, preferred_valid=0, preferred_bits=0)
         self.require_clipboard(LIT_CROSS_LINE_CLIPBOARD_TEXT)
-        self.native.tap(LIT_Z, control=True)
+        self.native.tap(LIT_LOWERCASE_Z, control=True)
         self.checkpoint("one_undo_restores_cross_line_cut_and_selection", text=INITIAL, anchor=5, caret=14, minimum_selection_lines=2, preferred_valid=0, preferred_bits=0)
         self.controller("clipboard")
         seeds = self.snapshot[LIT_CLIPBOARD_SEEDS] + 1
         self.checkpoint("real_clipboard_seed_is_complete", focus=0, clipboard_seeds=seeds, preferred_valid=0, preferred_bits=0)
         self.require_clipboard("ab\r\ncdef\r\nxy" if not self.native.windows else LIT_CANONICAL_PASTE_TEXT)
         self.focus("focus_precedes_crlf_paste")
-        self.native.tap(LIT_A, control=True)
-        self.native.tap(LIT_V, control=True)
+        self.native.tap(LIT_LOWERCASE_A, control=True)
+        self.native.tap(LIT_LOWERCASE_V, control=True)
         canonical = LIT_CANONICAL_PASTE_TEXT
         self.checkpoint("os_paste_admits_canonical_lf", text=canonical, anchor=10, caret=10, preferred_valid=0, preferred_bits=0)
-        self.native.tap(LIT_Z, control=True)
+        self.native.tap(LIT_LOWERCASE_Z, control=True)
         self.checkpoint("one_undo_restores_multiline_paste", text=INITIAL, anchor=0, caret=len(INITIAL.encode(LIT_UTF_8)), minimum_selection_lines=3)
-        self.native.tap(LIT_Y, control=True)
+        self.native.tap(LIT_LOWERCASE_Y, control=True)
         self.checkpoint("redo_restores_canonical_lf", text=canonical, anchor=10, caret=10)
         self.native.tap(LIT_RETURN)
         self.checkpoint("enter_inserts_trailing_hard_line", text=canonical + "\n", anchor=11, caret=11)
@@ -326,7 +326,7 @@ class TextAreaRun(UiFixtureRunBase):
         self.controller(LIT_RESET)
         self.checkpoint("reset_replaces_document_before_loan", text=INITIAL, anchor=5, caret=5, preferred_valid=0, preferred_bits=0, long_document=0, compact=0)
         self.focus("fresh_focus_precedes_ordered_batch")
-        self.native.text_down_text("q", LIT_Z)
+        self.native.text_down_text("q", LIT_LOWERCASE_Z)
         ordered = "abcdeqf\nxz\nabcdef\n한국어"
         self.checkpoint("text_down_text_keeps_event_order", text=ordered, anchor=10, caret=10, preferred_valid=0, preferred_bits=0)
         cancels = self.snapshot[LIT_CANCELS] + 1
@@ -337,12 +337,12 @@ class TextAreaRun(UiFixtureRunBase):
         self.controller(LIT_READONLY)
         self.checkpoint("readonly_policy_is_displayed", readonly=1, focus=0)
         self.focus("readonly_focus_precedes_selection")
-        self.native.tap(LIT_A, control=True)
-        self.native.tap(LIT_C, control=True)
-        self.native.text(LIT_Z)
+        self.native.tap(LIT_LOWERCASE_A, control=True)
+        self.native.tap(LIT_LOWERCASE_C, control=True)
+        self.native.text(LIT_LOWERCASE_Z)
         self.native.tap(LIT_RETURN)
-        self.native.tap(LIT_X, control=True)
-        self.native.tap(LIT_V, control=True)
+        self.native.tap(LIT_LOWERCASE_X, control=True)
+        self.native.tap(LIT_LOWERCASE_V, control=True)
         self.checkpoint("readonly_allows_copy_and_blocks_mutation", anchor=0, caret=len(INITIAL.encode(LIT_UTF_8)), minimum_selection_lines=3)
         self.require_clipboard(INITIAL)
         self.native.tap(LIT_HOME, control=True)
@@ -353,7 +353,7 @@ class TextAreaRun(UiFixtureRunBase):
         self.controller(LIT_ENABLED)
         self.checkpoint("disabled_policy_is_displayed", enabled=0, focus=0)
         self.native.click(*self.point(*center(self.snapshot[LIT_RECTANGLES]["bounds"])))
-        self.native.text(LIT_Z)
+        self.native.text(LIT_LOWERCASE_Z)
         self.native.tap(LIT_DOWN)
         self.native.tap(LIT_RETURN)
         self.checkpoint("disable_blocks_text_navigation_and_submit", enabled=0, focus=0)
@@ -378,7 +378,7 @@ class TextAreaRun(UiFixtureRunBase):
         self.checkpoint("client_resize_publishes_matching_geometry", focus=0, preferred_valid=0, preferred_bits=0, extent=(800, 600))
         self.focus("fresh_focus_after_resize_precedes_native_focus_loss")
         self.native.focus_loss_and_gain()
-        self.native.text(LIT_Z)
+        self.native.text(LIT_LOWERCASE_Z)
         self.checkpoint("native_focus_loss_preserves_plain_draft", focus=0, extent=(800, 600))
 
 

@@ -10,9 +10,9 @@
 
 f32 CharacterController::pushDynamicBody(
     const ShapeId shapeId,
-    const VectorSingle hitPt,
+    const VectorSingle hitPoint,
     const VectorSingle outNormal,
-    const VectorSingle approachVel,
+    const VectorSingle approachVelocity,
     const f32 combinedRestitution,
     const f32 restitutionThreshold,
     const f32 dt,
@@ -20,74 +20,74 @@ f32 CharacterController::pushDynamicBody(
     const b8 deferImpulse,
     mut PhysicsWorld world
 ){
-    const f32 vC_n = Dot(approachVel.xyz, outNormal.xyz);
-    const Expected<BodyId> bodyRes = world.tryGetShapeBody(shapeId);
-    if(!bodyRes.has_value()){
-        if(combinedRestitution > 0.0f && -vC_n > restitutionThreshold)
-            return combinedRestitution * (-vC_n);
+    const f32 characterNormalVelocity = Dot(approachVelocity.xyz, outNormal.xyz);
+    const Expected<BodyId> bodyResult = world.tryGetShapeBody(shapeId);
+    if(!bodyResult.has_value()){
+        if(combinedRestitution > 0.0f && -characterNormalVelocity > restitutionThreshold)
+            return combinedRestitution * (-characterNormalVelocity);
         return 0.0f;
     }
-    const BodyId otherBody = bodyRes.value();
+    const BodyId otherBody = bodyResult.value();
     if(!world.isValidBody(otherBody)){
-        if(combinedRestitution > 0.0f && -vC_n > restitutionThreshold)
-            return combinedRestitution * (-vC_n);
+        if(combinedRestitution > 0.0f && -characterNormalVelocity > restitutionThreshold)
+            return combinedRestitution * (-characterNormalVelocity);
         return 0.0f;
     }
 
-    const Body otherBodyRec = world.m_bodies[otherBody.index];
-    if(otherBodyRec.type == BodyType::Static){
-        if(combinedRestitution > 0.0f && -vC_n > restitutionThreshold)
-            return combinedRestitution * (-vC_n);
+    const Body otherBodyRecord = world.m_bodies[otherBody.index];
+    if(otherBodyRecord.type == BodyType::Static){
+        if(combinedRestitution > 0.0f && -characterNormalVelocity > restitutionThreshold)
+            return combinedRestitution * (-characterNormalVelocity);
         return 0.0f;
     }
 
-    const BodySim bSim = world.m_solverSets[otherBodyRec.setIndex].sims[otherBodyRec.localIndex];
-    const BodyState bState = world.m_solverSets[otherBodyRec.setIndex].states[otherBodyRec.localIndex];
-    const VectorSingle r = hitPt - bSim.center();
-    const VectorSingle bodyVelAtHit = VectorSingle(bState.linearVelocity) + Cross(VectorSingle(bState.angularVelocity), r);
-    const f32 vB_n = Dot(bodyVelAtHit.xyz, outNormal.xyz);
+    const BodySim bodySim = world.m_solverSets[otherBodyRecord.setIndex].sims[otherBodyRecord.localIndex];
+    const BodyState bodyState = world.m_solverSets[otherBodyRecord.setIndex].states[otherBodyRecord.localIndex];
+    const VectorSingle leverArm = hitPoint - bodySim.center();
+    const VectorSingle bodyVelocityAtHit = VectorSingle(bodyState.linearVelocity) + Cross(VectorSingle(bodyState.angularVelocity), leverArm);
+    const f32 bodyNormalVelocity = Dot(bodyVelocityAtHit.xyz, outNormal.xyz);
 
-    if(otherBodyRec.type != BodyType::Dynamic){
-        if(combinedRestitution > 0.0f && (vB_n - vC_n) > restitutionThreshold)
-            return vB_n + combinedRestitution * (vB_n - vC_n);
-        return vB_n;
+    if(otherBodyRecord.type != BodyType::Dynamic){
+        if(combinedRestitution > 0.0f && (bodyNormalVelocity - characterNormalVelocity) > restitutionThreshold)
+            return bodyNormalVelocity + combinedRestitution * (bodyNormalVelocity - characterNormalVelocity);
+        return bodyNormalVelocity;
     }
 
-    const f32 approachSpeed = vB_n - vC_n;
+    const f32 approachSpeed = bodyNormalVelocity - characterNormalVelocity;
     if(approachSpeed <= 0.0f || !this.def.pushDynamicBodies || !applyPushImpulse || !IsPositivePhysicsTimeStep(dt))
-        return vB_n;
+        return bodyNormalVelocity;
 
-    f32 invMB_lin = 0.0f;
-    if((otherBodyRec.flags & 0x07u) != 0x07u)
-        invMB_lin = bSim.invMass();
-    const VectorSingle rn = Cross(r, outNormal);
-    const MatrixSingle invIWorld = Matrix3MaskAngularLocks(Matrix3FromSymMat3(bSim.invInertiaWorld), otherBodyRec.flags);
-    const f32 invMB_ang = Max(0.0f, Dot(rn.xyz, Matrix3MulVec(invIWorld, rn).xyz));
-    const f32 invMB_eff = invMB_lin + invMB_ang;
-    const f32 invMC = 1.0f / Max(1.0f, this.def.mass);
+    f32 bodyLinearInverseMass = 0.0f;
+    if((otherBodyRecord.flags & 0x07u) != 0x07u)
+        bodyLinearInverseMass = bodySim.invMass();
+    const VectorSingle angularJacobian = Cross(leverArm, outNormal);
+    const MatrixSingle worldInverseInertia = Matrix3MaskAngularLocks(Matrix3FromSymMat3(bodySim.invInertiaWorld), otherBodyRecord.flags);
+    const f32 bodyAngularInverseMass = Max(0.0f, Dot(angularJacobian.xyz, Matrix3MulVec(worldInverseInertia, angularJacobian).xyz));
+    const f32 effectiveBodyInverseMass = bodyLinearInverseMass + bodyAngularInverseMass;
+    const f32 characterInverseMass = 1.0f / Max(1.0f, this.def.mass);
 
-    f32 effRest = 0.0f;
+    f32 effectiveRestitution = 0.0f;
     if(approachSpeed > restitutionThreshold)
-        effRest = combinedRestitution;
-    const f32 jRaw = ((1.0f + effRest) * approachSpeed) / Max(1.0e-6f, invMC + invMB_eff);
+        effectiveRestitution = combinedRestitution;
+    const f32 unclampedImpulse = ((1.0f + effectiveRestitution) * approachSpeed) / Max(1.0e-6f, characterInverseMass + effectiveBodyInverseMass);
     const f32 maxImpulse = Max(0.0f, this.def.maxStrength) * dt;
-    const f32 jPush = Min(jRaw, maxImpulse);
-    if(jPush > 1.0e-5f){
+    const f32 pushImpulse = Min(unclampedImpulse, maxImpulse);
+    if(pushImpulse > 1.0e-5f){
         if(deferImpulse){
-            CharacterDeferredPushImpulse rec;
-            rec.bodyId = otherBody;
-            rec.impulse = f32x4(outNormal * (-jPush), 0.0f);
-            rec.point = f32x4(hitPt, 0.0f);
-            this.m_deferredStepPushes.push_back(rec);
+            CharacterDeferredPushImpulse deferredPush;
+            deferredPush.bodyId = otherBody;
+            deferredPush.impulse = f32x4(outNormal * (-pushImpulse), 0.0f);
+            deferredPush.point = f32x4(hitPoint, 0.0f);
+            this.m_deferredStepPushes.push_back(deferredPush);
         }
         else{
-            world.applyLinearImpulseAtPoint(otherBody, outNormal * (-jPush), hitPt, true);
+            world.applyLinearImpulseAtPoint(otherBody, outNormal * (-pushImpulse), hitPoint, true);
         }
     }
 
-    const f32 vB_n_after = vB_n - jPush * invMB_eff;
-    const f32 vC_n_after = vC_n + jPush * invMC;
-    return Max(vB_n_after, vC_n_after);
+    const f32 bodyNormalVelocityAfterPush = bodyNormalVelocity - pushImpulse * effectiveBodyInverseMass;
+    const f32 characterNormalVelocityAfterPush = characterNormalVelocity + pushImpulse * characterInverseMass;
+    return Max(bodyNormalVelocityAfterPush, characterNormalVelocityAfterPush);
 }
 
 void CharacterController::depenetrateCached(
@@ -109,8 +109,8 @@ void CharacterController::depenetrateCached(
     outLastProbeClean = false;
     VectorSingle pos = VectorSingle(this.position);
     const f32 depMargin = 1.0e-3f;
-    const f32 charMass = Max(1.0f, this.def.mass);
-    const f32 invMC = 1.0f / charMass;
+    const f32 characterMass = Max(1.0f, this.def.mass);
+    const f32 characterInverseMass = 1.0f / characterMass;
     FixedVector<f32x4, 16u> lastIterNormals;
     FixedVector<u32, 16u> impulseAppliedBodies;
 
@@ -144,8 +144,8 @@ void CharacterController::depenetrateCached(
                 if(dt > 0.0f && ov.shapeId.valid() && world.isValidShape(ov.shapeId)){
                     const u32 bodyIdx = world.m_shapes[ov.shapeId.index].bodyId;
                     if(bodyIdx < world.m_bodies.size()){
-                        const Body bRec = world.m_bodies[bodyIdx];
-                        if(bRec.type == BodyType::Dynamic){
+                        const Body bodyRecord = world.m_bodies[bodyIdx];
+                        if(bodyRecord.type == BodyType::Dynamic){
                             b8 seenBody = false;
                             for(usize bi = 0u; bi < impulseAppliedBodies.size(); ++bi){
                                 if(impulseAppliedBodies[bi] == bodyIdx){
@@ -155,28 +155,28 @@ void CharacterController::depenetrateCached(
                             }
                             if(!seenBody && impulseAppliedBodies.size() < 16u){
                                 impulseAppliedBodies.push_back(bodyIdx);
-                                const BodySim bSim = world.m_solverSets[bRec.setIndex].sims[bRec.localIndex];
-                                const BodyState bState = world.m_solverSets[bRec.setIndex].states[bRec.localIndex];
-                                const VectorSingle hitPt(ov.pointB);
-                                const VectorSingle r = hitPt - bSim.center();
-                                const VectorSingle bVel = VectorSingle(bState.linearVelocity) + Cross(VectorSingle(bState.angularVelocity), r);
-                                const VectorSingle cVel = VectorSingle(this.linearVelocity);
-                                const f32 relN = Dot((bVel - cVel).xyz, outN.xyz);
-                                if(relN > 1.0e-4f){
-                                    f32 invMB_lin = 0.0f;
-                                    if((bRec.flags & 0x07u) != 0x07u)
-                                        invMB_lin = bSim.invMass();
-                                    const VectorSingle rn = Cross(r, outN);
-                                    const MatrixSingle invIWorld = Matrix3MaskAngularLocks(Matrix3FromSymMat3(bSim.invInertiaWorld), bRec.flags);
-                                    const f32 invMB_eff = invMB_lin + Max(0.0f, Dot(rn.xyz, Matrix3MulVec(invIWorld, rn).xyz));
-                                    if(invMB_eff > 0.0f){
-                                        const f32 reducedM = 1.0f / Max(1.0e-6f, invMC + invMB_eff);
-                                        const f32 jTransfer = reducedM * relN;
-                                        this.linearVelocity = f32x4(cVel + outN * (jTransfer * invMC), 0.0f);
+                                const BodySim bodySim = world.m_solverSets[bodyRecord.setIndex].sims[bodyRecord.localIndex];
+                                const BodyState bodyState = world.m_solverSets[bodyRecord.setIndex].states[bodyRecord.localIndex];
+                                const VectorSingle hitPoint(ov.pointB);
+                                const VectorSingle leverArm = hitPoint - bodySim.center();
+                                const VectorSingle bodyVelocity = VectorSingle(bodyState.linearVelocity) + Cross(VectorSingle(bodyState.angularVelocity), leverArm);
+                                const VectorSingle characterVelocity = VectorSingle(this.linearVelocity);
+                                const f32 relativeNormalVelocity = Dot((bodyVelocity - characterVelocity).xyz, outN.xyz);
+                                if(relativeNormalVelocity > 1.0e-4f){
+                                    f32 bodyLinearInverseMass = 0.0f;
+                                    if((bodyRecord.flags & 0x07u) != 0x07u)
+                                        bodyLinearInverseMass = bodySim.invMass();
+                                    const VectorSingle angularJacobian = Cross(leverArm, outN);
+                                    const MatrixSingle worldInverseInertia = Matrix3MaskAngularLocks(Matrix3FromSymMat3(bodySim.invInertiaWorld), bodyRecord.flags);
+                                    const f32 effectiveBodyInverseMass = bodyLinearInverseMass + Max(0.0f, Dot(angularJacobian.xyz, Matrix3MulVec(worldInverseInertia, angularJacobian).xyz));
+                                    if(effectiveBodyInverseMass > 0.0f){
+                                        const f32 reducedMass = 1.0f / Max(1.0e-6f, characterInverseMass + effectiveBodyInverseMass);
+                                        const f32 transferImpulse = reducedMass * relativeNormalVelocity;
+                                        this.linearVelocity = f32x4(characterVelocity + outN * (transferImpulse * characterInverseMass), 0.0f);
                                         if(this.def.pushDynamicBodies){
-                                            const f32 jBody = Min(jTransfer, Max(0.0f, this.def.maxStrength) * dt);
-                                            if(jBody > 1.0e-5f)
-                                                world.applyLinearImpulseAtPoint(world.makeBodyId(bodyIdx), outN * (-jBody), hitPt, true);
+                                            const f32 bodyImpulse = Min(transferImpulse, Max(0.0f, this.def.maxStrength) * dt);
+                                            if(bodyImpulse > 1.0e-5f)
+                                                world.applyLinearImpulseAtPoint(world.makeBodyId(bodyIdx), outN * (-bodyImpulse), hitPoint, true);
                                         }
                                     }
                                 }
@@ -419,21 +419,21 @@ void CharacterController::applySupportedGroundHit(
     const ShapeId hitShapeId,
     const u32 hitTriIdx,
     const u32 hitSubIdx,
-    const VectorSingle hitPt
+    const VectorSingle hitPoint
 ){
     VectorSingle gVel(0.0f);
-    const Expected<BodyId> bodyRes = world.tryGetShapeBody(hitShapeId);
-    if(bodyRes.has_value()){
-        this.groundBodyId = bodyRes.value();
+    const Expected<BodyId> bodyResult = world.tryGetShapeBody(hitShapeId);
+    if(bodyResult.has_value()){
+        this.groundBodyId = bodyResult.value();
         const Expected<Transform3D> xfRes = world.tryGetBodyTransform(this.groundBodyId);
         if(xfRes.has_value()){
             this.prevGroundTransform = xfRes.value();
             this.hasPrevGroundTransform = true;
-            gVel = this.computeGroundPointVelocity(world, this.groundBodyId, VectorSingle(xfRes.value().position), hitPt);
+            gVel = this.computeGroundPointVelocity(world, this.groundBodyId, VectorSingle(xfRes.value().position), hitPoint);
         }
         else{
             this.hasPrevGroundTransform = false;
-            gVel = this.computeGroundPointVelocity(world, this.groundBodyId, hitPt, hitPt);
+            gVel = this.computeGroundPointVelocity(world, this.groundBodyId, hitPoint, hitPoint);
         }
     }
     else{
@@ -850,10 +850,10 @@ void CharacterController::update(mut PhysicsWorld world, const f32 dt){
     for(usize bi = 0u; bi < this.m_lastBlockingNormals.size(); ++bi){
         const f32x4 bRec = this.m_lastBlockingNormals[bi];
         const VectorSingle bn(bRec.x, bRec.y, bRec.z, 0.0f);
-        const f32 targetVn = bRec.w;
+        const f32 targetNormalVelocity = bRec.w;
         const f32 vn = Dot(VectorSingle(this.linearVelocity).xyz, bn.xyz);
-        if(vn < targetVn && !this.isWalkableNormal(bn))
-            this.linearVelocity = f32x4(VectorSingle(this.linearVelocity) + bn * (targetVn - vn), 0.0f);
+        if(vn < targetNormalVelocity && !this.isWalkableNormal(bn))
+            this.linearVelocity = f32x4(VectorSingle(this.linearVelocity) + bn * (targetNormalVelocity - vn), 0.0f);
     }
     b8 bouncedOnFloor = false;
     if(bestFloorBounceVn > 0.0f){

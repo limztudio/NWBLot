@@ -128,9 +128,9 @@ static_assert(offset_of<GpuPhysicsPrepCounters>(restitutionColorMask) == s_GpuPr
 static_assert(offset_of<GpuPhysicsPrepCounters>(anyWakeFlag) == s_GpuPrepCounterAnyWakeFlagOff, "PrepCounters.anyWakeFlag offset mismatch");
 static_assert(offset_of<GpuPhysicsPrepCounters>(sleepHopState) == s_GpuPrepCounterSleepHopStateOff, "PrepCounters.sleepHopState offset mismatch");
 static_assert(offset_of<GpuPhysicsPrepCounters>(wakeHopState) == s_GpuPrepCounterWakeHopStateOff, "PrepCounters.wakeHopState offset mismatch");
-static_assert(offset_of<GpuPhysicsBodyMaskWake>(colorMask) == s_GpuBodyMaskWakeColorMaskOff, "BodyMaskWake.colorMask offset mismatch");
-static_assert(offset_of<GpuPhysicsBodyMaskWake>(wakeFlag) == s_GpuBodyMaskWakeWakeFlagOff, "BodyMaskWake.wakeFlag offset mismatch");
-static_assert(offset_of<GpuPhysicsBodyMaskWake>(coherentSleepBits) == s_GpuBodyMaskWakeCoherentSleepOff, "BodyMaskWake.coherentSleepBits offset mismatch");
+static_assert(offset_of<GpuPhysicsBodyMaskWake>(colorMask) == s_GpuBodyMaskColorMaskOffset, "BodyMaskWake.colorMask offset mismatch");
+static_assert(offset_of<GpuPhysicsBodyMaskWake>(wakeFlag) == s_GpuBodyMaskWakeFlagOffset, "BodyMaskWake.wakeFlag offset mismatch");
+static_assert(offset_of<GpuPhysicsBodyMaskWake>(coherentSleepBits) == s_GpuBodyMaskCoherentSleepOffset, "BodyMaskWake.coherentSleepBits offset mismatch");
 static_assert(offset_of<GpuPhysicsWarmCacheEntry>(shapeA) == s_GpuWarmCacheShapeAOff, "WarmCacheEntry.shapeA offset mismatch");
 static_assert(offset_of<GpuPhysicsWarmCacheEntry>(meta) == s_GpuWarmCacheMetaOff, "WarmCacheEntry.meta offset mismatch");
 static_assert(offset_of<GpuPhysicsWarmCacheEntry>(twistImpulse) == s_GpuWarmCacheTwistOff, "WarmCacheEntry.twistImpulse offset mismatch");

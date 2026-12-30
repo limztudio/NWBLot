@@ -10,7 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyPhysicsEdgeCases_Wave4HighLevelSubsystemsAndSnapshot(){
+void VerifyPhysicsEdgeCases_HighLevelSubsystemsAndSnapshot(){
     const f32 dt = 1.0f / 60.0f;
 
     {
@@ -358,7 +358,7 @@ void VerifyPhysicsEdgeCases_Wave4HighLevelSubsystemsAndSnapshot(){
     }
 }
 
-void VerifyPhysicsEdgeCases_Wave2BVehicleRagdollCharacterArticulationSnapshot(){
+void VerifyPhysicsEdgeCases_VehicleRagdollCharacterAndArticulationSnapshot(){
     const f32 dt = 1.0f / 60.0f;
 
     {
@@ -1174,8 +1174,8 @@ void VerifyPhysicsEdgeCases_StabilityBrakingKeepsLateralGripInBothDirections(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_ADHD_GTEST(PhysicsEdgeCases, Wave4HighLevelSubsystemsAndSnapshot, VerifyPhysicsEdgeCases_Wave4HighLevelSubsystemsAndSnapshot)
-NWB_ADHD_GTEST(PhysicsEdgeCases, Wave2BVehicleRagdollCharacterArticulationSnapshot, VerifyPhysicsEdgeCases_Wave2BVehicleRagdollCharacterArticulationSnapshot)
+NWB_ADHD_GTEST(PhysicsEdgeCases, HighLevelSubsystemsAndSnapshot, VerifyPhysicsEdgeCases_HighLevelSubsystemsAndSnapshot)
+NWB_ADHD_GTEST(PhysicsEdgeCases, VehicleRagdollCharacterAndArticulationSnapshot, VerifyPhysicsEdgeCases_VehicleRagdollCharacterAndArticulationSnapshot)
 NWB_ADHD_GTEST(PhysicsEdgeCases, StabilityBrakingKeepsLateralGripInBothDirections, VerifyPhysicsEdgeCases_StabilityBrakingKeepsLateralGripInBothDirections)
 
 

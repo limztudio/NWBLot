@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class Phase1IncludeResolver : MetascriptIIncludeResolver{
+class BindlessStructIncludeResolver : MetascriptIIncludeResolver{
     public b8 resolveInclude(const StringView includePath, const b8 isSystem, mut GlobalAllocator rArena, mut GlobalString outResolvedKey, mut GlobalString outContent)override{
         if(includePath == "impl/p1/types.adhd"){
             outResolvedKey = GlobalString("/p1/types.adhd", rArena);
@@ -35,7 +35,7 @@ class Phase1IncludeResolver : MetascriptIIncludeResolver{
     }
 }
 
-void VerifyAdhdCompiler_Phase1BindlessStructsAndOrder(){
+void VerifyAdhdCompiler_BindlessStructsAndDeclarationOrder(){
     AdhdTestArena arena;
 
     CompilerOptions hdrOrderOpts;
@@ -50,7 +50,7 @@ void VerifyAdhdCompiler_Phase1BindlessStructsAndOrder(){
     EXPECT_EQ(UnitClassOrderedFieldName(hdrOrderRes, 0u, 1u), "buf");
     EXPECT_EQ(UnitClassOrderedFieldName(hdrOrderRes, 0u, 2u), "vec");
 
-    Phase1IncludeResolver resolver;
+    BindlessStructIncludeResolver resolver;
     CompilerOptions shaderOpts;
     shaderOpts.source = "#include \"impl/p1/loader.adhd\"\r\n[gpu_kernel(8, 1, 1)]\r\nvoid MainCs(const u32 tableSlot){\r\n    if(GpuIndex() == 0u)\r\n        WriteP1(tableSlot, 42u);\r\n}\r\n";
     shaderOpts.virtualFilePath = "impl/p1/consumer_cs.adhd";
@@ -454,7 +454,7 @@ void VerifyAdhdCompiler_MaterialStructsAndGpuLoadMaterial(){
     );
 }
 
-class Wave1AIncludeResolver : MetascriptIIncludeResolver{
+class SerializationIncludeResolver : MetascriptIIncludeResolver{
     public b8 resolveInclude(const StringView includePath, const b8 isSystem, mut GlobalAllocator rArena, mut GlobalString outResolvedKey, mut GlobalString outContent)override{
         if(includePath == "impl/w1a/cpu_packed.adhd"){
             outResolvedKey = GlobalString("/w1a/cpu_packed.adhd", rArena);
@@ -470,7 +470,7 @@ class Wave1AIncludeResolver : MetascriptIIncludeResolver{
     }
 }
 
-void VerifyAdhdCompiler_Wave1AAbiSerializeReflectAndOperators(){
+void VerifyAdhdCompiler_AbiSerializationReflectionAndOperators(){
     AdhdTestArena arena;
     HeapStorageVector<GlobalString> emptyDirs(arena.arena);
 
@@ -511,7 +511,7 @@ void VerifyAdhdCompiler_Wave1AAbiSerializeReflectAndOperators(){
     );
 
     {
-        Wave1AIncludeResolver resolver;
+        SerializationIncludeResolver resolver;
         CompilerOptions impOkOpts;
         impOkOpts.source = "#include \"impl/w1a/cpu_packed.adhd\"\r\n[gpu_kernel] void K(const GpuBuffer<CpuReordered> buf){ const CpuReordered item = buf[0u]; }\r\n";
         impOkOpts.virtualFilePath = "impl/w1a/use_cpu_packed.adhd";
@@ -909,10 +909,10 @@ void VerifyAdhdCompiler_UniformHandlePropagationEdgeCases(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_ADHD_GTEST(AdhdCompiler, Phase1BindlessStructsAndOrder, VerifyAdhdCompiler_Phase1BindlessStructsAndOrder)
+NWB_ADHD_GTEST(AdhdCompiler, BindlessStructsAndDeclarationOrder, VerifyAdhdCompiler_BindlessStructsAndDeclarationOrder)
 NWB_ADHD_GTEST(AdhdCompiler, WaveAPlatformCore, VerifyAdhdCompiler_WaveAPlatformCore)
 NWB_ADHD_GTEST(AdhdCompiler, MaterialStructsAndGpuLoadMaterial, VerifyAdhdCompiler_MaterialStructsAndGpuLoadMaterial)
-NWB_ADHD_GTEST(AdhdCompiler, Wave1AAbiSerializeReflectAndOperators, VerifyAdhdCompiler_Wave1AAbiSerializeReflectAndOperators)
+NWB_ADHD_GTEST(AdhdCompiler, AbiSerializationReflectionAndOperators, VerifyAdhdCompiler_AbiSerializationReflectionAndOperators)
 NWB_ADHD_GTEST(AdhdCompiler, ReadOnlyFieldAttribute, VerifyAdhdCompiler_ReadOnlyFieldAttribute)
 NWB_ADHD_GTEST(AdhdCompiler, StandaloneGpuHelpersAndEmitSlangAndGpuDepPruning, VerifyAdhdCompiler_StandaloneGpuHelpersAndEmitSlangAndGpuDepPruning)
 NWB_ADHD_GTEST(AdhdCompiler, UniformHandlePropagationEdgeCases, VerifyAdhdCompiler_UniformHandlePropagationEdgeCases)

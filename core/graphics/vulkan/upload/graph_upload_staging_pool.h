@@ -39,24 +39,24 @@ public:
         u16 generation
     )
         : RefCounter<GraphicsResource>(pool)
-        , objectArena(arena)
-        , buffer(Move(chunkBuffer))
-        , ownerPool(owner)
-        , sizeBytes(chunkSizeBytes)
-        , submittedVersions(physicalQueueCount, 0u, arena)
-        , deviceGeneration(generation)
+        , m_objectArena(arena)
+        , m_buffer(Move(chunkBuffer))
+        , m_ownerPool(owner)
+        , m_sizeBytes(chunkSizeBytes)
+        , m_submittedVersions(physicalQueueCount, 0u, arena)
+        , m_deviceGeneration(generation)
     {}
     ~UploadStagingLease()noexcept = default;
 
 
 private:
-    Alloc::GlobalArena& objectArena;
-    BufferHandle buffer;
-    Atomic<GraphUploadStagingPool*> ownerPool{ nullptr };
-    u64 sizeBytes = 0u;
-    u64 allocatedBytes = 0u;
-    GraphicsVector<u64> submittedVersions;
-    u16 deviceGeneration = 0u;
+    Alloc::GlobalArena& m_objectArena;
+    BufferHandle m_buffer;
+    Atomic<GraphUploadStagingPool*> m_ownerPool{ nullptr };
+    u64 m_sizeBytes = 0u;
+    u64 m_allocatedBytes = 0u;
+    GraphicsVector<u64> m_submittedVersions;
+    u16 m_deviceGeneration = 0u;
 };
 
 

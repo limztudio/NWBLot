@@ -252,8 +252,8 @@ Path MeshSidecarPath(const Path file, const StringView reference){
 
 class SourceBase64{
     public usize pos = 0u;
-    private u32 accumulator = 0u;
-    private u32 bits = 0u;
+    private u32 m_accumulator = 0u;
+    private u32 m_pendingBitCount = 0u;
 
     public b8 decode(const StringView text, const b8 stopOnPadding, const usize target, mut Vector<u8> bytes){
         while(bytes.size() < target && this.pos < text.size()){
@@ -264,8 +264,8 @@ class SourceBase64{
             if(ch == '='){
                 if(stopOnPadding)
                     break;
-                this.bits = 0u;
-                this.accumulator = 0u;
+                this.m_pendingBitCount = 0u;
+                this.m_accumulator = 0u;
                 continue;
             }
             u32 digit = 0u;
@@ -281,11 +281,11 @@ class SourceBase64{
                 digit = 63u;
             else
                 return false;
-            this.accumulator = (this.accumulator << 6u) | digit;
-            this.bits += 6u;
-            if(this.bits >= 8u){
-                this.bits -= 8u;
-                bytes.push_back(cast<u8>((this.accumulator >> this.bits) & 0xffu));
+            this.m_accumulator = (this.m_accumulator << 6u) | digit;
+            this.m_pendingBitCount += 6u;
+            if(this.m_pendingBitCount >= 8u){
+                this.m_pendingBitCount -= 8u;
+                bytes.push_back(cast<u8>((this.m_accumulator >> this.m_pendingBitCount) & 0xffu));
             }
         }
         return true;

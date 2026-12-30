@@ -28,13 +28,13 @@ usize ComputeTelemetryGraphJsonReserveBytes(
     const usize physicalQueueCount,
     const usize packetSubmissionCount
 ){
-    return s_LogTelemetryReportJsonJsonReportBytesPerGraph
-        + nodeCount * s_LogTelemetryReportJsonJsonReportBytesPerNode
-        + edgeCount * s_LogTelemetryReportJsonJsonReportBytesPerEdge
+    return s_LogTelemetryReportJsonBytesPerGraph
+        + nodeCount * s_LogTelemetryReportJsonBytesPerNode
+        + edgeCount * s_LogTelemetryReportJsonBytesPerEdge
         + labelBytes
-        + runtimeStatisticsNodes * s_LogTelemetryReportJsonJsonReportRuntimeStatisticsBytes
-        + physicalQueueCount * s_LogTelemetryReportJsonJsonReportPhysicalQueueRuntimeStatisticsBytes
-        + packetSubmissionCount * s_LogTelemetryReportJsonJsonReportPacketSubmissionStatisticsBytes;
+        + runtimeStatisticsNodes * s_LogTelemetryReportJsonRuntimeStatisticsBytes
+        + physicalQueueCount * s_LogTelemetryReportJsonPhysicalQueueRuntimeStatisticsBytes
+        + packetSubmissionCount * s_LogTelemetryReportJsonPacketSubmissionStatisticsBytes;
 }
 
 StringView SelectTelemetryEventKindText(const usize kindIndex){
@@ -62,8 +62,8 @@ StringView SelectJsonTrailingComma(const b8 isFinalItem){
 
 StringView SelectJsonFieldTerminator(const b8 isFinalField){
     if(isFinalField)
-        return s_LogTelemetryReportJsonJsonLastFieldEnd;
-    return s_LogTelemetryReportJsonJsonFieldEnd;
+        return s_LogTelemetryReportJsonLastFieldEnd;
+    return s_LogTelemetryReportJsonFieldEnd;
 }
 
 StringView SelectJsonBoolLiteral(const b8 flagValue){
@@ -77,7 +77,7 @@ void AppendPhysicalQueueJsonText(const b8 valid, const u32 index, const u32 devi
         out.append(s_LogTelemetryMemoryReportJsonNullText);
         return;
     }
-    StringAppendFormat(out, s_LogTelemetryReportJsonJsonQueueIndexFormat, index, deviceGeneration);
+    StringAppendFormat(out, s_LogTelemetryReportJsonQueueIndexFormat, index, deviceGeneration);
 }
 
 void AppendCompiledTaskJsonText(const b8 present, const u64 planGeneration, const u32 packetIndex, const u32 decisionIndex, mut String out){
@@ -91,7 +91,7 @@ void AppendCompiledTaskJsonText(const b8 present, const u64 planGeneration, cons
 }
 
 void AppendTelemetrySummaryJsonPrefix(const TelemetryReportSummary summary, const StringView memoryRecords, mut String out){
-    out.append(s_LogTelemetryReportJsonJsonDocumentOpen);
+    out.append(s_LogTelemetryReportJsonDocumentOpen);
     StringAppendFormat(out, "  \"eventCount\": {},\n", summary.eventCount);
     out.append("  \"frameRange\": {");
     StringAppendFormat(out, "\"present\": {}", SelectJsonBoolLiteral(summary.hasFrameRange));
@@ -105,33 +105,33 @@ void AppendTelemetrySummaryJsonPrefix(const TelemetryReportSummary summary, cons
         AppendJsonQuotedText(out, SelectTelemetryEventKindText(i));
         StringAppendFormat(out, ": {}{}", summary.eventKindCounts[i], SelectJsonFieldTerminator(i + 1u == s_TelemetryReportEventKindCount));
     }
-    out.append(s_LogTelemetryReportJsonJsonSectionClose);
+    out.append(s_LogTelemetryReportJsonSectionClose);
 
     out.append("  \"perf\": {\n");
     StringAppendFormat(out, "    \"cpuTimingEvents\": {},\n", summary.cpuTimingEventCount);
     StringAppendFormat(out, "    \"cpuTimingSamples\": {},\n", summary.cpuTimingSampleCount);
     out.append("    \"cpuTimingSeconds\": ");
     if(summary.cpuTimingSecondsValid)
-        StringAppendFormat(out, s_LogTelemetryReportJsonJsonSecondsFormat, summary.cpuTimingSeconds);
+        StringAppendFormat(out, s_LogTelemetryReportJsonSecondsFormat, summary.cpuTimingSeconds);
     else
         out.append(s_LogTelemetryMemoryReportJsonNullText);
-    out.append(s_LogTelemetryReportJsonJsonFieldEnd);
+    out.append(s_LogTelemetryReportJsonFieldEnd);
     StringAppendFormat(out, "    \"maxCpuTimingSeconds\": {:.9},\n", summary.maxCpuTimingSeconds);
     StringAppendFormat(out, "    \"gpuTimingEvents\": {},\n", summary.gpuTimingEventCount);
     StringAppendFormat(out, "    \"gpuTimingSamples\": {},\n", summary.gpuTimingSampleCount);
     out.append("    \"gpuTimingSeconds\": ");
     if(summary.gpuTimingSecondsValid)
-        StringAppendFormat(out, s_LogTelemetryReportJsonJsonSecondsFormat, summary.gpuTimingSeconds);
+        StringAppendFormat(out, s_LogTelemetryReportJsonSecondsFormat, summary.gpuTimingSeconds);
     else
         out.append(s_LogTelemetryMemoryReportJsonNullText);
-    out.append(s_LogTelemetryReportJsonJsonFieldEnd);
+    out.append(s_LogTelemetryReportJsonFieldEnd);
     StringAppendFormat(out, "    \"maxGpuTimingSeconds\": {:.9},\n", summary.maxGpuTimingSeconds);
     StringAppendFormat(out, "    \"memoryEvents\": {},\n", summary.memoryEventCount);
     AppendTelemetryMemorySourcesJsonText(summary, out);
     out.append("    \"memoryRecords\": [\n");
     out.append(memoryRecords);
     out.append("\n    ]\n");
-    out.append(s_LogTelemetryReportJsonJsonSectionClose);
+    out.append(s_LogTelemetryReportJsonSectionClose);
 
     out.append("  \"frameGraph\": {\n");
     StringAppendFormat(out, "    \"frames\": {},\n", summary.frameGraphFrameCount);

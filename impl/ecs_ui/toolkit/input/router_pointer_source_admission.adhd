@@ -55,7 +55,7 @@ class RouterPointerSourceAdmission{
         const b8 release = event.type == InputEventType::PrimaryUp || event.type == InputEventType::SecondaryUp;
         b8 hitResolved = false;
         if(event.hoverCapable){
-            const Expected<usize> hitIndex = FindRouterHitTargetIndexIndexed(targets, lookup, popups, spatial, event.position);
+            const Expected<usize> hitIndex = FindRouterHitTarget(targets, lookup, popups, spatial, event.position);
             outHasHit = hitIndex.has_value();
             if(outHasHit)
                 outHit = targets[hitIndex.value()];
@@ -97,7 +97,7 @@ class RouterPointerSourceAdmission{
                 }
                 else{
                     if(!hitResolved){
-                        const Expected<usize> hitIndex = FindRouterHitTargetIndexIndexed(targets, lookup, popups, spatial, event.position);
+                        const Expected<usize> hitIndex = FindRouterHitTarget(targets, lookup, popups, spatial, event.position);
                         outHasHit = hitIndex.has_value();
                         if(outHasHit)
                             outHit = targets[hitIndex.value()];
@@ -122,7 +122,7 @@ class RouterPointerSourceAdmission{
             const Expected<usize> heldFound = FindRouterPointerSourceIndex(inOutPointerSources, event.source, intent);
             if(!heldFound.has_value()){
                 if(!hitResolved){
-                    const Expected<usize> hitIndex = FindRouterHitTargetIndexIndexed(targets, lookup, popups, spatial, event.position);
+                    const Expected<usize> hitIndex = FindRouterHitTarget(targets, lookup, popups, spatial, event.position);
                     outHasHit = hitIndex.has_value();
                     if(outHasHit)
                         outHit = targets[hitIndex.value()];
@@ -166,7 +166,7 @@ class RouterPointerSourceAdmission{
             }
         }
         if((press || release || event.type == InputEventType::PointerWheel) && !hitResolved){
-            const Expected<usize> hitIndex = FindRouterHitTargetIndexIndexed(targets, lookup, popups, spatial, event.position);
+            const Expected<usize> hitIndex = FindRouterHitTarget(targets, lookup, popups, spatial, event.position);
             outHasHit = hitIndex.has_value();
             if(outHasHit)
                 outHit = targets[hitIndex.value()];

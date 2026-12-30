@@ -12,7 +12,7 @@ LIT_MINIMUM_COMPLEX_GI_SETTLE_SECONDS = 30.0
 LIT_ENABLED_FLAG = "1"
 LIT_NWB_GI_SMOKE_COMPLEX_SCENE = "NWB_GI_SMOKE_COMPLEX_SCENE"
 LIT_COMPLEX_GI_SCENE_REQUIRED = "complex GI profile requires its selected complex scene"
-LIT_F = "f"
+LIT_FLOAT32_FORMAT = "f"
 LIT_NWB_GI_SMOKE_MIN_SETTLE_SECONDS = "NWB_GI_SMOKE_MIN_SETTLE_SECONDS"
 LIT_START = "start"
 LIT_END = "end"
@@ -30,7 +30,7 @@ class BaselineWarmupEvidence:
         if frozen_environment.get(LIT_NWB_GI_SMOKE_COMPLEX_SCENE) != LIT_ENABLED_FLAG:
             raise SmokeFailure(LIT_COMPLEX_GI_SCENE_REQUIRED)
         try:
-            requested_seconds = struct.unpack(LIT_F, struct.pack(LIT_F, float(frozen_environment.get(LIT_NWB_GI_SMOKE_MIN_SETTLE_SECONDS, "30"))))[0]
+            requested_seconds = struct.unpack(LIT_FLOAT32_FORMAT, struct.pack(LIT_FLOAT32_FORMAT, float(frozen_environment.get(LIT_NWB_GI_SMOKE_MIN_SETTLE_SECONDS, "30"))))[0]
         except (ValueError, OverflowError, struct.error) as error:
             raise SmokeFailure("complex GI requires a finite live warmup of at least 30 seconds") from error
         if not math.isfinite(requested_seconds) or requested_seconds < LIT_MINIMUM_COMPLEX_GI_SETTLE_SECONDS or profile.capture_freeze_frame < 360:

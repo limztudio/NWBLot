@@ -37,13 +37,13 @@ struct GpuCpuMappedSpan{
 
     [[nodiscard]] constexpr b8 valid()const noexcept{ return source.data() != nullptr && convert != nullptr; }
     [[nodiscard]] constexpr usize size()const noexcept{ return source.size(); }
-    [[nodiscard]] static constexpr usize elementSize()noexcept{
+    [[nodiscard]] static constexpr usize ElementSize()noexcept{
         if constexpr(requires{ typename DstT::__AdhdSlotType; })
             return sizeof(typename DstT::__AdhdSlotType);
         else
             return sizeof(SrcT);
     }
-    [[nodiscard]] constexpr usize size_bytes()const noexcept{ return size() * elementSize(); }
+    [[nodiscard]] constexpr usize size_bytes()const noexcept{ return size() * ElementSize(); }
     [[nodiscard]] constexpr b8 empty()const noexcept{ return source.empty(); }
     [[nodiscard]] DstT operator[](const usize idx)const noexcept{
         return (idx < source.size() && convert != nullptr) ? convert(source[idx], isParallel) : DstT{};
@@ -83,7 +83,7 @@ template<typename T>
 
 template<typename SrcT, typename DstT>
 [[nodiscard]] constexpr GpuCpuMappedSpan<SrcT, DstT> AdhdCpuElementSubspan(const GpuCpuMappedSpan<SrcT, DstT> base, const u64 first, const u64 count = Limit<u32>::s_Max)noexcept{
-    return { AdhdCpuElementSubspan(base.source, first, count, base.elementSize()), base.convert, base.isParallel };
+    return { AdhdCpuElementSubspan(base.source, first, count, GpuCpuMappedSpan<SrcT, DstT>::ElementSize()), base.convert, base.isParallel };
 }
 
 
@@ -96,9 +96,9 @@ template<typename T>
 
 template<typename SrcT, typename DstT>
 [[nodiscard]] constexpr GpuCpuMappedSpan<SrcT, DstT> AdhdCpuByteSubspan(const GpuCpuMappedSpan<SrcT, DstT> base, const u64 count, const u64 relativeByteOffset = 0u)noexcept{
-    if(relativeByteOffset % base.elementSize() != 0u)
+    if(relativeByteOffset % GpuCpuMappedSpan<SrcT, DstT>::ElementSize() != 0u)
         return {};
-    return AdhdCpuElementSubspan(base, relativeByteOffset / base.elementSize(), count);
+    return AdhdCpuElementSubspan(base, relativeByteOffset / GpuCpuMappedSpan<SrcT, DstT>::ElementSize(), count);
 }
 
 

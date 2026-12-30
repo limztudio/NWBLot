@@ -12,7 +12,7 @@
 
 
 [wavesize(16), gpu_kernel(16)]
-void Wave5ACpuWaveQuadKernel(
+void CpuWaveQuadKernel(
     mut GpuSpan<u32> outBallotX,
     mut GpuSpan<u32> outPrefixSum,
     mut GpuSpan<u32> outPrefixProd,
@@ -47,7 +47,7 @@ void Wave5ACpuWaveQuadKernel(
 }
 
 [gpu_kernel(1)]
-void Wave5ACpuFloatCasKernel(
+void CpuFloatCompareExchangeKernel(
     mut GpuSpan<f32> casSpan,
     mut GpuRWRawBuffer casRaw,
     mut GpuSpan<u32> outBits
@@ -74,7 +74,7 @@ void Wave5ACpuFloatCasKernel(
     outBits[7u] = bit_cast<u32>(rawFinal);
 }
 
-void VerifyWave5AHardwareFeaturesAndCpuWaveQuad(){
+void VerifyHardwareFeaturesAndCpuWaveQuad(){
     CapturingLogger logger = CapturingLogger();
     const LoggerRegistrationGuard loggerGuard = LoggerRegistrationGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
     {
@@ -89,7 +89,7 @@ void VerifyWave5AHardwareFeaturesAndCpuWaveQuad(){
         Vector<u32> outQuadLane2(16u, 0u);
 
         GpuRunCpu(
-            Wave5ACpuWaveQuadKernel,
+            CpuWaveQuadKernel,
             16u,
             outBallotX,
             outPrefixSum,
@@ -134,7 +134,7 @@ void VerifyWave5AHardwareFeaturesAndCpuWaveQuad(){
         Vector<u32> parQuadDiag(16u, 0u);
         Vector<u32> parQuadLane2(16u, 0u);
         GpuRunCpuParallel(
-            Wave5ACpuWaveQuadKernel,
+            CpuWaveQuadKernel,
             16u,
             parBallotX,
             parPrefixSum,
@@ -156,7 +156,7 @@ void VerifyWave5AHardwareFeaturesAndCpuWaveQuad(){
         Vector<f32> casVec(1u, 0.0f);
         Vector<u8> casRawBytes(8u, cast<u8>(0u));
         Vector<u32> casBits(8u, 0u);
-        GpuRunCpu(Wave5ACpuFloatCasKernel, 1u, casVec, casRawBytes, casBits);
+        GpuRunCpu(CpuFloatCompareExchangeKernel, 1u, casVec, casRawBytes, casBits);
         EXPECT_EQ(casBits[0u], 0x80000000u);
         EXPECT_EQ(casBits[1u], 0x80000000u);
         EXPECT_EQ(casBits[2u], 0x40000000u);
@@ -229,7 +229,7 @@ void VerifyWave5AHardwareFeaturesAndCpuWaveQuad(){
     EXPECT_EQ(logger.errorCount(), 0u);
 }
 
-NWB_ADHD_GTEST(EcsGraphics, Wave5AHardwareFeaturesAndCpuWaveQuad, VerifyWave5AHardwareFeaturesAndCpuWaveQuad)
+NWB_ADHD_GTEST(EcsGraphics, HardwareFeaturesAndCpuWaveQuad, VerifyHardwareFeaturesAndCpuWaveQuad)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

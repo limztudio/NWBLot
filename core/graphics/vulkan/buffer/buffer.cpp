@@ -247,7 +247,7 @@ b8 CommandList::retainGraphUploadStagingLease(UploadStagingLease& lease){
     if(m_lastRetainedUploadLease == &lease)
         return true;
 
-    UploadStagingLeaseHandle callbackRef(&lease, UploadStagingLeaseHandle::deleter_type(&lease.objectArena));
+    UploadStagingLeaseHandle callbackRef(&lease, UploadStagingLeaseHandle::deleter_type(&lease.m_objectArena));
     if(!addSubmissionCallback({
         .context = &lease,
         .onAccepted = &GraphUploadStagingPool::OnCommandListAccepted,
@@ -302,7 +302,7 @@ b8 CommandList::tryCopyBufferFromStaging(Buffer& buffer, const GpuUploadStagingS
         !slice.valid()
         || slice.deviceGeneration != m_context.deviceGeneration
         || &slice.buffer->m_context != &m_context
-        || slice.lease->buffer.get() != slice.buffer
+        || slice.lease->m_buffer.get() != slice.buffer
         || !VulkanDetail::IsBufferRangeInBounds(slice.buffer->m_creationDesc, slice.offsetBytes, slice.sizeBytes)
         || (slice.offsetBytes & s_BufferAlignmentMask) != 0u
         || (slice.sizeBytes & s_BufferAlignmentMask) != 0u

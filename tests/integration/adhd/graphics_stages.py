@@ -3,7 +3,7 @@ import pathlib
 from .toolchain import compile_and_run_cxx, compile_slang_spirv, resolve_cxx_compiler, run_adhd_compiler
 
 
-def run_seamless_wave4_end_to_end_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+def run_tiled_compute_and_graphics_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
 
     work = root / "seamless_wave4_e2e"
     src_root = work / "src"
@@ -250,7 +250,7 @@ def run_seamless_wave4_end_to_end_cli_tests(compiler: pathlib.Path, root: pathli
         compile_and_run_cxx([driver_cpp, out_dir / 'wave4_fx.adhd.cpp'], out_dir, driver_exe, run_cwd=out_dir, label='C++ harness')
 
 
-def run_seamless_wave5_end_to_end_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+def run_depth_and_amplification_mesh_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
 
     work = root / "seamless_wave5_e2e"
     src_root = work / "src"
@@ -296,8 +296,8 @@ def run_seamless_wave5_end_to_end_cli_tests(compiler: pathlib.Path, root: pathli
         encoding="utf-8",
     )
 
-    wave5_pipe_adhd = gpu_dir / "wave5_pipe.adhd"
-    wave5_pipe_adhd.write_text(
+    pipeline_source = gpu_dir / "wave5_pipe.adhd"
+    pipeline_source.write_text(
         "#include \"impl/wave5/common/slots.adhd\"\r\n"
         "#include \"impl/wave5/common/wave5_types.adhd\"\r\n"
         "#include \"impl/wave5/gpu/unns_math.adhd\"\r\n"
@@ -327,8 +327,8 @@ def run_seamless_wave5_end_to_end_cli_tests(compiler: pathlib.Path, root: pathli
         encoding="utf-8",
     )
 
-    wave5_host_adhd = src_root / "impl" / "wave5" / "wave5_host.adhd"
-    wave5_host_adhd.write_text(
+    host_source = src_root / "impl" / "wave5" / "wave5_host.adhd"
+    host_source.write_text(
         "#include \"impl/wave5/gpu/wave5_pipe.adhd\"\r\n"
         "class Wave5StepCfg{\r\n"
         "    public u32 add = 5u;\r\n"
@@ -353,14 +353,14 @@ def run_seamless_wave5_end_to_end_cli_tests(compiler: pathlib.Path, root: pathli
     ns_map.write_text(
         f"{slots_adhd}\tNWB::Impl::Wave5Common\n"
         f"{types_adhd}\tNWB::Impl::Wave5Common\n"
-        f"{wave5_pipe_adhd}\tNWB::Impl::Wave5\n"
-        f"{wave5_host_adhd}\tNWB::Impl::Wave5\n",
+        f"{pipeline_source}\tNWB::Impl::Wave5\n"
+        f"{host_source}\tNWB::Impl::Wave5\n",
         encoding="utf-8",
     )
 
     for inp, rel_out, ns in (
-        (wave5_pipe_adhd, out_dir / "impl" / "wave5" / "gpu", "NWB::Impl::Wave5"),
-        (wave5_host_adhd, out_dir / "impl" / "wave5", "NWB::Impl::Wave5"),
+        (pipeline_source, out_dir / "impl" / "wave5" / "gpu", "NWB::Impl::Wave5"),
+        (host_source, out_dir / "impl" / "wave5", "NWB::Impl::Wave5"),
     ):
         comp_res = run_adhd_compiler(compiler, ['--input', str(inp), '--output', str(rel_out), '--namespace', ns, '--namespace-map', str(ns_map), '--include-dir', str(src_root), '--cpp-include-dir', str(out_dir)], cwd=work)
         if comp_res.returncode != 0:

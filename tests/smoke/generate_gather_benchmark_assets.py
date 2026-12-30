@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 
 LIT_R_N = "\r\n"
-LIT_N = "\n"
+LIT_LINE_FEED = "\n"
 LIT_UTF_8 = "utf-8"
 LIT_GENERATION_IDENTITY_JSON = "generation_identity.json"
 LIT_EMPTY = ", "
@@ -41,7 +41,7 @@ asset.parameters = {
 
 
 def crlf(text):
-    return text.replace(LIT_R_N, LIT_N).replace(LIT_N, LIT_R_N).encode(LIT_UTF_8)
+    return text.replace(LIT_R_N, LIT_LINE_FEED).replace(LIT_LINE_FEED, LIT_R_N).encode(LIT_UTF_8)
 
 
 def generated_contents(mesh_text):
@@ -61,7 +61,7 @@ def generated_contents(mesh_text):
         result[material_path + ".nwb"] = crlf(MATERIAL)
         scene_assets.append("project/" + mesh_path)
         scene_assets.append("project/" + material_path)
-    preload_lines = ("," + LIT_N).join(f'    "{item}"' for item in sorted(scene_assets))
+    preload_lines = ("," + LIT_LINE_FEED).join(f'    "{item}"' for item in sorted(scene_assets))
     scene_text = (
         "scene asset;\n\n"
         "renderer_gather_benchmark bench;\n"
@@ -95,7 +95,7 @@ def main(argv=None):
         parser.error("source assets collide with the reserved generation identity")
     expected = dict(contents)
     expected[LIT_GENERATION_IDENTITY_JSON] = (json.dumps({"schema": 1, "objects": 64, "templates": {str(path): hashlib.sha256(path.read_bytes()).hexdigest() for path in sources},
-        "files": {relative: hashlib.sha256(payload).hexdigest() for relative, payload in contents.items()}}, indent=2) + LIT_N).encode(LIT_UTF_8)
+        "files": {relative: hashlib.sha256(payload).hexdigest() for relative, payload in contents.items()}}, indent=2) + LIT_LINE_FEED).encode(LIT_UTF_8)
     existing = {path.relative_to(output).as_posix() for path in output.rglob("*") if path.is_file()}
     unexpected = sorted(existing - expected.keys())
     if unexpected:

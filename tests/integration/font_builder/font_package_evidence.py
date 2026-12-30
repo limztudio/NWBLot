@@ -22,8 +22,8 @@ LIT_SFNT_UINT16_BIG_ENDIAN = ">H"
 LIT_TABLES = "tables"
 LIT_UNITS_PER_EM = "units_per_em"
 LIT_WIDTH = "width"
-LIT_X = "x"
-LIT_Y = "y"
+LIT_GLYPH_X_KEY = "x"
+LIT_GLYPH_Y_KEY = "y"
 
 
 FONT_HEADER = struct.Struct("<IIIIII32s")
@@ -96,7 +96,7 @@ class FontPackageEvidence:
         glyphs = []
         for _ in range(glyph_count):
             values = GLYPH_RECORD.unpack_from(data, cursor)
-            glyphs.append({LIT_ID: values[0], LIT_GROUP: values[1], LIT_CHANNEL: values[2], LIT_X: values[3], LIT_Y: values[4], LIT_WIDTH: values[5], LIT_HEIGHT: values[6], LIT_PLANE_LEFT: values[7], LIT_PLANE_TOP: values[8], LIT_PLANE_RIGHT: values[9], LIT_PLANE_BOTTOM: values[10],
+            glyphs.append({LIT_ID: values[0], LIT_GROUP: values[1], LIT_CHANNEL: values[2], LIT_GLYPH_X_KEY: values[3], LIT_GLYPH_Y_KEY: values[4], LIT_WIDTH: values[5], LIT_HEIGHT: values[6], LIT_PLANE_LEFT: values[7], LIT_PLANE_TOP: values[8], LIT_PLANE_RIGHT: values[9], LIT_PLANE_BOTTOM: values[10],
                            LIT_ADVANCE_UNITS: values[11], LIT_DRAWABLE: values[12]})
             cursor += GLYPH_RECORD.size
         groups = []

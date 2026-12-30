@@ -36,8 +36,8 @@ struct NameSymbolResolverState{
 };
 
 
-inline constinit Atomic<b8> s_SymbolRecorderActive{ false };
-inline constinit Atomic<b8> s_SymbolResolverActive{ false };
+inline constinit Atomic<b8> g_SymbolRecorderActive{ false };
+inline constinit Atomic<b8> g_SymbolResolverActive{ false };
 
 [[nodiscard]] inline MallocMutex& SymbolRecorderMutex()noexcept{
     static MallocMutex s_Mutex;
@@ -50,11 +50,11 @@ inline constinit Atomic<b8> s_SymbolResolverActive{ false };
 }
 
 [[nodiscard]] inline Atomic<b8>& SymbolRecorderActive()noexcept{
-    return s_SymbolRecorderActive;
+    return g_SymbolRecorderActive;
 }
 
 [[nodiscard]] inline Atomic<b8>& SymbolResolverActive()noexcept{
-    return s_SymbolResolverActive;
+    return g_SymbolResolverActive;
 }
 
 [[nodiscard]] inline NameSymbolRecorderState& SymbolRecorderState()noexcept{
@@ -142,7 +142,7 @@ inline void SetNameSymbolResolveCallback(const NameSymbolResolveCallback callbac
 
 template<typename CharT>
 FOUNDATION_NOINLINE inline void RecordNameSymbolTextSlow(const NameHash& hash, const BasicStringView<CharT> text){
-    if(!s_SymbolRecorderActive.load(MemoryOrder::acquire) || IsZeroHash(hash))
+    if(!g_SymbolRecorderActive.load(MemoryOrder::acquire) || IsZeroHash(hash))
         return;
 
     b8& inProgress = SymbolRecordInProgress();
@@ -180,7 +180,7 @@ FOUNDATION_NOINLINE inline void RecordNameSymbolTextSlow(const NameHash& hash, c
 
 template<typename CharT>
 FOUNDATION_INLINE void RecordNameSymbolText(const NameHash& hash, const BasicStringView<CharT> text){
-    if(!s_SymbolRecorderActive.load(MemoryOrder::relaxed)) [[likely]]
+    if(!g_SymbolRecorderActive.load(MemoryOrder::relaxed)) [[likely]]
         return;
     RecordNameSymbolTextSlow(hash, text);
 }

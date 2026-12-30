@@ -1,0 +1,62 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/particles/batch.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class ParticleStatistics{
+    public u64 births = 0u;
+    public u64 rejected = 0u;
+    public u64 alive = 0u;
+    public u64 burstMessages = 0u;
+    public u64 stepMessages = 0u;
+    public u64 excessEmissions = 0u;
+    public u64 cpuParticles = 0u;
+}
+
+interface IParticleBatch{
+    void advance(const ParticleBatchPlan plan, const f32 dt, mut World world, mut ParticleStatistics stats);
+    b8 copyParticles(mut Vector<Particle> output);
+}
+
+class ParticleBatch<S, E, Driver : IParticleDriver<S, E>> : IParticleBatch{
+    public void advance(const ParticleBatchPlan plan, const f32 dt, mut World world, mut ParticleStatistics stats)override{
+        u32 eventSlots = 0u;
+        if(this.m_driver.writesEvents())
+            eventSlots = plan.work;
+        this.m_cpu.prepare(plan.survivors, eventSlots);
+        if(plan.work > 0u)
+            this.m_driver.runCpu(plan, dt, this.m_cpu);
+        this.m_cpu.commit();
+        stats.cpuParticles += plan.work;
+        for(u32 i = 0u; i < eventSlots; ++i){
+            const u32 count = this.m_cpu.counts[i];
+            if(count == 0u)
+                continue;
+            world.postMessage(this.m_cpu.payloads[i]);
+            ++stats.stepMessages;
+            stats.excessEmissions += count - 1u;
+        }
+    }
+
+    public b8 copyParticles(mut Vector<Particle> output)override{
+        return TryCopyVector<Particle>(output, Span<Particle>(this.m_cpu.current));
+    }
+
+
+    private Driver m_driver;
+    private ParticleCpuBuffers<S, E> m_cpu;
+}
+
+class ParticleBinding : MoveOnly{
+    public UniquePtr<IParticleBatch> batch;
+    public ParticleBatchPlan plan;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

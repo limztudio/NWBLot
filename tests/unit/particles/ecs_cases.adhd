@@ -1,0 +1,219 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "programs.adhd"
+
+#include <tests/common/ecs_test_world.adhd>
+#include <tests/common/gtest_macros.adhd>
+
+#include <impl/ecs_particles/system.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const Name s_Impact = "particles/test/impact";
+const Name s_Drift = "particles/test/drift";
+const Name s_Flash = "particles/test/flash";
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyPartialBurstPostsOnceAndOnlyOnNextTick(){
+    EcsTestWorld test;
+    mut ParticleSystem particles = test.world.addSystem<ParticleSystem>(test.world);
+    ASSERT_TRUE(particles.registerMotion<f32, Drift>(s_Drift));
+    EXPECT_FALSE(particles.registerProgram<ImpactState, Shake, Impact>(s_Drift));
+    Entity entity = test.world.createEntity();
+    const ParticleEmitterHandle emitter(entity.id(), entity.addComponentWithId<ParticleEmitterComponent>());
+    const Optional<mut ParticleEmitterComponent> component = entity.borrowComponentById<ParticleEmitterComponent>(emitter.instance);
+    ASSERT_TRUE(component.has_value());
+    mut ParticleEmitterComponent config = component.value();
+    config.program = s_Drift;
+    config.capacity = 10000u;
+    config.speed = 2.0f;
+    Shake shake;
+    shake.id = 7u;
+    EXPECT_FALSE(particles.burst(emitter, 0u, shake));
+    ASSERT_TRUE(particles.burst(emitter, 9999u));
+    ASSERT_TRUE(particles.burst(emitter, 50u, shake));
+    shake.id = 8u;
+    ASSERT_TRUE(particles.burst(emitter, 1u, shake));
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(test.world.messageCount<Shake>(), 0u);
+    EXPECT_EQ(particles.statistics().births, 10000u);
+    EXPECT_EQ(particles.statistics().rejected, 50u);
+    EXPECT_EQ(particles.statistics().burstMessages, 1u);
+    EXPECT_EQ(config.liveCount(), 10000u);
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(test.world.messageCount<Shake>(), 1u);
+    u32 first = 0u;
+    u32 second = 0u;
+    test.world.consumeMessages<Shake>(lambda[mut first](const Shake event) -> void{ first += event.id; });
+    test.world.consumeMessages<Shake>(lambda[mut second](const Shake event) -> void{ second += event.id; });
+    EXPECT_EQ(first, 7u);
+    EXPECT_EQ(second, 7u);
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(test.world.messageCount<Shake>(), 0u);
+}
+
+void VerifyRebindingCancelsQueuedRequestsAndKeepsNeighbors(){
+    EcsTestWorld test;
+    mut ParticleSystem particles = test.world.addSystem<ParticleSystem>(test.world);
+    ASSERT_TRUE(particles.registerMotion<f32, Drift>(s_Drift));
+    ASSERT_TRUE(particles.registerProgram<u32, Pulse, Flash>(s_Flash));
+    Entity entity = test.world.createEntity();
+    const ParticleEmitterHandle first(entity.id(), entity.addComponentWithId<ParticleEmitterComponent>());
+    const ParticleEmitterHandle second(entity.id(), entity.addComponentWithId<ParticleEmitterComponent>());
+    const Optional<mut ParticleEmitterComponent> a = entity.borrowComponentById<ParticleEmitterComponent>(first.instance);
+    const Optional<mut ParticleEmitterComponent> b = entity.borrowComponentById<ParticleEmitterComponent>(second.instance);
+    ASSERT_TRUE(a.has_value() && b.has_value());
+    a.value().program = s_Drift;
+    b.value().program = s_Drift;
+    b.value().speed = 8.0f;
+    b.value().capacity = 1u;
+    ASSERT_TRUE(particles.burst(first, 3u));
+    ASSERT_TRUE(particles.burst(second, u32.max));
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(particles.statistics().rejected, u32.max - 1u);
+    ASSERT_TRUE(particles.burst(first, 1u, Shake()));
+    a.value().program = s_Flash;
+    b.value().enabled = false;
+    EXPECT_FALSE(particles.burst(second, 1u));
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(particles.statistics().rejected, 1u);
+    EXPECT_EQ(particles.statistics().burstMessages, 0u);
+    Vector<Particle> snapshot;
+    ASSERT_TRUE(particles.copyParticles(s_Drift, snapshot));
+    ASSERT_EQ(snapshot.size(), 1u);
+    EXPECT_EQ(snapshot[0u].size, 4.0f);
+    EXPECT_EQ(snapshot[0u].step, 2u);
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(test.world.messageCount<Shake>(), 0u);
+    EXPECT_EQ(test.world.messageCount<Pulse>(), 0u);
+}
+
+void VerifyExpiredRangeKeepsMessageAfterEmitterRemoval(){
+    EcsTestWorld test;
+    mut ParticleSystem particles = test.world.addSystem<ParticleSystem>(test.world);
+    ASSERT_TRUE(particles.registerProgram<ImpactState, Shake, Impact>(s_Impact));
+    Entity entity = test.world.createEntity();
+    entity.addComponent<TransformComponent>().position = f32x4(0.0f, 5.0f, 0.0f, 1.0f);
+    const ParticleEmitterHandle emitter(entity.id(), entity.addComponentWithId<ParticleEmitterComponent>());
+    const Optional<mut ParticleEmitterComponent> component = entity.borrowComponentById<ParticleEmitterComponent>(emitter.instance);
+    ASSERT_TRUE(component.has_value());
+    mut ParticleEmitterComponent config = component.value();
+    config.program = s_Impact;
+    config.speed = 4.0f;
+    config.lifetime = 0.5f;
+    ASSERT_TRUE(particles.burst(emitter, 3u));
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    config.lifetime = 1.0f;
+    ASSERT_TRUE(particles.burst(emitter, 1u));
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(particles.statistics().stepMessages, 3u);
+    EXPECT_EQ(particles.statistics().alive, 1u);
+    Vector<Particle> snapshot;
+    ASSERT_TRUE(particles.copyParticles(s_Impact, snapshot));
+    ASSERT_EQ(snapshot.size(), 1u);
+    EXPECT_EQ(snapshot[0u].id, 3u);
+    EXPECT_EQ(snapshot[0u].position.y, 6.0f);
+    ASSERT_TRUE(entity.removeComponentById<ParticleEmitterComponent>(emitter.instance));
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(test.world.messageCount<Shake>(), 3u);
+    u32 order = 0u;
+    f32 sum = 0.0f;
+    test.world.consumeMessages<Shake>(lambda[mut order, mut sum](const Shake event) -> void{
+        order = order * 10u + event.id + 1u;
+        sum += event.strength;
+    });
+    EXPECT_EQ(order, 123u);
+    EXPECT_EQ(sum, 21.0f);
+    ASSERT_TRUE(particles.copyParticles(s_Impact, snapshot));
+    EXPECT_TRUE(snapshot.empty());
+}
+
+void VerifyStaleBurstHandleCannotTargetReusedSlot(){
+    EcsTestWorld test;
+    mut ParticleSystem particles = test.world.addSystem<ParticleSystem>(test.world);
+    ASSERT_TRUE(particles.registerMotion<f32, Drift>(s_Drift));
+    Entity entity = test.world.createEntity();
+    const ParticleEmitterHandle stale(entity.id(), entity.addComponentWithId<ParticleEmitterComponent>());
+    const Optional<mut ParticleEmitterComponent> staleConfig = entity.borrowComponentById<ParticleEmitterComponent>(stale.instance);
+    ASSERT_TRUE(staleConfig.has_value());
+    staleConfig.value().program = s_Drift;
+    const ParticleEmitterHandle neighbor(entity.id(), entity.addComponentWithId<ParticleEmitterComponent>());
+    const Optional<mut ParticleEmitterComponent> neighborConfig = entity.borrowComponentById<ParticleEmitterComponent>(neighbor.instance);
+    ASSERT_TRUE(neighborConfig.has_value());
+    neighborConfig.value().program = s_Drift;
+    ASSERT_TRUE(particles.burst(stale, 4u, Shake()));
+    ASSERT_TRUE(particles.burst(neighbor, 2u));
+    ASSERT_TRUE(entity.removeComponentById<ParticleEmitterComponent>(stale.instance));
+    const ParticleEmitterHandle next(entity.id(), entity.addComponentWithId<ParticleEmitterComponent>());
+    const Optional<mut ParticleEmitterComponent> nextConfig = entity.borrowComponentById<ParticleEmitterComponent>(next.instance);
+    ASSERT_TRUE(nextConfig.has_value());
+    nextConfig.value().program = s_Drift;
+    EXPECT_EQ(stale.instance.slotIndex, next.instance.slotIndex);
+    EXPECT_FALSE(particles.burst(stale, 1u));
+    ASSERT_TRUE(particles.burst(next, 3u));
+    ASSERT_TRUE(test.world.tick(0.125f).has_value());
+    EXPECT_EQ(particles.statistics().alive, 5u);
+    const Optional<mut ParticleEmitterComponent> surviving = entity.borrowComponentById<ParticleEmitterComponent>(neighbor.instance);
+    ASSERT_TRUE(surviving.has_value());
+    EXPECT_EQ(surviving.value().liveCount(), 2u);
+    EXPECT_EQ(nextConfig.value().liveCount(), 3u);
+    entity.destroy();
+    Entity replacement = test.world.createEntity();
+    EXPECT_EQ(next.entity.index(), replacement.id().index());
+    EXPECT_FALSE(particles.burst(next, 9u));
+    ASSERT_TRUE(test.world.tick(0.125f).has_value());
+    EXPECT_EQ(test.world.messageCount<Shake>(), 0u);
+    EXPECT_EQ(particles.statistics().alive, 0u);
+}
+
+void VerifyFractionalCreditAndZeroDeltaDoNotRepeatEvents(){
+    EcsTestWorld test;
+    mut ParticleSystem particles = test.world.addSystem<ParticleSystem>(test.world);
+    ASSERT_TRUE(particles.registerProgram<u32, Pulse, Flash>(s_Flash));
+    Entity entity = test.world.createEntity();
+    const ParticleEmitterHandle emitter(entity.id(), entity.addComponentWithId<ParticleEmitterComponent>());
+    const Optional<mut ParticleEmitterComponent> component = entity.borrowComponentById<ParticleEmitterComponent>(emitter.instance);
+    ASSERT_TRUE(component.has_value());
+    mut ParticleEmitterComponent config = component.value();
+    config.program = s_Flash;
+    config.rate = 2.0f;
+    config.lifetime = 0.25f;
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(particles.statistics().births, 0u);
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(particles.statistics().births, 1u);
+    EXPECT_EQ(particles.statistics().excessEmissions, 1u);
+    EXPECT_EQ(config.liveCount(), 0u);
+    ASSERT_TRUE(test.world.tick(0.0f).has_value());
+    EXPECT_EQ(test.world.messageCount<Pulse>(), 1u);
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(test.world.messageCount<Pulse>(), 0u);
+    EXPECT_EQ(particles.statistics().births, 0u);
+    ASSERT_TRUE(particles.burst(emitter, 1u, Shake()));
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    test.world.clear();
+    ASSERT_TRUE(test.world.tick(0.25f).has_value());
+    EXPECT_EQ(test.world.messageCount<Pulse>(), 0u);
+    EXPECT_EQ(test.world.messageCount<Shake>(), 0u);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(Particles, PartialBurstPostsOnceAndOnlyOnNextTick, VerifyPartialBurstPostsOnceAndOnlyOnNextTick)
+NWB_ADHD_GTEST(Particles, RebindingCancelsQueuedRequestsAndKeepsNeighbors, VerifyRebindingCancelsQueuedRequestsAndKeepsNeighbors)
+NWB_ADHD_GTEST(Particles, ExpiredRangeKeepsMessageAfterEmitterRemoval, VerifyExpiredRangeKeepsMessageAfterEmitterRemoval)
+NWB_ADHD_GTEST(Particles, StaleBurstHandleCannotTargetReusedSlot, VerifyStaleBurstHandleCannotTargetReusedSlot)
+NWB_ADHD_GTEST(Particles, FractionalCreditAndZeroDeltaDoNotRepeatEvents, VerifyFractionalCreditAndZeroDeltaDoNotRepeatEvents)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

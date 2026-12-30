@@ -1,0 +1,91 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class ParticleEmitterHandle{
+    public ParticleEmitterHandle(){
+        this.entity = s_InvalidEntityId;
+        this.instance = s_InvalidComponentInstanceId;
+    }
+    public ParticleEmitterHandle(const EntityID entity, const ComponentInstanceId instance){
+        this.entity = entity;
+        this.instance = instance;
+    }
+
+
+    public EntityID entity;
+    public ComponentInstanceId instance;
+}
+
+interface IParticleBurstMessage{
+    void publish(mut World world)const;
+}
+
+class ParticleBurstMessage<E> : IParticleBurstMessage{
+    public ParticleBurstMessage(const E value){
+        this.m_value = value;
+    }
+
+
+    public void publish(mut World world)const override{
+        world.postMessage(this.m_value);
+    }
+
+
+    private E m_value;
+}
+
+class ParticleBurst : MoveOnly{
+    public Name program = s_NameNone;
+    public u32 count = 0u;
+    public UniquePtr<IParticleBurstMessage> message;
+}
+
+class ParticleCohort{
+    public f64 remaining = 0.0;
+    public f32 lifetime = 0.0f;
+    public u32 source = 0u;
+    public u32 count = 0u;
+}
+
+[component("particle_emitter", multiple), friend(ParticleSystem)]
+class ParticleEmitterComponent{
+    public u32 liveCount()const{ return this.m_live; }
+
+
+    public Name program = s_NameNone;
+    public b8 enabled = true;
+    public u32 capacity = 1024u;
+    public u32 seed = 0u;
+    public f32 rate = 0.0f;
+    public f32 lifetime = 1.0f;
+    public f32 speed = 1.0f;
+    public f32 coneAngle = 0.0f;
+
+
+    private Name m_bound = s_NameNone;
+    private usize m_batch = usize.max;
+    private u32 m_nextId = 0u;
+    private u32 m_live = 0u;
+    private f64 m_credit = 0.0;
+    private b8 m_reportedInvalid = false;
+    private Vector<ParticleBurst> m_bursts;
+    private Vector<ParticleCohort> m_cohorts;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 ValidParticleEmitter(const ParticleEmitterComponent emitter){
+    const VectorSingle parameters(emitter.rate, emitter.lifetime, emitter.speed, emitter.coneAngle);
+    return
+        emitter.program != s_NameNone && emitter.capacity > 0u && IsFinite(parameters)
+        && emitter.rate >= 0.0f && emitter.lifetime > 0.0f && emitter.speed >= 0.0f
+        && emitter.coneAngle >= 0.0f && emitter.coneAngle <= 3.14159265f
+    ;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

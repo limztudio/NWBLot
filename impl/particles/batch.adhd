@@ -1,0 +1,84 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "simulation.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ParticleParallelWork = 1024u;
+const u32 s_ParticleMaxBatchWork = 65535u * 64u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class ParticleBatchPlan{
+    public void beginStep(){
+        this.remainingBirths = s_ParticleMaxBatchWork - this.survivors;
+        this.groups.clear();
+        this.work = 0u;
+        this.survivors = 0u;
+    }
+
+
+    public Vector<NwbParticleGroup> groups;
+    public u32 remainingBirths = 0u;
+    public u32 work = 0u;
+    public u32 survivors = 0u;
+}
+
+class ParticleCpuBuffers<S, E>{
+    public void prepare(const u32 survivors, const u32 eventSlots){
+        this.next.resize(survivors);
+        this.nextStates.resize(survivors);
+        this.payloads.resize(eventSlots);
+        this.counts.resize(eventSlots);
+    }
+
+    public void commit(){
+        this.current.swap(this.next);
+        this.states.swap(this.nextStates);
+    }
+
+
+    public Vector<Particle> current;
+    public Vector<Particle> next;
+    public Vector<S> states;
+    public Vector<S> nextStates;
+    public Vector<E> payloads;
+    public Vector<u32> counts;
+}
+
+interface IParticleDriver<S, E>{
+    b8 writesEvents()const;
+    void runCpu(const ParticleBatchPlan plan, const f32 dt, mut ParticleCpuBuffers<S, E> buffers)const;
+}
+
+class ParticleEventDriver<S, E, Program : IParticleProgram<S, E>> : IParticleDriver<S, E>{
+    public b8 writesEvents()const override{ return true; }
+
+    public void runCpu(const ParticleBatchPlan plan, const f32 dt, mut ParticleCpuBuffers<S, E> buffers)const override{
+        if(plan.work >= s_ParticleParallelWork)
+            GpuRunCpuParallel(NwbParticleStep<S, E, Program>, plan.work, dt, plan.groups, buffers.current, buffers.states, buffers.next, buffers.nextStates, buffers.payloads, buffers.counts);
+        else
+            GpuRunCpu(NwbParticleStep<S, E, Program>, plan.work, dt, plan.groups, buffers.current, buffers.states, buffers.next, buffers.nextStates, buffers.payloads, buffers.counts);
+    }
+}
+
+class ParticleMotionDriver<S, Program : IParticleProgram<S, NoParticleEvent>> : IParticleDriver<S, NoParticleEvent>{
+    public b8 writesEvents()const override{ return false; }
+
+    public void runCpu(const ParticleBatchPlan plan, const f32 dt, mut ParticleCpuBuffers<S, NoParticleEvent> buffers)const override{
+        if(plan.work >= s_ParticleParallelWork)
+            GpuRunCpuParallel(NwbParticleMotion<S, Program>, plan.work, dt, plan.groups, buffers.current, buffers.states, buffers.next, buffers.nextStates);
+        else
+            GpuRunCpu(NwbParticleMotion<S, Program>, plan.work, dt, plan.groups, buffers.current, buffers.states, buffers.next, buffers.nextStates);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -1,0 +1,175 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "system.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<void, CpuTaskAdmissionError> ParticleSystem::update(mut World world, const f32 delta){
+    if(!IsFinite(delta) || delta <= 0.0f)
+        return Expected<void, CpuTaskAdmissionError>();
+    this.m_statistics = ParticleStatistics();
+    for(mut ParticleBinding binding : this.m_bindings)
+        binding.plan.beginStep();
+    mut ParticleSystem system = this;
+    world.view<ParticleEmitterComponent>().each(lambda[mut system, const delta](const EntityID entity, mut ParticleEmitterComponent emitter) -> void{
+        system.collect(entity, delta, emitter);
+    });
+    for(mut ParticleBinding binding : this.m_bindings){
+        binding.batch.deref().advance(binding.plan, delta, world, this.m_statistics);
+        this.m_statistics.alive += binding.plan.survivors;
+    }
+    return Expected<void, CpuTaskAdmissionError>();
+}
+
+b8 ParticleSystem::addBinding(const Name name, mut UniquePtr<IParticleBatch> batch){
+    if(!batch.valid() || !this.m_indices.try_emplace(name, this.m_bindings.size()).second)
+        return false;
+    AppendArenaElement<ParticleBinding>(this.m_bindings);
+    MoveInto<UniquePtr<IParticleBatch>>(this.m_bindings[this.m_bindings.size() - 1u].batch, batch);
+    return true;
+}
+
+b8 ParticleSystem::enqueue(const ParticleEmitterHandle emitter, const u32 count, mut UniquePtr<IParticleBurstMessage> message){
+    if(count == 0u || !this.m_world.alive(emitter.entity))
+        return false;
+    const Optional<mut ParticleEmitterComponent> found = this.m_world.borrowComponentById<ParticleEmitterComponent>(emitter.entity, emitter.instance);
+    if(!found.has_value() || !found.value().enabled || !ValidParticleEmitter(found.value()) || !this.m_indices.contains(found.value().program))
+        return false;
+    ParticleBurst request;
+    request.program = found.value().program;
+    request.count = count;
+    MoveInto<UniquePtr<IParticleBurstMessage>>(request.message, message);
+    AppendOwned<ParticleBurst>(found.value().m_bursts, request);
+    return true;
+}
+
+void ParticleSystem::collect(const EntityID entity, const f32 dt, mut ParticleEmitterComponent emitter){
+    if(emitter.program != emitter.m_bound){
+        emitter.m_cohorts.clear();
+        emitter.m_credit = 0.0;
+        emitter.m_live = 0u;
+        emitter.m_batch = usize.max;
+        emitter.m_bound = emitter.program;
+        emitter.m_reportedInvalid = false;
+    }
+    if(emitter.m_batch == usize.max){
+        const auto found = this.m_indices.find(emitter.program);
+        if(found == this.m_indices.end()){
+            if(!emitter.m_reportedInvalid && emitter.enabled)
+                warning("Particle emitter on entity {} has no registered program '{}'", entity.id, emitter.program.resolvedText());
+            emitter.m_reportedInvalid = emitter.enabled;
+            emitter.m_bursts.clear();
+            return;
+        }
+        emitter.m_batch = found.value();
+    }
+    mut ParticleBatchPlan plan = this.m_bindings[emitter.m_batch].plan;
+    const u32 liveBeforeStep = emitter.m_live;
+    this.advanceCohorts(dt, emitter, plan);
+    if(!emitter.enabled || !ValidParticleEmitter(emitter)){
+        if(emitter.enabled && !emitter.m_reportedInvalid)
+            warning("Particle emitter on entity {} has invalid emission parameters", entity.id);
+        emitter.m_reportedInvalid = emitter.enabled;
+        emitter.m_bursts.clear();
+        return;
+    }
+    emitter.m_reportedInvalid = false;
+    u32 available = 0u;
+    if(emitter.capacity > liveBeforeStep)
+        available = emitter.capacity - liveBeforeStep;
+    const u32 born = this.admit(dt, Min(available, plan.remainingBirths), emitter);
+    if(born == 0u)
+        return;
+
+    NwbParticleGroup group;
+    group.first = plan.work;
+    group.firstId = emitter.m_nextId;
+    group.lifetime = emitter.lifetime;
+    group.speed = emitter.speed;
+    group.coneCos = Cos(emitter.coneAngle);
+    group.seed = emitter.seed;
+    const Optional<const TransformComponent> transform = this.m_world.borrowComponent<TransformComponent>(entity);
+    if(transform.has_value()){
+        const VectorSingle position(transform.value().position);
+        const VectorSingle rotation(transform.value().rotation);
+        const f32 lengthSquared = Dot(rotation, rotation);
+        if(IsFinite(position))
+            group.origin = f32x4(VectorSingle(position.xyz, 1.0f));
+        if(IsFinite(lengthSquared) && lengthSquared > 1.0e-12f)
+            group.orientation = f32x4(rotation * Rsqrt(lengthSquared));
+    }
+    group.destination = u32.max;
+    if(emitter.lifetime > dt){
+        group.destination = plan.survivors;
+        ParticleCohort cohort;
+        cohort.remaining = cast<f64>(emitter.lifetime) - cast<f64>(dt);
+        cohort.lifetime = emitter.lifetime;
+        cohort.source = group.destination;
+        cohort.count = born;
+        emitter.m_cohorts.push_back(cohort);
+        emitter.m_live += born;
+        plan.survivors += born;
+    }
+    emitter.m_nextId += born;
+    plan.remainingBirths -= born;
+    plan.work += born;
+    plan.groups.push_back(group);
+    this.m_statistics.births += born;
+}
+
+void ParticleSystem::advanceCohorts(const f32 dt, mut ParticleEmitterComponent emitter, mut ParticleBatchPlan plan){
+    usize write = 0u;
+    for(usize i = 0u; i < emitter.m_cohorts.size(); ++i){
+        ParticleCohort cohort = emitter.m_cohorts[i];
+        NwbParticleGroup group;
+        group.first = plan.work;
+        group.source = cohort.source;
+        group.lifetime = cohort.lifetime;
+        cohort.remaining -= cast<f64>(dt);
+        if(cohort.remaining <= 0.0){
+            group.destination = u32.max;
+            emitter.m_live -= cohort.count;
+        }
+        else{
+            group.destination = plan.survivors;
+            cohort.source = group.destination;
+            plan.survivors += cohort.count;
+            emitter.m_cohorts[write] = cohort;
+            ++write;
+        }
+        plan.work += cohort.count;
+        plan.groups.push_back(group);
+    }
+    emitter.m_cohorts.resize(write);
+}
+
+u32 ParticleSystem::admit(const f32 dt, const u32 available, mut ParticleEmitterComponent emitter){
+    u32 born = 0u;
+    for(const ParticleBurst request : emitter.m_bursts){
+        u32 accepted = 0u;
+        if(request.program == emitter.program)
+            accepted = Min(request.count, available - born);
+        if(accepted > 0u && request.message.valid()){
+            request.message.deref().publish(this.m_world);
+            ++this.m_statistics.burstMessages;
+        }
+        born += accepted;
+        this.m_statistics.rejected += request.count - accepted;
+    }
+    emitter.m_bursts.clear();
+    const f64 requested = emitter.m_credit + cast<f64>(emitter.rate) * cast<f64>(dt);
+    const f64 whole = Floor(requested);
+    emitter.m_credit = requested - whole;
+    const u32 rateCount = cast<u32>(Min(whole, cast<f64>(u32.max)));
+    const u32 accepted = Min(rateCount, available - born);
+    this.m_statistics.rejected += rateCount - accepted;
+    return born + accepted;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

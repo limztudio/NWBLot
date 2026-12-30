@@ -1,0 +1,76 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "batch.adhd"
+#include "components.adhd"
+
+#include <impl/ecs_scene/components.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[system("particles")]
+class ParticleSystem{
+    public ParticleSystem(mut World world){
+        this.m_world = world;
+        this.readAccess<TransformComponent>();
+        this.writeAccess<ParticleEmitterComponent>();
+    }
+
+
+    public b8 registerProgram<S, E, Program : IParticleProgram<S, E>>(const Name name){
+        if(name == s_NameNone || this.m_indices.contains(name))
+            return false;
+        UniquePtr<IParticleBatch> batch = MakeUnique<ParticleBatch<S, E, ParticleEventDriver<S, E, Program>>>(this.m_world.arena());
+        return this.addBinding(name, batch);
+    }
+
+    public b8 registerMotion<S, Program : IParticleProgram<S, NoParticleEvent>>(const Name name){
+        if(name == s_NameNone || this.m_indices.contains(name))
+            return false;
+        UniquePtr<IParticleBatch> batch = MakeUnique<ParticleBatch<S, NoParticleEvent, ParticleMotionDriver<S, Program>>>(this.m_world.arena());
+        return this.addBinding(name, batch);
+    }
+
+    public b8 burst(const ParticleEmitterHandle emitter, const u32 count){
+        UniquePtr<IParticleBurstMessage> message;
+        return this.enqueue(emitter, count, message);
+    }
+
+    public b8 burst<E>(const ParticleEmitterHandle emitter, const u32 count, const E value){
+        UniquePtr<IParticleBurstMessage> message = MakeUnique<ParticleBurstMessage<E>>(value);
+        if(!message.valid())
+            return false;
+        return this.enqueue(emitter, count, message);
+    }
+
+    public b8 copyParticles(const Name program, mut Vector<Particle> output){
+        const auto found = this.m_indices.find(program);
+        if(found == this.m_indices.end())
+            return false;
+        return this.m_bindings[found.value()].batch.deref().copyParticles(output);
+    }
+
+    public const ParticleStatistics statistics()const{ return this.m_statistics; }
+
+    public Expected<void, CpuTaskAdmissionError> update(mut World world, const f32 delta);
+
+
+    private b8 addBinding(const Name name, mut UniquePtr<IParticleBatch> batch);
+    private b8 enqueue(const ParticleEmitterHandle emitter, const u32 count, mut UniquePtr<IParticleBurstMessage> message);
+    private void collect(const EntityID entity, const f32 dt, mut ParticleEmitterComponent emitter);
+    private void advanceCohorts(const f32 dt, mut ParticleEmitterComponent emitter, mut ParticleBatchPlan plan);
+    private u32 admit(const f32 dt, const u32 available, mut ParticleEmitterComponent emitter);
+
+
+    private mut World m_world;
+    private HashMap<Name, usize> m_indices;
+    private Vector<ParticleBinding> m_bindings;
+    private ParticleStatistics m_statistics;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

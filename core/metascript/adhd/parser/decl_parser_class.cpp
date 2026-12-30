@@ -25,11 +25,8 @@ NWB_ADHD_BEGIN
 namespace __hidden_adhd_decl_parser_class{
 
 
-[[nodiscard]] b8 ParseStringAttrArg(const ParsedAttributeArg& arg, MStringView& outValue)noexcept{
-    if(arg.kind != TokenType::StringLiteral || arg.text.empty())
-        return false;
-    outValue = arg.text;
-    return true;
+[[nodiscard]] b8 IsNonemptyStringArgument(const ParsedAttributeArg& arg)noexcept{
+    return arg.kind == TokenType::StringLiteral && !arg.text.empty();
 }
 
 [[nodiscard]] Expected<u32> ParseUnsignedU32AttrArg(const ParsedAttributeArg& arg)noexcept{
@@ -157,12 +154,11 @@ namespace __hidden_adhd_decl_parser_class{
                     cursor.error(attr.line, attr.column, "duplicate primitive type in '[topology(...)]'");
                     return false;
                 }
-                MStringView primText;
-                if(!ParseStringAttrArg(arg, primText) || !BuiltinTypeSemantics::IsValidRhiPrimitiveType(primText)){
+                if(!IsNonemptyStringArgument(arg) || !BuiltinTypeSemantics::IsValidRhiPrimitiveType(arg.text)){
                     cursor.error(attr.line, attr.column, "invalid RHI primitive type in '[topology(...)]'");
                     return false;
                 }
-                ps.primitiveType = primText;
+                ps.primitiveType = arg.text;
                 seenPrim = true;
             }
             else if(arg.name == "patch_control_points"){
@@ -209,21 +205,19 @@ namespace __hidden_adhd_decl_parser_class{
             u32 bit = 0u;
             if(arg.name == "fill"){
                 bit = 1u << 0u;
-                MStringView s;
-                if(!ParseStringAttrArg(arg, s) || !BuiltinTypeSemantics::IsValidRhiRasterFillMode(s)){
+                if(!IsNonemptyStringArgument(arg) || !BuiltinTypeSemantics::IsValidRhiRasterFillMode(arg.text)){
                     cursor.error(attr.line, attr.column, "'raster(fill = ...)' expects \"Solid\" or \"Wireframe\"");
                     return false;
                 }
-                ps.fillMode = s;
+                ps.fillMode = arg.text;
             }
             else if(arg.name == "cull"){
                 bit = 1u << 1u;
-                MStringView s;
-                if(!ParseStringAttrArg(arg, s) || !BuiltinTypeSemantics::IsValidRhiRasterCullMode(s)){
+                if(!IsNonemptyStringArgument(arg) || !BuiltinTypeSemantics::IsValidRhiRasterCullMode(arg.text)){
                     cursor.error(attr.line, attr.column, "'raster(cull = ...)' expects \"Back\", \"Front\", or \"None\"");
                     return false;
                 }
-                ps.cullMode = s;
+                ps.cullMode = arg.text;
             }
             else if(arg.name == "front_ccw"){
                 bit = 1u << 2u;
@@ -284,22 +278,18 @@ namespace __hidden_adhd_decl_parser_class{
             return false;
         }
         u32 seenMask = 0u;
-        const auto parseStencilOpArg = [&](const ParsedAttributeArg& arg, MStringView& outOp) -> b8{
-            MStringView s;
-            if(!ParseStringAttrArg(arg, s) || !BuiltinTypeSemantics::IsValidRhiStencilOp(s)){
+        const auto validateStencilOperation = [&](const ParsedAttributeArg& arg) -> b8{
+            if(!IsNonemptyStringArgument(arg) || !BuiltinTypeSemantics::IsValidRhiStencilOp(arg.text)){
                 cursor.error(attr.line, attr.column, "invalid RHI StencilOp in '[depth_stencil(...)]'");
                 return false;
             }
-            outOp = s;
             return true;
         };
-        const auto parseCmpFuncArg = [&](const ParsedAttributeArg& arg, MStringView& outFunc) -> b8{
-            MStringView s;
-            if(!ParseStringAttrArg(arg, s) || !BuiltinTypeSemantics::IsValidRhiComparisonFunc(s)){
+        const auto validateComparison = [&](const ParsedAttributeArg& arg) -> b8{
+            if(!IsNonemptyStringArgument(arg) || !BuiltinTypeSemantics::IsValidRhiComparisonFunc(arg.text)){
                 cursor.error(attr.line, attr.column, "invalid RHI ComparisonFunc in '[depth_stencil(...)]'");
                 return false;
             }
-            outFunc = s;
             return true;
         };
         for(const ParsedAttributeArg& arg : attr.arguments){
@@ -324,8 +314,9 @@ namespace __hidden_adhd_decl_parser_class{
             }
             else if(arg.name == "func"){
                 bit = 1u << 2u;
-                if(!parseCmpFuncArg(arg, ps.depthFunc))
+                if(!validateComparison(arg))
                     return false;
+                ps.depthFunc = arg.text;
             }
             else if(arg.name == "stencil"){
                 bit = 1u << 3u;
@@ -370,43 +361,51 @@ namespace __hidden_adhd_decl_parser_class{
             }
             else if(arg.name == "front_fail"){
                 bit = 1u << 8u;
-                if(!parseStencilOpArg(arg, ps.frontFaceStencil.failOp))
+                if(!validateStencilOperation(arg))
                     return false;
+                ps.frontFaceStencil.failOp = arg.text;
             }
             else if(arg.name == "front_depth_fail"){
                 bit = 1u << 9u;
-                if(!parseStencilOpArg(arg, ps.frontFaceStencil.depthFailOp))
+                if(!validateStencilOperation(arg))
                     return false;
+                ps.frontFaceStencil.depthFailOp = arg.text;
             }
             else if(arg.name == "front_pass"){
                 bit = 1u << 10u;
-                if(!parseStencilOpArg(arg, ps.frontFaceStencil.passOp))
+                if(!validateStencilOperation(arg))
                     return false;
+                ps.frontFaceStencil.passOp = arg.text;
             }
             else if(arg.name == "front_func"){
                 bit = 1u << 11u;
-                if(!parseCmpFuncArg(arg, ps.frontFaceStencil.stencilFunc))
+                if(!validateComparison(arg))
                     return false;
+                ps.frontFaceStencil.stencilFunc = arg.text;
             }
             else if(arg.name == "back_fail"){
                 bit = 1u << 12u;
-                if(!parseStencilOpArg(arg, ps.backFaceStencil.failOp))
+                if(!validateStencilOperation(arg))
                     return false;
+                ps.backFaceStencil.failOp = arg.text;
             }
             else if(arg.name == "back_depth_fail"){
                 bit = 1u << 13u;
-                if(!parseStencilOpArg(arg, ps.backFaceStencil.depthFailOp))
+                if(!validateStencilOperation(arg))
                     return false;
+                ps.backFaceStencil.depthFailOp = arg.text;
             }
             else if(arg.name == "back_pass"){
                 bit = 1u << 14u;
-                if(!parseStencilOpArg(arg, ps.backFaceStencil.passOp))
+                if(!validateStencilOperation(arg))
                     return false;
+                ps.backFaceStencil.passOp = arg.text;
             }
             else if(arg.name == "back_func"){
                 bit = 1u << 15u;
-                if(!parseCmpFuncArg(arg, ps.backFaceStencil.stencilFunc))
+                if(!validateComparison(arg))
                     return false;
+                ps.backFaceStencil.stencilFunc = arg.text;
             }
             else{
                 cursor.error(attr.line, attr.column, "unknown named argument in '[depth_stencil(...)]'");
@@ -451,53 +450,60 @@ namespace __hidden_adhd_decl_parser_class{
             }
             else if(arg.name == "src"){
                 bit = 1u << 2u;
-                if(!ParseStringAttrArg(arg, bt.srcBlend) || !BuiltinTypeSemantics::IsValidRhiBlendFactor(bt.srcBlend)){
+                if(!IsNonemptyStringArgument(arg) || !BuiltinTypeSemantics::IsValidRhiBlendFactor(arg.text)){
                     cursor.error(attr.line, attr.column, "invalid RHI BlendFactor in '[blend(src = ...)]'");
                     return false;
                 }
+                bt.srcBlend = arg.text;
             }
             else if(arg.name == "dst"){
                 bit = 1u << 3u;
-                if(!ParseStringAttrArg(arg, bt.destBlend) || !BuiltinTypeSemantics::IsValidRhiBlendFactor(bt.destBlend)){
+                if(!IsNonemptyStringArgument(arg) || !BuiltinTypeSemantics::IsValidRhiBlendFactor(arg.text)){
                     cursor.error(attr.line, attr.column, "invalid RHI BlendFactor in '[blend(dst = ...)]'");
                     return false;
                 }
+                bt.destBlend = arg.text;
             }
             else if(arg.name == "op"){
                 bit = 1u << 4u;
-                if(!ParseStringAttrArg(arg, bt.blendOp) || !BuiltinTypeSemantics::IsValidRhiBlendOp(bt.blendOp)){
+                if(!IsNonemptyStringArgument(arg) || !BuiltinTypeSemantics::IsValidRhiBlendOp(arg.text)){
                     cursor.error(attr.line, attr.column, "invalid RHI BlendOp in '[blend(op = ...)]'");
                     return false;
                 }
+                bt.blendOp = arg.text;
             }
             else if(arg.name == "src_alpha"){
                 bit = 1u << 5u;
-                if(!ParseStringAttrArg(arg, bt.srcBlendAlpha) || !BuiltinTypeSemantics::IsValidRhiBlendFactor(bt.srcBlendAlpha)){
+                if(!IsNonemptyStringArgument(arg) || !BuiltinTypeSemantics::IsValidRhiBlendFactor(arg.text)){
                     cursor.error(attr.line, attr.column, "invalid RHI BlendFactor in '[blend(src_alpha = ...)]'");
                     return false;
                 }
+                bt.srcBlendAlpha = arg.text;
             }
             else if(arg.name == "dst_alpha"){
                 bit = 1u << 6u;
-                if(!ParseStringAttrArg(arg, bt.destBlendAlpha) || !BuiltinTypeSemantics::IsValidRhiBlendFactor(bt.destBlendAlpha)){
+                if(!IsNonemptyStringArgument(arg) || !BuiltinTypeSemantics::IsValidRhiBlendFactor(arg.text)){
                     cursor.error(attr.line, attr.column, "invalid RHI BlendFactor in '[blend(dst_alpha = ...)]'");
                     return false;
                 }
+                bt.destBlendAlpha = arg.text;
             }
             else if(arg.name == "op_alpha"){
                 bit = 1u << 7u;
-                if(!ParseStringAttrArg(arg, bt.blendOpAlpha) || !BuiltinTypeSemantics::IsValidRhiBlendOp(bt.blendOpAlpha)){
+                if(!IsNonemptyStringArgument(arg) || !BuiltinTypeSemantics::IsValidRhiBlendOp(arg.text)){
                     cursor.error(attr.line, attr.column, "invalid RHI BlendOp in '[blend(op_alpha = ...)]'");
                     return false;
                 }
+                bt.blendOpAlpha = arg.text;
             }
             else if(arg.name == "mask"){
                 bit = 1u << 8u;
-                MStringView s;
-                if(!ParseStringAttrArg(arg, s) || !BuiltinTypeSemantics::TryParseRhiColorMask(s, bt.colorMask)){
+                const auto mask = IsNonemptyStringArgument(arg) ? BuiltinTypeSemantics::TryParseRhiColorMask(arg.text) : MakeUnexpected(Failure{});
+                if(!mask){
                     cursor.error(attr.line, attr.column, "invalid RHI ColorMask in '[blend(mask = ...)]'");
                     return false;
                 }
+                bt.colorMask = *mask;
             }
             else if(arg.name == "alpha_to_coverage"){
                 bit = 1u << 9u;
@@ -554,12 +560,11 @@ namespace __hidden_adhd_decl_parser_class{
             return false;
         }
         for(const ParsedAttributeArg& arg : attr.arguments){
-            MStringView s;
-            if(!ParseStringAttrArg(arg, s) || !BuiltinTypeSemantics::IsValidRhiColorFormat(s)){
+            if(!IsNonemptyStringArgument(arg) || !BuiltinTypeSemantics::IsValidRhiColorFormat(arg.text)){
                 cursor.error(attr.line, attr.column, "invalid RHI color Format in '[rt_formats(...)]'");
                 return false;
             }
-            ps.rtFormats.push_back(s);
+            ps.rtFormats.push_back(arg.text);
         }
         ps.hasRtFormats = true;
         ps.hasDeclaredFramebufferInfo = true;
@@ -571,12 +576,11 @@ namespace __hidden_adhd_decl_parser_class{
             cursor.error(attr.line, attr.column, "duplicate '[depth_format(...)]' attribute on gpu_pipeline");
             return false;
         }
-        MStringView s;
-        if(attr.arguments.size() != 1u || AttributeParser::HasNamedArguments(attr) || !ParseStringAttrArg(attr.arguments[0], s) || !BuiltinTypeSemantics::IsValidRhiDepthFormat(s)){
+        if(attr.arguments.size() != 1u || AttributeParser::HasNamedArguments(attr) || !IsNonemptyStringArgument(attr.arguments[0]) || !BuiltinTypeSemantics::IsValidRhiDepthFormat(attr.arguments[0].text)){
             cursor.error(attr.line, attr.column, "'[depth_format(\"...\")]' expects one valid RHI depth Format string (\"UNKNOWN\", \"D16\", \"D24S8\", \"D32\", \"D32S8\")");
             return false;
         }
-        ps.depthFormat = s;
+        ps.depthFormat = attr.arguments[0].text;
         ps.hasDepthFormat = true;
         ps.hasDeclaredFramebufferInfo = true;
         return true;
@@ -691,14 +695,16 @@ namespace __hidden_adhd_decl_parser_class{
             u32 bit = 0u;
             if(arg.name == "name"){
                 bit = 1u << 0u;
-                if(!ParseStringAttrArg(arg, hg.exportName)){
+                if(!IsNonemptyStringArgument(arg)){
                     cursor.error(attr.line, attr.column, "'ray_hit_group(name = ...)' expects a non-empty string literal");
                     return false;
                 }
+                hg.exportName = arg.text;
             }
             else if(arg.name == "closest_hit"){
                 bit = 1u << 1u;
-                if(ParseStringAttrArg(arg, hg.closestHitMethod)){
+                if(IsNonemptyStringArgument(arg)){
+                    hg.closestHitMethod = arg.text;
                     hg.hasClosestHit = true;
                 }
                 else if(!ParseBoolOrExprAttrArg(arg, exprParser, hg.hasClosestHit, hg.closestHitExpr)){
@@ -708,7 +714,8 @@ namespace __hidden_adhd_decl_parser_class{
             }
             else if(arg.name == "any_hit"){
                 bit = 1u << 2u;
-                if(ParseStringAttrArg(arg, hg.anyHitMethod)){
+                if(IsNonemptyStringArgument(arg)){
+                    hg.anyHitMethod = arg.text;
                     hg.hasAnyHit = true;
                 }
                 else if(!ParseBoolOrExprAttrArg(arg, exprParser, hg.hasAnyHit, hg.anyHitExpr)){
@@ -718,7 +725,8 @@ namespace __hidden_adhd_decl_parser_class{
             }
             else if(arg.name == "intersection"){
                 bit = 1u << 3u;
-                if(ParseStringAttrArg(arg, hg.intersectionMethod)){
+                if(IsNonemptyStringArgument(arg)){
+                    hg.intersectionMethod = arg.text;
                     hg.hasIntersection = true;
                 }
                 else if(!ParseBoolOrExprAttrArg(arg, exprParser, hg.hasIntersection, hg.intersectionExpr)){
@@ -757,10 +765,11 @@ namespace __hidden_adhd_decl_parser_class{
         MStringView stageName;
         if(attr.arguments.size() == 2u){
             const ParsedAttributeArg& stageArg = attr.arguments[1];
-            if(!stageArg.name.empty() || !ParseStringAttrArg(stageArg, stageName)){
+            if(!stageArg.name.empty() || !IsNonemptyStringArgument(stageArg)){
                 cursor.error(attr.line, attr.column, "'[use_stage(TargetPipeline, \"stage\")]' expects a shader stage string literal as its second argument");
                 return false;
             }
+            stageName = stageArg.text;
             if(!SymbolTable::IsValidShaderStageName(stageName) || stageName == "compute"){
                 cursor.error(attr.line, attr.column, "'[use_stage(...)]' specifies an unsupported or non-borrowable shader stage (cannot borrow 'compute')");
                 return false;
@@ -865,20 +874,22 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
             { .attrName = "component", .field = &ClassDecl::componentTypeName, .impliesArena = true, .impliesReflect = true,  .argErrorMessage = "'[component(\"...\")]' requires a single string literal argument" },
         }};
         if(!matchedAttr && !isExtern && attr.name == "logic"){
-            if(decl->isLogic || attr.arguments.size() != 1u || AttributeParser::HasNamedArguments(attr) || !__hidden_adhd_decl_parser_class::ParseStringAttrArg(attr.arguments[0], decl->logicTypeName)){
+            if(decl->isLogic || attr.arguments.size() != 1u || AttributeParser::HasNamedArguments(attr) || !__hidden_adhd_decl_parser_class::IsNonemptyStringArgument(attr.arguments[0])){
                 m_cursor.error(attr.line, attr.column, "'[logic(\"nickname\")]' requires a single non-empty string literal nickname and may appear once on an authored class");
                 return nullptr;
             }
+            decl->logicTypeName = attr.arguments[0].text;
             decl->isLogic = true;
             decl->isArenaOwner = true;
             decl->isReflect = true;
             matchedAttr = true;
         }
         if(!matchedAttr && !isExtern && attr.name == "subsystem"){
-            if(decl->isSubsystem || attr.arguments.size() != 1u || AttributeParser::HasNamedArguments(attr) || !__hidden_adhd_decl_parser_class::ParseStringAttrArg(attr.arguments[0], decl->subsystemTypeName)){
+            if(decl->isSubsystem || attr.arguments.size() != 1u || AttributeParser::HasNamedArguments(attr) || !__hidden_adhd_decl_parser_class::IsNonemptyStringArgument(attr.arguments[0])){
                 m_cursor.error(attr.line, attr.column, "'[subsystem(\"nickname\")]' requires a single non-empty string literal nickname and may appear once on an authored class");
                 return nullptr;
             }
+            decl->subsystemTypeName = attr.arguments[0].text;
             decl->isSubsystem = true;
             decl->isArenaOwner = true;
             decl->isReflect = true;
@@ -890,11 +901,11 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
                 return nullptr;
             }
             for(const ParsedAttributeArg& arg : attr.arguments){
-                MStringView parentName;
-                if(!__hidden_adhd_decl_parser_class::ParseStringAttrArg(arg, parentName)){
+                if(!__hidden_adhd_decl_parser_class::IsNonemptyStringArgument(arg)){
                     m_cursor.error(attr.line, attr.column, "'[subsystem_depends(\"...\")]' arguments must be non-empty string literals");
                     return nullptr;
                 }
+                const MStringView parentName = arg.text;
                 if(ContainsStringView(decl->subsystemParentTypeNames, parentName)){
                     m_cursor.error(attr.line, attr.column, "duplicate parent subsystem nickname in '[subsystem_depends(...)]'");
                     return nullptr;
@@ -1542,13 +1553,17 @@ b8 DeclParser::parseClassMember(ClassDecl& classDecl){
             return false;
         }
         if(!matchedAttr && attr.name == KeywordSemantics::s_VertexFormat){
-            MStringView vf;
-            u32 vfBytes = 0u;
-            if(isMemberStatic || attr.arguments.size() != 1u || AttributeParser::HasNamedArguments(attr) || !__hidden_adhd_decl_parser_class::ParseStringAttrArg(attr.arguments[0], vf) || !BuiltinTypeSemantics::TryGetRhiVertexFormatByteSize(vf, vfBytes)){
+            if(
+                isMemberStatic
+                || attr.arguments.size() != 1u
+                || AttributeParser::HasNamedArguments(attr)
+                || !__hidden_adhd_decl_parser_class::IsNonemptyStringArgument(attr.arguments[0])
+                || !BuiltinTypeSemantics::TryGetRhiVertexFormatByteSize(attr.arguments[0].text)
+            ){
                 m_cursor.error(attr.line, attr.column, "'[vertex_format(\"...\")]' expects one valid vertex RHI Format string on a non-static field");
                 return false;
             }
-            field->vertexFormat = vf;
+            field->vertexFormat = attr.arguments[0].text;
             matchedAttr = true;
         }
         if(!matchedAttr && attr.name == KeywordSemantics::s_VertexStream){

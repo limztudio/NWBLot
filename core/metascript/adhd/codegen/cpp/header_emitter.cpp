@@ -1960,8 +1960,7 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
             const TypeRef* fUnwrapped = fSubType ? m_symbols.unwrapTypeAlias(fSubType) : nullptr;
             const MStringView fBase = fUnwrapped ? m_symbols.resolveBaseTypeName(fUnwrapped->name) : (fSubType ? m_symbols.resolveBaseTypeName(fSubType->name) : MStringView{});
             const MStringView fmt = !f->vertexFormat.empty() ? f->vertexFormat : BuiltinTypeSemantics::TryMapAdhdVertexTypeToRhiFormat(fBase);
-            u32 fieldBytes = 0u;
-            if(fmt.empty() || (hasExplicitVertexLayout && !BuiltinTypeSemantics::TryGetRhiVertexFormatByteSize(fmt, fieldBytes))){
+            if(fmt.empty()){
                 allValid = false;
                 break;
             }
@@ -1969,8 +1968,13 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
             const u32 streamIdx = f->hasVertexBufferIndex ? f->vertexBufferIndex : 0u;
             usize offsetVal = f->resolvedOffset;
             if(hasExplicitVertexLayout){
+                const auto fieldBytes = BuiltinTypeSemantics::TryGetRhiVertexFormatByteSize(fmt);
+                if(!fieldBytes){
+                    allValid = false;
+                    break;
+                }
                 offsetVal = static_cast<usize>(streamOffsets[streamIdx]);
-                streamOffsets[streamIdx] += fieldBytes;
+                streamOffsets[streamIdx] += *fieldBytes;
             }
             vertAttrs.push_back(VertAttrEntry{ semanticName, fmt, offsetVal, static_cast<u32>(vertTotalSize), streamIdx, f->hasVertexBufferIndex, f->isVertexInstanced });
         }

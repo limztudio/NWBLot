@@ -7,6 +7,7 @@
 
 #include "ast_common.h"
 
+#include <global/expected.h>
 #include <global/numeric_range.h>
 
 
@@ -1033,15 +1034,15 @@ public:
         return text == "Add" || text == "Subtract" || text == "ReverseSubtract" || text == "Min" || text == "Max";
     }
 
-    [[nodiscard]] static constexpr b8 TryParseRhiColorMask(const MStringView text, u8& outMask)noexcept{
-        outMask = 0u;
+    [[nodiscard]] static constexpr Expected<u8> TryParseRhiColorMask(const MStringView text)noexcept{
+        u8 mask = 0u;
         if(text.empty())
-            return false;
+            return MakeUnexpected(Failure{});
         b8 sawNone = false;
         b8 sawAnyBit = false;
         usize pos = 0u;
         while(pos <= text.size()){
-            usize sep = text.find('|', pos);
+            const usize sep = text.find('|', pos);
             const usize end = (sep == MStringView::npos) ? text.size() : sep;
             MStringView part = text.substr(pos, end - pos);
             while(!part.empty() && (part.front() == ' ' || part.front() == '\t'))
@@ -1049,52 +1050,47 @@ public:
             while(!part.empty() && (part.back() == ' ' || part.back() == '\t'))
                 part.remove_suffix(1u);
             if(part.empty())
-                return false;
+                return MakeUnexpected(Failure{});
             if(part == "None"){
                 sawNone = true;
             }
             else if(part == "Red"){
-                outMask = static_cast<u8>(outMask | 1u);
+                mask = static_cast<u8>(mask | 1u);
                 sawAnyBit = true;
             }
             else if(part == "Green"){
-                outMask = static_cast<u8>(outMask | 2u);
+                mask = static_cast<u8>(mask | 2u);
                 sawAnyBit = true;
             }
             else if(part == "Blue"){
-                outMask = static_cast<u8>(outMask | 4u);
+                mask = static_cast<u8>(mask | 4u);
                 sawAnyBit = true;
             }
             else if(part == "Alpha"){
-                outMask = static_cast<u8>(outMask | 8u);
+                mask = static_cast<u8>(mask | 8u);
                 sawAnyBit = true;
             }
             else if(part == "All"){
-                outMask = 0xFu;
+                mask = 0xFu;
                 sawAnyBit = true;
             }
             else{
-                return false;
+                return MakeUnexpected(Failure{});
             }
             if(sep == MStringView::npos)
                 break;
             pos = sep + 1u;
         }
-        if(sawNone && sawAnyBit)
-            return false;
-        return sawNone || sawAnyBit;
+        if(sawNone == sawAnyBit)
+            return MakeUnexpected(Failure{});
+        return mask;
     }
 
-    [[nodiscard]] static constexpr b8 TryGetRhiVertexFormatByteSize(const MStringView text, u32& outBytes)noexcept{
-        outBytes = 0u;
-        if(text == "R8_UINT" || text == "R8_SINT" || text == "R8_UNORM" || text == "R8_SNORM"){
-            outBytes = 1u;
-            return true;
-        }
-        if(text == "RG8_UINT" || text == "RG8_SINT" || text == "RG8_UNORM" || text == "RG8_SNORM" || text == "R16_UINT" || text == "R16_SINT" || text == "R16_UNORM" || text == "R16_SNORM" || text == "R16_FLOAT"){
-            outBytes = 2u;
-            return true;
-        }
+    [[nodiscard]] static constexpr Expected<u32> TryGetRhiVertexFormatByteSize(const MStringView text)noexcept{
+        if(text == "R8_UINT" || text == "R8_SINT" || text == "R8_UNORM" || text == "R8_SNORM")
+            return 1u;
+        if(text == "RG8_UINT" || text == "RG8_SINT" || text == "RG8_UNORM" || text == "RG8_SNORM" || text == "R16_UINT" || text == "R16_SINT" || text == "R16_UNORM" || text == "R16_SNORM" || text == "R16_FLOAT")
+            return 2u;
         if(
             text == "RGBA8_UINT"
             || text == "RGBA8_SINT"
@@ -1113,28 +1109,19 @@ public:
             || text == "R32_UINT"
             || text == "R32_SINT"
             || text == "R32_FLOAT"
-        ){
-            outBytes = 4u;
-            return true;
-        }
-        if(text == "RGBA16_UINT" || text == "RGBA16_SINT" || text == "RGBA16_FLOAT" || text == "RGBA16_UNORM" || text == "RGBA16_SNORM" || text == "RG32_UINT" || text == "RG32_SINT" || text == "RG32_FLOAT"){
-            outBytes = 8u;
-            return true;
-        }
-        if(text == "RGB32_UINT" || text == "RGB32_SINT" || text == "RGB32_FLOAT"){
-            outBytes = 12u;
-            return true;
-        }
-        if(text == "RGBA32_UINT" || text == "RGBA32_SINT" || text == "RGBA32_FLOAT"){
-            outBytes = 16u;
-            return true;
-        }
-        return false;
+        )
+            return 4u;
+        if(text == "RGBA16_UINT" || text == "RGBA16_SINT" || text == "RGBA16_FLOAT" || text == "RGBA16_UNORM" || text == "RGBA16_SNORM" || text == "RG32_UINT" || text == "RG32_SINT" || text == "RG32_FLOAT")
+            return 8u;
+        if(text == "RGB32_UINT" || text == "RGB32_SINT" || text == "RGB32_FLOAT")
+            return 12u;
+        if(text == "RGBA32_UINT" || text == "RGBA32_SINT" || text == "RGBA32_FLOAT")
+            return 16u;
+        return MakeUnexpected(Failure{});
     }
 
     [[nodiscard]] static constexpr b8 IsValidRhiColorFormat(const MStringView text)noexcept{
-        u32 unused = 0u;
-        if(TryGetRhiVertexFormatByteSize(text, unused))
+        if(TryGetRhiVertexFormatByteSize(text))
             return true;
         return text == "RGB8_UNORM" || text == "BGRA4_UNORM" || text == "B5G6R5_UNORM" || text == "B5G5R5A1_UNORM" || text == "BGRX8_UNORM" || text == "SRGBA8_UNORM" || text == "SBGRA8_UNORM" || text == "SBGRX8_UNORM";
     }

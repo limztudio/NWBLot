@@ -39,16 +39,16 @@ b8 NwbCsgSwPickNearChildPaddedFmaPtr(
     const VectorSingle maxBias,
     const f32 minimum,
     const f32 maximum,
-    const Ptr<NwbBvhNode> nodes,
+    const Ptr<f32x4u> nodes,
     const NwbBvhNode node,
     out NwbBvhNode outDescendNode,
     out u32 outFarChild,
     out f32 outFarEntryT,
     out b8 outBothHit
 ){
-    const NwbBvhNode leftNode = nodes[node.leftChild];
+    const NwbBvhNode leftNode = NwbBvhLoadNodeVec(nodes, node.leftChild);
     const u32 right = NwbBvhNodeRightChildIndex(node);
-    const NwbBvhNode rightNode = nodes[right];
+    const NwbBvhNode rightNode = NwbBvhLoadNodeVec(nodes, right);
     f32 leftEntry = 0.0f;
     f32 rightEntry = 0.0f;
     const b8 leftHit = NwbBvhRayAabbIntervalPaddedFma(inverseDirection, minBias, maxBias, minimum, maximum, VectorSingle(leftNode.aabbMin, 0.0f), VectorSingle(leftNode.aabbMax, 0.0f), leftEntry);
@@ -135,21 +135,18 @@ b8 NwbCsgRayOpaqueStateAnyCapOrStartSolid(const NwbCsgRayOpaqueStreamingState st
     return false;
 }
 
-b8 NwbCsgSwOpaqueAnyHitPtr(const Ptr<u32> indicesPtr, const Ptr<f32x3u> positionsPtr, const u32 primitive, const NwbWoopRay woopRay, const f32 minimum, const f32 maximum){
-    const u32 indexBase = primitive * s_RaytraceTriangleCornerCount;
-    const u32 i0 = indicesPtr[indexBase + 0u];
-    const u32 i1 = indicesPtr[indexBase + 1u];
-    const u32 i2 = indicesPtr[indexBase + 2u];
-    const VectorSingle v0 = VectorSingle(positionsPtr[i0], 0.0f);
-    const VectorSingle v1 = VectorSingle(positionsPtr[i1], 0.0f);
-    const VectorSingle v2 = VectorSingle(positionsPtr[i2], 0.0f);
+b8 NwbCsgSwOpaqueAnyHitPtr(const Ptr<u32x3u> indicesPtr, const Ptr<f32x3u> positionsPtr, const u32 primitive, const NwbWoopRay woopRay, const f32 minimum, const f32 maximum){
+    const u32x3u tri = indicesPtr[primitive];
+    const VectorSingle v0 = VectorSingle(positionsPtr[tri.x], 0.0f);
+    const VectorSingle v1 = VectorSingle(positionsPtr[tri.y], 0.0f);
+    const VectorSingle v2 = VectorSingle(positionsPtr[tri.z], 0.0f);
     return NwbSwShadowRayTriangleWoopAnyHit(woopRay, minimum, maximum, v0, v1, v2);
 }
 
 u32 NwbCsgSwOpaqueCsgLeafStatus(
     const u32 contextSlot,
     const u32x4u range,
-    const Ptr<u32> indicesPtr,
+    const Ptr<u32x3u> indicesPtr,
     const Ptr<f32x3u> positionsPtr,
     const u32 primitive,
     const b8 allClosed,
@@ -162,7 +159,7 @@ u32 NwbCsgSwOpaqueCsgLeafStatus(
     mut NwbCsgRayOpaqueStreamingState state
 ){
     const b8 triClosed = allClosed || NwbCsgRayPrimitiveClosed(contextSlot, range.w, primitive);
-    const NwbCsgRayTriangleHit triangle = NwbCsgRayIntersectTriangleWoopPtr<true>(indicesPtr, positionsPtr, primitive, triClosed, woopRay);
+    const NwbCsgRayTriangleHit triangle = NwbCsgRayIntersectTriangleWoopVecPtr<true>(indicesPtr, positionsPtr, primitive, triClosed, woopRay);
     if(triangle.failure != 0u)
         return 2u;
     if(!triangle.hit)
@@ -182,14 +179,11 @@ u32 NwbCsgSwOpaqueCsgLeafStatus(
     return 0u;
 }
 
-void NwbCsgSwBoundaryLeafFastPtr(const Ptr<u32> indicesPtr, const Ptr<f32x3u> positionsPtr, const u32 fastPrim, const NwbWoopRay fastWoop, const f32 minimum, mut f32 ioWalkMax, mut b8 ioHasBest, mut f32 ioBestT, mut u32 ioBestPrim, mut f32x2u ioBestBary){
-    const u32 indexBase = fastPrim * s_RaytraceTriangleCornerCount;
-    const u32 i0 = indicesPtr[indexBase + 0u];
-    const u32 i1 = indicesPtr[indexBase + 1u];
-    const u32 i2 = indicesPtr[indexBase + 2u];
-    const VectorSingle v0 = VectorSingle(positionsPtr[i0], 0.0f);
-    const VectorSingle v1 = VectorSingle(positionsPtr[i1], 0.0f);
-    const VectorSingle v2 = VectorSingle(positionsPtr[i2], 0.0f);
+void NwbCsgSwBoundaryLeafFastPtr(const Ptr<u32x3u> indicesPtr, const Ptr<f32x3u> positionsPtr, const u32 fastPrim, const NwbWoopRay fastWoop, const f32 minimum, mut f32 ioWalkMax, mut b8 ioHasBest, mut f32 ioBestT, mut u32 ioBestPrim, mut f32x2u ioBestBary){
+    const u32x3u tri = indicesPtr[fastPrim];
+    const VectorSingle v0 = VectorSingle(positionsPtr[tri.x], 0.0f);
+    const VectorSingle v1 = VectorSingle(positionsPtr[tri.y], 0.0f);
+    const VectorSingle v2 = VectorSingle(positionsPtr[tri.z], 0.0f);
     const NwbRayTriangleHit triHit = NwbSwShadowRayTriangleWoop(fastWoop, minimum, ioWalkMax, v0, v1, v2);
     if(!triHit.hit)
         return;
@@ -207,7 +201,7 @@ b8 NwbCsgSwBoundaryLeafCsgPtr(
     const u32 materialSlot,
     const u32 instanceIndex,
     const u32x4u range,
-    const Ptr<u32> indicesPtr,
+    const Ptr<u32x3u> indicesPtr,
     const Ptr<f32x3u> positionsPtr,
     const u32 primitive,
     const b8 allClosed,
@@ -224,7 +218,7 @@ b8 NwbCsgSwBoundaryLeafCsgPtr(
     mut NwbCsgRayStreamingState state
 ){
     const b8 triClosed = allClosed || NwbCsgRayPrimitiveClosed(contextSlot, range.w, primitive);
-    const NwbCsgRayTriangleHit triangle = NwbCsgRayIntersectTriangleWoopPtr<true>(indicesPtr, positionsPtr, primitive, triClosed, woopRay);
+    const NwbCsgRayTriangleHit triangle = NwbCsgRayIntersectTriangleWoopVecPtr<true>(indicesPtr, positionsPtr, primitive, triClosed, woopRay);
     if(triangle.failure != 0u)
         return false;
     if(!triangle.hit)
@@ -279,9 +273,9 @@ u32 NwbCsgRayTryOpaqueOccludedStreamingSwLdsWalk(
     if(NwbCsgRayValidateReceiverOrigin(localOrigin, root) != 0u)
         return 2u;
 
-    const NwbRtMaterialPtrView materialPtrs = NwbRtLoadMaterialPtrs(materialSlot, instanceIndex);
-    const Ptr<NwbBvhNode> nodes = materialPtrs.nodesPtr;
-    const Ptr<u32> indicesPtr = materialPtrs.indicesPtr;
+    const NwbRtMaterialVecPtrView materialPtrs = NwbRtLoadMaterialVecPtrs(materialSlot, instanceIndex);
+    const Ptr<f32x4u> nodes = materialPtrs.nodesVecPtr;
+    const Ptr<u32x3u> indicesPtr = materialPtrs.indicesVecPtr;
     const Ptr<f32x3u> positionsPtr = materialPtrs.positionsPtr;
     const VectorSingle localDirection = NwbCsgRayTransformVector(instance, direction);
     const VectorSingle boxMin = VectorSingle(root.aabbMin, 0.0f);
@@ -314,16 +308,16 @@ u32 NwbCsgRayTryOpaqueOccludedStreamingSwLdsWalk(
         u32 sp = 1u;
         [loop] while(sp > 0u){
             --sp;
-            NwbBvhNode node = nodes[g_NwbCsgSwStreamMeshStack[sp * s_CsgSwStreamLdsGroupSize + lane]];
+            NwbBvhNode node = NwbBvhLoadNodeVec(nodes, g_NwbCsgSwStreamMeshStack[sp * s_CsgSwStreamLdsGroupSize + lane]);
             [loop] while(true){
                 if(NwbBvhNodeIsLeaf(node)){
                     if(NwbCsgSwOpaqueAnyHitPtr(indicesPtr, positionsPtr, NwbBvhLeafPrimitive(node), fastWoop, minimum, maximum))
                         return 1u;
                     break;
                 }
-                const NwbBvhNode leftNode = nodes[node.leftChild];
+                const NwbBvhNode leftNode = NwbBvhLoadNodeVec(nodes, node.leftChild);
                 const u32 right = NwbBvhNodeRightChildIndex(node);
-                const NwbBvhNode rightNode = nodes[right];
+                const NwbBvhNode rightNode = NwbBvhLoadNodeVec(nodes, right);
                 NwbBvhNode descendNode;
                 u32 farChild = 0u;
                 f32 farEntryT = 0.0f;
@@ -382,7 +376,7 @@ u32 NwbCsgRayTryOpaqueOccludedStreamingSwLdsWalk(
         u32 sp = 1u;
         [loop] while(sp > 0u){
             --sp;
-            NwbBvhNode node = nodes[g_NwbCsgSwStreamMeshStack[sp * s_CsgSwStreamLdsGroupSize + lane]];
+            NwbBvhNode node = NwbBvhLoadNodeVec(nodes, g_NwbCsgSwStreamMeshStack[sp * s_CsgSwStreamLdsGroupSize + lane]);
             [loop] while(true){
                 if(NwbBvhNodeIsLeaf(node)){
                     const u32 leafStatus = NwbCsgSwOpaqueCsgLeafStatus(contextSlot, range, indicesPtr, positionsPtr, NwbBvhLeafPrimitive(node), allClosed, woopRay, minimum, maximum, !checkTotalWinding, walkMin, cuts, state);
@@ -491,9 +485,9 @@ u32 NwbCsgRayTryResolveBoundaryStreamingSwFromHeaderLds(
             return 2u;
     }
 
-    const NwbRtMaterialPtrView materialPtrs = NwbRtLoadMaterialPtrs(materialSlot, instanceIndex);
-    const Ptr<NwbBvhNode> nodes = materialPtrs.nodesPtr;
-    const Ptr<u32> indicesPtr = materialPtrs.indicesPtr;
+    const NwbRtMaterialVecPtrView materialPtrs = NwbRtLoadMaterialVecPtrs(materialSlot, instanceIndex);
+    const Ptr<f32x4u> nodes = materialPtrs.nodesVecPtr;
+    const Ptr<u32x3u> indicesPtr = materialPtrs.indicesVecPtr;
     const Ptr<f32x3u> positionsPtr = materialPtrs.positionsPtr;
     const VectorSingle localDirection = NwbCsgRayTransformVector(instance, direction);
     const b8 allClosed = (range.z & s_ShaderCsgRayReceiverAllClosed) != 0u;
@@ -526,15 +520,15 @@ u32 NwbCsgRayTryResolveBoundaryStreamingSwFromHeaderLds(
             const u32 nodeIndex = g_NwbCsgSwStreamMeshStack[slotIdx];
             if(nodeIndex != 0u && g_NwbCsgSwStreamMeshEntryT[slotIdx] > walkMax)
                 continue;
-            NwbBvhNode node = nodes[nodeIndex];
+            NwbBvhNode node = NwbBvhLoadNodeVec(nodes, nodeIndex);
             [loop] while(true){
                 if(NwbBvhNodeIsLeaf(node)){
                     NwbCsgSwBoundaryLeafFastPtr(indicesPtr, positionsPtr, NwbBvhLeafPrimitive(node), fastWoop, minimum, walkMax, hasBest, bestT, bestPrim, bestBary);
                     break;
                 }
-                const NwbBvhNode leftNode = nodes[node.leftChild];
+                const NwbBvhNode leftNode = NwbBvhLoadNodeVec(nodes, node.leftChild);
                 const u32 right = NwbBvhNodeRightChildIndex(node);
-                const NwbBvhNode rightNode = nodes[right];
+                const NwbBvhNode rightNode = NwbBvhLoadNodeVec(nodes, right);
                 NwbBvhNode descendNode;
                 u32 farChild = 0u;
                 f32 farEntryT = 0.0f;
@@ -644,7 +638,7 @@ u32 NwbCsgRayTryResolveBoundaryStreamingSwFromHeaderLds(
             const f32 poppedEntryT = g_NwbCsgSwStreamMeshEntryT[slotIdx];
             if(nodeIndex != 0u && poppedEntryT > activeWalkMax)
                 continue;
-            NwbBvhNode node = nodes[nodeIndex];
+            NwbBvhNode node = NwbBvhLoadNodeVec(nodes, nodeIndex);
             [loop] while(true){
                 if(NwbBvhNodeIsLeaf(node)){
                     if(!NwbCsgSwBoundaryLeafCsgPtr(

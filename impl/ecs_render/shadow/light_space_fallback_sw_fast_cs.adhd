@@ -61,26 +61,6 @@ const u32 s_LightSpaceSwFastMaxLdsCutters = 8u;
 
 
 #if NWB_LIGHT_SPACE_OCCLUDER == 0
-class NwbSwShadowMaterialVecPtrView{
-    public u32 pad0 = 0u;
-    public u32 pad1 = 0u;
-    public u32 pad2 = 0u;
-    public u32 pad3 = 0u;
-    public u32 pad4 = 0u;
-    public u32 pad5 = 0u;
-    public u32 pad6 = 0u;
-    public u32 pad7 = 0u;
-    public u32 pad8 = 0u;
-    public u32 pad9 = 0u;
-    public const Ptr<u32> indicesPtr;
-    public const Ptr<f32x3u> positionsPtr;
-    public const Ptr<f32x4u> nodesVecPtr;
-}
-
-NwbSwShadowMaterialVecPtrView NwbSwShadowLoadMaterialVecPtrs(const u32 materialSlot, const u32 instanceIndex){
-    return GpuBuffer<NwbSwShadowMaterialVecPtrView>(materialSlot).loadUniform(instanceIndex);
-}
-
 NwbCsgCutter NwbSwShadowLoadCutter(const u32 csgContextSlot, const u32 cutterIdx){
     if(cutterIdx < s_LightSpaceSwFastMaxLdsCutters)
         return g_NwbSwFastCutters[cutterIdx];
@@ -323,9 +303,9 @@ u32 NwbSwShadowTestOpaqueMeshFast(
     f32 p0Seen2 = 0.0f;
     f32 p0Seen3 = 0.0f;
     if(effTMin <= fastRootExitT){
-        const NwbSwShadowMaterialVecPtrView materialPtrs = NwbSwShadowLoadMaterialVecPtrs(materialSlot, instanceIndex);
+        const NwbRtMaterialVecPtrView materialPtrs = NwbRtLoadMaterialVecPtrs(materialSlot, instanceIndex);
         const Ptr<f32x4u> meshNodesVec = materialPtrs.nodesVecPtr;
-        const Ptr<u32> indexBuffer = materialPtrs.indicesPtr;
+        const Ptr<u32x3u> indexBuffer = materialPtrs.indicesVecPtr;
         const Ptr<f32x3u> positionBuffer = materialPtrs.positionsPtr;
         const NwbWoopRay woopRay = NwbMakeWoopRay(localOrigin, localDir);
         const VectorSingle invDir3 = VectorSingle(meshInvDir.xyz, 0.0f);
@@ -336,11 +316,11 @@ u32 NwbSwShadowTestOpaqueMeshFast(
         b8 hasTos = false;
         [loop] while(true){
             if(NwbBvhNodeIsLeaf(meshNode)){
-                VectorSingle v0 = VectorSingle(0.0f);
-                VectorSingle v1 = VectorSingle(0.0f);
-                VectorSingle v2 = VectorSingle(0.0f);
                 const u32 leafPrim = NwbBvhLeafPrimitive(meshNode);
-                NwbSwShadowLoadTrianglePositions(indexBuffer, positionBuffer, leafPrim, v0, v1, v2);
+                const u32x3u tri = indexBuffer[leafPrim];
+                const VectorSingle v0 = VectorSingle(positionBuffer[tri.x], 0.0f);
+                const VectorSingle v1 = VectorSingle(positionBuffer[tri.y], 0.0f);
+                const VectorSingle v2 = VectorSingle(positionBuffer[tri.z], 0.0f);
                 if(!instOverlapsCuts){
                     if(NwbSwShadowRayTriangleWoopAnyHit(woopRay, effTMin, tMax, v0, v1, v2))
                         return 1u;
@@ -725,7 +705,7 @@ void NwbSwFastInitShared(const u32 csgContextSlot, const b8 contextValid, const 
                             g_NwbSwFastWorldToObject[flatSlot * 3u + 0u] = initInst.worldToObjectRow0;
                             g_NwbSwFastWorldToObject[flatSlot * 3u + 1u] = initInst.worldToObjectRow1;
                             g_NwbSwFastWorldToObject[flatSlot * 3u + 2u] = initInst.worldToObjectRow2;
-                            g_NwbSwFastRootNode[flatSlot] = NwbBvhLoadNodeVec(NwbSwShadowLoadMaterialVecPtrs(initSlots.instanceMaterial.slot, instIdx).nodesVecPtr, 0u);
+                            g_NwbSwFastRootNode[flatSlot] = NwbBvhLoadNodeVec(NwbRtLoadMaterialVecPtrs(initSlots.instanceMaterial.slot, instIdx).nodesVecPtr, 0u);
                         }
                     }
                 }
@@ -823,9 +803,6 @@ b8 NwbLightSpaceSwFastTracePixel<const b8 directMode>(
         const NwbSceneLight light = lights.loadUniform(index);
         if(light.params.z < 0.0f)
             continue;
-#if NWB_LIGHT_SPACE_OCCLUDER == 0
-        GroupMemoryBarrierWithGroupSync();
-#endif
         const u32x3u outputPixel = u32x3u(pixel.x, pixel.y, cast<u32>(light.params.z));
         VectorSingle existing = VectorSingle(0.0f);
         b8 laneNeedsTrace = !laneStop;

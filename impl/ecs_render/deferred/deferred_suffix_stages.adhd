@@ -124,7 +124,8 @@ Expected<DeferredGraphSuffixResult> DeferredGraphSuffixBuilder::declare(
         FixedVector<GpuTaskResourceUse, 13u> compositeResourceUses;
         compositeResourceUses.push_back(ReadUse(inputs.opaqueColor));
         compositeResourceUses.push_back(ReadUse(inputs.specularRoughness));
-        compositeResourceUses.push_back(ReadUse(inputs.reflectionGraph.opaqueRadiance));
+        if(inputs.reflectionGraph.opaqueRadiance.valid())
+            compositeResourceUses.push_back(ReadUse(inputs.reflectionGraph.opaqueRadiance));
         compositeResourceUses.push_back(ReadUse(inputs.reflectionGraph.glassRadiance));
         if(inputs.reflectionGraph.classifyArgs.valid())
             compositeResourceUses.push_back(ReadUse(inputs.reflectionGraph.classifyArgs, ResourceStates::ShaderResource | ResourceStates::IndirectArgument));
@@ -208,7 +209,8 @@ Expected<DeferredGraphSuffixResult> DeferredGraphSuffixBuilder::declare(
     if(directCompositePresent){
         presentResourceUses.push_back(ReadUse(inputs.opaqueColor));
         presentResourceUses.push_back(ReadUse(inputs.specularRoughness));
-        presentResourceUses.push_back(ReadUse(inputs.reflectionGraph.opaqueRadiance));
+        if(inputs.reflectionGraph.opaqueRadiance.valid())
+            presentResourceUses.push_back(ReadUse(inputs.reflectionGraph.opaqueRadiance));
         presentResourceUses.push_back(ReadUse(inputs.reflectionGraph.glassRadiance));
         if(inputs.reflectionGraph.classifyArgs.valid())
             presentResourceUses.push_back(ReadUse(inputs.reflectionGraph.classifyArgs, ResourceStates::ShaderResource | ResourceStates::IndirectArgument));

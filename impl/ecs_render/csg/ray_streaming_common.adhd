@@ -636,6 +636,7 @@ u32 NwbCsgRayFindOtherPointCutReceiverExclude2(
         const f32 checkMax = Min(seg.y + segEps, maximum + winEps);
         if(checkMax <= checkMin)
             continue;
+#if NWB_CSG_STREAM_SINGLE_CUTTER
         const VectorSingle recSeg = VectorSingle(Max(seg.x, minimum), Min(seg.y, maximum), 0.0f, 0.0f);
         const f32 cutoffMargin = s_CsgRayCutoffEpsilonScale * s_FloatEpsilon * (Length(o3.xyz) + Max(Abs(recSeg.x), Abs(recSeg.y)) + 1.0f);
         b8 anyCutterOverlap = false;
@@ -662,6 +663,18 @@ u32 NwbCsgRayFindOtherPointCutReceiverExclude2(
         }
         if(fullCover || !anyCutterOverlap)
             continue;
+#else
+        b8 anyCutterOverlap = false;
+        [loop] for(u32 k = 0u; k < range.y; ++k){
+            const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(contextSlot, header, range.x + k);
+            if(!NwbCsgFastCutterClearOnWindow(origin, direction, cutter, checkMin, checkMax)){
+                anyCutterOverlap = true;
+                break;
+            }
+        }
+        if(!anyCutterOverlap)
+            continue;
+#endif
 #else
         f32x2u seg = f32x2u(0.0f);
         NwbCsgRayTwoCuts cuts;

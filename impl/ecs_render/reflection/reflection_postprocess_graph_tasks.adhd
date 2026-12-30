@@ -234,6 +234,8 @@ Expected<GpuTaskId> DeclareReflectionPostprocessTasks(
     const b8 skipOpaquePostprocess,
     mut ReflectionGraphResult result
 ){
+    if(skipOpaquePostprocess)
+        return initialDependency;
     GpuTaskSchedulingHint postprocessScheduling = ReflectionAsyncComputeScheduling(GpuTaskCostHint::Medium, true);
     if(keepOnGraphics)
         postprocessScheduling = ReflectionGraphicsComputeScheduling(GpuTaskCostHint::Medium, true);
@@ -283,9 +285,9 @@ Expected<GpuTaskId> DeclareReflectionPostprocessTasks(
     temporalPass.setTimingScope(s_TimingScopeReflectionTemporal);
     const borrow b8 hardwarePrepReady = inputs.hardwarePreparationReady;
     temporalPass.setRecordGuard(
-        lambda[const temporalState, const hardwarePrepReady, const skipOpaquePostprocess](const GpuTaskRecordContext context) -> GpuGraphPassGuardResult{
+        lambda[const temporalState, const hardwarePrepReady](const GpuTaskRecordContext context) -> GpuGraphPassGuardResult{
             const ReflectionTemporalState st = temporalState.deref();
-            if(skipOpaquePostprocess || !st.snapshot.history.eligible)
+            if(!st.snapshot.history.eligible)
                 return GpuGraphPassGuardResult::Skip;
             const b8 ready = st.hardwareEnabled && hardwarePrepReady;
             const ReflectionHistoryOutcome outcome = ResolveReflectionHistoryOutcome(st.snapshot.history, ready);
@@ -357,7 +359,7 @@ Expected<GpuTaskId> DeclareReflectionPostprocessTasks(
     if(!temporalTask.has_value())
         return MakeUnexpected(temporalTask.error());
     dependency = temporalTask.value();
-    if(!snapshot.spatialEnabled || skipOpaquePostprocess)
+    if(!snapshot.spatialEnabled)
         return dependency;
     if(!snapshot.spatialPipelineReady || !snapshot.spatial.texture.valid())
         return MakeUnexpected(Failure());

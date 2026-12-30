@@ -130,11 +130,10 @@ class DeferredLightingStageBuilder : NoCopy{
         GpuGraphResourceId surfelResource = inputs.surfelIrradiance;
         if(inputs.surfelFusedUpsample)
             surfelResource = inputs.surfelIrradianceHalf;
-        FixedVector<GpuTaskResourceUse, 13u> resourceUses;
+        FixedVector<GpuTaskResourceUse, 12u> resourceUses;
         resourceUses.push_back(ReadTextureUse(inputs.albedo, s_FramebufferSubresources, ResourceStates::ShaderResource));
         resourceUses.push_back(ReadTextureUse(inputs.normal, s_FramebufferSubresources, ResourceStates::ShaderResource));
         resourceUses.push_back(ReadTextureUse(inputs.worldPosition, s_FramebufferSubresources, ResourceStates::ShaderResource));
-        resourceUses.push_back(ReadTextureUse(inputs.depth, s_FramebufferSubresources, ResourceStates::ShaderResource));
         resourceUses.push_back(ReadTextureUse(inputs.shadowVisibility, s_ShadowVisibilitySubresources));
         if(inputs.causticFusedUpsample){
             resourceUses.push_back(ReadTextureUse(inputs.causticResolveHalf, s_FramebufferSubresources));

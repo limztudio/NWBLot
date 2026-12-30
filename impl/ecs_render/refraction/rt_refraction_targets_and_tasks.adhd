@@ -411,14 +411,13 @@ Expected<GpuTaskId> FrameGraphRefractionResolve::declare(const FrameGraphRefract
         refractionDiagnosticClear = clearTask.value();
     }
     Vector<GpuTaskResourceUse> refractionUses;
-    const Array<GpuGraphResourceId, 13u> refractionInputs(
+    const Array<GpuGraphResourceId, 12u> refractionInputs(
         refractionDepth,
         refractionNormalIor,
         refractionTintCoverage,
         refractionInstance,
         opaqueColor,
         inputs.specularRoughness,
-        opaqueReflectionRadiance,
         worldPosition,
         depth,
         avboitAccumColor,
@@ -426,9 +425,11 @@ Expected<GpuTaskId> FrameGraphRefractionResolve::declare(const FrameGraphRefract
         avboitForegroundColor,
         avboitForegroundExtinction
     );
-    refractionUses.reserve(ComputeRefractionResolveResourceUseCapacity(refractionInputs.size(), sceneReads.uses.size(), sceneReads.csgUses.size()));
+    refractionUses.reserve(ComputeRefractionResolveResourceUseCapacity(refractionInputs.size() + 1u, sceneReads.uses.size(), sceneReads.csgUses.size()));
     for(const GpuGraphResourceId input : refractionInputs)
         refractionUses.push_back(ReadUse(input));
+    if(opaqueReflectionRadiance.valid())
+        refractionUses.push_back(ReadUse(opaqueReflectionRadiance));
     if(inputs.reflectionClassifyArgs.valid())
         refractionUses.push_back(ReadUse(inputs.reflectionClassifyArgs, ResourceStates::ShaderResource | ResourceStates::IndirectArgument));
     refractionUses.push_back(ReadUse(meshView, ResourceStates::ConstantBuffer));

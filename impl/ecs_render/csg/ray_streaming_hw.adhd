@@ -684,6 +684,7 @@ void NwbCsgRayResolveStreamingWithBehindHw<const b8 unlimitedQueries, const b8 t
                 const u32 transClassBits = s_ShaderRtCsgTransparentInstanceMask | s_ShaderRtOpticalTransparentInstanceMask;
                 b8 needOpqScan = false;
                 b8 needTransScan = false;
+#if NWB_CSG_STREAM_SINGLE_CUTTER
                 b8 hasSharedOpqCut = false;
                 VectorSingle sharedOpqCut = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
                 b8 hasSharedTransCut = false;
@@ -740,12 +741,18 @@ void NwbCsgRayResolveStreamingWithBehindHw<const b8 unlimitedQueries, const b8 t
                         needTransScan = true;
                     }
                 }
+#else
+                needOpqScan = (phaseBehindMask & s_ShaderRtCsgOpaqueInstanceMask) != 0u && ((skippedClassMask | coveredClassMask) & s_ShaderRtCsgOpaqueInstanceMask) != 0u;
+                needTransScan = (phaseBehindMask & transClassBits) != 0u && ((skippedClassMask | coveredClassMask) & transClassBits) != 0u;
+#endif
                 if(needOpqScan || needTransScan){
                     b8 anyUnskippedOpaque = false;
                     b8 anyUnskippedTrans = false;
+#if NWB_CSG_STREAM_SINGLE_CUTTER
                     u32 cachedBoxIdx = s_ShaderCsgRayInvalidIndex;
                     b8 cachedBoxValid = false;
                     VectorSingle cachedBoxCut = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+#endif
                     u32 scanStart = opqActiveCount;
                     if(needOpqScan)
                         scanStart = 0u;
@@ -864,6 +871,7 @@ void NwbCsgRayResolveStreamingWithBehindHw<const b8 unlimitedQueries, const b8 t
                                 coveredMask |= (1u << candId);
                             continue;
                         }
+#if NWB_CSG_STREAM_SINGLE_CUTTER
                         const VectorSingle segVec = VectorSingle(segLo, segHi, 0.0f, 0.0f);
                         const f32 candMargin = s_CsgRayCutoffEpsilonScale * s_FloatEpsilon * (originLenPlusOne + Max(Abs(segLo), Abs(segHi)));
                         b8 useSharedCut = hasSharedOpqCut;
@@ -921,6 +929,7 @@ void NwbCsgRayResolveStreamingWithBehindHw<const b8 unlimitedQueries, const b8 t
                                 }
                             }
                         }
+#endif
                         if(isTrans)
                             anyUnskippedTrans = true;
                         else

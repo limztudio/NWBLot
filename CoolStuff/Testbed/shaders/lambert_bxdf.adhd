@@ -12,9 +12,7 @@
 const f16 s_TestbedLambertSpecularTightWeight = 0.85h;
 const f16 s_TestbedLambertSpecularBroadWeight = 0.18h;
 const f16 s_TestbedLambertViewSpecularWeight = 0.28h;
-const f16 s_TestbedLambertSpecularTintNeutral = 0.78h;
-const f16x4 s_TestbedLambertSpecularTintWarm = f16x4(1.0h, 0.9h, 0.68h, 0.0h);
-const f16 s_TestbedLambertSpecularTintWarmMix = 0.65h;
+const f16x4 s_TestbedLambertSpecularTint = f16x4(0.923h, 0.858h, 0.715h, 0.0h);
 const f16 s_TestbedLambertDiffuseFloor = 0.02h;
 const f16 s_TestbedLambertDiffuseKeyWeight = 0.98h;
 const f16 s_TestbedLambertSpecularFloor = 0.08h;
@@ -57,33 +55,38 @@ f16 NwbTestbedLambertPow72From18(const f16 x18){
     return x36 * x36;
 }
 
+VectorHalf NwbTestbedLambertSafeNormalizeHalf(const VectorHalf value, const VectorHalf fallback){
+    const VectorHalf v3 = VectorHalf(value.xyz, 0.0h);
+    const f16 lenSq = Dot(v3.xyz, v3.xyz);
+    if(lenSq <= 1.0e-5h)
+        return VectorHalf(fallback.xyz, 0.0h);
+    return v3 * Rsqrt(lenSq);
+}
+
 VectorHalf NwbTestbedLambertShadeResolvedLight(
-    const VectorSingle lightVector,
+    const VectorHalf lightVector,
     const VectorHalf lightRadiance,
     const VectorHalf baseColor,
-    const VectorSingle normalVector,
-    const VectorSingle tangentVector,
-    const VectorSingle bitangentVector,
-    const VectorSingle viewVector,
+    const VectorHalf normalVector,
+    const VectorHalf tangentVector,
+    const VectorHalf bitangentVector,
+    const VectorHalf viewVector,
     const f16 rim,
     const f16 viewSpecular
 ){
-    const VectorSingle halfVector = NwbSafeNormalize(lightVector + viewVector, lightVector);
-    const f16 ndotl = cast<f16>(Max(Dot(normalVector.xyz, lightVector.xyz), 0.0f));
+    const VectorHalf halfVector = NwbTestbedLambertSafeNormalizeHalf(lightVector + viewVector, lightVector);
+    const f16 rawNdotl = Dot(normalVector.xyz, lightVector.xyz);
+    const f16 ndotl = Max(rawNdotl, 0.0h);
     const f16 keyDiffuse = ndotl * ndotl;
-    const f16 halfDotNormal = cast<f16>(Max(Dot(normalVector.xyz, halfVector.xyz), 0.0f));
+    const f16 halfDotNormal = Max(Dot(normalVector.xyz, halfVector.xyz), 0.0h);
     const f16 halfDotNormal18 = NwbTestbedLambertPow18(halfDotNormal);
     const f16 specular = NwbTestbedLambertPow72From18(halfDotNormal18) * s_TestbedLambertSpecularTightWeight + halfDotNormal18 * s_TestbedLambertSpecularBroadWeight;
-    const f16 tangentLobe = NwbTestbedLambertPow18(cast<f16>(Abs(Dot(tangentVector.xyz, halfVector.xyz))));
-    const f16 bitangentLobe = NwbTestbedLambertPow18(cast<f16>(Abs(Dot(bitangentVector.xyz, halfVector.xyz))));
-    const f16 backLight = cast<f16>(Max(Dot((-normalVector).xyz, lightVector.xyz), 0.0f));
+    const f16 tangentLobe = NwbTestbedLambertPow18(Abs(Dot(tangentVector.xyz, halfVector.xyz)));
+    const f16 bitangentLobe = NwbTestbedLambertPow18(Abs(Dot(bitangentVector.xyz, halfVector.xyz)));
+    const f16 backLight = Max(-rawNdotl, 0.0h);
 
-    const VectorHalf specularTint = VectorHalf(
-        Lerp(VectorHalf(s_TestbedLambertSpecularTintNeutral, s_TestbedLambertSpecularTintNeutral, s_TestbedLambertSpecularTintNeutral, 0.0h), VectorHalf(s_TestbedLambertSpecularTintWarm), s_TestbedLambertSpecularTintWarmMix).xyz,
-        0.0h
-    );
     const VectorHalf diffuse = VectorHalf((baseColor * lightRadiance * (s_TestbedLambertDiffuseFloor + s_TestbedLambertDiffuseKeyWeight * keyDiffuse)).xyz, 0.0h);
-    const VectorHalf specularColor = VectorHalf((lightRadiance * specularTint * (specular * (s_TestbedLambertSpecularFloor + s_TestbedLambertSpecularNdotlWeight * ndotl) + viewSpecular)).xyz, 0.0h);
+    const VectorHalf specularColor = VectorHalf((lightRadiance * VectorHalf(s_TestbedLambertSpecularTint) * (specular * (s_TestbedLambertSpecularFloor + s_TestbedLambertSpecularNdotlWeight * ndotl) + viewSpecular)).xyz, 0.0h);
     const VectorHalf rimColor = VectorHalf((Lerp(VectorHalf(s_TestbedLambertRimTint), lightRadiance, s_TestbedLambertRimLightMix) * (rim * (s_TestbedLambertRimFloor + s_TestbedLambertRimNdotlWeight * ndotl))).xyz, 0.0h);
     const VectorHalf frameCue = VectorHalf((s_TestbedLambertFrameCueScale * (VectorHalf(s_TestbedLambertFrameCueTangentColor) * tangentLobe + VectorHalf(s_TestbedLambertFrameCueBitangentColor) * bitangentLobe)).xyz, 0.0h);
     const VectorHalf backLightCue = VectorHalf((VectorHalf(s_TestbedLambertBackLightCueColor) * backLight).xyz, 0.0h);
@@ -98,19 +101,19 @@ VectorHalf NwbTestbedLambertShadeResolvedLight(
 [bxdf("lambert")]
 class NwbTestbedLambertBxdf : INwbDeferredBxdf{
     public VectorHalf evaluate(const NwbBxdfSurface surface, const i32x2u pixel, const DeferredBindlessResourceSlots resources)const override{
-        const VectorSingle normalVector = VectorSingle(surface.normal.x, surface.normal.y, surface.normal.z, 0.0f);
-        const VectorSingle tangentVector = NwbFrameFallbackTangent(normalVector);
-        const VectorSingle bitangentVector = VectorSingle(Cross(normalVector.xyz, tangentVector.xyz), 0.0f);
-        const VectorSingle viewVector = VectorSingle(surface.viewVector.x, surface.viewVector.y, surface.viewVector.z, 0.0f);
-        const f16 ndotv = cast<f16>(Max(Dot(normalVector.xyz, viewVector.xyz), 0.0f));
-        const f16 rim = NwbTestbedLambertPow3(Max(1.0h - ndotv, 0.0h));
-        const f16 viewSpecular = NwbTestbedLambertPow22(ndotv) * s_TestbedLambertViewSpecularWeight;
+        const VectorHalf normalH = VectorHalf(cast<f16>(surface.normal.x), cast<f16>(surface.normal.y), cast<f16>(surface.normal.z), 0.0h);
+        const VectorHalf viewH = VectorHalf(cast<f16>(surface.viewVector.x), cast<f16>(surface.viewVector.y), cast<f16>(surface.viewVector.z), 0.0h);
         const VectorSingle worldPosition = VectorSingle(surface.worldPosition.x, surface.worldPosition.y, surface.worldPosition.z, 0.0f);
         const VectorHalf baseColor = VectorHalf(surface.baseColor.x, surface.baseColor.y, surface.baseColor.z, 0.0h);
         const VectorHalf indirectIrradiance = VectorHalf(surface.indirectIrradiance.x, surface.indirectIrradiance.y, surface.indirectIrradiance.z, 0.0h);
 
         VectorHalf litColor = VectorHalf((baseColor * indirectIrradiance).xyz, 0.0h);
         const u32 lightCount = NwbDeferredSceneLightCount(resources);
+        b8 frameReady = false;
+        VectorHalf tangentH = VectorHalf(0.0h);
+        VectorHalf bitangentH = VectorHalf(0.0h);
+        f16 rim = 0.0h;
+        f16 viewSpecular = 0.0h;
         for(u32 i = 0u; i < lightCount; ++i){
             const NwbSceneLight light = NwbDeferredSceneLight(resources, i);
             VectorSingle lightVector = VectorSingle(0.0f);
@@ -121,7 +124,18 @@ class NwbTestbedLambertBxdf : INwbDeferredBxdf{
             const VectorHalf transmittance = VectorHalf(NwbDeferredBxdfLightTransmittanceForSlot(resources, pixel, light.params.z).xyz, 0.0h);
             if(All(VectorHalf(transmittance.xyz, 0.0h) <= VectorHalf(0.0h)))
                 continue;
-            litColor = litColor + VectorHalf((transmittance * NwbTestbedLambertShadeResolvedLight(lightVector, lightRadiance, baseColor, normalVector, tangentVector, bitangentVector, viewVector, rim, viewSpecular)).xyz, 0.0h);
+            if(!frameReady){
+                const VectorSingle tangentS = NwbFrameFallbackTangent(VectorSingle(surface.normal.x, surface.normal.y, surface.normal.z, 0.0f));
+                const VectorSingle bitangentS = VectorSingle(Cross(VectorSingle(surface.normal.x, surface.normal.y, surface.normal.z, 0.0f).xyz, tangentS.xyz), 0.0f);
+                tangentH = VectorHalf(cast<f16>(tangentS.x), cast<f16>(tangentS.y), cast<f16>(tangentS.z), 0.0h);
+                bitangentH = VectorHalf(cast<f16>(bitangentS.x), cast<f16>(bitangentS.y), cast<f16>(bitangentS.z), 0.0h);
+                const f16 ndotv = Max(Dot(normalH.xyz, viewH.xyz), 0.0h);
+                rim = NwbTestbedLambertPow3(Max(1.0h - ndotv, 0.0h));
+                viewSpecular = NwbTestbedLambertPow22(ndotv) * s_TestbedLambertViewSpecularWeight;
+                frameReady = true;
+            }
+            const VectorHalf lightH = VectorHalf(cast<f16>(lightVector.x), cast<f16>(lightVector.y), cast<f16>(lightVector.z), 0.0h);
+            litColor = litColor + VectorHalf((transmittance * NwbTestbedLambertShadeResolvedLight(lightH, lightRadiance, baseColor, normalH, tangentH, bitangentH, viewH, rim, viewSpecular)).xyz, 0.0h);
         }
 
         litColor = litColor + VectorHalf((VectorHalf(surface.causticIrradiance.x, surface.causticIrradiance.y, surface.causticIrradiance.z, 0.0h) * baseColor).xyz, 0.0h);

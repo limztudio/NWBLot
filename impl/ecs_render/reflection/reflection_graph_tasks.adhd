@@ -595,8 +595,16 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
         if(resources.feedback.plan.reused)
             feedbackPrevious = feedbackPreviousResult.value();
     }
+    const b8 compactReflections = !feedbackWrites && resources.parameters.traceMode != s_ShaderReflectionModeDisabled;
+    const b8 needFullGlassClear = !compactReflections || inputs.fullGlassClearRequired;
+    const b8 opaqueRadianceActive = inputs.hasAnyOpaqueSpecular || feedbackWrites || !compactReflections;
     ReflectionGraphResult result;
-    const auto opaqueRadianceResult = ImportReflectionTexture(graph, resources.opaqueRadiance);
+    if(opaqueRadianceActive){
+        const auto opaqueRadianceResult = ImportReflectionTexture(graph, resources.opaqueRadiance);
+        if(!opaqueRadianceResult.has_value())
+            return MakeUnexpected(Failure());
+        result.opaqueRadiance = opaqueRadianceResult.value();
+    }
     const auto glassRadianceResult = ImportReflectionTexture(graph, resources.glassRadiance);
     const auto frameParametersResult = FindOrImportBuffer(graph, resources.frameParameters, s_ReflectionBufferLabel);
     const auto countersResult = FindOrImportBuffer(graph, resources.counters, s_ReflectionBufferLabel);
@@ -606,8 +614,7 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
     const auto shadeRecordsResult = FindOrImportBuffer(graph, resources.shadeRecords, s_ReflectionBufferLabel);
     const auto argsResult = FindOrImportBuffer(graph, resources.indirectArgs, s_ReflectionBufferLabel);
     if(
-        !opaqueRadianceResult.has_value()
-        || !glassRadianceResult.has_value()
+        !glassRadianceResult.has_value()
         || !frameParametersResult.has_value()
         || !countersResult.has_value()
         || !queueResult.has_value()
@@ -617,7 +624,6 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
         || !argsResult.has_value()
     )
         return MakeUnexpected(Failure());
-    result.opaqueRadiance = opaqueRadianceResult.value();
     result.glassRadiance = glassRadianceResult.value();
     result.frameParameters = frameParametersResult.value();
     result.counters = countersResult.value();
@@ -813,8 +819,6 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
         clearUnifiedArgsTask = clearUnifiedArgsResult.value();
     }
 
-    const b8 compactReflections = !feedbackWrites && resources.parameters.traceMode != s_ShaderReflectionModeDisabled;
-    const b8 needFullGlassClear = !compactReflections || inputs.fullGlassClearRequired;
     GpuTaskId clearOpaqueRadianceTask;
     if(!compactReflections){
         GpuTaskDesc clearOpaqueDesc = TaskDesc(s_ReflectionClearOpaqueRadianceTaskName, s_ReflectionClearCountersTaskLabel, setupDependency);
@@ -1258,10 +1262,12 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
         if(feedbackPrevious.valid())
             uses.push_back(ReadUse(feedbackPrevious));
     }
-    if(compactReflections)
-        uses.push_back(WriteUse(result.opaqueRadiance, ResourceStates::UnorderedAccess));
-    else
-        uses.push_back(ReadWriteUse(result.opaqueRadiance, ResourceStates::UnorderedAccess));
+    if(inputs.hasAnyOpaqueSpecular || feedbackWrites){
+        if(compactReflections)
+            uses.push_back(WriteUse(result.opaqueRadiance, ResourceStates::UnorderedAccess));
+        else
+            uses.push_back(ReadWriteUse(result.opaqueRadiance, ResourceStates::UnorderedAccess));
+    }
     uses.push_back(ReadWriteUse(result.glassRadiance, ResourceStates::UnorderedAccess));
     uses.push_back(WriteUse(queue, ResourceStates::UnorderedAccess));
     uses.push_back(ReadWriteUse(result.counters, ResourceStates::UnorderedAccess));
@@ -1350,18 +1356,24 @@ Expected<ReflectionGraphResult> DeclareReflectionTasks(
         graphics,
         reflectionSystem.kernelPipelineCache(),
         keepUnifiedOnGraphics || !inputs.allowAsyncCompute,
-        !inputs.hasAnyOpaqueSpecular && !feedbackWrites,
+        !opaqueRadianceActive,
         result
     );
     if(!postprocess.has_value())
         return MakeUnexpected(Failure());
     dependency = postprocess.value();
 
-    const auto completionResult = DeclareReflectionStatisticsAndFinalizeTasks(resources, inputs, feedbackReserved, dependency, true, unifiedFinalizeScheduling, graph, result);
+    const b8 includeOpaqueRead = opaqueRadianceActive;
+    const auto completionResult = DeclareReflectionStatisticsAndFinalizeTasks(resources, inputs, feedbackReserved, dependency, includeOpaqueRead, unifiedFinalizeScheduling, graph, result);
     if(!completionResult.has_value())
         return MakeUnexpected(completionResult.error());
     result.completion = completionResult.value();
-    result.opaqueCompletion = result.completion;
+    if(opaqueRadianceActive)
+        result.opaqueCompletion = result.completion;
+    else if(compactTask.valid())
+        result.opaqueCompletion = compactTask;
+    else
+        result.opaqueCompletion = initialDependency;
     return result;
 }
 
@@ -1445,7 +1457,10 @@ Expected<FrameGraphReflectionResolveResult> FrameGraphReflectionResolve::declare
     GpuRawBuffer compositeClassifyArgs;
     if(reflectionGraphResult.value().classifyArgs.valid())
         compositeClassifyArgs = GpuRawBuffer(reflectionResources.classifyArgsDescriptor.slot);
-    result.reflectionCompositeInputs = MakeReflectionCompositeInputs(reflectionResources.parameters.opaqueRadiance, reflectionResources.parameters.glassRadiance, compositeClassifyArgs, inputs.reflectionDebugOptions.debugView);
+    GpuTexture2D<f32x4> compositeOpaqueRadiance;
+    if(result.reflectionGraph.opaqueRadiance.valid())
+        compositeOpaqueRadiance = reflectionResources.parameters.opaqueRadiance;
+    result.reflectionCompositeInputs = MakeReflectionCompositeInputs(compositeOpaqueRadiance, reflectionResources.parameters.glassRadiance, compositeClassifyArgs, inputs.reflectionDebugOptions.debugView);
     return result;
 }
 

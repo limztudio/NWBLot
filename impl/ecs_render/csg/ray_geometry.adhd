@@ -1204,6 +1204,14 @@ NwbCsgRayTriangleHit NwbCsgRayFinishTriangleHit<const b8 deferExactTies>(const V
     return result;
 }
 
+NwbCsgRayTriangleHit NwbCsgRayIntersectTriangleWoopVecPtr<const b8 deferExactTies>(const Ptr<u32x3u> indexBuffer, const Ptr<f32x3u> positionBuffer, const u32 primitive, const b8 closed, const NwbWoopRay woopRay){
+    const u32x3u tri = indexBuffer[primitive];
+    const VectorSingle v0 = VectorSingle(positionBuffer[tri.x], 0.0f);
+    const VectorSingle v1 = VectorSingle(positionBuffer[tri.y], 0.0f);
+    const VectorSingle v2 = VectorSingle(positionBuffer[tri.z], 0.0f);
+    return NwbCsgRayFinishTriangleHit<deferExactTies>(v0, v1, v2, primitive, closed, woopRay);
+}
+
 NwbCsgRayTriangleHit NwbCsgRayIntersectTriangleWoopPtr<const b8 deferExactTies>(const Ptr<u32> indexBuffer, const Ptr<f32x3u> positionBuffer, const u32 primitive, const b8 closed, const NwbWoopRay woopRay){
     const u32 indexBase = primitive * s_RaytraceTriangleCornerCount;
     const u32 i0 = indexBuffer[indexBase + 0u];

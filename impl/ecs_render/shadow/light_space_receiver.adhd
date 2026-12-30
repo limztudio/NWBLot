@@ -202,9 +202,9 @@ b8 NwbLightSpaceLoadReceiverAndStoreGeometryWithHeader<const b8 allowBackground,
     }
     const VectorSingle rawWorldPos = VectorSingle(deferred.gbufferWorldPosition.loadUniform(texel));
     const VectorSingle rawNormal = VectorSingle(deferred.gbufferNormal.loadUniform(texel));
+    const VectorSingle decNormal = NwbGBufferDecodeNormalSample(rawNormal);
     if(storeGeometry && depth < s_SceneBackgroundDepth && geometryStorage.valid()){
         const VectorSingle world = NwbGBufferQuantizeSampleXYZ(rawWorldPos);
-        const VectorSingle decNormal = NwbGBufferDecodeNormalSample(rawNormal);
         const VectorSingle octNormal = NwbOctEncodeNormal(decNormal);
         const VectorSingle cameraPos = NwbSceneCameraPosition(deferred.sceneShading);
         const f32 cameraDistance = Length((world - VectorSingle(cameraPos.xyz, 0.0f)).xyz);
@@ -225,7 +225,7 @@ b8 NwbLightSpaceLoadReceiverAndStoreGeometryWithHeader<const b8 allowBackground,
         outPositionError
     );
     if(receiverValid)
-        outNormal = NwbGBufferDecodeNormal(rawNormal);
+        outNormal = decNormal;
     return receiverValid;
 }
 

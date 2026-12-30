@@ -247,6 +247,7 @@ class DeferredLightingPipeline{
                 sharedRawWorldSpacingSq = NwbDeferredWorldSpacingSq(groupThreadID, worldPosition);
                 const f32 spacingSq = Max(sharedRawWorldSpacingSq, s_ShaderSurfelUpsampleWorldSpacingMin * s_ShaderSurfelUpsampleWorldSpacingMin);
                 const f32 invTwoSigmaWorldSqLog2E = (0.5f * s_DeferredLightingLog2E) / (spacingSq * s_ShaderSurfelUpsampleWorldSigmaScale * s_ShaderSurfelUpsampleWorldSigmaScale);
+                const VectorHalf normalH = VectorHalf(cast<f16>(normal.x), cast<f16>(normal.y), cast<f16>(normal.z), 0.0h);
                 const f32 srcX = cast<f32>(pixel.x) * invFactor;
                 const f32 srcY = cast<f32>(pixel.y) * invFactor;
                 const i32 baseTexelX = cast<i32>(Floor(srcX));
@@ -268,8 +269,8 @@ class DeferredLightingPipeline{
                         const f16x4 cachedNormal = g_NwbLightingSurfelNormal[cacheIndex];
                         if(cachedNormal.w <= 0.0h)
                             continue;
-                        const VectorSingle tapNormal = VectorSingle(cast<f32>(cachedNormal.x), cast<f32>(cachedNormal.y), cast<f32>(cachedNormal.z), 0.0f);
-                        if(!NwbSurfelUpsampleNormalCompatible(Dot(tapNormal.xyz, normal.xyz)))
+                        const VectorHalf tapNormalH = VectorHalf(cachedNormal.x, cachedNormal.y, cachedNormal.z, 0.0h);
+                        if(Dot(tapNormalH.xyz, normalH.xyz) < cast<f16>(s_ShaderSurfelUpsampleNormalGate))
                             continue;
                         const f16x4 cachedIrr = g_NwbLightingSurfelIrradiance[cacheIndex];
                         u32 worldLdsX = worldLdsX1;

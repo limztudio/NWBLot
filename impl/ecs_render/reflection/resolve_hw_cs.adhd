@@ -645,7 +645,7 @@ class ReflectionResolveHwPipeline{
                         u32 singleInst = s_ShaderCsgRayInvalidIndex;
                         VectorSingle singleMin = VectorSingle(0.0f);
                         VectorSingle singleMax = VectorSingle(0.0f);
-                        const u32 containCount = NwbCsgRayClassifyTransparentOriginPoint(
+                        const u32 containCount = NwbCsgRayClassifyTransparentOriginPoint<true>(
                             materialContext.csgContext.slot,
 #if NWB_CSG_RAY_USE_LDS_HEADER
                             g_NwbCsgRayLdsHeader,
@@ -666,14 +666,25 @@ class ReflectionResolveHwPipeline{
                             originOutsideUncutTransparent = !originStrictlyCut;
                         }
                         else if(
-                            containCount == 1u
-                            && singleInst < opticalInstanceCount
-                            && (cast<u32>(All(Abs(singleMin).xyz <= maxValRefl.xyz))
+                            (cast<u32>(All(Abs(singleMin).xyz <= maxValRefl.xyz))
                                 & cast<u32>(All(Abs(singleMax).xyz <= maxValRefl.xyz))
                                 & cast<u32>(All(singleMin.xyz <= singleMax.xyz))) != 0u
                         ){
-                            const NwbOpticalInstance singleOpt = NwbOpticalLoadInstanceRecord(opticalSceneHeapSlot, singleInst);
-                            if(singleOpt.mode == s_ShaderRtOpticalBoundaryClosedNested || singleOpt.mode == s_ShaderRtOpticalBoundaryClosedPriority){
+                            if(containCount == 1u && singleInst < opticalInstanceCount){
+                                const NwbOpticalInstance singleOpt = NwbOpticalLoadInstanceRecord(opticalSceneHeapSlot, singleInst);
+                                if(singleOpt.mode == s_ShaderRtOpticalBoundaryClosedNested || singleOpt.mode == s_ShaderRtOpticalBoundaryClosedPriority){
+                                    escapeBoundsMin = singleMin;
+                                    escapeBoundsMax = singleMax;
+                                }
+                            }
+                            else if(
+                                containCount > 1u
+#if NWB_CSG_RAY_USE_LDS_HEADER
+                                && (g_NwbCsgRayLdsHeader.headerFlags & s_ShaderCsgRayHeaderClosedTransparentOnlyMask) == s_ShaderCsgRayHeaderClosedTransparentOnlyMask
+#else
+                                && (csgHeader.headerFlags & s_ShaderCsgRayHeaderClosedTransparentOnlyMask) == s_ShaderCsgRayHeaderClosedTransparentOnlyMask
+#endif
+                            ){
                                 escapeBoundsMin = singleMin;
                                 escapeBoundsMax = singleMax;
                             }
@@ -731,7 +742,7 @@ class ReflectionResolveHwPipeline{
                                 hasNormalDir = true;
                             }
 
-                            [loop] for(u32 escapeTry = 0u; escapeTry <= 7u && !originInAir && escapeTraced + 1u < maxQueries; ++escapeTry){
+                            [loop] for(u32 escapeTry = 0u; escapeTry <= 9u && !originInAir && escapeTraced + 1u < maxQueries; ++escapeTry){
                                 VectorSingle escapeDir = bestFaceDir;
                                 f32 escapeDist = bestFaceDist;
                                 if(escapeTry == 0u){
@@ -767,8 +778,9 @@ class ReflectionResolveHwPipeline{
                                         continue;
                                     escapeDist = Max(toMin.y, 0.0f) + escapePad;
                                 }
-                                else if(escapeTry == 6u){
-                                    if(toMax.x <= toMin.x){
+                                else if(escapeTry == 6u || escapeTry == 8u){
+                                    const b8 pickMax = (toMax.x <= toMin.x) == (escapeTry == 6u);
+                                    if(pickMax){
                                         escapeDir = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
                                         escapeDist = Max(toMax.x, 0.0f) + escapePad;
                                     }
@@ -776,24 +788,21 @@ class ReflectionResolveHwPipeline{
                                         escapeDir = VectorSingle(-1.0f, 0.0f, 0.0f, 0.0f);
                                         escapeDist = Max(toMin.x, 0.0f) + escapePad;
                                     }
-                                    if(All(escapeDir == bestFaceDir)){
-                                        if(escapeDir.x > 0.0f){
-                                            escapeDir = VectorSingle(-1.0f, 0.0f, 0.0f, 0.0f);
-                                            escapeDist = Max(toMin.x, 0.0f) + escapePad;
-                                        }
-                                        else{
-                                            escapeDir = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-                                            escapeDist = Max(toMax.x, 0.0f) + escapePad;
-                                        }
-                                    }
+                                    if(All(escapeDir == bestFaceDir))
+                                        continue;
                                 }
-                                else if(escapeTry == 7u){
-                                    escapeDir = VectorSingle(0.0f, 0.0f, -1.0f, 0.0f);
-                                    escapeDist = Max(toMin.z, 0.0f) + escapePad;
-                                    if(All(escapeDir == bestFaceDir)){
+                                else if(escapeTry == 7u || escapeTry == 9u){
+                                    const b8 pickMax = (toMax.z <= toMin.z) == (escapeTry == 7u);
+                                    if(pickMax){
                                         escapeDir = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
                                         escapeDist = Max(toMax.z, 0.0f) + escapePad;
                                     }
+                                    else{
+                                        escapeDir = VectorSingle(0.0f, 0.0f, -1.0f, 0.0f);
+                                        escapeDist = Max(toMin.z, 0.0f) + escapePad;
+                                    }
+                                    if(All(escapeDir == bestFaceDir))
+                                        continue;
                                 }
                                 const VectorSingle escapeEnd = traceOrigin + escapeDir * escapeDist;
                                 const u32 escapeOk = cast<u32>(escapeDist > 0.0f)
@@ -880,10 +889,10 @@ class ReflectionResolveHwPipeline{
                                 const b8 hitBlockedByCut =
 #if NWB_CSG_RAY_USE_LDS_HEADER
                                     !NwbCsgRayHitCertifiedForClass(materialContext.csgContext.slot, g_NwbCsgRayLdsHeader, traceOrigin, direction, minDistance, hitT, hitTol, hitIsCsg, hitIsTrans)
-                                    && !NwbCsgRayHitAnalyticCertifiedWithOrigin(materialContext.csgContext.slot, g_NwbCsgRayLdsHeader, traceOrigin, direction, minDistance, hitT, hitTol, hitInstance, hitIsCsg, hitIsTrans, originOutsideUncutTransparent);
+                                    && !NwbCsgRayHitAnalyticCertifiedWithOrigin<true>(materialContext.csgContext.slot, g_NwbCsgRayLdsHeader, traceOrigin, direction, minDistance, hitT, hitTol, hitInstance, hitIsCsg, hitIsTrans, originOutsideUncutTransparent);
 #else
                                     !NwbCsgRayHitCertifiedForClass(materialContext.csgContext.slot, csgHeader, traceOrigin, direction, minDistance, hitT, hitTol, hitIsCsg, hitIsTrans)
-                                    && !NwbCsgRayHitAnalyticCertifiedWithOrigin(materialContext.csgContext.slot, csgHeader, traceOrigin, direction, minDistance, hitT, hitTol, hitInstance, hitIsCsg, hitIsTrans, originOutsideUncutTransparent);
+                                    && !NwbCsgRayHitAnalyticCertifiedWithOrigin<true>(materialContext.csgContext.slot, csgHeader, traceOrigin, direction, minDistance, hitT, hitTol, hitInstance, hitIsCsg, hitIsTrans, originOutsideUncutTransparent);
 #endif
                                 if(hitBlockedByCut || hitInstance >= opticalInstanceCount){
                                     deferToOpticalStream = true;

@@ -385,20 +385,11 @@ b8 NwbLightSpaceHwDirectTraceRay<const b8 directHwOpaque>(
     }
 #else
     f32 cutEntryT = minimum;
-    b8 cutsPossible = hitsOpaque && NwbCsgRayOpaqueCutterEntryT(g_NwbHwFastCsgHeader, origin, direction, minimum, maximum, cutEntryT);
-    b8 preSharedCutterOk = false;
-    VectorSingle preCInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-    f32 preEps0 = 0.0f;
-    f32 preEps1 = 0.0f;
-    if(cutsPossible && g_NwbHwFastHasSharedCutter != 0u){
-        if(NwbCsgTryExactBoxInterval(origin, direction, g_NwbHwFastSharedCutter, preCInterval) == s_CsgIntervalResultOk){
-            preSharedCutterOk = true;
-            preEps0 = 2.0f * s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(preCInterval.x), s_CsgRayDistanceMagnitudeMin);
-            preEps1 = 2.0f * s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(preCInterval.y), s_CsgRayDistanceMagnitudeMin);
-            if(preCInterval.y <= preCInterval.x || preCInterval.y + preEps1 < minimum || preCInterval.x - preEps0 > maximum)
-                cutsPossible = false;
-        }
-    }
+    const b8 cutsPossible = hitsOpaque && NwbCsgRayOpaqueCutterEntryT(g_NwbHwFastCsgHeader, origin, direction, minimum, maximum, cutEntryT);
+    const b8 preSharedCutterOk = false;
+    const VectorSingle preCInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+    const f32 preEps0 = 0.0f;
+    const f32 preEps1 = 0.0f;
 #endif
     u32 traceMask = 0u;
     if(directHwOpaque)
@@ -432,73 +423,145 @@ b8 NwbLightSpaceHwDirectTraceRay<const b8 directHwOpaque>(
         b8 resolvedLit = false;
         f32 wallMax = maximum;
         b8 checkedSharedCutter = false;
-        if(preSharedCutterOk){
+        b8 useSingleCut = preSharedCutterOk;
+        f32 c0 = preCInterval.x;
+        f32 c1 = preCInterval.y;
+        f32 eps0 = preEps0;
+        f32 eps1 = preEps1;
+        f32 singleCutREntry = minimum;
+        f32 singleCutRExit = maximum;
+#if !NWB_LIGHT_SPACE_SHARED_CUTTER
+        if(!useSingleCut && hitInstance < instanceCount){
+            const u32x4u hitRange = NwbCsgRayReceiverRangeFromHeader(contextSlot, g_NwbHwFastCsgHeader, hitInstance);
+            if((hitRange.z & s_ShaderCsgRayReceiverUnsupported) == 0u && hitRange.x <= g_NwbHwFastCsgHeader.cutterCount && hitRange.y <= g_NwbHwFastCsgHeader.cutterCount - hitRange.x){
+                const f32 hitEps = s_ShaderCsgBoundsEpsilon + s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(hitT), s_CsgRayDistanceMagnitudeMin);
+                b8 evalOk = true;
+                b8 hitInAnyCut = false;
+                b8 hitInSingleCut = false;
+                u32 activeRayCuts = 0u;
+                f32 sC0 = 1.0f;
+                f32 sC1 = 0.0f;
+                f32 sEps0 = 0.0f;
+                f32 sEps1 = 0.0f;
+                [loop] for(u32 ci = 0u; ci < hitRange.y; ++ci){
+                    const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(contextSlot, g_NwbHwFastCsgHeader, hitRange.x + ci);
+                    VectorSingle cutInt = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+                    const u32 cutStatus = NwbCsgTryBuiltInAnalyticIntervalClipped(origin, direction, cutter, minimum, maximum, cutInt);
+                    if(cutStatus != s_CsgIntervalResultOk){
+                        evalOk = false;
+                        break;
+                    }
+                    if(cutInt.y > cutInt.x){
+                        const f32 ce0 = 2.0f * s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(cutInt.x), s_CsgRayDistanceMagnitudeMin);
+                        const f32 ce1 = 2.0f * s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(cutInt.y), s_CsgRayDistanceMagnitudeMin);
+                        const b8 thisHitsT = hitT >= cutInt.x - hitEps && hitT <= cutInt.y + hitEps;
+                        if(thisHitsT)
+                            hitInAnyCut = true;
+                        if(thisHitsT || (cutInt.y + ce1 >= minimum && cutInt.x - ce0 <= maximum)){
+                            ++activeRayCuts;
+                            if(activeRayCuts == 1u){
+                                sC0 = cutInt.x;
+                                sC1 = cutInt.y;
+                                sEps0 = ce0;
+                                sEps1 = ce1;
+                                hitInSingleCut = thisHitsT;
+                            }
+                        }
+                    }
+                }
+                if(evalOk && !hitInAnyCut){
+                    outVisibility = VectorHalf(0.0h);
+                    return true;
+                }
+                if(
+                    evalOk
+                    && hitInAnyCut
+                    && activeRayCuts == 1u
+                    && hitInSingleCut
+                    && (hitRange.z & (s_ShaderCsgRayReceiverClassIsolated | s_ShaderCsgRayReceiverAllClosed)) == (s_ShaderCsgRayReceiverClassIsolated | s_ShaderCsgRayReceiverAllClosed)
+                    && (g_NwbHwFastCsgHeader.headerFlags & s_ShaderCsgRayHeaderAllOpaqueClosed) != 0u
+                ){
+                    const NwbCsgRayInstance hitRec = NwbCsgRayLoadInstanceFromHeader(contextSlot, g_NwbHwFastCsgHeader, hitInstance);
+                    const VectorSingle obbSeg = NwbCsgRayReceiverSegment(hitRec, NwbCsgRayReceiverRoot(hitRec), origin, direction);
+                    if(obbSeg.y > obbSeg.x && obbSeg.y <= s_FloatMax && obbSeg.y > sC0){
+                        useSingleCut = true;
+                        c0 = sC0;
+                        c1 = sC1;
+                        eps0 = sEps0;
+                        eps1 = sEps1;
+                        singleCutREntry = obbSeg.x;
+                        singleCutRExit = obbSeg.y;
+                    }
+                }
+            }
+        }
+#endif
+        if(useSingleCut){
             checkedSharedCutter = true;
-            const f32 c0 = preCInterval.x;
-            const f32 c1 = preCInterval.y;
-            const f32 eps0 = preEps0;
-            const f32 eps1 = preEps1;
             if(c1 <= c0 || hitT < c0 - eps0 || hitT > c1 + eps1){
                 outVisibility = VectorHalf(0.0h);
                 return true;
             }
-                if(hitT > c0 + eps0 && hitT < c1 - eps1){
-                    b8 entrySafe = false;
-                    if(minimum > c0 + eps0){
-                        entrySafe = true;
+            if(hitT > c0 + eps0 && hitT < c1 - eps1){
+                b8 entrySafe = false;
+                if(minimum > c0 + eps0 && (preSharedCutterOk || minimum >= singleCutREntry)){
+                    entrySafe = true;
+                }
+                else if(minimum < c0 - eps0 || (!preSharedCutterOk && minimum < singleCutREntry)){
+                    if(minimum <= s_ShadowRayMinDistance){
+                        if(!pixelOutsideChecked){
+                            pixelOutsideOpaqueReceivers = NwbLightSpaceHwPointOutsideOpaqueReceivers(receiverPosition, 2.0f * s_ShadowRayMinDistance);
+                            pixelOutsideChecked = true;
+                        }
+                        if(pixelOutsideOpaqueReceivers)
+                            entrySafe = true;
                     }
-                    else if(minimum < c0 - eps0){
-                        if(minimum <= s_ShadowRayMinDistance){
-                            if(!pixelOutsideChecked){
-                                pixelOutsideOpaqueReceivers = NwbLightSpaceHwPointOutsideOpaqueReceivers(receiverPosition, 2.0f * s_ShadowRayMinDistance);
-                                pixelOutsideChecked = true;
-                            }
-                            if(pixelOutsideOpaqueReceivers)
-                                entrySafe = true;
-                        }
-                        if(!entrySafe){
-                            const VectorSingle p0 = VectorSingle(origin.xyz, 0.0f) + VectorSingle(direction.xyz, 0.0f) * minimum;
-                            if(directHwOpaque)
-                                entrySafe = NwbLightSpaceHwEntrySafeBeforeCut(origin, direction, minimum, maximum, p0, c0 - eps0);
-                            else
-                                entrySafe = NwbLightSpaceHwPointOutsideOpaqueReceivers(p0);
-                        }
+                    if(!entrySafe){
+                        const VectorSingle p0 = VectorSingle(origin.xyz, 0.0f) + VectorSingle(direction.xyz, 0.0f) * minimum;
+                        if(directHwOpaque)
+                            entrySafe = NwbLightSpaceHwEntrySafeBeforeCut(origin, direction, minimum, maximum, p0, c0 - eps0);
+                        else
+                            entrySafe = NwbLightSpaceHwPointOutsideOpaqueReceivers(p0);
                     }
-                    if(maximum < c1 - eps1){
-                        if(entrySafe){
-                            resolved = true;
-                            resolvedLit = true;
-                        }
-                        else if(directHwOpaque && minimum < c0 - eps0){
-                            outCutSlabOnly = true;
-                        }
+                }
+                f32 skipC1 = c1 - eps1;
+                if(!preSharedCutterOk)
+                    skipC1 = Min(skipC1, singleCutRExit);
+                if(maximum < c1 - eps1){
+                    if(entrySafe && (preSharedCutterOk || maximum <= singleCutRExit)){
+                        resolved = true;
+                        resolvedLit = true;
                     }
-                    else if(maximum > c1 + eps1){
-                        const f32 afterMin = Max(minimum, c1 - eps1);
-                        if(afterMin < maximum){
-                            RayDesc rayAfter = csgRay;
-                            rayAfter.TMin = afterMin;
-                            rayAfter.TMax = maximum;
-                            csgQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, traceMask, rayAfter);
-                            while(csgQuery.Proceed()){}
-                            if(csgQuery.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
-                                if(!NwbLightSpaceHwIsOpaqueCsgInstance(contextSlot, csgQuery.CommittedInstanceID(), instanceCount) || csgQuery.CommittedRayT() > c1 + eps1){
-                                    outVisibility = VectorHalf(0.0h);
-                                    return true;
-                                }
-                            }
-                            else{
-                                wallMax = Min(maximum, c1 - eps1);
-                                if(directHwOpaque && minimum < c0 - eps0)
-                                    outCutSlabOnly = true;
-                                const VectorSingle p1 = VectorSingle(origin.xyz, 0.0f) + VectorSingle(direction.xyz, 0.0f) * maximum;
-                                if(entrySafe && NwbLightSpaceHwPointOutsideOpaqueReceivers(p1)){
-                                    resolved = true;
-                                    resolvedLit = true;
-                                }
+                    else if(directHwOpaque && minimum < c0 - eps0){
+                        outCutSlabOnly = true;
+                    }
+                }
+                else if(maximum > c1 + eps1){
+                    const f32 afterMin = Max(minimum, skipC1);
+                    if(afterMin < maximum){
+                        RayDesc rayAfter = csgRay;
+                        rayAfter.TMin = afterMin;
+                        rayAfter.TMax = maximum;
+                        csgQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, traceMask, rayAfter);
+                        while(csgQuery.Proceed()){}
+                        if(csgQuery.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
+                            if(!NwbLightSpaceHwIsOpaqueCsgInstance(contextSlot, csgQuery.CommittedInstanceID(), instanceCount) || ((preSharedCutterOk || csgQuery.CommittedInstanceID() == hitInstance) && csgQuery.CommittedRayT() > c1 + eps1)){
+                                outVisibility = VectorHalf(0.0h);
+                                return true;
                             }
                         }
+                        else{
+                            wallMax = Min(maximum, skipC1);
+                            if(directHwOpaque && minimum < c0 - eps0)
+                                outCutSlabOnly = true;
+                            const VectorSingle p1 = VectorSingle(origin.xyz, 0.0f) + VectorSingle(direction.xyz, 0.0f) * maximum;
+                            if((preSharedCutterOk || maximum > singleCutRExit) && entrySafe && NwbLightSpaceHwPointOutsideOpaqueReceivers(p1)){
+                                resolved = true;
+                                resolvedLit = true;
+                            }
+                        }
                     }
+                }
             }
         }
 #if !NWB_LIGHT_SPACE_SHARED_CUTTER
@@ -507,7 +570,6 @@ b8 NwbLightSpaceHwDirectTraceRay<const b8 directHwOpaque>(
             if(
                 NwbCsgRayHitStrictlyBeforeCut(minimum, true, cutEntryT, true, hitT)
                 || NwbCsgRayOpaqueOcclusionHitCertified(g_NwbHwFastCsgHeader, hitPos, true)
-                || NwbLightSpaceHwOpaqueHitUncutCertified(contextSlot, origin, direction, hitInstance, instanceCount, hitT)
             ){
                 outVisibility = VectorHalf(0.0h);
                 return true;

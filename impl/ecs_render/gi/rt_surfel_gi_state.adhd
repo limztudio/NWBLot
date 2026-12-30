@@ -34,6 +34,7 @@ static_assert(offset_of<NwbSurfelCsgPartialState>(surfelIndex) == 0u, "NwbSurfel
 static_assert(offset_of<NwbSurfelCsgPartialState>(sampleCount) == 4u, "NwbSurfelCsgPartialState sampleCount raw offset drifted");
 static_assert(offset_of<NwbSurfelCsgPartialState>(rayCount) == 8u, "NwbSurfelCsgPartialState rayCount raw offset drifted");
 static_assert(offset_of<NwbSurfelCsgPartialState>(uniformRayCount) == 12u, "NwbSurfelCsgPartialState uniformRayCount raw offset drifted");
+static_assert(offset_of<NwbSurfelCsgPartialState>(updateGuide) == 16u, "NwbSurfelCsgPartialState updateGuide raw offset drifted");
 static_assert(offset_of<NwbSurfelCsgRayResult>(shR) == 0u, "NwbSurfelCsgRayResult shR raw offset drifted");
 static_assert(offset_of<NwbSurfelCsgRayResult>(shG) == 16u, "NwbSurfelCsgRayResult shG raw offset drifted");
 static_assert(offset_of<NwbSurfelCsgRayResult>(shB) == 32u, "NwbSurfelCsgRayResult shB raw offset drifted");

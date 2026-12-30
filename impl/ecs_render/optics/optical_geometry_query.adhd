@@ -557,9 +557,9 @@ b8 NwbOpticalQueryClosestSurfaceHit(
             const b8 p0OutsideAllTrans = false;
 #endif
 #if NWB_OPTICAL_CSG_CERT_ONLY
-            certified = NwbCsgRayHitAnalyticCertifiedWithOriginExclude(csgContextSlot, NWB_OPT_CSG_HDR, origin, direction, localMinimum, fastClosest.distance, analyticTol, fastClosest.instance, analyticHitIsCsg, analyticHitIsTrans, p0OutsideAllTrans, analyticExcludeInst);
+            certified = NwbCsgRayHitAnalyticCertifiedWithOriginExclude<false>(csgContextSlot, NWB_OPT_CSG_HDR, origin, direction, localMinimum, fastClosest.distance, analyticTol, fastClosest.instance, analyticHitIsCsg, analyticHitIsTrans, p0OutsideAllTrans, analyticExcludeInst);
 #else
-            certified = NwbCsgRayHitAnalyticCertifiedWithOrigin(csgContextSlot, NWB_OPT_CSG_HDR, origin, direction, minimum, fastClosest.distance, analyticTol, fastClosest.instance, analyticHitIsCsg, analyticHitIsTrans, p0OutsideAllTrans);
+            certified = NwbCsgRayHitAnalyticCertifiedWithOrigin<false>(csgContextSlot, NWB_OPT_CSG_HDR, origin, direction, minimum, fastClosest.distance, analyticTol, fastClosest.instance, analyticHitIsCsg, analyticHitIsTrans, p0OutsideAllTrans);
 #endif
 #if NWB_OPTICAL_CSG_FAST
             if(certified && analyticHitIsTrans)
@@ -669,7 +669,7 @@ b8 NwbOpticalQueryClosestSurfaceHit(
                 u32 remainingQueries = availableQueries;
                 b8 streamHitClear = false;
                 b8 streamCapClear = false;
-                NwbCsgRayResolveStreamingWithBehindHw(
+                NwbCsgRayResolveStreamingWithBehindHw<false, true, true>(
                     tlas,
                     csgContextSlot,
                     NWB_OPT_CSG_HDR,

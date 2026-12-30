@@ -29,9 +29,10 @@ u32 NwbCsgTryExactBoxInterval(const VectorSingle rayOrigin, const VectorSingle r
     const VectorSingle he3 = VectorSingle(param0.xyz, 0.0f);
     const VectorSingle zero = VectorSingle(0.0f);
     const VectorSingle maxVal = VectorSingle(s_FloatMax);
+    const VectorSingle dirMaxVal = VectorSingle(0.125f * s_FloatMax);
     const u32 validInputs = cast<u32>(All(Abs(param0) <= maxVal))
         & cast<u32>(All(Abs(origin).xyz <= maxVal.xyz))
-        & cast<u32>(All(Abs(direction).xyz <= maxVal.xyz))
+        & cast<u32>(All(Abs(direction).xyz <= dirMaxVal.xyz))
         & cast<u32>(Dot(direction.xyz, direction.xyz) > 0.0f)
         & cast<u32>(All(he3.xyz >= zero.xyz));
     if(validInputs == 0u)
@@ -42,8 +43,9 @@ u32 NwbCsgTryExactBoxInterval(const VectorSingle rayOrigin, const VectorSingle r
         return s_CsgIntervalResultOk;
 
     const VectorSingle divisor = Select(direction == zero, VectorSingle(1.0f), direction);
-    const VectorSingle first = (-he3 - origin) / divisor;
-    const VectorSingle second = (he3 - origin) / divisor;
+    const VectorSingle invDir = VectorSingle(1.0f) / divisor;
+    const VectorSingle first = (-he3 - origin) * invDir;
+    const VectorSingle second = (he3 - origin) * invDir;
     const VectorSingle absFirst = Select(direction == zero, zero, Abs(first));
     const VectorSingle absSecond = Select(direction == zero, zero, Abs(second));
     const u32 slabsFinite = cast<u32>(All(absFirst.xyz <= maxVal.xyz))
@@ -125,13 +127,14 @@ u32 NwbCsgTryBuiltInAnalyticIntervalClippedImpl<const b8 allowBox>(
 
     const VectorSingle zero = VectorSingle(0.0f);
     const VectorSingle maxVal = VectorSingle(s_FloatMax);
+    const VectorSingle dirMaxVal = VectorSingle(0.125f * s_FloatMax);
     const f32 dirDot = Dot(direction.xyz, direction.xyz);
     u32 dimsNonNeg = cast<u32>(All(he3.xyz >= zero.xyz));
     if(!isBox && !isSphere)
         dimsNonNeg = cast<u32>(param0.x >= 0.0f) & cast<u32>(param0.y >= 0.0f);
     const u32 validInputs = cast<u32>(All(Abs(param0) <= maxVal))
         & cast<u32>(All(Abs(origin).xyz <= maxVal.xyz))
-        & cast<u32>(All(Abs(direction).xyz <= maxVal.xyz))
+        & cast<u32>(All(Abs(direction).xyz <= dirMaxVal.xyz))
         & cast<u32>(dirDot > 0.0f)
         & dimsNonNeg;
     if(validInputs == 0u)
@@ -145,8 +148,9 @@ u32 NwbCsgTryBuiltInAnalyticIntervalClippedImpl<const b8 allowBox>(
         return s_CsgIntervalResultOk;
 
     const VectorSingle divisor = Select(direction == zero, VectorSingle(1.0f), direction);
-    const VectorSingle first = (-slabHe - origin) / divisor;
-    const VectorSingle second = (slabHe - origin) / divisor;
+    const VectorSingle invDir = VectorSingle(1.0f) / divisor;
+    const VectorSingle first = (-slabHe - origin) * invDir;
+    const VectorSingle second = (slabHe - origin) * invDir;
     const VectorSingle absFirst = Select(direction == zero, zero, Abs(first));
     const VectorSingle absSecond = Select(direction == zero, zero, Abs(second));
     const u32 slabsFinite = cast<u32>(All(absFirst.xyz <= maxVal.xyz))
@@ -474,7 +478,7 @@ b8 NwbCsgFastCutterClearOnWindow(
         }
     }
     const f32 maxAbsT = Max(Abs(tLo), Abs(tHi));
-    const f32 coordMag = Length(origin.xyz) + maxAbsT * Sqrt(dirLenSq) + radius + halfHeight + 1.0f;
+    const f32 coordMag = (Abs(origin.x) + Abs(origin.y) + Abs(origin.z)) + maxAbsT * (Abs(direction.x) + Abs(direction.y) + Abs(direction.z)) + radius + halfHeight + 1.0f;
     const f32 rPad = radius + 64.0f * s_FloatEpsilon * coordMag;
     return minDistSq > rPad * rPad;
 }

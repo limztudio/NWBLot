@@ -259,7 +259,7 @@ NwbGiTraceHit NwbGiHwTraceClosest(
             u32 remainingQueries = s_CsgStreamingUnlimitedQueries;
             b8 unusedHitClear = false;
             b8 unusedCapClear = false;
-            NwbCsgRayResolveStreamingWithBehindHw(
+            NwbCsgRayResolveStreamingWithBehindHw<true, false, false>(
                 tlas,
                 csgContextSlot,
 #if NWB_CSG_RAY_USE_LDS_HEADER

@@ -28,7 +28,7 @@ b8 NwbRefractionEntryFrustumAndOpaqueOk(
         const VectorSingle maxWorld4 = VectorSingle((camera + entryIncident * (entryDistance + associationTolerance)).xyz, 1.0f);
         const f32 maxClipZ = Dot(clipRow2, maxWorld4);
         const f32 maxClipW = Dot(clipRow3, maxWorld4);
-        if(!(maxClipW > s_RefractionMinClipW && opqDepth > (maxClipZ / maxClipW) + 1.0e-4f)){
+        if(!(maxClipW > s_RefractionMinClipW && opqDepth * maxClipW > maxClipZ + 1.0e-4f * maxClipW)){
             const VectorSingle opqWorld = VectorSingle(VectorSingle(gbufferWorldPosition.loadUniform(texel)).xyz, 0.0f);
             if(!(Length((opqWorld - camera).xyz) > entryDistance + associationTolerance))
                 return false;

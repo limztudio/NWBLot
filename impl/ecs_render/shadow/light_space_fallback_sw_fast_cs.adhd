@@ -45,7 +45,7 @@ const u32 s_LightSpaceSwFastMaxLdsCutters = 8u;
 
 [groupshared] NwbCsgRayContextHeader g_NwbSwFastCsgHeader;
 #if NWB_LIGHT_SPACE_OCCLUDER == 0
-[groupshared] Array<u32, s_LightSpaceSwFastMaxFlatInstances * s_LightSpaceSwFastFlatEntryWords> g_NwbSwFastSceneStack;
+[groupshared] Array<u32x4u, s_LightSpaceSwFastMaxFlatInstances * 2u> g_NwbSwFastSceneStack;
 [groupshared] Array<u32, s_LightSpaceSwFastMeshStackSize * s_ShaderLightSpaceFallbackGroupSize> g_NwbSwFastMeshStack;
 [groupshared] Array<u32, s_LightSpaceSwFastMaxFlatInstances> g_NwbSwFastMatFlags;
 [groupshared] Array<NwbCsgCutter, s_LightSpaceSwFastMaxLdsCutters> g_NwbSwFastCutters;
@@ -61,6 +61,38 @@ const u32 s_LightSpaceSwFastMaxLdsCutters = 8u;
 
 
 #if NWB_LIGHT_SPACE_OCCLUDER == 0
+class NwbSwShadowMaterialVecPtrView{
+    public u32 pad0 = 0u;
+    public u32 pad1 = 0u;
+    public u32 pad2 = 0u;
+    public u32 pad3 = 0u;
+    public u32 pad4 = 0u;
+    public u32 pad5 = 0u;
+    public u32 pad6 = 0u;
+    public u32 pad7 = 0u;
+    public u32 pad8 = 0u;
+    public u32 pad9 = 0u;
+    public const Ptr<u32> indicesPtr;
+    public const Ptr<f32x3u> positionsPtr;
+    public const Ptr<f32x4u> nodesVecPtr;
+}
+
+NwbSwShadowMaterialVecPtrView NwbSwShadowLoadMaterialVecPtrs(const u32 materialSlot, const u32 instanceIndex){
+    return GpuBuffer<NwbSwShadowMaterialVecPtrView>(materialSlot).loadUniform(instanceIndex);
+}
+
+NwbBvhNode NwbSwShadowLoadBvhNodeVec(const Ptr<f32x4u> nodesVec, const u32 nodeIdx){
+    const u32 base = nodeIdx * 2u;
+    const f32x4u lo = nodesVec[base + 0u];
+    const f32x4u hi = nodesVec[base + 1u];
+    NwbBvhNode node;
+    node.aabbMin = f32x3u(lo.x, lo.y, lo.z);
+    node.leftChild = AsUInt(lo.w);
+    node.aabbMax = f32x3u(hi.x, hi.y, hi.z);
+    node.rightChild = AsUInt(hi.w);
+    return node;
+}
+
 NwbCsgCutter NwbSwShadowLoadCutter(const u32 csgContextSlot, const u32 cutterIdx){
     if(cutterIdx < s_LightSpaceSwFastMaxLdsCutters)
         return g_NwbSwFastCutters[cutterIdx];
@@ -313,8 +345,8 @@ u32 NwbSwShadowTestOpaqueMeshFast(
     f32 p0Seen2 = 0.0f;
     f32 p0Seen3 = 0.0f;
     if(effTMin <= fastRootExitT){
-        const NwbSwShadowMaterialPtrView materialPtrs = NwbSwShadowLoadMaterialPtrs(materialSlot, instanceIndex);
-        const Ptr<NwbBvhNode> meshNodes = materialPtrs.nodesPtr;
+        const NwbSwShadowMaterialVecPtrView materialPtrs = NwbSwShadowLoadMaterialVecPtrs(materialSlot, instanceIndex);
+        const Ptr<f32x4u> meshNodesVec = materialPtrs.nodesVecPtr;
         const Ptr<u32> indexBuffer = materialPtrs.indicesPtr;
         const Ptr<f32x3u> positionBuffer = materialPtrs.positionsPtr;
         const NwbWoopRay woopRay = NwbMakeWoopRay(localOrigin, localDir);
@@ -386,21 +418,21 @@ u32 NwbSwShadowTestOpaqueMeshFast(
                 }
                 if(hasTos){
                     hasTos = false;
-                    meshNode = meshNodes[tos];
+                    meshNode = NwbSwShadowLoadBvhNodeVec(meshNodesVec, tos);
                 }
                 else if(meshSp == 0u){
                     break;
                 }
                 else{
                     --meshSp;
-                    meshNode = meshNodes[g_NwbSwFastMeshStack[meshSp * s_ShaderLightSpaceFallbackGroupSize + localIndex]];
+                    meshNode = NwbSwShadowLoadBvhNodeVec(meshNodesVec, g_NwbSwFastMeshStack[meshSp * s_ShaderLightSpaceFallbackGroupSize + localIndex]);
                 }
             }
             else{
                 const u32 left = meshNode.leftChild;
                 const u32 right = NwbBvhNodeRightChildIndex(meshNode);
-                const NwbBvhNode leftNode = meshNodes[left];
-                const NwbBvhNode rightNode = meshNodes[right];
+                const NwbBvhNode leftNode = NwbSwShadowLoadBvhNodeVec(meshNodesVec, left);
+                const NwbBvhNode rightNode = NwbSwShadowLoadBvhNodeVec(meshNodesVec, right);
                 u32 farChild = 0u;
                 b8 hasFarChild = false;
                 b8 hasNearChild = false;
@@ -410,14 +442,16 @@ u32 NwbSwShadowTestOpaqueMeshFast(
                 const VectorSingle lLarge = Max(l0, l1);
                 const f32 lNear = Max(Max(lSmall.x, lSmall.y), Max(lSmall.z, effTMin));
                 const f32 lFar = Min(Min(lLarge.x, lLarge.y), Min(lLarge.z, tMax));
-                const b8 hitLeft = lNear <= lFar && !(lNear > effPruneMin && lFar < effPruneMax);
+                const u32 lPruned = cast<u32>(lNear > effPruneMin) & cast<u32>(lFar < effPruneMax);
+                const b8 hitLeft = (cast<u32>(lNear <= lFar) & (lPruned ^ 1u)) != 0u;
                 const VectorSingle r0 = Fma(VectorSingle(rightNode.aabbMin, 0.0f), invDir3, minBias3);
                 const VectorSingle r1 = Fma(VectorSingle(rightNode.aabbMax, 0.0f), invDir3, maxBias3);
                 const VectorSingle rSmall = Min(r0, r1);
                 const VectorSingle rLarge = Max(r0, r1);
                 const f32 rNear = Max(Max(rSmall.x, rSmall.y), Max(rSmall.z, effTMin));
                 const f32 rFar = Min(Min(rLarge.x, rLarge.y), Min(rLarge.z, tMax));
-                const b8 hitRight = rNear <= rFar && !(rNear > effPruneMin && rFar < effPruneMax);
+                const u32 rPruned = cast<u32>(rNear > effPruneMin) & cast<u32>(rFar < effPruneMax);
+                const b8 hitRight = (cast<u32>(rNear <= rFar) & (rPruned ^ 1u)) != 0u;
                 if(hitLeft || hitRight){
                     hasNearChild = true;
                     if(hitLeft && (!hitRight || lNear <= rNear)){
@@ -434,13 +468,13 @@ u32 NwbSwShadowTestOpaqueMeshFast(
                 if(!hasNearChild){
                     if(hasTos){
                         hasTos = false;
-                        meshNode = meshNodes[tos];
+                        meshNode = NwbSwShadowLoadBvhNodeVec(meshNodesVec, tos);
                         continue;
                     }
                     if(meshSp == 0u)
                         break;
                     --meshSp;
-                    meshNode = meshNodes[g_NwbSwFastMeshStack[meshSp * s_ShaderLightSpaceFallbackGroupSize + localIndex]];
+                    meshNode = NwbSwShadowLoadBvhNodeVec(meshNodesVec, g_NwbSwFastMeshStack[meshSp * s_ShaderLightSpaceFallbackGroupSize + localIndex]);
                     continue;
                 }
                 if(!hasFarChild)
@@ -536,11 +570,6 @@ u32 NwbSwShadowOpaqueBlockedCsgFast(
     if(instanceCount > s_LightSpaceSwFastMaxFlatInstances || ordCount + csgCount > s_LightSpaceSwFastMaxFlatInstances)
         return 3u;
 
-    VectorSingle sceneInvDir = VectorSingle(0.0f);
-    VectorSingle sceneMinBias = VectorSingle(0.0f);
-    VectorSingle sceneMaxBias = VectorSingle(0.0f);
-    NwbSwShadowRayBiases(origin, direction, sceneInvDir, sceneMinBias, sceneMaxBias);
-
     b8 needsDeferred = false;
     u32 loopCount = ordCount;
     if(currentPose && hitsGlobalReceiver)
@@ -549,6 +578,16 @@ u32 NwbSwShadowOpaqueBlockedCsgFast(
     if(loopCount < 32u)
         loopBits = (1u << loopCount) - 1u;
     u32 remMask = candMask & loopBits;
+    if(remMask == 0u){
+        if(!currentPose && hitsGlobalReceiver)
+            return 2u;
+        return 0u;
+    }
+
+    VectorSingle sceneInvDir = VectorSingle(0.0f);
+    VectorSingle sceneMinBias = VectorSingle(0.0f);
+    VectorSingle sceneMaxBias = VectorSingle(0.0f);
+    NwbSwShadowRayBiases(origin, direction, sceneInvDir, sceneMinBias, sceneMaxBias);
     [loop] while(remMask != 0u){
         const u32 flatIdx = cast<u32>(CountTrailingZeros(remMask));
         remMask &= remMask - 1u;
@@ -556,20 +595,11 @@ u32 NwbSwShadowOpaqueBlockedCsgFast(
         u32 slot = flatIdx;
         if(isCsg)
             slot = s_LightSpaceSwFastMaxFlatInstances - 1u - (flatIdx - ordCount);
-        const u32 base = slot * s_LightSpaceSwFastFlatEntryWords;
-        const VectorSingle boxMin = VectorSingle(
-            AsFloat(g_NwbSwFastSceneStack[base + 0u]),
-            AsFloat(g_NwbSwFastSceneStack[base + 1u]),
-            AsFloat(g_NwbSwFastSceneStack[base + 2u]),
-            0.0f
-        );
-        const u32 instanceIndex = g_NwbSwFastSceneStack[base + 3u];
-        const VectorSingle boxMax = VectorSingle(
-            AsFloat(g_NwbSwFastSceneStack[base + 4u]),
-            AsFloat(g_NwbSwFastSceneStack[base + 5u]),
-            AsFloat(g_NwbSwFastSceneStack[base + 6u]),
-            0.0f
-        );
+        const u32x4u entry0 = g_NwbSwFastSceneStack[slot * 2u + 0u];
+        const u32x4u entry1 = g_NwbSwFastSceneStack[slot * 2u + 1u];
+        const VectorSingle boxMin = VectorSingle(AsFloat(entry0.x), AsFloat(entry0.y), AsFloat(entry0.z), 0.0f);
+        const u32 instanceIndex = entry0.w;
+        const VectorSingle boxMax = VectorSingle(AsFloat(entry1.x), AsFloat(entry1.y), AsFloat(entry1.z), 0.0f);
         f32 instEntryT = tMin;
         f32 instExitT = tMax;
         if(!NwbSwShadowRayAabbIntervalPaddedFma(sceneInvDir, sceneMinBias, sceneMaxBias, tMin, tMax, boxMin, boxMax, instEntryT, instExitT))
@@ -622,7 +652,7 @@ u32 NwbSwShadowOpaqueBlockedCsgFast(
         f32x2u instCut1 = f32x2u(0.0f);
         b8 instCutFallback = false;
         if(isCsg && cutsPossible && !(fastRootExitT < cutEntryT - s_ShaderCsgBoundsEpsilon || fastRootEntryT > cutExitT + s_ShaderCsgBoundsEpsilon)){
-            const u32 packedRange = g_NwbSwFastSceneStack[base + 7u];
+            const u32 packedRange = entry1.w;
             const u32x4u instRange = NwbSwShadowResolveRange(csgContextSlot, instanceIndex, packedRange);
             if((instRange.z & s_ShaderCsgRayReceiverActive) != 0u && instRange.y != 0u){
                 const f32 segEps = s_SwShadowAabbPadding + s_ShaderCsgBoundsEpsilon + 2.0f * s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Max(Abs(fastRootEntryT), Abs(fastRootExitT)), s_CsgRayDistanceMagnitudeMin);
@@ -718,26 +748,19 @@ void NwbSwFastInitShared(
                                 flatSlot = s_LightSpaceSwFastMaxFlatInstances - 1u - csgRev;
                         }
                         if(flatSlot < s_LightSpaceSwFastMaxFlatInstances){
-                            const u32 base = flatSlot * s_LightSpaceSwFastFlatEntryWords;
-                            g_NwbSwFastSceneStack[base + 0u] = AsUInt(node.aabbMin.x);
-                            g_NwbSwFastSceneStack[base + 1u] = AsUInt(node.aabbMin.y);
-                            g_NwbSwFastSceneStack[base + 2u] = AsUInt(node.aabbMin.z);
-                            g_NwbSwFastSceneStack[base + 3u] = instIdx;
-                            g_NwbSwFastSceneStack[base + 4u] = AsUInt(node.aabbMax.x);
-                            g_NwbSwFastSceneStack[base + 5u] = AsUInt(node.aabbMax.y);
-                            g_NwbSwFastSceneStack[base + 6u] = AsUInt(node.aabbMax.z);
                             u32 packedRange = 0u;
                             if(contextValid && (matFlags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u){
                                 const u32x4u r = NwbCsgRayReceiverRangeFromHeader(csgContextSlot, g_NwbSwFastCsgHeader, instIdx);
                                 if(r.x <= 255u && r.y <= 255u)
                                     packedRange = 0x80000000u | (r.x & 0xffu) | ((r.y & 0xffu) << 8u) | ((r.z & 0xffu) << 16u);
                             }
-                            g_NwbSwFastSceneStack[base + 7u] = packedRange;
+                            g_NwbSwFastSceneStack[flatSlot * 2u + 0u] = u32x4u(AsUInt(node.aabbMin.x), AsUInt(node.aabbMin.y), AsUInt(node.aabbMin.z), instIdx);
+                            g_NwbSwFastSceneStack[flatSlot * 2u + 1u] = u32x4u(AsUInt(node.aabbMax.x), AsUInt(node.aabbMax.y), AsUInt(node.aabbMax.z), packedRange);
                             const NwbSwBvhInstance initInst = initSlots.sceneInstances.loadUniform(instIdx);
                             g_NwbSwFastWorldToObject[flatSlot * 3u + 0u] = initInst.worldToObjectRow0;
                             g_NwbSwFastWorldToObject[flatSlot * 3u + 1u] = initInst.worldToObjectRow1;
                             g_NwbSwFastWorldToObject[flatSlot * 3u + 2u] = initInst.worldToObjectRow2;
-                            g_NwbSwFastRootNode[flatSlot] = NwbSwShadowLoadMaterialPtrs(initSlots.instanceMaterial.slot, instIdx).nodesPtr[0u];
+                            g_NwbSwFastRootNode[flatSlot] = NwbSwShadowLoadBvhNodeVec(NwbSwShadowLoadMaterialVecPtrs(initSlots.instanceMaterial.slot, instIdx).nodesVecPtr, 0u);
                         }
                     }
                 }
@@ -918,10 +941,11 @@ b8 NwbLightSpaceSwFastTracePixel<const b8 directMode>(
                     u32 slot = localIndex;
                     if(localIndex >= ordCount)
                         slot = s_LightSpaceSwFastMaxFlatInstances - 1u - (localIndex - ordCount);
-                    const u32 base = slot * s_LightSpaceSwFastFlatEntryWords;
+                    const u32x4u e0 = g_NwbSwFastSceneStack[slot * 2u + 0u];
+                    const u32x4u e1 = g_NwbSwFastSceneStack[slot * 2u + 1u];
                     const VectorSingle padVec = VectorSingle(s_SwShadowAabbPadding + 1.0e-4f);
-                    const VectorSingle bMin = VectorSingle(AsFloat(g_NwbSwFastSceneStack[base + 0u]), AsFloat(g_NwbSwFastSceneStack[base + 1u]), AsFloat(g_NwbSwFastSceneStack[base + 2u]), 0.0f) - padVec;
-                    const VectorSingle bMax = VectorSingle(AsFloat(g_NwbSwFastSceneStack[base + 4u]), AsFloat(g_NwbSwFastSceneStack[base + 5u]), AsFloat(g_NwbSwFastSceneStack[base + 6u]), 0.0f) + padVec;
+                    const VectorSingle bMin = VectorSingle(AsFloat(e0.x), AsFloat(e0.y), AsFloat(e0.z), 0.0f) - padVec;
+                    const VectorSingle bMax = VectorSingle(AsFloat(e1.x), AsFloat(e1.y), AsFloat(e1.z), 0.0f) + padVec;
                     b8 instHit = true;
                     b8 checkHull = false;
                     VectorSingle hullEndMin = VectorSingle(0.0f);

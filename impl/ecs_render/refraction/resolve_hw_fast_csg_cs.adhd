@@ -745,7 +745,8 @@ VectorHalf NwbRefractionResolveFastTir(
 #else
                         [loop] for(u32 ci = 0u; ci < pRange.y; ++ci){
                             const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(csgContextSlot, csgH, pRange.x + ci);
-                            if(!NwbCsgFastCutterClearOnWindow(exitOrigin, dir, cutter, clearMin, clearMax)){
+                            VectorSingle cInt = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+                            if(NwbCsgTryFastCutterObbInterval(exitOrigin, dir, cutter, cInt) != s_CsgIntervalResultOk || (cInt.y > cInt.x && cInt.y > clearMin && cInt.x < clearMax)){
                                 clearOfCutters = false;
                                 break;
                             }

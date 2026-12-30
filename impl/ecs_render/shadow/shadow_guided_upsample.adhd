@@ -308,22 +308,28 @@ void NwbShadowUpsampleLoadCombinedSlot(
     VectorHalf vis0 = VectorHalf(1.0h);
     VectorHalf vis1 = VectorHalf(1.0h);
     b8 hasTap1 = false;
-    for(u32 index = lane; index < tileTexels; index += threadCount){
-        const i32x2u tap = NwbShadowUpsampleTileTap(index, tileExtent, minGroupBase, maxHw, maxHh);
-        const VectorSingle s = VectorSingle(inputColor.loadUniform(i32x4u(tap.x, tap.y, cast<i32>(slot), 0)));
-        const f16 opaque = cast<f16>(s.w);
-        const VectorHalf vis = VectorHalf(opaque, cast<f16>(s.x), cast<f16>(s.y), cast<f16>(s.z));
-        g_NwbShadowUpsampleVis[visBase + index] = f16x4(vis.x, vis.y, vis.z, vis.w);
-        if(index == lane){
-            vis0 = vis;
-        }
-        else if(index == lane + threadCount){
-            vis1 = vis;
-            hasTap1 = true;
-        }
-        if(opaque != 1.0h)
+    if(lane < tileTexels){
+        const i32x2u tap0 = NwbShadowUpsampleTileTap(lane, tileExtent, minGroupBase, maxHw, maxHh);
+        const VectorSingle s0 = VectorSingle(inputColor.loadUniform(i32x4u(tap0.x, tap0.y, cast<i32>(slot), 0)));
+        const f16 opaque0 = cast<f16>(s0.w);
+        vis0 = VectorHalf(opaque0, cast<f16>(s0.x), cast<f16>(s0.y), cast<f16>(s0.z));
+        g_NwbShadowUpsampleVis[visBase + lane] = f16x4(vis0.x, vis0.y, vis0.z, vis0.w);
+        if(opaque0 != 1.0h)
             localOpaqueFlags |= 1u;
-        if(opaque != 0.0h)
+        if(opaque0 != 0.0h)
+            localOpaqueFlags |= 2u;
+    }
+    const u32 idx1 = lane + threadCount;
+    if(idx1 < tileTexels){
+        const i32x2u tap1 = NwbShadowUpsampleTileTap(idx1, tileExtent, minGroupBase, maxHw, maxHh);
+        const VectorSingle s1 = VectorSingle(inputColor.loadUniform(i32x4u(tap1.x, tap1.y, cast<i32>(slot), 0)));
+        const f16 opaque1 = cast<f16>(s1.w);
+        vis1 = VectorHalf(opaque1, cast<f16>(s1.x), cast<f16>(s1.y), cast<f16>(s1.z));
+        g_NwbShadowUpsampleVis[visBase + idx1] = f16x4(vis1.x, vis1.y, vis1.z, vis1.w);
+        hasTap1 = true;
+        if(opaque1 != 1.0h)
+            localOpaqueFlags |= 1u;
+        if(opaque1 != 0.0h)
             localOpaqueFlags |= 2u;
     }
     u32 opaqueFlags = 0u;
@@ -348,11 +354,7 @@ void NwbShadowUpsampleLoadCombinedSlot(
             cast<f16>(WaveReadLaneFirst(cast<f32>(vis0.z))),
             cast<f16>(WaveReadLaneFirst(cast<f32>(vis0.w)))
         );
-        b8 localNonUniform = (lane < tileTexels && Any(vis0 != resolvedAnchor)) || (hasTap1 && Any(vis1 != resolvedAnchor));
-        for(u32 index = lane + threadCount * 2u; index < tileTexels; index += threadCount){
-            if(Any(VectorHalf(g_NwbShadowUpsampleVis[visBase + index]) != resolvedAnchor))
-                localNonUniform = true;
-        }
+        const b8 localNonUniform = (lane < tileTexels && Any(vis0 != resolvedAnchor)) || (hasTap1 && Any(vis1 != resolvedAnchor));
         nonUniform = WaveActiveAnyTrue(localNonUniform);
     }
     else{
@@ -833,7 +835,7 @@ void NwbShadowGuidedUpsampleRun(
             GroupMemoryBarrierWithGroupSync();
         }
 
-        for(u32 sIdx = lane; sIdx < s_ShadowUpsampleLocalSide * s_ShadowUpsampleLocalSide; sIdx += threadCount){
+        [loop] for(u32 sIdx = lane; sIdx < s_ShadowUpsampleLocalSide * s_ShadowUpsampleLocalSide; sIdx += threadCount){
             const i32 rx = 1 + cast<i32>(sIdx % s_ShadowUpsampleLocalSide);
             const i32 ry = 1 + cast<i32>(sIdx / s_ShadowUpsampleLocalSide);
             b8 lAnyValid = false;
@@ -846,7 +848,7 @@ void NwbShadowGuidedUpsampleRun(
             u32 firstValidIdx = 0u;
             VectorHalf lAnchor0 = VectorHalf(1.0h);
             VectorHalf lAnchor1 = VectorHalf(1.0h);
-            if(rx + 1 < tileExtent.x && ry + 1 < tileExtent.y){
+            {
                 [force_unroll] for(i32 dy = -s_ShadowResolveGuidedRadius; dy <= s_ShadowResolveGuidedRadius; ++dy){
                     [force_unroll] for(i32 dx = -s_ShadowResolveGuidedRadius; dx <= s_ShadowResolveGuidedRadius; ++dx){
                         const u32 tileIdx = cast<u32>((ry + dy) * tileStride + (rx + dx));

@@ -760,7 +760,7 @@ b8 NwbCsgRayAnyTransparentCutterOverlapsRay(
     return false;
 }
 
-u32 NwbCsgRayClassifyTransparentOriginPoint(
+u32 NwbCsgRayClassifyTransparentOriginPoint<const b8 accumulateUnionBounds>(
     const u32 contextSlot,
     const NwbCsgRayContextHeader header,
     const u32 materialSlot,
@@ -780,15 +780,28 @@ u32 NwbCsgRayClassifyTransparentOriginPoint(
         return 2u;
     if(header.activeReceiverCount == 0u)
         return 0u;
+    const u32 startIdx = NwbCsgRayOpaqueActiveReceiverCount(contextSlot, header);
+    if(startIdx >= header.activeReceiverCount)
+        return 0u;
     if(NwbCsgRaySupportsGlobalReceiverBounds(header)){
         const VectorSingle gMin = VectorSingle(header.globalReceiverMinX, header.globalReceiverMinY, header.globalReceiverMinZ, 0.0f);
         const VectorSingle gMax = VectorSingle(header.globalReceiverMaxX, header.globalReceiverMaxY, header.globalReceiverMaxZ, 0.0f);
         if(NwbCsgRayPointOutsideAabb(point, gMin, gMax, extraPad))
             return 0u;
     }
+    if(accumulateUnionBounds){
+        outSingleMin = VectorSingle(s_FloatMax);
+        outSingleMax = VectorSingle(-s_FloatMax);
+    }
     u32 containingCount = 0u;
     u32 mask = NwbCsgPointCandidates(contextSlot, header, point, extraPad);
-    [loop] for(u32 i = 0u; i < header.activeReceiverCount; ++i){
+    if(mask != 0xffffffffu){
+        if(startIdx < 32u)
+            mask &= ~((1u << startIdx) - 1u);
+        else
+            mask = 0u;
+    }
+    [loop] for(u32 i = startIdx; i < header.activeReceiverCount; ++i){
         if(!NwbCsgNextPointCandidate(mask, i))
             break;
         const u32 candInst = NwbCsgRayActiveInstance(contextSlot, header, i);
@@ -862,11 +875,19 @@ u32 NwbCsgRayClassifyTransparentOriginPoint(
             }
         }
         ++containingCount;
-        if(containingCount > 1u)
-            return 2u;
-        outSingleInstance = candInst;
-        outSingleMin = rMin;
-        outSingleMax = rMax;
+        if(accumulateUnionBounds){
+            if(containingCount == 1u)
+                outSingleInstance = candInst;
+            outSingleMin = Min(outSingleMin, rMin);
+            outSingleMax = Max(outSingleMax, rMax);
+        }
+        else{
+            if(containingCount > 1u)
+                return 2u;
+            outSingleInstance = candInst;
+            outSingleMin = rMin;
+            outSingleMax = rMax;
+        }
     }
     return containingCount;
 }
@@ -883,7 +904,7 @@ b8 NwbCsgRayPointOutsideOrStrictlyCutTransparent(
     VectorSingle singleMin = VectorSingle(0.0f);
     VectorSingle singleMax = VectorSingle(0.0f);
     b8 unusedStrictlyCut = false;
-    return NwbCsgRayClassifyTransparentOriginPoint(contextSlot, header, materialSlot, point, extraPad, excludeInstance, singleInstance, singleMin, singleMax, unusedStrictlyCut) == 0u;
+    return NwbCsgRayClassifyTransparentOriginPoint<false>(contextSlot, header, materialSlot, point, extraPad, excludeInstance, singleInstance, singleMin, singleMax, unusedStrictlyCut) == 0u;
 }
 
 b8 NwbCsgRayTwoPointsOutsideClassReceivers(

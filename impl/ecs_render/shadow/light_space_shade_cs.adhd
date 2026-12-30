@@ -143,6 +143,9 @@ class LightSpaceShadePipeline{
         [groupshared] NwbCsgRayContextHeader g_NwbShadeCsgHeader;
         [groupshared] Array<NwbCsgCutter, s_ShaderCsgRayMaxCutters> g_NwbShadeSharedCutters;
         [groupshared] u32 g_NwbShadeSharedCutterCount;
+        [groupshared] u32 g_NwbShadeSharedCutterFirst;
+        [groupshared] u32 g_NwbShadeSharedCutterRawCount;
+        [groupshared] u32 g_NwbShadeSharedAllBuiltIn;
 #endif
         const u32 ldsViewCount = Min(params.viewCount, 16u);
         if(localIndex == 0u)
@@ -155,7 +158,8 @@ class LightSpaceShadePipeline{
             g_NwbShadeCutMask[1u] = 0u;
             g_NwbShadeCutBase = 0u;
             NwbCsgRayContextHeader initHeader = NwbCsgRayContextHeader();
-            u32 sharedCutterCount = 0u;
+            u32 sharedFirst = 0u;
+            u32 sharedRawCount = 0u;
             if(NwbCsgShadowEnabled(params.csgFlags)){
                 initHeader = NwbCsgRayLoadHeader(csgContext.slot);
                 const u32 sharedFlags = s_ShaderCsgRayHeaderSingleSharedTransparentCutter | s_ShaderCsgRayHeaderSharedTransparentCutterSlice;
@@ -164,25 +168,29 @@ class LightSpaceShadePipeline{
                     if(opqCount < initHeader.activeReceiverCount){
                         const u32x4u sharedRange = NwbCsgRayReceiverRangeFromHeader(csgContext.slot, initHeader, NwbCsgRayActiveInstance(csgContext.slot, initHeader, opqCount));
                         if(sharedRange.y > 0u && sharedRange.y <= s_ShaderCsgRayMaxCutters && sharedRange.x <= initHeader.cutterCount && sharedRange.y <= initHeader.cutterCount - sharedRange.x){
-                            const u32 builtInMask = s_ShaderCsgCutterFlagExactBox | s_ShaderCsgCutterFlagExactSphere | s_ShaderCsgCutterFlagExactCapsule;
-                            b8 allBuiltIn = true;
-                            for(u32 ci = 0u; ci < sharedRange.y; ++ci){
-                                const NwbCsgCutter sharedCutter = NwbCsgRayLoadCutterFromHeader(csgContext.slot, initHeader, sharedRange.x + ci);
-                                if(((sharedCutter.localHalfExtentsZFlags >> 16u) & builtInMask) == 0u){
-                                    allBuiltIn = false;
-                                    break;
-                                }
-                                g_NwbShadeSharedCutters[ci] = sharedCutter;
-                            }
-                            if(allBuiltIn)
-                                sharedCutterCount = sharedRange.y;
+                            sharedFirst = sharedRange.x;
+                            sharedRawCount = sharedRange.y;
                         }
                     }
                 }
             }
             g_NwbShadeCsgHeader = initHeader;
-            g_NwbShadeSharedCutterCount = sharedCutterCount;
+            g_NwbShadeSharedCutterFirst = sharedFirst;
+            g_NwbShadeSharedCutterRawCount = sharedRawCount;
+            g_NwbShadeSharedAllBuiltIn = 1u;
+            g_NwbShadeSharedCutterCount = 0u;
         }
+        GroupMemoryBarrierWithGroupSync();
+        if(localIndex < g_NwbShadeSharedCutterRawCount){
+            const NwbCsgCutter sharedCutter = NwbCsgRayLoadCutterFromHeader(csgContext.slot, g_NwbShadeCsgHeader, g_NwbShadeSharedCutterFirst + localIndex);
+            const u32 builtInMask = s_ShaderCsgCutterFlagExactBox | s_ShaderCsgCutterFlagExactSphere | s_ShaderCsgCutterFlagExactCapsule;
+            if(((sharedCutter.localHalfExtentsZFlags >> 16u) & builtInMask) == 0u)
+                InterlockedAnd(g_NwbShadeSharedAllBuiltIn, 0u);
+            g_NwbShadeSharedCutters[localIndex] = sharedCutter;
+        }
+        GroupMemoryBarrierWithGroupSync();
+        if(localIndex == 0u && g_NwbShadeSharedAllBuiltIn != 0u)
+            g_NwbShadeSharedCutterCount = g_NwbShadeSharedCutterRawCount;
 #endif
         GroupMemoryBarrierWithGroupSync();
         const u32 activeCount = activeShadeArgs.loadUniform(3u);

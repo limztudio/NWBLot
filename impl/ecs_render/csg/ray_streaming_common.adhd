@@ -778,7 +778,7 @@ b8 NwbCsgRayAnyOtherTransparentReceiverCutterOverlapsWindow(
     return false;
 }
 
-b8 NwbCsgRayHitAnalyticCertifiedWithOriginExclude(
+b8 NwbCsgRayHitAnalyticCertifiedWithOriginExclude<const b8 refineAnalytic>(
     const u32 contextSlot,
     const NwbCsgRayContextHeader header,
     const VectorSingle origin,
@@ -885,8 +885,18 @@ b8 NwbCsgRayHitAnalyticCertifiedWithOriginExclude(
             [loop] for(u32 index = 0u; index < range.y; ++index){
                 const NwbCsgCutter cutter = NwbCsgRayLoadCutterFromHeader(contextSlot, header, range.x + index);
 #if NWB_CSG_BUILTIN_ANALYTIC_ONLY || NWB_CSG_EXACT_BOX_ONLY
-                if(!NwbCsgFastCutterClearOnWindow(origin, direction, cutter, checkMin, checkMax))
-                    return false;
+                if(refineAnalytic){
+                    if(!NwbCsgFastCutterClearOnWindow(origin, direction, cutter, checkMin, checkMax))
+                        return false;
+                }
+                else{
+                    VectorSingle interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+                    const u32 status = NwbCsgTryFastCutterObbInterval(origin, direction, cutter, interval);
+                    if(status != s_CsgIntervalResultOk)
+                        return false;
+                    if(interval.y > interval.x && interval.y > checkMin && interval.x < checkMax)
+                        return false;
+                }
 #else
                 VectorSingle interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
                 const u32 status = NwbCsgTryFastCutterObbInterval(origin, direction, cutter, interval);
@@ -901,7 +911,7 @@ b8 NwbCsgRayHitAnalyticCertifiedWithOriginExclude(
     return true;
 }
 
-b8 NwbCsgRayHitAnalyticCertifiedWithOrigin(
+b8 NwbCsgRayHitAnalyticCertifiedWithOrigin<const b8 refineAnalytic>(
     const u32 contextSlot,
     const NwbCsgRayContextHeader header,
     const VectorSingle origin,
@@ -914,7 +924,7 @@ b8 NwbCsgRayHitAnalyticCertifiedWithOrigin(
     const b8 hitIsTrans,
     const b8 originOutsideUncutTransparent
 ){
-    return NwbCsgRayHitAnalyticCertifiedWithOriginExclude(contextSlot, header, origin, direction, minimum, hitT, hitTol, hitInstance, hitIsCsg, hitIsTrans, originOutsideUncutTransparent, s_ShaderCsgRayInvalidIndex);
+    return NwbCsgRayHitAnalyticCertifiedWithOriginExclude<refineAnalytic>(contextSlot, header, origin, direction, minimum, hitT, hitTol, hitInstance, hitIsCsg, hitIsTrans, originOutsideUncutTransparent, s_ShaderCsgRayInvalidIndex);
 }
 
 b8 NwbCsgRayHitAnalyticCertified(
@@ -928,7 +938,7 @@ b8 NwbCsgRayHitAnalyticCertified(
     const u32 hitInstance,
     const b8 hitIsCsg
 ){
-    return NwbCsgRayHitAnalyticCertifiedWithOrigin(contextSlot, header, origin, direction, minimum, hitT, hitTol, hitInstance, hitIsCsg, false, false);
+    return NwbCsgRayHitAnalyticCertifiedWithOrigin<false>(contextSlot, header, origin, direction, minimum, hitT, hitTol, hitInstance, hitIsCsg, false, false);
 }
 
 b8 NwbCsgRayCertifyExteriorHitImpl<const b8 refineAnalytic>(

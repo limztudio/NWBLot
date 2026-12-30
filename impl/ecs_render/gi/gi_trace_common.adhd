@@ -117,10 +117,15 @@ VectorHalf NwbGiShadeHit<T : INwbGiTraceBackend>(
         f32 shadowMaximum = s_ShaderGiTraceRayMaxDistance;
         if(dominantIsPoint){
             const VectorSingle toLight = VectorSingle(dominantLightPos, 0.0f) - shadowOrigin;
-            const f32 dist = Length(toLight.xyz);
-            shadowMaximum = Min(shadowMaximum, dist - s_ShaderGiTraceRayMinDistance);
-            if(dist > 0.0f)
-                dominantLightDir = toLight / dist;
+            const f32 distSq = Dot(toLight.xyz, toLight.xyz);
+            if(distSq > 0.0f){
+                const f32 invDist = Rsqrt(distSq);
+                shadowMaximum = Min(shadowMaximum, distSq * invDist - s_ShaderGiTraceRayMinDistance);
+                dominantLightDir = toLight * invDist;
+            }
+            else{
+                shadowMaximum = 0.0f;
+            }
         }
 #if NWB_GI_CSG_FAST || NWB_GI_CSG_STREAM
         b8 shadowAmbiguous = false;

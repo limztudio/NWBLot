@@ -1142,7 +1142,7 @@ b8 NwbRefractionTryResolveHardware(
                 u32 remainingQueries = s_CsgStreamingUnlimitedQueries;
                 b8 unusedHitClear = false;
                 b8 unusedCapClear = false;
-                NwbCsgRayResolveStreamingWithBehindHw(
+                NwbCsgRayResolveStreamingWithBehindHw<true, false, false>(
                     tlas,
                     csgContextSlot,
                     NWB_REFR_HDR(csgHeader),

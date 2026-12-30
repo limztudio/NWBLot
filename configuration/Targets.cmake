@@ -99,7 +99,7 @@ endfunction()
 
 function(nwb_target_sources_standalone_runtime target)
     target_sources(${target} PRIVATE
-        "${PROJECT_SOURCE_DIR}/core/alloc/new.cpp"
+        "${PROJECT_SOURCE_DIR}/core/alloc/allocation_operators.cpp"
     )
 endfunction()
 

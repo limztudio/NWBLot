@@ -38,6 +38,14 @@ public:
     enum Kind : u8{ Constant, Runtime, Scoped };
 
 
+private:
+    struct ClassInit{
+        const ClassDecl* cls;
+        const TypeRef* instance;
+        b8 runtime;
+    };
+
+
 public:
     GlobalInitializerAnalysis(MetaArena& arena, const SymbolTable& symbols, const Target target)noexcept
         : m_symbols(symbols)
@@ -46,16 +54,12 @@ public:
         , m_classes(arena)
     {}
 
+
+public:
     [[nodiscard]] Kind classify(const Stmt& decl);
 
 
 private:
-    struct ClassInit{
-        const ClassDecl* cls;
-        const TypeRef* instance;
-        b8 runtime;
-    };
-
     [[nodiscard]] b8 classNeedsRuntime(const ClassDecl& cls, const TypeRef* instance);
     [[nodiscard]] Kind classifyExpr(const Expr* expr);
     [[nodiscard]] Kind classifyInitializer(const Expr* expr, Span<const Expr* const> args);

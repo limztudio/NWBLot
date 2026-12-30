@@ -23,6 +23,8 @@ public:
         : m_symbols(symbols)
     {}
 
+
+public:
     [[nodiscard]] const TypeRef* extractUnderlyingFuncType(const TypeRef* type)const noexcept;
     [[nodiscard]] const TypeRef* unwrapOptionalFieldType(const TypeRef* fieldType, b8& outIsOptional, MStringView& outBaseTypeName)const noexcept;
     [[nodiscard]] const TypeRef* deduceTemplateParamTypeRef(const TypeRef* paramType, const TypeRef* argType, MStringView tpName, u32 depth = 0u)const noexcept;

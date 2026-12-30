@@ -304,6 +304,8 @@ public:
         , m_entries(m_arena)
     {}
 
+
+public:
     const CachedScriptFileEntry& loadOrRefreshLocked(const AStringView canonicalKey, const ::Path<ScratchArena>& diskPath, const u64 fileSize, const u64 mtimeLow, const u64 mtimeHigh){
         for(CachedScriptFileEntry& entry : m_entries){
             if(AStringView(entry.canonicalKey) == canonicalKey){

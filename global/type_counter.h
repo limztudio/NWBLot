@@ -16,6 +16,8 @@ class TypeCounter{
 private:
     inline static constinit Atomic<usize> s_NextId{ 0u };
 
+
+private:
     template<typename T>
     struct Slot{
         inline static const usize s_Value = s_NextId.fetch_add(1u, MemoryOrder::relaxed);

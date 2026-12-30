@@ -352,6 +352,11 @@ u64 GpuTaskQueueScoringData::relatedAllTaskCost(const GpuTaskSchedulingReachabil
 }
 
 
+u64 GpuTaskQueueScoringData::independentQueueCost(const GpuTaskSchedulingReachability& reachability, const GpuPhysicalQueueId& queue, const Span<const GpuTaskQueueAssignment> members)const noexcept{
+    const usize queueIndex = findAssignedQueueIndex(queue);
+    return independentQueueCostByIndex(reachability, queueIndex, members);
+}
+
 u64 GpuTaskQueueScoringData::independentQueueCostByIndex(const GpuTaskSchedulingReachability& reachability, const usize queueIndex, const Span<const GpuTaskQueueAssignment> members)const noexcept{
     if(!reachability.m_valid || reachability.m_totalOrder || members.empty() || !members.data() || queueIndex >= assignedQueueLoads.size())
         return 0u;
@@ -493,11 +498,6 @@ u64 GpuTaskQueueScoringData::independentQueueCostByIndex(const GpuTaskScheduling
         }
     }
     return independentCost;
-}
-
-u64 GpuTaskQueueScoringData::independentQueueCost(const GpuTaskSchedulingReachability& reachability, const GpuPhysicalQueueId& queue, const Span<const GpuTaskQueueAssignment> members)const noexcept{
-    const usize queueIndex = findAssignedQueueIndex(queue);
-    return independentQueueCostByIndex(reachability, queueIndex, members);
 }
 
 

@@ -29,6 +29,8 @@ public:
         : m_checker(checker)
     {}
 
+
+public:
     [[nodiscard]] b8 checkGpuAliasing(const ClassDecl* owner, Span<const GpuLaunchAccess> accesses, const GpuLaunchOverlapCheck*& checks, MVector<ParseError>& errors)const;
     [[nodiscard]] b8 checkGpuWriteBackLifetimes(Span<const MethodDecl* const> methods, MVector<ParseError>& errors)const;
     [[nodiscard]] b8 isTemporaryOwnerExpr(const ClassDecl* ownerClass, const MethodDecl* method, const Expr& expr, Span<const ScopedVarInfo> scope, b8 requireObject = false)const noexcept;

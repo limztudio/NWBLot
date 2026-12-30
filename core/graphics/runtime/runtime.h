@@ -50,6 +50,8 @@ private:
     using BackendOwner = GlobalUniquePtr<Backend>;
     using StandaloneGraphWorkspacesOwner = GlobalUniquePtr<GraphicsModuleDetail::StandaloneGraphWorkspacePool>;
 
+
+private:
 #if !defined(NWB_FINAL)
     struct ShaderInvalidationListenerEntry{
         u64 id = 0u;

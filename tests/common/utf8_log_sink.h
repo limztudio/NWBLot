@@ -21,9 +21,9 @@ namespace Tests{
 
 class Utf8LogSink : public Core::Common::ILogger{
 public:
-    Core::Common::LogArena& arena()noexcept final{ return m_arena; }
-    void enqueue(Core::Common::LogString&& text, const Core::Common::LogType::Enum type = Core::Common::LogType::Info)final{ recordText(text, type); }
-    void enqueue(const Core::Common::LogString& text, const Core::Common::LogType::Enum type = Core::Common::LogType::Info)final{ recordText(text, type); }
+    [[nodiscard]] virtual Core::Common::LogArena& arena()noexcept override final{ return m_arena; }
+    virtual void enqueue(Core::Common::LogString&& text, const Core::Common::LogType::Enum type = Core::Common::LogType::Info)override final{ recordText(text, type); }
+    virtual void enqueue(const Core::Common::LogString& text, const Core::Common::LogType::Enum type = Core::Common::LogType::Info)override final{ recordText(text, type); }
     virtual void receive(AStringView text, Core::Common::LogType::Enum type) = 0;
 
 private:

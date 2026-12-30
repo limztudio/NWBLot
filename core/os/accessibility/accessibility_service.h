@@ -21,7 +21,7 @@ NWB_CORE_BEGIN
 
 class TrackedAccessibilityService : public IAccessibilityService{
 public:
-    explicit TrackedAccessibilityService(Alloc::GlobalArena& arena);
+    explicit TrackedAccessibilityService(Alloc::GlobalArena& arena)noexcept;
     virtual ~TrackedAccessibilityService()noexcept override;
 
 

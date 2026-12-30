@@ -167,15 +167,6 @@ void CommandList::dispatch(u32 groupsX, u32 groupsY, u32 groupsZ){
     m_context.deviceDispatch.vkCmdDispatch(m_currentCmdBuf->m_cmdBuf, groupsX, groupsY, groupsZ);
 }
 
-b8 CommandList::transitionAndCommitIndirectArgumentBuffer(Buffer& buffer, const u64 offsetBytes, const u64 sizeBytes){
-    ensureReadOnlyBufferState(buffer, ResourceStates::IndirectArgument, BufferRange(offsetBytes, sizeBytes));
-    if(m_commandRecordingFailed)
-        return false;
-    if(!m_pendingBufferBarriers.empty() || !m_pendingImageBarriers.empty())
-        commitBarriers();
-    return !m_commandRecordingFailed;
-}
-
 void CommandList::dispatchIndirect(u32 offsetBytes){
     if(!recordAndValidateCommandCapability(GpuQueueCapability::Compute, VulkanArenaScope::s_DispatchIndirectCommandLabel))
         return;
@@ -202,6 +193,15 @@ void CommandList::dispatchIndirect(u32 offsetBytes){
         return;
 
     m_context.deviceDispatch.vkCmdDispatchIndirect(m_currentCmdBuf->m_cmdBuf, buffer.m_buffer, offsetBytes);
+}
+
+b8 CommandList::transitionAndCommitIndirectArgumentBuffer(Buffer& buffer, const u64 offsetBytes, const u64 sizeBytes){
+    ensureReadOnlyBufferState(buffer, ResourceStates::IndirectArgument, BufferRange(offsetBytes, sizeBytes));
+    if(m_commandRecordingFailed)
+        return false;
+    if(!m_pendingBufferBarriers.empty() || !m_pendingImageBarriers.empty())
+        commitBarriers();
+    return !m_commandRecordingFailed;
 }
 
 

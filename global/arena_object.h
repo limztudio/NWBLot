@@ -156,10 +156,6 @@ public:
     constexpr explicit ArenaRefDeleter(ArenaT* value)noexcept
         : arena(value)
     {}
-    template<typename OtherValueT>
-    ArenaRefDeleter(const ArenaRefDeleter<OtherValueT, ArenaT>& other, typename EnableIf<IsConvertible<OtherValueT*, ValueT*>::value>::type* = 0)noexcept
-        : arena(other.arena)
-    {}
 
 
 public:
@@ -169,6 +165,11 @@ public:
             DestroyArenaReference(*arena, *value);
         }
     }
+
+    template<typename OtherValueT>
+    ArenaRefDeleter(const ArenaRefDeleter<OtherValueT, ArenaT>& other, typename EnableIf<IsConvertible<OtherValueT*, ValueT*>::value>::type* = 0)noexcept
+        : arena(other.arena)
+    {}
 };
 
 

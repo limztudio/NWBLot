@@ -11,13 +11,13 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-namespace NWB::Core{
-    struct RuntimeContext;
-};
+NWB_CORE_BEGIN
+struct RuntimeContext;
 
-namespace NWB::Core::Assets{
+namespace Assets{
     class AssetManager;
 };
+NWB_CORE_END
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -92,7 +92,6 @@ public:
         , m_runtime(runtime)
         , m_scene(scene)
     {}
-
     SubsystemContext(
         World& world,
         Core::Assets::AssetManager& assetManager,

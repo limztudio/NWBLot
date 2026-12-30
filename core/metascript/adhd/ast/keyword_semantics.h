@@ -423,6 +423,8 @@ private:
         "resultArena",
     }};
 
+
+private:
     template<usize N>
     [[nodiscard]] static constexpr MStringView LookupProhibitedKeywordError(const Array<ProhibitedKeywordEntry, N>& table, const MStringView text)noexcept{
         for(const ProhibitedKeywordEntry& entry : table){

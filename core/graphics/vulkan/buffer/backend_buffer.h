@@ -37,7 +37,7 @@ class Buffer final : public RefCounter<GraphicsResource>{
 
 public:
     Buffer(const VulkanContext& context, const BufferDesc& creationDesc, const VkBufferCreateInfo& bufferInfo, b8 initialStateKnown, VulkanAllocator& allocator);
-    ~Buffer()noexcept;
+    virtual ~Buffer()noexcept override;
 
 
 public:

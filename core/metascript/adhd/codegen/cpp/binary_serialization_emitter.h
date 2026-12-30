@@ -23,6 +23,8 @@ public:
         : m_symbols(symbols)
     {}
 
+
+public:
     void emitSizeMethod(MString& out, Span<const FieldDecl* const> fields)const;
     void emitSerializeBody(MString& out, Span<const FieldDecl* const> fields, MStringView indent)const;
     void emitDeserializeBody(MString& out, Span<const FieldDecl* const> fields, MStringView indent)const;

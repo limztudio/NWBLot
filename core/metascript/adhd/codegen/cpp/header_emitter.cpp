@@ -816,6 +816,77 @@ MStringView MapVkSpecConstCppTypeName(const TypeRef* const tr, const SymbolTable
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+b8 HeaderEmitter::ShouldDeferMethodBody(const MethodDecl& method)noexcept{
+    if(method.hasSynthesizedArenaParams)
+        return true;
+    if(!method.isInline && method.templateParams.empty())
+        return false;
+
+    auto exprNeedsWrapper = [&](const auto& selfExpr, const auto& selfStmt, const Expr* const expr)noexcept -> b8{
+        if(!expr)
+            return false;
+        if((expr->resolvedGpuKernel && !expr->resolvedGpuKernel->isImported)
+            || (expr->resolvedGpuPipeline && !expr->resolvedGpuPipeline->isImported)
+            || (expr->resolvedGpuTemplateInst && !expr->resolvedGpuTemplateInst->isImported))
+            return true;
+        if(expr->kind == ExprKind::Lambda){
+            for(const Stmt* const s : expr->lambdaBody){
+                if(selfStmt(selfStmt, s))
+                    return true;
+            }
+        }
+        if(selfExpr(selfExpr, selfStmt, expr->lhs))
+            return true;
+        if(selfExpr(selfExpr, selfStmt, expr->rhs))
+            return true;
+        for(const Expr* const a : expr->arguments){
+            if(selfExpr(selfExpr, selfStmt, a))
+                return true;
+        }
+        return false;
+    };
+    auto stmtNeedsWrapper = [&](const auto& self, const Stmt* const stmt)noexcept -> b8{
+        if(!stmt)
+            return false;
+        if(stmt->kind == StmtKind::GpuFor)
+            return true;
+        if(self(self, stmt->initStmt))
+            return true;
+        if(exprNeedsWrapper(exprNeedsWrapper, self, stmt->expr))
+            return true;
+        if(exprNeedsWrapper(exprNeedsWrapper, self, stmt->condition))
+            return true;
+        if(exprNeedsWrapper(exprNeedsWrapper, self, stmt->stepExpr))
+            return true;
+        for(const Expr* const a : stmt->arguments){
+            if(exprNeedsWrapper(exprNeedsWrapper, self, a))
+                return true;
+        }
+        for(const Stmt* const s : stmt->statements){
+            if(self(self, s))
+                return true;
+        }
+        for(const Stmt* const s : stmt->elseStatements){
+            if(self(self, s))
+                return true;
+        }
+        for(const SwitchCase& c : stmt->switchCases){
+            if(exprNeedsWrapper(exprNeedsWrapper, self, c.matchExpr))
+                return true;
+            for(const Stmt* const s : c.statements){
+                if(self(self, s))
+                    return true;
+            }
+        }
+        return false;
+    };
+    for(const Stmt* const s : method.body){
+        if(stmtNeedsWrapper(stmtNeedsWrapper, s))
+            return true;
+    }
+    return false;
+}
+
 MString HeaderEmitter::emitHeader(const TranslationUnit& unit, const MStringView namespacePath)const{
     m_typeEmitter.setCurrentNamespace(namespacePath);
     m_sourceEmitter.setCurrentNamespace(namespacePath);
@@ -2604,77 +2675,6 @@ void HeaderEmitter::emitTemplateSpecializationBindings(
         }
     }
     out.append(trailingText.data(), trailingText.size());
-}
-
-b8 HeaderEmitter::ShouldDeferMethodBody(const MethodDecl& method)noexcept{
-    if(method.hasSynthesizedArenaParams)
-        return true;
-    if(!method.isInline && method.templateParams.empty())
-        return false;
-
-    auto exprNeedsWrapper = [&](const auto& selfExpr, const auto& selfStmt, const Expr* const expr)noexcept -> b8{
-        if(!expr)
-            return false;
-        if((expr->resolvedGpuKernel && !expr->resolvedGpuKernel->isImported)
-            || (expr->resolvedGpuPipeline && !expr->resolvedGpuPipeline->isImported)
-            || (expr->resolvedGpuTemplateInst && !expr->resolvedGpuTemplateInst->isImported))
-            return true;
-        if(expr->kind == ExprKind::Lambda){
-            for(const Stmt* const s : expr->lambdaBody){
-                if(selfStmt(selfStmt, s))
-                    return true;
-            }
-        }
-        if(selfExpr(selfExpr, selfStmt, expr->lhs))
-            return true;
-        if(selfExpr(selfExpr, selfStmt, expr->rhs))
-            return true;
-        for(const Expr* const a : expr->arguments){
-            if(selfExpr(selfExpr, selfStmt, a))
-                return true;
-        }
-        return false;
-    };
-    auto stmtNeedsWrapper = [&](const auto& self, const Stmt* const stmt)noexcept -> b8{
-        if(!stmt)
-            return false;
-        if(stmt->kind == StmtKind::GpuFor)
-            return true;
-        if(self(self, stmt->initStmt))
-            return true;
-        if(exprNeedsWrapper(exprNeedsWrapper, self, stmt->expr))
-            return true;
-        if(exprNeedsWrapper(exprNeedsWrapper, self, stmt->condition))
-            return true;
-        if(exprNeedsWrapper(exprNeedsWrapper, self, stmt->stepExpr))
-            return true;
-        for(const Expr* const a : stmt->arguments){
-            if(exprNeedsWrapper(exprNeedsWrapper, self, a))
-                return true;
-        }
-        for(const Stmt* const s : stmt->statements){
-            if(self(self, s))
-                return true;
-        }
-        for(const Stmt* const s : stmt->elseStatements){
-            if(self(self, s))
-                return true;
-        }
-        for(const SwitchCase& c : stmt->switchCases){
-            if(exprNeedsWrapper(exprNeedsWrapper, self, c.matchExpr))
-                return true;
-            for(const Stmt* const s : c.statements){
-                if(self(self, s))
-                    return true;
-            }
-        }
-        return false;
-    };
-    for(const Stmt* const s : method.body){
-        if(stmtNeedsWrapper(stmtNeedsWrapper, s))
-            return true;
-    }
-    return false;
 }
 
 

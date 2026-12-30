@@ -104,6 +104,8 @@ public:
         : m_path(path)
     {}
 
+
+public:
     [[nodiscard]] Expected<void, ErrorCode> create(const void* const data, const usize count, b8& outCreated)const noexcept{
         outCreated = false;
 #if defined(FOUNDATION_PLATFORM_WINDOWS)

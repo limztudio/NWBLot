@@ -88,7 +88,6 @@ public:
             m_accesses
         );
     }
-
     ~PreclaimedFrontierBatch()noexcept{
         if(m_constructed){
             for(usize index = m_count; index > 0u; --index){
@@ -331,34 +330,6 @@ struct PacketRecordingFrontierEntry{
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-GpuRecordedGraph::PacketRecordingScratch* GpuNativePacketRecorder::prepareOrValidateRecordingAttempt(
-    const GpuTaskGraph& graph,
-    const GpuCompiledGraph& compiledGraph,
-    const GpuSubmissionPacketRange& range,
-    const GpuTaskGraph::DeclarationReadView& declarationAccess,
-    const GpuCompiledGraph::ReadView& planAccess,
-    const GpuRecordedGraph::ArtifactOperation& artifactAccess,
-    const b8 alreadyPrepared,
-    Alloc::ScratchArena& scratchArena,
-    GpuRecordedGraph& outRecordedGraph
-)const{
-    if(alreadyPrepared){
-        if(
-            m_device.getDeviceGeneration() != planAccess.deviceGeneration()
-            || !GpuPacketRecordingDetail::PrepareCompiledTimingQueries(declarationAccess, planAccess, scratchArena, m_timingRecorder)
-            || !outRecordedGraph.validForWithinArtifactOperation(graph, declarationAccess, compiledGraph, planAccess, artifactAccess)
-        )
-            return nullptr;
-    }
-    else if(!prepareRecordingAttempt(graph, compiledGraph, range, declarationAccess, planAccess, artifactAccess, scratchArena, outRecordedGraph)){
-        return nullptr;
-    }
-    GpuRecordedGraph::PacketRecordingScratch* const serialScratch = outRecordedGraph.serialRecordingScratch(artifactAccess);
-    if(!serialScratch || !serialScratch->stateFanInScratchArena)
-        return nullptr;
-    return serialScratch;
-}
 
 b8 GpuNativePacketRecorder::recordPacketRangeInCompileOrderWithAccess(
     const GpuTaskGraph& graph,
@@ -866,7 +837,6 @@ b8 GpuNativePacketRecorder::recordPacketRangeInReadyFrontiersWithAccess(
     return true;
 }
 
-
 b8 GpuNativePacketRecorder::recordPreparedPacketRangeInCompileOrder(
     const GpuTaskGraph& graph,
     const GpuTaskGraph::DeclarationReadView& declarationAccess,
@@ -891,6 +861,34 @@ b8 GpuNativePacketRecorder::recordPreparedPacketRangeInCompileOrder(
         }
     }
     return true;
+}
+
+GpuRecordedGraph::PacketRecordingScratch* GpuNativePacketRecorder::prepareOrValidateRecordingAttempt(
+    const GpuTaskGraph& graph,
+    const GpuCompiledGraph& compiledGraph,
+    const GpuSubmissionPacketRange& range,
+    const GpuTaskGraph::DeclarationReadView& declarationAccess,
+    const GpuCompiledGraph::ReadView& planAccess,
+    const GpuRecordedGraph::ArtifactOperation& artifactAccess,
+    const b8 alreadyPrepared,
+    Alloc::ScratchArena& scratchArena,
+    GpuRecordedGraph& outRecordedGraph
+)const{
+    if(alreadyPrepared){
+        if(
+            m_device.getDeviceGeneration() != planAccess.deviceGeneration()
+            || !GpuPacketRecordingDetail::PrepareCompiledTimingQueries(declarationAccess, planAccess, scratchArena, m_timingRecorder)
+            || !outRecordedGraph.validForWithinArtifactOperation(graph, declarationAccess, compiledGraph, planAccess, artifactAccess)
+        )
+            return nullptr;
+    }
+    else if(!prepareRecordingAttempt(graph, compiledGraph, range, declarationAccess, planAccess, artifactAccess, scratchArena, outRecordedGraph)){
+        return nullptr;
+    }
+    GpuRecordedGraph::PacketRecordingScratch* const serialScratch = outRecordedGraph.serialRecordingScratch(artifactAccess);
+    if(!serialScratch || !serialScratch->stateFanInScratchArena)
+        return nullptr;
+    return serialScratch;
 }
 
 

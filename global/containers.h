@@ -139,10 +139,13 @@ class AllocationIdentity{
 public:
     explicit constexpr AllocationIdentity(const ArenaBase& arena)noexcept : m_arena(&arena){}
 
+
+public:
     template<typename T, typename ArenaT>
     [[nodiscard]] constexpr b8 owns(const Vector<T, ArenaT>& storage)const noexcept{
         return storage.get_allocator().arenaPtr() == m_arena;
     }
+
 
 private:
     const ArenaBase* m_arena;

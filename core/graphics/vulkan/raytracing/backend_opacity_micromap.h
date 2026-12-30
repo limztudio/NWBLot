@@ -25,7 +25,7 @@ class OpacityMicromap final : public RefCounter<GraphicsResource>{
 
 public:
     OpacityMicromap(const VulkanContext& context)noexcept;
-    ~OpacityMicromap()noexcept;
+    virtual ~OpacityMicromap()noexcept override;
 
 
 public:

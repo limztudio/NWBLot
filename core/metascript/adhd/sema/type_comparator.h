@@ -23,6 +23,8 @@ public:
         : m_symbols(symbols)
     {}
 
+
+public:
     [[nodiscard]] b8 areEquivalentWithSubst(const TypeRef* actual, const TypeRef* pattern, Span<const TemplateParamDecl> ifaceParams, Span<const TypeArg> ifaceArgs, b8 ignoreTopLevelRefMode = false)const noexcept;
     [[nodiscard]] b8 areEquivalent(const TypeRef* a, const TypeRef* b)const noexcept{ return areEquivalentWithSubst(a, b, {}, {}, false); }
     [[nodiscard]] b8 areEquivalentIgnoringRefMode(const TypeRef* a, const TypeRef* b)const noexcept{ return areEquivalentWithSubst(a, b, {}, {}, true); }

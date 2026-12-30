@@ -680,7 +680,7 @@ public:
     constexpr GpuGraphicsPassTaskDesc& setDescriptorHeap(GpuDescriptorHeap& heap, const Span<const GpuDescriptorHandle> accelStructs = {})noexcept{
         return setDescriptorHeap(&heap, accelStructs);
     }
-    GpuGraphicsPassTaskDesc& setViewport(const ViewportState& value){ viewport = value; return *this; }
+    GpuGraphicsPassTaskDesc& setViewport(const ViewportState& value)noexcept{ viewport = value; return *this; }
     constexpr GpuGraphicsPassTaskDesc& setBlendConstantColor(const Color& value)noexcept{ blendConstantColor = value; return *this; }
     constexpr GpuGraphicsPassTaskDesc& setDynamicStencilRefValue(const u8 value)noexcept{ dynamicStencilRefValue = value; return *this; }
     constexpr GpuGraphicsPassTaskDesc& setEndRenderPassAfterDraw(const b8 value)noexcept{ endRenderPassAfterDraw = value; return *this; }
@@ -772,7 +772,7 @@ public:
     constexpr GpuMeshletPassTaskDesc& setDescriptorHeap(GpuDescriptorHeap& heap, const Span<const GpuDescriptorHandle> accelStructs = {})noexcept{
         return setDescriptorHeap(&heap, accelStructs);
     }
-    GpuMeshletPassTaskDesc& setViewport(const ViewportState& value){ viewport = value; return *this; }
+    GpuMeshletPassTaskDesc& setViewport(const ViewportState& value)noexcept{ viewport = value; return *this; }
     constexpr GpuMeshletPassTaskDesc& setBlendConstantColor(const Color& value)noexcept{ blendConstantColor = value; return *this; }
     constexpr GpuMeshletPassTaskDesc& setDynamicStencilRefValue(const u8 value)noexcept{ dynamicStencilRefValue = value; return *this; }
     constexpr GpuMeshletPassTaskDesc& setEndRenderPassAfterDraw(const b8 value)noexcept{ endRenderPassAfterDraw = value; return *this; }

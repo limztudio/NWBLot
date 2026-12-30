@@ -28,6 +28,10 @@ public:
 
 
 public:
+    [[nodiscard]] static usize AppendDefinedOperand(MStringView source, usize index, MString& out);
+
+
+public:
     PreprocessorMacroExpander(MetaArena& arena, const Preprocessor::MacroMap& macros, MVector<ParseError>& errors, const Preprocessor::MacroFilter* filter = nullptr)noexcept
         : m_arena(arena)
         , m_macros(macros)
@@ -38,7 +42,6 @@ public:
 
 public:
     void setOwner(Preprocessor* const owner)noexcept{ m_owner = owner; }
-    [[nodiscard]] static usize AppendDefinedOperand(MStringView source, usize index, MString& out);
     [[nodiscard]] b8 expand(MStringView lineText, u32 line, MString& outExpanded);
     [[nodiscard]] b8 expandToView(MStringView lineText, u32 line, MString& outStorage, MStringView& outView, LineScanOutcome* outScanOutcome = nullptr);
 

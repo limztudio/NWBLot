@@ -81,21 +81,6 @@ struct LoggerRegistration{
 };
 
 class LoggerRegistrationLease final : NoCopy{
-public:
-    LoggerRegistrationLease()noexcept;
-    LoggerRegistrationLease(LoggerRegistrationLease&&) = delete;
-    ~LoggerRegistrationLease()noexcept;
-
-
-public:
-    [[nodiscard]] b8 valid()const noexcept{ return m_logger != nullptr; }
-
-    [[nodiscard]] ILogger& logger()const noexcept{ return *m_logger; }
-
-    [[nodiscard]] LoggerBreakPolicy::Enum breakPolicy()const noexcept{ return m_breakPolicy; }
-
-
-private:
     friend void RegisterLogger(
         LoggerRegistration& registration,
         ILogger& logger,
@@ -108,6 +93,20 @@ private:
         void* callbackContext,
         LoggerRegistrationCallback afterUnpublish
     )noexcept;
+
+
+public:
+    LoggerRegistrationLease()noexcept;
+    LoggerRegistrationLease(LoggerRegistrationLease&&) = delete;
+    ~LoggerRegistrationLease()noexcept;
+
+
+public:
+    [[nodiscard]] b8 valid()const noexcept{ return m_logger != nullptr; }
+
+    [[nodiscard]] ILogger& logger()const noexcept{ return *m_logger; }
+
+    [[nodiscard]] LoggerBreakPolicy::Enum breakPolicy()const noexcept{ return m_breakPolicy; }
 
 
 private:

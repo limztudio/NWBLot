@@ -454,6 +454,24 @@ b8 IsScalarLiteralOnlyUnit(const TranslationUnit& unit)noexcept{
 
 
 struct SourceEmitter::CpuRunnerEmitScope final{
+private:
+    const SourceEmitter& m_self;
+    const ClassDecl* m_prevOwnerClass;
+    b8 m_prevOwnerNeedsArena;
+    b8 m_prevInGpuCpuRunner;
+    b8 m_prevInGpuCpuCoroutine;
+    b8 m_prevInGpuCpuWaveCoroutine;
+    b8 m_prevHasHelperGroupShared;
+    b8 m_prevRunnerUsesWaveSync;
+    b8 m_prevUsesSpecConst;
+    u32 m_prevWaveSiteCounter;
+    b8 m_prevScalarSimd;
+    const MVector<CpuRunnerHelperSpec>* m_prevHelpers;
+    const ClassDecl* m_prevPipeline;
+    const HashMap<const Stmt*, MString, MetaArena>* m_prevGroupSharedRemap;
+
+
+public:
     explicit CpuRunnerEmitScope(const SourceEmitter& self)noexcept
         : m_self(self)
         , m_prevOwnerClass(self.m_activeOwnerClass)
@@ -475,6 +493,22 @@ struct SourceEmitter::CpuRunnerEmitScope final{
         m_self.m_emittingScalarSimd = true;
     }
     CpuRunnerEmitScope(const CpuRunnerEmitScope&) = delete;
+    ~CpuRunnerEmitScope()noexcept{
+        m_self.m_cpuRunnerGroupSharedRemap = m_prevGroupSharedRemap;
+        m_self.m_cpuRunnerPipeline = m_prevPipeline;
+        m_self.m_cpuRunnerHelpers = m_prevHelpers;
+        m_self.m_emittingScalarSimd = m_prevScalarSimd;
+        m_self.m_gpuCpuWaveSiteCounter = m_prevWaveSiteCounter;
+        m_self.m_inGpuCpuUsesSpecConst = m_prevUsesSpecConst;
+        m_self.m_inGpuCpuRunnerUsesWaveSync = m_prevRunnerUsesWaveSync;
+        m_self.m_inGpuCpuHasHelperGroupShared = m_prevHasHelperGroupShared;
+        m_self.m_inGpuCpuWaveCoroutine = m_prevInGpuCpuWaveCoroutine;
+        m_self.m_inGpuCpuCoroutine = m_prevInGpuCpuCoroutine;
+        m_self.m_inGpuCpuRunner = m_prevInGpuCpuRunner;
+        m_self.m_activeOwnerNeedsArena = m_prevOwnerNeedsArena;
+        m_self.m_activeOwnerClass = m_prevOwnerClass;
+    }
+
     CpuRunnerEmitScope& operator=(const CpuRunnerEmitScope&) = delete;
 
     void activateRunner(
@@ -498,39 +532,114 @@ struct SourceEmitter::CpuRunnerEmitScope final{
         m_self.m_cpuRunnerPipeline = ownerPipeline;
         m_self.m_cpuRunnerGroupSharedRemap = groupSharedRemap;
     }
+};
 
-    ~CpuRunnerEmitScope()noexcept{
-        m_self.m_cpuRunnerGroupSharedRemap = m_prevGroupSharedRemap;
-        m_self.m_cpuRunnerPipeline = m_prevPipeline;
-        m_self.m_cpuRunnerHelpers = m_prevHelpers;
-        m_self.m_emittingScalarSimd = m_prevScalarSimd;
-        m_self.m_gpuCpuWaveSiteCounter = m_prevWaveSiteCounter;
-        m_self.m_inGpuCpuUsesSpecConst = m_prevUsesSpecConst;
-        m_self.m_inGpuCpuRunnerUsesWaveSync = m_prevRunnerUsesWaveSync;
-        m_self.m_inGpuCpuHasHelperGroupShared = m_prevHasHelperGroupShared;
-        m_self.m_inGpuCpuWaveCoroutine = m_prevInGpuCpuWaveCoroutine;
-        m_self.m_inGpuCpuCoroutine = m_prevInGpuCpuCoroutine;
-        m_self.m_inGpuCpuRunner = m_prevInGpuCpuRunner;
-        m_self.m_activeOwnerNeedsArena = m_prevOwnerNeedsArena;
-        m_self.m_activeOwnerClass = m_prevOwnerClass;
+SourceEmitter::CpuAtomicOp::Enum SourceEmitter::TryClassifyCpuAtomicOp(const MStringView opName)noexcept{
+    MStringView suffix = opName;
+    constexpr MStringView s_AtomicPrefix = "atomic";
+    constexpr MStringView s_InterlockedPrefix = "Interlocked";
+    if(suffix.starts_with(s_AtomicPrefix))
+        suffix.remove_prefix(s_AtomicPrefix.size());
+    else if(suffix.starts_with(s_InterlockedPrefix))
+        suffix.remove_prefix(s_InterlockedPrefix.size());
+    else
+        return CpuAtomicOp::None;
+
+    for(const __hidden_adhd_source_emitter::AtomicNameEntry& e : __hidden_adhd_source_emitter::s_AtomicOpEntries){
+        if(suffix == e.suffix)
+            return e.op;
+    }
+    return CpuAtomicOp::None;
+}
+
+void SourceEmitter::EmitCpuAtomicBody(
+    MString& out,
+    const CpuAtomicOp::Enum op,
+    const MStringView destVar,
+    const MStringView elemType,
+    const MStringView valExpr,
+    const MStringView cmpExpr,
+    const MStringView parallelCond,
+    const b8 isConstexprParallel,
+    const MStringView prevOutVar
+){
+    if(op == CpuAtomicOp::None)
+        return;
+
+    const MStringView ifKw = isConstexprParallel ? MStringView("if constexpr(") : MStringView("if(");
+    if(op == CpuAtomicOp::CompareExchange){
+        out.append("const ").append(elemType).append(" __adhd_ac = static_cast<").append(elemType).append(">(").append(cmpExpr).append("); ");
+        out.append("const ").append(elemType).append(" __adhd_av = static_cast<").append(elemType).append(">(").append(valExpr).append("); ");
+        out.append(ifKw).append(parallelCond).append("){ ")
+            .append("if constexpr(::std::is_same_v<").append(elemType).append(", ::Float16>){ ::u16 __adhd_cb = __adhd_ac.bits; ::std::atomic_ref<::u16>(").append(destVar).append(".bits).compare_exchange_strong(__adhd_cb, __adhd_av.bits); ").append(prevOutVar).append(" = ::Float16::FromBits(__adhd_cb); } ")
+            .append("else { ").append(prevOutVar).append(" = __adhd_ac; ::std::atomic_ref<").append(elemType).append(">(").append(destVar).append(").compare_exchange_strong(").append(prevOutVar).append(", __adhd_av); } } else { ")
+            .append(prevOutVar).append(" = ").append(destVar).append("; if constexpr(::std::is_same_v<").append(elemType).append(", ::Float16>){ if(").append(prevOutVar).append(".bits == __adhd_ac.bits) ").append(destVar).append(" = __adhd_av; } ")
+            .append("else if constexpr(::std::is_floating_point_v<").append(elemType).append("> && sizeof(").append(elemType).append(") == 4u){ if(::std::bit_cast<::u32>(").append(prevOutVar).append(") == ::std::bit_cast<::u32>(__adhd_ac)) ").append(destVar).append(" = __adhd_av; } else { if(").append(prevOutVar).append(" == __adhd_ac) ").append(destVar).append(" = __adhd_av; } }");
+        return;
     }
 
-private:
-    const SourceEmitter& m_self;
-    const ClassDecl* m_prevOwnerClass;
-    b8 m_prevOwnerNeedsArena;
-    b8 m_prevInGpuCpuRunner;
-    b8 m_prevInGpuCpuCoroutine;
-    b8 m_prevInGpuCpuWaveCoroutine;
-    b8 m_prevHasHelperGroupShared;
-    b8 m_prevRunnerUsesWaveSync;
-    b8 m_prevUsesSpecConst;
-    u32 m_prevWaveSiteCounter;
-    b8 m_prevScalarSimd;
-    const MVector<CpuRunnerHelperSpec>* m_prevHelpers;
-    const ClassDecl* m_prevPipeline;
-    const HashMap<const Stmt*, MString, MetaArena>* m_prevGroupSharedRemap;
-};
+    out.append("const ").append(elemType).append(" __adhd_av = static_cast<").append(elemType).append(">(").append(valExpr).append("); ");
+    if(op == CpuAtomicOp::Min || op == CpuAtomicOp::Max){
+        const MStringView cmpOp = (op == CpuAtomicOp::Min) ? "<" : ">";
+        out.append(ifKw).append(parallelCond).append("){ ")
+            .append("if constexpr(::std::is_same_v<").append(elemType).append(", ::Float16>){ ::std::atomic_ref<::u16> __adhd_atom(").append(destVar).append(".bits); ::u16 __adhd_cb = __adhd_atom.load(); ")
+            .append("for(;;){ ").append(prevOutVar).append(" = ::Float16::FromBits(__adhd_cb); if(!(static_cast<float>(__adhd_av) ").append(cmpOp).append(" static_cast<float>(").append(prevOutVar).append("))) break; if(__adhd_atom.compare_exchange_weak(__adhd_cb, __adhd_av.bits)) break; } } ")
+            .append("else { ::std::atomic_ref<").append(elemType).append("> __adhd_atom(").append(destVar).append("); ")
+            .append(prevOutVar).append(" = __adhd_atom.load(); while(__adhd_av ").append(cmpOp).append(" ").append(prevOutVar)
+            .append(" && !__adhd_atom.compare_exchange_weak(").append(prevOutVar).append(", __adhd_av)){} } } else { ")
+            .append(prevOutVar).append(" = ").append(destVar).append("; if constexpr(::std::is_same_v<").append(elemType).append(", ::Float16>){ if(static_cast<float>(__adhd_av) ").append(cmpOp).append(" static_cast<float>(").append(destVar).append(")) ").append(destVar).append(" = __adhd_av; } ")
+            .append("else { if(__adhd_av ").append(cmpOp).append(" ").append(destVar).append(") ").append(destVar).append(" = __adhd_av; } }");
+        return;
+    }
+
+    struct SimpleAtomicDesc final{ CpuAtomicOp::Enum op; MStringView atomicFn; MStringView assignOp; };
+    static constexpr SimpleAtomicDesc s_Simple[] = {
+        { CpuAtomicOp::Add,      "fetch_add", "+=" },
+        { CpuAtomicOp::Mul,      {},          "*=" },
+        { CpuAtomicOp::And,      "fetch_and", "&=" },
+        { CpuAtomicOp::Or,       "fetch_or",  "|=" },
+        { CpuAtomicOp::Xor,      "fetch_xor", "^=" },
+        { CpuAtomicOp::Exchange, "exchange",  "="  },
+    };
+    for(const SimpleAtomicDesc& d : s_Simple){
+        if(op == d.op){
+            out.append(ifKw).append(parallelCond).append("){ ");
+            if(op == CpuAtomicOp::Add){
+                out.append("if constexpr(::std::is_same_v<").append(elemType).append(", ::Float16>){ ::std::atomic_ref<::u16> __adhd_atom(").append(destVar).append(".bits); ::u16 __adhd_cb = __adhd_atom.load(); for(;;){ ")
+                    .append(prevOutVar).append(" = ::Float16::FromBits(__adhd_cb); const ::Float16 __adhd_nv(").append(prevOutVar).append(" + __adhd_av); if(__adhd_atom.compare_exchange_weak(__adhd_cb, __adhd_nv.bits)) break; } } ")
+                    .append("else if constexpr(::std::is_floating_point_v<").append(elemType).append(">){ ::std::atomic_ref<").append(elemType).append("> __adhd_atom(").append(destVar)
+                    .append("); ").append(prevOutVar).append(" = __adhd_atom.load(); while(!__adhd_atom.compare_exchange_weak(").append(prevOutVar)
+                    .append(", ").append(prevOutVar).append(" + __adhd_av)){} } else { ")
+                    .append(prevOutVar).append(" = ::std::atomic_ref<").append(elemType).append(">(").append(destVar).append(").fetch_add(__adhd_av); }");
+            }
+            else if(op == CpuAtomicOp::Mul){
+                out.append("if constexpr(::std::is_same_v<").append(elemType).append(", ::Float16>){ ::std::atomic_ref<::u16> __adhd_atom(").append(destVar).append(".bits); ::u16 __adhd_cb = __adhd_atom.load(); for(;;){ ")
+                    .append(prevOutVar).append(" = ::Float16::FromBits(__adhd_cb); const ::Float16 __adhd_nv(").append(prevOutVar).append(" * __adhd_av); if(__adhd_atom.compare_exchange_weak(__adhd_cb, __adhd_nv.bits)) break; } } ")
+                    .append("else { ::std::atomic_ref<").append(elemType).append("> __adhd_atom(").append(destVar)
+                    .append("); ").append(prevOutVar).append(" = __adhd_atom.load(); while(!__adhd_atom.compare_exchange_weak(").append(prevOutVar)
+                    .append(", static_cast<").append(elemType).append(">(").append(prevOutVar).append(" * __adhd_av))){} }");
+            }
+            else if(op == CpuAtomicOp::And || op == CpuAtomicOp::Or || op == CpuAtomicOp::Xor){
+                out.append("if constexpr(::std::is_integral_v<").append(elemType).append(">){ ")
+                    .append(prevOutVar).append(" = ::std::atomic_ref<").append(elemType).append(">(").append(destVar).append(").").append(d.atomicFn).append("(__adhd_av); }");
+            }
+            else{
+                out.append("if constexpr(::std::is_same_v<").append(elemType).append(", ::Float16>){ ")
+                    .append(prevOutVar).append(" = ::Float16::FromBits(::std::atomic_ref<::u16>(").append(destVar).append(".bits).exchange(__adhd_av.bits)); } ")
+                    .append("else { ").append(prevOutVar).append(" = ::std::atomic_ref<").append(elemType).append(">(").append(destVar).append(").exchange(__adhd_av); }");
+            }
+            out.append(" } else { ").append(prevOutVar).append(" = ").append(destVar).append("; ");
+            if(op == CpuAtomicOp::And || op == CpuAtomicOp::Or || op == CpuAtomicOp::Xor){
+                out.append("if constexpr(::std::is_integral_v<").append(elemType).append(">){ ").append(destVar).append(" ").append(d.assignOp).append(" __adhd_av; }");
+            }
+            else{
+                out.append(destVar).append(" ").append(d.assignOp).append(" __adhd_av;");
+            }
+            out.append(" }");
+            return;
+        }
+    }
+}
 
 MString SourceEmitter::emitSource(const TranslationUnit& unit, const MStringView headerIncludePath, const MStringView namespacePath)const{
     m_typeEmitter.setCurrentNamespace(namespacePath);
@@ -820,24 +929,6 @@ void SourceEmitter::emitOutOfClassCallable(MString& out, const ClassDecl* ownerC
     m_activeOwnerNeedsArena = prevOwnerNeedsArena;
 }
 
-SourceEmitter::CpuAtomicOp::Enum SourceEmitter::TryClassifyCpuAtomicOp(const MStringView opName)noexcept{
-    MStringView suffix = opName;
-    constexpr MStringView s_AtomicPrefix = "atomic";
-    constexpr MStringView s_InterlockedPrefix = "Interlocked";
-    if(suffix.starts_with(s_AtomicPrefix))
-        suffix.remove_prefix(s_AtomicPrefix.size());
-    else if(suffix.starts_with(s_InterlockedPrefix))
-        suffix.remove_prefix(s_InterlockedPrefix.size());
-    else
-        return CpuAtomicOp::None;
-
-    for(const __hidden_adhd_source_emitter::AtomicNameEntry& e : __hidden_adhd_source_emitter::s_AtomicOpEntries){
-        if(suffix == e.suffix)
-            return e.op;
-    }
-    return CpuAtomicOp::None;
-}
-
 b8 SourceEmitter::isDualIndirectBuffer(const Expr* const ibArg)const noexcept{
     if(!ibArg || !ibArg->cachedTypeRef)
         return false;
@@ -850,37 +941,6 @@ b8 SourceEmitter::isDualIndirectBuffer(const Expr* const ibArg)const noexcept{
         || BuiltinTypeSemantics::IsGpuDualBufferTypeName(baseName)
         || BuiltinTypeSemantics::IsGpuDualRawBufferTypeName(baseName)
     ;
-}
-
-void SourceEmitter::emitCpuQualifiedElementCpp(MString& out, const TypeRef& elemType, const MStringView allowMutCond)const{
-    if(allowMutCond == "true"){
-        m_typeEmitter.emitTypeCpp(out, elemType);
-    }
-    else if(allowMutCond == "false"){
-        out.append("const ");
-        m_typeEmitter.emitTypeCpp(out, elemType);
-    }
-    else{
-        out.append("::std::conditional_t<").append(allowMutCond).append(", ");
-        m_typeEmitter.emitTypeCpp(out, elemType);
-        out.append(", const ");
-        m_typeEmitter.emitTypeCpp(out, elemType);
-        out.push_back('>');
-    }
-}
-
-void SourceEmitter::emitCpuTextureTypeCpp(MString& out, const GpuHandleKind::Enum kind, const TypeRef& elemType, const b8 resolver)const{
-    const GpuTextureTypeInfo* const texture = BuiltinTypeSemantics::FindGpuTexture(kind);
-    FOUNDATION_ASSERT(texture);
-    if(resolver)
-        out.append(texture->cpuResolver);
-    else
-        out.append("::").append(texture->cpuType);
-    out.push_back('<');
-    if(kind == texture->readKind)
-        out.append("const ");
-    m_typeEmitter.emitTypeCpp(out, elemType);
-    out.push_back('>');
 }
 
 void SourceEmitter::emitCpuBindlessHandleResolveCpp(
@@ -978,6 +1038,37 @@ void SourceEmitter::emitCpuBindlessHandleResolveCpp(
     }
     emitCpuRunnerTypeCpp(out, eff, allowMutCond != "false");
     out.append("{}");
+}
+
+void SourceEmitter::emitCpuQualifiedElementCpp(MString& out, const TypeRef& elemType, const MStringView allowMutCond)const{
+    if(allowMutCond == "true"){
+        m_typeEmitter.emitTypeCpp(out, elemType);
+    }
+    else if(allowMutCond == "false"){
+        out.append("const ");
+        m_typeEmitter.emitTypeCpp(out, elemType);
+    }
+    else{
+        out.append("::std::conditional_t<").append(allowMutCond).append(", ");
+        m_typeEmitter.emitTypeCpp(out, elemType);
+        out.append(", const ");
+        m_typeEmitter.emitTypeCpp(out, elemType);
+        out.push_back('>');
+    }
+}
+
+void SourceEmitter::emitCpuTextureTypeCpp(MString& out, const GpuHandleKind::Enum kind, const TypeRef& elemType, const b8 resolver)const{
+    const GpuTextureTypeInfo* const texture = BuiltinTypeSemantics::FindGpuTexture(kind);
+    FOUNDATION_ASSERT(texture);
+    if(resolver)
+        out.append(texture->cpuResolver);
+    else
+        out.append("::").append(texture->cpuType);
+    out.push_back('<');
+    if(kind == texture->readKind)
+        out.append("const ");
+    m_typeEmitter.emitTypeCpp(out, elemType);
+    out.push_back('>');
 }
 
 void SourceEmitter::emitCpuHandleValueCpp(
@@ -2784,95 +2875,6 @@ void SourceEmitter::emitHoistedGroupSharedVarDecl(MString& out, const Stmt& stmt
     out.push_back(' ');
     out.append(remappedName.data(), remappedName.size());
     out.append("{};\r\n");
-}
-
-void SourceEmitter::EmitCpuAtomicBody(
-    MString& out,
-    const CpuAtomicOp::Enum op,
-    const MStringView destVar,
-    const MStringView elemType,
-    const MStringView valExpr,
-    const MStringView cmpExpr,
-    const MStringView parallelCond,
-    const b8 isConstexprParallel,
-    const MStringView prevOutVar
-){
-    if(op == CpuAtomicOp::None)
-        return;
-
-    const MStringView ifKw = isConstexprParallel ? MStringView("if constexpr(") : MStringView("if(");
-    if(op == CpuAtomicOp::CompareExchange){
-        out.append("const ").append(elemType).append(" __adhd_ac = static_cast<").append(elemType).append(">(").append(cmpExpr).append("); ");
-        out.append("const ").append(elemType).append(" __adhd_av = static_cast<").append(elemType).append(">(").append(valExpr).append("); ");
-        out.append(ifKw).append(parallelCond).append("){ ")
-            .append("if constexpr(::std::is_same_v<").append(elemType).append(", ::Float16>){ ::u16 __adhd_cb = __adhd_ac.bits; ::std::atomic_ref<::u16>(").append(destVar).append(".bits).compare_exchange_strong(__adhd_cb, __adhd_av.bits); ").append(prevOutVar).append(" = ::Float16::FromBits(__adhd_cb); } ")
-            .append("else { ").append(prevOutVar).append(" = __adhd_ac; ::std::atomic_ref<").append(elemType).append(">(").append(destVar).append(").compare_exchange_strong(").append(prevOutVar).append(", __adhd_av); } } else { ")
-            .append(prevOutVar).append(" = ").append(destVar).append("; if constexpr(::std::is_same_v<").append(elemType).append(", ::Float16>){ if(").append(prevOutVar).append(".bits == __adhd_ac.bits) ").append(destVar).append(" = __adhd_av; } ")
-            .append("else if constexpr(::std::is_floating_point_v<").append(elemType).append("> && sizeof(").append(elemType).append(") == 4u){ if(::std::bit_cast<::u32>(").append(prevOutVar).append(") == ::std::bit_cast<::u32>(__adhd_ac)) ").append(destVar).append(" = __adhd_av; } else { if(").append(prevOutVar).append(" == __adhd_ac) ").append(destVar).append(" = __adhd_av; } }");
-        return;
-    }
-
-    out.append("const ").append(elemType).append(" __adhd_av = static_cast<").append(elemType).append(">(").append(valExpr).append("); ");
-    if(op == CpuAtomicOp::Min || op == CpuAtomicOp::Max){
-        const MStringView cmpOp = (op == CpuAtomicOp::Min) ? "<" : ">";
-        out.append(ifKw).append(parallelCond).append("){ ")
-            .append("if constexpr(::std::is_same_v<").append(elemType).append(", ::Float16>){ ::std::atomic_ref<::u16> __adhd_atom(").append(destVar).append(".bits); ::u16 __adhd_cb = __adhd_atom.load(); ")
-            .append("for(;;){ ").append(prevOutVar).append(" = ::Float16::FromBits(__adhd_cb); if(!(static_cast<float>(__adhd_av) ").append(cmpOp).append(" static_cast<float>(").append(prevOutVar).append("))) break; if(__adhd_atom.compare_exchange_weak(__adhd_cb, __adhd_av.bits)) break; } } ")
-            .append("else { ::std::atomic_ref<").append(elemType).append("> __adhd_atom(").append(destVar).append("); ")
-            .append(prevOutVar).append(" = __adhd_atom.load(); while(__adhd_av ").append(cmpOp).append(" ").append(prevOutVar)
-            .append(" && !__adhd_atom.compare_exchange_weak(").append(prevOutVar).append(", __adhd_av)){} } } else { ")
-            .append(prevOutVar).append(" = ").append(destVar).append("; if constexpr(::std::is_same_v<").append(elemType).append(", ::Float16>){ if(static_cast<float>(__adhd_av) ").append(cmpOp).append(" static_cast<float>(").append(destVar).append(")) ").append(destVar).append(" = __adhd_av; } ")
-            .append("else { if(__adhd_av ").append(cmpOp).append(" ").append(destVar).append(") ").append(destVar).append(" = __adhd_av; } }");
-        return;
-    }
-
-    struct SimpleAtomicDesc final{ CpuAtomicOp::Enum op; MStringView atomicFn; MStringView assignOp; };
-    static constexpr SimpleAtomicDesc s_Simple[] = {
-        { CpuAtomicOp::Add,      "fetch_add", "+=" },
-        { CpuAtomicOp::Mul,      {},          "*=" },
-        { CpuAtomicOp::And,      "fetch_and", "&=" },
-        { CpuAtomicOp::Or,       "fetch_or",  "|=" },
-        { CpuAtomicOp::Xor,      "fetch_xor", "^=" },
-        { CpuAtomicOp::Exchange, "exchange",  "="  },
-    };
-    for(const SimpleAtomicDesc& d : s_Simple){
-        if(op == d.op){
-            out.append(ifKw).append(parallelCond).append("){ ");
-            if(op == CpuAtomicOp::Add){
-                out.append("if constexpr(::std::is_same_v<").append(elemType).append(", ::Float16>){ ::std::atomic_ref<::u16> __adhd_atom(").append(destVar).append(".bits); ::u16 __adhd_cb = __adhd_atom.load(); for(;;){ ")
-                    .append(prevOutVar).append(" = ::Float16::FromBits(__adhd_cb); const ::Float16 __adhd_nv(").append(prevOutVar).append(" + __adhd_av); if(__adhd_atom.compare_exchange_weak(__adhd_cb, __adhd_nv.bits)) break; } } ")
-                    .append("else if constexpr(::std::is_floating_point_v<").append(elemType).append(">){ ::std::atomic_ref<").append(elemType).append("> __adhd_atom(").append(destVar)
-                    .append("); ").append(prevOutVar).append(" = __adhd_atom.load(); while(!__adhd_atom.compare_exchange_weak(").append(prevOutVar)
-                    .append(", ").append(prevOutVar).append(" + __adhd_av)){} } else { ")
-                    .append(prevOutVar).append(" = ::std::atomic_ref<").append(elemType).append(">(").append(destVar).append(").fetch_add(__adhd_av); }");
-            }
-            else if(op == CpuAtomicOp::Mul){
-                out.append("if constexpr(::std::is_same_v<").append(elemType).append(", ::Float16>){ ::std::atomic_ref<::u16> __adhd_atom(").append(destVar).append(".bits); ::u16 __adhd_cb = __adhd_atom.load(); for(;;){ ")
-                    .append(prevOutVar).append(" = ::Float16::FromBits(__adhd_cb); const ::Float16 __adhd_nv(").append(prevOutVar).append(" * __adhd_av); if(__adhd_atom.compare_exchange_weak(__adhd_cb, __adhd_nv.bits)) break; } } ")
-                    .append("else { ::std::atomic_ref<").append(elemType).append("> __adhd_atom(").append(destVar)
-                    .append("); ").append(prevOutVar).append(" = __adhd_atom.load(); while(!__adhd_atom.compare_exchange_weak(").append(prevOutVar)
-                    .append(", static_cast<").append(elemType).append(">(").append(prevOutVar).append(" * __adhd_av))){} }");
-            }
-            else if(op == CpuAtomicOp::And || op == CpuAtomicOp::Or || op == CpuAtomicOp::Xor){
-                out.append("if constexpr(::std::is_integral_v<").append(elemType).append(">){ ")
-                    .append(prevOutVar).append(" = ::std::atomic_ref<").append(elemType).append(">(").append(destVar).append(").").append(d.atomicFn).append("(__adhd_av); }");
-            }
-            else{
-                out.append("if constexpr(::std::is_same_v<").append(elemType).append(", ::Float16>){ ")
-                    .append(prevOutVar).append(" = ::Float16::FromBits(::std::atomic_ref<::u16>(").append(destVar).append(".bits).exchange(__adhd_av.bits)); } ")
-                    .append("else { ").append(prevOutVar).append(" = ::std::atomic_ref<").append(elemType).append(">(").append(destVar).append(").exchange(__adhd_av); }");
-            }
-            out.append(" } else { ").append(prevOutVar).append(" = ").append(destVar).append("; ");
-            if(op == CpuAtomicOp::And || op == CpuAtomicOp::Or || op == CpuAtomicOp::Xor){
-                out.append("if constexpr(::std::is_integral_v<").append(elemType).append(">){ ").append(destVar).append(" ").append(d.assignOp).append(" __adhd_av; }");
-            }
-            else{
-                out.append(destVar).append(" ").append(d.assignOp).append(" __adhd_av;");
-            }
-            out.append(" }");
-            return;
-        }
-    }
 }
 
 b8 SourceEmitter::collectCpuRunnerHelpers(const MethodDecl& kernel, const ClassDecl* const ownerPipeline, MVector<CpuRunnerHelperSpec>& outHelpers)const noexcept{

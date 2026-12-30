@@ -26,7 +26,7 @@ template<typename T>
 
 class ReaderWithSpan : public Core::Metascript::IMetaReader{
 public:
-    Expected<usize> read(Core::Metascript::MChar* data, usize count)final{ return readBytes({reinterpret_cast<u8*>(data), count}); }
+    [[nodiscard]] virtual Expected<usize> read(Core::Metascript::MChar* data, usize count)override final{ return readBytes({reinterpret_cast<u8*>(data), count}); }
     virtual Expected<usize> readBytes(Span<u8> buffer) = 0;
 };
 struct LerpMoveOnlyOperand{

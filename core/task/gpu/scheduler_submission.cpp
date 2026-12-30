@@ -246,6 +246,22 @@ private:
     };
 
 
+private:
+    [[nodiscard]] static constexpr usize SlabHeaderAlignedBytes()noexcept{
+        constexpr usize headerSize = sizeof(SlabHeader);
+        constexpr usize slotAlign = alignof(CommandList::GraphSubmissionOwnership);
+        return (headerSize + slotAlign - 1u) & ~(slotAlign - 1u);
+    }
+
+    [[nodiscard]] static constexpr usize SlabAlignment()noexcept{
+        return Max(alignof(SlabHeader), alignof(CommandList::GraphSubmissionOwnership));
+    }
+
+    [[nodiscard]] static CommandList::GraphSubmissionOwnership* SlabSlots(SlabHeader& slab)noexcept{
+        return reinterpret_cast<CommandList::GraphSubmissionOwnership*>(reinterpret_cast<u8*>(&slab) + SlabHeaderAlignedBytes());
+    }
+
+
 public:
     BatchOwnershipBuffer(Alloc::ScratchArena& scratchArena, const usize initialEntryCount)noexcept
         : m_scratchArena(scratchArena)
@@ -331,20 +347,6 @@ public:
 
 
 private:
-    [[nodiscard]] static constexpr usize SlabHeaderAlignedBytes()noexcept{
-        constexpr usize headerSize = sizeof(SlabHeader);
-        constexpr usize slotAlign = alignof(CommandList::GraphSubmissionOwnership);
-        return (headerSize + slotAlign - 1u) & ~(slotAlign - 1u);
-    }
-
-    [[nodiscard]] static constexpr usize SlabAlignment()noexcept{
-        return Max(alignof(SlabHeader), alignof(CommandList::GraphSubmissionOwnership));
-    }
-
-    [[nodiscard]] static CommandList::GraphSubmissionOwnership* SlabSlots(SlabHeader& slab)noexcept{
-        return reinterpret_cast<CommandList::GraphSubmissionOwnership*>(reinterpret_cast<u8*>(&slab) + SlabHeaderAlignedBytes());
-    }
-
     [[nodiscard]] b8 appendSlab()noexcept{
         const usize capacity = m_defaultSlabCapacity;
         if(MultiplyOverflows<usize>(capacity, sizeof(CommandList::GraphSubmissionOwnership)))
@@ -436,9 +438,12 @@ public:
 
 
 public:
+    [[nodiscard]] BatchEntryState& operator[](const usize index)noexcept{ return m_entries[index]; }
+
+
+public:
     [[nodiscard]] b8 valid()const noexcept{ return m_entries != nullptr; }
     [[nodiscard]] BatchEntryState* data()noexcept{ return m_entries; }
-    [[nodiscard]] BatchEntryState& operator[](const usize index)noexcept{ return m_entries[index]; }
 
 
 private:

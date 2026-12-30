@@ -23,20 +23,30 @@ namespace VulkanDetail{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VkClusterAccelerationStructureInputInfoNV ClusterOperationInput::nativeInfo()noexcept{
-    auto native = info;
-    switch(info.opType){
-    case VK_CLUSTER_ACCELERATION_STRUCTURE_OP_TYPE_MOVE_OBJECTS_NV:
-        native.opInput.pMoveObjects = &move;
-        break;
-    case VK_CLUSTER_ACCELERATION_STRUCTURE_OP_TYPE_BUILD_CLUSTERS_BOTTOM_LEVEL_NV:
-        native.opInput.pClustersBottomLevel = &blas;
-        break;
-    default:
-        native.opInput.pTriangleClusters = &cluster;
-        break;
-    }
-    return native;
+Optional<TStringView> ClusterOperationInput::ValidateParams(const VulkanContext& context, const RayTracingClusterOperationParams& params)noexcept{
+    constexpr u32 s_SupportedOperationFlags =
+        static_cast<u32>(RayTracingClusterOperationFlags::FastTrace)
+        | static_cast<u32>(RayTracingClusterOperationFlags::FastBuild)
+        | static_cast<u32>(RayTracingClusterOperationFlags::NoOverlap)
+        | static_cast<u32>(RayTracingClusterOperationFlags::AllowOMM)
+    ;
+    if(params.maxArgCount == 0u)
+        return FOUNDATION_TEXT("maximum argument count is zero");
+    if(params.type > RayTracingClusterOperationType::BlasBuild)
+        return FOUNDATION_TEXT("operation type is invalid");
+    if(params.mode > RayTracingClusterOperationMode::GetSizes)
+        return FOUNDATION_TEXT("operation mode is invalid");
+    if((static_cast<u32>(params.flags) & ~s_SupportedOperationFlags) != 0u)
+        return FOUNDATION_TEXT("operation flags contain unsupported bits");
+    if((params.flags & RayTracingClusterOperationFlags::FastTrace) && (params.flags & RayTracingClusterOperationFlags::FastBuild))
+        return FOUNDATION_TEXT("fast-trace and fast-build flags are mutually exclusive");
+    if((params.flags & RayTracingClusterOperationFlags::AllowOMM) && (!context.extensions.extOpacityMicromap || !context.opacityMicromapFeatureEnabled))
+        return FOUNDATION_TEXT("cluster opacity micromaps are unavailable");
+    if((params.flags & RayTracingClusterOperationFlags::NoOverlap) && params.type != RayTracingClusterOperationType::Move)
+        return FOUNDATION_TEXT("no-overlap is valid only for move operations");
+    if(params.type == RayTracingClusterOperationType::Move && params.move.type > RayTracingClusterOperationMoveType::Template)
+        return FOUNDATION_TEXT("move object type is invalid");
+    return {};
 }
 
 Expected<ClusterOperationInput> ClusterOperationInput::Build(const RayTracingClusterOperationParams& params, TStringView operationName){
@@ -139,32 +149,6 @@ Expected<ClusterOperationInput> ClusterOperationInput::Build(const RayTracingClu
     return input;
 }
 
-Optional<TStringView> ClusterOperationInput::ValidateParams(const VulkanContext& context, const RayTracingClusterOperationParams& params)noexcept{
-    constexpr u32 s_SupportedOperationFlags =
-        static_cast<u32>(RayTracingClusterOperationFlags::FastTrace)
-        | static_cast<u32>(RayTracingClusterOperationFlags::FastBuild)
-        | static_cast<u32>(RayTracingClusterOperationFlags::NoOverlap)
-        | static_cast<u32>(RayTracingClusterOperationFlags::AllowOMM)
-    ;
-    if(params.maxArgCount == 0u)
-        return FOUNDATION_TEXT("maximum argument count is zero");
-    if(params.type > RayTracingClusterOperationType::BlasBuild)
-        return FOUNDATION_TEXT("operation type is invalid");
-    if(params.mode > RayTracingClusterOperationMode::GetSizes)
-        return FOUNDATION_TEXT("operation mode is invalid");
-    if((static_cast<u32>(params.flags) & ~s_SupportedOperationFlags) != 0u)
-        return FOUNDATION_TEXT("operation flags contain unsupported bits");
-    if((params.flags & RayTracingClusterOperationFlags::FastTrace) && (params.flags & RayTracingClusterOperationFlags::FastBuild))
-        return FOUNDATION_TEXT("fast-trace and fast-build flags are mutually exclusive");
-    if((params.flags & RayTracingClusterOperationFlags::AllowOMM) && (!context.extensions.extOpacityMicromap || !context.opacityMicromapFeatureEnabled))
-        return FOUNDATION_TEXT("cluster opacity micromaps are unavailable");
-    if((params.flags & RayTracingClusterOperationFlags::NoOverlap) && params.type != RayTracingClusterOperationType::Move)
-        return FOUNDATION_TEXT("no-overlap is valid only for move operations");
-    if(params.type == RayTracingClusterOperationType::Move && params.move.type > RayTracingClusterOperationMoveType::Template)
-        return FOUNDATION_TEXT("move object type is invalid");
-    return {};
-}
-
 Optional<TStringView> ClusterOperationInput::ValidateClusterLimits(const VulkanContext& context, const RayTracingClusterOperationParams& params, const VkFormat vertexFormat)noexcept{
     if(params.type != RayTracingClusterOperationType::ClasBuild && params.type != RayTracingClusterOperationType::ClasBuildTemplates && params.type != RayTracingClusterOperationType::ClasInstantiateTemplates)
         return {};
@@ -182,6 +166,22 @@ Optional<TStringView> ClusterOperationInput::ValidateClusterLimits(const VulkanC
     if((formatProperties.bufferFeatures & VK_FORMAT_FEATURE_ACCELERATION_STRUCTURE_VERTEX_BUFFER_BIT_KHR) == 0u)
         return FOUNDATION_TEXT("triangle-cluster vertex format lacks acceleration-structure support");
     return {};
+}
+
+VkClusterAccelerationStructureInputInfoNV ClusterOperationInput::nativeInfo()noexcept{
+    auto native = info;
+    switch(info.opType){
+    case VK_CLUSTER_ACCELERATION_STRUCTURE_OP_TYPE_MOVE_OBJECTS_NV:
+        native.opInput.pMoveObjects = &move;
+        break;
+    case VK_CLUSTER_ACCELERATION_STRUCTURE_OP_TYPE_BUILD_CLUSTERS_BOTTOM_LEVEL_NV:
+        native.opInput.pClustersBottomLevel = &blas;
+        break;
+    default:
+        native.opInput.pTriangleClusters = &cluster;
+        break;
+    }
+    return native;
 }
 
 Expected<RayTracingClusterOperationSizeInfo> ClusterOperationQuery::Query(const VulkanContext& context, const RayTracingClusterOperationParams& params){

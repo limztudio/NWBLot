@@ -117,32 +117,6 @@ void CommandList::copyTexture(Texture& dest, StagingTexture& src, const TextureS
     retainResource(&src);
 }
 
-b8 CommandList::validateStagingTextureCopyQueueCapability(const TextureDesc& desc, const VkBufferImageCopy& region, const b8 depthStencilCopy, const TStringView operationName){
-    if(depthStencilCopy)
-        return recordAndValidateCommandCapability(GpuQueueCapability::Graphics, operationName);
-    const b8 wholeMip =
-        region.imageOffset.x >= 0
-        && region.imageOffset.y >= 0
-        && region.imageOffset.z >= 0
-        && VulkanTextureDetail::IsWholeMipExtent(
-            desc,
-            region.imageSubresource.mipLevel,
-            static_cast<u32>(region.imageOffset.x),
-            static_cast<u32>(region.imageOffset.y),
-            static_cast<u32>(region.imageOffset.z),
-            region.imageExtent.width,
-            region.imageExtent.height,
-            region.imageExtent.depth
-        );
-    if(!wholeMip)
-        return recordAndValidateAnyCommandCapability(GpuQueueCapability::Compute | GpuQueueCapability::Graphics, operationName);
-    return recordAndValidateCommandCapability(GpuQueueCapability::Transfer, operationName);
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 b8 CommandList::validateStagingTextureCopyResources(StagingTexture& stagingTexture, Texture& texture, const CpuAccessMode::Enum requiredCpuAccess, const VkImageUsageFlags requiredImageUsage, const TStringView operationName){
     if(!validateCommandRecordingScope(operationName))
         return false;
@@ -217,6 +191,32 @@ b8 CommandList::validateStagingTextureCopyResources(StagingTexture& stagingTextu
         return false;
     }
     return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 CommandList::validateStagingTextureCopyQueueCapability(const TextureDesc& desc, const VkBufferImageCopy& region, const b8 depthStencilCopy, const TStringView operationName){
+    if(depthStencilCopy)
+        return recordAndValidateCommandCapability(GpuQueueCapability::Graphics, operationName);
+    const b8 wholeMip =
+        region.imageOffset.x >= 0
+        && region.imageOffset.y >= 0
+        && region.imageOffset.z >= 0
+        && VulkanTextureDetail::IsWholeMipExtent(
+            desc,
+            region.imageSubresource.mipLevel,
+            static_cast<u32>(region.imageOffset.x),
+            static_cast<u32>(region.imageOffset.y),
+            static_cast<u32>(region.imageOffset.z),
+            region.imageExtent.width,
+            region.imageExtent.height,
+            region.imageExtent.depth
+        );
+    if(!wholeMip)
+        return recordAndValidateAnyCommandCapability(GpuQueueCapability::Compute | GpuQueueCapability::Graphics, operationName);
+    return recordAndValidateCommandCapability(GpuQueueCapability::Transfer, operationName);
 }
 
 Expected<VkBufferImageCopy> CommandList::prepareStagingTextureCopy(StagingTexture& stagingResource, Texture& textureResource, const TextureSlice& stagingSlice, const TextureSlice& textureSlice)const noexcept{

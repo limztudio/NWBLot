@@ -57,16 +57,17 @@ struct GpuResourceBinding{
 template<usize N>
 struct GpuResourceBindings{
     static constexpr usize s_Count = N;
+
     GpuResourceBinding entries[N > 0u ? N : 1u]{};
 
+    [[nodiscard]] constexpr const GpuResourceBinding& operator[](const usize idx)const noexcept{ return entries[idx]; }
+    [[nodiscard]] constexpr GpuResourceBinding& operator[](const usize idx)noexcept{ return entries[idx]; }
 
     [[nodiscard]] constexpr usize size()const noexcept{ return N; }
     [[nodiscard]] constexpr const GpuResourceBinding* data()const noexcept{ return entries; }
     [[nodiscard]] constexpr GpuResourceBinding* data()noexcept{ return entries; }
     [[nodiscard]] constexpr const GpuResourceBinding* begin()const noexcept{ return entries; }
     [[nodiscard]] constexpr const GpuResourceBinding* end()const noexcept{ return entries + N; }
-    [[nodiscard]] constexpr const GpuResourceBinding& operator[](const usize idx)const noexcept{ return entries[idx]; }
-    [[nodiscard]] constexpr GpuResourceBinding& operator[](const usize idx)noexcept{ return entries[idx]; }
 };
 
 

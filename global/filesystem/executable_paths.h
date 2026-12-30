@@ -16,6 +16,8 @@ class ExecutablePaths final{
 public:
     using uses_leading_arena_t = ArenaT;
 
+
+public:
     explicit ExecutablePaths(ArenaT& arena)noexcept
         : m_arena(arena)
     {}

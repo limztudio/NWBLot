@@ -228,6 +228,28 @@ b8 NativeWindow::runLoop(){
     }
 }
 
+void NativeWindow::cleanup()noexcept{
+    switch(m_surface.backend()){
+    case LinuxWindowBackend::X11:
+        WindowDetail::CleanupX11Window(*this);
+        break;
+#if defined(NWB_WITH_WAYLAND)
+    case LinuxWindowBackend::Wayland:
+        WindowDetail::CleanupWaylandWindow(*this);
+        break;
+#endif
+    case LinuxWindowBackend::None:
+    default:
+        break;
+    }
+
+    m_surface.setActive(false);
+    m_surface.setBackend(LinuxWindowBackend::None);
+    m_surface.nativeDisplay() = nullptr;
+    m_surface.nativeWindowHandle() = 0u;
+    m_backendState = nullptr;
+}
+
 void NativeWindow::attachServices(IClipboardService* clipboard, ITextInputService* textInput, ICursorService* cursor, IAccessibilityService* accessibility){
     m_host.clipboard = clipboard;
     m_host.textInput = textInput;
@@ -305,28 +327,6 @@ Expected<GlobalUniquePtr<ICursorService>> NativeWindow::createCursorService(){
 
 Expected<GlobalUniquePtr<IAccessibilityService>> NativeWindow::createAccessibilityService(){
     return CreateAccessibilityService(m_arena, m_surface);
-}
-
-void NativeWindow::cleanup()noexcept{
-    switch(m_surface.backend()){
-    case LinuxWindowBackend::X11:
-        WindowDetail::CleanupX11Window(*this);
-        break;
-#if defined(NWB_WITH_WAYLAND)
-    case LinuxWindowBackend::Wayland:
-        WindowDetail::CleanupWaylandWindow(*this);
-        break;
-#endif
-    case LinuxWindowBackend::None:
-    default:
-        break;
-    }
-
-    m_surface.setActive(false);
-    m_surface.setBackend(LinuxWindowBackend::None);
-    m_surface.nativeDisplay() = nullptr;
-    m_surface.nativeWindowHandle() = 0u;
-    m_backendState = nullptr;
 }
 
 

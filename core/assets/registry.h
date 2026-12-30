@@ -29,6 +29,9 @@ private:
             : codec(Move(inCodec))
         {}
     };
+
+
+private:
     using CodecEntryPtr = ArenaUniquePtr<CodecEntry, AssetArena>;
     using CodecMap = HashMap<Name, CodecEntryPtr, Alloc::GlobalArena, Hasher<Name>, EqualTo<Name>>;
 

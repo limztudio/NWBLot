@@ -24,8 +24,12 @@ NWB_VULKAN_BEGIN
 class Queue::CommandArenaStatistics final{
 public:
     explicit CommandArenaStatistics(const Queue& queue)noexcept : m_queue(queue){}
+
+
+public:
     [[nodiscard]] GpuCommandArenaStatistics collect()const noexcept;
     [[nodiscard]] GpuCommandArenaWorkerStatistics collectWorker(u64 recordingWorkerDomain, u32 recordingWorkerIndex)const noexcept;
+
 
 private:
     const Queue& m_queue;

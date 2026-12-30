@@ -20,6 +20,43 @@ NWB_ADHD_BEGIN
 
 
 class DeclParser final{
+private:
+    struct ExternBindingAttrs{
+        MStringView cppExportName;
+        MStringView cppRequiredHeader;
+        MStringView slangExportName;
+        MStringView slangRequiredHeader;
+        b8 isSlangExtern = false;
+    };
+
+    struct SiblingHeader{
+        MStringView include;
+        MString diskPath;
+
+        explicit SiblingHeader(MetaArena& arena)noexcept
+            : diskPath(arena)
+        {}
+    };
+
+    struct ImportedTokenOrigin{
+        b8 isImported = false;
+        MStringView cppNamespace;
+        MStringView topInclude;
+        MStringView sourceFile;
+    };
+
+
+private:
+    template<typename DeclT>
+    static void ApplyExternBindingAttrs(DeclT& decl, const ExternBindingAttrs& extAttrs)noexcept{
+        decl.cppExportName = extAttrs.cppExportName;
+        decl.requiredHeader = extAttrs.cppRequiredHeader;
+        decl.slangExportName = extAttrs.slangExportName;
+        decl.slangRequiredHeader = extAttrs.slangRequiredHeader;
+        decl.isSlangExtern = extAttrs.isSlangExtern;
+    }
+
+
 public:
     explicit DeclParser(ParserCursor& cursor, const MStringView activeSource = {}, const Preprocessor* preprocessor = nullptr)noexcept
         : m_cursor(cursor)
@@ -44,39 +81,6 @@ public:
 
 
 private:
-    struct ExternBindingAttrs{
-        MStringView cppExportName;
-        MStringView cppRequiredHeader;
-        MStringView slangExportName;
-        MStringView slangRequiredHeader;
-        b8 isSlangExtern = false;
-    };
-
-    template<typename DeclT>
-    static void ApplyExternBindingAttrs(DeclT& decl, const ExternBindingAttrs& extAttrs)noexcept{
-        decl.cppExportName = extAttrs.cppExportName;
-        decl.requiredHeader = extAttrs.cppRequiredHeader;
-        decl.slangExportName = extAttrs.slangExportName;
-        decl.slangRequiredHeader = extAttrs.slangRequiredHeader;
-        decl.isSlangExtern = extAttrs.isSlangExtern;
-    }
-
-    struct SiblingHeader{
-        MStringView include;
-        MString diskPath;
-
-        explicit SiblingHeader(MetaArena& arena)noexcept
-            : diskPath(arena)
-        {}
-    };
-
-    struct ImportedTokenOrigin{
-        b8 isImported = false;
-        MStringView cppNamespace;
-        MStringView topInclude;
-        MStringView sourceFile;
-    };
-
     b8 inferSiblingHeader(MStringView sourceFile, SourceSpan span, TranslationUnit& unit, MStringView& header);
     void inferExternBindings(TranslationUnit& unit);
     [[nodiscard]] b8 computeCurrentTokenOffset(usize& outOffset)const noexcept;

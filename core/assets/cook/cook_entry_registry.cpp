@@ -79,14 +79,6 @@ b8 CookEntryRegistry::has(const Name& assetType)const noexcept{
     return find(assetType) != nullptr;
 }
 
-b8 CookEntryRegistry::isDynamicOnly(const Name& assetType)const noexcept{
-    for(const DynamicBucketEntry& entry : m_dynamicEntries){
-        if(entry.storageAssetType == assetType)
-            return true;
-    }
-    return false;
-}
-
 ICookEntryBucket* CookEntryRegistry::findParser(const Name& assetType, const Span<const Path> logicRoots)const{
     if(!assetType)
         return nullptr;
@@ -148,6 +140,14 @@ u64 CookEntryRegistry::entryCount()const noexcept{
         count = *total;
     }
     return count;
+}
+
+b8 CookEntryRegistry::isDynamicOnly(const Name& assetType)const noexcept{
+    for(const DynamicBucketEntry& entry : m_dynamicEntries){
+        if(entry.storageAssetType == assetType)
+            return true;
+    }
+    return false;
 }
 
 b8 CookEntryRegistry::registerBucket(const Name& assetType, BucketPtr owner){

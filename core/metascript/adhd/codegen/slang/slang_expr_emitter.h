@@ -140,6 +140,8 @@ public:
         , methodFuncInfos(arena)
     {}
 
+
+public:
     [[nodiscard]] const SlangLambdaFunctorEntry* findLambda(const Expr* const expr, const i32 instIndex)const noexcept{
         if(!expr)
             return nullptr;
@@ -173,6 +175,7 @@ public:
         }
         return nullptr;
     }
+
 
 public:
     MetaArena& m_arena;
@@ -255,6 +258,17 @@ struct SlangUniformityInfo{
 )noexcept;
 
 class SlangExprEmitter final{
+private:
+    struct ExpressionOptions{
+        b8 omitOuterBinaryParens = false;
+        b8 padRegSwizzle = true;
+        b8 narrowToHalf = false;
+        b8 isLValue = false;
+        b8 isStatementRoot = false;
+        MStringView targetScalar{};
+    };
+
+
 public:
     SlangExprEmitter(MetaArena& arena, const SlangTypeEmitter& typeEmitter, SlangHelperNeeds& helpers, const b8 strictHalfRounding = true)noexcept
         : m_arena(arena)
@@ -290,15 +304,6 @@ public:
 
 
 private:
-    struct ExpressionOptions{
-        b8 omitOuterBinaryParens = false;
-        b8 padRegSwizzle = true;
-        b8 narrowToHalf = false;
-        b8 isLValue = false;
-        b8 isStatementRoot = false;
-        MStringView targetScalar{};
-    };
-
     [[nodiscard]] GpuHandleKind::Enum resolveGpuHandleKind(const Expr& expr)const noexcept;
     void emitUniformHandleReceiver(MString& out, const Expr& recv)const;
     void emitExprImpl(MString& out, const Expr& expr, ExpressionOptions options)const;

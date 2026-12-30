@@ -24,7 +24,7 @@ class Shader final : public RefCounter<GraphicsResource>{
 
 public:
     Shader(const VulkanContext& context)noexcept;
-    ~Shader()noexcept;
+    virtual ~Shader()noexcept override;
 
 
 public:

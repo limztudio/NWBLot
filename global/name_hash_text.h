@@ -18,6 +18,11 @@ public:
     static constexpr usize s_TextLength = s_HexDigitsPerLane * s_NameHashLaneCount + (s_NameHashLaneCount - 1u);
 
 
+private:
+    static constexpr i32 s_HashHexInitialBitShift = static_cast<i32>((s_HexU64DigitCount - 1u) * s_HexNibbleBits);
+    static constexpr i32 s_HashHexBitShiftStep = static_cast<i32>(s_HexNibbleBits);
+
+
 public:
     template<typename CharT>
     [[nodiscard]] static Expected<Array<char, s_TextLength + 1u>> CopyToken(const BasicStringView<CharT> text, const usize offset)noexcept(IsArithmetic_V<CharT>){
@@ -91,11 +96,6 @@ public:
         }
         *writeCursor = CharT{};
     }
-
-
-private:
-    static constexpr i32 s_HashHexInitialBitShift = static_cast<i32>((s_HexU64DigitCount - 1u) * s_HexNibbleBits);
-    static constexpr i32 s_HashHexBitShiftStep = static_cast<i32>(s_HexNibbleBits);
 
 
 private:

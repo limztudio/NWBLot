@@ -32,7 +32,7 @@ private:
 
 
 public:
-    explicit FrameGraphRegistry(Alloc::GlobalArena& arena)
+    explicit FrameGraphRegistry(Alloc::GlobalArena& arena)noexcept
         : m_contributors(arena)
         , m_nodes(arena)
         , m_edges(arena)

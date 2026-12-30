@@ -372,7 +372,7 @@ public:
 
 
 public:
-    explicit GpuGraphSubmissionTransaction(GraphicsArena& arena)
+    explicit GpuGraphSubmissionTransaction(GraphicsArena& arena)noexcept
         : m_arena(arena)
         , m_packets(arena)
         , m_latestAcceptedQueueTokens(arena)

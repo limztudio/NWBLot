@@ -46,6 +46,22 @@ public:
 
 
 public:
+    template<typename Visitor, typename... Args>
+    static b8 InvokeBoolVisitor(Visitor&& visitor, Args&&... args){
+        if constexpr(IsSame_V<decltype(visitor(args...)), b8>)
+            return visitor(args...);
+        else{
+            visitor(args...);
+            return true;
+        }
+    }
+    template<typename TargetT, typename Visitor>
+    static b8 VisitOptionalValue(const TargetT* value, Visitor&& visitor){
+        return value ? InvokeBoolVisitor(visitor, *value) : false;
+    }
+
+
+public:
     explicit Value(MetaArena& arena)noexcept
         : m_arena(arena)
     {}
@@ -133,20 +149,6 @@ public:
     template<typename Visitor>
     b8 visitField(MStringView name, Visitor&& visitor)const{
         return VisitOptionalValue(findField(name), visitor);
-    }
-
-    template<typename Visitor, typename... Args>
-    static b8 InvokeBoolVisitor(Visitor&& visitor, Args&&... args){
-        if constexpr(IsSame_V<decltype(visitor(args...)), b8>)
-            return visitor(args...);
-        else{
-            visitor(args...);
-            return true;
-        }
-    }
-    template<typename TargetT, typename Visitor>
-    static b8 VisitOptionalValue(const TargetT* value, Visitor&& visitor){
-        return value ? InvokeBoolVisitor(visitor, *value) : false;
     }
 
     void append(Value&& val);

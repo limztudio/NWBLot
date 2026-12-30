@@ -137,13 +137,16 @@ public:
     GpuPacketRecordingAccess(const GpuTaskGraph& graph, const GpuCompiledGraph& compiledGraph, const GpuCompiledGraph::ReadView& planAccess, const GpuPacketRecordingLease& lease)noexcept;
 
 
+private:
+    GpuPacketRecordingAccess()noexcept = default;
+
+
 public:
     [[nodiscard]] b8 validFor(const GpuTaskGraph& graph, const GpuCompiledGraph& compiledGraph, const GpuCompiledGraph::ReadView& planAccess, GpuSubmissionPacketId packet)const noexcept;
     [[nodiscard]] b8 validForTask(const GpuTaskGraph& graph, const GpuCompiledGraph& compiledGraph, const GpuCompiledGraph::ReadView& planAccess, const GpuTaskId& task)const noexcept;
 
 
 private:
-    GpuPacketRecordingAccess()noexcept = default;
     void bind(const GpuTaskGraph& graph, const GpuCompiledGraph& compiledGraph, const GpuPacketRecordingLease& lease)noexcept;
 
 

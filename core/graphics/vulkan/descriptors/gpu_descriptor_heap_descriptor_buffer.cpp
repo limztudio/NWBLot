@@ -31,48 +31,6 @@ namespace __hidden_vulkan_descriptor_buffer{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-template<typename HandleT, typename ResourceT>
-b8 GpuDescriptorHeap::commitDescriptorWriteLocked(
-    const GpuDescriptorHandle handle,
-    const DescriptorWriteItem& writeItem,
-    const GpuDescriptorClass::Enum descriptorClass,
-    const b8 needsDynamicReadiness,
-    const b8 needsConcurrentAdmission,
-    const b8 alwaysPublishFastVersion,
-    ResourceT* const resource,
-    HandleT& retained
-){
-    const b8 hadRetained = static_cast<b8>(retained != nullptr);
-    HandleT candidate(nullptr, typename HandleT::deleter_type(&m_context.objectArena));
-    if(!hadRetained){
-        candidate = HandleT(resource, typename HandleT::deleter_type(&m_context.objectArena));
-        if(needsDynamicReadiness)
-            __hidden_vulkan_descriptor_buffer::EnsureDescriptorSlotCapacity(m_dynamicReadinessSlots);
-        if(needsConcurrentAdmission)
-            __hidden_vulkan_descriptor_buffer::EnsureDescriptorSlotCapacity(m_concurrentAdmissionSlots);
-    }
-    if(!DescriptorBufferWriter(*this).write(writeItem, descriptorClass))
-        return false;
-    if(!hadRetained){
-        retained = Move(candidate);
-        if(needsDynamicReadiness){
-            m_dynamicReadinessSlots.push_back(handle);
-            syncDynamicReadinessFlagLocked();
-        }
-        if(needsConcurrentAdmission){
-            m_concurrentAdmissionSlots.push_back(handle);
-            m_verifiedConcurrentQueueMask.store(0u, MemoryOrder::release);
-        }
-    }
-    if(alwaysPublishFastVersion || (!hadRetained && (needsDynamicReadiness || needsConcurrentAdmission)))
-        publishBindingFastVersionLocked();
-    return true;
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 b8 GpuDescriptorHeap::write(const GpuDescriptorHandle handle, const DescriptorWriteItem& item){
     ScopedLock lock(m_mutex);
 
@@ -252,82 +210,24 @@ b8 GpuDescriptorHeap::write(const GpuDescriptorHandle handle, const DescriptorWr
     return true;
 }
 
-b8 GpuDescriptorHeap::resolveBdaBinding(
-    const GpuResourceBinding& binding,
-    const ResourceStates::Mask targetState,
-    const GpuResourceAccess::Enum access,
-    const b8 isWrite,
-    ResolvedBindlessResource& outEntry
-)const noexcept{
-    BufferHandle bdaBuffer;
-    u64 bdaOffset = 0u;
-    if(!m_device.resolveBufferDeviceAddress(binding.deviceAddress, bdaBuffer, bdaOffset) || !bdaBuffer)
-        return false;
-    const u64 fullSize = bdaBuffer->m_creationDesc.byteSize;
-    if(bdaOffset > fullSize || binding.byteOffset > fullSize - bdaOffset)
-        return false;
-    const u64 effectiveOffset = bdaOffset + binding.byteOffset;
-    const u64 remainingBytes = fullSize - effectiveOffset;
-    if(binding.byteSize > remainingBytes)
-        return false;
-    const u64 resolvedSize = binding.byteSize != 0u ? binding.byteSize : remainingBytes;
-    if(resolvedSize == 0u)
-        return false;
 
-    outEntry = ResolvedBindlessResource{};
-    outEntry.kind = ResolvedBindlessResource::Kind::Buffer;
-    outEntry.buffer = Move(bdaBuffer);
-    outEntry.bufferRange = BufferRange(effectiveOffset, resolvedSize);
-    outEntry.targetState = targetState;
-    outEntry.access = access;
-    outEntry.isWrite = isWrite;
-    return true;
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void GpuDescriptorHeap::bindCompute(CommandList& commandList, const ComputePipeline& pipeline, const Span<const GpuDescriptorHandle> accelStructHandles){
+    commandList.bindDescriptorBufferHeap(*this, pipeline, accelStructHandles);
 }
 
-b8 GpuDescriptorHeap::resolveBufferSlotLocked(
-    const u32 slot,
-    const b8 allowStorage,
-    const b8 allowSampled,
-    const b8 allowUniform,
-    const u64 extraByteOffset,
-    const u64 extraByteSize,
-    BufferHandle& outBuffer,
-    BufferRange& outRange
-)const noexcept{
-    if(
-        slot >= m_resourceSlots.slotStates.size()
-        || slot >= m_resourceSlots.allocatedClasses.size()
-        || slot >= m_resourceDescriptorBuffers.size()
-        || slot >= m_resourceDescriptorBufferRanges.size()
-        || m_resourceSlots.slotStates[slot] != SlotState::Live
-    )
-        return false;
+void GpuDescriptorHeap::bindGraphics(CommandList& commandList, const GraphicsPipeline& pipeline, const Span<const GpuDescriptorHandle> accelStructHandles){
+    commandList.bindDescriptorBufferHeap(*this, pipeline, accelStructHandles);
+}
 
-    const GpuDescriptorClass::Enum allocatedClass = static_cast<GpuDescriptorClass::Enum>(m_resourceSlots.allocatedClasses[slot]);
-    const b8 classMatches = (allowStorage && allocatedClass == GpuDescriptorClass::StorageBuffer)
-        || (allowSampled && allocatedClass == GpuDescriptorClass::SampledBuffer)
-        || (allowUniform && allocatedClass == GpuDescriptorClass::UniformBuffer);
-    if(!classMatches)
-        return false;
+void GpuDescriptorHeap::bindGraphics(CommandList& commandList, const MeshletPipeline& pipeline, const Span<const GpuDescriptorHandle> accelStructHandles){
+    commandList.bindDescriptorBufferHeap(*this, pipeline, accelStructHandles);
+}
 
-    const BufferHandle& buffer = m_resourceDescriptorBuffers[slot];
-    if(!buffer)
-        return false;
-
-    BufferRange effectiveRange = m_resourceDescriptorBufferRanges[slot];
-    if(extraByteOffset != 0u || extraByteSize != 0u){
-        const BufferRange baseRange = effectiveRange.resolve(buffer->m_creationDesc);
-        if(extraByteOffset > baseRange.byteSize || extraByteSize > baseRange.byteSize - extraByteOffset)
-            return false;
-        const u64 resolvedSize = extraByteSize != 0u ? extraByteSize : (baseRange.byteSize - extraByteOffset);
-        if(resolvedSize == 0u)
-            return false;
-        effectiveRange = BufferRange(baseRange.byteOffset + extraByteOffset, resolvedSize);
-    }
-
-    outBuffer = buffer;
-    outRange = effectiveRange;
-    return true;
+void GpuDescriptorHeap::bindRayTracing(CommandList& commandList, const RayTracingPipeline& pipeline, const Span<const GpuDescriptorHandle> accelStructHandles){
+    commandList.bindDescriptorBufferHeap(*this, pipeline, accelStructHandles);
 }
 
 b8 GpuDescriptorHeap::resolveBindlessResources(
@@ -501,6 +401,22 @@ b8 GpuDescriptorHeap::resolveBindlessResources(
     return true;
 }
 
+b8 GpuDescriptorHeap::resolveBufferSlot(const u32 slot, BufferHandle& outBuffer, BufferRange& outRange)const noexcept{
+    outBuffer.reset();
+    outRange = s_EntireBuffer;
+    if(slot == Limit<u32>::s_Max)
+        return false;
+
+    ScopedLock lock(m_mutex);
+    if(!m_initialized.load(MemoryOrder::relaxed))
+        return false;
+    return resolveBufferSlotLocked(slot, true, true, true, 0u, 0u, outBuffer, outRange);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 b8 GpuDescriptorHeap::resourceViewsOverlap(
     const u32 a, const u64 aOffset, const u64 aSize,
     const u32 b, const u64 bOffset, const u64 bSize
@@ -537,36 +453,120 @@ b8 GpuDescriptorHeap::resourceViewsOverlap(
     ;
 }
 
-b8 GpuDescriptorHeap::resolveBufferSlot(const u32 slot, BufferHandle& outBuffer, BufferRange& outRange)const noexcept{
-    outBuffer.reset();
-    outRange = s_EntireBuffer;
-    if(slot == Limit<u32>::s_Max)
+b8 GpuDescriptorHeap::resolveBdaBinding(
+    const GpuResourceBinding& binding,
+    const ResourceStates::Mask targetState,
+    const GpuResourceAccess::Enum access,
+    const b8 isWrite,
+    ResolvedBindlessResource& outEntry
+)const noexcept{
+    BufferHandle bdaBuffer;
+    u64 bdaOffset = 0u;
+    if(!m_device.resolveBufferDeviceAddress(binding.deviceAddress, bdaBuffer, bdaOffset) || !bdaBuffer)
+        return false;
+    const u64 fullSize = bdaBuffer->m_creationDesc.byteSize;
+    if(bdaOffset > fullSize || binding.byteOffset > fullSize - bdaOffset)
+        return false;
+    const u64 effectiveOffset = bdaOffset + binding.byteOffset;
+    const u64 remainingBytes = fullSize - effectiveOffset;
+    if(binding.byteSize > remainingBytes)
+        return false;
+    const u64 resolvedSize = binding.byteSize != 0u ? binding.byteSize : remainingBytes;
+    if(resolvedSize == 0u)
         return false;
 
-    ScopedLock lock(m_mutex);
-    if(!m_initialized.load(MemoryOrder::relaxed))
+    outEntry = ResolvedBindlessResource{};
+    outEntry.kind = ResolvedBindlessResource::Kind::Buffer;
+    outEntry.buffer = Move(bdaBuffer);
+    outEntry.bufferRange = BufferRange(effectiveOffset, resolvedSize);
+    outEntry.targetState = targetState;
+    outEntry.access = access;
+    outEntry.isWrite = isWrite;
+    return true;
+}
+
+b8 GpuDescriptorHeap::resolveBufferSlotLocked(
+    const u32 slot,
+    const b8 allowStorage,
+    const b8 allowSampled,
+    const b8 allowUniform,
+    const u64 extraByteOffset,
+    const u64 extraByteSize,
+    BufferHandle& outBuffer,
+    BufferRange& outRange
+)const noexcept{
+    if(
+        slot >= m_resourceSlots.slotStates.size()
+        || slot >= m_resourceSlots.allocatedClasses.size()
+        || slot >= m_resourceDescriptorBuffers.size()
+        || slot >= m_resourceDescriptorBufferRanges.size()
+        || m_resourceSlots.slotStates[slot] != SlotState::Live
+    )
         return false;
-    return resolveBufferSlotLocked(slot, true, true, true, 0u, 0u, outBuffer, outRange);
+
+    const GpuDescriptorClass::Enum allocatedClass = static_cast<GpuDescriptorClass::Enum>(m_resourceSlots.allocatedClasses[slot]);
+    const b8 classMatches = (allowStorage && allocatedClass == GpuDescriptorClass::StorageBuffer)
+        || (allowSampled && allocatedClass == GpuDescriptorClass::SampledBuffer)
+        || (allowUniform && allocatedClass == GpuDescriptorClass::UniformBuffer);
+    if(!classMatches)
+        return false;
+
+    const BufferHandle& buffer = m_resourceDescriptorBuffers[slot];
+    if(!buffer)
+        return false;
+
+    BufferRange effectiveRange = m_resourceDescriptorBufferRanges[slot];
+    if(extraByteOffset != 0u || extraByteSize != 0u){
+        const BufferRange baseRange = effectiveRange.resolve(buffer->m_creationDesc);
+        if(extraByteOffset > baseRange.byteSize || extraByteSize > baseRange.byteSize - extraByteOffset)
+            return false;
+        const u64 resolvedSize = extraByteSize != 0u ? extraByteSize : (baseRange.byteSize - extraByteOffset);
+        if(resolvedSize == 0u)
+            return false;
+        effectiveRange = BufferRange(baseRange.byteOffset + extraByteOffset, resolvedSize);
+    }
+
+    outBuffer = buffer;
+    outRange = effectiveRange;
+    return true;
 }
 
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-void GpuDescriptorHeap::bindCompute(CommandList& commandList, const ComputePipeline& pipeline, const Span<const GpuDescriptorHandle> accelStructHandles){
-    commandList.bindDescriptorBufferHeap(*this, pipeline, accelStructHandles);
-}
-
-void GpuDescriptorHeap::bindGraphics(CommandList& commandList, const GraphicsPipeline& pipeline, const Span<const GpuDescriptorHandle> accelStructHandles){
-    commandList.bindDescriptorBufferHeap(*this, pipeline, accelStructHandles);
-}
-
-void GpuDescriptorHeap::bindGraphics(CommandList& commandList, const MeshletPipeline& pipeline, const Span<const GpuDescriptorHandle> accelStructHandles){
-    commandList.bindDescriptorBufferHeap(*this, pipeline, accelStructHandles);
-}
-
-void GpuDescriptorHeap::bindRayTracing(CommandList& commandList, const RayTracingPipeline& pipeline, const Span<const GpuDescriptorHandle> accelStructHandles){
-    commandList.bindDescriptorBufferHeap(*this, pipeline, accelStructHandles);
+template<typename HandleT, typename ResourceT>
+b8 GpuDescriptorHeap::commitDescriptorWriteLocked(
+    const GpuDescriptorHandle handle,
+    const DescriptorWriteItem& writeItem,
+    const GpuDescriptorClass::Enum descriptorClass,
+    const b8 needsDynamicReadiness,
+    const b8 needsConcurrentAdmission,
+    const b8 alwaysPublishFastVersion,
+    ResourceT* const resource,
+    HandleT& retained
+){
+    const b8 hadRetained = static_cast<b8>(retained != nullptr);
+    HandleT candidate(nullptr, typename HandleT::deleter_type(&m_context.objectArena));
+    if(!hadRetained){
+        candidate = HandleT(resource, typename HandleT::deleter_type(&m_context.objectArena));
+        if(needsDynamicReadiness)
+            __hidden_vulkan_descriptor_buffer::EnsureDescriptorSlotCapacity(m_dynamicReadinessSlots);
+        if(needsConcurrentAdmission)
+            __hidden_vulkan_descriptor_buffer::EnsureDescriptorSlotCapacity(m_concurrentAdmissionSlots);
+    }
+    if(!DescriptorBufferWriter(*this).write(writeItem, descriptorClass))
+        return false;
+    if(!hadRetained){
+        retained = Move(candidate);
+        if(needsDynamicReadiness){
+            m_dynamicReadinessSlots.push_back(handle);
+            syncDynamicReadinessFlagLocked();
+        }
+        if(needsConcurrentAdmission){
+            m_concurrentAdmissionSlots.push_back(handle);
+            m_verifiedConcurrentQueueMask.store(0u, MemoryOrder::release);
+        }
+    }
+    if(alwaysPublishFastVersion || (!hadRetained && (needsDynamicReadiness || needsConcurrentAdmission)))
+        publishBindingFastVersionLocked();
+    return true;
 }
 
 

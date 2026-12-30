@@ -40,9 +40,15 @@ public:
         b8 createCrossFamilySecondaryTransferQueue;
     };
 
+
+public:
     VulkanQueueRequestPlan(Alloc::ScratchArena& scratchArena, const Input& input);
+
+
+public:
     [[nodiscard]] const Vector<SameClassQueueRequest, Alloc::ScratchArena>& sameClassQueueRequests()const noexcept{ return m_sameClassQueueRequests; }
     [[nodiscard]] const Vector<VkDeviceQueueCreateInfo, Alloc::ScratchArena>& queueDescriptions()const noexcept{ return m_queueDescriptions; }
+
 
 private:
     Vector<SameClassQueueRequest, Alloc::ScratchArena> m_sameClassQueueRequests;

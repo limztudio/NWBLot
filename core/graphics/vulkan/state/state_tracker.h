@@ -64,13 +64,6 @@ private:
         {
             assign(other.data(), other.size());
         }
-        BufferRangeStates& operator=(const BufferRangeStates& other){
-            if(this != &other){
-                m_arena = other.m_arena;
-                assign(other.data(), other.size());
-            }
-            return *this;
-        }
         BufferRangeStates(BufferRangeStates&& other)noexcept
             : m_inline(other.m_inline)
             , m_overflow(Move(other.m_overflow))
@@ -80,6 +73,17 @@ private:
             other.m_size = 0u;
             other.m_overflow.reset();
         }
+
+
+    public:
+        BufferRangeStates& operator=(const BufferRangeStates& other){
+            if(this != &other){
+                m_arena = other.m_arena;
+                assign(other.data(), other.size());
+            }
+            return *this;
+        }
+
         BufferRangeStates& operator=(BufferRangeStates&& other)noexcept{
             if(this != &other){
                 m_inline = other.m_inline;
@@ -92,6 +96,9 @@ private:
             return *this;
         }
 
+        [[nodiscard]] BufferRangeState& operator[](const usize index)noexcept{ return data()[index]; }
+        [[nodiscard]] const BufferRangeState& operator[](const usize index)const noexcept{ return data()[index]; }
+
 
     public:
         [[nodiscard]] b8 empty()const noexcept{ return size() == 0u; }
@@ -102,8 +109,6 @@ private:
         [[nodiscard]] const BufferRangeState* begin()const noexcept{ return data(); }
         [[nodiscard]] BufferRangeState* end()noexcept{ return data() + size(); }
         [[nodiscard]] const BufferRangeState* end()const noexcept{ return data() + size(); }
-        [[nodiscard]] BufferRangeState& operator[](const usize index)noexcept{ return data()[index]; }
-        [[nodiscard]] const BufferRangeState& operator[](const usize index)const noexcept{ return data()[index]; }
         [[nodiscard]] BufferRangeState& front()noexcept{ return data()[0u]; }
         [[nodiscard]] const BufferRangeState& front()const noexcept{ return data()[0u]; }
         [[nodiscard]] BufferRangeState& back()noexcept{ return data()[size() - 1u]; }
@@ -197,6 +202,24 @@ private:
     using PermanentBufferStateMap = HashMap<NotNull<Buffer*>, PermanentBufferStateValue, Alloc::GlobalArena, Hasher<NotNull<Buffer*>>, EqualTo<NotNull<Buffer*>>>;
 
 
+private:
+    struct RecentBufferCacheEntry{
+        Buffer* key = nullptr;
+        BufferRangeStates* ranges = nullptr;
+    };
+
+    struct RecentTextureCacheEntry{
+        TextureSubresourceStateKey key{};
+        ResourceStates::Mask state = ResourceStates::Unknown;
+        b8 valid = false;
+        b8 computeOnlyAccess = false;
+    };
+
+
+private:
+    [[nodiscard]] static const BufferRangeState* FindFirstPotentiallyOverlappingRange(const BufferRangeStates& ranges, u64 byteOffset)noexcept;
+
+
 public:
     StateTracker(const VulkanContext& context)
         : m_permanentTextureStates(0, Hasher<NotNull<Texture*>>(), EqualTo<NotNull<Texture*>>(), context.objectArena)
@@ -279,17 +302,6 @@ private:
     [[nodiscard]] TextureSubresourceState getResolvedTransientTextureSubresourceState(Texture& texture, ArraySlice arraySlice, MipLevel mipLevel)const noexcept;
     void markTextureSubresourcesDirtyWrite(Texture& texture, const TextureSubresourceSet& resolvedSubresources, b8 dirtyWrite);
     void clearTextureSubresourceComputeOnlyAccess(Texture& texture, const TextureSubresourceSet& resolvedSubresources)noexcept;
-    struct RecentBufferCacheEntry{
-        Buffer* key = nullptr;
-        BufferRangeStates* ranges = nullptr;
-    };
-
-    struct RecentTextureCacheEntry{
-        TextureSubresourceStateKey key{};
-        ResourceStates::Mask state = ResourceStates::Unknown;
-        b8 valid = false;
-        b8 computeOnlyAccess = false;
-    };
 
     void invalidateBufferCache()noexcept{
         m_recentBufferCache.fill(RecentBufferCacheEntry{});
@@ -334,7 +346,6 @@ private:
     [[nodiscard]] BufferRangeStates* findBufferRangesCachedMutable(Buffer& buffer)noexcept;
     [[nodiscard]] ResourceStates::Mask getBufferStateFromRanges(Buffer& buffer, const BufferRangeStates* ranges, const BufferRange& resolvedRange)const noexcept;
     [[nodiscard]] b8 hasExplicitBufferStateFromRanges(const BufferRangeStates* ranges, const BufferRange& resolvedRange, b8 requireKnown = false)const noexcept;
-    [[nodiscard]] static const BufferRangeState* FindFirstPotentiallyOverlappingRange(const BufferRangeStates& ranges, u64 byteOffset)noexcept;
     void beginTrackingTransientBuffer(Buffer& buffer, ResourceStates::Mask state, BufferRange range = s_EntireBuffer, b8 seedOnly = false, b8 dirtyWrite = false, b8 computeOnlyAccess = false);
     void beginTrackingTransientBufferWithRanges(Buffer& buffer, BufferRangeStates* existingRanges, ResourceStates::Mask state, const BufferRange& resolvedRange, b8 seedOnly, b8 dirtyWrite = false, b8 computeOnlyAccess = false);
     void markBufferRangeDirtyWrite(Buffer& buffer, const BufferRange& resolvedRange, b8 dirtyWrite);

@@ -1113,6 +1113,14 @@ private:
 
 
 class OutputPathConflictIndex final : NoCopy{
+private:
+    using BucketMap = HashMap<
+        u64,
+        Core::Metascript::MVector<usize>,
+        Core::Metascript::MetaArena
+    >;
+
+
 public:
     explicit OutputPathConflictIndex(Core::Metascript::MetaArena& arena)
         : m_arena(arena)
@@ -1192,12 +1200,6 @@ public:
 
 
 private:
-    using BucketMap = HashMap<
-        u64,
-        Core::Metascript::MVector<usize>,
-        Core::Metascript::MetaArena
-    >;
-
     void insertBucketIndex(BucketMap& buckets, const u64 hashValue, const usize index){
         const auto it = buckets.find(hashValue);
         if(it != buckets.end()){

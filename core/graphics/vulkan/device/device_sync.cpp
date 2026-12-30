@@ -156,44 +156,6 @@ b8 Device::isHostSignalSignaled(const GpuHostSignalToken& token)const noexcept{
     return slot.semaphore != VK_NULL_HANDLE && slot.signaledValue >= token.value;
 }
 
-b8 Device::appendHostSignalWaits(const Span<const GpuHostSignalToken> hostSignals, const usize waitOffset, GraphicsVector<Queue::SubmissionWait>& localWaits){
-    if(hostSignals.empty())
-        return true;
-
-    ScopedLock lock(m_hostSignalMutex);
-    for(const GpuHostSignalToken& token : hostSignals){
-        if(!token.valid() || token.deviceGeneration != m_deviceGeneration || token.slotIndex >= m_hostSignalSlots.size())
-            return false;
-
-        HostSignalSlot& slot = m_hostSignalSlots[token.slotIndex];
-        if(slot.semaphore == VK_NULL_HANDLE || slot.canceled || token.value > slot.targetValue)
-            return false;
-        if(slot.signaledValue >= token.value)
-            continue;
-
-        slot.waitedByGpu = true;
-        b8 merged = false;
-        for(usize w = waitOffset; w < localWaits.size(); ++w){
-            Queue::SubmissionWait& wait = localWaits[w];
-            if(wait.semaphore != slot.semaphore)
-                continue;
-            wait.value = Max(wait.value, token.value);
-            merged = true;
-            break;
-        }
-        if(!merged)
-            localWaits.push_back(Queue::SubmissionWait{ slot.semaphore, token.value });
-    }
-    return true;
-}
-
-void Device::detachHostSignalBridgeAnchor()noexcept{
-    if(!m_hostSignalBridgeAnchor)
-        return;
-    NothrowScopedLock lock(m_hostSignalBridgeAnchor->mutex);
-    m_hostSignalBridgeAnchor->device = nullptr;
-}
-
 Expected<Optional<GpuHostSignalToken>> Device::createHostSignalForCpuTask(const CpuTaskHandle cpuTask){
     if(!cpuTask.valid() || cpuTask.domainIdentity != m_context.cpuScheduler.domainIdentity() || isDeviceLost() || m_lifecycleDestructionPrepared.load(MemoryOrder::acquire) || !m_hostSignalBridgeAnchor)
         return MakeUnexpected(Failure{});
@@ -217,13 +179,18 @@ Expected<Optional<GpuHostSignalToken>> Device::createHostSignalForCpuTask(const 
             , token(inToken)
         {}
         HostSignalBridgeTask(const HostSignalBridgeTask&) = delete;
-        HostSignalBridgeTask& operator=(const HostSignalBridgeTask&) = delete;
         HostSignalBridgeTask(HostSignalBridgeTask&& other)noexcept
             : anchor(Move(other.anchor))
             , token(other.token)
         {
             other.token = {};
         }
+        ~HostSignalBridgeTask()noexcept{
+            complete(false);
+        }
+
+        HostSignalBridgeTask& operator=(const HostSignalBridgeTask&) = delete;
+
         HostSignalBridgeTask& operator=(HostSignalBridgeTask&& other)noexcept{
             if(this != &other){
                 complete(false);
@@ -232,9 +199,6 @@ Expected<Optional<GpuHostSignalToken>> Device::createHostSignalForCpuTask(const 
                 other.token = {};
             }
             return *this;
-        }
-        ~HostSignalBridgeTask()noexcept{
-            complete(false);
         }
 
         void operator()()noexcept{
@@ -273,56 +237,6 @@ Expected<Optional<GpuHostSignalToken>> Device::createHostSignalForCpuTask(const 
         return MakeUnexpected(Failure{});
 
     return Optional<GpuHostSignalToken>(*hostSignal);
-}
-
-void Device::destroyHostSignalSlots()noexcept{
-    NothrowScopedLock lock(m_hostSignalMutex);
-    for(HostSignalSlot& slot : m_hostSignalSlots){
-        if(slot.semaphore != VK_NULL_HANDLE){
-            m_context.deviceDispatch.vkDestroySemaphore(m_context.device, slot.semaphore, m_context.allocationCallbacks);
-            slot.semaphore = VK_NULL_HANDLE;
-        }
-        slot.inUse = false;
-    }
-    m_hostSignalSlots.clear();
-}
-
-b8 Device::ensureCompletionWatcherStartedLocked(){
-    if(m_completionWatcherStarted)
-        return true;
-    if(!m_queueRegistryReady || m_completionWatcherStopping || requiresRecreation() || m_physicalQueues.empty())
-        return false;
-
-    if(m_completionWatcherWakeSemaphore == VK_NULL_HANDLE){
-        auto timelineInfo = VulkanDetail::MakeVkStruct<VkSemaphoreTypeCreateInfo>(VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO);
-        timelineInfo.semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE;
-        timelineInfo.initialValue = m_completionWatcherWakeSignalValue;
-
-        auto semaphoreInfo = VulkanDetail::MakeVkStruct<VkSemaphoreCreateInfo>(VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO);
-        semaphoreInfo.pNext = &timelineInfo;
-
-        const VkResult res = m_context.deviceDispatch.vkCreateSemaphore(m_context.device, &semaphoreInfo, m_context.allocationCallbacks, &m_completionWatcherWakeSemaphore);
-        if(res != VK_SUCCESS || m_completionWatcherWakeSemaphore == VK_NULL_HANDLE){
-            m_completionWatcherWakeSemaphore = VK_NULL_HANDLE;
-            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to create completion watcher timeline semaphore: {}"), ResultToString(res));
-            return false;
-        }
-    }
-
-    m_completionWatcherEntries.clear();
-    m_completionWatcherEntries.reserve(m_physicalQueues.size());
-    for(usize idx = 0u; idx < m_physicalQueues.size(); ++idx)
-        m_completionWatcherEntries.emplace_back(m_context.objectArena);
-
-    m_completionWatcherWaitSemaphores.reserve(m_physicalQueues.size() + 1u);
-    m_completionWatcherWaitValues.reserve(m_physicalQueues.size() + 1u);
-    m_completionWatcherWaitQueues.reserve(m_physicalQueues.size());
-
-    m_completionWatcherStarted = true;
-    m_completionWatcherThread = JoiningThread([this](){
-        completionWatcherLoop();
-    });
-    return true;
 }
 
 b8 Device::attachSubmissionCompletionTask(const QueueSubmissionToken& token, const CpuTaskHandle externalHandle){
@@ -388,6 +302,94 @@ Expected<CpuTaskHandle, CpuTaskAdmissionError::Enum> Device::createSubmissionCom
         return MakeUnexpected(CpuTaskAdmissionError::InvalidDependencies);
     }
     return *external;
+}
+
+b8 Device::appendHostSignalWaits(const Span<const GpuHostSignalToken> hostSignals, const usize waitOffset, GraphicsVector<Queue::SubmissionWait>& localWaits){
+    if(hostSignals.empty())
+        return true;
+
+    ScopedLock lock(m_hostSignalMutex);
+    for(const GpuHostSignalToken& token : hostSignals){
+        if(!token.valid() || token.deviceGeneration != m_deviceGeneration || token.slotIndex >= m_hostSignalSlots.size())
+            return false;
+
+        HostSignalSlot& slot = m_hostSignalSlots[token.slotIndex];
+        if(slot.semaphore == VK_NULL_HANDLE || slot.canceled || token.value > slot.targetValue)
+            return false;
+        if(slot.signaledValue >= token.value)
+            continue;
+
+        slot.waitedByGpu = true;
+        b8 merged = false;
+        for(usize w = waitOffset; w < localWaits.size(); ++w){
+            Queue::SubmissionWait& wait = localWaits[w];
+            if(wait.semaphore != slot.semaphore)
+                continue;
+            wait.value = Max(wait.value, token.value);
+            merged = true;
+            break;
+        }
+        if(!merged)
+            localWaits.push_back(Queue::SubmissionWait{ slot.semaphore, token.value });
+    }
+    return true;
+}
+
+void Device::detachHostSignalBridgeAnchor()noexcept{
+    if(!m_hostSignalBridgeAnchor)
+        return;
+    NothrowScopedLock lock(m_hostSignalBridgeAnchor->mutex);
+    m_hostSignalBridgeAnchor->device = nullptr;
+}
+
+void Device::destroyHostSignalSlots()noexcept{
+    NothrowScopedLock lock(m_hostSignalMutex);
+    for(HostSignalSlot& slot : m_hostSignalSlots){
+        if(slot.semaphore != VK_NULL_HANDLE){
+            m_context.deviceDispatch.vkDestroySemaphore(m_context.device, slot.semaphore, m_context.allocationCallbacks);
+            slot.semaphore = VK_NULL_HANDLE;
+        }
+        slot.inUse = false;
+    }
+    m_hostSignalSlots.clear();
+}
+
+b8 Device::ensureCompletionWatcherStartedLocked(){
+    if(m_completionWatcherStarted)
+        return true;
+    if(!m_queueRegistryReady || m_completionWatcherStopping || requiresRecreation() || m_physicalQueues.empty())
+        return false;
+
+    if(m_completionWatcherWakeSemaphore == VK_NULL_HANDLE){
+        auto timelineInfo = VulkanDetail::MakeVkStruct<VkSemaphoreTypeCreateInfo>(VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO);
+        timelineInfo.semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE;
+        timelineInfo.initialValue = m_completionWatcherWakeSignalValue;
+
+        auto semaphoreInfo = VulkanDetail::MakeVkStruct<VkSemaphoreCreateInfo>(VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO);
+        semaphoreInfo.pNext = &timelineInfo;
+
+        const VkResult res = m_context.deviceDispatch.vkCreateSemaphore(m_context.device, &semaphoreInfo, m_context.allocationCallbacks, &m_completionWatcherWakeSemaphore);
+        if(res != VK_SUCCESS || m_completionWatcherWakeSemaphore == VK_NULL_HANDLE){
+            m_completionWatcherWakeSemaphore = VK_NULL_HANDLE;
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to create completion watcher timeline semaphore: {}"), ResultToString(res));
+            return false;
+        }
+    }
+
+    m_completionWatcherEntries.clear();
+    m_completionWatcherEntries.reserve(m_physicalQueues.size());
+    for(usize idx = 0u; idx < m_physicalQueues.size(); ++idx)
+        m_completionWatcherEntries.emplace_back(m_context.objectArena);
+
+    m_completionWatcherWaitSemaphores.reserve(m_physicalQueues.size() + 1u);
+    m_completionWatcherWaitValues.reserve(m_physicalQueues.size() + 1u);
+    m_completionWatcherWaitQueues.reserve(m_physicalQueues.size());
+
+    m_completionWatcherStarted = true;
+    m_completionWatcherThread = JoiningThread([this](){
+        completionWatcherLoop();
+    });
+    return true;
 }
 
 void Device::drainCompletionWatcherForQueue(const u16 physicalQueueIndex, const u64 completedValue)noexcept{

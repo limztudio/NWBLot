@@ -17,7 +17,7 @@ NWB_METASCRIPT_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-namespace __hidden_metascript_preprocessor{
+namespace __hidden_metascript_preprocessor_eval{
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -315,7 +315,7 @@ private:
 
 
 b8 Preprocessor::evaluateCondition(const MStringView exprText, const u32 line, b8& outResult){
-    using namespace __hidden_metascript_preprocessor;
+    using namespace __hidden_metascript_preprocessor_eval;
 
     MString expanded(m_arena);
     PreprocessorMacroExpander macroExpander(m_arena, m_macros, m_errors);

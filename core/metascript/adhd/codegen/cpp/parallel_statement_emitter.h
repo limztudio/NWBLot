@@ -24,6 +24,8 @@ public:
         BlockTaskScopeTracker(const SourceEmitter& emitter, Span<const Stmt* const> statements)noexcept;
         ~BlockTaskScopeTracker()noexcept;
 
+
+    public:
         void beforeStatement(MString& out, usize index, u32 indent);
         void afterStatement(MString& out, const Stmt& stmt, Span<const Stmt* const> remaining, u32 indent);
 
@@ -41,19 +43,27 @@ public:
 
 
 public:
+    [[nodiscard]] static b8 StmtUsesTaskScope(const Stmt& stmt, b8 includeNestedLambdasAndGpuFor = false)noexcept;
+    [[nodiscard]] static b8 StmtsUseTaskScope(Span<const Stmt* const> statements, b8 includeNestedLambdasAndGpuFor = false)noexcept;
+    [[nodiscard]] static b8 StatementsContainAsyncParallelStmt(Span<const Stmt* const> statements)noexcept;
+    [[nodiscard]] static b8 NeedsLocalTaskScopeInList(Span<const Stmt* const> statements, usize& outFirstTaskStmtIndex)noexcept;
+
+
+public:
     explicit ParallelStatementEmitter(const SourceEmitter& emitter)noexcept : m_emitter(emitter){}
+
+
+public:
     void emitTaskSchedulerPrologue(MString& out, u32 indent)const;
     void emitTaskScopeDecl(MString& out, u32 indent)const;
     void emitGpuComputeScopeFlushGuard(MString& out, MStringView scopeVarName, u32 indent)const;
     void emitFlushActiveGpuScopes(MString& out, u32 indent)const;
     void emitTaskScopeJoinGuard(MString& out, u32 indent, u32 guardId)const;
     void emitLoopBodyTaskGuardIfNeeded(MString& out, Span<const Stmt* const> statements, u32 indent)const;
-    [[nodiscard]] static b8 StmtUsesTaskScope(const Stmt& stmt, b8 includeNestedLambdasAndGpuFor = false)noexcept;
-    [[nodiscard]] static b8 StmtsUseTaskScope(Span<const Stmt* const> statements, b8 includeNestedLambdasAndGpuFor = false)noexcept;
-    [[nodiscard]] static b8 StatementsContainAsyncParallelStmt(Span<const Stmt* const> statements)noexcept;
-    [[nodiscard]] static b8 NeedsLocalTaskScopeInList(Span<const Stmt* const> statements, usize& outFirstTaskStmtIndex)noexcept;
+
     [[nodiscard]] b8 tryEmitParallelWaitStmt(MString& out, const Stmt& stmt, u32 indent)const;
     void emitParallelStmt(MString& out, const Stmt& stmt, u32 indent)const;
+
 
 private:
     const SourceEmitter& m_emitter;

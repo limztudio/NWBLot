@@ -51,6 +51,8 @@ private:
         b8 requiresAllowNwb = false;
     };
 
+
+private:
     inline static constexpr Array<DirectiveEntry, 10> s_Directives = {{
         { "if",      PreprocessorDirectiveKind::If },
         { "ifdef",   PreprocessorDirectiveKind::Ifdef },

@@ -567,6 +567,153 @@ Queue::BatchSubmissionResult Queue::submitBatch(Span<SubmissionReceipt> outRecei
     return BatchSubmissionResult{ BatchSubmissionResult::Status::Accepted, m_lastSubmittedID, VK_SUCCESS };
 }
 
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 Device::isQueueSubmissionObservedComplete(const QueueSubmissionToken& token)const noexcept{
+    if(!token.valid())
+        return true;
+    if(!token.hasPhysicalQueueIdentity() || token.deviceGeneration != m_deviceGeneration || token.physicalQueueIndex >= m_physicalQueues.size())
+        return false;
+
+    const Queue* const q = m_physicalQueues[token.physicalQueueIndex].get();
+    if(!q || q->m_queueID != token.queue)
+        return false;
+    return q->lastObservedFinishedID() >= token.value;
+}
+
+b8 Device::isSubmissionTokenComplete(const QueueSubmissionToken& token){
+    if(!token.valid())
+        return true;
+    if(!token.hasPhysicalQueueIdentity())
+        return false;
+    if(isQueueSubmissionObservedComplete(token))
+        return true;
+
+    const GpuPhysicalQueueId physQueue{ token.physicalQueueIndex, token.deviceGeneration };
+    if(!physQueue.valid())
+        return false;
+
+    const Expected<u64> completed = queueGetCompletedInstance(physQueue);
+    return completed.has_value() && *completed >= token.value;
+}
+
+Expected<u64> Device::queueGetCompletedInstance(const GpuPhysicalQueueId& queue){
+    if(isDeviceLost())
+        return MakeUnexpected(Failure{});
+
+    Queue* q = getQueue(queue);
+    if(!q)
+        return MakeUnexpected(Failure{});
+
+    VkResult result = VK_SUCCESS;
+    u64 completedInstance = 0u;
+    {
+        ScopedLock lock(q->m_mutex);
+        result = q->updateLastFinishedID();
+        completedInstance = q->m_lastFinishedID;
+    }
+    if(result == VK_ERROR_DEVICE_LOST)
+        captureDeviceLoss(VulkanArenaScope::s_QueueTimelineQueryContext);
+    if(result != VK_SUCCESS){
+        NWB_LOGGER_WARNING(FOUNDATION_TEXT("Vulkan: Failed to query queue timeline semaphore value: {}"), ResultToString(result));
+        return MakeUnexpected(Failure{});
+    }
+    return completedInstance;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<QueueSubmissionToken> Queue::stageAcquiredImageSemaphore(const VkSemaphore semaphore){
+    if(semaphore == VK_NULL_HANDLE)
+        return MakeUnexpected(Failure{});
+
+    VkSemaphore stalePending = VK_NULL_HANDLE;
+    b8 needsImmediateSubmit = false;
+    QueueSubmissionToken reusableToken{};
+    {
+        ScopedLock lock(m_mutex);
+        if(m_device.submissionsBlocked())
+            return MakeUnexpected(Failure{});
+        if(m_pendingAcquireWaitSemaphore != VK_NULL_HANDLE){
+            stalePending = m_pendingAcquireWaitSemaphore;
+            m_pendingAcquireWaitSemaphore = VK_NULL_HANDLE;
+        }
+        else if(m_lastSubmittedID == 0u){
+            needsImmediateSubmit = true;
+        }
+        else{
+            m_pendingAcquireWaitSemaphore = semaphore;
+            reusableToken = QueueSubmissionToken{ .value = m_lastSubmittedID, .physicalQueueIndex = m_physicalQueue.index, .deviceGeneration = m_physicalQueue.deviceGeneration, .queue = m_queueID, };
+            return reusableToken;
+        }
+    }
+
+    if(stalePending != VK_NULL_HANDLE){
+        const SubmissionWait staleWait{ stalePending, 0u };
+        const auto staleSubmission = submit(nullptr, 0u, nullptr, &staleWait, 1u, nullptr, 0u, true);
+        if(!staleSubmission || !staleSubmission->accepted)
+            return MakeUnexpected(Failure{});
+        ScopedLock lock(m_mutex);
+        m_lastConsumedAcquireSemaphore = stalePending;
+        m_lastConsumedAcquireSubmissionID = staleSubmission->submittedID;
+        if(m_device.submissionsBlocked())
+            return MakeUnexpected(Failure{});
+        if(m_lastSubmittedID != 0u){
+            m_pendingAcquireWaitSemaphore = semaphore;
+            return QueueSubmissionToken{ .value = m_lastSubmittedID, .physicalQueueIndex = m_physicalQueue.index, .deviceGeneration = m_physicalQueue.deviceGeneration, .queue = m_queueID, };
+        }
+        needsImmediateSubmit = true;
+    }
+
+    if(needsImmediateSubmit){
+        const SubmissionWait acquireWait{ semaphore, 0u };
+        const auto submission = submit(nullptr, 0u, nullptr, &acquireWait, 1u, nullptr, 0u, true);
+        if(!submission || !submission->accepted)
+            return MakeUnexpected(Failure{});
+        ScopedLock lock(m_mutex);
+        m_lastConsumedAcquireSemaphore = semaphore;
+        m_lastConsumedAcquireSubmissionID = submission->submittedID;
+        return QueueSubmissionToken{ .value = submission->submittedID, .physicalQueueIndex = m_physicalQueue.index, .deviceGeneration = m_physicalQueue.deviceGeneration, .queue = m_queueID, };
+    }
+
+    return MakeUnexpected(Failure{});
+}
+
+Optional<QueueSubmissionToken> Queue::tryResolveDeferredAcquireSemaphore(const VkSemaphore semaphore)noexcept{
+    if(semaphore == VK_NULL_HANDLE)
+        return {};
+    NothrowScopedLock lock(m_mutex);
+    if(m_lastConsumedAcquireSemaphore == semaphore && m_lastConsumedAcquireSubmissionID != 0u)
+        return QueueSubmissionToken{ .value = m_lastConsumedAcquireSubmissionID, .physicalQueueIndex = m_physicalQueue.index, .deviceGeneration = m_physicalQueue.deviceGeneration, .queue = m_queueID, };
+    return {};
+}
+
+Expected<QueueSubmissionToken> Queue::flushDeferredAcquireSemaphore(const VkSemaphore semaphore){
+    if(semaphore == VK_NULL_HANDLE)
+        return MakeUnexpected(Failure{});
+    {
+        ScopedLock lock(m_mutex);
+        if(m_lastConsumedAcquireSemaphore == semaphore && m_lastConsumedAcquireSubmissionID != 0u)
+            return QueueSubmissionToken{ .value = m_lastConsumedAcquireSubmissionID, .physicalQueueIndex = m_physicalQueue.index, .deviceGeneration = m_physicalQueue.deviceGeneration, .queue = m_queueID, };
+        if(m_pendingAcquireWaitSemaphore != semaphore)
+            return MakeUnexpected(Failure{});
+        m_pendingAcquireWaitSemaphore = VK_NULL_HANDLE;
+    }
+
+    const SubmissionWait acquireWait{ semaphore, 0u };
+    const auto submission = submit(nullptr, 0u, nullptr, &acquireWait, 1u, nullptr, 0u, true);
+    if(!submission || !submission->accepted)
+        return MakeUnexpected(Failure{});
+
+    ScopedLock lock(m_mutex);
+    m_lastConsumedAcquireSemaphore = semaphore;
+    m_lastConsumedAcquireSubmissionID = submission->submittedID;
+    return QueueSubmissionToken{ .value = submission->submittedID, .physicalQueueIndex = m_physicalQueue.index, .deviceGeneration = m_physicalQueue.deviceGeneration, .queue = m_queueID, };
+}
+
 VkResult Queue::updateLastFinishedID(const u64 minimumCompletedValue){
     if(!m_trackingSemaphore){
         m_lastFinishedID = m_lastSubmittedID;
@@ -669,150 +816,6 @@ b8 Queue::coversTimerQueryPrerequisite(const QueueSubmissionToken& prerequisite,
             return true;
     }
     return false;
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-b8 Device::isQueueSubmissionObservedComplete(const QueueSubmissionToken& token)const noexcept{
-    if(!token.valid())
-        return true;
-    if(!token.hasPhysicalQueueIdentity() || token.deviceGeneration != m_deviceGeneration || token.physicalQueueIndex >= m_physicalQueues.size())
-        return false;
-
-    const Queue* const q = m_physicalQueues[token.physicalQueueIndex].get();
-    if(!q || q->m_queueID != token.queue)
-        return false;
-    return q->lastObservedFinishedID() >= token.value;
-}
-
-b8 Device::isSubmissionTokenComplete(const QueueSubmissionToken& token){
-    if(!token.valid())
-        return true;
-    if(!token.hasPhysicalQueueIdentity())
-        return false;
-    if(isQueueSubmissionObservedComplete(token))
-        return true;
-
-    const GpuPhysicalQueueId physQueue{ token.physicalQueueIndex, token.deviceGeneration };
-    if(!physQueue.valid())
-        return false;
-
-    const Expected<u64> completed = queueGetCompletedInstance(physQueue);
-    return completed.has_value() && *completed >= token.value;
-}
-
-Expected<u64> Device::queueGetCompletedInstance(const GpuPhysicalQueueId& queue){
-    if(isDeviceLost())
-        return MakeUnexpected(Failure{});
-
-    Queue* q = getQueue(queue);
-    if(!q)
-        return MakeUnexpected(Failure{});
-
-    VkResult result = VK_SUCCESS;
-    u64 completedInstance = 0u;
-    {
-        ScopedLock lock(q->m_mutex);
-        result = q->updateLastFinishedID();
-        completedInstance = q->m_lastFinishedID;
-    }
-    if(result == VK_ERROR_DEVICE_LOST)
-        captureDeviceLoss(VulkanArenaScope::s_QueueTimelineQueryContext);
-    if(result != VK_SUCCESS){
-        NWB_LOGGER_WARNING(FOUNDATION_TEXT("Vulkan: Failed to query queue timeline semaphore value: {}"), ResultToString(result));
-        return MakeUnexpected(Failure{});
-    }
-    return completedInstance;
-}
-
-Expected<QueueSubmissionToken> Queue::stageAcquiredImageSemaphore(const VkSemaphore semaphore){
-    if(semaphore == VK_NULL_HANDLE)
-        return MakeUnexpected(Failure{});
-
-    VkSemaphore stalePending = VK_NULL_HANDLE;
-    b8 needsImmediateSubmit = false;
-    QueueSubmissionToken reusableToken{};
-    {
-        ScopedLock lock(m_mutex);
-        if(m_device.submissionsBlocked())
-            return MakeUnexpected(Failure{});
-        if(m_pendingAcquireWaitSemaphore != VK_NULL_HANDLE){
-            stalePending = m_pendingAcquireWaitSemaphore;
-            m_pendingAcquireWaitSemaphore = VK_NULL_HANDLE;
-        }
-        else if(m_lastSubmittedID == 0u){
-            needsImmediateSubmit = true;
-        }
-        else{
-            m_pendingAcquireWaitSemaphore = semaphore;
-            reusableToken = QueueSubmissionToken{ .value = m_lastSubmittedID, .physicalQueueIndex = m_physicalQueue.index, .deviceGeneration = m_physicalQueue.deviceGeneration, .queue = m_queueID, };
-            return reusableToken;
-        }
-    }
-
-    if(stalePending != VK_NULL_HANDLE){
-        const SubmissionWait staleWait{ stalePending, 0u };
-        const auto staleSubmission = submit(nullptr, 0u, nullptr, &staleWait, 1u, nullptr, 0u, true);
-        if(!staleSubmission || !staleSubmission->accepted)
-            return MakeUnexpected(Failure{});
-        ScopedLock lock(m_mutex);
-        m_lastConsumedAcquireSemaphore = stalePending;
-        m_lastConsumedAcquireSubmissionID = staleSubmission->submittedID;
-        if(m_device.submissionsBlocked())
-            return MakeUnexpected(Failure{});
-        if(m_lastSubmittedID != 0u){
-            m_pendingAcquireWaitSemaphore = semaphore;
-            return QueueSubmissionToken{ .value = m_lastSubmittedID, .physicalQueueIndex = m_physicalQueue.index, .deviceGeneration = m_physicalQueue.deviceGeneration, .queue = m_queueID, };
-        }
-        needsImmediateSubmit = true;
-    }
-
-    if(needsImmediateSubmit){
-        const SubmissionWait acquireWait{ semaphore, 0u };
-        const auto submission = submit(nullptr, 0u, nullptr, &acquireWait, 1u, nullptr, 0u, true);
-        if(!submission || !submission->accepted)
-            return MakeUnexpected(Failure{});
-        ScopedLock lock(m_mutex);
-        m_lastConsumedAcquireSemaphore = semaphore;
-        m_lastConsumedAcquireSubmissionID = submission->submittedID;
-        return QueueSubmissionToken{ .value = submission->submittedID, .physicalQueueIndex = m_physicalQueue.index, .deviceGeneration = m_physicalQueue.deviceGeneration, .queue = m_queueID, };
-    }
-
-    return MakeUnexpected(Failure{});
-}
-
-Optional<QueueSubmissionToken> Queue::tryResolveDeferredAcquireSemaphore(const VkSemaphore semaphore)noexcept{
-    if(semaphore == VK_NULL_HANDLE)
-        return {};
-    NothrowScopedLock lock(m_mutex);
-    if(m_lastConsumedAcquireSemaphore == semaphore && m_lastConsumedAcquireSubmissionID != 0u)
-        return QueueSubmissionToken{ .value = m_lastConsumedAcquireSubmissionID, .physicalQueueIndex = m_physicalQueue.index, .deviceGeneration = m_physicalQueue.deviceGeneration, .queue = m_queueID, };
-    return {};
-}
-
-Expected<QueueSubmissionToken> Queue::flushDeferredAcquireSemaphore(const VkSemaphore semaphore){
-    if(semaphore == VK_NULL_HANDLE)
-        return MakeUnexpected(Failure{});
-    {
-        ScopedLock lock(m_mutex);
-        if(m_lastConsumedAcquireSemaphore == semaphore && m_lastConsumedAcquireSubmissionID != 0u)
-            return QueueSubmissionToken{ .value = m_lastConsumedAcquireSubmissionID, .physicalQueueIndex = m_physicalQueue.index, .deviceGeneration = m_physicalQueue.deviceGeneration, .queue = m_queueID, };
-        if(m_pendingAcquireWaitSemaphore != semaphore)
-            return MakeUnexpected(Failure{});
-        m_pendingAcquireWaitSemaphore = VK_NULL_HANDLE;
-    }
-
-    const SubmissionWait acquireWait{ semaphore, 0u };
-    const auto submission = submit(nullptr, 0u, nullptr, &acquireWait, 1u, nullptr, 0u, true);
-    if(!submission || !submission->accepted)
-        return MakeUnexpected(Failure{});
-
-    ScopedLock lock(m_mutex);
-    m_lastConsumedAcquireSemaphore = semaphore;
-    m_lastConsumedAcquireSubmissionID = submission->submittedID;
-    return QueueSubmissionToken{ .value = submission->submittedID, .physicalQueueIndex = m_physicalQueue.index, .deviceGeneration = m_physicalQueue.deviceGeneration, .queue = m_queueID, };
 }
 
 

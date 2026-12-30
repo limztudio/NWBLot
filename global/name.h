@@ -67,15 +67,6 @@ private:
 
 
 public:
-    explicit Name(UninitializedHashTag)noexcept
-#if defined(FOUNDATION_DEBUG) || defined(FOUNDATION_BUILD_SYMBOLS)
-        : m_debugName{}
-#endif
-#if defined(FOUNDATION_BUILD_SYMBOLS)
-        , m_hasSymbolText(false)
-#endif
-    {}
-
     template<typename CharT>
     [[nodiscard]] static constexpr Expected<Name, NameTextError::Enum> FromText(const BasicStringView<CharT> text){
         if(!IsConstantEvaluated())
@@ -105,6 +96,19 @@ private:
         return result;
     }
 
+
+public:
+    explicit Name(UninitializedHashTag)noexcept
+#if defined(FOUNDATION_DEBUG) || defined(FOUNDATION_BUILD_SYMBOLS)
+        : m_debugName{}
+#endif
+#if defined(FOUNDATION_BUILD_SYMBOLS)
+        , m_hasSymbolText(false)
+#endif
+    {}
+
+
+private:
     template<typename CharT>
     constexpr Name(StringViewConstruction, const NameHash& hash, const BasicStringView<CharT> text)
         : m_hash(hash)

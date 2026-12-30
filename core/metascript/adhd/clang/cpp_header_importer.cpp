@@ -875,11 +875,6 @@ MString BuildFreeFunctionSigKey(MetaArena& arena, const MethodDecl& decl){
     return sigKey;
 }
 
-void ImporterContext::reportImportError(const MStringView message){
-    ReportAdhdDiagnostic(m_errorArena, m_errors, m_importSpan, message);
-    m_hasErrors = true;
-}
-
 void ImporterContext::run(
     CXTranslationUnit tu,
     const Span<const MString> normalizedIncludeRoots,
@@ -929,6 +924,11 @@ void ImporterContext::run(
 
     const CXCursor rootCursor = ::clang_getTranslationUnitCursor(tu);
     visitScopeCursor(rootCursor);
+}
+
+void ImporterContext::reportImportError(const MStringView message){
+    ReportAdhdDiagnostic(m_errorArena, m_errors, m_importSpan, message);
+    m_hasErrors = true;
 }
 
 b8 ImporterContext::formatDeclName(CXCursor declCursor, MStringView& outName, MStringView& outNamespace, MStringView& outCppExportName, b8& outIsDirectEnum, b8& outIsFlag){

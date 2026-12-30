@@ -64,7 +64,6 @@ inline constexpr AdoptRefT s_AdoptRef{};
 
 template<RefCountClass T, typename Deleter = DefaultDeleter<T>>
 class RefCountPtr{
-private:
     static_assert(!IsRValueReference<Deleter>::value, "The supplied Deleter cannot be a r-value reference.");
 
 
@@ -130,63 +129,11 @@ public:
     {
         static_assert(!IsLValueReference<deleter_type>::value, "deleter_type reference refers to an rvalue deleter. The reference will probably become invalid before used. Change the deleter_type to not be a reference or construct with permanent deleter.");
     }
-    template<typename U, typename = EnableUFromRawPtr<U>>
-    explicit RefCountPtr(U* p)noexcept
-        : m_pair(pointer(p))
-    {
-        static_assert(!IsPointer<deleter_type>::value, "RefCountPtr deleter default-constructed with null pointer. Use a different constructor or change your deleter to a class.");
-        InternalAddRef(m_pair.first());
-    }
-    template<typename U, typename = EnableUFromRawPtr<U>>
-    constexpr RefCountPtr(U* p, AdoptRefT)noexcept
-        : m_pair(pointer(p))
-    {
-        static_assert(!IsPointer<deleter_type>::value, "RefCountPtr deleter default-constructed with null pointer. Use a different constructor or change your deleter to a class.");
-    }
-    template<typename U, typename = EnableUFromRawPtr<U>>
-    RefCountPtr(U* value, typename Conditional<IsLValueReference<deleter_type>::value, deleter_type, typename AddLValueReference<const deleter_type>::type>::type deleter)noexcept
-        : m_pair(value, deleter)
-    {
-        InternalAddRef(value);
-    }
-    template<typename U, typename = EnableUFromRawPtr<U>>
-    constexpr RefCountPtr(U* value, typename Conditional<IsLValueReference<deleter_type>::value, deleter_type, typename AddLValueReference<const deleter_type>::type>::type deleter, AdoptRefT)noexcept
-        : m_pair(value, deleter)
-    {}
-    template<typename U, typename = EnableUFromRawPtr<U>>
-    RefCountPtr(U* value, typename RemoveReference<deleter_type>::type&& deleter)noexcept
-        : m_pair(value, Move(deleter))
-    {
-        static_assert(!IsLValueReference<deleter_type>::value, "deleter_type reference refers to an rvalue deleter. The reference will probably become invalid before used. Change the deleter_type to not be a reference or construct with permanent deleter.");
-        InternalAddRef(value);
-    }
-    template<typename U, typename = EnableUFromRawPtr<U>>
-    constexpr RefCountPtr(U* value, typename RemoveReference<deleter_type>::type&& deleter, AdoptRefT)noexcept
-        : m_pair(value, Move(deleter))
-    {
-        static_assert(!IsLValueReference<deleter_type>::value, "deleter_type reference refers to an rvalue deleter. The reference will probably become invalid before used. Change the deleter_type to not be a reference or construct with permanent deleter.");
-    }
     constexpr RefCountPtr(this_type&& x)noexcept
         : m_pair(x.release(), Forward<deleter_type>(x.getDeleter()))
     {}
-    template<typename U, typename E>
-    constexpr RefCountPtr(
-        RefCountPtr<U, E>&& u,
-        typename EnableIf<!IsArray<U>::value && IsConvertible<typename RefCountPtr<U, E>::pointer, pointer>::value && IsConvertible<E, deleter_type>::value && (IsSame<deleter_type, E>::value || !IsLValueReference<deleter_type>::value)>::type* = 0
-    )noexcept
-        : m_pair(u.release(), Forward<E>(u.getDeleter()))
-    {}
     RefCountPtr(const RefCountPtr& rhs)noexcept
         : m_pair(rhs.m_pair.first(), rhs.m_pair.second())
-    {
-        InternalAddRef(m_pair.first());
-    }
-    template<typename U, typename E>
-    RefCountPtr(
-        const RefCountPtr<U, E>& u,
-        typename EnableIf<!IsArray<U>::value && IsConvertible<typename RefCountPtr<U, E>::pointer, pointer>::value && IsConvertible<E, deleter_type>::value && (IsSame<deleter_type, E>::value || !IsLValueReference<deleter_type>::value)>::type* = 0
-    )noexcept
-        : m_pair(u.get(), u.getDeleter())
     {
         InternalAddRef(m_pair.first());
     }
@@ -257,6 +204,62 @@ public:
     pointer operator->()const noexcept(noexcept(DeclVal<void(*)(pointer)noexcept>()(m_pair.first()))){ return m_pair.first(); }
 
     explicit operator b8()const noexcept(noexcept(DeclVal<void(*)(b8)noexcept>()((m_pair.first() != pointer())))){ return (m_pair.first() != pointer()); }
+
+
+public:
+    template<typename U, typename = EnableUFromRawPtr<U>>
+    explicit RefCountPtr(U* p)noexcept
+        : m_pair(pointer(p))
+    {
+        static_assert(!IsPointer<deleter_type>::value, "RefCountPtr deleter default-constructed with null pointer. Use a different constructor or change your deleter to a class.");
+        InternalAddRef(m_pair.first());
+    }
+    template<typename U, typename = EnableUFromRawPtr<U>>
+    constexpr RefCountPtr(U* p, AdoptRefT)noexcept
+        : m_pair(pointer(p))
+    {
+        static_assert(!IsPointer<deleter_type>::value, "RefCountPtr deleter default-constructed with null pointer. Use a different constructor or change your deleter to a class.");
+    }
+    template<typename U, typename = EnableUFromRawPtr<U>>
+    RefCountPtr(U* value, typename Conditional<IsLValueReference<deleter_type>::value, deleter_type, typename AddLValueReference<const deleter_type>::type>::type deleter)noexcept
+        : m_pair(value, deleter)
+    {
+        InternalAddRef(value);
+    }
+    template<typename U, typename = EnableUFromRawPtr<U>>
+    constexpr RefCountPtr(U* value, typename Conditional<IsLValueReference<deleter_type>::value, deleter_type, typename AddLValueReference<const deleter_type>::type>::type deleter, AdoptRefT)noexcept
+        : m_pair(value, deleter)
+    {}
+    template<typename U, typename = EnableUFromRawPtr<U>>
+    RefCountPtr(U* value, typename RemoveReference<deleter_type>::type&& deleter)noexcept
+        : m_pair(value, Move(deleter))
+    {
+        static_assert(!IsLValueReference<deleter_type>::value, "deleter_type reference refers to an rvalue deleter. The reference will probably become invalid before used. Change the deleter_type to not be a reference or construct with permanent deleter.");
+        InternalAddRef(value);
+    }
+    template<typename U, typename = EnableUFromRawPtr<U>>
+    constexpr RefCountPtr(U* value, typename RemoveReference<deleter_type>::type&& deleter, AdoptRefT)noexcept
+        : m_pair(value, Move(deleter))
+    {
+        static_assert(!IsLValueReference<deleter_type>::value, "deleter_type reference refers to an rvalue deleter. The reference will probably become invalid before used. Change the deleter_type to not be a reference or construct with permanent deleter.");
+    }
+    template<typename U, typename E>
+    constexpr RefCountPtr(
+        RefCountPtr<U, E>&& u,
+        typename EnableIf<!IsArray<U>::value && IsConvertible<typename RefCountPtr<U, E>::pointer, pointer>::value && IsConvertible<E, deleter_type>::value && (IsSame<deleter_type, E>::value || !IsLValueReference<deleter_type>::value)>::type* = 0
+    )noexcept
+        : m_pair(u.release(), Forward<E>(u.getDeleter()))
+    {}
+
+    template<typename U, typename E>
+    RefCountPtr(
+        const RefCountPtr<U, E>& u,
+        typename EnableIf<!IsArray<U>::value && IsConvertible<typename RefCountPtr<U, E>::pointer, pointer>::value && IsConvertible<E, deleter_type>::value && (IsSame<deleter_type, E>::value || !IsLValueReference<deleter_type>::value)>::type* = 0
+    )noexcept
+        : m_pair(u.get(), u.getDeleter())
+    {
+        InternalAddRef(m_pair.first());
+    }
 
 
 public:

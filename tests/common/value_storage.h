@@ -32,7 +32,11 @@ class TestObserved final : NoCopy{
 public:
     explicit TestObserved(::ArenaBase& arena) : m_value(::AdhdDefaultConstructInArena<T>(arena)){}
     TestObserved(::ArenaBase& arena, const T& initial) : m_value(::AdhdRebindConstruct<T>(arena, initial)){}
+
+
+public:
     [[nodiscard]] T& value()const noexcept{ return m_value; }
+
 
 private:
     mutable T m_value;

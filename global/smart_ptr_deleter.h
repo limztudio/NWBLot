@@ -47,23 +47,25 @@ struct IsArrayCvConvertible<P1, P2, true> : public FalseType{};
 template<typename T>
 struct DefaultDeleter{
     constexpr DefaultDeleter()noexcept = default;
-    template<typename U>
-    DefaultDeleter(const DefaultDeleter<U>&, typename EnableIf<IsConvertible<U*, T*>::value>::type* = 0)noexcept{}
 
     void operator()(T* p)const noexcept{
         static_assert(IsCompleteType_V<T>, "Attempting to call the destructor of an incomplete type");
         delete p;
     }
+
+    template<typename U>
+    DefaultDeleter(const DefaultDeleter<U>&, typename EnableIf<IsConvertible<U*, T*>::value>::type* = 0)noexcept{}
 };
 template<typename T>
 struct DefaultDeleter<T[]>{
     constexpr DefaultDeleter()noexcept = default;
-    template<typename U>
-    DefaultDeleter(const DefaultDeleter<U[]>&, typename EnableIf<SmartPtrDetail::IsArrayCvConvertible<U*, T*>::value>::type* = 0)noexcept{}
 
     void operator()(T* p)const noexcept{
         delete[] p;
     }
+
+    template<typename U>
+    DefaultDeleter(const DefaultDeleter<U[]>&, typename EnableIf<SmartPtrDetail::IsArrayCvConvertible<U*, T*>::value>::type* = 0)noexcept{}
 };
 
 template<typename T, typename POOL>
@@ -102,6 +104,25 @@ public:
     constexpr ArenaDeleter(POOL& inPool)noexcept
         : pool(&inPool)
     {}
+
+
+public:
+    void operator()(T* p)const noexcept{
+        static_assert(IsCompleteType_V<T>, "Attempting to call the destructor of an incomplete type");
+        POOL* const targetPool = pool;
+        const DeallocateFunction deallocate = m_deallocate;
+        void* const allocation = reinterpret_cast<void*>(reinterpret_cast<usize>(p) - m_offset);
+        p->~T();
+        if(deallocate)
+            deallocate(*targetPool, allocation);
+        else{
+            if constexpr(requires{ targetPool->template deallocate<T>(p, 1); })
+                targetPool->template deallocate<T>(p, 1);
+            else
+                targetPool->template deallocate<T>(const_cast<RemoveCV_T<T>*>(p), 1);
+        }
+    }
+
     template<typename U>
     ArenaDeleter(const ArenaDeleter<U, POOL>& other, typename EnableIf<IsConvertible<U*, T*>::value && IsSame_V<RemoveCV_T<U>, RemoveCV_T<T>>>::type* = 0)noexcept
         : pool(other.pool)
@@ -124,24 +145,6 @@ public:
             }
         }
     }
-
-
-public:
-    void operator()(T* p)const noexcept{
-        static_assert(IsCompleteType_V<T>, "Attempting to call the destructor of an incomplete type");
-        POOL* const targetPool = pool;
-        const DeallocateFunction deallocate = m_deallocate;
-        void* const allocation = reinterpret_cast<void*>(reinterpret_cast<usize>(p) - m_offset);
-        p->~T();
-        if(deallocate)
-            deallocate(*targetPool, allocation);
-        else{
-            if constexpr(requires{ targetPool->template deallocate<T>(p, 1); })
-                targetPool->template deallocate<T>(p, 1);
-            else
-                targetPool->template deallocate<T>(const_cast<RemoveCV_T<T>*>(p), 1);
-        }
-    }
 };
 template<typename T, typename POOL>
 struct ArenaDeleter<T[], POOL>{
@@ -155,11 +158,6 @@ public:
         : pool(&inPool)
         , size(inSize)
     {}
-    template<typename U>
-    ArenaDeleter(const ArenaDeleter<U[], POOL>& other, typename EnableIf<SmartPtrDetail::IsArrayCvConvertible<U*, T*>::value>::type* = 0)noexcept
-        : pool(other.pool)
-        , size(other.size)
-    {}
 
 
 public:
@@ -170,18 +168,25 @@ public:
             p[i].~T();
         targetPool->template deallocate<T>(p, count);
     }
+
+    template<typename U>
+    ArenaDeleter(const ArenaDeleter<U[], POOL>& other, typename EnableIf<SmartPtrDetail::IsArrayCvConvertible<U*, T*>::value>::type* = 0)noexcept
+        : pool(other.pool)
+        , size(other.size)
+    {}
 };
 
 template<typename T>
 struct EmptyDeleter{
     constexpr EmptyDeleter()noexcept = default;
-    template<typename U>
-    EmptyDeleter(const EmptyDeleter<U>&, typename EnableIf<IsConvertible<U*, T*>::value>::type* = 0)noexcept{}
 
     void operator()(T* p)const noexcept{
         static_assert(IsCompleteType_V<T>, "Attempting to call the destructor of an incomplete type");
         p->~T();
     }
+
+    template<typename U>
+    EmptyDeleter(const EmptyDeleter<U>&, typename EnableIf<IsConvertible<U*, T*>::value>::type* = 0)noexcept{}
 };
 template<typename T>
 struct EmptyDeleter<T[]>{
@@ -193,38 +198,41 @@ public:
     constexpr EmptyDeleter(usize inSize)noexcept
         : size(inSize)
     {}
-    template<typename U>
-    EmptyDeleter(const EmptyDeleter<U[]>& other, typename EnableIf<SmartPtrDetail::IsArrayCvConvertible<U*, T*>::value>::type* = 0)noexcept
-        : size(other.size)
-    {}
 
     void operator()(T* p)const noexcept{
         const usize count = size;
         for(usize i = 0u; i < count; ++i)
             p[i].~T();
     }
+
+    template<typename U>
+    EmptyDeleter(const EmptyDeleter<U[]>& other, typename EnableIf<SmartPtrDetail::IsArrayCvConvertible<U*, T*>::value>::type* = 0)noexcept
+        : size(other.size)
+    {}
 };
 
 template<typename T>
 struct BlankDeleter{
     constexpr BlankDeleter()noexcept = default;
-    template<typename U>
-    BlankDeleter(const BlankDeleter<U>&, typename EnableIf<IsConvertible<U*, T*>::value>::type* = 0)noexcept{}
 
     void operator()(T*)const noexcept{
         static_assert(IsCompleteType_V<T>, "Attempting to call the destructor of an incomplete type");
     }
+
+    template<typename U>
+    BlankDeleter(const BlankDeleter<U>&, typename EnableIf<IsConvertible<U*, T*>::value>::type* = 0)noexcept{}
 };
 template<typename T>
 struct BlankDeleter<T[]>{
     constexpr BlankDeleter()noexcept = default;
     constexpr BlankDeleter([[maybe_unused]] usize size)noexcept{}
-    template<typename U>
-    BlankDeleter(const BlankDeleter<U[]>&, typename EnableIf<SmartPtrDetail::IsArrayCvConvertible<U*, T*>::value>::type* = 0)noexcept{}
 
     void operator()([[maybe_unused]] T* p)const noexcept{
         static_assert(IsCompleteType_V<T>, "Attempting to call the destructor of an incomplete type");
     }
+
+    template<typename U>
+    BlankDeleter(const BlankDeleter<U[]>&, typename EnableIf<SmartPtrDetail::IsArrayCvConvertible<U*, T*>::value>::type* = 0)noexcept{}
 };
 
 

@@ -167,18 +167,6 @@ b8 GpuCommandIrCapture::captureSetGraphicsState(const GpuTaskId task, const GpuS
     return appendRasterBytes(task, packet, queue, BinaryByteView{ reinterpret_cast<const u8*>(&record), sizeof(record) }, BinaryByteView{ reinterpret_cast<const u8*>(wires.data()), static_cast<usize>(record.blobSizeBytes) }, &owner, nullptr);
 }
 
-GpuCommandIrOwnerAnchor GpuCommandIrCapture::retainDescriptorHeapLease(GpuDescriptorHeap& heap, GraphicsArena& ownerArena){
-    if(m_owners && m_owners->cachedLeaseHeap == &heap && m_owners->cachedLeaseArena == &ownerArena && m_owners->cachedLease.valid())
-        return m_owners->cachedLease;
-    auto* const lease = NewArenaObject<GpuCommandIrRetainedOwnerBox<GpuDescriptorHeap::PendingRecordingLease>>(ownerArena, ownerArena, [&heap](){ return heap.acquirePendingRecordingLease(); });
-    if(!lease)
-        return {};
-    GpuCommandIrOwnerAnchor leaseAnchor(lease, s_AdoptRef);
-    if(!lease->value().valid())
-        return {};
-    return leaseAnchor;
-}
-
 b8 GpuCommandIrCapture::captureBindGraphicsHeap(
     GpuDescriptorHeap& heap,
     GraphicsArena& ownerArena,
@@ -330,6 +318,18 @@ b8 GpuCommandIrCapture::appendRasterBytes(
     }
     finalizeAppendedRecord(task.generation, packet.generation);
     return true;
+}
+
+GpuCommandIrOwnerAnchor GpuCommandIrCapture::retainDescriptorHeapLease(GpuDescriptorHeap& heap, GraphicsArena& ownerArena){
+    if(m_owners && m_owners->cachedLeaseHeap == &heap && m_owners->cachedLeaseArena == &ownerArena && m_owners->cachedLease.valid())
+        return m_owners->cachedLease;
+    auto* const lease = NewArenaObject<GpuCommandIrRetainedOwnerBox<GpuDescriptorHeap::PendingRecordingLease>>(ownerArena, ownerArena, [&heap](){ return heap.acquirePendingRecordingLease(); });
+    if(!lease)
+        return {};
+    GpuCommandIrOwnerAnchor leaseAnchor(lease, s_AdoptRef);
+    if(!lease->value().valid())
+        return {};
+    return leaseAnchor;
 }
 
 

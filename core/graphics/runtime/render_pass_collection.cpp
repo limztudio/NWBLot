@@ -19,7 +19,7 @@ NWB_CORE_BEGIN
 namespace GraphicsModuleDetail{
 
 
-RenderPassCollection::RenderPassCollection(Alloc::GlobalArena& arena)
+RenderPassCollection::RenderPassCollection(Alloc::GlobalArena& arena)noexcept
     : m_passes(arena)
 {}
 
@@ -57,7 +57,7 @@ void RenderPassCollection::remove(IRenderPass& pass){
     RemoveRenderPassFromList(m_passes, &pass);
 }
 
-void RenderPassCollection::clear(){
+void RenderPassCollection::clear()noexcept{
     m_passes.clear();
 }
 

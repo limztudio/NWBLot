@@ -26,6 +26,11 @@ struct ScopedVarInfo;
 
 
 class ExceptionSpecAnalyzer final{
+private:
+    struct UnwindGraph;
+    struct PendingGenericCallDep;
+
+
 public:
     ExceptionSpecAnalyzer(MetaArena& arena, const TypeChecker& checker, const SymbolTable& symbols)noexcept
         : m_arena(arena)
@@ -40,15 +45,12 @@ public:
 
 
 private:
-    struct UnwindGraph;
-    struct PendingGenericCallDep;
-
     void recordMethodDep(const MethodDecl* target, u32 dependentNode, UnwindGraph& graph)const;
     void recordClassDefaultCtorDep(const ClassDecl& cls, b8 requirePublic, u32 dependentNode, UnwindGraph& graph)const;
     void recordClassCallCtorDep(const ClassDecl& cls, Span<const Expr* const> args, const ClassDecl* ownerClass, const MethodDecl* method, Span<const ScopedVarInfo> scope, u32 dependentNode, UnwindGraph& graph)const;
     void recordMethodPass(const ClassDecl* ownerClass, u32 methodNode, MethodDecl& method, UnwindGraph& graph)const;
     void recordFieldDefaultsPass(const ClassDecl& cls, UnwindGraph& graph)const;
-    [[nodiscard]] b8 exprCopiesArenaValue(const Expr& valueExpr, const TypeRef* targetType, MVector<ScopedVarInfo>& scope)const;
+    [[nodiscard]] b8 exprCopiesArenaValue(const Expr& valueExpr, const TypeRef* targetType, MVector<ScopedVarInfo>& scope)const noexcept;
     void recordConstructorImplicitDeps(const ClassDecl& ownerClass, const MethodDecl& ctor, u32 ctorNode, MVector<ScopedVarInfo>& scope, UnwindGraph& graph)const;
     void recordDestructorImplicitDeps(const ClassDecl& ownerClass, u32 dtorNode, UnwindGraph& graph)const;
     void pushVarDeclToScope(const ClassDecl* ownerClass, const MethodDecl* method, const Stmt& stmt, MVector<ScopedVarInfo>& scope)const;

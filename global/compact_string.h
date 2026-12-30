@@ -61,16 +61,6 @@ public:
             clear();
         }
     }
-    template<typename ArenaT>
-    explicit BasicCompactString(const BasicString<value_type, ArenaT>& text)noexcept(IsArithmetic_V<value_type>)
-        : m_storage{}
-        , m_size(0)
-    {
-        if(!assign(text)){
-            FOUNDATION_ASSERT_MSG(false, FOUNDATION_TEXT("BasicCompactString initialization exceeded capacity"));
-            clear();
-        }
-    }
 
 
 public:
@@ -116,6 +106,24 @@ public:
             FOUNDATION_ASSERT_MSG(false, FOUNDATION_TEXT("BasicCompactString append exceeded capacity"));
         }
         return *this;
+    }
+
+    [[nodiscard]] const value_type& operator[](const usize index)const noexcept{
+        FOUNDATION_ASSERT(index < m_size);
+        return m_storage[index];
+    }
+
+
+public:
+    template<typename ArenaT>
+    explicit BasicCompactString(const BasicString<value_type, ArenaT>& text)noexcept(IsArithmetic_V<value_type>)
+        : m_storage{}
+        , m_size(0)
+    {
+        if(!assign(text)){
+            FOUNDATION_ASSERT_MSG(false, FOUNDATION_TEXT("BasicCompactString initialization exceeded capacity"));
+            clear();
+        }
     }
 
 
@@ -234,11 +242,6 @@ public:
 
     [[nodiscard]] usize find(const value_type ch, const usize pos = 0u)const noexcept{
         return view().find(ch, pos);
-    }
-
-    [[nodiscard]] const value_type& operator[](const usize index)const noexcept{
-        FOUNDATION_ASSERT(index < m_size);
-        return m_storage[index];
     }
 
     [[nodiscard]] const value_type& front()const noexcept{

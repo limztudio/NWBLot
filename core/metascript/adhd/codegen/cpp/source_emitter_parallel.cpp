@@ -189,14 +189,6 @@ void ParallelStatementEmitter::BlockTaskScopeTracker::afterStatement(MString& ou
     }
 }
 
-b8 ParallelStatementEmitter::StmtsUseTaskScope(const Span<const Stmt* const> statements, const b8 includeNestedLambdasAndGpuFor)noexcept{
-    for(const Stmt* s : statements){
-        if(s && StmtUsesTaskScope(*s, includeNestedLambdasAndGpuFor))
-            return true;
-    }
-    return false;
-}
-
 b8 ParallelStatementEmitter::StmtUsesTaskScope(const Stmt& stmt, const b8 includeNestedLambdasAndGpuFor)noexcept{
     switch(stmt.kind){
     case StmtKind::ParallelForRange:
@@ -249,6 +241,14 @@ b8 ParallelStatementEmitter::StmtUsesTaskScope(const Stmt& stmt, const b8 includ
             return true;
     }
     return stmt.initStmt != nullptr && StmtUsesTaskScope(*stmt.initStmt, true);
+}
+
+b8 ParallelStatementEmitter::StmtsUseTaskScope(const Span<const Stmt* const> statements, const b8 includeNestedLambdasAndGpuFor)noexcept{
+    for(const Stmt* s : statements){
+        if(s && StmtUsesTaskScope(*s, includeNestedLambdasAndGpuFor))
+            return true;
+    }
+    return false;
 }
 
 b8 ParallelStatementEmitter::StatementsContainAsyncParallelStmt(const Span<const Stmt* const> statements)noexcept{

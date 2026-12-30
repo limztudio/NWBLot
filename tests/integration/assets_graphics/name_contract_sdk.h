@@ -41,7 +41,7 @@ template<typename AssetT>
 class ConcreteCodec final : public AssetCodec<AssetT>{
 public:
     ConcreteCodec() = default;
-    b8 serialize(const IAsset&, AssetBytes&)const noexcept override{ return false; }
+    [[nodiscard]] virtual b8 serialize(const IAsset&, AssetBytes&)const noexcept override{ return false; }
 };
 
 template<typename Interface>
@@ -53,9 +53,9 @@ public:
         : Base(), m_bytes(arena){}
     NamedShader(AssetArena& arena, const Name& path)noexcept(noexcept(DeclVal<void(*)(const Name&)noexcept>()(NameProvider::AssetTypeName())))
         : Base(path), m_bytes(arena){}
-    AStringView entryPoint()const noexcept override{ return {}; }
-    const Vector<u8, ::ArenaBase>& bytecode()const noexcept override{ return m_bytes; }
-    b8 loadBinary(Span<const u8>)noexcept override{ return false; }
+    [[nodiscard]] virtual AStringView entryPoint()const noexcept override{ return {}; }
+    [[nodiscard]] virtual const Vector<u8, ::ArenaBase>& bytecode()const noexcept override{ return m_bytes; }
+    [[nodiscard]] virtual b8 loadBinary(Span<const u8>)noexcept override{ return false; }
 
 private:
     Vector<u8, ::ArenaBase> m_bytes;

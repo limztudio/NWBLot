@@ -21,36 +21,6 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 BinaryExpressionChecker::applyInterfaceRefRebind(
-    const ClassDecl* ownerClass,
-    const MethodDecl& method,
-    const TypeRef* targetType,
-    const ParamPassingMode::Enum targetRefMode,
-    const Span<const ScopedVarInfo> scope,
-    const MStringView errorMessage,
-    Expr& assignExpr,
-    MVector<ParseError>& errors,
-    b8& inOutRhsNeedsMut
-){
-    assignExpr.lhs->derefNotNull = false;
-    assignExpr.isNotNullRebind = true;
-    if(targetRefMode == ParamPassingMode::Mut){
-        inOutRhsNeedsMut = true;
-    }
-    else if(targetRefMode == ParamPassingMode::Const && assignExpr.rhs){
-        if(m_checker.isRvalueTemporaryExpr(ownerClass, &method, *assignExpr.rhs, scope)){
-            m_checker.reportError(errors, assignExpr.span, "cannot rebind 'const' reference to a literal or rvalue temporary");
-            return false;
-        }
-        PromoteStringByteReadToConstRef(*assignExpr.rhs);
-    }
-    const MStringView baseTypeName = targetType ? m_checker.m_symbols.resolveBaseTypeName(targetType->name) : MStringView{};
-    if(assignExpr.rhs && !baseTypeName.empty() && m_checker.m_symbols.findInterface(baseTypeName)){
-        return m_checker.verifyConcreteClassImplementsInterface(ownerClass, method, *assignExpr.rhs, targetType, scope, assignExpr.span, errorMessage, errors);
-    }
-    return true;
-}
-
 b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope, MethodDecl& method, Expr& expr, MVector<ParseError>& errors){
     b8 ok = true;
 
@@ -418,6 +388,36 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
     }
 
     return ok;
+}
+
+b8 BinaryExpressionChecker::applyInterfaceRefRebind(
+    const ClassDecl* ownerClass,
+    const MethodDecl& method,
+    const TypeRef* targetType,
+    const ParamPassingMode::Enum targetRefMode,
+    const Span<const ScopedVarInfo> scope,
+    const MStringView errorMessage,
+    Expr& assignExpr,
+    MVector<ParseError>& errors,
+    b8& inOutRhsNeedsMut
+){
+    assignExpr.lhs->derefNotNull = false;
+    assignExpr.isNotNullRebind = true;
+    if(targetRefMode == ParamPassingMode::Mut){
+        inOutRhsNeedsMut = true;
+    }
+    else if(targetRefMode == ParamPassingMode::Const && assignExpr.rhs){
+        if(m_checker.isRvalueTemporaryExpr(ownerClass, &method, *assignExpr.rhs, scope)){
+            m_checker.reportError(errors, assignExpr.span, "cannot rebind 'const' reference to a literal or rvalue temporary");
+            return false;
+        }
+        PromoteStringByteReadToConstRef(*assignExpr.rhs);
+    }
+    const MStringView baseTypeName = targetType ? m_checker.m_symbols.resolveBaseTypeName(targetType->name) : MStringView{};
+    if(assignExpr.rhs && !baseTypeName.empty() && m_checker.m_symbols.findInterface(baseTypeName)){
+        return m_checker.verifyConcreteClassImplementsInterface(ownerClass, method, *assignExpr.rhs, targetType, scope, assignExpr.span, errorMessage, errors);
+    }
+    return true;
 }
 
 

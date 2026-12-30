@@ -27,9 +27,9 @@ namespace SharedDetail{
 
 
 struct PoolStorage{
-    explicit PoolStorage(const Name& owner) : arena(owner){}
-
     GlobalArena arena;
+
+    explicit PoolStorage(const Name& owner) : arena(owner){}
 };
 
 using Pool = RefCountPtr<RefCounter<PoolStorage>>;
@@ -37,11 +37,12 @@ using Pool = RefCountPtr<RefCounter<PoolStorage>>;
 struct PreparedValue{};
 
 class Control{
-public:
-    virtual void destroy()noexcept = 0;
-
 protected:
     ~Control()noexcept = default;
+
+
+public:
+    virtual void destroy()noexcept = 0;
 };
 
 using CountedControl = RefCounter<Control>;
@@ -58,6 +59,8 @@ public:
         , value(Move(prepared))
     {}
 
+
+public:
     template<typename... Args>
         requires LeadingArenaConstructible<T>
     ValueStorage(const Pool& pool, Args&&... args)
@@ -80,6 +83,8 @@ public:
 
 private:
     Pool m_owner;
+
+
 public:
     T value;
 };
@@ -113,6 +118,16 @@ public:
     Shared()noexcept = default;
     Shared(Nullptr)noexcept{}
 
+
+public:
+    [[nodiscard]] explicit operator b8()const noexcept{ return valid(); }
+
+    [[nodiscard]] T& operator*()const noexcept{ return deref(); }
+    [[nodiscard]] T* operator->()const noexcept{ return AddressOf(deref()); }
+    [[nodiscard]] b8 operator==(const Shared& other)const noexcept{ return get() == other.get(); }
+
+
+public:
     template<typename U>
         requires IsConvertible_V<U*, T*>
     Shared(const Shared<U>& other)noexcept
@@ -121,16 +136,12 @@ public:
     {}
 
     [[nodiscard]] b8 valid()const noexcept{ return m_control.valid(); }
-    [[nodiscard]] explicit operator b8()const noexcept{ return valid(); }
     [[nodiscard]] u32 referenceCount()const noexcept{ return m_control ? m_control->getReferenceCount() : 0u; }
     [[nodiscard]] T* get()const noexcept{ return valid() ? m_value : nullptr; }
     [[nodiscard]] T& deref()const noexcept{
         FOUNDATION_ASSERT_MSG(valid(), FOUNDATION_TEXT("Shared requires a live value"));
         return *m_value;
     }
-    [[nodiscard]] T& operator*()const noexcept{ return deref(); }
-    [[nodiscard]] T* operator->()const noexcept{ return AddressOf(deref()); }
-    [[nodiscard]] b8 operator==(const Shared& other)const noexcept{ return get() == other.get(); }
     [[nodiscard]] usize hash()const noexcept{ return Hasher<T*>{}(get()); }
     void reset()noexcept{
         m_control.reset();
@@ -147,13 +158,16 @@ class SharedPool{
 public:
     using uses_leading_arena_t = ::ArenaBase;
 
+
+public:
     explicit SharedPool(::ArenaBase& owner)
         : m_pool(MakeRefCount<RefCounter<SharedDetail::PoolStorage>>(owner.allocationLog()))
     {}
-
     SharedPool(::ArenaBase&, const SharedPool& other)noexcept : m_pool(other.m_pool){}
     SharedPool(::ArenaBase&, SharedPool&& other)noexcept : m_pool(Move(other.m_pool)){}
 
+
+public:
     [[nodiscard]] ArenaMemoryStats memoryStats()const noexcept{ return m_pool ? m_pool->arena.memoryStats() : ArenaMemoryStats{}; }
 
     template<typename T, typename... Args>

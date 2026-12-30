@@ -1219,799 +1219,6 @@ b8 TypeChecker::checkCallExpr(const b8 isMutationTarget, ClassDecl* ownerClass, 
     return ok;
 }
 
-b8 TypeChecker::checkGpuLoadMaterialCall(
-    const b8 isMutationTarget,
-    ClassDecl* ownerClass,
-    const Span<ScopedVarInfo> scope,
-    MethodDecl& method,
-    Expr& expr,
-    MVector<ParseError>& errors
-){
-    expr.isBuiltinCall = true;
-    expr.gpuKernelCallKind = Expr::GpuKernelCallKind::LoadMaterial;
-    expr.isGpuGraphLaunch = false;
-    expr.resolvedGpuKernel = nullptr;
-    expr.resolvedGpuPipeline = nullptr;
-    expr.resolvedMaterialInterface = nullptr;
-
-    b8 ok = true;
-    if(isMutationTarget){
-        reportError(errors, expr.span, "cannot mutate or pass temporary rvalue return value to a 'mut' target");
-        ok = false;
-    }
-
-    if(expr.callTemplateArgs.size() != 1u || !expr.callTemplateArgs[0].type){
-        reportError(errors, expr.span, "'GpuLoadMaterial<MaterialInterface>(...)' requires exactly 1 material interface type argument");
-        return false;
-    }
-
-    const TypeRef* unwrappedIface = m_symbols.unwrapTypeAlias(expr.callTemplateArgs[0].type);
-    const MStringView ifaceBase = m_symbols.resolveBaseTypeName(unwrappedIface ? unwrappedIface->name : expr.callTemplateArgs[0].type->name);
-    ClassDecl* ifaceClass = m_symbols.findClass(ifaceBase);
-    if(!ifaceClass || !ifaceClass->isMaterialInterface || (unwrappedIface && !unwrappedIface->templateArgs.empty())){
-        reportError(errors, expr.callTemplateArgs[0].type->span, "'GpuLoadMaterial<T>' type argument must name a material interface: a plain, non-generic class containing only public '[material_constant]' or '[material_mutable]' block fields without initializers");
-        return false;
-    }
-
-    ExtractedMaterialInterface extracted(m_arena);
-    if(!MaterialMetadataExtractor::ExtractInterface(*ifaceClass, m_symbols, m_arena, extracted, errors))
-        return false;
-
-    if(expr.arguments.empty() || expr.arguments.size() > 2u){
-        reportError(errors, expr.span, "'GpuLoadMaterial' expects 1 or 2 arguments: (material) or (material, instance)");
-        return false;
-    }
-    if(expr.arguments.size() == 2u && !extracted.hasMutableBlocks){
-        reportError(errors, expr.span, "'GpuLoadMaterial<...>(material, instance)' 2-argument form requires a material interface with at least one '[material_mutable]' block");
-        ok = false;
-    }
-
-    for(Expr* arg : expr.arguments){
-        if(!arg || !checkExpr(false, ownerClass, scope, method, *arg, errors))
-            ok = false;
-    }
-
-    MaterialMetadataExtractor::ResolvedMaterialBindings bindings;
-    MStringView bindErr;
-    if(!MaterialMetadataExtractor::ResolveMaterialBindings(m_symbols, bindings, &bindErr)){
-        reportError(errors, expr.span, bindErr);
-        return false;
-    }
-
-    if(!expr.arguments.empty() && expr.arguments[0]){
-        const MStringView arg0Base = inferExprBaseType(ownerClass, &method, *expr.arguments[0], scope);
-        if(arg0Base != bindings.contextClass->name){
-            MString msg("'GpuLoadMaterial' first argument must have '[material_context]' type '", m_arena);
-            msg.append(bindings.contextClass->name.data(), bindings.contextClass->name.size()).push_back('\'');
-            reportError(errors, expr.arguments[0]->span, MStringView(msg.data(), msg.size()));
-            ok = false;
-        }
-    }
-    if(expr.arguments.size() == 2u && expr.arguments[1]){
-        if(!bindings.instanceClass){
-            reportError(errors, expr.span, "'GpuLoadMaterial<...>(material, instance)' requires a '[material_instance]' class declaration in scope");
-            ok = false;
-        }
-        else{
-            const MStringView arg1Base = inferExprBaseType(ownerClass, &method, *expr.arguments[1], scope);
-            if(arg1Base != bindings.instanceClass->name){
-                MString msg("'GpuLoadMaterial' second argument must have '[material_instance]' type '", m_arena);
-                msg.append(bindings.instanceClass->name.data(), bindings.instanceClass->name.size()).push_back('\'');
-                reportError(errors, expr.arguments[1]->span, MStringView(msg.data(), msg.size()));
-                ok = false;
-            }
-        }
-    }
-
-    for(const ExtractedMaterialBlock& blk : extracted.blocks){
-        for(const ExtractedMaterialField& field : blk.fields){
-            b8 ambiguous = false;
-            MethodDecl* loader = MaterialMetadataExtractor::FindMaterialFieldLoader(m_symbols, bindings, blk.blockClass, field.fieldType, &ambiguous);
-            if(!loader){
-                MString msg(ambiguous ? "'GpuLoadMaterial' found ambiguous field loaders for '" : "'GpuLoadMaterial' requires a matching field loader for '", m_arena);
-                msg.append(blk.name.data(), blk.name.size()).push_back('.');
-                msg.append(field.name.data(), field.name.size()).push_back('\'');
-                reportError(errors, expr.span, MStringView(msg.data(), msg.size()));
-                ok = false;
-                break;
-            }
-            loader->isMaterialLoader = true;
-        }
-    }
-    if(extracted.hasMutableBlocks && expr.arguments.size() == 1u){
-        if(!bindings.instanceLoader){
-            reportError(errors, expr.span, bindings.ambiguousInstanceLoader
-                ? "'GpuLoadMaterial' found ambiguous instance loaders for '[material_context]' to '[material_instance]'"
-                : "'GpuLoadMaterial' 1-argument mutable load requires a function returning '[material_instance]' from '[material_context]'");
-            ok = false;
-        }
-        else
-            bindings.instanceLoader->isMaterialLoader = true;
-    }
-
-    expr.resolvedMaterialInterface = ifaceClass;
-    return ok;
-}
-
-b8 TypeChecker::validateInterfaceDispatchTables(TranslationUnit& unit, MVector<ParseError>& errors){
-    b8 ok = true;
-    for(ResolvedInterfaceDispatchTable& table : unit.interfaceDispatchTables){
-        const InterfaceDecl* iface = m_symbols.findInterface(table.interfaceName);
-        if(!iface || !iface->templateParams.empty()){
-            reportError(errors, SourceSpan{1u, 1u, 0u}, "interface dispatch table target must name a non-generic declared 'interface'");
-            ok = false;
-            continue;
-        }
-        table.iface = iface;
-
-        TypeRef ifaceRef(m_arena);
-        ifaceRef.name = iface->name;
-
-        HashSet<u32, MetaArena> seenDispatchIds(m_arena);
-        for(const ResolvedInterfaceDispatchEntry& entry : table.entries){
-            if(!seenDispatchIds.insert(entry.dispatchId).second){
-                reportError(errors, entry.implClass ? entry.implClass->span : iface->span, "duplicate dispatch ID in interface dispatch table");
-                ok = false;
-            }
-            const ClassDecl* cls = entry.implClass;
-            if(!cls || cls->isAbstract || !cls->templateParams.empty()){
-                reportError(errors, cls ? cls->span : iface->span, "interface dispatch implementation must be a concrete non-generic class");
-                ok = false;
-                continue;
-            }
-            TypeRef clsRef(m_arena);
-            clsRef.name = cls->name;
-            if(!classImplementsInterface(*cls, &clsRef, ifaceRef)){
-                reportError(errors, cls->span, "class in interface dispatch table does not implement the target interface");
-                ok = false;
-            }
-            else{
-                MVector<const MethodDecl*> matchedOverrideImpls(m_arena);
-                if(!validateClassImplementsInterfaceMethods(*cls, ifaceRef, "class in interface dispatch table does not implement required interface method", matchedOverrideImpls, errors))
-                    ok = false;
-            }
-            if(!__hidden_adhd_type_checker_call::HasPublicDefaultConstructor(*cls)){
-                reportError(errors, cls->span, "class in interface dispatch table must be default-constructible");
-                ok = false;
-            }
-        }
-    }
-    return ok;
-}
-
-b8 TypeChecker::checkGpuDispatchInterfaceCall(
-    const b8 isMutationTarget,
-    ClassDecl* ownerClass,
-    const Span<ScopedVarInfo> scope,
-    MethodDecl& method,
-    Expr& expr,
-    MVector<ParseError>& errors
-){
-    expr.isBuiltinCall = true;
-    expr.gpuKernelCallKind = Expr::GpuKernelCallKind::DispatchInterface;
-    expr.isGpuGraphLaunch = false;
-    expr.resolvedDispatchInterface = nullptr;
-    expr.resolvedDispatchImplClass = nullptr;
-    expr.resolvedCallee = nullptr;
-
-    b8 ok = true;
-    if(isMutationTarget){
-        reportError(errors, expr.span, "cannot mutate or pass temporary rvalue return value to a 'mut' target");
-        ok = false;
-    }
-
-    Expr* memberExpr = expr.lhs;
-    Expr* innerCall = memberExpr ? memberExpr->lhs : nullptr;
-    if(!memberExpr || !innerCall || memberExpr->text.empty()){
-        reportError(errors, expr.span, "invalid 'GpuDispatchInterface' call syntax");
-        return false;
-    }
-
-    if(innerCall->callTemplateArgs.size() != 1u || !innerCall->callTemplateArgs[0].type){
-        reportError(errors, innerCall->span, "'GpuDispatchInterface<IInterface>(dispatchId, fallback)' requires exactly 1 non-generic 'interface' type argument");
-        return false;
-    }
-
-    const TypeRef* unwrappedIface = m_symbols.unwrapTypeAlias(innerCall->callTemplateArgs[0].type);
-    const MStringView ifaceBase = m_symbols.resolveBaseTypeName(unwrappedIface ? unwrappedIface->name : innerCall->callTemplateArgs[0].type->name);
-    const InterfaceDecl* ifaceDecl = m_symbols.findInterface(ifaceBase);
-    if(!ifaceDecl || (unwrappedIface && !unwrappedIface->templateArgs.empty()) || !ifaceDecl->templateParams.empty()){
-        reportError(errors, innerCall->callTemplateArgs[0].type->span, "'GpuDispatchInterface<T>' type argument must name a non-generic declared 'interface'");
-        return false;
-    }
-    recordRequiredHeader("<global/gpu_interface_dispatch.h>");
-    if(m_activeUnit)
-        m_activeUnit->usesGpuInterfaceDispatch = true;
-    recordRequiredHeader(ifaceDecl->requiredHeader);
-
-    const usize methodArgCount = expr.arguments.size();
-    MVector<MStringView> argTypeHints(m_arena);
-    MVector<u8> argIsMutHints(m_arena);
-    buildCallArgHints(ownerClass, &method, expr.arguments, scope, argTypeHints, argIsMutHints);
-
-    MethodDecl* targetMethod = m_symbols.findInterfaceMethod(
-        unwrappedIface ? *unwrappedIface : *innerCall->callTemplateArgs[0].type,
-        memberExpr->text,
-        &methodArgCount,
-        0u,
-        argTypeHints,
-        argIsMutHints
-    );
-    if(!targetMethod){
-        reportError(errors, memberExpr->span, "unknown method on interface in 'GpuDispatchInterface'");
-        return false;
-    }
-    recordRequiredHeader(targetMethod->requiredHeader);
-
-    const b8 isVoidReturn = !targetMethod->returnType || targetMethod->returnType->name == BuiltinTypeSemantics::VoidTypeName();
-    const usize argCount = innerCall->arguments.size();
-    b8 isStateful = false;
-    if(isVoidReturn){
-        if(argCount == 3u){
-            isStateful = true;
-        }
-        else if(argCount != 1u || !innerCall->arguments[0]){
-            reportError(errors, innerCall->span, "'GpuDispatchInterface<IInterface>(dispatchId)' or '(dispatchId, stateBuf, byteOffset)' for 'void' methods expects 1 or 3 arguments");
-            return false;
-        }
-    }
-    else{
-        if(argCount == 4u){
-            isStateful = true;
-        }
-        else if(argCount != 2u || !innerCall->arguments[0] || !innerCall->arguments[1]){
-            reportError(errors, innerCall->span, "'GpuDispatchInterface<IInterface>(dispatchId, fallback)' or '(dispatchId, stateBuf, byteOffset, fallback)' for value-returning methods expects 2 or 4 arguments");
-            return false;
-        }
-    }
-
-    if(!isStateful && !targetMethod->isConst){
-        reportError(errors, memberExpr->span, "stateless 'GpuDispatchInterface' requires a 'const' interface method; pass a mutable state buffer for mutating methods");
-        ok = false;
-    }
-
-    if(!checkExpr(false, ownerClass, scope, method, *innerCall->arguments[0], errors))
-        ok = false;
-    const MStringView idBase = inferExprBaseType(ownerClass, &method, *innerCall->arguments[0], scope);
-    if(!idBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(idBase) && FindTemplateParam(ownerClass, &method, idBase) == nullptr){
-        reportError(errors, innerCall->arguments[0]->span, "'GpuDispatchInterface' dispatchId must be an integer scalar");
-        ok = false;
-    }
-
-    expr.isGpuDispatchInterfaceStateful = isStateful;
-    expr.isGpuDispatchInterfaceMutable = false;
-
-    if(isStateful){
-        Expr* stateBufArg = innerCall->arguments[1];
-        Expr* byteOffsetArg = innerCall->arguments[2];
-        const b8 needsMutState = !targetMethod->isConst;
-        if(!stateBufArg || !checkExpr(needsMutState, ownerClass, scope, method, *stateBufArg, errors))
-            ok = false;
-        if(!byteOffsetArg || !checkExpr(false, ownerClass, scope, method, *byteOffsetArg, errors))
-            ok = false;
-        if(byteOffsetArg){
-            const MStringView offBase = inferExprBaseType(ownerClass, &method, *byteOffsetArg, scope);
-            if(!offBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(offBase) && FindTemplateParam(ownerClass, &method, offBase) == nullptr){
-                reportError(errors, byteOffsetArg->span, "'GpuDispatchInterface' state byteOffset must be an integer scalar");
-                ok = false;
-            }
-        }
-        if(stateBufArg){
-            const TypeRef* sbTypeRef = nullptr;
-            const MStringView sbBase = inferExprBaseType(ownerClass, &method, *stateBufArg, scope, &sbTypeRef);
-            const TypeRef* sbUnwrapped = sbTypeRef ? m_symbols.unwrapTypeAlias(sbTypeRef) : nullptr;
-            const MStringView effSbBase = sbUnwrapped ? m_symbols.resolveBaseTypeName(sbUnwrapped->name) : sbBase;
-            const b8 isRawRo = (effSbBase == "GpuRawBuffer");
-            const b8 isRawRw = (effSbBase == "GpuRWRawBuffer");
-            b8 isByteSeq = false;
-            if(effSbBase == "Span" || DoesImplicitConversionPropagateFirstTypeArg(effSbBase, "Span")){
-                const TypeRef* elemType = (sbUnwrapped && !sbUnwrapped->templateArgs.empty() && sbUnwrapped->templateArgs[0].type)
-                    ? m_symbols.unwrapTypeAlias(sbUnwrapped->templateArgs[0].type)
-                    : nullptr;
-                const MStringView elemBase = elemType ? m_symbols.resolveBaseTypeName(elemType->name) : MStringView{};
-                isByteSeq = (elemBase == BuiltinTypeSemantics::ByteScalarTypeName());
-            }
-            if(!isRawRo && !isRawRw && !isByteSeq){
-                reportError(errors, stateBufArg->span, "'GpuDispatchInterface' stateBuf must be 'GpuRawBuffer', 'GpuRWRawBuffer', 'Span<u8>', or a contiguous 'u8' sequence");
-                ok = false;
-            }
-            recordRequiredHeader("<global/gpu_span.h>");
-            if(needsMutState){
-                if(isRawRo){
-                    reportError(errors, stateBufArg->span, "calling non-'const' method via 'GpuDispatchInterface' requires a mutable 'GpuRWRawBuffer', 'Span<u8>', or 'Vector<u8>' state buffer");
-                    ok = false;
-                }
-                else if(isRawRw && isConstGpuHandleFieldExpr(ownerClass, method, *stateBufArg, scope)){
-                    reportError(errors, stateBufArg->span, "cannot mutate interface state through a 'const' 'GpuRWRawBuffer' field");
-                    ok = false;
-                }
-                expr.isGpuDispatchInterfaceMutable = true;
-            }
-        }
-    }
-
-    if(!isVoidReturn){
-        Expr* fallbackArg = isStateful ? innerCall->arguments[3] : innerCall->arguments[1];
-        if(!fallbackArg){
-            reportError(errors, innerCall->span, "'GpuDispatchInterface' fallback argument is required");
-            return false;
-        }
-        MethodDecl fallbackWrapper(m_arena);
-        fallbackWrapper.name = targetMethod->name;
-        fallbackWrapper.span = targetMethod->span;
-        ParamDecl fbParam;
-        fbParam.mode = ParamPassingMode::Const;
-        fbParam.type = targetMethod->returnType;
-        fbParam.name = "__fallback";
-        fbParam.span = fallbackArg->span;
-        fallbackWrapper.params.push_back(fbParam);
-        fallbackWrapper.minArgCount = 1u;
-
-        MVector<Expr*> fbArgs(m_arena);
-        fbArgs.push_back(fallbackArg);
-        if(!CallableArgumentChecker(*this).check(
-            ownerClass,
-            scope,
-            method,
-            fbArgs,
-            errors,
-            &fallbackWrapper,
-            nullptr,
-            nullptr,
-            nullptr,
-            true,
-            true,
-            {},
-            nullptr,
-            nullptr,
-            memberExpr->text
-        ))
-            ok = false;
-    }
-
-    if(!CallableArgumentChecker(*this).check(
-        ownerClass,
-        scope,
-        method,
-        expr.arguments,
-        errors,
-        targetMethod,
-        nullptr,
-        unwrappedIface ? unwrappedIface : innerCall->callTemplateArgs[0].type,
-        nullptr,
-        true,
-        true,
-        expr.callTemplateArgs,
-        nullptr,
-        nullptr,
-        memberExpr->text
-    ))
-        ok = false;
-
-    expr.resolvedDispatchInterface = ifaceDecl;
-    expr.resolvedCallee = targetMethod;
-    expr.cachedTypeRef = targetMethod->returnType;
-    expr.hasCachedTypeRef = true;
-    return ok;
-}
-
-b8 TypeChecker::checkCpuInterfaceRegistryCall(
-    const b8 isMutationTarget,
-    const Expr::GpuKernelCallKind::Enum callKind,
-    ClassDecl* ownerClass,
-    const Span<ScopedVarInfo> scope,
-    MethodDecl& method,
-    Expr& expr,
-    MVector<ParseError>& errors
-){
-    expr.isBuiltinCall = true;
-    expr.gpuKernelCallKind = callKind;
-    expr.isGpuGraphLaunch = false;
-    expr.resolvedDispatchInterface = nullptr;
-    expr.resolvedDispatchImplClass = nullptr;
-
-    b8 ok = true;
-    if(isMutationTarget){
-        reportError(errors, expr.span, "cannot mutate 'void' result");
-        ok = false;
-    }
-
-    const usize expectedTargs = (callKind == Expr::GpuKernelCallKind::RegisterCpuInterface) ? 2u : 1u;
-    if(expr.callTemplateArgs.size() != expectedTargs || !expr.callTemplateArgs[0].type || (expectedTargs == 2u && !expr.callTemplateArgs[1].type)){
-        reportError(
-            errors,
-            expr.span,
-            callKind == Expr::GpuKernelCallKind::RegisterCpuInterface
-                ? "'GpuRegisterCpuInterface<IInterface, ConcreteImpl>(dispatchId)' requires 2 type arguments"
-                : "CPU interface registry call requires 1 '<IInterface>' type argument"
-        );
-        return false;
-    }
-
-    const TypeRef* unwrappedIface = m_symbols.unwrapTypeAlias(expr.callTemplateArgs[0].type);
-    const MStringView ifaceBase = m_symbols.resolveBaseTypeName(unwrappedIface ? unwrappedIface->name : expr.callTemplateArgs[0].type->name);
-    const InterfaceDecl* ifaceDecl = m_symbols.findInterface(ifaceBase);
-    if(!ifaceDecl || (unwrappedIface && !unwrappedIface->templateArgs.empty()) || !ifaceDecl->templateParams.empty()){
-        reportError(errors, expr.callTemplateArgs[0].type->span, "CPU interface registry call requires a non-generic declared 'interface'");
-        return false;
-    }
-    if(ifaceDecl->isGpuOnly){
-        reportError(errors, expr.span, "cannot register a '[gpu_only]' interface in CPU dispatch registry");
-        ok = false;
-    }
-    recordRequiredHeader("<global/gpu_interface_dispatch.h>");
-    if(m_activeUnit)
-        m_activeUnit->usesGpuInterfaceDispatch = true;
-    recordRequiredHeader(ifaceDecl->requiredHeader);
-    expr.resolvedDispatchInterface = ifaceDecl;
-
-    if(callKind == Expr::GpuKernelCallKind::RegisterCpuInterface){
-        const TypeRef* unwrappedImpl = m_symbols.unwrapTypeAlias(expr.callTemplateArgs[1].type);
-        const MStringView implBase = m_symbols.resolveBaseTypeName(unwrappedImpl ? unwrappedImpl->name : expr.callTemplateArgs[1].type->name);
-        const ClassDecl* implCls = m_symbols.findClass(implBase);
-        if(!implCls || implCls->isAbstract || !implCls->templateParams.empty() || (unwrappedImpl && !unwrappedImpl->templateArgs.empty())){
-            reportError(errors, expr.callTemplateArgs[1].type->span, "'GpuRegisterCpuInterface' implementation type must be a concrete non-generic class");
-            return false;
-        }
-        if(!classImplementsInterface(*implCls, unwrappedImpl ? unwrappedImpl : expr.callTemplateArgs[1].type, unwrappedIface ? *unwrappedIface : *expr.callTemplateArgs[0].type)){
-            reportError(errors, expr.callTemplateArgs[1].type->span, "'GpuRegisterCpuInterface' implementation class does not implement the specified interface");
-            ok = false;
-        }
-        const b8 hasInstanceArg = (expr.arguments.size() == 2u);
-        if(!hasInstanceArg && !__hidden_adhd_type_checker_call::HasPublicDefaultConstructor(*implCls)){
-            reportError(errors, expr.callTemplateArgs[1].type->span, "'GpuRegisterCpuInterface' implementation class must be default-constructible when called without an instance");
-            ok = false;
-        }
-        if(implCls->isGpuOnly){
-            reportError(errors, expr.span, "cannot register a '[gpu_only]' implementation class in CPU dispatch registry");
-            ok = false;
-        }
-        recordRequiredHeader(implCls->requiredHeader);
-        expr.resolvedDispatchImplClass = implCls;
-    }
-
-    if(callKind == Expr::GpuKernelCallKind::RegisterCpuInterface){
-        if((expr.arguments.size() != 1u && expr.arguments.size() != 2u) || !expr.arguments[0] || (expr.arguments.size() == 2u && !expr.arguments[1])){
-            reportError(errors, expr.span, "'GpuRegisterCpuInterface<IInterface, ConcreteImpl>(dispatchId[, instance])' expects 1 or 2 arguments");
-            return false;
-        }
-        if(!checkExpr(false, ownerClass, scope, method, *expr.arguments[0], errors))
-            return false;
-        const MStringView idBase = inferExprBaseType(ownerClass, &method, *expr.arguments[0], scope);
-        if(!idBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(idBase) && FindTemplateParam(ownerClass, &method, idBase) == nullptr){
-            reportError(errors, expr.arguments[0]->span, "CPU interface dispatchId must be an integer scalar");
-            ok = false;
-        }
-        if(expr.arguments.size() == 2u){
-            if(!checkExpr(false, ownerClass, scope, method, *expr.arguments[1], errors))
-                return false;
-            if(expr.resolvedDispatchImplClass){
-                const MStringView instBase = inferExprBaseType(ownerClass, &method, *expr.arguments[1], scope);
-                if(!instBase.empty() && m_symbols.findClass(instBase) != expr.resolvedDispatchImplClass){
-                    reportError(errors, expr.arguments[1]->span, "'GpuRegisterCpuInterface' instance argument type does not match ConcreteImpl");
-                    ok = false;
-                }
-            }
-        }
-    }
-    else{
-        const usize expectedArgs = (callKind == Expr::GpuKernelCallKind::ClearCpuInterface) ? 0u : 1u;
-        if(expr.arguments.size() != expectedArgs){
-            reportError(
-                errors,
-                expr.span,
-                expectedArgs == 1u ? "expected 1 argument (dispatchId)" : "'GpuClearCpuInterface' takes 0 arguments"
-            );
-            return false;
-        }
-        if(expectedArgs == 1u){
-            if(!expr.arguments[0] || !checkExpr(false, ownerClass, scope, method, *expr.arguments[0], errors))
-                return false;
-            const MStringView idBase = inferExprBaseType(ownerClass, &method, *expr.arguments[0], scope);
-            if(!idBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(idBase) && FindTemplateParam(ownerClass, &method, idBase) == nullptr){
-                reportError(errors, expr.arguments[0]->span, "CPU interface dispatchId must be an integer scalar");
-                ok = false;
-            }
-        }
-    }
-
-    return ok;
-}
-
-b8 TypeChecker::checkInterfaceStateIntrinsicCall(
-    const b8 isMutationTarget,
-    const Expr::GpuKernelCallKind::Enum callKind,
-    ClassDecl* ownerClass,
-    const Span<ScopedVarInfo> scope,
-    MethodDecl& method,
-    Expr& expr,
-    MVector<ParseError>& errors
-){
-    expr.isBuiltinCall = true;
-    expr.gpuKernelCallKind = callKind;
-    expr.isGpuGraphLaunch = false;
-    expr.resolvedDispatchInterface = nullptr;
-    expr.resolvedDispatchImplClass = nullptr;
-
-    recordRequiredHeader("<global/span.h>");
-
-    b8 ok = true;
-    if(isMutationTarget){
-        reportError(errors, expr.span, "cannot mutate or pass temporary rvalue return value to a 'mut' target");
-        ok = false;
-    }
-
-    auto resolveValidStateImpl = [&](const TypeRef* const rawRef, const SourceSpan span) -> const ClassDecl*{
-        if(!rawRef)
-            return nullptr;
-        const TypeRef* unwrapped = m_symbols.unwrapTypeAlias(rawRef);
-        const TypeRef& eff = unwrapped ? *unwrapped : *rawRef;
-        const MStringView baseName = m_symbols.resolveBaseTypeName(eff.name);
-        if(FindTemplateParam(ownerClass, &method, baseName) != nullptr)
-            return nullptr;
-        const ClassDecl* implCls = m_symbols.findClass(baseName);
-        if(!implCls || !eff.templateArgs.empty() || !GpuPartitionAnalyzer::CanEmitInterfaceStateHelpers(*implCls, m_symbols)){
-            reportError(errors, span, "interface state intrinsic requires a concrete non-generic class implementing a GPU-compatible 'interface' with valid GPU scalar state fields");
-            ok = false;
-            return nullptr;
-        }
-        recordRequiredHeader(implCls->requiredHeader);
-        return implCls;
-    };
-
-    auto checkByteSeq = [&](Expr& arg, const b8 requireMut){
-        if(!checkExpr(requireMut, ownerClass, scope, method, arg, errors))
-            ok = false;
-        const TypeRef* actualRef = nullptr;
-        const MStringView actualBase = inferExprBaseType(ownerClass, &method, arg, scope, &actualRef);
-        if(actualBase.empty() || FindTemplateParam(ownerClass, &method, actualBase) != nullptr)
-            return;
-        const b8 validSeq = (actualBase == "Span") || DoesImplicitConversionPropagateFirstTypeArg(actualBase, "Span");
-        const TypeRef* seqUnwrapped = actualRef ? m_symbols.unwrapTypeAlias(actualRef) : nullptr;
-        const TypeRef* elemType = (seqUnwrapped && !seqUnwrapped->templateArgs.empty() && seqUnwrapped->templateArgs[0].type)
-            ? m_symbols.unwrapTypeAlias(seqUnwrapped->templateArgs[0].type)
-            : nullptr;
-        const MStringView elemBase = elemType ? m_symbols.resolveBaseTypeName(elemType->name) : MStringView{};
-        if(!validSeq || elemBase != BuiltinTypeSemantics::ByteScalarTypeName()){
-            reportError(
-                errors,
-                arg.span,
-                requireMut
-                    ? "interface state pack requires a mutable 'Span<u8>' or contiguous 'u8' sequence"
-                    : "interface state unpack requires a 'Span<u8>' or contiguous 'u8' sequence"
-            );
-            ok = false;
-        }
-    };
-
-    auto checkByteOffsetArg = [&](Expr& arg){
-        if(!checkExpr(false, ownerClass, scope, method, arg, errors))
-            ok = false;
-        const MStringView offBase = inferExprBaseType(ownerClass, &method, arg, scope);
-        if(!offBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(offBase) && FindTemplateParam(ownerClass, &method, offBase) == nullptr){
-            reportError(errors, arg.span, "interface state byteOffset must be an integer scalar");
-            ok = false;
-        }
-    };
-
-    if(callKind == Expr::GpuKernelCallKind::InterfaceStateByteSize){
-        if(expr.callTemplateArgs.size() != 1u || !expr.callTemplateArgs[0].type){
-            reportError(errors, expr.span, "'GpuInterfaceStateByteSize<Impl>()' requires 1 template type argument");
-            return false;
-        }
-        if(!expr.arguments.empty()){
-            reportError(errors, expr.span, "'GpuInterfaceStateByteSize<Impl>()' expects 0 arguments");
-            ok = false;
-        }
-        if(!checkTemplateArgTypes(errors, expr.callTemplateArgs, ownerClass, &method, expr.span, false))
-            ok = false;
-        expr.resolvedDispatchImplClass = resolveValidStateImpl(expr.callTemplateArgs[0].type, expr.callTemplateArgs[0].type->span);
-        return ok;
-    }
-
-    if(callKind == Expr::GpuKernelCallKind::PackInterfaceState){
-        if(expr.arguments.size() != 2u && expr.arguments.size() != 3u){
-            reportError(errors, expr.span, "'GpuPackInterfaceState(instance, outBytes[, byteOffset])' expects 2 or 3 arguments");
-            return false;
-        }
-        if(!expr.arguments[0] || !checkExpr(false, ownerClass, scope, method, *expr.arguments[0], errors))
-            ok = false;
-        if(expr.arguments[0]){
-            const TypeRef* argRef = nullptr;
-            if(inferExprBaseType(ownerClass, &method, *expr.arguments[0], scope, &argRef).empty())
-                argRef = nullptr;
-            const TypeRef* instRef = argRef;
-            if(!expr.callTemplateArgs.empty() && expr.callTemplateArgs[0].type){
-                const TypeRef* const explicitRef = expr.callTemplateArgs[0].type;
-                if(argRef && !TypeComparator(m_symbols).areEquivalentIgnoringRefMode(argRef, explicitRef)){
-                    reportError(errors, expr.arguments[0]->span, "'GpuPackInterfaceState<ConcreteImpl>' instance argument type does not match explicit template argument");
-                    ok = false;
-                }
-                instRef = explicitRef;
-            }
-            expr.resolvedDispatchImplClass = resolveValidStateImpl(instRef, expr.arguments[0]->span);
-        }
-        if(expr.arguments[1])
-            checkByteSeq(*expr.arguments[1], true);
-        if(expr.arguments.size() == 3u && expr.arguments[2])
-            checkByteOffsetArg(*expr.arguments[2]);
-        return ok;
-    }
-
-    if(expr.arguments.size() != 3u || !expr.arguments[0] || !expr.arguments[1] || !expr.arguments[2]){
-        reportError(errors, expr.span, "'GpuUnpackInterfaceState(inBytes, byteOffset, out instance)' expects 3 arguments");
-        return false;
-    }
-    checkByteSeq(*expr.arguments[0], false);
-    checkByteOffsetArg(*expr.arguments[1]);
-    if(!checkExpr(true, ownerClass, scope, method, *expr.arguments[2], errors))
-        ok = false;
-    const TypeRef* outRef = nullptr;
-    if(inferExprBaseType(ownerClass, &method, *expr.arguments[2], scope, &outRef).empty())
-        outRef = nullptr;
-    expr.resolvedDispatchImplClass = resolveValidStateImpl(outRef, expr.arguments[2]->span);
-    return ok;
-}
-
-b8 TypeChecker::checkMaterialHostIntrinsicCall(
-    const b8 isMutationTarget,
-    const Expr::MaterialIntrinsicKind::Enum intrinsicKind,
-    ClassDecl* ownerClass,
-    const Span<ScopedVarInfo> scope,
-    MethodDecl& method,
-    Expr& expr,
-    MVector<ParseError>& errors
-){
-    expr.isBuiltinCall = true;
-    expr.materialIntrinsicKind = intrinsicKind;
-    expr.resolvedGpuKernel = nullptr;
-    expr.resolvedGpuPipeline = nullptr;
-    expr.resolvedMaterialInterface = nullptr;
-
-    recordRequiredHeader("<global/span.h>");
-    recordRequiredHeader("<global/optional.h>");
-
-    b8 ok = true;
-    if(isMutationTarget){
-        reportError(errors, expr.span, "cannot mutate or pass temporary rvalue return value to a 'mut' target");
-        ok = false;
-    }
-
-    auto resolveConcreteMaterialClass = [&](const TypeRef* const rawTypeRef, const SourceSpan span, const b8 allowPatch, const b8 requirePatchOnly) -> ClassDecl*{
-        if(!rawTypeRef)
-            return nullptr;
-        const TypeRef* unwrapped = m_symbols.unwrapTypeAlias(rawTypeRef);
-        const TypeRef& eff = unwrapped ? *unwrapped : *rawTypeRef;
-        const MStringView baseName = m_symbols.resolveBaseTypeName(eff.name);
-        if(FindTemplateParam(ownerClass, &method, baseName) != nullptr)
-            return nullptr;
-        ClassDecl* cls = m_symbols.findClass(baseName);
-        const b8 validKind = cls && eff.templateArgs.empty() && (
-            requirePatchOnly
-                ? cls->isMaterialInterfacePatch
-                : (cls->isMaterialInterface || (allowPatch && cls->isMaterialInterfacePatch))
-        );
-        if(!validKind){
-            reportError(
-                errors,
-                span,
-                requirePatchOnly
-                    ? "material intrinsic requires a non-generic generated '<MaterialInterface>Patch' type"
-                    : (allowPatch
-                        ? "material intrinsic requires a material interface or '<MaterialInterface>Patch' type"
-                        : "material intrinsic requires a material interface type")
-            );
-            ok = false;
-            return nullptr;
-        }
-        return cls;
-    };
-
-    auto checkByteSpanArg = [&](Expr& arg, const b8 requireMut){
-        if(!checkExpr(requireMut, ownerClass, scope, method, arg, errors))
-            ok = false;
-        const TypeRef* actualRef = nullptr;
-        const MStringView actualBase = inferExprBaseType(ownerClass, &method, arg, scope, &actualRef);
-        if(actualBase.empty() || FindTemplateParam(ownerClass, &method, actualBase) != nullptr)
-            return;
-        const b8 validSeq = (actualBase == "Span") || DoesImplicitConversionPropagateFirstTypeArg(actualBase, "Span");
-        const TypeRef* seqUnwrapped = actualRef ? m_symbols.unwrapTypeAlias(actualRef) : nullptr;
-        const TypeRef* elemType = (seqUnwrapped && !seqUnwrapped->templateArgs.empty() && seqUnwrapped->templateArgs[0].type)
-            ? m_symbols.unwrapTypeAlias(seqUnwrapped->templateArgs[0].type)
-            : nullptr;
-        const MStringView elemBase = elemType ? m_symbols.resolveBaseTypeName(elemType->name) : MStringView{};
-        if(!validSeq || elemBase != "u8"){
-            reportError(
-                errors,
-                arg.span,
-                requireMut
-                    ? "material packing intrinsic requires a mutable 'Span<u8>' or contiguous 'u8' sequence"
-                    : "material unpacking intrinsic requires a 'Span<u8>' or contiguous 'u8' sequence"
-            );
-            ok = false;
-        }
-    };
-
-    switch(intrinsicKind){
-    case Expr::MaterialIntrinsicKind::LayoutHash:
-    case Expr::MaterialIntrinsicKind::ConstantByteSize:
-    case Expr::MaterialIntrinsicKind::MutableByteSize:{
-        if(expr.callTemplateArgs.size() != 1u || !expr.callTemplateArgs[0].type){
-            reportError(errors, expr.span, "material layout query intrinsic requires exactly 1 template type argument");
-            return false;
-        }
-        if(!expr.arguments.empty()){
-            reportError(errors, expr.span, "material layout query intrinsic expects 0 arguments");
-            ok = false;
-        }
-        if(!checkTemplateArgTypes(errors, expr.callTemplateArgs, ownerClass, &method, expr.span, false))
-            ok = false;
-        const b8 allowPatch = (intrinsicKind != Expr::MaterialIntrinsicKind::ConstantByteSize);
-        expr.resolvedMaterialInterface = resolveConcreteMaterialClass(expr.callTemplateArgs[0].type, expr.callTemplateArgs[0].type->span, allowPatch, false);
-        return ok;
-    }
-    case Expr::MaterialIntrinsicKind::PackConstant:
-    case Expr::MaterialIntrinsicKind::PackMutable:{
-        if(!expr.callTemplateArgs.empty()){
-            reportError(errors, expr.span, "material packing intrinsic does not take explicit template arguments");
-            ok = false;
-        }
-        if(expr.arguments.size() != 2u || !expr.arguments[0] || !expr.arguments[1]){
-            reportError(errors, expr.span, "material packing intrinsic expects 2 arguments: (material, outBytes)");
-            return false;
-        }
-        if(!checkExpr(false, ownerClass, scope, method, *expr.arguments[0], errors))
-            ok = false;
-        const TypeRef* matTypeRef = nullptr;
-        if(inferExprBaseType(ownerClass, &method, *expr.arguments[0], scope, &matTypeRef).empty())
-            matTypeRef = nullptr;
-        expr.resolvedMaterialInterface = resolveConcreteMaterialClass(matTypeRef, expr.arguments[0]->span, false, false);
-        checkByteSpanArg(*expr.arguments[1], true);
-        return ok;
-    }
-    case Expr::MaterialIntrinsicKind::UnpackConstant:
-    case Expr::MaterialIntrinsicKind::UnpackMutable:{
-        if(!expr.callTemplateArgs.empty()){
-            reportError(errors, expr.span, "material unpacking intrinsic does not take explicit template arguments");
-            ok = false;
-        }
-        if(expr.arguments.size() != 2u || !expr.arguments[0] || !expr.arguments[1]){
-            reportError(errors, expr.span, "material unpacking intrinsic expects 2 arguments: (inBytes, mut material)");
-            return false;
-        }
-        checkByteSpanArg(*expr.arguments[0], false);
-        if(!checkExpr(true, ownerClass, scope, method, *expr.arguments[1], errors))
-            ok = false;
-        const TypeRef* matTypeRef = nullptr;
-        if(inferExprBaseType(ownerClass, &method, *expr.arguments[1], scope, &matTypeRef).empty())
-            matTypeRef = nullptr;
-        expr.resolvedMaterialInterface = resolveConcreteMaterialClass(matTypeRef, expr.arguments[1]->span, false, false);
-        return ok;
-    }
-    case Expr::MaterialIntrinsicKind::PackMutablePatch:{
-        if(!expr.callTemplateArgs.empty()){
-            reportError(errors, expr.span, "'MaterialPackMutablePatch' does not take explicit template arguments");
-            ok = false;
-        }
-        if(expr.arguments.size() != 3u || !expr.arguments[0] || !expr.arguments[1] || !expr.arguments[2]){
-            reportError(errors, expr.span, "'MaterialPackMutablePatch' expects 3 arguments: (patch, outBytes, outMask)");
-            return false;
-        }
-        if(!checkExpr(false, ownerClass, scope, method, *expr.arguments[0], errors))
-            ok = false;
-        const TypeRef* patchTypeRef = nullptr;
-        if(inferExprBaseType(ownerClass, &method, *expr.arguments[0], scope, &patchTypeRef).empty())
-            patchTypeRef = nullptr;
-        expr.resolvedMaterialInterface = resolveConcreteMaterialClass(patchTypeRef, expr.arguments[0]->span, true, true);
-        checkByteSpanArg(*expr.arguments[1], true);
-        checkByteSpanArg(*expr.arguments[2], true);
-        return ok;
-    }
-    default:
-        return false;
-    }
-}
-
 b8 TypeChecker::checkGpuHostIntrinsicCall(
     const b8 isMutationTarget,
     const Expr::GpuKernelCallKind::Enum callKind,
@@ -3269,6 +2476,594 @@ b8 TypeChecker::checkGpuHostIntrinsicCall(
     return ok;
 }
 
+b8 TypeChecker::checkGpuLoadMaterialCall(
+    const b8 isMutationTarget,
+    ClassDecl* ownerClass,
+    const Span<ScopedVarInfo> scope,
+    MethodDecl& method,
+    Expr& expr,
+    MVector<ParseError>& errors
+){
+    expr.isBuiltinCall = true;
+    expr.gpuKernelCallKind = Expr::GpuKernelCallKind::LoadMaterial;
+    expr.isGpuGraphLaunch = false;
+    expr.resolvedGpuKernel = nullptr;
+    expr.resolvedGpuPipeline = nullptr;
+    expr.resolvedMaterialInterface = nullptr;
+
+    b8 ok = true;
+    if(isMutationTarget){
+        reportError(errors, expr.span, "cannot mutate or pass temporary rvalue return value to a 'mut' target");
+        ok = false;
+    }
+
+    if(expr.callTemplateArgs.size() != 1u || !expr.callTemplateArgs[0].type){
+        reportError(errors, expr.span, "'GpuLoadMaterial<MaterialInterface>(...)' requires exactly 1 material interface type argument");
+        return false;
+    }
+
+    const TypeRef* unwrappedIface = m_symbols.unwrapTypeAlias(expr.callTemplateArgs[0].type);
+    const MStringView ifaceBase = m_symbols.resolveBaseTypeName(unwrappedIface ? unwrappedIface->name : expr.callTemplateArgs[0].type->name);
+    ClassDecl* ifaceClass = m_symbols.findClass(ifaceBase);
+    if(!ifaceClass || !ifaceClass->isMaterialInterface || (unwrappedIface && !unwrappedIface->templateArgs.empty())){
+        reportError(errors, expr.callTemplateArgs[0].type->span, "'GpuLoadMaterial<T>' type argument must name a material interface: a plain, non-generic class containing only public '[material_constant]' or '[material_mutable]' block fields without initializers");
+        return false;
+    }
+
+    ExtractedMaterialInterface extracted(m_arena);
+    if(!MaterialMetadataExtractor::ExtractInterface(*ifaceClass, m_symbols, m_arena, extracted, errors))
+        return false;
+
+    if(expr.arguments.empty() || expr.arguments.size() > 2u){
+        reportError(errors, expr.span, "'GpuLoadMaterial' expects 1 or 2 arguments: (material) or (material, instance)");
+        return false;
+    }
+    if(expr.arguments.size() == 2u && !extracted.hasMutableBlocks){
+        reportError(errors, expr.span, "'GpuLoadMaterial<...>(material, instance)' 2-argument form requires a material interface with at least one '[material_mutable]' block");
+        ok = false;
+    }
+
+    for(Expr* arg : expr.arguments){
+        if(!arg || !checkExpr(false, ownerClass, scope, method, *arg, errors))
+            ok = false;
+    }
+
+    MaterialMetadataExtractor::ResolvedMaterialBindings bindings;
+    MStringView bindErr;
+    if(!MaterialMetadataExtractor::ResolveMaterialBindings(m_symbols, bindings, &bindErr)){
+        reportError(errors, expr.span, bindErr);
+        return false;
+    }
+
+    if(!expr.arguments.empty() && expr.arguments[0]){
+        const MStringView arg0Base = inferExprBaseType(ownerClass, &method, *expr.arguments[0], scope);
+        if(arg0Base != bindings.contextClass->name){
+            MString msg("'GpuLoadMaterial' first argument must have '[material_context]' type '", m_arena);
+            msg.append(bindings.contextClass->name.data(), bindings.contextClass->name.size()).push_back('\'');
+            reportError(errors, expr.arguments[0]->span, MStringView(msg.data(), msg.size()));
+            ok = false;
+        }
+    }
+    if(expr.arguments.size() == 2u && expr.arguments[1]){
+        if(!bindings.instanceClass){
+            reportError(errors, expr.span, "'GpuLoadMaterial<...>(material, instance)' requires a '[material_instance]' class declaration in scope");
+            ok = false;
+        }
+        else{
+            const MStringView arg1Base = inferExprBaseType(ownerClass, &method, *expr.arguments[1], scope);
+            if(arg1Base != bindings.instanceClass->name){
+                MString msg("'GpuLoadMaterial' second argument must have '[material_instance]' type '", m_arena);
+                msg.append(bindings.instanceClass->name.data(), bindings.instanceClass->name.size()).push_back('\'');
+                reportError(errors, expr.arguments[1]->span, MStringView(msg.data(), msg.size()));
+                ok = false;
+            }
+        }
+    }
+
+    for(const ExtractedMaterialBlock& blk : extracted.blocks){
+        for(const ExtractedMaterialField& field : blk.fields){
+            b8 ambiguous = false;
+            MethodDecl* loader = MaterialMetadataExtractor::FindMaterialFieldLoader(m_symbols, bindings, blk.blockClass, field.fieldType, &ambiguous);
+            if(!loader){
+                MString msg(ambiguous ? "'GpuLoadMaterial' found ambiguous field loaders for '" : "'GpuLoadMaterial' requires a matching field loader for '", m_arena);
+                msg.append(blk.name.data(), blk.name.size()).push_back('.');
+                msg.append(field.name.data(), field.name.size()).push_back('\'');
+                reportError(errors, expr.span, MStringView(msg.data(), msg.size()));
+                ok = false;
+                break;
+            }
+            loader->isMaterialLoader = true;
+        }
+    }
+    if(extracted.hasMutableBlocks && expr.arguments.size() == 1u){
+        if(!bindings.instanceLoader){
+            reportError(errors, expr.span, bindings.ambiguousInstanceLoader
+                ? "'GpuLoadMaterial' found ambiguous instance loaders for '[material_context]' to '[material_instance]'"
+                : "'GpuLoadMaterial' 1-argument mutable load requires a function returning '[material_instance]' from '[material_context]'");
+            ok = false;
+        }
+        else
+            bindings.instanceLoader->isMaterialLoader = true;
+    }
+
+    expr.resolvedMaterialInterface = ifaceClass;
+    return ok;
+}
+
+b8 TypeChecker::checkGpuDispatchInterfaceCall(
+    const b8 isMutationTarget,
+    ClassDecl* ownerClass,
+    const Span<ScopedVarInfo> scope,
+    MethodDecl& method,
+    Expr& expr,
+    MVector<ParseError>& errors
+){
+    expr.isBuiltinCall = true;
+    expr.gpuKernelCallKind = Expr::GpuKernelCallKind::DispatchInterface;
+    expr.isGpuGraphLaunch = false;
+    expr.resolvedDispatchInterface = nullptr;
+    expr.resolvedDispatchImplClass = nullptr;
+    expr.resolvedCallee = nullptr;
+
+    b8 ok = true;
+    if(isMutationTarget){
+        reportError(errors, expr.span, "cannot mutate or pass temporary rvalue return value to a 'mut' target");
+        ok = false;
+    }
+
+    Expr* memberExpr = expr.lhs;
+    Expr* innerCall = memberExpr ? memberExpr->lhs : nullptr;
+    if(!memberExpr || !innerCall || memberExpr->text.empty()){
+        reportError(errors, expr.span, "invalid 'GpuDispatchInterface' call syntax");
+        return false;
+    }
+
+    if(innerCall->callTemplateArgs.size() != 1u || !innerCall->callTemplateArgs[0].type){
+        reportError(errors, innerCall->span, "'GpuDispatchInterface<IInterface>(dispatchId, fallback)' requires exactly 1 non-generic 'interface' type argument");
+        return false;
+    }
+
+    const TypeRef* unwrappedIface = m_symbols.unwrapTypeAlias(innerCall->callTemplateArgs[0].type);
+    const MStringView ifaceBase = m_symbols.resolveBaseTypeName(unwrappedIface ? unwrappedIface->name : innerCall->callTemplateArgs[0].type->name);
+    const InterfaceDecl* ifaceDecl = m_symbols.findInterface(ifaceBase);
+    if(!ifaceDecl || (unwrappedIface && !unwrappedIface->templateArgs.empty()) || !ifaceDecl->templateParams.empty()){
+        reportError(errors, innerCall->callTemplateArgs[0].type->span, "'GpuDispatchInterface<T>' type argument must name a non-generic declared 'interface'");
+        return false;
+    }
+    recordRequiredHeader("<global/gpu_interface_dispatch.h>");
+    if(m_activeUnit)
+        m_activeUnit->usesGpuInterfaceDispatch = true;
+    recordRequiredHeader(ifaceDecl->requiredHeader);
+
+    const usize methodArgCount = expr.arguments.size();
+    MVector<MStringView> argTypeHints(m_arena);
+    MVector<u8> argIsMutHints(m_arena);
+    buildCallArgHints(ownerClass, &method, expr.arguments, scope, argTypeHints, argIsMutHints);
+
+    MethodDecl* targetMethod = m_symbols.findInterfaceMethod(
+        unwrappedIface ? *unwrappedIface : *innerCall->callTemplateArgs[0].type,
+        memberExpr->text,
+        &methodArgCount,
+        0u,
+        argTypeHints,
+        argIsMutHints
+    );
+    if(!targetMethod){
+        reportError(errors, memberExpr->span, "unknown method on interface in 'GpuDispatchInterface'");
+        return false;
+    }
+    recordRequiredHeader(targetMethod->requiredHeader);
+
+    const b8 isVoidReturn = !targetMethod->returnType || targetMethod->returnType->name == BuiltinTypeSemantics::VoidTypeName();
+    const usize argCount = innerCall->arguments.size();
+    b8 isStateful = false;
+    if(isVoidReturn){
+        if(argCount == 3u){
+            isStateful = true;
+        }
+        else if(argCount != 1u || !innerCall->arguments[0]){
+            reportError(errors, innerCall->span, "'GpuDispatchInterface<IInterface>(dispatchId)' or '(dispatchId, stateBuf, byteOffset)' for 'void' methods expects 1 or 3 arguments");
+            return false;
+        }
+    }
+    else{
+        if(argCount == 4u){
+            isStateful = true;
+        }
+        else if(argCount != 2u || !innerCall->arguments[0] || !innerCall->arguments[1]){
+            reportError(errors, innerCall->span, "'GpuDispatchInterface<IInterface>(dispatchId, fallback)' or '(dispatchId, stateBuf, byteOffset, fallback)' for value-returning methods expects 2 or 4 arguments");
+            return false;
+        }
+    }
+
+    if(!isStateful && !targetMethod->isConst){
+        reportError(errors, memberExpr->span, "stateless 'GpuDispatchInterface' requires a 'const' interface method; pass a mutable state buffer for mutating methods");
+        ok = false;
+    }
+
+    if(!checkExpr(false, ownerClass, scope, method, *innerCall->arguments[0], errors))
+        ok = false;
+    const MStringView idBase = inferExprBaseType(ownerClass, &method, *innerCall->arguments[0], scope);
+    if(!idBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(idBase) && FindTemplateParam(ownerClass, &method, idBase) == nullptr){
+        reportError(errors, innerCall->arguments[0]->span, "'GpuDispatchInterface' dispatchId must be an integer scalar");
+        ok = false;
+    }
+
+    expr.isGpuDispatchInterfaceStateful = isStateful;
+    expr.isGpuDispatchInterfaceMutable = false;
+
+    if(isStateful){
+        Expr* stateBufArg = innerCall->arguments[1];
+        Expr* byteOffsetArg = innerCall->arguments[2];
+        const b8 needsMutState = !targetMethod->isConst;
+        if(!stateBufArg || !checkExpr(needsMutState, ownerClass, scope, method, *stateBufArg, errors))
+            ok = false;
+        if(!byteOffsetArg || !checkExpr(false, ownerClass, scope, method, *byteOffsetArg, errors))
+            ok = false;
+        if(byteOffsetArg){
+            const MStringView offBase = inferExprBaseType(ownerClass, &method, *byteOffsetArg, scope);
+            if(!offBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(offBase) && FindTemplateParam(ownerClass, &method, offBase) == nullptr){
+                reportError(errors, byteOffsetArg->span, "'GpuDispatchInterface' state byteOffset must be an integer scalar");
+                ok = false;
+            }
+        }
+        if(stateBufArg){
+            const TypeRef* sbTypeRef = nullptr;
+            const MStringView sbBase = inferExprBaseType(ownerClass, &method, *stateBufArg, scope, &sbTypeRef);
+            const TypeRef* sbUnwrapped = sbTypeRef ? m_symbols.unwrapTypeAlias(sbTypeRef) : nullptr;
+            const MStringView effSbBase = sbUnwrapped ? m_symbols.resolveBaseTypeName(sbUnwrapped->name) : sbBase;
+            const b8 isRawRo = (effSbBase == "GpuRawBuffer");
+            const b8 isRawRw = (effSbBase == "GpuRWRawBuffer");
+            b8 isByteSeq = false;
+            if(effSbBase == "Span" || DoesImplicitConversionPropagateFirstTypeArg(effSbBase, "Span")){
+                const TypeRef* elemType = (sbUnwrapped && !sbUnwrapped->templateArgs.empty() && sbUnwrapped->templateArgs[0].type)
+                    ? m_symbols.unwrapTypeAlias(sbUnwrapped->templateArgs[0].type)
+                    : nullptr;
+                const MStringView elemBase = elemType ? m_symbols.resolveBaseTypeName(elemType->name) : MStringView{};
+                isByteSeq = (elemBase == BuiltinTypeSemantics::ByteScalarTypeName());
+            }
+            if(!isRawRo && !isRawRw && !isByteSeq){
+                reportError(errors, stateBufArg->span, "'GpuDispatchInterface' stateBuf must be 'GpuRawBuffer', 'GpuRWRawBuffer', 'Span<u8>', or a contiguous 'u8' sequence");
+                ok = false;
+            }
+            recordRequiredHeader("<global/gpu_span.h>");
+            if(needsMutState){
+                if(isRawRo){
+                    reportError(errors, stateBufArg->span, "calling non-'const' method via 'GpuDispatchInterface' requires a mutable 'GpuRWRawBuffer', 'Span<u8>', or 'Vector<u8>' state buffer");
+                    ok = false;
+                }
+                else if(isRawRw && isConstGpuHandleFieldExpr(ownerClass, method, *stateBufArg, scope)){
+                    reportError(errors, stateBufArg->span, "cannot mutate interface state through a 'const' 'GpuRWRawBuffer' field");
+                    ok = false;
+                }
+                expr.isGpuDispatchInterfaceMutable = true;
+            }
+        }
+    }
+
+    if(!isVoidReturn){
+        Expr* fallbackArg = isStateful ? innerCall->arguments[3] : innerCall->arguments[1];
+        if(!fallbackArg){
+            reportError(errors, innerCall->span, "'GpuDispatchInterface' fallback argument is required");
+            return false;
+        }
+        MethodDecl fallbackWrapper(m_arena);
+        fallbackWrapper.name = targetMethod->name;
+        fallbackWrapper.span = targetMethod->span;
+        ParamDecl fbParam;
+        fbParam.mode = ParamPassingMode::Const;
+        fbParam.type = targetMethod->returnType;
+        fbParam.name = "__fallback";
+        fbParam.span = fallbackArg->span;
+        fallbackWrapper.params.push_back(fbParam);
+        fallbackWrapper.minArgCount = 1u;
+
+        MVector<Expr*> fbArgs(m_arena);
+        fbArgs.push_back(fallbackArg);
+        if(!CallableArgumentChecker(*this).check(
+            ownerClass,
+            scope,
+            method,
+            fbArgs,
+            errors,
+            &fallbackWrapper,
+            nullptr,
+            nullptr,
+            nullptr,
+            true,
+            true,
+            {},
+            nullptr,
+            nullptr,
+            memberExpr->text
+        ))
+            ok = false;
+    }
+
+    if(!CallableArgumentChecker(*this).check(
+        ownerClass,
+        scope,
+        method,
+        expr.arguments,
+        errors,
+        targetMethod,
+        nullptr,
+        unwrappedIface ? unwrappedIface : innerCall->callTemplateArgs[0].type,
+        nullptr,
+        true,
+        true,
+        expr.callTemplateArgs,
+        nullptr,
+        nullptr,
+        memberExpr->text
+    ))
+        ok = false;
+
+    expr.resolvedDispatchInterface = ifaceDecl;
+    expr.resolvedCallee = targetMethod;
+    expr.cachedTypeRef = targetMethod->returnType;
+    expr.hasCachedTypeRef = true;
+    return ok;
+}
+
+b8 TypeChecker::checkCpuInterfaceRegistryCall(
+    const b8 isMutationTarget,
+    const Expr::GpuKernelCallKind::Enum callKind,
+    ClassDecl* ownerClass,
+    const Span<ScopedVarInfo> scope,
+    MethodDecl& method,
+    Expr& expr,
+    MVector<ParseError>& errors
+){
+    expr.isBuiltinCall = true;
+    expr.gpuKernelCallKind = callKind;
+    expr.isGpuGraphLaunch = false;
+    expr.resolvedDispatchInterface = nullptr;
+    expr.resolvedDispatchImplClass = nullptr;
+
+    b8 ok = true;
+    if(isMutationTarget){
+        reportError(errors, expr.span, "cannot mutate 'void' result");
+        ok = false;
+    }
+
+    const usize expectedTargs = (callKind == Expr::GpuKernelCallKind::RegisterCpuInterface) ? 2u : 1u;
+    if(expr.callTemplateArgs.size() != expectedTargs || !expr.callTemplateArgs[0].type || (expectedTargs == 2u && !expr.callTemplateArgs[1].type)){
+        reportError(
+            errors,
+            expr.span,
+            callKind == Expr::GpuKernelCallKind::RegisterCpuInterface
+                ? "'GpuRegisterCpuInterface<IInterface, ConcreteImpl>(dispatchId)' requires 2 type arguments"
+                : "CPU interface registry call requires 1 '<IInterface>' type argument"
+        );
+        return false;
+    }
+
+    const TypeRef* unwrappedIface = m_symbols.unwrapTypeAlias(expr.callTemplateArgs[0].type);
+    const MStringView ifaceBase = m_symbols.resolveBaseTypeName(unwrappedIface ? unwrappedIface->name : expr.callTemplateArgs[0].type->name);
+    const InterfaceDecl* ifaceDecl = m_symbols.findInterface(ifaceBase);
+    if(!ifaceDecl || (unwrappedIface && !unwrappedIface->templateArgs.empty()) || !ifaceDecl->templateParams.empty()){
+        reportError(errors, expr.callTemplateArgs[0].type->span, "CPU interface registry call requires a non-generic declared 'interface'");
+        return false;
+    }
+    if(ifaceDecl->isGpuOnly){
+        reportError(errors, expr.span, "cannot register a '[gpu_only]' interface in CPU dispatch registry");
+        ok = false;
+    }
+    recordRequiredHeader("<global/gpu_interface_dispatch.h>");
+    if(m_activeUnit)
+        m_activeUnit->usesGpuInterfaceDispatch = true;
+    recordRequiredHeader(ifaceDecl->requiredHeader);
+    expr.resolvedDispatchInterface = ifaceDecl;
+
+    if(callKind == Expr::GpuKernelCallKind::RegisterCpuInterface){
+        const TypeRef* unwrappedImpl = m_symbols.unwrapTypeAlias(expr.callTemplateArgs[1].type);
+        const MStringView implBase = m_symbols.resolveBaseTypeName(unwrappedImpl ? unwrappedImpl->name : expr.callTemplateArgs[1].type->name);
+        const ClassDecl* implCls = m_symbols.findClass(implBase);
+        if(!implCls || implCls->isAbstract || !implCls->templateParams.empty() || (unwrappedImpl && !unwrappedImpl->templateArgs.empty())){
+            reportError(errors, expr.callTemplateArgs[1].type->span, "'GpuRegisterCpuInterface' implementation type must be a concrete non-generic class");
+            return false;
+        }
+        if(!classImplementsInterface(*implCls, unwrappedImpl ? unwrappedImpl : expr.callTemplateArgs[1].type, unwrappedIface ? *unwrappedIface : *expr.callTemplateArgs[0].type)){
+            reportError(errors, expr.callTemplateArgs[1].type->span, "'GpuRegisterCpuInterface' implementation class does not implement the specified interface");
+            ok = false;
+        }
+        const b8 hasInstanceArg = (expr.arguments.size() == 2u);
+        if(!hasInstanceArg && !__hidden_adhd_type_checker_call::HasPublicDefaultConstructor(*implCls)){
+            reportError(errors, expr.callTemplateArgs[1].type->span, "'GpuRegisterCpuInterface' implementation class must be default-constructible when called without an instance");
+            ok = false;
+        }
+        if(implCls->isGpuOnly){
+            reportError(errors, expr.span, "cannot register a '[gpu_only]' implementation class in CPU dispatch registry");
+            ok = false;
+        }
+        recordRequiredHeader(implCls->requiredHeader);
+        expr.resolvedDispatchImplClass = implCls;
+    }
+
+    if(callKind == Expr::GpuKernelCallKind::RegisterCpuInterface){
+        if((expr.arguments.size() != 1u && expr.arguments.size() != 2u) || !expr.arguments[0] || (expr.arguments.size() == 2u && !expr.arguments[1])){
+            reportError(errors, expr.span, "'GpuRegisterCpuInterface<IInterface, ConcreteImpl>(dispatchId[, instance])' expects 1 or 2 arguments");
+            return false;
+        }
+        if(!checkExpr(false, ownerClass, scope, method, *expr.arguments[0], errors))
+            return false;
+        const MStringView idBase = inferExprBaseType(ownerClass, &method, *expr.arguments[0], scope);
+        if(!idBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(idBase) && FindTemplateParam(ownerClass, &method, idBase) == nullptr){
+            reportError(errors, expr.arguments[0]->span, "CPU interface dispatchId must be an integer scalar");
+            ok = false;
+        }
+        if(expr.arguments.size() == 2u){
+            if(!checkExpr(false, ownerClass, scope, method, *expr.arguments[1], errors))
+                return false;
+            if(expr.resolvedDispatchImplClass){
+                const MStringView instBase = inferExprBaseType(ownerClass, &method, *expr.arguments[1], scope);
+                if(!instBase.empty() && m_symbols.findClass(instBase) != expr.resolvedDispatchImplClass){
+                    reportError(errors, expr.arguments[1]->span, "'GpuRegisterCpuInterface' instance argument type does not match ConcreteImpl");
+                    ok = false;
+                }
+            }
+        }
+    }
+    else{
+        const usize expectedArgs = (callKind == Expr::GpuKernelCallKind::ClearCpuInterface) ? 0u : 1u;
+        if(expr.arguments.size() != expectedArgs){
+            reportError(
+                errors,
+                expr.span,
+                expectedArgs == 1u ? "expected 1 argument (dispatchId)" : "'GpuClearCpuInterface' takes 0 arguments"
+            );
+            return false;
+        }
+        if(expectedArgs == 1u){
+            if(!expr.arguments[0] || !checkExpr(false, ownerClass, scope, method, *expr.arguments[0], errors))
+                return false;
+            const MStringView idBase = inferExprBaseType(ownerClass, &method, *expr.arguments[0], scope);
+            if(!idBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(idBase) && FindTemplateParam(ownerClass, &method, idBase) == nullptr){
+                reportError(errors, expr.arguments[0]->span, "CPU interface dispatchId must be an integer scalar");
+                ok = false;
+            }
+        }
+    }
+
+    return ok;
+}
+
+b8 TypeChecker::checkInterfaceStateIntrinsicCall(
+    const b8 isMutationTarget,
+    const Expr::GpuKernelCallKind::Enum callKind,
+    ClassDecl* ownerClass,
+    const Span<ScopedVarInfo> scope,
+    MethodDecl& method,
+    Expr& expr,
+    MVector<ParseError>& errors
+){
+    expr.isBuiltinCall = true;
+    expr.gpuKernelCallKind = callKind;
+    expr.isGpuGraphLaunch = false;
+    expr.resolvedDispatchInterface = nullptr;
+    expr.resolvedDispatchImplClass = nullptr;
+
+    recordRequiredHeader("<global/span.h>");
+
+    b8 ok = true;
+    if(isMutationTarget){
+        reportError(errors, expr.span, "cannot mutate or pass temporary rvalue return value to a 'mut' target");
+        ok = false;
+    }
+
+    auto resolveValidStateImpl = [&](const TypeRef* const rawRef, const SourceSpan span) -> const ClassDecl*{
+        if(!rawRef)
+            return nullptr;
+        const TypeRef* unwrapped = m_symbols.unwrapTypeAlias(rawRef);
+        const TypeRef& eff = unwrapped ? *unwrapped : *rawRef;
+        const MStringView baseName = m_symbols.resolveBaseTypeName(eff.name);
+        if(FindTemplateParam(ownerClass, &method, baseName) != nullptr)
+            return nullptr;
+        const ClassDecl* implCls = m_symbols.findClass(baseName);
+        if(!implCls || !eff.templateArgs.empty() || !GpuPartitionAnalyzer::CanEmitInterfaceStateHelpers(*implCls, m_symbols)){
+            reportError(errors, span, "interface state intrinsic requires a concrete non-generic class implementing a GPU-compatible 'interface' with valid GPU scalar state fields");
+            ok = false;
+            return nullptr;
+        }
+        recordRequiredHeader(implCls->requiredHeader);
+        return implCls;
+    };
+
+    auto checkByteSeq = [&](Expr& arg, const b8 requireMut){
+        if(!checkExpr(requireMut, ownerClass, scope, method, arg, errors))
+            ok = false;
+        const TypeRef* actualRef = nullptr;
+        const MStringView actualBase = inferExprBaseType(ownerClass, &method, arg, scope, &actualRef);
+        if(actualBase.empty() || FindTemplateParam(ownerClass, &method, actualBase) != nullptr)
+            return;
+        const b8 validSeq = (actualBase == "Span") || DoesImplicitConversionPropagateFirstTypeArg(actualBase, "Span");
+        const TypeRef* seqUnwrapped = actualRef ? m_symbols.unwrapTypeAlias(actualRef) : nullptr;
+        const TypeRef* elemType = (seqUnwrapped && !seqUnwrapped->templateArgs.empty() && seqUnwrapped->templateArgs[0].type)
+            ? m_symbols.unwrapTypeAlias(seqUnwrapped->templateArgs[0].type)
+            : nullptr;
+        const MStringView elemBase = elemType ? m_symbols.resolveBaseTypeName(elemType->name) : MStringView{};
+        if(!validSeq || elemBase != BuiltinTypeSemantics::ByteScalarTypeName()){
+            reportError(
+                errors,
+                arg.span,
+                requireMut
+                    ? "interface state pack requires a mutable 'Span<u8>' or contiguous 'u8' sequence"
+                    : "interface state unpack requires a 'Span<u8>' or contiguous 'u8' sequence"
+            );
+            ok = false;
+        }
+    };
+
+    auto checkByteOffsetArg = [&](Expr& arg){
+        if(!checkExpr(false, ownerClass, scope, method, arg, errors))
+            ok = false;
+        const MStringView offBase = inferExprBaseType(ownerClass, &method, arg, scope);
+        if(!offBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(offBase) && FindTemplateParam(ownerClass, &method, offBase) == nullptr){
+            reportError(errors, arg.span, "interface state byteOffset must be an integer scalar");
+            ok = false;
+        }
+    };
+
+    if(callKind == Expr::GpuKernelCallKind::InterfaceStateByteSize){
+        if(expr.callTemplateArgs.size() != 1u || !expr.callTemplateArgs[0].type){
+            reportError(errors, expr.span, "'GpuInterfaceStateByteSize<Impl>()' requires 1 template type argument");
+            return false;
+        }
+        if(!expr.arguments.empty()){
+            reportError(errors, expr.span, "'GpuInterfaceStateByteSize<Impl>()' expects 0 arguments");
+            ok = false;
+        }
+        if(!checkTemplateArgTypes(errors, expr.callTemplateArgs, ownerClass, &method, expr.span, false))
+            ok = false;
+        expr.resolvedDispatchImplClass = resolveValidStateImpl(expr.callTemplateArgs[0].type, expr.callTemplateArgs[0].type->span);
+        return ok;
+    }
+
+    if(callKind == Expr::GpuKernelCallKind::PackInterfaceState){
+        if(expr.arguments.size() != 2u && expr.arguments.size() != 3u){
+            reportError(errors, expr.span, "'GpuPackInterfaceState(instance, outBytes[, byteOffset])' expects 2 or 3 arguments");
+            return false;
+        }
+        if(!expr.arguments[0] || !checkExpr(false, ownerClass, scope, method, *expr.arguments[0], errors))
+            ok = false;
+        if(expr.arguments[0]){
+            const TypeRef* argRef = nullptr;
+            if(inferExprBaseType(ownerClass, &method, *expr.arguments[0], scope, &argRef).empty())
+                argRef = nullptr;
+            const TypeRef* instRef = argRef;
+            if(!expr.callTemplateArgs.empty() && expr.callTemplateArgs[0].type){
+                const TypeRef* const explicitRef = expr.callTemplateArgs[0].type;
+                if(argRef && !TypeComparator(m_symbols).areEquivalentIgnoringRefMode(argRef, explicitRef)){
+                    reportError(errors, expr.arguments[0]->span, "'GpuPackInterfaceState<ConcreteImpl>' instance argument type does not match explicit template argument");
+                    ok = false;
+                }
+                instRef = explicitRef;
+            }
+            expr.resolvedDispatchImplClass = resolveValidStateImpl(instRef, expr.arguments[0]->span);
+        }
+        if(expr.arguments[1])
+            checkByteSeq(*expr.arguments[1], true);
+        if(expr.arguments.size() == 3u && expr.arguments[2])
+            checkByteOffsetArg(*expr.arguments[2]);
+        return ok;
+    }
+
+    if(expr.arguments.size() != 3u || !expr.arguments[0] || !expr.arguments[1] || !expr.arguments[2]){
+        reportError(errors, expr.span, "'GpuUnpackInterfaceState(inBytes, byteOffset, out instance)' expects 3 arguments");
+        return false;
+    }
+    checkByteSeq(*expr.arguments[0], false);
+    checkByteOffsetArg(*expr.arguments[1]);
+    if(!checkExpr(true, ownerClass, scope, method, *expr.arguments[2], errors))
+        ok = false;
+    const TypeRef* outRef = nullptr;
+    if(inferExprBaseType(ownerClass, &method, *expr.arguments[2], scope, &outRef).empty())
+        outRef = nullptr;
+    expr.resolvedDispatchImplClass = resolveValidStateImpl(outRef, expr.arguments[2]->span);
+    return ok;
+}
+
 TypeChecker::GpuVariantScopeCallMatch TypeChecker::resolveGpuVariantScopeCall(
     const MStringView qual,
     const MStringView targetName,
@@ -3387,6 +3182,211 @@ b8 TypeChecker::deduceGpuHostIntrinsicTemplateArgs(
         return false;
     }
     return true;
+}
+
+b8 TypeChecker::validateInterfaceDispatchTables(TranslationUnit& unit, MVector<ParseError>& errors){
+    b8 ok = true;
+    for(ResolvedInterfaceDispatchTable& table : unit.interfaceDispatchTables){
+        const InterfaceDecl* iface = m_symbols.findInterface(table.interfaceName);
+        if(!iface || !iface->templateParams.empty()){
+            reportError(errors, SourceSpan{1u, 1u, 0u}, "interface dispatch table target must name a non-generic declared 'interface'");
+            ok = false;
+            continue;
+        }
+        table.iface = iface;
+
+        TypeRef ifaceRef(m_arena);
+        ifaceRef.name = iface->name;
+
+        HashSet<u32, MetaArena> seenDispatchIds(m_arena);
+        for(const ResolvedInterfaceDispatchEntry& entry : table.entries){
+            if(!seenDispatchIds.insert(entry.dispatchId).second){
+                reportError(errors, entry.implClass ? entry.implClass->span : iface->span, "duplicate dispatch ID in interface dispatch table");
+                ok = false;
+            }
+            const ClassDecl* cls = entry.implClass;
+            if(!cls || cls->isAbstract || !cls->templateParams.empty()){
+                reportError(errors, cls ? cls->span : iface->span, "interface dispatch implementation must be a concrete non-generic class");
+                ok = false;
+                continue;
+            }
+            TypeRef clsRef(m_arena);
+            clsRef.name = cls->name;
+            if(!classImplementsInterface(*cls, &clsRef, ifaceRef)){
+                reportError(errors, cls->span, "class in interface dispatch table does not implement the target interface");
+                ok = false;
+            }
+            else{
+                MVector<const MethodDecl*> matchedOverrideImpls(m_arena);
+                if(!validateClassImplementsInterfaceMethods(*cls, ifaceRef, "class in interface dispatch table does not implement required interface method", matchedOverrideImpls, errors))
+                    ok = false;
+            }
+            if(!__hidden_adhd_type_checker_call::HasPublicDefaultConstructor(*cls)){
+                reportError(errors, cls->span, "class in interface dispatch table must be default-constructible");
+                ok = false;
+            }
+        }
+    }
+    return ok;
+}
+
+b8 TypeChecker::checkMaterialHostIntrinsicCall(
+    const b8 isMutationTarget,
+    const Expr::MaterialIntrinsicKind::Enum intrinsicKind,
+    ClassDecl* ownerClass,
+    const Span<ScopedVarInfo> scope,
+    MethodDecl& method,
+    Expr& expr,
+    MVector<ParseError>& errors
+){
+    expr.isBuiltinCall = true;
+    expr.materialIntrinsicKind = intrinsicKind;
+    expr.resolvedGpuKernel = nullptr;
+    expr.resolvedGpuPipeline = nullptr;
+    expr.resolvedMaterialInterface = nullptr;
+
+    recordRequiredHeader("<global/span.h>");
+    recordRequiredHeader("<global/optional.h>");
+
+    b8 ok = true;
+    if(isMutationTarget){
+        reportError(errors, expr.span, "cannot mutate or pass temporary rvalue return value to a 'mut' target");
+        ok = false;
+    }
+
+    auto resolveConcreteMaterialClass = [&](const TypeRef* const rawTypeRef, const SourceSpan span, const b8 allowPatch, const b8 requirePatchOnly) -> ClassDecl*{
+        if(!rawTypeRef)
+            return nullptr;
+        const TypeRef* unwrapped = m_symbols.unwrapTypeAlias(rawTypeRef);
+        const TypeRef& eff = unwrapped ? *unwrapped : *rawTypeRef;
+        const MStringView baseName = m_symbols.resolveBaseTypeName(eff.name);
+        if(FindTemplateParam(ownerClass, &method, baseName) != nullptr)
+            return nullptr;
+        ClassDecl* cls = m_symbols.findClass(baseName);
+        const b8 validKind = cls && eff.templateArgs.empty() && (
+            requirePatchOnly
+                ? cls->isMaterialInterfacePatch
+                : (cls->isMaterialInterface || (allowPatch && cls->isMaterialInterfacePatch))
+        );
+        if(!validKind){
+            reportError(
+                errors,
+                span,
+                requirePatchOnly
+                    ? "material intrinsic requires a non-generic generated '<MaterialInterface>Patch' type"
+                    : (allowPatch
+                        ? "material intrinsic requires a material interface or '<MaterialInterface>Patch' type"
+                        : "material intrinsic requires a material interface type")
+            );
+            ok = false;
+            return nullptr;
+        }
+        return cls;
+    };
+
+    auto checkByteSpanArg = [&](Expr& arg, const b8 requireMut){
+        if(!checkExpr(requireMut, ownerClass, scope, method, arg, errors))
+            ok = false;
+        const TypeRef* actualRef = nullptr;
+        const MStringView actualBase = inferExprBaseType(ownerClass, &method, arg, scope, &actualRef);
+        if(actualBase.empty() || FindTemplateParam(ownerClass, &method, actualBase) != nullptr)
+            return;
+        const b8 validSeq = (actualBase == "Span") || DoesImplicitConversionPropagateFirstTypeArg(actualBase, "Span");
+        const TypeRef* seqUnwrapped = actualRef ? m_symbols.unwrapTypeAlias(actualRef) : nullptr;
+        const TypeRef* elemType = (seqUnwrapped && !seqUnwrapped->templateArgs.empty() && seqUnwrapped->templateArgs[0].type)
+            ? m_symbols.unwrapTypeAlias(seqUnwrapped->templateArgs[0].type)
+            : nullptr;
+        const MStringView elemBase = elemType ? m_symbols.resolveBaseTypeName(elemType->name) : MStringView{};
+        if(!validSeq || elemBase != "u8"){
+            reportError(
+                errors,
+                arg.span,
+                requireMut
+                    ? "material packing intrinsic requires a mutable 'Span<u8>' or contiguous 'u8' sequence"
+                    : "material unpacking intrinsic requires a 'Span<u8>' or contiguous 'u8' sequence"
+            );
+            ok = false;
+        }
+    };
+
+    switch(intrinsicKind){
+    case Expr::MaterialIntrinsicKind::LayoutHash:
+    case Expr::MaterialIntrinsicKind::ConstantByteSize:
+    case Expr::MaterialIntrinsicKind::MutableByteSize:{
+        if(expr.callTemplateArgs.size() != 1u || !expr.callTemplateArgs[0].type){
+            reportError(errors, expr.span, "material layout query intrinsic requires exactly 1 template type argument");
+            return false;
+        }
+        if(!expr.arguments.empty()){
+            reportError(errors, expr.span, "material layout query intrinsic expects 0 arguments");
+            ok = false;
+        }
+        if(!checkTemplateArgTypes(errors, expr.callTemplateArgs, ownerClass, &method, expr.span, false))
+            ok = false;
+        const b8 allowPatch = (intrinsicKind != Expr::MaterialIntrinsicKind::ConstantByteSize);
+        expr.resolvedMaterialInterface = resolveConcreteMaterialClass(expr.callTemplateArgs[0].type, expr.callTemplateArgs[0].type->span, allowPatch, false);
+        return ok;
+    }
+    case Expr::MaterialIntrinsicKind::PackConstant:
+    case Expr::MaterialIntrinsicKind::PackMutable:{
+        if(!expr.callTemplateArgs.empty()){
+            reportError(errors, expr.span, "material packing intrinsic does not take explicit template arguments");
+            ok = false;
+        }
+        if(expr.arguments.size() != 2u || !expr.arguments[0] || !expr.arguments[1]){
+            reportError(errors, expr.span, "material packing intrinsic expects 2 arguments: (material, outBytes)");
+            return false;
+        }
+        if(!checkExpr(false, ownerClass, scope, method, *expr.arguments[0], errors))
+            ok = false;
+        const TypeRef* matTypeRef = nullptr;
+        if(inferExprBaseType(ownerClass, &method, *expr.arguments[0], scope, &matTypeRef).empty())
+            matTypeRef = nullptr;
+        expr.resolvedMaterialInterface = resolveConcreteMaterialClass(matTypeRef, expr.arguments[0]->span, false, false);
+        checkByteSpanArg(*expr.arguments[1], true);
+        return ok;
+    }
+    case Expr::MaterialIntrinsicKind::UnpackConstant:
+    case Expr::MaterialIntrinsicKind::UnpackMutable:{
+        if(!expr.callTemplateArgs.empty()){
+            reportError(errors, expr.span, "material unpacking intrinsic does not take explicit template arguments");
+            ok = false;
+        }
+        if(expr.arguments.size() != 2u || !expr.arguments[0] || !expr.arguments[1]){
+            reportError(errors, expr.span, "material unpacking intrinsic expects 2 arguments: (inBytes, mut material)");
+            return false;
+        }
+        checkByteSpanArg(*expr.arguments[0], false);
+        if(!checkExpr(true, ownerClass, scope, method, *expr.arguments[1], errors))
+            ok = false;
+        const TypeRef* matTypeRef = nullptr;
+        if(inferExprBaseType(ownerClass, &method, *expr.arguments[1], scope, &matTypeRef).empty())
+            matTypeRef = nullptr;
+        expr.resolvedMaterialInterface = resolveConcreteMaterialClass(matTypeRef, expr.arguments[1]->span, false, false);
+        return ok;
+    }
+    case Expr::MaterialIntrinsicKind::PackMutablePatch:{
+        if(!expr.callTemplateArgs.empty()){
+            reportError(errors, expr.span, "'MaterialPackMutablePatch' does not take explicit template arguments");
+            ok = false;
+        }
+        if(expr.arguments.size() != 3u || !expr.arguments[0] || !expr.arguments[1] || !expr.arguments[2]){
+            reportError(errors, expr.span, "'MaterialPackMutablePatch' expects 3 arguments: (patch, outBytes, outMask)");
+            return false;
+        }
+        if(!checkExpr(false, ownerClass, scope, method, *expr.arguments[0], errors))
+            ok = false;
+        const TypeRef* patchTypeRef = nullptr;
+        if(inferExprBaseType(ownerClass, &method, *expr.arguments[0], scope, &patchTypeRef).empty())
+            patchTypeRef = nullptr;
+        expr.resolvedMaterialInterface = resolveConcreteMaterialClass(patchTypeRef, expr.arguments[0]->span, true, true);
+        checkByteSpanArg(*expr.arguments[1], true);
+        checkByteSpanArg(*expr.arguments[2], true);
+        return ok;
+    }
+    default:
+        return false;
+    }
 }
 
 

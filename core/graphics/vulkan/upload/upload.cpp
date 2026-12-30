@@ -64,6 +64,36 @@ void UploadManager::clear()noexcept{
     m_hasAnyChunks.store(false, MemoryOrder::release);
 }
 
+void UploadManager::submitChunks(
+    const GpuPhysicalQueueId queue,
+    const u64 submittedVersion,
+    const Span<const Queue::SubmissionCommandListIdentity> submittedCommandLists
+)noexcept{
+    static_assert(noexcept(retireSubmittedChunksLocked(queue, submittedVersion, submittedCommandLists)), "accepted upload-chunk retirement must remain non-throwing");
+    if(!m_device.matchesPhysicalQueueIdentity(queue) || submittedCommandLists.empty())
+        return;
+
+    NothrowScopedLock lock(m_mutex);
+    retireSubmittedChunksLocked(queue, submittedVersion, submittedCommandLists);
+}
+
+void UploadManager::discardChunks(const GpuPhysicalQueueId queue, const u64 nativeRecordingID, const u64 reusableVersion, TrackedCommandBuffer* const owner)noexcept{
+    if(!m_device.matchesPhysicalQueueIdentity(queue) || !owner || nativeRecordingID == 0u)
+        return;
+
+    NothrowScopedLock lock(m_mutex);
+    retireOwnerChunksLocked(queue, reusableVersion, nativeRecordingID, *owner);
+    trimRetiredChunksLocked(queue, reusableVersion);
+}
+
+void UploadManager::abandonChunks(const GpuPhysicalQueueId queue, const u64 nativeRecordingID, TrackedCommandBuffer* const owner)noexcept{
+    if(!m_device.matchesPhysicalQueueIdentity(queue) || !owner || nativeRecordingID == 0u)
+        return;
+
+    NothrowScopedLock lock(m_mutex);
+    retireOwnerChunksLocked(queue, 0u, nativeRecordingID, *owner);
+}
+
 Expected<BufferSuballocation> UploadManager::suballocateBufferSlow(
     TrackedCommandBuffer* const owner,
     BufferChunk* const cachedChunk,
@@ -206,36 +236,6 @@ Expected<BufferSuballocation> UploadManager::suballocateBufferSlow(
     owner->m_usedUploadChunkMask |= slotBit;
     m_hasAnyChunks.store(true, MemoryOrder::release);
     return result;
-}
-
-void UploadManager::submitChunks(
-    const GpuPhysicalQueueId queue,
-    const u64 submittedVersion,
-    const Span<const Queue::SubmissionCommandListIdentity> submittedCommandLists
-)noexcept{
-    static_assert(noexcept(retireSubmittedChunksLocked(queue, submittedVersion, submittedCommandLists)), "accepted upload-chunk retirement must remain non-throwing");
-    if(!m_device.matchesPhysicalQueueIdentity(queue) || submittedCommandLists.empty())
-        return;
-
-    NothrowScopedLock lock(m_mutex);
-    retireSubmittedChunksLocked(queue, submittedVersion, submittedCommandLists);
-}
-
-void UploadManager::discardChunks(const GpuPhysicalQueueId queue, const u64 nativeRecordingID, const u64 reusableVersion, TrackedCommandBuffer* const owner)noexcept{
-    if(!m_device.matchesPhysicalQueueIdentity(queue) || !owner || nativeRecordingID == 0u)
-        return;
-
-    NothrowScopedLock lock(m_mutex);
-    retireOwnerChunksLocked(queue, reusableVersion, nativeRecordingID, *owner);
-    trimRetiredChunksLocked(queue, reusableVersion);
-}
-
-void UploadManager::abandonChunks(const GpuPhysicalQueueId queue, const u64 nativeRecordingID, TrackedCommandBuffer* const owner)noexcept{
-    if(!m_device.matchesPhysicalQueueIdentity(queue) || !owner || nativeRecordingID == 0u)
-        return;
-
-    NothrowScopedLock lock(m_mutex);
-    retireOwnerChunksLocked(queue, 0u, nativeRecordingID, *owner);
 }
 
 void UploadManager::collectCompletedChunks(){

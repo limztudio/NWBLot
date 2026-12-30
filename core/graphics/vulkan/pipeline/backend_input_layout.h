@@ -24,7 +24,7 @@ class InputLayout final : public RefCounter<GraphicsResource>{
 
 public:
     InputLayout(const VulkanContext& context)noexcept;
-    ~InputLayout()noexcept = default;
+    virtual ~InputLayout()noexcept override = default;
 
 
 public:

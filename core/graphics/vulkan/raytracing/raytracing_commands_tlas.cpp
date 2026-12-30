@@ -17,90 +17,6 @@ NWB_VULKAN_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 CommandList::validateTopLevelAccelStructBuildPrefix(
-    const void* const instanceSource,
-    const TStringView nullSourceReason,
-    const usize numInstances,
-    const RayTracingAccelStructBuildFlags::Mask buildFlags,
-    const TStringView capabilityOperation,
-    const TStringView operationName,
-    RayTracingAccelStruct* const accelStructResource,
-    VkBuildAccelerationStructureFlagsKHR& outVkBuildFlags
-){
-    outVkBuildFlags = 0u;
-    if(!recordAndValidateCommandCapability(GpuQueueCapability::Compute, capabilityOperation))
-        return false;
-    if(!accelStructResource){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to {}: acceleration structure is null"), operationName);
-        return false;
-    }
-    if(!instanceSource && numInstances > 0u){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to {}: {}"), operationName, nullSourceReason);
-        return false;
-    }
-    if(numInstances == 0u)
-        return false;
-    if(numInstances > UINT32_MAX){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to {}: instance count exceeds Vulkan limit"), operationName);
-        return false;
-    }
-
-    if(!m_context.extensions.khrAccelerationStructure || !m_context.accelerationStructureFeatureEnabled)
-        return false;
-
-    auto& as = *MakeNotNull(accelStructResource);
-    if(!as.m_isTopLevelAtCreation){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to {}: acceleration structure is not top-level"), operationName);
-        return false;
-    }
-    const auto vkBuildFlagsResult = VulkanDetail::ConvertAccelStructBuildFlags(buildFlags, operationName);
-    if(!vkBuildFlagsResult)
-        return false;
-    outVkBuildFlags = *vkBuildFlagsResult;
-    return true;
-}
-
-b8 CommandList::validateTopLevelAccelStructReferences(const TlasBuildReferences& buildReferences, const RayTracingAccelStructBuildFlags::Mask buildFlags){
-    const b8 allowEmptyInstances = (buildFlags & RayTracingAccelStructBuildFlags::AllowEmptyInstances) != 0u;
-    constexpr usize s_ValidatedBlasCacheCapacity = 8u;
-    Array<const AccelStruct*, s_ValidatedBlasCacheCapacity> validatedBlasCache{};
-    usize validatedBlasCacheCount = 0u;
-    usize validatedBlasCacheNext = 0u;
-    for(usize i = 0u; i < buildReferences.size(); ++i){
-        AccelStruct* const blas = buildReferences[i];
-        if(!blas){
-            if(allowEmptyInstances && !buildReferences.instances.empty())
-                continue;
-
-            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to build TLAS: bottom-level acceleration structure {} is null"), i);
-            return false;
-        }
-        b8 blasValidated = false;
-        for(usize cacheIndex = 0u; cacheIndex < validatedBlasCacheCount; ++cacheIndex){
-            if(validatedBlasCache[cacheIndex] == blas){
-                blasValidated = true;
-                break;
-            }
-        }
-        if(!blasValidated){
-            Buffer* const backingBuffer = blas->getBackingBuffer();
-            if(blas->m_isTopLevelAtCreation || !m_device.isAccelStructReadyForGpuUse(blas) || !backingBuffer || !isBufferAdmittedToCommandQueue(*backingBuffer)){
-                NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to build TLAS: bottom-level acceleration structure {} is invalid"), i);
-                return false;
-            }
-            validatedBlasCache[validatedBlasCacheNext] = blas;
-            validatedBlasCacheNext = (validatedBlasCacheNext + 1u) % s_ValidatedBlasCacheCapacity;
-            if(validatedBlasCacheCount < s_ValidatedBlasCacheCapacity)
-                ++validatedBlasCacheCount;
-        }
-        if(!allowEmptyInstances && !buildReferences.instances.empty() && buildReferences.instances[i].instanceMask == 0u){
-            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to build TLAS: instance {} has a zero mask"), i);
-            return false;
-        }
-    }
-    return true;
-}
-
 void CommandList::buildTopLevelAccelStruct(RayTracingAccelStruct* accelStructResource, const RayTracingInstanceDesc* instances, usize numInstances, RayTracingAccelStructBuildFlags::Mask buildFlags){
     constexpr TStringView s_BuildTlasOperation = FOUNDATION_TEXT("build TLAS");
     VkBuildAccelerationStructureFlagsKHR vkBuildFlags = 0u;
@@ -185,6 +101,90 @@ void CommandList::buildTopLevelAccelStructFromBuffer(RayTracingAccelStruct* acce
         return;
 
     retainResource(instanceBuffer);
+}
+
+b8 CommandList::validateTopLevelAccelStructBuildPrefix(
+    const void* const instanceSource,
+    const TStringView nullSourceReason,
+    const usize numInstances,
+    const RayTracingAccelStructBuildFlags::Mask buildFlags,
+    const TStringView capabilityOperation,
+    const TStringView operationName,
+    RayTracingAccelStruct* const accelStructResource,
+    VkBuildAccelerationStructureFlagsKHR& outVkBuildFlags
+){
+    outVkBuildFlags = 0u;
+    if(!recordAndValidateCommandCapability(GpuQueueCapability::Compute, capabilityOperation))
+        return false;
+    if(!accelStructResource){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to {}: acceleration structure is null"), operationName);
+        return false;
+    }
+    if(!instanceSource && numInstances > 0u){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to {}: {}"), operationName, nullSourceReason);
+        return false;
+    }
+    if(numInstances == 0u)
+        return false;
+    if(numInstances > UINT32_MAX){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to {}: instance count exceeds Vulkan limit"), operationName);
+        return false;
+    }
+
+    if(!m_context.extensions.khrAccelerationStructure || !m_context.accelerationStructureFeatureEnabled)
+        return false;
+
+    auto& as = *MakeNotNull(accelStructResource);
+    if(!as.m_isTopLevelAtCreation){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to {}: acceleration structure is not top-level"), operationName);
+        return false;
+    }
+    const auto vkBuildFlagsResult = VulkanDetail::ConvertAccelStructBuildFlags(buildFlags, operationName);
+    if(!vkBuildFlagsResult)
+        return false;
+    outVkBuildFlags = *vkBuildFlagsResult;
+    return true;
+}
+
+b8 CommandList::validateTopLevelAccelStructReferences(const TlasBuildReferences& buildReferences, const RayTracingAccelStructBuildFlags::Mask buildFlags){
+    const b8 allowEmptyInstances = (buildFlags & RayTracingAccelStructBuildFlags::AllowEmptyInstances) != 0u;
+    constexpr usize s_ValidatedBlasCacheCapacity = 8u;
+    Array<const AccelStruct*, s_ValidatedBlasCacheCapacity> validatedBlasCache{};
+    usize validatedBlasCacheCount = 0u;
+    usize validatedBlasCacheNext = 0u;
+    for(usize i = 0u; i < buildReferences.size(); ++i){
+        AccelStruct* const blas = buildReferences[i];
+        if(!blas){
+            if(allowEmptyInstances && !buildReferences.instances.empty())
+                continue;
+
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to build TLAS: bottom-level acceleration structure {} is null"), i);
+            return false;
+        }
+        b8 blasValidated = false;
+        for(usize cacheIndex = 0u; cacheIndex < validatedBlasCacheCount; ++cacheIndex){
+            if(validatedBlasCache[cacheIndex] == blas){
+                blasValidated = true;
+                break;
+            }
+        }
+        if(!blasValidated){
+            Buffer* const backingBuffer = blas->getBackingBuffer();
+            if(blas->m_isTopLevelAtCreation || !m_device.isAccelStructReadyForGpuUse(blas) || !backingBuffer || !isBufferAdmittedToCommandQueue(*backingBuffer)){
+                NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to build TLAS: bottom-level acceleration structure {} is invalid"), i);
+                return false;
+            }
+            validatedBlasCache[validatedBlasCacheNext] = blas;
+            validatedBlasCacheNext = (validatedBlasCacheNext + 1u) % s_ValidatedBlasCacheCapacity;
+            if(validatedBlasCacheCount < s_ValidatedBlasCacheCapacity)
+                ++validatedBlasCacheCount;
+        }
+        if(!allowEmptyInstances && !buildReferences.instances.empty() && buildReferences.instances[i].instanceMask == 0u){
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to build TLAS: instance {} has a zero mask"), i);
+            return false;
+        }
+    }
+    return true;
 }
 
 b8 CommandList::buildTopLevelAccelStructFromInstanceData(

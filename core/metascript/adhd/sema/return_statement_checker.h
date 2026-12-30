@@ -20,7 +20,11 @@ NWB_ADHD_BEGIN
 class ReturnStatementChecker final{
 public:
     explicit ReturnStatementChecker(TypeChecker& checker)noexcept : m_checker(checker){}
+
+
+public:
     [[nodiscard]] b8 check(ClassDecl* ownerClass, Span<ScopedVarInfo> scope, MethodDecl& method, Stmt& stmt, MVector<ParseError>& errors);
+
 
 private:
     TypeChecker& m_checker;

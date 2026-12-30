@@ -49,12 +49,16 @@ private:
 public:
     GpuOverlapMetricTracker(Alloc::GlobalArena& arena, Perf::TimingSink& timing)noexcept
         : m_arena(arena), m_timing(timing), m_overlapRecords(arena){}
+
+
+public:
     [[nodiscard]] b8 prepare(const Name& firstScope, const Name& secondScope, const Name& outputScope);
     [[nodiscard]] b8 conflicts(Span<const GpuPacketEnvelopeMetricScope> scopeInputs, const Name& queueOverlapScope, Span<const GpuPacketEnvelopeMetricQueueOutput> queueOutputInputs)const noexcept;
     void record(const Name& scopeName, u64 frameIndex, const GpuComparableTimestampRange& range, u64 retentionFrames, GpuTimingSinkSampleVector& performanceSamples);
     [[nodiscard]] b8 hasOutputRole(const Name& scopeName)const noexcept;
     void discardPendingRanges()noexcept;
     void reset()noexcept;
+
 
 private:
     Alloc::GlobalArena& m_arena;

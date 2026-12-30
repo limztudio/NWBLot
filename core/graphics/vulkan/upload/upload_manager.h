@@ -49,7 +49,7 @@ struct UploadManagerChunk final : public RefCounter<GraphicsResource>{
 
 public:
     UploadManagerChunk(BufferHandle buf, u64 chunkNativeRecordingID, GpuPhysicalQueueId queue, u64 sz, CpuTaskScheduler& pool, UploadManager* chunkManager, TrackedCommandBuffer& chunkOwner)noexcept;
-    ~UploadManagerChunk()noexcept;
+    virtual ~UploadManagerChunk()noexcept override;
 };
 
 
@@ -70,10 +70,8 @@ private:
         };
     };
 
-    static constexpr u8 s_UploadBit = static_cast<u8>(1u << static_cast<usize>(ChunkKind::Upload));
-    static constexpr u8 s_ScratchBit = static_cast<u8>(1u << static_cast<usize>(ChunkKind::Scratch));
-    static constexpr u8 s_AccelInputBit = static_cast<u8>(1u << static_cast<usize>(ChunkKind::AccelStructBuildInput));
 
+private:
     using BufferChunk = UploadManagerChunk;
 
 
@@ -93,11 +91,21 @@ private:
 
 
     public:
-        QueueChunkLedger(GraphicsArena& arena, GpuPhysicalQueueId value)
+        QueueChunkLedger(GraphicsArena& arena, GpuPhysicalQueueId value)noexcept
             : queue(value)
             , chunks(arena)
         {}
     };
+
+
+private:
+    static constexpr u8 s_UploadBit = static_cast<u8>(1u << static_cast<usize>(ChunkKind::Upload));
+    static constexpr u8 s_ScratchBit = static_cast<u8>(1u << static_cast<usize>(ChunkKind::Scratch));
+    static constexpr u8 s_AccelInputBit = static_cast<u8>(1u << static_cast<usize>(ChunkKind::AccelStructBuildInput));
+
+
+private:
+    [[nodiscard]] static Expected<BufferSuballocation> TrySuballocateFromChunk(BufferChunk& chunk, u64 size, u32 alignment)noexcept;
 
 
 public:
@@ -117,7 +125,6 @@ private:
     [[nodiscard]] b8 supportsTailContinuation()const noexcept{
         return m_chunkKind == ChunkKind::Upload || m_chunkKind == ChunkKind::AccelStructBuildInput;
     }
-    [[nodiscard]] static Expected<BufferSuballocation> TrySuballocateFromChunk(BufferChunk& chunk, u64 size, u32 alignment)noexcept;
     [[nodiscard]] Expected<BufferSuballocation> suballocateBufferSlow(TrackedCommandBuffer* owner, BufferChunk* cachedChunk, u64 size, u64 nativeRecordingID, GpuPhysicalQueueId queue, u32 alignment, usize chunkSlot, u8 slotBit);
     void collectCompletedChunks();
     void trimRetiredChunksLocked(GpuPhysicalQueueId queue, u64 completedVersion)noexcept;

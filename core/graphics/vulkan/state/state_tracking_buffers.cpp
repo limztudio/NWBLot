@@ -92,6 +92,52 @@ VkBufferMemoryBarrier2 BuildBufferStateBarrier(const VkBuffer buffer, const Buff
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+const StateTracker::BufferRangeState* StateTracker::FindFirstPotentiallyOverlappingRange(const BufferRangeStates& ranges, const u64 byteOffset)noexcept{
+    const BufferRangeState* const begin = ranges.begin();
+    const BufferRangeState* const end = ranges.end();
+    if(ranges.size() <= 4u){
+        for(const BufferRangeState* it = begin; it != end; ++it){
+            if(it->range.end() > byteOffset)
+                return it;
+        }
+        return end;
+    }
+    return LowerBound(begin, end, byteOffset, [](const BufferRangeState& entry, const u64 offset)noexcept{
+        return entry.range.end() <= offset;
+    });
+}
+
+ResourceStates::Mask StateTracker::getBufferState(Buffer* buffer, const BufferRange range)const noexcept{
+    if(!buffer || !VulkanStateTrackingDetail::IsBufferStateRangeValid(range, buffer->m_creationDesc))
+        return ResourceStates::Unknown;
+
+    if(!m_permanentBufferStates.empty()){
+        const auto permanent = m_permanentBufferStates.find(MakeNotNull(buffer));
+        if(permanent != m_permanentBufferStates.end())
+            return permanent.value().state;
+    }
+
+    const BufferRange resolvedRange = range.resolve(buffer->m_creationDesc);
+    return getBufferStateFromRanges(*buffer, findBufferRangesCached(*buffer), resolvedRange);
+}
+
+b8 StateTracker::hasExplicitBufferState(Buffer* buffer, const BufferRange range, const b8 requireKnown)const noexcept{
+    if(!buffer || !VulkanStateTrackingDetail::IsBufferStateRangeValid(range, buffer->m_creationDesc))
+        return false;
+    const BufferRange resolvedRange = range.resolve(buffer->m_creationDesc);
+    if(!resolvedRange.hasExtent())
+        return false;
+    if(!m_permanentBufferStates.empty() && m_permanentBufferStates.find(MakeNotNull(buffer)) != m_permanentBufferStates.end())
+        return true;
+    return hasExplicitBufferStateFromRanges(findBufferRangesCached(*buffer), resolvedRange, requireKnown);
+}
+
+void StateTracker::beginTrackingBuffer(Buffer* buffer, ResourceStates::Mask state, const BufferRange range){
+    if(!buffer || isPermanentBuffer(*buffer))
+        return;
+    beginTrackingTransientBuffer(*buffer, state, range);
+}
+
 const StateTracker::BufferRangeStates* StateTracker::findBufferRangesCached(Buffer& buffer)const noexcept{
     for(const RecentBufferCacheEntry& entry : m_recentBufferCache){
         if(entry.key == &buffer)
@@ -118,21 +164,6 @@ StateTracker::BufferRangeStates* StateTracker::findBufferRangesCachedMutable(Buf
     BufferRangeStates& ranges = found.value();
     recordRecentBufferRanges(buffer, ranges);
     return &ranges;
-}
-
-const StateTracker::BufferRangeState* StateTracker::FindFirstPotentiallyOverlappingRange(const BufferRangeStates& ranges, const u64 byteOffset)noexcept{
-    const BufferRangeState* const begin = ranges.begin();
-    const BufferRangeState* const end = ranges.end();
-    if(ranges.size() <= 4u){
-        for(const BufferRangeState* it = begin; it != end; ++it){
-            if(it->range.end() > byteOffset)
-                return it;
-        }
-        return end;
-    }
-    return LowerBound(begin, end, byteOffset, [](const BufferRangeState& entry, const u64 offset)noexcept{
-        return entry.range.end() <= offset;
-    });
 }
 
 ResourceStates::Mask StateTracker::getBufferStateFromRanges(Buffer& buffer, const BufferRangeStates* const ranges, const BufferRange& resolvedRange)const noexcept{
@@ -185,76 +216,6 @@ b8 StateTracker::hasExplicitBufferStateFromRanges(const BufferRangeStates* const
     return false;
 }
 
-ResourceStates::Mask StateTracker::getBufferState(Buffer* buffer, const BufferRange range)const noexcept{
-    if(!buffer || !VulkanStateTrackingDetail::IsBufferStateRangeValid(range, buffer->m_creationDesc))
-        return ResourceStates::Unknown;
-
-    if(!m_permanentBufferStates.empty()){
-        const auto permanent = m_permanentBufferStates.find(MakeNotNull(buffer));
-        if(permanent != m_permanentBufferStates.end())
-            return permanent.value().state;
-    }
-
-    const BufferRange resolvedRange = range.resolve(buffer->m_creationDesc);
-    return getBufferStateFromRanges(*buffer, findBufferRangesCached(*buffer), resolvedRange);
-}
-
-b8 StateTracker::hasExplicitBufferState(Buffer* buffer, const BufferRange range, const b8 requireKnown)const noexcept{
-    if(!buffer || !VulkanStateTrackingDetail::IsBufferStateRangeValid(range, buffer->m_creationDesc))
-        return false;
-    const BufferRange resolvedRange = range.resolve(buffer->m_creationDesc);
-    if(!resolvedRange.hasExtent())
-        return false;
-    if(!m_permanentBufferStates.empty() && m_permanentBufferStates.find(MakeNotNull(buffer)) != m_permanentBufferStates.end())
-        return true;
-    return hasExplicitBufferStateFromRanges(findBufferRangesCached(*buffer), resolvedRange, requireKnown);
-}
-
-void StateTracker::markBufferRangeDirtyWrite(Buffer& buffer, const BufferRange& resolvedRange, const b8 dirtyWrite){
-    if(isPermanentBuffer(buffer) || !resolvedRange.hasExtent())
-        return;
-    BufferRangeStates* const existingRanges = findBufferRangesCachedMutable(buffer);
-    if(!existingRanges){
-        const ResourceStates::Mask fallbackState = buffer.isRetainedStateKnown() ? buffer.m_creationDesc.initialState : ResourceStates::Unknown;
-        beginTrackingTransientBufferWithRanges(buffer, nullptr, fallbackState, resolvedRange, false, dirtyWrite);
-        return;
-    }
-    const ResourceStates::Mask wholeState = getBufferStateFromRanges(buffer, existingRanges, resolvedRange);
-    if(wholeState != ResourceStates::Unknown){
-        beginTrackingTransientBufferWithRanges(buffer, existingRanges, wholeState, resolvedRange, false, dirtyWrite);
-        return;
-    }
-    u64 cursor = resolvedRange.byteOffset;
-    for(usize index = 0u; index < existingRanges->size() && cursor < resolvedRange.end(); ){
-        const BufferRangeState entry = (*existingRanges)[index];
-        if(entry.range.end() <= cursor){
-            ++index;
-            continue;
-        }
-        if(entry.range.byteOffset >= resolvedRange.end())
-            break;
-        const BufferRange overlap = entry.range.intersect(resolvedRange);
-        if(!overlap.hasExtent()){
-            ++index;
-            continue;
-        }
-        if(entry.dirtyWrite != dirtyWrite){
-            beginTrackingTransientBufferWithRanges(buffer, existingRanges, entry.state, overlap, false, dirtyWrite);
-            cursor = overlap.end();
-            index = 0u;
-            continue;
-        }
-        cursor = overlap.end();
-        ++index;
-    }
-}
-
-void StateTracker::beginTrackingBuffer(Buffer* buffer, ResourceStates::Mask state, const BufferRange range){
-    if(!buffer || isPermanentBuffer(*buffer))
-        return;
-    beginTrackingTransientBuffer(*buffer, state, range);
-}
-
 void StateTracker::beginTrackingTransientBuffer(Buffer& buffer, ResourceStates::Mask state, const BufferRange range, const b8 seedOnly, const b8 dirtyWrite, const b8 computeOnlyAccess){
     if(!VulkanStateTrackingDetail::IsBufferStateRangeValid(range, buffer.m_creationDesc))
         return;
@@ -262,17 +223,6 @@ void StateTracker::beginTrackingTransientBuffer(Buffer& buffer, ResourceStates::
     if(!resolvedRange.hasExtent())
         return;
     beginTrackingTransientBufferWithRanges(buffer, findBufferRangesCachedMutable(buffer), state, resolvedRange, seedOnly, dirtyWrite, computeOnlyAccess);
-}
-
-void StateTracker::clearBufferRangeComputeOnlyAccess(BufferRangeStates* const existingRanges, const BufferRange& resolvedRange)noexcept{
-    if(!existingRanges || existingRanges->empty() || !resolvedRange.hasExtent())
-        return;
-    for(BufferRangeState* it = const_cast<BufferRangeState*>(FindFirstPotentiallyOverlappingRange(*existingRanges, resolvedRange.byteOffset)); it != existingRanges->end(); ++it){
-        if(it->range.byteOffset >= resolvedRange.end())
-            break;
-        if(it->range.intersect(resolvedRange).hasExtent())
-            it->computeOnlyAccess = false;
-    }
 }
 
 void StateTracker::beginTrackingTransientBufferWithRanges(Buffer& buffer, BufferRangeStates* const existingRanges, ResourceStates::Mask state, const BufferRange& resolvedRange, const b8 seedOnly, const b8 dirtyWrite, const b8 computeOnlyAccess){
@@ -396,99 +346,59 @@ void StateTracker::beginTrackingTransientBufferWithRanges(Buffer& buffer, Buffer
         existingRanges->assign(inlineMerged.data(), inlineMergedCount);
 }
 
+void StateTracker::markBufferRangeDirtyWrite(Buffer& buffer, const BufferRange& resolvedRange, const b8 dirtyWrite){
+    if(isPermanentBuffer(buffer) || !resolvedRange.hasExtent())
+        return;
+    BufferRangeStates* const existingRanges = findBufferRangesCachedMutable(buffer);
+    if(!existingRanges){
+        const ResourceStates::Mask fallbackState = buffer.isRetainedStateKnown() ? buffer.m_creationDesc.initialState : ResourceStates::Unknown;
+        beginTrackingTransientBufferWithRanges(buffer, nullptr, fallbackState, resolvedRange, false, dirtyWrite);
+        return;
+    }
+    const ResourceStates::Mask wholeState = getBufferStateFromRanges(buffer, existingRanges, resolvedRange);
+    if(wholeState != ResourceStates::Unknown){
+        beginTrackingTransientBufferWithRanges(buffer, existingRanges, wholeState, resolvedRange, false, dirtyWrite);
+        return;
+    }
+    u64 cursor = resolvedRange.byteOffset;
+    for(usize index = 0u; index < existingRanges->size() && cursor < resolvedRange.end(); ){
+        const BufferRangeState entry = (*existingRanges)[index];
+        if(entry.range.end() <= cursor){
+            ++index;
+            continue;
+        }
+        if(entry.range.byteOffset >= resolvedRange.end())
+            break;
+        const BufferRange overlap = entry.range.intersect(resolvedRange);
+        if(!overlap.hasExtent()){
+            ++index;
+            continue;
+        }
+        if(entry.dirtyWrite != dirtyWrite){
+            beginTrackingTransientBufferWithRanges(buffer, existingRanges, entry.state, overlap, false, dirtyWrite);
+            cursor = overlap.end();
+            index = 0u;
+            continue;
+        }
+        cursor = overlap.end();
+        ++index;
+    }
+}
+
+void StateTracker::clearBufferRangeComputeOnlyAccess(BufferRangeStates* const existingRanges, const BufferRange& resolvedRange)noexcept{
+    if(!existingRanges || existingRanges->empty() || !resolvedRange.hasExtent())
+        return;
+    for(BufferRangeState* it = const_cast<BufferRangeState*>(FindFirstPotentiallyOverlappingRange(*existingRanges, resolvedRange.byteOffset)); it != existingRanges->end(); ++it){
+        if(it->range.byteOffset >= resolvedRange.end())
+            break;
+        if(it->range.intersect(resolvedRange).hasExtent())
+            it->computeOnlyAccess = false;
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-void CommandList::ensureReadOnlyBufferState(Buffer& buffer, const ResourceStates::Mask requiredReadBit, const BufferRange& range){
-    constexpr TStringView s_OperationName = FOUNDATION_TEXT("set buffer state");
-    if(!validateCommandRecordingScope(s_OperationName))
-        return;
-    if(!validateBufferForGpuStateValidated(&buffer, requiredReadBit, s_OperationName))
-        return;
-    if(!VulkanStateTrackingDetail::IsBufferStateRangeValid(range, buffer.m_creationDesc)){
-        rejectCommandRecording(s_OperationName, VulkanStateTrackingDetail::s_ByteRangeOutsideBufferReason);
-        return;
-    }
-
-    const BufferRange resolvedRange = range.resolve(buffer.m_creationDesc);
-    if(!resolvedRange.hasExtent()){
-        retainResource(&buffer);
-        return;
-    }
-
-    if(m_hasPendingBufferCopies)
-        flushPendingBufferCopies();
-
-    const auto pieceAlreadySatisfies = [requiredReadBit](const ResourceStates::Mask oldState)noexcept -> b8{
-        return oldState != ResourceStates::Unknown && (oldState & requiredReadBit) == requiredReadBit && !VulkanDetail::HasBufferDeviceWriteState(oldState);
-    };
-    const auto computeTargetState = [requiredReadBit](const ResourceStates::Mask oldState)noexcept -> ResourceStates::Mask{
-        return (oldState != ResourceStates::Unknown && !VulkanDetail::HasBufferDeviceWriteState(oldState)) ? (oldState | requiredReadBit) : requiredReadBit;
-    };
-
-    const ResourceStates::Mask permanentState = m_stateTracker.getPermanentBufferState(&buffer);
-    if(permanentState != ResourceStates::Unknown){
-        if(pieceAlreadySatisfies(permanentState)){
-            retainResource(&buffer);
-            return;
-        }
-        setBufferStateValidated(buffer, computeTargetState(permanentState), false, resolvedRange);
-        return;
-    }
-
-    const ResourceStates::Mask fallbackState = buffer.isRetainedStateKnown() ? buffer.m_creationDesc.initialState : ResourceStates::Unknown;
-    const StateTracker::BufferRangeStates* const existingRanges = m_stateTracker.findBufferRangesCached(buffer);
-    if(!existingRanges || existingRanges->empty()){
-        if(pieceAlreadySatisfies(fallbackState)){
-            retainResource(&buffer);
-            return;
-        }
-        setBufferStateValidated(buffer, computeTargetState(fallbackState), false, resolvedRange);
-        return;
-    }
-
-    struct PieceTransition{
-        BufferRange piece{};
-        ResourceStates::Mask targetState = ResourceStates::Unknown;
-    };
-    Alloc::ScratchArena scratchArena(VulkanArenaScope::s_DescriptorBindingArena);
-    Vector<PieceTransition, Alloc::ScratchArena> transitions(scratchArena);
-    const auto collectPiece = [&](const BufferRange piece, const ResourceStates::Mask oldState){
-        if(!piece.hasExtent() || pieceAlreadySatisfies(oldState))
-            return;
-        transitions.push_back(PieceTransition{ piece, computeTargetState(oldState) });
-    };
-
-    u64 cursor = resolvedRange.byteOffset;
-    if(resolvedRange.byteOffset < existingRanges->back().range.end()){
-        for(const StateTracker::BufferRangeState* it = StateTracker::FindFirstPotentiallyOverlappingRange(*existingRanges, resolvedRange.byteOffset); it != existingRanges->end(); ++it){
-            if(it->range.byteOffset >= resolvedRange.end())
-                break;
-            const BufferRange overlap = it->range.intersect(resolvedRange);
-            if(!overlap.hasExtent())
-                continue;
-            if(cursor < overlap.byteOffset)
-                collectPiece(BufferRange(cursor, overlap.byteOffset - cursor), fallbackState);
-            collectPiece(overlap, it->state);
-            cursor = overlap.end();
-        }
-    }
-    if(cursor < resolvedRange.end())
-        collectPiece(BufferRange(cursor, resolvedRange.end() - cursor), fallbackState);
-
-    if(transitions.empty()){
-        if(!m_taskComputeOnlyBarriers)
-            m_stateTracker.clearBufferRangeComputeOnlyAccess(const_cast<StateTracker::BufferRangeStates*>(existingRanges), resolvedRange);
-        retainResource(&buffer);
-        return;
-    }
-    for(const PieceTransition& entry : transitions){
-        setBufferStateValidated(buffer, entry.targetState, false, entry.piece);
-        if(m_commandRecordingFailed)
-            return;
-    }
-}
 
 void CommandList::setBufferState(Buffer* bufferResource, ResourceStates::Mask stateBits, const b8 forceMemoryDependency, const BufferRange range){
     if(!bufferResource)
@@ -506,6 +416,66 @@ void CommandList::setBufferState(Buffer* bufferResource, ResourceStates::Mask st
         return;
     }
     setBufferStateValidated(buffer, stateBits, forceMemoryDependency, resolvedRange);
+}
+
+void CommandList::releaseBufferOwnership(Buffer* bufferResource, const GpuPhysicalQueueId destinationQueue, const BufferRange range){
+    BufferOwnershipTransfer(*this).release(bufferResource, destinationQueue, range);
+}
+
+void CommandList::beginTrackingBufferState(Buffer* buffer, ResourceStates::Mask stateBits, const BufferRange range){
+    if(!buffer)
+        return;
+    constexpr TStringView s_OperationName = FOUNDATION_TEXT("begin tracking buffer state");
+    if(!validateBufferStateInit(buffer, stateBits, range, s_OperationName))
+        return;
+    const ResourceStates::Mask permanentState = m_stateTracker.getPermanentBufferState(buffer);
+    if(permanentState != ResourceStates::Unknown && permanentState != stateBits){
+        rejectCommandRecording(s_OperationName, FOUNDATION_TEXT("initial state conflicts with the permanent buffer state"));
+        return;
+    }
+    m_stateTracker.beginTrackingBuffer(buffer, stateBits, range);
+    retainResource(buffer);
+}
+
+void CommandList::seedBufferState(Buffer* buffer, ResourceStates::Mask stateBits, const BufferRange range){
+    if(!buffer)
+        return;
+    constexpr TStringView s_OperationName = FOUNDATION_TEXT("seed buffer state");
+    if(!validateBufferStateInit(buffer, stateBits, range, s_OperationName))
+        return;
+    if(!m_stateTracker.isPermanentBuffer(*buffer))
+        m_stateTracker.beginTrackingTransientBuffer(*buffer, stateBits, range, true);
+    retainResource(buffer);
+}
+
+ResourceStates::Mask CommandList::getBufferState(Buffer* buffer, const BufferRange range)noexcept{
+    const GraphPublicationReadOwnership ownership(*this);
+    if(!ownership.m_readable)
+        return ResourceStates::Unknown;
+    return m_stateTracker.getBufferState(buffer, range);
+}
+
+b8 CommandList::hasExplicitBufferState(Buffer* buffer, const BufferRange range, const b8 requireKnown)const noexcept{
+    const GraphPublicationReadOwnership ownership(*this);
+    if(!ownership.m_readable)
+        return false;
+    return m_stateTracker.hasExplicitBufferState(buffer, range, requireKnown);
+}
+
+b8 CommandList::validateBufferStateInit(Buffer* const buffer, const ResourceStates::Mask stateBits, const BufferRange range, const TStringView operationName){
+    if(!validateCommandRecordingScope(operationName))
+        return false;
+    if(stateBits == ResourceStates::Unknown){
+        rejectCommandRecording(operationName, VulkanStateTrackingDetail::s_InitialStateUnknownReason);
+        return false;
+    }
+    if(!validateBufferForGpuStateValidated(buffer, stateBits, operationName))
+        return false;
+    if(!VulkanStateTrackingDetail::IsBufferStateRangeValid(range, buffer->m_creationDesc)){
+        rejectCommandRecording(operationName, VulkanStateTrackingDetail::s_ByteRangeOutsideBufferReason);
+        return false;
+    }
+    return true;
 }
 
 void CommandList::setBufferStateValidated(Buffer& buffer, const ResourceStates::Mask stateBits, const b8 forceMemoryDependency, const BufferRange& resolvedRange){
@@ -710,6 +680,96 @@ void CommandList::queueWriteBufferCopyAndBarrier(Buffer& buffer, const VkBuffer 
     m_hasPendingBufferCopies = true;
 }
 
+void CommandList::ensureReadOnlyBufferState(Buffer& buffer, const ResourceStates::Mask requiredReadBit, const BufferRange& range){
+    constexpr TStringView s_OperationName = FOUNDATION_TEXT("set buffer state");
+    if(!validateCommandRecordingScope(s_OperationName))
+        return;
+    if(!validateBufferForGpuStateValidated(&buffer, requiredReadBit, s_OperationName))
+        return;
+    if(!VulkanStateTrackingDetail::IsBufferStateRangeValid(range, buffer.m_creationDesc)){
+        rejectCommandRecording(s_OperationName, VulkanStateTrackingDetail::s_ByteRangeOutsideBufferReason);
+        return;
+    }
+
+    const BufferRange resolvedRange = range.resolve(buffer.m_creationDesc);
+    if(!resolvedRange.hasExtent()){
+        retainResource(&buffer);
+        return;
+    }
+
+    if(m_hasPendingBufferCopies)
+        flushPendingBufferCopies();
+
+    const auto pieceAlreadySatisfies = [requiredReadBit](const ResourceStates::Mask oldState)noexcept -> b8{
+        return oldState != ResourceStates::Unknown && (oldState & requiredReadBit) == requiredReadBit && !VulkanDetail::HasBufferDeviceWriteState(oldState);
+    };
+    const auto computeTargetState = [requiredReadBit](const ResourceStates::Mask oldState)noexcept -> ResourceStates::Mask{
+        return (oldState != ResourceStates::Unknown && !VulkanDetail::HasBufferDeviceWriteState(oldState)) ? (oldState | requiredReadBit) : requiredReadBit;
+    };
+
+    const ResourceStates::Mask permanentState = m_stateTracker.getPermanentBufferState(&buffer);
+    if(permanentState != ResourceStates::Unknown){
+        if(pieceAlreadySatisfies(permanentState)){
+            retainResource(&buffer);
+            return;
+        }
+        setBufferStateValidated(buffer, computeTargetState(permanentState), false, resolvedRange);
+        return;
+    }
+
+    const ResourceStates::Mask fallbackState = buffer.isRetainedStateKnown() ? buffer.m_creationDesc.initialState : ResourceStates::Unknown;
+    const StateTracker::BufferRangeStates* const existingRanges = m_stateTracker.findBufferRangesCached(buffer);
+    if(!existingRanges || existingRanges->empty()){
+        if(pieceAlreadySatisfies(fallbackState)){
+            retainResource(&buffer);
+            return;
+        }
+        setBufferStateValidated(buffer, computeTargetState(fallbackState), false, resolvedRange);
+        return;
+    }
+
+    struct PieceTransition{
+        BufferRange piece{};
+        ResourceStates::Mask targetState = ResourceStates::Unknown;
+    };
+    Alloc::ScratchArena scratchArena(VulkanArenaScope::s_DescriptorBindingArena);
+    Vector<PieceTransition, Alloc::ScratchArena> transitions(scratchArena);
+    const auto collectPiece = [&](const BufferRange piece, const ResourceStates::Mask oldState){
+        if(!piece.hasExtent() || pieceAlreadySatisfies(oldState))
+            return;
+        transitions.push_back(PieceTransition{ piece, computeTargetState(oldState) });
+    };
+
+    u64 cursor = resolvedRange.byteOffset;
+    if(resolvedRange.byteOffset < existingRanges->back().range.end()){
+        for(const StateTracker::BufferRangeState* it = StateTracker::FindFirstPotentiallyOverlappingRange(*existingRanges, resolvedRange.byteOffset); it != existingRanges->end(); ++it){
+            if(it->range.byteOffset >= resolvedRange.end())
+                break;
+            const BufferRange overlap = it->range.intersect(resolvedRange);
+            if(!overlap.hasExtent())
+                continue;
+            if(cursor < overlap.byteOffset)
+                collectPiece(BufferRange(cursor, overlap.byteOffset - cursor), fallbackState);
+            collectPiece(overlap, it->state);
+            cursor = overlap.end();
+        }
+    }
+    if(cursor < resolvedRange.end())
+        collectPiece(BufferRange(cursor, resolvedRange.end() - cursor), fallbackState);
+
+    if(transitions.empty()){
+        if(!m_taskComputeOnlyBarriers)
+            m_stateTracker.clearBufferRangeComputeOnlyAccess(const_cast<StateTracker::BufferRangeStates*>(existingRanges), resolvedRange);
+        retainResource(&buffer);
+        return;
+    }
+    for(const PieceTransition& entry : transitions){
+        setBufferStateValidated(buffer, entry.targetState, false, entry.piece);
+        if(m_commandRecordingFailed)
+            return;
+    }
+}
+
 void CommandList::flushPendingBufferCopies()noexcept{
     if(!m_hasPendingBufferCopies && m_pendingCopyBarrierCount == 0u)
         return;
@@ -730,66 +790,6 @@ void CommandList::flushPendingBufferCopies()noexcept{
     }
     if(copyCount != 0u)
         m_context.deviceDispatch.vkCmdCopyBuffer(m_currentCmdBuf->m_cmdBuf, srcBuffer, dstBuffer, copyCount, m_pendingBufferCopies.data());
-}
-
-void CommandList::releaseBufferOwnership(Buffer* bufferResource, const GpuPhysicalQueueId destinationQueue, const BufferRange range){
-    BufferOwnershipTransfer(*this).release(bufferResource, destinationQueue, range);
-}
-
-b8 CommandList::validateBufferStateInit(Buffer* const buffer, const ResourceStates::Mask stateBits, const BufferRange range, const TStringView operationName){
-    if(!validateCommandRecordingScope(operationName))
-        return false;
-    if(stateBits == ResourceStates::Unknown){
-        rejectCommandRecording(operationName, VulkanStateTrackingDetail::s_InitialStateUnknownReason);
-        return false;
-    }
-    if(!validateBufferForGpuStateValidated(buffer, stateBits, operationName))
-        return false;
-    if(!VulkanStateTrackingDetail::IsBufferStateRangeValid(range, buffer->m_creationDesc)){
-        rejectCommandRecording(operationName, VulkanStateTrackingDetail::s_ByteRangeOutsideBufferReason);
-        return false;
-    }
-    return true;
-}
-
-void CommandList::beginTrackingBufferState(Buffer* buffer, ResourceStates::Mask stateBits, const BufferRange range){
-    if(!buffer)
-        return;
-    constexpr TStringView s_OperationName = FOUNDATION_TEXT("begin tracking buffer state");
-    if(!validateBufferStateInit(buffer, stateBits, range, s_OperationName))
-        return;
-    const ResourceStates::Mask permanentState = m_stateTracker.getPermanentBufferState(buffer);
-    if(permanentState != ResourceStates::Unknown && permanentState != stateBits){
-        rejectCommandRecording(s_OperationName, FOUNDATION_TEXT("initial state conflicts with the permanent buffer state"));
-        return;
-    }
-    m_stateTracker.beginTrackingBuffer(buffer, stateBits, range);
-    retainResource(buffer);
-}
-
-void CommandList::seedBufferState(Buffer* buffer, ResourceStates::Mask stateBits, const BufferRange range){
-    if(!buffer)
-        return;
-    constexpr TStringView s_OperationName = FOUNDATION_TEXT("seed buffer state");
-    if(!validateBufferStateInit(buffer, stateBits, range, s_OperationName))
-        return;
-    if(!m_stateTracker.isPermanentBuffer(*buffer))
-        m_stateTracker.beginTrackingTransientBuffer(*buffer, stateBits, range, true);
-    retainResource(buffer);
-}
-
-ResourceStates::Mask CommandList::getBufferState(Buffer* buffer, const BufferRange range)noexcept{
-    const GraphPublicationReadOwnership ownership(*this);
-    if(!ownership.m_readable)
-        return ResourceStates::Unknown;
-    return m_stateTracker.getBufferState(buffer, range);
-}
-
-b8 CommandList::hasExplicitBufferState(Buffer* buffer, const BufferRange range, const b8 requireKnown)const noexcept{
-    const GraphPublicationReadOwnership ownership(*this);
-    if(!ownership.m_readable)
-        return false;
-    return m_stateTracker.hasExplicitBufferState(buffer, range, requireKnown);
 }
 
 

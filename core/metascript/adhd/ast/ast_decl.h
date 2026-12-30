@@ -328,6 +328,16 @@ struct NumericMethodSpecialization{
 };
 
 struct MethodDecl{
+    struct DeducedCppBaseInit{
+        MStringView baseName;
+        MVector<MStringView> argNames;
+        b8 isNothrow = false;
+
+        explicit DeducedCppBaseInit(MetaArena& arena)noexcept
+            : argNames(arena)
+        {}
+    };
+
     const ClassDecl* declaringClass = nullptr;
     const NumericMethodSpecialization* numericSpecialization = nullptr;
     AccessSpecifier::Enum access = AccessSpecifier::None;
@@ -339,23 +349,6 @@ struct MethodDecl{
     MStringView name;
     MVector<ParamDecl> params;
     MVector<Stmt*> body;
-
-    [[nodiscard]] b8 containsGpuFor()const noexcept{
-        const auto visit = [](const auto& self, const Span<Stmt* const> statements)noexcept -> b8{
-            for(const Stmt* stmt : statements){
-                if(!stmt)
-                    continue;
-                if(stmt->kind == StmtKind::GpuFor || self(self, stmt->statements) || self(self, stmt->elseStatements))
-                    return true;
-                for(const SwitchCase& branch : stmt->switchCases){
-                    if(self(self, branch.statements))
-                        return true;
-                }
-            }
-            return false;
-        };
-        return visit(visit, body);
-    }
 
     SourceSpan span;
     b8 hasBody = false;
@@ -371,15 +364,7 @@ struct MethodDecl{
     b8 forceNothrowContract = false;
     b8 isOpenVirtualContract = false;
     b8 hasSeparateForwardDecl = false;
-    struct DeducedCppBaseInit{
-        MStringView baseName;
-        MVector<MStringView> argNames;
-        b8 isNothrow = false;
 
-        explicit DeducedCppBaseInit(MetaArena& arena)noexcept
-            : argNames(arena)
-        {}
-    };
     MVector<DeducedCppBaseInit> deducedCppBaseInits;
     MVector<NoexceptClause> synthesizedNoexceptClauses;
     MVector<const ClassDecl*> noexceptClassDeps;
@@ -471,6 +456,23 @@ public:
         , shaderDefines(arena)
         , customAttributes(arena)
     {}
+
+    [[nodiscard]] b8 containsGpuFor()const noexcept{
+        const auto visit = [](const auto& self, const Span<Stmt* const> statements)noexcept -> b8{
+            for(const Stmt* stmt : statements){
+                if(!stmt)
+                    continue;
+                if(stmt->kind == StmtKind::GpuFor || self(self, stmt->statements) || self(self, stmt->elseStatements))
+                    return true;
+                for(const SwitchCase& branch : stmt->switchCases){
+                    if(self(self, branch.statements))
+                        return true;
+                }
+            }
+            return false;
+        };
+        return visit(visit, body);
+    }
 
     [[nodiscard]] constexpr b8 isCppExtern()const noexcept{
         return IsDeclCppExtern(isExtern, isSlangExtern, requiredHeader, cppExportName, isCppExternMember);
@@ -643,6 +645,30 @@ struct GpuPipelineStateDesc{
 };
 
 struct ClassDecl{
+    struct GpuPipelineStageBorrow{
+        MStringView targetPipelineName;
+        MStringView explicitStageName;
+        SourceSpan span;
+        const ClassDecl* resolvedTarget = nullptr;
+        const MethodDecl* resolvedMethod = nullptr;
+        MStringView resolvedStageName;
+    };
+
+    struct ExternBaseCtorParam{
+        MStringView canonicalType;
+        b8 isConst = false;
+        b8 isReference = false;
+    };
+    struct ExternBaseCtorInfo{
+        u32 minArgs = 0u;
+        b8 isNothrow = false;
+        MVector<ExternBaseCtorParam> params;
+
+        explicit ExternBaseCtorInfo(MetaArena& arena)noexcept
+            : params(arena)
+        {}
+    };
+
     MStringView name;
     MVector<TemplateParamDecl> templateParams;
     MVector<TypeRef*> implementedInterfaces;
@@ -678,14 +704,7 @@ struct ClassDecl{
     MStringView importedSourceFile;
     MVector<ShaderDefineAxis> shaderDefines;
     GpuPipelineStateDesc pipelineState;
-    struct GpuPipelineStageBorrow{
-        MStringView targetPipelineName;
-        MStringView explicitStageName;
-        SourceSpan span;
-        const ClassDecl* resolvedTarget = nullptr;
-        const MethodDecl* resolvedMethod = nullptr;
-        MStringView resolvedStageName;
-    };
+
     MVector<GpuPipelineStageBorrow> borrowedStages;
     b8 isImported = false;
     b8 isExtern = false;
@@ -730,20 +749,7 @@ struct ClassDecl{
     b8 isGpuReachableInDefiningFile = false;
     u32 gpuArrayRank = 0u;
     b8 isGpuOnly = false;
-    struct ExternBaseCtorParam{
-        MStringView canonicalType;
-        b8 isConst = false;
-        b8 isReference = false;
-    };
-    struct ExternBaseCtorInfo{
-        u32 minArgs = 0u;
-        b8 isNothrow = false;
-        MVector<ExternBaseCtorParam> params;
 
-        explicit ExternBaseCtorInfo(MetaArena& arena)noexcept
-            : params(arena)
-        {}
-    };
     MVector<ExternBaseCtorInfo> externBaseConstructors;
     MVector<ExternBaseCtorParam> externImplicitConversions;
     MVector<CustomAttribute> customAttributes;
@@ -983,28 +989,6 @@ struct TranslationUnit{
     b8 usesGpuInterfaceDispatch = false;
     b8 emitOnlyProgrammaticGpuEntrypoints = false;
 
-
-public:
-    [[nodiscard]] b8 hasGpuForTemplates()const noexcept{
-        for(const MethodDecl* fn : freeFunctions){
-            if(fn && !fn->templateParams.empty() && fn->containsGpuFor())
-                return true;
-        }
-        for(const ClassDecl* cls : classes){
-            if(!cls)
-                continue;
-            for(const MethodDecl* method : cls->methods){
-                if(method && (!cls->templateParams.empty() || !method->templateParams.empty()) && method->containsGpuFor())
-                    return true;
-            }
-        }
-        for(const MethodDecl* method : outOfLineMethods){
-            if(method && (!method->ownerTemplateParams.empty() || !method->templateParams.empty()) && method->containsGpuFor())
-                return true;
-        }
-        return false;
-    }
-
     explicit TranslationUnit(MetaArena& arena)noexcept
         : astNodePool(arena)
         , sourceFiles(arena)
@@ -1038,6 +1022,28 @@ public:
         , injectedModuleNamespaces(arena)
         , injectedModuleResolvedKeys(arena)
     {}
+
+
+public:
+    [[nodiscard]] b8 hasGpuForTemplates()const noexcept{
+        for(const MethodDecl* fn : freeFunctions){
+            if(fn && !fn->templateParams.empty() && fn->containsGpuFor())
+                return true;
+        }
+        for(const ClassDecl* cls : classes){
+            if(!cls)
+                continue;
+            for(const MethodDecl* method : cls->methods){
+                if(method && (!cls->templateParams.empty() || !method->templateParams.empty()) && method->containsGpuFor())
+                    return true;
+            }
+        }
+        for(const MethodDecl* method : outOfLineMethods){
+            if(method && (!method->ownerTemplateParams.empty() || !method->templateParams.empty()) && method->containsGpuFor())
+                return true;
+        }
+        return false;
+    }
 
     [[nodiscard]] AStringView sourceFileForIndex(const u32 fileIndex)const noexcept{
         if(fileIndex < sourceFiles.size() && !sourceFiles[fileIndex].empty())

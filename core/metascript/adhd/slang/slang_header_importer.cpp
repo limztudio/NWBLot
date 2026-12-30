@@ -173,6 +173,33 @@ void PopulateTemplateParams(
 }
 
 class SlangImportCollector final{
+private:
+    [[nodiscard]] static b8 MethodSignatureMatchesForMerge(const MethodDecl& a, const MethodDecl& b)noexcept{
+        if(a.name != b.name || a.isConstructor != b.isConstructor || a.isStatic != b.isStatic || a.params.size() != b.params.size())
+            return false;
+        for(usize i = 0u; i < a.params.size(); ++i){
+            if(a.params[i].mode != b.params[i].mode)
+                return false;
+            const TypeRef* ta = a.params[i].type;
+            const TypeRef* tb = b.params[i].type;
+            if((ta == nullptr) != (tb == nullptr))
+                return false;
+            if(ta && ta->name != tb->name)
+                return false;
+        }
+        return true;
+    }
+
+    static void MergeSlangMethodBinding(MethodDecl& dst, const MethodDecl& src)noexcept{
+        if(!dst.isExtern || dst.isSlangExtern)
+            return;
+        dst.isSlangExtern = true;
+        dst.isGpuOnly = !dst.isCppExtern();
+        dst.slangExportName = src.slangExportName;
+        dst.slangRequiredHeader = src.slangRequiredHeader;
+    }
+
+
 public:
     SlangImportCollector(MetaArena& arena, TranslationUnit& unit)
         : m_arena(arena)
@@ -204,6 +231,8 @@ public:
         }
     }
 
+
+public:
     void collectModule(
         slang::DeclReflection* root,
         const MStringView headerAttrLiteral,
@@ -216,31 +245,6 @@ public:
 
 
 private:
-    [[nodiscard]] static b8 MethodSignatureMatchesForMerge(const MethodDecl& a, const MethodDecl& b)noexcept{
-        if(a.name != b.name || a.isConstructor != b.isConstructor || a.isStatic != b.isStatic || a.params.size() != b.params.size())
-            return false;
-        for(usize i = 0u; i < a.params.size(); ++i){
-            if(a.params[i].mode != b.params[i].mode)
-                return false;
-            const TypeRef* ta = a.params[i].type;
-            const TypeRef* tb = b.params[i].type;
-            if((ta == nullptr) != (tb == nullptr))
-                return false;
-            if(ta && ta->name != tb->name)
-                return false;
-        }
-        return true;
-    }
-
-    static void MergeSlangMethodBinding(MethodDecl& dst, const MethodDecl& src)noexcept{
-        if(!dst.isExtern || dst.isSlangExtern)
-            return;
-        dst.isSlangExtern = true;
-        dst.isGpuOnly = !dst.isCppExtern();
-        dst.slangExportName = src.slangExportName;
-        dst.slangRequiredHeader = src.slangRequiredHeader;
-    }
-
     MString buildFunctionKey(const MethodDecl& m)const{
         MString key(m_arena);
         if(!m.slangExportName.empty())

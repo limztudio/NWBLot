@@ -68,19 +68,6 @@ b8 SourceEmitter::isDirectSimdRegExpr(const Expr& expr)const noexcept{
     return false;
 }
 
-void SourceEmitter::emitSimdInitializer(MString& out, const Expr& expr, const MStringView target)const{
-    const MStringView source = GetExprVectorOrMatrixType(expr);
-    StorageVectorSimdInfo info{};
-    if(source != target && !SymbolTable::IsSimdMatrixType(target)
-        && TryGetStorageOrRegSimdInfo(source, info) && !info.isMatrix
-        && (target == "VectorHalf" || info.isInt != IsIntSimdType(target) || info.isDouble != IsDoubleSimdType(target))){
-        const Expr* arg = &expr;
-        SimdConstructorEmitter(*this, out, target, Span<const Expr* const>(&arg, 1u)).emit();
-        return;
-    }
-    emitSimdRegExpr(out, expr, target);
-}
-
 b8 SourceEmitter::tryEmitSimdVarDeclStmt(MString& out, const Stmt& stmt, const u32 indent)const{
     if(stmt.usesScratchArena || (stmt.varType && m_symbols.resolveRefMode(stmt.varType) != ParamPassingMode::None))
         return false;
@@ -156,6 +143,135 @@ b8 SourceEmitter::tryEmitSimdVarDeclStmt(MString& out, const Stmt& stmt, const u
         return true;
     }
     return false;
+}
+
+b8 SourceEmitter::tryEmitSimdAssignStmt(MString& out, const Stmt& stmt, const u32 indent)const{
+    if(stmt.expr && stmt.expr->kind == ExprKind::Binary && OperatorSemantics::IsCompoundOrSimpleAssignment(stmt.expr->op) && stmt.expr->lhs && stmt.expr->rhs){
+        const Expr& lhs = *stmt.expr->lhs;
+        const Expr& rhs = *stmt.expr->rhs;
+
+        if(lhs.isSwizzle || IsRegisterPromotableSimdType(lhs.resolvedSimdType)){
+            emitIndent(out, indent);
+            emitSimdAssignment(out, *stmt.expr);
+            out.append(";\r\n");
+            return true;
+        }
+
+        if(stmt.expr->op == TokenType::Equal && rhs.kind == ExprKind::Call && rhs.lhs && rhs.lhs->kind == ExprKind::Identifier && !rhs.arguments.empty()){
+            const MStringView rhsBaseCallee = m_symbols.resolveBaseTypeName(rhs.lhs->text);
+            if(SymbolTable::IsSimdOrUnalignedStorageType(rhsBaseCallee)){
+                MString lhsExprText(m_arena);
+                emitExpr(lhsExprText, lhs);
+                MString storeCallStr(m_arena);
+                if(SimdStorageEmitter(*this).tryEmit(storeCallStr, rhsBaseCallee, rhs.arguments, MStringView(lhsExprText.data(), lhsExprText.size()))){
+                    emitIndent(out, indent);
+                    out.append(storeCallStr.data(), storeCallStr.size());
+                    out.append(";\r\n");
+                    return true;
+                }
+            }
+        }
+
+        const MStringView lhsStorageType = GetExprVectorOrMatrixType(lhs);
+        StorageVectorSimdInfo lhsStorageInfo{};
+        if(stmt.expr->op == TokenType::Equal && SymbolTable::IsSimdOrUnalignedStorageType(lhsStorageType) && IsRegisterPromotableSimdType(rhs.resolvedSimdType)){
+            MString lhsExprText(m_arena);
+            emitExpr(lhsExprText, lhs);
+            MString storeCallStr(m_arena);
+            const Expr* arg = &rhs;
+            if(SimdStorageEmitter(*this).tryEmit(storeCallStr, lhsStorageType, Span<const Expr* const>(&arg, 1u), lhsExprText)){
+                emitIndent(out, indent);
+                out.append(storeCallStr).append(";\r\n");
+                return true;
+            }
+        }
+        const MStringView rhsStorageType = GetExprVectorOrMatrixType(rhs);
+        StorageVectorSimdInfo rhsStorageInfo{};
+        if(
+            stmt.expr->op == TokenType::Equal
+            && AreCompatibleAlignedUnalignedStorageTypes(rhsStorageType, lhsStorageType, rhsStorageInfo, lhsStorageInfo)
+        ){
+            MString rhsExprText(m_arena);
+            emitExpr(rhsExprText, rhs);
+            MString lhsExprText(m_arena);
+            emitExpr(lhsExprText, lhs);
+            emitIndent(out, indent);
+            out.append(lhsStorageInfo.storeFn.data(), lhsStorageInfo.storeFn.size());
+            out.push_back('(');
+            out.append(rhsStorageInfo.loadFn.data(), rhsStorageInfo.loadFn.size());
+            out.push_back('(');
+            out.append(rhsExprText.data(), rhsExprText.size());
+            out.append("), ");
+            out.append(lhsExprText.data(), lhsExprText.size());
+            out.append(");\r\n");
+            return true;
+        }
+    }
+    return false;
+}
+
+b8 SourceEmitter::tryEmitSimdReturnStmt(MString& out, const Stmt& stmt, const u32 indent)const{
+    if(stmt.expr && !stmt.expr->wrapInSimdResult && stmt.expr->kind == ExprKind::Call && stmt.expr->lhs && stmt.expr->lhs->kind == ExprKind::Identifier && !stmt.expr->arguments.empty()){
+        const MStringView baseCallee = m_symbols.resolveBaseTypeName(stmt.expr->lhs->text);
+        if(SymbolTable::IsSimdOrUnalignedStorageType(baseCallee)){
+            MString storeCallStr(m_arena);
+            if(SimdStorageEmitter(*this).tryEmit(storeCallStr, baseCallee, stmt.expr->arguments, "__adhd_simd_ret")){
+                TypeRef retType(m_arena);
+                retType.name = stmt.expr->lhs->text;
+                emitIndent(out, indent);
+                m_typeEmitter.emitTypeCpp(out, retType);
+                out.append(" __adhd_simd_ret{};\r\n");
+                emitIndent(out, indent);
+                out.append(storeCallStr.data(), storeCallStr.size());
+                out.append(";\r\n");
+                emitIndent(out, indent);
+                out.append(m_inGpuCpuCoroutine ? "co_return __adhd_simd_ret;\r\n" : "return __adhd_simd_ret;\r\n");
+                return true;
+            }
+        }
+    }
+    if(m_activeReturnType && stmt.expr && !stmt.expr->wrapInSimdResult && m_symbols.resolveRefMode(m_activeReturnType) == ParamPassingMode::None){
+        const TypeRef* resolvedRet = (!m_activeTemplateParams.empty() && m_activeTemplateArgs.size() == m_activeTemplateParams.size())
+            ? m_symbols.substituteTypeParams(*m_activeReturnType, m_activeTemplateParams, m_activeTemplateArgs)
+            : m_activeReturnType;
+        if(!resolvedRet)
+            resolvedRet = m_activeReturnType;
+        const TypeRef* unwRet = m_symbols.unwrapTypeAlias(resolvedRet);
+        const TypeRef& effRet = unwRet ? *unwRet : *resolvedRet;
+        const MStringView dstBase = m_symbols.resolveBaseTypeName(effRet.name);
+        const MStringView srcBase = GetExprVectorOrMatrixType(*stmt.expr);
+        StorageVectorSimdInfo srcInfo{};
+        StorageVectorSimdInfo dstInfo{};
+        if(AreCompatibleAlignedUnalignedStorageTypes(srcBase, dstBase, srcInfo, dstInfo)){
+            emitIndent(out, indent);
+            m_typeEmitter.emitTypeCpp(out, effRet);
+            out.append(" __adhd_simd_ret{};\r\n");
+            emitIndent(out, indent);
+            out.append(dstInfo.storeFn.data(), dstInfo.storeFn.size());
+            out.push_back('(');
+            out.append(srcInfo.loadFn.data(), srcInfo.loadFn.size());
+            out.push_back('(');
+            emitExpr(out, *stmt.expr);
+            out.append("), __adhd_simd_ret);\r\n");
+            emitIndent(out, indent);
+            out.append(m_inGpuCpuCoroutine ? "co_return __adhd_simd_ret;\r\n" : "return __adhd_simd_ret;\r\n");
+            return true;
+        }
+    }
+    return false;
+}
+
+void SourceEmitter::emitSimdInitializer(MString& out, const Expr& expr, const MStringView target)const{
+    const MStringView source = GetExprVectorOrMatrixType(expr);
+    StorageVectorSimdInfo info{};
+    if(source != target && !SymbolTable::IsSimdMatrixType(target)
+        && TryGetStorageOrRegSimdInfo(source, info) && !info.isMatrix
+        && (target == "VectorHalf" || info.isInt != IsIntSimdType(target) || info.isDouble != IsDoubleSimdType(target))){
+        const Expr* arg = &expr;
+        SimdConstructorEmitter(*this, out, target, Span<const Expr* const>(&arg, 1u)).emit();
+        return;
+    }
+    emitSimdRegExpr(out, expr, target);
 }
 
 void SourceEmitter::emitSimdAssignment(MString& out, const Expr& expr)const{
@@ -281,122 +397,6 @@ void SourceEmitter::emitSimdAssignment(MString& out, const Expr& expr)const{
     else
         out.append("__adhd_value");
     out.append("; }())");
-}
-
-b8 SourceEmitter::tryEmitSimdAssignStmt(MString& out, const Stmt& stmt, const u32 indent)const{
-    if(stmt.expr && stmt.expr->kind == ExprKind::Binary && OperatorSemantics::IsCompoundOrSimpleAssignment(stmt.expr->op) && stmt.expr->lhs && stmt.expr->rhs){
-        const Expr& lhs = *stmt.expr->lhs;
-        const Expr& rhs = *stmt.expr->rhs;
-
-        if(lhs.isSwizzle || IsRegisterPromotableSimdType(lhs.resolvedSimdType)){
-            emitIndent(out, indent);
-            emitSimdAssignment(out, *stmt.expr);
-            out.append(";\r\n");
-            return true;
-        }
-
-        if(stmt.expr->op == TokenType::Equal && rhs.kind == ExprKind::Call && rhs.lhs && rhs.lhs->kind == ExprKind::Identifier && !rhs.arguments.empty()){
-            const MStringView rhsBaseCallee = m_symbols.resolveBaseTypeName(rhs.lhs->text);
-            if(SymbolTable::IsSimdOrUnalignedStorageType(rhsBaseCallee)){
-                MString lhsExprText(m_arena);
-                emitExpr(lhsExprText, lhs);
-                MString storeCallStr(m_arena);
-                if(SimdStorageEmitter(*this).tryEmit(storeCallStr, rhsBaseCallee, rhs.arguments, MStringView(lhsExprText.data(), lhsExprText.size()))){
-                    emitIndent(out, indent);
-                    out.append(storeCallStr.data(), storeCallStr.size());
-                    out.append(";\r\n");
-                    return true;
-                }
-            }
-        }
-
-        const MStringView lhsStorageType = GetExprVectorOrMatrixType(lhs);
-        StorageVectorSimdInfo lhsStorageInfo{};
-        if(stmt.expr->op == TokenType::Equal && SymbolTable::IsSimdOrUnalignedStorageType(lhsStorageType) && IsRegisterPromotableSimdType(rhs.resolvedSimdType)){
-            MString lhsExprText(m_arena);
-            emitExpr(lhsExprText, lhs);
-            MString storeCallStr(m_arena);
-            const Expr* arg = &rhs;
-            if(SimdStorageEmitter(*this).tryEmit(storeCallStr, lhsStorageType, Span<const Expr* const>(&arg, 1u), lhsExprText)){
-                emitIndent(out, indent);
-                out.append(storeCallStr).append(";\r\n");
-                return true;
-            }
-        }
-        const MStringView rhsStorageType = GetExprVectorOrMatrixType(rhs);
-        StorageVectorSimdInfo rhsStorageInfo{};
-        if(
-            stmt.expr->op == TokenType::Equal
-            && AreCompatibleAlignedUnalignedStorageTypes(rhsStorageType, lhsStorageType, rhsStorageInfo, lhsStorageInfo)
-        ){
-            MString rhsExprText(m_arena);
-            emitExpr(rhsExprText, rhs);
-            MString lhsExprText(m_arena);
-            emitExpr(lhsExprText, lhs);
-            emitIndent(out, indent);
-            out.append(lhsStorageInfo.storeFn.data(), lhsStorageInfo.storeFn.size());
-            out.push_back('(');
-            out.append(rhsStorageInfo.loadFn.data(), rhsStorageInfo.loadFn.size());
-            out.push_back('(');
-            out.append(rhsExprText.data(), rhsExprText.size());
-            out.append("), ");
-            out.append(lhsExprText.data(), lhsExprText.size());
-            out.append(");\r\n");
-            return true;
-        }
-    }
-    return false;
-}
-
-b8 SourceEmitter::tryEmitSimdReturnStmt(MString& out, const Stmt& stmt, const u32 indent)const{
-    if(stmt.expr && !stmt.expr->wrapInSimdResult && stmt.expr->kind == ExprKind::Call && stmt.expr->lhs && stmt.expr->lhs->kind == ExprKind::Identifier && !stmt.expr->arguments.empty()){
-        const MStringView baseCallee = m_symbols.resolveBaseTypeName(stmt.expr->lhs->text);
-        if(SymbolTable::IsSimdOrUnalignedStorageType(baseCallee)){
-            MString storeCallStr(m_arena);
-            if(SimdStorageEmitter(*this).tryEmit(storeCallStr, baseCallee, stmt.expr->arguments, "__adhd_simd_ret")){
-                TypeRef retType(m_arena);
-                retType.name = stmt.expr->lhs->text;
-                emitIndent(out, indent);
-                m_typeEmitter.emitTypeCpp(out, retType);
-                out.append(" __adhd_simd_ret{};\r\n");
-                emitIndent(out, indent);
-                out.append(storeCallStr.data(), storeCallStr.size());
-                out.append(";\r\n");
-                emitIndent(out, indent);
-                out.append(m_inGpuCpuCoroutine ? "co_return __adhd_simd_ret;\r\n" : "return __adhd_simd_ret;\r\n");
-                return true;
-            }
-        }
-    }
-    if(m_activeReturnType && stmt.expr && !stmt.expr->wrapInSimdResult && m_symbols.resolveRefMode(m_activeReturnType) == ParamPassingMode::None){
-        const TypeRef* resolvedRet = (!m_activeTemplateParams.empty() && m_activeTemplateArgs.size() == m_activeTemplateParams.size())
-            ? m_symbols.substituteTypeParams(*m_activeReturnType, m_activeTemplateParams, m_activeTemplateArgs)
-            : m_activeReturnType;
-        if(!resolvedRet)
-            resolvedRet = m_activeReturnType;
-        const TypeRef* unwRet = m_symbols.unwrapTypeAlias(resolvedRet);
-        const TypeRef& effRet = unwRet ? *unwRet : *resolvedRet;
-        const MStringView dstBase = m_symbols.resolveBaseTypeName(effRet.name);
-        const MStringView srcBase = GetExprVectorOrMatrixType(*stmt.expr);
-        StorageVectorSimdInfo srcInfo{};
-        StorageVectorSimdInfo dstInfo{};
-        if(AreCompatibleAlignedUnalignedStorageTypes(srcBase, dstBase, srcInfo, dstInfo)){
-            emitIndent(out, indent);
-            m_typeEmitter.emitTypeCpp(out, effRet);
-            out.append(" __adhd_simd_ret{};\r\n");
-            emitIndent(out, indent);
-            out.append(dstInfo.storeFn.data(), dstInfo.storeFn.size());
-            out.push_back('(');
-            out.append(srcInfo.loadFn.data(), srcInfo.loadFn.size());
-            out.push_back('(');
-            emitExpr(out, *stmt.expr);
-            out.append("), __adhd_simd_ret);\r\n");
-            emitIndent(out, indent);
-            out.append(m_inGpuCpuCoroutine ? "co_return __adhd_simd_ret;\r\n" : "return __adhd_simd_ret;\r\n");
-            return true;
-        }
-    }
-    return false;
 }
 
 

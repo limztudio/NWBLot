@@ -150,6 +150,11 @@ private:
     };
 
 
+private:
+    static constexpr u32 s_DeviceAttachedBit = 1u << 31u;
+    static constexpr u32 s_DeviceActiveOpMask = s_DeviceAttachedBit - 1u;
+
+
 public:
     GpuTaskScheduler()noexcept = default;
     explicit GpuTaskScheduler(Device& device)noexcept;
@@ -433,9 +438,6 @@ private:
 
 
 private:
-    static constexpr u32 s_DeviceAttachedBit = 1u << 31u;
-    static constexpr u32 s_DeviceActiveOpMask = s_DeviceAttachedBit - 1u;
-
     Device* m_device = nullptr;
     GpuPersistentStateTracker* m_persistentStateTracker = nullptr;
     GraphicsArena* m_persistentStateArena = nullptr;

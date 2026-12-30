@@ -412,37 +412,6 @@ Expected<GpuTaskId> GpuTaskGraph::addComputePassTask(const GpuTaskDesc& desc, co
     return appendBuiltinTaskWithinMutation<PassTask>(payload, resolvedDesc, mutation, GpuTaskCommandRequirements{ .requiredCapabilities = GpuQueueCapability::Compute });
 }
 
-b8 GpuTaskGraph::bindBuiltinIndirectBuffer(
-    const GpuGraphResourceId indirectParams,
-    const u64 indirectOffsetBytes,
-    const usize strideBytes,
-    const u32 drawCount,
-    BufferHandle& outIndirectBuffer,
-    u32& outIndirectOffsetBytes,
-    GraphicsVector<GpuTaskResourceUse>& resourceUses
-){
-    if(!validResource(indirectParams))
-        return false;
-    const GpuGraphResourceNode& indirectNode = m_resources[indirectParams.index];
-    if(indirectNode.type != GpuGraphResourceType::Buffer || !indirectNode.buffer)
-        return false;
-    if(drawCount == 0u || (indirectOffsetBytes & 3u) != 0u || indirectOffsetBytes > Limit<u32>::s_Max)
-        return false;
-    if(static_cast<usize>(drawCount) > Limit<u64>::s_Max / strideBytes)
-        return false;
-    const u64 indirectBytes = static_cast<u64>(drawCount) * static_cast<u64>(strideBytes);
-    if(!GpuTaskGraphBuiltinDetail::IsValidBufferSubrange(indirectNode.buffer->getCreationDescription(), indirectOffsetBytes, indirectBytes))
-        return false;
-    outIndirectBuffer = indirectNode.buffer;
-    outIndirectOffsetBytes = static_cast<u32>(indirectOffsetBytes);
-    return GpuTaskGraphBuiltinDetail::MergeBuiltinResourceUse(resourceUses, GpuTaskResourceUse{
-        .resource = indirectParams,
-        .range = GpuTaskResourceRange{ .bufferRange = BufferRange(indirectOffsetBytes, indirectBytes) },
-        .requiredState = ResourceStates::IndirectArgument,
-        .access = GpuTaskResourceAccess::Read,
-    });
-}
-
 Expected<GpuTaskId> GpuTaskGraph::addGraphicsPassTask(const GpuTaskDesc& desc, const GpuGraphicsPassTaskDesc& passDesc){
     if(passDesc.acceptedToken)
         *passDesc.acceptedToken = {};
@@ -617,6 +586,37 @@ Expected<GpuTaskId> GpuTaskGraph::addRayTracingPassTask(const GpuTaskDesc& desc,
 
     GpuTaskDesc resolvedDesc = desc;
     return appendBuiltinTaskWithinMutation<PassTask>(payload, resolvedDesc, mutation, GpuTaskCommandRequirements{ .requiredCapabilities = GpuQueueCapability::Compute });
+}
+
+b8 GpuTaskGraph::bindBuiltinIndirectBuffer(
+    const GpuGraphResourceId indirectParams,
+    const u64 indirectOffsetBytes,
+    const usize strideBytes,
+    const u32 drawCount,
+    BufferHandle& outIndirectBuffer,
+    u32& outIndirectOffsetBytes,
+    GraphicsVector<GpuTaskResourceUse>& resourceUses
+){
+    if(!validResource(indirectParams))
+        return false;
+    const GpuGraphResourceNode& indirectNode = m_resources[indirectParams.index];
+    if(indirectNode.type != GpuGraphResourceType::Buffer || !indirectNode.buffer)
+        return false;
+    if(drawCount == 0u || (indirectOffsetBytes & 3u) != 0u || indirectOffsetBytes > Limit<u32>::s_Max)
+        return false;
+    if(static_cast<usize>(drawCount) > Limit<u64>::s_Max / strideBytes)
+        return false;
+    const u64 indirectBytes = static_cast<u64>(drawCount) * static_cast<u64>(strideBytes);
+    if(!GpuTaskGraphBuiltinDetail::IsValidBufferSubrange(indirectNode.buffer->getCreationDescription(), indirectOffsetBytes, indirectBytes))
+        return false;
+    outIndirectBuffer = indirectNode.buffer;
+    outIndirectOffsetBytes = static_cast<u32>(indirectOffsetBytes);
+    return GpuTaskGraphBuiltinDetail::MergeBuiltinResourceUse(resourceUses, GpuTaskResourceUse{
+        .resource = indirectParams,
+        .range = GpuTaskResourceRange{ .bufferRange = BufferRange(indirectOffsetBytes, indirectBytes) },
+        .requiredState = ResourceStates::IndirectArgument,
+        .access = GpuTaskResourceAccess::Read,
+    });
 }
 
 

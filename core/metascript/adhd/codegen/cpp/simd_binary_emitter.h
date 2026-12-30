@@ -20,7 +20,11 @@ NWB_ADHD_BEGIN
 class SimdBinaryEmitter final{
 public:
     explicit SimdBinaryEmitter(const SourceEmitter& emitter)noexcept : m_emitter(emitter){}
+
+
+public:
     [[nodiscard]] b8 tryEmit(MString& out, TokenType::Enum binaryOp, const Expr& lhs, const Expr& rhs, MStringView simdType)const;
+
 
 private:
     const SourceEmitter& m_emitter;

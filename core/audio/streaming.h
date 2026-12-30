@@ -88,9 +88,12 @@ private:
         u32 release()noexcept{ return references.fetch_sub(1u, MemoryOrder::acq_rel) - 1u; }
     };
 
+
+private:
     using GatePtr = RefCountPtr<Gate>;
 
 
+private:
     class Request final : NoCopy{
     public:
         Request(const GatePtr& gate, u64 ticket)noexcept;

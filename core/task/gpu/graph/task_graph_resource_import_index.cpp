@@ -177,6 +177,19 @@ void GpuGraphResourceImportIndex::FlatIndexTable<KeyT, HashFn, EqualFn>::clear()
 }
 
 
+GpuGraphResourceImportIndex::ResourcePointerKey GpuGraphResourceImportIndex::MakeResourcePointerKey(const ResourceNode& resource)noexcept{
+    switch(resource.type){
+    case GpuGraphResourceType::Texture:
+        return { resource.texture.get(), resource.type };
+    case GpuGraphResourceType::Buffer:
+        return { resource.buffer.get(), resource.type };
+    case GpuGraphResourceType::AccelStruct:
+        return { resource.accelStruct.get(), resource.type };
+    default:
+        return {};
+    }
+}
+
 u32 GpuGraphResourceImportIndex::findResourceIdentity(const Span<const ResourceNode> resources, const Name& identity, ResourceLookupHint* const outHint)const noexcept{
     const NameHash& key = identity.identityHash();
     if(m_resourceIdentityIndex.active()){
@@ -307,7 +320,6 @@ void GpuGraphResourceImportIndex::prepareResourceSetIndex(const Span<const Resou
     m_resourceSetIdentityIndex.reserveForCount(identityCount);
 }
 
-
 b8 GpuGraphResourceImportIndex::publishResource(Publication& publication, const NameHash& identity, const ResourcePointerKey& pointer, const u32 index, const ResourceLookupHint* const hint){
     if(!m_resourceIdentityIndex.active())
         return true;
@@ -350,26 +362,13 @@ void GpuGraphResourceImportIndex::rollbackResourceSet(const NameHash& identity, 
         m_resourceSetIdentityIndex.erase(identity);
 }
 
-void GpuGraphResourceImportIndex::clearResources(){
+void GpuGraphResourceImportIndex::clearResources()noexcept{
     m_resourceIdentityIndex.clear();
     m_resourcePointerIndex.clear();
 }
 
-void GpuGraphResourceImportIndex::clearResourceSets(){
+void GpuGraphResourceImportIndex::clearResourceSets()noexcept{
     m_resourceSetIdentityIndex.clear();
-}
-
-GpuGraphResourceImportIndex::ResourcePointerKey GpuGraphResourceImportIndex::MakeResourcePointerKey(const ResourceNode& resource)noexcept{
-    switch(resource.type){
-    case GpuGraphResourceType::Texture:
-        return { resource.texture.get(), resource.type };
-    case GpuGraphResourceType::Buffer:
-        return { resource.buffer.get(), resource.type };
-    case GpuGraphResourceType::AccelStruct:
-        return { resource.accelStruct.get(), resource.type };
-    default:
-        return {};
-    }
 }
 
 

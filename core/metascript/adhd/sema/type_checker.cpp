@@ -353,6 +353,30 @@ b8 TypeChecker::DoesSynthesizedClassCtorPassArena(const ClassDecl& ctorCls, cons
     return true;
 }
 
+const TypeRef* ScopedVarInfo::bindRangeElement(const SymbolTable& symbols, const TypeRef* rangeType)noexcept{
+    const TypeRef* range = symbols.unwrapTypeAlias(rangeType);
+    if(!range || range->templateArgs.empty())
+        return nullptr;
+    if(range->templateArgs.size() >= 2u && IsReflectedMapContainerType(symbols.resolveBaseTypeName(range->name))){
+        mapEntryContainer = range;
+        return nullptr;
+    }
+    type = range->templateArgs[0].type;
+    return symbols.unwrapTypeAlias(type);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 TypeChecker::HasNonImportedInstantiation(const TranslationUnit& unit, const ClassDecl& owner)noexcept{
+    for(const ClassTemplateInstantiation* inst : unit.templateInstantiations){
+        if(inst && !inst->isImported && inst->templateDecl == &owner)
+            return true;
+    }
+    return false;
+}
+
 b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>& errors){
     ScopedAstNodePool astPoolScope(unit.astNodePool);
     b8 ok = true;
@@ -1430,18 +1454,6 @@ void TypeChecker::buildCallArgHints(const ClassDecl* ownerClass, const MethodDec
     }
 }
 
-const TypeRef* ScopedVarInfo::bindRangeElement(const SymbolTable& symbols, const TypeRef* rangeType)noexcept{
-    const TypeRef* range = symbols.unwrapTypeAlias(rangeType);
-    if(!range || range->templateArgs.empty())
-        return nullptr;
-    if(range->templateArgs.size() >= 2u && IsReflectedMapContainerType(symbols.resolveBaseTypeName(range->name))){
-        mapEntryContainer = range;
-        return nullptr;
-    }
-    type = range->templateArgs[0].type;
-    return symbols.unwrapTypeAlias(type);
-}
-
 MStringView TypeChecker::resolveScopedVarBaseType(const ScopedVarInfo& var)const noexcept{
     return ResolveScopedVarBaseType(m_symbols, var);
 }
@@ -1936,14 +1948,6 @@ b8 TypeChecker::checkBuiltinVectorOrMatrixCtorCall(
         ok = false;
     }
     return ok;
-}
-
-b8 TypeChecker::HasNonImportedInstantiation(const TranslationUnit& unit, const ClassDecl& owner)noexcept{
-    for(const ClassTemplateInstantiation* inst : unit.templateInstantiations){
-        if(inst && !inst->isImported && inst->templateDecl == &owner)
-            return true;
-    }
-    return false;
 }
 
 b8 TypeChecker::instantiateGpuForCalls(TranslationUnit& unit, MVector<ParseError>& errors){

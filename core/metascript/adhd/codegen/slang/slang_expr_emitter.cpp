@@ -518,6 +518,103 @@ void SlangExprEmitter::emitBuiltinConstructExpr(MString& out, const MStringView 
     out.push_back(')');
 }
 
+const TypeRef* ResolveFallbackTypeRef(
+    const Expr& target,
+    const MethodDecl* const activeMethod,
+    const ClassDecl* const ownerClass,
+    const SymbolTable& symbols,
+    const SlangTypeEmitter* const typeEmitter,
+    const u32 depth
+)noexcept{
+    if(depth >= 8u)
+        return nullptr;
+    if(target.cachedTypeRef)
+        return target.cachedTypeRef;
+    if(target.kind == ExprKind::Identifier && !target.isBuiltinConstant){
+        if(target.resolvedLocalDecl)
+            return (target.resolvedLocalDecl->varType && !target.resolvedLocalDecl->varType->isAuto)
+                ? target.resolvedLocalDecl->varType
+                : target.resolvedLocalDecl->inferredAutoType;
+        if(activeMethod){
+            for(const ParamDecl& p : activeMethod->params){
+                if(p.name == target.text)
+                    return p.type;
+            }
+        }
+        return nullptr;
+    }
+    if(target.kind == ExprKind::ThisMember && ownerClass && !target.text.empty()){
+        if(const FieldDecl* field = SymbolTable::FindClassField(*ownerClass, target.text))
+            return field->type;
+        return nullptr;
+    }
+    if(target.kind == ExprKind::MemberAccess && target.lhs && !target.text.empty()){
+        const ClassDecl* baseCls = nullptr;
+        if(target.lhs->kind == ExprKind::ThisMember && target.lhs->text.empty()){
+            baseCls = ownerClass;
+        }
+        else if(const TypeRef* rawBase = ResolveFallbackTypeRef(*target.lhs, activeMethod, ownerClass, symbols, typeEmitter, depth + 1u)){
+            if(typeEmitter && !typeEmitter->activeTemplateParams().empty()){
+                if(const TypeRef* sub = symbols.substituteTypeParams(*rawBase, typeEmitter->activeTemplateParams(), typeEmitter->activeTemplateArgs()))
+                    rawBase = sub;
+            }
+            const TypeRef* unw = symbols.unwrapTypeAlias(rawBase);
+            const TypeRef* eff = unw ? unw : rawBase;
+            if(typeEmitter){
+                if(const TypeArg* targ = typeEmitter->findActiveTemplateArg(eff->name); targ && targ->type){
+                    const TypeRef* tUnw = symbols.unwrapTypeAlias(targ->type);
+                    eff = tUnw ? tUnw : targ->type;
+                }
+            }
+            baseCls = symbols.findClass(symbols.resolveBaseTypeName(eff->name));
+        }
+        if(baseCls){
+            if(const FieldDecl* field = SymbolTable::FindClassField(*baseCls, target.text))
+                return field->type;
+        }
+        return nullptr;
+    }
+    if(target.kind == ExprKind::Call && target.resolvedCallee)
+        return target.resolvedCallee->returnType;
+    return nullptr;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+GpuHandleKind::Enum SlangExprEmitter::resolveGpuHandleKind(const Expr& expr)const noexcept{
+    const SymbolTable& symbols = m_typeEmitter.symbols();
+    const TypeRef* rawType = ResolveFallbackTypeRef(expr, m_activeMethod, m_ownerClass, symbols, &m_typeEmitter);
+    if(!rawType)
+        return GpuHandleKind::None;
+    if(!m_typeEmitter.activeTemplateParams().empty()){
+        if(const TypeRef* sub = symbols.substituteTypeParams(*rawType, m_typeEmitter.activeTemplateParams(), m_typeEmitter.activeTemplateArgs()))
+            rawType = sub;
+    }
+    const TypeRef* unwrapped = symbols.unwrapTypeAlias(rawType);
+    const TypeRef* eff = unwrapped ? unwrapped : rawType;
+    if(const TypeArg* targ = m_typeEmitter.findActiveTemplateArg(eff->name); targ && targ->type){
+        const TypeRef* tUnw = symbols.unwrapTypeAlias(targ->type);
+        eff = tUnw ? tUnw : targ->type;
+    }
+    return BuiltinTypeSemantics::ClassifyGpuHandleType(symbols.resolveBaseTypeName(eff->name));
+}
+
+void SlangExprEmitter::emitUniformHandleReceiver(MString& out, const Expr& recv)const{
+    const b8 needsParens =
+        recv.kind != ExprKind::Identifier
+        && recv.kind != ExprKind::MemberAccess
+        && recv.kind != ExprKind::ThisMember
+        && recv.kind != ExprKind::Call
+        && recv.kind != ExprKind::Index;
+    if(needsParens)
+        out.push_back('(');
+    emitExprImpl(out, recv, { .padRegSwizzle = false });
+    if(needsParens)
+        out.push_back(')');
+}
+
 void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const ExpressionOptions options)const{
     const SymbolTable& symbols = m_typeEmitter.symbols();
     const b8 arithmetic = expr.kind == ExprKind::Binary
@@ -1889,99 +1986,6 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr, const b8 wid
         emitExprImpl(out, *expr.lhs, { .isLValue = mutatingMemberCall });
     }
     emitCallSuffix(targetMethod);
-}
-
-const TypeRef* ResolveFallbackTypeRef(
-    const Expr& target,
-    const MethodDecl* const activeMethod,
-    const ClassDecl* const ownerClass,
-    const SymbolTable& symbols,
-    const SlangTypeEmitter* const typeEmitter,
-    const u32 depth
-)noexcept{
-    if(depth >= 8u)
-        return nullptr;
-    if(target.cachedTypeRef)
-        return target.cachedTypeRef;
-    if(target.kind == ExprKind::Identifier && !target.isBuiltinConstant){
-        if(target.resolvedLocalDecl)
-            return (target.resolvedLocalDecl->varType && !target.resolvedLocalDecl->varType->isAuto)
-                ? target.resolvedLocalDecl->varType
-                : target.resolvedLocalDecl->inferredAutoType;
-        if(activeMethod){
-            for(const ParamDecl& p : activeMethod->params){
-                if(p.name == target.text)
-                    return p.type;
-            }
-        }
-        return nullptr;
-    }
-    if(target.kind == ExprKind::ThisMember && ownerClass && !target.text.empty()){
-        if(const FieldDecl* field = SymbolTable::FindClassField(*ownerClass, target.text))
-            return field->type;
-        return nullptr;
-    }
-    if(target.kind == ExprKind::MemberAccess && target.lhs && !target.text.empty()){
-        const ClassDecl* baseCls = nullptr;
-        if(target.lhs->kind == ExprKind::ThisMember && target.lhs->text.empty()){
-            baseCls = ownerClass;
-        }
-        else if(const TypeRef* rawBase = ResolveFallbackTypeRef(*target.lhs, activeMethod, ownerClass, symbols, typeEmitter, depth + 1u)){
-            if(typeEmitter && !typeEmitter->activeTemplateParams().empty()){
-                if(const TypeRef* sub = symbols.substituteTypeParams(*rawBase, typeEmitter->activeTemplateParams(), typeEmitter->activeTemplateArgs()))
-                    rawBase = sub;
-            }
-            const TypeRef* unw = symbols.unwrapTypeAlias(rawBase);
-            const TypeRef* eff = unw ? unw : rawBase;
-            if(typeEmitter){
-                if(const TypeArg* targ = typeEmitter->findActiveTemplateArg(eff->name); targ && targ->type){
-                    const TypeRef* tUnw = symbols.unwrapTypeAlias(targ->type);
-                    eff = tUnw ? tUnw : targ->type;
-                }
-            }
-            baseCls = symbols.findClass(symbols.resolveBaseTypeName(eff->name));
-        }
-        if(baseCls){
-            if(const FieldDecl* field = SymbolTable::FindClassField(*baseCls, target.text))
-                return field->type;
-        }
-        return nullptr;
-    }
-    if(target.kind == ExprKind::Call && target.resolvedCallee)
-        return target.resolvedCallee->returnType;
-    return nullptr;
-}
-
-GpuHandleKind::Enum SlangExprEmitter::resolveGpuHandleKind(const Expr& expr)const noexcept{
-    const SymbolTable& symbols = m_typeEmitter.symbols();
-    const TypeRef* rawType = ResolveFallbackTypeRef(expr, m_activeMethod, m_ownerClass, symbols, &m_typeEmitter);
-    if(!rawType)
-        return GpuHandleKind::None;
-    if(!m_typeEmitter.activeTemplateParams().empty()){
-        if(const TypeRef* sub = symbols.substituteTypeParams(*rawType, m_typeEmitter.activeTemplateParams(), m_typeEmitter.activeTemplateArgs()))
-            rawType = sub;
-    }
-    const TypeRef* unwrapped = symbols.unwrapTypeAlias(rawType);
-    const TypeRef* eff = unwrapped ? unwrapped : rawType;
-    if(const TypeArg* targ = m_typeEmitter.findActiveTemplateArg(eff->name); targ && targ->type){
-        const TypeRef* tUnw = symbols.unwrapTypeAlias(targ->type);
-        eff = tUnw ? tUnw : targ->type;
-    }
-    return BuiltinTypeSemantics::ClassifyGpuHandleType(symbols.resolveBaseTypeName(eff->name));
-}
-
-void SlangExprEmitter::emitUniformHandleReceiver(MString& out, const Expr& recv)const{
-    const b8 needsParens =
-        recv.kind != ExprKind::Identifier
-        && recv.kind != ExprKind::MemberAccess
-        && recv.kind != ExprKind::ThisMember
-        && recv.kind != ExprKind::Call
-        && recv.kind != ExprKind::Index;
-    if(needsParens)
-        out.push_back('(');
-    emitExprImpl(out, recv, { .padRegSwizzle = false });
-    if(needsParens)
-        out.push_back(')');
 }
 
 b8 SlangUniformityInfo::isParamUniform(const MethodDecl* const method, const MStringView name)const noexcept{

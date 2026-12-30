@@ -132,6 +132,8 @@ private:
         { "f64", "(-1.7976931348623157e+308)",     "1.7976931348623157e+308" },
     };
 
+
+private:
     template<usize N>
     [[nodiscard]] static constexpr MStringView LookupTypeTable(const SlangTypeMappingEntry (&table)[N], const MStringView name)noexcept{
         for(const SlangTypeMappingEntry& entry : table){

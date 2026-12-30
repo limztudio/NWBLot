@@ -24,102 +24,6 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 CallableArgumentChecker::requiresRetainedClassTemporary(const TypeRef& expected, const TypeRef& actual)const noexcept{
-    const SymbolTable& symbols = m_checker.m_symbols;
-    const TypeRef* target = symbols.unwrapTypeAlias(&expected);
-    const TypeRef* source = symbols.unwrapTypeAlias(&actual);
-    if(!target || !source)
-        return false;
-    const ClassDecl* targetClass = symbols.findClass(target->name);
-    if(!targetClass || targetClass->isExtern)
-        return false;
-    const TypeComparator types(symbols);
-    if(target->name == source->name && types.areTemplateArgListsEqual(target->templateArgs, source->templateArgs))
-        return false;
-    const ClassDecl* sourceClass = symbols.findClass(source->name);
-    if(sourceClass && m_checker.classImplementsInterface(*sourceClass, source, *target))
-        return false;
-    for(const MethodDecl* ctor : targetClass->methods){
-        if(!ctor->isConstructor || ctor->params.size() != 1u || !ctor->params.front().type)
-            continue;
-        const TypeRef* input = symbols.substituteTypeParams(ctor->params.front().type, targetClass->templateParams, target);
-        input = symbols.unwrapTypeAlias(input);
-        if(input && ((input->name == source->name && types.areTemplateArgListsEqual(input->templateArgs, source->templateArgs))
-            || (sourceClass && m_checker.classImplementsInterface(*sourceClass, source, *input))))
-            return true;
-    }
-    return false;
-}
-
-
-b8 CallableArgumentChecker::checkBuiltinVisitor(
-    ClassDecl* const ownerClass,
-    MethodDecl& method,
-    Expr& arg,
-    MVector<ParseError>& errors,
-    const Span<const ScopedVarInfo> scope,
-    const BuiltinVisitorRuleInfo& rule,
-    const b8 receiverIsConst
-){
-    const Expr* lambda = arg.kind == ExprKind::Lambda ? &arg : nullptr;
-    const MethodDecl* function = nullptr;
-    const TypeRef* callableType = m_checker.m_symbols.unwrapTypeAlias(m_checker.inferExprTypeRef(ownerClass, &method, arg, scope));
-    if(callableType && !callableType->isFuncType)
-        callableType = nullptr;
-    b8 directFunction = false;
-    if(arg.kind == ExprKind::Identifier){
-        const ScopedVarInfo* local = m_checker.FindScopedVar(scope, arg.text);
-        if(local && !callableType){
-            lambda = local->lambdaExpr;
-            function = local->callableFunction;
-        }
-        else if(!local && !callableType && !m_checker.m_symbols.findGlobalConstant(arg.text)){
-            b8 ambiguous = false;
-            function = m_checker.m_symbols.findUniqueFreeFunction(arg.text, ambiguous);
-            if(ambiguous){
-                m_checker.reportError(errors, arg.span, "visitor must have an unambiguous callable signature");
-                return false;
-            }
-            directFunction = function != nullptr;
-        }
-    }
-    if(!lambda && !callableType && !function){
-        m_checker.reportError(errors, arg.span, "visitor must have a known callable signature");
-        return false;
-    }
-    if(directFunction){
-        arg.isNamespaceScopedSymbol = true;
-        arg.resolvedCppNamespace = function->cppNamespace;
-    }
-    const usize expectedCount = rule.paramCount;
-    const usize actualCount = lambda ? lambda->lambdaParams.size() : (callableType ? callableType->funcParams.size() : function->params.size());
-    if(actualCount != expectedCount){
-        m_checker.reportError(errors, arg.span, "visitor has the wrong number of parameters");
-        return false;
-    }
-    for(usize i = 0u; i < expectedCount; ++i){
-        const TypeRef* parameterType = lambda ? lambda->lambdaParams[i].type : (callableType ? callableType->funcParams[i].type : function->params[i].type);
-        const ParamPassingMode::Enum mode = lambda ? lambda->lambdaParams[i].mode : (callableType ? callableType->funcParams[i].mode : function->params[i].mode);
-        const MStringView expectedType = rule.paramTypes[i];
-        const b8 genericLambdaParameter = lambda && parameterType && parameterType->isAuto;
-        if(!parameterType || (!genericLambdaParameter && (m_checker.m_symbols.hasTypeSymbol(expectedType) || m_checker.m_symbols.resolveBaseTypeName(parameterType->name) != expectedType))){
-            m_checker.reportError(errors, arg.span, "visitor parameter has the wrong type");
-            return false;
-        }
-        if(mode != ParamPassingMode::Const && (!rule.paramMutable[i] || receiverIsConst || mode != ParamPassingMode::Mut)){
-            m_checker.reportError(errors, arg.span, "visitor cannot mutate a read-only value");
-            return false;
-        }
-    }
-    const TypeRef* returnType = lambda ? lambda->lambdaReturnType : (callableType ? callableType->funcReturnType : function->returnType);
-    if((lambda && lambda->lambdaInjectsCallerArena) || (function && function->injectsCallerArena) || (returnType && TypeLayoutAnalyzer(m_checker.m_symbols).requiresMotherArena(*returnType))){
-        m_checker.reportError(errors, arg.span, "visitor return value cannot require a caller arena");
-        return false;
-    }
-    return true;
-}
-
-
 b8 CallableArgumentChecker::check(
     ClassDecl* ownerClass,
     const Span<ScopedVarInfo> scope,
@@ -600,6 +504,100 @@ b8 CallableArgumentChecker::check(
         }
     }
     return ok;
+}
+
+b8 CallableArgumentChecker::requiresRetainedClassTemporary(const TypeRef& expected, const TypeRef& actual)const noexcept{
+    const SymbolTable& symbols = m_checker.m_symbols;
+    const TypeRef* target = symbols.unwrapTypeAlias(&expected);
+    const TypeRef* source = symbols.unwrapTypeAlias(&actual);
+    if(!target || !source)
+        return false;
+    const ClassDecl* targetClass = symbols.findClass(target->name);
+    if(!targetClass || targetClass->isExtern)
+        return false;
+    const TypeComparator types(symbols);
+    if(target->name == source->name && types.areTemplateArgListsEqual(target->templateArgs, source->templateArgs))
+        return false;
+    const ClassDecl* sourceClass = symbols.findClass(source->name);
+    if(sourceClass && m_checker.classImplementsInterface(*sourceClass, source, *target))
+        return false;
+    for(const MethodDecl* ctor : targetClass->methods){
+        if(!ctor->isConstructor || ctor->params.size() != 1u || !ctor->params.front().type)
+            continue;
+        const TypeRef* input = symbols.substituteTypeParams(ctor->params.front().type, targetClass->templateParams, target);
+        input = symbols.unwrapTypeAlias(input);
+        if(input && ((input->name == source->name && types.areTemplateArgListsEqual(input->templateArgs, source->templateArgs))
+            || (sourceClass && m_checker.classImplementsInterface(*sourceClass, source, *input))))
+            return true;
+    }
+    return false;
+}
+
+b8 CallableArgumentChecker::checkBuiltinVisitor(
+    ClassDecl* const ownerClass,
+    MethodDecl& method,
+    Expr& arg,
+    MVector<ParseError>& errors,
+    const Span<const ScopedVarInfo> scope,
+    const BuiltinVisitorRuleInfo& rule,
+    const b8 receiverIsConst
+){
+    const Expr* lambda = arg.kind == ExprKind::Lambda ? &arg : nullptr;
+    const MethodDecl* function = nullptr;
+    const TypeRef* callableType = m_checker.m_symbols.unwrapTypeAlias(m_checker.inferExprTypeRef(ownerClass, &method, arg, scope));
+    if(callableType && !callableType->isFuncType)
+        callableType = nullptr;
+    b8 directFunction = false;
+    if(arg.kind == ExprKind::Identifier){
+        const ScopedVarInfo* local = m_checker.FindScopedVar(scope, arg.text);
+        if(local && !callableType){
+            lambda = local->lambdaExpr;
+            function = local->callableFunction;
+        }
+        else if(!local && !callableType && !m_checker.m_symbols.findGlobalConstant(arg.text)){
+            b8 ambiguous = false;
+            function = m_checker.m_symbols.findUniqueFreeFunction(arg.text, ambiguous);
+            if(ambiguous){
+                m_checker.reportError(errors, arg.span, "visitor must have an unambiguous callable signature");
+                return false;
+            }
+            directFunction = function != nullptr;
+        }
+    }
+    if(!lambda && !callableType && !function){
+        m_checker.reportError(errors, arg.span, "visitor must have a known callable signature");
+        return false;
+    }
+    if(directFunction){
+        arg.isNamespaceScopedSymbol = true;
+        arg.resolvedCppNamespace = function->cppNamespace;
+    }
+    const usize expectedCount = rule.paramCount;
+    const usize actualCount = lambda ? lambda->lambdaParams.size() : (callableType ? callableType->funcParams.size() : function->params.size());
+    if(actualCount != expectedCount){
+        m_checker.reportError(errors, arg.span, "visitor has the wrong number of parameters");
+        return false;
+    }
+    for(usize i = 0u; i < expectedCount; ++i){
+        const TypeRef* parameterType = lambda ? lambda->lambdaParams[i].type : (callableType ? callableType->funcParams[i].type : function->params[i].type);
+        const ParamPassingMode::Enum mode = lambda ? lambda->lambdaParams[i].mode : (callableType ? callableType->funcParams[i].mode : function->params[i].mode);
+        const MStringView expectedType = rule.paramTypes[i];
+        const b8 genericLambdaParameter = lambda && parameterType && parameterType->isAuto;
+        if(!parameterType || (!genericLambdaParameter && (m_checker.m_symbols.hasTypeSymbol(expectedType) || m_checker.m_symbols.resolveBaseTypeName(parameterType->name) != expectedType))){
+            m_checker.reportError(errors, arg.span, "visitor parameter has the wrong type");
+            return false;
+        }
+        if(mode != ParamPassingMode::Const && (!rule.paramMutable[i] || receiverIsConst || mode != ParamPassingMode::Mut)){
+            m_checker.reportError(errors, arg.span, "visitor cannot mutate a read-only value");
+            return false;
+        }
+    }
+    const TypeRef* returnType = lambda ? lambda->lambdaReturnType : (callableType ? callableType->funcReturnType : function->returnType);
+    if((lambda && lambda->lambdaInjectsCallerArena) || (function && function->injectsCallerArena) || (returnType && TypeLayoutAnalyzer(m_checker.m_symbols).requiresMotherArena(*returnType))){
+        m_checker.reportError(errors, arg.span, "visitor return value cannot require a caller arena");
+        return false;
+    }
+    return true;
 }
 
 

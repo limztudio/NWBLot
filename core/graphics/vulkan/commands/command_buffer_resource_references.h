@@ -37,6 +37,8 @@ private:
     static constexpr u8 s_FlagBufferStateCommit = 1u << 3u;
     static constexpr u8 s_FlagFramebuffer = 1u << 4u;
 
+
+private:
     struct alignas(64) CacheSet{
         Array<GraphicsResource*, s_CacheWayCount> resources{};
         Array<u8, s_CacheWayCount> flags{};
@@ -50,6 +52,8 @@ private:
         u8 flags = 0u;
     };
 
+
+private:
     [[nodiscard]] static FOUNDATION_INLINE usize CacheSetIndex(const GraphicsResource* const ptr)noexcept{
         const u64 addr = static_cast<u64>(reinterpret_cast<uintptr_t>(ptr));
         return static_cast<usize>((addr * 0x9E3779B97F4A7C15ULL) >> 60u);

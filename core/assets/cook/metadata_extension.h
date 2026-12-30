@@ -49,6 +49,8 @@ public:
         m_destroy.get()(*m_arena, value);
     }
 
+
+public:
     [[nodiscard]] DestroyFunction destroyFunction()const noexcept{
         return m_destroy.get();
     }

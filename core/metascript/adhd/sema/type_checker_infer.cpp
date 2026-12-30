@@ -279,6 +279,209 @@ template<typename InferBaseFn>
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+const TypeRef* TypeChecker::inferGpuKernelCallTypeRef(
+    const ClassDecl* const ownerClass,
+    const MethodDecl* const method,
+    const Expr& expr,
+    const Span<const ScopedVarInfo> scope
+)const noexcept{
+    const b8 isPreCheckAutoDispatch = expr.lhs && expr.lhs->kind == ExprKind::Identifier
+        && (expr.lhs->text == "GpuDispatchAuto" || expr.lhs->text == "GpuDispatchAutoVariant")
+        && !m_symbols.hasTypeSymbol(m_symbols.resolveBaseTypeName(expr.lhs->text));
+    if((expr.isGpuGraphLaunch || isPreCheckAutoDispatch) && !expr.arguments.empty() && expr.arguments[0]){
+        const MStringView receiver = inferExprBaseType(ownerClass, method, *expr.arguments[0], scope);
+        if(BuiltinTypeSemantics::IsGpuGraphBatchTypeName(m_symbols.resolveBaseTypeName(receiver)))
+            return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, BuiltinTypeSemantics::BoolScalarTypeName(), {}, {}, {}, ParamPassingMode::None);
+    }
+    if(isPreCheckAutoDispatch
+        || expr.gpuKernelCallKind == Expr::GpuKernelCallKind::DispatchAuto
+        || expr.gpuKernelCallKind == Expr::GpuKernelCallKind::DispatchAutoVariant){
+        const b8 isGraphAuto = expr.isGpuGraphLaunch
+            || (!expr.arguments.empty() && expr.arguments[0] && isGpuGraphPassExpr(ownerClass, method, *expr.arguments[0], scope));
+        if(isGraphAuto)
+            return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, "Expected", "GpuTaskId", {}, {}, ParamPassingMode::None);
+        return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, BuiltinTypeSemantics::BoolScalarTypeName(), {}, {}, {}, ParamPassingMode::None);
+    }
+    if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::None)
+        return nullptr;
+
+    const auto resolveDescriptorTypeName = [&](const MStringView baseName)noexcept -> MStringView{
+        if(m_symbols.findClass(baseName))
+            return baseName;
+        const MStringView qual = ContractSemantics::FindGpuRuntimeDescriptorQualifiedName(baseName);
+        return !qual.empty() ? qual : baseName;
+    };
+
+    if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::DispatchInterface && expr.resolvedCallee && expr.resolvedCallee->returnType)
+        return m_symbols.unwrapTypeAlias(expr.resolvedCallee->returnType);
+    if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::LoadMaterial && expr.resolvedMaterialInterface){
+        TypeRef* tr = AllocateAstNode<TypeRef>(m_arena);
+        tr->name = expr.resolvedMaterialInterface->name;
+        return tr;
+    }
+    if(expr.isGpuGraphLaunch)
+        return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, "Expected", "GpuTaskId", {}, {}, ParamPassingMode::None);
+    if(expr.isDirectGpuLaunch())
+        return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, BuiltinTypeSemantics::BoolScalarTypeName(), {}, {}, {}, ParamPassingMode::None);
+    if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::InterfaceStateByteSize)
+        return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, BuiltinTypeSemantics::UInt32ScalarTypeName(), {}, {}, {}, ParamPassingMode::None);
+    if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::PackInterfaceState
+        || expr.gpuKernelCallKind == Expr::GpuKernelCallKind::UnpackInterfaceState)
+        return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, BuiltinTypeSemantics::BoolScalarTypeName(), {}, {}, {}, ParamPassingMode::None);
+    if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::ParamsByteSize)
+        return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, BuiltinTypeSemantics::UInt32ScalarTypeName(), {}, {}, {}, ParamPassingMode::None);
+    if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::PipelineStateKey)
+        return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, BuiltinTypeSemantics::UInt64ScalarTypeName(), {}, {}, {}, ParamPassingMode::None);
+    if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::BuildRenderState
+        || expr.gpuKernelCallKind == Expr::GpuKernelCallKind::BuildPipelineDesc
+        || expr.gpuKernelCallKind == Expr::GpuKernelCallKind::BuildFramebufferInfo
+        || expr.gpuKernelCallKind == Expr::GpuKernelCallKind::BuildRayTracingStateConfig){
+        if(!expr.callTemplateArgs.empty() && expr.callTemplateArgs[0].type)
+            return m_symbols.unwrapTypeAlias(expr.callTemplateArgs[0].type);
+        MStringView baseDefault;
+        if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::BuildRenderState)
+            baseDefault = "RenderState";
+        else if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::BuildFramebufferInfo)
+            baseDefault = "FramebufferInfo";
+        else if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::BuildRayTracingStateConfig)
+            baseDefault = "GpuRayTracingPipelineStateConfig";
+        else{
+            const ClassDecl* targetPipe = expr.resolvedGpuPipeline;
+            if(!targetPipe && !expr.arguments.empty() && expr.arguments[0]){
+                MStringView targetQual{};
+                MStringView targetName{};
+                if(SymbolTable::TryExtractGpuTargetExpr(*expr.arguments[0], targetQual, targetName, m_arena))
+                    targetPipe = m_symbols.findClassQualified(targetQual, targetName);
+            }
+            const b8 isMeshletDesc = targetPipe
+                && GpuPartitionAnalyzer::FindGpuPipelineStageMethod(*targetPipe, "mesh") != nullptr
+                && GpuPartitionAnalyzer::FindGpuPipelineStageMethod(*targetPipe, "vertex") == nullptr;
+            baseDefault = isMeshletDesc ? MStringView("MeshletPipelineDesc") : MStringView("GraphicsPipelineDesc");
+        }
+        return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(
+            m_arena,
+            resolveDescriptorTypeName(baseDefault),
+            {},
+            {},
+            {},
+            ParamPassingMode::None
+        );
+    }
+    if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::ShaderId)
+        return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, BuiltinTypeSemantics::NameTypeName(), {}, {}, {}, ParamPassingMode::None);
+    if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::WaveSize || expr.gpuKernelCallKind == Expr::GpuKernelCallKind::SpecConstId)
+        return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, BuiltinTypeSemantics::UInt32ScalarTypeName(), {}, {}, {}, ParamPassingMode::None);
+    if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::SpecConst){
+        if(!expr.callTemplateArgs.empty() && expr.callTemplateArgs[0].type)
+            return m_symbols.unwrapTypeAlias(expr.callTemplateArgs[0].type);
+        return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(
+            m_arena,
+            resolveDescriptorTypeName("ShaderSpecialization"),
+            {},
+            {},
+            {},
+            ParamPassingMode::None
+        );
+    }
+    if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::BuildSpecializations){
+        TypeRef* tr = AllocateAstNode<TypeRef>(m_arena);
+        tr->name = "Array";
+        TypeArg elemArg;
+        elemArg.type = (!expr.callTemplateArgs.empty() && expr.callTemplateArgs[0].type)
+            ? expr.callTemplateArgs[0].type
+            : __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(
+                m_arena,
+                resolveDescriptorTypeName("ShaderSpecialization"),
+                {},
+                {},
+                {},
+                ParamPassingMode::None
+            );
+        tr->templateArgs.push_back(Move(elemArg));
+        TypeArg countArg;
+        countArg.constantExpr = MakeUnsignedLiteralExpr(m_arena, expr.resolvedGpuSpecConstCount, expr.span, true);
+        tr->templateArgs.push_back(Move(countArg));
+        return tr;
+    }
+    if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::VariantName){
+        b8 isOverflow = false;
+        if(!expr.arguments.empty() && expr.arguments[0]){
+            MStringView targetQual{};
+            MStringView targetName{};
+            if(SymbolTable::TryExtractGpuTargetExpr(*expr.arguments[0], targetQual, targetName, m_arena)){
+                if(const GpuVariantTargetInfo* vt = m_symbols.findGpuVariantTargetQualified(targetQual, targetName)){
+                    if(expr.arguments.size() >= 2u && expr.arguments[1] && expr.arguments[1]->kind == ExprKind::StringLiteral){
+                        if(const GpuVariantStageInfo* st = m_symbols.findGpuVariantStage(*vt, expr.arguments[1]->text))
+                            isOverflow = st->overflow;
+                    }
+                    else{
+                        isOverflow = vt->overflow;
+                    }
+                }
+            }
+        }
+        return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, isOverflow ? MStringView("GpuVariantString") : BuiltinTypeSemantics::StringViewTypeName(), {}, {}, {}, ParamPassingMode::None);
+    }
+    if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::CollectResources){
+        TypeRef* tr = AllocateAstNode<TypeRef>(m_arena);
+        tr->name = resolveDescriptorTypeName("GpuResourceBindings");
+        TypeArg countArg;
+        countArg.constantExpr = MakeUnsignedLiteralExpr(m_arena, expr.resolvedGpuResourceCount, expr.span, true);
+        tr->templateArgs.push_back(Move(countArg));
+        return tr;
+    }
+    if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::BuildVertexAttributes){
+        TypeRef* tr = AllocateAstNode<TypeRef>(m_arena);
+        tr->name = "Array";
+        TypeArg elemArg;
+        elemArg.type = (!expr.callTemplateArgs.empty() && expr.callTemplateArgs[0].type)
+            ? expr.callTemplateArgs[0].type
+            : __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(
+                m_arena,
+                resolveDescriptorTypeName("VertexAttributeDesc"),
+                {},
+                {},
+                {},
+                ParamPassingMode::None
+            );
+        tr->templateArgs.push_back(Move(elemArg));
+        TypeArg countArg;
+        countArg.constantExpr = MakeUnsignedLiteralExpr(m_arena, expr.resolvedGpuVertexAttrCount, expr.span, true);
+        tr->templateArgs.push_back(Move(countArg));
+        return tr;
+    }
+    if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::PackParams){
+        MString qualified(m_arena);
+        MStringView ns;
+        if(expr.resolvedGpuKernel)
+            ns = expr.resolvedGpuKernel->cppNamespace;
+        else if(expr.resolvedGpuPipeline)
+            ns = expr.resolvedGpuPipeline->cppNamespace;
+        if(!ns.empty()){
+            qualified.append("::");
+            qualified.append(ns.data(), ns.size());
+        }
+        qualified.append("::");
+        if(expr.resolvedGpuKernel){
+            qualified.append(expr.resolvedGpuKernel->name.data(), expr.resolvedGpuKernel->name.size());
+            qualified.append("GpuKernel");
+        }
+        else if(expr.resolvedGpuPipeline){
+            qualified.append(expr.resolvedGpuPipeline->name.data(), expr.resolvedGpuPipeline->name.size());
+        }
+        TypeRef* tr = AllocateAstNode<TypeRef>(m_arena);
+        tr->name = InternArenaString(m_arena, MStringView(qualified.data(), qualified.size()));
+        tr->nestedMemberName = "Params";
+        if(!expr.arguments.empty() && expr.arguments[0] && !expr.arguments[0]->callTemplateArgs.empty()){
+            tr->templateArgs.reserve(expr.arguments[0]->callTemplateArgs.size());
+            for(const TypeArg& ta : expr.arguments[0]->callTemplateArgs)
+                tr->templateArgs.push_back(ta);
+        }
+        return tr;
+    }
+    return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, BuiltinTypeSemantics::VoidTypeName(), {}, {}, {}, ParamPassingMode::None);
+}
+
 MStringView TypeChecker::inferExprTypeNameFastPrefix(const ClassDecl* ownerClass, const MethodDecl* method, const Expr& expr, const Span<const ScopedVarInfo> scope)const noexcept{
     if(!expr.resolvedSimdType.empty())
         return expr.resolvedSimdType;
@@ -543,220 +746,6 @@ MStringView TypeChecker::inferExprTypeName(const ClassDecl* ownerClass, const Me
     if(const TypeRef* resolvedRef = inferExprTypeRef(ownerClass, method, expr, scope))
         return m_symbols.resolveBaseTypeName(resolvedRef->name);
     return inferExprTypeNameFallbackSuffix(ownerClass, method, expr, scope);
-}
-
-const TypeRef* TypeChecker::inferExprTypeRef(const ClassDecl* ownerClass, const MethodDecl* method, const Expr& expr, const Span<const ScopedVarInfo> scope)const noexcept{
-    if(expr.semanticChecked && expr.hasCachedTypeRef)
-        return expr.cachedTypeRef;
-    const TypeRef* const resolved = inferExprTypeRefUncached(ownerClass, method, expr, scope);
-    if(expr.semanticChecked){
-        expr.cachedTypeRef = resolved;
-        expr.hasCachedTypeRef = true;
-    }
-    return resolved;
-}
-
-const TypeRef* TypeChecker::inferGpuKernelCallTypeRef(
-    const ClassDecl* const ownerClass,
-    const MethodDecl* const method,
-    const Expr& expr,
-    const Span<const ScopedVarInfo> scope
-)const noexcept{
-    const b8 isPreCheckAutoDispatch = expr.lhs && expr.lhs->kind == ExprKind::Identifier
-        && (expr.lhs->text == "GpuDispatchAuto" || expr.lhs->text == "GpuDispatchAutoVariant")
-        && !m_symbols.hasTypeSymbol(m_symbols.resolveBaseTypeName(expr.lhs->text));
-    if((expr.isGpuGraphLaunch || isPreCheckAutoDispatch) && !expr.arguments.empty() && expr.arguments[0]){
-        const MStringView receiver = inferExprBaseType(ownerClass, method, *expr.arguments[0], scope);
-        if(BuiltinTypeSemantics::IsGpuGraphBatchTypeName(m_symbols.resolveBaseTypeName(receiver)))
-            return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, BuiltinTypeSemantics::BoolScalarTypeName(), {}, {}, {}, ParamPassingMode::None);
-    }
-    if(isPreCheckAutoDispatch
-        || expr.gpuKernelCallKind == Expr::GpuKernelCallKind::DispatchAuto
-        || expr.gpuKernelCallKind == Expr::GpuKernelCallKind::DispatchAutoVariant){
-        const b8 isGraphAuto = expr.isGpuGraphLaunch
-            || (!expr.arguments.empty() && expr.arguments[0] && isGpuGraphPassExpr(ownerClass, method, *expr.arguments[0], scope));
-        if(isGraphAuto)
-            return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, "Expected", "GpuTaskId", {}, {}, ParamPassingMode::None);
-        return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, BuiltinTypeSemantics::BoolScalarTypeName(), {}, {}, {}, ParamPassingMode::None);
-    }
-    if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::None)
-        return nullptr;
-
-    const auto resolveDescriptorTypeName = [&](const MStringView baseName)noexcept -> MStringView{
-        if(m_symbols.findClass(baseName))
-            return baseName;
-        const MStringView qual = ContractSemantics::FindGpuRuntimeDescriptorQualifiedName(baseName);
-        return !qual.empty() ? qual : baseName;
-    };
-
-    if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::DispatchInterface && expr.resolvedCallee && expr.resolvedCallee->returnType)
-        return m_symbols.unwrapTypeAlias(expr.resolvedCallee->returnType);
-    if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::LoadMaterial && expr.resolvedMaterialInterface){
-        TypeRef* tr = AllocateAstNode<TypeRef>(m_arena);
-        tr->name = expr.resolvedMaterialInterface->name;
-        return tr;
-    }
-    if(expr.isGpuGraphLaunch)
-        return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, "Expected", "GpuTaskId", {}, {}, ParamPassingMode::None);
-    if(expr.isDirectGpuLaunch())
-        return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, BuiltinTypeSemantics::BoolScalarTypeName(), {}, {}, {}, ParamPassingMode::None);
-    if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::InterfaceStateByteSize)
-        return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, BuiltinTypeSemantics::UInt32ScalarTypeName(), {}, {}, {}, ParamPassingMode::None);
-    if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::PackInterfaceState
-        || expr.gpuKernelCallKind == Expr::GpuKernelCallKind::UnpackInterfaceState)
-        return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, BuiltinTypeSemantics::BoolScalarTypeName(), {}, {}, {}, ParamPassingMode::None);
-    if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::ParamsByteSize)
-        return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, BuiltinTypeSemantics::UInt32ScalarTypeName(), {}, {}, {}, ParamPassingMode::None);
-    if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::PipelineStateKey)
-        return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, BuiltinTypeSemantics::UInt64ScalarTypeName(), {}, {}, {}, ParamPassingMode::None);
-    if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::BuildRenderState
-        || expr.gpuKernelCallKind == Expr::GpuKernelCallKind::BuildPipelineDesc
-        || expr.gpuKernelCallKind == Expr::GpuKernelCallKind::BuildFramebufferInfo
-        || expr.gpuKernelCallKind == Expr::GpuKernelCallKind::BuildRayTracingStateConfig){
-        if(!expr.callTemplateArgs.empty() && expr.callTemplateArgs[0].type)
-            return m_symbols.unwrapTypeAlias(expr.callTemplateArgs[0].type);
-        MStringView baseDefault;
-        if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::BuildRenderState)
-            baseDefault = "RenderState";
-        else if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::BuildFramebufferInfo)
-            baseDefault = "FramebufferInfo";
-        else if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::BuildRayTracingStateConfig)
-            baseDefault = "GpuRayTracingPipelineStateConfig";
-        else{
-            const ClassDecl* targetPipe = expr.resolvedGpuPipeline;
-            if(!targetPipe && !expr.arguments.empty() && expr.arguments[0]){
-                MStringView targetQual{};
-                MStringView targetName{};
-                if(SymbolTable::TryExtractGpuTargetExpr(*expr.arguments[0], targetQual, targetName, m_arena))
-                    targetPipe = m_symbols.findClassQualified(targetQual, targetName);
-            }
-            const b8 isMeshletDesc = targetPipe
-                && GpuPartitionAnalyzer::FindGpuPipelineStageMethod(*targetPipe, "mesh") != nullptr
-                && GpuPartitionAnalyzer::FindGpuPipelineStageMethod(*targetPipe, "vertex") == nullptr;
-            baseDefault = isMeshletDesc ? MStringView("MeshletPipelineDesc") : MStringView("GraphicsPipelineDesc");
-        }
-        return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(
-            m_arena,
-            resolveDescriptorTypeName(baseDefault),
-            {},
-            {},
-            {},
-            ParamPassingMode::None
-        );
-    }
-    if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::ShaderId)
-        return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, BuiltinTypeSemantics::NameTypeName(), {}, {}, {}, ParamPassingMode::None);
-    if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::WaveSize || expr.gpuKernelCallKind == Expr::GpuKernelCallKind::SpecConstId)
-        return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, BuiltinTypeSemantics::UInt32ScalarTypeName(), {}, {}, {}, ParamPassingMode::None);
-    if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::SpecConst){
-        if(!expr.callTemplateArgs.empty() && expr.callTemplateArgs[0].type)
-            return m_symbols.unwrapTypeAlias(expr.callTemplateArgs[0].type);
-        return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(
-            m_arena,
-            resolveDescriptorTypeName("ShaderSpecialization"),
-            {},
-            {},
-            {},
-            ParamPassingMode::None
-        );
-    }
-    if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::BuildSpecializations){
-        TypeRef* tr = AllocateAstNode<TypeRef>(m_arena);
-        tr->name = "Array";
-        TypeArg elemArg;
-        elemArg.type = (!expr.callTemplateArgs.empty() && expr.callTemplateArgs[0].type)
-            ? expr.callTemplateArgs[0].type
-            : __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(
-                m_arena,
-                resolveDescriptorTypeName("ShaderSpecialization"),
-                {},
-                {},
-                {},
-                ParamPassingMode::None
-            );
-        tr->templateArgs.push_back(Move(elemArg));
-        TypeArg countArg;
-        countArg.constantExpr = MakeUnsignedLiteralExpr(m_arena, expr.resolvedGpuSpecConstCount, expr.span, true);
-        tr->templateArgs.push_back(Move(countArg));
-        return tr;
-    }
-    if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::VariantName){
-        b8 isOverflow = false;
-        if(!expr.arguments.empty() && expr.arguments[0]){
-            MStringView targetQual{};
-            MStringView targetName{};
-            if(SymbolTable::TryExtractGpuTargetExpr(*expr.arguments[0], targetQual, targetName, m_arena)){
-                if(const GpuVariantTargetInfo* vt = m_symbols.findGpuVariantTargetQualified(targetQual, targetName)){
-                    if(expr.arguments.size() >= 2u && expr.arguments[1] && expr.arguments[1]->kind == ExprKind::StringLiteral){
-                        if(const GpuVariantStageInfo* st = m_symbols.findGpuVariantStage(*vt, expr.arguments[1]->text))
-                            isOverflow = st->overflow;
-                    }
-                    else{
-                        isOverflow = vt->overflow;
-                    }
-                }
-            }
-        }
-        return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, isOverflow ? MStringView("GpuVariantString") : BuiltinTypeSemantics::StringViewTypeName(), {}, {}, {}, ParamPassingMode::None);
-    }
-    if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::CollectResources){
-        TypeRef* tr = AllocateAstNode<TypeRef>(m_arena);
-        tr->name = resolveDescriptorTypeName("GpuResourceBindings");
-        TypeArg countArg;
-        countArg.constantExpr = MakeUnsignedLiteralExpr(m_arena, expr.resolvedGpuResourceCount, expr.span, true);
-        tr->templateArgs.push_back(Move(countArg));
-        return tr;
-    }
-    if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::BuildVertexAttributes){
-        TypeRef* tr = AllocateAstNode<TypeRef>(m_arena);
-        tr->name = "Array";
-        TypeArg elemArg;
-        elemArg.type = (!expr.callTemplateArgs.empty() && expr.callTemplateArgs[0].type)
-            ? expr.callTemplateArgs[0].type
-            : __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(
-                m_arena,
-                resolveDescriptorTypeName("VertexAttributeDesc"),
-                {},
-                {},
-                {},
-                ParamPassingMode::None
-            );
-        tr->templateArgs.push_back(Move(elemArg));
-        TypeArg countArg;
-        countArg.constantExpr = MakeUnsignedLiteralExpr(m_arena, expr.resolvedGpuVertexAttrCount, expr.span, true);
-        tr->templateArgs.push_back(Move(countArg));
-        return tr;
-    }
-    if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::PackParams){
-        MString qualified(m_arena);
-        MStringView ns;
-        if(expr.resolvedGpuKernel)
-            ns = expr.resolvedGpuKernel->cppNamespace;
-        else if(expr.resolvedGpuPipeline)
-            ns = expr.resolvedGpuPipeline->cppNamespace;
-        if(!ns.empty()){
-            qualified.append("::");
-            qualified.append(ns.data(), ns.size());
-        }
-        qualified.append("::");
-        if(expr.resolvedGpuKernel){
-            qualified.append(expr.resolvedGpuKernel->name.data(), expr.resolvedGpuKernel->name.size());
-            qualified.append("GpuKernel");
-        }
-        else if(expr.resolvedGpuPipeline){
-            qualified.append(expr.resolvedGpuPipeline->name.data(), expr.resolvedGpuPipeline->name.size());
-        }
-        TypeRef* tr = AllocateAstNode<TypeRef>(m_arena);
-        tr->name = InternArenaString(m_arena, MStringView(qualified.data(), qualified.size()));
-        tr->nestedMemberName = "Params";
-        if(!expr.arguments.empty() && expr.arguments[0] && !expr.arguments[0]->callTemplateArgs.empty()){
-            tr->templateArgs.reserve(expr.arguments[0]->callTemplateArgs.size());
-            for(const TypeArg& ta : expr.arguments[0]->callTemplateArgs)
-                tr->templateArgs.push_back(ta);
-        }
-        return tr;
-    }
-    return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, BuiltinTypeSemantics::VoidTypeName(), {}, {}, {}, ParamPassingMode::None);
 }
 
 const TypeRef* TypeChecker::inferExprTypeRefUncached(const ClassDecl* ownerClass, const MethodDecl* method, const Expr& expr, const Span<const ScopedVarInfo> scope)const noexcept{
@@ -1209,6 +1198,17 @@ const TypeRef* TypeChecker::inferExprTypeRefUncached(const ClassDecl* ownerClass
         return m_symbols.unwrapTypeAlias(expr.targetType);
     }
     return nullptr;
+}
+
+const TypeRef* TypeChecker::inferExprTypeRef(const ClassDecl* ownerClass, const MethodDecl* method, const Expr& expr, const Span<const ScopedVarInfo> scope)const noexcept{
+    if(expr.semanticChecked && expr.hasCachedTypeRef)
+        return expr.cachedTypeRef;
+    const TypeRef* const resolved = inferExprTypeRefUncached(ownerClass, method, expr, scope);
+    if(expr.semanticChecked){
+        expr.cachedTypeRef = resolved;
+        expr.hasCachedTypeRef = true;
+    }
+    return resolved;
 }
 
 MStringView TypeChecker::inferExprBaseType(const ClassDecl* ownerClass, const MethodDecl* method, const Expr& expr, const Span<const ScopedVarInfo> scope, const TypeRef** outTypeRef)const noexcept{

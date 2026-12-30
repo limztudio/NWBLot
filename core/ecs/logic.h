@@ -49,6 +49,12 @@ public:
 
 
 public:
+    [[nodiscard]] b8 operator==(const LogicText& other)const noexcept{ return view() == other.view(); }
+    [[nodiscard]] b8 operator!=(const LogicText& other)const noexcept{ return !(*this == other); }
+    [[nodiscard]] b8 operator<(const LogicText& other)const noexcept{ return view() < other.view(); }
+
+
+public:
     [[nodiscard]] b8 assign(const AStringView text)noexcept{
         const usize textSize = text.size();
         if(textSize == 0u){
@@ -80,10 +86,6 @@ public:
     [[nodiscard]] const char* c_str()const noexcept{ return m_storage; }
     [[nodiscard]] usize size()const noexcept{ return static_cast<usize>(m_size); }
     [[nodiscard]] b8 empty()const noexcept{ return m_size == 0u; }
-
-    [[nodiscard]] b8 operator==(const LogicText& other)const noexcept{ return view() == other.view(); }
-    [[nodiscard]] b8 operator!=(const LogicText& other)const noexcept{ return !(*this == other); }
-    [[nodiscard]] b8 operator<(const LogicText& other)const noexcept{ return view() < other.view(); }
 
 
 private:

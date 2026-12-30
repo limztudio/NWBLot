@@ -226,6 +226,101 @@ struct ParamDecl{
 
 
 struct Expr{
+    struct GpuKernelCallKind{
+        enum Enum : u8{
+            None,
+            Dispatch,
+            DispatchVariant,
+            DispatchAuto,
+            DispatchAutoVariant,
+            DispatchIndirect,
+            DispatchIndirectVariant,
+            DispatchGroups,
+            DispatchGroupsVariant,
+            Draw,
+            DrawVariant,
+            DrawIndexed,
+            DrawIndexedVariant,
+            DrawIndirect,
+            DrawIndirectVariant,
+            DrawIndexedIndirect,
+            DrawIndexedIndirectVariant,
+            DispatchMesh,
+            DispatchMeshVariant,
+            DispatchMeshIndirect,
+            DispatchMeshIndirectVariant,
+            DispatchRays,
+            DispatchRaysVariant,
+            DispatchRaysIndirect,
+            DispatchRaysIndirectVariant,
+            PackParams,
+            ParamsByteSize,
+            CollectResources,
+            ShaderId,
+            WaveSize,
+            SpecConst,
+            SpecConstId,
+            BuildSpecializations,
+            BuildVertexAttributes,
+            PipelineStateKey,
+            BuildRenderState,
+            BuildPipelineDesc,
+            BuildFramebufferInfo,
+            BuildRayTracingStateConfig,
+            VariantName,
+            RunCpu,
+            RunCpuParallel,
+            LoadMaterial,
+            DispatchInterface,
+            RegisterCpuInterface,
+            UnregisterCpuInterface,
+            ClearCpuInterface,
+            InterfaceStateByteSize,
+            PackInterfaceState,
+            UnpackInterfaceState,
+        };
+    };
+    struct MaterialIntrinsicKind{
+        enum Enum : u8{
+            None = 0u,
+            LayoutHash,
+            ConstantByteSize,
+            MutableByteSize,
+            PackConstant,
+            UnpackConstant,
+            PackMutable,
+            UnpackMutable,
+            PackMutablePatch,
+        };
+    };
+
+    struct GpuKernelCallKindDesc{
+        MStringView baseMethodName{};
+        MStringView variantMethodName{};
+        u8 pipelineTypedCastArgCount = 0u;
+        u8 indirectScalarCount = 0u;
+        i8 signedCastArgOffset = -1;
+        b8 isTargetArg0 = false;
+        b8 isValueReturning = false;
+        b8 isPipelineStateBuilder = false;
+        b8 isVariant = false;
+        b8 isIndirectGraphics = false;
+        b8 isComputeIndirect = false;
+        b8 isRayIndirect = false;
+        b8 isMeshLaunch = false;
+        b8 isRayLaunch = false;
+        b8 isPipelineOnlyLaunch = false;
+        b8 isCpuRun = false;
+
+        [[nodiscard]] constexpr b8 isDraw()const noexcept{
+            return isPipelineOnlyLaunch && !isMeshLaunch && !isRayLaunch;
+        }
+
+        [[nodiscard]] constexpr b8 isIndirect()const noexcept{
+            return isComputeIndirect || isIndirectGraphics || isRayIndirect;
+        }
+    };
+
     ExprKind::Enum kind = ExprKind::Identifier;
     LayoutQueryKind::Enum layoutQuery = LayoutQueryKind::kCount;
     SourceSpan span;
@@ -306,73 +401,7 @@ struct Expr{
     MStringView gpuVariantStageName;
     const Stmt* resolvedSpecConstDecl = nullptr;
     b8 hasGpuSpecConstArg = false;
-    struct GpuKernelCallKind{
-        enum Enum : u8{
-            None,
-            Dispatch,
-            DispatchVariant,
-            DispatchAuto,
-            DispatchAutoVariant,
-            DispatchIndirect,
-            DispatchIndirectVariant,
-            DispatchGroups,
-            DispatchGroupsVariant,
-            Draw,
-            DrawVariant,
-            DrawIndexed,
-            DrawIndexedVariant,
-            DrawIndirect,
-            DrawIndirectVariant,
-            DrawIndexedIndirect,
-            DrawIndexedIndirectVariant,
-            DispatchMesh,
-            DispatchMeshVariant,
-            DispatchMeshIndirect,
-            DispatchMeshIndirectVariant,
-            DispatchRays,
-            DispatchRaysVariant,
-            DispatchRaysIndirect,
-            DispatchRaysIndirectVariant,
-            PackParams,
-            ParamsByteSize,
-            CollectResources,
-            ShaderId,
-            WaveSize,
-            SpecConst,
-            SpecConstId,
-            BuildSpecializations,
-            BuildVertexAttributes,
-            PipelineStateKey,
-            BuildRenderState,
-            BuildPipelineDesc,
-            BuildFramebufferInfo,
-            BuildRayTracingStateConfig,
-            VariantName,
-            RunCpu,
-            RunCpuParallel,
-            LoadMaterial,
-            DispatchInterface,
-            RegisterCpuInterface,
-            UnregisterCpuInterface,
-            ClearCpuInterface,
-            InterfaceStateByteSize,
-            PackInterfaceState,
-            UnpackInterfaceState,
-        };
-    };
-    struct MaterialIntrinsicKind{
-        enum Enum : u8{
-            None = 0u,
-            LayoutHash,
-            ConstantByteSize,
-            MutableByteSize,
-            PackConstant,
-            UnpackConstant,
-            PackMutable,
-            UnpackMutable,
-            PackMutablePatch,
-        };
-    };
+
     MaterialIntrinsicKind::Enum materialIntrinsicKind = MaterialIntrinsicKind::None;
     GpuKernelCallKind::Enum gpuKernelCallKind = GpuKernelCallKind::None;
     const GpuLaunchOverlapCheck* gpuLaunchOverlapChecks = nullptr;
@@ -384,63 +413,6 @@ struct Expr{
     b8 semanticChecked = false;
     mutable b8 hasCachedTypeRef = false;
     mutable const TypeRef* cachedTypeRef = nullptr;
-
-    [[nodiscard]] constexpr b8 isGpuLoadMaterial()const noexcept{
-        return gpuKernelCallKind == GpuKernelCallKind::LoadMaterial;
-    }
-
-    [[nodiscard]] constexpr b8 isGpuDispatchInterface()const noexcept{
-        return gpuKernelCallKind == GpuKernelCallKind::DispatchInterface;
-    }
-
-    [[nodiscard]] constexpr b8 isGpuHostIntrinsic()const noexcept{
-        return
-            gpuKernelCallKind != GpuKernelCallKind::None
-            && gpuKernelCallKind != GpuKernelCallKind::LoadMaterial
-            && gpuKernelCallKind != GpuKernelCallKind::DispatchInterface
-            && gpuKernelCallKind != GpuKernelCallKind::InterfaceStateByteSize
-        ;
-    }
-
-    [[nodiscard]] constexpr b8 hasCpuOnlyLowering()const noexcept{
-        return
-            injectScratchArena
-            || injectClassArena
-            || returnsFromThisArena
-            || useAdhdMapIndex
-            || isStringSubstr
-            || adaptToTChar
-            || adaptToByteView
-            || formatArgWrapKind != 0u
-        ;
-    }
-
-    struct GpuKernelCallKindDesc{
-        MStringView baseMethodName{};
-        MStringView variantMethodName{};
-        u8 pipelineTypedCastArgCount = 0u;
-        u8 indirectScalarCount = 0u;
-        i8 signedCastArgOffset = -1;
-        b8 isTargetArg0 = false;
-        b8 isValueReturning = false;
-        b8 isPipelineStateBuilder = false;
-        b8 isVariant = false;
-        b8 isIndirectGraphics = false;
-        b8 isComputeIndirect = false;
-        b8 isRayIndirect = false;
-        b8 isMeshLaunch = false;
-        b8 isRayLaunch = false;
-        b8 isPipelineOnlyLaunch = false;
-        b8 isCpuRun = false;
-
-        [[nodiscard]] constexpr b8 isDraw()const noexcept{
-            return isPipelineOnlyLaunch && !isMeshLaunch && !isRayLaunch;
-        }
-
-        [[nodiscard]] constexpr b8 isIndirect()const noexcept{
-            return isComputeIndirect || isIndirectGraphics || isRayIndirect;
-        }
-    };
 
     [[nodiscard]] static constexpr const GpuKernelCallKindDesc& GetGpuKernelCallKindDesc(const GpuKernelCallKind::Enum kind)noexcept{
         static constexpr GpuKernelCallKindDesc s_None{};
@@ -497,6 +469,48 @@ struct Expr{
         return idx < s_Descs.size() ? s_Descs[idx] : s_None;
     }
 
+
+public:
+    explicit Expr(MetaArena& arena)noexcept
+        : callTemplateArgs(arena)
+        , deducedTemplateArgs(arena)
+        , arguments(arena)
+        , scopeChain(arena)
+        , lambdaCaptures(arena)
+        , lambdaParams(arena)
+        , lambdaBody(arena)
+    {}
+
+    [[nodiscard]] constexpr b8 isGpuLoadMaterial()const noexcept{
+        return gpuKernelCallKind == GpuKernelCallKind::LoadMaterial;
+    }
+
+    [[nodiscard]] constexpr b8 isGpuDispatchInterface()const noexcept{
+        return gpuKernelCallKind == GpuKernelCallKind::DispatchInterface;
+    }
+
+    [[nodiscard]] constexpr b8 isGpuHostIntrinsic()const noexcept{
+        return
+            gpuKernelCallKind != GpuKernelCallKind::None
+            && gpuKernelCallKind != GpuKernelCallKind::LoadMaterial
+            && gpuKernelCallKind != GpuKernelCallKind::DispatchInterface
+            && gpuKernelCallKind != GpuKernelCallKind::InterfaceStateByteSize
+        ;
+    }
+
+    [[nodiscard]] constexpr b8 hasCpuOnlyLowering()const noexcept{
+        return
+            injectScratchArena
+            || injectClassArena
+            || returnsFromThisArena
+            || useAdhdMapIndex
+            || isStringSubstr
+            || adaptToTChar
+            || adaptToByteView
+            || formatArgWrapKind != 0u
+        ;
+    }
+
     [[nodiscard]] constexpr b8 isGpuCpuRun()const noexcept{
         return GetGpuKernelCallKindDesc(gpuKernelCallKind).isCpuRun;
     }
@@ -516,18 +530,6 @@ struct Expr{
     [[nodiscard]] constexpr b8 isDirectGpuLaunch()const noexcept{
         return !isGpuGraphLaunch && gpuKernelCallKind >= GpuKernelCallKind::Dispatch && gpuKernelCallKind <= GpuKernelCallKind::DispatchRaysIndirectVariant;
     }
-
-
-public:
-    explicit Expr(MetaArena& arena)noexcept
-        : callTemplateArgs(arena)
-        , deducedTemplateArgs(arena)
-        , arguments(arena)
-        , scopeChain(arena)
-        , lambdaCaptures(arena)
-        , lambdaParams(arena)
-        , lambdaBody(arena)
-    {}
 };
 
 struct GpuHostIntrinsicInfo{

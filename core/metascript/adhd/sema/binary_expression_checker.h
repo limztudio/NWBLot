@@ -20,7 +20,11 @@ NWB_ADHD_BEGIN
 class BinaryExpressionChecker final{
 public:
     explicit BinaryExpressionChecker(TypeChecker& checker)noexcept : m_checker(checker){}
+
+
+public:
     [[nodiscard]] b8 check(ClassDecl* ownerClass, Span<ScopedVarInfo> scope, MethodDecl& method, Expr& expr, MVector<ParseError>& errors);
+
 
 private:
     [[nodiscard]] b8 applyInterfaceRefRebind(
@@ -34,6 +38,9 @@ private:
         MVector<ParseError>& errors,
         b8& inOutRhsNeedsMut
     );
+
+
+private:
     TypeChecker& m_checker;
 };
 

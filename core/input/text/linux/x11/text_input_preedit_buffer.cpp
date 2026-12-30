@@ -131,6 +131,19 @@ b8 X11PreeditBuffer::updateFeedback(const usize firstCharacter, const usize char
     return true;
 }
 
+b8 X11PreeditBuffer::moveCaret(const usize caretCharacter)noexcept{
+    const auto caretByte = Utf8ByteOffset(m_text, caretCharacter);
+    if(!caretByte)
+        return false;
+    m_caretByte = *caretByte;
+    return true;
+}
+
+usize X11PreeditBuffer::moveCaretToEnd()noexcept{
+    m_caretByte = m_text.size();
+    return CountUtf8ScalarsAssumingValid(AStringView(m_text));
+}
+
 b8 X11PreeditBuffer::rebuildClauses(const AStringView text, const Span<const TextInputPreeditClauseStyle::Enum> styles){
     m_clauses.reserve(styles.size());
     usize byteOffset = 0u;
@@ -160,19 +173,6 @@ b8 X11PreeditBuffer::rebuildClauses(const AStringView text, const Span<const Tex
     if(hasActiveClause)
         m_clauses.push_back(activeClause);
     return true;
-}
-
-b8 X11PreeditBuffer::moveCaret(const usize caretCharacter)noexcept{
-    const auto caretByte = Utf8ByteOffset(m_text, caretCharacter);
-    if(!caretByte)
-        return false;
-    m_caretByte = *caretByte;
-    return true;
-}
-
-usize X11PreeditBuffer::moveCaretToEnd()noexcept{
-    m_caretByte = m_text.size();
-    return CountUtf8ScalarsAssumingValid(AStringView(m_text));
 }
 
 

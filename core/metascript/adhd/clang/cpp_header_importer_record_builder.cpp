@@ -379,55 +379,6 @@ void ImporterContext::inspectBaseAndSpecialMembers(CXCursor classCursor, const b
     FinalizeRecordSpecialMemberTraits(traits);
 }
 
-void ImporterContext::addUniqueMethod(ClassDecl& target, MethodDecl* method, ClassImportDedupe& dedupe){
-    if(!method)
-        return;
-    auto [it, inserted] = dedupe.methodsByName.emplace(method->name, MVector<const MethodDecl*>(m_arena));
-    for(const MethodDecl* existing : it.value()){
-        if(existing && MethodSignaturesEqual(*existing, *method))
-            return;
-    }
-    it.value().push_back(method);
-    target.methods.push_back(method);
-}
-
-void ImporterContext::tryAddClassField(CXCursor child, CXType recordType, const b8 isStatic, ClassDecl& targetClass, ClassImportDedupe& dedupe){
-    const MString fieldNameStr = ConsumeClangString(m_arena, ::clang_getCursorSpelling(child));
-    const MStringView fieldNameView(fieldNameStr.data(), fieldNameStr.size());
-    if(!IsAsciiIdentifier(fieldNameView) || CppImporterSemantics::IsInternalIdentifierName(fieldNameView))
-        return;
-
-    const MStringView fieldName = InternArenaString(m_arena, fieldNameStr);
-    if(!dedupe.seenFields.insert(fieldName).second)
-        return;
-
-    const CXType ftype = ::clang_getCursorType(child);
-    TypeRef* mappedType = mapType(ftype, false);
-    if(!mappedType)
-        return;
-    if(isStatic && (mappedType->refMode != ParamPassingMode::None || BuiltinTypeSemantics::IsVoidTypeName(mappedType->name)))
-        return;
-
-    FieldDecl* field = AllocateAstNode<FieldDecl>(m_arena);
-    field->access = AccessSpecifier::Public;
-    field->type = mappedType;
-    field->name = fieldName;
-    field->originalIndex = targetClass.fields.size();
-    field->isStatic = isStatic;
-
-    if(!isStatic){
-        const long long fsize = ::clang_Type_getSizeOf(ftype);
-        const long long falign = ::clang_Type_getAlignOf(ftype);
-        const long long bitOffset = ::clang_Type_getOffsetOf(recordType, fieldNameStr.c_str());
-        if(fsize > 0) field->resolvedSize = static_cast<usize>(fsize);
-        if(falign > 0) field->resolvedAlign = static_cast<usize>(falign);
-        if(bitOffset >= 0) field->resolvedOffset = static_cast<usize>(bitOffset) / 8u;
-    }
-
-    targetClass.fields.push_back(field);
-    targetClass.orderedFields.push_back(field);
-}
-
 void ImporterContext::importClassMethodsFromCursor(CXCursor classCursor, const b8 isBasePass, ClassDecl& targetClass, ClassImportDedupe& dedupe){
     if(isBasePass){
         if(!dedupe.visitedBaseRecords.insert(MakeCursorKey(classCursor)).second)
@@ -558,6 +509,55 @@ void ImporterContext::extractClass(CXCursor classCursor){
         const CXCursor resolvedBase = ::clang_Cursor_isNull(def) ? baseRec : def;
         importClassMethodsFromCursor(resolvedBase, true, *cls, dedupe);
     }
+}
+
+void ImporterContext::tryAddClassField(CXCursor child, CXType recordType, const b8 isStatic, ClassDecl& targetClass, ClassImportDedupe& dedupe){
+    const MString fieldNameStr = ConsumeClangString(m_arena, ::clang_getCursorSpelling(child));
+    const MStringView fieldNameView(fieldNameStr.data(), fieldNameStr.size());
+    if(!IsAsciiIdentifier(fieldNameView) || CppImporterSemantics::IsInternalIdentifierName(fieldNameView))
+        return;
+
+    const MStringView fieldName = InternArenaString(m_arena, fieldNameStr);
+    if(!dedupe.seenFields.insert(fieldName).second)
+        return;
+
+    const CXType ftype = ::clang_getCursorType(child);
+    TypeRef* mappedType = mapType(ftype, false);
+    if(!mappedType)
+        return;
+    if(isStatic && (mappedType->refMode != ParamPassingMode::None || BuiltinTypeSemantics::IsVoidTypeName(mappedType->name)))
+        return;
+
+    FieldDecl* field = AllocateAstNode<FieldDecl>(m_arena);
+    field->access = AccessSpecifier::Public;
+    field->type = mappedType;
+    field->name = fieldName;
+    field->originalIndex = targetClass.fields.size();
+    field->isStatic = isStatic;
+
+    if(!isStatic){
+        const long long fsize = ::clang_Type_getSizeOf(ftype);
+        const long long falign = ::clang_Type_getAlignOf(ftype);
+        const long long bitOffset = ::clang_Type_getOffsetOf(recordType, fieldNameStr.c_str());
+        if(fsize > 0) field->resolvedSize = static_cast<usize>(fsize);
+        if(falign > 0) field->resolvedAlign = static_cast<usize>(falign);
+        if(bitOffset >= 0) field->resolvedOffset = static_cast<usize>(bitOffset) / 8u;
+    }
+
+    targetClass.fields.push_back(field);
+    targetClass.orderedFields.push_back(field);
+}
+
+void ImporterContext::addUniqueMethod(ClassDecl& target, MethodDecl* method, ClassImportDedupe& dedupe){
+    if(!method)
+        return;
+    auto [it, inserted] = dedupe.methodsByName.emplace(method->name, MVector<const MethodDecl*>(m_arena));
+    for(const MethodDecl* existing : it.value()){
+        if(existing && MethodSignaturesEqual(*existing, *method))
+            return;
+    }
+    it.value().push_back(method);
+    target.methods.push_back(method);
 }
 
 

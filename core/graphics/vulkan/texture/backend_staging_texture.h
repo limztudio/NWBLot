@@ -26,7 +26,7 @@ class StagingTexture final : public RefCounter<GraphicsResource>{
 
 public:
     StagingTexture(const VulkanContext& context, VulkanAllocator& allocator)noexcept;
-    ~StagingTexture()noexcept;
+    virtual ~StagingTexture()noexcept override;
 
 
 public:

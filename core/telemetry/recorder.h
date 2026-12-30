@@ -149,7 +149,7 @@ public:
 public:
     void setCaptureOptions(const CaptureOptions& options);
     void clear()noexcept;
-    [[nodiscard]] TelemetryBytes createByteBuffer(){ return TelemetryBytes(m_arena); }
+    [[nodiscard]] TelemetryBytes createByteBuffer()noexcept{ return TelemetryBytes(m_arena); }
 
     [[nodiscard]] TelemetryArena& arena()noexcept{ return m_arena; }
 

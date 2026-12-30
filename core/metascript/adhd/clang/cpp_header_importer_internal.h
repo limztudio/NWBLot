@@ -451,38 +451,6 @@ struct VoidPtrHash{
 
 
 class ImporterContext final{
-public:
-    ImporterContext(MetaArena& arena, MetaArena& errorArena, TranslationUnit& unit, MVector<ParseError>& errors, const SourceSpan importSpan)noexcept
-        : m_arena(arena)
-        , m_errorArena(errorArena)
-        , m_unit(unit)
-        , m_errors(errors)
-        , m_importSpan(importSpan)
-        , m_includeRoots(arena)
-        , m_headerByFile(arena)
-        , m_headerCache(arena)
-        , m_declNameCache(arena)
-        , m_typeCache(arena)
-        , m_classByExportName(arena)
-        , m_classByName(arena)
-        , m_enumByExportName(arena)
-        , m_enumByName(arena)
-        , m_aliasByName(arena)
-        , m_constantByName(arena)
-        , m_seenFreeFunctions(arena)
-        , m_seenConstants(arena)
-    {}
-
-
-public:
-    void run(
-        CXTranslationUnit tu,
-        Span<const MString> normalizedIncludeRoots,
-        Span<const ImportedHeaderOrigin> headerOrigins
-    );
-    [[nodiscard]] b8 hasErrors()const noexcept{ return m_hasErrors; }
-
-
 private:
     struct CachedDeclName{
         MStringView name;
@@ -522,6 +490,38 @@ private:
             }
         }
     };
+
+
+public:
+    ImporterContext(MetaArena& arena, MetaArena& errorArena, TranslationUnit& unit, MVector<ParseError>& errors, const SourceSpan importSpan)noexcept
+        : m_arena(arena)
+        , m_errorArena(errorArena)
+        , m_unit(unit)
+        , m_errors(errors)
+        , m_importSpan(importSpan)
+        , m_includeRoots(arena)
+        , m_headerByFile(arena)
+        , m_headerCache(arena)
+        , m_declNameCache(arena)
+        , m_typeCache(arena)
+        , m_classByExportName(arena)
+        , m_classByName(arena)
+        , m_enumByExportName(arena)
+        , m_enumByName(arena)
+        , m_aliasByName(arena)
+        , m_constantByName(arena)
+        , m_seenFreeFunctions(arena)
+        , m_seenConstants(arena)
+    {}
+
+
+public:
+    void run(
+        CXTranslationUnit tu,
+        Span<const MString> normalizedIncludeRoots,
+        Span<const ImportedHeaderOrigin> headerOrigins
+    );
+    [[nodiscard]] b8 hasErrors()const noexcept{ return m_hasErrors; }
 
 
 private:

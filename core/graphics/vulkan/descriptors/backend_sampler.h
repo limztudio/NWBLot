@@ -26,7 +26,7 @@ class Sampler final : public RefCounter<GraphicsResource>{
 
 public:
     Sampler(const VulkanContext& context)noexcept;
-    ~Sampler()noexcept;
+    virtual ~Sampler()noexcept override;
 
 
 public:

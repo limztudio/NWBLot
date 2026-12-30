@@ -38,6 +38,68 @@ namespace InputDetail{
 static constexpr usize s_TextInputBufferSize = 64u;
 
 
+NWB_DECLARE_LINUX_KEY_SYMBOLS(X11KeySymbols, KeySym, XK);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+i32 X11KeyboardInput::TranslateModifiers(u32 state)noexcept{
+    i32 mods = 0;
+
+    if(state & ShiftMask)
+        mods |= InputModifier::Shift;
+    if(state & ControlMask)
+        mods |= InputModifier::Control;
+    if(state & Mod1Mask)
+        mods |= InputModifier::Alt;
+    if(state & Mod4Mask)
+        mods |= InputModifier::Super;
+    if(state & LockMask)
+        mods |= InputModifier::CapsLock;
+    if(state & Mod2Mask)
+        mods |= InputModifier::NumLock;
+
+    return mods;
+}
+
+void X11KeyboardInput::DispatchText(InputDispatcher& input, XKeyEvent keyEvent, i32 mods){
+    Array<char, s_TextInputBufferSize> buffer;
+    KeySym ignored = NoSymbol;
+    const i32 byteCount = XLookupString(&keyEvent, buffer.data(), static_cast<i32>(buffer.size()), &ignored, nullptr);
+    if(byteCount <= 0)
+        return;
+
+    for(i32 i = 0; i < byteCount;){
+        const auto decoded = DecodeUtf8CodePoint(AStringView(buffer.data() + i, static_cast<usize>(byteCount - i)));
+        const u32 unicode = decoded ? decoded->codePoint : static_cast<u8>(buffer[i]);
+        const i32 consumed = decoded ? decoded->byteCount : 1;
+
+        i += consumed;
+
+        if(unicode < s_UnicodeSpace || unicode == s_UnicodeDelete)
+            continue;
+
+        input.keyboardCharInput(unicode, mods);
+    }
+}
+
+void X11KeyboardInput::Dispatch(InputDispatcher& input, ITextInputService* const textInput, const XKeyEvent& keyEvent, i32 action, const b8 dispatchText, const b8 dispatchPhysical){
+    XKeyEvent translatedEvent = keyEvent;
+    const KeySym keySym = keyEvent.keycode ? XLookupKeysym(&translatedEvent, 0) : NoSymbol;
+    const i32 key = TranslateLinuxKeySymbol<X11KeySymbols>(keySym);
+    const i32 mods = AdjustModifiersForKey(key, action, TranslateModifiers(keyEvent.state));
+
+    if(dispatchPhysical && keyEvent.keycode)
+        input.keyboardUpdate(key, static_cast<i32>(keyEvent.keycode), action, mods);
+    if(dispatchText && action != InputAction::Release){
+        if(dispatchPhysical && input.keyboardTextBlocked(static_cast<i32>(keyEvent.keycode)))
+            return;
+        if(!textInput || !DispatchX11TextInputKey(*textInput, translatedEvent))
+            X11KeyboardInput::DispatchText(input, translatedEvent, mods);
+    }
+}
+
 void X11KeyboardInput::reset()noexcept{
     m_detectableAutoRepeat = false;
     m_keyStates.fill(false);
@@ -108,65 +170,6 @@ void X11KeyboardInput::process(InputDispatcher& input, ITextInputService* const 
     if(keycode < s_KeyStateCount)
         m_keyStates[keycode] = false;
     Dispatch(input, textInput, event, InputAction::Release, false);
-}
-
-i32 X11KeyboardInput::TranslateModifiers(u32 state)noexcept{
-    i32 mods = 0;
-
-    if(state & ShiftMask)
-        mods |= InputModifier::Shift;
-    if(state & ControlMask)
-        mods |= InputModifier::Control;
-    if(state & Mod1Mask)
-        mods |= InputModifier::Alt;
-    if(state & Mod4Mask)
-        mods |= InputModifier::Super;
-    if(state & LockMask)
-        mods |= InputModifier::CapsLock;
-    if(state & Mod2Mask)
-        mods |= InputModifier::NumLock;
-
-    return mods;
-}
-
-
-NWB_DECLARE_LINUX_KEY_SYMBOLS(X11KeySymbols, KeySym, XK);
-
-void X11KeyboardInput::DispatchText(InputDispatcher& input, XKeyEvent keyEvent, i32 mods){
-    Array<char, s_TextInputBufferSize> buffer;
-    KeySym ignored = NoSymbol;
-    const i32 byteCount = XLookupString(&keyEvent, buffer.data(), static_cast<i32>(buffer.size()), &ignored, nullptr);
-    if(byteCount <= 0)
-        return;
-
-    for(i32 i = 0; i < byteCount;){
-        const auto decoded = DecodeUtf8CodePoint(AStringView(buffer.data() + i, static_cast<usize>(byteCount - i)));
-        const u32 unicode = decoded ? decoded->codePoint : static_cast<u8>(buffer[i]);
-        const i32 consumed = decoded ? decoded->byteCount : 1;
-
-        i += consumed;
-
-        if(unicode < s_UnicodeSpace || unicode == s_UnicodeDelete)
-            continue;
-
-        input.keyboardCharInput(unicode, mods);
-    }
-}
-
-void X11KeyboardInput::Dispatch(InputDispatcher& input, ITextInputService* const textInput, const XKeyEvent& keyEvent, i32 action, const b8 dispatchText, const b8 dispatchPhysical){
-    XKeyEvent translatedEvent = keyEvent;
-    const KeySym keySym = keyEvent.keycode ? XLookupKeysym(&translatedEvent, 0) : NoSymbol;
-    const i32 key = TranslateLinuxKeySymbol<X11KeySymbols>(keySym);
-    const i32 mods = AdjustModifiersForKey(key, action, TranslateModifiers(keyEvent.state));
-
-    if(dispatchPhysical && keyEvent.keycode)
-        input.keyboardUpdate(key, static_cast<i32>(keyEvent.keycode), action, mods);
-    if(dispatchText && action != InputAction::Release){
-        if(dispatchPhysical && input.keyboardTextBlocked(static_cast<i32>(keyEvent.keycode)))
-            return;
-        if(!textInput || !DispatchX11TextInputKey(*textInput, translatedEvent))
-            X11KeyboardInput::DispatchText(input, translatedEvent, mods);
-    }
 }
 
 

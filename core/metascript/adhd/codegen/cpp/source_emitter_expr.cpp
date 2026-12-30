@@ -61,11 +61,6 @@ namespace __hidden_adhd_source_emitter_expr{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 SourceEmitter::tryEmitFusedSimdLogicChain(MString& out, const Expr& expr, const b8 omitOuterBinaryParens)const{
-    return SimdLogicEmitter(*this).tryEmit(out, expr, omitOuterBinaryParens);
-}
-
-
 void SourceEmitter::emitCpuHandleConstructorExpr(
     MString& out,
     const TypeRef& handleType,
@@ -138,48 +133,96 @@ void SourceEmitter::emitCpuHandleConstructorExpr(
     );
 }
 
-
-void SourceEmitter::emitCpuRunnerHelperCall(
-    MString& out,
-    const usize helperIndex,
-    const MethodDecl& helperFn,
-    const MStringView extraArgsText,
-    const Span<const Expr* const> argExprs
-)const{
-    const b8 helperIsCoro = GpuPartitionAnalyzer::CpuHelperNeedsCoroutine(helperFn, m_symbols, m_cpuRunnerPipeline);
-    if(helperIsCoro)
-        out.append("(co_await ");
-    out.append("__adhd_cpu_helper_");
-    AppendUnsignedDecimal(out, static_cast<u32>(helperIndex));
-    out.push_back('_');
-    out.append(helperFn.name.data(), helperFn.name.size());
-    out.append("<__adhd_IsParallel, __adhd_WaveSize>(__adhd_tid_x, __adhd_tid_y, __adhd_tid_z, __adhd_ltid_x, __adhd_ltid_y, __adhd_ltid_z, __adhd_gid_x, __adhd_gid_y, __adhd_gid_z, __adhd_gidx");
-    if(m_inGpuCpuUsesSpecConst)
-        out.append(", __adhd_spec");
-    if(m_inGpuCpuHasHelperGroupShared)
-        out.append(", __adhd_hgs");
-    const b8 needsWaveKey = helperIsCoro && m_inGpuCpuRunnerUsesWaveSync;
-    MString waveArgs(m_arena);
-    MString& args = needsWaveKey ? waveArgs : out;
-    if(!extraArgsText.empty())
-        args.append(", ").append(extraArgsText.data(), extraArgsText.size());
-    for(const Expr* arg : argExprs){
-        args.append(", ");
-        if(arg)
-            emitExpr(args, *arg);
-    }
-    if(needsWaveKey){
-        out.append(", __adhd_waves, __adhd_wave_key.withSite(");
-        AppendUnsignedDecimal(out, ++m_gpuCpuWaveSiteCounter);
-        out.append("u)").append(waveArgs);
-    }
-    out.push_back(')');
-    if(helperIsCoro)
-        out.push_back(')');
-}
-
 void SourceEmitter::emitExpr(MString& out, const Expr& expr, const b8 omitOuterBinaryParens)const{
     emitExprImpl(out, expr, omitOuterBinaryParens, 0u);
+}
+
+void SourceEmitter::emitCallTargetExpr(MString& out, const Expr* lhs, const b8 isBuiltinCall, const b8 isUserCallableCall, const Span<const TypeArg> callTemplateArgs)const{
+    if(!lhs)
+        return;
+    if(lhs->kind == ExprKind::Identifier){
+        if(isUserCallableCall){
+            if(!lhs->resolvedCppExportName.empty())
+                out.append(lhs->resolvedCppExportName.data(), lhs->resolvedCppExportName.size());
+            else
+                m_typeEmitter.appendQualifiedName(out, lhs->resolvedCppNamespace, lhs->text);
+            if(!callTemplateArgs.empty())
+                m_typeEmitter.emitTypeArgListCpp(out, callTemplateArgs);
+            return;
+        }
+        const MStringView mappedMath = isBuiltinCall ? MapBuiltinMathFunction(lhs->text) : MStringView{};
+        if(!mappedMath.empty()){
+            out.append(mappedMath.data(), mappedMath.size());
+            if(!callTemplateArgs.empty())
+                m_typeEmitter.emitTypeArgListCpp(out, callTemplateArgs);
+        }
+        else{
+            TypeRef maybeType(m_arena);
+            maybeType.name = lhs->text;
+            maybeType.templateArgs.assign(callTemplateArgs.begin(), callTemplateArgs.end());
+            m_typeEmitter.emitTypeCpp(out, maybeType);
+        }
+    }
+    else if(isBuiltinCall && lhs->kind == ExprKind::ScopeAccess && lhs->scopeChain.size() == 2u){
+        if(const BuiltinFunctionInfo* scopedFn = FindBuiltinScopedFunction(lhs->scopeChain[0], lhs->scopeChain[1])){
+            out.append(scopedFn->cppExportName.data(), scopedFn->cppExportName.size());
+            if(!callTemplateArgs.empty())
+                m_typeEmitter.emitTypeArgListCpp(out, callTemplateArgs);
+            return;
+        }
+        emitExpr(out, *lhs);
+        if(!callTemplateArgs.empty())
+            m_typeEmitter.emitTypeArgListCpp(out, callTemplateArgs);
+    }
+    else if(!callTemplateArgs.empty() && lhs->kind == ExprKind::MemberAccess && !lhs->derefNotNull){
+        if(lhs->lhs)
+            emitExpr(out, *lhs->lhs);
+        if(lhs->isPointerMemberAccess)
+            out.append("->template ");
+        else
+            out.append(".template ");
+        const MStringView memberText = !lhs->resolvedCppExportName.empty() ? lhs->resolvedCppExportName : lhs->text;
+        out.append(memberText.data(), memberText.size());
+        m_typeEmitter.emitTypeArgListCpp(out, callTemplateArgs);
+    }
+    else if(!callTemplateArgs.empty() && lhs->kind == ExprKind::ThisMember && !lhs->text.empty() && !lhs->derefNotNull){
+        out.append("this->template ");
+        out.append(lhs->text.data(), lhs->text.size());
+        m_typeEmitter.emitTypeArgListCpp(out, callTemplateArgs);
+    }
+    else if(
+        !callTemplateArgs.empty()
+        && lhs->kind == ExprKind::ScopeAccess
+        && !lhs->lhs
+        && lhs->scopeChain.size() >= 2u
+        && [&](const MStringView name) -> b8{
+            for(const TemplateParamDecl& tp : m_activeCallableTemplateParams){
+                if(tp.constValueType == nullptr && tp.name == name)
+                    return true;
+            }
+            if(m_activeOwnerClass && m_activeTemplateArgs.empty()){
+                for(const TemplateParamDecl& tp : m_activeOwnerClass->templateParams){
+                    if(tp.constValueType == nullptr && tp.name == name)
+                        return true;
+                }
+            }
+            return false;
+        }(lhs->scopeChain[0])
+    ){
+        for(usize si = 0u; si + 1u < lhs->scopeChain.size(); ++si){
+            if(si > 0u)
+                out.append("::");
+            out.append(lhs->scopeChain[si].data(), lhs->scopeChain[si].size());
+        }
+        out.append("::template ");
+        out.append(lhs->scopeChain.back().data(), lhs->scopeChain.back().size());
+        m_typeEmitter.emitTypeArgListCpp(out, callTemplateArgs);
+    }
+    else{
+        emitExpr(out, *lhs);
+        if(!callTemplateArgs.empty())
+            m_typeEmitter.emitTypeArgListCpp(out, callTemplateArgs);
+    }
 }
 
 void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOuterBinaryParens, const u8 suppressWrapMask)const{
@@ -2949,92 +2992,47 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
     }
 }
 
-void SourceEmitter::emitCallTargetExpr(MString& out, const Expr* lhs, const b8 isBuiltinCall, const b8 isUserCallableCall, const Span<const TypeArg> callTemplateArgs)const{
-    if(!lhs)
-        return;
-    if(lhs->kind == ExprKind::Identifier){
-        if(isUserCallableCall){
-            if(!lhs->resolvedCppExportName.empty())
-                out.append(lhs->resolvedCppExportName.data(), lhs->resolvedCppExportName.size());
-            else
-                m_typeEmitter.appendQualifiedName(out, lhs->resolvedCppNamespace, lhs->text);
-            if(!callTemplateArgs.empty())
-                m_typeEmitter.emitTypeArgListCpp(out, callTemplateArgs);
-            return;
-        }
-        const MStringView mappedMath = isBuiltinCall ? MapBuiltinMathFunction(lhs->text) : MStringView{};
-        if(!mappedMath.empty()){
-            out.append(mappedMath.data(), mappedMath.size());
-            if(!callTemplateArgs.empty())
-                m_typeEmitter.emitTypeArgListCpp(out, callTemplateArgs);
-        }
-        else{
-            TypeRef maybeType(m_arena);
-            maybeType.name = lhs->text;
-            maybeType.templateArgs.assign(callTemplateArgs.begin(), callTemplateArgs.end());
-            m_typeEmitter.emitTypeCpp(out, maybeType);
-        }
+void SourceEmitter::emitCpuRunnerHelperCall(
+    MString& out,
+    const usize helperIndex,
+    const MethodDecl& helperFn,
+    const MStringView extraArgsText,
+    const Span<const Expr* const> argExprs
+)const{
+    const b8 helperIsCoro = GpuPartitionAnalyzer::CpuHelperNeedsCoroutine(helperFn, m_symbols, m_cpuRunnerPipeline);
+    if(helperIsCoro)
+        out.append("(co_await ");
+    out.append("__adhd_cpu_helper_");
+    AppendUnsignedDecimal(out, static_cast<u32>(helperIndex));
+    out.push_back('_');
+    out.append(helperFn.name.data(), helperFn.name.size());
+    out.append("<__adhd_IsParallel, __adhd_WaveSize>(__adhd_tid_x, __adhd_tid_y, __adhd_tid_z, __adhd_ltid_x, __adhd_ltid_y, __adhd_ltid_z, __adhd_gid_x, __adhd_gid_y, __adhd_gid_z, __adhd_gidx");
+    if(m_inGpuCpuUsesSpecConst)
+        out.append(", __adhd_spec");
+    if(m_inGpuCpuHasHelperGroupShared)
+        out.append(", __adhd_hgs");
+    const b8 needsWaveKey = helperIsCoro && m_inGpuCpuRunnerUsesWaveSync;
+    MString waveArgs(m_arena);
+    MString& args = needsWaveKey ? waveArgs : out;
+    if(!extraArgsText.empty())
+        args.append(", ").append(extraArgsText.data(), extraArgsText.size());
+    for(const Expr* arg : argExprs){
+        args.append(", ");
+        if(arg)
+            emitExpr(args, *arg);
     }
-    else if(isBuiltinCall && lhs->kind == ExprKind::ScopeAccess && lhs->scopeChain.size() == 2u){
-        if(const BuiltinFunctionInfo* scopedFn = FindBuiltinScopedFunction(lhs->scopeChain[0], lhs->scopeChain[1])){
-            out.append(scopedFn->cppExportName.data(), scopedFn->cppExportName.size());
-            if(!callTemplateArgs.empty())
-                m_typeEmitter.emitTypeArgListCpp(out, callTemplateArgs);
-            return;
-        }
-        emitExpr(out, *lhs);
-        if(!callTemplateArgs.empty())
-            m_typeEmitter.emitTypeArgListCpp(out, callTemplateArgs);
+    if(needsWaveKey){
+        out.append(", __adhd_waves, __adhd_wave_key.withSite(");
+        AppendUnsignedDecimal(out, ++m_gpuCpuWaveSiteCounter);
+        out.append("u)").append(waveArgs);
     }
-    else if(!callTemplateArgs.empty() && lhs->kind == ExprKind::MemberAccess && !lhs->derefNotNull){
-        if(lhs->lhs)
-            emitExpr(out, *lhs->lhs);
-        if(lhs->isPointerMemberAccess)
-            out.append("->template ");
-        else
-            out.append(".template ");
-        const MStringView memberText = !lhs->resolvedCppExportName.empty() ? lhs->resolvedCppExportName : lhs->text;
-        out.append(memberText.data(), memberText.size());
-        m_typeEmitter.emitTypeArgListCpp(out, callTemplateArgs);
-    }
-    else if(!callTemplateArgs.empty() && lhs->kind == ExprKind::ThisMember && !lhs->text.empty() && !lhs->derefNotNull){
-        out.append("this->template ");
-        out.append(lhs->text.data(), lhs->text.size());
-        m_typeEmitter.emitTypeArgListCpp(out, callTemplateArgs);
-    }
-    else if(
-        !callTemplateArgs.empty()
-        && lhs->kind == ExprKind::ScopeAccess
-        && !lhs->lhs
-        && lhs->scopeChain.size() >= 2u
-        && [&](const MStringView name) -> b8{
-            for(const TemplateParamDecl& tp : m_activeCallableTemplateParams){
-                if(tp.constValueType == nullptr && tp.name == name)
-                    return true;
-            }
-            if(m_activeOwnerClass && m_activeTemplateArgs.empty()){
-                for(const TemplateParamDecl& tp : m_activeOwnerClass->templateParams){
-                    if(tp.constValueType == nullptr && tp.name == name)
-                        return true;
-                }
-            }
-            return false;
-        }(lhs->scopeChain[0])
-    ){
-        for(usize si = 0u; si + 1u < lhs->scopeChain.size(); ++si){
-            if(si > 0u)
-                out.append("::");
-            out.append(lhs->scopeChain[si].data(), lhs->scopeChain[si].size());
-        }
-        out.append("::template ");
-        out.append(lhs->scopeChain.back().data(), lhs->scopeChain.back().size());
-        m_typeEmitter.emitTypeArgListCpp(out, callTemplateArgs);
-    }
-    else{
-        emitExpr(out, *lhs);
-        if(!callTemplateArgs.empty())
-            m_typeEmitter.emitTypeArgListCpp(out, callTemplateArgs);
-    }
+    out.push_back(')');
+    if(helperIsCoro)
+        out.push_back(')');
+}
+
+b8 SourceEmitter::tryEmitFusedSimdLogicChain(MString& out, const Expr& expr, const b8 omitOuterBinaryParens)const{
+    return SimdLogicEmitter(*this).tryEmit(out, expr, omitOuterBinaryParens);
 }
 
 

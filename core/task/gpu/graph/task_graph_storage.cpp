@@ -668,25 +668,11 @@ Expected<GpuExternalCompletionId> GpuTaskGraph::appendExternalCompletion(const G
     return GpuExternalCompletionId{ .generation = m_generation, .index = index };
 }
 
-GlobalUniquePtr<CommandListResourceStateHandoff> GpuTaskGraph::acquireStateSnapshot(){
-    if(!m_reusableStateSnapshots.empty()){
-        const NotNull<CommandListResourceStateHandoff*> reused = m_reusableStateSnapshots.back();
-        m_reusableStateSnapshots.pop_back();
-        reused->reset();
-        return GlobalUniquePtr<CommandListResourceStateHandoff>(reused.get(), typename GlobalUniquePtr<CommandListResourceStateHandoff>::deleter_type(m_arena));
-    }
-    return MakeGlobalUnique<CommandListResourceStateHandoff>(m_arena, m_arena);
-}
-
 const GpuTaskGraph::GpuUploadBlobNode* GpuTaskGraph::findUploadBlob(const GpuUploadBlobId& blob)const noexcept{
     if(!validUploadBlob(blob))
         return nullptr;
     return &m_uploadBlobs[blob.index];
 }
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 
 GpuTaskGraph::MarkerLabelRange GpuTaskGraph::appendMarkerLabel(const AStringView text){
     FOUNDATION_ASSERT(!text.empty() && text.size() <= Limit<u32>::s_Max - m_markerText.size());
@@ -698,10 +684,24 @@ GpuTaskGraph::MarkerLabelRange GpuTaskGraph::appendMarkerLabel(const AStringView
     return range;
 }
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 AStringView GpuTaskGraph::markerLabel(const u32 offset, const u32 size)const noexcept{
     FOUNDATION_ASSERT(offset <= m_markerText.size());
     FOUNDATION_ASSERT(size <= m_markerText.size() - offset);
     return AStringView(reinterpret_cast<const char*>(m_markerText.data() + offset), size);
+}
+
+GlobalUniquePtr<CommandListResourceStateHandoff> GpuTaskGraph::acquireStateSnapshot()noexcept{
+    if(!m_reusableStateSnapshots.empty()){
+        const NotNull<CommandListResourceStateHandoff*> reused = m_reusableStateSnapshots.back();
+        m_reusableStateSnapshots.pop_back();
+        reused->reset();
+        return GlobalUniquePtr<CommandListResourceStateHandoff>(reused.get(), typename GlobalUniquePtr<CommandListResourceStateHandoff>::deleter_type(m_arena));
+    }
+    return MakeGlobalUnique<CommandListResourceStateHandoff>(m_arena, m_arena);
 }
 
 

@@ -242,6 +242,8 @@ public:
     template<typename ArenaT>
     explicit BinaryInputStream(const Path<ArenaT>& path) : m_stream(path, InputFileStream::binary){}
 
+
+public:
     [[nodiscard]] b8 isOpen()const{ return m_stream.is_open(); }
     [[nodiscard]] i64 seekEnd(){
         m_stream.seekg(0, InputFileStream::end);
@@ -299,6 +301,8 @@ public:
     template<typename ArenaT>
     explicit BinaryOutputStream(const Path<ArenaT>& path) : m_stream(path, OutputFileStream::binary | OutputFileStream::trunc){}
 
+
+public:
     [[nodiscard]] b8 isOpen()const{ return m_stream.is_open(); }
     void writeText(const AStringView text){
         if(!text.empty())
@@ -306,6 +310,7 @@ public:
     }
     void writeCrlfText(const AStringView text){ CrlfOutputFileStream(m_stream) << text; }
     [[nodiscard]] b8 close(){ m_stream.close(); return m_stream.good(); }
+
 
 private:
     OutputFileStream m_stream;

@@ -65,24 +65,6 @@ GpuTaskScheduler::~GpuTaskScheduler()noexcept{
     m_device = nullptr;
 }
 
-b8 GpuTaskScheduler::attachDeviceLocked(Device& device)noexcept{
-    if(m_device)
-        return m_device == &device;
-
-    GraphicsArena& arena = device.m_context.objectArena;
-    void* const storage = arena.allocate(alignof(GpuPersistentStateTracker), sizeof(GpuPersistentStateTracker));
-    if(!storage)
-        return false;
-
-    GpuPersistentStateTracker* const tracker = new(storage) GpuPersistentStateTracker(arena, device.getDeviceGeneration());
-    device.setResourceDestructionObserver(tracker, &GpuPersistentStateTracker::ResourceDestructionCallback);
-    m_persistentStateTracker = tracker;
-    m_persistentStateArena = &arena;
-    m_device = &device;
-    m_deviceLifecycleState.store(s_DeviceAttachedBit, MemoryOrder::release);
-    return true;
-}
-
 b8 GpuTaskScheduler::attachDevice(Device& device)noexcept{
     NothrowScopedLock lock(m_lifecycleMutex);
     return attachDeviceLocked(device);
@@ -216,20 +198,38 @@ Expected<CpuTaskHandle, CpuTaskAdmissionError::Enum> GpuTaskScheduler::createGra
     return *fanInTask;
 }
 
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 Device& GpuTaskScheduler::device()const noexcept{
     FOUNDATION_ASSERT(m_device);
     return *m_device;
 }
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
 
 CpuTaskScheduler* GpuTaskScheduler::attachedCpuScheduler()const noexcept{
     DeviceOperation operation(*this);
     if(!operation.m_admitted)
         return nullptr;
     return &device().getCpuScheduler();
+}
+
+b8 GpuTaskScheduler::attachDeviceLocked(Device& device)noexcept{
+    if(m_device)
+        return m_device == &device;
+
+    GraphicsArena& arena = device.m_context.objectArena;
+    void* const storage = arena.allocate(alignof(GpuPersistentStateTracker), sizeof(GpuPersistentStateTracker));
+    if(!storage)
+        return false;
+
+    GpuPersistentStateTracker* const tracker = new(storage) GpuPersistentStateTracker(arena, device.getDeviceGeneration());
+    device.setResourceDestructionObserver(tracker, &GpuPersistentStateTracker::ResourceDestructionCallback);
+    m_persistentStateTracker = tracker;
+    m_persistentStateArena = &arena;
+    m_device = &device;
+    m_deviceLifecycleState.store(s_DeviceAttachedBit, MemoryOrder::release);
+    return true;
 }
 
 

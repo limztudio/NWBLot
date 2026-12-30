@@ -20,6 +20,9 @@ NWB_ADHD_BEGIN
 class CallableTemplateDeduction final{
 public:
     explicit CallableTemplateDeduction(const TypeChecker& checker)noexcept : m_checker(checker){}
+
+
+public:
     void deduce(const ClassDecl* ownerClass, const MethodDecl* enclosingMethod, const MethodDecl& targetCallable, Span<const Expr* const> arguments, Span<const ScopedVarInfo> scope, MVector<TypeArg>& outDeducedArgs)const;
     [[nodiscard]] b8 deduceGpuTargetArgs(
         const ClassDecl* ownerClass,
@@ -31,6 +34,7 @@ public:
         MVector<TypeArg>& outDeducedArgs,
         MStringView& outErrorMsg
     )const;
+
 
 private:
     const TypeChecker& m_checker;

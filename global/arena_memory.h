@@ -49,6 +49,22 @@ class ArenaMemoryTracker final : NoCopy{
     friend struct ArenaMemoryOwnerRecord;
 
 
+private:
+    union ReservationStorage{
+        Atomic<u64> reservedBytes;
+        Atomic<ArenaMemoryShardTable*> shardTable;
+
+        constexpr ReservationStorage()noexcept
+            : reservedBytes{ 0u }
+        {}
+        explicit constexpr ReservationStorage(ArenaMemoryShardTable* const table)noexcept
+            : shardTable{ table }
+        {}
+        ~ReservationStorage()noexcept = default;
+    };
+    static_assert(IsTriviallyDestructible_V<Atomic<u64>> && IsTriviallyDestructible_V<Atomic<ArenaMemoryShardTable*>>);
+
+
 public:
     constexpr ArenaMemoryTracker()noexcept = default;
     explicit ArenaMemoryTracker(const Name& ownerName, ArenaMemoryReservation::Enum reservation = ArenaMemoryReservation::Separate, b8 deferAttach = false);
@@ -125,22 +141,6 @@ public:
 
 private:
     void attachToOwnerSlow()noexcept;
-
-
-private:
-    union ReservationStorage{
-        Atomic<u64> reservedBytes;
-        Atomic<ArenaMemoryShardTable*> shardTable;
-
-        constexpr ReservationStorage()noexcept
-            : reservedBytes{ 0u }
-        {}
-        explicit constexpr ReservationStorage(ArenaMemoryShardTable* const table)noexcept
-            : shardTable{ table }
-        {}
-        ~ReservationStorage()noexcept = default;
-    };
-    static_assert(IsTriviallyDestructible_V<Atomic<u64>> && IsTriviallyDestructible_V<Atomic<ArenaMemoryShardTable*>>);
 
 
 private:

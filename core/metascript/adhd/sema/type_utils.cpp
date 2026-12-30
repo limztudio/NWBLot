@@ -123,6 +123,14 @@ void IndexScopedSymbolKey(MapT& map, const MStringView cppExportName, const Valu
 
 class StaticBuiltinTableIndex final{
 public:
+    template<typename MapT, typename KeyT>
+    [[nodiscard]] static auto FindPtr(const MapT& map, const KeyT& key)noexcept{
+        const auto it = map.find(key);
+        return (it != map.end()) ? it->second : decltype(it->second){ nullptr };
+    }
+
+
+public:
     StaticBuiltinTableIndex()
         : m_arena(MetascriptArenaScope::s_ParserScratch)
         , m_objectTypeByName(m_arena)
@@ -200,12 +208,8 @@ public:
             m_shaderConstantByName.emplace(info.adhdName, &info);
     }
 
-    template<typename MapT, typename KeyT>
-    [[nodiscard]] static auto FindPtr(const MapT& map, const KeyT& key)noexcept{
-        const auto it = map.find(key);
-        return (it != map.end()) ? it->second : decltype(it->second){ nullptr };
-    }
 
+public:
     [[nodiscard]] const BuiltinObjectTypeInfo* findObjectType(const MStringView name)const noexcept{ return FindPtr(m_objectTypeByName, name); }
     [[nodiscard]] const BuiltinEnumInfo* findEnum(const MStringView name)const noexcept{ return FindPtr(m_enumByName, name); }
     [[nodiscard]] b8 hasEnumEntry(const MStringView enumName, const MStringView entryName)const noexcept{ return m_enumEntryByKey.find(StringViewPair{ enumName, entryName }) != m_enumEntryByKey.end(); }
@@ -330,87 +334,6 @@ private:
         {}
     };
 
-    static inline constexpr u32 s_BinaryCacheMagic = 0x4E574250u;
-    static inline constexpr u32 s_BinaryCacheVersion = 26u;
-
-    [[nodiscard]] static u64 ComputeBinaryCacheSchemaSignature()noexcept{
-        u64 sig = s_Fnv64OffsetBasis;
-        const auto mix = [&](const u64 val)noexcept{
-            Fnv64AppendValue(sig, val);
-        };
-        mix(s_BinaryCacheMagic);
-        mix(s_BinaryCacheVersion);
-        mix(CppExternTraitResolver::SchemaVersion());
-        mix(sizeof(BuiltinObjectTypeInfo));
-        mix(sizeof(BuiltinEnumInfo));
-        mix(sizeof(BuiltinEnumEntryInfo));
-        mix(sizeof(BuiltinFieldInfo));
-        mix(sizeof(BuiltinReceiverMethodInfo));
-        mix(sizeof(BuiltinReceiverSignatureInfo));
-        mix(sizeof(BuiltinFunctionArgRuleInfo));
-        mix(sizeof(BuiltinVisitorRuleInfo));
-        mix(sizeof(BuiltinFunctionInfo));
-        mix(sizeof(BuiltinGlobalConstantInfo));
-        mix(sizeof(RegistrationBinding));
-        mix(sizeof(ClassDecl));
-        mix(sizeof(MethodDecl));
-        mix(sizeof(ParamDecl));
-        mix(sizeof(TypeRef));
-        mix(sizeof(TemplateParamDecl));
-        mix(sizeof(usize));
-        mix(static_cast<u64>(BuiltinFunctionArgRule::StaticCount));
-        sig = UpdateFnv64TextExact(sig, ContractSemantics::s_GlobalExternPreludePath);
-        sig = UpdateFnv64TextExact(sig, ContractSemantics::s_CoreExternPreludePath);
-#if defined(NWB_PROJECT_SOURCE_DIR)
-        sig = UpdateFnv64TextExact(sig, MStringView(NWB_PROJECT_SOURCE_DIR));
-#endif
-        return sig;
-    }
-
-    [[nodiscard]] static ::Path<MetaArena> ResolvePreludeCachePath(MetaArena& arena){
-        u64 rootHash = s_Fnv64OffsetBasis;
-#if defined(NWB_PROJECT_SOURCE_DIR)
-        rootHash = UpdateFnv64TextExact(rootHash, MStringView(NWB_PROJECT_SOURCE_DIR));
-#endif
-        const MString fileName = StringFormat(arena, "nwb_adhd_prelude_{:016x}_v{}.bin", rootHash, s_BinaryCacheVersion);
-        return CacheDetail::ResolveTempCachePath(arena, MStringView(fileName.data(), fileName.size()));
-    }
-
-    [[nodiscard]] static b8 BuildProjectCandidatePath(const MStringView relativePath, const b8 fromProjectRoot, MetaArena& arena, ::Path<MetaArena>& outDiskPath){
-        if(fromProjectRoot){
-#if defined(NWB_PROJECT_SOURCE_DIR)
-            const MStringView root = NWB_PROJECT_SOURCE_DIR;
-            if(!root.empty()){
-                MString fullPath(root.data(), root.size(), arena);
-                if(fullPath.back() != '/' && fullPath.back() != '\\')
-                    fullPath.push_back('/');
-                fullPath.append(relativePath.data(), relativePath.size());
-                const TString<MetaArena> nativePath = ConvertString(arena, MStringView(fullPath.data(), fullPath.size()));
-                outDiskPath = ::Path<MetaArena>(arena, TStringView(nativePath.data(), nativePath.size()));
-                return true;
-            }
-#endif
-            return false;
-        }
-        const TString<MetaArena> nativePath = ConvertString(arena, relativePath);
-        outDiskPath = ::Path<MetaArena>(arena, TStringView(nativePath.data(), nativePath.size()));
-        return true;
-    }
-
-    [[nodiscard]] static MString FindPreludeSiblingHeader(const MStringView source, const b8 fromRoot, MetaArena& arena){
-        if(!HasAdhdExtension(source))
-            return MString(arena);
-        MString header(source.data(), StripAdhdExtension(source).size(), arena);
-        header.append(".h");
-        ::Path<MetaArena> diskPath(arena);
-        if(!BuildProjectCandidatePath(MStringView(header.data(), header.size()), fromRoot, arena, diskPath))
-            return MString(arena);
-        const auto regular = IsRegularFile(diskPath);
-        if(!regular || !*regular)
-            return MString(arena);
-        return header;
-    }
-
     class PreludeBinaryWriter final{
     public:
         explicit PreludeBinaryWriter(MetaArena& arena)
@@ -500,6 +423,151 @@ private:
     };
 
 
+private:
+    struct WatchedPreludeList{
+        MVector<WatchedPreludeFile> files;
+        MetaArena& arena;
+
+
+    public:
+        explicit WatchedPreludeList(MetaArena& inArena)noexcept
+            : files(inArena)
+            , arena(inArena)
+        {}
+    };
+
+    class PreludeIncludeResolver final : public IIncludeResolver{
+    public:
+        PreludeIncludeResolver(CoreExternRegistry& owner, WatchedPreludeList* watchedFiles)noexcept
+            : m_owner(owner)
+            , m_watchedFiles(watchedFiles)
+        {}
+
+
+    public:
+        virtual b8 resolveInclude(const MStringView includePath, const b8, MetaArena& arena, MString& outResolvedKey, MString& outContent)override{
+            if(includePath.empty())
+                return false;
+            outResolvedKey.assign(includePath.data(), includePath.size());
+            return m_owner.tryReadProjectFile(includePath, arena, outContent, m_watchedFiles);
+        }
+
+        [[nodiscard]] virtual MString resolveSiblingCppHeader(const MStringView sourceFile, MetaArena& arena, MString&)const override{
+            if(m_watchedFiles){
+                for(const WatchedPreludeFile& file : m_watchedFiles->files){
+                    if(file.relativePath == sourceFile)
+                        return MString(file.siblingHeader.data(), file.siblingHeader.size(), arena);
+                }
+            }
+            return MString(arena);
+        }
+
+
+    private:
+        CoreExternRegistry& m_owner;
+        WatchedPreludeList* m_watchedFiles = nullptr;
+    };
+
+
+private:
+    static inline constexpr u32 s_BinaryCacheMagic = 0x4E574250u;
+    static inline constexpr u32 s_BinaryCacheVersion = 26u;
+
+
+private:
+    [[nodiscard]] static u64 ComputeBinaryCacheSchemaSignature()noexcept{
+        u64 sig = s_Fnv64OffsetBasis;
+        const auto mix = [&](const u64 val)noexcept{
+            Fnv64AppendValue(sig, val);
+        };
+        mix(s_BinaryCacheMagic);
+        mix(s_BinaryCacheVersion);
+        mix(CppExternTraitResolver::SchemaVersion());
+        mix(sizeof(BuiltinObjectTypeInfo));
+        mix(sizeof(BuiltinEnumInfo));
+        mix(sizeof(BuiltinEnumEntryInfo));
+        mix(sizeof(BuiltinFieldInfo));
+        mix(sizeof(BuiltinReceiverMethodInfo));
+        mix(sizeof(BuiltinReceiverSignatureInfo));
+        mix(sizeof(BuiltinFunctionArgRuleInfo));
+        mix(sizeof(BuiltinVisitorRuleInfo));
+        mix(sizeof(BuiltinFunctionInfo));
+        mix(sizeof(BuiltinGlobalConstantInfo));
+        mix(sizeof(RegistrationBinding));
+        mix(sizeof(ClassDecl));
+        mix(sizeof(MethodDecl));
+        mix(sizeof(ParamDecl));
+        mix(sizeof(TypeRef));
+        mix(sizeof(TemplateParamDecl));
+        mix(sizeof(usize));
+        mix(static_cast<u64>(BuiltinFunctionArgRule::StaticCount));
+        sig = UpdateFnv64TextExact(sig, ContractSemantics::s_GlobalExternPreludePath);
+        sig = UpdateFnv64TextExact(sig, ContractSemantics::s_CoreExternPreludePath);
+#if defined(NWB_PROJECT_SOURCE_DIR)
+        sig = UpdateFnv64TextExact(sig, MStringView(NWB_PROJECT_SOURCE_DIR));
+#endif
+        return sig;
+    }
+
+    [[nodiscard]] static ::Path<MetaArena> ResolvePreludeCachePath(MetaArena& arena){
+        u64 rootHash = s_Fnv64OffsetBasis;
+#if defined(NWB_PROJECT_SOURCE_DIR)
+        rootHash = UpdateFnv64TextExact(rootHash, MStringView(NWB_PROJECT_SOURCE_DIR));
+#endif
+        const MString fileName = StringFormat(arena, "nwb_adhd_prelude_{:016x}_v{}.bin", rootHash, s_BinaryCacheVersion);
+        return CacheDetail::ResolveTempCachePath(arena, MStringView(fileName.data(), fileName.size()));
+    }
+
+    [[nodiscard]] static b8 BuildProjectCandidatePath(const MStringView relativePath, const b8 fromProjectRoot, MetaArena& arena, ::Path<MetaArena>& outDiskPath){
+        if(fromProjectRoot){
+#if defined(NWB_PROJECT_SOURCE_DIR)
+            const MStringView root = NWB_PROJECT_SOURCE_DIR;
+            if(!root.empty()){
+                MString fullPath(root.data(), root.size(), arena);
+                if(fullPath.back() != '/' && fullPath.back() != '\\')
+                    fullPath.push_back('/');
+                fullPath.append(relativePath.data(), relativePath.size());
+                const TString<MetaArena> nativePath = ConvertString(arena, MStringView(fullPath.data(), fullPath.size()));
+                outDiskPath = ::Path<MetaArena>(arena, TStringView(nativePath.data(), nativePath.size()));
+                return true;
+            }
+#endif
+            return false;
+        }
+        const TString<MetaArena> nativePath = ConvertString(arena, relativePath);
+        outDiskPath = ::Path<MetaArena>(arena, TStringView(nativePath.data(), nativePath.size()));
+        return true;
+    }
+
+    [[nodiscard]] static MString FindPreludeSiblingHeader(const MStringView source, const b8 fromRoot, MetaArena& arena){
+        if(!HasAdhdExtension(source))
+            return MString(arena);
+        MString header(source.data(), StripAdhdExtension(source).size(), arena);
+        header.append(".h");
+        ::Path<MetaArena> diskPath(arena);
+        if(!BuildProjectCandidatePath(MStringView(header.data(), header.size()), fromRoot, arena, diskPath))
+            return MString(arena);
+        const auto regular = IsRegularFile(diskPath);
+        if(!regular || !*regular)
+            return MString(arena);
+        return header;
+    }
+
+
+private:
+    template<typename InfoT>
+    [[nodiscard]] static const InfoT* FindInMap(const MVector<InfoT>& items, const HashMap<MStringView, usize, MetaArena, MStringViewHash>& indexMap, const MStringView key)noexcept{
+        const auto it = indexMap.find(key);
+        return (it != indexMap.end()) ? &items[it->second] : nullptr;
+    }
+
+    template<typename InfoT>
+    [[nodiscard]] static const InfoT* FindPairInMap(const MVector<InfoT>& items, const HashMap<StringViewPair, usize, MetaArena, StringViewPairHash>& indexMap, const MStringView a, const MStringView b)noexcept{
+        const auto it = indexMap.find(StringViewPair{ a, b });
+        return (it != indexMap.end()) ? &items[it->second] : nullptr;
+    }
+
+
 public:
     CoreExternRegistry()
         : m_arena(MetascriptArenaScope::s_ParserScratch)
@@ -542,6 +610,8 @@ public:
         load();
     }
 
+
+public:
     [[nodiscard]] MStringView loadError()const noexcept{ return m_loadError; }
 
     [[nodiscard]] const BuiltinObjectTypeInfo* findObjectType(const MStringView name)const noexcept{
@@ -1023,50 +1093,6 @@ public:
 
 
 private:
-    struct WatchedPreludeList{
-        MVector<WatchedPreludeFile> files;
-        MetaArena& arena;
-
-
-    public:
-        explicit WatchedPreludeList(MetaArena& inArena)noexcept
-            : files(inArena)
-            , arena(inArena)
-        {}
-    };
-
-    class PreludeIncludeResolver final : public IIncludeResolver{
-    public:
-        PreludeIncludeResolver(CoreExternRegistry& owner, WatchedPreludeList* watchedFiles)noexcept
-            : m_owner(owner)
-            , m_watchedFiles(watchedFiles)
-        {}
-
-
-    public:
-        virtual b8 resolveInclude(const MStringView includePath, const b8, MetaArena& arena, MString& outResolvedKey, MString& outContent)override{
-            if(includePath.empty())
-                return false;
-            outResolvedKey.assign(includePath.data(), includePath.size());
-            return m_owner.tryReadProjectFile(includePath, arena, outContent, m_watchedFiles);
-        }
-
-        [[nodiscard]] virtual MString resolveSiblingCppHeader(const MStringView sourceFile, MetaArena& arena, MString&)const override{
-            if(m_watchedFiles){
-                for(const WatchedPreludeFile& file : m_watchedFiles->files){
-                    if(file.relativePath == sourceFile)
-                        return MString(file.siblingHeader.data(), file.siblingHeader.size(), arena);
-                }
-            }
-            return MString(arena);
-        }
-
-
-    private:
-        CoreExternRegistry& m_owner;
-        WatchedPreludeList* m_watchedFiles = nullptr;
-    };
-
     [[nodiscard]] b8 tryReadProjectFile(const MStringView relativePath, MetaArena& arena, MString& outText, WatchedPreludeList* watchedList = nullptr)const{
         const auto recordWatched = [&](const ::Path<MetaArena>& diskPath, const b8 fromRoot){
             if(!watchedList)
@@ -1100,18 +1126,6 @@ private:
         };
 
         return tryReadCandidate(true) || tryReadCandidate(false);
-    }
-
-    template<typename InfoT>
-    [[nodiscard]] static const InfoT* FindInMap(const MVector<InfoT>& items, const HashMap<MStringView, usize, MetaArena, MStringViewHash>& indexMap, const MStringView key)noexcept{
-        const auto it = indexMap.find(key);
-        return (it != indexMap.end()) ? &items[it->second] : nullptr;
-    }
-
-    template<typename InfoT>
-    [[nodiscard]] static const InfoT* FindPairInMap(const MVector<InfoT>& items, const HashMap<StringViewPair, usize, MetaArena, StringViewPairHash>& indexMap, const MStringView a, const MStringView b)noexcept{
-        const auto it = indexMap.find(StringViewPair{ a, b });
-        return (it != indexMap.end()) ? &items[it->second] : nullptr;
     }
 
     void insertUniqueIndex(HashMap<MStringView, usize, MetaArena, MStringViewHash>& map, const MStringView key, const usize idx){
@@ -1840,7 +1854,7 @@ private:
         m_loadError.append(StringFormat(m_arena, ":{}:{}: {}", first.line, first.column, first.message));
     }
 
-    void resetRegistryState(){
+    void resetRegistryState()noexcept{
         m_sourceText.clear();
         m_loadError.clear();
         m_ownedStrings.clear();

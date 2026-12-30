@@ -216,48 +216,43 @@ Expected<BufferHandle> Device::createBuffer(const BufferDesc& d){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 CommandList::validateWriteBufferDestination(const u64 destOffsetBytes, const u64 dataSize, Buffer& buffer, ResourceStates::Mask& outPermanentState){
-    outPermanentState = ResourceStates::Unknown;
-    const BufferDesc& desc = buffer.m_creationDesc;
-    if(!VulkanDetail::IsBufferRangeInBounds(desc, destOffsetBytes, dataSize)){
-        rejectCommandRecording(VulkanArenaScope::s_WriteBufferCommandLabel, __hidden_buffer::s_DestinationRangeOutsideBufferReason);
-        return false;
+namespace __hidden_vulkan_buffer{
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+inline constexpr usize s_CopyHostMemoryParallelThreshold = 1024u * 1024u;
+inline constexpr usize s_CopyHostMemoryChunkSize = 256u * 1024u;
+
+[[nodiscard]] Expected<void, CpuTaskAdmissionError::Enum> CopyHostMemory(const void* const src, const usize size, CpuTaskScheduler& cpuScheduler, void* const outDst){
+    if(!outDst || !src || size == 0)
+        return {};
+
+    if(size >= s_CopyHostMemoryParallelThreshold && cpuScheduler.isParallelEnabled()){
+        const auto dstBytes = MakeNotNull(static_cast<u8*>(outDst));
+        const auto srcBytes = MakeNotNull(static_cast<const u8*>(src));
+        const usize chunkCount = DivideUp(size, s_CopyHostMemoryChunkSize);
+        return cpuScheduler.parallelFor(static_cast<usize>(0), chunkCount, [&](usize chunkIndex)noexcept{
+            const usize chunkOffset = chunkIndex * s_CopyHostMemoryChunkSize;
+            const usize chunkBytes = Min(s_CopyHostMemoryChunkSize, size - chunkOffset);
+            FOUNDATION_MEMCPY(dstBytes.get() + chunkOffset, chunkBytes, srcBytes.get() + chunkOffset, chunkBytes);
+        });
     }
-    if((destOffsetBytes & s_BufferAlignmentMask) != 0u || (dataSize & s_BufferAlignmentMask) != 0u){
-        rejectCommandRecording(VulkanArenaScope::s_WriteBufferCommandLabel, FOUNDATION_TEXT("copy offset and size must be 4-byte aligned"));
-        return false;
-    }
-    if(m_lastValidatedWriteBuffer != &buffer){
-        if(!isBufferReadyForCommandQueue(&buffer, VK_BUFFER_USAGE_TRANSFER_DST_BIT)){
-            rejectCommandRecording(VulkanArenaScope::s_WriteBufferCommandLabel, s_BufferNotReadyForQueueReason);
-            return false;
-        }
-        outPermanentState = m_stateTracker.getPermanentBufferState(&buffer);
-        if(outPermanentState != ResourceStates::Unknown && outPermanentState != ResourceStates::CopyDest){
-            rejectCommandRecording(VulkanArenaScope::s_WriteBufferCommandLabel, FOUNDATION_TEXT("state conflicts with the permanent buffer state"));
-            return false;
-        }
-    }
-    else
-        outPermanentState = m_lastValidatedWriteBufferPermanentState;
-    return true;
+
+    FOUNDATION_MEMCPY(outDst, size, src, size);
+    return {};
 }
 
-b8 CommandList::retainGraphUploadStagingLease(UploadStagingLease& lease){
-    if(m_lastRetainedUploadLease == &lease)
-        return true;
 
-    UploadStagingLeaseHandle callbackRef(&lease, UploadStagingLeaseHandle::deleter_type(&lease.m_objectArena));
-    if(!addSubmissionCallback({
-        .context = &lease,
-        .onAccepted = &GraphUploadStagingPool::OnCommandListAccepted,
-        .onDiscarded = &GraphUploadStagingPool::OnCommandListDiscarded,
-    }))
-        return false;
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-    m_lastRetainedUploadLease = callbackRef.release();
-    return true;
-}
+
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
 
 b8 CommandList::tryWriteBuffer(Buffer& buffer, const void* data, usize dataSize, u64 destOffsetBytes){
     if(dataSize == 0)
@@ -436,48 +431,6 @@ Expected<BufferSuballocation> CommandList::prepareUploadStaging(const usize data
     return staging;
 }
 
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-namespace __hidden_vulkan_buffer{
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-inline constexpr usize s_CopyHostMemoryParallelThreshold = 1024u * 1024u;
-inline constexpr usize s_CopyHostMemoryChunkSize = 256u * 1024u;
-
-[[nodiscard]] Expected<void, CpuTaskAdmissionError::Enum> CopyHostMemory(const void* const src, const usize size, CpuTaskScheduler& cpuScheduler, void* const outDst){
-    if(!outDst || !src || size == 0)
-        return {};
-
-    if(size >= s_CopyHostMemoryParallelThreshold && cpuScheduler.isParallelEnabled()){
-        const auto dstBytes = MakeNotNull(static_cast<u8*>(outDst));
-        const auto srcBytes = MakeNotNull(static_cast<const u8*>(src));
-        const usize chunkCount = DivideUp(size, s_CopyHostMemoryChunkSize);
-        return cpuScheduler.parallelFor(static_cast<usize>(0), chunkCount, [&](usize chunkIndex)noexcept{
-            const usize chunkOffset = chunkIndex * s_CopyHostMemoryChunkSize;
-            const usize chunkBytes = Min(s_CopyHostMemoryChunkSize, size - chunkOffset);
-            FOUNDATION_MEMCPY(dstBytes.get() + chunkOffset, chunkBytes, srcBytes.get() + chunkOffset, chunkBytes);
-        });
-    }
-
-    FOUNDATION_MEMCPY(outDst, size, src, size);
-    return {};
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-};
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 Expected<BufferSuballocation> CommandList::prepareUploadStaging(const void* data, const usize dataSize, TStringView operationName, const u32 alignment){
     const auto staging = prepareUploadStaging(dataSize, operationName, alignment);
     if(!staging)
@@ -489,6 +442,49 @@ Expected<BufferSuballocation> CommandList::prepareUploadStaging(const void* data
         return MakeUnexpected(Failure{});
     }
     return staging;
+}
+
+b8 CommandList::validateWriteBufferDestination(const u64 destOffsetBytes, const u64 dataSize, Buffer& buffer, ResourceStates::Mask& outPermanentState){
+    outPermanentState = ResourceStates::Unknown;
+    const BufferDesc& desc = buffer.m_creationDesc;
+    if(!VulkanDetail::IsBufferRangeInBounds(desc, destOffsetBytes, dataSize)){
+        rejectCommandRecording(VulkanArenaScope::s_WriteBufferCommandLabel, __hidden_buffer::s_DestinationRangeOutsideBufferReason);
+        return false;
+    }
+    if((destOffsetBytes & s_BufferAlignmentMask) != 0u || (dataSize & s_BufferAlignmentMask) != 0u){
+        rejectCommandRecording(VulkanArenaScope::s_WriteBufferCommandLabel, FOUNDATION_TEXT("copy offset and size must be 4-byte aligned"));
+        return false;
+    }
+    if(m_lastValidatedWriteBuffer != &buffer){
+        if(!isBufferReadyForCommandQueue(&buffer, VK_BUFFER_USAGE_TRANSFER_DST_BIT)){
+            rejectCommandRecording(VulkanArenaScope::s_WriteBufferCommandLabel, s_BufferNotReadyForQueueReason);
+            return false;
+        }
+        outPermanentState = m_stateTracker.getPermanentBufferState(&buffer);
+        if(outPermanentState != ResourceStates::Unknown && outPermanentState != ResourceStates::CopyDest){
+            rejectCommandRecording(VulkanArenaScope::s_WriteBufferCommandLabel, FOUNDATION_TEXT("state conflicts with the permanent buffer state"));
+            return false;
+        }
+    }
+    else
+        outPermanentState = m_lastValidatedWriteBufferPermanentState;
+    return true;
+}
+
+b8 CommandList::retainGraphUploadStagingLease(UploadStagingLease& lease){
+    if(m_lastRetainedUploadLease == &lease)
+        return true;
+
+    UploadStagingLeaseHandle callbackRef(&lease, UploadStagingLeaseHandle::deleter_type(&lease.m_objectArena));
+    if(!addSubmissionCallback({
+        .context = &lease,
+        .onAccepted = &GraphUploadStagingPool::OnCommandListAccepted,
+        .onDiscarded = &GraphUploadStagingPool::OnCommandListDiscarded,
+    }))
+        return false;
+
+    m_lastRetainedUploadLease = callbackRef.release();
+    return true;
 }
 
 

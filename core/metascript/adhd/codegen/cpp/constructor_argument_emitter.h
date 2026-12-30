@@ -20,7 +20,11 @@ NWB_ADHD_BEGIN
 class ConstructorArgumentEmitter final{
 public:
     explicit ConstructorArgumentEmitter(const SourceEmitter& emitter)noexcept : m_emitter(emitter){}
+
+
+public:
     void emit(MString& out, MStringView baseTypeName, Span<const Expr* const> arguments, MStringView injectedArenaName = {}, b8 useBracesForList = false, b8 emptyUsesBraces = true)const;
+
 
 private:
     const SourceEmitter& m_emitter;

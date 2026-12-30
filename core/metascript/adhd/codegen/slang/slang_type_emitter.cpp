@@ -267,19 +267,6 @@ b8 SlangTypeEmitter::FormatPrintfMessage(const MStringView rawText, const Span<c
     return true;
 }
 
-const TypeArg* SlangTypeEmitter::findActiveTemplateArg(const MStringView name)const noexcept{
-    if(name.empty())
-        return nullptr;
-    const usize count = m_activeTemplateParams.size() < m_activeTemplateArgs.size()
-        ? m_activeTemplateParams.size()
-        : m_activeTemplateArgs.size();
-    for(usize i = 0u; i < count; ++i){
-        if(m_activeTemplateParams[i].name == name)
-            return &m_activeTemplateArgs[i];
-    }
-    return nullptr;
-}
-
 b8 SlangTypeEmitter::HasExplicitDefaultCtor(const ClassDecl& decl)noexcept{
     for(const MethodDecl* method : decl.methods){
         if(method && method->isConstructor && method->params.empty())
@@ -422,6 +409,29 @@ DispatchInterfaceStatefulMode::Enum SlangTypeEmitter::ResolveDispatchInterfaceSt
         }
     }
     return DispatchInterfaceStatefulMode::ReadOnlyRaw;
+}
+
+b8 SlangTypeEmitter::HasGenericFieldDefaults(const ClassDecl& decl)noexcept{
+    if(decl.isExtern || decl.templateParams.empty())
+        return false;
+    for(const FieldDecl* field : decl.fields){
+        if(field && !field->isStatic && !field->defaultExpr && !field->hasCtorInit && field->type)
+            return true;
+    }
+    return false;
+}
+
+const TypeArg* SlangTypeEmitter::findActiveTemplateArg(const MStringView name)const noexcept{
+    if(name.empty())
+        return nullptr;
+    const usize count = m_activeTemplateParams.size() < m_activeTemplateArgs.size()
+        ? m_activeTemplateParams.size()
+        : m_activeTemplateArgs.size();
+    for(usize i = 0u; i < count; ++i){
+        if(m_activeTemplateParams[i].name == name)
+            return &m_activeTemplateArgs[i];
+    }
+    return nullptr;
 }
 
 void SlangTypeEmitter::appendGpuHandleMangledSuffix(MString& out, const TypeRef& elemType)const{
@@ -897,13 +907,6 @@ void SlangTypeEmitter::emitTemplateWhereClauses(MString& out, const Span<const T
     }
 }
 
-void SlangTypeEmitter::emitParamList(MString& out, const Span<const ParamDecl> params, const MStringView qualifyNamespace, const b8 atGlobalScope)const{
-    out.push_back('(');
-    b8 needComma = false;
-    appendParams(out, needComma, params, qualifyNamespace, atGlobalScope);
-    out.push_back(')');
-}
-
 void SlangTypeEmitter::appendParams(MString& out, b8& needComma, const Span<const ParamDecl> params, const MStringView qualifyNamespace, const b8 atGlobalScope)const{
     for(const ParamDecl& p : params){
         if(needComma)
@@ -975,6 +978,13 @@ void SlangTypeEmitter::appendParams(MString& out, b8& needComma, const Span<cons
     }
 }
 
+void SlangTypeEmitter::emitParamList(MString& out, const Span<const ParamDecl> params, const MStringView qualifyNamespace, const b8 atGlobalScope)const{
+    out.push_back('(');
+    b8 needComma = false;
+    appendParams(out, needComma, params, qualifyNamespace, atGlobalScope);
+    out.push_back(')');
+}
+
 void SlangTypeEmitter::emitShaderFieldOrParamQualifiers(MString& out, const u8 interpMask)const{
     if((interpMask & (ShaderInterpolationFlags::NoInterpolation | ShaderInterpolationFlags::DeducedNoInterpolation)) != 0u)
         out.append("nointerpolation ");
@@ -986,16 +996,6 @@ void SlangTypeEmitter::emitShaderFieldOrParamQualifiers(MString& out, const u8 i
         out.append("sample ");
     if((interpMask & ShaderInterpolationFlags::PerPrimitive) != 0u)
         out.append("perprimitive ");
-}
-
-b8 SlangTypeEmitter::HasGenericFieldDefaults(const ClassDecl& decl)noexcept{
-    if(decl.isExtern || decl.templateParams.empty())
-        return false;
-    for(const FieldDecl* field : decl.fields){
-        if(field && !field->isStatic && !field->defaultExpr && !field->hasCtorInit && field->type)
-            return true;
-    }
-    return false;
 }
 
 void SlangTypeEmitter::appendGenericFieldDefaults(MString& out, b8& needComma, const TypeRef& type)const{

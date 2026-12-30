@@ -24,8 +24,9 @@ struct RawAllocation{
     u8* bytes = nullptr;
 
     [[nodiscard]] bool operator==(const RawAllocation&)const noexcept = default;
-    [[nodiscard]] usize address()const noexcept{ return reinterpret_cast<usize>(bytes); }
     [[nodiscard]] u8& operator[](const usize index)const noexcept{ return bytes[index]; }
+
+    [[nodiscard]] usize address()const noexcept{ return reinterpret_cast<usize>(bytes); }
     [[nodiscard]] u8 readVolatile(const usize index)const noexcept{ return static_cast<const volatile u8*>(bytes)[index]; }
     void writeVolatile(const usize index, const u8 value)const noexcept{ static_cast<volatile u8*>(bytes)[index] = value; }
 };
@@ -40,7 +41,7 @@ struct RawAllocation{
 
 [[nodiscard]] inline usize BackendSize(const RawAllocation block)noexcept{ return Core::Alloc::CoreMsize(block.bytes); }
 
-inline void FreeBytes(::ArenaBase& arena, const RawAllocation block, const usize alignment, const usize count){
+inline void FreeBytes(::ArenaBase& arena, const RawAllocation block, const usize alignment, const usize count)noexcept{
     arena.deallocate(block.bytes, alignment, count);
 }
 
@@ -49,8 +50,15 @@ class TestArrayData{
 public:
     constexpr TestArrayData()noexcept = default;
     explicit constexpr TestArrayData(Span<const T> data)noexcept : m_data(data.data()){}
+
+
+public:
     constexpr operator const T*()const noexcept{ return m_data; }
+
+
+public:
     [[nodiscard]] constexpr Span<const T> declaredSpan(usize count)const noexcept{ return {m_data, count}; }
+
 
 private:
     const T* m_data = nullptr;
@@ -60,6 +68,16 @@ template<typename Allocator, typename Tag = void>
 class TestStorage{
 public:
     TestStorage() : arena(Name("tests/common/test_arena")){}
+
+
+public:
+    operator Allocator&()noexcept{ return arena; }
+    operator const Allocator&()const noexcept{ return arena; }
+    template<typename T>
+    operator ContainerDetail::ArenaAllocator<T, Allocator>()noexcept{ return { arena }; }
+
+
+public:
     template<typename... Args>
         requires (sizeof...(Args) > 0u && !(sizeof...(Args) == 1u && (IsSame_V<RemoveCVRef_T<Args>, TestStorage> || ...)) && IsConstructible_V<Allocator, Args&&...>)
     explicit TestStorage(Args&&... args) : arena(Forward<Args>(args)...){}
@@ -69,11 +87,9 @@ public:
     [[nodiscard]] ArenaMemoryStats memoryStats()const noexcept{ return arena.memoryStats(); }
 
     [[nodiscard]] AllocationIdentity identity()const noexcept{ return AllocationIdentity(arena); }
-    operator Allocator&()noexcept{ return arena; }
-    operator const Allocator&()const noexcept{ return arena; }
-    template<typename T>
-    operator ContainerDetail::ArenaAllocator<T, Allocator>()noexcept{ return { arena }; }
 
+
+public:
     Allocator arena;
 };
 
@@ -105,6 +121,8 @@ public:
         , m_throwOnFailure(throwOnFailure)
     {}
 
+
+public:
     void arm(const usize failOnCall)noexcept{
         m_reject = false;
         m_armed = true;
@@ -146,7 +164,7 @@ public:
         return m_backing.reallocate(memory, align, size);
     }
 
-    void deallocate(void* memory, usize align, usize size)noexcept override{ m_backing.deallocate(memory, align, size); }
+    virtual void deallocate(void* memory, usize align, usize size)noexcept override{ m_backing.deallocate(memory, align, size); }
 
 
 private:

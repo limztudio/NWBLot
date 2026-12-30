@@ -215,6 +215,10 @@ private:
 
 
     public:
+        [[nodiscard]] static usize CommandListBucketIndex(const CommandListParameters& parameters)noexcept;
+
+
+    public:
         explicit PacketRecordingScratch(GraphicsArena& arena)noexcept
             : initialStateSeed(arena)
             , stateSubsetScratch(arena)
@@ -229,9 +233,6 @@ private:
             commandListBucketCursors.fill(s_InvalidCommandListIndex);
         }
 
-
-    public:
-        [[nodiscard]] static usize CommandListBucketIndex(const CommandListParameters& parameters)noexcept;
         [[nodiscard]] b8 ensureValid(GraphicsArena& arena);
         [[nodiscard]] Expected<CommandListHandle> acquireCommandList(Device& device, const CommandListParameters& parameters);
         void clearCommandListCache()noexcept;

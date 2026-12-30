@@ -251,6 +251,24 @@ b8 SymbolTable::TryExtractGpuTargetExpr(const Expr& arg, MStringView& outQualifi
     return false;
 }
 
+const FieldDecl* SymbolTable::FindClassField(const ClassDecl& classDecl, const MStringView name)noexcept{
+    for(auto* owner = &classDecl; owner; owner = owner->concreteBase){
+        for(const FieldDecl* field : owner->fields){
+            if(field && field->name == name)
+                return field;
+        }
+    }
+    return nullptr;
+}
+
+b8 SymbolTable::HasCustomAssignOperator(const ClassDecl& classDecl)noexcept{
+    for(const MethodDecl* m : classDecl.methods){
+        if(m && m->isOperator && OperatorSemantics::MapOperatorSymbolToTokenType(m->name) == TokenType::Equal)
+            return true;
+    }
+    return false;
+}
+
 ShaderGlobalDecl* SymbolTable::findShaderGlobal(const MStringView name)const noexcept{
     return findShaderGlobalQualified({}, name);
 }
@@ -269,16 +287,6 @@ ShaderGlobalDecl* SymbolTable::findShaderGlobalQualified(const MStringView quali
         [](const ShaderGlobalEntry& e)noexcept{ return !e.isImported; },
         [](const ShaderGlobalEntry& e)noexcept -> ShaderGlobalDecl*{ return e.decl; }
     );
-}
-
-const FieldDecl* SymbolTable::FindClassField(const ClassDecl& classDecl, const MStringView name)noexcept{
-    for(auto* owner = &classDecl; owner; owner = owner->concreteBase){
-        for(const FieldDecl* field : owner->fields){
-            if(field && field->name == name)
-                return field;
-        }
-    }
-    return nullptr;
 }
 
 b8 SymbolTable::canAccessMember(const ClassDecl& receiver, const ClassDecl* caller, const ClassDecl* declaringClass, const AccessSpecifier::Enum access)const noexcept{
@@ -307,14 +315,6 @@ b8 SymbolTable::canAccessPrivateMembers(const ClassDecl& target, const ClassDecl
     const MStringView targetNamespace = target.isImported ? target.cppNamespace : m_unit.cppNamespace;
     const MStringView callerNamespace = caller->isImported ? caller->cppNamespace : m_unit.cppNamespace;
     return targetNamespace == callerNamespace && ContainsStringView(target.friendClasses, caller->name);
-}
-
-b8 SymbolTable::HasCustomAssignOperator(const ClassDecl& classDecl)noexcept{
-    for(const MethodDecl* m : classDecl.methods){
-        if(m && m->isOperator && OperatorSemantics::MapOperatorSymbolToTokenType(m->name) == TokenType::Equal)
-            return true;
-    }
-    return false;
 }
 
 b8 SymbolTable::build(TranslationUnit& unit, MVector<ParseError>& errors, const b8 synthesizeMaterialHostTypes){

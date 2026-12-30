@@ -39,6 +39,28 @@ public:
     static constexpr u32 s_MaxElements = MaxElements;
 
 
+private:
+    [[nodiscard]] static consteval b8 ResetSlotIsNoexcept(){
+        if constexpr(MaxElements == 0u)
+            return true;
+        else if constexpr(requires(T& slot){ slot = T{}; })
+            return noexcept(DeclVal<T&>() = T{});
+        else if constexpr(requires(T& slot){ slot = static_cast<const T&>(T{}); })
+            return noexcept(DeclVal<T&>() = static_cast<const T&>(T{}));
+        else
+            return true;
+    }
+
+    static constexpr void ResetSlot([[maybe_unused]] T& slot)noexcept(ResetSlotIsNoexcept()){
+        if constexpr(MaxElements != 0u){
+            if constexpr(requires(T& value){ value = T{}; })
+                slot = T{};
+            else if constexpr(requires(T& value){ value = static_cast<const T&>(T{}); })
+                slot = static_cast<const T&>(T{});
+        }
+    }
+
+
 public:
     FixedVector()noexcept(noexcept(Base()))
         : Base()
@@ -176,26 +198,6 @@ public:
 
 
 private:
-    [[nodiscard]] static consteval b8 ResetSlotIsNoexcept(){
-        if constexpr(MaxElements == 0u)
-            return true;
-        else if constexpr(requires(T& slot){ slot = T{}; })
-            return noexcept(DeclVal<T&>() = T{});
-        else if constexpr(requires(T& slot){ slot = static_cast<const T&>(T{}); })
-            return noexcept(DeclVal<T&>() = static_cast<const T&>(T{}));
-        else
-            return true;
-    }
-
-    static constexpr void ResetSlot([[maybe_unused]] T& slot)noexcept(ResetSlotIsNoexcept()){
-        if constexpr(MaxElements != 0u){
-            if constexpr(requires(T& value){ value = T{}; })
-                slot = T{};
-            else if constexpr(requires(T& value){ value = static_cast<const T&>(T{}); })
-                slot = static_cast<const T&>(T{});
-        }
-    }
-
     constexpr void requireIndex(const size_type pos)const{
         FOUNDATION_ASSERT(pos < m_currentSize);
         if(pos >= m_currentSize)
@@ -261,11 +263,11 @@ public:
     }
     FixedVector(const FixedVector&)noexcept = default;
     FixedVector(FixedVector&&)noexcept = default;
-    FixedVector& operator=(const FixedVector&)noexcept = default;
-    FixedVector& operator=(FixedVector&&)noexcept = default;
 
 
 public:
+    FixedVector& operator=(const FixedVector&)noexcept = default;
+    FixedVector& operator=(FixedVector&&)noexcept = default;
     reference operator[](size_type pos){
         return at(pos);
     }

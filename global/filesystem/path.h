@@ -27,6 +27,8 @@ class Path{
 public:
     class Iterator;
 
+
+public:
     using Arena = ArenaT;
     using uses_leading_arena_t = ArenaT;
     using value_type = tchar;
@@ -193,22 +195,6 @@ public:
     explicit Path(ArenaT& arena, Path&& source)
         : m_text(Move(source.m_text), arena)
     {}
-    template<typename OtherArenaT>
-    explicit Path(ArenaT& arena, const Path<OtherArenaT>& source)
-        : m_text(source.native(), arena)
-    {}
-    template<GlobalFilesystemPathDetail::PathChar CharT>
-    explicit Path(ArenaT& arena, const BasicStringView<CharT> source)
-        : Path(arena)
-    {
-        assignSource(source);
-    }
-    template<typename SourceT> requires (GlobalFilesystemPathDetail::PathSourceLike<SourceT> && !SameAs<Decay_T<SourceT>, Path>)
-    explicit Path(ArenaT& arena, const SourceT& source)
-        : Path(arena)
-    {
-        assignSource(source);
-    }
     ~Path()noexcept = default;
 
 
@@ -313,6 +299,25 @@ public:
         }
         appendComponent(rhsPath.native());
         return *this;
+    }
+
+
+public:
+    template<typename OtherArenaT>
+    explicit Path(ArenaT& arena, const Path<OtherArenaT>& source)
+        : m_text(source.native(), arena)
+    {}
+    template<GlobalFilesystemPathDetail::PathChar CharT>
+    explicit Path(ArenaT& arena, const BasicStringView<CharT> source)
+        : Path(arena)
+    {
+        assignSource(source);
+    }
+    template<typename SourceT> requires (GlobalFilesystemPathDetail::PathSourceLike<SourceT> && !SameAs<Decay_T<SourceT>, Path>)
+    explicit Path(ArenaT& arena, const SourceT& source)
+        : Path(arena)
+    {
+        assignSource(source);
     }
 
 

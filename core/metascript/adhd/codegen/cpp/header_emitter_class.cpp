@@ -89,6 +89,253 @@ void EmitClassRoleDefineMacro(MString& out, const ClassRoleKind::Enum role, cons
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+b8 HeaderEmitter::TryResolveGpuPushConstantSimdStorage(
+    const MStringView baseName,
+    MString& ownedTypeBuf,
+    GpuPushConstantSimdStorage& out
+){
+    if(baseName == "VectorSingle"){
+        out = GpuPushConstantSimdStorage{ "::Float4U", {}, "::StoreFloat" };
+        return true;
+    }
+    if(baseName == "VectorDouble"){
+        out = GpuPushConstantSimdStorage{ "::Double4U", {}, "::StoreDouble" };
+        return true;
+    }
+    if(baseName == "MatrixSingle"){
+        out = GpuPushConstantSimdStorage{ "::Float44U", {}, "::StoreFloat" };
+        return true;
+    }
+    if(baseName == "MatrixDouble"){
+        out = GpuPushConstantSimdStorage{ "::Double44U", {}, "::StoreDouble" };
+        return true;
+    }
+    if(const BuiltinSimdVectorInfo* vecInfo = FindBuiltinSimdVectorType(baseName); vecInfo && !vecInfo->isMixed && !vecInfo->loadCppFunc.empty() && !vecInfo->storeCppFunc.empty()){
+        ownedTypeBuf.assign("::");
+        ownedTypeBuf.append(vecInfo->cppExportName.data(), vecInfo->cppExportName.size());
+        ownedTypeBuf.push_back('U');
+        out = GpuPushConstantSimdStorage{ MStringView(ownedTypeBuf.data(), ownedTypeBuf.size()), vecInfo->loadCppFunc, vecInfo->storeCppFunc };
+        return true;
+    }
+    if(const BuiltinSimdMatrixInfo* matInfo = FindBuiltinSimdMatrixType(baseName); matInfo && matInfo->byteAlign > 8u && !matInfo->loadCppFunc.empty() && !matInfo->storeCppFunc.empty()){
+        ownedTypeBuf.assign("::");
+        ownedTypeBuf.append(matInfo->cppExportName.data(), matInfo->cppExportName.size());
+        ownedTypeBuf.push_back('U');
+        out = GpuPushConstantSimdStorage{ MStringView(ownedTypeBuf.data(), ownedTypeBuf.size()), matInfo->loadCppFunc, matInfo->storeCppFunc };
+        return true;
+    }
+    return false;
+}
+
+b8 HeaderEmitter::EmitGpuScalarFieldTransferCpp(
+    const SymbolTable& symbols,
+    const TypeRef& typeRef,
+    const usize constOff,
+    const MStringView dynOffExpr,
+    const MStringView fieldExpr,
+    const MStringView indentStr,
+    const b8 isPack,
+    const u32 depth,
+    MString& out,
+    MetaArena& arena
+){
+    if(depth > 16u)
+        return false;
+    const TypeRef* unw = symbols.unwrapTypeAlias(&typeRef);
+    const TypeRef& eff = unw ? *unw : typeRef;
+    const MStringView baseName = symbols.resolveBaseTypeName(eff.name);
+    const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
+
+    auto appendOffsetExpr = [&](MString& dst){
+        if(dynOffExpr.empty()){
+            AppendUnsignedDecimal(dst, static_cast<u32>(constOff));
+            dst.push_back('u');
+            return;
+        }
+        if(constOff == 0u){
+            dst.append(dynOffExpr.data(), dynOffExpr.size());
+            return;
+        }
+        dst.append("(");
+        AppendUnsignedDecimal(dst, static_cast<u32>(constOff));
+        dst.append("u + ");
+        dst.append(dynOffExpr.data(), dynOffExpr.size());
+        dst.push_back(')');
+    };
+
+    MString offStr(arena);
+    appendOffsetExpr(offStr);
+    const MStringView offView(offStr.data(), offStr.size());
+
+    if(baseName == "b8"){
+        out.append(indentStr.data(), indentStr.size());
+        if(isPack)
+            out.append("{ const ::u32 __adhd_sb = (").append(fieldExpr).append(") ? 1u : 0u; ::std::memcpy(__adhd_base + ").append(offView).append(", &__adhd_sb, 4u); }\r\n");
+        else
+            out.append("{ ::u32 __adhd_sb = 0u; ::std::memcpy(&__adhd_sb, __adhd_base + ").append(offView).append(", 4u); ").append(fieldExpr).append(" = (__adhd_sb != 0u); }\r\n");
+        return true;
+    }
+    if(baseName == "b8x2" || baseName == "b8x3" || baseName == "b8x4"){
+        const u32 comps = (baseName == "b8x2") ? 2u : (baseName == "b8x3" ? 3u : 4u);
+        out.append(indentStr.data(), indentStr.size());
+        out.append("for(::u32 __adhd_bi = 0u; __adhd_bi < ");
+        AppendUnsignedDecimal(out, comps);
+        if(isPack)
+            out.append("u; ++__adhd_bi){ const ::u32 __adhd_sb = (").append(fieldExpr).append(").raw[__adhd_bi] ? 1u : 0u; ::std::memcpy(__adhd_base + ").append(offView).append(" + __adhd_bi * 4u, &__adhd_sb, 4u); }\r\n");
+        else
+            out.append("u; ++__adhd_bi){ ::u32 __adhd_sb = 0u; ::std::memcpy(&__adhd_sb, __adhd_base + ").append(offView).append(" + __adhd_bi * 4u, 4u); (").append(fieldExpr).append(").raw[__adhd_bi] = (__adhd_sb != 0u); }\r\n");
+        return true;
+    }
+    if(baseName == "VectorHalf"){
+        out.append(indentStr.data(), indentStr.size());
+        if(isPack)
+            out.append("{ const ::Half4 __adhd_hv = ::Half4::FromFloatVec(").append(fieldExpr).append("); ::std::memcpy(__adhd_base + ").append(offView).append(", __adhd_hv.raw, 8u); }\r\n");
+        else
+            out.append("{ ::Half4 __adhd_hv{}; ::std::memcpy(__adhd_hv.raw, __adhd_base + ").append(offView).append(", 8u); ").append(fieldExpr).append(" = __adhd_hv.toFloatVec(); }\r\n");
+        return true;
+    }
+    {
+        MString ownedTypeBuf(arena);
+        GpuPushConstantSimdStorage simdStorage{};
+        if(TryResolveGpuPushConstantSimdStorage(baseName, ownedTypeBuf, simdStorage)){
+            usize fSize = 0u;
+            usize fAlign = 1u;
+            if(!GpuPartitionAnalyzer::ComputeGpuTypeLayout(fSize, fAlign, eff, symbols, GpuDataLayoutKind::Scalar, depth + 1u) || fSize == 0u)
+                return false;
+            out.append(indentStr.data(), indentStr.size());
+            if(isPack){
+                out.append("{ ").append(simdStorage.unalignedType).append(" __adhd_sv{}; ").append(simdStorage.storeFn).push_back('(');
+                if(!simdStorage.loadFn.empty())
+                    out.append(simdStorage.loadFn).append("(").append(fieldExpr).append(")");
+                else
+                    out.append(fieldExpr.data(), fieldExpr.size());
+                out.append(", __adhd_sv); ::std::memcpy(__adhd_base + ").append(offView).append(", &__adhd_sv, ");
+                AppendUnsignedDecimal(out, static_cast<u32>(fSize));
+                out.append("u); }\r\n");
+            }
+            else{
+                out.append("{ ").append(simdStorage.unalignedType).append(" __adhd_sv{}; ::std::memcpy(&__adhd_sv, __adhd_base + ").append(offView).append(", ");
+                AppendUnsignedDecimal(out, static_cast<u32>(fSize));
+                out.append("u); ");
+                if(simdStorage.loadFn.empty()){
+                    const MStringView regLoadFn = (baseName == "VectorDouble" || baseName == "MatrixDouble")
+                        ? MStringView("::LoadDouble")
+                        : MStringView("::LoadFloat");
+                    out.append(fieldExpr).append(" = ").append(regLoadFn).append("(__adhd_sv); }\r\n");
+                }
+                else{
+                    out.append(simdStorage.storeFn).append("(").append(simdStorage.loadFn).append("(__adhd_sv), ").append(fieldExpr).append("); }\r\n");
+                }
+            }
+            return true;
+        }
+    }
+    if(hk == GpuHandleKind::Span){
+        out.append(indentStr.data(), indentStr.size());
+        if(isPack){
+            out.append("::std::memcpy(__adhd_base + ").append(offView).append(", &(").append(fieldExpr).append(").slot, 4u); ");
+            out.append("::std::memcpy(__adhd_base + ").append(offView).append(" + 4u, &(").append(fieldExpr).append(").count, 4u); ");
+            out.append("::std::memcpy(__adhd_base + ").append(offView).append(" + 8u, &(").append(fieldExpr).append(").byteOffset, 4u);\r\n");
+        }
+        else{
+            out.append("::std::memcpy(&(").append(fieldExpr).append(").slot, __adhd_base + ").append(offView).append(", 4u); ");
+            out.append("::std::memcpy(&(").append(fieldExpr).append(").count, __adhd_base + ").append(offView).append(" + 4u, 4u); ");
+            out.append("::std::memcpy(&(").append(fieldExpr).append(").byteOffset, __adhd_base + ").append(offView).append(" + 8u, 4u);\r\n");
+        }
+        return true;
+    }
+    if(hk == GpuHandleKind::Ptr){
+        out.append(indentStr.data(), indentStr.size());
+        if(isPack)
+            out.append("::std::memcpy(__adhd_base + ").append(offView).append(", &(").append(fieldExpr).append(").address, 8u);\r\n");
+        else
+            out.append("::std::memcpy(&(").append(fieldExpr).append(").address, __adhd_base + ").append(offView).append(", 8u);\r\n");
+        return true;
+    }
+    if(hk != GpuHandleKind::None){
+        out.append(indentStr.data(), indentStr.size());
+        if(isPack)
+            out.append("::std::memcpy(__adhd_base + ").append(offView).append(", &(").append(fieldExpr).append(").slot, 4u);\r\n");
+        else
+            out.append("::std::memcpy(&(").append(fieldExpr).append(").slot, __adhd_base + ").append(offView).append(", 4u);\r\n");
+        return true;
+    }
+    if(baseName == "Array" && eff.templateArgs.size() >= 2u && eff.templateArgs[0].type){
+        u64 count = 0u;
+        usize elemSize = 0u;
+        usize elemAlign = 1u;
+        if(!TryEvaluateGpuHandleArrayExtent(eff.templateArgs[1], symbols, count)
+            || !GpuPartitionAnalyzer::ComputeGpuTypeLayout(elemSize, elemAlign, *eff.templateArgs[0].type, symbols, GpuDataLayoutKind::Scalar, depth + 1u))
+            return false;
+        const usize stride = ::AlignUp(elemSize, elemAlign);
+        MString loopVar(arena);
+        loopVar.append("__adhd_ai_");
+        AppendUnsignedDecimal(loopVar, depth);
+        out.append(indentStr.data(), indentStr.size());
+        out.append("for(::u32 ").append(loopVar).append(" = 0u; ").append(loopVar).append(" < ");
+        AppendUnsignedDecimal(out, static_cast<u32>(count));
+        out.append("u; ++").append(loopVar).append("){\r\n");
+        MString nextDyn(arena);
+        if(!dynOffExpr.empty())
+            nextDyn.append(dynOffExpr.data(), dynOffExpr.size()).append(" + ");
+        nextDyn.append(loopVar).append(" * ");
+        AppendUnsignedDecimal(nextDyn, static_cast<u32>(stride));
+        nextDyn.push_back('u');
+        MString elemExpr(arena);
+        elemExpr.append(fieldExpr.data(), fieldExpr.size()).push_back('[');
+        elemExpr.append(loopVar).push_back(']');
+        MString nextIndent(indentStr.data(), indentStr.size(), arena);
+        nextIndent.append("    ");
+        if(!EmitGpuScalarFieldTransferCpp(symbols, *eff.templateArgs[0].type, constOff, MStringView(nextDyn.data(), nextDyn.size()), MStringView(elemExpr.data(), elemExpr.size()), MStringView(nextIndent.data(), nextIndent.size()), isPack, depth + 1u, out, arena))
+            return false;
+        out.append(indentStr.data(), indentStr.size()).append("}\r\n");
+        return true;
+    }
+    if(const ClassDecl* subCls = symbols.findClass(baseName)){
+        const auto& subFields = !subCls->orderedFields.empty() ? subCls->orderedFields : subCls->fields;
+        if(!subCls->isExtern || !subFields.empty()){
+            usize subOff = 0u;
+            for(const FieldDecl* sf : subFields){
+                if(!sf || sf->isStatic || !sf->type)
+                    continue;
+                const TypeRef* resolvedSf = !subCls->templateParams.empty()
+                    ? symbols.substituteTypeParams(sf->type, subCls->templateParams, &eff)
+                    : sf->type;
+                if(!resolvedSf)
+                    return false;
+                usize sfSize = 0u;
+                usize sfAlign = 1u;
+                if(!GpuPartitionAnalyzer::ComputeGpuTypeLayout(sfSize, sfAlign, *resolvedSf, symbols, GpuDataLayoutKind::Scalar, depth + 1u))
+                    return false;
+                subOff = ::AlignUp(subOff, sfAlign);
+                MString subExpr(arena);
+                subExpr.append(fieldExpr.data(), fieldExpr.size());
+                subExpr.push_back('.');
+                subExpr.append(sf->name.data(), sf->name.size());
+                if(!EmitGpuScalarFieldTransferCpp(symbols, *resolvedSf, constOff + subOff, dynOffExpr, MStringView(subExpr.data(), subExpr.size()), indentStr, isPack, depth + 1u, out, arena))
+                    return false;
+                subOff += sfSize;
+            }
+            return true;
+        }
+    }
+
+    usize fSize = 0u;
+    usize fAlign = 1u;
+    if(!GpuPartitionAnalyzer::ComputeGpuTypeLayout(fSize, fAlign, eff, symbols, GpuDataLayoutKind::Scalar, depth + 1u))
+        return false;
+    if(fSize == 0u)
+        return true;
+    out.append(indentStr.data(), indentStr.size());
+    if(isPack)
+        out.append("::std::memcpy(__adhd_base + ").append(offView).append(", &(").append(fieldExpr).append("), static_cast<::usize>(");
+    else
+        out.append("::std::memcpy(&(").append(fieldExpr).append("), __adhd_base + ").append(offView).append(", static_cast<::usize>(");
+    AppendUnsignedDecimal(out, static_cast<u32>(fSize));
+    out.append("u));\r\n");
+    return true;
+}
+
 void HeaderEmitter::emitClassDecl(MString& out, const ClassDecl& decl)const{
     ReflectionEmitter reflectionEmitter(m_symbols, m_typeEmitter);
     const b8 packClass = decl.isSerialize && !decl.recordAlignment && TypeLayoutAnalyzer(m_symbols).shouldPackSerializeClass(decl.orderedFields);
@@ -1119,253 +1366,6 @@ void HeaderEmitter::emitMaterialHostHelpersCpp(MString& out, const ClassDecl& de
         }
         out.append("        return true;\r\n    }\r\n");
     }
-}
-
-b8 HeaderEmitter::TryResolveGpuPushConstantSimdStorage(
-    const MStringView baseName,
-    MString& ownedTypeBuf,
-    GpuPushConstantSimdStorage& out
-){
-    if(baseName == "VectorSingle"){
-        out = GpuPushConstantSimdStorage{ "::Float4U", {}, "::StoreFloat" };
-        return true;
-    }
-    if(baseName == "VectorDouble"){
-        out = GpuPushConstantSimdStorage{ "::Double4U", {}, "::StoreDouble" };
-        return true;
-    }
-    if(baseName == "MatrixSingle"){
-        out = GpuPushConstantSimdStorage{ "::Float44U", {}, "::StoreFloat" };
-        return true;
-    }
-    if(baseName == "MatrixDouble"){
-        out = GpuPushConstantSimdStorage{ "::Double44U", {}, "::StoreDouble" };
-        return true;
-    }
-    if(const BuiltinSimdVectorInfo* vecInfo = FindBuiltinSimdVectorType(baseName); vecInfo && !vecInfo->isMixed && !vecInfo->loadCppFunc.empty() && !vecInfo->storeCppFunc.empty()){
-        ownedTypeBuf.assign("::");
-        ownedTypeBuf.append(vecInfo->cppExportName.data(), vecInfo->cppExportName.size());
-        ownedTypeBuf.push_back('U');
-        out = GpuPushConstantSimdStorage{ MStringView(ownedTypeBuf.data(), ownedTypeBuf.size()), vecInfo->loadCppFunc, vecInfo->storeCppFunc };
-        return true;
-    }
-    if(const BuiltinSimdMatrixInfo* matInfo = FindBuiltinSimdMatrixType(baseName); matInfo && matInfo->byteAlign > 8u && !matInfo->loadCppFunc.empty() && !matInfo->storeCppFunc.empty()){
-        ownedTypeBuf.assign("::");
-        ownedTypeBuf.append(matInfo->cppExportName.data(), matInfo->cppExportName.size());
-        ownedTypeBuf.push_back('U');
-        out = GpuPushConstantSimdStorage{ MStringView(ownedTypeBuf.data(), ownedTypeBuf.size()), matInfo->loadCppFunc, matInfo->storeCppFunc };
-        return true;
-    }
-    return false;
-}
-
-b8 HeaderEmitter::EmitGpuScalarFieldTransferCpp(
-    const SymbolTable& symbols,
-    const TypeRef& typeRef,
-    const usize constOff,
-    const MStringView dynOffExpr,
-    const MStringView fieldExpr,
-    const MStringView indentStr,
-    const b8 isPack,
-    const u32 depth,
-    MString& out,
-    MetaArena& arena
-){
-    if(depth > 16u)
-        return false;
-    const TypeRef* unw = symbols.unwrapTypeAlias(&typeRef);
-    const TypeRef& eff = unw ? *unw : typeRef;
-    const MStringView baseName = symbols.resolveBaseTypeName(eff.name);
-    const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
-
-    auto appendOffsetExpr = [&](MString& dst){
-        if(dynOffExpr.empty()){
-            AppendUnsignedDecimal(dst, static_cast<u32>(constOff));
-            dst.push_back('u');
-            return;
-        }
-        if(constOff == 0u){
-            dst.append(dynOffExpr.data(), dynOffExpr.size());
-            return;
-        }
-        dst.append("(");
-        AppendUnsignedDecimal(dst, static_cast<u32>(constOff));
-        dst.append("u + ");
-        dst.append(dynOffExpr.data(), dynOffExpr.size());
-        dst.push_back(')');
-    };
-
-    MString offStr(arena);
-    appendOffsetExpr(offStr);
-    const MStringView offView(offStr.data(), offStr.size());
-
-    if(baseName == "b8"){
-        out.append(indentStr.data(), indentStr.size());
-        if(isPack)
-            out.append("{ const ::u32 __adhd_sb = (").append(fieldExpr).append(") ? 1u : 0u; ::std::memcpy(__adhd_base + ").append(offView).append(", &__adhd_sb, 4u); }\r\n");
-        else
-            out.append("{ ::u32 __adhd_sb = 0u; ::std::memcpy(&__adhd_sb, __adhd_base + ").append(offView).append(", 4u); ").append(fieldExpr).append(" = (__adhd_sb != 0u); }\r\n");
-        return true;
-    }
-    if(baseName == "b8x2" || baseName == "b8x3" || baseName == "b8x4"){
-        const u32 comps = (baseName == "b8x2") ? 2u : (baseName == "b8x3" ? 3u : 4u);
-        out.append(indentStr.data(), indentStr.size());
-        out.append("for(::u32 __adhd_bi = 0u; __adhd_bi < ");
-        AppendUnsignedDecimal(out, comps);
-        if(isPack)
-            out.append("u; ++__adhd_bi){ const ::u32 __adhd_sb = (").append(fieldExpr).append(").raw[__adhd_bi] ? 1u : 0u; ::std::memcpy(__adhd_base + ").append(offView).append(" + __adhd_bi * 4u, &__adhd_sb, 4u); }\r\n");
-        else
-            out.append("u; ++__adhd_bi){ ::u32 __adhd_sb = 0u; ::std::memcpy(&__adhd_sb, __adhd_base + ").append(offView).append(" + __adhd_bi * 4u, 4u); (").append(fieldExpr).append(").raw[__adhd_bi] = (__adhd_sb != 0u); }\r\n");
-        return true;
-    }
-    if(baseName == "VectorHalf"){
-        out.append(indentStr.data(), indentStr.size());
-        if(isPack)
-            out.append("{ const ::Half4 __adhd_hv = ::Half4::FromFloatVec(").append(fieldExpr).append("); ::std::memcpy(__adhd_base + ").append(offView).append(", __adhd_hv.raw, 8u); }\r\n");
-        else
-            out.append("{ ::Half4 __adhd_hv{}; ::std::memcpy(__adhd_hv.raw, __adhd_base + ").append(offView).append(", 8u); ").append(fieldExpr).append(" = __adhd_hv.toFloatVec(); }\r\n");
-        return true;
-    }
-    {
-        MString ownedTypeBuf(arena);
-        GpuPushConstantSimdStorage simdStorage{};
-        if(TryResolveGpuPushConstantSimdStorage(baseName, ownedTypeBuf, simdStorage)){
-            usize fSize = 0u;
-            usize fAlign = 1u;
-            if(!GpuPartitionAnalyzer::ComputeGpuTypeLayout(fSize, fAlign, eff, symbols, GpuDataLayoutKind::Scalar, depth + 1u) || fSize == 0u)
-                return false;
-            out.append(indentStr.data(), indentStr.size());
-            if(isPack){
-                out.append("{ ").append(simdStorage.unalignedType).append(" __adhd_sv{}; ").append(simdStorage.storeFn).push_back('(');
-                if(!simdStorage.loadFn.empty())
-                    out.append(simdStorage.loadFn).append("(").append(fieldExpr).append(")");
-                else
-                    out.append(fieldExpr.data(), fieldExpr.size());
-                out.append(", __adhd_sv); ::std::memcpy(__adhd_base + ").append(offView).append(", &__adhd_sv, ");
-                AppendUnsignedDecimal(out, static_cast<u32>(fSize));
-                out.append("u); }\r\n");
-            }
-            else{
-                out.append("{ ").append(simdStorage.unalignedType).append(" __adhd_sv{}; ::std::memcpy(&__adhd_sv, __adhd_base + ").append(offView).append(", ");
-                AppendUnsignedDecimal(out, static_cast<u32>(fSize));
-                out.append("u); ");
-                if(simdStorage.loadFn.empty()){
-                    const MStringView regLoadFn = (baseName == "VectorDouble" || baseName == "MatrixDouble")
-                        ? MStringView("::LoadDouble")
-                        : MStringView("::LoadFloat");
-                    out.append(fieldExpr).append(" = ").append(regLoadFn).append("(__adhd_sv); }\r\n");
-                }
-                else{
-                    out.append(simdStorage.storeFn).append("(").append(simdStorage.loadFn).append("(__adhd_sv), ").append(fieldExpr).append("); }\r\n");
-                }
-            }
-            return true;
-        }
-    }
-    if(hk == GpuHandleKind::Span){
-        out.append(indentStr.data(), indentStr.size());
-        if(isPack){
-            out.append("::std::memcpy(__adhd_base + ").append(offView).append(", &(").append(fieldExpr).append(").slot, 4u); ");
-            out.append("::std::memcpy(__adhd_base + ").append(offView).append(" + 4u, &(").append(fieldExpr).append(").count, 4u); ");
-            out.append("::std::memcpy(__adhd_base + ").append(offView).append(" + 8u, &(").append(fieldExpr).append(").byteOffset, 4u);\r\n");
-        }
-        else{
-            out.append("::std::memcpy(&(").append(fieldExpr).append(").slot, __adhd_base + ").append(offView).append(", 4u); ");
-            out.append("::std::memcpy(&(").append(fieldExpr).append(").count, __adhd_base + ").append(offView).append(" + 4u, 4u); ");
-            out.append("::std::memcpy(&(").append(fieldExpr).append(").byteOffset, __adhd_base + ").append(offView).append(" + 8u, 4u);\r\n");
-        }
-        return true;
-    }
-    if(hk == GpuHandleKind::Ptr){
-        out.append(indentStr.data(), indentStr.size());
-        if(isPack)
-            out.append("::std::memcpy(__adhd_base + ").append(offView).append(", &(").append(fieldExpr).append(").address, 8u);\r\n");
-        else
-            out.append("::std::memcpy(&(").append(fieldExpr).append(").address, __adhd_base + ").append(offView).append(", 8u);\r\n");
-        return true;
-    }
-    if(hk != GpuHandleKind::None){
-        out.append(indentStr.data(), indentStr.size());
-        if(isPack)
-            out.append("::std::memcpy(__adhd_base + ").append(offView).append(", &(").append(fieldExpr).append(").slot, 4u);\r\n");
-        else
-            out.append("::std::memcpy(&(").append(fieldExpr).append(").slot, __adhd_base + ").append(offView).append(", 4u);\r\n");
-        return true;
-    }
-    if(baseName == "Array" && eff.templateArgs.size() >= 2u && eff.templateArgs[0].type){
-        u64 count = 0u;
-        usize elemSize = 0u;
-        usize elemAlign = 1u;
-        if(!TryEvaluateGpuHandleArrayExtent(eff.templateArgs[1], symbols, count)
-            || !GpuPartitionAnalyzer::ComputeGpuTypeLayout(elemSize, elemAlign, *eff.templateArgs[0].type, symbols, GpuDataLayoutKind::Scalar, depth + 1u))
-            return false;
-        const usize stride = ::AlignUp(elemSize, elemAlign);
-        MString loopVar(arena);
-        loopVar.append("__adhd_ai_");
-        AppendUnsignedDecimal(loopVar, depth);
-        out.append(indentStr.data(), indentStr.size());
-        out.append("for(::u32 ").append(loopVar).append(" = 0u; ").append(loopVar).append(" < ");
-        AppendUnsignedDecimal(out, static_cast<u32>(count));
-        out.append("u; ++").append(loopVar).append("){\r\n");
-        MString nextDyn(arena);
-        if(!dynOffExpr.empty())
-            nextDyn.append(dynOffExpr.data(), dynOffExpr.size()).append(" + ");
-        nextDyn.append(loopVar).append(" * ");
-        AppendUnsignedDecimal(nextDyn, static_cast<u32>(stride));
-        nextDyn.push_back('u');
-        MString elemExpr(arena);
-        elemExpr.append(fieldExpr.data(), fieldExpr.size()).push_back('[');
-        elemExpr.append(loopVar).push_back(']');
-        MString nextIndent(indentStr.data(), indentStr.size(), arena);
-        nextIndent.append("    ");
-        if(!EmitGpuScalarFieldTransferCpp(symbols, *eff.templateArgs[0].type, constOff, MStringView(nextDyn.data(), nextDyn.size()), MStringView(elemExpr.data(), elemExpr.size()), MStringView(nextIndent.data(), nextIndent.size()), isPack, depth + 1u, out, arena))
-            return false;
-        out.append(indentStr.data(), indentStr.size()).append("}\r\n");
-        return true;
-    }
-    if(const ClassDecl* subCls = symbols.findClass(baseName)){
-        const auto& subFields = !subCls->orderedFields.empty() ? subCls->orderedFields : subCls->fields;
-        if(!subCls->isExtern || !subFields.empty()){
-            usize subOff = 0u;
-            for(const FieldDecl* sf : subFields){
-                if(!sf || sf->isStatic || !sf->type)
-                    continue;
-                const TypeRef* resolvedSf = !subCls->templateParams.empty()
-                    ? symbols.substituteTypeParams(sf->type, subCls->templateParams, &eff)
-                    : sf->type;
-                if(!resolvedSf)
-                    return false;
-                usize sfSize = 0u;
-                usize sfAlign = 1u;
-                if(!GpuPartitionAnalyzer::ComputeGpuTypeLayout(sfSize, sfAlign, *resolvedSf, symbols, GpuDataLayoutKind::Scalar, depth + 1u))
-                    return false;
-                subOff = ::AlignUp(subOff, sfAlign);
-                MString subExpr(arena);
-                subExpr.append(fieldExpr.data(), fieldExpr.size());
-                subExpr.push_back('.');
-                subExpr.append(sf->name.data(), sf->name.size());
-                if(!EmitGpuScalarFieldTransferCpp(symbols, *resolvedSf, constOff + subOff, dynOffExpr, MStringView(subExpr.data(), subExpr.size()), indentStr, isPack, depth + 1u, out, arena))
-                    return false;
-                subOff += sfSize;
-            }
-            return true;
-        }
-    }
-
-    usize fSize = 0u;
-    usize fAlign = 1u;
-    if(!GpuPartitionAnalyzer::ComputeGpuTypeLayout(fSize, fAlign, eff, symbols, GpuDataLayoutKind::Scalar, depth + 1u))
-        return false;
-    if(fSize == 0u)
-        return true;
-    out.append(indentStr.data(), indentStr.size());
-    if(isPack)
-        out.append("::std::memcpy(__adhd_base + ").append(offView).append(", &(").append(fieldExpr).append("), static_cast<::usize>(");
-    else
-        out.append("::std::memcpy(&(").append(fieldExpr).append("), __adhd_base + ").append(offView).append(", static_cast<::usize>(");
-    AppendUnsignedDecimal(out, static_cast<u32>(fSize));
-    out.append("u));\r\n");
-    return true;
 }
 
 void HeaderEmitter::emitInterfaceStateHelpersCpp(MString& out, const ClassDecl& decl)const{

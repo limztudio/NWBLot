@@ -33,6 +33,8 @@ private:
     static constexpr usize s_BucketCountFactor = 2u;
     static constexpr usize s_BytesPerEntry = sizeof(Entry) + sizeof(usize) * s_BucketCountFactor;
 
+
+private:
     [[nodiscard]] static usize HashIdentity(void* resource, b8 texture)noexcept;
     static void InsertIndex(void* storage, usize capacity, usize entryIndex)noexcept;
 

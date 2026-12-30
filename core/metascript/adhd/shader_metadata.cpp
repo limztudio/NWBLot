@@ -1532,6 +1532,532 @@ b8 ShaderMetadataExtractor::ValidateCookAttributes(
     return true;
 }
 
+void ShaderMetadataExtractor::EmitVariantEnumsAndSelectorCpp(
+    MetaArena& arena,
+    MString& out,
+    MVector<MString>* const outEnumNames,
+    b8* const outOverflow,
+    const Span<const ShaderDefineAxis> defines
+){
+    if(outEnumNames)
+        outEnumNames->clear();
+    if(outOverflow)
+        *outOverflow = false;
+    if(defines.empty())
+        return;
+    __hidden_adhd_shader_metadata::PreparedVariantAxes prep(arena);
+    __hidden_adhd_shader_metadata::PrepareVariantAxes(defines, arena, prep);
+    __hidden_adhd_shader_metadata::EmitPreparedVariantDeclsAndSelectorCpp(prep, out, arena);
+    if(outOverflow)
+        *outOverflow = prep.overflow;
+    if(outEnumNames){
+        outEnumNames->reserve(prep.enumNames.size());
+        for(MString& n : prep.enumNames)
+            outEnumNames->push_back(Move(n));
+    }
+}
+
+void ShaderMetadataExtractor::CollectPipelineUnionDefines(
+    const ClassDecl& pipeline,
+    MVector<ShaderDefineAxis>& outDefines
+){
+    outDefines.clear();
+    __hidden_adhd_shader_metadata::MergeShaderDefineAxes(outDefines, Span<const ShaderDefineAxis>(pipeline.shaderDefines.data(), pipeline.shaderDefines.size()));
+    for(const ClassDecl::GpuPipelineStageBorrow& borrow : pipeline.borrowedStages){
+        if(!borrow.resolvedTarget || !borrow.resolvedMethod)
+            continue;
+        __hidden_adhd_shader_metadata::MergeShaderDefineAxes(outDefines, Span<const ShaderDefineAxis>(borrow.resolvedTarget->shaderDefines.data(), borrow.resolvedTarget->shaderDefines.size()));
+        __hidden_adhd_shader_metadata::MergeShaderDefineAxes(outDefines, Span<const ShaderDefineAxis>(borrow.resolvedMethod->shaderDefines.data(), borrow.resolvedMethod->shaderDefines.size()));
+    }
+    for(const MethodDecl* method : pipeline.methods){
+        if(!method || method->access != AccessSpecifier::Public || method->isConstructor || method->isDestructor || method->isOperator || !method->hasBody)
+            continue;
+        __hidden_adhd_shader_metadata::MergeShaderDefineAxes(outDefines, Span<const ShaderDefineAxis>(method->shaderDefines.data(), method->shaderDefines.size()));
+    }
+}
+
+void ShaderMetadataExtractor::CollectPipelineStageDefines(
+    const ClassDecl& pipeline,
+    const MStringView stageName,
+    MVector<ShaderDefineAxis>& outDefines
+){
+    outDefines.clear();
+    __hidden_adhd_shader_metadata::MergeShaderDefineAxes(outDefines, Span<const ShaderDefineAxis>(pipeline.shaderDefines.data(), pipeline.shaderDefines.size()));
+    for(const ClassDecl::GpuPipelineStageBorrow& borrow : pipeline.borrowedStages){
+        if(!borrow.resolvedTarget || !borrow.resolvedMethod)
+            continue;
+        const MStringView eff = !borrow.resolvedStageName.empty()
+            ? borrow.resolvedStageName
+            : GpuPartitionAnalyzer::EffectivePipelineStageName(*borrow.resolvedMethod);
+        if(eff == stageName || borrow.resolvedMethod->name == stageName){
+            __hidden_adhd_shader_metadata::MergeShaderDefineAxes(outDefines, Span<const ShaderDefineAxis>(borrow.resolvedTarget->shaderDefines.data(), borrow.resolvedTarget->shaderDefines.size()));
+            __hidden_adhd_shader_metadata::MergeShaderDefineAxes(outDefines, Span<const ShaderDefineAxis>(borrow.resolvedMethod->shaderDefines.data(), borrow.resolvedMethod->shaderDefines.size()));
+        }
+    }
+    for(const MethodDecl* method : pipeline.methods){
+        if(!method || method->access != AccessSpecifier::Public || method->isConstructor || method->isDestructor || method->isOperator || !method->hasBody)
+            continue;
+        const MStringView eff = GpuPartitionAnalyzer::EffectivePipelineStageName(*method);
+        if(eff != stageName && method->name != stageName)
+            continue;
+        __hidden_adhd_shader_metadata::MergeShaderDefineAxes(outDefines, Span<const ShaderDefineAxis>(method->shaderDefines.data(), method->shaderDefines.size()));
+    }
+}
+
+void ShaderMetadataExtractor::CollectPreparedVariantAxes(
+    const Span<const ShaderDefineAxis> defines,
+    MetaArena& arena,
+    MVector<PreparedVariantAxisInfo>& outAxes,
+    b8* const outOverflow
+){
+    outAxes.clear();
+    if(outOverflow)
+        *outOverflow = false;
+    if(defines.empty())
+        return;
+    __hidden_adhd_shader_metadata::PreparedVariantAxes prep(arena);
+    __hidden_adhd_shader_metadata::PrepareVariantAxes(defines, arena, prep);
+    if(outOverflow)
+        *outOverflow = prep.overflow;
+    outAxes.reserve(prep.sortedAxes.size());
+    for(usize ai = 0u; ai < prep.sortedAxes.size(); ++ai){
+        PreparedVariantAxisInfo info(arena);
+        info.enumName = Move(prep.enumNames[ai]);
+        info.defineName = prep.sortedAxes[ai]->name;
+        info.memberNames = Move(prep.memberNamesByAxis[ai]);
+        info.values.reserve(prep.sortedAxes[ai]->values.size());
+        for(const MStringView v : prep.sortedAxes[ai]->values)
+            info.values.push_back(v);
+        outAxes.push_back(Move(info));
+    }
+}
+
+void ShaderMetadataExtractor::CollectPipelinePreparedVariantAxes(
+    const ClassDecl& pipeline,
+    MetaArena& arena,
+    MVector<PreparedVariantAxisInfo>& outAxes,
+    b8* const outOverflow
+){
+    MVector<ShaderDefineAxis> unionDefines(arena);
+    CollectPipelineUnionDefines(pipeline, unionDefines);
+    CollectPreparedVariantAxes(Span<const ShaderDefineAxis>(unionDefines.data(), unionDefines.size()), arena, outAxes, outOverflow);
+}
+
+void ShaderMetadataExtractor::EmitPipelineVariantEnumsAndSelectorsCpp(
+    const ClassDecl& pipeline,
+    MetaArena& arena,
+    MString& out,
+    MVector<MString>* const outEnumNames,
+    b8* const outOverflow
+){
+    if(outEnumNames)
+        outEnumNames->clear();
+    if(outOverflow)
+        *outOverflow = false;
+
+    MVector<ShaderDefineAxis> unionDefines(arena);
+    CollectPipelineUnionDefines(pipeline, unionDefines);
+
+    __hidden_adhd_shader_metadata::PreparedVariantAxes unionPrep(arena);
+    if(!unionDefines.empty())
+        __hidden_adhd_shader_metadata::PrepareVariantAxes(Span<const ShaderDefineAxis>(unionDefines.data(), unionDefines.size()), arena, unionPrep);
+
+    if(outOverflow)
+        *outOverflow = unionPrep.overflow;
+    if(outEnumNames){
+        outEnumNames->reserve(unionPrep.enumNames.size());
+        for(const MString& n : unionPrep.enumNames)
+            outEnumNames->emplace_back(n.data(), n.size(), arena);
+    }
+
+    MVector<const MethodDecl*> stageMethods(arena);
+    for(const MethodDecl* method : pipeline.methods){
+        if(!method || method->access != AccessSpecifier::Public || method->isConstructor || method->isDestructor || method->isOperator || !method->hasBody)
+            continue;
+        stageMethods.push_back(method);
+    }
+
+    struct StageVariantSet{
+        MStringView stageName;
+        MStringView effStageName;
+        MVector<ShaderDefineAxis> defines;
+        __hidden_adhd_shader_metadata::PreparedVariantAxes prep;
+
+        explicit StageVariantSet(MetaArena& a)noexcept
+            : defines(a)
+            , prep(a)
+        {}
+    };
+    MVector<StageVariantSet> stageSets(arena);
+    stageSets.reserve(stageMethods.size() + pipeline.borrowedStages.size());
+    for(const ClassDecl::GpuPipelineStageBorrow& borrow : pipeline.borrowedStages){
+        if(!borrow.resolvedTarget || !borrow.resolvedMethod || borrow.resolvedStageName.empty())
+            continue;
+        StageVariantSet s(arena);
+        s.stageName = borrow.resolvedStageName;
+        s.effStageName = borrow.resolvedStageName;
+        CollectPipelineStageDefines(pipeline, borrow.resolvedStageName, s.defines);
+        if(!s.defines.empty())
+            __hidden_adhd_shader_metadata::PrepareVariantAxes(Span<const ShaderDefineAxis>(s.defines.data(), s.defines.size()), arena, s.prep);
+        stageSets.push_back(Move(s));
+    }
+    for(const MethodDecl* m : stageMethods){
+        StageVariantSet s(arena);
+        s.stageName = m->name;
+        s.effStageName = !m->shaderStage.empty() ? m->shaderStage : m->name;
+        CollectPipelineStageDefines(pipeline, m->name, s.defines);
+        if(!s.defines.empty())
+            __hidden_adhd_shader_metadata::PrepareVariantAxes(Span<const ShaderDefineAxis>(s.defines.data(), s.defines.size()), arena, s.prep);
+        stageSets.push_back(Move(s));
+    }
+
+    const auto preparedAxesMatch = [](const __hidden_adhd_shader_metadata::PreparedVariantAxes& a, const __hidden_adhd_shader_metadata::PreparedVariantAxes& b)noexcept -> b8{
+        if(a.sortedAxes.size() != b.sortedAxes.size())
+            return false;
+        for(usize ai = 0u; ai < a.sortedAxes.size(); ++ai){
+            const ShaderDefineAxis& axA = *a.sortedAxes[ai];
+            const ShaderDefineAxis& axB = *b.sortedAxes[ai];
+            if(axA.name != axB.name || axA.values.size() != axB.values.size())
+                return false;
+            for(usize vi = 0u; vi < axA.values.size(); ++vi){
+                if(axA.values[vi] != axB.values[vi])
+                    return false;
+            }
+        }
+        return true;
+    };
+
+    b8 allMatchUnion = !stageSets.empty();
+    for(const StageVariantSet& ss : stageSets){
+        if(!preparedAxesMatch(ss.prep, unionPrep)){
+            allMatchUnion = false;
+            break;
+        }
+    }
+
+    if(!unionPrep.sortedAxes.empty()){
+        if(allMatchUnion){
+            __hidden_adhd_shader_metadata::EmitPreparedVariantDeclsAndSelectorCpp(unionPrep, out, arena);
+        }
+        else{
+            for(usize ai = 0u; ai < unionPrep.sortedAxes.size(); ++ai){
+                const ShaderDefineAxis& axis = *unionPrep.sortedAxes[ai];
+                out.append("    enum class ").append(unionPrep.enumNames[ai]).append(" : ::u32{\r\n");
+                for(usize vi = 0u; vi < axis.values.size(); ++vi){
+                    out.append("        ").append(unionPrep.memberNamesByAxis[ai][vi]);
+                    if(vi + 1u < axis.values.size())
+                        out.push_back(',');
+                    out.append("\r\n");
+                }
+                out.append("    };\r\n");
+            }
+
+            __hidden_adhd_shader_metadata::EmitIsDefaultVariantCpp(out, unionPrep, {});
+
+            const auto findStageSet = [&](const MStringView name) -> const StageVariantSet*{
+                for(const StageVariantSet& ss : stageSets){
+                    if(ss.stageName == name || ss.effStageName == name)
+                        return &ss;
+                }
+                return nullptr;
+            };
+            constexpr MStringView kRtStageNames[6u] = { "raygeneration", "miss", "closesthit", "anyhit", "intersection", "callable" };
+            StageVariantSet rtAgg[6u] = {
+                StageVariantSet(arena), StageVariantSet(arena), StageVariantSet(arena),
+                StageVariantSet(arena), StageVariantSet(arena), StageVariantSet(arena)
+            };
+            const StageVariantSet* rtStageSets[6u] = {};
+            const StageVariantSet* baseRtSet = nullptr;
+            for(usize si = 0u; si < 6u; ++si){
+                if(findStageSet(kRtStageNames[si])){
+                    rtAgg[si].stageName = kRtStageNames[si];
+                    rtAgg[si].effStageName = kRtStageNames[si];
+                    CollectPipelineStageDefines(pipeline, kRtStageNames[si], rtAgg[si].defines);
+                    if(!rtAgg[si].defines.empty())
+                        __hidden_adhd_shader_metadata::PrepareVariantAxes(Span<const ShaderDefineAxis>(rtAgg[si].defines.data(), rtAgg[si].defines.size()), arena, rtAgg[si].prep);
+                    rtStageSets[si] = &rtAgg[si];
+                    if(!baseRtSet)
+                        baseRtSet = &rtAgg[si];
+                }
+            }
+
+            if(!unionPrep.overflow){
+                auto formatStageSigForCombo = [&](const StageVariantSet& ss, const usize comboIdx) -> MString{
+                    if(ss.prep.sortedAxes.empty())
+                        return MString("default", arena);
+                    MString sig(arena);
+                    for(usize sai = 0u; sai < ss.prep.sortedAxes.size(); ++sai){
+                        const ShaderDefineAxis* sax = ss.prep.sortedAxes[sai];
+                        MStringView val;
+                        for(usize uai = 0u; uai < unionPrep.sortedAxes.size(); ++uai){
+                            if(unionPrep.sortedAxes[uai]->name == sax->name){
+                                const usize uStrides = (unionPrep.sortedAxes.size() > 1u) ? unionPrep.strides[uai] : 1u;
+                                const usize valIdx = (comboIdx / uStrides) % unionPrep.sortedAxes[uai]->values.size();
+                                val = unionPrep.sortedAxes[uai]->values[valIdx];
+                                break;
+                            }
+                        }
+                        if(sai > 0u)
+                            sig.push_back(';');
+                        sig.append(sax->name.data(), sax->name.size());
+                        sig.push_back('=');
+                        sig.append(val.data(), val.size());
+                    }
+                    return sig;
+                };
+
+                out.append("\r\n    [[nodiscard]] static constexpr ::StringView VariantName(");
+                for(usize ai = 0u; ai < unionPrep.sortedAxes.size(); ++ai){
+                    if(ai > 0u)
+                        out.append(", ");
+                    out.append("const ").append(unionPrep.enumNames[ai]).push_back(' ');
+                    out.append(unionPrep.paramNames[ai].data(), unionPrep.paramNames[ai].size());
+                }
+                out.append(")noexcept{\r\n");
+
+                if(unionPrep.sortedAxes.size() == 1u)
+                    out.append("        const ::u32 idx = static_cast<::u32>(").append(unionPrep.paramNames[0]).append(");\r\n");
+                else{
+                    out.append("        const ::u32 idx = ");
+                    for(usize ai = 0u; ai < unionPrep.sortedAxes.size(); ++ai){
+                        if(ai > 0u)
+                            out.append(" + ");
+                        if(unionPrep.strides[ai] > 1u){
+                            out.append("(static_cast<::u32>(").append(unionPrep.paramNames[ai]).append(") * ");
+                            AppendUnsignedDecimal(out, static_cast<u32>(unionPrep.strides[ai]));
+                            out.append("u)");
+                        }
+                        else{
+                            out.append("static_cast<::u32>(").append(unionPrep.paramNames[ai]).push_back(')');
+                        }
+                    }
+                    out.append(";\r\n");
+                }
+
+                const StageVariantSet* const meshSet = findStageSet("mesh");
+                const StageVariantSet* const ampSet = findStageSet("amplification");
+                const StageVariantSet* const vsSet = findStageSet("vertex");
+                const StageVariantSet* const hsSet = findStageSet("hull");
+                const StageVariantSet* const dsSet = findStageSet("domain");
+                const StageVariantSet* const gsSet = findStageSet("geometry");
+                const StageVariantSet* const fsSet = findStageSet("fragment");
+
+                out.append("        switch(idx){\r\n");
+                for(usize comboIdx = 0u; comboIdx < unionPrep.totalCombos; ++comboIdx){
+                    MString composite(arena);
+                    if(meshSet){
+                        const MString meshSig = formatStageSigForCombo(*meshSet, comboIdx);
+                        const MString ampSig = ampSet ? formatStageSigForCombo(*ampSet, comboIdx) : MString(meshSig.data(), meshSig.size(), arena);
+                        const MString fragSig = fsSet ? formatStageSigForCombo(*fsSet, comboIdx) : MString(meshSig.data(), meshSig.size(), arena);
+                        if(ampSig == meshSig){
+                            if(meshSig == fragSig)
+                                composite = MString(meshSig.data(), meshSig.size(), arena);
+                            else{
+                                composite.assign(meshSig.data(), meshSig.size());
+                                composite.push_back('|');
+                                composite.append(fragSig.data(), fragSig.size());
+                            }
+                        }
+                        else{
+                            composite.assign(ampSig.data(), ampSig.size());
+                            composite.push_back('|');
+                            composite.append(meshSig.data(), meshSig.size());
+                            composite.push_back('|');
+                            composite.append(fragSig.data(), fragSig.size());
+                        }
+                    }
+                    else if(vsSet){
+                        const MString vsSig = formatStageSigForCombo(*vsSet, comboIdx);
+                        const MString hsSig = hsSet ? formatStageSigForCombo(*hsSet, comboIdx) : MString(vsSig.data(), vsSig.size(), arena);
+                        const MString dsSig = dsSet ? formatStageSigForCombo(*dsSet, comboIdx) : MString(vsSig.data(), vsSig.size(), arena);
+                        const MString gsSig = gsSet ? formatStageSigForCombo(*gsSet, comboIdx) : MString(vsSig.data(), vsSig.size(), arena);
+                        const MString fragSig = fsSet ? formatStageSigForCombo(*fsSet, comboIdx) : MString(vsSig.data(), vsSig.size(), arena);
+                        if(vsSig == hsSig && vsSig == dsSig && vsSig == gsSig){
+                            if(vsSig == fragSig)
+                                composite = MString(vsSig.data(), vsSig.size(), arena);
+                            else{
+                                composite.assign(vsSig.data(), vsSig.size());
+                                composite.push_back('|');
+                                composite.append(fragSig.data(), fragSig.size());
+                            }
+                        }
+                        else{
+                            composite.assign(vsSig.data(), vsSig.size());
+                            composite.push_back('|');
+                            composite.append(hsSig.data(), hsSig.size());
+                            composite.push_back('|');
+                            composite.append(dsSig.data(), dsSig.size());
+                            composite.push_back('|');
+                            composite.append(gsSig.data(), gsSig.size());
+                            composite.push_back('|');
+                            composite.append(fragSig.data(), fragSig.size());
+                        }
+                    }
+                    else if(baseRtSet){
+                        const MString baseSig = formatStageSigForCombo(*baseRtSet, comboIdx);
+                        MString rtSigs[6u] = {
+                            MString(arena), MString(arena), MString(arena),
+                            MString(arena), MString(arena), MString(arena)
+                        };
+                        b8 allEqual = true;
+                        for(usize si = 0u; si < 6u; ++si){
+                            rtSigs[si] = rtStageSets[si]
+                                ? formatStageSigForCombo(*rtStageSets[si], comboIdx)
+                                : MString(baseSig.data(), baseSig.size(), arena);
+                            if(si > 0u && rtSigs[si] != rtSigs[0])
+                                allEqual = false;
+                        }
+                        if(allEqual){
+                            composite = MString(rtSigs[0].data(), rtSigs[0].size(), arena);
+                        }
+                        else{
+                            for(usize si = 0u; si < 6u; ++si){
+                                if(si > 0u)
+                                    composite.push_back('|');
+                                composite.append(rtSigs[si].data(), rtSigs[si].size());
+                            }
+                        }
+                    }
+                    else if(!stageSets.empty()){
+                        composite = formatStageSigForCombo(stageSets[0], comboIdx);
+                    }
+                    out.append("        case ");
+                    AppendUnsignedDecimal(out, static_cast<u32>(comboIdx));
+                    out.append("u: return ::StringView(");
+                    __hidden_adhd_shader_metadata::AppendQuotedStringLiteral(out, MStringView(composite.data(), composite.size()));
+                    out.append(");\r\n");
+                }
+                out.append("        default: return ::StringView();\r\n        }\r\n    }\r\n\r\n");
+            }
+            else{
+                const auto emitCompositeOverflowBody = [&](MString& dst){
+                    const auto emitAppendStageSig = [&](const StageVariantSet* const ss, const StageVariantSet* const fallbackSs){
+                        const StageVariantSet* const active = ss ? ss : fallbackSs;
+                        if(!active || active->prep.sortedAxes.empty()){
+                            dst.append("        if(!appendSv(::StringView(\"default\"))) return ::StringView();\r\n");
+                            return;
+                        }
+                        for(usize sai = 0u; sai < active->prep.sortedAxes.size(); ++sai){
+                            if(sai > 0u)
+                                dst.append("        if(!appendCh(';')) return ::StringView();\r\n");
+                            const ShaderDefineAxis* sax = active->prep.sortedAxes[sai];
+                            for(usize uai = 0u; uai < unionPrep.sortedAxes.size(); ++uai){
+                                if(unionPrep.sortedAxes[uai]->name == sax->name){
+                                    dst.append("        if(!appendSv(s_VariantNameAxisValues_");
+                                    AppendUnsignedDecimal(dst, static_cast<u32>(uai));
+                                    dst.append("[__idx").append(unionPrep.paramNames[uai]).append("])) return ::StringView();\r\n");
+                                    break;
+                                }
+                            }
+                        }
+                    };
+                    const auto stageAxesMatch = [&](const StageVariantSet* const a, const StageVariantSet* const b, const StageVariantSet* const fallback)noexcept -> b8{
+                        const StageVariantSet* const effA = a ? a : fallback;
+                        const StageVariantSet* const effB = b ? b : fallback;
+                        if(!effA || !effB)
+                            return effA == effB;
+                        return preparedAxesMatch(effA->prep, effB->prep);
+                    };
+
+                    const StageVariantSet* const meshSet = findStageSet("mesh");
+                    const StageVariantSet* const ampSet = findStageSet("amplification");
+                    const StageVariantSet* const vsSet = findStageSet("vertex");
+                    const StageVariantSet* const hsSet = findStageSet("hull");
+                    const StageVariantSet* const dsSet = findStageSet("domain");
+                    const StageVariantSet* const gsSet = findStageSet("geometry");
+                    const StageVariantSet* const fsSet = findStageSet("fragment");
+
+                    if(meshSet){
+                        if(stageAxesMatch(ampSet, meshSet, meshSet)){
+                            emitAppendStageSig(meshSet, meshSet);
+                            if(!stageAxesMatch(meshSet, fsSet, meshSet)){
+                                dst.append("        if(!appendCh('|')) return ::StringView();\r\n");
+                                emitAppendStageSig(fsSet, meshSet);
+                            }
+                        }
+                        else{
+                            emitAppendStageSig(ampSet, meshSet);
+                            dst.append("        if(!appendCh('|')) return ::StringView();\r\n");
+                            emitAppendStageSig(meshSet, meshSet);
+                            dst.append("        if(!appendCh('|')) return ::StringView();\r\n");
+                            emitAppendStageSig(fsSet, meshSet);
+                        }
+                    }
+                    else if(vsSet){
+                        if(stageAxesMatch(vsSet, hsSet, vsSet) && stageAxesMatch(vsSet, dsSet, vsSet) && stageAxesMatch(vsSet, gsSet, vsSet)){
+                            emitAppendStageSig(vsSet, vsSet);
+                            if(!stageAxesMatch(vsSet, fsSet, vsSet)){
+                                dst.append("        if(!appendCh('|')) return ::StringView();\r\n");
+                                emitAppendStageSig(fsSet, vsSet);
+                            }
+                        }
+                        else{
+                            emitAppendStageSig(vsSet, vsSet);
+                            dst.append("        if(!appendCh('|')) return ::StringView();\r\n");
+                            emitAppendStageSig(hsSet, vsSet);
+                            dst.append("        if(!appendCh('|')) return ::StringView();\r\n");
+                            emitAppendStageSig(dsSet, vsSet);
+                            dst.append("        if(!appendCh('|')) return ::StringView();\r\n");
+                            emitAppendStageSig(gsSet, vsSet);
+                            dst.append("        if(!appendCh('|')) return ::StringView();\r\n");
+                            emitAppendStageSig(fsSet, vsSet);
+                        }
+                    }
+                    else if(baseRtSet){
+                        b8 allRtEqual = true;
+                        for(usize si = 1u; si < 6u; ++si){
+                            if(!stageAxesMatch(rtStageSets[si], rtStageSets[0], baseRtSet)){
+                                allRtEqual = false;
+                                break;
+                            }
+                        }
+                        if(allRtEqual){
+                            emitAppendStageSig(rtStageSets[0], baseRtSet);
+                        }
+                        else{
+                            for(usize si = 0u; si < 6u; ++si){
+                                if(si > 0u)
+                                    dst.append("        if(!appendCh('|')) return ::StringView();\r\n");
+                                emitAppendStageSig(rtStageSets[si], baseRtSet);
+                            }
+                        }
+                    }
+                    else if(!stageSets.empty()){
+                        emitAppendStageSig(&stageSets[0], &stageSets[0]);
+                    }
+                };
+                __hidden_adhd_shader_metadata::EmitOverflowVariantSelectorCpp(unionPrep, {}, "VariantName", emitCompositeOverflowBody, out, arena);
+            }
+        }
+    }
+
+    for(const StageVariantSet& ss : stageSets){
+        MString stageSelector(arena);
+        AppendCapitalizedStageName(stageSelector, ss.stageName);
+        stageSelector.append("VariantName");
+        MVector<MString> unionEnumTypes(arena);
+        unionEnumTypes.reserve(ss.prep.sortedAxes.size());
+        for(const ShaderDefineAxis* sax : ss.prep.sortedAxes){
+            MString mapped(arena);
+            for(usize uai = 0u; uai < unionPrep.sortedAxes.size(); ++uai){
+                if(unionPrep.sortedAxes[uai]->name == sax->name){
+                    mapped.assign(unionPrep.enumNames[uai].data(), unionPrep.enumNames[uai].size());
+                    break;
+                }
+            }
+            unionEnumTypes.push_back(Move(mapped));
+        }
+        __hidden_adhd_shader_metadata::EmitEnumDeclsAndSelectorFromPrepared(
+            ss.prep,
+            Span<const MString>(unionEnumTypes.data(), unionEnumTypes.size()),
+            MStringView(stageSelector.data(), stageSelector.size()),
+            false,
+            out,
+            arena
+        );
+    }
+}
+
 b8 ShaderMetadataExtractor::ExtractFromSource(
     MetaArena& arena,
     MVector<ExtractedShaderEntry>& outEntries,
@@ -2231,532 +2757,6 @@ MString ShaderMetadataExtractor::ResolveGpuTemplatePipelineStageAssetName(
     epName.push_back('_');
     epName.append(stageName.data(), stageName.size());
     return ComputeDefaultVirtualShaderName(sourceRelPath, MStringView(epName.data(), epName.size()), arena);
-}
-
-void ShaderMetadataExtractor::EmitVariantEnumsAndSelectorCpp(
-    MetaArena& arena,
-    MString& out,
-    MVector<MString>* const outEnumNames,
-    b8* const outOverflow,
-    const Span<const ShaderDefineAxis> defines
-){
-    if(outEnumNames)
-        outEnumNames->clear();
-    if(outOverflow)
-        *outOverflow = false;
-    if(defines.empty())
-        return;
-    __hidden_adhd_shader_metadata::PreparedVariantAxes prep(arena);
-    __hidden_adhd_shader_metadata::PrepareVariantAxes(defines, arena, prep);
-    __hidden_adhd_shader_metadata::EmitPreparedVariantDeclsAndSelectorCpp(prep, out, arena);
-    if(outOverflow)
-        *outOverflow = prep.overflow;
-    if(outEnumNames){
-        outEnumNames->reserve(prep.enumNames.size());
-        for(MString& n : prep.enumNames)
-            outEnumNames->push_back(Move(n));
-    }
-}
-
-void ShaderMetadataExtractor::CollectPipelineUnionDefines(
-    const ClassDecl& pipeline,
-    MVector<ShaderDefineAxis>& outDefines
-){
-    outDefines.clear();
-    __hidden_adhd_shader_metadata::MergeShaderDefineAxes(outDefines, Span<const ShaderDefineAxis>(pipeline.shaderDefines.data(), pipeline.shaderDefines.size()));
-    for(const ClassDecl::GpuPipelineStageBorrow& borrow : pipeline.borrowedStages){
-        if(!borrow.resolvedTarget || !borrow.resolvedMethod)
-            continue;
-        __hidden_adhd_shader_metadata::MergeShaderDefineAxes(outDefines, Span<const ShaderDefineAxis>(borrow.resolvedTarget->shaderDefines.data(), borrow.resolvedTarget->shaderDefines.size()));
-        __hidden_adhd_shader_metadata::MergeShaderDefineAxes(outDefines, Span<const ShaderDefineAxis>(borrow.resolvedMethod->shaderDefines.data(), borrow.resolvedMethod->shaderDefines.size()));
-    }
-    for(const MethodDecl* method : pipeline.methods){
-        if(!method || method->access != AccessSpecifier::Public || method->isConstructor || method->isDestructor || method->isOperator || !method->hasBody)
-            continue;
-        __hidden_adhd_shader_metadata::MergeShaderDefineAxes(outDefines, Span<const ShaderDefineAxis>(method->shaderDefines.data(), method->shaderDefines.size()));
-    }
-}
-
-void ShaderMetadataExtractor::CollectPipelineStageDefines(
-    const ClassDecl& pipeline,
-    const MStringView stageName,
-    MVector<ShaderDefineAxis>& outDefines
-){
-    outDefines.clear();
-    __hidden_adhd_shader_metadata::MergeShaderDefineAxes(outDefines, Span<const ShaderDefineAxis>(pipeline.shaderDefines.data(), pipeline.shaderDefines.size()));
-    for(const ClassDecl::GpuPipelineStageBorrow& borrow : pipeline.borrowedStages){
-        if(!borrow.resolvedTarget || !borrow.resolvedMethod)
-            continue;
-        const MStringView eff = !borrow.resolvedStageName.empty()
-            ? borrow.resolvedStageName
-            : GpuPartitionAnalyzer::EffectivePipelineStageName(*borrow.resolvedMethod);
-        if(eff == stageName || borrow.resolvedMethod->name == stageName){
-            __hidden_adhd_shader_metadata::MergeShaderDefineAxes(outDefines, Span<const ShaderDefineAxis>(borrow.resolvedTarget->shaderDefines.data(), borrow.resolvedTarget->shaderDefines.size()));
-            __hidden_adhd_shader_metadata::MergeShaderDefineAxes(outDefines, Span<const ShaderDefineAxis>(borrow.resolvedMethod->shaderDefines.data(), borrow.resolvedMethod->shaderDefines.size()));
-        }
-    }
-    for(const MethodDecl* method : pipeline.methods){
-        if(!method || method->access != AccessSpecifier::Public || method->isConstructor || method->isDestructor || method->isOperator || !method->hasBody)
-            continue;
-        const MStringView eff = GpuPartitionAnalyzer::EffectivePipelineStageName(*method);
-        if(eff != stageName && method->name != stageName)
-            continue;
-        __hidden_adhd_shader_metadata::MergeShaderDefineAxes(outDefines, Span<const ShaderDefineAxis>(method->shaderDefines.data(), method->shaderDefines.size()));
-    }
-}
-
-void ShaderMetadataExtractor::CollectPreparedVariantAxes(
-    const Span<const ShaderDefineAxis> defines,
-    MetaArena& arena,
-    MVector<PreparedVariantAxisInfo>& outAxes,
-    b8* const outOverflow
-){
-    outAxes.clear();
-    if(outOverflow)
-        *outOverflow = false;
-    if(defines.empty())
-        return;
-    __hidden_adhd_shader_metadata::PreparedVariantAxes prep(arena);
-    __hidden_adhd_shader_metadata::PrepareVariantAxes(defines, arena, prep);
-    if(outOverflow)
-        *outOverflow = prep.overflow;
-    outAxes.reserve(prep.sortedAxes.size());
-    for(usize ai = 0u; ai < prep.sortedAxes.size(); ++ai){
-        PreparedVariantAxisInfo info(arena);
-        info.enumName = Move(prep.enumNames[ai]);
-        info.defineName = prep.sortedAxes[ai]->name;
-        info.memberNames = Move(prep.memberNamesByAxis[ai]);
-        info.values.reserve(prep.sortedAxes[ai]->values.size());
-        for(const MStringView v : prep.sortedAxes[ai]->values)
-            info.values.push_back(v);
-        outAxes.push_back(Move(info));
-    }
-}
-
-void ShaderMetadataExtractor::CollectPipelinePreparedVariantAxes(
-    const ClassDecl& pipeline,
-    MetaArena& arena,
-    MVector<PreparedVariantAxisInfo>& outAxes,
-    b8* const outOverflow
-){
-    MVector<ShaderDefineAxis> unionDefines(arena);
-    CollectPipelineUnionDefines(pipeline, unionDefines);
-    CollectPreparedVariantAxes(Span<const ShaderDefineAxis>(unionDefines.data(), unionDefines.size()), arena, outAxes, outOverflow);
-}
-
-void ShaderMetadataExtractor::EmitPipelineVariantEnumsAndSelectorsCpp(
-    const ClassDecl& pipeline,
-    MetaArena& arena,
-    MString& out,
-    MVector<MString>* const outEnumNames,
-    b8* const outOverflow
-){
-    if(outEnumNames)
-        outEnumNames->clear();
-    if(outOverflow)
-        *outOverflow = false;
-
-    MVector<ShaderDefineAxis> unionDefines(arena);
-    CollectPipelineUnionDefines(pipeline, unionDefines);
-
-    __hidden_adhd_shader_metadata::PreparedVariantAxes unionPrep(arena);
-    if(!unionDefines.empty())
-        __hidden_adhd_shader_metadata::PrepareVariantAxes(Span<const ShaderDefineAxis>(unionDefines.data(), unionDefines.size()), arena, unionPrep);
-
-    if(outOverflow)
-        *outOverflow = unionPrep.overflow;
-    if(outEnumNames){
-        outEnumNames->reserve(unionPrep.enumNames.size());
-        for(const MString& n : unionPrep.enumNames)
-            outEnumNames->emplace_back(n.data(), n.size(), arena);
-    }
-
-    MVector<const MethodDecl*> stageMethods(arena);
-    for(const MethodDecl* method : pipeline.methods){
-        if(!method || method->access != AccessSpecifier::Public || method->isConstructor || method->isDestructor || method->isOperator || !method->hasBody)
-            continue;
-        stageMethods.push_back(method);
-    }
-
-    struct StageVariantSet{
-        MStringView stageName;
-        MStringView effStageName;
-        MVector<ShaderDefineAxis> defines;
-        __hidden_adhd_shader_metadata::PreparedVariantAxes prep;
-
-        explicit StageVariantSet(MetaArena& a)noexcept
-            : defines(a)
-            , prep(a)
-        {}
-    };
-    MVector<StageVariantSet> stageSets(arena);
-    stageSets.reserve(stageMethods.size() + pipeline.borrowedStages.size());
-    for(const ClassDecl::GpuPipelineStageBorrow& borrow : pipeline.borrowedStages){
-        if(!borrow.resolvedTarget || !borrow.resolvedMethod || borrow.resolvedStageName.empty())
-            continue;
-        StageVariantSet s(arena);
-        s.stageName = borrow.resolvedStageName;
-        s.effStageName = borrow.resolvedStageName;
-        CollectPipelineStageDefines(pipeline, borrow.resolvedStageName, s.defines);
-        if(!s.defines.empty())
-            __hidden_adhd_shader_metadata::PrepareVariantAxes(Span<const ShaderDefineAxis>(s.defines.data(), s.defines.size()), arena, s.prep);
-        stageSets.push_back(Move(s));
-    }
-    for(const MethodDecl* m : stageMethods){
-        StageVariantSet s(arena);
-        s.stageName = m->name;
-        s.effStageName = !m->shaderStage.empty() ? m->shaderStage : m->name;
-        CollectPipelineStageDefines(pipeline, m->name, s.defines);
-        if(!s.defines.empty())
-            __hidden_adhd_shader_metadata::PrepareVariantAxes(Span<const ShaderDefineAxis>(s.defines.data(), s.defines.size()), arena, s.prep);
-        stageSets.push_back(Move(s));
-    }
-
-    const auto preparedAxesMatch = [](const __hidden_adhd_shader_metadata::PreparedVariantAxes& a, const __hidden_adhd_shader_metadata::PreparedVariantAxes& b)noexcept -> b8{
-        if(a.sortedAxes.size() != b.sortedAxes.size())
-            return false;
-        for(usize ai = 0u; ai < a.sortedAxes.size(); ++ai){
-            const ShaderDefineAxis& axA = *a.sortedAxes[ai];
-            const ShaderDefineAxis& axB = *b.sortedAxes[ai];
-            if(axA.name != axB.name || axA.values.size() != axB.values.size())
-                return false;
-            for(usize vi = 0u; vi < axA.values.size(); ++vi){
-                if(axA.values[vi] != axB.values[vi])
-                    return false;
-            }
-        }
-        return true;
-    };
-
-    b8 allMatchUnion = !stageSets.empty();
-    for(const StageVariantSet& ss : stageSets){
-        if(!preparedAxesMatch(ss.prep, unionPrep)){
-            allMatchUnion = false;
-            break;
-        }
-    }
-
-    if(!unionPrep.sortedAxes.empty()){
-        if(allMatchUnion){
-            __hidden_adhd_shader_metadata::EmitPreparedVariantDeclsAndSelectorCpp(unionPrep, out, arena);
-        }
-        else{
-            for(usize ai = 0u; ai < unionPrep.sortedAxes.size(); ++ai){
-                const ShaderDefineAxis& axis = *unionPrep.sortedAxes[ai];
-                out.append("    enum class ").append(unionPrep.enumNames[ai]).append(" : ::u32{\r\n");
-                for(usize vi = 0u; vi < axis.values.size(); ++vi){
-                    out.append("        ").append(unionPrep.memberNamesByAxis[ai][vi]);
-                    if(vi + 1u < axis.values.size())
-                        out.push_back(',');
-                    out.append("\r\n");
-                }
-                out.append("    };\r\n");
-            }
-
-            __hidden_adhd_shader_metadata::EmitIsDefaultVariantCpp(out, unionPrep, {});
-
-            const auto findStageSet = [&](const MStringView name) -> const StageVariantSet*{
-                for(const StageVariantSet& ss : stageSets){
-                    if(ss.stageName == name || ss.effStageName == name)
-                        return &ss;
-                }
-                return nullptr;
-            };
-            constexpr MStringView kRtStageNames[6u] = { "raygeneration", "miss", "closesthit", "anyhit", "intersection", "callable" };
-            StageVariantSet rtAgg[6u] = {
-                StageVariantSet(arena), StageVariantSet(arena), StageVariantSet(arena),
-                StageVariantSet(arena), StageVariantSet(arena), StageVariantSet(arena)
-            };
-            const StageVariantSet* rtStageSets[6u] = {};
-            const StageVariantSet* baseRtSet = nullptr;
-            for(usize si = 0u; si < 6u; ++si){
-                if(findStageSet(kRtStageNames[si])){
-                    rtAgg[si].stageName = kRtStageNames[si];
-                    rtAgg[si].effStageName = kRtStageNames[si];
-                    CollectPipelineStageDefines(pipeline, kRtStageNames[si], rtAgg[si].defines);
-                    if(!rtAgg[si].defines.empty())
-                        __hidden_adhd_shader_metadata::PrepareVariantAxes(Span<const ShaderDefineAxis>(rtAgg[si].defines.data(), rtAgg[si].defines.size()), arena, rtAgg[si].prep);
-                    rtStageSets[si] = &rtAgg[si];
-                    if(!baseRtSet)
-                        baseRtSet = &rtAgg[si];
-                }
-            }
-
-            if(!unionPrep.overflow){
-                auto formatStageSigForCombo = [&](const StageVariantSet& ss, const usize comboIdx) -> MString{
-                    if(ss.prep.sortedAxes.empty())
-                        return MString("default", arena);
-                    MString sig(arena);
-                    for(usize sai = 0u; sai < ss.prep.sortedAxes.size(); ++sai){
-                        const ShaderDefineAxis* sax = ss.prep.sortedAxes[sai];
-                        MStringView val;
-                        for(usize uai = 0u; uai < unionPrep.sortedAxes.size(); ++uai){
-                            if(unionPrep.sortedAxes[uai]->name == sax->name){
-                                const usize uStrides = (unionPrep.sortedAxes.size() > 1u) ? unionPrep.strides[uai] : 1u;
-                                const usize valIdx = (comboIdx / uStrides) % unionPrep.sortedAxes[uai]->values.size();
-                                val = unionPrep.sortedAxes[uai]->values[valIdx];
-                                break;
-                            }
-                        }
-                        if(sai > 0u)
-                            sig.push_back(';');
-                        sig.append(sax->name.data(), sax->name.size());
-                        sig.push_back('=');
-                        sig.append(val.data(), val.size());
-                    }
-                    return sig;
-                };
-
-                out.append("\r\n    [[nodiscard]] static constexpr ::StringView VariantName(");
-                for(usize ai = 0u; ai < unionPrep.sortedAxes.size(); ++ai){
-                    if(ai > 0u)
-                        out.append(", ");
-                    out.append("const ").append(unionPrep.enumNames[ai]).push_back(' ');
-                    out.append(unionPrep.paramNames[ai].data(), unionPrep.paramNames[ai].size());
-                }
-                out.append(")noexcept{\r\n");
-
-                if(unionPrep.sortedAxes.size() == 1u)
-                    out.append("        const ::u32 idx = static_cast<::u32>(").append(unionPrep.paramNames[0]).append(");\r\n");
-                else{
-                    out.append("        const ::u32 idx = ");
-                    for(usize ai = 0u; ai < unionPrep.sortedAxes.size(); ++ai){
-                        if(ai > 0u)
-                            out.append(" + ");
-                        if(unionPrep.strides[ai] > 1u){
-                            out.append("(static_cast<::u32>(").append(unionPrep.paramNames[ai]).append(") * ");
-                            AppendUnsignedDecimal(out, static_cast<u32>(unionPrep.strides[ai]));
-                            out.append("u)");
-                        }
-                        else{
-                            out.append("static_cast<::u32>(").append(unionPrep.paramNames[ai]).push_back(')');
-                        }
-                    }
-                    out.append(";\r\n");
-                }
-
-                const StageVariantSet* const meshSet = findStageSet("mesh");
-                const StageVariantSet* const ampSet = findStageSet("amplification");
-                const StageVariantSet* const vsSet = findStageSet("vertex");
-                const StageVariantSet* const hsSet = findStageSet("hull");
-                const StageVariantSet* const dsSet = findStageSet("domain");
-                const StageVariantSet* const gsSet = findStageSet("geometry");
-                const StageVariantSet* const fsSet = findStageSet("fragment");
-
-                out.append("        switch(idx){\r\n");
-                for(usize comboIdx = 0u; comboIdx < unionPrep.totalCombos; ++comboIdx){
-                    MString composite(arena);
-                    if(meshSet){
-                        const MString meshSig = formatStageSigForCombo(*meshSet, comboIdx);
-                        const MString ampSig = ampSet ? formatStageSigForCombo(*ampSet, comboIdx) : MString(meshSig.data(), meshSig.size(), arena);
-                        const MString fragSig = fsSet ? formatStageSigForCombo(*fsSet, comboIdx) : MString(meshSig.data(), meshSig.size(), arena);
-                        if(ampSig == meshSig){
-                            if(meshSig == fragSig)
-                                composite = MString(meshSig.data(), meshSig.size(), arena);
-                            else{
-                                composite.assign(meshSig.data(), meshSig.size());
-                                composite.push_back('|');
-                                composite.append(fragSig.data(), fragSig.size());
-                            }
-                        }
-                        else{
-                            composite.assign(ampSig.data(), ampSig.size());
-                            composite.push_back('|');
-                            composite.append(meshSig.data(), meshSig.size());
-                            composite.push_back('|');
-                            composite.append(fragSig.data(), fragSig.size());
-                        }
-                    }
-                    else if(vsSet){
-                        const MString vsSig = formatStageSigForCombo(*vsSet, comboIdx);
-                        const MString hsSig = hsSet ? formatStageSigForCombo(*hsSet, comboIdx) : MString(vsSig.data(), vsSig.size(), arena);
-                        const MString dsSig = dsSet ? formatStageSigForCombo(*dsSet, comboIdx) : MString(vsSig.data(), vsSig.size(), arena);
-                        const MString gsSig = gsSet ? formatStageSigForCombo(*gsSet, comboIdx) : MString(vsSig.data(), vsSig.size(), arena);
-                        const MString fragSig = fsSet ? formatStageSigForCombo(*fsSet, comboIdx) : MString(vsSig.data(), vsSig.size(), arena);
-                        if(vsSig == hsSig && vsSig == dsSig && vsSig == gsSig){
-                            if(vsSig == fragSig)
-                                composite = MString(vsSig.data(), vsSig.size(), arena);
-                            else{
-                                composite.assign(vsSig.data(), vsSig.size());
-                                composite.push_back('|');
-                                composite.append(fragSig.data(), fragSig.size());
-                            }
-                        }
-                        else{
-                            composite.assign(vsSig.data(), vsSig.size());
-                            composite.push_back('|');
-                            composite.append(hsSig.data(), hsSig.size());
-                            composite.push_back('|');
-                            composite.append(dsSig.data(), dsSig.size());
-                            composite.push_back('|');
-                            composite.append(gsSig.data(), gsSig.size());
-                            composite.push_back('|');
-                            composite.append(fragSig.data(), fragSig.size());
-                        }
-                    }
-                    else if(baseRtSet){
-                        const MString baseSig = formatStageSigForCombo(*baseRtSet, comboIdx);
-                        MString rtSigs[6u] = {
-                            MString(arena), MString(arena), MString(arena),
-                            MString(arena), MString(arena), MString(arena)
-                        };
-                        b8 allEqual = true;
-                        for(usize si = 0u; si < 6u; ++si){
-                            rtSigs[si] = rtStageSets[si]
-                                ? formatStageSigForCombo(*rtStageSets[si], comboIdx)
-                                : MString(baseSig.data(), baseSig.size(), arena);
-                            if(si > 0u && rtSigs[si] != rtSigs[0])
-                                allEqual = false;
-                        }
-                        if(allEqual){
-                            composite = MString(rtSigs[0].data(), rtSigs[0].size(), arena);
-                        }
-                        else{
-                            for(usize si = 0u; si < 6u; ++si){
-                                if(si > 0u)
-                                    composite.push_back('|');
-                                composite.append(rtSigs[si].data(), rtSigs[si].size());
-                            }
-                        }
-                    }
-                    else if(!stageSets.empty()){
-                        composite = formatStageSigForCombo(stageSets[0], comboIdx);
-                    }
-                    out.append("        case ");
-                    AppendUnsignedDecimal(out, static_cast<u32>(comboIdx));
-                    out.append("u: return ::StringView(");
-                    __hidden_adhd_shader_metadata::AppendQuotedStringLiteral(out, MStringView(composite.data(), composite.size()));
-                    out.append(");\r\n");
-                }
-                out.append("        default: return ::StringView();\r\n        }\r\n    }\r\n\r\n");
-            }
-            else{
-                const auto emitCompositeOverflowBody = [&](MString& dst){
-                    const auto emitAppendStageSig = [&](const StageVariantSet* const ss, const StageVariantSet* const fallbackSs){
-                        const StageVariantSet* const active = ss ? ss : fallbackSs;
-                        if(!active || active->prep.sortedAxes.empty()){
-                            dst.append("        if(!appendSv(::StringView(\"default\"))) return ::StringView();\r\n");
-                            return;
-                        }
-                        for(usize sai = 0u; sai < active->prep.sortedAxes.size(); ++sai){
-                            if(sai > 0u)
-                                dst.append("        if(!appendCh(';')) return ::StringView();\r\n");
-                            const ShaderDefineAxis* sax = active->prep.sortedAxes[sai];
-                            for(usize uai = 0u; uai < unionPrep.sortedAxes.size(); ++uai){
-                                if(unionPrep.sortedAxes[uai]->name == sax->name){
-                                    dst.append("        if(!appendSv(s_VariantNameAxisValues_");
-                                    AppendUnsignedDecimal(dst, static_cast<u32>(uai));
-                                    dst.append("[__idx").append(unionPrep.paramNames[uai]).append("])) return ::StringView();\r\n");
-                                    break;
-                                }
-                            }
-                        }
-                    };
-                    const auto stageAxesMatch = [&](const StageVariantSet* const a, const StageVariantSet* const b, const StageVariantSet* const fallback)noexcept -> b8{
-                        const StageVariantSet* const effA = a ? a : fallback;
-                        const StageVariantSet* const effB = b ? b : fallback;
-                        if(!effA || !effB)
-                            return effA == effB;
-                        return preparedAxesMatch(effA->prep, effB->prep);
-                    };
-
-                    const StageVariantSet* const meshSet = findStageSet("mesh");
-                    const StageVariantSet* const ampSet = findStageSet("amplification");
-                    const StageVariantSet* const vsSet = findStageSet("vertex");
-                    const StageVariantSet* const hsSet = findStageSet("hull");
-                    const StageVariantSet* const dsSet = findStageSet("domain");
-                    const StageVariantSet* const gsSet = findStageSet("geometry");
-                    const StageVariantSet* const fsSet = findStageSet("fragment");
-
-                    if(meshSet){
-                        if(stageAxesMatch(ampSet, meshSet, meshSet)){
-                            emitAppendStageSig(meshSet, meshSet);
-                            if(!stageAxesMatch(meshSet, fsSet, meshSet)){
-                                dst.append("        if(!appendCh('|')) return ::StringView();\r\n");
-                                emitAppendStageSig(fsSet, meshSet);
-                            }
-                        }
-                        else{
-                            emitAppendStageSig(ampSet, meshSet);
-                            dst.append("        if(!appendCh('|')) return ::StringView();\r\n");
-                            emitAppendStageSig(meshSet, meshSet);
-                            dst.append("        if(!appendCh('|')) return ::StringView();\r\n");
-                            emitAppendStageSig(fsSet, meshSet);
-                        }
-                    }
-                    else if(vsSet){
-                        if(stageAxesMatch(vsSet, hsSet, vsSet) && stageAxesMatch(vsSet, dsSet, vsSet) && stageAxesMatch(vsSet, gsSet, vsSet)){
-                            emitAppendStageSig(vsSet, vsSet);
-                            if(!stageAxesMatch(vsSet, fsSet, vsSet)){
-                                dst.append("        if(!appendCh('|')) return ::StringView();\r\n");
-                                emitAppendStageSig(fsSet, vsSet);
-                            }
-                        }
-                        else{
-                            emitAppendStageSig(vsSet, vsSet);
-                            dst.append("        if(!appendCh('|')) return ::StringView();\r\n");
-                            emitAppendStageSig(hsSet, vsSet);
-                            dst.append("        if(!appendCh('|')) return ::StringView();\r\n");
-                            emitAppendStageSig(dsSet, vsSet);
-                            dst.append("        if(!appendCh('|')) return ::StringView();\r\n");
-                            emitAppendStageSig(gsSet, vsSet);
-                            dst.append("        if(!appendCh('|')) return ::StringView();\r\n");
-                            emitAppendStageSig(fsSet, vsSet);
-                        }
-                    }
-                    else if(baseRtSet){
-                        b8 allRtEqual = true;
-                        for(usize si = 1u; si < 6u; ++si){
-                            if(!stageAxesMatch(rtStageSets[si], rtStageSets[0], baseRtSet)){
-                                allRtEqual = false;
-                                break;
-                            }
-                        }
-                        if(allRtEqual){
-                            emitAppendStageSig(rtStageSets[0], baseRtSet);
-                        }
-                        else{
-                            for(usize si = 0u; si < 6u; ++si){
-                                if(si > 0u)
-                                    dst.append("        if(!appendCh('|')) return ::StringView();\r\n");
-                                emitAppendStageSig(rtStageSets[si], baseRtSet);
-                            }
-                        }
-                    }
-                    else if(!stageSets.empty()){
-                        emitAppendStageSig(&stageSets[0], &stageSets[0]);
-                    }
-                };
-                __hidden_adhd_shader_metadata::EmitOverflowVariantSelectorCpp(unionPrep, {}, "VariantName", emitCompositeOverflowBody, out, arena);
-            }
-        }
-    }
-
-    for(const StageVariantSet& ss : stageSets){
-        MString stageSelector(arena);
-        AppendCapitalizedStageName(stageSelector, ss.stageName);
-        stageSelector.append("VariantName");
-        MVector<MString> unionEnumTypes(arena);
-        unionEnumTypes.reserve(ss.prep.sortedAxes.size());
-        for(const ShaderDefineAxis* sax : ss.prep.sortedAxes){
-            MString mapped(arena);
-            for(usize uai = 0u; uai < unionPrep.sortedAxes.size(); ++uai){
-                if(unionPrep.sortedAxes[uai]->name == sax->name){
-                    mapped.assign(unionPrep.enumNames[uai].data(), unionPrep.enumNames[uai].size());
-                    break;
-                }
-            }
-            unionEnumTypes.push_back(Move(mapped));
-        }
-        __hidden_adhd_shader_metadata::EmitEnumDeclsAndSelectorFromPrepared(
-            ss.prep,
-            Span<const MString>(unionEnumTypes.data(), unionEnumTypes.size()),
-            MStringView(stageSelector.data(), stageSelector.size()),
-            false,
-            out,
-            arena
-        );
-    }
 }
 
 

@@ -1599,7 +1599,7 @@ void ExceptionSpecAnalyzer::recordFieldDefaultsPass(const ClassDecl& cls, Unwind
     }
 }
 
-b8 ExceptionSpecAnalyzer::exprCopiesArenaValue(const Expr& valueExpr, const TypeRef* targetType, MVector<ScopedVarInfo>& scope)const{
+b8 ExceptionSpecAnalyzer::exprCopiesArenaValue(const Expr& valueExpr, const TypeRef* targetType, MVector<ScopedVarInfo>& scope)const noexcept{
     if(!targetType || !__hidden_adhd_exception_spec_analyzer::DoesBuiltinTypeRequireArenaOnNonEmptyInit(m_symbols.resolveBaseTypeName(targetType->name), targetType, m_symbols, m_layoutAnalyzer))
         return false;
     if(valueExpr.kind == ExprKind::StringLiteral)

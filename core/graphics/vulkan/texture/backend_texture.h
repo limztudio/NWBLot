@@ -59,9 +59,16 @@ class Texture final : public RefCounter<GraphicsResource>{
     friend class TrackedCommandBuffer;
 
 
+private:
+    static constexpr u8 s_TransferCapInitialized = 1u << 0u;
+    static constexpr u8 s_TransferCapOptimalTransfer = 1u << 1u;
+    static constexpr u8 s_TransferCapOptimalResolve = 1u << 2u;
+    static constexpr u8 s_TransferCapWithinFormatLimits = 1u << 3u;
+
+
 public:
     Texture(const VulkanContext& context, const TextureDesc& creationDesc, const VkImageCreateInfo& imageInfo, b8 initialStateKnown, VulkanAllocator& allocator);
-    ~Texture()noexcept;
+    virtual ~Texture()noexcept override;
 
 
 public:
@@ -80,17 +87,10 @@ public:
         };
     }
     [[nodiscard]] ResourceStates::Mask resolveTaskGraphImportInitialState()const noexcept;
-    Object getNativeHandle(ObjectType objectType)noexcept;
+    [[nodiscard]] virtual Object getNativeHandle(ObjectType objectType)noexcept override;
     [[nodiscard]] Expected<Object> getNativeView(ObjectType objectType, Format::Enum format, TextureSubresourceSet subresources, TextureDimension::Enum dimension, b8);
 
     [[nodiscard]] Expected<VkImageView> getView(const TextureSubresourceSet& subresources, TextureDimension::Enum dimension, Format::Enum format, b8 depthOnlyAspect = false);
-
-
-private:
-    static constexpr u8 s_TransferCapInitialized = 1u << 0u;
-    static constexpr u8 s_TransferCapOptimalTransfer = 1u << 1u;
-    static constexpr u8 s_TransferCapOptimalResolve = 1u << 2u;
-    static constexpr u8 s_TransferCapWithinFormatLimits = 1u << 3u;
 
 
 private:

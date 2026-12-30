@@ -157,6 +157,18 @@ public:
         { .memberName = "max", .cppLimitSuffix = ">::s_Max", .isMin = false },
     }};
 
+    static constexpr GpuTextureTypeInfo s_GpuTextures[] = {
+        { GpuHandleKind::Texture2D, "GpuTexture2D", "GpuCpuTexture2D", "resolveTexture2D", "GpuOwnedDualTexture2D", GpuHandleKind::RWTexture2D, "GpuRWTexture2D" },
+        { GpuHandleKind::Texture3D, "GpuTexture3D", "GpuCpuTexture3D", "resolveTexture3D", "GpuOwnedDualTexture3D", GpuHandleKind::RWTexture3D, "GpuRWTexture3D" },
+        { GpuHandleKind::Texture2DArray, "GpuTexture2DArray", "GpuCpuTexture2DArray", "resolveTexture2DArray", "GpuOwnedDualTexture2DArray", GpuHandleKind::RWTexture2DArray, "GpuRWTexture2DArray" },
+        { GpuHandleKind::TextureCube, "GpuTextureCube", "GpuCpuTextureCube", "resolveTextureCube", "GpuOwnedDualTextureCube", GpuHandleKind::None, {} },
+        { GpuHandleKind::Texture1D, "GpuTexture1D", "GpuCpuTexture1D", "resolveTexture1D", {}, GpuHandleKind::RWTexture1D, "GpuRWTexture1D" },
+        { GpuHandleKind::Texture2DMS, "GpuTexture2DMS", "GpuCpuTexture2DMS", "resolveTexture2DMS", {}, GpuHandleKind::None, {} },
+        { GpuHandleKind::TextureCubeArray, "GpuTextureCubeArray", "GpuCpuTextureCubeArray", "resolveTextureCubeArray", {}, GpuHandleKind::None, {} },
+    };
+
+
+public:
     [[nodiscard]] static constexpr const SpecialBuiltinTypeInfo* FindSpecialBuiltinType(const SpecialBuiltinTypeKind::Enum kind)noexcept{
         for(const SpecialBuiltinTypeInfo& info : s_SpecialBuiltinTypes){
             if(info.kind == kind)
@@ -345,16 +357,6 @@ public:
 
     [[nodiscard]] static b8 IsReservedPrimitiveOrContainerTypeName(MStringView name)noexcept;
     [[nodiscard]] static b8 IsBuiltinTypeName(MStringView name)noexcept;
-
-    static constexpr GpuTextureTypeInfo s_GpuTextures[] = {
-        { GpuHandleKind::Texture2D, "GpuTexture2D", "GpuCpuTexture2D", "resolveTexture2D", "GpuOwnedDualTexture2D", GpuHandleKind::RWTexture2D, "GpuRWTexture2D" },
-        { GpuHandleKind::Texture3D, "GpuTexture3D", "GpuCpuTexture3D", "resolveTexture3D", "GpuOwnedDualTexture3D", GpuHandleKind::RWTexture3D, "GpuRWTexture3D" },
-        { GpuHandleKind::Texture2DArray, "GpuTexture2DArray", "GpuCpuTexture2DArray", "resolveTexture2DArray", "GpuOwnedDualTexture2DArray", GpuHandleKind::RWTexture2DArray, "GpuRWTexture2DArray" },
-        { GpuHandleKind::TextureCube, "GpuTextureCube", "GpuCpuTextureCube", "resolveTextureCube", "GpuOwnedDualTextureCube", GpuHandleKind::None, {} },
-        { GpuHandleKind::Texture1D, "GpuTexture1D", "GpuCpuTexture1D", "resolveTexture1D", {}, GpuHandleKind::RWTexture1D, "GpuRWTexture1D" },
-        { GpuHandleKind::Texture2DMS, "GpuTexture2DMS", "GpuCpuTexture2DMS", "resolveTexture2DMS", {}, GpuHandleKind::None, {} },
-        { GpuHandleKind::TextureCubeArray, "GpuTextureCubeArray", "GpuCpuTextureCubeArray", "resolveTextureCubeArray", {}, GpuHandleKind::None, {} },
-    };
 
     [[nodiscard]] static constexpr const GpuTextureTypeInfo* FindGpuTexture(const GpuHandleKind::Enum kind)noexcept{
         if(kind != GpuHandleKind::None){

@@ -28,6 +28,9 @@ private:
     using ResourceNode = GpuTaskGraphDetail::GpuGraphResourceNode;
     using ResourceSetNode = GpuTaskGraphDetail::GpuGraphResourceSetNode;
     using ResourcePointerHasher = GpuTaskGraphDetail::TypedPointerHasher<ResourcePointerKey>;
+
+
+private:
     template<typename KeyT, typename HashFn, typename EqualFn>
     class FlatIndexTable final : NoCopy{
     public:
@@ -74,8 +77,12 @@ private:
         u32 m_count = 0u;
         u32 m_stamp = 1u;
     };
+
+
+private:
     using IdentityIndex = FlatIndexTable<NameHash, Hasher<NameHash>, EqualTo<NameHash>>;
     using PointerIndex = FlatIndexTable<ResourcePointerKey, ResourcePointerHasher, GpuTaskGraphDetail::ResourcePointerEqual>;
+
 
 public:
     struct Publication{
@@ -88,13 +95,28 @@ public:
         PointerIndex::ProbeResult pointer;
     };
 
+
+public:
     using ResourceSetLookupHint = IdentityIndex::ProbeResult;
 
+
+private:
+    static constexpr usize s_MinTableSlotCount = 64u;
+
+
+private:
+    [[nodiscard]] static ResourcePointerKey MakeResourcePointerKey(const ResourceNode& resource)noexcept;
+
+
+public:
     explicit GpuGraphResourceImportIndex(GraphicsArena& arena)noexcept
         : m_resourceIdentityIndex(arena)
         , m_resourcePointerIndex(arena)
         , m_resourceSetIdentityIndex(arena)
     {}
+
+
+public:
     [[nodiscard]] u32 findResourceIdentity(Span<const ResourceNode> resources, const Name& identity, ResourceLookupHint* outHint = nullptr)const noexcept;
     [[nodiscard]] ResourceImportMatch findPointerMatch(const Span<const ResourceNode> resources, const ResourcePointerKey& pointer)const noexcept{
         return findResourceImportMatch(resources, nullptr, pointer);
@@ -107,12 +129,11 @@ public:
     void rollbackResource(const NameHash& identity, const ResourcePointerKey& pointer, const Publication& publication)noexcept;
     [[nodiscard]] b8 publishResourceSet(b8& inserted, const NameHash& identity, u32 index, const ResourceSetLookupHint* hint = nullptr);
     void rollbackResourceSet(const NameHash& identity, b8 inserted)noexcept;
-    void clearResources();
-    void clearResourceSets();
+    void clearResources()noexcept;
+    void clearResourceSets()noexcept;
+
 
 private:
-    [[nodiscard]] static ResourcePointerKey MakeResourcePointerKey(const ResourceNode& resource)noexcept;
-    static constexpr usize s_MinTableSlotCount = 64u;
     IdentityIndex m_resourceIdentityIndex;
     PointerIndex m_resourcePointerIndex;
     IdentityIndex m_resourceSetIdentityIndex;

@@ -61,105 +61,6 @@ void CopyVertexBufferBindingsCompact(FixedVector<VertexBufferBinding, s_MaxVerte
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void CommandList::bindVertexBuffersNative(const Span<const VertexBufferBinding> vertexBuffers)noexcept{
-    b8 alreadyAscending = true;
-    for(usize i = 1u; i < vertexBuffers.size(); ++i){
-        if(vertexBuffers[i].slot <= vertexBuffers[i - 1u].slot){
-            alreadyAscending = false;
-            break;
-        }
-    }
-    const auto emitBindings = [&](const VertexBufferBinding* const orderedData, const usize orderedCount)noexcept{
-        usize startIndex = 0u;
-        while(startIndex < orderedCount){
-            const u32 firstSlot = orderedData[startIndex].slot;
-            Array<VkBuffer, s_MaxVertexAttributes> nativeBuffers;
-            Array<VkDeviceSize, s_MaxVertexAttributes> offsets;
-            u32 count = 0u;
-            while(startIndex + count < orderedCount && orderedData[startIndex + count].slot == firstSlot + count){
-                nativeBuffers[count] = orderedData[startIndex + count].buffer->m_buffer;
-                offsets[count] = orderedData[startIndex + count].offset;
-                ++count;
-            }
-            m_context.deviceDispatch.vkCmdBindVertexBuffers(m_currentCmdBuf->m_cmdBuf, firstSlot, count, nativeBuffers.data(), offsets.data());
-            startIndex += count;
-        }
-    };
-    if(alreadyAscending){
-        emitBindings(vertexBuffers.data(), vertexBuffers.size());
-        return;
-    }
-    FixedVector<VertexBufferBinding, s_MaxVertexAttributes> sortedBindings;
-    sortedBindings.resize(vertexBuffers.size());
-    for(usize i = 0u; i < vertexBuffers.size(); ++i)
-        sortedBindings.data()[i] = vertexBuffers[i];
-    Sort(sortedBindings.begin(), sortedBindings.end(), [](const VertexBufferBinding& lhs, const VertexBufferBinding& rhs)noexcept{
-        return lhs.slot < rhs.slot;
-    });
-    emitBindings(sortedBindings.data(), sortedBindings.size());
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-void CommandList::setRasterDynamicState(const RenderState& renderState, const Color& blendConstantColor, const u8 dynamicStencilRefValue)noexcept{
-    const RasterState& rasterState = renderState.rasterState;
-    const DepthStencilState& depthStencilState = renderState.depthStencilState;
-    const VkCommandBuffer commandBuffer = m_currentCmdBuf->m_cmdBuf;
-    const f32 depthBiasConstant = static_cast<f32>(rasterState.depthBias);
-    const u8 stencilRef = depthStencilState.dynamicStencilRef ? dynamicStencilRefValue : depthStencilState.stencilRefValue;
-
-    if(!m_cachedDynamicGraphicsState.staticDefaultsBound){
-        m_context.deviceDispatch.vkCmdSetLineWidth(commandBuffer, s_DefaultRasterLineWidth);
-        m_context.deviceDispatch.vkCmdSetDepthBounds(commandBuffer, 0.f, 1.f);
-        m_cachedDynamicGraphicsState.staticDefaultsBound = true;
-    }
-    if(!m_cachedDynamicGraphicsState.valid || m_cachedDynamicGraphicsState.depthBiasConstant != depthBiasConstant || m_cachedDynamicGraphicsState.depthBiasClamp != rasterState.depthBiasClamp || m_cachedDynamicGraphicsState.depthBiasSlope != rasterState.slopeScaledDepthBias){
-        m_context.deviceDispatch.vkCmdSetDepthBias(commandBuffer, depthBiasConstant, rasterState.depthBiasClamp, rasterState.slopeScaledDepthBias);
-        m_cachedDynamicGraphicsState.depthBiasConstant = depthBiasConstant;
-        m_cachedDynamicGraphicsState.depthBiasClamp = rasterState.depthBiasClamp;
-        m_cachedDynamicGraphicsState.depthBiasSlope = rasterState.slopeScaledDepthBias;
-    }
-    if(!m_cachedDynamicGraphicsState.valid || !(m_cachedDynamicGraphicsState.blendConstantColor == blendConstantColor)){
-        const Array<f32, 4> blendConstants = {{ blendConstantColor.r, blendConstantColor.g, blendConstantColor.b, blendConstantColor.a }};
-        m_context.deviceDispatch.vkCmdSetBlendConstants(commandBuffer, blendConstants.data());
-        m_cachedDynamicGraphicsState.blendConstantColor = blendConstantColor;
-    }
-    if(!m_cachedDynamicGraphicsState.valid || m_cachedDynamicGraphicsState.stencilReadMask != depthStencilState.stencilReadMask){
-        m_context.deviceDispatch.vkCmdSetStencilCompareMask(commandBuffer, VK_STENCIL_FACE_FRONT_AND_BACK, depthStencilState.stencilReadMask);
-        m_cachedDynamicGraphicsState.stencilReadMask = depthStencilState.stencilReadMask;
-    }
-    if(!m_cachedDynamicGraphicsState.valid || m_cachedDynamicGraphicsState.stencilWriteMask != depthStencilState.stencilWriteMask){
-        m_context.deviceDispatch.vkCmdSetStencilWriteMask(commandBuffer, VK_STENCIL_FACE_FRONT_AND_BACK, depthStencilState.stencilWriteMask);
-        m_cachedDynamicGraphicsState.stencilWriteMask = depthStencilState.stencilWriteMask;
-    }
-    if(!m_cachedDynamicGraphicsState.valid || m_cachedDynamicGraphicsState.stencilRef != stencilRef){
-        m_context.deviceDispatch.vkCmdSetStencilReference(commandBuffer, VK_STENCIL_FACE_FRONT_AND_BACK, stencilRef);
-        m_cachedDynamicGraphicsState.stencilRef = stencilRef;
-    }
-    m_cachedDynamicGraphicsState.valid = true;
-}
-
-void CommandList::setGraphicsBlendConstantsIfChanged(const Color& blendConstantColor)noexcept{
-    if(!m_cachedDynamicGraphicsState.valid || !(m_cachedDynamicGraphicsState.blendConstantColor == blendConstantColor)){
-        const Array<f32, 4> blendConstants = {{ blendConstantColor.r, blendConstantColor.g, blendConstantColor.b, blendConstantColor.a }};
-        m_context.deviceDispatch.vkCmdSetBlendConstants(m_currentCmdBuf->m_cmdBuf, blendConstants.data());
-        m_cachedDynamicGraphicsState.blendConstantColor = blendConstantColor;
-    }
-}
-
-void CommandList::setGraphicsStencilReferenceIfChanged(const u8 stencilRef)noexcept{
-    if(!m_cachedDynamicGraphicsState.valid || m_cachedDynamicGraphicsState.stencilRef != stencilRef){
-        m_context.deviceDispatch.vkCmdSetStencilReference(m_currentCmdBuf->m_cmdBuf, VK_STENCIL_FACE_FRONT_AND_BACK, stencilRef);
-        m_cachedDynamicGraphicsState.stencilRef = stencilRef;
-    }
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 void CommandList::beginRenderPass(Framebuffer& framebuffer, const RenderPassParameters& params){
     constexpr TStringView s_OperationName = FOUNDATION_TEXT("begin render pass");
     if(!recordAndValidateCommandCapability(GpuQueueCapability::Graphics, s_OperationName))
@@ -191,6 +92,10 @@ void CommandList::beginRenderPass(Framebuffer& framebuffer, const RenderPassPara
     m_renderPassFramebuffer = &framebuffer;
 }
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 void CommandList::endRenderPass(){
     if(!publicCommandStateAccessible())
         return;
@@ -200,10 +105,6 @@ void CommandList::endRenderPass(){
         return;
     endActiveRenderPass();
 }
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 
 void CommandList::setGraphicsState(const GraphicsState& state){
     if(!recordAndValidateCommandCapability(GpuQueueCapability::Graphics, s_SetGraphicsStateOperation))
@@ -519,6 +420,10 @@ void CommandList::setScissorRect(const Rect& rect){
     m_context.deviceDispatch.vkCmdSetScissor(m_currentCmdBuf->m_cmdBuf, 0u, 1u, &scissor);
 }
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 void CommandList::draw(const DrawArguments& args){
     constexpr TStringView s_OperationName = FOUNDATION_TEXT("draw");
     if(args.vertexCount == 0 || args.instanceCount == 0)
@@ -542,6 +447,10 @@ void CommandList::drawIndexed(const DrawArguments& args){
 
     m_context.deviceDispatch.vkCmdDrawIndexed(m_currentCmdBuf->m_cmdBuf, args.vertexCount, args.instanceCount, args.startIndexLocation, static_cast<i32>(args.startVertexLocation), args.startInstanceLocation);
 }
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
 
 void CommandList::drawIndirect(u32 offsetBytes, u32 drawCount){
     constexpr TStringView s_OperationName = FOUNDATION_TEXT("draw indirect");
@@ -571,6 +480,59 @@ void CommandList::drawIndexedIndirect(u32 offsetBytes, u32 drawCount){
     retainResource(m_currentGraphicsState.indirectParams);
 }
 
+void CommandList::setRasterDynamicState(const RenderState& renderState, const Color& blendConstantColor, const u8 dynamicStencilRefValue)noexcept{
+    const RasterState& rasterState = renderState.rasterState;
+    const DepthStencilState& depthStencilState = renderState.depthStencilState;
+    const VkCommandBuffer commandBuffer = m_currentCmdBuf->m_cmdBuf;
+    const f32 depthBiasConstant = static_cast<f32>(rasterState.depthBias);
+    const u8 stencilRef = depthStencilState.dynamicStencilRef ? dynamicStencilRefValue : depthStencilState.stencilRefValue;
+
+    if(!m_cachedDynamicGraphicsState.staticDefaultsBound){
+        m_context.deviceDispatch.vkCmdSetLineWidth(commandBuffer, s_DefaultRasterLineWidth);
+        m_context.deviceDispatch.vkCmdSetDepthBounds(commandBuffer, 0.f, 1.f);
+        m_cachedDynamicGraphicsState.staticDefaultsBound = true;
+    }
+    if(!m_cachedDynamicGraphicsState.valid || m_cachedDynamicGraphicsState.depthBiasConstant != depthBiasConstant || m_cachedDynamicGraphicsState.depthBiasClamp != rasterState.depthBiasClamp || m_cachedDynamicGraphicsState.depthBiasSlope != rasterState.slopeScaledDepthBias){
+        m_context.deviceDispatch.vkCmdSetDepthBias(commandBuffer, depthBiasConstant, rasterState.depthBiasClamp, rasterState.slopeScaledDepthBias);
+        m_cachedDynamicGraphicsState.depthBiasConstant = depthBiasConstant;
+        m_cachedDynamicGraphicsState.depthBiasClamp = rasterState.depthBiasClamp;
+        m_cachedDynamicGraphicsState.depthBiasSlope = rasterState.slopeScaledDepthBias;
+    }
+    if(!m_cachedDynamicGraphicsState.valid || !(m_cachedDynamicGraphicsState.blendConstantColor == blendConstantColor)){
+        const Array<f32, 4> blendConstants = {{ blendConstantColor.r, blendConstantColor.g, blendConstantColor.b, blendConstantColor.a }};
+        m_context.deviceDispatch.vkCmdSetBlendConstants(commandBuffer, blendConstants.data());
+        m_cachedDynamicGraphicsState.blendConstantColor = blendConstantColor;
+    }
+    if(!m_cachedDynamicGraphicsState.valid || m_cachedDynamicGraphicsState.stencilReadMask != depthStencilState.stencilReadMask){
+        m_context.deviceDispatch.vkCmdSetStencilCompareMask(commandBuffer, VK_STENCIL_FACE_FRONT_AND_BACK, depthStencilState.stencilReadMask);
+        m_cachedDynamicGraphicsState.stencilReadMask = depthStencilState.stencilReadMask;
+    }
+    if(!m_cachedDynamicGraphicsState.valid || m_cachedDynamicGraphicsState.stencilWriteMask != depthStencilState.stencilWriteMask){
+        m_context.deviceDispatch.vkCmdSetStencilWriteMask(commandBuffer, VK_STENCIL_FACE_FRONT_AND_BACK, depthStencilState.stencilWriteMask);
+        m_cachedDynamicGraphicsState.stencilWriteMask = depthStencilState.stencilWriteMask;
+    }
+    if(!m_cachedDynamicGraphicsState.valid || m_cachedDynamicGraphicsState.stencilRef != stencilRef){
+        m_context.deviceDispatch.vkCmdSetStencilReference(commandBuffer, VK_STENCIL_FACE_FRONT_AND_BACK, stencilRef);
+        m_cachedDynamicGraphicsState.stencilRef = stencilRef;
+    }
+    m_cachedDynamicGraphicsState.valid = true;
+}
+
+void CommandList::setGraphicsBlendConstantsIfChanged(const Color& blendConstantColor)noexcept{
+    if(!m_cachedDynamicGraphicsState.valid || !(m_cachedDynamicGraphicsState.blendConstantColor == blendConstantColor)){
+        const Array<f32, 4> blendConstants = {{ blendConstantColor.r, blendConstantColor.g, blendConstantColor.b, blendConstantColor.a }};
+        m_context.deviceDispatch.vkCmdSetBlendConstants(m_currentCmdBuf->m_cmdBuf, blendConstants.data());
+        m_cachedDynamicGraphicsState.blendConstantColor = blendConstantColor;
+    }
+}
+
+void CommandList::setGraphicsStencilReferenceIfChanged(const u8 stencilRef)noexcept{
+    if(!m_cachedDynamicGraphicsState.valid || m_cachedDynamicGraphicsState.stencilRef != stencilRef){
+        m_context.deviceDispatch.vkCmdSetStencilReference(m_currentCmdBuf->m_cmdBuf, VK_STENCIL_FACE_FRONT_AND_BACK, stencilRef);
+        m_cachedDynamicGraphicsState.stencilRef = stencilRef;
+    }
+}
+
 void CommandList::setViewportState(const ViewportState& viewportState, const b8 updateViewport, const b8 updateScissor){
     if(updateViewport && !viewportState.viewports.empty()){
         const auto& vp = viewportState.viewports[0u];
@@ -596,14 +558,42 @@ void CommandList::setViewportState(const ViewportState& viewportState, const b8 
     }
 }
 
-b8 CommandList::beginDynamicRenderingDefault(Framebuffer& framebuffer){
-    FOUNDATION_ASSERT(framebuffer.m_framebufferInfo.width != 0u && framebuffer.m_framebufferInfo.height != 0u && framebuffer.m_framebufferInfo.arraySize != 0u);
-    if(framebuffer.m_defaultRenderingCacheState.load(MemoryOrder::acquire) == 2u){
-        m_context.deviceDispatch.vkCmdBeginRendering(m_currentCmdBuf->m_cmdBuf, &framebuffer.m_cachedDefaultRenderingInfo);
-        return true;
+void CommandList::bindVertexBuffersNative(const Span<const VertexBufferBinding> vertexBuffers)noexcept{
+    b8 alreadyAscending = true;
+    for(usize i = 1u; i < vertexBuffers.size(); ++i){
+        if(vertexBuffers[i].slot <= vertexBuffers[i - 1u].slot){
+            alreadyAscending = false;
+            break;
+        }
     }
-
-    return beginDynamicRendering(framebuffer, {});
+    const auto emitBindings = [&](const VertexBufferBinding* const orderedData, const usize orderedCount)noexcept{
+        usize startIndex = 0u;
+        while(startIndex < orderedCount){
+            const u32 firstSlot = orderedData[startIndex].slot;
+            Array<VkBuffer, s_MaxVertexAttributes> nativeBuffers;
+            Array<VkDeviceSize, s_MaxVertexAttributes> offsets;
+            u32 count = 0u;
+            while(startIndex + count < orderedCount && orderedData[startIndex + count].slot == firstSlot + count){
+                nativeBuffers[count] = orderedData[startIndex + count].buffer->m_buffer;
+                offsets[count] = orderedData[startIndex + count].offset;
+                ++count;
+            }
+            m_context.deviceDispatch.vkCmdBindVertexBuffers(m_currentCmdBuf->m_cmdBuf, firstSlot, count, nativeBuffers.data(), offsets.data());
+            startIndex += count;
+        }
+    };
+    if(alreadyAscending){
+        emitBindings(vertexBuffers.data(), vertexBuffers.size());
+        return;
+    }
+    FixedVector<VertexBufferBinding, s_MaxVertexAttributes> sortedBindings;
+    sortedBindings.resize(vertexBuffers.size());
+    for(usize i = 0u; i < vertexBuffers.size(); ++i)
+        sortedBindings.data()[i] = vertexBuffers[i];
+    Sort(sortedBindings.begin(), sortedBindings.end(), [](const VertexBufferBinding& lhs, const VertexBufferBinding& rhs)noexcept{
+        return lhs.slot < rhs.slot;
+    });
+    emitBindings(sortedBindings.data(), sortedBindings.size());
 }
 
 b8 CommandList::beginDynamicRendering(Framebuffer& framebuffer, const RenderPassParameters& params){
@@ -765,6 +755,16 @@ b8 CommandList::beginDynamicRendering(Framebuffer& framebuffer, const RenderPass
 
     m_context.deviceDispatch.vkCmdBeginRendering(m_currentCmdBuf->m_cmdBuf, &renderingInfo);
     return true;
+}
+
+b8 CommandList::beginDynamicRenderingDefault(Framebuffer& framebuffer){
+    FOUNDATION_ASSERT(framebuffer.m_framebufferInfo.width != 0u && framebuffer.m_framebufferInfo.height != 0u && framebuffer.m_framebufferInfo.arraySize != 0u);
+    if(framebuffer.m_defaultRenderingCacheState.load(MemoryOrder::acquire) == 2u){
+        m_context.deviceDispatch.vkCmdBeginRendering(m_currentCmdBuf->m_cmdBuf, &framebuffer.m_cachedDefaultRenderingInfo);
+        return true;
+    }
+
+    return beginDynamicRendering(framebuffer, {});
 }
 
 void CommandList::endDynamicRendering(){

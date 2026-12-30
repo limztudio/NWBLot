@@ -17,16 +17,94 @@ NWB_CORE_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void CpuTaskScheduler::waitJoinEpoch(const u32 expectedEpoch)noexcept{
-    for(u32 spin = 0u; spin < s_JoinSpinIterations; ++spin){
-        if(m_joinEpoch.load(MemoryOrder::relaxed) != expectedEpoch){
-            if(m_joinEpoch.load(MemoryOrder::acquire) != expectedEpoch)
-                return;
-        }
-        MachinePause(1);
+void CpuTaskScheduler::wait(const TaskHandle handle){
+    if(!handle.valid())
+        return;
+    if(handle.domainIdentity != m_domainIdentity)
+        throw RuntimeException("CPU task wait belongs to another scheduler");
+    Optional<ProfileMeasure> profile;
+    if(m_profileEnabled.load(MemoryOrder::relaxed))
+        profile.emplace(*this, CpuTaskProfileKind::HandleJoin, handle);
+    runWaitTaskLoop(handle);
+}
+
+void CpuTaskScheduler::wait(){
+    if(isExecuting())
+        throw RuntimeException("CPU task cannot wait for its entire scheduler");
+    Optional<ProfileMeasure> profile;
+    if(m_profileEnabled.load(MemoryOrder::relaxed))
+        profile.emplace(*this, CpuTaskProfileKind::SchedulerJoin);
+    else if(m_outstandingAtomic.load(MemoryOrder::acquire) == 0u && m_activeFastRanges.load(MemoryOrder::acquire) == 0u)
+        return;
+
+    runWaitSchedulerLoop();
+}
+
+void CpuTaskScheduler::drain()noexcept{
+    beginAbortAndNotifyNoexcept();
+    drainSchedulerNoexcept();
+}
+
+void CpuTaskScheduler::beginAbortAndNotifyNoexcept()noexcept{
+    WorkerWakePlan wakePlan;
+    b8 wakeJoiners = false;
+    {
+        NothrowScopedLock lock(m_mutex);
+        m_aborting = true;
+        m_abortingAtomic.store(true, MemoryOrder::release);
+        b8 madeReady = false;
+        b8 scopeCompleted = false;
+        b8 handleWaited = false;
+        cancelExternalTasksLocked(nullptr, madeReady, scopeCompleted, handleWaited);
+        takeWorkerWakePlanLocked(wakePlan);
+        wakeJoiners = publishJoinWakeLocked(true);
     }
-    while(m_joinEpoch.load(MemoryOrder::acquire) == expectedEpoch)
-        m_joinEpoch.wait(expectedEpoch, MemoryOrder::acquire);
+    notifyProgress(wakePlan, wakeJoiners);
+}
+
+void CpuTaskScheduler::runWaitSchedulerLoop(){
+    const b8 mainThread = isMainThread();
+    const ClaimPipeline pipeline{
+        .preferredScope = nullptr,
+        .stopOnCompleteHandle = nullptr,
+        .stopOnCompleteScope = nullptr,
+        .stopWhenNoOutstanding = true,
+        .mainThread = mainThread,
+        .executing = false,
+        .cooperative = false,
+        .allowPark = false,
+    };
+    ClaimedExecution claims[2];
+    u32 active = 0u;
+    for(;;){
+        if(!claims[active].hasWork()){
+            UniqueLock lock(m_mutex);
+            if(m_outstanding == 0u && m_activeFastRanges.load(MemoryOrder::acquire) == 0u)
+                return;
+            if(!claimNextLocked(nullptr, claims[active], CpuAffinity::Any, mainThread, false, false, 0u)){
+                do{
+                    const u32 epoch = m_joinEpoch.load(MemoryOrder::relaxed);
+                    ++m_joinWaiters;
+                    m_joinWaitersAtomic.store(m_joinWaiters, MemoryOrder::seq_cst);
+                    ScopeExit unregisterWaiter([this]()noexcept{
+                        m_joinWaitersAtomic.store(--m_joinWaiters, MemoryOrder::release);
+                    });
+                    if(m_activeFastRanges.load(MemoryOrder::seq_cst) == 0u && m_outstanding == 0u)
+                        return;
+                    lock.unlock();
+                    waitJoinEpoch(epoch);
+                    lock.lock();
+                    if(m_outstanding == 0u && m_activeFastRanges.load(MemoryOrder::acquire) == 0u)
+                        return;
+                }while(!claimNextLocked(nullptr, claims[active], CpuAffinity::Any, mainThread, false, false, 0u));
+            }
+        }
+        const u32 next = active ^ 1u;
+        claims[next].resetFast();
+        executeClaimed(claims[active], &claims[next], 0u, CpuAffinity::Any, &pipeline);
+        claims[active].resetFast();
+        active = next;
+    }
 }
 
 void CpuTaskScheduler::runWaitTaskLoop(const TaskHandle handle){
@@ -79,51 +157,6 @@ void CpuTaskScheduler::runWaitTaskLoop(const TaskHandle handle){
         const u32 next = active ^ 1u;
         claims[next].resetFast();
         executeClaimed(claims[active], &claims[next], workerIndex, affinity, &pipeline);
-        claims[active].resetFast();
-        active = next;
-    }
-}
-
-void CpuTaskScheduler::runWaitSchedulerLoop(){
-    const b8 mainThread = isMainThread();
-    const ClaimPipeline pipeline{
-        .preferredScope = nullptr,
-        .stopOnCompleteHandle = nullptr,
-        .stopOnCompleteScope = nullptr,
-        .stopWhenNoOutstanding = true,
-        .mainThread = mainThread,
-        .executing = false,
-        .cooperative = false,
-        .allowPark = false,
-    };
-    ClaimedExecution claims[2];
-    u32 active = 0u;
-    for(;;){
-        if(!claims[active].hasWork()){
-            UniqueLock lock(m_mutex);
-            if(m_outstanding == 0u && m_activeFastRanges.load(MemoryOrder::acquire) == 0u)
-                return;
-            if(!claimNextLocked(nullptr, claims[active], CpuAffinity::Any, mainThread, false, false, 0u)){
-                do{
-                    const u32 epoch = m_joinEpoch.load(MemoryOrder::relaxed);
-                    ++m_joinWaiters;
-                    m_joinWaitersAtomic.store(m_joinWaiters, MemoryOrder::seq_cst);
-                    ScopeExit unregisterWaiter([this]()noexcept{
-                        m_joinWaitersAtomic.store(--m_joinWaiters, MemoryOrder::release);
-                    });
-                    if(m_activeFastRanges.load(MemoryOrder::seq_cst) == 0u && m_outstanding == 0u)
-                        return;
-                    lock.unlock();
-                    waitJoinEpoch(epoch);
-                    lock.lock();
-                    if(m_outstanding == 0u && m_activeFastRanges.load(MemoryOrder::acquire) == 0u)
-                        return;
-                }while(!claimNextLocked(nullptr, claims[active], CpuAffinity::Any, mainThread, false, false, 0u));
-            }
-        }
-        const u32 next = active ^ 1u;
-        claims[next].resetFast();
-        executeClaimed(claims[active], &claims[next], 0u, CpuAffinity::Any, &pipeline);
         claims[active].resetFast();
         active = next;
     }
@@ -209,51 +242,6 @@ void CpuTaskScheduler::runWaitScopeLoop(CpuTaskScope& scope)noexcept(!Validate){
     }
 }
 
-void CpuTaskScheduler::beginAbortAndNotifyNoexcept()noexcept{
-    WorkerWakePlan wakePlan;
-    b8 wakeJoiners = false;
-    {
-        NothrowScopedLock lock(m_mutex);
-        m_aborting = true;
-        m_abortingAtomic.store(true, MemoryOrder::release);
-        b8 madeReady = false;
-        b8 scopeCompleted = false;
-        b8 handleWaited = false;
-        cancelExternalTasksLocked(nullptr, madeReady, scopeCompleted, handleWaited);
-        takeWorkerWakePlanLocked(wakePlan);
-        wakeJoiners = publishJoinWakeLocked(true);
-    }
-    notifyProgress(wakePlan, wakeJoiners);
-}
-
-void CpuTaskScheduler::wait(const TaskHandle handle){
-    if(!handle.valid())
-        return;
-    if(handle.domainIdentity != m_domainIdentity)
-        throw RuntimeException("CPU task wait belongs to another scheduler");
-    Optional<ProfileMeasure> profile;
-    if(m_profileEnabled.load(MemoryOrder::relaxed))
-        profile.emplace(*this, CpuTaskProfileKind::HandleJoin, handle);
-    runWaitTaskLoop(handle);
-}
-
-void CpuTaskScheduler::wait(){
-    if(isExecuting())
-        throw RuntimeException("CPU task cannot wait for its entire scheduler");
-    Optional<ProfileMeasure> profile;
-    if(m_profileEnabled.load(MemoryOrder::relaxed))
-        profile.emplace(*this, CpuTaskProfileKind::SchedulerJoin);
-    else if(m_outstandingAtomic.load(MemoryOrder::acquire) == 0u && m_activeFastRanges.load(MemoryOrder::acquire) == 0u)
-        return;
-
-    runWaitSchedulerLoop();
-}
-
-void CpuTaskScheduler::drain()noexcept{
-    beginAbortAndNotifyNoexcept();
-    drainSchedulerNoexcept();
-}
-
 void CpuTaskScheduler::drainSchedulerNoexcept()noexcept{
     if(m_outstandingAtomic.load(MemoryOrder::acquire) == 0u && m_activeFastRanges.load(MemoryOrder::acquire) == 0u)
         return;
@@ -264,6 +252,18 @@ void CpuTaskScheduler::drainScopeNoexcept(CpuTaskScope& scope)noexcept{
     if(scope.m_pending.load(MemoryOrder::acquire) == 0u)
         return;
     runWaitScopeLoop<false>(scope);
+}
+
+void CpuTaskScheduler::waitJoinEpoch(const u32 expectedEpoch)noexcept{
+    for(u32 spin = 0u; spin < s_JoinSpinIterations; ++spin){
+        if(m_joinEpoch.load(MemoryOrder::relaxed) != expectedEpoch){
+            if(m_joinEpoch.load(MemoryOrder::acquire) != expectedEpoch)
+                return;
+        }
+        MachinePause(1);
+    }
+    while(m_joinEpoch.load(MemoryOrder::acquire) == expectedEpoch)
+        m_joinEpoch.wait(expectedEpoch, MemoryOrder::acquire);
 }
 
 void CpuTaskScheduler::validateWaitLocked(const TaskHandle handle, const CpuTaskScope* const scope){

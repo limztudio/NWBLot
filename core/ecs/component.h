@@ -43,14 +43,14 @@ struct ComponentInstanceId{
     u32 slotIndex = Limit<u32>::s_Max;
     u32 generation = 0u;
 
+    inline constexpr b8 operator==(const ComponentInstanceId& other)const noexcept = default;
+    inline constexpr auto operator<=>(const ComponentInstanceId& other)const noexcept = default;
+
 
 public:
     [[nodiscard]] inline constexpr b8 valid()const noexcept{
         return generation != 0u && slotIndex != Limit<u32>::s_Max;
     }
-
-    inline constexpr b8 operator==(const ComponentInstanceId& other)const noexcept = default;
-    inline constexpr auto operator<=>(const ComponentInstanceId& other)const noexcept = default;
 };
 
 inline constexpr ComponentInstanceId s_InvalidComponentInstanceId{};
@@ -169,6 +169,8 @@ class ComponentPool<T> final : public IComponentPool{
 public:
     using ComponentType = T;
 
+
+public:
     explicit ComponentPool(Alloc::GlobalArena& arena)noexcept
         : m_sparse(arena)
         , m_dense(arena)
@@ -330,6 +332,8 @@ public:
 private:
     static constexpr u32 s_InvalidSlot = Limit<u32>::s_Max;
 
+
+private:
     struct HandleSlot{
         u32 denseIndex = ECSDetail::s_InvalidDenseIndex;
         u32 generation = 1u;
@@ -345,6 +349,23 @@ private:
         u32 count = 0u;
         u32 entityGeneration = 0u;
     };
+
+
+private:
+    template<typename Pool, typename Func>
+    static void ForEachForEntity(Pool& pool, EntityID entityId, Func& func){
+        const EntityList* const list = pool.findEntityList(entityId);
+        if(!list)
+            return;
+        u32 slotIndex = list->headSlot;
+        while(slotIndex != s_InvalidSlot){
+            const HandleSlot& slot = pool.m_slots[slotIndex];
+            const u32 nextSlot = slot.nextSlot;
+            const ComponentInstanceId id{ slotIndex, slot.generation };
+            func(id, pool.m_components[slot.denseIndex]);
+            slotIndex = nextSlot;
+        }
+    }
 
 
 public:
@@ -667,21 +688,6 @@ private:
     template<typename... Args>
     T& addUnchecked(EntityID entityId, Args&&... args){
         return emplaceWithId(entityId, Forward<Args>(args)...).second();
-    }
-
-    template<typename Pool, typename Func>
-    static void ForEachForEntity(Pool& pool, EntityID entityId, Func& func){
-        const EntityList* const list = pool.findEntityList(entityId);
-        if(!list)
-            return;
-        u32 slotIndex = list->headSlot;
-        while(slotIndex != s_InvalidSlot){
-            const HandleSlot& slot = pool.m_slots[slotIndex];
-            const u32 nextSlot = slot.nextSlot;
-            const ComponentInstanceId id{ slotIndex, slot.generation };
-            func(id, pool.m_components[slot.denseIndex]);
-            slotIndex = nextSlot;
-        }
     }
 
     [[nodiscard]] inline const EntityList* findEntityList(EntityID entityId)const noexcept{

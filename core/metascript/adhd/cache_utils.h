@@ -150,7 +150,7 @@ inline void WriteBinaryFileAtomic(
 
 class BinaryBufferWriter final{
 public:
-    explicit BinaryBufferWriter(MetaArena& arena)
+    explicit BinaryBufferWriter(MetaArena& arena)noexcept
         : m_bytes(arena)
     {}
 

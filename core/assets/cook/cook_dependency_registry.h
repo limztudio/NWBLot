@@ -92,6 +92,8 @@ private:
         NotNull<CookDependencyExtractFunction> extractDependencies;
     };
 
+
+private:
     using ExtractorLookup = CookDependencyMap<Name, NotNull<CookDependencyExtractFunction>>;
     using CategoryLookup = CookDependencyMap<Name, Name>;
     using DynamicExtractorVector = CookVector<DynamicExtractorEntry>;
@@ -105,7 +107,7 @@ public:
         , m_dynamicExtractors(arena)
         , m_defaultEntryText(arena)
     {}
-    CookDependencyRegistry(CookDependencyRegistry&& other)
+    CookDependencyRegistry(CookDependencyRegistry&& other)noexcept(IsNothrowMoveConstructible_V<ExtractorLookup> && IsNothrowMoveConstructible_V<CategoryLookup> && IsNothrowMoveConstructible_V<DynamicExtractorVector> && IsNothrowMoveConstructible_V<CookString>)
         : m_arena(other.m_arena)
         , m_lookup(Move(other.m_lookup))
         , m_categories(Move(other.m_categories))

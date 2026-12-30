@@ -104,6 +104,13 @@ u64 GpuTaskGraph::AllocateGenerationBlock(const u64 count)noexcept{
     return 0u;
 }
 
+void GpuTaskGraph::CompleteCanceledTaskCompletionBindings(const Span<const BoundTaskCompletion> bindings)noexcept{
+    for(const BoundTaskCompletion& entry : bindings){
+        if(!entry.schedulerAnchor.tryCompleteExternalTask(entry.completionTask, true))
+            NWB_LOGGER_WARNING(FOUNDATION_TEXT("GpuTaskGraph: Failed to cancel pending task completion binding"));
+    }
+}
+
 GpuTaskGraph::~GpuTaskGraph()noexcept(false){
     ScopeExit destroyReusableResources([this]()noexcept{
         destroyReusableStateSnapshots();
@@ -147,7 +154,6 @@ GpuTaskGraph::~GpuTaskGraph()noexcept(false){
     resetCompletion.markPayloadsDestroyed();
     resetCompletion.complete();
 }
-
 
 Expected<GpuTaskId> GpuTaskGraph::addTask(const GpuTaskDesc& desc, const GpuTaskCommandRequirements& commands){
     DeclarationMutationScope mutation(*this);
@@ -266,13 +272,6 @@ void GpuTaskGraph::takeTaskCompletionBindingsForPacketRange(
             if(!entry.schedulerAnchor.tryCompleteExternalTask(entry.completionTask, true))
                 NWB_LOGGER_WARNING(FOUNDATION_TEXT("GpuTaskGraph: Failed to cancel orphaned task completion binding"));
         }
-    }
-}
-
-void GpuTaskGraph::CompleteCanceledTaskCompletionBindings(const Span<const BoundTaskCompletion> bindings)noexcept{
-    for(const BoundTaskCompletion& entry : bindings){
-        if(!entry.schedulerAnchor.tryCompleteExternalTask(entry.completionTask, true))
-            NWB_LOGGER_WARNING(FOUNDATION_TEXT("GpuTaskGraph: Failed to cancel pending task completion binding"));
     }
 }
 

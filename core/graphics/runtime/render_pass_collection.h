@@ -28,11 +28,13 @@ public:
 
 
 public:
-    explicit RenderPassCollection(Alloc::GlobalArena& arena);
+    explicit RenderPassCollection(Alloc::GlobalArena& arena)noexcept;
 
+
+public:
     void addToBack(IRenderPass& pass, u32 width, u32 height, u32 samples);
     void remove(IRenderPass& pass);
-    void clear();
+    void clear()noexcept;
     void invalidateResources();
     [[nodiscard]] b8 validateResources(u32 width, u32 height, u32 samples);
     void backBufferResizing();

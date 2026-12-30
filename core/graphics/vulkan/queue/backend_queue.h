@@ -137,7 +137,7 @@ private:
 
 
     public:
-        WorkerCommandArena(Alloc::GlobalArena& arena, const u64 workerDomain, const u32 workerIndex)
+        WorkerCommandArena(Alloc::GlobalArena& arena, const u64 workerDomain, const u32 workerIndex)noexcept
             : recordingWorkerDomain(workerDomain)
             , recordingWorkerIndex(workerIndex)
             , commandBuffersPool(arena)

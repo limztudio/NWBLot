@@ -41,8 +41,12 @@ class DescriptorBufferAllocationState final : NoCopy{
 private:
     struct FreeRange{ u32 offsetBytes = 0u; u32 sizeBytes = 0u; };
 
+
 public:
     explicit DescriptorBufferAllocationState(Alloc::GlobalArena& arena)noexcept : m_freeRanges(arena), m_liveAllocations(arena){}
+
+
+public:
     [[nodiscard]] Expected<DescriptorBufferSegment> allocate(DescriptorBufferSegmentKind::Enum kind, u32 sizeBytes, u32 alignmentBytes, u64 storageIdentity, u32 capacityBytes, void* mappedMemory);
     void free(const DescriptorBufferSegment& segment, u64 storageIdentity, u32 capacityBytes);
     [[nodiscard]] b8 isLive(const DescriptorBufferSegment& segment, DescriptorBufferSegmentKind::Enum expectedKind, u64 storageIdentity, u32 capacityBytes)const noexcept;
@@ -50,6 +54,7 @@ public:
     [[nodiscard]] u32 writableOffsetBytes()const noexcept{ return m_writableOffsetBytes; }
     void resetOffset()noexcept{ m_writableOffsetBytes = 0u; }
     void clearAllocations()noexcept;
+
 
 private:
     u32 m_writableOffsetBytes = 0u;

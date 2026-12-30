@@ -22,106 +22,6 @@ Expected<void*> Device::mapBuffer(Buffer& buffer, const CpuAccessMode::Enum requ
     return mapBufferInternal(buffer, requestedAccess, 0u, VK_WHOLE_SIZE);
 }
 
-Expected<void*> Device::mapBufferInternal(Buffer& buffer, const CpuAccessMode::Enum requestedAccess, const u64 invalidateOffsetBytes, const u64 invalidateSizeBytes){
-    if(requestedAccess != CpuAccessMode::Read && requestedAccess != CpuAccessMode::Write){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to map buffer: invalid CPU access mode"));
-        return MakeUnexpected(Failure{});
-    }
-
-    if(&buffer.m_context != &m_context || &buffer.m_allocator != &m_allocator){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to map buffer: buffer belongs to another device"));
-        return MakeUnexpected(Failure{});
-    }
-    if(!buffer.m_managed){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to map buffer: native buffer memory is not managed by this device"));
-        return MakeUnexpected(Failure{});
-    }
-    if(buffer.m_buffer == VK_NULL_HANDLE){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to map buffer: native buffer is null"));
-        return MakeUnexpected(Failure{});
-    }
-    const auto effectiveAccess = VulkanDetail::TryResolveBufferCpuAccess(buffer.m_creationDesc.cpuAccess);
-    if(!effectiveAccess || *effectiveAccess == CpuAccessMode::None){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to map buffer: buffer was created without CPU access"));
-        return MakeUnexpected(Failure{});
-    }
-    if(requestedAccess != *effectiveAccess){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to map buffer: requested access does not match the buffer CPU access"));
-        return MakeUnexpected(Failure{});
-    }
-
-    NothrowScopedLock resourceLock(buffer.m_memoryBindingMutex);
-    if(buffer.m_creationDesc.isVirtual){
-        if(!buffer.m_boundHeap || buffer.m_heapBindingRange.size == 0u || !buffer.m_mappedMemory){
-            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to map buffer: virtual buffer has no mapped heap binding"));
-            return MakeUnexpected(Failure{});
-        }
-
-        Heap& heap = *buffer.m_boundHeap.get();
-        ScopedLock heapLock(heap.m_bindingMutex);
-        if(&heap.m_context != &m_context || &heap.m_allocator != &m_allocator || !heap.m_allocation || !heap.m_mappedMemory || !VulkanDetail::IsBufferHeapTypeCompatible(buffer.m_creationDesc.cpuAccess, heap.m_desc.type)){
-            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to map buffer: virtual buffer heap binding is invalid"));
-            return MakeUnexpected(Failure{});
-        }
-
-        if(*effectiveAccess == CpuAccessMode::Read && invalidateSizeBytes != 0u){
-            u64 heapInvalidateOffset = buffer.m_heapBindingRange.localOffset;
-            u64 heapInvalidateSize = buffer.m_heapBindingRange.size;
-            if(invalidateSizeBytes != VK_WHOLE_SIZE){
-                if(invalidateOffsetBytes > buffer.m_heapBindingRange.size || invalidateSizeBytes > buffer.m_heapBindingRange.size - invalidateOffsetBytes){
-                    NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to invalidate readback heap mapping: requested byte range exceeds binding size"));
-                    return MakeUnexpected(Failure{});
-                }
-                heapInvalidateOffset += invalidateOffsetBytes;
-                heapInvalidateSize = invalidateSizeBytes;
-            }
-            const VkResult res = m_allocator.invalidateHeapMemory(heap, heapInvalidateOffset, heapInvalidateSize);
-            if(res != VK_SUCCESS){
-                NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to invalidate readback heap mapping: {}"), ResultToString(res));
-                return MakeUnexpected(Failure{});
-            }
-        }
-        return buffer.m_mappedMemory;
-    }
-
-    if(buffer.m_allocation == nullptr){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to map buffer: buffer has no allocation"));
-        return MakeUnexpected(Failure{});
-    }
-
-    auto invalidateReadRange = [&]() -> b8{
-        if(*effectiveAccess != CpuAccessMode::Read || invalidateSizeBytes == 0u)
-            return true;
-
-        const VkResult res = m_allocator.invalidateBufferMemory(buffer, invalidateOffsetBytes, invalidateSizeBytes);
-        if(res != VK_SUCCESS){
-            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to invalidate readback buffer mapping: {}"), ResultToString(res));
-            return false;
-        }
-        return true;
-    };
-
-    if(buffer.m_mappedMemory){
-        if(!invalidateReadRange())
-            return MakeUnexpected(Failure{});
-        return buffer.m_mappedMemory;
-    }
-
-    const auto data = m_allocator.mapBufferMemory(buffer);
-    if(!data){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to map buffer memory: {}"), ResultToString(data.error()));
-        return MakeUnexpected(Failure{});
-    }
-
-    buffer.m_mappedMemory = *data;
-    if(!invalidateReadRange()){
-        m_allocator.unmapBufferMemory(buffer);
-        buffer.m_mappedMemory = nullptr;
-        return MakeUnexpected(Failure{});
-    }
-    return *data;
-}
-
 void Device::unmapBuffer(Buffer& buffer){
     if(&buffer.m_context != &m_context || &buffer.m_allocator != &m_allocator){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to unmap buffer: buffer belongs to another device"));
@@ -166,54 +66,6 @@ void Device::unmapBuffer(Buffer& buffer){
         buffer.m_allocator.unmapBufferMemory(buffer);
         buffer.m_mappedMemory = nullptr;
     }
-}
-
-b8 Device::readMappedBufferBytes(Buffer& buffer, void* const outData, const usize byteSize, const u64 srcOffsetBytes){
-    const u64 bufferByteSize = buffer.getDescription().byteSize;
-    if(srcOffsetBytes > bufferByteSize || byteSize > bufferByteSize - srcOffsetBytes){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to read mapped buffer: requested byte range exceeds buffer size"));
-        return false;
-    }
-    if(byteSize > 0u && !outData){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to read mapped buffer: output destination is null"));
-        return false;
-    }
-
-    const Expected<void*> mapped = mapBufferInternal(buffer, CpuAccessMode::Read, srcOffsetBytes, static_cast<u64>(byteSize));
-    if(!mapped)
-        return false;
-    if(!*mapped){
-        unmapBuffer(buffer);
-        return false;
-    }
-    if(byteSize > 0u)
-        FOUNDATION_MEMCPY(outData, byteSize, static_cast<const u8*>(*mapped) + srcOffsetBytes, byteSize);
-    unmapBuffer(buffer);
-    return true;
-}
-
-b8 Device::writeMappedBufferBytes(Buffer& buffer, const void* const data, const usize byteSize, const u64 dstOffsetBytes){
-    const u64 bufferByteSize = buffer.getDescription().byteSize;
-    if(dstOffsetBytes > bufferByteSize || byteSize > bufferByteSize - dstOffsetBytes){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to write mapped buffer: requested byte range exceeds buffer size"));
-        return false;
-    }
-    if(byteSize > 0u && !data){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to write mapped buffer: input source is null"));
-        return false;
-    }
-
-    const Expected<void*> mapped = mapBufferInternal(buffer, CpuAccessMode::Write, dstOffsetBytes, static_cast<u64>(byteSize));
-    if(!mapped)
-        return false;
-    if(!*mapped){
-        unmapBuffer(buffer);
-        return false;
-    }
-    if(byteSize > 0u)
-        FOUNDATION_MEMCPY(static_cast<u8*>(*mapped) + dstOffsetBytes, byteSize, data, byteSize);
-    unmapBuffer(buffer);
-    return true;
 }
 
 Expected<MemoryRequirements> Device::getBufferMemoryRequirements(Buffer& buffer){
@@ -377,6 +229,154 @@ b8 Device::isBufferReadyForGpuUse(Buffer* bufferResource, const VkBufferUsageFla
     Heap& heap = *buffer.m_boundHeap.get();
     NothrowScopedLock heapLock(heap.m_bindingMutex);
     return &heap.m_context == &m_context && &heap.m_allocator == &m_allocator && heap.m_allocation != nullptr && heap.m_memory != VK_NULL_HANDLE;
+}
+
+b8 Device::readMappedBufferBytes(Buffer& buffer, void* const outData, const usize byteSize, const u64 srcOffsetBytes){
+    const u64 bufferByteSize = buffer.getDescription().byteSize;
+    if(srcOffsetBytes > bufferByteSize || byteSize > bufferByteSize - srcOffsetBytes){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to read mapped buffer: requested byte range exceeds buffer size"));
+        return false;
+    }
+    if(byteSize > 0u && !outData){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to read mapped buffer: output destination is null"));
+        return false;
+    }
+
+    const Expected<void*> mapped = mapBufferInternal(buffer, CpuAccessMode::Read, srcOffsetBytes, static_cast<u64>(byteSize));
+    if(!mapped)
+        return false;
+    if(!*mapped){
+        unmapBuffer(buffer);
+        return false;
+    }
+    if(byteSize > 0u)
+        FOUNDATION_MEMCPY(outData, byteSize, static_cast<const u8*>(*mapped) + srcOffsetBytes, byteSize);
+    unmapBuffer(buffer);
+    return true;
+}
+
+b8 Device::writeMappedBufferBytes(Buffer& buffer, const void* const data, const usize byteSize, const u64 dstOffsetBytes){
+    const u64 bufferByteSize = buffer.getDescription().byteSize;
+    if(dstOffsetBytes > bufferByteSize || byteSize > bufferByteSize - dstOffsetBytes){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to write mapped buffer: requested byte range exceeds buffer size"));
+        return false;
+    }
+    if(byteSize > 0u && !data){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to write mapped buffer: input source is null"));
+        return false;
+    }
+
+    const Expected<void*> mapped = mapBufferInternal(buffer, CpuAccessMode::Write, dstOffsetBytes, static_cast<u64>(byteSize));
+    if(!mapped)
+        return false;
+    if(!*mapped){
+        unmapBuffer(buffer);
+        return false;
+    }
+    if(byteSize > 0u)
+        FOUNDATION_MEMCPY(static_cast<u8*>(*mapped) + dstOffsetBytes, byteSize, data, byteSize);
+    unmapBuffer(buffer);
+    return true;
+}
+
+Expected<void*> Device::mapBufferInternal(Buffer& buffer, const CpuAccessMode::Enum requestedAccess, const u64 invalidateOffsetBytes, const u64 invalidateSizeBytes){
+    if(requestedAccess != CpuAccessMode::Read && requestedAccess != CpuAccessMode::Write){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to map buffer: invalid CPU access mode"));
+        return MakeUnexpected(Failure{});
+    }
+
+    if(&buffer.m_context != &m_context || &buffer.m_allocator != &m_allocator){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to map buffer: buffer belongs to another device"));
+        return MakeUnexpected(Failure{});
+    }
+    if(!buffer.m_managed){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to map buffer: native buffer memory is not managed by this device"));
+        return MakeUnexpected(Failure{});
+    }
+    if(buffer.m_buffer == VK_NULL_HANDLE){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to map buffer: native buffer is null"));
+        return MakeUnexpected(Failure{});
+    }
+    const auto effectiveAccess = VulkanDetail::TryResolveBufferCpuAccess(buffer.m_creationDesc.cpuAccess);
+    if(!effectiveAccess || *effectiveAccess == CpuAccessMode::None){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to map buffer: buffer was created without CPU access"));
+        return MakeUnexpected(Failure{});
+    }
+    if(requestedAccess != *effectiveAccess){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to map buffer: requested access does not match the buffer CPU access"));
+        return MakeUnexpected(Failure{});
+    }
+
+    NothrowScopedLock resourceLock(buffer.m_memoryBindingMutex);
+    if(buffer.m_creationDesc.isVirtual){
+        if(!buffer.m_boundHeap || buffer.m_heapBindingRange.size == 0u || !buffer.m_mappedMemory){
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to map buffer: virtual buffer has no mapped heap binding"));
+            return MakeUnexpected(Failure{});
+        }
+
+        Heap& heap = *buffer.m_boundHeap.get();
+        ScopedLock heapLock(heap.m_bindingMutex);
+        if(&heap.m_context != &m_context || &heap.m_allocator != &m_allocator || !heap.m_allocation || !heap.m_mappedMemory || !VulkanDetail::IsBufferHeapTypeCompatible(buffer.m_creationDesc.cpuAccess, heap.m_desc.type)){
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to map buffer: virtual buffer heap binding is invalid"));
+            return MakeUnexpected(Failure{});
+        }
+
+        if(*effectiveAccess == CpuAccessMode::Read && invalidateSizeBytes != 0u){
+            u64 heapInvalidateOffset = buffer.m_heapBindingRange.localOffset;
+            u64 heapInvalidateSize = buffer.m_heapBindingRange.size;
+            if(invalidateSizeBytes != VK_WHOLE_SIZE){
+                if(invalidateOffsetBytes > buffer.m_heapBindingRange.size || invalidateSizeBytes > buffer.m_heapBindingRange.size - invalidateOffsetBytes){
+                    NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to invalidate readback heap mapping: requested byte range exceeds binding size"));
+                    return MakeUnexpected(Failure{});
+                }
+                heapInvalidateOffset += invalidateOffsetBytes;
+                heapInvalidateSize = invalidateSizeBytes;
+            }
+            const VkResult res = m_allocator.invalidateHeapMemory(heap, heapInvalidateOffset, heapInvalidateSize);
+            if(res != VK_SUCCESS){
+                NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to invalidate readback heap mapping: {}"), ResultToString(res));
+                return MakeUnexpected(Failure{});
+            }
+        }
+        return buffer.m_mappedMemory;
+    }
+
+    if(buffer.m_allocation == nullptr){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to map buffer: buffer has no allocation"));
+        return MakeUnexpected(Failure{});
+    }
+
+    auto invalidateReadRange = [&]() -> b8{
+        if(*effectiveAccess != CpuAccessMode::Read || invalidateSizeBytes == 0u)
+            return true;
+
+        const VkResult res = m_allocator.invalidateBufferMemory(buffer, invalidateOffsetBytes, invalidateSizeBytes);
+        if(res != VK_SUCCESS){
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to invalidate readback buffer mapping: {}"), ResultToString(res));
+            return false;
+        }
+        return true;
+    };
+
+    if(buffer.m_mappedMemory){
+        if(!invalidateReadRange())
+            return MakeUnexpected(Failure{});
+        return buffer.m_mappedMemory;
+    }
+
+    const auto data = m_allocator.mapBufferMemory(buffer);
+    if(!data){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to map buffer memory: {}"), ResultToString(data.error()));
+        return MakeUnexpected(Failure{});
+    }
+
+    buffer.m_mappedMemory = *data;
+    if(!invalidateReadRange()){
+        m_allocator.unmapBufferMemory(buffer);
+        buffer.m_mappedMemory = nullptr;
+        return MakeUnexpected(Failure{});
+    }
+    return *data;
 }
 
 Expected<VulkanDetail::HeapBindingRange> Device::validateHeapMemoryBinding(

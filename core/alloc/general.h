@@ -33,6 +33,8 @@ public:
 public:
     static inline constexpr Name s_DefaultAllocationLog{ "core/alloc/global" };
 
+
+public:
     explicit GlobalArena(const Name& allocationLog = s_DefaultAllocationLog)
         : Base(allocationLog, ArenaMemoryReservation::FollowsUsage)
     {}

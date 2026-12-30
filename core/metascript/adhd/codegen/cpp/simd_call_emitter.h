@@ -20,7 +20,11 @@ NWB_ADHD_BEGIN
 class SimdCallEmitter final{
 public:
     explicit SimdCallEmitter(const SourceEmitter& emitter)noexcept : m_emitter(emitter){}
+
+
+public:
     [[nodiscard]] b8 tryEmit(MString& out, const Expr& expr, MStringView simdType)const;
+
 
 private:
     const SourceEmitter& m_emitter;

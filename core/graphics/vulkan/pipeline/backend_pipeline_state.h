@@ -80,7 +80,7 @@ class GraphicsPipeline final : public RefCounter<GraphicsResource>, public Pipel
 
 public:
     GraphicsPipeline(const VulkanContext& context)noexcept;
-    ~GraphicsPipeline()noexcept;
+    virtual ~GraphicsPipeline()noexcept override;
 
 
 public:
@@ -89,7 +89,7 @@ public:
     [[nodiscard]] u16 getDeviceGeneration()const noexcept{ return m_context.deviceGeneration; }
 
     [[nodiscard]] const FramebufferInfo& getFramebufferInfo()const noexcept{ return m_framebufferInfo; }
-    Object getNativeHandle(ObjectType objectType)noexcept;
+    [[nodiscard]] virtual Object getNativeHandle(ObjectType objectType)noexcept override;
 
 
 private:
@@ -111,14 +111,14 @@ class ComputePipeline final : public RefCounter<GraphicsResource>, public Pipeli
 
 public:
     ComputePipeline(const VulkanContext& context)noexcept;
-    ~ComputePipeline()noexcept;
+    virtual ~ComputePipeline()noexcept override;
 
 
 public:
     [[nodiscard]] const ComputePipelineDesc& getDescription()const noexcept{ return m_desc; }
 
     [[nodiscard]] u16 getDeviceGeneration()const noexcept{ return m_context.deviceGeneration; }
-    Object getNativeHandle(ObjectType objectType)noexcept;
+    [[nodiscard]] virtual Object getNativeHandle(ObjectType objectType)noexcept override;
 
 
 private:
@@ -139,7 +139,7 @@ class MeshletPipeline final : public RefCounter<GraphicsResource>, public Pipeli
 
 public:
     MeshletPipeline(const VulkanContext& context)noexcept;
-    ~MeshletPipeline()noexcept;
+    virtual ~MeshletPipeline()noexcept override;
 
 
 public:
@@ -148,7 +148,7 @@ public:
     [[nodiscard]] u16 getDeviceGeneration()const noexcept{ return m_context.deviceGeneration; }
 
     [[nodiscard]] const FramebufferInfo& getFramebufferInfo()const noexcept{ return m_framebufferInfo; }
-    Object getNativeHandle(ObjectType objectType)noexcept;
+    [[nodiscard]] virtual Object getNativeHandle(ObjectType objectType)noexcept override;
 
 
 private:

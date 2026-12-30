@@ -54,6 +54,11 @@ protected:
 
 template<typename Arena>
 class ArenaBaseT : public ArenaBase{
+public:
+    using ArenaBase::allocate;
+    using ArenaBase::deallocate;
+
+
 protected:
     explicit ArenaBaseT(const Name& allocationLog, const ArenaMemoryReservation::Enum reservation = ArenaMemoryReservation::Separate, const b8 deferAttach = false)
         : ArenaBase(allocationLog, reservation, deferAttach)
@@ -62,9 +67,6 @@ protected:
 
 
 public:
-    using ArenaBase::allocate;
-    using ArenaBase::deallocate;
-
     template<typename T>
     [[nodiscard]] FOUNDATION_INLINE T* allocate(usize count)noexcept(noexcept(::AllocateArenaTyped<T>(DeclVal<Arena&>(), count))){
         if constexpr(requires{ Arena::s_MaxAlignSize; })

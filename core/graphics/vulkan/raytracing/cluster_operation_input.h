@@ -25,17 +25,20 @@ namespace VulkanDetail{
 
 class ClusterOperationInput final{
 public:
-    VkClusterAccelerationStructureInputInfoNV info = {};
-    VkClusterAccelerationStructureMoveObjectsInputNV move = {};
-    VkClusterAccelerationStructureTriangleClusterInputNV cluster = {};
-    VkClusterAccelerationStructureClustersBottomLevelInputNV blas = {};
+    [[nodiscard]] static Optional<TStringView> ValidateParams(const VulkanContext& context, const RayTracingClusterOperationParams& params)noexcept;
+    [[nodiscard]] static Expected<ClusterOperationInput> Build(const RayTracingClusterOperationParams& params, TStringView operationName);
+    [[nodiscard]] static Optional<TStringView> ValidateClusterLimits(const VulkanContext& context, const RayTracingClusterOperationParams& params, VkFormat vertexFormat)noexcept;
 
 
 public:
     [[nodiscard]] VkClusterAccelerationStructureInputInfoNV nativeInfo()noexcept;
-    [[nodiscard]] static Optional<TStringView> ValidateParams(const VulkanContext& context, const RayTracingClusterOperationParams& params)noexcept;
-    [[nodiscard]] static Expected<ClusterOperationInput> Build(const RayTracingClusterOperationParams& params, TStringView operationName);
-    [[nodiscard]] static Optional<TStringView> ValidateClusterLimits(const VulkanContext& context, const RayTracingClusterOperationParams& params, VkFormat vertexFormat)noexcept;
+
+
+public:
+    VkClusterAccelerationStructureInputInfoNV info = {};
+    VkClusterAccelerationStructureMoveObjectsInputNV move = {};
+    VkClusterAccelerationStructureTriangleClusterInputNV cluster = {};
+    VkClusterAccelerationStructureClustersBottomLevelInputNV blas = {};
 };
 
 

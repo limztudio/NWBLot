@@ -77,7 +77,7 @@ template<typename T>
     return FindParsedMetadataExtension<T>(name, parsed) != nullptr;
 }
 
-[[nodiscard]] inline usize CookBucketSize(const ParsedAssetMetadata& parsed, const Name& type){
+[[nodiscard]] inline usize CookBucketSize(const ParsedAssetMetadata& parsed, const Name& type)noexcept{
     const auto* bucket = parsed.entryRegistry.find(type);
     return bucket ? bucket->size() : 0u;
 }

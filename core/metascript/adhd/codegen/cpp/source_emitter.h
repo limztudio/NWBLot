@@ -25,6 +25,95 @@ NWB_ADHD_BEGIN
 
 
 class SourceEmitter final{
+    friend class SimdConstructorEmitter;
+    friend class SimdEmissionFragments;
+    friend class SimdBinaryEmitter;
+    friend class SimdCallEmitter;
+    friend class SimdStorageEmitter;
+    friend class SimdLogicEmitter;
+    friend class BuiltinCallEmitter;
+    friend class ParallelStatementEmitter;
+    friend class SwitchStatementEmitter;
+    friend class ConstructorArgumentEmitter;
+
+
+public:
+    struct CpuRunnerEmitKind{
+        enum Enum : u8{
+            DeclRunCpu,
+            DefRunCpu,
+            DefRunCpuImpl,
+        };
+    };
+    struct CpuAtomicOp{
+        enum Enum : u8{
+            None,
+            Add,
+            Mul,
+            And,
+            Or,
+            Xor,
+            Exchange,
+            Min,
+            Max,
+            CompareExchange,
+        };
+    };
+    struct ActiveGpuComputeScopeEntry final{
+        const Stmt* localDecl = nullptr;
+        const FieldDecl* fieldDecl = nullptr;
+        MStringView paramName;
+        MString boundVarName;
+    };
+
+    enum class CpuHandleSource : u8{
+        Mirror,
+        Slot,
+    };
+
+    struct SuppressLineDirectivesScope final : NoCopy{
+    private:
+        const SourceEmitter& m_self;
+
+
+    public:
+        explicit SuppressLineDirectivesScope(const SourceEmitter& self)noexcept
+            : m_self(self)
+        {
+            ++m_self.m_suppressLineDirectivesDepth;
+        }
+        ~SuppressLineDirectivesScope()noexcept{
+            --m_self.m_suppressLineDirectivesDepth;
+        }
+    };
+
+
+private:
+    struct CpuRunnerEmitScope;
+
+
+private:
+    static constexpr u8 s_SuppressDirectSimdReg = 1u << 6u;
+
+
+public:
+    [[nodiscard]] static CpuAtomicOp::Enum TryClassifyCpuAtomicOp(MStringView opName)noexcept;
+
+
+private:
+    static void EmitCpuAtomicBody(
+        MString& out,
+        CpuAtomicOp::Enum op,
+        MStringView destVar,
+        MStringView elemType,
+        MStringView valExpr,
+        MStringView cmpExpr,
+        MStringView parallelCond,
+        b8 isConstexprParallel,
+        MStringView prevOutVar
+    );
+
+
 public:
     SourceEmitter(MetaArena& arena, const SymbolTable& symbols)noexcept
         : m_arena(arena)
@@ -72,34 +161,7 @@ public:
 
     void emitSynthesizedNoexceptClauses(MString& out, Span<const NoexceptClause> clauses)const;
     void emitOutOfClassCallable(MString& out, const ClassDecl* ownerClass, const MethodDecl& callable, b8 emitBody, b8 emitInlineKeyword, b8 includeTemplateDefaults = false)const;
-    struct CpuRunnerEmitKind{
-        enum Enum : u8{
-            DeclRunCpu,
-            DefRunCpu,
-            DefRunCpuImpl,
-        };
-    };
-    struct CpuAtomicOp{
-        enum Enum : u8{
-            None,
-            Add,
-            Mul,
-            And,
-            Or,
-            Xor,
-            Exchange,
-            Min,
-            Max,
-            CompareExchange,
-        };
-    };
-    [[nodiscard]] static CpuAtomicOp::Enum TryClassifyCpuAtomicOp(MStringView opName)noexcept;
-    struct ActiveGpuComputeScopeEntry final{
-        const Stmt* localDecl = nullptr;
-        const FieldDecl* fieldDecl = nullptr;
-        MStringView paramName;
-        MString boundVarName;
-    };
+
     [[nodiscard]] b8 isDualIndirectBuffer(const Expr* ibArg)const noexcept;
     void emitCpuBindlessHandleResolveCpp(
         MString& out,
@@ -110,10 +172,7 @@ public:
         MStringView allowMutCond,
         MStringView isParallelExpr
     )const;
-    enum class CpuHandleSource : u8{
-        Mirror,
-        Slot,
-    };
+
     void emitCpuQualifiedElementCpp(MString& out, const TypeRef& elemType, MStringView allowMutCond)const;
     void emitCpuTextureTypeCpp(MString& out, GpuHandleKind::Enum kind, const TypeRef& elemType, b8 resolver = false)const;
     void emitCpuHandleValueCpp(
@@ -142,33 +201,6 @@ public:
     void resetLineTrackingToGenerated(MString& out)const{
         m_lineTracker.resetToGenerated(out);
     }
-
-    struct SuppressLineDirectivesScope final : NoCopy{
-        explicit SuppressLineDirectivesScope(const SourceEmitter& self)noexcept
-            : m_self(self)
-        {
-            ++m_self.m_suppressLineDirectivesDepth;
-        }
-        ~SuppressLineDirectivesScope()noexcept{
-            --m_self.m_suppressLineDirectivesDepth;
-        }
-
-    private:
-        const SourceEmitter& m_self;
-    };
-
-
-private:
-    friend class SimdConstructorEmitter;
-    friend class SimdEmissionFragments;
-    friend class SimdBinaryEmitter;
-    friend class SimdCallEmitter;
-    friend class SimdStorageEmitter;
-    friend class SimdLogicEmitter;
-    friend class BuiltinCallEmitter;
-    friend class ParallelStatementEmitter;
-    friend class SwitchStatementEmitter;
-    friend class ConstructorArgumentEmitter;
 
 
 private:
@@ -199,28 +231,24 @@ private:
     [[nodiscard]] b8 tryEmitSimdRegisterCall(MString& out, MStringView callee, const Expr& expr)const;
     [[nodiscard]] b8 tryEmitFusedSimdLogicChain(MString& out, const Expr& expr, b8 omitOuterBinaryParens)const;
     void emitHoistedGroupSharedVarDecl(MString& out, const Stmt& stmt, MStringView remappedName, u32 indent)const;
-    static void EmitCpuAtomicBody(
-        MString& out,
-        CpuAtomicOp::Enum op,
-        MStringView destVar,
-        MStringView elemType,
-        MStringView valExpr,
-        MStringView cmpExpr,
-        MStringView parallelCond,
-        b8 isConstexprParallel,
-        MStringView prevOutVar
-    );
 
-    static constexpr u8 s_SuppressDirectSimdReg = 1u << 6u;
+
+private:
+    [[nodiscard]] Span<const Stmt* const> activeLocalVarDecls()const noexcept{
+        return Span<const Stmt* const>(m_activeLocalVarDecls.data(), m_activeLocalVarDecls.size());
+    }
+
+
+private:
+    [[nodiscard]] b8 collectCpuRunnerHelpers(const MethodDecl& kernel, const ClassDecl* ownerPipeline, MVector<CpuRunnerHelperSpec>& outHelpers)const noexcept;
+    [[nodiscard]] b8 instantiatedStatementsNeedScratchArena(Span<const Stmt* const> statements)const;
+    [[nodiscard]] b8 instantiatedExprNeedsScratchArena(const Expr* expr)const;
 
 
 private:
     MetaArena& m_arena;
     const SymbolTable& m_symbols;
     CppTypeEmitter m_typeEmitter;
-    [[nodiscard]] Span<const Stmt* const> activeLocalVarDecls()const noexcept{
-        return Span<const Stmt* const>(m_activeLocalVarDecls.data(), m_activeLocalVarDecls.size());
-    }
 
 
 private:
@@ -249,10 +277,7 @@ private:
     mutable const HashMap<const Expr*, MString, MetaArena>* m_noexceptSubexprSubstitutions = nullptr;
     mutable const Expr* m_wrappedAssignOwnerSubExpr = nullptr;
     mutable MStringView m_wrappedAssignOwnerSubName;
-    struct CpuRunnerEmitScope;
-    [[nodiscard]] b8 collectCpuRunnerHelpers(const MethodDecl& kernel, const ClassDecl* ownerPipeline, MVector<CpuRunnerHelperSpec>& outHelpers)const noexcept;
-    [[nodiscard]] b8 instantiatedStatementsNeedScratchArena(Span<const Stmt* const> statements)const;
-    [[nodiscard]] b8 instantiatedExprNeedsScratchArena(const Expr* expr)const;
+
     mutable const TypeRef* m_activeCallerArenaReturnType = nullptr;
     mutable const TypeRef* m_activeReturnType = nullptr;
     mutable u32 m_parallelWorkerDepth = 0u;

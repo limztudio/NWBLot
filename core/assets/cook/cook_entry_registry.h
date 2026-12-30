@@ -258,6 +258,8 @@ private:
         CookEntryDynamicTypeMatcher matchesType = nullptr;
     };
 
+
+private:
     using BucketPtr = UniquePtr<ICookEntryBucket>;
     using BucketVector = CookVector<BucketPtr>;
     using BucketLookup = CookMap<Name, NotNull<ICookEntryBucket*>>;

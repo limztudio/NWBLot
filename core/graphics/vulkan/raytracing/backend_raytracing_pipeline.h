@@ -49,7 +49,7 @@ class RayTracingPipeline final : public RefCounter<GraphicsResource>, public Pip
 
 public:
     RayTracingPipeline(const VulkanContext& context, b8 allowClusterAccelerationStructures, Device& device)noexcept;
-    ~RayTracingPipeline()noexcept;
+    virtual ~RayTracingPipeline()noexcept override;
 
 
 public:
@@ -59,7 +59,7 @@ public:
 
     [[nodiscard]] b8 allowsClusterAccelerationStructures()const noexcept{ return m_allowClusterAccelerationStructuresAtCreation; }
     [[nodiscard]] Expected<RayTracingShaderTableHandle> createShaderTable();
-    Object getNativeHandle(ObjectType objectType)noexcept;
+    [[nodiscard]] virtual Object getNativeHandle(ObjectType objectType)noexcept override;
 
 
 private:
@@ -127,7 +127,7 @@ private:
 
 public:
     ShaderTable(const VulkanContext& context, Device& device)noexcept;
-    ~ShaderTable()noexcept;
+    virtual ~ShaderTable()noexcept override;
 
 
 public:
@@ -139,7 +139,7 @@ public:
     void clearHitShaders()noexcept;
     void clearCallableShaders()noexcept;
     [[nodiscard]] RayTracingPipeline& getPipeline()noexcept{ return *m_pipeline; }
-    Object getNativeHandle(ObjectType objectType)noexcept;
+    [[nodiscard]] virtual Object getNativeHandle(ObjectType objectType)noexcept override;
 
 
 private:

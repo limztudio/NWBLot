@@ -30,16 +30,6 @@ namespace InputDetail{
 
 
 class LinuxGamepadPoller final : NoCopy{
-public:
-    LinuxGamepadPoller()noexcept;
-    ~LinuxGamepadPoller()noexcept;
-
-
-public:
-    void poll(InputDispatcher& input, f32 delta, b8 allowInput);
-    void releaseAll(InputDispatcher& input);
-
-
 private:
     struct SlotState{
         Array<f32, static_cast<usize>(GamepadAxis::kCount)> axes{};
@@ -49,6 +39,16 @@ private:
         i32 hatY = 0;
         b8 connected = false;
     };
+
+
+public:
+    LinuxGamepadPoller()noexcept;
+    ~LinuxGamepadPoller()noexcept;
+
+
+public:
+    void poll(InputDispatcher& input, f32 delta, b8 allowInput);
+    void releaseAll(InputDispatcher& input);
 
 
 private:

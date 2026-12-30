@@ -35,6 +35,14 @@ Optional<b8> IFilesystem::visitWholeFile([[maybe_unused]] const Name& virtualPat
     return {};
 }
 
+b8 IFilesystem::writeFilesDeferred(const Span<const DeferredWriteItem> items){
+    for(const auto& item : items){
+        if(!writeBytes(item.virtualPath, item.bytes, true))
+            return false;
+    }
+    return true;
+}
+
 Expected<FileCursor> IFilesystem::openFile(const Name& virtualPath)const{
     if(!fileExists(virtualPath))
         return MakeUnexpected(Failure{});
@@ -56,14 +64,6 @@ Expected<usize> IFilesystem::readFile(FileCursor& cursor, void* data, const usiz
 void IFilesystem::closeFile(FileCursor& cursor)const noexcept{
     if(cursor.filesystem == this)
         cursor = {};
-}
-
-b8 IFilesystem::writeFilesDeferred(const Span<const DeferredWriteItem> items){
-    for(const auto& item : items){
-        if(!writeBytes(item.virtualPath, item.bytes, true))
-            return false;
-    }
-    return true;
 }
 
 

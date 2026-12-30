@@ -34,10 +34,11 @@ struct TlasBuildReferences{
     Span<const RayTracingInstanceDesc> instances{};
     Span<const RayTracingAccelStructHandle> blases{};
 
+    [[nodiscard]] AccelStruct* operator[](const usize index)const noexcept{ return instances.empty() ? blases[index].get() : instances[index].bottomLevelAS; }
+
 
 public:
     [[nodiscard]] usize size()const noexcept{ return instances.empty() ? blases.size() : instances.size(); }
-    [[nodiscard]] AccelStruct* operator[](const usize index)const noexcept{ return instances.empty() ? blases[index].get() : instances[index].bottomLevelAS; }
 };
 
 struct AccelStructBottomLevelReferences{
@@ -84,6 +85,9 @@ public:
         , m_referencedTopLevelAccelStructs(arena)
         , m_referencedBottomLevelReferenceSets(arena)
     {}
+
+
+public:
     [[nodiscard]] b8 hasRetainedTopLevelAccelStructs()const noexcept{ return !m_referencedTopLevelAccelStructs.empty(); }
     [[nodiscard]] b8 pendingEmpty()const noexcept{ return m_pendingAccelStructBuildCommits.empty(); }
 

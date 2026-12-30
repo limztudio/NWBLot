@@ -207,20 +207,6 @@ Expected<ResourceStates::Mask> StateTracker::getTransientTextureState(Texture& t
     return getResolvedTransientTextureState(texture, arraySlice, mipLevel);
 }
 
-StateTracker::TextureSubresourceState StateTracker::getResolvedTransientTextureSubresourceState(Texture& texture, ArraySlice arraySlice, MipLevel mipLevel)const noexcept{
-    if(!m_textureStates.empty()){
-        const TextureSubresourceStateKey key{ &texture, mipLevel, arraySlice };
-        const auto existing = m_textureStates.find(key);
-        if(existing != m_textureStates.end())
-            return existing.value();
-    }
-
-    const ResourceStates::Mask fallbackState = (texture.m_creationDesc.keepInitialState && texture.isRetainedSubresourceStateKnown(arraySlice, mipLevel))
-        ? texture.m_creationDesc.initialState
-        : ResourceStates::Unknown;
-    return TextureSubresourceState{ fallbackState, false };
-}
-
 ResourceStates::Mask StateTracker::getResolvedTransientTextureState(Texture& texture, ArraySlice arraySlice, MipLevel mipLevel)const noexcept{
     return getResolvedTransientTextureSubresourceState(texture, arraySlice, mipLevel).state;
 }
@@ -305,27 +291,41 @@ b8 StateTracker::tryTransitionSingleSubresourceTransientTexture(
     return true;
 }
 
-void StateTracker::clearTextureSubresourceComputeOnlyAccess(Texture& texture, const TextureSubresourceSet& resolvedSubresources)noexcept{
-    if(isPermanentTexture(texture) || m_textureStates.empty())
+void StateTracker::seedResolvedTransientTexture(Texture& texture, const TextureSubresourceSet& resolvedSubresources, ResourceStates::Mask state){
+    if(isPermanentTexture(texture))
         return;
 
     const MipLevel mipEnd = resolvedSubresources.baseMipLevel + resolvedSubresources.numMipLevels;
     const ArraySlice arrayEnd = resolvedSubresources.baseArraySlice + resolvedSubresources.numArraySlices;
     const usize subresourceCount = static_cast<usize>(resolvedSubresources.numMipLevels) * static_cast<usize>(resolvedSubresources.numArraySlices);
-    if(subresourceCount > 4u)
+
+    ::ContainerDetail::ReserveAdditionalCapacity(m_textureStates, subresourceCount);
+    if(texture.m_creationDesc.keepInitialState)
+        m_hasKeepInitialStateTextures = true;
+    if(subresourceCount != 0u)
         invalidateTextureCache();
 
+    const TextureSubresourceState trackedState{ state, false };
     for(ArraySlice arraySlice = resolvedSubresources.baseArraySlice; arraySlice < arrayEnd; ++arraySlice){
         for(MipLevel mipLevel = resolvedSubresources.baseMipLevel; mipLevel < mipEnd; ++mipLevel){
             const TextureSubresourceStateKey key{ &texture, mipLevel, arraySlice };
-            const auto existing = m_textureStates.find(key);
-            if(existing != m_textureStates.end() && existing.value().computeOnlyAccess){
-                existing.value().computeOnlyAccess = false;
-                if(subresourceCount <= 4u)
-                    updateRecentTextureCache(key, existing.value().state, false);
-            }
+            m_textureStates.emplace(key, trackedState);
         }
     }
+}
+
+StateTracker::TextureSubresourceState StateTracker::getResolvedTransientTextureSubresourceState(Texture& texture, ArraySlice arraySlice, MipLevel mipLevel)const noexcept{
+    if(!m_textureStates.empty()){
+        const TextureSubresourceStateKey key{ &texture, mipLevel, arraySlice };
+        const auto existing = m_textureStates.find(key);
+        if(existing != m_textureStates.end())
+            return existing.value();
+    }
+
+    const ResourceStates::Mask fallbackState = (texture.m_creationDesc.keepInitialState && texture.isRetainedSubresourceStateKnown(arraySlice, mipLevel))
+        ? texture.m_creationDesc.initialState
+        : ResourceStates::Unknown;
+    return TextureSubresourceState{ fallbackState, false };
 }
 
 void StateTracker::markTextureSubresourcesDirtyWrite(Texture& texture, const TextureSubresourceSet& resolvedSubresources, const b8 dirtyWrite){
@@ -356,25 +356,25 @@ void StateTracker::markTextureSubresourcesDirtyWrite(Texture& texture, const Tex
     }
 }
 
-void StateTracker::seedResolvedTransientTexture(Texture& texture, const TextureSubresourceSet& resolvedSubresources, ResourceStates::Mask state){
-    if(isPermanentTexture(texture))
+void StateTracker::clearTextureSubresourceComputeOnlyAccess(Texture& texture, const TextureSubresourceSet& resolvedSubresources)noexcept{
+    if(isPermanentTexture(texture) || m_textureStates.empty())
         return;
 
     const MipLevel mipEnd = resolvedSubresources.baseMipLevel + resolvedSubresources.numMipLevels;
     const ArraySlice arrayEnd = resolvedSubresources.baseArraySlice + resolvedSubresources.numArraySlices;
     const usize subresourceCount = static_cast<usize>(resolvedSubresources.numMipLevels) * static_cast<usize>(resolvedSubresources.numArraySlices);
-
-    ::ContainerDetail::ReserveAdditionalCapacity(m_textureStates, subresourceCount);
-    if(texture.m_creationDesc.keepInitialState)
-        m_hasKeepInitialStateTextures = true;
-    if(subresourceCount != 0u)
+    if(subresourceCount > 4u)
         invalidateTextureCache();
 
-    const TextureSubresourceState trackedState{ state, false };
     for(ArraySlice arraySlice = resolvedSubresources.baseArraySlice; arraySlice < arrayEnd; ++arraySlice){
         for(MipLevel mipLevel = resolvedSubresources.baseMipLevel; mipLevel < mipEnd; ++mipLevel){
             const TextureSubresourceStateKey key{ &texture, mipLevel, arraySlice };
-            m_textureStates.emplace(key, trackedState);
+            const auto existing = m_textureStates.find(key);
+            if(existing != m_textureStates.end() && existing.value().computeOnlyAccess){
+                existing.value().computeOnlyAccess = false;
+                if(subresourceCount <= 4u)
+                    updateRecentTextureCache(key, existing.value().state, false);
+            }
         }
     }
 }
@@ -382,26 +382,6 @@ void StateTracker::seedResolvedTransientTexture(Texture& texture, const TextureS
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-b8 CommandList::resolveTrackedTextureSubresources(TextureSubresourceSet subresources, const ResourceStates::Mask stateBits, const TStringView operationName, Texture* const texture, TextureSubresourceSet& outResolvedSubresources){
-    if(!texture)
-        return false;
-    if(!validateCommandRecordingScope(operationName))
-        return false;
-    if(stateBits == ResourceStates::Unknown){
-        rejectCommandRecording(operationName, VulkanStateTrackingDetail::s_InitialStateUnknownReason);
-        return false;
-    }
-    if(!validateTextureForGpuState(texture, stateBits, operationName))
-        return false;
-
-    outResolvedSubresources = subresources.resolve(texture->m_creationDesc, TextureSubresourceMipResolve::Range);
-    if(!VulkanDetail::IsTextureSubresourceRangeValid(outResolvedSubresources)){
-        rejectCommandRecording(operationName, VulkanStateTrackingDetail::s_SubresourceRangeOutsideTextureReason);
-        return false;
-    }
-    return true;
-}
 
 void CommandList::beginTrackingTextureState(Texture* texture, TextureSubresourceSet subresources, ResourceStates::Mask stateBits){
     TextureSubresourceSet resolvedSubresources{};
@@ -447,6 +427,26 @@ b8 CommandList::hasExplicitTextureSubresourceState(Texture* const texture, const
     if(!ownership.m_readable)
         return false;
     return m_stateTracker.hasExplicitTextureSubresourceState(texture, arraySlice, mipLevel);
+}
+
+b8 CommandList::resolveTrackedTextureSubresources(TextureSubresourceSet subresources, const ResourceStates::Mask stateBits, const TStringView operationName, Texture* const texture, TextureSubresourceSet& outResolvedSubresources){
+    if(!texture)
+        return false;
+    if(!validateCommandRecordingScope(operationName))
+        return false;
+    if(stateBits == ResourceStates::Unknown){
+        rejectCommandRecording(operationName, VulkanStateTrackingDetail::s_InitialStateUnknownReason);
+        return false;
+    }
+    if(!validateTextureForGpuState(texture, stateBits, operationName))
+        return false;
+
+    outResolvedSubresources = subresources.resolve(texture->m_creationDesc, TextureSubresourceMipResolve::Range);
+    if(!VulkanDetail::IsTextureSubresourceRangeValid(outResolvedSubresources)){
+        rejectCommandRecording(operationName, VulkanStateTrackingDetail::s_SubresourceRangeOutsideTextureReason);
+        return false;
+    }
+    return true;
 }
 
 

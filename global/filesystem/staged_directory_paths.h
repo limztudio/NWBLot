@@ -15,6 +15,9 @@
 
 template<typename ArenaT>
 struct StagedDirectoryPaths{
+    using uses_leading_arena_t = ArenaT;
+
+
 private:
     static constexpr char s_StagedDirectoryPrefix = '.';
     static constexpr AStringView s_StageDirectorySuffix = "_stage";
@@ -26,35 +29,8 @@ private:
 
 
 public:
-    using uses_leading_arena_t = ArenaT;
-
     Path<ArenaT> stageDirectory;
     Path<ArenaT> backupDirectory;
-
-
-public:
-    explicit StagedDirectoryPaths(ArenaT& arena)noexcept(noexcept(decltype(stageDirectory)(arena)) && noexcept(decltype(backupDirectory)(arena)))
-        : stageDirectory(arena)
-        , backupDirectory(arena)
-    {}
-    StagedDirectoryPaths(const StagedDirectoryPaths&) = default;
-    StagedDirectoryPaths(StagedDirectoryPaths&&)noexcept = default;
-    explicit StagedDirectoryPaths(ArenaT& arena, const StagedDirectoryPaths& other)
-        : stageDirectory(arena, other.stageDirectory)
-        , backupDirectory(arena, other.backupDirectory)
-    {}
-    explicit StagedDirectoryPaths(ArenaT& arena, StagedDirectoryPaths&& other)
-        : stageDirectory(arena, Move(other.stageDirectory))
-        , backupDirectory(arena, Move(other.backupDirectory))
-    {}
-    template<typename OtherArenaT>
-    explicit StagedDirectoryPaths(ArenaT& arena, const StagedDirectoryPaths<OtherArenaT>& other)
-        : stageDirectory(arena, other.stageDirectory)
-        , backupDirectory(arena, other.backupDirectory)
-    {}
-
-    StagedDirectoryPaths& operator=(const StagedDirectoryPaths&) = default;
-    StagedDirectoryPaths& operator=(StagedDirectoryPaths&&) = default;
 
     template<ArenaLike TempArenaT, typename SourceArenaT = ArenaT>
     [[nodiscard]] static StagedDirectoryPaths Create(TempArenaT& tempArena, const Path<SourceArenaT>& outputDirectory, const AStringView stageToken){
@@ -79,6 +55,32 @@ public:
         output.backupDirectory = stageBaseDirectory / backupDirectoryName;
         return output;
     }
+
+
+public:
+    explicit StagedDirectoryPaths(ArenaT& arena)noexcept(noexcept(decltype(stageDirectory)(arena)) && noexcept(decltype(backupDirectory)(arena)))
+        : stageDirectory(arena)
+        , backupDirectory(arena)
+    {}
+    StagedDirectoryPaths(const StagedDirectoryPaths&) = default;
+    StagedDirectoryPaths(StagedDirectoryPaths&&)noexcept = default;
+    explicit StagedDirectoryPaths(ArenaT& arena, const StagedDirectoryPaths& other)
+        : stageDirectory(arena, other.stageDirectory)
+        , backupDirectory(arena, other.backupDirectory)
+    {}
+    explicit StagedDirectoryPaths(ArenaT& arena, StagedDirectoryPaths&& other)
+        : stageDirectory(arena, Move(other.stageDirectory))
+        , backupDirectory(arena, Move(other.backupDirectory))
+    {}
+
+    StagedDirectoryPaths& operator=(const StagedDirectoryPaths&) = default;
+    StagedDirectoryPaths& operator=(StagedDirectoryPaths&&) = default;
+
+    template<typename OtherArenaT>
+    explicit StagedDirectoryPaths(ArenaT& arena, const StagedDirectoryPaths<OtherArenaT>& other)
+        : stageDirectory(arena, other.stageDirectory)
+        , backupDirectory(arena, other.backupDirectory)
+    {}
 };
 
 

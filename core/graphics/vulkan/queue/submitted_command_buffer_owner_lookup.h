@@ -46,6 +46,9 @@ private:
 private:
     static constexpr usize s_LinearSearchThreshold = 8u;
     static constexpr usize s_MinimumTableCapacity = 16u;
+
+
+private:
     [[nodiscard]] static usize HashOwner(const TrackedCommandBuffer& owner)noexcept{
         return static_cast<usize>(MixMurmur64Finalizer(static_cast<u64>(reinterpret_cast<usize>(&owner))));
     }

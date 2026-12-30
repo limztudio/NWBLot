@@ -23,6 +23,8 @@ public:
         : m_symbols(symbols)
     {}
 
+
+public:
     [[nodiscard]] b8 isKnownConcreteTypeName(MStringView name)const noexcept;
     [[nodiscard]] b8 isConcreteTypeRef(const TypeRef& type)const noexcept;
     [[nodiscard]] b8 isConcreteTemplateArgList(Span<const TemplateParamDecl> params, Span<const TypeArg> args)const noexcept;

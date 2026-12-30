@@ -34,6 +34,19 @@ namespace InputDetail{
 
 
 class X11KeyboardInput final : NoCopy{
+private:
+    static constexpr usize s_KeyStateCount = 256u;
+
+
+public:
+    [[nodiscard]] static i32 TranslateModifiers(u32 state)noexcept;
+
+
+private:
+    static void DispatchText(InputDispatcher& input, XKeyEvent keyEvent, i32 mods);
+    static void Dispatch(InputDispatcher& input, ITextInputService* textInput, const XKeyEvent& keyEvent, i32 action, b8 dispatchText, b8 dispatchPhysical = true);
+
+
 public:
     void reset()noexcept;
     void configure(::Display& display)noexcept;
@@ -42,13 +55,6 @@ public:
     void synchronizeSession(TextInputSessionToken session)noexcept;
     [[nodiscard]] b8 isRetiredDuplicate(const XKeyEvent& event)const noexcept;
     void process(InputDispatcher& input, ITextInputService* textInput, ::Display& display, const XKeyEvent& event, b8 dispatchText);
-    [[nodiscard]] static i32 TranslateModifiers(u32 state)noexcept;
-
-
-private:
-    static constexpr usize s_KeyStateCount = 256u;
-    static void DispatchText(InputDispatcher& input, XKeyEvent keyEvent, i32 mods);
-    static void Dispatch(InputDispatcher& input, ITextInputService* textInput, const XKeyEvent& keyEvent, i32 action, b8 dispatchText, b8 dispatchPhysical = true);
 
 
 private:

@@ -26,6 +26,8 @@ public:
         , m_arguments(arguments)
     {}
 
+
+public:
     void emit()const;
 
 

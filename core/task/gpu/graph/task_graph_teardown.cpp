@@ -55,20 +55,22 @@ b8 GpuTaskGraph::tryAcquireTeardownWithinLock(const b8 requireActivityFlagForSca
     return true;
 }
 
-b8 GpuTaskGraph::retireTaskPayloads(){
-    {
-        NothrowScopedLock lock(m_lifecycleMutex);
-        if(!tryAcquireTeardownWithinLock(false))
-            return false;
+void GpuTaskGraph::recycleOrDestroyStateSnapshot(const NotNull<CommandListResourceStateHandoff*> states)noexcept{
+    static_assert(IsNothrowDestructible_V<CommandListResourceStateHandoff>);
+    if(m_reusableStateSnapshots.size() < m_reusableStateSnapshots.capacity()){
+        states->reset();
+        m_reusableStateSnapshots.push_back(states);
+        return;
     }
-
-    ScopeExit reopenDeclarations([this]()noexcept{
-        NothrowScopedLock lock(m_lifecycleMutex);
-        m_declarationAdmissionState.fetch_and(~s_AdmissionTeardownBit, MemoryOrder::acq_rel);
-    });
-    return UncaughtExceptionCount() != 0 ? destroyTaskPayloadsWithoutCallbacks() : destroyTaskPayloads();
+    DestroyArenaObjectNoexcept(m_arena, states.get());
 }
 
+void GpuTaskGraph::destroyReusableStateSnapshots()noexcept{
+    static_assert(IsNothrowDestructible_V<CommandListResourceStateHandoff>);
+    for(const auto states : m_reusableStateSnapshots)
+        DestroyArenaObjectNoexcept(m_arena, states.get());
+    m_reusableStateSnapshots.clear();
+}
 
 b8 GpuTaskGraph::canDestroyTaskPayloadsWithinLock()const noexcept{
     const u64 admissionState = m_declarationAdmissionState.load(MemoryOrder::acquire);
@@ -86,6 +88,20 @@ b8 GpuTaskGraph::canDestroyTaskPayloadsWithinLock()const noexcept{
             return false;
     }
     return true;
+}
+
+b8 GpuTaskGraph::retireTaskPayloads(){
+    {
+        NothrowScopedLock lock(m_lifecycleMutex);
+        if(!tryAcquireTeardownWithinLock(false))
+            return false;
+    }
+
+    ScopeExit reopenDeclarations([this]()noexcept{
+        NothrowScopedLock lock(m_lifecycleMutex);
+        m_declarationAdmissionState.fetch_and(~s_AdmissionTeardownBit, MemoryOrder::acq_rel);
+    });
+    return UncaughtExceptionCount() != 0 ? destroyTaskPayloadsWithoutCallbacks() : destroyTaskPayloads();
 }
 
 b8 GpuTaskGraph::destroyTaskPayloads(){
@@ -162,23 +178,6 @@ void GpuTaskGraph::destroyTaskPayloadObjects()noexcept{
     m_hasNonTrivialTaskPayloads = false;
     rewindTaskPayloadPool();
     m_hasTaskPayloads = false;
-}
-
-void GpuTaskGraph::recycleOrDestroyStateSnapshot(const NotNull<CommandListResourceStateHandoff*> states)noexcept{
-    static_assert(IsNothrowDestructible_V<CommandListResourceStateHandoff>);
-    if(m_reusableStateSnapshots.size() < m_reusableStateSnapshots.capacity()){
-        states->reset();
-        m_reusableStateSnapshots.push_back(states);
-        return;
-    }
-    DestroyArenaObjectNoexcept(m_arena, states.get());
-}
-
-void GpuTaskGraph::destroyReusableStateSnapshots()noexcept{
-    static_assert(IsNothrowDestructible_V<CommandListResourceStateHandoff>);
-    for(const auto states : m_reusableStateSnapshots)
-        DestroyArenaObjectNoexcept(m_arena, states.get());
-    m_reusableStateSnapshots.clear();
 }
 
 void GpuTaskGraph::destroyResourceStateSnapshots()noexcept{

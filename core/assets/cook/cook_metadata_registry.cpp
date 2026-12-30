@@ -36,6 +36,8 @@ public:
         , m_values(m_arena)
     {}
 
+
+public:
     [[nodiscard]] AStringView intern(const AStringView text){
         ScopedLock lock(m_mutex);
         for(const AssetString& value : m_values){

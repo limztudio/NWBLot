@@ -51,10 +51,6 @@ namespace GpuForReductionKind{
 };
 
 struct GpuForCaptureInfo{
-    explicit GpuForCaptureInfo(MetaArena& arena)noexcept
-        : memberChain(arena)
-    {}
-
     const ScopedVarInfo* outerVar = nullptr;
     const FieldDecl* ownerField = nullptr;
     MVector<MStringView> memberChain;
@@ -73,32 +69,36 @@ struct GpuForCaptureInfo{
     b8 isPureReduction = false;
     u8 vectorLanes = 0u;
     MStringView vectorLaneBase;
+
+    explicit GpuForCaptureInfo(MetaArena& arena)noexcept
+        : memberChain(arena)
+    {}
 };
 
 struct GpuForCapturedMethodInfo{
-    explicit GpuForCapturedMethodInfo(MetaArena& arena)noexcept
-        : referencedFields(arena)
-        , calledMethods(arena)
-        , extraFieldParams(arena)
-    {}
-
     MethodDecl* method = nullptr;
     MStringView rewrittenName;
     MVector<const FieldDecl*> referencedFields;
     MVector<const MethodDecl*> calledMethods;
     MVector<ParamDecl> extraFieldParams;
     b8 usesWholeThis = false;
+
+    explicit GpuForCapturedMethodInfo(MetaArena& arena)noexcept
+        : referencedFields(arena)
+        , calledMethods(arena)
+        , extraFieldParams(arena)
+    {}
 };
 
 struct GpuForMethodUsageTrace{
+    MVector<const FieldDecl*> referencedFields;
+    MVector<const MethodDecl*> calledMethods;
+    b8 usesWholeThis = false;
+
     explicit GpuForMethodUsageTrace(MetaArena& arena)noexcept
         : referencedFields(arena)
         , calledMethods(arena)
     {}
-
-    MVector<const FieldDecl*> referencedFields;
-    MVector<const MethodDecl*> calledMethods;
-    b8 usesWholeThis = false;
 };
 
 [[nodiscard]] b8 ExprReferencesAnyName(const Expr* const e, const Span<const MStringView> names)noexcept{
@@ -505,16 +505,8 @@ public:
         }
     }
 
-    b8 sawThisCapture = false;
-    SourceSpan firstThisSpan{};
-    b8 capturesWholeThis = false;
-    b8 wholeThisMutated = false;
-    SourceSpan firstWholeThisSpan{};
-    b8 sawNonConstMethodCall = false;
-    SourceSpan nonConstMethodSpan{};
-    b8 sawUnsupportedTemplateCall = false;
-    SourceSpan unsupportedTemplateCallSpan{};
 
+public:
     void addIgnoredLocalName(const MStringView localName){
         if(!localName.empty() && !ContainsStringView(m_localNames, localName))
             m_localNames.push_back(localName);
@@ -967,6 +959,7 @@ public:
         }
     }
 
+
 private:
     [[nodiscard]] const ScopedVarInfo* findOuterVariable(const MStringView name)const noexcept{
         for(usize i = m_outerScope.size(); i > 0u; --i){
@@ -1178,7 +1171,7 @@ private:
         return false;
     }
 
-    void recordWholeThisCapture(const SourceSpan span, const b8 mutated){
+    void recordWholeThisCapture(const SourceSpan span, const b8 mutated)noexcept{
         if(!capturesWholeThis){
             capturesWholeThis = true;
             firstWholeThisSpan = span;
@@ -1288,6 +1281,7 @@ private:
         return upsertGpuForCapture(outerVar, ownerField, chainCopy, rewrittenName, mutated, fromReduction, redKind, isUnconditionalWrite);
     }
 
+
 private:
     b8 upsertGpuForCapture(
         const ScopedVarInfo* const outerVar,
@@ -1362,6 +1356,20 @@ private:
         return true;
     }
 
+
+public:
+    b8 sawThisCapture = false;
+    SourceSpan firstThisSpan{};
+    b8 capturesWholeThis = false;
+    b8 wholeThisMutated = false;
+    SourceSpan firstWholeThisSpan{};
+    b8 sawNonConstMethodCall = false;
+    SourceSpan nonConstMethodSpan{};
+    b8 sawUnsupportedTemplateCall = false;
+    SourceSpan unsupportedTemplateCallSpan{};
+
+
+private:
     MetaArena& m_arena;
     const TypeChecker& m_checker;
     const SymbolTable& m_symbols;

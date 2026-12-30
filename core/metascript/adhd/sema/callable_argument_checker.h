@@ -20,6 +20,9 @@ NWB_ADHD_BEGIN
 class CallableArgumentChecker final{
 public:
     explicit CallableArgumentChecker(TypeChecker& checker)noexcept : m_checker(checker){}
+
+
+public:
     [[nodiscard]] b8 check(
         ClassDecl* ownerClass, Span<ScopedVarInfo> scope, MethodDecl& method, MVector<Expr*>& arguments, MVector<ParseError>& errors,
         const MethodDecl* targetCallable, const ClassDecl* targetOwnerCls,
@@ -28,6 +31,7 @@ public:
         MStringView calledMemberName,
         const BuiltinReceiverMethodInfo* builtinReceiverMethod = nullptr
     );
+
 
 private:
     [[nodiscard]] b8 requiresRetainedClassTemporary(const TypeRef& expected, const TypeRef& actual)const noexcept;

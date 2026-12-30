@@ -97,7 +97,7 @@ Expected<DiscoveredNwbFileVector> AssetFileDiscovery::Discover(const Span<const 
         DiscoveredNwbFileVector files;
         b8 ok = false;
 
-        explicit DiscoveredRootFiles(CookArena& arena) : files(arena){}
+        explicit DiscoveredRootFiles(CookArena& arena)noexcept : files(arena){}
     };
 
     Vector<DiscoveredRootFiles, CookArena> rootResults(cookArena);

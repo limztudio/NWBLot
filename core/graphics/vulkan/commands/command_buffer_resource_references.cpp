@@ -153,30 +153,6 @@ void CommandBufferResourceReferences::retainMember(MembershipEntry& membership){
     }
 }
 
-void CommandBufferResourceReferences::retainResourceSlow(GraphicsResource& resource){
-    using namespace __hidden_command_buffer_resource_references;
-    GraphicsResource* const key = &resource;
-    if(!m_usingMembershipTable){
-        if(ContainsResource(m_resources, key)){
-            updateCacheFlags(key, s_FlagOwned);
-            m_lastRetainedResource = key;
-            return;
-        }
-        if(m_resources.size() < s_LinearCapacity){
-            m_resources.emplace_back(key, Handle<GraphicsResource>::deleter_type(&m_context.objectArena));
-            updateCacheFlags(key, s_FlagOwned);
-            m_lastRetainedResource = key;
-            return;
-        }
-        promoteMembershipIndex();
-    }
-
-    MembershipEntry& membership = findOrInsertMembership(key);
-    retainMember(membership);
-    updateCacheFlags(key, membership.flags);
-    m_lastRetainedResource = key;
-}
-
 template<b8 Own, typename Resource>
 void CommandBufferResourceReferences::trackTypedResourceSlow(
     Resource& resource,
@@ -213,6 +189,30 @@ void CommandBufferResourceReferences::trackTypedResourceSlow(
         m_lastRetainedResource = key;
         lastRetained = &resource;
     }
+}
+
+void CommandBufferResourceReferences::retainResourceSlow(GraphicsResource& resource){
+    using namespace __hidden_command_buffer_resource_references;
+    GraphicsResource* const key = &resource;
+    if(!m_usingMembershipTable){
+        if(ContainsResource(m_resources, key)){
+            updateCacheFlags(key, s_FlagOwned);
+            m_lastRetainedResource = key;
+            return;
+        }
+        if(m_resources.size() < s_LinearCapacity){
+            m_resources.emplace_back(key, Handle<GraphicsResource>::deleter_type(&m_context.objectArena));
+            updateCacheFlags(key, s_FlagOwned);
+            m_lastRetainedResource = key;
+            return;
+        }
+        promoteMembershipIndex();
+    }
+
+    MembershipEntry& membership = findOrInsertMembership(key);
+    retainMember(membership);
+    updateCacheFlags(key, membership.flags);
+    m_lastRetainedResource = key;
 }
 
 void CommandBufferResourceReferences::retainBufferSlow(Buffer& buffer){

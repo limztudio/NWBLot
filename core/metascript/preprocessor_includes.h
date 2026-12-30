@@ -47,6 +47,9 @@ public:
         usize resolvedFileIndex = 0u;
         usize topLevelIncludeIndex = 0u;
     };
+
+
+public:
     using IncludedSet = MStringMap<b8>;
     using IncludedList = MVector<MString>;
     using IncludedRangeList = MVector<IncludedByteRange>;
@@ -79,6 +82,7 @@ public:
 private:
     void recordIncludeParent(MStringView childKey, MStringView parentKey);
     [[nodiscard]] const IncludedByteRange* findIncludedByteRangeAtOffset(usize offset)const noexcept;
+
 
 private:
     MetaArena& m_arena;

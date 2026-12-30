@@ -149,6 +149,28 @@ public:
 
 
 public:
+    struct ResolvedBindlessResource{
+        struct Kind{
+            enum Enum : u8{
+                Buffer,
+                Texture,
+                AccelStruct,
+            };
+        };
+
+        Kind::Enum kind = Kind::Buffer;
+        BufferHandle buffer;
+        TextureHandle texture;
+        RayTracingAccelStructHandle accelStruct;
+        BufferRange bufferRange = s_EntireBuffer;
+        TextureSubresourceSet textureSubresources = s_AllSubresources;
+        ResourceStates::Mask targetState = ResourceStates::Unknown;
+        GpuResourceAccess::Enum access = GpuResourceAccess::Read;
+        b8 isWrite = false;
+    };
+
+
+public:
     explicit GpuDescriptorHeap(Device& device)noexcept;
     ~GpuDescriptorHeap()noexcept;
 
@@ -187,26 +209,6 @@ public:
 
 
 public:
-    struct ResolvedBindlessResource{
-        struct Kind{
-            enum Enum : u8{
-                Buffer,
-                Texture,
-                AccelStruct,
-            };
-        };
-
-        Kind::Enum kind = Kind::Buffer;
-        BufferHandle buffer;
-        TextureHandle texture;
-        RayTracingAccelStructHandle accelStruct;
-        BufferRange bufferRange = s_EntireBuffer;
-        TextureSubresourceSet textureSubresources = s_AllSubresources;
-        ResourceStates::Mask targetState = ResourceStates::Unknown;
-        GpuResourceAccess::Enum access = GpuResourceAccess::Read;
-        b8 isWrite = false;
-    };
-
     [[nodiscard]] b8 resolveBindlessResources(
         Span<const GpuResourceBinding> bindings,
         Vector<ResolvedBindlessResource, Alloc::ScratchArena>& outResolved
@@ -245,7 +247,7 @@ private:
         ResourceT* resource,
         HandleT& retained
     );
-    void releaseRetainedDescriptorResource(GpuDescriptorHandle handle);
+    void releaseRetainedDescriptorResource(GpuDescriptorHandle handle)noexcept;
     [[nodiscard]] b8 isResourceAdmittedToActiveUsesLocked(const ResourceQueueAdmissionSnapshot& admission)const noexcept;
     [[nodiscard]] b8 retainedResourcesReadyForQueueLocked(const GpuPhysicalQueueInfo& queue)const noexcept;
     [[nodiscard]] b8 retainedResourcesReadyForQueue(const GpuPhysicalQueueId& queue)const noexcept;

@@ -33,6 +33,17 @@ public:
 
 
 public:
+    [[nodiscard]] const T& operator[](const usize index)const noexcept{
+        FOUNDATION_ASSERT(index < m_count);
+        return m_storage[(m_head + index) & m_mask];
+    }
+    [[nodiscard]] T& operator[](const usize index)noexcept{
+        FOUNDATION_ASSERT(index < m_count);
+        return m_storage[(m_head + index) & m_mask];
+    }
+
+
+public:
     [[nodiscard]] b8 empty()const noexcept{ return m_count == 0u; }
     [[nodiscard]] usize size()const noexcept{ return m_count; }
     [[nodiscard]] const T& front()const noexcept{
@@ -50,14 +61,6 @@ public:
     [[nodiscard]] T& back()noexcept{
         FOUNDATION_ASSERT(m_count != 0u);
         return m_storage[(m_head + m_count - 1u) & m_mask];
-    }
-    [[nodiscard]] const T& operator[](const usize index)const noexcept{
-        FOUNDATION_ASSERT(index < m_count);
-        return m_storage[(m_head + index) & m_mask];
-    }
-    [[nodiscard]] T& operator[](const usize index)noexcept{
-        FOUNDATION_ASSERT(index < m_count);
-        return m_storage[(m_head + index) & m_mask];
     }
 
     void reserve(const usize requiredCapacity){

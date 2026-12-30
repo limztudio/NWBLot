@@ -248,9 +248,9 @@ struct AudioVoiceHandle{
     u64 generation = 0u;
     u32 index = Limit<u32>::s_Max;
 
+    [[nodiscard]] b8 operator==(const AudioVoiceHandle&)const noexcept = default;
 
     [[nodiscard]] b8 valid()const noexcept{ return generation != 0u && index != Limit<u32>::s_Max; }
-    [[nodiscard]] b8 operator==(const AudioVoiceHandle&)const noexcept = default;
 };
 
 struct AudioGainChange{

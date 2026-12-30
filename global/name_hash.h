@@ -239,6 +239,9 @@ public:
                 __builtin_trap();
         }
     }
+
+
+public:
     template<usize TextSize>
     consteval NameText(const CharT (&text)[TextSize])noexcept(IsArithmetic_V<CharT>)
         : NameText(BasicStringView<CharT>(text, TextSize - 1u))

@@ -12,6 +12,29 @@
 NWB_VULKAN_BEGIN
 
 
+PhysicalQueueRegistrationPolicy::Result::Enum PhysicalQueueRegistrationPolicy::ValidateCanonical(const Span<const VulkanNativeQueueDesc> nativeQueues, const Span<const VkQueueFamilyProperties> families)noexcept{
+    for(usize nativeQueueIndex = 0u; nativeQueueIndex < nativeQueues.size(); ++nativeQueueIndex){
+        const VulkanNativeQueueDesc& nativeQueue = nativeQueues[nativeQueueIndex];
+        if(
+            nativeQueue.queue == VK_NULL_HANDLE
+            || nativeQueue.familyIndex == Limit<u32>::s_Max
+            || nativeQueue.queueIndex == Limit<u32>::s_Max
+            || nativeQueue.familyIndex >= families.size()
+            || nativeQueue.queueIndex >= families[nativeQueue.familyIndex].queueCount
+        ){
+            return Result::Invalid;
+        }
+        for(usize existingIndex = 0u; existingIndex < nativeQueueIndex; ++existingIndex){
+            const VulkanNativeQueueDesc& existing = nativeQueues[existingIndex];
+            const b8 duplicateCoordinates = existing.familyIndex == nativeQueue.familyIndex && existing.queueIndex == nativeQueue.queueIndex;
+            if(duplicateCoordinates || existing.queue == nativeQueue.queue){
+                return Result::DuplicateQueue;
+            }
+        }
+    }
+    return Result::Valid;
+}
+
 PhysicalQueueRegistrationPolicy::Result::Enum PhysicalQueueRegistrationPolicy::Validate(
     const VulkanPhysicalQueueDesc& desc,
     const NativeQueueState& nativeQueue,
@@ -50,29 +73,6 @@ PhysicalQueueRegistrationPolicy::Result::Enum PhysicalQueueRegistrationPolicy::V
         return Result::DuplicatePrimary;
     }
 
-    return Result::Valid;
-}
-
-PhysicalQueueRegistrationPolicy::Result::Enum PhysicalQueueRegistrationPolicy::ValidateCanonical(const Span<const VulkanNativeQueueDesc> nativeQueues, const Span<const VkQueueFamilyProperties> families)noexcept{
-    for(usize nativeQueueIndex = 0u; nativeQueueIndex < nativeQueues.size(); ++nativeQueueIndex){
-        const VulkanNativeQueueDesc& nativeQueue = nativeQueues[nativeQueueIndex];
-        if(
-            nativeQueue.queue == VK_NULL_HANDLE
-            || nativeQueue.familyIndex == Limit<u32>::s_Max
-            || nativeQueue.queueIndex == Limit<u32>::s_Max
-            || nativeQueue.familyIndex >= families.size()
-            || nativeQueue.queueIndex >= families[nativeQueue.familyIndex].queueCount
-        ){
-            return Result::Invalid;
-        }
-        for(usize existingIndex = 0u; existingIndex < nativeQueueIndex; ++existingIndex){
-            const VulkanNativeQueueDesc& existing = nativeQueues[existingIndex];
-            const b8 duplicateCoordinates = existing.familyIndex == nativeQueue.familyIndex && existing.queueIndex == nativeQueue.queueIndex;
-            if(duplicateCoordinates || existing.queue == nativeQueue.queue){
-                return Result::DuplicateQueue;
-            }
-        }
-    }
     return Result::Valid;
 }
 

@@ -308,22 +308,6 @@ TypeRef* ImporterContext::mapGenericContainerType(
     return ref;
 }
 
-TypeRef* ImporterContext::mapType(CXType type, const b8 isParamContext, const u32 depth){
-    if(type.kind == CXType_Invalid || depth > 12u)
-        return nullptr;
-
-    if(depth == 0u){
-        const TypeCacheKey cacheKey{ static_cast<i32>(type.kind), static_cast<u8>(isParamContext ? 1u : 0u), type.data[0], type.data[1] };
-        if(const auto it = m_typeCache.find(cacheKey); it != m_typeCache.end())
-            return it->second;
-        TypeRef* mapped = mapTypeUncached(type, isParamContext, depth);
-        m_typeCache.emplace(cacheKey, mapped);
-        return mapped;
-    }
-
-    return mapTypeUncached(type, isParamContext, depth);
-}
-
 TypeRef* ImporterContext::mapTypeUncached(CXType type, const b8 isParamContext, const u32 depth){
     ParamPassingMode::Enum refMode = ParamPassingMode::None;
     if(type.kind == CXType_LValueReference){
@@ -422,6 +406,22 @@ TypeRef* ImporterContext::mapTypeUncached(CXType type, const b8 isParamContext, 
     }
 
     return nullptr;
+}
+
+TypeRef* ImporterContext::mapType(CXType type, const b8 isParamContext, const u32 depth){
+    if(type.kind == CXType_Invalid || depth > 12u)
+        return nullptr;
+
+    if(depth == 0u){
+        const TypeCacheKey cacheKey{ static_cast<i32>(type.kind), static_cast<u8>(isParamContext ? 1u : 0u), type.data[0], type.data[1] };
+        if(const auto it = m_typeCache.find(cacheKey); it != m_typeCache.end())
+            return it->second;
+        TypeRef* mapped = mapTypeUncached(type, isParamContext, depth);
+        m_typeCache.emplace(cacheKey, mapped);
+        return mapped;
+    }
+
+    return mapTypeUncached(type, isParamContext, depth);
 }
 
 

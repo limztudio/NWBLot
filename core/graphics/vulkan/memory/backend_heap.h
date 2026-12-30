@@ -36,12 +36,12 @@ private:
 
 public:
     Heap(const VulkanContext& context, VulkanAllocator& allocator)noexcept;
-    ~Heap()noexcept;
+    virtual ~Heap()noexcept override;
 
 
 public:
     [[nodiscard]] const HeapDesc& getDescription()const noexcept{ return m_desc; }
-    Object getNativeHandle(ObjectType objectType)noexcept;
+    [[nodiscard]] virtual Object getNativeHandle(ObjectType objectType)noexcept override;
 
 
 private:

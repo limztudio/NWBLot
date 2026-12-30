@@ -164,10 +164,6 @@ struct Stmt{
     b8 gpuForKnownNonempty = false;
     b8 gpuForKnownEmpty = false;
 
-    [[nodiscard]] u8 effectiveGpuForDim()const noexcept{
-        return (gpuForDim >= 1u && gpuForDim <= 3u) ? gpuForDim : 1u;
-    }
-
     ParamPassingMode::Enum rangeMode = ParamPassingMode::None;
     MVector<SwitchCase> switchCases;
     MVector<MStringView> parallelDependencies;
@@ -244,6 +240,10 @@ public:
         , parallelDependencies(arena)
         , shaderDefines(arena)
     {}
+
+    [[nodiscard]] u8 effectiveGpuForDim()const noexcept{
+        return (gpuForDim >= 1u && gpuForDim <= 3u) ? gpuForDim : 1u;
+    }
 
     [[nodiscard]] constexpr b8 isCppExtern()const noexcept{
         return isExtern && (!isSlangExtern || !requiredHeader.empty() || !cppExportName.empty());

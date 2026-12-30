@@ -18,11 +18,21 @@ NWB_ADHD_BEGIN
 
 
 class TypeLayoutAnalyzer final{
+private:
+    struct ValueTypeVisit{
+        const ClassDecl& decl;
+        const TypeRef* instance;
+        const ValueTypeVisit* parent;
+    };
+
+
 public:
     explicit TypeLayoutAnalyzer(const SymbolTable& symbols)noexcept
         : m_symbols(symbols)
     {}
 
+
+public:
     [[nodiscard]] b8 isNonRootMotherArenaType(const TypeRef& type, u32 depth = 0u)const noexcept;
     [[nodiscard]] b8 requiresMotherArena(const TypeRef& type, u32 depth = 0u)const noexcept;
     [[nodiscard]] b8 isArenaBackedValueWrapper(const TypeRef& type)const noexcept;
@@ -49,11 +59,6 @@ private:
     [[nodiscard]] b8 isOrderIndependentDefaultConstructor(const MethodDecl& ctor, u32 depth)const noexcept;
     [[nodiscard]] b8 isOrderIndependentCallInitExpr(const Expr& expr, u32 depth)const noexcept;
     [[nodiscard]] b8 containsOverAlignedPackType(const TypeRef& type, u32 depth = 0u)const noexcept;
-    struct ValueTypeVisit{
-        const ClassDecl& decl;
-        const TypeRef* instance;
-        const ValueTypeVisit* parent;
-    };
 
     [[nodiscard]] b8 supportsTypeOperation(const TypeRef& type, b8 requireCopy, b8 assign, const ValueTypeVisit* active)const noexcept;
     [[nodiscard]] b8 supportsClassOperation(const ClassDecl& decl, Span<const FieldDecl* const> fields, const TypeRef* instance, b8 requireCopy, b8 assign, const ValueTypeVisit* active)const noexcept;

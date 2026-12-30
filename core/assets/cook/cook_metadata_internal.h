@@ -79,6 +79,8 @@ public:
         , m_entries(0, Hasher<AStringView>(), EqualTo<>(), m_arena)
     {}
 
+
+public:
     [[nodiscard]] b8 find(AStringView canonicalPathText, Entry& outEntry)const noexcept;
     void insert(AStringView canonicalPathText, const Entry& entry);
 

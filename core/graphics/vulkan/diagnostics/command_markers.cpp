@@ -18,10 +18,6 @@ NWB_VULKAN_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 CommandList::hasActiveGpuCrashMarkers()const noexcept{
-    return m_device.isGpuCrashDiagnosticsEnabled() || m_device.isAmdBreadcrumbEnabled();
-}
-
 void CommandList::beginMarker(const AStringView name){
 #if defined(NWB_FINAL)
     if(!hasActiveGpuCrashMarkers())
@@ -54,6 +50,10 @@ void CommandList::abandonMarker()noexcept{
         return;
 
     closeTopMarkerWithoutCallbacks();
+}
+
+b8 CommandList::hasActiveGpuCrashMarkers()const noexcept{
+    return m_device.isGpuCrashDiagnosticsEnabled() || m_device.isAmdBreadcrumbEnabled();
 }
 
 

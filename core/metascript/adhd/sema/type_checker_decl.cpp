@@ -918,6 +918,20 @@ void CollectDispatchMeshCallsInMethod(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+b8 TypeChecker::IsValidConstFieldTarget(const TypeRef& typeRef, const SymbolTable& symbols, const u32 depth)noexcept{
+    if(depth > 16u || typeRef.isAuto || typeRef.isFuncType)
+        return false;
+    const TypeRef* unwrapped = symbols.unwrapTypeAlias(&typeRef);
+    const TypeRef& effective = unwrapped ? *unwrapped : typeRef;
+    const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
+    const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
+    if(hk != GpuHandleKind::None)
+        return BuiltinTypeSemantics::IsGpuBufferSpanOrPtr(hk);
+    if(baseName == "Array" && effective.templateArgs.size() >= 1u && effective.templateArgs[0].type)
+        return IsValidConstFieldTarget(*effective.templateArgs[0].type, symbols, depth + 1u);
+    return false;
+}
+
 b8 TypeChecker::checkInterfaceDecl(InterfaceDecl& iface, MVector<ParseError>& errors){
     if(iface.isImported || iface.isExtern)
         return true;
@@ -992,86 +1006,75 @@ b8 TypeChecker::checkInterfaceDecl(InterfaceDecl& iface, MVector<ParseError>& er
     return ok;
 }
 
-b8 TypeChecker::validateThreadgroupDimensions(
-    const Array<Expr*, 3u>& dimExprs,
-    const SourceSpan span,
-    const ClassDecl* const enclosingClass,
-    const MethodDecl* const enclosingMethod,
-    MVector<ParseError>& errors,
-    Array<u32, 3u>* const outResolvedDims,
-    b8* const outAllKnown
+b8 TypeChecker::validateClassImplementsInterfaceMethods(
+    const ClassDecl& classDecl,
+    const TypeRef& ifaceRef,
+    const MStringView missingMethodMessage,
+    MVector<const MethodDecl*>& outMatchedImpls,
+    MVector<ParseError>& errors
 )const{
-    if(outResolvedDims)
-        *outResolvedDims = Array<u32, 3u>{ 1u, 1u, 1u };
-    if(outAllKnown)
-        *outAllKnown = true;
     b8 ok = true;
-    u64 totalThreads = 1u;
-    b8 allKnown = true;
-    for(usize d = 0u; d < 3u; ++d){
-        const Expr* const dimExpr = dimExprs[d];
-        if(!dimExpr)
+    MVector<MethodDecl*> requiredInterfaceMethods(m_arena);
+    m_symbols.collectAllInterfaceMethods(ifaceRef, requiredInterfaceMethods);
+    const TypeRef* resolvedIfaceType = m_symbols.unwrapTypeAlias(&ifaceRef);
+    const MStringView ifaceName = m_symbols.resolveBaseTypeName(ifaceRef.name);
+    const InterfaceDecl* directIfaceDecl = m_symbols.findInterface(ifaceName);
+    const Span<const TemplateParamDecl> ifaceParams = directIfaceDecl
+        ? Span<const TemplateParamDecl>(directIfaceDecl->templateParams)
+        : Span<const TemplateParamDecl>{};
+    const Span<const TypeArg> ifaceArgs = resolvedIfaceType
+        ? Span<const TypeArg>(resolvedIfaceType->templateArgs)
+        : Span<const TypeArg>(ifaceRef.templateArgs);
+
+    for(const MethodDecl* req : requiredInterfaceMethods){
+        if(!req)
             continue;
-        i64 evalVal = 0;
-        b8 isDependent = false;
-        if(!evaluateAttrIntExpr(dimExpr, enclosingClass, enclosingMethod, {}, {}, span, evalVal, isDependent, errors)){
+        const MethodDecl* impl = nullptr;
+        for(MethodDecl* m : classDecl.methods){
+            if(!m || m->isConstructor || m->isDestructor || !m->templateParams.empty() || m->isOperator != req->isOperator || m->name != req->name || m->params.size() != req->params.size())
+                continue;
+            if(m->isConst == req->isConst && TypeComparator(m_symbols).doParamListsMatchWithSubst(m->params, req->params, ifaceParams, ifaceArgs)){
+                impl = m;
+                break;
+            }
+            b8 alreadyMatched = false;
+            for(const MethodDecl* prevMatched : outMatchedImpls){
+                if(prevMatched == m){
+                    alreadyMatched = true;
+                    break;
+                }
+            }
+            if(!alreadyMatched && (!impl || m->isConst == req->isConst))
+                impl = m;
+        }
+        if(!impl){
+            reportError(errors, classDecl.span, missingMethodMessage);
             ok = false;
-            allKnown = false;
             continue;
         }
-        if(isDependent){
-            allKnown = false;
-            continue;
-        }
-        if(evalVal <= 0){
-            reportError(errors, span, "threadgroup dimension must be a positive integer >= 1");
+        outMatchedImpls.push_back(impl);
+        if(!impl->isOverride){
+            reportError(errors, impl->span, "method implementing an interface contract must be explicitly marked 'override'");
             ok = false;
-            continue;
         }
-        if(outResolvedDims)
-            (*outResolvedDims)[d] = static_cast<u32>(evalVal);
-        const u64 uval = static_cast<u64>(evalVal);
-        totalThreads = (uval > 1024u || totalThreads > 1024u / uval) ? 1025u : (totalThreads * uval);
-    }
-    if(outAllKnown)
-        *outAllKnown = ok && allKnown;
-    if(ok && allKnown && totalThreads > 1024u){
-        reportError(errors, span, "total threadgroup size exceeds maximum of 1024 threads");
-        ok = false;
-        if(outAllKnown)
-            *outAllKnown = false;
+        if(impl->access != AccessSpecifier::Public){
+            reportError(errors, impl->span, "method implementing an interface contract must be 'public'");
+            ok = false;
+        }
+        if(impl->isConst != req->isConst){
+            reportError(errors, impl->span, "override method 'const' qualifier does not match interface contract");
+            ok = false;
+        }
+        if(!TypeComparator(m_symbols).areEquivalentWithSubst(impl->returnType, req->returnType, ifaceParams, ifaceArgs)){
+            reportError(errors, impl->span, "override method return type does not match interface contract");
+            ok = false;
+        }
+        if(usize mismatchIdx = 0u; !TypeComparator(m_symbols).doParamListsMatchWithSubst(impl->params, req->params, ifaceParams, ifaceArgs, &mismatchIdx)){
+            reportError(errors, impl->params[mismatchIdx].span, "override method parameter 'const'/'mut' mode or type does not match interface contract");
+            ok = false;
+        }
     }
     return ok;
-}
-
-b8 TypeChecker::validateWaveSizeAttribute(
-    u32& outWaveSize,
-    MVector<ParseError>& errors,
-    const Expr* const waveSizeExpr,
-    const SourceSpan span,
-    const ClassDecl* const enclosingClass,
-    const MethodDecl* const enclosingMethod
-)const{
-    outWaveSize = 0u;
-    if(!waveSizeExpr){
-        reportError(errors, span, "'[wavesize(N)]' requires a wave size in {4, 8, 16, 32, 64, 128}");
-        return false;
-    }
-    const auto isAllowedWaveSize = [](const i64 val)noexcept -> b8{
-        return val == 4 || val == 8 || val == 16 || val == 32 || val == 64 || val == 128;
-    };
-    i64 evalVal = 0;
-    b8 isDependent = false;
-    if(!evaluateAttrIntExpr(waveSizeExpr, enclosingClass, enclosingMethod, {}, {}, span, evalVal, isDependent, errors))
-        return false;
-    if(isDependent)
-        return true;
-    if(!isAllowedWaveSize(evalVal)){
-        reportError(errors, span, "'[wavesize(N)]' value must be in {4, 8, 16, 32, 64, 128}");
-        return false;
-    }
-    outWaveSize = static_cast<u32>(evalVal);
-    return true;
 }
 
 b8 TypeChecker::checkCallableSignature(const ClassDecl* enclosingClass, MethodDecl& method, MVector<ParseError>& errors){
@@ -1240,126 +1243,6 @@ b8 TypeChecker::hasFieldInlineOrAutoDefault(const ClassDecl& classDecl, const Fi
         || FindTemplateParam(&classDecl, nullptr, field.type->name) != nullptr
     );
     return (field.defaultExpr != nullptr) || field.hasCtorInit || isAutoDefaultField;
-}
-
-b8 TypeChecker::validateClassImplementsInterfaceMethods(
-    const ClassDecl& classDecl,
-    const TypeRef& ifaceRef,
-    const MStringView missingMethodMessage,
-    MVector<const MethodDecl*>& outMatchedImpls,
-    MVector<ParseError>& errors
-)const{
-    b8 ok = true;
-    MVector<MethodDecl*> requiredInterfaceMethods(m_arena);
-    m_symbols.collectAllInterfaceMethods(ifaceRef, requiredInterfaceMethods);
-    const TypeRef* resolvedIfaceType = m_symbols.unwrapTypeAlias(&ifaceRef);
-    const MStringView ifaceName = m_symbols.resolveBaseTypeName(ifaceRef.name);
-    const InterfaceDecl* directIfaceDecl = m_symbols.findInterface(ifaceName);
-    const Span<const TemplateParamDecl> ifaceParams = directIfaceDecl
-        ? Span<const TemplateParamDecl>(directIfaceDecl->templateParams)
-        : Span<const TemplateParamDecl>{};
-    const Span<const TypeArg> ifaceArgs = resolvedIfaceType
-        ? Span<const TypeArg>(resolvedIfaceType->templateArgs)
-        : Span<const TypeArg>(ifaceRef.templateArgs);
-
-    for(const MethodDecl* req : requiredInterfaceMethods){
-        if(!req)
-            continue;
-        const MethodDecl* impl = nullptr;
-        for(MethodDecl* m : classDecl.methods){
-            if(!m || m->isConstructor || m->isDestructor || !m->templateParams.empty() || m->isOperator != req->isOperator || m->name != req->name || m->params.size() != req->params.size())
-                continue;
-            if(m->isConst == req->isConst && TypeComparator(m_symbols).doParamListsMatchWithSubst(m->params, req->params, ifaceParams, ifaceArgs)){
-                impl = m;
-                break;
-            }
-            b8 alreadyMatched = false;
-            for(const MethodDecl* prevMatched : outMatchedImpls){
-                if(prevMatched == m){
-                    alreadyMatched = true;
-                    break;
-                }
-            }
-            if(!alreadyMatched && (!impl || m->isConst == req->isConst))
-                impl = m;
-        }
-        if(!impl){
-            reportError(errors, classDecl.span, missingMethodMessage);
-            ok = false;
-            continue;
-        }
-        outMatchedImpls.push_back(impl);
-        if(!impl->isOverride){
-            reportError(errors, impl->span, "method implementing an interface contract must be explicitly marked 'override'");
-            ok = false;
-        }
-        if(impl->access != AccessSpecifier::Public){
-            reportError(errors, impl->span, "method implementing an interface contract must be 'public'");
-            ok = false;
-        }
-        if(impl->isConst != req->isConst){
-            reportError(errors, impl->span, "override method 'const' qualifier does not match interface contract");
-            ok = false;
-        }
-        if(!TypeComparator(m_symbols).areEquivalentWithSubst(impl->returnType, req->returnType, ifaceParams, ifaceArgs)){
-            reportError(errors, impl->span, "override method return type does not match interface contract");
-            ok = false;
-        }
-        if(usize mismatchIdx = 0u; !TypeComparator(m_symbols).doParamListsMatchWithSubst(impl->params, req->params, ifaceParams, ifaceArgs, &mismatchIdx)){
-            reportError(errors, impl->params[mismatchIdx].span, "override method parameter 'const'/'mut' mode or type does not match interface contract");
-            ok = false;
-        }
-    }
-    return ok;
-}
-
-b8 TypeChecker::checkClassFieldInitializers(ClassDecl& classDecl, MVector<ParseError>& errors){
-    b8 ok = true;
-    ConstructorArgumentChecker ctorChecker(*this);
-    for(FieldDecl* field : classDecl.fields){
-        if(!field)
-            continue;
-        const TypeRef* ctorType = field->hasCtorInit ? field->type : nullptr;
-        if(!field->hasCtorInit && !field->defaultExpr && !classDecl.isExtern && !field->isStatic)
-            ctorType = ctorChecker.defaultClassType(field->type, &classDecl);
-        if(field->defaultExpr || ctorType){
-            MethodDecl fieldInitDummy(m_arena);
-            MVector<ScopedVarInfo> emptyScope(m_arena);
-            const ParamPassingMode::Enum fieldRefMode = field->type ? m_symbols.resolveRefMode(field->type) : ParamPassingMode::None;
-            const b8 savedClassArenaCtx = m_inClassArenaContext;
-            m_inClassArenaContext = true;
-            if(field->defaultExpr){
-                if(!LambdaCaptureAnalyzer(m_arena, emptyScope, m_symbols).bindFuncTarget(field->type, field->defaultExpr, errors))
-                    ok = false;
-                if(!checkExpr(fieldRefMode == ParamPassingMode::Mut, &classDecl, emptyScope, fieldInitDummy, *field->defaultExpr, errors))
-                    ok = false;
-                if(fieldRefMode == ParamPassingMode::Const && isRvalueTemporaryExpr(&classDecl, &fieldInitDummy, *field->defaultExpr, emptyScope)){
-                    reportError(errors, field->span, "cannot bind 'const' reference member default initializer to a literal or rvalue temporary");
-                    ok = false;
-                }
-            }
-            if(ctorType && !ctorChecker.check(ctorType, field->span, &classDecl, emptyScope, fieldInitDummy, field->ctorArgs, errors, &field->resolvedConstructor))
-                ok = false;
-            else
-                adaptSimdStorageInitializer(field->type, field->span, field->defaultExpr, field->hasCtorInit, field->ctorArgs);
-            m_inClassArenaContext = savedClassArenaCtx;
-        }
-    }
-    return ok;
-}
-
-b8 TypeChecker::IsValidConstFieldTarget(const TypeRef& typeRef, const SymbolTable& symbols, const u32 depth)noexcept{
-    if(depth > 16u || typeRef.isAuto || typeRef.isFuncType)
-        return false;
-    const TypeRef* unwrapped = symbols.unwrapTypeAlias(&typeRef);
-    const TypeRef& effective = unwrapped ? *unwrapped : typeRef;
-    const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
-    const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
-    if(hk != GpuHandleKind::None)
-        return BuiltinTypeSemantics::IsGpuBufferSpanOrPtr(hk);
-    if(baseName == "Array" && effective.templateArgs.size() >= 1u && effective.templateArgs[0].type)
-        return IsValidConstFieldTarget(*effective.templateArgs[0].type, symbols, depth + 1u);
-    return false;
 }
 
 b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors){
@@ -2232,6 +2115,152 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
     return ok;
 }
 
+b8 TypeChecker::checkConstructorInitialization(ClassDecl& classDecl, MethodDecl& ctor, MVector<ParseError>& errors){
+    b8 ok = true;
+    MVector<MStringView> assignedMembers(m_arena);
+    MVector<SourceSpan> assignedSpans(m_arena);
+    __hidden_adhd_type_checker_decl::CollectAssignedThisMembers(ctor.body, assignedMembers, assignedSpans);
+
+    for(usize i = 0u; i < assignedMembers.size(); ++i){
+        const FieldDecl* field = SymbolTable::FindClassField(classDecl, assignedMembers[i]);
+        if(!field || field->declaringClass != &classDecl)
+            continue;
+        if(field->defaultExpr != nullptr || field->hasCtorInit){
+            reportError(errors, assignedSpans[i], "double-initialization is prohibited in adhd; member already has an inline default value");
+            ok = false;
+        }
+    }
+
+    for(const FieldDecl* field : classDecl.fields){
+        if(hasFieldInlineOrAutoDefault(classDecl, *field))
+            continue;
+
+        if(!__hidden_adhd_type_checker_decl::IsMemberDefinitelyInitializedInStmts(ctor.body, field->name)){
+            reportError(errors, ctor.span, "constructor must initialize all class members that do not have an inline default value");
+            ok = false;
+        }
+    }
+
+    return ok;
+}
+
+b8 TypeChecker::checkClassFieldInitializers(ClassDecl& classDecl, MVector<ParseError>& errors){
+    b8 ok = true;
+    ConstructorArgumentChecker ctorChecker(*this);
+    for(FieldDecl* field : classDecl.fields){
+        if(!field)
+            continue;
+        const TypeRef* ctorType = field->hasCtorInit ? field->type : nullptr;
+        if(!field->hasCtorInit && !field->defaultExpr && !classDecl.isExtern && !field->isStatic)
+            ctorType = ctorChecker.defaultClassType(field->type, &classDecl);
+        if(field->defaultExpr || ctorType){
+            MethodDecl fieldInitDummy(m_arena);
+            MVector<ScopedVarInfo> emptyScope(m_arena);
+            const ParamPassingMode::Enum fieldRefMode = field->type ? m_symbols.resolveRefMode(field->type) : ParamPassingMode::None;
+            const b8 savedClassArenaCtx = m_inClassArenaContext;
+            m_inClassArenaContext = true;
+            if(field->defaultExpr){
+                if(!LambdaCaptureAnalyzer(m_arena, emptyScope, m_symbols).bindFuncTarget(field->type, field->defaultExpr, errors))
+                    ok = false;
+                if(!checkExpr(fieldRefMode == ParamPassingMode::Mut, &classDecl, emptyScope, fieldInitDummy, *field->defaultExpr, errors))
+                    ok = false;
+                if(fieldRefMode == ParamPassingMode::Const && isRvalueTemporaryExpr(&classDecl, &fieldInitDummy, *field->defaultExpr, emptyScope)){
+                    reportError(errors, field->span, "cannot bind 'const' reference member default initializer to a literal or rvalue temporary");
+                    ok = false;
+                }
+            }
+            if(ctorType && !ctorChecker.check(ctorType, field->span, &classDecl, emptyScope, fieldInitDummy, field->ctorArgs, errors, &field->resolvedConstructor))
+                ok = false;
+            else
+                adaptSimdStorageInitializer(field->type, field->span, field->defaultExpr, field->hasCtorInit, field->ctorArgs);
+            m_inClassArenaContext = savedClassArenaCtx;
+        }
+    }
+    return ok;
+}
+
+b8 TypeChecker::validateThreadgroupDimensions(
+    const Array<Expr*, 3u>& dimExprs,
+    const SourceSpan span,
+    const ClassDecl* const enclosingClass,
+    const MethodDecl* const enclosingMethod,
+    MVector<ParseError>& errors,
+    Array<u32, 3u>* const outResolvedDims,
+    b8* const outAllKnown
+)const{
+    if(outResolvedDims)
+        *outResolvedDims = Array<u32, 3u>{ 1u, 1u, 1u };
+    if(outAllKnown)
+        *outAllKnown = true;
+    b8 ok = true;
+    u64 totalThreads = 1u;
+    b8 allKnown = true;
+    for(usize d = 0u; d < 3u; ++d){
+        const Expr* const dimExpr = dimExprs[d];
+        if(!dimExpr)
+            continue;
+        i64 evalVal = 0;
+        b8 isDependent = false;
+        if(!evaluateAttrIntExpr(dimExpr, enclosingClass, enclosingMethod, {}, {}, span, evalVal, isDependent, errors)){
+            ok = false;
+            allKnown = false;
+            continue;
+        }
+        if(isDependent){
+            allKnown = false;
+            continue;
+        }
+        if(evalVal <= 0){
+            reportError(errors, span, "threadgroup dimension must be a positive integer >= 1");
+            ok = false;
+            continue;
+        }
+        if(outResolvedDims)
+            (*outResolvedDims)[d] = static_cast<u32>(evalVal);
+        const u64 uval = static_cast<u64>(evalVal);
+        totalThreads = (uval > 1024u || totalThreads > 1024u / uval) ? 1025u : (totalThreads * uval);
+    }
+    if(outAllKnown)
+        *outAllKnown = ok && allKnown;
+    if(ok && allKnown && totalThreads > 1024u){
+        reportError(errors, span, "total threadgroup size exceeds maximum of 1024 threads");
+        ok = false;
+        if(outAllKnown)
+            *outAllKnown = false;
+    }
+    return ok;
+}
+
+b8 TypeChecker::validateWaveSizeAttribute(
+    u32& outWaveSize,
+    MVector<ParseError>& errors,
+    const Expr* const waveSizeExpr,
+    const SourceSpan span,
+    const ClassDecl* const enclosingClass,
+    const MethodDecl* const enclosingMethod
+)const{
+    outWaveSize = 0u;
+    if(!waveSizeExpr){
+        reportError(errors, span, "'[wavesize(N)]' requires a wave size in {4, 8, 16, 32, 64, 128}");
+        return false;
+    }
+    const auto isAllowedWaveSize = [](const i64 val)noexcept -> b8{
+        return val == 4 || val == 8 || val == 16 || val == 32 || val == 64 || val == 128;
+    };
+    i64 evalVal = 0;
+    b8 isDependent = false;
+    if(!evaluateAttrIntExpr(waveSizeExpr, enclosingClass, enclosingMethod, {}, {}, span, evalVal, isDependent, errors))
+        return false;
+    if(isDependent)
+        return true;
+    if(!isAllowedWaveSize(evalVal)){
+        reportError(errors, span, "'[wavesize(N)]' value must be in {4, 8, 16, 32, 64, 128}");
+        return false;
+    }
+    outWaveSize = static_cast<u32>(evalVal);
+    return true;
+}
+
 void TypeChecker::prepareGpuPipelineStageIoParams(ClassDecl& pipeline)const{
     MethodDecl* ampMethod = nullptr;
     MethodDecl* msMethod = nullptr;
@@ -2406,6 +2435,155 @@ void TypeChecker::prepareGpuPipelineStageIoParams(ClassDecl& pipeline)const{
             }
         }
     }
+}
+
+b8 TypeChecker::resolveGpuPipelineBorrowedStages(ClassDecl& pipeline, MVector<ParseError>& errors, MVector<const ClassDecl*>& visiting)const{
+    if(!pipeline.isGpuPipeline || pipeline.borrowedStages.empty())
+        return true;
+    for(const ClassDecl* v : visiting){
+        if(v == &pipeline){
+            reportError(errors, pipeline.borrowedStages[0].span, "cyclic '[use_stage(...)]' dependency between '[gpu_pipeline]' classes");
+            return false;
+        }
+    }
+    visiting.push_back(&pipeline);
+    b8 ok = true;
+
+    for(usize bi = 0u; bi < pipeline.borrowedStages.size(); ++bi){
+        ClassDecl::GpuPipelineStageBorrow& borrow = pipeline.borrowedStages[bi];
+        borrow.resolvedTarget = nullptr;
+        borrow.resolvedMethod = nullptr;
+        borrow.resolvedStageName = {};
+
+        MStringView rawTarget = borrow.targetPipelineName;
+        MStringView qualNs;
+        MStringView leafName = rawTarget;
+        if(const usize sep = rawTarget.rfind(ContractSemantics::s_CppScopeSeparator); sep != MStringView::npos){
+            qualNs = (sep == 0u) ? ContractSemantics::s_CppScopeSeparator : rawTarget.substr(0u, sep);
+            leafName = rawTarget.substr(sep + ContractSemantics::s_CppScopeSeparator.size());
+        }
+
+        b8 targetAmbiguous = false;
+        ClassDecl* target = !leafName.empty() ? m_symbols.findClassQualified(qualNs, leafName, &targetAmbiguous) : nullptr;
+        if(targetAmbiguous){
+            reportError(errors, borrow.span, "ambiguous '[use_stage(...)]' target pipeline across namespaces; qualify with 'Namespace::'");
+            ok = false;
+            continue;
+        }
+        if(!target || !target->isGpuPipeline || target->isExtern){
+            reportError(errors, borrow.span, "'[use_stage(...)]' target must be an existing '[gpu_pipeline]' class");
+            ok = false;
+            continue;
+        }
+        if(!target->templateParams.empty()){
+            reportError(errors, borrow.span, "'[use_stage(...)]' target pipeline cannot be an uninstantiated template");
+            ok = false;
+            continue;
+        }
+        b8 inCycle = (target == &pipeline);
+        for(const ClassDecl* v : visiting){
+            if(v == target){ inCycle = true; break; }
+        }
+        if(inCycle){
+            reportError(errors, borrow.span, "self-referential or cyclic '[use_stage(...)]' between '[gpu_pipeline]' classes");
+            ok = false;
+            continue;
+        }
+        if(!target->borrowedStages.empty()){
+            if(!resolveGpuPipelineBorrowedStages(*target, errors, visiting))
+                ok = false;
+        }
+
+        MStringView stageName = borrow.explicitStageName;
+        MVector<MStringView> targetStages(m_arena);
+        for(const MethodDecl* tm : target->methods){
+            if(!tm || tm->access != AccessSpecifier::Public || tm->isConstructor || tm->isDestructor || tm->isOperator || !tm->hasBody)
+                continue;
+            const MStringView stage = GpuPartitionAnalyzer::EffectivePipelineStageName(*tm);
+            if(SymbolTable::IsValidShaderStageName(stage) && !ContainsStringView(targetStages, stage))
+                targetStages.push_back(stage);
+        }
+        for(const ClassDecl::GpuPipelineStageBorrow& tb : target->borrowedStages){
+            if(!tb.resolvedStageName.empty() && !ContainsStringView(targetStages, tb.resolvedStageName))
+                targetStages.push_back(tb.resolvedStageName);
+        }
+        if(!stageName.empty() && targetStages.size() == 1u && stageName == targetStages[0]){
+            reportError(errors, borrow.span, "redundant stage name in '[use_stage(...)]'; the target has only one stage");
+            ok = false;
+            continue;
+        }
+        if(stageName.empty()){
+            if(targetStages.size() != 1u){
+                reportError(errors, borrow.span, "'[use_stage(TargetPipeline)]' without explicit stage name requires target pipeline to have exactly one stage");
+                ok = false;
+                continue;
+            }
+            stageName = targetStages[0];
+            if(stageName == "compute"){
+                reportError(errors, borrow.span, "'[use_stage(...)]' cannot borrow a 'compute' stage");
+                ok = false;
+                continue;
+            }
+        }
+
+        const ClassDecl* defTarget = nullptr;
+        const MethodDecl* defMethod = nullptr;
+        for(const MethodDecl* tm : target->methods){
+            if(tm && tm->access == AccessSpecifier::Public && !tm->isConstructor && !tm->isDestructor && !tm->isOperator && tm->hasBody
+                && GpuPartitionAnalyzer::EffectivePipelineStageName(*tm) == stageName){
+                defTarget = target;
+                defMethod = tm;
+                break;
+            }
+        }
+        if(!defMethod){
+            for(const ClassDecl::GpuPipelineStageBorrow& tb : target->borrowedStages){
+                if(tb.resolvedStageName == stageName && tb.resolvedTarget && tb.resolvedMethod){
+                    defTarget = tb.resolvedTarget;
+                    defMethod = tb.resolvedMethod;
+                    break;
+                }
+            }
+        }
+        if(!defTarget || !defMethod){
+            reportError(errors, borrow.span, "'[use_stage(...)]' stage does not exist on target '[gpu_pipeline]'");
+            ok = false;
+            continue;
+        }
+
+        b8 hasLocalSameStage = false;
+        for(const MethodDecl* pm : pipeline.methods){
+            if(pm && pm->access == AccessSpecifier::Public && !pm->isConstructor && !pm->isDestructor && !pm->isOperator && pm->hasBody
+                && GpuPartitionAnalyzer::EffectivePipelineStageName(*pm) == stageName){
+                hasLocalSameStage = true;
+                break;
+            }
+        }
+        if(hasLocalSameStage){
+            reportError(errors, borrow.span, "'[use_stage(...)]' conflicts with a stage of the same name declared locally on this '[gpu_pipeline]'");
+            ok = false;
+            continue;
+        }
+        b8 dupBorrow = false;
+        for(usize prev = 0u; prev < bi; ++prev){
+            if(pipeline.borrowedStages[prev].resolvedStageName == stageName){
+                dupBorrow = true;
+                break;
+            }
+        }
+        if(dupBorrow){
+            reportError(errors, borrow.span, "duplicate borrowed stage in '[use_stage(...)]'");
+            ok = false;
+            continue;
+        }
+
+        borrow.resolvedTarget = defTarget;
+        borrow.resolvedMethod = defMethod;
+        borrow.resolvedStageName = stageName;
+    }
+
+    visiting.pop_back();
+    return ok;
 }
 
 b8 TypeChecker::validateGpuPipelineStageAttrs(
@@ -2602,155 +2780,6 @@ b8 TypeChecker::validateGpuPipelineStageParamAttribute(
     }
     if(!__hidden_adhd_type_checker_decl::ValidateTessGeomStageIoParam(param, stageName, isPatchConstFn, &pipeline, &stageMethod, m_symbols, errorSpan, m_arena, errors))
         ok = false;
-    return ok;
-}
-
-b8 TypeChecker::resolveGpuPipelineBorrowedStages(ClassDecl& pipeline, MVector<ParseError>& errors, MVector<const ClassDecl*>& visiting)const{
-    if(!pipeline.isGpuPipeline || pipeline.borrowedStages.empty())
-        return true;
-    for(const ClassDecl* v : visiting){
-        if(v == &pipeline){
-            reportError(errors, pipeline.borrowedStages[0].span, "cyclic '[use_stage(...)]' dependency between '[gpu_pipeline]' classes");
-            return false;
-        }
-    }
-    visiting.push_back(&pipeline);
-    b8 ok = true;
-
-    for(usize bi = 0u; bi < pipeline.borrowedStages.size(); ++bi){
-        ClassDecl::GpuPipelineStageBorrow& borrow = pipeline.borrowedStages[bi];
-        borrow.resolvedTarget = nullptr;
-        borrow.resolvedMethod = nullptr;
-        borrow.resolvedStageName = {};
-
-        MStringView rawTarget = borrow.targetPipelineName;
-        MStringView qualNs;
-        MStringView leafName = rawTarget;
-        if(const usize sep = rawTarget.rfind(ContractSemantics::s_CppScopeSeparator); sep != MStringView::npos){
-            qualNs = (sep == 0u) ? ContractSemantics::s_CppScopeSeparator : rawTarget.substr(0u, sep);
-            leafName = rawTarget.substr(sep + ContractSemantics::s_CppScopeSeparator.size());
-        }
-
-        b8 targetAmbiguous = false;
-        ClassDecl* target = !leafName.empty() ? m_symbols.findClassQualified(qualNs, leafName, &targetAmbiguous) : nullptr;
-        if(targetAmbiguous){
-            reportError(errors, borrow.span, "ambiguous '[use_stage(...)]' target pipeline across namespaces; qualify with 'Namespace::'");
-            ok = false;
-            continue;
-        }
-        if(!target || !target->isGpuPipeline || target->isExtern){
-            reportError(errors, borrow.span, "'[use_stage(...)]' target must be an existing '[gpu_pipeline]' class");
-            ok = false;
-            continue;
-        }
-        if(!target->templateParams.empty()){
-            reportError(errors, borrow.span, "'[use_stage(...)]' target pipeline cannot be an uninstantiated template");
-            ok = false;
-            continue;
-        }
-        b8 inCycle = (target == &pipeline);
-        for(const ClassDecl* v : visiting){
-            if(v == target){ inCycle = true; break; }
-        }
-        if(inCycle){
-            reportError(errors, borrow.span, "self-referential or cyclic '[use_stage(...)]' between '[gpu_pipeline]' classes");
-            ok = false;
-            continue;
-        }
-        if(!target->borrowedStages.empty()){
-            if(!resolveGpuPipelineBorrowedStages(*target, errors, visiting))
-                ok = false;
-        }
-
-        MStringView stageName = borrow.explicitStageName;
-        MVector<MStringView> targetStages(m_arena);
-        for(const MethodDecl* tm : target->methods){
-            if(!tm || tm->access != AccessSpecifier::Public || tm->isConstructor || tm->isDestructor || tm->isOperator || !tm->hasBody)
-                continue;
-            const MStringView stage = GpuPartitionAnalyzer::EffectivePipelineStageName(*tm);
-            if(SymbolTable::IsValidShaderStageName(stage) && !ContainsStringView(targetStages, stage))
-                targetStages.push_back(stage);
-        }
-        for(const ClassDecl::GpuPipelineStageBorrow& tb : target->borrowedStages){
-            if(!tb.resolvedStageName.empty() && !ContainsStringView(targetStages, tb.resolvedStageName))
-                targetStages.push_back(tb.resolvedStageName);
-        }
-        if(!stageName.empty() && targetStages.size() == 1u && stageName == targetStages[0]){
-            reportError(errors, borrow.span, "redundant stage name in '[use_stage(...)]'; the target has only one stage");
-            ok = false;
-            continue;
-        }
-        if(stageName.empty()){
-            if(targetStages.size() != 1u){
-                reportError(errors, borrow.span, "'[use_stage(TargetPipeline)]' without explicit stage name requires target pipeline to have exactly one stage");
-                ok = false;
-                continue;
-            }
-            stageName = targetStages[0];
-            if(stageName == "compute"){
-                reportError(errors, borrow.span, "'[use_stage(...)]' cannot borrow a 'compute' stage");
-                ok = false;
-                continue;
-            }
-        }
-
-        const ClassDecl* defTarget = nullptr;
-        const MethodDecl* defMethod = nullptr;
-        for(const MethodDecl* tm : target->methods){
-            if(tm && tm->access == AccessSpecifier::Public && !tm->isConstructor && !tm->isDestructor && !tm->isOperator && tm->hasBody
-                && GpuPartitionAnalyzer::EffectivePipelineStageName(*tm) == stageName){
-                defTarget = target;
-                defMethod = tm;
-                break;
-            }
-        }
-        if(!defMethod){
-            for(const ClassDecl::GpuPipelineStageBorrow& tb : target->borrowedStages){
-                if(tb.resolvedStageName == stageName && tb.resolvedTarget && tb.resolvedMethod){
-                    defTarget = tb.resolvedTarget;
-                    defMethod = tb.resolvedMethod;
-                    break;
-                }
-            }
-        }
-        if(!defTarget || !defMethod){
-            reportError(errors, borrow.span, "'[use_stage(...)]' stage does not exist on target '[gpu_pipeline]'");
-            ok = false;
-            continue;
-        }
-
-        b8 hasLocalSameStage = false;
-        for(const MethodDecl* pm : pipeline.methods){
-            if(pm && pm->access == AccessSpecifier::Public && !pm->isConstructor && !pm->isDestructor && !pm->isOperator && pm->hasBody
-                && GpuPartitionAnalyzer::EffectivePipelineStageName(*pm) == stageName){
-                hasLocalSameStage = true;
-                break;
-            }
-        }
-        if(hasLocalSameStage){
-            reportError(errors, borrow.span, "'[use_stage(...)]' conflicts with a stage of the same name declared locally on this '[gpu_pipeline]'");
-            ok = false;
-            continue;
-        }
-        b8 dupBorrow = false;
-        for(usize prev = 0u; prev < bi; ++prev){
-            if(pipeline.borrowedStages[prev].resolvedStageName == stageName){
-                dupBorrow = true;
-                break;
-            }
-        }
-        if(dupBorrow){
-            reportError(errors, borrow.span, "duplicate borrowed stage in '[use_stage(...)]'");
-            ok = false;
-            continue;
-        }
-
-        borrow.resolvedTarget = defTarget;
-        borrow.resolvedMethod = defMethod;
-        borrow.resolvedStageName = stageName;
-    }
-
-    visiting.pop_back();
     return ok;
 }
 
@@ -3194,99 +3223,6 @@ b8 TypeChecker::validateGpuPipelineMeshAndFragment(ClassDecl& pipeline, MVector<
     return ok;
 }
 
-b8 TypeChecker::finalizeGpuPipelineAmplificationPayloads(TranslationUnit& unit, MVector<ParseError>& errors)const{
-    b8 ok = true;
-    const auto verifyPipeline = [&](ClassDecl& pipeline, const ClassDecl* const templatePipeline, const Span<const TypeArg> templateArgs) -> void{
-        if(!pipeline.isGpuPipeline || !pipeline.templateParams.empty())
-            return;
-        MethodDecl* ampMethod = nullptr;
-        MethodDecl* msMethod = nullptr;
-        for(MethodDecl* pm : pipeline.methods){
-            if(!pm || pm->access != AccessSpecifier::Public || pm->isConstructor || pm->isDestructor || pm->isOperator || !pm->hasBody)
-                continue;
-            if(pm->name == "amplification")
-                ampMethod = pm;
-            else if(pm->name == "mesh")
-                msMethod = pm;
-        }
-        if(!ampMethod || !msMethod)
-            return;
-
-        MVector<__hidden_adhd_type_checker_decl::DispatchMeshCallSite> calls(m_arena);
-        __hidden_adhd_type_checker_decl::CollectDispatchMeshCallsInMethod(templatePipeline ? templatePipeline : &pipeline, *ampMethod, m_arena, calls);
-        if(calls.empty()){
-            reportError(errors, ampMethod->span, "'amplification' stage in '[gpu_pipeline]' must call 'DispatchMesh'");
-            ok = false;
-            return;
-        }
-
-        const TypeRef* expectedPayloadType = nullptr;
-        for(const __hidden_adhd_type_checker_decl::DispatchMeshCallSite& cs : calls){
-            if(!cs.payloadType)
-                continue;
-            const TypeRef* resolved = cs.payloadType;
-            if(templatePipeline && !templatePipeline->templateParams.empty())
-                resolved = m_symbols.substituteTypeParams(*resolved, templatePipeline->templateParams, templateArgs);
-            const TypeRef* unw = resolved ? m_symbols.unwrapTypeAlias(resolved) : nullptr;
-            const TypeRef* eff = unw ? unw : resolved;
-            if(!expectedPayloadType)
-                expectedPayloadType = eff;
-            else if(!TypeComparator(m_symbols).areEquivalent(expectedPayloadType, eff)){
-                reportError(errors, cs.span, "'amplification' stage calls 'DispatchMesh' with inconsistent payload types");
-                ok = false;
-                return;
-            }
-        }
-        if(!expectedPayloadType)
-            return;
-
-        for(ParamDecl& p : msMethod->params)
-            p.isShaderPayload = false;
-
-        const Span<const TemplateParamDecl> emptyTmplParams{};
-        ParamDecl* unsharedMatch = nullptr;
-        ParamDecl* firstMatch = nullptr;
-        b8 hasOtherUnsharedClassInParam = false;
-        for(ParamDecl& p : msMethod->params){
-            if(!__hidden_adhd_type_checker_decl::IsCandidateMeshPayloadParam(p, m_symbols, emptyTmplParams))
-                continue;
-            if(TypeComparator(m_symbols).areEquivalent(expectedPayloadType, p.type)){
-                if(!firstMatch)
-                    firstMatch = &p;
-                if(!__hidden_adhd_type_checker_decl::HasSharedNonIoParamWithOtherStages(pipeline, *msMethod, p.name, m_symbols)){
-                    unsharedMatch = &p;
-                    break;
-                }
-            }
-            else if(!__hidden_adhd_type_checker_decl::HasSharedNonIoParamWithOtherStages(pipeline, *msMethod, p.name, m_symbols)){
-                hasOtherUnsharedClassInParam = true;
-            }
-        }
-
-        if(ParamDecl* matched = unsharedMatch ? unsharedMatch : firstMatch){
-            matched->isShaderPayload = true;
-        }
-        else if(hasOtherUnsharedClassInParam){
-            reportError(errors, msMethod->span, "'mesh' stage payload parameter type does not match the payload type passed to 'DispatchMesh' in 'amplification'");
-            ok = false;
-        }
-        else{
-            reportError(errors, msMethod->span, "'mesh' stage in '[gpu_pipeline]' with 'amplification' must accept a 'const' payload parameter matching the payload type passed to 'DispatchMesh'");
-            ok = false;
-        }
-    };
-
-    for(ClassDecl* cls : unit.classes){
-        if(cls && !cls->isImported && !cls->isExtern)
-            verifyPipeline(*cls, nullptr, {});
-    }
-    for(GpuTemplateInstantiation* inst : unit.gpuTemplateInstantiations){
-        if(inst && !inst->isImported && inst->concretePipeline && inst->templatePipeline)
-            verifyPipeline(*inst->concretePipeline, inst->templatePipeline, Span<const TypeArg>(inst->templateArgs.data(), inst->templateArgs.size()));
-    }
-    return ok;
-}
-
 b8 TypeChecker::validateGpuPipelineState(ClassDecl& pipeline, MVector<ParseError>& errors)const{
     b8 ok = true;
     const b8 isTemplatedPipeline = !pipeline.templateParams.empty();
@@ -3562,32 +3498,96 @@ b8 TypeChecker::finalizeGpuPipelineRayTracingSizes(TranslationUnit& unit, MVecto
     return true;
 }
 
-b8 TypeChecker::checkConstructorInitialization(ClassDecl& classDecl, MethodDecl& ctor, MVector<ParseError>& errors){
+b8 TypeChecker::finalizeGpuPipelineAmplificationPayloads(TranslationUnit& unit, MVector<ParseError>& errors)const{
     b8 ok = true;
-    MVector<MStringView> assignedMembers(m_arena);
-    MVector<SourceSpan> assignedSpans(m_arena);
-    __hidden_adhd_type_checker_decl::CollectAssignedThisMembers(ctor.body, assignedMembers, assignedSpans);
+    const auto verifyPipeline = [&](ClassDecl& pipeline, const ClassDecl* const templatePipeline, const Span<const TypeArg> templateArgs) -> void{
+        if(!pipeline.isGpuPipeline || !pipeline.templateParams.empty())
+            return;
+        MethodDecl* ampMethod = nullptr;
+        MethodDecl* msMethod = nullptr;
+        for(MethodDecl* pm : pipeline.methods){
+            if(!pm || pm->access != AccessSpecifier::Public || pm->isConstructor || pm->isDestructor || pm->isOperator || !pm->hasBody)
+                continue;
+            if(pm->name == "amplification")
+                ampMethod = pm;
+            else if(pm->name == "mesh")
+                msMethod = pm;
+        }
+        if(!ampMethod || !msMethod)
+            return;
 
-    for(usize i = 0u; i < assignedMembers.size(); ++i){
-        const FieldDecl* field = SymbolTable::FindClassField(classDecl, assignedMembers[i]);
-        if(!field || field->declaringClass != &classDecl)
-            continue;
-        if(field->defaultExpr != nullptr || field->hasCtorInit){
-            reportError(errors, assignedSpans[i], "double-initialization is prohibited in adhd; member already has an inline default value");
+        MVector<__hidden_adhd_type_checker_decl::DispatchMeshCallSite> calls(m_arena);
+        __hidden_adhd_type_checker_decl::CollectDispatchMeshCallsInMethod(templatePipeline ? templatePipeline : &pipeline, *ampMethod, m_arena, calls);
+        if(calls.empty()){
+            reportError(errors, ampMethod->span, "'amplification' stage in '[gpu_pipeline]' must call 'DispatchMesh'");
+            ok = false;
+            return;
+        }
+
+        const TypeRef* expectedPayloadType = nullptr;
+        for(const __hidden_adhd_type_checker_decl::DispatchMeshCallSite& cs : calls){
+            if(!cs.payloadType)
+                continue;
+            const TypeRef* resolved = cs.payloadType;
+            if(templatePipeline && !templatePipeline->templateParams.empty())
+                resolved = m_symbols.substituteTypeParams(*resolved, templatePipeline->templateParams, templateArgs);
+            const TypeRef* unw = resolved ? m_symbols.unwrapTypeAlias(resolved) : nullptr;
+            const TypeRef* eff = unw ? unw : resolved;
+            if(!expectedPayloadType)
+                expectedPayloadType = eff;
+            else if(!TypeComparator(m_symbols).areEquivalent(expectedPayloadType, eff)){
+                reportError(errors, cs.span, "'amplification' stage calls 'DispatchMesh' with inconsistent payload types");
+                ok = false;
+                return;
+            }
+        }
+        if(!expectedPayloadType)
+            return;
+
+        for(ParamDecl& p : msMethod->params)
+            p.isShaderPayload = false;
+
+        const Span<const TemplateParamDecl> emptyTmplParams{};
+        ParamDecl* unsharedMatch = nullptr;
+        ParamDecl* firstMatch = nullptr;
+        b8 hasOtherUnsharedClassInParam = false;
+        for(ParamDecl& p : msMethod->params){
+            if(!__hidden_adhd_type_checker_decl::IsCandidateMeshPayloadParam(p, m_symbols, emptyTmplParams))
+                continue;
+            if(TypeComparator(m_symbols).areEquivalent(expectedPayloadType, p.type)){
+                if(!firstMatch)
+                    firstMatch = &p;
+                if(!__hidden_adhd_type_checker_decl::HasSharedNonIoParamWithOtherStages(pipeline, *msMethod, p.name, m_symbols)){
+                    unsharedMatch = &p;
+                    break;
+                }
+            }
+            else if(!__hidden_adhd_type_checker_decl::HasSharedNonIoParamWithOtherStages(pipeline, *msMethod, p.name, m_symbols)){
+                hasOtherUnsharedClassInParam = true;
+            }
+        }
+
+        if(ParamDecl* matched = unsharedMatch ? unsharedMatch : firstMatch){
+            matched->isShaderPayload = true;
+        }
+        else if(hasOtherUnsharedClassInParam){
+            reportError(errors, msMethod->span, "'mesh' stage payload parameter type does not match the payload type passed to 'DispatchMesh' in 'amplification'");
             ok = false;
         }
-    }
-
-    for(const FieldDecl* field : classDecl.fields){
-        if(hasFieldInlineOrAutoDefault(classDecl, *field))
-            continue;
-
-        if(!__hidden_adhd_type_checker_decl::IsMemberDefinitelyInitializedInStmts(ctor.body, field->name)){
-            reportError(errors, ctor.span, "constructor must initialize all class members that do not have an inline default value");
+        else{
+            reportError(errors, msMethod->span, "'mesh' stage in '[gpu_pipeline]' with 'amplification' must accept a 'const' payload parameter matching the payload type passed to 'DispatchMesh'");
             ok = false;
         }
-    }
+    };
 
+    for(ClassDecl* cls : unit.classes){
+        if(cls && !cls->isImported && !cls->isExtern)
+            verifyPipeline(*cls, nullptr, {});
+    }
+    for(GpuTemplateInstantiation* inst : unit.gpuTemplateInstantiations){
+        if(inst && !inst->isImported && inst->concretePipeline && inst->templatePipeline)
+            verifyPipeline(*inst->concretePipeline, inst->templatePipeline, Span<const TypeArg>(inst->templateArgs.data(), inst->templateArgs.size()));
+    }
     return ok;
 }
 

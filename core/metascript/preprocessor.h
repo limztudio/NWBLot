@@ -47,6 +47,7 @@ public:
 class Preprocessor final{
     friend class PreprocessorIncludes;
 
+
 public:
     using IncludedByteRange = PreprocessorIncludes::IncludedByteRange;
 
@@ -73,6 +74,8 @@ public:
         usize maxLen = 0u;
     };
 
+
+public:
     using MacroMap = MStringMap<PreprocessorMacro>;
     using IncludedSet = PreprocessorIncludes::IncludedSet;
     using IncludedList = PreprocessorIncludes::IncludedList;
@@ -86,11 +89,6 @@ public:
 
 
 public:
-    Preprocessor(MetaArena& arena, Alloc::ScratchArena& scratchArena, MVector<ParseError>& errors, IIncludeResolver* includeResolver = nullptr, b8 allowNwbInclude = true);
-
-
-public:
-    void defineObjectMacro(MStringView name, MStringView body);
     [[nodiscard]] static constexpr b8 TrySplitObjectMacroDefinition(const MStringView definition, MStringView& outName, MStringView& outBody)noexcept{
         if(definition.empty())
             return false;
@@ -104,6 +102,15 @@ public:
         outBody = PreprocessorSemantics::s_DefaultDefinedMacroBody;
         return true;
     }
+
+
+public:
+    Preprocessor(MetaArena& arena, Alloc::ScratchArena& scratchArena, MVector<ParseError>& errors, IIncludeResolver* includeResolver = nullptr, b8 allowNwbInclude = true);
+
+
+public:
+    void defineObjectMacro(MStringView name, MStringView body);
+
     inline void defineObjectMacros(const Span<const MString> definitions){
         for(const MString& defText : definitions){
             MStringView name;

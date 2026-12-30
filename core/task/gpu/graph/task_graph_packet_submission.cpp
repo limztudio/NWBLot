@@ -123,48 +123,6 @@ void GpuTaskGraph::beginPacketSubmissionAcceptance(const GpuCompiledGraph& compi
     beginPacketSubmissionAcceptanceBatch(compiledGraph, planAccess, Span<const GpuSubmissionPacketId>(&packet, 1u), &receipt, &leasePtr);
 }
 
-GpuCompiledPacketView GpuTaskGraph::validateSubmittingPacketLeaseWithinLock(
-    const GpuCompiledGraph& compiledGraph,
-    const GpuCompiledGraph::ReadView& planAccess,
-    const GpuSubmissionPacketId packet,
-    const GpuPacketSubmissionLease* const leasePtr,
-    const TaskLifecycleState::Enum expectedState
-)const noexcept{
-    const b8 submitting = expectedState == TaskLifecycleState::Submitting;
-    const b8 inputValid = planAccess.validPacket(packet) && leasePtr != nullptr && leasePtr->valid() && (!submitting || (leasePtr->m_packet == packet && leasePtr->m_planGeneration == planAccess.planGeneration()));
-    FOUNDATION_FATAL_ASSERT_MSG(inputValid, submitting ? "native-accepted packet must retain its exact graph submission lease" : "native-accepted completion must retain its exact graph submission lease");
-    const GpuPacketSubmissionLease& lease = *leasePtr;
-    const GpuCompiledPacketView packetView = planAccess.packet(packet);
-    const b8 packetValid = packetView.valid() && (!submitting || packetView.plan->taskCount != 0u);
-    FOUNDATION_FATAL_ASSERT_MSG(packetValid, submitting ? "native-accepted packet must retain its compiled task range" : "native-accepted completion must retain its compiled task range");
-    const GpuSubmissionPacket& packetPlan = *packetView.plan;
-    const GpuTaskId* const tasks = packetView.tasks;
-
-    const b8 bindingValid = matchesPacketAttemptWithinLock(compiledGraph, planAccess.planGeneration(), lease.m_recordingAttemptGeneration) && m_activeSubmissionBinding == lease.m_submissionBinding;
-    FOUNDATION_FATAL_ASSERT_MSG(bindingValid, submitting ? "native-accepted packet must retain its graph submission binding" : "native-accepted completion must retain its graph submission binding");
-
-    for(usize taskIndex = 0u; taskIndex < packetPlan.taskCount; ++taskIndex){
-        const GpuTaskId taskID = tasks[taskIndex];
-        if(!validTask(taskID))
-            TerminateInvariant();
-        const GpuTaskNode& task = m_tasks[taskID.index];
-        const b8 taskValid = task.lifecycleState() == expectedState && task.lifecycleAttemptGeneration == lease.m_recordingAttemptGeneration && task.submissionClaimGeneration == lease.m_claimGeneration;
-        FOUNDATION_FATAL_ASSERT_MSG(taskValid, submitting ? "native-accepted task must retain its exact submission claim" : "native-accepted task must retain its exact accepting claim");
-    }
-    return packetView;
-}
-
-void GpuTaskGraph::markPacketAcceptedWithinLock(const GpuCompiledPacketView& packetView, GpuPacketSubmissionLease& lease)const noexcept{
-    const GpuSubmissionPacket& packetPlan = *packetView.plan;
-    const GpuTaskId* const tasks = packetView.tasks;
-    for(usize taskIndex = 0u; taskIndex < packetPlan.taskCount; ++taskIndex){
-        const GpuTaskNode& task = m_tasks[tasks[taskIndex].index];
-        task.submissionClaimGeneration = 0u;
-        task.setLifecycle(TaskLifecycleState::Accepted);
-    }
-    lease.reset();
-}
-
 void GpuTaskGraph::beginPacketSubmissionAcceptanceBatch(const GpuCompiledGraph& compiledGraph, const GpuCompiledGraph::ReadView& planAccess, const Span<const GpuSubmissionPacketId> packets, const QueueSubmissionReceipt* const receipts, GpuPacketSubmissionLease* const* const leases)const noexcept{
     const b8 batchInputValid = planAccess.validFor(compiledGraph) && !packets.empty() && receipts != nullptr && leases != nullptr;
     FOUNDATION_FATAL_ASSERT_MSG(batchInputValid, "native-accepted packet batch must retain its exact graph submission leases");
@@ -247,6 +205,48 @@ b8 GpuTaskGraph::acceptPacketSubmissionBatchWithoutCallbacks(
     for(usize packetIndex = 0u; packetIndex < packets.size(); ++packetIndex)
         markPacketAcceptedWithinLock(planAccess.packet(packets[packetIndex]), *leases[packetIndex]);
     return true;
+}
+
+GpuCompiledPacketView GpuTaskGraph::validateSubmittingPacketLeaseWithinLock(
+    const GpuCompiledGraph& compiledGraph,
+    const GpuCompiledGraph::ReadView& planAccess,
+    const GpuSubmissionPacketId packet,
+    const GpuPacketSubmissionLease* const leasePtr,
+    const TaskLifecycleState::Enum expectedState
+)const noexcept{
+    const b8 submitting = expectedState == TaskLifecycleState::Submitting;
+    const b8 inputValid = planAccess.validPacket(packet) && leasePtr != nullptr && leasePtr->valid() && (!submitting || (leasePtr->m_packet == packet && leasePtr->m_planGeneration == planAccess.planGeneration()));
+    FOUNDATION_FATAL_ASSERT_MSG(inputValid, submitting ? "native-accepted packet must retain its exact graph submission lease" : "native-accepted completion must retain its exact graph submission lease");
+    const GpuPacketSubmissionLease& lease = *leasePtr;
+    const GpuCompiledPacketView packetView = planAccess.packet(packet);
+    const b8 packetValid = packetView.valid() && (!submitting || packetView.plan->taskCount != 0u);
+    FOUNDATION_FATAL_ASSERT_MSG(packetValid, submitting ? "native-accepted packet must retain its compiled task range" : "native-accepted completion must retain its compiled task range");
+    const GpuSubmissionPacket& packetPlan = *packetView.plan;
+    const GpuTaskId* const tasks = packetView.tasks;
+
+    const b8 bindingValid = matchesPacketAttemptWithinLock(compiledGraph, planAccess.planGeneration(), lease.m_recordingAttemptGeneration) && m_activeSubmissionBinding == lease.m_submissionBinding;
+    FOUNDATION_FATAL_ASSERT_MSG(bindingValid, submitting ? "native-accepted packet must retain its graph submission binding" : "native-accepted completion must retain its graph submission binding");
+
+    for(usize taskIndex = 0u; taskIndex < packetPlan.taskCount; ++taskIndex){
+        const GpuTaskId taskID = tasks[taskIndex];
+        if(!validTask(taskID))
+            TerminateInvariant();
+        const GpuTaskNode& task = m_tasks[taskID.index];
+        const b8 taskValid = task.lifecycleState() == expectedState && task.lifecycleAttemptGeneration == lease.m_recordingAttemptGeneration && task.submissionClaimGeneration == lease.m_claimGeneration;
+        FOUNDATION_FATAL_ASSERT_MSG(taskValid, submitting ? "native-accepted task must retain its exact submission claim" : "native-accepted task must retain its exact accepting claim");
+    }
+    return packetView;
+}
+
+void GpuTaskGraph::markPacketAcceptedWithinLock(const GpuCompiledPacketView& packetView, GpuPacketSubmissionLease& lease)const noexcept{
+    const GpuSubmissionPacket& packetPlan = *packetView.plan;
+    const GpuTaskId* const tasks = packetView.tasks;
+    for(usize taskIndex = 0u; taskIndex < packetPlan.taskCount; ++taskIndex){
+        const GpuTaskNode& task = m_tasks[tasks[taskIndex].index];
+        task.submissionClaimGeneration = 0u;
+        task.setLifecycle(TaskLifecycleState::Accepted);
+    }
+    lease.reset();
 }
 
 

@@ -323,6 +323,13 @@ template<typename ArenaT>
 
 
 class CrashTransportFlightGuard final : NoCopy{
+private:
+    static b8& InTransportFlag()noexcept{
+        static thread_local b8 s_InTransport = false;
+        return s_InTransport;
+    }
+
+
 public:
     explicit CrashTransportFlightGuard(Atomic<u32>& inFlight)noexcept{
         b8& inTransport = InTransportFlag();
@@ -347,13 +354,6 @@ public:
 
 public:
     [[nodiscard]] b8 entered()const noexcept{ return m_inFlight != nullptr; }
-
-
-private:
-    static b8& InTransportFlag()noexcept{
-        static thread_local b8 s_InTransport = false;
-        return s_InTransport;
-    }
 
 
 private:

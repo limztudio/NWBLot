@@ -26,7 +26,7 @@ class BindingLayout final : public RefCounter<GraphicsResource>{
 
 public:
     BindingLayout(const VulkanContext& context);
-    ~BindingLayout()noexcept;
+    virtual ~BindingLayout()noexcept override;
 
 
 public:

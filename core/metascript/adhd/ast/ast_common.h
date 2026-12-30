@@ -148,6 +148,8 @@ private:
         void (*destroy)(void*)noexcept = nullptr;
     };
 
+
+private:
     static inline constexpr usize s_ChunkBytes = 65536u;
 
 
@@ -161,6 +163,8 @@ public:
     {}
     ~AstNodePool()noexcept{ clear(); }
 
+
+public:
     template<typename T>
     [[nodiscard]] T* allocate(){
         void* mem = allocateRaw(alignof(T), sizeof(T));

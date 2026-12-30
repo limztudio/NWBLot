@@ -25,6 +25,8 @@ public:
         , m_comparator(symbols)
     {}
 
+
+public:
     [[nodiscard]] b8 link(TranslationUnit& unit, MVector<ParseError>& errors)const;
 
 

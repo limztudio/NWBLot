@@ -48,20 +48,6 @@ public:
     inline InplaceFunction(InplaceFunction&& rhs)noexcept{
         moveFrom(Move(rhs));
     }
-    template<
-        typename Func,
-        typename FuncType = Decay_T<Func>,
-        typename = EnableIf_T<
-            !IsSame_V<FuncType, InplaceFunction>
-            && IsConstructible_V<FuncType, Func&&>
-            && IsInvocableR_V<Ret, FuncType&, Args...>
-            && IsNothrowMoveConstructible_V<FuncType>
-            && IsNothrowDestructible_V<FuncType>
-        >
-    >
-    inline explicit InplaceFunction(Func&& func)noexcept(noexcept(assign(Forward<Func>(func)))){
-        assign(Forward<Func>(func));
-    }
 
 
 public:
@@ -103,6 +89,23 @@ public:
     inline Ret operator()(Args... args)const{
         FOUNDATION_ASSERT_MSG(m_invoke != nullptr, FOUNDATION_TEXT("InplaceFunction invoked without target"));
         return m_invoke(m_storage, Forward<Args>(args)...);
+    }
+
+
+public:
+    template<
+        typename Func,
+        typename FuncType = Decay_T<Func>,
+        typename = EnableIf_T<
+            !IsSame_V<FuncType, InplaceFunction>
+            && IsConstructible_V<FuncType, Func&&>
+            && IsInvocableR_V<Ret, FuncType&, Args...>
+            && IsNothrowMoveConstructible_V<FuncType>
+            && IsNothrowDestructible_V<FuncType>
+        >
+    >
+    inline explicit InplaceFunction(Func&& func)noexcept(noexcept(assign(Forward<Func>(func)))){
+        assign(Forward<Func>(func));
     }
 
 
@@ -207,14 +210,6 @@ public:
     constexpr InplaceFunction(RawFunction func)noexcept
         : m_function(func)
     {}
-    template<
-        typename Func,
-        typename FuncType = Decay_T<Func>,
-        typename = EnableIf_T<!IsSame_V<FuncType, InplaceFunction> && IsConvertible_V<FuncType, RawFunction>>
-    >
-    constexpr InplaceFunction(Func&& func)noexcept
-        : m_function(static_cast<RawFunction>(func))
-    {}
 
 
 public:
@@ -241,6 +236,17 @@ public:
         FOUNDATION_ASSERT_MSG(m_function != nullptr, FOUNDATION_TEXT("InplaceFunction<0> invoked without target"));
         return m_function(Forward<Args>(args)...);
     }
+
+
+public:
+    template<
+        typename Func,
+        typename FuncType = Decay_T<Func>,
+        typename = EnableIf_T<!IsSame_V<FuncType, InplaceFunction> && IsConvertible_V<FuncType, RawFunction>>
+    >
+    constexpr InplaceFunction(Func&& func)noexcept
+        : m_function(static_cast<RawFunction>(func))
+    {}
 
 
 public:

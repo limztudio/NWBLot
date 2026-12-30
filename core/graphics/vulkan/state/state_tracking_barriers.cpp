@@ -328,60 +328,6 @@ void InsertMergedTextureUse(
 };
 
 
-void CommandList::beginBarrierBatch()noexcept{
-    ++m_barrierBatchDepth;
-}
-
-void CommandList::endBarrierBatch()noexcept{
-    FOUNDATION_ASSERT(m_barrierBatchDepth > 0u);
-    if(m_barrierBatchDepth == 0u)
-        return;
-    --m_barrierBatchDepth;
-    if(m_barrierBatchDepth == 0u && !m_renderPassActive && (!m_pendingImageBarriers.empty() || !m_pendingBufferBarriers.empty()) && publicCommandStateAccessible())
-        commitBarriers();
-}
-
-void CommandList::setCopyDestBufferState(Buffer& buffer, const BufferRange& resolvedRange, const ResourceStates::Mask stateBits){
-    const ResourceStates::Mask permanentState = m_stateTracker.getPermanentBufferState(&buffer);
-    b8 forceWaw = false;
-    if(permanentState == ResourceStates::Unknown && (stateBits & ResourceStates::CopyDest) != ResourceStates::Unknown){
-        if(const StateTracker::BufferRangeStates* const existingRanges = m_stateTracker.findBufferRangesCached(buffer)){
-            for(const StateTracker::BufferRangeState* it = StateTracker::FindFirstPotentiallyOverlappingRange(*existingRanges, resolvedRange.byteOffset); it != existingRanges->end(); ++it){
-                if(it->range.byteOffset >= resolvedRange.end())
-                    break;
-                if(it->dirtyWrite && (it->state & ResourceStates::CopyDest) != ResourceStates::Unknown && it->range.intersect(resolvedRange).hasExtent()){
-                    forceWaw = true;
-                    break;
-                }
-            }
-        }
-    }
-    setBufferStateValidated(buffer, stateBits, forceWaw, resolvedRange);
-    if(!m_commandRecordingFailed && (stateBits & ResourceStates::CopyDest) != ResourceStates::Unknown)
-        m_stateTracker.markBufferRangeDirtyWrite(buffer, resolvedRange, true);
-}
-
-void CommandList::setCopyDestTextureState(Texture& texture, const TextureSubresourceSet& resolvedSubresources){
-    const ResourceStates::Mask permanentState = m_stateTracker.getPermanentTextureState(&texture);
-    b8 forceWaw = false;
-    if(permanentState == ResourceStates::Unknown){
-        const MipLevel mipEnd = resolvedSubresources.baseMipLevel + resolvedSubresources.numMipLevels;
-        const ArraySlice arrayEnd = resolvedSubresources.baseArraySlice + resolvedSubresources.numArraySlices;
-        for(ArraySlice arraySlice = resolvedSubresources.baseArraySlice; arraySlice < arrayEnd && !forceWaw; ++arraySlice){
-            for(MipLevel mipLevel = resolvedSubresources.baseMipLevel; mipLevel < mipEnd; ++mipLevel){
-                const StateTracker::TextureSubresourceState current = m_stateTracker.getResolvedTransientTextureSubresourceState(texture, arraySlice, mipLevel);
-                if(current.dirtyWrite && (current.state & ResourceStates::CopyDest) != ResourceStates::Unknown){
-                    forceWaw = true;
-                    break;
-                }
-            }
-        }
-    }
-    setTextureState(&texture, resolvedSubresources, ResourceStates::CopyDest, forceWaw);
-    if(!m_commandRecordingFailed && permanentState == ResourceStates::Unknown)
-        m_stateTracker.markTextureSubresourcesDirtyWrite(texture, resolvedSubresources, true);
-}
-
 void CommandList::commitBarriers(){
     if(!validateCommandRecordingScope(FOUNDATION_TEXT("commit barriers")))
         return;
@@ -393,6 +339,19 @@ void CommandList::commitBarriers(){
 
     m_pendingImageBarriers.clear();
     m_pendingBufferBarriers.clear();
+}
+
+void CommandList::beginBarrierBatch()noexcept{
+    ++m_barrierBatchDepth;
+}
+
+void CommandList::endBarrierBatch()noexcept{
+    FOUNDATION_ASSERT(m_barrierBatchDepth > 0u);
+    if(m_barrierBatchDepth == 0u)
+        return;
+    --m_barrierBatchDepth;
+    if(m_barrierBatchDepth == 0u && !m_renderPassActive && (!m_pendingImageBarriers.empty() || !m_pendingBufferBarriers.empty()) && publicCommandStateAccessible())
+        commitBarriers();
 }
 
 void CommandList::setTextureState(Texture* textureResource, TextureSubresourceSet subresources, ResourceStates::Mask stateBits, const b8 forceMemoryDependency){
@@ -790,6 +749,47 @@ void CommandList::transitionBindlessResources(const GpuDescriptorHeap& heap, con
 
     if(m_barrierBatchDepth == 0u && !m_renderPassActive && (!m_pendingImageBarriers.empty() || !m_pendingBufferBarriers.empty()))
         commitBarriers();
+}
+
+void CommandList::setCopyDestBufferState(Buffer& buffer, const BufferRange& resolvedRange, const ResourceStates::Mask stateBits){
+    const ResourceStates::Mask permanentState = m_stateTracker.getPermanentBufferState(&buffer);
+    b8 forceWaw = false;
+    if(permanentState == ResourceStates::Unknown && (stateBits & ResourceStates::CopyDest) != ResourceStates::Unknown){
+        if(const StateTracker::BufferRangeStates* const existingRanges = m_stateTracker.findBufferRangesCached(buffer)){
+            for(const StateTracker::BufferRangeState* it = StateTracker::FindFirstPotentiallyOverlappingRange(*existingRanges, resolvedRange.byteOffset); it != existingRanges->end(); ++it){
+                if(it->range.byteOffset >= resolvedRange.end())
+                    break;
+                if(it->dirtyWrite && (it->state & ResourceStates::CopyDest) != ResourceStates::Unknown && it->range.intersect(resolvedRange).hasExtent()){
+                    forceWaw = true;
+                    break;
+                }
+            }
+        }
+    }
+    setBufferStateValidated(buffer, stateBits, forceWaw, resolvedRange);
+    if(!m_commandRecordingFailed && (stateBits & ResourceStates::CopyDest) != ResourceStates::Unknown)
+        m_stateTracker.markBufferRangeDirtyWrite(buffer, resolvedRange, true);
+}
+
+void CommandList::setCopyDestTextureState(Texture& texture, const TextureSubresourceSet& resolvedSubresources){
+    const ResourceStates::Mask permanentState = m_stateTracker.getPermanentTextureState(&texture);
+    b8 forceWaw = false;
+    if(permanentState == ResourceStates::Unknown){
+        const MipLevel mipEnd = resolvedSubresources.baseMipLevel + resolvedSubresources.numMipLevels;
+        const ArraySlice arrayEnd = resolvedSubresources.baseArraySlice + resolvedSubresources.numArraySlices;
+        for(ArraySlice arraySlice = resolvedSubresources.baseArraySlice; arraySlice < arrayEnd && !forceWaw; ++arraySlice){
+            for(MipLevel mipLevel = resolvedSubresources.baseMipLevel; mipLevel < mipEnd; ++mipLevel){
+                const StateTracker::TextureSubresourceState current = m_stateTracker.getResolvedTransientTextureSubresourceState(texture, arraySlice, mipLevel);
+                if(current.dirtyWrite && (current.state & ResourceStates::CopyDest) != ResourceStates::Unknown){
+                    forceWaw = true;
+                    break;
+                }
+            }
+        }
+    }
+    setTextureState(&texture, resolvedSubresources, ResourceStates::CopyDest, forceWaw);
+    if(!m_commandRecordingFailed && permanentState == ResourceStates::Unknown)
+        m_stateTracker.markTextureSubresourcesDirtyWrite(texture, resolvedSubresources, true);
 }
 
 void CommandList::executePipelineBarrier(const Span<VkMemoryBarrier2> memoryBarriers, const Span<VkImageMemoryBarrier2> imageBarriers, const Span<VkBufferMemoryBarrier2> bufferBarriers){

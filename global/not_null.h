@@ -28,16 +28,6 @@ public:
     {
         FOUNDATION_ASSERT_MSG(m_ptr, "NotNull requires non-null pointer.");
     }
-    template<typename U, typename = EnableIf_T<IsConvertible_V<U, T>>>
-    constexpr explicit NotNull(U ptr)noexcept(noexcept(static_cast<T>(DeclVal<U&>())) && IsNothrowDestructible_V<U>)
-        : m_ptr(static_cast<T>(ptr))
-    {
-        FOUNDATION_ASSERT_MSG(m_ptr, "NotNull requires non-null pointer.");
-    }
-    template<typename U, typename = EnableIf_T<IsConvertible_V<U, T>>>
-    constexpr NotNull(const NotNull<U>& ptr)noexcept
-        : m_ptr(ptr.get())
-    {}
     constexpr NotNull(const NotNull&)noexcept = default;
     constexpr NotNull(NotNull&&)noexcept = default;
 
@@ -68,6 +58,19 @@ public:
     [[nodiscard]] constexpr T operator->()const noexcept{ return m_ptr; }
 
     [[nodiscard]] constexpr decltype(auto) operator*()const noexcept{ return *m_ptr; }
+
+
+public:
+    template<typename U, typename = EnableIf_T<IsConvertible_V<U, T>>>
+    constexpr explicit NotNull(U ptr)noexcept(noexcept(static_cast<T>(DeclVal<U&>())) && IsNothrowDestructible_V<U>)
+        : m_ptr(static_cast<T>(ptr))
+    {
+        FOUNDATION_ASSERT_MSG(m_ptr, "NotNull requires non-null pointer.");
+    }
+    template<typename U, typename = EnableIf_T<IsConvertible_V<U, T>>>
+    constexpr NotNull(const NotNull<U>& ptr)noexcept
+        : m_ptr(ptr.get())
+    {}
 
 
 public:

@@ -71,6 +71,15 @@ private:
     using TimerQueryRecordingClaim = TimerQueryClaimJournal::Claim;
 
 
+private:
+    static constexpr u8 s_CommitTimerQueries = 1u << 0u;
+    static constexpr u8 s_CommitBufferStates = 1u << 1u;
+    static constexpr u8 s_CommitTextureStates = 1u << 2u;
+    static constexpr u8 s_CommitAccelStructBuilds = 1u << 3u;
+    static constexpr u8 s_CommitOpacityMicromapBuilds = 1u << 4u;
+    static constexpr u8 s_CommitSubmissionCallbacks = 1u << 5u;
+
+
 public:
     TrackedCommandBuffer(Queue& queue, const VulkanContext& context, VkCommandPool commandPool, b8 ownsCommandPool, Futex* sharedCommandPoolMutex)noexcept
         : RefCounter<GraphicsResource>(context.cpuScheduler)
@@ -88,7 +97,7 @@ public:
         , m_context(context)
         , m_queue(queue)
     {}
-    ~TrackedCommandBuffer()noexcept;
+    virtual ~TrackedCommandBuffer()noexcept override;
 
 
 private:
@@ -125,15 +134,6 @@ private:
     void discardSubmissionCallbacks()noexcept;
     void discardPendingRecordingCommits()noexcept;
     void clearTrackedReferences()noexcept;
-
-
-private:
-    static constexpr u8 s_CommitTimerQueries = 1u << 0u;
-    static constexpr u8 s_CommitBufferStates = 1u << 1u;
-    static constexpr u8 s_CommitTextureStates = 1u << 2u;
-    static constexpr u8 s_CommitAccelStructBuilds = 1u << 3u;
-    static constexpr u8 s_CommitOpacityMicromapBuilds = 1u << 4u;
-    static constexpr u8 s_CommitSubmissionCallbacks = 1u << 5u;
 
 
 private:

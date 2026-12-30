@@ -24,6 +24,8 @@ class FamilyAssetCodec final : public IAssetCodec{
 public:
     FamilyAssetCodec()noexcept : IAssetCodec(FamilyT::AssetTypeName()){}
 
+
+public:
     [[nodiscard]] virtual Expected<UniquePtr<IAsset>> deserialize(const Name& path, const Span<const u8> binary, AssetArena& arena)const override{
         const PolicyT policy;
         const auto type = policy.readType(binary);

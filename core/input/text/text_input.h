@@ -129,9 +129,10 @@ public:
     {}
     TextInputEvent(const TextInputEvent&) = default;
     TextInputEvent(TextInputEvent&&)noexcept = default;
-    TextInputEvent& operator=(const TextInputEvent&) = default;
     TextInputEvent(::ArenaBase& arena, const TextInputEvent& source) : TextInputEvent(arena){ *this = source; }
     TextInputEvent(::ArenaBase& arena, TextInputEvent&& source) : TextInputEvent(arena){ *this = Move(source); }
+
+    TextInputEvent& operator=(const TextInputEvent&) = default;
 
     TextInputEvent& operator=(TextInputEvent&& source){
         if(this != &source){

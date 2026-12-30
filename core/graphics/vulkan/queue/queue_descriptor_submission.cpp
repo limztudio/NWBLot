@@ -17,6 +17,30 @@ Queue::DescriptorSubmission::DescriptorSubmission(Queue& queue)noexcept
 {}
 
 
+b8 Queue::DescriptorSubmission::prepareBatch(const Span<const Queue::BatchSubmitEntry> entries){
+    b8 requiresDescriptorBufferLifecycle = false;
+    b8 requiresDescriptorBufferValidation = false;
+    GpuDescriptorHeap* submissionDescriptorHeap = nullptr;
+    for(const Queue::BatchSubmitEntry& entry : entries){
+        if(entry.numCmd == 0u)
+            continue;
+        for(usize i = 0u; i < entry.numCmd; ++i){
+            auto& cmdList = *MakeNotNull(entry.ppCmd[i]);
+            auto& tracked = *MakeNotNull(cmdList.m_currentCmdBuf.get());
+            requiresDescriptorBufferLifecycle |= tracked.m_descriptorBufferManager != nullptr;
+            requiresDescriptorBufferValidation |= (tracked.m_descriptorBufferManager != nullptr || cmdList.m_descriptorBuffersBound || tracked.m_descriptorBufferGeneration != 0u);
+            for(const auto heap : tracked.m_referencedDescriptorHeaps){
+                if(heap.get() != &m_queue.m_device.m_gpuDescriptorHeap){
+                    NWB_LOGGER_CRITICAL_WARNING(FOUNDATION_TEXT("Vulkan: Command buffer references a foreign descriptor heap."));
+                    return false;
+                }
+                submissionDescriptorHeap = heap.get();
+            }
+        }
+    }
+    return lockAndValidate(entries, requiresDescriptorBufferLifecycle, requiresDescriptorBufferValidation, submissionDescriptorHeap);
+}
+
 b8 Queue::DescriptorSubmission::lockAndValidate(Span<const Queue::BatchSubmitEntry> entries, const b8 requiresDescriptorBufferLifecycle, const b8 requiresDescriptorBufferValidation, GpuDescriptorHeap* const submissionDescriptorHeap){
     if(!submissionDescriptorHeap && !requiresDescriptorBufferLifecycle && !requiresDescriptorBufferValidation)
         return true;
@@ -66,30 +90,6 @@ b8 Queue::DescriptorSubmission::lockAndValidate(Span<const Queue::BatchSubmitEnt
         }
     }
     return true;
-}
-
-b8 Queue::DescriptorSubmission::prepareBatch(const Span<const Queue::BatchSubmitEntry> entries){
-    b8 requiresDescriptorBufferLifecycle = false;
-    b8 requiresDescriptorBufferValidation = false;
-    GpuDescriptorHeap* submissionDescriptorHeap = nullptr;
-    for(const Queue::BatchSubmitEntry& entry : entries){
-        if(entry.numCmd == 0u)
-            continue;
-        for(usize i = 0u; i < entry.numCmd; ++i){
-            auto& cmdList = *MakeNotNull(entry.ppCmd[i]);
-            auto& tracked = *MakeNotNull(cmdList.m_currentCmdBuf.get());
-            requiresDescriptorBufferLifecycle |= tracked.m_descriptorBufferManager != nullptr;
-            requiresDescriptorBufferValidation |= (tracked.m_descriptorBufferManager != nullptr || cmdList.m_descriptorBuffersBound || tracked.m_descriptorBufferGeneration != 0u);
-            for(const auto heap : tracked.m_referencedDescriptorHeaps){
-                if(heap.get() != &m_queue.m_device.m_gpuDescriptorHeap){
-                    NWB_LOGGER_CRITICAL_WARNING(FOUNDATION_TEXT("Vulkan: Command buffer references a foreign descriptor heap."));
-                    return false;
-                }
-                submissionDescriptorHeap = heap.get();
-            }
-        }
-    }
-    return lockAndValidate(entries, requiresDescriptorBufferLifecycle, requiresDescriptorBufferValidation, submissionDescriptorHeap);
 }
 
 

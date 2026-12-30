@@ -110,6 +110,125 @@ void CommandList::setRayTracingState(const RayTracingState& state){
 }
 
 
+void CommandList::dispatchRays(const RayTracingDispatchRaysArguments& args){
+    if(args.width == 0u || args.height == 0u || args.depth == 0u)
+        return;
+
+    if(!recordAndValidateCommandCapability(GpuQueueCapability::Compute, s_DispatchRaysOperation))
+        return;
+
+    if(
+        m_context.device == VK_NULL_HANDLE
+        || m_context.deviceGeneration == 0u
+        || m_device.getDeviceGeneration() != m_context.deviceGeneration
+        || !m_context.extensions.khrRayTracingPipeline
+        || !m_context.extensions.bufferDeviceAddress
+        || !m_context.rayTracingPipelineFeatureEnabled
+        || !m_context.deviceDispatch.vkCmdTraceRaysKHR
+    ){
+        rejectCommandRecording(s_DispatchRaysOperation, FOUNDATION_TEXT("ray-tracing dispatch is unavailable on this device generation"));
+        return;
+    }
+
+    ShaderTable* const shaderTable = m_currentRayTracingState.shaderTable;
+    if(!shaderTable){
+        rejectCommandRecording(s_DispatchRaysOperation, FOUNDATION_TEXT("no shader table is bound"));
+        return;
+    }
+
+    VulkanDetail::RayDispatchLimits dispatchLimits;
+    dispatchLimits.maxInvocationCount = m_context.rayTracingPipelineProperties.maxRayDispatchInvocationCount;
+    for(u32 axis = 0u; axis < dispatchLimits.maxAxisCounts.size(); ++axis){
+        dispatchLimits.maxAxisCounts[axis] = m_context.physicalDeviceProperties.limits.maxComputeWorkGroupCount[axis];
+        dispatchLimits.maxAxisSizes[axis] = m_context.physicalDeviceProperties.limits.maxComputeWorkGroupSize[axis];
+    }
+    if(!VulkanDetail::ValidateRayDispatchDimensions(args, dispatchLimits)){
+        rejectCommandRecording(s_DispatchRaysOperation, FOUNDATION_TEXT("dispatch dimensions exceed device limits"));
+        return;
+    }
+
+    VkStridedDeviceAddressRegionKHR raygenRegion{};
+    VkStridedDeviceAddressRegionKHR missRegion{};
+    VkStridedDeviceAddressRegionKHR hitRegion{};
+    VkStridedDeviceAddressRegionKHR callableRegion{};
+    if(!resolveShaderTableRegions(s_DispatchRaysOperation, *shaderTable, raygenRegion, missRegion, hitRegion, callableRegion))
+        return;
+
+    m_context.deviceDispatch.vkCmdTraceRaysKHR(m_currentCmdBuf->m_cmdBuf, &raygenRegion, &missRegion, &hitRegion, &callableRegion, args.width, args.height, args.depth);
+}
+
+void CommandList::dispatchRaysIndirect(const u32 offsetBytes){
+    if(!recordAndValidateCommandCapability(GpuQueueCapability::Compute, s_DispatchRaysIndirectOperation))
+        return;
+
+    if(
+        m_context.device == VK_NULL_HANDLE
+        || m_context.deviceGeneration == 0u
+        || m_device.getDeviceGeneration() != m_context.deviceGeneration
+        || !m_context.extensions.khrRayTracingPipeline
+        || !m_context.extensions.bufferDeviceAddress
+        || !m_context.rayTracingPipelineFeatureEnabled
+        || !m_context.rayTracingPipelineTraceRaysIndirectFeatureEnabled
+        || !m_context.deviceDispatch.vkCmdTraceRaysIndirectKHR
+    ){
+        rejectCommandRecording(s_DispatchRaysIndirectOperation, FOUNDATION_TEXT("indirect ray-tracing dispatch is unavailable on this device generation"));
+        return;
+    }
+
+    ShaderTable* const shaderTable = m_currentRayTracingState.shaderTable;
+    if(!shaderTable){
+        rejectCommandRecording(s_DispatchRaysIndirectOperation, FOUNDATION_TEXT("no shader table is bound"));
+        return;
+    }
+    if(!m_currentRayTracingState.indirectParams){
+        rejectCommandRecording(s_DispatchRaysIndirectOperation, FOUNDATION_TEXT("no indirect buffer is bound"));
+        return;
+    }
+
+    auto& buffer = *MakeNotNull(m_currentRayTracingState.indirectParams);
+    if((offsetBytes & s_BufferAlignmentMask) != 0u){
+        rejectCommandRecording(s_DispatchRaysIndirectOperation, FOUNDATION_TEXT("indirect argument offset is not 4-byte aligned"));
+        return;
+    }
+    if(!VulkanDetail::IsBufferRangeInBounds(buffer.m_creationDesc, offsetBytes, sizeof(VkTraceRaysIndirectCommandKHR))){
+        rejectCommandRecording(s_DispatchRaysIndirectOperation, FOUNDATION_TEXT("indirect argument range is outside the buffer"));
+        return;
+    }
+    if(
+        &buffer.m_context != &m_context
+        || buffer.getDeviceGeneration() != m_context.deviceGeneration
+        || buffer.m_buffer == VK_NULL_HANDLE
+        || (buffer.m_bufferInfo.usage & VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT) == 0u
+        || (buffer.m_bufferInfo.usage & VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT) == 0u
+        || buffer.m_deviceAddress == 0u
+        || static_cast<u64>(offsetBytes) > Limit<u64>::s_Max - buffer.m_deviceAddress
+    ){
+        rejectCommandRecording(s_DispatchRaysIndirectOperation, FOUNDATION_TEXT("indirect argument buffer lacks device address or indirect-argument usage"));
+        return;
+    }
+
+    if(!transitionAndCommitIndirectArgumentBuffer(buffer, offsetBytes, sizeof(VkTraceRaysIndirectCommandKHR)))
+        return;
+
+    retainResource(&buffer);
+
+    VkStridedDeviceAddressRegionKHR raygenRegion{};
+    VkStridedDeviceAddressRegionKHR missRegion{};
+    VkStridedDeviceAddressRegionKHR hitRegion{};
+    VkStridedDeviceAddressRegionKHR callableRegion{};
+    if(!resolveShaderTableRegions(s_DispatchRaysIndirectOperation, *shaderTable, raygenRegion, missRegion, hitRegion, callableRegion))
+        return;
+
+    m_context.deviceDispatch.vkCmdTraceRaysIndirectKHR(
+        m_currentCmdBuf->m_cmdBuf,
+        &raygenRegion,
+        &missRegion,
+        &hitRegion,
+        &callableRegion,
+        buffer.m_deviceAddress + static_cast<u64>(offsetBytes)
+    );
+}
+
 b8 CommandList::resolveShaderTableRegions(
     const TStringView operation,
     ShaderTable& shaderTable,
@@ -208,127 +327,6 @@ b8 CommandList::resolveShaderTableRegions(
     outHit = *hitRegion;
     outCallable = *callableRegion;
     return true;
-}
-
-
-void CommandList::dispatchRays(const RayTracingDispatchRaysArguments& args){
-    if(args.width == 0u || args.height == 0u || args.depth == 0u)
-        return;
-
-    if(!recordAndValidateCommandCapability(GpuQueueCapability::Compute, s_DispatchRaysOperation))
-        return;
-
-    if(
-        m_context.device == VK_NULL_HANDLE
-        || m_context.deviceGeneration == 0u
-        || m_device.getDeviceGeneration() != m_context.deviceGeneration
-        || !m_context.extensions.khrRayTracingPipeline
-        || !m_context.extensions.bufferDeviceAddress
-        || !m_context.rayTracingPipelineFeatureEnabled
-        || !m_context.deviceDispatch.vkCmdTraceRaysKHR
-    ){
-        rejectCommandRecording(s_DispatchRaysOperation, FOUNDATION_TEXT("ray-tracing dispatch is unavailable on this device generation"));
-        return;
-    }
-
-    ShaderTable* const shaderTable = m_currentRayTracingState.shaderTable;
-    if(!shaderTable){
-        rejectCommandRecording(s_DispatchRaysOperation, FOUNDATION_TEXT("no shader table is bound"));
-        return;
-    }
-
-    VulkanDetail::RayDispatchLimits dispatchLimits;
-    dispatchLimits.maxInvocationCount = m_context.rayTracingPipelineProperties.maxRayDispatchInvocationCount;
-    for(u32 axis = 0u; axis < dispatchLimits.maxAxisCounts.size(); ++axis){
-        dispatchLimits.maxAxisCounts[axis] = m_context.physicalDeviceProperties.limits.maxComputeWorkGroupCount[axis];
-        dispatchLimits.maxAxisSizes[axis] = m_context.physicalDeviceProperties.limits.maxComputeWorkGroupSize[axis];
-    }
-    if(!VulkanDetail::ValidateRayDispatchDimensions(args, dispatchLimits)){
-        rejectCommandRecording(s_DispatchRaysOperation, FOUNDATION_TEXT("dispatch dimensions exceed device limits"));
-        return;
-    }
-
-    VkStridedDeviceAddressRegionKHR raygenRegion{};
-    VkStridedDeviceAddressRegionKHR missRegion{};
-    VkStridedDeviceAddressRegionKHR hitRegion{};
-    VkStridedDeviceAddressRegionKHR callableRegion{};
-    if(!resolveShaderTableRegions(s_DispatchRaysOperation, *shaderTable, raygenRegion, missRegion, hitRegion, callableRegion))
-        return;
-
-    m_context.deviceDispatch.vkCmdTraceRaysKHR(m_currentCmdBuf->m_cmdBuf, &raygenRegion, &missRegion, &hitRegion, &callableRegion, args.width, args.height, args.depth);
-}
-
-
-void CommandList::dispatchRaysIndirect(const u32 offsetBytes){
-    if(!recordAndValidateCommandCapability(GpuQueueCapability::Compute, s_DispatchRaysIndirectOperation))
-        return;
-
-    if(
-        m_context.device == VK_NULL_HANDLE
-        || m_context.deviceGeneration == 0u
-        || m_device.getDeviceGeneration() != m_context.deviceGeneration
-        || !m_context.extensions.khrRayTracingPipeline
-        || !m_context.extensions.bufferDeviceAddress
-        || !m_context.rayTracingPipelineFeatureEnabled
-        || !m_context.rayTracingPipelineTraceRaysIndirectFeatureEnabled
-        || !m_context.deviceDispatch.vkCmdTraceRaysIndirectKHR
-    ){
-        rejectCommandRecording(s_DispatchRaysIndirectOperation, FOUNDATION_TEXT("indirect ray-tracing dispatch is unavailable on this device generation"));
-        return;
-    }
-
-    ShaderTable* const shaderTable = m_currentRayTracingState.shaderTable;
-    if(!shaderTable){
-        rejectCommandRecording(s_DispatchRaysIndirectOperation, FOUNDATION_TEXT("no shader table is bound"));
-        return;
-    }
-    if(!m_currentRayTracingState.indirectParams){
-        rejectCommandRecording(s_DispatchRaysIndirectOperation, FOUNDATION_TEXT("no indirect buffer is bound"));
-        return;
-    }
-
-    auto& buffer = *MakeNotNull(m_currentRayTracingState.indirectParams);
-    if((offsetBytes & s_BufferAlignmentMask) != 0u){
-        rejectCommandRecording(s_DispatchRaysIndirectOperation, FOUNDATION_TEXT("indirect argument offset is not 4-byte aligned"));
-        return;
-    }
-    if(!VulkanDetail::IsBufferRangeInBounds(buffer.m_creationDesc, offsetBytes, sizeof(VkTraceRaysIndirectCommandKHR))){
-        rejectCommandRecording(s_DispatchRaysIndirectOperation, FOUNDATION_TEXT("indirect argument range is outside the buffer"));
-        return;
-    }
-    if(
-        &buffer.m_context != &m_context
-        || buffer.getDeviceGeneration() != m_context.deviceGeneration
-        || buffer.m_buffer == VK_NULL_HANDLE
-        || (buffer.m_bufferInfo.usage & VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT) == 0u
-        || (buffer.m_bufferInfo.usage & VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT) == 0u
-        || buffer.m_deviceAddress == 0u
-        || static_cast<u64>(offsetBytes) > Limit<u64>::s_Max - buffer.m_deviceAddress
-    ){
-        rejectCommandRecording(s_DispatchRaysIndirectOperation, FOUNDATION_TEXT("indirect argument buffer lacks device address or indirect-argument usage"));
-        return;
-    }
-
-    if(!transitionAndCommitIndirectArgumentBuffer(buffer, offsetBytes, sizeof(VkTraceRaysIndirectCommandKHR)))
-        return;
-
-    retainResource(&buffer);
-
-    VkStridedDeviceAddressRegionKHR raygenRegion{};
-    VkStridedDeviceAddressRegionKHR missRegion{};
-    VkStridedDeviceAddressRegionKHR hitRegion{};
-    VkStridedDeviceAddressRegionKHR callableRegion{};
-    if(!resolveShaderTableRegions(s_DispatchRaysIndirectOperation, *shaderTable, raygenRegion, missRegion, hitRegion, callableRegion))
-        return;
-
-    m_context.deviceDispatch.vkCmdTraceRaysIndirectKHR(
-        m_currentCmdBuf->m_cmdBuf,
-        &raygenRegion,
-        &missRegion,
-        &hitRegion,
-        &callableRegion,
-        buffer.m_deviceAddress + static_cast<u64>(offsetBytes)
-    );
 }
 
 

@@ -20,7 +20,11 @@ NWB_ADHD_BEGIN
 class BuiltinCallEmitter final{
 public:
     explicit BuiltinCallEmitter(const SourceEmitter& emitter)noexcept : m_emitter(emitter){}
+
+
+public:
     [[nodiscard]] b8 tryEmit(MString& out, const Expr& expr)const;
+
 
 private:
     const SourceEmitter& m_emitter;

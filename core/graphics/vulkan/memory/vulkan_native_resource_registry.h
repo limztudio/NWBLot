@@ -16,17 +16,8 @@ NWB_VULKAN_BEGIN
 
 
 class VulkanNativeResourceRegistry final : NoCopy{
-public:
-    explicit VulkanNativeResourceRegistry(Alloc::GlobalArena& arena);
-    ~VulkanNativeResourceRegistry()noexcept;
-    [[nodiscard]] b8 tryRegisterBuffer(VkBuffer nativeBuffer, Buffer& buffer);
-    void unregisterBuffer(VkBuffer nativeBuffer, Buffer& buffer)noexcept;
-    [[nodiscard]] b8 tryRegisterTexture(VkImage nativeImage, Texture& texture);
-    void unregisterTexture(VkImage nativeImage, Texture& texture)noexcept;
-    [[nodiscard]] b8 isTextureRegistered(VkImage nativeImage, const Texture& texture)const noexcept;
-    void registerBufferDeviceAddress(u64 deviceAddress, u64 byteSize, Buffer& buffer);
-    void unregisterBufferDeviceAddress(Buffer& buffer)noexcept;
-    [[nodiscard]] b8 resolveBufferDeviceAddress(u64 deviceAddress, Buffer*& outRetainedBuffer, u64& outByteOffset)const noexcept;
+    friend struct VulkanBdaTree;
+
 
 private:
     struct BdaIntervalNode{
@@ -40,7 +31,23 @@ private:
         BdaIntervalNode* right = nullptr;
         i32 height = 1;
     };
-    friend struct VulkanBdaTree;
+
+
+public:
+    explicit VulkanNativeResourceRegistry(Alloc::GlobalArena& arena);
+    ~VulkanNativeResourceRegistry()noexcept;
+
+
+public:
+    [[nodiscard]] b8 tryRegisterBuffer(VkBuffer nativeBuffer, Buffer& buffer);
+    void unregisterBuffer(VkBuffer nativeBuffer, Buffer& buffer)noexcept;
+    [[nodiscard]] b8 tryRegisterTexture(VkImage nativeImage, Texture& texture);
+    void unregisterTexture(VkImage nativeImage, Texture& texture)noexcept;
+    [[nodiscard]] b8 isTextureRegistered(VkImage nativeImage, const Texture& texture)const noexcept;
+    void registerBufferDeviceAddress(u64 deviceAddress, u64 byteSize, Buffer& buffer);
+    void unregisterBufferDeviceAddress(Buffer& buffer)noexcept;
+    [[nodiscard]] b8 resolveBufferDeviceAddress(u64 deviceAddress, Buffer*& outRetainedBuffer, u64& outByteOffset)const noexcept;
+
 
 private:
     Alloc::GlobalArena& m_arena;

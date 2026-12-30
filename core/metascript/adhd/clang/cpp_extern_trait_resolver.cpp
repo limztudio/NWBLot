@@ -587,9 +587,15 @@ public:
             ::clang_PrintingPolicy_dispose(m_policy);
     }
     ScopedClangPrintingPolicy(const ScopedClangPrintingPolicy&) = delete;
+
+
+public:
     ScopedClangPrintingPolicy& operator=(const ScopedClangPrintingPolicy&) = delete;
 
+
+public:
     [[nodiscard]] CXPrintingPolicy get()const noexcept{ return m_policy; }
+
 
 private:
     CXPrintingPolicy m_policy = nullptr;

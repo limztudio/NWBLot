@@ -20,6 +20,9 @@ NWB_ADHD_BEGIN
 class ConstructorArgumentChecker final{
 public:
     explicit ConstructorArgumentChecker(TypeChecker& checker)noexcept : m_checker(checker){}
+
+
+public:
     [[nodiscard]] b8 markRetainedParameters(const ClassDecl& owner, Span<const Stmt* const> statements, MethodDecl& ctor, MVector<ParseError>& errors)const;
     [[nodiscard]] const TypeRef* defaultClassType(const TypeRef* type, const ClassDecl* ownerClass)const noexcept;
     [[nodiscard]] b8 check(
@@ -32,6 +35,7 @@ public:
         MVector<ParseError>& errors,
         const MethodDecl** outConstructor = nullptr
     );
+
 
 private:
     TypeChecker& m_checker;

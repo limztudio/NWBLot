@@ -308,14 +308,14 @@ public:
     constexpr ~ArenaAllocatorBase()noexcept = default;
 
 
-public:
-    constexpr ArenaAllocatorBase& operator=(const ArenaAllocatorBase&)noexcept = default;
-
-
 protected:
     explicit constexpr ArenaAllocatorBase(ArenaT* const arena)noexcept
         : m_arena(arena)
     {}
+
+
+public:
+    constexpr ArenaAllocatorBase& operator=(const ArenaAllocatorBase&)noexcept = default;
 
 
 public:
@@ -410,24 +410,30 @@ public:
 
 
 public:
+    using Base::Base;
+
+
+public:
     [[nodiscard]] static constexpr size_type Alignment()noexcept{
         return static_cast<size_type>(alignof(value_type));
     }
 
 
 public:
-    using Base::Base;
     constexpr ArenaAllocator()noexcept = default;
     constexpr ArenaAllocator(const ArenaAllocator&)noexcept = default;
-    template<typename U>
-    constexpr ArenaAllocator(const ArenaAllocator<U, ArenaT>& other)noexcept
-        : Base(other.arenaPtr())
-    {}
     constexpr ~ArenaAllocator()noexcept = default;
 
 
 public:
     constexpr ArenaAllocator& operator=(const ArenaAllocator&)noexcept = default;
+
+
+public:
+    template<typename U>
+    constexpr ArenaAllocator(const ArenaAllocator<U, ArenaT>& other)noexcept
+        : Base(other.arenaPtr())
+    {}
 };
 
 template<typename T, typename U, typename ArenaT>
@@ -470,15 +476,18 @@ public:
         : Base(arena)
     {}
     constexpr DefaultArenaAllocator(const DefaultArenaAllocator&)noexcept = default;
-    template<typename U>
-    constexpr DefaultArenaAllocator(const DefaultArenaAllocator<U, ArenaT, DefaultArena>& other)noexcept
-        : Base(static_cast<const ArenaAllocator<U, ArenaT>&>(other))
-    {}
     constexpr ~DefaultArenaAllocator()noexcept = default;
 
 
 public:
     constexpr DefaultArenaAllocator& operator=(const DefaultArenaAllocator&)noexcept = default;
+
+
+public:
+    template<typename U>
+    constexpr DefaultArenaAllocator(const DefaultArenaAllocator<U, ArenaT, DefaultArena>& other)noexcept
+        : Base(static_cast<const ArenaAllocator<U, ArenaT>&>(other))
+    {}
 };
 
 template<typename T, typename U, typename ArenaT, ArenaT& (*DefaultArena)()>
@@ -514,24 +523,30 @@ public:
 
 
 public:
+    using Base::Base;
+
+
+public:
     [[nodiscard]] static size_type Alignment()noexcept{
         return AdaptorDetail::CacheLineAllocationAlignment(static_cast<size_type>(alignof(value_type)));
     }
 
 
 public:
-    using Base::Base;
     constexpr ArenaCacheAlignedAllocator()noexcept = default;
     constexpr ArenaCacheAlignedAllocator(const ArenaCacheAlignedAllocator&)noexcept = default;
-    template<typename U>
-    constexpr ArenaCacheAlignedAllocator(const ArenaCacheAlignedAllocator<U, ArenaT>& other)noexcept
-        : Base(other.arenaPtr())
-    {}
     constexpr ~ArenaCacheAlignedAllocator()noexcept = default;
 
 
 public:
     constexpr ArenaCacheAlignedAllocator& operator=(const ArenaCacheAlignedAllocator&)noexcept = default;
+
+
+public:
+    template<typename U>
+    constexpr ArenaCacheAlignedAllocator(const ArenaCacheAlignedAllocator<U, ArenaT>& other)noexcept
+        : Base(other.arenaPtr())
+    {}
 
 
 public:

@@ -46,7 +46,7 @@ public:
         , m_submittedVersions(physicalQueueCount, 0u, arena)
         , m_deviceGeneration(generation)
     {}
-    ~UploadStagingLease()noexcept = default;
+    virtual ~UploadStagingLease()noexcept override = default;
 
 
 private:
@@ -69,6 +69,16 @@ class GraphUploadStagingPool final : NoCopy{
 
 
 public:
+    static void OnCommandListAccepted(void* context, const QueueSubmissionToken& submissionToken)noexcept;
+    static void OnCommandListDiscarded(void* context)noexcept;
+
+
+private:
+    [[nodiscard]] static Expected<u64> ComputeEffectiveAlignment(const Device& device, u32 requestedAlignment)noexcept;
+    [[nodiscard]] static Expected<u64> TrySuballocateFromChunkLocked(UploadStagingLease& chunk, u64 byteSize, u64 alignment)noexcept;
+
+
+public:
     GraphUploadStagingPool(Device& parent, u64 defaultChunkSize, u64 memoryLimit)noexcept;
     ~GraphUploadStagingPool()noexcept;
 
@@ -80,17 +90,10 @@ public:
     [[nodiscard]] GpuUploadStagingPoolStatistics statistics()const noexcept;
 
 
-public:
-    static void OnCommandListAccepted(void* context, const QueueSubmissionToken& submissionToken)noexcept;
-    static void OnCommandListDiscarded(void* context)noexcept;
-
-
 private:
-    [[nodiscard]] static Expected<u64> ComputeEffectiveAlignment(const Device& device, u32 requestedAlignment)noexcept;
-    [[nodiscard]] static Expected<u64> TrySuballocateFromChunkLocked(UploadStagingLease& chunk, u64 byteSize, u64 alignment)noexcept;
     [[nodiscard]] b8 isChunkGpuIdleLocked(const UploadStagingLease& chunk)const noexcept;
     void resetChunkForReuseLocked(UploadStagingLease& chunk)noexcept;
-    [[nodiscard]] GpuUploadStagingSlice makeSliceLocked(UploadStagingLease& chunk, u64 offsetBytes, u64 byteSize);
+    [[nodiscard]] GpuUploadStagingSlice makeSliceLocked(UploadStagingLease& chunk, u64 offsetBytes, u64 byteSize)noexcept;
 
 
 private:

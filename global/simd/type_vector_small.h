@@ -130,6 +130,20 @@ inline constexpr i32 s_F32ToF16BiasDelta = 112;
 struct alignas(2) Float16{
     u16 bits = 0u;
 
+    [[nodiscard]] static constexpr Float16 FromBits(const u16 rawBits)noexcept{
+        Float16 result;
+        result.bits = rawBits;
+        return result;
+    }
+
+
+private:
+    [[nodiscard]] static constexpr u16 FloatToBitsSum(const Float16 lhs, const Float16 rhs)noexcept{
+        return Float16Detail::FloatToHalfBits(static_cast<f32>(lhs) + static_cast<f32>(rhs));
+    }
+
+
+public:
     constexpr Float16()noexcept = default;
     constexpr Float16(const f32 value)noexcept
         : bits(Float16Detail::FloatToHalfBits(value))
@@ -142,12 +156,6 @@ struct alignas(2) Float16{
     explicit constexpr Float16(const T value)noexcept
         : bits(Float16Detail::FloatToHalfBits(static_cast<f32>(value)))
     {}
-
-    [[nodiscard]] static constexpr Float16 FromBits(const u16 rawBits)noexcept{
-        Float16 result;
-        result.bits = rawBits;
-        return result;
-    }
 
     [[nodiscard]] constexpr operator f32()const noexcept{ return Float16Detail::HalfBitsToFloat(bits); }
     [[nodiscard]] explicit constexpr operator f64()const noexcept{ return static_cast<f64>(Float16Detail::HalfBitsToFloat(bits)); }
@@ -163,11 +171,6 @@ struct alignas(2) Float16{
     constexpr Float16& operator-=(const Float16 rhs)noexcept{ *this = Float16(static_cast<f32>(*this) - static_cast<f32>(rhs)); return *this; }
     constexpr Float16& operator*=(const Float16 rhs)noexcept{ *this = Float16(static_cast<f32>(*this) * static_cast<f32>(rhs)); return *this; }
     constexpr Float16& operator/=(const Float16 rhs)noexcept{ *this = Float16(static_cast<f32>(*this) / static_cast<f32>(rhs)); return *this; }
-
-private:
-    [[nodiscard]] static constexpr u16 FloatToBitsSum(const Float16 lhs, const Float16 rhs)noexcept{
-        return Float16Detail::FloatToHalfBits(static_cast<f32>(lhs) + static_cast<f32>(rhs));
-    }
 };
 
 static_assert(sizeof(Float16) == 2u && alignof(Float16) == 2u);
@@ -297,6 +300,21 @@ struct Half2{
         Float16 raw[2];
     };
 
+    [[nodiscard]] static FOUNDATION_INLINE Half2 FromFloatVec(const SIMDVectorSingle v)noexcept{
+        Half2 out;
+#if defined(FOUNDATION_HAS_F16C)
+        const __m128i hv = _mm_cvtps_ph(v, 0);
+        const u32 packed = static_cast<u32>(_mm_cvtsi128_si32(hv));
+        __builtin_memcpy(out.raw, &packed, sizeof(out.raw));
+#else
+        Float4U f{};
+        __builtin_memcpy(f.raw, &v, sizeof(f.raw));
+        out.x = Float16(f.x);
+        out.y = Float16(f.y);
+#endif
+        return out;
+    }
+
     constexpr Half2()noexcept
         : x(), y()
     {}
@@ -313,6 +331,15 @@ struct Half2{
         : Half2(FromFloatVec(v))
     {}
 
+    [[nodiscard]] friend FOUNDATION_INLINE b8 operator==(const Half2& lhs, const Half2& rhs)noexcept{
+#if defined(FOUNDATION_HAS_F16C) && defined(FOUNDATION_HAS_SSE2)
+        return (_mm_movemask_ps(_mm_cmpeq_ps(lhs.toFloatVec(), rhs.toFloatVec())) & 0x3) == 0x3;
+#else
+        return lhs.x == rhs.x && lhs.y == rhs.y;
+#endif
+    }
+    [[nodiscard]] friend FOUNDATION_INLINE b8 operator!=(const Half2& lhs, const Half2& rhs)noexcept{ return !(lhs == rhs); }
+
     [[nodiscard]] FOUNDATION_INLINE SIMDVectorSingle toFloatVec()const noexcept{
 #if defined(FOUNDATION_HAS_F16C)
         u32 packed = 0u;
@@ -322,30 +349,6 @@ struct Half2{
         return BitCast<SIMDVectorSingle>(Float4U(static_cast<f32>(x), static_cast<f32>(y), 0.0f, 0.0f));
 #endif
     }
-
-    [[nodiscard]] static FOUNDATION_INLINE Half2 FromFloatVec(const SIMDVectorSingle v)noexcept{
-        Half2 out;
-#if defined(FOUNDATION_HAS_F16C)
-        const __m128i hv = _mm_cvtps_ph(v, 0);
-        const u32 packed = static_cast<u32>(_mm_cvtsi128_si32(hv));
-        __builtin_memcpy(out.raw, &packed, sizeof(out.raw));
-#else
-        Float4U f{};
-        __builtin_memcpy(f.raw, &v, sizeof(f.raw));
-        out.x = Float16(f.x);
-        out.y = Float16(f.y);
-#endif
-        return out;
-    }
-
-    [[nodiscard]] friend FOUNDATION_INLINE b8 operator==(const Half2& lhs, const Half2& rhs)noexcept{
-#if defined(FOUNDATION_HAS_F16C) && defined(FOUNDATION_HAS_SSE2)
-        return (_mm_movemask_ps(_mm_cmpeq_ps(lhs.toFloatVec(), rhs.toFloatVec())) & 0x3) == 0x3;
-#else
-        return lhs.x == rhs.x && lhs.y == rhs.y;
-#endif
-    }
-    [[nodiscard]] friend FOUNDATION_INLINE b8 operator!=(const Half2& lhs, const Half2& rhs)noexcept{ return !(lhs == rhs); }
 };
 static_assert(sizeof(Half2) == 4u && alignof(Half2) == 2u);
 
@@ -364,32 +367,6 @@ struct Half3{
         Float16 raw[3];
     };
 
-    constexpr Half3()noexcept
-        : x(), y(), z()
-    {}
-    explicit constexpr Half3(const Float16 splat)noexcept
-        : x(splat), y(splat), z(splat)
-    {}
-    constexpr Half3(const Float16 xValue, const Float16 yValue, const Float16 zValue)noexcept
-        : x(xValue), y(yValue), z(zValue)
-    {}
-    explicit constexpr Half3(const Float16 (&values)[3])noexcept
-        : x(values[0]), y(values[1]), z(values[2])
-    {}
-    explicit FOUNDATION_INLINE Half3(const SIMDVectorSingle v)noexcept
-        : Half3(FromFloatVec(v))
-    {}
-
-    [[nodiscard]] FOUNDATION_INLINE SIMDVectorSingle toFloatVec()const noexcept{
-#if defined(FOUNDATION_HAS_F16C) && defined(FOUNDATION_HAS_SSE2)
-        u64 packed = 0u;
-        __builtin_memcpy(&packed, raw, sizeof(raw));
-        return _mm_cvtph_ps(_mm_cvtsi64_si128(static_cast<long long>(packed)));
-#else
-        return BitCast<SIMDVectorSingle>(Float4U(static_cast<f32>(x), static_cast<f32>(y), static_cast<f32>(z), 0.0f));
-#endif
-    }
-
     [[nodiscard]] static FOUNDATION_INLINE Half3 FromFloatVec(const SIMDVectorSingle v)noexcept{
         Half3 out;
 #if defined(FOUNDATION_HAS_F16C)
@@ -406,6 +383,22 @@ struct Half3{
         return out;
     }
 
+    constexpr Half3()noexcept
+        : x(), y(), z()
+    {}
+    explicit constexpr Half3(const Float16 splat)noexcept
+        : x(splat), y(splat), z(splat)
+    {}
+    constexpr Half3(const Float16 xValue, const Float16 yValue, const Float16 zValue)noexcept
+        : x(xValue), y(yValue), z(zValue)
+    {}
+    explicit constexpr Half3(const Float16 (&values)[3])noexcept
+        : x(values[0]), y(values[1]), z(values[2])
+    {}
+    explicit FOUNDATION_INLINE Half3(const SIMDVectorSingle v)noexcept
+        : Half3(FromFloatVec(v))
+    {}
+
     [[nodiscard]] friend FOUNDATION_INLINE b8 operator==(const Half3& lhs, const Half3& rhs)noexcept{
 #if defined(FOUNDATION_HAS_F16C) && defined(FOUNDATION_HAS_SSE2)
         return (_mm_movemask_ps(_mm_cmpeq_ps(lhs.toFloatVec(), rhs.toFloatVec())) & 0x7) == 0x7;
@@ -414,6 +407,16 @@ struct Half3{
 #endif
     }
     [[nodiscard]] friend FOUNDATION_INLINE b8 operator!=(const Half3& lhs, const Half3& rhs)noexcept{ return !(lhs == rhs); }
+
+    [[nodiscard]] FOUNDATION_INLINE SIMDVectorSingle toFloatVec()const noexcept{
+#if defined(FOUNDATION_HAS_F16C) && defined(FOUNDATION_HAS_SSE2)
+        u64 packed = 0u;
+        __builtin_memcpy(&packed, raw, sizeof(raw));
+        return _mm_cvtph_ps(_mm_cvtsi64_si128(static_cast<long long>(packed)));
+#else
+        return BitCast<SIMDVectorSingle>(Float4U(static_cast<f32>(x), static_cast<f32>(y), static_cast<f32>(z), 0.0f));
+#endif
+    }
 };
 static_assert(sizeof(Half3) == 6u && alignof(Half3) == 2u);
 
@@ -434,6 +437,21 @@ struct Half4{
         Float16 raw[4];
     };
 
+    [[nodiscard]] static FOUNDATION_INLINE Half4 FromFloatVec(const SIMDVectorSingle v)noexcept{
+        Half4 out;
+#if defined(FOUNDATION_HAS_F16C)
+        _mm_storel_epi64(reinterpret_cast<__m128i*>(out.raw), _mm_cvtps_ph(v, 0));
+#else
+        Float4U f{};
+        __builtin_memcpy(f.raw, &v, sizeof(f.raw));
+        out.x = Float16(f.x);
+        out.y = Float16(f.y);
+        out.z = Float16(f.z);
+        out.w = Float16(f.w);
+#endif
+        return out;
+    }
+
     constexpr Half4()noexcept
         : x(), y(), z(), w()
     {}
@@ -450,29 +468,6 @@ struct Half4{
         : Half4(FromFloatVec(v))
     {}
 
-    [[nodiscard]] FOUNDATION_INLINE SIMDVectorSingle toFloatVec()const noexcept{
-#if defined(FOUNDATION_HAS_F16C)
-        return _mm_cvtph_ps(_mm_loadl_epi64(reinterpret_cast<const __m128i*>(raw)));
-#else
-        return BitCast<SIMDVectorSingle>(Float4U(static_cast<f32>(x), static_cast<f32>(y), static_cast<f32>(z), static_cast<f32>(w)));
-#endif
-    }
-
-    [[nodiscard]] static FOUNDATION_INLINE Half4 FromFloatVec(const SIMDVectorSingle v)noexcept{
-        Half4 out;
-#if defined(FOUNDATION_HAS_F16C)
-        _mm_storel_epi64(reinterpret_cast<__m128i*>(out.raw), _mm_cvtps_ph(v, 0));
-#else
-        Float4U f{};
-        __builtin_memcpy(f.raw, &v, sizeof(f.raw));
-        out.x = Float16(f.x);
-        out.y = Float16(f.y);
-        out.z = Float16(f.z);
-        out.w = Float16(f.w);
-#endif
-        return out;
-    }
-
     [[nodiscard]] friend FOUNDATION_INLINE b8 operator==(const Half4& lhs, const Half4& rhs)noexcept{
 #if defined(FOUNDATION_HAS_F16C) && defined(FOUNDATION_HAS_SSE2)
         return _mm_movemask_ps(_mm_cmpeq_ps(lhs.toFloatVec(), rhs.toFloatVec())) == 0xF;
@@ -481,6 +476,14 @@ struct Half4{
 #endif
     }
     [[nodiscard]] friend FOUNDATION_INLINE b8 operator!=(const Half4& lhs, const Half4& rhs)noexcept{ return !(lhs == rhs); }
+
+    [[nodiscard]] FOUNDATION_INLINE SIMDVectorSingle toFloatVec()const noexcept{
+#if defined(FOUNDATION_HAS_F16C)
+        return _mm_cvtph_ps(_mm_loadl_epi64(reinterpret_cast<const __m128i*>(raw)));
+#else
+        return BitCast<SIMDVectorSingle>(Float4U(static_cast<f32>(x), static_cast<f32>(y), static_cast<f32>(z), static_cast<f32>(w)));
+#endif
+    }
 };
 static_assert(sizeof(Half4) == 8u && alignof(Half4) == 2u);
 

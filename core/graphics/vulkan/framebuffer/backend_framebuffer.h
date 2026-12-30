@@ -26,21 +26,21 @@ class Framebuffer final : public RefCounter<GraphicsResource>{
     friend class FramebufferRenderingPreparation;
 
 
+private:
+    struct CachedAttachmentView{
+        Atomic<VkImageView> view{ VK_NULL_HANDLE };
+    };
+
+
 public:
     Framebuffer(const VulkanContext& context)noexcept;
-    ~Framebuffer()noexcept;
+    virtual ~Framebuffer()noexcept override;
 
 
 public:
     [[nodiscard]] const FramebufferDesc& getDescription()const noexcept{ return m_desc; }
 
     [[nodiscard]] const FramebufferInfoEx& getFramebufferInfo()const noexcept{ return m_framebufferInfo; }
-
-
-private:
-    struct CachedAttachmentView{
-        Atomic<VkImageView> view{ VK_NULL_HANDLE };
-    };
 
 
 private:

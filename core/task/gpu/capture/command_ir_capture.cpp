@@ -392,17 +392,6 @@ b8 GpuCommandIrCapture::append(const GpuCommandIrBuiltinTaskRecord& record){
     return true;
 }
 
-void GpuCommandIrCapture::finalizeAppendedRecord(const u64 graphGeneration, const u64 planGeneration)noexcept{
-    m_recordEndOffsets.push_back(m_commandBytes.size());
-    m_blobEndOffsets.push_back(m_blobBytes.size());
-    m_recordSerials.push_back(m_nextSerial++);
-    if(m_graphGeneration == 0u)
-        m_graphGeneration = graphGeneration;
-    if(m_planGeneration == 0u)
-        m_planGeneration = planGeneration;
-    writeStreamHeader();
-}
-
 b8 GpuCommandIrCapture::appendCommandBytes(const GpuCommandIrBuiltinTaskRecord& record){
     using namespace __hidden_gpu_command_ir_capture;
     using namespace GpuCommandIrDetail;
@@ -509,6 +498,17 @@ void GpuCommandIrCapture::writeStreamHeader()noexcept{
     header.blobBytes = static_cast<u64>(m_blobBytes.size());
     FOUNDATION_MEMCPY(m_commandBytes.data(), sizeof(header), &header, sizeof(header));
     m_packedDirty = true;
+}
+
+void GpuCommandIrCapture::finalizeAppendedRecord(const u64 graphGeneration, const u64 planGeneration)noexcept{
+    m_recordEndOffsets.push_back(m_commandBytes.size());
+    m_blobEndOffsets.push_back(m_blobBytes.size());
+    m_recordSerials.push_back(m_nextSerial++);
+    if(m_graphGeneration == 0u)
+        m_graphGeneration = graphGeneration;
+    if(m_planGeneration == 0u)
+        m_planGeneration = planGeneration;
+    writeStreamHeader();
 }
 
 void GpuCommandIrCapture::rollbackPrefix(const usize recordCount, const u64 graphGeneration, const u64 planGeneration, const u64 attemptGeneration)noexcept{

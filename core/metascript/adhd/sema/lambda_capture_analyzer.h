@@ -25,6 +25,8 @@ public:
         , m_symbols(symbols)
     {}
 
+
+public:
     [[nodiscard]] b8 bindFuncTarget(const TypeRef* targetType, Expr* rhs, MVector<ParseError>& errors)const;
     [[nodiscard]] b8 isEscapingMutCaptureLambda(const Expr* rhs)const noexcept;
 

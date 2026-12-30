@@ -89,6 +89,12 @@ struct SubmissionBindingState{
 };
 
 struct GpuTaskNode{
+    static constexpr u16 s_LifecycleStateMask = 0x00ffu;
+    static constexpr u16 s_RecordThunkInProgressBit = 0x0100u;
+    static constexpr u16 s_RecordThunkCompletedBit = 0x0200u;
+
+    static_assert(AtomicRef<u16>::is_always_lock_free, "GpuTaskNode lifecycle word must be lock-free");
+
     Name identity = s_NameNone;
     GpuTaskCommandRequirements commands;
     GpuTaskSchedulingHint scheduling;
@@ -117,12 +123,6 @@ struct GpuTaskNode{
     mutable u64 discardNotificationGeneration = 0u;
     GpuTaskTimingMetadata timing;
     alignas(alignof(u16)) mutable u16 lifecycleWord = 0u;
-
-    static constexpr u16 s_LifecycleStateMask = 0x00ffu;
-    static constexpr u16 s_RecordThunkInProgressBit = 0x0100u;
-    static constexpr u16 s_RecordThunkCompletedBit = 0x0200u;
-
-    static_assert(AtomicRef<u16>::is_always_lock_free, "GpuTaskNode lifecycle word must be lock-free");
 
     [[nodiscard]] static constexpr u16 MakeLifecycleWord(
         const TaskLifecycleState::Enum state,

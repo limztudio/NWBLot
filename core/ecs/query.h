@@ -369,8 +369,6 @@ template<typename... Ts>
 template<typename... Ts>
 class View{
     static_assert(sizeof...(Ts) > 0, "View requires at least one component type");
-    static constexpr usize s_MultiComponentCount = ((ECSDetail::s_IsMultiComponent<Ts> ? 1u : 0u) + ...);
-    static_assert(s_MultiComponentCount <= 1u, "View supports at most one multi-instance component type");
 
 
 public:
@@ -379,13 +377,120 @@ public:
     using ComponentTuple = Tuple<ComponentPool<Ts>*...>;
 
 
+private:
+    static constexpr usize s_MultiComponentCount = ((ECSDetail::s_IsMultiComponent<Ts> ? 1u : 0u) + ...);
+    static_assert(s_MultiComponentCount <= 1u, "View supports at most one multi-instance component type");
+
+
+private:
+    template<typename SliceTupleT, typename Func>
+    static FOUNDATION_INLINE void RunAnchorLoop1Range(const EntityID* const anchorData, const usize first, const usize last, const SliceTupleT& slices, Func& func)noexcept(noexcept(DeclVal<Func&>()(DeclVal<const EntityID&>(), DeclVal<Ts&>()...))){
+        auto* const c0 = Get<0>(slices).components;
+        for(usize i = first; i < last; ++i)
+            func(anchorData[i], c0[i]);
+    }
+
+    template<usize AnchorIdx, typename SliceTupleT, typename Func>
+    static FOUNDATION_INLINE void RunAnchorLoop2Range(const EntityID* const anchorData, const usize first, const usize last, const SliceTupleT& slices, Func& func)noexcept(noexcept(DeclVal<Func&>()(DeclVal<EntityID&>(), DeclVal<Ts&>()...))){
+        constexpr usize otherIndex = 1u - AnchorIdx;
+        auto* const cAnchor = Get<AnchorIdx>(slices).components;
+        const auto& sOther = Get<otherIndex>(slices);
+        for(usize i = first; i < last; ++i){
+            EntityID entityId = anchorData[i];
+            const u32 otherDense = sOther.sparse.findDenseIndex(entityId);
+            if(otherDense == ECSDetail::s_InvalidDenseIndex)
+                continue;
+            if constexpr(AnchorIdx == 0u)
+                func(entityId, cAnchor[i], sOther.components[otherDense]);
+            else
+                func(entityId, sOther.components[otherDense], cAnchor[i]);
+        }
+    }
+
+    template<usize AnchorIdx, usize Probe1, usize Probe2, b8 UseMask, typename SliceTupleT, typename Func>
+    static void RunAnchorLoop3Range(
+        const EntityID* const anchorData,
+        const usize first,
+        const usize last,
+        const SliceTupleT& slices,
+        const u64* const entityMasks,
+        const usize entityMaskCount,
+        const u64 requiredMask,
+        Func& func
+    )noexcept(noexcept(DeclVal<Func&>()(DeclVal<EntityID&>(), DeclVal<Ts&>()...))){
+        const auto& s1 = Get<Probe1>(slices).sparse;
+        const auto& s2 = Get<Probe2>(slices).sparse;
+        auto* const c0 = Get<0>(slices).components;
+        auto* const c1 = Get<1>(slices).components;
+        auto* const c2 = Get<2>(slices).components;
+        for(usize i = first; i < last; ++i){
+            EntityID entityId = anchorData[i];
+            if constexpr(UseMask){
+                const usize entityIndex = static_cast<usize>(entityId.index());
+                if(entityIndex >= entityMaskCount || (entityMasks[entityIndex] & requiredMask) != requiredMask)
+                    continue;
+                Array<u32, 3u> d{};
+                d[AnchorIdx] = static_cast<u32>(i);
+                d[Probe1] = s1.denseIndexUnchecked(entityIndex);
+                d[Probe2] = s2.denseIndexUnchecked(entityIndex);
+                func(entityId, c0[d[0]], c1[d[1]], c2[d[2]]);
+                continue;
+            }
+            const u32 d1 = s1.findDenseIndex(entityId);
+            if(d1 == ECSDetail::s_InvalidDenseIndex)
+                continue;
+            const u32 d2 = s2.findDenseIndex(entityId);
+            if(d2 == ECSDetail::s_InvalidDenseIndex)
+                continue;
+            Array<u32, 3u> d{};
+            d[AnchorIdx] = static_cast<u32>(i);
+            d[Probe1] = d1;
+            d[Probe2] = d2;
+            func(entityId, c0[d[0]], c1[d[1]], c2[d[2]]);
+        }
+    }
+
+    template<typename SliceTupleT, typename Func, usize... Is>
+    static FOUNDATION_INLINE void InvokeWithDenseIndices(EntityID entityId, const SliceTupleT& slices, const Array<u32, sizeof...(Ts)>& d, Func& func, IndexSequence<Is...>)noexcept(noexcept(DeclVal<Func&>()(DeclVal<EntityID&>(), DeclVal<Ts&>()...))){
+        func(entityId, Get<Is>(slices).components[d[Is]]...);
+    }
+
+    template<typename SliceTupleT, typename Func, usize... Is>
+    static FOUNDATION_INLINE void InvokeWithIdAndDenseIndices(EntityID entityId, ComponentInstanceId instanceId, const SliceTupleT& slices, const Array<u32, sizeof...(Ts)>& d, Func& func, IndexSequence<Is...>){
+        func(entityId, instanceId, Get<Is>(slices).components[d[Is]]...);
+    }
+
+    template<b8 UseMask, typename SliceTupleT, typename Func>
+    static void RunAnchorLoopOrderedRange(
+        const EntityID* const anchorData,
+        const usize first,
+        const usize last,
+        const usize anchorPoolIndex,
+        const Array<usize, sizeof...(Ts)>& probeOrder,
+        const Array<ECSDetail::SparsePoolView, sizeof...(Ts)>& sparseViews,
+        const SliceTupleT& slices,
+        const u64* const entityMasks,
+        const usize entityMaskCount,
+        const u64 requiredMask,
+        Func& func
+    )noexcept(noexcept(DeclVal<Func&>()(DeclVal<EntityID&>(), DeclVal<Ts&>()...))){
+        Array<u32, sizeof...(Ts)> d{};
+        for(usize i = first; i < last; ++i){
+            EntityID entityId = anchorData[i];
+            if(!ECSDetail::ProbeSparsePools(entityId, probeOrder, sparseViews, d, UseMask, entityMasks, entityMaskCount, requiredMask))
+                continue;
+            d[anchorPoolIndex] = static_cast<u32>(i);
+            InvokeWithDenseIndices(entityId, slices, d, func, IndexSequenceFor<Ts...>{});
+        }
+    }
+
+
 public:
     View(ComponentTuple pools)noexcept
         : m_pools(pools)
     {
         initializeAnchor();
     }
-
     View(ComponentTuple pools, const u64* entityMasks, usize entityMaskCount, u64 requiredMask)noexcept
         : m_pools(pools)
         , m_entityMasks(entityMasks)
@@ -491,73 +596,6 @@ private:
         return MakeTuple(ECSDetail::ViewTupleAccess::MakeSlice<Is>(m_pools)...);
     }
 
-    template<typename SliceTupleT, typename Func>
-    static FOUNDATION_INLINE void RunAnchorLoop1Range(const EntityID* const anchorData, const usize first, const usize last, const SliceTupleT& slices, Func& func)noexcept(noexcept(DeclVal<Func&>()(DeclVal<const EntityID&>(), DeclVal<Ts&>()...))){
-        auto* const c0 = Get<0>(slices).components;
-        for(usize i = first; i < last; ++i)
-            func(anchorData[i], c0[i]);
-    }
-
-    template<usize AnchorIdx, typename SliceTupleT, typename Func>
-    static FOUNDATION_INLINE void RunAnchorLoop2Range(const EntityID* const anchorData, const usize first, const usize last, const SliceTupleT& slices, Func& func)noexcept(noexcept(DeclVal<Func&>()(DeclVal<EntityID&>(), DeclVal<Ts&>()...))){
-        constexpr usize otherIndex = 1u - AnchorIdx;
-        auto* const cAnchor = Get<AnchorIdx>(slices).components;
-        const auto& sOther = Get<otherIndex>(slices);
-        for(usize i = first; i < last; ++i){
-            EntityID entityId = anchorData[i];
-            const u32 otherDense = sOther.sparse.findDenseIndex(entityId);
-            if(otherDense == ECSDetail::s_InvalidDenseIndex)
-                continue;
-            if constexpr(AnchorIdx == 0u)
-                func(entityId, cAnchor[i], sOther.components[otherDense]);
-            else
-                func(entityId, sOther.components[otherDense], cAnchor[i]);
-        }
-    }
-
-    template<usize AnchorIdx, usize Probe1, usize Probe2, b8 UseMask, typename SliceTupleT, typename Func>
-    static void RunAnchorLoop3Range(
-        const EntityID* const anchorData,
-        const usize first,
-        const usize last,
-        const SliceTupleT& slices,
-        const u64* const entityMasks,
-        const usize entityMaskCount,
-        const u64 requiredMask,
-        Func& func
-    )noexcept(noexcept(DeclVal<Func&>()(DeclVal<EntityID&>(), DeclVal<Ts&>()...))){
-        const auto& s1 = Get<Probe1>(slices).sparse;
-        const auto& s2 = Get<Probe2>(slices).sparse;
-        auto* const c0 = Get<0>(slices).components;
-        auto* const c1 = Get<1>(slices).components;
-        auto* const c2 = Get<2>(slices).components;
-        for(usize i = first; i < last; ++i){
-            EntityID entityId = anchorData[i];
-            if constexpr(UseMask){
-                const usize entityIndex = static_cast<usize>(entityId.index());
-                if(entityIndex >= entityMaskCount || (entityMasks[entityIndex] & requiredMask) != requiredMask)
-                    continue;
-                Array<u32, 3u> d{};
-                d[AnchorIdx] = static_cast<u32>(i);
-                d[Probe1] = s1.denseIndexUnchecked(entityIndex);
-                d[Probe2] = s2.denseIndexUnchecked(entityIndex);
-                func(entityId, c0[d[0]], c1[d[1]], c2[d[2]]);
-                continue;
-            }
-            const u32 d1 = s1.findDenseIndex(entityId);
-            if(d1 == ECSDetail::s_InvalidDenseIndex)
-                continue;
-            const u32 d2 = s2.findDenseIndex(entityId);
-            if(d2 == ECSDetail::s_InvalidDenseIndex)
-                continue;
-            Array<u32, 3u> d{};
-            d[AnchorIdx] = static_cast<u32>(i);
-            d[Probe1] = d1;
-            d[Probe2] = d2;
-            func(entityId, c0[d[0]], c1[d[1]], c2[d[2]]);
-        }
-    }
-
     template<b8 UseMask, typename SliceTupleT, typename Func>
     void dispatchAnchor3Range(const EntityID* const anchorData, const usize first, const usize last, const SliceTupleT& slices, Func& func)const noexcept(noexcept(DeclVal<Func&>()(DeclVal<EntityID&>(), DeclVal<Ts&>()...))){
         switch(m_anchorPoolIndex){
@@ -582,16 +620,6 @@ private:
         }
     }
 
-    template<typename SliceTupleT, typename Func, usize... Is>
-    static FOUNDATION_INLINE void InvokeWithDenseIndices(EntityID entityId, const SliceTupleT& slices, const Array<u32, sizeof...(Ts)>& d, Func& func, IndexSequence<Is...>)noexcept(noexcept(DeclVal<Func&>()(DeclVal<EntityID&>(), DeclVal<Ts&>()...))){
-        func(entityId, Get<Is>(slices).components[d[Is]]...);
-    }
-
-    template<typename SliceTupleT, typename Func, usize... Is>
-    static FOUNDATION_INLINE void InvokeWithIdAndDenseIndices(EntityID entityId, ComponentInstanceId instanceId, const SliceTupleT& slices, const Array<u32, sizeof...(Ts)>& d, Func& func, IndexSequence<Is...>){
-        func(entityId, instanceId, Get<Is>(slices).components[d[Is]]...);
-    }
-
     [[nodiscard]] ComponentInstanceId instanceIdAtAnchor(const usize denseIndex)const noexcept{
         return instanceIdAtAnchorImpl(denseIndex, IndexSequenceFor<Ts...>{});
     }
@@ -603,31 +631,6 @@ private:
         (void)matched;
         return result;
     }
-
-    template<b8 UseMask, typename SliceTupleT, typename Func>
-    static void RunAnchorLoopOrderedRange(
-        const EntityID* const anchorData,
-        const usize first,
-        const usize last,
-        const usize anchorPoolIndex,
-        const Array<usize, sizeof...(Ts)>& probeOrder,
-        const Array<ECSDetail::SparsePoolView, sizeof...(Ts)>& sparseViews,
-        const SliceTupleT& slices,
-        const u64* const entityMasks,
-        const usize entityMaskCount,
-        const u64 requiredMask,
-        Func& func
-    )noexcept(noexcept(DeclVal<Func&>()(DeclVal<EntityID&>(), DeclVal<Ts&>()...))){
-        Array<u32, sizeof...(Ts)> d{};
-        for(usize i = first; i < last; ++i){
-            EntityID entityId = anchorData[i];
-            if(!ECSDetail::ProbeSparsePools(entityId, probeOrder, sparseViews, d, UseMask, entityMasks, entityMaskCount, requiredMask))
-                continue;
-            d[anchorPoolIndex] = static_cast<u32>(i);
-            InvokeWithDenseIndices(entityId, slices, d, func, IndexSequenceFor<Ts...>{});
-        }
-    }
-
 
     void initializeAnchor()noexcept{
         m_valid = true;

@@ -36,6 +36,8 @@ class CpuTaskScope;
 class CpuTaskScheduler final : NoCopy{
     friend class CpuTaskScope;
 
+    friend CpuTaskScheduler& SharedCpuTaskScheduler();
+
 
 public:
     using TaskHandle = CpuTaskHandle;
@@ -53,10 +55,14 @@ private:
             alignas(MaxAlign) u8 data[InlineStorageSize];
         };
 
+
+    private:
         using InvokeFn = void(*)(Storage&);
         using DestroyFn = void(*)(Storage&)noexcept;
         using MoveFn = void(*)(Storage&, Storage&)noexcept;
 
+
+    private:
         struct Ops{
             InvokeFn invoke = nullptr;
             DestroyFn destroy = nullptr;
@@ -69,20 +75,6 @@ private:
         inline ~TaskCallable()noexcept{ reset(); }
         inline TaskCallable(TaskCallable&& rhs)noexcept{
             moveFrom(Move(rhs));
-        }
-        template<
-            typename Func,
-            typename FuncType = Decay_T<Func>,
-            typename = EnableIf_T<
-                !IsSame_V<FuncType, TaskCallable>
-                && IsConstructible_V<FuncType, Func&&>
-                && IsInvocableR_V<void, FuncType&>
-                && IsNothrowMoveConstructible_V<FuncType>
-                && IsNothrowDestructible_V<FuncType>
-            >
-        >
-        inline explicit TaskCallable(Func&& func)noexcept(IsNothrowConstructible_V<FuncType, Func&&>){
-            assign(Forward<Func>(func));
         }
 
 
@@ -117,6 +109,23 @@ private:
         inline void operator()()const{
             FOUNDATION_ASSERT_MSG(m_ops != nullptr, FOUNDATION_TEXT("TaskCallable invoked without target"));
             m_ops->invoke(m_storage);
+        }
+
+
+    public:
+        template<
+            typename Func,
+            typename FuncType = Decay_T<Func>,
+            typename = EnableIf_T<
+                !IsSame_V<FuncType, TaskCallable>
+                && IsConstructible_V<FuncType, Func&&>
+                && IsInvocableR_V<void, FuncType&>
+                && IsNothrowMoveConstructible_V<FuncType>
+                && IsNothrowDestructible_V<FuncType>
+            >
+        >
+        inline explicit TaskCallable(Func&& func)noexcept(IsNothrowConstructible_V<FuncType, Func&&>){
+            assign(Forward<Func>(func));
         }
 
 
@@ -202,6 +211,8 @@ private:
         mutable Storage m_storage;
     };
 
+
+private:
     using TaskFunction = TaskCallable<s_TaskFunctionBytes>;
     using RangeFunction = void(*)(NotNull<const void*>, usize, usize);
 
@@ -220,10 +231,14 @@ private:
         };
     };
 
+
+private:
     static constexpr usize s_SlabShift = 6u;
     static constexpr usize s_SlabSize = 1u << s_SlabShift;
     static constexpr usize s_SlabMask = s_SlabSize - 1u;
 
+
+private:
     struct alignas(64) TaskMeta{
         CpuTaskScope* scope = nullptr;
         TaskHandle parent;
@@ -309,6 +324,7 @@ private:
         TaskPayload& payload;
     };
 
+
 private:
     static constexpr usize s_PrioritySlotCount = 3u;
     static constexpr usize s_CostSlotCount = 4u;
@@ -334,6 +350,8 @@ private:
     static constexpr u32 s_RangeWaiterParkedBit = 1u << 31u;
     static constexpr u32 s_RangeHelperCountMask = s_RangeWaiterParkedBit - 1u;
 
+
+private:
     struct ParallelRangeGroup;
 
     struct alignas(64) WorkerWaitSlot{
@@ -354,6 +372,9 @@ private:
         ~WorkerSlotArray()noexcept{
             reset();
         }
+
+        [[nodiscard]] WorkerWaitSlot& operator[](const usize index)noexcept{ return slots[index]; }
+        [[nodiscard]] const WorkerWaitSlot& operator[](const usize index)const noexcept{ return slots[index]; }
 
 
     public:
@@ -380,9 +401,6 @@ private:
             slots = nullptr;
             count = 0u;
         }
-
-        [[nodiscard]] WorkerWaitSlot& operator[](const usize index)noexcept{ return slots[index]; }
-        [[nodiscard]] const WorkerWaitSlot& operator[](const usize index)const noexcept{ return slots[index]; }
     };
 
     struct ScopeWait;
@@ -452,8 +470,12 @@ private:
         u64 captureEpoch = 0u;
     };
 
+
+private:
     using ProfileSample = CpuTaskProfileBuffer::Sample;
 
+
+private:
     struct ClaimedExecution{
         ParallelRangeGroup* rangeGroup = nullptr;
         TaskHandle handle;
@@ -540,6 +562,9 @@ private:
 
 public:
     class LifetimeAnchorHandle final{
+        friend class CpuTaskScheduler;
+
+
     public:
         LifetimeAnchorHandle()noexcept = default;
         explicit LifetimeAnchorHandle(LifetimeAnchor* const anchor)noexcept
@@ -560,6 +585,8 @@ public:
             reset();
         }
 
+
+    public:
         LifetimeAnchorHandle& operator=(const LifetimeAnchorHandle& rhs)noexcept{
             if(this != &rhs){
                 LifetimeAnchorHandle copy(rhs);
@@ -576,6 +603,8 @@ public:
             return *this;
         }
 
+
+    public:
         void swap(LifetimeAnchorHandle& rhs)noexcept{
             LifetimeAnchor* const tmp = m_anchor;
             m_anchor = rhs.m_anchor;
@@ -608,8 +637,8 @@ public:
             return m_anchor->scheduler->completeExternalTask(handle, canceled);
         }
 
+
     private:
-        friend class CpuTaskScheduler;
         LifetimeAnchor* m_anchor = nullptr;
     };
 
@@ -617,6 +646,12 @@ public:
 private:
     struct SharedSchedulerTag final{};
 
+
+private:
+    static const u64 s_ProcessMainThreadIdentity;
+
+
+private:
     static u64 AllocateDomainIdentity()noexcept;
     static u64 AllocateThreadIdentity()noexcept;
     [[nodiscard]] static u64 ProcessMainThreadIdentity()noexcept;
@@ -628,11 +663,10 @@ private:
     static usize QueueIndex(const CpuTaskOptions& options)noexcept;
     static usize QueueIndex(CpuTaskCost::Enum cost, CpuTaskPriority::Enum priority, CpuTaskTarget::Enum target)noexcept;
 
+
+private:
     explicit CpuTaskScheduler(SharedSchedulerTag);
     explicit CpuTaskScheduler(const CpuTaskSchedulerConfig& config, u64 mainThreadIdentity);
-    friend CpuTaskScheduler& SharedCpuTaskScheduler();
-
-    static const u64 s_ProcessMainThreadIdentity;
 
 
 public:
@@ -833,6 +867,8 @@ class CpuTaskScope final : NoCopy{
 public:
     using TaskHandle = CpuTaskScheduler::TaskHandle;
 
+
+public:
     class JoinGuard final : NoCopy{
     public:
         explicit JoinGuard(CpuTaskScope& scope)noexcept

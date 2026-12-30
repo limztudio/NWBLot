@@ -276,30 +276,6 @@ void CommandList::setMeshletState(const MeshletState& state){
         retainResource(state.indirectParams);
 }
 
-Expected<NotNull<MeshletPipeline*>> CommandList::validateMeshDispatchState(const TStringView operationLabel, const b8 requireIndirect){
-    if(!recordAndValidateCommandCapability(GpuQueueCapability::Graphics, operationLabel))
-        return MakeUnexpected(Failure{});
-
-    MeshletPipeline* const pipeline = m_currentMeshletState.pipeline;
-    if(!m_renderPassActive || !m_renderPassFramebuffer || !pipeline || pipeline->m_pipeline == VK_NULL_HANDLE || pipeline->m_framebufferInfo != m_renderPassFramebuffer->m_framebufferInfo){
-        rejectCommandRecording(operationLabel, FOUNDATION_TEXT("no compatible meshlet pipeline and render pass are active"));
-        return MakeUnexpected(Failure{});
-    }
-    if(m_currentMeshletState.viewport.viewports.size() != 1u || m_currentMeshletState.viewport.scissorRects.size() > 1u){
-        rejectCommandRecording(operationLabel, FOUNDATION_TEXT("mesh dispatch requires one viewport and at most one explicit scissor"));
-        return MakeUnexpected(Failure{});
-    }
-    if(!m_context.extensions.extMeshShader || m_context.meshShaderFeatures.meshShader != VK_TRUE || !m_context.deviceDispatch.vkCmdDrawMeshTasksEXT){
-        rejectCommandRecording(operationLabel, s_MeshShaderUnavailableReason);
-        return MakeUnexpected(Failure{});
-    }
-    if(requireIndirect && !m_context.deviceDispatch.vkCmdDrawMeshTasksIndirectEXT){
-        rejectCommandRecording(operationLabel, s_MeshShaderUnavailableReason);
-        return MakeUnexpected(Failure{});
-    }
-    return MakeNotNull(pipeline);
-}
-
 void CommandList::dispatchMesh(u32 groupsX, u32 groupsY, u32 groupsZ){
     if(groupsX == 0 || groupsY == 0 || groupsZ == 0)
         return;
@@ -334,6 +310,30 @@ void CommandList::dispatchMeshIndirect(u32 offsetBytes, u32 drawCount){
 
     m_context.deviceDispatch.vkCmdDrawMeshTasksIndirectEXT(m_currentCmdBuf->m_cmdBuf, m_currentMeshletState.indirectParams->m_buffer, offsetBytes, drawCount, sizeof(VkDrawMeshTasksIndirectCommandEXT));
     retainResource(m_currentMeshletState.indirectParams);
+}
+
+Expected<NotNull<MeshletPipeline*>> CommandList::validateMeshDispatchState(const TStringView operationLabel, const b8 requireIndirect){
+    if(!recordAndValidateCommandCapability(GpuQueueCapability::Graphics, operationLabel))
+        return MakeUnexpected(Failure{});
+
+    MeshletPipeline* const pipeline = m_currentMeshletState.pipeline;
+    if(!m_renderPassActive || !m_renderPassFramebuffer || !pipeline || pipeline->m_pipeline == VK_NULL_HANDLE || pipeline->m_framebufferInfo != m_renderPassFramebuffer->m_framebufferInfo){
+        rejectCommandRecording(operationLabel, FOUNDATION_TEXT("no compatible meshlet pipeline and render pass are active"));
+        return MakeUnexpected(Failure{});
+    }
+    if(m_currentMeshletState.viewport.viewports.size() != 1u || m_currentMeshletState.viewport.scissorRects.size() > 1u){
+        rejectCommandRecording(operationLabel, FOUNDATION_TEXT("mesh dispatch requires one viewport and at most one explicit scissor"));
+        return MakeUnexpected(Failure{});
+    }
+    if(!m_context.extensions.extMeshShader || m_context.meshShaderFeatures.meshShader != VK_TRUE || !m_context.deviceDispatch.vkCmdDrawMeshTasksEXT){
+        rejectCommandRecording(operationLabel, s_MeshShaderUnavailableReason);
+        return MakeUnexpected(Failure{});
+    }
+    if(requireIndirect && !m_context.deviceDispatch.vkCmdDrawMeshTasksIndirectEXT){
+        rejectCommandRecording(operationLabel, s_MeshShaderUnavailableReason);
+        return MakeUnexpected(Failure{});
+    }
+    return MakeNotNull(pipeline);
 }
 
 

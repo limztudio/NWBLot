@@ -24,7 +24,7 @@ NWB_CORE_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-namespace __hidden_frame_linux_wayland_input{
+namespace __hidden_frame_linux_wayland_pointer{
 
 
 static constexpr f64 s_WaylandScrollAxisUnit = 120.0;
@@ -60,7 +60,7 @@ namespace InputDetail{
 
 
 void WaylandPointerInput::OnPointerEnter(void* data, wl_pointer* pointer, u32 serial, [[maybe_unused]] wl_surface* surface, wl_fixed_t sx, wl_fixed_t sy){
-    using namespace __hidden_frame_linux_wayland_input;
+    using namespace __hidden_frame_linux_wayland_pointer;
 
     auto& pointerInput = *MakeNotNull(static_cast<WaylandPointerInput*>(data));
     if(pointerInput.m_observer.onPointerEnter)
@@ -76,7 +76,7 @@ void WaylandPointerInput::OnPointerLeave(void* data, [[maybe_unused]] wl_pointer
 }
 
 void WaylandPointerInput::OnPointerMotion(void* data, [[maybe_unused]] wl_pointer* pointer, [[maybe_unused]] u32 time, wl_fixed_t sx, wl_fixed_t sy){
-    using namespace __hidden_frame_linux_wayland_input;
+    using namespace __hidden_frame_linux_wayland_pointer;
 
     auto& pointerInput = *MakeNotNull(static_cast<WaylandPointerInput*>(data));
     const SIMDVectorDouble pixelCoordinates = VectorDoubleMultiply(VectorDoubleSet(wl_fixed_to_double(sx), wl_fixed_to_double(sy), 0.0, 0.0), VectorDoubleReplicate(static_cast<f64>(Max(pointerInput.m_bufferScale, 1))));
@@ -84,7 +84,7 @@ void WaylandPointerInput::OnPointerMotion(void* data, [[maybe_unused]] wl_pointe
 }
 
 void WaylandPointerInput::OnPointerButton(void* data, [[maybe_unused]] wl_pointer* pointer, u32 serial, [[maybe_unused]] u32 time, u32 button, u32 state){
-    using namespace __hidden_frame_linux_wayland_input;
+    using namespace __hidden_frame_linux_wayland_pointer;
 
     auto& pointerInput = *MakeNotNull(static_cast<WaylandPointerInput*>(data));
     pointerInput.m_inputSerial = serial;
@@ -97,7 +97,7 @@ void WaylandPointerInput::OnPointerButton(void* data, [[maybe_unused]] wl_pointe
 }
 
 void WaylandPointerInput::OnPointerAxis(void* data, [[maybe_unused]] wl_pointer* pointer, [[maybe_unused]] u32 time, u32 axis, wl_fixed_t value){
-    using namespace __hidden_frame_linux_wayland_input;
+    using namespace __hidden_frame_linux_wayland_pointer;
 
     auto& pointerInput = *MakeNotNull(static_cast<WaylandPointerInput*>(data));
     pointerInput.m_scrollPending = true;
@@ -184,7 +184,7 @@ void WaylandPointerInput::destroy()noexcept{
 
 
 void WaylandPointerInput::dispatchScroll(){
-    using namespace __hidden_frame_linux_wayland_input;
+    using namespace __hidden_frame_linux_wayland_pointer;
 
     if(!m_scrollPending)
         return;

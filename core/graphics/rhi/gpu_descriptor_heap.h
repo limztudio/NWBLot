@@ -212,8 +212,6 @@ struct GpuDescriptorHeapLifecycleStatistics{
 template<typename ResourceT, typename HeapT>
 class GpuDescriptorLease final : public MoveOnly{
 public:
-    ResourceT resource{};
-
     GpuDescriptorLease()noexcept = default;
     GpuDescriptorLease(GpuDescriptorLease&& other)noexcept
         : resource(Exchange(other.resource, ResourceT{}))
@@ -221,6 +219,8 @@ public:
     {}
     ~GpuDescriptorLease()noexcept{ reset(); }
 
+
+public:
     GpuDescriptorLease& operator=(GpuDescriptorLease&& other)noexcept{
         if(this != AddressOf(other)){
             reset();
@@ -230,6 +230,8 @@ public:
         return *this;
     }
 
+
+public:
     void adopt(HeapT& heap, ResourceT& value)noexcept{
         reset();
         resource = Exchange(value, ResourceT{});
@@ -242,12 +244,19 @@ public:
         reset();
     }
 
+
 private:
     void reset()noexcept{
         if(HeapT* heap = Exchange(m_heap, nullptr))
             resource.release(*heap);
     }
 
+
+public:
+    ResourceT resource{};
+
+
+private:
     HeapT* m_heap = nullptr;
 };
 

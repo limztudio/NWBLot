@@ -33,14 +33,22 @@ private:
         [[nodiscard]] b8 operator()(usize lhsIndex, usize rhsIndex)const noexcept;
     };
 
+
 public:
     GpuInferredDependencyCollector(Alloc::ScratchArena& arena, GraphicsVector<GpuTaskDependencyEdge>& edges, GraphicsVector<GpuTaskDependencyEdge>& inferredEdges, usize& explicitEdgeCount, usize& inferredEdgeCount, usize& resourceVersionEdgeCount);
+
+
+public:
     void reserve(usize expectedEdgeCount, usize taskCount = 0u);
     void appendRaw(const GpuTaskDependencyEdge& edge);
     void appendInferred(const GpuTaskDependencyEdge& edge);
 
+
 private:
     void ensureRawEdge(const GpuTaskDependencyEdge& edge, u32* outRawEdgeIndex = nullptr);
+
+
+private:
     GraphicsVector<GpuTaskDependencyEdge>& m_edges;
     GraphicsVector<GpuTaskDependencyEdge>& m_inferredEdges;
     usize& m_explicitEdgeCount;

@@ -64,6 +64,55 @@ struct GpuVariantEnumOwner{
 
 
 class SymbolTable final{
+private:
+    struct TypeSymbolKind{
+        enum Enum : u8{
+            EnumDeclKind,
+            InterfaceDeclKind,
+            ClassDeclKind,
+            TypeAliasDeclKind,
+        };
+    };
+
+    struct TypeSymbolEntry{
+        TypeSymbolKind::Enum kind = TypeSymbolKind::EnumDeclKind;
+        void* decl = nullptr;
+        MStringView cppNamespace;
+        b8 isImported = false;
+    };
+
+    struct GlobalConstantEntry{
+        Stmt* decl = nullptr;
+        MStringView cppNamespace;
+        b8 isImported = false;
+    };
+
+    struct ShaderGlobalEntry{
+        ShaderGlobalDecl* decl = nullptr;
+        MStringView cppNamespace;
+        b8 isImported = false;
+    };
+
+    struct ClassMethodKey{
+        const ClassDecl* cls = nullptr;
+        MStringView name;
+
+        [[nodiscard]] b8 operator==(const ClassMethodKey& rhs)const noexcept = default;
+    };
+
+    struct ClassMethodKeyHash{
+        [[nodiscard]] usize operator()(const ClassMethodKey& key)const noexcept{
+            usize seed = static_cast<usize>(reinterpret_cast<uintptr_t>(key.cls));
+            HashCombineHash(seed, MStringViewHash{}(key.name));
+            return seed;
+        }
+    };
+
+
+private:
+    static constexpr usize s_InvalidCallableIndex = Limit<usize>::s_Max;
+
+
 public:
     [[nodiscard]] static b8 IsArenaBackedContainer(MStringView typeName)noexcept;
     [[nodiscard]] static b8 IsSimdRegisterVectorType(MStringView typeName)noexcept;
@@ -89,11 +138,7 @@ public:
     [[nodiscard]] static b8 NamespaceMatchesSuffix(MStringView declNs, MStringView qualifier)noexcept;
     [[nodiscard]] static MStringView JoinScopeQualifier(Span<const MStringView> segments, b8 hasLeadingScope, MetaArena& arena);
     [[nodiscard]] static b8 TryExtractGpuTargetExpr(const Expr& arg, MStringView& outQualifier, MStringView& outName, MetaArena& arena);
-    [[nodiscard]] ShaderGlobalDecl* findShaderGlobal(MStringView name)const noexcept;
-    [[nodiscard]] ShaderGlobalDecl* findShaderGlobalQualified(MStringView qualifier, MStringView name, b8* outAmbiguous = nullptr)const noexcept;
     [[nodiscard]] static const FieldDecl* FindClassField(const ClassDecl& classDecl, MStringView name)noexcept;
-    [[nodiscard]] b8 canAccessMember(const ClassDecl& receiver, const ClassDecl* caller, const ClassDecl* declaringClass, AccessSpecifier::Enum access)const noexcept;
-    [[nodiscard]] b8 canAccessPrivateMembers(const ClassDecl& target, const ClassDecl* caller)const noexcept;
     [[nodiscard]] static b8 HasCustomAssignOperator(const ClassDecl& classDecl)noexcept;
 
 
@@ -122,6 +167,13 @@ public:
         , m_gpuVariantTargetNext(arena)
         , m_gpuVariantEnumOwners(arena)
     {}
+
+
+public:
+    [[nodiscard]] ShaderGlobalDecl* findShaderGlobal(MStringView name)const noexcept;
+    [[nodiscard]] ShaderGlobalDecl* findShaderGlobalQualified(MStringView qualifier, MStringView name, b8* outAmbiguous = nullptr)const noexcept;
+    [[nodiscard]] b8 canAccessMember(const ClassDecl& receiver, const ClassDecl* caller, const ClassDecl* declaringClass, AccessSpecifier::Enum access)const noexcept;
+    [[nodiscard]] b8 canAccessPrivateMembers(const ClassDecl& target, const ClassDecl* caller)const noexcept;
 
 
 public:
@@ -222,53 +274,6 @@ public:
         Span<const Stmt* const> specConsts,
         Span<const TemplateParamDecl> templateParams = {}
     );
-
-
-private:
-    struct TypeSymbolKind{
-        enum Enum : u8{
-            EnumDeclKind,
-            InterfaceDeclKind,
-            ClassDeclKind,
-            TypeAliasDeclKind,
-        };
-    };
-
-    struct TypeSymbolEntry{
-        TypeSymbolKind::Enum kind = TypeSymbolKind::EnumDeclKind;
-        void* decl = nullptr;
-        MStringView cppNamespace;
-        b8 isImported = false;
-    };
-
-    struct GlobalConstantEntry{
-        Stmt* decl = nullptr;
-        MStringView cppNamespace;
-        b8 isImported = false;
-    };
-
-    struct ShaderGlobalEntry{
-        ShaderGlobalDecl* decl = nullptr;
-        MStringView cppNamespace;
-        b8 isImported = false;
-    };
-
-    struct ClassMethodKey{
-        const ClassDecl* cls = nullptr;
-        MStringView name;
-
-        [[nodiscard]] b8 operator==(const ClassMethodKey& rhs)const noexcept = default;
-    };
-
-    struct ClassMethodKeyHash{
-        [[nodiscard]] usize operator()(const ClassMethodKey& key)const noexcept{
-            usize seed = static_cast<usize>(reinterpret_cast<uintptr_t>(key.cls));
-            HashCombineHash(seed, MStringViewHash{}(key.name));
-            return seed;
-        }
-    };
-
-    static constexpr usize s_InvalidCallableIndex = Limit<usize>::s_Max;
 
 
 private:

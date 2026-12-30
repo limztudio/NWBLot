@@ -20,16 +20,19 @@ class ScopeExit final : NoCopy{
 
 
 public:
-    template<typename Callable>
-    requires requires(Callable&& function){ { Func(Forward<Callable>(function)) }noexcept; }
-    explicit ScopeExit(Callable&& function)noexcept
-        : m_function(Forward<Callable>(function))
-    {}
     ScopeExit(ScopeExit&&) = delete;
     ~ScopeExit()noexcept{
         if(m_active)
             m_function();
     }
+
+
+public:
+    template<typename Callable>
+    requires requires(Callable&& function){ { Func(Forward<Callable>(function)) }noexcept; }
+    explicit ScopeExit(Callable&& function)noexcept
+        : m_function(Forward<Callable>(function))
+    {}
 
 
 public:

@@ -68,7 +68,7 @@ public:
         class Collector final : public Core::Assets::ICookDependencyCollector{
         public:
             explicit Collector(Visit& callback) : m_callback(callback){}
-            b8 addAssetDependency(const Name& dependency, const Name& expectedType)override{ return m_callback(dependency, expectedType); }
+            [[nodiscard]] virtual b8 addAssetDependency(const Name& dependency, const Name& expectedType)override{ return m_callback(dependency, expectedType); }
         private:
             Visit& m_callback;
         };

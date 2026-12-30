@@ -29,7 +29,7 @@ class AccelStruct final : public RefCounter<GraphicsResource>{
 
 public:
     AccelStruct(const VulkanContext& context, ResourceQueueSharing::Mask creationQueueSharing = ResourceQueueSharing::Exclusive)noexcept;
-    ~AccelStruct()noexcept;
+    virtual ~AccelStruct()noexcept override;
 
 
 public:
@@ -44,7 +44,7 @@ public:
     [[nodiscard]] u64 getDeviceAddress()const noexcept{ return m_deviceAddress; }
     [[nodiscard]] Buffer* getBackingBuffer()const noexcept{ return m_buffer.get(); }
     [[nodiscard]] const BufferHandle& getBackingBufferHandle()const noexcept{ return m_buffer; }
-    Object getNativeHandle(ObjectType objectType)noexcept;
+    [[nodiscard]] virtual Object getNativeHandle(ObjectType objectType)noexcept override;
 
 
 private:

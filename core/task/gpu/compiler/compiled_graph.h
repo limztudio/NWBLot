@@ -347,12 +347,12 @@ class GpuCompiledGraph final : NoCopy{
 public:
     class ReadView final : NoCopy{
         friend class GpuCompiledGraph;
-
-
-    private:
         friend class GpuRecordedGraph;
         friend class GpuNativePacketRecorder;
         friend class GpuTaskScheduler;
+
+
+    private:
         static thread_local ReadView* s_ActiveView;
 
 

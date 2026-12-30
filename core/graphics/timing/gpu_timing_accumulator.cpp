@@ -214,7 +214,7 @@ Expected<GpuTimingAccumulator::QueryBegin> GpuTimingAccumulator::claimQueryForBe
     const GpuTimingSampleAttribution attribution,
     TimerQuery*& outQuery,
     b8& outPreviousDeviceReady
-){
+)noexcept{
     outQuery = nullptr;
     outPreviousDeviceReady = false;
     if(!m_captureEnabled){

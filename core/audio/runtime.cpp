@@ -83,7 +83,6 @@ struct AudioRuntime::Device{
     static constexpr u32 s_Interrupted = 2u;
     static_assert(Atomic<b8>::is_always_lock_free && Atomic<u32>::is_always_lock_free);
 
-
     __hidden_audio_device::Context context;
     ma_device handle{};
     AudioStream* stream = nullptr;
@@ -91,20 +90,6 @@ struct AudioRuntime::Device{
     Atomic<u32> flags{ 0u };
     Atomic<u32> reroutes{ 0u };
     b8 initialized = false;
-
-
-    ~Device()noexcept{
-        if(initialized){
-            accepting.store(false, MemoryOrder::release);
-            if(handle.pContext->backend == ma_backend_pulseaudio && ma_device_is_started(&handle)){
-                const ma_result result = ma_device_stop(&handle);
-                if(result != MA_SUCCESS)
-                    NWB_LOGGER_WARNING(FOUNDATION_TEXT("PulseAudio stop failed with device result {}"), static_cast<i32>(result));
-            }
-            ma_device_uninit(&handle);
-        }
-    }
-
 
     static void Playback(ma_device* const device, void* const output, const void*, const ma_uint32 frameCount)noexcept NWB_AUDIO_NONBLOCKING{
         Device& self = *static_cast<Device*>(device->pUserData);
@@ -122,6 +107,18 @@ struct AudioRuntime::Device{
         case ma_device_notification_type_interruption_ended: self.flags.fetch_and(~s_Interrupted, MemoryOrder::release); break;
         case ma_device_notification_type_rerouted: self.reroutes.fetch_add(1u, MemoryOrder::relaxed); break;
         default: break;
+        }
+    }
+
+    ~Device()noexcept{
+        if(initialized){
+            accepting.store(false, MemoryOrder::release);
+            if(handle.pContext->backend == ma_backend_pulseaudio && ma_device_is_started(&handle)){
+                const ma_result result = ma_device_stop(&handle);
+                if(result != MA_SUCCESS)
+                    NWB_LOGGER_WARNING(FOUNDATION_TEXT("PulseAudio stop failed with device result {}"), static_cast<i32>(result));
+            }
+            ma_device_uninit(&handle);
         }
     }
 };

@@ -31,12 +31,15 @@ public:
         u64 byteSize = 0u;
     };
 
+
+public:
     [[nodiscard]] static b8 IsComponentTypeSupported(VkComponentTypeKHR componentType, const VkCooperativeVectorPropertiesNV* properties, u32 propertyCount)noexcept;
     [[nodiscard]] static b8 IsFloat8(VkComponentTypeKHR componentType)noexcept;
     [[nodiscard]] static b8 IsTypeConversionSupported(VkComponentTypeKHR srcType, VkComponentTypeKHR dstType)noexcept;
     [[nodiscard]] static Expected<StandardMatrixLayout> StandardLayoutSize(usize elementByteSize, u32 numRows, u32 numColumns, CooperativeVectorMatrixLayout::Enum layout, usize requestedStride)noexcept;
     [[nodiscard]] static Expected<MatrixLayout> ResolveMatrixLayout(const VulkanContext& context, const CooperativeVectorMatrixLayoutDesc& layoutDesc, u32 numRows, u32 numColumns)noexcept;
     [[nodiscard]] static Expected<DeviceAddressRange> CheckedDeviceRange(Buffer& buffer, u64 offset, usize declaredByteSize, usize requiredByteSize)noexcept;
+
 
 private:
     [[nodiscard]] static b8 IsLowerPrecisionFloat(VkComponentTypeKHR componentType)noexcept;

@@ -27,6 +27,18 @@ Framebuffer::Framebuffer(const VulkanContext& context)noexcept
     , m_context(context)
 {}
 
+Framebuffer::~Framebuffer()noexcept{
+    if(m_framebuffer != VK_NULL_HANDLE){
+        m_context.deviceDispatch.vkDestroyFramebuffer(m_context.device, m_framebuffer, m_context.allocationCallbacks);
+        m_framebuffer = VK_NULL_HANDLE;
+    }
+
+    if(m_renderPass != VK_NULL_HANDLE){
+        m_context.deviceDispatch.vkDestroyRenderPass(m_context.device, m_renderPass, m_context.allocationCallbacks);
+        m_renderPass = VK_NULL_HANDLE;
+    }
+}
+
 Expected<VkImageView> Framebuffer::resolveAttachmentView(const FramebufferAttachment& attachment, CachedAttachmentView& cached){
     static_assert(Atomic<VkImageView>::is_always_lock_free, "Cached VkImageView atomic must remain lock-free");
 
@@ -168,18 +180,6 @@ void Framebuffer::cacheStaticValidationState(const VulkanAllocator& allocator)no
     m_staticStructureValid = true;
     m_allAttachmentsManagedNonVirtual = allManagedNonVirtual;
     m_allAttachmentsExclusiveSharing = allExclusiveSharing;
-}
-
-Framebuffer::~Framebuffer()noexcept{
-    if(m_framebuffer != VK_NULL_HANDLE){
-        m_context.deviceDispatch.vkDestroyFramebuffer(m_context.device, m_framebuffer, m_context.allocationCallbacks);
-        m_framebuffer = VK_NULL_HANDLE;
-    }
-
-    if(m_renderPass != VK_NULL_HANDLE){
-        m_context.deviceDispatch.vkDestroyRenderPass(m_context.device, m_renderPass, m_context.allocationCallbacks);
-        m_renderPass = VK_NULL_HANDLE;
-    }
 }
 
 

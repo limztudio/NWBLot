@@ -27,6 +27,8 @@ public:
         b8 transferQueueEnabled;
     };
 
+
+public:
     [[nodiscard]] static Result Resolve(Span<const GpuPhysicalQueueInfo> queues, u32 graphics, u32 compute, u32 transfer)noexcept;
 };
 

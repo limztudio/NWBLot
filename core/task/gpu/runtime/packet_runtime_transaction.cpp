@@ -494,6 +494,9 @@ b8 GpuGraphSubmissionTransaction::acceptSubmittingPacketBatch(
             }
             publish();
         }
+
+
+    public:
         void advance()noexcept{ ++m_cursor; }
         void complete()noexcept{
             if(!m_active)

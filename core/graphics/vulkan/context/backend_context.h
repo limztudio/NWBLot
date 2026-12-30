@@ -29,6 +29,8 @@ NWB_VULKAN_BEGIN
 class BackendContext final{
     friend class SwapChainLifecycle;
     friend class FramePresentationCoordinator;
+
+
 private:
     struct ExtensionNameHasher{
         using is_transparent = void;
@@ -97,6 +99,10 @@ private:
 
 private:
     using AcquireSyncSlotVector = GraphicsVector<AcquireSyncSlot>;
+
+
+private:
+    using FrameInFlightQueue = RingQueue<QueueSubmissionToken, 8u>;
 
 
 private:
@@ -252,7 +258,6 @@ private:
     GraphicsVector<VulkanPhysicalQueueDesc> m_sameClassQueues;
     AcquireSyncSlotVector m_acquireSyncSlots;
     SemaphoreVector m_presentSemaphores;
-    using FrameInFlightQueue = RingQueue<QueueSubmissionToken, 8u>;
 
     CommandListHandle m_directPresentCommandList;
     GpuPhysicalQueueId m_directPresentQueue;

@@ -194,7 +194,7 @@ protected:
 
 
 public:
-    [[nodiscard]] virtual Expected<UniquePtr<IAsset>> deserialize(const Name& virtualPath, const Span<const u8> binary, AssetArena& arena)const final override{
+    [[nodiscard]] virtual Expected<UniquePtr<IAsset>> deserialize(const Name& virtualPath, const Span<const u8> binary, AssetArena& arena)const override final{
         auto asset = MakeUnique<AssetT>(arena, virtualPath);
         if(!asset || !asset->loadBinary(binary))
             return MakeUnexpected(Failure{});

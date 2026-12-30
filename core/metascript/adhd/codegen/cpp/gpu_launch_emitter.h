@@ -28,16 +28,17 @@ struct GpuLaunchEmitter final{
 
 
 public:
-    explicit GpuLaunchEmitter(MetaArena& arena)
+    static void EmitBindPushConstants(MString& out);
+
+
+public:
+    explicit GpuLaunchEmitter(MetaArena& arena)noexcept
         : typedParams(arena)
         , params(arena)
         , resources(arena)
         , variants(arena)
     {}
 
-
-public:
-    static void EmitBindPushConstants(MString& out);
     void emitKernelPackArgs(MString& out)const;
     void emitKernel(MString& out)const;
     void emitGraphics(MString& out)const;

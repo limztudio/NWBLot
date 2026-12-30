@@ -83,12 +83,6 @@ private:
 
 
 private:
-    static constexpr u64 s_SubmissionDrainBit = static_cast<u64>(1u) << 63u;
-    static constexpr u64 s_SubmissionOperationCountMask = s_SubmissionDrainBit - 1u;
-    static constexpr u32 s_CompleteTimestampValidBits = 64u;
-
-
-private:
     class SubmissionWorkspace;
     class PhysicalQueueRegistrar;
 
@@ -123,6 +117,29 @@ public:
         u32 marker = 0u;
         b8 valid = false;
     };
+
+
+private:
+    struct GraphCommandListBatchEntry{
+        CommandList* const* commandLists = nullptr;
+        usize numCommandLists = 0u;
+        QueueSubmissionDesc submitDesc;
+        b8 allowSignalCoalescing = false;
+    };
+    struct GraphCommandListBatchResult{
+        enum Status : u8{
+            Accepted,
+            ValidationFailed,
+            NativeSubmitFailed,
+        };
+        Status status = Status::ValidationFailed;
+    };
+
+
+private:
+    static constexpr u64 s_SubmissionDrainBit = static_cast<u64>(1u) << 63u;
+    static constexpr u64 s_SubmissionOperationCountMask = s_SubmissionDrainBit - 1u;
+    static constexpr u32 s_CompleteTimestampValidBits = 64u;
 
 
 public:
@@ -305,21 +322,6 @@ public:
 
 
 private:
-    struct GraphCommandListBatchEntry{
-        CommandList* const* commandLists = nullptr;
-        usize numCommandLists = 0u;
-        QueueSubmissionDesc submitDesc;
-        b8 allowSignalCoalescing = false;
-    };
-    struct GraphCommandListBatchResult{
-        enum Status : u8{
-            Accepted,
-            ValidationFailed,
-            NativeSubmitFailed,
-        };
-        Status status = Status::ValidationFailed;
-    };
-
     [[nodiscard]] b8 readStagingTextureBytes(StagingTexture& staging, void* outBytes, const TextureSlice& slice, usize byteSize, usize dstRowPitch = 0u, usize dstRowCount = 0u);
     [[nodiscard]] b8 readMappedBufferBytes(Buffer& buffer, void* outData, usize byteSize, u64 srcOffsetBytes = 0);
     [[nodiscard]] b8 writeMappedBufferBytes(Buffer& buffer, const void* data, usize byteSize, u64 dstOffsetBytes = 0);
@@ -411,6 +413,18 @@ private:
 
 
 private:
+    template<typename Fn>
+    void forEachUploadManager(const u8 mask, Fn&& fn)noexcept(noexcept(fn(m_uploadManager))){
+        if((mask & UploadManager::s_UploadBit) != 0u)
+            fn(m_uploadManager);
+        if((mask & UploadManager::s_ScratchBit) != 0u)
+            fn(m_scratchManager);
+        if((mask & UploadManager::s_AccelInputBit) != 0u)
+            fn(m_accelStructInputManager);
+    }
+
+
+private:
     Atomic<u64> m_submissionOperationState = 0u;
     Atomic<u64> m_nextTimerQueryIncarnation = 0u;
     u16 m_deviceGeneration = 0u;
@@ -456,16 +470,6 @@ private:
     b8 m_completionWatcherStopping = false;
     b8 m_completionWatcherFaulted = false;
     JoiningThread m_completionWatcherThread;
-
-    template<typename Fn>
-    void forEachUploadManager(const u8 mask, Fn&& fn)noexcept(noexcept(fn(m_uploadManager))){
-        if((mask & UploadManager::s_UploadBit) != 0u)
-            fn(m_uploadManager);
-        if((mask & UploadManager::s_ScratchBit) != 0u)
-            fn(m_scratchManager);
-        if((mask & UploadManager::s_AccelInputBit) != 0u)
-            fn(m_accelStructInputManager);
-    }
 };
 
 

@@ -20,7 +20,7 @@ NWB_ADHD_COMPILER_BEGIN
 class BootstrapDiagnostics final : public Core::Common::PlatformLogSink{
 public:
     [[nodiscard]] b8 init(TStringView)const noexcept{ return true; }
-    void receive(const TStringView text, const Core::Common::LogType::Enum)override{
+    virtual void receive(const TStringView text, const Core::Common::LogType::Enum)override{
         FOUNDATION_TCERR << text << static_cast<tchar>('\n');
     }
 };

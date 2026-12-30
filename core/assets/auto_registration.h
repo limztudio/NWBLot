@@ -56,6 +56,10 @@ public:
     using InstanceFactory = PolymorphicAssetInstanceFactory<BaseAssetT>;
 
 
+private:
+    inline static const PolymorphicAssetTypeAutoRegistrar* s_Head = nullptr;
+
+
 public:
     [[nodiscard]] static UniquePtr<BaseAssetT> CreateByTypeHash(const Name& virtualPath, const NameHash& typeHash, AssetArena& arena){
         for(const PolymorphicAssetTypeAutoRegistrar* node = s_Head; node != nullptr; node = node->m_next){
@@ -99,8 +103,6 @@ public:
 
 
 private:
-    inline static const PolymorphicAssetTypeAutoRegistrar* s_Head = nullptr;
-
     Name m_assetType = s_NameNone;
     InstanceFactory m_create = nullptr;
     const PolymorphicAssetTypeAutoRegistrar* m_next = nullptr;

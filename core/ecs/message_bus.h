@@ -29,7 +29,6 @@ private:
 
 
 private:
-    static constexpr usize s_FastChannelCount = 64u;
     using MessageChannelPtr = GlobalUniquePtr<IMessageChannel>;
 
 
@@ -165,6 +164,10 @@ private:
 private:
     using OwnedChannelVector = Vector<MessageChannelPtr, Alloc::GlobalArena>;
     using ChannelRawVector = Vector<IMessageChannel*, Alloc::GlobalArena>;
+
+
+private:
+    static constexpr usize s_FastChannelCount = 64u;
 
 
 public:

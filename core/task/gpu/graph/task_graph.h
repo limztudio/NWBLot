@@ -93,6 +93,8 @@ private:
 public:
     using DeclarationReadView = GpuTaskGraphDeclarationReadView;
 
+
+public:
     class PayloadLifetimeScope final : NoCopy{
     public:
         explicit PayloadLifetimeScope(GpuTaskGraph& graph)noexcept
@@ -150,11 +152,15 @@ private:
     class RecordThunkClaimGuard;
     class RecordingAttemptResolutionGuard;
 
+
+private:
     template<typename PayloadT>
     using ProvisionalPayloadOwner = GpuTaskGraphDetail::ProvisionalPayloadOwner<PayloadT>;
     using TaskLifecycleState = GpuTaskGraphDetail::TaskLifecycleState;
     using SubmissionBindingState = GpuTaskGraphDetail::SubmissionBindingState;
 
+
+private:
     class DiscardNotificationScope final : NoCopy{
     public:
         explicit DiscardNotificationScope(const GpuTaskGraph& graph)noexcept;
@@ -225,6 +231,9 @@ private:
     using GpuUploadBlobStorageBlock = GpuTaskGraphDetail::GpuUploadBlobStorageBlock;
     using GpuUploadBlobNode = GpuTaskGraphDetail::GpuUploadBlobNode;
     using MarkerLabelRange = GpuTaskGraphDetail::MarkerLabelRange;
+
+
+private:
     struct TaskPayloadPoolBlock{
         u8* data = nullptr;
         usize size = 0u;
@@ -235,8 +244,17 @@ private:
         CpuTaskHandle completionTask;
         CpuTaskScheduler::LifetimeAnchorHandle schedulerAnchor;
     };
+
+
+private:
     using ImportIdentityIndex = HashMap<NameHash, u32, GraphicsArena>;
     using PipelinePointerIndex = HashMap<PipelinePointerKey, u32, GraphicsArena, PipelinePointerHasher, PipelinePointerEqual>;
+
+
+private:
+    struct alignas(128) DeclarationReaderStripe{
+        Atomic<u32> count{ 0u };
+    };
 
 
 private:
@@ -245,6 +263,17 @@ private:
     static constexpr usize s_PayloadPoolMaxPayloadBytes = 4096u;
     static constexpr usize s_PayloadPoolMaxAlign = 64u;
     static inline constexpr Name s_DeclarationScratchArena{ "core/task/gpu/declaration_scratch" };
+
+
+private:
+    static constexpr usize s_ReaderStripeCount = 16u;
+    static constexpr u64 s_AdmissionWriterOwnerMask = 0xffffffffull;
+    static constexpr u64 s_AdmissionReaderStripesDirtyBit = 1ull << 59u;
+    static constexpr u64 s_AdmissionWriterBit = 1ull << 60u;
+    static constexpr u64 s_AdmissionWriterMask = s_AdmissionWriterBit;
+    static constexpr u64 s_AdmissionWaiterBit = 1ull << 61u;
+    static constexpr u64 s_AdmissionPlanActiveBit = 1ull << 62u;
+    static constexpr u64 s_AdmissionTeardownBit = 1ull << 63u;
 
 
 private:
@@ -293,20 +322,25 @@ private:
         static_cast<PayloadT*>(payload)->~PayloadT();
     }
 
-    [[nodiscard]] void* allocatePooledTaskPayload(const usize byteSize, const usize alignment){
-        if(m_payloadPoolCurrentBlock < m_payloadPoolBlocks.size()){
-            TaskPayloadPoolBlock& block = m_payloadPoolBlocks[m_payloadPoolCurrentBlock];
-            const usize alignMask = alignment - 1u;
-            const usize alignedOffset = (block.used + alignMask) & ~alignMask;
-            if(alignedOffset <= block.size && byteSize <= block.size - alignedOffset){
-                block.used = alignedOffset + byteSize;
-                return block.data + alignedOffset;
-            }
-        }
-        return allocatePooledTaskPayloadSlow(byteSize, alignment);
+
+private:
+    [[nodiscard]] static u32 CachedCurrentThreadId()noexcept{
+        thread_local const u32 s_ThreadId = []()noexcept{
+            const u32 tid = CurrentThreadId();
+            return tid != 0u ? tid : 1u;
+        }();
+        return s_ThreadId;
     }
-    [[nodiscard]] void* allocatePooledTaskPayloadSlow(usize byteSize, usize alignment);
-    void rewindTaskPayloadPool()noexcept;
+
+    [[nodiscard]] static u8 LocalReaderStripeIndex()noexcept{
+        static Atomic<u32> s_NextStripe{ 0u };
+        thread_local const u8 s_StripeIndex = static_cast<u8>(s_NextStripe.fetch_add(1u, MemoryOrder::relaxed) & (s_ReaderStripeCount - 1u));
+        return s_StripeIndex;
+    }
+
+
+private:
+    static void CompleteCanceledTaskCompletionBindings(Span<const BoundTaskCompletion> bindings)noexcept;
 
 
 public:
@@ -341,6 +375,23 @@ public:
         , m_activeRecordingAttemptGeneration(AllocateGeneration())
     {}
     ~GpuTaskGraph()noexcept(false);
+
+
+private:
+    [[nodiscard]] void* allocatePooledTaskPayload(const usize byteSize, const usize alignment){
+        if(m_payloadPoolCurrentBlock < m_payloadPoolBlocks.size()){
+            TaskPayloadPoolBlock& block = m_payloadPoolBlocks[m_payloadPoolCurrentBlock];
+            const usize alignMask = alignment - 1u;
+            const usize alignedOffset = (block.used + alignMask) & ~alignMask;
+            if(alignedOffset <= block.size && byteSize <= block.size - alignedOffset){
+                block.used = alignedOffset + byteSize;
+                return block.data + alignedOffset;
+            }
+        }
+        return allocatePooledTaskPayloadSlow(byteSize, alignment);
+    }
+    [[nodiscard]] void* allocatePooledTaskPayloadSlow(usize byteSize, usize alignment);
+    void rewindTaskPayloadPool()noexcept;
 
 
 public:
@@ -795,35 +846,6 @@ private:
 
 
 private:
-    static constexpr usize s_ReaderStripeCount = 16u;
-    static constexpr u64 s_AdmissionWriterOwnerMask = 0xffffffffull;
-    static constexpr u64 s_AdmissionReaderStripesDirtyBit = 1ull << 59u;
-    static constexpr u64 s_AdmissionWriterBit = 1ull << 60u;
-    static constexpr u64 s_AdmissionWriterMask = s_AdmissionWriterBit;
-    static constexpr u64 s_AdmissionWaiterBit = 1ull << 61u;
-    static constexpr u64 s_AdmissionPlanActiveBit = 1ull << 62u;
-    static constexpr u64 s_AdmissionTeardownBit = 1ull << 63u;
-
-    struct alignas(128) DeclarationReaderStripe{
-        Atomic<u32> count{ 0u };
-    };
-
-
-private:
-    [[nodiscard]] static u32 CachedCurrentThreadId()noexcept{
-        thread_local const u32 s_ThreadId = []()noexcept{
-            const u32 tid = CurrentThreadId();
-            return tid != 0u ? tid : 1u;
-        }();
-        return s_ThreadId;
-    }
-
-    [[nodiscard]] static u8 LocalReaderStripeIndex()noexcept{
-        static Atomic<u32> s_NextStripe{ 0u };
-        thread_local const u8 s_StripeIndex = static_cast<u8>(s_NextStripe.fetch_add(1u, MemoryOrder::relaxed) & (s_ReaderStripeCount - 1u));
-        return s_StripeIndex;
-    }
-
     [[nodiscard]] b8 hasAnyActiveDeclarationReader(const MemoryOrder order)const noexcept{
         for(usize stripeIndex = 0u; stripeIndex < s_ReaderStripeCount; ++stripeIndex){
             if(m_readerStripes[stripeIndex].count.load(order) != 0u)
@@ -1112,7 +1134,6 @@ private:
         Vector<GpuTaskGraphTaskCompletionBinding, Alloc::ScratchArena>& outBindings,
         CpuTaskScheduler& expectedScheduler
     )noexcept;
-    static void CompleteCanceledTaskCompletionBindings(Span<const BoundTaskCompletion> bindings)noexcept;
     void cancelPendingTaskCompletionBindings()noexcept;
 
 
@@ -1123,7 +1144,7 @@ private:
             FOUNDATION_FATAL_ASSERT_MSG(false, "GPU task graph declaration revision space is exhausted");
         ++m_declarationRevision;
     }
-    [[nodiscard]] GlobalUniquePtr<CommandListResourceStateHandoff> acquireStateSnapshot();
+    [[nodiscard]] GlobalUniquePtr<CommandListResourceStateHandoff> acquireStateSnapshot()noexcept;
     void recycleOrDestroyStateSnapshot(NotNull<CommandListResourceStateHandoff*> states)noexcept;
     void destroyReusableStateSnapshots()noexcept;
     [[nodiscard]] b8 canDestroyTaskPayloadsWithinLock()const noexcept;

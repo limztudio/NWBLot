@@ -54,6 +54,9 @@ protected:
     explicit Storage(pointer value)noexcept
         : m_pair(value)
     {}
+
+
+protected:
     template<typename DeleterArg>
     Storage(pointer value, DeleterArg&& deleter)noexcept
         : m_pair(value, Forward<DeleterArg>(deleter))

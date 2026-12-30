@@ -87,35 +87,6 @@ Frame::~Frame()noexcept(false){
     drainOnFailure.release();
 }
 
-WindowHost Frame::makeWindowHost()noexcept{
-    return WindowHost{
-        .userData = this,
-        .input = &m_input,
-        .clipboard = nullptr,
-        .textInput = nullptr,
-        .cursor = nullptr,
-        .accessibility = nullptr,
-        .windowTitle = [](void* const userData)noexcept -> TStringView {
-            return MakeNotNull(static_cast<const Frame*>(userData))->windowTitleOrDefault();
-        },
-        .quitRequested = [](void* const userData)noexcept -> b8 {
-            return MakeNotNull(static_cast<const Frame*>(userData))->quitRequested();
-        },
-        .shouldRenderUnfocused = [](void* const userData)noexcept -> b8 {
-            return MakeNotNull(static_cast<const Frame*>(userData))->graphics().shouldRenderUnfocused();
-        },
-        .isBorderless = [](void* const userData)noexcept -> b8 {
-            return MakeNotNull(static_cast<const Frame*>(userData))->isBorderless();
-        },
-        .syncWindowState = [](void* const userData, const u32 width, const u32 height, const b8 visible, const b8 focused) -> Optional<TStringView> {
-            return MakeNotNull(static_cast<Frame*>(userData))->syncGraphicsWindowState(width, height, visible, focused);
-        },
-        .onTick = [](void* const userData, const f32 delta) -> b8 {
-            return MakeNotNull(static_cast<Frame*>(userData))->update(delta);
-        },
-    };
-}
-
 b8 Frame::init(){
     if(!m_window.init())
         return false;
@@ -275,6 +246,35 @@ Optional<TStringView> Frame::syncGraphicsWindowState(u32 width, u32 height, b8 w
 
     m_appliedWindowTitle = title;
     return TStringView(m_appliedWindowTitle);
+}
+
+WindowHost Frame::makeWindowHost()noexcept{
+    return WindowHost{
+        .userData = this,
+        .input = &m_input,
+        .clipboard = nullptr,
+        .textInput = nullptr,
+        .cursor = nullptr,
+        .accessibility = nullptr,
+        .windowTitle = [](void* const userData)noexcept -> TStringView {
+            return MakeNotNull(static_cast<const Frame*>(userData))->windowTitleOrDefault();
+        },
+        .quitRequested = [](void* const userData)noexcept -> b8 {
+            return MakeNotNull(static_cast<const Frame*>(userData))->quitRequested();
+        },
+        .shouldRenderUnfocused = [](void* const userData)noexcept -> b8 {
+            return MakeNotNull(static_cast<const Frame*>(userData))->graphics().shouldRenderUnfocused();
+        },
+        .isBorderless = [](void* const userData)noexcept -> b8 {
+            return MakeNotNull(static_cast<const Frame*>(userData))->isBorderless();
+        },
+        .syncWindowState = [](void* const userData, const u32 width, const u32 height, const b8 visible, const b8 focused) -> Optional<TStringView> {
+            return MakeNotNull(static_cast<Frame*>(userData))->syncGraphicsWindowState(width, height, visible, focused);
+        },
+        .onTick = [](void* const userData, const f32 delta) -> b8 {
+            return MakeNotNull(static_cast<Frame*>(userData))->update(delta);
+        },
+    };
 }
 
 b8 Frame::updateFrame(f32 delta){

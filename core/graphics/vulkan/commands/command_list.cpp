@@ -208,6 +208,56 @@ void CommandList::clearState(){
     clearStateInternal();
 }
 
+void CommandList::setTaskBarrierCapabilities(const GpuQueueCapability::Mask capabilities)noexcept{
+    const u8 bits = static_cast<u8>(capabilities);
+    const b8 hasGraphics = (bits & static_cast<u8>(GpuQueueCapability::Graphics)) != 0u;
+    const b8 hasCompute = (bits & static_cast<u8>(GpuQueueCapability::Compute)) != 0u;
+    m_taskComputeOnlyBarriers = (m_creationDesc.queueType == CommandQueue::Compute) || (!hasGraphics && hasCompute);
+}
+
+void CommandList::resetTaskBarrierCapabilities()noexcept{
+    m_taskComputeOnlyBarriers = (m_creationDesc.queueType == CommandQueue::Compute);
+}
+
+b8 CommandList::addSubmissionCallback(const CommandListSubmissionCallback& callback){
+    if(!callback.valid() || !m_currentCmdBuf || m_commandRecordingFailed || !matchesNativeLeaseIdentity())
+        return false;
+
+    m_currentCmdBuf->appendSubmissionCallback(callback);
+    return true;
+}
+
+u64 CommandList::submissionScopeIdentity()noexcept{
+    static Atomic<u64> s_NextSubmissionIdentity{ 1u };
+    if(!m_submissionScopeIdentity)
+        m_submissionScopeIdentity = NextNonWrappingIdentity(s_NextSubmissionIdentity);
+    return m_submissionScopeIdentity;
+}
+
+b8 CommandList::addSubmissionObserver(const InplaceFunction<64u, void(QueueSubmissionToken)>& observer){
+    struct Observer{
+        Alloc::GlobalArena& arena;
+        InplaceFunction<64u, void(QueueSubmissionToken)> invoke;
+
+        static void Finish(void* const context, const QueueSubmissionToken& token)noexcept{
+            auto* const entry = static_cast<Observer*>(context);
+            entry->invoke(token);
+            DestroyArenaObjectNoexcept(entry->arena, entry);
+        }
+    };
+
+    auto entry = MakeArenaUnique<Observer>(m_context.objectArena, m_context.objectArena, observer);
+    if(!entry || !addSubmissionCallback({
+        .context = entry.get(),
+        .onAccepted = &Observer::Finish,
+        .onDiscarded = [](void* context)noexcept{ Observer::Finish(context, {}); },
+    }))
+        return false;
+    if(!entry.release())
+        return false;
+    return true;
+}
+
 b8 CommandList::publicCommandStateAccessible()const noexcept{
     const u8 publicationState = m_graphPublicationState.load(MemoryOrder::acquire);
     return publicationState == s_GraphPublicationUnowned || (publicationState == s_GraphPublicationRecording && GraphRecordingOwnership::HasCapability(*this, m_graphRecordingOwnershipSerial.load(MemoryOrder::acquire)));
@@ -424,64 +474,6 @@ void CommandList::abortRecordingAttemptWithoutCallbacks()noexcept{
 #endif
 }
 
-void CommandList::setTaskBarrierCapabilities(const GpuQueueCapability::Mask capabilities)noexcept{
-    const u8 bits = static_cast<u8>(capabilities);
-    const b8 hasGraphics = (bits & static_cast<u8>(GpuQueueCapability::Graphics)) != 0u;
-    const b8 hasCompute = (bits & static_cast<u8>(GpuQueueCapability::Compute)) != 0u;
-    m_taskComputeOnlyBarriers = (m_creationDesc.queueType == CommandQueue::Compute) || (!hasGraphics && hasCompute);
-}
-
-void CommandList::resetTaskBarrierCapabilities()noexcept{
-    m_taskComputeOnlyBarriers = (m_creationDesc.queueType == CommandQueue::Compute);
-}
-
-void CommandList::clearDirtyPipelineStates(const u8 keepMask)noexcept{
-    const u8 clearMask = static_cast<u8>(m_dirtyPipelineStateMask & static_cast<u8>(~keepMask));
-    if(clearMask == 0u)
-        return;
-
-    if((clearMask & s_DirtyGraphicsState) != 0u){
-        m_currentGraphicsState.pipeline = nullptr;
-        m_currentGraphicsState.framebuffer = nullptr;
-        m_currentGraphicsState.viewport.viewports.clear();
-        m_currentGraphicsState.viewport.scissorRects.clear();
-        m_currentGraphicsState.dynamicStencilRefValue = 0u;
-        m_currentGraphicsState.blendConstantColor = {};
-        m_currentGraphicsState.vertexBuffers.clear();
-        m_currentGraphicsState.indexBuffer = {};
-        m_currentGraphicsState.indirectParams = nullptr;
-        m_hasBoundGraphicsState = false;
-        invalidateGraphicsDrawValidationCache();
-    }
-    if((clearMask & s_DirtyComputeState) != 0u){
-        m_currentComputeState.pipeline = nullptr;
-        m_currentComputeState.indirectParams = nullptr;
-        m_hasBoundComputeState = false;
-    }
-    if((clearMask & s_DirtyMeshletState) != 0u){
-        m_currentMeshletState.pipeline = nullptr;
-        m_currentMeshletState.framebuffer = nullptr;
-        m_currentMeshletState.viewport.viewports.clear();
-        m_currentMeshletState.viewport.scissorRects.clear();
-        m_currentMeshletState.blendConstantColor = {};
-        m_currentMeshletState.indirectParams = nullptr;
-        m_currentMeshletState.dynamicStencilRefValue = 0u;
-        m_hasBoundMeshletState = false;
-    }
-    if((clearMask & s_DirtyRayTracingState) != 0u){
-        m_currentRayTracingState.shaderTable = nullptr;
-        m_currentRayTracingState.indirectParams = nullptr;
-    }
-
-    m_dirtyPipelineStateMask &= keepMask;
-}
-
-void CommandList::updateActivePushConstantPipeline(const VkPipelineLayout layout, const u32 pushConstantBytes, const GpuQueueCapability::Mask capability)noexcept{
-    m_activePipelineLayout = layout;
-    m_activePipelinePushConstantBytes = pushConstantBytes;
-    m_activePipelineRequiredCapability = capability;
-}
-
 void CommandList::clearStateInternal(){
     FOUNDATION_ASSERT_MSG(m_markerStack.empty(), FOUNDATION_TEXT("Vulkan: Command-list logical state cleared with unterminated marker scopes"));
     resetPendingBufferCopies();
@@ -565,6 +557,53 @@ b8 CommandList::matchesSubmissionLease(const GpuPhysicalQueueId executionQueue, 
     if(matches && outGraphOwnershipSerial)
         *outGraphOwnershipSerial = graphSubmissionAuthorized ? ownershipSerial : 0u;
     return matches;
+}
+
+void CommandList::clearDirtyPipelineStates(const u8 keepMask)noexcept{
+    const u8 clearMask = static_cast<u8>(m_dirtyPipelineStateMask & static_cast<u8>(~keepMask));
+    if(clearMask == 0u)
+        return;
+
+    if((clearMask & s_DirtyGraphicsState) != 0u){
+        m_currentGraphicsState.pipeline = nullptr;
+        m_currentGraphicsState.framebuffer = nullptr;
+        m_currentGraphicsState.viewport.viewports.clear();
+        m_currentGraphicsState.viewport.scissorRects.clear();
+        m_currentGraphicsState.dynamicStencilRefValue = 0u;
+        m_currentGraphicsState.blendConstantColor = {};
+        m_currentGraphicsState.vertexBuffers.clear();
+        m_currentGraphicsState.indexBuffer = {};
+        m_currentGraphicsState.indirectParams = nullptr;
+        m_hasBoundGraphicsState = false;
+        invalidateGraphicsDrawValidationCache();
+    }
+    if((clearMask & s_DirtyComputeState) != 0u){
+        m_currentComputeState.pipeline = nullptr;
+        m_currentComputeState.indirectParams = nullptr;
+        m_hasBoundComputeState = false;
+    }
+    if((clearMask & s_DirtyMeshletState) != 0u){
+        m_currentMeshletState.pipeline = nullptr;
+        m_currentMeshletState.framebuffer = nullptr;
+        m_currentMeshletState.viewport.viewports.clear();
+        m_currentMeshletState.viewport.scissorRects.clear();
+        m_currentMeshletState.blendConstantColor = {};
+        m_currentMeshletState.indirectParams = nullptr;
+        m_currentMeshletState.dynamicStencilRefValue = 0u;
+        m_hasBoundMeshletState = false;
+    }
+    if((clearMask & s_DirtyRayTracingState) != 0u){
+        m_currentRayTracingState.shaderTable = nullptr;
+        m_currentRayTracingState.indirectParams = nullptr;
+    }
+
+    m_dirtyPipelineStateMask &= keepMask;
+}
+
+void CommandList::updateActivePushConstantPipeline(const VkPipelineLayout layout, const u32 pushConstantBytes, const GpuQueueCapability::Mask capability)noexcept{
+    m_activePipelineLayout = layout;
+    m_activePipelinePushConstantBytes = pushConstantBytes;
+    m_activePipelineRequiredCapability = capability;
 }
 
 b8 CommandList::isTextureAdmittedToCommandQueue(const Texture& texture)const noexcept{
@@ -682,45 +721,6 @@ void CommandList::abandonUnsubmittedUploadChunks()noexcept{
     m_device.forEachUploadManager(usedMask, [&](UploadManager& manager)noexcept{
         manager.abandonChunks(ownerQueue, nativeRecordingID, &owner);
     });
-}
-
-u64 CommandList::submissionScopeIdentity()noexcept{
-    static Atomic<u64> s_NextSubmissionIdentity{ 1u };
-    if(!m_submissionScopeIdentity)
-        m_submissionScopeIdentity = NextNonWrappingIdentity(s_NextSubmissionIdentity);
-    return m_submissionScopeIdentity;
-}
-
-b8 CommandList::addSubmissionObserver(const InplaceFunction<64u, void(QueueSubmissionToken)>& observer){
-    struct Observer{
-        Alloc::GlobalArena& arena;
-        InplaceFunction<64u, void(QueueSubmissionToken)> invoke;
-
-        static void Finish(void* const context, const QueueSubmissionToken& token)noexcept{
-            auto* const entry = static_cast<Observer*>(context);
-            entry->invoke(token);
-            DestroyArenaObjectNoexcept(entry->arena, entry);
-        }
-    };
-
-    auto entry = MakeArenaUnique<Observer>(m_context.objectArena, m_context.objectArena, observer);
-    if(!entry || !addSubmissionCallback({
-        .context = entry.get(),
-        .onAccepted = &Observer::Finish,
-        .onDiscarded = [](void* context)noexcept{ Observer::Finish(context, {}); },
-    }))
-        return false;
-    if(!entry.release())
-        return false;
-    return true;
-}
-
-b8 CommandList::addSubmissionCallback(const CommandListSubmissionCallback& callback){
-    if(!callback.valid() || !m_currentCmdBuf || m_commandRecordingFailed || !matchesNativeLeaseIdentity())
-        return false;
-
-    m_currentCmdBuf->appendSubmissionCallback(callback);
-    return true;
 }
 
 

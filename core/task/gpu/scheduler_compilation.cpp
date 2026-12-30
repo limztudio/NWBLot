@@ -48,70 +48,6 @@ b8 GpuTaskScheduler::scheduleGraph(
     return scheduleGraph(graph, options, scratch, analysis, assignments, compiled, recorded, transaction);
 }
 
-b8 GpuTaskScheduler::executeGraphWithTiming(
-    const GpuTaskGraphNormalExecutionDesc& desc,
-    GpuTaskGraph& graph,
-    GpuCompiledGraph& compiled,
-    GpuRecordedGraph& recorded,
-    GpuGraphSubmissionTransaction& transaction,
-    GpuTimingRecorder& timing
-)const{
-    Alloc::ScratchArena scratch;
-    return executeGraph(desc, scratch, graph, compiled, recorded, transaction, &timing);
-}
-
-b8 GpuTaskScheduler::executeAcceptedFrontierTask(
-    const GpuCompiledGraph& compiled,
-    GpuTaskId task,
-    GpuTaskGraph& graph,
-    GpuRecordedGraph& recorded,
-    GpuGraphSubmissionTransaction& transaction,
-    GpuTimingRecorder& timing
-)const{
-    Alloc::ScratchArena scratch;
-    return executeAcceptedFrontierTask(compiled, task, scratch, graph, recorded, transaction, &timing);
-}
-
-b8 GpuTaskScheduler::executeTask(
-    const GpuCompiledGraph& compiled,
-    GpuTaskId task,
-    const GpuTaskGraphTaskAcceptedCallback& onAccepted,
-    GpuTaskGraph& graph,
-    GpuRecordedGraph& recorded,
-    GpuGraphSubmissionTransaction& transaction,
-    GpuTimingRecorder& timing
-)const{
-    Alloc::ScratchArena scratch;
-    return executeTask(compiled, task, &onAccepted, scratch, graph, recorded, transaction, &timing);
-}
-
-b8 GpuTaskScheduler::executeTask(
-    const GpuCompiledGraph& compiled,
-    GpuTaskId task,
-    GpuTaskGraph& graph,
-    GpuRecordedGraph& recorded,
-    GpuGraphSubmissionTransaction& transaction,
-    GpuTimingRecorder& timing
-)const{
-    Alloc::ScratchArena scratch;
-    return executeTask(compiled, task, nullptr, scratch, graph, recorded, transaction, &timing);
-}
-
-template<typename Fn>
-b8 GpuTaskScheduler::executeWithinDeviceOperation(
-    GpuTimingRecorder* const timingRecorder,
-    GpuSubmissionPacketId* const outFailedPacket,
-    Fn&& fn
-)const{
-    if(outFailedPacket)
-        *outFailedPacket = {};
-    DeviceOperation deviceOperation(*this);
-    if(!deviceOperation.m_admitted)
-        return false;
-    const GpuNativePacketRecorder recorder(device(), timingRecorder, m_persistentStateTracker);
-    return Forward<Fn>(fn)(recorder);
-}
-
 b8 GpuTaskScheduler::executeGraph(
     const GpuTaskGraphNormalExecutionDesc& desc, GpuTaskGraph& graph,
     GpuCompiledGraph& compiled, GpuRecordedGraph& recorded, GpuGraphSubmissionTransaction& transaction
@@ -195,6 +131,55 @@ b8 GpuTaskScheduler::executeTask(
         });
 }
 
+b8 GpuTaskScheduler::executeGraphWithTiming(
+    const GpuTaskGraphNormalExecutionDesc& desc,
+    GpuTaskGraph& graph,
+    GpuCompiledGraph& compiled,
+    GpuRecordedGraph& recorded,
+    GpuGraphSubmissionTransaction& transaction,
+    GpuTimingRecorder& timing
+)const{
+    Alloc::ScratchArena scratch;
+    return executeGraph(desc, scratch, graph, compiled, recorded, transaction, &timing);
+}
+
+b8 GpuTaskScheduler::executeAcceptedFrontierTask(
+    const GpuCompiledGraph& compiled,
+    GpuTaskId task,
+    GpuTaskGraph& graph,
+    GpuRecordedGraph& recorded,
+    GpuGraphSubmissionTransaction& transaction,
+    GpuTimingRecorder& timing
+)const{
+    Alloc::ScratchArena scratch;
+    return executeAcceptedFrontierTask(compiled, task, scratch, graph, recorded, transaction, &timing);
+}
+
+b8 GpuTaskScheduler::executeTask(
+    const GpuCompiledGraph& compiled,
+    GpuTaskId task,
+    const GpuTaskGraphTaskAcceptedCallback& onAccepted,
+    GpuTaskGraph& graph,
+    GpuRecordedGraph& recorded,
+    GpuGraphSubmissionTransaction& transaction,
+    GpuTimingRecorder& timing
+)const{
+    Alloc::ScratchArena scratch;
+    return executeTask(compiled, task, &onAccepted, scratch, graph, recorded, transaction, &timing);
+}
+
+b8 GpuTaskScheduler::executeTask(
+    const GpuCompiledGraph& compiled,
+    GpuTaskId task,
+    GpuTaskGraph& graph,
+    GpuRecordedGraph& recorded,
+    GpuGraphSubmissionTransaction& transaction,
+    GpuTimingRecorder& timing
+)const{
+    Alloc::ScratchArena scratch;
+    return executeTask(compiled, task, nullptr, scratch, graph, recorded, transaction, &timing);
+}
+
 b8 GpuTaskScheduler::compileGraph(
     const GpuTaskGraph& graph,
     const GpuTaskGraphCompileOptions& compileOptions,
@@ -234,6 +219,21 @@ b8 GpuTaskScheduler::compileGraph(
         return false;
 
     return recordedGraph.tryReset(compiledGraph) && transaction.tryReset(compiledGraph);
+}
+
+template<typename Fn>
+b8 GpuTaskScheduler::executeWithinDeviceOperation(
+    GpuTimingRecorder* const timingRecorder,
+    GpuSubmissionPacketId* const outFailedPacket,
+    Fn&& fn
+)const{
+    if(outFailedPacket)
+        *outFailedPacket = {};
+    DeviceOperation deviceOperation(*this);
+    if(!deviceOperation.m_admitted)
+        return false;
+    const GpuNativePacketRecorder recorder(device(), timingRecorder, m_persistentStateTracker);
+    return Forward<Fn>(fn)(recorder);
 }
 
 

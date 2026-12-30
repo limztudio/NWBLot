@@ -123,7 +123,7 @@ public:
         GpuTimingSampleAttribution attribution,
         TimerQuery*& outQuery,
         b8& outPreviousDeviceReady
-    );
+    )noexcept;
     void releaseFailedBeginClaim(const GpuTimingScope& scope, b8 previousDeviceReady)noexcept;
     [[nodiscard]] QueryEndResult::Enum endQuery(CommandList& commandList, const GpuTimingScope& scope);
     [[nodiscard]] QueryEndResult::Enum endQueryFromExistingClaim(CommandList& commandList, const GpuTimingScope& scope)noexcept;

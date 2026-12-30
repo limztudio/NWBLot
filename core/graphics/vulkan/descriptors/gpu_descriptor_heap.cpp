@@ -566,7 +566,7 @@ GpuDescriptorHeap::SlotAllocator& GpuDescriptorHeap::allocatorForClass(const Gpu
     return m_resourceSlots;
 }
 
-void GpuDescriptorHeap::releaseRetainedDescriptorResource(const GpuDescriptorHandle handle){
+void GpuDescriptorHeap::releaseRetainedDescriptorResource(const GpuDescriptorHandle handle)noexcept{
     if(handle.descriptorClass() == GpuDescriptorClass::Sampler){
         if(handle.slot() < m_samplerDescriptorResources.size())
             m_samplerDescriptorResources[handle.slot()].reset();

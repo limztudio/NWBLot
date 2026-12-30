@@ -19,26 +19,14 @@ NWB_ADHD_BEGIN
 
 class HeaderEmitter final{
 public:
-    HeaderEmitter(
-        MetaArena& arena,
-        const SymbolTable& symbols,
-        const Span<const NamespacePreambleConfig> namespacePreambles = {}
-    )noexcept
-        : m_arena(arena)
-        , m_symbols(symbols)
-        , m_namespacePreambles(namespacePreambles)
-        , m_typeEmitter(symbols)
-        , m_sourceEmitter(arena, symbols)
-    {}
-
-
-public:
     struct GpuPushConstantSimdStorage final{
         MStringView unalignedType;
         MStringView loadFn;
         MStringView storeFn;
     };
 
+
+public:
     [[nodiscard]] static b8 TryResolveGpuPushConstantSimdStorage(
         MStringView baseName,
         MString& ownedTypeBuf,
@@ -58,6 +46,26 @@ public:
         MetaArena& arena
     );
 
+
+private:
+    [[nodiscard]] static b8 ShouldDeferMethodBody(const MethodDecl& method)noexcept;
+
+
+public:
+    HeaderEmitter(
+        MetaArena& arena,
+        const SymbolTable& symbols,
+        const Span<const NamespacePreambleConfig> namespacePreambles = {}
+    )noexcept
+        : m_arena(arena)
+        , m_symbols(symbols)
+        , m_namespacePreambles(namespacePreambles)
+        , m_typeEmitter(symbols)
+        , m_sourceEmitter(arena, symbols)
+    {}
+
+
+public:
     [[nodiscard]] MString emitHeader(const TranslationUnit& unit, MStringView namespacePath)const;
 
 
@@ -75,7 +83,6 @@ private:
     void emitGpuKernelStruct(MString& out, const MethodDecl& kernel, MStringView shaderVirtualPath, const GpuTemplateInstantiation* gpuTemplateInst = nullptr)const;
     void emitGpuPipelineStruct(MString& out, const ClassDecl& pipeline, MStringView shaderVirtualPath, const GpuTemplateInstantiation* gpuTemplateInst = nullptr, Span<const ClassTemplateInstantiation* const> classInstantiations = {})const;
     void emitTemplateSpecializationBindings(MString& out, Span<const TemplateParamDecl> params, Span<const TypeArg> args, MStringView trailingText)const;
-    [[nodiscard]] static b8 ShouldDeferMethodBody(const MethodDecl& method)noexcept;
 
 
 private:

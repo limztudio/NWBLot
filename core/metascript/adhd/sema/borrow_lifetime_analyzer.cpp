@@ -31,7 +31,7 @@ struct WriteBackBlock{
     usize index;
 };
 
-[[nodiscard]] MStringView ExprTypeName(const Expr& expr, const SymbolTable& symbols){
+[[nodiscard]] MStringView ExprTypeName(const Expr& expr, const SymbolTable& symbols)noexcept{
     const TypeRef* type = expr.cachedTypeRef;
     if(!type && expr.resolvedLocalDecl)
         type = expr.resolvedLocalDecl->inferredAutoType ? expr.resolvedLocalDecl->inferredAutoType : expr.resolvedLocalDecl->varType;
@@ -39,7 +39,7 @@ struct WriteBackBlock{
     return type ? symbols.resolveBaseTypeName(type->name) : MStringView{};
 }
 
-[[nodiscard]] const Expr* Initializer(const Stmt& decl){
+[[nodiscard]] const Expr* Initializer(const Stmt& decl)noexcept{
     return decl.expr ? decl.expr : (decl.isCtorInit && !decl.arguments.empty() ? decl.arguments[0] : nullptr);
 }
 
@@ -96,7 +96,7 @@ struct ResourceRange{
         }
     }
 
-    void sliceOne(const Expr* offset, const Expr* count, const SymbolTable& symbols, const b8 fromEnd){
+    void sliceOne(const Expr* offset, const Expr* count, const SymbolTable& symbols, const b8 fromEnd)noexcept{
         i64 start = 0;
         i64 length = 0;
         if((offset && (!TryEvaluateExprConstant(offset, symbols, start) || start < 0))
@@ -676,7 +676,7 @@ void CollectWriteBackWaits(const WriteBackBlock& site, const u32 slot, const Sym
     }
 }
 
-[[nodiscard]] const Expr* OptionalPresenceReceiver(const Expr& expr){
+[[nodiscard]] const Expr* OptionalPresenceReceiver(const Expr& expr)noexcept{
     return
         expr.kind == ExprKind::Call && expr.lhs && expr.lhs->kind == ExprKind::MemberAccess
         && expr.lhs->text == "has_value" && expr.arguments.empty()
@@ -817,17 +817,6 @@ struct PendingWriteResults{
 };
 
 struct WriteBackUse{
-    const SymbolTable& symbols;
-    const Stmt& launch;
-    const Expr* call;
-    const Expr* cmd;
-    ResourceRange dst;
-    Span<const Stmt* const> waits;
-    const Expr* batch;
-    MetaArena& arena;
-    const CallBinding* binding = nullptr;
-    b8 beforeFinish = false;
-
     enum : u32{
         Completed = 0u,
         Pending = 1u,
@@ -839,6 +828,24 @@ struct WriteBackUse{
         Conflicting = 64u,
         Violations = Invalidated | Premature | Conflicting,
     };
+
+    enum : u32{
+        OnTrue = 128u,
+        OnFalse = 256u,
+        Either = OnTrue | OnFalse,
+        NoLaunch = 512u,
+    };
+
+    const SymbolTable& symbols;
+    const Stmt& launch;
+    const Expr* call;
+    const Expr* cmd;
+    ResourceRange dst;
+    Span<const Stmt* const> waits;
+    const Expr* batch;
+    MetaArena& arena;
+    const CallBinding* binding = nullptr;
+    b8 beforeFinish = false;
 
     [[nodiscard]] ResourceRange range(const Expr* expr, const b8 pointer = false)const{
         return CallBinding::Resolve(arena, symbols, TraceRange(expr, symbols, pointer), binding);
@@ -908,13 +915,6 @@ struct WriteBackUse{
         const u32 flow = nested.after(lambda ? lambda->lambdaBody : callee->body);
         return (flow & Violations) ? (flow & Violations) : (flow ? Pending : Completed);
     }
-
-    enum : u32{
-        OnTrue = 128u,
-        OnFalse = 256u,
-        Either = OnTrue | OnFalse,
-        NoLaunch = 512u,
-    };
 
     [[nodiscard]] u32 outcomes(const Expr* expr, const b8 seekLaunch = false, PendingWriteResults results = {})const{
         if(!expr)

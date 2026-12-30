@@ -38,7 +38,7 @@ static b8 ValidTextRange(const u32 offset, const u32 length, const usize textByt
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-TrackedAccessibilityService::TrackedAccessibilityService([[maybe_unused]] Alloc::GlobalArena& arena)
+TrackedAccessibilityService::TrackedAccessibilityService([[maybe_unused]] Alloc::GlobalArena& arena)noexcept
     : m_ownerThread(QueryCurrentThreadId())
 {}
 

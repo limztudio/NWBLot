@@ -26,16 +26,17 @@ namespace GpuDataLayoutKind{
 };
 
 struct GpuPipelineMergedParam{
-    GpuPipelineMergedParam() = default;
-    GpuPipelineMergedParam(const ParamDecl& param, const SymbolTable& symbols)noexcept;
-    void setType(const TypeRef* resolvedType, const SymbolTable& symbols)noexcept;
-
     ParamPassingMode::Enum mode = ParamPassingMode::None;
     const TypeRef* type = nullptr;
     MStringView name;
     SourceSpan span;
     GpuHandleKind::Enum handleKind = GpuHandleKind::None;
     b8 isGloballyCoherent = false;
+
+    GpuPipelineMergedParam() = default;
+    GpuPipelineMergedParam(const ParamDecl& param, const SymbolTable& symbols)noexcept;
+
+    void setType(const TypeRef* resolvedType, const SymbolTable& symbols)noexcept;
 };
 
 struct GpuPipelineParamLayout{
@@ -72,6 +73,8 @@ class GpuPartitionAnalyzer final{
 public:
     static constexpr usize s_MaxGpuPushConstantBytes = 128u;
 
+
+public:
     static void Analyze(TranslationUnit& unit, MetaArena& arena, const SymbolTable& symbols);
     static void CollectCppIncludes(TranslationUnit& unit, MetaArena& arena, const SymbolTable& symbols);
 

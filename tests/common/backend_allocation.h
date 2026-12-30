@@ -22,12 +22,12 @@ namespace Tests{
 inline void SetRangeError()noexcept{ errno = ERANGE; }
 [[nodiscard]] inline i32 AllocationError()noexcept{ return errno; }
 
-[[nodiscard]] inline RawAllocation AllocateBacking(usize bytes){ return { static_cast<u8*>(Core::Alloc::CoreAlloc(bytes)) }; }
-[[nodiscard]] inline RawAllocation AllocateAlignedBacking(usize bytes, usize alignment){ return { static_cast<u8*>(Core::Alloc::CoreAllocAligned(bytes, alignment)) }; }
-[[nodiscard]] inline RawAllocation ResizeBacking(RawAllocation data, usize bytes){ return { static_cast<u8*>(Core::Alloc::CoreRealloc(bytes, data.bytes)) }; }
-[[nodiscard]] inline RawAllocation ResizeAlignedBacking(RawAllocation data, usize bytes, usize alignment){ return { static_cast<u8*>(Core::Alloc::CoreReallocAligned(bytes, alignment, data.bytes)) }; }
-inline void FreeBacking(RawAllocation data){ Core::Alloc::CoreFree(data.bytes); }
-inline void FreeAlignedBacking(RawAllocation data, usize bytes){ Core::Alloc::CoreFreeSizeAligned(bytes, data.bytes); }
+[[nodiscard]] inline RawAllocation AllocateBacking(usize bytes)noexcept{ return { static_cast<u8*>(Core::Alloc::CoreAlloc(bytes)) }; }
+[[nodiscard]] inline RawAllocation AllocateAlignedBacking(usize bytes, usize alignment)noexcept{ return { static_cast<u8*>(Core::Alloc::CoreAllocAligned(bytes, alignment)) }; }
+[[nodiscard]] inline RawAllocation ResizeBacking(RawAllocation data, usize bytes)noexcept{ return { static_cast<u8*>(Core::Alloc::CoreRealloc(bytes, data.bytes)) }; }
+[[nodiscard]] inline RawAllocation ResizeAlignedBacking(RawAllocation data, usize bytes, usize alignment)noexcept{ return { static_cast<u8*>(Core::Alloc::CoreReallocAligned(bytes, alignment, data.bytes)) }; }
+inline void FreeBacking(RawAllocation data)noexcept{ Core::Alloc::CoreFree(data.bytes); }
+inline void FreeAlignedBacking(RawAllocation data, usize bytes)noexcept{ Core::Alloc::CoreFreeSizeAligned(bytes, data.bytes); }
 
 };
 NWB_END

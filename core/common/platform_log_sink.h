@@ -19,9 +19,9 @@ NWB_COMMON_BEGIN
 
 class PlatformLogSink : public ILogger, public NoCopy{
 public:
-    LogArena& arena()noexcept final{ return m_arena; }
-    void enqueue(LogString&& text, const LogType::Enum type = LogType::Info)final{ receive(text, type); }
-    void enqueue(const LogString& text, const LogType::Enum type = LogType::Info)final{ receive(text, type); }
+    [[nodiscard]] virtual LogArena& arena()noexcept override final{ return m_arena; }
+    virtual void enqueue(LogString&& text, const LogType::Enum type = LogType::Info)override final{ receive(text, type); }
+    virtual void enqueue(const LogString& text, const LogType::Enum type = LogType::Info)override final{ receive(text, type); }
 
     virtual void receive(TStringView text, LogType::Enum type) = 0;
 

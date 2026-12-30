@@ -105,15 +105,6 @@ private:
 
 
 private:
-    static constexpr u8 s_GraphPublicationUnowned = 0u;
-    static constexpr u8 s_GraphPublicationRecording = 1u;
-    static constexpr u8 s_GraphPublicationRecorded = 2u;
-    static constexpr u8 s_GraphPublicationSubmitting = 3u;
-    static constexpr u8 s_GraphPublicationReading = 4u;
-    static constexpr u8 s_GraphPublicationRevoking = 5u;
-
-
-private:
     class GraphPublicationReadOwnership final : NoCopy{
         friend class CommandList;
 
@@ -197,6 +188,61 @@ private:
         u64 m_recordingLeaseSerial = 0u;
         b8 m_acquired = false;
     };
+
+
+private:
+    struct ResolvedVertexBinding{
+        const BufferDesc* bufferDesc = nullptr;
+        u64 offset = 0u;
+        u32 stride = 0u;
+        u32 requiredElementBytes = 0u;
+        u32 stateVertexIndex = 0u;
+        b8 instanceRate = false;
+    };
+
+    struct CachedDynamicGraphicsState{
+        f32 depthBiasConstant = 0.f;
+        f32 depthBiasClamp = 0.f;
+        f32 depthBiasSlope = 0.f;
+        Color blendConstantColor{};
+        u8 stencilReadMask = 0u;
+        u8 stencilWriteMask = 0u;
+        u8 stencilRef = 0u;
+        b8 staticDefaultsBound = false;
+        b8 valid = false;
+    };
+    struct CachedDescriptorBufferOffsets{
+        const GpuDescriptorHeap* heap = nullptr;
+        VkPipelineLayout pipelineLayout = VK_NULL_HANDLE;
+        u64 heapBindingVersion = 0u;
+        u64 descriptorGeneration = 0u;
+        VkDeviceSize resourceOffset = 0u;
+        VkDeviceSize samplerOffset = 0u;
+        VkDeviceSize accelStructOffset = 0u;
+        b8 hasAccelStruct = false;
+        b8 valid = false;
+    };
+
+
+private:
+    static constexpr u8 s_GraphPublicationUnowned = 0u;
+    static constexpr u8 s_GraphPublicationRecording = 1u;
+    static constexpr u8 s_GraphPublicationRecorded = 2u;
+    static constexpr u8 s_GraphPublicationSubmitting = 3u;
+    static constexpr u8 s_GraphPublicationReading = 4u;
+    static constexpr u8 s_GraphPublicationRevoking = 5u;
+
+
+private:
+    static constexpr usize s_MaxPendingBufferCopies = 64u;
+    static constexpr u8 s_DirtyGraphicsState = 1u << 0u;
+    static constexpr u8 s_DirtyComputeState = 1u << 1u;
+    static constexpr u8 s_DirtyMeshletState = 1u << 2u;
+    static constexpr u8 s_DirtyRayTracingState = 1u << 3u;
+
+
+private:
+    [[nodiscard]] static b8 CollectGraphicsBufferStates(const GraphicsState& state, GraphicsBufferStateTable& outTable)noexcept;
 
 
 public:
@@ -554,7 +600,6 @@ private:
     [[nodiscard]] b8 validateBufferForGpuState(Buffer* buffer, ResourceStates::Mask requiredState, TStringView operationName, VkBufferUsageFlags explicitRequiredUsage = 0u);
     [[nodiscard]] b8 validateBufferForGpuStateValidated(Buffer* buffer, ResourceStates::Mask requiredState, TStringView operationName, VkBufferUsageFlags explicitRequiredUsage = 0u);
     [[nodiscard]] b8 validateBufferStateInit(Buffer* buffer, ResourceStates::Mask stateBits, BufferRange range, TStringView operationName);
-    [[nodiscard]] static b8 CollectGraphicsBufferStates(const GraphicsState& state, GraphicsBufferStateTable& outTable)noexcept;
     [[nodiscard]] b8 validateGraphicsState(const GraphicsState& state, GraphicsBufferStateTable& outRequiredBufferStates);
     [[nodiscard]] b8 validateMeshletPipelineForFramebuffer(const MeshletPipeline& pipeline, const Framebuffer& framebuffer, TStringView operationName);
     [[nodiscard]] b8 validateMeshletState(const MeshletState& state);
@@ -768,46 +813,6 @@ private:
     void resetMarkerStateWithoutCallbacks()noexcept;
     void discardUnsubmittedUploadChunks();
     void abandonUnsubmittedUploadChunks()noexcept;
-
-
-private:
-    struct ResolvedVertexBinding{
-        const BufferDesc* bufferDesc = nullptr;
-        u64 offset = 0u;
-        u32 stride = 0u;
-        u32 requiredElementBytes = 0u;
-        u32 stateVertexIndex = 0u;
-        b8 instanceRate = false;
-    };
-
-    struct CachedDynamicGraphicsState{
-        f32 depthBiasConstant = 0.f;
-        f32 depthBiasClamp = 0.f;
-        f32 depthBiasSlope = 0.f;
-        Color blendConstantColor{};
-        u8 stencilReadMask = 0u;
-        u8 stencilWriteMask = 0u;
-        u8 stencilRef = 0u;
-        b8 staticDefaultsBound = false;
-        b8 valid = false;
-    };
-    struct CachedDescriptorBufferOffsets{
-        const GpuDescriptorHeap* heap = nullptr;
-        VkPipelineLayout pipelineLayout = VK_NULL_HANDLE;
-        u64 heapBindingVersion = 0u;
-        u64 descriptorGeneration = 0u;
-        VkDeviceSize resourceOffset = 0u;
-        VkDeviceSize samplerOffset = 0u;
-        VkDeviceSize accelStructOffset = 0u;
-        b8 hasAccelStruct = false;
-        b8 valid = false;
-    };
-
-    static constexpr usize s_MaxPendingBufferCopies = 64u;
-    static constexpr u8 s_DirtyGraphicsState = 1u << 0u;
-    static constexpr u8 s_DirtyComputeState = 1u << 1u;
-    static constexpr u8 s_DirtyMeshletState = 1u << 2u;
-    static constexpr u8 s_DirtyRayTracingState = 1u << 3u;
 
 
 private:

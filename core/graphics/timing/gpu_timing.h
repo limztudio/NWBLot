@@ -82,6 +82,13 @@ private:
     using SampleDispatchVector = GpuTimingAccumulator::SampleDispatchVector;
 
 
+public:
+    struct ScopeRequest{
+        Name scopeName = s_NameNone;
+        u32 queryCount = 0u;
+    };
+
+
 private:
     static thread_local GpuTimingSubmissionTicket* s_ActiveSubmissionTicket;
 
@@ -113,10 +120,6 @@ public:
     void collect(Device& device);
     void collect(Device& device, u64 publishFrameIndex);
     void beginFrame(u64 frameIndex)noexcept;
-    struct ScopeRequest{
-        Name scopeName = s_NameNone;
-        u32 queryCount = 0u;
-    };
 
     [[nodiscard]] b8 prepareScopeQueries(const Name& scopeName, u32 queryCount, Device& device);
     [[nodiscard]] b8 requestScopeQueriesBatch(Span<const ScopeRequest> requests);

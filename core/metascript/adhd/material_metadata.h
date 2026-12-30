@@ -141,6 +141,15 @@ public:
 
 class MaterialMetadataExtractor final{
 public:
+    struct ResolvedMaterialBindings{
+        ClassDecl* contextClass = nullptr;
+        ClassDecl* instanceClass = nullptr;
+        MethodDecl* instanceLoader = nullptr;
+        b8 ambiguousInstanceLoader = false;
+    };
+
+
+public:
     inline static constexpr u32 s_WordBytes = 4u;
     inline static constexpr u32 s_ComponentsPerValueType = 4u;
     inline static constexpr u32 s_FirstNumericFieldId = static_cast<u32>(MaterialFieldType::b8);
@@ -196,13 +205,6 @@ public:
             return s_WordBytes;
         return FieldScalarByteSize(fieldType);
     }
-
-    struct ResolvedMaterialBindings{
-        ClassDecl* contextClass = nullptr;
-        ClassDecl* instanceClass = nullptr;
-        MethodDecl* instanceLoader = nullptr;
-        b8 ambiguousInstanceLoader = false;
-    };
 
     [[nodiscard]] static b8 TryAlignFieldOffset(u32 byteOffset, MaterialFieldType::Enum fieldType, u32& outOffset)noexcept;
     [[nodiscard]] static b8 TryAlignBlockByteSize(u32 byteSize, u32& outAlignedByteSize)noexcept;

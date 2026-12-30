@@ -42,35 +42,6 @@ b8 DeclParser::parseTranslationUnit(TranslationUnit& outUnit, const IIncludeReso
     return ok && !m_cursor.failed();
 }
 
-const AttributeDecl* DeclParser::findAttributeDecl(const MStringView name)const noexcept{
-    if(!m_activeUnit)
-        return nullptr;
-    for(const AttributeDecl* decl : m_activeUnit->attributeDecls){
-        if(decl && decl->name == name)
-            return decl;
-    }
-    return nullptr;
-}
-
-b8 DeclParser::validateAttributeDuplicates(const Span<const ParsedAttribute> attributes){
-    for(usize i = 0u; i < attributes.size(); ++i){
-        const ParsedAttribute& attr = attributes[i];
-        if(attr.name == "shader_define" || attr.name == "blend" || attr.name == "ray_hit_group" || attr.name == "use_stage")
-            continue;
-        const AttributeDecl* customDecl = findAttributeDecl(attr.name);
-        if(customDecl && customDecl->isRepeatable)
-            continue;
-        for(usize j = 0u; j < i; ++j){
-            if(attributes[j].name == attr.name){
-                m_cursor.error(attr.line, attr.column, "duplicate attribute in '[...]' list");
-                return false;
-            }
-        }
-    }
-    return true;
-}
-
-
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
@@ -168,6 +139,121 @@ inline constexpr Array<MStringView, 98> s_BuiltinAttributeNames = {{
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+b8 DeclParser::inferSiblingHeader(const MStringView sourceFile, const SourceSpan span, TranslationUnit& unit, MStringView& header){
+    if(!m_includeResolver)
+        return false;
+    MetaArena& arena = m_cursor.arena();
+    auto [it, inserted] = m_siblingHeaders.try_emplace(sourceFile, arena);
+    SiblingHeader& sibling = it.value();
+    if(inserted){
+        const MString path = m_includeResolver->resolveSiblingCppHeader(sourceFile, arena, sibling.diskPath);
+        if(!path.empty())
+            sibling.include = InternAngleBracketHeader(arena, MStringView(path.data(), path.size()));
+    }
+    if(sibling.include.empty())
+        return false;
+    if(!header.empty()){
+        if(header == sibling.include)
+            m_cursor.error(span.line, span.column, "redundant '[cpp_header(...)]' attribute; the sibling C++ header is inferred automatically");
+        return false;
+    }
+    header = sibling.include;
+    if(!sibling.diskPath.empty()){
+        unit.resolvedIncludedFiles.push_back(Move(sibling.diskPath));
+        sibling.diskPath.clear();
+    }
+    return true;
+}
+
+void DeclParser::inferExternBindings(TranslationUnit& unit){
+    MetaArena& arena = m_cursor.arena();
+    const auto infer = [&](auto& decl){
+        if(!decl.isExtern || decl.isSlangExtern || !inferSiblingHeader(decl.importedSourceFile, decl.span, unit, decl.requiredHeader))
+            return false;
+        if(IsDefaultSiblingCppName(decl.name, decl.cppExportName) && IsAsciiIdentifier(decl.name)){
+            m_cursor.error(decl.span.line, decl.span.column, "redundant '[cpp_name(...)]' attribute; the sibling C++ header already implies this global name");
+            return false;
+        }
+        if(decl.cppExportName.empty() && IsAsciiIdentifier(decl.name)){
+            MString qualified("::", arena);
+            qualified.append(decl.name.data(), decl.name.size());
+            decl.cppExportName = InternArenaString(arena, MStringView(qualified.data(), qualified.size()));
+        }
+        return true;
+    };
+    for(Stmt* decl : unit.globalConstants)
+        infer(*decl);
+    for(TypeAliasDecl* decl : unit.typeAliases)
+        infer(*decl);
+    for(EnumDecl* decl : unit.enums){
+        if(infer(*decl))
+            decl->isDirectCppEnum = !ContractSemantics::HasWrappedNwbEnumSuffix(decl->cppExportName);
+    }
+    for(InterfaceDecl* decl : unit.interfaces)
+        infer(*decl);
+    for(ClassDecl* decl : unit.classes){
+        if(infer(*decl)){
+            for(MethodDecl* method : decl->methods){
+                if(method->requiredHeader.empty())
+                    method->requiredHeader = decl->requiredHeader;
+            }
+        }
+    }
+    for(MethodDecl* decl : unit.freeFunctions)
+        infer(*decl);
+}
+
+b8 DeclParser::computeCurrentTokenOffset(usize& outOffset)const noexcept{
+    if(!m_preprocessor || m_activeSource.empty() || m_cursor.current().text.empty())
+        return false;
+    const MChar* base = m_activeSource.data();
+    const MChar* tokPtr = m_cursor.current().text.data();
+    if(tokPtr < base || tokPtr >= base + m_activeSource.size())
+        return false;
+    outOffset = static_cast<usize>(tokPtr - base);
+    return true;
+}
+
+DeclParser::ImportedTokenOrigin DeclParser::currentTokenImportOrigin()const noexcept{
+    ImportedTokenOrigin origin;
+    usize offset = 0u;
+    if(!computeCurrentTokenOffset(offset) || !m_preprocessor->isOffsetInIncludedRange(offset))
+        return origin;
+    origin.isImported = true;
+    origin.cppNamespace = m_preprocessor->resolveIncludedNamespaceAtOffset(offset);
+    origin.topInclude = m_preprocessor->topLevelIncludedFileAtOffset(offset);
+    origin.sourceFile = m_preprocessor->includedFileAtOffset(offset);
+    return origin;
+}
+
+const AttributeDecl* DeclParser::findAttributeDecl(const MStringView name)const noexcept{
+    if(!m_activeUnit)
+        return nullptr;
+    for(const AttributeDecl* decl : m_activeUnit->attributeDecls){
+        if(decl && decl->name == name)
+            return decl;
+    }
+    return nullptr;
+}
+
+b8 DeclParser::validateAttributeDuplicates(const Span<const ParsedAttribute> attributes){
+    for(usize i = 0u; i < attributes.size(); ++i){
+        const ParsedAttribute& attr = attributes[i];
+        if(attr.name == "shader_define" || attr.name == "blend" || attr.name == "ray_hit_group" || attr.name == "use_stage")
+            continue;
+        const AttributeDecl* customDecl = findAttributeDecl(attr.name);
+        if(customDecl && customDecl->isRepeatable)
+            continue;
+        for(usize j = 0u; j < i; ++j){
+            if(attributes[j].name == attr.name){
+                m_cursor.error(attr.line, attr.column, "duplicate attribute in '[...]' list");
+                return false;
+            }
+        }
+    }
+    return true;
+}
 
 b8 DeclParser::parseAttributeDecl(TranslationUnit& unit, const Span<const ParsedAttribute> attributes, const b8 isExtern, const ImportedTokenOrigin& origin){
     const SourceSpan span{m_cursor.current().line, m_cursor.current().column, m_cursor.current().fileIndex};
@@ -417,93 +503,6 @@ b8 DeclParser::tryMatchCustomAttribute(const ParsedAttribute& attr, const Attrib
     outCustomAttrs.push_back(Move(resolved));
     outMatched = true;
     return true;
-}
-
-b8 DeclParser::inferSiblingHeader(const MStringView sourceFile, const SourceSpan span, TranslationUnit& unit, MStringView& header){
-    if(!m_includeResolver)
-        return false;
-    MetaArena& arena = m_cursor.arena();
-    auto [it, inserted] = m_siblingHeaders.try_emplace(sourceFile, arena);
-    SiblingHeader& sibling = it.value();
-    if(inserted){
-        const MString path = m_includeResolver->resolveSiblingCppHeader(sourceFile, arena, sibling.diskPath);
-        if(!path.empty())
-            sibling.include = InternAngleBracketHeader(arena, MStringView(path.data(), path.size()));
-    }
-    if(sibling.include.empty())
-        return false;
-    if(!header.empty()){
-        if(header == sibling.include)
-            m_cursor.error(span.line, span.column, "redundant '[cpp_header(...)]' attribute; the sibling C++ header is inferred automatically");
-        return false;
-    }
-    header = sibling.include;
-    if(!sibling.diskPath.empty()){
-        unit.resolvedIncludedFiles.push_back(Move(sibling.diskPath));
-        sibling.diskPath.clear();
-    }
-    return true;
-}
-
-void DeclParser::inferExternBindings(TranslationUnit& unit){
-    MetaArena& arena = m_cursor.arena();
-    const auto infer = [&](auto& decl){
-        if(!decl.isExtern || decl.isSlangExtern || !inferSiblingHeader(decl.importedSourceFile, decl.span, unit, decl.requiredHeader))
-            return false;
-        if(IsDefaultSiblingCppName(decl.name, decl.cppExportName) && IsAsciiIdentifier(decl.name)){
-            m_cursor.error(decl.span.line, decl.span.column, "redundant '[cpp_name(...)]' attribute; the sibling C++ header already implies this global name");
-            return false;
-        }
-        if(decl.cppExportName.empty() && IsAsciiIdentifier(decl.name)){
-            MString qualified("::", arena);
-            qualified.append(decl.name.data(), decl.name.size());
-            decl.cppExportName = InternArenaString(arena, MStringView(qualified.data(), qualified.size()));
-        }
-        return true;
-    };
-    for(Stmt* decl : unit.globalConstants)
-        infer(*decl);
-    for(TypeAliasDecl* decl : unit.typeAliases)
-        infer(*decl);
-    for(EnumDecl* decl : unit.enums){
-        if(infer(*decl))
-            decl->isDirectCppEnum = !ContractSemantics::HasWrappedNwbEnumSuffix(decl->cppExportName);
-    }
-    for(InterfaceDecl* decl : unit.interfaces)
-        infer(*decl);
-    for(ClassDecl* decl : unit.classes){
-        if(infer(*decl)){
-            for(MethodDecl* method : decl->methods){
-                if(method->requiredHeader.empty())
-                    method->requiredHeader = decl->requiredHeader;
-            }
-        }
-    }
-    for(MethodDecl* decl : unit.freeFunctions)
-        infer(*decl);
-}
-
-b8 DeclParser::computeCurrentTokenOffset(usize& outOffset)const noexcept{
-    if(!m_preprocessor || m_activeSource.empty() || m_cursor.current().text.empty())
-        return false;
-    const MChar* base = m_activeSource.data();
-    const MChar* tokPtr = m_cursor.current().text.data();
-    if(tokPtr < base || tokPtr >= base + m_activeSource.size())
-        return false;
-    outOffset = static_cast<usize>(tokPtr - base);
-    return true;
-}
-
-DeclParser::ImportedTokenOrigin DeclParser::currentTokenImportOrigin()const noexcept{
-    ImportedTokenOrigin origin;
-    usize offset = 0u;
-    if(!computeCurrentTokenOffset(offset) || !m_preprocessor->isOffsetInIncludedRange(offset))
-        return origin;
-    origin.isImported = true;
-    origin.cppNamespace = m_preprocessor->resolveIncludedNamespaceAtOffset(offset);
-    origin.topInclude = m_preprocessor->topLevelIncludedFileAtOffset(offset);
-    origin.sourceFile = m_preprocessor->includedFileAtOffset(offset);
-    return origin;
 }
 
 b8 DeclParser::tryParseExternAttribute(const ParsedAttribute& attr, const b8 isExtern, ExternBindingAttrs& outAttrs, b8& outMatched){
@@ -761,107 +760,6 @@ b8 DeclParser::parseRegistration(TranslationUnit& unit, const MVector<ParsedAttr
         unit.registrationCalls.push_back(RegistrationCall{ existing->cppName, Move(arguments) });
     }
     return true;
-}
-
-b8 DeclParser::looksLikeCallableParamList(const b8 isExtern, const b8 checkAfterParenForDefinition){
-    if(!m_cursor.check(TokenType::LeftParen))
-        return false;
-
-    const ParserCursor::Checkpoint cp = m_cursor.save();
-    const ParserCursor::SuppressErrorsScope suppressErrors(m_cursor);
-    m_cursor.advance();
-
-    b8 isCallable = m_cursor.check(TokenType::RightParen)
-        && (!checkAfterParenForDefinition || isExtern);
-    b8 okSpeculativeAttrs = true;
-    if(!isCallable){
-        if(m_cursor.check(TokenType::LeftBracket)){
-            MVector<ParsedAttribute> speculativeAttrs(m_cursor.arena());
-            okSpeculativeAttrs = AttributeParser::ParseOptionalList(m_cursor, speculativeAttrs);
-        }
-        if(okSpeculativeAttrs){
-            if(m_cursor.check(TokenType::Identifier)){
-                const MStringView firstText = m_cursor.current().text;
-                const ParamPassingMode::Enum mode = KeywordSemantics::ParseParamPassingModeKeyword(firstText);
-                if(mode == ParamPassingMode::Const || mode == ParamPassingMode::Mut
-                    || (mode == ParamPassingMode::Out && m_cursor.peekNextToken().type == TokenType::Identifier)
-                    || firstText == KeywordSemantics::s_RetiredIn){
-                    isCallable = true;
-                }
-            }
-            else if(isExtern && m_cursor.check(TokenType::Dot)){
-                isCallable = true;
-            }
-        }
-    }
-    if(!isCallable && okSpeculativeAttrs && m_cursor.check(TokenType::Identifier)){
-        if(!KeywordSemantics::FindProhibitedTypeKeywordError(m_cursor.current().text).empty()){
-            isCallable = true;
-        }
-        else{
-            TypeRef* maybeParamType = m_typeParser.parseType(false, isExtern);
-            if(maybeParamType && !m_typeParser.hasPendingRightAngles() && m_cursor.check(TokenType::Identifier))
-                isCallable = true;
-            else if(!maybeParamType && (m_cursor.check(TokenType::Star) || m_cursor.check(TokenType::Ampersand))){
-                while(m_cursor.check(TokenType::Star) || m_cursor.check(TokenType::Ampersand))
-                    m_cursor.advance();
-                if(m_cursor.check(TokenType::Identifier))
-                    isCallable = true;
-            }
-            m_typeParser.resetPendingRightAngles();
-        }
-    }
-    if(!isCallable && checkAfterParenForDefinition){
-        m_cursor.restore(cp);
-        m_typeParser.resetPendingRightAngles();
-        m_cursor.advance();
-        u32 parenDepth = 1u;
-        while(parenDepth > 0u && !m_cursor.check(TokenType::EndOfFile)){
-            if(m_cursor.check(TokenType::LeftParen))
-                ++parenDepth;
-            else if(m_cursor.check(TokenType::RightParen))
-                --parenDepth;
-            m_cursor.advance();
-        }
-        if(parenDepth == 0u){
-            if(m_cursor.check(TokenType::LeftBrace)
-                || (m_cursor.check(TokenType::Identifier) && KeywordSemantics::IsMethodQualifierKeyword(m_cursor.current().text))){
-                isCallable = true;
-            }
-        }
-    }
-
-    m_cursor.restore(cp);
-    m_typeParser.resetPendingRightAngles();
-    return isCallable;
-}
-
-b8 DeclParser::looksTopLevelConstCallable(const b8 isExtern){
-    if(!m_cursor.checkIdentifier(KeywordSemantics::s_Const))
-        return false;
-
-    const ParserCursor::Checkpoint cp = m_cursor.save();
-    const ParserCursor::SuppressErrorsScope suppressErrors(m_cursor);
-    m_cursor.advance();
-
-    b8 looksCallable = false;
-    TypeRef* maybeType = m_typeParser.parseType(false, true);
-    if(maybeType && !m_typeParser.hasPendingRightAngles()){
-        if(m_cursor.checkIdentifier(KeywordSemantics::s_Operator)){
-            looksCallable = true;
-        }
-        else if(m_cursor.check(TokenType::Identifier)){
-            m_cursor.advance();
-            if(m_cursor.check(TokenType::ColonColon) || m_cursor.check(TokenType::Less))
-                looksCallable = true;
-            else if(m_cursor.check(TokenType::LeftParen))
-                looksCallable = looksLikeCallableParamList(isExtern, true);
-        }
-    }
-
-    m_cursor.restore(cp);
-    m_typeParser.resetPendingRightAngles();
-    return looksCallable;
 }
 
 b8 DeclParser::parseTopLevelDeclaration(TranslationUnit& outUnit){
@@ -1626,6 +1524,107 @@ b8 DeclParser::initializeConstructorDecl(
         return false;
     }
     return parseConstructorParamsAndRejectInitList(method);
+}
+
+b8 DeclParser::looksLikeCallableParamList(const b8 isExtern, const b8 checkAfterParenForDefinition){
+    if(!m_cursor.check(TokenType::LeftParen))
+        return false;
+
+    const ParserCursor::Checkpoint cp = m_cursor.save();
+    const ParserCursor::SuppressErrorsScope suppressErrors(m_cursor);
+    m_cursor.advance();
+
+    b8 isCallable = m_cursor.check(TokenType::RightParen)
+        && (!checkAfterParenForDefinition || isExtern);
+    b8 okSpeculativeAttrs = true;
+    if(!isCallable){
+        if(m_cursor.check(TokenType::LeftBracket)){
+            MVector<ParsedAttribute> speculativeAttrs(m_cursor.arena());
+            okSpeculativeAttrs = AttributeParser::ParseOptionalList(m_cursor, speculativeAttrs);
+        }
+        if(okSpeculativeAttrs){
+            if(m_cursor.check(TokenType::Identifier)){
+                const MStringView firstText = m_cursor.current().text;
+                const ParamPassingMode::Enum mode = KeywordSemantics::ParseParamPassingModeKeyword(firstText);
+                if(mode == ParamPassingMode::Const || mode == ParamPassingMode::Mut
+                    || (mode == ParamPassingMode::Out && m_cursor.peekNextToken().type == TokenType::Identifier)
+                    || firstText == KeywordSemantics::s_RetiredIn){
+                    isCallable = true;
+                }
+            }
+            else if(isExtern && m_cursor.check(TokenType::Dot)){
+                isCallable = true;
+            }
+        }
+    }
+    if(!isCallable && okSpeculativeAttrs && m_cursor.check(TokenType::Identifier)){
+        if(!KeywordSemantics::FindProhibitedTypeKeywordError(m_cursor.current().text).empty()){
+            isCallable = true;
+        }
+        else{
+            TypeRef* maybeParamType = m_typeParser.parseType(false, isExtern);
+            if(maybeParamType && !m_typeParser.hasPendingRightAngles() && m_cursor.check(TokenType::Identifier))
+                isCallable = true;
+            else if(!maybeParamType && (m_cursor.check(TokenType::Star) || m_cursor.check(TokenType::Ampersand))){
+                while(m_cursor.check(TokenType::Star) || m_cursor.check(TokenType::Ampersand))
+                    m_cursor.advance();
+                if(m_cursor.check(TokenType::Identifier))
+                    isCallable = true;
+            }
+            m_typeParser.resetPendingRightAngles();
+        }
+    }
+    if(!isCallable && checkAfterParenForDefinition){
+        m_cursor.restore(cp);
+        m_typeParser.resetPendingRightAngles();
+        m_cursor.advance();
+        u32 parenDepth = 1u;
+        while(parenDepth > 0u && !m_cursor.check(TokenType::EndOfFile)){
+            if(m_cursor.check(TokenType::LeftParen))
+                ++parenDepth;
+            else if(m_cursor.check(TokenType::RightParen))
+                --parenDepth;
+            m_cursor.advance();
+        }
+        if(parenDepth == 0u){
+            if(m_cursor.check(TokenType::LeftBrace)
+                || (m_cursor.check(TokenType::Identifier) && KeywordSemantics::IsMethodQualifierKeyword(m_cursor.current().text))){
+                isCallable = true;
+            }
+        }
+    }
+
+    m_cursor.restore(cp);
+    m_typeParser.resetPendingRightAngles();
+    return isCallable;
+}
+
+b8 DeclParser::looksTopLevelConstCallable(const b8 isExtern){
+    if(!m_cursor.checkIdentifier(KeywordSemantics::s_Const))
+        return false;
+
+    const ParserCursor::Checkpoint cp = m_cursor.save();
+    const ParserCursor::SuppressErrorsScope suppressErrors(m_cursor);
+    m_cursor.advance();
+
+    b8 looksCallable = false;
+    TypeRef* maybeType = m_typeParser.parseType(false, true);
+    if(maybeType && !m_typeParser.hasPendingRightAngles()){
+        if(m_cursor.checkIdentifier(KeywordSemantics::s_Operator)){
+            looksCallable = true;
+        }
+        else if(m_cursor.check(TokenType::Identifier)){
+            m_cursor.advance();
+            if(m_cursor.check(TokenType::ColonColon) || m_cursor.check(TokenType::Less))
+                looksCallable = true;
+            else if(m_cursor.check(TokenType::LeftParen))
+                looksCallable = looksLikeCallableParamList(isExtern, true);
+        }
+    }
+
+    m_cursor.restore(cp);
+    m_typeParser.resetPendingRightAngles();
+    return looksCallable;
 }
 
 

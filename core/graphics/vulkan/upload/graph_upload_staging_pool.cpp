@@ -38,6 +38,50 @@ inline constexpr Name s_PendingQueueScratchArena("core/graphics/vulkan/graph_upl
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+void GraphUploadStagingPool::OnCommandListAccepted(void* const context, const QueueSubmissionToken& submissionToken)noexcept{
+    auto* const lease = static_cast<UploadStagingLease*>(context);
+    if(!lease)
+        return;
+
+    UploadStagingLeaseHandle adopted(lease, UploadStagingLeaseHandle::deleter_type(&lease->m_objectArena), s_AdoptRef);
+    if(GraphUploadStagingPool* const pool = lease->m_ownerPool.load(MemoryOrder::acquire)){
+        NothrowScopedLock lock(pool->m_mutex);
+        if(lease->m_ownerPool.load(MemoryOrder::relaxed) == pool && submissionToken.valid() && submissionToken.physicalQueueIndex < lease->m_submittedVersions.size()){
+            u64& slot = lease->m_submittedVersions[submissionToken.physicalQueueIndex];
+            if(submissionToken.value > slot)
+                slot = submissionToken.value;
+        }
+    }
+}
+
+void GraphUploadStagingPool::OnCommandListDiscarded(void* const context)noexcept{
+    auto* const lease = static_cast<UploadStagingLease*>(context);
+    if(!lease)
+        return;
+
+    UploadStagingLeaseHandle adopted(lease, UploadStagingLeaseHandle::deleter_type(&lease->m_objectArena), s_AdoptRef);
+}
+
+Expected<u64> GraphUploadStagingPool::ComputeEffectiveAlignment(const Device& device, const u32 requestedAlignment)noexcept{
+    if(requestedAlignment == 0u || (requestedAlignment & (requestedAlignment - 1u)) != 0u)
+        return MakeUnexpected(Failure{});
+
+    const u64 baseAlign = Max<u64>(
+        static_cast<u64>(s_DefaultUploadSuballocationAlignment),
+        Max<u64>(1u, device.getPhysicalDeviceLimits().optimalBufferCopyOffsetAlignment)
+    );
+    return CommonAlignmentChecked<u64>(baseAlign, static_cast<u64>(requestedAlignment));
+}
+
+Expected<u64> GraphUploadStagingPool::TrySuballocateFromChunkLocked(UploadStagingLease& chunk, const u64 byteSize, const u64 alignment)noexcept{
+    const auto alignedOffset = AlignUpChecked<u64>(chunk.m_allocatedBytes, alignment);
+    if(!alignedOffset || *alignedOffset > chunk.m_sizeBytes || byteSize > chunk.m_sizeBytes - *alignedOffset)
+        return MakeUnexpected(Failure{});
+
+    chunk.m_allocatedBytes = *alignedOffset + byteSize;
+    return *alignedOffset;
+}
+
 GraphUploadStagingPool::GraphUploadStagingPool(Device& parent, const u64 defaultChunkSize, const u64 memoryLimit)noexcept
     : m_device(parent)
     , m_defaultChunkSize(defaultChunkSize)
@@ -250,50 +294,6 @@ GpuUploadStagingPoolStatistics GraphUploadStagingPool::statistics()const noexcep
     };
 }
 
-void GraphUploadStagingPool::OnCommandListAccepted(void* const context, const QueueSubmissionToken& submissionToken)noexcept{
-    auto* const lease = static_cast<UploadStagingLease*>(context);
-    if(!lease)
-        return;
-
-    UploadStagingLeaseHandle adopted(lease, UploadStagingLeaseHandle::deleter_type(&lease->m_objectArena), s_AdoptRef);
-    if(GraphUploadStagingPool* const pool = lease->m_ownerPool.load(MemoryOrder::acquire)){
-        NothrowScopedLock lock(pool->m_mutex);
-        if(lease->m_ownerPool.load(MemoryOrder::relaxed) == pool && submissionToken.valid() && submissionToken.physicalQueueIndex < lease->m_submittedVersions.size()){
-            u64& slot = lease->m_submittedVersions[submissionToken.physicalQueueIndex];
-            if(submissionToken.value > slot)
-                slot = submissionToken.value;
-        }
-    }
-}
-
-void GraphUploadStagingPool::OnCommandListDiscarded(void* const context)noexcept{
-    auto* const lease = static_cast<UploadStagingLease*>(context);
-    if(!lease)
-        return;
-
-    UploadStagingLeaseHandle adopted(lease, UploadStagingLeaseHandle::deleter_type(&lease->m_objectArena), s_AdoptRef);
-}
-
-Expected<u64> GraphUploadStagingPool::ComputeEffectiveAlignment(const Device& device, const u32 requestedAlignment)noexcept{
-    if(requestedAlignment == 0u || (requestedAlignment & (requestedAlignment - 1u)) != 0u)
-        return MakeUnexpected(Failure{});
-
-    const u64 baseAlign = Max<u64>(
-        static_cast<u64>(s_DefaultUploadSuballocationAlignment),
-        Max<u64>(1u, device.getPhysicalDeviceLimits().optimalBufferCopyOffsetAlignment)
-    );
-    return CommonAlignmentChecked<u64>(baseAlign, static_cast<u64>(requestedAlignment));
-}
-
-Expected<u64> GraphUploadStagingPool::TrySuballocateFromChunkLocked(UploadStagingLease& chunk, const u64 byteSize, const u64 alignment)noexcept{
-    const auto alignedOffset = AlignUpChecked<u64>(chunk.m_allocatedBytes, alignment);
-    if(!alignedOffset || *alignedOffset > chunk.m_sizeBytes || byteSize > chunk.m_sizeBytes - *alignedOffset)
-        return MakeUnexpected(Failure{});
-
-    chunk.m_allocatedBytes = *alignedOffset + byteSize;
-    return *alignedOffset;
-}
-
 b8 GraphUploadStagingPool::isChunkGpuIdleLocked(const UploadStagingLease& chunk)const noexcept{
     const usize queueCount = Min(chunk.m_submittedVersions.size(), m_device.m_physicalQueues.size());
     for(usize queueIndex = 0u; queueIndex < queueCount; ++queueIndex){
@@ -311,7 +311,7 @@ void GraphUploadStagingPool::resetChunkForReuseLocked(UploadStagingLease& chunk)
     ++m_recycledChunkCount;
 }
 
-GpuUploadStagingSlice GraphUploadStagingPool::makeSliceLocked(UploadStagingLease& chunk, const u64 offsetBytes, const u64 byteSize){
+GpuUploadStagingSlice GraphUploadStagingPool::makeSliceLocked(UploadStagingLease& chunk, const u64 offsetBytes, const u64 byteSize)noexcept{
     ++m_totalSliceCount;
     Buffer* const buffer = chunk.m_buffer.get();
     void* const cpuAddress = (buffer && buffer->m_mappedMemory) ? static_cast<u8*>(buffer->m_mappedMemory) + offsetBytes : nullptr;

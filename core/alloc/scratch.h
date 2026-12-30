@@ -36,10 +36,8 @@ public:
 private:
     static constexpr usize s_BucketCount = FloorLog2(s_MaxAlignSize) + 1u;
 
-    [[noreturn]] FOUNDATION_NOINLINE static void ThrowAllocationSizeOverflow(){
-        throw AllocationSizeException{};
-    }
 
+private:
     class Chunk{
         friend class ScratchArena;
 
@@ -141,12 +139,6 @@ private:
     };
 
 
-private:
-    [[nodiscard]] static constexpr b8 IsValidAlignment(usize align)noexcept{
-        return align != 0u && align <= s_MaxAlignSize && IsSupportedAlignmentValue(align);
-    }
-
-
 public:
     class Scope final : ::NoCopy{
     private:
@@ -172,7 +164,6 @@ public:
                 };
             }
         }
-
         ~Scope()noexcept{
             for(u32 bits = m_arena.m_activeBucketMask; bits != 0u; bits &= bits - 1u){
                 const usize i = static_cast<usize>(CountTrailingZeros(bits));
@@ -215,6 +206,18 @@ public:
 public:
     using Base::allocate;
     using Base::deallocate;
+
+
+private:
+    [[noreturn]] FOUNDATION_NOINLINE static void ThrowAllocationSizeOverflow(){
+        throw AllocationSizeException{};
+    }
+
+
+private:
+    [[nodiscard]] static constexpr b8 IsValidAlignment(usize align)noexcept{
+        return align != 0u && align <= s_MaxAlignSize && IsSupportedAlignmentValue(align);
+    }
 
 
 public:

@@ -34,7 +34,7 @@ private:
 
 public:
     TimerQuery(const VulkanContext& context, u64 incarnation);
-    ~TimerQuery()noexcept;
+    virtual ~TimerQuery()noexcept override;
 
 
 public:

@@ -34,8 +34,12 @@ public:
     };
 
 
+private:
+    struct LabelRecord{ CpuTaskProfileLabel label; Name name; };
+
+
 public:
-    CpuTaskProfileBuffer(Alloc::GlobalArena& arena, usize capacity);
+    CpuTaskProfileBuffer(Alloc::GlobalArena& arena, usize capacity)noexcept;
 
 
 public:
@@ -51,7 +55,6 @@ public:
 
 
 private:
-    struct LabelRecord{ CpuTaskProfileLabel label; Name name; };
     const usize m_capacity;
     Vector<LabelRecord, Alloc::GlobalArena> m_labels;
     Vector<CpuTaskProfileEvent, Alloc::GlobalArena> m_events;

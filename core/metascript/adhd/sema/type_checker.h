@@ -61,8 +61,57 @@ class TypeChecker final{
     friend class LocalVariableChecker;
     friend class ReturnStatementChecker;
     friend class ExceptionSpecAnalyzer;
+
+
+private:
+    struct GpuVariantScopeCallMatch final{
+        const GpuVariantTargetInfo* target = nullptr;
+        const GpuVariantStageInfo* stage = nullptr;
+
+        [[nodiscard]] explicit operator bool()const noexcept{ return target != nullptr; }
+
+        [[nodiscard]] b8 overflow()const noexcept{ return stage ? stage->overflow : (target ? target->overflow : false); }
+    };
+
+
+private:
+    struct PendingCpuRunCheck{
+        SourceSpan span{};
+        const MethodDecl* kernel = nullptr;
+        const ClassDecl* pipeline = nullptr;
+        Span<const TemplateParamDecl> tmplParams{};
+        MVector<TypeArg> tmplArgs;
+        MStringView errorMessage{};
+    };
+
+    struct GpuForCall{
+        const MethodDecl* caller;
+        const ClassDecl* callerOwner;
+        MethodDecl* target;
+        ClassDecl* owner;
+        const TypeRef* receiver;
+        const Expr* call;
+    };
+
+    struct PendingAggregateCall{
+        const MethodDecl* caller;
+        const MethodDecl* target;
+        const TypeRef* receiver;
+        Expr* call;
+    };
+    struct NonNumericHelperCall{
+        const MethodDecl* target;
+        SourceSpan span;
+    };
+
+
+private:
     static constexpr usize s_InvalidStmtIndex = Limit<usize>::s_Max;
+
+
+private:
     [[nodiscard]] static b8 IsValidConstFieldTarget(const TypeRef& typeRef, const SymbolTable& symbols, u32 depth = 0u)noexcept;
+
 
 private:
     [[nodiscard]] static const ScopedVarInfo* FindScopedVar(Span<const ScopedVarInfo> scope, MStringView name, usize* outIndex = nullptr)noexcept;
@@ -71,6 +120,10 @@ private:
     [[nodiscard]] static b8 StatementsContainReturn(Span<const Stmt* const> stmts)noexcept;
     [[nodiscard]] static const Expr* UnwrapMemberOrIndexRoot(const Expr* expr)noexcept;
     [[nodiscard]] static b8 DoesSynthesizedClassCtorPassArena(const ClassDecl& ctorCls, MStringView baseClassName, usize argCount, MStringView firstArgBaseType)noexcept;
+
+
+private:
+    [[nodiscard]] static b8 HasNonImportedInstantiation(const TranslationUnit& unit, const ClassDecl& owner)noexcept;
 
 
 public:
@@ -204,7 +257,6 @@ private:
     [[nodiscard]] b8 hasFieldInlineOrAutoDefault(const ClassDecl& classDecl, const FieldDecl& field)const noexcept;
     [[nodiscard]] b8 checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors);
     [[nodiscard]] b8 checkConstructorInitialization(ClassDecl& classDecl, MethodDecl& ctor, MVector<ParseError>& errors);
-    [[nodiscard]] static b8 HasNonImportedInstantiation(const TranslationUnit& unit, const ClassDecl& owner)noexcept;
     [[nodiscard]] b8 checkClassFieldInitializers(ClassDecl& owner, MVector<ParseError>& errors);
 
     [[nodiscard]] b8 instantiateGpuForCalls(TranslationUnit& unit, MVector<ParseError>& errors);
@@ -228,12 +280,7 @@ private:
     [[nodiscard]] b8 checkGpuDispatchInterfaceCall(b8 isMutationTarget, ClassDecl* ownerClass, Span<ScopedVarInfo> scope, MethodDecl& method, Expr& expr, MVector<ParseError>& errors);
     [[nodiscard]] b8 checkCpuInterfaceRegistryCall(b8 isMutationTarget, Expr::GpuKernelCallKind::Enum callKind, ClassDecl* ownerClass, Span<ScopedVarInfo> scope, MethodDecl& method, Expr& expr, MVector<ParseError>& errors);
     [[nodiscard]] b8 checkInterfaceStateIntrinsicCall(b8 isMutationTarget, Expr::GpuKernelCallKind::Enum callKind, ClassDecl* ownerClass, Span<ScopedVarInfo> scope, MethodDecl& method, Expr& expr, MVector<ParseError>& errors);
-    struct GpuVariantScopeCallMatch final{
-        const GpuVariantTargetInfo* target = nullptr;
-        const GpuVariantStageInfo* stage = nullptr;
-        [[nodiscard]] b8 overflow()const noexcept{ return stage ? stage->overflow : (target ? target->overflow : false); }
-        [[nodiscard]] explicit operator bool()const noexcept{ return target != nullptr; }
-    };
+
     [[nodiscard]] GpuVariantScopeCallMatch resolveGpuVariantScopeCall(
         MStringView qual,
         MStringView targetName,
@@ -363,45 +410,21 @@ private:
 
 
 private:
-    struct PendingCpuRunCheck{
-        SourceSpan span{};
-        const MethodDecl* kernel = nullptr;
-        const ClassDecl* pipeline = nullptr;
-        Span<const TemplateParamDecl> tmplParams{};
-        MVector<TypeArg> tmplArgs;
-        MStringView errorMessage{};
-    };
-
     MetaArena& m_arena;
     SymbolTable& m_symbols;
     LayoutOptimizer m_layoutOptimizer;
     ParallelGraphValidator m_parallelValidator;
     HashMap<MStringView, u8, MetaArena, MStringViewHash> m_recordedRequiredHeaders;
     HashMap<MStringView, u8, MetaArena, MStringViewHash> m_recordedTypeHeaders;
-    struct GpuForCall{
-        const MethodDecl* caller;
-        const ClassDecl* callerOwner;
-        MethodDecl* target;
-        ClassDecl* owner;
-        const TypeRef* receiver;
-        const Expr* call;
-    };
+
     MVector<MethodDecl*> m_synthesizedGpuKernels;
     MVector<GpuForCall> m_gpuForCalls;
     HashMap<MStringView, MethodDecl*, MetaArena, MStringViewHash> m_numericHelpers;
     MVector<MethodDecl*> m_pendingNumericHelpers;
-    struct PendingAggregateCall{
-        const MethodDecl* caller;
-        const MethodDecl* target;
-        const TypeRef* receiver;
-        Expr* call;
-    };
+
     MVector<PendingAggregateCall> m_pendingAggregateCalls;
     HashSet<const MethodDecl*, MetaArena> m_numericOperatorTemplates;
-    struct NonNumericHelperCall{
-        const MethodDecl* target;
-        SourceSpan span;
-    };
+
     MVector<NonNumericHelperCall> m_nonNumericHelperCalls;
     b8 m_hasGpuForTemplates = false;
     MVector<MStringView> m_activeComputeGroupSharedNames;

@@ -81,18 +81,6 @@ NwbSwShadowMaterialVecPtrView NwbSwShadowLoadMaterialVecPtrs(const u32 materialS
     return GpuBuffer<NwbSwShadowMaterialVecPtrView>(materialSlot).loadUniform(instanceIndex);
 }
 
-NwbBvhNode NwbSwShadowLoadBvhNodeVec(const Ptr<f32x4u> nodesVec, const u32 nodeIdx){
-    const u32 base = nodeIdx * 2u;
-    const f32x4u lo = nodesVec[base + 0u];
-    const f32x4u hi = nodesVec[base + 1u];
-    NwbBvhNode node;
-    node.aabbMin = f32x3u(lo.x, lo.y, lo.z);
-    node.leftChild = bit_cast<u32>(lo.w);
-    node.aabbMax = f32x3u(hi.x, hi.y, hi.z);
-    node.rightChild = bit_cast<u32>(hi.w);
-    return node;
-}
-
 NwbCsgCutter NwbSwShadowLoadCutter(const u32 csgContextSlot, const u32 cutterIdx){
     if(cutterIdx < s_LightSpaceSwFastMaxLdsCutters)
         return g_NwbSwFastCutters[cutterIdx];
@@ -408,21 +396,21 @@ u32 NwbSwShadowTestOpaqueMeshFast(
                 }
                 if(hasTos){
                     hasTos = false;
-                    meshNode = NwbSwShadowLoadBvhNodeVec(meshNodesVec, tos);
+                    meshNode = NwbBvhLoadNodeVec(meshNodesVec, tos);
                 }
                 else if(meshSp == 0u){
                     break;
                 }
                 else{
                     --meshSp;
-                    meshNode = NwbSwShadowLoadBvhNodeVec(meshNodesVec, g_NwbSwFastMeshStack[meshSp * s_ShaderLightSpaceFallbackGroupSize + localIndex]);
+                    meshNode = NwbBvhLoadNodeVec(meshNodesVec, g_NwbSwFastMeshStack[meshSp * s_ShaderLightSpaceFallbackGroupSize + localIndex]);
                 }
             }
             else{
                 const u32 left = meshNode.leftChild;
                 const u32 right = NwbBvhNodeRightChildIndex(meshNode);
-                const NwbBvhNode leftNode = NwbSwShadowLoadBvhNodeVec(meshNodesVec, left);
-                const NwbBvhNode rightNode = NwbSwShadowLoadBvhNodeVec(meshNodesVec, right);
+                const NwbBvhNode leftNode = NwbBvhLoadNodeVec(meshNodesVec, left);
+                const NwbBvhNode rightNode = NwbBvhLoadNodeVec(meshNodesVec, right);
                 u32 farChild = 0u;
                 b8 hasFarChild = false;
                 b8 hasNearChild = false;
@@ -458,13 +446,13 @@ u32 NwbSwShadowTestOpaqueMeshFast(
                 if(!hasNearChild){
                     if(hasTos){
                         hasTos = false;
-                        meshNode = NwbSwShadowLoadBvhNodeVec(meshNodesVec, tos);
+                        meshNode = NwbBvhLoadNodeVec(meshNodesVec, tos);
                         continue;
                     }
                     if(meshSp == 0u)
                         break;
                     --meshSp;
-                    meshNode = NwbSwShadowLoadBvhNodeVec(meshNodesVec, g_NwbSwFastMeshStack[meshSp * s_ShaderLightSpaceFallbackGroupSize + localIndex]);
+                    meshNode = NwbBvhLoadNodeVec(meshNodesVec, g_NwbSwFastMeshStack[meshSp * s_ShaderLightSpaceFallbackGroupSize + localIndex]);
                     continue;
                 }
                 if(!hasFarChild)
@@ -737,7 +725,7 @@ void NwbSwFastInitShared(const u32 csgContextSlot, const b8 contextValid, const 
                             g_NwbSwFastWorldToObject[flatSlot * 3u + 0u] = initInst.worldToObjectRow0;
                             g_NwbSwFastWorldToObject[flatSlot * 3u + 1u] = initInst.worldToObjectRow1;
                             g_NwbSwFastWorldToObject[flatSlot * 3u + 2u] = initInst.worldToObjectRow2;
-                            g_NwbSwFastRootNode[flatSlot] = NwbSwShadowLoadBvhNodeVec(NwbSwShadowLoadMaterialVecPtrs(initSlots.instanceMaterial.slot, instIdx).nodesVecPtr, 0u);
+                            g_NwbSwFastRootNode[flatSlot] = NwbBvhLoadNodeVec(NwbSwShadowLoadMaterialVecPtrs(initSlots.instanceMaterial.slot, instIdx).nodesVecPtr, 0u);
                         }
                     }
                 }

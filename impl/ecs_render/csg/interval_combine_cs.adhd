@@ -510,11 +510,14 @@ class CsgIntervalCombineFastPipeline{
                             needOverflow = true;
                         }
                         else{
-                            const NwbMeshViewBuffer viewBuffer = NwbHeapMeshViewBuffer(push.meshView.slot);
-                            const VectorSingle cameraPosition = VectorSingle(viewBuffer.cameraPosition);
+                            VectorSingle cameraPosition = VectorSingle(0.0f);
                             VectorSingle rayBegin = VectorSingle(0.0f);
                             VectorSingle rayEnd = VectorSingle(0.0f);
-                            NwbCsgBuildPixelRay(viewBuffer, pixel, u32x2u(frameWidth, frameHeight), rayBegin, rayEnd);
+                            {
+                                const NwbMeshViewBuffer viewBuffer = NwbHeapMeshViewBuffer(push.meshView.slot);
+                                cameraPosition = VectorSingle(viewBuffer.cameraPosition);
+                                NwbCsgBuildPixelRay(viewBuffer, pixel, u32x2u(frameWidth, frameHeight), rayBegin, rayEnd);
+                            }
                             const VectorSingle rayVector = rayEnd - rayBegin;
                             f32 beginT = 0.0f;
                             f32 endT = 0.0f;
@@ -525,11 +528,12 @@ class CsgIntervalCombineFastPipeline{
                             else{
                                 u32 outCount = 0u;
                                 u32 activeHitCount = 0u;
-                                NwbCsgCutter cutter = NwbCsgCutter();
+                                u32 hitCutterIndex = 0u;
                                 VectorSingle analyticInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
                                 const GpuBuffer<NwbCsgCutter> cutters = NwbCsgCutters(csgContextHeapSlot);
                                 [loop] for(u32 ci = 0u; ci < receiverRange.rangeInfo.y; ++ci){
-                                    const NwbCsgCutter candCutter = cutters.loadUniform(receiverRange.rangeInfo.x + ci);
+                                    const u32 cutterIdx = receiverRange.rangeInfo.x + ci;
+                                    const NwbCsgCutter candCutter = cutters.loadUniform(cutterIdx);
                                     VectorSingle candInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
 #if NWB_CSG_EXACT_BOX_ONLY
                                     const u32 evalRes = NwbCsgTryExactBoxInterval(rayBegin, rayVector, candCutter, candInterval);
@@ -545,7 +549,7 @@ class CsgIntervalCombineFastPipeline{
                                             needOverflow = true;
                                             break;
                                         }
-                                        cutter = candCutter;
+                                        hitCutterIndex = cutterIdx;
                                         analyticInterval = candInterval;
                                         activeHitCount = 1u;
                                     }
@@ -637,11 +641,12 @@ class CsgIntervalCombineFastPipeline{
                                                 const u32x3u texel0 = u32x3u(pixel.x, pixel.y, 0u);
                                                 if(anyBackCap){
                                                     countFlags |= s_ShaderCsgRemovedIntervalAnyBackCapVisibleFlag;
-                                                    const MatrixSingle worldToClip = MatrixSingle(viewBuffer.worldToClip);
+                                                    const MatrixSingle worldToClip = MatrixSingle(NwbHeapMeshViewBuffer(push.meshView.slot).worldToClip);
                                                     const VectorSingle backWorldPosition = rb3 + rv3 * backT;
                                                     storedBackDepth = Saturate(NwbCsgWorldToDepth(worldToClip, backWorldPosition));
                                                     VectorSingle flippedNormal = VectorSingle(0.0f);
-                                                    if(!NwbCsgBuiltInCutterCapNormal(cutter, backWorldPosition, flippedNormal))
+                                                    const NwbCsgCutter hitCutter = cutters.loadUniform(hitCutterIndex);
+                                                    if(!NwbCsgBuiltInCutterCapNormal(hitCutter, backWorldPosition, flippedNormal))
                                                         flippedNormal = -Normalize((-rv3).xyz);
                                                     const f32x4 packedNormal = f32x4(
                                                         cast<f32>(cast<f16>(flippedNormal.x)),

@@ -13,6 +13,7 @@
 [groupshared] Array<f32x4, s_ShaderReflectionScreenMipLutSize> g_NwbReflectionMipLut;
 [groupshared] f32x2u g_NwbReflectionSceneDepth;
 [groupshared] Array<f32x4, 4u> g_NwbReflectionWorldToClip;
+[groupshared] f32 g_NwbReflectionPixelRadiusScale;
 #endif
 
 
@@ -269,6 +270,16 @@ b8 NwbReflectionTestScreenHitCell(
     return true;
 }
 
+#if NWB_REFLECTION_USE_LDS_MIP_LUT
+f32 NwbReflectionComputePixelRadiusScale(const VectorSingle mip0, const VectorSingle r0, const VectorSingle r1){
+    const f32 projectionScaleX = Max(Length(VectorSingle(r0.xyz, 0.0f).xyz), s_ReflectionScreenProjectionScaleMin);
+    const f32 projectionScaleY = Max(Length(VectorSingle(r1.xyz, 0.0f).xyz), s_ReflectionScreenProjectionScaleMin);
+    const f32 invScaledX = mip0.z / projectionScaleX;
+    const f32 invScaledY = mip0.w / projectionScaleY;
+    return Sqrt(invScaledX * invScaledX + invScaledY * invScaledY);
+}
+#endif
+
 b8 NwbReflectionFinalizeScreenHit(
     const ReflectionFrameParameters params,
     const DeferredBindlessResourceSlots resources,
@@ -332,13 +343,17 @@ b8 NwbReflectionFinalizeScreenHit(
     )
         return false;
 
-    const VectorSingle cameraPosition = VectorSingle(view.cameraPosition);
+    const VectorSingle cameraPosition = NwbReflectionLoadCameraPosition(view);
     const VectorSingle cameraObserver = NwbSafeNormalize(VectorSingle(cameraPosition.xyz, 0.0f) - pos3, norm3);
+#if NWB_REFLECTION_USE_LDS_MIP_LUT
+    const f32 pixelRadius = positionClip.w * g_NwbReflectionPixelRadiusScale;
+#else
     const f32 projectionScaleX = Max(Length(VectorSingle(row0.xyz, 0.0f).xyz), s_ReflectionScreenProjectionScaleMin);
     const f32 projectionScaleY = Max(Length(VectorSingle(row1.xyz, 0.0f).xyz), s_ReflectionScreenProjectionScaleMin);
     const f32 invScaledX = invDimensions.x / projectionScaleX;
     const f32 invScaledY = invDimensions.y / projectionScaleY;
     const f32 pixelRadius = positionClip.w * Sqrt(invScaledX * invScaledX + invScaledY * invScaledY);
+#endif
     const f32 footprint = pixelRadius / Max(Abs(Dot(norm3.xyz, cameraObserver.xyz)), s_ReflectionScreenObserverCosineMin);
     const f32 residual = Max(Length((VectorSingle(intersection.xyz, 0.0f) - pos3).xyz) - footprint - Length(positionError.xyz), 0.0f);
     if(residual >= params.screenThickness)

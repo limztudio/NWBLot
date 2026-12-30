@@ -318,9 +318,17 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
 #endif
         result.surfaceHit = true;
         const VectorSingle hitPos3 = VectorSingle(hit.position.x, hit.position.y, hit.position.z, 0.0f);
-        const VectorSingle hitGeomNormal3 = VectorSingle(hit.geometricNormal.x, hit.geometricNormal.y, hit.geometricNormal.z, 0.0f);
+        VectorSingle hitGeomNormal3 = VectorSingle(hit.geometricNormal.x, hit.geometricNormal.y, hit.geometricNormal.z, 0.0f);
         const VectorSingle maxVal = VectorSingle(s_FloatMax);
         const f32 segmentDistance = Length((hitPos3 - physicalOrigin).xyz);
+#if NWB_OPTICAL_CSG_FAST && NWB_OPTICAL_DEFERRED_SHADE && NWB_RT_NO_GEOMETRY_MATRIX
+        const u32 hitOk = cast<u32>(Abs(hit.distance) <= s_FloatMax)
+            & cast<u32>(All(Abs(hitPos3).xyz <= maxVal.xyz))
+            & cast<u32>(All(Abs(hitGeomNormal3).xyz <= maxVal.xyz))
+            & cast<u32>(hit.distance > continuationUncertainty)
+            & cast<u32>(segmentDistance > 0.0f)
+            & cast<u32>(segmentDistance <= s_FloatMax);
+#else
         const u32 hitOk = cast<u32>(Abs(hit.distance) <= s_FloatMax)
             & cast<u32>(All(Abs(hitPos3).xyz <= maxVal.xyz))
             & cast<u32>(All(Abs(hitGeomNormal3).xyz <= maxVal.xyz))
@@ -328,6 +336,7 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
             & cast<u32>(hit.distance > continuationUncertainty)
             & cast<u32>(segmentDistance > 0.0f)
             & cast<u32>(segmentDistance <= s_FloatMax);
+#endif
         if(hitOk == 0u){
             result.termination = s_ShaderOpticalTerminationAmbiguous;
             return result;
@@ -349,6 +358,12 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
             return result;
         if(exterior || (optical.flags & s_ShaderRtOpticalInstanceFlagTransparent) == 0u){
 #if NWB_OPTICAL_DEFERRED_SHADE
+#if NWB_OPTICAL_CSG_FAST && NWB_RT_NO_GEOMETRY_MATRIX && NWB_RT_CSG_CAP_FIELDS
+            if(hit.cutter != s_ShaderCsgRayInvalidIndex && Dot(hitGeomNormal3.xyz, hitGeomNormal3.xyz) == 0.0f){
+                result.termination = s_ShaderOpticalTerminationAmbiguous;
+                return result;
+            }
+#endif
 #if !NWB_OPTICAL_NO_UNSPECIFIED
             if(result.shadeDeferred)
                 provider.spillDeferredShade(result);
@@ -378,6 +393,23 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
             return result;
 #endif
         }
+#if NWB_OPTICAL_CSG_FAST && NWB_OPTICAL_DEFERRED_SHADE && NWB_RT_NO_GEOMETRY_MATRIX
+        if(All(hitGeomNormal3 == VectorSingle(0.0f))){
+#if NWB_RT_CSG_CAP_FIELDS
+            if(hit.cutter == s_ShaderCsgRayInvalidIndex)
+#endif
+            {
+                const NwbRtInstanceMaterial hitMaterial = config.instanceMaterials.loadUniform(hit.instance);
+                const MatrixSingle hitW2O = MatrixSingle(NwbOpticalWorldToObjectFromMaterial<false>(config.csgContext.slot, hitMaterial, config.instances.slot, hit.instance));
+                hitGeomNormal3 = NwbRayTraceTriangleGeometricNormal(hitMaterial, closestGeometry.primitive, hitW2O);
+                hit.geometricNormal = f32x4(hitGeomNormal3.x, hitGeomNormal3.y, hitGeomNormal3.z, 0.0f);
+            }
+        }
+        if((cast<u32>(All(Abs(hitGeomNormal3).xyz <= maxVal.xyz)) & cast<u32>(Dot(hitGeomNormal3.xyz, hitGeomNormal3.xyz) != 0.0f)) == 0u){
+            result.termination = s_ShaderOpticalTerminationAmbiguous;
+            return result;
+        }
+#endif
 
         result.transparentPath = true;
         NwbOpticalMedium boundaryMedium;

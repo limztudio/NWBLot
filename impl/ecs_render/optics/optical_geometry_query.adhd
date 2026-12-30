@@ -245,7 +245,16 @@ b8 NwbOpticalQueryClosestSurfaceHit(
         ray.Direction = VectorSingle(direction.xyz, 0.0f).xyz;
         ray.TMin = localMinimum;
         ray.TMax = localMaximum;
+#if NWB_OPTICAL_CSG_FAST
+        u32 traceMask = s_ShaderRayTracingAllInstanceMask;
+        if(!NwbCsgRayHitsOpaqueReceivers(NWB_OPT_CSG_HDR, origin, direction, localMinimum, localMaximum))
+            traceMask &= ~s_ShaderRtCsgOpaqueInstanceMask;
+        if(!insideMedium && !NwbCsgRayHitsTransparentReceivers(NWB_OPT_CSG_HDR, origin, direction, localMinimum, localMaximum))
+            traceMask &= ~s_ShaderRtCsgTransparentInstanceMask;
+        sharedQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, traceMask, ray);
+#else
         sharedQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRayTracingAllInstanceMask, ray);
+#endif
         while(sharedQuery.Proceed()){}
 #if NWB_RT_CSG_ENABLED
         fastClosest.physicalQueries = 1u;
@@ -790,7 +799,6 @@ b8 NwbOpticalQueryClosestSurfaceHit(
             closest = fastClosest;
         }
         else{
-            // The initial reservation covered the all-instance query if we attempted it.
             if(fastValid && !NwbOpticalConsumeQuery(config, result))
                 return false;
             closest = NwbRayTraceClosestOrdinaryGeometryHitShared(tlas, origin, direction, minimum, maximum, sharedQuery);
@@ -908,7 +916,37 @@ b8 NwbOpticalQueryClosestSurfaceHit(
     closest = NwbRayTraceClosestOrdinaryGeometryHit(tlas, origin, direction, minimum, maximum);
 #endif
     outGeometry = closest;
-#if NWB_RT_NO_GEOMETRY_MATRIX
+#if NWB_OPTICAL_CSG_FAST && NWB_OPTICAL_DEFERRED_SHADE && NWB_RT_NO_GEOMETRY_MATRIX
+    hit = NwbRayTraceSurfaceHit();
+#if NWB_RT_CSG_ENABLED
+    hit.queryBudgetUnits = closest.queryBudgetUnits;
+    hit.physicalQueries = closest.physicalQueries;
+#endif
+    if(closest.hit){
+        hit.hit = true;
+        hit.distance = closest.distance;
+#if NWB_RT_CSG_ENABLED
+        if(closest.failure != 0u){
+            hit.failure = closest.failure;
+            if((closest.failure & s_ShaderCsgRayFailureAmbiguousNormal) != 0u){
+                hit.instance = closest.instance;
+                hit.flags = config.instanceMaterials.loadUniform(closest.instance).flags;
+            }
+            return true;
+        }
+#endif
+        hit.instance = closest.instance;
+        hit.primitive = closest.primitive;
+        const VectorSingle hitPos = VectorSingle(origin.xyz, 0.0f) + VectorSingle(direction.xyz, 0.0f) * closest.distance;
+        hit.position = f32x4(hitPos.x, hitPos.y, hitPos.z, 0.0f);
+#if NWB_RT_CSG_CAP_FIELDS
+        hit.cutter = closest.cutter;
+        hit.geometricNormal = closest.geometricNormal;
+        if(closest.cutter != s_ShaderCsgRayInvalidIndex)
+            hit.primitive = s_ShaderCsgRayInvalidIndex;
+#endif
+    }
+#elif NWB_RT_NO_GEOMETRY_MATRIX
     MatrixSingle hitW2O = MatrixSingle(0.0f);
     b8 needHitW2O = closest.hit;
 #if NWB_RT_CSG_ENABLED

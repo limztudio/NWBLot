@@ -47,10 +47,12 @@ class ReflectionDepthReduceMip0To2Pipeline{
         const u32 mipWriteCount,
         out GpuRWTexture2D<f32x4> dstMip0,
         out GpuRWTexture2D<f32x4> dstMip1,
-        out GpuRWTexture2D<f32x4> dstMip2
+        out GpuRWTexture2D<f32x4> dstMip2,
+        out GpuRWTexture2D<f32x4> dstMip3
     ){
         [groupshared] Array<f32, s_ReflectionDepthPyramidHaloTexels> g_DepthHalo;
         [groupshared] Array<u32, s_ReflectionDepthPyramidTileTexels> g_DepthMinMax1;
+        [groupshared] Array<u32, 64u> g_DepthMinMax2;
 
         const u32x3u groupId = GpuGroupId3();
         const u32x3u localId = GpuLocalIndex3();
@@ -220,9 +222,85 @@ class ReflectionDepthReduceMip0To2Pipeline{
                 const u32 min2 = Min(Min(NwbUnpackU16Lo(q00), NwbUnpackU16Lo(q10)), Min(NwbUnpackU16Lo(q01), NwbUnpackU16Lo(q11)));
                 const u32 max2 = Max(Max(NwbUnpackU16Hi(q00), NwbUnpackU16Hi(q10)), Max(NwbUnpackU16Hi(q01), NwbUnpackU16Hi(q11)));
                 dstMip2.storeUniform(u32x2u(dst2X, dst2Y), f32x4(F16ToF32(min2), F16ToF32(max2), 0.0f, 0.0f));
+                if(mipWriteCount >= 4u)
+                    g_DepthMinMax2[ly * 8u + lx] = NwbPackU16x2(min2, max2);
+            }
+        }
+
+        if(mipWriteCount < 4u)
+            return;
+
+        GroupMemoryBarrierWithGroupSync();
+
+        if(lx < 4u && ly < 4u){
+            const u32 w2 = Max(w1 >> 1u, 1u);
+            const u32 h2 = Max(h1 >> 1u, 1u);
+            const u32 w3 = Max(w2 >> 1u, 1u);
+            const u32 h3 = Max(h2 >> 1u, 1u);
+            const u32 dst3X = groupId.x * 4u + lx;
+            const u32 dst3Y = groupId.y * 4u + ly;
+            if(dst3X < w3 && dst3Y < h3){
+                u32 sx0 = lx << 1u;
+                u32 sx1 = sx0 + 1u;
+                if(w2 == w3){
+                    sx0 = lx;
+                    sx1 = lx;
+                }
+                u32 sy0 = ly << 1u;
+                u32 sy1 = sy0 + 1u;
+                if(h2 == h3){
+                    sy0 = ly;
+                    sy1 = ly;
+                }
+                const u32 r0 = sy0 * 8u;
+                const u32 r1 = sy1 * 8u;
+                const u32 q00 = g_DepthMinMax2[r0 + sx0];
+                const u32 q10 = g_DepthMinMax2[r0 + sx1];
+                const u32 q01 = g_DepthMinMax2[r1 + sx0];
+                const u32 q11 = g_DepthMinMax2[r1 + sx1];
+                const u32 min3 = Min(Min(NwbUnpackU16Lo(q00), NwbUnpackU16Lo(q10)), Min(NwbUnpackU16Lo(q01), NwbUnpackU16Lo(q11)));
+                const u32 max3 = Max(Max(NwbUnpackU16Hi(q00), NwbUnpackU16Hi(q10)), Max(NwbUnpackU16Hi(q01), NwbUnpackU16Hi(q11)));
+                dstMip3.storeUniform(u32x2u(dst3X, dst3Y), f32x4(F16ToF32(min3), F16ToF32(max3), 0.0f, 0.0f));
             }
         }
     }
+}
+
+u32 NwbReflectionReduceChainSourceSpan(
+    const GpuRWTexture2D<f32x4> sourceTexture,
+    const u32 sourceWidth,
+    const u32 sourceHeight,
+    const u32 dst0Width,
+    const u32 dst0Height,
+    const u32 coordX,
+    const u32 coordY,
+    out f32 outMin,
+    out f32 outMax
+){
+    u32 beginX = coordX * 2u;
+    u32 spanX = 2u + (sourceWidth & 1u);
+    if(sourceWidth == dst0Width){
+        beginX = coordX;
+        spanX = 1u;
+    }
+    u32 beginY = coordY * 2u;
+    u32 spanY = 2u + (sourceHeight & 1u);
+    if(sourceHeight == dst0Height){
+        beginY = coordY;
+        spanY = 1u;
+    }
+    f32 min0 = 1.0f;
+    f32 max0 = 0.0f;
+    for(u32 y = 0u; y < spanY; ++y){
+        for(u32 x = 0u; x < spanX; ++x){
+            const VectorSingle v = VectorSingle(sourceTexture.loadUniform(u32x2u(beginX + x, beginY + y)));
+            min0 = Min(min0, v.x);
+            max0 = Max(max0, v.y);
+        }
+    }
+    outMin = min0;
+    outMax = max0;
+    return NwbPackHalf2x16(min0, max0);
 }
 
 class ReflectionDepthReduceChainPipeline{
@@ -240,7 +318,7 @@ class ReflectionDepthReduceChainPipeline{
         out GpuRWTexture2D<f32x4> dstMip3,
         out GpuRWTexture2D<f32x4> dstMip4
     ){
-        [groupshared] Array<u32, s_ReflectionDepthPyramidTileTexels + 64u> g_DepthBounds;
+        [groupshared] Array<u32, 1024u + 289u> g_DepthBounds;
 
         const u32x3u dispatchThreadId = GpuIndex3();
         const u32x3u groupId = GpuGroupId3();
@@ -250,41 +328,65 @@ class ReflectionDepthReduceChainPipeline{
         const u32 dst0X = dispatchThreadId.x;
         const u32 dst0Y = dispatchThreadId.y;
 
-        if(dst0X < dst0Width && dst0Y < dst0Height){
-            u32 beginX = dst0X * 2u;
-            u32 spanX = 2u + (sourceWidth & 1u);
-            if(sourceWidth == dst0Width){
-                beginX = dst0X;
-                spanX = 1u;
-            }
-            u32 beginY = dst0Y * 2u;
-            u32 spanY = 2u + (sourceHeight & 1u);
-            if(sourceHeight == dst0Height){
-                beginY = dst0Y;
-                spanY = 1u;
-            }
-            f32 min0 = 1.0f;
-            f32 max0 = 0.0f;
-            for(u32 y = 0u; y < spanY; ++y){
-                for(u32 x = 0u; x < spanX; ++x){
-                    const VectorSingle v = VectorSingle(sourceTexture.loadUniform(u32x2u(beginX + x, beginY + y)));
-                    min0 = Min(min0, v.x);
-                    max0 = Max(max0, v.y);
-                }
-            }
-            dstMip0.storeUniform(u32x2u(dst0X, dst0Y), f32x4(min0, max0, 0.0f, 0.0f));
-            const u32 ldsIdx = ly * s_ShaderReflectionDepthPyramidGroupSize + lx;
-            g_DepthBounds[ldsIdx] = NwbPackHalf2x16(min0, max0);
-        }
-
-        const b8 singleWg = dst0Width <= s_ShaderReflectionDepthPyramidGroupSize && dst0Height <= s_ShaderReflectionDepthPyramidGroupSize;
-        u32 prevW = dst0Width;
-        u32 prevH = dst0Height;
+        const b8 singleWg = dst0Width <= s_ReflectionDepthPyramidTileSide && dst0Height <= s_ReflectionDepthPyramidTileSide;
         u32 tileDim = s_ShaderReflectionDepthPyramidGroupSize;
         u32 inBase = 0u;
-        u32 outBase = s_ReflectionDepthPyramidTileTexels;
-        u32 inStride = s_ShaderReflectionDepthPyramidGroupSize;
+        u32 outBase = 1024u;
+        u32 inStride = 17u;
         u32 outStride = 8u;
+        if(singleWg){
+            [force_unroll] for(u32 oy = 0u; oy < 2u; ++oy){
+                const u32 cy = ly + oy * s_ShaderReflectionDepthPyramidGroupSize;
+                if(cy < dst0Height){
+                    [force_unroll] for(u32 ox = 0u; ox < 2u; ++ox){
+                        const u32 cx = lx + ox * s_ShaderReflectionDepthPyramidGroupSize;
+                        if(cx < dst0Width){
+                            f32 min0 = 1.0f;
+                            f32 max0 = 0.0f;
+                            const u32 packed0 = NwbReflectionReduceChainSourceSpan(sourceTexture, sourceWidth, sourceHeight, dst0Width, dst0Height, cx, cy, min0, max0);
+                            dstMip0.storeUniform(u32x2u(cx, cy), f32x4(min0, max0, 0.0f, 0.0f));
+                            g_DepthBounds[cy * s_ReflectionDepthPyramidTileSide + cx] = packed0;
+                        }
+                    }
+                }
+            }
+            tileDim = s_ReflectionDepthPyramidTileSide;
+            inStride = s_ReflectionDepthPyramidTileSide;
+            outStride = s_ShaderReflectionDepthPyramidGroupSize;
+        }
+        else{
+            if(dst0X < dst0Width && dst0Y < dst0Height){
+                f32 min0 = 1.0f;
+                f32 max0 = 0.0f;
+                const u32 packed0 = NwbReflectionReduceChainSourceSpan(sourceTexture, sourceWidth, sourceHeight, dst0Width, dst0Height, dst0X, dst0Y, min0, max0);
+                dstMip0.storeUniform(u32x2u(dst0X, dst0Y), f32x4(min0, max0, 0.0f, 0.0f));
+                g_DepthBounds[ly * 17u + lx] = packed0;
+            }
+            if(mipWriteCount > 1u){
+                const u32 haloX = groupId.x * s_ShaderReflectionDepthPyramidGroupSize + s_ShaderReflectionDepthPyramidGroupSize;
+                const u32 haloY = groupId.y * s_ShaderReflectionDepthPyramidGroupSize + s_ShaderReflectionDepthPyramidGroupSize;
+                const b8 colValid = (dst0Width & 1u) != 0u && dst0Width > 1u && haloX < dst0Width;
+                const b8 rowValid = (dst0Height & 1u) != 0u && dst0Height > 1u && haloY < dst0Height;
+                if(colValid && lx == s_ShaderReflectionDepthPyramidGroupSize - 1u && dst0Y < dst0Height){
+                    f32 hMin = 1.0f;
+                    f32 hMax = 0.0f;
+                    g_DepthBounds[ly * 17u + s_ShaderReflectionDepthPyramidGroupSize] = NwbReflectionReduceChainSourceSpan(sourceTexture, sourceWidth, sourceHeight, dst0Width, dst0Height, haloX, dst0Y, hMin, hMax);
+                }
+                if(rowValid && ly == s_ShaderReflectionDepthPyramidGroupSize - 1u && dst0X < dst0Width){
+                    f32 hMin = 1.0f;
+                    f32 hMax = 0.0f;
+                    g_DepthBounds[s_ShaderReflectionDepthPyramidGroupSize * 17u + lx] = NwbReflectionReduceChainSourceSpan(sourceTexture, sourceWidth, sourceHeight, dst0Width, dst0Height, dst0X, haloY, hMin, hMax);
+                }
+                if(colValid && rowValid && lx == s_ShaderReflectionDepthPyramidGroupSize - 1u && ly == s_ShaderReflectionDepthPyramidGroupSize - 1u){
+                    f32 hMin = 1.0f;
+                    f32 hMax = 0.0f;
+                    g_DepthBounds[s_ShaderReflectionDepthPyramidGroupSize * 17u + s_ShaderReflectionDepthPyramidGroupSize] = NwbReflectionReduceChainSourceSpan(sourceTexture, sourceWidth, sourceHeight, dst0Width, dst0Height, haloX, haloY, hMin, hMax);
+                }
+            }
+        }
+
+        u32 prevW = dst0Width;
+        u32 prevH = dst0Height;
 
         for(u32 step = 1u; step < mipWriteCount && step < 5u; ++step){
             GroupMemoryBarrierWithGroupSync();
@@ -298,17 +400,13 @@ class ReflectionDepthReduceChainPipeline{
                 const u32 dstY = groupId.y * tileDim + ly;
                 if(dstX < nextW && dstY < nextH){
                     u32 srcLx = lx * 2u;
-                    u32 spanX = 2u;
-                    if(singleWg)
-                        spanX = 2u + (prevW & 1u);
+                    u32 spanX = 2u + (prevW & 1u);
                     if(prevW == nextW){
                         srcLx = lx;
                         spanX = 1u;
                     }
                     u32 srcLy = ly * 2u;
-                    u32 spanY = 2u;
-                    if(singleWg)
-                        spanY = 2u + (prevH & 1u);
+                    u32 spanY = 2u + (prevH & 1u);
                     if(prevH == nextH){
                         srcLy = ly;
                         spanY = 1u;

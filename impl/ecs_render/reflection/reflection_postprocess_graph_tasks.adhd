@@ -137,8 +137,12 @@ Expected<GpuTaskId> DeclareReflectionDepthPyramidTasks(
             if(st.mipCount > 1u && CanChainNextReflectionDepthMip(mip0.width, mip0.height, false)){
                 ++firstWriteCount;
                 const ReflectionDepthPyramidMip mip1 = st.mips[1u];
-                if(st.mipCount > 2u && CanChainNextReflectionDepthMip(mip1.width, mip1.height, false))
+                if(st.mipCount > 2u && CanChainNextReflectionDepthMip(mip1.width, mip1.height, false)){
                     ++firstWriteCount;
+                    const ReflectionDepthPyramidMip mip2 = st.mips[2u];
+                    if(st.mipCount > 3u && CanChainNextReflectionDepthMip(mip2.width, mip2.height, false))
+                        ++firstWriteCount;
+                }
             }
 
             GpuRWTexture2D<f32x4> firstDst1;
@@ -147,6 +151,9 @@ Expected<GpuTaskId> DeclareReflectionDepthPyramidTasks(
             GpuRWTexture2D<f32x4> firstDst2;
             if(firstWriteCount >= 3u)
                 firstDst2 = st.mips[2u].storage;
+            GpuRWTexture2D<f32x4> firstDst3;
+            if(firstWriteCount >= 4u)
+                firstDst3 = st.mips[3u].storage;
 
             ctx.endRenderPass();
             if(!GpuDispatchGroups(
@@ -162,7 +169,8 @@ Expected<GpuTaskId> DeclareReflectionDepthPyramidTasks(
                 firstWriteCount,
                 mip0.storage,
                 firstDst1,
-                firstDst2
+                firstDst2,
+                firstDst3
             ))
                 return false;
 
@@ -171,12 +179,13 @@ Expected<GpuTaskId> DeclareReflectionDepthPyramidTasks(
             while(nextMip < st.mipCount){
                 const ReflectionDepthPyramidMip source = st.mips[nextMip - 1u];
                 const ReflectionDepthPyramidMip dst0 = st.mips[nextMip];
-                const b8 singleWorkgroup = dst0.width <= s_ShaderReflectionDepthPyramidGroupSize && dst0.height <= s_ShaderReflectionDepthPyramidGroupSize;
+                const b8 singleWorkgroup = dst0.width <= s_ShaderReflectionDepthPyramidGroupSize * 2u && dst0.height <= s_ShaderReflectionDepthPyramidGroupSize * 2u;
                 u32 chainCount = 1u;
                 const u32 maxChainCount = Min(5u, st.mipCount - nextMip);
                 while(chainCount < maxChainCount){
                     const ReflectionDepthPyramidMip cur = st.mips[nextMip + chainCount - 1u];
-                    if(!CanChainNextReflectionDepthMip(cur.width, cur.height, singleWorkgroup))
+                    const b8 allowOddFirstStep = !singleWorkgroup && chainCount == 1u;
+                    if(!allowOddFirstStep && !CanChainNextReflectionDepthMip(cur.width, cur.height, singleWorkgroup))
                         break;
                     ++chainCount;
                 }
@@ -194,13 +203,20 @@ Expected<GpuTaskId> DeclareReflectionDepthPyramidTasks(
                 if(chainCount >= 5u)
                     chainDst4 = st.mips[nextMip + 4u].storage;
 
+                u32 groupsX = 1u;
+                u32 groupsY = 1u;
+                if(!singleWorkgroup){
+                    groupsX = DivideUpWrapping(dst0.width, s_ShaderReflectionDepthPyramidGroupSize);
+                    groupsY = DivideUpWrapping(dst0.height, s_ShaderReflectionDepthPyramidGroupSize);
+                }
+
                 commands.setTextureState(st.texture.deref(), TextureSubresourceSet(nextMip - 1u, 1u, 0u, 1u), ResourceStates::UnorderedAccess);
                 commands.commitBarriers();
                 if(!GpuDispatchGroups(
                     ctx,
                     ReflectionDepthReduceChainPipeline,
-                    DivideUpWrapping(dst0.width, s_ShaderReflectionDepthPyramidGroupSize),
-                    DivideUpWrapping(dst0.height, s_ShaderReflectionDepthPyramidGroupSize),
+                    groupsX,
+                    groupsY,
                     1u,
                     source.storage,
                     source.width,

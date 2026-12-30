@@ -14,6 +14,35 @@
 #define NWB_RT_CSG_ENABLED 0
 #endif
 
+#ifndef NWB_REFLECTION_USE_LDS_MIP_LUT
+#define NWB_REFLECTION_USE_LDS_MIP_LUT 0
+#endif
+
+#if NWB_REFLECTION_USE_LDS_MIP_LUT
+[groupshared] Array<f32x4, 4u> g_NwbReflectionClipToWorld;
+[groupshared] f32x4 g_NwbReflectionCameraPosition;
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+MatrixSingle NwbReflectionLoadClipToWorld(const NwbMeshViewBuffer view){
+#if NWB_REFLECTION_USE_LDS_MIP_LUT
+    return MatrixSingle(g_NwbReflectionClipToWorld[0u], g_NwbReflectionClipToWorld[1u], g_NwbReflectionClipToWorld[2u], g_NwbReflectionClipToWorld[3u]);
+#else
+    return MatrixSingle(view.clipToWorld);
+#endif
+}
+
+VectorSingle NwbReflectionLoadCameraPosition(const NwbMeshViewBuffer view){
+#if NWB_REFLECTION_USE_LDS_MIP_LUT
+    return VectorSingle(g_NwbReflectionCameraPosition);
+#else
+    return VectorSingle(view.cameraPosition);
+#endif
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -167,7 +196,7 @@ b8 NwbReflectionLoadSurfaceWithSampleAndDepth<const b8 glass>(
 
         const f32 uvX = (cast<f32>(pixel.x) + 0.5f) / cast<f32>(params.width);
         const f32 uvY = (cast<f32>(pixel.y) + 0.5f) / cast<f32>(params.height);
-        const MatrixSingle clipToWorld = MatrixSingle(view.clipToWorld);
+        const MatrixSingle clipToWorld = NwbReflectionLoadClipToWorld(view);
         const VectorSingle ndcXY = NwbUvToNdc(VectorSingle(uvX, uvY, 0.0f, 0.0f));
         const VectorSingle world = Mul(clipToWorld, VectorSingle(ndcXY.x, ndcXY.y, depth, 1.0f));
         if((cast<u32>(All(Abs(world) <= maxVal)) & cast<u32>(world.w != 0.0f)) == 0u)
@@ -176,7 +205,7 @@ b8 NwbReflectionLoadSurfaceWithSampleAndDepth<const b8 glass>(
         position = VectorSingle(world.x * invWorldW, world.y * invWorldW, world.z * invWorldW, 0.0f);
 
         const f32 nextDepth = Min(AsFloat(AsUInt(depth) + s_ReflectionGlassDepthUncertaintySteps), 1.0f);
-        const VectorSingle col2 = VectorSingle(view.clipToWorld[0u].z, view.clipToWorld[1u].z, view.clipToWorld[2u].z, view.clipToWorld[3u].z);
+        const VectorSingle col2 = VectorSingle(clipToWorld[0u].z, clipToWorld[1u].z, clipToWorld[2u].z, clipToWorld[3u].z);
         const VectorSingle nextWorld = world + col2 * (nextDepth - depth);
         if((cast<u32>(All(Abs(nextWorld) <= maxVal)) & cast<u32>(nextWorld.w != 0.0f)) == 0u)
             return false;
@@ -196,7 +225,7 @@ b8 NwbReflectionLoadSurfaceWithSampleAndDepth<const b8 glass>(
     if(!All(Abs(position).xyz <= maxVal.xyz))
         return false;
 
-    const VectorSingle cameraPosition = VectorSingle(view.cameraPosition);
+    const VectorSingle cameraPosition = NwbReflectionLoadCameraPosition(view);
     const VectorSingle cameraRay = position - VectorSingle(cameraPosition.xyz, 0.0f);
     const f32 cameraRayLenSq = Dot(cameraRay.xyz, cameraRay.xyz);
     VectorSingle incident = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);

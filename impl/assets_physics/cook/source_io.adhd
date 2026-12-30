@@ -285,7 +285,12 @@ b8 ReadNwbTriangleSource(const Path file, const StringView typeName, const Metas
 
 b8 LoadPhysicsSourceMeshWithOptions(const Path file, const PhysicsSourceMeshOptions opts, const StringView prefix, mut Vector<f32x4> vertices, mut Vector<u32> indices, mut Vector<u16> materialIndices){
     materialIndices.clear();
-    if(!VisitPhysicsGeometry(file, "source_mesh", opts.sourceMesh, opts.sourceSubmesh, prefix,
+    if(!VisitPhysicsGeometry(
+        file,
+        "source_mesh",
+        opts.sourceMesh,
+        opts.sourceSubmesh,
+        prefix,
         lambda[const prefix, mut vertices, mut indices, mut materialIndices](const Path path, const StringView typeName, const MetascriptValue value) -> b8{
             return ReadNwbTriangleSource(path, typeName, value, prefix, vertices, indices, materialIndices);
         }

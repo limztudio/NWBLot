@@ -216,27 +216,141 @@ struct GpuCpuRWRawBuffer{
     }
 
     u32 atomicAdd(const u32 off, const u32 v)const noexcept{ return applyAtomicOp<u32>(off, [&](u32& r){ return ::AtomicRef<u32>(r).fetch_add(v); }, [&](u32& r){ r += v; }); }
-    u32 atomicMin(const u32 off, const u32 v)const noexcept{ return applyAtomicOp<u32>(off, [&](u32& r){ ::AtomicRef<u32> ar(r); u32 p = ar.load(); while(v < p && !ar.compare_exchange_weak(p, v)){} return p; }, [&](u32& r){ if(v < r) r = v; }); }
-    u32 atomicMax(const u32 off, const u32 v)const noexcept{ return applyAtomicOp<u32>(off, [&](u32& r){ ::AtomicRef<u32> ar(r); u32 p = ar.load(); while(v > p && !ar.compare_exchange_weak(p, v)){} return p; }, [&](u32& r){ if(v > r) r = v; }); }
+    u32 atomicMin(const u32 off, const u32 v)const noexcept{
+        return applyAtomicOp<u32>(
+            off,
+            [&](u32& r){
+                ::AtomicRef<u32> ar(r);
+                u32 p = ar.load();
+                while(v < p && !ar.compare_exchange_weak(p, v)){}
+                return p;
+            },
+            [&](u32& r){
+                if(v < r)
+                    r = v;
+            });
+    }
+    u32 atomicMax(const u32 off, const u32 v)const noexcept{
+        return applyAtomicOp<u32>(
+            off,
+            [&](u32& r){
+                ::AtomicRef<u32> ar(r);
+                u32 p = ar.load();
+                while(v > p && !ar.compare_exchange_weak(p, v)){}
+                return p;
+            },
+            [&](u32& r){
+                if(v > r)
+                    r = v;
+            });
+    }
     u32 atomicAnd(const u32 off, const u32 v)const noexcept{ return applyAtomicOp<u32>(off, [&](u32& r){ return ::AtomicRef<u32>(r).fetch_and(v); }, [&](u32& r){ r &= v; }); }
     u32 atomicOr(const u32 off, const u32 v)const noexcept{ return applyAtomicOp<u32>(off, [&](u32& r){ return ::AtomicRef<u32>(r).fetch_or(v); }, [&](u32& r){ r |= v; }); }
     u32 atomicXor(const u32 off, const u32 v)const noexcept{ return applyAtomicOp<u32>(off, [&](u32& r){ return ::AtomicRef<u32>(r).fetch_xor(v); }, [&](u32& r){ r ^= v; }); }
     u32 atomicExchange(const u32 off, const u32 v)const noexcept{ return applyAtomicOp<u32>(off, [&](u32& r){ return ::AtomicRef<u32>(r).exchange(v); }, [&](u32& r){ r = v; }); }
-    u32 atomicCompareExchange(const u32 off, const u32 cmp, const u32 v)const noexcept{ return applyAtomicOp<u32>(off, [&](u32& r){ u32 e = cmp; ::AtomicRef<u32>(r).compare_exchange_strong(e, v); return e; }, [&](u32& r){ if(r == cmp) r = v; }); }
+    u32 atomicCompareExchange(const u32 off, const u32 cmp, const u32 v)const noexcept{
+        return applyAtomicOp<u32>(
+            off,
+            [&](u32& r){
+                u32 e = cmp;
+                ::AtomicRef<u32>(r).compare_exchange_strong(e, v);
+                return e;
+            },
+            [&](u32& r){
+                if(r == cmp)
+                    r = v;
+            });
+    }
 
     u64 atomicAdd64(const u32 off, const u64 v)const noexcept{ return applyAtomicOp<u64>(off, [&](u64& r){ return ::AtomicRef<u64>(r).fetch_add(v); }, [&](u64& r){ r += v; }); }
-    u64 atomicMin64(const u32 off, const u64 v)const noexcept{ return applyAtomicOp<u64>(off, [&](u64& r){ ::AtomicRef<u64> ar(r); u64 p = ar.load(); while(v < p && !ar.compare_exchange_weak(p, v)){} return p; }, [&](u64& r){ if(v < r) r = v; }); }
-    u64 atomicMax64(const u32 off, const u64 v)const noexcept{ return applyAtomicOp<u64>(off, [&](u64& r){ ::AtomicRef<u64> ar(r); u64 p = ar.load(); while(v > p && !ar.compare_exchange_weak(p, v)){} return p; }, [&](u64& r){ if(v > r) r = v; }); }
+    u64 atomicMin64(const u32 off, const u64 v)const noexcept{
+        return applyAtomicOp<u64>(
+            off,
+            [&](u64& r){
+                ::AtomicRef<u64> ar(r);
+                u64 p = ar.load();
+                while(v < p && !ar.compare_exchange_weak(p, v)){}
+                return p;
+            },
+            [&](u64& r){
+                if(v < r)
+                    r = v;
+            });
+    }
+    u64 atomicMax64(const u32 off, const u64 v)const noexcept{
+        return applyAtomicOp<u64>(
+            off,
+            [&](u64& r){
+                ::AtomicRef<u64> ar(r);
+                u64 p = ar.load();
+                while(v > p && !ar.compare_exchange_weak(p, v)){}
+                return p;
+            },
+            [&](u64& r){
+                if(v > r)
+                    r = v;
+            });
+    }
     u64 atomicAnd64(const u32 off, const u64 v)const noexcept{ return applyAtomicOp<u64>(off, [&](u64& r){ return ::AtomicRef<u64>(r).fetch_and(v); }, [&](u64& r){ r &= v; }); }
     u64 atomicOr64(const u32 off, const u64 v)const noexcept{ return applyAtomicOp<u64>(off, [&](u64& r){ return ::AtomicRef<u64>(r).fetch_or(v); }, [&](u64& r){ r |= v; }); }
     u64 atomicXor64(const u32 off, const u64 v)const noexcept{ return applyAtomicOp<u64>(off, [&](u64& r){ return ::AtomicRef<u64>(r).fetch_xor(v); }, [&](u64& r){ r ^= v; }); }
     u64 atomicExchange64(const u32 off, const u64 v)const noexcept{ return applyAtomicOp<u64>(off, [&](u64& r){ return ::AtomicRef<u64>(r).exchange(v); }, [&](u64& r){ r = v; }); }
-    u64 atomicCompareExchange64(const u32 off, const u64 cmp, const u64 v)const noexcept{ return applyAtomicOp<u64>(off, [&](u64& r){ u64 e = cmp; ::AtomicRef<u64>(r).compare_exchange_strong(e, v); return e; }, [&](u64& r){ if(r == cmp) r = v; }); }
+    u64 atomicCompareExchange64(const u32 off, const u64 cmp, const u64 v)const noexcept{
+        return applyAtomicOp<u64>(
+            off,
+            [&](u64& r){
+                u64 e = cmp;
+                ::AtomicRef<u64>(r).compare_exchange_strong(e, v);
+                return e;
+            },
+            [&](u64& r){
+                if(r == cmp)
+                    r = v;
+            });
+    }
 
     f32 atomicAddF32(const u32 off, const f32 v)const noexcept{ return applyAtomicOp<f32>(off, [&](f32& r){ ::AtomicRef<f32> ar(r); f32 p = ar.load(); while(!ar.compare_exchange_weak(p, p + v)){} return p; }, [&](f32& r){ r += v; }); }
-    f32 atomicMinF32(const u32 off, const f32 v)const noexcept{ return applyAtomicOp<f32>(off, [&](f32& r){ ::AtomicRef<f32> ar(r); f32 p = ar.load(); while(v < p && !ar.compare_exchange_weak(p, v)){} return p; }, [&](f32& r){ if(v < r) r = v; }); }
-    f32 atomicMaxF32(const u32 off, const f32 v)const noexcept{ return applyAtomicOp<f32>(off, [&](f32& r){ ::AtomicRef<f32> ar(r); f32 p = ar.load(); while(v > p && !ar.compare_exchange_weak(p, v)){} return p; }, [&](f32& r){ if(v > r) r = v; }); }
-    f32 atomicCompareExchangeF32(const u32 off, const f32 cmp, const f32 v)const noexcept{ return applyAtomicOp<f32>(off, [&](f32& r){ f32 e = cmp; ::AtomicRef<f32>(r).compare_exchange_strong(e, v); return e; }, [&](f32& r){ if(::BitCast<u32>(r) == ::BitCast<u32>(cmp)) r = v; }); }
+    f32 atomicMinF32(const u32 off, const f32 v)const noexcept{
+        return applyAtomicOp<f32>(
+            off,
+            [&](f32& r){
+                ::AtomicRef<f32> ar(r);
+                f32 p = ar.load();
+                while(v < p && !ar.compare_exchange_weak(p, v)){}
+                return p;
+            },
+            [&](f32& r){
+                if(v < r)
+                    r = v;
+            });
+    }
+    f32 atomicMaxF32(const u32 off, const f32 v)const noexcept{
+        return applyAtomicOp<f32>(
+            off,
+            [&](f32& r){
+                ::AtomicRef<f32> ar(r);
+                f32 p = ar.load();
+                while(v > p && !ar.compare_exchange_weak(p, v)){}
+                return p;
+            },
+            [&](f32& r){
+                if(v > r)
+                    r = v;
+            });
+    }
+    f32 atomicCompareExchangeF32(const u32 off, const f32 cmp, const f32 v)const noexcept{
+        return applyAtomicOp<f32>(
+            off,
+            [&](f32& r){
+                f32 e = cmp;
+                ::AtomicRef<f32>(r).compare_exchange_strong(e, v);
+                return e;
+            },
+            [&](f32& r){
+                if(::BitCast<u32>(r) == ::BitCast<u32>(cmp))
+                    r = v;
+            });
+    }
 };
 
 

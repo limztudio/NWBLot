@@ -30,7 +30,9 @@ class SelectionTextInput : QueuedTextInputService{
     public TextInputAdmission sendCommit(const TextInputSessionToken token, const StringView text){ return this.emitCommit(token, text); }
     public TextInputAdmission sendPreedit(const TextInputSessionToken token, const StringView text, const usize anchor, const usize caret){ return this.emitPreedit(token, text, anchor, caret); }
     public TextInputAdmission sendPreedit(const TextInputSessionToken token, const StringView text, const usize anchor, const usize caret, const b8 visible){ return this.emitPreedit(token, text, anchor, caret, visible); }
-    public TextInputAdmission sendPreedit(const TextInputSessionToken token, const StringView text, const usize anchor, const usize caret, const b8 visible, const Span<TextInputPreeditClause> clauses){ return this.emitPreedit(token, text, anchor, caret, visible, clauses); }
+    public TextInputAdmission sendPreedit(const TextInputSessionToken token, const StringView text, const usize anchor, const usize caret, const b8 visible, const Span<TextInputPreeditClause> clauses){
+        return this.emitPreedit(token, text, anchor, caret, visible, clauses);
+    }
     public TextInputAdmission sendDeletion(const TextInputSessionToken token, const usize before, const usize after, const u64 revision, const TextInputDeletionBasis basis){ return this.emitDeleteSurrounding(token, before, after, revision, basis); }
 }
 
@@ -113,7 +115,9 @@ class FakeTextInputService : QueuedTextInputService{
     public TextInputAdmission sendCommit(const TextInputSessionToken token, const StringView text){ return this.emitCommit(token, text); }
     public TextInputAdmission sendPreedit(const TextInputSessionToken token, const StringView text, const usize anchor, const usize caret){ return this.emitPreedit(token, text, anchor, caret); }
     public TextInputAdmission sendPreedit(const TextInputSessionToken token, const StringView text, const usize anchor, const usize caret, const b8 visible){ return this.emitPreedit(token, text, anchor, caret, visible); }
-    public TextInputAdmission sendPreedit(const TextInputSessionToken token, const StringView text, const usize anchor, const usize caret, const b8 visible, const Span<TextInputPreeditClause> clauses){ return this.emitPreedit(token, text, anchor, caret, visible, clauses); }
+    public TextInputAdmission sendPreedit(const TextInputSessionToken token, const StringView text, const usize anchor, const usize caret, const b8 visible, const Span<TextInputPreeditClause> clauses){
+        return this.emitPreedit(token, text, anchor, caret, visible, clauses);
+    }
     public TextInputAdmission sendDeletion(const TextInputSessionToken token, const usize before, const usize after, const u64 revision, const TextInputDeletionBasis basis){ return this.emitDeleteSurrounding(token, before, after, revision, basis); }
 
     public String m_nativeSurrounding;

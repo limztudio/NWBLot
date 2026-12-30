@@ -57,7 +57,10 @@ public:
         SECURITY_ATTRIBUTES security = {sizeof(security), nullptr, inherit};
         m_handle = ::CreateFileW(path.c_str(), access, share, &security, creation, flags, nullptr);
     }
-    ~FileHandle()noexcept{ if(valid()) ::CloseHandle(m_handle); }
+    ~FileHandle()noexcept{
+        if(valid())
+            ::CloseHandle(m_handle);
+    }
     [[nodiscard]] b8 valid()const noexcept{ return m_handle != INVALID_HANDLE_VALUE; }
     [[nodiscard]] b8 close()noexcept{
         if(!::CloseHandle(m_handle))

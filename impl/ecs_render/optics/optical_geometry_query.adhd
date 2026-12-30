@@ -365,7 +365,10 @@ b8 NwbOpticalQueryClosestSurfaceHit(
         }
 #endif
 #if NWB_OPTICAL_CSG_FAST || (NWB_RT_CSG_ENABLED && NWB_CSG_EXACT_BOX_ONLY)
-        if(!certified && insideMedium && activeMediumInstance != s_ShaderCsgRayInvalidIndex
+        if(
+            !certified
+            && insideMedium
+            && activeMediumInstance != s_ShaderCsgRayInvalidIndex
 #if (NWB_OPTICAL_CSG_FAST && !NWB_OPTICAL_CSG_CERT_ONLY) || (NWB_RT_CSG_ENABLED && NWB_OPTICAL_DEFERRED_SHADE && NWB_OPTICAL_NO_UNSPECIFIED)
             && !(useInitialHit && initialHitMode >= 4u)
 #endif

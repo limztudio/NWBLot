@@ -39,7 +39,10 @@ public:
     DeviceContext()noexcept
         : m_dc(CreateCompatibleDC(nullptr))
     {}
-    ~DeviceContext()noexcept{ if(m_dc) DeleteDC(m_dc); }
+    ~DeviceContext()noexcept{
+        if(m_dc)
+            DeleteDC(m_dc);
+    }
     [[nodiscard]] b8 valid()const noexcept{ return m_dc != nullptr; }
     [[nodiscard]] HDC native()const noexcept{ return m_dc; }
 
@@ -52,7 +55,10 @@ public:
     DibSection(const DeviceContext& dc, const BITMAPINFO& info)noexcept
         : m_bitmap(CreateDIBSection(dc.native(), &info, DIB_RGB_COLORS, &m_pixels, nullptr, 0u))
     {}
-    ~DibSection()noexcept{ if(m_bitmap) DeleteObject(m_bitmap); }
+    ~DibSection()noexcept{
+        if(m_bitmap)
+            DeleteObject(m_bitmap);
+    }
     [[nodiscard]] b8 valid()const noexcept{ return m_bitmap != nullptr; }
     [[nodiscard]] b8 hasPixels()const noexcept{ return m_pixels != nullptr; }
     [[nodiscard]] HBITMAP native()const noexcept{ return m_bitmap; }
@@ -68,7 +74,10 @@ public:
         : m_dc(dc.native())
         , m_previous(SelectObject(m_dc, bitmap.native()))
     {}
-    ~SelectedBitmap()noexcept{ if(valid()) SelectObject(m_dc, m_previous); }
+    ~SelectedBitmap()noexcept{
+        if(valid())
+            SelectObject(m_dc, m_previous);
+    }
     [[nodiscard]] b8 valid()const noexcept{ return m_previous && m_previous != HGDI_ERROR; }
 
 private:
@@ -84,7 +93,10 @@ public:
     StaticWindow(const StaticWindow& parent, const u32 style, const i32 width, const i32 height)noexcept
         : StaticWindow(parent.native(), style, width, height)
     {}
-    ~StaticWindow()noexcept{ if(m_hwnd) DestroyWindow(m_hwnd); }
+    ~StaticWindow()noexcept{
+        if(m_hwnd)
+            DestroyWindow(m_hwnd);
+    }
     [[nodiscard]] b8 valid()const noexcept{ return m_hwnd != nullptr; }
     [[nodiscard]] HWND native()const noexcept{ return m_hwnd; }
     void useDefaultGuiFont()const noexcept{ SendMessage(m_hwnd, WM_SETFONT, reinterpret_cast<WPARAM>(GetStockObject(DEFAULT_GUI_FONT)), FALSE); }
@@ -103,7 +115,10 @@ public:
         , m_text(static_cast<const tchar*>(GlobalLock(memory)))
         , m_capacity(GlobalSize(memory) / sizeof(tchar))
     {}
-    ~GlobalTextLock()noexcept{ if(m_text && !unlock()) m_text = nullptr; }
+    ~GlobalTextLock()noexcept{
+        if(m_text && !unlock())
+            m_text = nullptr;
+    }
     [[nodiscard]] b8 valid()const noexcept{ return m_text != nullptr; }
     [[nodiscard]] TStringView view(const usize count)const noexcept{ return m_text && count <= m_capacity ? TStringView(m_text, count) : TStringView(); }
     [[nodiscard]] u32 character(const usize index)const noexcept{ return m_text && index < m_capacity ? static_cast<u32>(m_text[index]) : Limit<u32>::s_Max; }
@@ -128,7 +143,10 @@ public:
     explicit OwnedGlobalMemory(const HGLOBAL memory)noexcept
         : m_memory(memory)
     {}
-    ~OwnedGlobalMemory()noexcept{ if(m_memory && GlobalFree(m_memory)) TerminateInvariant(); }
+    ~OwnedGlobalMemory()noexcept{
+        if(m_memory && GlobalFree(m_memory))
+            TerminateInvariant();
+    }
 
 private:
     HGLOBAL m_memory;

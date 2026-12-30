@@ -77,10 +77,18 @@ class UiPaintTests{
     }
 }
 
-b8 UiPaintOverlayPrepareGlyphsAndSingleSdfAndImage(mut PaintBuilder builder, const Span<SharedGlyphPage> glyphs, const SharedSdfAtlasPage sdf, const SharedImageSource image){ return builder.prepareImages(glyphs, Array<SharedSdfAtlasPage, 1u>(sdf), Array<SharedImageSource, 1u>(image)); }
-b8 UiPaintOverlayPrepareOneEach(mut PaintBuilder builder, const SharedGlyphPage glyph, const SharedSdfAtlasPage sdf, const SharedImageSource image){ return builder.prepareImages(Array<SharedGlyphPage, 1u>(glyph), Array<SharedSdfAtlasPage, 1u>(sdf), Array<SharedImageSource, 1u>(image)); }
-b8 UiPaintOverlayPrepareOneGlyphAndOneImage(mut PaintBuilder builder, const SharedGlyphPage glyph, const SharedImageSource image){ return builder.prepareImages(Array<SharedGlyphPage, 1u>(glyph), Span<SharedSdfAtlasPage>(), Array<SharedImageSource, 1u>(image)); }
-b8 UiPaintOverlayPrepareOneGlyphOneSdfAndImageSpan(mut PaintBuilder builder, const SharedGlyphPage glyph, const SharedSdfAtlasPage sdf, const Span<SharedImageSource> images){ return builder.prepareImages(Array<SharedGlyphPage, 1u>(glyph), Array<SharedSdfAtlasPage, 1u>(sdf), images); }
+b8 UiPaintOverlayPrepareGlyphsAndSingleSdfAndImage(mut PaintBuilder builder, const Span<SharedGlyphPage> glyphs, const SharedSdfAtlasPage sdf, const SharedImageSource image){
+    return builder.prepareImages(glyphs, Array<SharedSdfAtlasPage, 1u>(sdf), Array<SharedImageSource, 1u>(image));
+}
+b8 UiPaintOverlayPrepareOneEach(mut PaintBuilder builder, const SharedGlyphPage glyph, const SharedSdfAtlasPage sdf, const SharedImageSource image){
+    return builder.prepareImages(Array<SharedGlyphPage, 1u>(glyph), Array<SharedSdfAtlasPage, 1u>(sdf), Array<SharedImageSource, 1u>(image));
+}
+b8 UiPaintOverlayPrepareOneGlyphAndOneImage(mut PaintBuilder builder, const SharedGlyphPage glyph, const SharedImageSource image){
+    return builder.prepareImages(Array<SharedGlyphPage, 1u>(glyph), Span<SharedSdfAtlasPage>(), Array<SharedImageSource, 1u>(image));
+}
+b8 UiPaintOverlayPrepareOneGlyphOneSdfAndImageSpan(mut PaintBuilder builder, const SharedGlyphPage glyph, const SharedSdfAtlasPage sdf, const Span<SharedImageSource> images){
+    return builder.prepareImages(Array<SharedGlyphPage, 1u>(glyph), Array<SharedSdfAtlasPage, 1u>(sdf), images);
+}
 b8 UiPaintOverlayHasGlyphPage(const SharedGlyphPage page){ return page.valid(); }
 b8 UiPaintOverlayHasSdfPage(const SharedSdfAtlasPage page){ return page.valid(); }
 usize UiPaintOverlaySdfPageAddress(const SharedSdfAtlasPage page){ return UiSharedAddress<SdfAtlasPage>(page); }

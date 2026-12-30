@@ -391,39 +391,40 @@ b8 BuildCookHullFromMapValue(const Path file, const MetascriptValue mapVal, cons
     Vector<f32x4> points;
     PhysicsSourceMeshOptions srcOpts;
 
-    if(!mapVal.forEachMapEntry(lambda[
-        const file, const prefix, const allowSourceMesh, mut isBox, mut hasIsBox, mut hasHalfExtents,
-        mut halfExtents, mut boxRotation, mut rotFieldCount, mut skinRadius, mut points, mut srcOpts
-    ](const StringView key, const MetascriptValue fieldVal) -> b8{
-        if(key == "is_box"){
-            hasIsBox = true;
-            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, isBox);
-        }
-        if(key == "skin_radius")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, skinRadius);
-        if(key == "points")
-            return ReadPhysicsFloat3ArrayValue(file, fieldVal, prefix, key, points);
-        if(allowSourceMesh){
-            b8 srcHandled = false;
-            if(!TryReadPhysicsSourceMeshField(file, key, fieldVal, prefix, srcOpts, srcHandled))
-                return false;
-            if(srcHandled)
+    if(!mapVal.forEachMapEntry(
+        lambda[
+            const file, const prefix, const allowSourceMesh, mut isBox, mut hasIsBox, mut hasHalfExtents,
+            mut halfExtents, mut boxRotation, mut rotFieldCount, mut skinRadius, mut points, mut srcOpts
+        ](const StringView key, const MetascriptValue fieldVal) -> b8{
+            if(key == "is_box"){
+                hasIsBox = true;
+                return ReadPhysicsBoolValue(file, fieldVal, prefix, key, isBox);
+            }
+            if(key == "skin_radius")
+                return ReadPhysicsF32Value(file, fieldVal, prefix, key, skinRadius);
+            if(key == "points")
+                return ReadPhysicsFloat3ArrayValue(file, fieldVal, prefix, key, points);
+            if(allowSourceMesh){
+                b8 srcHandled = false;
+                if(!TryReadPhysicsSourceMeshField(file, key, fieldVal, prefix, srcOpts, srcHandled))
+                    return false;
+                if(srcHandled)
+                    return true;
+            }
+            if(key == "half_extents"){
+                VectorSingle v(0.0f);
+                if(!DecodePhysicsFloat3Value(file, fieldVal, prefix, key, v))
+                    return false;
+                halfExtents = v;
+                hasHalfExtents = true;
                 return true;
+            }
+            b8 rotOk = false;
+            if(TryReadPhysicsRotationField(file, key, fieldVal, prefix, "box_rotation", "box_rotation_euler", "box_rotation_euler_degrees", rotFieldCount, boxRotation, rotOk))
+                return rotOk;
+            error("{} '{}': unsupported asset field '{}'", prefix, PathToString(file), key);
+            return false;
         }
-        if(key == "half_extents"){
-            VectorSingle v(0.0f);
-            if(!DecodePhysicsFloat3Value(file, fieldVal, prefix, key, v))
-                return false;
-            halfExtents = v;
-            hasHalfExtents = true;
-            return true;
-        }
-        b8 rotOk = false;
-        if(TryReadPhysicsRotationField(file, key, fieldVal, prefix, "box_rotation", "box_rotation_euler", "box_rotation_euler_degrees", rotFieldCount, boxRotation, rotOk))
-            return rotOk;
-        error("{} '{}': unsupported asset field '{}'", prefix, PathToString(file), key);
-        return false;
-    }
     ))
         return false;
 
@@ -491,76 +492,77 @@ Expected<CompoundHullCookEntry> ParseCompoundHullCookMetadata(const Name virtual
     vhacdParams.voxelResolution = 64u;
     b8 hasAnyVhacdField = false;
 
-    if(!value.forEachMapEntry(lambda[
-        const file, mut entry, mut hasHullsList, mut srcOpts,
-        mut vertices, mut indices, mut vhacdParams, mut hasAnyVhacdField
-    ](const StringView key, const MetascriptValue fieldVal) -> b8{
-        if(key == "hulls"){
-            hasHullsList = true;
-            if(!fieldVal.isList() || fieldVal.listView().empty()){
-                error("{} '{}': field 'hulls' must be a non-empty list of hull maps", s_CompoundHullDiagnosticPrefix, PathToString(file));
-                return false;
-            }
-            const Span<MetascriptValue> items = fieldVal.listView();
-            entry.hulls.clear();
-            entry.hulls.resize(items.size());
-            for(usize hi = 0u; hi < items.size(); ++hi){
-                if(!BuildCookHullFromMapValue(file, items[hi], s_CompoundHullDiagnosticPrefix, true, entry.hulls[hi]))
+    if(!value.forEachMapEntry(
+        lambda[
+            const file, mut entry, mut hasHullsList, mut srcOpts,
+            mut vertices, mut indices, mut vhacdParams, mut hasAnyVhacdField
+        ](const StringView key, const MetascriptValue fieldVal) -> b8{
+            if(key == "hulls"){
+                hasHullsList = true;
+                if(!fieldVal.isList() || fieldVal.listView().empty()){
+                    error("{} '{}': field 'hulls' must be a non-empty list of hull maps", s_CompoundHullDiagnosticPrefix, PathToString(file));
                     return false;
+                }
+                const Span<MetascriptValue> items = fieldVal.listView();
+                entry.hulls.clear();
+                entry.hulls.resize(items.size());
+                for(usize hi = 0u; hi < items.size(); ++hi){
+                    if(!BuildCookHullFromMapValue(file, items[hi], s_CompoundHullDiagnosticPrefix, true, entry.hulls[hi]))
+                        return false;
+                }
+                return true;
             }
-            return true;
+            b8 srcHandled = false;
+            const b8 srcOk = TryReadPhysicsSourceMeshField(file, key, fieldVal, s_CompoundHullDiagnosticPrefix, srcOpts, srcHandled);
+            if(srcHandled)
+                return srcOk;
+            if(key == "vertices")
+                return ReadPhysicsFloat3ArrayValue(file, fieldVal, s_CompoundHullDiagnosticPrefix, key, vertices);
+            if(key == "indices")
+                return ReadPhysicsU32ArrayValue(file, fieldVal, s_CompoundHullDiagnosticPrefix, key, indices);
+            if(key == "vhacd_voxel_resolution"){
+                hasAnyVhacdField = true;
+                return ReadPhysicsU32Value(file, fieldVal, s_CompoundHullDiagnosticPrefix, key, vhacdParams.voxelResolution);
+            }
+            if(key == "vhacd_max_hulls"){
+                hasAnyVhacdField = true;
+                return ReadPhysicsU32Value(file, fieldVal, s_CompoundHullDiagnosticPrefix, key, vhacdParams.maxConvexHulls);
+            }
+            if(key == "vhacd_max_recursion_depth"){
+                hasAnyVhacdField = true;
+                return ReadPhysicsU32Value(file, fieldVal, s_CompoundHullDiagnosticPrefix, key, vhacdParams.maxRecursionDepth);
+            }
+            if(key == "vhacd_concavity_threshold"){
+                hasAnyVhacdField = true;
+                return ReadPhysicsF32Value(file, fieldVal, s_CompoundHullDiagnosticPrefix, key, vhacdParams.concavityThreshold);
+            }
+            if(key == "vhacd_max_vertices_per_hull"){
+                hasAnyVhacdField = true;
+                return ReadPhysicsU32Value(file, fieldVal, s_CompoundHullDiagnosticPrefix, key, vhacdParams.maxVerticesPerHull);
+            }
+            if(key == "hull_radius"){
+                hasAnyVhacdField = true;
+                return ReadPhysicsF32Value(file, fieldVal, s_CompoundHullDiagnosticPrefix, key, vhacdParams.hullRadius);
+            }
+            if(key == "vhacd_min_volume_ratio"){
+                hasAnyVhacdField = true;
+                return ReadPhysicsF32Value(file, fieldVal, s_CompoundHullDiagnosticPrefix, key, vhacdParams.minVolumeRatio);
+            }
+            if(key == "vhacd_enable_arbitrary_planes"){
+                hasAnyVhacdField = true;
+                return ReadPhysicsBoolValue(file, fieldVal, s_CompoundHullDiagnosticPrefix, key, vhacdParams.enableArbitraryPlanes);
+            }
+            if(key == "vhacd_enable_hull_merging"){
+                hasAnyVhacdField = true;
+                return ReadPhysicsBoolValue(file, fieldVal, s_CompoundHullDiagnosticPrefix, key, vhacdParams.enableHullMerging);
+            }
+            if(key == "vhacd_merge_volume_tolerance"){
+                hasAnyVhacdField = true;
+                return ReadPhysicsF32Value(file, fieldVal, s_CompoundHullDiagnosticPrefix, key, vhacdParams.mergeVolumeTolerance);
+            }
+            error("{} '{}': unsupported asset field '{}'", s_CompoundHullDiagnosticPrefix, PathToString(file), key);
+            return false;
         }
-        b8 srcHandled = false;
-        const b8 srcOk = TryReadPhysicsSourceMeshField(file, key, fieldVal, s_CompoundHullDiagnosticPrefix, srcOpts, srcHandled);
-        if(srcHandled)
-            return srcOk;
-        if(key == "vertices")
-            return ReadPhysicsFloat3ArrayValue(file, fieldVal, s_CompoundHullDiagnosticPrefix, key, vertices);
-        if(key == "indices")
-            return ReadPhysicsU32ArrayValue(file, fieldVal, s_CompoundHullDiagnosticPrefix, key, indices);
-        if(key == "vhacd_voxel_resolution"){
-            hasAnyVhacdField = true;
-            return ReadPhysicsU32Value(file, fieldVal, s_CompoundHullDiagnosticPrefix, key, vhacdParams.voxelResolution);
-        }
-        if(key == "vhacd_max_hulls"){
-            hasAnyVhacdField = true;
-            return ReadPhysicsU32Value(file, fieldVal, s_CompoundHullDiagnosticPrefix, key, vhacdParams.maxConvexHulls);
-        }
-        if(key == "vhacd_max_recursion_depth"){
-            hasAnyVhacdField = true;
-            return ReadPhysicsU32Value(file, fieldVal, s_CompoundHullDiagnosticPrefix, key, vhacdParams.maxRecursionDepth);
-        }
-        if(key == "vhacd_concavity_threshold"){
-            hasAnyVhacdField = true;
-            return ReadPhysicsF32Value(file, fieldVal, s_CompoundHullDiagnosticPrefix, key, vhacdParams.concavityThreshold);
-        }
-        if(key == "vhacd_max_vertices_per_hull"){
-            hasAnyVhacdField = true;
-            return ReadPhysicsU32Value(file, fieldVal, s_CompoundHullDiagnosticPrefix, key, vhacdParams.maxVerticesPerHull);
-        }
-        if(key == "hull_radius"){
-            hasAnyVhacdField = true;
-            return ReadPhysicsF32Value(file, fieldVal, s_CompoundHullDiagnosticPrefix, key, vhacdParams.hullRadius);
-        }
-        if(key == "vhacd_min_volume_ratio"){
-            hasAnyVhacdField = true;
-            return ReadPhysicsF32Value(file, fieldVal, s_CompoundHullDiagnosticPrefix, key, vhacdParams.minVolumeRatio);
-        }
-        if(key == "vhacd_enable_arbitrary_planes"){
-            hasAnyVhacdField = true;
-            return ReadPhysicsBoolValue(file, fieldVal, s_CompoundHullDiagnosticPrefix, key, vhacdParams.enableArbitraryPlanes);
-        }
-        if(key == "vhacd_enable_hull_merging"){
-            hasAnyVhacdField = true;
-            return ReadPhysicsBoolValue(file, fieldVal, s_CompoundHullDiagnosticPrefix, key, vhacdParams.enableHullMerging);
-        }
-        if(key == "vhacd_merge_volume_tolerance"){
-            hasAnyVhacdField = true;
-            return ReadPhysicsF32Value(file, fieldVal, s_CompoundHullDiagnosticPrefix, key, vhacdParams.mergeVolumeTolerance);
-        }
-        error("{} '{}': unsupported asset field '{}'", s_CompoundHullDiagnosticPrefix, PathToString(file), key);
-        return false;
-    }
     ))
         return MakeUnexpected(Failure());
 
@@ -621,35 +623,36 @@ b8 BuildCookMeshShapeFromMapValue(const Path file, const MetascriptValue mapVal,
     b8 hasExplicitTriMatIndices = false;
     Vector<u32> triUserData;
 
-    if(!mapVal.forEachMapEntry(lambda[
-        const file, const prefix, mut srcOpts,
-        mut vertices, mut indices, mut skinRadius, mut sidedness,
-        mut materials, mut triMaterialIndices, mut hasExplicitTriMatIndices, mut triUserData
-    ](const StringView key, const MetascriptValue fieldVal) -> b8{
-        b8 srcHandled = false;
-        if(!TryReadPhysicsSourceMeshField(file, key, fieldVal, prefix, srcOpts, srcHandled))
+    if(!mapVal.forEachMapEntry(
+        lambda[
+            const file, const prefix, mut srcOpts,
+            mut vertices, mut indices, mut skinRadius, mut sidedness,
+            mut materials, mut triMaterialIndices, mut hasExplicitTriMatIndices, mut triUserData
+        ](const StringView key, const MetascriptValue fieldVal) -> b8{
+            b8 srcHandled = false;
+            if(!TryReadPhysicsSourceMeshField(file, key, fieldVal, prefix, srcOpts, srcHandled))
+                return false;
+            if(srcHandled)
+                return true;
+            if(key == "vertices")
+                return ReadPhysicsFloat3ArrayValue(file, fieldVal, prefix, key, vertices);
+            if(key == "indices")
+                return ReadPhysicsU32ArrayValue(file, fieldVal, prefix, key, indices);
+            if(key == "skin_radius")
+                return ReadPhysicsF32Value(file, fieldVal, prefix, key, skinRadius);
+            if(key == "sidedness")
+                return ParseSidednessField(file, fieldVal, prefix, sidedness);
+            if(key == "materials")
+                return ParsePhysicsMaterialListWithSources(file, fieldVal, prefix, "materials", materials);
+            if(key == "triangle_material_indices"){
+                hasExplicitTriMatIndices = true;
+                return ReadPhysicsU16ArrayValue(file, fieldVal, prefix, key, triMaterialIndices);
+            }
+            if(key == "triangle_user_data")
+                return ReadPhysicsU32ArrayValue(file, fieldVal, prefix, key, triUserData);
+            error("{} '{}': unsupported asset field '{}'", prefix, PathToString(file), key);
             return false;
-        if(srcHandled)
-            return true;
-        if(key == "vertices")
-            return ReadPhysicsFloat3ArrayValue(file, fieldVal, prefix, key, vertices);
-        if(key == "indices")
-            return ReadPhysicsU32ArrayValue(file, fieldVal, prefix, key, indices);
-        if(key == "skin_radius")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, skinRadius);
-        if(key == "sidedness")
-            return ParseSidednessField(file, fieldVal, prefix, sidedness);
-        if(key == "materials")
-            return ParsePhysicsMaterialListWithSources(file, fieldVal, prefix, "materials", materials);
-        if(key == "triangle_material_indices"){
-            hasExplicitTriMatIndices = true;
-            return ReadPhysicsU16ArrayValue(file, fieldVal, prefix, key, triMaterialIndices);
         }
-        if(key == "triangle_user_data")
-            return ReadPhysicsU32ArrayValue(file, fieldVal, prefix, key, triUserData);
-        error("{} '{}': unsupported asset field '{}'", prefix, PathToString(file), key);
-        return false;
-    }
     ))
         return false;
 
@@ -724,48 +727,49 @@ b8 BuildCookHeightfieldFromMapValue(const Path file, const MetascriptValue mapVa
     Vector<u16> cellMaterialIndices;
     Vector<u8> cellHoles;
 
-    if(!mapVal.forEachMapEntry(lambda[
-        const file, const prefix, mut cols, mut rows, mut hasCols, mut hasRows, mut heights, mut hasHeights,
-        mut hasSourceHeightmap, mut sourceHeightmap, mut scale, mut origin, mut thickness, mut flipDiagonal,
-        mut materials, mut cellMaterialIndices
-    ](const StringView key, const MetascriptValue fieldVal) -> b8{
-        if(key == "cols"){
-            hasCols = true;
-            return ReadPhysicsU32Value(file, fieldVal, prefix, key, cols);
+    if(!mapVal.forEachMapEntry(
+        lambda[
+            const file, const prefix, mut cols, mut rows, mut hasCols, mut hasRows, mut heights, mut hasHeights,
+            mut hasSourceHeightmap, mut sourceHeightmap, mut scale, mut origin, mut thickness, mut flipDiagonal,
+            mut materials, mut cellMaterialIndices
+        ](const StringView key, const MetascriptValue fieldVal) -> b8{
+            if(key == "cols"){
+                hasCols = true;
+                return ReadPhysicsU32Value(file, fieldVal, prefix, key, cols);
+            }
+            if(key == "rows"){
+                hasRows = true;
+                return ReadPhysicsU32Value(file, fieldVal, prefix, key, rows);
+            }
+            if(key == "heights"){
+                hasHeights = true;
+                return ReadPhysicsF32ArrayValue(file, fieldVal, prefix, key, true, heights);
+            }
+            if(key == "source_heightmap"){
+                const Expected<StringView> srcRes = ReadPhysicsStringValue(file, fieldVal, prefix, key);
+                if(!srcRes.has_value())
+                    return false;
+                sourceHeightmap = srcRes.value();
+                hasSourceHeightmap = true;
+                return true;
+            }
+            if(key == "scale")
+                return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, scale);
+            if(key == "origin")
+                return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, origin);
+            if(key == "thickness")
+                return ReadPhysicsF32Value(file, fieldVal, prefix, key, thickness);
+            if(key == "flip_diagonal")
+                return ReadPhysicsBoolValue(file, fieldVal, prefix, key, flipDiagonal);
+            if(key == "cell_holes")
+                return true;
+            if(key == "materials")
+                return ParsePhysicsMaterialListWithSources(file, fieldVal, prefix, "materials", materials);
+            if(key == "cell_material_indices")
+                return ReadPhysicsU16ArrayValue(file, fieldVal, prefix, key, cellMaterialIndices);
+            error("{} '{}': unsupported asset field '{}'", prefix, PathToString(file), key);
+            return false;
         }
-        if(key == "rows"){
-            hasRows = true;
-            return ReadPhysicsU32Value(file, fieldVal, prefix, key, rows);
-        }
-        if(key == "heights"){
-            hasHeights = true;
-            return ReadPhysicsF32ArrayValue(file, fieldVal, prefix, key, true, heights);
-        }
-        if(key == "source_heightmap"){
-            const Expected<StringView> srcRes = ReadPhysicsStringValue(file, fieldVal, prefix, key);
-            if(!srcRes.has_value())
-                return false;
-            sourceHeightmap = srcRes.value();
-            hasSourceHeightmap = true;
-            return true;
-        }
-        if(key == "scale")
-            return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, scale);
-        if(key == "origin")
-            return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, origin);
-        if(key == "thickness")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, thickness);
-        if(key == "flip_diagonal")
-            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, flipDiagonal);
-        if(key == "cell_holes")
-            return true;
-        if(key == "materials")
-            return ParsePhysicsMaterialListWithSources(file, fieldVal, prefix, "materials", materials);
-        if(key == "cell_material_indices")
-            return ReadPhysicsU16ArrayValue(file, fieldVal, prefix, key, cellMaterialIndices);
-        error("{} '{}': unsupported asset field '{}'", prefix, PathToString(file), key);
-        return false;
-    }
     ))
         return false;
 
@@ -862,60 +866,61 @@ b8 BuildCookSdfShapeFromMapValue(const Path file, const MetascriptValue mapVal, 
     Vector<f32x4> vertices;
     Vector<u32> indices;
 
-    if(!mapVal.forEachMapEntry(lambda[
-        const file, const prefix, mut dimX, mut dimY, mut dimZ, mut hasDims,
-        mut boundsMin, mut boundsMax, mut hasBoundsMin, mut hasBoundsMax,
-        mut distances, mut hasDistances, mut padding, mut hasPadding,
-        mut margin, mut isClosed, mut hasIsClosed, mut sidedness,
-        mut srcOpts, mut vertices, mut indices
-    ](const StringView key, const MetascriptValue fieldVal) -> b8{
-        if(key == "dim_x"){
-            hasDims = true;
-            return ReadPhysicsU32Value(file, fieldVal, prefix, key, dimX);
+    if(!mapVal.forEachMapEntry(
+        lambda[
+            const file, const prefix, mut dimX, mut dimY, mut dimZ, mut hasDims,
+            mut boundsMin, mut boundsMax, mut hasBoundsMin, mut hasBoundsMax,
+            mut distances, mut hasDistances, mut padding, mut hasPadding,
+            mut margin, mut isClosed, mut hasIsClosed, mut sidedness,
+            mut srcOpts, mut vertices, mut indices
+        ](const StringView key, const MetascriptValue fieldVal) -> b8{
+            if(key == "dim_x"){
+                hasDims = true;
+                return ReadPhysicsU32Value(file, fieldVal, prefix, key, dimX);
+            }
+            if(key == "dim_y"){
+                hasDims = true;
+                return ReadPhysicsU32Value(file, fieldVal, prefix, key, dimY);
+            }
+            if(key == "dim_z"){
+                hasDims = true;
+                return ReadPhysicsU32Value(file, fieldVal, prefix, key, dimZ);
+            }
+            if(key == "bounds_min"){
+                hasBoundsMin = true;
+                return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, boundsMin);
+            }
+            if(key == "bounds_max"){
+                hasBoundsMax = true;
+                return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, boundsMax);
+            }
+            if(key == "distances"){
+                hasDistances = true;
+                return ReadPhysicsF32ArrayValue(file, fieldVal, prefix, key, false, distances);
+            }
+            if(key == "padding"){
+                hasPadding = true;
+                return ReadPhysicsF32Value(file, fieldVal, prefix, key, padding);
+            }
+            if(key == "margin")
+                return ReadPhysicsF32Value(file, fieldVal, prefix, key, margin);
+            if(key == "is_closed"){
+                hasIsClosed = true;
+                return ReadPhysicsBoolValue(file, fieldVal, prefix, key, isClosed);
+            }
+            if(key == "sidedness")
+                return ParseSidednessField(file, fieldVal, prefix, sidedness);
+            b8 srcHandled = false;
+            const b8 srcOk = TryReadPhysicsSourceMeshField(file, key, fieldVal, prefix, srcOpts, srcHandled);
+            if(srcHandled)
+                return srcOk;
+            if(key == "vertices")
+                return ReadPhysicsFloat3ArrayValue(file, fieldVal, prefix, key, vertices);
+            if(key == "indices")
+                return ReadPhysicsU32ArrayValue(file, fieldVal, prefix, key, indices);
+            error("{} '{}': unsupported asset field '{}'", prefix, PathToString(file), key);
+            return false;
         }
-        if(key == "dim_y"){
-            hasDims = true;
-            return ReadPhysicsU32Value(file, fieldVal, prefix, key, dimY);
-        }
-        if(key == "dim_z"){
-            hasDims = true;
-            return ReadPhysicsU32Value(file, fieldVal, prefix, key, dimZ);
-        }
-        if(key == "bounds_min"){
-            hasBoundsMin = true;
-            return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, boundsMin);
-        }
-        if(key == "bounds_max"){
-            hasBoundsMax = true;
-            return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, boundsMax);
-        }
-        if(key == "distances"){
-            hasDistances = true;
-            return ReadPhysicsF32ArrayValue(file, fieldVal, prefix, key, false, distances);
-        }
-        if(key == "padding"){
-            hasPadding = true;
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, padding);
-        }
-        if(key == "margin")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, margin);
-        if(key == "is_closed"){
-            hasIsClosed = true;
-            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, isClosed);
-        }
-        if(key == "sidedness")
-            return ParseSidednessField(file, fieldVal, prefix, sidedness);
-        b8 srcHandled = false;
-        const b8 srcOk = TryReadPhysicsSourceMeshField(file, key, fieldVal, prefix, srcOpts, srcHandled);
-        if(srcHandled)
-            return srcOk;
-        if(key == "vertices")
-            return ReadPhysicsFloat3ArrayValue(file, fieldVal, prefix, key, vertices);
-        if(key == "indices")
-            return ReadPhysicsU32ArrayValue(file, fieldVal, prefix, key, indices);
-        error("{} '{}': unsupported asset field '{}'", prefix, PathToString(file), key);
-        return false;
-    }
     ))
         return false;
 
@@ -1022,40 +1027,41 @@ b8 BuildCookChainShapeFromMapValue(const Path file, const MetascriptValue mapVal
     VectorSingle ghostEnd(0.0f);
     b8 hasGhostEnd = false;
 
-    if(!mapVal.forEachMapEntry(lambda[
-        const file, const prefix, mut points, mut radius, mut isLoop,
-        mut defaultMat, mut materials, mut segMatIndices,
-        mut ghostStart, mut hasGhostStart, mut ghostEnd, mut hasGhostEnd
-    ](const StringView key, const MetascriptValue fieldVal) -> b8{
-        if(key == "points")
-            return ReadPhysicsFloat3ArrayValue(file, fieldVal, prefix, key, points);
-        if(key == "radius")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, radius);
-        if(key == "is_loop")
-            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, isLoop);
-        if(key == "material")
-            return ParseSurfaceMaterialWithSourceMap(file, fieldVal, prefix, "material", defaultMat);
-        if(key == "materials")
-            return ParsePhysicsMaterialListWithSources(file, fieldVal, prefix, "materials", materials);
-        if(key == "segment_material_indices")
-            return ReadPhysicsU16ArrayValue(file, fieldVal, prefix, key, segMatIndices);
-        if(key == "ghost_start"){
-            if(!DecodePhysicsFloat3Value(file, fieldVal, prefix, key, ghostStart))
-                return false;
-            ghostStart = VectorSetW(ghostStart, 0.0f);
-            hasGhostStart = true;
-            return true;
+    if(!mapVal.forEachMapEntry(
+        lambda[
+            const file, const prefix, mut points, mut radius, mut isLoop,
+            mut defaultMat, mut materials, mut segMatIndices,
+            mut ghostStart, mut hasGhostStart, mut ghostEnd, mut hasGhostEnd
+        ](const StringView key, const MetascriptValue fieldVal) -> b8{
+            if(key == "points")
+                return ReadPhysicsFloat3ArrayValue(file, fieldVal, prefix, key, points);
+            if(key == "radius")
+                return ReadPhysicsF32Value(file, fieldVal, prefix, key, radius);
+            if(key == "is_loop")
+                return ReadPhysicsBoolValue(file, fieldVal, prefix, key, isLoop);
+            if(key == "material")
+                return ParseSurfaceMaterialWithSourceMap(file, fieldVal, prefix, "material", defaultMat);
+            if(key == "materials")
+                return ParsePhysicsMaterialListWithSources(file, fieldVal, prefix, "materials", materials);
+            if(key == "segment_material_indices")
+                return ReadPhysicsU16ArrayValue(file, fieldVal, prefix, key, segMatIndices);
+            if(key == "ghost_start"){
+                if(!DecodePhysicsFloat3Value(file, fieldVal, prefix, key, ghostStart))
+                    return false;
+                ghostStart = VectorSetW(ghostStart, 0.0f);
+                hasGhostStart = true;
+                return true;
+            }
+            if(key == "ghost_end"){
+                if(!DecodePhysicsFloat3Value(file, fieldVal, prefix, key, ghostEnd))
+                    return false;
+                ghostEnd = VectorSetW(ghostEnd, 0.0f);
+                hasGhostEnd = true;
+                return true;
+            }
+            error("{} '{}': unsupported asset field '{}'", prefix, PathToString(file), key);
+            return false;
         }
-        if(key == "ghost_end"){
-            if(!DecodePhysicsFloat3Value(file, fieldVal, prefix, key, ghostEnd))
-                return false;
-            ghostEnd = VectorSetW(ghostEnd, 0.0f);
-            hasGhostEnd = true;
-            return true;
-        }
-        error("{} '{}': unsupported asset field '{}'", prefix, PathToString(file), key);
-        return false;
-    }
     ))
         return false;
 
@@ -1203,19 +1209,20 @@ b8 PopulateCompoundChildLeafFromMap(const Path file, const MetascriptValue geomM
             VectorSingle boxRot(0.0f, 0.0f, 0.0f, 1.0f);
             u32 boxRotCount = 0u;
             f32 skinRadius = 0.0f;
-            if(!geomMap.forEachMapEntry(lambda[
-                const file, const prefix, mut halfExtents, mut boxRot, mut boxRotCount, mut skinRadius
-            ](const StringView key, const MetascriptValue fieldVal) -> b8{
-                if(key == "half_extents")
-                    return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, halfExtents);
-                if(key == "skin_radius")
-                    return ReadPhysicsF32Value(file, fieldVal, prefix, key, skinRadius);
-                b8 rotOk = false;
-                if(TryReadPhysicsRotationField(file, key, fieldVal, prefix, "box_rotation", "box_rotation_euler", "box_rotation_euler_degrees", boxRotCount, boxRot, rotOk))
-                    return rotOk;
-                error("{} '{}': unsupported box child field '{}'", prefix, PathToString(file), key);
-                return false;
-            }
+            if(!geomMap.forEachMapEntry(
+                lambda[
+                    const file, const prefix, mut halfExtents, mut boxRot, mut boxRotCount, mut skinRadius
+                ](const StringView key, const MetascriptValue fieldVal) -> b8{
+                    if(key == "half_extents")
+                        return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, halfExtents);
+                    if(key == "skin_radius")
+                        return ReadPhysicsF32Value(file, fieldVal, prefix, key, skinRadius);
+                    b8 rotOk = false;
+                    if(TryReadPhysicsRotationField(file, key, fieldVal, prefix, "box_rotation", "box_rotation_euler", "box_rotation_euler_degrees", boxRotCount, boxRot, rotOk))
+                        return rotOk;
+                    error("{} '{}': unsupported box child field '{}'", prefix, PathToString(file), key);
+                    return false;
+                }
             ))
                 return false;
             if(!ConstructCookBoxHull(file, prefix, halfExtents, boxRot, skinRadius, "invalid box child dimensions", hull))
@@ -1284,51 +1291,52 @@ b8 PopulateCompoundChildLeafFromMap(const Path file, const MetascriptValue geomM
     else if(leafType == ShapeType::Capsule)
         radius = 0.25f;
 
-    if(!geomMap.forEachMapEntry(lambda[
-        const file, const prefix,
-        mut center, mut center1, mut center2, mut point1, mut point2, mut normal, mut planeHalfExtent,
-        mut radius, mut radius1, mut radius2, mut halfHeight, mut convexRadius, mut offset
-    ](const StringView key, const MetascriptValue fieldVal) -> b8{
-        if(key == "center")
-            return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, center);
-        if(key == "center1")
-            return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, center1);
-        if(key == "center2")
-            return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, center2);
-        if(key == "point1")
-            return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, point1);
-        if(key == "point2")
-            return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, point2);
-        if(key == "normal")
-            return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, normal);
-        if(key == "half_extent"){
-            if(!fieldVal.isList() || fieldVal.listView().size() != 2u){
-                error("{} '{}': field 'half_extent' must be [hx, hz]", prefix, PathToString(file));
-                return false;
+    if(!geomMap.forEachMapEntry(
+        lambda[
+            const file, const prefix,
+            mut center, mut center1, mut center2, mut point1, mut point2, mut normal, mut planeHalfExtent,
+            mut radius, mut radius1, mut radius2, mut halfHeight, mut convexRadius, mut offset
+        ](const StringView key, const MetascriptValue fieldVal) -> b8{
+            if(key == "center")
+                return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, center);
+            if(key == "center1")
+                return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, center1);
+            if(key == "center2")
+                return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, center2);
+            if(key == "point1")
+                return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, point1);
+            if(key == "point2")
+                return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, point2);
+            if(key == "normal")
+                return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, normal);
+            if(key == "half_extent"){
+                if(!fieldVal.isList() || fieldVal.listView().size() != 2u){
+                    error("{} '{}': field 'half_extent' must be [hx, hz]", prefix, PathToString(file));
+                    return false;
+                }
+                const Span<MetascriptValue> items = fieldVal.listView();
+                const Expected<f32> hx = ReadMetadataFiniteF32Value(file, items[0u], prefix, key);
+                const Expected<f32> hz = ReadMetadataFiniteF32Value(file, items[1u], prefix, key);
+                if(!hx.has_value() || !hz.has_value())
+                    return false;
+                planeHalfExtent = VectorSingle(hx.value(), 0.0f, hz.value(), 0.0f);
+                return true;
             }
-            const Span<MetascriptValue> items = fieldVal.listView();
-            const Expected<f32> hx = ReadMetadataFiniteF32Value(file, items[0u], prefix, key);
-            const Expected<f32> hz = ReadMetadataFiniteF32Value(file, items[1u], prefix, key);
-            if(!hx.has_value() || !hz.has_value())
-                return false;
-            planeHalfExtent = VectorSingle(hx.value(), 0.0f, hz.value(), 0.0f);
-            return true;
+            if(key == "radius")
+                return ReadPhysicsF32Value(file, fieldVal, prefix, key, radius);
+            if(key == "radius1")
+                return ReadPhysicsF32Value(file, fieldVal, prefix, key, radius1);
+            if(key == "radius2")
+                return ReadPhysicsF32Value(file, fieldVal, prefix, key, radius2);
+            if(key == "half_height")
+                return ReadPhysicsF32Value(file, fieldVal, prefix, key, halfHeight);
+            if(key == "convex_radius")
+                return ReadPhysicsF32Value(file, fieldVal, prefix, key, convexRadius);
+            if(key == "offset")
+                return ReadPhysicsF32Value(file, fieldVal, prefix, key, offset);
+            error("{} '{}': unsupported primitive child field '{}'", prefix, PathToString(file), key);
+            return false;
         }
-        if(key == "radius")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, radius);
-        if(key == "radius1")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, radius1);
-        if(key == "radius2")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, radius2);
-        if(key == "half_height")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, halfHeight);
-        if(key == "convex_radius")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, convexRadius);
-        if(key == "offset")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, offset);
-        error("{} '{}': unsupported primitive child field '{}'", prefix, PathToString(file), key);
-        return false;
-    }
     ))
         return false;
 

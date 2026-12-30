@@ -174,32 +174,33 @@ b8 ParseRigRagdollBoneMap(const Path file, const MetascriptValue mapVal, const S
                 }
                 RagdollExtraShapeDef ex;
                 u32 rotFieldCount = 0u;
-                if(!items[ei].forEachMapEntry(lambda[const file, const prefix, mut ex, mut rotFieldCount](const StringView eKey, const MetascriptValue eVal) -> b8{
-                    b8 handled = false;
-                    VectorSingle bhe(ex.boxHalfExtents);
-                    if(!ApplyRigRagdollShapeField(file, eKey, eVal, prefix, ex.shapeType, ex.capsule, ex.sphere, bhe, ex.hullVertices, ex.hullRadius, ex.shapeDef, handled))
-                        return false;
-                    if(handled){
-                        ex.boxHalfExtents = f32x4(bhe, 0.0f);
-                        return true;
-                    }
-                    if(eKey == "local_offset"){
-                        const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, eVal, prefix, eKey, 0.0f);
-                        if(!v.has_value())
+                if(!items[ei].forEachMapEntry(
+                    lambda[const file, const prefix, mut ex, mut rotFieldCount](const StringView eKey, const MetascriptValue eVal) -> b8{
+                        b8 handled = false;
+                        VectorSingle bhe(ex.boxHalfExtents);
+                        if(!ApplyRigRagdollShapeField(file, eKey, eVal, prefix, ex.shapeType, ex.capsule, ex.sphere, bhe, ex.hullVertices, ex.hullRadius, ex.shapeDef, handled))
                             return false;
-                        ex.localOffset = v.value();
-                        return true;
+                        if(handled){
+                            ex.boxHalfExtents = f32x4(bhe, 0.0f);
+                            return true;
+                        }
+                        if(eKey == "local_offset"){
+                            const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, eVal, prefix, eKey, 0.0f);
+                            if(!v.has_value())
+                                return false;
+                            ex.localOffset = v.value();
+                            return true;
+                        }
+                        VectorSingle q(0.0f, 0.0f, 0.0f, 1.0f);
+                        b8 rotOk = false;
+                        if(TryReadPhysicsRotationField(file, eKey, eVal, prefix, "local_rotation", "local_rotation_euler", "local_rotation_euler_degrees", rotFieldCount, q, rotOk)){
+                            if(rotOk)
+                                ex.localRotation = f32x4(q);
+                            return rotOk;
+                        }
+                        error("{} '{}': unsupported extra shape field '{}'", prefix, PathToString(file), eKey);
+                        return false;
                     }
-                    VectorSingle q(0.0f, 0.0f, 0.0f, 1.0f);
-                    b8 rotOk = false;
-                    if(TryReadPhysicsRotationField(file, eKey, eVal, prefix, "local_rotation", "local_rotation_euler", "local_rotation_euler_degrees", rotFieldCount, q, rotOk)){
-                        if(rotOk)
-                            ex.localRotation = f32x4(q);
-                        return rotOk;
-                    }
-                    error("{} '{}': unsupported extra shape field '{}'", prefix, PathToString(file), eKey);
-                    return false;
-                }
                 ))
                     return false;
                 outBone.extraShapes.push_back(ex);
@@ -427,32 +428,33 @@ b8 ParseRigRagdollDataFromMapWithExtra(const Path file, const MetascriptValue ma
             skelInputs[ji].localBindPose = skel.joints[ji].localBindPose;
         }
         if(overridesOpt.has_value()){
-            if(!overridesOpt.value().forEachMapEntry(lambda[const file, const prefix, const skel, mut skelInputs](const StringView jKey, const MetascriptValue jVal) -> b8{
-                usize ji = 0u;
-                if(!ResolveSkeletonJointOverrideIndex(file, prefix, jKey, jVal, skel, ji))
-                    return false;
-                mut RagdollSkeletonJointInput inp = skelInputs[ji];
-                return jVal.forEachMapEntry(lambda[const file, const prefix, mut inp](const StringView oKey, const MetascriptValue oVal) -> b8{
-                    if(oKey == "capsule_radius")
-                        return ReadPhysicsF32Value(file, oVal, prefix, oKey, inp.capsuleRadius);
-                    if(oKey == "density")
-                        return ReadPhysicsF32Value(file, oVal, prefix, oKey, inp.density);
-                    if(oKey == "swing_limit")
-                        return ReadPhysicsF32Value(file, oVal, prefix, oKey, inp.swingLimit);
-                    if(oKey == "twist_min")
-                        return ReadPhysicsF32Value(file, oVal, prefix, oKey, inp.twistMin);
-                    if(oKey == "twist_max")
-                        return ReadPhysicsF32Value(file, oVal, prefix, oKey, inp.twistMax);
-                    if(oKey == "motor_max_torque")
-                        return ReadPhysicsF32Value(file, oVal, prefix, oKey, inp.motorMaxTorque);
-                    if(oKey == "motor_hertz")
-                        return ReadPhysicsF32Value(file, oVal, prefix, oKey, inp.motorHertz);
-                    if(oKey == "motor_damping")
-                        return ReadPhysicsF32Value(file, oVal, prefix, oKey, inp.motorDamping);
-                    error("{} '{}': unsupported ragdoll joint override field '{}'", prefix, PathToString(file), oKey);
-                    return false;
-                });
-            }
+            if(!overridesOpt.value().forEachMapEntry(
+                lambda[const file, const prefix, const skel, mut skelInputs](const StringView jKey, const MetascriptValue jVal) -> b8{
+                    usize ji = 0u;
+                    if(!ResolveSkeletonJointOverrideIndex(file, prefix, jKey, jVal, skel, ji))
+                        return false;
+                    mut RagdollSkeletonJointInput inp = skelInputs[ji];
+                    return jVal.forEachMapEntry(lambda[const file, const prefix, mut inp](const StringView oKey, const MetascriptValue oVal) -> b8{
+                        if(oKey == "capsule_radius")
+                            return ReadPhysicsF32Value(file, oVal, prefix, oKey, inp.capsuleRadius);
+                        if(oKey == "density")
+                            return ReadPhysicsF32Value(file, oVal, prefix, oKey, inp.density);
+                        if(oKey == "swing_limit")
+                            return ReadPhysicsF32Value(file, oVal, prefix, oKey, inp.swingLimit);
+                        if(oKey == "twist_min")
+                            return ReadPhysicsF32Value(file, oVal, prefix, oKey, inp.twistMin);
+                        if(oKey == "twist_max")
+                            return ReadPhysicsF32Value(file, oVal, prefix, oKey, inp.twistMax);
+                        if(oKey == "motor_max_torque")
+                            return ReadPhysicsF32Value(file, oVal, prefix, oKey, inp.motorMaxTorque);
+                        if(oKey == "motor_hertz")
+                            return ReadPhysicsF32Value(file, oVal, prefix, oKey, inp.motorHertz);
+                        if(oKey == "motor_damping")
+                            return ReadPhysicsF32Value(file, oVal, prefix, oKey, inp.motorDamping);
+                        error("{} '{}': unsupported ragdoll joint override field '{}'", prefix, PathToString(file), oKey);
+                        return false;
+                    });
+                }
             ))
                 return false;
         }

@@ -416,46 +416,47 @@ Expected<MaterialInstanceComponentCookEntry> ParseMaterialInstanceComponentCookM
         }
         const String fileText = PathToString(file);
         const StringView fileTextRef = fileText;
-        if(!overridesField.value().forEachMapEntry(lambda[const fileTextRef, mut entry](const StringView paramKey, const MetascriptValue paramValue) -> b8{
-            const StringView trimmedKey = TrimView(paramKey);
-            if(trimmedKey.empty() || trimmedKey != paramKey){
-                error("{} '{}': override key '{}' must not be empty or padded", s_MaterialInstanceComponentDiagnosticPrefix, fileTextRef, paramKey);
-                return false;
+        if(!overridesField.value().forEachMapEntry(
+            lambda[const fileTextRef, mut entry](const StringView paramKey, const MetascriptValue paramValue) -> b8{
+                const StringView trimmedKey = TrimView(paramKey);
+                if(trimmedKey.empty() || trimmedKey != paramKey){
+                    error("{} '{}': override key '{}' must not be empty or padded", s_MaterialInstanceComponentDiagnosticPrefix, fileTextRef, paramKey);
+                    return false;
+                }
+                const usize dotIndex = trimmedKey.find('.');
+                if(dotIndex == 0u || dotIndex + 1u >= trimmedKey.size() || trimmedKey.find('.', dotIndex + 1u) < trimmedKey.size()){
+                    error("{} '{}': override key '{}' must use block.field form", s_MaterialInstanceComponentDiagnosticPrefix, fileTextRef, paramKey);
+                    return false;
+                }
+                const Expected<Name> blockName = ParseName(trimmedKey.substr(0u, dotIndex));
+                const Expected<Name> fieldName = ParseName(trimmedKey.substr(dotIndex + 1u));
+                if(!blockName.has_value() || blockName.value() == s_NameNone || !fieldName.has_value() || fieldName.value() == s_NameNone){
+                    error("{} '{}': override key '{}' is invalid", s_MaterialInstanceComponentDiagnosticPrefix, fileTextRef, paramKey);
+                    return false;
+                }
+                if(!paramValue.isString()){
+                    error("{} '{}': override '{}' value must be a typed value string", s_MaterialInstanceComponentDiagnosticPrefix, fileTextRef, paramKey);
+                    return false;
+                }
+                const Expected<MaterialTypedValueData> typed = ParseMaterialTypedValue(trimmedKey, TrimView(paramValue.asString()));
+                if(!typed.has_value()){
+                    error("{} '{}': override '{}' has invalid typed value '{}'", s_MaterialInstanceComponentDiagnosticPrefix, fileTextRef, paramKey, paramValue.asString());
+                    return false;
+                }
+                const MaterialLayoutFieldType fieldType = MaterialLayoutFieldTypeFromParameterType(cast<MaterialParameterValueType>(typed.value().meta.z), typed.value().meta.w);
+                if(!IsMaterialLayoutNumericFieldType(fieldType)){
+                    error("{} '{}': override '{}' must have a numeric field type", s_MaterialInstanceComponentDiagnosticPrefix, fileTextRef, paramKey);
+                    return false;
+                }
+                MaterialInstanceComponentCookOverride ov;
+                ov.key.assign(trimmedKey);
+                ov.blockName = blockName.value();
+                ov.fieldName = fieldName.value();
+                ov.fieldType = fieldType;
+                ov.value = MaterialTypedValueToLayoutValue(typed.value());
+                entry.pendingOverrides.push_back(ov);
+                return true;
             }
-            const usize dotIndex = trimmedKey.find('.');
-            if(dotIndex == 0u || dotIndex + 1u >= trimmedKey.size() || trimmedKey.find('.', dotIndex + 1u) < trimmedKey.size()){
-                error("{} '{}': override key '{}' must use block.field form", s_MaterialInstanceComponentDiagnosticPrefix, fileTextRef, paramKey);
-                return false;
-            }
-            const Expected<Name> blockName = ParseName(trimmedKey.substr(0u, dotIndex));
-            const Expected<Name> fieldName = ParseName(trimmedKey.substr(dotIndex + 1u));
-            if(!blockName.has_value() || blockName.value() == s_NameNone || !fieldName.has_value() || fieldName.value() == s_NameNone){
-                error("{} '{}': override key '{}' is invalid", s_MaterialInstanceComponentDiagnosticPrefix, fileTextRef, paramKey);
-                return false;
-            }
-            if(!paramValue.isString()){
-                error("{} '{}': override '{}' value must be a typed value string", s_MaterialInstanceComponentDiagnosticPrefix, fileTextRef, paramKey);
-                return false;
-            }
-            const Expected<MaterialTypedValueData> typed = ParseMaterialTypedValue(trimmedKey, TrimView(paramValue.asString()));
-            if(!typed.has_value()){
-                error("{} '{}': override '{}' has invalid typed value '{}'", s_MaterialInstanceComponentDiagnosticPrefix, fileTextRef, paramKey, paramValue.asString());
-                return false;
-            }
-            const MaterialLayoutFieldType fieldType = MaterialLayoutFieldTypeFromParameterType(cast<MaterialParameterValueType>(typed.value().meta.z), typed.value().meta.w);
-            if(!IsMaterialLayoutNumericFieldType(fieldType)){
-                error("{} '{}': override '{}' must have a numeric field type", s_MaterialInstanceComponentDiagnosticPrefix, fileTextRef, paramKey);
-                return false;
-            }
-            MaterialInstanceComponentCookOverride ov;
-            ov.key.assign(trimmedKey);
-            ov.blockName = blockName.value();
-            ov.fieldName = fieldName.value();
-            ov.fieldType = fieldType;
-            ov.value = MaterialTypedValueToLayoutValue(typed.value());
-            entry.pendingOverrides.push_back(ov);
-            return true;
-        }
         ))
             return MakeUnexpected(Failure());
 

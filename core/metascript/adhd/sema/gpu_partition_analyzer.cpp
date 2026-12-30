@@ -3953,6 +3953,7 @@ void GpuPartitionAnalyzer::CollectCppIncludes(TranslationUnit& unit, MetaArena& 
     state.populateCppIncludedAdhdFiles();
 }
 
+
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
@@ -5068,10 +5069,12 @@ template<typename PredT>
         && MethodMatchesImpl(*stmt.resolvedConstructor, symbols, stmt.resolvedConstructor->declaringClass, recurseHelpers, pred, visitedMethods)
     )
         return true;
-    if(recurseHelpers && AnyAggregateConstructor(AggregateDefaultType(stmt), symbols, [&](const MethodDecl& ctor){
-        return MethodMatchesImpl(ctor, symbols, ctor.declaringClass, true, pred, visitedMethods);
-    }
-    ))
+    if(
+        recurseHelpers
+        && AnyAggregateConstructor(AggregateDefaultType(stmt), symbols, [&](const MethodDecl& ctor){
+            return MethodMatchesImpl(ctor, symbols, ctor.declaringClass, true, pred, visitedMethods);
+        })
+    )
         return true;
     if(stmt.initStmt && StmtMatchesImpl(*stmt.initStmt, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
         return true;
@@ -5687,29 +5690,11 @@ b8 GpuPartitionAnalyzer::ContainsGpuHandleFieldWithOptions(const TypeRef& typeRe
 }
 
 b8 GpuPartitionAnalyzer::ContainsGpuHandleField(const TypeRef& typeRef, const SymbolTable& symbols, const b8 writableOnly, const u32 depth)noexcept{
-    return ContainsGpuHandleFieldWithOptions(
-        typeRef,
-        symbols,
-        GpuHandleLeafOptions{
-            .writableOnly = writableOnly,
-            .includePtr = true,
-            .skipConstFields = writableOnly,
-        },
-        depth
-    );
+    return ContainsGpuHandleFieldWithOptions(typeRef, symbols, GpuHandleLeafOptions{ .writableOnly = writableOnly, .includePtr = true, .skipConstFields = writableOnly, }, depth);
 }
 
 b8 GpuPartitionAnalyzer::ContainsGpuBufferOrSpanHandle(const TypeRef& typeRef, const SymbolTable& symbols, const u32 depth)noexcept{
-    return ContainsGpuHandleFieldWithOptions(
-        typeRef,
-        symbols,
-        GpuHandleLeafOptions{
-            .bufferOrSpanOnly = true,
-            .includePtr = false,
-            .skipConstFields = true,
-        },
-        depth
-    );
+    return ContainsGpuHandleFieldWithOptions(typeRef, symbols, GpuHandleLeafOptions{ .bufferOrSpanOnly = true, .includePtr = false, .skipConstFields = true, }, depth);
 }
 
 b8 GpuPartitionAnalyzer::IsGpuHandleStructType(const TypeRef& typeRef, const SymbolTable& symbols)noexcept{

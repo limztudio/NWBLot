@@ -149,7 +149,9 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
     Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> csgCrossings;
 #endif
 #if !NWB_OPTICAL_CSG_CERT_ONLY
-    if(!exterior && !originInAir
+    if(
+        !exterior
+        && !originInAir
 #if NWB_OPTICAL_CSG_FAST || (NWB_RT_CSG_ENABLED && NWB_OPTICAL_DEFERRED_SHADE && NWB_OPTICAL_NO_UNSPECIFIED)
         && !resume.valid
 #endif

@@ -239,12 +239,14 @@ b8 CommandList::addSubmissionObserver(const InplaceFunction<64u, void(QueueSubmi
     };
 
     auto entry = MakeArenaUnique<Observer>(m_context.objectArena, m_context.objectArena, observer);
-    if(!entry || !addSubmissionCallback({
-        .context = entry.get(),
-        .onAccepted = &Observer::Finish,
-        .onDiscarded = [](void* context)noexcept{ Observer::Finish(context, {}); },
-    }
-    ))
+    if(
+        !entry
+        || !addSubmissionCallback({
+            .context = entry.get(),
+            .onAccepted = &Observer::Finish,
+            .onDiscarded = [](void* context)noexcept{ Observer::Finish(context, {}); },
+        })
+    )
         return false;
     if(!entry.release())
         return false;

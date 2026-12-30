@@ -772,23 +772,24 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
         const auto instBlob = rtGraph.copyUploadValue(packedInst);
         if(!vbBlob || !instBlob)
             return DetachDeviceAndFail(gpuScheduler, *device);
-        if(!rtGraph.addUploadBufferTask(
+        if(
+            !rtGraph.addUploadBufferTask(
             Core::GpuTaskDesc().setIdentity(Name("tests/gpu_builtin/rt_upload_vb")).setMarkerLabel(AStringView("Upload RT VB")),
             Core::GpuUploadBufferTaskDesc{
                 .source = *vbBlob,
                 .destination = *vbRes,
                 .destinationOffsetBytes = 0u,
                 .finalState = Core::ResourceStates::AccelStructBuildInput,
-            }
-        ) || !rtGraph.addUploadBufferTask(
+            })
+            || !rtGraph.addUploadBufferTask(
             Core::GpuTaskDesc().setIdentity(Name("tests/gpu_builtin/rt_upload_inst")).setMarkerLabel(AStringView("Upload RT Inst")),
             Core::GpuUploadBufferTaskDesc{
                 .source = *instBlob,
                 .destination = *instBufRes,
                 .destinationOffsetBytes = 0u,
                 .finalState = Core::ResourceStates::AccelStructBuildInput,
-            }
-        ))
+            })
+        )
             return DetachDeviceAndFail(gpuScheduler, *device);
 
         Core::QueueSubmissionToken blasToken;

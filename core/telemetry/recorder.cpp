@@ -26,13 +26,15 @@ namespace __hidden_telemetry_recorder{
 [[nodiscard]] static constexpr u32 ComputeEnabledKindMask(const CaptureOptions& options)noexcept{
     u32 mask = 0u;
     if(options.enabled()){
-        for(const EventKind::Enum kind : {
-            EventKind::TextLog,
-            EventKind::Diagnostic,
-            EventKind::PerfFrame,
-            EventKind::FrameGraphFrame,
-            EventKind::MemoryFrame,
-        }){
+        for(
+            const EventKind::Enum kind : {
+                EventKind::TextLog,
+                EventKind::Diagnostic,
+                EventKind::PerfFrame,
+                EventKind::FrameGraphFrame,
+                EventKind::MemoryFrame,
+            }
+        ){
             if(CaptureAllowsEventKind(options, kind))
                 mask |= (1u << static_cast<u32>(kind));
         }

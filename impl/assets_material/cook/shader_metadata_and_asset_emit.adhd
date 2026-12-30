@@ -174,38 +174,39 @@ b8 ReadMaterialStageShaders(const Path file, const MetascriptValue asset, mut Ma
         return false;
     }
     const borrow auto fileRef = file;
-    if(!field.value().forEachMapEntry(lambda[const fileRef, mut stages](const StringView key, const MetascriptValue value) -> b8{
-        if(!value.isString()){
-            error("Material meta '{}': shader '{}' must be a string", fileRef, key);
-            return false;
+    if(!field.value().forEachMapEntry(
+        lambda[const fileRef, mut stages](const StringView key, const MetascriptValue value) -> b8{
+            if(!value.isString()){
+                error("Material meta '{}': shader '{}' must be a string", fileRef, key);
+                return false;
+            }
+            const StringView path = TrimView(value.asString());
+            if(!HasProjectAssetVirtualRoot(path)){
+                error("Material meta '{}': shader stage '{}' must use the project/ virtual root", fileRef, key);
+                return false;
+            }
+            const Expected<Optional<Name>, NameTextError> keyName = ToName(key);
+            const Expected<Optional<Name>, NameTextError> pathName = ToName(path);
+            if(!keyName.has_value() || !keyName.value().has_value() || !pathName.has_value() || !pathName.value().has_value()){
+                error("Material meta '{}': shader stage entries must not be empty", fileRef);
+                return false;
+            }
+            const ShaderType stage = ShaderTypeFromArchiveStageName(keyName.value().value());
+            const AssetRef<IShader> shader(pathName.value().value());
+            if(stage == ShaderType::Invalid || !shader.valid()){
+                error("Material meta '{}': shader stage entries must not be empty", fileRef);
+                return false;
+            }
+            if(!IsSupportedMaterialShaderStage(stage)){
+                error("Material meta '{}': shader stage '{}' is not supported by the ECS renderer material contract; only 'mesh' and 'ps' are allowed", fileRef, key);
+                return false;
+            }
+            if(!stages.emplace(stage, shader).second){
+                error("Material meta '{}': duplicate shader stage '{}'", fileRef, key);
+                return false;
+            }
+            return true;
         }
-        const StringView path = TrimView(value.asString());
-        if(!HasProjectAssetVirtualRoot(path)){
-            error("Material meta '{}': shader stage '{}' must use the project/ virtual root", fileRef, key);
-            return false;
-        }
-        const Expected<Optional<Name>, NameTextError> keyName = ToName(key);
-        const Expected<Optional<Name>, NameTextError> pathName = ToName(path);
-        if(!keyName.has_value() || !keyName.value().has_value() || !pathName.has_value() || !pathName.value().has_value()){
-            error("Material meta '{}': shader stage entries must not be empty", fileRef);
-            return false;
-        }
-        const ShaderType stage = ShaderTypeFromArchiveStageName(keyName.value().value());
-        const AssetRef<IShader> shader(pathName.value().value());
-        if(stage == ShaderType::Invalid || !shader.valid()){
-            error("Material meta '{}': shader stage entries must not be empty", fileRef);
-            return false;
-        }
-        if(!IsSupportedMaterialShaderStage(stage)){
-            error("Material meta '{}': shader stage '{}' is not supported by the ECS renderer material contract; only 'mesh' and 'ps' are allowed", fileRef, key);
-            return false;
-        }
-        if(!stages.emplace(stage, shader).second){
-            error("Material meta '{}': duplicate shader stage '{}'", fileRef, key);
-            return false;
-        }
-        return true;
-    }
     ))
         return false;
     if(stages.empty()){

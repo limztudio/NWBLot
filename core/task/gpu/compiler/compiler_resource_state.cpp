@@ -397,16 +397,17 @@ struct CrossPacketSeedResult{
                     }
                 }
 
-                if(!resourceHistory.append(TrackedCompiledResourceState{
-                    .resource = use.resource,
-                    .range = (*plannedRange),
-                    .task = taskID,
-                    .state = use.requiredState,
-                    .access = use.access,
-                    .queue = compiledTask.queue,
-                    .readStateSourceIndex = readStateSourceIndex,
-                    .isGraphEntryReadChain = allFragmentsGraphEntryRead,
-                }
+                if(!resourceHistory.append(
+                    TrackedCompiledResourceState{
+                        .resource = use.resource,
+                        .range = (*plannedRange),
+                        .task = taskID,
+                        .state = use.requiredState,
+                        .access = use.access,
+                        .queue = compiledTask.queue,
+                        .readStateSourceIndex = readStateSourceIndex,
+                        .isGraphEntryReadChain = allFragmentsGraphEntryRead,
+                    }
                 ))
                     return false;
                 continue;
@@ -504,7 +505,18 @@ struct CrossPacketSeedResult{
                 });
             }
 
-            if(!resourceHistory.append(TrackedCompiledResourceState{ .resource = use.resource, .range = use.range, .task = taskID, .state = use.requiredState, .access = use.access, .queue = compiledTask.queue, .readStateSourceIndex = readStateSourceIndex, .isGraphEntryReadChain = accelStructGraphEntryRead, }))
+            if(!resourceHistory.append(
+                TrackedCompiledResourceState{
+                    .resource = use.resource,
+                    .range = use.range,
+                    .task = taskID,
+                    .state = use.requiredState,
+                    .access = use.access,
+                    .queue = compiledTask.queue,
+                    .readStateSourceIndex = readStateSourceIndex,
+                    .isGraphEntryReadChain = accelStructGraphEntryRead,
+                }
+            ))
                 return false;
         }
         if(compiledPlan.prologueStateSeeds.size() > s_OffsetMax || compiledPlan.persistentStateQueries.size() > s_OffsetMax || compiledPlan.prologueBarriers.size() > s_OffsetMax)

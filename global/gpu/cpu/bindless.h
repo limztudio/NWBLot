@@ -178,7 +178,10 @@ public:
             ValueT prev = ar.load();
             while(value < prev && !ar.compare_exchange_weak(prev, value)){}
             return prev;
-        }, [&](ValueT& r){ if(value < r) r = value; });
+        }, [&](ValueT& r){
+            if(value < r)
+                r = value;
+        });
     }
     ValueT atomicMax(const usize idx, const ValueT value)const noexcept requires (!IsConst_V<T> && (IsIntegral_V<ValueT> || IsSame_V<ValueT, f32>)){
         return applyAtomicOp(idx, [&](ValueT& r){
@@ -186,7 +189,10 @@ public:
             ValueT prev = ar.load();
             while(value > prev && !ar.compare_exchange_weak(prev, value)){}
             return prev;
-        }, [&](ValueT& r){ if(value > r) r = value; });
+        }, [&](ValueT& r){
+            if(value > r)
+                r = value;
+        });
     }
     ValueT atomicAnd(const usize idx, const ValueT value)const noexcept requires (!IsConst_V<T> && IsIntegral_V<ValueT>){
         return applyAtomicOp(idx, [&](ValueT& r){ return ::std::atomic_ref<ValueT>(r).fetch_and(value); }, [&](ValueT& r){ r &= value; });

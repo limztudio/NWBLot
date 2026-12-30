@@ -333,7 +333,10 @@ namespace GpuSpanDetail{
             : handle(o.handle)
         { o.handle = {}; }
         CpuLaneTask(const CpuLaneTask&) = delete;
-        ~CpuLaneTask()noexcept{ if(handle) handle.destroy(); }
+        ~CpuLaneTask()noexcept{
+            if(handle)
+                handle.destroy();
+        }
 
         CpuLaneTask& operator=(CpuLaneTask&& o)noexcept{
             if(this != &o){
@@ -386,7 +389,10 @@ namespace GpuSpanDetail{
             : handle(o.handle)
         { o.handle = {}; }
         CpuHelperTaskBase(const CpuHelperTaskBase&) = delete;
-        ~CpuHelperTaskBase()noexcept{ if(handle) handle.destroy(); }
+        ~CpuHelperTaskBase()noexcept{
+            if(handle)
+                handle.destroy();
+        }
 
         CpuHelperTaskBase& operator=(CpuHelperTaskBase&& o)noexcept{
             if(this != &o){

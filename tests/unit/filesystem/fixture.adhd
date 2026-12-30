@@ -38,7 +38,10 @@ class CreatedFilesystem{
     public CreatedFilesystem(mut HeapStorage storage, const VolumeMountDesc desc, const VolumeOptions options){ this.m_owner = CreateFilesystem(storage, desc, VolumeFilesystemFactory(options)); }
     public b8 valid()const{ return this.m_owner.has_value() && cast<b8>(this.m_owner.value()); }
     public mut IFilesystem get(){ return this.m_owner.value().deref(); }
-    public void reset(){ if(this.m_owner.has_value()) this.m_owner.value().reset(); }
+    public void reset(){
+        if(this.m_owner.has_value())
+            this.m_owner.value().reset();
+    }
 }
 
 class ThrowingPublishLogger : Utf8LogSink{

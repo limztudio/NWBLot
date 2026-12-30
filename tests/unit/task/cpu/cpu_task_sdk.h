@@ -36,7 +36,10 @@ public:
         , m_action(Move(other.m_action))
         , m_owns(other.m_owns)
     { other.m_owns = false; }
-    ~RetiringCall()noexcept{ if(m_owns) m_state.retire(); }
+    ~RetiringCall()noexcept{
+        if(m_owns)
+            m_state.retire();
+    }
 
 
 public:

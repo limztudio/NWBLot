@@ -2290,7 +2290,10 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                             if(s->kind == StmtKind::VarDecl){
                                 if(s->expr)
                                     rewriteRangeElemExpr(rewriteRangeElemExpr, selfStmt, s->expr, shadowed);
-                                for(Expr*& a : s->arguments){ if(a) rewriteRangeElemExpr(rewriteRangeElemExpr, selfStmt, a, shadowed); }
+                                for(Expr*& a : s->arguments){
+                                    if(a)
+                                        rewriteRangeElemExpr(rewriteRangeElemExpr, selfStmt, a, shadowed);
+                                }
                                 if(!s->name.empty())
                                     shadowed.push_back(s->name);
                                 continue;
@@ -2323,7 +2326,10 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                                 rewriteRangeElemExpr(rewriteRangeElemExpr, selfStmt, s->condition, shadowed);
                             if(s->stepExpr)
                                 rewriteRangeElemExpr(rewriteRangeElemExpr, selfStmt, s->stepExpr, shadowed);
-                            for(Expr*& a : s->arguments){ if(a) rewriteRangeElemExpr(rewriteRangeElemExpr, selfStmt, a, shadowed); }
+                            for(Expr*& a : s->arguments){
+                                if(a)
+                                    rewriteRangeElemExpr(rewriteRangeElemExpr, selfStmt, a, shadowed);
+                            }
                             selfStmt(selfStmt, s->statements, shadowed);
                             selfStmt(selfStmt, s->elseStatements, shadowed);
                             for(SwitchCase& sc : s->switchCases){

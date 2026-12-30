@@ -782,7 +782,12 @@ class SnapshotDirectByteWriter : ISnapshotSink{
     }
 
     public void writeU8(const u8 v)override{ SnapAppendU8(true, v, this.m_outBytes, this.m_hash); }
-    public void writeB8(const b8 v)override{ if(v) this.writeU8(1u); else this.writeU8(0u); }
+    public void writeB8(const b8 v)override{
+        if(v)
+            this.writeU8(1u);
+        else
+            this.writeU8(0u);
+    }
     public void writeU16(const u16 v)override{ SnapAppendU16(true, v, this.m_outBytes, this.m_hash); }
     public void writeI16(const i16 v)override{ this.writeU16(bit_cast<u16>(v)); }
     public void writeU32(const u32 v)override{ SnapAppendU32(true, v, this.m_outBytes, this.m_hash); }
@@ -812,7 +817,12 @@ class SnapshotRawByteWriter : ISnapshotSink{
     }
 
     public void writeU8(const u8 v)override{ SnapAppendU8(false, v, this.m_outBytes, this.m_unusedHash); }
-    public void writeB8(const b8 v)override{ if(v) this.writeU8(1u); else this.writeU8(0u); }
+    public void writeB8(const b8 v)override{
+        if(v)
+            this.writeU8(1u);
+        else
+            this.writeU8(0u);
+    }
     public void writeU16(const u16 v)override{ SnapAppendU16(false, v, this.m_outBytes, this.m_unusedHash); }
     public void writeI16(const i16 v)override{ this.writeU16(bit_cast<u16>(v)); }
     public void writeU32(const u32 v)override{ SnapAppendU32(false, v, this.m_outBytes, this.m_unusedHash); }

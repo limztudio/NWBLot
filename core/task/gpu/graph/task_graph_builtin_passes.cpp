@@ -66,7 +66,10 @@ struct ComputePassTask : public GpuTaskGraphBuiltinDetail::SingletonTokenTaskBas
             irState.indirectBuffer = payload.indirectBuffer;
             if(!context.commandIrCapture->captureSetComputeState(context.task, context.packet, context.queue, irState))
                 return false;
-            if(payload.descriptorHeap && !context.commandIrCapture->captureBindComputeHeap(*payload.descriptorHeap, context.task, context.packet, context.queue, payload.pipelineId, payload.pipeline, Span<const GpuDescriptorHandle>{ payload.accelStructHandles.data(), payload.accelStructCount }))
+            if(
+                payload.descriptorHeap
+                && !context.commandIrCapture->captureBindComputeHeap(*payload.descriptorHeap, context.task, context.packet, context.queue, payload.pipelineId, payload.pipeline, Span<const GpuDescriptorHandle>{ payload.accelStructHandles.data(), payload.accelStructCount })
+            )
                 return false;
             if(payload.pushConstantsSizeBytes != 0u && !context.commandIrCapture->capturePushConstants(context.task, context.packet, context.queue, BinaryByteView{ payload.pushConstants.data(), payload.pushConstantsSizeBytes }))
                 return false;

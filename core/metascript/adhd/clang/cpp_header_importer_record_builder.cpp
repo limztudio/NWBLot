@@ -177,8 +177,14 @@ MethodDecl* ImporterContext::buildMethodDecl(CXCursor cursor, const MStringView 
         TemplateDepthGuard(u32& d, const b8 enable)noexcept
             : depth(d)
             , active(enable)
-        { if(active) ++depth; }
-        ~TemplateDepthGuard()noexcept{ if(active) --depth; }
+        {
+            if(active)
+                ++depth;
+        }
+        ~TemplateDepthGuard()noexcept{
+            if(active)
+                --depth;
+        }
     } templateDepthGuard(m_templateDeclDepth, isTemplate);
 
     const CXCursorKind kind = ::clang_getCursorKind(cursor);

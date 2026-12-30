@@ -390,32 +390,33 @@ b8 ParseFluidGerstnerWavesList(const Path file, const MetascriptValue listVal, m
             return false;
         }
         mut FluidGerstnerWave w = outWaves[wi];
-        if(!items[wi].forEachMapEntry(lambda[const file, mut w](const StringView wKey, const MetascriptValue wVal) -> b8{
-            if(wKey == "direction"){
-                VectorSingle v(0.0f);
-                if(!DecodePhysicsFloat3Value(file, wVal, s_FluidVolumeComponentDiagnosticPrefix, wKey, v))
-                    return false;
-                w.directionAndSteepness = f32x4(v, w.directionAndSteepness.w);
-                return true;
+        if(!items[wi].forEachMapEntry(
+            lambda[const file, mut w](const StringView wKey, const MetascriptValue wVal) -> b8{
+                if(wKey == "direction"){
+                    VectorSingle v(0.0f);
+                    if(!DecodePhysicsFloat3Value(file, wVal, s_FluidVolumeComponentDiagnosticPrefix, wKey, v))
+                        return false;
+                    w.directionAndSteepness = f32x4(v, w.directionAndSteepness.w);
+                    return true;
+                }
+                if(wKey == "steepness"){
+                    f32 s = 0.35f;
+                    if(!ReadPhysicsF32Value(file, wVal, s_FluidVolumeComponentDiagnosticPrefix, wKey, s))
+                        return false;
+                    w.directionAndSteepness = f32x4(w.directionAndSteepness.x, w.directionAndSteepness.y, w.directionAndSteepness.z, s);
+                    return true;
+                }
+                if(wKey == "amplitude")
+                    return ReadPhysicsF32Value(file, wVal, s_FluidVolumeComponentDiagnosticPrefix, wKey, w.amplitude);
+                if(wKey == "wavelength")
+                    return ReadPhysicsF32Value(file, wVal, s_FluidVolumeComponentDiagnosticPrefix, wKey, w.wavelength);
+                if(wKey == "speed")
+                    return ReadPhysicsF32Value(file, wVal, s_FluidVolumeComponentDiagnosticPrefix, wKey, w.speed);
+                if(wKey == "phase")
+                    return ReadPhysicsF32Value(file, wVal, s_FluidVolumeComponentDiagnosticPrefix, wKey, w.phase);
+                error("{} '{}': unsupported gerstner_wave field '{}'", s_FluidVolumeComponentDiagnosticPrefix, PathToString(file), wKey);
+                return false;
             }
-            if(wKey == "steepness"){
-                f32 s = 0.35f;
-                if(!ReadPhysicsF32Value(file, wVal, s_FluidVolumeComponentDiagnosticPrefix, wKey, s))
-                    return false;
-                w.directionAndSteepness = f32x4(w.directionAndSteepness.x, w.directionAndSteepness.y, w.directionAndSteepness.z, s);
-                return true;
-            }
-            if(wKey == "amplitude")
-                return ReadPhysicsF32Value(file, wVal, s_FluidVolumeComponentDiagnosticPrefix, wKey, w.amplitude);
-            if(wKey == "wavelength")
-                return ReadPhysicsF32Value(file, wVal, s_FluidVolumeComponentDiagnosticPrefix, wKey, w.wavelength);
-            if(wKey == "speed")
-                return ReadPhysicsF32Value(file, wVal, s_FluidVolumeComponentDiagnosticPrefix, wKey, w.speed);
-            if(wKey == "phase")
-                return ReadPhysicsF32Value(file, wVal, s_FluidVolumeComponentDiagnosticPrefix, wKey, w.phase);
-            error("{} '{}': unsupported gerstner_wave field '{}'", s_FluidVolumeComponentDiagnosticPrefix, PathToString(file), wKey);
-            return false;
-        }
         ))
             return false;
     }
@@ -852,41 +853,42 @@ Expected<ArticulationComponentCookEntry> ParseArticulationComponentCookMetadata(
                         mut ArticulationRigidBodyConstraint rbc = entry.component.rigidBodyConstraints[ri];
                         Name bodyEntName = s_NameNone;
                         u32 rotCnt = 0u;
-                        if(!items[ri].forEachMapEntry(lambda[const fileRef, mut rbc, mut bodyEntName, mut rotCnt](const StringView rKey, const MetascriptValue rVal) -> b8{
-                            if(rKey == "link_index")
-                                return ReadPhysicsU32Value(fileRef, rVal, s_ArticulationComponentDiagnosticPrefix, rKey, rbc.linkIndex);
-                            if(rKey == "body_entity_name")
-                                return ReadPhysicsNameValue(fileRef, rVal, s_ArticulationComponentDiagnosticPrefix, rKey, bodyEntName);
-                            if(rKey == "local_anchor_link"){
-                                const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(fileRef, rVal, s_ArticulationComponentDiagnosticPrefix, rKey, 0.0f);
-                                if(!v.has_value())
-                                    return false;
-                                rbc.localAnchorLink = v.value();
-                                return true;
+                        if(!items[ri].forEachMapEntry(
+                            lambda[const fileRef, mut rbc, mut bodyEntName, mut rotCnt](const StringView rKey, const MetascriptValue rVal) -> b8{
+                                if(rKey == "link_index")
+                                    return ReadPhysicsU32Value(fileRef, rVal, s_ArticulationComponentDiagnosticPrefix, rKey, rbc.linkIndex);
+                                if(rKey == "body_entity_name")
+                                    return ReadPhysicsNameValue(fileRef, rVal, s_ArticulationComponentDiagnosticPrefix, rKey, bodyEntName);
+                                if(rKey == "local_anchor_link"){
+                                    const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(fileRef, rVal, s_ArticulationComponentDiagnosticPrefix, rKey, 0.0f);
+                                    if(!v.has_value())
+                                        return false;
+                                    rbc.localAnchorLink = v.value();
+                                    return true;
+                                }
+                                if(rKey == "local_anchor_body"){
+                                    const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(fileRef, rVal, s_ArticulationComponentDiagnosticPrefix, rKey, 0.0f);
+                                    if(!v.has_value())
+                                        return false;
+                                    rbc.localAnchorBody = v.value();
+                                    return true;
+                                }
+                                if(rKey == "lock_orientation")
+                                    return ReadPhysicsBoolValue(fileRef, rVal, s_ArticulationComponentDiagnosticPrefix, rKey, rbc.lockOrientation);
+                                VectorSingle q(0.0f, 0.0f, 0.0f, 1.0f);
+                                b8 rotOk = false;
+                                if(TryReadPhysicsRotationField(fileRef, rKey, rVal, s_ArticulationComponentDiagnosticPrefix, "rel_orientation", "rel_orientation_euler", "rel_orientation_euler_degrees", rotCnt, q, rotOk)){
+                                    if(rotOk)
+                                        rbc.relOrientation = f32x4(q);
+                                    return rotOk;
+                                }
+                                if(rKey == "compliance")
+                                    return ReadPhysicsF32Value(fileRef, rVal, s_ArticulationComponentDiagnosticPrefix, rKey, rbc.compliance);
+                                if(rKey == "enabled")
+                                    return ReadPhysicsBoolValue(fileRef, rVal, s_ArticulationComponentDiagnosticPrefix, rKey, rbc.enabled);
+                                error("{} '{}': unsupported rigid_body_constraint field '{}'", s_ArticulationComponentDiagnosticPrefix, PathToString(fileRef), rKey);
+                                return false;
                             }
-                            if(rKey == "local_anchor_body"){
-                                const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(fileRef, rVal, s_ArticulationComponentDiagnosticPrefix, rKey, 0.0f);
-                                if(!v.has_value())
-                                    return false;
-                                rbc.localAnchorBody = v.value();
-                                return true;
-                            }
-                            if(rKey == "lock_orientation")
-                                return ReadPhysicsBoolValue(fileRef, rVal, s_ArticulationComponentDiagnosticPrefix, rKey, rbc.lockOrientation);
-                            VectorSingle q(0.0f, 0.0f, 0.0f, 1.0f);
-                            b8 rotOk = false;
-                            if(TryReadPhysicsRotationField(fileRef, rKey, rVal, s_ArticulationComponentDiagnosticPrefix, "rel_orientation", "rel_orientation_euler", "rel_orientation_euler_degrees", rotCnt, q, rotOk)){
-                                if(rotOk)
-                                    rbc.relOrientation = f32x4(q);
-                                return rotOk;
-                            }
-                            if(rKey == "compliance")
-                                return ReadPhysicsF32Value(fileRef, rVal, s_ArticulationComponentDiagnosticPrefix, rKey, rbc.compliance);
-                            if(rKey == "enabled")
-                                return ReadPhysicsBoolValue(fileRef, rVal, s_ArticulationComponentDiagnosticPrefix, rKey, rbc.enabled);
-                            error("{} '{}': unsupported rigid_body_constraint field '{}'", s_ArticulationComponentDiagnosticPrefix, PathToString(fileRef), rKey);
-                            return false;
-                        }
                         ))
                             return false;
                         entry.component.rigidBodyConstraintEntityNames[ri] = bodyEntName;
@@ -908,41 +910,42 @@ Expected<ArticulationComponentCookEntry> ParseArticulationComponentCookMetadata(
                         }
                         mut ArticulationIkTarget tgt = entry.component.ikTargets[ti];
                         u32 rotCnt = 0u;
-                        if(!items[ti].forEachMapEntry(lambda[const fileRef, mut tgt, mut rotCnt](const StringView tKey, const MetascriptValue tVal) -> b8{
-                            if(tKey == "link_index")
-                                return ReadPhysicsU32Value(fileRef, tVal, s_ArticulationComponentDiagnosticPrefix, tKey, tgt.linkIndex);
-                            if(tKey == "local_offset"){
-                                const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(fileRef, tVal, s_ArticulationComponentDiagnosticPrefix, tKey, 0.0f);
-                                if(!v.has_value())
-                                    return false;
-                                tgt.localOffset = v.value();
-                                return true;
+                        if(!items[ti].forEachMapEntry(
+                            lambda[const fileRef, mut tgt, mut rotCnt](const StringView tKey, const MetascriptValue tVal) -> b8{
+                                if(tKey == "link_index")
+                                    return ReadPhysicsU32Value(fileRef, tVal, s_ArticulationComponentDiagnosticPrefix, tKey, tgt.linkIndex);
+                                if(tKey == "local_offset"){
+                                    const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(fileRef, tVal, s_ArticulationComponentDiagnosticPrefix, tKey, 0.0f);
+                                    if(!v.has_value())
+                                        return false;
+                                    tgt.localOffset = v.value();
+                                    return true;
+                                }
+                                if(tKey == "target_position"){
+                                    const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(fileRef, tVal, s_ArticulationComponentDiagnosticPrefix, tKey, 0.0f);
+                                    if(!v.has_value())
+                                        return false;
+                                    tgt.targetPosition = v.value();
+                                    return true;
+                                }
+                                VectorSingle q(0.0f, 0.0f, 0.0f, 1.0f);
+                                b8 rotOk = false;
+                                if(TryReadPhysicsRotationField(fileRef, tKey, tVal, s_ArticulationComponentDiagnosticPrefix, "target_rotation", "target_rotation_euler", "target_rotation_euler_degrees", rotCnt, q, rotOk)){
+                                    if(rotOk)
+                                        tgt.targetRotation = f32x4(q);
+                                    return rotOk;
+                                }
+                                if(tKey == "match_position")
+                                    return ReadPhysicsBoolValue(fileRef, tVal, s_ArticulationComponentDiagnosticPrefix, tKey, tgt.matchPosition);
+                                if(tKey == "match_rotation")
+                                    return ReadPhysicsBoolValue(fileRef, tVal, s_ArticulationComponentDiagnosticPrefix, tKey, tgt.matchRotation);
+                                if(tKey == "position_weight")
+                                    return ReadPhysicsF32Value(fileRef, tVal, s_ArticulationComponentDiagnosticPrefix, tKey, tgt.positionWeight);
+                                if(tKey == "rotation_weight")
+                                    return ReadPhysicsF32Value(fileRef, tVal, s_ArticulationComponentDiagnosticPrefix, tKey, tgt.rotationWeight);
+                                error("{} '{}': unsupported ik_target field '{}'", s_ArticulationComponentDiagnosticPrefix, PathToString(fileRef), tKey);
+                                return false;
                             }
-                            if(tKey == "target_position"){
-                                const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(fileRef, tVal, s_ArticulationComponentDiagnosticPrefix, tKey, 0.0f);
-                                if(!v.has_value())
-                                    return false;
-                                tgt.targetPosition = v.value();
-                                return true;
-                            }
-                            VectorSingle q(0.0f, 0.0f, 0.0f, 1.0f);
-                            b8 rotOk = false;
-                            if(TryReadPhysicsRotationField(fileRef, tKey, tVal, s_ArticulationComponentDiagnosticPrefix, "target_rotation", "target_rotation_euler", "target_rotation_euler_degrees", rotCnt, q, rotOk)){
-                                if(rotOk)
-                                    tgt.targetRotation = f32x4(q);
-                                return rotOk;
-                            }
-                            if(tKey == "match_position")
-                                return ReadPhysicsBoolValue(fileRef, tVal, s_ArticulationComponentDiagnosticPrefix, tKey, tgt.matchPosition);
-                            if(tKey == "match_rotation")
-                                return ReadPhysicsBoolValue(fileRef, tVal, s_ArticulationComponentDiagnosticPrefix, tKey, tgt.matchRotation);
-                            if(tKey == "position_weight")
-                                return ReadPhysicsF32Value(fileRef, tVal, s_ArticulationComponentDiagnosticPrefix, tKey, tgt.positionWeight);
-                            if(tKey == "rotation_weight")
-                                return ReadPhysicsF32Value(fileRef, tVal, s_ArticulationComponentDiagnosticPrefix, tKey, tgt.rotationWeight);
-                            error("{} '{}': unsupported ik_target field '{}'", s_ArticulationComponentDiagnosticPrefix, PathToString(fileRef), tKey);
-                            return false;
-                        }
                         ))
                             return false;
                     }
@@ -1036,94 +1039,95 @@ Expected<FractureComponentCookEntry> ParseFractureComponentCookMetadata(const Na
     b8 hasUseCustomHullExplicit = false;
 
     if(value.isMap()){
-        if(!value.forEachMapEntry(lambda[
-            const file, mut entry, mut srcOpts, mut customVertices, mut hasUseCustomHullExplicit
-        ](const StringView key, const MetascriptValue fieldVal) -> b8{
-            mut FractureComponent fc = entry.component;
-            if(key == "collision_layer")
-                return ReadPhysicsNameValue(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.collisionLayer);
-            if(key == "enabled")
-                return ReadPhysicsBoolValue(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.enabled);
-            if(key == "pattern")
-                return ParseFracturePatternTypeValue(file, fieldVal, s_FractureComponentDiagnosticPrefix, fc.pattern);
-            if(key == "chunk_count")
-                return ReadPhysicsU32Value(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.chunkCount);
-            if(key == "seed")
-                return ReadPhysicsU32Value(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.seed);
-            if(key == "box_half_extents"){
-                const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, 0.0f);
-                if(!v.has_value())
-                    return false;
-                fc.boxHalfExtents = v.value();
-                return true;
+        if(!value.forEachMapEntry(
+            lambda[
+                const file, mut entry, mut srcOpts, mut customVertices, mut hasUseCustomHullExplicit
+            ](const StringView key, const MetascriptValue fieldVal) -> b8{
+                mut FractureComponent fc = entry.component;
+                if(key == "collision_layer")
+                    return ReadPhysicsNameValue(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.collisionLayer);
+                if(key == "enabled")
+                    return ReadPhysicsBoolValue(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.enabled);
+                if(key == "pattern")
+                    return ParseFracturePatternTypeValue(file, fieldVal, s_FractureComponentDiagnosticPrefix, fc.pattern);
+                if(key == "chunk_count")
+                    return ReadPhysicsU32Value(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.chunkCount);
+                if(key == "seed")
+                    return ReadPhysicsU32Value(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.seed);
+                if(key == "box_half_extents"){
+                    const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, 0.0f);
+                    if(!v.has_value())
+                        return false;
+                    fc.boxHalfExtents = v.value();
+                    return true;
+                }
+                if(key == "convex_radius")
+                    return ReadPhysicsF32Value(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.convexRadius);
+                if(key == "use_custom_hull"){
+                    hasUseCustomHullExplicit = true;
+                    return ReadPhysicsBoolValue(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.useCustomHull);
+                }
+                if(key == "vertices")
+                    return ReadPhysicsFloat3ArrayValue(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, customVertices);
+                b8 srcHandled = false;
+                const b8 srcOk = TryReadPhysicsSourceMeshField(file, key, fieldVal, s_FractureComponentDiagnosticPrefix, srcOpts, srcHandled);
+                if(srcHandled)
+                    return srcOk;
+                if(key == "bond_strength_per_area")
+                    return ReadPhysicsF32Value(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.bondStrengthPerArea);
+                if(key == "impact_damage_threshold")
+                    return ReadPhysicsF32Value(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.impactDamageThreshold);
+                if(key == "impact_energy_threshold")
+                    return ReadPhysicsF32Value(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.impactEnergyThreshold);
+                if(key == "damage_radius")
+                    return ReadPhysicsF32Value(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.damageRadius);
+                if(key == "total_mass")
+                    return ReadPhysicsF32Value(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.totalMass);
+                if(key == "stress_propagation_decay")
+                    return ReadPhysicsF32Value(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.stressPropagationDecay);
+                if(key == "gravity_stress_scale")
+                    return ReadPhysicsF32Value(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.gravityStressScale);
+                if(key == "outward_burst_scale")
+                    return ReadPhysicsF32Value(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.outwardBurstScale);
+                if(key == "compression_strength_multiplier")
+                    return ReadPhysicsF32Value(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.compressionStrengthMultiplier);
+                if(key == "enable_structural_stability")
+                    return ReadPhysicsBoolValue(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.enableStructuralStability);
+                if(key == "min_chunk_volume_ratio")
+                    return ReadPhysicsF32Value(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.minChunkVolumeRatio);
+                if(key == "impact_point_bias")
+                    return ReadPhysicsF32Value(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.impactPointBias);
+                if(key == "anchor_bottom_chunks")
+                    return ReadPhysicsBoolValue(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.anchorBottomChunks);
+                if(key == "anchor_bottom_threshold")
+                    return ReadPhysicsF32Value(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.anchorBottomThreshold);
+                if(key == "auto_fracture_on_impact")
+                    return ReadPhysicsBoolValue(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.autoFractureOnImpact);
+                if(key == "use_hierarchy_collection")
+                    return ReadPhysicsBoolValue(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.useHierarchyCollection);
+                if(key == "hierarchy_level2_site_count")
+                    return ReadPhysicsU32Value(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.hierarchyLevel2SiteCount);
+                if(key == "allow_secondary_fracture")
+                    return ReadPhysicsBoolValue(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.allowSecondaryFracture);
+                if(key == "secondary_chunk_count")
+                    return ReadPhysicsU32Value(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.secondaryChunkCount);
+                if(key == "max_secondary_fracture_depth")
+                    return ReadPhysicsU32Value(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.maxSecondaryFractureDepth);
+                if(key == "spawn_detached_chunk_entities")
+                    return ReadPhysicsBoolValue(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.spawnDetachedChunkEntities);
+                if(key == "generate_chunk_visual_meshes")
+                    return ReadPhysicsBoolValue(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.generateChunkVisualMeshes);
+                if(key == "collision_filter")
+                    return ParseRigPhysicsFilterMap(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.collisionFilter);
+                if(key == "material")
+                    return ParseSurfaceMaterialWithSourceMap(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.material);
+                if(key == "material_asset")
+                    return ReadPhysicsAssetRefValue<PhysicsMaterialAsset>(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.materialAsset);
+                if(key == "fracture_asset")
+                    return ReadPhysicsAssetRefValue<FractureAsset>(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.fractureAsset);
+                error("{} '{}': unsupported asset field '{}'", s_FractureComponentDiagnosticPrefix, PathToString(file), key);
+                return false;
             }
-            if(key == "convex_radius")
-                return ReadPhysicsF32Value(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.convexRadius);
-            if(key == "use_custom_hull"){
-                hasUseCustomHullExplicit = true;
-                return ReadPhysicsBoolValue(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.useCustomHull);
-            }
-            if(key == "vertices")
-                return ReadPhysicsFloat3ArrayValue(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, customVertices);
-            b8 srcHandled = false;
-            const b8 srcOk = TryReadPhysicsSourceMeshField(file, key, fieldVal, s_FractureComponentDiagnosticPrefix, srcOpts, srcHandled);
-            if(srcHandled)
-                return srcOk;
-            if(key == "bond_strength_per_area")
-                return ReadPhysicsF32Value(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.bondStrengthPerArea);
-            if(key == "impact_damage_threshold")
-                return ReadPhysicsF32Value(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.impactDamageThreshold);
-            if(key == "impact_energy_threshold")
-                return ReadPhysicsF32Value(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.impactEnergyThreshold);
-            if(key == "damage_radius")
-                return ReadPhysicsF32Value(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.damageRadius);
-            if(key == "total_mass")
-                return ReadPhysicsF32Value(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.totalMass);
-            if(key == "stress_propagation_decay")
-                return ReadPhysicsF32Value(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.stressPropagationDecay);
-            if(key == "gravity_stress_scale")
-                return ReadPhysicsF32Value(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.gravityStressScale);
-            if(key == "outward_burst_scale")
-                return ReadPhysicsF32Value(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.outwardBurstScale);
-            if(key == "compression_strength_multiplier")
-                return ReadPhysicsF32Value(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.compressionStrengthMultiplier);
-            if(key == "enable_structural_stability")
-                return ReadPhysicsBoolValue(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.enableStructuralStability);
-            if(key == "min_chunk_volume_ratio")
-                return ReadPhysicsF32Value(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.minChunkVolumeRatio);
-            if(key == "impact_point_bias")
-                return ReadPhysicsF32Value(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.impactPointBias);
-            if(key == "anchor_bottom_chunks")
-                return ReadPhysicsBoolValue(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.anchorBottomChunks);
-            if(key == "anchor_bottom_threshold")
-                return ReadPhysicsF32Value(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.anchorBottomThreshold);
-            if(key == "auto_fracture_on_impact")
-                return ReadPhysicsBoolValue(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.autoFractureOnImpact);
-            if(key == "use_hierarchy_collection")
-                return ReadPhysicsBoolValue(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.useHierarchyCollection);
-            if(key == "hierarchy_level2_site_count")
-                return ReadPhysicsU32Value(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.hierarchyLevel2SiteCount);
-            if(key == "allow_secondary_fracture")
-                return ReadPhysicsBoolValue(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.allowSecondaryFracture);
-            if(key == "secondary_chunk_count")
-                return ReadPhysicsU32Value(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.secondaryChunkCount);
-            if(key == "max_secondary_fracture_depth")
-                return ReadPhysicsU32Value(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.maxSecondaryFractureDepth);
-            if(key == "spawn_detached_chunk_entities")
-                return ReadPhysicsBoolValue(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.spawnDetachedChunkEntities);
-            if(key == "generate_chunk_visual_meshes")
-                return ReadPhysicsBoolValue(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.generateChunkVisualMeshes);
-            if(key == "collision_filter")
-                return ParseRigPhysicsFilterMap(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.collisionFilter);
-            if(key == "material")
-                return ParseSurfaceMaterialWithSourceMap(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.material);
-            if(key == "material_asset")
-                return ReadPhysicsAssetRefValue<PhysicsMaterialAsset>(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.materialAsset);
-            if(key == "fracture_asset")
-                return ReadPhysicsAssetRefValue<FractureAsset>(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.fractureAsset);
-            error("{} '{}': unsupported asset field '{}'", s_FractureComponentDiagnosticPrefix, PathToString(file), key);
-            return false;
-        }
         ))
             return MakeUnexpected(Failure());
     }

@@ -947,10 +947,12 @@ struct WriteBackUse{
                 source.text = capture.name;
                 source.cachedTypeRef = capture.capturedType;
                 source.resolvedLocalDecl = capture.resolvedDecl;
-                if(ExprTypeName(source, symbols) != "Span" && range(&source).any([&](const ResourceRange& view){
-                    return ContainsOwner(view.owner, dst.owner, symbols);
-                }
-                ))
+                if(
+                    ExprTypeName(source, symbols) != "Span"
+                    && range(&source).any([&](const ResourceRange& view){
+                        return ContainsOwner(view.owner, dst.owner, symbols);
+                    })
+                )
                     return Conflicting;
             }
         }

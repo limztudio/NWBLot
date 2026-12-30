@@ -48,7 +48,7 @@ void CppUnwindCallback::runParallelUnwind(const ParallelUnwindTracker tracker, m
     Vector<u32> preScratch;
     preScratch.push_back(7u);
     ParallelLifetimeProbe preProbe(tracker, false);
-    parallel TaskA {
+    parallel TaskA{
         tracker.completeWork(preScratch[0u]);
     }
     ParallelLifetimeProbe postProbe(tracker, true);

@@ -563,6 +563,7 @@ Queue::BatchSubmissionResult Queue::submitBatch(Span<SubmissionReceipt> outRecei
     return BatchSubmissionResult{ BatchSubmissionResult::Status::Accepted, m_lastSubmittedID, VK_SUCCESS };
 }
 
+
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 

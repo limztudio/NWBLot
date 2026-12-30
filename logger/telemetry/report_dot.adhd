@@ -9,7 +9,8 @@
 
 
 usize ComputeTimedGraphDotReserveBytes(const usize nodeCount, const usize edgeCount, const usize labelBytes, const usize runtimeStatisticsBytes){
-    return s_LogTelemetryReportDotTimedGraphDotFixedReserveBytes
+    return
+        s_LogTelemetryReportDotTimedGraphDotFixedReserveBytes
         + s_LogTelemetryReportDotTimedGraphDotBytesPerGraph
         + nodeCount * s_LogTelemetryReportDotTimedGraphDotBytesPerNode
         + edgeCount * s_LogTelemetryReportDotTimedGraphDotBytesPerEdge

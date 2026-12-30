@@ -123,12 +123,13 @@ b8 SerializeSkinAsset(const Skin skin, mut Vector<u8> outBinary){
 
 Expected<SkinCookEntry> ParseSkinCookMetadata(const Name virtualPath, const Path file, const MetascriptValue value){
     SkinCookEntry entry;
-    if(!CheckMetadataAssetMap(file, value, s_SkinMetaDiagnosticPrefix)
+    if(
+        !CheckMetadataAssetMap(file, value, s_SkinMetaDiagnosticPrefix)
         || !AssignCookEntryVirtualPath(virtualPath, file, s_SkinMetaDiagnosticPrefix, entry)
         || !ValidateMetadataAssetFields(file, value, s_SkinMetaDiagnosticPrefix, lambda[](const StringView field) -> b8{
             return IsAllowedSkinMetadataField(field);
-        }
-    ))
+        })
+    )
         return MakeUnexpected(Failure());
 
     const Expected<AssetRef<Mesh>> mesh = ReadMetadataAssetRefField<Mesh>(file, value, s_SkinMetaDiagnosticPrefix, s_SkinMetaMeshField, true);

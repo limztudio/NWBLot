@@ -219,7 +219,10 @@ class RecordingActions : IEditActionSink{
 
     public RecordingActions(){ this.committed.assign("0"); }
     public b8 apply(mut EditModel draft, const EditAction action, const b8 readOnly)override{ return ApplyEcsUiRecordingAction(this, draft, action, readOnly); }
-    public void resetIfConfigured(){ if(this.resetHost.has_value()) this.resetHost.value().reset(); }
+    public void resetIfConfigured(){
+        if(this.resetHost.has_value())
+            this.resetHost.value().reset();
+    }
     public void clear(){ this.records.clear(); }
 }
 

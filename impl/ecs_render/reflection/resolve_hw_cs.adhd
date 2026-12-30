@@ -2124,7 +2124,8 @@ class ReflectionResolveHwPipeline{
     NwbReflectionRecordDiagnostic(frameParameters, s_ShaderReflectionCounterQueryBudgetUnits, 1u);
 #endif
     VectorHalf radiance = NwbReflectionEnvironment(frameParameters, surfaceDirection);
-    if(hit.hit
+    if(
+        hit.hit
 #if NWB_RT_CSG_ENABLED
         && hit.failure == 0u
 #endif

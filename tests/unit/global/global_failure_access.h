@@ -289,7 +289,10 @@ public:
         : live(other.live)
         , failReset(other.failReset)
     { other.live = nullptr; }
-    ~FixedVectorResource()noexcept{ if(live) --*live; }
+    ~FixedVectorResource()noexcept{
+        if(live)
+            --*live;
+    }
 
     FixedVectorResource& operator=(FixedVectorResource&& other){
         if(live && failReset && *failReset && !other.live)
@@ -312,9 +315,15 @@ struct FixedVectorCopyOnly{
     { ++*live; }
     FixedVectorCopyOnly(const FixedVectorCopyOnly& other)noexcept
         : live(other.live)
-    { if(live) ++*live; }
+    {
+        if(live)
+            ++*live;
+    }
     FixedVectorCopyOnly(FixedVectorCopyOnly&&) = delete;
-    ~FixedVectorCopyOnly()noexcept{ if(live) --*live; }
+    ~FixedVectorCopyOnly()noexcept{
+        if(live)
+            --*live;
+    }
 
     FixedVectorCopyOnly& operator=(const FixedVectorCopyOnly& other)noexcept{
         if(other.live)

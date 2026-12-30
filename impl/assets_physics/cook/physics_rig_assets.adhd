@@ -439,56 +439,57 @@ b8 ParseRigFractureCollectionFromMap(const Path file, const MetascriptValue mapV
     b8 hasHalfExtents = false;
     b8 hasImpactLocalPoint = false;
 
-    if(!mapVal.forEachMapEntry(lambda[
-        const file, const prefix, mut params, mut useHierarchy, mut level2SiteCount, mut seedOffset,
-        mut srcOpts, mut vertices,
-        mut halfExtents, mut hasHalfExtents, mut hasImpactLocalPoint
-    ](const StringView key, const MetascriptValue fieldVal) -> b8{
-        if(key == "pattern")
-            return ParseFracturePatternTypeValue(file, fieldVal, prefix, params.pattern);
-        if(key == "chunk_count")
-            return ReadPhysicsU32Value(file, fieldVal, prefix, key, params.siteCount);
-        if(key == "seed")
-            return ReadPhysicsU32Value(file, fieldVal, prefix, key, params.seed);
-        if(key == "hull_radius")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, params.hullRadius);
-        if(key == "min_chunk_volume_ratio")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, params.minChunkVolumeRatio);
-        if(key == "impact_point_bias")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, params.impactPointBias);
-        if(key == "impact_local_point"){
-            const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, prefix, key, 0.0f);
-            if(!v.has_value())
-                return false;
-            params.impactLocalPoint = v.value();
-            hasImpactLocalPoint = true;
-            return true;
+    if(!mapVal.forEachMapEntry(
+        lambda[
+            const file, const prefix, mut params, mut useHierarchy, mut level2SiteCount, mut seedOffset,
+            mut srcOpts, mut vertices,
+            mut halfExtents, mut hasHalfExtents, mut hasImpactLocalPoint
+        ](const StringView key, const MetascriptValue fieldVal) -> b8{
+            if(key == "pattern")
+                return ParseFracturePatternTypeValue(file, fieldVal, prefix, params.pattern);
+            if(key == "chunk_count")
+                return ReadPhysicsU32Value(file, fieldVal, prefix, key, params.siteCount);
+            if(key == "seed")
+                return ReadPhysicsU32Value(file, fieldVal, prefix, key, params.seed);
+            if(key == "hull_radius")
+                return ReadPhysicsF32Value(file, fieldVal, prefix, key, params.hullRadius);
+            if(key == "min_chunk_volume_ratio")
+                return ReadPhysicsF32Value(file, fieldVal, prefix, key, params.minChunkVolumeRatio);
+            if(key == "impact_point_bias")
+                return ReadPhysicsF32Value(file, fieldVal, prefix, key, params.impactPointBias);
+            if(key == "impact_local_point"){
+                const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, prefix, key, 0.0f);
+                if(!v.has_value())
+                    return false;
+                params.impactLocalPoint = v.value();
+                hasImpactLocalPoint = true;
+                return true;
+            }
+            if(key == "has_impact_point")
+                return ReadPhysicsBoolValue(file, fieldVal, prefix, key, params.hasImpactPoint);
+            if(key == "total_mass")
+                return ReadPhysicsF32Value(file, fieldVal, prefix, key, params.totalMassOverride);
+            if(key == "fallback_density")
+                return ReadPhysicsF32Value(file, fieldVal, prefix, key, params.fallbackDensity);
+            if(key == "use_hierarchy")
+                return ReadPhysicsBoolValue(file, fieldVal, prefix, key, useHierarchy);
+            if(key == "level2_site_count")
+                return ReadPhysicsU32Value(file, fieldVal, prefix, key, level2SiteCount);
+            if(key == "seed_offset")
+                return ReadPhysicsU32Value(file, fieldVal, prefix, key, seedOffset);
+            if(key == "half_extents"){
+                hasHalfExtents = true;
+                return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, halfExtents);
+            }
+            if(key == "vertices")
+                return ReadPhysicsFloat3ArrayValue(file, fieldVal, prefix, key, vertices);
+            b8 srcHandled = false;
+            const b8 srcOk = TryReadPhysicsSourceMeshField(file, key, fieldVal, prefix, srcOpts, srcHandled);
+            if(srcHandled)
+                return srcOk;
+            error("{} '{}': unsupported asset field '{}'", prefix, PathToString(file), key);
+            return false;
         }
-        if(key == "has_impact_point")
-            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, params.hasImpactPoint);
-        if(key == "total_mass")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, params.totalMassOverride);
-        if(key == "fallback_density")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, params.fallbackDensity);
-        if(key == "use_hierarchy")
-            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, useHierarchy);
-        if(key == "level2_site_count")
-            return ReadPhysicsU32Value(file, fieldVal, prefix, key, level2SiteCount);
-        if(key == "seed_offset")
-            return ReadPhysicsU32Value(file, fieldVal, prefix, key, seedOffset);
-        if(key == "half_extents"){
-            hasHalfExtents = true;
-            return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, halfExtents);
-        }
-        if(key == "vertices")
-            return ReadPhysicsFloat3ArrayValue(file, fieldVal, prefix, key, vertices);
-        b8 srcHandled = false;
-        const b8 srcOk = TryReadPhysicsSourceMeshField(file, key, fieldVal, prefix, srcOpts, srcHandled);
-        if(srcHandled)
-            return srcOk;
-        error("{} '{}': unsupported asset field '{}'", prefix, PathToString(file), key);
-        return false;
-    }
     ))
         return false;
 

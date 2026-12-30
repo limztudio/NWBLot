@@ -52,7 +52,10 @@ public:
         static_cast<void>(exclusive);
 #endif
     }
-    ~HeldFile()noexcept{ if(open() && !close()) TerminateInvariant(); }
+    ~HeldFile()noexcept{
+        if(open() && !close())
+            TerminateInvariant();
+    }
 
 
 public:

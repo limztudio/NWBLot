@@ -191,8 +191,14 @@ namespace GpuSpanDetail{
             using S = RemoveCVRef_T<decltype(a)>;
             if constexpr(Op == 0 || Op == 5 || Op == 8)
                 a = static_cast<S>(a + b);
-            else if constexpr(Op == 1 || Op == 6 || Op == 9){ if(b < a) a = b; }
-            else if constexpr(Op == 2 || Op == 7 || Op == 10){ if(b > a) a = b; }
+            else if constexpr(Op == 1 || Op == 6 || Op == 9){
+                if(b < a)
+                    a = b;
+            }
+            else if constexpr(Op == 2 || Op == 7 || Op == 10){
+                if(b > a)
+                    a = b;
+            }
             else if constexpr(Op == 3){
                 if constexpr(IsIntegral_V<S>)
                     a = static_cast<S>(a | b);

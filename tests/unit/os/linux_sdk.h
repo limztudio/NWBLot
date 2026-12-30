@@ -27,7 +27,10 @@ namespace Tests::OsSdk{
 
 class DisplayConnection final : NoCopy{
 public:
-    ~DisplayConnection()noexcept{ if(m_display) XCloseDisplay(m_display); }
+    ~DisplayConnection()noexcept{
+        if(m_display)
+            XCloseDisplay(m_display);
+    }
 
 
 public:

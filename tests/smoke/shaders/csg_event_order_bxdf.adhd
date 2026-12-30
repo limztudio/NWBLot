@@ -44,8 +44,8 @@ class NwbSmokeCsgEventOrderBxdf : INwbDeferredBxdf{
             backDepthBits = secondEvent.y;
         }
 
-        const f32 frontDepth = AsFloat(frontDepthBits);
-        const f32 backDepth = AsFloat(backDepthBits);
+        const f32 frontDepth = bit_cast<f32>(frontDepthBits);
+        const f32 backDepth = bit_cast<f32>(backDepthBits);
         const b8 validatedPair = matchingPair && IsFinite(frontDepth) && IsFinite(backDepth) && backDepth > frontDepth;
 
         f16 firstFace = 0.0h;

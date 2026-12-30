@@ -87,9 +87,9 @@ NwbBvhNode NwbSwShadowLoadBvhNodeVec(const Ptr<f32x4u> nodesVec, const u32 nodeI
     const f32x4u hi = nodesVec[base + 1u];
     NwbBvhNode node;
     node.aabbMin = f32x3u(lo.x, lo.y, lo.z);
-    node.leftChild = AsUInt(lo.w);
+    node.leftChild = bit_cast<u32>(lo.w);
     node.aabbMax = f32x3u(hi.x, hi.y, hi.z);
-    node.rightChild = AsUInt(hi.w);
+    node.rightChild = bit_cast<u32>(hi.w);
     return node;
 }
 
@@ -580,9 +580,9 @@ u32 NwbSwShadowOpaqueBlockedCsgFast(
             slot = s_LightSpaceSwFastMaxFlatInstances - 1u - (flatIdx - ordCount);
         const u32x4u entry0 = g_NwbSwFastSceneStack[slot * 2u + 0u];
         const u32x4u entry1 = g_NwbSwFastSceneStack[slot * 2u + 1u];
-        const VectorSingle boxMin = VectorSingle(AsFloat(entry0.x), AsFloat(entry0.y), AsFloat(entry0.z), 0.0f);
+        const VectorSingle boxMin = VectorSingle(bit_cast<f32>(entry0.x), bit_cast<f32>(entry0.y), bit_cast<f32>(entry0.z), 0.0f);
         const u32 instanceIndex = entry0.w;
-        const VectorSingle boxMax = VectorSingle(AsFloat(entry1.x), AsFloat(entry1.y), AsFloat(entry1.z), 0.0f);
+        const VectorSingle boxMax = VectorSingle(bit_cast<f32>(entry1.x), bit_cast<f32>(entry1.y), bit_cast<f32>(entry1.z), 0.0f);
         f32 instEntryT = tMin;
         f32 instExitT = tMax;
         if(!NwbSwShadowRayAabbIntervalPaddedFma(sceneInvDir, sceneMinBias, sceneMaxBias, tMin, tMax, boxMin, boxMax, instEntryT, instExitT))
@@ -731,8 +731,8 @@ void NwbSwFastInitShared(const u32 csgContextSlot, const b8 contextValid, const 
                                 if(r.x <= 255u && r.y <= 255u)
                                     packedRange = 0x80000000u | (r.x & 0xffu) | ((r.y & 0xffu) << 8u) | ((r.z & 0xffu) << 16u);
                             }
-                            g_NwbSwFastSceneStack[flatSlot * 2u + 0u] = u32x4u(AsUInt(node.aabbMin.x), AsUInt(node.aabbMin.y), AsUInt(node.aabbMin.z), instIdx);
-                            g_NwbSwFastSceneStack[flatSlot * 2u + 1u] = u32x4u(AsUInt(node.aabbMax.x), AsUInt(node.aabbMax.y), AsUInt(node.aabbMax.z), packedRange);
+                            g_NwbSwFastSceneStack[flatSlot * 2u + 0u] = u32x4u(bit_cast<u32>(node.aabbMin.x), bit_cast<u32>(node.aabbMin.y), bit_cast<u32>(node.aabbMin.z), instIdx);
+                            g_NwbSwFastSceneStack[flatSlot * 2u + 1u] = u32x4u(bit_cast<u32>(node.aabbMax.x), bit_cast<u32>(node.aabbMax.y), bit_cast<u32>(node.aabbMax.z), packedRange);
                             const NwbSwBvhInstance initInst = initSlots.sceneInstances.loadUniform(instIdx);
                             g_NwbSwFastWorldToObject[flatSlot * 3u + 0u] = initInst.worldToObjectRow0;
                             g_NwbSwFastWorldToObject[flatSlot * 3u + 1u] = initInst.worldToObjectRow1;
@@ -931,8 +931,8 @@ b8 NwbLightSpaceSwFastTracePixel<const b8 directMode>(
                     const u32x4u e0 = g_NwbSwFastSceneStack[slot * 2u + 0u];
                     const u32x4u e1 = g_NwbSwFastSceneStack[slot * 2u + 1u];
                     const VectorSingle padVec = VectorSingle(s_SwShadowAabbPadding + 1.0e-4f);
-                    const VectorSingle bMin = VectorSingle(AsFloat(e0.x), AsFloat(e0.y), AsFloat(e0.z), 0.0f) - padVec;
-                    const VectorSingle bMax = VectorSingle(AsFloat(e1.x), AsFloat(e1.y), AsFloat(e1.z), 0.0f) + padVec;
+                    const VectorSingle bMin = VectorSingle(bit_cast<f32>(e0.x), bit_cast<f32>(e0.y), bit_cast<f32>(e0.z), 0.0f) - padVec;
+                    const VectorSingle bMax = VectorSingle(bit_cast<f32>(e1.x), bit_cast<f32>(e1.y), bit_cast<f32>(e1.z), 0.0f) + padVec;
                     b8 instHit = true;
                     b8 checkHull = false;
                     VectorSingle hullEndMin = VectorSingle(0.0f);

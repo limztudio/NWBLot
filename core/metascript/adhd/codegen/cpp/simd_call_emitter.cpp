@@ -98,10 +98,6 @@ b8 SimdCallEmitter::tryEmit(MString& out, const Expr& expr, const MStringView si
             return BuiltinCallEmitter(m_emitter).tryEmit(out, expr);
         if(m_emitter.tryEmitSimdRegisterCall(out, callee, expr))
             return true;
-        if(callee == "AsFloat" && expr.arguments.size() == 1u && expr.arguments[0] && expr.arguments[0]->resolvedSimdType == simdType){
-            m_emitter.emitSimdRegExpr(out, *expr.arguments[0], simdType);
-            return true;
-        }
         if(callee == "Select" && expr.arguments.size() == 3u && expr.arguments[0] && expr.arguments[1] && expr.arguments[2]){
             out.append("::Select(");
             m_emitter.emitExpr(out, *expr.arguments[0]);

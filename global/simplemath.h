@@ -420,24 +420,6 @@ template<typename T>
     return (k < static_cast<T>(0)) ? static_cast<T>(0) : (eta * incident - (eta * d + Sqrt(k)) * normal);
 }
 
-template<typename T>
-    requires (IsArithmetic_V<T> && sizeof(T) == sizeof(u32))
-[[nodiscard]] constexpr FOUNDATION_INLINE u32 AsUInt(const T value)noexcept{
-    return BitCast<u32>(value);
-}
-
-template<typename T>
-    requires (IsArithmetic_V<T> && sizeof(T) == sizeof(i32))
-[[nodiscard]] constexpr FOUNDATION_INLINE i32 AsInt(const T value)noexcept{
-    return BitCast<i32>(value);
-}
-
-template<typename T>
-    requires (IsArithmetic_V<T> && sizeof(T) == sizeof(f32))
-[[nodiscard]] constexpr FOUNDATION_INLINE f32 AsFloat(const T value)noexcept{
-    return BitCast<f32>(value);
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

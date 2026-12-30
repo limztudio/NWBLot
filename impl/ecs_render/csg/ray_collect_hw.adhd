@@ -68,7 +68,7 @@ NwbCsgRayCollection NwbCsgRayCollectCrossingsHwShared<T : NwbCsgRayOpenVisitor>(
     ray.Direction = worldDirection.xyz;
 #endif
     ray.TMin = 0.0f;
-    ray.TMax = AsFloat(s_FloatMaxBits);
+    ray.TMax = bit_cast<f32>(s_FloatMaxBits);
     if(segment.y > segment.x){
         ray.TMin = segment.x;
         ray.TMax = segment.y;

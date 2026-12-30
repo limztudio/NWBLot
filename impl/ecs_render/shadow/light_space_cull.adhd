@@ -36,8 +36,8 @@ b8 NwbLightSpaceBoundsOutside(const NwbRayTraceMaterialContextSlots contextSlots
         return false;
 
     [unroll] for(u32 axis = 0u; axis < 3u; ++axis){
-        const u32 minBits = AsUInt(min3[axis]) & s_FloatMagnitudeBitsMask;
-        const u32 maxBits = AsUInt(max3[axis]) & s_FloatMagnitudeBitsMask;
+        const u32 minBits = bit_cast<u32>(min3[axis]) & s_FloatMagnitudeBitsMask;
+        const u32 maxBits = bit_cast<u32>(max3[axis]) & s_FloatMagnitudeBitsMask;
         if((minBits != 0u && minBits < s_FloatMinNormalBits) || (maxBits != 0u && maxBits < s_FloatMinNormalBits))
             return false;
     }
@@ -99,7 +99,7 @@ class NwbLightSpaceViewCutterNdc{
     public b8 valid = false;
     public b8 noOpaqueCutters = false;
     public b8 allCutFront = false;
-    public f32 minDepth = -AsFloat(s_FloatMaxBits);
+    public f32 minDepth = -bit_cast<f32>(s_FloatMaxBits);
     public f32x4 cutNdcMinMax = f32x4(0.0f);
     public f32x4 worldMin = f32x4(0.0f);
     public f32x4 worldMax = f32x4(0.0f);
@@ -114,7 +114,7 @@ b8 NwbLightSpaceComputeWorldAabb(const NwbMeshInstanceData transform, const Vect
     if(!IsFinite(min3) || !IsFinite(max3) || Any(min3.xyz > max3.xyz) || !IsFinite(scale3) || !IsFinite(rotation) || !IsFinite(translation3))
         return false;
 
-    outWorldMin = VectorSingle(AsFloat(s_FloatMaxBits));
+    outWorldMin = VectorSingle(bit_cast<f32>(s_FloatMaxBits));
     outWorldMax = -outWorldMin;
     for(u32 corner = 0u; corner < s_ShaderLightSpaceAabbCornerCount; ++corner){
         const VectorSingle local = NwbLightSpaceAabbCorner(min3, max3, corner);
@@ -138,15 +138,15 @@ NwbLightSpaceViewCutterNdc NwbLightSpaceProjectCutterBoxNdc(const LightSpaceView
 
     const b8 isPoint = (view.light.w & s_ShaderLightSpaceFlagPoint) != 0u;
     const VectorSingle origOrDir = VectorSingle(VectorSingle(view.originOrDirection).xyz, 0.0f);
-    f32 minDepth = AsFloat(s_FloatMaxBits);
+    f32 minDepth = bit_cast<f32>(s_FloatMaxBits);
     if(isPoint){
         const VectorSingle closestPt = Clamp(origOrDir, boxMin, boxMax);
         minDepth = Length((closestPt - origOrDir).xyz);
     }
 
     Array<f32x4, s_ShaderLightSpaceAabbCornerCount> clips;
-    f32 cutNdcMinX = AsFloat(s_FloatMaxBits);
-    f32 cutNdcMinY = AsFloat(s_FloatMaxBits);
+    f32 cutNdcMinX = bit_cast<f32>(s_FloatMaxBits);
+    f32 cutNdcMinY = bit_cast<f32>(s_FloatMaxBits);
     f32 cutNdcMaxX = -cutNdcMinX;
     f32 cutNdcMaxY = -cutNdcMinY;
     u32 frontCount = 0u;
@@ -274,8 +274,8 @@ void NwbLightSpaceEvaluateChunkBounds(
         return;
 
     [unroll] for(u32 axis = 0u; axis < 3u; ++axis){
-        const u32 minBits = AsUInt(min3[axis]) & s_FloatMagnitudeBitsMask;
-        const u32 maxBits = AsUInt(max3[axis]) & s_FloatMagnitudeBitsMask;
+        const u32 minBits = bit_cast<u32>(min3[axis]) & s_FloatMagnitudeBitsMask;
+        const u32 maxBits = bit_cast<u32>(max3[axis]) & s_FloatMagnitudeBitsMask;
         if((minBits != 0u && minBits < s_FloatMinNormalBits) || (maxBits != 0u && maxBits < s_FloatMinNormalBits))
             return;
     }
@@ -290,11 +290,11 @@ void NwbLightSpaceEvaluateChunkBounds(
     const VectorSingle row2 = VectorSingle(view.worldToClipRows[2u]);
     const VectorSingle row3 = VectorSingle(view.worldToClipRows[3u]);
 
-    f32 chunkNdcMinX = AsFloat(s_FloatMaxBits);
-    f32 chunkNdcMinY = AsFloat(s_FloatMaxBits);
+    f32 chunkNdcMinX = bit_cast<f32>(s_FloatMaxBits);
+    f32 chunkNdcMinY = bit_cast<f32>(s_FloatMaxBits);
     f32 chunkNdcMaxX = -chunkNdcMinX;
     f32 chunkNdcMaxY = -chunkNdcMinY;
-    f32 chunkMaxDepth = -AsFloat(s_FloatMaxBits);
+    f32 chunkMaxDepth = -bit_cast<f32>(s_FloatMaxBits);
     b8 allChunkFront = true;
 
     for(u32 corner = 0u; corner < s_ShaderLightSpaceAabbCornerCount; ++corner){

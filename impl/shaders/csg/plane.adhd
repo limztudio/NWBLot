@@ -37,7 +37,7 @@ u32 NwbCsgPlaneInterval(const VectorSingle origin, const VectorSingle direction,
     const f32 slope = Dot(d3.xyz, n3.xyz);
     if(!IsFinite(distance) || !IsFinite(slope) || Dot(n3.xyz, n3.xyz) <= 0.0f)
         return s_CsgIntervalResultInvalid;
-    const f32 unbounded = AsFloat(s_FloatMaxBits);
+    const f32 unbounded = bit_cast<f32>(s_FloatMaxBits);
     if(slope == 0.0f){
         if(distance <= 0.0f)
             interval = VectorSingle(-unbounded, unbounded, 0.0f, 0.0f);

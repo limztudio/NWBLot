@@ -631,34 +631,6 @@ FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDoubleDegrees(SIMD
     return VectorDoubleScale(radians, 180.0 / s_DoublePi);
 }
 
-[[nodiscard]] FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL AsFloat(const SIMDVectorSingle value)noexcept{ return value; }
-[[nodiscard]] FOUNDATION_INLINE Float4 AsFloat(const UInt4& value)noexcept{ return BitCast<Float4>(value); }
-[[nodiscard]] FOUNDATION_INLINE Float4 AsFloat(const Int4& value)noexcept{ return BitCast<Float4>(value); }
-[[nodiscard]] FOUNDATION_INLINE Float4U AsFloat(const UInt4U& value)noexcept{ return BitCast<Float4U>(value); }
-[[nodiscard]] FOUNDATION_INLINE Float4U AsFloat(const Int4U& value)noexcept{ return BitCast<Float4U>(value); }
-[[nodiscard]] FOUNDATION_INLINE Float3U AsFloat(const UInt3U& value)noexcept{ return BitCast<Float3U>(value); }
-[[nodiscard]] FOUNDATION_INLINE Float3U AsFloat(const Int3U& value)noexcept{ return BitCast<Float3U>(value); }
-[[nodiscard]] FOUNDATION_INLINE Float2U AsFloat(const UInt2U& value)noexcept{ return BitCast<Float2U>(value); }
-[[nodiscard]] FOUNDATION_INLINE Float2U AsFloat(const Int2U& value)noexcept{ return BitCast<Float2U>(value); }
-
-[[nodiscard]] FOUNDATION_INLINE UInt4 AsUInt(const Float4& value)noexcept{ return BitCast<UInt4>(value); }
-[[nodiscard]] FOUNDATION_INLINE UInt4 AsUInt(const Int4& value)noexcept{ return BitCast<UInt4>(value); }
-[[nodiscard]] FOUNDATION_INLINE UInt4U AsUInt(const Float4U& value)noexcept{ return BitCast<UInt4U>(value); }
-[[nodiscard]] FOUNDATION_INLINE UInt4U AsUInt(const Int4U& value)noexcept{ return BitCast<UInt4U>(value); }
-[[nodiscard]] FOUNDATION_INLINE UInt3U AsUInt(const Float3U& value)noexcept{ return BitCast<UInt3U>(value); }
-[[nodiscard]] FOUNDATION_INLINE UInt3U AsUInt(const Int3U& value)noexcept{ return BitCast<UInt3U>(value); }
-[[nodiscard]] FOUNDATION_INLINE UInt2U AsUInt(const Float2U& value)noexcept{ return BitCast<UInt2U>(value); }
-[[nodiscard]] FOUNDATION_INLINE UInt2U AsUInt(const Int2U& value)noexcept{ return BitCast<UInt2U>(value); }
-
-[[nodiscard]] FOUNDATION_INLINE Int4 AsInt(const Float4& value)noexcept{ return BitCast<Int4>(value); }
-[[nodiscard]] FOUNDATION_INLINE Int4 AsInt(const UInt4& value)noexcept{ return BitCast<Int4>(value); }
-[[nodiscard]] FOUNDATION_INLINE Int4U AsInt(const Float4U& value)noexcept{ return BitCast<Int4U>(value); }
-[[nodiscard]] FOUNDATION_INLINE Int4U AsInt(const UInt4U& value)noexcept{ return BitCast<Int4U>(value); }
-[[nodiscard]] FOUNDATION_INLINE Int3U AsInt(const Float3U& value)noexcept{ return BitCast<Int3U>(value); }
-[[nodiscard]] FOUNDATION_INLINE Int3U AsInt(const UInt3U& value)noexcept{ return BitCast<Int3U>(value); }
-[[nodiscard]] FOUNDATION_INLINE Int2U AsInt(const Float2U& value)noexcept{ return BitCast<Int2U>(value); }
-[[nodiscard]] FOUNDATION_INLINE Int2U AsInt(const UInt2U& value)noexcept{ return BitCast<Int2U>(value); }
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

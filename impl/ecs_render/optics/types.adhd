@@ -74,7 +74,7 @@ NwbOpticalInstance BuildRayTracingOpticalInstance(
 NwbOpticalRuntimeInput MakeRayTracingOpticalRuntimeInputGpu(const MatrixSingle objectToWorld, const u32 localBoundsSlot, const u32 instanceIndex){
     NwbOpticalRuntimeInput input;
     for(u32 row = 0u; row < 3u; ++row)
-        input.rows[row] = AsUInt(f32x4u(objectToWorld[row]));
+        input.rows[row] = bit_cast<u32x4u>(f32x4u(objectToWorld[row]));
     input.localBoundsSlot = localBoundsSlot;
     input.instanceIndex = instanceIndex;
     return input;

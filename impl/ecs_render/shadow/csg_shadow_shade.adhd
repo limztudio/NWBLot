@@ -33,7 +33,7 @@ void NwbCsgShadowConservativeTexel(mut GpuBuffer<u32> counts, mut GpuBuffer<u32>
     else
         counts[pixel] = 0u;
     if(clearOpaqueDepth)
-        csgOpaqueDepth[pixel] = AsUInt(0.0f);
+        csgOpaqueDepth[pixel] = bit_cast<u32>(0.0f);
 }
 
 b8 NwbCsgShadowCapEvent(
@@ -220,11 +220,11 @@ b8 NwbCsgShadowConvertEvents(
 
     const u32 materialSlot = contextSlots.instanceMaterial.slot;
     const u32 cutterCount = csgHeader.cutterCount;
-    f32 existingOpaqueDepth = AsFloat(s_FloatMaxBits);
+    f32 existingOpaqueDepth = bit_cast<f32>(s_FloatMaxBits);
     if(outHasOpaque)
-        existingOpaqueDepth = AsFloat(csgOpaqueDepth[pixel]);
+        existingOpaqueDepth = bit_cast<f32>(csgOpaqueDepth[pixel]);
     u32 outputCount = 0u;
-    f32 opaqueDepth = AsFloat(s_FloatMaxBits);
+    f32 opaqueDepth = bit_cast<f32>(s_FloatMaxBits);
     b8 anyOpenEmitted = false;
     u32 first = 0u;
     while(first < count){
@@ -452,8 +452,8 @@ b8 NwbCsgShadowConvertEvents(
         NwbLightSpaceSortEvents(events, view, viewPixel, outputCount);
 
     counts[pixel] = outputCount;
-    if(opaqueDepth < AsFloat(s_FloatMaxBits)){
-        const u32 candidateBits = AsUInt(Max(opaqueDepth, 0.0f) + 0.0f);
+    if(opaqueDepth < bit_cast<f32>(s_FloatMaxBits)){
+        const u32 candidateBits = bit_cast<u32>(Max(opaqueDepth, 0.0f) + 0.0f);
         if(candidateBits < csgOpaqueDepth[pixel])
             csgOpaqueDepth[pixel] = candidateBits;
     }

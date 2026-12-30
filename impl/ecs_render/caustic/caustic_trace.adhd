@@ -483,7 +483,7 @@ NwbCausticSplat NwbCausticTracePhoton<TBackend : INwbCausticTraceBackend>(const 
                 }
                 if(step == s_CausticMaxBounces || !IsFinite(previous.t) || previous.t < minimum)
                     break;
-                minimum = AsFloat(AsUInt(previous.t) + 1u);
+                minimum = bit_cast<f32>(bit_cast<u32>(previous.t) + 1u);
                 const VectorSingle previousPos = VectorSingle(previous.worldPos, 0.0f);
                 const f32 margin = s_CausticExteriorMarginMinimum + s_OpticsPositionToleranceScale * NwbOpticsPositionUncertainty(previousPos);
                 origin = previousPos - direction * margin;

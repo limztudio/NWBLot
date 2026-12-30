@@ -1975,8 +1975,8 @@ b8 NwbCsgRaySegmentInNonCsgVoid(const u32 contextSlot, const NwbCsgRayContextHea
         return false;
     const u32x4u rawMax = GpuBuffer<u32x4u>(contextSlot)[baseElem + 1u];
 #endif
-    const VectorSingle vMin = VectorSingle(AsFloat(rawMin.x), AsFloat(rawMin.y), AsFloat(rawMin.z), 0.0f);
-    const VectorSingle vMax = VectorSingle(AsFloat(rawMax.x), AsFloat(rawMax.y), AsFloat(rawMax.z), 0.0f);
+    const VectorSingle vMin = VectorSingle(bit_cast<f32>(rawMin.x), bit_cast<f32>(rawMin.y), bit_cast<f32>(rawMin.z), 0.0f);
+    const VectorSingle vMax = VectorSingle(bit_cast<f32>(rawMax.x), bit_cast<f32>(rawMax.y), bit_cast<f32>(rawMax.z), 0.0f);
     const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
     const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);
     const VectorSingle pA = o3 + d3 * segMin;

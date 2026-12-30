@@ -159,7 +159,7 @@ class NwbCausticHwTraceBackend : INwbCausticTraceBackend{
         if(!hit.hit || !hit.isRefractive)
             return hit;
         if(hit.t > tMin){
-            const f32 occMax = AsFloat(AsUInt(hit.t) - 1u);
+            const f32 occMax = bit_cast<f32>(bit_cast<u32>(hit.t) - 1u);
             if(occMax >= tMin){
                 RayDesc occRay;
                 occRay.Origin = o3.xyz;

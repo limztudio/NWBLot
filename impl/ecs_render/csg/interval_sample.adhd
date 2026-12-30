@@ -54,7 +54,7 @@ void NwbCsgMarkReceiverSurfaceEvent(const u32 csgContextHeapSlot, const u32 view
         faceSign = s_ShaderCsgReceiverEventFaceFront;
     const VectorSingle cameraPosition = NwbMeshCameraPosition(viewHeapSlot);
     const f32 eventLinearDepth = Length((VectorSingle(worldPosition.xyz, 0.0f) - VectorSingle(cameraPosition.xyz, 0.0f)).xyz);
-    receiverEventData.storeUniform(u32x3u(pixel.x, pixel.y, eventIndex), u32x2u((receiverIndex << 1u) | (faceSign & 1u), AsUInt(eventLinearDepth)));
+    receiverEventData.storeUniform(u32x3u(pixel.x, pixel.y, eventIndex), u32x2u((receiverIndex << 1u) | (faceSign & 1u), bit_cast<u32>(eventLinearDepth)));
 }
 #endif
 

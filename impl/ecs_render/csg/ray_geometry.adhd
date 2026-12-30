@@ -256,7 +256,7 @@ NwbBvhNode NwbCsgRayReceiverRoot(const NwbCsgRayInstance instance){
         if((mb.flags & s_RuntimeMeshBoundsFlagValid) != 0u)
             root.aabbMin = mb.minBounds;
         else
-            root.aabbMin = f32x3u(AsFloat(s_FloatQuietNanBits));
+            root.aabbMin = f32x3u(bit_cast<f32>(s_FloatQuietNanBits));
         root.aabbMax = mb.maxBounds;
         return root;
     }

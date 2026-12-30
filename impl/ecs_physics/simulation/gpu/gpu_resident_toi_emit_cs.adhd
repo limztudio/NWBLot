@@ -27,7 +27,7 @@ b8 NwbPhysicsResToiShouldCollide(const u32x4u metaA, const u32x4u filterA, const
         return false;
     if((metaB.w & s_GpuShapeFlagSensor) != 0u)
         return false;
-    if(!NwbPhysicsFiltersMatch(filterA.x, filterA.y, AsInt(filterA.z), filterB.x, filterB.y, AsInt(filterB.z)))
+    if(!NwbPhysicsFiltersMatch(filterA.x, filterA.y, bit_cast<i32>(filterA.z), filterB.x, filterB.y, bit_cast<i32>(filterB.z)))
         return false;
     if(((metaA.w & metaB.w) & s_GpuShapeFlagHasNonCollideJoint) != 0u && NwbPhysicsIsNonCollidingBodyPair(nonCollideTable, nonCollideMask, bodySlotA, bodySlotB))
         return false;

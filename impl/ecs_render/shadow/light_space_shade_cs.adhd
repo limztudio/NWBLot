@@ -234,7 +234,7 @@ class LightSpaceShadePipeline{
                 }
                 counts.storeUniform(pixelIndex, s_ShaderCsgShadowConservativeCount);
                 if(hasOpaque)
-                    csgOpaqueDepth.storeUniform(pixelIndex, AsUInt(0.0f));
+                    csgOpaqueDepth.storeUniform(pixelIndex, bit_cast<u32>(0.0f));
             }
 #endif
             if(count == 0u || count > s_ShaderLightSpaceEventsPerTexel)
@@ -251,7 +251,7 @@ class LightSpaceShadePipeline{
             b8 hasTransparentCsg = false;
             b8 cachedInstIsCsg = false;
             u32x4u cachedCsgRange = u32x4u(0u);
-            f32 rawMinDepth = AsFloat(s_FloatMaxBits);
+            f32 rawMinDepth = bit_cast<f32>(s_FloatMaxBits);
             f32 rawMaxDepth = 0.0f;
 #endif
             u32 cachedInstanceIndex = 0xffffffffu;
@@ -269,11 +269,11 @@ class LightSpaceShadePipeline{
             [loop] for(u32 record = 0u; record < count; ++record){
                 const u32 primaryBase = NwbLightSpaceEventPrimaryBase(view, pixel, record);
                 const u32x4u rawCap = NwbLightSpaceLoadUint4(events, primaryBase);
-                const f32 depth = AsFloat(rawCap.x);
+                const f32 depth = bit_cast<f32>(rawCap.x);
                 const u32 instanceIndex = rawCap.y;
                 const u32 primitive = rawCap.z;
                 NwbLightSpaceEvent shadedEvent;
-                shadedEvent.depth = AsFloat(s_FloatQuietNanBits);
+                shadedEvent.depth = bit_cast<f32>(s_FloatQuietNanBits);
                 shadedEvent.instanceAndFacing = instanceIndex;
                 shadedEvent.primitive = primitive;
                 shadedEvent.absorptionRG = 0u;
@@ -549,7 +549,7 @@ class LightSpaceShadePipeline{
                         b8 anyNonCsgActive = false;
                         u32 runIndex = 0u;
                         f32 prevFarDepth = 0.0f;
-                        f32 prevNearDepth = AsFloat(s_FloatMaxBits);
+                        f32 prevNearDepth = bit_cast<f32>(s_FloatMaxBits);
                         [loop] for(u32 k = 0u; k < count; ++k){
                             f32 evDepth = 0.0f;
                             u32 evInstAndFacing = 0u;
@@ -562,7 +562,7 @@ class LightSpaceShadePipeline{
                                 }
                                 curInst = inst;
                                 runIndex = 0u;
-                                prevNearDepth = AsFloat(s_FloatMaxBits);
+                                prevNearDepth = bit_cast<f32>(s_FloatMaxBits);
                                 u32x4u range = cachedCsgRange;
                                 if(inst != cachedInstanceIndex)
                                     range = NwbCsgRayReceiverRangeFromHeader(csgContext.slot, g_NwbShadeCsgHeader, inst);

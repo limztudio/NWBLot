@@ -528,7 +528,7 @@ class SoftCollideWorldPipeline{
                     if((sp.bodyIndexTypeShape.w & s_GpuShapeFlagSensor) != 0u)
                         continue;
                     const u32x4 shFilter = sp.filterData;
-                    if(!NwbPhysicsFiltersMatch(softCatBits, softMaskBits, softGroupIndex, shFilter.x, shFilter.y, AsInt(shFilter.z)))
+                    if(!NwbPhysicsFiltersMatch(softCatBits, softMaskBits, softGroupIndex, shFilter.x, shFilter.y, bit_cast<i32>(shFilter.z)))
                         continue;
                     const GpuPhysicsBodyPose bp = bodyPoses[sp.bodyIndexTypeShape.x];
                     const VectorSingle bpOriginPad = bp.originPad;

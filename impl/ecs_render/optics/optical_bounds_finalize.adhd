@@ -72,7 +72,7 @@ class OpticalBoundsFinalizePipeline{
     private b8 normalBounds(const VectorSingle value)const{
         const VectorSingle v3 = VectorSingle(value.xyz, 0.0f);
         for(u32 lane = 0u; lane < 3u; ++lane){
-            const u32 magnitude = AsUInt(v3[lane]) & s_ShaderOpticalBoundsMagnitudeMask;
+            const u32 magnitude = bit_cast<u32>(v3[lane]) & s_ShaderOpticalBoundsMagnitudeMask;
             if(magnitude > s_FloatMaxBits)
                 return false;
             if(magnitude != 0u && magnitude < s_FloatMinNormalBits)
@@ -90,8 +90,8 @@ class OpticalBoundsFinalizePipeline{
         const NwbRuntimeMeshBounds mb = NwbHeapRuntimeMeshBounds(localSlot)[0u];
         if((mb.flags & s_RuntimeMeshBoundsFlagValid) == 0u)
             return false;
-        const u32x3u localMin = AsUInt(mb.minBounds);
-        const u32x3u localMax = AsUInt(mb.maxBounds);
+        const u32x3u localMin = bit_cast<u32x3u>(mb.minBounds);
+        const u32x3u localMax = bit_cast<u32x3u>(mb.maxBounds);
         for(u32 axis = 0u; axis < 3u; ++axis){
             if(!NwbOpticalBoundsAdmitted(localMin[axis]) || !NwbOpticalBoundsAdmitted(localMax[axis]) || NwbOpticalBoundsOrderedBits(localMin[axis]) > NwbOpticalBoundsOrderedBits(localMax[axis]))
                 return false;
@@ -108,8 +108,8 @@ class OpticalBoundsFinalizePipeline{
             i32 exponent = s_ShaderOpticalBoundsZeroExponent;
             if(!NwbOpticalBoundsMagnitudeExponent(row, magnitude, exponent))
                 return false;
-            lower[rowIndex] = AsFloat(NwbOpticalBoundsExpandedBits(this.endpoint(row, localMin, localMax, exponent, false), exponent, false));
-            upper[rowIndex] = AsFloat(NwbOpticalBoundsExpandedBits(this.endpoint(row, localMin, localMax, exponent, true), exponent, true));
+            lower[rowIndex] = bit_cast<f32>(NwbOpticalBoundsExpandedBits(this.endpoint(row, localMin, localMax, exponent, false), exponent, false));
+            upper[rowIndex] = bit_cast<f32>(NwbOpticalBoundsExpandedBits(this.endpoint(row, localMin, localMax, exponent, true), exponent, true));
         }
         boundsMin = VectorSingle(lower[0u], lower[1u], lower[2u], 0.0f);
         boundsMax = VectorSingle(upper[0u], upper[1u], upper[2u], 0.0f);

@@ -132,7 +132,7 @@ class RuntimeMeshMeshletBoundsPipeline{
             return;
         }
 
-        const f32 largest = AsFloat(s_FloatMaxBits);
+        const f32 largest = bit_cast<f32>(s_FloatMaxBits);
         VectorSingle localMin = VectorSingle(largest, largest, largest, 0.0f);
         VectorSingle localMax = VectorSingle(-largest, -largest, -largest, 0.0f);
         u32 validPosCount = 0u;

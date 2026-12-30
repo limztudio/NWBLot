@@ -148,7 +148,7 @@ u32 NwbLightSpaceAddress(const LightSpaceViewGpu view, const VectorSingle world,
 f32 NwbLightSpaceOpaqueDepth(const GpuTexture2DArray<f32x4> depthTex, const LightSpaceViewGpu view, const u32x2u pixel){
     const f32 depth = depthTex.load(i32x4u(cast<i32>(pixel.x), cast<i32>(pixel.y), cast<i32>(view.map.w), 0)).x;
     if(depth >= 1.0f)
-        return AsFloat(s_FloatMaxBits);
+        return bit_cast<f32>(s_FloatMaxBits);
     if((view.light.w & s_ShaderLightSpaceFlagPoint) == 0u)
         return depth * view.depthRange.y;
 
@@ -171,7 +171,7 @@ b8 NwbLightSpaceNearestBlocker(
     const b8 receiverHighError,
     mut f32 blocker
 ){
-    blocker = AsFloat(s_FloatMaxBits);
+    blocker = bit_cast<f32>(s_FloatMaxBits);
     const u32 pixelIndex = NwbLightSpacePixelIndex(view, pixel);
 #if NWB_LIGHT_SPACE_OCCLUDER == 0
     const f32 opaqueTexDepth = NwbLightSpaceOpaqueDepth(depthTex, view, pixel);
@@ -266,7 +266,7 @@ b8 NwbLightSpaceSample(
 
     b8 csgBlocked = false;
     b8 csgEmpty = true;
-    f32 csgDepth = AsFloat(s_FloatMaxBits);
+    f32 csgDepth = bit_cast<f32>(s_FloatMaxBits);
 #if NWB_LIGHT_SPACE_CSG_ENABLED
     if(NwbCsgShadowEnabled(csgFlags)){
         const u32 pixelIndex = NwbLightSpacePixelIndex(view, pixel);
@@ -707,7 +707,7 @@ void NwbLightSpaceResolveDispatch(
     if(groupIndex < initLightCount){
         const NwbSceneLight initLight = NwbLightSpaceSceneLights(initDeferred).loadUniform(groupIndex);
         const NwbLightSpaceViewSet initViewSet = NwbLightSpaceFindViewSet(views, params.viewCount, groupIndex, initLight);
-        g_NwbLightSpaceViewSets[groupIndex] = u32x4u(NwbPackU16x2(initViewSet.first, initViewSet.count), AsUInt(initViewSet.origin.x), AsUInt(initViewSet.origin.y), AsUInt(initViewSet.origin.z));
+        g_NwbLightSpaceViewSets[groupIndex] = u32x4u(NwbPackU16x2(initViewSet.first, initViewSet.count), bit_cast<u32>(initViewSet.origin.x), bit_cast<u32>(initViewSet.origin.y), bit_cast<u32>(initViewSet.origin.z));
     }
     GroupMemoryBarrierWithGroupSync();
 #endif
@@ -918,7 +918,7 @@ void NwbLightSpaceResolveDispatch(
                 viewSet.first = NwbUnpackU16Lo(packedViewSet.x);
                 viewSet.count = NwbUnpackU16Hi(packedViewSet.x);
                 viewSet.lightIndex = index;
-                viewSet.origin = f32x3u(AsFloat(packedViewSet.y), AsFloat(packedViewSet.z), AsFloat(packedViewSet.w));
+                viewSet.origin = f32x3u(bit_cast<f32>(packedViewSet.y), bit_cast<f32>(packedViewSet.z), bit_cast<f32>(packedViewSet.w));
 #else
                 const NwbLightSpaceViewSet viewSet = NwbLightSpaceFindViewSet(views, params.viewCount, index, light);
 #endif

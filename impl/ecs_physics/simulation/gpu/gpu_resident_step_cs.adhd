@@ -153,7 +153,7 @@ void ResidentCommitStepKernel(
     if(bodyMaskWake.valid() && idx < residentBodyCount && (bodyFlags & cast<u32>(BodyFlags::Dynamic)) != 0u && (bodyFlags & cast<u32>(BodyFlags::GpuSleeping)) == 0u){
         const u32 coherentSleepBits = bodyMaskWake[idx].coherentSleepBits;
         if(coherentSleepBits != 0xffffffffu){
-            const f32 coherentSleep = AsFloat(coherentSleepBits);
+            const f32 coherentSleep = bit_cast<f32>(coherentSleepBits);
             if(coherentSleep < bo.positionSleepTime.w){
                 const VectorSingle boPosCur = bo.positionSleepTime;
                 bo.positionSleepTime = VectorSingle(boPosCur.xyz, coherentSleep);

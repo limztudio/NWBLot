@@ -356,14 +356,6 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
             out.append("))");
             return true;
         }
-        if((callee == "AsUInt" || callee == "AsInt") && expr.arguments.size() == 1u && expr.arguments[0] && arg0RegType == BuiltinTypeSemantics::VectorSingleTypeName()){
-            const b8 toUInt = (callee == "AsUInt");
-            out.append("([](const ::SIMDVectorSingle __adhd_in)").append(m_emitter.lambdaExceptionSpec()).append("{ ");
-            out.append(toUInt ? "UInt4 __adhd_sv{}; ::StoreInt(__adhd_in, __adhd_sv); return __adhd_sv; }(" : "Int4 __adhd_sv{}; ::StoreInt(__adhd_in, __adhd_sv); return __adhd_sv; }(");
-            m_emitter.emitSimdRegExpr(out, *expr.arguments[0], BuiltinTypeSemantics::VectorSingleTypeName());
-            out.append("))");
-            return true;
-        }
         if(callee == "SinCos" && expr.arguments.size() == 3u && expr.arguments[0] && expr.arguments[1] && expr.arguments[2] && arg0IsRegVec){
             const b8 isDouble = IsDoubleSimdType(arg0RegType);
             if(arg0RegType == "VectorHalf")

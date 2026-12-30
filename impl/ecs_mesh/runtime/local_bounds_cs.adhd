@@ -22,7 +22,7 @@ class RuntimeMeshLocalBoundsPipeline{
         const u32 lane = groupThreadID.x;
         const b8 strictAllValid = (modeFlags & s_RuntimeMeshLocalBoundsModeStrictAllValid) != 0u;
         const b8 applyMargin = (modeFlags & s_RuntimeMeshLocalBoundsModeApplyMargin) != 0u;
-        const f32 largest = AsFloat(s_FloatMaxBits);
+        const f32 largest = bit_cast<f32>(s_FloatMaxBits);
         VectorSingle minimum = VectorSingle(largest, largest, largest, 0.0f);
         VectorSingle maximum = VectorSingle(-largest, -largest, -largest, 0.0f);
         u32 validCount = 0u;
@@ -61,7 +61,7 @@ class RuntimeMeshLocalBoundsPipeline{
 
         VectorSingle lower = VectorSingle(s_LocalBoundsMin[0u], 0.0f);
         VectorSingle upper = VectorSingle(s_LocalBoundsMax[0u], 0.0f);
-        const f32 minNormal = AsFloat(s_FloatMinNormalBits);
+        const f32 minNormal = bit_cast<f32>(s_FloatMinNormalBits);
         if(applyMargin){
             const VectorSingle margin = VectorSingle(Max(Max(Abs(lower), Abs(upper)) * s_RuntimeMeshBoundsMarginScale, VectorSingle(minNormal)).xyz, 0.0f);
             lower = VectorSingle((lower - margin).xyz, 0.0f);

@@ -83,7 +83,7 @@ void NwbLightSpaceCaptureOpaqueCsgFragment(
     const f32 depth = NwbLightSpaceLinearDepthFromNdcZ(view, pixel, inputPos.z);
     const b8 validDepth = IsFinite(depth) && depth >= 0.0f;
     const f32 safeDepth = depth + 0.0f;
-    const u32 depthBits = AsUInt(safeDepth);
+    const u32 depthBits = bit_cast<u32>(safeDepth);
     if(validDepth && existingDepth < s_FloatMaxBits && depthBits >= existingDepth)
         return;
 
@@ -161,7 +161,7 @@ void NwbLightSpaceCaptureOpaqueCsgFragment(
     }
 
     if(counts.loadUniform(pixelIndex) >= s_ShaderLightSpaceEventsPerTexel){
-        csgOpaqueDepth.atomicMin(pixelIndex, AsUInt(0.0f));
+        csgOpaqueDepth.atomicMin(pixelIndex, bit_cast<u32>(0.0f));
         return;
     }
 
@@ -173,7 +173,7 @@ void NwbLightSpaceCaptureOpaqueCsgFragment(
             activeShadeArgs.atomicAdd(0u, 1u);
     }
     if(record >= s_ShaderLightSpaceEventsPerTexel){
-        csgOpaqueDepth.atomicMin(pixelIndex, AsUInt(0.0f));
+        csgOpaqueDepth.atomicMin(pixelIndex, bit_cast<u32>(0.0f));
         return;
     }
 

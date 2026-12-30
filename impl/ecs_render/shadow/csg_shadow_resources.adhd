@@ -66,7 +66,7 @@ NwbBvhNode NwbCsgShadowRoot(const GpuBuffer<u32> csgContext, const u32 index){
 }
 
 f32 NwbCsgShadowOpaqueDepth(const GpuBuffer<u32> csgOpaqueDepth, const u32 pixel){
-    return AsFloat(csgOpaqueDepth[pixel]);
+    return bit_cast<f32>(csgOpaqueDepth[pixel]);
 }
 
 b8 NwbCsgShadowPixelRay(const LightSpaceViewGpu view, const u32x2u pixel, mut VectorSingle origin, mut VectorSingle direction){

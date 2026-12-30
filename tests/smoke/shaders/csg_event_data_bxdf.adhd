@@ -37,11 +37,11 @@ class NwbSmokeCsgEventDataBxdf : INwbDeferredBxdf{
                 continue;
             if(faceSign == s_ShaderCsgReceiverEventFaceFront){
                 hasFront = true;
-                frontDepth = AsFloat(data.y);
+                frontDepth = bit_cast<f32>(data.y);
             }
             else if(faceSign == s_ShaderCsgReceiverEventFaceBack){
                 hasBack = true;
-                backDepth = AsFloat(data.y);
+                backDepth = bit_cast<f32>(data.y);
             }
         }
 

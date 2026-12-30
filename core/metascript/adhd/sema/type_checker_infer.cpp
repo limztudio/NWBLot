@@ -133,38 +133,6 @@ static const TypeRef* SynthesizeCallTemplateArg0ReturnType(ArenaT& arena, const 
 [[nodiscard]] static MStringView ResolveBuiltinFixedReturnOverride(const BuiltinFunctionInfo& fnInfo, const MStringView arg0Base)noexcept{
     if(fnInfo.argRules[0] == BuiltinFunctionArgRule::HalfSource || fnInfo.argRules[0] == BuiltinFunctionArgRule::HalfBitPattern)
         return BuiltinTypeSemantics::HalfConversionVectorResult(arg0Base, fnInfo.argRules[0] == BuiltinFunctionArgRule::HalfSource);
-    if(fnInfo.adhdName == "AsUInt" || fnInfo.adhdName == "AsInt" || fnInfo.adhdName == "AsFloat"){
-        const b8 toUInt = (fnInfo.adhdName == "AsUInt");
-        const b8 toInt = (fnInfo.adhdName == "AsInt");
-        if(arg0Base == BuiltinTypeSemantics::VectorSingleTypeName() || arg0Base == "f32x4" || arg0Base == "u32x4" || arg0Base == "i32x4"){
-            if(toUInt)
-                return MStringView("u32x4");
-            if(toInt)
-                return MStringView("i32x4");
-            return (arg0Base == BuiltinTypeSemantics::VectorSingleTypeName()) ? arg0Base : MStringView("f32x4");
-        }
-        if(arg0Base == "f32x4u" || arg0Base == "u32x4u" || arg0Base == "i32x4u"){
-            if(toUInt)
-                return MStringView("u32x4u");
-            if(toInt)
-                return MStringView("i32x4u");
-            return MStringView("f32x4u");
-        }
-        if(arg0Base == "f32x3u" || arg0Base == "u32x3u" || arg0Base == "i32x3u"){
-            if(toUInt)
-                return MStringView("u32x3u");
-            if(toInt)
-                return MStringView("i32x3u");
-            return MStringView("f32x3u");
-        }
-        if(arg0Base == "f32x2u" || arg0Base == "u32x2u" || arg0Base == "i32x2u"){
-            if(toUInt)
-                return MStringView("u32x2u");
-            if(toInt)
-                return MStringView("i32x2u");
-            return MStringView("f32x2u");
-        }
-    }
     if(fnInfo.adhdName == "Determinant"){
         if(const BuiltinSimdMatrixInfo* matInfo = FindBuiltinSimdMatrixType(arg0Base); matInfo && matInfo->isDoubleReg)
             return BuiltinTypeSemantics::Float64ScalarTypeName();

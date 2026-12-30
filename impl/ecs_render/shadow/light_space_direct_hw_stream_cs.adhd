@@ -199,7 +199,7 @@ u32 NwbLightSpaceHwDirectStreamTraceRay(const u32 contextSlot, const u32 materia
                     u32 segXMask = 0u;
                     [loop] for(u32 bx = xb0; bx <= xb1; ++bx){
                         if(bx < opaqueActiveCount)
-                            segXMask |= AsUInt(g_NwbHwFastReceiverMin[bx].w);
+                            segXMask |= bit_cast<u32>(g_NwbHwFastReceiverMin[bx].w);
                         else
                             segXMask |= NwbCsgRayLoadU32(contextSlot, g_NwbHwFastCsgHeader.activeReceiverWorldBoundsByteOffset + bx * s_ShaderCsgRayActiveReceiverBoundsBytes + s_CsgReceiverXMaskOffset);
                     }
@@ -209,7 +209,7 @@ u32 NwbLightSpaceHwDirectStreamTraceRay(const u32 contextSlot, const u32 materia
                     u32 segZMask = 0u;
                     [loop] for(u32 bz = zb0; bz <= zb1; ++bz){
                         if(bz < opaqueActiveCount)
-                            segZMask |= AsUInt(g_NwbHwFastReceiverMax[bz].w);
+                            segZMask |= bit_cast<u32>(g_NwbHwFastReceiverMax[bz].w);
                         else
                             segZMask |= NwbCsgRayLoadU32(contextSlot, g_NwbHwFastCsgHeader.activeReceiverWorldBoundsByteOffset + bz * s_ShaderCsgRayActiveReceiverBoundsBytes + s_CsgReceiverZMaskOffset);
                     }

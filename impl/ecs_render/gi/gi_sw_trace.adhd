@@ -293,13 +293,13 @@ u32 NwbGiSwStreamCandidateMask(const VectorSingle origin, const VectorSingle dir
             if(xb1 - xb0 <= 5u){
                 u32 segXMask = 0u;
                 [loop] for(u32 bx = xb0; bx <= xb1; ++bx)
-                    segXMask |= AsUInt(g_NwbGiSwStreamRecMin[bx].w);
+                    segXMask |= bit_cast<u32>(g_NwbGiSwStreamRecMin[bx].w);
                 rangeMask &= segXMask;
             }
             if(zb1 - zb0 <= 5u){
                 u32 segZMask = 0u;
                 [loop] for(u32 bz = zb0; bz <= zb1; ++bz)
-                    segZMask |= AsUInt(g_NwbGiSwStreamRecMax[bz].w);
+                    segZMask |= bit_cast<u32>(g_NwbGiSwStreamRecMax[bz].w);
                 rangeMask &= segZMask;
             }
         }

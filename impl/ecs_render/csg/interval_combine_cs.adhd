@@ -290,7 +290,7 @@ void NwbCsgFusedCombineGeneral(
     u32 removedIntervalCount = 0u;
     [loop] for(u32 spanIndex = 0u; spanIndex < spanCount; ++spanIndex){
         const u32x4 spanData = spans[spanIndex];
-        NwbCsgIntervalCombineClipSpanFromPeel(spanData.x, AsFloat(spanData.y), AsFloat(spanData.z), spanIndex, loadedIntervalCount, peelEntries, entries, removedIntervalCount, flags);
+        NwbCsgIntervalCombineClipSpanFromPeel(spanData.x, bit_cast<f32>(spanData.y), bit_cast<f32>(spanData.z), spanIndex, loadedIntervalCount, peelEntries, entries, removedIntervalCount, flags);
     }
 
     GpuRWTexture2DArray<f32x4> removedIntervalDepthTex = csgSlots.removedIntervalDepth;
@@ -313,7 +313,7 @@ void NwbCsgFusedCombineGeneral(
         const u32 firstInterval = (firstSource - 1u) % s_ShaderCsgPeelLayerCount;
         const u32 lastInterval = (lastSource - 1u) % s_ShaderCsgPeelLayerCount;
         const u32x4 spanData = spans[spanIndex];
-        NwbCsgIntervalCombineStoreEntry(removedIntervalDepthTex, removedIntervalCapNormalTex, removedIntervalDataTex, flags, texel, spanData.x, AsFloat(spanData.y), AsFloat(spanData.z), firstInterval, lastInterval, peelEntries);
+        NwbCsgIntervalCombineStoreEntry(removedIntervalDepthTex, removedIntervalCapNormalTex, removedIntervalDataTex, flags, texel, spanData.x, bit_cast<f32>(spanData.y), bit_cast<f32>(spanData.z), firstInterval, lastInterval, peelEntries);
     }
     if(removedIntervalCount != 0u || flags != 0u)
         removedIntervalCountTex.storeUniform(u32x3u(pixel.x, pixel.y, 0u), u32x2u(removedIntervalCount, flags));
@@ -370,8 +370,8 @@ class CsgIntervalCombineFastPipeline{
                             removedIntervalCountTex.storeUniform(u32x3u(pixel.x, pixel.y, 0u), u32x2u(0u, flags));
                         }
                         else{
-                            const f32 d0 = AsFloat(data0.y);
-                            const f32 d1 = AsFloat(data1.y);
+                            const f32 d0 = bit_cast<f32>(data0.y);
+                            const f32 d1 = bit_cast<f32>(data1.y);
                             spanD0 = d1;
                             spanD1 = d0;
                             if(f0Raw == s_ShaderCsgReceiverEventFaceFront){
@@ -402,13 +402,13 @@ class CsgIntervalCombineFastPipeline{
                                 removedIntervalCountTex.storeUniform(u32x3u(pixel.x, pixel.y, 0u), u32x2u(0u, flags));
                         }
                         else{
-                            f32 d0 = AsFloat(data0.y);
+                            f32 d0 = bit_cast<f32>(data0.y);
                             u32 f0 = f0Raw;
-                            f32 d1 = AsFloat(data1.y);
+                            f32 d1 = bit_cast<f32>(data1.y);
                             u32 f1 = f1Raw;
-                            f32 d2 = AsFloat(data2.y);
+                            f32 d2 = bit_cast<f32>(data2.y);
                             u32 f2 = data2.x & 1u;
-                            f32 d3 = AsFloat(data3.y);
+                            f32 d3 = bit_cast<f32>(data3.y);
                             u32 f3 = data3.x & 1u;
                             if(d1 < d0){
                                 const f32 td = d0; d0 = d1; d1 = td;

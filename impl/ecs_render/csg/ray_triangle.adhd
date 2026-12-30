@@ -23,8 +23,8 @@ class NwbCsgRayTriangleIntersection{
 
 
 u32x3u NwbCsgRayExactProduct(const f32 first, const f32 second){
-    const u32 a = AsUInt(first) & s_FloatMagnitudeBitsMask;
-    const u32 b = AsUInt(second) & s_FloatMagnitudeBitsMask;
+    const u32 a = bit_cast<u32>(first) & s_FloatMagnitudeBitsMask;
+    const u32 b = bit_cast<u32>(second) & s_FloatMagnitudeBitsMask;
     u32 aImplicit = 0u;
     if(a >= s_FloatMinNormalBits)
         aImplicit = s_FloatMinNormalBits;
@@ -67,8 +67,8 @@ u32x3u NwbCsgRayExactProduct(const f32 first, const f32 second){
 i32 NwbCsgRayEdgeSign(const VectorSingle first, const VectorSingle second){
     const u32x3u a = NwbCsgRayExactProduct(first.x, second.y);
     const u32x3u b = NwbCsgRayExactProduct(first.y, second.x);
-    const b8 aNegative = ((AsUInt(first.x) ^ AsUInt(second.y)) >> 31u) != 0u;
-    const b8 bNegative = ((AsUInt(first.y) ^ AsUInt(second.x)) >> 31u) != 0u;
+    const b8 aNegative = ((bit_cast<u32>(first.x) ^ bit_cast<u32>(second.y)) >> 31u) != 0u;
+    const b8 bNegative = ((bit_cast<u32>(first.y) ^ bit_cast<u32>(second.x)) >> 31u) != 0u;
     if(a.z == 0u){
         if(b.z == 0u)
             return 0;
@@ -119,7 +119,7 @@ VectorSingle NwbCsgRayExactEdgeMagnitude(const VectorSingle first, const VectorS
     const u32x2u x = NwbCsgRayShiftProduct(a, exponent);
     const u32x2u y = NwbCsgRayShiftProduct(b, exponent);
     u32x2u magnitude = u32x2u(0u);
-    if(((AsUInt(first.x) ^ AsUInt(second.y) ^ AsUInt(first.y) ^ AsUInt(second.x)) >> 31u) != 0u){
+    if(((bit_cast<u32>(first.x) ^ bit_cast<u32>(second.y) ^ bit_cast<u32>(first.y) ^ bit_cast<u32>(second.x)) >> 31u) != 0u){
         magnitude.x = x.x + y.x;
         u32 carry = 0u;
         if(magnitude.x < x.x)
@@ -271,7 +271,7 @@ NwbCsgRayTriangleIntersection NwbCsgRayTriangleIntersectionWoop<const b8 deferEx
         result.owned = !closed || ((sign0 != 0 || NwbCsgRayOwnsEdge(p1, p2, orientation)) && (sign1 != 0 || NwbCsgRayOwnsEdge(p2, p0, orientation)) && (sign2 != 0 || NwbCsgRayOwnsEdge(p0, p1, orientation)));
 
     const VectorSingle projectedMagnitude = Max(Abs(VectorSingle(p0.x, p0.y, 0.0f, 0.0f)), Max(Abs(VectorSingle(p1.x, p1.y, 0.0f, 0.0f)), Abs(VectorSingle(p2.x, p2.y, 0.0f, 0.0f))));
-    const f32 scale = AsFloat(Max(AsUInt(Max(projectedMagnitude.x, projectedMagnitude.y)) & 0x7f800000u, s_FloatMinNormalBits));
+    const f32 scale = bit_cast<f32>(Max(bit_cast<u32>(Max(projectedMagnitude.x, projectedMagnitude.y)) & 0x7f800000u, s_FloatMinNormalBits));
     const f32 invScale = 1.0f / scale;
     const VectorSingle scaledFirstX = firstX * invScale;
     const VectorSingle scaledFirstY = firstY * invScale;

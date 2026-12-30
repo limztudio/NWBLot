@@ -65,17 +65,17 @@ class NwbCsgBoundsCutterObb{
 
 
 VectorSingle NwbCsgBoundsLoadFloat3(const GpuBuffer<u32> csgContext, const u32 wordBase){
-    return VectorSingle(AsFloat(csgContext[wordBase + 0u]), AsFloat(csgContext[wordBase + 1u]), AsFloat(csgContext[wordBase + 2u]), 0.0f);
+    return VectorSingle(bit_cast<f32>(csgContext[wordBase + 0u]), bit_cast<f32>(csgContext[wordBase + 1u]), bit_cast<f32>(csgContext[wordBase + 2u]), 0.0f);
 }
 
 VectorSingle NwbCsgBoundsLoadFloat4(const GpuBuffer<u32> csgContext, const u32 wordBase){
-    return VectorSingle(AsFloat(csgContext[wordBase + 0u]), AsFloat(csgContext[wordBase + 1u]), AsFloat(csgContext[wordBase + 2u]), AsFloat(csgContext[wordBase + 3u]));
+    return VectorSingle(bit_cast<f32>(csgContext[wordBase + 0u]), bit_cast<f32>(csgContext[wordBase + 1u]), bit_cast<f32>(csgContext[wordBase + 2u]), bit_cast<f32>(csgContext[wordBase + 3u]));
 }
 
 void NwbCsgBoundsStoreFloat3AsFloat4(const u32 wordBase, const VectorSingle value, mut GpuBuffer<u32> csgContext){
-    csgContext[wordBase + 0u] = AsUInt(value.x);
-    csgContext[wordBase + 1u] = AsUInt(value.y);
-    csgContext[wordBase + 2u] = AsUInt(value.z);
+    csgContext[wordBase + 0u] = bit_cast<u32>(value.x);
+    csgContext[wordBase + 1u] = bit_cast<u32>(value.y);
+    csgContext[wordBase + 2u] = bit_cast<u32>(value.z);
     csgContext[wordBase + 3u] = 0u;
 }
 
@@ -955,13 +955,13 @@ class CsgReceiverBoundsFinalizePipeline{
                         voidMin = bestMin;
                         voidMax = bestMax;
                     }
-                    csgContext[voidWordBase + 0u] = AsUInt(voidMin.x);
-                    csgContext[voidWordBase + 1u] = AsUInt(voidMin.y);
-                    csgContext[voidWordBase + 2u] = AsUInt(voidMin.z);
+                    csgContext[voidWordBase + 0u] = bit_cast<u32>(voidMin.x);
+                    csgContext[voidWordBase + 1u] = bit_cast<u32>(voidMin.y);
+                    csgContext[voidWordBase + 2u] = bit_cast<u32>(voidMin.z);
                     csgContext[voidWordBase + 3u] = voidValid;
-                    csgContext[voidWordBase + 4u] = AsUInt(voidMax.x);
-                    csgContext[voidWordBase + 5u] = AsUInt(voidMax.y);
-                    csgContext[voidWordBase + 6u] = AsUInt(voidMax.z);
+                    csgContext[voidWordBase + 4u] = bit_cast<u32>(voidMax.x);
+                    csgContext[voidWordBase + 5u] = bit_cast<u32>(voidMax.y);
+                    csgContext[voidWordBase + 6u] = bit_cast<u32>(voidMax.z);
                     csgContext[voidWordBase + 7u] = 0u;
                 }
             }
@@ -1004,31 +1004,31 @@ class CsgReceiverBoundsFinalizePipeline{
                 | s_ShaderCsgRayHeaderReceiverMasksValid;
             u32 newFlags = origHeaderFlags & ~allBoundsMask;
             if(boundsInvalid == 0u){
-                csgContext[16u] = AsUInt(sceneMin.x);
-                csgContext[17u] = AsUInt(sceneMin.y);
-                csgContext[18u] = AsUInt(sceneMin.z);
-                csgContext[19u] = AsUInt(sceneMax.x);
-                csgContext[20u] = AsUInt(sceneMax.y);
-                csgContext[21u] = AsUInt(sceneMax.z);
+                csgContext[16u] = bit_cast<u32>(sceneMin.x);
+                csgContext[17u] = bit_cast<u32>(sceneMin.y);
+                csgContext[18u] = bit_cast<u32>(sceneMin.z);
+                csgContext[19u] = bit_cast<u32>(sceneMax.x);
+                csgContext[20u] = bit_cast<u32>(sceneMax.y);
+                csgContext[21u] = bit_cast<u32>(sceneMax.z);
                 newFlags |= s_ShaderCsgRayHeaderGlobalReceiverBoundsValid | s_ShaderCsgRayHeaderActiveReceiverBoundsValid | s_ShaderCsgRayHeaderOpaqueReceiverBoundsValid | s_ShaderCsgRayHeaderTransparentReceiverBoundsValid;
                 if(opqAny != 0u){
-                    csgContext[36u] = AsUInt(opqMin.x);
-                    csgContext[37u] = AsUInt(opqMin.y);
-                    csgContext[38u] = AsUInt(opqMin.z);
-                    csgContext[39u] = AsUInt(opqMax.x);
-                    csgContext[40u] = AsUInt(opqMax.y);
-                    csgContext[41u] = AsUInt(opqMax.z);
+                    csgContext[36u] = bit_cast<u32>(opqMin.x);
+                    csgContext[37u] = bit_cast<u32>(opqMin.y);
+                    csgContext[38u] = bit_cast<u32>(opqMin.z);
+                    csgContext[39u] = bit_cast<u32>(opqMax.x);
+                    csgContext[40u] = bit_cast<u32>(opqMax.y);
+                    csgContext[41u] = bit_cast<u32>(opqMax.z);
                 }
                 else{
                     newFlags |= s_ShaderCsgRayHeaderNoOpaqueReceivers;
                 }
                 if(transAny != 0u){
-                    csgContext[42u] = AsUInt(transMin.x);
-                    csgContext[43u] = AsUInt(transMin.y);
-                    csgContext[44u] = AsUInt(transMin.z);
-                    csgContext[45u] = AsUInt(transMax.x);
-                    csgContext[46u] = AsUInt(transMax.y);
-                    csgContext[47u] = AsUInt(transMax.z);
+                    csgContext[42u] = bit_cast<u32>(transMin.x);
+                    csgContext[43u] = bit_cast<u32>(transMin.y);
+                    csgContext[44u] = bit_cast<u32>(transMin.z);
+                    csgContext[45u] = bit_cast<u32>(transMax.x);
+                    csgContext[46u] = bit_cast<u32>(transMax.y);
+                    csgContext[47u] = bit_cast<u32>(transMax.z);
                 }
                 else{
                     newFlags |= s_ShaderCsgRayHeaderNoTransparentReceivers;
@@ -1060,12 +1060,12 @@ class CsgReceiverBoundsFinalizePipeline{
                     if(opqCutAny){
                         const f32x3u oCMin = g_NwbCsgBoundsOpqMin[0u];
                         const f32x3u oCMax = g_NwbCsgBoundsOpqMax[0u];
-                        csgContext[24u] = AsUInt(oCMin.x);
-                        csgContext[25u] = AsUInt(oCMin.y);
-                        csgContext[26u] = AsUInt(oCMin.z);
-                        csgContext[27u] = AsUInt(oCMax.x);
-                        csgContext[28u] = AsUInt(oCMax.y);
-                        csgContext[29u] = AsUInt(oCMax.z);
+                        csgContext[24u] = bit_cast<u32>(oCMin.x);
+                        csgContext[25u] = bit_cast<u32>(oCMin.y);
+                        csgContext[26u] = bit_cast<u32>(oCMin.z);
+                        csgContext[27u] = bit_cast<u32>(oCMax.x);
+                        csgContext[28u] = bit_cast<u32>(oCMax.y);
+                        csgContext[29u] = bit_cast<u32>(oCMax.z);
                     }
                     else{
                         csgContext[24u] = 0u;
@@ -1082,12 +1082,12 @@ class CsgReceiverBoundsFinalizePipeline{
                     if(transCutAny){
                         const f32x3u tCMin = g_NwbCsgBoundsTransMin[0u];
                         const f32x3u tCMax = g_NwbCsgBoundsTransMax[0u];
-                        csgContext[30u] = AsUInt(tCMin.x);
-                        csgContext[31u] = AsUInt(tCMin.y);
-                        csgContext[32u] = AsUInt(tCMin.z);
-                        csgContext[33u] = AsUInt(tCMax.x);
-                        csgContext[34u] = AsUInt(tCMax.y);
-                        csgContext[35u] = AsUInt(tCMax.z);
+                        csgContext[30u] = bit_cast<u32>(tCMin.x);
+                        csgContext[31u] = bit_cast<u32>(tCMin.y);
+                        csgContext[32u] = bit_cast<u32>(tCMin.z);
+                        csgContext[33u] = bit_cast<u32>(tCMax.x);
+                        csgContext[34u] = bit_cast<u32>(tCMax.y);
+                        csgContext[35u] = bit_cast<u32>(tCMax.z);
                     }
                     else{
                         csgContext[30u] = 0u;
@@ -1104,12 +1104,12 @@ class CsgReceiverBoundsFinalizePipeline{
                     if(opqCutAny || transCutAny){
                         const VectorSingle gMin = Min(VectorSingle(g_NwbCsgBoundsOpqMin[0u], 0.0f), VectorSingle(g_NwbCsgBoundsTransMin[0u], 0.0f));
                         const VectorSingle gMax = Max(VectorSingle(g_NwbCsgBoundsOpqMax[0u], 0.0f), VectorSingle(g_NwbCsgBoundsTransMax[0u], 0.0f));
-                        csgContext[10u] = AsUInt(gMin.x);
-                        csgContext[11u] = AsUInt(gMin.y);
-                        csgContext[12u] = AsUInt(gMin.z);
-                        csgContext[13u] = AsUInt(gMax.x);
-                        csgContext[14u] = AsUInt(gMax.y);
-                        csgContext[15u] = AsUInt(gMax.z);
+                        csgContext[10u] = bit_cast<u32>(gMin.x);
+                        csgContext[11u] = bit_cast<u32>(gMin.y);
+                        csgContext[12u] = bit_cast<u32>(gMin.z);
+                        csgContext[13u] = bit_cast<u32>(gMax.x);
+                        csgContext[14u] = bit_cast<u32>(gMax.y);
+                        csgContext[15u] = bit_cast<u32>(gMax.z);
                     }
                     else{
                         csgContext[10u] = 0u;

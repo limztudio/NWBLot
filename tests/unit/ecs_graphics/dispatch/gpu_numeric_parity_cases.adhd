@@ -90,6 +90,21 @@ void ByteDoubleKernel(const GpuSpan<u8x2> pairs, mut GpuSpan<f32> sums){
     sums[i] = cast<f32>((16777216.0 + value.x) - 16777216.0 + value.y);
 }
 
+[gpu_kernel(4)]
+void SharedBitConversionKernel(const GpuSpan<u32> source, mut GpuSpan<u32x4> results){
+    const u32 i = GpuIndex();
+    const u32 word = source[i];
+    const f32 decoded = bit_cast<f32>(word);
+    const i32 signedWord = bit_cast<i32>(decoded);
+    results[2u * i] = u32x4(bit_cast<u32>(decoded), bit_cast<u32>(signedWord), bit_cast<u32>(cast<f32>(word)), cast<u32>(signedWord < 0));
+
+    const u32x4u packed(word, source[(i + 1u) & 3u], source[(i + 2u) & 3u], source[(i + 3u) & 3u]);
+    const f32x4u values = bit_cast<f32x4u>(packed);
+    const i32x4u signedLanes = bit_cast<i32x4u>(values);
+    const u32x4 lanes = bit_cast<u32x4>(VectorSingle(values));
+    results[2u * i + 1u] = u32x4(lanes.x, lanes.y, bit_cast<u32>(signedLanes.z), bit_cast<u32>(signedLanes.w));
+}
+
 [gpu_kernel(64)]
 void HalfBoundaryKernel(const GpuSpan<f32> values, mut GpuSpan<u32x4> bits){
     const u32 i = GpuIndex();
@@ -211,6 +226,22 @@ void SharedNumericParityKernel(const GpuSpan<f32x4> inputs, const GpuSpan<f16x4>
     results[base + 34u] = f32x4(row[column].value, block.row[column].value, grid[i % 2u][column].value, weighted[column].sample.value * weighted[column].weight + s_DefaultRow[column].value);
 }
 
+void ExpectBitConversions(const Span<u32> source, const Span<u32x4> results){
+    const Array<u32, 4u> numericBits(0x4e7e0000u, 0x4f000000u, 0x4f3f8000u, 0x4eff8240u);
+    for(u32 i = 0u; i < 4u; ++i){
+        const u32x4 scalar = results[2u * i];
+        EXPECT_EQ(scalar.x, source[i]);
+        EXPECT_EQ(scalar.y, source[i]);
+        EXPECT_EQ(scalar.z, numericBits[i]);
+        EXPECT_EQ(scalar.w, source[i] >> 31u);
+        const u32x4 lanes = results[2u * i + 1u];
+        EXPECT_EQ(lanes.x, source[i]);
+        EXPECT_EQ(lanes.y, source[(i + 1u) & 3u]);
+        EXPECT_EQ(lanes.z, source[(i + 2u) & 3u]);
+        EXPECT_EQ(lanes.w, source[(i + 3u) & 3u]);
+    }
+}
+
 void VerifySharedNumericCpuGpuParity(){
     CapturingLogger logger;
     const LoggerRegistrationGuard loggerGuard = LoggerRegistrationGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
@@ -222,6 +253,22 @@ void VerifySharedNumericCpuGpuParity(){
         CompiledTestShaderLibrary shaderLib("gpu_numeric_parity_cases");
         GpuKernelPipelineCache kernelCache(graphics);
         ASSERT_TRUE(PrepareTestKernelCache(kernelCache, device, shaderLib));
+
+        Vector<u32> sourceBits(4u);
+        sourceBits[0u] = 0x3f800000u;
+        sourceBits[1u] = 0x80000000u;
+        sourceBits[2u] = 0xbf800000u;
+        sourceBits[3u] = 0x7fc12000u;
+        Vector<u32x4> cpuConversions(8u);
+        Vector<u32x4> gpuConversions(8u);
+        GpuRunCpu(SharedBitConversionKernel, 4u, sourceBits, cpuConversions);
+        {
+            GpuGraphComputeScope scope(graphics, kernelCache, "unit.shared_bit_conversions");
+            ASSERT_TRUE(GpuGraphDispatch(scope, SharedBitConversionKernel, 4u, sourceBits, gpuConversions).has_value());
+            ASSERT_TRUE(scope.executeAndSync());
+        }
+        ExpectBitConversions(Span<u32>(sourceBits), Span<u32x4>(cpuConversions));
+        ExpectBitConversions(Span<u32>(sourceBits), Span<u32x4>(gpuConversions));
 
         const b8 nativeDouble = device.queryFeatureSupport(Feature::ShaderFloat64);
         const b8 nativeBytes = device.queryFeatureSupport(Feature::ShaderInt8) && device.queryFeatureSupport(Feature::StorageBuffer8BitAccess);

@@ -22,7 +22,7 @@ i32 NwbPhysicsLbvhClzDelta(const i32 i, const u32 ci, const i32 j, const u32 n, 
 
 
 u32 NwbPhysicsFloatToOrderedUint(const f32 f){
-    const u32 u = AsUInt(f);
+    const u32 u = bit_cast<u32>(f);
     if((u & 0x80000000u) != 0u)
         return ~u;
     return u | 0x80000000u;
@@ -32,7 +32,7 @@ f32 NwbPhysicsOrderedUintToFloat(const u32 o){
     u32 u = ~o;
     if((o & 0x80000000u) != 0u)
         u = o & 0x7fffffffu;
-    return AsFloat(u);
+    return bit_cast<f32>(u);
 }
 
 void NwbPhysicsLbvhTestLeaf(

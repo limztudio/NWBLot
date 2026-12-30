@@ -258,13 +258,13 @@ u32 NwbSurfelTraceAndWriteRay<T : INwbGiTraceBackend>(
         if(traceHit.shadowNonCsgClear)
             clearBit = 0x100u;
         const u32 packedNormal = NwbPackOctNormalSnorm16(VectorSingle(traceHit.normal, 0.0f));
-        g_NwbSurfelPacked0[storageIndex] = u32x4u(AsUInt(traceHit.worldPos.x), AsUInt(traceHit.worldPos.y), AsUInt(traceHit.worldPos.z), AsUInt(traceHit.t));
+        g_NwbSurfelPacked0[storageIndex] = u32x4u(bit_cast<u32>(traceHit.worldPos.x), bit_cast<u32>(traceHit.worldPos.y), bit_cast<u32>(traceHit.worldPos.z), bit_cast<u32>(traceHit.t));
         g_NwbSurfelPacked1[storageIndex] = u32x2u(packedNormal, NwbPackHalf2x16(cast<f32>(traceHit.albedo.x), cast<f32>(traceHit.albedo.y)));
         g_NwbSurfelGuideBinObs[storageIndex] = NwbPackU16x2(s_ShaderSurfelGuideBinCount | clearBit, F32ToF16(cast<f32>(traceHit.albedo.z)));
     }
     else if(outcome == 1u && traceHit.fastHit){
-        g_NwbSurfelPacked0[storageIndex] = u32x4u(traceHit.fastInstance, AsUInt(traceHit.fastT), traceHit.fastPrimitive, 1u);
-        g_NwbSurfelPacked1[storageIndex] = u32x2u(AsUInt(traceHit.fastBary.x), AsUInt(traceHit.fastBary.y));
+        g_NwbSurfelPacked0[storageIndex] = u32x4u(traceHit.fastInstance, bit_cast<u32>(traceHit.fastT), traceHit.fastPrimitive, 1u);
+        g_NwbSurfelPacked1[storageIndex] = u32x2u(bit_cast<u32>(traceHit.fastBary.x), bit_cast<u32>(traceHit.fastBary.y));
     }
     else if(outcome != 0u){
         g_NwbSurfelPacked0[storageIndex] = u32x4u(0u);
@@ -456,7 +456,7 @@ void NwbSurfelEmitPartialSurfel(
                 f32 clearFlag = 0.0f;
                 if((gbo & 0x100u) != 0u)
                     clearFlag = 1.0f;
-                cached.shR = f32x4(AsFloat(p0.x), AsFloat(p0.y), AsFloat(p0.z), AsFloat(p0.w));
+                cached.shR = f32x4(bit_cast<f32>(p0.x), bit_cast<f32>(p0.y), bit_cast<f32>(p0.z), bit_cast<f32>(p0.w));
                 cached.shG = f32x4(normal.x, normal.y, normal.z, albedoXY.x);
                 cached.shB = f32x4(albedoXY.y, NwbUnpackHalfHi(gbo), clearFlag, 0.0f);
                 cached.pad0 = s_SurfelCachedHitShadowOnly;
@@ -464,8 +464,8 @@ void NwbSurfelEmitPartialSurfel(
             else if(g_NwbSurfelPacked0[dataIdx].w != 0u){
                 const u32x4u p0 = g_NwbSurfelPacked0[dataIdx];
                 const u32x2u p1 = g_NwbSurfelPacked1[dataIdx];
-                cached.shR = f32x4(AsFloat(p0.x), AsFloat(p0.y), AsFloat(p0.z), 1.0f);
-                cached.shG = f32x4(AsFloat(p1.x), AsFloat(p1.y), 0.0f, 0.0f);
+                cached.shR = f32x4(bit_cast<f32>(p0.x), bit_cast<f32>(p0.y), bit_cast<f32>(p0.z), 1.0f);
+                cached.shG = f32x4(bit_cast<f32>(p1.x), bit_cast<f32>(p1.y), 0.0f, 0.0f);
                 cached.pad0 = s_SurfelCachedHitFastPrimary;
             }
             streamRayResults[rayBase + writeIdx] = cached;
@@ -552,7 +552,7 @@ void NwbSurfelTraceDispatch<T : INwbGiTraceBackend>(
                 VectorSingle tangent = VectorSingle(0.0f);
                 VectorSingle bitangent = VectorSingle(0.0f);
                 NwbSurfelBuildOrthonormalBasis(n, tangent, bitangent);
-                g_NwbSurfelSlotPos[lane] = f32x3u(AsFloat(w0.x), AsFloat(w0.y), AsFloat(w0.z));
+                g_NwbSurfelSlotPos[lane] = f32x3u(bit_cast<f32>(w0.x), bit_cast<f32>(w0.y), bit_cast<f32>(w0.z));
                 g_NwbSurfelSlotNormal[lane] = n.xyz;
                 g_NwbSurfelSlotTangent[lane] = tangent.xyz;
                 g_NwbSurfelSlotBitangent[lane] = bitangent.xyz;
@@ -787,7 +787,7 @@ b8 NwbSurfelTraceIndexedRay<T : INwbGiTraceBackend>(
     const GpuBuffer<u32x4u> rawPool = GpuBuffer<u32x4u>(pool.slot);
     const u32x4u sWord0 = rawPool.loadUniform(surfelIndex * 4u + 0u);
     const u32 sPackedNormal = rawPool.loadUniform(surfelIndex * 4u + 1u).w;
-    const VectorSingle pos = VectorSingle(AsFloat(sWord0.x), AsFloat(sWord0.y), AsFloat(sWord0.z), 0.0f);
+    const VectorSingle pos = VectorSingle(bit_cast<f32>(sWord0.x), bit_cast<f32>(sWord0.y), bit_cast<f32>(sWord0.z), 0.0f);
     const VectorSingle n = NwbUnpackOctNormalSnorm16(sPackedNormal);
     VectorSingle tangent = VectorSingle(0.0f);
     VectorSingle bitangent = VectorSingle(0.0f);
@@ -833,7 +833,7 @@ b8 NwbSurfelTraceIndexedRay<T : INwbGiTraceBackend>(
         GpuBuffer<f32x4u> rawRes = GpuBuffer<f32x4u>(streamRayResults.slot);
         const f32x4u r0 = rawRes.loadUniform(globalRayIdx * 4u + 0u);
         const f32x4u r1 = rawRes.loadUniform(globalRayIdx * 4u + 1u);
-        backend.setFastPrimaryHint(true, AsUInt(r0.x), r0.y, AsUInt(r0.z), f32x2u(r1.x, r1.y));
+        backend.setFastPrimaryHint(true, bit_cast<u32>(r0.x), r0.y, bit_cast<u32>(r0.z), f32x2u(r1.x, r1.y));
     }
 #endif
 

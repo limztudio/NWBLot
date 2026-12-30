@@ -30,7 +30,7 @@ void NwbCsgReceiverSpanBuildSortEvents(mut Array<u32x3u, s_ShaderCsgReceiverEven
         u32 destination = eventIndex;
         while(destination > 0u){
             const u32x3u predecessor = events[destination - 1u];
-            if(!(candidate.x < predecessor.x || (candidate.x == predecessor.x && AsFloat(candidate.z) < AsFloat(predecessor.z))))
+            if(!(candidate.x < predecessor.x || (candidate.x == predecessor.x && bit_cast<f32>(candidate.z) < bit_cast<f32>(predecessor.z))))
                 break;
             events[destination] = predecessor;
             --destination;
@@ -51,7 +51,7 @@ void NwbCsgReceiverSpanPairEventsToArray(const Array<u32x3u, s_ShaderCsgReceiver
             winding = 0u;
             spanReceiverIndex = surfaceEvent.x;
         }
-        const f32 depth = AsFloat(surfaceEvent.z);
+        const f32 depth = bit_cast<f32>(surfaceEvent.z);
         const b8 isFrontFace = surfaceEvent.y == s_ShaderCsgReceiverEventFaceFront;
 
         if(winding == 0u){
@@ -80,7 +80,7 @@ void NwbCsgReceiverSpanPairEventsToArray(const Array<u32x3u, s_ShaderCsgReceiver
             if(spanIndex >= s_ShaderCsgReceiverSpanLayerCount)
                 inOutFlags |= s_ShaderCsgReceiverSpanOverflowFlag;
             else
-                outSpans[spanIndex] = u32x4(spanReceiverIndex, AsUInt(spanEnterDepth), AsUInt(depth), 0u);
+                outSpans[spanIndex] = u32x4(spanReceiverIndex, bit_cast<u32>(spanEnterDepth), bit_cast<u32>(depth), 0u);
         }
         else{
             inOutFlags |= s_ShaderCsgReceiverSpanAmbiguousFlag;

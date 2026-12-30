@@ -191,13 +191,13 @@ class LightSpaceFallbackSwStreamPipeline{
                                         if(xb1 - xb0 <= 5u){
                                             u32 segXMask = 0u;
                                             [loop] for(u32 bx = xb0; bx <= xb1; ++bx)
-                                                segXMask |= AsUInt(g_NwbSwStreamOpqMin[bx].w);
+                                                segXMask |= bit_cast<u32>(g_NwbSwStreamOpqMin[bx].w);
                                             candMask &= segXMask;
                                         }
                                         if(zb1 - zb0 <= 5u){
                                             u32 segZMask = 0u;
                                             [loop] for(u32 bz = zb0; bz <= zb1; ++bz)
-                                                segZMask |= AsUInt(g_NwbSwStreamOpqMax[bz].w);
+                                                segZMask |= bit_cast<u32>(g_NwbSwStreamOpqMax[bz].w);
                                             candMask &= segZMask;
                                         }
                                     }

@@ -207,7 +207,7 @@ void EmitSlangRemainderHelpers(MString& out){
     out.append("#ifndef __ADHD_REMAINDER_DEFINED\r\n#define __ADHD_REMAINDER_DEFINED\r\n");
     for(const MStringView type : { "float", "double" }){
         out.append("static ").append(type).append(" __adhd_remainder(in ").append(type).append(" x, in ").append(type).append(" y){\r\n")
-            .append("    if(y == 0 || isinf(x)) return asfloat(0x7fc00000u);\r\n")
+            .append("    if(y == 0 || isinf(x)) return bit_cast<float>(0x7fc00000u);\r\n")
             .append("    if(isnan(x) || isnan(y)) return x + y;\r\n")
             .append("    if(x == 0 || isinf(y)) return x;\r\n")
             .append("    ").append(type).append(" r = abs(x), d = abs(y);\r\n")
@@ -423,19 +423,19 @@ void EmitSlangHalfRoundingHelpers(MString& out, const b8 strictHalfRounding){
             "    return value;\r\n"
             "}\r\n"
             "[ForceInline] static float __adhd_half_rte(float value){\r\n"
-            "    uint bits = asuint(value);\r\n"
+            "    uint bits = bit_cast<uint>(value);\r\n"
             "    uint magnitude = bits & 0x7fffffffu;\r\n"
             "    uint sign = bits & 0x80000000u;\r\n"
             "    if(magnitude >= 0x477ff000u)\r\n"
-            "        return magnitude > 0x7f800000u ? value : asfloat(sign | 0x7f800000u);\r\n"
+            "        return magnitude > 0x7f800000u ? value : bit_cast<float>(sign | 0x7f800000u);\r\n"
             "    if(magnitude >= 0x38800000u)\r\n"
-            "        return asfloat((bits + 0xfffu + ((bits >> 13u) & 1u)) & 0xffffe000u);\r\n"
+            "        return bit_cast<float>((bits + 0xfffu + ((bits >> 13u) & 1u)) & 0xffffe000u);\r\n"
             "    if(magnitude < 0x33800000u)\r\n"
-            "        return asfloat(sign | (magnitude <= 0x33000000u ? 0u : 0x33800000u));\r\n"
+            "        return bit_cast<float>(sign | (magnitude <= 0x33000000u ? 0u : 0x33800000u));\r\n"
             "    uint shift = 126u - (magnitude >> 23u);\r\n"
             "    uint step = 1u << shift;\r\n"
             "    uint bias = (step >> 1u) - 1u + ((magnitude >> shift) & 1u);\r\n"
-            "    return asfloat((bits + bias) & ~(step - 1u));\r\n"
+            "    return bit_cast<float>((bits + bias) & ~(step - 1u));\r\n"
             "}\r\n"
             "[ForceInline] static vector<float,N> __adhd_half_rte<let N : int>(vector<float,N> value){\r\n"
             "    [ForceUnroll] for(int i = 0; i < N; ++i) value[i] = __adhd_half_rte(value[i]);\r\n"
@@ -541,8 +541,8 @@ void EmitSlangHelpers(MString& out, const SlangHelperNeeds& needs, const b8 stri
             "#define __ADHD_PACKED_HALF_BITS_DEFINED\r\n"
             "extension half{\r\n"
             "    property uint16_t __adhd_bits{\r\n"
-            "        get{ return ::asuint16(this); }\r\n"
-            "        set{ this = ::asfloat16(newValue); }\r\n"
+            "        get{ return bit_cast<uint16_t>(this); }\r\n"
+            "        set{ this = bit_cast<half>(newValue); }\r\n"
             "    }\r\n"
             "}\r\n"
             "#endif\r\n\r\n"
@@ -574,7 +574,7 @@ void EmitSlangHelpers(MString& out, const SlangHelperNeeds& needs, const b8 stri
         "static vector<T,N> __adhd_normalize<T : __BuiltinFloatingPointType, let N : int>(in vector<T,N> v){\r\n"
         "    T lenSq = dot(v, v);\r\n"
         "    if(lenSq == T(0)) return vector<T,N>(T(0));\r\n"
-        "    if(isinf(lenSq)) return vector<T,N>(T(asfloat(0x7fc00000u)));\r\n"
+        "    if(isinf(lenSq)) return vector<T,N>(T(bit_cast<float>(0x7fc00000u)));\r\n"
         "    return v / sqrt(lenSq);\r\n"
         "}\r\n"
         "#endif\r\n\r\n"
@@ -1060,25 +1060,24 @@ void EmitBindlessBufferPreamble(
                     continue;
                 out.append("    int ").append(op.method).append(suffix).append("(uint i, int value) { uint prev = 0u; ")
                     .append(arrName).append("[").append(slotExpr).append("].").append(op.intrinsic)
-                    .append("(").append(offsetPrefix).append("i * 4u, asuint(value), prev); return asint(prev); }\r\n")
+                    .append("(").append(offsetPrefix).append("i * 4u, bit_cast<uint>(value), prev); return bit_cast<int>(prev); }\r\n")
                 ;
             }
-            out.append("    int atomicMul").append(suffix).append("(uint i, int value) { uint off = ").append(offsetPrefix).append("i * 4u; uint slotIdx = ").append(slotExpr).append("; uint cur = ").append(arrName).append("[slotIdx].Load(off); for(;;) { int nextVal = asint(cur) * value; uint prev = 0u; ").append(arrName).append("[slotIdx].InterlockedCompareExchange(off, cur, asuint(nextVal), prev); if(prev == cur) return asint(prev); cur = prev; } }\r\n");
+            out.append("    int atomicMul").append(suffix).append("(uint i, int value) { uint off = ").append(offsetPrefix).append("i * 4u; uint slotIdx = ").append(slotExpr).append("; uint cur = ").append(arrName).append("[slotIdx].Load(off); for(;;) { int nextVal = bit_cast<int>(cur) * value; uint prev = 0u; ").append(arrName).append("[slotIdx].InterlockedCompareExchange(off, cur, bit_cast<uint>(nextVal), prev); if(prev == cur) return bit_cast<int>(prev); cur = prev; } }\r\n");
             out.append("    int atomicCompareExchange").append(suffix).append("(uint i, int compareValue, int newValue) { uint prev = 0u; ")
                 .append(arrName).append("[").append(slotExpr).append("].InterlockedCompareExchange(")
-                .append(offsetPrefix).append("i * 4u, asuint(compareValue), asuint(newValue), prev); return asint(prev); }\r\n")
+                .append(offsetPrefix).append("i * 4u, bit_cast<uint>(compareValue), bit_cast<uint>(newValue), prev); return bit_cast<int>(prev); }\r\n")
             ;
-            const auto emitCasCmp32 = [&](const MStringView methodName, const MStringView elemT, const MStringView cmpOp, const MStringView loadCast, const MStringView toU32, const MStringView fromU32){
-                out.append("    ").append(elemT).append(" ").append(methodName).append(suffix).append("(uint i, ").append(elemT).append(" value) { uint off = ")
+            const auto emitSignedComparison = [&](const MStringView methodName, const MStringView comparison){
+                out.append("    int ").append(methodName).append(suffix).append("(uint i, int value) { uint off = ")
                     .append(offsetPrefix).append("i * 4u; uint slotIdx = ").append(slotExpr).append("; for(;;) { ")
-                    .append(elemT).append(" cur = ").append(loadCast).append("(").append(arrName).append("[slotIdx].Load(off)); if(!(value ")
-                    .append(cmpOp).append(" cur)) return cur; uint prev = 0u; ").append(arrName).append("[slotIdx].InterlockedCompareExchange(off, ")
-                    .append(toU32).append("(cur), ").append(toU32).append("(value), prev); if(prev == ").append(toU32).append("(cur)) return ")
-                    .append(fromU32).append("(prev); } }\r\n")
+                    .append("uint bits = ").append(arrName).append("[slotIdx].Load(off); int cur = bit_cast<int>(bits); if(!(value ")
+                    .append(comparison).append(" cur)) return cur; uint prev = 0u; ").append(arrName).append("[slotIdx].InterlockedCompareExchange(off, ")
+                    .append("bits, bit_cast<uint>(value), prev); if(prev == bits) return bit_cast<int>(prev); } }\r\n")
                 ;
             };
-            emitCasCmp32("atomicMin", "int", "<", "asint", "asuint", "asint");
-            emitCasCmp32("atomicMax", "int", ">", "asint", "asuint", "asint");
+            emitSignedComparison("atomicMin", "<");
+            emitSignedComparison("atomicMax", ">");
             out.append("};\r\n\r\n");
 
             out.append("extension ").append(structName).append("<uint64_t>\r\n{\r\n");
@@ -1124,7 +1123,7 @@ void EmitBindlessBufferPreamble(
                 .append(arrName).append("[").append(slotExpr).append("]); InterlockedAdd(__fb[(")
                 .append(offsetPrefix).append("i * 4u) >> 2u], value, prev); return prev; }\r\n")
             ;
-            out.append("    float atomicMul").append(suffix).append("(uint i, float value) { uint off = ").append(offsetPrefix).append("i * 4u; uint slotIdx = ").append(slotExpr).append("; uint cur = ").append(arrName).append("[slotIdx].Load(off); for(;;) { float nextVal = asfloat(cur) * value; uint prev = 0u; ").append(arrName).append("[slotIdx].InterlockedCompareExchange(off, cur, asuint(nextVal), prev); if(prev == cur) return asfloat(prev); cur = prev; } }\r\n");
+            out.append("    float atomicMul").append(suffix).append("(uint i, float value) { uint off = ").append(offsetPrefix).append("i * 4u; uint slotIdx = ").append(slotExpr).append("; uint cur = ").append(arrName).append("[slotIdx].Load(off); for(;;) { float nextVal = bit_cast<float>(cur) * value; uint prev = 0u; ").append(arrName).append("[slotIdx].InterlockedCompareExchange(off, cur, bit_cast<uint>(nextVal), prev); if(prev == cur) return bit_cast<float>(prev); cur = prev; } }\r\n");
             out.append("    float atomicMin").append(suffix).append("(uint i, float value) { float prev = 0.0f; let __fb = __getEquivalentStructuredBuffer<float>(")
                 .append(arrName).append("[").append(slotExpr).append("]); InterlockedMin(__fb[(")
                 .append(offsetPrefix).append("i * 4u) >> 2u], value, prev); return prev; }\r\n")
@@ -1135,11 +1134,11 @@ void EmitBindlessBufferPreamble(
             ;
             out.append("    float atomicExchange").append(suffix).append("(uint i, float value) { uint prev = 0u; ")
                 .append(arrName).append("[").append(slotExpr).append("].InterlockedExchange(")
-                .append(offsetPrefix).append("i * 4u, asuint(value), prev); return asfloat(prev); }\r\n")
+                .append(offsetPrefix).append("i * 4u, bit_cast<uint>(value), prev); return bit_cast<float>(prev); }\r\n")
             ;
             out.append("    float atomicCompareExchange").append(suffix).append("(uint i, float compareValue, float newValue) { uint prev = 0u; ")
                 .append(arrName).append("[").append(slotExpr).append("].InterlockedCompareExchange(")
-                .append(offsetPrefix).append("i * 4u, asuint(compareValue), asuint(newValue), prev); return asfloat(prev); }\r\n")
+                .append(offsetPrefix).append("i * 4u, bit_cast<uint>(compareValue), bit_cast<uint>(newValue), prev); return bit_cast<float>(prev); }\r\n")
             ;
             out.append("};\r\n\r\n");
 
@@ -1211,7 +1210,7 @@ void EmitBindlessBufferPreamble(
                 .append(arrName).append("[").append(slotExpr).append("]); InterlockedMax(__fb[byteOffset >> 2u], value, prev); return prev; }\r\n")
             ;
             out.append("    float atomicCompareExchangeF32").append(suffix).append("(uint byteOffset, float compareValue, float newValue) { if(!").append(validFn).append("(byteOffset, 4u)) return 0u; uint prev = 0u; ")
-                .append(arrName).append("[").append(slotExpr).append("].InterlockedCompareExchange(byteOffset, asuint(compareValue), asuint(newValue), prev); return asfloat(prev); }\r\n")
+                .append(arrName).append("[").append(slotExpr).append("].InterlockedCompareExchange(byteOffset, bit_cast<uint>(compareValue), bit_cast<uint>(newValue), prev); return bit_cast<float>(prev); }\r\n")
             ;
         }
     };
@@ -1444,9 +1443,9 @@ void EmitBindlessPtrPreamble(MString& out, const b8 strictRawBufferBounds){
             .append(intr).append("(Ptr<float, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i], value, prev); return prev; }\r\n")
         ;
     }
-    out.append("    float atomicMul(uint64_t i, float value) { ").append(ptrAtomicGuard).append(" return 0; uint cur = Ptr<uint, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i]; for(;;) { float nextVal = asfloat(cur) * value; uint prev = 0u; InterlockedCompareExchange(Ptr<uint, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i], cur, asuint(nextVal), prev); if(prev == cur) return asfloat(prev); cur = prev; } }\r\n");
-    out.append("    float atomicExchange(uint64_t i, float value) { ").append(ptrAtomicGuard).append(" return 0; uint prev = 0u; InterlockedExchange(Ptr<uint, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i], asuint(value), prev); return asfloat(prev); }\r\n");
-    out.append("    float atomicCompareExchange(uint64_t i, float compareValue, float newValue) { ").append(ptrAtomicGuard).append(" return 0; uint prev = 0u; InterlockedCompareExchange(Ptr<uint, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i], asuint(compareValue), asuint(newValue), prev); return asfloat(prev); }\r\n");
+    out.append("    float atomicMul(uint64_t i, float value) { ").append(ptrAtomicGuard).append(" return 0; uint cur = Ptr<uint, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i]; for(;;) { float nextVal = bit_cast<float>(cur) * value; uint prev = 0u; InterlockedCompareExchange(Ptr<uint, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i], cur, bit_cast<uint>(nextVal), prev); if(prev == cur) return bit_cast<float>(prev); cur = prev; } }\r\n");
+    out.append("    float atomicExchange(uint64_t i, float value) { ").append(ptrAtomicGuard).append(" return 0; uint prev = 0u; InterlockedExchange(Ptr<uint, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i], bit_cast<uint>(value), prev); return bit_cast<float>(prev); }\r\n");
+    out.append("    float atomicCompareExchange(uint64_t i, float compareValue, float newValue) { ").append(ptrAtomicGuard).append(" return 0; uint prev = 0u; InterlockedCompareExchange(Ptr<uint, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i], bit_cast<uint>(compareValue), bit_cast<uint>(newValue), prev); return bit_cast<float>(prev); }\r\n");
     out.append("};\r\n\r\n");
     out.append("extension __AdhdGpuPtrRW<double>\r\n{\r\n");
     out.append("    double atomicAdd(uint64_t i, double value) { ").append(ptrAtomicGuard).append(" return 0; uint64_t cur = Ptr<uint64_t, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i]; for(;;) { double nextVal = bit_cast<double>(cur) + value; uint64_t prev = 0ull; InterlockedCompareExchange(Ptr<uint64_t, Access.ReadWrite, AddressSpace.Device, ScalarDataLayout>(address)[i], cur, bit_cast<uint64_t>(nextVal), prev); if(prev == cur) return bit_cast<double>(prev); cur = prev; } }\r\n");

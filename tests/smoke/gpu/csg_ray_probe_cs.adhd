@@ -112,7 +112,7 @@ class CsgRayProbePipeline{
             return false;
         for(u32 i = 0u; i < count; ++i){
             crossings[i] = NwbCsgRayCrossing();
-            crossings[i].distance = AsFloat(0x3f800000u + i);
+            crossings[i].distance = bit_cast<f32>(0x3f800000u + i);
             i32 delta = -1;
             if(i == 0u || i == 2u)
                 delta = 1;
@@ -214,21 +214,21 @@ class CsgRayProbePipeline{
         results[11u] = this.boolToU32(!NwbBvhRayConservativeAabb(VectorSingle(-1.0f, 0.0f, 0.0f, 0.0f), direction, 0.0f, 2.0f, VectorSingle(0.0f, -1.0f, 1.0f, 0.0f), VectorSingle(1.0f, 1.0f, 2.0f, 0.0f), entry));
         results[12u] = this.boolToU32(NwbBvhRayConservativeAabb(VectorSingle(0.0f), VectorSingle(-1e-9f, 0.0f, -1.0f, 0.0f), 0.0f, 2e9f, VectorSingle(-1.001f, -1.0f, -1.001e9f, 0.0f), VectorSingle(-0.999f, 1.0f, -0.999e9f, 0.0f), entry));
         results[13u] = this.boolToU32(NwbBvhRayConservativeAabb(VectorSingle(0.0f), VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), 0.0f, 3.0f, VectorSingle(1.0f, 1.0f, 2.0f, 0.0f), VectorSingle(2.0f, 2.0f, 3.0f, 0.0f), entry));
-        const f32 next = AsFloat(0x3f800001u);
-        results[14u] = this.boolToU32(NwbCsgRayEdgeSign(VectorSingle(1.0f, next, 0.0f, 0.0f), VectorSingle(next, AsFloat(0x3f800002u), 0.0f, 0.0f)) == -1);
-        results[15u] = this.boolToU32(NwbCsgRayEdgeSign(VectorSingle(next, AsFloat(0x3f800002u), 0.0f, 0.0f), VectorSingle(1.0f, next, 0.0f, 0.0f)) == 1);
+        const f32 next = bit_cast<f32>(0x3f800001u);
+        results[14u] = this.boolToU32(NwbCsgRayEdgeSign(VectorSingle(1.0f, next, 0.0f, 0.0f), VectorSingle(next, bit_cast<f32>(0x3f800002u), 0.0f, 0.0f)) == -1);
+        results[15u] = this.boolToU32(NwbCsgRayEdgeSign(VectorSingle(next, bit_cast<f32>(0x3f800002u), 0.0f, 0.0f), VectorSingle(1.0f, next, 0.0f, 0.0f)) == 1);
         results[16u] = this.boolToU32(NwbCsgRayEdgeSign(VectorSingle(1e-25f, 2e-25f, 0.0f, 0.0f), VectorSingle(2e-25f, 4e-25f, 0.0f, 0.0f)) == 0);
         results[17u] = this.boolToU32(NwbCsgRayEdgeSign(VectorSingle(1e-25f, 2e-25f, 0.0f, 0.0f), VectorSingle(2e-25f, 3e-25f, 0.0f, 0.0f)) == -1);
         results[18u] = this.boolToU32(this.probePair(VectorSingle(1.0f, 0.0f, 1.0f, 0.0f), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), -direction, false));
-        const NwbCsgRayTriangleIntersection nonfinite = this.probeTriangle(VectorSingle(AsFloat(0x7f800000u), 0.0f, 0.0f, 0.0f), VectorSingle(0.0f), VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), origin, direction, true);
+        const NwbCsgRayTriangleIntersection nonfinite = this.probeTriangle(VectorSingle(bit_cast<f32>(0x7f800000u), 0.0f, 0.0f, 0.0f), VectorSingle(0.0f), VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), origin, direction, true);
         results[19u] = this.boolToU32(nonfinite.failure == s_ShaderCsgRayFailureTopology);
-        const f32 needleA = AsFloat(0x3fc00001u);
-        const f32 needleB = AsFloat(0x3fc00002u);
+        const f32 needleA = bit_cast<f32>(0x3fc00001u);
+        const f32 needleB = bit_cast<f32>(0x3fc00002u);
         const NwbCsgRayTriangleIntersection needle = this.probeTriangle(VectorSingle(needleA, needleB, 1.0f, 0.0f), VectorSingle(-3.0f, -3.0f, 1.0f, 0.0f), VectorSingle(needleB, needleA, 1.0f, 0.0f), VectorSingle(0.0f), direction, true);
         results[20u] = this.boolToU32(needle.hit && needle.owned && needle.failure == 0u && needle.distance == 1.0f);
         results[21u] = this.boolToU32(this.probeVertex(true));
-        const f32 huge = AsFloat(0x71800000u);
-        const f32 tiny = AsFloat(0x0d800000u);
+        const f32 huge = bit_cast<f32>(0x71800000u);
+        const f32 tiny = bit_cast<f32>(0x0d800000u);
         const NwbCsgRayTriangleIntersection mixed = this.probeTriangle(VectorSingle(tiny, -tiny, huge, 0.0f), VectorSingle(-huge, -huge, 1.0f, 0.0f), VectorSingle(huge, huge, 1.0f, 0.0f), VectorSingle(0.0f), direction, true);
         results[22u] = this.boolToU32(mixed.hit && mixed.failure == 0u && mixed.distance == 1.0f);
         results[23u] = this.boolToU32(this.probeWitness(false));

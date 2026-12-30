@@ -28,7 +28,7 @@ NwbCsgRayCollection NwbCsgRayCollectCrossingsSw<const u32 StackSize, T : NwbCsgR
     NwbCsgRayCollection result;
     const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(materialSlot)[instanceIndex];
     f32 walkMin = 0.0f;
-    f32 walkMax = AsFloat(s_FloatMaxBits);
+    f32 walkMax = bit_cast<f32>(s_FloatMaxBits);
     if(segment.y > segment.x){
         walkMin = segment.x;
         walkMax = segment.y;

@@ -24,14 +24,14 @@ const u32 s_ReflectionHistoryRoundingGreenSeed = 0x63d83595u;
 
 
 f32 NwbReflectionRoundHistoryHalf(const f32 value, const u32 random){
-    const u32 bits = AsUInt(value);
+    const u32 bits = bit_cast<u32>(value);
     if(bits == 0u)
         return value;
     if(bits >= s_ReflectionHistoryHalfMinNormalBits){
         u32 increment = 0u;
         if((random & s_ReflectionHistoryHalfDroppedMask) < (bits & s_ReflectionHistoryHalfDroppedMask))
             increment = s_ReflectionHistoryHalfUnitBits;
-        return AsFloat((bits & s_ReflectionHistoryHalfKeptMask) + increment);
+        return bit_cast<f32>((bits & s_ReflectionHistoryHalfKeptMask) + increment);
     }
     const u32 shift = s_ReflectionHistorySubnormalShiftBase - (bits >> s_FloatMantissaBitCount);
     const u32 significand = s_ReflectionHistoryImplicitBit | (bits & s_ReflectionHistoryMantissaMask);

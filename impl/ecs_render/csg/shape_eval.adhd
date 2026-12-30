@@ -52,7 +52,7 @@ u32 NwbCsgTryExactBoxInterval(const VectorSingle rayOrigin, const VectorSingle r
     if(slabsFinite == 0u)
         return s_CsgIntervalResultInvalid;
 
-    const f32 unbounded = AsFloat(s_FloatMaxBits);
+    const f32 unbounded = bit_cast<f32>(s_FloatMaxBits);
     const VectorSingle lower = Select(direction == zero, VectorSingle(-unbounded), Min(first, second));
     const VectorSingle upper = Select(direction == zero, VectorSingle(unbounded), Max(first, second));
     const f32 entry = Max(-unbounded, Max(lower.x, Max(lower.y, lower.z)));
@@ -146,7 +146,7 @@ u32 NwbCsgTryBuiltInAnalyticIntervalClippedImpl<const b8 allowBox>(const VectorS
     const VectorSingle absFirst = Select(direction == zero, zero, Abs(first));
     const VectorSingle absSecond = Select(direction == zero, zero, Abs(second));
     const u32 slabsFinite = cast<u32>(All(absFirst.xyz <= maxVal.xyz)) & cast<u32>(All(absSecond.xyz <= maxVal.xyz));
-    const f32 unbounded = AsFloat(s_FloatMaxBits);
+    const f32 unbounded = bit_cast<f32>(s_FloatMaxBits);
     if(slabsFinite == 0u){
         if(isBox)
             return s_CsgIntervalResultInvalid;
@@ -492,7 +492,7 @@ b8 NwbCsgResolveSdfCutterIntervals(const NwbCsgCutter cutter, const VectorSingle
     if(searchMax <= searchMin)
         return true;
 
-    const f32 unbounded = AsFloat(s_FloatMaxBits);
+    const f32 unbounded = bit_cast<f32>(s_FloatMaxBits);
     const f32 step = (searchMax - searchMin) / cast<f32>(s_ShaderCsgIntervalPeelStepCount);
     f32 previousT = searchMin;
     b8 inside = probeSample.distance <= 0.0f;

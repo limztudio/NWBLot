@@ -204,7 +204,7 @@ b8 NwbReflectionLoadSurfaceWithSampleAndDepth<const b8 glass>(
         const f32 invWorldW = 1.0f / world.w;
         position = VectorSingle(world.x * invWorldW, world.y * invWorldW, world.z * invWorldW, 0.0f);
 
-        const f32 nextDepth = Min(AsFloat(AsUInt(depth) + s_ReflectionGlassDepthUncertaintySteps), 1.0f);
+        const f32 nextDepth = Min(bit_cast<f32>(bit_cast<u32>(depth) + s_ReflectionGlassDepthUncertaintySteps), 1.0f);
         const VectorSingle col2 = VectorSingle(clipToWorld[0u].z, clipToWorld[1u].z, clipToWorld[2u].z, clipToWorld[3u].z);
         const VectorSingle nextWorld = world + col2 * (nextDepth - depth);
         if((cast<u32>(All(Abs(nextWorld) <= maxVal)) & cast<u32>(nextWorld.w != 0.0f)) == 0u)

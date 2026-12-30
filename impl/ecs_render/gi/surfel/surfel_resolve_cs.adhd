@@ -270,7 +270,7 @@ class SurfelResolvePipeline{
                         const u32 nextInCell = w0.w;
                         const i32x3u surfelCell = i32x3u(cast<i32>(w1.x), cast<i32>(w1.y), cast<i32>(w1.z));
                         if(NwbSurfelSameCell(surfelCell, cell)){
-                            const f32x3u pos = f32x3u(AsFloat(w0.x), AsFloat(w0.y), AsFloat(w0.z));
+                            const f32x3u pos = f32x3u(bit_cast<f32>(w0.x), bit_cast<f32>(w0.y), bit_cast<f32>(w0.z));
                             const VectorSingle posVec = VectorSingle(pos.x, pos.y, pos.z, 0.0f);
                             const VectorSingle d0 = Max(Max(c0PosMin - posVec, posVec - c0PosMax), VectorSingle(0.0f));
                             b8 inTileRange = Dot(d0.xyz, d0.xyz) < radiusSq;

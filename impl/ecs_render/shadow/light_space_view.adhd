@@ -81,7 +81,7 @@ u32 NwbLightSpaceEventPrimaryBase(const LightSpaceViewGpu view, const u32x2u pix
 
 void NwbLightSpaceStoreCaptureEvent(mut GpuBuffer<u32> events, const LightSpaceViewGpu view, const u32x2u pixel, const u32 eventIndex, const f32 depth, const u32 instanceAndFacing, const u32 primitive){
     const u32 primaryBase = NwbLightSpaceEventPrimaryBase(view, pixel, eventIndex);
-    events.storeUniform(primaryBase + 0u, AsUInt(depth));
+    events.storeUniform(primaryBase + 0u, bit_cast<u32>(depth));
     events.storeUniform(primaryBase + 1u, instanceAndFacing);
     events.storeUniform(primaryBase + 2u, primitive);
 }
@@ -91,7 +91,7 @@ void NwbLightSpaceStoreCaptureEventDirect(mut GpuBuffer<u32> events, const u32 m
     const u32 localPixel = pixel.y * mapWidth + pixel.x;
     const u32 chunkBase = (mapOffset * s_ShaderLightSpaceEventChunkSize + (eventIndex >> 2u) * pixelsPerView + localPixel) * s_ShaderLightSpaceEventChunkWords;
     const u32 primaryBase = chunkBase + (eventIndex & 3u) * s_ShaderLightSpaceEventPrimaryWords;
-    events.storeUniform(primaryBase + 0u, AsUInt(depth));
+    events.storeUniform(primaryBase + 0u, bit_cast<u32>(depth));
     events.storeUniform(primaryBase + 1u, instanceAndFacing);
     events.storeUniform(primaryBase + 2u, primitive);
 }
@@ -100,7 +100,7 @@ void NwbLightSpaceStoreEvent(mut GpuBuffer<u32> events, const LightSpaceViewGpu 
     const u32 chunkBase = NwbLightSpaceEventChunkBase(view, pixel, eventIndex);
     const u32 slot = eventIndex & 3u;
     const u32 primaryBase = chunkBase + slot * s_ShaderLightSpaceEventPrimaryWords;
-    events.storeUniform(primaryBase + 0u, AsUInt(event.depth));
+    events.storeUniform(primaryBase + 0u, bit_cast<u32>(event.depth));
     events.storeUniform(primaryBase + 1u, event.instanceAndFacing);
     events.storeUniform(primaryBase + 2u, event.absorptionRG);
     events.storeUniform(primaryBase + 3u, event.absorptionBInterface);
@@ -128,7 +128,7 @@ b8 NwbLightSpaceDecodeFallbackPixel(const u32 packedPixel, const u32 width, cons
 NwbLightSpaceEvent NwbLightSpaceLoadEventPrimary(const GpuBuffer<u32> events, const LightSpaceViewGpu view, const u32x2u pixel, const u32 eventIndex){
     const u32x4u primary = NwbLightSpaceLoadUint4(events, NwbLightSpaceEventPrimaryBase(view, pixel, eventIndex));
     NwbLightSpaceEvent event;
-    event.depth = AsFloat(primary.x);
+    event.depth = bit_cast<f32>(primary.x);
     event.instanceAndFacing = primary.y;
     event.primitive = 0u;
     event.absorptionRG = primary.z;
@@ -138,13 +138,13 @@ NwbLightSpaceEvent NwbLightSpaceLoadEventPrimary(const GpuBuffer<u32> events, co
 
 void NwbLightSpaceLoadEventHeader(const GpuBuffer<u32> events, const LightSpaceViewGpu view, const u32x2u pixel, const u32 eventIndex, out f32 outDepth, out u32 outInstanceAndFacing){
     const u32 primaryBase = NwbLightSpaceEventPrimaryBase(view, pixel, eventIndex);
-    outDepth = AsFloat(events.loadUniform(primaryBase + 0u));
+    outDepth = bit_cast<f32>(events.loadUniform(primaryBase + 0u));
     outInstanceAndFacing = events.loadUniform(primaryBase + 1u);
 }
 
 void NwbLightSpaceLoadEventHeaderMut(const LightSpaceViewGpu view, const u32x2u pixel, const u32 eventIndex, mut GpuBuffer<u32> events, out f32 outDepth, out u32 outInstanceAndFacing){
     const u32 primaryBase = NwbLightSpaceEventPrimaryBase(view, pixel, eventIndex);
-    outDepth = AsFloat(events.loadUniform(primaryBase + 0u));
+    outDepth = bit_cast<f32>(events.loadUniform(primaryBase + 0u));
     outInstanceAndFacing = events.loadUniform(primaryBase + 1u);
 }
 
@@ -154,7 +154,7 @@ NwbLightSpaceEvent NwbLightSpaceLoadEventMut(mut GpuBuffer<u32> events, const Li
     const u32 primaryBase = chunkBase + slot * s_ShaderLightSpaceEventPrimaryWords;
     const u32x4u primary = u32x4u(events.loadUniform(primaryBase + 0u), events.loadUniform(primaryBase + 1u), events.loadUniform(primaryBase + 2u), events.loadUniform(primaryBase + 3u));
     NwbLightSpaceEvent event;
-    event.depth = AsFloat(primary.x);
+    event.depth = bit_cast<f32>(primary.x);
     event.instanceAndFacing = primary.y;
     event.primitive = events.loadUniform(chunkBase + s_ShaderLightSpaceEventChunkPrimaryWords + slot);
     event.absorptionRG = primary.z;

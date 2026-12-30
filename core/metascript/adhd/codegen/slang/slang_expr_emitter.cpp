@@ -429,7 +429,7 @@ void SlangExprEmitter::emitBuiltinConstructExpr(MString& out, const MStringView 
             const b8 rawHalf = packedHalf && BuiltinTypeSemantics::IsIntegerScalarType(value.resolvedScalarType);
             if(rawHalf){
                 options.narrowToHalf = false;
-                out.append("::asfloat16(uint16_t(");
+                out.append("bit_cast<half>(uint16_t(");
             }
             const auto shape = __hidden_adhd_slang_expr_emitter::InferSlangExprShape(value, symbols, &m_typeEmitter);
             const MStringView scalar = shape.isVector ? shape.scalarType : __hidden_adhd_slang_expr_emitter::ResolveExprBaseType(value, symbols, &m_typeEmitter);
@@ -2268,7 +2268,7 @@ b8 SlangUniformityInfo::isExprUniform(const Expr& expr, const MethodDecl* const 
                 || fnName == "FMod" || fnName == "Fma" || fnName == "Mad" || fnName == "Radians" || fnName == "Degrees"
                 || fnName == "Reflect" || fnName == "Refract" || fnName == "LdExp"
                 || fnName == "IsFinite" || fnName == "IsNaN" || fnName == "IsInf"
-                || fnName == "AsUInt" || fnName == "AsInt" || fnName == "AsFloat" || fnName == "F16ToF32" || fnName == "F32ToF16"
+                || fnName == "F16ToF32" || fnName == "F32ToF16"
                 || fnName == "DivideUp" || fnName == "AlignUp" || fnName == "FloorLog2"
                 || fnName == "LowestSetBit" || fnName == "CountTrailingZeros" || fnName == "CountSetBits" || fnName == "ReverseBits"
                 || fnName == "Mul" || fnName == "Transpose" || fnName == "Determinant"

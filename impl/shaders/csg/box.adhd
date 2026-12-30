@@ -38,7 +38,7 @@ u32 NwbCsgBoxInterval(const VectorSingle origin, const VectorSingle direction, c
     const VectorSingle he3 = VectorSingle(param0.xyz, 0.0f);
     if(Any(he3 < VectorSingle(0.0f)))
         return s_CsgIntervalResultInvalid;
-    const f32 unbounded = AsFloat(s_FloatMaxBits);
+    const f32 unbounded = bit_cast<f32>(s_FloatMaxBits);
     interval = VectorSingle(-unbounded, unbounded, 0.0f, 0.0f);
     if(d3.x == 0.0f && Abs(o3.x) > he3.x){
         interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);

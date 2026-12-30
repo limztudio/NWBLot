@@ -163,7 +163,7 @@ b8 NwbLightSpaceReceiverDepth(
         return IsFinite(linearDepth) && linearDepth >= 0.0f;
     }
 
-    projectedDepth = AsFloat(AsUInt(depth) - 1u);
+    projectedDepth = bit_cast<f32>(bit_cast<u32>(depth) - 1u);
     if(point){
         const f32 scale = view.depthRange.x * view.depthRange.y;
         const f32 span = view.depthRange.y - view.depthRange.x;

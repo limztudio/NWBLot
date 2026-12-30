@@ -99,7 +99,7 @@ void ResidentContactStoreWarmKernel(
             const u32 prevW = warmNext.atomicCompareExchange(slotBase + s_GpuWarmCacheMetaOff, curW, targetW);
             if(prevW == curW){
                 warmNext.storeU32x2(slotBase + s_GpuWarmCacheShapeAOff, u32x2u(shapeA, shapeB));
-                warmNext.storeU32(slotBase + s_GpuWarmCacheTwistOff, AsUInt(impFric.z));
+                warmNext.storeU32(slotBase + s_GpuWarmCacheTwistOff, bit_cast<u32>(impFric.z));
                 warmNext.storeU32x4(slotBase + s_GpuWarmCacheFeatureIdsOff, mf.featureIds);
                 warmNext.store<f32x4>(slotBase + s_GpuWarmCacheNormalImpulsesOff, imp.normalImpulses);
                 warmNext.store<f32x4>(slotBase + s_GpuWarmCacheRollingImpulseOff, f32x4(impFric.w, imp.rollY, imp.rollZ, 0.0f));
@@ -205,7 +205,7 @@ void ResidentSleepInitKernel(
         u32 initVal = 0xffffffffu;
         if(isDyn && !isSlp){
             if(canSleep)
-                initVal = AsUInt(Max(boInit.positionSleepTime.w, 0.0f));
+                initVal = bit_cast<u32>(Max(boInit.positionSleepTime.w, 0.0f));
             else
                 initVal = 0u;
         }

@@ -159,7 +159,7 @@ b8 NwbLightSpaceBuildView(
         right = VectorSingle(Normalize(Cross(helper.xyz, forward.xyz).xyz).xyz, 0.0f);
         up = VectorSingle(Cross(forward.xyz, right.xyz).xyz, 0.0f);
 
-        VectorSingle lower = VectorSingle(AsFloat(s_FloatMaxBits));
+        VectorSingle lower = VectorSingle(bit_cast<f32>(s_FloatMaxBits));
         VectorSingle upper = -lower;
         for(u32 corner = 0u; corner < s_ShaderLightSpaceAabbCornerCount; ++corner){
             const VectorSingle p = NwbLightSpaceAabbCorner(rootMin, rootMax, corner);
@@ -253,7 +253,7 @@ class LightSpaceViewPipeline{
         }
         u32 localRootInvalid = 0u;
         if(csgSceneRoot){
-            VectorSingle localSceneMin = VectorSingle(AsFloat(s_FloatMaxBits));
+            VectorSingle localSceneMin = VectorSingle(bit_cast<f32>(s_FloatMaxBits));
             VectorSingle localSceneMax = -localSceneMin;
             const u32 instanceHeapSlot = contextSlots.meshInstances.slot;
             const u32 materialSlot = contextSlots.instanceMaterial.slot;
@@ -300,8 +300,8 @@ class LightSpaceViewPipeline{
             }
             if(localIndex == 0u){
                 if(g_NwbLightSpaceRootInvalid != 0u){
-                    g_NwbLightSpaceRootMin = f32x4u(AsFloat(s_FloatQuietNanBits));
-                    g_NwbLightSpaceRootMax = f32x4u(AsFloat(s_FloatQuietNanBits));
+                    g_NwbLightSpaceRootMin = f32x4u(bit_cast<f32>(s_FloatQuietNanBits));
+                    g_NwbLightSpaceRootMax = f32x4u(bit_cast<f32>(s_FloatQuietNanBits));
                 }
                 else{
                     g_NwbLightSpaceRootMin = f32x4u(g_NwbLightSpaceRootReduceMin[0u], 0.0f);
@@ -354,7 +354,7 @@ class LightSpaceViewPipeline{
                     }
                     else{
                         g_NwbLightSpacePointFar = farPlane;
-                        const u32 farBits = AsUInt(farPlane);
+                        const u32 farBits = bit_cast<u32>(farPlane);
                         [force_unroll] for(u32 face = 0u; face < s_ShaderLightSpaceCubeFaceCount; ++face)
                             g_NwbLightSpacePointMinDist[face] = farBits;
                     }
@@ -441,7 +441,7 @@ class LightSpaceViewPipeline{
                             faceMask |= 32u;
                     }
                     if(faceMask != 0u){
-                        const u32 distBits = AsUInt(conservativeDistance);
+                        const u32 distBits = bit_cast<u32>(conservativeDistance);
                         [force_unroll] for(u32 face = 0u; face < s_ShaderLightSpaceCubeFaceCount; ++face){
                             if((faceMask & (1u << face)) != 0u)
                                 InterlockedMin(g_NwbLightSpacePointMinDist[face], distBits);
@@ -465,7 +465,7 @@ class LightSpaceViewPipeline{
                         const VectorSingle right = VectorSingle(Normalize(Cross(helper.xyz, forward.xyz).xyz).xyz, 0.0f);
                         const VectorSingle up = VectorSingle(Cross(forward.xyz, right.xyz).xyz, 0.0f);
                         const f32 farPlane = g_NwbLightSpacePointFar;
-                        const f32 minimumCasterDistance = AsFloat(g_NwbLightSpacePointMinDist[view.light.z]);
+                        const f32 minimumCasterDistance = bit_cast<f32>(g_NwbLightSpacePointMinDist[view.light.z]);
                         const f32 nearPlane = Max(minimumNearPlane, minimumCasterDistance * (0.5f / Sqrt(s_ShaderLightSpaceSpatialDimensionCount)));
                         if(IsFinite(nearPlane) && nearPlane < farPlane){
                             const f32 zScale = farPlane / (farPlane - nearPlane);

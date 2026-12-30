@@ -245,7 +245,7 @@ VectorHalf NwbHwShadowEvaluateGathered(const NwbRayTraceMaterialContextSlots con
                 continue;
             const u32 base = NwbHwShadowCrossingAddress(pixel, rayCount, slot, 0u);
             NwbHardwareTransparentCrossing candidate;
-            candidate.distance = AsFloat(crossings[base]);
+            candidate.distance = bit_cast<f32>(crossings[base]);
             candidate.instance = crossings[base + rayCount];
             candidate.primitive = crossings[base + rayCount * 2u];
             if(!found || NwbHwShadowCrossingBefore(candidate, next)){

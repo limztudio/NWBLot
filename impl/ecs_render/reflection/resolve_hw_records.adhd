@@ -70,9 +70,9 @@ void NwbReflectionStoreInitialHitAtWord(mut GpuBuffer<u32> buffer, const u32 bas
         instanceBits |= 0x80000000u;
     buffer.storeUniform(baseWord + 0u, instanceBits);
     buffer.storeUniform(baseWord + 1u, hit.primitive);
-    buffer.storeUniform(baseWord + 2u, AsUInt(hit.distance));
-    buffer.storeUniform(baseWord + 3u, AsUInt(hit.barycentrics.x));
-    buffer.storeUniform(baseWord + 4u, AsUInt(hit.barycentrics.y));
+    buffer.storeUniform(baseWord + 2u, bit_cast<u32>(hit.distance));
+    buffer.storeUniform(baseWord + 3u, bit_cast<u32>(hit.barycentrics.x));
+    buffer.storeUniform(baseWord + 4u, bit_cast<u32>(hit.barycentrics.y));
 }
 
 void NwbReflectionStoreInitialHit(mut GpuBuffer<u32> buffer, const u32 index, const NwbReflectionInitialHit hit){
@@ -85,8 +85,8 @@ NwbReflectionInitialHit NwbReflectionLoadInitialHitAtWord(const GpuBuffer<u32> b
     hit.instance = instanceBits & 0x7fffffffu;
     hit.frontFace = (instanceBits & 0x80000000u) != 0u;
     hit.primitive = buffer.loadUniform(baseWord + 1u);
-    hit.distance = AsFloat(buffer.loadUniform(baseWord + 2u));
-    hit.barycentrics = f32x2u(AsFloat(buffer.loadUniform(baseWord + 3u)), AsFloat(buffer.loadUniform(baseWord + 4u)));
+    hit.distance = bit_cast<f32>(buffer.loadUniform(baseWord + 2u));
+    hit.barycentrics = f32x2u(bit_cast<f32>(buffer.loadUniform(baseWord + 3u)), bit_cast<f32>(buffer.loadUniform(baseWord + 4u)));
     return hit;
 }
 
@@ -95,17 +95,17 @@ NwbReflectionInitialHit NwbReflectionLoadInitialHit(const GpuBuffer<u32> buffer,
 }
 
 void NwbReflectionStoreResumeState(mut GpuBuffer<u32> buffer, const u32 baseWord, const NwbReflectionOpticalResumeState st){
-    buffer.storeUniform(baseWord + 0u, AsUInt(st.origin.x));
-    buffer.storeUniform(baseWord + 1u, AsUInt(st.origin.y));
-    buffer.storeUniform(baseWord + 2u, AsUInt(st.origin.z));
-    buffer.storeUniform(baseWord + 3u, AsUInt(st.physicalOrigin.x));
-    buffer.storeUniform(baseWord + 4u, AsUInt(st.physicalOrigin.y));
-    buffer.storeUniform(baseWord + 5u, AsUInt(st.physicalOrigin.z));
-    buffer.storeUniform(baseWord + 6u, AsUInt(st.direction.x));
-    buffer.storeUniform(baseWord + 7u, AsUInt(st.direction.y));
-    buffer.storeUniform(baseWord + 8u, AsUInt(st.direction.z));
-    buffer.storeUniform(baseWord + 9u, AsUInt(st.distance));
-    buffer.storeUniform(baseWord + 10u, AsUInt(st.continuationUncertainty));
+    buffer.storeUniform(baseWord + 0u, bit_cast<u32>(st.origin.x));
+    buffer.storeUniform(baseWord + 1u, bit_cast<u32>(st.origin.y));
+    buffer.storeUniform(baseWord + 2u, bit_cast<u32>(st.origin.z));
+    buffer.storeUniform(baseWord + 3u, bit_cast<u32>(st.physicalOrigin.x));
+    buffer.storeUniform(baseWord + 4u, bit_cast<u32>(st.physicalOrigin.y));
+    buffer.storeUniform(baseWord + 5u, bit_cast<u32>(st.physicalOrigin.z));
+    buffer.storeUniform(baseWord + 6u, bit_cast<u32>(st.direction.x));
+    buffer.storeUniform(baseWord + 7u, bit_cast<u32>(st.direction.y));
+    buffer.storeUniform(baseWord + 8u, bit_cast<u32>(st.direction.z));
+    buffer.storeUniform(baseWord + 9u, bit_cast<u32>(st.distance));
+    buffer.storeUniform(baseWord + 10u, bit_cast<u32>(st.continuationUncertainty));
     buffer.storeUniform(baseWord + 11u, NwbPackHalf2x16(cast<f32>(st.throughput.x), cast<f32>(st.throughput.y)));
     buffer.storeUniform(baseWord + 12u, NwbPackHalf2x16(cast<f32>(st.throughput.z), cast<f32>(st.mediumAbsorption.x)));
     buffer.storeUniform(baseWord + 13u, NwbPackHalf2x16(cast<f32>(st.mediumAbsorption.y), cast<f32>(st.mediumAbsorption.z)));
@@ -123,21 +123,21 @@ void NwbReflectionStoreResumeState(mut GpuBuffer<u32> buffer, const u32 baseWord
     flags |= (st.packedPixel & 0x1fffu) << 19u;
     buffer.storeUniform(baseWord + 16u, flags);
     buffer.storeUniform(baseWord + 17u, (st.mediumInstance & 0x3ffffu) | (((st.packedPixel >> 13u) & 0x3fffu) << 18u));
-    buffer.storeUniform(baseWord + 18u, AsUInt(st.mediumIor));
+    buffer.storeUniform(baseWord + 18u, bit_cast<u32>(st.mediumIor));
     buffer.storeUniform(baseWord + 19u, st.fastInstance);
     buffer.storeUniform(baseWord + 20u, st.fastPrimitive);
-    buffer.storeUniform(baseWord + 21u, AsUInt(st.fastDistance));
-    buffer.storeUniform(baseWord + 22u, AsUInt(st.fastBarycentrics.x));
-    buffer.storeUniform(baseWord + 23u, AsUInt(st.fastBarycentrics.y));
+    buffer.storeUniform(baseWord + 21u, bit_cast<u32>(st.fastDistance));
+    buffer.storeUniform(baseWord + 22u, bit_cast<u32>(st.fastBarycentrics.x));
+    buffer.storeUniform(baseWord + 23u, bit_cast<u32>(st.fastBarycentrics.y));
 }
 
 NwbReflectionOpticalResumeState NwbReflectionLoadResumeState(const GpuBuffer<u32> buffer, const u32 baseWord){
     NwbReflectionOpticalResumeState st;
-    st.origin = f32x3u(AsFloat(buffer.loadUniform(baseWord + 0u)), AsFloat(buffer.loadUniform(baseWord + 1u)), AsFloat(buffer.loadUniform(baseWord + 2u)));
-    st.physicalOrigin = f32x3u(AsFloat(buffer.loadUniform(baseWord + 3u)), AsFloat(buffer.loadUniform(baseWord + 4u)), AsFloat(buffer.loadUniform(baseWord + 5u)));
-    st.direction = f32x3u(AsFloat(buffer.loadUniform(baseWord + 6u)), AsFloat(buffer.loadUniform(baseWord + 7u)), AsFloat(buffer.loadUniform(baseWord + 8u)));
-    st.distance = AsFloat(buffer.loadUniform(baseWord + 9u));
-    st.continuationUncertainty = AsFloat(buffer.loadUniform(baseWord + 10u));
+    st.origin = f32x3u(bit_cast<f32>(buffer.loadUniform(baseWord + 0u)), bit_cast<f32>(buffer.loadUniform(baseWord + 1u)), bit_cast<f32>(buffer.loadUniform(baseWord + 2u)));
+    st.physicalOrigin = f32x3u(bit_cast<f32>(buffer.loadUniform(baseWord + 3u)), bit_cast<f32>(buffer.loadUniform(baseWord + 4u)), bit_cast<f32>(buffer.loadUniform(baseWord + 5u)));
+    st.direction = f32x3u(bit_cast<f32>(buffer.loadUniform(baseWord + 6u)), bit_cast<f32>(buffer.loadUniform(baseWord + 7u)), bit_cast<f32>(buffer.loadUniform(baseWord + 8u)));
+    st.distance = bit_cast<f32>(buffer.loadUniform(baseWord + 9u));
+    st.continuationUncertainty = bit_cast<f32>(buffer.loadUniform(baseWord + 10u));
     const VectorSingle thrXY = NwbUnpackHalf2x16(buffer.loadUniform(baseWord + 11u));
     const VectorSingle thrZAbsX = NwbUnpackHalf2x16(buffer.loadUniform(baseWord + 12u));
     const VectorSingle absYZ = NwbUnpackHalf2x16(buffer.loadUniform(baseWord + 13u));
@@ -158,11 +158,11 @@ NwbReflectionOpticalResumeState NwbReflectionLoadResumeState(const GpuBuffer<u32
     const u32 w17 = buffer.loadUniform(baseWord + 17u);
     st.packedPixel = ((flags >> 19u) & 0x1fffu) | (((w17 >> 18u) & 0x3fffu) << 13u);
     st.mediumInstance = w17 & 0x3ffffu;
-    st.mediumIor = AsFloat(buffer.loadUniform(baseWord + 18u));
+    st.mediumIor = bit_cast<f32>(buffer.loadUniform(baseWord + 18u));
     st.fastInstance = buffer.loadUniform(baseWord + 19u);
     st.fastPrimitive = buffer.loadUniform(baseWord + 20u);
-    st.fastDistance = AsFloat(buffer.loadUniform(baseWord + 21u));
-    st.fastBarycentrics = f32x2u(AsFloat(buffer.loadUniform(baseWord + 22u)), AsFloat(buffer.loadUniform(baseWord + 23u)));
+    st.fastDistance = bit_cast<f32>(buffer.loadUniform(baseWord + 21u));
+    st.fastBarycentrics = f32x2u(bit_cast<f32>(buffer.loadUniform(baseWord + 22u)), bit_cast<f32>(buffer.loadUniform(baseWord + 23u)));
     return st;
 }
 
@@ -175,22 +175,22 @@ void NwbReflectionStoreShadeRecord(mut GpuBuffer<u32> buffer, const u32 index, c
     if(rec.frontFace)
         instanceBits |= 0x80000000u;
     buffer.storeUniform(baseWord + 0u, packedWord0);
-    buffer.storeUniform(baseWord + 1u, AsUInt(rec.position.x));
-    buffer.storeUniform(baseWord + 2u, AsUInt(rec.position.y));
-    buffer.storeUniform(baseWord + 3u, AsUInt(rec.position.z));
-    buffer.storeUniform(baseWord + 4u, AsUInt(rec.direction.x));
-    buffer.storeUniform(baseWord + 5u, AsUInt(rec.direction.y));
-    buffer.storeUniform(baseWord + 6u, AsUInt(rec.direction.z));
+    buffer.storeUniform(baseWord + 1u, bit_cast<u32>(rec.position.x));
+    buffer.storeUniform(baseWord + 2u, bit_cast<u32>(rec.position.y));
+    buffer.storeUniform(baseWord + 3u, bit_cast<u32>(rec.position.z));
+    buffer.storeUniform(baseWord + 4u, bit_cast<u32>(rec.direction.x));
+    buffer.storeUniform(baseWord + 5u, bit_cast<u32>(rec.direction.y));
+    buffer.storeUniform(baseWord + 6u, bit_cast<u32>(rec.direction.z));
     buffer.storeUniform(baseWord + 7u, instanceBits);
     if(rec.isCap){
-        buffer.storeUniform(baseWord + 8u, AsUInt(rec.capNormal.x));
-        buffer.storeUniform(baseWord + 9u, AsUInt(rec.capNormal.y));
-        buffer.storeUniform(baseWord + 10u, AsUInt(rec.capNormal.z));
+        buffer.storeUniform(baseWord + 8u, bit_cast<u32>(rec.capNormal.x));
+        buffer.storeUniform(baseWord + 9u, bit_cast<u32>(rec.capNormal.y));
+        buffer.storeUniform(baseWord + 10u, bit_cast<u32>(rec.capNormal.z));
     }
     else{
         buffer.storeUniform(baseWord + 8u, rec.primitive);
-        buffer.storeUniform(baseWord + 9u, AsUInt(rec.barycentrics.x));
-        buffer.storeUniform(baseWord + 10u, AsUInt(rec.barycentrics.y));
+        buffer.storeUniform(baseWord + 9u, bit_cast<u32>(rec.barycentrics.x));
+        buffer.storeUniform(baseWord + 10u, bit_cast<u32>(rec.barycentrics.y));
     }
     buffer.storeUniform(baseWord + 11u, NwbPackHalf2x16(cast<f32>(rec.weight.x), cast<f32>(rec.weight.y)));
     u32 tailWord = NwbPackHalfBits(cast<f32>(rec.weight.z));
@@ -205,7 +205,7 @@ void NwbReflectionStoreShadeRecord(mut GpuBuffer<u32> buffer, const u32 index, c
     if(hasNext)
         buffer.storeUniform(baseWord + 13u, rec.nextRecord);
     else
-        buffer.storeUniform(baseWord + 13u, AsUInt(rec.distance));
+        buffer.storeUniform(baseWord + 13u, bit_cast<u32>(rec.distance));
 }
 
 NwbReflectionShadeRecord NwbReflectionLoadShadeRecord(const GpuBuffer<u32> buffer, const u32 index){
@@ -214,8 +214,8 @@ NwbReflectionShadeRecord NwbReflectionLoadShadeRecord(const GpuBuffer<u32> buffe
     const u32 packedWord0 = buffer.loadUniform(baseWord + 0u);
     rec.packedPixel = packedWord0 & 0x7fffffffu;
     rec.applyDistanceFade = (packedWord0 & s_ShaderReflectionShadeFadeFlag) != 0u;
-    rec.position = f32x3u(AsFloat(buffer.loadUniform(baseWord + 1u)), AsFloat(buffer.loadUniform(baseWord + 2u)), AsFloat(buffer.loadUniform(baseWord + 3u)));
-    rec.direction = f32x3u(AsFloat(buffer.loadUniform(baseWord + 4u)), AsFloat(buffer.loadUniform(baseWord + 5u)), AsFloat(buffer.loadUniform(baseWord + 6u)));
+    rec.position = f32x3u(bit_cast<f32>(buffer.loadUniform(baseWord + 1u)), bit_cast<f32>(buffer.loadUniform(baseWord + 2u)), bit_cast<f32>(buffer.loadUniform(baseWord + 3u)));
+    rec.direction = f32x3u(bit_cast<f32>(buffer.loadUniform(baseWord + 4u)), bit_cast<f32>(buffer.loadUniform(baseWord + 5u)), bit_cast<f32>(buffer.loadUniform(baseWord + 6u)));
     const u32 instanceBits = buffer.loadUniform(baseWord + 7u);
     rec.instance = instanceBits & 0x7fffffffu;
     rec.frontFace = (instanceBits & 0x80000000u) != 0u;
@@ -234,16 +234,16 @@ NwbReflectionShadeRecord NwbReflectionLoadShadeRecord(const GpuBuffer<u32> buffe
     }
     else{
         rec.nextRecord = s_ShaderReflectionShadeRecordInvalidIndex;
-        rec.distance = AsFloat(w13);
+        rec.distance = bit_cast<f32>(w13);
     }
     if(rec.isCap){
         rec.primitive = s_ShaderCsgRayInvalidIndex;
         rec.barycentrics = f32x2u(0.0f);
-        rec.capNormal = f32x3u(AsFloat(w8), AsFloat(w9), AsFloat(w10));
+        rec.capNormal = f32x3u(bit_cast<f32>(w8), bit_cast<f32>(w9), bit_cast<f32>(w10));
     }
     else{
         rec.primitive = w8;
-        rec.barycentrics = f32x2u(AsFloat(w9), AsFloat(w10));
+        rec.barycentrics = f32x2u(bit_cast<f32>(w9), bit_cast<f32>(w10));
     }
     rec.weight = f16x4(cast<f16>(weightXY.x), cast<f16>(weightXY.y), cast<f16>(weightZ), 0.0h);
     return rec;

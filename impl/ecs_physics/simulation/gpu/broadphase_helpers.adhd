@@ -25,7 +25,7 @@ b8 NwbPhysicsShouldCollideFields(const u32x4u metaA, const u32x4u filterA, const
     if(!anyDynamic && !(anySensor && anyKinematic))
         return false;
 
-    return NwbPhysicsFiltersMatch(filterA.x, filterA.y, AsInt(filterA.z), filterB.x, filterB.y, AsInt(filterB.z));
+    return NwbPhysicsFiltersMatch(filterA.x, filterA.y, bit_cast<i32>(filterA.z), filterB.x, filterB.y, bit_cast<i32>(filterB.z));
 }
 
 void NwbPhysicsEmitBroadphasePair(

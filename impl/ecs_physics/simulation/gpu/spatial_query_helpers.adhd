@@ -17,7 +17,7 @@ b8 NwbPhysicsQueryPassesFilter(const u32 qCat, const u32 qMask, const u32 qFlags
         qGroup = auxGroupIndex;
     else if((qFlags & s_GpuQueryFlagUseGroupIndex) != 0u)
         qGroup = cast<i32>(qFlags) >> 16;
-    return NwbPhysicsFiltersMatch(qCat, qMask, qGroup, shapeFilter.x, shapeFilter.y, AsInt(shapeFilter.z));
+    return NwbPhysicsFiltersMatch(qCat, qMask, qGroup, shapeFilter.x, shapeFilter.y, bit_cast<i32>(shapeFilter.z));
 }
 
 b8 NwbPhysicsQueryRayHull(

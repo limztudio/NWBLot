@@ -49,9 +49,9 @@ NwbBvhNode NwbBvhLoadNodeVec(const Ptr<f32x4u> nodesVec, const u32 nodeIdx){
     const f32x4u hi = nodesVec[base + 1u];
     NwbBvhNode node;
     node.aabbMin = f32x3u(lo.x, lo.y, lo.z);
-    node.leftChild = AsUInt(lo.w);
+    node.leftChild = bit_cast<u32>(lo.w);
     node.aabbMax = f32x3u(hi.x, hi.y, hi.z);
-    node.rightChild = AsUInt(hi.w);
+    node.rightChild = bit_cast<u32>(hi.w);
     return node;
 }
 
@@ -61,9 +61,9 @@ NwbBvhNode NwbBvhLoadSceneNodeVec(const GpuBuffer<f32x4u> nodesVec, const u32 no
     const f32x4u hi = nodesVec.loadUniform(base + 1u);
     NwbBvhNode node;
     node.aabbMin = f32x3u(lo.x, lo.y, lo.z);
-    node.leftChild = AsUInt(lo.w);
+    node.leftChild = bit_cast<u32>(lo.w);
     node.aabbMax = f32x3u(hi.x, hi.y, hi.z);
-    node.rightChild = AsUInt(hi.w);
+    node.rightChild = bit_cast<u32>(hi.w);
     return node;
 }
 

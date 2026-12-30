@@ -915,8 +915,6 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
                                 if(!isSimd)
                                     return true;
                             }
-                            if((callee == "AsUInt" || callee == "AsInt") && expr.arguments.size() == 1u && expr.arguments[0] && expr.arguments[0]->resolvedSimdType == BuiltinTypeSemantics::VectorSingleTypeName())
-                                return true;
                             if(FindSpecialFunctionKind(callee) == SpecialFunctionKind::Lerp && expr.arguments.size() == 3u && expr.resolvedSimdType.empty())
                                 return true;
                         }

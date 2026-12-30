@@ -122,35 +122,21 @@ struct GpuForMethodUsageTrace{
     return lit;
 }
 
-[[nodiscard]] Expr* MakeTypedBitCastConstantExpr(MetaArena& arena, const MStringView elemBase, const MStringView bitsText, const SourceSpan span){
-    TypeRef* target = AllocateAstNode<TypeRef>(arena);
-    target->name = elemBase;
-    target->span = span;
-
-    Expr* bitsLit = AllocateAstNode<Expr>(arena);
-    bitsLit->kind = ExprKind::IntegerLiteral;
-    bitsLit->text = bitsText;
-    bitsLit->span = span;
-
-    Expr* bc = AllocateAstNode<Expr>(arena);
-    bc->kind = ExprKind::BitCast;
-    bc->targetType = target;
-    bc->lhs = bitsLit;
-    bc->span = span;
-    return bc;
-}
-
-[[nodiscard]] Expr* MakeCastScalarExpr(const MStringView targetBase, const SourceSpan span, MetaArena& arena, Expr* const inner){
+[[nodiscard]] Expr* MakeScalarCastExpr(const ExprKind::Enum kind, const MStringView targetBase, const SourceSpan span, MetaArena& arena, Expr& operand){
     TypeRef* target = AllocateAstNode<TypeRef>(arena);
     target->name = targetBase;
     target->span = span;
 
-    Expr* c = AllocateAstNode<Expr>(arena);
-    c->kind = ExprKind::Cast;
-    c->targetType = target;
-    c->lhs = inner;
-    c->span = span;
-    return c;
+    Expr* result = AllocateAstNode<Expr>(arena);
+    result->kind = kind;
+    result->targetType = target;
+    result->lhs = &operand;
+    result->span = span;
+    return result;
+}
+
+[[nodiscard]] Expr* MakeTypedBitCastConstantExpr(MetaArena& arena, const MStringView elemBase, const MStringView bitsText, const SourceSpan span){
+    return MakeScalarCastExpr(ExprKind::BitCast, elemBase, span, arena, *MakeTypedScalarLiteralExpr(arena, bitsText, span));
 }
 
 [[nodiscard]] Expr* MakeZeroScalarExpr(MetaArena& arena, const MStringView elemBase, const SourceSpan span){
@@ -162,7 +148,7 @@ struct GpuForMethodUsageTrace{
         return lit;
     }
     if(elemBase == "f16")
-        return MakeCastScalarExpr("f16", span, arena, MakeTypedScalarLiteralExpr(arena, "0.0f", span, true));
+        return MakeScalarCastExpr(ExprKind::Cast, "f16", span, arena, *MakeTypedScalarLiteralExpr(arena, "0.0f", span, true));
     if(elemBase == "f64")
         return MakeTypedScalarLiteralExpr(arena, "0.0", span, true);
     if(elemBase == "f32")
@@ -178,7 +164,7 @@ struct GpuForMethodUsageTrace{
 
 [[nodiscard]] Expr* MakeOneScalarExpr(MetaArena& arena, const MStringView elemBase, const SourceSpan span){
     if(elemBase == "f16")
-        return MakeCastScalarExpr("f16", span, arena, MakeTypedScalarLiteralExpr(arena, "1.0f", span, true));
+        return MakeScalarCastExpr(ExprKind::Cast, "f16", span, arena, *MakeTypedScalarLiteralExpr(arena, "1.0f", span, true));
     if(elemBase == "f64")
         return MakeTypedScalarLiteralExpr(arena, "1.0", span, true);
     if(elemBase == "f32")
@@ -222,7 +208,7 @@ struct GpuForMethodUsageTrace{
     }
     if(kind == GpuForReductionKind::Min){
         if(elemBase == "f16")
-            return MakeCastScalarExpr("f16", span, arena, MakeTypedScalarLiteralExpr(arena, "65504.0f", span, true));
+            return MakeScalarCastExpr(ExprKind::Cast, "f16", span, arena, *MakeTypedScalarLiteralExpr(arena, "65504.0f", span, true));
         if(elemBase == "f64")
             return MakeTypedBitCastConstantExpr(arena, elemBase, "0x7ff0000000000000ull", span);
         if(elemBase == "f32")
@@ -236,7 +222,7 @@ struct GpuForMethodUsageTrace{
         return MakeTypedScalarLiteralExpr(arena, "0xffffffffu", span);
     }
     if(elemBase == "f16")
-        return MakeCastScalarExpr("f16", span, arena, MakeTypedScalarLiteralExpr(arena, "-65504.0f", span, true));
+        return MakeScalarCastExpr(ExprKind::Cast, "f16", span, arena, *MakeTypedScalarLiteralExpr(arena, "-65504.0f", span, true));
     if(elemBase == "f64")
         return MakeTypedBitCastConstantExpr(arena, elemBase, "0xfff0000000000000ull", span);
     if(elemBase == "f32")
@@ -4368,8 +4354,8 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                     bitEq->kind = ExprKind::Binary;
                     bitEq->op = TokenType::EqualEqual;
                     bitEq->text = "==";
-                    bitEq->lhs = makeCall("AsUInt", makeIdent("__adhd_cas_prev"));
-                    bitEq->rhs = makeCall("AsUInt", makeIdent("__adhd_cas_cur"));
+                    bitEq->lhs = __hidden_adhd_type_checker_stmt::MakeScalarCastExpr(ExprKind::BitCast, "u32", stmt.span, m_arena, *makeIdent("__adhd_cas_prev"));
+                    bitEq->rhs = __hidden_adhd_type_checker_stmt::MakeScalarCastExpr(ExprKind::BitCast, "u32", stmt.span, m_arena, *makeIdent("__adhd_cas_cur"));
                     bitEq->span = stmt.span;
                     casLoop->statements.push_back(makeBreakIf(bitEq));
 

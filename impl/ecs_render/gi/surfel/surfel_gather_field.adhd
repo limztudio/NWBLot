@@ -95,7 +95,7 @@ b8 NwbSurfelGatherField<const b8 boundedByPoolCapacity>(
                     const u32 nextInCell = w0.w;
                     const i32x3u surfelCell = i32x3u(cast<i32>(w1.x), cast<i32>(w1.y), cast<i32>(w1.z));
                     if(NwbSurfelSameCell(surfelCell, cell)){
-                        const VectorSingle delta = biasedPosition - VectorSingle(AsFloat(w0.x), AsFloat(w0.y), AsFloat(w0.z), 0.0f);
+                        const VectorSingle delta = biasedPosition - VectorSingle(bit_cast<f32>(w0.x), bit_cast<f32>(w0.y), bit_cast<f32>(w0.z), 0.0f);
                         const f32 distSq = Dot(delta.xyz, delta.xyz);
                         if(distSq < radiusSq){
                             const VectorSingle surfelNormal = NwbUnpackOctNormalSnorm16(w1.w);

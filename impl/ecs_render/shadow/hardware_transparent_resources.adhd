@@ -29,20 +29,20 @@ u32 NwbHwShadowCrossingAddress(const u32 pixel, const u32 rayCount, const u32 sl
 
 void NwbHwShadowStoreCrossing(mut GpuBuffer<u32> crossings, const u32 pixel, const u32 rayCount, const u32 slot, const NwbHardwareTransparentCrossing crossing){
     const u32 base = NwbHwShadowCrossingAddress(pixel, rayCount, slot, 0u);
-    crossings[base] = AsUInt(crossing.distance);
+    crossings[base] = bit_cast<u32>(crossing.distance);
     crossings[base + rayCount] = crossing.instance;
     crossings[base + rayCount * 2u] = crossing.primitive;
-    crossings[base + rayCount * 3u] = AsUInt(crossing.barycentrics.x);
-    crossings[base + rayCount * 4u] = AsUInt(crossing.barycentrics.y);
+    crossings[base + rayCount * 3u] = bit_cast<u32>(crossing.barycentrics.x);
+    crossings[base + rayCount * 4u] = bit_cast<u32>(crossing.barycentrics.y);
 }
 
 NwbHardwareTransparentCrossing NwbHwShadowLoadCrossing(const GpuBuffer<u32> crossings, const u32 pixel, const u32 rayCount, const u32 slot){
     const u32 base = NwbHwShadowCrossingAddress(pixel, rayCount, slot, 0u);
     NwbHardwareTransparentCrossing crossing;
-    crossing.distance = AsFloat(crossings[base]);
+    crossing.distance = bit_cast<f32>(crossings[base]);
     crossing.instance = crossings[base + rayCount];
     crossing.primitive = crossings[base + rayCount * 2u];
-    crossing.barycentrics = f32x2u(AsFloat(crossings[base + rayCount * 3u]), AsFloat(crossings[base + rayCount * 4u]));
+    crossing.barycentrics = f32x2u(bit_cast<f32>(crossings[base + rayCount * 3u]), bit_cast<f32>(crossings[base + rayCount * 4u]));
     return crossing;
 }
 

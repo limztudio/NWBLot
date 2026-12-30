@@ -190,7 +190,7 @@ u32 NwbCsgAnalyticCapsule(const VectorSingle o3, const VectorSingle d3, const f3
     const VectorSingle dXz(d3.x, d3.z, 0.0f, 0.0f);
     const f32 radialSpeed = LengthSq(dXz.xy);
     const f32 oRadialSq = LengthSq(oXz.xy);
-    const f32 unbounded = AsFloat(s_FloatMaxBits);
+    const f32 unbounded = bit_cast<f32>(s_FloatMaxBits);
     VectorSingle cylinder = VectorSingle(-unbounded, unbounded, 0.0f, 0.0f);
     if(radialSpeed == 0.0f){
         if(oRadialSq > radius * radius)

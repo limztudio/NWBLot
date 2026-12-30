@@ -58,15 +58,6 @@ b8 IsAllowedLightComponentField(const StringView fieldName){
     ;
 }
 
-b8 TryNormalizeTransformQuaternion(const VectorSingle rawQuaternion, mut VectorSingle outQuaternion){
-    const f32 lenSq = LengthSq(rawQuaternion);
-    if(!IsFinite(VectorSingle(lenSq)) || lenSq <= s_SceneMinQuaternionLengthSq)
-        return false;
-
-    outQuaternion = Normalize(rawQuaternion);
-    return true;
-}
-
 b8 IsValidDecomposedTransformParameters(const VectorSingle position, const VectorSingle rotation, const VectorSingle scale){
     if(!IsFinite(VectorSingle(position.x, position.y, position.z, 0.0f)) || !IsFinite(rotation) || !IsFinite(VectorSingle(scale.x, scale.y, scale.z, 0.0f)))
         return false;

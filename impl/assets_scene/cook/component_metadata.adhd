@@ -15,13 +15,6 @@ const usize s_SceneQuaternionComponentCount = 4u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorSingle BuildTransformEulerQuaternion(const VectorSingle eulerAngles, const b8 inDegrees){
-    VectorSingle angles = VectorSingle(eulerAngles.xyz, 0.0f);
-    if(inDegrees)
-        angles = angles * s_SceneDegreesToRadians;
-    return QuaternionRotationRollPitchYawFromVector(angles);
-}
-
 b8 ValidateOptionalSceneMetadataMap(const Path nwbFilePath, const MetascriptValue asset, const StringView diagnosticPrefix){
     if(asset.isNull() || asset.isMap())
         return true;
@@ -30,133 +23,87 @@ b8 ValidateOptionalSceneMetadataMap(const Path nwbFilePath, const MetascriptValu
     return false;
 }
 
-b8 ReadSceneFloatListValue(const Path nwbFilePath, const MetascriptValue listValue, const StringView diagnosticPrefix, const StringView fieldLabel, const usize expectedCount, mut VectorSingle outValue){
-    usize count = 0u;
-    if(listValue.isList())
-        count = listValue.listView().size();
-
-    if(!listValue.isList() || count != expectedCount || expectedCount > s_SceneQuaternionComponentCount){
+Expected<VectorSingle> ReadSceneFloatListValue(const Path nwbFilePath, const MetascriptValue listValue, const StringView diagnosticPrefix, const StringView fieldLabel, const usize expectedCount){
+    if(!listValue.isList() || listValue.listView().size() != expectedCount || expectedCount > s_SceneQuaternionComponentCount){
         error("{} '{}': field '{}' must be a {}-element numeric list", diagnosticPrefix, PathToString(nwbFilePath), fieldLabel, expectedCount);
-        return false;
+        return MakeUnexpected(Failure());
     }
 
     Array<f32, 4> components = Array<f32, 4>();
-    for(usize i = 0u; i < s_SceneQuaternionComponentCount; ++i)
-        components[i] = 0.0f;
-
     const Span<MetascriptValue> items = listValue.listView();
     for(usize i = 0u; i < expectedCount; ++i){
-        const MetascriptValue item = items[i];
-        const Expected<f32> element = ReadMetadataFiniteF32Value(nwbFilePath, item, diagnosticPrefix, fieldLabel);
+        const Expected<f32> element = ReadMetadataFiniteF32Value(nwbFilePath, items[i], diagnosticPrefix, fieldLabel);
         if(!element.has_value())
-            return false;
+            return MakeUnexpected(Failure());
         components[i] = element.value();
     }
-
-    outValue = VectorSingle(components[0u], components[1u], components[2u], components[3u]);
-    return true;
+    for(usize i = expectedCount; i < s_SceneQuaternionComponentCount; ++i)
+        components[i] = 0.0f;
+    return VectorSingle(components[0u], components[1u], components[2u], components[3u]);
 }
 
-b8 ParseSceneQuaternionValue(const Path nwbFilePath, const MetascriptValue listValue, const StringView diagnosticPrefix, const StringView fieldLabel, mut VectorSingle outQuaternion){
-    VectorSingle raw(0.0f);
-    if(!ReadSceneFloatListValue(nwbFilePath, listValue, diagnosticPrefix, fieldLabel, s_SceneQuaternionComponentCount, raw))
-        return false;
-
-    if(!TryNormalizeTransformQuaternion(raw, outQuaternion)){
+Expected<VectorSingle> ParseSceneQuaternionValue(const Path nwbFilePath, const MetascriptValue listValue, const StringView diagnosticPrefix, const StringView fieldLabel){
+    const Expected<VectorSingle> raw = ReadSceneFloatListValue(nwbFilePath, listValue, diagnosticPrefix, fieldLabel, s_SceneQuaternionComponentCount);
+    if(!raw.has_value())
+        return MakeUnexpected(Failure());
+    const f32 lengthSquared = LengthSq(raw.value());
+    if(!IsFinite(VectorSingle(lengthSquared)) || lengthSquared <= s_SceneMinQuaternionLengthSq){
         error("{} '{}': field '{}' must be a non-zero quaternion", diagnosticPrefix, PathToString(nwbFilePath), fieldLabel);
-        return false;
-    }
-    return true;
-}
-
-b8 ReadOptionalSceneFloat3Field(const Path nwbFilePath, const MetascriptValue asset, const StringView diagnosticPrefix, const StringView fieldLabel, mut VectorSingle outValue){
-    b8 parsedOk = true;
-    VectorSingle parsedValue = outValue;
-    const b8 found = asset.visitField(
-        fieldLabel,
-        lambda[const nwbFilePath, const diagnosticPrefix, const fieldLabel, mut parsedOk, mut parsedValue](const MetascriptValue fieldValue) -> void{
-            if(!ReadSceneFloatListValue(nwbFilePath, fieldValue, diagnosticPrefix, fieldLabel, s_SceneFloat3ComponentCount, parsedValue))
-                parsedOk = false;
-        });
-    if(!parsedOk)
-        return false;
-    if(found)
-        outValue = parsedValue;
-    return true;
-}
-
-b8 ParseDecomposedTransformData(const Path nwbFilePath, const StringView diagnosticPrefix, const MetascriptValue asset, mut VectorSingle outPosition, mut VectorSingle outRotation, mut VectorSingle outScale){
-    if(!ValidateMetadataAssetFields(nwbFilePath, asset, diagnosticPrefix, lambda[](const StringView fieldName) -> b8{ return IsAllowedTransformComponentField(fieldName); }))
-        return false;
-
-    if(!ReadOptionalSceneFloat3Field(nwbFilePath, asset, diagnosticPrefix, s_TransformPositionField, outPosition))
-        return false;
-
-    const b8 hasRotation = asset.hasField(s_TransformRotationField);
-    const b8 hasEuler = asset.hasField(s_TransformRotationEulerField);
-    const b8 hasEulerDegrees = asset.hasField(s_TransformRotationEulerDegreesField);
-    usize rotationFieldCount = 0u;
-    if(hasRotation)
-        ++rotationFieldCount;
-    if(hasEuler)
-        ++rotationFieldCount;
-    if(hasEulerDegrees)
-        ++rotationFieldCount;
-    if(rotationFieldCount > 1u){
-        error("{} '{}': only one of 'rotation', 'rotation_euler', or 'rotation_euler_degrees' may be specified", diagnosticPrefix, PathToString(nwbFilePath));
-        return false;
-    }
-
-    if(hasRotation){
-        b8 parsedOk = true;
-        VectorSingle parsedRotation = outRotation;
-        asset.visitField(
-            s_TransformRotationField,
-            lambda[const nwbFilePath, const diagnosticPrefix, mut parsedOk, mut parsedRotation](const MetascriptValue fieldValue) -> void{
-                if(!ParseSceneQuaternionValue(nwbFilePath, fieldValue, diagnosticPrefix, s_TransformRotationField, parsedRotation))
-                    parsedOk = false;
-            });
-        if(!parsedOk)
-            return false;
-        outRotation = parsedRotation;
-    }
-    else if(hasEuler){
-        VectorSingle eulerRadians = VectorSingle(0.0f, 0.0f, 0.0f, 0.0f);
-        if(!ReadOptionalSceneFloat3Field(nwbFilePath, asset, diagnosticPrefix, s_TransformRotationEulerField, eulerRadians))
-            return false;
-        outRotation = BuildTransformEulerQuaternion(eulerRadians, false);
-    }
-    else if(hasEulerDegrees){
-        VectorSingle eulerDegrees = VectorSingle(0.0f, 0.0f, 0.0f, 0.0f);
-        if(!ReadOptionalSceneFloat3Field(nwbFilePath, asset, diagnosticPrefix, s_TransformRotationEulerDegreesField, eulerDegrees))
-            return false;
-        outRotation = BuildTransformEulerQuaternion(eulerDegrees, true);
-    }
-
-    if(!ReadOptionalSceneFloat3Field(nwbFilePath, asset, diagnosticPrefix, s_TransformScaleField, outScale))
-        return false;
-    return true;
-}
-
-Expected<TransformComponent> ParseTransformComponentData(const Path nwbFilePath, const MetascriptValue asset){
-    TransformComponent component;
-    VectorSingle pos = VectorSingle(component.position);
-    VectorSingle rot = VectorSingle(component.rotation);
-    VectorSingle scale = VectorSingle(component.scale);
-    if(!ParseDecomposedTransformData(nwbFilePath, s_TransformDiagnosticPrefix, asset, pos, rot, scale))
         return MakeUnexpected(Failure());
-    AssignDecomposedTransformComponent(pos, rot, scale, component);
-    return component;
+    }
+    return Normalize(raw.value());
 }
 
-Expected<LocalTransformComponent> ParseLocalTransformComponentData(const Path nwbFilePath, const MetascriptValue asset){
-    LocalTransformComponent component;
-    VectorSingle pos = VectorSingle(component.position);
-    VectorSingle rot = VectorSingle(component.rotation);
-    VectorSingle scale = VectorSingle(component.scale);
-    if(!ParseDecomposedTransformData(nwbFilePath, s_LocalTransformDiagnosticPrefix, asset, pos, rot, scale))
+Expected<VectorSingle> ParseSceneEulerRotation(const Path file, const MetascriptValue listValue, const StringView prefix, const StringView key, const b8 inDegrees){
+    const Expected<VectorSingle> angles = ReadSceneFloatListValue(file, listValue, prefix, key, s_SceneFloat3ComponentCount);
+    if(!angles.has_value())
         return MakeUnexpected(Failure());
-    AssignDecomposedLocalTransformComponent(pos, rot, scale, component);
+    if(inDegrees)
+        return QuaternionRotationRollPitchYawFromVector(angles.value() * s_SceneDegreesToRadians);
+    return QuaternionRotationRollPitchYawFromVector(angles.value());
+}
+
+Expected<VectorSingle> ReadSceneFloat3FieldOrDefault(const Path file, const MetascriptValue asset, const StringView prefix, const StringView key, const VectorSingle defaultValue){
+    const Optional<const MetascriptValue> field = asset.borrowField(key);
+    if(!field.has_value())
+        return defaultValue;
+    return ReadSceneFloatListValue(file, field.value(), prefix, key, s_SceneFloat3ComponentCount);
+}
+
+Expected<VectorSingle> ReadSceneRotationOrDefault(const Path file, const MetascriptValue asset, const StringView prefix, const VectorSingle defaultRotation){
+    const Optional<const MetascriptValue> rotation = asset.borrowField(s_TransformRotationField);
+    const Optional<const MetascriptValue> radians = asset.borrowField(s_TransformRotationEulerField);
+    const Optional<const MetascriptValue> degrees = asset.borrowField(s_TransformRotationEulerDegreesField);
+    if((rotation.has_value() && (radians.has_value() || degrees.has_value())) || (radians.has_value() && degrees.has_value())){
+        error("{} '{}': only one of 'rotation', 'rotation_euler', or 'rotation_euler_degrees' may be specified", prefix, PathToString(file));
+        return MakeUnexpected(Failure());
+    }
+    if(rotation.has_value())
+        return ParseSceneQuaternionValue(file, rotation.value(), prefix, s_TransformRotationField);
+    if(radians.has_value())
+        return ParseSceneEulerRotation(file, radians.value(), prefix, s_TransformRotationEulerField, false);
+    if(degrees.has_value())
+        return ParseSceneEulerRotation(file, degrees.value(), prefix, s_TransformRotationEulerDegreesField, true);
+    return defaultRotation;
+}
+
+Expected<ComponentT> ParseTransformComponentData<ComponentT>(const Path file, const MetascriptValue asset, const StringView prefix){
+    if(!ValidateMetadataAssetFields(file, asset, prefix, lambda[](const StringView fieldName) -> b8{ return IsAllowedTransformComponentField(fieldName); }))
+        return MakeUnexpected(Failure());
+    ComponentT component = ComponentT();
+    const f32x4 defaultPosition = component.position;
+    const Expected<VectorSingle> position = ReadSceneFloat3FieldOrDefault(file, asset, prefix, s_TransformPositionField, VectorSingle(defaultPosition));
+    if(!position.has_value())
+        return MakeUnexpected(Failure());
+    const f32x4 defaultRotation = component.rotation;
+    const Expected<VectorSingle> rotation = ReadSceneRotationOrDefault(file, asset, prefix, VectorSingle(defaultRotation));
+    if(!rotation.has_value())
+        return MakeUnexpected(Failure());
+    const f32x4 defaultScale = component.scale;
+    const Expected<VectorSingle> scale = ReadSceneFloat3FieldOrDefault(file, asset, prefix, s_TransformScaleField, VectorSingle(defaultScale));
+    if(!scale.has_value())
+        return MakeUnexpected(Failure());
+    AssignDecomposedTransformComponent<ComponentT>(position.value(), rotation.value(), scale.value(), component);
     return component;
 }
 
@@ -249,10 +196,10 @@ Expected<LightComponent> ParseLightComponentData(const Path nwbFilePath, const M
         }
     }
 
-    VectorSingle lightColor = component.color();
-    if(!ReadOptionalSceneFloat3Field(nwbFilePath, asset, s_LightDiagnosticPrefix, s_LightColorField, lightColor))
+    const Expected<VectorSingle> lightColor = ReadSceneFloat3FieldOrDefault(nwbFilePath, asset, s_LightDiagnosticPrefix, s_LightColorField, component.color());
+    if(!lightColor.has_value())
         return MakeUnexpected(Failure());
-    component.setColor(lightColor);
+    component.setColor(lightColor.value());
 
     f32 intensity = component.intensity();
     if(

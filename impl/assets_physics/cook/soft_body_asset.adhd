@@ -370,10 +370,13 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
                 hasRefPos = true;
                 return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, refPos);
             }
-            b8 refRotOk = false;
-            if(TryReadPhysicsRotationField(file, key, fieldVal, prefix, "reference_frame_rotation", "reference_frame_rotation_euler", "reference_frame_rotation_euler_degrees", refRotCount, refRot, refRotOk)){
+            const Expected<Optional<f32x4>> referenceRotation = ReadPhysicsRotationField(file, key, fieldVal, prefix, "reference_frame_rotation", "reference_frame_rotation_euler", "reference_frame_rotation_euler_degrees", refRotCount);
+            if(!referenceRotation.has_value() || referenceRotation.value().has_value()){
                 hasRefRot = true;
-                return refRotOk;
+                if(!referenceRotation.has_value())
+                    return false;
+                refRot = VectorSingle(referenceRotation.value().value());
+                return true;
             }
             if(key == "particle_radius"){
                 hasParticleRadius = true;
@@ -553,10 +556,11 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
             if(key == "tet_poissons_ratio")
                 return ReadPhysicsF32Value(file, fieldVal, prefix, key, tetPoissonsRatio);
 
-            b8 srcHandled = false;
-            const b8 srcOk = TryReadPhysicsSourceMeshField(file, key, fieldVal, prefix, srcOpts, srcHandled);
-            if(srcHandled)
-                return srcOk;
+            const Expected<b8> meshField = ApplyPhysicsSourceMeshField(file, key, fieldVal, prefix, srcOpts);
+            if(!meshField.has_value())
+                return false;
+            if(meshField.value())
+                return true;
 
             if(key == "fixed_particles"){
                 hasFixedParticleList = true;

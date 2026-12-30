@@ -484,12 +484,12 @@ Expected<FluidVolumeComponentCookEntry> ParseFluidVolumeComponentCookMetadata(co
                     v.obbHalfExtents = ov.value();
                     return true;
                 }
-                VectorSingle obbRot(0.0f, 0.0f, 0.0f, 1.0f);
-                b8 obbRotOk = false;
-                if(TryReadPhysicsRotationField(file, key, fieldVal, s_FluidVolumeComponentDiagnosticPrefix, "obb_rotation", "obb_rotation_euler", "obb_rotation_euler_degrees", obbRotCount, obbRot, obbRotOk)){
-                    if(obbRotOk)
-                        v.obbRotation = f32x4(obbRot);
-                    return obbRotOk;
+                const Expected<Optional<f32x4>> boxRotationField = ReadPhysicsRotationField(file, key, fieldVal, s_FluidVolumeComponentDiagnosticPrefix, "obb_rotation", "obb_rotation_euler", "obb_rotation_euler_degrees", obbRotCount);
+                if(!boxRotationField.has_value())
+                    return false;
+                if(boxRotationField.value().has_value()){
+                    v.obbRotation = boxRotationField.value().value();
+                    return true;
                 }
                 if(key == "shape_transform")
                     return ParseRigPhysicsTransformMap(file, fieldVal, s_FluidVolumeComponentDiagnosticPrefix, key, v.shapeTransform);
@@ -688,12 +688,12 @@ Expected<ForceFieldComponentCookEntry> ParseForceFieldComponentCookMetadata(cons
                     f.obbHalfExtents = v.value();
                     return true;
                 }
-                VectorSingle obbRot(0.0f, 0.0f, 0.0f, 1.0f);
-                b8 obbRotOk = false;
-                if(TryReadPhysicsRotationField(file, key, fieldVal, s_ForceFieldComponentDiagnosticPrefix, "obb_rotation", "obb_rotation_euler", "obb_rotation_euler_degrees", obbRotCount, obbRot, obbRotOk)){
-                    if(obbRotOk)
-                        f.obbRotation = f32x4(obbRot);
-                    return obbRotOk;
+                const Expected<Optional<f32x4>> boxRotationField = ReadPhysicsRotationField(file, key, fieldVal, s_ForceFieldComponentDiagnosticPrefix, "obb_rotation", "obb_rotation_euler", "obb_rotation_euler_degrees", obbRotCount);
+                if(!boxRotationField.has_value())
+                    return false;
+                if(boxRotationField.value().has_value()){
+                    f.obbRotation = boxRotationField.value().value();
+                    return true;
                 }
                 if(key == "capsule_point_a"){
                     const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_ForceFieldComponentDiagnosticPrefix, key, 0.0f);
@@ -875,12 +875,12 @@ Expected<ArticulationComponentCookEntry> ParseArticulationComponentCookMetadata(
                                 }
                                 if(rKey == "lock_orientation")
                                     return ReadPhysicsBoolValue(fileRef, rVal, s_ArticulationComponentDiagnosticPrefix, rKey, rbc.lockOrientation);
-                                VectorSingle q(0.0f, 0.0f, 0.0f, 1.0f);
-                                b8 rotOk = false;
-                                if(TryReadPhysicsRotationField(fileRef, rKey, rVal, s_ArticulationComponentDiagnosticPrefix, "rel_orientation", "rel_orientation_euler", "rel_orientation_euler_degrees", rotCnt, q, rotOk)){
-                                    if(rotOk)
-                                        rbc.relOrientation = f32x4(q);
-                                    return rotOk;
+                                const Expected<Optional<f32x4>> rotationField = ReadPhysicsRotationField(fileRef, rKey, rVal, s_ArticulationComponentDiagnosticPrefix, "rel_orientation", "rel_orientation_euler", "rel_orientation_euler_degrees", rotCnt);
+                                if(!rotationField.has_value())
+                                    return false;
+                                if(rotationField.value().has_value()){
+                                    rbc.relOrientation = rotationField.value().value();
+                                    return true;
                                 }
                                 if(rKey == "compliance")
                                     return ReadPhysicsF32Value(fileRef, rVal, s_ArticulationComponentDiagnosticPrefix, rKey, rbc.compliance);
@@ -928,12 +928,12 @@ Expected<ArticulationComponentCookEntry> ParseArticulationComponentCookMetadata(
                                     tgt.targetPosition = v.value();
                                     return true;
                                 }
-                                VectorSingle q(0.0f, 0.0f, 0.0f, 1.0f);
-                                b8 rotOk = false;
-                                if(TryReadPhysicsRotationField(fileRef, tKey, tVal, s_ArticulationComponentDiagnosticPrefix, "target_rotation", "target_rotation_euler", "target_rotation_euler_degrees", rotCnt, q, rotOk)){
-                                    if(rotOk)
-                                        tgt.targetRotation = f32x4(q);
-                                    return rotOk;
+                                const Expected<Optional<f32x4>> rotationField = ReadPhysicsRotationField(fileRef, tKey, tVal, s_ArticulationComponentDiagnosticPrefix, "target_rotation", "target_rotation_euler", "target_rotation_euler_degrees", rotCnt);
+                                if(!rotationField.has_value())
+                                    return false;
+                                if(rotationField.value().has_value()){
+                                    tgt.targetRotation = rotationField.value().value();
+                                    return true;
                                 }
                                 if(tKey == "match_position")
                                     return ReadPhysicsBoolValue(fileRef, tVal, s_ArticulationComponentDiagnosticPrefix, tKey, tgt.matchPosition);
@@ -1069,10 +1069,11 @@ Expected<FractureComponentCookEntry> ParseFractureComponentCookMetadata(const Na
                 }
                 if(key == "vertices")
                     return ReadPhysicsFloat3ArrayValue(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, customVertices);
-                b8 srcHandled = false;
-                const b8 srcOk = TryReadPhysicsSourceMeshField(file, key, fieldVal, s_FractureComponentDiagnosticPrefix, srcOpts, srcHandled);
-                if(srcHandled)
-                    return srcOk;
+                const Expected<b8> meshField = ApplyPhysicsSourceMeshField(file, key, fieldVal, s_FractureComponentDiagnosticPrefix, srcOpts);
+                if(!meshField.has_value())
+                    return false;
+                if(meshField.value())
+                    return true;
                 if(key == "bond_strength_per_area")
                     return ReadPhysicsF32Value(file, fieldVal, s_FractureComponentDiagnosticPrefix, key, fc.bondStrengthPerArea);
                 if(key == "impact_damage_threshold")

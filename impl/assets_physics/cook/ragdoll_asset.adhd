@@ -191,12 +191,12 @@ b8 ParseRigRagdollBoneMap(const Path file, const MetascriptValue mapVal, const S
                             ex.localOffset = v.value();
                             return true;
                         }
-                        VectorSingle q(0.0f, 0.0f, 0.0f, 1.0f);
-                        b8 rotOk = false;
-                        if(TryReadPhysicsRotationField(file, eKey, eVal, prefix, "local_rotation", "local_rotation_euler", "local_rotation_euler_degrees", rotFieldCount, q, rotOk)){
-                            if(rotOk)
-                                ex.localRotation = f32x4(q);
-                            return rotOk;
+                        const Expected<Optional<f32x4>> rotationField = ReadPhysicsRotationField(file, eKey, eVal, prefix, "local_rotation", "local_rotation_euler", "local_rotation_euler_degrees", rotFieldCount);
+                        if(!rotationField.has_value())
+                            return false;
+                        if(rotationField.value().has_value()){
+                            ex.localRotation = rotationField.value().value();
+                            return true;
                         }
                         error("{} '{}': unsupported extra shape field '{}'", prefix, PathToString(file), eKey);
                         return false;
@@ -394,10 +394,11 @@ b8 ParseRigRagdollDataFromMapWithExtra(const Path file, const MetascriptValue ma
                 }
                 return true;
             }
-            b8 skelHandled = false;
-            b8 skelOk = false;
-            if(TryParseRigSourceSkeletonField(file, key, fieldVal, prefix, hasSourceSkeleton, sourceSkeleton, rootPos, rootRot, rootRotCount, hasRootTransformFields, skelHandled, skelOk) || skelHandled)
-                return skelOk;
+            const Expected<b8> skeletonField = ApplyRigSourceSkeletonField(file, key, fieldVal, prefix, hasSourceSkeleton, sourceSkeleton, rootPos, rootRot, rootRotCount, hasRootTransformFields);
+            if(!skeletonField.has_value())
+                return false;
+            if(skeletonField.value())
+                return true;
             b8 extraHandled = false;
             if(!onExtraField(key, fieldVal, extraHandled))
                 return false;

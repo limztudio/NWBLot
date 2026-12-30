@@ -173,12 +173,12 @@ b8 ParseRigPhysicsTransformMap(const Path file, const MetascriptValue mapVal, co
             outXf.position = v.value();
             return true;
         }
-        VectorSingle q(0.0f, 0.0f, 0.0f, 1.0f);
-        b8 rotOk = false;
-        if(TryReadPhysicsRotationField(file, key, fieldVal, prefix, "rotation", "rotation_euler", "rotation_euler_degrees", rotFieldCount, q, rotOk)){
-            if(rotOk)
-                outXf.rotation = f32x4(q);
-            return rotOk;
+        const Expected<Optional<f32x4>> rotationField = ReadPhysicsRotationField(file, key, fieldVal, prefix, "rotation", "rotation_euler", "rotation_euler_degrees", rotFieldCount);
+        if(!rotationField.has_value())
+            return false;
+        if(rotationField.value().has_value()){
+            outXf.rotation = rotationField.value().value();
+            return true;
         }
         error("{} '{}': unsupported transform field '{}'", prefix, PathToString(file), key);
         return false;
@@ -201,12 +201,12 @@ b8 ParseRigPhysicsBodyDefMap(const Path file, const MetascriptValue mapVal, cons
             outDef.position = v.value();
             return true;
         }
-        VectorSingle q(0.0f, 0.0f, 0.0f, 1.0f);
-        b8 rotOk = false;
-        if(TryReadPhysicsRotationField(file, key, fieldVal, prefix, "rotation", "rotation_euler", "rotation_euler_degrees", rotFieldCount, q, rotOk)){
-            if(rotOk)
-                outDef.rotation = f32x4(q);
-            return rotOk;
+        const Expected<Optional<f32x4>> rotationField = ReadPhysicsRotationField(file, key, fieldVal, prefix, "rotation", "rotation_euler", "rotation_euler_degrees", rotFieldCount);
+        if(!rotationField.has_value())
+            return false;
+        if(rotationField.value().has_value()){
+            outDef.rotation = rotationField.value().value();
+            return true;
         }
         if(key == "linear_velocity" || key == "angular_velocity"){
             const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, prefix, key, 0.0f);
@@ -342,7 +342,7 @@ b8 LoadCookSkeletonFromNwb(const Path ownerNwbFile, const StringView sourceSkele
     return parseOk;
 }
 
-b8 TryParseRigSourceSkeletonField(
+Expected<b8> ApplyRigSourceSkeletonField(
     const Path file,
     const StringView key,
     const MetascriptValue fieldVal,
@@ -352,45 +352,41 @@ b8 TryParseRigSourceSkeletonField(
     mut VectorSingle rootPos,
     mut VectorSingle rootRot,
     mut u32 rootRotCount,
-    mut b8 hasRootTransformFields,
-    mut b8 outHandled,
-    mut b8 outOk
+    mut b8 hasRootTransformFields
 ){
-    outHandled = false;
-    outOk = false;
     if(key == "source_skeleton"){
-        outHandled = true;
-        const Expected<StringView> res = ReadPhysicsStringValue(file, fieldVal, prefix, key);
-        if(!res.has_value())
-            return false;
-        sourceSkeleton = res.value();
+        const Expected<StringView> source = ReadPhysicsStringValue(file, fieldVal, prefix, key);
+        if(!source.has_value())
+            return MakeUnexpected(Failure());
+        sourceSkeleton = source.value();
         hasSourceSkeleton = true;
-        outOk = true;
         return true;
     }
     if(key == "root_position"){
-        outHandled = true;
         hasRootTransformFields = true;
-        outOk = DecodePhysicsFloat3Value(file, fieldVal, prefix, key, rootPos);
-        return outOk;
-    }
-    b8 rootRotOk = false;
-    if(TryReadPhysicsRotationField(file, key, fieldVal, prefix, "root_rotation", "root_rotation_euler", "root_rotation_euler_degrees", rootRotCount, rootRot, rootRotOk)){
-        outHandled = true;
-        hasRootTransformFields = true;
-        outOk = rootRotOk;
-        return outOk;
-    }
-    if(key == "joint_overrides"){
-        outHandled = true;
-        if(!fieldVal.isMap()){
-            error("{} '{}': field 'joint_overrides' must be a map", prefix, PathToString(file));
-            return false;
-        }
-        outOk = true;
+        const Expected<VectorSingle> position = ReadSceneFloatListValue(file, fieldVal, prefix, key, s_SceneFloat3ComponentCount);
+        if(!position.has_value())
+            return MakeUnexpected(Failure());
+        rootPos = position.value();
         return true;
     }
-    return false;
+    const Expected<Optional<f32x4>> rotation = ReadPhysicsRotationField(file, key, fieldVal, prefix, "root_rotation", "root_rotation_euler", "root_rotation_euler_degrees", rootRotCount);
+    if(!rotation.has_value()){
+        hasRootTransformFields = true;
+        return MakeUnexpected(Failure());
+    }
+    if(rotation.value().has_value()){
+        hasRootTransformFields = true;
+        rootRot = VectorSingle(rotation.value().value());
+        return true;
+    }
+    if(key != "joint_overrides")
+        return false;
+    if(!fieldVal.isMap()){
+        error("{} '{}': field 'joint_overrides' must be a map", prefix, PathToString(file));
+        return MakeUnexpected(Failure());
+    }
+    return true;
 }
 
 b8 ValidateRigSourceSkeletonRequirements(const Path file, const StringView prefix, const b8 hasSourceSkeleton, const b8 hasRootTransformFields, const b8 hasJointOverrides){
@@ -483,10 +479,11 @@ b8 ParseRigFractureCollectionFromMap(const Path file, const MetascriptValue mapV
             }
             if(key == "vertices")
                 return ReadPhysicsFloat3ArrayValue(file, fieldVal, prefix, key, vertices);
-            b8 srcHandled = false;
-            const b8 srcOk = TryReadPhysicsSourceMeshField(file, key, fieldVal, prefix, srcOpts, srcHandled);
-            if(srcHandled)
-                return srcOk;
+            const Expected<b8> meshField = ApplyPhysicsSourceMeshField(file, key, fieldVal, prefix, srcOpts);
+            if(!meshField.has_value())
+                return false;
+            if(meshField.value())
+                return true;
             error("{} '{}': unsupported asset field '{}'", prefix, PathToString(file), key);
             return false;
         }

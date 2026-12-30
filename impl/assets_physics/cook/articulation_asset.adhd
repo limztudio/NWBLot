@@ -150,12 +150,12 @@ b8 ParseRigArticulationLinkMap(const Path file, const MetascriptValue mapVal, co
             return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outLink.useImplicitDrive);
         if(key == "use_elliptic_cone_limit")
             return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outLink.useEllipticConeLimit);
-        VectorSingle drvQ(0.0f, 0.0f, 0.0f, 1.0f);
-        b8 drvRotOk = false;
-        if(TryReadPhysicsRotationField(file, key, fieldVal, prefix, "drive_target_quat", "drive_target_quat_euler", "drive_target_quat_euler_degrees", drvRotCount, drvQ, drvRotOk)){
-            if(drvRotOk)
-                outLink.driveTargetQuat = f32x4(drvQ);
-            return drvRotOk;
+        const Expected<Optional<f32x4>> driveRotation = ReadPhysicsRotationField(file, key, fieldVal, prefix, "drive_target_quat", "drive_target_quat_euler", "drive_target_quat_euler_degrees", drvRotCount);
+        if(!driveRotation.has_value())
+            return false;
+        if(driveRotation.value().has_value()){
+            outLink.driveTargetQuat = driveRotation.value().value();
+            return true;
         }
         if(key == "use_quat_drive")
             return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outLink.useQuatDrive);
@@ -514,12 +514,12 @@ b8 ParseRigArticulationDataFromMapWithExtra(const Path file, const MetascriptVal
                             }
                             if(lKey == "lock_orientation")
                                 return ReadPhysicsBoolValue(file, lVal, prefix, lKey, lc.lockOrientation);
-                            VectorSingle q(0.0f, 0.0f, 0.0f, 1.0f);
-                            b8 rotOk = false;
-                            if(TryReadPhysicsRotationField(file, lKey, lVal, prefix, "rel_orientation", "rel_orientation_euler", "rel_orientation_euler_degrees", rotFieldCount, q, rotOk)){
-                                if(rotOk)
-                                    lc.relOrientation = f32x4(q);
-                                return rotOk;
+                            const Expected<Optional<f32x4>> rotationField = ReadPhysicsRotationField(file, lKey, lVal, prefix, "rel_orientation", "rel_orientation_euler", "rel_orientation_euler_degrees", rotFieldCount);
+                            if(!rotationField.has_value())
+                                return false;
+                            if(rotationField.value().has_value()){
+                                lc.relOrientation = rotationField.value().value();
+                                return true;
                             }
                             if(lKey == "compliance")
                                 return ReadPhysicsF32Value(file, lVal, prefix, lKey, lc.compliance);
@@ -565,10 +565,11 @@ b8 ParseRigArticulationDataFromMapWithExtra(const Path file, const MetascriptVal
                 hasMjcfXml = true;
                 return true;
             }
-            b8 skelHandled = false;
-            b8 skelOk = false;
-            if(TryParseRigSourceSkeletonField(file, key, fieldVal, prefix, hasSourceSkeleton, sourceSkeleton, rootPos, rootRot, rootRotCount, hasRootTransformFields, skelHandled, skelOk) || skelHandled)
-                return skelOk;
+            const Expected<b8> skeletonField = ApplyRigSourceSkeletonField(file, key, fieldVal, prefix, hasSourceSkeleton, sourceSkeleton, rootPos, rootRot, rootRotCount, hasRootTransformFields);
+            if(!skeletonField.has_value())
+                return false;
+            if(skeletonField.value())
+                return true;
             b8 extraHandled = false;
             if(!onExtraField(key, fieldVal, extraHandled))
                 return false;

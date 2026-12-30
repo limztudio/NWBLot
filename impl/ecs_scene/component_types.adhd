@@ -221,16 +221,13 @@ LightComponent MakeSpotLightComponent(const VectorSingle color, const f32 intens
     return light;
 }
 
-void AssignDecomposedTransformComponent(const VectorSingle translation, const VectorSingle rotation, const VectorSingle scale, mut TransformComponent outTransform){
-    outTransform.position = f32x4(translation, 0.0f);
-    outTransform.rotation = f32x4(rotation);
-    outTransform.scale = f32x4(scale, 0.0f);
-}
-
-void AssignDecomposedLocalTransformComponent(const VectorSingle translation, const VectorSingle rotation, const VectorSingle scale, mut LocalTransformComponent outTransform){
-    outTransform.position = f32x4(translation, 0.0f);
-    outTransform.rotation = f32x4(rotation);
-    outTransform.scale = f32x4(scale, 0.0f);
+void AssignDecomposedTransformComponent<ComponentT>(const VectorSingle translation, const VectorSingle rotation, const VectorSingle scale, mut ComponentT transform){
+    const f32x4 storedPosition(translation, 0.0f);
+    const f32x4 storedRotation(rotation);
+    const f32x4 storedScale(scale, 0.0f);
+    transform.position = storedPosition;
+    transform.rotation = storedRotation;
+    transform.scale = storedScale;
 }
 
 TransformComponent MakePositionTransformComponent(const VectorSingle position){

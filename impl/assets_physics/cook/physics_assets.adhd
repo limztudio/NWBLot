@@ -405,10 +405,10 @@ b8 BuildCookHullFromMapValue(const Path file, const MetascriptValue mapVal, cons
             if(key == "points")
                 return ReadPhysicsFloat3ArrayValue(file, fieldVal, prefix, key, points);
             if(allowSourceMesh){
-                b8 srcHandled = false;
-                if(!TryReadPhysicsSourceMeshField(file, key, fieldVal, prefix, srcOpts, srcHandled))
+                const Expected<b8> meshField = ApplyPhysicsSourceMeshField(file, key, fieldVal, prefix, srcOpts);
+                if(!meshField.has_value())
                     return false;
-                if(srcHandled)
+                if(meshField.value())
                     return true;
             }
             if(key == "half_extents"){
@@ -419,9 +419,13 @@ b8 BuildCookHullFromMapValue(const Path file, const MetascriptValue mapVal, cons
                 hasHalfExtents = true;
                 return true;
             }
-            b8 rotOk = false;
-            if(TryReadPhysicsRotationField(file, key, fieldVal, prefix, "box_rotation", "box_rotation_euler", "box_rotation_euler_degrees", rotFieldCount, boxRotation, rotOk))
-                return rotOk;
+            const Expected<Optional<f32x4>> boxRotationField = ReadPhysicsRotationField(file, key, fieldVal, prefix, "box_rotation", "box_rotation_euler", "box_rotation_euler_degrees", rotFieldCount);
+            if(!boxRotationField.has_value())
+                return false;
+            if(boxRotationField.value().has_value()){
+                boxRotation = VectorSingle(boxRotationField.value().value());
+                return true;
+            }
             error("{} '{}': unsupported asset field '{}'", prefix, PathToString(file), key);
             return false;
         }
@@ -512,10 +516,11 @@ Expected<CompoundHullCookEntry> ParseCompoundHullCookMetadata(const Name virtual
                 }
                 return true;
             }
-            b8 srcHandled = false;
-            const b8 srcOk = TryReadPhysicsSourceMeshField(file, key, fieldVal, s_CompoundHullDiagnosticPrefix, srcOpts, srcHandled);
-            if(srcHandled)
-                return srcOk;
+            const Expected<b8> meshField = ApplyPhysicsSourceMeshField(file, key, fieldVal, s_CompoundHullDiagnosticPrefix, srcOpts);
+            if(!meshField.has_value())
+                return false;
+            if(meshField.value())
+                return true;
             if(key == "vertices")
                 return ReadPhysicsFloat3ArrayValue(file, fieldVal, s_CompoundHullDiagnosticPrefix, key, vertices);
             if(key == "indices")
@@ -629,10 +634,10 @@ b8 BuildCookMeshShapeFromMapValue(const Path file, const MetascriptValue mapVal,
             mut vertices, mut indices, mut skinRadius, mut sidedness,
             mut materials, mut triMaterialIndices, mut hasExplicitTriMatIndices, mut triUserData
         ](const StringView key, const MetascriptValue fieldVal) -> b8{
-            b8 srcHandled = false;
-            if(!TryReadPhysicsSourceMeshField(file, key, fieldVal, prefix, srcOpts, srcHandled))
+            const Expected<b8> meshField = ApplyPhysicsSourceMeshField(file, key, fieldVal, prefix, srcOpts);
+            if(!meshField.has_value())
                 return false;
-            if(srcHandled)
+            if(meshField.value())
                 return true;
             if(key == "vertices")
                 return ReadPhysicsFloat3ArrayValue(file, fieldVal, prefix, key, vertices);
@@ -910,10 +915,11 @@ b8 BuildCookSdfShapeFromMapValue(const Path file, const MetascriptValue mapVal, 
             }
             if(key == "sidedness")
                 return ParseSidednessField(file, fieldVal, prefix, sidedness);
-            b8 srcHandled = false;
-            const b8 srcOk = TryReadPhysicsSourceMeshField(file, key, fieldVal, prefix, srcOpts, srcHandled);
-            if(srcHandled)
-                return srcOk;
+            const Expected<b8> meshField = ApplyPhysicsSourceMeshField(file, key, fieldVal, prefix, srcOpts);
+            if(!meshField.has_value())
+                return false;
+            if(meshField.value())
+                return true;
             if(key == "vertices")
                 return ReadPhysicsFloat3ArrayValue(file, fieldVal, prefix, key, vertices);
             if(key == "indices")
@@ -1217,9 +1223,13 @@ b8 PopulateCompoundChildLeafFromMap(const Path file, const MetascriptValue geomM
                         return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, halfExtents);
                     if(key == "skin_radius")
                         return ReadPhysicsF32Value(file, fieldVal, prefix, key, skinRadius);
-                    b8 rotOk = false;
-                    if(TryReadPhysicsRotationField(file, key, fieldVal, prefix, "box_rotation", "box_rotation_euler", "box_rotation_euler_degrees", boxRotCount, boxRot, rotOk))
-                        return rotOk;
+                    const Expected<Optional<f32x4>> boxRotationField = ReadPhysicsRotationField(file, key, fieldVal, prefix, "box_rotation", "box_rotation_euler", "box_rotation_euler_degrees", boxRotCount);
+                    if(!boxRotationField.has_value())
+                        return false;
+                    if(boxRotationField.value().has_value()){
+                        boxRot = VectorSingle(boxRotationField.value().value());
+                        return true;
+                    }
                     error("{} '{}': unsupported box child field '{}'", prefix, PathToString(file), key);
                     return false;
                 }
@@ -1454,22 +1464,21 @@ Expected<CompoundShapeCookEntry> ParseCompoundShapeCookMetadata(const Name virtu
             if(!DecodePhysicsFloat3Value(file, posOpt.value(), s_CompoundShapeDiagnosticPrefix, "local_position", localPos))
                 return MakeUnexpected(Failure());
         }
-        b8 rotOk = true;
-        childMap.forEachMapEntry(lambda[const file, const ci, mut rotFieldCount, mut localRot, mut rotOk](const StringView key, const MetascriptValue fv) -> b8{
-            b8 handledRot = false;
-            if(TryReadPhysicsRotationField(file, key, fv, s_CompoundShapeDiagnosticPrefix, "local_rotation", "local_rotation_euler", "local_rotation_euler_degrees", rotFieldCount, localRot, handledRot)){
-                if(!handledRot)
-                    rotOk = false;
-                return handledRot;
+        const b8 fieldsValid = childMap.forEachMapEntry(lambda[const file, const ci, mut rotFieldCount, mut localRot](const StringView key, const MetascriptValue fv) -> b8{
+            const Expected<Optional<f32x4>> rotation = ReadPhysicsRotationField(file, key, fv, s_CompoundShapeDiagnosticPrefix, "local_rotation", "local_rotation_euler", "local_rotation_euler_degrees", rotFieldCount);
+            if(!rotation.has_value())
+                return false;
+            if(rotation.value().has_value()){
+                localRot = VectorSingle(rotation.value().value());
+                return true;
             }
             if(key != "type" && key != "local_position" && key != "density" && key != "material" && key != "shape" && key != "scale" && key != "child"){
                 error("{} '{}': unsupported compound child '{}' field '{}'", s_CompoundShapeDiagnosticPrefix, PathToString(file), ci, key);
-                rotOk = false;
                 return false;
             }
             return true;
         });
-        if(!rotOk || rotFieldCount > 1u)
+        if(!fieldsValid)
             return MakeUnexpected(Failure());
         child.localTransform = Transform3D(localPos, SafeNormalizeQuat(localRot));
 

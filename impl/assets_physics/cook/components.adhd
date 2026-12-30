@@ -176,39 +176,26 @@ Expected<f32x4> ReadPhysicsFloat3AsF32x4(const Path file, const MetascriptValue 
     return f32x4(v, wValue);
 }
 
-b8 TryReadPhysicsRotationField(
-    const Path file,
-    const StringView key,
-    const MetascriptValue fieldVal,
-    const StringView prefix,
-    const StringView quatField,
-    const StringView eulerField,
-    const StringView eulerDegField,
-    mut u32 rotFieldCount,
-    mut VectorSingle outQuat,
-    mut b8 outOk
+Expected<Optional<f32x4>> ReadPhysicsRotationField(
+    const Path file, const StringView key, const MetascriptValue fieldVal, const StringView prefix, const StringView quatField, const StringView eulerField, const StringView eulerDegField, mut u32 rotationFieldCount
 ){
     if(key != quatField && key != eulerField && key != eulerDegField)
-        return false;
-    ++rotFieldCount;
-    if(rotFieldCount > 1u){
+        return Optional<f32x4>();
+    ++rotationFieldCount;
+    if(rotationFieldCount > 1u){
         error("{} '{}': only one of '{}', '{}', or '{}' may be set", prefix, PathToString(file), quatField, eulerField, eulerDegField);
-        outOk = false;
-        return true;
+        return MakeUnexpected(Failure());
     }
-    VectorSingle q(0.0f, 0.0f, 0.0f, 1.0f);
     if(key == quatField){
-        outOk = ParseSceneQuaternionValue(file, fieldVal, prefix, quatField, q);
+        const Expected<VectorSingle> quaternion = ParseSceneQuaternionValue(file, fieldVal, prefix, key);
+        if(!quaternion.has_value())
+            return MakeUnexpected(Failure());
+        return f32x4(quaternion.value());
     }
-    else{
-        VectorSingle euler(0.0f);
-        outOk = DecodePhysicsFloat3Value(file, fieldVal, prefix, key, euler);
-        if(outOk)
-            q = BuildTransformEulerQuaternion(euler, key == eulerDegField);
-    }
-    if(outOk)
-        outQuat = q;
-    return true;
+    const Expected<VectorSingle> rotation = ParseSceneEulerRotation(file, fieldVal, prefix, key, key == eulerDegField);
+    if(!rotation.has_value())
+        return MakeUnexpected(Failure());
+    return f32x4(rotation.value());
 }
 
 b8 ReadPhysicsFloat3ArrayValue(const Path file, const MetascriptValue listVal, const StringView prefix, const StringView field, mut Vector<f32x4> outPoints){
@@ -707,12 +694,12 @@ b8 ParseCompoundSubShapeEntryMapWithDepth(const Path file, const MetascriptValue
                 outSub.localPosition = v.value();
                 return true;
             }
-            VectorSingle q(0.0f, 0.0f, 0.0f, 1.0f);
-            b8 rotOk = false;
-            if(TryReadPhysicsRotationField(file, key, fieldVal, s_ColliderComponentDiagnosticPrefix, "local_rotation", "local_rotation_euler", "local_rotation_euler_degrees", rotFieldCount, q, rotOk)){
-                if(rotOk)
-                    outSub.localRotation = f32x4(q);
-                return rotOk;
+            const Expected<Optional<f32x4>> rotationField = ReadPhysicsRotationField(file, key, fieldVal, s_ColliderComponentDiagnosticPrefix, "local_rotation", "local_rotation_euler", "local_rotation_euler_degrees", rotFieldCount);
+            if(!rotationField.has_value())
+                return false;
+            if(rotationField.value().has_value()){
+                outSub.localRotation = rotationField.value().value();
+                return true;
             }
             if(key == "center"){
                 const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, 0.0f);
@@ -1178,12 +1165,12 @@ b8 ApplyColliderShapeField(const Path file, const StringView key, const Metascri
         outEntry.sdfBoundsMax = v.value();
         return true;
     }
-    VectorSingle q(0.0f, 0.0f, 0.0f, 1.0f);
-    b8 rotOk = false;
-    if(TryReadPhysicsRotationField(file, key, fieldVal, s_ColliderComponentDiagnosticPrefix, "local_rotation", "local_rotation_euler", "local_rotation_euler_degrees", inOutRotFieldCount, q, rotOk)){
-        if(rotOk)
-            outEntry.localRotation = f32x4(q);
-        return rotOk;
+    const Expected<Optional<f32x4>> rotationField = ReadPhysicsRotationField(file, key, fieldVal, s_ColliderComponentDiagnosticPrefix, "local_rotation", "local_rotation_euler", "local_rotation_euler_degrees", inOutRotFieldCount);
+    if(!rotationField.has_value())
+        return false;
+    if(rotationField.value().has_value()){
+        outEntry.localRotation = rotationField.value().value();
+        return true;
     }
     if(key == "radius")
         return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.radius);
@@ -1631,12 +1618,12 @@ b8 ApplyJointEntryField(const Path file, const StringView key, const MetascriptV
             s.linearOffset = v.value();
         return true;
     }
-    VectorSingle refRotQ(0.0f, 0.0f, 0.0f, 1.0f);
-    b8 refRotOk = false;
-    if(TryReadPhysicsRotationField(file, key, fieldVal, s_JointComponentDiagnosticPrefix, "reference_rotation", "reference_rotation_euler", "reference_rotation_euler_degrees", inOutRotFieldCount, refRotQ, refRotOk)){
-        if(refRotOk)
-            s.referenceRotation = f32x4(refRotQ);
-        return refRotOk;
+    const Expected<Optional<f32x4>> referenceRotation = ReadPhysicsRotationField(file, key, fieldVal, s_JointComponentDiagnosticPrefix, "reference_rotation", "reference_rotation_euler", "reference_rotation_euler_degrees", inOutRotFieldCount);
+    if(!referenceRotation.has_value())
+        return false;
+    if(referenceRotation.value().has_value()){
+        s.referenceRotation = referenceRotation.value().value();
+        return true;
     }
     if(key == "use_reference_rotation")
         return ReadPhysicsBoolValue(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.useReferenceRotation);
@@ -1736,12 +1723,12 @@ b8 ApplyJointEntryField(const Path file, const StringView key, const MetascriptV
         return ReadPhysicsBoolValue(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.enableTwistLimit);
     if(key == "enable_slerp_drive")
         return ReadPhysicsBoolValue(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.enableSlerpDrive);
-    VectorSingle targetRotQ(0.0f, 0.0f, 0.0f, 1.0f);
-    b8 targetRotOk = false;
-    if(TryReadPhysicsRotationField(file, key, fieldVal, s_JointComponentDiagnosticPrefix, "target_orientation", "target_orientation_euler", "target_orientation_euler_degrees", inOutTargetRotFieldCount, targetRotQ, targetRotOk)){
-        if(targetRotOk)
-            s.targetOrientation = f32x4(targetRotQ);
-        return targetRotOk;
+    const Expected<Optional<f32x4>> targetRotation = ReadPhysicsRotationField(file, key, fieldVal, s_JointComponentDiagnosticPrefix, "target_orientation", "target_orientation_euler", "target_orientation_euler_degrees", inOutTargetRotFieldCount);
+    if(!targetRotation.has_value())
+        return false;
+    if(targetRotation.value().has_value()){
+        s.targetOrientation = targetRotation.value().value();
+        return true;
     }
     if(key == "slerp_hertz")
         return ReadPhysicsF32Value(file, fieldVal, s_JointComponentDiagnosticPrefix, key, s.slerpHertz);

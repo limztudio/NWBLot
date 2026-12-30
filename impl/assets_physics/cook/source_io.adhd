@@ -196,12 +196,11 @@ class PhysicsSourceMeshOptions{
     public StringView sourceSubmesh = "";
 }
 
-b8 TryReadPhysicsSourceMeshField(const Path file, const StringView key, const MetascriptValue fieldVal, const StringView prefix, mut PhysicsSourceMeshOptions opts, mut b8 outHandled){
-    outHandled = true;
+Expected<b8> ApplyPhysicsSourceMeshField(const Path file, const StringView key, const MetascriptValue fieldVal, const StringView prefix, mut PhysicsSourceMeshOptions opts){
     if(key == "source_mesh"){
         const Expected<StringView> srcRes = ReadPhysicsStringValue(file, fieldVal, prefix, key);
         if(!srcRes.has_value())
-            return false;
+            return MakeUnexpected(Failure());
         opts.sourceMesh = srcRes.value();
         opts.hasSourceMesh = true;
         return true;
@@ -210,7 +209,7 @@ b8 TryReadPhysicsSourceMeshField(const Path file, const StringView key, const Me
         opts.hasSourceTransformOrFilter = true;
         const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, prefix, key, 0.0f);
         if(!v.has_value())
-            return false;
+            return MakeUnexpected(Failure());
         opts.sourceScale = v.value();
         return true;
     }
@@ -218,7 +217,7 @@ b8 TryReadPhysicsSourceMeshField(const Path file, const StringView key, const Me
         opts.hasSourceTransformOrFilter = true;
         const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, prefix, key, 0.0f);
         if(!v.has_value())
-            return false;
+            return MakeUnexpected(Failure());
         opts.sourceOffset = v.value();
         return true;
     }
@@ -226,19 +225,19 @@ b8 TryReadPhysicsSourceMeshField(const Path file, const StringView key, const Me
         opts.hasSourceTransformOrFilter = true;
         const Expected<StringView> subRes = ReadPhysicsStringValue(file, fieldVal, prefix, key);
         if(!subRes.has_value())
-            return false;
+            return MakeUnexpected(Failure());
         opts.sourceSubmesh = subRes.value();
         return true;
     }
-    VectorSingle rotVec(opts.sourceRotation);
-    b8 srcRotOk = false;
-    if(TryReadPhysicsRotationField(file, key, fieldVal, prefix, "source_rotation", "source_rotation_euler", "source_rotation_euler_degrees", opts.srcRotFieldCount, rotVec, srcRotOk)){
+    const Expected<Optional<f32x4>> rotation = ReadPhysicsRotationField(file, key, fieldVal, prefix, "source_rotation", "source_rotation_euler", "source_rotation_euler_degrees", opts.srcRotFieldCount);
+    if(!rotation.has_value()){
         opts.hasSourceTransformOrFilter = true;
-        if(srcRotOk)
-            opts.sourceRotation = f32x4(rotVec);
-        return srcRotOk;
+        return MakeUnexpected(Failure());
     }
-    outHandled = false;
+    if(!rotation.value().has_value())
+        return false;
+    opts.hasSourceTransformOrFilter = true;
+    opts.sourceRotation = rotation.value().value();
     return true;
 }
 

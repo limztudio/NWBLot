@@ -220,7 +220,7 @@ Expected<TransformComponentCookEntry> ParseTransformComponentCookMetadata(const 
     const borrow auto fileRef = file;
     return ParseSceneComponentCookMetadata<TransformComponentCookEntry, TransformComponent>(
         path, file, value, s_TransformDiagnosticPrefix,
-        lambda[const fileRef](const MetascriptValue v) -> Expected<TransformComponent>{ return ParseTransformComponentData(fileRef, v); },
+        lambda[const fileRef](const MetascriptValue v) -> Expected<TransformComponent>{ return ParseTransformComponentData<TransformComponent>(fileRef, v, s_TransformDiagnosticPrefix); },
         lambda[](const TransformComponent c, const Name vp) -> b8{ return ValidateTransformComponentAssetPayload(c, vp); }
     );
 }
@@ -229,7 +229,7 @@ Expected<LocalTransformComponentCookEntry> ParseLocalTransformComponentCookMetad
     const borrow auto fileRef = file;
     return ParseSceneComponentCookMetadata<LocalTransformComponentCookEntry, LocalTransformComponent>(
         path, file, value, s_LocalTransformDiagnosticPrefix,
-        lambda[const fileRef](const MetascriptValue v) -> Expected<LocalTransformComponent>{ return ParseLocalTransformComponentData(fileRef, v); },
+        lambda[const fileRef](const MetascriptValue v) -> Expected<LocalTransformComponent>{ return ParseTransformComponentData<LocalTransformComponent>(fileRef, v, s_LocalTransformDiagnosticPrefix); },
         lambda[](const LocalTransformComponent c, const Name vp) -> b8{ return ValidateLocalTransformComponentAssetPayload(c, vp); }
     );
 }

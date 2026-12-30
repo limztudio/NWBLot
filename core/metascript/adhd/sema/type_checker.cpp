@@ -87,8 +87,7 @@ namespace __hidden_adhd_type_checker{
     if(!expr->resolvedSimdType.empty() || expr->kind == ExprKind::Lambda)
         return true;
     if(expr->kind == ExprKind::Call && expr->lhs && expr->lhs->kind == ExprKind::Identifier){
-        DiagnosticKind::Enum diagKind = DiagnosticKind::Assert;
-        if(KeywordSemantics::TryParseDiagnosticKind(expr->lhs->text, diagKind))
+        if(KeywordSemantics::FindDiagnosticKind(expr->lhs->text))
             return true;
     }
     if(ExprUsesOutOfLineConstruct(expr->lhs) || ExprUsesOutOfLineConstruct(expr->rhs))

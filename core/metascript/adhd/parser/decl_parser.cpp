@@ -86,52 +86,32 @@ inline constexpr Array<MStringView, 98> s_BuiltinAttributeNames = {{
     return false;
 }
 
-[[nodiscard]] b8 TryParseAttributeTargetBit(const MStringView text, AttributeTargetMask::Flag& outBit)noexcept{
-    if(text == "class"){
-        outBit = AttributeTargetMask::Class;
-        return true;
-    }
-    if(text == "interface"){
-        outBit = AttributeTargetMask::Interface;
-        return true;
-    }
-    if(text == "enum"){
-        outBit = AttributeTargetMask::Enum;
-        return true;
-    }
-    if(text == "field"){
-        outBit = AttributeTargetMask::Field;
-        return true;
-    }
-    if(text == "method"){
-        outBit = AttributeTargetMask::Method;
-        return true;
-    }
-    if(text == "function"){
-        outBit = AttributeTargetMask::Function;
-        return true;
-    }
-    return false;
+[[nodiscard]] Expected<AttributeTargetMask::Flag> TryParseAttributeTargetBit(const MStringView text)noexcept{
+    if(text == "class")
+        return AttributeTargetMask::Class;
+    if(text == "interface")
+        return AttributeTargetMask::Interface;
+    if(text == "enum")
+        return AttributeTargetMask::Enum;
+    if(text == "field")
+        return AttributeTargetMask::Field;
+    if(text == "method")
+        return AttributeTargetMask::Method;
+    if(text == "function")
+        return AttributeTargetMask::Function;
+    return MakeUnexpected(Failure{});
 }
 
-[[nodiscard]] b8 TryParseAttributeParamKind(const MStringView text, AttributeParamKind::Enum& outKind)noexcept{
-    if(text == "StringView" || text == "String"){
-        outKind = AttributeParamKind::String;
-        return true;
-    }
-    if(text == "i8" || text == "i16" || text == "i32" || text == "i64" || text == "u8" || text == "u16" || text == "u32" || text == "u64" || text == "usize" || text == "isize"){
-        outKind = AttributeParamKind::Integer;
-        return true;
-    }
-    if(text == "f32" || text == "f64"){
-        outKind = AttributeParamKind::Float;
-        return true;
-    }
-    if(text == "b8"){
-        outKind = AttributeParamKind::Bool;
-        return true;
-    }
-    return false;
+[[nodiscard]] Expected<AttributeParamKind::Enum> TryParseAttributeParamKind(const MStringView text)noexcept{
+    if(text == "StringView" || text == "String")
+        return AttributeParamKind::String;
+    if(text == "i8" || text == "i16" || text == "i32" || text == "i64" || text == "u8" || text == "u16" || text == "u32" || text == "u64" || text == "usize" || text == "isize")
+        return AttributeParamKind::Integer;
+    if(text == "f32" || text == "f64")
+        return AttributeParamKind::Float;
+    if(text == "b8")
+        return AttributeParamKind::Bool;
+    return MakeUnexpected(Failure{});
 }
 
 [[nodiscard]] b8 MatchesAttributeParamKind(const AttributeParamKind::Enum kind, const TokenType::Enum tokKind, const MStringView text)noexcept{
@@ -305,16 +285,16 @@ b8 DeclParser::parseAttributeDecl(TranslationUnit& unit, const Span<const Parsed
             }
             u8 parsedMask = AttributeTargetMask::None;
             for(const ParsedAttributeArg& arg : attr.arguments){
-                AttributeTargetMask::Flag bit = AttributeTargetMask::None;
-                if(arg.isExpression || arg.kind != TokenType::Identifier || !__hidden_adhd_decl_parser_custom_attr::TryParseAttributeTargetBit(arg.text, bit)){
+                const auto bit = __hidden_adhd_decl_parser_custom_attr::TryParseAttributeTargetBit(arg.text);
+                if(arg.isExpression || arg.kind != TokenType::Identifier || !bit){
                     m_cursor.error(arg.line, arg.column, "invalid '[target(...)]' target; expected 'class', 'interface', 'enum', 'field', 'method', or 'function'");
                     return false;
                 }
-                if((parsedMask & bit) != 0u){
+                if((parsedMask & *bit) != 0u){
                     m_cursor.error(arg.line, arg.column, "duplicate target in '[target(...)]'");
                     return false;
                 }
-                parsedMask |= bit;
+                parsedMask |= *bit;
             }
             targetMask = parsedMask;
             seenTarget = true;
@@ -366,8 +346,8 @@ b8 DeclParser::parseAttributeDecl(TranslationUnit& unit, const Span<const Parsed
                 return false;
             }
             const MStringView typeName = m_cursor.current().text;
-            AttributeParamKind::Enum paramKind = AttributeParamKind::String;
-            if(!__hidden_adhd_decl_parser_custom_attr::TryParseAttributeParamKind(typeName, paramKind)){
+            const auto paramKind = __hidden_adhd_decl_parser_custom_attr::TryParseAttributeParamKind(typeName);
+            if(!paramKind){
                 m_cursor.error("unsupported parameter type in 'attribute' declaration; expected StringView, String, integer, f32, f64, or b8");
                 return false;
             }
@@ -389,15 +369,15 @@ b8 DeclParser::parseAttributeDecl(TranslationUnit& unit, const Span<const Parsed
 
             AttributeParamDecl param;
             param.name = paramName;
-            param.kind = paramKind;
+            param.kind = *paramKind;
             if(m_cursor.match(TokenType::Equal)){
                 const b8 hasMinus = m_cursor.match(TokenType::Minus);
                 const Token& valTok = m_cursor.current();
-                if(hasMinus && paramKind != AttributeParamKind::Integer && paramKind != AttributeParamKind::Float){
+                if(hasMinus && param.kind != AttributeParamKind::Integer && param.kind != AttributeParamKind::Float){
                     m_cursor.error(valTok.line, valTok.column, "unary '-' is only valid for numeric default values in 'attribute' declaration");
                     return false;
                 }
-                if(!__hidden_adhd_decl_parser_custom_attr::MatchesAttributeParamKind(paramKind, valTok.type, valTok.text)){
+                if(!__hidden_adhd_decl_parser_custom_attr::MatchesAttributeParamKind(param.kind, valTok.type, valTok.text)){
                     m_cursor.error(valTok.line, valTok.column, "default value type mismatch in 'attribute' declaration");
                     return false;
                 }
@@ -1065,10 +1045,10 @@ b8 DeclParser::parseTopLevelDeclaration(TranslationUnit& outUnit){
         return true;
     }
 
-    b8 isFlagDecl = false;
-    if(m_cursor.check(TokenType::Identifier) && KeywordSemantics::TryParseEnumDeclKeyword(m_cursor.current().text, &isFlagDecl)){
+    const auto* enumKeyword = m_cursor.check(TokenType::Identifier) ? KeywordSemantics::FindEnumDeclKeyword(m_cursor.current().text) : nullptr;
+    if(enumKeyword){
         m_cursor.advance();
-        EnumDecl* enumDecl = parseEnumDecl(span, attributes, isFlagDecl, isExtern);
+        EnumDecl* enumDecl = parseEnumDecl(span, attributes, enumKeyword->isFlag, isExtern);
         if(!enumDecl)
             return false;
         enumDecl->cppNamespace = importedNamespace;
@@ -1299,7 +1279,7 @@ EnumDecl* DeclParser::parseEnumDecl(const SourceSpan span, const Span<const Pars
         entry.span = SourceSpan{m_cursor.current().line, m_cursor.current().column, m_cursor.current().fileIndex};
         m_cursor.advance();
 
-        if(KeywordSemantics::TryParseEnumDeclKeyword(entry.name) && m_cursor.check(TokenType::Identifier)){
+        if(KeywordSemantics::FindEnumDeclKeyword(entry.name) && m_cursor.check(TokenType::Identifier)){
             m_cursor.error("enumerator entries must not be prefixed with 'enum' or 'flag'");
             return nullptr;
         }

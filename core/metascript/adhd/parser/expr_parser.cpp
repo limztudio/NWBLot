@@ -58,8 +58,7 @@ namespace __hidden_adhd_expr_parser{
 [[nodiscard]] constexpr b8 IsUnambiguousCastOperandStartToken(const TokenType::Enum type)noexcept{
     if(type == TokenType::Identifier || type == TokenType::LeftParen)
         return true;
-    ExprKind::Enum litKind = ExprKind::IntegerLiteral;
-    if(TryMapLiteralTokenToExprKind(type, litKind))
+    if(FindLiteralExprKind(type))
         return true;
     return OperatorSemantics::IsPrefixUnaryOperatorToken(type) && !OperatorSemantics::IsIncrementOrDecrementOperatorToken(type) && OperatorSemantics::BinaryOperatorPrecedence(type) == 0u;
 }
@@ -436,10 +435,9 @@ Expr* ExprParser::parsePrimary(){
     const Token tok = m_cursor.current();
     const SourceSpan span{tok.line, tok.column, tok.fileIndex};
 
-    ExprKind::Enum literalKind = ExprKind::IntegerLiteral;
-    if(TryMapLiteralTokenToExprKind(tok.type, literalKind)){
+    if(const auto literalKind = FindLiteralExprKind(tok.type)){
         m_cursor.advance();
-        return __hidden_adhd_expr_parser::MakeTokenExpr(m_cursor.arena(), literalKind, tok, span);
+        return __hidden_adhd_expr_parser::MakeTokenExpr(m_cursor.arena(), *literalKind, tok, span);
     }
 
     if(m_cursor.match(TokenType::LeftParen)){
@@ -589,8 +587,7 @@ Expr* ExprParser::parsePrimary(){
                 return nullptr;
             return node;
         }
-        ExprKind::Enum castKind = ExprKind::Cast;
-        if(TryParseCastKeyword(tok.text, castKind)){
+        if(const auto castKind = FindCastExprKind(tok.text)){
             m_cursor.advance();
             if(!m_cursor.expect(TokenType::Less, "expected '<' after cast keyword"))
                 return nullptr;
@@ -608,7 +605,7 @@ Expr* ExprParser::parsePrimary(){
                 return nullptr;
 
             Expr* node = AllocateAstNode<Expr>(m_cursor.arena());
-            node->kind = castKind;
+            node->kind = *castKind;
             node->targetType = targetType;
             node->lhs = inner;
             node->span = span;

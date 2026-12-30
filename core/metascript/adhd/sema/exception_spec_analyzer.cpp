@@ -701,9 +701,8 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
 
                         if(expr.lhs->kind == ExprKind::Identifier){
                             const MStringView callee = expr.lhs->text;
-                            DiagnosticKind::Enum diagKind = DiagnosticKind::Assert;
-                            if(KeywordSemantics::TryParseDiagnosticKind(callee, diagKind)){
-                                if(diagKind != DiagnosticKind::Assert)
+                            if(const auto kind = KeywordSemantics::FindDiagnosticKind(callee)){
+                                if(*kind != DiagnosticKind::Assert)
                                     outAbort = true;
                                 return;
                             }
@@ -2012,9 +2011,8 @@ void ExceptionSpecAnalyzer::analyzeCallExpr(const ClassDecl* ownerClass, const M
 
     if(expr.lhs->kind == ExprKind::Identifier){
         const MStringView callee = expr.lhs->text;
-        DiagnosticKind::Enum diagKind = DiagnosticKind::Assert;
-        if(KeywordSemantics::TryParseDiagnosticKind(callee, diagKind)){
-            if(diagKind != DiagnosticKind::Assert)
+        if(const auto kind = KeywordSemantics::FindDiagnosticKind(callee)){
+            if(*kind != DiagnosticKind::Assert)
                 graph.markUnwinds(currentNode);
             return;
         }

@@ -11,6 +11,7 @@
 #include "operator_semantics.h"
 
 #include <global/numeric_text.h>
+#include <global/optional.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -161,24 +162,20 @@ inline constexpr Array<CastKeywordInfo, 2> s_CastKeywords = {{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] constexpr b8 TryParseCastKeyword(const MStringView text, ExprKind::Enum& outKind)noexcept{
+[[nodiscard]] constexpr Optional<ExprKind::Enum> FindCastExprKind(const MStringView text)noexcept{
     for(const CastKeywordInfo& entry : s_CastKeywords){
-        if(text == entry.keyword){
-            outKind = entry.exprKind;
-            return true;
-        }
+        if(text == entry.keyword)
+            return entry.exprKind;
     }
-    return false;
+    return {};
 }
 
-[[nodiscard]] constexpr b8 TryMapLiteralTokenToExprKind(const TokenType::Enum tokenType, ExprKind::Enum& outKind)noexcept{
+[[nodiscard]] constexpr Optional<ExprKind::Enum> FindLiteralExprKind(const TokenType::Enum tokenType)noexcept{
     for(const LiteralTokenInfo& entry : s_LiteralTokens){
-        if(tokenType == entry.tokenType){
-            outKind = entry.exprKind;
-            return true;
-        }
+        if(tokenType == entry.tokenType)
+            return entry.exprKind;
     }
-    return false;
+    return {};
 }
 
 [[nodiscard]] constexpr MStringView LookupFixedLiteralExprTypeName(const ExprKind::Enum kind)noexcept{

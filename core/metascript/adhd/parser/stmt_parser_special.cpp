@@ -17,9 +17,8 @@ NWB_ADHD_BEGIN
 
 
 Stmt* StmtParser::parseParallelStatement(const SourceSpan span, const Span<const ParsedAttribute> attributes){
-    ParallelCoreKind::Enum coreKind = ParallelCoreKind::Any;
-    ParallelPriorityKind::Enum priorityKind = ParallelPriorityKind::Normal;
-    if(!applySchedulingAttributes(attributes, coreKind, priorityKind))
+    const auto scheduling = parseSchedulingAttributes(attributes);
+    if(!scheduling)
         return nullptr;
 
     const auto finalizeParallelBlock = [&](const MStringView taskName, const b8 allowDependencies) -> Stmt*{
@@ -27,8 +26,8 @@ Stmt* StmtParser::parseParallelStatement(const SourceSpan span, const Span<const
         stmt->kind = StmtKind::ParallelBlock;
         stmt->name = taskName;
         stmt->span = span;
-        stmt->parallelCore = coreKind;
-        stmt->parallelPriority = priorityKind;
+        stmt->parallelCore = scheduling->core;
+        stmt->parallelPriority = scheduling->priority;
 
         if(allowDependencies && m_cursor.match(TokenType::Colon)){
             for(;;){
@@ -80,8 +79,8 @@ Stmt* StmtParser::parseParallelStatement(const SourceSpan span, const Span<const
     stmt->kind = StmtKind::ParallelCall;
     stmt->expr = callExpr;
     stmt->span = span;
-    stmt->parallelCore = coreKind;
-    stmt->parallelPriority = priorityKind;
+    stmt->parallelCore = scheduling->core;
+    stmt->parallelPriority = scheduling->priority;
     return stmt;
 }
 
@@ -187,54 +186,59 @@ Stmt* StmtParser::parseVarDeclWithType(TypeRef& varType, const SourceSpan span, 
     return stmt;
 }
 
-b8 StmtParser::applySchedulingAttributes(const Span<const ParsedAttribute> attributes, ParallelCoreKind::Enum& outCore, ParallelPriorityKind::Enum& outPriority){
+Expected<StmtParser::SchedulingAttributes> StmtParser::parseSchedulingAttributes(const Span<const ParsedAttribute> attributes){
+    SchedulingAttributes scheduling;
     b8 seenCore = false;
     b8 seenPriority = false;
-    auto parseAttr = [&](const ParsedAttribute& attr, b8& seenFlag, const MStringView duplicateErr, const MStringView argErr, const MStringView invalidErr, auto&& parseFn) -> b8{
-        if(seenFlag){
-            m_cursor.error(attr.line, attr.column, duplicateErr);
+    const auto parseAttribute = [&](const ParsedAttribute& attr, const MStringView duplicateError, const MStringView argumentError, const MStringView invalidError, const auto parse, b8& seen, auto& setting) -> b8{
+        if(seen){
+            m_cursor.error(attr.line, attr.column, duplicateError);
             return false;
         }
-        seenFlag = true;
         if(attr.arguments.size() != 1u || attr.arguments[0].kind != TokenType::Identifier){
-            m_cursor.error(attr.line, attr.column, argErr);
+            m_cursor.error(attr.line, attr.column, argumentError);
             return false;
         }
-        if(!parseFn(attr.arguments[0].text)){
-            m_cursor.error(attr.line, attr.column, invalidErr);
+        const auto value = parse(attr.arguments[0].text);
+        if(!value){
+            m_cursor.error(attr.line, attr.column, invalidError);
             return false;
         }
+        setting = *value;
+        seen = true;
         return true;
     };
     for(const ParsedAttribute& attr : attributes){
         if(attr.name == "core"){
-            if(!parseAttr(
+            if(!parseAttribute(
                 attr,
-                seenCore,
                 "duplicate 'core' attribute on parallel statement",
                 "'core' attribute requires a single identifier argument (Heavy, Light, MainThread, or Any)",
                 "invalid 'core' attribute value; expected Heavy, Light, MainThread, or Any",
-                [&](const MStringView text){ return KeywordSemantics::TryParseParallelCoreKind(text, outCore); }
+                KeywordSemantics::TryParseParallelCoreKind,
+                seenCore,
+                scheduling.core
             ))
-                return false;
-            continue;
+                return MakeUnexpected(Failure{});
         }
-        if(attr.name == "priority"){
-            if(!parseAttr(
+        else if(attr.name == "priority"){
+            if(!parseAttribute(
                 attr,
-                seenPriority,
                 "duplicate 'priority' attribute on parallel statement",
                 "'priority' attribute requires a single identifier argument (Critical, Normal, or Background)",
                 "invalid 'priority' attribute value; expected Critical, Normal, or Background",
-                [&](const MStringView text){ return KeywordSemantics::TryParseParallelPriorityKind(text, outPriority); }
+                KeywordSemantics::TryParseParallelPriorityKind,
+                seenPriority,
+                scheduling.priority
             ))
-                return false;
-            continue;
+                return MakeUnexpected(Failure{});
         }
-        m_cursor.error(attr.line, attr.column, "unsupported attribute on parallel statement; only 'core(...)' and 'priority(...)' are permitted");
-        return false;
+        else{
+            m_cursor.error(attr.line, attr.column, "unsupported attribute on parallel statement; only 'core(...)' and 'priority(...)' are permitted");
+            return MakeUnexpected(Failure{});
+        }
     }
-    return true;
+    return scheduling;
 }
 
 

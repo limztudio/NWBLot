@@ -33,8 +33,7 @@ namespace __hidden_adhd_type_parser{
         return false;
     if(KeywordSemantics::IsBoolLiteralText(tok.text))
         return true;
-    ExprKind::Enum castKind = ExprKind::Cast;
-    if(TryParseCastKeyword(tok.text, castKind))
+    if(FindCastExprKind(tok.text))
         return true;
     for(const LayoutQuery& query : s_LayoutQueries){
         if(tok.text == query.keyword)

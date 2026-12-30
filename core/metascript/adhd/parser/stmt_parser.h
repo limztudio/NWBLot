@@ -7,6 +7,8 @@
 
 #include "expr_parser.h"
 
+#include <global/expected.h>
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -18,6 +20,18 @@ NWB_ADHD_BEGIN
 
 
 class StmtParser final{
+private:
+    struct SchedulingAttributes{
+        ParallelCoreKind::Enum core = ParallelCoreKind::Any;
+        ParallelPriorityKind::Enum priority = ParallelPriorityKind::Normal;
+    };
+
+    struct LoopAttributes{
+        LoopHintKind::Enum hint = LoopHintKind::None;
+        MStringView unrollCount;
+    };
+
+
 public:
     StmtParser(ParserCursor& cursor, TypeParser& typeParser, ExprParser& exprParser)noexcept
         : m_cursor(cursor)
@@ -51,9 +65,9 @@ private:
     [[nodiscard]] Stmt* parseParallelStatement(SourceSpan span, Span<const ParsedAttribute> attributes);
     [[nodiscard]] Stmt* parseDiagnosticStatement(SourceSpan span, DiagnosticKind::Enum kind, Span<const ParsedAttribute> attributes);
     [[nodiscard]] Stmt* parseVarDeclWithType(TypeRef& varType, SourceSpan span, b8 isConst, b8 isExtern = false, b8 isGroupShared = false);
-    [[nodiscard]] b8 applySchedulingAttributes(Span<const ParsedAttribute> attributes, ParallelCoreKind::Enum& outCore, ParallelPriorityKind::Enum& outPriority);
-    [[nodiscard]] b8 applyBranchHintAttributes(Span<const ParsedAttribute> attributes, BranchHintKind::Enum& outHint);
-    [[nodiscard]] b8 applyLoopHintAttributes(Span<const ParsedAttribute> attributes, LoopHintKind::Enum& outHint, MStringView& outUnrollCount);
+    [[nodiscard]] Expected<SchedulingAttributes> parseSchedulingAttributes(Span<const ParsedAttribute> attributes);
+    [[nodiscard]] Expected<BranchHintKind::Enum> parseBranchHintAttributes(Span<const ParsedAttribute> attributes);
+    [[nodiscard]] Expected<LoopAttributes> parseLoopHintAttributes(Span<const ParsedAttribute> attributes);
 
 
 private:

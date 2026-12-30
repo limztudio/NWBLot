@@ -9,6 +9,8 @@
 
 #include <core/metascript/literal_decoder.h>
 
+#include <global/expected.h>
+#include <global/optional.h>
 #include <global/text_utils.h>
 
 
@@ -568,49 +570,40 @@ public:
         return false;
     }
 
-    [[nodiscard]] static constexpr b8 TryParseParallelCoreKind(const MStringView text, ParallelCoreKind::Enum& outCore)noexcept{
+    [[nodiscard]] static constexpr Expected<ParallelCoreKind::Enum> TryParseParallelCoreKind(const MStringView text)noexcept{
         for(const ParallelCoreInfo& entry : s_ParallelCores){
-            if(text == entry.adhdName){
-                outCore = entry.core;
-                return true;
-            }
+            if(text == entry.adhdName)
+                return entry.core;
         }
-        return false;
+        return MakeUnexpected(Failure{});
     }
 
-    [[nodiscard]] static constexpr b8 TryParseParallelPriorityKind(const MStringView text, ParallelPriorityKind::Enum& outPriority)noexcept{
+    [[nodiscard]] static constexpr Expected<ParallelPriorityKind::Enum> TryParseParallelPriorityKind(const MStringView text)noexcept{
         for(const ParallelPriorityInfo& entry : s_ParallelPriorities){
-            if(text == entry.adhdName){
-                outPriority = entry.priority;
-                return true;
-            }
+            if(text == entry.adhdName)
+                return entry.priority;
         }
-        return false;
+        return MakeUnexpected(Failure{});
     }
 
-    [[nodiscard]] static constexpr b8 TryParseDiagnosticKind(const MStringView text, DiagnosticKind::Enum& outKind)noexcept{
+    [[nodiscard]] static constexpr Optional<DiagnosticKind::Enum> FindDiagnosticKind(const MStringView text)noexcept{
         for(const DiagnosticKindInfo& entry : s_DiagnosticKinds){
-            if(text == entry.adhdKeyword){
-                outKind = entry.kind;
-                return true;
-            }
+            if(text == entry.adhdKeyword)
+                return entry.kind;
         }
-        return false;
+        return {};
     }
 
     [[nodiscard]] static constexpr b8 IsBoolLiteralText(const MStringView text)noexcept{
         return LiteralDecoder::TryParseBoolLiteral(text).has_value();
     }
 
-    [[nodiscard]] static constexpr b8 TryParseEnumDeclKeyword(const MStringView text, b8* outIsFlag = nullptr)noexcept{
+    [[nodiscard]] static constexpr const EnumDeclKeywordInfo* FindEnumDeclKeyword(const MStringView text)noexcept{
         for(const EnumDeclKeywordInfo& entry : s_EnumDeclKeywords){
-            if(text == entry.adhdKeyword){
-                if(outIsFlag)
-                    *outIsFlag = entry.isFlag;
-                return true;
-            }
+            if(text == entry.adhdKeyword)
+                return &entry;
         }
-        return false;
+        return nullptr;
     }
 
     [[nodiscard]] static constexpr MStringView EnumDeclKeyword(const b8 isFlag)noexcept{

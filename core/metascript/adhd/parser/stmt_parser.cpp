@@ -167,10 +167,9 @@ Stmt* StmtParser::parseStatement(){
         return parseGpuFor(span, attributes);
 
     if(m_cursor.check(TokenType::Identifier)){
-        DiagnosticKind::Enum diagKind = DiagnosticKind::Assert;
-        if(KeywordSemantics::TryParseDiagnosticKind(m_cursor.current().text, diagKind)){
+        if(const auto kind = KeywordSemantics::FindDiagnosticKind(m_cursor.current().text)){
             m_cursor.advance();
-            return parseDiagnosticStatement(span, diagKind, attributes);
+            return parseDiagnosticStatement(span, *kind, attributes);
         }
     }
 
@@ -342,8 +341,8 @@ b8 StmtParser::parseScopedBodyStatements(MVector<Stmt*>& outStatements){
 }
 
 Stmt* StmtParser::parseIfStatement(const SourceSpan span, const Span<const ParsedAttribute> attributes){
-    BranchHintKind::Enum branchHint = BranchHintKind::None;
-    if(!applyBranchHintAttributes(attributes, branchHint))
+    const auto branchHint = parseBranchHintAttributes(attributes);
+    if(!branchHint)
         return nullptr;
 
     Expr* cond = expectParenthesizedExpr("expected '(' after 'if'", "expected ')' after 'if' condition");
@@ -353,7 +352,7 @@ Stmt* StmtParser::parseIfStatement(const SourceSpan span, const Span<const Parse
     Stmt* stmt = AllocateAstNode<Stmt>(m_cursor.arena());
     stmt->kind = StmtKind::If;
     stmt->condition = cond;
-    stmt->branchHint = branchHint;
+    stmt->branchHint = *branchHint;
     stmt->span = span;
 
     if(!parseScopedBodyStatements(stmt->statements))
@@ -368,8 +367,8 @@ Stmt* StmtParser::parseIfStatement(const SourceSpan span, const Span<const Parse
 }
 
 Stmt* StmtParser::parseSwitchStatement(const SourceSpan span, const Span<const ParsedAttribute> attributes){
-    BranchHintKind::Enum branchHint = BranchHintKind::None;
-    if(!applyBranchHintAttributes(attributes, branchHint))
+    const auto branchHint = parseBranchHintAttributes(attributes);
+    if(!branchHint)
         return nullptr;
 
     Expr* subject = expectParenthesizedExpr("expected '(' after 'switch'", "expected ')' after 'switch' expression");
@@ -382,7 +381,7 @@ Stmt* StmtParser::parseSwitchStatement(const SourceSpan span, const Span<const P
     Stmt* stmt = AllocateAstNode<Stmt>(m_cursor.arena());
     stmt->kind = StmtKind::Switch;
     stmt->expr = subject;
-    stmt->branchHint = branchHint;
+    stmt->branchHint = *branchHint;
     stmt->span = span;
 
     b8 hasDefault = false;
@@ -441,16 +440,19 @@ Stmt* StmtParser::parseSwitchStatement(const SourceSpan span, const Span<const P
 }
 
 Stmt* StmtParser::parseForOrParallelFor(const SourceSpan span, const b8 isParallel, const Span<const ParsedAttribute> attributes){
-    ParallelCoreKind::Enum coreKind = ParallelCoreKind::Any;
-    ParallelPriorityKind::Enum priorityKind = ParallelPriorityKind::Normal;
-    LoopHintKind::Enum loopHint = LoopHintKind::None;
-    MStringView unrollCount;
+    SchedulingAttributes scheduling;
+    LoopAttributes loop;
     if(isParallel){
-        if(!applySchedulingAttributes(attributes, coreKind, priorityKind))
+        const auto parsed = parseSchedulingAttributes(attributes);
+        if(!parsed)
             return nullptr;
+        scheduling = *parsed;
     }
-    else if(!applyLoopHintAttributes(attributes, loopHint, unrollCount)){
-        return nullptr;
+    else{
+        const auto parsed = parseLoopHintAttributes(attributes);
+        if(!parsed)
+            return nullptr;
+        loop = *parsed;
     }
 
     if(!m_cursor.expect(TokenType::LeftParen, "expected '(' after loop keyword"))
@@ -503,10 +505,10 @@ Stmt* StmtParser::parseForOrParallelFor(const SourceSpan span, const b8 isParall
         stmt->varType = elemType;
         stmt->name = varName;
         stmt->expr = rangeExpr;
-        stmt->parallelCore = coreKind;
-        stmt->parallelPriority = priorityKind;
-        stmt->loopHint = loopHint;
-        stmt->loopUnrollCount = unrollCount;
+        stmt->parallelCore = scheduling.core;
+        stmt->parallelPriority = scheduling.priority;
+        stmt->loopHint = loop.hint;
+        stmt->loopUnrollCount = loop.unrollCount;
 
         if(!parseScopedBodyStatements(stmt->statements))
             return nullptr;
@@ -566,10 +568,10 @@ Stmt* StmtParser::parseForOrParallelFor(const SourceSpan span, const b8 isParall
     stmt->initStmt = initStmt;
     stmt->condition = condExpr;
     stmt->stepExpr = stepExpr;
-    stmt->parallelCore = coreKind;
-    stmt->parallelPriority = priorityKind;
-    stmt->loopHint = loopHint;
-    stmt->loopUnrollCount = unrollCount;
+    stmt->parallelCore = scheduling.core;
+    stmt->parallelPriority = scheduling.priority;
+    stmt->loopHint = loop.hint;
+    stmt->loopUnrollCount = loop.unrollCount;
 
     if(!parseScopedBodyStatements(stmt->statements))
         return nullptr;
@@ -866,9 +868,8 @@ Stmt* StmtParser::parseGpuFor(const SourceSpan span, const Span<const ParsedAttr
 }
 
 Stmt* StmtParser::parseWhileStatement(const SourceSpan span, const Span<const ParsedAttribute> attributes){
-    LoopHintKind::Enum loopHint = LoopHintKind::None;
-    MStringView unrollCount;
-    if(!applyLoopHintAttributes(attributes, loopHint, unrollCount))
+    const auto loop = parseLoopHintAttributes(attributes);
+    if(!loop)
         return nullptr;
 
     Expr* cond = expectParenthesizedExpr("expected '(' after 'while'", "expected ')' after 'while' condition");
@@ -878,8 +879,8 @@ Stmt* StmtParser::parseWhileStatement(const SourceSpan span, const Span<const Pa
     Stmt* stmt = AllocateAstNode<Stmt>(m_cursor.arena());
     stmt->kind = StmtKind::While;
     stmt->condition = cond;
-    stmt->loopHint = loopHint;
-    stmt->loopUnrollCount = unrollCount;
+    stmt->loopHint = loop->hint;
+    stmt->loopUnrollCount = loop->unrollCount;
     stmt->span = span;
 
     if(!parseScopedBodyStatements(stmt->statements))
@@ -889,15 +890,14 @@ Stmt* StmtParser::parseWhileStatement(const SourceSpan span, const Span<const Pa
 }
 
 Stmt* StmtParser::parseDoWhileStatement(const SourceSpan span, const Span<const ParsedAttribute> attributes){
-    LoopHintKind::Enum loopHint = LoopHintKind::None;
-    MStringView unrollCount;
-    if(!applyLoopHintAttributes(attributes, loopHint, unrollCount))
+    const auto loop = parseLoopHintAttributes(attributes);
+    if(!loop)
         return nullptr;
 
     Stmt* stmt = AllocateAstNode<Stmt>(m_cursor.arena());
     stmt->kind = StmtKind::DoWhile;
-    stmt->loopHint = loopHint;
-    stmt->loopUnrollCount = unrollCount;
+    stmt->loopHint = loop->hint;
+    stmt->loopUnrollCount = loop->unrollCount;
     stmt->span = span;
 
     if(!parseScopedBodyStatements(stmt->statements))
@@ -934,8 +934,8 @@ Stmt* StmtParser::parseReturnStatement(const SourceSpan span){
     return stmt;
 }
 
-b8 StmtParser::applyBranchHintAttributes(const Span<const ParsedAttribute> attributes, BranchHintKind::Enum& outHint){
-    outHint = BranchHintKind::None;
+Expected<BranchHintKind::Enum> StmtParser::parseBranchHintAttributes(const Span<const ParsedAttribute> attributes){
+    BranchHintKind::Enum hint = BranchHintKind::None;
     for(const ParsedAttribute& attr : attributes){
         BranchHintKind::Enum kind = BranchHintKind::None;
         if(attr.name == KeywordSemantics::s_Branch)
@@ -944,64 +944,55 @@ b8 StmtParser::applyBranchHintAttributes(const Span<const ParsedAttribute> attri
             kind = BranchHintKind::Flatten;
         else{
             m_cursor.error(attr.line, attr.column, "unsupported attribute on branch statement; expected 'branch' or 'flatten'");
-            return false;
+            return MakeUnexpected(Failure{});
         }
         if(!attr.arguments.empty()){
             m_cursor.error(attr.line, attr.column, "'[branch]' and '[flatten]' do not accept arguments");
-            return false;
+            return MakeUnexpected(Failure{});
         }
-        if(outHint != BranchHintKind::None){
+        if(hint != BranchHintKind::None){
             m_cursor.error(attr.line, attr.column, "'[branch]' and '[flatten]' cannot be combined on the same statement");
-            return false;
+            return MakeUnexpected(Failure{});
         }
-        outHint = kind;
+        hint = kind;
     }
-    return true;
+    return hint;
 }
 
-b8 StmtParser::applyLoopHintAttributes(const Span<const ParsedAttribute> attributes, LoopHintKind::Enum& outHint, MStringView& outUnrollCount){
-    outHint = LoopHintKind::None;
-    outUnrollCount = {};
+Expected<StmtParser::LoopAttributes> StmtParser::parseLoopHintAttributes(const Span<const ParsedAttribute> attributes){
+    LoopAttributes loop;
     for(const ParsedAttribute& attr : attributes){
         LoopHintKind::Enum kind = LoopHintKind::None;
-        if(attr.name == KeywordSemantics::s_Unroll){
-            kind = LoopHintKind::Unroll;
+        if(attr.name == KeywordSemantics::s_Unroll || attr.name == KeywordSemantics::s_ForceUnroll){
+            const b8 force = attr.name == KeywordSemantics::s_ForceUnroll;
+            kind = force ? LoopHintKind::ForceUnroll : LoopHintKind::Unroll;
             if(!attr.arguments.empty()){
                 if(attr.arguments.size() != 1u || (attr.arguments[0].kind != TokenType::IntegerLiteral && attr.arguments[0].kind != TokenType::Identifier)){
-                    m_cursor.error(attr.line, attr.column, "'[unroll(...)]' expects zero arguments or one positive integer count/constant");
-                    return false;
+                    const MStringView message = force ? "'[force_unroll(...)]' expects zero arguments or one positive integer count/constant" : "'[unroll(...)]' expects zero arguments or one positive integer count/constant";
+                    m_cursor.error(attr.line, attr.column, message);
+                    return MakeUnexpected(Failure{});
                 }
-                outUnrollCount = attr.arguments[0].text;
-            }
-        }
-        else if(attr.name == KeywordSemantics::s_ForceUnroll){
-            kind = LoopHintKind::ForceUnroll;
-            if(!attr.arguments.empty()){
-                if(attr.arguments.size() != 1u || (attr.arguments[0].kind != TokenType::IntegerLiteral && attr.arguments[0].kind != TokenType::Identifier)){
-                    m_cursor.error(attr.line, attr.column, "'[force_unroll(...)]' expects zero arguments or one positive integer count/constant");
-                    return false;
-                }
-                outUnrollCount = attr.arguments[0].text;
+                loop.unrollCount = attr.arguments[0].text;
             }
         }
         else if(attr.name == KeywordSemantics::s_Loop){
             kind = LoopHintKind::Loop;
             if(!attr.arguments.empty()){
                 m_cursor.error(attr.line, attr.column, "'[loop]' does not accept arguments");
-                return false;
+                return MakeUnexpected(Failure{});
             }
         }
         else{
             m_cursor.error(attr.line, attr.column, "unsupported attribute on loop statement; expected 'unroll', 'force_unroll', or 'loop'");
-            return false;
+            return MakeUnexpected(Failure{});
         }
-        if(outHint != LoopHintKind::None){
+        if(loop.hint != LoopHintKind::None){
             m_cursor.error(attr.line, attr.column, "'[unroll]', '[force_unroll]', and '[loop]' cannot be combined on the same loop");
-            return false;
+            return MakeUnexpected(Failure{});
         }
-        outHint = kind;
+        loop.hint = kind;
     }
-    return true;
+    return loop;
 }
 
 

@@ -7,6 +7,8 @@
 
 #include "raytracing_internal.h"
 
+#include <global/span.h>
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -47,8 +49,8 @@ public:
     static void AttachBlasOpacityMicromapGeometries(
         const RayTracingGeometryDesc* geometries,
         usize geometryCount,
-        const OpacityMicromapUsageOffsetVector& opacityMicromapUsageOffsets,
-        const OpacityMicromapUsageVector& opacityMicromapUsageCounts,
+        const Span<const usize> opacityMicromapUsageOffsets,
+        const Span<const VkMicromapUsageEXT> opacityMicromapUsageCounts,
         OpacityMicromapGeometryVector& inOutOpacityMicromapGeometries,
         BlasGeometryScratch& inOutBlasScratch
     )noexcept;
@@ -70,8 +72,8 @@ void AttachBlasOpacityMicromapGeometriesRange(
     const RayTracingGeometryDesc* geometries,
     usize geometryCount,
     usize geometryOffset,
-    const OpacityMicromapUsageOffsetVector& opacityMicromapUsageOffsets,
-    const OpacityMicromapUsageVector& opacityMicromapUsageCounts,
+    const Span<const usize> opacityMicromapUsageOffsets,
+    const Span<const VkMicromapUsageEXT> opacityMicromapUsageCounts,
     OpacityMicromapGeometryVector& inOutOpacityMicromapGeometries,
     BlasGeometryScratch& inOutBlasScratch
 )noexcept;

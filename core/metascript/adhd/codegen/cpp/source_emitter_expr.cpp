@@ -927,13 +927,13 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
         if(expr.isGpuLoadMaterial() && expr.resolvedMaterialInterface){
             const ClassDecl& iface = *expr.resolvedMaterialInterface;
             auto findRunnerHelperIdx = [&](const MethodDecl* const targetFn)noexcept -> usize{
-                if(!m_inGpuCpuRunner || !m_cpuRunnerHelpers || !targetFn)
-                    return m_cpuRunnerHelpers ? m_cpuRunnerHelpers->size() : 0u;
-                for(usize hi = 0u; hi < m_cpuRunnerHelpers->size(); ++hi){
-                    if((*m_cpuRunnerHelpers)[hi].method == targetFn)
+                if(!m_inGpuCpuRunner || !targetFn)
+                    return m_cpuRunnerHelpers.size();
+                for(usize hi = 0u; hi < m_cpuRunnerHelpers.size(); ++hi){
+                    if(m_cpuRunnerHelpers[hi].method == targetFn)
                         return hi;
                 }
-                return m_cpuRunnerHelpers->size();
+                return m_cpuRunnerHelpers.size();
             };
 
             TypeRef ifaceRef(m_arena);
@@ -948,15 +948,15 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 if(const auto resolved = MaterialMetadataExtractor::ResolveMaterialBindings(m_symbols)){
                     bindings = *resolved;
                     usesRunnerHelper = ifaceHasGpuHandles;
-                    if(!usesRunnerHelper && m_cpuRunnerHelpers && !m_cpuRunnerHelpers->empty()){
-                        if(extracted.hasMutableBlocks && expr.arguments.size() == 1u && findRunnerHelperIdx(bindings.instanceLoader) < m_cpuRunnerHelpers->size())
+                    if(!usesRunnerHelper && !m_cpuRunnerHelpers.empty()){
+                        if(extracted.hasMutableBlocks && expr.arguments.size() == 1u && findRunnerHelperIdx(bindings.instanceLoader) < m_cpuRunnerHelpers.size())
                             usesRunnerHelper = true;
                         for(const ExtractedMaterialBlock& blk : extracted.blocks){
                             if(usesRunnerHelper)
                                 break;
                             for(const ExtractedMaterialField& field : blk.fields){
                                 const MethodDecl* loadFn = MaterialMetadataExtractor::FindMaterialFieldLoader(m_symbols, bindings, blk.blockClass, field.fieldType);
-                                if(findRunnerHelperIdx(loadFn) < m_cpuRunnerHelpers->size()){
+                                if(findRunnerHelperIdx(loadFn) < m_cpuRunnerHelpers.size()){
                                     usesRunnerHelper = true;
                                     break;
                                 }
@@ -975,7 +975,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
 
                 auto emitLoaderCall = [&](const MethodDecl* const loadFn, const MStringView argsTail){
                     const usize helperIndex = findRunnerHelperIdx(loadFn);
-                    if(loadFn && helperIndex < (m_cpuRunnerHelpers ? m_cpuRunnerHelpers->size() : 0u)){
+                    if(loadFn && helperIndex < m_cpuRunnerHelpers.size()){
                         emitCpuRunnerHelperCall(out, helperIndex, *loadFn, argsTail, {});
                     }
                     else if(loadFn){
@@ -1652,7 +1652,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                         emitRejectedLaunch();
                 }
             };
-            const auto emitGpuViewChecks = [&](const MVector<MString>& names){
+            const auto emitGpuViewChecks = [&](const Span<const MString> names){
                 for(usize pi = 0u; pi < names.size(); ++pi){
                     if(!isDualArgument(expr.arguments[firstParamArgIdx + pi]))
                         continue;
@@ -2324,7 +2324,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 }
             }
         }
-        if(m_inGpuCpuRunner && m_cpuRunnerHelpers && !m_cpuRunnerHelpers->empty() && expr.lhs){
+        if(m_inGpuCpuRunner && !m_cpuRunnerHelpers.empty() && expr.lhs){
             const MethodDecl* targetHelper = nullptr;
             const usize argCount = expr.arguments.size();
             if(expr.lhs->kind == ExprKind::Identifier && !expr.isBuiltinCall && expr.isUserCallableCall){
@@ -2343,15 +2343,15 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 concreteCallArgs.reserve(rawArgs.size());
                 for(const TypeArg& ta : rawArgs)
                     concreteCallArgs.push_back(m_activeTemplateParams.empty() ? ta : TypeSubstitution::SubstituteTemplateArg(ta, m_activeTemplateParams, m_activeTemplateArgs, m_arena));
-                usize helperIndex = m_cpuRunnerHelpers->size();
-                for(usize hi = 0u; hi < m_cpuRunnerHelpers->size(); ++hi){
-                    const CpuRunnerHelperSpec& spec = (*m_cpuRunnerHelpers)[hi];
+                usize helperIndex = m_cpuRunnerHelpers.size();
+                for(usize hi = 0u; hi < m_cpuRunnerHelpers.size(); ++hi){
+                    const CpuRunnerHelperSpec& spec = m_cpuRunnerHelpers[hi];
                     if(spec.method == targetHelper && GpuPartitionAnalyzer::AreTemplateArgSpansEqual(spec.templateArgs, concreteCallArgs, m_symbols)){
                         helperIndex = hi;
                         break;
                     }
                 }
-                if(helperIndex < m_cpuRunnerHelpers->size()){
+                if(helperIndex < m_cpuRunnerHelpers.size()){
                     emitCpuRunnerHelperCall(out, helperIndex, *targetHelper, {}, Span<const Expr* const>(expr.arguments.data(), expr.arguments.size()));
                     break;
                 }

@@ -1047,7 +1047,7 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
                         curUnsubstNames.push_back(name);
                     }
                 };
-                const auto popLocalSubs = [&](const MVector<MStringView>& localNames, const MVector<MStringView>& unsubstNames, const usize savedScopeSize){
+                const auto popLocalSubs = [&](const Span<const MStringView> localNames, const Span<const MStringView> unsubstNames, const usize savedScopeSize){
                     for(const MStringView name : localNames)
                         activeLocalBindings.erase(name);
                     for(const MStringView name : unsubstNames)

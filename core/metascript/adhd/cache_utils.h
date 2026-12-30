@@ -111,7 +111,7 @@ inline void AddExistingUnique(MVector<MString>& list, MStringMap<u8>& seen, cons
 #endif
 }
 
-inline void WriteBinaryFileAtomic(MetaArena& scratchArena, const ::Path<MetaArena>& targetPath, const Vector<u8, MetaArena>& bytes){
+inline void WriteBinaryFileAtomic(MetaArena& scratchArena, const ::Path<MetaArena>& targetPath, const Span<const u8> bytes){
     static Atomic<u64> s_TmpSeq{ 0u };
     const u64 seq = s_TmpSeq.fetch_add(1u, MemoryOrder::relaxed);
 #if defined(FOUNDATION_PLATFORM_WINDOWS)

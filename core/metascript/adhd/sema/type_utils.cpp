@@ -398,7 +398,7 @@ private:
         [[nodiscard]] b8 readBool(b8& outVal)noexcept{ return m_buffer.readBool(outVal); }
         [[nodiscard]] b8 readRawStringView(MStringView& outView)noexcept{ return m_buffer.readRawStringView(outView); }
 
-        [[nodiscard]] b8 readStringRef(const MString& blob, MStringView& outView)noexcept{
+        [[nodiscard]] b8 readStringRef(const MStringView blob, MStringView& outView)noexcept{
             SerializedStringRef ref{};
             if(!readValue(ref))
                 return false;
@@ -554,13 +554,13 @@ private:
 
 private:
     template<typename InfoT>
-    [[nodiscard]] static const InfoT* FindInMap(const MVector<InfoT>& items, const HashMap<MStringView, usize, MetaArena, MStringViewHash>& indexMap, const MStringView key)noexcept{
+    [[nodiscard]] static const InfoT* FindInMap(const Span<const InfoT> items, const HashMap<MStringView, usize, MetaArena, MStringViewHash>& indexMap, const MStringView key)noexcept{
         const auto it = indexMap.find(key);
         return (it != indexMap.end()) ? &items[it->second] : nullptr;
     }
 
     template<typename InfoT>
-    [[nodiscard]] static const InfoT* FindPairInMap(const MVector<InfoT>& items, const HashMap<StringViewPair, usize, MetaArena, StringViewPairHash>& indexMap, const MStringView a, const MStringView b)noexcept{
+    [[nodiscard]] static const InfoT* FindPairInMap(const Span<const InfoT> items, const HashMap<StringViewPair, usize, MetaArena, StringViewPairHash>& indexMap, const MStringView a, const MStringView b)noexcept{
         const auto it = indexMap.find(StringViewPair{ a, b });
         return (it != indexMap.end()) ? &items[it->second] : nullptr;
     }
@@ -613,11 +613,11 @@ public:
     [[nodiscard]] MStringView loadError()const noexcept{ return m_loadError; }
 
     [[nodiscard]] const BuiltinObjectTypeInfo* findObjectType(const MStringView name)const noexcept{
-        return FindInMap(m_objectTypes, m_objectTypeByName, name);
+        return FindInMap<BuiltinObjectTypeInfo>(m_objectTypes, m_objectTypeByName, name);
     }
 
     [[nodiscard]] const BuiltinEnumInfo* findEnum(const MStringView name)const noexcept{
-        return FindInMap(m_enums, m_enumByName, name);
+        return FindInMap<BuiltinEnumInfo>(m_enums, m_enumByName, name);
     }
 
     [[nodiscard]] b8 hasEnumEntry(const MStringView enumName, const MStringView entryName)const noexcept{
@@ -625,15 +625,15 @@ public:
     }
 
     [[nodiscard]] const BuiltinFieldInfo* findField(const MStringView receiverTypeName, const MStringView fieldName)const noexcept{
-        return FindPairInMap(m_fields, m_fieldByKey, receiverTypeName, fieldName);
+        return FindPairInMap<BuiltinFieldInfo>(m_fields, m_fieldByKey, receiverTypeName, fieldName);
     }
 
     [[nodiscard]] const BuiltinReceiverMethodInfo* findReceiverMethod(const MStringView receiverTypeName, const MStringView methodName)const noexcept{
-        return FindPairInMap(m_receiverMethods, m_receiverMethodByKey, receiverTypeName, methodName);
+        return FindPairInMap<BuiltinReceiverMethodInfo>(m_receiverMethods, m_receiverMethodByKey, receiverTypeName, methodName);
     }
 
     [[nodiscard]] const BuiltinReceiverSignatureInfo* findReceiverSignature(const MStringView receiverTypeName, const MStringView methodName)const noexcept{
-        return FindPairInMap(m_receiverSignatures, m_receiverSigByKey, receiverTypeName, methodName);
+        return FindPairInMap<BuiltinReceiverSignatureInfo>(m_receiverSignatures, m_receiverSigByKey, receiverTypeName, methodName);
     }
 
     [[nodiscard]] const BuiltinReceiverSignatureInfo* findReceiverSignature(const MStringView receiverTypeName, const MStringView methodName, const usize argCount)const noexcept{
@@ -672,7 +672,7 @@ public:
     }
 
     [[nodiscard]] const BuiltinFunctionInfo* findFunction(const MStringView name)const noexcept{
-        return FindInMap(m_functions, m_functionByName, name);
+        return FindInMap<BuiltinFunctionInfo>(m_functions, m_functionByName, name);
     }
 
     [[nodiscard]] const BuiltinFunctionInfo* findScopedFunction(const MStringView scopeTypeName, const MStringView memberName)const noexcept{
@@ -681,11 +681,11 @@ public:
         const MStringView prefix = ResolveBuiltinScopePrefix(scopeTypeName);
         if(prefix.empty())
             return nullptr;
-        return FindPairInMap(m_functions, m_scopedFunctionByKey, prefix, memberName);
+        return FindPairInMap<BuiltinFunctionInfo>(m_functions, m_scopedFunctionByKey, prefix, memberName);
     }
 
     [[nodiscard]] const BuiltinGlobalConstantInfo* findGlobalConstant(const MStringView name)const noexcept{
-        return FindInMap(m_globalConstants, m_globalConstantByName, name);
+        return FindInMap<BuiltinGlobalConstantInfo>(m_globalConstants, m_globalConstantByName, name);
     }
 
     [[nodiscard]] const BuiltinGlobalConstantInfo* findScopedConstant(const MStringView scopeTypeName, const MStringView memberName)const noexcept{
@@ -694,11 +694,11 @@ public:
         const MStringView prefix = ResolveBuiltinScopePrefix(scopeTypeName);
         if(prefix.empty())
             return nullptr;
-        return FindPairInMap(m_globalConstants, m_scopedConstantByKey, prefix, memberName);
+        return FindPairInMap<BuiltinGlobalConstantInfo>(m_globalConstants, m_scopedConstantByKey, prefix, memberName);
     }
 
     [[nodiscard]] const RegistrationBinding* findRegistration(const MStringView name)const noexcept{
-        return FindInMap(m_registrations, m_registrationByName, name);
+        return FindInMap<RegistrationBinding>(m_registrations, m_registrationByName, name);
     }
 
     [[nodiscard]] b8 hasSimdRegisterField(const MStringView typeName)const noexcept{
@@ -1400,7 +1400,7 @@ private:
             outErrorTypeName = ownString(retType->templateArgs[1].type->name);
     }
 
-    void loadEnums(const MVector<EnumDecl*>& enums){
+    void loadEnums(const Span<EnumDecl* const> enums){
         for(const EnumDecl* en : enums){
             if(!en || en->name.empty())
                 continue;
@@ -1427,7 +1427,7 @@ private:
         }
     }
 
-    void loadClasses(const MVector<ClassDecl*>& classes){
+    void loadClasses(const Span<ClassDecl* const> classes){
         HashMap<MStringView, const ClassDecl*, MetaArena, MStringViewHash> slangCandidates(m_arena);
         for(const ClassDecl* cls : classes){
             if(cls && !cls->name.empty() && cls->isSlangStruct && !cls->fields.empty())
@@ -1756,7 +1756,7 @@ private:
         }
     }
 
-    void loadFunctions(const MVector<MethodDecl*>& functions){
+    void loadFunctions(const Span<MethodDecl* const> functions){
         for(const MethodDecl* fn : functions){
             if(!fn || fn->name.empty())
                 continue;
@@ -1800,7 +1800,7 @@ private:
         }
     }
 
-    void loadGlobalConstants(const MVector<Stmt*>& constants){
+    void loadGlobalConstants(const Span<Stmt* const> constants){
         for(const Stmt* stmt : constants){
             if(!stmt || stmt->kind != StmtKind::VarDecl || stmt->name.empty() || !stmt->varType)
                 continue;
@@ -1817,7 +1817,7 @@ private:
         }
     }
 
-    void loadRegistrations(const MVector<RegistrationBinding>& bindings){
+    void loadRegistrations(const Span<const RegistrationBinding> bindings){
         for(const RegistrationBinding& binding : bindings){
             if(binding.name.empty() || binding.cppName.empty() || binding.header.empty())
                 continue;

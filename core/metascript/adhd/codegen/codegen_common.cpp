@@ -132,7 +132,7 @@ void LineDirectiveTracker::resetToGenerated(MString& out)const{
     advancePhysicalLineCounter(out);
 }
 
-void LineDirectiveTracker::advancePhysicalLineCounter(const MString& out)const noexcept{
+void LineDirectiveTracker::advancePhysicalLineCounter(const MStringView out)const noexcept{
     const MChar* const data = out.data();
     const usize size = out.size();
     for(usize i = m_countedOffset; i < size; ++i){

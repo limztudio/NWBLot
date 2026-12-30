@@ -903,14 +903,14 @@ void CollectCallableParamLoweringMasks(const Span<const CppCallableCandidate* co
     }
 }
 
-void ApplyMethodTraitMatches(const MVector<CppCallableCandidate>& methods, const MVector<CppCallableCandidate>& constructors, const MethodDecl& adhdMethod, CachedMethodOutcome& outOutcome, MetaArena& scratchArena){
+void ApplyMethodTraitMatches(const Span<const CppCallableCandidate> methods, const Span<const CppCallableCandidate> constructors, const MethodDecl& adhdMethod, CachedMethodOutcome& outOutcome, MetaArena& scratchArena){
     outOutcome.allowsCppUnwind = true;
     outOutcome.returnsBorrowedView = false;
     outOutcome.byteViewArgMask = 0u;
     outOutcome.platformLiteralArgMask = 0u;
     outOutcome.paramIsConstRef.assign(adhdMethod.params.size(), 0u);
 
-    const MVector<CppCallableCandidate>& pool = adhdMethod.isConstructor ? constructors : methods;
+    const auto pool = adhdMethod.isConstructor ? constructors : methods;
     if(pool.empty())
         return;
 
@@ -1890,7 +1890,7 @@ void GatherOverriddenCursorKeys(const CXCursor cursor, MVector<CursorKey>& outKe
     }
 }
 
-[[nodiscard]] b8 DoesMethodOverridePureVirtual(MetaArena& arena, const CXCursor cursor, const MVector<CursorKey>& overriddenKeys, const PureVirtualSlot& slot){
+[[nodiscard]] b8 DoesMethodOverridePureVirtual(MetaArena& arena, const CXCursor cursor, const Span<const CursorKey> overriddenKeys, const PureVirtualSlot& slot){
     for(const CursorKey& key : overriddenKeys){
         if(key == slot.canonicalKey)
             return true;

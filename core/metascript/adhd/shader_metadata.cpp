@@ -170,7 +170,7 @@ void AppendPascalAxisIdentifier(const MStringView raw, MString& out){
     }
 }
 
-[[nodiscard]] MString FormatDefineEnumMemberName(const MStringView rawValue, const MVector<MString>& existingNames, MetaArena& arena){
+[[nodiscard]] MString FormatDefineEnumMemberName(const MStringView rawValue, const Span<const MString> existingNames, MetaArena& arena){
     MString candidate(arena);
     b8 allDigits = !rawValue.empty();
     for(const char ch : rawValue){
@@ -1103,7 +1103,7 @@ public:
         collectGpuForFromBody(Span<Stmt* const>(fn->body.data(), fn->body.size()), {}, fn->name, overloadIndex, freeFnGpuFors);
     }
 
-    const auto emitGpuForEntries = [&](const MVector<PendingGpuForEntry>& list) -> b8{
+    const auto emitGpuForEntries = [&](const Span<const PendingGpuForEntry> list) -> b8{
         for(const PendingGpuForEntry& gf : list){
             const MString epName = ShaderMetadataExtractor::FormatGpuForKernelName(arena, gf.ownerClass, gf.callableName, gf.localSeq, gf.overloadIndex);
             if(!appendShaderEntry({}, {}, "compute", MStringView(epName.data(), epName.size()), Span<const ShaderDefineAxis>(gf.defines.data(), gf.defines.size()), gf.line, gf.column))

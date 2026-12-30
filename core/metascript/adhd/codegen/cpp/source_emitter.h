@@ -152,7 +152,7 @@ public:
     void emitCpuQualifiedElementCpp(MString& out, const TypeRef& elemType, MStringView allowMutCond)const;
     void emitCpuTextureTypeCpp(MString& out, GpuHandleKind::Enum kind, const TypeRef& elemType, b8 resolver = false)const;
     void emitCpuHandleValueCpp(MString& out, CpuHandleSource source, const TypeRef& tr, MStringView allowMutCond, MStringView srcExpr, MStringView isParallelExpr)const;
-    void emitGpuCpuHelperMethods(MString& out, const ClassDecl* ownerPipeline, const MVector<CpuRunnerHelperSpec>& helpers, b8 runnerUsesWaveSync = false, b8 runnerUsesSpecConsts = false)const;
+    void emitGpuCpuHelperMethods(MString& out, const ClassDecl* ownerPipeline, const Span<const CpuRunnerHelperSpec> helpers, b8 runnerUsesWaveSync = false, b8 runnerUsesSpecConsts = false)const;
     void emitCpuRunnerTypeCpp(MString& out, const TypeRef& type, b8 isMut)const;
     void emitCpuRunnerHandleStructDefs(MString& out, const MethodDecl& kernel, Span<const CpuRunnerHelperSpec> helpers, const ClassDecl* ownerPipeline)const;
     void emitCpuHandleConstructorExpr(MString& out, const TypeRef& handleType, Span<const Expr* const> args, b8 isReadOnlyContext)const;
@@ -239,7 +239,7 @@ private:
     mutable b8 m_allowsCppUnwind = false;
     mutable b8 m_inConditionalNoexcept = false;
     mutable b8 m_emittingScalarSimd = false;
-    mutable const MVector<CpuRunnerHelperSpec>* m_cpuRunnerHelpers = nullptr;
+    mutable Span<const CpuRunnerHelperSpec> m_cpuRunnerHelpers;
     mutable const ClassDecl* m_cpuRunnerPipeline = nullptr;
     mutable const HashMap<const Stmt*, MString, MetaArena>* m_cpuRunnerGroupSharedRemap = nullptr;
     mutable const MStringMap<MString>* m_noexceptLocalSubstitutions = nullptr;

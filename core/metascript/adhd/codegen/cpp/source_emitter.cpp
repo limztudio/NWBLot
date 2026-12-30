@@ -100,7 +100,7 @@ struct HelperGroupSharedEntry final{
     MString fieldName;
 };
 
-void CollectHelperGroupSharedEntries(const MVector<CpuRunnerHelperSpec>& helpers, MetaArena& arena, MVector<HelperGroupSharedEntry>& outEntries){
+void CollectHelperGroupSharedEntries(const Span<const CpuRunnerHelperSpec> helpers, MetaArena& arena, MVector<HelperGroupSharedEntry>& outEntries){
     u32 counter = 0u;
     for(usize hi = 0u; hi < helpers.size(); ++hi){
         const MethodDecl* h = helpers[hi].method;
@@ -466,7 +466,7 @@ private:
     b8 m_prevUsesSpecConst;
     u32 m_prevWaveSiteCounter;
     b8 m_prevScalarSimd;
-    const MVector<CpuRunnerHelperSpec>* m_prevHelpers;
+    Span<const CpuRunnerHelperSpec> m_prevHelpers;
     const ClassDecl* m_prevPipeline;
     const HashMap<const Stmt*, MString, MetaArena>* m_prevGroupSharedRemap;
 
@@ -512,7 +512,7 @@ public:
     CpuRunnerEmitScope& operator=(const CpuRunnerEmitScope&) = delete;
 
     void activateRunner(
-        const MVector<CpuRunnerHelperSpec>* const helpers,
+        const Span<const CpuRunnerHelperSpec> helpers,
         const ClassDecl* const ownerPipeline,
         const b8 isCoroutine = false,
         const b8 isWaveCoroutine = false,
@@ -1186,7 +1186,7 @@ void SourceEmitter::emitCpuHandleValueCpp(MString& out, const CpuHandleSource so
     out.append(srcExpr.data(), srcExpr.size());
 }
 
-void SourceEmitter::emitGpuCpuHelperMethods(MString& out, const ClassDecl* const ownerPipeline, const MVector<CpuRunnerHelperSpec>& helpers, const b8 runnerUsesWaveSync, const b8 runnerUsesSpecConsts)const{
+void SourceEmitter::emitGpuCpuHelperMethods(MString& out, const ClassDecl* const ownerPipeline, const Span<const CpuRunnerHelperSpec> helpers, const b8 runnerUsesWaveSync, const b8 runnerUsesSpecConsts)const{
     if(helpers.empty())
         return;
 
@@ -1335,7 +1335,7 @@ void SourceEmitter::emitGpuCpuHelperMethods(MString& out, const ClassDecl* const
                 helperGsRemap.emplace(entry.decl, Move(access));
             }
         }
-        emitScope.activateRunner(&helpers, ownerPipeline, helperIsCoro, helperIsCoro && runnerUsesWaveSync, helperGsRemap.empty() ? nullptr : &helperGsRemap, hasHelperGroupShared, runnerUsesWaveSync, runnerUsesSpecConsts);
+        emitScope.activateRunner(helpers, ownerPipeline, helperIsCoro, helperIsCoro && runnerUsesWaveSync, helperGsRemap.empty() ? nullptr : &helperGsRemap, hasHelperGroupShared, runnerUsesWaveSync, runnerUsesSpecConsts);
         emitUnusedParamSuppressions(out, h->params, h->body, 2u);
         const TypeRef* prevHelperRetType = m_activeReturnType;
         m_activeReturnType = resolvedRetType;
@@ -1863,7 +1863,7 @@ void SourceEmitter::emitCpuRunnerHandleStructDefs(MString& out, const MethodDecl
 
             {
                 CpuRunnerEmitScope methodScope(*this);
-                methodScope.activateRunner(nullptr, nullptr, false, false, nullptr, false, false, false);
+                methodScope.activateRunner({}, nullptr, false, false, nullptr, false, false, false);
                 m_activeOwnerClass = cls;
                 emitMethodBodyBlock(out, *m, 3u, resolvedRet);
             }
@@ -2406,7 +2406,7 @@ void SourceEmitter::emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& k
                     out.append(" || __adhd_tid_z >= __adhd_countZ");
                 out.append(")\r\n                co_return;\r\n");
             }
-            emitScope.activateRunner(&helpers, ownerPipeline, true, usesWaveSync, &gsRemap, hasHelperGroupShared, usesWaveSync, hasSpecConsts);
+            emitScope.activateRunner(helpers, ownerPipeline, true, usesWaveSync, &gsRemap, hasHelperGroupShared, usesWaveSync, hasSpecConsts);
             const TypeRef* prevKernelRetType = m_activeReturnType;
             m_activeReturnType = nullptr;
             emitStatementList(out, kernel.body, 3u);
@@ -2447,7 +2447,7 @@ void SourceEmitter::emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& k
                 out.append(")\r\n                        continue;\r\n");
             }
             out.append("                    [&]() -> void {\r\n");
-            emitScope.activateRunner(&helpers, ownerPipeline, false, false, &gsRemap, hasHelperGroupShared, false, hasSpecConsts);
+            emitScope.activateRunner(helpers, ownerPipeline, false, false, &gsRemap, hasHelperGroupShared, false, hasSpecConsts);
             const TypeRef* prevKernelRetType = m_activeReturnType;
             m_activeReturnType = nullptr;
             emitStatementList(out, kernel.body, 6u);
@@ -2473,7 +2473,7 @@ void SourceEmitter::emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& k
         out.append("        (void)__adhd_ltid_x; (void)__adhd_ltid_y; (void)__adhd_ltid_z;\r\n");
         out.append("        (void)__adhd_gid_x; (void)__adhd_gid_y; (void)__adhd_gid_z; (void)__adhd_gidx;\r\n");
 
-        emitScope.activateRunner(&helpers, nullptr, false, false, nullptr, false, false, hasSpecConsts);
+        emitScope.activateRunner(helpers, nullptr, false, false, nullptr, false, false, hasSpecConsts);
         const TypeRef* prevKernelRetType = m_activeReturnType;
         m_activeReturnType = nullptr;
         emitStatementList(out, kernel.body, 2u);

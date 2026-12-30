@@ -1497,7 +1497,7 @@ void EmitTypedTextureOrSamplerHandleDecl(MString& out, const TypedGpuHandleEntry
         out.append(arrName).append("[];\r\n");
     };
 
-    auto emitGetDimensions = [&](const MString& arrName, const u32 dimCount, const b8 hasMipLevelOverload){
+    auto emitGetDimensions = [&](const MStringView arrName, const u32 dimCount, const b8 hasMipLevelOverload){
         for(const b8 uniform : { false, true }){
             const MStringView suffix = uniform ? MStringView("Uniform") : MStringView("");
             const MStringView slotExpr = uniform ? MStringView("slot") : MStringView("NonUniformResourceIndex(slot)");
@@ -5897,7 +5897,7 @@ void SlangDeclEmitter::buildUniformityInfo(const TranslationUnit& unit, const Sl
             }
         }
     };
-    const auto areAllDefaultCtorFieldsUniform = [&](const VarDeclRecord& vr, const MVector<MStringView>& writtenFields, const HashMap<MStringView, u8, MetaArena, MStringViewHash>& badFields) -> b8{
+    const auto areAllDefaultCtorFieldsUniform = [&](const VarDeclRecord& vr, const Span<const MStringView> writtenFields, const HashMap<MStringView, u8, MetaArena, MStringViewHash>& badFields) -> b8{
         if(!vr.varClass || vr.varClass->isExtern || hasUserDefinedCtor(*vr.varClass))
             return false;
         for(const FieldDecl* f : vr.varClass->fields){

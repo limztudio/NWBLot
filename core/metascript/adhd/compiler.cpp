@@ -65,7 +65,7 @@ struct ModuleRenameMaps{
     return InternArenaString(arena, MStringView(buf.data(), buf.size()));
 }
 
-[[nodiscard]] b8 IsShadowedName(const MVector<MStringView>& shadows, const MStringView name)noexcept{
+[[nodiscard]] b8 IsShadowedName(const Span<const MStringView> shadows, const MStringView name)noexcept{
     for(usize i = shadows.size(); i > 0u; --i){
         if(shadows[i - 1u] == name)
             return true;

@@ -144,8 +144,8 @@ void AttachBlasOpacityMicromapGeometriesRange(
     const RayTracingGeometryDesc* const geometries,
     const usize geometryCount,
     const usize geometryOffset,
-    const OpacityMicromapUsageOffsetVector& opacityMicromapUsageOffsets,
-    const OpacityMicromapUsageVector& opacityMicromapUsageCounts,
+    const Span<const usize> opacityMicromapUsageOffsets,
+    const Span<const VkMicromapUsageEXT> opacityMicromapUsageCounts,
     OpacityMicromapGeometryVector& inOutOpacityMicromapGeometries,
     BlasGeometryScratch& inOutBlasScratch
 )noexcept{
@@ -167,8 +167,8 @@ void AttachBlasOpacityMicromapGeometriesRange(
 void BlasOpacityMicromapPolicy::AttachBlasOpacityMicromapGeometries(
     const RayTracingGeometryDesc* const geometries,
     const usize geometryCount,
-    const OpacityMicromapUsageOffsetVector& opacityMicromapUsageOffsets,
-    const OpacityMicromapUsageVector& opacityMicromapUsageCounts,
+    const Span<const usize> opacityMicromapUsageOffsets,
+    const Span<const VkMicromapUsageEXT> opacityMicromapUsageCounts,
     OpacityMicromapGeometryVector& inOutOpacityMicromapGeometries,
     BlasGeometryScratch& inOutBlasScratch
 )noexcept{

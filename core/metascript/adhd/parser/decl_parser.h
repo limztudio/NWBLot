@@ -91,7 +91,7 @@ private:
     [[nodiscard]] b8 tryMatchCustomAttribute(const ParsedAttribute& attr, AttributeTargetMask::Flag targetBit, MVector<CustomAttribute>& outCustomAttrs, b8& outMatched);
     [[nodiscard]] b8 tryParseExternAttribute(const ParsedAttribute& attr, b8 isExtern, ExternBindingAttrs& outAttrs, b8& outMatched);
     [[nodiscard]] b8 parseShaderGlobalDecl(TranslationUnit& outUnit, SourceSpan span, Span<const ParsedAttribute> attributes, b8 isExtern, b8 isImported, MStringView importedNamespace, MStringView importedTopInclude, MStringView importedSourceFile);
-    [[nodiscard]] b8 parseRegistration(TranslationUnit& unit, const MVector<ParsedAttribute>& attributes, b8 isExtern, const ImportedTokenOrigin& origin);
+    [[nodiscard]] b8 parseRegistration(TranslationUnit& unit, const Span<const ParsedAttribute> attributes, b8 isExtern, const ImportedTokenOrigin& origin);
     [[nodiscard]] b8 parseTopLevelDeclaration(TranslationUnit& outUnit);
     [[nodiscard]] TypeAliasDecl* parseTypeAlias(SourceSpan span, Span<const ParsedAttribute> attributes, b8 isExtern = false);
     [[nodiscard]] EnumDecl* parseEnumDecl(SourceSpan span, Span<const ParsedAttribute> attributes, b8 isFlag, b8 isExtern = false);

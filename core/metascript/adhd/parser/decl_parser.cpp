@@ -682,7 +682,7 @@ b8 DeclParser::parseShaderGlobalDecl(
     return true;
 }
 
-b8 DeclParser::parseRegistration(TranslationUnit& unit, const MVector<ParsedAttribute>& attributes, const b8 isExtern, const ImportedTokenOrigin& origin){
+b8 DeclParser::parseRegistration(TranslationUnit& unit, const Span<const ParsedAttribute> attributes, const b8 isExtern, const ImportedTokenOrigin& origin){
     const SourceSpan span{m_cursor.current().line, m_cursor.current().column, m_cursor.current().fileIndex};
     if(!validateAttributeDuplicates(attributes))
         return false;

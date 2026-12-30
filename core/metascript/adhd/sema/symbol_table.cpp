@@ -32,8 +32,8 @@ namespace __hidden_adhd_symbol_table{
 template<typename EntryT, typename FnFilter, typename FnEffNs, typename FnIsLocal, typename FnResult>
 [[nodiscard]] auto FindNamespaceChainedEntry(
     const HashMap<MStringView, usize, MetaArena, MStringViewHash>& headMap,
-    const MVector<usize>& nextVec,
-    const MVector<EntryT>& entries,
+    const Span<const usize> nextVec,
+    const Span<const EntryT> entries,
     const MStringView unitNs,
     const MStringView qualifier,
     const MStringView name,
@@ -263,7 +263,7 @@ ShaderGlobalDecl* SymbolTable::findShaderGlobal(const MStringView name)const noe
 }
 
 ShaderGlobalDecl* SymbolTable::findShaderGlobalQualified(const MStringView qualifier, const MStringView name, b8* const outAmbiguous)const noexcept{
-    return __hidden_adhd_symbol_table::FindNamespaceChainedEntry(
+    return __hidden_adhd_symbol_table::FindNamespaceChainedEntry<ShaderGlobalEntry>(
         m_shaderGlobalHead,
         m_shaderGlobalNext,
         m_shaderGlobalEntries,
@@ -810,7 +810,7 @@ Stmt* SymbolTable::findGlobalConstant(const MStringView name)const noexcept{
 }
 
 Stmt* SymbolTable::findGlobalConstantQualified(const MStringView qualifier, const MStringView name, b8* const outAmbiguous)const noexcept{
-    return __hidden_adhd_symbol_table::FindNamespaceChainedEntry(
+    return __hidden_adhd_symbol_table::FindNamespaceChainedEntry<GlobalConstantEntry>(
         m_globalConstantHead,
         m_globalConstantNext,
         m_globalConstantEntries,
@@ -1312,7 +1312,7 @@ const GpuVariantTargetInfo* SymbolTable::findGpuVariantTarget(const MStringView 
 }
 
 const GpuVariantTargetInfo* SymbolTable::findGpuVariantTargetQualified(const MStringView qualifier, const MStringView targetName, b8* const outAmbiguous)const noexcept{
-    return __hidden_adhd_symbol_table::FindNamespaceChainedEntry(
+    return __hidden_adhd_symbol_table::FindNamespaceChainedEntry<GpuVariantTargetInfo>(
         m_gpuVariantTargetMap,
         m_gpuVariantTargetNext,
         m_gpuVariantTargets,
@@ -1363,7 +1363,7 @@ const GpuVariantEnumOwner* SymbolTable::findGpuVariantOwnerForEnum(const EnumDec
 }
 
 MethodDecl* SymbolTable::findGpuKernelQualified(const MStringView qualifier, const MStringView name, b8* const outAmbiguous)const noexcept{
-    return __hidden_adhd_symbol_table::FindNamespaceChainedEntry(
+    return __hidden_adhd_symbol_table::FindNamespaceChainedEntry<MethodDecl*>(
         m_freeFunctionHead,
         m_freeFunctionNext,
         m_freeFunctions,
@@ -1507,7 +1507,7 @@ void SymbolTable::countInterfaceMethodsUpToTwo(const TypeRef& ifaceType, const M
 
 const SymbolTable::TypeSymbolEntry* SymbolTable::findTypeEntry(const MStringView qualifier, const MStringView name, const TypeSymbolKind::Enum* const requiredKind, b8* const outAmbiguous)const noexcept{
     const auto resolveInChain = [&](const MStringView lookupQual, const MStringView lookupName)noexcept -> const TypeSymbolEntry*{
-        return __hidden_adhd_symbol_table::FindNamespaceChainedEntry(
+        return __hidden_adhd_symbol_table::FindNamespaceChainedEntry<TypeSymbolEntry>(
             m_typeHead,
             m_typeNext,
             m_typeEntries,

@@ -33,7 +33,7 @@ namespace __hidden_graphics_pipeline{
 static constexpr TStringView s_DynamicRenderingBeginFailedReason = FOUNDATION_TEXT("dynamic rendering could not begin");
 
 
-b8 VertexBufferBindingsEqual(const FixedVector<VertexBufferBinding, s_MaxVertexAttributes>& lhs, const FixedVector<VertexBufferBinding, s_MaxVertexAttributes>& rhs)noexcept{
+b8 VertexBufferBindingsEqual(const Span<const VertexBufferBinding> lhs, const Span<const VertexBufferBinding> rhs)noexcept{
     if(lhs.size() != rhs.size())
         return false;
     const VertexBufferBinding* const lhsData = lhs.data();
@@ -45,7 +45,7 @@ b8 VertexBufferBindingsEqual(const FixedVector<VertexBufferBinding, s_MaxVertexA
     return true;
 }
 
-void CopyVertexBufferBindingsCompact(FixedVector<VertexBufferBinding, s_MaxVertexAttributes>& dst, const FixedVector<VertexBufferBinding, s_MaxVertexAttributes>& src)noexcept{
+void CopyVertexBufferBindingsCompact(FixedVector<VertexBufferBinding, s_MaxVertexAttributes>& dst, const Span<const VertexBufferBinding> src)noexcept{
     dst.resize(src.size());
     for(usize i = 0u; i < src.size(); ++i)
         dst.data()[i] = src.data()[i];

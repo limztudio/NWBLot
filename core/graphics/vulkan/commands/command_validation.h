@@ -7,6 +7,8 @@
 
 #include <core/graphics/vulkan/module.h>
 
+#include <global/span.h>
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -216,7 +218,7 @@ struct MeshDispatchLimits{
 
 [[nodiscard]] MeshDispatchLimits GetMeshDispatchLimits(const VkPhysicalDeviceMeshShaderPropertiesEXT& properties, b8 taskShaderActive)noexcept;
 
-[[nodiscard]] inline b8 ViewportsEqual(const FixedVector<Viewport, s_MaxViewports>& lhs, const FixedVector<Viewport, s_MaxViewports>& rhs)noexcept{
+[[nodiscard]] inline b8 ViewportsEqual(const Span<const Viewport> lhs, const Span<const Viewport> rhs)noexcept{
     if(lhs.size() != rhs.size())
         return false;
     const Viewport* const lhsData = lhs.data();
@@ -228,7 +230,7 @@ struct MeshDispatchLimits{
     return true;
 }
 
-[[nodiscard]] inline b8 ScissorsEqual(const FixedVector<Rect, s_MaxViewports>& lhs, const FixedVector<Rect, s_MaxViewports>& rhs)noexcept{
+[[nodiscard]] inline b8 ScissorsEqual(const Span<const Rect> lhs, const Span<const Rect> rhs)noexcept{
     if(lhs.size() != rhs.size())
         return false;
     const Rect* const lhsData = lhs.data();

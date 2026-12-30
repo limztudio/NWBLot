@@ -274,7 +274,7 @@ public:
 
 
 private:
-    void advancePhysicalLineCounter(const MString& out)const noexcept;
+    void advancePhysicalLineCounter(const MStringView out)const noexcept;
 
 
 private:

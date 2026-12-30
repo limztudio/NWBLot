@@ -3672,7 +3672,7 @@ public:
             visitCallableSignature(method, visitNeeded);
             visitBody(method);
         };
-        const auto visitCpuRunnerBodyAndHelpers = [&](const MethodDecl& entry, const MVector<CpuRunnerHelperSpec>& helpers){
+        const auto visitCpuRunnerBodyAndHelpers = [&](const MethodDecl& entry, const Span<const CpuRunnerHelperSpec> helpers){
             for(const CpuRunnerHelperSpec& spec : helpers){
                 if(spec.method)
                     inlinedCpuHelpers.insert(spec.method);
@@ -4244,7 +4244,7 @@ struct CpuRunnerAnalysisState{
         return Span<const TypeArg>(dst, src.size());
     }
 
-    [[nodiscard]] b8 containsSpec(const MVector<CpuRunnerHelperSpec>& list, const MethodDecl* const m, const Span<const TypeArg> args, const SymbolTable& symbols)const noexcept{
+    [[nodiscard]] b8 containsSpec(const Span<const CpuRunnerHelperSpec> list, const MethodDecl* const m, const Span<const TypeArg> args, const SymbolTable& symbols)const noexcept{
         for(const CpuRunnerHelperSpec& entry : list){
             if(entry.method == m && GpuPartitionAnalyzer::AreTemplateArgSpansEqual(entry.templateArgs, args, symbols))
                 return true;

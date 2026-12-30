@@ -12,16 +12,8 @@
 NWB_CORE_BEGIN
 
 
-b8 GpuPresentationEndpointValidator::Validate(const GpuTaskGraph::DeclarationReadView& graph, const Span<const GpuTaskId> topologicalOrder, const Span<const usize> incomingOffsets, const Span<const u32> incomingProducers, Alloc::ScratchArena& scratchArena, GpuTaskGraphAnalysisDiagnostic& diagnostic){
+Expected<void, GpuTaskGraphAnalysisDiagnostic> GpuPresentationEndpointValidator::Validate(const GpuTaskGraph::DeclarationReadView& graph, const Span<const GpuTaskId> topologicalOrder, const Span<const usize> incomingOffsets, const Span<const u32> incomingProducers, Alloc::ScratchArena& scratchArena){
     using namespace GpuTaskGraphCompilerDetail;
-    const auto fail = [&](const GpuTaskGraphAnalysisStatus::Enum status, const GpuTaskId task = {}, const GpuTaskId relatedTask = {}, const GpuGraphResourceId resource = {})noexcept{
-        diagnostic.status = status;
-        diagnostic.task = task;
-        diagnostic.relatedTask = relatedTask;
-        diagnostic.resource = resource;
-        diagnostic.resourceVersion = {};
-        return false;
-    };
     if(const GpuPresentEndpoint* const endpoint = graph.presentEndpoint()){
         FOUNDATION_ASSERT(graph.validTask(endpoint->producer) && graph.validResource(endpoint->backBuffer));
 
@@ -36,7 +28,7 @@ b8 GpuPresentationEndpointValidator::Validate(const GpuTaskGraph::DeclarationRea
             || (backBuffer.initialState != ResourceStates::Unknown && backBuffer.initialState != ResourceStates::Present)
             || backBuffer.externalFinalState != ResourceStates::Present
         )
-            return fail(GpuTaskGraphAnalysisStatus::InvalidPresentationEndpoint, producer.id, {}, backBuffer.id);
+            return GraphValidationFailure(GpuTaskGraphAnalysisStatus::InvalidPresentationEndpoint, producer.id, {}, backBuffer.id);
 
         Vector<u8, Alloc::ScratchArena> reachesProducer(graph.taskCount(), scratchArena);
         for(usize taskIndex = 0u; taskIndex < reachesProducer.size(); ++taskIndex)
@@ -59,20 +51,20 @@ b8 GpuPresentationEndpointValidator::Validate(const GpuTaskGraph::DeclarationRea
                     continue;
 
                 if(!reachesProducer[task.id.index]){
-                    return fail(GpuTaskGraphAnalysisStatus::InvalidPresentationEndpoint, endpoint->producer, task.id, endpoint->backBuffer);
+                    return GraphValidationFailure(GpuTaskGraphAnalysisStatus::InvalidPresentationEndpoint, endpoint->producer, task.id, endpoint->backBuffer);
                 }
                 if(!IsWriteAccess(use.access))
                     continue;
                 if(use.requiredState == ResourceStates::Unknown || (use.requiredState & ResourceStates::Present) != ResourceStates::Unknown){
-                    return fail(GpuTaskGraphAnalysisStatus::InvalidPresentationEndpoint, endpoint->producer, task.id, endpoint->backBuffer);
+                    return GraphValidationFailure(GpuTaskGraphAnalysisStatus::InvalidPresentationEndpoint, endpoint->producer, task.id, endpoint->backBuffer);
                 }
                 hasBackBufferWriter = true;
             }
         }
         if(!hasBackBufferWriter)
-            return fail(GpuTaskGraphAnalysisStatus::InvalidPresentationEndpoint, endpoint->producer, {}, endpoint->backBuffer);
+            return GraphValidationFailure(GpuTaskGraphAnalysisStatus::InvalidPresentationEndpoint, endpoint->producer, {}, endpoint->backBuffer);
     }
-    return true;
+    return {};
 }
 
 

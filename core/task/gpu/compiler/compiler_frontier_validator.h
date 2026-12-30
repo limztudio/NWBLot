@@ -14,9 +14,9 @@
 NWB_CORE_BEGIN
 
 
-class GpuTaskGraphFrontierValidator{
+class GpuTaskGraphFrontierValidator final{
 public:
-    [[nodiscard]] static b8 Validate(const GpuTaskGraph::DeclarationReadView& graph, const GpuTaskGraphCompilerDetail::GpuTaskGraphCompiledPlanStorage& compiledPlan, GpuTaskGraphAnalysisDiagnostic& outDiagnostic);
+    [[nodiscard]] static Expected<void, GpuTaskGraphAnalysisDiagnostic> Validate(const GpuTaskGraph::DeclarationReadView& graph, const GpuTaskGraphCompilerDetail::GpuTaskGraphCompiledPlanStorage& compiledPlan);
 };
 
 

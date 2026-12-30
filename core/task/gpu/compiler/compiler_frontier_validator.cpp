@@ -11,22 +11,18 @@
 NWB_CORE_BEGIN
 
 
-b8 GpuTaskGraphFrontierValidator::Validate(const GpuTaskGraph::DeclarationReadView& graph, const GpuTaskGraphCompilerDetail::GpuTaskGraphCompiledPlanStorage& compiledPlan, GpuTaskGraphAnalysisDiagnostic& outDiagnostic){
+Expected<void, GpuTaskGraphAnalysisDiagnostic> GpuTaskGraphFrontierValidator::Validate(const GpuTaskGraph::DeclarationReadView& graph, const GpuTaskGraphCompilerDetail::GpuTaskGraphCompiledPlanStorage& compiledPlan){
     using namespace GpuTaskGraphCompilerDetail;
     if(!CompilerGraphAccess::HasAcceptedQueueFrontierOrRecoveryTask(graph))
-        return true;
+        return {};
 
-    const auto failAcceptedQueueFrontierPlan = [&](const GpuTaskId task, const GpuTaskId relatedTask = {}, const GpuGraphResourceId resource = {})noexcept{
-        outDiagnostic = GpuTaskGraphAnalysisDiagnostic{ .task = task, .relatedTask = relatedTask, .resource = resource, .resourceVersion = {}, .status = GpuTaskGraphAnalysisStatus::InvalidAcceptedQueueFrontierTask, };
-        return false;
-    };
     for(const GpuCompiledTask& compiledTask : compiledPlan.tasks){
         const GpuTaskGraphDetail::GpuTaskNode& task = CompilerGraphAccess::TaskNode(graph, compiledTask.task.index);
         if(!task.scheduling.joinsAcceptedQueueFrontier)
             continue;
 
         if(!compiledTask.packet.valid() || compiledTask.packet.generation != compiledPlan.planGeneration || compiledTask.packet.index >= compiledPlan.packets.size())
-            return failAcceptedQueueFrontierPlan(compiledTask.task);
+            return GraphValidationFailure(GpuTaskGraphAnalysisStatus::InvalidAcceptedQueueFrontierTask, compiledTask.task);
 
         const GpuSubmissionPacket& packet = compiledPlan.packets[compiledTask.packet.index];
         const b8 invalidAcceptedQueueFrontierPlan = packet.taskCount != 1u
@@ -67,9 +63,9 @@ b8 GpuTaskGraphFrontierValidator::Validate(const GpuTaskGraph::DeclarationReadVi
         else if(compiledTask.epilogueBarrierCount != 0u && compiledTask.epilogueBarrierOffset < compiledPlan.epilogueBarriers.size())
             resource = compiledPlan.epilogueBarriers[compiledTask.epilogueBarrierOffset].resource;
 
-        return failAcceptedQueueFrontierPlan(compiledTask.task, relatedTask, resource);
+        return GraphValidationFailure(GpuTaskGraphAnalysisStatus::InvalidAcceptedQueueFrontierTask, compiledTask.task, relatedTask, resource);
     }
-    return true;
+    return {};
 }
 
 

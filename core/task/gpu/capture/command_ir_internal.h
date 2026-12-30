@@ -422,11 +422,10 @@ template<typename ColorT>
     });
 }
 
-[[nodiscard]] inline b8 ValidateSetGraphicsStateWireFields(
+[[nodiscard]] inline Expected<void, GpuCommandIrStreamValidationError::Enum> ValidateSetGraphicsStateWireFields(
     const GpuCommandIrSetGraphicsStateRecord& record,
     const BinaryByteView blobBytes,
-    const usize nextBlobOffset,
-    GpuCommandIrStreamValidationError::Enum& outError
+    const usize nextBlobOffset
 )noexcept{
     if(
         record.pipelineIndex == Limit<u32>::s_Max
@@ -435,18 +434,17 @@ template<typename ColorT>
         || record.vertexBindingCount > s_MaxVertexAttributes
         || record.hasScissor > 1u
     ){
-        outError = GpuCommandIrStreamValidationError::InvalidRecord;
-        return false;
+        return MakeUnexpected(GpuCommandIrStreamValidationError::InvalidRecord);
     }
 
     const u64 expectedBlobBytes = static_cast<u64>(record.vertexBindingCount) * sizeof(GpuCommandIrRasterVertexWire);
     if(
         record.blobSizeBytes != expectedBlobBytes
         || record.blobOffsetBytes != nextBlobOffset
+        || nextBlobOffset > blobBytes.size()
         || record.blobSizeBytes > blobBytes.size() - nextBlobOffset
     ){
-        outError = GpuCommandIrStreamValidationError::InvalidBlobRange;
-        return false;
+        return MakeUnexpected(GpuCommandIrStreamValidationError::InvalidBlobRange);
     }
 
     const b8 hasScissor = record.hasScissor != 0u;
@@ -458,14 +456,12 @@ template<typename ColorT>
         || (hasScissor ? (record.scissor.minX >= record.scissor.maxX || record.scissor.minY >= record.scissor.maxY) : (record.scissor.minX != 0 || record.scissor.maxX != 0 || record.scissor.minY != 0 || record.scissor.maxY != 0))
         || (hasIndex ? (indexFormat != Format::R16_UINT && indexFormat != Format::R32_UINT) : (indexFormat != Format::UNKNOWN || record.indexOffset != 0u))
     ){
-        outError = GpuCommandIrStreamValidationError::InvalidRecord;
-        return false;
+        return MakeUnexpected(GpuCommandIrStreamValidationError::InvalidRecord);
     }
 
     if(record.vertexBindingCount != 0u){
         if(!blobBytes.data()){
-            outError = GpuCommandIrStreamValidationError::InvalidRecord;
-            return false;
+            return MakeUnexpected(GpuCommandIrStreamValidationError::InvalidRecord);
         }
         const u8* const vertexPtr = blobBytes.data() + static_cast<usize>(record.blobOffsetBytes);
         u32 usedSlotMask = 0u;
@@ -474,14 +470,12 @@ template<typename ColorT>
         for(usize index = 0u; index < record.vertexBindingCount; ++index){
             const auto wireBinding = ReadWirePod<GpuCommandIrRasterVertexWire>(vertexPtr + index * sizeof(GpuCommandIrRasterVertexWire));
             if(wireBinding.resourceIndex == Limit<u32>::s_Max){
-                outError = GpuCommandIrStreamValidationError::InvalidRecord;
-                return false;
+                return MakeUnexpected(GpuCommandIrStreamValidationError::InvalidRecord);
             }
             if(wireBinding.slot < 32u){
                 const u32 bit = 1u << wireBinding.slot;
                 if((usedSlotMask & bit) != 0u){
-                    outError = GpuCommandIrStreamValidationError::InvalidRecord;
-                    return false;
+                    return MakeUnexpected(GpuCommandIrStreamValidationError::InvalidRecord);
                 }
                 usedSlotMask |= bit;
             }
@@ -491,15 +485,14 @@ template<typename ColorT>
             if(useFallbackSlotScan){
                 for(usize prior = 0u; prior < index; ++prior){
                     if(usedSlots[prior] == wireBinding.slot){
-                        outError = GpuCommandIrStreamValidationError::InvalidRecord;
-                        return false;
+                        return MakeUnexpected(GpuCommandIrStreamValidationError::InvalidRecord);
                     }
                 }
             }
             usedSlots[index] = wireBinding.slot;
         }
     }
-    return true;
+    return {};
 }
 
 inline constexpr u32 s_AllowedResourceStates = (static_cast<u32>(ResourceStates::ConvertCoopVecMatrixOutput) << 1u) - 1u;
@@ -563,6 +556,7 @@ template<typename SliceT>
         blobSizeBytes == 0u
         || !blobBytes.data()
         || blobOffsetBytes != inOutNextBlobOffset
+        || inOutNextBlobOffset > blobBytes.size()
         || blobSizeBytes > static_cast<u64>(blobBytes.size() - inOutNextBlobOffset)
     )
         return false;
@@ -725,78 +719,66 @@ inline void InitializeStreamCursor(
     return true;
 }
 
-[[nodiscard]] inline b8 ValidateBuiltinWireFields(
+[[nodiscard]] inline Expected<void, GpuCommandIrStreamValidationError::Enum> ValidateBuiltinWireFields(
     const GpuCommandIrWireOpcode::Enum opcode,
     const u8* const recordPtr,
     const BinaryByteView blobBytes,
     const u64 graphGeneration,
-    const DecodedRecordContext& context,
-    usize& inOutNextBlobOffset,
-    GpuCommandIrStreamValidationError::Enum& outError
+    usize& inOutNextBlobOffset
 )noexcept{
-    (void)context;
     if(graphGeneration == 0u){
-        outError = GpuCommandIrStreamValidationError::InvalidRecord;
-        return false;
+        return MakeUnexpected(GpuCommandIrStreamValidationError::InvalidRecord);
     }
     switch(opcode){
     case GpuCommandIrWireOpcode::CopyBuffer:{
         const auto wire = ReadWirePod<GpuCommandIrCopyBufferRecord>(recordPtr);
         if(wire.sourceResourceIndex == Limit<u32>::s_Max || wire.destinationResourceIndex == Limit<u32>::s_Max || wire.dataSizeBytes == 0u){
-            outError = GpuCommandIrStreamValidationError::InvalidRecord;
-            return false;
+            return MakeUnexpected(GpuCommandIrStreamValidationError::InvalidRecord);
         }
-        return true;
+        return {};
     }
     case GpuCommandIrWireOpcode::CopyTexture:{
         const auto wire = ReadWirePod<GpuCommandIrCopyTextureRecord>(recordPtr);
         if(wire.sourceResourceIndex == Limit<u32>::s_Max || wire.destinationResourceIndex == Limit<u32>::s_Max){
-            outError = GpuCommandIrStreamValidationError::InvalidRecord;
-            return false;
+            return MakeUnexpected(GpuCommandIrStreamValidationError::InvalidRecord);
         }
-        return true;
+        return {};
     }
     case GpuCommandIrWireOpcode::ClearBuffer:{
         const auto wire = ReadWirePod<GpuCommandIrClearBufferRecord>(recordPtr);
         if(wire.destinationResourceIndex == Limit<u32>::s_Max){
-            outError = GpuCommandIrStreamValidationError::InvalidRecord;
-            return false;
+            return MakeUnexpected(GpuCommandIrStreamValidationError::InvalidRecord);
         }
-        return true;
+        return {};
     }
     case GpuCommandIrWireOpcode::ClearTexture:{
         const auto wire = ReadWirePod<GpuCommandIrClearTextureRecord>(recordPtr);
         if(wire.destinationResourceIndex == Limit<u32>::s_Max || !ValidateClearTextureWireFields(wire)){
-            outError = GpuCommandIrStreamValidationError::InvalidRecord;
-            return false;
+            return MakeUnexpected(GpuCommandIrStreamValidationError::InvalidRecord);
         }
-        return true;
+        return {};
     }
     case GpuCommandIrWireOpcode::ClearTextureRectUInt:{
         const auto wire = ReadWirePod<GpuCommandIrClearTextureRectUIntRecord>(recordPtr);
         if(wire.destinationResourceIndex == Limit<u32>::s_Max || !ValidateClearTextureRectUIntWireFields(wire)){
-            outError = GpuCommandIrStreamValidationError::InvalidRecord;
-            return false;
+            return MakeUnexpected(GpuCommandIrStreamValidationError::InvalidRecord);
         }
-        return true;
+        return {};
     }
     case GpuCommandIrWireOpcode::UploadBuffer:{
         const auto wire = ReadWirePod<GpuCommandIrUploadBufferRecord>(recordPtr);
         if(wire.destinationResourceIndex == Limit<u32>::s_Max || wire.sourceUploadBlobIndex == Limit<u32>::s_Max || wire.reserved != 0u){
-            outError = GpuCommandIrStreamValidationError::InvalidRecord;
-            return false;
+            return MakeUnexpected(GpuCommandIrStreamValidationError::InvalidRecord);
         }
         usize nextBlobOffset = inOutNextBlobOffset;
         if(!ValidateUploadBlobRange(blobBytes, wire.blobOffsetBytes, wire.blobSizeBytes, nextBlobOffset)){
-            outError = GpuCommandIrStreamValidationError::InvalidBlobRange;
-            return false;
+            return MakeUnexpected(GpuCommandIrStreamValidationError::InvalidBlobRange);
         }
         if(wire.finalState == ResourceStates::Unknown || (wire.finalState & ~s_AllowedResourceStates) != 0u){
-            outError = GpuCommandIrStreamValidationError::InvalidRecord;
-            return false;
+            return MakeUnexpected(GpuCommandIrStreamValidationError::InvalidRecord);
         }
         inOutNextBlobOffset = nextBlobOffset;
-        return true;
+        return {};
     }
     case GpuCommandIrWireOpcode::UploadTexture:{
         const auto wire = ReadWirePod<GpuCommandIrUploadTextureRecord>(recordPtr);
@@ -807,28 +789,24 @@ inline void InitializeStreamCursor(
             || wire.reserved0 != 0u
             || wire.reserved1 != 0u
         ){
-            outError = GpuCommandIrStreamValidationError::InvalidRecord;
-            return false;
+            return MakeUnexpected(GpuCommandIrStreamValidationError::InvalidRecord);
         }
         usize nextBlobOffset = inOutNextBlobOffset;
         if(!ValidateUploadBlobRange(blobBytes, wire.blobOffsetBytes, wire.blobSizeBytes, nextBlobOffset)){
-            outError = GpuCommandIrStreamValidationError::InvalidBlobRange;
-            return false;
+            return MakeUnexpected(GpuCommandIrStreamValidationError::InvalidBlobRange);
         }
         if(
             wire.finalState == ResourceStates::Unknown
             || (wire.finalState & ~s_AllowedResourceStates) != 0u
             || !ValidateUploadTextureSlice(wire.destinationSlice)
         ){
-            outError = GpuCommandIrStreamValidationError::InvalidRecord;
-            return false;
+            return MakeUnexpected(GpuCommandIrStreamValidationError::InvalidRecord);
         }
         inOutNextBlobOffset = nextBlobOffset;
-        return true;
+        return {};
     }
     default:
-        outError = GpuCommandIrStreamValidationError::UnsupportedOpcode;
-        return false;
+        return MakeUnexpected(GpuCommandIrStreamValidationError::UnsupportedOpcode);
     }
 }
 
@@ -967,9 +945,9 @@ private:
         if(!sidecar){
             usize nextBlobOffset = m_state.nextBlobOffset;
             if constexpr(FullWireValidation){
-                GpuCommandIrStreamValidationError::Enum builtinError = GpuCommandIrStreamValidationError::None;
-                if(!ValidateBuiltinWireFields(header.opcode, recordPtr, m_state.blobBytes, m_state.graphGeneration, *decodedContext, nextBlobOffset, builtinError)){
-                    fail(builtinError, recordOffset, m_state.nextRecordIndex);
+                const auto fields = ValidateBuiltinWireFields(header.opcode, recordPtr, m_state.blobBytes, m_state.graphGeneration, nextBlobOffset);
+                if(!fields){
+                    fail(fields.error(), recordOffset, m_state.nextRecordIndex);
                     return WireStepStatus::Error;
                 }
             }
@@ -989,9 +967,9 @@ private:
         case GpuCommandIrWireOpcode::SetGraphicsState:{
             const auto wire = ReadWirePod<GpuCommandIrSetGraphicsStateRecord>(recordPtr);
             if constexpr(FullWireValidation){
-                GpuCommandIrStreamValidationError::Enum fieldError = GpuCommandIrStreamValidationError::None;
-                if(!ValidateSetGraphicsStateWireFields(wire, m_state.blobBytes, m_state.nextBlobOffset, fieldError)){
-                    fail(fieldError, recordOffset, m_state.nextRecordIndex);
+                const auto fields = ValidateSetGraphicsStateWireFields(wire, m_state.blobBytes, m_state.nextBlobOffset);
+                if(!fields){
+                    fail(fields.error(), recordOffset, m_state.nextRecordIndex);
                     return WireStepStatus::Error;
                 }
             }

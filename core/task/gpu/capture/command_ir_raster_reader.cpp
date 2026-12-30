@@ -145,9 +145,9 @@ Expected<GpuCommandIrDecodedRecord, GpuCommandIrStreamReadStatus::Enum> GpuComma
     switch(header.opcode){
     case GpuCommandIrWireOpcode::SetGraphicsState:{
         const GpuCommandIrSetGraphicsStateRecord& record = wireStorage.setGraphicsState;
-        GpuCommandIrStreamValidationError::Enum fieldError = GpuCommandIrStreamValidationError::None;
-        if(!GpuCommandIrDetail::ValidateSetGraphicsStateWireFields(record, m_state.blobBytes, m_state.nextBlobOffset, fieldError)){
-            fail(fieldError, recordOffset, m_state.nextRecordIndex);
+        const auto fields = GpuCommandIrDetail::ValidateSetGraphicsStateWireFields(record, m_state.blobBytes, m_state.nextBlobOffset);
+        if(!fields){
+            fail(fields.error(), recordOffset, m_state.nextRecordIndex);
             return MakeUnexpected(GpuCommandIrStreamReadStatus::Error);
         }
         raster.pipeline = { m_state.graphGeneration, record.pipelineIndex };

@@ -308,15 +308,21 @@ b8 GpuTaskGraphCompiler::analyzeInternal(const GpuTaskGraph::DeclarationReadView
     const f64 topologicalOrderSeconds = VectorDoubleGetX(VectorDoubleAdd(VectorDoubleReplicate(semanticTopologySeconds), VectorDoubleReplicate(DurationInSeconds<f64>(postTopologyTime, finalTopologyBegin))));
     Timer validationCursor = postTopologyTime;
     if(CompilerGraphAccess::HasAcceptedQueueFrontierOrRecoveryTask(graph)){
-        if(!GpuAcceptedQueueFrontierValidator::Validate(graph, outAnalysis.m_schedulingIncomingOffsets, outAnalysis.m_edges, outAnalysis.m_diagnostic))
+        const auto validation = GpuAcceptedQueueFrontierValidator::Validate(graph, outAnalysis.m_schedulingIncomingOffsets, outAnalysis.m_edges);
+        if(!validation){
+            outAnalysis.m_diagnostic = validation.error();
             return false;
+        }
         const Timer afterFrontierValidation = TimerNow();
         validationSeconds = VectorDoubleGetX(VectorDoubleAdd(VectorDoubleReplicate(validationSeconds), VectorDoubleReplicate(DurationInSeconds<f64>(afterFrontierValidation, validationCursor))));
         validationCursor = afterFrontierValidation;
     }
     if(CompilerGraphAccess::PresentEndpoint(graph)){
-        if(!GpuPresentationEndpointValidator::Validate(graph, outAnalysis.m_topologicalOrder, outAnalysis.m_schedulingIncomingOffsets, outAnalysis.m_schedulingIncomingProducers, scratchArena, outAnalysis.m_diagnostic))
+        const auto validation = GpuPresentationEndpointValidator::Validate(graph, outAnalysis.m_topologicalOrder, outAnalysis.m_schedulingIncomingOffsets, outAnalysis.m_schedulingIncomingProducers, scratchArena);
+        if(!validation){
+            outAnalysis.m_diagnostic = validation.error();
             return false;
+        }
         validationSeconds = VectorDoubleGetX(VectorDoubleAdd(VectorDoubleReplicate(validationSeconds), VectorDoubleReplicate(DurationInSeconds<f64>(TimerNow(), validationCursor))));
     }
 

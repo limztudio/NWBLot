@@ -96,6 +96,19 @@ namespace GpuTaskGraphCompilerDetail{
 inline constexpr usize s_BitsPerWord = sizeof(u64) * s_BitsPerByte;
 
 
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[[nodiscard]] inline Unexpected<GpuTaskGraphAnalysisDiagnostic> GraphValidationFailure(
+    const GpuTaskGraphAnalysisStatus::Enum status,
+    const GpuTaskId task,
+    const GpuTaskId relatedTask = {},
+    const GpuGraphResourceId resource = {}
+)noexcept{
+    return MakeUnexpected(GpuTaskGraphAnalysisDiagnostic{ .task = task, .relatedTask = relatedTask, .resource = resource, .resourceVersion = {}, .status = status });
+}
+
+
 struct CompilerGraphAccess{
     [[nodiscard]] static inline const GpuTaskGraph* Graph(const GpuTaskGraph::DeclarationReadView& view)noexcept{
         return view.m_graph;

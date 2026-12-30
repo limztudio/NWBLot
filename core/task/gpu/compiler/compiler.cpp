@@ -267,9 +267,8 @@ b8 GpuTaskGraphCompiler::compile(
         initialAvailabilityExternalDependencyCount = initialAvailabilityDependencies.size();
     }
 
-    GpuTaskGraphAnalysisDiagnostic frontierDiagnostic;
-    if(!GpuTaskGraphFrontierValidator::Validate(graph, compiledPlan, frontierDiagnostic)){
-        outAnalysis.m_diagnostic = frontierDiagnostic;
+    if(const auto frontier = GpuTaskGraphFrontierValidator::Validate(graph, compiledPlan); !frontier){
+        outAnalysis.m_diagnostic = frontier.error();
         outAnalysis.m_valid = false;
         return false;
     }

@@ -34,20 +34,22 @@ struct GpuCpuMappedSpan{
     ConvertFn convert = nullptr;
     b8 isParallel = false;
 
-
-    [[nodiscard]] constexpr b8 valid()const noexcept{ return source.data() != nullptr && convert != nullptr; }
-    [[nodiscard]] constexpr usize size()const noexcept{ return source.size(); }
     [[nodiscard]] static constexpr usize ElementSize()noexcept{
         if constexpr(requires{ typename DstT::__AdhdSlotType; })
             return sizeof(typename DstT::__AdhdSlotType);
         else
             return sizeof(SrcT);
     }
-    [[nodiscard]] constexpr usize size_bytes()const noexcept{ return size() * ElementSize(); }
-    [[nodiscard]] constexpr b8 empty()const noexcept{ return source.empty(); }
+
     [[nodiscard]] DstT operator[](const usize idx)const noexcept{
         return (idx < source.size() && convert != nullptr) ? convert(source[idx], isParallel) : DstT{};
     }
+
+    [[nodiscard]] constexpr b8 valid()const noexcept{ return source.data() != nullptr && convert != nullptr; }
+    [[nodiscard]] constexpr usize size()const noexcept{ return source.size(); }
+
+    [[nodiscard]] constexpr usize size_bytes()const noexcept{ return size() * ElementSize(); }
+    [[nodiscard]] constexpr b8 empty()const noexcept{ return source.empty(); }
     [[nodiscard]] DstT loadUniform(const usize idx)const noexcept{ return (*this)[idx]; }
 };
 

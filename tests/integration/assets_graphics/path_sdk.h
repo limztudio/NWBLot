@@ -24,7 +24,11 @@ public:
         for(const auto unit : units)
             m_text.push_back(static_cast<tchar>(unit));
     }
+
+
+public:
     [[nodiscard]] TStringView view()const noexcept{ return m_text; }
+
 
 private:
     TString<::ArenaBase> m_text;

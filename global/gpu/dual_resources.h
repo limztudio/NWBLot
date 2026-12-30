@@ -33,9 +33,47 @@ concept GpuBorrowedCpuStorage = std::ranges::borrowed_range<StorageT> && require
 
 template<typename GpuHandleT, typename T, typename ReadHandleT = GpuHandleT>
 struct GpuDualResourceBase{
+private:
+    struct OwnerOps{
+        b8 (*canRunCpu)(void*);
+        b8 (*isGpuDirty)(void*);
+        Span<const T> (*snapshot)(const void*);
+        u64 (*pendingUploadBytes)(void*);
+        Span<const T> (*read)(void*);
+        Span<T> (*write)(void*, b8);
+    };
+
+    template<typename OwnerT>
+    inline static constexpr OwnerOps s_OwnerOperations{
+        [](void* ptr){ return static_cast<OwnerT*>(ptr)->canRunCpu(); },
+        [](void* ptr){ return static_cast<OwnerT*>(ptr)->isGpuDirty(); },
+        [](const void* ptr){
+            const auto& values = static_cast<const OwnerT*>(ptr)->readCpu();
+            return Span<const T>(values.data(), values.size());
+        },
+        [](void* ptr){ return static_cast<OwnerT*>(ptr)->pendingUploadBytes(); },
+        [](void* ptr){
+            const auto& values = static_cast<OwnerT*>(ptr)->acquireCpuRead();
+            return Span<const T>(values.data(), values.size());
+        },
+        [](void* ptr, const b8 overwriteAll){
+            auto&& values = static_cast<OwnerT*>(ptr)->acquireCpuWrite(overwriteAll);
+            return Span<T>(values.data(), values.size());
+        },
+    };
+
+
+public:
     GpuHandleT gpu{};
     Span<T> cpu{};
 
+
+private:
+    void* m_owner = nullptr;
+    const OwnerOps* m_ops = nullptr;
+
+
+public:
     constexpr GpuDualResourceBase()noexcept = default;
     constexpr GpuDualResourceBase(const GpuHandleT inGpu, const Span<T> inCpu)noexcept
         : gpu(inGpu)
@@ -45,6 +83,10 @@ struct GpuDualResourceBase{
         : gpu(inGpu)
         , cpu(inCpuData, inCpuSize)
     {}
+
+    [[nodiscard]] const T& operator[](const usize index)const{ return acquireCpuRead()[index]; }
+    [[nodiscard]] T& operator[](const usize index){ return acquireCpuWrite(false)[index]; }
+
     template<typename ContainerT>
     requires (!IsSame_V<RemoveCVRef_T<ContainerT>, Span<T>>)
         && requires(ContainerT& c){ Span<T>(c.data(), c.size()); }
@@ -86,9 +128,6 @@ struct GpuDualResourceBase{
         return m_ops ? m_ops->write(m_owner, overwriteAll) : cpu;
     }
 
-    [[nodiscard]] const T& operator[](const usize index)const{ return acquireCpuRead()[index]; }
-    [[nodiscard]] T& operator[](const usize index){ return acquireCpuWrite(false)[index]; }
-
     template<typename CmdT>
     [[nodiscard]] ReadHandleT acquireGpuRead(CmdT& cmd)const{
         return prepare<false, false>(cmd, false);
@@ -117,35 +156,8 @@ struct GpuDualResourceBase{
         return m_ops ? m_ops->snapshot(m_owner) : Span<const T>(cpu.data(), cpu.size());
     }
 
+
 private:
-    struct OwnerOps{
-        b8 (*canRunCpu)(void*);
-        b8 (*isGpuDirty)(void*);
-        Span<const T> (*snapshot)(const void*);
-        u64 (*pendingUploadBytes)(void*);
-        Span<const T> (*read)(void*);
-        Span<T> (*write)(void*, b8);
-    };
-
-    template<typename OwnerT>
-    inline static constexpr OwnerOps s_OwnerOperations{
-        [](void* ptr){ return static_cast<OwnerT*>(ptr)->canRunCpu(); },
-        [](void* ptr){ return static_cast<OwnerT*>(ptr)->isGpuDirty(); },
-        [](const void* ptr){
-            const auto& values = static_cast<const OwnerT*>(ptr)->readCpu();
-            return Span<const T>(values.data(), values.size());
-        },
-        [](void* ptr){ return static_cast<OwnerT*>(ptr)->pendingUploadBytes(); },
-        [](void* ptr){
-            const auto& values = static_cast<OwnerT*>(ptr)->acquireCpuRead();
-            return Span<const T>(values.data(), values.size());
-        },
-        [](void* ptr, const b8 overwriteAll){
-            auto&& values = static_cast<OwnerT*>(ptr)->acquireCpuWrite(overwriteAll);
-            return Span<T>(values.data(), values.size());
-        },
-    };
-
     template<b8 Graph, b8 Write, typename CmdT>
     [[nodiscard]] auto prepare(CmdT& cmd, const b8 overwriteAll)const{
         using HandleT = std::conditional_t<Write, GpuHandleT, ReadHandleT>;
@@ -175,9 +187,6 @@ private:
         else
             TerminateInvariant();
     }
-
-    void* m_owner = nullptr;
-    const OwnerOps* m_ops = nullptr;
 };
 
 
@@ -233,18 +242,18 @@ public:
     GpuDualCoherenceState(const GpuDualCoherenceState& other)noexcept
         : m_state(other.m_state.load(MemoryOrder::acquire))
     {}
+    GpuDualCoherenceState(GpuDualCoherenceState&& other)noexcept
+        : m_state(other.m_state.load(MemoryOrder::acquire))
+    {}
+
     GpuDualCoherenceState& operator=(const GpuDualCoherenceState& other)noexcept{
         m_state.store(other.m_state.load(MemoryOrder::acquire), MemoryOrder::release);
         return *this;
     }
-    GpuDualCoherenceState(GpuDualCoherenceState&& other)noexcept
-        : m_state(other.m_state.load(MemoryOrder::acquire))
-    {}
     GpuDualCoherenceState& operator=(GpuDualCoherenceState&& other)noexcept{
         m_state.store(other.m_state.load(MemoryOrder::acquire), MemoryOrder::release);
         return *this;
     }
-
 
     [[nodiscard]] b8 isSynced()const noexcept{
         return m_state.load(MemoryOrder::acquire) == static_cast<u8>(Synced);

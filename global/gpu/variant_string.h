@@ -21,10 +21,8 @@ struct GpuVariantString{
     static constexpr usize s_StorageBytes = 512u;
     static constexpr usize s_MaxLength = 509u;
 
-
     char m_storage[s_MaxLength + 1u]{};
     u16 m_size = 0u;
-
 
     constexpr GpuVariantString()noexcept = default;
     constexpr explicit GpuVariantString(const AStringView text)noexcept{
@@ -36,6 +34,13 @@ struct GpuVariantString{
             clear();
     }
 
+    [[nodiscard]] constexpr operator AStringView()const noexcept{
+        return view();
+    }
+
+    [[nodiscard]] constexpr explicit operator b8()const noexcept{
+        return m_size != 0u;
+    }
 
     constexpr void clear()noexcept{
         m_size = 0u;
@@ -70,14 +75,6 @@ struct GpuVariantString{
 
     [[nodiscard]] constexpr AStringView view()const noexcept{
         return AStringView(m_storage, m_size);
-    }
-
-    [[nodiscard]] constexpr operator AStringView()const noexcept{
-        return view();
-    }
-
-    [[nodiscard]] constexpr explicit operator b8()const noexcept{
-        return m_size != 0u;
     }
 
     [[nodiscard]] constexpr const char* c_str()const noexcept{

@@ -26,6 +26,27 @@ struct AdhdSerialFor{
 
 template<typename Kernel>
 class AdhdComputeLaunch final{
+private:
+    template<typename Command>
+    [[nodiscard]] static u32 WaveSize(Command& cmd)noexcept{
+        if constexpr(requires{ cmd.shaderLoadOptions().requiredWaveSize; }){
+            if(const u32 width = cmd.shaderLoadOptions().requiredWaveSize)
+                return width;
+        }
+        else if constexpr(requires{ cmd.shaderLoadOptions().value().requiredWaveSize; }){
+            const auto& options = cmd.shaderLoadOptions();
+            if(options.has_value() && options.value().requiredWaveSize)
+                return options.value().requiredWaveSize;
+        }
+        if constexpr(requires{ cmd.graphics().getDevice().getWaveLaneCounts(); }){
+            const auto lanes = cmd.graphics().getDevice().getWaveLaneCounts();
+            if(lanes.minWaveLaneCount == lanes.maxWaveLaneCount)
+                return lanes.minWaveLaneCount;
+        }
+        return 0u;
+    }
+
+
 public:
     template<typename Command>
     explicit AdhdComputeLaunch(Command& cmd)noexcept{
@@ -81,26 +102,8 @@ public:
         }
     }
 
-private:
-    template<typename Command>
-    [[nodiscard]] static u32 WaveSize(Command& cmd)noexcept{
-        if constexpr(requires{ cmd.shaderLoadOptions().requiredWaveSize; }){
-            if(const u32 width = cmd.shaderLoadOptions().requiredWaveSize)
-                return width;
-        }
-        else if constexpr(requires{ cmd.shaderLoadOptions().value().requiredWaveSize; }){
-            const auto& options = cmd.shaderLoadOptions();
-            if(options.has_value() && options.value().requiredWaveSize)
-                return options.value().requiredWaveSize;
-        }
-        if constexpr(requires{ cmd.graphics().getDevice().getWaveLaneCounts(); }){
-            const auto lanes = cmd.graphics().getDevice().getWaveLaneCounts();
-            if(lanes.minWaveLaneCount == lanes.maxWaveLaneCount)
-                return lanes.minWaveLaneCount;
-        }
-        return 0u;
-    }
 
+private:
     u32 m_waveSize = 0u;
     b8 m_cpuAllowed = true;
     b8 m_requiresCpu = false;
@@ -162,12 +165,16 @@ public:
         : m_scope(scope)
     {}
     AdhdGpuComputeScopeAutoFlushGuard(const AdhdGpuComputeScopeAutoFlushGuard&) = delete;
-    AdhdGpuComputeScopeAutoFlushGuard& operator=(const AdhdGpuComputeScopeAutoFlushGuard&) = delete;
     ~AdhdGpuComputeScopeAutoFlushGuard()noexcept{
         if(m_scope.hasUnsubmittedTasks() && !m_scope.flushAsync()){
             FOUNDATION_ASSERT_MSG(false, FOUNDATION_TEXT("AdhdGpuComputeScopeAutoFlushGuard: flushAsync failed"));
         }
     }
+
+
+public:
+    AdhdGpuComputeScopeAutoFlushGuard& operator=(const AdhdGpuComputeScopeAutoFlushGuard&) = delete;
+
 
 private:
     ScopeT& m_scope;

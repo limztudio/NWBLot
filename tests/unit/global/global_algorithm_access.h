@@ -77,8 +77,10 @@ struct ThrowingAssignment{
 struct SmallSequence{
     Array<ThrowingAssignment, 3u> entries{};
     usize count = 3u;
-    [[nodiscard]] usize size()const noexcept{ return count; }
+
     ThrowingAssignment& operator[](const usize index)noexcept{ return entries[index]; }
+
+    [[nodiscard]] usize size()const noexcept{ return count; }
     void resize(const usize value)noexcept{ count = value; }
 };
 
@@ -89,18 +91,22 @@ struct ThrowingComparison{
 
 struct ThrowingIndexSequence{
     StableDedupValue value{};
-    [[nodiscard]] usize size()const noexcept{ return 1u; }
+
     StableDedupValue& operator[](usize&){ throw RuntimeException("lvalue index failure"); }
     StableDedupValue& operator[](usize&&)noexcept{ return value; }
+
+    [[nodiscard]] usize size()const noexcept{ return 1u; }
     void resize(usize&)noexcept{}
     void resize(usize&&)noexcept{}
 };
 
 struct ThrowingResizeSequence{
     StableDedupValue value{};
-    [[nodiscard]] usize size()const noexcept{ return 0u; }
+
     StableDedupValue& operator[](usize&)noexcept{ return value; }
     StableDedupValue& operator[](usize&&)noexcept{ return value; }
+
+    [[nodiscard]] usize size()const noexcept{ return 0u; }
     void resize(usize&){ throw RuntimeException("lvalue resize failure"); }
     void resize(usize&&)noexcept{}
 };

@@ -18,6 +18,22 @@
 
 
 class PosixSignalEvent final : NoCopy{
+private:
+    static inline volatile SignalAtomic s_Write = -1;
+
+
+private:
+    static void Notify(int)noexcept{
+        const int saved = errno;
+        const int fd = s_Write;
+        if(fd >= 0){
+            const u8 byte = 1u;
+            while(::write(fd, &byte, sizeof(byte)) < 0 && errno == EINTR){}
+        }
+        errno = saved;
+    }
+
+
 public:
     ~PosixSignalEvent()noexcept{
         if(m_read < 0)
@@ -32,6 +48,8 @@ public:
         ::close(fd);
     }
 
+
+public:
     [[nodiscard]] b8 listen(const ProcessSignal::Enum first, const ProcessSignal::Enum second)noexcept{
         if(m_read >= 0 || s_Write >= 0)
             return false;
@@ -66,19 +84,6 @@ public:
 
 
 private:
-    static void Notify(int)noexcept{
-        const int saved = errno;
-        const int fd = s_Write;
-        if(fd >= 0){
-            const u8 byte = 1u;
-            while(::write(fd, &byte, sizeof(byte)) < 0 && errno == EINTR){}
-        }
-        errno = saved;
-    }
-
-
-private:
-    static inline volatile SignalAtomic s_Write = -1;
     struct sigaction m_previousFirst{};
     struct sigaction m_previousSecond{};
     int m_read = -1;

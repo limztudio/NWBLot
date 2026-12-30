@@ -22,6 +22,35 @@ struct GpuCpuTextureCube{
     u32 rowPitchTexels = 0u;
     u32 faceStrideTexels = 0u;
 
+    template<typename DirT>
+    static void ProjectDirection(const DirT& dir, u32& outFace, Float2U& outUv)noexcept{
+        const f32 x = static_cast<f32>(dir.x);
+        const f32 y = static_cast<f32>(dir.y);
+        const f32 z = static_cast<f32>(dir.z);
+        const f32 ax = Abs(x);
+        const f32 ay = Abs(y);
+        const f32 az = Abs(z);
+        f32 ma = 1.0f;
+        f32 sc = 0.0f;
+        f32 tc = 0.0f;
+        if(ax >= ay && ax >= az){
+            ma = ax > 0.0f ? ax : 1.0f;
+            if(x >= 0.0f){ outFace = 0u; sc = -z; tc = -y; }
+            else         { outFace = 1u; sc =  z; tc = -y; }
+        }
+        else if(ay >= az){
+            ma = ay > 0.0f ? ay : 1.0f;
+            if(y >= 0.0f){ outFace = 2u; sc =  x; tc =  z; }
+            else         { outFace = 3u; sc =  x; tc = -z; }
+        }
+        else{
+            ma = az > 0.0f ? az : 1.0f;
+            if(z >= 0.0f){ outFace = 4u; sc =  x; tc = -y; }
+            else         { outFace = 5u; sc = -x; tc = -y; }
+        }
+        const f32 inv2Ma = 0.5f / ma;
+        outUv = Float2U(sc * inv2Ma + 0.5f, tc * inv2Ma + 0.5f);
+    }
 
     constexpr GpuCpuTextureCube()noexcept = default;
     constexpr GpuCpuTextureCube(const Span<T> inTexels, const u32 inFaceSize, const u32 inRowPitchTexels = 0u, const u32 inFaceStrideTexels = 0u, const Span<const GpuCpuTextureMipLevel> inMips = {})noexcept
@@ -38,6 +67,7 @@ struct GpuCpuTextureCube{
         , rowPitchTexels(inRowPitchTexels != 0u ? inRowPitchTexels : inFaceSize)
         , faceStrideTexels(GpuSpanDetail::ComputeDefaultSlicePitchTexels(inFaceSize, inFaceSize, inRowPitchTexels, inFaceStrideTexels))
     {}
+
     template<typename ContainerT>
     requires (!IsSame_V<RemoveCVRef_T<ContainerT>, Span<T>>)
         && (!IsSame_V<RemoveCVRef_T<ContainerT>, GpuCpuTextureCube<ValueT>>)
@@ -106,35 +136,6 @@ struct GpuCpuTextureCube{
             return GpuCpuTexture2D<T>{};
         const usize faceSpanCount = Min<usize>(static_cast<usize>(faceStrideTexels), texels.size() - offset);
         return GpuCpuTexture2D<T>(Span<T>(texels.data() + offset, faceSpanCount), faceSize, faceSize, rowPitchTexels);
-    }
-    template<typename DirT>
-    static void ProjectDirection(const DirT& dir, u32& outFace, Float2U& outUv)noexcept{
-        const f32 x = static_cast<f32>(dir.x);
-        const f32 y = static_cast<f32>(dir.y);
-        const f32 z = static_cast<f32>(dir.z);
-        const f32 ax = Abs(x);
-        const f32 ay = Abs(y);
-        const f32 az = Abs(z);
-        f32 ma = 1.0f;
-        f32 sc = 0.0f;
-        f32 tc = 0.0f;
-        if(ax >= ay && ax >= az){
-            ma = ax > 0.0f ? ax : 1.0f;
-            if(x >= 0.0f){ outFace = 0u; sc = -z; tc = -y; }
-            else         { outFace = 1u; sc =  z; tc = -y; }
-        }
-        else if(ay >= az){
-            ma = ay > 0.0f ? ay : 1.0f;
-            if(y >= 0.0f){ outFace = 2u; sc =  x; tc =  z; }
-            else         { outFace = 3u; sc =  x; tc = -z; }
-        }
-        else{
-            ma = az > 0.0f ? az : 1.0f;
-            if(z >= 0.0f){ outFace = 4u; sc =  x; tc = -y; }
-            else         { outFace = 5u; sc = -x; tc = -y; }
-        }
-        const f32 inv2Ma = 0.5f / ma;
-        outUv = Float2U(sc * inv2Ma + 0.5f, tc * inv2Ma + 0.5f);
     }
 
     template<typename DirT>

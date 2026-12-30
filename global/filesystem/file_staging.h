@@ -104,13 +104,14 @@ struct StagedFilePairResult{
     Array<ErrorCode, s_StagedFilePairCount> backupCleanupErrors = {};
     Array<b8, s_StagedFilePairCount> backupCleanupMissing = {};
 
+    [[nodiscard]] constexpr explicit operator bool()const noexcept{
+        return succeeded();
+    }
+
 
 public:
     [[nodiscard]] constexpr b8 succeeded()const noexcept{
         return failureStage == StagedFilePairFailureStage::None;
-    }
-    [[nodiscard]] constexpr explicit operator bool()const noexcept{
-        return succeeded();
     }
 };
 

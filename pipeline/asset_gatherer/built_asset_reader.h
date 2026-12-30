@@ -24,6 +24,8 @@ public:
     explicit BuiltAssetReader(AssetCookWorkspace& workspace)
         : m_workspace(workspace), m_source(workspace.arena), m_builtEntries(workspace.arena){}
 
+
+public:
     template<typename A>
     [[nodiscard]] Expected<usize> readBuiltAsset(const ::Path<A>& file){
         const auto payloads = Core::Assets::BuiltAssetDetail::ReadBuiltAsset(Path(m_workspace.arena, file), m_source, m_workspace.scratch);
@@ -38,6 +40,7 @@ public:
     [[nodiscard]] Span<const u8> sourceBytes(const usize offset, const usize size)const{
         return Span<const u8>(m_source).subspan(offset, size);
     }
+
 
 private:
     AssetCookWorkspace& m_workspace;

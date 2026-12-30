@@ -26,6 +26,7 @@ public:
     virtual void enqueue(const Core::Common::LogString& text, const Core::Common::LogType::Enum type = Core::Common::LogType::Info)override final{ recordText(text, type); }
     virtual void receive(AStringView text, Core::Common::LogType::Enum type) = 0;
 
+
 private:
     void recordText(const TStringView text, const Core::Common::LogType::Enum type){
 #if defined(FOUNDATION_UNICODE)
@@ -35,6 +36,9 @@ private:
         receive(text, type);
 #endif
     }
+
+
+private:
     Core::Common::LogArena m_arena{Name("tests/common/capturing_logger")};
 };
 

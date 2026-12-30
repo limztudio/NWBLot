@@ -23,6 +23,8 @@ class ByteStorage final : NoCopy{
 public:
     ~ByteStorage()noexcept{ CoreFree(m_bytes); }
 
+
+public:
     [[nodiscard]] usize capacity()const noexcept{ return m_capacity; }
     [[nodiscard]] b8 reserve(const usize count)noexcept{
         if(count <= m_capacity)

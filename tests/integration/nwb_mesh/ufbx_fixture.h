@@ -34,7 +34,11 @@ public:
         m_cluster.geometry_to_bone = transform;
         m_skin.clusters = {&m_clusterPointer, 1u};
     }
+
+
+public:
     [[nodiscard]] Bindings::Ufbx::Skin view()const noexcept{ return {&m_skin}; }
+
 
 private:
     ufbx_skin_cluster m_cluster{};

@@ -18,6 +18,7 @@ namespace GpuSpanDetail{
     template<typename WaveMask, u32 GroupLanes>
     struct CpuLaneTaskStorage final{
         static constexpr u32 s_InlineCap = 1024u;
+
         CpuLaneTask<WaveMask> inlineTasks[(GroupLanes <= s_InlineCap) ? GroupLanes : 1u]{};
         CpuLaneTask<WaveMask>* heapTasks = nullptr;
 
@@ -27,16 +28,18 @@ namespace GpuSpanDetail{
         }
         ~CpuLaneTaskStorage()noexcept{ delete[] heapTasks; }
         CpuLaneTaskStorage(const CpuLaneTaskStorage&) = delete;
+
         CpuLaneTaskStorage& operator=(const CpuLaneTaskStorage&) = delete;
+
+        [[nodiscard]] CpuLaneTask<WaveMask>& operator[](const u32 idx)noexcept{
+            return data()[idx];
+        }
 
         [[nodiscard]] CpuLaneTask<WaveMask>* data()noexcept{
             if constexpr(GroupLanes > s_InlineCap)
                 return heapTasks;
             else
                 return inlineTasks;
-        }
-        [[nodiscard]] CpuLaneTask<WaveMask>& operator[](const u32 idx)noexcept{
-            return data()[idx];
         }
     };
 

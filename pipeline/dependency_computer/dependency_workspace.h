@@ -23,6 +23,9 @@ namespace Pipeline{
 class CookDependencyAccess final : NoCopy{
 public:
     explicit CookDependencyAccess(AssetCookWorkspace& workspace) : m_workspace(workspace), registry(workspace.arena){}
+
+
+public:
     [[nodiscard]] b8 registerTypes(){ return Core::Assets::RegisterAutoCollectedCookDependencyTypes(registry, m_workspace.scratch); }
 
     [[nodiscard]] Expected<Core::Metascript::Document> read(const Core::Assets::DiscoveredNwbFile& file, const AStringView prefix)const{
@@ -68,7 +71,12 @@ public:
         class Collector final : public Core::Assets::ICookDependencyCollector{
         public:
             explicit Collector(Visit& callback) : m_callback(callback){}
+
+
+        public:
             [[nodiscard]] virtual b8 addAssetDependency(const Name& dependency, const Name& expectedType)override{ return m_callback(dependency, expectedType); }
+
+
         private:
             Visit& m_callback;
         };
@@ -83,8 +91,11 @@ public:
         return registry.matchesAssetType(actualType, expectedType, resolvedPaths.logicRoots);
     }
 
+
 private:
     AssetCookWorkspace& m_workspace;
+
+
 public:
     Core::Assets::CookDependencyRegistry registry;
 };

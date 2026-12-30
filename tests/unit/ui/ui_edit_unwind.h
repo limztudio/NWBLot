@@ -22,12 +22,6 @@ namespace Tests::UiEditUnwind{
 
 
 struct CapturedEditModelState{
-    explicit CapturedEditModelState(::ArenaBase& arena)
-        : text(arena)
-        , boundaries(arena)
-        , preedit(arena)
-    {}
-
     AString<::ArenaBase> text;
     Vector<usize, ::ArenaBase> boundaries;
     AString<::ArenaBase> preedit;
@@ -47,6 +41,12 @@ struct CapturedEditModelState{
     b8 canRedo = false;
     b8 hasSelection = false;
     b8 compositionActive = false;
+
+    explicit CapturedEditModelState(::ArenaBase& arena)
+        : text(arena)
+        , boundaries(arena)
+        , preedit(arena)
+    {}
 };
 
 [[nodiscard]] inline CapturedEditModelState CaptureState(::ArenaBase& arena, const Impl::Ui::EditModel& model){

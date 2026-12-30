@@ -28,6 +28,9 @@ namespace Tests::OsSdk{
 class DisplayConnection final : NoCopy{
 public:
     ~DisplayConnection()noexcept{ if(m_display) XCloseDisplay(m_display); }
+
+
+public:
     b8 open(){ m_display = XOpenDisplay(nullptr); return m_display != nullptr; }
     int close(){ auto* value = m_display; m_display = nullptr; return XCloseDisplay(value); }
     b8 valid()const noexcept{ return m_display != nullptr; }
@@ -42,6 +45,7 @@ public:
     void sync()const{ XSync(m_display, False); }
     void setOwner(const Atom atom, const Window window, const Time time){ XSetSelectionOwner(m_display, atom, window, time); }
     Window owner(const Atom atom)const{ return XGetSelectionOwner(m_display, atom); }
+
 
 private:
     Display* m_display = nullptr;

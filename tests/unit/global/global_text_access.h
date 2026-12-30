@@ -88,10 +88,12 @@ public:
 struct PointerFallbackProbe{
     usize length = 0u;
     u32 selected = 0u;
-    [[nodiscard]] usize size()const noexcept{ return length; }
+
     PointerFallbackProbe& operator+=(char)noexcept{ ++length; return *this; }
     PointerFallbackProbe& operator+=(const char*&&)noexcept{ selected = 1u; ++length; return *this; }
     PointerFallbackProbe& operator+=(const char* const&){ selected = 2u; ++length; return *this; }
+
+    [[nodiscard]] usize size()const noexcept{ return length; }
 };
 
 using DecimalDigits = Array<char, s_UsizeDecimalDigitCount>;

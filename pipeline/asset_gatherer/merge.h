@@ -24,9 +24,12 @@ public:
     GatherMergeCallback() = default;
     GatherMergeCallback(Core::Assets::AssetGatherMergeFunction fn)noexcept : m_function(fn){}
 
+
+public:
     [[nodiscard]] b8 apply(const Name path, const Span<const u8> bytes, AssetCookWorkspace& workspace, Core::Assets::AssetBytes& existing)const{
         return m_function && m_function(path, bytes, workspace.scratch, existing);
     }
+
 
 private:
     Core::Assets::AssetGatherMergeFunction m_function = nullptr;

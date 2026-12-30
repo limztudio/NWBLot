@@ -31,8 +31,12 @@ template<typename T>
 template<typename T>
 class StorageSnapshot{
 public:
-    void capture(const T& value)noexcept{ FOUNDATION_MEMCPY(m_bytes.data(), m_bytes.size(), AddressOf(value), sizeof(T)); }
     [[nodiscard]] u8 operator[](const usize index)const noexcept{ return m_bytes[index]; }
+
+
+public:
+    void capture(const T& value)noexcept{ FOUNDATION_MEMCPY(m_bytes.data(), m_bytes.size(), AddressOf(value), sizeof(T)); }
+
 
 private:
     Array<u8, sizeof(T)> m_bytes{};

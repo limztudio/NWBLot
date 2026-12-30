@@ -353,16 +353,6 @@ namespace GpuSpanDetail{
 
 
     private:
-        [[nodiscard]] constexpr const Derived& self()const noexcept{ return *static_cast<const Derived*>(this); }
-
-        template<typename CoordT>
-        [[nodiscard]] constexpr T* resolveTexelPtr(const CoordT& coord)const noexcept{
-            if(!self().valid())
-                return nullptr;
-            const usize idx = self().indexOfCoord(coord);
-            return (idx < self().texels.size()) ? (self().texels.data() + idx) : nullptr;
-        }
-
         [[nodiscard]] static T& FallbackTexel()noexcept{
             thread_local ValueT s_Fallback{};
             s_Fallback = ValueT{};
@@ -378,6 +368,20 @@ namespace GpuSpanDetail{
             return FallbackTexel();
         }
 
+
+    private:
+        [[nodiscard]] constexpr const Derived& self()const noexcept{ return *static_cast<const Derived*>(this); }
+
+        template<typename CoordT>
+        [[nodiscard]] constexpr T* resolveTexelPtr(const CoordT& coord)const noexcept{
+            if(!self().valid())
+                return nullptr;
+            const usize idx = self().indexOfCoord(coord);
+            return (idx < self().texels.size()) ? (self().texels.data() + idx) : nullptr;
+        }
+
+
+    public:
         template<typename CoordT>
         [[nodiscard]] constexpr ValueT load(const CoordT& coord)const noexcept{
             if(T* const p = resolveTexelPtr(coord))

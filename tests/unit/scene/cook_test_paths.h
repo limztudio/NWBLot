@@ -90,6 +90,15 @@ struct TestSceneExternalSourceContext{
     b8 parseOk = false;
     Core::Assets::CookExternalSourceCollectContext context;
 
+    [[nodiscard]] static const Core::Metascript::Document* EnsureParsedDocument(void* const user){
+        auto* const self = static_cast<TestSceneExternalSourceContext*>(user);
+        if(!self->parseAttempted){
+            self->parseAttempted = true;
+            self->parseOk = self->doc.parse(AStringView(self->metaText.data(), self->metaText.size()));
+        }
+        return self->parseOk ? &self->doc : nullptr;
+    }
+
     TestSceneExternalSourceContext(const AStringView scriptText, const Core::Assets::ResolvedCookPaths& paths)
         : metaText(scriptText, arena)
         , context{
@@ -104,15 +113,6 @@ struct TestSceneExternalSourceContext{
             this
         }
     {}
-
-    [[nodiscard]] static const Core::Metascript::Document* EnsureParsedDocument(void* const user){
-        auto* const self = static_cast<TestSceneExternalSourceContext*>(user);
-        if(!self->parseAttempted){
-            self->parseAttempted = true;
-            self->parseOk = self->doc.parse(AStringView(self->metaText.data(), self->metaText.size()));
-        }
-        return self->parseOk ? &self->doc : nullptr;
-    }
 };
 
 

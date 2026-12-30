@@ -118,29 +118,11 @@ namespace GpuSpanDetail{
 
     struct CpuWaveKey final{
         static constexpr u32 s_MaxDepth = 24u;
+
         u32 entries[s_MaxDepth]{};
         u8 depth = 0u;
         u32 overflowDepth = 0u;
         u64 overflowHash = s_Fnv64OffsetBasis;
-
-        void reset()noexcept{
-            depth = 0u;
-            overflowDepth = 0u;
-            overflowHash = s_Fnv64OffsetBasis;
-        }
-
-        [[nodiscard]] CpuWaveKey withSite(const u32 siteId)const noexcept{
-            CpuWaveKey k = *this;
-            if(k.depth < s_MaxDepth && k.overflowDepth == 0u){
-                k.entries[k.depth] = siteId;
-                ++k.depth;
-            }
-            else{
-                ++k.overflowDepth;
-                k.overflowHash = UpdateFnv64U32LittleEndian(k.overflowHash, siteId);
-            }
-            return k;
-        }
 
         [[nodiscard]] bool operator==(const CpuWaveKey& rhs)const noexcept{
             if(depth != rhs.depth || overflowDepth != rhs.overflowDepth || overflowHash != rhs.overflowHash)
@@ -163,6 +145,25 @@ namespace GpuSpanDetail{
             if(overflowDepth != rhs.overflowDepth)
                 return overflowDepth < rhs.overflowDepth;
             return overflowHash < rhs.overflowHash;
+        }
+
+        void reset()noexcept{
+            depth = 0u;
+            overflowDepth = 0u;
+            overflowHash = s_Fnv64OffsetBasis;
+        }
+
+        [[nodiscard]] CpuWaveKey withSite(const u32 siteId)const noexcept{
+            CpuWaveKey k = *this;
+            if(k.depth < s_MaxDepth && k.overflowDepth == 0u){
+                k.entries[k.depth] = siteId;
+                ++k.depth;
+            }
+            else{
+                ++k.overflowDepth;
+                k.overflowHash = UpdateFnv64U32LittleEndian(k.overflowHash, siteId);
+            }
+            return k;
         }
     };
 
@@ -239,6 +240,10 @@ namespace GpuSpanDetail{
             key.overflowDepth = prevOverflowDepth;
             key.overflowHash = prevOverflowHash;
         }
+        CpuWaveLoopGuard(const CpuWaveLoopGuard&) = delete;
+
+        CpuWaveLoopGuard& operator=(const CpuWaveLoopGuard&) = delete;
+
         [[nodiscard]] b8 advanceAndContinue()noexcept{
             if(hasEntryIter)
                 ++key.entries[iterIndex];
@@ -248,8 +253,6 @@ namespace GpuSpanDetail{
             }
             return true;
         }
-        CpuWaveLoopGuard(const CpuWaveLoopGuard&) = delete;
-        CpuWaveLoopGuard& operator=(const CpuWaveLoopGuard&) = delete;
     };
 
     template<typename WaveMask>
@@ -319,9 +322,13 @@ namespace GpuSpanDetail{
         };
 
         ::std::coroutine_handle<promise_type> handle{};
+
         constexpr CpuLaneTask()noexcept = default;
         explicit CpuLaneTask(::std::coroutine_handle<promise_type> h)noexcept : handle(h){}
         CpuLaneTask(CpuLaneTask&& o)noexcept : handle(o.handle){ o.handle = {}; }
+        CpuLaneTask(const CpuLaneTask&) = delete;
+        ~CpuLaneTask()noexcept{ if(handle) handle.destroy(); }
+
         CpuLaneTask& operator=(CpuLaneTask&& o)noexcept{
             if(this != &o){
                 if(handle) handle.destroy();
@@ -330,9 +337,7 @@ namespace GpuSpanDetail{
             }
             return *this;
         }
-        CpuLaneTask(const CpuLaneTask&) = delete;
         CpuLaneTask& operator=(const CpuLaneTask&) = delete;
-        ~CpuLaneTask()noexcept{ if(handle) handle.destroy(); }
 
         [[nodiscard]] CpuActiveCoro<WaveMask> activeCoro()const noexcept{
             return MakeActiveCoro<WaveMask>(handle);
@@ -365,9 +370,13 @@ namespace GpuSpanDetail{
     template<typename PromiseT, typename WaveMask>
     struct CpuHelperTaskBase{
         ::std::coroutine_handle<PromiseT> handle{};
+
         constexpr CpuHelperTaskBase()noexcept = default;
         explicit CpuHelperTaskBase(::std::coroutine_handle<PromiseT> h)noexcept : handle(h){}
         CpuHelperTaskBase(CpuHelperTaskBase&& o)noexcept : handle(o.handle){ o.handle = {}; }
+        CpuHelperTaskBase(const CpuHelperTaskBase&) = delete;
+        ~CpuHelperTaskBase()noexcept{ if(handle) handle.destroy(); }
+
         CpuHelperTaskBase& operator=(CpuHelperTaskBase&& o)noexcept{
             if(this != &o){
                 if(handle) handle.destroy();
@@ -376,9 +385,7 @@ namespace GpuSpanDetail{
             }
             return *this;
         }
-        CpuHelperTaskBase(const CpuHelperTaskBase&) = delete;
         CpuHelperTaskBase& operator=(const CpuHelperTaskBase&) = delete;
-        ~CpuHelperTaskBase()noexcept{ if(handle) handle.destroy(); }
 
         bool await_ready()const noexcept{ return false; }
         template<typename CallerPromiseT>

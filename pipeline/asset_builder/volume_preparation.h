@@ -28,6 +28,8 @@ public:
         : m_workspace(workspace), m_catalog(catalog), m_parsed(workspace.arena), m_configuration(workspace.arena), m_writers(workspace.arena), m_seen(workspace.scratch),
           m_context{workspace.arena, catalog.paths, m_configuration, m_parsed, plannedFileCount, m_writers, workspace.scratch}{}
 
+
+public:
     [[nodiscard]] b8 registerEntryTypes(){ return Core::Assets::RegisterAutoCollectedCookEntryTypes(m_parsed.entryRegistry, m_workspace.scratch); }
     [[nodiscard]] b8 parse(Core::CpuTaskScheduler& scheduler){
         const b8 allowEmptyMetadata = !m_catalog.paths.shaderSources.empty();
@@ -70,7 +72,10 @@ public:
         return Core::Assets::BuiltAssetDetail::WriteBuiltAssets(output, m_parsed.fileCacheRecords, volume.manifest, m_workspace.scratch);
     }
 
+
+public:
     u64 plannedFileCount = 0u;
+
 
 private:
     AssetCookWorkspace& m_workspace;

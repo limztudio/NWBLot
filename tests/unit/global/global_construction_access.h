@@ -469,9 +469,12 @@ using ArrayRebinding = OwnerRebinding<ArrayProbeOwner<S, Empty>>;
 
 template<typename S, bool Empty>
 class ReentryArrayStorage final : NoCopy{
+private:
     using Arena = Underlying<S>;
     using Owner = ArrayProbeOwner<S, Empty>;
     using Deleter = ArrayCleanup<S, Empty>;
+
+
 public:
     ReentryArrayStorage(S& storage, usize count)
         : m_arena(storage.arena), m_count(count), m_memory(m_arena.template allocate<ArrayReentryProbe>(count))
@@ -479,6 +482,9 @@ public:
         if(m_memory)
             m_unowned.emplace(m_arena, count, MakeNotNull(m_memory), m_elements);
     }
+
+
+public:
     [[nodiscard]] bool available()const noexcept{ return m_memory != nullptr; }
     [[nodiscard]] Owner constructOne(usize& destroyed){
         m_elements = ::new(static_cast<void*>(m_memory)) ArrayReentryProbe[1u]{ ArrayReentryProbe(destroyed) };
@@ -488,6 +494,7 @@ public:
         m_elements = ::new(static_cast<void*>(m_memory)) ArrayReentryProbe[2u]{ ArrayReentryProbe(destroyed, &binding.callback), ArrayReentryProbe(destroyed) };
         return take();
     }
+
 
 private:
     [[nodiscard]] Owner take(){
@@ -499,6 +506,9 @@ private:
             return owner;
         }
     }
+
+
+private:
     Arena& m_arena;
     usize m_count;
     ArrayReentryProbe* m_memory;

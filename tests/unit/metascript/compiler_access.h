@@ -260,6 +260,9 @@ inline void SetConstantType(CompilerApi::TemplateParamDecl& parameter, CompilerA
 class MacroMap : public MetaApi::Preprocessor::MacroMap{
 public:
     explicit MacroMap(MetaApi::MetaArena& arena) : MetaApi::Preprocessor::MacroMap(0u, TransparentStringHash<MetaApi::MString>(), TransparentStringEqual<MetaApi::MString>(), arena){}
+
+
+public:
     void store(MetaApi::MString& key, MetaApi::PreprocessorMacro& macro){ insert_or_assign(Move(key), Move(macro)); }
     [[nodiscard]] Optional<NotNull<MetaApi::PreprocessorMacro*>> borrow(MetaApi::MStringView name){
         auto entry = find(name);

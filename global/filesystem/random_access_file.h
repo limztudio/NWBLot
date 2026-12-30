@@ -22,10 +22,16 @@ public:
 #if defined(FOUNDATION_PLATFORM_WINDOWS)
     using Handle = HANDLE;
     using Offset = LONGLONG;
-    static inline const Handle s_InvalidHandle = INVALID_HANDLE_VALUE;
 #else
     using Handle = int;
     using Offset = off_t;
+#endif
+
+
+public:
+#if defined(FOUNDATION_PLATFORM_WINDOWS)
+    static inline const Handle s_InvalidHandle = INVALID_HANDLE_VALUE;
+#else
     static constexpr Handle s_InvalidHandle = -1;
 #endif
 
@@ -37,6 +43,8 @@ public:
     {}
     ~RandomAccessFile()noexcept{ closeForCleanup(); }
 
+
+public:
     RandomAccessFile& operator=(RandomAccessFile&& other)noexcept{
         if(this != &other){
             closeForCleanup();
@@ -45,6 +53,8 @@ public:
         return *this;
     }
 
+
+public:
     [[nodiscard]] b8 isOpen()const noexcept{ return m_handle != s_InvalidHandle; }
     [[nodiscard]] Handle nativeHandle()const noexcept{ return m_handle; }
 
@@ -174,6 +184,8 @@ public:
     {}
     ~ReadOnlyFileMapping()noexcept{ close(); }
 
+
+public:
     ReadOnlyFileMapping& operator=(ReadOnlyFileMapping&& other)noexcept{
         if(this != &other){
             close();
@@ -182,6 +194,8 @@ public:
         return *this;
     }
 
+
+public:
     [[nodiscard]] Span<const u8> bytes()const noexcept{ return m_bytes; }
 
     template<typename ArenaT>

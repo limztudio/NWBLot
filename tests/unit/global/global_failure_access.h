@@ -36,21 +36,26 @@ public:
 [[nodiscard]] FOUNDATION_INLINE ThrowingByteSizeComparison operator>(const usize, const ThrowingByteSize)noexcept{ return {}; }
 
 struct ThrowingByteContainer{
-    [[nodiscard]] usize size()const noexcept{ return 4u; }
     u8& operator[](usize){ throw RuntimeException("byte assignment failure"); }
+
+    [[nodiscard]] usize size()const noexcept{ return 4u; }
 };
 
 struct ThrowingLvalueByteContainer{
     u8 byte = 0u;
-    [[nodiscard]] usize size()const noexcept{ return 4u; }
+
     u8& operator[](const usize&){ throw RuntimeException("lvalue byte index failure"); }
     u8& operator[](usize&&)noexcept{ return byte; }
+
+    [[nodiscard]] usize size()const noexcept{ return 4u; }
 };
 
 struct ThrowingSizeByteContainer{
     u8 byte = 0u;
-    [[nodiscard]] ThrowingByteSize size()const noexcept{ return {}; }
+
     u8& operator[](usize)noexcept{ return byte; }
+
+    [[nodiscard]] ThrowingByteSize size()const noexcept{ return {}; }
 };
 
 };
@@ -293,11 +298,14 @@ public:
 };
 
 struct FixedVectorCopyOnly{
-public:
     u32* live = nullptr;
+
     FixedVectorCopyOnly()noexcept = default;
     explicit FixedVectorCopyOnly(u32& count)noexcept : live(&count){ ++*live; }
     FixedVectorCopyOnly(const FixedVectorCopyOnly& other)noexcept : live(other.live){ if(live) ++*live; }
+    FixedVectorCopyOnly(FixedVectorCopyOnly&&) = delete;
+    ~FixedVectorCopyOnly()noexcept{ if(live) --*live; }
+
     FixedVectorCopyOnly& operator=(const FixedVectorCopyOnly& other)noexcept{
         if(other.live)
             ++*other.live;
@@ -306,9 +314,7 @@ public:
         live = other.live;
         return *this;
     }
-    FixedVectorCopyOnly(FixedVectorCopyOnly&&) = delete;
     FixedVectorCopyOnly& operator=(FixedVectorCopyOnly&&) = delete;
-    ~FixedVectorCopyOnly()noexcept{ if(live) --*live; }
 };
 
 struct FixedVectorNoDefault{

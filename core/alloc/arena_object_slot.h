@@ -22,12 +22,19 @@ class ArenaObjectSlot final : public ::NoCopy{
 public:
     using uses_leading_arena_t = ::ArenaBase;
 
+
+public:
     explicit ArenaObjectSlot(::ArenaBase& arena)noexcept
         : m_value(nullptr, ::ArenaDeleter<T, ::ArenaBase>(arena))
     {}
     ArenaObjectSlot(ArenaObjectSlot&&) = delete;
+
+
+public:
     ArenaObjectSlot& operator=(ArenaObjectSlot&&) = delete;
 
+
+public:
     template<typename... Args>
     [[nodiscard]] b8 tryEmplace(Args&&... args){
         if(m_value)
@@ -44,6 +51,7 @@ public:
     [[nodiscard]] T& value()noexcept{ return *::MakeNotNull(m_value.get()); }
     [[nodiscard]] const T& value()const noexcept{ return read(); }
     [[nodiscard]] const T& read()const noexcept{ return *::MakeNotNull(m_value.get()); }
+
 
 private:
     ::ArenaUniquePtr<T, ::ArenaBase> m_value;

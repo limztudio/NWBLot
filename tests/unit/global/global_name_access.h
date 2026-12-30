@@ -70,8 +70,13 @@ static_assert(!s_InvalidWideName && s_InvalidWideName.error() == NameTextError::
 class MutableSymbolText{
 public:
     explicit MutableSymbolText(Span<char> bytes)noexcept : m_bytes(bytes){}
+
+
+public:
     [[nodiscard]] usize size()const noexcept{ return m_bytes.size(); }
     void set(usize index, u8 byte)noexcept{ m_bytes[index] = static_cast<char>(byte); }
+
+
 private:
     Span<char> m_bytes;
 };

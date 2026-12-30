@@ -117,7 +117,6 @@ public:
             }
         }
     }
-
     ~CompiledTestShaderLibrary()noexcept{
         m_entryNamesById.clear();
         m_module = nullptr;
@@ -226,6 +225,8 @@ public:
         : m_lib(lib)
     {}
 
+
+public:
     [[nodiscard]] Core::ComputePipelineHandle createBindlessComputePipeline(
         Core::GraphicsBackend::Device& device,
         const Core::BindingLayoutHandle& pushLayout,

@@ -55,7 +55,6 @@ public:
 
 template<typename T>
 struct StatefulValueDeleter{
-public:
     u32 tag;
     u32& deleteCount;
 
@@ -65,11 +64,6 @@ public:
         : tag(value)
         , deleteCount(count)
     {}
-    template<typename U>
-    StatefulValueDeleter(const StatefulValueDeleter<U>& other)noexcept
-        : tag(other.tag)
-        , deleteCount(other.deleteCount)
-    {}
 
 
 public:
@@ -77,6 +71,12 @@ public:
         ++deleteCount;
         delete value;
     }
+
+    template<typename U>
+    StatefulValueDeleter(const StatefulValueDeleter<U>& other)noexcept
+        : tag(other.tag)
+        , deleteCount(other.deleteCount)
+    {}
 };
 using ContractNotNull = ::NotNull<i32*>;
 using ThrowingDestructorAssignment = ContractNotNull&(ContractNotNull::*)(PotentiallyThrowingPointerDestruction);

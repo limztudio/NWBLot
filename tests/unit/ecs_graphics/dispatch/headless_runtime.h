@@ -154,7 +154,6 @@ public:
                 RecordAdhdAdapterProperties(m_arena, selected.value(), {}, &m_graphics);
         }
     }
-
     ~HeadlessGraphicsRuntimeFixture()noexcept{
         if(!m_graphics.destroy())
             NWB_LOGGER_WARNING(FOUNDATION_TEXT("EcsGraphics: Failed to destroy headless graphics runtime"));

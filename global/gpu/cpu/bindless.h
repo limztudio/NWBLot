@@ -23,12 +23,23 @@
 
 template<typename T>
 struct GpuCpuPtr{
+private:
+    template<typename> friend struct GpuCpuPtr;
+
+
+public:
     using ValueT = RemoveConst_T<T>;
 
     u64 address = 0u;
     bool isParallel = false;
 
 
+private:
+    u64 m_origin = 0u;
+    usize m_hostCount = 0u;
+
+
+public:
     constexpr GpuCpuPtr()noexcept = default;
     explicit constexpr GpuCpuPtr(const u64 deviceAddress, const bool inParallel = false)noexcept
         : address(deviceAddress)
@@ -38,6 +49,20 @@ struct GpuCpuPtr{
     explicit constexpr GpuCpuPtr(const GpuPtr<ValueT> inPtr, const bool inParallel = false)noexcept
         : GpuCpuPtr(inPtr.address, inParallel)
     {}
+    GpuCpuPtr(const Span<T> inSpan, const bool inParallel = false)noexcept
+        : address(inSpan.empty() ? 0u : reinterpret_cast<uintptr_t>(inSpan.data()))
+        , isParallel(inParallel)
+        , m_origin(address)
+        , m_hostCount(inSpan.size())
+    {}
+
+    [[nodiscard]] T& operator[](const usize idx)const noexcept{
+        T* const p = rawPointer(idx);
+        if(!p)
+            TerminateInvariant();
+        return *p;
+    }
+
     template<typename U>
     requires (IsSame_V<T, U> || (IsConst_V<T> && IsSame_V<ValueT, U>))
     constexpr GpuCpuPtr(const GpuCpuPtr<U>& inPtr, const bool inParallel)noexcept
@@ -54,12 +79,7 @@ struct GpuCpuPtr{
         , m_origin(address)
         , m_hostCount(Limit<usize>::s_Max)
     {}
-    GpuCpuPtr(const Span<T> inSpan, const bool inParallel = false)noexcept
-        : address(inSpan.empty() ? 0u : reinterpret_cast<uintptr_t>(inSpan.data()))
-        , isParallel(inParallel)
-        , m_origin(address)
-        , m_hostCount(inSpan.size())
-    {}
+
     template<typename U, usize N>
     requires (std::is_convertible_v<U(*)[], T(*)[]>)
     GpuCpuPtr(U (&inArray)[N], const bool inParallel = false)noexcept
@@ -98,12 +118,7 @@ struct GpuCpuPtr{
         return elements <= Limit<u64>::s_Max / sizeof(ValueT) ? byteOffset(elements * sizeof(ValueT)) : GpuCpuPtr{};
     }
     [[nodiscard]] T* rawPointer(usize idx = 0u)const noexcept;
-    [[nodiscard]] T& operator[](const usize idx)const noexcept{
-        T* const p = rawPointer(idx);
-        if(!p)
-            TerminateInvariant();
-        return *p;
-    }
+
     [[nodiscard]] ValueT load(const usize idx = 0u)const noexcept{
         const T* const p = rawPointer(idx);
         return p ? *p : ValueT{};
@@ -201,12 +216,6 @@ struct GpuCpuPtr{
             }
         });
     }
-
-
-private:
-    template<typename> friend struct GpuCpuPtr;
-    u64 m_origin = 0u;
-    usize m_hostCount = 0u;
 };
 
 
@@ -223,6 +232,10 @@ struct GpuCpuMappedPtr{
     GpuCpuPtr<const SrcT> source{};
     ConvertFn convert = nullptr;
 
+    [[nodiscard]] DstT operator[](const usize index)const noexcept{
+        const SrcT* const ptr = source.rawPointer(index);
+        return (ptr && convert) ? convert(*ptr, source.isParallel) : DstT{};
+    }
 
     [[nodiscard]] b8 valid()const noexcept{ return source.valid() && convert != nullptr; }
     [[nodiscard]] constexpr u64 raw()const noexcept{ return source.raw(); }
@@ -233,10 +246,7 @@ struct GpuCpuMappedPtr{
     [[nodiscard]] constexpr GpuCpuMappedPtr offset(const usize elements)const noexcept{
         return { source.offset(elements), convert };
     }
-    [[nodiscard]] DstT operator[](const usize index)const noexcept{
-        const SrcT* const ptr = source.rawPointer(index);
-        return (ptr && convert) ? convert(*ptr, source.isParallel) : DstT{};
-    }
+
     [[nodiscard]] DstT load(const usize index = 0u)const noexcept{ return (*this)[index]; }
     [[nodiscard]] DstT loadUniform(const usize index = 0u)const noexcept{ return (*this)[index]; }
 };
@@ -247,6 +257,7 @@ public:
     static constexpr usize s_InlineSlots = 64u;
 
 
+public:
     struct BufferEntry{
         u32 slot = 0xffffffffu;
         b8 isWritable = false;
@@ -306,11 +317,72 @@ public:
     };
 
 
-public:
-    constexpr GpuCpuBindlessTable()noexcept = default;
-    GpuCpuBindlessTable(const GpuCpuBindlessTable&) = delete;
-    GpuCpuBindlessTable& operator=(const GpuCpuBindlessTable&) = delete;
+private:
+    template<typename EntryT, usize InlineCap = s_InlineSlots>
+    struct EntryArray final{
+        EntryT inlineEntries[InlineCap]{};
+        EntryT* heapEntries = nullptr;
+        usize count = 0u;
+        usize capacity = InlineCap;
 
+        constexpr EntryArray()noexcept = default;
+        ~EntryArray()noexcept{
+            delete[] heapEntries;
+        }
+        EntryArray(const EntryArray&) = delete;
+        EntryArray& operator=(const EntryArray&) = delete;
+
+        [[nodiscard]] constexpr const EntryT* data()const noexcept{ return heapEntries ? heapEntries : inlineEntries; }
+        [[nodiscard]] constexpr EntryT* data()noexcept{ return heapEntries ? heapEntries : inlineEntries; }
+        void clear()noexcept{ count = 0u; }
+
+        [[nodiscard]] EntryT* allocNext()noexcept{
+            if(count == capacity){
+                if(capacity > Limit<usize>::s_Max / 2u)
+                    return nullptr;
+                const usize nextCap = capacity * 2u;
+                EntryT* const nextHeap = new (std::nothrow) EntryT[nextCap];
+                if(!nextHeap)
+                    return nullptr;
+                const EntryT* const src = data();
+                for(usize i = 0u; i < count; ++i)
+                    nextHeap[i] = src[i];
+                delete[] heapEntries;
+                heapEntries = nextHeap;
+                capacity = nextCap;
+            }
+            return &data()[count++];
+        }
+
+        [[nodiscard]] EntryT* allocOrFindBySlot(const u64 slot)noexcept{
+            const u32 checkedSlot = GpuSlotHandle::CheckedSlot(slot);
+            if(checkedSlot == Limit<u32>::s_Max)
+                return nullptr;
+            EntryT* const arr = data();
+            for(usize i = 0u; i < count; ++i){
+                if(arr[i].slot == checkedSlot)
+                    return &arr[i];
+            }
+            EntryT* const entry = allocNext();
+            if(entry)
+                entry->slot = checkedSlot;
+            return entry;
+        }
+
+        [[nodiscard]] const EntryT* findBySlot(const u64 slot)const noexcept{
+            if(slot >= Limit<u32>::s_Max)
+                return nullptr;
+            const EntryT* const arr = data();
+            for(usize i = 0u; i < count; ++i){
+                if(arr[i].slot == slot)
+                    return &arr[i];
+            }
+            return nullptr;
+        }
+    };
+
+
+public:
     [[nodiscard]] static const GpuCpuBindlessTable*& CurrentStorage()noexcept{
         static thread_local const GpuCpuBindlessTable* s_Current = nullptr;
         return s_Current;
@@ -327,6 +399,34 @@ public:
         return table ? (table->*Resolver)(args...) : Resource{};
     }
 
+
+private:
+    template<typename ValueT>
+    [[nodiscard]] static const void* TypeTag()noexcept{
+        static constexpr u8 s_Tag = 0u;
+        return &s_Tag;
+    }
+
+    template<typename T>
+    [[nodiscard]] static Span<T> MakeTextureSpan(const TextureEntry& e)noexcept{
+        using ValueT = RemoveConst_T<T>;
+        if constexpr(IsConst_V<T>)
+            return Span<T>(static_cast<const ValueT*>(e.data), e.texelCount);
+        else
+            return Span<T>(static_cast<ValueT*>(e.data), e.texelCount);
+    }
+
+
+public:
+    constexpr GpuCpuBindlessTable()noexcept = default;
+    GpuCpuBindlessTable(const GpuCpuBindlessTable&) = delete;
+
+
+public:
+    GpuCpuBindlessTable& operator=(const GpuCpuBindlessTable&) = delete;
+
+
+public:
     void clear()noexcept{
         m_buffers.clear();
         m_rawBuffers.clear();
@@ -604,75 +704,6 @@ public:
 
 
 private:
-    template<typename EntryT, usize InlineCap = s_InlineSlots>
-    struct EntryArray final{
-        EntryT inlineEntries[InlineCap]{};
-        EntryT* heapEntries = nullptr;
-        usize count = 0u;
-        usize capacity = InlineCap;
-
-        constexpr EntryArray()noexcept = default;
-        ~EntryArray()noexcept{
-            delete[] heapEntries;
-        }
-        EntryArray(const EntryArray&) = delete;
-        EntryArray& operator=(const EntryArray&) = delete;
-
-        [[nodiscard]] constexpr const EntryT* data()const noexcept{ return heapEntries ? heapEntries : inlineEntries; }
-        [[nodiscard]] constexpr EntryT* data()noexcept{ return heapEntries ? heapEntries : inlineEntries; }
-        void clear()noexcept{ count = 0u; }
-
-        [[nodiscard]] EntryT* allocNext()noexcept{
-            if(count == capacity){
-                if(capacity > Limit<usize>::s_Max / 2u)
-                    return nullptr;
-                const usize nextCap = capacity * 2u;
-                EntryT* const nextHeap = new (std::nothrow) EntryT[nextCap];
-                if(!nextHeap)
-                    return nullptr;
-                const EntryT* const src = data();
-                for(usize i = 0u; i < count; ++i)
-                    nextHeap[i] = src[i];
-                delete[] heapEntries;
-                heapEntries = nextHeap;
-                capacity = nextCap;
-            }
-            return &data()[count++];
-        }
-
-        [[nodiscard]] EntryT* allocOrFindBySlot(const u64 slot)noexcept{
-            const u32 checkedSlot = GpuSlotHandle::CheckedSlot(slot);
-            if(checkedSlot == Limit<u32>::s_Max)
-                return nullptr;
-            EntryT* const arr = data();
-            for(usize i = 0u; i < count; ++i){
-                if(arr[i].slot == checkedSlot)
-                    return &arr[i];
-            }
-            EntryT* const entry = allocNext();
-            if(entry)
-                entry->slot = checkedSlot;
-            return entry;
-        }
-
-        [[nodiscard]] const EntryT* findBySlot(const u64 slot)const noexcept{
-            if(slot >= Limit<u32>::s_Max)
-                return nullptr;
-            const EntryT* const arr = data();
-            for(usize i = 0u; i < count; ++i){
-                if(arr[i].slot == slot)
-                    return &arr[i];
-            }
-            return nullptr;
-        }
-    };
-
-    template<typename ValueT>
-    [[nodiscard]] static const void* TypeTag()noexcept{
-        static constexpr u8 s_Tag = 0u;
-        return &s_Tag;
-    }
-
     b8 bindDeviceAddress(const u64 gpuAddress, const u64 byteSize, const b8 isWritable, const void* const typeTag, void* const data)noexcept{
         if(!gpuAddress || !data || !byteSize || byteSize - 1u > Limit<u64>::s_Max - gpuAddress)
             return false;
@@ -745,15 +776,6 @@ private:
         return e;
     }
 
-    template<typename T>
-    [[nodiscard]] static Span<T> MakeTextureSpan(const TextureEntry& e)noexcept{
-        using ValueT = RemoveConst_T<T>;
-        if constexpr(IsConst_V<T>)
-            return Span<T>(static_cast<const ValueT*>(e.data), e.texelCount);
-        else
-            return Span<T>(static_cast<ValueT*>(e.data), e.texelCount);
-    }
-
 
 private:
     EntryArray<BufferEntry> m_buffers{};
@@ -793,10 +815,14 @@ public:
         : GpuCpuBindlessScope(&table)
     {}
     GpuCpuBindlessScope(const GpuCpuBindlessScope&) = delete;
-    GpuCpuBindlessScope& operator=(const GpuCpuBindlessScope&) = delete;
     ~GpuCpuBindlessScope()noexcept{
         GpuCpuBindlessTable::CurrentStorage() = m_previous;
     }
+
+
+public:
+    GpuCpuBindlessScope& operator=(const GpuCpuBindlessScope&) = delete;
+
 
 private:
     const GpuCpuBindlessTable* m_previous = nullptr;

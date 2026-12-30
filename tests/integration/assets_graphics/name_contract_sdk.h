@@ -34,6 +34,9 @@ public:
     NamedAsset() = default;
     explicit NamedAsset(const Name& path) : TypedAsset(path){}
     NamedAsset(AssetArena&, const Name& path) : TypedAsset(path){}
+
+
+public:
     b8 loadBinary(Span<const u8>)noexcept{ return true; }
 };
 
@@ -41,21 +44,34 @@ template<typename AssetT>
 class ConcreteCodec final : public AssetCodec<AssetT>{
 public:
     ConcreteCodec() = default;
+
+
+public:
     [[nodiscard]] virtual b8 serialize(const IAsset&, AssetBytes&)const noexcept override{ return false; }
 };
 
 template<typename Interface>
 class NamedShader final : public NameProvider, public TypedAsset<NamedShader<Interface>, Interface>{
+private:
     using Base = TypedAsset<NamedShader<Interface>, Interface>;
+
+
 public:
     using NameProvider::AssetTypeName;
+
+
+public:
     explicit NamedShader(AssetArena& arena)noexcept(noexcept(DeclVal<void(*)(const Name&)noexcept>()(NameProvider::AssetTypeName())))
         : Base(), m_bytes(arena){}
     NamedShader(AssetArena& arena, const Name& path)noexcept(noexcept(DeclVal<void(*)(const Name&)noexcept>()(NameProvider::AssetTypeName())))
         : Base(path), m_bytes(arena){}
+
+
+public:
     [[nodiscard]] virtual AStringView entryPoint()const noexcept override{ return {}; }
     [[nodiscard]] virtual const Vector<u8, ::ArenaBase>& bytecode()const noexcept override{ return m_bytes; }
     [[nodiscard]] virtual b8 loadBinary(Span<const u8>)noexcept override{ return false; }
+
 
 private:
     Vector<u8, ::ArenaBase> m_bytes;
@@ -69,8 +85,11 @@ inline ComparisonOperand operator!=(const Name&, const NameTag&)noexcept{ return
 
 class ComparisonAsset final : public IAsset{
 public:
-    explicit ComparisonAsset(const Name& type)noexcept : IAsset(type){}
     static NameTag AssetTypeName()noexcept{ return {}; }
+
+
+public:
+    explicit ComparisonAsset(const Name& type)noexcept : IAsset(type){}
 };
 
 template<typename T, typename Arena>

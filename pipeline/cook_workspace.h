@@ -25,6 +25,8 @@ class AssetCookWorkspace final : NoCopy{
 public:
     explicit AssetCookWorkspace(const Name scope) : arena(scope), scratch(scope){}
 
+
+public:
     Core::Assets::AssetArena arena;
     Core::Assets::ScratchArena scratch;
 };
@@ -80,6 +82,8 @@ public:
     explicit CookFileCatalog(AssetCookWorkspace& workspace)
         : m_workspace(workspace), paths(workspace.arena), files(workspace.arena){}
 
+
+public:
     template<typename Arena>
     void setRepoRoot(const ::Path<Arena>& value){ paths.repoRoot = Path(m_workspace.arena, value); }
     template<typename Arena>
@@ -119,6 +123,7 @@ public:
     }
     void compact(const Span<const u8> selected){ Core::Assets::CookInputSelector::Compact(selected, files); }
 
+
 private:
     template<typename Inputs, typename OnError>
     [[nodiscard]] b8 selectInputs(const Inputs& inputs, const Span<u8> selected, Vector<usize, Core::Assets::ScratchArena>* const order, OnError& onError)const{
@@ -129,7 +134,11 @@ private:
         return result.has_value();
     }
 
+
+private:
     AssetCookWorkspace& m_workspace;
+
+
 public:
     Core::Assets::ResolvedCookPaths paths;
     Core::Assets::DiscoveredNwbFileVector files;

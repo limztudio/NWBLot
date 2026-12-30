@@ -46,6 +46,7 @@ private:
     using Entry = PreparedAssetCookEntry<Asset>;
 
 
+private:
     [[nodiscard]] static Expected<Entry> Read(const Name path, const Path& file, const Core::Metascript::Value& value, AssetArena& arena, ScratchArena&){
         const Policy policy;
         Entry entry(arena, path);

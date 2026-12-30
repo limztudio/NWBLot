@@ -46,6 +46,19 @@ namespace Tests::CrashProtocolSdk{
 
 template<typename Observer>
 class DiagnosticSubscription final : NoCopy{
+private:
+    inline static Futex s_Mutex;
+    inline static Observer* s_Observer = nullptr;
+
+
+private:
+    static void Dispatch(const DiagnosticEventRecord& record)noexcept{
+        NothrowScopedLock lock(s_Mutex);
+        if(s_Observer)
+            s_Observer->observe(record);
+    }
+
+
 public:
     explicit DiagnosticSubscription(Observer& observer)noexcept{
         NothrowScopedLock lock(s_Mutex);
@@ -59,16 +72,8 @@ public:
         s_Observer = m_previousObserver;
     }
 
+
 private:
-    inline static Futex s_Mutex;
-    inline static Observer* s_Observer = nullptr;
-
-    static void Dispatch(const DiagnosticEventRecord& record)noexcept{
-        NothrowScopedLock lock(s_Mutex);
-        if(s_Observer)
-            s_Observer->observe(record);
-    }
-
     Observer* m_previousObserver = nullptr;
     DiagnosticEventCallback m_previousCallback = nullptr;
 };

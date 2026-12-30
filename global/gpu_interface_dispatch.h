@@ -60,17 +60,8 @@ private:
     using StatefulCallback = void(*)(void*, InterfaceT&);
     using StatefulInvokeFn = b8(*)(const GpuInterfaceState&, void*, StatefulCallback);
 
-    template<typename ConcreteT>
-    [[nodiscard]] static constexpr StatefulInvokeFn StatefulInvoker()noexcept{
-        if constexpr(IsDefaultConstructible_V<ConcreteT> && requires{ ConcreteT::s_InterfaceStateByteSize; }){
-            return [](const GpuInterfaceState& state, void* const context, const StatefulCallback callback){
-                auto invoke = [&](InterfaceT& instance){ callback(context, instance); };
-                return state.invoke<ConcreteT>(invoke);
-            };
-        }
-        return nullptr;
-    }
 
+private:
     struct SlotRecord : RefCounter<NoCopy>{
         const u32 id;
         const InterfaceT* instance;
@@ -97,8 +88,12 @@ private:
         }
     };
 
+
+private:
     using SlotPtr = RefCountPtr<SlotRecord>;
 
+
+private:
     struct Buckets final{
         Array<SlotPtr, 256u> heads{};
 
@@ -124,6 +119,42 @@ private:
         Buckets slots;
         Atomic<u64> count{ 0u };
     };
+
+
+public:
+    class SlotHandle final{
+        friend class GpuCpuInterfaceDispatchRegistry;
+
+
+    private:
+        SlotHandle()noexcept = default;
+        explicit SlotHandle(const SlotPtr& record)noexcept
+            : m_record(record)
+        {}
+
+
+    public:
+        [[nodiscard]] const InterfaceT* instance()const noexcept{
+            return m_record.valid() ? m_record.deref().instance : nullptr;
+        }
+
+
+    private:
+        SlotPtr m_record;
+    };
+
+
+private:
+    template<typename ConcreteT>
+    [[nodiscard]] static constexpr StatefulInvokeFn StatefulInvoker()noexcept{
+        if constexpr(IsDefaultConstructible_V<ConcreteT> && requires{ ConcreteT::s_InterfaceStateByteSize; }){
+            return [](const GpuInterfaceState& state, void* const context, const StatefulCallback callback){
+                auto invoke = [&](InterfaceT& instance){ callback(context, instance); };
+                return state.invoke<ConcreteT>(invoke);
+            };
+        }
+        return nullptr;
+    }
 
     [[nodiscard]] static Storage& GetStorage()noexcept{
         static Storage s_Storage;
@@ -151,23 +182,6 @@ private:
 
 
 public:
-    class SlotHandle final{
-    public:
-        [[nodiscard]] const InterfaceT* instance()const noexcept{
-            return m_record.valid() ? m_record.deref().instance : nullptr;
-        }
-
-
-    private:
-        friend class GpuCpuInterfaceDispatchRegistry;
-        SlotHandle()noexcept = default;
-        explicit SlotHandle(const SlotPtr& record)noexcept
-            : m_record(record)
-        {}
-
-        SlotPtr m_record;
-    };
-
     template<typename ConcreteT>
     static b8 RegisterStatic(const u32 dispatchId)noexcept(IsNothrowConstructible_V<ConcreteT>){
         static const ConcreteT s_Instance{};

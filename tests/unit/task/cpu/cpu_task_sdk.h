@@ -31,7 +31,12 @@ public:
     RetiringCall(RetiringCall&& other)noexcept
         : m_state(Move(other.m_state)), m_action(Move(other.m_action)), m_owns(other.m_owns){ other.m_owns = false; }
     ~RetiringCall()noexcept{ if(m_owns) m_state.retire(); }
+
+
+public:
     void operator()(){ m_action(m_state, m_owns); }
+
+
 private:
     State m_state;
     Action m_action;

@@ -29,7 +29,11 @@ public:
         for(usize index = 0; index < m_units.size(); ++index)
             m_units[index] = static_cast<tchar>(codeUnits[index]);
     }
+
+
+public:
     [[nodiscard]] TStringView view()const noexcept{ return {m_units.data(), m_units.size()}; }
+
 
 private:
     Array<tchar, 3> m_units;

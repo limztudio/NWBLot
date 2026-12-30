@@ -18,16 +18,15 @@
 struct GpuSlotHandle{
     u32 slot = 0xffffffffu;
 
+    [[nodiscard]] static constexpr u32 CheckedSlot(const u64 slot)noexcept{
+        return slot < Limit<u32>::s_Max ? static_cast<u32>(slot) : Limit<u32>::s_Max;
+    }
 
     constexpr GpuSlotHandle()noexcept = default;
     constexpr GpuSlotHandle(const u64 inSlot)noexcept
         : slot(CheckedSlot(inSlot))
     {}
 
-
-    [[nodiscard]] static constexpr u32 CheckedSlot(const u64 slot)noexcept{
-        return slot < Limit<u32>::s_Max ? static_cast<u32>(slot) : Limit<u32>::s_Max;
-    }
     [[nodiscard]] constexpr b8 valid()const noexcept{ return slot != 0xffffffffu; }
 };
 

@@ -27,7 +27,11 @@ public:
         : m_data(::new(::operator new(size, AlignValT{64u})) u8[size])
     {}
     ~AlignedProbeBytes()noexcept{ ::operator delete(m_data, AlignValT{64u}); }
+
+
+public:
     [[nodiscard]] ByteAddress data()const noexcept{ return m_data; }
+
 
 private:
     ByteAddress m_data;

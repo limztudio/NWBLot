@@ -24,6 +24,8 @@ public:
     explicit CookVolumeManifest(AssetCookWorkspace& workspace)
         : m_workspace(workspace), manifest(workspace.arena){}
 
+
+public:
     [[nodiscard]] b8 reserve(const u64 count){ return Core::Assets::AssetsVolumeCookDetail::ReserveAssetVolumePackManifest(count, manifest); }
     [[nodiscard]] b8 append(const Name path, const Span<const u8> bytes){ return Core::Assets::AssetsVolumeCookDetail::AppendPayloadBytesToManifest(manifest, path, bytes); }
     template<typename A>
@@ -31,8 +33,11 @@ public:
         return Core::Assets::AssetsVolumeCookDetail::WriteAssetVolume(Path(m_workspace.arena, output), configuration, manifest, publisher, m_workspace.scratch);
     }
 
+
 private:
     AssetCookWorkspace& m_workspace;
+
+
 public:
     Core::Assets::AssetsVolumeCookDetail::AssetVolumePackManifest manifest;
 };

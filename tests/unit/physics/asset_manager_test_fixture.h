@@ -31,6 +31,8 @@ public:
         , m_entries(0u, Hasher<Name>(), EqualTo<Name>(), arena)
     {}
 
+
+public:
     void setEntry(const Name& path, const Span<const u8> bytes){
         Core::Assets::AssetBytes copy{ m_arena };
         copy.assign(bytes.begin(), bytes.end());
@@ -44,6 +46,7 @@ public:
         outBinary.assign(it->second.begin(), it->second.end());
         return true;
     }
+
 
 private:
     Core::Assets::AssetArena& m_arena;
@@ -67,6 +70,8 @@ public:
         FOUNDATION_FATAL_ASSERT_MSG(hullRegistered, "failed to register CompoundHull asset codec");
     }
 
+
+public:
     void setBinary(const Name& path, const Span<const u8> bytes){
         m_source.setEntry(path, bytes);
     }
@@ -74,6 +79,7 @@ public:
     Core::Assets::AssetManager& manager()noexcept{
         return m_manager;
     }
+
 
 private:
     Core::Assets::AssetArena m_arena;

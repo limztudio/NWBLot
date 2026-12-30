@@ -15,7 +15,11 @@
 
 template<typename T>
 class LinkedSlot final{
+    template<typename U>
+    friend void TakeLinkedSlotValue(LinkedSlot<U>& slot, U& value)noexcept;
+
     static_assert(IsNothrowMoveConstructible_V<T> && IsNothrowDestructible_V<T>);
+
 
 public:
     LinkedSlot()noexcept = default;
@@ -25,6 +29,8 @@ public:
     {}
     LinkedSlot(LinkedSlot&& other)noexcept{ moveFrom(other); }
 
+
+public:
     LinkedSlot& operator=(const LinkedSlot& other) requires (IsCopyConstructible_V<T> && IsAssignable_V<T&, const T&>){
         if(this != &other){
             disconnect();
@@ -40,6 +46,8 @@ public:
         return *this;
     }
 
+
+public:
     void connect(LinkedSlot& other)noexcept{
         if(this == &other)
             return;
@@ -71,10 +79,8 @@ public:
             m_value.reset();
     }
 
-private:
-    template<typename U>
-    friend void TakeLinkedSlotValue(LinkedSlot<U>& slot, U& value)noexcept;
 
+private:
     void moveFrom(LinkedSlot& other)noexcept{
         takeFrom(other);
         m_peer = other.m_peer;
@@ -84,6 +90,8 @@ private:
         }
     }
 
+
+private:
     Optional<T> m_value;
     LinkedSlot* m_peer = nullptr;
 };

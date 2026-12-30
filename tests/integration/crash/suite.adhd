@@ -393,7 +393,8 @@ void VerifyCrash_LinuxSignalHandlerWritesCrashPackage(){
         ResetCrashSequence();
         if(!InstallCrashHandler(config))
             ExitTestChild(111);
-        RaiseTestSignal(s_TestSegvSignal);
+        if(RaiseTestSignal(s_TestSegvSignal) != 0)
+            ExitTestChild(113);
         ExitTestChild(112);
     }
     if(child > 0){

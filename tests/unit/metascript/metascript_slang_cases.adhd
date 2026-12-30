@@ -935,7 +935,7 @@ void VerifyAdhdCompiler_CpuLanesDualResourceDispatchAndSimdDiagnostics(){
         const StringView gsHdr = GeneratedHeaderView(gsRes);
         EXPECT_NE(gsHdr.find("#include <coroutine>"), usize.max);
         EXPECT_NE(gsHdr.find("CpuLaneTask<__AdhdWaveMask>"), usize.max);
-        EXPECT_NE(gsHdr.find("co_await ::std::suspend_always{};"), usize.max);
+        EXPECT_NE(gsHdr.find("co_await ::GpuSpanDetail::SuspendAlways{};"), usize.max);
     }
 
     ExpectSlangDirCompileFailsWithMessage(
@@ -1106,7 +1106,7 @@ void VerifyAdhdCompiler_CpuLanesDualResourceDispatchAndSimdDiagnostics(){
         ASSERT_TRUE(CompileOptionsResult(ergOpts, arena.arena, ergRes));
         const StringView ergHdr = GeneratedHeaderView(ergRes);
         const StringView ergSlang = GeneratedSlangView(ergRes);
-        EXPECT_NE(ergHdr.find("#include <bit>"), usize.max);
+        EXPECT_NE(ergHdr.find("#include <global/bit.h>"), usize.max);
         EXPECT_NE(ergHdr.find("CpuWaveState<__AdhdWaveMask>"), usize.max);
         EXPECT_NE(ergHdr.find("WaveReduceOp<"), usize.max);
         EXPECT_NE(ergHdr.find("const ::GpuCpuTexture3D<const Float4>&"), usize.max);

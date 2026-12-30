@@ -22,6 +22,8 @@
 
 
 namespace GpuSpanDetail{
+    using SuspendAlways = ::std::suspend_always;
+
     struct CpuCoroutineSlabArena final{
         static constexpr usize s_InitialSlabBytes = 65536u;
         static constexpr usize s_SlabAlign = 64u;
@@ -315,8 +317,8 @@ namespace GpuSpanDetail{
             CpuLaneTask get_return_object()noexcept{
                 return CpuLaneTask{ ::std::coroutine_handle<promise_type>::from_promise(*this) };
             }
-            ::std::suspend_always initial_suspend()const noexcept{ return {}; }
-            ::std::suspend_always final_suspend()const noexcept{ return {}; }
+            SuspendAlways initial_suspend()const noexcept{ return {}; }
+            SuspendAlways final_suspend()const noexcept{ return {}; }
             void return_void()const noexcept{}
             [[noreturn]] void unhandled_exception()const noexcept{ TerminateInvariant(); }
         };
@@ -362,7 +364,7 @@ namespace GpuSpanDetail{
     struct CpuHelperPromiseBase : CpuSlabPromiseAlloc{
         CpuPromiseState<WaveMask> __adhd_state{};
 
-        ::std::suspend_always initial_suspend()const noexcept{ return {}; }
+        SuspendAlways initial_suspend()const noexcept{ return {}; }
         CpuHelperFinalAwaiter<WaveMask> final_suspend()const noexcept{ return {}; }
         [[noreturn]] void unhandled_exception()const noexcept{ TerminateInvariant(); }
     };

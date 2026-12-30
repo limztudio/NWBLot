@@ -571,10 +571,10 @@ void SourceEmitter::EmitCpuAtomicBody(
         out.append("const ").append(elemType).append(" __adhd_ac = static_cast<").append(elemType).append(">(").append(cmpExpr).append("); ");
         out.append("const ").append(elemType).append(" __adhd_av = static_cast<").append(elemType).append(">(").append(valExpr).append("); ");
         out.append(ifKw).append(parallelCond).append("){ ")
-            .append("if constexpr(::std::is_same_v<").append(elemType).append(", ::Float16>){ ::u16 __adhd_cb = __adhd_ac.bits; ::std::atomic_ref<::u16>(").append(destVar).append(".bits).compare_exchange_strong(__adhd_cb, __adhd_av.bits); ").append(prevOutVar).append(" = ::Float16::FromBits(__adhd_cb); } ")
-            .append("else { ").append(prevOutVar).append(" = __adhd_ac; ::std::atomic_ref<").append(elemType).append(">(").append(destVar).append(").compare_exchange_strong(").append(prevOutVar).append(", __adhd_av); } } else { ")
-            .append(prevOutVar).append(" = ").append(destVar).append("; if constexpr(::std::is_same_v<").append(elemType).append(", ::Float16>){ if(").append(prevOutVar).append(".bits == __adhd_ac.bits) ").append(destVar).append(" = __adhd_av; } ")
-            .append("else if constexpr(::std::is_floating_point_v<").append(elemType).append("> && sizeof(").append(elemType).append(") == 4u){ if(::std::bit_cast<::u32>(").append(prevOutVar).append(") == ::std::bit_cast<::u32>(__adhd_ac)) ").append(destVar).append(" = __adhd_av; } else { if(").append(prevOutVar).append(" == __adhd_ac) ").append(destVar).append(" = __adhd_av; } }");
+            .append("if constexpr(::IsSame_V<").append(elemType).append(", ::Float16>){ ::u16 __adhd_cb = __adhd_ac.bits; ::AtomicRef<::u16>(").append(destVar).append(".bits).compare_exchange_strong(__adhd_cb, __adhd_av.bits); ").append(prevOutVar).append(" = ::Float16::FromBits(__adhd_cb); } ")
+            .append("else { ").append(prevOutVar).append(" = __adhd_ac; ::AtomicRef<").append(elemType).append(">(").append(destVar).append(").compare_exchange_strong(").append(prevOutVar).append(", __adhd_av); } } else { ")
+            .append(prevOutVar).append(" = ").append(destVar).append("; if constexpr(::IsSame_V<").append(elemType).append(", ::Float16>){ if(").append(prevOutVar).append(".bits == __adhd_ac.bits) ").append(destVar).append(" = __adhd_av; } ")
+            .append("else if constexpr(::IsFloatingPoint_V<").append(elemType).append("> && sizeof(").append(elemType).append(") == 4u){ if(::BitCast<::u32>(").append(prevOutVar).append(") == ::BitCast<::u32>(__adhd_ac)) ").append(destVar).append(" = __adhd_av; } else { if(").append(prevOutVar).append(" == __adhd_ac) ").append(destVar).append(" = __adhd_av; } }");
         return;
     }
 
@@ -582,12 +582,12 @@ void SourceEmitter::EmitCpuAtomicBody(
     if(op == CpuAtomicOp::Min || op == CpuAtomicOp::Max){
         const MStringView cmpOp = (op == CpuAtomicOp::Min) ? "<" : ">";
         out.append(ifKw).append(parallelCond).append("){ ")
-            .append("if constexpr(::std::is_same_v<").append(elemType).append(", ::Float16>){ ::std::atomic_ref<::u16> __adhd_atom(").append(destVar).append(".bits); ::u16 __adhd_cb = __adhd_atom.load(); ")
+            .append("if constexpr(::IsSame_V<").append(elemType).append(", ::Float16>){ ::AtomicRef<::u16> __adhd_atom(").append(destVar).append(".bits); ::u16 __adhd_cb = __adhd_atom.load(); ")
             .append("for(;;){ ").append(prevOutVar).append(" = ::Float16::FromBits(__adhd_cb); if(!(static_cast<float>(__adhd_av) ").append(cmpOp).append(" static_cast<float>(").append(prevOutVar).append("))) break; if(__adhd_atom.compare_exchange_weak(__adhd_cb, __adhd_av.bits)) break; } } ")
-            .append("else { ::std::atomic_ref<").append(elemType).append("> __adhd_atom(").append(destVar).append("); ")
+            .append("else { ::AtomicRef<").append(elemType).append("> __adhd_atom(").append(destVar).append("); ")
             .append(prevOutVar).append(" = __adhd_atom.load(); while(__adhd_av ").append(cmpOp).append(" ").append(prevOutVar)
             .append(" && !__adhd_atom.compare_exchange_weak(").append(prevOutVar).append(", __adhd_av)){} } } else { ")
-            .append(prevOutVar).append(" = ").append(destVar).append("; if constexpr(::std::is_same_v<").append(elemType).append(", ::Float16>){ if(static_cast<float>(__adhd_av) ").append(cmpOp).append(" static_cast<float>(").append(destVar).append(")) ").append(destVar).append(" = __adhd_av; } ")
+            .append(prevOutVar).append(" = ").append(destVar).append("; if constexpr(::IsSame_V<").append(elemType).append(", ::Float16>){ if(static_cast<float>(__adhd_av) ").append(cmpOp).append(" static_cast<float>(").append(destVar).append(")) ").append(destVar).append(" = __adhd_av; } ")
             .append("else { if(__adhd_av ").append(cmpOp).append(" ").append(destVar).append(") ").append(destVar).append(" = __adhd_av; } }");
         return;
     }
@@ -605,32 +605,32 @@ void SourceEmitter::EmitCpuAtomicBody(
         if(op == d.op){
             out.append(ifKw).append(parallelCond).append("){ ");
             if(op == CpuAtomicOp::Add){
-                out.append("if constexpr(::std::is_same_v<").append(elemType).append(", ::Float16>){ ::std::atomic_ref<::u16> __adhd_atom(").append(destVar).append(".bits); ::u16 __adhd_cb = __adhd_atom.load(); for(;;){ ")
+                out.append("if constexpr(::IsSame_V<").append(elemType).append(", ::Float16>){ ::AtomicRef<::u16> __adhd_atom(").append(destVar).append(".bits); ::u16 __adhd_cb = __adhd_atom.load(); for(;;){ ")
                     .append(prevOutVar).append(" = ::Float16::FromBits(__adhd_cb); const ::Float16 __adhd_nv(").append(prevOutVar).append(" + __adhd_av); if(__adhd_atom.compare_exchange_weak(__adhd_cb, __adhd_nv.bits)) break; } } ")
-                    .append("else if constexpr(::std::is_floating_point_v<").append(elemType).append(">){ ::std::atomic_ref<").append(elemType).append("> __adhd_atom(").append(destVar)
+                    .append("else if constexpr(::IsFloatingPoint_V<").append(elemType).append(">){ ::AtomicRef<").append(elemType).append("> __adhd_atom(").append(destVar)
                     .append("); ").append(prevOutVar).append(" = __adhd_atom.load(); while(!__adhd_atom.compare_exchange_weak(").append(prevOutVar)
                     .append(", ").append(prevOutVar).append(" + __adhd_av)){} } else { ")
-                    .append(prevOutVar).append(" = ::std::atomic_ref<").append(elemType).append(">(").append(destVar).append(").fetch_add(__adhd_av); }");
+                    .append(prevOutVar).append(" = ::AtomicRef<").append(elemType).append(">(").append(destVar).append(").fetch_add(__adhd_av); }");
             }
             else if(op == CpuAtomicOp::Mul){
-                out.append("if constexpr(::std::is_same_v<").append(elemType).append(", ::Float16>){ ::std::atomic_ref<::u16> __adhd_atom(").append(destVar).append(".bits); ::u16 __adhd_cb = __adhd_atom.load(); for(;;){ ")
+                out.append("if constexpr(::IsSame_V<").append(elemType).append(", ::Float16>){ ::AtomicRef<::u16> __adhd_atom(").append(destVar).append(".bits); ::u16 __adhd_cb = __adhd_atom.load(); for(;;){ ")
                     .append(prevOutVar).append(" = ::Float16::FromBits(__adhd_cb); const ::Float16 __adhd_nv(").append(prevOutVar).append(" * __adhd_av); if(__adhd_atom.compare_exchange_weak(__adhd_cb, __adhd_nv.bits)) break; } } ")
-                    .append("else { ::std::atomic_ref<").append(elemType).append("> __adhd_atom(").append(destVar)
+                    .append("else { ::AtomicRef<").append(elemType).append("> __adhd_atom(").append(destVar)
                     .append("); ").append(prevOutVar).append(" = __adhd_atom.load(); while(!__adhd_atom.compare_exchange_weak(").append(prevOutVar)
                     .append(", static_cast<").append(elemType).append(">(").append(prevOutVar).append(" * __adhd_av))){} }");
             }
             else if(op == CpuAtomicOp::And || op == CpuAtomicOp::Or || op == CpuAtomicOp::Xor){
-                out.append("if constexpr(::std::is_integral_v<").append(elemType).append(">){ ")
-                    .append(prevOutVar).append(" = ::std::atomic_ref<").append(elemType).append(">(").append(destVar).append(").").append(d.atomicFn).append("(__adhd_av); }");
+                out.append("if constexpr(::IsIntegral_V<").append(elemType).append(">){ ")
+                    .append(prevOutVar).append(" = ::AtomicRef<").append(elemType).append(">(").append(destVar).append(").").append(d.atomicFn).append("(__adhd_av); }");
             }
             else{
-                out.append("if constexpr(::std::is_same_v<").append(elemType).append(", ::Float16>){ ")
-                    .append(prevOutVar).append(" = ::Float16::FromBits(::std::atomic_ref<::u16>(").append(destVar).append(".bits).exchange(__adhd_av.bits)); } ")
-                    .append("else { ").append(prevOutVar).append(" = ::std::atomic_ref<").append(elemType).append(">(").append(destVar).append(").exchange(__adhd_av); }");
+                out.append("if constexpr(::IsSame_V<").append(elemType).append(", ::Float16>){ ")
+                    .append(prevOutVar).append(" = ::Float16::FromBits(::AtomicRef<::u16>(").append(destVar).append(".bits).exchange(__adhd_av.bits)); } ")
+                    .append("else { ").append(prevOutVar).append(" = ::AtomicRef<").append(elemType).append(">(").append(destVar).append(").exchange(__adhd_av); }");
             }
             out.append(" } else { ").append(prevOutVar).append(" = ").append(destVar).append("; ");
             if(op == CpuAtomicOp::And || op == CpuAtomicOp::Or || op == CpuAtomicOp::Xor){
-                out.append("if constexpr(::std::is_integral_v<").append(elemType).append(">){ ").append(destVar).append(" ").append(d.assignOp).append(" __adhd_av; }");
+                out.append("if constexpr(::IsIntegral_V<").append(elemType).append(">){ ").append(destVar).append(" ").append(d.assignOp).append(" __adhd_av; }");
             }
             else{
                 out.append(destVar).append(" ").append(d.assignOp).append(" __adhd_av;");
@@ -1049,7 +1049,7 @@ void SourceEmitter::emitCpuQualifiedElementCpp(MString& out, const TypeRef& elem
         m_typeEmitter.emitTypeCpp(out, elemType);
     }
     else{
-        out.append("::std::conditional_t<").append(allowMutCond).append(", ");
+        out.append("::Conditional_T<").append(allowMutCond).append(", ");
         m_typeEmitter.emitTypeCpp(out, elemType);
         out.append(", const ");
         m_typeEmitter.emitTypeCpp(out, elemType);
@@ -1106,7 +1106,7 @@ void SourceEmitter::emitCpuHandleValueCpp(
     if((hk == GpuHandleKind::Span || hk == GpuHandleKind::Buffer) && eff.templateArgs.size() == 1u && eff.templateArgs[0].type){
         const TypeRef& elemType = *eff.templateArgs[0].type;
         if(GpuPartitionAnalyzer::ContainsGpuHandleField(elemType, m_symbols, false)){
-            out.append("([&]()noexcept{ using __AdhdSrcE = ::std::remove_cv_t<::std::remove_pointer_t<decltype(").append(srcExpr).append(".data())>>; return ::MakeGpuCpuMappedSpan<");
+            out.append("([&]()noexcept{ using __AdhdSrcE = ::RemoveCV_T<::RemovePointer_T<decltype(").append(srcExpr).append(".data())>>; return ::MakeGpuCpuMappedSpan<");
             emitCpuRunnerTypeCpp(out, elemType, false);
             out.append(">(::Span<const __AdhdSrcE>(").append(srcExpr).append(".data(), static_cast<::usize>(").append(srcExpr).append(".size())), +[](const __AdhdSrcE& __adhd_e, const ::b8 __adhd_par)noexcept{ return ");
             emitCpuRunnerTypeCpp(out, elemType, false);
@@ -1138,7 +1138,7 @@ void SourceEmitter::emitCpuHandleValueCpp(
         return;
     }
     if(hk == GpuHandleKind::RawBuffer){
-        out.append("::GpuCpuRawBuffer(::Span<const ::u8>(::GpuSpanDetail::ResolveCpuRawSpan(static_cast<const ::std::remove_reference_t<decltype(").append(srcExpr).append(")>&>(").append(srcExpr).append("))))");
+        out.append("::GpuCpuRawBuffer(::Span<const ::u8>(::GpuSpanDetail::ResolveCpuRawSpan(static_cast<const ::RemoveReference_T<decltype(").append(srcExpr).append(")>&>(").append(srcExpr).append("))))");
         return;
     }
     if(hk == GpuHandleKind::RWRawBuffer){
@@ -1287,7 +1287,7 @@ void SourceEmitter::emitGpuCpuHelperMethods(MString& out, const ClassDecl* const
                 emitCpuRunnerTypeCpp(out, *resolvedRetType, retIsMut);
             else
                 out.append("void");
-            out.append(", ::std::conditional_t<(__adhd_WaveSize > 32u), ::u64, ::u32>>");
+            out.append(", ::Conditional_T<(__adhd_WaveSize > 32u), ::u64, ::u32>>");
         }
         else if(resolvedRetType){
             emitCpuRunnerTypeCpp(out, *resolvedRetType, retIsMut);
@@ -1305,7 +1305,7 @@ void SourceEmitter::emitGpuCpuHelperMethods(MString& out, const ClassDecl* const
         if(hasHelperGroupShared)
             out.append(", __AdhdCpuHelperGroupShared& __adhd_hgs");
         if(helperIsCoro && runnerUsesWaveSync)
-            out.append(", ::GpuSpanDetail::CpuWaveState<::std::conditional_t<(__adhd_WaveSize > 32u), ::u64, ::u32>>* const __adhd_waves, ::GpuSpanDetail::CpuWaveKey __adhd_wave_key");
+            out.append(", ::GpuSpanDetail::CpuWaveState<::Conditional_T<(__adhd_WaveSize > 32u), ::u64, ::u32>>* const __adhd_waves, ::GpuSpanDetail::CpuWaveKey __adhd_wave_key");
         u32 curTIdx = 0u;
         for(usize pi = 0u; pi < h->params.size(); ++pi){
             out.append(", ");
@@ -1333,7 +1333,7 @@ void SourceEmitter::emitGpuCpuHelperMethods(MString& out, const ClassDecl* const
         out.append("){\r\n");
         if(helperIsCoro){
             out.append("        static_assert(__adhd_WaveSize == 4u || __adhd_WaveSize == 8u || __adhd_WaveSize == 16u || __adhd_WaveSize == 32u || __adhd_WaveSize == 64u, \"CPU runner WaveSize must be 4, 8, 16, 32, or 64\");\r\n");
-            out.append("        using __AdhdWaveMask [[maybe_unused]] = ::std::conditional_t<(__adhd_WaveSize > 32u), ::u64, ::u32>;\r\n");
+            out.append("        using __AdhdWaveMask [[maybe_unused]] = ::Conditional_T<(__adhd_WaveSize > 32u), ::u64, ::u32>;\r\n");
         }
         out.append("        (void)__adhd_tid_x; (void)__adhd_tid_y; (void)__adhd_tid_z;\r\n");
         out.append("        (void)__adhd_ltid_x; (void)__adhd_ltid_y; (void)__adhd_ltid_z;\r\n");
@@ -1714,7 +1714,7 @@ void SourceEmitter::emitCpuRunnerHandleStructDefs(
                     emitCpuRunnerTypeCpp(out, *resolvedFT, false);
                 }
                 else{
-                    out.append("::std::conditional_t<__AdhdIsMut, ");
+                    out.append("::Conditional_T<__AdhdIsMut, ");
                     emitCpuRunnerTypeCpp(out, *resolvedFT, true);
                     out.append(", ");
                     emitCpuRunnerTypeCpp(out, *resolvedFT, false);
@@ -1948,7 +1948,7 @@ void SourceEmitter::emitCpuRunnerHandleStructDefs(
 
         out.append("        template<typename SrcT>\r\n");
         out.append("        [[nodiscard]] static ").append(entry.mangledName).append("<__AdhdIsMut> FromAny(SrcT&& __adhd_src, const ::b8 isParallel)noexcept{\r\n");
-        out.append("            if constexpr(::std::is_same_v<::std::remove_cvref_t<SrcT>, ").append(cppSlotStruct).append(">){\r\n");
+        out.append("            if constexpr(::IsSame_V<::RemoveCVRef_T<SrcT>, ").append(cppSlotStruct).append(">){\r\n");
         out.append("                return FromSlotStruct(__adhd_src, isParallel);\r\n");
         out.append("            }\r\n");
         out.append("            else{\r\n");
@@ -2302,7 +2302,7 @@ void SourceEmitter::emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& k
             const TypeRef& elemType = *pEff.templateArgs[0].type;
             out.append("    using __AdhdSrcElem_");
             AppendUnsignedDecimal(out, static_cast<u32>(pi));
-            out.append(" = ::std::remove_cv_t<::std::remove_pointer_t<decltype(__adhd_arg_").append(p.name).append(".data())>>;\r\n");
+            out.append(" = ::RemoveCV_T<::RemovePointer_T<decltype(__adhd_arg_").append(p.name).append(".data())>>;\r\n");
             out.append("    const auto ").append(p.name).append(" = ::MakeGpuCpuMappedSpan<");
             emitCpuRunnerTypeCpp(out, elemType, false);
             out.append(">(::Span<const __AdhdSrcElem_");
@@ -2397,7 +2397,7 @@ void SourceEmitter::emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& k
     const b8 hasHelperGroupShared = !helperGsEntries.empty();
     const b8 usesCoroutine = usesGroupSync || usesWaveSync;
     if(usesCoroutine)
-        out.append("    using __AdhdWaveMask = ::std::conditional_t<(__adhd_WaveSize > 32u), ::u64, ::u32>;\r\n");
+        out.append("    using __AdhdWaveMask = ::Conditional_T<(__adhd_WaveSize > 32u), ::u64, ::u32>;\r\n");
     const b8 useGroupLoop = (ownerPipeline != nullptr || hasGroupShared || usesCoroutine || usesWorkgroupCoords);
 
     if(useGroupLoop){

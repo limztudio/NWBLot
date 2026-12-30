@@ -145,7 +145,7 @@ extern const StringView s_CrashGpuCategory;
 
 [cpp_header("<csignal>"), cpp_name("SIGSEGV")]
 extern const i32 s_TestSegvSignal;
-[cpp_header("<csignal>"), cpp_name("::std::raise")]
+[cpp_header("<signal.h>"), cpp_name("::raise")]
 extern i32 RaiseTestSignal(const i32 value);
 
 

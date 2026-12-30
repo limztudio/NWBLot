@@ -69,11 +69,11 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
                     }
                 }
                 if(m_emitter.m_inGpuCpuCoroutine && BuiltinTypeSemantics::IsGpuGroupSyncBuiltinName(callee)){
-                    out.append(m_emitter.m_inGpuCpuWaveCoroutine ? "co_await ::GpuSpanDetail::CpuBarrierAwaiter<__AdhdWaveMask>{}" : "co_await ::std::suspend_always{}");
+                    out.append(m_emitter.m_inGpuCpuWaveCoroutine ? "co_await ::GpuSpanDetail::CpuBarrierAwaiter<__AdhdWaveMask>{}" : "co_await ::GpuSpanDetail::SuspendAlways{}");
                     return true;
                 }
                 if(BuiltinTypeSemantics::IsGpuMemoryBarrierOnlyBuiltinName(callee)){
-                    out.append("::std::atomic_thread_fence(::std::memory_order_acq_rel)");
+                    out.append("::AtomicThreadFence(::MemoryOrder::acq_rel)");
                     return true;
                 }
             }
@@ -206,7 +206,7 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
                         out.append(", const auto __adhd_val");
                     if(origOutExpr)
                         out.append(", auto& __adhd_orig");
-                    out.append(")noexcept -> void { using __AdhdAtomT = ::std::remove_reference_t<decltype(__adhd_dest)>; __AdhdAtomT __adhd_prev{}; ");
+                    out.append(")noexcept -> void { using __AdhdAtomT = ::RemoveReference_T<decltype(__adhd_dest)>; __AdhdAtomT __adhd_prev{}; ");
                     SourceEmitter::EmitCpuAtomicBody(
                         out,
                         atomicOp,
@@ -310,8 +310,8 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
                 }
                 return true;
             }
-            out.append("([](const auto& __adhd_v)noexcept -> ::b8 { using __V = ::std::remove_cvref_t<decltype(__adhd_v)>; ");
-            out.append("if constexpr(requires{ __adhd_v.x; __adhd_v.y; }){ using __C = ::std::remove_cvref_t<decltype(__adhd_v.x)>; ");
+            out.append("([](const auto& __adhd_v)noexcept -> ::b8 { using __V = ::RemoveCVRef_T<decltype(__adhd_v)>; ");
+            out.append("if constexpr(requires{ __adhd_v.x; __adhd_v.y; }){ using __C = ::RemoveCVRef_T<decltype(__adhd_v.x)>; ");
             if(isAll){
                 out.append("::b8 __r = (__adhd_v.x != __C{}) && (__adhd_v.y != __C{}); if constexpr(requires{ __adhd_v.z; }) __r = __r && (__adhd_v.z != __C{}); if constexpr(requires{ __adhd_v.w; }) __r = __r && (__adhd_v.w != __C{}); return __r;");
             }
@@ -431,7 +431,7 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
             return true;
         }
         if(specialFn == SpecialFunctionKind::Rsqrt && expr.arguments.size() == 1u && expr.arguments[0] && expr.resolvedSimdType.empty()){
-            out.append("(static_cast<::std::remove_cvref_t<decltype(");
+            out.append("(static_cast<::RemoveCVRef_T<decltype(");
             m_emitter.emitExpr(out, *expr.arguments[0]);
             out.append(")>>(1) / ");
             out.append(CodegenSymbols::s_SqrtFunc.data(), CodegenSymbols::s_SqrtFunc.size());

@@ -170,9 +170,9 @@ b8 HeaderEmitter::EmitGpuScalarFieldTransferCpp(
     if(baseName == "b8"){
         out.append(indentStr.data(), indentStr.size());
         if(isPack)
-            out.append("{ const ::u32 __adhd_sb = (").append(fieldExpr).append(") ? 1u : 0u; ::std::memcpy(__adhd_base + ").append(offView).append(", &__adhd_sb, 4u); }\r\n");
+            out.append("{ const ::u32 __adhd_sb = (").append(fieldExpr).append(") ? 1u : 0u; FOUNDATION_MEMCPY(__adhd_base + ").append(offView).append(", 4u, &__adhd_sb, 4u); }\r\n");
         else
-            out.append("{ ::u32 __adhd_sb = 0u; ::std::memcpy(&__adhd_sb, __adhd_base + ").append(offView).append(", 4u); ").append(fieldExpr).append(" = (__adhd_sb != 0u); }\r\n");
+            out.append("{ ::u32 __adhd_sb = 0u; FOUNDATION_MEMCPY(&__adhd_sb, sizeof(__adhd_sb), __adhd_base + ").append(offView).append(", 4u); ").append(fieldExpr).append(" = (__adhd_sb != 0u); }\r\n");
         return true;
     }
     if(baseName == "b8x2" || baseName == "b8x3" || baseName == "b8x4"){
@@ -181,17 +181,17 @@ b8 HeaderEmitter::EmitGpuScalarFieldTransferCpp(
         out.append("for(::u32 __adhd_bi = 0u; __adhd_bi < ");
         AppendUnsignedDecimal(out, comps);
         if(isPack)
-            out.append("u; ++__adhd_bi){ const ::u32 __adhd_sb = (").append(fieldExpr).append(").raw[__adhd_bi] ? 1u : 0u; ::std::memcpy(__adhd_base + ").append(offView).append(" + __adhd_bi * 4u, &__adhd_sb, 4u); }\r\n");
+            out.append("u; ++__adhd_bi){ const ::u32 __adhd_sb = (").append(fieldExpr).append(").raw[__adhd_bi] ? 1u : 0u; FOUNDATION_MEMCPY(__adhd_base + ").append(offView).append(" + __adhd_bi * 4u, 4u, &__adhd_sb, 4u); }\r\n");
         else
-            out.append("u; ++__adhd_bi){ ::u32 __adhd_sb = 0u; ::std::memcpy(&__adhd_sb, __adhd_base + ").append(offView).append(" + __adhd_bi * 4u, 4u); (").append(fieldExpr).append(").raw[__adhd_bi] = (__adhd_sb != 0u); }\r\n");
+            out.append("u; ++__adhd_bi){ ::u32 __adhd_sb = 0u; FOUNDATION_MEMCPY(&__adhd_sb, sizeof(__adhd_sb), __adhd_base + ").append(offView).append(" + __adhd_bi * 4u, 4u); (").append(fieldExpr).append(").raw[__adhd_bi] = (__adhd_sb != 0u); }\r\n");
         return true;
     }
     if(baseName == "VectorHalf"){
         out.append(indentStr.data(), indentStr.size());
         if(isPack)
-            out.append("{ const ::Half4 __adhd_hv = ::Half4::FromFloatVec(").append(fieldExpr).append("); ::std::memcpy(__adhd_base + ").append(offView).append(", __adhd_hv.raw, 8u); }\r\n");
+            out.append("{ const ::Half4 __adhd_hv = ::Half4::FromFloatVec(").append(fieldExpr).append("); FOUNDATION_MEMCPY(__adhd_base + ").append(offView).append(", 8u, __adhd_hv.raw, 8u); }\r\n");
         else
-            out.append("{ ::Half4 __adhd_hv{}; ::std::memcpy(__adhd_hv.raw, __adhd_base + ").append(offView).append(", 8u); ").append(fieldExpr).append(" = __adhd_hv.toFloatVec(); }\r\n");
+            out.append("{ ::Half4 __adhd_hv{}; FOUNDATION_MEMCPY(__adhd_hv.raw, sizeof(__adhd_hv.raw), __adhd_base + ").append(offView).append(", 8u); ").append(fieldExpr).append(" = __adhd_hv.toFloatVec(); }\r\n");
         return true;
     }
     {
@@ -209,12 +209,12 @@ b8 HeaderEmitter::EmitGpuScalarFieldTransferCpp(
                     out.append(simdStorage.loadFn).append("(").append(fieldExpr).append(")");
                 else
                     out.append(fieldExpr.data(), fieldExpr.size());
-                out.append(", __adhd_sv); ::std::memcpy(__adhd_base + ").append(offView).append(", &__adhd_sv, ");
+                out.append(", __adhd_sv); FOUNDATION_MEMCPY(__adhd_base + ").append(offView).append(", sizeof(__adhd_sv), &__adhd_sv, ");
                 AppendUnsignedDecimal(out, static_cast<u32>(fSize));
                 out.append("u); }\r\n");
             }
             else{
-                out.append("{ ").append(simdStorage.unalignedType).append(" __adhd_sv{}; ::std::memcpy(&__adhd_sv, __adhd_base + ").append(offView).append(", ");
+                out.append("{ ").append(simdStorage.unalignedType).append(" __adhd_sv{}; FOUNDATION_MEMCPY(&__adhd_sv, sizeof(__adhd_sv), __adhd_base + ").append(offView).append(", ");
                 AppendUnsignedDecimal(out, static_cast<u32>(fSize));
                 out.append("u); ");
                 if(simdStorage.loadFn.empty()){
@@ -233,31 +233,31 @@ b8 HeaderEmitter::EmitGpuScalarFieldTransferCpp(
     if(hk == GpuHandleKind::Span){
         out.append(indentStr.data(), indentStr.size());
         if(isPack){
-            out.append("::std::memcpy(__adhd_base + ").append(offView).append(", &(").append(fieldExpr).append(").slot, 4u); ");
-            out.append("::std::memcpy(__adhd_base + ").append(offView).append(" + 4u, &(").append(fieldExpr).append(").count, 4u); ");
-            out.append("::std::memcpy(__adhd_base + ").append(offView).append(" + 8u, &(").append(fieldExpr).append(").byteOffset, 4u);\r\n");
+            out.append("FOUNDATION_MEMCPY(__adhd_base + ").append(offView).append(", 4u, &(").append(fieldExpr).append(").slot, 4u); ");
+            out.append("FOUNDATION_MEMCPY(__adhd_base + ").append(offView).append(" + 4u, 4u, &(").append(fieldExpr).append(").count, 4u); ");
+            out.append("FOUNDATION_MEMCPY(__adhd_base + ").append(offView).append(" + 8u, 4u, &(").append(fieldExpr).append(").byteOffset, 4u);\r\n");
         }
         else{
-            out.append("::std::memcpy(&(").append(fieldExpr).append(").slot, __adhd_base + ").append(offView).append(", 4u); ");
-            out.append("::std::memcpy(&(").append(fieldExpr).append(").count, __adhd_base + ").append(offView).append(" + 4u, 4u); ");
-            out.append("::std::memcpy(&(").append(fieldExpr).append(").byteOffset, __adhd_base + ").append(offView).append(" + 8u, 4u);\r\n");
+            out.append("FOUNDATION_MEMCPY(&(").append(fieldExpr).append(").slot, sizeof((").append(fieldExpr).append(").slot), __adhd_base + ").append(offView).append(", 4u); ");
+            out.append("FOUNDATION_MEMCPY(&(").append(fieldExpr).append(").count, sizeof((").append(fieldExpr).append(").count), __adhd_base + ").append(offView).append(" + 4u, 4u); ");
+            out.append("FOUNDATION_MEMCPY(&(").append(fieldExpr).append(").byteOffset, sizeof((").append(fieldExpr).append(").byteOffset), __adhd_base + ").append(offView).append(" + 8u, 4u);\r\n");
         }
         return true;
     }
     if(hk == GpuHandleKind::Ptr){
         out.append(indentStr.data(), indentStr.size());
         if(isPack)
-            out.append("::std::memcpy(__adhd_base + ").append(offView).append(", &(").append(fieldExpr).append(").address, 8u);\r\n");
+            out.append("FOUNDATION_MEMCPY(__adhd_base + ").append(offView).append(", 8u, &(").append(fieldExpr).append(").address, 8u);\r\n");
         else
-            out.append("::std::memcpy(&(").append(fieldExpr).append(").address, __adhd_base + ").append(offView).append(", 8u);\r\n");
+            out.append("FOUNDATION_MEMCPY(&(").append(fieldExpr).append(").address, sizeof((").append(fieldExpr).append(").address), __adhd_base + ").append(offView).append(", 8u);\r\n");
         return true;
     }
     if(hk != GpuHandleKind::None){
         out.append(indentStr.data(), indentStr.size());
         if(isPack)
-            out.append("::std::memcpy(__adhd_base + ").append(offView).append(", &(").append(fieldExpr).append(").slot, 4u);\r\n");
+            out.append("FOUNDATION_MEMCPY(__adhd_base + ").append(offView).append(", 4u, &(").append(fieldExpr).append(").slot, 4u);\r\n");
         else
-            out.append("::std::memcpy(&(").append(fieldExpr).append(").slot, __adhd_base + ").append(offView).append(", 4u);\r\n");
+            out.append("FOUNDATION_MEMCPY(&(").append(fieldExpr).append(").slot, sizeof((").append(fieldExpr).append(").slot), __adhd_base + ").append(offView).append(", 4u);\r\n");
         return true;
     }
     if(baseName == "Array" && eff.templateArgs.size() >= 2u && eff.templateArgs[0].type){
@@ -328,9 +328,9 @@ b8 HeaderEmitter::EmitGpuScalarFieldTransferCpp(
         return true;
     out.append(indentStr.data(), indentStr.size());
     if(isPack)
-        out.append("::std::memcpy(__adhd_base + ").append(offView).append(", &(").append(fieldExpr).append("), static_cast<::usize>(");
+        out.append("FOUNDATION_MEMCPY(__adhd_base + ").append(offView).append(", sizeof(").append(fieldExpr).append("), &(").append(fieldExpr).append("), static_cast<::usize>(");
     else
-        out.append("::std::memcpy(&(").append(fieldExpr).append("), __adhd_base + ").append(offView).append(", static_cast<::usize>(");
+        out.append("FOUNDATION_MEMCPY(&(").append(fieldExpr).append("), sizeof((").append(fieldExpr).append(")), __adhd_base + ").append(offView).append(", static_cast<::usize>(");
     AppendUnsignedDecimal(out, static_cast<u32>(fSize));
     out.append("u));\r\n");
     return true;
@@ -1036,6 +1036,13 @@ void HeaderEmitter::emitMaterialHostHelpersCpp(MString& out, const ClassDecl& de
         const MStringView valExpr,
         const MStringView indentStr
     ){
+        const auto beginCopy = [&out, &field](){
+            out.append("FOUNDATION_MEMCPY(outBytes.data() + ");
+            AppendUnsignedDecimal(out, field.offset);
+            out.append("u, outBytes.size() - ");
+            AppendUnsignedDecimal(out, field.offset);
+            out.append("u, ");
+        };
         out.append(indentStr.data(), indentStr.size());
         switch(field.fieldType){
         case MaterialFieldType::b8:
@@ -1056,38 +1063,34 @@ void HeaderEmitter::emitMaterialHostHelpersCpp(MString& out, const ClassDecl& de
         }
         case MaterialFieldType::SampledImage2D:
         case MaterialFieldType::Sampler:
-            out.append("::std::memcpy(outBytes.data() + ");
-            AppendUnsignedDecimal(out, field.offset);
-            out.append("u, &(").append(valExpr).append(").slot, 4u);\r\n");
+            beginCopy();
+            out.append("&(").append(valExpr).append(").slot, 4u);\r\n");
             break;
         case MaterialFieldType::f32x4:
             if(field.typeName == "VectorSingle"){
-                out.append("{ ::Float4 __adhd_mat_v; ::StoreFloat(").append(valExpr).append(", __adhd_mat_v); ::std::memcpy(outBytes.data() + ");
-                AppendUnsignedDecimal(out, field.offset);
-                out.append("u, __adhd_mat_v.raw, 16u); }\r\n");
+                out.append("{ ::Float4 __adhd_mat_v; ::StoreFloat(").append(valExpr).append(", __adhd_mat_v); ");
+                beginCopy();
+                out.append("__adhd_mat_v.raw, 16u); }\r\n");
             }
             else{
-                out.append("::std::memcpy(outBytes.data() + ");
-                AppendUnsignedDecimal(out, field.offset);
-                out.append("u, &(").append(valExpr).append("), 16u);\r\n");
+                beginCopy();
+                out.append("&(").append(valExpr).append("), 16u);\r\n");
             }
             break;
         case MaterialFieldType::f16x4:
             if(field.typeName == "VectorHalf"){
-                out.append("{ const ::Half4 __adhd_mat_h = ::Half4::FromFloatVec(").append(valExpr).append("); ::std::memcpy(outBytes.data() + ");
-                AppendUnsignedDecimal(out, field.offset);
-                out.append("u, __adhd_mat_h.raw, 8u); }\r\n");
+                out.append("{ const ::Half4 __adhd_mat_h = ::Half4::FromFloatVec(").append(valExpr).append("); ");
+                beginCopy();
+                out.append("__adhd_mat_h.raw, 8u); }\r\n");
             }
             else{
-                out.append("::std::memcpy(outBytes.data() + ");
-                AppendUnsignedDecimal(out, field.offset);
-                out.append("u, &(").append(valExpr).append("), 8u);\r\n");
+                beginCopy();
+                out.append("&(").append(valExpr).append("), 8u);\r\n");
             }
             break;
         default:
-            out.append("::std::memcpy(outBytes.data() + ");
-            AppendUnsignedDecimal(out, field.offset);
-            out.append("u, &(").append(valExpr).append("), ");
+            beginCopy();
+            out.append("&(").append(valExpr).append("), ");
             AppendUnsignedDecimal(out, field.byteSize);
             out.append("u);\r\n");
             break;
@@ -1119,36 +1122,36 @@ void HeaderEmitter::emitMaterialHostHelpersCpp(MString& out, const ClassDecl& de
         }
         case MaterialFieldType::SampledImage2D:
         case MaterialFieldType::Sampler:
-            out.append("::std::memcpy(&(").append(fieldExpr).append(").slot, inBytes.data() + ");
+            out.append("FOUNDATION_MEMCPY(&(").append(fieldExpr).append(").slot, sizeof((").append(fieldExpr).append(").slot), inBytes.data() + ");
             AppendUnsignedDecimal(out, field.offset);
             out.append("u, 4u);\r\n");
             break;
         case MaterialFieldType::f32x4:
             if(field.typeName == "VectorSingle"){
-                out.append("{ ::Float4 __adhd_mat_v{}; ::std::memcpy(__adhd_mat_v.raw, inBytes.data() + ");
+                out.append("{ ::Float4 __adhd_mat_v{}; FOUNDATION_MEMCPY(__adhd_mat_v.raw, sizeof(__adhd_mat_v.raw), inBytes.data() + ");
                 AppendUnsignedDecimal(out, field.offset);
                 out.append("u, 16u); ").append(fieldExpr).append(" = ::LoadFloat(__adhd_mat_v); }\r\n");
             }
             else{
-                out.append("::std::memcpy(&(").append(fieldExpr).append("), inBytes.data() + ");
+                out.append("FOUNDATION_MEMCPY(&(").append(fieldExpr).append("), sizeof((").append(fieldExpr).append(")), inBytes.data() + ");
                 AppendUnsignedDecimal(out, field.offset);
                 out.append("u, 16u);\r\n");
             }
             break;
         case MaterialFieldType::f16x4:
             if(field.typeName == "VectorHalf"){
-                out.append("{ ::Half4 __adhd_mat_h{}; ::std::memcpy(__adhd_mat_h.raw, inBytes.data() + ");
+                out.append("{ ::Half4 __adhd_mat_h{}; FOUNDATION_MEMCPY(__adhd_mat_h.raw, sizeof(__adhd_mat_h.raw), inBytes.data() + ");
                 AppendUnsignedDecimal(out, field.offset);
                 out.append("u, 8u); ").append(fieldExpr).append(" = __adhd_mat_h.toFloatVec(); }\r\n");
             }
             else{
-                out.append("::std::memcpy(&(").append(fieldExpr).append("), inBytes.data() + ");
+                out.append("FOUNDATION_MEMCPY(&(").append(fieldExpr).append("), sizeof((").append(fieldExpr).append(")), inBytes.data() + ");
                 AppendUnsignedDecimal(out, field.offset);
                 out.append("u, 8u);\r\n");
             }
             break;
         default:
-            out.append("::std::memcpy(&(").append(fieldExpr).append("), inBytes.data() + ");
+            out.append("FOUNDATION_MEMCPY(&(").append(fieldExpr).append("), sizeof((").append(fieldExpr).append(")), inBytes.data() + ");
             AppendUnsignedDecimal(out, field.offset);
             out.append("u, ");
             AppendUnsignedDecimal(out, field.byteSize);
@@ -1171,7 +1174,7 @@ void HeaderEmitter::emitMaterialHostHelpersCpp(MString& out, const ClassDecl& de
         out.append("    [[nodiscard]] ::b8 packMaterialBytes(const ::Span<::u8> outBytes)const noexcept{\r\n");
         out.append("        if(outBytes.size() < s_MaterialBlockByteSize)\r\n            return false;\r\n");
         if(blk.byteSize > 0u){
-            out.append("        ::std::memset(outBytes.data(), 0, s_MaterialBlockByteSize);\r\n");
+            out.append("        FOUNDATION_MEMSET(outBytes.data(), 0, s_MaterialBlockByteSize);\r\n");
             for(const ExtractedMaterialField& field : blk.fields){
                 MString valExpr("this->", m_arena);
                 valExpr.append(field.name.data(), field.name.size());
@@ -1238,7 +1241,7 @@ void HeaderEmitter::emitMaterialHostHelpersCpp(MString& out, const ClassDecl& de
                     valExpr.append(field.name.data(), field.name.size());
                 }
                 emitFieldPackStmt(field, MStringView(valExpr.data(), valExpr.size()), "            ");
-                out.append("            ::std::memset(outMask.data() + ");
+                out.append("            FOUNDATION_MEMSET(outMask.data() + ");
                 AppendUnsignedDecimal(out, field.offset);
                 out.append("u, 0xff, ");
                 AppendUnsignedDecimal(out, field.byteSize);
@@ -1411,7 +1414,7 @@ void HeaderEmitter::emitInterfaceStateHelpersCpp(MString& out, const ClassDecl& 
     out.append("            return false;\r\n");
     if(totalStateSize > 0u){
         out.append("        ::u8* const __adhd_base = dstBytes.data() + byteOffset;\r\n");
-        out.append("        ::std::memset(__adhd_base, 0, s_InterfaceStateByteSize);\r\n");
+        out.append("        FOUNDATION_MEMSET(__adhd_base, 0, s_InterfaceStateByteSize);\r\n");
         emitTopLevelFieldsTransfer("this->", true);
     }
     else{

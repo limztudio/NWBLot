@@ -123,10 +123,10 @@ void HeaderPreambleEmitter::Emit(
                 appendInclude("<global/span.h>");
         }
         if(hasGpuWrappers){
-            if(!hasGlobalHdr("<atomic>"))
-                appendInclude("<atomic>");
-            if(!hasGlobalHdr("<bit>"))
-                appendInclude("<bit>");
+            if(!hasGlobalHdr("<global/atomic.h>"))
+                appendInclude("<global/atomic.h>");
+            if(!hasGlobalHdr("<global/bit.h>"))
+                appendInclude("<global/bit.h>");
             if(!hasGlobalHdr("<coroutine>"))
                 appendInclude("<coroutine>");
             if(!hasGlobalHdr("<new>"))

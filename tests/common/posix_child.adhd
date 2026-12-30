@@ -19,7 +19,7 @@ extern ChildWaitResult WaitForTestChild(const i32 process);
 extern void SilenceTestChildConsole();
 [cpp_name("::NWB::Tests::PosixChild::CloseDescriptor")]
 extern b8 CloseTestDescriptor(const i32 descriptor);
-[cpp_header("<cstdlib>"), cpp_name("::std::_Exit")]
+[cpp_header("<stdlib.h>"), cpp_name("::_Exit")]
 extern void ExitTestChild(const i32 code);
 [cpp_header("<csignal>"), cpp_name("SIGABRT")]
 extern const i32 s_TestAbortSignal;

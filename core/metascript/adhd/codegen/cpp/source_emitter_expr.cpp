@@ -1036,7 +1036,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                                 out.append("([](const auto __adhd_slot)").append(lambdaExceptionSpec())
                                     .append("{ using __AdhdFieldT = decltype(__adhd_blk_").append(blk.name).push_back('.');
                                 out.append(field.name.data(), field.name.size()).append("); ");
-                                out.append("if constexpr(::std::is_constructible_v<__AdhdFieldT, decltype(__adhd_slot)>){ return __AdhdFieldT(__adhd_slot); }else{ (void)__adhd_slot; return __AdhdFieldT{}; } }(");
+                                out.append("if constexpr(::IsConstructible_V<__AdhdFieldT, decltype(__adhd_slot)>){ return __AdhdFieldT(__adhd_slot); }else{ (void)__adhd_slot; return __AdhdFieldT{}; } }(");
                                 emitLoaderCall(loadFn, MStringView(argsTail.data(), argsTail.size()));
                                 out.append(")); ");
                             }
@@ -2283,7 +2283,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                         out.append(", const auto __adhd_acmp, const auto __adhd_aval");
                     else
                         out.append(", const auto __adhd_aval");
-                    out.append(")").append(lambdaExceptionSpec()).append("{ auto& __adhd_ref = __adhd_buf[__adhd_idx]; using __AdhdElemT = ::std::remove_reference_t<decltype(__adhd_ref)>; __AdhdElemT __adhd_prev{}; ");
+                    out.append(")").append(lambdaExceptionSpec()).append("{ auto& __adhd_ref = __adhd_buf[__adhd_idx]; using __AdhdElemT = ::RemoveReference_T<decltype(__adhd_ref)>; __AdhdElemT __adhd_prev{}; ");
                     EmitCpuAtomicBody(
                         out,
                         atomicOp,

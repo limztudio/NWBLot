@@ -271,7 +271,7 @@ void EmitGpuPushConstantPackStmtCpp(
             out.append("        static_assert(sizeof(").append(name.data(), name.size()).append(") == ");
             AppendUnsignedDecimal(out, static_cast<u32>(gpuSize));
             out.append("u, \"ADHD GPU push constant size mismatch\");\r\n");
-            out.append("        ::std::memcpy(__adhd_params.").append(name.data(), name.size()).append(", &(").append(name.data(), name.size()).append("), ");
+            out.append("        FOUNDATION_MEMCPY(__adhd_params.").append(name).append(", sizeof(__adhd_params.").append(name).append("), &(").append(name).append("), ");
             AppendUnsignedDecimal(out, static_cast<u32>(gpuSize));
             out.append("u);\r\n");
             return;
@@ -282,7 +282,7 @@ void EmitGpuPushConstantPackStmtCpp(
             out.append("u && sizeof(").append(name.data(), name.size()).append(") == ");
             AppendUnsignedDecimal(out, static_cast<u32>(gpuSize));
             out.append("u, \"ADHD GPU push constant byte layout mismatch\");\r\n");
-            out.append("        ::std::memcpy(__adhd_params.").append(name.data(), name.size()).append(", &(").append(name.data(), name.size()).append("), ");
+            out.append("        FOUNDATION_MEMCPY(__adhd_params.").append(name).append(", sizeof(__adhd_params.").append(name).append("), &(").append(name).append("), ");
             AppendUnsignedDecimal(out, static_cast<u32>(gpuSize));
             out.append("u);\r\n");
             return;
@@ -2257,13 +2257,13 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
 
         out.append("    template<typename RenderStateT>\r\n");
         out.append("    static constexpr void ApplyRenderState(RenderStateT& state)noexcept{\r\n");
-        out.append("        using FillModeT = ::std::remove_cvref_t<decltype(state.rasterState.fillMode)>;\r\n");
-        out.append("        using CullModeT = ::std::remove_cvref_t<decltype(state.rasterState.cullMode)>;\r\n");
-        out.append("        using ComparisonFuncT = ::std::remove_cvref_t<decltype(state.depthStencilState.depthFunc)>;\r\n");
+        out.append("        using FillModeT = ::RemoveCVRef_T<decltype(state.rasterState.fillMode)>;\r\n");
+        out.append("        using CullModeT = ::RemoveCVRef_T<decltype(state.rasterState.cullMode)>;\r\n");
+        out.append("        using ComparisonFuncT = ::RemoveCVRef_T<decltype(state.depthStencilState.depthFunc)>;\r\n");
         if(!sortedBlend.empty()){
-            out.append("        using BlendFactorT = ::std::remove_cvref_t<decltype(state.blendState.targets[0u].srcBlend)>;\r\n");
-            out.append("        using BlendOpT = ::std::remove_cvref_t<decltype(state.blendState.targets[0u].blendOp)>;\r\n");
-            out.append("        using ColorMaskT = ::std::remove_cvref_t<decltype(state.blendState.targets[0u].colorWriteMask)>;\r\n");
+            out.append("        using BlendFactorT = ::RemoveCVRef_T<decltype(state.blendState.targets[0u].srcBlend)>;\r\n");
+            out.append("        using BlendOpT = ::RemoveCVRef_T<decltype(state.blendState.targets[0u].blendOp)>;\r\n");
+            out.append("        using ColorMaskT = ::RemoveCVRef_T<decltype(state.blendState.targets[0u].colorWriteMask)>;\r\n");
         }
         out.append("        state.rasterState.fillMode = FillModeT::").append(ps.fillMode).append(";\r\n");
         out.append("        state.rasterState.cullMode = CullModeT::").append(ps.cullMode).append(";\r\n");
@@ -2292,8 +2292,8 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
         AppendUnsignedDecimal(out, ps.stencilRefValue);
         out.append("u);\r\n");
         out.append("        state.depthStencilState.dynamicStencilRef = ").append(ps.dynamicStencilRef ? "true" : "false").append(";\r\n");
-        out.append("        using StencilOpT = ::std::remove_cvref_t<decltype(state.depthStencilState.frontFaceStencil.failOp)>;\r\n");
-        out.append("        using StencilFuncT = ::std::remove_cvref_t<decltype(state.depthStencilState.frontFaceStencil.stencilFunc)>;\r\n");
+        out.append("        using StencilOpT = ::RemoveCVRef_T<decltype(state.depthStencilState.frontFaceStencil.failOp)>;\r\n");
+        out.append("        using StencilFuncT = ::RemoveCVRef_T<decltype(state.depthStencilState.frontFaceStencil.stencilFunc)>;\r\n");
         out.append("        state.depthStencilState.frontFaceStencil.failOp = StencilOpT::").append(ps.frontFaceStencil.failOp).append(";\r\n");
         out.append("        state.depthStencilState.frontFaceStencil.depthFailOp = StencilOpT::").append(ps.frontFaceStencil.depthFailOp).append(";\r\n");
         out.append("        state.depthStencilState.frontFaceStencil.passOp = StencilOpT::").append(ps.frontFaceStencil.passOp).append(";\r\n");
@@ -2342,7 +2342,7 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
 
         out.append("    template<typename PipelineDescT>\r\n");
         out.append("    static constexpr void ApplyPipelineDesc(PipelineDescT& desc)noexcept{\r\n");
-        out.append("        using PrimTypeT = ::std::remove_cvref_t<decltype(desc.primType)>;\r\n");
+        out.append("        using PrimTypeT = ::RemoveCVRef_T<decltype(desc.primType)>;\r\n");
         out.append("        desc.primType = PrimTypeT::").append(ps.primitiveType).append(";\r\n");
         if(!hasMeshStage)
             out.append("        desc.patchControlPoints = s_PatchControlPoints;\r\n");
@@ -2360,7 +2360,7 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
             out.append("    template<typename FramebufferInfoT>\r\n");
             out.append("    static constexpr void ApplyFramebufferInfo(FramebufferInfoT& fbInfo)noexcept{\r\n");
             if(!ps.rtFormats.empty() || ps.hasDepthFormat)
-                out.append("        using FormatT = ::std::remove_cvref_t<decltype(fbInfo.depthFormat)>;\r\n");
+                out.append("        using FormatT = ::RemoveCVRef_T<decltype(fbInfo.depthFormat)>;\r\n");
             for(const MStringView fmt : ps.rtFormats)
                 out.append("        fbInfo.addColorFormat(FormatT::").append(fmt).append(");\r\n");
             if(ps.hasDepthFormat)

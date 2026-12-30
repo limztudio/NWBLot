@@ -14,7 +14,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from benchmark.benchmark_identity import RendererBenchmarkIdentity
-from capture.outcome import SmokeFailure, SmokeSkip, write_status
+from capture.outcome import SmokeTestError, SmokePrerequisiteError, write_status
 from capture.reporting import write_json
 from refraction.density import DEFAULT_EXTENTS, DENSITIES, EXTENTS, ROUTES, Cell, acquire, freeze, require_same_fixture_sources
 from refraction.density_comparison import SCHEDULING_STRATEGIES, RefractionDensityComparison
@@ -64,7 +64,7 @@ def run(args):
     arms = {name: SimpleNamespace(name=name, scheduling=args.baseline_scheduling if name == "baseline" else "tiled", **{field: getattr(args, f"{name}_{field}").resolve() if getattr(args, f"{name}_{field}") else None
         for field in ("executable", "runtime", "logserver", "namesym", "source_manifest")}) for name in ("baseline", "candidate")}
     if arms["baseline"].executable == arms["candidate"].executable or arms["baseline"].runtime == arms["candidate"].runtime:
-        raise SmokeFailure("baseline and candidate must have distinct frozen executable and runtime paths")
+        raise SmokeTestError("baseline and candidate must have distinct frozen executable and runtime paths")
     RendererBenchmarkIdentity.validate_arm_separation(tuple(arms.values()))
     frozen = {name: freeze(arm) for name, arm in arms.items()}
     fixture_sources = require_same_fixture_sources(frozen)
@@ -91,40 +91,40 @@ def run(args):
                 for position, name in enumerate(order):
                     arm = arms[name]
                     if freeze(arm) != frozen[name]:
-                        raise SmokeFailure(f"frozen arm changed before trial: {name}")
+                        raise SmokeTestError(f"frozen arm changed before trial: {name}")
                     print(f"Starting {cell.key} block {block + 1}/{args.blocks}: {name}", flush=True)
                     trial = acquire(args, arm, cell, block, position)
                     trials.append(trial)
                     cell_trials.append(trial)
                     if freeze(arm) != frozen[name]:
-                        raise SmokeFailure(f"frozen arm changed during trial: {name}")
+                        raise SmokeTestError(f"frozen arm changed during trial: {name}")
                     write_json(args.output_directory / "trials.json", trials, sort_keys=True, allow_nan=False)
                     if args.require_clean_wall and not trial["wall_frame"]["eligible"]:
-                        raise SmokeFailure("retained GPU evidence saved but contaminated or misaligned wall timing rejects this trial")
+                        raise SmokeTestError("retained GPU evidence saved but contaminated or misaligned wall timing rejects this trial")
             signatures = [trial["runtime_signature"] for trial in cell_trials]
             if any(signature != signatures[0] for signature in signatures[1:]):
-                raise SmokeFailure("device, material route, analytical coverage, or tracing route changed between frozen arms")
+                raise SmokeTestError("device, material route, analytical coverage, or tracing route changed between frozen arms")
             reports[cell.key] = {"cell": cell.key, "trials": cell_trials, "acquisition_clean": all(trial["acquisition_clean"] for trial in cell_trials), "comparison": RefractionDensityComparison.comparison(cell_trials, args.blocks, args.baseline_scheduling)}
             write_json(args.output_directory / cell.key / "report.json", reports[cell.key], sort_keys=True, allow_nan=False)
         write_json(args.output_directory / "report.json", {"acquisition_passed": True, "acquisition_clean": all(trial["acquisition_clean"] for trial in trials), "cells": reports, "trials": trials, "plan": plan}, sort_keys=True, allow_nan=False)
         print("Completed: " + str(args.output_directory / "report.json"), flush=True)
         return 0
-    except (SmokeFailure, SmokeSkip, OSError, ValueError, subprocess.SubprocessError) as error:
+    except (SmokeTestError, SmokePrerequisiteError, OSError, ValueError, subprocess.SubprocessError) as error:
         try:
             write_json(args.output_directory / "failure.json", {"status": "inconclusive_acquisition" if "inconclusive" in str(error) else "failed", "error": str(error), "completed_trials": len(trials)}, sort_keys=True, allow_nan=False)
         except OSError as report_error:
             write_status(f"could not write failure artifact: {report_error}")
         print("FAIL/INCONCLUSIVE: " + str(error), file=sys.stderr)
-        return 77 if isinstance(error, SmokeSkip) else 1
+        return 77 if isinstance(error, SmokePrerequisiteError) else 1
 
 
 def main(argv=None):
     args = parse_args(argv)
     try:
         return run(args)
-    except (SmokeFailure, SmokeSkip, OSError, ValueError, subprocess.SubprocessError) as error:
+    except (SmokeTestError, SmokePrerequisiteError, OSError, ValueError, subprocess.SubprocessError) as error:
         print("FAIL/INCONCLUSIVE: " + str(error), file=sys.stderr)
-        return 77 if isinstance(error, SmokeSkip) else 1
+        return 77 if isinstance(error, SmokePrerequisiteError) else 1
 
 
 if __name__ == "__main__":

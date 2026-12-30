@@ -1,7 +1,7 @@
 import math
 
 from capture.image_regions import ImageRegions
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 from reflection.image_analysis import FOREGROUND_REGION, GLASS_REGION, OPAQUE_REGION, ReflectionImageAnalysis
 from reflection.roughness_image_evidence import ReflectionRoughnessImageEvidence
 
@@ -41,14 +41,14 @@ class ReflectionFeedbackImageAnalysis:
                 selected = [point for point in points if ReflectionImageAnalysis.in_panel_rectangle(point, projection, height * 0.008)]
                 minimum = max(32, projection[2] * projection[3])
                 if len(selected) < minimum:
-                    raise SmokeFailure(f"long SSR scene is missing the geometrically predicted {color} {label} panel")
+                    raise SmokeTestError(f"long SSR scene is missing the geometrically predicted {color} {label} panel")
                 centroid = (sum(x for x, _ in selected) / len(selected), sum(y for _, y in selected) / len(selected))
                 if math.hypot(centroid[0] - projection[0], centroid[1] - projection[1]) > height * 0.012:
-                    raise SmokeFailure(f"long SSR {color} {label} centroid is outside its projected position")
+                    raise SmokeTestError(f"long SSR {color} {label} centroid is outside its projected position")
                 color_result[label] = {LIT_PIXELS: len(selected), "minimum_projected_area_pixels": math.ceil(minimum), LIT_CENTROID: centroid, "expected_centroid": projection[:2]}
             outside = sum(not any(ReflectionImageAnalysis.in_panel_rectangle(point, projection, height * 0.008) for projection in projections) for point in points)
             if outside > max(16, len(points) * 0.03):
-                raise SmokeFailure(f"long SSR {color} pixels appeared outside the actual/direct reflection geometry")
+                raise SmokeTestError(f"long SSR {color} pixels appeared outside the actual/direct reflection geometry")
             color_result["outside_predicted_regions"] = outside
             color_result["projected_traversal_pixels"] = abs(projections[0][1] - projections[1][1])
             results[color] = color_result
@@ -71,7 +71,7 @@ class ReflectionFeedbackImageAnalysis:
                 ) for name, region in (("opaque", OPAQUE_REGION), ("glass", GLASS_REGION))}
                 counts["foreground"] = sum(ReflectionImageAnalysis.blue_foreground(rows[y][x]) for x, y in ImageRegions.region_pixels(width, height, FOREGROUND_REGION))
                 if min(counts.values()) < 100:
-                    raise SmokeFailure("feedback opaque/glass composition lost a reflected region or its foreground control")
+                    raise SmokeTestError("feedback opaque/glass composition lost a reflected region or its foreground control")
                 results.append(counts)
             before, after = results
         elif case in (LIT_FLOOR, LIT_ONSCREEN):
@@ -89,9 +89,9 @@ class ReflectionFeedbackImageAnalysis:
         expected_shift = initial[1] / (2.0 * math.tan(math.pi / 6.0)) * (1.7 - 3.0) / 9.0
         measured_shift = after[LIT_GREEN][LIT_REFLECTION][LIT_CENTROID][0] - before[LIT_GREEN][LIT_REFLECTION][LIT_CENTROID][0]
         if abs(measured_shift - expected_shift) > initial[1] * 0.012:
-            raise SmokeFailure("feedback mutation retained the old green reflection instead of its moved geometry")
+            raise SmokeTestError("feedback mutation retained the old green reflection instead of its moved geometry")
         for label in (LIT_DIRECT, LIT_REFLECTION):
             first, last = before[LIT_RED][label], after[LIT_RED][label]
             if abs(first[LIT_PIXELS] - last[LIT_PIXELS]) > max(4, first[LIT_PIXELS] * 0.01):
-                raise SmokeFailure("feedback mutation changed the stationary red control")
+                raise SmokeTestError("feedback mutation changed the stationary red control")
         return {"initial": before, "changed": after, "fresh": fresh_result, "changed_equals_fresh": comparison, "expected_green_motion_pixels": expected_shift, "measured_green_motion_pixels": measured_shift}

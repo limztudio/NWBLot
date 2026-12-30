@@ -1,7 +1,7 @@
 import math
 
 from capture.image_regions import ImageRegions
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 from reflection.statistics import LIT_DISABLED, LIT_FLOOR, LIT_SCREEN
 
 LIT_MOVED = "moved"
@@ -30,7 +30,7 @@ def decode_radiance(value, *, max_mapped=None):
     encoded = value / 255.0
     mapped = encoded / 12.92 if encoded <= 0.04045 else ((encoded + 0.055) / 1.055) ** 2.4
     if max_mapped is not None and mapped >= max_mapped:
-        raise SmokeFailure(f"saturated channel value {value}")
+        raise SmokeTestError(f"saturated channel value {value}")
     return mapped / (1.0 - mapped) if mapped < 1.0 else math.inf
 
 
@@ -39,7 +39,7 @@ class ReflectionImageAnalysis:
     def validate_frame(frame):
         width, height, rows = frame
         if width < 320 or height < 240 or len(rows) != height or any(len(row) != width for row in rows):
-            raise SmokeFailure("reflection framebuffer is malformed or too small")
+            raise SmokeTestError("reflection framebuffer is malformed or too small")
         return width, height, rows
 
     @staticmethod
@@ -66,29 +66,29 @@ class ReflectionImageAnalysis:
             points = [(x, y) for y, row in enumerate(rows) for x, pixel in enumerate(row) if ReflectionImageAnalysis.marker_color(pixel, color)]
             if not required:
                 if len(points) > 16:
-                    raise SmokeFailure(f"offscreen {color} marker appeared without a hardware reflection hit ({len(points)} pixels)")
+                    raise SmokeTestError(f"offscreen {color} marker appeared without a hardware reflection hit ({len(points)} pixels)")
                 results[color] = {LIT_PIXELS: len(points)}
                 continue
             projected_radius = height / (2.0 * math.tan(math.pi / 6.0)) * 0.65 / 14.0
             minimum_pixels = max(80, math.pi * projected_radius ** 2 * 0.25)
             if len(points) < minimum_pixels:
-                raise SmokeFailure(f"hardware reflection is missing the offscreen {color} marker " f"({len(points)} pixels, at least {math.ceil(minimum_pixels)} required by its projected area)")
+                raise SmokeTestError(f"hardware reflection is missing the offscreen {color} marker " f"({len(points)} pixels, at least {math.ceil(minimum_pixels)} required by its projected area)")
             expected_x, expected_y = ReflectionImageAnalysis.marker_projection(width, height, color, moved)
             radius = projected_radius + height * 0.015
             outside = sum((x - expected_x) ** 2 + (y - expected_y) ** 2 > radius ** 2 for x, y in points)
             centroid_x = sum(x for x, _ in points) / len(points)
             centroid_y = sum(y for _, y in points) / len(points)
             if outside > max(16, len(points) * 0.05):
-                raise SmokeFailure(f"{color} reflection is outside its geometrically predicted marker region ({outside}/{len(points)} pixels)")
+                raise SmokeTestError(f"{color} reflection is outside its geometrically predicted marker region ({outside}/{len(points)} pixels)")
             if math.hypot(centroid_x - expected_x, centroid_y - expected_y) > height * 0.025:
-                raise SmokeFailure(f"{color} reflection centroid does not match the virtual marker position")
+                raise SmokeTestError(f"{color} reflection centroid does not match the virtual marker position")
             results[color] = {LIT_PIXELS: len(points), LIT_MINIMUM_PROJECTED_AREA_PIXELS: math.ceil(minimum_pixels), LIT_CENTROID: [centroid_x, centroid_y], LIT_EXPECTED_CENTROID: [expected_x, expected_y], "outside_predicted_region": outside}
         return results
 
     @staticmethod
     def compare_marker_motion(original, moved):
         if original[:2] != moved[:2]:
-            raise SmokeFailure("marker motion captures have different framebuffer dimensions")
+            raise SmokeTestError("marker motion captures have different framebuffer dimensions")
         before = ReflectionImageAnalysis.analyze_markers(original)
         after = ReflectionImageAnalysis.analyze_markers(moved, moved=True)
         expected_shift = original[1] / (2.0 * math.tan(math.pi / 6.0)) * 0.9 / 14.0
@@ -96,7 +96,7 @@ class ReflectionImageAnalysis:
             dx = after[color][LIT_CENTROID][0] - before[color][LIT_CENTROID][0]
             dy = after[color][LIT_CENTROID][1] - before[color][LIT_CENTROID][1]
             if abs(dx - expected_shift) > original[1] * 0.014 or abs(dy) > original[1] * 0.014:
-                raise SmokeFailure(f"{color} reflection did not follow the authored marker movement")
+                raise SmokeTestError(f"{color} reflection did not follow the authored marker movement")
             after[color][LIT_MEASURED_MOTION] = [dx, dy]
             after[color][LIT_EXPECTED_MOTION_X] = expected_shift
         return {LIT_ORIGINAL: before, LIT_MOVED: after}
@@ -135,21 +135,21 @@ class ReflectionImageAnalysis:
                 region_points = [point for point in points if ReflectionImageAnalysis.in_panel_rectangle(point, projection, height * 0.008)]
                 if not expected:
                     if len(region_points) > 16:
-                        raise SmokeFailure(f"{case}/{mode}: unexpected {color} {label} panel ({len(region_points)} pixels)")
+                        raise SmokeTestError(f"{case}/{mode}: unexpected {color} {label} panel ({len(region_points)} pixels)")
                     color_results[label] = {LIT_PIXELS: len(region_points), LIT_EXPECTED: False}
                     continue
                 minimum = max(32, 4.0 * projection[2] * projection[3] * (0.25 if reflected else 0.5))
                 if len(region_points) < minimum:
-                    raise SmokeFailure(f"{case}/{mode}: missing {color} {label} panel " f"({len(region_points)} pixels; projected area requires {math.ceil(minimum)})")
+                    raise SmokeTestError(f"{case}/{mode}: missing {color} {label} panel " f"({len(region_points)} pixels; projected area requires {math.ceil(minimum)})")
                 cx = sum(x for x, _ in region_points) / len(region_points)
                 cy = sum(y for _, y in region_points) / len(region_points)
                 if math.hypot(cx - projection[0], cy - projection[1]) > max(2.0, height * 0.012):
-                    raise SmokeFailure(f"{case}/{mode}: {color} {label} centroid does not match its geometric projection")
+                    raise SmokeTestError(f"{case}/{mode}: {color} {label} centroid does not match its geometric projection")
                 allowed_regions.append(projection)
                 color_results[label] = {LIT_PIXELS: len(region_points), LIT_EXPECTED: True, LIT_CENTROID: [cx, cy], LIT_EXPECTED_CENTROID: list(projection[:2]), LIT_MINIMUM_PROJECTED_AREA_PIXELS: math.ceil(minimum)}
             outside = sum(not any(ReflectionImageAnalysis.in_panel_rectangle(point, region, height * 0.008) for region in allowed_regions) for point in points)
             if outside > max(16, len(points) * 0.03):
-                raise SmokeFailure(f"{case}/{mode}: {color} pixels appeared outside direct/reflected panel regions ({outside})")
+                raise SmokeTestError(f"{case}/{mode}: {color} pixels appeared outside direct/reflected panel regions ({outside})")
             color_results["outside_predicted_regions"] = outside
             results[color] = color_results
         return results
@@ -157,7 +157,7 @@ class ReflectionImageAnalysis:
     @staticmethod
     def compare_panel_motion(original, moved):
         if original[:2] != moved[:2]:
-            raise SmokeFailure("panel motion captures have different framebuffer dimensions")
+            raise SmokeTestError("panel motion captures have different framebuffer dimensions")
         before = ReflectionImageAnalysis.analyze_panels(original, LIT_ONSCREEN, LIT_SCREEN)
         after = ReflectionImageAnalysis.analyze_panels(moved, LIT_ONSCREEN_MOVED, LIT_SCREEN)
         focal_length = original[1] / (2.0 * math.tan(math.pi / 6.0))
@@ -168,7 +168,7 @@ class ReflectionImageAnalysis:
                 dx = after[color][label][LIT_CENTROID][0] - before[color][label][LIT_CENTROID][0]
                 dy = after[color][label][LIT_CENTROID][1] - before[color][label][LIT_CENTROID][1]
                 if abs(dx - expected_dx) > max(1.5, original[1] * 0.006) or abs(dy) > max(1.5, original[1] * 0.006):
-                    raise SmokeFailure(f"{color} {label} panel did not follow the authored inward movement")
+                    raise SmokeTestError(f"{color} {label} panel did not follow the authored inward movement")
                 after[color][label][LIT_MEASURED_MOTION] = [dx, dy]
                 after[color][label][LIT_EXPECTED_MOTION_X] = expected_dx
         return {LIT_ORIGINAL: before, LIT_MOVED: after}
@@ -178,7 +178,7 @@ class ReflectionImageAnalysis:
         width, height, before = ReflectionImageAnalysis.validate_frame(reference)
         ReflectionImageAnalysis.validate_frame(reflected)
         if reference[:2] != reflected[:2]:
-            raise SmokeFailure("opaque/glass captures have different framebuffer dimensions")
+            raise SmokeTestError("opaque/glass captures have different framebuffer dimensions")
         after = reflected[2]
         metrics = {}
         for name, region in (("opaque", OPAQUE_REGION), ("glass", GLASS_REGION)):
@@ -192,13 +192,13 @@ class ReflectionImageAnalysis:
                 reference_colored += old_color
                 added += new_color and not old_color
             if reference_colored > 16 or added < max(48, region_count * 0.02):
-                raise SmokeFailure(f"{name} sphere did not acquire localized offscreen reflection colors ({added} added pixels)")
+                raise SmokeTestError(f"{name} sphere did not acquire localized offscreen reflection colors ({added} added pixels)")
             metrics[name + "_new_reflected_pixels"] = added
         foreground = [(x, y) for x, y in ImageRegions.region_pixels(width, height, FOREGROUND_REGION) if ReflectionImageAnalysis.blue_foreground(before[y][x])]
         retained = sum(ReflectionImageAnalysis.blue_foreground(after[y][x]) for x, y in foreground)
         added_foreground = sum(ReflectionImageAnalysis.blue_foreground(after[y][x]) and not ReflectionImageAnalysis.blue_foreground(before[y][x]) for x, y in ImageRegions.region_pixels(width, height, FOREGROUND_REGION))
         if len(foreground) < width * height * 0.002 or retained < len(foreground) * 0.97 or added_foreground > len(foreground) * 0.03:
-            raise SmokeFailure("reflection displaced, expanded, or removed the foreground AVBOIT strip")
+            raise SmokeTestError("reflection displaced, expanded, or removed the foreground AVBOIT strip")
         exterior_count = 0
         exterior_changed = 0
         for region in EXTERIOR_REGIONS:
@@ -206,6 +206,6 @@ class ReflectionImageAnalysis:
                 exterior_count += 1
                 exterior_changed += max(abs(a - b) for a, b in zip(before[y][x], after[y][x])) > 8
         if exterior_changed > max(16, exterior_count * 0.005):
-            raise SmokeFailure("reflection changed pixels outside the opaque/glass silhouettes")
+            raise SmokeTestError("reflection changed pixels outside the opaque/glass silhouettes")
         metrics.update(foreground_pixels=len(foreground), foreground_retained=retained, foreground_added=added_foreground, exterior_changed=exterior_changed)
         return metrics

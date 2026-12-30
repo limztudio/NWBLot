@@ -1,7 +1,7 @@
 import unittest
 
 from benchmark.gpu_scopes import COMPOSITE
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 from reflection.gpu_coverage import (
     BUILD_ARGS,
     DEPTH,
@@ -28,13 +28,13 @@ class ReflectionTimingTests(unittest.TestCase):
         ReflectionGpuCoverage.validate_coverage(summaries, direct, 6, 100)
         self.assertEqual(ReflectionGpuCoverage.kernel_work_ms(summaries, direct), 3.0)
         for absent in (HARDWARE, DEPTH, "render.deferred_present", "render.reflection_classify"):
-            with self.subTest(absent=absent), self.assertRaises(SmokeFailure):
+            with self.subTest(absent=absent), self.assertRaises(SmokeTestError):
                 ReflectionGpuCoverage.validate_coverage({k: v for k, v in summaries.items() if k != absent}, direct, 6, 100)
         for extra in (COMPOSITE, BUILD_ARGS):
-            with self.subTest(extra=extra), self.assertRaises(SmokeFailure):
+            with self.subTest(extra=extra), self.assertRaises(SmokeTestError):
                 ReflectionGpuCoverage.validate_coverage({**summaries, extra: summaries[HARDWARE]}, direct, 6, 100)
         summaries[DEPTH]["gpu_samples"] *= 10
-        with self.assertRaises(SmokeFailure):
+        with self.assertRaises(SmokeTestError):
             ReflectionGpuCoverage.validate_coverage(summaries, direct, 6, 100)
 
     def test_feedback_requires_argument_build_and_temporal_coverage_tracks_history(self):
@@ -43,14 +43,14 @@ class ReflectionTimingTests(unittest.TestCase):
         self.assertIn(BUILD_ARGS, summaries)
         self.assertIn(TEMPORAL, summaries)
         ReflectionGpuCoverage.validate_coverage(summaries, variant, 6, 100, history_samples=16)
-        with self.assertRaises(SmokeFailure):
+        with self.assertRaises(SmokeTestError):
             ReflectionGpuCoverage.validate_coverage(summaries, variant, 6, 100, history_samples=1)
         del summaries[TEMPORAL]
         ReflectionGpuCoverage.validate_coverage(summaries, variant, 6, 100, history_samples=1)
-        with self.assertRaises(SmokeFailure):
+        with self.assertRaises(SmokeTestError):
             ReflectionGpuCoverage.validate_coverage(summaries, variant, 6, 100, history_samples=16)
         del summaries[BUILD_ARGS]
-        with self.assertRaises(SmokeFailure):
+        with self.assertRaises(SmokeTestError):
             ReflectionGpuCoverage.validate_coverage(summaries, variant, 6, 100, history_samples=1)
 
 
@@ -60,5 +60,5 @@ class ReflectionDispatchTests(unittest.TestCase):
         record = {"optical_candidates": 0, "csg_candidates": 2, "primary_groups": 1, "optical_groups": 0, "csg_groups": 2}
         ReflectionOpticalEvidence.validate_workgroups(record, sample, "optical_csg_cap")
         for field, value in (("optical_candidates", 3), ("csg_candidates", 3), ("csg_groups", 1), ("primary_groups", 2)):
-            with self.subTest(field=field), self.assertRaises(SmokeFailure):
+            with self.subTest(field=field), self.assertRaises(SmokeTestError):
                 ReflectionOpticalEvidence.validate_workgroups({**record, field: value}, sample, "optical_csg_cap")

@@ -2,7 +2,7 @@ import time
 from types import SimpleNamespace
 
 from capture.logs import collect_log_delta, wait_for_log_message
-from capture.outcome import SmokeFailure, write_status
+from capture.outcome import SmokeTestError, write_status
 from capture.validation import validate_capture_for_args
 
 RENDER_READY_POLL_SECONDS = 0.1
@@ -32,7 +32,7 @@ class WindowFrameCapture:
             self.ensure_process_running(process, "after a blank window capture")
             remaining_seconds = deadline - time.monotonic()
             if remaining_seconds <= 0.0:
-                raise SmokeFailure(f"captured window 0x{result.handle:x}, but it remained blank or white for " f"{args.render_ready_timeout:.2f} seconds while waiting for rendered content")
+                raise SmokeTestError(f"captured window 0x{result.handle:x}, but it remained blank or white for " f"{args.render_ready_timeout:.2f} seconds while waiting for rendered content")
             time.sleep(min(RENDER_READY_POLL_SECONDS, remaining_seconds))
 
     def capture_resized_window(self, args, backend, handle, process, log_directory, log_baseline, log_pattern):
@@ -47,17 +47,17 @@ class WindowFrameCapture:
         original_size = (before.width, before.height)
         target_size = tuple(args.resize_client)
         if original_size == target_size:
-            raise SmokeFailure("--resize-client must change the original client extent")
+            raise SmokeTestError("--resize-client must change the original client extent")
         if backend.client_size(handle) != original_size:
-            raise SmokeFailure("original client and capture extents disagree before resize")
+            raise SmokeTestError("original client and capture extents disagree before resize")
         write_status(f"rendered original client {before.width}x{before.height}; settling {args.settle_seconds:g}s before resize")
         time.sleep(args.settle_seconds)
         self.ensure_process_running(process, "before client resize")
         if backend.client_size(handle) != original_size:
-            raise SmokeFailure("client extent changed during the original-size settle interval")
+            raise SmokeTestError("client extent changed during the original-size settle interval")
         settled_before = self.capture_render_ready_window(before_args, backend, handle, process)
         if (settled_before.width, settled_before.height) != original_size or backend.client_size(handle) != original_size:
-            raise SmokeFailure("settled original client/capture extent does not match the original extent")
+            raise SmokeTestError("settled original client/capture extent does not match the original extent")
 
         backend.resize_client(handle, *target_size)
         marker = f"GraphicsRuntime: Back buffer resized to {target_size[0]}x{target_size[1]}"
@@ -71,7 +71,7 @@ class WindowFrameCapture:
                 break
             remaining_seconds = deadline - time.monotonic()
             if remaining_seconds <= 0.0:
-                raise SmokeFailure(f"resize did not produce client extent {target_size} and runtime marker '{marker}'; observed extent={observed_extent}, marker_seen={marker in log_text}")
+                raise SmokeTestError(f"resize did not produce client extent {target_size} and runtime marker '{marker}'; observed extent={observed_extent}, marker_seen={marker in log_text}")
             time.sleep(min(RENDER_READY_POLL_SECONDS, remaining_seconds))
 
         write_status(f"confirmed resized client and framebuffer {target_size[0]}x{target_size[1]}; settling {args.resize_settle_seconds:g}s")
@@ -79,5 +79,5 @@ class WindowFrameCapture:
         self.ensure_process_running(process, "after resized-frame settle interval")
         result = self.capture_render_ready_window(args, backend, handle, process)
         if (result.width, result.height) != target_size or backend.client_size(handle) != target_size:
-            raise SmokeFailure(f"final client/capture extent does not match requested resize {target_size}")
+            raise SmokeTestError(f"final client/capture extent does not match requested resize {target_size}")
         return result

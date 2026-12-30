@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Dict, Iterable, List, Mapping, Optional, Sequence
 
 from benchmark.name_symbols import known_name_symbols
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 
 LIT_UTF_8 = "utf-8"
 LIT_REPLACE = "replace"
@@ -42,11 +42,11 @@ def load_name_symbols(path: Optional[Path], required_scopes: Iterable[str], *, m
     if not path:
         return decoded
     if not path.is_file():
-        raise SmokeFailure(missing_file_message.format(path=path))
+        raise SmokeTestError(missing_file_message.format(path=path))
 
     lines = iter(path.read_text(encoding=LIT_UTF_8, errors=LIT_REPLACE).splitlines())
     if next(lines, "").split("\t", 1)[0] != NAME_SYMBOLS_HEADER:
-        raise SmokeFailure(f"name-symbol sidecar requires current {NAME_SYMBOLS_HEADER} header: {path}")
+        raise SmokeTestError(f"name-symbol sidecar requires current {NAME_SYMBOLS_HEADER} header: {path}")
 
     for raw_line in lines:
         fields = raw_line.split("\t")
@@ -57,11 +57,11 @@ def load_name_symbols(path: Optional[Path], required_scopes: Iterable[str], *, m
 
 def parse_timing_file(path: Path, symbols: Mapping[str, str], start_byte_offset: int = 0,) -> List[Dict[str, float]]:
     if not path.is_file():
-        raise SmokeFailure(f"GPU timing file was not written: {path}")
+        raise SmokeTestError(f"GPU timing file was not written: {path}")
     with path.open("rb") as source:
         byte_count = source.seek(0, 2)
         if start_byte_offset < 0 or start_byte_offset > byte_count:
-            raise SmokeFailure(f"GPU timing measurement offset {start_byte_offset} is outside {path} ({byte_count} bytes)")
+            raise SmokeTestError(f"GPU timing measurement offset {start_byte_offset} is outside {path} ({byte_count} bytes)")
         source.seek(start_byte_offset)
         raw_timing = source.read()
 
@@ -73,28 +73,28 @@ def parse_timing_file(path: Path, symbols: Mapping[str, str], start_byte_offset:
             frames = int(header.group("frames"))
             seconds = float(header.group("seconds"))
             if not 0 < frames < UINT32_LIMIT or not math.isfinite(seconds) or seconds <= 0.0:
-                raise SmokeFailure(f"invalid GPU timing interval in {path}: {raw_line}")
+                raise SmokeTestError(f"invalid GPU timing interval in {path}: {raw_line}")
             if current:
                 intervals.append(current)
             current = {}
             continue
         if raw_line.startswith("=== interval:"):
-            raise SmokeFailure(f"invalid GPU timing interval in {path}: {raw_line}")
+            raise SmokeTestError(f"invalid GPU timing interval in {path}: {raw_line}")
         if not raw_line.strip():
             continue
         if current is None:
             if start_byte_offset:
                 continue
-            raise SmokeFailure(f"GPU timing row precedes its interval in {path}: {raw_line}")
+            raise SmokeTestError(f"GPU timing row precedes its interval in {path}: {raw_line}")
         match = SCOPE_RE.fullmatch(raw_line)
         if not match:
-            raise SmokeFailure(f"invalid current GPU timing line in {path}: {raw_line}")
+            raise SmokeTestError(f"invalid current GPU timing line in {path}: {raw_line}")
 
         raw_scope = match.group("scope")
         scope = symbols.get(raw_scope, raw_scope)
         values = tuple(float(match.group(field)) for field in ("average", "minimum", "maximum", "total", "sample_average"))
         if (any(not math.isfinite(value) or value < 0.0 for value in values) or not 0 < int(match.group("published_windows")) < UINT32_LIMIT or not 0 < int(match.group("gpu_samples")) < UINT64_LIMIT or values[1] > values[0] or values[0] > values[2] or scope in current):
-            raise SmokeFailure(f"invalid current GPU timing values in {path}: {raw_line}")
+            raise SmokeTestError(f"invalid current GPU timing values in {path}: {raw_line}")
         current[scope] = values[0]
 
     if current:
@@ -122,7 +122,7 @@ def require_scope_samples(summaries: Mapping[str, ScopeSummary], scope: str, min
         return summary
 
     observed = ", ".join(summaries) or "none"
-    raise SmokeFailure(f"required timing scope '{scope}' has fewer than {minimum_samples} samples in {timing_file}; " f"observed scopes: {observed}. Build dbg/namesym or pass the matching --*-namesym sidecar.")
+    raise SmokeTestError(f"required timing scope '{scope}' has fewer than {minimum_samples} samples in {timing_file}; " f"observed scopes: {observed}. Build dbg/namesym or pass the matching --*-namesym sidecar.")
 
 
 def require_positive(parser: argparse.ArgumentParser, option: str, value: float) -> None:

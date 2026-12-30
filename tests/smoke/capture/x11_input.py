@@ -1,6 +1,6 @@
 import ctypes
 
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 
 LIT_TYPE = "type"
 LIT_ROOT = "root"
@@ -61,7 +61,7 @@ class X11InputSender(X11InputConstants):
         self._fill_input_event_prefix(event.xmotion, window, x, y)
         event.xmotion.is_hint = b"\0"
         if not self.x11.XSendEvent(self.display, window, False, self.POINTER_MOTION_MASK, ctypes.byref(event)):
-            raise SmokeFailure("failed to send pointer motion")
+            raise SmokeTestError("failed to send pointer motion")
         self.x11.XFlush(self.display)
 
     def send_button_event(self, window, event_type, x, y):
@@ -72,7 +72,7 @@ class X11InputSender(X11InputConstants):
         event.xbutton.button = self.BUTTON_LEFT
         event_mask = self.BUTTON_PRESS_MASK if event_type == self.BUTTON_PRESS else self.BUTTON_RELEASE_MASK
         if not self.x11.XSendEvent(self.display, window, False, event_mask, ctypes.byref(event)):
-            raise SmokeFailure("failed to send mouse button event")
+            raise SmokeTestError("failed to send mouse button event")
         self.x11.XFlush(self.display)
 
     def send_key_event(self, window, event_type, keycode):
@@ -82,7 +82,7 @@ class X11InputSender(X11InputConstants):
         event.xkey.keycode = keycode
         event_mask = self.KEY_PRESS_MASK if event_type == self.KEY_PRESS else self.KEY_RELEASE_MASK
         if not self.x11.XSendEvent(self.display, window, False, event_mask, ctypes.byref(event)):
-            raise SmokeFailure("failed to send key event")
+            raise SmokeTestError("failed to send key event")
         self.x11.XFlush(self.display)
 
     def _window_root_point(self, window, x, y):

@@ -13,7 +13,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from capture.logs import collect_log_delta, snapshot_log_files, wait_for_log_message
-from capture.outcome import SKIP_EXIT_CODE, STRICT_LOG_FAILURE_MESSAGES, SmokeFailure, SmokeSkip, write_status
+from capture.outcome import SKIP_EXIT_CODE, STRICT_LOG_FAILURE_MESSAGES, SmokeTestError, SmokePrerequisiteError, write_status
 from capture.output_reader import ensure_process_running, require_normal_process_exit
 from capture.process_closer import WindowProcessCloser
 from capture.process_output import CapturedProcessOutput
@@ -65,7 +65,7 @@ def post_log_message(port, message):
         response = connection.getresponse()
         body = response.read()
         if response.status != 200 or body:
-            raise SmokeFailure(f"HTTP log endpoint returned status {response.status}, body {body!r}")
+            raise SmokeTestError(f"HTTP log endpoint returned status {response.status}, body {body!r}")
         return {"message": message, "status": response.status, "payload_bytes": len(payload)}
     finally:
         connection.close()
@@ -81,7 +81,7 @@ def exercise_resize_message_publication(process, backend, handle, port, director
         responses = []
         for message in messages:
             if time.monotonic() >= deadline:
-                raise SmokeFailure("HTTP resize-message publication exceeded its deadline")
+                raise SmokeTestError("HTTP resize-message publication exceeded its deadline")
             responses.append(post_log_message(port, message))
             time.sleep(LIT_MESSAGE_PUBLICATION_INTERVAL_SECONDS)
         return responses
@@ -91,12 +91,12 @@ def exercise_resize_message_publication(process, backend, handle, port, director
         future = executor.submit(publish_messages)
         for index in range(32):
             if time.monotonic() >= deadline:
-                raise SmokeFailure("logger resize completion exceeded its deadline")
+                raise SmokeTestError("logger resize completion exceeded its deadline")
             ensure_process_running(process, "during resize/message publication", LIT_LOGSERVER)
             backend.resize_client(handle, 920 + (index & 1) * 40, 600)
             result = ctypes.c_size_t()
             if not backend.user32.SendMessageTimeoutW(handle, WM_EXITSIZEMOVE, 0, 0, SMTO_ABORTIFHUNG, LIT_WINDOW_MESSAGE_TIMEOUT_MS, ctypes.byref(result)):
-                raise SmokeFailure("logger did not process resize completion during HTTP publication")
+                raise SmokeTestError("logger did not process resize completion during HTTP publication")
             completions += 1
             time.sleep(LIT_RESIZE_POLL_SECONDS)
         responses = future.result(timeout=max(LIT_MINIMUM_WAIT_SECONDS, deadline - time.monotonic()))
@@ -106,11 +106,11 @@ def exercise_resize_message_publication(process, backend, handle, port, director
     LoggerWindowEvidence.wait_for_visible_log_rows(process, backend, handle, expected_rows)
     actual_rows = LoggerWindowEvidence.query_log_list(backend, handle, LB_GETCOUNT)
     if actual_rows != expected_rows:
-        raise SmokeFailure(f"resize/message publication displays {actual_rows} rows; expected exactly {expected_rows}")
+        raise SmokeTestError(f"resize/message publication displays {actual_rows} rows; expected exactly {expected_rows}")
     text = collect_log_delta(directory, baseline, pattern)
     for message in messages:
         if text.count(message) != 1:
-            raise SmokeFailure(f"resize HTTP message does not occur exactly once in the log: {message}")
+            raise SmokeTestError(f"resize HTTP message does not occur exactly once in the log: {message}")
     return {LIT_MESSAGES: messages, "responses": responses, "resize_completions": completions, "rows_before": before_rows, LIT_EXPECTED_ROWS: expected_rows, "actual_rows": actual_rows}
 
 
@@ -148,7 +148,7 @@ def main(argv):
         evidence.update({"pid": process.pid, "port": port})
         handle = backend.wait_for_window(process.pid, LIT_LOGGER_READY_TIMEOUT_SECONDS)
         if not handle:
-            raise SmokeFailure("logger did not create a visible window")
+            raise SmokeTestError("logger did not create a visible window")
         evidence["window_handle"] = handle
         startup = f"Log server: listening on port {port}"
         required_messages.append(startup)
@@ -179,11 +179,11 @@ def main(argv):
         evidence["post_idle_wakeup_received"] = True
         evidence["screenshot_after_idle"] = LoggerWindowEvidence.capture_visible_messages(backend, handle, wake_screenshot, rows_before_wakeup + 1,)
         if evidence[LIT_CPU][LIT_SINGLE_CORE_CPU_FRACTION] >= args.max_cpu_fraction:
-            raise SmokeFailure(f"active idle logger consumed {evidence[LIT_CPU][LIT_SINGLE_CORE_CPU_FRACTION]:.3f} of one CPU core; " f"required < {args.max_cpu_fraction:.3f}")
+            raise SmokeTestError(f"active idle logger consumed {evidence[LIT_CPU][LIT_SINGLE_CORE_CPU_FRACTION]:.3f} of one CPU core; " f"required < {args.max_cpu_fraction:.3f}")
         evidence[LIT_RESIZE] = exercise_resize_message_publication(process, backend, handle, port, directory, pattern)
         required_messages.extend(evidence[LIT_RESIZE][LIT_MESSAGES])
         evidence["screenshot_after_resize"] = LoggerWindowEvidence.capture_visible_messages(backend, handle, args.output_directory / "logger_after_resize.bmp", evidence[LIT_RESIZE][LIT_EXPECTED_ROWS])
-    except SmokeSkip as error:
+    except SmokePrerequisiteError as error:
         skip_reason = str(error)
     except Exception as error:
         failures.append(str(error))
@@ -197,7 +197,7 @@ def main(argv):
             try:
                 ensure_process_running(process, "before WM_CLOSE", LIT_LOGSERVER)
                 if not WindowProcessCloser.request_windows_graceful_exit(process.pid):
-                    raise SmokeFailure("no logger window accepted WM_CLOSE")
+                    raise SmokeTestError("no logger window accepted WM_CLOSE")
                 exit_code = process.wait(timeout=LIT_GRACEFUL_EXIT_TIMEOUT_SECONDS)
                 require_normal_process_exit(exit_code, "", LIT_LOGSERVER)
                 evidence[LIT_CLEAN_WM_CLOSE_EXIT] = True
@@ -208,7 +208,7 @@ def main(argv):
                     capture = getattr(process, "_nwb_output_capture", None)
                     exit_code, tail = CaptureProcessTermination.terminate_process(process, LIT_LOGSERVER, preserve_capture=True)
                     if capture is None:
-                        raise SmokeFailure("logger process output capture is missing")
+                        raise SmokeTestError("logger process output capture is missing")
                     output_path = CapturedProcessOutput.retain_and_validate_process_output(
                         capture,
                         args.output_directory / f"process_output_{capture.path.name}",

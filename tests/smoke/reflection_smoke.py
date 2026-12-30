@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from capture.image_codec import Bmp24Codec
-from capture.outcome import SKIP_EXIT_CODE, SmokeFailure
+from capture.outcome import SKIP_EXIT_CODE, SmokeTestError
 from capture.suite import write_evidence_gallery_report
 from reflection.capture import capture_environment, run_reflection_capture
 from reflection.image_analysis import (
@@ -205,7 +205,7 @@ def main(argv):
         write_report(args, completed, metrics, statistics)
         print(f"PASS: reflection {args.suite} geometric marker, route, and composition checks\n" + json.dumps(metrics, indent=2), flush=True)
         return 0
-    except (SmokeFailure, OSError, subprocess.TimeoutExpired) as exc:
+    except (SmokeTestError, OSError, subprocess.TimeoutExpired) as exc:
         print(f"FAIL: {exc}", file=sys.stderr)
         return 1
 

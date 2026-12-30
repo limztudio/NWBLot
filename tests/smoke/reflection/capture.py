@@ -2,7 +2,7 @@ import argparse
 import os
 
 from capture.image_codec import Bmp24Codec
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 from capture.suite import build_window_capture_command, run_window_capture_subprocess
 from reflection.image_analysis import ReflectionImageAnalysis
 from reflection.statistics import DEFAULT_RAY_BUDGET
@@ -64,5 +64,5 @@ def run_reflection_capture(
     frame = Bmp24Codec.read_bmp_24_rows(output)
     ReflectionImageAnalysis.validate_frame(frame)
     if expected_dimensions is not None and frame[:2] != expected_dimensions:
-        raise SmokeFailure(dimension_error or f"expected actual {expected_dimensions[0]}x{expected_dimensions[1]} framebuffer, got {frame[0]}x{frame[1]}")
+        raise SmokeTestError(dimension_error or f"expected actual {expected_dimensions[0]}x{expected_dimensions[1]} framebuffer, got {frame[0]}x{frame[1]}")
     return frame, log_path.read_text(encoding="utf-8")

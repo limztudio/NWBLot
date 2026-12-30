@@ -1,4 +1,4 @@
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 from reflection.image_analysis import ReflectionImageAnalysis
 from reflection.roughness_reference import frame_grid
 
@@ -11,26 +11,26 @@ class ReflectionRoughnessImageEvidence:
     @staticmethod
     def compare_exact_scene(left, right, maximum_mean_error=0.15):
         if left[:2] != right[:2]:
-            raise SmokeFailure(LIT_MATCHED_CAPTURE_DIMENSION_MISMATCH)
+            raise SmokeTestError(LIT_MATCHED_CAPTURE_DIMENSION_MISMATCH)
         width, height, rows = ReflectionImageAnalysis.validate_frame(left)
         differences = [abs(a - b) for y in range(height) for x in range(width) for a, b in zip(rows[y][x], right[2][y][x])]
         mean = sum(differences) / len(differences)
         changed = sum(value > 2 for value in differences)
         if mean > maximum_mean_error or changed > width * height * 3 * 0.005:
-            raise SmokeFailure(f"matched final scenes retain a stale or altered reflection ({mean:.4f} byte MAE; {changed} channels)")
+            raise SmokeTestError(f"matched final scenes retain a stale or altered reflection ({mean:.4f} byte MAE; {changed} channels)")
         return {LIT_MEAN_CHANNEL_BYTE_ERROR: mean, LIT_CHANNELS_DIFFERING_BY_MORE_THAN_TWO: changed}
 
     @staticmethod
     def compare_smooth_glass_scene(left, right, maximum_mean_error=0.30):
         if left[:2] != right[:2]:
-            raise SmokeFailure(LIT_MATCHED_CAPTURE_DIMENSION_MISMATCH)
+            raise SmokeTestError(LIT_MATCHED_CAPTURE_DIMENSION_MISMATCH)
         width, height, rows = ReflectionImageAnalysis.validate_frame(left)
         differences = [abs(a - b) for y in range(height) for x in range(width) for a, b in zip(rows[y][x], right[2][y][x])]
         mean = sum(differences) / len(differences)
         changed = sum(value > 2 for value in differences)
         changed_pixels = sum(1 for y in range(height) for x in range(width) if max(abs(a - b) for a, b in zip(rows[y][x], right[2][y][x])) > 2)
         if mean > maximum_mean_error or changed_pixels > width * height * 0.05:
-            raise SmokeFailure(f"matched smooth-glass scenes diverged ({mean:.4f} byte MAE; {changed_pixels} pixels)")
+            raise SmokeTestError(f"matched smooth-glass scenes diverged ({mean:.4f} byte MAE; {changed_pixels} pixels)")
         return {LIT_MEAN_CHANNEL_BYTE_ERROR: mean, LIT_CHANNELS_DIFFERING_BY_MORE_THAN_TWO: changed, "pixels_differing_by_more_than_two": changed_pixels}
 
     @staticmethod
@@ -52,24 +52,24 @@ class ReflectionRoughnessImageEvidence:
     @staticmethod
     def compare_deformation(bind, deformed):
         if bind[:2] != deformed[:2]:
-            raise SmokeFailure("deformation captures have different dimensions")
+            raise SmokeTestError("deformation captures have different dimensions")
         def mask(frame, channel):
             return {(x, y) for y, row in enumerate(frame[2]) for x, pixel in enumerate(row) if pixel[channel] >= 40 and all(pixel[channel] >= pixel[other] + 25 for other in range(3) if other != channel)}
         before, after = mask(bind, 0), mask(deformed, 0)
         if min(len(before), len(after)) < 30:
-            raise SmokeFailure("deformation comparison is missing a visible reflected red model")
+            raise SmokeTestError("deformation comparison is missing a visible reflected red model")
         changed = len(before ^ after)
         if changed < max(12, len(before) * 0.1):
-            raise SmokeFailure("skeletal mutation did not change the reflected model footprint")
+            raise SmokeTestError("skeletal mutation did not change the reflected model footprint")
         green_before, green_after = mask(bind, 1), mask(deformed, 1)
         if min(len(green_before), len(green_after)) < 100 or len(green_before ^ green_after) > max(4, len(green_before) * 0.01):
-            raise SmokeFailure("skeletal mutation lost or changed the unrelated green reflection")
+            raise SmokeTestError("skeletal mutation lost or changed the unrelated green reflection")
         return {"bind_red_pixels": len(before), "posed_red_pixels": len(after), "changed_red_footprint_pixels": changed, "retained_green_pixels": len(green_before & green_after)}
 
     @staticmethod
     def compare_sampling_seeds(first, second):
         if first[:2] != second[:2]:
-            raise SmokeFailure("sampling-seed captures have different dimensions")
+            raise SmokeTestError("sampling-seed captures have different dimensions")
         from reflection.roughness_oracle import ReflectionRoughnessOracle
         changed, total, absolute_error = 0, 0, 0
         for left, top, right, bottom in ReflectionRoughnessOracle.mirror_cells(*first[:2]):
@@ -80,11 +80,11 @@ class ReflectionRoughnessImageEvidence:
                     absolute_error += sum(differences)
                     total += 1
         if changed < max(64, total * 0.005):
-            raise SmokeFailure("independent sampling seeds did not change unresolved rough-reflection samples")
+            raise SmokeTestError("independent sampling seeds did not change unresolved rough-reflection samples")
         return {"changed_receiver_pixels": changed, "receiver_pixels": total, "mean_receiver_channel_byte_difference": absolute_error / (total * 3)}
 
     @staticmethod
     def compare_convergence(error8, error64, error256):
         if not (0 <= error256 < error64 < error8) or error256 >= error8 * 0.8:
-            raise SmokeFailure("8/64/256 accepted samples did not converge monotonically toward the independent GGX reference")
+            raise SmokeTestError("8/64/256 accepted samples did not converge monotonically toward the independent GGX reference")
         return {"accepted_caps": [8, 64, 256], "normalized_reference_errors": [error8, error64, error256]}

@@ -1,7 +1,7 @@
 import struct
 import zlib
 
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 
 LIT_BIG_ENDIAN_UINT32_FORMAT = ">I"
 
@@ -11,7 +11,7 @@ class FramebufferPngEncoder:
     def encode(frame):
         width, height, rows = frame
         if width <= 0 or height <= 0 or len(rows) != height or any(len(row) != width for row in rows):
-            raise SmokeFailure("cannot encode a malformed framebuffer as PNG")
+            raise SmokeTestError("cannot encode a malformed framebuffer as PNG")
 
         def chunk(kind, payload):
             return struct.pack(LIT_BIG_ENDIAN_UINT32_FORMAT, len(payload)) + kind + payload + struct.pack(LIT_BIG_ENDIAN_UINT32_FORMAT, zlib.crc32(kind + payload) & 0xffffffff)

@@ -20,7 +20,7 @@ if str(SMOKE_DIRECTORY) not in sys.path:
 from capture.image_codec import Bmp24Codec
 from capture.logs import wait_for_log_message
 from capture.output_reader import ensure_process_running
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 import native_input
 from smoke_arguments import run_ui_smoke
 from fixture_launch import DISPLAY_MARKER_TIMEOUT_SECONDS, UiFixtureRunBase, run_ui_fixture
@@ -54,7 +54,7 @@ def observe_markers(frame, scale_x, scale_y, expected_count, enabled):
         x = int(round(logical_x * scale_x))
         y = int(round(height - 14.0 * scale_y))
         if not 1 <= x < width - 1 or not 1 <= y < height - 1:
-            raise SmokeFailure(f"model marker falls outside {width}x{height} at ({x},{y})")
+            raise SmokeTestError(f"model marker falls outside {width}x{height} at ({x},{y})")
         wanted = bool(expected_count & (1 << bit)) if bit < COUNT_MARKER_BITS else enabled
         expected = linear_rgb_bytes(ON if wanted else OFF)
         sample = [rows[py][px] for py in range(y - 1, y + 2) for px in range(x - 1, x + 2)]
@@ -76,10 +76,10 @@ class InteractionRun(UiFixtureRunBase):
     def update_display(self):
         matches = list(DISPLAY_PATTERN.finditer(self.logs()))
         if not matches:
-            raise SmokeFailure("the interactive fixture did not publish display metrics")
+            raise SmokeTestError("the interactive fixture did not publish display metrics")
         logical_width, logical_height, self.scale_x, self.scale_y = map(float, matches[-1].groups())
         if not all(math.isfinite(value) and value > 0.0 for value in (logical_width, logical_height, self.scale_x, self.scale_y)):
-            raise SmokeFailure("interactive fixture display metrics are invalid")
+            raise SmokeTestError("interactive fixture display metrics are invalid")
 
     def point(self, x, y):
         return round(x * self.scale_x), round(y * self.scale_y)
@@ -103,7 +103,7 @@ class InteractionRun(UiFixtureRunBase):
                 self.write_report(False)
                 return
             time.sleep(CHECKPOINT_POLL_SECONDS)
-        raise SmokeFailure(f"interactive marker gate '{name}' failed: {report}")
+        raise SmokeTestError(f"interactive marker gate '{name}' failed: {report}")
 
     def write_report(self, passed):
         self.write_smoke_report("interaction.json", passed, include_skin=False,
@@ -171,7 +171,7 @@ class InteractionRun(UiFixtureRunBase):
 def verify_interactive_actions(text, _driver):
     observed = [(action, int(count), int(enabled), int(sequence)) for action, count, enabled, sequence in ACTION_PATTERN.findall(text)]
     if observed != EXPECTED_ACTIONS:
-        raise SmokeFailure(f"unexpected interactive action sequence: {observed}; expected {EXPECTED_ACTIONS}")
+        raise SmokeTestError(f"unexpected interactive action sequence: {observed}; expected {EXPECTED_ACTIONS}")
 
 
 def run(args):

@@ -1,6 +1,6 @@
 import re
 
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 
 LIT_HALF = "half"
 
@@ -17,25 +17,25 @@ def add_arguments(parser):
 
 def verify_settings(text, resolution, expected_extent=None):
     if resolution not in RESOLUTIONS:
-        raise SmokeFailure("unsupported surfel GI resolve resolution")
+        raise SmokeTestError("unsupported surfel GI resolve resolution")
     factor = RESOLUTIONS[resolution]
     records = [line.strip() for line in text.splitlines() if line.strip().startswith(SETTING_MARKER)]
     if records != [SETTING_MARKER + str(factor)]:
-        raise SmokeFailure("surfel GI requested quality does not match application settings")
+        raise SmokeTestError("surfel GI requested quality does not match application settings")
     records = [line.strip() for line in text.splitlines() if line.strip().startswith(DISPATCH_MARKER)]
     if not records:
-        raise SmokeFailure("surfel GI quality requires a recorded resolve dispatch")
+        raise SmokeTestError("surfel GI quality requires a recorded resolve dispatch")
     dispatches = []
     for record in records:
         match = DISPATCH_PATTERN.fullmatch(record)
         if not match:
-            raise SmokeFailure("malformed surfel GI resolve dispatch")
+            raise SmokeTestError("malformed surfel GI resolve dispatch")
         actual_factor, width, height, reduced_width, reduced_height = map(int, match.groups())
         if actual_factor != factor or min(width, height, reduced_width, reduced_height) < 1:
-            raise SmokeFailure("surfel GI resolve factor or dimensions disagree with requested quality")
+            raise SmokeTestError("surfel GI resolve factor or dimensions disagree with requested quality")
         if expected_extent is not None and (width, height) != tuple(expected_extent):
-            raise SmokeFailure("surfel GI source extent disagrees with the measured frame extent")
+            raise SmokeTestError("surfel GI source extent disagrees with the measured frame extent")
         if reduced_width != (width + factor - 1) // factor or reduced_height != (height + factor - 1) // factor:
-            raise SmokeFailure("surfel GI reduced dispatch does not cover the source extent at the requested factor")
+            raise SmokeTestError("surfel GI reduced dispatch does not cover the source extent at the requested factor")
         dispatches.append(dict(factor=factor, width=width, height=height, reduced_width=reduced_width, reduced_height=reduced_height))
     return dict(resolve_resolution=resolution, resolve_factor=factor, verified=True, dispatches=dispatches)

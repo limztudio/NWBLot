@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from benchmark.volume_identity import file_identity, runtime_pipeline_cache_paths
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 
 LIT_SHA256 = "sha256"
 LIT_SOURCE = "source"
@@ -32,18 +32,18 @@ class RendererBenchmarkIdentity:
     def source_identity(manifest_path):
         document = json.loads(manifest_path.read_text(encoding=LIT_UTF_8))
         if not isinstance(document, dict):
-            raise SmokeFailure("source manifest must be an object")
+            raise SmokeTestError("source manifest must be an object")
         files = document.get(LIT_FILES)
         if not isinstance(document.get(LIT_REVISION), str) or not document[LIT_REVISION].strip() \
             or not isinstance(files, dict) or not files:
-            raise SmokeFailure("source manifest requires a revision and nonempty files-to-SHA256 mapping")
+            raise SmokeTestError("source manifest requires a revision and nonempty files-to-SHA256 mapping")
         actual = {}
         for relative, expected in files.items():
             if not isinstance(relative, str) or not isinstance(expected, str) or not SHA256.fullmatch(expected):
-                raise SmokeFailure("source manifest contains an invalid path or SHA256")
+                raise SmokeTestError("source manifest contains an invalid path or SHA256")
             path = (manifest_path.parent / relative).resolve()
             if not path.is_file() or file_identity(path)[LIT_SHA256] != expected:
-                raise SmokeFailure(f"source bytes differ from the manifest: {relative}")
+                raise SmokeTestError(f"source bytes differ from the manifest: {relative}")
             actual[str(path)] = expected
         return {"manifest": str(manifest_path), "identity": file_identity(manifest_path), LIT_REVISION: document[LIT_REVISION], LIT_FILES: actual}
 
@@ -51,12 +51,12 @@ class RendererBenchmarkIdentity:
     def runtime_identity(runtime):
         resources = runtime / LIT_RES
         if not resources.is_dir():
-            raise SmokeFailure(f"runtime lacks a packed res directory: {runtime}")
+            raise SmokeTestError(f"runtime lacks a packed res directory: {runtime}")
         mutable = set(runtime_pipeline_cache_paths(runtime))
         files = {path.relative_to(runtime).as_posix(): file_identity(path) for path in sorted(resources.rglob("*")) if path.is_file() and path not in mutable}
         volumes = {relative: identity[LIT_SHA256] for relative, identity in files.items() if Path(relative).match("*.vol")}
         if not files or not volumes:
-            raise SmokeFailure("runtime contains no authored packed volume")
+            raise SmokeTestError("runtime contains no authored packed volume")
         return {LIT_FILES: files, "authored_volume_hashes": volumes}
 
     @staticmethod
@@ -64,7 +64,7 @@ class RendererBenchmarkIdentity:
         directory = executable.parent
         dependencies = {path for path in directory.iterdir() if path.is_file() and (path.suffix.lower() in (".dll", ".dylib") or ".so" in path.suffixes or path.name in ("crash_handler", LIT_CRASH_HANDLER_EXE))}
         if executable.suffix.lower() == ".exe" and not (directory / LIT_CRASH_HANDLER_EXE).is_file():
-            raise SmokeFailure("Windows smoke launcher requires its sibling crash_handler.exe")
+            raise SmokeTestError("Windows smoke launcher requires its sibling crash_handler.exe")
         dependencies.add(executable)
         return {path.name: file_identity(path) for path in sorted(dependencies)}
 
@@ -87,10 +87,10 @@ class RendererBenchmarkIdentity:
         RendererBenchmarkIdentity.validate_arm_separation(arms)
         for arm in arms:
             if RendererBenchmarkIdentity.freeze_arm(arm) != identities[arm.name]:
-                raise SmokeFailure(f"frozen source, executable, dependencies, or authored runtime changed: {arm.name}")
+                raise SmokeTestError(f"frozen source, executable, dependencies, or authored runtime changed: {arm.name}")
         for path, identity in shared.items():
             if file_identity(Path(path)) != identity:
-                raise SmokeFailure(f"shared runner, symbols, or logserver changed: {path}")
+                raise SmokeTestError(f"shared runner, symbols, or logserver changed: {path}")
 
     @staticmethod
     def cache_identity(runtime):
@@ -101,9 +101,9 @@ class RendererBenchmarkIdentity:
         first, second = arms
         if first.runtime == second.runtime or first.runtime.is_relative_to(second.runtime) \
             or second.runtime.is_relative_to(first.runtime) or (first.runtime / LIT_RES).resolve() == (second.runtime / LIT_RES).resolve():
-            raise SmokeFailure("arms need distinct non-nested runtime/resource directories and separate mutable caches")
+            raise SmokeTestError("arms need distinct non-nested runtime/resource directories and separate mutable caches")
         second_caches = runtime_pipeline_cache_paths(second.runtime)
         for first_cache in runtime_pipeline_cache_paths(first.runtime):
             for second_cache in second_caches:
                 if first_cache.samefile(second_cache):
-                    raise SmokeFailure("arm runtime caches alias the same physical file")
+                    raise SmokeTestError("arm runtime caches alias the same physical file")

@@ -1,7 +1,7 @@
 import math
 import re
 
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 from reflection.history_evidence import ReflectionHistoryEvidence
 from reflection.marker_parser import parse_integer_marker_records
 from reflection.optical_capture import OpticalCapture
@@ -41,35 +41,35 @@ class ReflectionCsgContextEvidence:
         starts = ReflectionCsgContextEvidence.records(begin_lines, "ReflectionCsgContext: ", PHASE_FIELDS)
         captures = ReflectionCsgContextEvidence.records(capture_lines, LIT_REFLECTIONCSGCONTEXT_CAPTURED, CAPTURE_FIELDS)
         if len(starts) != 5 or len(captures) != 5 or LIT_CONTEXT_CAPTURES_COMPLETE not in log_text:
-            raise SmokeFailure("live context transition lacks all five completed captures")
+            raise SmokeTestError("live context transition lacks all five completed captures")
         anchors = list(map(int, re.findall(r"FramebufferCapture: graphics source frame ([0-9]+)", log_text)))
         if anchors != [capture[LIT_SOURCE_FRAME] for capture in captures]:
-            raise SmokeFailure("context captures are detached from actual framebuffer source frames")
+            raise SmokeTestError("context captures are detached from actual framebuffer source frames")
         history = ReflectionHistoryEvidence.parse_history(log_text)
         statistics = ReflectionStatistics.parse_statistics(log_text)
         optics = ReflectionOpticalEvidence.parse_optics(log_text)
         histories = {(item[LIT_SEQUENCE], item[LIT_GENERATION]): item for item in history}
         if len(histories) != len(history):
-            raise SmokeFailure("duplicate completed context source identity")
+            raise SmokeTestError("duplicate completed context source identity")
         stats_keys = {(item[LIT_SEQUENCE], item[LIT_GENERATION]) for item in statistics}
         optics_keys = {(item[LIT_SEQUENCE], item[LIT_GENERATION]) for item in optics}
         if len(stats_keys) != len(statistics) or len(optics_keys) != len(optics) or stats_keys != set(histories) or stats_keys != optics_keys:
-            raise SmokeFailure("context counters do not share exact completed source identities")
+            raise SmokeTestError("context counters do not share exact completed source identities")
         evidence = []
         for phase, (name, case, cut_receiver_primitives, csg) in enumerate(PHASES):
             start, capture = starts[phase], captures[phase]
             end = starts[phase + 1][LIT_SOURCE_FRAME] if phase < 4 else math.inf
             if start[LIT_PHASE] != phase or capture[LIT_PHASE] != phase or start["cut_receiver_primitives"] != cut_receiver_primitives or start["csg"] != csg:
-                raise SmokeFailure("context transition changed the requested current receiver admission")
+                raise SmokeTestError("context transition changed the requested current receiver admission")
             if not start[LIT_SOURCE_FRAME] <= capture[LIT_SOURCE_FRAME] < end or capture["completed_frames"] < 16:
-                raise SmokeFailure("context transition captured before its completed-frame qualification")
+                raise SmokeTestError("context transition captured before its completed-frame qualification")
             selected = [sample for sample in statistics if sample["frame"] >= 3 and start[LIT_SOURCE_FRAME] <= histories[(sample[LIT_SEQUENCE], sample[LIT_GENERATION])][LIT_GRAPHICS_FRAME] < end]
             keys = {(sample[LIT_SEQUENCE], sample[LIT_GENERATION]) for sample in selected}
             selected_history = [item for item in history if (item[LIT_SEQUENCE], item[LIT_GENERATION]) in keys]
             if sum(item[LIT_GRAPHICS_FRAME] < capture[LIT_SOURCE_FRAME] for item in selected_history) < 16:
-                raise SmokeFailure("context image lacks sixteen prior completed accepted frames in its own phase")
+                raise SmokeTestError("context image lacks sixteen prior completed accepted frames in its own phase")
             if not any(item[LIT_GRAPHICS_FRAME] == capture[LIT_SOURCE_FRAME] for item in selected_history):
-                raise SmokeFailure("context image lacks completed metadata for its exact captured source frame")
+                raise SmokeTestError("context image lacks completed metadata for its exact captured source frame")
             lines = []
             for line in log_text.splitlines():
                 if any(marker in line for marker in ("ReflectionSmokeStatistics:", "ReflectionSmokeHistory:", "ReflectionSmokeOptics:", DISPATCH_MARKER)):

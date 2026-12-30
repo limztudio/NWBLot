@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 from capture.environment import build_launch_environment
-from capture.outcome import SKIP_EXIT_CODE, STRICT_LOG_FAILURE_MESSAGES, SmokeFailure, SmokeSkip, WindowsDesktopUnavailable
+from capture.outcome import SKIP_EXIT_CODE, STRICT_LOG_FAILURE_MESSAGES, SmokeTestError, SmokePrerequisiteError, WindowsDesktopUnavailableError
 from capture.reporting import write_failure_report, write_json
 from capture.runtime import run_self_exiting_smoke_process
 from capture.validation import validate_expected_log_text
@@ -42,7 +42,7 @@ REFRACTION_PHASE = re.compile(r"RefractionTileProbe: phase (\d+) active_tiles=(\
 def validate_refraction_phases(text):
     phases = list(REFRACTION_PHASE.finditer(text))
     if len(phases) != 6:
-        raise SmokeFailure("refraction tile probe requires exactly six finalized route records")
+        raise SmokeTestError("refraction tile probe requires exactly six finalized route records")
     counts = (66049, 0, 6, 65535, 65536, 66048)
     sparse = (0, 256, 256 * 257, 66048, 65534, 65535)
     for phase, match in enumerate(phases):
@@ -56,7 +56,7 @@ def validate_refraction_phases(text):
         groups = compact_x * compact_y + dense_x * dense_y
         expected = (phase, count, compact_x, compact_y, dense_x, dense_y, pixels, groups - count, count * 64 - pixels, 32)
         if tuple(map(int, match.groups())) != expected:
-            raise SmokeFailure(f"refraction tile probe phase {phase} does not match its finalized route, pixel, tail and argument contract")
+            raise SmokeTestError(f"refraction tile probe phase {phase} does not match its finalized route, pixel, tail and argument contract")
     return phases
 
 
@@ -68,26 +68,26 @@ def validate_runtime_log(text, gpu_validation=True):
     manifests = list(MANIFEST.finditer(text))
     completions = list(COMPLETION.finditer(text))
     if len(manifests) != 1 or tuple(map(int, manifests[0].groups())) != EXPECTED_COUNTS:
-        raise SmokeFailure("depth-warp probe requires exactly one matching 4112-case manifest")
+        raise SmokeTestError("depth-warp probe requires exactly one matching 4112-case manifest")
     if len(completions) != 1 or int(completions[0][1]) != EXPECTED_COUNTS[-1]:
-        raise SmokeFailure("depth-warp probe requires exactly one complete 4112-case success record")
+        raise SmokeTestError("depth-warp probe requires exactly one complete 4112-case success record")
     if text.count(SHUTDOWN) != 1:
-        raise SmokeFailure("depth-warp probe requires exactly one successful shutdown record")
+        raise SmokeTestError("depth-warp probe requires exactly one successful shutdown record")
     if text.count(INTEGRATION_COMPLETION) != 1:
-        raise SmokeFailure("AVBOIT integration probe requires its complete five-phase volume comparison")
+        raise SmokeTestError("AVBOIT integration probe requires its complete five-phase volume comparison")
     if text.count(REFRACTION_COMPLETION) != 1:
-        raise SmokeFailure("refraction tile probe requires all six finalized dense, sparse, queue and pixel-visit comparisons")
+        raise SmokeTestError("refraction tile probe requires all six finalized dense, sparse, queue and pixel-visit comparisons")
     if text.count(DUAL_READBACK_COMPLETION) != 1:
-        raise SmokeFailure("optical bounds probe requires exact parity for all 276 dual-buffer readback words")
+        raise SmokeTestError("optical bounds probe requires exact parity for all 276 dual-buffer readback words")
     if text.count(OPTICAL_COMPLETION) != 1:
-        raise SmokeFailure("optical bounds probe requires all eight production-kernel boundary scenarios")
+        raise SmokeTestError("optical bounds probe requires all eight production-kernel boundary scenarios")
     refraction_phases = validate_refraction_phases(text)
     if refraction_phases[-1].end() >= text.index(REFRACTION_COMPLETION):
-        raise SmokeFailure("refraction tile probe completion precedes its six route records")
+        raise SmokeTestError("refraction tile probe completion precedes its six route records")
     startup = text.index(LIT_LOADER_PROJECT_STARTUP_COMPLETE)
     shutdown = text.index(SHUTDOWN)
     if not manifests[0].start() < startup < completions[0].start() < shutdown:
-        raise SmokeFailure("depth-warp probe manifest, startup, completion and shutdown order is invalid")
+        raise SmokeTestError("depth-warp probe manifest, startup, completion and shutdown order is invalid")
     return {
         "boundary_cases": EXPECTED_COUNTS[0],
         "exhaustive_cases": EXPECTED_COUNTS[1],
@@ -170,11 +170,11 @@ def main(argv=None):
     print(f"AVBOIT depth-warp probe artifacts: {output}", flush=True)
     try:
         result = acquire(args, output)
-    except WindowsDesktopUnavailable as error:
+    except WindowsDesktopUnavailableError as error:
         write_failure_report(write_json, output / LIT_RESULT_JSON, {LIT_SCHEMA: 1, LIT_PASSED: False, "skipped": True, "skip_reason": str(error)})
         print(f"SKIP: {error}", file=sys.stderr, flush=True)
         return SKIP_EXIT_CODE
-    except (SmokeFailure, SmokeSkip, OSError) as error:
+    except (SmokeTestError, SmokePrerequisiteError, OSError) as error:
         write_failure_report(write_json, output / LIT_RESULT_JSON, {LIT_SCHEMA: 1, LIT_PASSED: False, "error": str(error)})
         print(f"FAIL: {error}", file=sys.stderr, flush=True)
         return 1

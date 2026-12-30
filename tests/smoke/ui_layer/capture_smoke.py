@@ -18,7 +18,7 @@ SMOKE_DIRECTORY = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SMOKE_DIRECTORY))
 
 from capture.image_codec import Bmp24Codec
-from capture.outcome import SKIP_EXIT_CODE, SmokeFailure
+from capture.outcome import SKIP_EXIT_CODE, SmokeTestError
 from fixture_environment import build_fixture_environment
 
 LIT_EXECUTABLE = "--executable"
@@ -90,7 +90,7 @@ def run(args):
     if result.returncode == SKIP_EXIT_CODE:
         return SKIP_EXIT_CODE
     if result.returncode:
-        raise SmokeFailure(f"UI layer {args.mode} capture failed with exit {result.returncode}")
+        raise SmokeTestError(f"UI layer {args.mode} capture failed with exit {result.returncode}")
 
     capture_paths = [output]
     expected_extents = [(960, 540)]
@@ -101,14 +101,14 @@ def run(args):
     for path, expected_extent in zip(capture_paths, expected_extents):
         frame = Bmp24Codec.read_bmp_24_rows(path)
         if frame[:2] != expected_extent:
-            raise SmokeFailure(f"UI capture '{path.name}' has extent {frame[:2]}, expected {expected_extent}")
+            raise SmokeTestError(f"UI capture '{path.name}' has extent {frame[:2]}, expected {expected_extent}")
         report = analyze_frame(frame)
         report[LIT_CAPTURE] = str(path)
         reports.append(report)
     (args.output_directory / "pixels.json").write_text(json.dumps(reports, indent=2) + "\n", encoding="utf-8")
     failures = [f"{Path(report[LIT_CAPTURE]).name}: {failure_description(report)}" for report in reports if not report["passed"]]
     if failures:
-        raise SmokeFailure("; ".join(failures))
+        raise SmokeTestError("; ".join(failures))
     print(f"UI layer {args.mode}: {len(reports)} captures, {sum(len(report['probes']) for report in reports)} pixel probes passed", flush=True)
     return 0
 
@@ -117,7 +117,7 @@ def main(argv):
     args = parse_args(argv)
     try:
         return run(args)
-    except (SmokeFailure, OSError, ValueError, subprocess.TimeoutExpired) as error:
+    except (SmokeTestError, OSError, ValueError, subprocess.TimeoutExpired) as error:
         print(f"FAIL: {error}", flush=True)
         return 1
 

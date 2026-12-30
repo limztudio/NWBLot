@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from benchmark.benchmark_identity import RendererBenchmarkIdentity
 from benchmark.volume_identity import file_identity
 from capture.image_codec import Bmp24Codec
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 from capture.suite import (
     build_window_capture_command,
     requested_gpu_debug_markers,
@@ -82,53 +82,53 @@ def qualification_sources():
 def validate_report(path, identity):
     report = json.loads(path.read_text(encoding=LIT_UTF_8))
     if report.get(LIT_SCHEMA) != SCHEMA or report.get(LIT_POLICY) != POLICY or report.get(LIT_ARM) != identity:
-        raise SmokeFailure("caustic qualification policy or frozen arm identity changed")
+        raise SmokeTestError("caustic qualification policy or frozen arm identity changed")
     expected = {preset + "_" + state for preset in PRESETS for state in (LIT_ON_STATE, "off")}
     if set(report.get(LIT_CAPTURES, {})) != expected:
-        raise SmokeFailure("qualification must retain all four real on/off captures")
+        raise SmokeTestError("qualification must retain all four real on/off captures")
     if any(report.get(key) != value for key, value in qualification_sources().items()):
-        raise SmokeFailure("qualification producer, footprint or workload analysis or framebuffer launcher changed")
+        raise SmokeTestError("qualification producer, footprint or workload analysis or framebuffer launcher changed")
     source = identity.get("source", {})
     manifest = source.get("manifest")
     if not isinstance(manifest, str):
-        raise SmokeFailure("qualification requires a pinned frozen source launcher")
+        raise SmokeTestError("qualification requires a pinned frozen source launcher")
     launcher = (Path(manifest).resolve().parent / "source/tests/smoke/window_capture_smoke.py").resolve()
     if not launcher.is_file() or source.get("files", {}).get(str(launcher)) != file_identity(launcher)["sha256"] \
         or file_identity(launcher) != report.get(LIT_LAUNCHER):
-        raise SmokeFailure("qualification frozen launcher is unpinned or its bytes changed")
+        raise SmokeTestError("qualification frozen launcher is unpinned or its bytes changed")
     frames, paths = {}, [path]
     logger = Path(report[LIT_LOGSERVER_PATH])
     logger_binaries = RendererBenchmarkIdentity.binary_identity(logger)
     if file_identity(logger) != report[LIT_LOGSERVER] or logger_binaries != report.get(LIT_LOGSERVER_BINARIES):
-        raise SmokeFailure("qualification logserver or dependency inventory changed")
+        raise SmokeTestError("qualification logserver or dependency inventory changed")
     paths.extend(logger.parent / name for name in logger_binaries)
     for key, record in report[LIT_CAPTURES].items():
         preset, state = key.rsplit("_", 1)
         if record.get(LIT_SETTINGS) != CausticWorkload.environment(preset, state == LIT_ON_STATE):
-            raise SmokeFailure("capture settings differ from the paired policy")
+            raise SmokeTestError("capture settings differ from the paired policy")
         files = {}
         for kind in (LIT_IMAGE, LIT_LOG_KEY):
             evidence = (path.parent / record[kind][LIT_PATH]).resolve()
             if file_identity(evidence) != record[kind][LIT_IDENTITY]:
-                raise SmokeFailure("qualification raw " + kind + " changed")
+                raise SmokeTestError("qualification raw " + kind + " changed")
             paths.append(evidence)
             files[kind] = evidence
         text = files[LIT_LOG_KEY].read_text(encoding=LIT_UTF_8)
         validate_gpu_debug(text, report[LIT_APPLICATION_ARGS])
         actual = CausticWorkload(WIDTH, HEIGHT).validate_log(text, record[LIT_SETTINGS], capture=True)
         if actual != record[LIT_RUNTIME]:
-            raise SmokeFailure("qualification runtime metadata does not match its actual log")
+            raise SmokeTestError("qualification runtime metadata does not match its actual log")
         args = SimpleNamespace(executable=identity[LIT_EXECUTABLE], runtime=identity[LIT_RUNTIME], logserver_executable=logger, timeout=report[LIT_TIMEOUT_SECONDS], application_arg=report[LIT_APPLICATION_ARGS])
         if record.get(LIT_COMMAND) != capture_command(args, files[LIT_IMAGE], launcher=launcher):
-            raise SmokeFailure("qualification launch command changed its exact capture contract")
+            raise SmokeTestError("qualification launch command changed its exact capture contract")
         frames[key] = Bmp24Codec.read_bmp_24_rows(files[LIT_IMAGE])
         if frames[key][:2] != (WIDTH, HEIGHT):
-            raise SmokeFailure("qualification must use the native 1280x900 framebuffer")
+            raise SmokeTestError("qualification must use the native 1280x900 framebuffer")
     analysis = CausticFootprint(POLICY, PRESETS)
     metrics = measure_footprints(analysis, frames)
     analysis.validate_metrics(metrics)
     if metrics != report.get(LIT_METRICS):
-        raise SmokeFailure("qualification metrics differ from raw image analysis")
+        raise SmokeTestError("qualification metrics differ from raw image analysis")
     return {"report": str(path), LIT_IDENTITY: file_identity(path), LIT_METRICS: metrics, LIT_POLICY: POLICY, LIT_CAPTURES: report[LIT_CAPTURES]}, paths
 
 

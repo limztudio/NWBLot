@@ -5,7 +5,7 @@ import time
 from contextlib import contextmanager
 
 from native_input import INPUT_SETTLE_SECONDS, KEY_REPEAT_INTERVAL_SECONDS, PRESS_HOLD_SECONDS, NativeInput, WinInput, WinKeyboardInput
-from capture.outcome import SmokeFailure, SmokeSkip, write_status
+from capture.outcome import SmokeTestError, SmokePrerequisiteError, write_status
 from capture.win32 import WinPoint
 from capture.x11_input import LinuxXEvent
 
@@ -25,7 +25,7 @@ class EditNativeInput(NativeInput):
     @contextmanager
     def positioned_cursor(self, x, y):
         if not self.windows:
-            raise SmokeFailure("native cursor placement is Win32-only")
+            raise SmokeTestError("native cursor placement is Win32-only")
         user32 = self.backend.user32
         user32.GetCursorPos.argtypes = [ctypes.POINTER(WinPoint)]
         user32.GetCursorPos.restype = ctypes.c_int
@@ -36,24 +36,24 @@ class EditNativeInput(NativeInput):
         original = WinPoint()
         position = WinPoint(int(x), int(y))
         if not user32.GetCursorPos(ctypes.byref(original)):
-            raise SmokeFailure("GetCursorPos failed before native double-click")
+            raise SmokeTestError("GetCursorPos failed before native double-click")
         if not user32.ClientToScreen(self.handle, ctypes.byref(position)):
-            raise SmokeFailure("ClientToScreen failed before native double-click")
+            raise SmokeTestError("ClientToScreen failed before native double-click")
         if not user32.SetCursorPos(position.x, position.y):
-            raise SmokeFailure("SetCursorPos failed before native double-click")
+            raise SmokeTestError("SetCursorPos failed before native double-click")
         try:
             time.sleep(POINTER_SETTLE_SECONDS)
             yield
         finally:
             if not user32.SetCursorPos(original.x, original.y):
-                raise SmokeFailure("SetCursorPos failed to restore the original cursor")
+                raise SmokeTestError("SetCursorPos failed to restore the original cursor")
 
     def _native_key(self, virtual_key, down, *, extended=False):
         event = WinInput(type=1)
         flags = (0x0001 if extended else 0) | (0 if down else 0x0002)
         event.data.keyboard = WinKeyboardInput(virtual_key, 0, flags, 0, None)
         if self.backend.user32.SendInput(1, ctypes.byref(event), ctypes.sizeof(WinInput)) != 1:
-            raise SmokeFailure(f"SendInput failed for native key {virtual_key:#x}")
+            raise SmokeTestError(f"SendInput failed for native key {virtual_key:#x}")
 
     def native_chord_key(self, name, down, *, repeat=False, shift=False, control=False):
         extended = name in ("Insert", "Delete", "Left", "Right", "Up", "Down", "Page_Up", "Page_Down", "Home", "End")
@@ -61,7 +61,7 @@ class EditNativeInput(NativeInput):
 
     def key(self, name, down, *, repeat=False, shift=False, control=False, count=1):
         if not 1 <= count <= 0xFFFF or (not down and count != 1):
-            raise SmokeFailure("native key message has an invalid repeat count")
+            raise SmokeTestError("native key message has an invalid repeat count")
         if self.windows:
             extended = name in ("Insert", "Delete", "Left", "Right", "Home", "End")
             flags = count | ((1 << 24) if extended else 0)
@@ -70,11 +70,11 @@ class EditNativeInput(NativeInput):
             self._post(0x0100 if down else 0x0101, KEYS[name], flags)
             return
         if count != 1:
-            raise SmokeFailure(LIT_AGGREGATE_KEY_MESSAGES_ARE_WIN32_ONLY)
+            raise SmokeTestError(LIT_AGGREGATE_KEY_MESSAGES_ARE_WIN32_ONLY)
         keysym = self.backend.x11.XStringToKeysym(name.encode("ascii"))
         keycode = self.backend.x11.XKeysymToKeycode(self.backend.display, keysym)
         if not keycode:
-            raise SmokeFailure(f"could not resolve X11 edit key '{name}'")
+            raise SmokeTestError(f"could not resolve X11 edit key '{name}'")
         event = LinuxXEvent()
         event.xkey.type = self.backend.KEY_PRESS if down else self.backend.KEY_RELEASE
         state = (1 if shift else 0) | (4 if control else 0)
@@ -82,7 +82,7 @@ class EditNativeInput(NativeInput):
         event.xkey.keycode = keycode
         mask = self.backend.KEY_PRESS_MASK if down else self.backend.KEY_RELEASE_MASK
         if not self.backend.x11.XSendEvent(self.backend.display, self.handle, False, mask, ctypes.byref(event)):
-            raise SmokeFailure(f"failed to send X11 edit key '{name}'")
+            raise SmokeTestError(f"failed to send X11 edit key '{name}'")
         self.backend.x11.XFlush(self.backend.display)
 
     def tap(self, name, *, repeat_count=0, shift=False, control=False):
@@ -95,7 +95,7 @@ class EditNativeInput(NativeInput):
                 self.backend.focus_window(self.handle)
                 time.sleep(INPUT_SETTLE_SECONDS)
                 if self.backend.user32.GetForegroundWindow() != self.handle:
-                    raise SmokeSkip("the edit fixture cannot take foreground focus for native modifier chords")
+                    raise SmokePrerequisiteError("the edit fixture cannot take foreground focus for native modifier chords")
                 for enabled, key in ((shift, 0x10), (control, 0x11)):
                     if enabled:
                         modifiers.append(key)
@@ -140,13 +140,13 @@ class EditNativeInput(NativeInput):
             if cleanup_errors:
                 detail = "native key release failed: " + "; ".join(cleanup_errors)
                 if primary_error is None:
-                    raise SmokeFailure(detail)
+                    raise SmokeTestError(detail)
                 write_status(detail)
         time.sleep(INPUT_SETTLE_SECONDS)
 
     def aggregate_tap(self, name, count, *, repeat=False):
         if not self.windows:
-            raise SmokeFailure(LIT_AGGREGATE_KEY_MESSAGES_ARE_WIN32_ONLY)
+            raise SmokeTestError(LIT_AGGREGATE_KEY_MESSAGES_ARE_WIN32_ONLY)
         self.key(name, True, repeat=repeat, count=count)
         time.sleep(PRESS_HOLD_SECONDS)
         self.key(name, False)
@@ -154,7 +154,7 @@ class EditNativeInput(NativeInput):
 
     def aggregate_text(self, character, count):
         if not self.windows or len(character) != 1 or not 1 <= count <= 0xFFFF:
-            raise SmokeFailure("aggregate text needs one Unicode scalar and a Win32 repeat count")
+            raise SmokeTestError("aggregate text needs one Unicode scalar and a Win32 repeat count")
         encoded = character.encode(LIT_UTF_16_LE)
         for offset in range(0, len(encoded), 2):
             self._post(0x0102, int.from_bytes(encoded[offset:offset + 2], LIT_LITTLE), count)
@@ -169,7 +169,7 @@ class EditNativeInput(NativeInput):
             for character in value:
                 name = "space" if character == " " else character.lower()
                 if name not in KEYS or not character.isascii():
-                    raise SmokeFailure(f"X11 synthetic text does not support '{character}'")
+                    raise SmokeTestError(f"X11 synthetic text does not support '{character}'")
                 self.key(name, True, shift=character.isupper())
                 self.key(name, False, shift=character.isupper())
         if settle:

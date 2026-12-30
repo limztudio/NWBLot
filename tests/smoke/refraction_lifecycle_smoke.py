@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 from capture.image_codec import Bmp24Codec
-from capture.outcome import SKIP_EXIT_CODE, SmokeFailure
+from capture.outcome import SKIP_EXIT_CODE, SmokeTestError
 from capture.suite import add_capture_suite_arguments
 from refraction.lifecycle_analysis import PHASES, RefractionLifecycleAnalysis
 
@@ -36,12 +36,12 @@ def capture_route(args, name, hardware):
     if result.returncode == SKIP_EXIT_CODE:
         return None
     if result.returncode != 0:
-        raise SmokeFailure(f"{name} lifecycle capture failed with exit {result.returncode}")
+        raise SmokeTestError(f"{name} lifecycle capture failed with exit {result.returncode}")
     log = log_path.read_text(encoding="utf-8")
     frame_indices = RefractionLifecycleAnalysis.validate_lifecycle_log(log)
     routes = set(re.findall(r"^AVBOIT refraction resolve: (hardware|screen-space)$", log.replace("\r\n", "\n"), re.MULTILINE))
     if len(routes) != 1:
-        raise SmokeFailure("lifecycle requires one unambiguous runtime refraction route")
+        raise SmokeTestError("lifecycle requires one unambiguous runtime refraction route")
     trace_route = routes.pop()
     frames = {phase: Bmp24Codec.read_bmp_24_rows(output if phase == PHASES[-1] else Path(str(output) + f".{phase}.bmp")) for phase in PHASES}
     return {"graphics_source_frames": frame_indices, "trace_route": trace_route, "images": RefractionLifecycleAnalysis.analyze_lifecycle(frames, trace_route)}
@@ -66,7 +66,7 @@ def main(argv=None):
         (args.output_directory / "lifecycle_metrics.json").write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
         print("PASS: refraction movement, partial tiles, stale-output retirement, disabling, reactivation, and AVBOIT foreground preservation")
         return 0
-    except (SmokeFailure, OSError, subprocess.TimeoutExpired) as error:
+    except (SmokeTestError, OSError, subprocess.TimeoutExpired) as error:
         print(f"FAIL: {error}", file=sys.stderr)
         return 1
 

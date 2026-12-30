@@ -6,7 +6,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 from capture.output_reader import ensure_process_running
 
 CARET_PHASE_WINDOW_SECONDS = 0.15
@@ -27,4 +27,4 @@ def wait_for_caret_phase(backend, handle, process, samples, deadline):
         elif off_at is not None and now - off_at < CARET_PHASE_WINDOW_SECONDS:
             return
         time.sleep(CARET_POLL_SECONDS)
-    raise SmokeFailure("caret did not enter its visible phase before the displayed-state deadline")
+    raise SmokeTestError("caret did not enter its visible phase before the displayed-state deadline")

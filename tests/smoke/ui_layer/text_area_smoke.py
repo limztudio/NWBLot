@@ -12,7 +12,7 @@ from text_area_native import TextAreaNativeInput
 from text_area_probe import document_fields, observe_text_area, snapshot_from_logs
 from smoke_arguments import run_ui_smoke
 from capture.image_codec import Bmp24Codec
-from capture.outcome import SmokeFailure, SmokeSkip
+from capture.outcome import SmokeTestError, SmokePrerequisiteError
 from capture.logs import collect_log_delta
 from capture.output_reader import ensure_process_running
 from checkpoint_report import CHECKPOINT_POLL_SECONDS, CHECKPOINT_STAGE_TIMEOUT_SECONDS
@@ -118,7 +118,7 @@ class TextAreaRun(UiFixtureRunBase):
                 time.sleep(CHECKPOINT_POLL_SECONDS)
                 continue
             if snapshot[LIT_LOGICAL_EXTENT][0] < 640.0 or snapshot[LIT_LOGICAL_EXTENT][1] < 440.0:
-                raise SmokeSkip("the TextArea fixture needs a logical client of at least 640x440")
+                raise SmokePrerequisiteError("the TextArea fixture needs a logical client of at least 640x440")
             if not settled:
                 if snapshot[LIT_SEQUENCE] <= entry_sequence:
                     time.sleep(CHECKPOINT_POLL_SECONDS)
@@ -145,7 +145,7 @@ class TextAreaRun(UiFixtureRunBase):
                 try:
                     wait_for_caret_phase(self.backend, self.handle, self.process, [sample], stage_deadline)
                     self.caret_phase_waits += 1
-                except SmokeFailure:
+                except SmokeTestError:
                     time.sleep(CHECKPOINT_POLL_SECONDS)
                     continue
                 report = capture_frame(prepared=True, refresh_snapshot=True)
@@ -158,7 +158,7 @@ class TextAreaRun(UiFixtureRunBase):
             time.sleep(CHECKPOINT_POLL_SECONDS)
         self.failure_report = {LIT_STAGE: name, LIT_CAPTURE: str(path), "observation": report, LIT_NATIVE_WINDOW: self.native.observe_window()}
         self.write_report(False)
-        raise SmokeFailure(f"TextArea displayed-state gate '{name}' failed: {self.failure_report}")
+        raise SmokeTestError(f"TextArea displayed-state gate '{name}' failed: {self.failure_report}")
 
     def require_clipboard(self, text):
         super().require_clipboard(
@@ -185,7 +185,7 @@ class TextAreaRun(UiFixtureRunBase):
         start = thumb[axis] + thumb[axis + 2] if after else track[axis]
         end = track[axis] + track[axis + 2] if after else thumb[axis]
         if end - start < 4.0:
-            raise SmokeFailure(f"the accepted {name} scrollbar has no usable {'after' if after else 'before'} track")
+            raise SmokeTestError(f"the accepted {name} scrollbar has no usable {'after' if after else 'before'} track")
         position = list(center(track))
         position[axis] = (start + end) / 2.0
         self.native.click(*self.point(*position))
@@ -194,7 +194,7 @@ class TextAreaRun(UiFixtureRunBase):
         name = LIT_LOWERCASE_X if axis == 0 else LIT_LOWERCASE_Y
         track, thumb = (self.snapshot[LIT_RECTANGLES][name + suffix] for suffix in (LIT_TRACK, LIT_THUMB))
         if track[axis + 2] <= thumb[axis + 2]:
-            raise SmokeFailure(f"the accepted {name} scrollbar thumb has no travel")
+            raise SmokeTestError(f"the accepted {name} scrollbar thumb has no travel")
         destination = list(center(thumb))
         destination[axis] = track[axis] + track[axis + 2] + 16.0 if at_end else track[axis] - 16.0
         self.native.drag(self.point(*center(thumb)), self.point(*destination))

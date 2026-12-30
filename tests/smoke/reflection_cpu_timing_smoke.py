@@ -13,7 +13,7 @@ from benchmark.sources import runner_source_paths
 from benchmark.volume_identity import file_identity
 from benchmark.workload_registry import RendererWorkloadRegistry, configure_environment
 from capture.environment import build_launch_environment
-from capture.outcome import SmokeFailure, SmokeSkip
+from capture.outcome import SmokeTestError, SmokePrerequisiteError
 from capture.reporting import write_failure_report, write_json
 from capture.runtime import run_self_exiting_smoke_process
 from reflection.cpu_timing_evidence import CASES, LIT_DIAGNOSTIC, LIT_HARDWARE, LIT_PRESENTATIONS, ReflectionCpuTimingEvidence
@@ -41,7 +41,7 @@ def launch_environment(base, case, raw_path):
 def acquire(args):
     output = args.output_directory
     if output.exists() or any(output == protected or output in protected.parents or protected in output.parents for protected in (args.working_directory, args.executable.parent, args.logserver_executable.parent)):
-        raise SmokeFailure("reflection diagnostic requires a fresh, separate output directory")
+        raise SmokeTestError("reflection diagnostic requires a fresh, separate output directory")
     output.mkdir(parents=True)
     helpers = runner_source_paths(__file__)
     before = RendererBenchmarkIdentity.collect_runtime_identities(args, helpers)
@@ -56,7 +56,7 @@ def acquire(args):
         write_sorted_json(output / LIT_CPU_GPU_SUMMARY_JSON, publications)
         after = RendererBenchmarkIdentity.collect_runtime_identities(args, helpers)
         if before != after:
-            raise SmokeFailure("reflection diagnostic executable, dependencies, resources or Python closure changed")
+            raise SmokeTestError("reflection diagnostic executable, dependencies, resources or Python closure changed")
         result = dict(schema=1, passed=True, diagnostic_only=True, performance_qualification=False, exit_code=code, case=args.case, measurement=measurement, cpu_gpu_diagnostics=publications, identity_before=before, identity_after=after,
             artifacts={name: file_identity(output / name) for name in (LIT_RUNTIME_LOG, LIT_PROCESS_TAIL_TXT, RAW_NAME, LIT_CPU_GPU_SUMMARY_JSON)},
             interpretation="Same final renderer and resource contract; scopes overlap and are not summed. This is CPU/frame diagnostic evidence, not an FPS or speed qualification.")
@@ -98,11 +98,11 @@ def parse_args(argv=None):
     parser.add_argument("--application-arg", action="append", default=[])
     args = parser.parse_args(argv)
     if not math.isfinite(args.timeout) or args.timeout <= 0:
-        raise SmokeFailure("reflection diagnostic deadline must be finite and positive")
+        raise SmokeTestError("reflection diagnostic deadline must be finite and positive")
     for name in ("executable", "working_directory", "logserver_executable", "output_directory"):
         setattr(args, name, getattr(args, name).resolve())
     if not args.executable.is_file() or not args.logserver_executable.is_file() or not args.working_directory.is_dir():
-        raise SmokeFailure("reflection diagnostic executable, logger or runtime is missing")
+        raise SmokeTestError("reflection diagnostic executable, logger or runtime is missing")
     args.no_logserver, args.log_port, args.software_vulkan = False, 0, "off"
     return args
 
@@ -114,7 +114,7 @@ def main(argv=None):
         result = acquire(args)
         print(f"PASS reflection CPU/GPU diagnostic {args.case}: {result['measurement'][LIT_PRESENTATIONS]} presentations")
         return 0
-    except (SmokeFailure, SmokeSkip, OSError, ValueError, subprocess.SubprocessError) as error:
+    except (SmokeTestError, SmokePrerequisiteError, OSError, ValueError, subprocess.SubprocessError) as error:
         if args is not None and args.output_directory.is_dir():
             write_failure_report(partial(write_json, sort_keys=True), args.output_directory / "failure.json", dict(passed=False, error=str(error), diagnostic_only=True))
         print(f"FAIL: {error}", file=sys.stderr)

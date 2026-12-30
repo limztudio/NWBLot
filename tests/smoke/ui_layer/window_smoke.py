@@ -9,7 +9,7 @@ import time
 from native_input import NativeInput
 from probe_common import center
 from window_probe import ACTION, observe_window, snapshot_from_logs
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 from smoke_arguments import run_ui_smoke
 from checkpoint_report import CHECKPOINT_SETTLE_SECONDS
 from fixture_launch import UiFixtureRunBase, run_ui_fixture
@@ -64,7 +64,7 @@ class WindowRun(UiFixtureRunBase):
         bounds = (40.0, 40.0, 300.0, 180.0)
         self.checkpoint("initial", bounds, 0)
         if tuple(self.snapshot[LIT_MINIMUM]) != (180.0, 110.0):
-            raise SmokeFailure(f"window fixture minimum differs from declared 180x110: {self.snapshot[LIT_MINIMUM]}")
+            raise SmokeTestError(f"window fixture minimum differs from declared 180x110: {self.snapshot[LIT_MINIMUM]}")
         self.click(LIT_BUTTON)
         self.checkpoint("first_button", bounds, 1)
         dx, dy = self.quick_drag(self.title_point(), 30.0, 10.0)
@@ -132,7 +132,7 @@ def verify_window_actions(text, driver):
     observed = [(action, int(count), int(locked), int(sequence)) for action, count, locked, sequence in ACTION.findall(text)]
     expected = expected_actions(driver.native.windows)
     if observed != expected:
-        raise SmokeFailure(f"unexpected window action sequence: {observed}; expected {expected}")
+        raise SmokeTestError(f"unexpected window action sequence: {observed}; expected {expected}")
 
 
 def run(args):

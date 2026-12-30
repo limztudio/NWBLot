@@ -10,7 +10,7 @@ from guarded_native import GuardedNativeInput
 from probe_common import center
 from popup_tools_probe import observe_popup_tools, snapshot_from_logs
 from smoke_arguments import run_ui_smoke
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 from capture.output_reader import ensure_process_running
 from checkpoint_report import CHECKPOINT_POLL_SECONDS, CHECKPOINT_STAGE_TIMEOUT_SECONDS, prepare_guarded_checkpoint
 from fixture_launch import UiFixtureRunBase, run_ui_fixture
@@ -51,7 +51,7 @@ class PopupToolsRun(UiFixtureRunBase):
             if len(events) > previous and int(events[-1]) == int(expected):
                 return
             time.sleep(CHECKPOINT_POLL_SECONDS)
-        raise SmokeFailure(f"popup tools hover transition to {name} was not observed")
+        raise SmokeTestError(f"popup tools hover transition to {name} was not observed")
 
     def right_click_anchor(self):
         self.native.confirmed_click(*self.point(*center(self.snapshot[LIT_RECTANGLES][LIT_ANCHOR])), deadline=self.deadline, secondary=True)

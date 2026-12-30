@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass
 from typing import Optional
 
-from capture.outcome import DedicatedComputeUnavailable, SmokeFailure
+from capture.outcome import DedicatedComputeUnavailableError, SmokeTestError
 
 
 LIT_ENABLED_FLAG = "1"
@@ -50,19 +50,19 @@ class LaneStatus:
 
     def validate_for_mode(self, mode: str) -> None:
         if not self.graphics_queue.valid:
-            raise SmokeFailure(f"{mode} benchmark reported an invalid primary Graphics queue: {self}")
+            raise SmokeTestError(f"{mode} benchmark reported an invalid primary Graphics queue: {self}")
         compute_absent = self.compute_queue == PhysicalQueueId(INVALID_PHYSICAL_QUEUE_INDEX, 0)
         if compute_absent:
             if self.compute_dedicated or self.compute_supported or self.compute_graphics:
-                raise SmokeFailure(f"{mode} benchmark reported capabilities for an absent Compute queue: {self}")
+                raise SmokeTestError(f"{mode} benchmark reported capabilities for an absent Compute queue: {self}")
         elif not self.compute_queue.valid or self.compute_queue.device_generation != self.graphics_queue.device_generation:
-            raise SmokeFailure(f"{mode} benchmark reported an invalid or stale primary Compute queue: {self}")
+            raise SmokeTestError(f"{mode} benchmark reported an invalid or stale primary Compute queue: {self}")
         if self.effective != (self.requested and self.dedicated_compute):
-            raise SmokeFailure(f"{mode} benchmark reported contradictory async-compute route evidence: {self}")
+            raise SmokeTestError(f"{mode} benchmark reported contradictory async-compute route evidence: {self}")
         if mode == "async":
             if not self.requested:
-                raise SmokeFailure(f"async benchmark did not request an async compute lane: {self}")
+                raise SmokeTestError(f"async benchmark did not request an async compute lane: {self}")
             if not self.effective:
-                raise DedicatedComputeUnavailable("async-shadow M4 skipped: the requested async lane did not resolve to a distinct dedicated compute-only queue " f"(Graphics {self.graphics_queue}, Compute {self.compute_queue})")
+                raise DedicatedComputeUnavailableError("async-shadow M4 skipped: the requested async lane did not resolve to a distinct dedicated compute-only queue " f"(Graphics {self.graphics_queue}, Compute {self.compute_queue})")
         if mode == "sync" and (self.requested or self.effective):
-            raise SmokeFailure(f"synchronous baseline unexpectedly enabled async compute: {self}")
+            raise SmokeTestError(f"synchronous baseline unexpectedly enabled async compute: {self}")

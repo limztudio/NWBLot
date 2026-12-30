@@ -11,7 +11,7 @@ from pathlib import Path
 import caustic.quality as caustic_quality_smoke
 from benchmark.workload_log_policy import LIT_HARDWARE_TRANSPARENT_SHADOW_DISPATCH_LOG
 from capture.image_codec import Bmp24Codec
-from capture.outcome import SKIP_EXIT_CODE, SmokeFailure
+from capture.outcome import SKIP_EXIT_CODE, SmokeTestError
 from capture.suite import build_window_capture_command, run_window_capture_subprocess, write_evidence_gallery_report
 from caustic.optical_image_evidence import VARIANTS, CausticOpticalImageEvidence
 from reflection.image_analysis import ReflectionImageAnalysis
@@ -94,7 +94,7 @@ def capture(args, variant):
     frame = Bmp24Codec.read_bmp_24_rows(output)
     ReflectionImageAnalysis.validate_frame(frame)
     if frame[:2] != (1280, 900):
-        raise SmokeFailure("combined caustic comparison requires the actual 1280x900 framebuffer")
+        raise SmokeTestError("combined caustic comparison requires the actual 1280x900 framebuffer")
     return frame
 
 
@@ -149,7 +149,7 @@ def main(argv):
         write_report(args, frames, metrics)
         print("PASS: separate visible reflection, camera-refraction and caustic contributions\n" + json.dumps(metrics, indent=2), flush=True)
         return 0
-    except (SmokeFailure, OSError, subprocess.TimeoutExpired) as exc:
+    except (SmokeTestError, OSError, subprocess.TimeoutExpired) as exc:
         print("FAIL: " + str(exc), file=sys.stderr)
         return 1
 

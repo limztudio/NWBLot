@@ -5,7 +5,7 @@ import time
 
 from combo_native import ComboNativeInput
 from native_input import INPUT_SETTLE_SECONDS, PRESS_HOLD_SECONDS, WIN32_WORD_MASK
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 from capture.x11_input import LinuxXEvent
 
 
@@ -32,13 +32,13 @@ class PopupToolsNativeInput(ComboNativeInput):
             if self.original_cursor is None:
                 original = self.backend.POINT()
                 if not self.backend.user32.GetCursorPos(ctypes.byref(original)):
-                    raise SmokeFailure("failed to save the Win32 cursor position")
+                    raise SmokeTestError("failed to save the Win32 cursor position")
                 self.original_cursor = (original.x, original.y)
             position = self.backend.POINT(int(x), int(y))
             if not self.backend.user32.ClientToScreen(ctypes.c_void_p(self.handle), ctypes.byref(position)):
-                raise SmokeFailure("failed to map the popup tools hover to screen coordinates")
+                raise SmokeTestError("failed to map the popup tools hover to screen coordinates")
             if not self.backend.user32.SetCursorPos(position.x, position.y):
-                raise SmokeFailure("failed to position the Win32 cursor for popup tools hover")
+                raise SmokeTestError("failed to position the Win32 cursor for popup tools hover")
         super().pointer(x, y)
 
     def maintain_pointer(self):
@@ -47,9 +47,9 @@ class PopupToolsNativeInput(ComboNativeInput):
         requested = self.backend.POINT(*self.requested_pointer)
         observed = self.backend.POINT()
         if not self.backend.user32.ClientToScreen(ctypes.c_void_p(self.handle), ctypes.byref(requested)):
-            raise SmokeFailure("failed to map the requested popup tools hover")
+            raise SmokeTestError("failed to map the requested popup tools hover")
         if not self.backend.user32.GetCursorPos(ctypes.byref(observed)):
-            raise SmokeFailure("failed to inspect the popup tools cursor")
+            raise SmokeTestError("failed to inspect the popup tools cursor")
         if (observed.x, observed.y) != (requested.x, requested.y):
             self.pointer(*self.requested_pointer)
         elif self.backend.user32.WindowFromPoint(observed) == self.handle:
@@ -64,8 +64,8 @@ class PopupToolsNativeInput(ComboNativeInput):
             remaining = deadline - time.monotonic()
             if remaining <= 0.0:
                 if include_window_details:
-                    raise SmokeFailure(f"{context} {phase} did not acknowledge capture: expected owner {expected_owner!r}, observed {observed_owner!r}, fixture {self.handle:#x}, native window {self.observe_window()}")
-                raise SmokeFailure(f"{context} {phase} did not acknowledge capture: expected {expected_owner!r}, observed {observed_owner!r}")
+                    raise SmokeTestError(f"{context} {phase} did not acknowledge capture: expected owner {expected_owner!r}, observed {observed_owner!r}, fixture {self.handle:#x}, native window {self.observe_window()}")
+                raise SmokeTestError(f"{context} {phase} did not acknowledge capture: expected {expected_owner!r}, observed {observed_owner!r}")
             time.sleep(min(CAPTURE_POLL_SECONDS, remaining))
 
     def confirmed_button(self, down, x, y, *, deadline, secondary=False):
@@ -92,7 +92,7 @@ class PopupToolsNativeInput(ComboNativeInput):
     def restore_pointer(self):
         if self.windows and self.original_cursor is not None:
             if not self.backend.user32.SetCursorPos(*self.original_cursor):
-                raise SmokeFailure("failed to restore the Win32 cursor position")
+                raise SmokeTestError("failed to restore the Win32 cursor position")
             self.original_cursor = None
 
     def observe_window(self):
@@ -133,7 +133,7 @@ class PopupToolsNativeInput(ComboNativeInput):
             event.xbutton.button = self.X11_RIGHT_BUTTON
             mask = self.backend.BUTTON_PRESS_MASK if down else self.backend.BUTTON_RELEASE_MASK
             if not self.backend.x11.XSendEvent(self.backend.display, self.handle, False, mask, ctypes.byref(event)):
-                raise SmokeFailure("failed to send the X11 secondary pointer event")
+                raise SmokeTestError("failed to send the X11 secondary pointer event")
             self.backend.x11.XFlush(self.backend.display)
 
     def right_click(self, x, y):

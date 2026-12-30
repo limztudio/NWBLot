@@ -1,6 +1,6 @@
 import re
 
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 
 
 def parse_integer_marker_records(
@@ -21,11 +21,11 @@ def parse_integer_marker_records(
         for field in line.split(marker, 1)[1].split():
             match = re.fullmatch(r"([a-z_]+)=([0-9]+)", field)
             if not match or match[1] in record:
-                raise SmokeFailure(malformed_message)
+                raise SmokeTestError(malformed_message)
             record[match[1]] = int(match[2])
         if set(record) != expected_set:
-            raise SmokeFailure(fields_message)
+            raise SmokeTestError(fields_message)
         records.append(record)
     if empty_message is not None and not records:
-        raise SmokeFailure(empty_message)
+        raise SmokeTestError(empty_message)
     return records

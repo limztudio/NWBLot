@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 from capture.image_codec import Bmp24Codec
-from capture.outcome import SKIP_EXIT_CODE, SmokeFailure
+from capture.outcome import SKIP_EXIT_CODE, SmokeTestError
 from capture.suite import add_capture_suite_arguments
 from refraction.image_evidence import LIT_LINE_FEED, compare_refraction_frames
 
@@ -64,7 +64,7 @@ def capture_variant(args, name, enabled, hardware, expected_dispatch):
     if result.returncode == SKIP_EXIT_CODE:
         return None
     if result.returncode != 0:
-        raise SmokeFailure(f"refraction {name} capture failed with exit {result.returncode}")
+        raise SmokeTestError(f"refraction {name} capture failed with exit {result.returncode}")
     return Bmp24Codec.read_bmp_24_rows(path)
 
 
@@ -99,7 +99,7 @@ def main(argv):
         (args.output_directory / "refraction_metrics.json").write_text(json.dumps(metrics, indent=2) + LIT_LINE_FEED, encoding=LIT_UTF_8)
         print("PASS: clear-glass displacement, foreground AVBOIT preservation, exterior stability, and both resolve routes\n" + json.dumps(metrics, indent=2))
         return 0
-    except (SmokeFailure, subprocess.TimeoutExpired) as exc:
+    except (SmokeTestError, subprocess.TimeoutExpired) as exc:
         print(f"FAIL: {exc}", file=sys.stderr)
         return 1
 

@@ -11,8 +11,8 @@ from capture.environment import (
 from capture.logs import collect_log_delta
 from capture.outcome import (
     STRICT_LOG_FAILURE_MESSAGES,
-    SmokeFailure,
-    SmokeSkip,
+    SmokeTestError,
+    SmokePrerequisiteError,
 )
 from capture.output_reader import ensure_process_running, require_normal_process_exit
 from capture.runtime import (
@@ -38,9 +38,9 @@ def validate_extent_evidence(text, target, initial_client):
     extents = [tuple(map(int, match.groups())) for match in matches]
     ready = normalized.find(FRAMEBUFFER_CAPTURE_READY_MESSAGE)
     if not matches or extents[-1] != target or any(extent not in (initial_client, target) for extent in extents):
-        raise SmokeFailure(f"density framebuffer did not finish at requested extent {target}: runtime extents={extents}")
+        raise SmokeTestError(f"density framebuffer did not finish at requested extent {target}: runtime extents={extents}")
     if ready < matches[-1].end():
-        raise SmokeFailure("density readback completed before the final target framebuffer was confirmed")
+        raise SmokeTestError("density readback completed before the final target framebuffer was confirmed")
     return {"initial_client_extent": list(initial_client), "confirmed_client_extent": list(target), "runtime_framebuffer_extents": [list(extent) for extent in extents], "client_resize_requested": initial_client != target, "capture_protocol": CAPTURE_PROTOCOL}
 
 
@@ -69,7 +69,7 @@ def launch_density_capture(args, cell, output, log_path, environment):
         handle = backend.wait_for_window(process.pid, min(30, args.timeout))
         if not handle:
             ensure_process_running(process, "before a density capture window became visible")
-            raise SmokeFailure("density capture window did not become visible")
+            raise SmokeTestError("density capture window did not become visible")
         backend.focus_window(handle)
         initial_client = backend.client_size(handle)
         if initial_client != target:
@@ -82,19 +82,19 @@ def launch_density_capture(args, cell, output, log_path, environment):
                 break
             time.sleep(.02)
         else:
-            raise SmokeFailure(f"density client/framebuffer resize did not reach exact target {target}")
+            raise SmokeTestError(f"density client/framebuffer resize did not reach exact target {target}")
         while time.monotonic() < deadline:
             ensure_process_running(process, "while waiting for target-sized density readback")
             if backend.client_size(handle) != target:
-                raise SmokeFailure("density client extent changed after target confirmation")
+                raise SmokeTestError("density client extent changed after target confirmation")
             live_text = collect_log_delta(log_directory, log_baseline, log_pattern)
             if output.is_file() and FRAMEBUFFER_CAPTURE_READY_MESSAGE in live_text:
                 break
             if FRAMEBUFFER_CAPTURE_SKIP_MESSAGE in live_text:
-                raise SmokeSkip("swap-chain framebuffer readback is unavailable")
+                raise SmokePrerequisiteError("swap-chain framebuffer readback is unavailable")
             time.sleep(.02)
         else:
-            raise SmokeFailure("density application did not publish its target-sized framebuffer capture")
+            raise SmokeTestError("density application did not publish its target-sized framebuffer capture")
         code, tail = CaptureProcessTermination.terminate_process(process, "density capture", handle)
         process = None
         require_normal_process_exit(code, tail, "density capture")
@@ -115,9 +115,9 @@ def launch_density_capture(args, cell, output, log_path, environment):
             log_path.write_text(log_text, encoding="utf-8")
     skip = validate_application_capture_log_text(log_text, launch)
     if skip:
-        raise SmokeSkip(skip)
+        raise SmokePrerequisiteError(skip)
     if not output.is_file() or application_capture_partial_path(output).exists():
-        raise SmokeFailure("density framebuffer capture is missing or incomplete")
+        raise SmokeTestError("density framebuffer capture is missing or incomplete")
     return log_text, validate_extent_evidence(log_text, target, initial_client)
 
 

@@ -2,7 +2,7 @@ import statistics
 
 from benchmark.experiment_statistics import PairedExperimentAnalysis
 from benchmark.gpu_timing_parse import MAXIMUM_INCONCLUSIVE_POSITIVE_INTERVALS
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 
 LIT_BLOCK = "block"
 LIT_VARIANT = "variant"
@@ -37,11 +37,11 @@ class ReflectionExperimentAnalysis:
             block = by_block.setdefault(trial[LIT_BLOCK], {})
             name = trial[LIT_VARIANT][LIT_NAME]
             if name in block:
-                raise SmokeFailure(f"duplicate trial {trial[LIT_BLOCK]}/{name}")
+                raise SmokeTestError(f"duplicate trial {trial[LIT_BLOCK]}/{name}")
             block[name] = trial
         names = [variant.name for variant in variants]
         if any(set(block) != set(names) for block in by_block.values()):
-            raise SmokeFailure("inference refuses incomplete blocks")
+            raise SmokeTestError("inference refuses incomplete blocks")
         pairs = [(names[0], name) for name in names[1:]]
         if LIT_HARDWARE in names and LIT_HYBRID in names:
             pairs.append((LIT_HARDWARE, LIT_HYBRID))

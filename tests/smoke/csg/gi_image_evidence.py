@@ -1,7 +1,7 @@
 import math
 import statistics
 
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 
 LIT_PASSAGE = "passage"
 LIT_CAP_BOUNCE = "cap_bounce"
@@ -64,57 +64,57 @@ class CsgGiImageEvidence:
         reference, cut, uncut = (metrics[arm] for arm in ARMS)
         for arm in ARMS:
             if metrics[arm][LIT_CONTROL][LIT_BLUE_EXCESS] < 15.0:
-                raise SmokeFailure(f"{arm} has no independently visible blue GI control")
+                raise SmokeTestError(f"{arm} has no independently visible blue GI control")
         for region, signal, minimum in ((LIT_PASSAGE, LIT_BLUE_EXCESS, 15.0), (LIT_CAP_BOUNCE, LIT_GREEN_EXCESS, 8.0)):
             expected = reference[region][signal]
             if expected < minimum:
-                raise SmokeFailure(f"ordinary reference has insufficient {region} GI signal: {expected:.3f}")
+                raise SmokeTestError(f"ordinary reference has insufficient {region} GI signal: {expected:.3f}")
             if expected - uncut[region][signal] < minimum:
-                raise SmokeFailure(f"uncut control does not distinguish {region} from the ordinary reference")
+                raise SmokeTestError(f"uncut control does not distinguish {region} from the ordinary reference")
             tolerance = max(10.0, expected * 0.30)
             if abs(cut[region][signal] - expected) > tolerance:
-                raise SmokeFailure(f"CSG {region} differs from ordinary carved geometry: " f"reference={expected:.3f}, cut={cut[region][signal]:.3f}, tolerance={tolerance:.3f}")
+                raise SmokeTestError(f"CSG {region} differs from ordinary carved geometry: " f"reference={expected:.3f}, cut={cut[region][signal]:.3f}, tolerance={tolerance:.3f}")
         if reference[LIT_CAP_SURFACE][LIT_GREEN_EXCESS] < 25.0 or cut[LIT_CAP_SURFACE][LIT_GREEN_EXCESS] < 25.0:
-            raise SmokeFailure("the generated cap and ordinary reference cap are not both visibly green")
+            raise SmokeTestError("the generated cap and ordinary reference cap are not both visibly green")
         for region in (LIT_VISIBLE_PASSAGE, LIT_VISIBLE_CAP):
             for arm in (LIT_REFERENCE, LIT_CUT):
                 coverage = metrics[arm][region][LIT_COVERAGE]
                 if coverage < 0.95:
-                    raise SmokeFailure(f"{arm} has missing {region} geometry: coverage={coverage:.3%}, required=95%")
+                    raise SmokeTestError(f"{arm} has missing {region} geometry: coverage={coverage:.3%}, required=95%")
             coverage = uncut[region][LIT_COVERAGE]
             if coverage > 0.05:
-                raise SmokeFailure(f"uncut control unexpectedly exposes {region}: coverage={coverage:.3%}, allowed=5%")
+                raise SmokeTestError(f"uncut control unexpectedly exposes {region}: coverage={coverage:.3%}, allowed=5%")
         for region in (LIT_MIXED_OPEN_SURFACE, LIT_MIXED_OPEN_SURFACE_RIGHT):
             for arm in ARMS:
                 surface = metrics[arm][region][LIT_MEAN_RGB]
                 if surface[0] - surface[1] < 25.0:
-                    raise SmokeFailure(f"{arm} has no visible retained red {region} control")
+                    raise SmokeTestError(f"{arm} has no visible retained red {region} control")
             for channel, expected in enumerate(reference[region][LIT_MEAN_RGB]):
                 actual = cut[region][LIT_MEAN_RGB][channel]
                 tolerance = max(10.0, expected * 0.30)
                 if abs(actual - expected) > tolerance:
-                    raise SmokeFailure(f"CSG {region} brightness channel {channel} differs from ordinary geometry: " f"reference={expected:.3f}, cut={actual:.3f}, tolerance={tolerance:.3f}")
+                    raise SmokeTestError(f"CSG {region} brightness channel {channel} differs from ordinary geometry: " f"reference={expected:.3f}, cut={actual:.3f}, tolerance={tolerance:.3f}")
         for arm in ARMS:
             floor = metrics[arm][LIT_MIXED_FLOOR][LIT_MEAN_RGB]
             if floor[0] - floor[1] < 8.0:
-                raise SmokeFailure(f"{arm} has insufficient GI bounce from retained open triangles")
+                raise SmokeTestError(f"{arm} has insufficient GI bounce from retained open triangles")
         if uncut[LIT_MIXED_PASSAGE][LIT_GREEN_EXCESS] < 25.0:
-            raise SmokeFailure("uncut mixed-mesh control does not expose the removed green stripe")
+            raise SmokeTestError("uncut mixed-mesh control does not expose the removed green stripe")
         for arm in (LIT_REFERENCE, LIT_CUT):
             rgb = metrics[arm][LIT_MIXED_PASSAGE][LIT_MEAN_RGB]
             if max(rgb[0], rgb[2]) - rgb[1] < 15.0:
-                raise SmokeFailure(f"{arm} has insufficient GI through the clipped mixed-mesh passage")
+                raise SmokeTestError(f"{arm} has insufficient GI through the clipped mixed-mesh passage")
             coverage = metrics[arm][LIT_VISIBLE_MIXED_PASSAGE][LIT_COVERAGE]
             if coverage < 0.95:
-                raise SmokeFailure(f"{arm} has missing mixed-mesh passage geometry: coverage={coverage:.3%}")
+                raise SmokeTestError(f"{arm} has missing mixed-mesh passage geometry: coverage={coverage:.3%}")
         if uncut[LIT_VISIBLE_MIXED_PASSAGE][LIT_COVERAGE] > 0.05:
-            raise SmokeFailure("uncut mixed-mesh control falsely exposes the GI passage")
+            raise SmokeTestError("uncut mixed-mesh control falsely exposes the GI passage")
         for region in (LIT_MIXED_PASSAGE, LIT_MIXED_FLOOR):
             for channel, expected in enumerate(reference[region][LIT_MEAN_RGB]):
                 actual = cut[region][LIT_MEAN_RGB][channel]
                 tolerance = max(10.0, expected * 0.30)
                 if abs(actual - expected) > tolerance:
-                    raise SmokeFailure(f"CSG {region} GI channel {channel} differs from ordinary geometry: " f"reference={expected:.3f}, cut={actual:.3f}, tolerance={tolerance:.3f}")
+                    raise SmokeTestError(f"CSG {region} GI channel {channel} differs from ordinary geometry: " f"reference={expected:.3f}, cut={actual:.3f}, tolerance={tolerance:.3f}")
         expected_green = reference[LIT_MIXED_PASSAGE][LIT_MEAN_RGB][1]
         if cut[LIT_MIXED_PASSAGE][LIT_MEAN_RGB][1] - expected_green > max(8.0, expected_green * 0.30):
-            raise SmokeFailure("the removed green open surface contributes false GI in the mixed-mesh passage")
+            raise SmokeTestError("the removed green open surface contributes false GI in the mixed-mesh passage")

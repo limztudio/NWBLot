@@ -2,7 +2,7 @@ import math
 import re
 import statistics
 
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 
 PID_INSTANCE = re.compile(r"^pid_(\d+)_(luid_.+_phys_\d+_eng_\d+_engtype_.+)$", re.IGNORECASE)
 VALID_STATUSES = (0, 1)
@@ -33,9 +33,9 @@ class GpuLoadAnalysis:
     @staticmethod
     def retained_publication_bounds(observations, start, stop, durations):
         if start < 0 or stop <= start or stop > len(observations) or stop > len(durations):
-            raise SmokeFailure("telemetry lacks retained publication-header observations")
+            raise SmokeTestError("telemetry lacks retained publication-header observations")
         if any(not math.isfinite(value) or value <= 0 for value in durations[start:stop]):
-            raise SmokeFailure("telemetry retained publication durations must be finite and positive")
+            raise SmokeTestError("telemetry retained publication durations must be finite and positive")
         return observations[start] - durations[start], observations[stop - 1]
 
     @staticmethod

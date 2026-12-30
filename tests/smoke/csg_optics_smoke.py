@@ -7,7 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from capture.outcome import SKIP_EXIT_CODE, SmokeFailure
+from capture.outcome import SKIP_EXIT_CODE, SmokeTestError
 from capture.png_encoder import FramebufferPngEncoder
 from reflection import optical_suite as reflection
 from reflection.optical_capture import OpticalCapture
@@ -87,7 +87,7 @@ def main(argv):
     args.output_directory.mkdir(parents=True, exist_ok=True)
     try:
         return run_reflection(args) if args.effect == LIT_REFLECTION else run_refraction(args)
-    except (OSError, SmokeFailure, subprocess.TimeoutExpired) as exc:
+    except (OSError, SmokeTestError, subprocess.TimeoutExpired) as exc:
         print("FAIL: " + str(exc), file=sys.stderr)
         return 1
 

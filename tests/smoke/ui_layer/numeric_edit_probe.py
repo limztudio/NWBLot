@@ -5,7 +5,7 @@ import struct
 
 from edit_probe import caret_pixel_column
 from probe_common import FrameProbeRecorder, compile_smoke_patterns, ink_coverage, snapshot_from_patterns, text_hash
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 from probe_reference import linear_channels, linear_rgb_bytes
 
 LIT_CLIPBOARD_FOCUS = "clipboard_focus"
@@ -125,7 +125,7 @@ def observe_numeric_edit(frame, snapshot, expected, *, extent=None, skin="defaul
             column = caret_pixel_column(kx, scale_x)
             row = round((min(ky + kh, cy + ch) - 0.75) * scale_y)
             if not 0 <= column < width or not 0 <= row < height:
-                raise SmokeFailure(f"numeric caret falls outside {width}x{height}: ({column},{row})")
+                raise SmokeTestError(f"numeric caret falls outside {width}x{height}: ({column},{row})")
             color = linear_rgb_bytes((0.95, 0.97, 1.0))
             pixels = [rows[py][column] for py in range(max(0, row - 1), min(height, row + 2))]
             error = min(max(abs(actual - reference) for actual, reference in zip(pixel, color)) for pixel in pixels)

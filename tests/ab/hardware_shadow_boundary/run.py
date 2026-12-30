@@ -50,7 +50,7 @@ from hardware_shadow_report import (  # noqa: E402
 from capture.environment import make_runtime_launch_args, build_launch_environment
 from capture.logs import find_log_messages, wait_for_process_log_message, wait_while_running
 from capture.termination import CaptureProcessTermination
-from capture.outcome import SKIP_EXIT_CODE, STRICT_LOG_FAILURE_MESSAGES, SmokeFailure, SmokeSkip
+from capture.outcome import SKIP_EXIT_CODE, STRICT_LOG_FAILURE_MESSAGES, SmokeTestError, SmokePrerequisiteError
 from capture.runtime import create_capture_backend, launch_logserver, launch_testbed, shutdown_logserver_and_collect
 from capture.output_reader import ensure_process_running, require_normal_process_exit
 from capture.reporting import write_json
@@ -113,12 +113,12 @@ def wait_for_measurement_timing_boundary(process, timing_path: Path, timeout_sec
         latest_size = current_size
         time.sleep(LIT_TIMING_POLL_SECONDS)
 
-    raise SmokeFailure(f"GPU timing file did not publish a post-warmup interval boundary: {timing_path}")
+    raise SmokeTestError(f"GPU timing file did not publish a post-warmup interval boundary: {timing_path}")
 
 
 def run_single_arm(args: argparse.Namespace, mode: str, executable: Path, symbols: Mapping[str, str], required_logs: Sequence[str], semantic_forbidden_logs: Sequence[str], capture_backend,) -> RunResult:
     if not executable.is_file():
-        raise SmokeFailure(f"{mode} executable does not exist: {executable}")
+        raise SmokeTestError(f"{mode} executable does not exist: {executable}")
 
     timing_path = args.output_dir / f"{mode}.timing.txt"
     log_path = args.output_dir / f"{mode}.log"
@@ -144,13 +144,13 @@ def run_single_arm(args: argparse.Namespace, mode: str, executable: Path, symbol
     try:
         logserver_process, log_port, log_directory, log_baseline, log_pattern = launch_logserver(launch_args, executable, environment)
         if not log_directory:
-            raise SmokeFailure("hardware-shadow runner could not select a runtime-log directory")
+            raise SmokeTestError("hardware-shadow runner could not select a runtime-log directory")
         app_process = launch_testbed(launch_args, executable, environment, log_port)
 
         skip_reason = wait_for_process_log_message(app_process, log_directory, log_baseline, log_pattern, required_logs[0], args.startup_timeout, CAPABILITY_SKIP_LOG, poll_seconds=LIT_PROCESS_POLL_SECONDS, ensure_running=ensure_process_running,)
         window = capture_backend.wait_for_window(app_process.pid, args.startup_timeout, args.window_title)
         if not window:
-            raise SmokeFailure(f"{mode} benchmark did not expose the expected window '{args.window_title}'")
+            raise SmokeTestError(f"{mode} benchmark did not expose the expected window '{args.window_title}'")
         if skip_reason is None:
             wait_while_running(app_process, args.warmup_seconds, f"during {mode} warmup", poll_seconds=LIT_WAIT_POLL_SECONDS, ensure_running=ensure_process_running)
             measurement_start_byte_offset = wait_for_measurement_timing_boundary(app_process, timing_path, args.startup_timeout,)
@@ -167,14 +167,14 @@ def run_single_arm(args: argparse.Namespace, mode: str, executable: Path, symbol
 
     require_normal_process_exit(app_exit_code, app_exit_tail, "testbed")
     if not log_text:
-        raise SmokeFailure(f"{mode} benchmark produced no captured logger output")
+        raise SmokeTestError(f"{mode} benchmark produced no captured logger output")
     runtime_forbidden = find_log_messages(log_text, tuple(DEFAULT_FORBIDDEN_LOGS) + tuple(args.reject_log))
     if skip_reason:
         if runtime_forbidden:
-            raise SmokeFailure(f"{mode} capability skip also emitted forbidden runtime logs: {runtime_forbidden}")
-        raise SmokeSkip(skip_reason)
+            raise SmokeTestError(f"{mode} capability skip also emitted forbidden runtime logs: {runtime_forbidden}")
+        raise SmokePrerequisiteError(skip_reason)
     if not capture_path.is_file():
-        raise SmokeFailure(f"{mode} benchmark did not write a BMP capture")
+        raise SmokeTestError(f"{mode} benchmark did not write a BMP capture")
 
     log_path.write_text(log_text, encoding=LIT_UTF_8)
     semantic_forbidden = find_log_messages(log_text, semantic_forbidden_logs)
@@ -232,11 +232,11 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
 
 def run(args: argparse.Namespace) -> int:
     if not args.runtime_dir.is_dir():
-        raise SmokeFailure(f"runtime directory does not exist: {args.runtime_dir}")
+        raise SmokeTestError(f"runtime directory does not exist: {args.runtime_dir}")
     try:
         args.output_dir.mkdir(parents=True, exist_ok=False)
     except FileExistsError as error:
-        raise SmokeFailure(f"artifact directory already exists: {args.output_dir}") from error
+        raise SmokeTestError(f"artifact directory already exists: {args.output_dir}") from error
 
     reporter = HardwareShadowReport(args)
     capture_backend = None
@@ -247,7 +247,7 @@ def run(args: argparse.Namespace) -> int:
         healthy = run_single_arm(args, LIT_HEALTHY, args.healthy_executable, load_name_symbols(args.healthy_namesym, KNOWN_TIMING_SCOPES), HEALTHY_REQUIRED_LOGS, HEALTHY_FORBIDDEN_LOGS, capture_backend,)
         baseline = run_single_arm(args, LIT_BASELINE, args.baseline_executable, load_name_symbols(args.baseline_namesym, KNOWN_TIMING_SCOPES), BASELINE_REQUIRED_LOGS, BASELINE_FORBIDDEN_LOGS, capture_backend,)
         report = reporter.evaluate_runs(healthy, baseline)
-    except SmokeFailure as error:
+    except SmokeTestError as error:
         report = reporter.make_failure_report(error, healthy, baseline)
     finally:
         if capture_backend:
@@ -267,10 +267,10 @@ def main(argv: Sequence[str]) -> int:
     args = parse_args(argv)
     try:
         return run(args)
-    except SmokeSkip as error:
+    except SmokePrerequisiteError as error:
         print(f"SKIP: {error}", file=sys.stderr)
         return SKIP_EXIT_CODE
-    except SmokeFailure as error:
+    except SmokeTestError as error:
         print(f"FAIL: {error}", file=sys.stderr)
         return 1
 

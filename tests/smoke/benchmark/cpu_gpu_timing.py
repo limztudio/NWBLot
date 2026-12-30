@@ -2,7 +2,7 @@ import math
 import re
 
 from benchmark.name_symbols import known_name_symbols
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 
 LIT_MILLISECONDS_PER_SECOND = 1000
 MAX_SCOPES_PER_DOMAIN = 512
@@ -41,7 +41,7 @@ CHECKED_SYMBOLS = known_name_symbols(KNOWN_CPU + KNOWN_GPU)
 
 def _integer(value):
     if not re.fullmatch(r"[0-9]+", value):
-        raise SmokeFailure("CPU diagnostic integer is malformed")
+        raise SmokeTestError("CPU diagnostic integer is malformed")
     return int(value)
 
 
@@ -49,9 +49,9 @@ def _seconds(value):
     try:
         result = float(value)
     except ValueError as error:
-        raise SmokeFailure("CPU diagnostic duration is malformed") from error
+        raise SmokeTestError("CPU diagnostic duration is malformed") from error
     if not math.isfinite(result) or result < 0:
-        raise SmokeFailure("CPU diagnostic duration must be finite and nonnegative")
+        raise SmokeTestError("CPU diagnostic duration must be finite and nonnegative")
     return result
 
 
@@ -61,22 +61,22 @@ def parse_publications(text, measurement):
     window_index = len(header)
     first_record_index = window_index + 1
     if len(lines) < first_record_index + 2 or lines[:window_index] != header:
-        raise SmokeFailure("CPU diagnostic schema or capture options mismatch")
+        raise SmokeTestError("CPU diagnostic schema or capture options mismatch")
     window = lines[window_index].split()
     if len(window) != 6 or window[0] != LIT_WINDOW:
-        raise SmokeFailure("CPU diagnostic measurement window missing")
+        raise SmokeTestError("CPU diagnostic measurement window missing")
     first, last, source_first, source_end = map(_integer, window[1:5])
     seconds = _seconds(window[5])
     if (first, last) != (measurement["first"], measurement["last"]) or last <= first or source_end <= source_first:
-        raise SmokeFailure("CPU diagnostic presentation/source boundaries disagree")
+        raise SmokeTestError("CPU diagnostic presentation/source boundaries disagree")
     if not math.isclose(seconds, measurement[LIT_SECONDS], rel_tol=1e-7, abs_tol=1e-6):
-        raise SmokeFailure("CPU diagnostic steady-clock window differs from presentation measurement")
+        raise SmokeTestError("CPU diagnostic steady-clock window differs from presentation measurement")
     completion = lines[-1].split()
     if len(completion) != 3 or completion[0] != "complete":
-        raise SmokeFailure("CPU diagnostic output is incomplete")
+        raise SmokeTestError("CPU diagnostic output is incomplete")
     expected_records, expected_scopes = map(_integer, completion[1:])
     if not 0 < expected_scopes <= 2 * MAX_SCOPES_PER_DOMAIN or not 0 < expected_records <= expected_scopes * (source_end - source_first + 1):
-        raise SmokeFailure("CPU diagnostic completion counts exceed the measurement window")
+        raise SmokeTestError("CPU diagnostic completion counts exceed the measurement window")
     scopes, records = {}, []
     last_publications = {}
     last_scope_observation = {}
@@ -86,41 +86,41 @@ def parse_publications(text, measurement):
         if line.startswith("scope "):
             parts = line.split(" ", 4)
             if seen_samples or len(parts) != 5:
-                raise SmokeFailure("CPU diagnostic scope declaration misplaced")
+                raise SmokeTestError("CPU diagnostic scope declaration misplaced")
             domain, index, generation = map(_integer, parts[1:4])
             raw_name = parts[4]
             name = CHECKED_SYMBOLS.get(raw_name, raw_name)
             if domain not in (0, 1) or index >= MAX_SCOPES_PER_DOMAIN or generation == 0 or not name or any(ord(char) < 32 for char in name):
-                raise SmokeFailure("CPU diagnostic scope identity invalid")
+                raise SmokeTestError("CPU diagnostic scope identity invalid")
             key = (domain, index)
             if key in scopes or any(row[LIT_NAME] == name and prior[0] == domain for prior, row in scopes.items()):
-                raise SmokeFailure("CPU diagnostic duplicate scope identity")
+                raise SmokeTestError("CPU diagnostic duplicate scope identity")
             scopes[key] = dict(name=name, generation=generation, raw_name=raw_name, decoded_from_hash=name != raw_name, domain=LIT_GPU if domain else LIT_CPU, records=0, samples=0, seconds=0.0,
                 minimum_sample_seconds=None, maximum_sample_seconds=0.0, first_source_frame=None, last_source_frame=None, single_source_frames=set(), excluded_records=0, excluded_samples=0)
             continue
         parts = line.split()
         if len(parts) != 14 or parts[0] != "sample":
-            raise SmokeFailure("CPU diagnostic sample record malformed")
+            raise SmokeTestError("CPU diagnostic sample record malformed")
         seen_samples = True
         domain, index, generation, observation, presentations, publication, begin, end, count = map(_integer, parts[1:10])
         total, minimum, maximum, latest = map(_seconds, parts[10:14])
         key = (domain, index)
         if key not in scopes or generation != scopes[key]["generation"] or count == 0 or begin > end or end > observation or publication > observation:
-            raise SmokeFailure("CPU diagnostic sample identity or source bounds invalid")
+            raise SmokeTestError("CPU diagnostic sample identity or source bounds invalid")
         if observation < last_observation[0] or presentations < last_observation[1]:
-            raise SmokeFailure("CPU diagnostic observations regressed")
+            raise SmokeTestError("CPU diagnostic observations regressed")
         if not source_first <= observation <= source_end or not first <= presentations <= last:
-            raise SmokeFailure("CPU diagnostic observation lies outside measurement")
+            raise SmokeTestError("CPU diagnostic observation lies outside measurement")
         if key in last_publications and publication <= last_publications[key]:
-            raise SmokeFailure("CPU diagnostic publication repeated or regressed")
+            raise SmokeTestError("CPU diagnostic publication repeated or regressed")
         if key in last_scope_observation and observation <= last_scope_observation[key]:
-            raise SmokeFailure("CPU diagnostic scope observation frame did not advance")
+            raise SmokeTestError("CPU diagnostic scope observation frame did not advance")
         last_scope_observation[key] = observation
         tolerance = max(1e-12, total * 1e-9)
         if minimum > maximum or not minimum - tolerance <= latest <= maximum + tolerance:
-            raise SmokeFailure("CPU diagnostic per-sample range invalid")
+            raise SmokeTestError("CPU diagnostic per-sample range invalid")
         if total < minimum * count - tolerance or total > maximum * count + tolerance:
-            raise SmokeFailure("CPU diagnostic total inconsistent with sample range")
+            raise SmokeTestError("CPU diagnostic total inconsistent with sample range")
         last_publications[key] = publication
         last_observation = (observation, presentations)
         row = scopes[key]
@@ -141,12 +141,12 @@ def parse_publications(text, measurement):
         if begin == end:
             row[LIT_SINGLE_SOURCE_FRAMES].add(begin)
     if (len(records), len(scopes)) != (expected_records, expected_scopes):
-        raise SmokeFailure("CPU diagnostic completion counts mismatch")
+        raise SmokeTestError("CPU diagnostic completion counts mismatch")
     present_cpu = {row[LIT_NAME] for row in scopes.values() if row[LIT_DOMAIN] == LIT_CPU and row[LIT_SAMPLES]}
     if not REQUIRED_CPU.issubset(present_cpu):
-        raise SmokeFailure("CPU diagnostic required runtime phases are missing")
+        raise SmokeTestError("CPU diagnostic required runtime phases are missing")
     if not any(row[LIT_DOMAIN] == LIT_GPU and row[LIT_SAMPLES] for row in scopes.values()):
-        raise SmokeFailure("CPU diagnostic requires captured GPU publications too")
+        raise SmokeTestError("CPU diagnostic requires captured GPU publications too")
     result_scopes = []
     for row in scopes.values():
         row["single_source_frame_count"] = len(row.pop(LIT_SINGLE_SOURCE_FRAMES))
@@ -166,15 +166,15 @@ def verify_capture(log_text, path, measurement, requested, owner):
     completed = [line for line in lines if line.startswith(COMPLETE.rstrip())]
     if not requested:
         if enabled or completed or path.exists():
-            raise SmokeFailure("CPU profiling was recorded without an explicit diagnostic request")
+            raise SmokeTestError("CPU profiling was recorded without an explicit diagnostic request")
         return dict(requested=False, diagnostic_only=False, performance_qualification=True)
     expected_enabled = ENABLED + f"owner={owner} cpu=1 gpu=1 memory=0 diagnostic_only=1"
     if enabled != [expected_enabled] or len(completed) != 1 or not path.is_file():
-        raise SmokeFailure("CPU diagnostic producer or completed output is missing")
+        raise SmokeTestError("CPU diagnostic producer or completed output is missing")
     result = parse_publications(path.read_text(encoding=LIT_UTF_8), measurement)
     match = re.fullmatch(re.escape(COMPLETE + f"owner={owner} ") + r"records=([0-9]+) first=([0-9]+) last=([0-9]+) first_source=([0-9]+) end_source=([0-9]+)", completed[0])
     window = result[LIT_WINDOW]
     expected = (len(result["publications"]), window["first_presentation"], window["last_presentation"], window[LIT_FIRST_SOURCE_FRAME], window["end_source_frame_exclusive"])
     if match is None or tuple(map(int, match.groups())) != expected:
-        raise SmokeFailure("CPU diagnostic completion marker disagrees with output")
+        raise SmokeTestError("CPU diagnostic completion marker disagrees with output")
     return result

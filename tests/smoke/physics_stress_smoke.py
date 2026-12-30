@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 from capture.environment import build_launch_environment
-from capture.outcome import SKIP_EXIT_CODE, STRICT_LOG_FAILURE_MESSAGES, SmokeFailure, SmokeSkip, WindowsDesktopUnavailable
+from capture.outcome import SKIP_EXIT_CODE, STRICT_LOG_FAILURE_MESSAGES, SmokeTestError, SmokePrerequisiteError, WindowsDesktopUnavailableError
 from capture.reporting import write_failure_report, write_json
 from capture.runtime import run_self_exiting_smoke_process
 from capture.validation import validate_expected_log_text
@@ -85,25 +85,25 @@ def validate_runtime_log(text, mode, gpu_validation):
     validate_expected_log_text(text, tuple(required), STRICT_LOG_FAILURE_MESSAGES)
 
     if text.count(LIT_SHUTDOWN) != 1:
-        raise SmokeFailure("physics stress smoke requires exactly one shutdown record")
+        raise SmokeTestError("physics stress smoke requires exactly one shutdown record")
 
     completed_matches = list(COMPLETED_PATTERN.finditer(text))
     if len(completed_matches) != 1:
-        raise SmokeFailure("physics stress smoke requires exactly one completed summary record")
+        raise SmokeTestError("physics stress smoke requires exactly one completed summary record")
     if completed_matches[0].group(1) != mode:
-        raise SmokeFailure(f"expected mode '{mode}', observed '{completed_matches[0].group(1)}'")
+        raise SmokeTestError(f"expected mode '{mode}', observed '{completed_matches[0].group(1)}'")
     expected_cases = 2 if mode == "smoke" else 12
     observed_cases = int(completed_matches[0].group(2))
     if observed_cases != expected_cases:
-        raise SmokeFailure(f"expected {expected_cases} completed cases, observed {observed_cases}")
+        raise SmokeTestError(f"expected {expected_cases} completed cases, observed {observed_cases}")
 
     device_match = DEVICE_PATTERN.search(text)
     if device_match is None:
-        raise SmokeFailure("missing PhysicsStressSmoke device summary record")
+        raise SmokeTestError("missing PhysicsStressSmoke device summary record")
 
     records = parse_case_records(text)
     if len(records) != expected_cases:
-        raise SmokeFailure(f"expected {expected_cases} parsed case rows, observed {len(records)}")
+        raise SmokeTestError(f"expected {expected_cases} parsed case rows, observed {len(records)}")
 
     return {
         "mode": mode,
@@ -195,11 +195,11 @@ def main(argv=None):
     write_sorted_json = partial(write_json, sort_keys=True)
     try:
         result = acquire(args, output)
-    except WindowsDesktopUnavailable as error:
+    except WindowsDesktopUnavailableError as error:
         write_failure_report(write_sorted_json, output / "result.json", {"schema": 1, "passed": False, "skipped": True, "skip_reason": str(error)})
         print(f"SKIP: {error}", file=sys.stderr, flush=True)
         return SKIP_EXIT_CODE
-    except (SmokeFailure, SmokeSkip, OSError) as error:
+    except (SmokeTestError, SmokePrerequisiteError, OSError) as error:
         write_failure_report(write_sorted_json, output / "result.json", {"schema": 1, "passed": False, "error": str(error)})
         print(f"FAIL: {error}", file=sys.stderr, flush=True)
         return 1

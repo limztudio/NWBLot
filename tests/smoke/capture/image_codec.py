@@ -2,7 +2,7 @@ import ctypes
 import struct
 from dataclasses import dataclass
 
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 
 LIT_BMP_SIGNATURE = b"BM"
 LIT_LITTLE = "little"
@@ -49,37 +49,37 @@ class Bmp24Codec:
         try:
             data = path.read_bytes()
         except OSError as error:
-            raise SmokeFailure(f"failed to read application capture BMP '{path}': {error}") from error
+            raise SmokeTestError(f"failed to read application capture BMP '{path}': {error}") from error
 
         if len(data) < 54:
-            raise SmokeFailure(f"application capture BMP '{path}' is shorter than the required headers")
+            raise SmokeTestError(f"application capture BMP '{path}' is shorter than the required headers")
 
         signature, declared_file_size, _, _, pixel_offset = struct.unpack_from(LIT_BMP_FILE_HEADER_FORMAT, data, 0)
         if signature != LIT_BMP_SIGNATURE:
-            raise SmokeFailure(f"application capture BMP '{path}' has an invalid signature")
+            raise SmokeTestError(f"application capture BMP '{path}' has an invalid signature")
         if declared_file_size != len(data):
-            raise SmokeFailure(f"application capture BMP '{path}' declares {declared_file_size} bytes but contains {len(data)}")
+            raise SmokeTestError(f"application capture BMP '{path}' declares {declared_file_size} bytes but contains {len(data)}")
 
         dib_size = struct.unpack_from("<I", data, 14)[0]
         if dib_size < 40 or 14 + dib_size > len(data):
-            raise SmokeFailure(f"application capture BMP '{path}' has an invalid DIB header size {dib_size}")
+            raise SmokeTestError(f"application capture BMP '{path}' has an invalid DIB header size {dib_size}")
 
         width, signed_height, planes, bits_per_pixel, compression, image_size = struct.unpack_from("<iiHHII", data, 18)
         if width <= 0 or signed_height == 0:
-            raise SmokeFailure(f"application capture BMP '{path}' has invalid dimensions {width}x{signed_height}")
+            raise SmokeTestError(f"application capture BMP '{path}' has invalid dimensions {width}x{signed_height}")
         if planes != 1 or bits_per_pixel != 24 or compression != 0:
-            raise SmokeFailure(f"application capture BMP '{path}' must be uncompressed 24-bit RGB " f"(planes={planes}, bits={bits_per_pixel}, compression={compression})")
+            raise SmokeTestError(f"application capture BMP '{path}' must be uncompressed 24-bit RGB " f"(planes={planes}, bits={bits_per_pixel}, compression={compression})")
         if pixel_offset < 14 + dib_size or pixel_offset > len(data):
-            raise SmokeFailure(f"application capture BMP '{path}' has invalid pixel offset {pixel_offset}")
+            raise SmokeTestError(f"application capture BMP '{path}' has invalid pixel offset {pixel_offset}")
 
         height = abs(signed_height)
         row_stride = ((width * 3 + 3) // 4) * 4
         expected_image_size = row_stride * height
         expected_file_size = pixel_offset + expected_image_size
         if image_size not in (0, expected_image_size):
-            raise SmokeFailure(f"application capture BMP '{path}' declares image size {image_size}, expected {expected_image_size}")
+            raise SmokeTestError(f"application capture BMP '{path}' declares image size {image_size}, expected {expected_image_size}")
         if expected_file_size != len(data):
-            raise SmokeFailure(f"application capture BMP '{path}' pixel payload ends at {expected_file_size}, file has {len(data)} bytes")
+            raise SmokeTestError(f"application capture BMP '{path}' pixel payload ends at {expected_file_size}, file has {len(data)} bytes")
 
         stored_rows = []
         for stored_y in range(height):
@@ -98,26 +98,26 @@ class Bmp24Codec:
         try:
             data = path.read_bytes()
         except OSError as error:
-            raise SmokeFailure(f"could not read BMP '{path}': {error}") from error
+            raise SmokeTestError(f"could not read BMP '{path}': {error}") from error
         if len(data) < 54 or not data.startswith(LIT_BMP_SIGNATURE):
-            raise SmokeFailure(f"capture is not a BMP: {path}")
+            raise SmokeTestError(f"capture is not a BMP: {path}")
 
         pixel_offset = struct.unpack_from("<I", data, 10)[0]
         dib_size = struct.unpack_from("<I", data, 14)[0]
         if dib_size < 40 or len(data) < 14 + dib_size:
-            raise SmokeFailure(f"capture has an unsupported DIB header: {path}")
+            raise SmokeTestError(f"capture has an unsupported DIB header: {path}")
         if pixel_offset < 14 + dib_size:
-            raise SmokeFailure(f"capture pixel data overlaps its headers: {path}")
+            raise SmokeTestError(f"capture pixel data overlaps its headers: {path}")
 
         width, signed_height, planes, bits_per_pixel, compression = struct.unpack_from("<iiHHI", data, 18)
         if width <= 0 or signed_height == 0 or planes != 1 or bits_per_pixel != 24 or compression != 0:
-            raise SmokeFailure(f"capture must be an uncompressed 24-bit BMP: {path}")
+            raise SmokeTestError(f"capture must be an uncompressed 24-bit BMP: {path}")
 
         height = abs(signed_height)
         source_stride = ((width * 3 + 3) // 4) * 4
         required_bytes = pixel_offset + source_stride * height
         if required_bytes > len(data) or (not allow_extra_bytes and required_bytes != len(data)):
-            raise SmokeFailure(f"capture pixel data is truncated: {path}")
+            raise SmokeTestError(f"capture pixel data is truncated: {path}")
 
         rows = []
         bottom_up = signed_height > 0
@@ -156,7 +156,7 @@ class Bmp24Codec:
     @staticmethod
     def compare_bmp_24_rgb(first_width, first_height, first_rgb, second_width, second_height, second_rgb, *, difference_path=None, dimension_error="pixel-parity captures have different dimensions: {0}x{1} vs {2}x{3}"):
         if (first_width, first_height) != (second_width, second_height):
-            raise SmokeFailure(dimension_error.format(first_width, first_height, second_width, second_height))
+            raise SmokeTestError(dimension_error.format(first_width, first_height, second_width, second_height))
 
         total_abs = 0
         max_abs = 0

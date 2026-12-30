@@ -47,7 +47,7 @@ from benchmark.gpu_timing_parse import (
 from capture.environment import make_runtime_launch_args, build_launch_environment
 from capture.logs import LOG_TAIL_CHAR_LIMIT, find_log_messages, wait_for_process_log_message, wait_while_running, collect_log_delta
 from capture.termination import CaptureProcessTermination
-from capture.outcome import run_smoke_main, STRICT_LOG_FAILURE_MESSAGES, SmokeFailure
+from capture.outcome import run_smoke_main, STRICT_LOG_FAILURE_MESSAGES, SmokeTestError
 from capture.win32 import WindowsCapture
 from capture.runtime import create_capture_backend, launch_logserver, launch_testbed, shutdown_logserver_and_collect
 from capture.output_reader import ensure_process_running, require_normal_process_exit
@@ -106,7 +106,7 @@ def wait_for_lane_status(process, log_directory: Path, log_baseline: Mapping[Pat
         time.sleep(LIT_PROCESS_POLL_SECONDS)
 
     detail = latest_log[-LOG_TAIL_CHAR_LIMIT:]
-    raise SmokeFailure(f"timed out waiting for selected async-lane capability log\n{detail}")
+    raise SmokeTestError(f"timed out waiting for selected async-lane capability log\n{detail}")
 
 
 def wait_for_measurement_timing_boundary(process, timing_path: Path, timeout_seconds: float) -> int:
@@ -116,23 +116,23 @@ def wait_for_measurement_timing_boundary(process, timing_path: Path, timeout_sec
         ensure_process_running(process, "while waiting for the post-warmup GPU timing boundary")
         raw_timing = timing_path.read_bytes() if timing_path.is_file() else b""
         if len(raw_timing) < initial_size:
-            raise SmokeFailure(f"GPU timing file was truncated during measurement admission: {timing_path}")
+            raise SmokeTestError(f"GPU timing file was truncated during measurement admission: {timing_path}")
         header_count = 0
         for match in re.finditer(rb"(?m)^=== interval:[^\r\n]*\r?\n", raw_timing):
             if match.start() < initial_size:
                 continue
             header = INTERVAL_RE.fullmatch(match.group().decode(LIT_UTF_8).rstrip("\r\n"))
             if not header or not 0 < int(header.group("frames")) < 2 ** 32:
-                raise SmokeFailure(f"invalid post-warmup GPU timing interval in {timing_path}")
+                raise SmokeTestError(f"invalid post-warmup GPU timing interval in {timing_path}")
             seconds = float(header.group("seconds"))
             if not math.isfinite(seconds) or seconds <= 0.0:
-                raise SmokeFailure(f"invalid post-warmup GPU timing interval in {timing_path}")
+                raise SmokeTestError(f"invalid post-warmup GPU timing interval in {timing_path}")
             header_count += 1
             if header_count == 2:
                 return match.start()
         time.sleep(LIT_TIMING_POLL_SECONDS)
 
-    raise SmokeFailure(f"GPU timing file did not publish a post-warmup interval boundary: {timing_path}")
+    raise SmokeTestError(f"GPU timing file did not publish a post-warmup interval boundary: {timing_path}")
 
 
 def capture_m4_client_area(capture_backend, window, capture_path):
@@ -146,11 +146,11 @@ def prepare_m4_client_area(capture_backend, window):
         capture_backend.prepare_raw_client_window(window)
         client_rect = capture_backend._client_rect(window)
         if client_rect is None or client_rect.right <= client_rect.left or client_rect.bottom <= client_rect.top:
-            raise SmokeFailure("M4 cursor preparation requires a positive screen client rectangle")
+            raise SmokeTestError("M4 cursor preparation requires a positive screen client rectangle")
         center_x = (client_rect.left + client_rect.right) // 2
         center_y = (client_rect.top + client_rect.bottom) // 2
         if not capture_backend.user32.SetCursorPos(center_x, center_y):
-            raise SmokeFailure("M4 cursor preparation SetCursorPos failed")
+            raise SmokeTestError("M4 cursor preparation SetCursorPos failed")
 
 
 @dataclass
@@ -166,7 +166,7 @@ class BenchmarkStartup:
 def start_benchmark(args: argparse.Namespace, mode: str, executable: Path, capture_backend, launch_args, environment, startup: BenchmarkStartup) -> None:
     startup.logserver_process, log_port, startup.log_directory, startup.log_baseline, startup.log_pattern = launch_logserver(launch_args, executable, environment)
     if not startup.log_directory:
-        raise SmokeFailure(LIT_RUNTIME_LOG_DIRECTORY_SELECTION_FAILED)
+        raise SmokeTestError(LIT_RUNTIME_LOG_DIRECTORY_SELECTION_FAILED)
     startup.app_process = launch_testbed(launch_args, executable, environment, log_port)
 
     lane = wait_for_lane_status(startup.app_process, startup.log_directory, startup.log_baseline, startup.log_pattern, args.startup_timeout,)
@@ -175,12 +175,12 @@ def start_benchmark(args: argparse.Namespace, mode: str, executable: Path, captu
 
     startup.window = capture_backend.wait_for_window(startup.app_process.pid, args.startup_timeout, args.window_title)
     if not startup.window:
-        raise SmokeFailure(f"{mode} benchmark did not expose the expected window '{args.window_title}'")
+        raise SmokeTestError(f"{mode} benchmark did not expose the expected window '{args.window_title}'")
 
 
 def run_frame_locked_capture(args: argparse.Namespace, mode: str, executable: Path, capture_backend,) -> FrameLockedCapture:
     if not executable.is_file():
-        raise SmokeFailure(f"{mode} executable does not exist: {executable}")
+        raise SmokeTestError(f"{mode} executable does not exist: {executable}")
 
     capture_path = args.output_dir / f"{mode}.bmp"
     capture_log_path = args.output_dir / f"{mode}.capture.log"
@@ -225,24 +225,24 @@ def run_frame_locked_capture(args: argparse.Namespace, mode: str, executable: Pa
 
     require_normal_process_exit(app_exit_code, app_exit_tail, LIT_TESTBED)
     if not log_text:
-        raise SmokeFailure(f"{mode} frame-locked capture produced no captured logger output")
+        raise SmokeTestError(f"{mode} frame-locked capture produced no captured logger output")
 
     lane = LaneStatus.parse(log_text)
     if not lane:
-        raise SmokeFailure(f"{mode} frame-locked capture lost its async-lane capability log during collection")
+        raise SmokeTestError(f"{mode} frame-locked capture lost its async-lane capability log during collection")
     lane.validate_for_mode(mode)
     if M4_PIXEL_CAPTURE_READY_LOG not in log_text:
-        raise SmokeFailure(f"{mode} frame-locked capture ended before its capture-ready marker was logged")
+        raise SmokeTestError(f"{mode} frame-locked capture ended before its capture-ready marker was logged")
     if M4_PIXEL_CAPTURE_SUBMISSION_PAUSED_LOG not in log_text:
-        raise SmokeFailure(f"{mode} frame-locked capture did not suspend submission at its capture-ready marker")
+        raise SmokeTestError(f"{mode} frame-locked capture did not suspend submission at its capture-ready marker")
     if not capture_path.is_file():
-        raise SmokeFailure(f"{mode} frame-locked capture did not write a BMP")
+        raise SmokeTestError(f"{mode} frame-locked capture did not write a BMP")
     return FrameLockedCapture(str(capture_path), log_text, lane)
 
 
 def run_single_mode(args: argparse.Namespace, mode: str, executable: Path, symbols: Mapping[str, str], capture_backend, frame_locked_capture: Optional[FrameLockedCapture],) -> RunResult:
     if not executable.is_file():
-        raise SmokeFailure(f"{mode} executable does not exist: {executable}")
+        raise SmokeTestError(f"{mode} executable does not exist: {executable}")
 
     timing_path = args.output_dir / f"{mode}.timing.txt"
     log_path = args.output_dir / f"{mode}.log"
@@ -275,11 +275,11 @@ def run_single_mode(args: argparse.Namespace, mode: str, executable: Path, symbo
 
     require_normal_process_exit(app_exit_code, app_exit_tail, LIT_TESTBED)
     if not measurement_log_text:
-        raise SmokeFailure(f"{mode} benchmark produced no captured logger output")
+        raise SmokeTestError(f"{mode} benchmark produced no captured logger output")
 
     lane = LaneStatus.parse(measurement_log_text)
     if not lane:
-        raise SmokeFailure(f"{mode} benchmark lost its async-lane capability log during collection")
+        raise SmokeTestError(f"{mode} benchmark lost its async-lane capability log during collection")
     lane.validate_for_mode(mode)
     if frame_locked_capture:
         log_text = ("=== frame-locked pixel capture ===\n" f"{frame_locked_capture.log_text}\n" "=== timed benchmark ===\n" f"{measurement_log_text}")
@@ -362,7 +362,7 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
 
 def run(args: argparse.Namespace) -> int:
     if not args.runtime_dir.is_dir():
-        raise SmokeFailure(f"runtime directory does not exist: {args.runtime_dir}")
+        raise SmokeTestError(f"runtime directory does not exist: {args.runtime_dir}")
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
     capture_backend = None
@@ -378,7 +378,7 @@ def run(args: argparse.Namespace) -> int:
         reporter = AsyncShadowM4Report()
         try:
             report = reporter.evaluate_runs(args, sync_run, async_run)
-        except SmokeFailure as error:
+        except SmokeTestError as error:
             report = { LIT_SCHEMA: LIT_NWB_ASYNC_SHADOW_M4_V3, LIT_VERDICT: LIT_FAIL, LIT_COLLECTION_ERROR: str(error), LIT_GATES: [reporter.gate("required timestamp telemetry", False, str(error))], LIT_SYNC: reporter.raw_run_payload(sync_run),
                 LIT_ASYNC: reporter.raw_run_payload(async_run), LIT_PIXEL_DIFF: None, }
         write_json(json_path, report, sort_keys=True, ensure_parent=True)
@@ -393,7 +393,7 @@ def run(args: argparse.Namespace) -> int:
 
 
 def main(argv: Sequence[str]) -> int:
-    return run_smoke_main(argv, parse_args, run, output_stream=sys.stderr, failure_types=(SmokeFailure,))
+    return run_smoke_main(argv, parse_args, run, output_stream=sys.stderr, failure_types=(SmokeTestError,))
 
 
 if __name__ == LIT_MAIN:

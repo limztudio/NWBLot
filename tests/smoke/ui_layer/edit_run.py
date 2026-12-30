@@ -7,7 +7,7 @@ from caret_capture import wait_for_caret_phase
 from edit_native import EditNativeInput
 from edit_probe import CARET_RGB, TOLERANCE, caret_probe_position, caret_required, model, observe_edit, snapshot_from_logs
 from probe_common import center
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 from checkpoint_report import CHECKPOINT_SETTLE_SECONDS
 from fixture_launch import UiFixtureRunBase, run_ui_fixture
 
@@ -201,7 +201,7 @@ class EditRun(UiFixtureRunBase):
         self.native.tap("Home")
         self.checkpoint("horizontal_scroll_home", model(primary, 0, 0, True), model(secondary), extent=(800, 600))
         if self.snapshot[LIT_FIELDS][LIT_PRIMARY]["scroll"] != 0.0:
-            raise SmokeFailure("Home did not restore the edit box's left text edge")
+            raise SmokeTestError("Home did not restore the edit box's left text edge")
         primary = secondary = self.alternate_clipboard()
         if self.native.windows:
             self.native.tap(LIT_F7)

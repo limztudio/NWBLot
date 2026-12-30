@@ -4,7 +4,7 @@ import time
 
 from combo_native import ComboNativeInput
 from edit_native import TEXT_SETTLE_SECONDS
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 
 
 class SearchComboNativeInput(ComboNativeInput):
@@ -14,7 +14,7 @@ class SearchComboNativeInput(ComboNativeInput):
             return
         for character in value:
             if not character.isascii() or not (character.isalnum() or character == " "):
-                raise SmokeFailure(f"unsupported synthetic X11 search character '{character}'")
+                raise SmokeTestError(f"unsupported synthetic X11 search character '{character}'")
             name = "space" if character == " " else character
             self.key(name, True)
             self.key(name, False)

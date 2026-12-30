@@ -7,7 +7,7 @@ from unittest import mock
 
 from capture import session
 from capture.arguments import WindowCaptureArguments
-from capture.outcome import STRICT_LOG_FAILURE_MESSAGES, SmokeFailure
+from capture.outcome import STRICT_LOG_FAILURE_MESSAGES, SmokeTestError
 from capture.validation import FRAMEBUFFER_CAPTURE_READY_MESSAGE, validate_scene_expectations
 
 
@@ -40,7 +40,7 @@ class ApplicationCaptureTests(unittest.TestCase):
 
     def test_flat_startup_validation_is_local_to_one_capture(self):
         self.assertIs(session.launch_and_capture_application(self.args, validate=validate_scene_expectations), self.frame)
-        with self.assertRaisesRegex(SmokeFailure, "blank or white"):
+        with self.assertRaisesRegex(SmokeTestError, "blank or white"):
             session.launch_and_capture_application(self.args)
 
     def test_resize_uses_launched_process_and_preserves_handle_for_shutdown(self):
@@ -52,8 +52,8 @@ class ApplicationCaptureTests(unittest.TestCase):
         self.assertEqual(self.terminate.call_args.args[2], 1234)
 
     def test_resize_failure_still_terminates_the_process(self):
-        resize = mock.Mock(side_effect=SmokeFailure("window disappeared"))
-        with self.assertRaisesRegex(SmokeFailure, "window disappeared"):
+        resize = mock.Mock(side_effect=SmokeTestError("window disappeared"))
+        with self.assertRaisesRegex(SmokeTestError, "window disappeared"):
             session.launch_and_capture_application(self.args, prepare_window=resize)
         self.terminate.assert_called_once()
         self.assertIs(self.terminate.call_args.args[0], self.process)

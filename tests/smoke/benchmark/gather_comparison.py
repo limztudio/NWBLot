@@ -24,7 +24,7 @@ from benchmark.gather_contract import (
     LIT_RESULT,
     LIT_STATUS,
 )
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 
 
 class GatherComparison:
@@ -34,9 +34,9 @@ class GatherComparison:
         expected = {(block, position, arm) for block, order in enumerate(orders) for position, arm in enumerate(order)}
         actual = [(row[LIT_BLOCK], row[LIT_POSITION], row[LIT_ARM]) for row in trials]
         if len(actual) != len(set(actual)) or set(actual) != expected:
-            raise SmokeFailure("inference requires all balanced independent blocks")
+            raise SmokeTestError("inference requires all balanced independent blocks")
         if any(row[LIT_RESULT][LIT_CONFIGURATION][LIT_MODE] != mode for row in trials):
-            raise SmokeFailure("timing and memory trials cannot be pooled")
+            raise SmokeTestError("timing and memory trials cannot be pooled")
         blocks = [{row[LIT_ARM]: row[LIT_RESULT] for row in trials if row[LIT_BLOCK] == index} for index in range(len(orders))]
         if mode == LIT_MEMORY:
             return {LIT_STATUS: "memory_observation_only", LIT_ARENAS: {scope: { key: {arm: (statistics.fmean(block[arm][LIT_MEMORY][scope][key] for block in blocks)

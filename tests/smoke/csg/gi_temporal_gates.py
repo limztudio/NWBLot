@@ -1,4 +1,4 @@
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 from csg.gi_temporal_contract import (
     CAP_STATE_REQUIRED_PROBES,
     GEOMETRY_LIMITS,
@@ -67,7 +67,7 @@ class CsgTemporalGates:
     @staticmethod
     def check_geometry(result):
         if result[LIT_MOTION] != LIT_STATIC or result[LIT_VIEW] not in (LIT_NORMAL, LIT_POSITION):
-            raise SmokeFailure("geometry regression requires a static normal or position view")
+            raise SmokeTestError("geometry regression requires a static normal or position view")
         failures = []
         for frame in result[LIT_FRAMES]:
             for name, probe in GEOMETRY_PROBES.items():
@@ -86,7 +86,7 @@ class CsgTemporalGates:
     @staticmethod
     def check_cap_state(result):
         if result[LIT_MOTION] != LIT_STATIC or result[LIT_VIEW] != LIT_CAP_STATE:
-            raise SmokeFailure("cap-state regression requires a static cap_state view")
+            raise SmokeTestError("cap-state regression requires a static cap_state view")
         failures = []
         for frame in result[LIT_FRAMES]:
             for name, (x, y) in CAP_STATE_REQUIRED_PROBES.items():
@@ -99,7 +99,7 @@ class CsgTemporalGates:
     @staticmethod
     def check_spans(result):
         if result[LIT_MOTION] != LIT_STATIC or result[LIT_VIEW] != LIT_SPAN_STATE or not result[LIT_OVERLAPPING]:
-            raise SmokeFailure("span regression requires a static overlapping span_state view")
+            raise SmokeTestError("span regression requires a static overlapping span_state view")
         failures = []
         for frame in result[LIT_FRAMES]:
             for name, expected in SPAN_EXPECTATIONS.items():

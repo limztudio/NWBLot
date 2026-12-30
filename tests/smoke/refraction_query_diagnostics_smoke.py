@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 from capture.image_codec import Bmp24Codec
-from capture.outcome import SKIP_EXIT_CODE, SmokeFailure, SmokeSkip
+from capture.outcome import SKIP_EXIT_CODE, SmokeTestError, SmokePrerequisiteError
 from refraction.density import DEFAULT_EXTENTS, EXTENTS, Cell
 from refraction.density_capture import (
     SANITIZED_ENVIRONMENT,
@@ -38,18 +38,18 @@ def capture_diagnostics(args, cell):
     text, extent = launch_density_capture(args, cell, image, log, environment)
     admission = RefractionDensityEvidence.validate_fixture(text, cell)
     if re.findall(r"^AVBOIT refraction resolve: (hardware|screen-space)$", text.replace("\r\n", "\n"), re.MULTILINE) != ["hardware"]:
-        raise SmokeFailure("query profiling requires exactly one accepted hardware route")
+        raise SmokeTestError("query profiling requires exactly one accepted hardware route")
     statistics = RefractionQueryEvidence.parse_completed_statistics(text)
     checks = RefractionQueryEvidence.validate_statistics(statistics, cell)
     frame = Bmp24Codec.read_bmp_24_rows(image)
     if frame[:2] != (cell.width, cell.height):
-        raise SmokeFailure("query diagnostic framebuffer extent differs from the selected target")
+        raise SmokeTestError("query diagnostic framebuffer extent differs from the selected target")
     parity = None
     if args.reference_directory:
         reference_path = args.reference_directory / cell.extent / "hardware" / image.name
         reference = Bmp24Codec.read_bmp_24_rows(reference_path)
         if frame != reference:
-            raise SmokeFailure(f"query instrumentation changed exact RGB output: {cell.key}")
+            raise SmokeTestError(f"query instrumentation changed exact RGB output: {cell.key}")
         parity = {"reference": str(reference_path), "exact_rgb_equal": True, "compared_pixels": cell.width * cell.height}
     return frame, {"statistics": statistics, "checks": checks, "admission": admission, "extent_evidence": extent, "image": str(image), "runtime_log": str(log), "optical_parity": parity}
 
@@ -91,12 +91,12 @@ def main(argv=None):
         output.write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
         print(f"PASS: completed query work and optical output validated in {len(metrics['cells'])} cells")
         return 0
-    except SmokeSkip as error:
+    except SmokePrerequisiteError as error:
         metrics["error"] = str(error)
         output.write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
         print(f"SKIP: {error}", file=sys.stderr)
         return SKIP_EXIT_CODE
-    except (SmokeFailure, OSError, subprocess.TimeoutExpired) as error:
+    except (SmokeTestError, OSError, subprocess.TimeoutExpired) as error:
         metrics["error"] = str(error)
         output.write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
         print(f"FAIL: {error}", file=sys.stderr)

@@ -1,4 +1,4 @@
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 from csg.shadow_reference import region_pixels
 
 LIT_REFERENCE = "reference"
@@ -34,7 +34,7 @@ def expected_split_ratio():
 def measure(frame):
     width, height, rows = frame
     if width < 320 or height < 240 or len(rows) != height or any(len(row) != width for row in rows):
-        raise SmokeFailure("CSG caustic frame dimensions are invalid")
+        raise SmokeTestError("CSG caustic frame dimensions are invalid")
     output = {}
     for region in REGIONS:
         pixels = region_pixels(region, width, height, spacing=0.045)
@@ -45,23 +45,23 @@ def measure(frame):
 def relative_match(observed, expected, tolerance, context):
     for channel, (actual, target) in enumerate(zip(observed, expected)):
         if abs(actual - target) > tolerance * target + 0.002:
-            raise SmokeFailure(f"{context} channel {channel}: observed {actual:.6f}, expected {target:.6f}")
+            raise SmokeTestError(f"{context} channel {channel}: observed {actual:.6f}, expected {target:.6f}")
 
 
 def analyze_route(frames):
     if set(frames) != {LIT_REFERENCE, LIT_CUT, LIT_UNCUT, LIT_DISABLED}:
-        raise SmokeFailure("CSG caustic comparison requires reference, cut, uncut and disabled captures")
+        raise SmokeTestError("CSG caustic comparison requires reference, cut, uncut and disabled captures")
     if len({frame[:2] for frame in frames.values()}) != 1:
-        raise SmokeFailure("CSG caustic captures have different extents")
+        raise SmokeTestError("CSG caustic captures have different extents")
     measurements = {arm: measure(frame) for arm, frame in frames.items()}
     for arm in (LIT_REFERENCE, LIT_CUT, LIT_UNCUT):
         for region in REGIONS:
             signal = measurements[arm][region[0]]
             if min(signal) < 0.004 or max(signal) > 0.85:
-                raise SmokeFailure(f"{arm}/{region[0]} has missing or saturated photon signal: {signal}")
+                raise SmokeTestError(f"{arm}/{region[0]} has missing or saturated photon signal: {signal}")
     for region in REGIONS:
         if max(measurements[LIT_DISABLED][region[0]]) > 0.001:
-            raise SmokeFailure("disabled capture contains non-photon lighting")
+            raise SmokeTestError("disabled capture contains non-photon lighting")
     for region in REGIONS:
         relative_match(measurements[LIT_CUT][region[0]], measurements[LIT_REFERENCE][region[0]], 0.15, "cut/reference " + region[0])
     for arm in (LIT_REFERENCE, LIT_CUT):

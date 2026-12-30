@@ -5,7 +5,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from capture.image_codec import Bmp24Codec
-from capture.outcome import SKIP_EXIT_CODE, SmokeFailure
+from capture.outcome import SKIP_EXIT_CODE, SmokeTestError
 from capture.suite import sha256_source_files, write_evidence_gallery_report
 
 from reflection.capture import capture_environment, run_reflection_capture
@@ -155,7 +155,7 @@ def run_suite(args, specs=CAPTURES):
         write_report(args, completed, evidence, metrics)
         print("PASS: optical reflected transport geometry, radiometry, query bounds and invariance\n" + json.dumps(metrics, indent=2), flush=True)
         return 0
-    except (SmokeFailure, OSError, subprocess.TimeoutExpired) as exc:
+    except (SmokeTestError, OSError, subprocess.TimeoutExpired) as exc:
         print(LIT_FAIL + str(exc), file=sys.stderr)
         return 1
 
@@ -179,6 +179,6 @@ def run_queue_boundary_suite(args):
         write_report(args, completed, evidence, metrics)
         print("PASS: CSG reflection queue boundaries, exact accepted-frame ray coverage and full optical oracle", flush=True)
         return 0
-    except (SmokeFailure, OSError, subprocess.TimeoutExpired) as exc:
+    except (SmokeTestError, OSError, subprocess.TimeoutExpired) as exc:
         print(LIT_FAIL + str(exc), file=sys.stderr)
         return 1

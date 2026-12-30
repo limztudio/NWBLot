@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Dict, List, Mapping, Optional, Sequence
 
 from benchmark.gpu_timing_parse import MAXIMUM_INCONCLUSIVE_POSITIVE_INTERVALS, ScopeSummary, require_scope_samples
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 
 
 LIT_DETAIL = "detail"
@@ -65,11 +65,11 @@ class HardwareShadowReport:
         if summary.positive_sample_count >= minimum_samples and summary.median_ms > 0.0:
             return summary
 
-        raise SmokeFailure(f"{mode} required timing scope '{scope}' did not publish at least {minimum_samples} positive intervals " f"in {timing_file}; positive={summary.positive_sample_count}, total={summary.sample_count}, " f"median={summary.median_ms:.6f} ms")
+        raise SmokeTestError(f"{mode} required timing scope '{scope}' did not publish at least {minimum_samples} positive intervals " f"in {timing_file}; positive={summary.positive_sample_count}, total={summary.sample_count}, " f"median={summary.median_ms:.6f} ms")
 
     def percent_delta(self, candidate_ms: float, baseline_ms: float) -> float:
         if baseline_ms <= 0.0:
-            raise SmokeFailure("opaque baseline median is not positive, so the boundary percentage is undefined")
+            raise SmokeTestError("opaque baseline median is not positive, so the boundary percentage is undefined")
         return (candidate_ms - baseline_ms) * 100.0 / baseline_ms
 
     def gate(self, name: str, passed: bool, detail: str) -> Dict[str, object]:
@@ -180,6 +180,6 @@ class HardwareShadowReport:
             lines.extend((f"- {label.title()} timing: `{arm.get(LIT_TIMING_FILE, LIT_NOT_COLLECTED)}`", f"- {label.title()} log: `{arm.get(LIT_LOG_FILE, LIT_NOT_COLLECTED)}`", f"- {label.title()} capture: `{arm.get(LIT_CAPTURE_FILE, LIT_NOT_COLLECTED)}`",))
         path.write_text("\n".join(lines) + "\n", encoding=LIT_UTF_8)
 
-    def make_failure_report(self, error: SmokeFailure, healthy: Optional[RunResult], baseline: Optional[RunResult]) -> Dict[str, object]:
+    def make_failure_report(self, error: SmokeTestError, healthy: Optional[RunResult], baseline: Optional[RunResult]) -> Dict[str, object]:
         return { LIT_SCHEMA: LIT_NWB_HARDWARE_SHADOW_BOUNDARY_V1, LIT_GENERATED_UTC: datetime.now(timezone.utc).isoformat(), LIT_VERDICT: LIT_FAIL, LIT_COLLECTION_ERROR: str(error), LIT_GATES: [self.gate("target-scene collection", False, str(error))],
             LIT_HEALTHY: self.raw_run_payload(healthy) if healthy else None, LIT_BASELINE: self.raw_run_payload(baseline) if baseline else None, }

@@ -1,6 +1,6 @@
 import re
 
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 
 LIT_BOUNDED_UNSIGNED_FIELD_PATTERN = r"=([0-9]{1,20})"
 LIT_UNSUPPORTED_RATIO = "unsupported_ratio"
@@ -55,10 +55,10 @@ class ReflectionDiagnostics:
         records = [(index, line) for index, line in enumerate(lines) if line.startswith(REFLECTION_SAMPLE)]
         if not requested:
             if REFLECTION_ENABLED in lines or records:
-                raise SmokeFailure("unrequested reflection diagnostics invalidate the performance-only run")
+                raise SmokeTestError("unrequested reflection diagnostics invalidate the performance-only run")
             return {LIT_REQUESTED: False, LIT_STATUS: "not_measured"}
         if lines.count(REFLECTION_ENABLED) != 1 or not records:
-            raise SmokeFailure("requested reflection diagnostics require one enable marker and accepted samples")
+            raise SmokeTestError("requested reflection diagnostics require one enable marker and accepted samples")
         enabled_index = lines.index(REFLECTION_ENABLED)
         shutdown_index = lines.index(self.shutdown_marker)
         pattern = re.escape(REFLECTION_SAMPLE) + " ".join(re.escape(field) + LIT_BOUNDED_UNSIGNED_FIELD_PATTERN for field in REFLECTION_FIELDS)
@@ -72,49 +72,49 @@ class ReflectionDiagnostics:
         hardware_ready_samples = transport_enabled_samples = 0
         for index, line in records:
             if not enabled_index < index < shutdown_index:
-                raise SmokeFailure("reflection samples must follow enablement and precede shutdown")
+                raise SmokeTestError("reflection samples must follow enablement and precede shutdown")
             match = re.fullmatch(pattern, line)
             if not match:
-                raise SmokeFailure("malformed accepted reflection diagnostic sample")
+                raise SmokeTestError("malformed accepted reflection diagnostic sample")
             row = dict(zip(REFLECTION_FIELDS, map(int, match.groups()[:len(REFLECTION_FIELDS)])))
             screen = dict(zip(REFLECTION_SCREEN_FIELDS, map(int, match.groups()[len(REFLECTION_FIELDS):])))
             for field, value in screen.items():
                 if value >= 2 ** (64 if field == LIT_SCREEN_ITERATIONS else 32):
-                    raise SmokeFailure("screen reflection counter exceeds its unsigned field bounds")
+                    raise SmokeTestError("screen reflection counter exceeds its unsigned field bounds")
             attempts = screen[LIT_SCREEN_ATTEMPTS]
             if (screen[LIT_SCREEN_HITS] > screen[LIT_SCREEN_RETURNS] or screen[LIT_SCREEN_RETURNS] > attempts or screen[LIT_SCREEN_LIMIT_MISSES] > attempts or screen[LIT_SCREEN_ITERATIONS] > attempts * 256):
-                raise SmokeFailure("screen reflection counters exceed their attempted ray population or maximum budget")
+                raise SmokeTestError("screen reflection counters exceed their attempted ray population or maximum budget")
             for field in REFLECTION_SCREEN_FIELDS:
                 screen_sums[field] += screen[field]
             maximum_frame_average_iterations = max(maximum_frame_average_iterations, screen[LIT_SCREEN_ITERATIONS] / attempts if attempts else 0.0)
             for field, value in row.items():
                 bits = 64 if field in (LIT_SEQUENCE, LIT_GENERATION, LIT_GRAPHICS_FRAME) else 32
                 if value >= 2 ** bits or (field in (LIT_SEQUENCE, LIT_GENERATION) and value == 0):
-                    raise SmokeFailure("reflection diagnostic value exceeds its unsigned field bounds")
+                    raise SmokeTestError("reflection diagnostic value exceeds its unsigned field bounds")
             if row[LIT_HARDWARE_READY] not in (0, 1) or row[LIT_TRANSPORT_ENABLED] not in (0, 1):
-                raise SmokeFailure("reflection diagnostic flags must be zero or one")
+                raise SmokeTestError("reflection diagnostic flags must be zero or one")
             if row[LIT_TRANSPORT_ENABLED] and not row[LIT_HARDWARE_READY]:
-                raise SmokeFailure("optical transport cannot be enabled without accepted hardware readiness")
+                raise SmokeTestError("optical transport cannot be enabled without accepted hardware readiness")
             rays = row[LIT_HARDWARE_RAYS]
             if rays > row[LIT_CANDIDATES] or any(row[field] > rays for field in (LIT_EXTERIOR_ELIGIBLE_RAYS, LIT_TRANSPARENT_PATHS, LIT_UNSUPPORTED_PATHS)):
-                raise SmokeFailure("reflection path counters cannot exceed their admitted ray population")
+                raise SmokeTestError("reflection path counters cannot exceed their admitted ray population")
             if not row[LIT_HARDWARE_READY] and any(row[field] for field in REFLECTION_COUNTERS if field != LIT_CANDIDATES):
-                raise SmokeFailure("reflection work counters require accepted hardware readiness")
+                raise SmokeTestError("reflection work counters require accepted hardware readiness")
             if not row[LIT_TRANSPORT_ENABLED] and any(row[field] for field in (LIT_EXTERIOR_ELIGIBLE_RAYS, LIT_BOOTSTRAP_EVENTS, LIT_TRANSPARENT_PATHS, LIT_UNSUPPORTED_PATHS)):
-                raise SmokeFailure("optical-only counters require optical transport")
+                raise SmokeTestError("optical-only counters require optical transport")
             if row[LIT_PHYSICAL_QUERIES] > row[LIT_QUERY_BUDGET_UNITS]:
-                raise SmokeFailure("physical reflection queries exceed reserved traversal units")
+                raise SmokeTestError("physical reflection queries exceed reserved traversal units")
             if (rays == 0 and row[LIT_QUERY_BUDGET_UNITS] != 0) or (row[LIT_QUERY_BUDGET_UNITS] == 0 and (row[LIT_BOOTSTRAP_EVENTS] != 0 or row[LIT_TRANSPARENT_PATHS] != 0)):
-                raise SmokeFailure("reflection query-dependent counters require admitted rays and reserved traversal units")
+                raise SmokeTestError("reflection query-dependent counters require admitted rays and reserved traversal units")
             key = row[LIT_GENERATION], row[LIT_SEQUENCE]
             if key in seen:
-                raise SmokeFailure("duplicate accepted reflection diagnostic sample")
+                raise SmokeTestError("duplicate accepted reflection diagnostic sample")
             seen.add(key)
             if previous is not None and row[LIT_GENERATION] == previous[LIT_GENERATION]:
                 if row[LIT_SEQUENCE] <= previous[LIT_SEQUENCE] or row[LIT_GRAPHICS_FRAME] <= previous[LIT_GRAPHICS_FRAME]:
-                    raise SmokeFailure("accepted reflection sequence and graphics frame must advance within a generation")
+                    raise SmokeTestError("accepted reflection sequence and graphics frame must advance within a generation")
             elif row[LIT_GENERATION] in ranges:
-                raise SmokeFailure("accepted reflection diagnostics cannot return to an earlier generation")
+                raise SmokeTestError("accepted reflection diagnostics cannot return to an earlier generation")
             generation = ranges.setdefault(row[LIT_GENERATION], {LIT_GENERATION: row[LIT_GENERATION], LIT_SAMPLE_COUNT: 0, "sequence_range": [row[LIT_SEQUENCE], row[LIT_SEQUENCE]], "frame_range": [row[LIT_FRAME], row[LIT_FRAME]],
                 "graphics_frame_range": [row[LIT_GRAPHICS_FRAME], row[LIT_GRAPHICS_FRAME]]})
             generation[LIT_SAMPLE_COUNT] += 1
@@ -146,11 +146,11 @@ class ReflectionDiagnostics:
     def verify_reflection_quality_settings(text, args, optical):
         records = [line.strip() for line in text.splitlines() if line.strip().startswith(REFLECTION_QUALITY_SETTINGS)]
         if records != [REFLECTION_QUALITY_SETTINGS + str(args.reflection_screen_steps)]:
-            raise SmokeFailure("reflection screen step budget mismatch between request and application")
+            raise SmokeTestError("reflection screen step budget mismatch between request and application")
         if args.reflection_diagnostics:
             screen = optical[LIT_SCREEN]
             if screen[LIT_SAMPLE_COUNT] != optical[LIT_SAMPLE_COUNT]:
-                raise SmokeFailure("new reflection diagnostic acquisition requires accepted screen-work counters for every sample")
+                raise SmokeTestError("new reflection diagnostic acquisition requires accepted screen-work counters for every sample")
             if screen[LIT_MAXIMUM_FRAME_AVERAGE_ITERATIONS] > args.reflection_screen_steps:
-                raise SmokeFailure("accepted screen iteration count exceeds the requested step budget")
+                raise SmokeTestError("accepted screen iteration count exceeds the requested step budget")
         return {"screen_max_steps": args.reflection_screen_steps, LIT_VERIFIED: True, "screen_work_measured": args.reflection_diagnostics}

@@ -4,7 +4,7 @@ import math
 import re
 
 from probe_common import FrameProbeRecorder, NUMBER
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 from probe_reference import encoded_marker, linear_rgb_bytes
 
 LIT_SKIN = "skin"
@@ -52,7 +52,7 @@ def snapshot_from_logs(text):
     display = tuple(map(float, displays[-1].groups()))
     values = (*display, *map(float, state.groups()[1:5]), *minimum, *(value for rectangle in rectangles.values() for value in rectangle))
     if not all(math.isfinite(value) for value in values) or not all(value > 0.0 for value in display):
-        raise SmokeFailure("window fixture reported invalid geometry or display metrics")
+        raise SmokeTestError("window fixture reported invalid geometry or display metrics")
     return {LIT_SKIN: skins[-1][1], LIT_SEQUENCE: sequence, LIT_BOUNDS: tuple(map(float, state.groups()[1:5])), LIT_COLLAPSED: bool(int(state[6])), LIT_LOCKED: bool(int(state[7])), LIT_COUNT: int(state[8]),
         "logical_extent": display[:2], LIT_SCALE: display[2:], LIT_RECTANGLES: rectangles, "minimum": minimum}
 

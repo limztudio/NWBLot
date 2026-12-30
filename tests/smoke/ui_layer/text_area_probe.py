@@ -5,7 +5,7 @@ import re
 
 from edit_probe import caret_pixel_column
 from probe_common import FrameProbeRecorder, NUMBER, center, compile_smoke_patterns, ink_coverage, text_hash
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 from probe_reference import linear_channels, linear_rgb_bytes
 
 LIT_COHERENT = "coherent"
@@ -66,9 +66,9 @@ def snapshot_from_logs(text):
         return None
     coordinates = [value for rectangle in rectangles.values() for value in rectangle]
     if not all(math.isfinite(value) for value in (*display, *scroll, *measure, *maximum, line_height, *coordinates)):
-        raise SmokeFailure("TextArea fixture reported nonfinite geometry")
+        raise SmokeTestError("TextArea fixture reported nonfinite geometry")
     if any(value <= 0.0 for value in display) or line_height <= 0.0 or any(value < 0.0 for value in (*scroll, *maximum)):
-        raise SmokeFailure("TextArea fixture reported invalid display, line height, or scroll")
+        raise SmokeTestError("TextArea fixture reported invalid display, line height, or scroll")
     return {LIT_SEQUENCE: sequence, LIT_SKIN: skins[-1][1], LIT_VALUES: values, **dict(zip(FIELDS, values)), LIT_LOGICAL_EXTENT: display[:2], LIT_SCALE: display[2:], LIT_RECTANGLES: rectangles,
         LIT_SCROLL: scroll, LIT_MEASURE: measure, LIT_MAXIMUM: maximum, "line_height": line_height, LIT_SELECTION_COUNT: count}
 
@@ -120,7 +120,7 @@ def observe_text_area(frame, snapshot, expected, *, skin="default", extent=None,
         viewport = cw if horizontal else ch
         maximum, offset = snapshot[LIT_MAXIMUM][axis], snapshot[LIT_SCROLL][axis]
         if maximum <= 0.0 or viewport <= 0.0:
-            raise SmokeFailure(f"TextArea {name} scrollbar has no positive maximum or viewport")
+            raise SmokeTestError(f"TextArea {name} scrollbar has no positive maximum or viewport")
         expected_length = min(length, max(min(20.0, length), length * viewport / (viewport + maximum)))
         expected_origin = origin + (length - expected_length) * offset / maximum
         geometry_matches &= abs(length - viewport) <= 0.05 and abs(thumb_length - expected_length) <= 0.05
@@ -196,7 +196,7 @@ def observe_text_area(frame, snapshot, expected, *, skin="default", extent=None,
         geometry_matches &= abs(kw * scale_x - 1.0) <= 0.01
         column, row = caret_pixel_column(kx, scale_x), round((ky + kh - 0.75) * scale_y)
         if not 0 <= column < width or not 0 <= row < height:
-            raise SmokeFailure("TextArea caret probe is outside the captured client")
+            raise SmokeTestError("TextArea caret probe is outside the captured client")
         color = linear_rgb_bytes((0.95, 0.97, 1.0))
         pixels = [rows[y][column] for y in range(max(0, row - 1), min(height, row + 2))]
         error = min(max(abs(actual - reference) for actual, reference in zip(pixel, color)) for pixel in pixels)

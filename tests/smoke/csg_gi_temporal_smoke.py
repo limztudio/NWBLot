@@ -8,7 +8,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from capture.outcome import SKIP_EXIT_CODE, SmokeFailure
+from capture.outcome import SKIP_EXIT_CODE, SmokeTestError
 from csg.gi_temporal_analysis import CsgTemporalAnalysis
 from csg.gi_temporal_contract import (
     CAP_STATE_REQUIRED_PROBES,
@@ -83,7 +83,7 @@ def capture_series(args):
         for name in (LIT_MANIFEST_JSON, LIT_RUNTIME_LOG):
             (args.output_directory / name).unlink(missing_ok=True)
     if any(CsgTemporalAnalysis.sample_path(args.output_directory, index).exists() for index in range(SAMPLE_COUNT)):
-        raise SmokeFailure("temporal acquisition requires an empty capture directory")
+        raise SmokeTestError("temporal acquisition requires an empty capture directory")
     environment = os.environ.copy()
     for name in tuple(environment):
         if name.startswith(("NWB_GI_SMOKE_", "NWB_RENDERER_BASELINE_", LIT_NWB_CSG_GI_TEMPORAL)):
@@ -94,7 +94,7 @@ def capture_series(args):
         if args.overwrite:
             args.gpu_timing_output.unlink(missing_ok=True)
         elif args.gpu_timing_output.exists():
-            raise SmokeFailure("temporal acquisition requires a fresh GPU timing file")
+            raise SmokeTestError("temporal acquisition requires a fresh GPU timing file")
         environment[LIT_NWB_GPU_TIMING_FILE] = str(args.gpu_timing_output.resolve())
     environment.update({LIT_NWB_CSG_GI_TEMPORAL: "1", "NWB_CSG_GI_TEMPORAL_VIEW": args.view, "NWB_CSG_GI_TEMPORAL_ANIMATED": str(int(args.motion == LIT_ANIMATED)), "NWB_CSG_GI_TEMPORAL_INTERVAL": str(args.frame_interval),
         "NWB_CSG_GI_TEMPORAL_LAGGED": str(int(args.lagged_lighting)), "NWB_CSG_GI_TEMPORAL_OVERLAPPING": str(int(args.overlapping))})
@@ -125,7 +125,7 @@ def capture_series(args):
         command.append("--no-logserver")
     result = subprocess.run(command, env=environment, check=False, timeout=args.timeout + LIT_CAPTURE_TIMEOUT_MARGIN_SECONDS)
     if result.returncode and result.returncode != SKIP_EXIT_CODE:
-        raise SmokeFailure(f"temporal capture failed with exit {result.returncode}")
+        raise SmokeTestError(f"temporal capture failed with exit {result.returncode}")
     return result.returncode
 
 
@@ -172,7 +172,7 @@ def main():
         result = CsgTemporalAnalysis.measure_series(args.output_directory, args.frame_interval)
         for control in (LIT_VIEW, LIT_MOTION, LIT_ROUTE, LIT_LAGGED_LIGHTING, LIT_OVERLAPPING):
             if result[control] != getattr(args, control):
-                raise SmokeFailure(f"logged temporal {control} differs from its requested value")
+                raise SmokeTestError(f"logged temporal {control} differs from its requested value")
         result.update({ "readback_contract": "Interval 1 waits for the accepted readback before advancing; other intervals poll asynchronously.",
             "warmup_contract": "After at least 360 graphics frames, render for at least 30 steady-clock seconds before selecting the first capture frame.",
             "timing_contract": "Interval 1 serializes readbacks for functional coverage; GPU timings describe only the matched capture workload.",
@@ -217,10 +217,10 @@ def main():
             failures += span_failures
         (args.output_directory / LIT_MANIFEST_JSON).write_text(json.dumps(result, indent=2) + "\n", encoding=LIT_UTF_8)
         if failures:
-            raise SmokeFailure("; ".join(failures[:8]) + f" ({len(failures)} failed checks)")
+            raise SmokeTestError("; ".join(failures[:8]) + f" ({len(failures)} failed checks)")
         print(json.dumps({LIT_SAMPLES: SAMPLE_COUNT, LIT_REGIONS: result[LIT_REGIONS]}))
         return 0
-    except (SmokeFailure, OSError, ValueError, subprocess.SubprocessError) as error:
+    except (SmokeTestError, OSError, ValueError, subprocess.SubprocessError) as error:
         print("FAIL: " + str(error), file=sys.stderr)
         return 1
 

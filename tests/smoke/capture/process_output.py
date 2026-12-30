@@ -5,7 +5,7 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
-from capture.outcome import SmokeFailure, write_status
+from capture.outcome import SmokeTestError, write_status
 from capture.validation import validate_expected_log_text
 
 
@@ -21,7 +21,7 @@ class CapturedProcessOutput:
         try:
             stream = tempfile.NamedTemporaryFile(mode="w+b", prefix=f".nwb_window_capture_{name}_", suffix=".log", dir=working_directory, delete=False,)
         except OSError as error:
-            raise SmokeFailure(f"failed to create {name} output capture in '{working_directory}': {error}") from error
+            raise SmokeTestError(f"failed to create {name} output capture in '{working_directory}': {error}") from error
 
         return ProcessOutputCapture(Path(stream.name), stream)
 
@@ -43,7 +43,7 @@ class CapturedProcessOutput:
         except OSError as error:
             message = f"failed to close process output capture '{capture.path}': {error}"
             if primary_error is None:
-                raise SmokeFailure(message) from error
+                raise SmokeTestError(message) from error
             CapturedProcessOutput.report_secondary_failure(message)
             return
 
@@ -57,7 +57,7 @@ class CapturedProcessOutput:
         except OSError as error:
             message = f"failed to remove process output capture '{capture.path}': {error}"
             if primary_error is None:
-                raise SmokeFailure(message) from error
+                raise SmokeTestError(message) from error
             CapturedProcessOutput.report_secondary_failure(message)
 
     @staticmethod
@@ -75,7 +75,7 @@ class CapturedProcessOutput:
     @staticmethod
     def retain_and_validate_process_output(capture, output_path, rejected_messages, *, missing_message=None):
         if capture is None:
-            raise SmokeFailure(missing_message or "process output capture is missing")
+            raise SmokeTestError(missing_message or "process output capture is missing")
         shutil.copyfile(capture.path, output_path)
         output_text = output_path.read_text(encoding="utf-8", errors="replace")
         if output_text:

@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 from capture.image_codec import Bmp24Codec
-from capture.outcome import SKIP_EXIT_CODE, SmokeFailure
+from capture.outcome import SKIP_EXIT_CODE, SmokeTestError
 from capture.png_encoder import FramebufferPngEncoder
 
 DEFAULT_CAPTURE_TIMEOUT_MARGIN_SECONDS = 90
@@ -49,16 +49,16 @@ def validate_gpu_debug(text, application_args):
     if markers:
         lines = [line.strip() for line in text.splitlines()]
         if any(lines.count(marker) != 1 for marker in markers):
-            raise SmokeFailure("requested GPU validation requires exactly one Loader activation marker")
+            raise SmokeTestError("requested GPU validation requires exactly one Loader activation marker")
     return {"requested": bool(markers), "markers": list(markers)}
 
 
 def validate_output_directory_no_overlap(output, protected_roots, error_message, *, forbid_existing=False, existing_message=None):
     if forbid_existing and output.exists():
-        raise SmokeFailure(existing_message or "output directory must be new; old evidence is never replaced")
+        raise SmokeTestError(existing_message or "output directory must be new; old evidence is never replaced")
     for protected in protected_roots:
         if output == protected or output.is_relative_to(protected) or protected.is_relative_to(output):
-            raise SmokeFailure(error_message)
+            raise SmokeTestError(error_message)
 
 
 def build_window_capture_command(
@@ -125,7 +125,7 @@ def run_window_capture_subprocess(
     if allow_skip and result.returncode == SKIP_EXIT_CODE:
         return None
     if result.returncode:
-        raise SmokeFailure(failure_message.format(code=result.returncode))
+        raise SmokeTestError(failure_message.format(code=result.returncode))
     return 0
 
 

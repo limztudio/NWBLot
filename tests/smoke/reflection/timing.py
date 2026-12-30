@@ -8,7 +8,7 @@ from benchmark.gpu_scopes import FRAME
 from benchmark.gpu_timing_evidence import GpuTimingEvidence
 from benchmark.volume_identity import file_identity, runtime_pipeline_cache_paths
 from capture.environment import build_launch_environment
-from capture.outcome import STRICT_LOG_FAILURE_MESSAGES, SmokeFailure, write_status
+from capture.outcome import STRICT_LOG_FAILURE_MESSAGES, SmokeTestError, write_status
 from capture.output_reader import ensure_process_running, require_normal_process_exit
 from capture.process_output import CapturedProcessOutput
 from capture.reporting import write_json
@@ -88,7 +88,7 @@ def timed_environment(base, args, variant, timing_file):
         env.pop(name, None)
     for key in ("VK_INSTANCE_LAYERS", "VK_LOADER_LAYERS_ENABLE"):
         if env.get(key):
-            raise SmokeFailure(f"{key} must be unset for the timing benchmark")
+            raise SmokeTestError(f"{key} must be unset for the timing benchmark")
     controls = {"NWB_REFLECTION_SMOKE_CASE": args.family, "NWB_REFLECTION_SMOKE_MODE": variant.mode, "NWB_REFLECTION_SMOKE_TIMING": "1", "NWB_REFLECTION_SMOKE_DIAGNOSTICS": "0", "NWB_REFLECTION_SMOKE_RAY_BUDGET": str(args.ray_budget),
         "NWB_REFLECTION_SMOKE_TEMPORAL": str(int(variant.temporal)), "NWB_REFLECTION_SMOKE_SPATIAL": str(int(variant.spatial)), "NWB_REFLECTION_SMOKE_FEEDBACK": str(int(variant.feedback)), "NWB_REFLECTION_SMOKE_SCREEN_STEPS": str(args.screen_steps),
         "NWB_REFLECTION_SMOKE_HISTORY_SAMPLES": str(args.history_samples), "NWB_REFLECTION_SMOKE_ROUGHNESS": str(args.roughness if args.family == LIT_ROUGH else 0.0), "NWB_REFLECTION_SMOKE_SEED": str(args.sampling_seed), "NWB_REFLECTION_SMOKE_DEBUG": "none",
@@ -107,22 +107,22 @@ def validate_trial_log(text, args, variant):
         prefix = "ReflectionSmokeProject: " + field + " "
         values = [line[len(prefix):] for line in lines if line.startswith(prefix)]
         if values != [expected]:
-            raise SmokeFailure(f"runtime {field} differs from the single frozen benchmark setting: {values!r}")
+            raise SmokeTestError(f"runtime {field} differs from the single frozen benchmark setting: {values!r}")
     if "ReflectionSmokeProject: shutdown" not in lines:
-        raise SmokeFailure("benchmark did not report normal project shutdown")
+        raise SmokeTestError("benchmark did not report normal project shutdown")
     route = {LIT_DISABLED: LIT_DISABLED, LIT_SCREEN: "screen-space", LIT_HARDWARE: LIT_HARDWARE, LIT_HYBRID: LIT_HARDWARE}[variant.mode]
     routes = {line.removeprefix(LIT_REFLECTION_RESOLVE) for line in lines if line.startswith(LIT_REFLECTION_RESOLVE)}
     if routes != {route}:
-        raise SmokeFailure(f"reflection execution route changed or differs from {route}: {sorted(routes)}")
+        raise SmokeTestError(f"reflection execution route changed or differs from {route}: {sorted(routes)}")
     rejected = list(STRICT_LOG_FAILURE_MESSAGES) + ["VK_LAYER_KHRONOS_validation", "Vulkan: enabled validation layer", "ReflectionSmokeStatistics:", "ReflectionSmokeHistory:", "ReflectionSmokeMutation:", "ReflectionSmokeOptics:", "ReflectionSmokeFeedback:"]
     validate_expected_log_text(text, [], rejected)
     if "ReflectionSmokeProject: hardware unavailable" in text and variant.mode in (LIT_HARDWARE, LIT_HYBRID):
-        raise SmokeFailure("hardware was unavailable for a hardware benchmark route")
+        raise SmokeTestError("hardware was unavailable for a hardware benchmark route")
     if args.require_hardware:
         validate_expected_log_text(text, ["ReflectionSmokeProject: hardware available"], [])
     dimensions = {(int(width), int(height)) for width, height in DIMENSIONS.findall(text)}
     if dimensions != {(args.width, args.height)}:
-        raise SmokeFailure(f"render-target dimensions changed or differ from the benchmark contract: {sorted(dimensions)}")
+        raise SmokeTestError(f"render-target dimensions changed or differ from the benchmark contract: {sorted(dimensions)}")
 
 
 def run_trial(args, variant, block, position, symbols, executable_identity, *, cleanup_status=None):
@@ -172,11 +172,11 @@ def run_trial(args, variant, block, position, symbols, executable_identity, *, c
                         ReflectionGpuCoverage.validate_coverage(summaries, variant, len(retained), args.minimum_frame_samples, args.history_samples)
                         selected = retained
                         break
-                    except SmokeFailure as error:
+                    except SmokeTestError as error:
                         last_problem = str(error)
             time.sleep(LIT_PROCESS_POLL_SECONDS)
         if selected is None:
-            raise SmokeFailure(f"GPU benchmark timed out: {last_problem}")
+            raise SmokeTestError(f"GPU benchmark timed out: {last_problem}")
         capture = getattr(runtime, "_nwb_output_capture", None)
         exit_code, tail = CaptureProcessTermination.terminate_process(runtime, LIT_REFLECTION_BENCHMARK, handle, preserve_capture=True)
         runtime = None
@@ -194,9 +194,9 @@ def run_trial(args, variant, block, position, symbols, executable_identity, *, c
         (directory / LIT_RUNTIME_LOG).write_text(log_text, encoding=LIT_UTF_8)
         validate_trial_log(log_text, args, variant)
         if runtime_asset_identity(args.working_directory) != runtime_identity:
-            raise SmokeFailure("packed runtime resources changed during benchmark")
+            raise SmokeTestError("packed runtime resources changed during benchmark")
         if file_identity(args.executable) != executable_identity:
-            raise SmokeFailure("executable changed during benchmark")
+            raise SmokeTestError("executable changed during benchmark")
         scopes = timing_evidence.summarize_intervals(selected)
         result = {LIT_BLOCK: block, LIT_POSITION: position, LIT_VARIANT: asdict(variant), LIT_REPORTS: len(selected), LIT_POSITIVE_FRAME_REPORTS: timing_evidence.positive_frame_reports(selected), "retained_report_range": [retained_start, retained_start + len(selected)],
             LIT_SCOPES: scopes, LIT_KERNEL_WORK_MS: ReflectionGpuCoverage.kernel_work_ms(scopes, variant, args.history_samples), LIT_MIP_COUNT: args.mip_count, LIT_RUNTIME_ASSET_IDENTITY: runtime_identity, "artifacts": str(directory)}
@@ -217,23 +217,23 @@ def run_trial(args, variant, block, position, symbols, executable_identity, *, c
             missing_message="reflection process output capture is missing",
         )
                 require_normal_process_exit(exit_code, tail, LIT_REFLECTION_BENCHMARK)
-        except (SmokeFailure, OSError, subprocess.SubprocessError) as error:
+        except (SmokeTestError, OSError, subprocess.SubprocessError) as error:
             cleanup_errors.append(f"application cleanup: {error}")
         if log_directory is not None and not collected_logs:
             try:
                 log_text = shutdown_logserver_and_collect(logserver, log_directory, baseline, pattern)
                 (directory / LIT_RUNTIME_LOG).write_text(log_text, encoding=LIT_UTF_8)
-            except (SmokeFailure, OSError, subprocess.SubprocessError) as error:
+            except (SmokeTestError, OSError, subprocess.SubprocessError) as error:
                 cleanup_errors.append(f"log collection: {error}")
             finally:
                 try:
                     CaptureProcessTermination.terminate_process(logserver, "logserver")
-                except (SmokeFailure, OSError, subprocess.SubprocessError) as error:
+                except (SmokeTestError, OSError, subprocess.SubprocessError) as error:
                     cleanup_errors.append(f"logserver cleanup: {error}")
         if backend is not None:
             try:
                 backend.close()
-            except (SmokeFailure, OSError) as error:
+            except (SmokeTestError, OSError) as error:
                 cleanup_errors.append(f"window backend cleanup: {error}")
         if cleanup_status is not None:
             cleanup_status.succeeded = not cleanup_errors
@@ -245,7 +245,7 @@ def run_trial(args, variant, block, position, symbols, executable_identity, *, c
             except OSError as error:
                 write_status(f"could not write cleanup error artifact: {error}")
             if not primary_failure:
-                raise SmokeFailure(detail)
+                raise SmokeTestError(detail)
 
 
 def resource_file_metadata(paths, directory):
@@ -263,10 +263,10 @@ def runtime_pipeline_cache_identity(directory):
 def runtime_asset_identity(directory):
     resources = directory / "res"
     if not resources.exists():
-        raise SmokeFailure("working directory has no packed res resources")
+        raise SmokeTestError("working directory has no packed res resources")
     files = [resources] if resources.is_file() else sorted(path for path in resources.rglob("*") if path.is_file())
     mutable_cache = set(runtime_pipeline_cache_paths(directory))
     files = [path for path in files if path not in mutable_cache]
     if not files:
-        raise SmokeFailure("packed runtime resource directory has no authored resources")
+        raise SmokeTestError("packed runtime resource directory has no authored resources")
     return resource_file_metadata(files, directory)

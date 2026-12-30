@@ -2,7 +2,7 @@ import math
 import re
 
 from capture.image_regions import ImageRegions
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 from refraction.image_evidence import FOREGROUND_REGION, compare_refraction_frames, red_foreground
 
 PHASES = ("baseline", "active", "moved", "edge", "empty", "disabled", "reenabled")
@@ -22,7 +22,7 @@ class RefractionLifecycleAnalysis:
             count += 1
             changed += max(abs(a - b) for a, b in zip(rows[y][x], candidate[2][y][x])) > 8
         if changed > max(16, count * .01):
-            raise SmokeFailure(f"{label} retained stale or changed output: {changed}/{count} pixels")
+            raise SmokeTestError(f"{label} retained stale or changed output: {changed}/{count} pixels")
         return {"pixels": count, "changed_pixels": changed}
 
     @staticmethod
@@ -37,7 +37,7 @@ class RefractionLifecycleAnalysis:
                 dark_to_light += before_luma < 85 and after_luma > 155
                 light_to_dark += before_luma > 170 and after_luma < 100
         if min(dark_to_light, light_to_dark) < max(12, count * .005):
-            raise SmokeFailure(f"{label} did not displace both stripe directions: {dark_to_light}, {light_to_dark}")
+            raise SmokeTestError(f"{label} did not displace both stripe directions: {dark_to_light}, {light_to_dark}")
         return {"pixels": count, "dark_to_light_pixels": dark_to_light, "light_to_dark_pixels": light_to_dark}
 
     @staticmethod
@@ -72,7 +72,7 @@ class RefractionLifecycleAnalysis:
                 dark_to_light += before_luma < 85 and after_luma > 155
                 light_to_dark += before_luma > 170 and after_luma < 100
         if max(available_dark, available_light) < 12:
-            raise SmokeFailure("partial right tile lacks measurable baseline stripe pixels")
+            raise SmokeTestError("partial right tile lacks measurable baseline stripe pixels")
         metrics = {"available_dark_pixels": available_dark, "available_light_pixels": available_light, "dark_to_light_pixels": dark_to_light, "light_to_dark_pixels": light_to_dark}
         displaced = all(available < 12 or changed >= max(12, available * .005) for available, changed in ((available_dark, dark_to_light), (available_light, light_to_dark)))
         if displaced:
@@ -90,7 +90,7 @@ class RefractionLifecycleAnalysis:
                 accepted += max(after) - min(after) <= 1 and min(after) > 0 and sum(before) / 3 - sum(after) / 3 >= 1 and abs(sum(after) / 3 - expected) <= 1.5
             if tested >= 12 and accepted >= tested * .95:
                 return {**metrics, "mode": "bounded_sheet_fallback", "fallback_reference_pixels": tested, "fallback_accepted_pixels": accepted, "encoded_tolerance": 1.5}
-        raise SmokeFailure(f"partial right tile lacked displaced stripes or qualified screen fallback: {dark_to_light}/{available_dark} dark, {light_to_dark}/{available_light} light")
+        raise SmokeTestError(f"partial right tile lacked displaced stripes or qualified screen fallback: {dark_to_light}/{available_dark} dark, {light_to_dark}/{available_light} light")
 
     @staticmethod
     def require_foreground(reference, candidate, label):
@@ -102,23 +102,23 @@ class RefractionLifecycleAnalysis:
             retained += before and after
             added += after and not before
         if before_count < width * height * .002 or retained < before_count * .97 or added > before_count * .03:
-            raise SmokeFailure(f"{label} moved or lost the foreground AVBOIT panel")
+            raise SmokeTestError(f"{label} moved or lost the foreground AVBOIT panel")
         return {"reference_pixels": before_count, "retained_pixels": retained, "added_pixels": added}
 
     @staticmethod
     def validate_lifecycle_log(text):
         captures = re.findall(r"^RefractionLifecycle: captured (\w+) graphics frame (\d+)$", text.replace("\r\n", "\n"), re.MULTILINE)
         if tuple(name for name, _ in captures) != PHASES:
-            raise SmokeFailure("lifecycle capture phases are missing, repeated, or reordered")
+            raise SmokeTestError("lifecycle capture phases are missing, repeated, or reordered")
         frames = [int(frame) for _, frame in captures]
         if any(after <= before for before, after in zip(frames, frames[1:])):
-            raise SmokeFailure("lifecycle captures did not advance completed graphics frames")
+            raise SmokeTestError("lifecycle captures did not advance completed graphics frames")
         return dict(zip(PHASES, frames))
 
     @staticmethod
     def analyze_lifecycle(frames, trace_route="hardware"):
         if set(frames) != set(PHASES) or any(frame[:2] != EXTENT for frame in frames.values()):
-            raise SmokeFailure("lifecycle requires every capture at the odd 967x727 framebuffer extent")
+            raise SmokeTestError("lifecycle requires every capture at the odd 967x727 framebuffer extent")
         baseline = frames["baseline"]
         metrics = {
             "active": compare_refraction_frames(baseline, frames["active"]),

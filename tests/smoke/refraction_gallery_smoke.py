@@ -9,7 +9,7 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-from capture.outcome import SKIP_EXIT_CODE, SmokeFailure
+from capture.outcome import SKIP_EXIT_CODE, SmokeTestError
 from refraction.gallery import (
     CASES,
     COMMON_LIMIT,
@@ -62,7 +62,7 @@ def stage_logserver(executable, output_directory):
             if symbols.is_file():
                 shutil.copy2(symbols, runtime / symbols.name)
     except OSError as error:
-        raise SmokeFailure(f"could not stage logserver; files remain in '{runtime}': {error}") from error
+        raise SmokeTestError(f"could not stage logserver; files remain in '{runtime}': {error}") from error
     return staged, executable.parent
 
 
@@ -117,13 +117,13 @@ def main(argv):
                     metrics = frame_difference(frames[LIT_DISABLED], frames[variant])
                     captured["difference"] = metrics
                     if metrics[LIT_CHANGED_PIXELS] < 64:
-                        raise SmokeFailure(f"{case_id}/{variant}: fewer than 64 pixels changed from disabled baseline; expected a visible scene effect")
+                        raise SmokeTestError(f"{case_id}/{variant}: fewer than 64 pixels changed from disabled baseline; expected a visible scene effect")
             manifest[LIT_CASES].append(entry)
             del frames
         RefractionGalleryPublisher.write(args.output_directory, manifest)
         print(f"PASS: {manifest[LIT_IMAGE_COUNT]} actual captures; offline gallery: {args.output_directory / LIT_GALLERY_HTML}", flush=True)
         return 0
-    except (OSError, SmokeFailure, subprocess.TimeoutExpired) as exc:
+    except (OSError, SmokeTestError, subprocess.TimeoutExpired) as exc:
         print(f"FAIL: {exc}", file=sys.stderr)
         return 1
 

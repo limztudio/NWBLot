@@ -17,7 +17,7 @@ LIT_UPLOAD_POLL_SECONDS = 0.02
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "smoke"))
 from capture.termination import CaptureProcessTermination
-from capture.outcome import STRICT_LOG_FAILURE_MESSAGES, SmokeFailure
+from capture.outcome import STRICT_LOG_FAILURE_MESSAGES, SmokeTestError
 from capture.logs import collect_log_delta
 from capture.output_reader import ensure_process_running, require_normal_process_exit
 from capture.runtime import launch_logserver
@@ -43,7 +43,7 @@ def wait_for_condition(process, condition, timeout, description):
         if value:
             return value
         time.sleep(min(LIT_UPLOAD_POLL_SECONDS, max(0.0, deadline - time.monotonic())))
-    raise SmokeFailure(f"timed out {description}")
+    raise SmokeTestError(f"timed out {description}")
 
 
 def start_partial_upload(port, process, inbox, timeout, marker):
@@ -85,13 +85,13 @@ def run(executable, output, timeout):
             upload, first_path = start_partial_upload(port, process, inbox, timeout, first_marker)
             open_upload, second_path = start_partial_upload(second_port, second_process, inbox, timeout, second_marker)
             if first_path == second_path or not first_path.read_bytes().startswith(first_marker) or not second_path.read_bytes().startswith(second_marker):
-                raise SmokeFailure("concurrent logger processes shared or overwrote an incomplete upload")
+                raise SmokeTestError("concurrent logger processes shared or overwrote an incomplete upload")
             upload.close()
             upload = None
             wait_for_condition(process, lambda: not first_path.exists(), timeout, "waiting for disconnected upload retirement")
             evidence[LIT_DISCONNECT_RETIRED] = True
             if not second_path.is_file() or not second_path.read_bytes().startswith(second_marker):
-                raise SmokeFailure("disconnecting one logger removed or altered the other logger's upload")
+                raise SmokeTestError("disconnecting one logger removed or altered the other logger's upload")
             evidence[LIT_CONCURRENT_UPLOADS_INDEPENDENT] = True
             health = http.client.HTTPConnection(LIT_LOOPBACK_HOST, port, timeout=timeout)
             try:
@@ -99,7 +99,7 @@ def run(executable, output, timeout):
                 response = health.getresponse()
                 body = response.read()
                 if response.status != 404 or body:
-                    raise SmokeFailure(f"logger failed to recover after disconnect: {response.status}, {body!r}")
+                    raise SmokeTestError(f"logger failed to recover after disconnect: {response.status}, {body!r}")
                 evidence[LIT_RESPONSE_RECOVERED] = True
             finally:
                 health.close()
@@ -111,7 +111,7 @@ def run(executable, output, timeout):
             second_process = None
             require_normal_process_exit(exit_code, tail, LIT_SECOND_LOGSERVER)
             if second_path.exists() or list(inbox.iterdir()):
-                raise SmokeFailure("daemon shutdown retained an incomplete crash upload")
+                raise SmokeTestError("daemon shutdown retained an incomplete crash upload")
             evidence[LIT_SHUTDOWN_RETIRED] = True
             validate_expected_log_text(tail, (), STRICT_LOG_FAILURE_MESSAGES)
         finally:

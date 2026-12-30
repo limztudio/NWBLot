@@ -1,6 +1,6 @@
 import math
 
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 from csg.shadow_geometry import CsgShadowGeometry
 
 LIT_REFERENCE = "reference"
@@ -49,14 +49,14 @@ def region_pixels(region, width, height, camera_x=0.0, spacing=0.015):
     _, center_x, center_y = region[:3]
     result = {project_receiver(center_x + ix * spacing, center_y + iy * spacing, width, height, camera_x) for iy in range(-3, 4) for ix in range(-3, 4)}
     if any(x < 0 or x >= width or y < 0 or y >= height for x, y in result):
-        raise SmokeFailure("CSG shadow reference region is outside the capture")
+        raise SmokeTestError("CSG shadow reference region is outside the capture")
     return sorted(result)
 
 
 def measure_frame(frame, arm, light):
     width, height, rows = frame
     if width < 320 or height < 240 or len(rows) != height or any(len(row) != width for row in rows):
-        raise SmokeFailure(LIT_INVALID_CSG_SHADOW_CAPTURE_DIMENSIONS)
+        raise SmokeTestError(LIT_INVALID_CSG_SHADOW_CAPTURE_DIMENSIONS)
     camera_x = 0.3 if arm == LIT_CAMERA_SHIFT else 0.0
     measurements = {}
     for region in REGIONS:
@@ -66,27 +66,27 @@ def measure_frame(frame, arm, light):
         expected = CsgShadowGeometry.expected_sample_rgb(world_x, world_y, arm, light)
         error = max(abs(a - b) for a, b in zip(rgb, expected))
         if error > BYTE_TOLERANCE:
-            raise SmokeFailure(f"{arm}/{name}: shadow disagrees with carved-box/Beer oracle; RGB={rgb}, expected={expected}, error={error:.3f}")
+            raise SmokeTestError(f"{arm}/{name}: shadow disagrees with carved-box/Beer oracle; RGB={rgb}, expected={expected}, error={error:.3f}")
         measurements[name] = {LIT_RGB: rgb, LIT_EXPECTED_RGB: expected, LIT_MAXIMUM_MEAN_BYTE_ERROR: error, LIT_SAMPLE_COUNT: len(pixels)}
     return measurements
 
 
 def compare_frames(frames, light=LIT_DIRECTIONAL):
     if light not in (LIT_DIRECTIONAL, LIT_POINT) or set(frames) != set(ARMS):
-        raise SmokeFailure("CSG shadow comparison requires all five arms and a supported light")
+        raise SmokeTestError("CSG shadow comparison requires all five arms and a supported light")
     if len({frame[:2] for frame in frames.values()}) != 1:
-        raise SmokeFailure(LIT_CSG_SHADOW_CAPTURE_EXTENT_MISMATCH)
+        raise SmokeTestError(LIT_CSG_SHADOW_CAPTURE_EXTENT_MISMATCH)
     measurements = {arm: measure_frame(frames[arm], arm, light) for arm in ARMS}
     reference = measurements[LIT_REFERENCE]
     for arm in (LIT_CUT, LIT_MOVED, LIT_CAMERA_SHIFT):
         for name, expected in reference.items():
             error = max(abs(a - b) for a, b in zip(measurements[arm][name][LIT_RGB], expected[LIT_RGB]))
             if error > BYTE_TOLERANCE:
-                raise SmokeFailure(f"{arm}/{name}: cut shadow differs from independent ordinary-box geometry by {error:.3f} bytes")
+                raise SmokeTestError(f"{arm}/{name}: cut shadow differs from independent ordinary-box geometry by {error:.3f} bytes")
     for name, minimum_gain in ((LIT_OPAQUE_HOLE, 160.0), (LIT_GLASS_HOLE, 35.0), (LIT_GLASS_DEPTH, 15.0), (LIT_OVERLAP, 15.0)):
         gain = max(a - b for a, b in zip(measurements[LIT_CUT][name][LIT_RGB], measurements[LIT_UNCUT][name][LIT_RGB]))
         if gain < minimum_gain:
-            raise SmokeFailure(f"{name}: cut/uncut control has insufficient shadow change ({gain:.3f} bytes)")
+            raise SmokeTestError(f"{name}: cut/uncut control has insufficient shadow change ({gain:.3f} bytes)")
     return {LIT_LIGHT: light, LIT_EXTENT: list(frames[LIT_REFERENCE][:2]), LIT_MEAN_RGB_TOLERANCE_BYTES: BYTE_TOLERANCE, LIT_ORACLE: "ordinary carved box pieces plus independent Beer law, IOR1, linear presentation and sRGB attachment",
         LIT_REGIONS: measurements}
 
@@ -104,7 +104,7 @@ def receiver_pixel_world(x, y, width, height):
 def measure_analytic_frame(frame, arm):
     width, height, rows = frame
     if width < 320 or height < 240 or len(rows) != height or any(len(row) != width for row in rows):
-        raise SmokeFailure(LIT_INVALID_CSG_SHADOW_CAPTURE_DIMENSIONS)
+        raise SmokeTestError(LIT_INVALID_CSG_SHADOW_CAPTURE_DIMENSIONS)
     measurements = {}
     for region in ANALYTIC_REGIONS:
         pixels = region_pixels(region, width, height, spacing=ANALYTIC_REGION_SPACING)
@@ -117,19 +117,19 @@ def measure_analytic_frame(frame, arm):
         expected = tuple(sum(value[channel] for value in expected_pixels) / len(pixels) for channel in range(3))
         error = max(abs(a - b) for a, b in zip(rgb, expected))
         if error > BYTE_TOLERANCE:
-            raise SmokeFailure(f"{arm}/{region[0]}: shadow disagrees with analytic optical-length/Beer oracle; " f"RGB={rgb}, expected={expected}, error={error:.3f}")
+            raise SmokeTestError(f"{arm}/{region[0]}: shadow disagrees with analytic optical-length/Beer oracle; " f"RGB={rgb}, expected={expected}, error={error:.3f}")
         measurements[region[0]] = {LIT_RGB: rgb, LIT_EXPECTED_RGB: expected, LIT_MAXIMUM_MEAN_BYTE_ERROR: error, LIT_SAMPLE_COUNT: len(pixels)}
     return measurements
 
 
 def compare_analytic_frames(frames):
     if set(frames) != set(ANALYTIC_ARMS):
-        raise SmokeFailure("CSG analytic comparison requires a cut/uncut pair")
+        raise SmokeTestError("CSG analytic comparison requires a cut/uncut pair")
     if len({frame[:2] for frame in frames.values()}) != 1:
-        raise SmokeFailure(LIT_CSG_SHADOW_CAPTURE_EXTENT_MISMATCH)
+        raise SmokeTestError(LIT_CSG_SHADOW_CAPTURE_EXTENT_MISMATCH)
     measurements = {arm: measure_analytic_frame(frames[arm], arm) for arm in ANALYTIC_ARMS}
     for name in (LIT_PLANE_LEFT, LIT_ELLIPSOID_CENTER, LIT_CAPSULE_BODY, LIT_AXIAL_CAPSULE_CENTER, LIT_SPHERE_UNION_CENTER):
         gain = max(a - b for a, b in zip(measurements[LIT_CUT][name][LIT_RGB], measurements[LIT_UNCUT][name][LIT_RGB]))
         if gain < 15.0:
-            raise SmokeFailure(f"{name}: analytic cut/uncut control has insufficient shadow change ({gain:.3f} bytes)")
+            raise SmokeTestError(f"{name}: analytic cut/uncut control has insufficient shadow change ({gain:.3f} bytes)")
     return {LIT_LIGHT: LIT_DIRECTIONAL, LIT_EXTENT: list(frames[LIT_CUT][:2]), LIT_MEAN_RGB_TOLERANCE_BYTES: BYTE_TOLERANCE, LIT_ORACLE: "independent analytic cross sections and cutter union plus Beer law, IOR1 and sRGB attachment", LIT_REGIONS: measurements}

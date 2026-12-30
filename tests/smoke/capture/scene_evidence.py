@@ -2,7 +2,7 @@ from dataclasses import dataclass
 
 from capture.image_codec import Bmp24Codec
 from capture.image_regions import ImageRegions
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 
 LIT_FRONT = "front"
 LIT_SIDE = "side"
@@ -63,7 +63,7 @@ class SurfelCoverageImageEvidence:
         minimum = {LIT_FRONT: 1000, LIT_SIDE: 300}
         for face, (covered, pixels) in observed.items():
             if pixels < minimum[face] or covered < pixels * 0.80:
-                raise SmokeFailure("surfel coverage probe did not cover the perpendicular faces " f"(front={observed[LIT_FRONT][0]}/{observed[LIT_FRONT][1]}, " f"side={observed[LIT_SIDE][0]}/{observed[LIT_SIDE][1]})")
+                raise SmokeTestError("surfel coverage probe did not cover the perpendicular faces " f"(front={observed[LIT_FRONT][0]}/{observed[LIT_FRONT][1]}, " f"side={observed[LIT_SIDE][0]}/{observed[LIT_SIDE][1]})")
         return observed
 
 

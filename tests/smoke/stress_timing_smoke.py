@@ -18,7 +18,7 @@ from benchmark.sources import runner_source_paths
 from benchmark.volume_identity import file_identity
 from benchmark.workload_log_policy import RendererWorkloadLogPolicy
 from capture.environment import build_launch_environment
-from capture.outcome import SmokeFailure, SmokeSkip, write_status
+from capture.outcome import SmokeTestError, SmokePrerequisiteError, write_status
 from capture.reporting import write_failure_report, write_json
 from capture.runtime import run_self_exiting_smoke_process
 from capture.suite import GPU_DEBUG_MARKERS, requested_gpu_debug_markers, validate_output_directory_no_overlap
@@ -118,11 +118,11 @@ def validate_performance_target_request(args):
     if minimum is None:
         return
     if not math.isfinite(minimum) or minimum <= 0:
-        raise SmokeFailure("minimum FPS must be finite and positive")
+        raise SmokeTestError("minimum FPS must be finite and positive")
     if requested_gpu_debug_markers(args.application_arg):
-        raise SmokeFailure("minimum FPS cannot qualify runs with GPU validation enabled")
+        raise SmokeTestError("minimum FPS cannot qualify runs with GPU validation enabled")
     if args.cpu_diagnostics or args.reflection_diagnostics:
-        raise SmokeFailure("minimum FPS cannot qualify CPU or reflection diagnostic runs")
+        raise SmokeTestError("minimum FPS cannot qualify CPU or reflection diagnostic runs")
 
 
 def performance_target(measurement, intervals, minimum):
@@ -153,7 +153,7 @@ def acquire(args, output):
         result[LIT_CPU_DIAGNOSTICS] = smoke_cpu_gpu_timing.verify_capture(text, output / LIT_CPU_GPU_TIMING_TXT, result[LIT_MEASUREMENT], args.cpu_diagnostics, "stress")
         result[LIT_DIAGNOSTIC_ONLY] = args.cpu_diagnostics or args.reflection_diagnostics or any(marker in text for marker in GPU_DEBUG_MARKERS)
         if args.minimum_fps is not None and result[LIT_DIAGNOSTIC_ONLY]:
-            raise SmokeFailure("minimum FPS cannot qualify runs with GPU validation enabled")
+            raise SmokeTestError("minimum FPS cannot qualify runs with GPU validation enabled")
         result["performance_qualification"] = not result[LIT_DIAGNOSTIC_ONLY]
         if args.cpu_diagnostics:
             write_sorted_json(output / LIT_CPU_GPU_SUMMARY_JSON, result[LIT_CPU_DIAGNOSTICS])
@@ -172,7 +172,7 @@ def acquire(args, output):
             "fixed_delta_seconds": None if args.animate else args.fixed_delta_seconds}
         after = RendererBenchmarkIdentity.collect_runtime_identities(args, helpers)
         if before != after:
-            raise SmokeFailure("renderer, resources, logger, interpreter or helper identity changed during acquisition")
+            raise SmokeTestError("renderer, resources, logger, interpreter or helper identity changed during acquisition")
         result[LIT_PERFORMANCE_TARGET] = performance_target(result[LIT_MEASUREMENT], result[LIT_INTERVALS], args.minimum_fps)
         result.update(schema=1, passed=result[LIT_PERFORMANCE_TARGET][LIT_PASSED] is not False and not result[LIT_PERFORMANCE_TARGET][LIT_INCONCLUSIVE], capture_validated=True, exit_code=code, identity_before=before, identity_after=after,
             raw_files={name: file_identity(output / name) for name in (LIT_RUNTIME_LOG, LIT_PROCESS_TAIL_TXT, LIT_GPU_TIMING_TXT, LIT_CPU_GPU_TIMING_TXT, LIT_CPU_GPU_SUMMARY_JSON) if (output / name).is_file()})
@@ -235,7 +235,7 @@ def parse_args(argv=None):
             parser.error("waist_bands requires ten bodies per class and automatic or light-space shadows")
     try:
         validate_performance_target_request(args)
-    except SmokeFailure as error:
+    except SmokeTestError as error:
         parser.error(str(error))
     if not 8 <= args.reflection_screen_steps <= 256:
         parser.error("reflection screen steps must be 8 through 256")
@@ -281,9 +281,9 @@ def main(argv=None):
         write_sorted_json(output / "result.json", result)
         target = result[LIT_PERFORMANCE_TARGET]
         if target[LIT_INCONCLUSIVE]:
-            raise SmokeFailure(f"INCONCLUSIVE: {target['positive_intervals']} positive presentation intervals; more than {MAXIMUM_INCONCLUSIVE_POSITIVE_INTERVALS} are required for an FPS target")
+            raise SmokeTestError(f"INCONCLUSIVE: {target['positive_intervals']} positive presentation intervals; more than {MAXIMUM_INCONCLUSIVE_POSITIVE_INTERVALS} are required for an FPS target")
         if target[LIT_PASSED] is False:
-            raise SmokeFailure(f"accepted presentation FPS {target['observed_fps']:.9g} must exceed {target[LIT_MINIMUM_FPS]:.9g}")
+            raise SmokeTestError(f"accepted presentation FPS {target['observed_fps']:.9g} must exceed {target[LIT_MINIMUM_FPS]:.9g}")
         write_status(result[LIT_WORKLOAD][LIT_SIGNATURE])
         write_status(f"PASS: {result[LIT_MEASUREMENT][LIT_FPS]:.4f} accepted presentations/s over {result[LIT_MEASUREMENT][LIT_SECONDS]:.6f}s")
         if result[LIT_DIAGNOSTIC_ONLY]:
@@ -295,12 +295,12 @@ def main(argv=None):
             write_status(f"Hardware optical reflection status={optical[LIT_STATUS]}")
             write_status(f"Reflection samples={optical[LIT_SAMPLE_COUNT]} unsupported_ratio={optical[LIT_UNSUPPORTED_RATIO]} " f"exterior_eligible_ratio={optical[LIT_EXTERIOR_ELIGIBLE_RATIO]} physical_queries_per_hardware_ray={optical[LIT_PHYSICAL_QUERIES_PER_HARDWARE_RAY]}")
         return 0
-    except SmokeSkip as error:
+    except SmokePrerequisiteError as error:
         if output is not None:
             write_failure_report(partial(write_json, sort_keys=True), output / LIT_FAILURE_JSON, {LIT_PASSED: False, "skipped": True, LIT_ERROR: str(error)})
         write_status(f"SKIP: {error}")
         return 77
-    except (SmokeFailure, OSError) as error:
+    except (SmokeTestError, OSError) as error:
         if output is not None:
             write_failure_report(partial(write_json, sort_keys=True), output / LIT_FAILURE_JSON, {LIT_PASSED: False, LIT_ERROR: str(error)})
         write_status(f"FAIL: {error}")

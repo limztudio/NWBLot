@@ -1,6 +1,6 @@
 import json
 
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 
 LIT_PIXELS_OVER_EIGHT = "pixels_over_eight"
 LIT_CHANGED_FRACTION = "changed_fraction"
@@ -13,7 +13,7 @@ MINIMUM_DISTINCT_PIXELS = 64
 
 def refraction_difference(reference, candidate):
     if reference[:2] != candidate[:2] or reference[:2] != (960, 720):
-        raise SmokeFailure("CSG refraction requires matched 960x720 framebuffers")
+        raise SmokeTestError("CSG refraction requires matched 960x720 framebuffers")
     left, top, right, bottom = REFRACTION_RECTANGLE
     changed = total = maximum = 0
     for y in range(top, bottom):
@@ -30,12 +30,12 @@ def refraction_difference(reference, candidate):
 def require_refraction_match(reference, candidate):
     metrics = refraction_difference(reference, candidate)
     if metrics[LIT_MEAN_ABSOLUTE_RGB_ERROR] > MAXIMUM_MEAN_ERROR or metrics[LIT_CHANGED_FRACTION] > MAXIMUM_CHANGED_FRACTION:
-        raise SmokeFailure("refraction control images disagree in the retained volume comparison region: " + json.dumps(metrics))
+        raise SmokeTestError("refraction control images disagree in the retained volume comparison region: " + json.dumps(metrics))
     return metrics
 
 
 def require_refraction_distinct(reference, candidate, label):
     metrics = refraction_difference(reference, candidate)
     if metrics[LIT_PIXELS_OVER_EIGHT] < MINIMUM_DISTINCT_PIXELS:
-        raise SmokeFailure(label + " failed to distinguish the optical path: " + json.dumps(metrics))
+        raise SmokeTestError(label + " failed to distinguish the optical path: " + json.dumps(metrics))
     return metrics

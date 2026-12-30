@@ -4,7 +4,7 @@ import time
 
 from checkpoint_report import CHECKPOINT_SETTLE_SECONDS
 from fixture_launch import UiFixtureRunBase, run_ui_fixture
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 from capture.termination import LIT_GRACEFUL_EXIT_TIMEOUT_SECONDS
 
 LIT_RECTANGLES = "rectangles"
@@ -25,7 +25,7 @@ class KeyedRun(UiFixtureRunBase):
         left, right = max(vx, x), min(vx + vw, x + width)
         top, bottom = max(vy, y + offset * height), min(vy + vh, y + (offset + 1) * height)
         if height <= 0.0 or right <= left or not 0 <= offset < self.snapshot["past"] - self.snapshot["first"] or bottom <= top:
-            raise SmokeFailure(f"{self.fixture} requested a row outside its accepted visible interval")
+            raise SmokeTestError(f"{self.fixture} requested a row outside its accepted visible interval")
         return self.point(left + min((right - left) / 2.0, 120.0), (top + bottom) / 2.0)
 
     def checkpoint(self, name, *, extent=None, extra=None, dynamic=(), **changes):

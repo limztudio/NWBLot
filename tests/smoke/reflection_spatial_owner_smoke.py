@@ -11,7 +11,7 @@ from benchmark.benchmark_identity import Arm, RendererBenchmarkIdentity
 from benchmark.sources import runner_source_paths
 from benchmark.volume_identity import file_identity
 from capture.image_codec import Bmp24Codec
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 from capture.suite import (
     add_capture_suite_arguments,
     build_window_capture_command,
@@ -58,7 +58,7 @@ def capture(args, selection):
     frame = Bmp24Codec.read_bmp_24_rows(output)
     ReflectionImageAnalysis.validate_frame(frame)
     if frame[:2] != (960, 720):
-        raise SmokeFailure("owner capture has the wrong extent")
+        raise SmokeTestError("owner capture has the wrong extent")
     text = log.read_text(encoding=LIT_UTF_8)
     gpu_debug = validate_gpu_debug(text, args.application_arg)
     statistics = ReflectionStatistics.parse_statistics(text)
@@ -85,7 +85,7 @@ def main(argv=None):
             forbid_existing=True,
             existing_message="output directory must be new",
         )
-    except SmokeFailure as error:
+    except SmokeTestError as error:
         parser.error(str(error))
     arm = Arm("qualification", args.executable, args.working_directory, args.source_manifest)
     identity = RendererBenchmarkIdentity.freeze_arm(arm)
@@ -101,16 +101,16 @@ def main(argv=None):
         for selection in SELECTIONS:
             if RendererBenchmarkIdentity.freeze_arm(arm) != identity or RendererBenchmarkIdentity.binary_identity(args.logserver_executable) != logger_identity \
                     or any(file_identity(Path(path)) != saved for path, saved in shared.items()):
-                raise SmokeFailure(LIT_QUALIFICATION_INPUT_CHANGED)
+                raise SmokeTestError(LIT_QUALIFICATION_INPUT_CHANGED)
             frame, evidence = capture(args, selection)
             frames[selection] = frame
             report[LIT_CAPTURES].append(evidence)
         if RendererBenchmarkIdentity.freeze_arm(arm) != identity or RendererBenchmarkIdentity.binary_identity(args.logserver_executable) != logger_identity \
                 or any(file_identity(Path(path)) != saved for path, saved in shared.items()):
-            raise SmokeFailure(LIT_QUALIFICATION_INPUT_CHANGED)
+            raise SmokeTestError(LIT_QUALIFICATION_INPUT_CHANGED)
         report["images"] = ReflectionSpatialOwnerImageEvidence.compare_images(frames)
         report[LIT_STATUS] = LIT_PASSED
-    except (SmokeFailure, OSError, ValueError, subprocess.TimeoutExpired) as error:
+    except (SmokeTestError, OSError, ValueError, subprocess.TimeoutExpired) as error:
         report["error"] = str(error)
         print("FAIL: " + str(error), file=sys.stderr)
     finally:

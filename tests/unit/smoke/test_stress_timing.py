@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 import stress_timing_smoke as smoke
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 from stress.presentation_evidence import (
     HARDWARE_GI_TRACE,
     HARDWARE_OPTICAL_ROUTES,
@@ -84,12 +84,12 @@ class StressTimingTests(unittest.TestCase):
         result = self.acquire(text, REQUIRE_HARDWARE)
         self.assertEqual("hardware_compose", result["hardware_ray_tracing"]["shadows"])
         for altered in (text.replace(CSG_SHADOW, ""), text.replace("hardware_compose=1", "hardware_compose=0")):
-            with self.subTest(altered=altered), self.assertRaises(SmokeFailure):
+            with self.subTest(altered=altered), self.assertRaises(SmokeTestError):
                 self.acquire(altered, REQUIRE_HARDWARE, *CSG_ARGS)
 
     def test_every_hardware_marker_must_precede_the_first_interval(self):
         for marker in (DEVICE, SHADOW, CAUSTICS, HARDWARE_GI_TRACE, *HARDWARE_OPTICAL_ROUTES):
-            with self.subTest(marker=marker), self.assertRaises(SmokeFailure):
+            with self.subTest(marker=marker), self.assertRaises(SmokeTestError):
                 self.acquire(LOG.replace(marker, "").replace(INTERVAL, INTERVAL + "\n" + marker), REQUIRE_HARDWARE, "--csg-profile", "none")
 
     def test_missing_capability_software_dispatch_incomplete_crowd_or_late_fallback_fails(self):
@@ -105,7 +105,7 @@ class StressTimingTests(unittest.TestCase):
             (INTERVAL, INTERVAL + "\nReflection resolve: screen-space"),
         )
         for original, replacement in cases:
-            with self.subTest(replacement=replacement), self.assertRaises(SmokeFailure):
+            with self.subTest(replacement=replacement), self.assertRaises(SmokeTestError):
                 self.acquire(LOG.replace(original, replacement), REQUIRE_HARDWARE, "--csg-profile", "none")
 
     def test_forced_software_requires_software_dispatch_and_both_screen_resolves(self):
@@ -119,19 +119,19 @@ class StressTimingTests(unittest.TestCase):
         self.assertNotIn("hardware_ray_tracing", result)
         self.assertTrue(result["software_ray_tracing"]["verified"])
         self.assertFalse(result["software_ray_tracing"]["ray_query"])
-        with self.assertRaises(SmokeFailure):
+        with self.assertRaises(SmokeTestError):
             self.acquire(text, REQUIRE_HARDWARE, "--csg-profile", "none")
         for marker in (HARDWARE_RT_DISABLED, shadow, SOFTWARE_GI_TRACE, *SOFTWARE_OPTICAL_ROUTES):
-            with self.subTest(marker=marker), self.assertRaises(SmokeFailure):
+            with self.subTest(marker=marker), self.assertRaises(SmokeTestError):
                 self.acquire(text.replace(marker, ""), *options)
         for marker in (SHADOW, HARDWARE_GI_TRACE, *HARDWARE_OPTICAL_ROUTES):
-            with self.subTest(marker=marker), self.assertRaises(SmokeFailure):
+            with self.subTest(marker=marker), self.assertRaises(SmokeTestError):
                 self.acquire(text.replace(INTERVAL, INTERVAL + "\n" + marker), *options)
 
         csg = text.replace(shadow, CSG_PROFILE + "\n" + CSG_SHADOW.replace("hardware_compose=1", "hardware_compose=0")).replace("10 refractive instances", "11 refractive instances")
         self.assertEqual("software_compose", self.acquire(csg, DISABLE_HARDWARE)["software_ray_tracing"]["shadows"])
         for bad in (csg.replace("software caustic producer", "hardware caustic producer"), csg.replace("11 refractive instances", "10 refractive instances")):
-            with self.assertRaises(SmokeFailure):
+            with self.assertRaises(SmokeTestError):
                 self.acquire(bad, DISABLE_HARDWARE)
 
     def test_diagnostic_request_also_requires_physical_reflection_queries(self):
@@ -140,21 +140,21 @@ class StressTimingTests(unittest.TestCase):
             "transparent_paths=0 unsupported_paths=0 screen_attempts=2 screen_hits=1 screen_returns=1 screen_iterations=3 screen_limit_misses=0")
         text = LOG.replace(START, "StressTestSmokeProject: reflection diagnostics enabled\n" + START).replace(INTERVAL, sample + "\n" + INTERVAL)
         self.assertTrue(self.acquire(text, *options)["diagnostic_only"])
-        with self.assertRaisesRegex(SmokeFailure, "no hardware queries"):
+        with self.assertRaisesRegex(SmokeTestError, "no hardware queries"):
             self.acquire(text.replace("physical_queries=1", "physical_queries=0"), *options)
 
     def test_both_lights_must_have_the_stress_soft_shadow_radii(self):
         text = LOG.replace(SHADOW, CSG_PROFILE + "\n" + CSG_SHADOW).replace("10 refractive instances", "11 refractive instances")
         for field, value in (("directional_angular_radius", "0.03"), ("point_source_radius", "0.15")):
             for invalid in ("0", "-1", "nan", "0.01"):
-                with self.subTest(field=field, invalid=invalid), self.assertRaises(SmokeFailure):
+                with self.subTest(field=field, invalid=invalid), self.assertRaises(SmokeTestError):
                     self.acquire(text.replace(f"{field}={value}", f"{field}={invalid}"), REQUIRE_HARDWARE)
 
     def test_temporal_shadow_dispatch_must_match_the_hardware_route(self):
         options = (REQUIRE_HARDWARE, "--shadow-transparent-sampling", "temporal_one", "--csg-profile", "none")
         text = LOG.replace("transparent_sampling=0", "transparent_sampling=1").replace(INTERVAL, "RendererSystem: recorded temporal-one transparent shadow sampling samples=1 hardware=1\n" + INTERVAL)
         self.assertTrue(self.acquire(text, *options)["shadow_quality_settings"]["hardware"])
-        with self.assertRaisesRegex(SmokeFailure, "software shadow"):
+        with self.assertRaisesRegex(SmokeTestError, "software shadow"):
             self.acquire(text.replace("hardware=1", "hardware=0"), *options)
 
     def test_gpu_debug_requests_require_one_exact_activation_marker(self):
@@ -165,7 +165,7 @@ class StressTimingTests(unittest.TestCase):
                 result = self.acquire(marker + "\n" + LOG, *options)
                 self.assertTrue(result["diagnostic_only"])
             for prefix in ("", marker + " extra\n", (marker + "\n") * 2):
-                with self.subTest(flag=flag, prefix=prefix), self.assertRaisesRegex(SmokeFailure, "activation marker"):
+                with self.subTest(flag=flag, prefix=prefix), self.assertRaisesRegex(SmokeTestError, "activation marker"):
                     self.acquire(prefix + LOG, *options)
 
     def test_validation_cannot_qualify_a_performance_target(self):
@@ -173,7 +173,7 @@ class StressTimingTests(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()) as errors, self.assertRaises(SystemExit):
             self.parse(*options, "--application-arg=--gpudbg")
         self.assertIn("GPU validation", errors.getvalue())
-        with self.assertRaisesRegex(SmokeFailure, "GPU validation"):
+        with self.assertRaisesRegex(SmokeTestError, "GPU validation"):
             self.acquire("Loader: GPU debug validation enabled\n" + LOG, *options)
 
     def test_conflicting_disable_flag_fails_before_launch(self):

@@ -3,7 +3,7 @@ from pathlib import Path
 
 from benchmark.gpu_scopes import FRAME, OBSERVED_CONTROLS
 from benchmark.gpu_timing_evidence import GpuTimingEvidence
-from capture.outcome import STRICT_LOG_FAILURE_MESSAGES, SmokeFailure
+from capture.outcome import STRICT_LOG_FAILURE_MESSAGES, SmokeTestError
 from capture.validation import validate_expected_log_text
 from reflection.gpu_coverage import TEMPORAL, ReflectionGpuCoverage
 from reflection.timing import Variant
@@ -26,7 +26,7 @@ class ReflectionTemporalOmissionEvidence:
             return False
         try:
             validate_expected_log_text(text, [], STRICT_LOG_FAILURE_MESSAGES)
-        except SmokeFailure:
+        except SmokeTestError:
             return False
         return True
 
@@ -40,23 +40,23 @@ class ReflectionTemporalOmissionEvidence:
     @staticmethod
     def validate_recording_evidence(trial, history_samples, symbols=None):
         if history_samples not in CAPS or trial[LIT_VARIANT] != asdict(VARIANT):
-            raise SmokeFailure("unexpected temporal omission proof configuration")
+            raise SmokeTestError("unexpected temporal omission proof configuration")
         timing = Path(trial["artifacts"]) / "gpu_timing.txt"
         timing_evidence = GpuTimingEvidence(symbols)
         reports = timing_evidence.parse_intervals(timing.read_text(encoding=LIT_UTF_8), finalized=True)
         start, end = trial["retained_report_range"]
         if not 0 <= start < end <= len(reports) or end - start != trial[LIT_REPORTS]:
-            raise SmokeFailure("retained timing report range is inconsistent")
+            raise SmokeTestError("retained timing report range is inconsistent")
         retained = timing_evidence.summarize_intervals(reports[start:end])
         if retained != trial["scopes"]:
-            raise SmokeFailure("raw timing reports differ from the retained trial summary")
+            raise SmokeTestError("raw timing reports differ from the retained trial summary")
         ReflectionGpuCoverage.validate_coverage(retained, VARIANT, trial[LIT_REPORTS], 100, history_samples)
         frames = retained[FRAME][LIT_GPU_SAMPLES]
         for scope in OBSERVED_CONTROLS:
             if abs(retained[scope][LIT_GPU_SAMPLES] - frames) > max(2, frames * .02):
-                raise SmokeFailure("control scope coverage differs from completed GPU frames: " + scope)
+                raise SmokeTestError("control scope coverage differs from completed GPU frames: " + scope)
         all_temporal = sum(report[TEMPORAL].gpu_samples for report in reports if TEMPORAL in report)
         if history_samples == 1 and all_temporal:
-            raise SmokeFailure("cap-one temporal work appeared during warm-up, acquisition, or shutdown")
+            raise SmokeTestError("cap-one temporal work appeared during warm-up, acquisition, or shutdown")
         return {"history_samples": history_samples, LIT_COMPLETED_GPU_FRAMES: frames, "retained_temporal_ranges": retained.get(TEMPORAL, {}).get(LIT_GPU_SAMPLES, 0), "all_completed_temporal_ranges": all_temporal, "finalized_reports": len(reports),
             "expected_temporal_ranges_per_frame": int(history_samples > 1), "coverage_tolerance": "max(2 completed ranges, 2% of completed GPU frames)"}

@@ -17,7 +17,7 @@ sys.path.insert(0, str(SMOKE_DIRECTORY))
 
 from raster_ir_parity_probe import compare_frames, observe_scene  # noqa: E402
 from capture.image_codec import Bmp24Codec
-from capture.outcome import SKIP_EXIT_CODE, SmokeFailure
+from capture.outcome import SKIP_EXIT_CODE, SmokeTestError
 from fixture_environment import SWITCH_OFF, SWITCH_ON, build_fixture_environment
 
 LIT_EXECUTABLE = "--executable"
@@ -104,7 +104,7 @@ def launch_capture(args, scene, mode, path, log_path=None, *, resize=False):
     if result.returncode == SKIP_EXIT_CODE:
         return False
     if result.returncode:
-        raise SmokeFailure(f"{scene} {mode} UI framebuffer capture failed with exit {result.returncode}")
+        raise SmokeTestError(f"{scene} {mode} UI framebuffer capture failed with exit {result.returncode}")
     return True
 
 
@@ -115,7 +115,7 @@ def capture(args, scene, mode):
         return None
     frame = Bmp24Codec.read_bmp_24_rows(path)
     if frame[:2] != (960, 540):
-        raise SmokeFailure(f"{scene} {mode} framebuffer extent was {frame[:2]}, expected 960x540")
+        raise SmokeTestError(f"{scene} {mode} framebuffer extent was {frame[:2]}, expected 960x540")
     log_text = log_path.read_text(encoding=LIT_UTF_8)
     return frame, observe_scene(scene, frame, log_text)
 
@@ -127,13 +127,13 @@ def capture_resize(args, mode):
         return None
     frame = Bmp24Codec.read_bmp_24_rows(path)
     if frame[:2] != (800, 600):
-        raise SmokeFailure(f"paint {mode} resized framebuffer extent was {frame[:2]}, expected 800x600")
+        raise SmokeTestError(f"paint {mode} resized framebuffer extent was {frame[:2]}, expected 800x600")
     return frame, observe_scene(LIT_PAINT, frame, log_path.read_text(encoding=LIT_UTF_8))
 
 
 def run(args):
     if not args.executable.is_file():
-        raise SmokeFailure(f"executable does not exist: {args.executable}")
+        raise SmokeTestError(f"executable does not exist: {args.executable}")
     args.output_directory.mkdir(parents=True, exist_ok=True)
     report_path = args.output_directory / "raster_ir_parity.json"
     report = {LIT_PASSED: False, "frames": args.frames, LIT_SCENES: {}}
@@ -149,7 +149,7 @@ def run(args):
         report[LIT_SCENES][scene] = {LIT_DIRECT_OBSERVATION: direct[1], LIT_REPLAY_OBSERVATION: replay[1], LIT_PARITY: parity}
         report_path.write_text(json.dumps(report, indent=2) + "\n", encoding=LIT_UTF_8)
         if not parity[LIT_PASSED]:
-            raise SmokeFailure(f"{scene} direct/replay framebuffer pixels differ: {parity}")
+            raise SmokeTestError(f"{scene} direct/replay framebuffer pixels differ: {parity}")
     direct_resize = capture_resize(args, MODES[0])
     if direct_resize is None:
         return SKIP_EXIT_CODE
@@ -161,7 +161,7 @@ def run(args):
     report[LIT_SCENES]["paint_resize"] = resize_report
     report_path.write_text(json.dumps(report, indent=2) + "\n", encoding=LIT_UTF_8)
     if not parity[LIT_PASSED]:
-        raise SmokeFailure(f"paint resize direct/replay framebuffer pixels differ: {parity}")
+        raise SmokeTestError(f"paint resize direct/replay framebuffer pixels differ: {parity}")
     report[LIT_PASSED] = True
     report_path.write_text(json.dumps(report, indent=2) + "\n", encoding=LIT_UTF_8)
     print("UI raster IR: startup, passive, engine-image, and resized framebuffers match within one RGB level", flush=True)
@@ -175,7 +175,7 @@ def main(argv):
     except subprocess.TimeoutExpired as error:
         print(f"FAIL: UI parity capture timed out: {error}", flush=True)
         return 1
-    except (SmokeFailure, OSError, ValueError) as error:
+    except (SmokeTestError, OSError, ValueError) as error:
         print(f"FAIL: {error}", flush=True)
         return 1
 

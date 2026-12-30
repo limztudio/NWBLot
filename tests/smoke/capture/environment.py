@@ -5,7 +5,7 @@ import platform
 from pathlib import Path
 from types import SimpleNamespace
 
-from capture.outcome import SmokeFailure, SmokeSkip
+from capture.outcome import SmokeTestError, SmokePrerequisiteError
 from capture.win32 import require_windows_interactive_desktop
 
 LIT_GPUDBG = "--gpudbg"
@@ -47,7 +47,7 @@ def build_launch_environment(args):
         require_windows_interactive_desktop()
     elif system == LIT_LINUX:
         if not env.get("DISPLAY"):
-            raise SmokeSkip("DISPLAY is not set; X11 window capture is unavailable")
+            raise SmokePrerequisiteError("DISPLAY is not set; X11 window capture is unavailable")
 
         env.setdefault("NWB_LINUX_BACKEND", "x11")
         if args.software_vulkan != LIT_OFF:
@@ -55,7 +55,7 @@ def build_launch_environment(args):
             if lavapipe_icd:
                 env["VK_ICD_FILENAMES"] = str(lavapipe_icd)
             elif args.software_vulkan == LIT_ON:
-                raise SmokeSkip("Mesa lavapipe Vulkan ICD was requested but is not installed")
+                raise SmokePrerequisiteError("Mesa lavapipe Vulkan ICD was requested but is not installed")
 
     if getattr(args, LIT_RESIZE_CLIENT, None):
         validate_resize_environment(env)
@@ -64,7 +64,7 @@ def build_launch_environment(args):
 
 def validate_resize_environment(environment):
     if environment.get(FRAMEBUFFER_CAPTURE_PATH_ENV):
-        raise SmokeFailure("--resize-client cannot run with an application framebuffer capture request")
+        raise SmokeTestError("--resize-client cannot run with an application framebuffer capture request")
     for name in ("NWB_RENDERER_BASELINE_CAPTURE_FREEZE_FRAME", "NWB_M4_PIXEL_CAPTURE_FREEZE_FRAME"):
         value = environment.get(name)
         if value is None:
@@ -72,9 +72,9 @@ def validate_resize_environment(environment):
         try:
             frame = float(value)
         except ValueError as error:
-            raise SmokeFailure(f"--resize-client requires {name} to be unset or a disabled numeric value") from error
+            raise SmokeTestError(f"--resize-client requires {name} to be unset or a disabled numeric value") from error
         if not math.isfinite(frame) or frame >= 1.0:
-            raise SmokeFailure(f"--resize-client cannot run with active or invalid {name}={value!r}")
+            raise SmokeTestError(f"--resize-client cannot run with active or invalid {name}={value!r}")
 
 
 def application_capture_partial_path(output_path):
@@ -90,7 +90,7 @@ def prepare_application_capture_environment(args, base_environment):
     try:
         args.output.parent.mkdir(parents=True, exist_ok=True)
     except OSError as error:
-        raise SmokeFailure(f"failed to create application capture directory '{args.output.parent}': {error}") from error
+        raise SmokeTestError(f"failed to create application capture directory '{args.output.parent}': {error}") from error
 
     partial_path = application_capture_partial_path(args.output)
     for artifact_path in (args.output, partial_path):
@@ -99,7 +99,7 @@ def prepare_application_capture_environment(args, base_environment):
         except FileNotFoundError:
             pass
         except OSError as error:
-            raise SmokeFailure(f"failed to remove stale application capture artifact '{artifact_path}': {error}") from error
+            raise SmokeTestError(f"failed to remove stale application capture artifact '{artifact_path}': {error}") from error
 
     env = base_environment.copy()
     set_application_capture_request(env, args.output, args.application_capture_frame_count)

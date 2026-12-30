@@ -9,7 +9,7 @@ SMOKE_DIRECTORY = str(Path(__file__).resolve().parent.parent)
 if SMOKE_DIRECTORY not in sys.path:
     sys.path.insert(0, SMOKE_DIRECTORY)
 
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 from probe_reference import encoded_marker, linear_channels, linear_rgb_bytes
 
 
@@ -74,15 +74,15 @@ def snapshot_from_patterns(text, state_pattern, display_pattern, skin_pattern, g
     display = tuple(map(float, displays[-1].groups()))
     geometry_values = (value for rectangle in rectangles.values() for value in rectangle)
     if not all(math.isfinite(value) for value in (*display, *geometry_values)) or not all(value > 0.0 for value in display):
-        raise SmokeFailure(f"{fixture} fixture reported invalid geometry or display metrics")
+        raise SmokeTestError(f"{fixture} fixture reported invalid geometry or display metrics")
     if non_negative_extents and any(rectangle[2] < 0.0 or rectangle[3] < 0.0 for rectangle in rectangles.values()):
-        raise SmokeFailure(f"{fixture} fixture reported a negative placement extent")
+        raise SmokeTestError(f"{fixture} fixture reported a negative placement extent")
     if max_value is not None and any(value > max_value for value in (*values, sequence)):
-        raise SmokeFailure(f"{fixture} fixture exceeds its displayed marker schema")
+        raise SmokeTestError(f"{fixture} fixture exceeds its displayed marker schema")
     if max_bit is not None and any(value > max_bit for value in bits):
-        raise SmokeFailure(f"{fixture} fixture exceeds its displayed marker schema")
+        raise SmokeTestError(f"{fixture} fixture exceeds its displayed marker schema")
     if bit_validator is not None and not all(bit_validator(value) for value in bits):
-        raise SmokeFailure(f"{fixture} fixture reported a nonfinite typed value")
+        raise SmokeTestError(f"{fixture} fixture reported a nonfinite typed value")
     return {"sequence": sequence, "skin": skins[-1][1], "values": values, **({"bits": bits} if bit_fields else {}), **dict(zip(fields, values)), **dict(zip(bit_fields, bits)), "logical_extent": display[:2], "scale": display[2:], "rectangles": rectangles}
 
 
@@ -102,7 +102,7 @@ class FrameProbeRecorder:
 
     def sample_rgb(self, x, y, *, radius=1):
         if not radius <= x < self.width - radius or not radius <= y < self.height - radius:
-            raise SmokeFailure(f"{self.fixture} probe falls outside {self.width}x{self.height}: ({x},{y})")
+            raise SmokeTestError(f"{self.fixture} probe falls outside {self.width}x{self.height}: ({x},{y})")
         if radius == 0:
             return self.rows[y][x]
         pixels = [self.rows[py][px] for py in range(y - radius, y + radius + 1) for px in range(x - radius, x + radius + 1)]
@@ -111,7 +111,7 @@ class FrameProbeRecorder:
     def record(self, name, pixel, color, tolerance=MARKER_TOLERANCE, *, radius=0):
         x, y = pixel
         if not radius <= x < self.width - radius or not radius <= y < self.height - radius:
-            raise SmokeFailure(f"{self.fixture} probe '{name}' falls outside {self.width}x{self.height}: ({x},{y})")
+            raise SmokeTestError(f"{self.fixture} probe '{name}' falls outside {self.width}x{self.height}: ({x},{y})")
         observed = self.sample_rgb(x, y, radius=radius)
         error = max(abs(actual - reference) for actual, reference in zip(observed, color))
         result = {LIT_NAME: name, LIT_POSITION: [x, y], LIT_EXPECTED: list(color), LIT_OBSERVED: list(observed), LIT_ERROR: error, LIT_PASSED: error <= tolerance}

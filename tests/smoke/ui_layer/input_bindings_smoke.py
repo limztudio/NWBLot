@@ -10,7 +10,7 @@ from edit_native import KEYS, TEXT_SETTLE_SECONDS
 from edit_probe import model
 from edit_run import EditRun, run
 from smoke_arguments import run_ui_smoke
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 
 LIT_LOWERCASE_W = "w"
 LIT_LOWERCASE_X = "x"
@@ -39,7 +39,7 @@ class InputBindingsRun(EditRun):
             virtual_key = KEYS[name]
             scan_code = int(user32.MapVirtualKeyW(virtual_key, 0))
             if not scan_code or not 0 <= ord(character) <= 0xFFFF:
-                raise SmokeFailure("configured input smoke needs one ordinary native key and UTF16 unit")
+                raise SmokeTestError("configured input smoke needs one ordinary native key and UTF16 unit")
             flags = 1 | (scan_code << 16)
             user32.SendMessageW(self.handle, 0x0100, virtual_key, flags | ((1 << 30) if repeat else 0))
             user32.SendMessageW(self.handle, 0x0101, virtual_key, flags | (1 << 30) | (1 << 31))

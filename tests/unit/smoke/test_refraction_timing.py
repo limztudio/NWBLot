@@ -1,7 +1,7 @@
 import unittest
 
 from benchmark.gpu_scopes import COMPOSITE
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 from refraction.density import wall_frames
 from refraction.density_comparison import (
     BASE_SCOPES,
@@ -30,23 +30,23 @@ class RefractionTimingTests(unittest.TestCase):
         for field in ("scheduling", "baseline_scheduling", "refraction_work_per_frame_ms", "total_effect_work_per_frame_ms"):
             for trial in (baseline, candidate):
                 original = trial.pop(field)
-                with self.subTest(field=field, arm=trial["arm"]), self.assertRaises(SmokeFailure):
+                with self.subTest(field=field, arm=trial["arm"]), self.assertRaises(SmokeTestError):
                     RefractionDensityComparison.comparison([baseline, candidate], 1, "full-frame")
                 trial[field] = original
-        with self.assertRaises(SmokeFailure):
+        with self.assertRaises(SmokeTestError):
             RefractionDensityComparison.comparison([baseline, candidate], 1, "tiled")
 
     def test_missing_durations_and_unexpected_passes_cannot_be_charged_as_zero(self):
         scopes = self.trial("candidate", "tiled")["scopes"]
         for scope in scopes:
-            with self.subTest(scope=scope), self.assertRaises(SmokeFailure):
+            with self.subTest(scope=scope), self.assertRaises(SmokeTestError):
                 work_per_frame({**scopes, scope: {"gpu_samples": 120}}, "tiled")
-        with self.assertRaises(SmokeFailure):
+        with self.assertRaises(SmokeTestError):
             work_per_frame({**scopes, COMPOSITE: scopes["render.deferred_present"]}, "tiled")
-        with self.assertRaises(SmokeFailure):
+        with self.assertRaises(SmokeTestError):
             work_per_frame(scopes, "full-frame")
         for scope in TILE_SCOPES:
-            with self.subTest(scope=scope), self.assertRaises(SmokeFailure):
+            with self.subTest(scope=scope), self.assertRaises(SmokeTestError):
                 work_per_frame({k: v for k, v in scopes.items() if k != scope}, "tiled")
 
     def test_reflection_report_cannot_stand_in_for_missing_refraction_callback(self):

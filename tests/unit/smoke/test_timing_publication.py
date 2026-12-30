@@ -1,7 +1,7 @@
 import unittest
 
 import benchmark.cpu_gpu_timing as timing
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 
 
 class TimingPublicationTests(unittest.TestCase):
@@ -27,12 +27,12 @@ class TimingPublicationTests(unittest.TestCase):
         lines = self.diagnostic()
         _, records, scopes = lines[-1].split()
         lines[-1] = f"complete {int(records) + 1} {scopes}"
-        with self.assertRaisesRegex(SmokeFailure, "exceed the measurement window"):
+        with self.assertRaisesRegex(SmokeTestError, "exceed the measurement window"):
             timing.parse_publications("\n".join(lines), self.measurement)
 
     def test_scope_cannot_publish_twice_in_one_observation(self):
         lines = self.diagnostic()
         index = next(i for i, line in enumerate(lines) if line.startswith("sample 0 0 1 21 "))
         lines[index] = lines[index].replace(" 21 11 ", " 20 10 ")
-        with self.assertRaisesRegex(SmokeFailure, "observation frame did not advance"):
+        with self.assertRaisesRegex(SmokeTestError, "observation frame did not advance"):
             timing.parse_publications("\n".join(lines), self.measurement)

@@ -4,7 +4,7 @@ import sys
 
 from capture.arguments import WindowCaptureArguments
 from capture.frame import WindowFrameCapture
-from capture.outcome import SKIP_EXIT_CODE, STRICT_LOG_FAILURE_MESSAGES, SmokeFailure, SmokeSkip, write_status
+from capture.outcome import SKIP_EXIT_CODE, STRICT_LOG_FAILURE_MESSAGES, SmokeTestError, SmokePrerequisiteError, write_status
 from capture.output_reader import ensure_process_running
 from capture.runtime import create_capture_backend
 from capture.scene_evidence import LIT_FRONT, LIT_SIDE, SurfelCoverageImageEvidence
@@ -44,10 +44,10 @@ def main(argv):
             status = (f"{status}; surfel coverage probe " f"front={probe[LIT_FRONT][0]}/{probe[LIT_FRONT][1]}, " f"side={probe[LIT_SIDE][0]}/{probe[LIT_SIDE][1]}")
         write_status(status)
         return 0
-    except SmokeSkip as exc:
+    except SmokePrerequisiteError as exc:
         write_status(f"SKIP: {exc}")
         return SKIP_EXIT_CODE
-    except SmokeFailure as exc:
+    except SmokeTestError as exc:
         write_status(f"FAIL: {exc}")
         return 1
     finally:

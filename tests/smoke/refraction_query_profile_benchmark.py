@@ -17,7 +17,7 @@ from types import SimpleNamespace
 from benchmark.gpu_load_telemetry import WindowsGpuTelemetry
 from benchmark.sources import runner_source_paths
 from benchmark.volume_identity import file_identity
-from capture.outcome import SmokeFailure, SmokeSkip
+from capture.outcome import SmokeTestError, SmokePrerequisiteError
 from capture.reporting import write_json
 from refraction.density import acquire, fixture_source_digests, freeze
 from refraction.profile_plan import CELLS, RefractionProfilePlan
@@ -74,7 +74,7 @@ def run(args):
         by_key = {cell.key: cell for cell in CELLS}
         for row in plan["sequence"]:
             if freeze(arm) != frozen or runner_identity() != plan["runner_identity"]:
-                raise SmokeFailure("frozen profile renderer or acquisition source changed before trial")
+                raise SmokeTestError("frozen profile renderer or acquisition source changed before trial")
             cell = by_key[row["cell"]]
             print(f"Starting block {row['block'] + 1}/{args.blocks}, position {row['position'] + 1}/4: {cell.key}", flush=True)
             trial = acquire(args, arm, cell, row["block"], row["position"])
@@ -82,25 +82,25 @@ def run(args):
             trials.append(trial)
             write_json(args.output_directory / "trials.json", trials, sort_keys=True, allow_nan=False)
             if freeze(arm) != frozen or runner_identity() != plan["runner_identity"]:
-                raise SmokeFailure("frozen profile renderer or acquisition source changed during trial")
+                raise SmokeTestError("frozen profile renderer or acquisition source changed during trial")
             if not trial["telemetry"]["eligible"]:
-                raise SmokeFailure("profile timing saved but passive GPU telemetry is incomplete")
+                raise SmokeTestError("profile timing saved but passive GPU telemetry is incomplete")
         report = ProfileResultAnalysis.summarize(trials, plan, CELLS)
         write_json(args.output_directory / "report.json", report, sort_keys=True, allow_nan=False)
         print("Completed: " + str(args.output_directory / "report.json"), flush=True)
         return 0
-    except (SmokeFailure, SmokeSkip, OSError, ValueError, subprocess.SubprocessError) as error:
+    except (SmokeTestError, SmokePrerequisiteError, OSError, ValueError, subprocess.SubprocessError) as error:
         write_json(args.output_directory / "failure.json", {"status": "incomplete_profile", "error": str(error), "completed_trials": len(trials), "all_acquired_trials_retained": True}, sort_keys=True, allow_nan=False)
         print("FAIL/INCONCLUSIVE: " + str(error), file=sys.stderr)
-        return 77 if isinstance(error, SmokeSkip) else 1
+        return 77 if isinstance(error, SmokePrerequisiteError) else 1
 
 
 def main(argv=None):
     try:
         return run(parse_args(argv))
-    except (SmokeFailure, SmokeSkip, OSError, ValueError, subprocess.SubprocessError) as error:
+    except (SmokeTestError, SmokePrerequisiteError, OSError, ValueError, subprocess.SubprocessError) as error:
         print("FAIL/INCONCLUSIVE: " + str(error), file=sys.stderr)
-        return 77 if isinstance(error, SmokeSkip) else 1
+        return 77 if isinstance(error, SmokePrerequisiteError) else 1
 
 
 if __name__ == "__main__":

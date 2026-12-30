@@ -9,7 +9,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from capture.outcome import SKIP_EXIT_CODE, SmokeFailure
+from capture.outcome import SKIP_EXIT_CODE, SmokeTestError
 from capture.suite import add_capture_suite_arguments
 from reflection.capture import capture_environment
 from reflection.csg_context_evidence import LIT_CONTEXT_CAPTURES_COMPLETE, ReflectionCsgContextEvidence
@@ -57,7 +57,7 @@ def main(argv):
         if result.returncode == SKIP_EXIT_CODE:
             return SKIP_EXIT_CODE
         if result.returncode:
-            raise SmokeFailure("live CSG context capture failed with exit " + str(result.returncode))
+            raise SmokeTestError("live CSG context capture failed with exit " + str(result.returncode))
         evidence = ReflectionCsgContextEvidence.analyze_evidence(log.read_text(encoding=LIT_UTF_8))
         manifest = {"frame_source": "actual application framebuffer readback", "size": [960, 720], "environment_overrides": {name: environment[name] for name in environment if name.startswith("NWB_")}, "completed_phase_evidence": evidence, LIT_METRICS: None,
             "diagnostic_sampling": "The owning probe samples each fixture frame after public graphics waitForIdle, retaining exact-source latest-only statistics.",
@@ -68,7 +68,7 @@ def main(argv):
         report.write_text(json.dumps(manifest, indent=2) + "\n", encoding=LIT_UTF_8)
         print("PASS: live small/dense/ordinary CSG contexts, exact accepted source frames, packet coverage and image invariance", flush=True)
         return 0
-    except (SmokeFailure, OSError, subprocess.TimeoutExpired) as exc:
+    except (SmokeTestError, OSError, subprocess.TimeoutExpired) as exc:
         print("FAIL: " + str(exc), file=sys.stderr)
         return 1
 

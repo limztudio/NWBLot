@@ -11,7 +11,7 @@ from native_input import NativeInput
 from probe_common import center, text_hash
 from capture.image_codec import Bmp24Codec
 from capture.logs import wait_for_log_message, collect_log_delta
-from capture.outcome import STRICT_LOG_FAILURE_MESSAGES, SmokeFailure, SmokeSkip
+from capture.outcome import STRICT_LOG_FAILURE_MESSAGES, SmokeTestError, SmokePrerequisiteError
 from capture.environment import build_launch_environment
 from capture.runtime import create_capture_backend, launch_logserver, launch_testbed, shutdown_logserver_and_collect
 from capture.output_reader import ensure_process_running, require_normal_process_exit
@@ -39,7 +39,7 @@ class FixtureLaunch:
 
 def prepare_fixture_launch(args, fixture, *, build_launch_environment, build_fixture_environment, create_capture_backend, environment_kwargs=None, extra_env=None):
     if not args.executable.is_file():
-        raise SmokeFailure(f"executable does not exist: {args.executable}")
+        raise SmokeTestError(f"executable does not exist: {args.executable}")
     args.output_directory.mkdir(parents=True, exist_ok=True)
     options = {"force_x11": True}
     if environment_kwargs is not None:
@@ -83,7 +83,7 @@ class UiFixtureRunBase:
     def rectangle_point(self, name, *, error_label=None):
         rectangle = self.snapshot["rectangles"][name]
         if error_label and (rectangle[2] <= 0.0 or rectangle[3] <= 0.0):
-            raise SmokeFailure(f"{error_label} '{name}'")
+            raise SmokeTestError(f"{error_label} '{name}'")
         return self.point(*center(rectangle))
 
     def click(self, name, *, error_label=None):
@@ -123,7 +123,7 @@ class UiFixtureRunBase:
                 time.sleep(CHECKPOINT_POLL_SECONDS)
                 continue
             if snapshot["logical_extent"][0] < minimum_extent[0] or snapshot["logical_extent"][1] < minimum_extent[1]:
-                raise SmokeSkip(minimum_extent_message)
+                raise SmokePrerequisiteError(minimum_extent_message)
             if before_capture is not None and not before_capture(snapshot, report, stage_deadline):
                 time.sleep(CHECKPOINT_POLL_SECONDS)
                 continue
@@ -144,8 +144,8 @@ class UiFixtureRunBase:
         if failure_extras:
             self.failure_report = {"stage": name, "capture": str(path), "native_window": self.native.observe_window(), "observation": report}
             self.write_report(False)
-            raise SmokeFailure(f"{failure_label} displayed-state gate '{name}' failed: {self.failure_report}")
-        raise SmokeFailure(f"{failure_label} displayed-state gate '{name}' failed: {report}")
+            raise SmokeTestError(f"{failure_label} displayed-state gate '{name}' failed: {self.failure_report}")
+        raise SmokeTestError(f"{failure_label} displayed-state gate '{name}' failed: {report}")
 
     def require_clipboard(self, text, *, process_label, failure_message, normalize_windows_newlines=False):
         expected = text.replace("\n", "\r\n") if (normalize_windows_newlines and self.native.windows) else text
@@ -161,7 +161,7 @@ class UiFixtureRunBase:
         self.failure_report = {"stage": self.stages[-1]["stage"], "os_clipboard": {"expected": expected, "observed_bytes": len(observed.encode("utf-8")) if observed is not None else None,
             "observed_hash": text_hash(observed) if observed is not None else None, "passed": False}}
         self.write_report(False)
-        raise SmokeFailure(f"{failure_message}: {self.failure_report}")
+        raise SmokeTestError(f"{failure_message}: {self.failure_report}")
 
 
 def run_ui_fixture(args, *, fixture, display_marker, driver_type, log_name, label, window_label=None, process_label=None, missing_window_message=None, raw_windows=False, restore_pointer=False,
@@ -179,7 +179,7 @@ def run_ui_fixture(args, *, fixture, display_marker, driver_type, log_name, labe
         admit_fixture_processes(args, launch, launch_logserver=launch_logserver, launch_testbed=launch_testbed)
         if not launch.handle:
             ensure_process_running(launch.application, f"before the {window_name} fixture appeared")
-            raise SmokeFailure(missing_window_message or f"custom {process_name} fixture did not appear")
+            raise SmokeTestError(missing_window_message or f"custom {process_name} fixture did not appear")
         if raw_windows and platform.system() == "Windows":
             launch.backend.prepare_raw_client_window(launch.handle)
         else:

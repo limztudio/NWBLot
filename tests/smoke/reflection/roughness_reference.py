@@ -1,6 +1,6 @@
 import math
 
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 from reflection.image_analysis import ReflectionImageAnalysis, decode_radiance
 from reflection.roughness_oracle import GRID_SIZE, ReflectionRoughnessOracle
 
@@ -29,7 +29,7 @@ def frame_grid(frame, camera_x=0.0):
             for x in range(left, right):
                 pixel = rows[y][x]
                 if any(channel >= 255 for channel in pixel):
-                    raise SmokeFailure("rough reflection contains clipped pixels")
+                    raise SmokeTestError("rough reflection contains clipped pixels")
                 linear = [DECODED_RADIANCE[channel] for channel in pixel]
                 maximum = max(maximum, *linear)
                 for color in range(3):
@@ -37,7 +37,7 @@ def frame_grid(frame, camera_x=0.0):
         values.append((totals[0] / count, totals[1] / count))
         blue_sum += totals[2]
     if maximum > 1.04:
-        raise SmokeFailure("rough reflection exceeded the unit-radiance single-scatter energy bound")
+        raise SmokeTestError("rough reflection exceeded the unit-radiance single-scatter energy bound")
     return cells, values, maximum, blue_sum
 
 
@@ -45,7 +45,7 @@ def weighted_shape(cells, values, color):
     weights = [value[color] * (cell[2] - cell[0]) * (cell[3] - cell[1]) for cell, value in zip(cells, values)]
     total = sum(weights)
     if total <= 0.0:
-        raise SmokeFailure("rough reflection lost a colored emitter")
+        raise SmokeTestError("rough reflection lost a colored emitter")
     centers = [((left + right) * 0.5, (top + bottom) * 0.5) for left, top, right, bottom in cells]
     cx = sum(weight * center[0] for weight, center in zip(weights, centers)) / total
     cy = sum(weight * center[1] for weight, center in zip(weights, centers)) / total
@@ -60,27 +60,27 @@ def analyze_roughness(frame, roughness, error_limit=0.30, camera_x=0.0):
     reference_energy = sum(sum(value) for value in expected)
     normalized_error = sum(abs(a - b) for left, right in zip(actual, expected) for a, b in zip(left, right)) / reference_energy
     if normalized_error > error_limit:
-        raise SmokeFailure(f"rough reflection differs from the independent GGX area reference ({normalized_error:.4f})")
+        raise SmokeTestError(f"rough reflection differs from the independent GGX area reference ({normalized_error:.4f})")
     result = {"roughness": roughness, "normalized_reference_error": normalized_error, LIT_MAXIMUM_LINEAR_RADIANCE: maximum}
     for color, label in ((0, LIT_RED), (1, LIT_GREEN)):
         measured = weighted_shape(cells, actual, color)
         predicted = weighted_shape(cells, expected, color)
         ratio = measured[LIT_ENERGY] / predicted[LIT_ENERGY]
         if not 0.8 <= ratio <= 1.2:
-            raise SmokeFailure(f"{label} rough reflection has incorrect integrated radiance ({ratio:.3f} of reference)")
+            raise SmokeTestError(f"{label} rough reflection has incorrect integrated radiance ({ratio:.3f} of reference)")
         if math.dist(measured[LIT_CENTROID], predicted[LIT_CENTROID]) > max(6.0, height * 0.015):
-            raise SmokeFailure(f"{label} rough reflection moved away from its predicted GGX position")
+            raise SmokeTestError(f"{label} rough reflection moved away from its predicted GGX position")
         if abs(measured[LIT_SPREAD] - predicted[LIT_SPREAD]) > max(width / GRID_SIZE[0], predicted[LIT_SPREAD] * 0.25):
-            raise SmokeFailure(f"{label} rough reflection has the wrong GGX spread")
+            raise SmokeTestError(f"{label} rough reflection has the wrong GGX spread")
         result[label] = {LIT_MEASURED: measured, "predicted": predicted, "energy_ratio": ratio}
     if blue_sum > 0.01 * sum(result[color][LIT_MEASURED][LIT_ENERGY] for color in (LIT_RED, LIT_GREEN)):
-        raise SmokeFailure("rough reflection imported color absent from the authored emitters")
+        raise SmokeTestError("rough reflection imported color absent from the authored emitters")
     return result
 
 
 def analyze_furnace(frame, roughness):
     if roughness not in (0.0, 1.0):
-        raise SmokeFailure("closed-form furnace oracle only supports roughness zero or one")
+        raise SmokeTestError("closed-form furnace oracle only supports roughness zero or one")
     width, height, rows = ReflectionImageAnalysis.validate_frame(frame)
     cells, actual, maximum, _ = frame_grid(frame)
     errors = []
@@ -93,5 +93,5 @@ def analyze_furnace(frame, roughness):
         errors.extend(abs(channel - expected) for channel in (*value, blue))
     mean_error = sum(errors) / len(errors)
     if mean_error > 0.04:
-        raise SmokeFailure(f"white-furnace reflection violates the analytic single-scatter albedo ({mean_error:.4f})")
+        raise SmokeTestError(f"white-furnace reflection violates the analytic single-scatter albedo ({mean_error:.4f})")
     return {"mean_linear_albedo_error": mean_error, LIT_MAXIMUM_LINEAR_RADIANCE: maximum}

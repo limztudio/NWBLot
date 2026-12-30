@@ -4,7 +4,7 @@ import hashlib
 
 from capture_reference import analyze_frame
 from texture_image_probe import observe_texture_image, snapshot_from_logs
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 
 LIT_PASSED = "passed"
 LIT_EXTENT = "extent"
@@ -21,22 +21,22 @@ def observe_scene(name, frame, log_text):
         width, height, rows = frame
         maximum = max(channel for row in rows for pixel in row for channel in pixel)
         if maximum > 2:
-            raise SmokeFailure(f"startup UI framebuffer contains nonblack pixels (maximum channel {maximum})")
+            raise SmokeTestError(f"startup UI framebuffer contains nonblack pixels (maximum channel {maximum})")
         return {LIT_PASSED: True, LIT_EXTENT: [width, height], "maximum_rgb_channel": maximum}
     if name == "paint":
         report = analyze_frame(frame)
         if not report[LIT_PASSED]:
-            raise SmokeFailure("passive UI paint pixel oracle rejected the captured frame")
+            raise SmokeTestError("passive UI paint pixel oracle rejected the captured frame")
         return report
     if name == "texture_image":
         snapshot = snapshot_from_logs(log_text)
         if snapshot is None:
-            raise SmokeFailure("texture image snapshot was absent from the capture log")
+            raise SmokeTestError("texture image snapshot was absent from the capture log")
         report = observe_texture_image(frame, snapshot, IMAGE_INITIAL_STATE, skin="alternate")
         if not report[LIT_PASSED]:
-            raise SmokeFailure("engine texture image pixel oracle rejected the captured frame")
+            raise SmokeTestError("engine texture image pixel oracle rejected the captured frame")
         return report
-    raise SmokeFailure(f"unknown UI parity scene: {name}")
+    raise SmokeTestError(f"unknown UI parity scene: {name}")
 
 
 def _digest_rows(rows):

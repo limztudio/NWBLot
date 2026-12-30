@@ -2,7 +2,7 @@ import ctypes
 
 from capture.image import write_capture_rows
 from capture.image_codec import NativePixelCodec
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 
 LIT_LITTLE = "little"
 LIT_BIG = "big"
@@ -26,10 +26,10 @@ class X11DrawablePixels:
     def sample(self, window, x, y, width, height):
         image = self.x11.XGetImage(self.display, window, x, y, width, height, ctypes.c_ulong(-1).value, self.Z_PIXMAP)
         if not image:
-            raise SmokeFailure(f"XGetImage failed for window 0x{window:x}")
+            raise SmokeTestError(f"XGetImage failed for window 0x{window:x}")
         try:
             if image.contents.bits_per_pixel not in (16, 24, 32) or not image.contents.data:
-                raise SmokeFailure("X11 pixel sample has unsupported or missing image data")
+                raise SmokeTestError("X11 pixel sample has unsupported or missing image data")
             byte_order = LIT_LITTLE if image.contents.byte_order == self.LSB_FIRST else LIT_BIG
             return NativePixelCodec.ximage_rgb_rows(image.contents, byte_order)
         finally:
@@ -38,7 +38,7 @@ class X11DrawablePixels:
     def capture(self, drawable, output_handle, x, y, width, height, output_path):
         image = self.x11.XGetImage(self.display, drawable, x, y, width, height, ctypes.c_ulong(-1).value, self.Z_PIXMAP,)
         if not image:
-            raise SmokeFailure(f"XGetImage failed for drawable 0x{drawable:x}")
+            raise SmokeTestError(f"XGetImage failed for drawable 0x{drawable:x}")
 
         try:
             return self.write_ximage_bmp(output_handle, image.contents, output_path)
@@ -48,9 +48,9 @@ class X11DrawablePixels:
     def write_ximage_bmp(self, output_handle, image, output_path):
         bytes_per_pixel = (image.bits_per_pixel + 7) // 8
         if bytes_per_pixel not in (2, 3, 4):
-            raise SmokeFailure(f"unsupported XImage pixel size: {image.bits_per_pixel} bits")
+            raise SmokeTestError(f"unsupported XImage pixel size: {image.bits_per_pixel} bits")
         if not image.data:
-            raise SmokeFailure(f"XImage for drawable 0x{output_handle:x} has no pixel data")
+            raise SmokeTestError(f"XImage for drawable 0x{output_handle:x} has no pixel data")
 
         byte_order = LIT_LITTLE if image.byte_order == self.LSB_FIRST else LIT_BIG
         rows = NativePixelCodec.ximage_rgb_rows(image, byte_order)

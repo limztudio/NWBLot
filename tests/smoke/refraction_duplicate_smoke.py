@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from capture.image_codec import Bmp24Codec
-from capture.outcome import SKIP_EXIT_CODE, SmokeFailure
+from capture.outcome import SKIP_EXIT_CODE, SmokeTestError
 from refraction.gallery import CASES, COMMON_LIMIT, VARIANT_LABELS, capture, parse_selection
 from refraction.gallery_publisher import RefractionGalleryPublisher
 
@@ -49,15 +49,15 @@ MINIMUM_DISTINCT_PIXELS = 64
 
 def pixel_difference(reference, output):
     if reference[:2] != output[:2]:
-        raise SmokeFailure("duplicate comparison framebuffer dimensions differ")
+        raise SmokeTestError("duplicate comparison framebuffer dimensions differ")
     width, height, before_rows = reference
     after_rows = output[2]
     if width <= 0 or height <= 0 or len(before_rows) != height or len(after_rows) != height:
-        raise SmokeFailure("duplicate comparison framebuffer is malformed")
+        raise SmokeTestError("duplicate comparison framebuffer is malformed")
     changed = total = maximum = 0
     for before_row, after_row in zip(before_rows, after_rows):
         if len(before_row) != width or len(after_row) != width:
-            raise SmokeFailure("duplicate comparison framebuffer row is malformed")
+            raise SmokeTestError("duplicate comparison framebuffer row is malformed")
         for before, after in zip(before_row, after_row):
             deltas = tuple(abs(a - b) for a, b in zip(before, after))
             largest = max(deltas)
@@ -70,14 +70,14 @@ def pixel_difference(reference, output):
 def require_match(reference, output, label):
     metrics = pixel_difference(reference, output)
     if metrics[LIT_MAXIMUM_CHANNEL_DIFFERENCE] > MAXIMUM_CHANNEL_ERROR or metrics[LIT_MEAN_ABSOLUTE_RGB_DIFFERENCE] > MAXIMUM_MEAN_ERROR:
-        raise SmokeFailure(f"{label}: duplicate does not match its selected single volume: {json.dumps(metrics)}")
+        raise SmokeTestError(f"{label}: duplicate does not match its selected single volume: {json.dumps(metrics)}")
     return metrics
 
 
 def require_distinct(reference, output, label):
     metrics = pixel_difference(reference, output)
     if metrics[LIT_PIXELS_OVER_CHANNEL_TOLERANCE] < MINIMUM_DISTINCT_PIXELS:
-        raise SmokeFailure(f"{label}: control is not distinguishable in at least {MINIMUM_DISTINCT_PIXELS} pixels: {json.dumps(metrics)}")
+        raise SmokeTestError(f"{label}: control is not distinguishable in at least {MINIMUM_DISTINCT_PIXELS} pixels: {json.dumps(metrics)}")
     return metrics
 
 
@@ -151,7 +151,7 @@ def main(argv):
         (args.output_directory / "duplicate_comparisons.json").write_text(json.dumps(report, indent=2) + "\n", encoding=LIT_UTF_8)
         print(f"PASS: {len(results)} duplicate/control comparisons; gallery: {args.output_directory / 'gallery.html'}", flush=True)
         return 0
-    except (OSError, SmokeFailure, subprocess.TimeoutExpired) as exc:
+    except (OSError, SmokeTestError, subprocess.TimeoutExpired) as exc:
         print(f"FAIL: {exc}", file=sys.stderr)
         return 1
 

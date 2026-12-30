@@ -1,7 +1,7 @@
 import json
 
 from capture.image_regions import ImageRegions
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 
 LIT_LINE_FEED = "\n"
 GLASS_REGION = (0.39, 0.38, 0.61, 0.58)
@@ -17,10 +17,10 @@ def red_foreground(pixel):
 def compare_refraction_frames(reference, refracted):
     width, height, baseline = reference
     if (width, height) != refracted[:2]:
-        raise SmokeFailure("refraction captures have different dimensions")
+        raise SmokeTestError("refraction captures have different dimensions")
     output = refracted[2]
     if width < 320 or height < 240:
-        raise SmokeFailure("refraction capture is too small to resolve stripe displacement")
+        raise SmokeTestError("refraction capture is too small to resolve stripe displacement")
 
     glass_count = 0
     dark_to_light = 0
@@ -61,5 +61,5 @@ def compare_refraction_frames(reference, refracted):
     elif foreground_retained < foreground_before * 0.97 or foreground_added > foreground_before * 0.03:
         failures.append("foreground AVBOIT panel moved, disappeared, or bent through the glass")
     if failures:
-        raise SmokeFailure("; ".join(failures) + LIT_LINE_FEED + json.dumps(metrics, indent=2))
+        raise SmokeTestError("; ".join(failures) + LIT_LINE_FEED + json.dumps(metrics, indent=2))
     return metrics

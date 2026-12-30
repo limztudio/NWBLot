@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 
 from probe_common import FrameProbeRecorder, center, compile_smoke_patterns, snapshot_from_patterns
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 from probe_reference import compose, linear_rgb_bytes, sampled_region, sampled_tile
 
 LIT_BUILDER_SOURCE = "builder_source"
@@ -70,7 +70,7 @@ def snapshot_from_logs(text):
         return None
     generations = tuple(map(int, sources[-1].groups()[1:4]))
     if not all(generations) or generations[0] == generations[1]:
-        raise SmokeFailure("independent concrete sources must have distinct nonzero generations")
+        raise SmokeTestError("independent concrete sources must have distinct nonzero generations")
     snapshot[LIT_GENERATIONS] = generations
     snapshot[LIT_SAME_IDENTITY] = int(sources[-1][5])
     return snapshot

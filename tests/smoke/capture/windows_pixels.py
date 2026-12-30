@@ -2,7 +2,7 @@ import ctypes
 
 from capture.image import write_capture_rows
 from capture.image_codec import NativePixelCodec
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 
 
 class WinBitmapInfoHeader(ctypes.Structure):
@@ -51,11 +51,11 @@ class WindowsScreenPixels:
         width = rect.right - rect.left
         height = rect.bottom - rect.top
         if width <= 0 or height <= 0:
-            raise SmokeFailure(f"HWND 0x{hwnd:x} has invalid size {width}x{height}")
+            raise SmokeTestError(f"HWND 0x{hwnd:x} has invalid size {width}x{height}")
 
         screen_dc = self.user32.GetDC(None)
         if not screen_dc:
-            raise SmokeFailure(f"GetDC failed while capturing HWND 0x{hwnd:x}")
+            raise SmokeTestError(f"GetDC failed while capturing HWND 0x{hwnd:x}")
 
         mem_dc = None
         bitmap = None
@@ -63,18 +63,18 @@ class WindowsScreenPixels:
         try:
             mem_dc = self.gdi32.CreateCompatibleDC(screen_dc)
             if not mem_dc:
-                raise SmokeFailure(f"CreateCompatibleDC failed while capturing HWND 0x{hwnd:x}")
+                raise SmokeTestError(f"CreateCompatibleDC failed while capturing HWND 0x{hwnd:x}")
 
             bitmap = self.gdi32.CreateCompatibleBitmap(screen_dc, width, height)
             if not bitmap:
-                raise SmokeFailure(f"CreateCompatibleBitmap failed while capturing HWND 0x{hwnd:x}")
+                raise SmokeTestError(f"CreateCompatibleBitmap failed while capturing HWND 0x{hwnd:x}")
 
             old_object = self.gdi32.SelectObject(mem_dc, bitmap)
             if not old_object:
-                raise SmokeFailure(f"SelectObject failed while capturing HWND 0x{hwnd:x}")
+                raise SmokeTestError(f"SelectObject failed while capturing HWND 0x{hwnd:x}")
 
             if not self.gdi32.BitBlt(mem_dc, 0, 0, width, height, screen_dc, rect.left, rect.top, self.SRCCOPY):
-                raise SmokeFailure(f"BitBlt failed for HWND 0x{hwnd:x}")
+                raise SmokeTestError(f"BitBlt failed for HWND 0x{hwnd:x}")
 
             bitmap_info = self.BITMAPINFO()
             bitmap_info.bmiHeader.biSize = ctypes.sizeof(self.BITMAPINFOHEADER)
@@ -85,7 +85,7 @@ class WindowsScreenPixels:
             bitmap_info.bmiHeader.biCompression = 0
             buffer = (ctypes.c_ubyte * (width * height * 4))()
             if self.gdi32.GetDIBits(mem_dc, bitmap, 0, height, buffer, ctypes.byref(bitmap_info), self.DIB_RGB_COLORS) == 0:
-                raise SmokeFailure(f"GetDIBits failed for HWND 0x{hwnd:x}")
+                raise SmokeTestError(f"GetDIBits failed for HWND 0x{hwnd:x}")
 
             return write_capture_rows(hwnd, width, height, NativePixelCodec.bgra_rgb_rows(buffer, width, height), output_path)
         finally:
@@ -101,7 +101,7 @@ class WindowsScreenPixels:
     def sample(self, hwnd, rect, x, y, width, height):
         screen_dc = self.user32.GetDC(None)
         if not screen_dc:
-            raise SmokeFailure(f"GetDC failed while sampling HWND 0x{hwnd:x}")
+            raise SmokeTestError(f"GetDC failed while sampling HWND 0x{hwnd:x}")
         try:
             rows = []
             for row in range(height):
@@ -109,7 +109,7 @@ class WindowsScreenPixels:
                 for column in range(width):
                     color = self.gdi32.GetPixel(screen_dc, rect.left + x + column, rect.top + y + row)
                     if color == 0xFFFFFFFF:
-                        raise SmokeFailure(f"GetPixel failed while sampling HWND 0x{hwnd:x}")
+                        raise SmokeTestError(f"GetPixel failed while sampling HWND 0x{hwnd:x}")
                     pixels.append((color & 0xFF, (color >> 8) & 0xFF, (color >> 16) & 0xFF))
                 rows.append(pixels)
             return rows

@@ -3,7 +3,7 @@ import statistics
 from array import array
 
 from capture.image_codec import Bmp24Codec
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 from csg.gi_temporal_contract import (
     ANIMATED_INTERIOR_REGIONS,
     CAP_STATE_PROBES,
@@ -89,7 +89,7 @@ class CsgTemporalAnalysis:
     def decode_diagnostic(rgb, view):
         display_linear = [value / 255 / 12.92 if value / 255 <= .04045 else ((value / 255 + .055) / 1.055) ** 2.4 for value in rgb]
         if any(value >= 1 for value in display_linear):
-            raise SmokeFailure("diagnostic color cannot invert saturated Reinhard presentation")
+            raise SmokeTestError("diagnostic color cannot invert saturated Reinhard presentation")
         encoded = [.65 * value / (1 - value) for value in display_linear]
         if view in STATE_CHANNELS:
             return encoded
@@ -116,10 +116,10 @@ class CsgTemporalAnalysis:
         for index, frame in captured:
             path = CsgTemporalAnalysis.sample_path(directory, index)
             if path.with_name(path.name + LIT_PARTIAL_SUFFIX).exists():
-                raise SmokeFailure("temporal series left an incomplete capture")
+                raise SmokeTestError("temporal series left an incomplete capture")
             width, height, rows = Bmp24Codec.read_bmp_24_rows(path)
             if (width, height) != EXPECTED_EXTENT:
-                raise SmokeFailure("temporal series must retain the actual 1280x900 framebuffer")
+                raise SmokeTestError("temporal series must retain the actual 1280x900 framebuffer")
             for name, (center_x, center_y, half_width, half_height) in region_bounds.items():
                 samples = array("B")
                 for y in range(center_y - half_height, center_y + half_height, 2):

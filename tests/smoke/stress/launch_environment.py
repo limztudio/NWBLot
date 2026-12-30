@@ -1,6 +1,6 @@
 import platform
 
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 
 LIT_ENABLED_FLAG = "1"
 LIT_NWB = "NWB_"
@@ -13,7 +13,7 @@ class StressLaunchEnvironment:
     def launch_environment(base, args, output):
         for key in ("VK_INSTANCE_LAYERS", "VK_LOADER_LAYERS_ENABLE"):
             if base.get(key, "").strip():
-                raise SmokeFailure(f"unrequested Vulkan layer override: {key}")
+                raise SmokeTestError(f"unrequested Vulkan layer override: {key}")
         result = {key: value for key, value in base.items() if not key.startswith(LIT_NWB)}
         if platform.system() == "Linux":
             result["NWB_LINUX_BACKEND"] = "x11"

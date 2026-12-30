@@ -17,7 +17,7 @@ from benchmark.benchmark_identity import Arm, RendererBenchmarkIdentity
 from benchmark.volume_identity import file_identity
 from benchmark.workload_registry import RendererWorkloadRegistry, configure_environment
 from capture.image_codec import Bmp24Codec
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 from capture.reporting import write_json
 from capture.suite import (
     run_window_capture_subprocess,
@@ -92,7 +92,7 @@ def main(argv=None):
     try:
         validate_output_path(output, (args.executable.parent, args.runtime, args.source_manifest.parent, args.logserver_executable.parent, Path(__file__).resolve().parent))
         if not args.logserver_executable.is_file():
-            raise SmokeFailure("explicit logserver executable is missing")
+            raise SmokeTestError("explicit logserver executable is missing")
         identity = RendererBenchmarkIdentity.freeze_arm(arm)
         logger_binaries = RendererBenchmarkIdentity.binary_identity(args.logserver_executable)
         output.mkdir(parents=True, exist_ok=False)
@@ -104,7 +104,7 @@ def main(argv=None):
         for preset in PRESETS:
             for enabled in (True, False):
                 if RendererBenchmarkIdentity.freeze_arm(arm) != identity or RendererBenchmarkIdentity.binary_identity(args.logserver_executable) != logger_binaries:
-                    raise SmokeFailure(LIT_FROZEN_CAUSTIC_DEPENDENCY_CHANGED)
+                    raise SmokeTestError(LIT_FROZEN_CAUSTIC_DEPENDENCY_CHANGED)
                 key = preset + (LIT_ON_SUFFIX if enabled else LIT_OFF_SUFFIX)
                 image = output / (key + ".bmp")
                 workload = RendererWorkloadRegistry.workloads()["caustic-" + preset]
@@ -116,14 +116,14 @@ def main(argv=None):
                 print("Qualifying actual caustic footprint: " + key, flush=True)
                 run_window_capture_subprocess(command, env=env, timeout=args.timeout, failure_message=key + " actual capture failed: {code}", allow_skip=False)
                 if RendererBenchmarkIdentity.freeze_arm(arm) != identity or RendererBenchmarkIdentity.binary_identity(args.logserver_executable) != logger_binaries:
-                    raise SmokeFailure(LIT_FROZEN_CAUSTIC_DEPENDENCY_CHANGED)
+                    raise SmokeTestError(LIT_FROZEN_CAUSTIC_DEPENDENCY_CHANGED)
                 log = image.with_suffix(LIT_LOG_EXTENSION)
                 text = log.read_text(encoding=LIT_UTF_8)
                 validate_gpu_debug(text, args.application_arg)
                 runtime = CausticWorkload(WIDTH, HEIGHT).validate_log(text, settings, capture=True)
                 frames[key] = Bmp24Codec.read_bmp_24_rows(image)
                 if frames[key][:2] != (WIDTH, HEIGHT):
-                    raise SmokeFailure("actual caustic framebuffer has the wrong native extent")
+                    raise SmokeTestError("actual caustic framebuffer has the wrong native extent")
                 report[LIT_CAPTURES][key] = {LIT_SETTINGS: settings, LIT_RUNTIME: runtime, LIT_COMMAND: command, LIT_IMAGE: {LIT_PATH: image.name, LIT_IDENTITY: file_identity(image)}, LIT_LOG_KEY: {LIT_PATH: log.name, LIT_IDENTITY: file_identity(log)}}
                 write_json(output / "captures.json", report[LIT_CAPTURES], sort_keys=True, allow_nan=False)
         analysis = CausticFootprint(POLICY, PRESETS)
@@ -133,7 +133,7 @@ def main(argv=None):
         write_json(output / "qualification.json", report, sort_keys=True, allow_nan=False)
         print("PASS: actual populated/sparse visible receiver footprints qualified", flush=True)
         return 0
-    except (SmokeFailure, OSError, ValueError, subprocess.SubprocessError) as error:
+    except (SmokeTestError, OSError, ValueError, subprocess.SubprocessError) as error:
         if owns_output:
             try:
                 write_json(output / "failure.json", {"error": str(error)}, sort_keys=True, allow_nan=False)

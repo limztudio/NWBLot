@@ -2,7 +2,7 @@ import ctypes
 import time
 
 from capture.image_codec import Bmp24Codec
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 from capture.output_reader import ensure_process_running
 from capture.win32 import WinRect
 
@@ -50,13 +50,13 @@ class LoggerWindowEvidence:
         fixture_pid = ctypes.c_uint32()
         thread_id = user32.GetWindowThreadProcessId(handle, ctypes.byref(fixture_pid))
         if not thread_id or not user32.GetGUIThreadInfo(thread_id, ctypes.byref(info)):
-            raise SmokeFailure(f"GetGUIThreadInfo failed for logger thread {thread_id}: {ctypes.get_last_error()}")
+            raise SmokeTestError(f"GetGUIThreadInfo failed for logger thread {thread_id}: {ctypes.get_last_error()}")
         foreground = user32.GetForegroundWindow()
         if foreground != handle or info.active != handle:
             foreground_pid = ctypes.c_uint32()
             if foreground:
                 user32.GetWindowThreadProcessId(foreground, ctypes.byref(foreground_pid))
-            raise SmokeFailure(f"logger window is not foreground and active: fixture={handle:#x} pid={fixture_pid.value}, " f"foreground={foreground!r} pid={foreground_pid.value}, active={info.active!r}, focus={info.focus!r}")
+            raise SmokeTestError(f"logger window is not foreground and active: fixture={handle:#x} pid={fixture_pid.value}, " f"foreground={foreground!r} pid={foreground_pid.value}, active={info.active!r}, focus={info.focus!r}")
 
     @staticmethod
     def sample_idle_cpu(process, backend, handle):
@@ -69,12 +69,12 @@ class LoggerWindowEvidence:
         kernel32.GetProcessTimes.restype = ctypes.c_int
         process_handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, process.pid)
         if not process_handle:
-            raise SmokeFailure(f"OpenProcess failed: {ctypes.get_last_error()}")
+            raise SmokeTestError(f"OpenProcess failed: {ctypes.get_last_error()}")
 
         def read_times():
             creation, exit_time, kernel, user = (FileTime() for _ in range(4))
             if not kernel32.GetProcessTimes(process_handle, ctypes.byref(creation), ctypes.byref(exit_time), ctypes.byref(kernel), ctypes.byref(user),):
-                raise SmokeFailure(f"GetProcessTimes failed: {ctypes.get_last_error()}")
+                raise SmokeTestError(f"GetProcessTimes failed: {ctypes.get_last_error()}")
             return ((kernel.high << 32) | kernel.low), ((user.high << 32) | user.low)
 
         try:
@@ -95,19 +95,19 @@ class LoggerWindowEvidence:
             return { "wall_seconds": wall_seconds, "kernel_cpu_seconds": kernel_seconds, "user_cpu_seconds": user_seconds, LIT_SINGLE_CORE_CPU_FRACTION: (kernel_seconds + user_seconds) / wall_seconds, "foreground_active_checks": foreground_checks, }
         finally:
             if not kernel32.CloseHandle(process_handle):
-                raise SmokeFailure(f"CloseHandle failed: {ctypes.get_last_error()}")
+                raise SmokeTestError(f"CloseHandle failed: {ctypes.get_last_error()}")
 
     @staticmethod
     def query_log_list(backend, handle, message, index=0, address=0):
         list_handle = backend.user32.GetDlgItem(handle, 1)
         if not list_handle or not backend.user32.IsWindowVisible(list_handle):
-            raise SmokeFailure("logger message list is not visible")
+            raise SmokeTestError("logger message list is not visible")
         result = ctypes.c_size_t()
         if not backend.user32.SendMessageTimeoutW(list_handle, message, index, address, SMTO_ABORTIFHUNG, LIT_WINDOW_MESSAGE_TIMEOUT_MS, ctypes.byref(result),):
-            raise SmokeFailure(f"logger message list did not answer query 0x{message:x}")
+            raise SmokeTestError(f"logger message list did not answer query 0x{message:x}")
         value = ctypes.c_ssize_t(result.value).value
         if value < 0:
-            raise SmokeFailure(f"logger message list query 0x{message:x} failed")
+            raise SmokeTestError(f"logger message list query 0x{message:x} failed")
         return value
 
     @staticmethod
@@ -118,25 +118,25 @@ class LoggerWindowEvidence:
             if LoggerWindowEvidence.query_log_list(backend, handle, LB_GETCOUNT) >= minimum_rows:
                 return
             time.sleep(LIT_LOG_ROW_POLL_SECONDS)
-        raise SmokeFailure(f"HTTP log reached the file but fewer than {minimum_rows} rows are displayed")
+        raise SmokeTestError(f"HTTP log reached the file but fewer than {minimum_rows} rows are displayed")
 
     @staticmethod
     def capture_visible_messages(backend, handle, output, minimum_rows=1):
         capture = backend.capture_client_window(handle, output)
         width, height, rows = Bmp24Codec.read_bmp_24_rows(output)
         if (width, height) != (capture.width, capture.height):
-            raise SmokeFailure("saved logger capture dimensions changed")
+            raise SmokeTestError("saved logger capture dimensions changed")
         count = LoggerWindowEvidence.query_log_list(backend, handle, LB_GETCOUNT)
         if count < minimum_rows:
-            raise SmokeFailure(f"logger displays {count} rows; expected at least {minimum_rows}")
+            raise SmokeTestError(f"logger displays {count} rows; expected at least {minimum_rows}")
         visible_rows = []
         for index in range(count):
             rect = WinRect()
             LoggerWindowEvidence.query_log_list(backend, handle, LB_GETITEMRECT, index, ctypes.addressof(rect))
             if rect.left < 0 or rect.top < 0 or rect.right > capture.width or rect.bottom > capture.height:
-                raise SmokeFailure("log rows are outside the captured client area")
+                raise SmokeTestError("log rows are outside the captured client area")
             dark_pixels = sum(max(pixel) < 180 for row in rows[rect.top:rect.bottom] for pixel in row[max(1, rect.left):max(1, rect.right - 1)])
             if dark_pixels < 20:
-                raise SmokeFailure(f"logger row {index} has no visible log text ({dark_pixels} dark pixels)")
+                raise SmokeTestError(f"logger row {index} has no visible log text ({dark_pixels} dark pixels)")
             visible_rows.append({"index": index, "text_pixels": dark_pixels, "rect": [rect.left, rect.top, rect.right, rect.bottom]})
         return {"path": str(output), "width": capture.width, "height": capture.height, "visible_log_rows": visible_rows}

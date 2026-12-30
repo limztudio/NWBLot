@@ -1,6 +1,6 @@
 import os
 
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 
 LIT_TESTBED = "testbed"
 LIT_RB = "rb"
@@ -25,14 +25,14 @@ class CaptureOutputReader:
                     found.update(text for text, value in needles if value in window)
                     previous = window[-overlap:] if overlap else b""
         except OSError as error:
-            raise SmokeFailure(f"could not read process output '{path}': {error}") from error
+            raise SmokeTestError(f"could not read process output '{path}': {error}") from error
         return found
 
     @staticmethod
     def reject_process_output(path, rejected):
         found = CaptureOutputReader.find_process_output(path, rejected)
         if found:
-            raise SmokeFailure(f"process output '{path}' contained forbidden message '{sorted(found)[0]}'")
+            raise SmokeTestError(f"process output '{path}' contained forbidden message '{sorted(found)[0]}'")
 
     @staticmethod
     def read_file_tail(path, max_bytes=65536):
@@ -43,7 +43,7 @@ class CaptureOutputReader:
                 log_file.seek(start)
                 return log_file.read().decode(LIT_UTF_8, LIT_REPLACE)
         except OSError as error:
-            raise SmokeFailure(f"could not read process output '{path}': {error}") from error
+            raise SmokeTestError(f"could not read process output '{path}': {error}") from error
 
     @staticmethod
     def read_process_tail(process):
@@ -67,7 +67,7 @@ def ensure_process_running(process, stage, process_name=LIT_TESTBED):
         return
 
     tail = CaptureOutputReader.read_process_tail(process)
-    raise SmokeFailure(f"{process_name} exited {stage} (exit {process.returncode})\n{tail}")
+    raise SmokeTestError(f"{process_name} exited {stage} (exit {process.returncode})\n{tail}")
 
 
 def require_normal_process_exit(exit_code, tail, process_name):
@@ -75,7 +75,7 @@ def require_normal_process_exit(exit_code, tail, process_name):
         return
 
     if exit_code is None:
-        raise SmokeFailure(f"{process_name} did not exit during shutdown")
+        raise SmokeTestError(f"{process_name} did not exit during shutdown")
 
     detail = f"\n{tail}" if tail else ""
-    raise SmokeFailure(f"{process_name} exited during graceful shutdown (exit {exit_code}){detail}")
+    raise SmokeTestError(f"{process_name} exited during graceful shutdown (exit {exit_code}){detail}")

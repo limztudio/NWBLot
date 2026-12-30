@@ -3,7 +3,7 @@ from __future__ import annotations
 import ctypes
 
 from popup_tools_native import PopupToolsNativeInput
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 
 
 class GuardedNativeInput(PopupToolsNativeInput):
@@ -27,19 +27,19 @@ class GuardedNativeInput(PopupToolsNativeInput):
         if self.original_cursor is None:
             original = self.backend.POINT()
             if not self.backend.user32.GetCursorPos(ctypes.byref(original)):
-                raise SmokeFailure("failed to save the native cursor before applying its guard")
+                raise SmokeTestError("failed to save the native cursor before applying its guard")
             self.original_cursor = (original.x, original.y)
         if self.original_clip is None:
             original = self.backend.RECT()
             if not self.backend.user32.GetClipCursor(ctypes.byref(original)):
-                raise SmokeFailure("failed to save the native cursor clip")
+                raise SmokeTestError("failed to save the native cursor clip")
             self.original_clip = (original.left, original.top, original.right, original.bottom)
         position = self.backend.POINT(int(x), int(y))
         if not self.backend.user32.ClientToScreen(ctypes.c_void_p(self.handle), ctypes.byref(position)):
-            raise SmokeFailure("failed to map the native cursor guard to screen coordinates")
+            raise SmokeTestError("failed to map the native cursor guard to screen coordinates")
         bounds = self.backend.RECT(position.x, position.y, position.x + 1, position.y + 1)
         if not self.backend.user32.ClipCursor(ctypes.byref(bounds)):
-            raise SmokeFailure("failed to isolate the native cursor at its intended position")
+            raise SmokeTestError("failed to isolate the native cursor at its intended position")
         self.cursor_guard = (bounds.left, bounds.top, bounds.right, bounds.bottom)
 
     def release_cursor_guard(self):
@@ -47,7 +47,7 @@ class GuardedNativeInput(PopupToolsNativeInput):
             return
         bounds = self.backend.RECT(*self.original_clip)
         if not self.backend.user32.ClipCursor(ctypes.byref(bounds)):
-            raise SmokeFailure("failed to restore the native cursor clip")
+            raise SmokeTestError("failed to restore the native cursor clip")
         self.cursor_guard = None
 
     def restore_pointer(self):

@@ -2,7 +2,7 @@ import math
 import random
 import statistics
 
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 
 
 class PairedExperimentAnalysis:
@@ -14,7 +14,7 @@ class PairedExperimentAnalysis:
         count = len(variants)
         cycle = count if count % 2 == 0 else 2 * count
         if blocks < 5 or blocks % cycle:
-            raise SmokeFailure(f"blocks must be at least 5 and a multiple of the balanced cycle ({cycle})")
+            raise SmokeTestError(f"blocks must be at least 5 and a multiple of the balanced cycle ({cycle})")
         permutation = list(variants)
         random.Random(self.seed).shuffle(permutation)
         base = [0]
@@ -33,7 +33,7 @@ class PairedExperimentAnalysis:
 
     def paired_statistics(self, differences):
         if len(differences) < 5 or any(not math.isfinite(value) for value in differences):
-            raise SmokeFailure("paired inference needs at least five finite independent block differences")
+            raise SmokeTestError("paired inference needs at least five finite independent block differences")
         rng = random.Random(self.seed)
         means = sorted(statistics.fmean(rng.choices(differences, k=len(differences))) for _ in range(self.draws))
         return {"blocks": len(differences), "mean_ms": statistics.fmean(differences), "median_ms": statistics.median(differences), "ci95_mean_ms": [self._percentile(means, .025), self._percentile(means, .975)], "block_differences_ms": differences}

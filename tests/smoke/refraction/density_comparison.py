@@ -3,7 +3,7 @@ import statistics
 
 from benchmark.experiment_statistics import PairedExperimentAnalysis
 from benchmark.gpu_scopes import COMPOSITE, CONTROLS, FRAME, PRESENT, REFRACTION_CAPTURE, REFRACTION_RESOLVE
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 
 CLASSIFY = "render.avboit.refraction_classify_tiles"
 CLEAR_ARGUMENTS = "render.avboit.refraction_tile_arguments_clear"
@@ -18,20 +18,20 @@ def density_scopes(scheduling):
         return (*BASE_SCOPES, *TILE_SCOPES), (COMPOSITE,)
     if scheduling == "full-frame":
         return BASE_SCOPES, (COMPOSITE, *TILE_SCOPES)
-    raise SmokeFailure("invalid density scheduling strategy: " + str(scheduling))
+    raise SmokeTestError("invalid density scheduling strategy: " + str(scheduling))
 
 
 def work_per_frame(scopes, scheduling):
     required, inactive = density_scopes(scheduling)
     if any(scope not in scopes for scope in required) or any(scope in scopes for scope in inactive):
-        raise SmokeFailure("density scope coverage differs from the declared scheduling strategy")
+        raise SmokeTestError("density scope coverage differs from the declared scheduling strategy")
     try:
         frames = scopes[FRAME]["gpu_samples"]
         totals = {scope: scopes[scope]["total_ms"] for scope in required}
         if type(frames) is not int or frames <= 0 or any(not math.isfinite(value) or value < 0 for value in totals.values()):
-            raise SmokeFailure("invalid density GPU frame count or duration")
+            raise SmokeTestError("invalid density GPU frame count or duration")
     except (KeyError, TypeError) as error:
-        raise SmokeFailure("incomplete density GPU timing evidence") from error
+        raise SmokeTestError("incomplete density GPU timing evidence") from error
     resolve = totals[REFRACTION_RESOLVE]
     effect = totals[PRESENT]
     if scheduling == "tiled":
@@ -48,7 +48,7 @@ class RefractionDensityComparison:
             return "The full-frame reference uses the same fixture and compositor as the tiled candidate. The frozen source manifest records the scheduling patch."
         if baseline_scheduling == "tiled":
             return "Both tiled arms use identical fixture instrumentation and publish argument clear and classification. Source manifests record the scheduling difference."
-        raise SmokeFailure("invalid baseline scheduling strategy: " + str(baseline_scheduling))
+        raise SmokeTestError("invalid baseline scheduling strategy: " + str(baseline_scheduling))
 
     @staticmethod
     def combined_work_policy(baseline_scheduling):
@@ -61,15 +61,15 @@ class RefractionDensityComparison:
         expected = {(block, arm) for block in range(blocks) for arm in ("baseline", "candidate")}
         observed = [(trial["block"], trial["arm"]) for trial in trials]
         if len(observed) != len(set(observed)) or set(observed) != expected:
-            raise SmokeFailure("density comparison refuses duplicate or incomplete paired blocks")
+            raise SmokeTestError("density comparison refuses duplicate or incomplete paired blocks")
         paired = {block: {} for block in range(blocks)}
         for trial in trials:
             strategy = baseline_scheduling if trial["arm"] == "baseline" else "tiled"
             if trial.get("scheduling") != strategy or trial.get("baseline_scheduling") != baseline_scheduling:
-                raise SmokeFailure("density comparison requires explicit, matching scheduling strategies")
+                raise SmokeTestError("density comparison requires explicit, matching scheduling strategies")
             work = work_per_frame(trial["scopes"], strategy)
             if any(trial.get(name) != value for name, value in work.items()):
-                raise SmokeFailure("reported refraction work differs from the recorded GPU scopes")
+                raise SmokeTestError("reported refraction work differs from the recorded GPU scopes")
             paired[trial["block"]][trial["arm"]] = trial
         metrics = {"frame_gpu_ms": lambda trial: trial["scopes"][FRAME]["mean_ms"], "refraction_classification_plus_resolve_per_frame_ms": lambda trial: trial["refraction_work_per_frame_ms"],
             "argument_clear_plus_classification_plus_resolve_plus_present_per_frame_ms": lambda trial: trial["total_effect_work_per_frame_ms"]}

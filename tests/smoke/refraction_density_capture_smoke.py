@@ -13,8 +13,8 @@ from pathlib import Path
 from capture.image_codec import Bmp24Codec
 from capture.outcome import (
     SKIP_EXIT_CODE,
-    SmokeFailure,
-    SmokeSkip,
+    SmokeTestError,
+    SmokePrerequisiteError,
 )
 from refraction.density import DEFAULT_EXTENTS, DENSITIES, EXTENTS, ROUTES, Cell
 from refraction.density_capture import (
@@ -41,10 +41,10 @@ def capture_cell(args, cell):
     admission = RefractionDensityEvidence.validate_fixture(text, cell)
     routes = re.findall(r"^AVBOIT refraction resolve: (hardware|screen-space)$", text.replace("\r\n", "\n"), re.MULTILINE)
     if routes != [route]:
-        raise SmokeFailure("density capture requires one actual matching resolve route")
+        raise SmokeTestError("density capture requires one actual matching resolve route")
     frame = Bmp24Codec.read_bmp_24_rows(output)
     if frame[:2] != (cell.width, cell.height):
-        raise SmokeFailure("captured density framebuffer dimensions differ from the requested cell")
+        raise SmokeTestError("captured density framebuffer dimensions differ from the requested cell")
     return frame, {"admission": admission, "image": str(output), "runtime_log": str(log_path), "actual_trace_route": route, "extent_evidence": extent_evidence}
 
 
@@ -88,10 +88,10 @@ def main(argv=None):
         (args.output_directory / "density_capture_metrics.json").write_text(json.dumps({"passed": True, "capture_protocol": CAPTURE_PROTOCOL, "cells": metrics}, indent=2) + "\n", encoding="utf-8")
         print(f"PASS: independently validated rendered density in {len(metrics)} extent/route/density captures")
         return 0
-    except SmokeSkip as error:
+    except SmokePrerequisiteError as error:
         print(f"SKIP: {error}", file=sys.stderr)
         return SKIP_EXIT_CODE
-    except (SmokeFailure, OSError, subprocess.TimeoutExpired) as error:
+    except (SmokeTestError, OSError, subprocess.TimeoutExpired) as error:
         (args.output_directory / "density_capture_metrics.json").write_text(json.dumps({"passed": False, "capture_protocol": CAPTURE_PROTOCOL, "error": str(error), "completed_cells": metrics}, indent=2) + "\n", encoding="utf-8")
         print(f"FAIL: {error}", file=sys.stderr)
         return 1

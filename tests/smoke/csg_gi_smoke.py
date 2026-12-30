@@ -11,7 +11,7 @@ import sys
 from pathlib import Path
 
 from capture.image_codec import Bmp24Codec
-from capture.outcome import SKIP_EXIT_CODE, SmokeFailure
+from capture.outcome import SKIP_EXIT_CODE, SmokeTestError
 from csg.gi_image_evidence import ARMS, EXPECTED_EXTENT, CsgGiImageEvidence
 
 LIT_CAPTURE_TIMEOUT_MARGIN_SECONDS = 45.0
@@ -54,14 +54,14 @@ def build_environment(arm, lagged_lighting):
 
 def validate_capture_evidence(log, required_presentations):
     if required_presentations < MIN_WARMUP_PRESENTATIONS:
-        raise SmokeFailure("CSG GI requires at least 360 successful warmup presentations")
+        raise SmokeTestError("CSG GI requires at least 360 successful warmup presentations")
     patterns = { LIT_START: r"GiTestSmokeProject: CSG GI live warmup start source_frame=(\d+) presentations=(\d+) required_presentations=(\d+) required_seconds=(\S+)",
         LIT_END: r"GiTestSmokeProject: CSG GI live warmup end source_frame=(\d+) presentations=(\d+) elapsed_seconds=(\S+)", LIT_CAPTURE: r"GiTestSmokeProject: CSG GI capture source_frame=(\d+)", LIT_READBACK: r"FramebufferCapture: graphics source frame (\d+)", }
     matches = {}
     for name, pattern in patterns.items():
         records = list(re.finditer(pattern, log))
         if len(records) != 1:
-            raise SmokeFailure(f"CSG GI needs exactly one {name} evidence record, found {len(records)}")
+            raise SmokeTestError(f"CSG GI needs exactly one {name} evidence record, found {len(records)}")
         matches[name] = records[0]
     start_frame, start_presentations, declared_presentations = map(int, matches[LIT_START].groups()[:3])
     end_frame, end_presentations = map(int, matches[LIT_END].groups()[:2])
@@ -70,21 +70,21 @@ def validate_capture_evidence(log, required_presentations):
     numeric_pattern = r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?|[+-]?(?:inf|nan)"
     for value in (matches[LIT_START].group(4), matches[LIT_END].group(3)):
         if not re.fullmatch(numeric_pattern, value, flags=re.IGNORECASE):
-            raise SmokeFailure("CSG GI live warmup has malformed numeric evidence")
+            raise SmokeTestError("CSG GI live warmup has malformed numeric evidence")
     required_seconds = float(matches[LIT_START].group(4))
     elapsed_seconds = float(matches[LIT_END].group(3))
     if declared_presentations != required_presentations or start_presentations < required_presentations:
-        raise SmokeFailure("CSG GI live warmup began before its required successful presentations")
+        raise SmokeTestError("CSG GI live warmup began before its required successful presentations")
     if not math.isfinite(required_seconds) or required_seconds != MIN_LIVE_WARMUP_SECONDS:
-        raise SmokeFailure("CSG GI live warmup must require 30 steady-clock seconds")
+        raise SmokeTestError("CSG GI live warmup must require 30 steady-clock seconds")
     if not math.isfinite(elapsed_seconds) or elapsed_seconds < MIN_LIVE_WARMUP_SECONDS:
-        raise SmokeFailure("CSG GI has no completed 30-second live warmup after its frame warmup")
+        raise SmokeTestError("CSG GI has no completed 30-second live warmup after its frame warmup")
     if end_frame <= start_frame or end_presentations <= start_presentations:
-        raise SmokeFailure("CSG GI live warmup has no later rendered presentation progress")
+        raise SmokeTestError("CSG GI live warmup has no later rendered presentation progress")
     if capture_frame != readback_frame or capture_frame < end_frame or capture_frame >= 2**64 - 1:
-        raise SmokeFailure("CSG GI capture source does not match its completed readback and live warmup")
+        raise SmokeTestError("CSG GI capture source does not match its completed readback and live warmup")
     if not (matches[LIT_START].start() < matches[LIT_END].start() < matches[LIT_READBACK].start() < matches[LIT_CAPTURE].start()):
-        raise SmokeFailure("CSG GI live warmup and capture evidence is out of order")
+        raise SmokeTestError("CSG GI live warmup and capture evidence is out of order")
     return { "start_source_frame": start_frame, "start_successful_presentations": start_presentations, "required_presentations": required_presentations, "required_live_seconds": required_seconds, "end_source_frame": end_frame,
         "end_successful_presentations": end_presentations, "elapsed_live_seconds": elapsed_seconds, "capture_source_frame": capture_frame, }
 
@@ -108,11 +108,11 @@ def capture_arm(args, arm):
     if result.returncode == SKIP_EXIT_CODE:
         return None
     if result.returncode:
-        raise SmokeFailure(f"CSG GI {arm} capture failed: {result.returncode}")
+        raise SmokeTestError(f"CSG GI {arm} capture failed: {result.returncode}")
     evidence = validate_capture_evidence(output.with_suffix(LIT_LOG_SUFFIX).read_text(encoding=LIT_UTF_8), args.frames)
     frame = Bmp24Codec.read_bmp_24_rows(output)
     if frame[:2] != EXPECTED_EXTENT:
-        raise SmokeFailure("CSG GI requires the actual 1280x900 framebuffer")
+        raise SmokeTestError("CSG GI requires the actual 1280x900 framebuffer")
     return frame, evidence
 
 
@@ -154,7 +154,7 @@ def main(argv):
         metrics[LIT_PASSED] = True
         print("PASS: CSG GI matches ordinary geometry through overlapping cuts and from a generated cap")
         return 0
-    except (SmokeFailure, subprocess.TimeoutExpired) as error:
+    except (SmokeTestError, subprocess.TimeoutExpired) as error:
         metrics[LIT_PASSED] = False
         metrics["error"] = str(error)
         print(str(error), file=sys.stderr)

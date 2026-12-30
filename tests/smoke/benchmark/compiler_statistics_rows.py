@@ -2,7 +2,7 @@ import json
 import math
 
 from benchmark.gather_measurement import GatherMeasurement
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 
 LIT_GRAPH_GENERATION = "graph_generation"
 LIT_PLAN_GENERATION = "plan_generation"
@@ -54,7 +54,7 @@ class CompilerStatisticsRows:
     @staticmethod
     def require(condition, message):
         if not condition:
-            raise SmokeFailure(message)
+            raise SmokeTestError(message)
 
     @staticmethod
     def exact_fields(value, fields, label):
@@ -75,7 +75,7 @@ class CompilerStatisticsRows:
 
     @staticmethod
     def invalid_constant(text):
-        raise SmokeFailure("non-finite JSON constant: " + text)
+        raise SmokeTestError("non-finite JSON constant: " + text)
 
     @staticmethod
     def decode_jsonl(data):

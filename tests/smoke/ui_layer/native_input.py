@@ -8,7 +8,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from capture.outcome import SmokeFailure, SmokeSkip
+from capture.outcome import SmokeTestError, SmokePrerequisiteError
 from capture.output_reader import ensure_process_running
 from capture.win32 import WinRect
 from capture.x11_input import LinuxXEvent
@@ -71,18 +71,18 @@ class NativeInput:
             if self.backend.user32.GetForegroundWindow() == self.handle:
                 return
             time.sleep(INPUT_SETTLE_SECONDS)
-        raise SmokeSkip("the fixture could not acquire foreground input focus")
+        raise SmokePrerequisiteError("the fixture could not acquire foreground input focus")
 
     def capture_owner(self):
         thread_id = self.backend.user32.GetWindowThreadProcessId(ctypes.c_void_p(self.handle), None)
         info = WinGuiThreadInfo(cbSize=ctypes.sizeof(WinGuiThreadInfo))
         if not thread_id or not self.backend.user32.GetGUIThreadInfo(thread_id, ctypes.byref(info)):
-            raise SmokeFailure(f"failed to observe capture for window {self.handle:#x}, " f"thread {thread_id}: Win32 error {ctypes.get_last_error()}")
+            raise SmokeTestError(f"failed to observe capture for window {self.handle:#x}, " f"thread {thread_id}: Win32 error {ctypes.get_last_error()}")
         return info.hwndCapture
 
     def _post(self, message, parameter=0, data=0):
         if not self.backend.user32.PostMessageW(ctypes.c_void_p(self.handle), message, parameter, data):
-            raise SmokeFailure(f"PostMessageW failed for message {message:#x}")
+            raise SmokeTestError(f"PostMessageW failed for message {message:#x}")
 
     def pointer(self, x, y):
         if self.windows:
@@ -110,14 +110,14 @@ class NativeInput:
         keysym = self.backend.x11.XStringToKeysym(name.encode("ascii"))
         keycode = self.backend.x11.XKeysymToKeycode(self.backend.display, keysym)
         if not keycode:
-            raise SmokeFailure(f"could not resolve X11 key '{name}'")
+            raise SmokeTestError(f"could not resolve X11 key '{name}'")
         event = LinuxXEvent()
         event.xkey.type = self.backend.KEY_PRESS if down else self.backend.KEY_RELEASE
         self.backend._fill_input_event_prefix(event.xkey, self.handle, 0, 0, state=1 if shift else 0)
         event.xkey.keycode = keycode
         mask = self.backend.KEY_PRESS_MASK if down else self.backend.KEY_RELEASE_MASK
         if not self.backend.x11.XSendEvent(self.backend.display, self.handle, False, mask, ctypes.byref(event)):
-            raise SmokeFailure(f"failed to send X11 key '{name}'")
+            raise SmokeTestError(f"failed to send X11 key '{name}'")
         self.backend.x11.XFlush(self.backend.display)
 
     def _shift(self, down):
@@ -126,14 +126,14 @@ class NativeInput:
         event = WinInput(type=1)
         event.data.keyboard = WinKeyboardInput(0x10, 0, 0 if down else 0x0002, 0, None)
         if self.backend.user32.SendInput(1, ctypes.byref(event), ctypes.sizeof(WinInput)) != 1:
-            raise SmokeFailure("SendInput failed for Shift modifier")
+            raise SmokeTestError("SendInput failed for Shift modifier")
 
     def tap(self, name, *, repeat_count=0, shift=False):
         if shift and self.windows:
             self.backend.focus_window(self.handle)
             time.sleep(INPUT_SETTLE_SECONDS)
             if self.backend.user32.GetForegroundWindow() != self.handle:
-                raise SmokeSkip("the fixture cannot take foreground focus for native Shift+Tab")
+                raise SmokePrerequisiteError("the fixture cannot take foreground focus for native Shift+Tab")
             self._shift(True)
             time.sleep(INPUT_SETTLE_SECONDS)
         try:

@@ -2,7 +2,7 @@ import statistics
 
 from benchmark.experiment_statistics import PairedExperimentAnalysis
 from benchmark.gpu_scopes import CONTROLS, FRAME, REFRACTION_RESOLVE
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 from refraction.density_comparison import BASE_SCOPES
 
 
@@ -19,13 +19,13 @@ class ProfileResultAnalysis:
         expected = {(row["block"], row["position"], row["cell"]) for row in plan["sequence"]}
         seen = [(trial["block"], trial["position"], trial["cell"]) for trial in trials]
         if len(seen) != len(set(seen)) or set(seen) != expected:
-            raise SmokeFailure("workload profiling requires every planned trial exactly once")
+            raise SmokeTestError("workload profiling requires every planned trial exactly once")
         cells = {}
         for cell in workload_cells:
             selected = [trial for trial in trials if trial["cell"] == cell.key]
             signature = selected[0]["runtime_signature"]
             if any(trial["runtime_signature"] != signature for trial in selected):
-                raise SmokeFailure("profile cell device, material, coverage, or tracing route changed")
+                raise SmokeTestError("profile cell device, material, coverage, or tracing route changed")
             metrics = [ProfileResultAnalysis.trial_metrics(trial) for trial in selected]
             cells[cell.key] = {"runtime_signature": signature, "blocks": len(selected), "metrics": {name: {
                 "mean": statistics.fmean(row[name] for row in metrics), "minimum": min(row[name] for row in metrics), "maximum": max(row[name] for row in metrics),

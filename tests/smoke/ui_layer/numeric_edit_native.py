@@ -7,7 +7,7 @@ from edit_native import KEYS, TEXT_SETTLE_SECONDS
 from numeric_clipboard_reader import NumericClipboardReader
 from native_input import WinInput, WinKeyboardInput
 from popup_tools_native import PopupToolsNativeInput
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 
 LIT_MINUS = "minus"
 LIT_PERIOD = "period"
@@ -38,7 +38,7 @@ class NumericEditNativeInput(PopupToolsNativeInput):
 
     def text(self, value, *, settle=True):
         if any(character not in SUPPORTED_TEXT for character in value):
-            raise SmokeFailure("numeric native text supports ASCII digits, letters, signs, period, and space")
+            raise SmokeTestError("numeric native text supports ASCII digits, letters, signs, period, and space")
         if self.windows:
             super().text(value, settle=settle)
             return
@@ -52,7 +52,7 @@ class NumericEditNativeInput(PopupToolsNativeInput):
 
     def replace_text(self, value):
         if any(character not in SUPPORTED_TEXT for character in value):
-            raise SmokeFailure("numeric native text supports ASCII digits, letters, signs, period, and space")
+            raise SmokeTestError("numeric native text supports ASCII digits, letters, signs, period, and space")
         self.tap("a", control=True)
         if not self.windows:
             if value:
@@ -67,11 +67,11 @@ class NumericEditNativeInput(PopupToolsNativeInput):
                 event = WinInput(type=1)
                 event.data.keyboard = WinKeyboardInput(0, unit, 0x0004, 0, None)
                 if self.backend.user32.SendInput(1, ctypes.byref(event), ctypes.sizeof(WinInput)) != 1:
-                    raise SmokeFailure("SendInput failed for numeric text")
+                    raise SmokeTestError("SendInput failed for numeric text")
                 event.data.keyboard.flags |= 0x0002
                 if self.backend.user32.SendInput(1, ctypes.byref(event), ctypes.sizeof(WinInput)) != 1:
                     retried = self.backend.user32.SendInput(1, ctypes.byref(event), ctypes.sizeof(WinInput))
-                    raise SmokeFailure(f"SendInput failed for numeric text release; retry returned {retried}")
+                    raise SmokeTestError(f"SendInput failed for numeric text release; retry returned {retried}")
         else:
             try:
                 self._native_key(KEYS["BackSpace"], True)

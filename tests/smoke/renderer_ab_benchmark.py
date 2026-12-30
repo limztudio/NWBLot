@@ -41,7 +41,7 @@ from benchmark.workload_registry import (
     validate_inactive_scopes,
 )
 from capture.environment import build_launch_environment
-from capture.outcome import SmokeFailure, write_status
+from capture.outcome import SmokeTestError, write_status
 from capture.output_reader import ensure_process_running, require_normal_process_exit
 from capture.reporting import write_failure_report, write_json
 from capture.runtime import (
@@ -120,7 +120,7 @@ def acquire_trial(args, arm, workload, block, position, symbols):
         process = launch_testbed(launch_args, arm.executable, env, port)
         handle = backend.wait_for_window(process.pid, min(args.timeout, LIT_WINDOW_TIMEOUT_SECONDS))
         if not handle:
-            raise SmokeFailure("benchmark render window did not appear")
+            raise SmokeTestError("benchmark render window did not appear")
         backend.focus_window(handle)
         deadline = time.monotonic() + args.timeout
         selected = None
@@ -142,11 +142,11 @@ def acquire_trial(args, arm, workload, block, position, symbols):
                         validate_coverage(summaries, workload, len(retained), args.minimum_frame_samples)
                         selected = retained
                         break
-                    except SmokeFailure as error:
+                    except SmokeTestError as error:
                         problem = str(error)
             time.sleep(LIT_PROCESS_POLL_SECONDS)
         if selected is None:
-            raise SmokeFailure(f"GPU acquisition timed out: {problem}")
+            raise SmokeTestError(f"GPU acquisition timed out: {problem}")
         exit_code, tail = CaptureProcessTermination.terminate_process(process, LIT_RENDERER_A_B_BENCHMARK, handle)
         process = None
         (directory / "process_tail.txt").write_text(tail, encoding=LIT_UTF_8)
@@ -191,7 +191,7 @@ def acquire_trial(args, arm, workload, block, position, symbols):
             write_status("; ".join(errors))
             write_failure_report(lambda path, payload: write_json(path, payload, sort_keys=True, allow_nan=False), directory / "cleanup_error.json", {"errors": errors})
             if not primary_failure:
-                raise SmokeFailure("; ".join(errors))
+                raise SmokeTestError("; ".join(errors))
 
 
 def parse_args(argv=None):
@@ -262,12 +262,12 @@ def run(args):
     arms = tuple(Arm(name, getattr(args, name + "_executable"), getattr(args, name + "_runtime"), getattr(args, name + "_source_manifest")) for name in (LIT_BASELINE, LIT_CANDIDATE))
     RendererBenchmarkIdentity.validate_arm_separation(arms)
     if not args.logserver_executable.is_file():
-        raise SmokeFailure("the explicit shared logserver executable is missing")
+        raise SmokeTestError("the explicit shared logserver executable is missing")
     if args.output_directory.exists() and any(args.output_directory.iterdir()):
-        raise SmokeFailure("output directory must be empty; previous plans/trials are never overwritten")
+        raise SmokeTestError("output directory must be empty; previous plans/trials are never overwritten")
     for arm in arms:
         if not arm.executable.is_file() or not arm.runtime.is_dir() or not arm.source_manifest.is_file():
-            raise SmokeFailure(f"missing executable, runtime, or source manifest for {arm.name}")
+            raise SmokeTestError(f"missing executable, runtime, or source manifest for {arm.name}")
     identities = {arm.name: RendererBenchmarkIdentity.freeze_arm(arm) for arm in arms}
     qualification = {}
     qualification_paths = []

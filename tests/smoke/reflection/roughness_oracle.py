@@ -1,7 +1,7 @@
 import math
 from functools import lru_cache
 
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 
 EMITTERS = ((-1.6, 1.4, -8.0), (1.6, 1.4, -8.0))
 EMITTER_HALF_SIZE = 0.75
@@ -76,7 +76,7 @@ class ReflectionRoughnessOracle:
     @lru_cache(maxsize=16)
     def reference_grid(width, height, roughness, camera_x=0.0):
         if not 0.0 <= roughness <= 1.0:
-            raise SmokeFailure("reference roughness must be within [0,1]")
+            raise SmokeTestError("reference roughness must be within [0,1]")
         values = []
         for left, top, right, bottom in ReflectionRoughnessOracle.mirror_cells(width, height, camera_x):
             if roughness == 0.0:

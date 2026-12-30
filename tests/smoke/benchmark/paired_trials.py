@@ -2,7 +2,7 @@ import subprocess
 from pathlib import Path
 
 from benchmark.benchmark_identity import RendererBenchmarkIdentity
-from capture.outcome import SmokeFailure, SmokeSkip, write_status
+from capture.outcome import SmokeTestError, SmokePrerequisiteError, write_status
 from capture.reporting import write_failure_report, write_json
 
 
@@ -18,7 +18,7 @@ def run_paired_trials(args, arms, orders, identities, shared, *, acquire_fn, sta
                 trial = acquire_fn(args, by_name[name], block, position)
                 RendererBenchmarkIdentity.verify_frozen(arms, identities, shared)
                 if signature is not None and trial["runtime_signature"] != signature:
-                    raise SmokeFailure(mismatch_message)
+                    raise SmokeTestError(mismatch_message)
                 signature = trial["runtime_signature"]
                 if write_trial_summary:
                     write_json(Path(trial["artifacts"]) / "summary.json", trial, sort_keys=True, allow_nan=False)
@@ -33,6 +33,6 @@ def run_paired_trials(args, arms, orders, identities, shared, *, acquire_fn, sta
 def run_benchmark_main(parse_fn, run_fn, argv=None):
     try:
         return run_fn(parse_fn(argv))
-    except (SmokeFailure, SmokeSkip, OSError, ValueError, subprocess.SubprocessError) as error:
+    except (SmokeTestError, SmokePrerequisiteError, OSError, ValueError, subprocess.SubprocessError) as error:
         write_status(f"FAIL: {error}")
         return 1

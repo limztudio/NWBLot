@@ -2,7 +2,7 @@ import math
 import re
 
 from benchmark.gpu_timing_evidence import HEADER
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 
 LIT_ELIGIBLE = "eligible"
 LIT_REASON = "reason"
@@ -33,7 +33,7 @@ class RendererWallFrameEvidence:
             return {LIT_ELIGIBLE: False, LIT_REASON: SYNTHETIC_FRAME_REASON}
         start, stop = report_range
         if start < 0 or stop <= start:
-            raise SmokeFailure("invalid retained wall-frame report range")
+            raise SmokeTestError("invalid retained wall-frame report range")
         prefix = project + ": fps "
         reports = []
         for line in text.replace("\r\n", "\n").splitlines():
@@ -41,25 +41,25 @@ class RendererWallFrameEvidence:
                 continue
             match = FPS_REPORT.fullmatch(line[len(prefix):])
             if match is None:
-                raise SmokeFailure(f"malformed {project} FPS report")
+                raise SmokeTestError(f"malformed {project} FPS report")
             values = {field: float(match[field]) for field in (LIT_FPS, LIT_AVERAGE, LIT_MINIMUM, LIT_MAXIMUM, LIT_SECONDS)}
             frames = int(match[LIT_FRAMES])
             if frames <= 0 or any(not math.isfinite(value) or value <= 0 for value in values.values()):
-                raise SmokeFailure(f"invalid {project} FPS report")
+                raise SmokeTestError(f"invalid {project} FPS report")
             average = values[LIT_SECONDS] * LIT_MILLISECONDS_PER_SECOND / frames
             if not (values[LIT_MINIMUM] <= values[LIT_AVERAGE] <= values[LIT_MAXIMUM]) \
                 or not math.isclose(values[LIT_AVERAGE], average, rel_tol=1e-5, abs_tol=1e-6) \
                 or not math.isclose(values[LIT_FPS], frames / values[LIT_SECONDS], rel_tol=1e-5, abs_tol=1e-6):
-                raise SmokeFailure(f"inconsistent {project} FPS report")
+                raise SmokeTestError(f"inconsistent {project} FPS report")
             reports.append({**values, LIT_FRAMES: frames})
         headers = list(HEADER.finditer(timing_text.replace("\r\n", "\n")))
         if stop > len(reports) or stop > len(headers):
-            raise SmokeFailure(f"retained GPU intervals lack matching {project} FPS reports")
+            raise SmokeTestError(f"retained GPU intervals lack matching {project} FPS reports")
         selected = reports[start:stop]
         for report, header in zip(selected, headers[start:stop]):
             if report[LIT_FRAMES] != int(header[1]) \
                 or not math.isclose(report[LIT_SECONDS], float(header[2]), rel_tol=0, abs_tol=.000051):
-                raise SmokeFailure(f"{project} FPS and GPU report windows do not match")
+                raise SmokeTestError(f"{project} FPS and GPU report windows do not match")
         frames = sum(report[LIT_FRAMES] for report in selected)
         seconds = sum(report[LIT_SECONDS] for report in selected)
         return {LIT_ELIGIBLE: True, LIT_SOURCE: project + " FpsProbe callback delta", LIT_POLICY: WALL_FRAME_POLICY, LIT_RETAINED_REPORT_RANGE: [start, stop], LIT_REPORTS: len(selected), LIT_FRAMES: frames, LIT_SECONDS: seconds,

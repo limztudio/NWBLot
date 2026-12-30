@@ -1,6 +1,6 @@
 import math
 
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 from caustic.optical_reference import expected_environment_color, exterior_samples, predictor_metadata
 from reflection.image_analysis import ReflectionImageAnalysis
 
@@ -17,7 +17,7 @@ class CausticOpticalImageEvidence:
     def analyze_exterior_reflection(combined, disabled):
         width, height, rows = ReflectionImageAnalysis.validate_frame(combined)
         if disabled[:2] != combined[:2]:
-            raise SmokeFailure("exterior reflection captures have different dimensions")
+            raise SmokeTestError("exterior reflection captures have different dimensions")
         selected = exterior_samples(width, height)
         tested, weak, errors, ratios, missing = 0, 0, [], [], []
         for x, y, fresnel in selected:
@@ -34,13 +34,13 @@ class CausticOpticalImageEvidence:
             if observed_gain + 2 < 0.5 * expected_gain:
                 missing.append((x, y))
         if tested < 2000 or weak > len(selected) * 0.1:
-            raise SmokeFailure("too few mesh-proven exterior samples with visible environment reflection")
+            raise SmokeTestError("too few mesh-proven exterior samples with visible environment reflection")
         if missing:
-            raise SmokeFailure("missing exterior Fresnel/environment reflection at " + str(len(missing)) + " stable mesh samples; first pixels " + str(missing[:8]))
+            raise SmokeTestError("missing exterior Fresnel/environment reflection at " + str(len(missing)) + " stable mesh samples; first pixels " + str(missing[:8]))
         errors.sort()
         mae = sum(errors) / len(errors)
         if mae > 1.5:
-            raise SmokeFailure("exterior reflection disagrees with the fixed-environment radiometric oracle: byte MAE " + str(mae))
+            raise SmokeTestError("exterior reflection disagrees with the fixed-environment radiometric oracle: byte MAE " + str(mae))
         return {"predictor": predictor_metadata(), "mesh_selected_samples": len(selected), "tested_samples": tested, "weak_samples": weak, "missing_samples": 0, "minimum_predicted_gain_fraction": min(ratios),
             "rgb_byte_mae": mae, "rgb_byte_p99_error": errors[min(len(errors) - 1, int(len(errors) * 0.99))]}
 
@@ -49,7 +49,7 @@ class CausticOpticalImageEvidence:
         combined = frames[LIT_COMBINED]
         width, height, rows = ReflectionImageAnalysis.validate_frame(combined)
         if any(frame[:2] != combined[:2] for frame in frames.values()):
-            raise SmokeFailure("combined optical captures have different dimensions")
+            raise SmokeTestError("combined optical captures have different dimensions")
         radius = height / (2 * math.tan(math.pi / 6)) * 0.7 / math.sqrt(2.2 ** 2 - 0.7 ** 2)
         results = {}
         for variant in VARIANTS[1:]:
@@ -75,17 +75,17 @@ class CausticOpticalImageEvidence:
                             ground_cells[key] = ground_cells.get(key, 0) + gain
             if variant == LIT_REFLECTION_DISABLED:
                 if sphere_changed < max(100, math.pi * radius * radius * 0.005):
-                    raise SmokeFailure("reflection toggle produced no visible reflected contribution on the glass sphere")
+                    raise SmokeTestError("reflection toggle produced no visible reflected contribution on the glass sphere")
                 if outside_absolute / max(outside_channels, 1) > 0.6:
-                    raise SmokeFailure("reflection toggle changed the nonreflective ground/caustic control")
+                    raise SmokeTestError("reflection toggle changed the nonreflective ground/caustic control")
             elif variant == LIT_CAUSTICS_DISABLED:
                 positive_gain = sum(ground_cells.values())
                 ordered_cells = sorted(ground_cells.values(), reverse=True)
                 focus_share = sum(ordered_cells[:3]) / positive_gain if positive_gain > 0 else 0.0
                 if ground_gain < 1500 or focus_share < 0.4:
-                    raise SmokeFailure("caustic toggle produced no visible positive photon contribution on the ground")
+                    raise SmokeTestError("caustic toggle produced no visible positive photon contribution on the ground")
             elif sphere_changed < max(100, math.pi * radius * radius * 0.005):
-                raise SmokeFailure("camera refraction toggle produced no visible sphere transmission change")
+                raise SmokeTestError("camera refraction toggle produced no visible sphere transmission change")
             results[variant] = {"changed_sphere_pixels": sphere_changed, "sphere_absolute_channel_delta": sphere_absolute, "changed_ground_pixels": ground_changed, "ground_channel_gain": ground_gain,
                 "outside_sphere_byte_mae": outside_absolute / max(outside_channels, 1)}
         if software_ray_tracing:

@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from benchmark.gpu_load_analysis import VALID_STATUSES, GpuLoadAnalysis
-from capture.outcome import SmokeFailure, write_status
+from capture.outcome import SmokeTestError, write_status
 
 COUNTER_PATH = r"\GPU Engine(*)\Utilization Percentage"
 MORE_DATA = 0x800007D2
@@ -19,7 +19,7 @@ CSTATUS_INVALID_DATA = 0xC0000BBA
 class PdhEngineQuery:
     def __init__(self):
         if os.name != "nt":
-            raise SmokeFailure("passive GPU-engine telemetry requires Windows PDH")
+            raise SmokeTestError("passive GPU-engine telemetry requires Windows PDH")
         dword, handle = ctypes.c_uint32, ctypes.c_void_p
 
         class CounterUnion(ctypes.Union):
@@ -57,7 +57,7 @@ class PdhEngineQuery:
     @staticmethod
     def _require(status, operation):
         if status:
-            raise SmokeFailure(f"PDH {operation} failed: 0x{status:08x}")
+            raise SmokeTestError(f"PDH {operation} failed: 0x{status:08x}")
 
     def collect(self):
         status = self.api.PdhCollectQueryData(self.query)
@@ -134,4 +134,4 @@ class WindowsGpuTelemetry:
         self.stopped.set()
         self.thread.join(timeout=5)
         if self.thread.is_alive():
-            raise SmokeFailure("GPU telemetry sampler did not stop within five seconds")
+            raise SmokeTestError("GPU telemetry sampler did not stop within five seconds")

@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from capture.image_codec import Bmp24Codec
-from capture.outcome import SKIP_EXIT_CODE, SmokeFailure
+from capture.outcome import SKIP_EXIT_CODE, SmokeTestError
 from capture.suite import build_window_capture_command, run_window_capture_subprocess
 from caustic.quality import verify_settings
 from csg.caustic_reference import analyze_route, compare_routes
@@ -69,7 +69,7 @@ def capture(args, route, arm):
     verify_settings(output.with_suffix(LIT_LOG_SUFFIX).read_text(encoding=LIT_UTF_8), PHOTON_GRID_DIVISOR, producer_enabled=arm != LIT_DISABLED)
     frame = Bmp24Codec.read_bmp_24_rows(output)
     if frame[:2] != (960, 720):
-        raise SmokeFailure("CSG caustic smoke requires the actual 960x720 framebuffer")
+        raise SmokeTestError("CSG caustic smoke requires the actual 960x720 framebuffer")
     return frame
 
 
@@ -105,7 +105,7 @@ def main(argv):
         (args.output_directory / "result.json").write_text(json.dumps(results, indent=2) + "\n", encoding=LIT_UTF_8)
         print("PASS: carved photons match physical pieces, four-interface optics and enabled/disabled controls")
         return 0
-    except (SmokeFailure, subprocess.TimeoutExpired) as error:
+    except (SmokeTestError, subprocess.TimeoutExpired) as error:
         (args.output_directory / "failure.json").write_text(json.dumps({"error": str(error)}, indent=2) + "\n", encoding=LIT_UTF_8)
         print(str(error), file=sys.stderr)
         return 1

@@ -3,7 +3,7 @@ import hashlib
 import os
 import time
 
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 from capture.output_reader import ensure_process_running
 
 LIT_SHORT_POLL_SECONDS = 0.05
@@ -28,7 +28,7 @@ def _hash_prefix(stream, size):
     while remaining:
         chunk = stream.read(min(remaining, 1024 * 1024))
         if not chunk:
-            raise SmokeFailure("log file shrank while reading its baseline")
+            raise SmokeTestError("log file shrank while reading its baseline")
         digest.update(chunk)
         remaining -= len(chunk)
     return digest.digest()
@@ -56,31 +56,31 @@ def read_log_delta(path, baseline):
             content = log_file.read()
             log_file.seek(0)
             if _hash_prefix(log_file, len(content)) != hashlib.sha256(content).digest():
-                raise SmokeFailure(f"log file changed while it was read: '{path}'")
+                raise SmokeTestError(f"log file changed while it was read: '{path}'")
         else:
             expected_identity, offset, digest = baseline
             if identity != expected_identity:
-                raise SmokeFailure(f"log file was replaced after its baseline was captured: '{path}'")
+                raise SmokeTestError(f"log file was replaced after its baseline was captured: '{path}'")
             if info.st_size < offset:
-                raise SmokeFailure(f"log file shrank after its baseline was captured: '{path}'")
+                raise SmokeTestError(f"log file shrank after its baseline was captured: '{path}'")
             if _hash_prefix(log_file, offset) != digest:
-                raise SmokeFailure(f"log file changed before its baseline offset: '{path}'")
+                raise SmokeTestError(f"log file changed before its baseline offset: '{path}'")
             content = log_file.read()
             log_file.seek(offset)
             if _hash_prefix(log_file, len(content)) != hashlib.sha256(content).digest():
-                raise SmokeFailure(f"log file changed while it was read: '{path}'")
+                raise SmokeTestError(f"log file changed while it was read: '{path}'")
             log_file.seek(0)
             if _hash_prefix(log_file, offset) != digest:
-                raise SmokeFailure(f"log file changed while it was read: '{path}'")
+                raise SmokeTestError(f"log file changed while it was read: '{path}'")
         if _file_identity(os.fstat(log_file.fileno())) != identity or _file_identity(path.stat()) != identity:
-            raise SmokeFailure(f"log file was replaced while it was read: '{path}'")
+            raise SmokeTestError(f"log file was replaced while it was read: '{path}'")
         return content.decode(LIT_UTF_8, LIT_REPLACE)
 
 def collect_log_delta(directory, baseline, pattern):
     paths = matching_log_files(directory, pattern)
     missing = baseline.keys() - set(paths)
     if missing:
-        raise SmokeFailure(f"log file disappeared after its baseline was captured: '{next(iter(missing))}'")
+        raise SmokeTestError(f"log file disappeared after its baseline was captured: '{next(iter(missing))}'")
     chunks = [read_log_delta(path, baseline.get(path)) for path in paths]
     return "\n".join(chunk for chunk in chunks if chunk)
 
@@ -110,7 +110,7 @@ def wait_for_log_message(directory, baseline, pattern, needle, timeout_seconds, 
             last_text = text[-LOG_TAIL_CHAR_LIMIT:]
         time.sleep(poll_seconds)
 
-    raise SmokeFailure(f"timed out waiting for log message '{needle}'\n{last_text}")
+    raise SmokeTestError(f"timed out waiting for log message '{needle}'\n{last_text}")
 
 
 def wait_for_process_log_message(process, log_directory, log_baseline, log_pattern, message, timeout_seconds, skip_message=None, *, poll_seconds=LIT_LOG_POLL_SECONDS, ensure_running=ensure_process_running):

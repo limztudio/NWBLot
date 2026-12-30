@@ -4,7 +4,7 @@ import ctypes
 import time
 
 from guarded_native import GuardedNativeInput
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 
 LIT_REQUESTED_CLIENT = "requested_client"
 LIT_CURSOR_SCREEN = "cursor_screen"
@@ -62,13 +62,13 @@ class SliderNativeInput(GuardedNativeInput):
         if self.requested_pointer is not None:
             requested = self.backend.POINT(*self.requested_pointer)
             if not self.backend.user32.ClientToScreen(ctypes.c_void_p(self.handle), ctypes.byref(requested)):
-                raise SmokeFailure("failed to observe the requested slider cursor position")
+                raise SmokeTestError("failed to observe the requested slider cursor position")
             observation[LIT_REQUESTED_SCREEN] = [requested.x, requested.y]
         cursor = observation.get(LIT_CURSOR_SCREEN)
         if cursor is not None:
             observed = self.backend.POINT(*cursor)
             if not self.backend.user32.ScreenToClient(ctypes.c_void_p(self.handle), ctypes.byref(observed)):
-                raise SmokeFailure("failed to observe the slider cursor client position")
+                raise SmokeTestError("failed to observe the slider cursor client position")
             observation["cursor_client"] = [observed.x, observed.y]
         observation["capture_is_fixture"] = self.capture_owner() == self.handle
         return observation

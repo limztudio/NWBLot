@@ -10,7 +10,7 @@ from pathlib import Path
 
 from benchmark.workload_log_policy import LIT_HARDWARE_TRANSPARENT_SHADOW_DISPATCH_LOG
 from capture.image_codec import Bmp24Codec
-from capture.outcome import SKIP_EXIT_CODE, SmokeFailure
+from capture.outcome import SKIP_EXIT_CODE, SmokeTestError
 from csg.shadow_capture import LIT_BOXES, LIT_EVERY_FRAME, LIT_HARD, LIT_REFERENCE, LIT_REFERENCE_GRID9, capture_environment
 from csg.shadow_reference import ANALYTIC_ARMS, ARMS, compare_analytic_frames, compare_frames
 
@@ -83,10 +83,10 @@ def capture_arm(args, arm):
     if result.returncode == SKIP_EXIT_CODE:
         return None
     if result.returncode:
-        raise SmokeFailure(f"CSG shadow {arm} capture failed: {result.returncode}")
+        raise SmokeTestError(f"CSG shadow {arm} capture failed: {result.returncode}")
     frame = Bmp24Codec.read_bmp_24_rows(output)
     if frame[:2] != (960, 720):
-        raise SmokeFailure("CSG shadow smoke requires the actual 960x720 framebuffer")
+        raise SmokeTestError("CSG shadow smoke requires the actual 960x720 framebuffer")
     return frame
 
 
@@ -139,7 +139,7 @@ def main(argv):
         else:
             print("PASS: CSG shadows match carved geometry, thickness, overlap, cutter motion and camera shift")
         return 0
-    except (SmokeFailure, subprocess.TimeoutExpired) as error:
+    except (SmokeTestError, subprocess.TimeoutExpired) as error:
         (args.output_directory / "failure.json").write_text(json.dumps({"error": str(error)}, indent=2) + LIT_LINE_FEED, encoding=LIT_UTF_8)
         print(str(error), file=sys.stderr)
         return 1

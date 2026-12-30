@@ -20,7 +20,7 @@ from benchmark.compiler_statistics_rows import (
 )
 from benchmark.gather_contract import WORKLOADS
 from benchmark.sources import runner_source_paths
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 
 
 def file_snapshot(path):
@@ -49,7 +49,7 @@ def main(argv=None):
             result = CompilerStatisticsRows.analyze_rows(CompilerStatisticsRows.decode_jsonl(snapshots[0][0]), CompilerStatisticsRows.decode_jsonl(snapshots[1][0]), args.workload)
             result[LIT_INPUTS] = inputs
             passed = True
-        except (SmokeFailure, ValueError, UnicodeError, TypeError, KeyError, OverflowError) as error:
+        except (SmokeTestError, ValueError, UnicodeError, TypeError, KeyError, OverflowError) as error:
             result = {LIT_STATUS: "failed_diagnostic", "error": str(error), LIT_INPUTS: inputs, LIT_LIMITS: LIMITS}
             passed = False
         for frozen in inputs:
@@ -59,7 +59,7 @@ def main(argv=None):
             json.dump(result, stream, indent=2, allow_nan=False)
             stream.write(LIT_LINE_FEED)
         return 0 if passed else 1
-    except (SmokeFailure, OSError, ValueError) as error:
+    except (SmokeTestError, OSError, ValueError) as error:
         print("FAIL: " + str(error), file=sys.stderr)
         return 1
 

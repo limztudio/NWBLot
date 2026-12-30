@@ -1,6 +1,6 @@
 import math
 
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 
 LIT_POPULATED = "populated"
 LIT_SPARSE = "sparse"
@@ -56,7 +56,7 @@ class CausticFootprint:
         width, height, rows = on
         if off[:2] != on[:2] or len(rows) != height or len(off[2]) != height \
             or any(len(row) != width for row in (*rows, *off[2])):
-            raise SmokeFailure("caustic footprint images have inconsistent shapes")
+            raise SmokeTestError("caustic footprint images have inconsistent shapes")
         receiver_count = changed = gain = 0
         tiles = set()
         for x, y in self.receiver_pixels(width, height, distance):
@@ -70,12 +70,12 @@ class CausticFootprint:
 
     def validate_metrics(self, metrics):
         if set(metrics) != set(self.presets):
-            raise SmokeFailure("both populated and sparse camera captures are required")
+            raise SmokeTestError("both populated and sparse camera captures are required")
         for value in metrics.values():
             if value[LIT_POSITIVE_PIXELS] < self.policy[LIT_MINIMUM_POSITIVE_PIXELS] \
                 or value[LIT_POSITIVE_CHANNEL_GAIN] < self.policy[LIT_MINIMUM_CHANNEL_GAIN]:
-                raise SmokeFailure("caustic contribution has insufficient actual positive receiver coverage")
+                raise SmokeTestError("caustic contribution has insufficient actual positive receiver coverage")
         populated, sparse = metrics[LIT_POPULATED], metrics[LIT_SPARSE]
         if sparse[LIT_POSITIVE_PIXELS] > populated[LIT_POSITIVE_PIXELS] * self.policy[LIT_MAXIMUM_SPARSE_PIXEL_RATIO] \
             or sparse[LIT_POSITIVE_TILES] > populated[LIT_POSITIVE_TILES] * self.policy[LIT_MAXIMUM_SPARSE_TILE_RATIO]:
-            raise SmokeFailure("camera pair did not qualify distinct populated/sparse visible footprints")
+            raise SmokeTestError("camera pair did not qualify distinct populated/sparse visible footprints")

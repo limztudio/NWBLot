@@ -1,7 +1,7 @@
 import statistics
 from array import array
 
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 
 LIT_RECEIVER = "receiver"
 LIT_MEAN_ABSOLUTE_CHANNEL_ERROR = "mean_absolute_channel_error"
@@ -33,7 +33,7 @@ class SkinnedCausticTransitionImageEvidence:
     def frame_regions(frame):
         width, height, rows = frame
         if (width, height) != EXPECTED_EXTENT or len(rows) != height or any(len(row) != width for row in rows):
-            raise SmokeFailure("transition comparisons require the actual 1280x900 framebuffer")
+            raise SmokeTestError("transition comparisons require the actual 1280x900 framebuffer")
         regions = {}
         for name, (left, top, right, bottom) in REGIONS.items():
             values = array("B")
@@ -42,13 +42,13 @@ class SkinnedCausticTransitionImageEvidence:
                     values.extend(rows[y][x])
             regions[name] = values
         if max(regions[LIT_RECEIVER]) - min(regions[LIT_RECEIVER]) < 12:
-            raise SmokeFailure("transition receiver capture is blank or has no visible geometry contrast")
+            raise SmokeTestError("transition receiver capture is blank or has no visible geometry contrast")
         return regions
 
     @staticmethod
     def difference(first, second):
         if not first or len(first) != len(second) or len(first) % 3:
-            raise SmokeFailure("transition image regions must contain equal nonempty RGB samples")
+            raise SmokeTestError("transition image regions must contain equal nonempty RGB samples")
         errors = [abs(left - right) for left, right in zip(first, second)]
         ordered = sorted(errors)
         changed = sum(max(errors[index:index + 3]) > SIGNAL_LIMITS["channel_threshold"] for index in range(0, len(errors), 3))
@@ -59,20 +59,20 @@ class SkinnedCausticTransitionImageEvidence:
     def require_match(first, second, label):
         measured = SkinnedCausticTransitionImageEvidence.difference(first, second)
         if any(measured[key] > MATCH_LIMITS[key] for key in (LIT_MEAN_ABSOLUTE_CHANNEL_ERROR, LIT_P95_CHANNEL_ERROR, LIT_LARGE_ERROR_FRACTION)):
-            raise SmokeFailure(f"{label} has stale or unstable posed geometry/light: {measured}")
+            raise SmokeTestError(f"{label} has stale or unstable posed geometry/light: {measured}")
         return measured
 
     @staticmethod
     def require_signal(first, second, minimum_pixels, label, minimum_mean=0):
         measured = SkinnedCausticTransitionImageEvidence.difference(first, second)
         if measured[LIT_CHANGED_PIXELS] < minimum_pixels or measured[LIT_MEAN_ABSOLUTE_CHANNEL_ERROR] < minimum_mean:
-            raise SmokeFailure(f"{label} has no qualifying visible signal: {measured}")
+            raise SmokeTestError(f"{label} has no qualifying visible signal: {measured}")
         return measured
 
     @staticmethod
     def compare_series(series):
         if set(series) != set(VARIANTS) or any(len(samples) != SAMPLE_COUNT for samples in series.values()):
-            raise SmokeFailure("transition comparison requires all three complete eight-frame series")
+            raise SmokeTestError("transition comparison requires all three complete eight-frame series")
         comparisons = {LIT_CURRENT_VS_LAGGED: [], LIT_REPEATED_STATES: [], LIT_CSG_SIGNAL: [], LIT_MOTION_SIGNAL: [], LIT_PHOTON_SIGNAL: []}
         for sample in range(SAMPLE_COUNT):
             for region in REGIONS:

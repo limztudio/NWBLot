@@ -57,7 +57,7 @@ from benchmark.sources import runner_source_paths
 from benchmark.volume_identity import file_identity
 from benchmark.workload_log_policy import RendererWorkloadLogPolicy
 from capture.environment import build_launch_environment
-from capture.outcome import STRICT_LOG_FAILURE_MESSAGES, SmokeFailure
+from capture.outcome import STRICT_LOG_FAILURE_MESSAGES, SmokeTestError
 from capture.reporting import write_json
 from capture.runtime import create_capture_backend, run_self_exiting_smoke_process
 from capture.validation import validate_expected_log_text
@@ -66,7 +66,7 @@ from capture.validation import validate_expected_log_text
 def environment(base, workload, mode, output, compiler_statistics_output=None):
     for key in ("VK_INSTANCE_LAYERS", "VK_LOADER_LAYERS_ENABLE"):
         if base.get(key, "").strip():
-            raise SmokeFailure(f"explicit Vulkan layer override invalidates acquisition: {key}")
+            raise SmokeTestError(f"explicit Vulkan layer override invalidates acquisition: {key}")
     env = {key: value for key, value in base.items() if not key.startswith(LIT_NWB) or key == LIT_NWB_LINUX_BACKEND}
     env.update(NWB_GATHER_BENCHMARK_WORKLOAD=workload, NWB_GATHER_BENCHMARK_MODE=mode, NWB_GATHER_BENCHMARK_OUTPUT=str(output), NWB_RENDERER_BASELINE_FIXED_DELTA_SECONDS="0.016666667", NWB_RENDERER_BASELINE_CAPTURE_FREEZE_FRAME="0")
     if compiler_statistics_output is not None:
@@ -93,13 +93,13 @@ def acquire(args, arm, block, position):
     def wait_for_exit(process, _log_directory, _baseline, _pattern):
         handle = backend.wait_for_window(process.pid, min(LIT_WINDOW_TIMEOUT_SECONDS, args.timeout))
         if not handle:
-            raise SmokeFailure("fixed benchmark window never appeared")
+            raise SmokeTestError("fixed benchmark window never appeared")
         backend.focus_window(handle)
         deadline = time.monotonic() + args.timeout
         while process.poll() is None and time.monotonic() < deadline:
             time.sleep(LIT_PROCESS_POLL_SECONDS)
         if process.poll() is None:
-            raise SmokeFailure("fixture did not finish its successful frame budget")
+            raise SmokeTestError("fixture did not finish its successful frame budget")
         return handle
 
     def collect(_code, _tail, text):
@@ -109,10 +109,10 @@ def acquire(args, arm, block, position):
         signature = RendererWorkloadLogPolicy.device_material_signature(text)
         dims = re.findall(r"deferred rendering targets ready \((\d+)x(\d+),", text)
         if not dims or any(pair != ("960", "720") for pair in dims):
-            raise SmokeFailure("actual render extent differs")
+            raise SmokeTestError("actual render extent differs")
         vsync = re.findall(r"RendererGatherBenchmark: vsync ([01])", text)
         if len(vsync) != 1:
-            raise SmokeFailure("actual vsync evidence is missing")
+            raise SmokeTestError("actual vsync evidence is missing")
         signature["vsync"] = vsync[0]
         result = GatherMeasurement.read_result(result_path, args.workload, args.mode)
         signature["actual_counts"] = {key: result[LIT_CONFIGURATION][key] for key in (LIT_RENDERERS, LIT_RUNTIME_RENDERERS, LIT_TRANSPARENT_RENDERERS, LIT_RUNTIME_OWNERS)}
@@ -176,11 +176,11 @@ def run(args):
     RendererBenchmarkIdentity.validate_arm_separation(arms)
     identities = {arm.name: RendererBenchmarkIdentity.freeze_arm(arm) for arm in arms}
     if identities[LIT_BASELINE][LIT_RESOURCES][LIT_AUTHORED_VOLUME_HASHES] != identities[LIT_CANDIDATE][LIT_RESOURCES][LIT_AUTHORED_VOLUME_HASHES]:
-        raise SmokeFailure("CPU-only optimization requires identical authored asset volumes across arms")
+        raise SmokeTestError("CPU-only optimization requires identical authored asset volumes across arms")
     if args.output_directory.exists() and any(args.output_directory.iterdir()):
-        raise SmokeFailure("output directory must be empty")
+        raise SmokeTestError("output directory must be empty")
     if not args.logserver_executable.is_file():
-        raise SmokeFailure("explicit shared logserver is missing")
+        raise SmokeTestError("explicit shared logserver is missing")
     orders = [[arm.name for arm in row] for row in PairedExperimentAnalysis(args.order_seed).balanced_orders(arms, args.blocks)]
     args.frozen_environment = environment(build_launch_environment(args), args.workload, args.mode, "<per-trial-output>")
     paths = [Path(sys.executable).resolve(), *runner_source_paths(__file__)]

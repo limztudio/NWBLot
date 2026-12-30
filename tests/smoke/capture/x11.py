@@ -1,7 +1,7 @@
 import ctypes
 import time
 
-from capture.outcome import SmokeFailure, SmokeSkip, write_status
+from capture.outcome import SmokeTestError, SmokePrerequisiteError, write_status
 from capture.x11_input import X11InputConstants, X11InputSender
 from capture.x11_pixels import X11DrawablePixels
 
@@ -46,7 +46,7 @@ class LinuxX11Capture(X11InputConstants):
         self._bind_functions()
         self.display = self.x11.XOpenDisplay(None)
         if not self.display:
-            raise SmokeSkip("XOpenDisplay failed; X11 window capture is unavailable")
+            raise SmokePrerequisiteError("XOpenDisplay failed; X11 window capture is unavailable")
 
         self.pid_atom = self.x11.XInternAtom(self.display, b"_NET_WM_PID", False)
         self.root = self.x11.XDefaultRootWindow(self.display)
@@ -216,17 +216,17 @@ class LinuxX11Capture(X11InputConstants):
 
     def resize_client(self, window, width, height, *, allow_outside_work_area=False):
         if not self.x11.XResizeWindow(self.display, window, width, height):
-            raise SmokeFailure(f"XResizeWindow failed for window 0x{window:x}")
+            raise SmokeTestError(f"XResizeWindow failed for window 0x{window:x}")
         self.x11.XFlush(self.display)
 
     def send_named_key(self, window, key_name):
         keysym = self.x11.XStringToKeysym(str(key_name).encode("ascii"))
         if keysym == 0:
-            raise SmokeFailure(f"could not resolve key symbol '{key_name}'")
+            raise SmokeTestError(f"could not resolve key symbol '{key_name}'")
 
         keycode = self.x11.XKeysymToKeycode(self.display, keysym)
         if keycode == 0:
-            raise SmokeFailure(f"could not resolve keycode '{key_name}'")
+            raise SmokeTestError(f"could not resolve keycode '{key_name}'")
 
         self.focus_window(window)
         time.sleep(LIT_FOCUS_SETTLE_SECONDS)
@@ -237,9 +237,9 @@ class LinuxX11Capture(X11InputConstants):
     def _validated_window_size(self, window):
         attributes = self.get_attributes(window)
         if not attributes:
-            raise SmokeFailure(f"window 0x{window:x} attributes are unavailable")
+            raise SmokeTestError(f"window 0x{window:x} attributes are unavailable")
         if attributes.width <= 0 or attributes.height <= 0:
-            raise SmokeFailure(f"window 0x{window:x} has invalid size {attributes.width}x{attributes.height}")
+            raise SmokeTestError(f"window 0x{window:x} has invalid size {attributes.width}x{attributes.height}")
         return attributes.width, attributes.height
 
     def _window_root_point(self, window, x, y):
@@ -255,9 +255,9 @@ class LinuxX11Capture(X11InputConstants):
         self.x11.XSync(self.display, False)
         attributes = self.get_attributes(window)
         if not attributes:
-            raise SmokeFailure(f"window 0x{window:x} attributes are unavailable")
+            raise SmokeTestError(f"window 0x{window:x} attributes are unavailable")
         if attributes.width <= 0 or attributes.height <= 0:
-            raise SmokeFailure(f"window 0x{window:x} has invalid size {attributes.width}x{attributes.height}")
+            raise SmokeTestError(f"window 0x{window:x} has invalid size {attributes.width}x{attributes.height}")
 
         result = self._capture_drawable_region(window, window, 0, 0, attributes.width, attributes.height, output_path)
         if result.appears_empty_or_white:
@@ -285,7 +285,7 @@ class LinuxX11Capture(X11InputConstants):
     def sample_client_pixels(self, window, x, y, width, height):
         client_width, client_height = self._validated_window_size(window)
         if x < 0 or y < 0 or width <= 0 or height <= 0 or x + width > client_width or y + height > client_height:
-            raise SmokeFailure("X11 pixel sample falls outside the client area")
+            raise SmokeTestError("X11 pixel sample falls outside the client area")
         return X11DrawablePixels(self.x11, self.display).sample(window, x, y, width, height)
 
     def _window_root_region(self, window, attributes):

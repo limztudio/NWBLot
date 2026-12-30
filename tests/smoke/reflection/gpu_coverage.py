@@ -1,7 +1,7 @@
 import math
 
 from benchmark.gpu_scopes import COMPOSITE, FRAME, OBSERVED_CONTROLS
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 
 LIT_SCREEN = "screen"
 LIT_HYBRID = "hybrid"
@@ -42,29 +42,29 @@ class ReflectionGpuCoverage:
     @staticmethod
     def validate_coverage(summaries, variant, report_count, minimum_frames, history_samples=16):
         if variant.temporal and history_samples <= 1 and TEMPORAL in summaries:
-            raise SmokeFailure("single-sample temporal history recorded an unexpected native dispatch")
+            raise SmokeTestError("single-sample temporal history recorded an unexpected native dispatch")
         required = ReflectionGpuCoverage.required_scopes(variant, history_samples)
         if COMPOSITE in summaries:
-            raise SmokeFailure("the reflection fixture recorded a separate composite pass instead of direct presentation")
+            raise SmokeTestError("the reflection fixture recorded a separate composite pass instead of direct presentation")
         if BUILD_ARGS in summaries and BUILD_ARGS not in required:
-            raise SmokeFailure("unexpected separate reflection argument build on the direct route")
+            raise SmokeTestError("unexpected separate reflection argument build on the direct route")
         missing = [scope for scope in required if scope not in summaries]
         if missing:
-            raise SmokeFailure("missing GPU scopes (including possible probe scope-capacity loss): " + ", ".join(missing))
+            raise SmokeTestError("missing GPU scopes (including possible probe scope-capacity loss): " + ", ".join(missing))
         frame_count = summaries[FRAME][LIT_GPU_SAMPLES]
         if frame_count < minimum_frames:
-            raise SmokeFailure(f"only {frame_count} completed GPU frames; {minimum_frames} required")
+            raise SmokeTestError(f"only {frame_count} completed GPU frames; {minimum_frames} required")
         for scope in required:
             entry = summaries[scope]
             if entry[LIT_GPU_SAMPLES] < minimum_frames // 2:
-                raise SmokeFailure(f"scope {scope} has too few completed GPU samples")
+                raise SmokeTestError(f"scope {scope} has too few completed GPU samples")
             if entry[LIT_REPORTS] < math.ceil(report_count * 0.75):
-                raise SmokeFailure(f"scope {scope} is absent in too many timing reports")
+                raise SmokeTestError(f"scope {scope} is absent in too many timing reports")
             if scope in KERNELS:
                 if abs(entry[LIT_GPU_SAMPLES] - frame_count) > max(2, frame_count * 0.02):
-                    raise SmokeFailure(f"scope {scope} must record one timing range per GPU frame")
+                    raise SmokeTestError(f"scope {scope} must record one timing range per GPU frame")
         if summaries[FRAME][LIT_MEAN_MS] <= 0:
-            raise SmokeFailure("GPU frame timing is zero")
+            raise SmokeTestError("GPU frame timing is zero")
 
     @staticmethod
     def kernel_work_ms(summaries, variant, history_samples=16):

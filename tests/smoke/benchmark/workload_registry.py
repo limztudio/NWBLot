@@ -5,7 +5,7 @@ from typing import Callable
 
 from benchmark.gpu_scopes import AVBOIT, COMPOSITE, CONTROLS, DEPTH_WARP, FRAME, LIT_RENDER_SHADOW_VISIBILITY, OBSERVED_CONTROLS, REFRACTION
 from benchmark.workload_log_policy import RendererWorkloadLogPolicy
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 from caustic.workload import PHOTONS as CAUSTIC_PHOTONS
 from caustic.workload import PRESETS as CAUSTIC_PRESETS
 from caustic.workload import RESOLVE as CAUSTIC_RESOLVE
@@ -61,13 +61,13 @@ class Workload:
     def __post_init__(self):
         controls = self.control_scopes
         if not isinstance(controls, tuple) or not controls or len(set(controls)) != len(controls):
-            raise SmokeFailure("workload controls must be a nonempty unique tuple")
+            raise SmokeTestError("workload controls must be a nonempty unique tuple")
         if any(scope not in self.scopes for scope in controls):
-            raise SmokeFailure("workload control is not an observed scope")
+            raise SmokeTestError("workload control is not an observed scope")
         if self.secondary_scope not in self.scopes or set(self.scopes).intersection(self.inactive_scopes):
-            raise SmokeFailure("workload requires an active target and disjoint active and inactive scopes")
+            raise SmokeTestError("workload requires an active target and disjoint active and inactive scopes")
         if FRAME in controls or self.secondary_scope in controls:
-            raise SmokeFailure("workload target cannot also be a control")
+            raise SmokeTestError("workload target cannot also be a control")
 
     @property
     def observed_scopes(self):
@@ -120,7 +120,7 @@ def configure_environment(base, workload, timing_file):
     env = dict(base)
     for key in ("VK_INSTANCE_LAYERS", "VK_LOADER_LAYERS_ENABLE"):
         if env.get(key, "").strip():
-            raise SmokeFailure(f"explicit validation layer override is incompatible with timing: {key}")
+            raise SmokeTestError(f"explicit validation layer override is incompatible with timing: {key}")
     for key in tuple(env):
         if (key.startswith("NWB_") and ("SMOKE" in key or key.startswith("NWB_TRANSPARENT_"))) \
             or key.startswith("NWB_RENDERER_BASELINE_") or key.startswith("NWB_SOFT_SHADOW_TEST_") or key == LIT_NWB_GPU_TIMING_FILE:
@@ -136,7 +136,7 @@ def configure_environment(base, workload, timing_file):
 def validate_inactive_scopes(scopes, workload):
     unexpected = [scope for scope in workload.inactive_scopes if scope in scopes]
     if unexpected:
-        raise SmokeFailure("inactive scopes recorded GPU work: " + ", ".join(unexpected))
+        raise SmokeTestError("inactive scopes recorded GPU work: " + ", ".join(unexpected))
 
 
 def validate_coverage(scopes, workload, report_count, minimum_frames):
@@ -146,14 +146,14 @@ def validate_coverage(scopes, workload, report_count, minimum_frames):
         ReflectionGpuCoverage.validate_coverage(scopes, policy.variant, report_count, minimum_frames, policy.history_samples)
     missing = [scope for scope in workload.scopes if scope not in scopes]
     if missing:
-        raise SmokeFailure("missing completed GPU scopes: " + ", ".join(missing))
+        raise SmokeTestError("missing completed GPU scopes: " + ", ".join(missing))
     frames = scopes[FRAME]["gpu_samples"]
     if frames < minimum_frames or scopes[FRAME]["mean_ms"] <= 0:
-        raise SmokeFailure("insufficient completed GPU frame samples")
+        raise SmokeTestError("insufficient completed GPU frame samples")
     for name, multiplier in workload.scope_multipliers:
         scope = scopes[name]
         if scope["reports"] < math.ceil(report_count * .75):
-            raise SmokeFailure(f"scope {name} is absent from too many publications")
+            raise SmokeTestError(f"scope {name} is absent from too many publications")
         expected = frames * multiplier
         if abs(scope["gpu_samples"] - expected) > max(2 * multiplier, expected * .02):
-            raise SmokeFailure(f"scope {name} sample ratio differs from {multiplier} range(s) per frame")
+            raise SmokeTestError(f"scope {name} sample ratio differs from {multiplier} range(s) per frame")

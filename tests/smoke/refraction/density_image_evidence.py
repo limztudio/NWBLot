@@ -1,6 +1,6 @@
 import math
 
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 from refraction.density import DENSITIES, ROUTES
 
 BOUNDARY_GUARD = 1
@@ -12,7 +12,7 @@ class RefractionDensityImageEvidence:
     @staticmethod
     def projected_bounds(width, height, percent):
         if percent not in DENSITIES:
-            raise SmokeFailure("unsupported density percentage")
+            raise SmokeTestError("unsupported density percentage")
         if not percent:
             return 0, 0, 0, 0
         fraction = math.sqrt(percent / 100)
@@ -35,7 +35,7 @@ class RefractionDensityImageEvidence:
                 varying += max(abs(a - b) for a, b in zip(pixel, rows[0][x])) > 1
         total = width * height
         if bad_color > max(8, total * .001) or varying > max(8, total * .001) or min(dark, light) < total * .3:
-            raise SmokeFailure(f"zero-density backdrop is not the neutral unlit reference: dark={dark}, light={light}, bad_color={bad_color}, vertical_changes={varying}")
+            raise SmokeTestError(f"zero-density backdrop is not the neutral unlit reference: dark={dark}, light={light}, bad_color={bad_color}, vertical_changes={varying}")
         return {"pixels": total, "dark_pixels": dark, "light_pixels": light, "unexpected_color_pixels": bad_color, "vertical_variation_pixels": varying}
 
     @staticmethod
@@ -72,9 +72,9 @@ class RefractionDensityImageEvidence:
     def analyze_density_frame(reference, candidate, percent, route):
         width, height, rows = reference
         if candidate[:2] != (width, height):
-            raise SmokeFailure("density framebuffer extent differs from its zero-density reference")
+            raise SmokeTestError("density framebuffer extent differs from its zero-density reference")
         if route not in ROUTES or percent not in DENSITIES or percent == 0:
-            raise SmokeFailure("density image comparison requires a positive supported density and an explicit route")
+            raise SmokeTestError("density image comparison requires a positive supported density and an explicit route")
         left, top, right, bottom = RefractionDensityImageEvidence.projected_bounds(width, height, percent)
         inner = left + BOUNDARY_GUARD, top + BOUNDARY_GUARD, right - BOUNDARY_GUARD, bottom - BOUNDARY_GUARD
         core_guard = RefractionDensityImageEvidence.physical_core_guard(width, height, (left, top, right, bottom))
@@ -116,19 +116,19 @@ class RefractionDensityImageEvidence:
                     block_core_valid[block] += valid
         actual_bounds = [changed_left, changed_top, changed_right, changed_bottom] if changed else None
         if outside_changed:
-            raise SmokeFailure(f"density output changed outside its projected mask: {outside_changed} pixels, bounds={actual_bounds}")
+            raise SmokeTestError(f"density output changed outside its projected mask: {outside_changed} pixels, bounds={actual_bounds}")
         if not actual_bounds or any(abs(observed - expected) > BOUNDARY_GUARD for observed, expected in zip(actual_bounds, (left, top, right, bottom))):
-            raise SmokeFailure(f"density changed bounds miss the projected rectangle: observed={actual_bounds}, expected={(left, top, right, bottom)}")
+            raise SmokeTestError(f"density changed bounds miss the projected rectangle: observed={actual_bounds}, expected={(left, top, right, bottom)}")
         if not interior or interior_changed < interior * .99:
-            raise SmokeFailure(f"density interior is incomplete or unchanged: {interior_changed}/{interior} pixels")
+            raise SmokeTestError(f"density interior is incomplete or unchanged: {interior_changed}/{interior} pixels")
         bad_blocks = sum(tested >= 16 and count < tested * .9 for tested, count in zip(block_tested, block_changed))
         if bad_blocks:
-            raise SmokeFailure(f"density has missing local coverage: {bad_blocks} incomplete 8x8 blocks")
+            raise SmokeTestError(f"density has missing local coverage: {bad_blocks} incomplete 8x8 blocks")
         if not core_pixels or core_valid < core_pixels * .98 or min(dark, light) < max(12, core_pixels * .05):
-            raise SmokeFailure(f"density core lost neutral nonblack Fresnel stripes: accepted={core_valid}/{core_pixels}, dark={dark}, light={light}, core_guard={core_guard}")
+            raise SmokeTestError(f"density core lost neutral nonblack Fresnel stripes: accepted={core_valid}/{core_pixels}, dark={dark}, light={light}, core_guard={core_guard}")
         bad_core_blocks = sum(tested >= 16 and count < tested * .9 for tested, count in zip(block_core_tested, block_core_valid))
         if bad_core_blocks:
-            raise SmokeFailure(f"density has locally invalid Fresnel output: {bad_core_blocks} incomplete 8x8 core blocks")
+            raise SmokeTestError(f"density has locally invalid Fresnel output: {bad_core_blocks} incomplete 8x8 core blocks")
         expected_pixels = (right - left) * (bottom - top)
         return {"requested_percent": percent, "analytical_bounds": [left, top, right, bottom], "analytical_pixels": expected_pixels,
             "actual_changed_bounds": actual_bounds, "actual_changed_pixels": changed, "actual_changed_fraction": changed / (width * height),

@@ -5,7 +5,7 @@ from benchmark.experiment_statistics import PairedExperimentAnalysis
 from benchmark.gpu_scopes import FRAME
 from benchmark.gpu_timing_parse import MAXIMUM_INCONCLUSIVE_POSITIVE_INTERVALS
 from benchmark.wall_frame_evidence import SYNTHETIC_FRAME_REASON, WALL_FRAME_POLICY
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 from reflection.gpu_coverage import DEPTH
 from reflection.timing import LIT_POSITIVE_FRAME_REPORTS
 
@@ -41,14 +41,14 @@ class RendererTrialComparison:
         expected = {(block, position, name) for block, row in enumerate(orders) for position, name in enumerate(row)}
         seen = [(trial[LIT_BLOCK], trial[LIT_POSITION], trial[LIT_ARM]) for trial in trials]
         if len(seen) != len(set(seen)) or set(seen) != expected:
-            raise SmokeFailure("inference requires every planned trial exactly once; incomplete/duplicate data is refused")
+            raise SmokeTestError("inference requires every planned trial exactly once; incomplete/duplicate data is refused")
         blocks = {block: {} for block in range(len(orders))}
         for trial in trials:
             if trial[LIT_ARM] in blocks[trial[LIT_BLOCK]]:
-                raise SmokeFailure("duplicate arm within a block")
+                raise SmokeTestError("duplicate arm within a block")
             blocks[trial[LIT_BLOCK]][trial[LIT_ARM]] = trial
         if any(set(block) != {LIT_BASELINE, LIT_CANDIDATE} for block in blocks.values()):
-            raise SmokeFailure("each independent block must contain both frozen arms")
+            raise SmokeTestError("each independent block must contain both frozen arms")
         means = {arm: {scope: statistics.fmean(block[arm][LIT_SCOPES][scope][LIT_MEAN_MS] for block in blocks.values()) for scope in workload.scopes} for arm in (LIT_BASELINE, LIT_CANDIDATE)}
         paired = {scope: analysis.paired_statistics([block[LIT_CANDIDATE][LIT_SCOPES][scope][LIT_MEAN_MS] - block[LIT_BASELINE][LIT_SCOPES][scope][LIT_MEAN_MS] for block in blocks.values()]) for scope in workload.scopes}
         controls = {}
@@ -77,10 +77,10 @@ class RendererTrialComparison:
         wall_frame = {LIT_ELIGIBLE: False, LIT_REASON: SYNTHETIC_FRAME_REASON}
         if workload.reflection_policy is not None:
             if any(not trial.get(LIT_WALL_FRAME, {}).get(LIT_ELIGIBLE) for trial in trials):
-                raise SmokeFailure("wall-frame inference requires every planned trial to have qualified reports")
+                raise SmokeTestError("wall-frame inference requires every planned trial to have qualified reports")
             for trial in trials:
                 if any(not math.isfinite(trial[LIT_WALL_FRAME][field]) or trial[LIT_WALL_FRAME][field] <= 0 for field in (LIT_MEAN_FRAME_MS, LIT_MEAN_FPS)):
-                    raise SmokeFailure("invalid trial wall-frame metrics")
+                    raise SmokeTestError("invalid trial wall-frame metrics")
             wall_frame = {LIT_ELIGIBLE: True, LIT_POLICY: WALL_FRAME_POLICY, "means": {arm: {"frame_ms": statistics.fmean(block[arm][LIT_WALL_FRAME][LIT_MEAN_FRAME_MS] for block in blocks.values()), LIT_FPS: statistics.fmean(block[arm][LIT_WALL_FRAME][LIT_MEAN_FPS]
                     for block in blocks.values())} for arm in (LIT_BASELINE, LIT_CANDIDATE)}, "frame_ms_delta": analysis.paired_statistics([block[LIT_CANDIDATE][LIT_WALL_FRAME][LIT_MEAN_FRAME_MS]
                     - block[LIT_BASELINE][LIT_WALL_FRAME][LIT_MEAN_FRAME_MS] for block in blocks.values()]), "fps_delta": {key.replace("_ms", "_fps"): value for key, value in analysis.paired_statistics([

@@ -3,7 +3,7 @@ from __future__ import annotations
 import ctypes
 import time
 
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 
 LIT_TYPE = "type"
 LIT_SELECTION = "selection"
@@ -65,27 +65,27 @@ class NumericClipboardReader:
         deadline = time.monotonic() + timeout
         while not self.backend.user32.OpenClipboard(None):
             if time.monotonic() >= deadline:
-                raise SmokeFailure("OpenClipboard remained unavailable during numeric copy verification")
+                raise SmokeTestError("OpenClipboard remained unavailable during numeric copy verification")
             time.sleep(CLIPBOARD_POLL_SECONDS)
         try:
             if not self.backend.user32.IsClipboardFormatAvailable(13):
                 return None
             handle = self.backend.user32.GetClipboardData(13)
             if not handle:
-                raise SmokeFailure("GetClipboardData(CF_UNICODETEXT) failed")
+                raise SmokeTestError("GetClipboardData(CF_UNICODETEXT) failed")
             size = self.kernel32.GlobalSize(handle)
             if size < 2 or size > max_bytes or size % 2:
-                raise SmokeFailure(f"numeric clipboard UTF-16 payload has an invalid byte size: {size}")
+                raise SmokeTestError(f"numeric clipboard UTF-16 payload has an invalid byte size: {size}")
             data = self.kernel32.GlobalLock(handle)
             if not data:
-                raise SmokeFailure("GlobalLock failed for numeric clipboard text")
+                raise SmokeTestError("GlobalLock failed for numeric clipboard text")
             try:
                 payload = ctypes.string_at(data, size)
             finally:
                 self.kernel32.GlobalUnlock(handle)
             terminator = next((offset for offset in range(0, size, 2) if payload[offset:offset + 2] == b"\0\0"), None)
             if terminator is None:
-                raise SmokeFailure("numeric clipboard UTF-16 text is not terminated")
+                raise SmokeTestError("numeric clipboard UTF-16 text is not terminated")
             return payload[:terminator].decode("utf-16-le")
         finally:
             self.backend.user32.CloseClipboard()
@@ -99,14 +99,14 @@ class NumericClipboardReader:
             return None
         requestor = x11.XCreateSimpleWindow(display, self.backend.root, 0, 0, 1, 1, 0, 0, 0)
         if not requestor:
-            raise SmokeFailure("could not create the X11 numeric clipboard requestor")
+            raise SmokeTestError("could not create the X11 numeric clipboard requestor")
         try:
             x11.XConvertSelection(display, selection, target, property_atom, requestor, 0)
             x11.XFlush(display)
             deadline, event = time.monotonic() + timeout, NumericClipboardEvent()
             while not x11.XCheckTypedWindowEvent(display, requestor, 31, ctypes.byref(event)):
                 if time.monotonic() >= deadline:
-                    raise SmokeFailure("X11 numeric clipboard conversion did not complete")
+                    raise SmokeTestError("X11 numeric clipboard conversion did not complete")
                 time.sleep(CLIPBOARD_POLL_SECONDS)
             if not event.selection.property:
                 return None
@@ -115,9 +115,9 @@ class NumericClipboardReader:
             status = x11.XGetWindowProperty(display, requestor, property_atom, 0, (max_bytes + 3) // 4, True, target, ctypes.byref(actual_type), ctypes.byref(actual_format), ctypes.byref(count), ctypes.byref(remaining), ctypes.byref(data))
             try:
                 if status != 0 or actual_type.value != target or actual_format.value != 8:
-                    raise SmokeFailure("X11 numeric clipboard did not return UTF8_STRING bytes")
+                    raise SmokeTestError("X11 numeric clipboard did not return UTF8_STRING bytes")
                 if remaining.value or count.value > max_bytes:
-                    raise SmokeFailure("X11 numeric clipboard text exceeds the bounded read")
+                    raise SmokeTestError("X11 numeric clipboard text exceeds the bounded read")
                 return ctypes.string_at(data, count.value).decode("utf-8") if count.value else ""
             finally:
                 if data:

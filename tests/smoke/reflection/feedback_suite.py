@@ -8,7 +8,7 @@ import reflection.feedback_evidence as feedback_evidence
 import reflection.feedback_image_analysis as feedback_image_analysis
 from benchmark.volume_identity import authored_volume_hashes, file_identity
 from capture.image_codec import Bmp24Codec
-from capture.outcome import SKIP_EXIT_CODE, SmokeFailure
+from capture.outcome import SKIP_EXIT_CODE, SmokeTestError
 from capture.suite import sha256_lf, sha256_source_files, write_evidence_gallery_report
 from reflection.capture import capture_environment, run_reflection_capture
 from reflection.feedback_evidence import (
@@ -194,7 +194,7 @@ def run_suite(args):
         selected = args.feedback_cases
         names = set(selected.split(",")) if selected else {spec.name for spec in universe}
         if not names <= {spec.name for spec in universe}:
-            raise SmokeFailure("unknown feedback capture name")
+            raise SmokeTestError("unknown feedback capture name")
         specs = tuple(spec for spec in universe if spec.name in names)
         for spec in specs:
             result = capture(args, spec)
@@ -209,6 +209,6 @@ def run_suite(args):
             else "reflection feedback image, accepted-state and traversal checks"
         print("PASS: " + label + LIT_LINE_FEED + json.dumps(metrics, indent=2), flush=True)
         return 0
-    except (SmokeFailure, OSError, subprocess.TimeoutExpired) as exc:
+    except (SmokeTestError, OSError, subprocess.TimeoutExpired) as exc:
         print("FAIL: " + str(exc), file=sys.stderr)
         return 1

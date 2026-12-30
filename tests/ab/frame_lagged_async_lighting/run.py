@@ -26,7 +26,7 @@ from benchmark.gpu_timing_parse import require_positive
 from capture.environment import make_runtime_launch_args, build_launch_environment
 from capture.logs import LOG_TAIL_CHAR_LIMIT, collect_log_delta
 from capture.termination import CaptureProcessTermination
-from capture.outcome import run_smoke_main, SmokeFailure
+from capture.outcome import run_smoke_main, SmokeTestError
 from capture.runtime import create_capture_backend, launch_logserver, launch_testbed, shutdown_logserver_and_collect
 from capture.output_reader import ensure_process_running
 from lifecycle_evidence import LightingLifecycleEvidence, NO_DEDICATED_ASYNC_COMPUTE, LAGGED_LIGHTING_LIFECYCLE
@@ -56,7 +56,7 @@ def wait_for_lifecycle_stage(process, log_directory: Path, log_baseline: Mapping
         time.sleep(LIT_PROCESS_POLL_SECONDS)
 
     expected_events = tuple(event_name for event_name, _ in LAGGED_LIGHTING_LIFECYCLE)
-    raise SmokeFailure(f"timed out {stage}: expected accepted lifecycle prefix {expected_events[:expected_event_count]}\n" f"{latest_log[-LOG_TAIL_CHAR_LIMIT:]}")
+    raise SmokeTestError(f"timed out {stage}: expected accepted lifecycle prefix {expected_events[:expected_event_count]}\n" f"{latest_log[-LOG_TAIL_CHAR_LIMIT:]}")
 
 
 def parse_args(argv: Sequence[str]) -> argparse.Namespace:
@@ -83,9 +83,9 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
 
 def run(args: argparse.Namespace) -> int:
     if not args.executable.is_file():
-        raise SmokeFailure(f"lagged-lighting executable does not exist: {args.executable}")
+        raise SmokeTestError(f"lagged-lighting executable does not exist: {args.executable}")
     if not args.runtime_dir.is_dir():
-        raise SmokeFailure(f"lagged-lighting runtime directory does not exist: {args.runtime_dir}")
+        raise SmokeTestError(f"lagged-lighting runtime directory does not exist: {args.runtime_dir}")
 
     launch_args = make_runtime_launch_args(args)
     environment = build_launch_environment(launch_args)
@@ -103,11 +103,11 @@ def run(args: argparse.Namespace) -> int:
         capture_backend = create_capture_backend()
         logserver_process, log_port, log_directory, log_baseline, log_pattern = launch_logserver(launch_args, args.executable, environment)
         if not log_directory:
-            raise SmokeFailure("frame-lagged async-lighting smoke could not select a runtime-log directory")
+            raise SmokeTestError("frame-lagged async-lighting smoke could not select a runtime-log directory")
         app_process = launch_testbed(launch_args, args.executable, environment, log_port)
         window = capture_backend.wait_for_window(app_process.pid, args.startup_timeout, args.window_title)
         if not window:
-            raise SmokeFailure(f"lagged-lighting smoke did not expose the expected window '{args.window_title}'")
+            raise SmokeTestError(f"lagged-lighting smoke did not expose the expected window '{args.window_title}'")
         capture_backend.prepare_window(window)
         time.sleep(LIT_WINDOW_SETTLE_SECONDS)
 
@@ -138,7 +138,7 @@ def run(args: argparse.Namespace) -> int:
 
 
 def main(argv: Sequence[str]) -> int:
-    return run_smoke_main(argv, parse_args, run, output_stream=sys.stderr, failure_types=(SmokeFailure,))
+    return run_smoke_main(argv, parse_args, run, output_stream=sys.stderr, failure_types=(SmokeTestError,))
 
 
 if __name__ == LIT_MAIN:

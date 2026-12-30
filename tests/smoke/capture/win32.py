@@ -1,7 +1,7 @@
 import ctypes
 import time
 
-from capture.outcome import SmokeFailure, SmokeSkip, WindowsDesktopUnavailable
+from capture.outcome import SmokeTestError, SmokePrerequisiteError, WindowsDesktopUnavailableError
 from capture.windows_pixels import WinBitmapInfo, WinBitmapInfoHeader, WindowsScreenPixels
 
 LIT_WINDOW_POLL_SECONDS = 0.1
@@ -48,13 +48,13 @@ def require_windows_interactive_desktop(user32=None):
     user32.GetUserObjectInformationW.restype = ctypes.c_int
     station = user32.GetProcessWindowStation()
     if not station:
-        raise SmokeFailure(f"GetProcessWindowStation failed: {getattr(ctypes, 'get_last_error', ctypes.get_errno)()}")
+        raise SmokeTestError(f"GetProcessWindowStation failed: {getattr(ctypes, 'get_last_error', ctypes.get_errno)()}")
     flags = WindowsUserObjectFlags()
     length_needed = ctypes.c_uint32()
     if not user32.GetUserObjectInformationW(ctypes.c_void_p(station), 1, ctypes.byref(flags), ctypes.sizeof(flags), ctypes.byref(length_needed)):
-        raise SmokeFailure(f"GetUserObjectInformationW(UOI_FLAGS) failed: {getattr(ctypes, 'get_last_error', ctypes.get_errno)()}")
+        raise SmokeTestError(f"GetUserObjectInformationW(UOI_FLAGS) failed: {getattr(ctypes, 'get_last_error', ctypes.get_errno)()}")
     if not flags.dwFlags & 0x0001:
-        raise WindowsDesktopUnavailable("the Windows process window station has no visible display surfaces; native window/input smoke requires an interactive desktop")
+        raise WindowsDesktopUnavailableError("the Windows process window station has no visible display surfaces; native window/input smoke requires an interactive desktop")
 
 
 class WindowsCapture:
@@ -108,7 +108,7 @@ class WindowsCapture:
         self.user32.SetThreadDpiAwarenessContext(self.DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)
         context = ctypes.c_void_p(self.user32.GetThreadDpiAwarenessContext())
         if not self.user32.AreDpiAwarenessContextsEqual(context, self.DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2):
-            raise SmokeFailure(f"SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2) failed: {getattr(ctypes, 'get_last_error', ctypes.get_errno)()}")
+            raise SmokeTestError(f"SetProcessDpiAwarenessContext(PER_MONITOR_AWARE_V2) failed: {getattr(ctypes, 'get_last_error', ctypes.get_errno)()}")
 
     def close(self):
         pass
@@ -200,12 +200,12 @@ class WindowsCapture:
     def _window_size(self, hwnd):
         rect = self._window_rect(hwnd)
         if not rect:
-            raise SmokeFailure(f"HWND 0x{hwnd:x} rect is unavailable")
+            raise SmokeTestError(f"HWND 0x{hwnd:x} rect is unavailable")
 
         width = rect.right - rect.left
         height = rect.bottom - rect.top
         if width <= 0 or height <= 0:
-            raise SmokeFailure(f"HWND 0x{hwnd:x} has invalid size {width}x{height}")
+            raise SmokeTestError(f"HWND 0x{hwnd:x} has invalid size {width}x{height}")
         return width, height
 
     def focus_window(self, hwnd):
@@ -217,30 +217,30 @@ class WindowsCapture:
     def client_size(self, hwnd):
         rect = self._client_rect(hwnd)
         if not rect:
-            raise SmokeFailure(LIT_HWND_CLIENT_RECT_UNAVAILABLE.format(hwnd=hwnd))
+            raise SmokeTestError(LIT_HWND_CLIENT_RECT_UNAVAILABLE.format(hwnd=hwnd))
         return rect.right - rect.left, rect.bottom - rect.top
 
     MAX_EXACT_FRAMEBUFFER_EXTENT = 16384
 
     def resize_client(self, hwnd, width, height, *, allow_outside_work_area=False):
         if allow_outside_work_area and any(value < 1 or value > self.MAX_EXACT_FRAMEBUFFER_EXTENT for value in (width, height)):
-            raise SmokeFailure("exact framebuffer extent must remain within 1..16384 pixels")
+            raise SmokeTestError("exact framebuffer extent must remain within 1..16384 pixels")
         client_width, client_height = self.client_size(hwnd)
         window_width, window_height = self._window_size(hwnd)
         outer_width = width + window_width - client_width
         outer_height = height + window_height - client_height
         if outer_width < width or outer_height < height:
-            raise SmokeFailure("window/client rectangles disagree while calculating the requested resize")
+            raise SmokeTestError("window/client rectangles disagree while calculating the requested resize")
         flags = self.SWP_NOMOVE | self.SWP_NOZORDER | self.SWP_SHOWWINDOW | self.SWP_ASYNCWINDOWPOS
         if allow_outside_work_area:
             flags |= self.SWP_NOSENDCHANGING
         if not self.user32.SetWindowPos(ctypes.c_void_p(hwnd), None, 0, 0, outer_width, outer_height, flags):
-            raise SmokeFailure(f"SetWindowPos failed while resizing HWND 0x{hwnd:x}")
+            raise SmokeTestError(f"SetWindowPos failed while resizing HWND 0x{hwnd:x}")
 
     def send_named_key(self, hwnd, key_name):
         virtual_key = self.VIRTUAL_KEYS.get(str(key_name))
         if virtual_key is None:
-            raise SmokeFailure(f"could not resolve virtual key '{key_name}'")
+            raise SmokeTestError(f"could not resolve virtual key '{key_name}'")
 
         self.focus_window(hwnd)
         self.user32.PostMessageW(ctypes.c_void_p(hwnd), self.WM_KEYDOWN, virtual_key, 0)
@@ -264,7 +264,7 @@ class WindowsCapture:
         try:
             dwmapi = ctypes.WinDLL(LIT_DWMAPI, use_last_error=True)
         except OSError as error:
-            raise SmokeFailure("Windows raw client capture requires DwmSetWindowAttribute from dwmapi") from error
+            raise SmokeTestError("Windows raw client capture requires DwmSetWindowAttribute from dwmapi") from error
 
         dwmapi.DwmSetWindowAttribute.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_uint32]
         dwmapi.DwmSetWindowAttribute.restype = ctypes.c_int32
@@ -279,19 +279,19 @@ class WindowsCapture:
         preference = ctypes.c_int(self.DWMWCP_DONOTROUND)
         preference_size = ctypes.sizeof(preference)
         if preference_size != 4:
-            raise SmokeFailure(f"Windows raw client capture requires a 4-byte DWM corner preference; got {preference_size} bytes")
+            raise SmokeTestError(f"Windows raw client capture requires a 4-byte DWM corner preference; got {preference_size} bytes")
 
         dwmapi = self._raw_client_dwmapi()
         result = dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(hwnd), self.DWMWA_WINDOW_CORNER_PREFERENCE, ctypes.byref(preference), preference_size,)
         unsigned_result = ctypes.c_uint32(result).value
         if unsigned_result == self.E_INVALIDARG:
-            raise SmokeSkip("Windows raw client capture requires Windows 11 build 22000 or later with " "DWMWA_WINDOW_CORNER_PREFERENCE; DwmSetWindowAttribute returned HRESULT 0x80070057")
+            raise SmokePrerequisiteError("Windows raw client capture requires Windows 11 build 22000 or later with " "DWMWA_WINDOW_CORNER_PREFERENCE; DwmSetWindowAttribute returned HRESULT 0x80070057")
         if result != self.S_OK:
-            raise SmokeFailure("Windows raw client capture requires " "DwmSetWindowAttribute(DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND); " f"HRESULT 0x{unsigned_result:08X}")
+            raise SmokeTestError("Windows raw client capture requires " "DwmSetWindowAttribute(DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DONOTROUND); " f"HRESULT 0x{unsigned_result:08X}")
 
         result = dwmapi.DwmFlush()
         if result != self.S_OK:
-            raise SmokeFailure(f"Windows raw client capture requires DwmFlush; HRESULT 0x{ctypes.c_uint32(result).value:08X}")
+            raise SmokeTestError(f"Windows raw client capture requires DwmFlush; HRESULT 0x{ctypes.c_uint32(result).value:08X}")
 
     def _capture_screen_rect(self, hwnd, rect, output_path):
         return WindowsScreenPixels(self.user32, self.gdi32).capture(hwnd, rect, output_path)
@@ -303,19 +303,19 @@ class WindowsCapture:
         self._prepare_capture_window(hwnd)
         rect = self._client_rect(hwnd)
         if not rect:
-            raise SmokeFailure(LIT_HWND_CLIENT_RECT_UNAVAILABLE.format(hwnd=hwnd))
+            raise SmokeTestError(LIT_HWND_CLIENT_RECT_UNAVAILABLE.format(hwnd=hwnd))
         return self._capture_screen_rect(hwnd, rect, output_path)
 
     def capture_prepared_raw_client_window(self, hwnd, output_path):
         rect = self._client_rect(hwnd)
         if not rect:
-            raise SmokeFailure(LIT_HWND_CLIENT_RECT_UNAVAILABLE.format(hwnd=hwnd))
+            raise SmokeTestError(LIT_HWND_CLIENT_RECT_UNAVAILABLE.format(hwnd=hwnd))
         return self._capture_screen_rect(hwnd, rect, output_path)
 
     def sample_client_pixels(self, hwnd, x, y, width, height):
         rect = self._client_rect(hwnd)
         if not rect:
-            raise SmokeFailure(LIT_HWND_CLIENT_RECT_UNAVAILABLE.format(hwnd=hwnd))
+            raise SmokeTestError(LIT_HWND_CLIENT_RECT_UNAVAILABLE.format(hwnd=hwnd))
         if x < 0 or y < 0 or width <= 0 or height <= 0 or x + width > rect.right - rect.left or y + height > rect.bottom - rect.top:
-            raise SmokeFailure("Windows pixel sample falls outside the client area")
+            raise SmokeTestError("Windows pixel sample falls outside the client area")
         return WindowsScreenPixels(self.user32, self.gdi32).sample(hwnd, rect, x, y, width, height)

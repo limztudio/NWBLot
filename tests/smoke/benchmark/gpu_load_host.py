@@ -3,17 +3,17 @@ import os
 import shutil
 import subprocess
 
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 
 
 class GpuHostInventory:
     @staticmethod
     def collect():
         if os.name != "nt":
-            raise SmokeFailure("passive GPU-engine profiling requires Windows host inventory")
+            raise SmokeTestError("passive GPU-engine profiling requires Windows host inventory")
         shell = shutil.which("pwsh.exe") or shutil.which("powershell.exe")
         if shell is None:
-            raise SmokeFailure("Windows host inventory requires PowerShell")
+            raise SmokeTestError("Windows host inventory requires PowerShell")
         script = r"""$ErrorActionPreference='Stop'
 $gpu=Get-CimInstance Win32_VideoController | Select-Object Name,DriverVersion
 $sets=Get-Counter -ListSet '*GPU*' -ErrorAction SilentlyContinue

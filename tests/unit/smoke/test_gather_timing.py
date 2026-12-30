@@ -3,7 +3,7 @@ import unittest
 from benchmark.gather_contract import CPU, FROZEN_SETTINGS, GPU_BASE, GPU_TRANSPARENT
 from benchmark.gather_measurement import GatherMeasurement
 from benchmark.gpu_scopes import COMPOSITE
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 from reflection.gpu_coverage import BUILD_ARGS
 
 
@@ -22,11 +22,11 @@ class GatherTimingTests(unittest.TestCase):
             return GatherMeasurement.summarize_rows([config, *cpu, clear, *publications, {"type": "complete"}], "shared", "timing")
 
         self.assertNotIn(clear["scope"], read(measured)["gpu"])
-        with self.assertRaises(SmokeFailure):
+        with self.assertRaises(SmokeTestError):
             GatherMeasurement.summarize_rows([{**config, "schema": 2}, *cpu, *measured, {"type": "complete"}], "shared", "timing")
         for scope in (clear["scope"], COMPOSITE, BUILD_ARGS, "render.avboit_extinction"):
-            with self.subTest(extra=scope), self.assertRaises(SmokeFailure):
+            with self.subTest(extra=scope), self.assertRaises(SmokeTestError):
                 read([*measured, {**interval, "scope": scope}])
         for scope in ("render.avboit.refraction_capture", "render.avboit.refraction_resolve", "render.deferred_present"):
-            with self.subTest(missing=scope), self.assertRaises(SmokeFailure):
+            with self.subTest(missing=scope), self.assertRaises(SmokeTestError):
                 read([row for row in measured if row["scope"] != scope])

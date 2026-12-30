@@ -17,7 +17,7 @@ from benchmark.experiment_statistics import PairedExperimentAnalysis
 from benchmark.gpu_scopes import CONTROLS, FRAME, OBSERVED_CONTROLS
 from benchmark.gpu_timing_parse import load_name_symbols
 from benchmark.volume_identity import authored_volume_hashes, file_identity
-from capture.outcome import SKIP_EXIT_CODE, SmokeFailure, SmokeSkip, write_status
+from capture.outcome import SKIP_EXIT_CODE, SmokeTestError, SmokePrerequisiteError, write_status
 from capture.reporting import write_failure_report, write_json
 from reflection.benchmark_arguments import (
     LIT_CAPTURE,
@@ -60,9 +60,9 @@ LIT_MAIN = "__main__"
 
 def run(args):
     if not args.executable.is_file() or not args.working_directory.is_dir():
-        raise SmokeFailure("executable or packed runtime working directory does not exist")
+        raise SmokeTestError("executable or packed runtime working directory does not exist")
     if args.output_directory.exists() and any(args.output_directory.iterdir()):
-        raise SmokeFailure("output directory must be empty; prior benchmark artifacts are never overwritten")
+        raise SmokeTestError("output directory must be empty; prior benchmark artifacts are never overwritten")
     args.output_directory.mkdir(parents=True, exist_ok=True)
     variants = variants_for(args.family, args.include_screen, args.include_feedback)
     orders = PairedExperimentAnalysis(args.order_seed).balanced_orders(variants, args.blocks)
@@ -90,7 +90,7 @@ def run(args):
         for block, order in enumerate(orders):
             for position, variant in enumerate(order):
                 if runtime_asset_identity(args.working_directory) != runtime_identity:
-                    raise SmokeFailure("packed runtime resources changed between trials")
+                    raise SmokeTestError("packed runtime resources changed between trials")
                 write_status(f"benchmark block {block + 1}/{args.blocks}: {variant.name}")
                 trials.append(run_trial(args, variant, block, position, symbols, identity))
                 write_json(args.output_directory / "trials.json", trials, sort_keys=True, allow_nan=False)
@@ -98,7 +98,7 @@ def run(args):
         write_json(args.output_directory / LIT_REPORT_JSON, {"plan": plan, "trials": trials, "comparisons": comparisons}, sort_keys=True, allow_nan=False)
         write_status(f"GPU benchmark complete: {args.output_directory / LIT_REPORT_JSON}")
         return 0
-    except (SmokeFailure, SmokeSkip, OSError, subprocess.SubprocessError) as error:
+    except (SmokeTestError, SmokePrerequisiteError, OSError, subprocess.SubprocessError) as error:
         write_failure_report(partial(write_json, sort_keys=True, allow_nan=False), args.output_directory / "failure.json", {"error": str(error), "completed_trials": len(trials)})
         raise
 
@@ -106,10 +106,10 @@ def run(args):
 def main(argv=None):
     try:
         return run(parse_args(sys.argv[1:] if argv is None else argv, description=__doc__))
-    except SmokeSkip as error:
+    except SmokePrerequisiteError as error:
         write_status(f"SKIP: {error}")
         return SKIP_EXIT_CODE
-    except (SmokeFailure, OSError, subprocess.SubprocessError) as error:
+    except (SmokeTestError, OSError, subprocess.SubprocessError) as error:
         write_status(f"FAIL: {error}")
         return 1
 

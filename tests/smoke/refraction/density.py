@@ -13,7 +13,7 @@ from benchmark.workload_log_policy import DIMENSIONS, RendererWorkloadLogPolicy
 from benchmark.workload_registry import Workload, configure_environment, validate_coverage
 from capture.environment import FRAMEBUFFER_CAPTURE_VARIABLES, build_launch_environment
 from capture.logs import collect_log_delta
-from capture.outcome import STRICT_LOG_FAILURE_MESSAGES, SmokeFailure, write_status
+from capture.outcome import STRICT_LOG_FAILURE_MESSAGES, SmokeTestError, write_status
 from capture.output_reader import ensure_process_running
 from capture.reporting import write_json
 from capture.runtime import create_capture_backend, run_self_exiting_smoke_process
@@ -78,7 +78,7 @@ def prepare_target_extent(backend, handle, process, cell, read_log, timeout):
             evidence = RefractionDensityEvidence.validate_extent_history(text, cell)
             return {**evidence, "initial_client_extent": list(initial), "resize_requested": resized, "allow_outside_work_area": resized, "confirmation_seconds": time.monotonic() - started}
         time.sleep(.1)
-    raise SmokeFailure("requested density client/framebuffer extent was not confirmed before startup deadline")
+    raise SmokeTestError("requested density client/framebuffer extent was not confirmed before startup deadline")
 
 
 def retain_target_reports(reports, startup_headers, warmup_intervals, minimum_warmup_frames, minimum_warmup_seconds, report_durations):
@@ -86,7 +86,7 @@ def retain_target_reports(reports, startup_headers, warmup_intervals, minimum_wa
     start = startup_headers + relative
     if minimum_warmup_seconds:
         if report_durations is None or len(report_durations) < len(reports) or any(not math.isfinite(value) or value <= 0 for value in report_durations[:len(reports)]):
-            raise SmokeFailure("elapsed target warmup requires positive durations for every sealed report")
+            raise SmokeTestError("elapsed target warmup requires positive durations for every sealed report")
         seconds = sum(report_durations[startup_headers:start])
         while start < len(reports) and seconds < minimum_warmup_seconds:
             seconds += report_durations[start]
@@ -118,7 +118,7 @@ def wall_frames(log, sidecar, start, stop, stall_threshold_ms):
             result["eligible"] = False
             result["reason"] = "retained callback stall exceeds threshold; wall comparison rejected, raw GPU and wall reports retained"
         return result
-    except SmokeFailure as error:
+    except SmokeTestError as error:
         return {"eligible": False, "reason": str(error), "source": "RefractionSmokeProject FpsProbe callback delta", "interpretation": "FPS/GPU report alignment failed; no wall-frame comparison is inferred."}
 
 
@@ -129,7 +129,7 @@ def launch_arguments(args, arm, cell):
 def acquire(args, arm, cell, block, position):
     expected_strategy = args.baseline_scheduling if arm.name == "baseline" else "tiled"
     if arm.name not in ("baseline", "candidate") or arm.scheduling != expected_strategy:
-        raise SmokeFailure("density acquisition arm strategy differs from the declared comparison")
+        raise SmokeTestError("density acquisition arm strategy differs from the declared comparison")
     directory = args.output_directory / cell.key / f"block_{block:02d}_{position:02d}_{arm.name}"
     directory.mkdir(parents=True, exist_ok=False)
     sidecar = directory / "gpu_timing.txt"
@@ -159,7 +159,7 @@ def acquire(args, arm, cell, block, position):
             telemetry = args.telemetry_factory(directory, process.pid)
         handle = backend.wait_for_window(process.pid, min(30, args.timeout))
         if handle is None:
-            raise SmokeFailure("density timing window did not become visible before the startup deadline")
+            raise SmokeTestError("density timing window did not become visible before the startup deadline")
         window_seconds = time.monotonic() - started
         if handle:
             try:
@@ -193,15 +193,15 @@ def acquire(args, arm, cell, block, position):
                         summary = timing_evidence.summarize_intervals(retained)
                         validate_coverage(summary, workload, len(retained), args.minimum_frames)
                         if timing_evidence.positive_frame_reports(retained) < args.sample_intervals:
-                            raise SmokeFailure("retained reports lack the requested positive GPU frame coverage")
+                            raise SmokeTestError("retained reports lack the requested positive GPU frame coverage")
                         selected = retained
                         retained_ready_seconds = time.monotonic() - started
                         break
-                    except SmokeFailure as error:
+                    except SmokeTestError as error:
                         problem = str(error)
             time.sleep(.1)
         if selected is None:
-            raise SmokeFailure("inconclusive timing acquisition: " + problem)
+            raise SmokeTestError("inconclusive timing acquisition: " + problem)
         return handle
 
     def collect(_code, _tail, log):
@@ -266,12 +266,12 @@ def fixture_source_digests(identity):
     sources = {path.replace("\\", "/").rsplit("/source/", 1)[-1]: digest for path, digest in identity["source"]["files"].items()}
     missing = [path for path in FIXTURE_SOURCE_FILES if path not in sources]
     if missing:
-        raise SmokeFailure("source manifest lacks compiled density fixture instrumentation: " + ", ".join(missing))
+        raise SmokeTestError("source manifest lacks compiled density fixture instrumentation: " + ", ".join(missing))
     return {path: sources[path] for path in FIXTURE_SOURCE_FILES}
 
 
 def require_same_fixture_sources(identities):
     fixtures = {arm: fixture_source_digests(identity) for arm, identity in identities.items()}
     if fixtures["baseline"] != fixtures["candidate"]:
-        raise SmokeFailure("frozen arms contain different refraction fixture instrumentation")
+        raise SmokeTestError("frozen arms contain different refraction fixture instrumentation")
     return fixtures["candidate"]

@@ -4,7 +4,7 @@ import sys
 from dataclasses import asdict, dataclass
 
 from capture.image_codec import Bmp24Codec
-from capture.outcome import SKIP_EXIT_CODE, SmokeFailure
+from capture.outcome import SKIP_EXIT_CODE, SmokeTestError
 from capture.suite import write_evidence_gallery_report
 from reflection.capture import capture_environment, run_reflection_capture
 from reflection.history_evidence import LIT_REFLECTIONSMOKEHISTORY, LIT_ROUGH_DEFORM, LIT_TEMPORAL, ReflectionHistoryEvidence
@@ -119,7 +119,7 @@ def analyze_suite(args):
         raw_noise = ReflectionRoughnessImageEvidence.high_frequency_energy(frame(LIT_ROUGH_04_N8))
         spatial_noise = ReflectionRoughnessImageEvidence.high_frequency_energy(frame(LIT_ROUGH_04_SPATIAL_N8))
         if spatial_noise >= raw_noise * 0.95:
-            raise SmokeFailure("separate spatial filter did not reduce unresolved local sample noise")
+            raise SmokeTestError("separate spatial filter did not reduce unresolved local sample noise")
         metrics["spatial"] = {"raw_high_frequency_energy": raw_noise, "filtered_high_frequency_energy": spatial_noise}
         metrics["mirror_history_identity"] = ReflectionRoughnessImageEvidence.compare_exact_scene(frame(LIT_MIRROR), frame(LIT_MIRROR_RAW))
         metrics["glass_stays_smooth"] = ReflectionRoughnessImageEvidence.compare_smooth_glass_scene(frame(LIT_GLASS_SMOOTH), frame(LIT_GLASS_AUTHORED_ROUGH))
@@ -132,7 +132,7 @@ def analyze_suite(args):
                 _, grid, _, _ = frame_grid(frame(kind + LIT_RESET_SUFFIX))
                 red, green = sum(value[0] for value in grid), sum(value[1] for value in grid)
                 if red > 0.001 or green < 1.0:
-                    raise SmokeFailure(f"{kind} mutation retained the removed red reflection or lost its unchanged green control")
+                    raise SmokeTestError(f"{kind} mutation retained the removed red reflection or lost its unchanged green control")
                 metrics[kind]["remaining_red_cell_radiance"] = red
                 metrics[kind]["retained_green_cell_radiance"] = green
         metrics[LIT_CAMERA_SETTLED] = analyze_roughness(frame(LIT_CAMERA_SETTLED), 0.4, camera_x=0.6)
@@ -166,7 +166,7 @@ def run_suite(args):
         write_report(args, completed, evidence, metrics)
         print(f"PASS: reflection {args.suite} completed-source, GGX energy, and image checks\n" + json.dumps(metrics, indent=2), flush=True)
         return 0
-    except (SmokeFailure, OSError, subprocess.TimeoutExpired) as exc:
+    except (SmokeTestError, OSError, subprocess.TimeoutExpired) as exc:
         if completed:
             write_report(args, completed, evidence)
         print(f"FAIL: {exc}", file=sys.stderr)

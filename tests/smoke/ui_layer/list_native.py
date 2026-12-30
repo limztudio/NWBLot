@@ -6,7 +6,7 @@ import time
 
 from edit_native import POINTER_SETTLE_SECONDS, EditNativeInput
 from native_input import WIN32_WORD_MASK
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 from capture.x11_input import LinuxXEvent
 
 
@@ -32,7 +32,7 @@ class ListNativeInput(EditNativeInput):
         if self.windows:
             point = self.backend.POINT(int(x), int(y))
             if not self.backend.user32.ClientToScreen(ctypes.c_void_p(self.handle), ctypes.byref(point)):
-                raise SmokeFailure(f"ClientToScreen failed for the positioned {label} event")
+                raise SmokeTestError(f"ClientToScreen failed for the positioned {label} event")
             delta = int(steps) * WIN32_WHEEL_DELTA
             message = 0x020E if horizontal else 0x020A
             self._post(message, (delta & WIN32_WORD_MASK) << 16, ((int(point.y) & WIN32_WORD_MASK) << 16) | (int(point.x) & WIN32_WORD_MASK))
@@ -46,7 +46,7 @@ class ListNativeInput(EditNativeInput):
                     event.xbutton.button = button
                     mask = self.backend.BUTTON_PRESS_MASK if down else self.backend.BUTTON_RELEASE_MASK
                     if not self.backend.x11.XSendEvent(self.backend.display, self.handle, False, mask, ctypes.byref(event)):
-                        raise SmokeFailure(f"failed to send the X11 {label} event")
+                        raise SmokeTestError(f"failed to send the X11 {label} event")
             self.backend.x11.XFlush(self.backend.display)
         time.sleep(POINTER_SETTLE_SECONDS)
 

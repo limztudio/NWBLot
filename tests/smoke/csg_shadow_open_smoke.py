@@ -12,7 +12,7 @@ from pathlib import Path
 
 from capture.arguments import WindowCaptureArguments
 from capture.image_codec import Bmp24Codec
-from capture.outcome import SKIP_EXIT_CODE, STRICT_LOG_FAILURE_MESSAGES, SmokeFailure, SmokeSkip
+from capture.outcome import SKIP_EXIT_CODE, STRICT_LOG_FAILURE_MESSAGES, SmokeTestError, SmokePrerequisiteError
 from capture.session import launch_and_capture_application
 from csg.shadow_capture import capture_environment
 from csg.shadow_open_evidence import CASES, CsgOpenShadowImageEvidence, CsgOpenShadowRuntimeEvidence
@@ -63,14 +63,14 @@ def capture_case(args, case):
         os.environ.update(environment)
         capture_result = launch_and_capture_application(capture_args)
         if (capture_result.width, capture_result.height) != (960, 720):
-            raise SmokeFailure("open-shadow native capture has the wrong framebuffer extent")
+            raise SmokeTestError("open-shadow native capture has the wrong framebuffer extent")
     finally:
         os.environ.clear()
         os.environ.update(previous_environment)
     receipt = CsgOpenShadowRuntimeEvidence.validate_runtime(runtime_log.read_text(encoding=LIT_UTF_8), case, args.route, args.frames, args.warning_policy)
     frame = Bmp24Codec.read_bmp_24_rows(output)
     if frame[:2] != (960, 720):
-        raise SmokeFailure("open-shadow smoke requires the actual 960x720 framebuffer")
+        raise SmokeTestError("open-shadow smoke requires the actual 960x720 framebuffer")
     receipt["bmp_sha256"] = hashlib.sha256(output.read_bytes()).hexdigest()
     receipt["log_sha256"] = hashlib.sha256(runtime_log.read_bytes()).hexdigest()
     return frame, receipt
@@ -118,10 +118,10 @@ def main(argv):
         (args.output_directory / "result.json").write_text(json.dumps(result, indent=2) + "\n", encoding=LIT_UTF_8)
         print("PASS: retained/clipped five/six-sheet optics, exact 64 capacity, and conservative 65 terminal")
         return 0
-    except SmokeSkip as error:
+    except SmokePrerequisiteError as error:
         (args.output_directory / "skip.json").write_text(json.dumps({LIT_STATUS: "skipped", "reason": str(error)}, indent=2) + "\n", encoding=LIT_UTF_8)
         return SKIP_EXIT_CODE
-    except (SmokeFailure, OSError) as error:
+    except (SmokeTestError, OSError) as error:
         (args.output_directory / "failure.json").write_text(json.dumps({LIT_STATUS: "failed", "error": str(error)}, indent=2) + "\n", encoding=LIT_UTF_8)
         print(str(error), file=sys.stderr)
         return 1

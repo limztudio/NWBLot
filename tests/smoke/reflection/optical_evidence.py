@@ -1,6 +1,6 @@
 import re
 
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 from reflection.marker_parser import parse_integer_marker_records
 from reflection.optical_reference import DENSE_CASES
 from reflection.statistics import DEFAULT_RAY_BUDGET, ReflectionStatistics
@@ -79,10 +79,10 @@ class ReflectionOpticalEvidence:
                 continue
             pairs = re.findall(r"([a-z_]+)=(\d+)", line.split(LIT_REFLECTIONSMOKEOPTICS, 1)[1])
             if len(pairs) != len(OPTICS_FIELDS) or {name for name, _ in pairs} != set(OPTICS_FIELDS):
-                raise SmokeFailure("malformed completed optical statistics")
+                raise SmokeTestError("malformed completed optical statistics")
             samples.append({name: int(value) for name, value in pairs})
         if not samples:
-            raise SmokeFailure("no completed optical statistics")
+            raise SmokeTestError("no completed optical statistics")
         return samples
 
     @staticmethod
@@ -95,10 +95,10 @@ class ReflectionOpticalEvidence:
                 continue
             admitted = min(sample[LIT_CANDIDATES], sample[LIT_EFFECTIVE_BUDGET])
             if sample[LIT_HARDWARE_RAYS] != admitted:
-                raise SmokeFailure("CSG reflection must execute every admitted queue entry exactly once in each stable frame")
+                raise SmokeTestError("CSG reflection must execute every admitted queue entry exactly once in each stable frame")
             completed.append({name: sample[name] for name in (LIT_SEQUENCE, LIT_GENERATION, LIT_FRAME, LIT_CANDIDATES, LIT_EFFECTIVE_BUDGET, LIT_HARDWARE_RAYS)})
         if not completed:
-            raise SmokeFailure("CSG queue coverage lacks a stable accepted frame")
+            raise SmokeTestError("CSG queue coverage lacks a stable accepted frame")
         return {"requested_ray_budget": spec.ray_budget, LIT_COMPLETED_FRAMES: completed, LIT_CONTRACT: "hardware_rays equals min(candidates, effective_budget) in every stable accepted snapshot"}
 
     @staticmethod
@@ -114,10 +114,10 @@ class ReflectionOpticalEvidence:
         primary = min(sample[LIT_CANDIDATES], sample[LIT_EFFECTIVE_BUDGET], sample["queue_capacity"])
         optical, deferred = record["optical_candidates"], record["csg_candidates"]
         if not (0 <= optical <= primary and 0 <= deferred <= primary):
-            raise SmokeFailure("reflection continuation count exceeds admitted primary rays")
+            raise SmokeTestError("reflection continuation count exceeds admitted primary rays")
         direct = case in (*DENSE_CASES, LIT_OPTICAL_CSG_UNSPECIFIED_CAP)
         if direct and (optical or deferred):
-            raise SmokeFailure("a direct reflection unexpectedly emitted continuation work")
+            raise SmokeTestError("a direct reflection unexpectedly emitted continuation work")
         expected = (
             ReflectionOpticalEvidence.dispatched_groups(primary),
             ReflectionOpticalEvidence.dispatched_groups(optical),
@@ -125,7 +125,7 @@ class ReflectionOpticalEvidence:
         )
         observed = (record["primary_groups"], record["optical_groups"], record["csg_groups"])
         if observed != expected:
-            raise SmokeFailure(f"{case} reflection group counts {observed} disagree with the three queues {expected}")
+            raise SmokeTestError(f"{case} reflection group counts {observed} disagree with the three queues {expected}")
 
     @staticmethod
     def validate_stage_packets(log_text, statistics, spec):
@@ -135,7 +135,7 @@ class ReflectionOpticalEvidence:
         for sample in history:
             key = (sample[LIT_SEQUENCE], sample[LIT_GENERATION])
             if key in by_key:
-                raise SmokeFailure("duplicate completed source-frame identity for reflection stage packets")
+                raise SmokeTestError("duplicate completed source-frame identity for reflection stage packets")
             by_key[key] = sample
         records = parse_integer_marker_records(
             log_text,
@@ -151,11 +151,11 @@ class ReflectionOpticalEvidence:
         )
         by_dispatch = {(entry[LIT_SEQUENCE], entry[LIT_GENERATION]): entry for entry in dispatches}
         if len(by_dispatch) != len(dispatches):
-            raise SmokeFailure("duplicate reflection GPU dispatch observation")
+            raise SmokeTestError("duplicate reflection GPU dispatch observation")
         observations = {}
         for record in records:
             if record[LIT_SOURCE_FRAME] in observations:
-                raise SmokeFailure("duplicate accepted reflection stage-packet source frame")
+                raise SmokeTestError("duplicate accepted reflection stage-packet source frame")
             observations[record[LIT_SOURCE_FRAME]] = record
         completed = []
         for sample in statistics:
@@ -164,23 +164,23 @@ class ReflectionOpticalEvidence:
             source = by_key.get((sample[LIT_SEQUENCE], sample[LIT_GENERATION]))
             record = observations.get(source["graphics_frame"]) if source is not None else None
             if record is None:
-                raise SmokeFailure("completed CSG snapshot lacks accepted stage-packet evidence for its exact source frame")
+                raise SmokeTestError("completed CSG snapshot lacks accepted stage-packet evidence for its exact source frame")
             capacity = min(sample[LIT_EFFECTIVE_BUDGET], sample["queue_capacity"])
             mask = ARGUMENT_AND_RESOLVE_MASK if capacity else 0
             if (record["runtime_present"] != 1 or record["plan_generation"] == 0 or record[LIT_DEVICE_GENERATION] != sample[LIT_DEVICE_GENERATION] or record[LIT_DEVICE_GENERATION] == 0 or record["graphics_queue"] >= 65535):
-                raise SmokeFailure("reflection stage packets lack current accepted plan and primary Graphics queue identity")
+                raise SmokeTestError("reflection stage packets lack current accepted plan and primary Graphics queue identity")
             if record["ray_capacity"] != capacity:
-                raise SmokeFailure("reflection stage packets describe a different frozen queue capacity")
+                raise SmokeTestError("reflection stage packets describe a different frozen queue capacity")
             counts = ("stage_nodes", "compiled_nodes", "accepted_nodes", "graphics_nodes")
             if record["stage_mask"] != mask or any(record[name] != mask.bit_count() for name in counts):
-                raise SmokeFailure(f"{spec.case} requires each reflection stage on the primary Graphics queue in order, expected mask {mask}, observed {record}")
+                raise SmokeTestError(f"{spec.case} requires each reflection stage on the primary Graphics queue in order, expected mask {mask}, observed {record}")
             dispatch = by_dispatch.get((sample[LIT_SEQUENCE], sample[LIT_GENERATION]))
             if dispatch is None:
-                raise SmokeFailure("missing reflection workgroup counts for the completed sample")
+                raise SmokeTestError("missing reflection workgroup counts for the completed sample")
             ReflectionOpticalEvidence.validate_workgroups(dispatch, sample, spec.case)
             completed.append({**dispatch, **record})
         if not completed:
-            raise SmokeFailure("reflection stage packets lack a stable completed frame")
+            raise SmokeTestError("reflection stage packets lack a stable completed frame")
         return {LIT_COMPLETED_FRAMES: completed, LIT_CONTRACT: "The initial argument build and resolve task must be accepted on the primary Graphics queue. GPU group counts must match every queue."}
 
     @staticmethod
@@ -197,48 +197,48 @@ class ReflectionOpticalEvidence:
         for optical in samples:
             sample = by_key.get((optical[LIT_SEQUENCE], optical[LIT_GENERATION]))
             if sample is None:
-                raise SmokeFailure("optical counters lack matching accepted-token source metadata")
+                raise SmokeTestError("optical counters lack matching accepted-token source metadata")
             if optical[LIT_MAX_QUERIES] != spec.queries:
-                raise SmokeFailure("optical counters describe a different frozen query budget")
+                raise SmokeTestError("optical counters describe a different frozen query budget")
             rays, queries = sample[LIT_HARDWARE_RAYS], optical[LIT_QUERY_BUDGET_UNITS]
             if not rays <= queries <= rays * spec.queries:
-                raise SmokeFailure("reserved traversal units violate the per-path query bound")
+                raise SmokeTestError("reserved traversal units violate the per-path query bound")
             physical_queries = optical[LIT_PHYSICAL_QUERIES]
             if physical_queries > queries:
-                raise SmokeFailure("physical hardware queries exceed reserved traversal units")
+                raise SmokeTestError("physical hardware queries exceed reserved traversal units")
             for field in (LIT_TRANSPARENT_PATHS, LIT_UNSUPPORTED_PATHS, LIT_LIMITED_PATHS, LIT_AMBIGUOUS_PATHS, LIT_MEDIUM_OVERFLOW_PATHS):
                 if optical[field] > rays:
-                    raise SmokeFailure("optical path counter exceeds admitted primary paths: " + field)
+                    raise SmokeTestError("optical path counter exceeds admitted primary paths: " + field)
             if optical[LIT_TIR_EVENTS] > queries or optical[LIT_BOOTSTRAP_EVENTS] > rays * 32:
-                raise SmokeFailure("optical event counters exceed their bounded traversal capacity")
+                raise SmokeTestError("optical event counters exceed their bounded traversal capacity")
             if sample[LIT_FRAME] >= 3:
                 if spec.case in DENSE_CASES:
                     expected_queries = rays * (2 if spec.case == LIT_OPTICAL_CSG_DENSE else 1)
                     if (not rays or rays != min(sample[LIT_CANDIDATES], sample[LIT_EFFECTIVE_BUDGET]) or sample[LIT_HARDWARE_HITS] != rays or sample[LIT_OPAQUE_PIXELS] != rays or sample[LIT_GLASS_PIXELS] or sample[LIT_FALLBACK_PIXELS]
                         or queries != expected_queries or physical_queries != expected_queries):
-                        raise SmokeFailure("dense opaque receiver lost an admitted surface hit or replayed its hardware query")
+                        raise SmokeTestError("dense opaque receiver lost an admitted surface hit or replayed its hardware query")
                     if optical[LIT_TRANSPORT_ENABLED] or any(optical[field] for field in (LIT_TRANSPARENT_PATHS, LIT_BOOTSTRAP_EVENTS, LIT_UNSUPPORTED_PATHS, LIT_LIMITED_PATHS, LIT_AMBIGUOUS_PATHS, LIT_TIR_EVENTS, LIT_MEDIUM_OVERFLOW_PATHS)):
-                        raise SmokeFailure("dense opaque receiver used optical transport or reported an unresolved path")
+                        raise SmokeTestError("dense opaque receiver used optical transport or reported an unresolved path")
                 if spec.case in AMBIGUOUS_VOLUME_CASES and optical[LIT_AMBIGUOUS_PATHS] != rays:
-                    raise SmokeFailure("negative optical fixture did not report ambiguity for every admitted hardware ray")
+                    raise SmokeTestError("negative optical fixture did not report ambiguity for every admitted hardware ray")
                 stable.append((sample, optical))
         if not stable:
-            raise SmokeFailure("no stable completed optical frame")
+            raise SmokeTestError("no stable completed optical frame")
         sample, optical = stable[-1]
         if optical[LIT_TRANSPORT_ENABLED] != int(spec.case not in (LIT_OPTICAL_REFERENCE, *DENSE_CASES) and sample["hardware_ready"]):
-            raise SmokeFailure("completed snapshot used the wrong plain/optical hardware kernel")
+            raise SmokeTestError("completed snapshot used the wrong plain/optical hardware kernel")
         if spec.ray_budget == DEFAULT_RAY_BUDGET and spec.case not in (LIT_OPTICAL_REFERENCE, *DENSE_CASES) and spec.case not in AMBIGUOUS_VOLUME_CASES and optical[LIT_TRANSPARENT_PATHS] == 0:
-            raise SmokeFailure("authored optical scene produced no transparent reflected paths")
+            raise SmokeTestError("authored optical scene produced no transparent reflected paths")
         required = {"optical_unspecified": LIT_UNSUPPORTED_PATHS, "optical_mixed": LIT_AMBIGUOUS_PATHS, "optical_overflow": LIT_MEDIUM_OVERFLOW_PATHS, LIT_OPTICAL_QUERY_LIMIT: LIT_LIMITED_PATHS,
             LIT_OPTICAL_TIR_LIMIT: LIT_LIMITED_PATHS, "optical_coincident_independent": LIT_AMBIGUOUS_PATHS, LIT_OPTICAL_SLIVER: LIT_AMBIGUOUS_PATHS, LIT_OPTICAL_CSG_SLIVER: LIT_AMBIGUOUS_PATHS,
             LIT_OPTICAL_SUB_ULP: LIT_AMBIGUOUS_PATHS, LIT_OPTICAL_CSG_SUB_ULP: LIT_AMBIGUOUS_PATHS, LIT_OPTICAL_GROUP_GAP: LIT_AMBIGUOUS_PATHS, LIT_OPTICAL_CSG_GROUP_GAP: LIT_AMBIGUOUS_PATHS,
             LIT_OPTICAL_GROUP_GAP_SUB_ULP: LIT_AMBIGUOUS_PATHS, LIT_OPTICAL_CSG_GROUP_GAP_SUB_ULP: LIT_AMBIGUOUS_PATHS, LIT_OPTICAL_GROUP_ENTRY: LIT_AMBIGUOUS_PATHS, LIT_OPTICAL_CSG_GROUP_ENTRY: LIT_AMBIGUOUS_PATHS}.get(spec.name)
         if required and optical[required] == 0:
-            raise SmokeFailure("negative optical fixture did not exercise " + required)
+            raise SmokeTestError("negative optical fixture did not exercise " + required)
         if spec.case.startswith("optical_inside") and optical[LIT_BOOTSTRAP_EVENTS] == 0:
-            raise SmokeFailure("inside-origin fixture did not exercise membership bootstrap")
+            raise SmokeTestError("inside-origin fixture did not exercise membership bootstrap")
         if spec.case == LIT_OPTICAL_TIR and optical[LIT_TIR_EVENTS] == 0:
-            raise SmokeFailure("prism fixture did not exercise total internal reflection")
+            raise SmokeTestError("prism fixture did not exercise total internal reflection")
         return {LIT_STATISTICS: statistics, LIT_OPTICS: samples, "stable_optics": optical, LIT_QUEUE_COVERAGE: queue_coverage, "stage_packets": stage_packets}
 
     @staticmethod
@@ -252,7 +252,7 @@ class ReflectionOpticalEvidence:
         elif spec.case == LIT_OPTICAL_UNSPECIFIED_REFERENCE and spec.queries == 16:
             expected_units, expected_physical, limited = 5, 5, False
         else:
-            raise SmokeFailure("collection reuse evidence requires its declared closed, open or query-limit control")
+            raise SmokeTestError("collection reuse evidence requires its declared closed, open or query-limit control")
         by_key = {(sample[LIT_SEQUENCE], sample[LIT_GENERATION]): sample for sample in evidence[LIT_OPTICS]}
         completed = []
         for sample in evidence[LIT_STATISTICS]:
@@ -261,14 +261,14 @@ class ReflectionOpticalEvidence:
             optical = by_key.get((sample[LIT_SEQUENCE], sample[LIT_GENERATION]))
             rays = sample[LIT_HARDWARE_RAYS]
             if (optical is None or not rays or rays != min(sample[LIT_CANDIDATES], sample[LIT_EFFECTIVE_BUDGET]) or sample[LIT_HARDWARE_HITS] != rays or sample[LIT_OPAQUE_PIXELS] != rays or sample[LIT_GLASS_PIXELS] or sample[LIT_FALLBACK_PIXELS]):
-                raise SmokeFailure("collection reuse control lost an admitted retained-slab path")
+                raise SmokeTestError("collection reuse control lost an admitted retained-slab path")
             if (optical[LIT_MAX_QUERIES] != spec.queries or optical[LIT_TRANSPORT_ENABLED] != 1 or optical[LIT_QUERY_BUDGET_UNITS] != expected_units * rays or optical[LIT_PHYSICAL_QUERIES] != expected_physical * rays or optical[LIT_TRANSPARENT_PATHS] != rays
                 or optical[LIT_LIMITED_PATHS] != (rays if limited else 0) or any(optical[field] for field in (LIT_BOOTSTRAP_EVENTS, LIT_UNSUPPORTED_PATHS, LIT_AMBIGUOUS_PATHS, LIT_TIR_EVENTS, LIT_MEDIUM_OVERFLOW_PATHS))):
-                raise SmokeFailure("collection reuse control changed reserved work, physical queries or conservative termination")
+                raise SmokeTestError("collection reuse control changed reserved work, physical queries or conservative termination")
             completed.append({LIT_SEQUENCE: sample[LIT_SEQUENCE], LIT_GENERATION: sample[LIT_GENERATION], LIT_FRAME: sample[LIT_FRAME], LIT_HARDWARE_RAYS: rays, LIT_QUERY_BUDGET_UNITS: optical[LIT_QUERY_BUDGET_UNITS],
                 LIT_PHYSICAL_QUERIES: optical[LIT_PHYSICAL_QUERIES]})
         if not completed:
-            raise SmokeFailure("collection reuse control lacks a stable completed source frame")
+            raise SmokeTestError("collection reuse control lacks a stable completed source frame")
         return {"reserved_units_per_ray": expected_units, "physical_queries_per_ray": expected_physical, "query_limit_termination": limited, LIT_COMPLETED_FRAMES: completed,
             LIT_CONTRACT: "Closed receivers reuse exact tie certificates. A positive open event beyond the nearest chart disables reuse. "
                 "The extended open root also requires one terminal no-hit collection. Query exhaustion preserves reserved work and black residual radiance. "

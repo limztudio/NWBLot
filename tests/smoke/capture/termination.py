@@ -1,7 +1,7 @@
 import platform
 import subprocess
 
-from capture.outcome import SmokeFailure, write_status
+from capture.outcome import SmokeTestError, write_status
 from capture.output_reader import CaptureOutputReader
 from capture.process_closer import WindowProcessCloser
 from capture.process_output import CapturedProcessOutput
@@ -83,7 +83,7 @@ class CaptureProcessTermination:
                     CapturedProcessOutput.dispose_process_output_capture(capture, preserve=True)
                     if termination_error is None or not isinstance(capture_error, Exception):
                         if exit_code != 0 and isinstance(capture_error, Exception):
-                            raise SmokeFailure(f"{name} exited with code {exit_code}; {capture_error}") from capture_error
+                            raise SmokeTestError(f"{name} exited with code {exit_code}; {capture_error}") from capture_error
                         raise
                     CapturedProcessOutput.report_secondary_failure(f"could not inspect {name} output during failed cleanup: {capture_error}")
                 else:

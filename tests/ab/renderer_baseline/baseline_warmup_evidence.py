@@ -6,7 +6,7 @@ import struct
 from typing import Mapping, Optional
 
 from profiles import BaselineProfile
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 
 LIT_MINIMUM_COMPLEX_GI_SETTLE_SECONDS = 30.0
 LIT_ENABLED_FLAG = "1"
@@ -28,13 +28,13 @@ class BaselineWarmupEvidence:
         if profile.frozen_environment.get(LIT_NWB_GI_SMOKE_COMPLEX_SCENE) != LIT_ENABLED_FLAG:
             return None
         if frozen_environment.get(LIT_NWB_GI_SMOKE_COMPLEX_SCENE) != LIT_ENABLED_FLAG:
-            raise SmokeFailure(LIT_COMPLEX_GI_SCENE_REQUIRED)
+            raise SmokeTestError(LIT_COMPLEX_GI_SCENE_REQUIRED)
         try:
             requested_seconds = struct.unpack(LIT_FLOAT32_FORMAT, struct.pack(LIT_FLOAT32_FORMAT, float(frozen_environment.get(LIT_NWB_GI_SMOKE_MIN_SETTLE_SECONDS, "30"))))[0]
         except (ValueError, OverflowError, struct.error) as error:
-            raise SmokeFailure("complex GI requires a finite live warmup of at least 30 seconds") from error
+            raise SmokeTestError("complex GI requires a finite live warmup of at least 30 seconds") from error
         if not math.isfinite(requested_seconds) or requested_seconds < LIT_MINIMUM_COMPLEX_GI_SETTLE_SECONDS or profile.capture_freeze_frame < 360:
-            raise SmokeFailure("complex GI requires at least 360 presentations then 30 live warmup seconds")
+            raise SmokeTestError("complex GI requires at least 360 presentations then 30 live warmup seconds")
         patterns = {
             LIT_START: r"GiTestSmokeProject: complex GI live warmup start graphics_frame=(\d+) presentations=(\d+) required_presentations=(\d+) required_seconds=(\S+)",
             LIT_END: r"GiTestSmokeProject: complex GI live warmup end graphics_frame=(\d+) presentations=(\d+) elapsed_seconds=(\S+)",
@@ -45,7 +45,7 @@ class BaselineWarmupEvidence:
         for name, pattern in patterns.items():
             records = list(re.finditer(pattern, log_text))
             if len(records) != 1:
-                raise SmokeFailure(f"complex GI requires exactly one {name} live warmup evidence record")
+                raise SmokeTestError(f"complex GI requires exactly one {name} live warmup evidence record")
             matches[name] = records[0]
         start_frame, start_presentations, required_presentations = map(int, matches[LIT_START].groups()[:3])
         end_frame, end_presentations = map(int, matches[LIT_END].groups()[:2])
@@ -54,23 +54,23 @@ class BaselineWarmupEvidence:
         numeric_pattern = r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?"
         for value in (matches[LIT_START].group(4), matches[LIT_END].group(3)):
             if not re.fullmatch(numeric_pattern, value):
-                raise SmokeFailure(LIT_COMPLEX_GI_MALFORMED_WARMUP_EVIDENCE)
+                raise SmokeTestError(LIT_COMPLEX_GI_MALFORMED_WARMUP_EVIDENCE)
         try:
             required_seconds = float(matches[LIT_START].group(4))
             elapsed_seconds = float(matches[LIT_END].group(3))
         except ValueError as error:
-            raise SmokeFailure(LIT_COMPLEX_GI_MALFORMED_WARMUP_EVIDENCE) from error
+            raise SmokeTestError(LIT_COMPLEX_GI_MALFORMED_WARMUP_EVIDENCE) from error
         if required_presentations != profile.capture_freeze_frame or start_presentations < required_presentations:
-            raise SmokeFailure("complex GI live warmup began before the presentation warmup")
+            raise SmokeTestError("complex GI live warmup began before the presentation warmup")
         if not math.isfinite(required_seconds) or required_seconds != requested_seconds:
-            raise SmokeFailure("complex GI live warmup duration does not match its configured requirement")
+            raise SmokeTestError("complex GI live warmup duration does not match its configured requirement")
         if not math.isfinite(elapsed_seconds) or elapsed_seconds < required_seconds:
-            raise SmokeFailure("complex GI live warmup ended before its required duration")
+            raise SmokeTestError("complex GI live warmup ended before its required duration")
         if end_frame <= start_frame or end_presentations <= start_presentations:
-            raise SmokeFailure("complex GI live warmup has no rendered presentation progress")
+            raise SmokeTestError("complex GI live warmup has no rendered presentation progress")
         if capture_frame != readback_frame or capture_frame < end_frame or capture_frame >= 2**64 - 1:
-            raise SmokeFailure("complex GI capture source does not match its completed readback and live warmup")
+            raise SmokeTestError("complex GI capture source does not match its completed readback and live warmup")
         if not (matches[LIT_START].start() < matches[LIT_END].start() < matches[LIT_READBACK].start() < matches[LIT_CAPTURE].start()):
-            raise SmokeFailure("complex GI live warmup and readback evidence is out of order")
+            raise SmokeTestError("complex GI live warmup and readback evidence is out of order")
         return {"start_graphics_frame": start_frame, "start_presentations": start_presentations, "required_presentations": required_presentations, "required_live_seconds": required_seconds,
             "elapsed_live_seconds": elapsed_seconds, "warmup_end_graphics_frame": end_frame, "end_presentations": end_presentations, LIT_CAPTURE_SOURCE_FRAME: capture_frame}

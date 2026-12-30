@@ -10,7 +10,7 @@ if _REPO_ROOT not in sys.path:
 
 from capture.environment import executable_sibling
 from capture.logs import collect_log_delta, logserver_scope, snapshot_log_files, standalone_log_pattern, wait_for_log_drain
-from capture.outcome import SmokeFailure, SmokeSkip, write_status
+from capture.outcome import SmokeTestError, SmokePrerequisiteError, write_status
 from capture.output_reader import LIT_NWB_OUTPUT_CAPTURE, LIT_TESTBED, ensure_process_running, require_normal_process_exit
 from capture.process_output import CapturedProcessOutput
 from capture.reporting import write_failure_report, write_json
@@ -38,7 +38,7 @@ def finish_logserver_cleanup(logserver, output, errors, primary_failure, termina
         write_status("; ".join(errors))
         write_failure_report(write_report, output / "cleanup_error.json", {"errors": errors})
         if not primary_failure:
-            raise SmokeFailure("; ".join(errors))
+            raise SmokeTestError("; ".join(errors))
 
 
 def run_self_exiting_smoke_process(
@@ -70,7 +70,7 @@ def run_self_exiting_smoke_process(
             on_setup()
         logserver, port, log_directory, baseline, pattern = launch_logserver(launch, executable, environment)
         if require_logserver and logserver is None:
-            raise SmokeFailure(require_logserver_message)
+            raise SmokeTestError(require_logserver_message)
         process = launch_testbed(launch, executable, environment, port)
         if wait_for_completion is not None:
             handle = wait_for_completion(process, log_directory, baseline, pattern)
@@ -78,7 +78,7 @@ def run_self_exiting_smoke_process(
             try:
                 process.wait(timeout=timeout)
             except subprocess.TimeoutExpired as error:
-                raise SmokeFailure(timeout_message) from error
+                raise SmokeTestError(timeout_message) from error
         code, tail = CaptureProcessTermination.terminate_process(process, stage_name, handle)
         process = None
         (output / "process_tail.txt").write_text(tail, encoding=LIT_UTF_8)
@@ -125,7 +125,7 @@ def run_self_exiting_smoke_process(
                 else:
                     write_failure_report(cleanup_write_json or write_json, output / "cleanup_error.json", {"errors": errors})
                 if not primary_failure:
-                    raise SmokeFailure("; ".join(errors))
+                    raise SmokeTestError("; ".join(errors))
 
 
 def create_capture_backend():
@@ -134,14 +134,14 @@ def create_capture_backend():
         return LinuxX11Capture()
     if system == LIT_WINDOWS:
         return WindowsCapture()
-    raise SmokeSkip(f"window handle capture is not implemented for {system}")
+    raise SmokePrerequisiteError(f"window handle capture is not implemented for {system}")
 
 
 def wait_for_tcp_port(channel, timeout_seconds, process, token):
     try:
         return channel.wait(token, timeout_seconds, process)
     except ReadinessError as error:
-        raise SmokeFailure(str(error)) from error
+        raise SmokeTestError(str(error)) from error
 
 
 def launch_logserver(args, executable, env, *, extra_arguments=()):
@@ -174,15 +174,15 @@ def launch_logserver(args, executable, env, *, extra_arguments=()):
                 _, tail = CaptureProcessTermination.terminate_process(process, LIT_LOGSERVER, preserve_capture=True)
                 if capture is not None:
                     CapturedProcessOutput.report_secondary_failure(f"logger output retained at '{capture.path}'")
-            except (SmokeFailure, OSError, subprocess.SubprocessError) as cleanup_error:
+            except (SmokeTestError, OSError, subprocess.SubprocessError) as cleanup_error:
                 if not isinstance(error, Exception):
                     CapturedProcessOutput.report_secondary_failure(f"logger cleanup after cancellation failed: {cleanup_error}")
                     raise error from cleanup_error
-                raise SmokeFailure(f"{error}\nlogger cleanup: {cleanup_error}") from error
+                raise SmokeTestError(f"{error}\nlogger cleanup: {cleanup_error}") from error
             if not isinstance(error, Exception):
                 raise
             if tail:
-                raise SmokeFailure(f"{error}\n{tail}") from error
+                raise SmokeTestError(f"{error}\n{tail}") from error
             raise
 
     log_baseline, log_pattern = logserver_scope(log_baseline, process.pid)

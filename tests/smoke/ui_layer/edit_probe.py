@@ -4,7 +4,7 @@ import math
 import re
 
 from probe_common import FrameProbeRecorder, NUMBER, text_hash
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 from probe_reference import linear_channels, linear_rgb_bytes
 
 LIT_UTF_8 = "utf-8"
@@ -63,7 +63,7 @@ def snapshot_from_logs(text):
     display = tuple(map(float, displays[-1].groups()))
     geometry_values = [value for geometry in fields.values() for name, rectangle in geometry.items() for value in ((rectangle,) if name == LIT_SCROLL else rectangle)]
     if not all(math.isfinite(value) for value in (*display, *geometry_values)) or not all(value > 0.0 for value in display):
-        raise SmokeFailure("edit fixture reported invalid geometry or display metrics")
+        raise SmokeTestError("edit fixture reported invalid geometry or display metrics")
     return {LIT_SEQUENCE: sequence, LIT_PRIMARY: tuple(map(int, state.groups()[1:6])), LIT_SECONDARY: tuple(map(int, state.groups()[6:11])), LIT_READONLY: bool(int(state[12])),
         LIT_VISIBLE: bool(int(state[13])), "logical_extent": display[:2], LIT_SCALE: display[2:], LIT_FIELDS: fields}
 
@@ -81,7 +81,7 @@ def caret_probe_position(caret, content, scale_x, scale_y, width, height):
     column = caret_pixel_column(x, scale_x)
     row = round((min(y + caret_height, content[1] + content[3]) - 0.75) * scale_y)
     if not 0 <= column < width or not 0 <= row < height:
-        raise SmokeFailure(f"edit caret probe falls outside {width}x{height}: ({column},{row})")
+        raise SmokeTestError(f"edit caret probe falls outside {width}x{height}: ({column},{row})")
     return column, row, max(0, row - 1), min(height, row + 2)
 
 

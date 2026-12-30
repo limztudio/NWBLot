@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from capture.outcome import DedicatedComputeUnavailable, SmokeFailure, STRICT_LOG_FAILURE_MESSAGES
+from capture.outcome import DedicatedComputeUnavailableError, SmokeTestError, STRICT_LOG_FAILURE_MESSAGES
 from capture.output_reader import require_normal_process_exit
 
 LIT_BOOTSTRAP = "bootstrap"
@@ -40,7 +40,7 @@ class LightingLifecycleEvidence:
         events = LightingLifecycleEvidence.accepted_lifecycle_events(log_text)
         allowed_prefix = expected_events[:len(events)]
         if events != allowed_prefix:
-            raise SmokeFailure("frame-lagged async-lighting smoke observed an invalid accepted lifecycle: " f"expected prefix {expected_events}, observed {events}")
+            raise SmokeTestError("frame-lagged async-lighting smoke observed an invalid accepted lifecycle: " f"expected prefix {expected_events}, observed {events}")
         return events
 
     @staticmethod
@@ -51,19 +51,19 @@ class LightingLifecycleEvidence:
         expected_events = tuple(event_name for event_name, _ in LAGGED_LIGHTING_LIFECYCLE)
         events = LightingLifecycleEvidence.validate_lifecycle_order(log_text)
         if len(events) < expected_event_count:
-            raise SmokeFailure("frame-lagged async-lighting smoke has not reached the required accepted lifecycle stage: " f"expected {expected_events[:expected_event_count]}, observed {events}")
+            raise SmokeTestError("frame-lagged async-lighting smoke has not reached the required accepted lifecycle stage: " f"expected {expected_events[:expected_event_count]}, observed {events}")
         return events
 
     @staticmethod
     def reject_forbidden_messages(log_text: str) -> None:
         rejected = [marker for marker in FORBIDDEN_LOG_MESSAGES if marker in log_text]
         if rejected:
-            raise SmokeFailure(f"frame-lagged async-lighting smoke found forbidden log messages: {rejected}")
+            raise SmokeTestError(f"frame-lagged async-lighting smoke found forbidden log messages: {rejected}")
 
     @staticmethod
     def require_final_run_verdict(log_text: str, app_exit_code: int | None, app_exit_tail: str) -> None:
         require_normal_process_exit(app_exit_code, app_exit_tail, "testbed")
         LightingLifecycleEvidence.reject_forbidden_messages(log_text)
         if NO_DEDICATED_ASYNC_COMPUTE in log_text:
-            raise DedicatedComputeUnavailable("frame-lagged async-lighting smoke skipped: the requested feature accepted the Graphics queue route " "because this adapter has no dedicated Compute queue")
+            raise DedicatedComputeUnavailableError("frame-lagged async-lighting smoke skipped: the requested feature accepted the Graphics queue route " "because this adapter has no dedicated Compute queue")
         LightingLifecycleEvidence.require_lifecycle_stage(log_text, len(LAGGED_LIGHTING_LIFECYCLE))

@@ -18,7 +18,7 @@ from benchmark.benchmark_identity import RendererBenchmarkIdentity
 from benchmark.gpu_timing_parse import load_name_symbols
 from benchmark.sources import runner_source_paths
 from benchmark.volume_identity import file_identity
-from capture.outcome import SKIP_EXIT_CODE, SmokeFailure, SmokeSkip, write_status
+from capture.outcome import SKIP_EXIT_CODE, SmokeTestError, SmokePrerequisiteError, write_status
 from capture.reporting import write_failure_report, write_json
 from reflection.benchmark_arguments import parse_args as parse_benchmark_args
 from reflection.gpu_coverage import KNOWN_SCOPES
@@ -90,7 +90,7 @@ def run(args):
         def verify_frozen():
             actual = {LIT_BINARIES: RendererBenchmarkIdentity.binary_identity(args.executable), LIT_RUNTIME: RendererBenchmarkIdentity.runtime_identity(args.working_directory), LIT_LOGSERVER: file_identity(args.logserver_executable), LIT_SOURCE: source_identity(args.namesym)}
             if actual != frozen:
-                raise SmokeFailure("source, executable, dependency, authored asset, symbol, or logserver identity changed")
+                raise SmokeTestError("source, executable, dependency, authored asset, symbol, or logserver identity changed")
 
         evidence = []
         for position, cap in enumerate(CAPS):
@@ -100,11 +100,11 @@ def run(args):
             cleanup_status = TrialCleanupStatus()
             try:
                 trial = run_trial(acquisition, VARIANT, 0, position, symbols, executable_identity, cleanup_status=cleanup_status)
-            except SmokeFailure as error:
+            except SmokeTestError as error:
                 log_path = output / f"block_00_{position:02d}_{VARIANT.name}" / "runtime.log"
                 if ReflectionTemporalOmissionEvidence.hardware_skip_is_proven(error, log_path, cleanup_status):
                     verify_frozen()
-                    raise SmokeSkip("hardware ray queries are unavailable; temporal omission requires the hardware route") from error
+                    raise SmokePrerequisiteError("hardware ray queries are unavailable; temporal omission requires the hardware route") from error
                 raise
             verify_frozen()
             trials.append(trial)
@@ -114,7 +114,7 @@ def run(args):
             "interpretation": "Cap one omitted all completed temporal ranges; cap sixteen retained expected coverage after warm-up. No speed comparison was performed."}, sort_keys=True, allow_nan=False)
         write_status("Temporal omission proof passed: " + str(output / LIT_REPORT_JSON))
         return 0
-    except (SmokeFailure, SmokeSkip, OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+    except (SmokeTestError, SmokePrerequisiteError, OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
         write_failure_report(partial(write_json, sort_keys=True, allow_nan=False), output / "failure.json", {"error": str(error), "completed_trials": len(trials)})
         raise
 
@@ -134,10 +134,10 @@ def main(argv=None):
     acquisition_args(args, args.output_directory, CAPS[0])
     try:
         return run(args)
-    except SmokeSkip as error:
+    except SmokePrerequisiteError as error:
         write_status("SKIP: " + str(error))
         return SKIP_EXIT_CODE
-    except (SmokeFailure, OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+    except (SmokeTestError, OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
         write_status("FAIL: " + str(error))
         return 1
 

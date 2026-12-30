@@ -6,7 +6,7 @@ import json
 import subprocess
 import sys
 
-from capture.outcome import SKIP_EXIT_CODE, SmokeFailure
+from capture.outcome import SKIP_EXIT_CODE, SmokeTestError
 from capture.png_encoder import FramebufferPngEncoder
 from capture.suite import add_capture_suite_arguments
 from refraction.comparison import require_refraction_distinct, require_refraction_match
@@ -38,7 +38,7 @@ MINIMUM_SCREEN_MEAN_CHANNEL = 12.0
 
 def require_capacity_rejection(hardware, screen):
     if hardware[:2] != (960, 720) or screen[:2] != hardware[:2]:
-        raise SmokeFailure("capacity rejection requires matched 960x720 framebuffers")
+        raise SmokeTestError("capacity rejection requires matched 960x720 framebuffers")
     left, top, right, bottom = FAILURE_RECTANGLE
     maximum = transmitted = 0
     for y in range(top, bottom):
@@ -48,9 +48,9 @@ def require_capacity_rejection(hardware, screen):
     pixels = (right - left) * (bottom - top)
     mean = transmitted / (pixels * 3)
     if maximum > MAXIMUM_BLACK_CHANNEL:
-        raise SmokeFailure("diagnosed CSG capacity failure leaked transmission through screen fallback")
+        raise SmokeTestError("diagnosed CSG capacity failure leaked transmission through screen fallback")
     if mean < MINIMUM_SCREEN_MEAN_CHANNEL:
-        raise SmokeFailure("screen capacity control lacks visible transmitted energy")
+        raise SmokeTestError("screen capacity control lacks visible transmitted energy")
     return {"rectangle": list(FAILURE_RECTANGLE), "pixels": pixels, "maximum_hardware_channel": maximum, "mean_screen_channel": mean}
 
 
@@ -65,9 +65,9 @@ def require_near_air_thickness(hardware, screen):
             minimum_screen = min(minimum_screen, screen_red)
             minimum_attenuation = min(minimum_attenuation, screen_red - hardware_red)
     if minimum_hardware < MINIMUM_NEAR_AIR_TRANSMITTED_RED or minimum_screen < MINIMUM_NEAR_AIR_SCREEN_RED:
-        raise SmokeFailure("near-air thickness controls lack positive transmitted energy on the bright stripe interior")
+        raise SmokeTestError("near-air thickness controls lack positive transmitted energy on the bright stripe interior")
     if minimum_attenuation < MINIMUM_NEAR_AIR_RED_ATTENUATION:
-        raise SmokeFailure("near-air hardware did not retain the longer tinted volume path")
+        raise SmokeTestError("near-air hardware did not retain the longer tinted volume path")
     return {"difference": distinct, "bright_rectangle": list(NEAR_AIR_RECTANGLE), "minimum_hardware_red": minimum_hardware, "minimum_screen_red": minimum_screen, "minimum_red_attenuation": minimum_attenuation}
 
 
@@ -127,7 +127,7 @@ def main(argv):
         (args.output_directory / "refraction_identity_comparisons.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         print("PASS: selected refraction controls qualify exact entity association, terminal CSG failure and valid near-air volume thickness", flush=True)
         return 0
-    except (OSError, SmokeFailure, subprocess.TimeoutExpired) as exc:
+    except (OSError, SmokeTestError, subprocess.TimeoutExpired) as exc:
         print("FAIL: " + str(exc), file=sys.stderr)
         return 1
 

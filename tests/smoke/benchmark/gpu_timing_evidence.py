@@ -3,7 +3,7 @@ import re
 from dataclasses import dataclass
 
 from benchmark.gpu_timing_parse import SCOPE_RE
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 
 LIT_SCOPE = "scope"
 LIT_TOTAL_MS = "total_ms"
@@ -33,7 +33,7 @@ class GpuTimingEvidence:
             match = headers[index]
             seconds = float(match.group(2))
             if not math.isfinite(seconds) or seconds <= 0:
-                raise SmokeFailure("invalid timing publication interval")
+                raise SmokeTestError("invalid timing publication interval")
             end = headers[index + 1].start() if index + 1 < len(headers) else len(text)
             samples = {}
             for line in text[match.end():end].splitlines():
@@ -41,16 +41,16 @@ class GpuTimingEvidence:
                     continue
                 parsed = SCOPE_RE.fullmatch(line)
                 if not parsed:
-                    raise SmokeFailure(f"malformed completed GPU timing row: {line}")
+                    raise SmokeTestError(f"malformed completed GPU timing row: {line}")
                 scope = self.symbols.get(parsed.group(LIT_SCOPE), parsed.group(LIT_SCOPE))
                 values = tuple(float(parsed.group(field)) for field in ("average", "minimum", "maximum", "total", "sample_average"))
                 gpu_samples = int(parsed.group(LIT_GPU_SAMPLES))
                 published_windows = int(parsed.group("published_windows"))
                 if (any(not math.isfinite(value) or value < 0.0 for value in values) or not 0 < published_windows < 2 ** 32 or not 0 < gpu_samples < 2 ** 64 or values[1] > values[0] or values[0] > values[2]):
-                    raise SmokeFailure(f"invalid current GPU timing values: {line}")
+                    raise SmokeTestError(f"invalid current GPU timing values: {line}")
                 total = values[3]
                 if scope in samples:
-                    raise SmokeFailure(f"duplicate timing scope in one report: {scope}")
+                    raise SmokeTestError(f"duplicate timing scope in one report: {scope}")
                 samples[scope] = ScopeSample(total, gpu_samples)
             result.append(samples)
         return result

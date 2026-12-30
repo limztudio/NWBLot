@@ -29,7 +29,7 @@ from profiles import BaselineProfile, get_profile, profile_names  # noqa: E402
 from capture.environment import make_runtime_launch_args, set_application_capture_request, build_launch_environment
 from capture.logs import wait_for_log_message
 from capture.termination import CaptureProcessTermination
-from capture.outcome import SKIP_EXIT_CODE, STRICT_LOG_FAILURE_MESSAGES, SmokeFailure, SmokeSkip
+from capture.outcome import SKIP_EXIT_CODE, STRICT_LOG_FAILURE_MESSAGES, SmokeTestError, SmokePrerequisiteError
 from capture.win32 import WindowsCapture
 from capture.image import read_bmp_24
 from capture.session import wait_for_application_capture_exit
@@ -139,19 +139,19 @@ def capture_mode(profile: BaselineProfile) -> str:
 
 def validate_runtime_log(log_text: str, rejected_messages: Sequence[str]) -> Tuple[str, ...]:
     if not log_text:
-        raise SmokeFailure("renderer baseline capture produced no captured logger output")
+        raise SmokeTestError("renderer baseline capture produced no captured logger output")
     forbidden = tuple(message for message in FORBIDDEN_LOG_MESSAGES if message in log_text)
     forbidden += tuple(message for message in rejected_messages if message in log_text)
     if forbidden:
-        raise SmokeFailure(f"renderer baseline capture found forbidden log messages: {list(forbidden)}")
+        raise SmokeTestError(f"renderer baseline capture found forbidden log messages: {list(forbidden)}")
     return forbidden
 
 
 def capture_scene(args: argparse.Namespace, profile: BaselineProfile, capture_path: Path, log_path: Path, frozen_environment: Mapping[str, str],) -> CaptureResult:
     if not args.executable.is_file():
-        raise SmokeFailure(f"renderer baseline executable does not exist: {args.executable}")
+        raise SmokeTestError(f"renderer baseline executable does not exist: {args.executable}")
     if not args.runtime_dir.is_dir():
-        raise SmokeFailure(f"renderer baseline runtime directory does not exist: {args.runtime_dir}")
+        raise SmokeTestError(f"renderer baseline runtime directory does not exist: {args.runtime_dir}")
 
     launch_args = make_runtime_launch_args(args)
     environment = build_launch_environment(launch_args)
@@ -162,7 +162,7 @@ def capture_scene(args: argparse.Namespace, profile: BaselineProfile, capture_pa
         environment["NWB_RENDERER_BASELINE_FIXED_DELTA_SECONDS"] = f"{profile.fixed_delta_seconds:.9g}"
     complex_readback = profile.frozen_environment.get(LIT_NWB_GI_SMOKE_COMPLEX_SCENE) == LIT_ENABLED_FLAG
     if complex_readback and frozen_environment.get(LIT_NWB_GI_SMOKE_COMPLEX_SCENE) != LIT_ENABLED_FLAG:
-        raise SmokeFailure(LIT_COMPLEX_GI_SCENE_REQUIRED)
+        raise SmokeTestError(LIT_COMPLEX_GI_SCENE_REQUIRED)
     if complex_readback:
         set_application_capture_request(environment, capture_path.resolve(), profile.capture_freeze_frame)
     backend = None
@@ -184,22 +184,22 @@ def capture_scene(args: argparse.Namespace, profile: BaselineProfile, capture_pa
         if complex_readback:
             try:
                 wait_for_application_capture_exit(app_process, capture_path, args.startup_timeout)
-            except SmokeFailure as error:
+            except SmokeTestError as error:
                 wait_failure = error
         else:
             window = backend.wait_for_window(app_process.pid, args.startup_timeout, profile.window_title)
             if not window:
                 ensure_process_running(app_process, f"while waiting for '{profile.window_title}'")
-                raise SmokeFailure(f"renderer baseline did not expose expected window '{profile.window_title}'")
+                raise SmokeTestError(f"renderer baseline did not expose expected window '{profile.window_title}'")
             if isinstance(backend, WindowsCapture):
                 backend.prepare_raw_client_window(window)
             else:
                 backend.prepare_window(window)
             if profile.capture_freeze_frame != 0:
                 if not profile.capture_ready_log:
-                    raise SmokeFailure(f"frame-locked profile '{args.profile}' has no capture-ready log marker")
+                    raise SmokeTestError(f"frame-locked profile '{args.profile}' has no capture-ready log marker")
                 if not log_directory:
-                    raise SmokeFailure("frame-locked renderer baseline requires a readable runtime-log directory")
+                    raise SmokeTestError("frame-locked renderer baseline requires a readable runtime-log directory")
                 wait_for_log_message(log_directory, log_baseline, log_pattern, profile.capture_ready_log, args.startup_timeout,)
                 time.sleep(args.settle_seconds)
             else:
@@ -226,13 +226,13 @@ def capture_scene(args: argparse.Namespace, profile: BaselineProfile, capture_pa
     require_normal_process_exit(app_exit_code, app_exit_tail, "testbed")
     forbidden = validate_runtime_log(log_text, args.reject_log)
     if complex_readback and FRAMEBUFFER_CAPTURE_SKIP_MESSAGE in log_text:
-        raise SmokeSkip(FRAMEBUFFER_CAPTURE_SKIP_MESSAGE)
+        raise SmokePrerequisiteError(FRAMEBUFFER_CAPTURE_SKIP_MESSAGE)
     if not capture_path.is_file():
-        raise SmokeFailure(f"renderer baseline did not create capture: {capture_path}")
+        raise SmokeTestError(f"renderer baseline did not create capture: {capture_path}")
     if complex_readback:
         validate_capture_result(read_bmp_24(capture_path))
         if Path(str(capture_path) + ".partial").exists():
-            raise SmokeFailure("complex GI application capture left an incomplete readback")
+            raise SmokeTestError("complex GI application capture left an incomplete readback")
     live_warmup = BaselineWarmupEvidence.validate(log_text, profile, frozen_environment)
     return CaptureResult(capture_file=capture_path.name, log_file=log_path.name, capture_sha256=sha256_file(capture_path), executable_sha256=sha256_file(args.executable), source_revision=source_revision(), source_worktree_clean=source_worktree_clean(),
         frozen_environment=dict(frozen_environment), forbidden_log_messages=forbidden, live_warmup=live_warmup,)
@@ -253,23 +253,23 @@ def manifest_payload(capture_kind: str, profile_name: str, profile: BaselineProf
 
 def prepare_output_directory(path: Path) -> None:
     if path.exists():
-        raise SmokeFailure(f"baseline output directory already exists and will not be overwritten: {path}")
+        raise SmokeTestError(f"baseline output directory already exists and will not be overwritten: {path}")
     try:
         path.mkdir(parents=True)
     except OSError as error:
-        raise SmokeFailure(f"could not create baseline output directory '{path}': {error}") from error
+        raise SmokeTestError(f"could not create baseline output directory '{path}': {error}") from error
 
 
 def run(args: argparse.Namespace) -> int:
     profile = get_profile(args.profile)
     if profile.frozen_environment.get(LIT_NWB_GI_SMOKE_COMPLEX_SCENE) == LIT_ENABLED_FLAG:
         if args.settle_seconds is not None:
-            raise SmokeFailure("complex GI readback uses NWB_GI_SMOKE_MIN_SETTLE_SECONDS instead of --settle-seconds")
+            raise SmokeTestError("complex GI readback uses NWB_GI_SMOKE_MIN_SETTLE_SECONDS instead of --settle-seconds")
         args.settle_seconds = 0.0
     else:
         args.settle_seconds = profile.settle_seconds if args.settle_seconds is None else args.settle_seconds
         if not math.isfinite(args.settle_seconds) or args.settle_seconds <= 0.0:
-            raise SmokeFailure(LIT_INVALID_SETTLE_SECONDS)
+            raise SmokeTestError(LIT_INVALID_SETTLE_SECONDS)
     frozen_environment = effective_frozen_environment(profile)
     reference_manifest: Optional[Mapping[str, object]] = None
     reference_capture: Optional[Path] = None
@@ -284,7 +284,7 @@ def run(args: argparse.Namespace) -> int:
         reference_directory = args.reference_dir
 
     if reference_capture is None and not source_worktree_clean():
-        raise SmokeFailure("refusing to create an immutable baseline from a dirty source worktree")
+        raise SmokeTestError("refusing to create an immutable baseline from a dirty source worktree")
 
     prepare_output_directory(args.output_dir)
     capture_kind = "candidate" if reference_capture is not None else LIT_BASELINE
@@ -345,23 +345,23 @@ def validate_args(args: argparse.Namespace) -> None:
         conflicting = [name for name, value in ((LIT_PROFILE_OPTION, args.profile), (LIT_EXECUTABLE, args.executable), (LIT_RUNTIME_DIR, args.runtime_dir), (LIT_OUTPUT_DIR, args.output_dir), (LIT_REFERENCE_DIR, args.reference_dir),
                 (LIT_REFERENCE_CORPUS, args.reference_corpus),) if value is not None]
         if conflicting:
-            raise SmokeFailure("--verify-corpus cannot be combined with " + ", ".join(conflicting))
+            raise SmokeTestError("--verify-corpus cannot be combined with " + ", ".join(conflicting))
         return
     if args.corpus_root is not None and args.reference_corpus is None:
-        raise SmokeFailure("--corpus-root requires --reference-corpus or --verify-corpus")
+        raise SmokeTestError("--corpus-root requires --reference-corpus or --verify-corpus")
     missing = [flag for flag, value in ((LIT_PROFILE_OPTION, args.profile), (LIT_EXECUTABLE, args.executable), (LIT_RUNTIME_DIR, args.runtime_dir), (LIT_OUTPUT_DIR, args.output_dir)) if value is None]
     if missing:
-        raise SmokeFailure("renderer baseline runner requires " + ", ".join(missing))
+        raise SmokeTestError("renderer baseline runner requires " + ", ".join(missing))
     if not math.isfinite(args.startup_timeout) or args.startup_timeout <= 0.0:
-        raise SmokeFailure("--startup-timeout must be positive and finite")
+        raise SmokeTestError("--startup-timeout must be positive and finite")
     if args.settle_seconds is not None and (not math.isfinite(args.settle_seconds) or args.settle_seconds <= 0.0):
-        raise SmokeFailure(LIT_INVALID_SETTLE_SECONDS)
+        raise SmokeTestError(LIT_INVALID_SETTLE_SECONDS)
     if args.maximum_max_abs is not None and args.maximum_max_abs < 0:
-        raise SmokeFailure("--maximum-max-abs must not be negative")
+        raise SmokeTestError("--maximum-max-abs must not be negative")
     if args.maximum_mean_abs is not None and (not math.isfinite(args.maximum_mean_abs) or args.maximum_mean_abs < 0.0):
-        raise SmokeFailure("--maximum-mean-abs must be non-negative and finite")
+        raise SmokeTestError("--maximum-mean-abs must be non-negative and finite")
     if args.maximum_changed_fraction is not None and not 0.0 <= args.maximum_changed_fraction <= 1.0:
-        raise SmokeFailure("--maximum-changed-fraction must be in [0, 1]")
+        raise SmokeTestError("--maximum-changed-fraction must be in [0, 1]")
 
 
 def main(argv: Sequence[str]) -> int:
@@ -371,10 +371,10 @@ def main(argv: Sequence[str]) -> int:
         if args.verify_corpus is not None:
             return verify_corpus(args.verify_corpus, args.corpus_root)
         return run(args)
-    except SmokeSkip as error:
+    except SmokePrerequisiteError as error:
         print(f"renderer baseline skipped: {error}", file=sys.stderr)
         return SKIP_EXIT_CODE
-    except SmokeFailure as error:
+    except SmokeTestError as error:
         print(f"renderer baseline failed: {error}", file=sys.stderr)
         return 1
 

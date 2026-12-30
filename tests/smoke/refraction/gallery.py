@@ -4,7 +4,7 @@ import os
 from capture.environment import FRAMEBUFFER_CAPTURE_VARIABLES
 from capture.image import analyze_rgb_rows
 from capture.image_codec import Bmp24Codec
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 from capture.suite import build_window_capture_command, run_window_capture_subprocess
 
 LIT_CAPTURE_TIMEOUT_MARGIN_SECONDS = 30
@@ -105,7 +105,7 @@ def capture_environment(case, variant, inherited=None):
 
 def frame_difference(reference, output):
     if reference[:2] != output[:2]:
-        raise SmokeFailure("gallery captures have different framebuffer dimensions")
+        raise SmokeTestError("gallery captures have different framebuffer dimensions")
     width, height, reference_rows = reference
     changed = 0
     channel_sum = 0
@@ -124,10 +124,10 @@ def frame_difference(reference, output):
 def validate_frame(frame, case, variant):
     width, height, rows = frame
     if (width, height) != (960, 720):
-        raise SmokeFailure(f"{case}/{variant}: expected 960x720 framebuffer, got {width}x{height}")
+        raise SmokeTestError(f"{case}/{variant}: expected 960x720 framebuffer, got {width}x{height}")
     analysis = analyze_rgb_rows(rows)
     if not analysis.has_pixel_variation or analysis.appears_empty_or_white:
-        raise SmokeFailure(f"{case}/{variant}: framebuffer is empty or lacks scene variation")
+        raise SmokeTestError(f"{case}/{variant}: framebuffer is empty or lacks scene variation")
 
 
 def capture(args, case, variant):

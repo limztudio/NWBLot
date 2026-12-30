@@ -1,5 +1,5 @@
 from capture.logs import collect_log_delta
-from capture.outcome import SmokeFailure
+from capture.outcome import SmokeTestError
 
 FRAMEBUFFER_CAPTURE_READY_MESSAGE = "FramebufferCapture: capture ready"
 FRAMEBUFFER_CAPTURE_SKIP_MESSAGE = "FramebufferCapture: skipped because swap-chain transfer-source usage is unavailable"
@@ -7,9 +7,9 @@ FRAMEBUFFER_CAPTURE_SKIP_MESSAGE = "FramebufferCapture: skipped because swap-cha
 
 def validate_capture_result(result):
     if result.appears_empty_or_white:
-        raise SmokeFailure(f"captured window 0x{result.handle:x}, but the image appears blank or white")
+        raise SmokeTestError(f"captured window 0x{result.handle:x}, but the image appears blank or white")
     if not result.has_pixel_variation:
-        raise SmokeFailure(f"captured window 0x{result.handle:x}, but the image appears flat")
+        raise SmokeTestError(f"captured window 0x{result.handle:x}, but the image appears flat")
 
 
 def validate_transparent_multi_result(result):
@@ -25,7 +25,7 @@ def validate_transparent_multi_result(result):
 
     if missing:
         observed = (f"left={analysis.left_pixels}, " f"center={analysis.center_pixels}, " f"right={analysis.right_pixels}, " f"min={min_pixels}")
-        raise SmokeFailure(f"transparent multi-object scene did not show all expected color regions ({observed})")
+        raise SmokeTestError(f"transparent multi-object scene did not show all expected color regions ({observed})")
 
 
 def validate_transparent_csg_result(result, pose):
@@ -40,7 +40,7 @@ def validate_transparent_csg_result(result, pose):
 
     if missing:
         observed = (f"cut_void={analysis.cut_void_pixels}/{analysis.cut_region_pixels}, " f"remaining_center={analysis.remaining_center_pixels}/{analysis.remaining_region_pixels}, " f"min_void={min_void_pixels}, " f"min_remaining={min_remaining_pixels}")
-        raise SmokeFailure(f"transparent CSG {pose} pose did not show the expected clipped center region ({observed})")
+        raise SmokeTestError(f"transparent CSG {pose} pose did not show the expected clipped center region ({observed})")
 
 
 def validate_texture_smoke_result(result):
@@ -59,26 +59,26 @@ def validate_texture_smoke_result(result):
 
     if missing:
         observed = (f"red={analysis.red_pixels}, " f"green={analysis.green_pixels}, " f"blue={analysis.blue_pixels}, " f"receiver_red={analysis.receiver_red_pixels}/{analysis.receiver_pixel_count}, " f"min={min_pixels}, receiver_min={min_receiver_red_pixels}")
-        raise SmokeFailure(f"texture smoke did not show the expected sampled texture and receiver-side GI ({observed})")
+        raise SmokeTestError(f"texture smoke did not show the expected sampled texture and receiver-side GI ({observed})")
 
 
 def validate_expected_log_text(log_text, required_needles, rejected_needles, skip_needles=(), skip_blocking_needles=(),):
     if not required_needles and not rejected_needles and not skip_needles and not skip_blocking_needles:
         return
     if not log_text:
-        raise SmokeFailure("runtime log validation captured no output")
+        raise SmokeTestError("runtime log validation captured no output")
     for needle in skip_needles:
         if needle in log_text:
             for blocking_needle in skip_blocking_needles:
                 if blocking_needle in log_text:
-                    raise SmokeFailure(f"capability skip also contained blocking log message '{blocking_needle}'\n{log_text[-4000:]}")
+                    raise SmokeTestError(f"capability skip also contained blocking log message '{blocking_needle}'\n{log_text[-4000:]}")
             return needle
     for needle in rejected_needles:
         if needle in log_text:
-            raise SmokeFailure(f"rejected log message '{needle}' was found\n{log_text[-4000:]}")
+            raise SmokeTestError(f"rejected log message '{needle}' was found\n{log_text[-4000:]}")
     for needle in required_needles:
         if needle not in log_text:
-            raise SmokeFailure(f"missing log message '{needle}'\n{log_text[-4000:]}")
+            raise SmokeTestError(f"missing log message '{needle}'\n{log_text[-4000:]}")
     return None
 
 
@@ -86,7 +86,7 @@ def validate_expected_log_messages(log_directory, log_baseline, log_pattern, req
     if not required_needles and not rejected_needles and not skip_needles and not skip_blocking_needles:
         return
     if not log_directory:
-        raise SmokeFailure("cannot validate expected log messages without captured runtime logs")
+        raise SmokeTestError("cannot validate expected log messages without captured runtime logs")
 
     return validate_expected_log_text(collect_log_delta(log_directory, log_baseline, log_pattern), required_needles, rejected_needles, skip_needles, skip_blocking_needles,)
 

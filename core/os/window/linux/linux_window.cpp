@@ -301,12 +301,12 @@ Expected<GlobalUniquePtr<ITextInputService>> NativeWindow::createTextInputServic
     target.display = m_surface.nativeDisplay();
     switch(m_surface.backend()){
     case LinuxWindowBackend::X11:
-        target.kind = TextInputNativeTarget::Kind::X11;
+        target.kind = TextInputNativeTargetKind::X11;
         target.window = m_surface.nativeWindowHandle();
         break;
 #if defined(NWB_WITH_WAYLAND)
     case LinuxWindowBackend::Wayland:
-        target.kind = TextInputNativeTarget::Kind::Wayland;
+        target.kind = TextInputNativeTargetKind::Wayland;
         target.nativeHandle = reinterpret_cast<void*>(static_cast<usize>(m_surface.nativeWindowHandle()));
         break;
 #endif

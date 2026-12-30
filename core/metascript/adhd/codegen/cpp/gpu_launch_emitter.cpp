@@ -21,18 +21,12 @@ namespace __hidden_adhd_gpu_launch_emitter{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-enum class Target : u8{
-    Kernel,
-    Compute,
-    Graphics,
-    Mesh,
-    RayTracing,
+namespace Target{
+    enum Enum : u8{ Kernel, Compute, Graphics, Mesh, RayTracing };
 };
 
-enum class DispatchMode : u8{
-    Direct,
-    Indirect,
-    Elements,
+namespace DispatchMode{
+    enum Enum : u8{ Direct, Indirect, Elements };
 };
 
 struct Argument{
@@ -46,12 +40,12 @@ struct Argument{
 };
 
 struct Launch{
-    Target target;
+    Target::Enum target;
     MStringView name;
     MStringView command;
     Span<const Argument> arguments;
     u8 checkedDimensions = 0u;
-    DispatchMode mode = DispatchMode::Direct;
+    DispatchMode::Enum mode = DispatchMode::Direct;
 };
 
 static constexpr Argument s_Counts[] = { "__adhd_countX", "__adhd_countY", "__adhd_countZ" };

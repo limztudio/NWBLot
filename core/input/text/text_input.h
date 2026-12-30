@@ -186,15 +186,12 @@ public:
     [[nodiscard]] virtual b8 setFocused(b8 focused) = 0;
 };
 
-struct TextInputNativeTarget{
-    enum class Kind : u8{
-        None,
-        Win32,
-        X11,
-        Wayland,
-    };
+namespace TextInputNativeTargetKind{
+    enum Enum : u8{ None, Win32, X11, Wayland };
+};
 
-    Kind kind = Kind::None;
+struct TextInputNativeTarget{
+    TextInputNativeTargetKind::Enum kind = TextInputNativeTargetKind::None;
     void* display = nullptr;
     u64 window = 0u;
     void* nativeHandle = nullptr;

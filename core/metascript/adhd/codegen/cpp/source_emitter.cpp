@@ -1073,7 +1073,7 @@ void SourceEmitter::emitCpuTextureTypeCpp(MString& out, const GpuHandleKind::Enu
     out.push_back('>');
 }
 
-void SourceEmitter::emitCpuHandleValueCpp(MString& out, const CpuHandleSource source, const TypeRef& tr, const MStringView allowMutCond, const MStringView srcExpr, const MStringView isParallelExpr)const{
+void SourceEmitter::emitCpuHandleValueCpp(MString& out, const CpuHandleSource::Enum source, const TypeRef& tr, const MStringView allowMutCond, const MStringView srcExpr, const MStringView isParallelExpr)const{
     const TypeRef* trUnw = m_symbols.unwrapTypeAlias(&tr);
     const TypeRef& eff = trUnw ? *trUnw : tr;
     const MStringView baseName = m_symbols.resolveBaseTypeName(eff.name);
@@ -1874,7 +1874,7 @@ void SourceEmitter::emitCpuRunnerHandleStructDefs(MString& out, const MethodDecl
             out.append("    };\r\n\r\n");
             continue;
         }
-        const auto emitConvertedFields = [&](const CpuHandleSource source){
+        const auto emitConvertedFields = [&](const CpuHandleSource::Enum source){
             b8 firstField = true;
             for(const FieldDecl* f : fields){
                 if(!f || f->isStatic || !f->type)

@@ -66,14 +66,14 @@ Expected<GlobalUniquePtr<ITextInputService>> CreateTextInputService(Alloc::Globa
 
 Expected<GlobalUniquePtr<ITextInputService>> CreateTextInputService(Alloc::GlobalArena& arena, const TextInputNativeTarget& target){
 #if defined(FOUNDATION_PLATFORM_WINDOWS)
-    if(target.kind == TextInputNativeTarget::Kind::Win32)
+    if(target.kind == TextInputNativeTargetKind::Win32)
         return CreateTextInputService(arena, target.nativeHandle);
 #elif defined(FOUNDATION_PLATFORM_LINUX)
-    if(target.kind == TextInputNativeTarget::Kind::X11 && target.display && target.window){
+    if(target.kind == TextInputNativeTargetKind::X11 && target.display && target.window){
         return CreateX11TextInputService(arena, *static_cast<_XDisplay*>(target.display), target.window);
     }
 #if defined(NWB_WITH_WAYLAND)
-    if(target.kind == TextInputNativeTarget::Kind::Wayland && target.display && target.nativeHandle){
+    if(target.kind == TextInputNativeTargetKind::Wayland && target.display && target.nativeHandle){
         return CreateWaylandTextInputService(arena, *static_cast<wl_display*>(target.display), *static_cast<wl_surface*>(target.nativeHandle));
     }
 #endif

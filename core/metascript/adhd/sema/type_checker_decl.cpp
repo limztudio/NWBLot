@@ -2858,9 +2858,9 @@ b8 TypeChecker::validateGpuPipelineGraphicsChain(ClassDecl& pipeline, MVector<Pa
                 }
             }
             else if(!hsMethod->outputControlPointsText.empty() && IsAsciiDigit(hsMethod->outputControlPointsText[0])){
-                u64 parsedCp = 0u;
-                if(LiteralDecoder::TryParseUnsignedIntegerLiteral(hsMethod->outputControlPointsText, parsedCp) && parsedCp > 0u){
-                    hullOutCpVal = static_cast<i64>(parsedCp);
+                const auto parsedCount = LiteralDecoder::TryParseUnsignedIntegerLiteral(hsMethod->outputControlPointsText);
+                if(parsedCount && *parsedCount > 0u){
+                    hullOutCpVal = static_cast<i64>(*parsedCount);
                     hasHullOutCp = true;
                 }
             }

@@ -143,7 +143,7 @@ inline constexpr Array<MStringView, 98> s_BuiltinAttributeNames = {{
     case AttributeParamKind::Float:
         return tokKind == TokenType::IntegerLiteral || tokKind == TokenType::FloatLiteral || tokKind == TokenType::DoubleLiteral;
     case AttributeParamKind::Bool:
-        return tokKind == TokenType::Identifier && KeywordSemantics::TryParseBoolLiteral(text);
+        return tokKind == TokenType::Identifier && KeywordSemantics::IsBoolLiteralText(text);
     }
     return false;
 }

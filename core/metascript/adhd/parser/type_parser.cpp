@@ -178,12 +178,12 @@ TypeRef* TypeParser::parseType(const b8 allowRefMode, const b8 allowAuto, const 
             return nullptr;
 
         if(m_cursor.check(TokenType::IntegerLiteral)){
-            u64 capVal = 0u;
-            if(!LiteralDecoder::TryParseUnsignedIntegerLiteral(m_cursor.current().text, capVal) || capVal > Limit<u32>::s_Max){
+            const auto capacity = LiteralDecoder::TryParseUnsignedIntegerLiteral(m_cursor.current().text);
+            if(!capacity || *capacity > Limit<u32>::s_Max){
                 m_cursor.error("invalid Func capture byte capacity literal");
                 return nullptr;
             }
-            type->funcCaptureBytes = static_cast<u32>(capVal);
+            type->funcCaptureBytes = static_cast<u32>(*capacity);
             m_cursor.advance();
             if(!m_cursor.expect(TokenType::Comma, "expected ',' after Func capture byte capacity"))
                 return nullptr;

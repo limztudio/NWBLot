@@ -1318,9 +1318,11 @@ private:
             return BuiltinFunctionArgRule::MutByteFixedVector;
         if(isMut && tname == "Array" && type.templateArgs.size() == 2u && type.templateArgs[0].type && type.templateArgs[0].type->name == BuiltinTypeSemantics::UInt64ScalarTypeName()){
             const Expr* countExpr = type.templateArgs[1].constantExpr;
-            u64 parsedCount = 0u;
-            if(countExpr && countExpr->kind == ExprKind::IntegerLiteral && LiteralDecoder::TryParseUnsignedIntegerLiteral(countExpr->text, parsedCount) && parsedCount == 64u)
-                return BuiltinFunctionArgRule::MutableU64Array64;
+            if(countExpr && countExpr->kind == ExprKind::IntegerLiteral){
+                const auto count = LiteralDecoder::TryParseUnsignedIntegerLiteral(countExpr->text);
+                if(count && *count == 64u)
+                    return BuiltinFunctionArgRule::MutableU64Array64;
+            }
         }
 
         MString key = buildPairKey(tname, isMut ? MStringView("1") : MStringView("0"));
@@ -1716,10 +1718,10 @@ private:
                 };
                 const auto parseCount = [](const TypeArg& countArg)noexcept -> usize{
                     const Expr* countExpr = countArg.constantExpr;
-                    u64 countVal = 0u;
-                    if(countExpr && countExpr->kind == ExprKind::IntegerLiteral && LiteralDecoder::TryParseUnsignedIntegerLiteral(countExpr->text, countVal) && countVal > 0u)
-                        return static_cast<usize>(countVal);
-                    return 1u;
+                    if(!countExpr || countExpr->kind != ExprKind::IntegerLiteral)
+                        return 1u;
+                    const auto count = LiteralDecoder::TryParseUnsignedIntegerLiteral(countExpr->text);
+                    return count && *count > 0u ? static_cast<usize>(*count) : 1u;
                 };
                 if(ResolveInlineGenericLayout(*genericInfo, type, depth, resolveInner, parseCount, outSize, outAlign))
                     return;

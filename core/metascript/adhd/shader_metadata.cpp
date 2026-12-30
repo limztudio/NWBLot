@@ -533,11 +533,11 @@ public:
         return {};
     }
     if(expr.kind == ExprKind::IntegerLiteral){
-        u64 val = 0u;
-        if(!LiteralDecoder::TryParseUnsignedIntegerLiteral(expr.text, val)){
+        const auto value = LiteralDecoder::TryParseUnsignedIntegerLiteral(expr.text);
+        if(!value){
             return MakeUnexpected(MStringView("'gpu_instantiate' constant integer argument could not be decoded"));
         }
-        AppendUnsignedDecimal(out, static_cast<usize>(val));
+        AppendUnsignedDecimal(out, static_cast<usize>(*value));
         return {};
     }
     if(symbols){
@@ -558,13 +558,13 @@ public:
         }
     }
     if(expr.kind == ExprKind::Unary && expr.op == TokenType::Minus && !expr.isPostfix && expr.lhs && expr.lhs->kind == ExprKind::IntegerLiteral){
-        u64 val = 0u;
-        if(!LiteralDecoder::TryParseUnsignedIntegerLiteral(expr.lhs->text, val)){
+        const auto value = LiteralDecoder::TryParseUnsignedIntegerLiteral(expr.lhs->text);
+        if(!value){
             return MakeUnexpected(MStringView("'gpu_instantiate' constant integer argument could not be decoded"));
         }
-        if(val != 0u)
+        if(*value != 0u)
             out.push_back('-');
-        AppendUnsignedDecimal(out, static_cast<usize>(val));
+        AppendUnsignedDecimal(out, static_cast<usize>(*value));
         return {};
     }
     return MakeUnexpected(MStringView("'gpu_instantiate' constant arguments must evaluate to compile-time integer, boolean, or scoped enum values"));

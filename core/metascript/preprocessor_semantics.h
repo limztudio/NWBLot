@@ -42,10 +42,6 @@ private:
         MStringView text;
         PreprocessorDirectiveKind::Enum kind;
     };
-    struct BoolLiteralEntry{
-        MStringView text;
-        i64 value;
-    };
     struct IncludeExtensionEntry{
         MStringView ext;
         b8 requiresAllowNwb = false;
@@ -64,10 +60,6 @@ private:
         { "undef",   PreprocessorDirectiveKind::Undef },
         { "include", PreprocessorDirectiveKind::Include },
         { "error",   PreprocessorDirectiveKind::Error },
-    }};
-    inline static constexpr Array<BoolLiteralEntry, 2> s_BoolLiterals = {{
-        { "true",  1 },
-        { "false", 0 },
     }};
     inline static constexpr Array<MStringView, 4> s_RawStringPrefixes = {{
         "L",
@@ -101,16 +93,6 @@ public:
                 return entry.kind;
         }
         return PreprocessorDirectiveKind::Unknown;
-    }
-
-    [[nodiscard]] static constexpr b8 TryParseBoolLiteral(const MStringView text, i64& outValue)noexcept{
-        for(const BoolLiteralEntry& entry : s_BoolLiterals){
-            if(text == entry.text){
-                outValue = entry.value;
-                return true;
-            }
-        }
-        return false;
     }
 
     [[nodiscard]] static constexpr b8 IsValidRawStringEncodingPrefix(const MStringView prefix)noexcept{

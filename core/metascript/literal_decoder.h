@@ -42,7 +42,15 @@ public:
         return c == 'u' || c == 'U' || c == 'l' || c == 'L';
     }
 
-    [[nodiscard]] static constexpr b8 TryDecodeSimpleEscapeChar(const MChar esc, MChar* outDecoded = nullptr)noexcept{
+    [[nodiscard]] static constexpr Expected<b8> TryParseBoolLiteral(const MStringView text)noexcept{
+        if(text == "true")
+            return true;
+        if(text == "false")
+            return false;
+        return MakeUnexpected(Failure{});
+    }
+
+    [[nodiscard]] static constexpr Expected<MChar> TryDecodeSimpleEscapeChar(const MChar esc)noexcept{
         struct SimpleEscapePair{
             MChar escapeChar;
             MChar decodedChar;
@@ -61,33 +69,27 @@ public:
             { 'v',  '\v' },
         }};
         for(const SimpleEscapePair& pair : s_SimpleEscapes){
-            if(pair.escapeChar == esc){
-                if(outDecoded)
-                    *outDecoded = pair.decodedChar;
-                return true;
-            }
+            if(pair.escapeChar == esc)
+                return pair.decodedChar;
         }
-        return false;
+        return MakeUnexpected(Failure{});
     }
 
-    [[nodiscard]] static constexpr b8 TryDecodeCharLiteral(const MStringView text, i64& outValue)noexcept{
+    [[nodiscard]] static constexpr Expected<i64> TryDecodeCharLiteral(const MStringView text)noexcept{
         if(text.size() < 3u || text.front() != '\'' || text.back() != '\'')
-            return false;
+            return MakeUnexpected(Failure{});
         if(text[1] != '\\'){
             if(text.size() != 3u)
-                return false;
-            outValue = static_cast<i64>(static_cast<u8>(text[1]));
-            return true;
+                return MakeUnexpected(Failure{});
+            return static_cast<i64>(static_cast<u8>(text[1]));
         }
         if(text.size() < 4u)
-            return false;
+            return MakeUnexpected(Failure{});
 
-        MChar simpleDecoded = '\0';
-        if(TryDecodeSimpleEscapeChar(text[2], &simpleDecoded)){
+        if(const auto decoded = TryDecodeSimpleEscapeChar(text[2])){
             if(text.size() != 4u)
-                return false;
-            outValue = static_cast<i64>(static_cast<u8>(simpleDecoded));
-            return true;
+                return MakeUnexpected(Failure{});
+            return static_cast<i64>(static_cast<u8>(*decoded));
         }
 
         switch(text[2]){
@@ -96,53 +98,50 @@ public:
         case 'u':
         case 'U':{
             if(text.size() <= 4u)
-                return false;
+                return MakeUnexpected(Failure{});
             u64 val = 0u;
             for(usize i = 3u; i + 1u < text.size(); ++i){
                 const MChar ch = text[i];
                 if(!IsHexDigit(ch) || val > (Limit<u64>::s_Max >> 4u))
-                    return false;
+                    return MakeUnexpected(Failure{});
                 val = (val << 4u) | static_cast<u64>(HexDigitValue(ch));
             }
             if((text[2] == 'u' || text[2] == 'U') && !(val <= s_UnicodeMaxCodePoint && IsUnicodeScalarValue(static_cast<u32>(val))))
-                return false;
-            outValue = static_cast<i64>(val);
-            return true;
+                return MakeUnexpected(Failure{});
+            return static_cast<i64>(val);
         }
         default:
             if(IsOctalDigit(text[2])){
                 u64 val = 0u;
                 for(usize i = 2u; i + 1u < text.size(); ++i){
                     if(!IsOctalDigit(text[i]) || val > (Limit<u64>::s_Max >> 3u))
-                        return false;
+                        return MakeUnexpected(Failure{});
                     val = (val << 3u) | static_cast<u64>(text[i] - '0');
                 }
-                outValue = static_cast<i64>(val);
-                return true;
+                return static_cast<i64>(val);
             }
-            return false;
+            return MakeUnexpected(Failure{});
         }
     }
 
-    [[nodiscard]] static constexpr b8 TryParseUnsignedIntegerLiteral(MStringView text, u64& outValue)noexcept{
+    [[nodiscard]] static constexpr Expected<u64> TryParseUnsignedIntegerLiteral(MStringView text)noexcept{
         text = TrimView(text);
         if(text.empty())
-            return false;
+            return MakeUnexpected(Failure{});
 
         if(text.size() >= 3u && text.front() == '\'' && text.back() == '\''){
-            i64 charVal = 0;
-            if(!TryDecodeCharLiteral(text, charVal))
-                return false;
-            outValue = static_cast<u64>(charVal);
-            return true;
+            const auto character = TryDecodeCharLiteral(text);
+            if(!character)
+                return MakeUnexpected(character.error());
+            return static_cast<u64>(*character);
         }
 
         while(!text.empty() && IsIntegerLiteralSuffixChar(text.back()))
             text.remove_suffix(1u);
         if(text.empty())
-            return false;
+            return MakeUnexpected(Failure{});
 
-        const auto tryParseShiftedRadix = [&](const u32 shift, auto isDigitFn, auto digitValueFn)noexcept -> b8{
+        const auto tryParseShiftedRadix = [&](const u32 shift, auto isDigitFn, auto digitValueFn)noexcept -> Expected<u64>{
             u64 val = 0u;
             b8 hasDigit = false;
             for(usize i = 2u; i < text.size(); ++i){
@@ -150,14 +149,13 @@ public:
                 if(ch == '\'')
                     continue;
                 if(!isDigitFn(ch) || val > (Limit<u64>::s_Max >> shift))
-                    return false;
+                    return MakeUnexpected(Failure{});
                 hasDigit = true;
                 val = (val << shift) | static_cast<u64>(digitValueFn(ch));
             }
             if(!hasDigit)
-                return false;
-            outValue = val;
-            return true;
+                return MakeUnexpected(Failure{});
+            return val;
         };
 
         if(text.size() > 2u && text[0] == '0' && (text[1] == 'x' || text[1] == 'X'))
@@ -173,17 +171,16 @@ public:
             if(ch == '\'')
                 continue;
             if(!IsAsciiDigit(ch))
-                return false;
+                return MakeUnexpected(Failure{});
             hasDigit = true;
             const u64 digit = static_cast<u64>(ch - '0');
             if(val > (Limit<u64>::s_Max - digit) / 10u)
-                return false;
+                return MakeUnexpected(Failure{});
             val = val * 10u + digit;
         }
         if(!hasDigit)
-            return false;
-        outValue = val;
-        return true;
+            return MakeUnexpected(Failure{});
+        return val;
     }
 };
 

@@ -244,20 +244,19 @@ private:
         if(m_current.type == TokenType::IntegerLiteral){
             const MStringView text = m_current.text;
             advance();
-            u64 parsed = 0u;
-            if(!LiteralDecoder::TryParseUnsignedIntegerLiteral(text, parsed)){
+            const auto parsed = LiteralDecoder::TryParseUnsignedIntegerLiteral(text);
+            if(!parsed){
                 fail("invalid integer literal in preprocessor condition");
                 return 0;
             }
-            return static_cast<i64>(parsed);
+            return static_cast<i64>(*parsed);
         }
 
         if(m_current.type == TokenType::Identifier){
             const MStringView ident = m_current.text;
             advance();
-            i64 boolValue = 0;
-            if(PreprocessorSemantics::TryParseBoolLiteral(ident, boolValue))
-                return boolValue;
+            if(const auto value = LiteralDecoder::TryParseBoolLiteral(ident))
+                return *value;
             if(ident == PreprocessorSemantics::s_DefinedOperator){
                 b8 hasParen = false;
                 if(m_current.type == TokenType::LeftParen){

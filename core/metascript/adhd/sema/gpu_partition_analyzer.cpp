@@ -5434,17 +5434,15 @@ u8 GpuPartitionAnalyzer::ComputeThreadgroupDim(const MethodDecl& method)noexcept
         if(method.numThreadExprs[idx]){
             const Expr* e = method.numThreadExprs[idx];
             if(e->kind == ExprKind::IntegerLiteral && !e->text.empty()){
-                u64 v = 0u;
-                if(LiteralDecoder::TryParseUnsignedIntegerLiteral(e->text, v))
-                    return v > 1u;
+                if(const auto count = LiteralDecoder::TryParseUnsignedIntegerLiteral(e->text))
+                    return *count > 1u;
             }
         }
         const MStringView text = method.numThreads[idx];
         if(text.empty())
             return false;
-        u64 v = 0u;
-        if(LiteralDecoder::TryParseUnsignedIntegerLiteral(text, v))
-            return v > 1u;
+        if(const auto count = LiteralDecoder::TryParseUnsignedIntegerLiteral(text))
+            return *count > 1u;
         return text != "1";
     };
     if(isAxisGreaterThanOne(2u))

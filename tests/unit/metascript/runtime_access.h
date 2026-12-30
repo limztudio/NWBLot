@@ -53,15 +53,9 @@ template<typename T, typename Visitor>
 
 inline void AppendMovedValue(Core::Metascript::Value& receiver, Core::Metascript::Value& source){ receiver.append(Move(source)); }
 
-struct DecodedCharacter{ b8 valid; i64 value; };
-[[nodiscard]] inline constexpr DecodedCharacter DecodeConstantCharacter(AStringView text, i64 initial)noexcept{
-    const b8 decoded = Core::Metascript::LiteralDecoder::TryDecodeCharLiteral(text, initial);
-    return {decoded, initial};
-}
-
-inline constexpr auto s_InvalidCharacterResult = DecodeConstantCharacter("'\\U100000000'", 7);
-inline constexpr b8 s_InvalidCharacterDecoded = s_InvalidCharacterResult.valid;
-inline constexpr i64 s_InvalidCharacterValue = s_InvalidCharacterResult.value;
+inline constexpr auto s_InvalidCharacterResult = Core::Metascript::LiteralDecoder::TryDecodeCharLiteral("'\\U100000000'");
+inline constexpr b8 s_InvalidCharacterDecoded = s_InvalidCharacterResult.has_value();
+inline constexpr i64 s_InvalidCharacterValue = s_InvalidCharacterResult.value_or(7);
 
 inline constexpr b8 s_CountsCopyConstructible = IsCopyConstructible_V<OwnedCounts>;
 inline constexpr b8 s_CountsCopyAssignable = IsAssignable_V<OwnedCounts&, const OwnedCounts&>;

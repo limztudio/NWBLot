@@ -7,6 +7,8 @@
 
 #include "ast_common.h"
 
+#include <core/metascript/literal_decoder.h>
+
 #include <global/text_utils.h>
 
 
@@ -98,11 +100,6 @@ struct DiagnosticKindInfo{
     MStringView essentialMacroPrefix;
     MStringView defaultMsgMacroPrefix;
     MStringView essentialMsgMacroPrefix;
-};
-
-struct BoolLiteralInfo{
-    MStringView adhdKeyword;
-    i64 intValue;
 };
 
 struct EnumDeclKeywordInfo{
@@ -363,11 +360,6 @@ private:
         { .adhdKeyword = "error",   .kind = DiagnosticKind::Error,   .defaultMacroPrefix = "NWB_LOGGER_ERROR(",    .essentialMacroPrefix = "NWB_LOGGER_FATAL(",            .defaultMsgMacroPrefix = "NWB_LOGGER_ERROR(",      .essentialMsgMacroPrefix = "NWB_LOGGER_FATAL("             },
     }};
 
-    inline static constexpr Array<BoolLiteralInfo, 2> s_BoolLiterals = {{
-        { .adhdKeyword = "true",  .intValue = 1 },
-        { .adhdKeyword = "false", .intValue = 0 },
-    }};
-
     inline static constexpr Array<EnumDeclKeywordInfo, 2> s_EnumDeclKeywords = {{
         { .adhdKeyword = "enum", .isFlag = false },
         { .adhdKeyword = "flag", .isFlag = true  },
@@ -606,19 +598,8 @@ public:
         return false;
     }
 
-    [[nodiscard]] static constexpr b8 TryParseBoolLiteral(const MStringView text, i64* outVal = nullptr)noexcept{
-        for(const BoolLiteralInfo& entry : s_BoolLiterals){
-            if(text == entry.adhdKeyword){
-                if(outVal)
-                    *outVal = entry.intValue;
-                return true;
-            }
-        }
-        return false;
-    }
-
     [[nodiscard]] static constexpr b8 IsBoolLiteralText(const MStringView text)noexcept{
-        return TryParseBoolLiteral(text);
+        return LiteralDecoder::TryParseBoolLiteral(text).has_value();
     }
 
     [[nodiscard]] static constexpr b8 TryParseEnumDeclKeyword(const MStringView text, b8* outIsFlag = nullptr)noexcept{

@@ -25,14 +25,6 @@ NWB_ADHD_BEGIN
 namespace __hidden_adhd_decl_parser_class{
 
 
-[[nodiscard]] b8 ParseBoolAttrArg(const ParsedAttributeArg& arg, b8& outValue)noexcept{
-    i64 v = 0;
-    if(arg.kind != TokenType::Identifier || !KeywordSemantics::TryParseBoolLiteral(arg.text, &v))
-        return false;
-    outValue = (v != 0);
-    return true;
-}
-
 [[nodiscard]] b8 ParseStringAttrArg(const ParsedAttributeArg& arg, MStringView& outValue)noexcept{
     if(arg.kind != TokenType::StringLiteral || arg.text.empty())
         return false;
@@ -40,43 +32,44 @@ namespace __hidden_adhd_decl_parser_class{
     return true;
 }
 
-[[nodiscard]] b8 ParseUnsignedU32AttrArg(const ParsedAttributeArg& arg, u32& outValue)noexcept{
-    u64 v = 0u;
-    if(arg.kind != TokenType::IntegerLiteral || !LiteralDecoder::TryParseUnsignedIntegerLiteral(arg.text, v) || v > Limit<u32>::s_Max)
-        return false;
-    outValue = static_cast<u32>(v);
-    return true;
+[[nodiscard]] Expected<u32> ParseUnsignedU32AttrArg(const ParsedAttributeArg& arg)noexcept{
+    if(arg.kind != TokenType::IntegerLiteral)
+        return MakeUnexpected(Failure{});
+    const auto value = LiteralDecoder::TryParseUnsignedIntegerLiteral(arg.text);
+    if(!value || *value > Limit<u32>::s_Max)
+        return MakeUnexpected(Failure{});
+    return static_cast<u32>(*value);
 }
 
-[[nodiscard]] b8 ParseSignedI32AttrArg(const ParsedAttributeArg& arg, i32& outValue)noexcept{
+[[nodiscard]] Expected<i32> ParseSignedI32AttrArg(const ParsedAttributeArg& arg)noexcept{
     if(arg.kind != TokenType::IntegerLiteral || arg.text.empty())
-        return false;
+        return MakeUnexpected(Failure{});
     MStringView text = arg.text;
-    b8 negative = false;
-    if(text.front() == '-'){
-        negative = true;
+    const b8 negative = text.front() == '-';
+    if(negative)
         text.remove_prefix(1u);
-    }
-    u64 mag = 0u;
-    if(text.empty() || !LiteralDecoder::TryParseUnsignedIntegerLiteral(text, mag))
-        return false;
+    const auto magnitude = LiteralDecoder::TryParseUnsignedIntegerLiteral(text);
+    if(!magnitude)
+        return MakeUnexpected(magnitude.error());
     if(negative){
-        constexpr u64 s_MaxNegMag = static_cast<u64>(Limit<i32>::s_Max) + 1u;
-        if(mag > s_MaxNegMag)
-            return false;
-        outValue = (mag == s_MaxNegMag) ? Limit<i32>::s_Min : -static_cast<i32>(mag);
-        return true;
+        constexpr u64 s_MaxNegativeMagnitude = static_cast<u64>(Limit<i32>::s_Max) + 1u;
+        if(*magnitude > s_MaxNegativeMagnitude)
+            return MakeUnexpected(Failure{});
+        return *magnitude == s_MaxNegativeMagnitude ? Limit<i32>::s_Min : -static_cast<i32>(*magnitude);
     }
-    if(mag > static_cast<u64>(Limit<i32>::s_Max))
-        return false;
-    outValue = static_cast<i32>(mag);
-    return true;
+    if(*magnitude > static_cast<u64>(Limit<i32>::s_Max))
+        return MakeUnexpected(Failure{});
+    return static_cast<i32>(*magnitude);
 }
 
 [[nodiscard]] b8 ParseBoolOrExprAttrArg(const ParsedAttributeArg& arg, ExprParser& exprParser, b8& outValue, Expr*& outExpr){
     outExpr = nullptr;
-    if(!arg.isExpression && ParseBoolAttrArg(arg, outValue))
-        return true;
+    if(!arg.isExpression && arg.kind == TokenType::Identifier){
+        if(const auto value = LiteralDecoder::TryParseBoolLiteral(arg.text)){
+            outValue = *value;
+            return true;
+        }
+    }
     Expr* parsed = exprParser.parseAttributeArgExpr(arg);
     if(parsed){
         outExpr = parsed;
@@ -88,9 +81,11 @@ namespace __hidden_adhd_decl_parser_class{
 [[nodiscard]] b8 ParseU32OrExprAttrArg(ExprParser& exprParser, u32& outValue, Expr*& outExpr, const ParsedAttributeArg& arg, const u32 maxAllowed = Limit<u32>::s_Max){
     outExpr = nullptr;
     if(!arg.isExpression && arg.kind == TokenType::IntegerLiteral){
-        if(!ParseUnsignedU32AttrArg(arg, outValue))
+        const auto value = ParseUnsignedU32AttrArg(arg);
+        if(!value || *value > maxAllowed)
             return false;
-        return outValue <= maxAllowed;
+        outValue = *value;
+        return true;
     }
     Expr* parsed = exprParser.parseAttributeArgExpr(arg);
     if(parsed){
@@ -102,8 +97,13 @@ namespace __hidden_adhd_decl_parser_class{
 
 [[nodiscard]] b8 ParseI32OrExprAttrArg(const ParsedAttributeArg& arg, ExprParser& exprParser, i32& outValue, Expr*& outExpr){
     outExpr = nullptr;
-    if(!arg.isExpression && arg.kind == TokenType::IntegerLiteral)
-        return ParseSignedI32AttrArg(arg, outValue);
+    if(!arg.isExpression && arg.kind == TokenType::IntegerLiteral){
+        const auto value = ParseSignedI32AttrArg(arg);
+        if(!value)
+            return false;
+        outValue = *value;
+        return true;
+    }
     Expr* parsed = exprParser.parseAttributeArgExpr(arg);
     if(parsed){
         outExpr = parsed;
@@ -948,17 +948,9 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
             matchedAttr = true;
         }
         if(!matchedAttr && attr.name == KeywordSemantics::s_RecordAlign){
-            u64 alignment = 0u;
-            if(
-                isExtern
-                || decl->recordAlignment
-                || attr.arguments.size() != 1u
-                || attr.arguments[0].kind != TokenType::IntegerLiteral
-                || !LiteralDecoder::TryParseUnsignedIntegerLiteral(attr.arguments[0].text, alignment)
-                || !alignment
-                || (alignment & (alignment - 1u))
-                || alignment > Limit<usize>::s_Max
-            ){
+            const b8 validArgument = !isExtern && !decl->recordAlignment && attr.arguments.size() == 1u && attr.arguments[0].kind == TokenType::IntegerLiteral;
+            const u64 alignment = validArgument ? LiteralDecoder::TryParseUnsignedIntegerLiteral(attr.arguments[0].text).value_or(0u) : 0u;
+            if(!alignment || (alignment & (alignment - 1u)) || alignment > Limit<usize>::s_Max){
                 m_cursor.error(attr.line, attr.column, "align requires one power-of-two alignment on an ordinary class");
                 return nullptr;
             }
@@ -1560,12 +1552,13 @@ b8 DeclParser::parseClassMember(ClassDecl& classDecl){
             matchedAttr = true;
         }
         if(!matchedAttr && attr.name == KeywordSemantics::s_VertexStream){
-            u32 streamIdx = 0u;
-            if(isMemberStatic || attr.arguments.size() != 1u || AttributeParser::HasNamedArguments(attr) || !__hidden_adhd_decl_parser_class::ParseUnsignedU32AttrArg(attr.arguments[0], streamIdx) || streamIdx >= s_MaxGpuVertexStreams){
+            const b8 validArgument = !isMemberStatic && attr.arguments.size() == 1u && !AttributeParser::HasNamedArguments(attr);
+            const u32 streamIndex = validArgument ? __hidden_adhd_decl_parser_class::ParseUnsignedU32AttrArg(attr.arguments[0]).value_or(s_MaxGpuVertexStreams) : s_MaxGpuVertexStreams;
+            if(streamIndex >= s_MaxGpuVertexStreams){
                 m_cursor.error(attr.line, attr.column, "'[vertex_stream(N)]' expects an integer stream index 0..15 on a non-static field");
                 return false;
             }
-            field->vertexBufferIndex = streamIdx;
+            field->vertexBufferIndex = streamIndex;
             field->hasVertexBufferIndex = true;
             matchedAttr = true;
         }

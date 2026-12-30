@@ -2836,12 +2836,12 @@ void RunClangTraitProbe(const Span<const MString> uniqueHeaders, const Span<cons
         const auto tryResolveProbeAliasTarget = [](const CXCursor aliasCursor, const MStringView name, const MStringView prefix, MVector<CXCursor>& outTargets) -> b8{
             if(!name.starts_with(prefix))
                 return false;
-            u64 idx = 0u;
-            if(LiteralDecoder::TryParseUnsignedIntegerLiteral(name.substr(prefix.size()), idx) && idx < outTargets.size()){
+            const auto index = LiteralDecoder::TryParseUnsignedIntegerLiteral(name.substr(prefix.size()));
+            if(index && *index < outTargets.size()){
                 const CXType canonical = ::clang_getCanonicalType(::clang_getTypedefDeclUnderlyingType(aliasCursor));
                 const CXCursor rec = ::clang_getTypeDeclaration(canonical);
                 const CXCursor def = ::clang_getCursorDefinition(rec);
-                outTargets[static_cast<usize>(idx)] = ::clang_Cursor_isNull(def) ? rec : def;
+                outTargets[static_cast<usize>(*index)] = ::clang_Cursor_isNull(def) ? rec : def;
             }
             return true;
         };
@@ -2869,15 +2869,15 @@ void RunClangTraitProbe(const Span<const MString> uniqueHeaders, const Span<cons
                         continue;
                 }
                 if(pk == CXCursor_VarDecl && pdName.starts_with(s_TraitProbeFlagVarPrefix)){
-                    u64 idx = 0u;
-                    if(!LiteralDecoder::TryParseUnsignedIntegerLiteral(pdName.substr(s_TraitProbeFlagVarPrefix.size()), idx) || idx >= classes.size())
+                    const auto index = LiteralDecoder::TryParseUnsignedIntegerLiteral(pdName.substr(s_TraitProbeFlagVarPrefix.size()));
+                    if(!index || *index >= classes.size())
                         continue;
                     CXEvalResult eval = ::clang_Cursor_Evaluate(pd);
                     if(!eval)
                         continue;
                     if(::clang_EvalResult_getKind(eval) == CXEval_Int){
-                        outClassEvaluated[static_cast<usize>(idx)] = 1u;
-                        outClassFlags[static_cast<usize>(idx)] = static_cast<u64>(::clang_EvalResult_getAsUnsigned(eval));
+                        outClassEvaluated[static_cast<usize>(*index)] = 1u;
+                        outClassFlags[static_cast<usize>(*index)] = static_cast<u64>(::clang_EvalResult_getAsUnsigned(eval));
                     }
                     ::clang_EvalResult_dispose(eval);
                 }

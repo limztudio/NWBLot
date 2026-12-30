@@ -211,13 +211,27 @@ void VerifyMetascript_InvalidAssignmentTargetsPreserveDiagnosticsAndDeclaredValu
 }
 
 void VerifyMetascript_UnicodeCharLiteralRejectsWideValueBeforeNarrowing(){
-    i64 value = 7;
-    EXPECT_FALSE(MetascriptLiteralDecoderTryDecodeCharLiteral("'\\UD800'", value));
-    EXPECT_EQ(value, 7);
-    EXPECT_FALSE(MetascriptLiteralDecoderTryDecodeCharLiteral("'\\U110000'", value));
-    EXPECT_EQ(value, 7);
-    EXPECT_TRUE(MetascriptLiteralDecoderTryDecodeCharLiteral("'\\U10FFFF'", value));
-    EXPECT_EQ(value, 0x10FFFF);
+    EXPECT_FALSE(MetascriptLiteralDecoderTryDecodeCharLiteral("'\\UD800'").has_value());
+    EXPECT_FALSE(MetascriptLiteralDecoderTryDecodeCharLiteral("'\\U110000'").has_value());
+    const Expected<i64> largest = MetascriptLiteralDecoderTryDecodeCharLiteral("'\\U10FFFF'");
+    ASSERT_TRUE(largest.has_value());
+    EXPECT_EQ(largest.value(), 0x10FFFF);
+    const Expected<i64> zero = MetascriptLiteralDecoderTryDecodeCharLiteral("'\\0'");
+    ASSERT_TRUE(zero.has_value());
+    EXPECT_EQ(zero.value(), 0);
+}
+
+void VerifyUnsignedLiteralOverflowAcrossRadices(){
+    const Expected<u64> decimal = MetascriptLiteralDecoderTryParseUnsignedIntegerLiteral("18'446'744'073'709'551'615ull");
+    ASSERT_TRUE(decimal.has_value());
+    EXPECT_EQ(decimal.value(), u64.max);
+    const Expected<u64> hexadecimal = MetascriptLiteralDecoderTryParseUnsignedIntegerLiteral("0xffff'ffff'ffff'ffff");
+    ASSERT_TRUE(hexadecimal.has_value());
+    EXPECT_EQ(hexadecimal.value(), u64.max);
+    EXPECT_FALSE(MetascriptLiteralDecoderTryParseUnsignedIntegerLiteral("18446744073709551616").has_value());
+    EXPECT_FALSE(MetascriptLiteralDecoderTryParseUnsignedIntegerLiteral("0x1'0000'0000'0000'0000").has_value());
+    EXPECT_FALSE(MetascriptLiteralDecoderTryParseUnsignedIntegerLiteral("0b1'00000000'00000000'00000000'00000000'00000000'00000000'00000000'00000000").has_value());
+    EXPECT_FALSE(MetascriptLiteralDecoderTryParseUnsignedIntegerLiteral("0b''").has_value());
 }
 
 void VerifyMetascript_CrossArenaMoveAssignmentCopiesIntoDestinationArena(){
@@ -657,6 +671,7 @@ NWB_ADHD_GTEST(Metascript, ReparsingClearsVariablesDeclarationsAndErrors, Verify
 NWB_ADHD_GTEST(Metascript, InvalidAssignmentTargetsPreserveDiagnosticsAndDeclaredValue, VerifyMetascript_InvalidAssignmentTargetsPreserveDiagnosticsAndDeclaredValue)
 
 NWB_ADHD_GTEST(Metascript, UnicodeCharLiteralRejectsWideValueBeforeNarrowing, VerifyMetascript_UnicodeCharLiteralRejectsWideValueBeforeNarrowing)
+NWB_ADHD_GTEST(Metascript, UnsignedLiteralOverflowAcrossRadices, VerifyUnsignedLiteralOverflowAcrossRadices)
 
 NWB_ADHD_GTEST(Metascript, CrossArenaMoveAssignmentCopiesIntoDestinationArena, VerifyMetascript_CrossArenaMoveAssignmentCopiesIntoDestinationArena)
 

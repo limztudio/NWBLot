@@ -48,9 +48,10 @@ void AppendIntegerLiteral(MString& out, const MStringView text, const b8 stripSe
     while(!digits.empty() && LiteralDecoder::IsIntegerLiteralSuffixChar(digits.back()))
         digits.remove_suffix(1u);
     const b8 leadingZero = digits.size() > 1u && digits.front() == '0' && (IsAsciiDigit(digits[1]) || digits[1] == '\'');
-    u64 decoded = 0u;
-    if(!digits.empty() && (digits.front() == '\'' || leadingZero) && LiteralDecoder::TryParseUnsignedIntegerLiteral(digits, decoded))
-        AppendUnsignedDecimal(out, decoded);
+    const b8 decodeDecimal = !digits.empty() && (digits.front() == '\'' || leadingZero);
+    const Expected<u64> decoded = decodeDecimal ? LiteralDecoder::TryParseUnsignedIntegerLiteral(digits) : MakeUnexpected(Failure{});
+    if(decoded)
+        AppendUnsignedDecimal(out, *decoded);
     else if(stripSeparators){
         for(const MChar ch : digits){
             if(ch != '\'')

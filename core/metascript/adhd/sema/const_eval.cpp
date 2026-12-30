@@ -265,8 +265,8 @@ MStringView IntegerLiteralTypeName(const MStringView text)noexcept{
         else
             hasL = true;
     }
-    u64 value = 0u;
-    if(LiteralDecoder::TryParseUnsignedIntegerLiteral(text, value)){
+    if(const auto parsed = LiteralDecoder::TryParseUnsignedIntegerLiteral(text)){
+        const u64 value = *parsed;
         const b8 prefixed = text.size() > 2u && text[0] == '0' && (text[1] == 'x' || text[1] == 'X' || text[1] == 'b' || text[1] == 'B');
         if(!hasL && prefixed && value > static_cast<u64>(Limit<i32>::s_Max) && value <= Limit<u32>::s_Max)
             hasU = true;
@@ -425,11 +425,11 @@ namespace __hidden_adhd_const_eval{
         type = BuiltinTypeSemantics::FindBuiltinScalarType(LookupFixedLiteralExprTypeName(expr->kind));
         return TryParseFloatLiteralConstant(expr->text, out);
     case ExprKind::IntegerLiteral:{
-        u64 parsedVal = 0u;
-        if(!LiteralDecoder::TryParseUnsignedIntegerLiteral(expr->text, parsedVal))
+        const auto parsed = LiteralDecoder::TryParseUnsignedIntegerLiteral(expr->text);
+        if(!parsed)
             return false;
         type = BuiltinTypeSemantics::FindBuiltinScalarType(IntegerLiteralTypeName(expr->text));
-        outVal = static_cast<i64>(parsedVal);
+        outVal = static_cast<i64>(*parsed);
         return true;
     }
     case ExprKind::Identifier:
@@ -455,9 +455,14 @@ namespace __hidden_adhd_const_eval{
             init = global->arguments[0];
         return evaluate(init, out) && out.convert(target);
     }
-    case ExprKind::BoolLiteral:
+    case ExprKind::BoolLiteral:{
+        const auto parsed = LiteralDecoder::TryParseBoolLiteral(expr->text);
+        if(!parsed)
+            return false;
         type = BuiltinTypeSemantics::FindBuiltinScalarType("b8");
-        return KeywordSemantics::TryParseBoolLiteral(expr->text, &outVal);
+        outVal = *parsed;
+        return true;
+    }
     case ExprKind::MemberAccess:{
         if(!expr->lhs || expr->lhs->kind != ExprKind::Identifier || !expr->lhs->callTemplateArgs.empty() || symbols.findGlobalConstant(expr->lhs->text))
             return false;

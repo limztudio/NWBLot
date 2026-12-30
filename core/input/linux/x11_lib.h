@@ -11,6 +11,13 @@
 #undef Success
 #endif
 
+#ifdef Button4
+#undef Button4
+#endif
+#ifdef Button5
+#undef Button5
+#endif
+
 #ifdef CursorShape
 #undef CursorShape
 #endif

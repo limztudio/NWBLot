@@ -19,13 +19,6 @@
 #include <unistd.h>
 #endif
 
-#ifdef Button4
-#undef Button4
-#endif
-#ifdef Button5
-#undef Button5
-#endif
-
 #include <core/common/log.h>
 #include <core/input/text/linux/x11/text_input.h>
 #include <core/os/clipboard/linux/x11/clipboard.h>

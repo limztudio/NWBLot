@@ -65,13 +65,10 @@ namespace InputDetail{
 
 
 void WaylandPointerInput::OnPointerEnter(void* data, wl_pointer* pointer, u32 serial, [[maybe_unused]] wl_surface* surface, wl_fixed_t sx, wl_fixed_t sy){
-    using namespace __hidden_frame_linux_wayland_pointer;
-
     auto& pointerInput = *MakeNotNull(static_cast<WaylandPointerInput*>(data));
     if(pointerInput.m_observer.onPointerEnter)
         pointerInput.m_observer.onPointerEnter(pointerInput.m_observer.userData, pointer, serial);
-    const SIMDVectorDouble pixelCoordinates = VectorDoubleMultiply(VectorDoubleSet(wl_fixed_to_double(sx), wl_fixed_to_double(sy), 0.0, 0.0), VectorDoubleReplicate(static_cast<f64>(Max(pointerInput.m_bufferScale, 1))));
-    pointerInput.m_input.mousePosUpdate(VectorDoubleGetX(pixelCoordinates), VectorDoubleGetY(pixelCoordinates));
+    pointerInput.dispatchPosition(sx, sy);
 }
 
 void WaylandPointerInput::OnPointerLeave(void* data, [[maybe_unused]] wl_pointer* pointer, [[maybe_unused]] u32 serial, [[maybe_unused]] wl_surface* surface){
@@ -81,11 +78,8 @@ void WaylandPointerInput::OnPointerLeave(void* data, [[maybe_unused]] wl_pointer
 }
 
 void WaylandPointerInput::OnPointerMotion(void* data, [[maybe_unused]] wl_pointer* pointer, [[maybe_unused]] u32 time, wl_fixed_t sx, wl_fixed_t sy){
-    using namespace __hidden_frame_linux_wayland_pointer;
-
     auto& pointerInput = *MakeNotNull(static_cast<WaylandPointerInput*>(data));
-    const SIMDVectorDouble pixelCoordinates = VectorDoubleMultiply(VectorDoubleSet(wl_fixed_to_double(sx), wl_fixed_to_double(sy), 0.0, 0.0), VectorDoubleReplicate(static_cast<f64>(Max(pointerInput.m_bufferScale, 1))));
-    pointerInput.m_input.mousePosUpdate(VectorDoubleGetX(pixelCoordinates), VectorDoubleGetY(pixelCoordinates));
+    pointerInput.dispatchPosition(sx, sy);
 }
 
 void WaylandPointerInput::OnPointerButton(void* data, [[maybe_unused]] wl_pointer* pointer, u32 serial, [[maybe_unused]] u32 time, u32 button, u32 state){
@@ -143,6 +137,13 @@ void WaylandPointerInput::OnPointerAxisValue120([[maybe_unused]] void* data, [[m
 void WaylandPointerInput::OnPointerAxisRelativeDirection([[maybe_unused]] void* data, [[maybe_unused]] wl_pointer* pointer, [[maybe_unused]] u32 axis, [[maybe_unused]] u32 direction)noexcept{}
 #endif
 
+#if defined(WL_POINTER_WARP_SINCE_VERSION)
+void WaylandPointerInput::OnPointerWarp(void* data, [[maybe_unused]] wl_pointer* pointer, const wl_fixed_t sx, const wl_fixed_t sy){
+    auto& pointerInput = *MakeNotNull(static_cast<WaylandPointerInput*>(data));
+    pointerInput.dispatchPosition(sx, sy);
+}
+#endif
+
 
 b8 WaylandPointerInput::acquire(wl_seat& seat){
     static const wl_pointer_listener s_PointerListener = {
@@ -160,6 +161,9 @@ b8 WaylandPointerInput::acquire(wl_seat& seat){
 #endif
 #if defined(WL_POINTER_AXIS_RELATIVE_DIRECTION_SINCE_VERSION)
         &OnPointerAxisRelativeDirection,
+#endif
+#if defined(WL_POINTER_WARP_SINCE_VERSION)
+        &OnPointerWarp,
 #endif
     };
 
@@ -187,6 +191,12 @@ void WaylandPointerInput::destroy()noexcept{
     m_scrollPending = false;
 }
 
+
+void WaylandPointerInput::dispatchPosition(const wl_fixed_t surfaceX, const wl_fixed_t surfaceY){
+    const SIMDVectorDouble surfacePosition = VectorDoubleSet(wl_fixed_to_double(surfaceX), wl_fixed_to_double(surfaceY), 0.0, 0.0);
+    const SIMDVectorDouble pixels = VectorDoubleMultiply(surfacePosition, VectorDoubleReplicate(static_cast<f64>(Max(m_bufferScale, 1))));
+    m_input.mousePosUpdate(VectorDoubleGetX(pixels), VectorDoubleGetY(pixels));
+}
 
 void WaylandPointerInput::dispatchScroll(){
     using namespace __hidden_frame_linux_wayland_pointer;

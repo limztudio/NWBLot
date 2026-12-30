@@ -64,6 +64,9 @@ private:
 #if defined(WL_POINTER_AXIS_RELATIVE_DIRECTION_SINCE_VERSION)
     static void OnPointerAxisRelativeDirection(void* data, wl_pointer* pointer, u32 axis, u32 direction)noexcept;
 #endif
+#if defined(WL_POINTER_WARP_SINCE_VERSION)
+    static void OnPointerWarp(void* data, wl_pointer* pointer, wl_fixed_t sx, wl_fixed_t sy);
+#endif
 
 public:
     WaylandPointerInput(InputDispatcher& input, const WaylandSeatObserver& observer, const u32& seatVersion, const i32& bufferScale, u32& inputSerial, xkb_state* const& xkbState)noexcept
@@ -81,6 +84,7 @@ public:
 
 
 private:
+    void dispatchPosition(wl_fixed_t surfaceX, wl_fixed_t surfaceY);
     void dispatchScroll();
 
 

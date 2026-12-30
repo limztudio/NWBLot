@@ -33,5 +33,4 @@ class PassiveImageRun(UiFixtureRunBase):
 
 
 def run_passive_image(args, *, fixture, display_marker, driver_type, log_name, label, fixture_label=LIT_IMAGE):
-    return run_ui_fixture(args, fixture=fixture, display_marker=display_marker, driver_type=driver_type, log_name=log_name, label=label,
-        window_label=fixture_label, process_label=fixture_label, raw_windows=True, restore_pointer=True)
+    return run_ui_fixture(args, fixture=fixture, display_marker=display_marker, driver_type=driver_type, log_name=log_name, label=label, window_label=fixture_label, process_label=fixture_label, raw_windows=True, restore_pointer=True)

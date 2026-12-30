@@ -3,12 +3,11 @@
 
 
 #include "device_crash_diagnostics.h"
-
-#include <core/graphics/vulkan/backend.h>
-#include <core/graphics/vulkan/arena_names.h>
 #include "amd_breadcrumb_ring.h"
 #include "aftermath.h"
 
+#include <core/graphics/vulkan/backend.h>
+#include <core/graphics/vulkan/arena_names.h>
 #include <core/common/log.h>
 
 

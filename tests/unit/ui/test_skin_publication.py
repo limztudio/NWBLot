@@ -142,7 +142,11 @@ class UiSkinPublicationTests(unittest.TestCase):
     def test_interrupted_rollback_keeps_unrestored_backups(self):
         fault = self.make_replace_fault({4: OSError("injected publication failure"), 5: KeyboardInterrupt})
         output = io.StringIO()
-        with mock.patch.object(generator, "_generate_into", side_effect=generate_fixture), mock.patch.object(publisher.subprocess, "run", side_effect=convert_fixture), mock.patch.object(publisher.os, "replace", side_effect=fault), contextlib.redirect_stderr(output):
+        with mock.patch.object(
+            generator,
+            "_generate_into",
+            side_effect=generate_fixture
+        ), mock.patch.object(publisher.subprocess, "run", side_effect=convert_fixture), mock.patch.object(publisher.os, "replace", side_effect=fault), contextlib.redirect_stderr(output):
             with self.assertRaises(KeyboardInterrupt):
                 publisher.SkinPublisher(self.directory, pathlib.Path("converter"), generator._generate_into).publish()
         stage = self.assert_recovery_stage_preserved()

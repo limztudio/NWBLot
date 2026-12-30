@@ -5,6 +5,8 @@
 #include <tests/common/gtest_macros.adhd>
 #include <tests/common/ecs_test_world.adhd>
 #include <tests/common/value_storage.adhd>
+#include <tests/unit/ecs_graphics/suite.adhd>
+
 #include <impl/ecs_mesh/system.adhd>
 #include <impl/ecs_render/deferred/presentation_settings.adhd>
 #include <impl/ecs_render/deferred/scene_shading_upload_tracker.adhd>
@@ -24,7 +26,6 @@
 #include <impl/ecs_render/reflection/statistics_readback.adhd>
 #include <impl/ecs_render/refraction/statistics_readback.adhd>
 #include <impl/ecs_render/shadow/shadow_material_context_policy.adhd>
-#include <tests/unit/ecs_graphics/suite.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

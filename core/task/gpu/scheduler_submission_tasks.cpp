@@ -3,9 +3,10 @@
 
 
 #include "scheduler.h"
+#include "scheduler_submission_bindings.h"
+
 #include <core/task/gpu/runtime/packet_runtime_internal.h>
 #include <core/task/gpu/graph/task_graph.h>
-#include "scheduler_submission_bindings.h"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

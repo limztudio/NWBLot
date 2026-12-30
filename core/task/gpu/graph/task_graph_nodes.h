@@ -5,10 +5,11 @@
 #pragma once
 
 
+#include "task_graph_declaration_view.h"
+
 #include <core/task/gpu/compiler/compiled_graph.h>
 #include <core/task/gpu/task_contract.h>
 #include <core/task/gpu/task_desc.h>
-#include "task_graph_declaration_view.h"
 
 #include <global/arena_object.h>
 #include <global/atomic.h>

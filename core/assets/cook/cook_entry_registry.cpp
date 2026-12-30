@@ -9,6 +9,7 @@
 
 
 #include "cook_entry_registry.h"
+
 #include <core/assets/arena_names.h>
 
 #include <global/assert.h>

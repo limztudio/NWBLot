@@ -2,15 +2,17 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <3rd_parties/freetype/adhd/freetype.adhd>
 #include <tests/common/asset_fixture_paths.adhd>
 #include <tests/common/capturing_logger.adhd>
 #include <tests/common/font_fixture.adhd>
 #include <tests/common/memory.adhd>
 #include <tests/common/value_storage.adhd>
-#include <impl/assets_font/cook/font.adhd>
 #include <tests/common/gtest_macros.adhd>
 #include "name_cases.adhd"
+
+#include <impl/assets_font/cook/font.adhd>
+
+#include <3rd_parties/freetype/adhd/freetype.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -11,6 +11,12 @@
 #include "bunch_case_fixture.adhd"
 #include "null_allocation_fixture.adhd"
 #include "texture_case_fixture.adhd"
+#include <pipeline/asset_builder/build.adhd>
+#include <pipeline/asset_gatherer/gather.adhd>
+#include <tests/common/capturing_logger.adhd>
+#include <tests/common/gtest_macros.adhd>
+#include <tests/common/test_context.adhd>
+
 #include <impl/fs_volume/factory.adhd>
 #include <impl/assets_csg/cook/csg.adhd>
 #include <impl/assets_graphics/components.adhd>
@@ -49,11 +55,6 @@
 #include <impl/assets_texture/cook/texture.adhd>
 #include <impl/assets_texture/texture_mip_decoder.adhd>
 #include <impl/ecs_csg/shape_registry.adhd>
-#include <pipeline/asset_builder/build.adhd>
-#include <pipeline/asset_gatherer/gather.adhd>
-#include <tests/common/capturing_logger.adhd>
-#include <tests/common/gtest_macros.adhd>
-#include <tests/common/test_context.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

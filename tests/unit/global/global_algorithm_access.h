@@ -5,14 +5,15 @@
 #pragma once
 
 
+#include <tests/common/memory_sdk.h>
+#include <tests/unit/global/algorithm_case_types.adhd.h>
+
 #include <global/algorithm.h>
 #include <global/base64.h>
 #include <global/binary.h>
 #include <global/diagnostics.h>
 #include <global/interval.h>
 #include <global/projected_index.h>
-#include <tests/common/memory_sdk.h>
-#include <tests/unit/global/algorithm_case_types.adhd.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

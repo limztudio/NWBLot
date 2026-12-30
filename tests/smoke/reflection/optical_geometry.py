@@ -147,8 +147,23 @@ class ReflectionOpticalScene:
             return (ReflectionOpticalScene.box(LIT_FIRST, -8.5, 2, mode=LIT_PRIORITY, priority=10, tie_order=int(reverse)), ReflectionOpticalScene.box(LIT_SECOND, -9.5, 2, 1.33, WARM, LIT_PRIORITY, 10, tie_order=int(not reverse)))
         if case in (LIT_OPTICAL_PRIORITY_A, "optical_priority_b", LIT_OPTICAL_MIXED):
             first_wins = case == LIT_OPTICAL_PRIORITY_A
-            return (ReflectionOpticalScene.box(LIT_FIRST, -8.5, 2, mode=LIT_PRIORITY, priority=20 if first_wins else 10), ReflectionOpticalScene.box(LIT_SECOND, -9.5, 2, 1.33, WARM, LIT_NESTED if case == LIT_OPTICAL_MIXED else LIT_PRIORITY, 10 if first_wins else 20))
+            return (ReflectionOpticalScene.box(LIT_FIRST, -8.5, 2, mode=LIT_PRIORITY, priority=20 if first_wins else 10), ReflectionOpticalScene.box(
+                LIT_SECOND,
+                -9.5,
+                2,
+                1.33,
+                WARM,
+                LIT_NESTED if case == LIT_OPTICAL_MIXED else LIT_PRIORITY,
+                10 if first_wins else 20
+            ))
         if case in ("optical_nested2", LIT_OPTICAL_NESTED3, LIT_OPTICAL_OVERFLOW):
             count = 5 if case == LIT_OPTICAL_OVERFLOW else 3 if case == LIT_OPTICAL_NESTED3 else 2
-            return tuple(ReflectionOpticalScene.box(str(index), -9, 4 - 0.6 * index if count == 5 else 3 / (1 << index), 1.5 if index == 0 else 1.33 if index == 1 else 1.1 + 0.02 * (index - 2), TINTED if index == 0 else WARM, xy_scale=1.0 - 0.1 * index) for index in range(count))
+            return tuple(ReflectionOpticalScene.box(
+                str(index),
+                -9,
+                4 - 0.6 * index if count == 5 else 3 / (1 << index),
+                1.5 if index == 0 else 1.33 if index == 1 else 1.1 + 0.02 * (index - 2),
+                TINTED if index == 0 else WARM,
+                xy_scale=1.0 - 0.1 * index
+            ) for index in range(count))
         return (ReflectionOpticalScene.box(LIT_SINGLE, -9, 2, transmission=CLEAR if case == "optical_clear" else TINTED, mode=LIT_UNSPECIFIED if case == "optical_unspecified" else LIT_NESTED, yaw=0.2 if case == "optical_tilted" else 0.0),)

@@ -4,6 +4,7 @@
 
 #include <tests/common/gtest_macros.adhd>
 #include "ui_fixture_widget_base.adhd"
+
 #include <impl/ecs_ui/toolkit/text/glyph_visibility.adhd>
 
 

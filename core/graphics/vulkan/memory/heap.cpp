@@ -5,7 +5,6 @@
 #include "backend_heap.h"
 
 #include <core/graphics/vulkan/backend.h>
-
 #include <core/common/log.h>
 
 

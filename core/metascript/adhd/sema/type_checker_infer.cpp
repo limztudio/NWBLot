@@ -3,7 +3,6 @@
 
 
 #include "type_checker.h"
-
 #include "callable_template_deduction.h"
 #include "gpu_partition_analyzer.h"
 

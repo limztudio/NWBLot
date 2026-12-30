@@ -8,6 +8,7 @@
 #include "types.h"
 
 #include <core/graphics/rhi/device.h>
+
 #include <global/inplace_function.h>
 #include <global/span.h>
 

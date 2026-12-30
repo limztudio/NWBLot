@@ -3,8 +3,9 @@
 
 
 #include <impl/assets_font/asset.adhd>
-#include <3rd_parties/freetype/adhd/freetype.adhd>
 #include <impl/assets_font/font_binary_codec.adhd>
+
+#include <3rd_parties/freetype/adhd/freetype.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

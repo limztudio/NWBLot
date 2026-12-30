@@ -6,7 +6,6 @@
 
 
 #include "path.h"
-
 #include "../basic_string.h"
 
 

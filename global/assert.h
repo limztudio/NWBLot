@@ -5,12 +5,12 @@
 #pragma once
 
 
-#include <iostream>
-#include <cstdlib>
-
 #include <global/compile.h>
 #include <global/diagnostics.h>
 #include <global/type.h>
+
+#include <iostream>
+#include <cstdlib>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

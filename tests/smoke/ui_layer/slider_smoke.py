@@ -252,8 +252,7 @@ class SliderRun(UiFixtureRunBase):
 
 
 def run(args):
-    return run_ui_fixture(args, fixture="SLIDER", display_marker="UiSliderSmoke: display", driver_type=SliderRun, log_name="slider.log", label="UI slider",
-        window_label="slider", process_label="slider", raw_windows=True, restore_pointer=True)
+    return run_ui_fixture(args, fixture="SLIDER", display_marker="UiSliderSmoke: display", driver_type=SliderRun, log_name="slider.log", label="UI slider", window_label="slider", process_label="slider", raw_windows=True, restore_pointer=True)
 
 
 def main(argv):

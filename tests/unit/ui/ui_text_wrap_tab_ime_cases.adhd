@@ -5,6 +5,7 @@
 #include <tests/common/gtest_macros.adhd>
 #include <tests/unit/ui/ui_fixture_text_area.adhd>
 #include <tests/unit/ui/fixture_text_shaping.adhd>
+
 #include <impl/ecs_ui/toolkit/widgets/text_area_navigation.adhd>
 
 

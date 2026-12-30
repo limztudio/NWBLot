@@ -9,6 +9,7 @@
 #include <tests/common/asset_fixture_paths.adhd>
 #include <pipeline/asset_builder/build.adhd>
 #include <pipeline/asset_gatherer/gather.adhd>
+
 #include <impl/assets_graphics/gather.adhd>
 
 

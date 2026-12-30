@@ -4,6 +4,7 @@
 
 #include <tests/common/gtest_macros.adhd>
 #include <tests/common/capturing_logger.adhd>
+
 #include <impl/assets_audio/cook/clip.adhd>
 #include <impl/assets_audio/cook/components.adhd>
 #include <impl/assets_audio/cook/controls.adhd>

@@ -5,7 +5,6 @@
 #include "slang_decl_emitter.h"
 #include "slang_semantics.h"
 #include "../codegen_common.h"
-
 #include "../../sema/const_eval.h"
 #include "../../sema/declaration_dependency_analyzer.h"
 #include "../../sema/gpu_partition_analyzer.h"

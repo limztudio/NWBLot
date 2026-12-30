@@ -2,12 +2,13 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/graphics/dispatch/gpu_kernel_dispatcher.adhd>
 #include <tests/common/capturing_logger.adhd>
 #include <tests/common/gtest_macros.adhd>
 #include <tests/common/memory.adhd>
 #include <tests/unit/ecs_graphics/dispatch/headless_runtime.adhd>
 #include <tests/unit/ecs_graphics/dispatch/shader_library.adhd>
+
+#include <impl/graphics/dispatch/gpu_kernel_dispatcher.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

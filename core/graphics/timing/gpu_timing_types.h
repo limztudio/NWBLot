@@ -5,9 +5,9 @@
 #pragma once
 
 
-#include <core/graphics/api.h>
 #include "gpu_timing_metric_correlator.h"
 
+#include <core/graphics/api.h>
 #include <core/perf/timing.h>
 
 

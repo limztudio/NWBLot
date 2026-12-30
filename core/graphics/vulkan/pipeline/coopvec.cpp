@@ -2,11 +2,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <core/graphics/vulkan/backend.h>
 #include "coopvec_feature_query.h"
 #include "coopvec_matrix_policy.h"
-#include <core/graphics/vulkan/arena_names.h>
 
+#include <core/graphics/vulkan/backend.h>
+#include <core/graphics/vulkan/arena_names.h>
 #include <core/common/log.h>
 
 #include <global/overflow.h>

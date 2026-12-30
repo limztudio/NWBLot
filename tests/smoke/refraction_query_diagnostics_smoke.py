@@ -51,8 +51,7 @@ def capture_diagnostics(args, cell):
         if frame != reference:
             raise SmokeFailure(f"query instrumentation changed exact RGB output: {cell.key}")
         parity = {"reference": str(reference_path), "exact_rgb_equal": True, "compared_pixels": cell.width * cell.height}
-    return frame, {"statistics": statistics, "checks": checks, "admission": admission, "extent_evidence": extent,
-        "image": str(image), "runtime_log": str(log), "optical_parity": parity}
+    return frame, {"statistics": statistics, "checks": checks, "admission": admission, "extent_evidence": extent, "image": str(image), "runtime_log": str(log), "optical_parity": parity}
 
 
 def main(argv=None):

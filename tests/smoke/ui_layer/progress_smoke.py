@@ -23,8 +23,7 @@ FIXTURE_TIMEOUT_SECONDS = 180
 
 class ProgressRun(PassiveImageRun):
     def __init__(self, args, backend, handle, process, log_directory, log_baseline, log_pattern):
-        super().__init__(args, backend, handle, process, log_directory, log_baseline, log_pattern,
-            minimum_height=480.0, snapshot_reader=snapshot_from_logs, observer=observe_progress, center=center, fixture_label=LIT_PROGRESS)
+        super().__init__(args, backend, handle, process, log_directory, log_baseline, log_pattern, minimum_height=480.0, snapshot_reader=snapshot_from_logs, observer=observe_progress, center=center, fixture_label=LIT_PROGRESS)
         self.expected = { "phase": 0, "focus_code": 0, "before_clicks": 0, "after_clicks": 0, "parent": 0, "child": 0, "popup_count": 0, "progress_targets": 0, "declared_frozen_bits": value_bits(0.25), "post_declaration_bits": value_bits(0.75), }
 
     def checkpoint(self, name, *, extent=None, extra=None, **changes):

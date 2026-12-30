@@ -2,17 +2,19 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <tests/common/gtest_macros.adhd>
+#include <tests/common/gpu_task_test_helpers.adhd>
+#include <tests/common/test_helpers.adhd>
+#include <tests/common/memory.adhd>
+#include <tests/common/floating_point_environment_guard.adhd>
+#include <tests/unit/ecs_graphics/suite.adhd>
+
 #include <impl/ecs_render/mesh/object_geometry_constants.adhd>
 #include <impl/ecs_render/optics/optical_scene_constants.adhd>
 #include <impl/ecs_render/avboit/avboit_stage_graph_tasks.adhd>
 #include <impl/ecs_render/deferred/opaque_gbuffer_resource_uses.adhd>
 #include <impl/ecs_render/mesh/renderer_mesh_types.adhd>
 #include <impl/graphics/common/hdr10.adhd>
-#include <tests/common/gtest_macros.adhd>
-#include <tests/common/gpu_task_test_helpers.adhd>
-#include <tests/common/test_helpers.adhd>
-#include <tests/common/memory.adhd>
-#include <tests/common/floating_point_environment_guard.adhd>
 #include <impl/assets_mesh/payload_types.adhd>
 #include <impl/ecs_render/components.adhd>
 #include <impl/ecs_render/csg/opaque_csg_interval_clear_builder.adhd>
@@ -33,7 +35,6 @@
 #include <impl/ecs_render/optics/refractive_bounds_isolation.adhd>
 #include <impl/ecs_render/raytrace/scene_bvh_upload_policy.adhd>
 #include <impl/ecs_render/raytrace/task_graph_scene_resources.adhd>
-#include <tests/unit/ecs_graphics/suite.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

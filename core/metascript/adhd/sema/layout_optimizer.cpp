@@ -3,9 +3,7 @@
 
 
 #include "layout_optimizer.h"
-
 #include "template_instantiation_collector.h"
-
 #include "type_comparator.h"
 #include "type_layout_analyzer.h"
 

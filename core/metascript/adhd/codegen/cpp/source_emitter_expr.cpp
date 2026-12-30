@@ -3,6 +3,13 @@
 
 
 #include "source_emitter.h"
+#include "constructor_argument_emitter.h"
+#include "builtin_call_emitter.h"
+#include "simd_storage_emitter.h"
+#include "simd_logic_emitter.h"
+#include "simd_expression_analysis.h"
+#include "parallel_statement_emitter.h"
+#include "../codegen_common.h"
 
 #include <core/metascript/adhd/ast/builtin_type_semantics.h>
 #include <core/metascript/adhd/ast/operator_semantics.h>
@@ -13,15 +20,8 @@
 #include <core/metascript/adhd/sema/type_comparator.h>
 #include <core/metascript/adhd/sema/type_layout_analyzer.h>
 #include <core/metascript/adhd/sema/type_substitution.h>
-#include <global/numeric_text.h>
 
-#include "constructor_argument_emitter.h"
-#include "builtin_call_emitter.h"
-#include "simd_storage_emitter.h"
-#include "simd_logic_emitter.h"
-#include "simd_expression_analysis.h"
-#include "parallel_statement_emitter.h"
-#include "../codegen_common.h"
+#include <global/numeric_text.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

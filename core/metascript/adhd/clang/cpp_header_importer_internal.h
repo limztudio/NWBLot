@@ -6,20 +6,19 @@
 
 
 #include "cpp_header_importer.h"
-
 #include "../cache_utils.h"
 #include "../ast/builtin_type_semantics.h"
 #include "../ast/keyword_semantics.h"
 #include "../ast/operator_semantics.h"
 #include "../sema/type_utils.h"
 
-#include <clang-c/Index.h>
-
 #include <core/metascript/literal_decoder.h>
 
 #include <global/array.h>
 #include <global/hash_utils.h>
 #include <global/numeric_text.h>
+
+#include <clang-c/Index.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

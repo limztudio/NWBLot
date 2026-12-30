@@ -6,6 +6,7 @@
 
 
 #include "texture_clear_contract.h"
+
 #include <core/graphics/vulkan/arena_names.h>
 
 #include <global/algorithm.h>

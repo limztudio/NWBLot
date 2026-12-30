@@ -3,6 +3,7 @@
 
 
 #include "compiler_internal.h"
+
 #include <core/task/gpu/timing/timing_decision.h>
 
 #include <global/overflow.h>

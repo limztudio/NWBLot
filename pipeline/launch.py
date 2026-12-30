@@ -176,7 +176,20 @@ def run_stage(executable: Path, arguments: list[str], repo_root: Path) -> None:
     subprocess.run([str(executable), *arguments], cwd=repo_root, check=True)
 
 
-def pipeline_commands(options: argparse.Namespace, repo_root: Path, roots: list[Path], logic_roots: list[str], subsystem_roots: list[str], shader_roots: list[str], shader_lists: list[Path], output: Path, built: Path, configuration: str, tools: tuple[Path, Path, Path], workspace: Path,) -> list[tuple[Path, list[str]]]:
+def pipeline_commands(
+    options: argparse.Namespace,
+    repo_root: Path,
+    roots: list[Path],
+    logic_roots: list[str],
+    subsystem_roots: list[str],
+    shader_roots: list[str],
+    shader_lists: list[Path],
+    output: Path,
+    built: Path,
+    configuration: str,
+    tools: tuple[Path, Path, Path],
+    workspace: Path,
+) -> list[tuple[Path, list[str]]]:
     dependency, builder, gatherer = tools
     dependency_list = workspace / "dependencies.list"
     dependency_arguments = [OPTION_REPO_ROOT, str(repo_root), OPTION_OUTPUT, str(dependency_list)]

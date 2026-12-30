@@ -5,18 +5,18 @@
 #pragma once
 
 
+#include "platform.h"
+#include "string_view.h"
+#include "primitive_types.h"
+#include "type_properties.h"
+#include "compile.h"
+
 #include <exception>
 #include <cstddef>
 #include <initializer_list>
 #include <stdexcept>
 #include <system_error>
 #include <type_traits>
-
-#include "platform.h"
-#include "string_view.h"
-#include "primitive_types.h"
-#include "type_properties.h"
-#include "compile.h"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

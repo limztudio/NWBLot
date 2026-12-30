@@ -3,6 +3,7 @@
 
 
 #include "accel_struct_build_journal.h"
+
 #include <core/graphics/vulkan/backend.h>
 
 #include <global/termination.h>

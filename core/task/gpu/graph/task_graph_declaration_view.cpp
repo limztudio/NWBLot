@@ -4,6 +4,7 @@
 
 #include "task_graph_declaration_view.h"
 #include "task_graph.h"
+
 #include <core/task/gpu/compiler/compiler.h>
 
 #include <global/termination.h>

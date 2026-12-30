@@ -115,14 +115,12 @@ def capture(args, variant):
         LIT_NWB_GPU_TIMING_FILE: str((directory / "gpu_timing.txt").resolve()), "NWB_SOFTWARE_SHADOW_DIRECTIONAL_RESOLUTION": "128"})
     skip_logs = ["natural software-only shadow route selected because RayQuery-capable hardware is unavailable"]
     if variant == LIT_LAGGED:
-        skip_logs.extend(("RendererSystem: frame-lagged async lighting Graphics queue route accepted (no dedicated Compute queue",
-            "SkinnedCausticTransition: photon reader remains on primary Graphics; asynchronous hazard route unavailable"))
+        skip_logs.extend(("RendererSystem: frame-lagged async lighting Graphics queue route accepted (no dedicated Compute queue", "SkinnedCausticTransition: photon reader remains on primary Graphics; asynchronous hazard route unavailable"))
     command = build_window_capture_command(args, sample_path(directory, SAMPLE_COUNT - 1), frames=1, log_output=directory / LIT_RUNTIME_LOG,
         expect_logs=(LIT_TRANSITION_SAMPLES_COMPLETE, LIT_SKINNEDCAUSTICSMOKEPROJECT_SHUTDOWN), skip_logs=skip_logs,
         gpu_validation=args.gpu_validation, application_args=())
     print(f"Capturing skinned ordinary/CSG transitions: {variant}", flush=True)
-    result = run_window_capture_subprocess(command, env=environment, timeout=args.timeout,
-        failure_message=f"{variant} transition acquisition failed with exit {{code}}", timeout_margin=LIT_CAPTURE_TIMEOUT_MARGIN_SECONDS)
+    result = run_window_capture_subprocess(command, env=environment, timeout=args.timeout, failure_message=f"{variant} transition acquisition failed with exit {{code}}", timeout_margin=LIT_CAPTURE_TIMEOUT_MARGIN_SECONDS)
     return SKIP_EXIT_CODE if result is None else 0
 
 

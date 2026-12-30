@@ -6,7 +6,6 @@
 
 
 #include <core/input/linux/x11_lib.h>
-
 #include <core/input/text/text_input.h>
 
 

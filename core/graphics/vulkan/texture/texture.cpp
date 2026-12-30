@@ -3,8 +3,9 @@
 
 
 #include "texture_image_policy.h"
-#include <core/graphics/vulkan/backend.h>
 #include "texture_resource_detail.h"
+
+#include <core/graphics/vulkan/backend.h>
 
 #include <global/algorithm.h>
 #include <global/overflow.h>

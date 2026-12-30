@@ -2,6 +2,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "smoke_scene_helpers.adhd"
+#include <tests/common/scenes/skinning_benchmark_pose.adhd>
+
 #include <impl/assets_model/asset.adhd>
 #include <impl/assets_skeleton/asset.adhd>
 #include <impl/ecs_mesh/skinning/system.adhd>
@@ -9,8 +12,6 @@
 #include <impl/ecs_model_renderer/model_renderer.adhd>
 #include <impl/ecs_model/components.adhd>
 #include <impl/ecs_skeleton/components.adhd>
-#include "smoke_scene_helpers.adhd"
-#include <tests/common/scenes/skinning_benchmark_pose.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

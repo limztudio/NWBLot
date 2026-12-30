@@ -15,7 +15,6 @@
 
 
 #include <core/input/platform/input_helpers.h>
-
 #include <core/common/log.h>
 #include <core/input/text/win32/text_input.h>
 #include <core/input/text/win32/input_message.h>

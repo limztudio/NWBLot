@@ -3,7 +3,6 @@
 
 
 #include "cpp_header_importer_internal.h"
-
 #include "../ast/keyword_semantics.h"
 #include "../ast/operator_semantics.h"
 

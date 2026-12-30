@@ -9,7 +9,6 @@
 
 
 #include "cooked_object_cache.h"
-
 #include "arena_names.h"
 
 #include <core/assets/module.h>

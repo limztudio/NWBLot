@@ -4,6 +4,7 @@
 
 #include "compiled_graph.h"
 #include "compiler_internal.h"
+
 #include <core/task/gpu/graph/task_graph.h>
 
 #include <global/bit.h>

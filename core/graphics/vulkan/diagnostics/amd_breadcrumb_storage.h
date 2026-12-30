@@ -6,6 +6,7 @@
 
 
 #include "amd_breadcrumb_ring.h"
+
 #include <core/graphics/vulkan/backend_forward.h>
 #include <core/graphics/vulkan/context/backend_resource_context.h>
 

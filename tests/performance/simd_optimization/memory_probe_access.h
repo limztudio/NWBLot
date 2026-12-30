@@ -6,6 +6,7 @@
 
 
 #include <tests/common/virtual_pages.h>
+
 #include <global/simd/type.h>
 
 #include <cstring>

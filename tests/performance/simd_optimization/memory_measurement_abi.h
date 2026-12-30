@@ -5,10 +5,10 @@
 #pragma once
 
 
+#include <tests/performance/simd_optimization/memory_probe_kernels.adhd.h>
+
 #include <global/compile.h>
 #include <global/type_properties.h>
-
-#include <tests/performance/simd_optimization/memory_probe_kernels.adhd.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

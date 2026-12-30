@@ -2,15 +2,17 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/csg/ray_constants.adhd>
-#include <impl/ecs_render/mesh/runtime_constants.adhd>
-#include <impl/ecs_render/csg/types.adhd>
-#include <impl/ecs_render/kernel/task_graph_resource_descs.adhd>
 #include <tests/common/capturing_logger.adhd>
 #include <tests/common/ecs_test_world.adhd>
 #include <tests/common/gtest_macros.adhd>
 #include <tests/common/value_storage.adhd>
 #include <tests/common/test_context.adhd>
+#include <tests/unit/ecs_graphics/name_cases.adhd>
+
+#include <impl/ecs_render/csg/ray_constants.adhd>
+#include <impl/ecs_render/mesh/runtime_constants.adhd>
+#include <impl/ecs_render/csg/types.adhd>
+#include <impl/ecs_render/kernel/task_graph_resource_descs.adhd>
 #include <impl/assets_mesh/asset.adhd>
 #include <impl/ecs_csg/module.adhd>
 #include <impl/ecs_mesh/system.adhd>
@@ -38,7 +40,6 @@
 #include <impl/ecs_render/shadow/light_space_csg.adhd>
 #include <impl/ecs_render/shared/statistics_readback_state.adhd>
 #include <impl/ecs_scene/components.adhd>
-#include <tests/unit/ecs_graphics/name_cases.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

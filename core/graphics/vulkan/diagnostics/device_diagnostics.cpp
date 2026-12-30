@@ -2,9 +2,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <core/graphics/vulkan/backend.h>
 #include "amd_breadcrumb_ring.h"
 
+#include <core/graphics/vulkan/backend.h>
 #include <core/common/log.h>
 
 #include <global/atomic.h>

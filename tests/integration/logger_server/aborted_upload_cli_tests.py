@@ -49,8 +49,7 @@ def wait_for_condition(process, condition, timeout, description):
 def start_partial_upload(port, process, inbox, timeout, marker):
     connection = socket.create_connection((LIT_LOOPBACK_HOST, port), timeout=timeout)
     try:
-        headers = (f"POST /crash HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n"
-                   "Content-Type: application/octet-stream\r\nContent-Length: 1048576\r\n\r\n")
+        headers = (f"POST /crash HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n" "Content-Type: application/octet-stream\r\nContent-Length: 1048576\r\n\r\n")
         connection.sendall(headers.encode("ascii") + marker * 1024)
         path = wait_for_condition(process, lambda: next((path for path in inbox.glob("*.nwbcrashpkg") if path.stat().st_size > 0 and path.read_bytes().startswith(marker)), None), timeout, "waiting for an incomplete crash upload file")
         return connection, path

@@ -2,11 +2,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <core/graphics/vulkan/backend.h>
 #include "queue_submission_validator.h"
 #include "queue_descriptor_submission.h"
-#include <core/graphics/vulkan/arena_names.h>
 
+#include <core/graphics/vulkan/backend.h>
+#include <core/graphics/vulkan/arena_names.h>
 #include <core/common/log.h>
 
 #include <global/scope_exit.h>

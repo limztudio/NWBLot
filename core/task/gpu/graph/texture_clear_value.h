@@ -6,7 +6,6 @@
 
 
 #include <core/task/gpu/task_desc.h>
-
 #include <core/graphics/backend_selection/backend.h>
 #include <core/graphics/backend_selection/texture_clear_contract.h>
 

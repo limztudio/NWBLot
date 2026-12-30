@@ -5,6 +5,7 @@
 #include "posix_callstack_capture.h"
 
 #include <global/algorithm.h>
+
 #include <ucontext.h>
 #if defined(FOUNDATION_PLATFORM_LINUX) && !defined(FOUNDATION_PLATFORM_ANDROID)
 #include <execinfo.h>

@@ -3,11 +3,11 @@
 
 
 #include "task_graph.h"
+
 #include <core/task/gpu/compiler/compiler.h>
 #include <core/task/gpu/compiler/dependency_pair_hash.h>
 #include <core/task/gpu/timing/queue_assignment_telemetry.h>
 #include <core/task/gpu/timing/telemetry_queue_class.h>
-
 #include <core/telemetry/frame_graph/frame_graph_contributor.h>
 
 

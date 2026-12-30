@@ -7,9 +7,7 @@
 
 #include <core/graphics/vulkan/module.h>
 #include <core/graphics/vulkan/backend_forward.h>
-
 #include <core/task/cpu/scheduler.h>
-
 #include <core/graphics/vulkan/descriptors/backend_descriptor_heap.h>
 #include <core/graphics/vulkan/diagnostics/amd_breadcrumb_storage.h>
 #include <core/graphics/vulkan/diagnostics/device_crash_diagnostics.h>
@@ -19,7 +17,6 @@
 #include <core/graphics/vulkan/queue/native_queue_state.h>
 #include <core/graphics/vulkan/upload/graph_upload_staging_pool.h>
 #include <core/graphics/vulkan/upload/upload_manager.h>
-
 #include <core/common/log.h>
 
 

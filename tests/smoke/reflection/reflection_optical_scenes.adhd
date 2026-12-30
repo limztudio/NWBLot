@@ -3,11 +3,6 @@
 
 
 #include "../capture/frame_graph_observation.adhd"
-#include <impl/ecs_render/reflection/types.adhd>
-#include <impl/ecs_render/reflection/task_graph_reflection.adhd>
-#include <impl/assets_csg/shape_id.adhd>
-#include <impl/ecs_model/components.adhd>
-#include <impl/ecs_render/components.adhd>
 #include "../capture/framebuffer_capture.adhd"
 #include "../csg/csg_smoke_helpers.adhd"
 #include <tests/common/timing/cpu_gpu_timing_probe.adhd>
@@ -16,6 +11,12 @@
 #include "../scenes/smoke_skinned_scene_helpers.adhd"
 #include "../scenes/scene_settings.adhd"
 #include <tests/common/smoke_environment.adhd>
+
+#include <impl/ecs_render/reflection/types.adhd>
+#include <impl/ecs_render/reflection/task_graph_reflection.adhd>
+#include <impl/assets_csg/shape_id.adhd>
+#include <impl/ecs_model/components.adhd>
+#include <impl/ecs_render/components.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

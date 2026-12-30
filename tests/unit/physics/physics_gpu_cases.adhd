@@ -3,6 +3,10 @@
 
 
 #include <tests/common/physics_mesh_fixture.adhd>
+#include <tests/common/capturing_logger.adhd>
+#include <tests/common/ecs_test_world.adhd>
+#include <tests/common/gtest_macros.adhd>
+
 #include <impl/assets_physics/physics_asset_binary_codec.adhd>
 #include <impl/assets_physics/runtime_components.adhd>
 #include <impl/ecs_mesh/soft_body/deform_graph.adhd>
@@ -11,9 +15,6 @@
 #include <impl/ecs_physics/simulation/gpu/gpu_kernel_helpers.adhd>
 #include <impl/ecs_physics/simulation/solver_integration.adhd>
 #include <impl/ecs_physics/simulation/snapshot.adhd>
-#include <tests/common/capturing_logger.adhd>
-#include <tests/common/ecs_test_world.adhd>
-#include <tests/common/gtest_macros.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

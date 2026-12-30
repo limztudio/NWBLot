@@ -3,10 +3,9 @@
 
 
 #include "simd_expression_analysis.h"
+#include "simd_codegen_utils.h"
 
 #include <core/metascript/adhd/ast/operator_semantics.h>
-
-#include "simd_codegen_utils.h"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

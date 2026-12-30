@@ -5,8 +5,8 @@
 #include "raytracing_internal.h"
 #include "blas_opacity_micromap_policy.h"
 #include "cluster_operation_input.h"
-#include <core/graphics/vulkan/arena_names.h>
 
+#include <core/graphics/vulkan/arena_names.h>
 #include <core/common/log.h>
 
 

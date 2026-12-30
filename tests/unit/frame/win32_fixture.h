@@ -12,6 +12,7 @@
 #include <core/graphics/runtime/render_pass_collection.h>
 
 #include <global/compile.h>
+
 #include <windows.h>
 
 

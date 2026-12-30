@@ -4,7 +4,6 @@
 
 #include "simd_codegen_utils.h"
 #include "simd_builtin_tables.h"
-
 #include "../../ast/operator_semantics.h"
 
 

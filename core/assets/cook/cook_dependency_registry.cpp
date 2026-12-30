@@ -9,9 +9,9 @@
 
 
 #include "cook_dependency_registry.h"
-#include <core/assets/arena_names.h>
 #include "cook_paths.h"
 
+#include <core/assets/arena_names.h>
 #include <core/common/log.h>
 
 #include <global/auto_registration.h>

@@ -3,7 +3,6 @@
 
 
 #include "symbol_table.h"
-
 #include "type_substitution.h"
 #include "type_comparator.h"
 #include "callable_overload_selector.h"

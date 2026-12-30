@@ -2,22 +2,21 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <core/metascript/adhd/ast/ast_clone.h>
-#include <core/metascript/adhd/ast/builtin_type_semantics.h>
-
 #include "type_checker.h"
 #include "const_eval.h"
 #include "type_utils.h"
 #include "return_statement_checker.h"
 #include "local_variable_checker.h"
 #include "callable_argument_checker.h"
-
 #include "borrow_lifetime_analyzer.h"
 #include "gpu_partition_analyzer.h"
 #include "lambda_capture_analyzer.h"
 #include "last_use_move_analyzer.h"
 #include "type_layout_analyzer.h"
 #include "../shader_metadata.h"
+
+#include <core/metascript/adhd/ast/ast_clone.h>
+#include <core/metascript/adhd/ast/builtin_type_semantics.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

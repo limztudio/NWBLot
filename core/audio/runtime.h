@@ -8,6 +8,7 @@
 #include "stream.h"
 
 #include <core/alloc/general.h>
+
 #include <global/string_view.h>
 
 

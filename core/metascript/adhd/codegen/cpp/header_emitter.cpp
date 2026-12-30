@@ -6,7 +6,6 @@
 #include "codegen_symbols.h"
 #include "gpu_launch_emitter.h"
 #include "header_preamble_emitter.h"
-
 #include "../codegen_common.h"
 #include "../../material_metadata.h"
 #include "../../shader_metadata.h"

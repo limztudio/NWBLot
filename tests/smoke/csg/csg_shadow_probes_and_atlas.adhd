@@ -2,7 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/assets_csg/shape_id.adhd>
 #include "../transparency/avboit_timing_render_pass.adhd"
 #include "../capture/framebuffer_capture.adhd"
 #include "csg_smoke_helpers.adhd"
@@ -11,6 +10,8 @@
 #include "../scenes/smoke_scene_helpers.adhd"
 #include <tests/common/scenes/csg_shadow_mode.adhd>
 #include <tests/common/timing/presentation.adhd>
+
+#include <impl/assets_csg/shape_id.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

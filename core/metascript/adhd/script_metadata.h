@@ -5,10 +5,10 @@
 #pragma once
 
 
+#include "sema/symbol_table.h"
+
 #include <core/ecs/logic_field_kind.h>
 #include <core/metascript/preprocessor.h>
-
-#include "sema/symbol_table.h"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

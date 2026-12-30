@@ -3,7 +3,6 @@
 
 
 #include "type_checker.h"
-
 #include "asset_type_analyzer.h"
 #include "borrow_lifetime_analyzer.h"
 #include "callable_declaration_linker.h"
@@ -16,6 +15,7 @@
 #include "type_comparator.h"
 #include "type_layout_analyzer.h"
 #include "type_substitution.h"
+#include "../../literal_decoder.h"
 
 #include <core/metascript/adhd/ast/ast_clone.h>
 #include <core/metascript/adhd/ast/builtin_type_semantics.h>
@@ -23,7 +23,6 @@
 #include <core/metascript/adhd/ast/keyword_semantics.h>
 #include <core/metascript/adhd/shader_metadata.h>
 #include <core/metascript/arena_names.h>
-#include "../../literal_decoder.h"
 
 #include <global/hash_utils.h>
 #include <global/simplemath.h>

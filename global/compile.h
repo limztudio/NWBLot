@@ -5,6 +5,8 @@
 #pragma once
 
 
+#include "primitive_types.h"
+
 #include <cerrno>
 #include <clocale>
 #include <csignal>
@@ -13,8 +15,6 @@
 #include <cstring>
 #include <cwchar>
 #include <string>
-
-#include "primitive_types.h"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

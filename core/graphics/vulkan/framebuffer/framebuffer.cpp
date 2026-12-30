@@ -8,7 +8,6 @@
 #include <core/graphics/vulkan/commands/command_validation.h>
 #include <core/graphics/vulkan/texture/texture_image_policy.h>
 #include <core/graphics/vulkan/texture/texture_resource_detail.h>
-
 #include <core/common/log.h>
 
 

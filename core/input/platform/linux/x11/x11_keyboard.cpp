@@ -3,15 +3,16 @@
 
 
 #include "x11_keyboard.h"
+
 #include <core/input/platform/input_helpers.h>
+#include <core/common/log.h>
+#include <core/input/text/linux/x11/text_input.h>
+
+#include <global/thread.h>
 
 #include <X11/XKBlib.h>
 #include <X11/keysym.h>
 #include <X11/Xutil.h>
-
-#include <core/common/log.h>
-#include <core/input/text/linux/x11/text_input.h>
-#include <global/thread.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

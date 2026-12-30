@@ -2,6 +2,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <loader/runtime_constants.adhd>
+#include "../scenes/smoke_project_helpers.adhd"
+#include "../transparency/avboit_timing_render_pass.adhd"
+#include "../scenes/smoke_scene_helpers.adhd"
+#include "../scenes/smoke_skinned_scene_helpers.adhd"
+#include "../scenes/scene_settings.adhd"
+#include <tests/common/smoke_environment.adhd>
+
 #include <impl/ecs_mesh/skinning/system.adhd>
 #include <impl/ecs_render/material/material_instance.adhd>
 #include <impl/ecs_render/module.adhd>
@@ -9,14 +17,7 @@
 #include <impl/ecs_model/system.adhd>
 #include <impl/ecs_mesh/system.adhd>
 #include <impl/assets_material/asset.adhd>
-#include <loader/runtime_constants.adhd>
 #include <impl/ecs_scene/module.adhd>
-#include "../scenes/smoke_project_helpers.adhd"
-#include "../transparency/avboit_timing_render_pass.adhd"
-#include "../scenes/smoke_scene_helpers.adhd"
-#include "../scenes/smoke_skinned_scene_helpers.adhd"
-#include "../scenes/scene_settings.adhd"
-#include <tests/common/smoke_environment.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

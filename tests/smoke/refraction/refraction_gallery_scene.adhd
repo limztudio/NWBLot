@@ -2,8 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/assets_csg/shape_id.adhd>
-#include <impl/ecs_render/components.adhd>
 #include "../capture/framebuffer_capture.adhd"
 #include "../csg/csg_smoke_helpers.adhd"
 #include "../transparency/avboit_timing_render_pass.adhd"
@@ -11,6 +9,9 @@
 #include "../scenes/smoke_scene_helpers.adhd"
 #include "../scenes/smoke_skinned_scene_helpers.adhd"
 #include "../stress/stress_frame_graph_snapshot.adhd"
+
+#include <impl/assets_csg/shape_id.adhd>
+#include <impl/ecs_render/components.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

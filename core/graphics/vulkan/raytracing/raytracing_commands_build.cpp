@@ -4,8 +4,8 @@
 
 #include "raytracing_internal.h"
 #include "blas_opacity_micromap_policy.h"
-#include <core/graphics/vulkan/arena_names.h>
 
+#include <core/graphics/vulkan/arena_names.h>
 #include <core/common/log.h>
 
 

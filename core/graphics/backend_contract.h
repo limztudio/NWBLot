@@ -8,6 +8,7 @@
 #include "api.h"
 
 #include <core/os/window/surface.h>
+
 #include <global/gpu/bindings.h>
 #include <global/inplace_function.h>
 

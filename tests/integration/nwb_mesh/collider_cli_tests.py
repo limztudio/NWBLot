@@ -26,14 +26,9 @@ def make_sources(raw: Path) -> None:
     raw.mkdir()
     shutil.copyfile(HERE / "assets/wedge_hard_edge.fbx", raw / "shape.fbx")
     (raw / "slots.mtl").write_text("newmtl wood\nnewmtl steel\n", encoding=UTF8)
-    (raw / "shape.OBJ").write_text(
-        "mtllib slots.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\n"
-        "g selected\nusemtl steel\nf 1 2 3\ng other\nusemtl wood\nf 1 3 4\nf 1 4 2\nf 2 4 3\n", encoding=UTF8)
-    (raw / "shape.ply").write_text(
-        "ply\nformat ascii 1.0\nelement vertex 3\nproperty float x\nproperty float y\nproperty float z\n"
-        "element face 1\nproperty list uchar int vertex_indices\nend_header\n" + TRIANGLE + "3 0 1 2\n", encoding=UTF8)
-    (raw / "shape.stl").write_text(
-        "solid base\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid base\n", encoding=UTF8)
+    (raw / "shape.OBJ").write_text("mtllib slots.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\n" "g selected\nusemtl steel\nf 1 2 3\ng other\nusemtl wood\nf 1 3 4\nf 1 4 2\nf 2 4 3\n", encoding=UTF8)
+    (raw / "shape.ply").write_text("ply\nformat ascii 1.0\nelement vertex 3\nproperty float x\nproperty float y\nproperty float z\n" "element face 1\nproperty list uchar int vertex_indices\nend_header\n" + TRIANGLE + "3 0 1 2\n", encoding=UTF8)
+    (raw / "shape.stl").write_text("solid base\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid base\n", encoding=UTF8)
     positions = struct.pack("<9f", 0, 0, 0, 1, 0, 0, 0, 1, 0)
     gltf = {
         "asset": {"version": "2.0"},
@@ -56,12 +51,9 @@ def make_sources(raw: Path) -> None:
     (raw / "shape.tet").write_text("4\n1\n" + POINTS + "4 0 1 2 3\n", encoding=UTF8)
     (raw / "shape.node").write_text("4 3 0 0\n" + NODES, encoding=UTF8)
     (raw / "shape.ele").write_text("1 4 0\n1 1 2 3 4\n", encoding=UTF8)
-    (raw / "shape.mesh").write_text(
-        "MeshVersionFormatted 2\nDimension 3\nVertices\n4\n" + POINTS.replace("\n", " 0\n") + "Tetrahedra\n1\n1 2 3 4 0\nEnd\n", encoding=UTF8)
-    (raw / "shape.msh").write_text(
-        "$MeshFormat\n2.2 0 8\n$EndMeshFormat\n$Nodes\n4\n" + NODES + "$EndNodes\n$Elements\n1\n1 4 0 1 2 3 4\n$EndElements\n", encoding=UTF8)
-    (raw / "shape.vtk").write_text(
-        "# vtk DataFile Version 4.2\ntet\nASCII\nDATASET UNSTRUCTURED_GRID\nPOINTS 4 float\n" + POINTS + "CELLS 1 5\n4 0 1 2 3\nCELL_TYPES 1\n10\n", encoding=UTF8)
+    (raw / "shape.mesh").write_text("MeshVersionFormatted 2\nDimension 3\nVertices\n4\n" + POINTS.replace("\n", " 0\n") + "Tetrahedra\n1\n1 2 3 4 0\nEnd\n", encoding=UTF8)
+    (raw / "shape.msh").write_text("$MeshFormat\n2.2 0 8\n$EndMeshFormat\n$Nodes\n4\n" + NODES + "$EndNodes\n$Elements\n1\n1 4 0 1 2 3 4\n$EndElements\n", encoding=UTF8)
+    (raw / "shape.vtk").write_text("# vtk DataFile Version 4.2\ntet\nASCII\nDATASET UNSTRUCTURED_GRID\nPOINTS 4 float\n" + POINTS + "CELLS 1 5\n4 0 1 2 3\nCELL_TYPES 1\n10\n", encoding=UTF8)
     (raw / "shape.vtu").write_text(
         '<VTKFile type="UnstructuredGrid" byte_order="LittleEndian"><UnstructuredGrid><Piece NumberOfPoints="4" NumberOfCells="1">'
         '<Points><DataArray type="Float32" NumberOfComponents="3" format="ascii">' + POINTS + '</DataArray></Points>'
@@ -95,8 +87,7 @@ def verify(mesh: Path, builder: Path, root: Path) -> None:
         return destination
 
     def cook(*paths: Path, failure: bool = False) -> str:
-        return run_command([str(builder), "--repo-root", str(root), "--asset-root", str(assets), "--configuration", "tests",
-                            "--output", str(output), "--input", *map(str, paths)], root, failure=failure)
+        return run_command([str(builder), "--repo-root", str(root), "--asset-root", str(assets), "--configuration", "tests", "--output", str(output), "--input", *map(str, paths)], root, failure=failure)
 
     surface = convert("OBJ", "--mesh", "selected", "--scale", "2", "--flip-winding")
     original = surface.read_bytes()
@@ -161,8 +152,7 @@ def verify(mesh: Path, builder: Path, root: Path) -> None:
     if read_artifacts(output) == referenced:
         raise AssertionError("changing the converted .nwb must invalidate its collider's cache entry")
 
-    check.write_text("collision_mesh asset; asset.vertices = [[0,0,0],[-2,0,0],[0,2,0]]; asset.indices = [0,1,2]; "
-                     "asset.triangle_material_indices = [1]; " + materials, encoding=UTF8)
+    check.write_text("collision_mesh asset; asset.vertices = [[0,0,0],[-2,0,0],[0,2,0]]; asset.indices = [0,1,2]; " "asset.triangle_material_indices = [1]; " + materials, encoding=UTF8)
     cook(check)
     if read_artifacts(output) != referenced:
         raise AssertionError("converted geometry differs from inline vertices, mirrored winding or material slots")

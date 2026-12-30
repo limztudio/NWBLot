@@ -4,6 +4,7 @@
 
 #include "backend_context.h"
 #include "backend_context_detail.h"
+
 #include <core/graphics/vulkan/presentation/swap_chain_lifecycle.h>
 
 #include <global/atomic_identity.h>

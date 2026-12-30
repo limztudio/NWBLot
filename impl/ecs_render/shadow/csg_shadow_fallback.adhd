@@ -10,7 +10,6 @@
 #endif
 
 #include "sw_binding_slots.adhd"
-
 #include "csg_shadow_resources.adhd"
 #include "csg_shadow_diagnostics.adhd"
 #include "light_space_deferred.adhd"

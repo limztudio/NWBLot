@@ -2,11 +2,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "device_detail.h"
+
 #include <core/graphics/vulkan/backend.h>
 #include <core/graphics/vulkan/arena_names.h>
-#include "device_detail.h"
 #include <core/graphics/vulkan/queue/submission_workspace.h>
-
 #include <core/common/log.h>
 
 #include <global/scope_exit.h>

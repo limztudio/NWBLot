@@ -2,12 +2,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "state_tracking_detail.h"
+
 #include <core/graphics/vulkan/texture/texture_image_policy.h>
 #include <core/graphics/vulkan/backend.h>
 #include <core/graphics/vulkan/buffer/buffer_resource_detail.h>
-#include "state_tracking_detail.h"
 #include <core/graphics/vulkan/texture/texture_resource_detail.h>
-
 #include <core/common/log.h>
 
 #include <global/containers.h>

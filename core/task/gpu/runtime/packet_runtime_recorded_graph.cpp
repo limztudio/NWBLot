@@ -3,15 +3,14 @@
 
 
 #include "packet_runtime_recorded_graph.h"
-
-#include <global/simd/vector_arithmetic.h>
-
 #include "packet_runtime.h"
 #include "packet_runtime_internal.h"
-#include <core/task/gpu/graph/task_graph.h>
 
+#include <core/task/gpu/graph/task_graph.h>
 #include <core/graphics/backend_selection/backend.h>
 #include <core/graphics/timing/gpu_timing.h>
+
+#include <global/simd/vector_arithmetic.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

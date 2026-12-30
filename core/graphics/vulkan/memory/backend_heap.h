@@ -5,8 +5,9 @@
 #pragma once
 
 
-#include <core/graphics/vulkan/context/backend_resource_context.h>
 #include "heap_binding_contract.h"
+
+#include <core/graphics/vulkan/context/backend_resource_context.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -5,13 +5,13 @@
 #include "accessibility_service.h"
 #include "accessibility.h"
 
-#include <windows.h>
-#include <oleauto.h>
-#include <UIAutomation.h>
-
 #include <global/allocation_size.h>
 #include <global/numeric_text.h>
 #include <global/simd/vector.h>
+
+#include <windows.h>
+#include <oleauto.h>
+#include <UIAutomation.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

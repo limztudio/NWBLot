@@ -476,8 +476,7 @@ void RoundedKernel(const GpuSpan<f16x3> src, mut GpuSpan<f16x3> dst){
 """,
         encoding="utf-8",
     )
-    run_adhd_compiler(compiler, ["--input", source, "-o", root, "--namespace", "NWB::Execution"],
-                      cwd=root, expect_ok=True, context="signed dispatch and binary16 rounding")
+    run_adhd_compiler(compiler, ["--input", source, "-o", root, "--namespace", "NWB::Execution"], cwd=root, expect_ok=True, context="signed dispatch and binary16 rounding")
     compile_slang_spirv(compiler, root / "execution.adhd.slangi", "compute", "RoundedKernel", emit_directly=True)
     slangi = root / "execution.adhd.slangi"
     compile_slang_spirv(compiler, slangi, "compute", "FusedKernel", emit_directly=True)
@@ -537,16 +536,14 @@ void RoundedKernel(const GpuSpan<f16x3> src, mut GpuSpan<f16x3> dst){
         'const u32 s_OffsetWidth = 2u;\n',
         encoding="utf-8",
     )
-    run_adhd_compiler(compiler, ["--input", layout, "-o", root, "--namespace", "NWB::Execution"],
-                      cwd=root, expect_ok=True, context="imported shader template layout")
+    run_adhd_compiler(compiler, ["--input", layout, "-o", root, "--namespace", "NWB::Execution"], cwd=root, expect_ok=True, context="imported shader template layout")
     mixed = root / "mixed.adhd"
     mixed.write_text(
         'u32 SharedOffset(const u32 i){ return i + 1u; }\n'
         'u32 ShaderOffset(){ return SharedOffset(GpuIndex()); }\n',
         encoding="utf-8",
     )
-    run_adhd_compiler(compiler, ["--input", mixed, "-I", root, "-o", root, "--namespace", "NWB::Execution"],
-                      cwd=root, expect_ok=True, context="mixed CPU and GPU helpers")
+    run_adhd_compiler(compiler, ["--input", mixed, "-I", root, "-o", root, "--namespace", "NWB::Execution"], cwd=root, expect_ok=True, context="mixed CPU and GPU helpers")
     bridge = root / "bridge.adhd"
     bridge.write_text(
         '#include "offset_layout.adhd"\n'
@@ -556,8 +553,7 @@ void RoundedKernel(const GpuSpan<f16x3> src, mut GpuSpan<f16x3> dst){
         'u32 ShaderForward(){ return ShaderOffset() + s_OffsetBias; }\n',
         encoding="utf-8",
     )
-    run_adhd_compiler(compiler, ["--input", bridge, "-I", root, "-o", root, "--namespace", "NWB::Execution"],
-                      cwd=root, expect_ok=True, context="transitive shader import")
+    run_adhd_compiler(compiler, ["--input", bridge, "-I", root, "-o", root, "--namespace", "NWB::Execution"], cwd=root, expect_ok=True, context="transitive shader import")
     imported = root / "imported.adhd"
     imported.write_text(
         '#include "execution.adhd"\n'
@@ -567,14 +563,12 @@ void RoundedKernel(const GpuSpan<f16x3> src, mut GpuSpan<f16x3> dst){
         encoding="utf-8",
     )
     shader_list = root / "imported.list"
-    run_adhd_compiler(compiler, ["--input", imported, "-I", root, "--emit-shader-list", shader_list],
-                      cwd=root, expect_ok=True, context="imported gpu_for template discovery")
+    run_adhd_compiler(compiler, ["--input", imported, "-I", root, "--emit-shader-list", shader_list], cwd=root, expect_ok=True, context="imported gpu_for template discovery")
     if shader_list.read_text(encoding="utf-8").strip() != imported.resolve().as_posix():
         raise AssertionError("missed shader specialization in importing file")
     with imported.open("a", encoding="utf-8") as stream:
         stream.write('[gpu_kernel(1)] void ImportedNumeric(mut GpuSpan<f32> dst){ dst[GpuIndex()] = NumericRound(-2.25f) + cast<f32>(ShaderForward()); }\n')
-    run_adhd_compiler(compiler, ["--input", imported, "-I", root, "-o", root, "--namespace", "NWB::Execution"],
-                      cwd=root, expect_ok=True, context="imported gpu_for template")
+    run_adhd_compiler(compiler, ["--input", imported, "-I", root, "-o", root, "--namespace", "NWB::Execution"], cwd=root, expect_ok=True, context="imported gpu_for template")
     imported_header = (root / "imported.adhd.h").read_text(encoding="utf-8")
     if re.search(r"\bShader(?:Forward|Offset)\(", imported_header):
         raise AssertionError("GPU-only helper leaked into native code through a mixed import")
@@ -621,8 +615,7 @@ void RoundedKernel(const GpuSpan<f16x3> src, mut GpuSpan<f16x3> dst){
             '[gpu_kernel(1)] void Views(const GpuBuffer<u32> src, mut GpuBuffer<u32> dst){' + code + '}',
             encoding="utf-8",
         )
-        result = run_adhd_compiler(compiler, ["--input", view_source, "-I", root, "-o", root],
-                                   cwd=root, expect_ok=not diagnostic, context=code)
+        result = run_adhd_compiler(compiler, ["--input", view_source, "-I", root, "-o", root], cwd=root, expect_ok=not diagnostic, context=code)
         if not diagnostic:
             view_slang = root / "views.adhd.slangi"
             compile_slang_spirv(compiler, view_slang, "compute", "Views", emit_directly=True)
@@ -635,10 +628,8 @@ void RoundedKernel(const GpuSpan<f16x3> src, mut GpuSpan<f16x3> dst){
         elif diagnostic not in result.stdout + result.stderr:
             raise AssertionError(f"missing {diagnostic} for {code}: {result.stderr}")
     duplicate = root / "duplicate_profile.adhd"
-    duplicate.write_text(source.read_text(encoding="utf-8") + "\ngpu_instantiate EnumProfile<DispatchMode::AliasFirst>;\n",
-                         encoding="utf-8")
-    result = run_adhd_compiler(compiler, ["--input", duplicate, "-o", root], cwd=root,
-                               expect_ok=False, context="duplicate narrowed enum specialization")
+    duplicate.write_text(source.read_text(encoding="utf-8") + "\ngpu_instantiate EnumProfile<DispatchMode::AliasFirst>;\n", encoding="utf-8")
+    result = run_adhd_compiler(compiler, ["--input", duplicate, "-o", root], cwd=root, expect_ok=False, context="duplicate narrowed enum specialization")
     if "duplicate 'gpu_instantiate'" not in result.stdout + result.stderr:
         raise AssertionError(f"missed duplicate enum specialization after narrowing\n{result.stdout}\n{result.stderr}")
     bounds = root / "bounds.adhd"
@@ -650,8 +641,7 @@ void RoundedKernel(const GpuSpan<f16x3> src, mut GpuSpan<f16x3> dst){
             f"[gpu_kernel(1)] void Bounds<const {scalar} N>(mut GpuSpan<u32> dst){{dst[0u] = cast<u32>(N);}}"
             f"gpu_instantiate Bounds<{argument}>;", encoding="utf-8",
         )
-        result = run_adhd_compiler(compiler, ["--input", bounds, "-o", root], cwd=root,
-                                   expect_ok=False, context=f"out-of-range {scalar} template argument {argument}")
+        result = run_adhd_compiler(compiler, ["--input", bounds, "-o", root], cwd=root, expect_ok=False, context=f"out-of-range {scalar} template argument {argument}")
         if "integer template argument does not fit" not in result.stdout + result.stderr:
             raise AssertionError(f"missed invalid {scalar} template argument {argument}\n{result.stdout}\n{result.stderr}")
     for scalar, expr, diagnostic in (
@@ -669,8 +659,7 @@ void RoundedKernel(const GpuSpan<f16x3> src, mut GpuSpan<f16x3> dst){
             f"[gpu_kernel(1)] void Check<const {scalar} N>(){{}}gpu_instantiate Check<{expr}>;",
             encoding="utf-8",
         )
-        result = run_adhd_compiler(compiler, ["--input", bounds, "-o", root], cwd=root,
-                                   expect_ok=False, context=f"invalid template expression {expr}")
+        result = run_adhd_compiler(compiler, ["--input", bounds, "-o", root], cwd=root, expect_ok=False, context=f"invalid template expression {expr}")
         if diagnostic not in result.stdout + result.stderr:
             raise AssertionError(f"expected {diagnostic} for {expr}\n{result.stdout}\n{result.stderr}")
     for scalar, expr in (("u32", "u32(-1.5f)"), ("u32", "1u / (N - 1u)"), ("b8", "b8(1u / 0u)")):
@@ -680,8 +669,7 @@ void RoundedKernel(const GpuSpan<f16x3> src, mut GpuSpan<f16x3> dst){
             f"dst[0u] = Argument<({expr})>();"
             "}gpu_instantiate Check<1u>;", encoding="utf-8",
         )
-        result = run_adhd_compiler(compiler, ["--input", bounds, "-o", root], cwd=root,
-                                   expect_ok=False, context=f"invalid helper argument {expr}")
+        result = run_adhd_compiler(compiler, ["--input", bounds, "-o", root], cwd=root, expect_ok=False, context=f"invalid helper argument {expr}")
         if "must evaluate to compile-time" not in result.stdout + result.stderr:
             raise AssertionError(f"invalid helper argument {expr} reached code generation\n{result.stdout}\n{result.stderr}")
     overflow = root / "overflow.adhd"
@@ -707,8 +695,7 @@ void RoundedKernel(const GpuSpan<f16x3> src, mut GpuSpan<f16x3> dst){
             f'    {code}\n}}\n',
             encoding="utf-8",
         )
-        rejected = run_adhd_compiler(compiler, ["--input", overflow, "-I", root, "-o", root],
-                                     cwd=root, expect_ok=False, context=code)
+        rejected = run_adhd_compiler(compiler, ["--input", overflow, "-I", root, "-o", root], cwd=root, expect_ok=False, context=code)
         if diagnostic not in rejected.stdout + rejected.stderr:
             raise AssertionError(f"missing {diagnostic} for {code}: {rejected.stderr}")
     driver = root / "driver.cpp"
@@ -1018,5 +1005,4 @@ int main(){
 """,
         encoding="utf-8",
     )
-    compile_and_run_cxx([driver, root / "execution.adhd.cpp", root / "imported.adhd.cpp"], root, root / "execution.exe",
-                        cwd=root, label="signed gpu_for and half-precision CPU execution")
+    compile_and_run_cxx([driver, root / "execution.adhd.cpp", root / "imported.adhd.cpp"], root, root / "execution.exe", cwd=root, label="signed gpu_for and half-precision CPU execution")

@@ -4,6 +4,7 @@
 
 #include "gpu_timing_frame_transaction.h"
 #include "gpu_timing.h"
+
 #include <core/graphics/backend_selection.h>
 
 #include <global/scope_exit.h>

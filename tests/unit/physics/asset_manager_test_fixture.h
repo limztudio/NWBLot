@@ -5,12 +5,12 @@
 #pragma once
 
 
+#include <impl/assets_mesh/asset.adhd.h>
+#include <impl/assets_physics/physics_assets.adhd.h>
+
 #include <core/assets/auto_registration.h>
 #include <core/assets/manager.h>
 #include <core/assets/registry.h>
-
-#include <impl/assets_mesh/asset.adhd.h>
-#include <impl/assets_physics/physics_assets.adhd.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

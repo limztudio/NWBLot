@@ -3,7 +3,6 @@
 
 
 #include "sha1.h"
-
 #include "platform.h"
 
 #include <cstring>

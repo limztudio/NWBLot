@@ -5,15 +5,15 @@
 #pragma once
 
 
-#include <core/task/gpu/compiler/compiled_graph.h>
-#include <core/task/gpu/task_contract.h>
-#include <core/task/gpu/task_desc.h>
 #include "task_graph_declaration_view.h"
 #include "task_graph_nodes.h"
 #include "task_graph_resource_import_index.h"
 #include "task_graph_packet_claims.h"
 #include "task_graph_submission_binding.h"
 
+#include <core/task/gpu/compiler/compiled_graph.h>
+#include <core/task/gpu/task_contract.h>
+#include <core/task/gpu/task_desc.h>
 #include <core/alloc/scratch.h>
 #include <core/graphics/backend_selection/backend.h>
 

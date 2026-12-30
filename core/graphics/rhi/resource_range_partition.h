@@ -8,6 +8,7 @@
 #include "resource.h"
 
 #include <core/alloc/scratch.h>
+
 #include <global/algorithm.h>
 #include <global/containers.h>
 

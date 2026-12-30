@@ -5,11 +5,11 @@
 #pragma once
 
 
-#include <core/graphics/backend_selection/raster_types.h>
+#include "vulkan_viewport_policy.h"
 
+#include <core/graphics/backend_selection/raster_types.h>
 #include <core/graphics/vulkan/backend.h>
 #include <core/graphics/vulkan/commands/command_validation.h>
-#include "vulkan_viewport_policy.h"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

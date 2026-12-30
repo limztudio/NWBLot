@@ -3,7 +3,6 @@
 
 
 #include "slang_type_mapper.h"
-
 #include "../ast/builtin_type_semantics.h"
 #include "../codegen/slang/slang_semantics.h"
 #include "../sema/const_eval.h"

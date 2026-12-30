@@ -7,13 +7,14 @@
 
 #include <engine_namespace.h>
 
+#include <tests/common/gtest_sdk.h>
+#include <tests/common/memory_sdk.h>
+#include <tests/unit/global/contract_name_cases.adhd.h>
+
 #include <global/fixed_index_map.h>
 #include <global/not_null.h>
 #include <global/process_capture.h>
 #include <global/refcount_ptr.h>
-#include <tests/common/gtest_sdk.h>
-#include <tests/common/memory_sdk.h>
-#include <tests/unit/global/contract_name_cases.adhd.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -29,8 +29,7 @@ LIT_SHADOW_SOURCE_RADIUS = "0.15"
 
 
 SHADOW_CONTROLS = tuple(scope for scope in OBSERVED_CONTROLS if scope != LIT_RENDER_SHADOW_VISIBILITY)
-SHADOW_PHASES = (LIT_RENDER_SHADOW_VISIBILITY, "render.shadow_opaque_trace", "render.shadow_geometry_downsample", "render.shadow_combined_temporal",
-    "render.shadow_transparent_trace", "render.shadow_transparent_resolve")
+SHADOW_PHASES = (LIT_RENDER_SHADOW_VISIBILITY, "render.shadow_opaque_trace", "render.shadow_geometry_downsample", "render.shadow_combined_temporal", "render.shadow_transparent_trace", "render.shadow_transparent_resolve")
 SHADOW_INACTIVE = (COMPOSITE, CAUSTIC_PHOTONS, CAUSTIC_RESOLVE, "render.shadow_opaque_temporal", "render.shadow_opaque_resolve", "render.shadow_transparent_temporal")
 
 

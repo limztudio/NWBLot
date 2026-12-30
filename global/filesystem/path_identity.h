@@ -6,7 +6,6 @@
 
 
 #include "operations.h"
-
 #include "../containers.h"
 #include "../text_utils.h"
 

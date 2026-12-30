@@ -3,11 +3,12 @@
 
 
 #include <tests/common/gtest_macros.adhd>
-#include <impl/ecs_ui/toolkit/edit/single_line_text.adhd>
 #include <tests/unit/ui/ui_fixture_search.adhd>
 #include <tests/unit/ui/ui_fixture_numeric_and_popup_tools.adhd>
 #include <tests/unit/ui/ui_fixture_edit_and_navigation.adhd>
 #include <tests/unit/ui/name_cases.adhd>
+
+#include <impl/ecs_ui/toolkit/edit/single_line_text.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

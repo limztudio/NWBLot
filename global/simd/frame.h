@@ -6,7 +6,6 @@
 
 
 #include "vector.h"
-
 #include "../expected.h"
 
 

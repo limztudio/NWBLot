@@ -4,6 +4,7 @@
 
 #include <tests/common/gtest_macros.adhd>
 #include <tests/unit/ui/name_cases.adhd>
+
 #include <impl/ecs_ui/toolkit/edit/text_normalization.adhd>
 #include <impl/ecs_ui/toolkit/edit/model.adhd>
 #include <impl/ecs_ui/toolkit/edit/grapheme.adhd>

@@ -7,7 +7,6 @@
 
 #include <core/task/gpu/compiler/compiled_graph.h>
 #include <core/task/gpu/task_desc.h>
-
 #include <core/alloc/scratch.h>
 
 

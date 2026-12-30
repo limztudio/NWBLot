@@ -173,8 +173,7 @@ def run_ui_fixture(args, *, fixture, display_marker, driver_type, log_name, labe
         env_options["skin"] = args.skin
     if environment_kwargs:
         env_options.update(environment_kwargs)
-    launch = prepare_fixture_launch(args, fixture, build_launch_environment=build_launch_environment, build_fixture_environment=build_fixture_environment, create_capture_backend=create_capture_backend,
-        environment_kwargs=env_options, extra_env=extra_env)
+    launch = prepare_fixture_launch(args, fixture, build_launch_environment=build_launch_environment, build_fixture_environment=build_fixture_environment, create_capture_backend=create_capture_backend, environment_kwargs=env_options, extra_env=extra_env)
     driver = None
     try:
         admit_fixture_processes(args, launch, launch_logserver=launch_logserver, launch_testbed=launch_testbed)

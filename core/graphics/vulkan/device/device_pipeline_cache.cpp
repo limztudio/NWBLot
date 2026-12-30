@@ -2,9 +2,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <core/graphics/vulkan/backend.h>
 #include "device_detail.h"
 
+#include <core/graphics/vulkan/backend.h>
 #include <core/filesystem/factory.h>
 #include <core/common/log.h>
 

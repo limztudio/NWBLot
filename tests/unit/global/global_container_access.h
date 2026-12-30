@@ -7,10 +7,11 @@
 
 #include <engine_namespace.h>
 
-#include <global/containers.h>
 #include <tests/common/gtest_sdk.h>
 #include <tests/common/memory_sdk.h>
 #include <tests/unit/global/name_case_types.adhd.h>
+
+#include <global/containers.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

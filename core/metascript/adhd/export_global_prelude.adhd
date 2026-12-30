@@ -73,7 +73,6 @@
 #include <global/type_properties.adhd>
 #include <global/unique_ptr.adhd>
 #include <global/utf8_text.adhd>
-
 #include <global/filesystem/archive.adhd>
 #include <global/filesystem/cleanup.adhd>
 #include <global/filesystem/crlf_output_stream.adhd>
@@ -90,7 +89,6 @@
 #include <global/filesystem/staged_directory_paths.adhd>
 #include <global/filesystem/staged_file_writer.adhd>
 #include <global/filesystem/utility.adhd>
-
 #include <global/simd/bounding_box_types.adhd>
 #include <global/simd/bounding_frustum_tests.adhd>
 #include <global/simd/bounding_frustum_types.adhd>
@@ -139,7 +137,6 @@
 #include <global/simd/vector_swizzle.adhd>
 #include <global/simd/vector_transform.adhd>
 #include <global/simd/vector_trig.adhd>
-
 #include <global/unicode/grapheme.adhd>
 #include <global/unicode/properties.adhd>
 #include <global/unicode/property_table.adhd>

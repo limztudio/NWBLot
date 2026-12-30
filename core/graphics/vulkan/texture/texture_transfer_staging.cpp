@@ -3,10 +3,10 @@
 
 
 #include "texture_image_policy.h"
-#include <core/graphics/vulkan/backend.h>
 #include "texture_transfer_layout.h"
 #include "texture_resource_detail.h"
 
+#include <core/graphics/vulkan/backend.h>
 #include <core/graphics/rhi/queue_sharing.h>
 
 

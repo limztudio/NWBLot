@@ -3,11 +3,9 @@
 
 
 #include "value.h"
-
-#include <global/simd/vector_arithmetic.h>
-
 #include "operation_validator.h"
 
+#include <global/simd/vector_arithmetic.h>
 #include <global/allocation_size.h>
 
 

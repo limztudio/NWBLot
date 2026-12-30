@@ -6,8 +6,8 @@
 
 
 #include "frame_graph_encoded.h"
-#include <core/telemetry/recorder.h>
 
+#include <core/telemetry/recorder.h>
 #include <core/alloc/scratch.h>
 
 #include <global/expected.h>

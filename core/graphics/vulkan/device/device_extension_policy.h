@@ -6,7 +6,6 @@
 
 
 #include <core/graphics/vulkan/global.h>
-
 #include <core/graphics/rhi/hardware_ray_tracing_policy.h>
 
 

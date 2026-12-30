@@ -194,7 +194,10 @@ def main(argv):
             for case, mode in SCREEN_CAPTURES:
                 metrics[LIT_CASE_MODE.format(case=case, mode=mode)] = ReflectionImageAnalysis.analyze_panels(Bmp24Codec.read_bmp_24_rows(args.output_directory / LIT_CASE_MODE_BMP.format(case=case, mode=mode)), case, mode)
             metrics["panel_motion"] = ReflectionImageAnalysis.compare_panel_motion(Bmp24Codec.read_bmp_24_rows(args.output_directory / "onscreen_screen.bmp"), Bmp24Codec.read_bmp_24_rows(args.output_directory / "onscreen_moved_screen.bmp"))
-            metrics["floor_completed_ray_comparison"] = ReflectionStatistics.compare_hybrid_statistics(ReflectionStatistics.validate_statistics(statistics["floor_hardware"], LIT_FLOOR, LIT_HARDWARE), ReflectionStatistics.validate_statistics(statistics["floor_hybrid"], LIT_FLOOR, LIT_HYBRID))
+            metrics["floor_completed_ray_comparison"] = ReflectionStatistics.compare_hybrid_statistics(
+                ReflectionStatistics.validate_statistics(statistics["floor_hardware"], LIT_FLOOR, LIT_HARDWARE),
+                ReflectionStatistics.validate_statistics(statistics["floor_hybrid"], LIT_FLOOR, LIT_HYBRID)
+            )
         if args.suite in (LIT_ALL, LIT_BUDGET):
             for case, mode, budget in BUDGET_CAPTURES:
                 stem = capture_stem(case, mode, budget)

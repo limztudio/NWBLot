@@ -2,6 +2,13 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <tests/smoke/shaders/smoke_surface.adhd>
+#include <tests/smoke/shaders/texture_smoke_surface.adhd>
+#include <tests/smoke/shaders/reflection_optical.adhd>
+#include <tests/smoke/shaders/csg_shadow.adhd>
+#include "smoke_project_helpers.adhd"
+#include <tests/common/smoke_environment.adhd>
+
 #include <impl/assets_material/asset.adhd>
 #include <impl/assets_mesh/asset.adhd>
 #include <impl/ecs_mesh/system.adhd>
@@ -10,12 +17,6 @@
 #include <impl/ecs_render/components.adhd>
 #include <impl/ecs_render/material/material_instance.adhd>
 #include <impl/ecs_scene/component_types.adhd>
-#include <tests/smoke/shaders/smoke_surface.adhd>
-#include <tests/smoke/shaders/texture_smoke_surface.adhd>
-#include <tests/smoke/shaders/reflection_optical.adhd>
-#include <tests/smoke/shaders/csg_shadow.adhd>
-#include "smoke_project_helpers.adhd"
-#include <tests/common/smoke_environment.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

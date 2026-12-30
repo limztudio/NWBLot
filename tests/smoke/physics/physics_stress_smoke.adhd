@@ -3,8 +3,6 @@
 
 
 #include <loader/runtime_constants.adhd>
-#include <impl/assets_scene/asset.adhd>
-#include <impl/ecs_physics/simulation/gpu/gpu_dispatcher.adhd>
 #include "../scenes/smoke_project_helpers.adhd"
 #include "physics_stress_scene.adhd"
 #include "physics_solver_parity.adhd"
@@ -12,6 +10,9 @@
 #include "physics_mesh_parity.adhd"
 #include "physics_resident_parity.adhd"
 #include <tests/common/timing/presentation.adhd>
+
+#include <impl/assets_scene/asset.adhd>
+#include <impl/ecs_physics/simulation/gpu/gpu_dispatcher.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

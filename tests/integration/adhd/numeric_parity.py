@@ -818,8 +818,7 @@ int main(){
             if (result.stdout + result.stderr).count(diagnostic) != 1:
                 raise AssertionError(f"expected one atomic diagnostic for {code}{result.stdout}\n{result.stderr}")
 
-    unsupported = ("Sin", "Cos", "Tan", "ASin", "ACos", "ATan", "ATan2", "TanH",
-                   "Exp", "Exp2", "Log", "Log2", "Pow", "Radians", "Degrees", "LdExp", "SinCos")
+    unsupported = ("Sin", "Cos", "Tan", "ASin", "ACos", "ATan", "ATan2", "TanH", "Exp", "Exp2", "Log", "Log2", "Pow", "Radians", "Degrees", "LdExp", "SinCos")
     for scalar, stored in (("f64", "f64"), ("VectorDouble", "f64x4")):
         lines = []
         for name in unsupported:

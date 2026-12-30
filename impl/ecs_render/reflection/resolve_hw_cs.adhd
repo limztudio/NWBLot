@@ -263,7 +263,6 @@
 
 #include "impl/ecs_render/refraction/optical_dispatch.adhd"
 #include "common.adhd"
-
 #include "impl/ecs_render/raytrace/material_context_slots_types.adhd"
 #include "impl/ecs_render/mesh/bindless_heap_mesh.adhd"
 

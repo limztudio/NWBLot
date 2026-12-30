@@ -5,13 +5,15 @@
 #include "testbed_physics_interaction.adhd"
 #include "testbed_physics_scenes.adhd"
 #include "testbed_logic_inspector_ui.adhd"
-#include <logics/camera_controller_logic.adhd>
-#include <logics/character_controller_logic.adhd>
-#include <logics/vehicle_controller_logic.adhd>
+
 #include <impl/subsystems/renderer.adhd>
 #include <impl/subsystems/mesh.adhd>
 #include <impl/subsystems/physics.adhd>
 #include <impl/subsystems/ui.adhd>
+
+#include <logics/camera_controller_logic.adhd>
+#include <logics/character_controller_logic.adhd>
+#include <logics/vehicle_controller_logic.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

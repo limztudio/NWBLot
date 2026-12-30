@@ -6,9 +6,10 @@
 #include <tests/common/capturing_logger.adhd>
 #include <tests/common/memory.adhd>
 #include <tests/common/value_storage.adhd>
-#include <impl/assets_ui_skin/cook/ui_skin.adhd>
 #include <tests/common/gtest_macros.adhd>
 #include "name_cases.adhd"
+
+#include <impl/assets_ui_skin/cook/ui_skin.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

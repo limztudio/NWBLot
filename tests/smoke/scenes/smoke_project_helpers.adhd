@@ -4,8 +4,9 @@
 
 #include <loader/runtime_constants.adhd>
 #include "../capture/framebuffer_capture.adhd"
-#include <impl/ecs_scene/module.adhd>
 #include <tests/common/smoke_environment.adhd>
+
+#include <impl/ecs_scene/module.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

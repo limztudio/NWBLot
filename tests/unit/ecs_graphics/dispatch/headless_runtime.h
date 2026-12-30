@@ -5,16 +5,19 @@
 #pragma once
 
 
+#include <tests/common/gtest_sdk.h>
+#include <tests/unit/graphics/resource_test_helpers.h>
+
 #include <core/common/log.h>
 #include <core/graphics/runtime/runtime.h>
 #include <core/perf/timing.h>
 #include <core/task/cpu/scheduler.h>
 #include <core/task/gpu/scheduler.h>
+
 #include <global/environment.h>
 #include <global/adhd_dispatch_profile.h>
 #include <global/scope_exit.h>
-#include <tests/common/gtest_sdk.h>
-#include <tests/unit/graphics/resource_test_helpers.h>
+
 #include <adhd_gpu_suite.h>
 
 

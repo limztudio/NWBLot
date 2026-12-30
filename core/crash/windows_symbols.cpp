@@ -5,6 +5,7 @@
 #include "windows_symbols.h"
 
 #include <core/alloc/scratch.h>
+
 #include <global/diagnostics.h>
 #include <global/filesystem/operations.h>
 #include <global/sync.h>

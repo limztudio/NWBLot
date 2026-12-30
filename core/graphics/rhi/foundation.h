@@ -5,12 +5,12 @@
 #pragma once
 
 
+#include "../resource_base.h"
+#include "shader_param.h"
+
 #include <core/global.h>
 #include <core/common/module.h>
 #include <core/alloc/module.h>
-
-#include "../resource_base.h"
-#include "shader_param.h"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -82,8 +82,7 @@ class RefractionDensityComparison:
             candidate = [getter(paired[index]["candidate"]) for index in range(blocks)]
             deltas = [after - before for before, after in zip(baseline, candidate)]
             before, after = statistics.fmean(baseline), statistics.fmean(candidate)
-            result[name] = {"baseline": before, "candidate": after, "candidate_minus_baseline": statistics.fmean(deltas),
-                "percent_change": 100 * (after - before) / before if before else None, "block_differences": deltas}
+            result[name] = {"baseline": before, "candidate": after, "candidate_minus_baseline": statistics.fmean(deltas), "percent_change": 100 * (after - before) / before if before else None, "block_differences": deltas}
             if blocks >= 5:
                 result[name]["paired_statistics"] = PairedExperimentAnalysis().paired_statistics(deltas)
         wall_rejected = [{"block": trial["block"], "arm": trial["arm"], "reason": trial["wall_frame"].get("reason")} for trial in trials if not trial["wall_frame"]["eligible"]]

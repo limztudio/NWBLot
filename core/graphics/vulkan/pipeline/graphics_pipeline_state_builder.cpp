@@ -3,9 +3,9 @@
 
 
 #include "graphics_pipeline_state_builder.h"
+
 #include <core/graphics/vulkan/backend.h>
 #include <core/graphics/vulkan/commands/command_validation.h>
-
 #include <core/common/log.h>
 
 

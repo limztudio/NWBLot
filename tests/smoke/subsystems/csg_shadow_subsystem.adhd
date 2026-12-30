@@ -3,10 +3,11 @@
 
 
 #include <loader/runtime_constants.adhd>
-#include <impl/ecs_scene/module.adhd>
 #include "../csg/csg_shadow_probes_and_atlas.adhd"
 #include <tests/common/scenes/csg_shadow_mode.adhd>
 #include <tests/common/smoke_environment.adhd>
+
+#include <impl/ecs_scene/module.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

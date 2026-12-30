@@ -81,9 +81,7 @@ class HardwareTests(unittest.TestCase):
 
     def invoke(self, *options, error=None):
         args = [*map(str, options), "--output", str(self.output)]
-        with patch.dict(os.environ, NWB_ADHD_DISPATCH_PROFILE="inherited"), patch.object(
-            hardware.subprocess, "run", self.fake_gtest
-        ), contextlib.redirect_stderr(io.StringIO()) as stderr:
+        with patch.dict(os.environ, NWB_ADHD_DISPATCH_PROFILE="inherited"), patch.object(hardware.subprocess, "run", self.fake_gtest), contextlib.redirect_stderr(io.StringIO()) as stderr:
             result = hardware.main(args)
         self.assertEqual(result, int(error is not None), stderr.getvalue())
         report = json.loads(self.output.read_text(encoding="utf-8"))
@@ -94,8 +92,7 @@ class HardwareTests(unittest.TestCase):
         return report
 
     def calibrate(self, error=None):
-        return self.invoke("--executable", "fake.exe", "--working-directory", self.directory,
-                           "--adapter", "0", "--calibrate", error=error)
+        return self.invoke("--executable", "fake.exe", "--working-directory", self.directory, "--adapter", "0", "--calibrate", error=error)
 
     def test_adapter_selection_is_isolated_from_parent_environment(self):
         with patch.dict(os.environ, NWB_ADHD_TEST_ADAPTER="9"):
@@ -113,8 +110,7 @@ class HardwareTests(unittest.TestCase):
             {**ADAPTER, "uuid": "3" * 32, "vendor_id": 73},
         ]
         with patch.dict(os.environ, NWB_ADHD_TEST_ADAPTER="99"):
-            data = self.invoke("--executable", self.directory / "fake.exe", "--all-native", "--require-vendors", 2,
-                               "--require-vendor-ids", "0x2a", "73", "--calibrate")
+            data = self.invoke("--executable", self.directory / "fake.exe", "--all-native", "--require-vendors", 2, "--require-vendor-ids", "0x2a", "73", "--calibrate")
         self.assertEqual(self.adapter_indices, [None, "1", "1", "1", "3", "3", "3"])
         self.assertEqual(len(data["inventory"]), 4)
         self.assertEqual([lane["adapter"]["vendor_id"] for lane in data["runs"]], [42, 73])

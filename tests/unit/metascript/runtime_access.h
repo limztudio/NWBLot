@@ -5,14 +5,15 @@
 #pragma once
 
 
-#include <core/metascript/parser.h>
-#include <core/metascript/literal_decoder.h>
-#include <global/algorithm.h>
-#include <global/filesystem/utility.h>
-
 #include <tests/common/value_storage.h>
 #include <tests/unit/metascript/generated/cpp_unwind.adhd.h>
 #include <tests/unit/metascript/generated/owner_result.adhd.h>
+
+#include <core/metascript/parser.h>
+#include <core/metascript/literal_decoder.h>
+
+#include <global/algorithm.h>
+#include <global/filesystem/utility.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

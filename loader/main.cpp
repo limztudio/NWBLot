@@ -7,13 +7,12 @@
 #include <loader/runtime_constants.adhd.h>
 #include <loader/crash_reporting.adhd.h>
 #include <loader/resource_mount_resolver.adhd.h>
-
-#include <impl/assets_scene/asset.adhd.h>
-#include <impl/ecs_scene/logic_system.adhd.h>
-
 #include <logger/client/module.adhd.h>
 #include <logger/client/standalone.adhd.h>
 #include <logger/common/options.adhd.h>
+
+#include <impl/assets_scene/asset.adhd.h>
+#include <impl/ecs_scene/logic_system.adhd.h>
 
 #include <core/alloc/module.h>
 #include <core/assets/auto_registration.h>

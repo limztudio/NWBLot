@@ -4,6 +4,7 @@
 
 #include "gpu_timing_accumulator.h"
 #include "gpu_timing.h"
+
 #include <core/graphics/backend_selection.h>
 
 #include <global/atomic_identity.h>

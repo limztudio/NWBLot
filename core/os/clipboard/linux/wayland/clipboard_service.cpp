@@ -5,6 +5,7 @@
 #include "clipboard_service.h"
 
 #include <core/common/log.h>
+
 #include <global/scope_exit.h>
 
 

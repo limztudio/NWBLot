@@ -106,7 +106,16 @@ def validate_runtime_log(text, gpu_validation=True):
 
 
 def acquire(args, output):
-    launch = SimpleNamespace(executable=args.executable, working_directory=args.working_directory, logserver_executable=args.logserver_executable, no_logserver=False, log_port=0, timeout=args.timeout, application_arg=["--gpudbg"] if args.gpu_validation else [], software_vulkan="off",)
+    launch = SimpleNamespace(
+        executable=args.executable,
+        working_directory=args.working_directory,
+        logserver_executable=args.logserver_executable,
+        no_logserver=False,
+        log_port=0,
+        timeout=args.timeout,
+        application_arg=["--gpudbg"] if args.gpu_validation else [],
+        software_vulkan="off",
+    )
     environment = build_launch_environment(launch)
     write_json(output / "launch.json", { LIT_EXECUTABLE: str(args.executable), LIT_WORKING_DIRECTORY: str(args.working_directory), LIT_LOGSERVER_EXECUTABLE: str(args.logserver_executable), "application_args": launch.application_arg, "timeout_seconds": args.timeout,
     })

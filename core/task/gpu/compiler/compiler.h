@@ -6,9 +6,9 @@
 
 
 #include "compiled_graph.h"
+
 #include <core/task/gpu/graph/task_graph.h>
 #include <core/task/gpu/timing/timing_feedback.h>
-
 #include <core/alloc/scratch.h>
 
 

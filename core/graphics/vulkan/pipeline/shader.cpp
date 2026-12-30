@@ -4,7 +4,6 @@
 
 #include <core/graphics/vulkan/backend.h>
 #include <core/graphics/vulkan/arena_names.h>
-
 #include <core/common/log.h>
 #include <core/graphics/spirv_entry_point.h>
 

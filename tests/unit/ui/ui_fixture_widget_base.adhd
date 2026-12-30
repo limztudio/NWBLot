@@ -9,7 +9,9 @@
 #include <tests/common/arithmetic_fixture_rows.adhd>
 #include <tests/unit/ui/name_cases.adhd>
 #include <tests/unit/ui/native_input.adhd>
+
 #include <impl/assets_texture/validation.adhd>
+
 #include <3rd_parties/harfbuzz/adhd/harfbuzz.adhd>
 
 

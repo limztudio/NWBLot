@@ -3,7 +3,6 @@
 
 
 #include "script_metadata.h"
-
 #include "bridge_utils.h"
 #include "compiler.h"
 #include "logic_field_utils.h"

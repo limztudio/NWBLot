@@ -107,7 +107,11 @@ def run_slang_extern_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> No
         encoding="utf-8",
     )
     standalone_out = slang_root / "standalone_out"
-    result = run_adhd_compiler(compiler, ['--input', str(standalone), '--output', str(standalone_out), '--include-dir', str(slang_root), '--slang-include-dir', str(slang_inc), '--slang-define', 'NWB_SLANG_CLI_ENABLED=1', '--slang-define', 'NWB_SLANG_CLI_SCALE=2'], cwd=root)
+    result = run_adhd_compiler(
+        compiler,
+        ['--input', str(standalone), '--output', str(standalone_out), '--include-dir', str(slang_root), '--slang-include-dir', str(slang_inc), '--slang-define', 'NWB_SLANG_CLI_ENABLED=1', '--slang-define', 'NWB_SLANG_CLI_SCALE=2'],
+        cwd=root
+    )
     if result.returncode != 0:
         raise AssertionError(f"standalone compile with emitted slang externs failed: {result.stdout}\n{result.stderr}")
     standalone_slang = (standalone_out / "standalone.adhd.slangi").read_text(encoding="utf-8")

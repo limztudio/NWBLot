@@ -3,6 +3,7 @@
 
 
 #include <utilities/font_builder/global.adhd>
+
 #include <impl/assets_font_atlas/model.adhd>
 
 

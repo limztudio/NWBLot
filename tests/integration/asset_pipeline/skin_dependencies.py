@@ -67,8 +67,7 @@ def _run_package_tests(args: argparse.Namespace, fixture: pathlib.Path, roots: l
     if len(blocks) < 2 * UASTC_BLOCK_BYTES:
         raise AssertionError("shipped texture sidecar has fewer than two complete UASTC blocks")
     first_block = blocks[:UASTC_BLOCK_BYTES]
-    replacement = next((blocks[index:index + UASTC_BLOCK_BYTES] for index in range(UASTC_BLOCK_BYTES, len(blocks), UASTC_BLOCK_BYTES)
-        if blocks[index:index + UASTC_BLOCK_BYTES] != first_block), None)
+    replacement = next((blocks[index:index + UASTC_BLOCK_BYTES] for index in range(UASTC_BLOCK_BYTES, len(blocks), UASTC_BLOCK_BYTES) if blocks[index:index + UASTC_BLOCK_BYTES] != first_block), None)
     if replacement is None:
         raise AssertionError("shipped texture has no distinct complete block for sidecar invalidation")
     blocks[:UASTC_BLOCK_BYTES] = replacement

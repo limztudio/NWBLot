@@ -2,17 +2,18 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_mesh/skinning/constants.adhd>
-#include <impl/assets_mesh/meshlet/ref_validation.adhd>
-#include <impl/ecs_mesh/skinning/deformation_state.adhd>
-#include <impl/ecs_mesh/skinning/graph_resource_uses.adhd>
-#include <impl/ecs_mesh/skinning/skin_payload.adhd>
 #include <tests/common/capturing_logger.adhd>
 #include <tests/common/value_storage.adhd>
 #include <tests/common/gtest_macros.adhd>
 #include <tests/common/gpu_task_test_helpers.adhd>
 #include <tests/common/test_context.adhd>
 #include <tests/unit/mesh/skinning_name_cases.adhd>
+
+#include <impl/ecs_mesh/skinning/constants.adhd>
+#include <impl/assets_mesh/meshlet/ref_validation.adhd>
+#include <impl/ecs_mesh/skinning/deformation_state.adhd>
+#include <impl/ecs_mesh/skinning/graph_resource_uses.adhd>
+#include <impl/ecs_mesh/skinning/skin_payload.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

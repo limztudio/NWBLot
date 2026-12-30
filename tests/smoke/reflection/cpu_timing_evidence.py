@@ -66,7 +66,11 @@ class ReflectionCpuTimingEvidence:
             "minimum_seconds=30 minimum_presentations=100 minimum_positive_intervals=11 diagnostic_only=1"))
         preparation, preparation_index = ReflectionCpuTimingEvidence._one(lines, "ReflectionCpuTiming: preparation complete ", r"ReflectionCpuTiming: preparation complete presentations=(\d+) source_frame=(\d+)")
         begin, begin_index = ReflectionCpuTimingEvidence._one(lines, "ReflectionCpuTiming: measurement begin ", r"ReflectionCpuTiming: measurement begin presentations=(\d+) source_frame=(\d+) warmup_seconds=(" + NUMBER + r")")
-        end, end_index = ReflectionCpuTimingEvidence._one(lines, "ReflectionCpuTiming: measurement complete ", r"ReflectionCpuTiming: measurement complete presentations=(\d+) seconds=(" + NUMBER + r") first=(\d+) last=(\d+) " r"positive_intervals=(\d+) end_source=(\d+) diagnostic_only=1")
+        end, end_index = ReflectionCpuTimingEvidence._one(
+            lines,
+            "ReflectionCpuTiming: measurement complete ",
+            r"ReflectionCpuTiming: measurement complete presentations=(\d+) seconds=(" + NUMBER + r") first=(\d+) last=(\d+) " r"positive_intervals=(\d+) end_source=(\d+) diagnostic_only=1"
+        )
         if not configured_index < preparation_index < begin_index < end_index:
             raise SmokeFailure("reflection diagnostic lifecycle order is invalid")
         prepared, prepared_source = map(int, preparation.groups())

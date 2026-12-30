@@ -19,8 +19,7 @@ class RefractionProfilePlan:
         result, previous = [], None
         for block, row in enumerate(rows):
             for position, cell in enumerate(row):
-                result.append({"block": block, "position": position, "cell": cell.key, "predecessor": previous,
-                    "predecessor_within_block": row[position - 1].key if position else None})
+                result.append({"block": block, "position": position, "cell": cell.key, "predecessor": previous, "predecessor_within_block": row[position - 1].key if position else None})
                 previous = cell.key
         return result
 

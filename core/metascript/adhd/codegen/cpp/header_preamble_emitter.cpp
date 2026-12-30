@@ -3,7 +3,6 @@
 
 
 #include "header_preamble_emitter.h"
-
 #include "codegen_symbols.h"
 #include "parallel_statement_emitter.h"
 #include "source_emitter.h"

@@ -3,7 +3,6 @@
 
 
 #include <impl/global.adhd>
-
 #include <impl/assets_material/asset.adhd>
 #include <impl/assets_mesh/asset.adhd>
 #include <impl/assets_mesh/skin_asset.adhd>

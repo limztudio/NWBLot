@@ -28,8 +28,7 @@ VERSION_CHURN_STAGE_TIMEOUT_SECONDS = 30.0
 
 class TextureImageRun(PassiveImageRun):
     def __init__(self, args, backend, handle, process, log_directory, log_baseline, log_pattern):
-        super().__init__(args, backend, handle, process, log_directory, log_baseline, log_pattern,
-            minimum_height=520.0, snapshot_reader=snapshot_from_logs, observer=observe_texture_image, center=center)
+        super().__init__(args, backend, handle, process, log_directory, log_baseline, log_pattern, minimum_height=520.0, snapshot_reader=snapshot_from_logs, observer=observe_texture_image, center=center)
         self.expected = { "phase": 0, "focus_code": 0, "before_clicks": 0, "after_clicks": 0, "parent": 0, "child": 0, "popup_count": 0, "image_targets": 0, "declared_source": 1, "post_handle_empty": 1, "replacement_count": 0, "replacement_alternate": 0,
             "eviction_remaining": 0, "eviction_completed": 0, "builder_source": 1, "builder_handle_empty": 1, }
 

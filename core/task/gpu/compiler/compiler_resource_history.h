@@ -6,7 +6,6 @@
 
 
 #include <core/task/gpu/types.h>
-
 #include <core/alloc/scratch.h>
 
 

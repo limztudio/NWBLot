@@ -3,6 +3,7 @@
 
 
 #include <tests/common/gtest_macros.adhd>
+
 #include <impl/ecs_ui/toolkit/edit/numeric_types.adhd>
 #include <impl/ecs_ui/toolkit/edit/types.adhd>
 #include <impl/ecs_ui/toolkit/input/bindings.adhd>

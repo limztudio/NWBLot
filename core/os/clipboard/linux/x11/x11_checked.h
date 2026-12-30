@@ -6,7 +6,6 @@
 
 
 #include <core/input/linux/x11_lib.h>
-
 #include <core/os/clipboard/clipboard.h>
 
 

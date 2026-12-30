@@ -2,9 +2,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "state_tracking_detail.h"
+
 #include <core/graphics/vulkan/backend.h>
 #include <core/graphics/vulkan/arena_names.h>
-#include "state_tracking_detail.h"
 #include <core/graphics/vulkan/queue/queue_barrier_scope_policy.h>
 #include <core/graphics/vulkan/buffer/buffer_ownership_transfer.h>
 

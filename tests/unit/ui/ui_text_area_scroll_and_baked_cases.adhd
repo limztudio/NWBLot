@@ -6,6 +6,7 @@
 #include <tests/unit/ui/ui_fixture_text_area.adhd>
 #include <tests/unit/ui/ui_fixture_edit_and_navigation.adhd>
 #include <tests/common/capturing_logger.adhd>
+
 #include <impl/assets_font_atlas/payload_codec.adhd>
 
 

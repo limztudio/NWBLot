@@ -6,12 +6,13 @@
 #include "ui_edit_test_inputs.adhd"
 #include "ui_grapheme_conformance_data.adhd"
 #include <tests/common/arena_owner_fixture.adhd>
+#include <tests/unit/ui/multiline_fixture.adhd>
+#include <tests/unit/ui/name_cases.adhd>
+
 #include <impl/ecs_ui/toolkit/edit/commands.adhd>
 #include <impl/ecs_ui/toolkit/edit/float_model.adhd>
 #include <impl/ecs_ui/toolkit/edit/single_line_text.adhd>
 #include <impl/ecs_ui/toolkit/edit/vertical_navigation.adhd>
-#include <tests/unit/ui/multiline_fixture.adhd>
-#include <tests/unit/ui/name_cases.adhd>
 
 
 [cpp_header("<tests/unit/ui/ui_edit_unwind.h>"), cpp_name("::NWB::Tests::UiEditUnwind::EditModelUnwindCases")]

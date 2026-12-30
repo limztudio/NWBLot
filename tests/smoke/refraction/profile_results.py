@@ -33,8 +33,7 @@ class ProfileResultAnalysis:
                 "telemetry_eligible": all(trial["telemetry"]["eligible"] for trial in selected), "wall_eligible": all(trial["wall_frame"]["eligible"] for trial in selected)}
         scaling = {}
         for extent in ("960x720", "1600x900"):
-            pairs = {block: {trial["runtime_signature"]["fixture"]["requested_percent"]: trial for trial in trials
-                if trial["block"] == block and trial["cell"].startswith(extent + "_")} for block in range(plan["blocks"])}
+            pairs = {block: {trial["runtime_signature"]["fixture"]["requested_percent"]: trial for trial in trials if trial["block"] == block and trial["cell"].startswith(extent + "_")} for block in range(plan["blocks"])}
             scaling[extent] = {name: PairedExperimentAnalysis().paired_statistics([ProfileResultAnalysis.trial_metrics(pairs[block][100])[name] - ProfileResultAnalysis.trial_metrics(pairs[block][50])[name]
                 for block in range(plan["blocks"])]) for name in ProfileResultAnalysis.trial_metrics(pairs[0][50])}
         by_position = {}

@@ -3,11 +3,12 @@
 
 
 #include <tests/common/physics_mesh_fixture.adhd>
+#include <tests/common/ecs_test_world.adhd>
+#include <tests/common/gtest_macros.adhd>
+
 #include <impl/assets_physics/components.adhd>
 #include <impl/ecs_physics/system.adhd>
 #include <impl/ecs_physics/simulation/snapshot.adhd>
-#include <tests/common/ecs_test_world.adhd>
-#include <tests/common/gtest_macros.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

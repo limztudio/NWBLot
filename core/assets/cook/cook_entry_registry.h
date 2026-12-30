@@ -12,7 +12,6 @@
 
 
 #include <core/assets/module.h>
-
 #include <core/task/cpu/scheduler.h>
 #include <core/alloc/scratch.h>
 #include <core/common/log.h>

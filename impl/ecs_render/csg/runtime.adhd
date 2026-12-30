@@ -4,7 +4,6 @@
 
 #include "context_access.adhd"
 #include "shape_eval.adhd"
-
 #include "impl/ecs_render/mesh/runtime_constants.adhd"
 
 

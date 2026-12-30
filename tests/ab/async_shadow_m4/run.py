@@ -201,7 +201,16 @@ def run_frame_locked_capture(args: argparse.Namespace, mode: str, executable: Pa
         start_benchmark(args, mode, executable, capture_backend, launch_args, environment, startup)
 
         prepare_m4_client_area(capture_backend, startup.window)
-        wait_for_process_log_message(startup.app_process, startup.log_directory, startup.log_baseline, startup.log_pattern, M4_PIXEL_CAPTURE_SUBMISSION_PAUSED_LOG, args.startup_timeout, poll_seconds=LIT_PROCESS_POLL_SECONDS, ensure_running=ensure_process_running,)
+        wait_for_process_log_message(
+            startup.app_process,
+            startup.log_directory,
+            startup.log_baseline,
+            startup.log_pattern,
+            M4_PIXEL_CAPTURE_SUBMISSION_PAUSED_LOG,
+            args.startup_timeout,
+            poll_seconds=LIT_PROCESS_POLL_SECONDS,
+            ensure_running=ensure_process_running,
+        )
         wait_while_running(startup.app_process, args.pixel_capture_settle_seconds, f"while settling {mode} frame-locked capture", poll_seconds=LIT_WAIT_POLL_SECONDS, ensure_running=ensure_process_running)
         capture_result = capture_m4_client_area(capture_backend, startup.window, capture_path)
         validate_capture_result(capture_result)

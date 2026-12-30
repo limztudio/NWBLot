@@ -9,7 +9,6 @@
 #include "type_register.h"
 #include "type_vector_aligned.h"
 #include "type_vector_unaligned.h"
-
 #include "../hash_utils.h"
 #include "../not_null.h"
 

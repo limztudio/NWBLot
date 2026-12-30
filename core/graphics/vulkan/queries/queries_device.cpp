@@ -2,9 +2,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <core/graphics/vulkan/backend.h>
 #include "timer_query_detail.h"
 
+#include <core/graphics/vulkan/backend.h>
 #include <core/common/log.h>
 
 #include <global/atomic_identity.h>

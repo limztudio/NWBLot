@@ -122,7 +122,11 @@ class HardwareShadowReport:
                 "no forbidden runtime or validation log messages" if runtime_logs_passed else f"healthy={healthy.runtime_forbidden_log_messages}, baseline={baseline.runtime_forbidden_log_messages}",),]
         if self.args.maximum_transparent_frame_regression_percent is not None:
             threshold = self.args.maximum_transparent_frame_regression_percent
-            gates.append(self.gate(LIT_OPTIONAL_HARDWARE_TRANSPARENT_FRAME_BUDGET, frame_delta_percent <= threshold, f"healthy {healthy_frame.median_ms:.4f} ms, baseline {baseline_frame.median_ms:.4f} ms, " f"delta {frame_delta_percent:+.3f}% (limit +{threshold:.3f}%)",))
+            gates.append(self.gate(
+                LIT_OPTIONAL_HARDWARE_TRANSPARENT_FRAME_BUDGET,
+                frame_delta_percent <= threshold,
+                f"healthy {healthy_frame.median_ms:.4f} ms, baseline {baseline_frame.median_ms:.4f} ms, " f"delta {frame_delta_percent:+.3f}% (limit +{threshold:.3f}%)",
+            ))
 
         if healthy_semantics_passed and baseline_semantics_passed and runtime_logs_passed and not intervals_passed:
             verdict = LIT_INCONCLUSIVE

@@ -7,7 +7,6 @@
 
 #include <core/assets/global.h>
 #include <core/assets/module.h>
-
 #include <core/common/binary_update.h>
 
 

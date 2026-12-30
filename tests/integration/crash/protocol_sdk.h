@@ -7,12 +7,12 @@
 
 #include <engine_namespace.h>
 
+#include <tests/common/memory_sdk.h>
+
 #include <core/crash/internal.h>
 #include <core/crash/package_internal.h>
 
 #include <global/filesystem/directory_iterator.h>
-
-#include <tests/common/memory_sdk.h>
 
 #include <gtest/gtest.h>
 

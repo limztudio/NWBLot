@@ -49,9 +49,7 @@ def run_windows_output_publication_tests(compiler: pathlib.Path, root: pathlib.P
     depfile = work / "source.d"
     depfile.write_text("sentinel", encoding="utf-8")
     command = [compiler, "--input", source, "--output", work / "out", "--depfile", depfile]
-    with depfile.open("rb") as original, subprocess.Popen(
-        command, cwd=work, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace"
-    ) as process:
+    with depfile.open("rb") as original, subprocess.Popen(command, cwd=work, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace") as process:
         observed_backup = False
         deadline = time.monotonic() + 10
         while process.poll() is None and time.monotonic() < deadline:

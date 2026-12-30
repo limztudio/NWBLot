@@ -5,6 +5,10 @@
 #pragma once
 
 
+#include <tests/unit/global/fixed_vector_case_types.adhd.h>
+#include <tests/unit/global/hex_case_types.adhd.h>
+#include <tests/unit/global/name_case_types.adhd.h>
+
 #include <core/alloc/scratch.h>
 
 #include <global/append_rollback.h>
@@ -17,10 +21,6 @@
 #include <global/filesystem/operations_file_io.h>
 #include <global/sha1.h>
 #include <global/numeric_text.h>
-
-#include <tests/unit/global/fixed_vector_case_types.adhd.h>
-#include <tests/unit/global/hex_case_types.adhd.h>
-#include <tests/unit/global/name_case_types.adhd.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

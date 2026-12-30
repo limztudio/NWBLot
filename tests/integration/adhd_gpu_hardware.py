@@ -121,9 +121,7 @@ def require_parity(cases):
     missing = set(PARITY_CASES).difference(cases)
     if missing:
         raise ValueError(f"missing hardware tests: {', '.join(sorted(missing))}")
-    if len(cases) != len(set(cases)) or any(
-        name not in PARITY_CASES and not name.startswith("EcsGraphics.SharedNumeric") for name in cases
-    ):
+    if len(cases) != len(set(cases)) or any(name not in PARITY_CASES and not name.startswith("EcsGraphics.SharedNumeric") for name in cases):
         raise ValueError("duplicate or unexpected hardware tests")
 
 
@@ -169,9 +167,7 @@ def calibrated_cutoffs(samples):
         if not isinstance(sides, dict) or sides.keys() != {"cpu", "gpu"}:
             raise ValueError(f"expected CPU/GPU samples for {key}")
         for side, values in sides.items():
-            if not isinstance(values, list) or len(values) != 7 or any(
-                type(x) is not int or not 0 < x < 1 << 64 for x in values
-            ):
+            if not isinstance(values, list) or len(values) != 7 or any(type(x) is not int or not 0 < x < 1 << 64 for x in values):
                 raise ValueError(f"expected seven positive {side} nanosecond samples for {key}")
     cutoffs = {}
     for mode in MODES:
@@ -314,9 +310,7 @@ def validate_report(lane, expected_sha256):
 
 
 def native_inventory(devices):
-    if not isinstance(devices, list) or any(
-        not isinstance(device, dict) or identify(device, inventory=True) != device for device in devices
-    ):
+    if not isinstance(devices, list) or any(not isinstance(device, dict) or identify(device, inventory=True) != device for device in devices):
         raise ValueError("invalid adapter inventory")
     eligible = [(i, device) for i, device in enumerate(devices) if native(device)]
     if not eligible:
@@ -367,8 +361,7 @@ def summarize(paths, report, expected_sha256):
         except ValueError as error:
             raise ValueError(f"{path}: {error}") from error
         for lane in lanes:
-            report["adapters"].append({"source": str(path), "native": lane["native"],
-                                       **{key: lane[key] for key in VERIFICATIONS}, **lane["adapter"]})
+            report["adapters"].append({"source": str(path), "native": lane["native"], **{key: lane[key] for key in VERIFICATIONS}, **lane["adapter"]})
         runs.extend(lanes)
     return runs
 
@@ -387,8 +380,7 @@ def check_coverage(args, runs, report):
                 f64.add(adapter["vendor_id"])
     vendors = {vendor for vendor, _ in native_devices.values()}
     if args.summarize:
-        report.update(native_vendor_ids=sorted(vendors), native_vendor_count=len(vendors),
-                      native_device_count=len(native_devices), native_float64_vendor_ids=sorted(f64))
+        report.update(native_vendor_ids=sorted(vendors), native_vendor_count=len(vendors), native_device_count=len(native_devices), native_float64_vendor_ids=sorted(f64))
     for required, verified, category in (
         (args.require_vendor_ids, vendors, "native GPU"),
         (args.require_f64_vendor_ids, f64, "native FP64"),
@@ -415,10 +407,8 @@ def main(argv=None):
     parser.add_argument("--require-f64", action="store_true", help="require at least one native GPU double precision verification")
     parser.add_argument("--calibrate", action="store_true")
     parser.add_argument("--require-vendors", type=int, metavar="N")
-    parser.add_argument("--require-vendor-ids", nargs="+", type=lambda value: int(value, 0), metavar="ID",
-                        help="require a native report for each specified decimal or hexadecimal vendor ID")
-    parser.add_argument("--require-f64-vendor-ids", nargs="+", type=lambda value: int(value, 0), metavar="ID",
-                        help="require native double precision verification for each specified decimal or hexadecimal vendor ID")
+    parser.add_argument("--require-vendor-ids", nargs="+", type=lambda value: int(value, 0), metavar="ID", help="require a native report for each specified decimal or hexadecimal vendor ID")
+    parser.add_argument("--require-f64-vendor-ids", nargs="+", type=lambda value: int(value, 0), metavar="ID", help="require native double precision verification for each specified decimal or hexadecimal vendor ID")
     args = parser.parse_args(argv)
     if args.summarize and (args.calibrate or args.all_native or args.adapter is not None or args.working_directory):
         parser.error("hardware run options cannot be combined with --summarize")

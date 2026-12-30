@@ -5,13 +5,13 @@
 #pragma once
 
 
-#include <core/graphics/api.h>
 #include "gpu_timing_accumulator.h"
 #include "gpu_timing_frame_transaction.h"
 #include "gpu_timing_metric_correlator.h"
 #include "gpu_timing_submission_ticket.h"
 #include "gpu_timing_types.h"
 
+#include <core/graphics/api.h>
 #include <core/perf/timing.h>
 
 

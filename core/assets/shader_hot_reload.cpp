@@ -3,7 +3,6 @@
 
 
 #include "shader_hot_reload.h"
-
 #include "arena_names.h"
 
 #include <core/common/log.h>

@@ -5,7 +5,6 @@
 #include "source_emitter.h"
 #include "logic_reflection_emitter.h"
 #include "subsystem_reflection_emitter.h"
-
 #include "constructor_argument_emitter.h"
 #include "parallel_statement_emitter.h"
 #include "simd_expression_analysis.h"

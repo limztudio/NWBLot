@@ -142,7 +142,11 @@ def run_ray_tracing_intrinsics_and_indirect_e2e_cli_tests(compiler: pathlib.Path
         encoding="utf-8",
     )
 
-    comp_res = run_adhd_compiler(compiler, ['--input', str(rt_adhd), '--output', str(shaders_out), '--namespace', 'NWB::Impl::Wave3A', '-I', str(ray_tracing_root / 'src'), '--cpp-include-dir', str(out_dir), '--cpp-include-dir', str(REPO_ROOT)], cwd=ray_tracing_root)
+    comp_res = run_adhd_compiler(
+        compiler,
+        ['--input', str(rt_adhd), '--output', str(shaders_out), '--namespace', 'NWB::Impl::Wave3A', '-I', str(ray_tracing_root / 'src'), '--cpp-include-dir', str(out_dir), '--cpp-include-dir', str(REPO_ROOT)],
+        cwd=ray_tracing_root
+    )
     if comp_res.returncode != 0:
         raise AssertionError(f"wave3a compile failed:\n{comp_res.stdout}\n{comp_res.stderr}")
 

@@ -2,8 +2,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <core/graphics/vulkan/backend.h>
 #include "texture_clear_pattern.h"
+
+#include <core/graphics/vulkan/backend.h>
 
 #include <global/binary.h>
 #include <global/simd/vector.h>

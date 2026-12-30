@@ -3,16 +3,17 @@
 
 
 #include <tests/common/physics_mesh_fixture.adhd>
+#include <tests/common/capturing_logger.adhd>
+#include <tests/common/ecs_test_world.adhd>
+#include <tests/common/gtest_macros.adhd>
+#include <tests/unit/physics/suite.adhd>
+
 #include <impl/assets_physics/physics_asset_binary_codec.adhd>
 #include <impl/assets_physics/runtime_components.adhd>
 #include <impl/ecs_mesh/fracture/system.adhd>
 #include <impl/ecs_mesh/soft_body/cpu_mesh.adhd>
 #include <impl/ecs_physics/debug_draw/draw.adhd>
 #include <impl/ecs_physics/system.adhd>
-#include <tests/common/capturing_logger.adhd>
-#include <tests/common/ecs_test_world.adhd>
-#include <tests/common/gtest_macros.adhd>
-#include <tests/unit/physics/suite.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

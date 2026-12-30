@@ -3,10 +3,9 @@
 
 
 #include "cluster_operation_input.h"
-
 #include "raytracing_internal.h"
-#include <core/graphics/vulkan/arena_names.h>
 
+#include <core/graphics/vulkan/arena_names.h>
 #include <core/common/log.h>
 
 #include <global/overflow.h>

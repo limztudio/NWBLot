@@ -133,8 +133,7 @@ def check_namespace_includes(compiler: pathlib.Path, root: pathlib.Path) -> None
     bridge.write_text('#include "widget.adhd"\nu32 CurrentLane(){ return GpuIndex(); }\n', encoding="utf-8")
     host = ns_root / "host.adhd"
     host.write_text('#include "sub_pkg/shader_bridge.adhd"\nu32 ReadValue(){ return s_Value; }\n', encoding="utf-8")
-    run_adhd_compiler(compiler, ["--input", host, "--output", ns_out], cwd=root, expect_ok=True,
-                      context="nested local header imported through shader fragment without include directory")
+    run_adhd_compiler(compiler, ["--input", host, "--output", ns_out], cwd=root, expect_ok=True, context="nested local header imported through shader fragment without include directory")
     host_header = (ns_out / "host.adhd.h").read_text(encoding="utf-8")
     if '#include "sub_pkg/widget.adhd.h"' not in host_header or "shader_bridge.adhd.h" in host_header:
         raise AssertionError("transitive dependency lost its path relative to the host")
@@ -149,10 +148,8 @@ def check_namespace_includes(compiler: pathlib.Path, root: pathlib.Path) -> None
         "}\n", encoding="utf-8",
     )
     for access in ("-p", "p - p", "p[0u]"):
-        host.write_text('#include "sub_pkg/operand.adhd"\n'
-                        f'u32 Read(const Operand p){{ Vector<u32> host; return {access}; }}\n', encoding="utf-8")
-        result = run_adhd_compiler(compiler, ["--input", host, "--output", ns_out], cwd=root,
-                                   expect_ok=False, context=f"GPU-only operator {access} in host function")
+        host.write_text('#include "sub_pkg/operand.adhd"\n' f'u32 Read(const Operand p){{ Vector<u32> host; return {access}; }}\n', encoding="utf-8")
+        result = run_adhd_compiler(compiler, ["--input", host, "--output", ns_out], cwd=root, expect_ok=False, context=f"GPU-only operator {access} in host function")
         if "GPU-only operator cannot be used in CPU code" not in result.stdout + result.stderr:
             raise AssertionError(f"missing operator diagnostic for {access}\n{result.stdout}\n{result.stderr}")
 

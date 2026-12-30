@@ -6,7 +6,6 @@
 
 
 #include <core/task/gpu/task_desc.h>
-
 #include <core/alloc/scratch.h>
 
 #include <global/optional.h>

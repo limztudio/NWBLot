@@ -3,6 +3,7 @@
 
 
 #include "timer_query_claim_journal.h"
+
 #include <core/graphics/vulkan/backend.h>
 
 #include <global/termination.h>

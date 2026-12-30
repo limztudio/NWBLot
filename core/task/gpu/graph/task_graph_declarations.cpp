@@ -3,8 +3,8 @@
 
 
 #include "task_graph.h"
-#include <core/task/gpu/runtime/packet_runtime.h>
 
+#include <core/task/gpu/runtime/packet_runtime.h>
 #include <core/common/log.h>
 
 #include <global/atomic.h>

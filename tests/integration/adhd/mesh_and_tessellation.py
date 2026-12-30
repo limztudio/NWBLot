@@ -411,7 +411,11 @@ def run_tessellation_and_geometry_e2e_cli_tests(compiler: pathlib.Path, root: pa
         encoding="utf-8",
     )
 
-    comp_res = run_adhd_compiler(compiler, ['--input', str(tess_adhd), '--output', str(shaders_out), '--namespace', 'NWB::Impl::Wave3C', '-I', str(tessellation_root / 'src'), '--cpp-include-dir', str(out_dir), '--cpp-include-dir', str(REPO_ROOT)], cwd=tessellation_root)
+    comp_res = run_adhd_compiler(
+        compiler,
+        ['--input', str(tess_adhd), '--output', str(shaders_out), '--namespace', 'NWB::Impl::Wave3C', '-I', str(tessellation_root / 'src'), '--cpp-include-dir', str(out_dir), '--cpp-include-dir', str(REPO_ROOT)],
+        cwd=tessellation_root
+    )
     if comp_res.returncode != 0:
         raise AssertionError(f"wave3c compile failed:\n{comp_res.stdout}\n{comp_res.stderr}")
 

@@ -5,7 +5,6 @@
 #include "slang_portability_checker.h"
 #include "slang_semantics.h"
 #include "slang_type_emitter.h"
-
 #include "../../sema/gpu_partition_analyzer.h"
 #include "../../sema/type_utils.h"
 #include "../../ast/operator_semantics.h"

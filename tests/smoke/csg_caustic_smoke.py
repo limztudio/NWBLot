@@ -39,9 +39,7 @@ def capture(args, route, arm):
     output = args.output_directory / (route + "_" + arm + ".bmp")
     capture_script = Path(__file__).with_name("window_capture_smoke.py") if arm != LIT_DISABLED \
         else Path(__file__).parent / "ui_layer" / "raster_ir_flat_capture.py"
-    expect_logs = ["CsgShadowSmokeProject: shutdown",
-        "CsgCausticSmokeProject: split cavity has four interfaces before the receiver; control has two",
-        "CsgCausticSmokeProject: photons " + (LIT_DISABLED if arm == LIT_DISABLED else "enabled")]
+    expect_logs = ["CsgShadowSmokeProject: shutdown", "CsgCausticSmokeProject: split cavity has four interfaces before the receiver; control has two", "CsgCausticSmokeProject: photons " + (LIT_DISABLED if arm == LIT_DISABLED else "enabled")]
     reject_logs = []
     skip_logs = []
     extra_args = []
@@ -66,8 +64,7 @@ def capture(args, route, arm):
     environment["NWB_CSG_CAUSTIC_DISABLED"] = "1" if arm == LIT_DISABLED else "0"
     environment["NWB_CAUSTIC_PHOTON_GRID_DIVISOR"] = str(PHOTON_GRID_DIVISOR)
     print(f"Capturing CSG caustics {route}/{arm} at frame {args.frames}...", flush=True)
-    if run_window_capture_subprocess(command, env=environment, timeout=args.timeout,
-            failure_message=f"CSG caustic {route}/{arm} capture failed: {{code}}", timeout_margin=LIT_CAPTURE_TIMEOUT_MARGIN_SECONDS) is None:
+    if run_window_capture_subprocess(command, env=environment, timeout=args.timeout, failure_message=f"CSG caustic {route}/{arm} capture failed: {{code}}", timeout_margin=LIT_CAPTURE_TIMEOUT_MARGIN_SECONDS) is None:
         return None
     verify_settings(output.with_suffix(LIT_LOG_SUFFIX).read_text(encoding=LIT_UTF_8), PHOTON_GRID_DIVISOR, producer_enabled=arm != LIT_DISABLED)
     frame = Bmp24Codec.read_bmp_24_rows(output)

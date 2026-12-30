@@ -3,7 +3,6 @@
 
 
 #include "frame_graph.h"
-
 #include "frame_graph_queue_codec_internal.h"
 #include "frame_graph_statistics_codec_internal.h"
 #include "frame_graph_statistics_validator.h"

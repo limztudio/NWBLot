@@ -5,11 +5,11 @@
 #pragma once
 
 
+#include "../platform.h"
+
 #include <cerrno>
 #include <cstdio>
 #include <fstream>
-
-#include "../platform.h"
 
 #if defined(FOUNDATION_PLATFORM_WINDOWS)
 #include <windows.h>

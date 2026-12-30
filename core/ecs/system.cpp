@@ -3,7 +3,6 @@
 
 
 #include "system.h"
-
 #include "world.h"
 
 #include <core/alloc/scratch.h>

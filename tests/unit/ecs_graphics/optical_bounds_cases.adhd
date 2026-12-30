@@ -4,6 +4,7 @@
 
 #include <tests/common/gtest_macros.adhd>
 #include <tests/common/floating_point_environment_guard.adhd>
+
 #include <impl/ecs_render/optics/optical_scene.adhd>
 
 

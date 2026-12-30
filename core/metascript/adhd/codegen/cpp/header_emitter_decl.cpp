@@ -4,8 +4,8 @@
 
 #include "header_emitter.h"
 #include "constructor_argument_emitter.h"
-
 #include "reflection_emitter.h"
+
 #include <core/metascript/adhd/ast/operator_semantics.h>
 #include <core/metascript/adhd/sema/type_utils.h>
 

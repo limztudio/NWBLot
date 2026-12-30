@@ -3,11 +3,12 @@
 
 
 #include "physical_queue_registrar.h"
-#include <core/graphics/vulkan/backend.h>
 #include "physical_queue_registration_policy.h"
 #include "physical_queue_sharing_policy.h"
 
+#include <core/graphics/vulkan/backend.h>
 #include <core/common/log.h>
+
 #include <global/scope_exit.h>
 
 

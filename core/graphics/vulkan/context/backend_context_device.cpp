@@ -4,9 +4,10 @@
 
 #include "backend_context.h"
 #include "backend_context_capabilities.h"
+#include "backend_context_detail.h"
+
 #include <core/graphics/vulkan/queue/vulkan_queue_request_plan.h>
 #include <core/graphics/vulkan/device/optional_device_feature_policy.h>
-#include "backend_context_detail.h"
 #include <core/graphics/vulkan/dispatch.h>
 #include <core/graphics/vulkan/device/device_detail.h>
 

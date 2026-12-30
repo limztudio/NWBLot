@@ -3,8 +3,8 @@
 
 
 #include "raytracing_internal.h"
-#include <core/graphics/vulkan/arena_names.h>
 
+#include <core/graphics/vulkan/arena_names.h>
 #include <core/common/log.h>
 
 

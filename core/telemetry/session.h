@@ -6,10 +6,11 @@
 
 
 #include "diagnostic.h"
-#include <core/telemetry/frame_graph/frame_graph.h>
 #include "perf.h"
 #include "recorder.h"
 #include "text_log_capture.h"
+
+#include <core/telemetry/frame_graph/frame_graph.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -3,7 +3,6 @@
 
 
 #include <impl/ecs_render/kernel/timing_names.adhd>
-
 #include <impl/ecs_render/kernel/task_timing_telemetry_labels.adhd>
 
 

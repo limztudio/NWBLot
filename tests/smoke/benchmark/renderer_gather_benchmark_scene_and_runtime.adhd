@@ -2,14 +2,15 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/module.adhd>
-#include <impl/ecs_mesh/skinning/system.adhd>
 #include <loader/runtime_constants.adhd>
 #include "renderer_gather_benchmark_probes.adhd"
 #include "../scenes/smoke_project_helpers.adhd"
 #include "../scenes/smoke_scene_helpers.adhd"
 #include "../scenes/smoke_skinned_scene_helpers.adhd"
 #include "../scenes/scene_settings.adhd"
+
+#include <impl/ecs_render/module.adhd>
+#include <impl/ecs_mesh/skinning/system.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

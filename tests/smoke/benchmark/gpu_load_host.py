@@ -21,6 +21,5 @@ $paths=@($sets | ForEach-Object {$_.Paths})
 $vendor=Get-Command nvidia-smi -ErrorAction SilentlyContinue
 [ordered]@{gpu=@($gpu);gpu_counter_paths=$paths;gpu_clock_counter_candidates=@($paths | Where-Object {$_ -match 'clock|frequency'});nvidia_smi=if($vendor){$vendor.Source}else{$null};clock_values_collected=$false;gpu_temperature_values_collected=$false} | ConvertTo-Json -Depth 8 -Compress
 """
-        result = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command", script], check=True, capture_output=True, text=True, timeout=30,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        result = subprocess.run([shell, "-NoProfile", "-NonInteractive", "-Command", script], check=True, capture_output=True, text=True, timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         return json.loads(result.stdout.lstrip("\ufeff"))

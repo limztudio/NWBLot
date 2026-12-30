@@ -7,9 +7,10 @@
 
 #include <engine_namespace.h>
 
+#include <tests/common/gtest_sdk.h>
+
 #include <global/cpu_topology.h>
 #include <global/optional.h>
-#include <tests/common/gtest_sdk.h>
 
 #if defined(FOUNDATION_PLATFORM_WINDOWS)
 #include <windows.h>

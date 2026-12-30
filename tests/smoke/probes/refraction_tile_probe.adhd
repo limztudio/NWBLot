@@ -2,14 +2,15 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <tests/smoke/gpu/refraction_tile_probe_cs.adhd>
+#include "gpu_probe_resources.adhd"
+
 #include <impl/ecs_render/refraction/push_constants.adhd>
 #include <impl/ecs_render/refraction/rt_refraction.adhd>
 #include <impl/subsystems/refractive.adhd>
 #include <impl/assets_scene/asset.adhd>
 #include <impl/ecs_render/refraction/classify_tiles_cs.adhd>
 #include <impl/ecs_render/refraction/finalize_tiles_cs.adhd>
-#include <tests/smoke/gpu/refraction_tile_probe_cs.adhd>
-#include "gpu_probe_resources.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

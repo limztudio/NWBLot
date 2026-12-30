@@ -8,6 +8,7 @@
 #include <engine_namespace.h>
 
 #include <tests/common/memory_sdk.h>
+
 #include <tbb/scalable_allocator.h>
 #include <cerrno>
 

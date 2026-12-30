@@ -3,6 +3,7 @@
 
 
 #include "framebuffer_rendering_preparation.h"
+
 #include <core/graphics/vulkan/commands/command_validation.h>
 #include <core/graphics/vulkan/backend.h>
 #include <core/graphics/vulkan/texture/texture_resource_detail.h>

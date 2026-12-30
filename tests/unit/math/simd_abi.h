@@ -7,9 +7,9 @@
 
 #include <engine_namespace.h>
 
+#include <tests/common/gtest_sdk.h>
 
 #include <global/simdmath.h>
-#include <tests/common/gtest_sdk.h>
 
 #if defined(FOUNDATION_PLATFORM_LINUX) && defined(FOUNDATION_HAS_AVX2)
 #include <csignal>

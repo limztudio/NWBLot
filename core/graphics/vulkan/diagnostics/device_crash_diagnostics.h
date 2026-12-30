@@ -6,7 +6,6 @@
 
 
 #include <core/graphics/vulkan/global.h>
-
 #include <core/graphics/rhi/gpu_crash_diagnostics.h>
 
 

@@ -5,7 +5,6 @@
 #include <core/alloc/general.adhd>
 #include <core/alloc/scratch.adhd>
 #include <core/alloc/shared.adhd>
-
 #include <core/assets/arena_names.adhd>
 #include <core/assets/cook/asset_file_discovery.adhd>
 #include <core/assets/auto_registration.adhd>
@@ -36,7 +35,6 @@
 #include <core/assets/registry.adhd>
 #include <core/assets/cook/reserved_asset_ref_parser.adhd>
 #include <core/assets/volume/arena_names.adhd>
-
 #include <core/audio/types.adhd>
 #include <core/audio/clip.adhd>
 #include <core/audio/effect.adhd>
@@ -47,7 +45,6 @@
 #include <core/audio/renderer.adhd>
 #include <core/audio/stream.adhd>
 #include <core/audio/runtime.adhd>
-
 #include <core/common/arena_names.adhd>
 #include <core/common/binary_update.adhd>
 #include <core/common/logger_registration.adhd>
@@ -55,13 +52,11 @@
 #include <core/common/name_symbol_document.adhd>
 #include <core/common/name_symbol_sidecars.adhd>
 #include <core/common/name_symbols.adhd>
-
 #include <core/crash/arena_names.adhd>
 #include <core/crash/diagnostic_capture_policy.adhd>
 #include <core/crash/module.adhd>
 #include <core/crash/package_names.adhd>
 #include <core/crash/reason_names.adhd>
-
 #include <core/ecs/component.adhd>
 #include <core/ecs/entity.adhd>
 #include <core/ecs/entity_id.adhd>
@@ -71,14 +66,11 @@
 #include <core/ecs/system.adhd>
 #include <core/ecs/type_id.adhd>
 #include <core/ecs/world.adhd>
-
 #include <core/filesystem/filesystem.adhd>
 #include <core/filesystem/mount.adhd>
-
 #include <core/frame/arena_names.adhd>
 #include <core/frame/module.adhd>
 #include <core/frame/runtime_context.adhd>
-
 #include <core/graphics/backend_selection/backend.adhd>
 #include <core/graphics/backend_selection/raster_types.adhd>
 #include <core/graphics/backend_selection/texture_contract_types.adhd>
@@ -123,16 +115,13 @@
 #include <core/graphics/shader_archive.adhd>
 #include <core/graphics/shader_stage_names.adhd>
 #include <core/graphics/spirv_entry_point.adhd>
-
 #include <core/input/arena_names.adhd>
 #include <core/input/input_event.adhd>
 #include <core/input/module.adhd>
 #include <core/input/text/text_input.adhd>
 #include <core/input/text/text_input_service.adhd>
 #include <core/input/text/text_input_text.adhd>
-
 #include <core/mesh/tangent_frame_rebuild.adhd>
-
 #include <core/metascript/adhd/ast/ast_common.adhd>
 #include <core/metascript/adhd/ast/ast_expr.adhd>
 #include <core/metascript/adhd/ast/ast_stmt.adhd>
@@ -159,7 +148,6 @@
 #include <core/metascript/preprocessor_macro_expander.adhd>
 #include <core/metascript/statement_parser.adhd>
 #include <core/metascript/value.adhd>
-
 #include <core/os/accessibility/accessibility.adhd>
 #include <core/os/accessibility/accessibility_service.adhd>
 #include <core/os/clipboard/clipboard.adhd>
@@ -168,13 +156,11 @@
 #include <core/os/cursor/cursor.adhd>
 #include <core/os/cursor/cursor_service.adhd>
 #include <core/os/window/surface.adhd>
-
 #include <core/perf/cpu_task_profile.adhd>
 #include <core/perf/memory.adhd>
 #include <core/perf/report.adhd>
 #include <core/perf/session.adhd>
 #include <core/perf/timing.adhd>
-
 #include <core/task/cpu/arena_names.adhd>
 #include <core/task/cpu/profile_buffer.adhd>
 #include <core/task/cpu/profiling.adhd>
@@ -214,7 +200,6 @@
 #include <core/task/gpu/timing/timing_decision.adhd>
 #include <core/task/gpu/timing/timing_feedback.adhd>
 #include <core/task/gpu/types.adhd>
-
 #include <core/telemetry/arena_names.adhd>
 #include <core/telemetry/codec.adhd>
 #include <core/telemetry/diagnostic.adhd>

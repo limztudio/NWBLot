@@ -3,7 +3,6 @@
 
 
 #include "sha256.h"
-
 #include "platform.h"
 
 #include <array>

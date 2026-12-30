@@ -252,7 +252,11 @@ def run_gpu_for_launch_and_resources_e2e_cli_tests(compiler: pathlib.Path, root:
         encoding="utf-8",
     )
 
-    comp_res = run_adhd_compiler(compiler, ['--input', str(mock_adhd), '--input', str(loop_source), '--output', str(shaders_out), '--namespace', 'NWB::Impl::Wave4', '-I', str(src_root), '--cpp-include-dir', str(out_dir), '--cpp-include-dir', str(REPO_ROOT)], cwd=work)
+    comp_res = run_adhd_compiler(
+        compiler,
+        ['--input', str(mock_adhd), '--input', str(loop_source), '--output', str(shaders_out), '--namespace', 'NWB::Impl::Wave4', '-I', str(src_root), '--cpp-include-dir', str(out_dir), '--cpp-include-dir', str(REPO_ROOT)],
+        cwd=work
+    )
     if comp_res.returncode != 0:
         raise AssertionError(f"wave4 compile failed:\n{comp_res.stdout}\n{comp_res.stderr}")
 

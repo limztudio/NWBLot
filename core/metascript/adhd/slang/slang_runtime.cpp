@@ -3,7 +3,6 @@
 
 
 #include "slang_runtime.h"
-
 #include "../cache_utils.h"
 #include "../shader_metadata.h"
 

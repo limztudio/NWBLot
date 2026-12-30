@@ -2,12 +2,13 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <tests/common/gtest_macros.adhd>
+
 #include <impl/assets_physics/physics_rig_binary_codec.adhd>
 #include <impl/ecs_mesh/soft_body/cpu_mesh.adhd>
 #include <impl/ecs_physics/simulation/snapshot.adhd>
 #include <impl/ecs_physics/subsystems/controllers.adhd>
 #include <impl/ecs_physics/simulation/gpu/gpu_dispatcher.adhd>
-#include <tests/common/gtest_macros.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

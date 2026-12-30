@@ -41,16 +41,12 @@ def run_cpp_sibling_cli_test(compiler: pathlib.Path, root: pathlib.Path) -> None
     )
     (sdk / "module.h").write_text("#error explicit header should win\n", encoding="utf-8")
     (sdk / "alternate.h").write_text("namespace Custom { unsigned int Read(); }\n", encoding="utf-8")
-    (sdk / "wrapper.adhd").write_text(
-        "namespace_wrapper WRAPPED;\nextern u32 WrappedValue();\n", encoding="utf-8"
-    )
+    (sdk / "wrapper.adhd").write_text("namespace_wrapper WRAPPED;\nextern u32 WrappedValue();\n", encoding="utf-8")
     (sdk / "slang.adhd").write_text('[slang_name("OnlySlang")] extern u32 OnlySlang();\n', encoding="utf-8")
     (sdk / "bare.adhd").write_text("extern u32 PlainValue();\n", encoding="utf-8")
     for decoy in (sdk / "wrapper.h", sdk / "slang.h", root / "bare.h"):
         decoy.write_text("#error unrelated C++ header\n", encoding="utf-8")
-    (clients / "consumer.h").write_text(
-        "unsigned int LocalValue();\nnamespace Native { unsigned int Different(); }\n", encoding="utf-8"
-    )
+    (clients / "consumer.h").write_text("unsigned int LocalValue();\nnamespace Native { unsigned int Different(); }\n", encoding="utf-8")
     (clients / "consumer.adhd").write_text(
         '#include <sdk/module.adhd>\n'
         '#include <sdk/wrapper.adhd>\n#include <sdk/slang.adhd>\n#include <sdk/bare.adhd>\n'

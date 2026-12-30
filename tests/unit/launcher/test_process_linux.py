@@ -52,7 +52,10 @@ class LauncherLinuxProcessStopTests(unittest.TestCase):
         fake_signal = mock.Mock(SIGTERM=15)
         fake_select = mock.Mock(POLLIN=1, POLLHUP=16, POLLERR=8, POLLNVAL=32)
         fake_select.poll.return_value.poll.return_value = []
-        with mock.patch("launcher.linux_process_stopper.os", fake_os), mock.patch("launcher.linux_process_stopper.signal", fake_signal), mock.patch("launcher.linux_process_stopper.select", fake_select), mock.patch("builtins.open", mock.mock_open(read_data="Kthread:\t0\n")):
+        with mock.patch("launcher.linux_process_stopper.os", fake_os), mock.patch("launcher.linux_process_stopper.signal", fake_signal), mock.patch("launcher.linux_process_stopper.select", fake_select), mock.patch(
+            "builtins.open",
+            mock.mock_open(read_data="Kthread:\t0\n")
+        ):
             with self.assertRaisesRegex(SystemExit, "cannot inspect live process"):
                 ProcessLauncher.stop_existing_process(Path("application"), launcher.PLATFORM_LINUX)
         fake_signal.pidfd_send_signal.assert_not_called()
@@ -102,7 +105,10 @@ class LauncherLinuxProcessStopTests(unittest.TestCase):
         fake_signal = mock.Mock(SIGTERM=15)
         fake_select = mock.Mock(POLLIN=1, POLLHUP=16, POLLERR=8, POLLNVAL=32)
         fake_select.poll.return_value.poll.return_value = []
-        with mock.patch("launcher.linux_process_stopper.os", fake_os), mock.patch("launcher.linux_process_stopper.signal", fake_signal), mock.patch("launcher.linux_process_stopper.select", fake_select), mock.patch("builtins.open", mock.mock_open(read_data="Kthread:\t1\n")):
+        with mock.patch("launcher.linux_process_stopper.os", fake_os), mock.patch("launcher.linux_process_stopper.signal", fake_signal), mock.patch("launcher.linux_process_stopper.select", fake_select), mock.patch(
+            "builtins.open",
+            mock.mock_open(read_data="Kthread:\t1\n")
+        ):
             ProcessLauncher.stop_existing_process(Path("application"), launcher.PLATFORM_LINUX)
         fake_signal.pidfd_send_signal.assert_not_called()
         fake_os.close.assert_called_once_with(11)

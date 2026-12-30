@@ -6,6 +6,7 @@
 
 
 #include <engine_namespace.h>
+
 #include <global/containers.h>
 #include <global/inplace_function.h>
 

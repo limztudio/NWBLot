@@ -9,7 +9,6 @@
 
 
 #include "filesystem_registry.h"
-
 #include "arena_names.h"
 
 #include <core/assets/arena_names.h>

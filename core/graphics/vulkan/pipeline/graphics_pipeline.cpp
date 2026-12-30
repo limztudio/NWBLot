@@ -2,13 +2,13 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "vulkan_viewport_policy.h"
+
 #include <core/graphics/vulkan/backend.h>
 #include <core/graphics/vulkan/framebuffer/framebuffer_rendering_preparation.h>
 #include <core/graphics/vulkan/arena_names.h>
 #include <core/graphics/vulkan/commands/command_validation.h>
 #include <core/graphics/vulkan/state/state_tracking_detail.h>
-#include "vulkan_viewport_policy.h"
-
 #include <core/common/log.h>
 
 #include <global/algorithm.h>

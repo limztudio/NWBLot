@@ -5,15 +5,15 @@
 #pragma once
 
 
-#include <core/ecs/system.h>
-#include <core/ecs/world.h>
+#include <tests/common/gtest_sdk.h>
+#include <tests/common/memory_sdk.h>
 
 #include <impl/ecs_ui/edit_box_host.adhd.h>
 #include <impl/ecs_ui/edit_clipboard_controller.adhd.h>
 #include <impl/ecs_ui/text_edit_session.adhd.h>
 
-#include <tests/common/gtest_sdk.h>
-#include <tests/common/memory_sdk.h>
+#include <core/ecs/system.h>
+#include <core/ecs/world.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

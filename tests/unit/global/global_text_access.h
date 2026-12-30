@@ -7,6 +7,8 @@
 
 #include <engine_namespace.h>
 
+#include <tests/unit/global/scope_case_types.adhd.h>
+
 #include <global/compact_string.h>
 #include <global/fixed_buffer.h>
 #include <global/overflow.h>
@@ -15,7 +17,6 @@
 #include <global/text_replacements.h>
 #include <global/text_utils.h>
 #include <global/utf8_text.h>
-#include <tests/unit/global/scope_case_types.adhd.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

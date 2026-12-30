@@ -9,7 +9,6 @@
 #include <core/graphics/vulkan/context/backend_core_context.h>
 #include <core/graphics/vulkan/backend_forward.h>
 #include <core/graphics/vulkan/buffer/backend_buffer.h>
-
 #include <core/graphics/rhi/command.h>
 
 

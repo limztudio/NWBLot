@@ -3,6 +3,7 @@
 
 
 #include "command_validation.h"
+
 #include <core/graphics/vulkan/texture/texture_image_policy.h>
 #include <core/graphics/vulkan/pipeline/vulkan_viewport_policy.h>
 #include <core/graphics/vulkan/backend.h>

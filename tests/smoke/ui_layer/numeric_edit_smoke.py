@@ -291,13 +291,27 @@ class NumericEditRun(UiFixtureRunBase):
         self.native.text(long_integer[32:64])
         self.draft_checkpoint("long_integer_second_native_batch_is_displayed", LIT_INTEGER_FIELD_PREFIX, long_integer[:64], status=0, dirty=True, extent=(800, 600))
         self.native.text(long_integer[64:])
-        self.draft_checkpoint("valid_long_integer_scrolls_caret_inside_clip", LIT_INTEGER_FIELD_PREFIX, long_integer, status=0, dirty=True, extent=(800, 600), extra=lambda state: state[LIT_RECTANGLES][LIT_INTEGER_CARET][0] >= sum(state[LIT_RECTANGLES][LIT_INTEGER_CONTENT][::2]) - 2.0)
+        self.draft_checkpoint(
+            "valid_long_integer_scrolls_caret_inside_clip",
+            LIT_INTEGER_FIELD_PREFIX,
+            long_integer,
+            status=0,
+            dirty=True,
+            extent=(800, 600),
+            extra=lambda state: state[LIT_RECTANGLES][LIT_INTEGER_CARET][0] >= sum(state[LIT_RECTANGLES][LIT_INTEGER_CONTENT][::2]) - 2.0
+        )
         self.native.tap(LIT_RETURN)
         self.checkpoint("long_integer_submit_keeps_bytes_and_exact_maximum", integer_bits=integer_bits(9223372036854775807), i_dirty=0, extent=(800, 600), **self.counters(commits=1))
         self.native.tap("Home")
         self.checkpoint("home_restores_the_long_draft_left_edge", i_anchor=0, i_caret=0, extent=(800, 600), extra=lambda state: abs(state[LIT_RECTANGLES][LIT_INTEGER_CARET][0] - state[LIT_RECTANGLES][LIT_INTEGER_CONTENT][0]) <= 0.75)
         self.native.tap("End")
-        self.checkpoint("end_restores_the_long_draft_right_edge", i_anchor=len(long_integer), i_caret=len(long_integer), extent=(800, 600), extra=lambda state: state[LIT_RECTANGLES][LIT_INTEGER_CARET][0] >= sum(state[LIT_RECTANGLES][LIT_INTEGER_CONTENT][::2]) - 2.0)
+        self.checkpoint(
+            "end_restores_the_long_draft_right_edge",
+            i_anchor=len(long_integer),
+            i_caret=len(long_integer),
+            extent=(800, 600),
+            extra=lambda state: state[LIT_RECTANGLES][LIT_INTEGER_CARET][0] >= sum(state[LIT_RECTANGLES][LIT_INTEGER_CONTENT][::2]) - 2.0
+        )
         self.native.tap(LIT_ESCAPE)
         self.draft_checkpoint("escape_canonicalizes_the_committed_maximum", LIT_INTEGER_FIELD_PREFIX, LIT_INTEGER_MAXIMUM_TEXT, status=0, dirty=False, i_focus=0, extent=(800, 600), **self.counters(cancels=1, restored=1))
         self.focus(LIT_INTEGER, "integer_refocus_after_escape_precedes_minimum")

@@ -6,9 +6,10 @@
 #include "path_sdk.adhd"
 #include "extension_probes.adhd"
 #include <tests/common/threads.adhd>
-#include <impl/assets_mesh/meshlet/score_state.adhd>
 #include <tests/common/gtest_macros.adhd>
 #include <tests/common/test_helpers.adhd>
+
+#include <impl/assets_mesh/meshlet/score_state.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

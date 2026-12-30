@@ -3,7 +3,6 @@
 
 
 #include "type_checker.h"
-
 #include "const_eval.h"
 #include "constructor_argument_checker.h"
 #include "gpu_partition_analyzer.h"

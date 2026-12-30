@@ -3,8 +3,8 @@
 
 
 #include "queue_submission_validator.h"
-#include <core/graphics/vulkan/backend.h>
 
+#include <core/graphics/vulkan/backend.h>
 #include <core/common/log.h>
 
 

@@ -8,8 +8,8 @@
 #include "text_input.h"
 #include "text_input_preedit.h"
 #include "text_input_dispatch.h"
-#include <core/input/linux/x11_lib.h>
 
+#include <core/input/linux/x11_lib.h>
 #include <core/input/text/text_input_service.h>
 #include <core/input/text/text_input_text.h>
 

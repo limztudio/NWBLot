@@ -5,11 +5,11 @@
 #pragma once
 
 
-#include <core/task/gpu/compiler/compiled_graph.h>
 #include "packet_runtime_recorded_graph.h"
+
+#include <core/task/gpu/compiler/compiled_graph.h>
 #include <core/task/gpu/graph/task_graph.h>
 #include <core/task/gpu/scheduler_callback_bindings.h>
-
 #include <core/alloc/scratch.h>
 #include <core/task/cpu/scheduler.h>
 #include <core/graphics/rhi/device.h>

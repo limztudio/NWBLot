@@ -7,6 +7,9 @@
 
 #include <engine_namespace.h>
 
+#include <tests/common/gtest_sdk.h>
+#include <tests/common/memory_sdk.h>
+
 #include <global/filesystem/operations_file_io.h>
 #include <global/filesystem/path.h>
 #include <global/filesystem/retention.h>
@@ -14,8 +17,6 @@
 #include <global/filesystem/staged_file_writer.h>
 #include <global/process_capture.h>
 #include <global/shared_library.h>
-#include <tests/common/gtest_sdk.h>
-#include <tests/common/memory_sdk.h>
 
 #if defined(FOUNDATION_PLATFORM_WINDOWS)
 #include <windows.h>

@@ -6,6 +6,7 @@
 
 
 #include "module.h"
+
 #include <global/diagnostics.h>
 
 

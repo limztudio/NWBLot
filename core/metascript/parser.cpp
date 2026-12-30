@@ -3,7 +3,6 @@
 
 
 #include "parser.h"
-
 #include "arena_names.h"
 #include "preprocessor.h"
 #include "statement_parser.h"

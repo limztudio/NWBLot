@@ -3,7 +3,6 @@
 
 
 #include "shader_metadata.h"
-
 #include "codegen/codegen_common.h"
 #include "parser/decl_parser.h"
 #include "sema/const_eval.h"

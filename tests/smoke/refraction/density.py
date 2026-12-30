@@ -119,13 +119,11 @@ def wall_frames(log, sidecar, start, stop, stall_threshold_ms):
             result["reason"] = "retained callback stall exceeds threshold; wall comparison rejected, raw GPU and wall reports retained"
         return result
     except SmokeFailure as error:
-        return {"eligible": False, "reason": str(error), "source": "RefractionSmokeProject FpsProbe callback delta",
-            "interpretation": "FPS/GPU report alignment failed; no wall-frame comparison is inferred."}
+        return {"eligible": False, "reason": str(error), "source": "RefractionSmokeProject FpsProbe callback delta", "interpretation": "FPS/GPU report alignment failed; no wall-frame comparison is inferred."}
 
 
 def launch_arguments(args, arm, cell):
-    return SimpleNamespace(no_logserver=False, logserver_executable=arm.logserver, log_port=0, working_directory=arm.runtime,
-        timeout=args.timeout, application_arg=["--width", str(cell.width), "--height", str(cell.height)], software_vulkan="off")
+    return SimpleNamespace(no_logserver=False, logserver_executable=arm.logserver, log_port=0, working_directory=arm.runtime, timeout=args.timeout, application_arg=["--width", str(cell.width), "--height", str(cell.height)], software_vulkan="off")
 
 
 def acquire(args, arm, cell, block, position):
@@ -186,8 +184,7 @@ def acquire(args, arm, cell, block, position):
                     telemetry.observe_timing_headers(report_durations)
                 if len(reports) > startup_headers and first_report_seconds is None:
                     first_report_seconds = time.monotonic() - started
-                retained_start, warmed = retain_target_reports(reports, startup_headers, args.warmup_intervals, args.warmup_minimum_frames,
-                    args.warmup_minimum_seconds, report_durations)
+                retained_start, warmed = retain_target_reports(reports, startup_headers, args.warmup_intervals, args.warmup_minimum_frames, args.warmup_minimum_seconds, report_durations)
                 retained = warmed[:args.sample_intervals]
                 problem = (f"{len(reports)} sealed reports; {len(retained)}/{args.sample_intervals} retained reports, "
                     f"{timing_evidence.positive_frame_reports(retained)} positive; {startup_headers} startup headers and {retained_start - startup_headers} target warmup reports discarded")

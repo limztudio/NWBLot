@@ -5,17 +5,17 @@
 #pragma once
 
 
-#include <string_view>
-#include <string>
-#include <sstream>
-#include <format>
-#include <iterator>
-
 #include "assert.h"
 #include "generic.h"
 #include "limit.h"
 #include "type.h"
 #include "container/adaptor.h"
+
+#include <string_view>
+#include <string>
+#include <sstream>
+#include <format>
+#include <iterator>
 
 #if defined(FOUNDATION_PLATFORM_WINDOWS)
 #include <windows.h>

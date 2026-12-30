@@ -10,6 +10,7 @@
 #include <tests/common/capturing_logger.adhd>
 #include <tests/common/memory.adhd>
 #include <tests/common/test_helpers.adhd>
+
 #include <impl/ecs_ui/toolkit/text/glyph_visibility.adhd>
 
 

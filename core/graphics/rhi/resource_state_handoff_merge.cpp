@@ -3,7 +3,6 @@
 
 
 #include "command.h"
-
 #include "gpu_buffer_state_fan_in.h"
 #include "gpu_texture_state_fan_in.h"
 

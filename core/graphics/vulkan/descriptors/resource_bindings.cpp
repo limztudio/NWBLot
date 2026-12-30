@@ -2,11 +2,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "resource_bindings_detail.h"
+
 #include <core/graphics/vulkan/backend.h>
 #include <core/graphics/vulkan/commands/command_validation.h>
 #include <core/graphics/vulkan/arena_names.h>
-#include "resource_bindings_detail.h"
-
 #include <core/common/log.h>
 
 

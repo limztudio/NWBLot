@@ -3,11 +3,12 @@
 
 
 #include "case_types.adhd"
-#include <impl/assets_model/cook/model.adhd>
-#include <impl/assets_skeleton/cook/skeleton.adhd>
 #include <tests/common/gtest_macros.adhd>
 #include <tests/common/value_storage.adhd>
 #include <tests/common/memory.adhd>
+
+#include <impl/assets_model/cook/model.adhd>
+#include <impl/assets_skeleton/cook/skeleton.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

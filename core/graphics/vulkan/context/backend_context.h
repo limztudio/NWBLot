@@ -8,10 +8,8 @@
 #include <core/graphics/vulkan/backend.h>
 #include <core/graphics/vulkan/device/device_extension_policy.h>
 #include <core/graphics/vulkan/queue/ring_queue.h>
-
 #include <core/os/window/surface.h>
 #include <core/task/cpu/scheduler.h>
-
 #include <core/graphics/vulkan/presentation/swap_chain_presentation.h>
 #include <core/graphics/vulkan/presentation/frame_presentation_coordinator.h>
 #include <core/graphics/vulkan/presentation/swap_chain_lifecycle.h>

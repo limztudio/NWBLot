@@ -3,7 +3,6 @@
 
 
 #include <impl/ecs_render/kernel/timing_names.adhd>
-
 #include <impl/ecs_render/execute/deferred_frame_topology_validator.adhd>
 #include <impl/ecs_render/execute/execute_internal.adhd>
 #include <impl/ecs_render/execute/frame_diagnostics.adhd>

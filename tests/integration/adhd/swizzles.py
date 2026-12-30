@@ -89,12 +89,9 @@ def run_generated_swizzle_tests(compiler: pathlib.Path, root: pathlib.Path) -> N
         def store_converted(values, expected):
             store(", ".join(f"cast<{scalar}>({value})" for value in values), expected)
 
-        store_converted(("All(v.xy)", "All(v.yxz)", "All(v.xy * v.xy)",
-                          f"All({register}(v.x, v.y, 0.0{suffix}, 0.0{suffix}))"), [1, 1, 1, 0])
-        store_converted(("IsFinite(v.xy / v.xy)", "IsInf(v / v.xy)", "IsNaN(v.xy / v.xy)",
-                          "Any(v.xy - v)"), [1, 0, 0, 0])
-        store_converted(("All(v.xy == v.xy)", "Any(v.xy != v.xy)", "All(v.xyz - v.xyz)",
-                          "IsFinite(-(v / v.yzx))"), [1, 0, 0, 1])
+        store_converted(("All(v.xy)", "All(v.yxz)", "All(v.xy * v.xy)", f"All({register}(v.x, v.y, 0.0{suffix}, 0.0{suffix}))"), [1, 1, 1, 0])
+        store_converted(("IsFinite(v.xy / v.xy)", "IsInf(v / v.xy)", "IsNaN(v.xy / v.xy)", "Any(v.xy - v)"), [1, 0, 0, 0])
+        store_converted(("All(v.xy == v.xy)", "Any(v.xy != v.xy)", "All(v.xyz - v.xyz)", "IsFinite(-(v / v.yzx))"), [1, 0, 0, 1])
         kernels.append(f"    const auto picked = Select(v.xy > 1.5{suffix}, 7.0{suffix}, v);")
         store("picked", [1, 7, 3, 4])
         store(f"Select(v.xy > 1.5{suffix}, v, 3.0{suffix})", [3, 2, 3, 3])
@@ -114,8 +111,7 @@ def run_generated_swizzle_tests(compiler: pathlib.Path, root: pathlib.Path) -> N
         store_converted(("ids.x", "ids.y", "pairDot", "bias"), [8, 2, 4, 3])
         store_converted(("unit", "chosen", "v.z", "v.w"), [1, 1, 3, 4])
         if precision == "Half":
-            store("Reflect(1.0h, 1.0h), Refract(1.0h, -1.0h, 1.0h), Reflect(2.0h, 0.0h), Refract(1.0h, 0.0h, 2.0h)",
-                  [-1, 1, 2, 0])
+            store("Reflect(1.0h, 1.0h), Refract(1.0h, -1.0h, 1.0h), Reflect(2.0h, 0.0h), Refract(1.0h, 0.0h, 2.0h)", [-1, 1, 2, 0])
             kernels.append("    f16x4u raw = f16x4u(cast<u16>(0x3c00u), 2.0h, 3.0f, cast<u16>(0xc400u));")
             store("VectorHalf(raw)", [1, 2, 3, -4])
             kernels.append("    u32 index = GpuIndex();")
@@ -126,8 +122,7 @@ def run_generated_swizzle_tests(compiler: pathlib.Path, root: pathlib.Path) -> N
             kernels.append("    const f16x2u pair = f16x2u(v.zy);")
             store("VectorHalf(packed)", [1, 2, 3, 4])
             store("VectorHalf(pair)", [3, 2, 0, 0])
-            store_converted(("raw.x == cast<u16>(0x4500u)", "packed[index] == cast<u16>(0x4000u)",
-                             "pair.x == cast<u16>(0x4200u)", "index"), [1, 1, 1, 1])
+            store_converted(("raw.x == cast<u16>(0x4500u)", "packed[index] == cast<u16>(0x4000u)", "pair.x == cast<u16>(0x4200u)", "index"), [1, 1, 1, 1])
             kernels.append("    f16 scalar = 1.0h;")
             kernels.append("    const f16 first = scalar++;")
             kernels.append("    const f16 second = ++scalar;")
@@ -151,8 +146,7 @@ def run_generated_swizzle_tests(compiler: pathlib.Path, root: pathlib.Path) -> N
     if slangi.read_text(encoding="utf-8").count("all(v.xy)") != len(vectors):
         raise AssertionError("All(v.xy) must ignore inactive register lanes in every precision")
     for precision, *_ in vectors:
-        compile_slang_spirv(compiler, slangi, "compute", f"Swizzle{precision}",
-                            emit_directly=True, extra_args=("-warnings-as-errors", "all"))
+        compile_slang_spirv(compiler, slangi, "compute", f"Swizzle{precision}", emit_directly=True, extra_args=("-warnings-as-errors", "all"))
     bindings = root / "bindings.adhd"
     bindings.write_text(
         "[gpu_kernel(1)] void BindType<Params>(const Params p, mut GpuSpan<Params> dst){ dst[0u] = p + Params(1u); }\n"
@@ -164,8 +158,7 @@ def run_generated_swizzle_tests(compiler: pathlib.Path, root: pathlib.Path) -> N
         "}\n",
         encoding="utf-8",
     )
-    run_adhd_compiler(compiler, ["--input", bindings, "--output", root, "--namespace", "NWB::Bindings"],
-                      cwd=root, expect_ok=True, context="source names shared with generated bindings")
+    run_adhd_compiler(compiler, ["--input", bindings, "--output", root, "--namespace", "NWB::Bindings"], cwd=root, expect_ok=True, context="source names shared with generated bindings")
     shader = root / "bindings.adhd.slangi"
     bound = re.findall(r"void (BindType__u32__\w+)\(", shader.read_text(encoding="utf-8"))
     if len(bound) != 1:
@@ -186,11 +179,9 @@ def run_generated_swizzle_tests(compiler: pathlib.Path, root: pathlib.Path) -> N
         + "\n".join(checks) + "\n}\n",
         encoding="utf-8",
     )
-    compile_and_run_cxx([driver, root / "swizzles.adhd.cpp", root / "bindings.adhd.cpp"], root, root / "swizzles.exe",
-                        cwd=root, label="generated swizzle CPU references")
+    compile_and_run_cxx([driver, root / "swizzles.adhd.cpp", root / "bindings.adhd.cpp"], root, root / "swizzles.exe", cwd=root, label="generated swizzle CPU references")
     source.write_text("void Change(mut VectorHalf h){} void Wrong(mut VectorSingle v){ Change(v); }\n", encoding="utf-8")
-    result = run_adhd_compiler(compiler, ["--input", source, "--output", root], cwd=root,
-                               expect_ok=False, context="writable register conversion")
+    result = run_adhd_compiler(compiler, ["--input", source, "--output", root], cwd=root, expect_ok=False, context="writable register conversion")
     if "writable SIMD argument must match" not in result.stdout + result.stderr:
         raise AssertionError(f"missing writable SIMD mismatch diagnostic\n{result.stdout}\n{result.stderr}")
     for body in (
@@ -199,8 +190,7 @@ def run_generated_swizzle_tests(compiler: pathlib.Path, root: pathlib.Path) -> N
         "class Record{ public f32x3u p; } VectorSingle Read(const Record r){ return r.p; }",
     ):
         source.write_text(body + "\n", encoding="utf-8")
-        result = run_adhd_compiler(compiler, ["--input", source, "--output", root], cwd=root,
-                                   expect_ok=False, context=body)
+        result = run_adhd_compiler(compiler, ["--input", source, "--output", root], cwd=root, expect_ok=False, context=body)
         if "load SIMD storage with VectorSingle(value)" not in result.stdout + result.stderr:
             raise AssertionError(f"missing SIMD load diagnostic for {body}\n{result.stdout}\n{result.stderr}")
     for assignment, diagnostic in (
@@ -219,7 +209,6 @@ def run_generated_swizzle_tests(compiler: pathlib.Path, root: pathlib.Path) -> N
         ("u32 __adhd_countX = 1u", "reserved for compiler-generated names"),
     ):
         source.write_text("void Invalid(mut VectorSingle v){ " + assignment + "; }\n", encoding="utf-8")
-        result = run_adhd_compiler(compiler, ["--input", source, "--output", root], cwd=root,
-                                   expect_ok=False, context=assignment)
+        result = run_adhd_compiler(compiler, ["--input", source, "--output", root], cwd=root, expect_ok=False, context=assignment)
         if diagnostic not in result.stdout + result.stderr:
             raise AssertionError(f"missing diagnostic for {assignment}\n{result.stdout}\n{result.stderr}")

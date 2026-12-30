@@ -4,7 +4,6 @@
 
 #include "codegen_common.h"
 #include "slang/slang_type_emitter.h"
-
 #include "../sema/declaration_dependency_analyzer.h"
 #include "../sema/symbol_table.h"
 #include "../sema/type_utils.h"

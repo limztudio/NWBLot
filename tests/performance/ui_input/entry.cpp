@@ -3,6 +3,7 @@
 
 
 #include <tests/performance/ui_input/entry.adhd.h>
+
 #include <core/common/application_entry.h>
 
 

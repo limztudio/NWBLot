@@ -4,11 +4,12 @@
 
 #include <tests/common/capturing_logger.adhd>
 #include <tests/common/gtest_macros.adhd>
-#include <impl/assets_mesh/payload_types.adhd>
 #include <utilities/nwb_mesh/skin.adhd>
 #include <utilities/nwb_mesh/asset_writer_skeleton.adhd>
 #include <utilities/nwb_mesh/import_prompts.adhd>
 #include <utilities/nwb_mesh/mesh_refresh_parse.adhd>
+
+#include <impl/assets_mesh/payload_types.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

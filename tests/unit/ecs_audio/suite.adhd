@@ -5,6 +5,7 @@
 #include <tests/common/gtest_macros.adhd>
 #include <tests/common/capturing_logger.adhd>
 #include <tests/common/memory.adhd>
+
 #include <impl/ecs_audio/system.adhd>
 #include <impl/assets_audio/components.adhd>
 

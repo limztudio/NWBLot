@@ -5,9 +5,9 @@
 #pragma once
 
 
-#include <core/graphics/backend_selection/texture_contract_types.h>
-
 #include "texture_resource_detail.h"
+
+#include <core/graphics/backend_selection/texture_contract_types.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

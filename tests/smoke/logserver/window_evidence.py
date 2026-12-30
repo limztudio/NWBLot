@@ -56,8 +56,7 @@ class LoggerWindowEvidence:
             foreground_pid = ctypes.c_uint32()
             if foreground:
                 user32.GetWindowThreadProcessId(foreground, ctypes.byref(foreground_pid))
-            raise SmokeFailure(f"logger window is not foreground and active: fixture={handle:#x} pid={fixture_pid.value}, "
-                               f"foreground={foreground!r} pid={foreground_pid.value}, active={info.active!r}, focus={info.focus!r}")
+            raise SmokeFailure(f"logger window is not foreground and active: fixture={handle:#x} pid={fixture_pid.value}, " f"foreground={foreground!r} pid={foreground_pid.value}, active={info.active!r}, focus={info.focus!r}")
 
     @staticmethod
     def sample_idle_cpu(process, backend, handle):

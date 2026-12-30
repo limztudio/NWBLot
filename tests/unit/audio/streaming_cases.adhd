@@ -3,10 +3,10 @@
 
 
 #include "stream_support.adhd"
-
-#include <impl/audio/acoustics.adhd>
 #include <tests/common/audio_stream.adhd>
 #include <tests/common/gtest_macros.adhd>
+
+#include <impl/audio/acoustics.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

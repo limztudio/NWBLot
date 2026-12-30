@@ -5,14 +5,14 @@
 #pragma once
 
 
+#include "primitive_types.h"
+
 #include <functional>
 #include <compare>
 #include <memory>
 #include <iterator>
 #include <type_traits>
 #include <utility>
-
-#include "primitive_types.h"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

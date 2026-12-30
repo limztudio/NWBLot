@@ -7,11 +7,12 @@
 
 #include <engine_namespace.h>
 
+#include <tests/common/name_symbols.h>
+
 #include <global/name.h>
 #include <global/name_hash_text.h>
 #include <global/diagnostics.h>
 #include <global/not_null.h>
-#include <tests/common/name_symbols.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

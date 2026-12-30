@@ -154,8 +154,7 @@ class Bmp24Codec:
                 output.write(padding)
 
     @staticmethod
-    def compare_bmp_24_rgb(first_width, first_height, first_rgb, second_width, second_height, second_rgb, *, difference_path=None,
-            dimension_error="pixel-parity captures have different dimensions: {0}x{1} vs {2}x{3}"):
+    def compare_bmp_24_rgb(first_width, first_height, first_rgb, second_width, second_height, second_rgb, *, difference_path=None, dimension_error="pixel-parity captures have different dimensions: {0}x{1} vs {2}x{3}"):
         if (first_width, first_height) != (second_width, second_height):
             raise SmokeFailure(dimension_error.format(first_width, first_height, second_width, second_height))
 
@@ -179,8 +178,7 @@ class Bmp24Codec:
             Bmp24Codec.write_bmp_24_rgb(difference_path, first_width, first_height, bytes(difference_rgb))
 
         total_pixels = first_width * first_height
-        return PixelDiff(width=first_width, height=first_height, max_abs=max_abs, mean_abs=total_abs / len(first_rgb),
-            changed_pixels=changed_pixels, total_pixels=total_pixels)
+        return PixelDiff(width=first_width, height=first_height, max_abs=max_abs, mean_abs=total_abs / len(first_rgb), changed_pixels=changed_pixels, total_pixels=total_pixels)
 
 
 class NativePixelCodec:
@@ -203,8 +201,7 @@ class NativePixelCodec:
         raw = ctypes.string_at(image.data, raw_size)
         rows = []
 
-        if (image.bits_per_pixel in (24, 32) and (image.red_mask, image.green_mask, image.blue_mask) == (0xFF0000, 0xFF00, 0xFF)
-                and byte_order in (LIT_LITTLE, LIT_BIG) and image.width >= 0 and image.bytes_per_line >= image.width * bytes_per_pixel):
+        if (image.bits_per_pixel in (24, 32) and (image.red_mask, image.green_mask, image.blue_mask) == (0xFF0000, 0xFF00, 0xFF) and byte_order in (LIT_LITTLE, LIT_BIG) and image.width >= 0 and image.bytes_per_line >= image.width * bytes_per_pixel):
             red, green, blue = (2, 1, 0) if byte_order == LIT_LITTLE else (bytes_per_pixel - 3, bytes_per_pixel - 2, bytes_per_pixel - 1)
             for y in range(image.height):
                 row_base = y * image.bytes_per_line

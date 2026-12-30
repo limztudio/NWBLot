@@ -221,9 +221,7 @@ def prepare_caustic_assets(source_root, output_root):
     start, end, indices = read_array(text, "mesh.indices")
     selected, components = select_closed_triangles(positions, references, indices)
     newline = "\r\n" if "\r\n" in text else "\n"
-    replacement = "[" + newline + "".join(
-        "    [" + ", ".join(str(value) for value in row) + "]," + newline for row in selected
-    ) + "]"
+    replacement = "[" + newline + "".join("    [" + ", ".join(str(value) for value in row) + "]," + newline for row in selected) + "]"
     variant = (text[:start] + replacement + text[end:]).encode("utf-8")
     contents = {"characters/caustic_closed_body.nwb": variant}
     contents.update(generated_project_and_scene_files())

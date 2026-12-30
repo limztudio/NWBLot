@@ -6,7 +6,6 @@
 
 
 #include "properties.h"
-
 #include "../containers.h"
 #include "../text_trim_parse.h"
 

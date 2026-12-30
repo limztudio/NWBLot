@@ -76,16 +76,29 @@ class SkinnedCausticTransitionImageEvidence:
         comparisons = {LIT_CURRENT_VS_LAGGED: [], LIT_REPEATED_STATES: [], LIT_CSG_SIGNAL: [], LIT_MOTION_SIGNAL: [], LIT_PHOTON_SIGNAL: []}
         for sample in range(SAMPLE_COUNT):
             for region in REGIONS:
-                comparisons[LIT_CURRENT_VS_LAGGED].append({LIT_SAMPLE: sample, LIT_REGION: region, **SkinnedCausticTransitionImageEvidence.require_match(series[LIT_CURRENT][sample][region], series[LIT_LAGGED][sample][region], f"current/lagged sample {sample} {region}")})
+                comparisons[LIT_CURRENT_VS_LAGGED].append({LIT_SAMPLE: sample, LIT_REGION: region, **SkinnedCausticTransitionImageEvidence.require_match(
+                    series[LIT_CURRENT][sample][region],
+                    series[LIT_LAGGED][sample][region],
+                    f"current/lagged sample {sample} {region}"
+                )})
             if sample < 2:
                 comparisons[LIT_PHOTON_SIGNAL].append({LIT_SAMPLE: sample, **SkinnedCausticTransitionImageEvidence.require_signal(series[LIT_CURRENT][sample][LIT_GROUND], series[LIT_NO_PHOTONS][sample][LIT_GROUND], SIGNAL_LIMITS["photon_changed_pixels"], "hardware photons on ordinary ground",
                         SIGNAL_LIMITS["photon_mean_channel_error"])})
         for variant in (LIT_CURRENT, LIT_LAGGED):
             for sample in range(4):
                 for region in REGIONS:
-                    comparisons[LIT_REPEATED_STATES].append({LIT_VARIANT: variant, LIT_SAMPLE: sample, LIT_REGION: region, **SkinnedCausticTransitionImageEvidence.require_match(series[variant][sample][region], series[variant][sample + 4][region], f"{variant} repeated ordinary/CSG pose {sample} {region}")})
+                    comparisons[LIT_REPEATED_STATES].append({LIT_VARIANT: variant, LIT_SAMPLE: sample, LIT_REGION: region, **SkinnedCausticTransitionImageEvidence.require_match(
+                        series[variant][sample][region],
+                        series[variant][sample + 4][region],
+                        f"{variant} repeated ordinary/CSG pose {sample} {region}"
+                    )})
             for sample in range(2):
                 comparisons[LIT_CSG_SIGNAL].append({LIT_VARIANT: variant, LIT_SAMPLE: sample, **SkinnedCausticTransitionImageEvidence.require_signal(series[variant][sample][LIT_RECEIVER], series[variant][sample + 2][LIT_RECEIVER],
                         SIGNAL_LIMITS["csg_changed_pixels"], "active cutter on the live skinned receiver")})
-            comparisons[LIT_MOTION_SIGNAL].append({LIT_VARIANT: variant, **SkinnedCausticTransitionImageEvidence.require_signal(series[variant][0][LIT_RECEIVER], series[variant][1][LIT_RECEIVER], SIGNAL_LIMITS["motion_changed_pixels"], "live joint pose motion")})
+            comparisons[LIT_MOTION_SIGNAL].append({LIT_VARIANT: variant, **SkinnedCausticTransitionImageEvidence.require_signal(
+                series[variant][0][LIT_RECEIVER],
+                series[variant][1][LIT_RECEIVER],
+                SIGNAL_LIMITS["motion_changed_pixels"],
+                "live joint pose motion"
+            )})
         return comparisons

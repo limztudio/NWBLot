@@ -2,12 +2,13 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/refraction/types.adhd>
-#include <impl/ecs_render/module.adhd>
 #include <loader/runtime_constants.adhd>
 #include "refraction_gallery_scene.adhd"
 #include "../scenes/scene_settings.adhd"
 #include <tests/common/smoke_environment.adhd>
+
+#include <impl/ecs_render/refraction/types.adhd>
+#include <impl/ecs_render/module.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

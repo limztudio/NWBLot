@@ -2,9 +2,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_ui/toolkit/text/layout.adhd>
 #include <tests/common/gtest_macros.adhd>
 #include <tests/unit/ui/ui_fixture_paint_and_text_visible.adhd>
+
+#include <impl/ecs_ui/toolkit/text/layout.adhd>
 #include <impl/ecs_ui/toolkit/text/glyph_visibility.adhd>
 #include <impl/ecs_ui/toolkit/widgets/label.adhd>
 

@@ -7,6 +7,7 @@
 #include "const_eval.h"
 
 #include <core/metascript/adhd/ast/operator_semantics.h>
+
 #include <global/numeric_text.h>
 
 

@@ -14,6 +14,12 @@
 #include "limit.h"
 #include "type.h"
 #include "simd/memory.h"
+#include "compressed_pair.h"
+#include "fixed_vector.h"
+#include "basic_string.h"
+#include "container/adaptor.h"
+#include "name.h"
+#include "sync.h"
 
 #include <functional>
 #include <tuple>
@@ -25,21 +31,12 @@
 #include <deque>
 #include <queue>
 #include <memory>
-
 #include <tbb/concurrent_unordered_set.h>
 #include <tbb/concurrent_unordered_map.h>
 #include <tbb/concurrent_vector.h>
 #include <tbb/concurrent_queue.h>
-
 #include <robin_set.h>
 #include <robin_map.h>
-
-#include "compressed_pair.h"
-#include "fixed_vector.h"
-#include "basic_string.h"
-#include "container/adaptor.h"
-#include "name.h"
-#include "sync.h"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

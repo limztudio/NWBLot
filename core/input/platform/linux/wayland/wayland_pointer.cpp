@@ -11,7 +11,9 @@
 #if defined(FOUNDATION_PLATFORM_LINUX) && defined(NWB_WITH_WAYLAND)
 
 #include <core/common/log.h>
+
 #include <global/simd/vector_arithmetic.h>
+
 #include <linux/input-event-codes.h>
 
 

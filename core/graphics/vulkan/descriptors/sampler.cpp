@@ -5,7 +5,6 @@
 #include "backend_sampler.h"
 
 #include <core/graphics/vulkan/backend.h>
-
 #include <core/common/log.h>
 
 #include <global/simd/vector.h>

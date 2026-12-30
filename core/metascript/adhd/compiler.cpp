@@ -3,7 +3,6 @@
 
 
 #include "compiler.h"
-
 #include "cache_utils.h"
 #include "clang/cpp_extern_trait_resolver.h"
 #include "clang/cpp_header_importer.h"

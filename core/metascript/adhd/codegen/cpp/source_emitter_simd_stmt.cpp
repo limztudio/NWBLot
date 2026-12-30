@@ -3,14 +3,13 @@
 
 
 #include "source_emitter.h"
-
-#include <core/metascript/adhd/ast/operator_semantics.h>
-#include <core/metascript/adhd/ast/builtin_type_semantics.h>
-
 #include "simd_binary_emitter.h"
 #include "simd_expression_analysis.h"
 #include "simd_storage_emitter.h"
 #include "simd_constructor_emitter.h"
+
+#include <core/metascript/adhd/ast/operator_semantics.h>
+#include <core/metascript/adhd/ast/builtin_type_semantics.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

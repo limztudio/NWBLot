@@ -3,7 +3,6 @@
 
 
 #include "type_checker.h"
-
 #include "type_comparator.h"
 #include "type_layout_analyzer.h"
 

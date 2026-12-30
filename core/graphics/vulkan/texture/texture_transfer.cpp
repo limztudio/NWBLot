@@ -4,11 +4,11 @@
 
 #include "texture_image_policy.h"
 #include "texture_shape_policy.h"
-#include <core/graphics/vulkan/backend.h>
-#include <core/graphics/vulkan/arena_names.h>
 #include "texture_copy_contract.h"
 #include "texture_resource_detail.h"
 
+#include <core/graphics/vulkan/backend.h>
+#include <core/graphics/vulkan/arena_names.h>
 #include <core/graphics/rhi/texture_upload_layout.h>
 
 

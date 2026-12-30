@@ -3,7 +3,6 @@
 
 
 #include "const_eval.h"
-
 #include "type_utils.h"
 
 #include <core/metascript/adhd/ast/builtin_type_semantics.h>

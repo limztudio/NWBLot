@@ -2,13 +2,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <core/metascript/adhd/ast/builtin_type_semantics.h>
-
 #include "type_checker.h"
 #include "callable_argument_checker.h"
 #include "callable_template_deduction.h"
 #include "const_eval.h"
-
 #include "borrow_lifetime_analyzer.h"
 #include "gpu_partition_analyzer.h"
 #include "lambda_capture_analyzer.h"
@@ -17,6 +14,8 @@
 #include "type_resolver.h"
 #include "type_substitution.h"
 #include "../material_metadata.h"
+
+#include <core/metascript/adhd/ast/builtin_type_semantics.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

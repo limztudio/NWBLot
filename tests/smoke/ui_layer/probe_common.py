@@ -60,8 +60,7 @@ def ink_coverage(observed, background, foreground):
     return coverage, residual, expected
 
 
-def snapshot_from_patterns(text, state_pattern, display_pattern, skin_pattern, geometry_pattern, fields, required_rectangles, *, fixture, bit_fields=(),
-        non_negative_extents=False, max_value=None, max_bit=None, bit_validator=None):
+def snapshot_from_patterns(text, state_pattern, display_pattern, skin_pattern, geometry_pattern, fields, required_rectangles, *, fixture, bit_fields=(), non_negative_extents=False, max_value=None, max_bit=None, bit_validator=None):
     states, displays, skins = list(state_pattern.finditer(text)), list(display_pattern.finditer(text)), list(skin_pattern.finditer(text))
     if not states or not displays or not skins:
         return None
@@ -84,8 +83,7 @@ def snapshot_from_patterns(text, state_pattern, display_pattern, skin_pattern, g
         raise SmokeFailure(f"{fixture} fixture exceeds its displayed marker schema")
     if bit_validator is not None and not all(bit_validator(value) for value in bits):
         raise SmokeFailure(f"{fixture} fixture reported a nonfinite typed value")
-    return {"sequence": sequence, "skin": skins[-1][1], "values": values, **({"bits": bits} if bit_fields else {}), **dict(zip(fields, values)), **dict(zip(bit_fields, bits)),
-        "logical_extent": display[:2], "scale": display[2:], "rectangles": rectangles}
+    return {"sequence": sequence, "skin": skins[-1][1], "values": values, **({"bits": bits} if bit_fields else {}), **dict(zip(fields, values)), **dict(zip(bit_fields, bits)), "logical_extent": display[:2], "scale": display[2:], "rectangles": rectangles}
 
 
 class FrameProbeRecorder:

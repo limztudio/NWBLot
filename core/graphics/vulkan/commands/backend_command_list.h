@@ -6,6 +6,7 @@
 
 
 #include "backend_command_tracking.h"
+
 #include <core/graphics/vulkan/descriptors/backend_descriptor_heap.h>
 #include <core/graphics/vulkan/memory/native_resource_provenance.h>
 #include <core/graphics/vulkan/pipeline/backend_pipeline_state.h>

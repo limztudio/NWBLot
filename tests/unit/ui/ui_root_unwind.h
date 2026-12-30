@@ -5,10 +5,11 @@
 #pragma once
 
 
-#include <impl/ecs_ui/toolkit/input/context_staging.adhd.h>
-#include <impl/ecs_ui/toolkit/widgets/edit_box_snapshot_builder.adhd.h>
 #include <tests/common/gtest_sdk.h>
 #include <tests/common/memory_sdk.h>
+
+#include <impl/ecs_ui/toolkit/input/context_staging.adhd.h>
+#include <impl/ecs_ui/toolkit/widgets/edit_box_snapshot_builder.adhd.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

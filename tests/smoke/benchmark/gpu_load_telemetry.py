@@ -76,8 +76,7 @@ class PdhEngineQuery:
             return status, []
         self._require(status, "read engine samples")
         items = ctypes.cast(storage, ctypes.POINTER(self.item_type))
-        return 0, [{"instance": items[index].name, "status": items[index].counter.status,
-            "value": items[index].counter.value.double_value if items[index].counter.status in VALID_STATUSES else None} for index in range(count.value)]
+        return 0, [{"instance": items[index].name, "status": items[index].counter.status, "value": items[index].counter.value.double_value if items[index].counter.status in VALID_STATUSES else None} for index in range(count.value)]
 
     def close(self):
         if self.query:
@@ -102,8 +101,7 @@ class WindowsGpuTelemetry:
                 while not self.stopped.is_set():
                     begin = time.monotonic()
                     status, instances = self.query.collect()
-                    sample = {"monotonic_seconds": begin, "utc": datetime.now(timezone.utc).isoformat(), "fixture_pid": self.fixture_pid,
-                        "query_status": status, "counter_instances": instances, **GpuLoadAnalysis.reduce_instances(instances, self.fixture_pid)}
+                    sample = {"monotonic_seconds": begin, "utc": datetime.now(timezone.utc).isoformat(), "fixture_pid": self.fixture_pid, "query_status": status, "counter_instances": instances, **GpuLoadAnalysis.reduce_instances(instances, self.fixture_pid)}
                     self.samples.append(sample)
                     stream.write(json.dumps(sample, allow_nan=False) + "\n")
                     stream.flush()

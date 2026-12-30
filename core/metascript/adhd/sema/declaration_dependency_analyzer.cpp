@@ -3,7 +3,6 @@
 
 
 #include "declaration_dependency_analyzer.h"
-
 #include "concrete_type_analyzer.h"
 
 #include <global/algorithm.h>

@@ -337,8 +337,7 @@ def run_material_host_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.Path) 
             + f"return GpuLoadMaterial<ProbeMaterial>({arguments}); }}\n",
             encoding="utf-8",
         )
-        checked = run_adhd_compiler(compiler, ["--input", probe, "--output", shaders_out, "--namespace", "NWB"],
-                                    cwd=out_dir, expect_ok=not diagnostic, context=case)
+        checked = run_adhd_compiler(compiler, ["--input", probe, "--output", shaders_out, "--namespace", "NWB"], cwd=out_dir, expect_ok=not diagnostic, context=case)
         if diagnostic and diagnostic not in checked.stdout + checked.stderr:
             raise AssertionError(f"{case} expected {diagnostic!r}:\n{checked.stdout}\n{checked.stderr}")
 
@@ -449,7 +448,11 @@ def run_interface_dispatch_and_instantiation_e2e_cli_tests(compiler: pathlib.Pat
     disp_out = out_root / "disp_out"
     disp_out.mkdir(parents=True, exist_ok=True)
     disp_depfile = interface_root / "disp_kernel.d"
-    disp_res = run_adhd_compiler(compiler, ['--input', str(disp_shader), '--output', str(disp_out), '--include-dir', str(src_root), '--depfile', str(disp_depfile), '--interface-dispatch', f'IWaveC1Op=1:Impl@{mod_a.as_posix()}', '--interface-dispatch', f'IWaveC1Op=2:Impl@{mod_b.as_posix()}'], cwd=interface_root)
+    disp_res = run_adhd_compiler(
+        compiler,
+        ['--input', str(disp_shader), '--output', str(disp_out), '--include-dir', str(src_root), '--depfile', str(disp_depfile), '--interface-dispatch', f'IWaveC1Op=1:Impl@{mod_a.as_posix()}', '--interface-dispatch', f'IWaveC1Op=2:Impl@{mod_b.as_posix()}'],
+        cwd=interface_root
+    )
     if disp_res.returncode != 0:
         raise AssertionError(f"wave_c1 multi-module --interface-dispatch compile failed:\n{disp_res.stdout}\n{disp_res.stderr}")
     disp_dep_text = disp_depfile.read_text(encoding="utf-8", errors="replace")
@@ -513,7 +516,11 @@ def run_interface_dispatch_and_instantiation_e2e_cli_tests(compiler: pathlib.Pat
     )
     prog_out = out_root / "prog_out"
     prog_out.mkdir(parents=True, exist_ok=True)
-    prog_res = run_adhd_compiler(compiler, ['--input', str(prog_pipe), '--output', str(prog_out), '--include-dir', str(src_root), '--gpu-instantiate', f'CliProgPipe<CliProgProvider>@{prog_provider.as_posix()}=impl/wc1/custom_cli_prog', '--emit-only-programmatic-gpu'], cwd=interface_root)
+    prog_res = run_adhd_compiler(
+        compiler,
+        ['--input', str(prog_pipe), '--output', str(prog_out), '--include-dir', str(src_root), '--gpu-instantiate', f'CliProgPipe<CliProgProvider>@{prog_provider.as_posix()}=impl/wc1/custom_cli_prog', '--emit-only-programmatic-gpu'],
+        cwd=interface_root
+    )
     if prog_res.returncode != 0:
         raise AssertionError(f"wave_c1 programmatic --gpu-instantiate compile failed:\n{prog_res.stdout}\n{prog_res.stderr}")
     prog_hdr = (prog_out / "prog_pipe.adhd.h").read_text(encoding="utf-8")

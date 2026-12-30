@@ -2,15 +2,15 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "vulkan_device_feature_setup.h"
+#include "device_detail.h"
+
 #include <core/graphics/vulkan/backend.h>
 #include <core/graphics/vulkan/queue/physical_queue_registrar.h>
 #include <core/graphics/vulkan/diagnostics/amd_breadcrumb_ring.h>
 #include <core/graphics/vulkan/arena_names.h>
-#include "vulkan_device_feature_setup.h"
-#include "device_detail.h"
 #include <core/graphics/vulkan/queue/physical_queue_registration_policy.h>
 #include <core/graphics/vulkan/descriptors/resource_bindings_detail.h>
-
 #include <core/common/log.h>
 
 #include <global/exception.h>

@@ -2,13 +2,17 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_ui/paint_context.adhd>
 #include <tests/common/gtest_macros.adhd>
 #include <tests/unit/ecs_ui/ecs_ui_test_fixtures.adhd>
+
+#include <impl/ecs_ui/paint_context.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+#include <tests/common/ecs_test_world.adhd>
+#include <tests/common/value_storage.adhd>
 
 #include <impl/assets_ui_skin/asset.adhd>
 #include <impl/ecs_ui/components.adhd>
@@ -18,8 +22,6 @@
 #include <impl/ecs_ui/text_edit_session.adhd>
 #include <impl/ecs_ui/toolkit/context.adhd>
 #include <impl/ecs_ui/toolkit/gpu/renderer.adhd>
-#include <tests/common/ecs_test_world.adhd>
-#include <tests/common/value_storage.adhd>
 
 
 const AssetRef<UiSkin> s_DefaultUiSkinRef = AssetRef<UiSkin>("engine/ui/skins/default/atlas");

@@ -8,7 +8,6 @@
 #include "impl/ecs_render/deferred/bindless_resources.adhd"
 #include "impl/ecs_render/raytrace/material_context_slots_types.adhd"
 #include "impl/ecs_render/bvh/bindless_heap_rt.adhd"
-
 #include "gi_trace_bindless.adhd"
 
 #ifndef NWB_GI_CSG_STREAM

@@ -6,7 +6,6 @@
 
 
 #include "vector_access.h"
-
 #include "../bit.h"
 #include "../hash_utils.h"
 

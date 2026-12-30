@@ -2,10 +2,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/assets_scene/cook/volume_entry.adhd>
 #include <tests/common/capturing_logger.adhd>
 #include <tests/common/gtest_macros.adhd>
 #include <tests/common/test_context.adhd>
+
+#include <impl/assets_scene/cook/volume_entry.adhd>
 
 
 [cpp_header("<tests/unit/scene/cook_test_paths.h>"), cpp_name("::NWB::Tests::SceneCookPaths::RepoRoot")]

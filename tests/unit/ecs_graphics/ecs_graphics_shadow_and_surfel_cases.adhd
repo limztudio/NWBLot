@@ -2,14 +2,16 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/gi/surfel/surfel_binding_slots.adhd>
-#include <impl/ecs_render/gi/surfel/surfel_coverage.adhd>
-#include <impl/ecs_render/gi/surfel/surfel_hash.adhd>
-#include <impl/ecs_render/gi/surfel/surfel_spawn_policy.adhd>
 #include <tests/common/gtest_macros.adhd>
 #include <tests/common/gpu_task_test_helpers.adhd>
 #include <tests/common/memory.adhd>
 #include <tests/common/value_storage.adhd>
+#include <tests/unit/ecs_graphics/suite.adhd>
+
+#include <impl/ecs_render/gi/surfel/surfel_binding_slots.adhd>
+#include <impl/ecs_render/gi/surfel/surfel_coverage.adhd>
+#include <impl/ecs_render/gi/surfel/surfel_hash.adhd>
+#include <impl/ecs_render/gi/surfel/surfel_spawn_policy.adhd>
 #include <impl/ecs_render/deferred/deferred_frame_targets.adhd>
 #include <impl/ecs_render/gi/lifecycle_types.adhd>
 #include <impl/ecs_render/gi/quality_settings.adhd>
@@ -24,7 +26,6 @@
 #include <impl/ecs_render/shadow/soft_shadow_resolve_dispatch_builder.adhd>
 #include <impl/ecs_render/shadow/soft_shadow_wavelet.adhd>
 #include <impl/ecs_render/shadow/types.adhd>
-#include <tests/unit/ecs_graphics/suite.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

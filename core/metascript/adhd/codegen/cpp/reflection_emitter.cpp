@@ -3,7 +3,6 @@
 
 
 #include "reflection_emitter.h"
-
 #include "binary_serialization_emitter.h"
 #include "nwb_reflection_emitter.h"
 

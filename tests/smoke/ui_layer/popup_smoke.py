@@ -110,8 +110,7 @@ class PopupRun(UiFixtureRunBase):
 
 
 def run(args):
-    return run_ui_fixture(args, fixture="POPUP", display_marker="UiPopupSmoke: display", driver_type=PopupRun, log_name="popup.log", label="UI popup",
-        window_label="popup", process_label="popup")
+    return run_ui_fixture(args, fixture="POPUP", display_marker="UiPopupSmoke: display", driver_type=PopupRun, log_name="popup.log", label="UI popup", window_label="popup", process_label="popup")
 
 
 def main(argv):

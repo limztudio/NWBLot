@@ -53,8 +53,7 @@ class RefractionQueryEvidence:
         captures = re.findall(r"^FramebufferCapture: graphics source frame (\d+)$", text, re.MULTILINE)
         if len(captures) != 1 or int(captures[0]) <= metadata["graphics_frame"]:
             raise SmokeFailure("diagnostic framebuffer source must follow the completed statistics source")
-        if any(line.startswith(("RefractionQueryCounter:", "RefractionQueryDiagnostics:")) and not (
-                HEADER.fullmatch(line) or COUNTER.fullmatch(line) or COMPLETE.fullmatch(line)) for line in text.splitlines()):
+        if any(line.startswith(("RefractionQueryCounter:", "RefractionQueryDiagnostics:")) and not (HEADER.fullmatch(line) or COUNTER.fullmatch(line) or COMPLETE.fullmatch(line)) for line in text.splitlines()):
             raise SmokeFailure("malformed query statistics record")
         return {"metadata": metadata, "counters": counters, "capture_graphics_frame": int(captures[0])}
 

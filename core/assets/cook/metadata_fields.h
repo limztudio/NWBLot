@@ -6,7 +6,6 @@
 
 
 #include <core/assets/paths.h>
-
 #include <core/metascript/parser.h>
 
 #include <global/numeric_text.h>

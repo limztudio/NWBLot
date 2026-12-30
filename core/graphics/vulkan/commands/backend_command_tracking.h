@@ -5,13 +5,12 @@
 #pragma once
 
 
+#include "command_buffer_resource_references.h"
+
 #include <core/graphics/vulkan/module.h>
 #include <core/graphics/vulkan/backend_forward.h>
 #include <core/graphics/vulkan/context/backend_core_context.h>
-
 #include <core/task/cpu/scheduler.h>
-
-#include "command_buffer_resource_references.h"
 #include <core/graphics/vulkan/queries/timer_query_claim_journal.h>
 #include <core/graphics/vulkan/raytracing/accel_struct_build_journal.h>
 #include <core/graphics/vulkan/memory/heap_binding_contract.h>

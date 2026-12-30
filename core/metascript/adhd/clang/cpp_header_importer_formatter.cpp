@@ -3,7 +3,6 @@
 
 
 #include "cpp_header_importer_internal.h"
-
 #include "../ast/ast_extern_format.h"
 
 

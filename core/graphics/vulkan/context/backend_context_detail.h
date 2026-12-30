@@ -6,10 +6,10 @@
 
 
 #include "backend_context.h"
+
 #include <core/graphics/vulkan/arena_names.h>
 #include <core/graphics/vulkan/diagnostics/aftermath.h>
 #include <core/graphics/vulkan/presentation/swap_chain_presentation.h>
-
 #include <core/common/log.h>
 
 #include <global/text_utils.h>

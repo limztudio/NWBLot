@@ -3,10 +3,9 @@
 
 
 #include "persistent_state_tracker.h"
-
-#include <core/task/gpu/compiler/compiler_internal.h>
 #include "task_graph.h"
 
+#include <core/task/gpu/compiler/compiler_internal.h>
 #include <core/graphics/backend_selection/backend.h>
 #include <core/graphics/backend_selection/resource_validation.h>
 

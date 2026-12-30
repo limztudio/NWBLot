@@ -5,7 +5,6 @@
 #include "type_utils.h"
 #include "builtin_type_tables.h"
 #include "builtin_function_tables.h"
-
 #include "../cache_utils.h"
 #include "../clang/cpp_extern_trait_resolver.h"
 

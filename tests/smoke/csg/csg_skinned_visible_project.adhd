@@ -3,11 +3,12 @@
 
 
 #include <loader/runtime_constants.adhd>
-#include <impl/ecs_scene/module.adhd>
 #include "csg_smoke_helpers.adhd"
 #include "../scenes/smoke_scene_helpers.adhd"
 #include "../scenes/smoke_project_helpers.adhd"
 #include "../scenes/smoke_skinned_scene_helpers.adhd"
+
+#include <impl/ecs_scene/module.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

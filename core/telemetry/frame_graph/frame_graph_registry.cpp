@@ -6,7 +6,6 @@
 
 #include <core/telemetry/session.h>
 #include <core/telemetry/arena_names.h>
-
 #include <core/alloc/scratch.h>
 
 #include <global/scope_exit.h>

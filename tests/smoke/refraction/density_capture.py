@@ -41,8 +41,7 @@ def validate_extent_evidence(text, target, initial_client):
         raise SmokeFailure(f"density framebuffer did not finish at requested extent {target}: runtime extents={extents}")
     if ready < matches[-1].end():
         raise SmokeFailure("density readback completed before the final target framebuffer was confirmed")
-    return {"initial_client_extent": list(initial_client), "confirmed_client_extent": list(target), "runtime_framebuffer_extents": [list(extent) for extent in extents],
-        "client_resize_requested": initial_client != target, "capture_protocol": CAPTURE_PROTOCOL}
+    return {"initial_client_extent": list(initial_client), "confirmed_client_extent": list(target), "runtime_framebuffer_extents": [list(extent) for extent in extents], "client_resize_requested": initial_client != target, "capture_protocol": CAPTURE_PROTOCOL}
 
 
 def launch_density_capture(args, cell, output, log_path, environment):

@@ -4,7 +4,6 @@
 
 #include "slang_extern_resolver.h"
 #include "slang_type_mapper.h"
-
 #include "../ast/keyword_semantics.h"
 #include "../cache_utils.h"
 #include "../sema/symbol_table.h"

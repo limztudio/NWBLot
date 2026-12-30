@@ -4,7 +4,6 @@
 
 #include "slang_header_importer.h"
 #include "slang_type_mapper.h"
-
 #include "../ast/ast_extern_format.h"
 #include "../ast/builtin_type_semantics.h"
 #include "../ast/keyword_semantics.h"

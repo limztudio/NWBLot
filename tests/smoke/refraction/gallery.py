@@ -132,8 +132,7 @@ def validate_frame(frame, case, variant):
 
 def capture(args, case, variant):
     output = args.output_directory / f"{case}_{variant}.bmp"
-    expect_logs = [f"RefractionSmokeProject: gallery case {case} created", "RefractionSmokeProject: shutdown",
-        "RefractionSmokeProject: refraction " + (LIT_DISABLED if variant in (LIT_GEOMETRY, LIT_DISABLED) else "enabled")]
+    expect_logs = [f"RefractionSmokeProject: gallery case {case} created", "RefractionSmokeProject: shutdown", "RefractionSmokeProject: refraction " + (LIT_DISABLED if variant in (LIT_GEOMETRY, LIT_DISABLED) else "enabled")]
     reject_logs = ()
     if variant == LIT_AUTOMATIC:
         expect_logs.append("AVBOIT refraction resolve: hardware" if args.require_hardware else LIT_AVBOIT_REFRACTION_RESOLVE)
@@ -141,8 +140,7 @@ def capture(args, case, variant):
         expect_logs.append("AVBOIT refraction resolve: screen-space")
     else:
         reject_logs = (LIT_AVBOIT_REFRACTION_RESOLVE,)
-    command = build_window_capture_command(args, output, frames=args.frames, log_output=output.with_suffix(".log"),
-        expect_logs=expect_logs, reject_logs=reject_logs)
+    command = build_window_capture_command(args, output, frames=args.frames, log_output=output.with_suffix(".log"), expect_logs=expect_logs, reject_logs=reject_logs)
     print(f"Capturing {case}/{variant} ({args.frames} frames)...", flush=True)
     environment = capture_environment(case, variant)
     library_directory = getattr(args, "logserver_library_directory", None)
@@ -150,8 +148,7 @@ def capture(args, case, variant):
         for variable in ("PATH", "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH"):
             previous = environment.get(variable, "")
             environment[variable] = str(library_directory) + (os.pathsep + previous if previous else "")
-    if run_window_capture_subprocess(command, env=environment, timeout=args.timeout, failure_message=f"{case}/{variant}: capture failed with exit {{code}}",
-            timeout_margin=LIT_CAPTURE_TIMEOUT_MARGIN_SECONDS) is None:
+    if run_window_capture_subprocess(command, env=environment, timeout=args.timeout, failure_message=f"{case}/{variant}: capture failed with exit {{code}}", timeout_margin=LIT_CAPTURE_TIMEOUT_MARGIN_SECONDS) is None:
         return None
     frame = Bmp24Codec.read_bmp_24_rows(output)
     validate_frame(frame, case, variant)

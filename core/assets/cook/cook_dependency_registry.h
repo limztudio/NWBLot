@@ -11,9 +11,9 @@
 #pragma once
 
 
-#include <core/assets/module.h>
 #include "cook_entry_registry.h"
 
+#include <core/assets/module.h>
 #include <core/alloc/scratch.h>
 #include <core/metascript/parser.h>
 

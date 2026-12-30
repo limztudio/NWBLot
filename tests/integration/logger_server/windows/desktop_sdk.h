@@ -6,10 +6,12 @@
 
 
 #include <engine_namespace.h>
+
 #include <logger/server/windows/list_window.h>
 
 #include <global/basic_string.h>
 #include <global/termination.h>
+
 #include <windows.h>
 
 

@@ -9,6 +9,7 @@
 
 
 #include "cook_metadata_internal.h"
+
 #include <core/assets/arena_names.h>
 
 #include <global/auto_registration.h>

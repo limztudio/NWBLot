@@ -2,14 +2,16 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/avboit/constants.adhd>
-#include <impl/ecs_render/shadow/light_space_constants.adhd>
-#include <impl/ecs_render/shadow/quality_settings.adhd>
-#include <impl/ecs_render/kernel/frame_graph_runtime_statistics.adhd>
 #include <tests/common/gtest_macros.adhd>
 #include <tests/common/value_storage.adhd>
 #include <tests/common/test_context.adhd>
 #include <tests/common/capturing_logger.adhd>
+#include <tests/unit/ecs_graphics/suite.adhd>
+
+#include <impl/ecs_render/avboit/constants.adhd>
+#include <impl/ecs_render/shadow/light_space_constants.adhd>
+#include <impl/ecs_render/shadow/quality_settings.adhd>
+#include <impl/ecs_render/kernel/frame_graph_runtime_statistics.adhd>
 #include <impl/assets_mesh/meshlet/ref_encoding.adhd>
 #include <impl/ecs_csg/module.adhd>
 #include <impl/ecs_mesh/skinning/skin_payload.adhd>
@@ -31,7 +33,6 @@
 #include <impl/ecs_render/shared/frame_types.adhd>
 #include <impl/ecs_scene/components.adhd>
 #include <impl/ecs_skeleton/components.adhd>
-#include <tests/unit/ecs_graphics/suite.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

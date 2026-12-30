@@ -5,17 +5,17 @@
 #pragma once
 
 
-#include <memory>
-#include <new>
-#include <optional>
-#include <tuple>
-#include <utility>
-
 #include <global/allocation_size.h>
 #include <global/assert.h>
 #include <global/limit.h>
 #include <global/type.h>
 #include <global/type_properties.h>
+
+#include <memory>
+#include <new>
+#include <optional>
+#include <tuple>
+#include <utility>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

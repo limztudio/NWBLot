@@ -132,8 +132,7 @@ def write_report(args, completed, evidence, metrics=None):
     })
     metadata = {"frame_source": "actual application framebuffer readback", "size": [960, 720], "presentation": {"exposure": 1, "reinhard_shoulder": 1}, "temporal": False, "spatial_filter": False,
         "captures": [asdict(spec) for spec in completed], "completed_frame_evidence": evidence, **hashes, "metrics": metrics, "limitations": LIMITATIONS}
-    items = [(spec.name, f"{spec.name} / {spec.queries} queries / ray budget {spec.ray_budget}", spec.name + LIT_BMP, spec.name + LIT_LOG,
-        "Completed-frame log", f"Actual {spec.name} framebuffer", None) for spec in completed]
+    items = [(spec.name, f"{spec.name} / {spec.queries} queries / ray budget {spec.ray_budget}", spec.name + LIT_BMP, spec.name + LIT_LOG, "Completed-frame log", f"Actual {spec.name} framebuffer", None) for spec in completed]
     style = "body{font:16px system-ui;background:#141922;color:#e7edf5;margin:28px}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(440px,1fr));gap:20px}article{padding:16px;background:#202937}img{display:block;width:100%;margin-top:12px}a{color:#8cf}pre{white-space:pre-wrap}"
     write_evidence_gallery_report(args.output_directory, manifest_name="reflection_optical_manifest.json", html_name="reflection_optical.html",
         metadata=metadata, title="Reflected optical transport", heading="Reflected optical transport - actual framebuffer captures",

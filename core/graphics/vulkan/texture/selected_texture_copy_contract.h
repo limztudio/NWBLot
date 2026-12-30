@@ -5,9 +5,9 @@
 #pragma once
 
 
-#include <core/graphics/backend_selection/texture_contract_types.h>
-
 #include "texture_copy_contract.h"
+
+#include <core/graphics/backend_selection/texture_contract_types.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

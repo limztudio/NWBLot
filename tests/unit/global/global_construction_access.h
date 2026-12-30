@@ -9,8 +9,10 @@
 
 #include <tests/common/memory_sdk.h>
 #include <tests/unit/global/global_construction_state.adhd.h>
-#include <global/arena_object.h>
+
 #include <core/alloc/module.h>
+
+#include <global/arena_object.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

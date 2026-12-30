@@ -3,7 +3,6 @@
 
 
 #include "arena_memory.h"
-
 #include "allocation_size.h"
 #include "sync.h"
 

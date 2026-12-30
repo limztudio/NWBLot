@@ -11,16 +11,16 @@
 #include <intrin.h>
 #endif
 
+#include "generic.h"
+#include "type.h"
+#include "atomic.h"
+#include "thread.h"
+
 #include <mutex>
 #include <shared_mutex>
 #include <condition_variable>
 #include <semaphore>
 #include <climits>
-
-#include "generic.h"
-#include "type.h"
-#include "atomic.h"
-#include "thread.h"
 
 #if defined(FOUNDATION_PLATFORM_WINDOWS)
 #include <windows.h>

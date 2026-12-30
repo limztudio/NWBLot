@@ -3,7 +3,6 @@
 
 
 #include "class_metadata.h"
-
 #include "parser/decl_parser.h"
 #include "../arena_names.h"
 #include "../preprocessor.h"

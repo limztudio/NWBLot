@@ -2,15 +2,16 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <tests/smoke/capture/image_rows.adhd>
+#include "avboit_probe_layout.adhd"
+#include "gpu_probe_resources.adhd"
+
 #include <impl/ecs_render/avboit/constants.adhd>
 #include <impl/ecs_render/avboit/integrate_cs.adhd>
 #include <impl/ecs_render/avboit/types.adhd>
 #include <impl/ecs_render/avboit/avboit_pass_and_geometry_reuse.adhd>
 #include <impl/subsystems/transparent.adhd>
 #include <impl/assets_scene/asset.adhd>
-#include <tests/smoke/capture/image_rows.adhd>
-#include "avboit_probe_layout.adhd"
-#include "gpu_probe_resources.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

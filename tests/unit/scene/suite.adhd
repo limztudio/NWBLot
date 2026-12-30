@@ -6,8 +6,13 @@
 #include <tests/common/ecs_test_world.adhd>
 #include <tests/common/gtest_macros.adhd>
 #include <CoolStuff/Testbed/logics/fly_camera_motion.adhd>
-#include <impl/ecs_scene/camera_types.adhd>
 #include <tests/unit/scene/name_cases.adhd>
+#include <tests/common/value_storage.adhd>
+#include <tests/unit/scene/subsystems/test_child_subsystem.adhd>
+#include <tests/unit/scene/subsystems/test_cycle_a_subsystem.adhd>
+#include <tests/unit/scene/subsystems/test_cycle_b_subsystem.adhd>
+
+#include <impl/ecs_scene/camera_types.adhd>
 #include <impl/assets_graphics/components.adhd>
 #include <impl/subsystems/renderer.adhd>
 #include <impl/subsystems/skinning.adhd>
@@ -21,10 +26,6 @@
 #include <impl/assets_ui_skin/types.adhd>
 #include <impl/ecs_scene/module.adhd>
 #include <impl/ecs_scene/logic_system.adhd>
-#include <tests/common/value_storage.adhd>
-#include <tests/unit/scene/subsystems/test_child_subsystem.adhd>
-#include <tests/unit/scene/subsystems/test_cycle_a_subsystem.adhd>
-#include <tests/unit/scene/subsystems/test_cycle_b_subsystem.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

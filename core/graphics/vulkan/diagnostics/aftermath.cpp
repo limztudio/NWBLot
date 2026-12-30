@@ -3,8 +3,8 @@
 
 
 #include "aftermath.h"
-#include <core/graphics/vulkan/arena_names.h>
 
+#include <core/graphics/vulkan/arena_names.h>
 #include <core/common/log.h>
 
 #if defined(NWB_WITH_AFTERMATH)

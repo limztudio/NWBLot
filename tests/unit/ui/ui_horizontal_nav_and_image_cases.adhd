@@ -8,10 +8,11 @@
 #include <tests/unit/ui/snapshot_fault_fixture.adhd>
 #include <tests/common/capturing_logger.adhd>
 #include <tests/common/memory.adhd>
+#include <tests/unit/ui/name_cases.adhd>
+
 #include <impl/ecs_ui/toolkit/gpu/image_resources.adhd>
 #include <impl/ecs_ui/toolkit/images/image_loader.adhd>
 #include <impl/ecs_ui/toolkit/widgets/image_style.adhd>
-#include <tests/unit/ui/name_cases.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -3,7 +3,6 @@
 
 
 #include "type_checker.h"
-
 #include "binary_expression_checker.h"
 #include "borrow_lifetime_analyzer.h"
 #include "concrete_type_analyzer.h"

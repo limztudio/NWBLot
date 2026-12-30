@@ -86,11 +86,9 @@ def capture(args, variant):
         else:
             skip_logs.append(LIT_NATURAL_SOFTWARE_SHADOW_ROUTE_SELECTED)
         expect_logs.append(LIT_HARDWARE_TRANSPARENT_SHADOW_DISPATCH_LOG)
-    command = build_window_capture_command(args, output, frames=360, log_output=log_path, expect_logs=expect_logs, reject_logs=reject_logs,
-        skip_logs=skip_logs, extra_args=extra_args, gpu_validation=args.gpu_validation)
+    command = build_window_capture_command(args, output, frames=360, log_output=log_path, expect_logs=expect_logs, reject_logs=reject_logs, skip_logs=skip_logs, extra_args=extra_args, gpu_validation=args.gpu_validation)
     print("Capturing combined caustic scene / " + variant + " at presentation360...", flush=True)
-    if run_window_capture_subprocess(command, env=capture_environment(variant, args.software_ray_tracing, args.caustic_photon_grid_divisor),
-            timeout=args.timeout, failure_message=variant + " combined capture failed: {code}") is None:
+    if run_window_capture_subprocess(command, env=capture_environment(variant, args.software_ray_tracing, args.caustic_photon_grid_divisor), timeout=args.timeout, failure_message=variant + " combined capture failed: {code}") is None:
         return None
     caustic_quality_smoke.verify_settings(log_path.read_text(encoding=LIT_UTF_8), args.caustic_photon_grid_divisor, producer_enabled=variant != LIT_CAUSTICS_DISABLED)
     frame = Bmp24Codec.read_bmp_24_rows(output)

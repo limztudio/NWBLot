@@ -3,7 +3,6 @@
 
 
 #include <core/graphics/vulkan/backend.h>
-
 #include <core/common/log.h>
 
 #include <global/scope_exit.h>

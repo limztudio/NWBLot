@@ -3,7 +3,6 @@
 
 
 #include "material_metadata.h"
-
 #include "ast/builtin_type_semantics.h"
 #include "ast/keyword_semantics.h"
 #include "parser/decl_parser.h"

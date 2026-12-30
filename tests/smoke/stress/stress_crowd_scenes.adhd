@@ -2,7 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_physics/system.adhd>
 #include "../csg/csg_smoke_helpers.adhd"
 #include "../transparency/avboit_timing_render_pass.adhd"
 #include <tests/common/timing/cpu_gpu_timing_probe.adhd>
@@ -12,6 +11,8 @@
 #include "stress_frame_graph_snapshot.adhd"
 #include "../scenes/scene_settings.adhd"
 #include <tests/common/smoke_environment.adhd>
+
+#include <impl/ecs_physics/system.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

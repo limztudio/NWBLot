@@ -49,7 +49,6 @@ public:
 };
 
 
-
 class CookInputSelector final{
 private:
     [[nodiscard]] static b8 IsDirectoryWithinRoots(const Path& directoryPath, Span<const ResolvedAssetRoot> assetRoots, ScratchArena& scratchArena);

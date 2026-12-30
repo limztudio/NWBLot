@@ -77,7 +77,6 @@ PhysicalQueueRegistrationPolicy::Result::Enum PhysicalQueueRegistrationPolicy::V
 }
 
 
-
 NWB_VULKAN_END
 
 

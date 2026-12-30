@@ -116,8 +116,6 @@ private:
     };
 
 
-
-
 public:
     struct AmdBreadcrumbWrite{
         VkBuffer buffer = VK_NULL_HANDLE;

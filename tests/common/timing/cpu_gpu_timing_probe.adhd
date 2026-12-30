@@ -53,8 +53,6 @@ class SmokeCpuGpuTimingProbe{
         this.m_enabled = requested;
         if(!this.m_enabled)
             return true;
-        // Preallocate for both domains. A faster scene can publish more
-        // observations within the same wall-clock measurement window.
         this.m_records.reserve(s_InitialTimingRecordCapacity);
         [essential] info("SmokeCpuGpuTimingProbe: enabled owner={} cpu=1 gpu=1 memory=0 diagnostic_only=1", this.m_owner);
         return true;

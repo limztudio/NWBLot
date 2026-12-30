@@ -37,7 +37,6 @@ FOUNDATION_INLINE SIMDVectorSingle Blend(const SIMDVectorSingle start, const SIM
 
 template<usize Frames>
 FOUNDATION_INLINE SIMDVectorSingle RampWeights(u32& remaining, const u32 frames)noexcept{
-    // Subtract in double precision so even long u32 ramps round only after the offset.
     const SIMDVectorDouble times = VectorDoubleSubtract(VectorDoubleReplicate(remaining), VectorDoubleSet(1.0, 2.0, 3.0, 4.0));
     remaining -= Min<u32>(remaining, Frames);
     return VectorDivide(VectorMax(ConvertVectorDoubleToSingle(times), VectorZero()), VectorReplicate(static_cast<f32>(frames)));
@@ -135,7 +134,6 @@ FOUNDATION_INLINE void MixSpan(AudioVoice& voice, const Span<const f32> source, 
     }
 }
 
-// Both a looping clip and a streaming ring can cross a physical boundary within one render range.
 template<usize Channels, b8 Spatial>
 void MixDirect(AudioVoice& voice, const Span<const f32> samples, const usize frames, usize cursor, Span<f32> output, AudioGainRamp envelope)noexcept{
     while(!output.empty()){
@@ -157,8 +155,6 @@ FOUNDATION_INLINE void MixDirect(AudioVoice& voice, const Span<const f32> sample
         MixDirect<2u, false>(voice, samples, frames, cursor, output, envelope);
 }
 
-// The span bound in resample keeps every step below the signed conversion limit.
-// Round the interpolated pitch to f32 before computing the fixed-point step.
 void PitchSteps(AudioVoice& voice, const Span<u64> steps)noexcept{
     const SIMDVectorDouble start = VectorDoubleReplicate(voice.startPitch);
     const SIMDVectorDouble target = VectorDoubleReplicate(voice.pitch);
@@ -444,8 +440,6 @@ u32 AudioVoice::resample(Span<f32> output, AudioGainRamp envelope, const Span<co
                 contiguous = Min<usize>(contiguous, (remaining + fraction) / s_FrameUnits);
         }
 
-        // Keep both interpolation taps inside one published region. Bound the
-        // last step as well, since an extreme pitch can span several loops.
         u32 count = 0u;
         if((!silent || !pitchRemaining) && contiguous > 1u && output.size() >= 4u && largestStep <= Limit<u64>::s_Max / (s_AudioBlockFrames + 1u)){
             const u64 available = (contiguous - 1u) * s_FrameUnits - fraction;
@@ -469,7 +463,6 @@ u32 AudioVoice::resample(Span<f32> output, AudioGainRamp envelope, const Span<co
                 increment = __hidden_audio_voice::ResampleSpan<false>(*this, input, destination, fraction, envelope);
         }
         else{
-            // An odd final frame, a large step or an interpolation across a wrap.
             const usize first = index * channels;
             SIMDVectorSingle stereo = VectorSet(source[first], source[first + channels - 1u], 0.0f, 0.0f);
             if(interpolate){

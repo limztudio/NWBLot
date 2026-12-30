@@ -96,8 +96,6 @@ struct AudioRuntime::Device{
     ~Device()noexcept{
         if(initialized){
             accepting.store(false, MemoryOrder::release);
-            // PulseAudio can remain asleep in its mainloop after the server disappears.
-            // The stop operation wakes that loop before uninitialization joins the device thread.
             if(handle.pContext->backend == ma_backend_pulseaudio && ma_device_is_started(&handle)){
                 const ma_result result = ma_device_stop(&handle);
                 if(result != MA_SUCCESS)
@@ -370,7 +368,6 @@ Expected<void, AudioError::Enum> AudioRuntime::openDevice(const Endpoint* const 
     if(ma_device_start(&candidate->handle) != MA_SUCCESS)
         return MakeUnexpected(AudioError::DeviceStartFailed);
 
-    // A candidate emits silence until the former device's last callback has returned.
     closeDevice();
     m_device = Move(candidate);
     m_consumed = m_stream.outputStats().consumedFrames;

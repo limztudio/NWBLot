@@ -1,1 +1,0 @@
-"""Global illumination quality checks."""

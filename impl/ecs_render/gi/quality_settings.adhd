@@ -162,7 +162,6 @@ NwbSurfelConstants BuildSurfelFrameConstants(
     params.poolCapacity = surfelPoolCapacity;
     params.frameIndex = surfelFrameIndex;
     params.updateDivisor = updateDivisor;
-    // Advance the pool partition only on trace frames, including for even intervals.
     params.traceIndex = surfelFrameIndex / settings.traceInterval;
     if(!surfelSeeded || surfelFrameIndex % settings.traceInterval == 0u)
         params.traceScheduled = 1u;

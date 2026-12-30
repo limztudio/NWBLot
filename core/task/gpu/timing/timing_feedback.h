@@ -213,7 +213,6 @@ public:
 };
 
 
-
 class GpuTaskTimingHistoryStore;
 
 class GpuTaskTimingHistorySnapshot final : NoCopy{

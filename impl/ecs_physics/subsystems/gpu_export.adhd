@@ -144,9 +144,6 @@ b8 TryResolveGpuResidentModelBodyOffset(
     if(!world.hasComponent<TransformComponent>(owner) || !world.hasComponent<TransformComponent>(entity))
         return false;
 
-    // ModelSystem emits a separate render entity. Its composed pose already
-    // includes the owner's scale and any joint attachment. Keep that offset
-    // relative to the rigid pose while the owner moves on the GPU.
     const TransformComponent root = world.getComponent<TransformComponent>(owner);
     const TransformComponent child = world.getComponent<TransformComponent>(entity);
     RelativeTransformValues(

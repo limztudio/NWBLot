@@ -1,1 +1,0 @@
-"""Logserver smoke test evidence."""

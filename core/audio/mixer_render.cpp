@@ -23,7 +23,6 @@ void AudioMixer::retire(const u32 index)noexcept{
     m_slots[index].gainAction = s_NoAction;
     m_timeline.stale = true;
     m_slots[index].snapshot.store({ AudioVoiceState::Stopped, frame }, MemoryOrder::release);
-    // The renderer is the sole writer. Publish the stopped slot before invalidating the producer's hint.
     m_retirements.store(m_retirements.load(MemoryOrder::relaxed) + 1u, MemoryOrder::release);
 }
 
@@ -238,8 +237,6 @@ b8 AudioMixer::outranks(const u16 a, const u16 b)const noexcept{
 }
 
 void AudioMixer::selectVoices()noexcept NWB_AUDIO_NONBLOCKING{
-    // A producer can cancel without queueing a command. Only cancellation of a
-    // selected voice can free a render slot before the next command or retirement.
     if(m_selectedCount != s_NoSlot){
         u32 i = 0u;
         while(i < m_selectedCount && !m_slots[m_selection[i]].cancelled.load(MemoryOrder::acquire))

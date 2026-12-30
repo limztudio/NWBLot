@@ -34,7 +34,6 @@ void LogDeferredBindlessSlotBufferRegisterFailed(){
 }
 
 
-
 Expected<void> DeferredBindlessDescriptorRegistrar::registerAll(){
     if(
         !this.registerLightingTargets().has_value()

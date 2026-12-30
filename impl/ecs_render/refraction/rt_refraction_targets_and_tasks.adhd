@@ -126,8 +126,6 @@ b8 RefractionTargetBuilder::ensureCsgBuffers(mut AvboitFrameTargets avboitTarget
     if(avboitTargets.csgRefractionBuffersValid())
         return true;
 
-    // The split hardware path can start after target creation. Keep its queues
-    // until the targets are retired so changing visibility never reallocates them.
     const auto layout = TryResolveAvboitTargetLayout(avboitTargets.fullWidth, avboitTargets.fullHeight, s_ShaderRefractionGroupSize);
     if(!layout.has_value())
         return false;

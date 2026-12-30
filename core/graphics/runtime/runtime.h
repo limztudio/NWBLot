@@ -58,8 +58,6 @@ private:
 #endif
 
 
-
-
 private:
     struct CpuTimingPhaseBatch;
 

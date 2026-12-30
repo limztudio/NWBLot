@@ -15,7 +15,6 @@ extern class AlignedProbeBytes{
 };
 
 
-
 [cpp_name("::SimdOptimizationBenchmark::MemoryProbe::Address")]
 extern usize ProbeAddress(const ReadAddress ptr);
 

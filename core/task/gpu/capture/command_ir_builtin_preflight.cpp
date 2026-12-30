@@ -427,7 +427,6 @@ GpuCommandIrReplayError::Enum GpuCommandIrBuiltinPreflight::ValidateWire(
 }
 
 
-
 NWB_CORE_END
 
 

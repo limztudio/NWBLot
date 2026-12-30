@@ -235,7 +235,6 @@ b8 GpuBufferStateFanIn::MergePermanent(
 }
 
 
-
 NWB_CORE_END
 
 

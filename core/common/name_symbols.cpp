@@ -153,7 +153,6 @@ private:
     }
 
 
-
 private:
     mutable Futex m_mutex;
     SymbolArena m_arena;

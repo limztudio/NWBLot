@@ -526,7 +526,6 @@ Expected<CompoundHullCookEntry> ParseCompoundHullCookMetadata(const Name virtual
     Vector<f32x4> vertices;
     Vector<u32> indices;
     VhacdParams vhacdParams;
-    // Offline cooking can resolve narrower gaps than the runtime decomposition grid.
     vhacdParams.voxelResolution = 64u;
     b8 hasAnyVhacdField = false;
 

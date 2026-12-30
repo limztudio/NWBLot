@@ -243,8 +243,6 @@ class ReflectionOpticalEvidence:
 
     @staticmethod
     def validate_collection_reuse(evidence, spec):
-        # When the header rules out ordinary glass, the CSG boundary check
-        # needs no extra TLAS search at entry or exit. The limit case reaches only entry.
         if spec.case == LIT_OPTICAL_CSG_OPEN_TAIL:
             expected_units, expected_physical, limited = 12, 10, False
         elif spec.case == LIT_OPTICAL_CSG_CAP and spec.queries == 8:

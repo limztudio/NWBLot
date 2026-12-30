@@ -114,8 +114,6 @@ Expected<AudioMixer::Admission, AudioError::Enum> AudioMixer::admit(const AudioV
     u16 global = s_NoSlot;
     u16 local = s_NoSlot;
 
-    // Between retirements, the first reusable slot can only move forward.
-    // A failed admission leaves its candidate available for the next call.
     const u32 retired = m_retirements.load(MemoryOrder::acquire);
     if(retired != m_observedRetirements){
         m_firstCandidate = 0u;
@@ -128,8 +126,6 @@ Expected<AudioMixer::Admission, AudioError::Enum> AudioMixer::admit(const AudioV
             result.index = m_firstCandidate;
     }
 
-    // The unsigned distance includes queued and superseded voices and is
-    // bounded by the slot pool. Only a possible limit or transfer needs ranking.
     const u32 outstanding = m_admissions - retired;
     const b8 needsCounts = result.transfer || outstanding >= m_voiceLimit || (params.maxInstances && outstanding >= params.maxInstances);
     for(auto slots = m_assigned.cursor(); needsCounts && slots.advance();){

@@ -144,7 +144,6 @@ void AudioDiagnostics::finish()noexcept NWB_AUDIO_NONBLOCKING{
         meter.integratedRmsRight = VectorGetW(rms);
     }
 
-    // The worker owns back and the control thread owns front. Only the middle index changes hands.
     storage.buffers[storage.back] = storage.current;
     storage.back = storage.middle.exchange(storage.back | s_Fresh, MemoryOrder::acq_rel) & ~s_Fresh;
 }

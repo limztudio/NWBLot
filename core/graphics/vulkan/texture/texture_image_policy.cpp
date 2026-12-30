@@ -218,7 +218,6 @@ Unexpected<Failure> TextureImagePolicy::ReportTextureCreateDescError(TStringView
 }
 
 
-
 };
 
 

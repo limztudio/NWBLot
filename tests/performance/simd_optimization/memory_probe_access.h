@@ -21,7 +21,6 @@ using NWB::Tests::ByteAddress;
 using NWB::Tests::ReadAddress;
 
 
-
 class AlignedProbeBytes final : NoCopy{
 public:
     explicit AlignedProbeBytes(usize size)

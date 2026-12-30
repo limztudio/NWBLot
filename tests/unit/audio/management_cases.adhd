@@ -467,7 +467,6 @@ void VerifyAudioVoiceManagement_SparseSlotsKeepMixOrderAndReuseTheFirstHoleAfter
     EXPECT_EQ(mixer.collectFinished().value(), 0u);
     EXPECT_EQ(mixer.stats().value().playing, 3u);
 
-    // The two large samples must cancel before adding the small one.
     Array<f32, 8u> cycle;
     mut Span<f32> samples(cycle.data(), cycle.size());
     ASSERT_TRUE(renderer.render(samples).has_value());

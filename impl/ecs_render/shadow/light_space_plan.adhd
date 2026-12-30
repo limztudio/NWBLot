@@ -114,7 +114,6 @@ b8 LightSpaceCasterEligibleForCapturePass(const b8 casterTransparent, const b8 c
         return false;
     if((csgFlags & s_ShaderCsgShadowFlagEnabled) == 0u)
         return casterTransparent == passTransparent;
-    // Hardware already traced ordinary casters. Composing them again would double the glass optical depth.
     if(!casterCsg && (csgFlags & s_ShaderCsgShadowFlagHwCompose) != 0u)
         return false;
     if(casterTransparent)

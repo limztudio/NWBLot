@@ -71,7 +71,6 @@ Expected<VkRect2D> VulkanViewportPolicy::BuildImplicitScissor(const Viewport& vi
 }
 
 
-
 NWB_VULKAN_END
 
 

@@ -572,21 +572,17 @@ void VerifySceneCook_StaticEntityParsingAndValidation(){
 
     EXPECT_TRUE(ValidateStaticEntitySceneComponents(Span<SceneCookEntry>(scenes), Span<EntityCookEntry>(entities), Span<PrefabCookEntry>(prefabs), Span<LogicComponentCookEntry>(logics), Span<SceneParentComponentCookEntry>(parents)));
 
-    // Logic on standalone static entity fails.
     entities[2u].components.push_back(ComponentRef(logicComp.virtualPath));
     EXPECT_FALSE(ValidateStaticEntitySceneComponents(Span<SceneCookEntry>(), Span<EntityCookEntry>(entities), Span<PrefabCookEntry>(prefabs), Span<LogicComponentCookEntry>(logics), Span<SceneParentComponentCookEntry>(parents)));
     entities[2u].components.pop_back();
 
-    // Non-static parent on static entity fails.
     entities[2u].components[0u] = ComponentRef(parentDyn.virtualPath);
     EXPECT_FALSE(ValidateStaticEntitySceneComponents(Span<SceneCookEntry>(scenes), Span<EntityCookEntry>(entities), Span<PrefabCookEntry>(prefabs), Span<LogicComponentCookEntry>(logics), Span<SceneParentComponentCookEntry>(parents)));
 
-    // Missing parent on static entity fails.
     entities[2u].components[0u] = ComponentRef(parentMissing.virtualPath);
     EXPECT_FALSE(ValidateStaticEntitySceneComponents(Span<SceneCookEntry>(scenes), Span<EntityCookEntry>(entities), Span<PrefabCookEntry>(prefabs), Span<LogicComponentCookEntry>(logics), Span<SceneParentComponentCookEntry>(parents)));
     entities[2u].components[0u] = ComponentRef(parentOk.virtualPath);
 
-    // Valid static prefab passes; logic on static prefab fails; scene_parent fails on static and dynamic prefabs.
     PrefabCookEntry staticPrefab;
     staticPrefab.virtualPath = Name("project/prefabs/static_ok");
     staticPrefab.isStatic = true;
@@ -609,3 +605,4 @@ NWB_ADHD_GTEST(SceneCook, StaticEntityParsingAndValidation, VerifySceneCook_Stat
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

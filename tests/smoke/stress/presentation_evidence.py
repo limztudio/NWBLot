@@ -91,7 +91,6 @@ def verify_ray_tracing(text, result, *, hardware):
         if marker not in startup:
             raise SmokeFailure(f"required {optical_route} resolve missing before the first interval: {marker}")
         prefix = marker.removesuffix(optical_route)
-        # Hardware can start with screen-space resolves while the first TLAS is built.
         check_from = lines.index(marker) + 1 if hardware else 0
         if any(line.startswith(prefix) and line != marker for line in lines[check_from:]):
             raise SmokeFailure(f"optical route conflicts with {marker}")

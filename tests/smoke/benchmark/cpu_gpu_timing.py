@@ -75,7 +75,6 @@ def parse_publications(text, measurement):
     if len(completion) != 3 or completion[0] != "complete":
         raise SmokeFailure("CPU diagnostic output is incomplete")
     expected_records, expected_scopes = map(_integer, completion[1:])
-    # One observation per scope and frame, including the closing observation.
     if not 0 < expected_scopes <= 2 * MAX_SCOPES_PER_DOMAIN or not 0 < expected_records <= expected_scopes * (source_end - source_first + 1):
         raise SmokeFailure("CPU diagnostic completion counts exceed the measurement window")
     scopes, records = {}, []

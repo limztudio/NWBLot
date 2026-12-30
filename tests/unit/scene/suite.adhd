@@ -1482,7 +1482,6 @@ void VerifyStaticEntity_BinaryRuntimeSpawnAndEnforcement(){
     ASSERT_TRUE(postSyncLogicOpt.has_value());
     EXPECT_FALSE(postSyncLogicOpt.value().hasInstance());
 
-    // Static child with static parent resolves and locks cleanly.
     const EntityID staticParent = tw.world.createEntity().id();
     tw.world.entity(staticParent).addComponent<TransformComponent>().position = f32x4(10.0f, 0.0f, 0.0f, 0.0f);
     tw.world.entity(staticParent).addComponent<StaticEntityComponent>().lockTransform(tw.world.getComponent<TransformComponent>(staticParent));
@@ -1492,7 +1491,6 @@ void VerifyStaticEntity_BinaryRuntimeSpawnAndEnforcement(){
     tw.world.entity(staticChild).addComponent<SceneParentComponent>().parent = staticParent;
     tw.world.entity(staticChild).addComponent<StaticEntityComponent>();
 
-    // Static child with non-static parent emits error.
     const EntityID dynParent = tw.world.createEntity().id();
     tw.world.entity(dynParent).addComponent<TransformComponent>();
     const EntityID badStaticChild = tw.world.createEntity().id();

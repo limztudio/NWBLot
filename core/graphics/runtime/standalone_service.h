@@ -78,7 +78,6 @@ public:
     };
 
 
-
 public:
     GraphicsStandaloneService(const GraphicsRuntime& graphics, GraphicsModuleDetail::StandaloneGraphWorkspacePool& workspaces, CpuTaskScheduler& scheduler)noexcept
         : m_graphics(graphics)
@@ -135,7 +134,6 @@ private:
             return (*static_cast<decltype(invoke)*>(context))(graph);
         }, queue, &invoke, timingRecorder, frameTimingTransaction);
     }
-
 
 
 private:

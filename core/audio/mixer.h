@@ -166,8 +166,6 @@ private:
         u16 action = s_NoAction;
     };
 
-    // The producer tracks retained sources. The renderer tracks started voices.
-    // Each set has a single owner and visits occupied slots in mixer order.
     struct VoiceSet{
         static constexpr u32 s_WordBits = sizeof(u64) * 8u;
 

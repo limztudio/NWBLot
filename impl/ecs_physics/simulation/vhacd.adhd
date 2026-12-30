@@ -668,8 +668,6 @@ class VhacdVoxelGrid{
         this.finalizeRootVoxelsAndPrefix(totalVoxels, outRootVoxels);
     }
 
-    // Distance in six-connected steps to the solid, including its surface.
-    // Two raster passes suffice for city-block distance on an unobstructed grid.
     private void buildExteriorSteps(){
         const u32 count = this.strideZ * this.dimZ;
         this.m_exteriorSteps.resize(count);
@@ -701,9 +699,6 @@ class VhacdVoxelGrid{
         }
     }
 
-    // A thin hull can cross a cavity without containing any exterior voxel
-    // centers. Check its edges directly, once per undirected edge. Allow one
-    // uncertain cell at the surface and convert grid distance to world units.
     public void accumulateExteriorEdgeDepth(const HullShape hull, mut f32 maxDepth, mut VectorSingle deepest)const{
         if(this.m_exteriorSteps.empty())
             return;
@@ -716,7 +711,6 @@ class VhacdVoxelGrid{
             const VectorSingle a = VectorSingle(hull.vertices[edge.tail], 0.0f);
             const VectorSingle b = VectorSingle(hull.vertices[hull.halfEdges[edge.twin].tail], 0.0f);
             const VectorSingle delta = b - a;
-            // Include the midpoint and sample at most half a voxel apart.
             const u32 steps = 2u * (1u + cast<u32>(Length(delta.xyz) * invCell));
             const VectorSingle increment = delta * (1.0f / cast<f32>(steps));
             for(u32 k = 1u; k < steps; ++k){
@@ -744,7 +738,6 @@ class VhacdVoxelGrid{
         const b8 usePar = resolution >= 16u;
         this.buildFromTrianglesImpl(triangles, rootMin, rootMax, resolution, fillMode, usePar, outRootVoxels);
         this.m_exteriorSteps.clear();
-        // Surface-only filling deliberately leaves interior cells empty.
         if(fillMode != VhacdFillMode::SurfaceOnly && this.isValid() && !outRootVoxels.empty())
             this.buildExteriorSteps();
     }
@@ -2537,8 +2530,6 @@ Expected<VhacdResult> ComputeConvexDecomposition(
                     continue;
                 if(!mustMerge && (!mev.aabbOverlap || mev.volCost > params.mergeVolumeTolerance || mev.mergedConcavity > params.concavityThreshold))
                     continue;
-                // A hard hull limit can force a merge across separate components.
-                // Only consider those pairs once all neighboring choices are gone.
                 if(foundMerge && cachedPairs[bestCacheIdx].aabbOverlap && !mev.aabbOverlap)
                     continue;
                 const b8 better = !foundMerge

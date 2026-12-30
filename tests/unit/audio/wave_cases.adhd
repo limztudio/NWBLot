@@ -156,7 +156,6 @@ void VerifyAudioWave_ExtensiblePcmRejectsPaddingBitsInEveryLaneAndTheFinalSample
     for(u32 i = 0u; i < 5u; ++i)
         WaveU16(payload, (i + 1u) * 4096u);
     Vector<u8> bytes = WaveBytes(1u, 1u, 16u, payload, true);
-    // The fixture places its extensible format after a padded metadata chunk.
     bytes[48u] = 12u;
     const auto clip = DecodeWaveClip(bytes);
     ASSERT_TRUE(clip.has_value());

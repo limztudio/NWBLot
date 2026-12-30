@@ -128,7 +128,6 @@ class AudioWorkload{
         if(spec.mode == Workload::Churn)
             return true;
         if(spec.mode == Workload::Fragmented){
-            // Leave only high-index voices playing after the first block.
             AudioVoiceParams shortSound;
             shortSound.startFrame = spec.clipFrames - 1u;
             for(u32 i = spec.voices; i < spec.capacity; ++i){
@@ -245,7 +244,6 @@ b8 Measure(const Scenario spec){
     if(!bench.prepare(spec, source))
         return false;
 
-    // Always hash the same output, independently of the timed batch size.
     u64 checksum = 14695981039346656037ull;
     for(u32 i = 0u; i < s_WarmupBlocks; ++i){
         if(!bench.render(spec))

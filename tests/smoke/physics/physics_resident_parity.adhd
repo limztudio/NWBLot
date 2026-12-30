@@ -206,8 +206,6 @@ b8 CheckResidentModelChildPatch(
     const GpuPhysicalQueueId graphicsQueue,
     const f32 dt
 ){
-    // ModelSystem spawns render objects with their own entity IDs and an owner.
-    // Recycle the owner's slot to exercise the generation change on scene reset.
     const EntityID retiredOwner = world.createEntity().id();
     world.destroyEntity(retiredOwner);
     Entity owner = world.createEntity();
@@ -256,7 +254,6 @@ b8 CheckResidentModelChildPatch(
             return false;
     }
 
-    // Compare the already captured GPU patch with the model's composed pose after synchronization.
     if(!system.syncGpuResidentToWorld())
         return false;
     const TransformComponent pose = owner.getComponent<TransformComponent>();

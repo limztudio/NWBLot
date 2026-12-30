@@ -47,7 +47,6 @@ static i32 TranslatePointerButton(u32 button)noexcept{
 }
 
 
-
 };
 
 

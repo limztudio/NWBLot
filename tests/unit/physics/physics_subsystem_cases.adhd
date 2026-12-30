@@ -512,8 +512,6 @@ void VerifyPhysicsEdgeCases_ClothSoftBodyOceanAndVehicleEdgeCases(){
 }
 
 void VerifyVhacdThinHullGap(){
-    // A continuous slab and two separated strips have the same outer hull.
-    // Its thickness is below half a voxel, so volume sampling misses the gap.
     const MeshShape cube = BuildClosedCubeMesh(1.0f).value();
     const VectorSingle extents(1.0f, 0.2f, 0.01f, 0.0f);
     const f32 diagonal = 2.0f * Length(extents.xyz);

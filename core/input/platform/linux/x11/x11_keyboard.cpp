@@ -170,7 +170,6 @@ void X11KeyboardInput::Dispatch(InputDispatcher& input, ITextInputService* const
 }
 
 
-
 };
 
 

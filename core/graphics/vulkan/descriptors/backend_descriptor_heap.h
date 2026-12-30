@@ -272,7 +272,6 @@ private:
     }
 
 
-
 private:
     Device& m_device;
     const VulkanContext& m_context;

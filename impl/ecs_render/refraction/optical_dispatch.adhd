@@ -10,7 +10,6 @@ const u32 s_ReflectionDeferredSparseGroups = 2u;
 const u32 s_RefractionSparseGroups = 1u;
 const u32 s_RefractionDeferredSparseGroups = 16u;
 
-// Queue writers publish group counts with atomicMax. The dispatch size must grow monotonically.
 u32 NwbOpticalDispatchGroups(const u32 rays, const u32 groupSize, const u32 sparseGroups){
     return Max(Min(rays, sparseGroups), (rays + groupSize - 1u) / groupSize);
 }
@@ -22,7 +21,6 @@ u32 NwbOpticalDispatchRay(const u32 rays, const u32 groupSize, const u32 sparseG
         return group * groupSize + lane;
     u32 first = group;
     u32 count = 1u;
-    // Partition the compacted queue into contiguous, near-equal ranges. Dense queues keep full waves.
     if(rays > sparseGroups){
         first = group * rays / sparseGroups;
         count = (group + 1u) * rays / sparseGroups - first;

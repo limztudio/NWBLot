@@ -90,7 +90,6 @@ TextureDimension::Enum DescriptorClassPolicy::GetSampledImageDimension(const Gpu
 }
 
 
-
 NWB_VULKAN_END
 
 

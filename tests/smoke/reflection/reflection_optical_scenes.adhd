@@ -939,7 +939,6 @@ void ReportReflectionStagePackets(
         for(const FrameGraphPacketSubmissionStatisticsRecord packet : graph.packets){
             if(packet.packetIndex != node.compiledTask.packetIndex || packet.packetGeneration != planGeneration || packet.queue != node.queueAssignment.acceptedQueue || packet.commandListCount == 0u || packet.recoverySubmission)
                 continue;
-            // Adjacent stages can be merged, but the submission must account for every task.
             u32 sharedTasks = 1u;
             for(u32 i = 0u; i < acceptedNodes; ++i){
                 if(packets[i] == packet.packetIndex)

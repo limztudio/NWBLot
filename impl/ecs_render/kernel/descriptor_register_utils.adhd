@@ -38,7 +38,6 @@ b8 ReplaceDescriptor(const GpuDescriptorClass descriptorClass, const DescriptorW
 }
 
 
-
 Expected<GpuDescriptorHandle> RegisterStructuredBuffer(mut GpuDescriptorHeap heap, mut Buffer buffer){
     return AllocateAndWriteGpuDescriptor(heap, GpuDescriptorClass::StorageBuffer, DescriptorWriteItemStructuredBufferSrv(buffer, 0u));
 }

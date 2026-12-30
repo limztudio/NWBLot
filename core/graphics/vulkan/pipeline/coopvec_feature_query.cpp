@@ -23,7 +23,7 @@ Expected<CooperativeVectorDeviceFeatures> CooperativeVectorFeatureQuery::Query(V
     if(!context.extensions.nvCooperativeVector || !context.coopVecFeatures.cooperativeVector)
         return output;
 
-    uint32_t propertyCount = 0;
+    u32 propertyCount = 0;
     res = context.instanceDispatch.vkGetPhysicalDeviceCooperativeVectorPropertiesNV(context.physicalDevice, &propertyCount, nullptr);
     if(res != VK_SUCCESS){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to query cooperative vector property count: {}"), ResultToString(res));

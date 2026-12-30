@@ -127,11 +127,11 @@ struct GpuCpuRawBuffer{
 
 struct GpuCpuRWRawBuffer{
     Span<u8> data{};
-    bool isParallel = false;
+    b8 isParallel = false;
 
 
     constexpr GpuCpuRWRawBuffer()noexcept = default;
-    constexpr GpuCpuRWRawBuffer(const Span<u8> inData, const bool inParallel = false)noexcept
+    constexpr GpuCpuRWRawBuffer(const Span<u8> inData, const b8 inParallel = false)noexcept
         : data(inData)
         , isParallel(inParallel)
     {}
@@ -141,7 +141,7 @@ struct GpuCpuRWRawBuffer{
         && requires(ContainerT& c){
             { GpuSpanDetail::ResolveCpuRawSpan(c) } -> std::convertible_to<Span<u8>>;
         }
-    constexpr GpuCpuRWRawBuffer(ContainerT& c, const bool inParallel = false)noexcept
+    constexpr GpuCpuRWRawBuffer(ContainerT& c, const b8 inParallel = false)noexcept
         : data(GpuSpanDetail::ResolveCpuRawSpan(c))
         , isParallel(inParallel)
     {}

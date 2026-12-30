@@ -75,7 +75,7 @@ Expected<GraphicsVector<AdapterInfo>> BackendContext::enumerateAdapters(){
         return MakeUnexpected(Failure{});
     }
 
-    uint32_t deviceCount = 0;
+    u32 deviceCount = 0;
     res = m_instanceDispatch.vkEnumeratePhysicalDevices(m_vulkanInstance, &deviceCount, nullptr);
     if(res != VK_SUCCESS){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to enumerate adapter count. {}"), ResultToString(res));
@@ -144,7 +144,7 @@ b8 BackendContext::pickPhysicalDevice(Alloc::ScratchArena& scratchArena){
 
     VkResult res = VK_SUCCESS;
 
-    uint32_t deviceCount = 0;
+    u32 deviceCount = 0;
     res = m_instanceDispatch.vkEnumeratePhysicalDevices(m_vulkanInstance, &deviceCount, nullptr);
     if(res != VK_SUCCESS){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to enumerate physical device count. {}"), ResultToString(res));
@@ -225,7 +225,7 @@ b8 BackendContext::pickPhysicalDevice(Alloc::ScratchArena& scratchArena){
         requiredExtensions.reserve(m_enabledExtensions.device.size());
         for(const auto& [name, _] : m_enabledExtensions.device)
             requiredExtensions.insert(AStringView(name));
-        uint32_t extCount = 0;
+        u32 extCount = 0;
         res = m_instanceDispatch.vkEnumerateDeviceExtensionProperties(dev, nullptr, &extCount, nullptr);
         if(res != VK_SUCCESS){
             errorStream << "\n  - failed to enumerate device extension count";
@@ -281,7 +281,7 @@ b8 BackendContext::pickPhysicalDevice(Alloc::ScratchArena& scratchArena){
                     continue;
                 }
 
-                uint32_t fmtCount = 0;
+                u32 fmtCount = 0;
                 res = m_instanceDispatch.vkGetPhysicalDeviceSurfaceFormatsKHR(dev, m_windowSurface, &fmtCount, nullptr);
                 if(res != VK_SUCCESS){
                     errorStream << "\n  - failed to query surface format count";
@@ -363,7 +363,7 @@ b8 BackendContext::pickPhysicalDevice(Alloc::ScratchArena& scratchArena){
 }
 
 b8 BackendContext::findQueueFamilies(Alloc::ScratchArena& scratchArena, VkPhysicalDevice physicalDevice){
-    uint32_t queueFamilyCount = 0;
+    u32 queueFamilyCount = 0;
     m_instanceDispatch.vkGetPhysicalDeviceQueueFamilyProperties(physicalDevice, &queueFamilyCount, nullptr);
 
     Vector<VkQueueFamilyProperties, Alloc::ScratchArena> props(queueFamilyCount, scratchArena);

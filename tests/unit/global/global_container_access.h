@@ -40,9 +40,9 @@ using RegularText = ::AString<Core::Alloc::GlobalArena>;
 using DefaultText = ::DefaultAString<Core::Alloc::GlobalArena, DefaultContainerOwner>;
 using OwnerHashMap = ::HashMap<u32, u32, Core::Alloc::GlobalArena>;
 
-[[nodiscard]] inline HeapStorage& SelectStorage(bool foreign, HeapStorage& first, HeapStorage& other)noexcept{ return foreign ? other : first; }
+[[nodiscard]] inline HeapStorage& SelectStorage(b8 foreign, HeapStorage& first, HeapStorage& other)noexcept{ return foreign ? other : first; }
 template<typename Allocator>
-[[nodiscard]] bool AllocatorUsesStorage(const Allocator& allocator, const HeapStorage& storage){ return allocator.arenaPtr() == &storage.arena; }
+[[nodiscard]] b8 AllocatorUsesStorage(const Allocator& allocator, const HeapStorage& storage){ return allocator.arenaPtr() == &storage.arena; }
 template<typename T>
 [[nodiscard]] T MakeContainer(HeapStorage& owner){ return T(typename T::allocator_type(owner.arena)); }
 template<typename T>

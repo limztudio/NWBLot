@@ -143,7 +143,7 @@ b8 BackendContext::createVulkanInstance(Alloc::ScratchArena& scratchArena){
         }
     }
 
-    uint32_t extensionCount = 0;
+    u32 extensionCount = 0;
     res = vkEnumerateInstanceExtensionProperties(nullptr, &extensionCount, nullptr);
     if(res != VK_SUCCESS){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to enumerate instance extension count. {}"), ResultToString(res));
@@ -190,7 +190,7 @@ b8 BackendContext::createVulkanInstance(Alloc::ScratchArena& scratchArena){
         }
     }
 
-    uint32_t layerCount = 0;
+    u32 layerCount = 0;
     res = vkEnumerateInstanceLayerProperties(&layerCount, nullptr);
     if(res != VK_SUCCESS){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to enumerate layer count. {}"), ResultToString(res));
@@ -225,7 +225,7 @@ b8 BackendContext::createVulkanInstance(Alloc::ScratchArena& scratchArena){
 #if !defined(NWB_FINAL)
     if(m_deviceParams.enableDebugRuntime && isLayerEnabled(VulkanDetail::s_ValidationLayerName) && !isInstanceExtensionEnabled(VK_EXT_LAYER_SETTINGS_EXTENSION_NAME)){
         const VulkanDetail::ScratchString validationLayerName(VulkanDetail::s_ValidationLayerName, scratchArena);
-        uint32_t layerExtCount = 0;
+        u32 layerExtCount = 0;
         if(vkEnumerateInstanceExtensionProperties(validationLayerName.c_str(), &layerExtCount, nullptr) == VK_SUCCESS && layerExtCount > 0){
             Vector<VkExtensionProperties, Alloc::ScratchArena> layerExts(layerExtCount, scratchArena);
             if(vkEnumerateInstanceExtensionProperties(validationLayerName.c_str(), &layerExtCount, layerExts.data()) == VK_SUCCESS){
@@ -262,9 +262,9 @@ b8 BackendContext::createVulkanInstance(Alloc::ScratchArena& scratchArena){
     VkApplicationInfo applicationInfo = {};
     applicationInfo.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
     applicationInfo.pApplicationName = s_AppName.data();
-    applicationInfo.applicationVersion = static_cast<uint32_t>(s_AppVersion);
+    applicationInfo.applicationVersion = static_cast<u32>(s_AppVersion);
     applicationInfo.pEngineName = s_AppName.data();
-    applicationInfo.engineVersion = static_cast<uint32_t>(s_EngineVersion);
+    applicationInfo.engineVersion = static_cast<u32>(s_EngineVersion);
 
     res = vkEnumerateInstanceVersion(&applicationInfo.apiVersion);
     if(res != VK_SUCCESS){

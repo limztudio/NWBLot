@@ -69,7 +69,7 @@ b8 BackendContext::createVulkanDevice(Alloc::ScratchArena& scratchArena){
     m_computeQueueEnabled = false;
     m_asyncComputeLaneEnabled = false;
 
-    uint32_t extCount = 0;
+    u32 extCount = 0;
     res = m_instanceDispatch.vkEnumerateDeviceExtensionProperties(m_vulkanPhysicalDevice, nullptr, &extCount, nullptr);
     if(res != VK_SUCCESS){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to enumerate device extension count. {}"), ResultToString(res));
@@ -253,7 +253,7 @@ b8 BackendContext::createVulkanDevice(Alloc::ScratchArena& scratchArena){
     m_rayTracingSpheresSupported = isDeviceExtensionEnabled(VK_NV_RAY_TRACING_LINEAR_SWEPT_SPHERES_EXTENSION_NAME) && requestedOptionalFeatures.rayTracingLinearSweptSpheres.spheres == VK_TRUE;
     m_rayTracingLinearSweptSpheresSupported = isDeviceExtensionEnabled(VK_NV_RAY_TRACING_LINEAR_SWEPT_SPHERES_EXTENSION_NAME) && requestedOptionalFeatures.rayTracingLinearSweptSpheres.linearSweptSpheres == VK_TRUE;
 
-    uint32_t physicalQueueFamilyCount = 0u;
+    u32 physicalQueueFamilyCount = 0u;
     m_instanceDispatch.vkGetPhysicalDeviceQueueFamilyProperties(m_vulkanPhysicalDevice, &physicalQueueFamilyCount, nullptr);
     Vector<VkQueueFamilyProperties, Alloc::ScratchArena> physicalQueueFamilies(physicalQueueFamilyCount, scratchArena);
     m_instanceDispatch.vkGetPhysicalDeviceQueueFamilyProperties(m_vulkanPhysicalDevice, &physicalQueueFamilyCount, physicalQueueFamilies.data());
@@ -437,9 +437,9 @@ b8 BackendContext::createVulkanDevice(Alloc::ScratchArena& scratchArena){
     VkDeviceCreateInfo deviceCreateInfo = {};
     deviceCreateInfo.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
     deviceCreateInfo.pQueueCreateInfos = queueDesc.data();
-    deviceCreateInfo.queueCreateInfoCount = static_cast<uint32_t>(queueDesc.size());
+    deviceCreateInfo.queueCreateInfoCount = static_cast<u32>(queueDesc.size());
     deviceCreateInfo.pEnabledFeatures = &coreDeviceFeatures;
-    deviceCreateInfo.enabledExtensionCount = static_cast<uint32_t>(extVec.size());
+    deviceCreateInfo.enabledExtensionCount = static_cast<u32>(extVec.size());
     deviceCreateInfo.ppEnabledExtensionNames = extVec.data();
     deviceCreateInfo.enabledLayerCount = 0;
     deviceCreateInfo.ppEnabledLayerNames = nullptr;

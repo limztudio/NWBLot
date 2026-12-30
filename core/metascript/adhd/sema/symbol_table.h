@@ -102,7 +102,7 @@ private:
 
     struct ClassMethodKeyHash{
         [[nodiscard]] usize operator()(const ClassMethodKey& key)const noexcept{
-            usize seed = static_cast<usize>(reinterpret_cast<uintptr_t>(key.cls));
+            usize seed = reinterpret_cast<usize>(key.cls);
             HashCombineHash(seed, MStringViewHash{}(key.name));
             return seed;
         }

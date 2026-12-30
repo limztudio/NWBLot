@@ -28,7 +28,7 @@ NWB_BEGIN
 namespace Tests{
 
 template<typename P>
-[[nodiscard]] i32 WindowsSymlink(const P& link, const P& target, const bool directory){
+[[nodiscard]] i32 WindowsSymlink(const P& link, const P& target, const b8 directory){
 #if defined(FOUNDATION_PLATFORM_WINDOWS)
     const DWORD flags = SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE | (directory ? SYMBOLIC_LINK_FLAG_DIRECTORY : 0);
     return CreateSymbolicLinkW(link.c_str(), target.c_str(), flags) ? 0 : static_cast<i32>(GetLastError());
@@ -43,7 +43,7 @@ template<typename P>
 class HeldFile final : NoCopy{
 public:
     template<typename P>
-    explicit HeldFile(const P& path, const bool exclusive = false){
+    explicit HeldFile(const P& path, const b8 exclusive = false){
 #if defined(FOUNDATION_PLATFORM_WINDOWS)
         const DWORD sharing = exclusive ? 0u : FILE_SHARE_READ | FILE_SHARE_WRITE;
         m_handle = CreateFileW(path.c_str(), GENERIC_READ, sharing, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);

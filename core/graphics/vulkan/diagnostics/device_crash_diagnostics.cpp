@@ -67,7 +67,7 @@ void DeviceCrashDiagnostics::capture(Device& device, const AStringView context){
                     continue;
 
                 VkQueue queue = physicalQueue->m_nativeQueue.queue;
-                uint32_t checkpointCount = 0;
+                u32 checkpointCount = 0;
                 device.m_context.deviceDispatch.vkGetQueueCheckpointDataNV(queue, &checkpointCount, nullptr);
                 if(checkpointCount == 0)
                     continue;

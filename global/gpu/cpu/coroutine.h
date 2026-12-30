@@ -5,23 +5,23 @@
 #pragma once
 
 
+#include <global/allocation_size.h>
 #include <global/type.h>
 #include <global/assert.h>
 #include <global/limit.h>
 #include <global/termination.h>
 #include <global/hash_utils.h>
 
-#include <bit>
 #include <coroutine>
 #include <new>
-#include <type_traits>
-#include <utility>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 namespace GpuSpanDetail{
+    template<typename Promise = void>
+    using CoroutineHandle = ::std::coroutine_handle<Promise>;
     using SuspendAlways = ::std::suspend_always;
 
     struct CpuCoroutineSlabArena final{
@@ -37,7 +37,7 @@ namespace GpuSpanDetail{
         CpuCoroutineSlabArena()noexcept = default;
         ~CpuCoroutineSlabArena()noexcept{
             if(base){
-                ::operator delete(base, std::align_val_t{ s_SlabAlign });
+                ::operator delete(base, AlignValT{ s_SlabAlign });
                 base = nullptr;
             }
         }
@@ -50,8 +50,8 @@ namespace GpuSpanDetail{
                     const usize wanted = peakNeeded > s_InitialSlabBytes ? peakNeeded : s_InitialSlabBytes;
                     const usize nextCap = (wanted + (s_SlabAlign - 1u)) & ~(s_SlabAlign - 1u);
                     if(base)
-                        ::operator delete(base, std::align_val_t{ s_SlabAlign });
-                    base = static_cast<u8*>(::operator new(nextCap, std::align_val_t{ s_SlabAlign }, std::nothrow));
+                        ::operator delete(base, AlignValT{ s_SlabAlign });
+                    base = static_cast<u8*>(::operator new(nextCap, AlignValT{ s_SlabAlign }, s_NoThrow));
                     capacity = base ? nextCap : 0u;
                 }
                 used = 0u;
@@ -72,7 +72,7 @@ namespace GpuSpanDetail{
                 used += alignedSize;
                 return ptr;
             }
-            return ::operator new(size, std::align_val_t{ s_SlabAlign });
+            return ::operator new(size, AlignValT{ s_SlabAlign });
         }
 
         void deallocate(void* const ptr, const usize size)noexcept{
@@ -89,7 +89,7 @@ namespace GpuSpanDetail{
                     return;
                 }
             }
-            ::operator delete(ptr, size, std::align_val_t{ s_SlabAlign });
+            ::operator delete(ptr, size, AlignValT{ s_SlabAlign });
         }
     };
 
@@ -126,7 +126,7 @@ namespace GpuSpanDetail{
         u32 overflowDepth = 0u;
         u64 overflowHash = s_Fnv64OffsetBasis;
 
-        [[nodiscard]] bool operator==(const CpuWaveKey& rhs)const noexcept{
+        [[nodiscard]] b8 operator==(const CpuWaveKey& rhs)const noexcept{
             if(depth != rhs.depth || overflowDepth != rhs.overflowDepth || overflowHash != rhs.overflowHash)
                 return false;
             for(u8 i = 0u; i < depth; ++i){
@@ -136,7 +136,7 @@ namespace GpuSpanDetail{
             return true;
         }
 
-        [[nodiscard]] bool operator<(const CpuWaveKey& rhs)const noexcept{
+        [[nodiscard]] b8 operator<(const CpuWaveKey& rhs)const noexcept{
             const u8 n = (depth < rhs.depth) ? depth : rhs.depth;
             for(u8 i = 0u; i < n; ++i){
                 if(entries[i] != rhs.entries[i])
@@ -264,7 +264,7 @@ namespace GpuSpanDetail{
     struct CpuActiveCoro final{
         void* rawHandle = nullptr;
         void (*resumeFn)(void*)noexcept = nullptr;
-        bool (*doneFn)(void*)noexcept = nullptr;
+        b8 (*doneFn)(void*)noexcept = nullptr;
         CpuPromiseState<WaveMask>* promiseState = nullptr;
 
         [[nodiscard]] b8 isRunnable()const noexcept{
@@ -289,22 +289,22 @@ namespace GpuSpanDetail{
     };
 
     template<typename WaveMask, typename PromiseT>
-    [[nodiscard]] inline CpuActiveCoro<WaveMask> MakeActiveCoro(::std::coroutine_handle<PromiseT> h)noexcept{
+    [[nodiscard]] inline CpuActiveCoro<WaveMask> MakeActiveCoro(CoroutineHandle<PromiseT> h)noexcept{
         if(!h)
             return {};
         return CpuActiveCoro<WaveMask>{
             h.address(),
-            [](void* const addr)noexcept{ ::std::coroutine_handle<PromiseT>::from_address(addr).resume(); },
-            [](void* const addr)noexcept{ return ::std::coroutine_handle<PromiseT>::from_address(addr).done(); },
+            [](void* const addr)noexcept{ CoroutineHandle<PromiseT>::from_address(addr).resume(); },
+            [](void* const addr)noexcept{ return CoroutineHandle<PromiseT>::from_address(addr).done(); },
             &h.promise().__adhd_state
         };
     }
 
     struct CpuSlabPromiseAlloc{
-        static void* operator new(const ::std::size_t size){
+        static void* operator new(const usize size){
             return ThreadCoroutineSlab().allocate(size);
         }
-        static void operator delete(void* const ptr, const ::std::size_t size)noexcept{
+        static void operator delete(void* const ptr, const usize size)noexcept{
             ThreadCoroutineSlab().deallocate(ptr, size);
         }
     };
@@ -315,7 +315,7 @@ namespace GpuSpanDetail{
             CpuPromiseState<WaveMask> __adhd_state{};
 
             CpuLaneTask get_return_object()noexcept{
-                return CpuLaneTask{ ::std::coroutine_handle<promise_type>::from_promise(*this) };
+                return CpuLaneTask{ CoroutineHandle<promise_type>::from_promise(*this) };
             }
             SuspendAlways initial_suspend()const noexcept{ return {}; }
             SuspendAlways final_suspend()const noexcept{ return {}; }
@@ -323,10 +323,10 @@ namespace GpuSpanDetail{
             [[noreturn]] void unhandled_exception()const noexcept{ TerminateInvariant(); }
         };
 
-        ::std::coroutine_handle<promise_type> handle{};
+        CoroutineHandle<promise_type> handle{};
 
         constexpr CpuLaneTask()noexcept = default;
-        explicit CpuLaneTask(::std::coroutine_handle<promise_type> h)noexcept
+        explicit CpuLaneTask(CoroutineHandle<promise_type> h)noexcept
             : handle(h)
         {}
         CpuLaneTask(CpuLaneTask&& o)noexcept
@@ -356,14 +356,14 @@ namespace GpuSpanDetail{
 
     template<typename WaveMask>
     struct CpuHelperFinalAwaiter final{
-        bool await_ready()const noexcept{ return false; }
+        b8 await_ready()const noexcept{ return false; }
         template<typename PromiseT>
-        ::std::coroutine_handle<> await_suspend(::std::coroutine_handle<PromiseT> h)const noexcept{
+        CoroutineHandle<> await_suspend(CoroutineHandle<PromiseT> h)const noexcept{
             auto& s = h.promise().__adhd_state;
             const CpuActiveCoro<WaveMask> parent = s.parent;
             if(s.activeSlot)
                 *s.activeSlot = parent;
-            return parent.rawHandle ? ::std::coroutine_handle<>::from_address(parent.rawHandle) : ::std::noop_coroutine();
+            return parent.rawHandle ? CoroutineHandle<>::from_address(parent.rawHandle) : ::std::noop_coroutine();
         }
         void await_resume()const noexcept{}
     };
@@ -379,10 +379,10 @@ namespace GpuSpanDetail{
 
     template<typename PromiseT, typename WaveMask>
     struct CpuHelperTaskBase{
-        ::std::coroutine_handle<PromiseT> handle{};
+        CoroutineHandle<PromiseT> handle{};
 
         constexpr CpuHelperTaskBase()noexcept = default;
-        explicit CpuHelperTaskBase(::std::coroutine_handle<PromiseT> h)noexcept
+        explicit CpuHelperTaskBase(CoroutineHandle<PromiseT> h)noexcept
             : handle(h)
         {}
         CpuHelperTaskBase(CpuHelperTaskBase&& o)noexcept
@@ -405,9 +405,9 @@ namespace GpuSpanDetail{
         }
         CpuHelperTaskBase& operator=(const CpuHelperTaskBase&) = delete;
 
-        bool await_ready()const noexcept{ return false; }
+        b8 await_ready()const noexcept{ return false; }
         template<typename CallerPromiseT>
-        ::std::coroutine_handle<PromiseT> await_suspend(::std::coroutine_handle<CallerPromiseT> caller)const noexcept{
+        CoroutineHandle<PromiseT> await_suspend(CoroutineHandle<CallerPromiseT> caller)const noexcept{
             auto& hs = handle.promise().__adhd_state;
             hs.parent = MakeActiveCoro<WaveMask>(caller);
             hs.activeSlot = caller.promise().__adhd_state.activeSlot;
@@ -425,7 +425,7 @@ namespace GpuSpanDetail{
         RetT value{};
 
         CpuHelperTask<RetT, WaveMask> get_return_object()noexcept;
-        void return_value(RetT v)noexcept(std::is_nothrow_move_constructible_v<RetT>){ value = static_cast<RetT&&>(v); }
+        void return_value(RetT result)noexcept(noexcept(value = Move(result))){ value = Move(result); }
     };
 
     template<typename WaveMask>
@@ -439,8 +439,8 @@ namespace GpuSpanDetail{
         using promise_type = CpuHelperPromise<RetT, WaveMask>;
         using CpuHelperTaskBase<promise_type, WaveMask>::CpuHelperTaskBase;
 
-        RetT await_resume()noexcept(std::is_nothrow_move_constructible_v<RetT>){
-            return static_cast<RetT&&>(this->handle.promise().value);
+        RetT await_resume()noexcept(IsNothrowMoveConstructible_V<RetT>){
+            return Move(this->handle.promise().value);
         }
     };
 
@@ -454,12 +454,12 @@ namespace GpuSpanDetail{
 
     template<typename RetT, typename WaveMask>
     inline CpuHelperTask<RetT, WaveMask> CpuHelperPromise<RetT, WaveMask>::get_return_object()noexcept{
-        return CpuHelperTask<RetT, WaveMask>{ ::std::coroutine_handle<CpuHelperPromise<RetT, WaveMask>>::from_promise(*this) };
+        return CpuHelperTask<RetT, WaveMask>{ CoroutineHandle<CpuHelperPromise<RetT, WaveMask>>::from_promise(*this) };
     }
 
     template<typename WaveMask>
     inline CpuHelperTask<void, WaveMask> CpuHelperPromise<void, WaveMask>::get_return_object()noexcept{
-        return CpuHelperTask<void, WaveMask>{ ::std::coroutine_handle<CpuHelperPromise<void, WaveMask>>::from_promise(*this) };
+        return CpuHelperTask<void, WaveMask>{ CoroutineHandle<CpuHelperPromise<void, WaveMask>>::from_promise(*this) };
     }
 };
 

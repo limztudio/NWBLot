@@ -6,13 +6,12 @@
 
 
 #include <global/gpu/cpu/coroutine.h>
+#include <global/bit.h>
 #include <global/simplemath.h>
 #include <global/simd/type.h>
 #include <global/simd/vector_arithmetic.h>
 #include <global/simd/vector_compare.h>
 #include <global/simd/vector_select.h>
-
-#include <bit>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -21,9 +20,9 @@
 namespace GpuSpanDetail{
     template<typename WaveMask>
     struct CpuBarrierAwaiter final{
-        bool await_ready()const noexcept{ return false; }
+        b8 await_ready()const noexcept{ return false; }
         template<typename PromiseT>
-        void await_suspend(::std::coroutine_handle<PromiseT> h)const noexcept{
+        void await_suspend(CoroutineHandle<PromiseT> h)const noexcept{
             auto& s = h.promise().__adhd_state;
             s.waitKind = 2u;
             s.waitKey.reset();
@@ -37,18 +36,18 @@ namespace GpuSpanDetail{
     struct CpuFirstLaneAwaiter final{
         u32 lane; CpuWaveKey key; b8 result = false;
         static void Resolve(void* const* awaiters, const WaveMask readyMask)noexcept{
-            const u32 first = static_cast<u32>(::std::countr_zero(readyMask));
+            const u32 first = static_cast<u32>(::CountTrailingZeros(readyMask));
             WaveMask wr = readyMask;
             while(wr != 0u){
-                const u32 li = static_cast<u32>(::std::countr_zero(wr));
+                const u32 li = static_cast<u32>(::CountTrailingZeros(wr));
                 wr &= ~(static_cast<WaveMask>(1u) << li);
                 CpuFirstLaneAwaiter* a = static_cast<CpuFirstLaneAwaiter*>(awaiters[li]);
                 a->result = (a->lane == first);
             }
         }
-        bool await_ready()const noexcept{ return false; }
+        b8 await_ready()const noexcept{ return false; }
         template<typename PromiseT>
-        void await_suspend(::std::coroutine_handle<PromiseT> h)noexcept{
+        void await_suspend(CoroutineHandle<PromiseT> h)noexcept{
             auto& s = h.promise().__adhd_state;
             s.waitKind = 1u; s.waitKey = key; s.waitAwaiter = this; s.resolveWave = &Resolve;
         }
@@ -68,21 +67,21 @@ namespace GpuSpanDetail{
             WaveMask trueMask = 0u;
             WaveMask m = readyMask;
             while(m != 0u){
-                const u32 li = static_cast<u32>(::std::countr_zero(m));
+                const u32 li = static_cast<u32>(::CountTrailingZeros(m));
                 m &= ~(static_cast<WaveMask>(1u) << li);
                 if(static_cast<const CpuWaveBoolAwaiter*>(awaiters[li])->pred != 0u)
                     trueMask |= (static_cast<WaveMask>(1u) << li);
             }
             WaveMask wr = readyMask;
             while(wr != 0u){
-                const u32 li = static_cast<u32>(::std::countr_zero(wr));
+                const u32 li = static_cast<u32>(::CountTrailingZeros(wr));
                 wr &= ~(static_cast<WaveMask>(1u) << li);
                 CpuWaveBoolAwaiter* a = static_cast<CpuWaveBoolAwaiter*>(awaiters[li]);
                 if constexpr(Mode == 0)
-                    a->resultU32 = static_cast<u32>(::std::popcount(trueMask));
+                    a->resultU32 = static_cast<u32>(::CountSetBits(trueMask));
                 else if constexpr(Mode == 1){
                     const WaveMask bm = (li == 0u) ? WaveMask(0u) : (trueMask & ((static_cast<WaveMask>(1u) << li) - static_cast<WaveMask>(1u)));
-                    a->resultU32 = static_cast<u32>(::std::popcount(bm));
+                    a->resultU32 = static_cast<u32>(::CountSetBits(bm));
                 }
                 else if constexpr(Mode == 2)
                     a->resultBool = static_cast<b8>(trueMask == readyMask);
@@ -94,9 +93,9 @@ namespace GpuSpanDetail{
                 }
             }
         }
-        bool await_ready()const noexcept{ return false; }
+        b8 await_ready()const noexcept{ return false; }
         template<typename PromiseT>
-        void await_suspend(::std::coroutine_handle<PromiseT> h)noexcept{
+        void await_suspend(CoroutineHandle<PromiseT> h)noexcept{
             (void)lane;
             auto& s = h.promise().__adhd_state;
             s.waitKind = 1u; s.waitKey = key; s.waitAwaiter = this; s.resolveWave = &Resolve;
@@ -112,7 +111,7 @@ namespace GpuSpanDetail{
     };
 
     template<int Mode, typename WaveMask>
-    [[nodiscard]] inline CpuWaveBoolAwaiter<Mode, WaveMask> WaveBoolOp(CpuWaveState<WaveMask>& w, const u32 lane, const CpuWaveKey& key, const bool pred)noexcept{
+    [[nodiscard]] inline CpuWaveBoolAwaiter<Mode, WaveMask> WaveBoolOp(CpuWaveState<WaveMask>& w, const u32 lane, const CpuWaveKey& key, const b8 pred)noexcept{
         (void)w;
         return CpuWaveBoolAwaiter<Mode, WaveMask>{ lane, key, pred ? u8(1u) : u8(0u) };
     }
@@ -121,18 +120,18 @@ namespace GpuSpanDetail{
     struct CpuWaveReadFirstAwaiter final{
         CpuWaveKey key; CleanT val; CleanT result{};
         static void Resolve(void* const* awaiters, const WaveMask readyMask)noexcept{
-            const u32 first = static_cast<u32>(::std::countr_zero(readyMask));
+            const u32 first = static_cast<u32>(::CountTrailingZeros(readyMask));
             const CleanT v = static_cast<const CpuWaveReadFirstAwaiter*>(awaiters[first])->val;
             WaveMask wr = readyMask;
             while(wr != 0u){
-                const u32 li = static_cast<u32>(::std::countr_zero(wr));
+                const u32 li = static_cast<u32>(::CountTrailingZeros(wr));
                 wr &= ~(static_cast<WaveMask>(1u) << li);
                 static_cast<CpuWaveReadFirstAwaiter*>(awaiters[li])->result = v;
             }
         }
-        bool await_ready()const noexcept{ return false; }
+        b8 await_ready()const noexcept{ return false; }
         template<typename PromiseT>
-        void await_suspend(::std::coroutine_handle<PromiseT> h)noexcept{
+        void await_suspend(CoroutineHandle<PromiseT> h)noexcept{
             auto& s = h.promise().__adhd_state;
             s.waitKind = 1u; s.waitKey = key; s.waitAwaiter = this; s.resolveWave = &Resolve;
         }
@@ -152,16 +151,16 @@ namespace GpuSpanDetail{
         static void Resolve(void* const* awaiters, const WaveMask readyMask)noexcept{
             WaveMask wr = readyMask;
             while(wr != 0u){
-                const u32 li = static_cast<u32>(::std::countr_zero(wr));
+                const u32 li = static_cast<u32>(::CountTrailingZeros(wr));
                 wr &= ~(static_cast<WaveMask>(1u) << li);
                 CpuWaveReadAtAwaiter* a = static_cast<CpuWaveReadAtAwaiter*>(awaiters[li]);
                 if(a->targetLane < WaveSize && (readyMask & (static_cast<WaveMask>(1u) << a->targetLane)) != 0u)
                     a->result = static_cast<const CpuWaveReadAtAwaiter*>(awaiters[a->targetLane])->val;
             }
         }
-        bool await_ready()const noexcept{ return false; }
+        b8 await_ready()const noexcept{ return false; }
         template<typename PromiseT>
-        void await_suspend(::std::coroutine_handle<PromiseT> h)noexcept{
+        void await_suspend(CoroutineHandle<PromiseT> h)noexcept{
             auto& s = h.promise().__adhd_state;
             s.waitKind = 1u; s.waitKey = key; s.waitAwaiter = this; s.resolveWave = &Resolve;
         }
@@ -328,24 +327,24 @@ namespace GpuSpanDetail{
         CpuWaveKey key; CleanT val; CleanT result{};
         static void Resolve(void* const* awaiters, const WaveMask readyMask)noexcept{
             WaveMask m = readyMask;
-            const u32 first = static_cast<u32>(::std::countr_zero(m));
+            const u32 first = static_cast<u32>(::CountTrailingZeros(m));
             CleanT acc = static_cast<const CpuWaveReduceAwaiter*>(awaiters[first])->val;
             m &= ~(static_cast<WaveMask>(1u) << first);
             while(m != 0u){
-                const u32 li = static_cast<u32>(::std::countr_zero(m));
+                const u32 li = static_cast<u32>(::CountTrailingZeros(m));
                 m &= ~(static_cast<WaveMask>(1u) << li);
                 ApplyWaveCombine<Op>(acc, static_cast<const CpuWaveReduceAwaiter*>(awaiters[li])->val);
             }
             WaveMask wr = readyMask;
             while(wr != 0u){
-                const u32 li = static_cast<u32>(::std::countr_zero(wr));
+                const u32 li = static_cast<u32>(::CountTrailingZeros(wr));
                 wr &= ~(static_cast<WaveMask>(1u) << li);
                 static_cast<CpuWaveReduceAwaiter*>(awaiters[li])->result = acc;
             }
         }
-        bool await_ready()const noexcept{ return false; }
+        b8 await_ready()const noexcept{ return false; }
         template<typename PromiseT>
-        void await_suspend(::std::coroutine_handle<PromiseT> h)noexcept{
+        void await_suspend(CoroutineHandle<PromiseT> h)noexcept{
             auto& s = h.promise().__adhd_state;
             s.waitKind = 1u; s.waitKey = key; s.waitAwaiter = this; s.resolveWave = &Resolve;
         }
@@ -366,16 +365,16 @@ namespace GpuSpanDetail{
             CleanT acc = WavePrefixIdentity<Op, CleanT>();
             WaveMask m = readyMask;
             while(m != 0u){
-                const u32 li = static_cast<u32>(::std::countr_zero(m));
+                const u32 li = static_cast<u32>(::CountTrailingZeros(m));
                 m &= ~(static_cast<WaveMask>(1u) << li);
                 CpuWavePrefixAwaiter* a = static_cast<CpuWavePrefixAwaiter*>(awaiters[li]);
                 a->result = acc;
                 ApplyWaveCombine<Op>(acc, a->val);
             }
         }
-        bool await_ready()const noexcept{ return false; }
+        b8 await_ready()const noexcept{ return false; }
         template<typename PromiseT>
-        void await_suspend(::std::coroutine_handle<PromiseT> h)noexcept{
+        void await_suspend(CoroutineHandle<PromiseT> h)noexcept{
             auto& s = h.promise().__adhd_state;
             s.waitKind = 1u; s.waitKey = key; s.waitAwaiter = this; s.resolveWave = &Resolve;
         }

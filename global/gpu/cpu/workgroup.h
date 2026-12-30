@@ -6,8 +6,8 @@
 
 
 #include <global/gpu/cpu/wave.h>
+#include <global/allocation_size.h>
 
-#include <coroutine>
 #include <new>
 
 
@@ -24,7 +24,7 @@ namespace GpuSpanDetail{
 
         CpuLaneTaskStorage()noexcept{
             if constexpr(GroupLanes > s_InlineCap)
-                heapTasks = new(std::nothrow) CpuLaneTask<WaveMask>[GroupLanes]{};
+                heapTasks = new(s_NoThrow) CpuLaneTask<WaveMask>[GroupLanes]{};
         }
         ~CpuLaneTaskStorage()noexcept{ delete[] heapTasks; }
         CpuLaneTaskStorage(const CpuLaneTaskStorage&) = delete;
@@ -44,7 +44,7 @@ namespace GpuSpanDetail{
     };
 
     template<u32 WaveSize, typename WaveMask>
-    inline void RunCpuCoroutineWorkgroup(const u32 groupLanes, const bool usesWaveSync, CpuLaneTask<WaveMask>* const laneTasks, CpuWaveState<WaveMask>* const waves = nullptr)noexcept{
+    inline void RunCpuCoroutineWorkgroup(const u32 groupLanes, const b8 usesWaveSync, CpuLaneTask<WaveMask>* const laneTasks, CpuWaveState<WaveMask>* const waves = nullptr)noexcept{
         struct ActiveCoroBuffer final{
             CpuActiveCoro<WaveMask> inlineStorage[1024u]{};
             CpuActiveCoro<WaveMask>* heapStorage = nullptr;
@@ -55,7 +55,7 @@ namespace GpuSpanDetail{
                     ptr = inlineStorage;
                 }
                 else{
-                    heapStorage = new(std::nothrow) CpuActiveCoro<WaveMask>[count]{};
+                    heapStorage = new(s_NoThrow) CpuActiveCoro<WaveMask>[count]{};
                     ptr = heapStorage;
                 }
             }

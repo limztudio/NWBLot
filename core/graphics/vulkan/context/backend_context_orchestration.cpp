@@ -141,7 +141,7 @@ b8 BackendContext::createDevice(){
     deviceDesc.getInstanceProcAddr = m_getInstanceProcAddr;
     deviceDesc.instanceDispatch = m_instanceDispatch;
     deviceDesc.deviceDispatch = m_deviceDispatch;
-    uint32_t physicalQueueFamilyCount = 0u;
+    u32 physicalQueueFamilyCount = 0u;
     m_instanceDispatch.vkGetPhysicalDeviceQueueFamilyProperties(m_vulkanPhysicalDevice, &physicalQueueFamilyCount, nullptr);
     Vector<VkQueueFamilyProperties, Alloc::ScratchArena> physicalQueueFamilies(physicalQueueFamilyCount, scratchArena);
     m_instanceDispatch.vkGetPhysicalDeviceQueueFamilyProperties(m_vulkanPhysicalDevice, &physicalQueueFamilyCount, physicalQueueFamilies.data());

@@ -193,7 +193,7 @@ struct SlangUniformFieldKey{
 
 struct SlangUniformFieldKeyHash{
     [[nodiscard]] usize operator()(const SlangUniformFieldKey& key)const noexcept{
-        usize seed = static_cast<usize>(reinterpret_cast<uintptr_t>(key.owner));
+        usize seed = reinterpret_cast<usize>(key.owner);
         HashCombineHash(seed, static_cast<usize>(key.paramIndex));
         HashCombineHash(seed, MStringViewHash{}(key.fieldName));
         return seed;

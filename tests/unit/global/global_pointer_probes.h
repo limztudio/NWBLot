@@ -172,16 +172,16 @@ static_assert(!noexcept(DeclVal<void(*)(ObservationPointer)noexcept>()(DeclVal<c
 [[nodiscard]] inline ObservedUnique BorrowObservedUnique(RefCountTarget& target){ return ObservedUnique(ObservationPointer{ &target }); }
 [[nodiscard]] inline ObservedShared BorrowObservedShared(RefCountTarget& target){ return ObservedShared(ObservationPointer{ &target }, s_AdoptRef); }
 template<typename Owner>
-[[nodiscard]] bool PointsAt(const Owner& owner, RefCountTarget& target)noexcept(noexcept(owner.get())){ return owner.get().target == &target; }
+[[nodiscard]] b8 PointsAt(const Owner& owner, RefCountTarget& target)noexcept(noexcept(owner.get())){ return owner.get().target == &target; }
 template<typename Owner>
-[[nodiscard]] bool ArrowPointsAt(const Owner& owner, RefCountTarget& target)noexcept(noexcept(owner.operator->())){ return owner.operator->().target == &target; }
+[[nodiscard]] b8 ArrowPointsAt(const Owner& owner, RefCountTarget& target)noexcept(noexcept(owner.operator->())){ return owner.operator->().target == &target; }
 template<typename Owner>
 [[nodiscard]] auto& Dereference(const Owner& owner)noexcept(noexcept(*owner)){ return *owner; }
 inline void AssignRaw(FancyOwner& owner, RefCountTarget& target)noexcept(noexcept(owner = &target)){ owner = &target; }
-inline void FailObserverCopy(bool value)noexcept{ ObservationPointer::s_FailCopy = value; }
-inline bool FailsObserverCopy()noexcept{ return ObservationPointer::s_FailCopy; }
+inline void FailObserverCopy(b8 value)noexcept{ ObservationPointer::s_FailCopy = value; }
+inline b8 FailsObserverCopy()noexcept{ return ObservationPointer::s_FailCopy; }
 template<typename Owner>
-[[nodiscard]] bool HasOwner(const Owner& owner)noexcept(noexcept(static_cast<bool>(owner))){ return static_cast<bool>(owner); }
+[[nodiscard]] b8 HasOwner(const Owner& owner)noexcept(noexcept(static_cast<b8>(owner))){ return static_cast<b8>(owner); }
 
 };
 

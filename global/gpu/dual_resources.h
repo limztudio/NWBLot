@@ -11,9 +11,7 @@
 #include <global/overflow.h>
 #include <global/termination.h>
 
-#include <concepts>
 #include <ranges>
-#include <type_traits>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -160,7 +158,7 @@ public:
 private:
     template<b8 Graph, b8 Write, typename CmdT>
     [[nodiscard]] auto prepare(CmdT& cmd, const b8 overwriteAll)const{
-        using HandleT = std::conditional_t<Write, GpuHandleT, ReadHandleT>;
+        using HandleT = Conditional_T<Write, GpuHandleT, ReadHandleT>;
         if(!m_ops){
             if constexpr(IsSame_V<HandleT, GpuHandleT>)
                 return gpu;

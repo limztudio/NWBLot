@@ -367,7 +367,7 @@ template<typename T>
 [[nodiscard]] T MoveCaseValue(T& value)noexcept(noexcept(T(Move(value)))){ return T(Move(value)); }
 
 template<typename T>
-[[nodiscard]] b8 NonemptyCallable(const T& callable)noexcept{ return static_cast<bool>(callable); }
+[[nodiscard]] b8 NonemptyCallable(const T& callable)noexcept{ return static_cast<b8>(callable); }
 
 template<typename Count>
 void FillCaseBytes(Span<u8> out, const Count count, Span<const u8> pattern){ FillRepeatingBytes(count, pattern, out.data()); }

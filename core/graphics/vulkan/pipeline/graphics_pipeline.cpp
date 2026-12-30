@@ -400,7 +400,7 @@ void CommandList::setScissorRect(const Rect& rect){
         m_currentGraphicsState.viewport.scissorRects.resize(1u);
         m_currentGraphicsState.viewport.scissorRects[0u] = rect;
     }
-    const VkRect2D scissor{ { static_cast<int32_t>(rect.minX), static_cast<int32_t>(rect.minY) }, { static_cast<uint32_t>(rect.maxX - rect.minX), static_cast<uint32_t>(rect.maxY - rect.minY) } };
+    const VkRect2D scissor{ { static_cast<i32>(rect.minX), static_cast<i32>(rect.minY) }, { static_cast<u32>(rect.maxX - rect.minX), static_cast<u32>(rect.maxY - rect.minY) } };
     m_context.deviceDispatch.vkCmdSetScissor(m_currentCmdBuf->m_cmdBuf, 0u, 1u, &scissor);
 }
 
@@ -534,8 +534,8 @@ void CommandList::setViewportState(const ViewportState& viewportState, const b8 
         if(!viewportState.scissorRects.empty()){
             VkRect2D scissor{};
             const auto& sr = viewportState.scissorRects[0];
-            scissor.offset = { static_cast<int32_t>(sr.minX), static_cast<int32_t>(sr.minY) };
-            scissor.extent = { static_cast<uint32_t>(sr.maxX - sr.minX), static_cast<uint32_t>(sr.maxY - sr.minY) };
+            scissor.offset = { static_cast<i32>(sr.minX), static_cast<i32>(sr.minY) };
+            scissor.extent = { static_cast<u32>(sr.maxX - sr.minX), static_cast<u32>(sr.maxY - sr.minY) };
             m_context.deviceDispatch.vkCmdSetScissor(m_currentCmdBuf->m_cmdBuf, 0u, 1u, &scissor);
         }
         else if(!viewportState.viewports.empty()){

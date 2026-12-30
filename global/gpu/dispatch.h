@@ -12,9 +12,6 @@
 #include <global/simplemath.h>
 #include <global/simd/type.h>
 
-#include <concepts>
-#include <type_traits>
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -159,8 +156,8 @@ namespace GpuSpanDetail{
     };
 };
 
-template<typename Command = std::nullptr_t>
-[[nodiscard]] b8 AdhdLaunchOverlaps(const std::initializer_list<GpuSpanDetail::LaunchAccess> resources, Command&& cmd = nullptr)noexcept{
+template<typename Command = Nullptr>
+[[nodiscard]] b8 AdhdLaunchOverlaps(const InitializerList<GpuSpanDetail::LaunchAccess> resources, Command&& cmd = nullptr)noexcept{
     for(auto a = resources.begin(); a != resources.end(); ++a){
         for(auto b = a + 1; b != resources.end(); ++b){
             if((a->writable || b->writable) && a->storage.overlaps(b->storage, cmd))
@@ -170,7 +167,7 @@ template<typename Command = std::nullptr_t>
     return false;
 }
 
-template<typename A, typename B, typename Command = std::nullptr_t>
+template<typename A, typename B, typename Command = Nullptr>
 [[nodiscard]] b8 AdhdLaunchOverlaps(const A& left, const B& right, Command&& cmd = nullptr)noexcept{
     const auto a = GpuSpanDetail::LaunchStorage::From(left);
     const auto b = GpuSpanDetail::LaunchStorage::From(right);

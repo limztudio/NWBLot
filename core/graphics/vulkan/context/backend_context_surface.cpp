@@ -154,7 +154,7 @@ b8 BackendContext::createVulkanSwapChain(Alloc::ScratchArena& scratchArena){
     const b8 hdr10ExtensionEnabled = m_hdr10ColorSpaceExtensionEnabled;
     const b8 hdr10Allowed = m_deviceParams.enableHDR10Output && hdr10ExtensionEnabled;
 
-    uint32_t surfaceFormatCount = 0u;
+    u32 surfaceFormatCount = 0u;
     res = m_instanceDispatch.vkGetPhysicalDeviceSurfaceFormatsKHR(m_vulkanPhysicalDevice, m_windowSurface, &surfaceFormatCount, nullptr);
     if(res != VK_SUCCESS || surfaceFormatCount == 0u){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to enumerate surface formats for swapchain creation. {}"), ResultToString(res));
@@ -209,7 +209,7 @@ b8 BackendContext::createVulkanSwapChain(Alloc::ScratchArena& scratchArena){
     m_swapChainState.backBufferWidth = extent.width;
     m_swapChainState.backBufferHeight = extent.height;
 
-    uint32_t presentModeCount = 0;
+    u32 presentModeCount = 0;
     res = m_instanceDispatch.vkGetPhysicalDeviceSurfacePresentModesKHR(m_vulkanPhysicalDevice, m_windowSurface, &presentModeCount, nullptr);
     if(res != VK_SUCCESS){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to enumerate present mode count. {}"), ResultToString(res));
@@ -286,7 +286,7 @@ b8 BackendContext::createVulkanSwapChain(Alloc::ScratchArena& scratchArena){
     if(m_swapChainState.outputMode == SwapChainOutputMode::HDR10 && isDeviceExtensionEnabled(VK_EXT_HDR_METADATA_EXTENSION_NAME))
         VulkanDetail::SetHdr10Metadata(m_deviceDispatch, m_vulkanDevice, m_swapChain);
 
-    uint32_t imageCount = 0;
+    u32 imageCount = 0;
     res = m_deviceDispatch.vkGetSwapchainImagesKHR(m_vulkanDevice, m_swapChain, &imageCount, nullptr);
     if(res != VK_SUCCESS){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to query swap chain image count. {}"), ResultToString(res));
@@ -313,7 +313,7 @@ b8 BackendContext::createVulkanSwapChain(Alloc::ScratchArena& scratchArena){
 
     const VkImageCreateFlags swapChainImageFlags = 0u;
     m_swapChainImages.reserve(imageCount);
-    for(uint32_t imageIndex = 0; imageIndex < imageCount; ++imageIndex){
+    for(u32 imageIndex = 0; imageIndex < imageCount; ++imageIndex){
         const VkImage image = images[imageIndex];
         SwapChainImage sci;
         sci.image = image;

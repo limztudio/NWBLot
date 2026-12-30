@@ -55,12 +55,12 @@ private:
 
 private:
     [[nodiscard]] static FOUNDATION_INLINE usize CacheSetIndex(const GraphicsResource* const ptr)noexcept{
-        const u64 addr = static_cast<u64>(reinterpret_cast<uintptr_t>(ptr));
+        const u64 addr = static_cast<u64>(reinterpret_cast<usize>(ptr));
         return static_cast<usize>((addr * 0x9E3779B97F4A7C15ULL) >> 60u);
     }
 
     [[nodiscard]] static FOUNDATION_INLINE u64 HashResourcePointer(const GraphicsResource* const ptr)noexcept{
-        u64 x = static_cast<u64>(reinterpret_cast<uintptr_t>(ptr));
+        u64 x = static_cast<u64>(reinterpret_cast<usize>(ptr));
         x ^= x >> 33u;
         x *= 0xff51afd7ed558ccduLL;
         x ^= x >> 33u;

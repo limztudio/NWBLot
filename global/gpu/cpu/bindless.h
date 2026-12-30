@@ -10,12 +10,13 @@
 #include <global/gpu/cpu/texture_1d.h>
 #include <global/gpu/cpu/texture_cube.h>
 #include <global/gpu/cpu/ray_query.h>
+#include <global/allocation_size.h>
+#include <global/atomic.h>
+#include <global/bit.h>
 #include <global/overflow.h>
 #include <global/termination.h>
 
-#include <atomic>
-#include <cstring>
-#include <type_traits>
+#include <new>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -31,7 +32,7 @@ public:
     using ValueT = RemoveConst_T<T>;
 
     u64 address = 0u;
-    bool isParallel = false;
+    b8 isParallel = false;
 
 
 private:
@@ -41,16 +42,16 @@ private:
 
 public:
     constexpr GpuCpuPtr()noexcept = default;
-    explicit constexpr GpuCpuPtr(const u64 deviceAddress, const bool inParallel = false)noexcept
+    explicit constexpr GpuCpuPtr(const u64 deviceAddress, const b8 inParallel = false)noexcept
         : address(deviceAddress)
         , isParallel(inParallel)
         , m_origin(deviceAddress)
     {}
-    explicit constexpr GpuCpuPtr(const GpuPtr<ValueT> inPtr, const bool inParallel = false)noexcept
+    explicit constexpr GpuCpuPtr(const GpuPtr<ValueT> inPtr, const b8 inParallel = false)noexcept
         : GpuCpuPtr(inPtr.address, inParallel)
     {}
-    GpuCpuPtr(const Span<T> inSpan, const bool inParallel = false)noexcept
-        : address(inSpan.empty() ? 0u : reinterpret_cast<uintptr_t>(inSpan.data()))
+    GpuCpuPtr(const Span<T> inSpan, const b8 inParallel = false)noexcept
+        : address(inSpan.empty() ? 0u : reinterpret_cast<usize>(inSpan.data()))
         , isParallel(inParallel)
         , m_origin(address)
         , m_hostCount(inSpan.size())
@@ -65,30 +66,30 @@ public:
 
     template<typename U>
     requires (IsSame_V<T, U> || (IsConst_V<T> && IsSame_V<ValueT, U>))
-    constexpr GpuCpuPtr(const GpuCpuPtr<U>& inPtr, const bool inParallel)noexcept
+    constexpr GpuCpuPtr(const GpuCpuPtr<U>& inPtr, const b8 inParallel)noexcept
         : address(inPtr.address)
         , isParallel(inParallel)
         , m_origin(inPtr.m_origin)
         , m_hostCount(inPtr.m_hostCount)
     {}
     template<typename P>
-    requires (std::is_pointer_v<std::remove_reference_t<P>> && std::is_convertible_v<P, T*>)
-    GpuCpuPtr(P&& inPtr, const bool inParallel = false)noexcept
-        : address(reinterpret_cast<uintptr_t>(static_cast<T*>(inPtr)))
+    requires (IsPointer_V<RemoveReference_T<P>> && IsConvertible_V<P, T*>)
+    GpuCpuPtr(P&& inPtr, const b8 inParallel = false)noexcept
+        : address(reinterpret_cast<usize>(static_cast<T*>(inPtr)))
         , isParallel(inParallel)
         , m_origin(address)
         , m_hostCount(Limit<usize>::s_Max)
     {}
 
     template<typename U, usize N>
-    requires (std::is_convertible_v<U(*)[], T(*)[]>)
-    GpuCpuPtr(U (&inArray)[N], const bool inParallel = false)noexcept
+    requires (IsConvertible_V<U(*)[], T(*)[]>)
+    GpuCpuPtr(U (&inArray)[N], const b8 inParallel = false)noexcept
         : GpuCpuPtr(Span<T>(inArray, N), inParallel)
     {}
     template<typename ContainerT>
     requires (!IsSame_V<RemoveCVRef_T<ContainerT>, Span<T>>)
         && requires(ContainerT& c){ Span<T>(c.data(), c.size()); }
-    GpuCpuPtr(ContainerT& inContainer, const bool inParallel = false)noexcept
+    GpuCpuPtr(ContainerT& inContainer, const b8 inParallel = false)noexcept
         : GpuCpuPtr(Span<T>(inContainer.data(), inContainer.size()), inParallel)
     {}
     template<typename U>
@@ -143,7 +144,7 @@ public:
         ValueT* const p = rawPointer(idx);
         if(!p)
             return ValueT{};
-        if((reinterpret_cast<uintptr_t>(p) % ::std::atomic_ref<ValueT>::required_alignment) != 0u)
+        if((reinterpret_cast<usize>(p) % ::AtomicRef<ValueT>::required_alignment) != 0u)
             TerminateInvariant();
         if(isParallel)
             return parallelFn(*p);
@@ -154,7 +155,7 @@ public:
 
     ValueT atomicAdd(const usize idx, const ValueT value)const noexcept requires (!IsConst_V<T> && (IsIntegral_V<ValueT> || IsSame_V<ValueT, f32>)){
         return applyAtomicOp(idx, [&](ValueT& r){
-            ::std::atomic_ref<ValueT> ar(r);
+            ::AtomicRef<ValueT> ar(r);
             if constexpr(IsIntegral_V<ValueT>)
                 return ar.fetch_add(value);
             else{
@@ -166,7 +167,7 @@ public:
     }
     ValueT atomicMul(const usize idx, const ValueT value)const noexcept requires (!IsConst_V<T> && (IsIntegral_V<ValueT> || IsSame_V<ValueT, f32>)){
         return applyAtomicOp(idx, [&](ValueT& r){
-            ::std::atomic_ref<ValueT> ar(r);
+            ::AtomicRef<ValueT> ar(r);
             ValueT prev = ar.load();
             while(!ar.compare_exchange_weak(prev, static_cast<ValueT>(prev * value))){}
             return prev;
@@ -174,7 +175,7 @@ public:
     }
     ValueT atomicMin(const usize idx, const ValueT value)const noexcept requires (!IsConst_V<T> && (IsIntegral_V<ValueT> || IsSame_V<ValueT, f32>)){
         return applyAtomicOp(idx, [&](ValueT& r){
-            ::std::atomic_ref<ValueT> ar(r);
+            ::AtomicRef<ValueT> ar(r);
             ValueT prev = ar.load();
             while(value < prev && !ar.compare_exchange_weak(prev, value)){}
             return prev;
@@ -185,7 +186,7 @@ public:
     }
     ValueT atomicMax(const usize idx, const ValueT value)const noexcept requires (!IsConst_V<T> && (IsIntegral_V<ValueT> || IsSame_V<ValueT, f32>)){
         return applyAtomicOp(idx, [&](ValueT& r){
-            ::std::atomic_ref<ValueT> ar(r);
+            ::AtomicRef<ValueT> ar(r);
             ValueT prev = ar.load();
             while(value > prev && !ar.compare_exchange_weak(prev, value)){}
             return prev;
@@ -195,25 +196,25 @@ public:
         });
     }
     ValueT atomicAnd(const usize idx, const ValueT value)const noexcept requires (!IsConst_V<T> && IsIntegral_V<ValueT>){
-        return applyAtomicOp(idx, [&](ValueT& r){ return ::std::atomic_ref<ValueT>(r).fetch_and(value); }, [&](ValueT& r){ r &= value; });
+        return applyAtomicOp(idx, [&](ValueT& r){ return ::AtomicRef<ValueT>(r).fetch_and(value); }, [&](ValueT& r){ r &= value; });
     }
     ValueT atomicOr(const usize idx, const ValueT value)const noexcept requires (!IsConst_V<T> && IsIntegral_V<ValueT>){
-        return applyAtomicOp(idx, [&](ValueT& r){ return ::std::atomic_ref<ValueT>(r).fetch_or(value); }, [&](ValueT& r){ r |= value; });
+        return applyAtomicOp(idx, [&](ValueT& r){ return ::AtomicRef<ValueT>(r).fetch_or(value); }, [&](ValueT& r){ r |= value; });
     }
     ValueT atomicXor(const usize idx, const ValueT value)const noexcept requires (!IsConst_V<T> && IsIntegral_V<ValueT>){
-        return applyAtomicOp(idx, [&](ValueT& r){ return ::std::atomic_ref<ValueT>(r).fetch_xor(value); }, [&](ValueT& r){ r ^= value; });
+        return applyAtomicOp(idx, [&](ValueT& r){ return ::AtomicRef<ValueT>(r).fetch_xor(value); }, [&](ValueT& r){ r ^= value; });
     }
     ValueT atomicExchange(const usize idx, const ValueT value)const noexcept requires (!IsConst_V<T> && (IsIntegral_V<ValueT> || IsSame_V<ValueT, f32>)){
-        return applyAtomicOp(idx, [&](ValueT& r){ return ::std::atomic_ref<ValueT>(r).exchange(value); }, [&](ValueT& r){ r = value; });
+        return applyAtomicOp(idx, [&](ValueT& r){ return ::AtomicRef<ValueT>(r).exchange(value); }, [&](ValueT& r){ r = value; });
     }
     ValueT atomicCompareExchange(const usize idx, const ValueT compareValue, const ValueT value)const noexcept requires (!IsConst_V<T> && (IsIntegral_V<ValueT> || IsSame_V<ValueT, f32>)){
         return applyAtomicOp(idx, [&](ValueT& r){
             ValueT expected = compareValue;
-            ::std::atomic_ref<ValueT>(r).compare_exchange_strong(expected, value);
+            ::AtomicRef<ValueT>(r).compare_exchange_strong(expected, value);
             return expected;
         }, [&](ValueT& r){
             if constexpr(IsSame_V<ValueT, f32>){
-                if(::std::bit_cast<u32>(r) == ::std::bit_cast<u32>(compareValue))
+                if(::BitCast<u32>(r) == ::BitCast<u32>(compareValue))
                     r = value;
             }
             else{
@@ -347,7 +348,7 @@ private:
                 if(capacity > Limit<usize>::s_Max / 2u)
                     return nullptr;
                 const usize nextCap = capacity * 2u;
-                EntryT* const nextHeap = new (std::nothrow) EntryT[nextCap];
+                EntryT* const nextHeap = new (s_NoThrow) EntryT[nextCap];
                 if(!nextHeap)
                     return nullptr;
                 const EntryT* const src = data();
@@ -461,7 +462,7 @@ public:
         return true;
     }
     template<typename ContainerT>
-    requires (!IsSame_V<RemoveCVRef_T<ContainerT>, Span<RemovePointer_T<decltype(std::declval<ContainerT&>().data())>>>)
+    requires (!IsSame_V<RemoveCVRef_T<ContainerT>, Span<RemovePointer_T<decltype(DeclVal<ContainerT&>().data())>>>)
         && requires(ContainerT& c){ c.data(); c.size(); }
     b8 bindBuffer(const u64 slot, ContainerT& container)noexcept{
         using ElemT = RemovePointer_T<decltype(container.data())>;
@@ -560,7 +561,7 @@ public:
     template<typename T>
     b8 bindBufferDeviceAddress(const u64 gpuAddress, const Span<T> span)noexcept{
         using ValueT = RemoveConst_T<T>;
-        if(gpuAddress % alignof(ValueT) != 0u || reinterpret_cast<uintptr_t>(span.data()) % alignof(ValueT) != 0u)
+        if(gpuAddress % alignof(ValueT) != 0u || reinterpret_cast<usize>(span.data()) % alignof(ValueT) != 0u)
             return false;
         const auto bytes = TryMultiply<u64>(static_cast<u64>(span.size()), sizeof(ValueT));
         return bytes.has_value() && bindDeviceAddress(gpuAddress, bytes.value(), !IsConst_V<T>, TypeTag<ValueT>(), const_cast<ValueT*>(span.data()));
@@ -576,7 +577,7 @@ public:
     [[nodiscard]] Span<T> resolveBuffer(const u64 slot)const noexcept{
         using ValueT = RemoveConst_T<T>;
         const BufferEntry* const e = m_buffers.findBySlot(slot);
-        if(!e || !e->data || (!IsConst_V<T> && !e->isWritable) || e->typeTag != TypeTag<ValueT>() || (reinterpret_cast<uintptr_t>(e->data) % alignof(ValueT)) != 0u)
+        if(!e || !e->data || (!IsConst_V<T> && !e->isWritable) || e->typeTag != TypeTag<ValueT>() || (reinterpret_cast<usize>(e->data) % alignof(ValueT)) != 0u)
             return Span<T>{};
         const usize count = e->byteSize / sizeof(ValueT);
         if constexpr(IsConst_V<T>)
@@ -603,7 +604,7 @@ public:
             if((!IsConst_V<T> && !e.isWritable) || (e.typeTag && (e.typeTag != TypeTag<ValueT>() || rel % sizeof(ValueT) != 0u)))
                 return {};
             u8* const raw = static_cast<u8*>(e.data) + static_cast<usize>(rel);
-            if(reinterpret_cast<uintptr_t>(raw) % alignof(ValueT) != 0u)
+            if(reinterpret_cast<usize>(raw) % alignof(ValueT) != 0u)
                 return {};
             const usize count = static_cast<usize>((e.byteSize - rel) / sizeof(ValueT));
             return GpuCpuPtr<T>(Span<T>(reinterpret_cast<T*>(raw), count), isParallel);
@@ -618,7 +619,7 @@ public:
         return GpuCpuRawBuffer(Span<const u8>(static_cast<const u8*>(e->data), e->byteSize));
     }
 
-    [[nodiscard]] GpuCpuRWRawBuffer resolveRWRawBuffer(const u64 slot, const bool isParallel = false)const noexcept{
+    [[nodiscard]] GpuCpuRWRawBuffer resolveRWRawBuffer(const u64 slot, const b8 isParallel = false)const noexcept{
         const BufferEntry* const e = m_rawBuffers.findBySlot(slot);
         if(!e || !e->data || !e->isWritable)
             return GpuCpuRWRawBuffer{};
@@ -629,7 +630,7 @@ public:
     [[nodiscard]] GpuCpuConstant<T> resolveConstant(const u64 slot)const noexcept{
         using ValueT = RemoveConst_T<T>;
         const ConstantEntry* const e = m_constants.findBySlot(slot);
-        if(!e || !e->data || e->byteSize < sizeof(ValueT) || e->typeTag != TypeTag<ValueT>() || (reinterpret_cast<uintptr_t>(e->data) % alignof(ValueT)) != 0u)
+        if(!e || !e->data || e->byteSize < sizeof(ValueT) || e->typeTag != TypeTag<ValueT>() || (reinterpret_cast<usize>(e->data) % alignof(ValueT)) != 0u)
             return GpuCpuConstant<T>{};
         return GpuCpuConstant<T>(*static_cast<const ValueT*>(e->data));
     }
@@ -762,7 +763,7 @@ private:
 
     [[nodiscard]] const TextureEntry* findTexture(const u64 slot, const u8 dimKind, const usize elemByteSize, const void* const typeTag, const usize elemAlign, const b8 requireWritable)const noexcept{
         const TextureEntry* const e = m_textures.findBySlot(slot);
-        if(!e || !e->data || e->dimKind != dimKind || e->elemByteSize != elemByteSize || e->typeTag != typeTag || (reinterpret_cast<uintptr_t>(e->data) % elemAlign) != 0u || (requireWritable && !e->isWritable))
+        if(!e || !e->data || e->dimKind != dimKind || e->elemByteSize != elemByteSize || e->typeTag != typeTag || (reinterpret_cast<usize>(e->data) % elemAlign) != 0u || (requireWritable && !e->isWritable))
             return nullptr;
         return e;
     }
@@ -789,9 +790,9 @@ T* GpuCpuPtr<T>::rawPointer(const usize idx)const noexcept{
         return nullptr;
     const usize index = static_cast<usize>((candidate - m_origin) / sizeof(ValueT));
     if(m_hostCount)
-        return reinterpret_cast<T*>(static_cast<uintptr_t>(candidate));
+        return reinterpret_cast<T*>(static_cast<usize>(candidate));
     const auto resolved = GpuCpuBindlessTable::ResolveCurrent<&GpuCpuBindlessTable::resolveBufferDeviceAddress<T>>(m_origin, isParallel);
-    return index < resolved.m_hostCount ? reinterpret_cast<T*>(static_cast<uintptr_t>(resolved.m_origin)) + index : nullptr;
+    return index < resolved.m_hostCount ? reinterpret_cast<T*>(static_cast<usize>(resolved.m_origin)) + index : nullptr;
 }
 
 

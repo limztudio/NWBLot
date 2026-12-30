@@ -165,9 +165,9 @@ Expected<GraphicsPipelineHandle> Device::createGraphicsPipeline(const GraphicsPi
     if(desc.inputLayout){
         auto& layout = *MakeNotNull(desc.inputLayout.get());
 
-        vertexInputInfo.vertexBindingDescriptionCount = static_cast<uint32_t>(layout.m_bindings.size());
+        vertexInputInfo.vertexBindingDescriptionCount = static_cast<u32>(layout.m_bindings.size());
         vertexInputInfo.pVertexBindingDescriptions = layout.m_bindings.data();
-        vertexInputInfo.vertexAttributeDescriptionCount = static_cast<uint32_t>(layout.m_vkAttributes.size());
+        vertexInputInfo.vertexAttributeDescriptionCount = static_cast<u32>(layout.m_vkAttributes.size());
         vertexInputInfo.pVertexAttributeDescriptions = layout.m_vkAttributes.data();
     }
 
@@ -198,7 +198,7 @@ Expected<GraphicsPipelineHandle> Device::createGraphicsPipeline(const GraphicsPi
 
     auto pipelineInfo = VulkanDetail::MakeVkStruct<VkGraphicsPipelineCreateInfo>(VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO);
     VulkanDetail::AttachPipelineBindingState(pipelineInfo, *pso, &fixedState->renderingInfo);
-    pipelineInfo.stageCount = static_cast<uint32_t>(shaderStages.size());
+    pipelineInfo.stageCount = static_cast<u32>(shaderStages.size());
     pipelineInfo.pStages = shaderStages.data();
     pipelineInfo.pVertexInputState = &vertexInputInfo;
     pipelineInfo.pInputAssemblyState = &inputAssembly;

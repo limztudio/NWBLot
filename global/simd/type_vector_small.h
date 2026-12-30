@@ -5,9 +5,8 @@
 #pragma once
 
 
+#include "../bit.h"
 #include "../limit.h"
-
-#include <type_traits>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -51,13 +50,13 @@ inline constexpr i32 s_F32ToF16BiasDelta = 112;
 
 [[nodiscard]] constexpr FOUNDATION_INLINE u16 FloatToHalfBits(const f32 value)noexcept{
 #if defined(FOUNDATION_HAS_F16C)
-    if(!std::is_constant_evaluated()){
+    if(!IsConstantEvaluated()){
         const __m128 fv = _mm_set_ss(value);
         const __m128i hv = _mm_cvtps_ph(fv, 0);
         return static_cast<u16>(_mm_cvtsi128_si32(hv));
     }
 #endif
-    u32 bits = std::bit_cast<u32>(value);
+    u32 bits = BitCast<u32>(value);
     const u32 sign = (bits & s_F32SignMask) >> s_F32ToF16SignShift;
     bits &= s_F32AbsMask;
 
@@ -85,7 +84,7 @@ inline constexpr i32 s_F32ToF16BiasDelta = 112;
 
 [[nodiscard]] constexpr FOUNDATION_INLINE f32 HalfBitsToFloat(const u16 value)noexcept{
 #if defined(FOUNDATION_HAS_F16C)
-    if(!std::is_constant_evaluated()){
+    if(!IsConstantEvaluated()){
         const __m128i hv = _mm_cvtsi32_si128(static_cast<int>(value));
         const __m128 fv = _mm_cvtph_ps(hv);
         return _mm_cvtss_f32(fv);
@@ -112,7 +111,7 @@ inline constexpr i32 s_F32ToF16BiasDelta = 112;
     }
 
     const u32 result = ((static_cast<u32>(value) & static_cast<u32>(s_F16SignMask)) << s_F32ToF16SignShift) | (static_cast<u32>(exponent + s_F32ToF16BiasDelta) << s_F32MantissaBits) | (mantissa << s_F32ToF16MantissaShift);
-    return std::bit_cast<f32>(result);
+    return BitCast<f32>(result);
 }
 
 

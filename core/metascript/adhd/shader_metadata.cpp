@@ -733,7 +733,7 @@ public:
                         if(SymbolTable::TryExtractGpuTargetExpr(*targ, tQual, tName, arena)){
                             const MethodDecl* foundK = metaSymbols.findGpuKernelQualified(tQual, tName);
                             const ClassDecl* foundC = metaSymbols.findClassQualified(tQual, tName);
-                            const bool knownTmpl = (foundK && !foundK->templateParams.empty()) || (foundC && foundC->isGpuPipeline && !foundC->templateParams.empty());
+                            const b8 knownTmpl = (foundK && !foundK->templateParams.empty()) || (foundC && foundC->isGpuPipeline && !foundC->templateParams.empty());
                             if(knownTmpl){
                                 if(targ->callTemplateArgs.empty()){
                                     if(info->kind != Expr::GpuKernelCallKind::VariantName)

@@ -105,7 +105,7 @@ u64 GetDeviceLocalMemoryBytes(const VolkInstanceTable& instanceDispatch, VkPhysi
     instanceDispatch.vkGetPhysicalDeviceMemoryProperties(physicalDevice, &memoryProperties);
 
     u64 bytes = 0;
-    for(uint32_t heapIndex = 0; heapIndex < memoryProperties.memoryHeapCount; ++heapIndex){
+    for(u32 heapIndex = 0; heapIndex < memoryProperties.memoryHeapCount; ++heapIndex){
         const VkMemoryHeap& heap = memoryProperties.memoryHeaps[heapIndex];
         if(heap.flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT)
             bytes += static_cast<u64>(heap.size);

@@ -624,7 +624,7 @@ b8 LocalVariableChecker::check(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
 
     ParamPassingMode::Enum varRefMode = m_checker.m_symbols.resolveRefMode(stmt.varType);
     if(stmt.isGroupShared){
-        const bool isSupportedGsStage = m_checker.m_inGpuContext && (ownerClass != nullptr ? (method.name == "compute" || method.name == "mesh" || method.name == "amplification") : method.isGpuKernel);
+        const b8 isSupportedGsStage = m_checker.m_inGpuContext && (ownerClass != nullptr ? (method.name == "compute" || method.name == "mesh" || method.name == "amplification") : method.isGpuKernel);
         if(!isSupportedGsStage){
             m_checker.reportError(errors, stmt.span, "'[groupshared]' local variable is only allowed inside '[gpu_kernel]', compute, mesh, or amplification shader entrypoints");
             ok = false;

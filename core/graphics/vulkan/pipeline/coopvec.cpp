@@ -37,7 +37,7 @@ Expected<usize> Device::getCoopVecMatrixSize(CooperativeVectorDataType::Enum typ
 
     const VkComponentTypeKHR componentType = VulkanDetail::ConvertCoopVecDataType(type);
     if(componentType != VK_COMPONENT_TYPE_FLOAT32_KHR){
-        uint32_t propertyCount = 0u;
+        u32 propertyCount = 0u;
         res = m_context.instanceDispatch.vkGetPhysicalDeviceCooperativeVectorPropertiesNV(m_context.physicalDevice, &propertyCount, nullptr);
         if(res != VK_SUCCESS || propertyCount == 0u)
             return MakeUnexpected(Failure{});

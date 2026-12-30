@@ -23,7 +23,7 @@ namespace Tests{
 struct RawAllocation{
     u8* bytes = nullptr;
 
-    [[nodiscard]] bool operator==(const RawAllocation&)const noexcept = default;
+    [[nodiscard]] b8 operator==(const RawAllocation&)const noexcept = default;
     [[nodiscard]] u8& operator[](const usize index)const noexcept{ return bytes[index]; }
 
     [[nodiscard]] usize address()const noexcept{ return reinterpret_cast<usize>(bytes); }

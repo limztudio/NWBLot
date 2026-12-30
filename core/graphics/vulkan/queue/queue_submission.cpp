@@ -386,11 +386,11 @@ Queue::BatchSubmissionResult Queue::submitBatch(Span<SubmissionReceipt> outRecei
         const usize groupCmdCount = (lastPrepared.cmdOffset + lastPrepared.cmdCount) - firstPrepared.cmdOffset;
 
         auto submitInfo = VulkanDetail::MakeVkStruct<VkSubmitInfo2>(VK_STRUCTURE_TYPE_SUBMIT_INFO_2);
-        submitInfo.waitSemaphoreInfoCount = static_cast<uint32_t>(firstPrepared.waitCount);
+        submitInfo.waitSemaphoreInfoCount = static_cast<u32>(firstPrepared.waitCount);
         submitInfo.pWaitSemaphoreInfos = firstPrepared.waitCount > 0u ? waitInfos.data() + firstPrepared.waitOffset : nullptr;
-        submitInfo.commandBufferInfoCount = static_cast<uint32_t>(groupCmdCount);
+        submitInfo.commandBufferInfoCount = static_cast<u32>(groupCmdCount);
         submitInfo.pCommandBufferInfos = groupCmdCount > 0u ? cmdBufInfos.data() + firstPrepared.cmdOffset : nullptr;
-        submitInfo.signalSemaphoreInfoCount = static_cast<uint32_t>(signalCount);
+        submitInfo.signalSemaphoreInfoCount = static_cast<u32>(signalCount);
         submitInfo.pSignalSemaphoreInfos = signalInfos.data() + signalOffset;
         submitInfos.push_back(submitInfo);
 
@@ -423,7 +423,7 @@ Queue::BatchSubmissionResult Queue::submitBatch(Span<SubmissionReceipt> outRecei
         ScopedLock hostLock(m_nativeQueue.hostMutex);
         submissionSuppressed = m_device.submissionsBlocked();
         if(!submissionSuppressed)
-            res = m_context.deviceDispatch.vkQueueSubmit2(m_nativeQueue.queue, static_cast<uint32_t>(submitInfos.size()), submitInfos.data(), VK_NULL_HANDLE);
+            res = m_context.deviceDispatch.vkQueueSubmit2(m_nativeQueue.queue, static_cast<u32>(submitInfos.size()), submitInfos.data(), VK_NULL_HANDLE);
     }
 
     if(submissionSuppressed || res != VK_SUCCESS){

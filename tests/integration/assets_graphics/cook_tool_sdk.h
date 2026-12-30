@@ -34,7 +34,7 @@ b8 RegisterBucket(Core::Assets::CookEntryRegistry& registry, const Name type){ r
 template<typename Entry>
 auto& RegistryEntries(Core::Assets::CookEntryRegistry& registry, const Name type){ return registry.entries<Entry>(type); }
 
-inline bool HasBucket(const Core::Assets::CookEntryRegistry& registry, const Name type)noexcept{ return registry.find(type) != nullptr; }
+inline b8 HasBucket(const Core::Assets::CookEntryRegistry& registry, const Name type)noexcept{ return registry.find(type) != nullptr; }
 
 inline Core::Assets::CookMetadataDetail::DiscoveredPathSet DiscoveredPaths(Core::Alloc::ScratchArena& storage){
     return Core::Assets::CookMetadataDetail::DiscoveredPathSet(0u, Hasher<AStringView>{}, EqualTo<>{}, storage);

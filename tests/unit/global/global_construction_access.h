@@ -429,9 +429,9 @@ template<typename S>
 template<typename S>
 [[nodiscard]] auto ConvertingArgument(S& storage, ConstructionState& state){ return ConstructionArgumentSource<Underlying<S>>{ storage.arena, state }; }
 template<typename T>
-[[nodiscard]] b8 Present(const T& value)noexcept{ return static_cast<bool>(value); }
+[[nodiscard]] b8 Present(const T& value)noexcept{ return static_cast<b8>(value); }
 template<typename S>
-[[nodiscard]] bool RejectedRaw(RejectingArena& rejecting, S& storage, ConstructionState& state){ return NewArenaObject<ConstructionProbe<Underlying<S>>>(rejecting, storage.arena, state) != nullptr; }
+[[nodiscard]] b8 RejectedRaw(RejectingArena& rejecting, S& storage, ConstructionState& state){ return NewArenaObject<ConstructionProbe<Underlying<S>>>(rejecting, storage.arena, state) != nullptr; }
 template<typename S>
 [[nodiscard]] auto RejectedScalar(RejectingArena& rejecting, S& storage, ConstructionState& state){ return MakeArenaUnique<ConstructionProbe<Underlying<S>>>(rejecting, storage.arena, state); }
 template<typename S>
@@ -454,7 +454,7 @@ struct OwnerRebinding{
 template<typename S>
 using ScalarRebinding = OwnerRebinding<ProbeOwner<PolyBaseKind, S>>;
 template<typename S>
-[[nodiscard]] bool AdjustedBase(const S& owner){
+[[nodiscard]] b8 AdjustedBase(const S& owner){
     return static_cast<const void*>(owner.get()) != static_cast<const void*>(static_cast<const PolymorphicAllocationBase*>(owner.get()));
 }
 template<typename Owner>
@@ -462,14 +462,14 @@ void SetReentry(PolymorphicAllocationState& state, OwnerRebinding<Owner>& rebind
 template<typename To, typename S, typename From>
 [[nodiscard]] auto MoveProbeOwner(From& source){ return ProbeOwner<To, S>(Move(source)); }
 
-template<typename S, bool Empty>
+template<typename S, b8 Empty>
 using ArrayCleanup = Conditional_T<Empty, EmptyDeleter<ArrayReentryProbe[]>, ArenaDeleter<ArrayReentryProbe[], Underlying<S>>>;
-template<typename S, bool Empty>
+template<typename S, b8 Empty>
 using ArrayProbeOwner = UniquePtr<ArrayReentryProbe[], ArrayCleanup<S, Empty>>;
-template<typename S, bool Empty>
+template<typename S, b8 Empty>
 using ArrayRebinding = OwnerRebinding<ArrayProbeOwner<S, Empty>>;
 
-template<typename S, bool Empty>
+template<typename S, b8 Empty>
 class ReentryArrayStorage final : NoCopy{
 private:
     using Arena = Underlying<S>;
@@ -489,7 +489,7 @@ public:
 
 
 public:
-    [[nodiscard]] bool available()const noexcept{ return m_memory != nullptr; }
+    [[nodiscard]] b8 available()const noexcept{ return m_memory != nullptr; }
     [[nodiscard]] Owner constructOne(usize& destroyed){
         m_elements = ::new(static_cast<void*>(m_memory)) ArrayReentryProbe[1u]{ ArrayReentryProbe(destroyed) };
         return take();

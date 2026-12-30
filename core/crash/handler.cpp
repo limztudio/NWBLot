@@ -86,11 +86,11 @@ int RunCrashHandlerProcess([[maybe_unused]] const isize argc, [[maybe_unused]] t
 
     for(isize i = 1; i + 1 < argc; ++i){
         if(SafeStringView(argv[i]) == CrashDetail::s_RequestHandleArgument)
-            requestReadHandle = reinterpret_cast<HANDLE>(static_cast<uintptr_t>(ParseDecimalPrefixU64(SafeStringView(argv[++i]))));
+            requestReadHandle = reinterpret_cast<HANDLE>(static_cast<usize>(ParseDecimalPrefixU64(SafeStringView(argv[++i]))));
         else if(SafeStringView(argv[i]) == CrashDetail::s_AckHandleArgument)
-            ackWriteHandle = reinterpret_cast<HANDLE>(static_cast<uintptr_t>(ParseDecimalPrefixU64(SafeStringView(argv[++i]))));
+            ackWriteHandle = reinterpret_cast<HANDLE>(static_cast<usize>(ParseDecimalPrefixU64(SafeStringView(argv[++i]))));
         else if(SafeStringView(argv[i]) == CrashDetail::s_AckEventArgument)
-            ackEvent = reinterpret_cast<HANDLE>(static_cast<uintptr_t>(ParseDecimalPrefixU64(SafeStringView(argv[++i]))));
+            ackEvent = reinterpret_cast<HANDLE>(static_cast<usize>(ParseDecimalPrefixU64(SafeStringView(argv[++i]))));
     }
 
     if(requestReadHandle == INVALID_HANDLE_VALUE)

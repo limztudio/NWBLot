@@ -84,7 +84,7 @@ static State& GetState(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-static void GFSDK_AFTERMATH_CALL OnGpuCrashDump(const void* pGpuCrashDump, const uint32_t gpuCrashDumpSize, [[maybe_unused]] void* pUserData){
+static void GFSDK_AFTERMATH_CALL OnGpuCrashDump(const void* pGpuCrashDump, const u32 gpuCrashDumpSize, [[maybe_unused]] void* pUserData){
     if(!pGpuCrashDump || gpuCrashDumpSize == 0u)
         return;
 
@@ -96,7 +96,7 @@ static void GFSDK_AFTERMATH_CALL OnGpuCrashDump(const void* pGpuCrashDump, const
 }
 
 static void GFSDK_AFTERMATH_CALL OnCrashDumpDescription(PFN_GFSDK_Aftermath_AddGpuCrashDumpDescription addValue, [[maybe_unused]] void* pUserData){
-    addValue(static_cast<uint32_t>(GFSDK_Aftermath_GpuCrashDumpDescriptionKey_ApplicationName), s_AppName.data());
+    addValue(static_cast<u32>(GFSDK_Aftermath_GpuCrashDumpDescriptionKey_ApplicationName), s_AppName.data());
 }
 
 
@@ -149,8 +149,8 @@ b8 Initialize(){
 
     const GFSDK_Aftermath_Result result = state.enable(
         GFSDK_Aftermath_Version_API,
-        static_cast<uint32_t>(GFSDK_Aftermath_GpuCrashDumpWatchedApiFlags_Vulkan),
-        static_cast<uint32_t>(GFSDK_Aftermath_GpuCrashDumpFeatureFlags_DeferDebugInfoCallbacks),
+        static_cast<u32>(GFSDK_Aftermath_GpuCrashDumpWatchedApiFlags_Vulkan),
+        static_cast<u32>(GFSDK_Aftermath_GpuCrashDumpFeatureFlags_DeferDebugInfoCallbacks),
         &OnGpuCrashDump,
         nullptr,
         &OnCrashDumpDescription,

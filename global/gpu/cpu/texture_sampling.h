@@ -6,6 +6,7 @@
 
 
 #include <global/gpu/cpu/sampler.h>
+#include <global/atomic.h>
 #include <global/simplemath.h>
 #include <global/simd/convert_load.h>
 #include <global/simd/convert_store.h>
@@ -17,9 +18,6 @@
 #include <global/simd/vector_rounding.h>
 #include <global/simd/vector_select.h>
 #include <global/simd/vector3.h>
-
-#include <atomic>
-#include <type_traits>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -269,7 +267,7 @@ namespace GpuSpanDetail{
 
     template<typename CoordElemT>
     [[nodiscard]] constexpr u32 ClampCoordToU32(const CoordElemT v)noexcept{
-        if constexpr(std::is_signed_v<CoordElemT>)
+        if constexpr(IsSigned_V<CoordElemT>)
             return v <= CoordElemT{ 0 } ? 0u : static_cast<u32>(v);
         else
             return static_cast<u32>(v);
@@ -396,7 +394,7 @@ namespace GpuSpanDetail{
             T* const p = resolveTexelPtr(coord);
             if(!p)
                 return ValueT{};
-            ::std::atomic_ref<T> ref(*p);
+            ::AtomicRef<T> ref(*p);
             if constexpr(IsIntegral_V<T>)
                 return ref.fetch_add(value);
             else{
@@ -407,25 +405,25 @@ namespace GpuSpanDetail{
         }
         template<typename CoordT> ValueT atomicAnd(const CoordT& coord, const ValueT value)const noexcept requires (!IsConst_V<T> && IsIntegral_V<T>){
             T* const p = resolveTexelPtr(coord);
-            return p ? ::std::atomic_ref<T>(*p).fetch_and(value) : ValueT{};
+            return p ? ::AtomicRef<T>(*p).fetch_and(value) : ValueT{};
         }
         template<typename CoordT> ValueT atomicOr(const CoordT& coord, const ValueT value)const noexcept requires (!IsConst_V<T> && IsIntegral_V<T>){
             T* const p = resolveTexelPtr(coord);
-            return p ? ::std::atomic_ref<T>(*p).fetch_or(value) : ValueT{};
+            return p ? ::AtomicRef<T>(*p).fetch_or(value) : ValueT{};
         }
         template<typename CoordT> ValueT atomicXor(const CoordT& coord, const ValueT value)const noexcept requires (!IsConst_V<T> && IsIntegral_V<T>){
             T* const p = resolveTexelPtr(coord);
-            return p ? ::std::atomic_ref<T>(*p).fetch_xor(value) : ValueT{};
+            return p ? ::AtomicRef<T>(*p).fetch_xor(value) : ValueT{};
         }
         template<typename CoordT> ValueT atomicExchange(const CoordT& coord, const ValueT value)const noexcept requires (!IsConst_V<T> && (IsIntegral_V<T> || IsSame_V<T, f32>)){
             T* const p = resolveTexelPtr(coord);
-            return p ? ::std::atomic_ref<T>(*p).exchange(value) : ValueT{};
+            return p ? ::AtomicRef<T>(*p).exchange(value) : ValueT{};
         }
         template<typename CoordT> ValueT atomicMin(const CoordT& coord, const ValueT value)const noexcept requires (!IsConst_V<T> && (IsIntegral_V<T> || IsSame_V<T, f32>)){
             T* const p = resolveTexelPtr(coord);
             if(!p)
                 return ValueT{};
-            ::std::atomic_ref<T> ref(*p);
+            ::AtomicRef<T> ref(*p);
             ValueT prev = ref.load();
             while(value < prev && !ref.compare_exchange_weak(prev, value)){}
             return prev;
@@ -434,7 +432,7 @@ namespace GpuSpanDetail{
             T* const p = resolveTexelPtr(coord);
             if(!p)
                 return ValueT{};
-            ::std::atomic_ref<T> ref(*p);
+            ::AtomicRef<T> ref(*p);
             ValueT prev = ref.load();
             while(value > prev && !ref.compare_exchange_weak(prev, value)){}
             return prev;
@@ -444,7 +442,7 @@ namespace GpuSpanDetail{
             if(!p)
                 return ValueT{};
             ValueT expected = compareValue;
-            ::std::atomic_ref<T>(*p).compare_exchange_strong(expected, value);
+            ::AtomicRef<T>(*p).compare_exchange_strong(expected, value);
             return expected;
         }
     };

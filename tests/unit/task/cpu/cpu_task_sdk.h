@@ -49,7 +49,7 @@ public:
 private:
     State m_state;
     Action m_action;
-    bool m_owns = true;
+    b8 m_owns = true;
 };
 template<typename State, typename Action>
 auto RetireAfterTask(const State& state, Action&& action){
@@ -78,7 +78,7 @@ struct ThrowingCopyTask{
     void operator()()const noexcept{}
 };
 template<typename T>
-constexpr bool TaskConstructible()noexcept{ return IsConstructible_V<InplaceFunction<128u>, T>; }
+constexpr b8 TaskConstructible()noexcept{ return IsConstructible_V<InplaceFunction<128u>, T>; }
 
 inline usize NullProfileEvents(Core::CpuTaskScheduler& scheduler, const usize capacity)noexcept{ return scheduler.readProfileEvents(nullptr, capacity); }
 template<typename Scheduler, typename Action>

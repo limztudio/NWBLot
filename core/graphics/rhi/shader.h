@@ -176,7 +176,7 @@ struct ShaderSpecialization{
     usize prevIdx = 0;
     u32 prevId = 0;
     for(usize emitted = 0; emitted < constants.size(); ++emitted){
-        bool hasBest = false;
+        b8 hasBest = false;
         usize bestIdx = 0;
         for(usize i = 0; i < constants.size(); ++i){
             const u32 cid = constants[i].constantID;

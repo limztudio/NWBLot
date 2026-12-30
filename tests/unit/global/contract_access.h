@@ -104,7 +104,7 @@ template<typename T>
 [[nodiscard]] T& Target(const ContractOwner<T>& owner)noexcept{ return *owner.get(); }
 
 template<typename Base, typename Derived>
-[[nodiscard]] bool SameProbe(const ContractOwner<Base>& lhs, const ContractOwner<Derived>& rhs)noexcept{
+[[nodiscard]] b8 SameProbe(const ContractOwner<Base>& lhs, const ContractOwner<Derived>& rhs)noexcept{
     static_assert(!IsConstructible_V<NotNull<Derived*>, NotNull<Base*>>);
     return lhs.get() == rhs.get();
 }

@@ -43,6 +43,55 @@ void ExpectCookParseFailure(const Path metaFile, const Name vPath, const StringV
     ExpectCookParseFailureScripts(metaFile, vPath, Span<StringView>(single.data(), 1u), tryParseFn, testArena, logger);
 }
 
+void VerifyRigidBodyCookFieldLimits(){
+    CapturingLogger logger;
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
+    HeapStorage testArena(s_TestArena);
+    const Path file("tests/physics/rigid_body_limits.nwb");
+    const Name path("tests/physics/rigid_body_limits");
+    MetascriptDocument document(testArena);
+    MetascriptValue asset(testArena);
+    const StringView script = "rigid_body_component asset; asset.enable_sleep = 0; asset.min_position_iterations = 255; asset.user_data = -1;";
+    ASSERT_TRUE(ParseAssetValueFromScript(script, document, asset));
+    const auto result = ParseRigidBodyComponentCookMetadata(path, file, asset);
+    ASSERT_TRUE(result.has_value());
+    EXPECT_FALSE(result.value().component.enableSleep);
+    EXPECT_EQ(result.value().component.minPositionIterations, u8.max);
+    EXPECT_EQ(result.value().component.userData, u64.max);
+
+    const Array<StringView, 4u> invalid(
+        "rigid_body_component asset; asset.enable_sleep = 2;",
+        "rigid_body_component asset; asset.min_position_iterations = 256;",
+        "rigid_body_component asset; asset.min_position_iterations = -1;",
+        "rigid_body_component asset; asset.min_position_iterations = 1.5;"
+    );
+    ExpectCookParseFailureScripts(file, path, Span<StringView>(invalid), lambda[](const Name name, const Path source, const MetascriptValue value) -> b8{ return ParseRigidBodyComponentCookMetadata(name, source, value).has_value(); }, testArena, logger);
+}
+
+void VerifyColliderCookRejectsAmbiguousOrDegenerateRotations(){
+    CapturingLogger logger;
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
+    HeapStorage testArena(s_TestArena);
+    const Path file("tests/physics/collider_rotation.nwb");
+    const Name path("tests/physics/collider_rotation");
+    MetascriptDocument document(testArena);
+    MetascriptValue asset(testArena);
+    const StringView script = "collider_component asset; asset.shape_type = \"sphere\"; asset.local_rotation = [0, 2, 0, 0];";
+    ASSERT_TRUE(ParseAssetValueFromScript(script, document, asset));
+    const auto result = ParseColliderComponentCookMetadata(path, file, asset);
+    ASSERT_TRUE(result.has_value());
+    EXPECT_NEAR(result.value().component.primaryShape.localRotation.y, 1.0f, 1.0e-5f);
+    EXPECT_NEAR(result.value().component.primaryShape.localRotation.w, 0.0f, 1.0e-5f);
+
+    const Array<StringView, 4u> invalid(
+        "collider_component asset; asset.shape_type = \"sphere\"; asset.local_rotation = [0, 0, 0, 0];",
+        "collider_component asset; asset.shape_type = \"sphere\"; asset.local_rotation = [0, 0, 1];",
+        "collider_component asset; asset.shape_type = \"sphere\"; asset.local_rotation = [0, 0, 0, 1]; asset.local_rotation_euler = [0, 0, 0];",
+        "collider_component asset; asset.shape_type = \"sphere\"; asset.local_rotation_euler_degrees = [0, 0, 0]; asset.local_rotation_euler = [0, 0, 0];"
+    );
+    ExpectCookParseFailureScripts(file, path, Span<StringView>(invalid), lambda[](const Name name, const Path source, const MetascriptValue value) -> b8{ return ParseColliderComponentCookMetadata(name, source, value).has_value(); }, testArena, logger);
+}
+
 void VerifyPhysicsCook_SubsystemDiagnosticsNewFieldsAndGenerators(){
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
@@ -999,6 +1048,8 @@ void VerifyPhysicsCook_NwbGeometrySources(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+NWB_ADHD_GTEST(PhysicsCookCases, RigidBodyCookFieldLimits, VerifyRigidBodyCookFieldLimits)
+NWB_ADHD_GTEST(PhysicsCookCases, ColliderCookRejectsAmbiguousOrDegenerateRotations, VerifyColliderCookRejectsAmbiguousOrDegenerateRotations)
 NWB_ADHD_GTEST(PhysicsCookCases, TetBoundaryUsesSourceOrder, VerifyPhysicsCook_TetBoundaryUsesSourceOrder)
 NWB_ADHD_GTEST(PhysicsCookCases, NwbGeometrySources, VerifyPhysicsCook_NwbGeometrySources)
 NWB_ADHD_GTEST(PhysicsCookCases, SubsystemDiagnosticsNewFieldsAndGenerators, VerifyPhysicsCook_SubsystemDiagnosticsNewFieldsAndGenerators)

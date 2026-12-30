@@ -111,7 +111,7 @@ b8 ReadOptionalPhysicsDepRef<T>(const Path file, const MetascriptValue mapVal, c
     const Optional<const MetascriptValue> fieldOpt = mapVal.borrowField(key);
     if(!fieldOpt.has_value())
         return true;
-    return ReadPhysicsAssetRefValue<T>(file, fieldOpt.value(), diagnosticPrefix, key, outRef);
+    return ApplyPhysicsField<AssetRef<T>>(outRef, ReadPhysicsAssetRefValue<T>(file, fieldOpt.value(), diagnosticPrefix, key));
 }
 
 b8 ReadOptionalPhysicsDepRefList<T>(const Path file, const MetascriptValue mapVal, const StringView diagnosticPrefix, const StringView key, mut Vector<AssetRef<T>> outRefs){

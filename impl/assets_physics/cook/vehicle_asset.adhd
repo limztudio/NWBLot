@@ -8,21 +8,18 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ParseRigVehicleDifferentialModeValue(const Path file, const MetascriptValue fieldVal, const StringView prefix, const StringView field, mut VehicleDifferentialMode outMode){
+Expected<VehicleDifferentialMode> ParseRigVehicleDifferentialModeValue(const Path file, const MetascriptValue fieldVal, const StringView prefix, const StringView field){
     const Expected<StringView> text = ReadPhysicsStringValue(file, fieldVal, prefix, field);
     if(!text.has_value())
-        return false;
+        return MakeUnexpected(Failure());
     if(text.value() == "open")
-        outMode = VehicleDifferentialMode::Open;
-    else if(text.value() == "limited_slip")
-        outMode = VehicleDifferentialMode::LimitedSlip;
-    else if(text.value() == "locked")
-        outMode = VehicleDifferentialMode::Locked;
-    else{
-        error("{} '{}': field '{}' must be 'open', 'limited_slip', or 'locked'", prefix, PathToString(file), field);
-        return false;
-    }
-    return true;
+        return VehicleDifferentialMode::Open;
+    if(text.value() == "limited_slip")
+        return VehicleDifferentialMode::LimitedSlip;
+    if(text.value() == "locked")
+        return VehicleDifferentialMode::Locked;
+    error("{} '{}': field '{}' must be 'open', 'limited_slip', or 'locked'", prefix, PathToString(file), field);
+    return MakeUnexpected(Failure());
 }
 
 b8 ParseRigVehicleWheelMap(const Path file, const MetascriptValue mapVal, const StringView prefix, mut VehicleWheelDef outWheel){
@@ -42,75 +39,75 @@ b8 ParseRigVehicleWheelMap(const Path file, const MetascriptValue mapVal, const 
             return true;
         }
         if(key == "suspension_rest_length")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.suspensionRestLength);
+            return ApplyPhysicsField<f32>(outWheel.suspensionRestLength, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "suspension_max_travel")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.suspensionMaxTravel);
+            return ApplyPhysicsField<f32>(outWheel.suspensionMaxTravel, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "suspension_stiffness")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.suspensionStiffness);
+            return ApplyPhysicsField<f32>(outWheel.suspensionStiffness, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "suspension_damping")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.suspensionDamping);
+            return ApplyPhysicsField<f32>(outWheel.suspensionDamping, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "suspension_rebound_damping")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.suspensionReboundDamping);
+            return ApplyPhysicsField<f32>(outWheel.suspensionReboundDamping, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "bump_stop_stiffness")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.bumpStopStiffness);
+            return ApplyPhysicsField<f32>(outWheel.bumpStopStiffness, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "bump_stop_restitution")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.bumpStopRestitution);
+            return ApplyPhysicsField<f32>(outWheel.bumpStopRestitution, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "wheel_radius")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.wheelRadius);
+            return ApplyPhysicsField<f32>(outWheel.wheelRadius, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "wheel_width")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.wheelWidth);
+            return ApplyPhysicsField<f32>(outWheel.wheelWidth, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "wheel_chamfer")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.wheelChamfer);
+            return ApplyPhysicsField<f32>(outWheel.wheelChamfer, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "wheel_inertia")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.wheelInertia);
+            return ApplyPhysicsField<f32>(outWheel.wheelInertia, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "max_steer_angle_rad")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.maxSteerAngleRad);
+            return ApplyPhysicsField<f32>(outWheel.maxSteerAngleRad, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "rear_steer_ratio")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.rearSteerRatio);
+            return ApplyPhysicsField<f32>(outWheel.rearSteerRatio, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "camber_angle_rad")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.camberAngleRad);
+            return ApplyPhysicsField<f32>(outWheel.camberAngleRad, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "toe_angle_rad")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.toeAngleRad);
+            return ApplyPhysicsField<f32>(outWheel.toeAngleRad, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "drive_fraction")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.driveFraction);
+            return ApplyPhysicsField<f32>(outWheel.driveFraction, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "max_brake_torque")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.maxBrakeTorque);
+            return ApplyPhysicsField<f32>(outWheel.maxBrakeTorque, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "max_handbrake_torque")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.maxHandbrakeTorque);
+            return ApplyPhysicsField<f32>(outWheel.maxHandbrakeTorque, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "friction_multiplier")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.frictionMultiplier);
+            return ApplyPhysicsField<f32>(outWheel.frictionMultiplier, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "load_sensitivity")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.loadSensitivity);
+            return ApplyPhysicsField<f32>(outWheel.loadSensitivity, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "nominal_wheel_load")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.nominalWheelLoad);
+            return ApplyPhysicsField<f32>(outWheel.nominalWheelLoad, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "rolling_resistance_coeff")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.rollingResistanceCoeff);
+            return ApplyPhysicsField<f32>(outWheel.rollingResistanceCoeff, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "longitudinal_stiffness")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.longitudinalStiffness);
+            return ApplyPhysicsField<f32>(outWheel.longitudinalStiffness, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "lateral_stiffness")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.lateralStiffness);
+            return ApplyPhysicsField<f32>(outWheel.lateralStiffness, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "pacejka_shape_c")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.pacejkaShapeC);
+            return ApplyPhysicsField<f32>(outWheel.pacejkaShapeC, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "pacejka_curvature_e")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.pacejkaCurvatureE);
+            return ApplyPhysicsField<f32>(outWheel.pacejkaCurvatureE, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "pacejka_shape_c_lat")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.pacejkaShapeCLat);
+            return ApplyPhysicsField<f32>(outWheel.pacejkaShapeCLat, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "pacejka_curvature_e_lat")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.pacejkaCurvatureELat);
+            return ApplyPhysicsField<f32>(outWheel.pacejkaCurvatureELat, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "relaxation_length_long")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.relaxationLengthLong);
+            return ApplyPhysicsField<f32>(outWheel.relaxationLengthLong, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "relaxation_length_lat")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.relaxationLengthLat);
+            return ApplyPhysicsField<f32>(outWheel.relaxationLengthLat, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "self_aligning_trail")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.selfAligningTrail);
+            return ApplyPhysicsField<f32>(outWheel.selfAligningTrail, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "axle_index")
-            return ReadPhysicsI32Value(file, fieldVal, prefix, key, outWheel.axleIndex);
+            return ApplyPhysicsField<i32>(outWheel.axleIndex, ReadPhysicsI32Value(file, fieldVal, prefix, key));
         if(key == "anti_roll_pair_index")
-            return ReadPhysicsI32Value(file, fieldVal, prefix, key, outWheel.antiRollPairIndex);
+            return ApplyPhysicsField<i32>(outWheel.antiRollPairIndex, ReadPhysicsI32Value(file, fieldVal, prefix, key));
         if(key == "track_side")
-            return ReadPhysicsI32Value(file, fieldVal, prefix, key, outWheel.trackSide);
+            return ApplyPhysicsField<i32>(outWheel.trackSide, ReadPhysicsI32Value(file, fieldVal, prefix, key));
         if(key == "anti_roll_stiffness")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.antiRollStiffness);
+            return ApplyPhysicsField<f32>(outWheel.antiRollStiffness, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "wheel_cast_mode"){
             const Expected<StringView> text = ReadPhysicsStringValue(file, fieldVal, prefix, key);
             if(!text.has_value())
@@ -130,31 +127,31 @@ b8 ParseRigVehicleWheelMap(const Path file, const MetascriptValue mapVal, const 
             return true;
         }
         if(key == "camber_gain_per_meter")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.camberGainPerMeter);
+            return ApplyPhysicsField<f32>(outWheel.camberGainPerMeter, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "toe_gain_per_meter")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.toeGainPerMeter);
+            return ApplyPhysicsField<f32>(outWheel.toeGainPerMeter, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "caster_angle_rad")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.casterAngleRad);
+            return ApplyPhysicsField<f32>(outWheel.casterAngleRad, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "sidewall_stiffness")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.sidewallStiffness);
+            return ApplyPhysicsField<f32>(outWheel.sidewallStiffness, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "enable_tire_thermal_wear")
-            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outWheel.enableTireThermalWear);
+            return ApplyPhysicsField<b8>(outWheel.enableTireThermalWear, ParseMetadataBoolField(file, prefix, fieldVal, key, s_PhysicsBooleanFieldHint));
         if(key == "optimal_tire_temp")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.optimalTireTemp);
+            return ApplyPhysicsField<f32>(outWheel.optimalTireTemp, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "tire_heat_rate")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.tireHeatRate);
+            return ApplyPhysicsField<f32>(outWheel.tireHeatRate, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "tire_cool_rate")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.tireCoolRate);
+            return ApplyPhysicsField<f32>(outWheel.tireCoolRate, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "tire_wear_rate")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outWheel.tireWearRate);
+            return ApplyPhysicsField<f32>(outWheel.tireWearRate, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "is_steerable")
-            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outWheel.isSteerable);
+            return ApplyPhysicsField<b8>(outWheel.isSteerable, ParseMetadataBoolField(file, prefix, fieldVal, key, s_PhysicsBooleanFieldHint));
         if(key == "is_driven")
-            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outWheel.isDriven);
+            return ApplyPhysicsField<b8>(outWheel.isDriven, ParseMetadataBoolField(file, prefix, fieldVal, key, s_PhysicsBooleanFieldHint));
         if(key == "handbrake_affected")
-            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outWheel.handbrakeAffected);
+            return ApplyPhysicsField<b8>(outWheel.handbrakeAffected, ParseMetadataBoolField(file, prefix, fieldVal, key, s_PhysicsBooleanFieldHint));
         if(key == "attached_to_trailer")
-            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outWheel.attachedToTrailer);
+            return ApplyPhysicsField<b8>(outWheel.attachedToTrailer, ParseMetadataBoolField(file, prefix, fieldVal, key, s_PhysicsBooleanFieldHint));
         error("{} '{}': unsupported wheel field '{}'", prefix, PathToString(file), key);
         return false;
     });
@@ -164,21 +161,21 @@ b8 ParseRigVehicleDataFromMapWithExtra(const Path file, const MetascriptValue ma
     return mapVal.forEachMapEntry(lambda[const file, const prefix, mut outData, const onExtraField](const StringView key, const MetascriptValue fieldVal) -> b8{
         mut VehicleEngineDef e = outData.engine;
         if(key == "max_torque")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, e.maxTorque);
+            return ApplyPhysicsField<f32>(e.maxTorque, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "idle_rpm")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, e.idleRpm);
+            return ApplyPhysicsField<f32>(e.idleRpm, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "max_rpm")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, e.maxRpm);
+            return ApplyPhysicsField<f32>(e.maxRpm, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "rev_limiter_rpm")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, e.revLimiterRpm);
+            return ApplyPhysicsField<f32>(e.revLimiterRpm, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "shift_up_rpm")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, e.shiftUpRpm);
+            return ApplyPhysicsField<f32>(e.shiftUpRpm, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "shift_down_rpm")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, e.shiftDownRpm);
+            return ApplyPhysicsField<f32>(e.shiftDownRpm, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "final_drive_ratio")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, e.finalDriveRatio);
+            return ApplyPhysicsField<f32>(e.finalDriveRatio, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "reverse_ratio")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, e.reverseRatio);
+            return ApplyPhysicsField<f32>(e.reverseRatio, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "forward_gear_ratios"){
             Vector<f32> ratios;
             if(!ReadPhysicsF32ArrayValue(file, fieldVal, prefix, key, false, ratios))
@@ -204,9 +201,9 @@ b8 ParseRigVehicleDataFromMapWithExtra(const Path file, const MetascriptValue ma
             return true;
         }
         if(key == "engine_braking_torque")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, e.engineBrakingTorque);
+            return ApplyPhysicsField<f32>(e.engineBrakingTorque, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "stall_rpm")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, e.stallRpm);
+            return ApplyPhysicsField<f32>(e.stallRpm, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "torque_curve_points"){
             if(!fieldVal.isList()){
                 error("{} '{}': field 'torque_curve_points' must be a list of [rpm, torque] entries", prefix, PathToString(file));
@@ -227,14 +224,14 @@ b8 ParseRigVehicleDataFromMapWithExtra(const Path file, const MetascriptValue ma
                 f32 rpm = 0.0f;
                 f32 torque = 0.0f;
                 const Span<MetascriptValue> coords = ptVal.listView();
-                if(!ReadPhysicsF32Value(file, coords[0u], prefix, "torque_curve_points", rpm) || !ReadPhysicsF32Value(file, coords[1u], prefix, "torque_curve_points", torque))
+                if(!ApplyPhysicsField<f32>(rpm, ReadMetadataFiniteF32Value(file, coords[0u], prefix, "torque_curve_points")) || !ApplyPhysicsField<f32>(torque, ReadMetadataFiniteF32Value(file, coords[1u], prefix, "torque_curve_points")))
                     return false;
                 e.torqueCurvePoints.push_back(f32x2u(rpm, torque));
             }
             return true;
         }
         if(key == "gear_count")
-            return ReadPhysicsU32Value(file, fieldVal, prefix, key, e.gearCount);
+            return ApplyPhysicsField<u32>(e.gearCount, ReadPhysicsU32Value(file, fieldVal, prefix, key));
         if(key == "archetype"){
             const Expected<StringView> text = ReadPhysicsStringValue(file, fieldVal, prefix, key);
             if(!text.has_value())
@@ -252,33 +249,33 @@ b8 ParseRigVehicleDataFromMapWithExtra(const Path file, const MetascriptValue ma
             return true;
         }
         if(key == "center_differential_mode")
-            return ParseRigVehicleDifferentialModeValue(file, fieldVal, prefix, key, e.centerDifferentialMode);
+            return ApplyPhysicsField<VehicleDifferentialMode>(e.centerDifferentialMode, ParseRigVehicleDifferentialModeValue(file, fieldVal, prefix, key));
         if(key == "axle_differential_mode")
-            return ParseRigVehicleDifferentialModeValue(file, fieldVal, prefix, key, e.axleDifferentialMode);
+            return ApplyPhysicsField<VehicleDifferentialMode>(e.axleDifferentialMode, ParseRigVehicleDifferentialModeValue(file, fieldVal, prefix, key));
         if(key == "differential_bias")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, e.differentialBias);
+            return ApplyPhysicsField<f32>(e.differentialBias, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "torsen_bias_ratio")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, e.torsenBiasRatio);
+            return ApplyPhysicsField<f32>(e.torsenBiasRatio, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "center_diff_front_split")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, e.centerDiffFrontSplit);
+            return ApplyPhysicsField<f32>(e.centerDiffFrontSplit, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "differential_lock_torque")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, e.differentialLockTorque);
+            return ApplyPhysicsField<f32>(e.differentialLockTorque, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "clutch_strength")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, e.clutchStrength);
+            return ApplyPhysicsField<f32>(e.clutchStrength, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "torque_converter_stall_rpm")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, e.torqueConverterStallRpm);
+            return ApplyPhysicsField<f32>(e.torqueConverterStallRpm, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "torque_converter_max_torque_ratio")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, e.torqueConverterMaxTorqueRatio);
+            return ApplyPhysicsField<f32>(e.torqueConverterMaxTorqueRatio, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "engine_inertia")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, e.engineInertia);
+            return ApplyPhysicsField<f32>(e.engineInertia, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "drag_coeff")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, e.dragCoeff);
+            return ApplyPhysicsField<f32>(e.dragCoeff, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "downforce_coeff")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, e.downforceCoeff);
+            return ApplyPhysicsField<f32>(e.downforceCoeff, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "frontal_area")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, e.frontalArea);
+            return ApplyPhysicsField<f32>(e.frontalArea, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "air_density")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, e.airDensity);
+            return ApplyPhysicsField<f32>(e.airDensity, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "ambient_wind_velocity" || key == "chassis_forward_axis" || key == "chassis_up_axis"){
             const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, prefix, key, 0.0f);
             if(!v.has_value())
@@ -292,51 +289,51 @@ b8 ParseRigVehicleDataFromMapWithExtra(const Path file, const MetascriptValue ma
             return true;
         }
         if(key == "steer_slew_rate_rad_per_sec")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, e.steerSlewRateRadPerSec);
+            return ApplyPhysicsField<f32>(e.steerSlewRateRadPerSec, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "rear_steer_ratio")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, e.rearSteerRatio);
+            return ApplyPhysicsField<f32>(e.rearSteerRatio, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "motorcycle_lean_gain")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, e.motorcycleLeanGain);
+            return ApplyPhysicsField<f32>(e.motorcycleLeanGain, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "motorcycle_lean_max_rad")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, e.motorcycleLeanMaxRad);
+            return ApplyPhysicsField<f32>(e.motorcycleLeanMaxRad, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "sub_steps")
-            return ReadPhysicsU32Value(file, fieldVal, prefix, key, e.subSteps);
+            return ApplyPhysicsField<u32>(e.subSteps, ReadPhysicsU32Value(file, fieldVal, prefix, key));
         if(key == "track_width")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, e.trackWidth);
+            return ApplyPhysicsField<f32>(e.trackWidth, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "wheelbase")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, e.wheelbase);
+            return ApplyPhysicsField<f32>(e.wheelbase, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "esp_strength")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, e.espStrength);
+            return ApplyPhysicsField<f32>(e.espStrength, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "esp_max_brake_torque")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, e.espMaxBrakeTorque);
+            return ApplyPhysicsField<f32>(e.espMaxBrakeTorque, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "use_ackerman_steering")
-            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, e.useAckermanSteering);
+            return ApplyPhysicsField<b8>(e.useAckermanSteering, ParseMetadataBoolField(file, prefix, fieldVal, key, s_PhysicsBooleanFieldHint));
         if(key == "automatic_transmission")
-            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, e.automaticTransmission);
+            return ApplyPhysicsField<b8>(e.automaticTransmission, ParseMetadataBoolField(file, prefix, fieldVal, key, s_PhysicsBooleanFieldHint));
         if(key == "use_torque_converter")
-            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, e.useTorqueConverter);
+            return ApplyPhysicsField<b8>(e.useTorqueConverter, ParseMetadataBoolField(file, prefix, fieldVal, key, s_PhysicsBooleanFieldHint));
         if(key == "enable_abs")
-            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, e.enableAbs);
+            return ApplyPhysicsField<b8>(e.enableAbs, ParseMetadataBoolField(file, prefix, fieldVal, key, s_PhysicsBooleanFieldHint));
         if(key == "enable_tcs")
-            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, e.enableTcs);
+            return ApplyPhysicsField<b8>(e.enableTcs, ParseMetadataBoolField(file, prefix, fieldVal, key, s_PhysicsBooleanFieldHint));
         if(key == "enable_esp")
-            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, e.enableEsp);
+            return ApplyPhysicsField<b8>(e.enableEsp, ParseMetadataBoolField(file, prefix, fieldVal, key, s_PhysicsBooleanFieldHint));
         if(key == "steer_self_centering_gain")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, e.steerSelfCenteringGain);
+            return ApplyPhysicsField<f32>(e.steerSelfCenteringGain, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "trailer_brake_force")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, e.trailerBrakeForce);
+            return ApplyPhysicsField<f32>(e.trailerBrakeForce, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "motorcycle_caster_angle_rad")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, e.motorcycleCasterAngleRad);
+            return ApplyPhysicsField<f32>(e.motorcycleCasterAngleRad, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "motorcycle_trail")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, e.motorcycleTrail);
+            return ApplyPhysicsField<f32>(e.motorcycleTrail, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "motorcycle_counter_steer_gain")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, e.motorcycleCounterSteerGain);
+            return ApplyPhysicsField<f32>(e.motorcycleCounterSteerGain, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "motorcycle_gyro_gain")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, e.motorcycleGyroGain);
+            return ApplyPhysicsField<f32>(e.motorcycleGyroGain, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "query_filter")
             return ParseRigPhysicsFilterMap(file, fieldVal, prefix, key, outData.queryFilter);
         if(key == "wheel_slip_event_threshold")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outData.wheelSlipEventThreshold);
+            return ApplyPhysicsField<f32>(outData.wheelSlipEventThreshold, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "trailer_local_hitch_chassis" || key == "trailer_local_hitch_trailer"){
             const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, prefix, key, 0.0f);
             if(!v.has_value())
@@ -348,7 +345,7 @@ b8 ParseRigVehicleDataFromMapWithExtra(const Path file, const MetascriptValue ma
             return true;
         }
         if(key == "trailer_swing_limit_rad")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outData.trailerSwingLimitRad);
+            return ApplyPhysicsField<f32>(outData.trailerSwingLimitRad, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "wheels"){
             if(!fieldVal.isList()){
                 error("{} '{}': field 'wheels' must be a list of wheel maps", prefix, PathToString(file));

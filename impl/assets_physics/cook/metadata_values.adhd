@@ -1,0 +1,292 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_scene/cook/component_metadata.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const StringView s_PhysicsBooleanFieldHint = "must be 0 or 1";
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 ApplyPhysicsField<T>(mut T field, const Expected<T> parsed){
+    if(!parsed.has_value())
+        return false;
+    field = parsed.value();
+    return true;
+}
+
+Expected<u32> ReadPhysicsU32Value(const Path file, const MetascriptValue fieldVal, const StringView prefix, const StringView field){
+    if(fieldVal.isInteger()){
+        const i64 integerValue = fieldVal.asInteger();
+        if(integerValue < 0 || integerValue > cast<i64>(u32.max)){
+            error("{} '{}': field '{}' must be a u32 integer", prefix, PathToString(file), field);
+            return MakeUnexpected(Failure());
+        }
+        return cast<u32>(integerValue);
+    }
+    if(!fieldVal.isNumeric()){
+        error("{} '{}': field '{}' must be a non-negative integer", prefix, PathToString(file), field);
+        return MakeUnexpected(Failure());
+    }
+    const f64 num = fieldVal.toDouble();
+    const VectorDouble numVec(num);
+    if(!IsFinite(numVec) || num < 0.0 || num > 4294967295.0 || VectorDoubleFloor(numVec).x != num){
+        error("{} '{}': field '{}' must be a u32 integer", prefix, PathToString(file), field);
+        return MakeUnexpected(Failure());
+    }
+    return cast<u32>(num);
+}
+
+Expected<u64> ReadPhysicsU64Value(const Path file, const MetascriptValue fieldVal, const StringView prefix, const StringView field){
+    if(fieldVal.isInteger()){
+        const i64 integerValue = fieldVal.asInteger();
+        if(integerValue < 0){
+            error("{} '{}': field '{}' must be a u64 integer", prefix, PathToString(file), field);
+            return MakeUnexpected(Failure());
+        }
+        return cast<u64>(integerValue);
+    }
+    if(!fieldVal.isNumeric()){
+        error("{} '{}': field '{}' must be a non-negative integer", prefix, PathToString(file), field);
+        return MakeUnexpected(Failure());
+    }
+    const f64 num = fieldVal.toDouble();
+    const VectorDouble numVec(num);
+    if(!IsFinite(numVec) || num < 0.0 || num > 9007199254740991.0 || VectorDoubleFloor(numVec).x != num){
+        error("{} '{}': field '{}' must be a u64 integer", prefix, PathToString(file), field);
+        return MakeUnexpected(Failure());
+    }
+    return cast<u64>(num);
+}
+
+Expected<u64> ReadPhysicsU64BitMaskValue(const Path file, const MetascriptValue fieldVal, const StringView prefix, const StringView field){
+    if(fieldVal.isInteger())
+        return bit_cast<u64>(fieldVal.asInteger());
+    return ReadPhysicsU64Value(file, fieldVal, prefix, field);
+}
+
+Expected<i32> ReadPhysicsI32Value(const Path file, const MetascriptValue fieldVal, const StringView prefix, const StringView field){
+    if(!fieldVal.isInteger()){
+        error("{} '{}': field '{}' must be an integer", prefix, PathToString(file), field);
+        return MakeUnexpected(Failure());
+    }
+    const i64 integerValue = fieldVal.asInteger();
+    if(integerValue < cast<i64>(i32.min) || integerValue > cast<i64>(i32.max)){
+        error("{} '{}': field '{}' is outside the supported 32-bit signed integer range", prefix, PathToString(file), field);
+        return MakeUnexpected(Failure());
+    }
+    return cast<i32>(integerValue);
+}
+
+Expected<u8> ReadPhysicsU8Value(const Path file, const MetascriptValue value, const StringView prefix, const StringView key){
+    const Expected<u32> parsed = ReadPhysicsU32Value(file, value, prefix, key);
+    if(!parsed.has_value())
+        return MakeUnexpected(Failure());
+    if(parsed.value() > cast<u32>(u8.max)){
+        error("{} '{}': field '{}' exceeds u8 range", prefix, PathToString(file), key);
+        return MakeUnexpected(Failure());
+    }
+    return cast<u8>(parsed.value());
+}
+
+Expected<u8> ReadPhysicsBroadPhaseLayerValue(const Path file, const MetascriptValue fieldVal, const StringView prefix, const StringView field){
+    const Expected<u32> parsed = ReadPhysicsU32Value(file, fieldVal, prefix, field);
+    if(!parsed.has_value())
+        return MakeUnexpected(Failure());
+    if(parsed.value() >= 32u){
+        error("{} '{}': field '{}' must be < 32", prefix, PathToString(file), field);
+        return MakeUnexpected(Failure());
+    }
+    return cast<u8>(parsed.value());
+}
+
+Expected<f32> ReadPhysicsArrayFloat(const Path file, const MetascriptValue value, const StringView prefix, const StringView field, const b8 allowNaN){
+    if(allowNaN && value.isString()){
+        if(value.asString() == "nan")
+            return bit_cast<f32>(s_F32QuietNaNBits);
+        error("{} '{}': field '{}' string value must be 'nan'", prefix, PathToString(file), field);
+        return MakeUnexpected(Failure());
+    }
+    if(allowNaN && value.isNumeric()){
+        const f64 number = value.toDouble();
+        if(number != number)
+            return bit_cast<f32>(s_F32QuietNaNBits);
+    }
+    return ReadMetadataFiniteF32Value(file, value, prefix, field);
+}
+
+Expected<StringView> ReadPhysicsStringValue(const Path file, const MetascriptValue fieldVal, const StringView prefix, const StringView field){
+    if(!fieldVal.isString()){
+        error("{} '{}': field '{}' must be a string", prefix, PathToString(file), field);
+        return MakeUnexpected(Failure());
+    }
+    const StringView text = fieldVal.asString();
+    if(text.empty()){
+        error("{} '{}': field '{}' must not be empty", prefix, PathToString(file), field);
+        return MakeUnexpected(Failure());
+    }
+    return text;
+}
+
+Expected<Name> ReadPhysicsNameValue(const Path file, const MetascriptValue fieldVal, const StringView prefix, const StringView field){
+    const Expected<StringView> text = ReadPhysicsStringValue(file, fieldVal, prefix, field);
+    if(!text.has_value())
+        return MakeUnexpected(Failure());
+    const Expected<Name> parsed = ParseName(text.value());
+    if(!parsed.has_value() || parsed.value() == s_NameNone){
+        error("{} '{}': field '{}' must be a non-empty name", prefix, PathToString(file), field);
+        return MakeUnexpected(Failure());
+    }
+    return parsed;
+}
+
+Expected<AssetRef<T>> ReadPhysicsAssetRefValue<T>(const Path file, const MetascriptValue fieldVal, const StringView prefix, const StringView key){
+    const Expected<StringView> refText = ReadPhysicsStringValue(file, fieldVal, prefix, key);
+    if(!refText.has_value())
+        return MakeUnexpected(Failure());
+    return ParseReservedAssetRefText<T>(file, prefix, key, refText.value());
+}
+
+Expected<f32x4> ReadPhysicsFloat3AsF32x4(const Path file, const MetascriptValue listVal, const StringView prefix, const StringView field, const f32 wValue){
+    const Expected<VectorSingle> vector = ReadSceneFloatListValue(file, listVal, prefix, field, s_SceneFloat3ComponentCount);
+    if(!vector.has_value())
+        return MakeUnexpected(Failure());
+    return f32x4(vector.value(), wValue);
+}
+
+Expected<f32x4> DecodePhysicsFloat4Value(const Path file, const MetascriptValue listVal, const StringView prefix, const StringView field){
+    const Expected<VectorSingle> vector = ReadSceneFloatListValue(file, listVal, prefix, field, 4u);
+    if(!vector.has_value())
+        return MakeUnexpected(Failure());
+    return f32x4(vector.value());
+}
+
+Expected<Optional<f32x4>> ReadPhysicsRotationField(
+    const Path file, const StringView key, const MetascriptValue fieldVal, const StringView prefix, const StringView quatField, const StringView eulerField, const StringView eulerDegField, mut u32 rotationFieldCount
+){
+    if(key != quatField && key != eulerField && key != eulerDegField)
+        return Optional<f32x4>();
+    ++rotationFieldCount;
+    if(rotationFieldCount > 1u){
+        error("{} '{}': only one of '{}', '{}', or '{}' may be set", prefix, PathToString(file), quatField, eulerField, eulerDegField);
+        return MakeUnexpected(Failure());
+    }
+    if(key == quatField){
+        const Expected<VectorSingle> quaternion = ParseSceneQuaternionValue(file, fieldVal, prefix, key);
+        if(!quaternion.has_value())
+            return MakeUnexpected(Failure());
+        return f32x4(quaternion.value());
+    }
+    const Expected<VectorSingle> rotation = ParseSceneEulerRotation(file, fieldVal, prefix, key, key == eulerDegField);
+    if(!rotation.has_value())
+        return MakeUnexpected(Failure());
+    return f32x4(rotation.value());
+}
+
+b8 ReadPhysicsFloat3ArrayValue(const Path file, const MetascriptValue listVal, const StringView prefix, const StringView field, mut Vector<f32x4> outPoints){
+    if(!listVal.isList()){
+        error("{} '{}': field '{}' must be a list of 3-element float lists", prefix, PathToString(file), field);
+        return false;
+    }
+    const Span<MetascriptValue> items = listVal.listView();
+    outPoints.clear();
+    outPoints.reserve(items.size());
+    for(usize i = 0u; i < items.size(); ++i){
+        const Expected<VectorSingle> parsedVector = ReadSceneFloatListValue(file, items[i], prefix, field, s_SceneFloat3ComponentCount);
+        if(!parsedVector.has_value())
+            return false;
+        outPoints.push_back(f32x4(parsedVector.value(), 0.0f));
+    }
+    return true;
+}
+
+b8 ReadPhysicsU32ArrayValue(const Path file, const MetascriptValue listVal, const StringView prefix, const StringView field, mut Vector<u32> outIndices){
+    if(!listVal.isList()){
+        error("{} '{}': field '{}' must be a list of u32 integers", prefix, PathToString(file), field);
+        return false;
+    }
+    const Span<MetascriptValue> items = listVal.listView();
+    outIndices.clear();
+    outIndices.reserve(items.size());
+    for(usize i = 0u; i < items.size(); ++i){
+        const Expected<u32> value = ReadPhysicsU32Value(file, items[i], prefix, field);
+        if(!value.has_value())
+            return false;
+        outIndices.push_back(value.value());
+    }
+    return true;
+}
+
+b8 ReadPhysicsU16ArrayValue(const Path file, const MetascriptValue listVal, const StringView prefix, const StringView field, mut Vector<u16> outIndices){
+    if(!listVal.isList()){
+        error("{} '{}': field '{}' must be a list of integers", prefix, PathToString(file), field);
+        return false;
+    }
+    const Span<MetascriptValue> items = listVal.listView();
+    outIndices.clear();
+    outIndices.reserve(items.size());
+    for(usize i = 0u; i < items.size(); ++i){
+        const Expected<u32> value = ReadPhysicsU32Value(file, items[i], prefix, field);
+        if(!value.has_value())
+            return false;
+        if(value.value() > cast<u32>(u16.max)){
+            error("{} '{}': '{}[{}]' must be a u16 integer", prefix, PathToString(file), field, i);
+            return false;
+        }
+        outIndices.push_back(cast<u16>(value.value()));
+    }
+    return true;
+}
+
+b8 ReadPhysicsF32ArrayValue(const Path file, const MetascriptValue listVal, const StringView prefix, const StringView field, const b8 allowNaN, mut Vector<f32> outValues){
+    if(!listVal.isList()){
+        error("{} '{}': field '{}' must be a list of numbers", prefix, PathToString(file), field);
+        return false;
+    }
+    const Span<MetascriptValue> items = listVal.listView();
+    outValues.clear();
+    outValues.reserve(items.size());
+    for(usize i = 0u; i < items.size(); ++i){
+        const Expected<f32> parsed = ReadPhysicsArrayFloat(file, items[i], prefix, field, allowNaN);
+        if(!parsed.has_value())
+            return false;
+        outValues.push_back(parsed.value());
+    }
+    return true;
+}
+
+b8 ReadPhysicsAssetRefListValue<T>(const Path file, const MetascriptValue listVal, const StringView prefix, const StringView field, mut Vector<AssetRef<T>> outRefs){
+    if(!listVal.isList()){
+        error("{} '{}': field '{}' must be a list of asset paths", prefix, PathToString(file), field);
+        return false;
+    }
+    const Span<MetascriptValue> items = listVal.listView();
+    outRefs.clear();
+    outRefs.reserve(items.size());
+    for(usize i = 0u; i < items.size(); ++i){
+        if(!items[i].isString()){
+            error("{} '{}': '{}[{}]' must be a string", prefix, PathToString(file), field, i);
+            return false;
+        }
+        const StringView text = items[i].asString();
+        if(text.empty()){
+            outRefs.push_back(AssetRef<T>());
+            continue;
+        }
+        const Expected<AssetRef<T>> parsed = ParseReservedAssetRefText<T>(file, prefix, field, text);
+        if(!parsed.has_value())
+            return false;
+        outRefs.push_back(parsed.value());
+    }
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

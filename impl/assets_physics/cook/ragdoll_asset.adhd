@@ -8,36 +8,33 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ParseRigRagdollJointPresetValue(const Path file, const MetascriptValue fieldVal, const StringView prefix, mut RagdollJointPreset outPreset){
+Expected<RagdollJointPreset> ParseRigRagdollJointPresetValue(const Path file, const MetascriptValue fieldVal, const StringView prefix){
     const Expected<StringView> text = ReadPhysicsStringValue(file, fieldVal, prefix, "preset");
     if(!text.has_value())
-        return false;
-    const StringView s = text.value();
-    if(s == "free")
-        outPreset = RagdollJointPreset::Free;
-    else if(s == "locked")
-        outPreset = RagdollJointPreset::Locked;
-    else if(s == "hinge")
-        outPreset = RagdollJointPreset::Hinge;
-    else if(s == "ball_socket")
-        outPreset = RagdollJointPreset::BallSocket;
-    else if(s == "humanoid_shoulder")
-        outPreset = RagdollJointPreset::HumanoidShoulder;
-    else if(s == "humanoid_elbow")
-        outPreset = RagdollJointPreset::HumanoidElbow;
-    else if(s == "humanoid_hip")
-        outPreset = RagdollJointPreset::HumanoidHip;
-    else if(s == "humanoid_knee")
-        outPreset = RagdollJointPreset::HumanoidKnee;
-    else if(s == "humanoid_spine")
-        outPreset = RagdollJointPreset::HumanoidSpine;
-    else if(s == "humanoid_neck")
-        outPreset = RagdollJointPreset::HumanoidNeck;
-    else{
-        error("{} '{}': unsupported ragdoll joint preset '{}'", prefix, PathToString(file), s);
-        return false;
-    }
-    return true;
+        return MakeUnexpected(Failure());
+    const StringView presetName = text.value();
+    if(presetName == "free")
+        return RagdollJointPreset::Free;
+    if(presetName == "locked")
+        return RagdollJointPreset::Locked;
+    if(presetName == "hinge")
+        return RagdollJointPreset::Hinge;
+    if(presetName == "ball_socket")
+        return RagdollJointPreset::BallSocket;
+    if(presetName == "humanoid_shoulder")
+        return RagdollJointPreset::HumanoidShoulder;
+    if(presetName == "humanoid_elbow")
+        return RagdollJointPreset::HumanoidElbow;
+    if(presetName == "humanoid_hip")
+        return RagdollJointPreset::HumanoidHip;
+    if(presetName == "humanoid_knee")
+        return RagdollJointPreset::HumanoidKnee;
+    if(presetName == "humanoid_spine")
+        return RagdollJointPreset::HumanoidSpine;
+    if(presetName == "humanoid_neck")
+        return RagdollJointPreset::HumanoidNeck;
+    error("{} '{}': unsupported ragdoll joint preset '{}'", prefix, PathToString(file), presetName);
+    return MakeUnexpected(Failure());
 }
 
 b8 ApplyRigRagdollShapeField(
@@ -89,7 +86,7 @@ b8 ApplyRigRagdollShapeField(
     }
     if(key == "capsule_radius"){
         f32 r = 0.25f;
-        if(!ReadPhysicsF32Value(file, fieldVal, prefix, key, r))
+        if(!ApplyPhysicsField<f32>(r, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key)))
             return false;
         outCapsule.center1Radius = f32x4(outCapsule.center1(), r);
         return true;
@@ -109,7 +106,7 @@ b8 ApplyRigRagdollShapeField(
             }
             if(sKey == "radius"){
                 f32 r = 0.5f;
-                if(!ReadPhysicsF32Value(file, sVal, prefix, sKey, r))
+                if(!ApplyPhysicsField<f32>(r, ReadMetadataFiniteF32Value(file, sVal, prefix, sKey)))
                     return false;
                 outSphere.centerRadius = f32x4(outSphere.center(), r);
                 return true;
@@ -119,10 +116,10 @@ b8 ApplyRigRagdollShapeField(
         });
     }
     if(key == "box_half_extents"){
-        VectorSingle v(0.0f);
-        if(!DecodePhysicsFloat3Value(file, fieldVal, prefix, key, v))
+        const Expected<VectorSingle> parsedVector = ReadSceneFloatListValue(file, fieldVal, prefix, key, s_SceneFloat3ComponentCount);
+        if(!parsedVector.has_value())
             return false;
-        outBoxHalfExtents = VectorSingle(v, 0.0f);
+        outBoxHalfExtents = VectorSingle(parsedVector.value(), 0.0f);
         return true;
     }
     if(key == "hull_vertices"){
@@ -139,7 +136,7 @@ b8 ApplyRigRagdollShapeField(
         return true;
     }
     if(key == "hull_radius")
-        return ReadPhysicsF32Value(file, fieldVal, prefix, key, outHullRadius);
+        return ApplyPhysicsField<f32>(outHullRadius, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
     if(key == "shape_def")
         return ParseRigPhysicsShapeDefMap(file, fieldVal, prefix, outShapeDef);
     outHandled = false;
@@ -149,7 +146,7 @@ b8 ApplyRigRagdollShapeField(
 b8 ParseRigRagdollBoneMap(const Path file, const MetascriptValue mapVal, const StringView prefix, mut RagdollBoneDef outBone){
     return mapVal.forEachMapEntry(lambda[const file, const prefix, mut outBone](const StringView key, const MetascriptValue fieldVal) -> b8{
         if(key == "parent_index")
-            return ReadPhysicsU32Value(file, fieldVal, prefix, key, outBone.parentIndex);
+            return ApplyPhysicsField<u32>(outBone.parentIndex, ReadPhysicsU32Value(file, fieldVal, prefix, key));
         if(key == "body_def")
             return ParseRigPhysicsBodyDefMap(file, fieldVal, prefix, outBone.bodyDef);
         b8 shapeHandled = false;
@@ -220,29 +217,29 @@ b8 ParseRigRagdollBoneMap(const Path file, const MetascriptValue mapVal, const S
         if(key == "joint_to_body_offset")
             return ParseRigPhysicsTransformMap(file, fieldVal, prefix, key, outBone.jointToBodyOffset);
         if(key == "swing_limit_y")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outBone.swingLimitY);
+            return ApplyPhysicsField<f32>(outBone.swingLimitY, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "swing_limit_z")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outBone.swingLimitZ);
+            return ApplyPhysicsField<f32>(outBone.swingLimitZ, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "twist_min")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outBone.twistMin);
+            return ApplyPhysicsField<f32>(outBone.twistMin, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "twist_max")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outBone.twistMax);
+            return ApplyPhysicsField<f32>(outBone.twistMax, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "motor_max_torque")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outBone.motorMaxTorque);
+            return ApplyPhysicsField<f32>(outBone.motorMaxTorque, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "motor_hertz")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outBone.motorHertz);
+            return ApplyPhysicsField<f32>(outBone.motorHertz, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "motor_damping")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outBone.motorDamping);
+            return ApplyPhysicsField<f32>(outBone.motorDamping, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "break_force")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outBone.breakForce);
+            return ApplyPhysicsField<f32>(outBone.breakForce, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "break_torque")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outBone.breakTorque);
+            return ApplyPhysicsField<f32>(outBone.breakTorque, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "preset")
-            return ParseRigRagdollJointPresetValue(file, fieldVal, prefix, outBone.preset);
+            return ApplyPhysicsField<RagdollJointPreset>(outBone.preset, ParseRigRagdollJointPresetValue(file, fieldVal, prefix));
         if(key == "apply_preset_on_create")
-            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outBone.applyPresetOnCreate);
+            return ApplyPhysicsField<b8>(outBone.applyPresetOnCreate, ParseMetadataBoolField(file, prefix, fieldVal, key, s_PhysicsBooleanFieldHint));
         if(key == "use_six_dof")
-            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outBone.useSixDof);
+            return ApplyPhysicsField<b8>(outBone.useSixDof, ParseMetadataBoolField(file, prefix, fieldVal, key, s_PhysicsBooleanFieldHint));
         if(key == "six_dof_axes")
             return ParseSixDofAxesList(file, fieldVal, prefix, true, outBone.sixDofAxes);
         error("{} '{}': unsupported bone field '{}'", prefix, PathToString(file), key);
@@ -257,19 +254,19 @@ b8 ParseRigRagdollAutoGenParamsMap(const Path file, const MetascriptValue mapVal
     }
     return mapVal.forEachMapEntry(lambda[const file, const prefix, mut outParams](const StringView key, const MetascriptValue fieldVal) -> b8{
         if(key == "min_bone_length")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outParams.minBoneLength);
+            return ApplyPhysicsField<f32>(outParams.minBoneLength, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "default_radius_ratio")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outParams.defaultRadiusRatio);
+            return ApplyPhysicsField<f32>(outParams.defaultRadiusRatio, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "min_capsule_radius")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outParams.minCapsuleRadius);
+            return ApplyPhysicsField<f32>(outParams.minCapsuleRadius, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "max_capsule_radius")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outParams.maxCapsuleRadius);
+            return ApplyPhysicsField<f32>(outParams.maxCapsuleRadius, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "default_density")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outParams.defaultDensity);
+            return ApplyPhysicsField<f32>(outParams.defaultDensity, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "default_swing_limit")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outParams.defaultSwingLimit);
+            return ApplyPhysicsField<f32>(outParams.defaultSwingLimit, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "use_box_for_root")
-            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outParams.useBoxForRoot);
+            return ApplyPhysicsField<b8>(outParams.useBoxForRoot, ParseMetadataBoolField(file, prefix, fieldVal, key, s_PhysicsBooleanFieldHint));
         error("{} '{}': unsupported auto_gen_params field '{}'", prefix, PathToString(file), key);
         return false;
     });
@@ -307,31 +304,31 @@ b8 ParseRigRagdollDataFromMapWithExtra(const Path file, const MetascriptValue ma
                 return true;
             }
             if(key == "enable_self_collision")
-                return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outData.enableSelfCollision);
+                return ApplyPhysicsField<b8>(outData.enableSelfCollision, ParseMetadataBoolField(file, prefix, fieldVal, key, s_PhysicsBooleanFieldHint));
             if(key == "auto_exclude_initial_overlaps")
-                return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outData.autoExcludeInitialOverlaps);
+                return ApplyPhysicsField<b8>(outData.autoExcludeInitialOverlaps, ParseMetadataBoolField(file, prefix, fieldVal, key, s_PhysicsBooleanFieldHint));
             if(key == "drive_strength_multiplier")
-                return ReadPhysicsF32Value(file, fieldVal, prefix, key, outData.driveStrengthMultiplier);
+                return ApplyPhysicsField<f32>(outData.driveStrengthMultiplier, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
             if(key == "enable_active_balance")
-                return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outData.enableActiveBalance);
+                return ApplyPhysicsField<b8>(outData.enableActiveBalance, ParseMetadataBoolField(file, prefix, fieldVal, key, s_PhysicsBooleanFieldHint));
             if(key == "balance_com_stiffness")
-                return ReadPhysicsF32Value(file, fieldVal, prefix, key, outData.balanceParams.comStiffness);
+                return ApplyPhysicsField<f32>(outData.balanceParams.comStiffness, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
             if(key == "balance_com_damping")
-                return ReadPhysicsF32Value(file, fieldVal, prefix, key, outData.balanceParams.comDamping);
+                return ApplyPhysicsField<f32>(outData.balanceParams.comDamping, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
             if(key == "balance_max_torque")
-                return ReadPhysicsF32Value(file, fieldVal, prefix, key, outData.balanceParams.maxTorque);
+                return ApplyPhysicsField<f32>(outData.balanceParams.maxTorque, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
             if(key == "balance_support_radius")
-                return ReadPhysicsF32Value(file, fieldVal, prefix, key, outData.balanceParams.supportRadius);
+                return ApplyPhysicsField<f32>(outData.balanceParams.supportRadius, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
             if(key == "balance_min_support_normal_dot")
-                return ReadPhysicsF32Value(file, fieldVal, prefix, key, outData.balanceParams.minSupportNormalDot);
+                return ApplyPhysicsField<f32>(outData.balanceParams.minSupportNormalDot, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
             if(key == "balance_chain_torque_fraction")
-                return ReadPhysicsF32Value(file, fieldVal, prefix, key, outData.balanceParams.chainTorqueFraction);
+                return ApplyPhysicsField<f32>(outData.balanceParams.chainTorqueFraction, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
             if(key == "balance_get_up_blend_rate")
-                return ReadPhysicsF32Value(file, fieldVal, prefix, key, outData.balanceParams.getUpBlendRate);
+                return ApplyPhysicsField<f32>(outData.balanceParams.getUpBlendRate, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
             if(key == "balance_fallen_up_dot_threshold")
-                return ReadPhysicsF32Value(file, fieldVal, prefix, key, outData.balanceParams.fallenUpDotThreshold);
+                return ApplyPhysicsField<f32>(outData.balanceParams.fallenUpDotThreshold, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
             if(key == "balance_vertical_only")
-                return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outData.balanceParams.balanceVerticalOnly);
+                return ApplyPhysicsField<b8>(outData.balanceParams.balanceVerticalOnly, ParseMetadataBoolField(file, prefix, fieldVal, key, s_PhysicsBooleanFieldHint));
             if(key == "auto_gen_params")
                 return ParseRigRagdollAutoGenParamsMap(file, fieldVal, prefix, outData.autoGenParams);
             if(key == "bone_joint_indices"){
@@ -348,7 +345,7 @@ b8 ParseRigRagdollDataFromMapWithExtra(const Path file, const MetascriptValue ma
                 outData.boneKinematicMask.resize(items.size(), false);
                 for(usize mi = 0u; mi < items.size(); ++mi){
                     b8 val = false;
-                    if(!ReadPhysicsBoolValue(file, items[mi], prefix, key, val))
+                    if(!ApplyPhysicsField<b8>(val, ParseMetadataBoolField(file, prefix, items[mi], key, s_PhysicsBooleanFieldHint)))
                         return false;
                     outData.boneKinematicMask[mi] = val;
                 }
@@ -370,7 +367,7 @@ b8 ParseRigRagdollDataFromMapWithExtra(const Path file, const MetascriptValue ma
                         return false;
                     }
                     const Span<MetascriptValue> pairItems = pVal.listView();
-                    if(!ReadPhysicsU32Value(file, pairItems[0u], prefix, key, pair.boneA) || !ReadPhysicsU32Value(file, pairItems[1u], prefix, key, pair.boneB))
+                    if(!ApplyPhysicsField<u32>(pair.boneA, ReadPhysicsU32Value(file, pairItems[0u], prefix, key)) || !ApplyPhysicsField<u32>(pair.boneB, ReadPhysicsU32Value(file, pairItems[1u], prefix, key)))
                         return false;
                 }
                 return true;
@@ -437,21 +434,21 @@ b8 ParseRigRagdollDataFromMapWithExtra(const Path file, const MetascriptValue ma
                     mut RagdollSkeletonJointInput inp = skelInputs[ji];
                     return jVal.forEachMapEntry(lambda[const file, const prefix, mut inp](const StringView oKey, const MetascriptValue oVal) -> b8{
                         if(oKey == "capsule_radius")
-                            return ReadPhysicsF32Value(file, oVal, prefix, oKey, inp.capsuleRadius);
+                            return ApplyPhysicsField<f32>(inp.capsuleRadius, ReadMetadataFiniteF32Value(file, oVal, prefix, oKey));
                         if(oKey == "density")
-                            return ReadPhysicsF32Value(file, oVal, prefix, oKey, inp.density);
+                            return ApplyPhysicsField<f32>(inp.density, ReadMetadataFiniteF32Value(file, oVal, prefix, oKey));
                         if(oKey == "swing_limit")
-                            return ReadPhysicsF32Value(file, oVal, prefix, oKey, inp.swingLimit);
+                            return ApplyPhysicsField<f32>(inp.swingLimit, ReadMetadataFiniteF32Value(file, oVal, prefix, oKey));
                         if(oKey == "twist_min")
-                            return ReadPhysicsF32Value(file, oVal, prefix, oKey, inp.twistMin);
+                            return ApplyPhysicsField<f32>(inp.twistMin, ReadMetadataFiniteF32Value(file, oVal, prefix, oKey));
                         if(oKey == "twist_max")
-                            return ReadPhysicsF32Value(file, oVal, prefix, oKey, inp.twistMax);
+                            return ApplyPhysicsField<f32>(inp.twistMax, ReadMetadataFiniteF32Value(file, oVal, prefix, oKey));
                         if(oKey == "motor_max_torque")
-                            return ReadPhysicsF32Value(file, oVal, prefix, oKey, inp.motorMaxTorque);
+                            return ApplyPhysicsField<f32>(inp.motorMaxTorque, ReadMetadataFiniteF32Value(file, oVal, prefix, oKey));
                         if(oKey == "motor_hertz")
-                            return ReadPhysicsF32Value(file, oVal, prefix, oKey, inp.motorHertz);
+                            return ApplyPhysicsField<f32>(inp.motorHertz, ReadMetadataFiniteF32Value(file, oVal, prefix, oKey));
                         if(oKey == "motor_damping")
-                            return ReadPhysicsF32Value(file, oVal, prefix, oKey, inp.motorDamping);
+                            return ApplyPhysicsField<f32>(inp.motorDamping, ReadMetadataFiniteF32Value(file, oVal, prefix, oKey));
                         error("{} '{}': unsupported ragdoll joint override field '{}'", prefix, PathToString(file), oKey);
                         return false;
                     });

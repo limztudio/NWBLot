@@ -46,6 +46,7 @@ if(NWB_BUILD_PIPELINE)
             "${CMAKE_CURRENT_LIST_DIR}/cook/ragdoll_asset.adhd"
             "${CMAKE_CURRENT_LIST_DIR}/cook/articulation_asset.adhd"
             "${CMAKE_CURRENT_LIST_DIR}/cook/vehicle_asset.adhd"
+            "${CMAKE_CURRENT_LIST_DIR}/cook/metadata_values.adhd"
             "${CMAKE_CURRENT_LIST_DIR}/cook/components.adhd"
             "${CMAKE_CURRENT_LIST_DIR}/cook/subsystem_components.adhd"
     )

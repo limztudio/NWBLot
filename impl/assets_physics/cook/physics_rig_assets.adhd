@@ -107,13 +107,13 @@ b8 ParseRigPhysicsFilterMap(const Path file, const MetascriptValue mapVal, const
     }
     return mapVal.forEachMapEntry(lambda[const file, const prefix, mut outFilter](const StringView key, const MetascriptValue fieldVal) -> b8{
         if(key == "category_bits")
-            return ReadPhysicsU64BitMaskValue(file, fieldVal, prefix, key, outFilter.categoryBits);
+            return ApplyPhysicsField<u64>(outFilter.categoryBits, ReadPhysicsU64BitMaskValue(file, fieldVal, prefix, key));
         if(key == "mask_bits")
-            return ReadPhysicsU64BitMaskValue(file, fieldVal, prefix, key, outFilter.maskBits);
+            return ApplyPhysicsField<u64>(outFilter.maskBits, ReadPhysicsU64BitMaskValue(file, fieldVal, prefix, key));
         if(key == "group_index")
-            return ReadPhysicsI32Value(file, fieldVal, prefix, key, outFilter.groupIndex);
+            return ApplyPhysicsField<i32>(outFilter.groupIndex, ReadPhysicsI32Value(file, fieldVal, prefix, key));
         if(key == "broad_phase_layer")
-            return ReadPhysicsBroadPhaseLayerValue(file, fieldVal, prefix, key, outFilter.broadPhaseLayer);
+            return ApplyPhysicsField<u8>(outFilter.broadPhaseLayer, ReadPhysicsBroadPhaseLayerValue(file, fieldVal, prefix, key));
         error("{} '{}': unsupported filter field '{}'", prefix, PathToString(file), key);
         return false;
     });
@@ -193,7 +193,7 @@ b8 ParseRigPhysicsBodyDefMap(const Path file, const MetascriptValue mapVal, cons
     u32 rotFieldCount = 0u;
     return mapVal.forEachMapEntry(lambda[const file, const prefix, mut outDef, mut rotFieldCount](const StringView key, const MetascriptValue fieldVal) -> b8{
         if(key == "type")
-            return ParsePhysicsBodyTypeValue(file, fieldVal, prefix, key, outDef.type);
+            return ApplyPhysicsField<BodyType>(outDef.type, ParsePhysicsBodyTypeValue(file, fieldVal, prefix, key));
         if(key == "position"){
             const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, prefix, key, 0.0f);
             if(!v.has_value())
@@ -219,40 +219,40 @@ b8 ParseRigPhysicsBodyDefMap(const Path file, const MetascriptValue mapVal, cons
             return true;
         }
         if(key == "linear_damping")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outDef.linearDamping);
+            return ApplyPhysicsField<f32>(outDef.linearDamping, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "angular_damping")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outDef.angularDamping);
+            return ApplyPhysicsField<f32>(outDef.angularDamping, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "gravity_scale")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outDef.gravityScale);
+            return ApplyPhysicsField<f32>(outDef.gravityScale, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "sleep_threshold")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outDef.sleepThreshold);
+            return ApplyPhysicsField<f32>(outDef.sleepThreshold, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "max_angular_velocity")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outDef.maxAngularVelocity);
+            return ApplyPhysicsField<f32>(outDef.maxAngularVelocity, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "motion_locks"){
             u32 rawLocks = 0u;
-            if(!ReadPhysicsU32Value(file, fieldVal, prefix, key, rawLocks))
+            if(!ApplyPhysicsField<u32>(rawLocks, ReadPhysicsU32Value(file, fieldVal, prefix, key)))
                 return false;
             outDef.motionLocks = cast<MotionLockFlags>(rawLocks);
             return true;
         }
         if(key == "enable_sleep")
-            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outDef.enableSleep);
+            return ApplyPhysicsField<b8>(outDef.enableSleep, ParseMetadataBoolField(file, prefix, fieldVal, key, s_PhysicsBooleanFieldHint));
         if(key == "is_awake")
-            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outDef.isAwake);
+            return ApplyPhysicsField<b8>(outDef.isAwake, ParseMetadataBoolField(file, prefix, fieldVal, key, s_PhysicsBooleanFieldHint));
         if(key == "is_bullet")
-            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outDef.isBullet);
+            return ApplyPhysicsField<b8>(outDef.isBullet, ParseMetadataBoolField(file, prefix, fieldVal, key, s_PhysicsBooleanFieldHint));
         if(key == "is_enabled")
-            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outDef.isEnabled);
+            return ApplyPhysicsField<b8>(outDef.isEnabled, ParseMetadataBoolField(file, prefix, fieldVal, key, s_PhysicsBooleanFieldHint));
         if(key == "allow_fast_rotation")
-            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outDef.allowFastRotation);
+            return ApplyPhysicsField<b8>(outDef.allowFastRotation, ParseMetadataBoolField(file, prefix, fieldVal, key, s_PhysicsBooleanFieldHint));
         if(key == "enable_gyroscopic_torque")
-            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outDef.enableGyroscopicTorque);
+            return ApplyPhysicsField<b8>(outDef.enableGyroscopicTorque, ParseMetadataBoolField(file, prefix, fieldVal, key, s_PhysicsBooleanFieldHint));
         if(key == "min_velocity_iterations")
-            return ReadPhysicsU8Value(file, fieldVal, prefix, key, outDef.minVelocityIterations);
+            return ApplyPhysicsField<u8>(outDef.minVelocityIterations, ReadPhysicsU8Value(file, fieldVal, prefix, key));
         if(key == "min_position_iterations")
-            return ReadPhysicsU8Value(file, fieldVal, prefix, key, outDef.minPositionIterations);
+            return ApplyPhysicsField<u8>(outDef.minPositionIterations, ReadPhysicsU8Value(file, fieldVal, prefix, key));
         if(key == "user_data")
-            return ReadPhysicsU64BitMaskValue(file, fieldVal, prefix, key, outDef.userData);
+            return ApplyPhysicsField<u64>(outDef.userData, ReadPhysicsU64BitMaskValue(file, fieldVal, prefix, key));
         error("{} '{}': unsupported body_def field '{}'", prefix, PathToString(file), key);
         return false;
     });
@@ -271,25 +271,25 @@ b8 ParseRigPhysicsShapeDefMap(const Path file, const MetascriptValue mapVal, con
         if(key == "filter")
             return ParseRigPhysicsFilterMap(file, fieldVal, prefix, "filter", outDef.filter);
         if(key == "density")
-            return ReadPhysicsF32Value(file, fieldVal, prefix, key, outDef.density);
+            return ApplyPhysicsField<f32>(outDef.density, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
         if(key == "is_sensor")
-            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outDef.isSensor);
+            return ApplyPhysicsField<b8>(outDef.isSensor, ParseMetadataBoolField(file, prefix, fieldVal, key, s_PhysicsBooleanFieldHint));
         if(key == "enable_contact_events")
-            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outDef.enableContactEvents);
+            return ApplyPhysicsField<b8>(outDef.enableContactEvents, ParseMetadataBoolField(file, prefix, fieldVal, key, s_PhysicsBooleanFieldHint));
         if(key == "enable_hit_events")
-            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outDef.enableHitEvents);
+            return ApplyPhysicsField<b8>(outDef.enableHitEvents, ParseMetadataBoolField(file, prefix, fieldVal, key, s_PhysicsBooleanFieldHint));
         if(key == "enable_sensor_events")
-            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outDef.enableSensorEvents);
+            return ApplyPhysicsField<b8>(outDef.enableSensorEvents, ParseMetadataBoolField(file, prefix, fieldVal, key, s_PhysicsBooleanFieldHint));
         if(key == "enable_pre_solve_events")
-            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outDef.enablePreSolveEvents);
+            return ApplyPhysicsField<b8>(outDef.enablePreSolveEvents, ParseMetadataBoolField(file, prefix, fieldVal, key, s_PhysicsBooleanFieldHint));
         if(key == "enable_post_solve_events")
-            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outDef.enablePostSolveEvents);
+            return ApplyPhysicsField<b8>(outDef.enablePostSolveEvents, ParseMetadataBoolField(file, prefix, fieldVal, key, s_PhysicsBooleanFieldHint));
         if(key == "invoke_contact_creation")
-            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outDef.invokeContactCreation);
+            return ApplyPhysicsField<b8>(outDef.invokeContactCreation, ParseMetadataBoolField(file, prefix, fieldVal, key, s_PhysicsBooleanFieldHint));
         if(key == "update_body_mass")
-            return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outDef.updateBodyMass);
+            return ApplyPhysicsField<b8>(outDef.updateBodyMass, ParseMetadataBoolField(file, prefix, fieldVal, key, s_PhysicsBooleanFieldHint));
         if(key == "user_data")
-            return ReadPhysicsU64BitMaskValue(file, fieldVal, prefix, key, outDef.userData);
+            return ApplyPhysicsField<u64>(outDef.userData, ReadPhysicsU64BitMaskValue(file, fieldVal, prefix, key));
         error("{} '{}': unsupported shape_def field '{}'", prefix, PathToString(file), key);
         return false;
     });
@@ -405,23 +405,20 @@ b8 ValidateRigSourceSkeletonRequirements(const Path file, const StringView prefi
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ParseFracturePatternTypeValue(const Path file, const MetascriptValue fieldVal, const StringView prefix, mut FracturePatternType outPattern){
+Expected<FracturePatternType> ParseFracturePatternTypeValue(const Path file, const MetascriptValue fieldVal, const StringView prefix){
     const Expected<StringView> text = ReadPhysicsStringValue(file, fieldVal, prefix, "pattern");
     if(!text.has_value())
-        return false;
+        return MakeUnexpected(Failure());
     if(text.value() == "voronoi")
-        outPattern = FracturePatternType::Voronoi;
-    else if(text.value() == "radial")
-        outPattern = FracturePatternType::Radial;
-    else if(text.value() == "splinter")
-        outPattern = FracturePatternType::Splinter;
-    else if(text.value() == "brick")
-        outPattern = FracturePatternType::Brick;
-    else{
-        error("{} '{}': field 'pattern' must be 'voronoi', 'radial', 'splinter', or 'brick'", prefix, PathToString(file));
-        return false;
-    }
-    return true;
+        return FracturePatternType::Voronoi;
+    if(text.value() == "radial")
+        return FracturePatternType::Radial;
+    if(text.value() == "splinter")
+        return FracturePatternType::Splinter;
+    if(text.value() == "brick")
+        return FracturePatternType::Brick;
+    error("{} '{}': field 'pattern' must be 'voronoi', 'radial', 'splinter', or 'brick'", prefix, PathToString(file));
+    return MakeUnexpected(Failure());
 }
 
 b8 ParseRigFractureCollectionFromMap(const Path file, const MetascriptValue mapVal, const StringView prefix, mut FractureCollection outCollection){
@@ -442,17 +439,17 @@ b8 ParseRigFractureCollectionFromMap(const Path file, const MetascriptValue mapV
             mut halfExtents, mut hasHalfExtents, mut hasImpactLocalPoint
         ](const StringView key, const MetascriptValue fieldVal) -> b8{
             if(key == "pattern")
-                return ParseFracturePatternTypeValue(file, fieldVal, prefix, params.pattern);
+                return ApplyPhysicsField<FracturePatternType>(params.pattern, ParseFracturePatternTypeValue(file, fieldVal, prefix));
             if(key == "chunk_count")
-                return ReadPhysicsU32Value(file, fieldVal, prefix, key, params.siteCount);
+                return ApplyPhysicsField<u32>(params.siteCount, ReadPhysicsU32Value(file, fieldVal, prefix, key));
             if(key == "seed")
-                return ReadPhysicsU32Value(file, fieldVal, prefix, key, params.seed);
+                return ApplyPhysicsField<u32>(params.seed, ReadPhysicsU32Value(file, fieldVal, prefix, key));
             if(key == "hull_radius")
-                return ReadPhysicsF32Value(file, fieldVal, prefix, key, params.hullRadius);
+                return ApplyPhysicsField<f32>(params.hullRadius, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
             if(key == "min_chunk_volume_ratio")
-                return ReadPhysicsF32Value(file, fieldVal, prefix, key, params.minChunkVolumeRatio);
+                return ApplyPhysicsField<f32>(params.minChunkVolumeRatio, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
             if(key == "impact_point_bias")
-                return ReadPhysicsF32Value(file, fieldVal, prefix, key, params.impactPointBias);
+                return ApplyPhysicsField<f32>(params.impactPointBias, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
             if(key == "impact_local_point"){
                 const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, prefix, key, 0.0f);
                 if(!v.has_value())
@@ -462,20 +459,24 @@ b8 ParseRigFractureCollectionFromMap(const Path file, const MetascriptValue mapV
                 return true;
             }
             if(key == "has_impact_point")
-                return ReadPhysicsBoolValue(file, fieldVal, prefix, key, params.hasImpactPoint);
+                return ApplyPhysicsField<b8>(params.hasImpactPoint, ParseMetadataBoolField(file, prefix, fieldVal, key, s_PhysicsBooleanFieldHint));
             if(key == "total_mass")
-                return ReadPhysicsF32Value(file, fieldVal, prefix, key, params.totalMassOverride);
+                return ApplyPhysicsField<f32>(params.totalMassOverride, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
             if(key == "fallback_density")
-                return ReadPhysicsF32Value(file, fieldVal, prefix, key, params.fallbackDensity);
+                return ApplyPhysicsField<f32>(params.fallbackDensity, ReadMetadataFiniteF32Value(file, fieldVal, prefix, key));
             if(key == "use_hierarchy")
-                return ReadPhysicsBoolValue(file, fieldVal, prefix, key, useHierarchy);
+                return ApplyPhysicsField<b8>(useHierarchy, ParseMetadataBoolField(file, prefix, fieldVal, key, s_PhysicsBooleanFieldHint));
             if(key == "level2_site_count")
-                return ReadPhysicsU32Value(file, fieldVal, prefix, key, level2SiteCount);
+                return ApplyPhysicsField<u32>(level2SiteCount, ReadPhysicsU32Value(file, fieldVal, prefix, key));
             if(key == "seed_offset")
-                return ReadPhysicsU32Value(file, fieldVal, prefix, key, seedOffset);
+                return ApplyPhysicsField<u32>(seedOffset, ReadPhysicsU32Value(file, fieldVal, prefix, key));
             if(key == "half_extents"){
                 hasHalfExtents = true;
-                return DecodePhysicsFloat3Value(file, fieldVal, prefix, key, halfExtents);
+                const Expected<VectorSingle> halfExtentsField = ReadSceneFloatListValue(file, fieldVal, prefix, key, s_SceneFloat3ComponentCount);
+                if(!halfExtentsField.has_value())
+                    return false;
+                halfExtents = halfExtentsField.value();
+                return true;
             }
             if(key == "vertices")
                 return ReadPhysicsFloat3ArrayValue(file, fieldVal, prefix, key, vertices);

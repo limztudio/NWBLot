@@ -162,7 +162,7 @@ b8 ExtractNwbMeshPositionsAndIndices(const Path sourceFile, const StringView pre
             return false;
         }
         u32 posIdx = 0u;
-        if(!ReadPhysicsU32Value(sourceFile, refs[ri].listView()[0u], prefix, s_MeshVertexRefsFieldNameView, posIdx))
+        if(!ApplyPhysicsField<u32>(posIdx, ReadPhysicsU32Value(sourceFile, refs[ri].listView()[0u], prefix, s_MeshVertexRefsFieldNameView)))
             return false;
         if(cast<usize>(posIdx) >= outVertices.size()){
             error("{} '{}': source .nwb vertex_ref position index {} out of bounds", prefix, PathToString(sourceFile), posIdx);
@@ -329,7 +329,11 @@ b8 LoadPhysicsHeightmap(const Path file, const StringView reference, const Strin
                 error("{} '{}': converted heightfield requires 'cols', 'rows' and 'heights'", prefix, PathToString(path));
                 return false;
             }
-            if(!ReadPhysicsU32Value(path, width.value(), prefix, "cols", cols) || !ReadPhysicsU32Value(path, depth.value(), prefix, "rows", rows) || !ReadPhysicsF32ArrayValue(path, samples.value(), prefix, "heights", true, heights))
+            if(
+                !ApplyPhysicsField<u32>(cols, ReadPhysicsU32Value(path, width.value(), prefix, "cols"))
+                || !ApplyPhysicsField<u32>(rows, ReadPhysicsU32Value(path, depth.value(), prefix, "rows"))
+                || !ReadPhysicsF32ArrayValue(path, samples.value(), prefix, "heights", true, heights)
+            )
                 return false;
             if(cols < 2u || rows < 2u || heights.size() != cast<usize>(cols) * rows){
                 error("{} '{}': source heightfield dimensions do not match the sample grid", prefix, PathToString(path));

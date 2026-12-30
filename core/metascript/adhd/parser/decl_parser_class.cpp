@@ -814,11 +814,12 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
         if(!tryParseExternAttribute(attr, isExtern, extAttrs, matchedAttr))
             return nullptr;
         if(!matchedAttr && !isExtern && ShaderMetadataExtractor::IsShaderCookAttributeName(attr.name)){
-            MString cookErr(m_cursor.arena());
-            if(!ShaderMetadataExtractor::TryParseCookAttribute(classCookAttrs, m_cursor.arena(), cookErr, matchedAttr, attr, m_reservedShaderDefines)){
-                m_cursor.error(attr.line, attr.column, MStringView(cookErr.data(), cookErr.size()));
+            const auto cookAttribute = ShaderMetadataExtractor::ParseCookAttribute(attr, m_reservedShaderDefines, m_cursor.arena(), classCookAttrs);
+            if(!cookAttribute){
+                m_cursor.error(attr.line, attr.column, cookAttribute.error());
                 return nullptr;
             }
+            matchedAttr = *cookAttribute;
         }
         struct ClassFlagAttrDesc{
             MStringView attrName;
@@ -963,11 +964,14 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
                 m_cursor.error(attr.line, attr.column, "'[cpu_threshold(...)]' on classes is only permitted on an authored '[gpu_pipeline]'");
                 return nullptr;
             }
-            MStringView threshErr;
-            if(!ShaderMetadataExtractor::TryParseCpuThresholdAttribute(attr, m_exprParser, decl->hasGpuCpuThreshold, decl->gpuCpuThresholdParallel, decl->gpuCpuThresholdExpr, threshErr)){
-                m_cursor.error(attr.line, attr.column, threshErr);
+            const auto threshold = ShaderMetadataExtractor::ParseCpuThresholdAttribute(attr, decl->hasGpuCpuThreshold, m_exprParser);
+            if(!threshold){
+                m_cursor.error(attr.line, attr.column, threshold.error());
                 return nullptr;
             }
+            decl->gpuCpuThresholdExpr = &threshold->expression;
+            decl->gpuCpuThresholdParallel = threshold->parallel;
+            decl->hasGpuCpuThreshold = true;
             matchedAttr = true;
         }
         if(!matchedAttr && attr.name == KeywordSemantics::s_NoParamSpill){
@@ -1111,11 +1115,9 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
         return nullptr;
     }
     if(classCookAttrs.hasAnyCookAttr){
-        MString cookErr(m_cursor.arena());
-        u32 cookErrLine = span.line;
-        u32 cookErrCol = span.column;
-        if(!ShaderMetadataExtractor::ValidateCookAttributes(classCookAttrs, decl->isGpuPipeline, cookErr, cookErrLine, cookErrCol)){
-            m_cursor.error(cookErrLine, cookErrCol, MStringView(cookErr.data(), cookErr.size()));
+        const auto cookValidation = ShaderMetadataExtractor::ValidateCookAttributes(classCookAttrs, decl->isGpuPipeline);
+        if(!cookValidation){
+            m_cursor.error(classCookAttrs.cookAttrLine, classCookAttrs.cookAttrColumn, cookValidation.error());
             return nullptr;
         }
         decl->shaderDefines = Move(classCookAttrs.defines);
@@ -1211,9 +1213,9 @@ b8 DeclParser::parseMethodParamsAndValidateArity(MethodDecl& method, const Sourc
     if(!m_typeParser.parseParamList(method.params, &method.minArgCount, &method.hasDefaultArgs, &method.isVariadic, method.isExtern, method.isExtern))
         return false;
     if(method.isOperator){
-        MStringView opErr;
-        if(!OperatorSemantics::ValidateMemberOperatorArity(method.name, method.params.size(), opErr)){
-            m_cursor.error(span.line, span.column, opErr);
+        const auto arity = OperatorSemantics::ValidateMemberOperatorArity(method.name, method.params.size());
+        if(!arity){
+            m_cursor.error(span.line, span.column, arity.error());
             return false;
         }
     }
@@ -1551,14 +1553,12 @@ b8 DeclParser::parseClassMember(ClassDecl& classDecl){
             matchedAttr = true;
         }
         if(!matchedAttr){
-            const char* ioErr = nullptr;
-            if(TryParseShaderIoAttribute(attr, !isMemberStatic, field->shaderSemantic, field->shaderInterpolationMask, ioErr)){
-                matchedAttr = true;
-            }
-            else if(ioErr){
-                m_cursor.error(attr.line, attr.column, ioErr);
+            const auto parsed = ParseShaderIoAttribute(attr, !isMemberStatic, field->shaderSemantic, field->shaderInterpolationMask);
+            if(!parsed){
+                m_cursor.error(attr.line, attr.column, parsed.error());
                 return false;
             }
+            matchedAttr = *parsed;
         }
         if(!matchedAttr && !classDecl.isExtern && !tryMatchCustomAttribute(attr, AttributeTargetMask::Field, field->customAttributes, matchedAttr))
             return false;

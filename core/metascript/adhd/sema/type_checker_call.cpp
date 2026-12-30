@@ -1103,9 +1103,8 @@ b8 TypeChecker::checkCallExpr(const b8 isMutationTarget, ClassDecl* ownerClass, 
                     ok = false;
                 }
                 else{
-                    MStringView payloadErr;
-                    if(!GpuPartitionAnalyzer::IsGpuPushConstantPassableType(payloadErr, payloadEff, m_symbols, 0u)){
-                        reportError(errors, payloadArg.span, payloadErr);
+                    if(const auto payloadType = GpuPartitionAnalyzer::ValidateGpuPushConstantType(payloadEff, m_symbols); !payloadType){
+                        reportError(errors, payloadArg.span, payloadType.error());
                         ok = false;
                     }
                 }
@@ -1490,9 +1489,7 @@ b8 TypeChecker::checkGpuHostIntrinsicCall(
     }
     else{
         if(targetIdent->callTemplateArgs.empty() && callKind != Expr::GpuKernelCallKind::VariantName){
-            MVector<TypeArg> deducedArgs(m_arena);
-            MStringView deduceErr;
-            if(!deduceGpuHostIntrinsicTemplateArgs(
+            auto deduction = deduceGpuHostIntrinsicTemplateArgs(
                 ownerClass,
                 method,
                 scope,
@@ -1504,14 +1501,12 @@ b8 TypeChecker::checkGpuHostIntrinsicCall(
                 targetName,
                 targetTmplParams,
                 kernel,
-                pipeline,
-                deducedArgs,
-                deduceErr
-            )){
-                reportError(errors, targetIdent->span, deduceErr);
+                pipeline);
+            if(!deduction){
+                reportError(errors, targetIdent->span, deduction.error());
                 return false;
             }
-            targetIdent->callTemplateArgs = Move(deducedArgs);
+            targetIdent->callTemplateArgs = Move(*deduction);
         }
 
         if(!targetIdent->callTemplateArgs.empty()){
@@ -2528,12 +2523,12 @@ b8 TypeChecker::checkGpuLoadMaterialCall(
             ok = false;
     }
 
-    MaterialMetadataExtractor::ResolvedMaterialBindings bindings;
-    MStringView bindErr;
-    if(!MaterialMetadataExtractor::ResolveMaterialBindings(m_symbols, bindings, &bindErr)){
-        reportError(errors, expr.span, bindErr);
+    const auto resolvedBindings = MaterialMetadataExtractor::ResolveMaterialBindings(m_symbols);
+    if(!resolvedBindings){
+        reportError(errors, expr.span, resolvedBindings.error().message);
         return false;
     }
+    const auto& bindings = *resolvedBindings;
 
     if(!expr.arguments.empty() && expr.arguments[0]){
         const MStringView arg0Base = inferExprBaseType(ownerClass, &method, *expr.arguments[0], scope);
@@ -3080,7 +3075,7 @@ TypeChecker::GpuVariantScopeCallMatch TypeChecker::resolveGpuVariantScopeCall(
     return { vt, st };
 }
 
-b8 TypeChecker::deduceGpuHostIntrinsicTemplateArgs(
+Expected<MVector<TypeArg>, MStringView> TypeChecker::deduceGpuHostIntrinsicTemplateArgs(
     const ClassDecl* const ownerClass,
     const MethodDecl& enclosingMethod,
     const Span<const ScopedVarInfo> scope,
@@ -3092,9 +3087,7 @@ b8 TypeChecker::deduceGpuHostIntrinsicTemplateArgs(
     const MStringView targetName,
     const Span<const TemplateParamDecl> targetTmplParams,
     MethodDecl* const kernel,
-    ClassDecl* const pipeline,
-    MVector<TypeArg>& outDeducedArgs,
-    MStringView& outErrorMsg
+    ClassDecl* const pipeline
 )const{
     const b8 isMetadataNoParamCall = (
         callKind == Expr::GpuKernelCallKind::ShaderId
@@ -3106,8 +3099,7 @@ b8 TypeChecker::deduceGpuHostIntrinsicTemplateArgs(
         || kindDesc.isPipelineStateBuilder
     );
     if(isMetadataNoParamCall){
-        outErrorMsg = "templated '[gpu_kernel]' or '[gpu_pipeline]' requires explicit template arguments";
-        return false;
+        return MakeUnexpected(MStringView("templated '[gpu_kernel]' or '[gpu_pipeline]' requires explicit template arguments"));
     }
 
     usize deduceCursor = targetArgIdx + 1u;
@@ -3167,21 +3159,7 @@ b8 TypeChecker::deduceGpuHostIntrinsicTemplateArgs(
     const Span<const Expr* const> paramArgs = (deduceCursor < callExpr.arguments.size())
         ? Span<const Expr* const>(callExpr.arguments.data() + deduceCursor, callExpr.arguments.size() - deduceCursor)
         : Span<const Expr* const>{};
-    if(!CallableTemplateDeduction(*this).deduceGpuTargetArgs(
-        ownerClass,
-        &enclosingMethod,
-        targetTmplParams,
-        Span<const TypeRef* const>(paramTypes.data(), paramTypes.size()),
-        paramArgs,
-        scope,
-        outDeducedArgs,
-        outErrorMsg
-    )){
-        if(outErrorMsg.empty())
-            outErrorMsg = "templated '[gpu_kernel]' or '[gpu_pipeline]' requires explicit template arguments";
-        return false;
-    }
-    return true;
+    return CallableTemplateDeduction(*this).deduceGpuTargetArgs(ownerClass, &enclosingMethod, targetTmplParams, Span<const TypeRef* const>(paramTypes.data(), paramTypes.size()), paramArgs, scope);
 }
 
 b8 TypeChecker::validateInterfaceDispatchTables(TranslationUnit& unit, MVector<ParseError>& errors){

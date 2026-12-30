@@ -100,8 +100,7 @@ public:
 
     [[nodiscard]] static u8 ComputeThreadgroupDim(const MethodDecl& method)noexcept;
 
-    [[nodiscard]] static b8 ValidateGpuTypeAbiLayout(
-        MString& outReason,
+    [[nodiscard]] static Expected<void, MString> ValidateGpuTypeAbiLayout(
         const TypeRef& typeRef,
         const SymbolTable& symbols,
         GpuDataLayoutKind::Enum layoutKind,
@@ -274,18 +273,15 @@ public:
         const SymbolTable& symbols
     )noexcept;
 
-    [[nodiscard]] static b8 IsGpuPushConstantPassableType(
-        MStringView& outError,
+    [[nodiscard]] static Expected<void, MStringView> ValidateGpuPushConstantType(
         const TypeRef& typeRef,
-        const SymbolTable& symbols,
-        u32 depth = 0u
+        const SymbolTable& symbols
     )noexcept;
 
-    [[nodiscard]] static b8 IsValidGpuKernelParam(
+    [[nodiscard]] static Expected<void, MStringView> ValidateGpuKernelParam(
         const TypeRef& typeRef,
         ParamPassingMode::Enum mode,
-        const SymbolTable& symbols,
-        MStringView& outError
+        const SymbolTable& symbols
     )noexcept;
 
     [[nodiscard]] static b8 IsGpuPipelineStageIoParam(

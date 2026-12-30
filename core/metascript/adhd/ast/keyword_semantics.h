@@ -436,15 +436,12 @@ private:
 
 
 public:
-    [[nodiscard]] static constexpr ExternAttributeKind::Enum TryParseExternAttribute(const MStringView text, MStringView* outDuplicateError = nullptr, MStringView* outArgError = nullptr)noexcept{
+    [[nodiscard]] static constexpr const ExternAttributeInfo* FindExternAttribute(const MStringView text)noexcept{
         for(const ExternAttributeInfo& entry : s_ExternAttributes){
-            if(text == entry.attrName){
-                if(outDuplicateError) *outDuplicateError = entry.duplicateErrorMessage;
-                if(outArgError) *outArgError = entry.argErrorMessage;
-                return entry.kind;
-            }
+            if(text == entry.attrName)
+                return &entry;
         }
-        return ExternAttributeKind::None;
+        return nullptr;
     }
 
     [[nodiscard]] static constexpr b8 IsThisKeyword(const MStringView text)noexcept{

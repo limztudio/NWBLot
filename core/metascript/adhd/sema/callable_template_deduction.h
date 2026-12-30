@@ -24,15 +24,13 @@ public:
 
 public:
     void deduce(const ClassDecl* ownerClass, const MethodDecl* enclosingMethod, const MethodDecl& targetCallable, Span<const Expr* const> arguments, Span<const ScopedVarInfo> scope, MVector<TypeArg>& outDeducedArgs)const;
-    [[nodiscard]] b8 deduceGpuTargetArgs(
+    [[nodiscard]] Expected<MVector<TypeArg>, MStringView> deduceGpuTargetArgs(
         const ClassDecl* ownerClass,
         const MethodDecl* enclosingMethod,
         Span<const TemplateParamDecl> tmplParams,
         Span<const TypeRef* const> paramTypes,
         Span<const Expr* const> arguments,
-        Span<const ScopedVarInfo> scope,
-        MVector<TypeArg>& outDeducedArgs,
-        MStringView& outErrorMsg
+        Span<const ScopedVarInfo> scope
     )const;
 
 

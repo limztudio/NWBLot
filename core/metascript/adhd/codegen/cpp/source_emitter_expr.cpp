@@ -964,21 +964,22 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
             ExtractedMaterialInterface extracted(m_arena);
             MaterialMetadataExtractor::ResolvedMaterialBindings bindings;
             b8 usesRunnerHelper = false;
-            if(m_inGpuCpuRunner
-                && MaterialMetadataExtractor::ExtractInterface(iface, m_symbols, m_arena, extracted, unusedErrors)
-                && MaterialMetadataExtractor::ResolveMaterialBindings(m_symbols, bindings)){
-                usesRunnerHelper = ifaceHasGpuHandles;
-                if(!usesRunnerHelper && m_cpuRunnerHelpers && !m_cpuRunnerHelpers->empty()){
-                    if(extracted.hasMutableBlocks && expr.arguments.size() == 1u && findRunnerHelperIdx(bindings.instanceLoader) < m_cpuRunnerHelpers->size())
-                        usesRunnerHelper = true;
-                    for(const ExtractedMaterialBlock& blk : extracted.blocks){
-                        if(usesRunnerHelper)
-                            break;
-                        for(const ExtractedMaterialField& field : blk.fields){
-                            const MethodDecl* loadFn = MaterialMetadataExtractor::FindMaterialFieldLoader(m_symbols, bindings, blk.blockClass, field.fieldType);
-                            if(findRunnerHelperIdx(loadFn) < m_cpuRunnerHelpers->size()){
-                                usesRunnerHelper = true;
+            if(m_inGpuCpuRunner && MaterialMetadataExtractor::ExtractInterface(iface, m_symbols, m_arena, extracted, unusedErrors)){
+                if(const auto resolved = MaterialMetadataExtractor::ResolveMaterialBindings(m_symbols)){
+                    bindings = *resolved;
+                    usesRunnerHelper = ifaceHasGpuHandles;
+                    if(!usesRunnerHelper && m_cpuRunnerHelpers && !m_cpuRunnerHelpers->empty()){
+                        if(extracted.hasMutableBlocks && expr.arguments.size() == 1u && findRunnerHelperIdx(bindings.instanceLoader) < m_cpuRunnerHelpers->size())
+                            usesRunnerHelper = true;
+                        for(const ExtractedMaterialBlock& blk : extracted.blocks){
+                            if(usesRunnerHelper)
                                 break;
+                            for(const ExtractedMaterialField& field : blk.fields){
+                                const MethodDecl* loadFn = MaterialMetadataExtractor::FindMaterialFieldLoader(m_symbols, bindings, blk.blockClass, field.fieldType);
+                                if(findRunnerHelperIdx(loadFn) < m_cpuRunnerHelpers->size()){
+                                    usesRunnerHelper = true;
+                                    break;
+                                }
                             }
                         }
                     }

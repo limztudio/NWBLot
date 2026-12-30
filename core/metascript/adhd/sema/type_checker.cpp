@@ -1168,8 +1168,7 @@ b8 TypeChecker::collectImplicitGpuTemplateInstantiations(TranslationUnit& unit, 
                 chosenArgs.push_back(ta);
         }
         else{
-            MStringView deduceErr;
-            if(!deduceGpuHostIntrinsicTemplateArgs(
+            auto deduction = deduceGpuHostIntrinsicTemplateArgs(
                 ownerClass,
                 enclosingMethod,
                 scope,
@@ -1181,14 +1180,13 @@ b8 TypeChecker::collectImplicitGpuTemplateInstantiations(TranslationUnit& unit, 
                 targetName,
                 targetTmplParams,
                 kernel,
-                pipeline,
-                chosenArgs,
-                deduceErr
-            )){
-                reportError(errors, targetIdent->span, deduceErr);
+                pipeline);
+            if(!deduction){
+                reportError(errors, targetIdent->span, deduction.error());
                 ok = false;
                 return;
             }
+            chosenArgs = Move(*deduction);
         }
 
         if(chosenArgs.empty())
@@ -1398,10 +1396,9 @@ const GpuTemplateInstantiation* TypeChecker::findOrSynthesizeGpuTemplateInstanti
     if(!m_activeUnit)
         return nullptr;
 
-    MString canonicalSig(m_arena);
-    MStringView canonErr;
-    if(!ShaderMetadataExtractor::TryFormatCanonicalGpuTemplateArgs(m_arena, canonicalSig, canonErr, canonView, &m_symbols)){
-        reportError(errors, span, canonErr.empty() ? MStringView("non-canonical argument for implicit GPU template instantiation") : canonErr);
+    const auto canonicalSig = ShaderMetadataExtractor::FormatCanonicalGpuTemplateArgs(canonView, &m_symbols, m_arena);
+    if(!canonicalSig){
+        reportError(errors, span, canonicalSig.error());
         return nullptr;
     }
 
@@ -1411,7 +1408,7 @@ const GpuTemplateInstantiation* TypeChecker::findOrSynthesizeGpuTemplateInstanti
     inst->templateArgs = Move(canonArgs);
     inst->span = span;
     inst->isImported = false;
-    inst->canonicalArgSig = InternArenaString(m_arena, MStringView(canonicalSig.data(), canonicalSig.size()));
+    inst->canonicalArgSig = InternArenaString(m_arena, MStringView(*canonicalSig));
     const MString mangledSuffix = ShaderMetadataExtractor::FormatGpuTemplateMangledSuffix(inst->canonicalArgSig, m_arena);
     inst->mangledSuffix = InternArenaString(m_arena, MStringView(mangledSuffix.data(), mangledSuffix.size()));
     const MString mangledEntryBase = ShaderMetadataExtractor::FormatGpuTemplateEntryBase(inst->targetName, inst->mangledSuffix, m_arena);
@@ -2520,12 +2517,11 @@ void TypeChecker::specializeNumericHelper(const MethodDecl& target, const TypeRe
             if((arg.type->name != "Array" && (!cls || cls->isExtern || cls->isGpuPipeline))
                 || !ConcreteTypeAnalyzer(m_symbols).isConcreteTypeRef(*arg.type))
                 return;
-            MString sig(m_arena);
-            MStringView error;
-            if(!ShaderMetadataExtractor::TryFormatCanonicalGpuTemplateArgs(m_arena, sig, error, Span<const TypeArg>(&arg, 1u), &m_symbols))
+            const auto sig = ShaderMetadataExtractor::FormatCanonicalGpuTemplateArgs(Span<const TypeArg>(&arg, 1u), &m_symbols, m_arena);
+            if(!sig)
                 return;
             hasAggregate = true;
-            name.append("_").append(ShaderMetadataExtractor::FormatGpuTemplateMangledSuffix(sig, m_arena));
+            name.append("_").append(ShaderMetadataExtractor::FormatGpuTemplateMangledSuffix(*sig, m_arena));
             continue;
         }
         name.append("_").append(arg.type->name);
@@ -2902,9 +2898,8 @@ b8 TypeChecker::concretizeGpuTemplateInstantiation(
         for(const ParamDecl& cp : concrete->params){
             if(!cp.type)
                 continue;
-            MStringView gpuParamErr;
-            if(!GpuPartitionAnalyzer::IsValidGpuKernelParam(*cp.type, cp.mode, m_symbols, gpuParamErr)){
-                reportError(errors, inst.span, gpuParamErr);
+            if(const auto parameter = GpuPartitionAnalyzer::ValidateGpuKernelParam(*cp.type, cp.mode, m_symbols); !parameter){
+                reportError(errors, inst.span, parameter.error());
                 ok = false;
             }
         }
@@ -3126,9 +3121,8 @@ b8 TypeChecker::concretizeGpuTemplateInstantiation(
                     ok = false;
                 if(GpuPartitionAnalyzer::IsGpuPipelineStageIoParam(*concrete, *cm, pi, cp, m_symbols) || !cp.type)
                     continue;
-                MStringView gpuParamErr;
-                if(!GpuPartitionAnalyzer::IsValidGpuKernelParam(*cp.type, cp.mode, m_symbols, gpuParamErr)){
-                    reportError(errors, inst.span, gpuParamErr);
+                if(const auto parameter = GpuPartitionAnalyzer::ValidateGpuKernelParam(*cp.type, cp.mode, m_symbols); !parameter){
+                    reportError(errors, inst.span, parameter.error());
                     ok = false;
                 }
             }
@@ -3305,21 +3299,14 @@ b8 TypeChecker::checkGpuTemplateInstantiations(TranslationUnit& unit, MVector<Pa
             continue;
         }
 
-        MString canonicalSig(m_arena);
-        MStringView canonErr;
-        if(!ShaderMetadataExtractor::TryFormatCanonicalGpuTemplateArgs(
-                m_arena,
-                canonicalSig,
-                canonErr,
-                Span<const TypeArg>(inst->templateArgs.data(), inst->templateArgs.size()),
-                &m_symbols
-            )){
-            reportError(errors, inst->span, canonErr.empty() ? MStringView("non-canonical argument in 'gpu_instantiate'") : canonErr);
+        const auto canonicalSig = ShaderMetadataExtractor::FormatCanonicalGpuTemplateArgs(Span<const TypeArg>(inst->templateArgs.data(), inst->templateArgs.size()), &m_symbols, m_arena);
+        if(!canonicalSig){
+            reportError(errors, inst->span, canonicalSig.error());
             ok = false;
             continue;
         }
 
-        inst->canonicalArgSig = InternArenaString(m_arena, MStringView(canonicalSig.data(), canonicalSig.size()));
+        inst->canonicalArgSig = InternArenaString(m_arena, MStringView(*canonicalSig));
         const MString mangledSuffix = ShaderMetadataExtractor::FormatGpuTemplateMangledSuffix(inst->canonicalArgSig, m_arena);
         inst->mangledSuffix = InternArenaString(m_arena, MStringView(mangledSuffix.data(), mangledSuffix.size()));
         const MString mangledEntryBase = ShaderMetadataExtractor::FormatGpuTemplateEntryBase(inst->targetName, inst->mangledSuffix, m_arena);

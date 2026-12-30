@@ -507,10 +507,8 @@ b8 DeclParser::tryMatchCustomAttribute(const ParsedAttribute& attr, const Attrib
 
 b8 DeclParser::tryParseExternAttribute(const ParsedAttribute& attr, const b8 isExtern, ExternBindingAttrs& outAttrs, b8& outMatched){
     outMatched = false;
-    MStringView duplicateError;
-    MStringView argError;
-    const ExternAttributeKind::Enum kind = KeywordSemantics::TryParseExternAttribute(attr.name, &duplicateError, &argError);
-    if(kind == ExternAttributeKind::None)
+    const auto* info = KeywordSemantics::FindExternAttribute(attr.name);
+    if(!info)
         return true;
 
     if(!isExtern){
@@ -518,20 +516,20 @@ b8 DeclParser::tryParseExternAttribute(const ParsedAttribute& attr, const b8 isE
         return false;
     }
     if(attr.arguments.size() != 1u || AttributeParser::HasNamedArguments(attr) || attr.arguments[0].kind != TokenType::StringLiteral || attr.arguments[0].text.empty()){
-        m_cursor.error(attr.line, attr.column, argError);
+        m_cursor.error(attr.line, attr.column, info->argErrorMessage);
         return false;
     }
 
-    if(kind == ExternAttributeKind::CppName){
+    if(info->kind == ExternAttributeKind::CppName){
         if(!outAttrs.cppExportName.empty()){
-            m_cursor.error(attr.line, attr.column, duplicateError);
+            m_cursor.error(attr.line, attr.column, info->duplicateErrorMessage);
             return false;
         }
         outAttrs.cppExportName = attr.arguments[0].text;
     }
-    else if(kind == ExternAttributeKind::CppHeader){
+    else if(info->kind == ExternAttributeKind::CppHeader){
         if(!outAttrs.cppRequiredHeader.empty()){
-            m_cursor.error(attr.line, attr.column, duplicateError);
+            m_cursor.error(attr.line, attr.column, info->duplicateErrorMessage);
             return false;
         }
         const MStringView rawHdr = attr.arguments[0].text;
@@ -542,9 +540,9 @@ b8 DeclParser::tryParseExternAttribute(const ParsedAttribute& attr, const b8 isE
             ? rawHdr
             : InternAngleBracketHeader(m_cursor.arena(), strippedHdr);
     }
-    else if(kind == ExternAttributeKind::SlangName){
+    else if(info->kind == ExternAttributeKind::SlangName){
         if(!outAttrs.slangExportName.empty()){
-            m_cursor.error(attr.line, attr.column, duplicateError);
+            m_cursor.error(attr.line, attr.column, info->duplicateErrorMessage);
             return false;
         }
         outAttrs.slangExportName = attr.arguments[0].text;
@@ -552,7 +550,7 @@ b8 DeclParser::tryParseExternAttribute(const ParsedAttribute& attr, const b8 isE
     }
     else{
         if(!outAttrs.slangRequiredHeader.empty()){
-            m_cursor.error(attr.line, attr.column, duplicateError);
+            m_cursor.error(attr.line, attr.column, info->duplicateErrorMessage);
             return false;
         }
         const MStringView rawHdr = attr.arguments[0].text;
@@ -821,12 +819,12 @@ b8 DeclParser::parseTopLevelDeclaration(TranslationUnit& outUnit){
         }
         ShaderCookAttrs cookAttrs(m_cursor.arena());
         for(const ParsedAttribute& attr : attributes){
-            b8 matchedCook = false;
-            MString cookErr(m_cursor.arena());
-            if(!ShaderMetadataExtractor::TryParseCookAttribute(cookAttrs, m_cursor.arena(), cookErr, matchedCook, attr)){
-                m_cursor.error(attr.line, attr.column, MStringView(cookErr.data(), cookErr.size()));
+            const auto cookAttribute = ShaderMetadataExtractor::ParseCookAttribute(attr, {}, m_cursor.arena(), cookAttrs);
+            if(!cookAttribute){
+                m_cursor.error(attr.line, attr.column, cookAttribute.error());
                 return false;
             }
+            const b8 matchedCook = *cookAttribute;
             if(!matchedCook){
                 m_cursor.error(attr.line, attr.column, "'gpu_instantiate' does not support attributes");
                 return false;

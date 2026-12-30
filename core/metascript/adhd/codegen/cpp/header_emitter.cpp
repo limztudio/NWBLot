@@ -693,9 +693,10 @@ void EmitCpuMaterialInterfaceLoadHelperCpp(
     ExtractedMaterialInterface extracted(arena);
     if(!MaterialMetadataExtractor::ExtractInterface(*req.ifaceClass, symbols, arena, extracted, unusedErrors))
         return;
-    MaterialMetadataExtractor::ResolvedMaterialBindings bindings;
-    if(!MaterialMetadataExtractor::ResolveMaterialBindings(symbols, bindings) || !bindings.contextClass)
+    const auto resolvedBindings = MaterialMetadataExtractor::ResolveMaterialBindings(symbols);
+    if(!resolvedBindings)
         return;
+    const auto& bindings = *resolvedBindings;
     if(extracted.hasMutableBlocks && !bindings.instanceClass)
         return;
 

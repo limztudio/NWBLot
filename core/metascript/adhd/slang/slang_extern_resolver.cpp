@@ -28,13 +28,6 @@ namespace __hidden_slang_extern_resolver{
 struct LoadedHeaderEntry{
     MString key;
     SlangLoadedModule mod;
-
-
-public:
-    explicit LoadedHeaderEntry(MetaArena& arena)noexcept
-        : key(arena)
-        , mod(arena)
-    {}
 };
 
 [[nodiscard]] MStringView LookupExportOrName(const MStringView exportName, const MStringView declName)noexcept{
@@ -115,13 +108,12 @@ public:
     return true;
 }
 
-[[nodiscard]] b8 ValidateFunctionMatch(
+[[nodiscard]] Expected<void, MString> ValidateFunctionMatch(
     const MethodDecl& decl,
     const SymbolTable& symbols,
     const b8 isStructMethod,
     slang::DeclReflection* targetDecl,
-    MetaArena& arena,
-    MString& outReason
+    MetaArena& arena
 ){
     slang::DeclReflection* resolvedDecl = targetDecl;
     if(SlangApi::GetDeclarationKind(resolvedDecl) == slang::DeclReflection::Kind::Generic){
@@ -130,27 +122,27 @@ public:
     }
     slang::FunctionReflection* fn = SlangApi::AsFunctionDeclaration(resolvedDecl);
     if(!fn){
-        outReason.assign("Slang declaration '");
-        outReason.append(decl.name.data(), decl.name.size());
-        outReason.append("' is not a function");
-        return false;
+        MString reason("Slang declaration '", arena);
+        reason.append(decl.name.data(), decl.name.size());
+        reason.append("' is not a function");
+        return MakeUnexpected(Move(reason));
     }
 
     if(isStructMethod){
         const b8 slangStatic = SlangApi::FunctionHasModifier(fn, slang::Modifier::Static);
         if(decl.isStatic != slangStatic){
-            outReason.assign("Slang method '");
-            outReason.append(decl.name.data(), decl.name.size());
-            outReason.append("' static modifier mismatch");
-            return false;
+            MString reason("Slang method '", arena);
+            reason.append(decl.name.data(), decl.name.size());
+            reason.append("' static modifier mismatch");
+            return MakeUnexpected(Move(reason));
         }
         if(!decl.isStatic && !decl.isConstructor){
             const b8 slangMutating = SlangApi::FunctionHasModifier(fn, slang::Modifier::Mutating);
             if(decl.isConst == slangMutating){
-                outReason.assign("Slang method '");
-                outReason.append(decl.name.data(), decl.name.size());
-                outReason.append("' const/mutating qualifier mismatch");
-                return false;
+                MString reason("Slang method '", arena);
+                reason.append(decl.name.data(), decl.name.size());
+                reason.append("' const/mutating qualifier mismatch");
+                return MakeUnexpected(Move(reason));
             }
         }
     }
@@ -159,17 +151,17 @@ public:
         const u32 ovCount = SlangApi::GetFunctionOverloadCount(fn);
         for(u32 oi = 0u; oi < ovCount; ++oi){
             if(DoesSingleSlangFunctionMatch(SlangApi::GetFunctionOverload(fn, oi), decl, symbols))
-                return true;
+                return {};
         }
     }
     else if(DoesSingleSlangFunctionMatch(fn, decl, symbols)){
-        return true;
+        return {};
     }
 
-    outReason = MString("no matching Slang overload for '", arena);
-    outReason.append(decl.name.data(), decl.name.size());
-    outReason.append("' (check parameter count, passing modes 'const'/'mut'/'out', or parameter types)");
-    return false;
+    MString reason("no matching Slang overload for '", arena);
+    reason.append(decl.name.data(), decl.name.size());
+    reason.append("' (check parameter count, passing modes 'const'/'mut'/'out', or parameter types)");
+    return MakeUnexpected(Move(reason));
 }
 
 
@@ -236,18 +228,16 @@ b8 SlangExternResolver::ResolveTranslationUnit(
         seenSlangFiles.emplace(existing, 1u);
 
     for(const MStringView hdr : headersToLoad){
-        __hidden_slang_extern_resolver::LoadedHeaderEntry entry(arena);
-        entry.key.assign(hdr.data(), hdr.size());
-        MString errMsg(arena);
-        if(!SlangRuntime::LoadModuleFromFile(hdr, options.searchDirectories, options.defines, arena, entry.mod, errMsg)){
-            outErrors.push_back(ParseError{ 1u, 1u, Move(errMsg) });
+        auto loaded = SlangRuntime::LoadModuleFromFile(hdr, options.searchDirectories, options.defines, arena);
+        if(!loaded){
+            outErrors.push_back(ParseError{ 1u, 1u, Move(loaded.error()) });
             return false;
         }
-        for(const MString& dep : entry.mod.dependencies){
+        for(const MString& dep : loaded->dependencies){
             CacheDetail::AddExistingUnique(unit.resolvedIncludedFiles, seenResolvedFiles, dep);
             CacheDetail::AddExistingUnique(unit.resolvedSlangFiles, seenSlangFiles, dep);
         }
-        loadedHeaders.push_back(Move(entry));
+        loadedHeaders.push_back(__hidden_slang_extern_resolver::LoadedHeaderEntry{ .key = MString(hdr.data(), hdr.size(), arena), .mod = Move(*loaded) });
     }
 
     SymbolTable tmpSymbols(arena, unit);
@@ -380,9 +370,9 @@ b8 SlangExternResolver::ResolveTranslationUnit(
                 reportErr(m->span, MStringView(msg.data(), msg.size()));
                 continue;
             }
-            MString reason(arena);
-            if(!__hidden_slang_extern_resolver::ValidateFunctionMatch(*m, tmpSymbols, true, mDecl, arena, reason))
-                reportErr(m->span, MStringView(reason.data(), reason.size()));
+            const auto match = __hidden_slang_extern_resolver::ValidateFunctionMatch(*m, tmpSymbols, true, mDecl, arena);
+            if(!match)
+                reportErr(m->span, MStringView(match.error()));
             else
                 m->isResolvedExtern = true;
         }
@@ -403,9 +393,9 @@ b8 SlangExternResolver::ResolveTranslationUnit(
             reportErr(fn->span, MStringView(msg.data(), msg.size()));
             continue;
         }
-        MString reason(arena);
-        if(!__hidden_slang_extern_resolver::ValidateFunctionMatch(*fn, tmpSymbols, false, found, arena, reason))
-            reportErr(fn->span, MStringView(reason.data(), reason.size()));
+        const auto match = __hidden_slang_extern_resolver::ValidateFunctionMatch(*fn, tmpSymbols, false, found, arena);
+        if(!match)
+            reportErr(fn->span, MStringView(match.error()));
         else
             fn->isResolvedExtern = true;
     }

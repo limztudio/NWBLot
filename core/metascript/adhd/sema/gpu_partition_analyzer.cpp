@@ -3969,16 +3969,14 @@ struct PushConstVisitFrame{
     return false;
 }
 
-[[nodiscard]] b8 IsGpuPushConstantPassableTypeImpl(
-    MStringView& outError,
+[[nodiscard]] Expected<void, MStringView> ValidatePushConstantType(
     const TypeRef& typeRef,
     const SymbolTable& symbols,
     u32 depth,
     const PushConstVisitFrame* visitedClasses
 )noexcept;
 
-[[nodiscard]] b8 ValidateGpuHandleTypeRef(
-    MStringView& outError,
+[[nodiscard]] Expected<void, MStringView> ValidateGpuHandleTypeRef(
     const TypeRef& effective,
     const GpuHandleKind::Enum handleKind,
     const SymbolTable& symbols,
@@ -3987,42 +3985,36 @@ struct PushConstVisitFrame{
 )noexcept{
     if(BuiltinTypeSemantics::IsGpuTypedBufferHandle(handleKind)){
         if(effective.templateArgs.size() != 1u || !effective.templateArgs[0].type){
-            outError = (handleKind == GpuHandleKind::Ptr)
+            return MakeUnexpected(MStringView((handleKind == GpuHandleKind::Ptr)
                 ? "'Ptr<T>' requires exactly one pointee element type"
-                : "GPU buffer or constant handle requires exactly one element type";
-            return false;
+                : "GPU buffer or constant handle requires exactly one element type"));
         }
         const TypeRef& elemType = *effective.templateArgs[0].type;
         if(symbols.resolveRefMode(&elemType) != ParamPassingMode::None || TypeLayoutAnalyzer(symbols).containsSimdRegisterType(elemType)){
-            outError = "GPU buffer or constant handle requires a plain memory-layout element type";
-            return false;
+            return MakeUnexpected(MStringView("GPU buffer or constant handle requires a plain memory-layout element type"));
         }
         if(IsPushConstClassVisited(visitedClasses, elemType, symbols)){
             if(handleKind == GpuHandleKind::Ptr)
-                return true;
-            outError = "recursive GPU buffer or constant element type requires a 'Ptr<T>' for the recursive link";
-            return false;
+                return {};
+            return MakeUnexpected(MStringView("recursive GPU buffer or constant element type requires a 'Ptr<T>' for the recursive link"));
         }
-        return IsGpuPushConstantPassableTypeImpl(outError, elemType, symbols, depth, visitedClasses);
+        return ValidatePushConstantType(elemType, symbols, depth, visitedClasses);
     }
 
     if(BuiltinTypeSemantics::IsGpuHandleCpuTextureCompatible(handleKind)){
         if(effective.templateArgs.size() != 1u || !effective.templateArgs[0].type){
-            outError = "'GpuTexture*' requires one scalar or 2/4-lane float/int texel type";
-            return false;
+            return MakeUnexpected(MStringView("'GpuTexture*' requires one scalar or 2/4-lane float/int texel type"));
         }
         if(!IsValidTexturePixelElementType(*effective.templateArgs[0].type, symbols)){
-            outError = "'GpuTexture*' element type must be a scalar or 2/3/4-lane 'f32', 'f16', 'i8/u8', 'i16/u16', or 'i32/u32' texel type";
-            return false;
+            return MakeUnexpected(MStringView("'GpuTexture*' element type must be a scalar or 2/3/4-lane 'f32', 'f16', 'i8/u8', 'i16/u16', or 'i32/u32' texel type"));
         }
-        return true;
+        return {};
     }
 
     if(!effective.templateArgs.empty()){
-        outError = "non-generic GPU handle does not accept template arguments";
-        return false;
+        return MakeUnexpected(MStringView("non-generic GPU handle does not accept template arguments"));
     }
-    return true;
+    return {};
 }
 
 };
@@ -4046,78 +4038,66 @@ void GpuPartitionAnalyzer::CollectCppIncludes(TranslationUnit& unit, MetaArena& 
 
 namespace __hidden_adhd_gpu_partition{
 
-[[nodiscard]] b8 IsGpuPushConstantPassableTypeImpl(
-    MStringView& outError,
+[[nodiscard]] Expected<void, MStringView> ValidatePushConstantType(
     const TypeRef& typeRef,
     const SymbolTable& symbols,
     const u32 depth,
     const PushConstVisitFrame* const visitedClasses
 )noexcept{
     if(depth > 16u){
-        outError = "type nesting depth exceeded in GPU parameter";
-        return false;
+        return MakeUnexpected(MStringView("type nesting depth exceeded in GPU parameter"));
     }
     if(typeRef.isAuto || typeRef.isFuncType){
-        outError = "GPU parameter type cannot be 'auto' or a function type";
-        return false;
+        return MakeUnexpected(MStringView("GPU parameter type cannot be 'auto' or a function type"));
     }
     const TypeRef* unwrapped = symbols.unwrapTypeAlias(&typeRef);
     const TypeRef& effective = unwrapped ? *unwrapped : typeRef;
     if(effective.refMode != ParamPassingMode::None){
-        outError = "GPU push-constant parameter cannot contain reference members";
-        return false;
+        return MakeUnexpected(MStringView("GPU push-constant parameter cannot contain reference members"));
     }
     const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
     const GpuHandleKind::Enum handleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
     if(handleKind != GpuHandleKind::None)
-        return ValidateGpuHandleTypeRef(outError, effective, handleKind, symbols, visitedClasses, depth);
+        return ValidateGpuHandleTypeRef(effective, handleKind, symbols, visitedClasses, depth);
     if(baseName == "void" || baseName == "usize" || baseName == "isize"){
-        outError = "GPU parameters cannot use 'void', 'usize', or 'isize' (use fixed-width 'u32' or 'u64')";
-        return false;
+        return MakeUnexpected(MStringView("GPU parameters cannot use 'void', 'usize', or 'isize' (use fixed-width 'u32' or 'u64')"));
     }
     if(baseName == "VectorHalf"){
-        outError = "use 'f16x4' storage for a 'VectorHalf' parameter across the CPU/GPU boundary";
-        return false;
+        return MakeUnexpected(MStringView("use 'f16x4' storage for a 'VectorHalf' parameter across the CPU/GPU boundary"));
     }
     if(IsShaderOnlyBuiltinType(baseName) || IsShaderOnlyBuiltinType(effective.name)){
-        outError = "shader-only types (textures/buffers/raytracing handles) cannot be passed across the CPU/GPU boundary";
-        return false;
+        return MakeUnexpected(MStringView("shader-only types (textures/buffers/raytracing handles) cannot be passed across the CPU/GPU boundary"));
     }
     if(BuiltinTypeSemantics::IsScalarType(baseName))
-        return true;
+        return {};
     if(SymbolTable::IsSimdType(baseName) || SymbolTable::IsUnalignedVectorType(baseName))
-        return true;
+        return {};
     if(symbols.findEnum(baseName) != nullptr)
-        return true;
+        return {};
     if(baseName == "Array"){
         if(effective.templateArgs.size() < 2u || !effective.templateArgs[0].type){
-            outError = "GPU parameter 'Array<T, N>' requires element type and positive constant extent";
-            return false;
+            return MakeUnexpected(MStringView("GPU parameter 'Array<T, N>' requires element type and positive constant extent"));
         }
         u64 count = 0u;
         if(!TryEvaluateGpuHandleArrayExtent(effective.templateArgs[1], symbols, count)){
-            outError = "GPU parameter 'Array<T, N>' extent must be a compile-time constant in [1, 1024]";
-            return false;
+            return MakeUnexpected(MStringView("GPU parameter 'Array<T, N>' extent must be a compile-time constant in [1, 1024]"));
         }
-        if(!IsGpuPushConstantPassableTypeImpl(outError, *effective.templateArgs[0].type, symbols, depth + 1u, visitedClasses))
-            return false;
+        if(const auto element = ValidatePushConstantType(*effective.templateArgs[0].type, symbols, depth + 1u, visitedClasses); !element)
+            return element;
         if(depth == 0u && GpuPartitionAnalyzer::CountGpuHandleLeaves(effective, symbols, 0u) > s_MaxGpuHandleArrayExtent){
-            outError = "GPU parameter handle leaf count exceeds maximum supported limit (1024)";
-            return false;
+            return MakeUnexpected(MStringView("GPU parameter handle leaf count exceeds maximum supported limit (1024)"));
         }
-        return true;
+        return {};
     }
     if(const ClassDecl* cls = symbols.findClass(baseName)){
         if((cls->isExtern && !cls->isSlangStruct) || cls->isGpuPipeline || cls->isArenaOwner || cls->needsClassArena
             || cls->isAbstract || cls->isExtensible || cls->concreteBase != nullptr || cls->hasExplicitDestructor
             || !cls->implementedInterfaces.empty()
             || cls->isLogic || cls->isSubsystem || !cls->assetTypeName.empty() || !cls->systemTypeName.empty() || !cls->componentTypeName.empty()){
-            outError = "GPU parameter class must be a plain value class without arena, inheritance, destructors, or interfaces";
-            return false;
+            return MakeUnexpected(MStringView("GPU parameter class must be a plain value class without arena, inheritance, destructors, or interfaces"));
         }
         if(!cls->templateParams.empty() && effective.templateArgs.empty()){
-            outError = "GPU parameter template class requires concrete type arguments";
-            return false;
+            return MakeUnexpected(MStringView("GPU parameter template class requires concrete type arguments"));
         }
         const PushConstVisitFrame nextFrame{ effective, visitedClasses };
         for(const FieldDecl* f : cls->fields){
@@ -4126,17 +4106,17 @@ namespace __hidden_adhd_gpu_partition{
             const TypeRef* fieldType = f->type;
             if(fieldType && !cls->templateParams.empty())
                 fieldType = symbols.substituteTypeParams(*fieldType, cls->templateParams, effective.templateArgs);
-            if(!fieldType || !IsGpuPushConstantPassableTypeImpl(outError, *fieldType, symbols, depth + 1u, &nextFrame))
-                return false;
+            if(!fieldType)
+                return MakeUnexpected(MStringView("GPU parameter field must have a concrete type"));
+            if(const auto field = ValidatePushConstantType(*fieldType, symbols, depth + 1u, &nextFrame); !field)
+                return field;
         }
         if(depth == 0u && GpuPartitionAnalyzer::CountGpuHandleLeaves(effective, symbols, 0u) > s_MaxGpuHandleArrayExtent){
-            outError = "GPU parameter handle leaf count exceeds maximum supported limit (1024)";
-            return false;
+            return MakeUnexpected(MStringView("GPU parameter handle leaf count exceeds maximum supported limit (1024)"));
         }
-        return true;
+        return {};
     }
-    outError = "GPU push-constant parameter type is not portable between CPU and GPU";
-    return false;
+    return MakeUnexpected(MStringView("GPU push-constant parameter type is not portable between CPU and GPU"));
 }
 
 };
@@ -4185,18 +4165,17 @@ namespace __hidden_adhd_gpu_partition{
 
 namespace __hidden_adhd_gpu_partition{
 
-[[nodiscard]] b8 ValidateFieldListGpuAbiLayout(
+[[nodiscard]] Expected<void, MString> ValidateFieldListGpuAbiLayout(
     const MStringView structName,
     const Span<const FieldDecl* const> declOrderFields,
     const usize cppTotalSize,
     const SymbolTable& symbols,
     const GpuDataLayoutKind::Enum layoutKind,
     const b8 checkTailStride,
-    const u32 depth,
-    MString& outReason
+    const u32 depth
 ){
     if(depth > 16u)
-        return true;
+        return {};
 
     usize gpuOffset = 0u;
     usize maxGpuAlign = (layoutKind == GpuDataLayoutKind::Std140) ? 16u : 1u;
@@ -4208,50 +4187,50 @@ namespace __hidden_adhd_gpu_partition{
         usize fGpuSize = 0u;
         usize fGpuAlign = 1u;
         if(!GpuPartitionAnalyzer::ComputeGpuTypeLayout(fGpuSize, fGpuAlign, *f->type, symbols, layoutKind)){
-            outReason.assign("GPU ABI layout cannot be verified on '");
-            outReason.append(structName.data(), structName.size());
-            outReason.push_back('.');
-            outReason.append(f->name.data(), f->name.size());
-            outReason.append("': unsupported GPU field type");
-            return false;
+            MString reason("GPU ABI layout cannot be verified on '", symbols.arena());
+            reason.append(structName.data(), structName.size());
+            reason.push_back('.');
+            reason.append(f->name.data(), f->name.size());
+            reason.append("': unsupported GPU field type");
+            return MakeUnexpected(Move(reason));
         }
         gpuOffset = ::AlignUp(gpuOffset, fGpuAlign);
         if(f->resolvedOffset != gpuOffset){
-            outReason.assign("GPU ABI mismatch on '");
-            outReason.append(structName.data(), structName.size());
-            outReason.push_back('.');
-            outReason.append(f->name.data(), f->name.size());
-            outReason.append("': C++ field offset (");
-            AppendUnsignedDecimal(outReason, f->resolvedOffset);
-            outReason.append(") diverges from GPU layout offset (");
-            AppendUnsignedDecimal(outReason, gpuOffset);
-            outReason.append(")");
-            return false;
+            MString reason("GPU ABI mismatch on '", symbols.arena());
+            reason.append(structName.data(), structName.size());
+            reason.push_back('.');
+            reason.append(f->name.data(), f->name.size());
+            reason.append("': C++ field offset (");
+            AppendUnsignedDecimal(reason, f->resolvedOffset);
+            reason.append(") diverges from GPU layout offset (");
+            AppendUnsignedDecimal(reason, gpuOffset);
+            reason.append(")");
+            return MakeUnexpected(Move(reason));
         }
         if(f->resolvedSize != fGpuSize){
-            outReason.assign("GPU ABI mismatch on '");
-            outReason.append(structName.data(), structName.size());
-            outReason.push_back('.');
-            outReason.append(f->name.data(), f->name.size());
-            outReason.append("': C++ field size (");
-            AppendUnsignedDecimal(outReason, f->resolvedSize);
-            outReason.append(") diverges from GPU layout size (");
-            AppendUnsignedDecimal(outReason, fGpuSize);
-            outReason.append(")");
-            return false;
+            MString reason("GPU ABI mismatch on '", symbols.arena());
+            reason.append(structName.data(), structName.size());
+            reason.push_back('.');
+            reason.append(f->name.data(), f->name.size());
+            reason.append("': C++ field size (");
+            AppendUnsignedDecimal(reason, f->resolvedSize);
+            reason.append(") diverges from GPU layout size (");
+            AppendUnsignedDecimal(reason, fGpuSize);
+            reason.append(")");
+            return MakeUnexpected(Move(reason));
         }
-        if(!GpuPartitionAnalyzer::ValidateGpuTypeAbiLayout(outReason, *f->type, symbols, layoutKind, false, depth + 1u))
-            return false;
+        if(auto nested = GpuPartitionAnalyzer::ValidateGpuTypeAbiLayout(*f->type, symbols, layoutKind, false, depth + 1u); !nested)
+            return nested;
         gpuOffset += fGpuSize;
         if(fGpuAlign > maxGpuAlign)
             maxGpuAlign = fGpuAlign;
     }
 
     if(nonStaticCount == 0u){
-        outReason.assign("GPU ABI mismatch on '");
-        outReason.append(structName.data(), structName.size());
-        outReason.append("': empty struct has 1-byte C++ sizeof vs 0-byte GPU layout");
-        return false;
+        MString reason("GPU ABI mismatch on '", symbols.arena());
+        reason.append(structName.data(), structName.size());
+        reason.append("': empty struct has 1-byte C++ sizeof vs 0-byte GPU layout");
+        return MakeUnexpected(Move(reason));
     }
 
     if(checkTailStride){
@@ -4260,17 +4239,17 @@ namespace __hidden_adhd_gpu_partition{
             : maxGpuAlign;
         const usize gpuTotalSize = (gpuOffset == 0u) ? 0u : ::AlignUp(gpuOffset, effectiveAlign);
         if(gpuOffset > 0u && cppTotalSize != gpuTotalSize){
-            outReason.assign("GPU ABI size/stride mismatch on '");
-            outReason.append(structName.data(), structName.size());
-            outReason.append("': C++ sizeof is ");
-            AppendUnsignedDecimal(outReason, cppTotalSize);
-            outReason.append(" bytes, but GPU layout stride is ");
-            AppendUnsignedDecimal(outReason, gpuTotalSize);
-            outReason.append(" bytes (check tail padding or alignment)");
-            return false;
+            MString reason("GPU ABI size/stride mismatch on '", symbols.arena());
+            reason.append(structName.data(), structName.size());
+            reason.append("': C++ sizeof is ");
+            AppendUnsignedDecimal(reason, cppTotalSize);
+            reason.append(" bytes, but GPU layout stride is ");
+            AppendUnsignedDecimal(reason, gpuTotalSize);
+            reason.append(" bytes (check tail padding or alignment)");
+            return MakeUnexpected(Move(reason));
         }
     }
-    return true;
+    return {};
 }
 
 [[nodiscard]] b8 HasUnresolvedTemplateTypeArg(const TypeRef& tr, const SymbolTable& symbols, const u32 depth = 0u)noexcept{
@@ -4290,8 +4269,7 @@ namespace __hidden_adhd_gpu_partition{
     return false;
 }
 
-[[nodiscard]] b8 ValidateGpuStructAbiLayout(
-    MString& outReason,
+[[nodiscard]] Expected<void, MString> ValidateGpuStructAbiLayout(
     const ClassDecl& cls,
     const SymbolTable& symbols,
     const GpuDataLayoutKind::Enum layoutKind,
@@ -4299,9 +4277,9 @@ namespace __hidden_adhd_gpu_partition{
     const u32 depth = 0u
 ){
     if(depth > 16u || (cls.isExtern && (!cls.isSlangStruct || cls.hasExplicitLayout)) || cls.isGpuPipeline || !cls.templateParams.empty() || cls.isMaterialStruct() || cls.isMaterialPatch())
-        return true;
+        return {};
     if(cls.isGpuOnly && cls.totalSize == 0u && !cls.fields.empty())
-        return true;
+        return {};
 
     const auto& fields = !cls.orderedFields.empty() ? cls.orderedFields : cls.fields;
     return ValidateFieldListGpuAbiLayout(
@@ -4311,8 +4289,7 @@ namespace __hidden_adhd_gpu_partition{
         symbols,
         layoutKind,
         checkTailStride,
-        depth,
-        outReason
+        depth
     );
 }
 
@@ -5697,8 +5674,7 @@ u8 GpuPartitionAnalyzer::ComputeThreadgroupDim(const MethodDecl& method)noexcept
     return 1u;
 }
 
-b8 GpuPartitionAnalyzer::ValidateGpuTypeAbiLayout(
-    MString& outReason,
+Expected<void, MString> GpuPartitionAnalyzer::ValidateGpuTypeAbiLayout(
     const TypeRef& typeRef,
     const SymbolTable& symbols,
     const GpuDataLayoutKind::Enum layoutKind,
@@ -5706,17 +5682,17 @@ b8 GpuPartitionAnalyzer::ValidateGpuTypeAbiLayout(
     const u32 depth
 ){
     if(depth > 16u || typeRef.isAuto || typeRef.isFuncType || typeRef.refMode != ParamPassingMode::None)
-        return true;
+        return {};
     const TypeRef* unwrapped = symbols.unwrapTypeAlias(&typeRef);
     const TypeRef& effective = unwrapped ? *unwrapped : typeRef;
     if(effective.refMode != ParamPassingMode::None)
-        return true;
+        return {};
 
     const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
     if(baseName == "Array" && !effective.templateArgs.empty() && effective.templateArgs[0].type){
         const TypeRef& elemType = *effective.templateArgs[0].type;
-        if(!ValidateGpuTypeAbiLayout(outReason, elemType, symbols, layoutKind, true, depth + 1u))
-            return false;
+        if(auto nested = ValidateGpuTypeAbiLayout(elemType, symbols, layoutKind, true, depth + 1u); !nested)
+            return nested;
         usize cppElemSize = 0u;
         usize cppElemAlign = 1u;
         usize gpuElemSize = 0u;
@@ -5729,37 +5705,37 @@ b8 GpuPartitionAnalyzer::ValidateGpuTypeAbiLayout(
             const usize cppStride = ::AlignUp(cppElemSize, cppElemAlign);
             const usize gpuStride = ::AlignUp(gpuElemSize, gpuElemAlign);
             if(cppStride != gpuStride){
-                outReason.assign("GPU ABI mismatch on 'Array' element stride: C++ stride is ");
-                AppendUnsignedDecimal(outReason, cppStride);
-                outReason.append(" bytes, but GPU stride is ");
-                AppendUnsignedDecimal(outReason, gpuStride);
-                outReason.append(" bytes");
-                return false;
+                MString reason("GPU ABI mismatch on 'Array' element stride: C++ stride is ", symbols.arena());
+                AppendUnsignedDecimal(reason, cppStride);
+                reason.append(" bytes, but GPU stride is ");
+                AppendUnsignedDecimal(reason, gpuStride);
+                reason.append(" bytes");
+                return MakeUnexpected(Move(reason));
             }
         }
-        return true;
+        return {};
     }
 
     const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
     if(BuiltinTypeSemantics::IsGpuTypedBufferHandle(hk)
         && !effective.templateArgs.empty() && effective.templateArgs[0].type){
-        return ValidateGpuTypeAbiLayout(outReason, *effective.templateArgs[0].type, symbols, GpuDataLayoutKind::Scalar, true, depth + 1u);
+        return ValidateGpuTypeAbiLayout(*effective.templateArgs[0].type, symbols, GpuDataLayoutKind::Scalar, true, depth + 1u);
     }
     if(hk != GpuHandleKind::None)
-        return true;
+        return {};
 
     if(const ClassDecl* cls = symbols.findClass(baseName)){
         if((cls->isExtern && (!cls->isSlangStruct || cls->hasExplicitLayout)) || cls->isGpuPipeline)
-            return true;
+            return {};
         if(cls->templateParams.empty())
-            return __hidden_adhd_gpu_partition::ValidateGpuStructAbiLayout(outReason, *cls, symbols, layoutKind, checkTailStride, depth);
+            return __hidden_adhd_gpu_partition::ValidateGpuStructAbiLayout(*cls, symbols, layoutKind, checkTailStride, depth);
         if(!effective.templateArgs.empty()){
             const TypeComparator comparator(symbols);
             for(const ClassTemplateInstantiation* inst : symbols.translationUnit().templateInstantiations){
                 if(!inst || inst->templateDecl != cls || !comparator.areTemplateArgListsEqual(inst->templateArgs, effective.templateArgs))
                     continue;
                 if(cls->isGpuOnly && inst->totalSize == 0u && !inst->orderedFields.empty())
-                    return true;
+                    return {};
                 MVector<const FieldDecl*> declOrderFields(symbols.arena());
                 declOrderFields.reserve(inst->orderedFields.size());
                 u32 nextOrder = 0u;
@@ -5783,18 +5759,17 @@ b8 GpuPartitionAnalyzer::ValidateGpuTypeAbiLayout(
                     symbols,
                     layoutKind,
                     checkTailStride,
-                    depth,
-                    outReason
+                    depth
                 );
             }
             if(__hidden_adhd_gpu_partition::HasUnresolvedTemplateTypeArg(effective, symbols))
-                return true;
-            outReason.assign("GPU ABI layout cannot be verified on uninstantiated template struct '");
-            outReason.append(cls->name.data(), cls->name.size());
-            outReason.push_back('\'');
-            return false;
+                return {};
+            MString reason("GPU ABI layout cannot be verified on uninstantiated template struct '", symbols.arena());
+            reason.append(cls->name.data(), cls->name.size());
+            reason.push_back('\'');
+            return MakeUnexpected(Move(reason));
         }
-        return true;
+        return {};
     }
 
     usize cppSize = 0u;
@@ -5805,14 +5780,14 @@ b8 GpuPartitionAnalyzer::ValidateGpuTypeAbiLayout(
     if(cppSize > 0u
         && ComputeGpuTypeLayout(gpuSize, gpuAlign, effective, symbols, layoutKind)){
         if(cppSize != gpuSize){
-            outReason.assign("GPU ABI size mismatch on '");
-            outReason.append(baseName.data(), baseName.size());
-            outReason.append("': C++ sizeof is ");
-            AppendUnsignedDecimal(outReason, cppSize);
-            outReason.append(" bytes, but GPU layout size is ");
-            AppendUnsignedDecimal(outReason, gpuSize);
-            outReason.append(" bytes");
-            return false;
+            MString reason("GPU ABI size mismatch on '", symbols.arena());
+            reason.append(baseName.data(), baseName.size());
+            reason.append("': C++ sizeof is ");
+            AppendUnsignedDecimal(reason, cppSize);
+            reason.append(" bytes, but GPU layout size is ");
+            AppendUnsignedDecimal(reason, gpuSize);
+            reason.append(" bytes");
+            return MakeUnexpected(Move(reason));
         }
         if(checkTailStride && layoutKind != GpuDataLayoutKind::Scalar){
             const usize effGpuAlign = (layoutKind == GpuDataLayoutKind::Std140)
@@ -5821,18 +5796,18 @@ b8 GpuPartitionAnalyzer::ValidateGpuTypeAbiLayout(
             const usize cppStride = ::AlignUp(cppSize, cppAlign);
             const usize gpuStride = ::AlignUp(gpuSize, effGpuAlign);
             if(cppStride != gpuStride){
-                outReason.assign("GPU ABI stride mismatch on '");
-                outReason.append(baseName.data(), baseName.size());
-                outReason.append("': C++ stride is ");
-                AppendUnsignedDecimal(outReason, cppStride);
-                outReason.append(" bytes, but GPU layout stride is ");
-                AppendUnsignedDecimal(outReason, gpuStride);
-                outReason.append(" bytes");
-                return false;
+                MString reason("GPU ABI stride mismatch on '", symbols.arena());
+                reason.append(baseName.data(), baseName.size());
+                reason.append("': C++ stride is ");
+                AppendUnsignedDecimal(reason, cppStride);
+                reason.append(" bytes, but GPU layout stride is ");
+                AppendUnsignedDecimal(reason, gpuStride);
+                reason.append(" bytes");
+                return MakeUnexpected(Move(reason));
             }
         }
     }
-    return true;
+    return {};
 }
 
 b8 GpuPartitionAnalyzer::CanEmitInterfaceStateHelpers(
@@ -6537,24 +6512,20 @@ b8 GpuPartitionAnalyzer::CallableNeedsWrappedCpuHelper(const MethodDecl& fn, con
     return CpuRunnerHasGroupShared(fn, symbols) || CpuRunnerUsesGroupSync(fn, symbols) || CpuRunnerUsesWaveSync(fn, symbols) || CpuRunnerUsesWorkgroupCoords(fn, symbols);
 }
 
-b8 GpuPartitionAnalyzer::IsGpuPushConstantPassableType(
-    MStringView& outError,
+Expected<void, MStringView> GpuPartitionAnalyzer::ValidateGpuPushConstantType(
     const TypeRef& typeRef,
-    const SymbolTable& symbols,
-    const u32 depth
+    const SymbolTable& symbols
 )noexcept{
-    return __hidden_adhd_gpu_partition::IsGpuPushConstantPassableTypeImpl(outError, typeRef, symbols, depth, nullptr);
+    return __hidden_adhd_gpu_partition::ValidatePushConstantType(typeRef, symbols, 0u, nullptr);
 }
 
-b8 GpuPartitionAnalyzer::IsValidGpuKernelParam(
+Expected<void, MStringView> GpuPartitionAnalyzer::ValidateGpuKernelParam(
     const TypeRef& typeRef,
     const ParamPassingMode::Enum mode,
-    const SymbolTable& symbols,
-    MStringView& outError
+    const SymbolTable& symbols
 )noexcept{
     if(typeRef.isAuto || typeRef.isFuncType){
-        outError = "GPU parameter must have a concrete value or GPU handle type";
-        return false;
+        return MakeUnexpected(MStringView("GPU parameter must have a concrete value or GPU handle type"));
     }
     const TypeRef* unwrapped = symbols.unwrapTypeAlias(&typeRef);
     const TypeRef& effective = unwrapped ? *unwrapped : typeRef;
@@ -6564,25 +6535,21 @@ b8 GpuPartitionAnalyzer::IsValidGpuKernelParam(
     if(handleKind != GpuHandleKind::None){
         const b8 writable = BuiltinTypeSemantics::IsGpuWritableHandleKind(handleKind);
         if(writable && mode != ParamPassingMode::Const && mode != ParamPassingMode::Mut && mode != ParamPassingMode::Out){
-            outError = "writable GPU handle parameter must specify 'const', 'mut', or 'out'";
-            return false;
+            return MakeUnexpected(MStringView("writable GPU handle parameter must specify 'const', 'mut', or 'out'"));
         }
         if(!writable && mode != ParamPassingMode::Const){
-            outError = "read-only GPU handle parameter must use 'const'";
-            return false;
+            return MakeUnexpected(MStringView("read-only GPU handle parameter must use 'const'"));
         }
-        return __hidden_adhd_gpu_partition::ValidateGpuHandleTypeRef(outError, effective, handleKind, symbols);
+        return __hidden_adhd_gpu_partition::ValidateGpuHandleTypeRef(effective, handleKind, symbols);
     }
 
     if(mode == ParamPassingMode::Out && !ContainsGpuHandleField(effective, symbols, true)){
-        outError = "GPU value parameters cannot use 'out'; write outputs to a 'mut' or 'out' GPU handle";
-        return false;
+        return MakeUnexpected(MStringView("GPU value parameters cannot use 'out'; write outputs to a 'mut' or 'out' GPU handle"));
     }
     if(mode != ParamPassingMode::Const && !((mode == ParamPassingMode::Mut || mode == ParamPassingMode::Out) && ContainsGpuHandleField(effective, symbols, true))){
-        outError = "scalar/value parameters to GPU kernels must use 'const'; pass writable buffers as 'mut GpuSpan<T>', 'mut GpuBuffer<T>', or a struct with writable handle fields";
-        return false;
+        return MakeUnexpected(MStringView("scalar/value parameters to GPU kernels must use 'const'; pass writable buffers as 'mut GpuSpan<T>', 'mut GpuBuffer<T>', or a struct with writable handle fields"));
     }
-    return IsGpuPushConstantPassableType(outError, effective, symbols, 0u);
+    return ValidateGpuPushConstantType(effective, symbols);
 }
 
 b8 GpuPartitionAnalyzer::IsGpuPipelineStageIoParam(

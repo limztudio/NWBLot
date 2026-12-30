@@ -7,6 +7,8 @@
 
 #include "ast_common.h"
 
+#include <global/expected.h>
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -214,57 +216,34 @@ public:
         return nullptr;
     }
 
-    [[nodiscard]] static constexpr b8 TryGetMemberOperatorArityRules(const MStringView opSym, usize& outMinParams, usize& outMaxParams, b8& outProhibitsUnary)noexcept{
-        for(const BracketOperatorInfo& bracketOp : s_BracketOperators){
-            if(opSym == bracketOp.symbol){
-                outMinParams = bracketOp.minMemberParams;
-                outMaxParams = bracketOp.maxMemberParams;
-                outProhibitsUnary = false;
-                return true;
-            }
+    [[nodiscard]] static constexpr Expected<void, MStringView> ValidateMemberOperatorArity(const MStringView symbol, const usize paramCount)noexcept{
+        const auto validate = [paramCount](const usize minimum, const usize maximum, const b8 prohibitsUnary)noexcept -> Expected<void, MStringView>{
+            if(prohibitsUnary && paramCount == 0u)
+                return MakeUnexpected(s_MemberOperatorArityError.prohibitsUnaryZeroMsg);
+            if(paramCount >= minimum && paramCount <= maximum)
+                return {};
+            if(maximum == 0u)
+                return MakeUnexpected(s_MemberOperatorArityError.zeroMaxParamsMsg);
+            if(minimum == 0u)
+                return MakeUnexpected(s_MemberOperatorArityError.optionalParamMsg);
+            return MakeUnexpected(s_MemberOperatorArityError.binaryOrIndexMsg);
+        };
+        for(const BracketOperatorInfo& bracket : s_BracketOperators){
+            if(symbol == bracket.symbol)
+                return validate(bracket.minMemberParams, bracket.maxMemberParams, false);
         }
-        const OperatorTokenInfo* entry = FindOperatorBySymbol(opSym);
-        if(entry && entry->isOverloadable){
-            outMinParams = entry->minMemberParams;
-            outMaxParams = entry->maxMemberParams;
-            outProhibitsUnary = entry->prohibitsUnaryOverload;
-            return true;
-        }
-        return false;
+        const OperatorTokenInfo* entry = FindOperatorBySymbol(symbol);
+        if(!entry || !entry->isOverloadable)
+            return MakeUnexpected(MStringView("unsupported operator overload in adhd"));
+        return validate(entry->minMemberParams, entry->maxMemberParams, entry->prohibitsUnaryOverload);
     }
 
-    [[nodiscard]] static constexpr b8 ValidateMemberOperatorArity(const MStringView opSym, const usize paramCount, MStringView& outErrorMsg)noexcept{
-        usize minParams = 1u;
-        usize maxParams = 1u;
-        b8 prohibitsUnary = false;
-        if(!TryGetMemberOperatorArityRules(opSym, minParams, maxParams, prohibitsUnary))
-            return false;
-        if(prohibitsUnary && paramCount == 0u){
-            outErrorMsg = s_MemberOperatorArityError.prohibitsUnaryZeroMsg;
-            return false;
+    [[nodiscard]] static constexpr const BracketOperatorInfo* FindBracketOperator(const TokenType::Enum openToken)noexcept{
+        for(const BracketOperatorInfo& bracket : s_BracketOperators){
+            if(bracket.openToken == openToken)
+                return &bracket;
         }
-        if(paramCount < minParams || paramCount > maxParams){
-            if(maxParams == 0u)
-                outErrorMsg = s_MemberOperatorArityError.zeroMaxParamsMsg;
-            else if(minParams == 0u)
-                outErrorMsg = s_MemberOperatorArityError.optionalParamMsg;
-            else
-                outErrorMsg = s_MemberOperatorArityError.binaryOrIndexMsg;
-            return false;
-        }
-        return true;
-    }
-
-    [[nodiscard]] static constexpr b8 TryGetBracketOperator(const TokenType::Enum openTok, TokenType::Enum& outCloseTok, MStringView& outSymbol, MStringView& outMissingCloseErr)noexcept{
-        for(const BracketOperatorInfo& bracketOp : s_BracketOperators){
-            if(bracketOp.openToken == openTok){
-                outCloseTok = bracketOp.closeToken;
-                outSymbol = bracketOp.symbol;
-                outMissingCloseErr = bracketOp.missingCloseError;
-                return true;
-            }
-        }
-        return false;
+        return nullptr;
     }
 
     [[nodiscard]] static constexpr MStringView InternOverloadableOperatorSymbol(const MStringView sym)noexcept{

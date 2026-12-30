@@ -148,6 +148,11 @@ public:
         b8 ambiguousInstanceLoader = false;
     };
 
+    struct BindingError{
+        ResolvedMaterialBindings partial;
+        MStringView message;
+    };
+
 
 public:
     inline static constexpr u32 s_WordBytes = 4u;
@@ -206,14 +211,8 @@ public:
         return FieldScalarByteSize(fieldType);
     }
 
-    [[nodiscard]] static b8 TryAlignFieldOffset(u32 byteOffset, MaterialFieldType::Enum fieldType, u32& outOffset)noexcept;
-    [[nodiscard]] static b8 TryAlignBlockByteSize(u32 byteSize, u32& outAlignedByteSize)noexcept;
     [[nodiscard]] static u64 ComputeTypedLayoutHash(const ExtractedMaterialInterface& extracted)noexcept;
-    [[nodiscard]] static b8 ResolveMaterialBindings(
-        const SymbolTable& symbols,
-        ResolvedMaterialBindings& outBindings,
-        MStringView* outErrorMsg = nullptr
-    )noexcept;
+    [[nodiscard]] static Expected<ResolvedMaterialBindings, BindingError> ResolveMaterialBindings(const SymbolTable& symbols)noexcept;
     [[nodiscard]] static MethodDecl* FindMaterialFieldLoader(
         const SymbolTable& symbols,
         const ResolvedMaterialBindings& bindings,
@@ -241,9 +240,11 @@ public:
         ExtractedMaterialInterface& extracted = outExtracted ? *outExtracted : localExtracted;
         if(!ExtractInterface(interfaceClass, symbols, arena, extracted, unusedErrors))
             return false;
-        ResolvedMaterialBindings localBindings;
-        ResolvedMaterialBindings& bindings = outBindings ? *outBindings : localBindings;
-        if(!ResolveMaterialBindings(symbols, bindings) && requireCompleteBindings)
+        const auto resolved = ResolveMaterialBindings(symbols);
+        const auto& bindings = resolved ? *resolved : resolved.error().partial;
+        if(outBindings)
+            *outBindings = bindings;
+        if(!resolved && requireCompleteBindings)
             return false;
         if(bindings.contextClass || requireCompleteBindings){
             if(!onClassDecl(bindings.contextClass))
@@ -274,13 +275,8 @@ public:
         }
         return true;
     }
-    [[nodiscard]] static b8 TryClassifyTypeName(MStringView baseTypeName, MaterialFieldType::Enum& outFieldType)noexcept;
-    [[nodiscard]] static b8 TryClassifyFieldType(
-        const TypeRef* typeRef,
-        const SymbolTable& symbols,
-        MaterialFieldType::Enum& outFieldType,
-        MStringView* outErrorMsg = nullptr
-    )noexcept;
+    [[nodiscard]] static Expected<MaterialFieldType::Enum> ClassifyTypeName(MStringView baseTypeName)noexcept;
+    [[nodiscard]] static Expected<MaterialFieldType::Enum, MStringView> ClassifyFieldType(const TypeRef* typeRef, const SymbolTable& symbols)noexcept;
 
     [[nodiscard]] static b8 ValidateMaterialBlockClass(
         const ClassDecl& blockClass,

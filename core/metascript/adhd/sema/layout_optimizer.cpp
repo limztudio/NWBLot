@@ -69,60 +69,59 @@ namespace __hidden_adhd_layout_optimizer{
     return false;
 }
 
-[[nodiscard]] b8 IsTypeBinarySerializable(const TypeRef& type, const SymbolTable& symbols, const u32 depth, MStringView& outReason)noexcept{
+[[nodiscard]] Expected<void, MStringView> ValidateSerializableType(const TypeRef& type, const SymbolTable& symbols, const u32 depth)noexcept{
     if(depth >= 16u)
-        return true;
+        return {};
 
     if(type.refMode != ParamPassingMode::None){
-        outReason = "'[serialize]' class cannot contain non-transient 'const'/'mut' reference members";
-        return false;
+        return MakeUnexpected(MStringView("'[serialize]' class cannot contain non-transient 'const'/'mut' reference members"));
     }
 
     const TypeRef* unwrapped = symbols.unwrapTypeAlias(&type);
     if(!unwrapped)
-        return true;
+        return {};
 
     if(unwrapped->refMode != ParamPassingMode::None){
-        outReason = "'[serialize]' class cannot contain non-transient 'const'/'mut' reference members";
-        return false;
+        return MakeUnexpected(MStringView("'[serialize]' class cannot contain non-transient 'const'/'mut' reference members"));
     }
 
     if(unwrapped->isFuncType){
-        outReason = "'[serialize]' class cannot contain non-transient dynamic heap, view, or callable members; mark with '[transient]' or use fixed-size types";
-        return false;
+        return MakeUnexpected(MStringView("'[serialize]' class cannot contain non-transient dynamic heap, view, or callable members; mark with '[transient]' or use fixed-size types"));
     }
 
     const MStringView name = unwrapped->name;
     if(IsNonSerializableBuiltinType(name)){
-        outReason = "'[serialize]' class cannot contain non-transient dynamic heap, view, or atomic members; mark with '[transient]' or use fixed-size types";
-        return false;
+        return MakeUnexpected(MStringView("'[serialize]' class cannot contain non-transient dynamic heap, view, or atomic members; mark with '[transient]' or use fixed-size types"));
     }
 
     if(IsInlineValueGenericType(name)){
         for(const TypeArg& targ : unwrapped->templateArgs){
-            if(targ.type && !IsTypeBinarySerializable(*targ.type, symbols, depth + 1u, outReason))
-                return false;
+            if(targ.type){
+                if(const auto nested = ValidateSerializableType(*targ.type, symbols, depth + 1u); !nested)
+                    return nested;
+            }
         }
-        return true;
+        return {};
     }
 
     if(const ClassDecl* subCls = symbols.findClass(name)){
         if(subCls->isExtern && subCls->isBinarySerializable)
-            return true;
+            return {};
         if(symbols.hasPolymorphicInterface(*subCls)){
-            outReason = "'[serialize]' class cannot contain non-transient polymorphic class members implementing an interface";
-            return false;
+            return MakeUnexpected(MStringView("'[serialize]' class cannot contain non-transient polymorphic class members implementing an interface"));
         }
         for(const FieldDecl* subField : subCls->fields){
             if(subField && !subField->isTransient && subField->type){
                 const TypeRef* subFieldType = symbols.substituteTypeParams(subField->type, subCls->templateParams, unwrapped);
-                if(subFieldType && !IsTypeBinarySerializable(*subFieldType, symbols, depth + 1u, outReason))
-                    return false;
+                if(subFieldType){
+                    if(const auto nested = ValidateSerializableType(*subFieldType, symbols, depth + 1u); !nested)
+                        return nested;
+                }
             }
         }
     }
 
-    return true;
+    return {};
 }
 
 
@@ -240,9 +239,9 @@ b8 LayoutOptimizer::optimizeTranslationUnit(TranslationUnit& unit, MVector<Parse
             for(const FieldDecl* clonedField : inst->orderedFields){
                 if(!clonedField || clonedField->isTransient || !clonedField->type)
                     continue;
-                MStringView serializeErr;
-                if(!__hidden_adhd_layout_optimizer::IsTypeBinarySerializable(*clonedField->type, m_symbols, 0u, serializeErr)){
-                    ReportAdhdDiagnostic(m_arena, errors, clonedField->span, serializeErr);
+                const auto serializable = __hidden_adhd_layout_optimizer::ValidateSerializableType(*clonedField->type, m_symbols, 0u);
+                if(!serializable){
+                    ReportAdhdDiagnostic(m_arena, errors, clonedField->span, serializable.error());
                     return false;
                 }
             }
@@ -439,9 +438,9 @@ b8 LayoutOptimizer::validateAndInitClassLayout(const b8 hasPolymorphicBase, cons
         markFieldArenaUsage(*field->type, classDecl, *field, classDecl.needsClassArena);
 
         if(!classDecl.isImported && classDecl.isSerialize && !field->isTransient){
-            MStringView serializeErr;
-            if(!__hidden_adhd_layout_optimizer::IsTypeBinarySerializable(*field->type, m_symbols, 0u, serializeErr)){
-                ReportAdhdDiagnostic(m_arena, errors, field->span, serializeErr);
+            const auto serializable = __hidden_adhd_layout_optimizer::ValidateSerializableType(*field->type, m_symbols, 0u);
+            if(!serializable){
+                ReportAdhdDiagnostic(m_arena, errors, field->span, serializable.error());
                 return false;
             }
         }

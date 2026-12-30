@@ -254,16 +254,8 @@ MethodDecl* ImporterContext::buildMethodDecl(CXCursor cursor, const MStringView 
         CollectCallableParamCursors(cursor, false, m_arena, paramCursors);
     }
 
-    if(isOperator){
-        usize minOps = 0u;
-        usize maxOps = 0u;
-        b8 prohibitsUnary = false;
-        if(!OperatorSemantics::TryGetMemberOperatorArityRules(methodName, minOps, maxOps, prohibitsUnary))
-            return nullptr;
-        const usize arity = paramCursors.size();
-        if(arity < minOps || arity > maxOps || (prohibitsUnary && arity == 0u))
-            return nullptr;
-    }
+    if(isOperator && !OperatorSemantics::ValidateMemberOperatorArity(methodName, paramCursors.size()))
+        return nullptr;
 
     usize requiredPrefixCount = 0u;
     b8 seenDefault = false;

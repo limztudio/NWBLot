@@ -691,30 +691,36 @@ inline void EmitIncludeResolveError(const IncludeResolveError& err){
 
 class IncludeFileCache final : NoCopy{
 public:
-    struct Status{
-        enum Enum : u8{
-            Found,
-            Missing,
-            Error,
-        };
+    struct ResolvedInclude{
+        Core::Metascript::MString key;
+        Core::Metascript::MString parentDirectory;
+        Core::Metascript::MString content;
+    };
+
+
+public:
+    using Result = Expected<Optional<ResolvedInclude>, IncludeResolveError>;
+
+
+private:
+    struct CachedPath{
+        Core::Metascript::MString key;
+        Core::Metascript::MString parentDirectory;
     };
 
 
 private:
-    struct LookupEntry{
-        Status::Enum status = Status::Missing;
-        Core::Metascript::MString resolvedKey;
-        Core::Metascript::MString parentDirGeneric;
-        IncludeResolveError error;
+    using LookupEntry = Expected<Optional<CachedPath>, IncludeResolveError>;
 
 
-    public:
-        explicit LookupEntry(Core::Metascript::MetaArena& arena)noexcept
-            : resolvedKey(arena)
-            , parentDirGeneric(arena)
-            , error(arena)
-        {}
-    };
+private:
+    [[nodiscard]] static Unexpected<IncludeResolveError> ReadFailure(const Core::Metascript::MStringView path, const ErrorCode& code, Core::Metascript::MetaArena& arena){
+        IncludeResolveError error(arena);
+        error.kind = ResolveErrorKind::ReadFailed;
+        error.pathText.assign(path.data(), path.size());
+        error.error = code;
+        return MakeUnexpected(Move(error));
+    }
 
 
 public:
@@ -726,171 +732,114 @@ public:
 
 
 public:
-    [[nodiscard]] Status::Enum resolveFromBase(
-        const Core::Metascript::MStringView baseDirGeneric,
-        const Core::Metascript::MStringView includePath,
-        const b8 isAbsoluteOrDrive,
-        Core::Metascript::MetaArena& callerArena,
-        Core::Metascript::MString& outResolvedKey,
-        Core::Metascript::MString& outParentDirGeneric,
-        Core::Metascript::MString& outContent,
-        IncludeResolveError& outError
-    ){
+    [[nodiscard]] Result resolveFromBase(const Core::Metascript::MStringView baseDirGeneric, const Core::Metascript::MStringView includePath, const b8 absolute, Core::Metascript::MetaArena& callerArena){
         using namespace Core::Metascript;
-
         MString lookupKey(callerArena);
-        lookupKey.reserve((isAbsoluteOrDrive ? 0u : baseDirGeneric.size()) + 1u + includePath.size());
-        if(!isAbsoluteOrDrive)
+        lookupKey.reserve((absolute ? 0u : baseDirGeneric.size()) + 1u + includePath.size());
+        if(!absolute)
             lookupKey.append(baseDirGeneric.data(), baseDirGeneric.size());
         lookupKey.push_back('\n');
         lookupKey.append(includePath.data(), includePath.size());
-        const MStringView lookupKeyView(lookupKey.data(), lookupKey.size());
-
-        const auto returnHit = [&](const LookupEntry& entry) -> Status::Enum{
-            if(entry.status == Status::Found){
-                outResolvedKey.assign(entry.resolvedKey.data(), entry.resolvedKey.size());
-                outParentDirGeneric.assign(entry.parentDirGeneric.data(), entry.parentDirGeneric.size());
-                const auto contentIt = m_contentCache.find(MStringView(entry.resolvedKey.data(), entry.resolvedKey.size()));
-                if(contentIt != m_contentCache.end())
-                    outContent.assign(contentIt.value().data(), contentIt.value().size());
-                else
-                    outContent.clear();
-            }
-            else if(entry.status == Status::Error){
-                outError.kind = entry.error.kind;
-                outError.pathText.assign(entry.error.pathText.data(), entry.error.pathText.size());
-                outError.auxText.assign(entry.error.auxText.data(), entry.error.auxText.size());
-                outError.error = entry.error.error;
-            }
-            return entry.status;
-        };
+        const MStringView lookup(lookupKey.data(), lookupKey.size());
 
         UniqueLock<Futex> lock(m_mutex);
-
-        if(const auto foundIt = m_lookupCache.find(lookupKeyView); foundIt != m_lookupCache.end())
-            return returnHit(foundIt.value());
-
+        if(const auto cached = m_lookupCache.find(lookup); cached != m_lookupCache.end())
+            return copyResultLocked(cached.value(), callerArena);
         lock.unlock();
 
         const Path<MetaArena> include(callerArena, includePath);
-        const Path<MetaArena> baseDir(callerArena, isAbsoluteOrDrive ? MStringView{} : baseDirGeneric);
-        const auto candidate = ResolveComparisonPath(isAbsoluteOrDrive ? include : baseDir / include);
+        const Path<MetaArena> baseDir(callerArena, absolute ? MStringView{} : baseDirGeneric);
+        const auto candidate = ResolveComparisonPath(absolute ? include : baseDir / include);
         if(!candidate){
-            const MString baseNative = PathToGenericString<MChar>(callerArena, baseDir);
+            const MString base = PathToGenericString<MChar>(callerArena, baseDir);
             lock.lock();
-            if(const auto foundIt = m_lookupCache.find(lookupKeyView); foundIt != m_lookupCache.end())
-                return returnHit(foundIt.value());
+            if(const auto cached = m_lookupCache.find(lookup); cached != m_lookupCache.end())
+                return copyResultLocked(cached.value(), callerArena);
 
-            LookupEntry entry(m_arena);
-            entry.status = Status::Error;
-            entry.error.kind = ResolveErrorKind::ResolveFailed;
-            entry.error.pathText.assign(includePath.data(), includePath.size());
-            entry.error.auxText.assign(baseNative.data(), baseNative.size());
-            entry.error.error = candidate.error();
-
-            outError.kind = entry.error.kind;
-            outError.pathText.assign(entry.error.pathText.data(), entry.error.pathText.size());
-            outError.auxText.assign(entry.error.auxText.data(), entry.error.auxText.size());
-            outError.error = entry.error.error;
-
-            m_lookupCache.emplace(MString(lookupKeyView.data(), lookupKeyView.size(), m_arena), Move(entry));
-            return Status::Error;
+            IncludeResolveError error(m_arena);
+            error.kind = ResolveErrorKind::ResolveFailed;
+            error.pathText.assign(includePath.data(), includePath.size());
+            error.auxText.assign(base.data(), base.size());
+            error.error = candidate.error();
+            return publishLocked(lookup, MakeUnexpected(Move(error)), callerArena);
         }
 
-        const MString candidateGenericLocal = PathToGenericString<MChar>(callerArena, *candidate);
-        const MString parentGenericLocal = PathToGenericString<MChar>(callerArena, candidate->parentPath());
-        const MStringView candidateLocalView(candidateGenericLocal.data(), candidateGenericLocal.size());
-
+        const MString key = PathToGenericString<MChar>(callerArena, *candidate);
+        const MStringView keyView(key.data(), key.size());
+        const MString parent = PathToGenericString<MChar>(callerArena, candidate->parentPath());
+        const auto publishPath = [&](){
+            CachedPath path{ .key = MString(key.data(), key.size(), m_arena), .parentDirectory = MString(parent.data(), parent.size(), m_arena) };
+            return publishLocked(lookup, Move(path), callerArena);
+        };
         lock.lock();
-        if(const auto foundIt = m_lookupCache.find(lookupKeyView); foundIt != m_lookupCache.end())
-            return returnHit(foundIt.value());
-        if(const auto contentIt = m_contentCache.find(candidateLocalView); contentIt != m_contentCache.end()){
-            LookupEntry entry(m_arena);
-            entry.status = Status::Found;
-            entry.resolvedKey.assign(candidateGenericLocal.data(), candidateGenericLocal.size());
-            entry.parentDirGeneric.assign(parentGenericLocal.data(), parentGenericLocal.size());
-
-            outResolvedKey.assign(entry.resolvedKey.data(), entry.resolvedKey.size());
-            outParentDirGeneric.assign(entry.parentDirGeneric.data(), entry.parentDirGeneric.size());
-            outContent.assign(contentIt.value().data(), contentIt.value().size());
-
-            m_lookupCache.emplace(MString(lookupKeyView.data(), lookupKeyView.size(), m_arena), Move(entry));
-            return Status::Found;
-        }
+        if(const auto cached = m_lookupCache.find(lookup); cached != m_lookupCache.end())
+            return copyResultLocked(cached.value(), callerArena);
+        if(m_contentCache.find(keyView) != m_contentCache.end())
+            return publishPath();
         lock.unlock();
 
+        MString content(callerArena);
         const auto directory = IsDirectory(*candidate);
-        if(!directory || *directory){
-            const ErrorCode error = directory ? MakeErrorCode(ErrorCondition::is_a_directory) : directory.error();
-            lock.lock();
-            if(const auto foundIt = m_lookupCache.find(lookupKeyView); foundIt != m_lookupCache.end())
-                return returnHit(foundIt.value());
-
-            LookupEntry entry(m_arena);
-            if(IsMissingPathError(error)){
-                entry.status = Status::Missing;
-                m_lookupCache.emplace(MString(lookupKeyView.data(), lookupKeyView.size(), m_arena), Move(entry));
-                return Status::Missing;
-            }
-            entry.status = Status::Error;
-            entry.error.kind = ResolveErrorKind::ReadFailed;
-            entry.error.pathText.assign(candidateGenericLocal.data(), candidateGenericLocal.size());
-            entry.error.error = error;
-
-            outError.kind = entry.error.kind;
-            outError.pathText.assign(entry.error.pathText.data(), entry.error.pathText.size());
-            outError.error = error;
-
-            m_lookupCache.emplace(MString(lookupKeyView.data(), lookupKeyView.size(), m_arena), Move(entry));
-            return Status::Error;
-        }
-
-        MString localContent(callerArena);
-        const auto read = ReadTextFile(*candidate, localContent);
-        if(!read){
-            lock.lock();
-            if(const auto foundIt = m_lookupCache.find(lookupKeyView); foundIt != m_lookupCache.end())
-                return returnHit(foundIt.value());
-
-            LookupEntry entry(m_arena);
-            if(IsMissingPathError(read.error())){
-                entry.status = Status::Missing;
-                m_lookupCache.emplace(MString(lookupKeyView.data(), lookupKeyView.size(), m_arena), Move(entry));
-                return Status::Missing;
-            }
-            entry.status = Status::Error;
-            entry.error.kind = ResolveErrorKind::ReadFailed;
-            entry.error.pathText.assign(candidateGenericLocal.data(), candidateGenericLocal.size());
-            entry.error.error = read.error();
-
-            outError.kind = entry.error.kind;
-            outError.pathText.assign(entry.error.pathText.data(), entry.error.pathText.size());
-            outError.error = read.error();
-
-            m_lookupCache.emplace(MString(lookupKeyView.data(), lookupKeyView.size(), m_arena), Move(entry));
-            return Status::Error;
-        }
-
+        const auto read = !directory || *directory
+            ? Expected<void, ErrorCode>(MakeUnexpected(directory ? MakeErrorCode(ErrorCondition::is_a_directory) : directory.error()))
+            : ReadTextFile(*candidate, content);
         lock.lock();
-        if(const auto foundIt = m_lookupCache.find(lookupKeyView); foundIt != m_lookupCache.end())
-            return returnHit(foundIt.value());
+        if(const auto cached = m_lookupCache.find(lookup); cached != m_lookupCache.end())
+            return copyResultLocked(cached.value(), callerArena);
+        if(!read){
+            if(IsMissingPathError(read.error()))
+                return publishLocked(lookup, Optional<CachedPath>{}, callerArena);
 
-        LookupEntry entry(m_arena);
-        entry.status = Status::Found;
-        entry.resolvedKey.assign(candidateGenericLocal.data(), candidateGenericLocal.size());
-        entry.parentDirGeneric.assign(parentGenericLocal.data(), parentGenericLocal.size());
-
-        outResolvedKey.assign(entry.resolvedKey.data(), entry.resolvedKey.size());
-        outParentDirGeneric.assign(entry.parentDirGeneric.data(), entry.parentDirGeneric.size());
-        outContent.assign(localContent.data(), localContent.size());
-
-        if(m_contentCache.find(candidateLocalView) == m_contentCache.end()){
-            MString cachedContent(localContent.data(), localContent.size(), m_arena);
-            MString cachedCandidateKey(candidateGenericLocal.data(), candidateGenericLocal.size(), m_arena);
-            m_contentCache.emplace(Move(cachedCandidateKey), Move(cachedContent));
+            return publishLocked(lookup, ReadFailure(keyView, read.error(), m_arena), callerArena);
         }
-        m_lookupCache.emplace(MString(lookupKeyView.data(), lookupKeyView.size(), m_arena), Move(entry));
-        return Status::Found;
+
+        if(m_contentCache.find(keyView) == m_contentCache.end()){
+            const auto inserted = m_contentCache.emplace(MString(key.data(), key.size(), m_arena), MString(content.data(), content.size(), m_arena));
+            if(!inserted.second){
+                FOUNDATION_ASSERT(false);
+                return ReadFailure(keyView, MakeErrorCode(ErrorCondition::io_error), callerArena);
+            }
+        }
+        return publishPath();
+    }
+
+
+private:
+    [[nodiscard]] Result copyResultLocked(const LookupEntry& entry, Core::Metascript::MetaArena& arena)const{
+        using namespace Core::Metascript;
+        if(!entry){
+            const IncludeResolveError& cached = entry.error();
+            IncludeResolveError error(arena);
+            error.kind = cached.kind;
+            error.pathText.assign(cached.pathText.data(), cached.pathText.size());
+            error.auxText.assign(cached.auxText.data(), cached.auxText.size());
+            error.error = cached.error;
+            return MakeUnexpected(Move(error));
+        }
+        if(!*entry)
+            return Optional<ResolvedInclude>{};
+
+        const CachedPath& path = **entry;
+        const auto content = m_contentCache.find(MStringView(path.key.data(), path.key.size()));
+        if(content == m_contentCache.end()){
+            FOUNDATION_ASSERT(false);
+            return ReadFailure(MStringView(path.key), MakeErrorCode(ErrorCondition::io_error), arena);
+        }
+        return ResolvedInclude{
+            .key = MString(path.key.data(), path.key.size(), arena),
+            .parentDirectory = MString(path.parentDirectory.data(), path.parentDirectory.size(), arena),
+            .content = MString(content.value().data(), content.value().size(), arena)
+        };
+    }
+
+    [[nodiscard]] Result publishLocked(const Core::Metascript::MStringView key, LookupEntry entry, Core::Metascript::MetaArena& arena){
+        auto result = copyResultLocked(entry, arena);
+        const auto inserted = m_lookupCache.emplace(Core::Metascript::MString(key.data(), key.size(), m_arena), Move(entry));
+        if(!inserted.second){
+            FOUNDATION_ASSERT(false);
+            return copyResultLocked(inserted.first.value(), arena);
+        }
+        return result;
     }
 
 
@@ -955,80 +904,48 @@ public:
             isAbsoluteOrDrive = true;
 #endif
 
-        MString parentDirGeneric(arena);
-        IncludeResolveError error(arena);
-
-        const auto handleResult = [&](const IncludeFileCache::Status::Enum result) -> b8{
-            if(result == IncludeFileCache::Status::Found){
-                m_resolvedParentDirTexts.push_back(Move(parentDirGeneric));
-                return true;
-            }
-            if(result == IncludeFileCache::Status::Error){
+        const auto accept = [&](IncludeFileCache::Result result, const b8 direct) -> b8{
+            if(!result){
                 if(m_deferredErrors)
-                    m_deferredErrors->push_back(Move(error));
+                    m_deferredErrors->push_back(Move(result.error()));
                 else
-                    EmitIncludeResolveError(error);
+                    EmitIncludeResolveError(result.error());
+                return false;
             }
-            return false;
+            if(!*result)
+                return false;
+
+            auto& file = **result;
+            const MStringView key(file.key.data(), file.key.size());
+            if(direct && m_directIncludePaths.find(key) == m_directIncludePaths.end()){
+                const auto added = m_directIncludePaths.emplace(MString(key.data(), key.size(), m_arena), MString(includePath.data(), includePath.size(), m_arena));
+                if(!added.second){
+                    FOUNDATION_ASSERT(false);
+                    return false;
+                }
+            }
+            m_resolvedParentDirTexts.push_back(Move(file.parentDirectory));
+            outResolvedKey = Move(file.key);
+            outContent = Move(file.content);
+            return true;
         };
 
-        if(isAbsoluteOrDrive){
-            const IncludeFileCache::Status::Enum result = m_cache.resolveFromBase(
-                {},
-                includePath,
-                true,
-                arena,
-                outResolvedKey,
-                parentDirGeneric,
-                outContent,
-                error
-            );
-            return handleResult(result);
-        }
-
+        if(isAbsoluteOrDrive)
+            return accept(m_cache.resolveFromBase({}, includePath, true, arena), false);
         if(!isAngleBracket){
             for(usize i = m_resolvedParentDirTexts.size(); i > 0u; --i){
-                const MString& baseText = m_resolvedParentDirTexts[i - 1u];
-                const IncludeFileCache::Status::Enum result = m_cache.resolveFromBase(
-                    MStringView(baseText.data(), baseText.size()),
-                    includePath,
-                    false,
-                    arena,
-                    outResolvedKey,
-                    parentDirGeneric,
-                    outContent,
-                    error
-                );
-                if(result != IncludeFileCache::Status::Missing)
-                    return handleResult(result);
+                const MString& base = m_resolvedParentDirTexts[i - 1u];
+                auto result = m_cache.resolveFromBase(MStringView(base.data(), base.size()), includePath, false, arena);
+                if(!result || *result)
+                    return accept(Move(result), false);
             }
         }
-
-        for(const ResolvedIncludeDirectory& incDir : m_includeDirs){
-            const IncludeFileCache::Status::Enum result = m_cache.resolveFromBase(
-                MStringView(incDir.genericText.data(), incDir.genericText.size()),
-                includePath,
-                false,
-                arena,
-                outResolvedKey,
-                parentDirGeneric,
-                outContent,
-                error
-            );
-            if(result != IncludeFileCache::Status::Missing){
-                if(result == IncludeFileCache::Status::Found){
-                    const MStringView resolvedView(outResolvedKey.data(), outResolvedKey.size());
-                    if(m_directIncludePaths.find(resolvedView) == m_directIncludePaths.end()){
-                        m_directIncludePaths.emplace(
-                            MString(resolvedView.data(), resolvedView.size(), m_arena),
-                            MString(includePath.data(), includePath.size(), m_arena)
-                        );
-                    }
-                }
-                return handleResult(result);
-            }
+        for(const ResolvedIncludeDirectory& directory : m_includeDirs){
+            const MString& path = directory.genericText;
+            auto result = m_cache.resolveFromBase(MStringView(path.data(), path.size()), includePath, false, arena);
+            if(!result || *result)
+                return accept(Move(result), true);
         }
-
         return false;
     }
 

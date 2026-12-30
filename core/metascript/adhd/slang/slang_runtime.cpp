@@ -7,7 +7,6 @@
 #include "../cache_utils.h"
 #include "../shader_metadata.h"
 
-#include <core/metascript/arena_names.h>
 #include <core/metascript/preprocessor.h>
 
 #include <global/filesystem/operations.h>
@@ -15,6 +14,7 @@
 #include <global/filesystem/path_identity.h>
 #include <global/hash_utils.h>
 #include <global/numeric_text.h>
+#include <global/optional.h>
 #include <global/sync.h>
 
 
@@ -35,18 +35,8 @@ namespace __hidden_slang_runtime{
 
 struct SlangRuntimeState{
     Futex lock;
-    b8 initialized = false;
-    b8 loaded = false;
-    MetaArena initErrorArena;
-    MString initError;
+    b8 initializationAttempted = false;
     Slang::ComPtr<slang::IGlobalSession> globalSession;
-
-
-public:
-    SlangRuntimeState()noexcept
-        : initErrorArena(MetascriptArenaScope::s_ParserScratch)
-        , initError(initErrorArena)
-    {}
 };
 
 [[nodiscard]] SlangRuntimeState& GetState()noexcept{
@@ -54,35 +44,42 @@ public:
     return s_State;
 }
 
-[[nodiscard]] b8 EnsureInitializedLocked(SlangRuntimeState& state, MString& outError){
-    if(!state.initialized){
-        state.initialized = true;
-        if(!Bindings::Slang::CreateGlobalSession(state.globalSession)){
-            state.loaded = false;
-            state.initError.assign("failed to create Slang global session for shader 'extern' resolution");
-        }
-        else{
-            state.loaded = true;
-        }
-    }
-    if(!state.loaded){
-        outError.assign(state.initError.data(), state.initError.size());
-        return false;
-    }
-    return true;
-}
-
-[[nodiscard]] b8 TryCandidatePath(const ::Path<MetaArena>& candidate, MetaArena& arena, MString& outResolvedUtf8){
+[[nodiscard]] Optional<MString> FindCandidatePath(const ::Path<MetaArena>& candidate, MetaArena& arena){
     const auto resolved = ResolveComparisonPath(candidate);
     const ::Path<MetaArena>& checkPath = resolved ? *resolved : candidate;
     const auto isFile = IsRegularFile(checkPath);
     if(!isFile || !*isFile)
-        return false;
-    const MString generic = PathToGenericString<MChar>(arena, checkPath);
+        return {};
+    MString generic = PathToGenericString<MChar>(arena, checkPath);
     if(generic.empty())
-        return false;
-    outResolvedUtf8.assign(generic.data(), generic.size());
-    return true;
+        return {};
+    return generic;
+}
+
+[[nodiscard]] Expected<MString, MString> ResolveHeaderPath(const MStringView rawHeaderPath, const Span<const MString> searchDirectories, MetaArena& arena){
+    const MStringView inner = StripHeaderDelimiters(rawHeaderPath);
+    if(inner.empty())
+        return MakeUnexpected(MString("empty Slang header path", arena));
+
+    const TString<MetaArena> nativeInner = ConvertString(arena, inner);
+    const ::Path<MetaArena> path(arena, TStringView(nativeInner.data(), nativeInner.size()));
+    if(!path.isAbsolute()){
+        for(const MString& dir : searchDirectories){
+            if(dir.empty())
+                continue;
+            const TString<MetaArena> nativeDir = ConvertString(arena, MStringView(dir.data(), dir.size()));
+            const ::Path<MetaArena> candidate = ::Path<MetaArena>(arena, TStringView(nativeDir.data(), nativeDir.size())) / path;
+            if(auto resolved = FindCandidatePath(candidate, arena))
+                return Move(*resolved);
+        }
+    }
+    if(auto resolved = FindCandidatePath(path, arena))
+        return Move(*resolved);
+
+    MString message("unable to locate Slang header '", arena);
+    message.append(inner.data(), inner.size());
+    message.push_back('\'');
+    return MakeUnexpected(Move(message));
 }
 
 [[nodiscard]] MString MakeSyntheticModuleName(MetaArena& arena, const MStringView resolvedPath){
@@ -140,77 +137,25 @@ void SlangRuntime::BuildSearchDirectories(
 #endif
 }
 
-b8 SlangRuntime::ResolveHeaderFile(
-    const MStringView rawHeaderPath,
-    const Span<const MString> searchDirectories,
-    MetaArena& arena,
-    MString& outResolvedPath,
-    MString& outError
-){
-    outResolvedPath.clear();
-    outError.clear();
+Expected<SlangLoadedModule, MString> SlangRuntime::LoadModuleFromFile(const MStringView rawHeaderPath, const Span<const MString> searchDirectories, const Span<const MString> defines, MetaArena& arena){
+    auto path = __hidden_slang_runtime::ResolveHeaderPath(rawHeaderPath, searchDirectories, arena);
+    if(!path)
+        return MakeUnexpected(Move(path.error()));
 
-    const MStringView inner = StripHeaderDelimiters(rawHeaderPath);
-    if(inner.empty()){
-        outError.assign("empty Slang header path");
-        return false;
-    }
-
-    const TString<MetaArena> nativeInner = ConvertString(arena, inner);
-    const ::Path<MetaArena> relPath(arena, TStringView(nativeInner.data(), nativeInner.size()));
-    const b8 isAbs = relPath.isAbsolute();
-    if(isAbs){
-        if(__hidden_slang_runtime::TryCandidatePath(relPath, arena, outResolvedPath))
-            return true;
-    }
-    else{
-        for(const MString& dir : searchDirectories){
-            if(dir.empty())
-                continue;
-            const TString<MetaArena> nativeDir = ConvertString(arena, MStringView(dir.data(), dir.size()));
-            const ::Path<MetaArena> candidate = ::Path<MetaArena>(arena, TStringView(nativeDir.data(), nativeDir.size())) / relPath;
-            if(__hidden_slang_runtime::TryCandidatePath(candidate, arena, outResolvedPath))
-                return true;
-        }
-        if(__hidden_slang_runtime::TryCandidatePath(relPath, arena, outResolvedPath))
-            return true;
-    }
-
-    outError.assign("unable to locate Slang header '");
-    outError.append(inner.data(), inner.size());
-    outError.push_back('\'');
-    return false;
-}
-
-b8 SlangRuntime::LoadModuleFromFile(
-    const MStringView rawHeaderPath,
-    const Span<const MString> searchDirectories,
-    const Span<const MString> defines,
-    MetaArena& arena,
-    SlangLoadedModule& outModule,
-    MString& outError
-){
-    outError.clear();
-    outModule.module = nullptr;
-    outModule.session = nullptr;
-    outModule.resolvedPath.clear();
-    outModule.dependencies.clear();
-
-    if(!ResolveHeaderFile(rawHeaderPath, searchDirectories, arena, outModule.resolvedPath, outError))
-        return false;
-
-    const TString<MetaArena> nativeResolved = ConvertString(arena, MStringView(outModule.resolvedPath.data(), outModule.resolvedPath.size()));
+    SlangLoadedModule loaded(arena);
+    loaded.resolvedPath = Move(*path);
+    const TString<MetaArena> nativeResolved = ConvertString(arena, MStringView(loaded.resolvedPath.data(), loaded.resolvedPath.size()));
     const ::Path<MetaArena> diskPath(arena, TStringView(nativeResolved.data(), nativeResolved.size()));
 
     MString sourceText(arena);
     const auto readRes = ReadTextFile(diskPath, sourceText);
     if(!readRes){
         const auto errMsg = ErrorCodeMessage(arena, readRes.error());
-        outError.assign("failed to read Slang header '");
-        outError.append(outModule.resolvedPath.data(), outModule.resolvedPath.size());
-        outError.append("': ");
-        outError.append(errMsg.data(), errMsg.size());
-        return false;
+        MString message("failed to read Slang header '", arena);
+        message.append(loaded.resolvedPath.data(), loaded.resolvedPath.size());
+        message.append("': ");
+        message.append(errMsg.data(), errMsg.size());
+        return MakeUnexpected(Move(message));
     }
     StripUtf8Bom(sourceText);
 
@@ -248,9 +193,14 @@ b8 SlangRuntime::LoadModuleFromFile(
         macroDescs.push_back(slang::PreprocessorMacroDesc{ defineNames[i].c_str(), defineValues[i].c_str() });
 
     __hidden_slang_runtime::SlangRuntimeState& state = __hidden_slang_runtime::GetState();
-    FutexGuard lock(state.lock);
-    if(!__hidden_slang_runtime::EnsureInitializedLocked(state, outError))
-        return false;
+    ScopedLock lock(state.lock);
+    if(!state.initializationAttempted){
+        state.initializationAttempted = true;
+        if(!Bindings::Slang::CreateGlobalSession(state.globalSession))
+            state.globalSession.setNull();
+    }
+    if(!state.globalSession)
+        return MakeUnexpected(MString("failed to create Slang global session for shader 'extern' resolution", arena));
 
     slang::TargetDesc targetDesc{};
     targetDesc.structureSize = sizeof(slang::TargetDesc);
@@ -268,38 +218,38 @@ b8 SlangRuntime::LoadModuleFromFile(
     sessionDesc.preprocessorMacroCount = static_cast<SlangInt>(macroDescs.size());
     sessionDesc.skipSPIRVValidation = true;
 
-    if(SLANG_FAILED(state.globalSession->createSession(sessionDesc, outModule.session.writeRef())) || outModule.session.get() == nullptr){
-        outError.assign("failed to create Slang compilation session for '");
-        outError.append(outModule.resolvedPath.data(), outModule.resolvedPath.size());
-        outError.push_back('\'');
-        return false;
+    if(SLANG_FAILED(state.globalSession->createSession(sessionDesc, loaded.session.writeRef())) || loaded.session.get() == nullptr){
+        MString message("failed to create Slang compilation session for '", arena);
+        message.append(loaded.resolvedPath.data(), loaded.resolvedPath.size());
+        message.push_back('\'');
+        return MakeUnexpected(Move(message));
     }
 
-    const MString moduleName = __hidden_slang_runtime::MakeSyntheticModuleName(arena, MStringView(outModule.resolvedPath.data(), outModule.resolvedPath.size()));
+    const MString moduleName = __hidden_slang_runtime::MakeSyntheticModuleName(arena, MStringView(loaded.resolvedPath.data(), loaded.resolvedPath.size()));
     Slang::ComPtr<ISlangBlob> diagBlob;
-    outModule.module = outModule.session->loadModuleFromSourceString(
+    loaded.module = loaded.session->loadModuleFromSourceString(
         moduleName.c_str(),
-        outModule.resolvedPath.c_str(),
+        loaded.resolvedPath.c_str(),
         sourceText.c_str(),
         diagBlob.writeRef()
     );
-    if(!outModule.module){
-        outError.assign("Slang compilation failed for header '");
-        outError.append(outModule.resolvedPath.data(), outModule.resolvedPath.size());
-        outError.push_back('\'');
+    if(!loaded.module){
+        MString message("Slang compilation failed for header '", arena);
+        message.append(loaded.resolvedPath.data(), loaded.resolvedPath.size());
+        message.push_back('\'');
         if(diagBlob && diagBlob->getBufferSize() > 0u){
-            outError.append(":\n");
+            message.append(":\n");
             const char* text = static_cast<const char*>(diagBlob->getBufferPointer());
-            outError.append(text, diagBlob->getBufferSize());
+            message.append(text, diagBlob->getBufferSize());
         }
-        return false;
+        return MakeUnexpected(Move(message));
     }
 
     MStringMap<u8> seenDeps(arena);
-    CacheDetail::AddExistingUnique(outModule.dependencies, seenDeps, outModule.resolvedPath);
-    const SlangInt32 depCount = outModule.module->getDependencyFileCount();
+    CacheDetail::AddExistingUnique(loaded.dependencies, seenDeps, loaded.resolvedPath);
+    const SlangInt32 depCount = loaded.module->getDependencyFileCount();
     for(SlangInt32 i = 0; i < depCount; ++i){
-        const char* depRaw = outModule.module->getDependencyFilePath(i);
+        const char* depRaw = loaded.module->getDependencyFilePath(i);
         if(!depRaw || depRaw[0] == '\0')
             continue;
         const TString<MetaArena> nativeDep = ConvertString(arena, MStringView(depRaw));
@@ -310,11 +260,11 @@ b8 SlangRuntime::LoadModuleFromFile(
         if(isFile && *isFile){
             const MString depGeneric = PathToGenericString<MChar>(arena, effDep);
             if(!depGeneric.empty())
-                CacheDetail::AddExistingUnique(outModule.dependencies, seenDeps, depGeneric);
+                CacheDetail::AddExistingUnique(loaded.dependencies, seenDeps, depGeneric);
         }
     }
 
-    return true;
+    return loaded;
 }
 
 

@@ -329,22 +329,20 @@ Token Lexer::readNumber()noexcept{
         return makeNumberToken(TokenType::IntegerLiteral);
     };
 
-    const auto consumeExponentAndTrailingSeparator = [&](Optional<Token>& outError)noexcept -> b8 {
+    const auto consumeExponentAndTrailingSeparator = [&]()noexcept -> Expected<void, Token>{
         isDouble = true;
         advance();
         if(!isAtEnd() && (peek() == '+' || peek() == '-'))
             advance();
         if(isAtEnd() || !IsAsciiDigit(peek())){
-            outError = makeErrorToken(MStringView("invalid exponent in number literal"), startLine, startColumn);
-            return false;
+            return MakeUnexpected(makeErrorToken(MStringView("invalid exponent in number literal"), startLine, startColumn));
         }
         consumeSeparatedDigits(isDecimalDigit);
         if(!isAtEnd() && peek() == '\''){
             advance();
-            outError = makeErrorToken(MStringView("invalid digit separator in numeric literal"), startLine, startColumn);
-            return false;
+            return MakeUnexpected(makeErrorToken(MStringView("invalid digit separator in numeric literal"), startLine, startColumn));
         }
-        return true;
+        return {};
     };
 
     if(peek() == '0' && (peekNext() == 'x' || peekNext() == 'X')){
@@ -374,9 +372,8 @@ Token Lexer::readNumber()noexcept{
         if(!hasHexDigits)
             return makeErrorToken(MStringView("invalid hexadecimal integer literal"), startLine, startColumn);
         if(!isAtEnd() && (peek() == 'p' || peek() == 'P')){
-            Optional<Token> errorToken;
-            if(!consumeExponentAndTrailingSeparator(errorToken))
-                return *errorToken;
+            if(const auto exponent = consumeExponentAndTrailingSeparator(); !exponent)
+                return exponent.error();
             b8 isHalf = false;
             if(!isAtEnd() && (peek() == 'f' || peek() == 'F')){
                 isFloat = true;
@@ -417,9 +414,8 @@ Token Lexer::readNumber()noexcept{
     }
 
     if(!isAtEnd() && (peek() == 'e' || peek() == 'E')){
-        Optional<Token> errorToken;
-        if(!consumeExponentAndTrailingSeparator(errorToken))
-            return *errorToken;
+        if(const auto exponent = consumeExponentAndTrailingSeparator(); !exponent)
+            return exponent.error();
     }
 
     if(!isAtEnd() && peek() == '\''){
@@ -475,9 +471,8 @@ Token Lexer::readString()noexcept{
                     advance();
             }
             else if(esc == 'u' || esc == 'U'){
-                Token errTok;
-                if(!consumeUnicodeEscape(esc, startLine, startColumn, MStringView("invalid unicode escape sequence in string literal"), MStringView("invalid unicode code point in string literal"), errTok))
-                    return errTok;
+                if(const auto escape = consumeUnicodeEscape(esc, startLine, startColumn, MStringView("invalid unicode escape sequence in string literal"), MStringView("invalid unicode code point in string literal")); !escape)
+                    return escape.error();
             }
             continue;
         }
@@ -534,9 +529,8 @@ Token Lexer::readCharLiteral()noexcept{
             }
         }
         else if(esc == 'u' || esc == 'U'){
-            Token errTok;
-            if(!consumeUnicodeEscape(esc, startLine, startColumn, s_UnterminatedCharMessage, MStringView("invalid unicode code point in character literal"), errTok))
-                return errTok;
+            if(const auto escape = consumeUnicodeEscape(esc, startLine, startColumn, s_UnterminatedCharMessage, MStringView("invalid unicode code point in character literal")); !escape)
+                return escape.error();
         }
         else if(IsOctalDigit(esc)){
             for(usize oct = 0u; oct < 2u; ++oct){
@@ -567,29 +561,26 @@ Token Lexer::readCharLiteral()noexcept{
     return tok;
 }
 
-b8 Lexer::consumeUnicodeEscape(
+Expected<void, Token> Lexer::consumeUnicodeEscape(
     const MChar esc,
     const u32 startLine,
     const u32 startColumn,
     const MStringView invalidHexMsg,
-    const MStringView invalidCodePointMsg,
-    Token& outErrorToken
+    const MStringView invalidCodePointMsg
 )noexcept{
     const usize expectedHex = (esc == 'u') ? 4u : 8u;
     u32 codePoint = 0u;
     for(usize h = 0u; h < expectedHex; ++h){
         if(isAtEnd() || !IsHexDigit(peek())){
-            outErrorToken = makeErrorToken(invalidHexMsg, startLine, startColumn);
-            return false;
+            return MakeUnexpected(makeErrorToken(invalidHexMsg, startLine, startColumn));
         }
         const MChar hc = advance();
         codePoint = (codePoint << 4u) | HexDigitValue(hc);
     }
     if(!IsUnicodeScalarValue(codePoint)){
-        outErrorToken = makeErrorToken(invalidCodePointMsg, startLine, startColumn);
-        return false;
+        return MakeUnexpected(makeErrorToken(invalidCodePointMsg, startLine, startColumn));
     }
-    return true;
+    return {};
 }
 
 Token Lexer::makeToken(TokenType::Enum type, usize length)noexcept{

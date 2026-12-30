@@ -18,12 +18,11 @@ NWB_ADHD_BEGIN
 
 
 [[nodiscard]] ParamPassingMode::Enum MatchParamPassingMode(ParserCursor& cursor);
-[[nodiscard]] b8 TryParseShaderIoAttribute(
+[[nodiscard]] Expected<b8, MStringView> ParseShaderIoAttribute(
     const ParsedAttribute& attr,
     b8 allowIoAttributes,
     MStringView& inOutSemantic,
-    u8& inOutInterpMask,
-    const char*& outErrorMsg
+    u8& inOutInterpMask
 )noexcept;
 
 

@@ -602,28 +602,14 @@ void CollectAssignedThisMembers(const Span<const Stmt* const> stmts, MVector<MSt
     return true;
 }
 
-namespace TessDomainDeduceStatus{
-    enum Enum : u8{
-        NotFound = 0u,
-        FoundValid,
-        FoundInvalid,
-    };
-};
-
-[[nodiscard]] TessDomainDeduceStatus::Enum TryDeduceTessDomainFromType(
-    const TypeRef& typeRef,
-    const SymbolTable& symbols,
-    const u32 depth,
-    MStringView& outDomain,
-    MStringView& outError
-){
+[[nodiscard]] Expected<Optional<MStringView>, MStringView> DeduceTessDomainFromType(const TypeRef& typeRef, const SymbolTable& symbols, const u32 depth){
     if(depth > 16u)
-        return TessDomainDeduceStatus::NotFound;
+        return Optional<MStringView>{};
     const TypeRef* unw = symbols.unwrapTypeAlias(&typeRef);
     const TypeRef& eff = unw ? *unw : typeRef;
     const ClassDecl* cls = symbols.findClass(symbols.resolveBaseTypeName(eff.name));
     if(!cls || cls->isExtern || cls->isGpuPipeline)
-        return TessDomainDeduceStatus::NotFound;
+        return Optional<MStringView>{};
     for(const FieldDecl* f : cls->fields){
         if(!f || f->isStatic || !f->type)
             continue;
@@ -635,24 +621,21 @@ namespace TessDomainDeduceStatus{
                 const MStringView eBase = symbols.resolveBaseTypeName(eu ? eu->name : fe.templateArgs[0].type->name);
                 u64 arrCount = 0u;
                 if(eBase == "f32" && TryEvaluatePatchOrArrayCount(fe, symbols, arrCount)){
-                    if(arrCount == 2u){ outDomain = "isoline"; return TessDomainDeduceStatus::FoundValid; }
-                    if(arrCount == 3u){ outDomain = "tri"; return TessDomainDeduceStatus::FoundValid; }
-                    if(arrCount == 4u){ outDomain = "quad"; return TessDomainDeduceStatus::FoundValid; }
+                    if(arrCount == 2u)
+                        return MStringView("isoline");
+                    if(arrCount == 3u)
+                        return MStringView("tri");
+                    if(arrCount == 4u)
+                        return MStringView("quad");
                 }
             }
-            outError = "'SV_TessFactor' field must have type 'Array<f32, 2>' (isoline), 'Array<f32, 3>' (tri), or 'Array<f32, 4>' (quad)";
-            return TessDomainDeduceStatus::FoundInvalid;
+            return MakeUnexpected(MStringView("'SV_TessFactor' field must have type 'Array<f32, 2>' (isoline), 'Array<f32, 3>' (tri), or 'Array<f32, 4>' (quad)"));
         }
-        MStringView nestedDomain;
-        MStringView nestedErr;
-        const TessDomainDeduceStatus::Enum nestedStatus = TryDeduceTessDomainFromType(*f->type, symbols, depth + 1u, nestedDomain, nestedErr);
-        if(nestedStatus != TessDomainDeduceStatus::NotFound){
-            outDomain = nestedDomain;
-            outError = nestedErr;
-            return nestedStatus;
-        }
+        const auto nested = DeduceTessDomainFromType(*f->type, symbols, depth + 1u);
+        if(!nested || nested->has_value())
+            return nested;
     }
-    return TessDomainDeduceStatus::NotFound;
+    return Optional<MStringView>{};
 }
 
 [[nodiscard]] MethodDecl* FindAutoPipelinePatchConstantMethod(
@@ -663,12 +646,11 @@ namespace TessDomainDeduceStatus{
 ){
     outMatchCount = 0u;
     MethodDecl* matched = nullptr;
-    MStringView dummyDomain;
-    MStringView dummyErr;
     for(MethodDecl* pm : pipeline.methods){
         if(!pm || pm->access != AccessSpecifier::Private || pm->isConstructor || pm->isDestructor || pm->isOperator || !pm->hasBody || !pm->returnType)
             continue;
-        b8 isCandidate = (TryDeduceTessDomainFromType(*pm->returnType, symbols, 0u, dummyDomain, dummyErr) != TessDomainDeduceStatus::NotFound);
+        const auto domain = DeduceTessDomainFromType(*pm->returnType, symbols, 0u);
+        b8 isCandidate = !domain || domain->has_value();
         if(!isCandidate && !pipeline.templateParams.empty() && dsMethod && FindEnclosingTemplateParam(&pipeline, pm, pm->returnType->name, false) != nullptr){
             for(const ParamDecl& dp : dsMethod->params){
                 if(dp.mode == ParamPassingMode::Const && dp.type && TypeComparator(symbols).areEquivalent(pm->returnType, dp.type)){
@@ -1194,9 +1176,8 @@ b8 TypeChecker::checkCallableSignature(const ClassDecl* enclosingClass, MethodDe
                 ok = false;
             }
             if(p.type && !__hidden_adhd_type_checker_decl::TypeRefDependsOnTemplateParams(*p.type, methodTmplParams)){
-                MStringView gpuParamErr;
-                if(!GpuPartitionAnalyzer::IsValidGpuKernelParam(*p.type, p.mode, m_symbols, gpuParamErr)){
-                    reportError(errors, p.span, gpuParamErr);
+                if(const auto parameter = GpuPartitionAnalyzer::ValidateGpuKernelParam(*p.type, p.mode, m_symbols); !parameter){
+                    reportError(errors, p.span, parameter.error());
                     ok = false;
                 }
             }
@@ -1986,9 +1967,8 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
                 if(!p.type)
                     continue;
                 if(!__hidden_adhd_type_checker_decl::TypeRefDependsOnTemplateParams(*p.type, classTmplParams)){
-                    MStringView gpuParamErr;
-                    if(!GpuPartitionAnalyzer::IsValidGpuKernelParam(*p.type, p.mode, m_symbols, gpuParamErr)){
-                        reportError(errors, p.span, gpuParamErr);
+                    if(const auto parameter = GpuPartitionAnalyzer::ValidateGpuKernelParam(*p.type, p.mode, m_symbols); !parameter){
+                        reportError(errors, p.span, parameter.error());
                         ok = false;
                         continue;
                     }
@@ -2343,13 +2323,10 @@ void TypeChecker::prepareGpuPipelineStageIoParams(ClassDecl& pipeline)const{
         if(pcMatchCount == 1u && autoPatchConstMethod){
             hsMethod->patchConstantFunc = autoPatchConstMethod->name;
             if(autoPatchConstMethod->returnType){
-                MStringView deducedDomain;
-                MStringView domainErr;
-                if(__hidden_adhd_type_checker_decl::TryDeduceTessDomainFromType(*autoPatchConstMethod->returnType, m_symbols, 0u, deducedDomain, domainErr)
-                    == __hidden_adhd_type_checker_decl::TessDomainDeduceStatus::FoundValid)
-                {
-                    hsMethod->tessDomain = deducedDomain;
-                    dsMethod->tessDomain = deducedDomain;
+                const auto domain = __hidden_adhd_type_checker_decl::DeduceTessDomainFromType(*autoPatchConstMethod->returnType, m_symbols, 0u);
+                if(domain && domain->has_value()){
+                    hsMethod->tessDomain = **domain;
+                    dsMethod->tessDomain = **domain;
                 }
             }
         }
@@ -2894,11 +2871,9 @@ b8 TypeChecker::validateGpuPipelineGraphicsChain(ClassDecl& pipeline, MVector<Pa
             ok = false;
         }
         else if(patchConstMethod && patchConstMethod->returnType && pipeline.templateParams.empty()){
-            MStringView deducedDomain;
-            MStringView domainErr;
-            const auto domStatus = __hidden_adhd_type_checker_decl::TryDeduceTessDomainFromType(*patchConstMethod->returnType, m_symbols, 0u, deducedDomain, domainErr);
-            if(domStatus == __hidden_adhd_type_checker_decl::TessDomainDeduceStatus::FoundInvalid){
-                reportError(errors, patchConstMethod->span, domainErr);
+            const auto domain = __hidden_adhd_type_checker_decl::DeduceTessDomainFromType(*patchConstMethod->returnType, m_symbols, 0u);
+            if(!domain){
+                reportError(errors, patchConstMethod->span, domain.error());
                 ok = false;
             }
         }

@@ -126,10 +126,10 @@ namespace __hidden_adhd_slang_portability_checker{
     const SourceSpan span,
     const b8 checkTailStride = true
 ){
-    MString reason(arena);
-    if(GpuPartitionAnalyzer::ValidateGpuTypeAbiLayout(reason, typeRef, symbols, layoutKind, checkTailStride))
+    const auto layout = GpuPartitionAnalyzer::ValidateGpuTypeAbiLayout(typeRef, symbols, layoutKind, checkTailStride);
+    if(layout)
         return true;
-    ReportAdhdDiagnostic(arena, errors, span, MStringView(reason.data(), reason.size()));
+    ReportAdhdDiagnostic(arena, errors, span, MStringView(layout.error()));
     return false;
 }
 

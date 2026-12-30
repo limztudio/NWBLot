@@ -597,11 +597,12 @@ Stmt* StmtParser::parseGpuFor(const SourceSpan span, const Span<const ParsedAttr
                 m_cursor.error(attr.line, attr.column, "duplicate '[numthreads(...)]' attribute on 'gpu_for'");
                 return nullptr;
             }
-            MStringView ntErr;
-            if(!ShaderMetadataExtractor::TryParseNumThreadsAttribute(attr, gpuNumThreads, ntErr)){
-                m_cursor.error(attr.line, attr.column, ntErr);
+            const auto dimensions = ShaderMetadataExtractor::ParseNumThreadsAttribute(attr);
+            if(!dimensions){
+                m_cursor.error(attr.line, attr.column, dimensions.error());
                 return nullptr;
             }
+            gpuNumThreads = *dimensions;
             for(usize i = 0u; i < 3u && i < attr.arguments.size(); ++i)
                 gpuNumThreadExprs[i] = m_exprParser.parseAttributeArgExpr(attr.arguments[i]);
             hasGpuNumThreads = true;
@@ -625,11 +626,14 @@ Stmt* StmtParser::parseGpuFor(const SourceSpan span, const Span<const ParsedAttr
             continue;
         }
         if(attr.name == KeywordSemantics::s_CpuThreshold){
-            MStringView threshErr;
-            if(!ShaderMetadataExtractor::TryParseCpuThresholdAttribute(attr, m_exprParser, hasGpuCpuThreshold, gpuCpuThresholdParallel, gpuCpuThresholdExpr, threshErr)){
-                m_cursor.error(attr.line, attr.column, threshErr);
+            const auto threshold = ShaderMetadataExtractor::ParseCpuThresholdAttribute(attr, hasGpuCpuThreshold, m_exprParser);
+            if(!threshold){
+                m_cursor.error(attr.line, attr.column, threshold.error());
                 return nullptr;
             }
+            gpuCpuThresholdExpr = &threshold->expression;
+            gpuCpuThresholdParallel = threshold->parallel;
+            hasGpuCpuThreshold = true;
             continue;
         }
         if(attr.name == "shader_variant"){
@@ -663,12 +667,12 @@ Stmt* StmtParser::parseGpuFor(const SourceSpan span, const Span<const ParsedAttr
             m_cursor.error(attr.line, attr.column, KeywordSemantics::s_RetiredNoParamSpillError);
             return nullptr;
         }
-        b8 matchedCookAttr = false;
-        MString cookErrMsg(m_cursor.arena());
-        if(!ShaderMetadataExtractor::TryParseCookAttribute(cookAttrs, m_cursor.arena(), cookErrMsg, matchedCookAttr, attr, m_reservedShaderDefines)){
-            m_cursor.error(attr.line, attr.column, MStringView(cookErrMsg.data(), cookErrMsg.size()));
+        const auto cookAttribute = ShaderMetadataExtractor::ParseCookAttribute(attr, m_reservedShaderDefines, m_cursor.arena(), cookAttrs);
+        if(!cookAttribute){
+            m_cursor.error(attr.line, attr.column, cookAttribute.error());
             return nullptr;
         }
+        const b8 matchedCookAttr = *cookAttribute;
         if(matchedCookAttr)
             continue;
         m_cursor.error(attr.line, attr.column, "'gpu_for' only accepts '[numthreads(x, y, z)]', '[wavesize(N)]', '[cpu_threshold(N[, parallel])]', '[shader_define(...)]', and '[shader_variant(...)]'");

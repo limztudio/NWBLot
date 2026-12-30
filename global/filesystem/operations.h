@@ -86,24 +86,24 @@ inline constexpr u32 s_CreateDirectoryPermissionMask = 0777u;
 
 
 #if defined(FOUNDATION_PLATFORM_WINDOWS)
-inline void CloseDirectory(const HANDLE findHandle, ErrorCode& outError)noexcept{
-    if(!FindClose(findHandle) && !outError)
-        outError = LastSystemError();
+inline void CloseDirectory(const HANDLE findHandle, ErrorCode& inOutError)noexcept{
+    if(!FindClose(findHandle) && !inOutError)
+        inOutError = LastSystemError();
 }
 
-inline void CaptureDirectoryIterationError(ErrorCode& outError)noexcept{
-    if(GetLastError() != ERROR_NO_MORE_FILES && !outError)
-        outError = LastSystemError();
+inline void CaptureDirectoryIterationError(ErrorCode& inOutError)noexcept{
+    if(GetLastError() != ERROR_NO_MORE_FILES && !inOutError)
+        inOutError = LastSystemError();
 }
 #else
-inline void CloseDirectory(const NotNull<DIR*> directory, ErrorCode& outError)noexcept{
-    if(closedir(directory.get()) != 0 && !outError)
-        outError = LastSystemError();
+inline void CloseDirectory(const NotNull<DIR*> directory, ErrorCode& inOutError)noexcept{
+    if(closedir(directory.get()) != 0 && !inOutError)
+        inOutError = LastSystemError();
 }
 
-inline void CaptureDirectoryIterationError(ErrorCode& outError)noexcept{
-    if(errno != 0 && !outError)
-        outError = LastSystemError();
+inline void CaptureDirectoryIterationError(ErrorCode& inOutError)noexcept{
+    if(errno != 0 && !inOutError)
+        inOutError = LastSystemError();
 }
 #endif
 

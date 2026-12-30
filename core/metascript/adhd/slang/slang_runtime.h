@@ -197,22 +197,7 @@ namespace SlangRuntime{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] b8 ResolveHeaderFile(
-    MStringView rawHeaderPath,
-    Span<const MString> searchDirectories,
-    MetaArena& arena,
-    MString& outResolvedPath,
-    MString& outError
-);
-
-[[nodiscard]] b8 LoadModuleFromFile(
-    MStringView rawHeaderPath,
-    Span<const MString> searchDirectories,
-    Span<const MString> defines,
-    MetaArena& arena,
-    SlangLoadedModule& outModule,
-    MString& outError
-);
+[[nodiscard]] Expected<SlangLoadedModule, MString> LoadModuleFromFile(MStringView rawHeaderPath, Span<const MString> searchDirectories, Span<const MString> defines, MetaArena& arena);
 
 void BuildSearchDirectories(
     MStringView virtualFilePath,

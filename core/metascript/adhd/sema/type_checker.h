@@ -286,7 +286,7 @@ private:
         MStringView targetName,
         MStringView memberName
     )const noexcept;
-    [[nodiscard]] b8 deduceGpuHostIntrinsicTemplateArgs(
+    [[nodiscard]] Expected<MVector<TypeArg>, MStringView> deduceGpuHostIntrinsicTemplateArgs(
         const ClassDecl* ownerClass,
         const MethodDecl& enclosingMethod,
         Span<const ScopedVarInfo> scope,
@@ -298,9 +298,7 @@ private:
         MStringView targetName,
         Span<const TemplateParamDecl> targetTmplParams,
         MethodDecl* kernel,
-        ClassDecl* pipeline,
-        MVector<TypeArg>& outDeducedArgs,
-        MStringView& outErrorMsg
+        ClassDecl* pipeline
     )const;
     [[nodiscard]] b8 validateInterfaceDispatchTables(TranslationUnit& unit, MVector<ParseError>& errors);
     [[nodiscard]] b8 checkMaterialHostIntrinsicCall(b8 isMutationTarget, Expr::MaterialIntrinsicKind::Enum intrinsicKind, ClassDecl* ownerClass, Span<ScopedVarInfo> scope, MethodDecl& method, Expr& expr, MVector<ParseError>& errors);

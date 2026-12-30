@@ -2887,10 +2887,11 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 targ.type = tpRef;
                 thisType->templateArgs.push_back(targ);
             }
-            MStringView thisErr;
-            if(kernel->templateParams.empty() && !GpuPartitionAnalyzer::IsValidGpuKernelParam(*thisType, ParamPassingMode::Const, m_symbols, thisErr)){
-                reportError(errors, collector.firstWholeThisSpan, thisErr);
-                ok = false;
+            if(kernel->templateParams.empty()){
+                if(const auto parameter = GpuPartitionAnalyzer::ValidateGpuKernelParam(*thisType, ParamPassingMode::Const, m_symbols); !parameter){
+                    reportError(errors, collector.firstWholeThisSpan, parameter.error());
+                    ok = false;
+                }
             }
             if(GpuPartitionAnalyzer::ContainsGpuHandleField(*thisType, m_symbols, false))
                 sawNonDualHandleCapture = true;
@@ -3217,10 +3218,11 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 sawNonDualHandleCapture = true;
             }
 
-            MStringView paramErr;
-            if(kernel->templateParams.empty() && !GpuPartitionAnalyzer::IsValidGpuKernelParam(*kernelParamType, capMode, m_symbols, paramErr)){
-                reportError(errors, stmt.span, paramErr);
-                ok = false;
+            if(kernel->templateParams.empty()){
+                if(const auto parameter = GpuPartitionAnalyzer::ValidateGpuKernelParam(*kernelParamType, capMode, m_symbols); !parameter){
+                    reportError(errors, stmt.span, parameter.error());
+                    ok = false;
+                }
             }
 
             const MStringView paramName = isWriteBackScalar ? cap.scalarBufName : cap.rewrittenName;
@@ -3299,10 +3301,11 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             rElemArg.type = rangeContainerElemType;
             rangeGpuSpan->templateArgs.push_back(rElemArg);
 
-            MStringView rParamErr;
-            if(kernel->templateParams.empty() && !GpuPartitionAnalyzer::IsValidGpuKernelParam(*rangeGpuSpan, rMode, m_symbols, rParamErr)){
-                reportError(errors, stmt.span, rParamErr);
-                ok = false;
+            if(kernel->templateParams.empty()){
+                if(const auto parameter = GpuPartitionAnalyzer::ValidateGpuKernelParam(*rangeGpuSpan, rMode, m_symbols); !parameter){
+                    reportError(errors, stmt.span, parameter.error());
+                    ok = false;
+                }
             }
 
             ParamDecl rkp;

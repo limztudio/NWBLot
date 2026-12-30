@@ -69,37 +69,25 @@ ParamPassingMode::Enum MatchParamPassingMode(ParserCursor& cursor){
     return ParamPassingMode::None;
 }
 
-b8 TryParseShaderIoAttribute(
+Expected<b8, MStringView> ParseShaderIoAttribute(
     const ParsedAttribute& attr,
     const b8 allowIoAttributes,
     MStringView& inOutSemantic,
-    u8& inOutInterpMask,
-    const char*& outErrorMsg
+    u8& inOutInterpMask
 )noexcept{
-    outErrorMsg = nullptr;
     if(attr.name == KeywordSemantics::s_Semantic){
         if(!allowIoAttributes || attr.arguments.size() != 1u || AttributeParser::HasNamedArguments(attr) || attr.arguments[0].kind != TokenType::StringLiteral || attr.arguments[0].text.empty()){
-            outErrorMsg = "'[semantic(\"...\")]' expects one non-empty string literal argument";
-            return false;
+            return MakeUnexpected(MStringView("'[semantic(\"...\")]' expects one non-empty string literal argument"));
         }
         inOutSemantic = attr.arguments[0].text;
         return true;
     }
     if(attr.name == KeywordSemantics::s_VkLocation){
-        outErrorMsg = "'[vk_location(...)]' is retired; stage IO locations are assigned automatically by field order";
-        return false;
+        return MakeUnexpected(MStringView("'[vk_location(...)]' is retired; stage IO locations are assigned automatically by field order"));
     }
-    auto requireNoArgs = [&]()noexcept -> b8{
-        if(!attr.arguments.empty()){
-            outErrorMsg = "shader qualifier attribute does not accept arguments";
-            return false;
-        }
-        return true;
-    };
     u8 bit = 0u;
     if(attr.name == KeywordSemantics::s_RowMajor){
-        outErrorMsg = "'[row_major]' is retired; ADHD shaders use row-major matrix layout by default";
-        return false;
+        return MakeUnexpected(MStringView("'[row_major]' is retired; ADHD shaders use row-major matrix layout by default"));
     }
     if(attr.name == KeywordSemantics::s_NoInterpolation)
         bit = ShaderInterpolationFlags::NoInterpolation;
@@ -114,16 +102,14 @@ b8 TryParseShaderIoAttribute(
     else
         return false;
 
-    if(!requireNoArgs())
-        return false;
+    if(!attr.arguments.empty())
+        return MakeUnexpected(MStringView("shader qualifier attribute does not accept arguments"));
     const u8 nextMask = static_cast<u8>(inOutInterpMask | bit);
     if((nextMask & ShaderInterpolationFlags::NoInterpolation) != 0u && (nextMask & ~ShaderInterpolationFlags::NoInterpolation) != 0u){
-        outErrorMsg = "'nointerpolation' cannot be combined with 'noperspective', 'centroid', 'sample', or 'perprimitive'";
-        return false;
+        return MakeUnexpected(MStringView("'nointerpolation' cannot be combined with 'noperspective', 'centroid', 'sample', or 'perprimitive'"));
     }
     if((nextMask & ShaderInterpolationFlags::PerPrimitive) != 0u && (nextMask & ~ShaderInterpolationFlags::PerPrimitive) != 0u){
-        outErrorMsg = "'perprimitive' cannot be combined with 'nointerpolation', 'noperspective', 'centroid', or 'sample'";
-        return false;
+        return MakeUnexpected(MStringView("'perprimitive' cannot be combined with 'nointerpolation', 'noperspective', 'centroid', or 'sample'"));
     }
     inOutInterpMask = nextMask;
     return true;
@@ -481,9 +467,9 @@ b8 TypeParser::parseParamList(MVector<ParamDecl>& outParams, usize* outMinArgCou
                     m_cursor.error(attr.line, attr.column, "'[point]'/'[line]'/'[triangle]'/'[lineadj]'/'[triangleadj]' attributes are prohibited in adhd; geometry input primitive is decided automatically from the input 'Array<T, N>' count");
                     return false;
                 }
-                const char* ioErr = nullptr;
-                if(!TryParseShaderIoAttribute(attr, true, param.shaderSemantic, param.shaderInterpolationMask, ioErr)){
-                    m_cursor.error(attr.line, attr.column, ioErr ? ioErr : "unsupported attribute on parameter; expected 'semantic(\"...\")' or interpolation qualifier");
+                const auto parsed = ParseShaderIoAttribute(attr, true, param.shaderSemantic, param.shaderInterpolationMask);
+                if(!parsed || !*parsed){
+                    m_cursor.error(attr.line, attr.column, parsed ? MStringView("unsupported attribute on parameter; expected 'semantic(\"...\")' or interpolation qualifier") : parsed.error());
                     return false;
                 }
             }

@@ -546,15 +546,10 @@ public:
     {}
 };
 
-[[nodiscard]] b8 TryFormatCanonicalGpuConstantExpr(
-    const Expr& expr,
-    const SymbolTable* const symbols,
-    MString& out,
-    MStringView& outErrorMsg
-){
+[[nodiscard]] Expected<void, MStringView> AppendCanonicalGpuConstant(const Expr& expr, const SymbolTable* const symbols, MString& out){
     if(expr.kind == ExprKind::BoolLiteral){
         out.append(expr.text.data(), expr.text.size());
-        return true;
+        return {};
     }
     if(expr.kind == ExprKind::ScopeAccess && !expr.lhs && !expr.scopeChain.empty()
         && (!symbols || IsValidScopedEnumTemplateArg(&expr, *symbols))){
@@ -563,23 +558,22 @@ public:
                 out.append("::");
             out.append(expr.scopeChain[i].data(), expr.scopeChain[i].size());
         }
-        return true;
+        return {};
     }
     if(expr.kind == ExprKind::IntegerLiteral){
         u64 val = 0u;
         if(!LiteralDecoder::TryParseUnsignedIntegerLiteral(expr.text, val)){
-            outErrorMsg = "'gpu_instantiate' constant integer argument could not be decoded";
-            return false;
+            return MakeUnexpected(MStringView("'gpu_instantiate' constant integer argument could not be decoded"));
         }
         AppendUnsignedDecimal(out, static_cast<usize>(val));
-        return true;
+        return {};
     }
     if(symbols){
         i64 evalVal = 0;
         if(TryEvaluateExprConstant(&expr, *symbols, 0u, nullptr, evalVal)){
             if(IsBoolValuedConstExpr(&expr, *symbols)){
                 out.append(evalVal != 0 ? "true" : "false");
-                return true;
+                return {};
             }
             if(evalVal < 0){
                 out.push_back('-');
@@ -588,62 +582,53 @@ public:
             else{
                 AppendUnsignedDecimal(out, static_cast<usize>(evalVal));
             }
-            return true;
+            return {};
         }
     }
     if(expr.kind == ExprKind::Unary && expr.op == TokenType::Minus && !expr.isPostfix && expr.lhs && expr.lhs->kind == ExprKind::IntegerLiteral){
         u64 val = 0u;
         if(!LiteralDecoder::TryParseUnsignedIntegerLiteral(expr.lhs->text, val)){
-            outErrorMsg = "'gpu_instantiate' constant integer argument could not be decoded";
-            return false;
+            return MakeUnexpected(MStringView("'gpu_instantiate' constant integer argument could not be decoded"));
         }
         if(val != 0u)
             out.push_back('-');
         AppendUnsignedDecimal(out, static_cast<usize>(val));
-        return true;
+        return {};
     }
-    outErrorMsg = "'gpu_instantiate' constant arguments must evaluate to compile-time integer, boolean, or scoped enum values";
-    return false;
+    return MakeUnexpected(MStringView("'gpu_instantiate' constant arguments must evaluate to compile-time integer, boolean, or scoped enum values"));
 }
 
-[[nodiscard]] b8 TryFormatCanonicalGpuTypeRef(
-    const TypeRef& type,
-    const SymbolTable* const symbols,
-    MString& out,
-    MStringView& outErrorMsg
-){
-    const TypeRef* effectiveType = &type;
-    if(symbols){
-        if(const TypeRef* unw = symbols->unwrapTypeAlias(&type))
-            effectiveType = unw;
-    }
-    if(effectiveType->refMode != ParamPassingMode::None || effectiveType->isFuncType || effectiveType->isAuto || effectiveType->name.empty()){
-        outErrorMsg = "'gpu_instantiate' type arguments must be canonical concrete types";
-        return false;
-    }
-    out.append(effectiveType->name.data(), effectiveType->name.size());
-    if(!effectiveType->templateArgs.empty()){
-        out.push_back('<');
-        for(usize i = 0u; i < effectiveType->templateArgs.size(); ++i){
-            if(i > 0u)
-                out.push_back(',');
-            const TypeArg& ta = effectiveType->templateArgs[i];
-            if(ta.type){
-                if(!TryFormatCanonicalGpuTypeRef(*ta.type, symbols, out, outErrorMsg))
-                    return false;
-            }
-            else if(ta.constantExpr){
-                if(!TryFormatCanonicalGpuConstantExpr(*ta.constantExpr, symbols, out, outErrorMsg))
-                    return false;
-            }
-            else{
-                outErrorMsg = "'gpu_instantiate' received empty template argument";
-                return false;
-            }
+[[nodiscard]] Expected<void, MStringView> AppendCanonicalGpuArguments(const Span<const TypeArg> args, const SymbolTable* const symbols, MString& out){
+    for(usize i = 0u; i < args.size(); ++i){
+        if(i > 0u)
+            out.push_back(',');
+        const TypeArg& arg = args[i];
+        if(!arg.type){
+            if(!arg.constantExpr)
+                return MakeUnexpected(MStringView("'gpu_instantiate' received empty template argument"));
+            if(const auto value = AppendCanonicalGpuConstant(*arg.constantExpr, symbols, out); !value)
+                return value;
+            continue;
         }
-        out.push_back('>');
+
+        const TypeRef* effectiveType = arg.type;
+        if(symbols){
+            if(const TypeRef* unw = symbols->unwrapTypeAlias(arg.type))
+                effectiveType = unw;
+        }
+        if(effectiveType->refMode != ParamPassingMode::None || effectiveType->isFuncType || effectiveType->isAuto || effectiveType->name.empty()){
+            return MakeUnexpected(MStringView("'gpu_instantiate' type arguments must be canonical concrete types"));
+        }
+        out.append(effectiveType->name.data(), effectiveType->name.size());
+        if(!effectiveType->templateArgs.empty()){
+            out.push_back('<');
+            const Span<const TypeArg> nested(effectiveType->templateArgs.data(), effectiveType->templateArgs.size());
+            if(const auto result = AppendCanonicalGpuArguments(nested, symbols, out); !result)
+                return result;
+            out.push_back('>');
+        }
     }
-    return true;
+    return {};
 }
 
 [[nodiscard]] b8 ExtractFromSourceImpl(
@@ -1027,20 +1012,13 @@ public:
     for(const GpuTemplateInstantiation* inst : unit.gpuTemplateInstantiations){
         if(!inst || inst->isImported)
             continue;
-        MString canonicalSig(arena);
-        MStringView canonErr;
-        if(!ShaderMetadataExtractor::TryFormatCanonicalGpuTemplateArgs(
-            arena,
-            canonicalSig,
-            canonErr,
-            Span<const TypeArg>(inst->templateArgs.data(), inst->templateArgs.size()),
-            &metaSymbols
-        )){
-            cursor.error(inst->span.line, inst->span.column, canonErr);
+        const auto canonicalSig = ShaderMetadataExtractor::FormatCanonicalGpuTemplateArgs(Span<const TypeArg>(inst->templateArgs.data(), inst->templateArgs.size()), &metaSymbols, arena);
+        if(!canonicalSig){
+            cursor.error(inst->span.line, inst->span.column, canonicalSig.error());
             return false;
         }
         const MString mangledSuffix = ShaderMetadataExtractor::FormatGpuTemplateMangledSuffix(
-            MStringView(canonicalSig.data(), canonicalSig.size()),
+            MStringView(*canonicalSig),
             arena
         );
         const MString mangledEntryBase = ShaderMetadataExtractor::FormatGpuTemplateEntryBase(
@@ -1330,78 +1308,47 @@ b8 ShaderMetadataExtractor::IsShaderCookAttributeName(const MStringView attrName
     return attrName == KeywordSemantics::s_ShaderOpt || attrName == KeywordSemantics::s_ShaderDefine || attrName == KeywordSemantics::s_ShaderName;
 }
 
-b8 ShaderMetadataExtractor::TryParseNumThreadsAttribute(
-    const ParsedAttribute& attr,
-    Array<MStringView, 3u>& outNumThreads,
-    MStringView& outErrorMsg
-)noexcept{
+Expected<Array<MStringView, 3u>, MStringView> ShaderMetadataExtractor::ParseNumThreadsAttribute(const ParsedAttribute& attr)noexcept{
     if(attr.arguments.empty() || attr.arguments.size() > 3u){
-        outErrorMsg = "'[numthreads(...)]' expects 1 to 3 integer or identifier arguments";
-        return false;
+        return MakeUnexpected(MStringView("'[numthreads(...)]' expects 1 to 3 integer or identifier arguments"));
     }
-    outNumThreads[0] = "1";
-    outNumThreads[1] = "1";
-    outNumThreads[2] = "1";
+    Array<MStringView, 3u> dimensions{{ "1", "1", "1" }};
     for(usize i = 0u; i < attr.arguments.size(); ++i){
         if(attr.arguments[i].kind != TokenType::IntegerLiteral && attr.arguments[i].kind != TokenType::Identifier){
-            outErrorMsg = "'[numthreads(...)]' expects integer or identifier threadgroup dimensions";
-            return false;
+            return MakeUnexpected(MStringView("'[numthreads(...)]' expects integer or identifier threadgroup dimensions"));
         }
-        outNumThreads[i] = attr.arguments[i].text;
+        dimensions[i] = attr.arguments[i].text;
     }
-    return true;
+    return dimensions;
 }
 
-b8 ShaderMetadataExtractor::TryParseCpuThresholdAttribute(
-    const ParsedAttribute& attr,
-    ExprParser& parser,
-    b8& inOutHasThreshold,
-    b8& outParallel,
-    Expr*& outExpr,
-    MStringView& outErrorMsg
-)noexcept{
-    if(inOutHasThreshold){
-        outErrorMsg = "duplicate '[cpu_threshold(...)]' attribute";
-        return false;
+Expected<ParsedCpuThreshold, MStringView> ShaderMetadataExtractor::ParseCpuThresholdAttribute(const ParsedAttribute& attr, const b8 hasThreshold, ExprParser& parser){
+    if(hasThreshold){
+        return MakeUnexpected(MStringView("duplicate '[cpu_threshold(...)]' attribute"));
     }
     if(attr.arguments.empty() || attr.arguments.size() > 2u || AttributeParser::HasNamedArguments(attr)){
-        outErrorMsg = "'[cpu_threshold(N[, parallel])]' expects 1 or 2 arguments";
-        return false;
+        return MakeUnexpected(MStringView("'[cpu_threshold(N[, parallel])]' expects 1 or 2 arguments"));
     }
     Expr* expr = parser.parseAttributeArgExpr(attr.arguments[0]);
     if(!expr){
-        outErrorMsg = "'[cpu_threshold(...)]' expects an integer expression";
-        return false;
+        return MakeUnexpected(MStringView("'[cpu_threshold(...)]' expects an integer expression"));
     }
-    outParallel = false;
-    if(attr.arguments.size() == 2u){
+    const b8 parallel = attr.arguments.size() == 2u;
+    if(parallel){
         if(attr.arguments[1].kind != TokenType::Identifier || attr.arguments[1].text != KeywordSemantics::s_Parallel){
-            outErrorMsg = "'[cpu_threshold(...)]' optional second argument must be 'parallel'";
-            return false;
+            return MakeUnexpected(MStringView("'[cpu_threshold(...)]' optional second argument must be 'parallel'"));
         }
-        outParallel = true;
     }
-    outExpr = expr;
-    inOutHasThreshold = true;
-    return true;
+    return ParsedCpuThreshold{ .expression = *expr, .parallel = parallel };
 }
 
-b8 ShaderMetadataExtractor::TryParseStageBehaviorAttribute(
-    const ParsedAttribute& attr,
-    ShaderStageBehaviorAttrs& attrs,
-    MStringView& outErrorMsg,
-    b8& outMatched
-)noexcept{
-    outMatched = false;
-    auto assignUnique = [&](MStringView& dst, const b8 valid, const MStringView err)noexcept -> b8{
-        outMatched = true;
+Expected<b8, MStringView> ShaderMetadataExtractor::ParseStageBehaviorAttribute(const ParsedAttribute& attr, ShaderStageBehaviorAttrs& attrs)noexcept{
+    const auto assignUnique = [&attr](MStringView& dst, const b8 valid, const MStringView err)noexcept -> Expected<b8, MStringView>{
         if(!dst.empty()){
-            outErrorMsg = "duplicate shader stage behavior attribute";
-            return false;
+            return MakeUnexpected(MStringView("duplicate shader stage behavior attribute"));
         }
         if(!valid){
-            outErrorMsg = err;
-            return false;
+            return MakeUnexpected(err);
         }
         dst = attr.arguments[0].text;
         return true;
@@ -1441,49 +1388,34 @@ b8 ShaderMetadataExtractor::TryParseStageBehaviorAttribute(
         return assignUnique(attrs.maxVertexCountText, singleIntOrIdent, "'[maxvertexcount(N)]' expects one integer literal or identifier");
     if(attr.name == KeywordSemantics::s_Instance)
         return assignUnique(attrs.geometryInstanceCountText, singleIntOrIdent, "'[instance(N)]' expects one integer literal or identifier");
-    return true;
+    return false;
 }
 
-b8 ShaderMetadataExtractor::TryParseCookAttribute(
-    ShaderCookAttrs& attrs,
-    MetaArena& arena,
-    MString& outErrorMsg,
-    b8& outMatched,
-    const ParsedAttribute& attr,
-    const Span<const MStringView> reservedDefines
-){
-    outMatched = false;
-
+Expected<b8, MStringView> ShaderMetadataExtractor::ParseCookAttribute(const ParsedAttribute& attr, const Span<const MStringView> reservedDefines, MetaArena& arena, ShaderCookAttrs& attrs){
     if(attr.name == KeywordSemantics::s_ShaderOpt){
-        outErrorMsg.assign("'[shader_opt]' attribute is prohibited in adhd; shader optimization is decided automatically from the build configuration");
-        return false;
+        return MakeUnexpected(MStringView("'[shader_opt]' attribute is prohibited in adhd; shader optimization is decided automatically from the build configuration"));
     }
 
     if(attr.name == KeywordSemantics::s_ShaderDefine){
         __hidden_adhd_shader_metadata::RecordCookAttrLocation(attrs, attr.line, attr.column);
         if(attr.arguments.size() < 2u){
-            outErrorMsg.assign("'[shader_define(name, v0, ...)]' expects a define name string followed by one or more value strings");
-            return false;
+            return MakeUnexpected(MStringView("'[shader_define(name, v0, ...)]' expects a define name string followed by one or more value strings"));
         }
         for(const ParsedAttributeArg& arg : attr.arguments){
             if(!arg.name.empty() || arg.kind != TokenType::StringLiteral){
-                outErrorMsg.assign("'[shader_define(...)]' arguments must all be string literals");
-                return false;
+                return MakeUnexpected(MStringView("'[shader_define(...)]' arguments must all be string literals"));
             }
         }
         const MStringView defName = attr.arguments[0].text;
         if(__hidden_adhd_shader_metadata::IsReservedShaderDefineName(defName, reservedDefines)){
-            outErrorMsg.assign("'[shader_define]' references a reserved engine implicit define");
-            return false;
+            return MakeUnexpected(MStringView("'[shader_define]' references a reserved engine implicit define"));
         }
         if(!IsAsciiIdentifier(defName)){
-            outErrorMsg.assign("'[shader_define]' name must be a valid ASCII identifier");
-            return false;
+            return MakeUnexpected(MStringView("'[shader_define]' name must be a valid ASCII identifier"));
         }
         for(const ShaderDefineAxis& existing : attrs.defines){
             if(existing.name == defName){
-                outErrorMsg.assign("duplicate '[shader_define]' key on the same shader declaration");
-                return false;
+                return MakeUnexpected(MStringView("duplicate '[shader_define]' key on the same shader declaration"));
             }
         }
         ShaderDefineAxis axis(arena);
@@ -1492,44 +1424,30 @@ b8 ShaderMetadataExtractor::TryParseCookAttribute(
         for(usize i = 1u; i < attr.arguments.size(); ++i){
             const MStringView valText = attr.arguments[i].text;
             if(!__hidden_adhd_shader_metadata::IsValidShaderDefineValue(valText)){
-                outErrorMsg.assign("'[shader_define]' values must be trimmed non-empty strings without ';', '|', or newlines");
-                return false;
+                return MakeUnexpected(MStringView("'[shader_define]' values must be trimmed non-empty strings without ';', '|', or newlines"));
             }
             for(const MStringView prev : axis.values){
                 if(prev == valText){
-                    outErrorMsg.assign("'[shader_define]' contains duplicate value on the same key");
-                    return false;
+                    return MakeUnexpected(MStringView("'[shader_define]' contains duplicate value on the same key"));
                 }
             }
             axis.values.push_back(valText);
         }
         attrs.defines.push_back(Move(axis));
-        outMatched = true;
         return true;
     }
 
     if(attr.name == KeywordSemantics::s_ShaderName){
-        outErrorMsg.assign("'[shader_name]' attribute is prohibited in adhd; shader virtual names are decided automatically from the source path and entrypoint");
-        return false;
+        return MakeUnexpected(MStringView("'[shader_name]' attribute is prohibited in adhd; shader virtual names are decided automatically from the source path and entrypoint"));
     }
 
-    return true;
+    return false;
 }
 
-b8 ShaderMetadataExtractor::ValidateCookAttributes(
-    const ShaderCookAttrs& attrs,
-    const b8 isShaderEntryOwner,
-    MString& outErrorMsg,
-    u32& outLine,
-    u32& outCol
-){
-    if(attrs.hasAnyCookAttr && !isShaderEntryOwner){
-        outErrorMsg.assign("'[shader_define]' attribute(s) require '[gpu_kernel]' or '[gpu_pipeline]'");
-        outLine = attrs.cookAttrLine;
-        outCol = attrs.cookAttrColumn;
-        return false;
-    }
-    return true;
+Expected<void, MStringView> ShaderMetadataExtractor::ValidateCookAttributes(const ShaderCookAttrs& attrs, const b8 isShaderEntryOwner)noexcept{
+    if(attrs.hasAnyCookAttr && !isShaderEntryOwner)
+        return MakeUnexpected(MStringView("'[shader_define]' attribute(s) require '[gpu_kernel]' or '[gpu_pipeline]'"));
+    return {};
 }
 
 void ShaderMetadataExtractor::EmitVariantEnumsAndSelectorCpp(
@@ -2651,36 +2569,15 @@ MString ShaderMetadataExtractor::ComputeDefaultVirtualShaderName(
     return out;
 }
 
-b8 ShaderMetadataExtractor::TryFormatCanonicalGpuTemplateArgs(
-    [[maybe_unused]] MetaArena& arena,
-    MString& outCanonicalSig,
-    MStringView& outErrorMsg,
-    const Span<const TypeArg> args,
-    const SymbolTable* const symbols
-){
-    outCanonicalSig.clear();
-    if(args.empty()){
-        outErrorMsg = "'gpu_instantiate' requires at least one template argument";
-        return false;
-    }
-    for(usize i = 0u; i < args.size(); ++i){
-        if(i > 0u)
-            outCanonicalSig.push_back(',');
-        const TypeArg& ta = args[i];
-        if(ta.type){
-            if(!__hidden_adhd_shader_metadata::TryFormatCanonicalGpuTypeRef(*ta.type, symbols, outCanonicalSig, outErrorMsg))
-                return false;
-        }
-        else if(ta.constantExpr){
-            if(!__hidden_adhd_shader_metadata::TryFormatCanonicalGpuConstantExpr(*ta.constantExpr, symbols, outCanonicalSig, outErrorMsg))
-                return false;
-        }
-        else{
-            outErrorMsg = "'gpu_instantiate' received empty template argument";
-            return false;
-        }
-    }
-    return true;
+Expected<MString, MStringView> ShaderMetadataExtractor::FormatCanonicalGpuTemplateArgs(const Span<const TypeArg> args, const SymbolTable* const symbols, MetaArena& arena){
+    if(args.empty())
+        return MakeUnexpected(MStringView("'gpu_instantiate' requires at least one template argument"));
+
+    MString signature(arena);
+    const auto result = __hidden_adhd_shader_metadata::AppendCanonicalGpuArguments(args, symbols, signature);
+    if(!result)
+        return MakeUnexpected(result.error());
+    return signature;
 }
 
 MString ShaderMetadataExtractor::FormatGpuTemplateMangledSuffix(

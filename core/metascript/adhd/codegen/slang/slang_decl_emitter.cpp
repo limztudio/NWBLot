@@ -4306,9 +4306,10 @@ void SlangDeclEmitter::emitMaterialInterfaceLoadHelper(
         return decl->isImported ? decl->cppNamespace : localNs;
     };
 
-    MaterialMetadataExtractor::ResolvedMaterialBindings bindings;
-    if(!MaterialMetadataExtractor::ResolveMaterialBindings(m_symbols, bindings) || !bindings.contextClass)
+    const auto resolvedBindings = MaterialMetadataExtractor::ResolveMaterialBindings(m_symbols);
+    if(!resolvedBindings)
         return;
+    const auto& bindings = *resolvedBindings;
 
     const ClassDecl* matCtxCls = bindings.contextClass;
     const ClassDecl* instDataCls = bindings.instanceClass;

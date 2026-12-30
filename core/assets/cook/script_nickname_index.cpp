@@ -259,42 +259,26 @@ static void ScanScriptSource(
     }
 }
 
-[[nodiscard]] static b8 EvaluateCachedFileAttribute(
-    const CachedScriptFileEntry& cached,
-    const AStringView attributeName,
-    const ScannedClassAttribute*& outMatch,
-    AStringView& outError
-){
-    outMatch = nullptr;
-    outError = {};
+[[nodiscard]] static Expected<const ScannedClassAttribute*, AStringView> EvaluateCachedFileAttribute(const CachedScriptFileEntry& cached, const AStringView attributeName){
+    if(!cached.readOk)
+        return MakeUnexpected(AStringView("failed to read script file"));
 
-    if(!cached.readOk){
-        outError = "failed to read script file";
-        return false;
-    }
-
+    const ScannedClassAttribute* match = nullptr;
     for(const ScannedClassAttribute& entry : cached.classAttributes){
         if(AStringView(entry.attributeName) != attributeName)
             continue;
-        if(outMatch != nullptr){
-            if(outMatch->classIndex == entry.classIndex)
-                outError = "duplicate attribute on class";
-            else
-                outError = "at most one class with this attribute is allowed per .adhd file";
-            return false;
+        if(match){
+            if(match->classIndex == entry.classIndex)
+                return MakeUnexpected(AStringView("duplicate attribute on class"));
+            return MakeUnexpected(AStringView("at most one class with this attribute is allowed per .adhd file"));
         }
-        if(!entry.validSingleStringArg){
-            outError = "attribute requires a single non-empty string literal nickname";
-            return false;
-        }
-        if(!IsValidScriptNickname(AStringView(entry.nickname))){
-            outError = "invalid attribute nickname";
-            return false;
-        }
-        outMatch = &entry;
+        if(!entry.validSingleStringArg)
+            return MakeUnexpected(AStringView("attribute requires a single non-empty string literal nickname"));
+        if(!IsValidScriptNickname(AStringView(entry.nickname)))
+            return MakeUnexpected(AStringView("invalid attribute nickname"));
+        match = &entry;
     }
-
-    return true;
+    return match;
 }
 
 class ScriptNicknameCache final : NoCopy{
@@ -473,25 +457,24 @@ Expected<Path> ResolveAttributedScriptPathByName(
 
     for(const __hidden_script_nickname_index::DiscoveredScriptEntry& file : files){
         const auto& cached = cache.loadOrRefreshLocked(AStringView(file.canonicalKey), file.diskPath, file.fileSize, file.mtimeLow, file.mtimeHigh);
-        const __hidden_script_nickname_index::ScannedClassAttribute* matchedAttr = nullptr;
-        AStringView errText{};
-        if(!__hidden_script_nickname_index::EvaluateCachedFileAttribute(cached, attributeName, matchedAttr, errText)){
+        const auto match = __hidden_script_nickname_index::EvaluateCachedFileAttribute(cached, attributeName);
+        if(!match){
             NWB_LOGGER_ERROR(
                 FOUNDATION_TEXT("AssetCook: invalid '[{}]' script '{}': {}"),
                 ConvertString(attributeName),
                 PathToString<tchar>(cached.diskPath),
-                ConvertString(errText)
+                ConvertString(match.error())
             );
             return MakeUnexpected(Failure{});
         }
-        if(!matchedAttr)
+        if(!*match)
             continue;
-        if(matchedAttr->nicknameName == nickname){
+        if((*match)->nicknameName == nickname){
             if(found){
                 NWB_LOGGER_ERROR(
                     FOUNDATION_TEXT("AssetCook: duplicate '[{}]' nickname '{}' declared in '{}' and '{}'"),
                     ConvertString(attributeName),
-                    ConvertString(AStringView(matchedAttr->nickname)),
+                    ConvertString(AStringView((*match)->nickname)),
                     PathToString<tchar>(matchedPath),
                     PathToString<tchar>(cached.diskPath)
                 );
@@ -538,32 +521,31 @@ Expected<Vector<Path, AssetArena>> CollectAttributedScriptPaths(
 
     for(const __hidden_script_nickname_index::DiscoveredScriptEntry& file : files){
         const auto& cached = cache.loadOrRefreshLocked(AStringView(file.canonicalKey), file.diskPath, file.fileSize, file.mtimeLow, file.mtimeHigh);
-        const __hidden_script_nickname_index::ScannedClassAttribute* matchedAttr = nullptr;
-        AStringView errText{};
-        if(!__hidden_script_nickname_index::EvaluateCachedFileAttribute(cached, attributeName, matchedAttr, errText)){
+        const auto match = __hidden_script_nickname_index::EvaluateCachedFileAttribute(cached, attributeName);
+        if(!match){
             NWB_LOGGER_ERROR(
                 FOUNDATION_TEXT("AssetCook: invalid '[{}]' script '{}': {}"),
                 ConvertString(attributeName),
                 PathToString<tchar>(cached.diskPath),
-                ConvertString(errText)
+                ConvertString(match.error())
             );
             return MakeUnexpected(Failure{});
         }
-        if(!matchedAttr)
+        if(!*match)
             continue;
         for(const SeenNicknameEntry& entry : seen){
-            if(entry.nickname == matchedAttr->nicknameName){
+            if(entry.nickname == (*match)->nicknameName){
                 NWB_LOGGER_ERROR(
                     FOUNDATION_TEXT("AssetCook: duplicate '[{}]' nickname '{}' declared in '{}' and '{}'"),
                     ConvertString(attributeName),
-                    ConvertString(AStringView(matchedAttr->nickname)),
+                    ConvertString(AStringView((*match)->nickname)),
                     PathToString<tchar>(*entry.diskPath),
                     PathToString<tchar>(cached.diskPath)
                 );
                 return MakeUnexpected(Failure{});
             }
         }
-        seen.push_back(SeenNicknameEntry{ matchedAttr->nicknameName, &cached.diskPath });
+        seen.push_back(SeenNicknameEntry{ (*match)->nicknameName, &cached.diskPath });
         result.emplace_back(arena, cached.diskPath);
     }
 
@@ -604,11 +586,10 @@ b8 HasAttributedScriptNicknameByName(
 
     for(const __hidden_script_nickname_index::DiscoveredScriptEntry& file : files){
         const auto& cached = cache.loadOrRefreshLocked(AStringView(file.canonicalKey), file.diskPath, file.fileSize, file.mtimeLow, file.mtimeHigh);
-        const __hidden_script_nickname_index::ScannedClassAttribute* matchedAttr = nullptr;
-        AStringView errText{};
-        if(!__hidden_script_nickname_index::EvaluateCachedFileAttribute(cached, attributeName, matchedAttr, errText))
+        const auto match = __hidden_script_nickname_index::EvaluateCachedFileAttribute(cached, attributeName);
+        if(!match)
             continue;
-        if(matchedAttr && matchedAttr->nicknameName == nickname)
+        if(*match && (*match)->nicknameName == nickname)
             return true;
     }
     return false;
@@ -646,11 +627,10 @@ b8 ContainsAnyLogicNicknameToken(
         ScopedLock lock(cache.mutex());
         for(const __hidden_script_nickname_index::DiscoveredScriptEntry& file : files){
             const auto& cached = cache.loadOrRefreshLocked(AStringView(file.canonicalKey), file.diskPath, file.fileSize, file.mtimeLow, file.mtimeHigh);
-            const __hidden_script_nickname_index::ScannedClassAttribute* matchedAttr = nullptr;
-            AStringView errText{};
-            if(!__hidden_script_nickname_index::EvaluateCachedFileAttribute(cached, "logic", matchedAttr, errText) || !matchedAttr)
+            const auto match = __hidden_script_nickname_index::EvaluateCachedFileAttribute(cached, "logic");
+            if(!match || !*match)
                 continue;
-            nicknames.emplace_back(AStringView(matchedAttr->nickname), scratch);
+            nicknames.emplace_back(AStringView((*match)->nickname), scratch);
         }
     }
     if(nicknames.empty())

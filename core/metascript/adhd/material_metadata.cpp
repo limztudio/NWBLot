@@ -15,6 +15,7 @@
 #include <core/metascript/preprocessor.h>
 #include <core/metascript/preprocessor_semantics.h>
 
+#include <global/algorithm.h>
 #include <global/bit.h>
 #include <global/hash_utils.h>
 #include <global/limit.h>
@@ -265,79 +266,67 @@ inline constexpr Array<MaterialTypeTableEntry, 45> s_MaterialTypeEntries = {{
     }
 }
 
-[[nodiscard]] b8 TryEvaluateFieldDefaultWords(
-    const FieldDecl& field,
-    const MaterialFieldType::Enum fieldType,
-    const SymbolTable& symbols,
-    Array<u32, 4u>& outWords,
-    MStringView& outErrorMsg
-)noexcept{
-    outWords = {{ 0u, 0u, 0u, 0u }};
+[[nodiscard]] Expected<Array<u32, 4u>, MStringView> EvaluateFieldDefaultWords(const FieldDecl& field, const MaterialFieldType::Enum fieldType, const SymbolTable& symbols)noexcept{
+    Array<u32, 4u> words{};
     if(!field.defaultExpr)
-        return true;
+        return words;
 
     if(MaterialMetadataExtractor::IsResourceFieldType(fieldType)){
-        outErrorMsg = "material resource fields cannot specify default initializers";
-        return false;
+        return MakeUnexpected(MStringView("material resource fields cannot specify default initializers"));
     }
 
     const u32 components = MaterialMetadataExtractor::FieldComponentCount(fieldType);
     const MaterialFieldType::Enum scalarType = ScalarFieldTypeForVector(fieldType);
     if(components == 0u || scalarType == MaterialFieldType::None){
-        outErrorMsg = "unsupported material field type for default evaluation";
-        return false;
+        return MakeUnexpected(MStringView("unsupported material field type for default evaluation"));
     }
 
     if(components == 1u){
         const auto word = EvaluateScalarWord(field.defaultExpr, scalarType, symbols);
         if(!word){
-            outErrorMsg = "material scalar field default must be a constant expression within the field type's range";
-            return false;
+            return MakeUnexpected(MStringView("material scalar field default must be a constant expression within the field type's range"));
         }
-        return PackDefaultComponent(fieldType, 0u, *word, outWords);
+        if(!PackDefaultComponent(fieldType, 0u, *word, words))
+            return MakeUnexpected(MStringView("material default component cannot be packed into the field"));
+        return words;
     }
 
     const Expr* expr = field.defaultExpr;
     if(expr->kind != ExprKind::Call || !expr->lhs || expr->lhs->kind != ExprKind::Identifier || !expr->callTemplateArgs.empty()){
-        outErrorMsg = "material vector field default must be a vector constructor expression matching the field type";
-        return false;
+        return MakeUnexpected(MStringView("material vector field default must be a vector constructor expression matching the field type"));
     }
 
-    MaterialFieldType::Enum ctorFieldType = MaterialFieldType::None;
     const MStringView ctorBase = symbols.resolveBaseTypeName(expr->lhs->text);
-    if(!MaterialMetadataExtractor::TryClassifyTypeName(ctorBase, ctorFieldType) || ctorFieldType != fieldType){
-        outErrorMsg = "material vector field default constructor must match the declared vector field type";
-        return false;
+    const auto ctorFieldType = MaterialMetadataExtractor::ClassifyTypeName(ctorBase);
+    if(!ctorFieldType || *ctorFieldType != fieldType){
+        return MakeUnexpected(MStringView("material vector field default constructor must match the declared vector field type"));
     }
 
     if(expr->arguments.size() == 1u){
         const auto splatWord = EvaluateScalarWord(expr->arguments[0], scalarType, symbols);
         if(!splatWord){
-            outErrorMsg = "material vector splat default argument must be a valid constant expression";
-            return false;
+            return MakeUnexpected(MStringView("material vector splat default argument must be a valid constant expression"));
         }
         for(u32 i = 0u; i < components; ++i){
-            if(!PackDefaultComponent(fieldType, i, *splatWord, outWords))
-                return false;
+            if(!PackDefaultComponent(fieldType, i, *splatWord, words))
+                return MakeUnexpected(MStringView("material default component cannot be packed into the field"));
         }
-        return true;
+        return words;
     }
 
     if(expr->arguments.size() != components){
-        outErrorMsg = "material vector field default constructor expects 1 scalar splat or exact component-count arguments";
-        return false;
+        return MakeUnexpected(MStringView("material vector field default constructor expects 1 scalar splat or exact component-count arguments"));
     }
 
     for(u32 i = 0u; i < components; ++i){
         const auto laneWord = EvaluateScalarWord(expr->arguments[i], scalarType, symbols);
         if(!laneWord){
-            outErrorMsg = "material vector field default component must be a valid constant expression";
-            return false;
+            return MakeUnexpected(MStringView("material vector field default component must be a valid constant expression"));
         }
-        if(!PackDefaultComponent(fieldType, i, *laneWord, outWords))
-            return false;
+        if(!PackDefaultComponent(fieldType, i, *laneWord, words))
+            return MakeUnexpected(MStringView("material default component cannot be packed into the field"));
     }
-    return true;
+    return words;
 }
 
 [[nodiscard]] b8 MatchesMaterialLoader(
@@ -407,25 +396,6 @@ inline constexpr Array<MaterialTypeTableEntry, 45> s_MaterialTypeEntries = {{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 MaterialMetadataExtractor::TryAlignFieldOffset(const u32 byteOffset, const MaterialFieldType::Enum fieldType, u32& outOffset)noexcept{
-    const u32 alignment = FieldAlignment(fieldType);
-    if(alignment == 0u || (alignment & (alignment - 1u)) != 0u)
-        return false;
-    const u32 mask = alignment - 1u;
-    if(byteOffset > Limit<u32>::s_Max - mask)
-        return false;
-    outOffset = (byteOffset + mask) & ~mask;
-    return true;
-}
-
-b8 MaterialMetadataExtractor::TryAlignBlockByteSize(const u32 byteSize, u32& outAlignedByteSize)noexcept{
-    constexpr u32 s_Mask = s_WordBytes - 1u;
-    if(byteSize > Limit<u32>::s_Max - s_Mask)
-        return false;
-    outAlignedByteSize = (byteSize + s_Mask) & ~s_Mask;
-    return true;
-}
-
 u64 MaterialMetadataExtractor::ComputeTypedLayoutHash(const ExtractedMaterialInterface& extracted)noexcept{
     usize totalFieldCount = 0u;
     for(const ExtractedMaterialBlock& blk : extracted.blocks)
@@ -471,57 +441,47 @@ u64 MaterialMetadataExtractor::ComputeTypedLayoutHash(const ExtractedMaterialInt
     return hash;
 }
 
-b8 MaterialMetadataExtractor::ResolveMaterialBindings(
-    const SymbolTable& symbols,
-    ResolvedMaterialBindings& outBindings,
-    MStringView* const outErrorMsg
-)noexcept{
-    outBindings = ResolvedMaterialBindings{};
+Expected<MaterialMetadataExtractor::ResolvedMaterialBindings, MaterialMetadataExtractor::BindingError> MaterialMetadataExtractor::ResolveMaterialBindings(const SymbolTable& symbols)noexcept{
+    ResolvedMaterialBindings bindings;
     const TranslationUnit& unit = symbols.translationUnit();
     for(ClassDecl* cls : unit.classes){
         if(!cls || cls->isExtern)
             continue;
         if(cls->isMaterialContext){
-            if(outBindings.contextClass && outBindings.contextClass != cls){
-                if(outErrorMsg)
-                    *outErrorMsg = "'GpuLoadMaterial' found multiple '[material_context]' classes; at most one is permitted";
-                return false;
+            if(bindings.contextClass && bindings.contextClass != cls){
+                return MakeUnexpected(BindingError{ .partial = bindings, .message = "'GpuLoadMaterial' found multiple '[material_context]' classes; at most one is permitted" });
             }
-            outBindings.contextClass = cls;
+            bindings.contextClass = cls;
         }
         if(cls->isMaterialInstance){
-            if(outBindings.instanceClass && outBindings.instanceClass != cls){
-                if(outErrorMsg)
-                    *outErrorMsg = "'GpuLoadMaterial' found multiple '[material_instance]' classes; at most one is permitted";
-                return false;
+            if(bindings.instanceClass && bindings.instanceClass != cls){
+                return MakeUnexpected(BindingError{ .partial = bindings, .message = "'GpuLoadMaterial' found multiple '[material_instance]' classes; at most one is permitted" });
             }
-            outBindings.instanceClass = cls;
+            bindings.instanceClass = cls;
         }
     }
 
-    if(!outBindings.contextClass){
-        if(outErrorMsg)
-            *outErrorMsg = "'GpuLoadMaterial' requires a '[material_context]' class declaration in scope";
-        return false;
+    if(!bindings.contextClass){
+        return MakeUnexpected(BindingError{ .partial = bindings, .message = "'GpuLoadMaterial' requires a '[material_context]' class declaration in scope" });
     }
 
-    if(!outBindings.instanceClass)
-        return true;
+    if(!bindings.instanceClass)
+        return bindings;
     for(MethodDecl* fn : unit.freeFunctions){
-        if(!fn || !__hidden_adhd_material_metadata::MatchesMaterialLoader(*fn, symbols, *outBindings.contextClass, nullptr, false))
+        if(!fn || !__hidden_adhd_material_metadata::MatchesMaterialLoader(*fn, symbols, *bindings.contextClass, nullptr, false))
             continue;
         const TypeRef* result = symbols.unwrapTypeAlias(fn->returnType);
         if(!result || result->isFuncType || !result->templateArgs.empty() || symbols.resolveRefMode(fn->returnType) != ParamPassingMode::None
-            || symbols.resolveBaseTypeName(result->name) != outBindings.instanceClass->name)
+            || symbols.resolveBaseTypeName(result->name) != bindings.instanceClass->name)
             continue;
-        if(outBindings.instanceLoader && outBindings.instanceLoader != fn){
-            outBindings.ambiguousInstanceLoader = true;
-            outBindings.instanceLoader = nullptr;
+        if(bindings.instanceLoader && bindings.instanceLoader != fn){
+            bindings.ambiguousInstanceLoader = true;
+            bindings.instanceLoader = nullptr;
             break;
         }
-        outBindings.instanceLoader = fn;
+        bindings.instanceLoader = fn;
     }
-    return true;
+    return bindings;
 }
 
 MethodDecl* MaterialMetadataExtractor::FindMaterialFieldLoader(
@@ -544,8 +504,8 @@ MethodDecl* MaterialMetadataExtractor::FindMaterialFieldLoader(
     for(MethodDecl* fn : symbols.translationUnit().freeFunctions){
         if(!fn || !__hidden_adhd_material_metadata::MatchesMaterialLoader(*fn, symbols, *bindings.contextClass, isMutable ? bindings.instanceClass : nullptr, true))
             continue;
-        MaterialFieldType::Enum retType = MaterialFieldType::None;
-        if(!TryClassifyFieldType(fn->returnType, symbols, retType) || retType != targetType)
+        const auto retType = ClassifyFieldType(fn->returnType, symbols);
+        if(!retType || *retType != targetType)
             continue;
         if(match && match != fn){
             if(outAmbiguous)
@@ -557,28 +517,17 @@ MethodDecl* MaterialMetadataExtractor::FindMaterialFieldLoader(
     return match;
 }
 
-b8 MaterialMetadataExtractor::TryClassifyTypeName(const MStringView baseTypeName, MaterialFieldType::Enum& outFieldType)noexcept{
+Expected<MaterialFieldType::Enum> MaterialMetadataExtractor::ClassifyTypeName(const MStringView baseTypeName)noexcept{
     for(const __hidden_adhd_material_metadata::MaterialTypeTableEntry& entry : __hidden_adhd_material_metadata::s_MaterialTypeEntries){
-        if(entry.adhdTypeName == baseTypeName){
-            outFieldType = entry.fieldType;
-            return true;
-        }
+        if(entry.adhdTypeName == baseTypeName)
+            return entry.fieldType;
     }
-    outFieldType = MaterialFieldType::None;
-    return false;
+    return MakeUnexpected(Failure{});
 }
 
-b8 MaterialMetadataExtractor::TryClassifyFieldType(
-    const TypeRef* const typeRef,
-    const SymbolTable& symbols,
-    MaterialFieldType::Enum& outFieldType,
-    MStringView* const outErrorMsg
-)noexcept{
-    outFieldType = MaterialFieldType::None;
+Expected<MaterialFieldType::Enum, MStringView> MaterialMetadataExtractor::ClassifyFieldType(const TypeRef* const typeRef, const SymbolTable& symbols)noexcept{
     if(!typeRef){
-        if(outErrorMsg)
-            *outErrorMsg = "material field is missing a type";
-        return false;
+        return MakeUnexpected(MStringView("material field is missing a type"));
     }
 
     const TypeRef* unwrapped = symbols.unwrapTypeAlias(typeRef);
@@ -586,34 +535,25 @@ b8 MaterialMetadataExtractor::TryClassifyFieldType(
         || unwrapped->isFuncType
         || symbols.resolveRefMode(typeRef) != ParamPassingMode::None
         || symbols.resolveRefMode(unwrapped) != ParamPassingMode::None){
-        if(outErrorMsg)
-            *outErrorMsg = "material fields must be scalar, packed numeric vector, GpuTexture2D, or GpuSampler values (arrays, references, and functions are not permitted)";
-        return false;
+        return MakeUnexpected(MStringView("material fields must be scalar, packed numeric vector, GpuTexture2D, or GpuSampler values (arrays, references, and functions are not permitted)"));
     }
 
     const MStringView baseName = symbols.resolveBaseTypeName(unwrapped->name);
-    MaterialFieldType::Enum classified = MaterialFieldType::None;
-    if(!TryClassifyTypeName(baseName, classified)){
-        if(outErrorMsg)
-            *outErrorMsg = "unsupported type in '[material_constant]' or '[material_mutable]' class";
-        return false;
+    const auto classified = ClassifyTypeName(baseName);
+    if(!classified){
+        return MakeUnexpected(MStringView("unsupported type in '[material_constant]' or '[material_mutable]' class"));
     }
 
-    if(classified == MaterialFieldType::SampledImage2D){
+    if(*classified == MaterialFieldType::SampledImage2D){
         if(unwrapped->templateArgs.size() > 1u || (!unwrapped->templateArgs.empty() && !unwrapped->templateArgs[0].type)){
-            if(outErrorMsg)
-                *outErrorMsg = "material GpuTexture2D field accepts at most one element type template argument";
-            return false;
+            return MakeUnexpected(MStringView("material GpuTexture2D field accepts at most one element type template argument"));
         }
     }
     else if(!unwrapped->templateArgs.empty()){
-        if(outErrorMsg)
-            *outErrorMsg = "material scalar, vector, and GpuSampler fields do not take template arguments";
-        return false;
+        return MakeUnexpected(MStringView("material scalar, vector, and GpuSampler fields do not take template arguments"));
     }
 
-    outFieldType = classified;
-    return true;
+    return *classified;
 }
 
 b8 MaterialMetadataExtractor::ValidateMaterialBlockClass(
@@ -702,32 +642,31 @@ b8 MaterialMetadataExtractor::ExtractBlock(
             continue;
         }
 
-        MStringView typeError;
-        MaterialFieldType::Enum fieldType = MaterialFieldType::None;
-        if(!TryClassifyFieldType(field->type, symbols, fieldType, &typeError)){
-            ReportAdhdDiagnosticClamped(arena, outErrors, field->span, typeError);
+        const auto classified = ClassifyFieldType(field->type, symbols);
+        if(!classified){
+            ReportAdhdDiagnosticClamped(arena, outErrors, field->span, classified.error());
             ok = false;
             continue;
         }
+        const auto fieldType = *classified;
         if(IsResourceFieldType(fieldType) && outBlock.blockClass != MaterialBlockClassKind::MaterialConstant){
             ReportAdhdDiagnosticClamped(arena, outErrors, field->span, "material resource fields (GpuTexture2D, GpuSampler) are only allowed in '[material_constant]' classes");
             ok = false;
             continue;
         }
 
-        u32 alignedOffset = 0u;
         const u32 fieldSize = FieldByteSize(fieldType);
-        if(fieldSize == 0u || !TryAlignFieldOffset(cursorBytes, fieldType, alignedOffset) || alignedOffset > Limit<u32>::s_Max - fieldSize){
+        const auto alignedOffset = AlignU32PowerOfTwoChecked(cursorBytes, FieldAlignment(fieldType));
+        if(fieldSize == 0u || !alignedOffset || *alignedOffset > Limit<u32>::s_Max - fieldSize){
             ReportAdhdDiagnosticClamped(arena, outErrors, field->span, "material block byte size overflows u32");
             ok = false;
             continue;
         }
-        cursorBytes = alignedOffset + fieldSize;
+        cursorBytes = *alignedOffset + fieldSize;
 
-        Array<u32, 4u> defaultWords = {{ 0u, 0u, 0u, 0u }};
-        MStringView defaultError;
-        if(!__hidden_adhd_material_metadata::TryEvaluateFieldDefaultWords(*field, fieldType, symbols, defaultWords, defaultError)){
-            ReportAdhdDiagnosticClamped(arena, outErrors, field->span, defaultError);
+        const auto defaultWords = __hidden_adhd_material_metadata::EvaluateFieldDefaultWords(*field, fieldType, symbols);
+        if(!defaultWords){
+            ReportAdhdDiagnosticClamped(arena, outErrors, field->span, defaultWords.error());
             ok = false;
             continue;
         }
@@ -739,19 +678,19 @@ b8 MaterialMetadataExtractor::ExtractBlock(
             extractedField.typeName.assign(baseType.data(), baseType.size());
         }
         extractedField.fieldType = fieldType;
-        extractedField.offset = alignedOffset;
+        extractedField.offset = *alignedOffset;
         extractedField.byteSize = fieldSize;
-        extractedField.defaultWords = defaultWords;
+        extractedField.defaultWords = *defaultWords;
         extractedField.decl = field;
         outBlock.fields.push_back(Move(extractedField));
     }
 
-    u32 alignedBlockSize = 0u;
-    if(!TryAlignBlockByteSize(cursorBytes, alignedBlockSize)){
+    const auto alignedBlockSize = AlignU32PowerOfTwoChecked(cursorBytes, s_WordBytes);
+    if(!alignedBlockSize){
         ReportAdhdDiagnosticClamped(arena, outErrors, blockClass.span, "material block aligned byte size overflows u32");
         return false;
     }
-    outBlock.byteSize = alignedBlockSize;
+    outBlock.byteSize = *alignedBlockSize;
     return ok;
 }
 

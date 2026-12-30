@@ -213,11 +213,12 @@ b8 DeclParser::applyCallableAttributes(MethodDecl& decl, const Span<const Parsed
                 decl.isSlangExtern = true;
         }
         if(!matchedAttr && ShaderMetadataExtractor::IsShaderCookAttributeName(attr.name)){
-            MString cookErr(m_cursor.arena());
-            if(!ShaderMetadataExtractor::TryParseCookAttribute(shaderCookAttrs, m_cursor.arena(), cookErr, matchedAttr, attr, m_reservedShaderDefines)){
-                m_cursor.error(attr.line, attr.column, MStringView(cookErr.data(), cookErr.size()));
+            const auto cookAttribute = ShaderMetadataExtractor::ParseCookAttribute(attr, m_reservedShaderDefines, m_cursor.arena(), shaderCookAttrs);
+            if(!cookAttribute){
+                m_cursor.error(attr.line, attr.column, cookAttribute.error());
                 return false;
             }
+            matchedAttr = *cookAttribute;
         }
         if(attr.name == KeywordSemantics::s_OwnerResult){
             if(decl.returnsFromOwnerArena || !attr.arguments.empty() || decl.isExtern){
@@ -275,11 +276,12 @@ b8 DeclParser::applyCallableAttributes(MethodDecl& decl, const Span<const Parsed
                 m_cursor.error(attr.line, attr.column, "'[numthreads(...)]' cannot be combined with '[gpu_kernel]'");
                 return false;
             }
-            MStringView ntErr;
-            if(!ShaderMetadataExtractor::TryParseNumThreadsAttribute(attr, decl.numThreads, ntErr)){
-                m_cursor.error(attr.line, attr.column, ntErr);
+            const auto dimensions = ShaderMetadataExtractor::ParseNumThreadsAttribute(attr);
+            if(!dimensions){
+                m_cursor.error(attr.line, attr.column, dimensions.error());
                 return false;
             }
+            decl.numThreads = *dimensions;
             for(usize i = 0u; i < 3u && i < attr.arguments.size(); ++i)
                 decl.numThreadExprs[i] = m_exprParser.parseAttributeArgExpr(attr.arguments[i]);
             decl.hasNumThreads = true;
@@ -306,13 +308,12 @@ b8 DeclParser::applyCallableAttributes(MethodDecl& decl, const Span<const Parsed
             decl.hasWaveSize = true;
             matchedAttr = true;
         }
-        b8 matchedStageBehavior = false;
-        MStringView stageBehaviorErr;
-        if(!ShaderMetadataExtractor::TryParseStageBehaviorAttribute(attr, stageBehaviorAttrs, stageBehaviorErr, matchedStageBehavior)){
-            m_cursor.error(attr.line, attr.column, stageBehaviorErr);
+        const auto stageBehavior = ShaderMetadataExtractor::ParseStageBehaviorAttribute(attr, stageBehaviorAttrs);
+        if(!stageBehavior){
+            m_cursor.error(attr.line, attr.column, stageBehavior.error());
             return false;
         }
-        if(matchedStageBehavior){
+        if(*stageBehavior){
             if(!allowStageAttrs){
                 m_cursor.error(attr.line, attr.column, "shader stage behavior attributes are only permitted on '[gpu_pipeline]' stage methods");
                 return false;
@@ -377,11 +378,14 @@ b8 DeclParser::applyCallableAttributes(MethodDecl& decl, const Span<const Parsed
                 m_cursor.error(attr.line, attr.column, "'[cpu_threshold(...)]' on functions is only permitted on an authored '[gpu_kernel]'");
                 return false;
             }
-            MStringView threshErr;
-            if(!ShaderMetadataExtractor::TryParseCpuThresholdAttribute(attr, m_exprParser, decl.hasGpuCpuThreshold, decl.gpuCpuThresholdParallel, decl.gpuCpuThresholdExpr, threshErr)){
-                m_cursor.error(attr.line, attr.column, threshErr);
+            const auto threshold = ShaderMetadataExtractor::ParseCpuThresholdAttribute(attr, decl.hasGpuCpuThreshold, m_exprParser);
+            if(!threshold){
+                m_cursor.error(attr.line, attr.column, threshold.error());
                 return false;
             }
+            decl.gpuCpuThresholdExpr = &threshold->expression;
+            decl.gpuCpuThresholdParallel = threshold->parallel;
+            decl.hasGpuCpuThreshold = true;
             matchedAttr = true;
         }
         if(!matchedAttr && attr.arguments.empty() && attr.name == "reflect"){
@@ -435,11 +439,9 @@ b8 DeclParser::applyCallableAttributes(MethodDecl& decl, const Span<const Parsed
 
     if(shaderCookAttrs.hasAnyCookAttr){
         const b8 isPipelineStageOwner = allowPipelineStageAttributes && ShaderMetadataExtractor::IsValidStageName(!decl.shaderStage.empty() ? decl.shaderStage : decl.name);
-        MString cookErr(m_cursor.arena());
-        u32 cookErrLine = decl.span.line;
-        u32 cookErrCol = decl.span.column;
-        if(!ShaderMetadataExtractor::ValidateCookAttributes(shaderCookAttrs, !decl.shaderStage.empty() || decl.isGpuKernel || isPipelineStageOwner, cookErr, cookErrLine, cookErrCol)){
-            m_cursor.error(cookErrLine, cookErrCol, MStringView(cookErr.data(), cookErr.size()));
+        const auto cookValidation = ShaderMetadataExtractor::ValidateCookAttributes(shaderCookAttrs, !decl.shaderStage.empty() || decl.isGpuKernel || isPipelineStageOwner);
+        if(!cookValidation){
+            m_cursor.error(shaderCookAttrs.cookAttrLine, shaderCookAttrs.cookAttrColumn, cookValidation.error());
             return false;
         }
         decl.shaderDefines = Move(shaderCookAttrs.defines);
@@ -454,14 +456,11 @@ b8 DeclParser::parseOperatorName(MStringView& outOpName){
         return false;
     }
 
-    TokenType::Enum closeBracket = TokenType::EndOfFile;
-    MStringView bracketSym;
-    MStringView missingCloseErr;
-    if(OperatorSemantics::TryGetBracketOperator(m_cursor.current().type, closeBracket, bracketSym, missingCloseErr)){
+    if(const auto* bracket = OperatorSemantics::FindBracketOperator(m_cursor.current().type)){
         m_cursor.advance();
-        if(!m_cursor.expect(closeBracket, missingCloseErr))
+        if(!m_cursor.expect(bracket->closeToken, bracket->missingCloseError))
             return false;
-        outOpName = bracketSym;
+        outOpName = bracket->symbol;
         return true;
     }
 

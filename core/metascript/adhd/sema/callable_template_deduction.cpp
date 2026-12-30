@@ -65,19 +65,16 @@ void CallableTemplateDeduction::deduce(
     }
 }
 
-b8 CallableTemplateDeduction::deduceGpuTargetArgs(
+Expected<MVector<TypeArg>, MStringView> CallableTemplateDeduction::deduceGpuTargetArgs(
     const ClassDecl* const ownerClass,
     const MethodDecl* const enclosingMethod,
     const Span<const TemplateParamDecl> tmplParams,
     const Span<const TypeRef* const> paramTypes,
     const Span<const Expr* const> arguments,
-    const Span<const ScopedVarInfo> scope,
-    MVector<TypeArg>& outDeducedArgs,
-    MStringView& outErrorMsg
+    const Span<const ScopedVarInfo> scope
 )const{
-    outDeducedArgs.clear();
-    outDeducedArgs.resize(tmplParams.size());
-    outErrorMsg = {};
+    MVector<TypeArg> deducedArgs(m_checker.m_arena);
+    deducedArgs.resize(tmplParams.size());
 
     const TypeComparator comparator(m_checker.m_symbols);
     const auto findTmplIndex = [&](const MStringView name)noexcept -> isize{
@@ -88,66 +85,63 @@ b8 CallableTemplateDeduction::deduceGpuTargetArgs(
         return -1;
     };
 
-    const auto recordDeducedType = [&](const usize idx, const TypeRef* const rawType) -> b8{
+    const auto recordDeducedType = [&](const usize idx, const TypeRef* const rawType) -> Expected<void, MStringView>{
         if(!rawType)
-            return true;
+            return {};
         TypeRef* cloned = CloneTypeRef(m_checker.m_arena, rawType);
         if(!cloned)
-            return false;
+            return MakeUnexpected(MStringView("templated '[gpu_kernel]' or '[gpu_pipeline]' requires explicit template arguments"));
         cloned->refMode = ParamPassingMode::None;
-        if(!outDeducedArgs[idx].type){
-            outDeducedArgs[idx].type = cloned;
-            return true;
+        if(!deducedArgs[idx].type){
+            deducedArgs[idx].type = cloned;
+            return {};
         }
-        if(!comparator.areEquivalent(outDeducedArgs[idx].type, cloned)){
-            outErrorMsg = "conflicting deduced type arguments at GPU call site; specify explicit '<...>'";
-            return false;
+        if(!comparator.areEquivalent(deducedArgs[idx].type, cloned)){
+            return MakeUnexpected(MStringView("conflicting deduced type arguments at GPU call site; specify explicit '<...>'"));
         }
-        return true;
+        return {};
     };
 
-    const auto recordDeducedConst = [&](const usize idx, const Expr* const constExpr) -> b8{
+    const auto recordDeducedConst = [&](const usize idx, const Expr* const constExpr) -> Expected<void, MStringView>{
         if(!constExpr)
-            return true;
+            return {};
         Expr* cloned = CloneExprAst(m_checker.m_arena, *constExpr);
         if(!cloned)
-            return false;
-        if(!outDeducedArgs[idx].constantExpr){
-            outDeducedArgs[idx].constantExpr = cloned;
-            return true;
+            return MakeUnexpected(MStringView("templated '[gpu_kernel]' or '[gpu_pipeline]' requires explicit template arguments"));
+        if(!deducedArgs[idx].constantExpr){
+            deducedArgs[idx].constantExpr = cloned;
+            return {};
         }
         i64 vPrev = 0;
         i64 vNew = 0;
-        if(TryEvaluateExprConstant(outDeducedArgs[idx].constantExpr, m_checker.m_symbols, 0u, nullptr, vPrev)
+        if(TryEvaluateExprConstant(deducedArgs[idx].constantExpr, m_checker.m_symbols, 0u, nullptr, vPrev)
             && TryEvaluateExprConstant(cloned, m_checker.m_symbols, 0u, nullptr, vNew)){
             if(vPrev != vNew){
-                outErrorMsg = "conflicting deduced constant template arguments at GPU call site; specify explicit '<...>'";
-                return false;
+                return MakeUnexpected(MStringView("conflicting deduced constant template arguments at GPU call site; specify explicit '<...>'"));
             }
-            return true;
+            return {};
         }
         TypeArg taPrev;
-        taPrev.constantExpr = outDeducedArgs[idx].constantExpr;
+        taPrev.constantExpr = deducedArgs[idx].constantExpr;
         TypeArg taNew;
         taNew.constantExpr = cloned;
         if(!AreConstantTemplateArgsEquivalent(taPrev, taNew, m_checker.m_symbols)){
-            outErrorMsg = "conflicting deduced constant template arguments at GPU call site; specify explicit '<...>'";
-            return false;
+            return MakeUnexpected(MStringView("conflicting deduced constant template arguments at GPU call site; specify explicit '<...>'"));
         }
-        return true;
+        return {};
     };
 
-    const auto matchConstArg = [&](const TypeArg& pArg, const TypeArg& aArg) -> b8{
+    const auto matchConstArg = [&](const TypeArg& pArg, const TypeArg& aArg) -> Expected<void, MStringView>{
         MStringView constParamName;
         if(pArg.constantExpr && pArg.constantExpr->kind == ExprKind::Identifier)
             constParamName = pArg.constantExpr->text;
         else if(pArg.type && pArg.type->templateArgs.empty() && pArg.type->refMode == ParamPassingMode::None)
             constParamName = pArg.type->name;
         if(constParamName.empty())
-            return true;
+            return {};
         const isize idx = findTmplIndex(constParamName);
         if(idx < 0 || !tmplParams[static_cast<usize>(idx)].constValueType)
-            return true;
+            return {};
         if(aArg.constantExpr)
             return recordDeducedConst(static_cast<usize>(idx), aArg.constantExpr);
         if(aArg.type && aArg.type->templateArgs.empty() && aArg.type->refMode == ParamPassingMode::None){
@@ -157,16 +151,16 @@ b8 CallableTemplateDeduction::deduceGpuTargetArgs(
             identExpr.span = aArg.type->span;
             return recordDeducedConst(static_cast<usize>(idx), &identExpr);
         }
-        return true;
+        return {};
     };
 
-    const auto matchType = [&](const auto& self, const TypeRef* const pType, const TypeRef* const aType, const u32 depth) -> b8{
+    const auto matchType = [&](const auto& self, const TypeRef* const pType, const TypeRef* const aType, const u32 depth) -> Expected<void, MStringView>{
         if(!pType || !aType || depth > 8u)
-            return true;
+            return {};
         const TypeRef* const up = m_checker.m_symbols.unwrapTypeAlias(pType);
         const TypeRef* const ua = m_checker.m_symbols.unwrapTypeAlias(aType);
         if(!up || !ua)
-            return true;
+            return {};
 
         if(up->templateArgs.empty() && !up->isFuncType){
             const isize idx = findTmplIndex(up->name);
@@ -220,15 +214,15 @@ b8 CallableTemplateDeduction::deduceGpuTargetArgs(
 
         if(upBase == uaBase && up->templateArgs.size() == ua->templateArgs.size()){
             for(usize k = 0u; k < up->templateArgs.size(); ++k){
-                if(!matchConstArg(up->templateArgs[k], ua->templateArgs[k]))
-                    return false;
+                if(const auto matched = matchConstArg(up->templateArgs[k], ua->templateArgs[k]); !matched)
+                    return matched;
                 if(up->templateArgs[k].type && ua->templateArgs[k].type){
-                    if(!self(self, up->templateArgs[k].type, ua->templateArgs[k].type, depth + 1u))
-                        return false;
+                    if(const auto matched = self(self, up->templateArgs[k].type, ua->templateArgs[k].type, depth + 1u); !matched)
+                        return matched;
                 }
             }
         }
-        return true;
+        return {};
     };
 
     const usize pairCount = (paramTypes.size() < arguments.size()) ? paramTypes.size() : arguments.size();
@@ -246,20 +240,19 @@ b8 CallableTemplateDeduction::deduceGpuTargetArgs(
                 argRef = synth;
             }
         }
-        if(!matchType(matchType, pType, argRef, 0u))
-            return false;
+        if(const auto matched = matchType(matchType, pType, argRef, 0u); !matched)
+            return MakeUnexpected(matched.error());
     }
 
     for(usize ti = 0u; ti < tmplParams.size(); ++ti){
         const b8 missing = tmplParams[ti].constValueType
-            ? (outDeducedArgs[ti].constantExpr == nullptr)
-            : (outDeducedArgs[ti].type == nullptr);
+            ? (deducedArgs[ti].constantExpr == nullptr)
+            : (deducedArgs[ti].type == nullptr);
         if(missing){
-            outErrorMsg = "could not deduce all template arguments for templated '[gpu_kernel]' or '[gpu_pipeline]' at call site; specify explicit '<...>'";
-            return false;
+            return MakeUnexpected(MStringView("could not deduce all template arguments for templated '[gpu_kernel]' or '[gpu_pipeline]' at call site; specify explicit '<...>'"));
         }
     }
-    return true;
+    return deducedArgs;
 }
 
 

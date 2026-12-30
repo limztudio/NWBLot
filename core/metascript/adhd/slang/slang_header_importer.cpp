@@ -697,21 +697,18 @@ b8 SlangHeaderImporter::ImportHeaders(
         seenSlangFiles.emplace(existing, 1u);
 
     for(const ImportedSlangHeader& hdr : options.headers){
-        SlangLoadedModule loaded(arena);
-        MString errMsg(arena);
-        if(!SlangRuntime::LoadModuleFromFile(hdr.headerPath, options.searchDirectories, options.defines, arena, loaded, errMsg)){
-            outErrors.push_back(ParseError{ hdr.span.line, hdr.span.column, Move(errMsg) });
+        auto loaded = SlangRuntime::LoadModuleFromFile(hdr.headerPath, options.searchDirectories, options.defines, arena);
+        if(!loaded){
+            outErrors.push_back(ParseError{ hdr.span.line, hdr.span.column, Move(loaded.error()) });
             ok = false;
             continue;
         }
 
-        for(const MString& dep : loaded.dependencies){
+        for(const MString& dep : loaded->dependencies){
             CacheDetail::AddExistingUnique(outUnit.resolvedIncludedFiles, seenResolvedFiles, dep);
             CacheDetail::AddExistingUnique(outUnit.resolvedSlangFiles, seenSlangFiles, dep);
         }
 
-        if(!loaded.module)
-            continue;
 
         if(!collector){
             void* mem = arena.allocate(alignof(__hidden_slang_header_importer::SlangImportCollector), sizeof(__hidden_slang_header_importer::SlangImportCollector));
@@ -719,7 +716,7 @@ b8 SlangHeaderImporter::ImportHeaders(
         }
 
         const MStringView headerLiteral = __hidden_slang_header_importer::FormatIncludeLiteralForHeader(arena, hdr.headerPath);
-        slang::DeclReflection* rootDecl = loaded.module->getModuleReflection();
+        slang::DeclReflection* rootDecl = loaded->module->getModuleReflection();
         collector->collectModule(rootDecl, headerLiteral, hdr.span);
     }
 

@@ -163,6 +163,11 @@ struct ShaderMetadataOptions{
     IIncludeResolver* includeResolver = nullptr;
 };
 
+struct ParsedCpuThreshold{
+    Expr& expression;
+    b8 parallel;
+};
+
 struct ShaderStageBehaviorAttrs{
     MStringView outputTopology;
     MStringView tessPartitioning;
@@ -194,44 +199,11 @@ public:
     [[nodiscard]] static b8 IsValidStageName(MStringView slangStage)noexcept;
     [[nodiscard]] static b8 IsShaderCookAttributeName(MStringView attrName)noexcept;
 
-    [[nodiscard]] static b8 TryParseNumThreadsAttribute(
-        const ParsedAttribute& attr,
-        Array<MStringView, 3u>& outNumThreads,
-        MStringView& outErrorMsg
-    )noexcept;
-
-    [[nodiscard]] static b8 TryParseCpuThresholdAttribute(
-        const ParsedAttribute& attr,
-        ExprParser& parser,
-        b8& inOutHasThreshold,
-        b8& outParallel,
-        Expr*& outExpr,
-        MStringView& outErrorMsg
-    )noexcept;
-
-    [[nodiscard]] static b8 TryParseStageBehaviorAttribute(
-        const ParsedAttribute& attr,
-        ShaderStageBehaviorAttrs& attrs,
-        MStringView& outErrorMsg,
-        b8& outMatched
-    )noexcept;
-
-    [[nodiscard]] static b8 TryParseCookAttribute(
-        ShaderCookAttrs& attrs,
-        MetaArena& arena,
-        MString& outErrorMsg,
-        b8& outMatched,
-        const ParsedAttribute& attr,
-        Span<const MStringView> reservedDefines = {}
-    );
-
-    [[nodiscard]] static b8 ValidateCookAttributes(
-        const ShaderCookAttrs& attrs,
-        b8 isShaderEntryOwner,
-        MString& outErrorMsg,
-        u32& outLine,
-        u32& outCol
-    );
+    [[nodiscard]] static Expected<Array<MStringView, 3u>, MStringView> ParseNumThreadsAttribute(const ParsedAttribute& attr)noexcept;
+    [[nodiscard]] static Expected<ParsedCpuThreshold, MStringView> ParseCpuThresholdAttribute(const ParsedAttribute& attr, b8 hasThreshold, ExprParser& parser);
+    [[nodiscard]] static Expected<b8, MStringView> ParseStageBehaviorAttribute(const ParsedAttribute& attr, ShaderStageBehaviorAttrs& attrs)noexcept;
+    [[nodiscard]] static Expected<b8, MStringView> ParseCookAttribute(const ParsedAttribute& attr, Span<const MStringView> reservedDefines, MetaArena& arena, ShaderCookAttrs& attrs);
+    [[nodiscard]] static Expected<void, MStringView> ValidateCookAttributes(const ShaderCookAttrs& attrs, b8 isShaderEntryOwner)noexcept;
 
     static void EmitVariantEnumsAndSelectorCpp(
         MetaArena& arena,
@@ -315,13 +287,7 @@ public:
         MetaArena& arena
     );
 
-    [[nodiscard]] static b8 TryFormatCanonicalGpuTemplateArgs(
-        MetaArena& arena,
-        MString& outCanonicalSig,
-        MStringView& outErrorMsg,
-        Span<const TypeArg> args,
-        const SymbolTable* symbols = nullptr
-    );
+    [[nodiscard]] static Expected<MString, MStringView> FormatCanonicalGpuTemplateArgs(Span<const TypeArg> args, const SymbolTable* symbols, MetaArena& arena);
 
     [[nodiscard]] static MString FormatGpuTemplateMangledSuffix(
         MStringView canonicalArgSig,

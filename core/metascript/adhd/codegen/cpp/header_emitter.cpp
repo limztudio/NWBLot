@@ -19,11 +19,11 @@
 
 #include <core/metascript/literal_decoder.h>
 
+#include <global/bit.h>
 #include <global/hash_utils.h>
 #include <global/numeric_text.h>
 
 #include <bit>
-#include <cstdio>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -63,7 +63,7 @@ void EmitThreadGroupSizeConstants(
 
 [[nodiscard]] inline u64 Fnv1a64MixF32(const u64 h, const f32 v)noexcept{
     const f32 norm = (v == 0.0f) ? 0.0f : v;
-    return UpdateFnv64U32LittleEndian(h, std::bit_cast<u32>(norm));
+    return UpdateFnv64U32LittleEndian(h, BitCast<u32>(norm));
 }
 
 [[nodiscard]] inline u64 Fnv1a64MixString(u64 h, const MStringView s)noexcept{
@@ -84,7 +84,7 @@ void AppendSignedDecimalCpp(MString& out, const i32 v){
 void AppendFloatLiteralCpp(MString& out, const f32 value){
     const f32 norm = (value == 0.0f) ? 0.0f : value;
     char buf[48];
-    const int n = std::snprintf(buf, sizeof(buf), "%.9g", static_cast<double>(norm));
+    const i32 n = FOUNDATION_SPRINTF(buf, sizeof(buf), "%.9g", static_cast<f64>(norm));
     if(n <= 0){
         out.append("0.0f");
         return;

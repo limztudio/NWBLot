@@ -263,6 +263,23 @@ template<typename CharT>
     return TextParseDetail::ParseNumber<f32>(text);
 }
 
+template<typename FloatT, usize N>
+    requires(IsSame_V<FloatT, f32> || IsSame_V<FloatT, f64>)
+[[nodiscard]] inline Expected<FloatT> ParseFiniteTerminatedFloat(const char (&buffer)[N], const usize length)noexcept{
+    if(length == 0u || length >= N || buffer[length] != '\0')
+        return MakeUnexpected(Failure{});
+
+    char* end = nullptr;
+    FloatT value;
+    if constexpr(IsSame_V<FloatT, f32>)
+        value = std::strtof(buffer, &end);
+    else
+        value = std::strtod(buffer, &end);
+    if(end != buffer + length || !IsFinite(value))
+        return MakeUnexpected(Failure{});
+    return value;
+}
+
 [[nodiscard]] inline Expected<f32> ParseFiniteF32AllowUnderflow(const AStringView text)noexcept{
     if(text.empty() || text.size() >= 128u)
         return MakeUnexpected(Failure{});
@@ -279,11 +296,7 @@ template<typename CharT>
         char buffer[128];
         FOUNDATION_MEMCPY(buffer, sizeof(buffer), text.data(), text.size());
         buffer[text.size()] = '\0';
-        char* endPtr = nullptr;
-        value = std::strtof(buffer, &endPtr);
-        if(endPtr != buffer + text.size() || !IsFinite(value))
-            return MakeUnexpected(Failure{});
-        return value;
+        return ParseFiniteTerminatedFloat<f32>(buffer, text.size());
     }
     if(parsed.ec != ErrorCondition{} || parsed.ptr != parseEnd || !IsFinite(value))
         return MakeUnexpected(Failure{});

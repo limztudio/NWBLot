@@ -7,6 +7,7 @@
 
 #include "global.h"
 
+#include <global/expected.h>
 #include <global/text_utils.h>
 
 
@@ -21,6 +22,22 @@ NWB_METASCRIPT_BEGIN
 
 class LiteralDecoder final{
 public:
+    template<usize N>
+    [[nodiscard]] static Expected<MStringView> RemoveDigitSeparators(const MStringView text, MChar (&buffer)[N])noexcept{
+        usize length = 0u;
+        for(const MChar digit : text){
+            if(digit == '\'')
+                continue;
+            if(length + 1u >= N)
+                return MakeUnexpected(Failure{});
+            buffer[length++] = digit;
+        }
+        if(length == 0u)
+            return MakeUnexpected(Failure{});
+        buffer[length] = '\0';
+        return MStringView(buffer, length);
+    }
+
     [[nodiscard]] static constexpr b8 IsIntegerLiteralSuffixChar(const MChar c)noexcept{
         return c == 'u' || c == 'U' || c == 'l' || c == 'L';
     }

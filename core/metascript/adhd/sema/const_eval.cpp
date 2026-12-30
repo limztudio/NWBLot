@@ -11,12 +11,12 @@
 #include <core/metascript/adhd/ast/operator_semantics.h>
 #include <core/metascript/literal_decoder.h>
 
+#include <global/numeric_text.h>
 #include <global/simd/type_vector_small.h>
+#include <global/simplemath.h>
 #include <global/source_text.h>
 
-#include <cmath>
 #include <compare>
-#include <cstdlib>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -98,14 +98,14 @@ struct ScalarConstant{
                 const f32 value = numericValue<f32>();
                 floating = target->byteSize == sizeof(Float16) ? static_cast<f32>(Float16(value)) : value;
             }
-            if(!std::isfinite(floating))
+            if(!IsFinite(floating))
                 return false;
         }
         else if(!target->isInteger)
             integer = nonzero();
         else if(type->isFloat){
-            const f64 value = std::trunc(floating);
-            const f64 limit = std::ldexp(1.0, static_cast<i32>(target->byteSize * 8u) - (target->isSigned ? 1 : 0));
+            const f64 value = Truncate(floating);
+            const f64 limit = LdExp(1.0, static_cast<i32>(target->byteSize * 8u) - (target->isSigned ? 1 : 0));
             if(value < (target->isSigned ? -limit : 0.0) || value >= limit)
                 return false;
             integer = target->isSigned ? static_cast<i64>(value) : static_cast<i64>(static_cast<u64>(value));
@@ -226,23 +226,23 @@ inline thread_local const ActiveEnumEvalContext* g_ActiveEnumContext = nullptr;
     MStringView cleaned = text;
     if(!cleaned.empty() && (cleaned.back() == 'f' || cleaned.back() == 'F' || cleaned.back() == 'h' || cleaned.back() == 'H' || cleaned.back() == 'd' || cleaned.back() == 'D'))
         cleaned.remove_suffix(1u);
-    char buf[128];
-    usize len = 0u;
-    for(const MChar ch : cleaned){
-        if(ch == '\'')
-            continue;
-        if(len + 1u >= sizeof(buf))
+    MChar buffer[128];
+    const auto digits = LiteralDecoder::RemoveDigitSeparators(cleaned, buffer);
+    if(!digits)
+        return false;
+
+    if(out.type->byteSize == sizeof(f64)){
+        const auto value = ParseFiniteTerminatedFloat<f64>(buffer, digits->size());
+        if(!value)
             return false;
-        buf[len++] = ch;
+        out.floating = *value;
     }
-    if(len == 0u)
-        return false;
-    buf[len] = '\0';
-    char* endPtr = nullptr;
-    const f64 parsed = out.type->byteSize == sizeof(f64) ? std::strtod(buf, &endPtr) : std::strtof(buf, &endPtr);
-    if(endPtr != buf + len || !std::isfinite(parsed))
-        return false;
-    out.floating = parsed;
+    else{
+        const auto value = ParseFiniteTerminatedFloat<f32>(buffer, digits->size());
+        if(!value)
+            return false;
+        out.floating = *value;
+    }
     return out.convert(out.type);
 }
 

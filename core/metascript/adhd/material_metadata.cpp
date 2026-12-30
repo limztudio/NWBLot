@@ -11,6 +11,7 @@
 
 #include <core/metascript/arena_names.h>
 #include <core/metascript/lexer.h>
+#include <core/metascript/literal_decoder.h>
 #include <core/metascript/preprocessor.h>
 #include <core/metascript/preprocessor_semantics.h>
 
@@ -18,11 +19,10 @@
 #include <global/hash_utils.h>
 #include <global/limit.h>
 #include <global/name_hash.h>
+#include <global/numeric_text.h>
+#include <global/simplemath.h>
 #include <global/simd/convert_half.h>
 #include <global/source_text.h>
-
-#include <charconv>
-#include <cmath>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -141,162 +141,127 @@ inline constexpr Array<MaterialTypeTableEntry, 45> s_MaterialTypeEntries = {{
     }
 }
 
-[[nodiscard]] b8 TryParseFloatLiteralText(MStringView text, f32& outVal)noexcept{
+[[nodiscard]] Expected<f32> ParseFloatLiteralText(MStringView text)noexcept{
     text = TrimView(text);
     if(text.empty())
-        return false;
+        return MakeUnexpected(Failure{});
     while(!text.empty() && (text.back() == 'f' || text.back() == 'F' || text.back() == 'h' || text.back() == 'H' || text.back() == 'l' || text.back() == 'L'))
         text.remove_suffix(1u);
     if(text.empty())
-        return false;
+        return MakeUnexpected(Failure{});
 
-    Array<MChar, 128> cleaned{};
-    usize writeIdx = 0u;
-    for(const MChar ch : text){
-        if(ch == '\'')
-            continue;
-        if(writeIdx + 1u >= cleaned.size())
-            return false;
-        cleaned[writeIdx++] = ch;
-    }
-    if(writeIdx == 0u)
-        return false;
-    cleaned[writeIdx] = '\0';
-
-    f32 parsed = 0.0f;
-    const auto res = std::from_chars(cleaned.data(), cleaned.data() + writeIdx, parsed);
-    if(res.ec != std::errc() || res.ptr != cleaned.data() + writeIdx || !std::isfinite(parsed))
-        return false;
-    outVal = parsed;
-    return true;
+    MChar buffer[128];
+    const auto digits = LiteralDecoder::RemoveDigitSeparators(text, buffer);
+    if(!digits)
+        return MakeUnexpected(Failure{});
+    const auto value = ParseF32FromChars(*digits);
+    if(!value || !IsFinite(*value))
+        return MakeUnexpected(Failure{});
+    return *value;
 }
 
-[[nodiscard]] b8 TryEvaluateConstFloatExpr(
+[[nodiscard]] Expected<f32> EvaluateConstFloatExpr(
     const Expr* expr,
     const SymbolTable& symbols,
-    const u32 depth,
-    f32& outVal
+    const u32 depth
 )noexcept{
     if(!expr || depth > 16u)
-        return false;
+        return MakeUnexpected(Failure{});
 
     switch(expr->kind){
     case ExprKind::FloatLiteral:
     case ExprKind::DoubleLiteral:
     case ExprKind::HalfLiteral:
-        return TryParseFloatLiteralText(expr->text, outVal);
-    case ExprKind::IntegerLiteral:{
-        i64 intVal = 0;
-        if(!TryEvaluateExprConstant(expr, symbols, depth, nullptr, intVal))
-            return false;
-        outVal = static_cast<f32>(intVal);
-        return true;
-    }
+        return ParseFloatLiteralText(expr->text);
     case ExprKind::Unary:{
-        f32 inner = 0.0f;
-        if(!TryEvaluateConstFloatExpr(expr->lhs, symbols, depth + 1u, inner))
-            return false;
-        if(expr->op == TokenType::Plus){
-            outVal = inner;
-            return true;
-        }
-        if(expr->op == TokenType::Minus){
-            outVal = -inner;
-            return true;
-        }
-        return false;
+        const auto inner = EvaluateConstFloatExpr(expr->lhs, symbols, depth + 1u);
+        if(!inner)
+            return MakeUnexpected(Failure{});
+        if(expr->op == TokenType::Plus)
+            return *inner;
+        if(expr->op == TokenType::Minus)
+            return -*inner;
+        return MakeUnexpected(Failure{});
     }
     case ExprKind::Cast:
         if(expr->targetType){
             const MStringView targetBase = symbols.resolveBaseTypeName(expr->targetType->name);
             if(targetBase == "f32" || targetBase == "f16" || targetBase == "f64")
-                return TryEvaluateConstFloatExpr(expr->lhs, symbols, depth + 1u, outVal);
+                return EvaluateConstFloatExpr(expr->lhs, symbols, depth + 1u);
         }
-        return false;
+        return MakeUnexpected(Failure{});
     case ExprKind::Call:
         if(expr->lhs && expr->lhs->kind == ExprKind::Identifier && expr->arguments.size() == 1u){
             const MStringView targetBase = symbols.resolveBaseTypeName(expr->lhs->text);
             if(targetBase == "f32" || targetBase == "f16" || targetBase == "f64")
-                return TryEvaluateConstFloatExpr(expr->arguments[0], symbols, depth + 1u, outVal);
+                return EvaluateConstFloatExpr(expr->arguments[0], symbols, depth + 1u);
         }
-        return false;
+        return MakeUnexpected(Failure{});
     default:{
         i64 intVal = 0;
-        if(TryEvaluateExprConstant(expr, symbols, depth, nullptr, intVal)){
-            outVal = static_cast<f32>(intVal);
-            return true;
-        }
-        return false;
+        if(!TryEvaluateExprConstant(expr, symbols, depth, nullptr, intVal))
+            return MakeUnexpected(Failure{});
+        return static_cast<f32>(intVal);
     }
     }
 }
 
-[[nodiscard]] b8 TryEvalScalarWord(
+[[nodiscard]] Expected<u32> EvaluateScalarWord(
     const Expr* expr,
     const MaterialFieldType::Enum scalarType,
-    const SymbolTable& symbols,
-    u32& outWord
+    const SymbolTable& symbols
 )noexcept{
     if(!expr)
-        return false;
+        return MakeUnexpected(Failure{});
 
     if(scalarType == MaterialFieldType::b8){
         if(expr->kind == ExprKind::BoolLiteral){
-            outWord = (expr->text == "true") ? 1u : 0u;
-            return true;
+            return (expr->text == "true") ? 1u : 0u;
         }
         i64 intVal = 0;
         if(!TryEvaluateExprConstant(expr, symbols, 0u, nullptr, intVal))
-            return false;
-        outWord = (intVal != 0) ? 1u : 0u;
-        return true;
+            return MakeUnexpected(Failure{});
+        return (intVal != 0) ? 1u : 0u;
     }
 
     if(scalarType == MaterialFieldType::f32 || scalarType == MaterialFieldType::f16){
-        f32 fval = 0.0f;
-        if(!TryEvaluateConstFloatExpr(expr, symbols, 0u, fval))
-            return false;
-        outWord = (scalarType == MaterialFieldType::f16) ? F32ToF16(fval) : BitCast<u32>(fval);
-        return true;
+        const auto value = EvaluateConstFloatExpr(expr, symbols, 0u);
+        if(!value)
+            return MakeUnexpected(Failure{});
+        return (scalarType == MaterialFieldType::f16) ? F32ToF16(*value) : BitCast<u32>(*value);
     }
 
     i64 intVal = 0;
     if(!TryEvaluateExprConstant(expr, symbols, 0u, nullptr, intVal))
-        return false;
+        return MakeUnexpected(Failure{});
 
     switch(scalarType){
     case MaterialFieldType::i8:
         if(intVal < static_cast<i64>(Limit<i8>::s_Min) || intVal > static_cast<i64>(Limit<i8>::s_Max))
-            return false;
-        outWord = static_cast<u32>(static_cast<u8>(static_cast<i8>(intVal)));
-        return true;
+            return MakeUnexpected(Failure{});
+        return static_cast<u32>(static_cast<u8>(static_cast<i8>(intVal)));
     case MaterialFieldType::u8:
         if(intVal < 0 || intVal > static_cast<i64>(Limit<u8>::s_Max))
-            return false;
-        outWord = static_cast<u32>(intVal);
-        return true;
+            return MakeUnexpected(Failure{});
+        return static_cast<u32>(intVal);
     case MaterialFieldType::i16:
         if(intVal < static_cast<i64>(Limit<i16>::s_Min) || intVal > static_cast<i64>(Limit<i16>::s_Max))
-            return false;
-        outWord = static_cast<u32>(static_cast<u16>(static_cast<i16>(intVal)));
-        return true;
+            return MakeUnexpected(Failure{});
+        return static_cast<u32>(static_cast<u16>(static_cast<i16>(intVal)));
     case MaterialFieldType::u16:
         if(intVal < 0 || intVal > static_cast<i64>(Limit<u16>::s_Max))
-            return false;
-        outWord = static_cast<u32>(intVal);
-        return true;
+            return MakeUnexpected(Failure{});
+        return static_cast<u32>(intVal);
     case MaterialFieldType::i32:
         if(intVal < static_cast<i64>(Limit<i32>::s_Min) || intVal > static_cast<i64>(Limit<i32>::s_Max))
-            return false;
-        outWord = static_cast<u32>(static_cast<i32>(intVal));
-        return true;
+            return MakeUnexpected(Failure{});
+        return static_cast<u32>(static_cast<i32>(intVal));
     case MaterialFieldType::u32:
         if(intVal < 0 || intVal > static_cast<i64>(Limit<u32>::s_Max))
-            return false;
-        outWord = static_cast<u32>(intVal);
-        return true;
+            return MakeUnexpected(Failure{});
+        return static_cast<u32>(intVal);
     default:
-        return false;
+        return MakeUnexpected(Failure{});
     }
 }
 
@@ -324,12 +289,12 @@ inline constexpr Array<MaterialTypeTableEntry, 45> s_MaterialTypeEntries = {{
     }
 
     if(components == 1u){
-        u32 word = 0u;
-        if(!TryEvalScalarWord(field.defaultExpr, scalarType, symbols, word)){
+        const auto word = EvaluateScalarWord(field.defaultExpr, scalarType, symbols);
+        if(!word){
             outErrorMsg = "material scalar field default must be a constant expression within the field type's range";
             return false;
         }
-        return PackDefaultComponent(fieldType, 0u, word, outWords);
+        return PackDefaultComponent(fieldType, 0u, *word, outWords);
     }
 
     const Expr* expr = field.defaultExpr;
@@ -346,13 +311,13 @@ inline constexpr Array<MaterialTypeTableEntry, 45> s_MaterialTypeEntries = {{
     }
 
     if(expr->arguments.size() == 1u){
-        u32 splatWord = 0u;
-        if(!TryEvalScalarWord(expr->arguments[0], scalarType, symbols, splatWord)){
+        const auto splatWord = EvaluateScalarWord(expr->arguments[0], scalarType, symbols);
+        if(!splatWord){
             outErrorMsg = "material vector splat default argument must be a valid constant expression";
             return false;
         }
         for(u32 i = 0u; i < components; ++i){
-            if(!PackDefaultComponent(fieldType, i, splatWord, outWords))
+            if(!PackDefaultComponent(fieldType, i, *splatWord, outWords))
                 return false;
         }
         return true;
@@ -364,12 +329,12 @@ inline constexpr Array<MaterialTypeTableEntry, 45> s_MaterialTypeEntries = {{
     }
 
     for(u32 i = 0u; i < components; ++i){
-        u32 laneWord = 0u;
-        if(!TryEvalScalarWord(expr->arguments[i], scalarType, symbols, laneWord)){
+        const auto laneWord = EvaluateScalarWord(expr->arguments[i], scalarType, symbols);
+        if(!laneWord){
             outErrorMsg = "material vector field default component must be a valid constant expression";
             return false;
         }
-        if(!PackDefaultComponent(fieldType, i, laneWord, outWords))
+        if(!PackDefaultComponent(fieldType, i, *laneWord, outWords))
             return false;
     }
     return true;

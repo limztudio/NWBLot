@@ -26,9 +26,7 @@
 #include "../../literal_decoder.h"
 
 #include <global/hash_utils.h>
-
-#include <cmath>
-#include <cstdio>
+#include <global/simplemath.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -2138,12 +2136,12 @@ b8 TypeChecker::evaluateAttrFloatExpr(
     if(outDependent)
         return true;
     f64 evalVal = 0.0;
-    if(!TryEvaluateFloatExprConstant(expr, m_symbols, 0u, evalVal) || !std::isfinite(evalVal)){
+    if(!TryEvaluateFloatExprConstant(expr, m_symbols, 0u, evalVal) || !IsFinite(evalVal)){
         reportError(errors, span, "attribute constant expression must evaluate to a finite numeric compile-time constant");
         return false;
     }
     outVal = static_cast<f32>(evalVal);
-    if(!std::isfinite(outVal)){
+    if(!IsFinite(outVal)){
         reportError(errors, span, "attribute constant expression overflowed finite 32-bit float range");
         return false;
     }
@@ -2770,7 +2768,7 @@ b8 TypeChecker::concretizeGpuTemplateInstantiation(
             return srcText;
         }
         char buf[64];
-        const int n = std::snprintf(buf, sizeof(buf), "%.9g", static_cast<double>(evalVal));
+        const i32 n = FOUNDATION_SPRINTF(buf, sizeof(buf), "%.9g", static_cast<f64>(evalVal));
         if(n <= 0)
             return srcText;
         const MStringView text = InternArenaString(m_arena, MStringView(buf, static_cast<usize>(n)));

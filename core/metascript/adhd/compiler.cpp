@@ -22,8 +22,6 @@
 
 #include <global/algorithm.h>
 
-#include <cstdio>
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -60,7 +58,7 @@ struct ModuleRenameMaps{
 
 [[nodiscard]] MStringView AllocPrefixedName(MetaArena& arena, const u32 moduleIndex, const MStringView orig){
     char prefix[32];
-    const int n = ::std::snprintf(prefix, sizeof(prefix), "__m%u_", moduleIndex);
+    const i32 n = FOUNDATION_SPRINTF(prefix, sizeof(prefix), "__m%u_", moduleIndex);
     MString buf(arena);
     if(n > 0)
         buf.append(prefix, static_cast<usize>(n));
@@ -462,7 +460,7 @@ void RewriteMethodDecl(const ClassDecl* const ownerClass, const ModuleRenameMaps
             while(taken.find(candidate) != taken.end()){
                 ++attempt;
                 char buf[40];
-                const int n = ::std::snprintf(buf, sizeof(buf), "__m%u_%u_", fim.moduleIndex, attempt);
+                const i32 n = FOUNDATION_SPRINTF(buf, sizeof(buf), "__m%u_%u_", fim.moduleIndex, attempt);
                 MString s(arena);
                 if(n > 0)
                     s.append(buf, static_cast<usize>(n));
@@ -995,7 +993,7 @@ b8 Compiler::Compile(const CompileOptions& options, MetaArena& arena, CompileRes
             if(freshlyLoaded){
                 ++nextInjectedIdx;
                 char nsBuf[32];
-                const int n = ::std::snprintf(nsBuf, sizeof(nsBuf), "__adhd_mod_%u", nextInjectedIdx);
+                const i32 n = FOUNDATION_SPRINTF(nsBuf, sizeof(nsBuf), "__adhd_mod_%u", nextInjectedIdx);
                 MString nsStr(arena);
                 if(n > 0)
                     nsStr.append(nsBuf, static_cast<usize>(n));

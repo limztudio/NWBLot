@@ -10,8 +10,7 @@
 #include <core/metascript/adhd/shader_metadata.h>
 #include <core/metascript/literal_decoder.h>
 
-#include <cmath>
-#include <cstdlib>
+#include <global/numeric_text.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -74,34 +73,6 @@ namespace __hidden_adhd_decl_parser_class{
     return true;
 }
 
-[[nodiscard]] b8 ParseFloatAttrArg(const ParsedAttributeArg& arg, f32& outValue)noexcept{
-    if(arg.kind != TokenType::IntegerLiteral && arg.kind != TokenType::FloatLiteral && arg.kind != TokenType::DoubleLiteral)
-        return false;
-    MStringView text = arg.text;
-    if(!text.empty() && (text.back() == 'f' || text.back() == 'F'))
-        text.remove_suffix(1u);
-    if(text.empty())
-        return false;
-    char buf[96];
-    usize len = 0u;
-    for(const MChar ch : text){
-        if(ch == '\'')
-            continue;
-        if(len + 1u >= sizeof(buf))
-            return false;
-        buf[len++] = ch;
-    }
-    if(len == 0u)
-        return false;
-    buf[len] = '\0';
-    char* endPtr = nullptr;
-    const f32 v = std::strtof(buf, &endPtr);
-    if(endPtr != buf + len || !std::isfinite(v))
-        return false;
-    outValue = v;
-    return true;
-}
-
 [[nodiscard]] b8 ParseBoolOrExprAttrArg(const ParsedAttributeArg& arg, ExprParser& exprParser, b8& outValue, Expr*& outExpr){
     outExpr = nullptr;
     if(!arg.isExpression && ParseBoolAttrArg(arg, outValue))
@@ -143,8 +114,21 @@ namespace __hidden_adhd_decl_parser_class{
 
 [[nodiscard]] b8 ParseF32OrExprAttrArg(const ParsedAttributeArg& arg, ExprParser& exprParser, f32& outValue, Expr*& outExpr){
     outExpr = nullptr;
-    if(!arg.isExpression && (arg.kind == TokenType::IntegerLiteral || arg.kind == TokenType::FloatLiteral || arg.kind == TokenType::DoubleLiteral))
-        return ParseFloatAttrArg(arg, outValue);
+    if(!arg.isExpression && (arg.kind == TokenType::IntegerLiteral || arg.kind == TokenType::FloatLiteral || arg.kind == TokenType::DoubleLiteral)){
+        MStringView text = arg.text;
+        if(!text.empty() && (text.back() == 'f' || text.back() == 'F'))
+            text.remove_suffix(1u);
+
+        MChar buffer[96];
+        const auto digits = LiteralDecoder::RemoveDigitSeparators(text, buffer);
+        if(!digits)
+            return false;
+        const auto value = ParseFiniteTerminatedFloat<f32>(buffer, digits->size());
+        if(!value)
+            return false;
+        outValue = *value;
+        return true;
+    }
     Expr* parsed = exprParser.parseAttributeArgExpr(arg);
     if(parsed){
         outExpr = parsed;

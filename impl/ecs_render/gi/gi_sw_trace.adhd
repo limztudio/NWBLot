@@ -479,6 +479,36 @@ NwbRayTriangleHit NwbGiSwTriangleHitPtr(
     return NwbSwShadowRayTriangleWoop(woopRay, minimum, maximum, v0, v1, v2);
 }
 
+#if NWB_GI_CSG_STREAM
+void NwbGiSwPlanarInstanceClosest(
+    const NwbRayTraceMaterialContextSlots slots,
+    const u32 instanceIndex,
+    const VectorSingle worldOrigin,
+    const VectorSingle worldDirection,
+    const f32 minimum,
+    mut NwbGiGeometryHit closest
+){
+    const NwbRtMaterialPtrView materialPtrs = NwbRtLoadMaterialPtrs(slots.instanceMaterial.slot, instanceIndex);
+    const NwbSwBvhInstance instance = slots.sceneInstances.loadUniform(instanceIndex);
+    const VectorSingle localOrigin = NwbSwBvhTransformPoint(instance, worldOrigin);
+    const VectorSingle localDirection = NwbSwBvhTransformVector(instance, worldDirection);
+    const NwbWoopRay woopRay = NwbMakeWoopRay(localOrigin, localDirection);
+    const Ptr<u32> indicesPtr = materialPtrs.indicesPtr;
+    const Ptr<f32x3u> positionsPtr = materialPtrs.positionsPtr;
+    [loop] for(u32 primitive = 0u; primitive < instance.primitiveCount; ++primitive){
+        const NwbRayTriangleHit triangle = NwbGiSwTriangleHitPtr(indicesPtr, positionsPtr, primitive, woopRay, minimum, closest.distance);
+        if(triangle.hit){
+            closest.hit = true;
+            closest.instance = instanceIndex;
+            closest.primitive = primitive;
+            closest.cutter = s_ShaderCsgRayInvalidIndex;
+            closest.distance = triangle.t;
+            closest.barycentrics = f32x2u(triangle.u, triangle.v);
+        }
+    }
+}
+#endif
+
 void NwbGiSwInstanceClosest(
     const NwbRayTraceMaterialContextSlots slots,
     const u32 instanceIndex,
@@ -759,6 +789,8 @@ NwbGiTraceHit NwbGiSwTraceClosest(
     b8 recMaskReady = false;
     f32 activeTMin = tMin;
     u32 cursor = 0u;
+    f32 maskTMin = activeTMin;
+    f32 maskTMax = closest.distance;
     if(!primaryKnownCertified){
         streamCutsPossible = streamCutsPossibleInit;
         if(hasFastHint && fastHintHit){
@@ -803,7 +835,7 @@ NwbGiTraceHit NwbGiSwTraceClosest(
         u32 planarInst = s_ShaderCsgRayInvalidIndex;
         f32 planarT = closest.distance;
         if(NwbGiSwPlanarQuadsClosest(origin, direction, activeTMin, closest.distance, planarInst, planarT))
-            NwbGiSwInstanceClosest(slots, planarInst, origin, direction, activeTMin, false, false, 0.0f, 0u, f32x2u(0.0f), lane, counterBuffer, closest, meshOverflow);
+            NwbGiSwPlanarInstanceClosest(slots, planarInst, origin, direction, activeTMin, closest);
         skipNonCsg = true;
         recMaskReady = false;
         walkState.maximum = closest.distance;
@@ -824,13 +856,21 @@ NwbGiTraceHit NwbGiSwTraceClosest(
         else if(skipNonCsg){
             if(g_NwbGiSwStreamHasRecBounds != 0u){
                 if(!recMaskReady){
-                    recMask = NwbGiSwStreamCandidateMask(origin, direction, activeTMin, closest.distance);
+                    maskTMin = activeTMin;
+                    maskTMax = closest.distance;
+                    recMask = NwbGiSwStreamCandidateMask(origin, direction, maskTMin, maskTMax);
                     recMaskReady = true;
                 }
                 b8 foundRec = false;
+                const b8 maskExact = activeTMin == maskTMin && closest.distance == maskTMax;
                 [loop] while(recMask != 0u){
                     const u32 recAi = cast<u32>(CountTrailingZeros(recMask));
                     recMask &= recMask - 1u;
+                    if(maskExact){
+                        instanceIndex = g_NwbGiSwStreamRecInst[recAi];
+                        foundRec = true;
+                        break;
+                    }
                     const f32x4u rMin = g_NwbGiSwStreamRecMin[recAi];
                     const f32x4u rMax = g_NwbGiSwStreamRecMax[recAi];
                     f32 rEntry = activeTMin;
@@ -891,7 +931,7 @@ NwbGiTraceHit NwbGiSwTraceClosest(
                 u32 planarInst = s_ShaderCsgRayInvalidIndex;
                 f32 planarT = closest.distance;
                 if(NwbGiSwPlanarQuadsClosest(origin, direction, activeTMin, closest.distance, planarInst, planarT))
-                    NwbGiSwInstanceClosest(slots, planarInst, origin, direction, activeTMin, false, false, 0.0f, 0u, f32x2u(0.0f), lane, counterBuffer, closest, meshOverflow);
+                    NwbGiSwPlanarInstanceClosest(slots, planarInst, origin, direction, activeTMin, closest);
                 skipNonCsg = true;
                 recMaskReady = false;
             }

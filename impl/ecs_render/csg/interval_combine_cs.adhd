@@ -86,8 +86,8 @@ void NwbCsgIntervalCombineInsertEntry(
     }
 }
 
-b8 NwbCsgIntervalCombineBackCapVisible(const f32 spanEnterLinearDepth, const f32 spanExitLinearDepth, const f32 cutterExitLinearDepth, const f16x4 backCapNormal){
-    return backCapNormal.w > 0.0h
+b8 NwbCsgIntervalCombineBackCapVisible(const f32 spanEnterLinearDepth, const f32 spanExitLinearDepth, const f32 cutterExitLinearDepth, const u32x2u packedBackCapNormal){
+    return NwbUnpackHalfHi(packedBackCapNormal.y) > 0.0f
         && cutterExitLinearDepth + s_ShaderCsgIntervalOverlapEpsilon >= spanEnterLinearDepth
         && cutterExitLinearDepth <= spanExitLinearDepth + s_ShaderCsgIntervalOverlapEpsilon;
 }
@@ -105,7 +105,7 @@ void NwbCsgIntervalCombineAppendUnionFromPeel(
 ){
     const NwbCsgIntervalPeelEntry firstEntry = peelEntries[firstInterval];
     const NwbCsgIntervalPeelEntry lastEntry = peelEntries[lastInterval];
-    const b8 backCapVisible = NwbCsgIntervalCombineBackCapVisible(spanEnterLinearDepth, spanExitLinearDepth, lastEntry.backLinearDepth, lastEntry.backCapNormal);
+    const b8 backCapVisible = NwbCsgIntervalCombineBackCapVisible(spanEnterLinearDepth, spanExitLinearDepth, lastEntry.backLinearDepth, lastEntry.packedBackCapNormal);
 
     NwbCsgRemovedIntervalCandidate entry;
     if(backCapVisible)
@@ -197,13 +197,14 @@ void NwbCsgIntervalCombineStoreEntry(
     const NwbCsgIntervalPeelEntry lastEntry = peelEntries[lastInterval];
     const f32 removedEnterLinearDepth = Max(spanEnterLinearDepth, firstEntry.frontLinearDepth);
     const f32 removedExitLinearDepth = Min(spanExitLinearDepth, lastEntry.backLinearDepth);
-    const f16x4 capNormal = lastEntry.backCapNormal;
-    const b8 backCapVisible = NwbCsgIntervalCombineBackCapVisible(spanEnterLinearDepth, spanExitLinearDepth, lastEntry.backLinearDepth, capNormal);
+    const u32x2u packedCapNormal = lastEntry.packedBackCapNormal;
+    const b8 backCapVisible = NwbCsgIntervalCombineBackCapVisible(spanEnterLinearDepth, spanExitLinearDepth, lastEntry.backLinearDepth, packedCapNormal);
     u32 entryFlags = 0u;
     if(backCapVisible){
         entryFlags = s_ShaderCsgRemovedIntervalBackCapVisibleFlag;
         inOutFlags |= s_ShaderCsgRemovedIntervalAnyBackCapVisibleFlag;
-        removedIntervalCapNormalTex.storeUniform(texel, f32x4(cast<f32>(capNormal.x), cast<f32>(capNormal.y), cast<f32>(capNormal.z), cast<f32>(capNormal.w)));
+        const VectorSingle capNormal = NwbUnpackHalf4(packedCapNormal);
+        removedIntervalCapNormalTex.storeUniform(texel, f32x4(capNormal.x, capNormal.y, capNormal.z, capNormal.w));
     }
 
     removedIntervalDepthTex.storeUniform(texel, f32x4(0.0f, lastEntry.backDepth, removedEnterLinearDepth, removedExitLinearDepth));
@@ -529,7 +530,13 @@ class CsgIntervalCombineFastPipeline{
                                 u32 outCount = 0u;
                                 u32 activeHitCount = 0u;
                                 u32 hitCutterIndex = 0u;
-                                VectorSingle analyticInterval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+                                f32 hitCutterBackT = 0.0f;
+                                f32 hitBackT = 0.0f;
+                                f32 entryFrontLinear = 0.0f;
+                                f32 entryBackLinear = 0.0f;
+                                const VectorSingle rb3 = VectorSingle(rayBegin.xyz, 0.0f);
+                                const VectorSingle rv3 = VectorSingle(rayVector.xyz, 0.0f);
+                                const VectorSingle camPos3 = VectorSingle(cameraPosition.xyz, 0.0f);
                                 const GpuBuffer<NwbCsgCutter> cutters = NwbCsgCutters(csgContextHeapSlot);
                                 [loop] for(u32 ci = 0u; ci < receiverRange.rangeInfo.y; ++ci){
                                     const u32 cutterIdx = receiverRange.rangeInfo.x + ci;
@@ -545,29 +552,32 @@ class CsgIntervalCombineFastPipeline{
                                         break;
                                     }
                                     if(candInterval.y > candInterval.x && Max(beginT, candInterval.x) < Min(endT, candInterval.y)){
+                                        const f32 candFrontT = Max(beginT, candInterval.x);
+                                        const f32 candBackT = Min(endT, candInterval.y);
+                                        const f32 candFrontLinRaw = Length((rb3 + rv3 * candFrontT - camPos3).xyz);
+                                        const f32 candBackLinRaw = Length((rb3 + rv3 * candBackT - camPos3).xyz);
+                                        const f32 candFrontLin = Min(candFrontLinRaw, candBackLinRaw);
+                                        const f32 candBackLin = Max(candFrontLinRaw, candBackLinRaw);
+                                        const b8 overlaps0 = Min(spanD1, candBackLin) > Max(spanD0, candFrontLin) + s_ShaderCsgIntervalOverlapEpsilon;
+                                        const b8 overlaps1 = spanCount == 2u && Min(spanD3, candBackLin) > Max(spanD2, candFrontLin) + s_ShaderCsgIntervalOverlapEpsilon;
+                                        if(!overlaps0 && !overlaps1)
+                                            continue;
                                         if(activeHitCount != 0u){
                                             needOverflow = true;
                                             break;
                                         }
                                         hitCutterIndex = cutterIdx;
-                                        analyticInterval = candInterval;
+                                        hitCutterBackT = candInterval.y;
+                                        hitBackT = candBackT;
+                                        entryFrontLinear = candFrontLin;
+                                        entryBackLinear = candBackLin;
                                         activeHitCount = 1u;
                                     }
                                 }
                                 if(!needOverflow){
                                     if(activeHitCount == 1u){
-                                        const f32 frontT = Max(beginT, analyticInterval.x);
-                                        const f32 cutterBackT = analyticInterval.y;
-                                        const f32 backT = Min(endT, cutterBackT);
-                                        if(backT > frontT && NwbCsgIntervalPeelLayerCount(push) > 0u && NwbCsgPackIntervalId(r0) != 0u){
-                                            const VectorSingle rb3 = VectorSingle(rayBegin.xyz, 0.0f);
-                                            const VectorSingle rv3 = VectorSingle(rayVector.xyz, 0.0f);
-                                            const VectorSingle camPos3 = VectorSingle(cameraPosition.xyz, 0.0f);
-                                            const f32 frontLinRaw = Length((rb3 + rv3 * frontT - camPos3).xyz);
-                                            const f32 backLinRaw = Length((rb3 + rv3 * backT - camPos3).xyz);
-                                            const f32 entryFrontLinear = Min(frontLinRaw, backLinRaw);
-                                            const f32 entryBackLinear = Max(frontLinRaw, backLinRaw);
-                                            const b8 hasBackCap = cutterBackT < endT;
+                                        if(NwbCsgIntervalPeelLayerCount(push) > 0u && NwbCsgPackIntervalId(r0) != 0u){
+                                            const b8 hasBackCap = hitCutterBackT < endT;
                                             const f32 remEnter0 = Max(spanD0, entryFrontLinear);
                                             const f32 remExit0 = Min(spanD1, entryBackLinear);
                                             const b8 valid0 = remExit0 > remEnter0 + s_ShaderCsgIntervalOverlapEpsilon;
@@ -642,7 +652,7 @@ class CsgIntervalCombineFastPipeline{
                                                 if(anyBackCap){
                                                     countFlags |= s_ShaderCsgRemovedIntervalAnyBackCapVisibleFlag;
                                                     const MatrixSingle worldToClip = MatrixSingle(NwbHeapMeshViewBuffer(push.meshView.slot).worldToClip);
-                                                    const VectorSingle backWorldPosition = rb3 + rv3 * backT;
+                                                    const VectorSingle backWorldPosition = rb3 + rv3 * hitBackT;
                                                     storedBackDepth = Saturate(NwbCsgWorldToDepth(worldToClip, backWorldPosition));
                                                     VectorSingle flippedNormal = VectorSingle(0.0f);
                                                     const NwbCsgCutter hitCutter = cutters.loadUniform(hitCutterIndex);

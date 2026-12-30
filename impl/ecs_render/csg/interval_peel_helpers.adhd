@@ -18,11 +18,10 @@
 
 
 class NwbCsgIntervalPeelEntry{
-    public f32 frontDepth = 0.0f;
     public f32 backDepth = 0.0f;
     public f32 frontLinearDepth = 0.0f;
     public f32 backLinearDepth = 0.0f;
-    public f16x4 backCapNormal = f16x4(0.0h);
+    public u32x2u packedBackCapNormal = u32x2u(0u);
     public u32 id = 0u;
 }
 
@@ -75,11 +74,10 @@ u32 NwbCsgPackIntervalId(const u32 receiverIndex){
 
 NwbCsgIntervalPeelEntry NwbCsgInvalidIntervalPeelEntry(){
     NwbCsgIntervalPeelEntry entry;
-    entry.frontDepth = s_ShaderCsgInvalidDistance;
     entry.backDepth = s_ShaderCsgInvalidDistance;
     entry.frontLinearDepth = s_ShaderCsgInvalidDistance;
     entry.backLinearDepth = s_ShaderCsgInvalidDistance;
-    entry.backCapNormal = f16x4(0.0h);
+    entry.packedBackCapNormal = u32x2u(0u);
     entry.id = 0u;
     return entry;
 }
@@ -119,16 +117,13 @@ b8 NwbCsgBuildIntervalPeelEntry<const b8 builtInOnly>(
     const VectorSingle rv3 = VectorSingle(rayVector.xyz, 0.0f);
     const VectorSingle frontWorldPosition = rb3 + rv3 * frontT;
     const VectorSingle backWorldPosition = rb3 + rv3 * backT;
-    const f32 frontDepth = Saturate(NwbCsgWorldToDepth(worldToClip, frontWorldPosition));
-    const f32 backDepth = Saturate(NwbCsgWorldToDepth(worldToClip, backWorldPosition));
     const VectorSingle camPos3 = VectorSingle(cameraPosition.xyz, 0.0f);
     const f32 frontLinearDepth = Length((frontWorldPosition - camPos3).xyz);
     const f32 backLinearDepth = Length((backWorldPosition - camPos3).xyz);
-    outEntry.frontDepth = Min(frontDepth, backDepth);
-    outEntry.backDepth = Max(frontDepth, backDepth);
     outEntry.frontLinearDepth = Min(frontLinearDepth, backLinearDepth);
     outEntry.backLinearDepth = Max(frontLinearDepth, backLinearDepth);
     if(hasBackCap){
+        outEntry.backDepth = Saturate(NwbCsgWorldToDepth(worldToClip, backWorldPosition));
         VectorSingle flippedNormal = VectorSingle(0.0f);
         if(builtInOnly){
             if(!NwbCsgBuiltInCutterCapNormal(cutter, backWorldPosition, flippedNormal))
@@ -142,10 +137,11 @@ b8 NwbCsgBuildIntervalPeelEntry<const b8 builtInOnly>(
             flippedNormal = -viewFacingFallback;
 #endif
         }
-        outEntry.backCapNormal = f16x4(cast<f16>(flippedNormal.x), cast<f16>(flippedNormal.y), cast<f16>(flippedNormal.z), 1.0h);
+        outEntry.packedBackCapNormal = NwbPackHalf4(VectorSingle(flippedNormal.x, flippedNormal.y, flippedNormal.z, 1.0f));
     }
     else{
-        outEntry.backCapNormal = f16x4(0.0h);
+        outEntry.backDepth = 0.0f;
+        outEntry.packedBackCapNormal = u32x2u(0u);
     }
     outEntry.id = NwbCsgPackIntervalId(receiverIndex);
     return outEntry.backLinearDepth >= outEntry.frontLinearDepth && outEntry.id != 0u;
@@ -155,18 +151,15 @@ void NwbCsgInsertIntervalPeelEntry(mut Array<NwbCsgIntervalPeelEntry, s_ShaderCs
     if(candidate.id == 0u)
         return;
 
-    [unroll] for(u32 layerIndex = 0u; layerIndex < s_ShaderCsgPeelLayerCount; ++layerIndex){
-        if(candidate.frontLinearDepth >= entries[layerIndex].frontLinearDepth)
-            continue;
-
-        NwbCsgIntervalPeelEntry displaced = entries[layerIndex];
-        entries[layerIndex] = candidate;
-        [unroll] for(u32 shiftIndex = layerIndex + 1u; shiftIndex < s_ShaderCsgPeelLayerCount; ++shiftIndex){
-            const NwbCsgIntervalPeelEntry next = entries[shiftIndex];
-            entries[shiftIndex] = displaced;
-            displaced = next;
+    b8 inserted = false;
+    NwbCsgIntervalPeelEntry carry = candidate;
+    [force_unroll] for(u32 layerIndex = 0u; layerIndex < s_ShaderCsgPeelLayerCount; ++layerIndex){
+        if(inserted || candidate.frontLinearDepth < entries[layerIndex].frontLinearDepth){
+            inserted = true;
+            const NwbCsgIntervalPeelEntry next = entries[layerIndex];
+            entries[layerIndex] = carry;
+            carry = next;
         }
-        return;
     }
 }
 

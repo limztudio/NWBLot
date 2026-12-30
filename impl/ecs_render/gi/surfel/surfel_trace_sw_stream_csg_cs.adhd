@@ -10,6 +10,7 @@
 #define NWB_CSG_BUILTIN_ANALYTIC_ONLY 1
 #define NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS 1
 #define NWB_CSG_STREAM_SEEN_CAPACITY 8u
+#define NWB_CSG_FAST_POINT_CUT_CHECK 1
 
 #include "impl/ecs_render/gi/gi_sw_trace.adhd"
 #include "surfel_trace_common.adhd"
@@ -65,6 +66,7 @@ class SurfelTraceSwStreamCsgPipeline{
     }
 }
 
+#undef NWB_CSG_FAST_POINT_CUT_CHECK
 #undef NWB_CSG_STREAM_SEEN_CAPACITY
 #undef NWB_CSG_RAY_FINALIZED_LOCAL_BOUNDS
 #undef NWB_CSG_BUILTIN_ANALYTIC_ONLY

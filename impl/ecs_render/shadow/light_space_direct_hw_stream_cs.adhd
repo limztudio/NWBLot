@@ -52,6 +52,130 @@ b8 NwbLightSpaceHwTrackCut8(
     return true;
 }
 
+u32 NwbLightSpaceHwTryOpaqueOccludedStreamPreloaded(
+    const GpuAccelStruct tlas,
+    const u32 contextSlot,
+    const u32 materialSlot,
+    const u32 instanceIndex,
+    const u32x4u range,
+    const NwbCsgRayInstance instance,
+    const NwbBvhNode root,
+    const VectorSingle origin,
+    const VectorSingle direction,
+    const f32 minimum,
+    const f32 maximum,
+    mut RayQuery<RAY_FLAG_NONE> sharedQuery
+){
+    const VectorSingle localOrigin = NwbCsgRayTransformPoint(instance, origin);
+    if(NwbCsgRayValidateReceiverOrigin(localOrigin, root) != 0u)
+        return 2u;
+
+    f32x2u segment = f32x2u(0.0f);
+    NwbCsgRayTwoCuts cuts;
+    const u32 cutStatus = NwbCsgRayLoadTwoAnalyticCutsFromHeader(contextSlot, g_NwbHwFastCsgHeader, range, instance, root, origin, direction, minimum, maximum, segment, cuts);
+    if(cutStatus == 0u || cutStatus == 3u)
+        return 0u;
+    if(cutStatus == 2u)
+        return 2u;
+
+    const VectorSingle boxMin = VectorSingle(root.aabbMin, 0.0f);
+    const VectorSingle boxMax = VectorSingle(root.aabbMax, 0.0f);
+    const b8 outsideRoot = Any(localOrigin.xyz < boxMin.xyz) || Any(localOrigin.xyz > boxMax.xyz);
+    if(outsideRoot && minimum <= segment.x && cuts.cutCount >= 1u){
+        const f32 covMin = Max(minimum, segment.x);
+        const f32 covMax = Min(maximum, segment.y);
+        const f32 cutCovEps = s_ShaderCsgBoundsEpsilon + 2.0f * s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Max(Abs(covMin), Abs(covMax)), s_CsgRayDistanceMagnitudeMin);
+        if(cuts.cut0.x <= covMin - cutCovEps && cuts.cut0.y >= covMax + cutCovEps)
+            return 0u;
+    }
+
+    u32 csgMask = s_ShaderRtCsgOpaqueInstanceMask;
+    if((range.z & s_ShaderCsgRayReceiverTransparent) != 0u)
+        csgMask = s_ShaderRtCsgTransparentInstanceMask;
+    const b8 allClosed = (range.z & s_ShaderCsgRayReceiverAllClosed) != 0u;
+    const b8 noCutsFast = cuts.cutCount == 0u && outsideRoot && minimum <= segment.x;
+    b8 checkTotalWinding = outsideRoot;
+    f32 finalizeMin = minimum;
+
+    RayDesc ray;
+    ray.Origin = VectorSingle(origin.xyz, 0.0f).xyz;
+    ray.Direction = VectorSingle(direction.xyz, 0.0f).xyz;
+    ray.TMin = segment.x;
+    ray.TMax = segment.y;
+    if(!outsideRoot || minimum > segment.x){
+        const f32 minTieMargin = s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(minimum), s_CsgRayDistanceMagnitudeMin);
+        ray.TMin = Max(segment.x, Max(0.0f, minimum - minTieMargin));
+        if(minimum > segment.x)
+            checkTotalWinding = false;
+    }
+    if(cuts.cutCount >= 1u){
+        const f32 startRef = Max(minimum, segment.x);
+        const f32 startTieMargin = s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(startRef), s_CsgRayDistanceMagnitudeMin);
+        if((outsideRoot || cuts.cut0.x < minimum - startTieMargin) && cuts.cut0.x < startRef - startTieMargin && startRef < cuts.cut0.y){
+            const f32 cutFarTieMargin = s_CsgRayRoundoffEpsilonScale * s_FloatEpsilon * Max(Abs(cuts.cut0.y), s_CsgRayDistanceMagnitudeMin);
+            ray.TMin = Max(ray.TMin, Max(0.0f, cuts.cut0.y - cutFarTieMargin));
+            checkTotalWinding = false;
+            finalizeMin = Max(minimum, cuts.cut0.x);
+            if(ray.TMin >= ray.TMax)
+                return 0u;
+        }
+    }
+    if(noCutsFast){
+        ray.TMin = Max(minimum, segment.x);
+        ray.TMax = Min(maximum, segment.y);
+        if(ray.TMax <= ray.TMin)
+            return 0u;
+    }
+    sharedQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, csgMask, ray);
+
+    NwbCsgRayStreamingState state;
+    state.bestTriT = maximum;
+    while(sharedQuery.Proceed()){
+        if(sharedQuery.CandidateType() != CANDIDATE_NON_OPAQUE_TRIANGLE || sharedQuery.CandidateInstanceID() != instanceIndex)
+            continue;
+        const f32 t = sharedQuery.CandidateTriangleRayT();
+        if(t <= 0.0f)
+            continue;
+        u32 dummyInterval = 0u;
+        if(t > minimum && t < maximum && NwbCsgRayStreamingIsUncut(t, cuts, dummyInterval) && !NwbCsgRayStreamingNearCutBoundary(t, cuts)){
+            sharedQuery.Abort();
+            return 1u;
+        }
+        if(noCutsFast)
+            continue;
+        if(t > minimum && t < maximum && NwbCsgRayStreamingNearCutBoundary(t, cuts)){
+            sharedQuery.Abort();
+            return 2u;
+        }
+        const u32 prim = sharedQuery.CandidatePrimitiveIndex();
+        if(!allClosed && !NwbCsgRayPrimitiveClosed(contextSlot, range.w, prim))
+            continue;
+        i32 windingDelta = -1;
+        if(sharedQuery.CandidateTriangleFrontFace())
+            windingDelta = 1;
+        if(!NwbCsgRayStreamingConsumeCrossing(materialSlot, instanceIndex, t, prim, sharedQuery.CandidateTriangleBarycentrics(), windingDelta, finalizeMin, maximum, cuts, false, false, state)){
+            sharedQuery.Abort();
+            return 2u;
+        }
+    }
+
+    if(noCutsFast)
+        return 0u;
+    if(!NwbCsgRayResolvePendingTie(materialSlot, instanceIndex, finalizeMin, cuts, false, state))
+        return 2u;
+    if(checkTotalWinding && (state.packedWindings0 & 0xffu) != 0x40u)
+        return 2u;
+    if((state.stateFlags & (s_CsgStreamFlagNearCut0Near | s_CsgStreamFlagNearCut0Far)) != 0u)
+        return 2u;
+#if !NWB_CSG_STREAM_SINGLE_CUTTER
+    if((state.stateFlags & (s_CsgStreamFlagNearCut1Near | s_CsgStreamFlagNearCut1Far)) != 0u)
+        return 2u;
+#endif
+    if(NwbCsgRayStreamingOpaqueAnyCapOrStartSolid(state, cuts, segment, finalizeMin, maximum))
+        return 1u;
+    return 0u;
+}
+
 u32 NwbLightSpaceHwDirectStreamTraceRay(
     const u32 contextSlot,
     const u32 materialSlot,
@@ -73,36 +197,69 @@ u32 NwbLightSpaceHwDirectStreamTraceRay(
         const u32 opaqueActiveCount = g_NwbHwFastOpaqueActiveCount;
         if(opaqueActiveCount == 0u)
             return 0u;
+        u32 candMask = 0xffffffffu;
+        if(opaqueActiveCount < 32u)
+            candMask = (1u << opaqueActiveCount) - 1u;
+        const u32 activeCnt = g_NwbHwFastCsgHeader.activeReceiverCount;
+        if(candMask != 0u && activeCnt <= s_CsgReceiverMaskBits && (g_NwbHwFastCsgHeader.headerFlags & s_ShaderCsgRayHeaderReceiverMasksValid) != 0u){
+            const VectorSingle p0 = o3 + d3 * minimum;
+            const VectorSingle p1 = o3 + d3 * maximum;
+            if(IsFinite(p0) && IsFinite(p1)){
+                const u32 xb0 = NwbCsgReceiverBin(Min(p0.x, p1.x), g_NwbHwFastCsgHeader.globalReceiverMinX, g_NwbHwFastCsgHeader.globalReceiverMaxX, activeCnt);
+                const u32 xb1 = NwbCsgReceiverBin(Max(p0.x, p1.x), g_NwbHwFastCsgHeader.globalReceiverMinX, g_NwbHwFastCsgHeader.globalReceiverMaxX, activeCnt);
+                const u32 zb0 = NwbCsgReceiverBin(Min(p0.z, p1.z), g_NwbHwFastCsgHeader.globalReceiverMinZ, g_NwbHwFastCsgHeader.globalReceiverMaxZ, activeCnt);
+                const u32 zb1 = NwbCsgReceiverBin(Max(p0.z, p1.z), g_NwbHwFastCsgHeader.globalReceiverMinZ, g_NwbHwFastCsgHeader.globalReceiverMaxZ, activeCnt);
+                if(xb1 - xb0 <= 5u){
+                    u32 segXMask = 0u;
+                    [loop] for(u32 bx = xb0; bx <= xb1; ++bx){
+                        if(bx < opaqueActiveCount)
+                            segXMask |= AsUInt(g_NwbHwFastReceiverMin[bx].w);
+                        else
+                            segXMask |= NwbCsgRayLoadU32(contextSlot, g_NwbHwFastCsgHeader.activeReceiverWorldBoundsByteOffset + bx * s_ShaderCsgRayActiveReceiverBoundsBytes + s_CsgReceiverXMaskOffset);
+                    }
+                    candMask &= segXMask;
+                }
+                if(zb1 - zb0 <= 5u){
+                    u32 segZMask = 0u;
+                    [loop] for(u32 bz = zb0; bz <= zb1; ++bz){
+                        if(bz < opaqueActiveCount)
+                            segZMask |= AsUInt(g_NwbHwFastReceiverMax[bz].w);
+                        else
+                            segZMask |= NwbCsgRayLoadU32(contextSlot, g_NwbHwFastCsgHeader.activeReceiverWorldBoundsByteOffset + bz * s_ShaderCsgRayActiveReceiverBoundsBytes + s_CsgReceiverZMaskOffset);
+                    }
+                    candMask &= segZMask;
+                }
+            }
+        }
+        if(candMask == 0u)
+            return 0u;
+
         const VectorSingle invDir3 = VectorSingle(NwbBvhSafeInvDir(d3).xyz, 0.0f);
         const f32 aabbPad = 1.0e-4f;
         const VectorSingle minBias3 = (VectorSingle(-aabbPad, -aabbPad, -aabbPad, 0.0f) - o3) * invDir3;
         const VectorSingle maxBias3 = (VectorSingle(aabbPad, aabbPad, aabbPad, 0.0f) - o3) * invDir3;
-        u32 candMask = 0u;
-        [loop] for(u32 ci = 0u; ci < opaqueActiveCount; ++ci){
-            const VectorSingle rMin = VectorSingle(g_NwbHwFastReceiverMin[ci]);
-            const VectorSingle rMax = VectorSingle(g_NwbHwFastReceiverMax[ci]);
+        RayQuery<RAY_FLAG_NONE> csgQuery;
+        b8 anyAmbiguous = false;
+        [loop] while(candMask != 0u){
+            const u32 curAi = cast<u32>(CountTrailingZeros(candMask));
+            candMask &= candMask - 1u;
+            const VectorSingle rMin = VectorSingle(g_NwbHwFastReceiverMin[curAi]);
+            const VectorSingle rMax = VectorSingle(g_NwbHwFastReceiverMax[curAi]);
             const VectorSingle t0 = Fma(VectorSingle(rMin.xyz, 0.0f), invDir3, minBias3);
             const VectorSingle t1 = Fma(VectorSingle(rMax.xyz, 0.0f), invDir3, maxBias3);
             const VectorSingle tSmall = Min(t0, t1);
             const VectorSingle tLarge = Max(t0, t1);
             const f32 tEntry = Max(Max(tSmall.x, tSmall.y), Max(tSmall.z, minimum));
             const f32 tExit = Min(Min(tLarge.x, tLarge.y), Min(tLarge.z, maximum));
-            if(tEntry <= tExit)
-                candMask |= (1u << ci);
-        }
-        if(candMask == 0u)
-            return 0u;
-
-        RayQuery<RAY_FLAG_NONE> csgQuery;
-        b8 anyAmbiguous = false;
-        [loop] while(candMask != 0u){
-            const u32 curAi = cast<u32>(CountTrailingZeros(candMask));
-            candMask &= candMask - 1u;
+            if(tEntry > tExit)
+                continue;
             const u32 testInst = g_NwbHwFastReceiverInst[curAi];
             const NwbCsgRayInstance testRec = NwbCsgRayLoadInstanceFromHeader(contextSlot, g_NwbHwFastCsgHeader, testInst);
-            if(!NwbCsgRayBoundsIntersect(testRec, NwbCsgRayReceiverRoot(testRec), o3, d3, minimum, maximum))
+            const NwbBvhNode testRoot = NwbCsgRayReceiverRoot(testRec);
+            if(!NwbCsgRayBoundsIntersect(testRec, testRoot, o3, d3, minimum, maximum))
                 continue;
-            const u32 st = NwbCsgRayTryOpaqueOccludedStreamingHwFromHeader(tlas, contextSlot, g_NwbHwFastCsgHeader, materialSlot, testInst, o3, d3, minimum, maximum, csgQuery);
+            const u32x4u testRange = NwbCsgRayReceiverRangeFromHeader(contextSlot, g_NwbHwFastCsgHeader, testInst);
+            const u32 st = NwbLightSpaceHwTryOpaqueOccludedStreamPreloaded(tlas, contextSlot, materialSlot, testInst, testRange, testRec, testRoot, o3, d3, minimum, maximum, csgQuery);
             if(st == 1u)
                 return 1u;
             if(st == 2u)

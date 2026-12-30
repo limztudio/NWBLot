@@ -3,52 +3,52 @@
 
 
 [cpp_name("::SdfTests::Box")]
-extern VectorSingle SdfBox(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle SdfBox(const VectorSingle position, const VectorSingle halfExtents);
 
 [cpp_name("::SdfTests::BoxNormal")]
-extern VectorSingle SdfBoxNormal(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const auto a3);
+extern VectorSingle SdfBoxNormal(const VectorSingle position, const VectorSingle halfExtents, const VectorSingle fallback, const auto minLengthSquared);
 
 [cpp_name("::SdfTests::CapsuleY")]
-extern VectorSingle SdfCapsuleY(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle SdfCapsuleY(const VectorSingle position, const VectorSingle radiusHalfHeight);
 
 [cpp_name("::SdfTests::CapsuleYNormal")]
-extern VectorSingle SdfCapsuleYNormal(const VectorSingle a0, const VectorSingle a1, const auto a2);
+extern VectorSingle SdfCapsuleYNormal(const VectorSingle position, const VectorSingle radiusHalfHeight, const auto minLengthSquared);
 
 [cpp_name("::SdfDoubleTests::Box")]
-extern VectorDouble SdfDoubleBox(const VectorDouble a0, const VectorDouble a1);
+extern VectorDouble SdfDoubleBox(const VectorDouble position, const VectorDouble halfExtents);
 
 [cpp_name("::SdfDoubleTests::BoxNormal")]
-extern VectorDouble SdfDoubleBoxNormal(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const auto a3);
+extern VectorDouble SdfDoubleBoxNormal(const VectorDouble position, const VectorDouble halfExtents, const VectorDouble fallback, const auto minLengthSquared);
 
 [cpp_name("::SdfDoubleTests::CapsuleY")]
-extern VectorDouble SdfDoubleCapsuleY(const VectorDouble a0, const VectorDouble a1);
+extern VectorDouble SdfDoubleCapsuleY(const VectorDouble position, const VectorDouble radiusHalfHeight);
 
 [cpp_name("::SdfDoubleTests::CapsuleYNormal")]
-extern VectorDouble SdfDoubleCapsuleYNormal(const VectorDouble a0, const VectorDouble a1, const auto a2);
+extern VectorDouble SdfDoubleCapsuleYNormal(const VectorDouble position, const VectorDouble radiusHalfHeight, const auto minLengthSquared);
 
 [cpp_name("::SdfDoubleTests::Plane")]
-extern VectorDouble SdfDoublePlane(const VectorDouble a0, const VectorDouble a1);
+extern VectorDouble SdfDoublePlane(const VectorDouble position, const VectorDouble normalDistance);
 
 [cpp_name("::SdfDoubleTests::PlaneNormal")]
-extern VectorDouble SdfDoublePlaneNormal(const VectorDouble a0, const VectorDouble a1, const auto a2);
+extern VectorDouble SdfDoublePlaneNormal(const VectorDouble normalDistance, const VectorDouble fallback, const auto minLengthSquared);
 
 [cpp_name("::SdfDoubleTests::Sphere")]
-extern VectorDouble SdfDoubleSphere(const VectorDouble a0, const VectorDouble a1);
+extern VectorDouble SdfDoubleSphere(const VectorDouble position, const VectorDouble radius);
 
 [cpp_name("::SdfDoubleTests::SphereNormal")]
-extern VectorDouble SdfDoubleSphereNormal(const VectorDouble a0, const VectorDouble a1, const auto a2);
+extern VectorDouble SdfDoubleSphereNormal(const VectorDouble position, const VectorDouble fallback, const auto minLengthSquared);
 
 [cpp_name("::SdfTests::Plane")]
-extern VectorSingle SdfPlane(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle SdfPlane(const VectorSingle position, const VectorSingle normalDistance);
 
 [cpp_name("::SdfTests::PlaneNormal")]
-extern VectorSingle SdfPlaneNormal(const VectorSingle a0, const VectorSingle a1, const auto a2);
+extern VectorSingle SdfPlaneNormal(const VectorSingle normalDistance, const VectorSingle fallback, const auto minLengthSquared);
 
 [cpp_name("::SdfTests::Sphere")]
-extern VectorSingle SdfSphere(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle SdfSphere(const VectorSingle position, const VectorSingle radius);
 
 [cpp_name("::SdfTests::SphereNormal")]
-extern VectorSingle SdfSphereNormal(const VectorSingle a0, const VectorSingle a1, const auto a2);
+extern VectorSingle SdfSphereNormal(const VectorSingle position, const VectorSingle fallback, const auto minLengthSquared);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

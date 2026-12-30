@@ -25,13 +25,13 @@ extern class AtomicFlag{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern void AtomicSignalFence(const auto a0);
+extern void AtomicSignalFence(const auto order);
 
-extern void AtomicThreadFence(const auto a0);
+extern void AtomicThreadFence(const auto order);
 
-extern u64 DecrementAtomicOrTerminate(mut auto a0);
+extern u64 DecrementAtomicOrTerminate(mut auto value);
 
-extern void UpdateAtomicMaxRelaxed(mut auto a0, const auto a1);
+extern void UpdateAtomicMaxRelaxed(mut auto maximum, const auto value);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

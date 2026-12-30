@@ -13,9 +13,9 @@ extern class IntegerRectBounds{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern void AppendIntegerRectRemainder(const auto a0, const auto a1, mut auto a2);
+extern void AppendIntegerRectRemainder(const auto outer, const auto cut, mut auto outRanges);
 
-extern Expected<IntegerRectBounds> IntersectIntegerRectBounds(const auto a0, const auto a1);
+extern Expected<IntegerRectBounds> IntersectIntegerRectBounds(const auto lhs, const auto rhs);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

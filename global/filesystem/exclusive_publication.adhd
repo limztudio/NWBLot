@@ -16,7 +16,7 @@ extern FilePublicationResult PublishNewFileDurable(const auto destination, const
 
 extern FilePublicationResult PublishNewTextFileDurable(const Path destination, const StringView text);
 
-extern Expected<b8, ErrorCode> PublishUniqueFileIfAbsentOrIdentical(const Path a0, const Span<u8> a1);
+extern Expected<b8, ErrorCode> PublishUniqueFileIfAbsentOrIdentical(const Path destination, const Span<u8> bytes);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

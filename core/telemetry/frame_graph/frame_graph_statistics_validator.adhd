@@ -33,25 +33,25 @@ extern class FrameGraphStatisticsValidator;
 
 
 [cpp_name("::NWB::Core::Telemetry::FrameGraphStatisticsValidator::AccumulatePacketSubmissionStatistics")]
-extern b8 FrameGraphStatisticsValidatorAccumulatePacketSubmissionStatistics(const auto a0, const auto a1, mut auto a2);
+extern b8 FrameGraphStatisticsValidatorAccumulatePacketSubmissionStatistics(const auto statistics, const auto ownerStatistics, mut auto total);
 
 [cpp_name("::NWB::Core::Telemetry::FrameGraphStatisticsValidator::AccumulatePhysicalQueueRuntimeStatistics")]
-extern b8 FrameGraphStatisticsValidatorAccumulatePhysicalQueueRuntimeStatistics(const auto a0, const auto a1, mut auto a2);
+extern b8 FrameGraphStatisticsValidatorAccumulatePhysicalQueueRuntimeStatistics(const auto statistics, const auto ownerStatistics, mut auto total);
 
 [cpp_name("::NWB::Core::Telemetry::FrameGraphStatisticsValidator::PacketSubmissionDurationSumsMatch")]
-extern b8 FrameGraphStatisticsValidatorPacketSubmissionDurationSumsMatch(const auto a0, const auto a1, const isize a2);
+extern b8 FrameGraphStatisticsValidatorPacketSubmissionDurationSumsMatch(const auto lhs, const auto rhs, const isize submissionCount);
 
 [cpp_name("::NWB::Core::Telemetry::FrameGraphStatisticsValidator::PacketSubmissionStatisticsRecordLess")]
-extern b8 FrameGraphStatisticsValidatorPacketSubmissionStatisticsRecordLess(const auto a0, const auto a1);
+extern b8 FrameGraphStatisticsValidatorPacketSubmissionStatisticsRecordLess(const auto lhs, const auto rhs);
 
 [cpp_name("::NWB::Core::Telemetry::FrameGraphStatisticsValidator::PhysicalQueueRuntimeStatisticsRecordLess")]
-extern b8 FrameGraphStatisticsValidatorPhysicalQueueRuntimeStatisticsRecordLess(const auto a0, const auto a1);
+extern b8 FrameGraphStatisticsValidatorPhysicalQueueRuntimeStatisticsRecordLess(const auto lhs, const auto rhs);
 
 [cpp_name("::NWB::Core::Telemetry::FrameGraphStatisticsValidator::ValidatePacketSubmissionStatisticsOwner")]
-extern b8 FrameGraphStatisticsValidatorValidatePacketSubmissionStatisticsOwner(const auto a0, const auto a1);
+extern b8 FrameGraphStatisticsValidatorValidatePacketSubmissionStatisticsOwner(const auto statistics, const auto ownerStatistics);
 
 [cpp_name("::NWB::Core::Telemetry::FrameGraphStatisticsValidator::ValidatePhysicalQueueRuntimeStatisticsOwner")]
-extern b8 FrameGraphStatisticsValidatorValidatePhysicalQueueRuntimeStatisticsOwner(const auto a0, const isize a1, const auto a2, const auto a3);
+extern b8 FrameGraphStatisticsValidatorValidatePhysicalQueueRuntimeStatisticsOwner(const auto record, const isize nodeCount, const auto ownerKind, const auto ownerStatistics);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

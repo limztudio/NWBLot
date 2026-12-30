@@ -3,76 +3,76 @@
 
 
 [cpp_name("::NWB::Core::Metascript::Adhd::MapSimdAssignToBinaryOp")]
-extern MetascriptTokenType MapSimdAssignToBinaryOp(const MetascriptTokenType a0);
+extern MetascriptTokenType MapSimdAssignToBinaryOp(const MetascriptTokenType op);
 
 [cpp_name("::NWB::Core::Metascript::Adhd::SimdBinaryScalarOpSymbol")]
-extern StringView SimdBinaryScalarOpSymbol(const MetascriptTokenType a0);
+extern StringView SimdBinaryScalarOpSymbol(const MetascriptTokenType binaryOp);
 
 [cpp_name("::NWB::Core::Metascript::Adhd::IsSimdIntLaneFallbackBinaryOp")]
-extern b8 IsSimdIntLaneFallbackBinaryOp(const MetascriptTokenType a0);
+extern b8 IsSimdIntLaneFallbackBinaryOp(const MetascriptTokenType binaryOp);
 
 [cpp_name("::NWB::Core::Metascript::Adhd::MapSimdBitwiseBinaryIntrinsic")]
-extern StringView MapSimdBitwiseBinaryIntrinsic(const MetascriptTokenType a0, const b8 a1);
+extern StringView MapSimdBitwiseBinaryIntrinsic(const MetascriptTokenType binaryOp, const b8 isDouble);
 
 [cpp_name("::NWB::Core::Metascript::Adhd::IsRegisterPromotableSimdType")]
-extern b8 IsRegisterPromotableSimdType(const StringView a0);
+extern b8 IsRegisterPromotableSimdType(const StringView simdType);
 
 [cpp_name("::NWB::Core::Metascript::Adhd::IsDoubleSimdType")]
-extern b8 IsDoubleSimdType(const StringView a0);
+extern b8 IsDoubleSimdType(const StringView simdType);
 
 [cpp_name("::NWB::Core::Metascript::Adhd::IsIntSimdType")]
-extern b8 IsIntSimdType(const StringView a0);
+extern b8 IsIntSimdType(const StringView simdType);
 
 [cpp_name("::NWB::Core::Metascript::Adhd::IsSignedIntSimdType")]
-extern b8 IsSignedIntSimdType(const StringView a0);
+extern b8 IsSignedIntSimdType(const StringView simdType);
 
 [cpp_name("::NWB::Core::Metascript::Adhd::IntSimdLaneType")]
-extern StringView IntSimdLaneType(const StringView a0);
+extern StringView IntSimdLaneType(const StringView simdType);
 
 [cpp_name("::NWB::Core::Metascript::Adhd::IntSimdRawWordType")]
-extern StringView IntSimdRawWordType(const b8 a0);
+extern StringView IntSimdRawWordType(const b8 isDouble);
 
 [cpp_name("::NWB::Core::Metascript::Adhd::SimdLaneCallSuffix")]
-extern StringView SimdLaneCallSuffix(const isize a0);
+extern StringView SimdLaneCallSuffix(const isize lane);
 
 [cpp_name("::NWB::Core::Metascript::Adhd::SimdSplatIntrinsic")]
-extern StringView SimdSplatIntrinsic(const isize a0, const b8 a1);
+extern StringView SimdSplatIntrinsic(const isize lane, const b8 isDouble);
 
 [cpp_name("::NWB::Core::Metascript::Adhd::SimdInPlaceLaneMaskConstant")]
-extern StringView SimdInPlaceLaneMaskConstant(const isize a0, const b8 a1);
+extern StringView SimdInPlaceLaneMaskConstant(const isize laneMask, const b8 isDouble);
 
 [cpp_name("::NWB::Core::Metascript::Adhd::SimdInPlaceSignFlipMaskConstant")]
-extern StringView SimdInPlaceSignFlipMaskConstant(const isize a0, const b8 a1);
+extern StringView SimdInPlaceSignFlipMaskConstant(const isize negMask, const b8 isDouble);
 
 [cpp_name("::NWB::Core::Metascript::Adhd::SimdComponentMaskConstant")]
-extern StringView SimdComponentMaskConstant(const isize a0, const b8 a1);
+extern StringView SimdComponentMaskConstant(const isize laneMask, const b8 isDouble);
 
 [cpp_name("::NWB::Core::Metascript::Adhd::SimdRegisterCppType")]
-extern StringView SimdRegisterCppType(const StringView a0);
+extern StringView SimdRegisterCppType(const StringView simdType);
 
 [cpp_name("::NWB::Core::Metascript::Adhd::SimdLoadFunctionCpp")]
-extern StringView SimdLoadFunctionCpp(const StringView a0);
+extern StringView SimdLoadFunctionCpp(const StringView simdType);
 
 [cpp_name("::NWB::Core::Metascript::Adhd::MapBuiltinMathFunction")]
-extern StringView MapBuiltinMathFunction(const StringView a0);
+extern StringView MapBuiltinMathFunction(const StringView name);
 
 [cpp_name("::NWB::Core::Metascript::Adhd::MapSimdRegisterCall")]
-extern StringView MapSimdRegisterCall(const StringView a0);
+extern StringView MapSimdRegisterCall(const StringView callee);
 
 [cpp_name("::NWB::Core::Metascript::Adhd::MapSimdScalarReductionSuffix")]
-extern StringView MapSimdScalarReductionSuffix(const StringView a0);
+extern StringView MapSimdScalarReductionSuffix(const StringView callee);
 
 [cpp_name("::NWB::Core::Metascript::Adhd::IsSimdScalarReductionFunction")]
-extern b8 IsSimdScalarReductionFunction(const StringView a0);
+extern b8 IsSimdScalarReductionFunction(const StringView callee);
 
 [cpp_name("::NWB::Core::Metascript::Adhd::IsSimdZeroPreservingCall")]
-extern b8 IsSimdZeroPreservingCall(const StringView a0);
+extern b8 IsSimdZeroPreservingCall(const StringView callee);
 
 [cpp_name("::NWB::Core::Metascript::Adhd::MapSimdUnaryFloatIntrinsic")]
-extern StringView MapSimdUnaryFloatIntrinsic(const StringView a0, const b8 a1);
+extern StringView MapSimdUnaryFloatIntrinsic(const StringView callee, const b8 isDouble);
 
 [cpp_name("::NWB::Core::Metascript::Adhd::MapSwizzleCharToLane")]
-extern u32 MapSwizzleCharToLane(const isize a0);
+extern u32 MapSwizzleCharToLane(const isize character);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

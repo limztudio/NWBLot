@@ -17,9 +17,9 @@ extern enum ProcessExecutionFailure : u8{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern Expected<b8, ErrorCode> ExecutableAvailableInPath(const StringView a0, const StringView a1);
+extern Expected<b8, ErrorCode> ExecutableAvailableInPath(const StringView searchPath, const StringView executableName);
 
-extern Expected<i32, ProcessExecutionFailure> RunProcessRedirectedToFile(const auto a0, const StringView a1, const u32 a2 = {});
+extern Expected<i32, ProcessExecutionFailure> RunProcessRedirectedToFile(const auto arguments, const StringView outputPath, const u32 timeoutMilliseconds = {});
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

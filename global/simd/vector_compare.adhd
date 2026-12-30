@@ -2,57 +2,57 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern VectorDouble VectorDoubleEqual(const VectorDouble a0, const VectorDouble a1);
+extern VectorDouble VectorDoubleEqual(const VectorDouble v0, const VectorDouble v1);
 
-extern VectorDouble VectorDoubleEqualInt(const VectorDouble a0, const VectorDouble a1);
+extern VectorDouble VectorDoubleEqualInt(const VectorDouble v0, const VectorDouble v1);
 
-extern VectorDouble VectorDoubleGreater(const VectorDouble a0, const VectorDouble a1);
+extern VectorDouble VectorDoubleGreater(const VectorDouble v0, const VectorDouble v1);
 
-extern VectorDouble VectorDoubleGreaterOrEqual(const VectorDouble a0, const VectorDouble a1);
+extern VectorDouble VectorDoubleGreaterOrEqual(const VectorDouble v0, const VectorDouble v1);
 
-extern VectorDouble VectorDoubleInBounds(const VectorDouble a0, const VectorDouble a1);
+extern VectorDouble VectorDoubleInBounds(const VectorDouble value, const VectorDouble bounds);
 
-extern b8 VectorDoubleIsFinite(const VectorDouble a0, const isize a1);
+extern b8 VectorDoubleIsFinite(const VectorDouble value, const isize activeMask);
 
-extern VectorDouble VectorDoubleIsInfinite(const VectorDouble a0);
+extern VectorDouble VectorDoubleIsInfinite(const VectorDouble value);
 
-extern VectorDouble VectorDoubleIsNaN(const VectorDouble a0);
+extern VectorDouble VectorDoubleIsNaN(const VectorDouble value);
 
-extern VectorDouble VectorDoubleLess(const VectorDouble a0, const VectorDouble a1);
+extern VectorDouble VectorDoubleLess(const VectorDouble v0, const VectorDouble v1);
 
-extern VectorDouble VectorDoubleLessOrEqual(const VectorDouble a0, const VectorDouble a1);
+extern VectorDouble VectorDoubleLessOrEqual(const VectorDouble v0, const VectorDouble v1);
 
-extern VectorDouble VectorDoubleNearEqual(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2);
+extern VectorDouble VectorDoubleNearEqual(const VectorDouble v0, const VectorDouble v1, const VectorDouble epsilon);
 
-extern VectorDouble VectorDoubleNotEqual(const VectorDouble a0, const VectorDouble a1);
+extern VectorDouble VectorDoubleNotEqual(const VectorDouble v0, const VectorDouble v1);
 
-extern VectorDouble VectorDoubleNotEqualInt(const VectorDouble a0, const VectorDouble a1);
+extern VectorDouble VectorDoubleNotEqualInt(const VectorDouble v0, const VectorDouble v1);
 
-extern VectorSingle VectorEqual(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle VectorEqual(const VectorSingle v0, const VectorSingle v1);
 
-extern VectorSingle VectorEqualInt(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle VectorEqualInt(const VectorSingle v0, const VectorSingle v1);
 
-extern VectorSingle VectorGreater(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle VectorGreater(const VectorSingle v0, const VectorSingle v1);
 
-extern VectorSingle VectorGreaterOrEqual(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle VectorGreaterOrEqual(const VectorSingle v0, const VectorSingle v1);
 
-extern VectorSingle VectorInBounds(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle VectorInBounds(const VectorSingle value, const VectorSingle bounds);
 
-extern b8 VectorIsFinite(const VectorSingle a0, const isize a1);
+extern b8 VectorIsFinite(const VectorSingle value, const isize activeMask);
 
-extern VectorSingle VectorIsInfinite(const VectorSingle a0);
+extern VectorSingle VectorIsInfinite(const VectorSingle value);
 
-extern VectorSingle VectorIsNaN(const VectorSingle a0);
+extern VectorSingle VectorIsNaN(const VectorSingle value);
 
-extern VectorSingle VectorLess(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle VectorLess(const VectorSingle v0, const VectorSingle v1);
 
-extern VectorSingle VectorLessOrEqual(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle VectorLessOrEqual(const VectorSingle v0, const VectorSingle v1);
 
-extern VectorSingle VectorNearEqual(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2);
+extern VectorSingle VectorNearEqual(const VectorSingle v0, const VectorSingle v1, const VectorSingle epsilon);
 
-extern VectorSingle VectorNotEqual(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle VectorNotEqual(const VectorSingle v0, const VectorSingle v1);
 
-extern VectorSingle VectorNotEqualInt(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle VectorNotEqualInt(const VectorSingle v0, const VectorSingle v1);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

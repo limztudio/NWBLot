@@ -2,17 +2,17 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern VectorDouble VectorDoublePermute(const VectorDouble a0, const VectorDouble a1, const auto a2 = {}, const auto a3 = {}, const auto a4 = {}, const auto a5 = {});
+extern VectorDouble VectorDoublePermute(const VectorDouble v0, const VectorDouble v1, const auto x = {}, const auto y = {}, const auto z = {}, const auto w = {});
 
-extern VectorDouble VectorDoubleShiftLeft(const VectorDouble a0, const VectorDouble a1, const isize a2);
+extern VectorDouble VectorDoubleShiftLeft(const VectorDouble v0, const VectorDouble v1, const isize elements);
 
-extern VectorDouble VectorDoubleSwizzle(const VectorDouble a0, const auto a1 = {}, const auto a2 = {}, const auto a3 = {}, const auto a4 = {});
+extern VectorDouble VectorDoubleSwizzle(const VectorDouble value, const auto e0 = {}, const auto e1 = {}, const auto e2 = {}, const auto e3 = {});
 
-extern VectorSingle VectorMergeXY(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle VectorMergeXY(const VectorSingle v0, const VectorSingle v1);
 
-extern VectorSingle VectorPermute(const VectorSingle a0, const VectorSingle a1, const auto a2 = {}, const auto a3 = {}, const auto a4 = {}, const auto a5 = {});
+extern VectorSingle VectorPermute(const VectorSingle v0, const VectorSingle v1, const auto x = {}, const auto y = {}, const auto z = {}, const auto w = {});
 
-extern VectorSingle VectorSwizzle(const VectorSingle a0, const auto a1 = {}, const auto a2 = {}, const auto a3 = {}, const auto a4 = {});
+extern VectorSingle VectorSwizzle(const VectorSingle value, const auto e0 = {}, const auto e1 = {}, const auto e2 = {}, const auto e3 = {});
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

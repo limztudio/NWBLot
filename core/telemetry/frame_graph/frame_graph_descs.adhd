@@ -55,46 +55,46 @@ extern class FrameGraphPayload{
 
 
 [cpp_name("::NWB::Core::Telemetry::BuildFrameGraphPayload")]
-extern b8 BuildFrameGraphPayload(const isize a0, const auto a1, const auto a2, const auto a3, const auto a4, const auto a5 = {}, const auto a6 = {});
+extern b8 BuildFrameGraphPayload(const isize frameIndex, const auto nodes, const auto edges, const auto queueStatisticsOrArena, const auto packetStatisticsOrDestination, const auto arenaOrDestination = {}, const auto outPayload = {});
 
 [cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphCompiledTask")]
-extern b8 IsValidFrameGraphCompiledTask(const auto a0);
+extern b8 IsValidFrameGraphCompiledTask(const auto compiledTask);
 
 [cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphEdgeKind")]
-extern b8 IsValidFrameGraphEdgeKind(const auto a0);
+extern b8 IsValidFrameGraphEdgeKind(const auto kind);
 
 [cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphNodeKind")]
-extern b8 IsValidFrameGraphNodeKind(const auto a0);
+extern b8 IsValidFrameGraphNodeKind(const auto kind);
 
 [cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphPacketSubmissionStatistics")]
-extern b8 IsValidFrameGraphPacketSubmissionStatistics(const auto a0);
+extern b8 IsValidFrameGraphPacketSubmissionStatistics(const auto statistics);
 
 [cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphPhysicalQueueRuntimeStatistics")]
-extern b8 IsValidFrameGraphPhysicalQueueRuntimeStatistics(const auto a0);
+extern b8 IsValidFrameGraphPhysicalQueueRuntimeStatistics(const auto statistics);
 
 [cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphPhysicalQueueRuntimeStatisticsForOwner")]
-extern b8 IsValidFrameGraphPhysicalQueueRuntimeStatisticsForOwner(const auto a0, const auto a1);
+extern b8 IsValidFrameGraphPhysicalQueueRuntimeStatisticsForOwner(const auto statistics, const auto ownerStatistics);
 
 [cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphQueueAssignment")]
-extern b8 IsValidFrameGraphQueueAssignment(const auto a0);
+extern b8 IsValidFrameGraphQueueAssignment(const auto assignment);
 
 [cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphQueueAssignmentAcceptance")]
-extern b8 IsValidFrameGraphQueueAssignmentAcceptance(const auto a0);
+extern b8 IsValidFrameGraphQueueAssignmentAcceptance(const auto acceptance);
 
 [cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphQueueAssignmentReason")]
-extern b8 IsValidFrameGraphQueueAssignmentReason(const auto a0);
+extern b8 IsValidFrameGraphQueueAssignmentReason(const auto reason);
 
 [cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphQueueClass")]
-extern b8 IsValidFrameGraphQueueClass(const auto a0);
+extern b8 IsValidFrameGraphQueueClass(const auto queueClass);
 
 [cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphRuntimeStatistics")]
-extern b8 IsValidFrameGraphRuntimeStatistics(const auto a0);
+extern b8 IsValidFrameGraphRuntimeStatistics(const auto statistics);
 
 [cpp_name("::NWB::Core::Telemetry::IsValidFrameGraphTaskPacketizationDecision")]
-extern b8 IsValidFrameGraphTaskPacketizationDecision(const auto a0);
+extern b8 IsValidFrameGraphTaskPacketizationDecision(const auto decision);
 
 [cpp_name("::NWB::Core::Telemetry::RecordFrameGraph")]
-extern b8 RecordFrameGraph(mut auto a0, mut auto a1, const isize a2, const auto a3, const auto a4, const auto a5 = {}, const auto a6 = {}, const auto a7 = {});
+extern b8 RecordFrameGraph(mut auto recorder, mut auto scratchArena, const isize frameIndex, const auto nodes, const auto edges, const auto queueStatisticsOrStreamId = {}, const auto packetSubmissionStatistics = {}, const auto streamId = {});
 
 
 [cpp_name("::NWB::Core::Telemetry::FrameGraphNodeDescs")]

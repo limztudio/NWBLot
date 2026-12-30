@@ -26,7 +26,7 @@ extern class MetascriptValue{
     StringView asReference(...)const;
     StringView asString(...)const;
     mut MetascriptValue field(...);
-    b8 forEachMapEntry(const Func<b8(const StringView, const MetascriptValue)> a0)const;
+    b8 forEachMapEntry(const Func<b8(const StringView, const MetascriptValue)> visitor)const;
     Optional<const MetascriptValue> borrowField(const StringView name)const;
     b8 hasField(...)const;
     b8 isDouble(...)const;
@@ -46,7 +46,7 @@ extern class MetascriptValue{
     void setString(...);
     f64 toDouble(...)const;
     MetascriptValueType type(...)const;
-    b8 visitField(const StringView a0, const Func<void(const MetascriptValue)> a1)const;
+    b8 visitField(const StringView name, const Func<void(const MetascriptValue)> visitor)const;
 };
 
 

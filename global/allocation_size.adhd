@@ -2,11 +2,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern usize AddSize(const isize a0, const isize a1);
+extern usize AddSize(const isize lhs, const isize rhs);
 
-extern usize Alignment(const isize a0, const isize a1);
+extern usize Alignment(const isize alignment, const isize size);
 
-extern usize AlignmentPowerOfTwo(const isize a0, const isize a1);
+extern usize AlignmentPowerOfTwo(const isize alignment, const isize size);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

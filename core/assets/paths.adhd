@@ -25,10 +25,10 @@ extern Expected<CompactString> ExtractAssetVirtualRoot(const StringView path);
 extern b8 AssetPathHasExtension(const Path path, const StringView extension);
 
 [cpp_name("::NWB::Core::Assets::BuildDerivedAssetVirtualPath")]
-extern Expected<Name> BuildDerivedAssetVirtualPath(const Path a0, const StringView a1, const Path a2);
+extern Expected<Name> BuildDerivedAssetVirtualPath(const Path assetRoot, const StringView virtualRoot, const Path sourceOrMetaPath);
 
 [cpp_name("::NWB::Core::Assets::HasReservedAssetVirtualRoot")]
-extern b8 HasReservedAssetVirtualRoot(const StringView a0);
+extern b8 HasReservedAssetVirtualRoot(const StringView virtualPath);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

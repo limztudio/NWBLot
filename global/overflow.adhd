@@ -2,31 +2,31 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern b8 AccumulateBoundedCount(const isize a0, const isize a1, mut u64 a2);
+extern b8 AccumulateBoundedCount(const isize value, const isize maximum, mut u64 total);
 
-extern b8 AddOverflows<T>(const auto a0, const auto a1);
+extern b8 AddOverflows<T>(const auto lhs, const auto rhs);
 
-extern T AddSaturating<T>(const auto a0, const auto a1);
+extern T AddSaturating<T>(const auto lhs, const auto rhs);
 
-extern Expected<u64> AddSignedOffset(const isize a0, const isize a1);
+extern Expected<u64> AddSignedOffset(const isize base, const isize offset);
 
-extern Expected<u64> ComputeStridedRangeByteSize(const isize a0, const isize a1, const isize a2);
+extern Expected<u64> ComputeStridedRangeByteSize(const isize elementCount, const isize stride, const isize elementSize);
 
-extern b8 DivideOverflows<T>(const auto a0, const auto a1);
+extern b8 DivideOverflows<T>(const auto lhs, const auto rhs);
 
-extern b8 MultiplyOverflows<T>(const auto a0, const auto a1);
+extern b8 MultiplyOverflows<T>(const auto lhs, const auto rhs);
 
-extern u64 MultiplySaturatingU64(const isize a0, const isize a1);
+extern u64 MultiplySaturatingU64(const isize lhs, const isize rhs);
 
-extern b8 NegateOverflows<T>(const auto a0);
+extern b8 NegateOverflows<T>(const auto value);
 
-extern Expected<i64> SignedDifference(const isize a0, const isize a1);
+extern Expected<i64> SignedDifference(const isize value, const isize prior);
 
-extern b8 SubtractOverflows<T>(const auto a0, const auto a1);
+extern b8 SubtractOverflows<T>(const auto lhs, const auto rhs);
 
-extern Expected<T> TryMultiply<T>(const auto a0, const auto a1);
+extern Expected<T> TryMultiply<T>(const auto lhs, const auto rhs);
 
-extern b8 UnsignedRangesOverlap(const isize a0, const isize a1, const isize a2, const isize a3);
+extern b8 UnsignedRangesOverlap(const isize firstOffsetBytes, const isize firstSizeBytes, const isize secondOffsetBytes, const isize secondSizeBytes);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

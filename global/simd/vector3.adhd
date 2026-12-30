@@ -2,57 +2,57 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern b8 Vector3Equal(const VectorSingle a0, const VectorSingle a1);
+extern b8 Vector3Equal(const VectorSingle v0, const VectorSingle v1);
 
-extern b8 Vector3Greater(const VectorSingle a0, const VectorSingle a1);
+extern b8 Vector3Greater(const VectorSingle v0, const VectorSingle v1);
 
-extern b8 Vector3GreaterOrEqual(const VectorSingle a0, const VectorSingle a1);
+extern b8 Vector3GreaterOrEqual(const VectorSingle v0, const VectorSingle v1);
 
-extern VectorSingle Vector3InverseRotate(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle Vector3InverseRotate(const VectorSingle value, const VectorSingle rotationQuaternion);
 
-extern b8 Vector3LessOrEqual(const VectorSingle a0, const VectorSingle a1);
+extern b8 Vector3LessOrEqual(const VectorSingle v0, const VectorSingle v1);
 
-extern VectorSingle Vector3NormalizeOr(const VectorSingle a0, const VectorSingle a1, const f32 a2);
+extern VectorSingle Vector3NormalizeOr(const VectorSingle value, const VectorSingle fallback, const f32 minLengthSquared);
 
-extern VectorSingle Vector3RefractV(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2);
+extern VectorSingle Vector3RefractV(const VectorSingle incident, const VectorSingle normal, const VectorSingle refractionIndex);
 
-extern VectorSingle Vector3Rotate(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle Vector3Rotate(const VectorSingle value, const VectorSingle rotationQuaternion);
 
-extern b8 Vector3TryNormalize(const VectorSingle a0, mut VectorSingle outValue);
+extern b8 Vector3TryNormalize(const VectorSingle value, mut VectorSingle outValue);
 
-extern VectorDouble VectorDouble3AngleBetweenNormals(const VectorDouble a0, const VectorDouble a1);
+extern VectorDouble VectorDouble3AngleBetweenNormals(const VectorDouble n0, const VectorDouble n1);
 
-extern VectorDouble VectorDouble3AngleBetweenNormalsEst(const VectorDouble a0, const VectorDouble a1);
+extern VectorDouble VectorDouble3AngleBetweenNormalsEst(const VectorDouble n0, const VectorDouble n1);
 
-extern VectorDouble VectorDouble3AngleBetweenVectors(const VectorDouble a0, const VectorDouble a1);
+extern VectorDouble VectorDouble3AngleBetweenVectors(const VectorDouble v0, const VectorDouble v1);
 
-extern VectorDouble VectorDouble3ClampLength(const VectorDouble a0, const auto a1, const auto a2);
+extern VectorDouble VectorDouble3ClampLength(const VectorDouble value, const auto lengthMin, const auto lengthMax);
 
-extern VectorDouble VectorDouble3ClampLengthV(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2);
+extern VectorDouble VectorDouble3ClampLengthV(const VectorDouble value, const VectorDouble lengthMin, const VectorDouble lengthMax);
 
-extern b8 VectorDouble3Equal(const VectorDouble a0, const VectorDouble a1);
+extern b8 VectorDouble3Equal(const VectorDouble v0, const VectorDouble v1);
 
-extern b8 VectorDouble3EqualInt(const VectorDouble a0, const VectorDouble a1);
+extern b8 VectorDouble3EqualInt(const VectorDouble v0, const VectorDouble v1);
 
-extern b8 VectorDouble3Greater(const VectorDouble a0, const VectorDouble a1);
+extern b8 VectorDouble3Greater(const VectorDouble v0, const VectorDouble v1);
 
-extern b8 VectorDouble3GreaterOrEqual(const VectorDouble a0, const VectorDouble a1);
+extern b8 VectorDouble3GreaterOrEqual(const VectorDouble v0, const VectorDouble v1);
 
-extern VectorDouble VectorDouble3InverseRotate(const VectorDouble a0, const VectorDouble a1);
+extern VectorDouble VectorDouble3InverseRotate(const VectorDouble value, const VectorDouble rotationQuaternion);
 
-extern b8 VectorDouble3LessOrEqual(const VectorDouble a0, const VectorDouble a1);
+extern b8 VectorDouble3LessOrEqual(const VectorDouble v0, const VectorDouble v1);
 
-extern VectorDouble VectorDouble3NormalizeOr(const VectorDouble a0, const VectorDouble a1, const f64 a2);
+extern VectorDouble VectorDouble3NormalizeOr(const VectorDouble value, const VectorDouble fallback, const f64 minLengthSquared);
 
-extern VectorDouble VectorDouble3ReciprocalLength(const VectorDouble a0);
+extern VectorDouble VectorDouble3ReciprocalLength(const VectorDouble value);
 
-extern VectorDouble VectorDouble3ReciprocalLengthEst(const VectorDouble a0);
+extern VectorDouble VectorDouble3ReciprocalLengthEst(const VectorDouble value);
 
-extern VectorDouble VectorDouble3RefractV(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2);
+extern VectorDouble VectorDouble3RefractV(const VectorDouble incident, const VectorDouble normal, const VectorDouble refractionIndex);
 
-extern VectorDouble VectorDouble3Rotate(const VectorDouble a0, const VectorDouble a1);
+extern VectorDouble VectorDouble3Rotate(const VectorDouble value, const VectorDouble rotationQuaternion);
 
-extern b8 VectorDouble3TryNormalize(const VectorDouble a0, mut VectorDouble outValue);
+extern b8 VectorDouble3TryNormalize(const VectorDouble value, mut VectorDouble outValue);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

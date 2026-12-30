@@ -2,17 +2,17 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern usize AppendQuotedLiteral(const StringView a0, const isize a1, mut String a2);
+extern usize AppendQuotedLiteral(const StringView text, const isize index, mut String destination);
 
-extern b8 HasMatchingOuterParens(const StringView a0);
+extern b8 HasMatchingOuterParens(const StringView text);
 
-extern void MaskCStyleSourceComments(mut String a0);
+extern void MaskCStyleSourceComments(mut String inOutSource);
 
-extern StringView ReadFirstIdentifierAfterCComments(const StringView a0);
+extern StringView ReadFirstIdentifierAfterCComments(const StringView text);
 
-extern usize SkipQuotedLiteral(const StringView a0, const isize a1);
+extern usize SkipQuotedLiteral(const StringView text, const isize index);
 
-extern void SpliceSourceLines(mut String a0);
+extern void SpliceSourceLines(mut String inOutSource);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

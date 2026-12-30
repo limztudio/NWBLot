@@ -3,59 +3,59 @@
 
 
 [cpp_name("::Vector4EqualInt")]
-extern b8 EqualF32x4Bits(const VectorSingle a0, const VectorSingle a1);
+extern b8 EqualF32x4Bits(const VectorSingle v0, const VectorSingle v1);
 
-extern b8 Vector4Equal(const VectorSingle a0, const VectorSingle a1);
+extern b8 Vector4Equal(const VectorSingle v0, const VectorSingle v1);
 
-extern b8 Vector4EqualInt(const VectorSingle a0, const VectorSingle a1);
+extern b8 Vector4EqualInt(const VectorSingle v0, const VectorSingle v1);
 
-extern b8 Vector4Greater(const VectorSingle a0, const VectorSingle a1);
+extern b8 Vector4Greater(const VectorSingle v0, const VectorSingle v1);
 
-extern b8 Vector4GreaterOrEqual(const VectorSingle a0, const VectorSingle a1);
+extern b8 Vector4GreaterOrEqual(const VectorSingle v0, const VectorSingle v1);
 
-extern b8 Vector4Less(const VectorSingle a0, const VectorSingle a1);
+extern b8 Vector4Less(const VectorSingle v0, const VectorSingle v1);
 
-extern b8 Vector4LessOrEqual(const VectorSingle a0, const VectorSingle a1);
+extern b8 Vector4LessOrEqual(const VectorSingle v0, const VectorSingle v1);
 
-extern b8 Vector4NearEqual(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2);
+extern b8 Vector4NearEqual(const VectorSingle v0, const VectorSingle v1, const VectorSingle epsilon);
 
-extern VectorSingle Vector4NormalizeOr(const VectorSingle a0, const VectorSingle a1, const f32 a2);
+extern VectorSingle Vector4NormalizeOr(const VectorSingle value, const VectorSingle fallback, const f32 minLengthSquared);
 
-extern b8 Vector4NotEqualInt(const VectorSingle a0, const VectorSingle a1);
+extern b8 Vector4NotEqualInt(const VectorSingle v0, const VectorSingle v1);
 
-extern VectorSingle Vector4RefractV(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2);
+extern VectorSingle Vector4RefractV(const VectorSingle incident, const VectorSingle normal, const VectorSingle refractionIndex);
 
-extern VectorDouble VectorDouble4AngleBetweenNormals(const VectorDouble a0, const VectorDouble a1);
+extern VectorDouble VectorDouble4AngleBetweenNormals(const VectorDouble n0, const VectorDouble n1);
 
-extern VectorDouble VectorDouble4AngleBetweenNormalsEst(const VectorDouble a0, const VectorDouble a1);
+extern VectorDouble VectorDouble4AngleBetweenNormalsEst(const VectorDouble n0, const VectorDouble n1);
 
-extern VectorDouble VectorDouble4AngleBetweenVectors(const VectorDouble a0, const VectorDouble a1);
+extern VectorDouble VectorDouble4AngleBetweenVectors(const VectorDouble v0, const VectorDouble v1);
 
-extern VectorDouble VectorDouble4ClampLength(const VectorDouble a0, const auto a1, const auto a2);
+extern VectorDouble VectorDouble4ClampLength(const VectorDouble value, const auto lengthMin, const auto lengthMax);
 
-extern VectorDouble VectorDouble4ClampLengthV(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2);
+extern VectorDouble VectorDouble4ClampLengthV(const VectorDouble value, const VectorDouble lengthMin, const VectorDouble lengthMax);
 
-extern b8 VectorDouble4Equal(const VectorDouble a0, const VectorDouble a1);
+extern b8 VectorDouble4Equal(const VectorDouble v0, const VectorDouble v1);
 
-extern b8 VectorDouble4EqualInt(const VectorDouble a0, const VectorDouble a1);
+extern b8 VectorDouble4EqualInt(const VectorDouble v0, const VectorDouble v1);
 
-extern b8 VectorDouble4Greater(const VectorDouble a0, const VectorDouble a1);
+extern b8 VectorDouble4Greater(const VectorDouble v0, const VectorDouble v1);
 
-extern b8 VectorDouble4GreaterOrEqual(const VectorDouble a0, const VectorDouble a1);
+extern b8 VectorDouble4GreaterOrEqual(const VectorDouble v0, const VectorDouble v1);
 
-extern b8 VectorDouble4Less(const VectorDouble a0, const VectorDouble a1);
+extern b8 VectorDouble4Less(const VectorDouble v0, const VectorDouble v1);
 
-extern b8 VectorDouble4LessOrEqual(const VectorDouble a0, const VectorDouble a1);
+extern b8 VectorDouble4LessOrEqual(const VectorDouble v0, const VectorDouble v1);
 
-extern b8 VectorDouble4NearEqual(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2);
+extern b8 VectorDouble4NearEqual(const VectorDouble v0, const VectorDouble v1, const VectorDouble epsilon);
 
-extern VectorDouble VectorDouble4NormalizeOr(const VectorDouble a0, const VectorDouble a1, const f64 a2);
+extern VectorDouble VectorDouble4NormalizeOr(const VectorDouble value, const VectorDouble fallback, const f64 minLengthSquared);
 
-extern b8 VectorDouble4NotEqualInt(const VectorDouble a0, const VectorDouble a1);
+extern b8 VectorDouble4NotEqualInt(const VectorDouble v0, const VectorDouble v1);
 
-extern VectorDouble VectorDouble4ReciprocalLength(const VectorDouble a0);
+extern VectorDouble VectorDouble4ReciprocalLength(const VectorDouble value);
 
-extern VectorDouble VectorDouble4ReciprocalLengthEst(const VectorDouble a0);
+extern VectorDouble VectorDouble4ReciprocalLengthEst(const VectorDouble value);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

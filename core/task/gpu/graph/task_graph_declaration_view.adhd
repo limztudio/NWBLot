@@ -175,7 +175,7 @@ extern class GpuTaskGraphTelemetryOptions{
 
 
 [cpp_name("::NWB::Core::GpuTaskGraphDeclarationReadView::TryAcquire")]
-extern GpuTaskGraphDeclarationReadView GpuTaskGraphDeclarationReadViewTryAcquire(const auto a0);
+extern GpuTaskGraphDeclarationReadView GpuTaskGraphDeclarationReadViewTryAcquire(const auto graph);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

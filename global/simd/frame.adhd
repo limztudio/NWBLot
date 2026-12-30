@@ -2,21 +2,21 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern VectorSingle FrameFallbackTangent(const VectorSingle a0);
+extern VectorSingle FrameFallbackTangent(const VectorSingle normal);
 
-extern VectorSingle FrameNormalizeDirection(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle FrameNormalizeDirection(const VectorSingle value, const VectorSingle fallback);
 
-extern VectorSingle FrameProjectOntoPlane(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle FrameProjectOntoPlane(const VectorSingle value, const VectorSingle normal);
 
-extern VectorSingle FrameResolveTangent(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2);
+extern VectorSingle FrameResolveTangent(const VectorSingle normal, const VectorSingle tangent, const VectorSingle fallbackTangent);
 
-extern VectorSingle FrameResolveTangentHandedness(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const VectorSingle a3);
+extern VectorSingle FrameResolveTangentHandedness(const VectorSingle tangentWithHandedness, const VectorSingle normal, const VectorSingle tangent, const VectorSingle bitangent);
 
-extern VectorSingle FrameTangentHandedness(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle FrameTangentHandedness(const VectorSingle handedness, const VectorSingle fallbackHandedness);
 
-extern b8 FrameTriangleTangentDirections(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const VectorSingle a3, const VectorSingle a4, mut VectorSingle outTangent, mut VectorSingle outBitangent);
+extern b8 FrameTriangleTangentDirections(const VectorSingle uv0, const VectorSingle uv1, const VectorSingle uv2, const VectorSingle edge01, const VectorSingle edge02, mut VectorSingle outTangent, mut VectorSingle outBitangent);
 
-extern b8 FrameValidDirection(const VectorSingle a0);
+extern b8 FrameValidDirection(const VectorSingle value);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

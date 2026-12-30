@@ -2,11 +2,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern Expected<f64> InterpolateFiniteRange(const f64 a0, const f64 a1, const f64 a2);
+extern Expected<f64> InterpolateFiniteRange(const f64 minimum, const f64 maximum, const f64 normalized);
 
-extern Expected<f64> NormalizeFiniteRange(const f64 a0, const f64 a1, const f64 a2);
+extern Expected<f64> NormalizeFiniteRange(const f64 minimum, const f64 maximum, const f64 value);
 
-extern f64 StepF64Bounded(const f64 a0, const f64 a1, const f64 a2, const f64 a3, const b8 a4);
+extern f64 StepF64Bounded(const f64 value, const f64 minimum, const f64 maximum, const f64 step, const b8 increasing);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -398,7 +398,7 @@ extern GpuCommandIrReplayResult ReplayGpuCommandIrPacket(const GpuCommandIrOwned
 extern GpuCommandIrReplayResult ReplayGpuCommandIrCapture(const GpuCommandIrCapture capture, const GpuTaskGraphDeclarationReadView graph, const GpuCompiledGraphReadView plan, const GpuSubmissionPacketId packet, mut CommandList commands);
 
 [cpp_name("::NWB::Core::ValidateGpuCommandIrStream")]
-extern GpuCommandIrStreamValidationResult ValidateGpuCommandIrStream(const Span<u8> a0);
+extern GpuCommandIrStreamValidationResult ValidateGpuCommandIrStream(const Span<u8> bytes);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

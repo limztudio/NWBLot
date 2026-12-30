@@ -2,13 +2,13 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern u16 ConvertFloatToHalf(const f32 a0);
+extern u16 ConvertFloatToHalf(const f32 value);
 
-extern f32 ConvertHalfToFloat(const isize a0);
+extern f32 ConvertHalfToFloat(const isize value);
 
-extern f32x4u LoadHalf4U(const auto a0);
+extern f32x4u LoadHalf4U(const auto value);
 
-extern f16x4u MakeHalf4U(const auto a0, const auto a1, const auto a2, const auto a3);
+extern f16x4u MakeHalf4U(const auto x, const auto y, const auto z, const auto w);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

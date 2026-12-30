@@ -52,19 +52,19 @@ extern class CookExternalSourceOutput{
 
 
 [cpp_name("::NWB::Core::Assets::ReadOptionalMetadataBoolField")]
-extern b8 ReadOptionalMetadataBoolField(const Path a0, const auto a1, const StringView a2, const StringView a3, mut auto a4);
+extern b8 ReadOptionalMetadataBoolField(const Path nwbFilePath, const auto asset, const StringView diagnosticPrefix, const StringView fieldLabel, mut auto outValue);
 
 [cpp_name("::NWB::Core::Assets::ReadOptionalFiniteF32Field")]
-extern b8 ReadOptionalFiniteF32Field(const Path a0, const auto a1, const StringView a2, const StringView a3, mut auto a4);
+extern b8 ReadOptionalFiniteF32Field(const Path nwbFilePath, const auto asset, const StringView diagnosticPrefix, const StringView fieldLabel, mut auto outValue);
 
 [cpp_name("::NWB::Core::Assets::ReadOptionalI32Field")]
-extern b8 ReadOptionalI32Field(const Path a0, const auto a1, const StringView a2, const StringView a3, mut auto a4);
+extern b8 ReadOptionalI32Field(const Path nwbFilePath, const auto asset, const StringView diagnosticPrefix, const StringView fieldLabel, mut auto outValue);
 
 [cpp_name("::NWB::Core::Assets::ParseMetadataBoolField")]
-extern Expected<b8> ParseMetadataBoolField(const Path a0, const StringView a1, const auto a2, const StringView a3, const StringView a4 = {});
+extern Expected<b8> ParseMetadataBoolField(const Path nwbFilePath, const StringView diagnosticPrefix, const auto value, const StringView fieldLabel, const StringView errorDetailText = {});
 
 [cpp_name("::NWB::Core::Assets::TryAutoCollectedAssetBunchExpanders")]
-extern Expected<ExpandedAssetMetadataVector, AssetBunchExpandFailure> TryAutoCollectedAssetBunchExpanders(const auto a0);
+extern Expected<ExpandedAssetMetadataVector, AssetBunchExpandFailure> TryAutoCollectedAssetBunchExpanders(const auto context);
 
 [cpp_name("::NWB::Core::Assets::CompositeRootRegistration")]
 extern class CompositeRootRegistration<Asset>;
@@ -73,22 +73,22 @@ extern class CompositeRootRegistration<Asset>;
 extern class NonStandaloneAssetRegistration<Asset>;
 
 [cpp_name("::NWB::Core::Assets::RegisterCompositeRootAssetType")]
-extern void RegisterCompositeRootAssetType(const Name a0);
+extern void RegisterCompositeRootAssetType(const Name assetType);
 
 [cpp_name("::NWB::Core::Assets::IsCompositeRootAssetType")]
-extern b8 IsCompositeRootAssetType(const Name a0);
+extern b8 IsCompositeRootAssetType(const Name assetType);
 
 [cpp_name("::NWB::Core::Assets::RegisterNonStandaloneAssetType")]
-extern void RegisterNonStandaloneAssetType(const Name a0, const StringView a1 = {});
+extern void RegisterNonStandaloneAssetType(const Name assetType, const StringView tokenText = {});
 
 [cpp_name("::NWB::Core::Assets::IsLikelyNonStandaloneFirstToken")]
-extern b8 IsLikelyNonStandaloneFirstToken(const StringView a0);
+extern b8 IsLikelyNonStandaloneFirstToken(const StringView firstToken);
 
 [cpp_name("::NWB::Core::Assets::RegisterAssetPairedSidecarRule")]
-extern void RegisterAssetPairedSidecarRule(const auto a0);
+extern void RegisterAssetPairedSidecarRule(const auto rule);
 
 [cpp_name("::NWB::Core::Assets::AddPlannedFileCount")]
-extern b8 AddPlannedFileCount(const u64 a0, mut u64 a1);
+extern b8 AddPlannedFileCount(const u64 additionalFileCount, mut u64 inOutPlannedFileCount);
 
 [cpp_name("::NWB::Core::Assets::ReadCookDependencyEntry")]
 extern Expected<T> ReadCookDependencyEntry<T>(const CookDependencyItemContext context, const StringView prefix, const auto reader);
@@ -100,7 +100,7 @@ extern Expected<T> ReadDynamicCookDependencyEntry<T>(const CookDependencyItemCon
 extern Expected<T> ReadCookDependencyWith<T>(const CookDependencyItemContext context, const StringView prefix, const auto reader);
 
 [cpp_header("<core/assets/cook/metadata_fields.h>"), cpp_name("::NWB::Core::Assets::ParseCookMetadataDocument")]
-extern Expected<T> ParseCookMetadataDocument<T>(const Path a0, const StringView a1, const Path a2, const auto a3, const StringView a4, const auto a5);
+extern Expected<T> ParseCookMetadataDocument<T>(const Path assetRoot, const StringView virtualRoot, const Path nwbFilePath, const auto doc, const StringView diagnosticPrefix, const auto parseValue);
 
 [cpp_name("NWB_REGISTER_COOK_ENTRY")]
 extern registration CookEntry(entryType, assetType, codecType, diagnosticPrefix, acceptsValue, labelLiteral, logsFailure, parseFn, buildFn);

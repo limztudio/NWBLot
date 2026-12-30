@@ -2,89 +2,89 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern VectorSingle Vector3MaxComponent(const VectorSingle a0);
+extern VectorSingle Vector3MaxComponent(const VectorSingle value);
 
-extern VectorSingle Vector4MaxComponent(const VectorSingle a0);
+extern VectorSingle Vector4MaxComponent(const VectorSingle value);
 
-extern VectorSingle VectorAbs(const VectorSingle a0);
+extern VectorSingle VectorAbs(const VectorSingle value);
 
-extern VectorSingle VectorAdd(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle VectorAdd(const VectorSingle v0, const VectorSingle v1);
 
-extern VectorSingle VectorAddInt(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle VectorAddInt(const VectorSingle v0, const VectorSingle v1);
 
-extern VectorSingle VectorClamp(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2);
+extern VectorSingle VectorClamp(const VectorSingle value, const VectorSingle minValue, const VectorSingle maxValue);
 
-extern VectorSingle VectorDivide(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle VectorDivide(const VectorSingle v0, const VectorSingle v1);
 
-extern VectorDouble VectorDouble3MaxComponent(const VectorDouble a0);
+extern VectorDouble VectorDouble3MaxComponent(const VectorDouble value);
 
-extern VectorDouble VectorDouble4MaxComponent(const VectorDouble a0);
+extern VectorDouble VectorDouble4MaxComponent(const VectorDouble value);
 
-extern VectorDouble VectorDoubleAbs(const VectorDouble a0);
+extern VectorDouble VectorDoubleAbs(const VectorDouble value);
 
-extern VectorDouble VectorDoubleAdd(const VectorDouble a0, const VectorDouble a1);
+extern VectorDouble VectorDoubleAdd(const VectorDouble v0, const VectorDouble v1);
 
-extern VectorDouble VectorDoubleAddInt(const VectorDouble a0, const VectorDouble a1);
+extern VectorDouble VectorDoubleAddInt(const VectorDouble v0, const VectorDouble v1);
 
-extern VectorDouble VectorDoubleClamp(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2);
+extern VectorDouble VectorDoubleClamp(const VectorDouble value, const VectorDouble minValue, const VectorDouble maxValue);
 
-extern VectorDouble VectorDoubleDivide(const VectorDouble a0, const VectorDouble a1);
+extern VectorDouble VectorDoubleDivide(const VectorDouble v0, const VectorDouble v1);
 
-extern VectorDouble VectorDoubleMax(const VectorDouble a0, const VectorDouble a1);
+extern VectorDouble VectorDoubleMax(const VectorDouble v0, const VectorDouble v1);
 
-extern VectorDouble VectorDoubleMergeX(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const VectorDouble a3);
+extern VectorDouble VectorDoubleMergeX(const VectorDouble x, const VectorDouble y, const VectorDouble z, const VectorDouble w);
 
-extern VectorDouble VectorDoubleMin(const VectorDouble a0, const VectorDouble a1);
+extern VectorDouble VectorDoubleMin(const VectorDouble v0, const VectorDouble v1);
 
-extern VectorDouble VectorDoubleMultiply(const VectorDouble a0, const VectorDouble a1);
+extern VectorDouble VectorDoubleMultiply(const VectorDouble v0, const VectorDouble v1);
 
-extern VectorDouble VectorDoubleMultiplyAdd(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2);
+extern VectorDouble VectorDoubleMultiplyAdd(const VectorDouble v0, const VectorDouble v1, const VectorDouble v2);
 
-extern VectorDouble VectorDoubleMultiplyAddExpression(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2);
+extern VectorDouble VectorDoubleMultiplyAddExpression(const VectorDouble v0, const VectorDouble v1, const VectorDouble v2);
 
-extern VectorDouble VectorDoubleMultiplySubtract(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2);
+extern VectorDouble VectorDoubleMultiplySubtract(const VectorDouble v0, const VectorDouble v1, const VectorDouble v2);
 
-extern VectorDouble VectorDoubleNegate(const VectorDouble a0);
+extern VectorDouble VectorDoubleNegate(const VectorDouble value);
 
-extern VectorDouble VectorDoubleNegativeMultiplySubtract(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2);
+extern VectorDouble VectorDoubleNegativeMultiplySubtract(const VectorDouble v0, const VectorDouble v1, const VectorDouble v2);
 
-extern VectorDouble VectorDoubleSaturate(const VectorDouble a0);
+extern VectorDouble VectorDoubleSaturate(const VectorDouble value);
 
-extern VectorDouble VectorDoubleScale(const VectorDouble a0, const auto a1);
+extern VectorDouble VectorDoubleScale(const VectorDouble value, const auto scale);
 
-extern VectorDouble VectorDoubleSubtract(const VectorDouble a0, const VectorDouble a1);
+extern VectorDouble VectorDoubleSubtract(const VectorDouble v0, const VectorDouble v1);
 
-extern VectorDouble VectorDoubleSum(const VectorDouble a0);
+extern VectorDouble VectorDoubleSum(const VectorDouble value);
 
-extern VectorSingle VectorMax(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle VectorMax(const VectorSingle v0, const VectorSingle v1);
 
-extern VectorSingle VectorMergeX(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const VectorSingle a3);
+extern VectorSingle VectorMergeX(const VectorSingle x, const VectorSingle y, const VectorSingle z, const VectorSingle w);
 
-extern VectorSingle VectorMin(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle VectorMin(const VectorSingle v0, const VectorSingle v1);
 
-extern VectorSingle VectorMultiply(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle VectorMultiply(const VectorSingle v0, const VectorSingle v1);
 
-extern VectorSingle VectorMultiplyAdd(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2);
+extern VectorSingle VectorMultiplyAdd(const VectorSingle v0, const VectorSingle v1, const VectorSingle v2);
 
-extern VectorSingle VectorMultiplyAddExpression(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2);
+extern VectorSingle VectorMultiplyAddExpression(const VectorSingle v0, const VectorSingle v1, const VectorSingle v2);
 
-extern VectorSingle VectorMultiplySubtract(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2);
+extern VectorSingle VectorMultiplySubtract(const VectorSingle v0, const VectorSingle v1, const VectorSingle v2);
 
-extern VectorDouble VectorMultiplyUInt32Wide(const VectorSingle a0, const VectorSingle a1);
+extern VectorDouble VectorMultiplyUInt32Wide(const VectorSingle v0, const VectorSingle v1);
 
-extern VectorSingle VectorNegate(const VectorSingle a0);
+extern VectorSingle VectorNegate(const VectorSingle value);
 
-extern VectorSingle VectorNegativeMultiplySubtract(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2);
+extern VectorSingle VectorNegativeMultiplySubtract(const VectorSingle v0, const VectorSingle v1, const VectorSingle v2);
 
-extern VectorSingle VectorNegativeMultiplySubtractExpression(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2);
+extern VectorSingle VectorNegativeMultiplySubtractExpression(const VectorSingle v0, const VectorSingle v1, const VectorSingle v2);
 
-extern VectorSingle VectorSaturate(const VectorSingle a0);
+extern VectorSingle VectorSaturate(const VectorSingle value);
 
-extern VectorSingle VectorScale(const VectorSingle a0, const auto a1);
+extern VectorSingle VectorScale(const VectorSingle value, const auto scale);
 
-extern VectorSingle VectorSubtract(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle VectorSubtract(const VectorSingle v0, const VectorSingle v1);
 
-extern VectorSingle VectorSum(const VectorSingle a0);
+extern VectorSingle VectorSum(const VectorSingle value);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

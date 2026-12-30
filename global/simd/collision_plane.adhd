@@ -3,16 +3,16 @@
 
 
 [cpp_name("::PlaneTests::Distance")]
-extern VectorSingle PlaneDistance(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle PlaneDistance(const VectorSingle plane, const VectorSingle point);
 
 [cpp_name("::PlaneDoubleTests::Distance")]
-extern VectorDouble PlaneDoubleDistance(const VectorDouble a0, const VectorDouble a1);
+extern VectorDouble PlaneDoubleDistance(const VectorDouble plane, const VectorDouble point);
 
 [cpp_name("::PlaneDoubleTests::FromPointNormal")]
-extern VectorDouble PlaneDoubleFromPointNormal(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2);
+extern VectorDouble PlaneDoubleFromPointNormal(const VectorDouble normal, const VectorDouble point, const VectorDouble fallbackNormal);
 
 [cpp_name("::PlaneTests::FromPointNormal")]
-extern VectorSingle PlaneFromPointNormal(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2);
+extern VectorSingle PlaneFromPointNormal(const VectorSingle normal, const VectorSingle point, const VectorSingle fallbackNormal);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

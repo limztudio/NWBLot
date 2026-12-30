@@ -13,17 +13,17 @@ extern PlatformStringView PlatformTextLiteral(const StringView text);
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern u32 DecodeUtf16SurrogatePair(const isize a0, const isize a1);
+extern u32 DecodeUtf16SurrogatePair(const isize highSurrogate, const isize lowSurrogate);
 
-extern b8 IsUnicodeScalarValue(const isize a0);
+extern b8 IsUnicodeScalarValue(const isize codePoint);
 
-extern b8 IsUnicodeSurrogate(const isize a0);
+extern b8 IsUnicodeSurrogate(const isize codePoint);
 
-extern b8 IsUtf16HighSurrogate(const isize a0);
+extern b8 IsUtf16HighSurrogate(const isize codeUnit);
 
-extern b8 IsUtf16LowSurrogate(const isize a0);
+extern b8 IsUtf16LowSurrogate(const isize codeUnit);
 
-extern b8 IsUtf8Continuation(const isize a0);
+extern b8 IsUtf8Continuation(const isize value);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

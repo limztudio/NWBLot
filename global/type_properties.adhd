@@ -4,9 +4,9 @@
 
 extern usize ObjectAddressKey(const auto value);
 
-extern usize AddressOf(const auto a0);
+extern usize AddressOf(const auto value);
 
-extern b8 SameAddress(const auto a0, const auto a1);
+extern b8 SameAddress(const auto lhs, const auto rhs);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

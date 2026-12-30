@@ -3,7 +3,7 @@
 
 
 [cpp_name("::NWB::Core::Perf::CollectCpuTaskProfile")]
-extern void CollectCpuTaskProfile(mut auto a0, mut auto a1);
+extern void CollectCpuTaskProfile(mut auto scheduler, mut auto timing);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

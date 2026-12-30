@@ -2,35 +2,35 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern usize AlignmentOffsetPowerOfTwo(const isize a0, const isize a1);
+extern usize AlignmentOffsetPowerOfTwo(const isize address, const isize alignment);
 
-extern T BitCast<T>(const auto a0);
+extern T BitCast<T>(const auto source);
 
-extern T BitMask<T>(const isize a0);
+extern T BitMask<T>(const isize bitIndex);
 
-extern u32 BitWidthLowU32(const u32 a0, const u32 a1);
+extern u32 BitWidthLowU32(const u32 value, const u32 bitCount);
 
-extern u64 ComputeSobol2U32(const u32 a0);
+extern u64 ComputeSobol2U32(const u32 index);
 
-extern b8 DifferentF64Bits(const f64 a0, const f64 a1);
+extern b8 DifferentF64Bits(const f64 lhs, const f64 rhs);
 
-extern b8 HasSingleSetBit(const isize a0);
+extern b8 HasSingleSetBit(const isize value);
 
-extern u32 HighU32Word(const isize a0);
+extern u32 HighU32Word(const isize value);
 
-extern b8 IsNewerSerialU32(const isize a0, const isize a1);
+extern b8 IsNewerSerialU32(const isize value, const isize previous);
 
-extern b8 IsNotOlderSerialU32(const isize a0, const isize a1);
+extern b8 IsNotOlderSerialU32(const isize value, const isize previous);
 
-extern b8 IsSerialU32InWindow(const isize a0, const isize a1, const isize a2);
+extern b8 IsSerialU32InWindow(const isize value, const isize first, const isize last);
 
-extern u32 LowU32Word(const isize a0);
+extern u32 LowU32Word(const isize value);
 
-extern u32 PackFourCharTag(const isize a0, const isize a1, const isize a2, const isize a3);
+extern u32 PackFourCharTag(const isize a, const isize b, const isize c, const isize d);
 
-extern u64 PackU32Words(const isize a0, const isize a1);
+extern u64 PackU32Words(const isize low, const isize high);
 
-extern u64 PackUnorderedU32Pair(const isize a0, const isize a1);
+extern u64 PackUnorderedU32Pair(const isize first, const isize second);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -2,9 +2,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern VectorDouble QuaternionDoubleSlerp(const VectorDouble a0, const VectorDouble a1, const auto a2);
+extern VectorDouble QuaternionDoubleSlerp(const VectorDouble q0, const VectorDouble q1, const auto t);
 
-extern VectorDouble QuaternionDoubleSlerpV(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2);
+extern VectorDouble QuaternionDoubleSlerpV(const VectorDouble q0, const VectorDouble q1, const VectorDouble t);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

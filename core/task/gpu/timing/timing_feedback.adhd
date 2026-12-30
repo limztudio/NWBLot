@@ -90,7 +90,7 @@ extern class GpuTaskTimingKey{
 
 
 [cpp_name("::NWB::Core::GpuTaskTimingAssignmentKeyFromHistoryKey")]
-extern GpuTaskTimingAssignmentKey GpuTaskTimingAssignmentKeyFromHistoryKey(const auto a0);
+extern GpuTaskTimingAssignmentKey GpuTaskTimingAssignmentKeyFromHistoryKey(const auto key);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

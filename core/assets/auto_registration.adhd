@@ -22,7 +22,7 @@ extern class TypedAssetRegistration<Base, Asset, Codec>;
 
 
 [cpp_name("::NWB::Core::Assets::RegisterAutoCollectedAssetCodecs")]
-extern void RegisterAutoCollectedAssetCodecs(mut auto a0);
+extern void RegisterAutoCollectedAssetCodecs(mut auto outRegistry);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

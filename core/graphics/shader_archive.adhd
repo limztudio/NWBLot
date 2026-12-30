@@ -20,10 +20,10 @@ extern class Record{
 
 
 [cpp_name("::NWB::Core::ShaderArchive::BuildVirtualPathName")]
-extern Expected<Name> BuildVirtualPathName(const Name a0, const StringView a1, const Name a2);
+extern Expected<Name> BuildVirtualPathName(const Name shaderName, const StringView variantName, const Name stageName);
 
 [cpp_name("::NWB::Core::ShaderArchive::FindVirtualPath")]
-extern Expected<Name> FindVirtualPath(const auto a0, const Name a1, const StringView a2, const Name a3);
+extern Expected<Name> FindVirtualPath(const auto records, const Name shaderName, const StringView variantName, const Name stageName);
 
 [cpp_name("::NWB::Core::ShaderArchive::ReadIndex")]
 extern Expected<Vector<Record>> ReadShaderArchiveIndex(const BinaryUpdateContext context, const BinaryByteView binary);
@@ -32,10 +32,10 @@ extern Expected<Vector<Record>> ReadShaderArchiveIndex(const BinaryUpdateContext
 extern b8 WriteShaderArchiveIndex(mut BinaryUpdateContext context, const Span<Record> records);
 
 [cpp_name("::NWB::Core::ShaderArchive::SerializeIndex")]
-extern Expected<Vector<u8>> SerializeIndex(const auto a0, mut auto a1, mut auto a2);
+extern Expected<Vector<u8>> SerializeIndex(const auto records, mut auto arena, mut auto scratchArena);
 
 [cpp_name("::NWB::Core::ShaderArchive::DeserializeIndex")]
-extern Expected<Vector<Record>> DeserializeIndex(mut auto a0, const auto a1);
+extern Expected<Vector<Record>> DeserializeIndex(mut auto arena, const auto binary);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

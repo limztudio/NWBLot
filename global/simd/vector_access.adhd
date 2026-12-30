@@ -2,85 +2,85 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern f64 VectorDoubleGetByIndex(const VectorDouble a0, const isize a1);
+extern f64 VectorDoubleGetByIndex(const VectorDouble value, const isize index);
 
-extern u64 VectorDoubleGetIntByIndex(const VectorDouble a0, const isize a1);
+extern u64 VectorDoubleGetIntByIndex(const VectorDouble value, const isize index);
 
-extern u64 VectorDoubleGetIntW(const VectorDouble a0);
+extern u64 VectorDoubleGetIntW(const VectorDouble value);
 
-extern u64 VectorDoubleGetIntX(const VectorDouble a0);
+extern u64 VectorDoubleGetIntX(const VectorDouble value);
 
-extern u64 VectorDoubleGetIntY(const VectorDouble a0);
+extern u64 VectorDoubleGetIntY(const VectorDouble value);
 
-extern u64 VectorDoubleGetIntZ(const VectorDouble a0);
+extern u64 VectorDoubleGetIntZ(const VectorDouble value);
 
-extern f64 VectorDoubleGetW(const VectorDouble a0);
+extern f64 VectorDoubleGetW(const VectorDouble value);
 
-extern f64 VectorDoubleGetX(const VectorDouble a0);
+extern f64 VectorDoubleGetX(const VectorDouble value);
 
-extern f64 VectorDoubleGetY(const VectorDouble a0);
+extern f64 VectorDoubleGetY(const VectorDouble value);
 
-extern f64 VectorDoubleGetZ(const VectorDouble a0);
+extern f64 VectorDoubleGetZ(const VectorDouble value);
 
-extern VectorDouble VectorDoubleSetByIndex(const VectorDouble a0, const auto a1, const isize a2);
+extern VectorDouble VectorDoubleSetByIndex(const VectorDouble value, const auto component, const isize index);
 
-extern VectorDouble VectorDoubleSetIntByIndex(const VectorDouble a0, const isize a1, const isize a2);
+extern VectorDouble VectorDoubleSetIntByIndex(const VectorDouble value, const isize component, const isize index);
 
-extern VectorDouble VectorDoubleSetIntW(const VectorDouble a0, const isize a1);
+extern VectorDouble VectorDoubleSetIntW(const VectorDouble value, const isize w);
 
-extern VectorDouble VectorDoubleSetIntX(const VectorDouble a0, const isize a1);
+extern VectorDouble VectorDoubleSetIntX(const VectorDouble value, const isize x);
 
-extern VectorDouble VectorDoubleSetIntY(const VectorDouble a0, const isize a1);
+extern VectorDouble VectorDoubleSetIntY(const VectorDouble value, const isize y);
 
-extern VectorDouble VectorDoubleSetIntZ(const VectorDouble a0, const isize a1);
+extern VectorDouble VectorDoubleSetIntZ(const VectorDouble value, const isize z);
 
-extern VectorDouble VectorDoubleSetW(const VectorDouble a0, const auto a1);
+extern VectorDouble VectorDoubleSetW(const VectorDouble value, const auto w);
 
-extern VectorDouble VectorDoubleSetX(const VectorDouble a0, const auto a1);
+extern VectorDouble VectorDoubleSetX(const VectorDouble value, const auto x);
 
-extern VectorDouble VectorDoubleSetY(const VectorDouble a0, const auto a1);
+extern VectorDouble VectorDoubleSetY(const VectorDouble value, const auto y);
 
-extern VectorDouble VectorDoubleSetZ(const VectorDouble a0, const auto a1);
+extern VectorDouble VectorDoubleSetZ(const VectorDouble value, const auto z);
 
-extern f32 VectorGetByIndex(const VectorSingle a0, const isize a1);
+extern f32 VectorGetByIndex(const VectorSingle value, const isize index);
 
-extern u32 VectorGetIntByIndex(const VectorSingle a0, const isize a1);
+extern u32 VectorGetIntByIndex(const VectorSingle value, const isize index);
 
-extern u32 VectorGetIntW(const VectorSingle a0);
+extern u32 VectorGetIntW(const VectorSingle value);
 
-extern u32 VectorGetIntX(const VectorSingle a0);
+extern u32 VectorGetIntX(const VectorSingle value);
 
-extern u32 VectorGetIntY(const VectorSingle a0);
+extern u32 VectorGetIntY(const VectorSingle value);
 
-extern u32 VectorGetIntZ(const VectorSingle a0);
+extern u32 VectorGetIntZ(const VectorSingle value);
 
-extern f32 VectorGetW(const VectorSingle a0);
+extern f32 VectorGetW(const VectorSingle value);
 
-extern f32 VectorGetX(const VectorSingle a0);
+extern f32 VectorGetX(const VectorSingle value);
 
-extern f32 VectorGetY(const VectorSingle a0);
+extern f32 VectorGetY(const VectorSingle value);
 
-extern f32 VectorGetZ(const VectorSingle a0);
+extern f32 VectorGetZ(const VectorSingle value);
 
-extern VectorSingle VectorSetByIndex(const VectorSingle a0, const auto a1, const isize a2);
+extern VectorSingle VectorSetByIndex(const VectorSingle value, const auto component, const isize index);
 
-extern VectorSingle VectorSetIntByIndex(const VectorSingle a0, const isize a1, const isize a2);
+extern VectorSingle VectorSetIntByIndex(const VectorSingle value, const isize component, const isize index);
 
-extern VectorSingle VectorSetIntW(const VectorSingle a0, const isize a1);
+extern VectorSingle VectorSetIntW(const VectorSingle value, const isize w);
 
-extern VectorSingle VectorSetIntX(const VectorSingle a0, const isize a1);
+extern VectorSingle VectorSetIntX(const VectorSingle value, const isize x);
 
-extern VectorSingle VectorSetIntY(const VectorSingle a0, const isize a1);
+extern VectorSingle VectorSetIntY(const VectorSingle value, const isize y);
 
-extern VectorSingle VectorSetIntZ(const VectorSingle a0, const isize a1);
+extern VectorSingle VectorSetIntZ(const VectorSingle value, const isize z);
 
-extern VectorSingle VectorSetW(const VectorSingle a0, const auto a1);
+extern VectorSingle VectorSetW(const VectorSingle value, const auto w);
 
-extern VectorSingle VectorSetX(const VectorSingle a0, const auto a1);
+extern VectorSingle VectorSetX(const VectorSingle value, const auto x);
 
-extern VectorSingle VectorSetY(const VectorSingle a0, const auto a1);
+extern VectorSingle VectorSetY(const VectorSingle value, const auto y);
 
-extern VectorSingle VectorSetZ(const VectorSingle a0, const auto a1);
+extern VectorSingle VectorSetZ(const VectorSingle value, const auto z);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

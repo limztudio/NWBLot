@@ -39,79 +39,79 @@ extern class BoundingSphere{
 
 
 [cpp_name("::BoundingDoubleSphere::ContainedByValue")]
-extern ContainmentType BoundingDoubleSphereContainedByValue(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const VectorDouble a3, const VectorDouble a4, const VectorDouble a5, const VectorDouble a6);
+extern ContainmentType BoundingDoubleSphereContainedByValue(const VectorDouble sphereValue, const VectorDouble plane0, const VectorDouble plane1, const VectorDouble plane2, const VectorDouble plane3, const VectorDouble plane4, const VectorDouble plane5);
 
 [cpp_name("::BoundingDoubleSphere::ContainsPointValue")]
-extern ContainmentType BoundingDoubleSphereContainsPointValue(const VectorDouble a0, const VectorDouble a1);
+extern ContainmentType BoundingDoubleSphereContainsPointValue(const VectorDouble sphereValue, const VectorDouble point);
 
 [cpp_name("::BoundingDoubleSphere::ContainsTriangleValue")]
-extern ContainmentType BoundingDoubleSphereContainsTriangleValue(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const VectorDouble a3);
+extern ContainmentType BoundingDoubleSphereContainsTriangleValue(const VectorDouble sphereValue, const VectorDouble v0, const VectorDouble v1, const VectorDouble v2);
 
 [cpp_name("::BoundingDoubleSphere::CreateFromBoundingBox")]
-extern void BoundingDoubleSphereCreateFromBoundingBox(mut auto a0, const auto a1);
+extern void BoundingDoubleSphereCreateFromBoundingBox(mut auto outSphere, const auto box);
 
 [cpp_name("::BoundingDoubleSphere::CreateFromFrustum")]
-extern void BoundingDoubleSphereCreateFromFrustum(mut auto a0, const auto a1);
+extern void BoundingDoubleSphereCreateFromFrustum(mut auto outSphere, const auto frustum);
 
 [cpp_name("::BoundingDoubleSphere::CreateMerged")]
-extern void BoundingDoubleSphereCreateMerged(mut auto a0, const auto a1, const auto a2);
+extern void BoundingDoubleSphereCreateMerged(mut auto outSphere, const auto sphere0, const auto sphere1);
 
 [cpp_name("::BoundingDoubleSphere::FromCenterExtentsValue")]
-extern VectorDouble BoundingDoubleSphereFromCenterExtentsValue(const VectorDouble a0, const VectorDouble a1);
+extern VectorDouble BoundingDoubleSphereFromCenterExtentsValue(const VectorDouble centerValue, const VectorDouble extentsValue);
 
 [cpp_name("::BoundingDoubleSphere::IntersectsPlaneValue")]
-extern PlaneIntersectionType BoundingDoubleSphereIntersectsPlaneValue(const VectorDouble a0, const VectorDouble a1);
+extern PlaneIntersectionType BoundingDoubleSphereIntersectsPlaneValue(const VectorDouble sphereValue, const VectorDouble plane);
 
 [cpp_name("::BoundingDoubleSphere::IntersectsRayValue")]
-extern Expected<f64> BoundingDoubleSphereIntersectsRayValue(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2);
+extern Expected<f64> BoundingDoubleSphereIntersectsRayValue(const VectorDouble sphereValue, const VectorDouble origin, const VectorDouble direction);
 
 [cpp_name("::BoundingDoubleSphere::IntersectsTriangleValue")]
-extern b8 BoundingDoubleSphereIntersectsTriangleValue(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const VectorDouble a3);
+extern b8 BoundingDoubleSphereIntersectsTriangleValue(const VectorDouble sphereValue, const VectorDouble v0, const VectorDouble v1, const VectorDouble v2);
 
 [cpp_name("::BoundingDoubleSphere::MergeSphereValues")]
-extern VectorDouble BoundingDoubleSphereMergeSphereValues(const VectorDouble a0, const VectorDouble a1, mut auto a2, mut auto a3);
+extern VectorDouble BoundingDoubleSphereMergeSphereValues(const VectorDouble sphereValue0, const VectorDouble sphereValue1, mut auto outDirectCopy, mut auto outCopyFirst);
 
 [cpp_name("::BoundingDoubleSphere::TransformSphereValue")]
-extern VectorDouble BoundingDoubleSphereTransformSphereValue(const VectorDouble a0, const auto a1, const auto a2 = {}, const auto a3 = {});
+extern VectorDouble BoundingDoubleSphereTransformSphereValue(const VectorDouble sphereValue, const auto matrixOrScale, const auto rotation = {}, const auto translation = {});
 
 [cpp_name("::BoundingSphere::ContainedByValue")]
-extern ContainmentType BoundingSphereContainedByValue(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const VectorSingle a3, const VectorSingle a4, const VectorSingle a5, const VectorSingle a6);
+extern ContainmentType BoundingSphereContainedByValue(const VectorSingle sphereValue, const VectorSingle plane0, const VectorSingle plane1, const VectorSingle plane2, const VectorSingle plane3, const VectorSingle plane4, const VectorSingle plane5);
 
 [cpp_name("::BoundingSphere::ContainsPointValue")]
-extern ContainmentType BoundingSphereContainsPointValue(const VectorSingle a0, const VectorSingle a1);
+extern ContainmentType BoundingSphereContainsPointValue(const VectorSingle sphereValue, const VectorSingle point);
 
 [cpp_name("::BoundingSphere::ContainsTriangleValue")]
-extern ContainmentType BoundingSphereContainsTriangleValue(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const VectorSingle a3);
+extern ContainmentType BoundingSphereContainsTriangleValue(const VectorSingle sphereValue, const VectorSingle v0, const VectorSingle v1, const VectorSingle v2);
 
 [cpp_name("::BoundingSphere::CreateFromBoundingBox")]
-extern void BoundingSphereCreateFromBoundingBox(mut auto a0, const auto a1);
+extern void BoundingSphereCreateFromBoundingBox(mut auto outSphere, const auto box);
 
 [cpp_name("::BoundingSphere::CreateFromFrustum")]
-extern void BoundingSphereCreateFromFrustum(mut auto a0, const auto a1);
+extern void BoundingSphereCreateFromFrustum(mut auto outSphere, const auto frustum);
 
 [cpp_name("::BoundingSphere::CreateFromPoints")]
-extern void BoundingSphereCreateFromPoints(mut auto a0, const isize a1, const auto a2, const isize a3);
+extern void BoundingSphereCreateFromPoints(mut auto outSphere, const isize count, const auto points, const isize stride);
 
 [cpp_name("::BoundingSphere::CreateMerged")]
-extern void BoundingSphereCreateMerged(mut auto a0, const auto a1, const auto a2);
+extern void BoundingSphereCreateMerged(mut auto outSphere, const auto sphere0, const auto sphere1);
 
 [cpp_name("::BoundingSphere::FromCenterExtentsValue")]
-extern VectorSingle BoundingSphereFromCenterExtentsValue(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle BoundingSphereFromCenterExtentsValue(const VectorSingle centerValue, const VectorSingle extentsValue);
 
 [cpp_name("::BoundingSphere::IntersectsPlaneValue")]
-extern PlaneIntersectionType BoundingSphereIntersectsPlaneValue(const VectorSingle a0, const VectorSingle a1);
+extern PlaneIntersectionType BoundingSphereIntersectsPlaneValue(const VectorSingle sphereValue, const VectorSingle plane);
 
 [cpp_name("::BoundingSphere::IntersectsRayValue")]
-extern Expected<f32> BoundingSphereIntersectsRayValue(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2);
+extern Expected<f32> BoundingSphereIntersectsRayValue(const VectorSingle sphereValue, const VectorSingle origin, const VectorSingle direction);
 
 [cpp_name("::BoundingSphere::IntersectsTriangleValue")]
-extern b8 BoundingSphereIntersectsTriangleValue(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const VectorSingle a3);
+extern b8 BoundingSphereIntersectsTriangleValue(const VectorSingle sphereValue, const VectorSingle v0, const VectorSingle v1, const VectorSingle v2);
 
 [cpp_name("::BoundingSphere::MergeSphereValues")]
-extern VectorSingle BoundingSphereMergeSphereValues(const VectorSingle a0, const VectorSingle a1, mut auto a2, mut auto a3);
+extern VectorSingle BoundingSphereMergeSphereValues(const VectorSingle sphereValue0, const VectorSingle sphereValue1, mut auto outDirectCopy, mut auto outCopyFirst);
 
 [cpp_name("::BoundingSphere::TransformSphereValue")]
-extern VectorSingle BoundingSphereTransformSphereValue(const VectorSingle a0, const auto a1, const auto a2 = {}, const auto a3 = {});
+extern VectorSingle BoundingSphereTransformSphereValue(const VectorSingle sphereValue, const auto matrixOrScale, const auto rotation = {}, const auto translation = {});
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

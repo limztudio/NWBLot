@@ -101,7 +101,7 @@ extern class GpuTimingScopeDefinition{
 
 
 [cpp_name("::NWB::Core::GpuTimingScopeDefinition::FromText")]
-extern Expected<GpuTimingScopeDefinition, NameTextError> GpuTimingScopeDefinitionFromText(const StringView a0);
+extern Expected<GpuTimingScopeDefinition, NameTextError> GpuTimingScopeDefinitionFromText(const StringView label);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

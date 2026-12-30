@@ -24,15 +24,15 @@ extern class NameHash{
 
 
 [cpp_name("::ComputeNameHash<char>")]
-extern Expected<NameHash, NameTextError> ComputeNameHash(const StringView a0);
+extern Expected<NameHash, NameTextError> ComputeNameHash(const StringView text);
 
-extern u64 FoldNameHash64(const NameHash a0);
+extern u64 FoldNameHash64(const NameHash nameHash);
 
-extern b8 IsZeroHash(const NameHash a0);
+extern b8 IsZeroHash(const NameHash hash);
 
-extern b8 LessNameHash(const NameHash a0, const NameHash a1);
+extern b8 LessNameHash(const NameHash lhs, const NameHash rhs);
 
-extern u64 UpdateFnv64NameHash(const isize a0, const NameHash a1);
+extern u64 UpdateFnv64NameHash(const isize hash, const NameHash nameHash);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

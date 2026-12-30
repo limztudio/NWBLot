@@ -2,13 +2,13 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern i64 DivideCeilI64(const i64 a0, const i64 a1);
+extern i64 DivideCeilI64(const i64 value, const i64 divisor);
 
-extern i64 DivideFloorI64(const i64 a0, const i64 a1);
+extern i64 DivideFloorI64(const i64 value, const i64 divisor);
 
-extern f32 RoundF64ToF32Bound(const f64 a0, const b8 a1);
+extern f32 RoundF64ToF32Bound(const f64 value, const b8 upper);
 
-extern b8 SignBit(const auto a0);
+extern b8 SignBit(const auto value);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

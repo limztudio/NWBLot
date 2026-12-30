@@ -2,29 +2,29 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern VectorSingle VectorAndCInt(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle VectorAndCInt(const VectorSingle v0, const VectorSingle v1);
 
-extern VectorSingle VectorAndInt(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle VectorAndInt(const VectorSingle v0, const VectorSingle v1);
 
-extern VectorDouble VectorDoubleAndCInt(const VectorDouble a0, const VectorDouble a1);
+extern VectorDouble VectorDoubleAndCInt(const VectorDouble v0, const VectorDouble v1);
 
-extern VectorDouble VectorDoubleAndInt(const VectorDouble a0, const VectorDouble a1);
+extern VectorDouble VectorDoubleAndInt(const VectorDouble v0, const VectorDouble v1);
 
-extern VectorDouble VectorDoubleOrInt(const VectorDouble a0, const VectorDouble a1);
+extern VectorDouble VectorDoubleOrInt(const VectorDouble v0, const VectorDouble v1);
 
-extern VectorDouble VectorDoubleSelect(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2);
+extern VectorDouble VectorDoubleSelect(const VectorDouble v0, const VectorDouble v1, const VectorDouble control);
 
-extern VectorDouble VectorDoubleSelectControl(const isize a0, const isize a1, const isize a2, const isize a3);
+extern VectorDouble VectorDoubleSelectControl(const isize selectX, const isize selectY, const isize selectZ, const isize selectW);
 
-extern VectorDouble VectorDoubleXorInt(const VectorDouble a0, const VectorDouble a1);
+extern VectorDouble VectorDoubleXorInt(const VectorDouble v0, const VectorDouble v1);
 
-extern VectorSingle VectorOrInt(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle VectorOrInt(const VectorSingle v0, const VectorSingle v1);
 
-extern VectorSingle VectorSelect(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2);
+extern VectorSingle VectorSelect(const VectorSingle v0, const VectorSingle v1, const VectorSingle control);
 
-extern VectorSingle VectorSelectControl(const isize a0, const isize a1, const isize a2, const isize a3);
+extern VectorSingle VectorSelectControl(const isize selectX, const isize selectY, const isize selectZ, const isize selectW);
 
-extern VectorSingle VectorXorInt(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle VectorXorInt(const VectorSingle v0, const VectorSingle v1);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

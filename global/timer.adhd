@@ -10,19 +10,19 @@ extern class Timer;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern T ConsumeTimerDeltaSeconds<T>(mut Timer a0);
+extern T ConsumeTimerDeltaSeconds<T>(mut Timer previous);
 
-extern T DurationInMS<T>(const Timer a0, const Timer a1 = {});
+extern T DurationInMS<T>(const Timer current, const Timer start = {});
 
-extern T DurationInNS<T>(const Timer a0, const Timer a1 = {});
+extern T DurationInNS<T>(const Timer current, const Timer start = {});
 
-extern T DurationInSeconds<T>(const Timer a0, const Timer a1 = {});
+extern T DurationInSeconds<T>(const Timer current, const Timer start = {});
 
-extern TimerDelta DurationInTimeDelta(const Timer a0, const Timer a1 = {});
+extern TimerDelta DurationInTimeDelta(const Timer current, const Timer start = {});
 
 extern Expected<LocalTime> GetLocalTime();
 
-extern Timer TimerAddMS(const Timer a0, const isize a1);
+extern Timer TimerAddMS(const Timer timer, const isize milliseconds);
 
 extern Timer TimerNow();
 

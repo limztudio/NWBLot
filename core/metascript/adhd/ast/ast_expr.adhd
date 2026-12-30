@@ -29,13 +29,13 @@ extern enum AdhdExprKind : u8{
 
 
 [cpp_name("::NWB::Core::Metascript::Adhd::IsLiteralExprKind")]
-extern b8 IsLiteralExprKind(const AdhdExprKind a0);
+extern b8 IsLiteralExprKind(const AdhdExprKind kind);
 
 [cpp_name("::NWB::Core::Metascript::Adhd::IsAlwaysRvalueExprKind")]
-extern b8 IsAlwaysRvalueExprKind(const AdhdExprKind a0);
+extern b8 IsAlwaysRvalueExprKind(const AdhdExprKind kind);
 
 [cpp_name("::NWB::Core::Metascript::Adhd::LookupFixedLiteralExprTypeName")]
-extern StringView LookupFixedLiteralExprTypeName(const AdhdExprKind a0);
+extern StringView LookupFixedLiteralExprTypeName(const AdhdExprKind kind);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

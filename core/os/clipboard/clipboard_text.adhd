@@ -21,7 +21,7 @@ extern ClipboardStatus DecodeClipboardLatin1(const StringView text, mut GlobalSt
 extern ClipboardStatus EncodeClipboardLatin1(const StringView text, mut GlobalString output);
 
 [cpp_name("::NWB::Core::ValidateClipboardUtf8Text")]
-extern ClipboardStatus ValidateClipboardUtf8Text(const StringView a0);
+extern ClipboardStatus ValidateClipboardUtf8Text(const StringView text);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -473,7 +473,7 @@ extern class GpuRayTracingPassTaskDesc{
 
 
 [cpp_name("::NWB::Core::GpuTaskPacketTimingScopeName")]
-extern Expected<Name> GpuTaskPacketTimingScopeName(const Name a0);
+extern Expected<Name> GpuTaskPacketTimingScopeName(const Name firstTaskIdentity);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -43,7 +43,7 @@ extern class GpuCrashTracker{
 
 
 [cpp_name("::NWB::Core::DispatchGpuCrash")]
-extern void DispatchGpuCrash(const auto a0);
+extern void DispatchGpuCrash(const auto report);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

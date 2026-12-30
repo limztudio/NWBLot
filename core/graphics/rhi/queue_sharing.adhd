@@ -3,16 +3,16 @@
 
 
 [cpp_name("::NWB::Core::ResourceQueueSharing::ForQueueClass")]
-extern ResourceQueueSharing ForQueueClass(const auto a0);
+extern ResourceQueueSharing ForQueueClass(const auto queueClass);
 
 [cpp_name("::NWB::Core::ResourceQueueSharing::IncludesQueueClass")]
-extern b8 IncludesQueueClass(const auto a0, const auto a1);
+extern b8 IncludesQueueClass(const auto sharing, const auto queueClass);
 
 [cpp_name("::NWB::Core::ResourceQueueSharing::QueueFamilyIndexListContains")]
-extern b8 QueueFamilyIndexListContains(const auto a0, const isize a1);
+extern b8 QueueFamilyIndexListContains(const auto familyIndices, const isize expectedFamilyIndex);
 
 [cpp_name("::NWB::Core::ResourceQueueAdmissionAdmitsQueue")]
-extern b8 ResourceQueueAdmissionAdmitsQueue(const auto a0, const auto a1);
+extern b8 ResourceQueueAdmissionAdmitsQueue(const auto admission, const auto queue);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

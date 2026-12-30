@@ -39,70 +39,88 @@ extern class BoundingDoubleBox{
 
 
 [cpp_name("::BoundingBox::ContainedByValue")]
-extern ContainmentType BoundingBoxContainedByValue(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const VectorSingle a3, const VectorSingle a4, const VectorSingle a5, const VectorSingle a6, const VectorSingle a7);
+extern ContainmentType BoundingBoxContainedByValue(
+    const VectorSingle boxCenter,
+    const VectorSingle boxExtents,
+    const VectorSingle plane0,
+    const VectorSingle plane1,
+    const VectorSingle plane2,
+    const VectorSingle plane3,
+    const VectorSingle plane4,
+    const VectorSingle plane5
+);
 
 [cpp_name("::BoundingBox::ContainsPointValue")]
-extern ContainmentType BoundingBoxContainsPointValue(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2);
+extern ContainmentType BoundingBoxContainsPointValue(const VectorSingle boxCenter, const VectorSingle boxExtents, const VectorSingle point);
 
 [cpp_name("::BoundingBox::ContainsTriangleValue")]
-extern ContainmentType BoundingBoxContainsTriangleValue(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const VectorSingle a3, const VectorSingle a4);
+extern ContainmentType BoundingBoxContainsTriangleValue(const VectorSingle boxCenter, const VectorSingle boxExtents, const VectorSingle v0, const VectorSingle v1, const VectorSingle v2);
 
 [cpp_name("::BoundingBox::CreateFromPoints")]
-extern void BoundingBoxCreateFromPoints(mut auto a0, const auto a1, const auto a2, const auto a3 = {});
+extern void BoundingBoxCreateFromPoints(mut auto outBox, const auto countOrFirstPoint, const auto pointsOrSecondPoint, const auto stride = {});
 
 [cpp_name("::BoundingBox::CreateFromSphere")]
-extern void BoundingBoxCreateFromSphere(mut auto a0, const auto a1);
+extern void BoundingBoxCreateFromSphere(mut auto outBox, const auto sphere);
 
 [cpp_name("::BoundingBox::CreateMerged")]
-extern void BoundingBoxCreateMerged(mut auto a0, const auto a1, const auto a2);
+extern void BoundingBoxCreateMerged(mut auto outBox, const auto box0, const auto box1);
 
 [cpp_name("::BoundingBox::IntersectsPlaneValue")]
-extern PlaneIntersectionType BoundingBoxIntersectsPlaneValue(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2);
+extern PlaneIntersectionType BoundingBoxIntersectsPlaneValue(const VectorSingle boxCenter, const VectorSingle boxExtents, const VectorSingle plane);
 
 [cpp_name("::BoundingBox::IntersectsRayValue")]
-extern Expected<f32> BoundingBoxIntersectsRayValue(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const VectorSingle a3);
+extern Expected<f32> BoundingBoxIntersectsRayValue(const VectorSingle boxCenter, const VectorSingle boxExtents, const VectorSingle origin, const VectorSingle direction);
 
 [cpp_name("::BoundingBox::IntersectsTriangleValue")]
-extern b8 BoundingBoxIntersectsTriangleValue(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const VectorSingle a3, const VectorSingle a4);
+extern b8 BoundingBoxIntersectsTriangleValue(const VectorSingle boxCenter, const VectorSingle boxExtents, const VectorSingle v0, const VectorSingle v1, const VectorSingle v2);
 
 [cpp_name("::BoundingBox::MergeBoxValues")]
-extern void BoundingBoxMergeBoxValues(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const VectorSingle a3, mut VectorSingle a4, mut VectorSingle a5);
+extern void BoundingBoxMergeBoxValues(const VectorSingle boxCenter0, const VectorSingle boxExtents0, const VectorSingle boxCenter1, const VectorSingle boxExtents1, mut VectorSingle outCenter, mut VectorSingle outExtents);
 
 [cpp_name("::BoundingBox::TransformBoxValue")]
-extern void BoundingBoxTransformBoxValue(const VectorSingle a0, const VectorSingle a1, const auto a2, const auto a3, const auto a4, const auto a5 = {}, const auto a6 = {});
+extern void BoundingBoxTransformBoxValue(const VectorSingle boxCenter, const VectorSingle boxExtents, const auto matrixOrScale, const auto rotationOrCenter, const auto translationOrExtents, const auto outCenter = {}, const auto outExtents = {});
 
 [cpp_name("::BoundingDoubleBox::ContainedByValue")]
-extern ContainmentType BoundingDoubleBoxContainedByValue(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const VectorDouble a3, const VectorDouble a4, const VectorDouble a5, const VectorDouble a6, const VectorDouble a7);
+extern ContainmentType BoundingDoubleBoxContainedByValue(
+    const VectorDouble boxCenter,
+    const VectorDouble boxExtents,
+    const VectorDouble plane0,
+    const VectorDouble plane1,
+    const VectorDouble plane2,
+    const VectorDouble plane3,
+    const VectorDouble plane4,
+    const VectorDouble plane5
+);
 
 [cpp_name("::BoundingDoubleBox::ContainsPointValue")]
-extern ContainmentType BoundingDoubleBoxContainsPointValue(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2);
+extern ContainmentType BoundingDoubleBoxContainsPointValue(const VectorDouble boxCenter, const VectorDouble boxExtents, const VectorDouble point);
 
 [cpp_name("::BoundingDoubleBox::ContainsTriangleValue")]
-extern ContainmentType BoundingDoubleBoxContainsTriangleValue(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const VectorDouble a3, const VectorDouble a4);
+extern ContainmentType BoundingDoubleBoxContainsTriangleValue(const VectorDouble boxCenter, const VectorDouble boxExtents, const VectorDouble v0, const VectorDouble v1, const VectorDouble v2);
 
 [cpp_name("::BoundingDoubleBox::CreateFromPoints")]
-extern void BoundingDoubleBoxCreateFromPoints(mut auto a0, const VectorDouble a1, const VectorDouble a2);
+extern void BoundingDoubleBoxCreateFromPoints(mut auto outBox, const VectorDouble point0, const VectorDouble point1);
 
 [cpp_name("::BoundingDoubleBox::CreateFromSphere")]
-extern void BoundingDoubleBoxCreateFromSphere(mut auto a0, const auto a1);
+extern void BoundingDoubleBoxCreateFromSphere(mut auto outBox, const auto sphere);
 
 [cpp_name("::BoundingDoubleBox::CreateMerged")]
-extern void BoundingDoubleBoxCreateMerged(mut auto a0, const auto a1, const auto a2);
+extern void BoundingDoubleBoxCreateMerged(mut auto outBox, const auto box0, const auto box1);
 
 [cpp_name("::BoundingDoubleBox::IntersectsPlaneValue")]
-extern PlaneIntersectionType BoundingDoubleBoxIntersectsPlaneValue(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2);
+extern PlaneIntersectionType BoundingDoubleBoxIntersectsPlaneValue(const VectorDouble boxCenter, const VectorDouble boxExtents, const VectorDouble plane);
 
 [cpp_name("::BoundingDoubleBox::IntersectsRayValue")]
-extern Expected<f64> BoundingDoubleBoxIntersectsRayValue(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const VectorDouble a3);
+extern Expected<f64> BoundingDoubleBoxIntersectsRayValue(const VectorDouble boxCenter, const VectorDouble boxExtents, const VectorDouble origin, const VectorDouble direction);
 
 [cpp_name("::BoundingDoubleBox::IntersectsTriangleValue")]
-extern b8 BoundingDoubleBoxIntersectsTriangleValue(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const VectorDouble a3, const VectorDouble a4);
+extern b8 BoundingDoubleBoxIntersectsTriangleValue(const VectorDouble boxCenter, const VectorDouble boxExtents, const VectorDouble v0, const VectorDouble v1, const VectorDouble v2);
 
 [cpp_name("::BoundingDoubleBox::MergeBoxValues")]
-extern void BoundingDoubleBoxMergeBoxValues(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const VectorDouble a3, mut VectorDouble a4, mut VectorDouble a5);
+extern void BoundingDoubleBoxMergeBoxValues(const VectorDouble boxCenter0, const VectorDouble boxExtents0, const VectorDouble boxCenter1, const VectorDouble boxExtents1, mut VectorDouble outCenter, mut VectorDouble outExtents);
 
 [cpp_name("::BoundingDoubleBox::TransformBoxValue")]
-extern void BoundingDoubleBoxTransformBoxValue(const VectorDouble a0, const VectorDouble a1, const auto a2, const auto a3, const auto a4, const auto a5 = {}, const auto a6 = {});
+extern void BoundingDoubleBoxTransformBoxValue(const VectorDouble boxCenter, const VectorDouble boxExtents, const auto matrixOrScale, const auto rotationOrCenter, const auto translationOrExtents, const auto outCenter = {}, const auto outExtents = {});
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -40,10 +40,10 @@ extern class GpuTimingRecorder{
 
 
 [cpp_name("::NWB::Core::DiscardGpuTimingMeasure")]
-extern void DiscardGpuTimingMeasure(mut auto a0);
+extern void DiscardGpuTimingMeasure(mut auto timing);
 
 [cpp_name("::NWB::Core::FinishSplitGpuTimingMarker")]
-extern b8 FinishSplitGpuTimingMarker(mut auto a0);
+extern b8 FinishSplitGpuTimingMarker(mut auto timing);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -2,15 +2,15 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern VectorDouble VectorDoubleLerp(const VectorDouble a0, const VectorDouble a1, const auto a2);
+extern VectorDouble VectorDoubleLerp(const VectorDouble v0, const VectorDouble v1, const auto t);
 
-extern VectorDouble VectorDoubleLerpV(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2);
+extern VectorDouble VectorDoubleLerpV(const VectorDouble v0, const VectorDouble v1, const VectorDouble t);
 
-extern VectorSingle VectorLerp(const VectorSingle a0, const VectorSingle a1, const auto a2);
+extern VectorSingle VectorLerp(const VectorSingle v0, const VectorSingle v1, const auto t);
 
-extern VectorSingle VectorLerpV(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2);
+extern VectorSingle VectorLerpV(const VectorSingle v0, const VectorSingle v1, const VectorSingle t);
 
-extern VectorSingle VectorWeightedSum(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const VectorSingle a3);
+extern VectorSingle VectorWeightedSum(const VectorSingle first, const VectorSingle second, const VectorSingle firstWeight, const VectorSingle secondWeight);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -92,22 +92,22 @@ extern class PerfTimingPayload{
 
 
 [cpp_name("::NWB::Core::Telemetry::BuildPerfMemoryPayload")]
-extern b8 BuildPerfMemoryPayload(const Name a0, const StringView a1, const auto a2, const auto a3, mut auto a4);
+extern b8 BuildPerfMemoryPayload(const Name scopeName, const StringView scopeText, const auto snapshot, const auto delta, mut auto outPayload);
 
 [cpp_name("::NWB::Core::Telemetry::BuildPerfTimingPayload")]
-extern b8 BuildPerfTimingPayload(const auto a0, const Name a1, const StringView a2, const auto a3, mut auto a4);
+extern b8 BuildPerfTimingPayload(const auto source, const Name scopeName, const StringView scopeText, const auto stats, mut auto outPayload);
 
 [cpp_name("::NWB::Core::Telemetry::IsValidPerfTimingSource")]
-extern b8 IsValidPerfTimingSource(const auto a0);
+extern b8 IsValidPerfTimingSource(const auto source);
 
 [cpp_name("::NWB::Core::Telemetry::RecordPerfMemory")]
-extern b8 RecordPerfMemory(mut auto a0, const Name a1, const StringView a2, const auto a3, const auto a4, const auto a5 = {});
+extern b8 RecordPerfMemory(mut auto recorder, const Name scopeName, const StringView scopeText, const auto snapshot, const auto delta, const auto streamId = {});
 
 [cpp_name("::NWB::Core::Telemetry::RecordPerfSessionReport")]
-extern PerfSessionRecordResult RecordPerfSessionReport(mut auto a0, const auto a1, const auto a2 = {});
+extern PerfSessionRecordResult RecordPerfSessionReport(mut auto recorder, const auto report, const auto streamId = {});
 
 [cpp_name("::NWB::Core::Telemetry::RecordPerfTiming")]
-extern b8 RecordPerfTiming(mut auto a0, const auto a1, const Name a2, const StringView a3, const auto a4, const auto a5 = {});
+extern b8 RecordPerfTiming(mut auto recorder, const auto source, const Name scopeName, const StringView scopeText, const auto stats, const auto streamId = {});
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

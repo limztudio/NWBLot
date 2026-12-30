@@ -12,9 +12,9 @@ extern class Sha1Digest{
 
 extern void AppendSha1Hex(const Sha1Digest digest, mut auto output);
 
-extern Sha1Digest ComputeSha1(const auto a0);
+extern Sha1Digest ComputeSha1(const auto input);
 
-extern Sha1Digest ComputeSha1Text(const StringView a0);
+extern Sha1Digest ComputeSha1Text(const StringView text);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

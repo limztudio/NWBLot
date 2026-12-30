@@ -93,13 +93,13 @@ extern u64 HashShaderSpecializations(const Span<ShaderSpecialization> constants)
 
 
 [cpp_name("::NWB::Core::ShaderType::IsValid")]
-extern b8 IsShaderTypeValid(const auto a0);
+extern b8 IsShaderTypeValid(const auto shaderType);
 
 [cpp_name("::NWB::Core::ShaderType::ToEnum")]
-extern ShaderType ToEnum(const auto a0);
+extern ShaderType ToEnum(const auto shaderType);
 
 [cpp_name("::NWB::Core::ShaderType::ToMask")]
-extern ShaderTypeMask ToMask(const auto a0);
+extern ShaderTypeMask ToMask(const auto shaderType);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

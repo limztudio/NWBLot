@@ -29,16 +29,16 @@ extern void SetDiagnosticEventCallback(const auto callback);
 
 extern void ClearDiagnosticEventCallback(const auto callback);
 
-extern void CaptureDiagnosticEvent(const DiagnosticEventRecord a0);
+extern void CaptureDiagnosticEvent(const DiagnosticEventRecord record);
 
 extern void CaptureDiagnosticEventAtCallSite(const DiagnosticEventRecord record);
 
 [cpp_name("::CaptureDiagnosticEvent")]
 extern void CaptureDiagnosticMessage(const StringView category, const StringView message, const StringView file = {}, const u32 line = {});
 
-extern StringView DiagnosticEventNameFromCategory(const StringView a0);
+extern StringView DiagnosticEventNameFromCategory(const StringView category);
 
-extern StringView DiagnosticEventNameFromRecord(const DiagnosticEventRecord a0);
+extern StringView DiagnosticEventNameFromRecord(const DiagnosticEventRecord record);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

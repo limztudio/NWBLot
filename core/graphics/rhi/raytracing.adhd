@@ -326,7 +326,7 @@ extern class RayTracingOpacityMicromapUsageCount{
 
 
 [cpp_name("::NWB::Core::RayTracingClusterOperationMode::IsDestinationTopologyValid")]
-extern b8 IsDestinationTopologyValid(const auto a0, const b8 a1, const b8 a2, const b8 a3);
+extern b8 IsDestinationTopologyValid(const auto mode, const b8 hasAddresses, const b8 hasSizes, const b8 hasImplicitDestination);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

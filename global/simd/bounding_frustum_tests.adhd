@@ -4,266 +4,484 @@
 
 [cpp_name("::FrustumTests::ContainedBy")]
 extern ContainmentType FrustumContainedBy(
-    const VectorSingle a0,
-    const VectorSingle a1,
-    const f32 a2,
-    const f32 a3,
-    const f32 a4,
-    const f32 a5,
-    const f32 a6,
-    const f32 a7,
-    const VectorSingle a8,
-    const VectorSingle a9,
-    const VectorSingle a10,
-    const VectorSingle a11,
-    const VectorSingle a12,
-    const VectorSingle a13
+    const VectorSingle frustumOrigin,
+    const VectorSingle frustumOrientation,
+    const f32 rightSlopeValue,
+    const f32 leftSlopeValue,
+    const f32 topSlopeValue,
+    const f32 bottomSlopeValue,
+    const f32 nearPlaneValue,
+    const f32 farPlaneValue,
+    const VectorSingle plane0,
+    const VectorSingle plane1,
+    const VectorSingle plane2,
+    const VectorSingle plane3,
+    const VectorSingle plane4,
+    const VectorSingle plane5
 );
 
 [cpp_name("::FrustumTests::ContainsBox")]
-extern ContainmentType FrustumContainsBox(const VectorSingle a0, const VectorSingle a1, const f32 a2, const f32 a3, const f32 a4, const f32 a5, const f32 a6, const f32 a7, const VectorSingle a8, const VectorSingle a9);
+extern ContainmentType FrustumContainsBox(
+    const VectorSingle frustumOrigin,
+    const VectorSingle frustumOrientation,
+    const f32 rightSlopeValue,
+    const f32 leftSlopeValue,
+    const f32 topSlopeValue,
+    const f32 bottomSlopeValue,
+    const f32 nearPlaneValue,
+    const f32 farPlaneValue,
+    const VectorSingle otherBoxCenter,
+    const VectorSingle otherBoxExtents
+);
 
 [cpp_name("::FrustumTests::ContainsFrustum")]
 extern ContainmentType FrustumContainsFrustum(
-    const VectorSingle a0,
-    const VectorSingle a1,
-    const f32 a2,
-    const f32 a3,
-    const f32 a4,
-    const f32 a5,
-    const f32 a6,
-    const f32 a7,
-    const VectorSingle a8,
-    const VectorSingle a9,
-    const f32 a10,
-    const f32 a11,
-    const f32 a12,
-    const f32 a13,
-    const f32 a14,
-    const f32 a15
+    const VectorSingle frustumOrigin,
+    const VectorSingle frustumOrientation,
+    const f32 rightSlopeValue,
+    const f32 leftSlopeValue,
+    const f32 topSlopeValue,
+    const f32 bottomSlopeValue,
+    const f32 nearPlaneValue,
+    const f32 farPlaneValue,
+    const VectorSingle otherFrustumOrigin,
+    const VectorSingle otherFrustumOrientation,
+    const f32 otherRightSlope,
+    const f32 otherLeftSlope,
+    const f32 otherTopSlope,
+    const f32 otherBottomSlope,
+    const f32 otherNearPlane,
+    const f32 otherFarPlane
 );
 
 [cpp_name("::FrustumTests::ContainsOrientedBox")]
-extern ContainmentType FrustumContainsOrientedBox(const VectorSingle a0, const VectorSingle a1, const f32 a2, const f32 a3, const f32 a4, const f32 a5, const f32 a6, const f32 a7, const VectorSingle a8, const VectorSingle a9, const VectorSingle a10);
+extern ContainmentType FrustumContainsOrientedBox(
+    const VectorSingle frustumOrigin,
+    const VectorSingle frustumOrientation,
+    const f32 rightSlopeValue,
+    const f32 leftSlopeValue,
+    const f32 topSlopeValue,
+    const f32 bottomSlopeValue,
+    const f32 nearPlaneValue,
+    const f32 farPlaneValue,
+    const VectorSingle otherBoxCenter,
+    const VectorSingle otherBoxExtents,
+    const VectorSingle otherBoxOrientation
+);
 
 [cpp_name("::FrustumTests::ContainsPoint")]
-extern ContainmentType FrustumContainsPoint(const VectorSingle a0, const VectorSingle a1, const auto a2, const auto a3, const auto a4, const auto a5, const auto a6, const auto a7, const VectorSingle a8);
+extern ContainmentType FrustumContainsPoint(
+    const VectorSingle frustumOrigin,
+    const VectorSingle frustumOrientation,
+    const auto rightSlopeValue,
+    const auto leftSlopeValue,
+    const auto topSlopeValue,
+    const auto bottomSlopeValue,
+    const auto nearPlaneValue,
+    const auto farPlaneValue,
+    const VectorSingle point
+);
 
 [cpp_name("::FrustumTests::ContainsSphere")]
-extern ContainmentType FrustumContainsSphere(const VectorSingle a0, const VectorSingle a1, const auto a2, const auto a3, const auto a4, const auto a5, const auto a6, const auto a7, const VectorSingle a8);
+extern ContainmentType FrustumContainsSphere(
+    const VectorSingle frustumOrigin,
+    const VectorSingle frustumOrientation,
+    const auto rightSlopeValue,
+    const auto leftSlopeValue,
+    const auto topSlopeValue,
+    const auto bottomSlopeValue,
+    const auto nearPlaneValue,
+    const auto farPlaneValue,
+    const VectorSingle sphereValue
+);
 
 [cpp_name("::FrustumTests::ContainsTriangle")]
-extern ContainmentType FrustumContainsTriangle(const VectorSingle a0, const VectorSingle a1, const f32 a2, const f32 a3, const f32 a4, const f32 a5, const f32 a6, const f32 a7, const VectorSingle a8, const VectorSingle a9, const VectorSingle a10);
+extern ContainmentType FrustumContainsTriangle(
+    const VectorSingle frustumOrigin,
+    const VectorSingle frustumOrientation,
+    const f32 rightSlopeValue,
+    const f32 leftSlopeValue,
+    const f32 topSlopeValue,
+    const f32 bottomSlopeValue,
+    const f32 nearPlaneValue,
+    const f32 farPlaneValue,
+    const VectorSingle v0,
+    const VectorSingle v1,
+    const VectorSingle v2
+);
 
 [cpp_name("::FrustumDoubleTests::ContainedBy")]
 extern ContainmentType FrustumDoubleContainedBy(
-    const VectorDouble a0,
-    const VectorDouble a1,
-    const f64 a2,
-    const f64 a3,
-    const f64 a4,
-    const f64 a5,
-    const f64 a6,
-    const f64 a7,
-    const VectorDouble a8,
-    const VectorDouble a9,
-    const VectorDouble a10,
-    const VectorDouble a11,
-    const VectorDouble a12,
-    const VectorDouble a13
+    const VectorDouble frustumOrigin,
+    const VectorDouble frustumOrientation,
+    const f64 rightSlopeValue,
+    const f64 leftSlopeValue,
+    const f64 topSlopeValue,
+    const f64 bottomSlopeValue,
+    const f64 nearPlaneValue,
+    const f64 farPlaneValue,
+    const VectorDouble plane0,
+    const VectorDouble plane1,
+    const VectorDouble plane2,
+    const VectorDouble plane3,
+    const VectorDouble plane4,
+    const VectorDouble plane5
 );
 
 [cpp_name("::FrustumDoubleTests::ContainsBox")]
-extern ContainmentType FrustumDoubleContainsBox(const VectorDouble a0, const VectorDouble a1, const f64 a2, const f64 a3, const f64 a4, const f64 a5, const f64 a6, const f64 a7, const VectorDouble a8, const VectorDouble a9);
+extern ContainmentType FrustumDoubleContainsBox(
+    const VectorDouble frustumOrigin,
+    const VectorDouble frustumOrientation,
+    const f64 rightSlopeValue,
+    const f64 leftSlopeValue,
+    const f64 topSlopeValue,
+    const f64 bottomSlopeValue,
+    const f64 nearPlaneValue,
+    const f64 farPlaneValue,
+    const VectorDouble otherBoxCenter,
+    const VectorDouble otherBoxExtents
+);
 
 [cpp_name("::FrustumDoubleTests::ContainsFrustum")]
 extern ContainmentType FrustumDoubleContainsFrustum(
-    const VectorDouble a0,
-    const VectorDouble a1,
-    const f64 a2,
-    const f64 a3,
-    const f64 a4,
-    const f64 a5,
-    const f64 a6,
-    const f64 a7,
-    const VectorDouble a8,
-    const VectorDouble a9,
-    const f64 a10,
-    const f64 a11,
-    const f64 a12,
-    const f64 a13,
-    const f64 a14,
-    const f64 a15
+    const VectorDouble frustumOrigin,
+    const VectorDouble frustumOrientation,
+    const f64 rightSlopeValue,
+    const f64 leftSlopeValue,
+    const f64 topSlopeValue,
+    const f64 bottomSlopeValue,
+    const f64 nearPlaneValue,
+    const f64 farPlaneValue,
+    const VectorDouble otherFrustumOrigin,
+    const VectorDouble otherFrustumOrientation,
+    const f64 otherRightSlope,
+    const f64 otherLeftSlope,
+    const f64 otherTopSlope,
+    const f64 otherBottomSlope,
+    const f64 otherNearPlane,
+    const f64 otherFarPlane
 );
 
 [cpp_name("::FrustumDoubleTests::ContainsOrientedBox")]
-extern ContainmentType FrustumDoubleContainsOrientedBox(const VectorDouble a0, const VectorDouble a1, const f64 a2, const f64 a3, const f64 a4, const f64 a5, const f64 a6, const f64 a7, const VectorDouble a8, const VectorDouble a9, const VectorDouble a10);
+extern ContainmentType FrustumDoubleContainsOrientedBox(
+    const VectorDouble frustumOrigin,
+    const VectorDouble frustumOrientation,
+    const f64 rightSlopeValue,
+    const f64 leftSlopeValue,
+    const f64 topSlopeValue,
+    const f64 bottomSlopeValue,
+    const f64 nearPlaneValue,
+    const f64 farPlaneValue,
+    const VectorDouble otherBoxCenter,
+    const VectorDouble otherBoxExtents,
+    const VectorDouble otherBoxOrientation
+);
 
 [cpp_name("::FrustumDoubleTests::ContainsPoint")]
-extern ContainmentType FrustumDoubleContainsPoint(const VectorDouble a0, const VectorDouble a1, const auto a2, const auto a3, const auto a4, const auto a5, const auto a6, const auto a7, const VectorDouble a8);
+extern ContainmentType FrustumDoubleContainsPoint(
+    const VectorDouble frustumOrigin,
+    const VectorDouble frustumOrientation,
+    const auto rightSlopeValue,
+    const auto leftSlopeValue,
+    const auto topSlopeValue,
+    const auto bottomSlopeValue,
+    const auto nearPlaneValue,
+    const auto farPlaneValue,
+    const VectorDouble point
+);
 
 [cpp_name("::FrustumDoubleTests::ContainsSphere")]
-extern ContainmentType FrustumDoubleContainsSphere(const VectorDouble a0, const VectorDouble a1, const auto a2, const auto a3, const auto a4, const auto a5, const auto a6, const auto a7, const VectorDouble a8);
+extern ContainmentType FrustumDoubleContainsSphere(
+    const VectorDouble frustumOrigin,
+    const VectorDouble frustumOrientation,
+    const auto rightSlopeValue,
+    const auto leftSlopeValue,
+    const auto topSlopeValue,
+    const auto bottomSlopeValue,
+    const auto nearPlaneValue,
+    const auto farPlaneValue,
+    const VectorDouble sphereValue
+);
 
 [cpp_name("::FrustumDoubleTests::ContainsTriangle")]
-extern ContainmentType FrustumDoubleContainsTriangle(const VectorDouble a0, const VectorDouble a1, const f64 a2, const f64 a3, const f64 a4, const f64 a5, const f64 a6, const f64 a7, const VectorDouble a8, const VectorDouble a9, const VectorDouble a10);
+extern ContainmentType FrustumDoubleContainsTriangle(
+    const VectorDouble frustumOrigin,
+    const VectorDouble frustumOrientation,
+    const f64 rightSlopeValue,
+    const f64 leftSlopeValue,
+    const f64 topSlopeValue,
+    const f64 bottomSlopeValue,
+    const f64 nearPlaneValue,
+    const f64 farPlaneValue,
+    const VectorDouble v0,
+    const VectorDouble v1,
+    const VectorDouble v2
+);
 
 [cpp_name("::FrustumDoubleTests::IntersectsBox")]
-extern b8 FrustumDoubleIntersectsBox(const VectorDouble a0, const VectorDouble a1, const f64 a2, const f64 a3, const f64 a4, const f64 a5, const f64 a6, const f64 a7, const VectorDouble a8, const VectorDouble a9);
+extern b8 FrustumDoubleIntersectsBox(
+    const VectorDouble frustumOrigin,
+    const VectorDouble frustumOrientation,
+    const f64 rightSlopeValue,
+    const f64 leftSlopeValue,
+    const f64 topSlopeValue,
+    const f64 bottomSlopeValue,
+    const f64 nearPlaneValue,
+    const f64 farPlaneValue,
+    const VectorDouble otherBoxCenter,
+    const VectorDouble otherBoxExtents
+);
 
 [cpp_name("::FrustumDoubleTests::IntersectsFrustum")]
 extern b8 FrustumDoubleIntersectsFrustum(
-    const VectorDouble a0,
-    const VectorDouble a1,
-    const f64 a2,
-    const f64 a3,
-    const f64 a4,
-    const f64 a5,
-    const f64 a6,
-    const f64 a7,
-    const VectorDouble a8,
-    const VectorDouble a9,
-    const f64 a10,
-    const f64 a11,
-    const f64 a12,
-    const f64 a13,
-    const f64 a14,
-    const f64 a15
+    const VectorDouble frustumOrigin,
+    const VectorDouble frustumOrientation,
+    const f64 rightSlopeValue,
+    const f64 leftSlopeValue,
+    const f64 topSlopeValue,
+    const f64 bottomSlopeValue,
+    const f64 nearPlaneValue,
+    const f64 farPlaneValue,
+    const VectorDouble otherFrustumOrigin,
+    const VectorDouble otherFrustumOrientation,
+    const f64 otherRightSlope,
+    const f64 otherLeftSlope,
+    const f64 otherTopSlope,
+    const f64 otherBottomSlope,
+    const f64 otherNearPlane,
+    const f64 otherFarPlane
 );
 
 [cpp_name("::FrustumDoubleTests::IntersectsOrientedBox")]
-extern b8 FrustumDoubleIntersectsOrientedBox(const VectorDouble a0, const VectorDouble a1, const f64 a2, const f64 a3, const f64 a4, const f64 a5, const f64 a6, const f64 a7, const VectorDouble a8, const VectorDouble a9, const VectorDouble a10);
+extern b8 FrustumDoubleIntersectsOrientedBox(
+    const VectorDouble frustumOrigin,
+    const VectorDouble frustumOrientation,
+    const f64 rightSlopeValue,
+    const f64 leftSlopeValue,
+    const f64 topSlopeValue,
+    const f64 bottomSlopeValue,
+    const f64 nearPlaneValue,
+    const f64 farPlaneValue,
+    const VectorDouble otherBoxCenter,
+    const VectorDouble otherBoxExtents,
+    const VectorDouble otherBoxOrientation
+);
 
 [cpp_name("::FrustumDoubleTests::IntersectsPlane")]
-extern PlaneIntersectionType FrustumDoubleIntersectsPlane(const VectorDouble a0, const VectorDouble a1, const auto a2, const auto a3, const auto a4, const auto a5, const auto a6, const auto a7, const VectorDouble a8);
+extern PlaneIntersectionType FrustumDoubleIntersectsPlane(
+    const VectorDouble frustumOrigin,
+    const VectorDouble frustumOrientation,
+    const auto rightSlopeValue,
+    const auto leftSlopeValue,
+    const auto topSlopeValue,
+    const auto bottomSlopeValue,
+    const auto nearPlaneValue,
+    const auto farPlaneValue,
+    const VectorDouble plane
+);
 
 [cpp_name("::FrustumDoubleTests::IntersectsRay")]
-extern Expected<f64> FrustumDoubleIntersectsRay(const VectorDouble a0, const VectorDouble a1, const f64 a2, const f64 a3, const f64 a4, const f64 a5, const f64 a6, const f64 a7, const VectorDouble a8, const VectorDouble a9);
+extern Expected<f64> FrustumDoubleIntersectsRay(
+    const VectorDouble frustumOrigin,
+    const VectorDouble frustumOrientation,
+    const f64 rightSlopeValue,
+    const f64 leftSlopeValue,
+    const f64 topSlopeValue,
+    const f64 bottomSlopeValue,
+    const f64 nearPlaneValue,
+    const f64 farPlaneValue,
+    const VectorDouble rayOrigin,
+    const VectorDouble direction
+);
 
 [cpp_name("::FrustumDoubleTests::IntersectsSphere")]
-extern b8 FrustumDoubleIntersectsSphere(const VectorDouble a0, const VectorDouble a1, const auto a2, const auto a3, const auto a4, const auto a5, const auto a6, const auto a7, const VectorDouble a8);
+extern b8 FrustumDoubleIntersectsSphere(
+    const VectorDouble frustumOrigin,
+    const VectorDouble frustumOrientation,
+    const auto rightSlopeValue,
+    const auto leftSlopeValue,
+    const auto topSlopeValue,
+    const auto bottomSlopeValue,
+    const auto nearPlaneValue,
+    const auto farPlaneValue,
+    const VectorDouble sphereValue
+);
 
 [cpp_name("::FrustumDoubleTests::Transform")]
 extern void FrustumDoubleTransformMatrix(
-    const VectorDouble a0,
-    const VectorDouble a1,
-    const f64 a2,
-    const f64 a3,
-    const f64 a4,
-    const f64 a5,
-    const f64 a6,
-    const f64 a7,
-    const MatrixDouble a8,
-    mut VectorDouble a9,
-    mut VectorDouble a10,
-    mut f64 a11,
-    mut f64 a12,
-    mut f64 a13,
-    mut f64 a14,
-    mut f64 a15,
-    mut f64 a16
+    const VectorDouble frustumOrigin,
+    const VectorDouble frustumOrientation,
+    const f64 rightSlopeValue,
+    const f64 leftSlopeValue,
+    const f64 topSlopeValue,
+    const f64 bottomSlopeValue,
+    const f64 nearPlaneValue,
+    const f64 farPlaneValue,
+    const MatrixDouble matrix,
+    mut VectorDouble outOrigin,
+    mut VectorDouble outOrientation,
+    mut f64 outRightSlope,
+    mut f64 outLeftSlope,
+    mut f64 outTopSlope,
+    mut f64 outBottomSlope,
+    mut f64 outNearPlane,
+    mut f64 outFarPlane
 );
 
 [cpp_name("::FrustumDoubleTests::Transform")]
 extern void FrustumDoubleTransformSrt(
-    const VectorDouble a0,
-    const VectorDouble a1,
-    const f64 a2,
-    const f64 a3,
-    const f64 a4,
-    const f64 a5,
-    const f64 a6,
-    const f64 a7,
-    const f64 a8,
-    const VectorDouble a9,
-    const VectorDouble a10,
-    mut VectorDouble a11,
-    mut VectorDouble a12,
-    mut f64 a13,
-    mut f64 a14,
-    mut f64 a15,
-    mut f64 a16,
-    mut f64 a17,
-    mut f64 a18
+    const VectorDouble frustumOrigin,
+    const VectorDouble frustumOrientation,
+    const f64 rightSlopeValue,
+    const f64 leftSlopeValue,
+    const f64 topSlopeValue,
+    const f64 bottomSlopeValue,
+    const f64 nearPlaneValue,
+    const f64 farPlaneValue,
+    const f64 scale,
+    const VectorDouble rotation,
+    const VectorDouble translation,
+    mut VectorDouble outOrigin,
+    mut VectorDouble outOrientation,
+    mut f64 outRightSlope,
+    mut f64 outLeftSlope,
+    mut f64 outTopSlope,
+    mut f64 outBottomSlope,
+    mut f64 outNearPlane,
+    mut f64 outFarPlane
 );
 
 [cpp_name("::FrustumTests::IntersectsBox")]
-extern b8 FrustumIntersectsBox(const VectorSingle a0, const VectorSingle a1, const f32 a2, const f32 a3, const f32 a4, const f32 a5, const f32 a6, const f32 a7, const VectorSingle a8, const VectorSingle a9);
+extern b8 FrustumIntersectsBox(
+    const VectorSingle frustumOrigin,
+    const VectorSingle frustumOrientation,
+    const f32 rightSlopeValue,
+    const f32 leftSlopeValue,
+    const f32 topSlopeValue,
+    const f32 bottomSlopeValue,
+    const f32 nearPlaneValue,
+    const f32 farPlaneValue,
+    const VectorSingle otherBoxCenter,
+    const VectorSingle otherBoxExtents
+);
 
 [cpp_name("::FrustumTests::IntersectsFrustum")]
 extern b8 FrustumIntersectsFrustum(
-    const VectorSingle a0,
-    const VectorSingle a1,
-    const f32 a2,
-    const f32 a3,
-    const f32 a4,
-    const f32 a5,
-    const f32 a6,
-    const f32 a7,
-    const VectorSingle a8,
-    const VectorSingle a9,
-    const f32 a10,
-    const f32 a11,
-    const f32 a12,
-    const f32 a13,
-    const f32 a14,
-    const f32 a15
+    const VectorSingle frustumOrigin,
+    const VectorSingle frustumOrientation,
+    const f32 rightSlopeValue,
+    const f32 leftSlopeValue,
+    const f32 topSlopeValue,
+    const f32 bottomSlopeValue,
+    const f32 nearPlaneValue,
+    const f32 farPlaneValue,
+    const VectorSingle otherFrustumOrigin,
+    const VectorSingle otherFrustumOrientation,
+    const f32 otherRightSlope,
+    const f32 otherLeftSlope,
+    const f32 otherTopSlope,
+    const f32 otherBottomSlope,
+    const f32 otherNearPlane,
+    const f32 otherFarPlane
 );
 
 [cpp_name("::FrustumTests::IntersectsOrientedBox")]
-extern b8 FrustumIntersectsOrientedBox(const VectorSingle a0, const VectorSingle a1, const f32 a2, const f32 a3, const f32 a4, const f32 a5, const f32 a6, const f32 a7, const VectorSingle a8, const VectorSingle a9, const VectorSingle a10);
+extern b8 FrustumIntersectsOrientedBox(
+    const VectorSingle frustumOrigin,
+    const VectorSingle frustumOrientation,
+    const f32 rightSlopeValue,
+    const f32 leftSlopeValue,
+    const f32 topSlopeValue,
+    const f32 bottomSlopeValue,
+    const f32 nearPlaneValue,
+    const f32 farPlaneValue,
+    const VectorSingle otherBoxCenter,
+    const VectorSingle otherBoxExtents,
+    const VectorSingle otherBoxOrientation
+);
 
 [cpp_name("::FrustumTests::IntersectsPlane")]
-extern PlaneIntersectionType FrustumIntersectsPlane(const VectorSingle a0, const VectorSingle a1, const auto a2, const auto a3, const auto a4, const auto a5, const auto a6, const auto a7, const VectorSingle a8);
+extern PlaneIntersectionType FrustumIntersectsPlane(
+    const VectorSingle frustumOrigin,
+    const VectorSingle frustumOrientation,
+    const auto rightSlopeValue,
+    const auto leftSlopeValue,
+    const auto topSlopeValue,
+    const auto bottomSlopeValue,
+    const auto nearPlaneValue,
+    const auto farPlaneValue,
+    const VectorSingle plane
+);
 
 [cpp_name("::FrustumTests::IntersectsRay")]
-extern Expected<f32> FrustumIntersectsRay(const VectorSingle a0, const VectorSingle a1, const f32 a2, const f32 a3, const f32 a4, const f32 a5, const f32 a6, const f32 a7, const VectorSingle a8, const VectorSingle a9);
+extern Expected<f32> FrustumIntersectsRay(
+    const VectorSingle frustumOrigin,
+    const VectorSingle frustumOrientation,
+    const f32 rightSlopeValue,
+    const f32 leftSlopeValue,
+    const f32 topSlopeValue,
+    const f32 bottomSlopeValue,
+    const f32 nearPlaneValue,
+    const f32 farPlaneValue,
+    const VectorSingle rayOrigin,
+    const VectorSingle direction
+);
 
 [cpp_name("::FrustumTests::IntersectsSphere")]
-extern b8 FrustumIntersectsSphere(const VectorSingle a0, const VectorSingle a1, const auto a2, const auto a3, const auto a4, const auto a5, const auto a6, const auto a7, const VectorSingle a8);
+extern b8 FrustumIntersectsSphere(
+    const VectorSingle frustumOrigin,
+    const VectorSingle frustumOrientation,
+    const auto rightSlopeValue,
+    const auto leftSlopeValue,
+    const auto topSlopeValue,
+    const auto bottomSlopeValue,
+    const auto nearPlaneValue,
+    const auto farPlaneValue,
+    const VectorSingle sphereValue
+);
 
 [cpp_name("::FrustumTests::Transform")]
 extern void FrustumTransformMatrix(
-    const VectorSingle a0,
-    const VectorSingle a1,
-    const f32 a2,
-    const f32 a3,
-    const f32 a4,
-    const f32 a5,
-    const f32 a6,
-    const f32 a7,
-    const MatrixSingle a8,
-    mut VectorSingle a9,
-    mut VectorSingle a10,
-    mut f32 a11,
-    mut f32 a12,
-    mut f32 a13,
-    mut f32 a14,
-    mut f32 a15,
-    mut f32 a16
+    const VectorSingle frustumOrigin,
+    const VectorSingle frustumOrientation,
+    const f32 rightSlopeValue,
+    const f32 leftSlopeValue,
+    const f32 topSlopeValue,
+    const f32 bottomSlopeValue,
+    const f32 nearPlaneValue,
+    const f32 farPlaneValue,
+    const MatrixSingle matrix,
+    mut VectorSingle outOrigin,
+    mut VectorSingle outOrientation,
+    mut f32 outRightSlope,
+    mut f32 outLeftSlope,
+    mut f32 outTopSlope,
+    mut f32 outBottomSlope,
+    mut f32 outNearPlane,
+    mut f32 outFarPlane
 );
 
 [cpp_name("::FrustumTests::Transform")]
 extern void FrustumTransformSrt(
-    const VectorSingle a0,
-    const VectorSingle a1,
-    const f32 a2,
-    const f32 a3,
-    const f32 a4,
-    const f32 a5,
-    const f32 a6,
-    const f32 a7,
-    const f32 a8,
-    const VectorSingle a9,
-    const VectorSingle a10,
-    mut VectorSingle a11,
-    mut VectorSingle a12,
-    mut f32 a13,
-    mut f32 a14,
-    mut f32 a15,
-    mut f32 a16,
-    mut f32 a17,
-    mut f32 a18
+    const VectorSingle frustumOrigin,
+    const VectorSingle frustumOrientation,
+    const f32 rightSlopeValue,
+    const f32 leftSlopeValue,
+    const f32 topSlopeValue,
+    const f32 bottomSlopeValue,
+    const f32 nearPlaneValue,
+    const f32 farPlaneValue,
+    const f32 scale,
+    const VectorSingle rotation,
+    const VectorSingle translation,
+    mut VectorSingle outOrigin,
+    mut VectorSingle outOrientation,
+    mut f32 outRightSlope,
+    mut f32 outLeftSlope,
+    mut f32 outTopSlope,
+    mut f32 outBottomSlope,
+    mut f32 outNearPlane,
+    mut f32 outFarPlane
 );
 
 

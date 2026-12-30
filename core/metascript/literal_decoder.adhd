@@ -10,10 +10,10 @@ extern class MetascriptLiteralDecoder;
 
 
 [cpp_name("::NWB::Core::Metascript::LiteralDecoder::TryDecodeCharLiteral")]
-extern b8 MetascriptLiteralDecoderTryDecodeCharLiteral(const StringView a0, mut auto a1);
+extern b8 MetascriptLiteralDecoderTryDecodeCharLiteral(const StringView text, mut auto outValue);
 
 [cpp_name("::NWB::Core::Metascript::LiteralDecoder::TryParseUnsignedIntegerLiteral")]
-extern b8 MetascriptLiteralDecoderTryParseUnsignedIntegerLiteral(const StringView a0, mut u64 a1);
+extern b8 MetascriptLiteralDecoderTryParseUnsignedIntegerLiteral(const StringView text, mut u64 outValue);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

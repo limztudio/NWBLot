@@ -2,23 +2,23 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern VectorSingle Vector2Transform(const VectorSingle a0, const MatrixSingle a1);
+extern VectorSingle Vector2Transform(const VectorSingle value, const MatrixSingle matrix);
 
-extern VectorSingle Vector3Transform(const VectorSingle a0, const MatrixSingle a1);
+extern VectorSingle Vector3Transform(const VectorSingle value, const MatrixSingle matrix);
 
-extern VectorSingle Vector3TransformNormal(const VectorSingle a0, const MatrixSingle a1);
+extern VectorSingle Vector3TransformNormal(const VectorSingle value, const MatrixSingle matrix);
 
-extern VectorSingle Vector4Transform(const VectorSingle a0, const MatrixSingle a1);
+extern VectorSingle Vector4Transform(const VectorSingle value, const MatrixSingle matrix);
 
-extern VectorDouble VectorDouble2Transform(const VectorDouble a0, const MatrixDouble a1);
+extern VectorDouble VectorDouble2Transform(const VectorDouble value, const MatrixDouble matrix);
 
-extern VectorDouble VectorDouble3Transform(const VectorDouble a0, const MatrixDouble a1);
+extern VectorDouble VectorDouble3Transform(const VectorDouble value, const MatrixDouble matrix);
 
-extern VectorDouble VectorDouble3TransformCoord(const VectorDouble a0, const MatrixDouble a1);
+extern VectorDouble VectorDouble3TransformCoord(const VectorDouble value, const MatrixDouble matrix);
 
-extern VectorDouble VectorDouble3TransformNormal(const VectorDouble a0, const MatrixDouble a1);
+extern VectorDouble VectorDouble3TransformNormal(const VectorDouble value, const MatrixDouble matrix);
 
-extern VectorDouble VectorDouble4Transform(const VectorDouble a0, const MatrixDouble a1);
+extern VectorDouble VectorDouble4Transform(const VectorDouble value, const MatrixDouble matrix);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

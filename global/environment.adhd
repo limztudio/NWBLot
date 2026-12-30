@@ -2,11 +2,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern Expected<b8, ErrorCode> EnvironmentVariableEquals(const StringView a0, const StringView a1);
+extern Expected<b8, ErrorCode> EnvironmentVariableEquals(const StringView name, const StringView expectedValue);
 
-extern Expected<b8, ErrorCode> HasEnvironmentValue(const StringView a0);
+extern Expected<b8, ErrorCode> HasEnvironmentValue(const StringView name);
 
-extern Expected<Optional<String>, ErrorCode> ReadEnvironmentVariable(const StringView a0);
+extern Expected<Optional<String>, ErrorCode> ReadEnvironmentVariable(const StringView name);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

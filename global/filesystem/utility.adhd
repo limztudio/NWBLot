@@ -3,13 +3,13 @@
 
 
 [cpp_name("::BuildCanonicalSafeCacheName<char>")]
-extern String BuildCanonicalSafeCacheName(const StringView a0);
+extern String BuildCanonicalSafeCacheName(const StringView text);
 
 [cpp_name("::IsPathPrefixText<char>")]
-extern b8 IsPathPrefixText(const StringView a0, const StringView a1);
+extern b8 IsPathPrefixText(const StringView root, const StringView file);
 
 [cpp_name("::IsSingleLinePathText<char>")]
-extern b8 IsSingleLinePathText(const StringView a0);
+extern b8 IsSingleLinePathText(const StringView text);
 
 extern b8 PathHasListedExtension(const auto path, const auto extensions);
 
@@ -18,10 +18,10 @@ extern void AppendOwnedPath(mut auto paths, const auto path);
 extern String NativePathComparisonKey(const Path path);
 
 [cpp_name("::PathToGenericString<char>")]
-extern String PathToGenericString(const auto a0);
+extern String PathToGenericString(const auto path);
 
 [cpp_name("::PathToString<char>")]
-extern String PathToString(const auto a0);
+extern String PathToString(const auto path);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

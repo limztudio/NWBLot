@@ -133,7 +133,7 @@ extern class GpuTaskGraphQueueAssignments{
 extern class GpuTaskGraphSchedulingTaskIndexView{
     usize taskCount;
     b8 empty(...)const;
-    u32 operator[](const usize a0)const;
+    u32 operator[](const usize index)const;
 };
 
 [cpp_name("::NWB::Core::GpuTaskQueueAssignment")]

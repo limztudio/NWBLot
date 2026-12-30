@@ -104,7 +104,7 @@ extern enum StencilOp : u8{
 extern class BlendState{
     b8 alphaToCoverageEnable;
     Array<BlendStateRenderTarget, 8> targets;
-    BlendState setRenderTarget(const isize a0, const BlendStateRenderTarget a1);
+    BlendState setRenderTarget(const isize index, const BlendStateRenderTarget target);
 };
 
 [cpp_name("::NWB::Core::BlendState::RenderTarget")]
@@ -118,13 +118,13 @@ extern class BlendStateRenderTarget{
     ColorMask colorWriteMask;
     b8 blendEnable;
     BlendStateRenderTarget enableBlend();
-    BlendStateRenderTarget setSrcBlend(const BlendFactor a0);
-    BlendStateRenderTarget setDestBlend(const BlendFactor a0);
-    BlendStateRenderTarget setBlendOp(const BlendOp a0);
-    BlendStateRenderTarget setSrcBlendAlpha(const BlendFactor a0);
-    BlendStateRenderTarget setDestBlendAlpha(const BlendFactor a0);
-    BlendStateRenderTarget setBlendOpAlpha(const BlendOp a0);
-    BlendStateRenderTarget setColorWriteMask(const ColorMask a0);
+    BlendStateRenderTarget setSrcBlend(const BlendFactor value);
+    BlendStateRenderTarget setDestBlend(const BlendFactor value);
+    BlendStateRenderTarget setBlendOp(const BlendOp value);
+    BlendStateRenderTarget setSrcBlendAlpha(const BlendFactor value);
+    BlendStateRenderTarget setDestBlendAlpha(const BlendFactor value);
+    BlendStateRenderTarget setBlendOpAlpha(const BlendOp value);
+    BlendStateRenderTarget setColorWriteMask(const ColorMask value);
 };
 
 [cpp_name("::NWB::Core::DepthStencilState::StencilOpDesc")]

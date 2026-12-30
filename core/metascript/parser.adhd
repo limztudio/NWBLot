@@ -12,7 +12,7 @@ extern class MetascriptDocument{
     b8 hasVariable(...)const;
     Optional<const MetascriptValue> borrowVariable(const StringView name)const;
     b8 parse(...);
-    b8 visitVariable(const StringView a0, const Func<b8(mut MetascriptValue)> a1)const;
+    b8 visitVariable(const StringView name, const Func<b8(mut MetascriptValue)> visitor)const;
 };
 
 [cpp_name("::NWB::Core::Metascript::ParseError")]

@@ -2,29 +2,29 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern b8 HasVisibleRectIntersection(const VectorSingle a0, const VectorSingle a1);
+extern b8 HasVisibleRectIntersection(const VectorSingle rectangle, const VectorSingle clip);
 
 [cpp_name("::HasVisibleRectIntersection")]
-extern b8 HasVisibleRectIntersectionVec(const VectorSingle a0, const VectorSingle a1);
+extern b8 HasVisibleRectIntersectionVec(const VectorSingle rectangle, const VectorSingle clip);
 
-extern VectorSingle InsetRectValue(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle InsetRectValue(const VectorSingle rectangle, const VectorSingle padding);
 
-extern VectorSingle InsetRectValuePreservingExtent(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle InsetRectValuePreservingExtent(const VectorSingle rectangle, const VectorSingle padding);
 
 [cpp_name("::InsetRectValuePreservingExtent")]
-extern VectorSingle InsetRectVec(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle InsetRectVec(const VectorSingle rectangle, const VectorSingle padding);
 
-extern VectorSingle IntersectRectBoundsValue(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle IntersectRectBoundsValue(const VectorSingle lhs, const VectorSingle rhs);
 
 [cpp_name("::IntersectRectBoundsValue")]
-extern VectorSingle IntersectRectBoundsVec(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle IntersectRectBoundsVec(const VectorSingle lhs, const VectorSingle rhs);
 
-extern VectorSingle IntersectRectValue(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle IntersectRectValue(const VectorSingle lhs, const VectorSingle rhs);
 
-extern VectorSingle IntersectRectValuePreservingExtent(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle IntersectRectValuePreservingExtent(const VectorSingle lhs, const VectorSingle rhs);
 
 [cpp_name("::IntersectRectValuePreservingExtent")]
-extern VectorSingle IntersectRectVec(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle IntersectRectVec(const VectorSingle lhs, const VectorSingle rhs);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -2,25 +2,25 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern VectorDouble VectorDoubleExp(const VectorDouble a0);
+extern VectorDouble VectorDoubleExp(const VectorDouble value);
 
-extern VectorDouble VectorDoubleExp2(const VectorDouble a0);
+extern VectorDouble VectorDoubleExp2(const VectorDouble value);
 
-extern VectorDouble VectorDoubleLog(const VectorDouble a0);
+extern VectorDouble VectorDoubleLog(const VectorDouble value);
 
-extern VectorDouble VectorDoubleLog2(const VectorDouble a0);
+extern VectorDouble VectorDoubleLog2(const VectorDouble value);
 
-extern VectorDouble VectorDoublePow(const VectorDouble a0, const VectorDouble a1);
+extern VectorDouble VectorDoublePow(const VectorDouble v0, const VectorDouble v1);
 
-extern VectorSingle VectorExp(const VectorSingle a0);
+extern VectorSingle VectorExp(const VectorSingle value);
 
-extern VectorSingle VectorExp2(const VectorSingle a0);
+extern VectorSingle VectorExp2(const VectorSingle value);
 
-extern VectorSingle VectorLog(const VectorSingle a0);
+extern VectorSingle VectorLog(const VectorSingle value);
 
-extern VectorSingle VectorLog2(const VectorSingle a0);
+extern VectorSingle VectorLog2(const VectorSingle value);
 
-extern VectorSingle VectorPow(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle VectorPow(const VectorSingle v0, const VectorSingle v1);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

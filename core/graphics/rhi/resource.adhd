@@ -294,13 +294,13 @@ extern class VertexAttributeDesc{
 
 
 [cpp_name("::NWB::Core::ResourceStates::HasUnorderedAccess")]
-extern b8 HasUnorderedAccess(const auto a0);
+extern b8 HasUnorderedAccess(const auto states);
 
 [cpp_name("::NWB::Core::ResourceQueueSharing::IsValid")]
 extern b8 IsResourceQueueSharingValid(const ResourceQueueSharing value);
 
 [cpp_name("::NWB::Core::TextureSubresourceSet::RangeEnd")]
-extern u64 TextureSubresourceSetRangeEnd(const isize a0, const isize a1, const isize a2);
+extern u64 TextureSubresourceSetRangeEnd(const isize base, const isize count, const isize all);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

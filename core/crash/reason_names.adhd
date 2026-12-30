@@ -3,10 +3,10 @@
 
 
 [cpp_name("::NWB::Core::Crash::PosixSignalName")]
-extern StringView PosixSignalName(const isize a0);
+extern StringView PosixSignalName(const isize signalNumber);
 
 [cpp_name("::NWB::Core::Crash::WindowsExceptionName")]
-extern StringView WindowsExceptionName(const isize a0);
+extern StringView WindowsExceptionName(const isize exceptionCode);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

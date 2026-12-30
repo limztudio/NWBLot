@@ -3,66 +3,66 @@
 
 
 [cpp_name("::AabbTests::Center")]
-extern VectorSingle AabbCenter(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle AabbCenter(const VectorSingle minBounds, const VectorSingle maxBounds);
 
 [cpp_name("::AabbDoubleTests::Center")]
-extern VectorDouble AabbDoubleCenter(const VectorDouble a0, const VectorDouble a1);
+extern VectorDouble AabbDoubleCenter(const VectorDouble minBounds, const VectorDouble maxBounds);
 
 [cpp_name("::AabbDoubleTests::Expand")]
-extern void AabbDoubleExpand(const VectorDouble a0, mut VectorDouble a1, mut VectorDouble a2);
+extern void AabbDoubleExpand(const VectorDouble point, mut VectorDouble inOutMinBounds, mut VectorDouble inOutMaxBounds);
 
 [cpp_name("::AabbDoubleTests::ExpandTriangle")]
-extern void AabbDoubleExpandTriangle(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, mut VectorDouble a3, mut VectorDouble a4);
+extern void AabbDoubleExpandTriangle(const VectorDouble v0, const VectorDouble v1, const VectorDouble v2, mut VectorDouble inOutMinBounds, mut VectorDouble inOutMaxBounds);
 
 [cpp_name("::AabbDoubleTests::Extents")]
-extern VectorDouble AabbDoubleExtents(const VectorDouble a0, const VectorDouble a1);
+extern VectorDouble AabbDoubleExtents(const VectorDouble minBounds, const VectorDouble maxBounds);
 
 [cpp_name("::AabbDoubleTests::Intersects")]
-extern b8 AabbDoubleIntersects(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const VectorDouble a3);
+extern b8 AabbDoubleIntersects(const VectorDouble lhsMinBounds, const VectorDouble lhsMaxBounds, const VectorDouble rhsMinBounds, const VectorDouble rhsMaxBounds);
 
 [cpp_name("::AabbDoubleTests::Radius")]
-extern VectorDouble AabbDoubleRadius(const VectorDouble a0, const VectorDouble a1);
+extern VectorDouble AabbDoubleRadius(const VectorDouble minBounds, const VectorDouble maxBounds);
 
 [cpp_name("::AabbDoubleTests::Reset")]
-extern void AabbDoubleReset(mut VectorDouble a0, mut VectorDouble a1);
+extern void AabbDoubleReset(mut VectorDouble outMinBounds, mut VectorDouble outMaxBounds);
 
 [cpp_name("::AabbDoubleTests::SurfaceArea")]
-extern VectorDouble AabbDoubleSurfaceArea(const VectorDouble a0, const VectorDouble a1);
+extern VectorDouble AabbDoubleSurfaceArea(const VectorDouble minBounds, const VectorDouble maxBounds);
 
 [cpp_name("::AabbDoubleTests::Transform")]
-extern b8 AabbDoubleTransform(const MatrixDouble a0, const VectorDouble a1, const VectorDouble a2, mut VectorDouble outMinBounds, mut VectorDouble outMaxBounds);
+extern b8 AabbDoubleTransform(const MatrixDouble localToWorld, const VectorDouble localMinBounds, const VectorDouble localMaxBounds, mut VectorDouble outMinBounds, mut VectorDouble outMaxBounds);
 
 [cpp_name("::AabbDoubleTests::Valid")]
-extern b8 AabbDoubleValid(const VectorDouble a0, const VectorDouble a1);
+extern b8 AabbDoubleValid(const VectorDouble minBounds, const VectorDouble maxBounds);
 
 [cpp_name("::AabbTests::Expand")]
-extern void AabbExpand(const VectorSingle a0, mut VectorSingle a1, mut VectorSingle a2);
+extern void AabbExpand(const VectorSingle point, mut VectorSingle inOutMinBounds, mut VectorSingle inOutMaxBounds);
 
 [cpp_name("::AabbTests::ExpandTriangle")]
-extern void AabbExpandTriangle(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, mut VectorSingle a3, mut VectorSingle a4);
+extern void AabbExpandTriangle(const VectorSingle v0, const VectorSingle v1, const VectorSingle v2, mut VectorSingle inOutMinBounds, mut VectorSingle inOutMaxBounds);
 
 [cpp_name("::AabbTests::Extents")]
-extern VectorSingle AabbExtents(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle AabbExtents(const VectorSingle minBounds, const VectorSingle maxBounds);
 
 [cpp_name("::AabbTests::Intersects")]
-extern b8 AabbIntersects(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const VectorSingle a3);
+extern b8 AabbIntersects(const VectorSingle lhsMinBounds, const VectorSingle lhsMaxBounds, const VectorSingle rhsMinBounds, const VectorSingle rhsMaxBounds);
 
 [cpp_name("::AabbTests::Radius")]
-extern VectorSingle AabbRadius(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle AabbRadius(const VectorSingle minBounds, const VectorSingle maxBounds);
 
 [cpp_name("::AabbTests::Reset")]
-extern void AabbReset(mut VectorSingle a0, mut VectorSingle a1);
+extern void AabbReset(mut VectorSingle outMinBounds, mut VectorSingle outMaxBounds);
 
 [cpp_name("::AabbTests::SurfaceArea")]
-extern VectorSingle AabbSurfaceArea(const VectorSingle a0, const VectorSingle a1);
+extern VectorSingle AabbSurfaceArea(const VectorSingle minBounds, const VectorSingle maxBounds);
 
 [cpp_name("::AabbTests::Transform")]
-extern b8 AabbTransform(const MatrixSingle a0, const VectorSingle a1, const VectorSingle a2, mut VectorSingle outMinBounds, mut VectorSingle outMaxBounds);
+extern b8 AabbTransform(const MatrixSingle localToWorld, const VectorSingle localMinBounds, const VectorSingle localMaxBounds, mut VectorSingle outMinBounds, mut VectorSingle outMaxBounds);
 
 [cpp_name("::AabbTests::Valid")]
-extern b8 AabbValid(const VectorSingle a0, const VectorSingle a1);
+extern b8 AabbValid(const VectorSingle minBounds, const VectorSingle maxBounds);
 
-extern b8 TryTransformAabb(const MatrixSingle a0, const VectorSingle a1, const VectorSingle a2, mut VectorSingle a3, mut VectorSingle a4);
+extern b8 TryTransformAabb(const MatrixSingle localToWorld, const VectorSingle localMinBounds, const VectorSingle localMaxBounds, mut VectorSingle outMinBounds, mut VectorSingle outMaxBounds);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

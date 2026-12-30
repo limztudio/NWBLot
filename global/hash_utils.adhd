@@ -2,44 +2,44 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-extern u32 ComputeFnv32TextHash(const StringView a0);
+extern u32 ComputeFnv32TextHash(const StringView text);
 
-extern u64 ComputeFnv64AsciiLowerText(const StringView a0);
+extern u64 ComputeFnv64AsciiLowerText(const StringView text);
 
 [cpp_name("::ComputeFnv64Text<char>")]
-extern u64 ComputeFnv64Text(const StringView a0);
+extern u64 ComputeFnv64Text(const StringView text);
 
-extern void Fnv64AppendBool(mut u64 a0, const b8 a1);
+extern void Fnv64AppendBool(mut u64 inOutHash, const b8 value);
 
-extern void Fnv64AppendValue(mut u64 a0, const auto a1);
+extern void Fnv64AppendValue(mut u64 inOutHash, const auto value);
 
-extern void HashCombine(mut usize a0, const auto a1);
+extern void HashCombine(mut usize seed, const auto value);
 
-extern void HashCombineHash(mut auto a0, const isize a1, const isize a2 = {});
+extern void HashCombineHash(mut auto seed, const isize hash, const isize goldenRatio = {});
 
-extern usize HashCombineValue(const auto a0, const auto a1);
+extern usize HashCombineValue(const auto seed, const auto value);
 
-extern usize HashValue(const auto a0);
+extern usize HashValue(const auto value);
 
-extern u64 MixMurmur64Finalizer(const isize a0);
+extern u64 MixMurmur64Finalizer(const isize value);
 
-extern u32 UpdateFnv32Byte(const isize a0, const isize a1);
+extern u32 UpdateFnv32Byte(const isize hash, const isize byte);
 
-extern u64 UpdateFnv64(const isize a0, const auto a1);
+extern u64 UpdateFnv64(const isize hash, const auto bytes);
 
-extern u64 UpdateFnv64Byte(const isize a0, const isize a1);
+extern u64 UpdateFnv64Byte(const isize hash, const isize byte);
 
 [cpp_name("::UpdateFnv64TextCanonical<char>")]
-extern u64 UpdateFnv64TextCanonical(const isize a0, const StringView a1);
+extern u64 UpdateFnv64TextCanonical(const isize hash, const StringView text);
 
 [cpp_name("::UpdateFnv64TextExact<char>")]
-extern u64 UpdateFnv64TextExact(const isize a0, const StringView a1);
+extern u64 UpdateFnv64TextExact(const isize hash, const StringView text);
 
 [cpp_name("::UpdateFnv64U32LittleEndian")]
-extern u64 UpdateFnv64U32(const isize a0, const isize a1);
+extern u64 UpdateFnv64U32(const isize hash, const isize value);
 
 [cpp_name("::UpdateFnv64U64LittleEndian")]
-extern u64 UpdateFnv64U64(const isize a0, const isize a1);
+extern u64 UpdateFnv64U64(const isize hash, const isize value);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

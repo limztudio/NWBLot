@@ -74,22 +74,22 @@ extern Path DefaultCrashSpoolDirectory();
 extern Path DefaultCrashHandlerExecutablePath();
 
 [cpp_name("::NWB::Core::Crash::InstallCrashHandler")]
-extern b8 InstallCrashHandler(const auto a0);
+extern b8 InstallCrashHandler(const auto config);
 
 [cpp_name("::NWB::Core::Crash::AddCrashBreadcrumb")]
-extern void AddCrashBreadcrumb(const StringView a0, const StringView a1);
+extern void AddCrashBreadcrumb(const StringView category, const StringView message);
 
 [cpp_name("::NWB::Core::Crash::CaptureCrashDump")]
-extern CrashDumpResult CaptureCrashDump(const StringView a0 = {}, const StringView a1 = {});
+extern CrashDumpResult CaptureCrashDump(const StringView category = {}, const StringView message = {});
 
 [cpp_name("::NWB::Core::Crash::CaptureGpuCrashDump")]
-extern CrashDumpResult CaptureGpuCrashDump(const StringView a0, const StringView a1 = {}, const CrashGpuCrashDumpKind a2 = {});
+extern CrashDumpResult CaptureGpuCrashDump(const StringView message, const StringView binaryDump = {}, const CrashGpuCrashDumpKind dumpKind = {});
 
 [cpp_name("::NWB::Core::Crash::SetCrashMetadata")]
-extern b8 SetCrashMetadata(const StringView a0, const StringView a1);
+extern b8 SetCrashMetadata(const StringView key, const StringView value);
 
 [cpp_name("::NWB::Core::Crash::SetCrashUploadDestination")]
-extern b8 SetCrashUploadDestination(const StringView a0, const StringView a1);
+extern b8 SetCrashUploadDestination(const StringView logServerUrl, const StringView crashUploadToken);
 
 [cpp_name("::NWB::Core::Crash::UninstallCrashHandler")]
 extern void UninstallCrashHandler();

@@ -42,68 +42,88 @@ extern class BoundingOrientedBox{
 
 [cpp_name("::BoundingDoubleOrientedBox::ContainedByValue")]
 extern ContainmentType BoundingDoubleOrientedBoxContainedByValue(
-    const VectorDouble a0,
-    const VectorDouble a1,
-    const VectorDouble a2,
-    const VectorDouble a3,
-    const VectorDouble a4,
-    const VectorDouble a5,
-    const VectorDouble a6,
-    const VectorDouble a7,
-    const VectorDouble a8
+    const VectorDouble boxCenter,
+    const VectorDouble boxExtents,
+    const VectorDouble boxOrientation,
+    const VectorDouble plane0,
+    const VectorDouble plane1,
+    const VectorDouble plane2,
+    const VectorDouble plane3,
+    const VectorDouble plane4,
+    const VectorDouble plane5
 );
 
 [cpp_name("::BoundingDoubleOrientedBox::ContainsPointValue")]
-extern ContainmentType BoundingDoubleOrientedBoxContainsPointValue(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const VectorDouble a3);
+extern ContainmentType BoundingDoubleOrientedBoxContainsPointValue(const VectorDouble boxCenter, const VectorDouble boxExtents, const VectorDouble boxOrientation, const VectorDouble point);
 
 [cpp_name("::BoundingDoubleOrientedBox::ContainsTriangleValue")]
-extern ContainmentType BoundingDoubleOrientedBoxContainsTriangleValue(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const VectorDouble a3, const VectorDouble a4, const VectorDouble a5);
+extern ContainmentType BoundingDoubleOrientedBoxContainsTriangleValue(const VectorDouble boxCenter, const VectorDouble boxExtents, const VectorDouble boxOrientation, const VectorDouble v0, const VectorDouble v1, const VectorDouble v2);
 
 [cpp_name("::BoundingDoubleOrientedBox::IntersectsPlaneValue")]
-extern PlaneIntersectionType BoundingDoubleOrientedBoxIntersectsPlaneValue(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const VectorDouble a3);
+extern PlaneIntersectionType BoundingDoubleOrientedBoxIntersectsPlaneValue(const VectorDouble boxCenter, const VectorDouble boxExtents, const VectorDouble boxOrientation, const VectorDouble plane);
 
 [cpp_name("::BoundingDoubleOrientedBox::IntersectsRayValue")]
-extern Expected<f64> BoundingDoubleOrientedBoxIntersectsRayValue(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const VectorDouble a3, const VectorDouble a4);
+extern Expected<f64> BoundingDoubleOrientedBoxIntersectsRayValue(const VectorDouble boxCenter, const VectorDouble boxExtents, const VectorDouble boxOrientation, const VectorDouble origin, const VectorDouble direction);
 
 [cpp_name("::BoundingDoubleOrientedBox::IntersectsTriangleValue")]
-extern b8 BoundingDoubleOrientedBoxIntersectsTriangleValue(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const VectorDouble a3, const VectorDouble a4, const VectorDouble a5);
+extern b8 BoundingDoubleOrientedBoxIntersectsTriangleValue(const VectorDouble boxCenter, const VectorDouble boxExtents, const VectorDouble boxOrientation, const VectorDouble v0, const VectorDouble v1, const VectorDouble v2);
 
 [cpp_name("::BoundingDoubleOrientedBox::TransformOrientedBoxValue")]
-extern void BoundingDoubleOrientedBoxTransformOrientedBoxValue(const VectorDouble a0, const VectorDouble a1, const VectorDouble a2, const auto a3, const auto a4, const auto a5, mut VectorDouble a6, mut auto a7, const auto a8 = {});
+extern void BoundingDoubleOrientedBoxTransformOrientedBoxValue(
+    const VectorDouble boxCenter,
+    const VectorDouble boxExtents,
+    const VectorDouble boxOrientation,
+    const auto matrixOrScale,
+    const auto rotationOrCenter,
+    const auto translationOrExtents,
+    mut VectorDouble centerOrOrientation,
+    mut auto extentsOrCollapseFlag,
+    const auto outOrientation = {}
+);
 
 [cpp_name("::BoundingOrientedBox::ContainedByValue")]
 extern ContainmentType BoundingOrientedBoxContainedByValue(
-    const VectorSingle a0,
-    const VectorSingle a1,
-    const VectorSingle a2,
-    const VectorSingle a3,
-    const VectorSingle a4,
-    const VectorSingle a5,
-    const VectorSingle a6,
-    const VectorSingle a7,
-    const VectorSingle a8
+    const VectorSingle boxCenter,
+    const VectorSingle boxExtents,
+    const VectorSingle boxOrientation,
+    const VectorSingle plane0,
+    const VectorSingle plane1,
+    const VectorSingle plane2,
+    const VectorSingle plane3,
+    const VectorSingle plane4,
+    const VectorSingle plane5
 );
 
 [cpp_name("::BoundingOrientedBox::ContainsPointValue")]
-extern ContainmentType BoundingOrientedBoxContainsPointValue(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const VectorSingle a3);
+extern ContainmentType BoundingOrientedBoxContainsPointValue(const VectorSingle boxCenter, const VectorSingle boxExtents, const VectorSingle boxOrientation, const VectorSingle point);
 
 [cpp_name("::BoundingOrientedBox::ContainsTriangleValue")]
-extern ContainmentType BoundingOrientedBoxContainsTriangleValue(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const VectorSingle a3, const VectorSingle a4, const VectorSingle a5);
+extern ContainmentType BoundingOrientedBoxContainsTriangleValue(const VectorSingle boxCenter, const VectorSingle boxExtents, const VectorSingle boxOrientation, const VectorSingle v0, const VectorSingle v1, const VectorSingle v2);
 
 [cpp_name("::BoundingOrientedBox::CreateFromPoints")]
-extern void BoundingOrientedBoxCreateFromPoints(mut auto a0, const isize a1, const auto a2, const isize a3);
+extern void BoundingOrientedBoxCreateFromPoints(mut auto outBox, const isize count, const auto points, const isize stride);
 
 [cpp_name("::BoundingOrientedBox::IntersectsPlaneValue")]
-extern PlaneIntersectionType BoundingOrientedBoxIntersectsPlaneValue(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const VectorSingle a3);
+extern PlaneIntersectionType BoundingOrientedBoxIntersectsPlaneValue(const VectorSingle boxCenter, const VectorSingle boxExtents, const VectorSingle boxOrientation, const VectorSingle plane);
 
 [cpp_name("::BoundingOrientedBox::IntersectsRayValue")]
-extern Expected<f32> BoundingOrientedBoxIntersectsRayValue(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const VectorSingle a3, const VectorSingle a4);
+extern Expected<f32> BoundingOrientedBoxIntersectsRayValue(const VectorSingle boxCenter, const VectorSingle boxExtents, const VectorSingle boxOrientation, const VectorSingle origin, const VectorSingle direction);
 
 [cpp_name("::BoundingOrientedBox::IntersectsTriangleValue")]
-extern b8 BoundingOrientedBoxIntersectsTriangleValue(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const VectorSingle a3, const VectorSingle a4, const VectorSingle a5);
+extern b8 BoundingOrientedBoxIntersectsTriangleValue(const VectorSingle boxCenter, const VectorSingle boxExtents, const VectorSingle boxOrientation, const VectorSingle v0, const VectorSingle v1, const VectorSingle v2);
 
 [cpp_name("::BoundingOrientedBox::TransformOrientedBoxValue")]
-extern void BoundingOrientedBoxTransformOrientedBoxValue(const VectorSingle a0, const VectorSingle a1, const VectorSingle a2, const auto a3, const auto a4, const auto a5, mut VectorSingle a6, mut auto a7, const auto a8 = {});
+extern void BoundingOrientedBoxTransformOrientedBoxValue(
+    const VectorSingle boxCenter,
+    const VectorSingle boxExtents,
+    const VectorSingle boxOrientation,
+    const auto matrixOrScale,
+    const auto rotationOrCenter,
+    const auto translationOrExtents,
+    mut VectorSingle centerOrOrientation,
+    mut auto extentsOrCollapseFlag,
+    const auto outOrientation = {}
+);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

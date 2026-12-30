@@ -10,16 +10,16 @@ extern class GpuTaskTimingDecision;
 
 
 [cpp_name("::NWB::Core::GpuTaskTimingDecision::BenefitExceedsHysteresis")]
-extern b8 GpuTaskTimingDecisionBenefitExceedsHysteresis(const auto a0, const auto a1, const auto a2);
+extern b8 GpuTaskTimingDecisionBenefitExceedsHysteresis(const auto incumbent, const auto candidate, const auto policy);
 
 [cpp_name("::NWB::Core::GpuTaskTimingDecision::CanSwitch")]
-extern b8 GpuTaskTimingDecisionCanSwitch(const auto a0, const auto a1, const auto a2, const auto a3, const auto a4, const isize a5, const auto a6);
+extern b8 GpuTaskTimingDecisionCanSwitch(const auto incumbent, const auto candidate, const auto assignment, const auto incumbentQueue, const auto candidateQueue, const isize frameIndex, const auto policy);
 
 [cpp_name("::NWB::Core::GpuTaskTimingDecision::HistoryMeetsMinimumSamples")]
-extern b8 GpuTaskTimingDecisionHistoryMeetsMinimumSamples(const auto a0, const auto a1);
+extern b8 GpuTaskTimingDecisionHistoryMeetsMinimumSamples(const auto history, const auto policy);
 
 [cpp_name("::NWB::Core::GpuTaskTimingDecision::SwitchDwellElapsed")]
-extern b8 GpuTaskTimingDecisionSwitchDwellElapsed(const auto a0, const isize a1, const auto a2);
+extern b8 GpuTaskTimingDecisionSwitchDwellElapsed(const auto assignment, const isize frameIndex, const auto policy);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

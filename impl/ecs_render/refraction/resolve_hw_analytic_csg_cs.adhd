@@ -36,6 +36,8 @@ b8 NwbCsgBuiltInCutterCoversSegment(
     const f32 tA,
     const f32 tB
 ){
+    if(!(tB > tA))
+        return false;
     const u32 flags = NwbUnpackU16Hi(cutter.localHalfExtentsZFlags);
     const VectorSingle param0 = VectorSingle(cutter.parameter0);
     const VectorSingle maxVal = VectorSingle(s_FloatMax);

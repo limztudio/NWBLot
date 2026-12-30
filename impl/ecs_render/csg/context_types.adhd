@@ -32,8 +32,8 @@ class CsgClipContextSlots{
     public GpuRWTexture2DArray<f32x4> removedIntervalCapNormal;
     public GpuRWTexture2DArray<u32x2u> removedIntervalData;
     public GpuRWTexture2DArray<u32x2u> removedIntervalCount;
-    public u32 padding0 = 0u;
-    public u32 padding1 = 0u;
+    public GpuRWTexture2DArray<u32> receiverEventCount;
+    public GpuRWTexture2DArray<u32x2u> receiverEventData;
 }
 
 class CsgIntervalDispatchPushConstants{
@@ -47,8 +47,8 @@ class CsgIntervalDispatchPushConstants{
     public u32 workExtentY = 0u;
     public GpuConstant<NwbMeshViewBuffer> meshView;
     public GpuConstant<CsgClipContextSlots> csgContext;
-    public u32 resourceSlotPadding1 = 0u;
-    public u32 resourceSlotPadding2 = 0u;
+    public GpuRWTexture2DArray<u32> receiverEventCount;
+    public GpuRWTexture2DArray<u32x2u> receiverEventData;
 }
 
 class CsgCapFillPushConstants{

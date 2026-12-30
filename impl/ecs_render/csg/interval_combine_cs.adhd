@@ -215,7 +215,7 @@ void NwbCsgFusedCombineGeneral(
     const CsgIntervalDispatchPushConstants push,
     const u32 csgContextHeapSlot,
     const CsgClipContextSlots csgSlots,
-    const DeferredBindlessResourceSlots resources,
+    const GpuRWTexture2DArray<u32x2u> receiverEventData,
     const u32x2u pixel,
     const u32 frameWidth,
     const u32 frameHeight,
@@ -227,7 +227,7 @@ void NwbCsgFusedCombineGeneral(
     Array<u32x4, s_ShaderCsgReceiverSpanLayerCount> spans;
     u32 rawSpanCount = 0u;
     u32 spanFlags = initialSpanFlags;
-    NwbCsgBuildReceiverSpans(resources.csgReceiverEventData, pixel, eventCount, spans, rawSpanCount, spanFlags);
+    NwbCsgBuildReceiverSpans(receiverEventData, pixel, eventCount, spans, rawSpanCount, spanFlags);
 
     u32 flags = NwbCsgIntervalCombineReceiverSpanFlagsToRemovedFlags(spanFlags);
     const u32 spanCount = Min(rawSpanCount, spanLayerCount);
@@ -365,17 +365,16 @@ class CsgIntervalCombineFastPipeline{
         const u32 frameWidth = push.frameWidth;
         const u32 frameHeight = push.frameHeight;
         const u32x2u workExtent = NwbCsgIntervalDispatchWorkExtent(push);
-        const u32 csgContextHeapSlot = NwbCsgIntervalDispatchContextHeapSlot(push);
-        const CsgClipContextSlots csgSlots = NwbCsgClipContextSlotsCurrent(csgContextHeapSlot);
-        const DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(csgSlots.deferredBindlessResources);
         const u32x2u workOffset = NwbCsgIntervalDispatchWorkOffset(push);
         const u32x2u pixel = u32x2u(dispatchThreadID.x + workOffset.x, dispatchThreadID.y + workOffset.y);
         const b8 inBounds = dispatchThreadID.x < workExtent.x && dispatchThreadID.y < workExtent.y && pixel.x < frameWidth && pixel.y < frameHeight;
         u32 rawEventCount = 0u;
         if(inBounds)
-            rawEventCount = resources.csgReceiverEventCount.loadUniform(u32x3u(pixel.x, pixel.y, 0u));
+            rawEventCount = push.receiverEventCount.loadUniform(u32x3u(pixel.x, pixel.y, 0u));
         if(!WaveActiveAnyTrue(rawEventCount != 0u))
             return;
+        const u32 csgContextHeapSlot = NwbCsgIntervalDispatchContextHeapSlot(push);
+        const CsgClipContextSlots csgSlots = NwbCsgClipContextSlotsCurrent(csgContextHeapSlot);
         b8 needOverflow = false;
         if(inBounds && rawEventCount != 0u){
             {
@@ -390,8 +389,8 @@ class CsgIntervalCombineFastPipeline{
                     f32 spanD1 = 0.0f;
                     f32 spanD2 = 0.0f;
                     f32 spanD3 = 0.0f;
-                    const u32x2u data0 = resources.csgReceiverEventData.loadUniform(u32x3u(pixel.x, pixel.y, 0u));
-                    const u32x2u data1 = resources.csgReceiverEventData.loadUniform(u32x3u(pixel.x, pixel.y, 1u));
+                    const u32x2u data0 = push.receiverEventData.loadUniform(u32x3u(pixel.x, pixel.y, 0u));
+                    const u32x2u data1 = push.receiverEventData.loadUniform(u32x3u(pixel.x, pixel.y, 1u));
                     r0 = data0.x >> 1u;
                     const u32 f0Raw = data0.x & 1u;
                     const u32 r1 = data1.x >> 1u;
@@ -427,8 +426,8 @@ class CsgIntervalCombineFastPipeline{
                         }
                     }
                     else{
-                        const u32x2u data2 = resources.csgReceiverEventData.loadUniform(u32x3u(pixel.x, pixel.y, 2u));
-                        const u32x2u data3 = resources.csgReceiverEventData.loadUniform(u32x3u(pixel.x, pixel.y, 3u));
+                        const u32x2u data2 = push.receiverEventData.loadUniform(u32x3u(pixel.x, pixel.y, 2u));
+                        const u32x2u data3 = push.receiverEventData.loadUniform(u32x3u(pixel.x, pixel.y, 3u));
                         if(r0 != r1 || r0 != (data2.x >> 1u) || r0 != (data3.x >> 1u)){
                             needOverflow = true;
                         }
@@ -507,18 +506,12 @@ class CsgIntervalCombineFastPipeline{
                             if(flags != 0u)
                                 removedIntervalCountTex.storeUniform(u32x3u(pixel.x, pixel.y, 0u), u32x2u(0u, flags));
                         }
-                        else if(receiverRange.rangeInfo.y > 4u){
-                            needOverflow = true;
-                        }
                         else{
-                            VectorSingle cameraPosition = VectorSingle(0.0f);
+                            const NwbMeshViewBuffer viewBuffer = NwbHeapMeshViewBuffer(push.meshView.slot);
+                            const VectorSingle cameraPosition = VectorSingle(viewBuffer.cameraPosition);
                             VectorSingle rayBegin = VectorSingle(0.0f);
                             VectorSingle rayEnd = VectorSingle(0.0f);
-                            {
-                                const NwbMeshViewBuffer viewBuffer = NwbHeapMeshViewBuffer(push.meshView.slot);
-                                cameraPosition = VectorSingle(viewBuffer.cameraPosition);
-                                NwbCsgBuildPixelRay(viewBuffer, pixel, u32x2u(frameWidth, frameHeight), rayBegin, rayEnd);
-                            }
+                            NwbCsgBuildPixelRay(viewBuffer, pixel, u32x2u(frameWidth, frameHeight), rayBegin, rayEnd);
                             const VectorSingle rayVector = rayEnd - rayBegin;
                             f32 beginT = 0.0f;
                             f32 endT = 0.0f;
@@ -651,7 +644,7 @@ class CsgIntervalCombineFastPipeline{
                                                 const u32x3u texel0 = u32x3u(pixel.x, pixel.y, 0u);
                                                 if(anyBackCap){
                                                     countFlags |= s_ShaderCsgRemovedIntervalAnyBackCapVisibleFlag;
-                                                    const MatrixSingle worldToClip = MatrixSingle(NwbHeapMeshViewBuffer(push.meshView.slot).worldToClip);
+                                                    const MatrixSingle worldToClip = MatrixSingle(viewBuffer.worldToClip);
                                                     const VectorSingle backWorldPosition = rb3 + rv3 * hitBackT;
                                                     storedBackDepth = Saturate(NwbCsgWorldToDepth(worldToClip, backWorldPosition));
                                                     VectorSingle flippedNormal = VectorSingle(0.0f);
@@ -734,13 +727,12 @@ class CsgIntervalCombineOverflowPipeline{
             return;
         const u32 csgContextHeapSlot = NwbCsgIntervalDispatchContextHeapSlot(push);
         const CsgClipContextSlots csgSlots = NwbCsgClipContextSlotsCurrent(csgContextHeapSlot);
-        const DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(csgSlots.deferredBindlessResources);
         u32 spanFlags = 0u;
-        const u32 rawEventCount = resources.csgReceiverEventCount.loadUniform(u32x3u(pixel.x, pixel.y, 0u));
+        const u32 rawEventCount = push.receiverEventCount.loadUniform(u32x3u(pixel.x, pixel.y, 0u));
         const u32 eventCount = NwbCsgClampReceiverEventCount(rawEventCount, s_ShaderCsgReceiverEventLayerCount, spanFlags);
         if(eventCount == 0u)
             return;
-        NwbCsgFusedCombineGeneral(push, csgContextHeapSlot, csgSlots, resources, pixel, frameWidth, frameHeight, eventCount, spanFlags);
+        NwbCsgFusedCombineGeneral(push, csgContextHeapSlot, csgSlots, push.receiverEventData, pixel, frameWidth, frameHeight, eventCount, spanFlags);
     }
 }
 

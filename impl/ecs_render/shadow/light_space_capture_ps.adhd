@@ -43,7 +43,13 @@ class LightSpaceCaptureTransparentPixelPipeline{
         if(record >= s_ShaderLightSpaceEventsPerTexel)
             return;
 
-        NwbLightSpaceStoreCaptureEventDirect(events, params.mapWidth, params.mapHeight, params.mapOffset, pixel, record, inputPos.z, input.instanceIndex, input.primitiveBase + primitive);
+        u32 instIdx = params.instanceIndex;
+        u32 primBase = input.packedInstPrim;
+        if(instIdx == s_ShaderLightSpacePackedInstanceSentinel){
+            instIdx = input.packedInstPrim >> s_ShaderLightSpacePackedInstanceShift;
+            primBase = input.packedInstPrim & s_ShaderLightSpacePackedPrimitiveMask;
+        }
+        NwbLightSpaceStoreCaptureEventDirect(events, params.mapWidth, params.mapHeight, params.mapOffset, pixel, record, inputPos.z, instIdx, primBase + primitive);
     }
 }
 
@@ -81,8 +87,14 @@ void NwbLightSpaceCaptureOpaqueCsgFragment(
     if(validDepth && existingDepth < s_FloatMaxBits && depthBits >= existingDepth)
         return;
 
-    if(validDepth && input.instanceIndex < params.instanceCount){
-        const LightSpaceCaptureTransformGpu xform = captureTransforms.loadUniform(params.viewIndex * params.instanceCount + input.instanceIndex);
+    u32 instIdx = params.instanceIndex;
+    u32 primBase = input.packedInstPrim;
+    if(instIdx == s_ShaderLightSpacePackedInstanceSentinel){
+        instIdx = input.packedInstPrim >> s_ShaderLightSpacePackedInstanceShift;
+        primBase = input.packedInstPrim & s_ShaderLightSpacePackedPrimitiveMask;
+    }
+    if(validDepth && instIdx < params.instanceCount){
+        const LightSpaceCaptureTransformGpu xform = captureTransforms.loadUniform(params.viewIndex * params.instanceCount + instIdx);
         if((xform.cutFlags & s_ShaderLightSpaceCutFlagValid) != 0u){
             b8 fastOpaque = (xform.cutFlags & s_ShaderLightSpaceCutFlagNoOpaqueCutters) != 0u;
             if(!fastOpaque && (xform.cutFlags & s_ShaderLightSpaceCutFlagBoundsValid) != 0u){
@@ -112,7 +124,7 @@ void NwbLightSpaceCaptureOpaqueCsgFragment(
                 rangeValid = cutterFirst < csgHeader.cutterCount;
             }
             else{
-                const u32x4u range = NwbCsgRayReceiverRangeFromHeader(csgContext.slot, csgHeader, input.instanceIndex);
+                const u32x4u range = NwbCsgRayReceiverRangeFromHeader(csgContext.slot, csgHeader, instIdx);
                 if((range.z & s_ShaderCsgRayReceiverUnsupported) == 0u && range.x <= csgHeader.cutterCount && range.y <= csgHeader.cutterCount - range.x){
                     cutterFirst = range.x;
                     cutterCount = range.y;
@@ -171,7 +183,7 @@ void NwbLightSpaceCaptureOpaqueCsgFragment(
         return;
     }
 
-    NwbLightSpaceStoreCaptureEvent(events, view, pixel, record, depth, input.instanceIndex, input.primitiveBase + primitive);
+    NwbLightSpaceStoreCaptureEvent(events, view, pixel, record, depth, instIdx, primBase + primitive);
 }
 
 [use_stage(LightSpaceCaptureVertexPipeline), raster(cull = "None", depth_clip = true), depth_stencil(test = true, write = false, func = "Less"), depth_format("D32")]

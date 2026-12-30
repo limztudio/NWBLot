@@ -63,8 +63,7 @@ NwbLightSpaceCaptureVertex NwbLightSpaceCaptureVertexMain(
         )
     );
     output.position = f32x4(clip.x, clip.y, clip.z, clip.w);
-    output.primitiveBase = primBase;
-    output.instanceIndex = instIdx;
+    output.packedInstPrim = primitiveBase;
     return output;
 }
 

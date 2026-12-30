@@ -60,7 +60,7 @@ class NwbReflectionFeedbackTile{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbReflectionClassifySurfacePixelWithContext<const b8 glass>(
+b8 NwbReflectionClassifySurfacePixelWithContext<const b8 glass, const b8 trackWork>(
     const GpuConstant<ReflectionFrameParameters> frameParameters,
     const ReflectionFrameParameters params,
     const DeferredBindlessResourceSlots resources,
@@ -140,7 +140,12 @@ b8 NwbReflectionClassifySurfacePixelWithContext<const b8 glass>(
 #endif
             u32 iterations = 0u;
             b8 limited = false;
-            hasScreenResult = NwbReflectionTraceScreenWithContext(frameParameters, params, resources, loadView, pixel, worldOrigin, surfaceDir, surfaceBias, hasOpaqueSpecular, screenRadiance, screenConfidence, iterations, limited);
+            NwbReflectionScreenTextures screenTextures;
+            screenTextures.gbufferDepth = resources.gbufferDepth;
+            screenTextures.gbufferNormal = resources.gbufferNormal;
+            screenTextures.gbufferWorldPosition = resources.gbufferWorldPosition;
+            screenTextures.opaqueColor = resources.opaqueColor;
+            hasScreenResult = NwbReflectionTraceScreenWithContext<trackWork>(frameParameters, params, screenTextures, loadView, pixel, worldOrigin, surfaceDir, surfaceBias, hasOpaqueSpecular, screenRadiance, screenConfidence, iterations, limited);
             u32 limitFlag = 0u;
             if(limited)
                 limitFlag = 1u << s_ReflectionScreenWorkLimitShift;
@@ -208,7 +213,7 @@ b8 NwbReflectionClassifySurfacePixel<const b8 glass>(
 #else
     const NwbMeshViewBuffer loadView = params.view.loadUniform();
 #endif
-    return NwbReflectionClassifySurfacePixelWithContext<glass>(frameParameters, params, resources, loadView, pixel, firstSample, preloadedGlassDepth, tile, hasOpaqueSpecular, result, observations, screenWork);
+    return NwbReflectionClassifySurfacePixelWithContext<glass, true>(frameParameters, params, resources, loadView, pixel, firstSample, preloadedGlassDepth, tile, hasOpaqueSpecular, result, observations, screenWork);
 }
 
 [groupshared] Array<u32, 2u> g_NwbReflectionCandMask;
@@ -595,7 +600,6 @@ class ReflectionCompactPixelsPipeline{
         }
         GroupMemoryBarrierWithGroupSync();
 
-        const DeferredBindlessResourceSlots deferredResources = NwbLoadDeferredBindlessResources(params.deferredResources);
         const u32 refrMinX = params.refractionRectMinXY & 0xffffu;
         const u32 refrMinY = params.refractionRectMinXY >> 16u;
         const u32 refrMaxX = params.refractionRectMaxXY & 0xffffu;
@@ -623,27 +627,29 @@ class ReflectionCompactPixelsPipeline{
             hasOpaque = IsFinite(spec) && Max(spec.x, Max(spec.y, spec.z)) > 0.0f;
 #endif
             f32 glassDepth = 1.0f;
-            if(pixel.x >= refrMinX && pixel.x < refrMaxX && pixel.y >= refrMinY && pixel.y < refrMaxY)
+            if(pixel.x >= refrMinX && pixel.x < refrMaxX && pixel.y >= refrMinY && pixel.y < refrMaxY){
+                const DeferredBindlessResourceSlots deferredResources = NwbLoadDeferredBindlessResources(params.deferredResources);
                 glassDepth = deferredResources.refractionDepth.loadUniform(texel).x;
-            if(glassDepth < 1.0f){
+                if(glassDepth < 1.0f){
 #if NWB_REFLECTION_COMPACT_REFRACTION
-                hasRefraction = true;
+                    hasRefraction = true;
 #endif
-                const VectorSingle glassNorm = VectorSingle(deferredResources.refractionNormalIor.loadUniform(texel));
-                hasGlass = IsFinite(glassNorm.w) && glassNorm.w > s_ReflectionGlassIorMin;
-                if(hasGlass){
-                    const b8 frontGlass = glassNorm.z < -0.5f && Abs(glassNorm.y) < 0.5f;
-                    if(frontGlass){
-                        if(glassNorm.x < 0.0f)
-                            hasFrontGlassLeft = true;
-                        else
-                            hasFrontGlassRight = true;
-                    }
-                    else{
-                        if(glassNorm.y < 0.0f)
-                            hasEdgeGlassDown = true;
-                        else
-                            hasEdgeGlassUp = true;
+                    const VectorSingle glassNorm = VectorSingle(deferredResources.refractionNormalIor.loadUniform(texel));
+                    hasGlass = IsFinite(glassNorm.w) && glassNorm.w > s_ReflectionGlassIorMin;
+                    if(hasGlass){
+                        const b8 frontGlass = glassNorm.z < -0.5f && Abs(glassNorm.y) < 0.5f;
+                        if(frontGlass){
+                            if(glassNorm.x < 0.0f)
+                                hasFrontGlassLeft = true;
+                            else
+                                hasFrontGlassRight = true;
+                        }
+                        else{
+                            if(glassNorm.y < 0.0f)
+                                hasEdgeGlassDown = true;
+                            else
+                                hasEdgeGlassUp = true;
+                        }
                     }
                 }
             }
@@ -1051,7 +1057,7 @@ class ReflectionClassifyDensePipeline{
 #endif
             }
             VectorHalf result = VectorHalf(0.0h);
-            candidate = NwbReflectionClassifySurfacePixelWithContext<NWB_REFLECTION_CLASSIFY_SURFACE != 0>(frameParameters, traceParams, initResources, initView, pixel, firstSample, -1.0f, NwbReflectionFeedbackTile(), hasOpaqueSpecular, result, observations, work);
+            candidate = NwbReflectionClassifySurfacePixelWithContext<NWB_REFLECTION_CLASSIFY_SURFACE != 0, NWB_REFLECTION_DIAGNOSTICS != 0>(frameParameters, traceParams, initResources, initView, pixel, firstSample, -1.0f, NwbReflectionFeedbackTile(), hasOpaqueSpecular, result, observations, work);
             NwbReflectionStore(traceParams, pixel, glass, VectorHalf(result.xyz, 0.0h), result.w);
         }
 

@@ -303,7 +303,9 @@ Expected<CsgClipContextSlots> RendererCsgSystem::prepareCsgClipContextSlotData(
         removedDepth,
         removedCapNormal,
         removedData,
-        removedCount
+        removedCount,
+        targets.bindless.slots.csgReceiverEventCount,
+        targets.bindless.slots.csgReceiverEventData
     );
 }
 

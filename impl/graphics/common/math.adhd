@@ -130,6 +130,13 @@ VectorHalf NwbUnpackHalf4Half(const u32x2u packed){
     return VectorHalf(cast<f16>(v.x), cast<f16>(v.y), cast<f16>(v.z), cast<f16>(v.w));
 }
 
+u32 NwbPackHalfBitsRoundDownNonNegative(const f32 value){
+    const f32 clamped = Max(value, 0.0f);
+    const u32 bits = NwbPackHalfBits(clamped);
+    const f32 rounded = F16ToF32(bits);
+    return bits - (cast<u32>(rounded > clamped) & cast<u32>(bits > 0u));
+}
+
 u32 NwbPackHalfBitsRoundUpNonNegative(const f32 value){
     const f32 clamped = Max(value, 0.0f);
     const u32 bits = NwbPackHalfBits(clamped);

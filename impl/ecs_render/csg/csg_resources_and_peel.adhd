@@ -218,7 +218,9 @@ b8 RendererCsgSystem::dispatchCsgIntervalCombine(
         targets.csgPeelLayerCount,
         cast<u32>(csgFrameData.receiverRanges.size()),
         frameBindings.meshView.heapHandle.handle,
-        GpuConstant<CsgClipContextSlots>(csgResources.clipContextSlotsHeapHandle.slot())
+        GpuConstant<CsgClipContextSlots>(csgResources.clipContextSlotsHeapHandle.slot()),
+        targets.bindless.slots.csgReceiverEventCount,
+        targets.bindless.slots.csgReceiverEventData
     );
     if(pushConstants.workExtentX == 0u || pushConstants.workExtentY == 0u)
         return true;

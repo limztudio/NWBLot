@@ -41,9 +41,8 @@ const u32 s_CausticResolveTileSide = s_ShaderCausticResolveGroupSize + s_Caustic
 const u32 s_CausticResolveTileTexels = s_CausticResolveTileSide * s_CausticResolveTileSide;
 
 #if NWB_CAUSTIC_RESOLVE_USE_LDS_TILE
-[groupshared] Array<f16x4, s_CausticResolveTileTexels> g_NwbCausticResolveTileColor;
-[groupshared] Array<f16x4, s_CausticResolveTileTexels> g_NwbCausticResolveTileWorld;
-[groupshared] u32 g_NwbCausticResolveTileActive;
+[groupshared] Array<u32, s_CausticResolveTileTexels * 2u> g_NwbCausticResolveTileColor;
+[groupshared] Array<u32, s_CausticResolveTileTexels * 2u> g_NwbCausticResolveTileWorld;
 #endif
 
 const f16 s_CausticResolveValidThreshold = 0.5h;
@@ -54,8 +53,10 @@ const f32 s_CausticResolveUpsampleSigmaScale = 3.0f;
 const u32 s_CausticResolveSmallStepActivitySpan = 3u;
 const u32 s_CausticResolveLargeStepActivitySpan = 5u;
 
+#if !NWB_CAUSTIC_RESOLVE_USE_LDS_TILE
 [groupshared] u32 g_NwbCausticResolveInputActivity;
 [groupshared] u32 g_NwbCausticResolveOutputActivity;
+#endif
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -131,6 +132,15 @@ u32 NwbCausticResolveInputActivityMask(const NwbCausticResolveParams params, con
     }
     if(WaveGetLaneCount() >= s_ShaderCausticResolveGroupSize * s_ShaderCausticResolveGroupSize)
         return WaveActiveBitOr(localBit);
+#if NWB_CAUSTIC_RESOLVE_USE_LDS_TILE
+    if(threadIndex == 0u)
+        g_NwbCausticResolveTileColor[0u] = 0u;
+    GroupMemoryBarrierWithGroupSync();
+    if(localBit != 0u)
+        InterlockedOr(g_NwbCausticResolveTileColor[0u], localBit);
+    GroupMemoryBarrierWithGroupSync();
+    return g_NwbCausticResolveTileColor[0u];
+#else
     if(threadIndex == 0u)
         g_NwbCausticResolveInputActivity = 0u;
     GroupMemoryBarrierWithGroupSync();
@@ -138,6 +148,7 @@ u32 NwbCausticResolveInputActivityMask(const NwbCausticResolveParams params, con
         InterlockedOr(g_NwbCausticResolveInputActivity, localBit);
     GroupMemoryBarrierWithGroupSync();
     return g_NwbCausticResolveInputActivity;
+#endif
 }
 
 b8 NwbCausticResolvePublishActivity(const NwbCausticResolveParams params, const VectorHalf color, const b8 inBounds, const u32x2u group, const u32 threadIndex, mut GpuBuffer<u32> activityOutput){
@@ -156,6 +167,16 @@ b8 NwbCausticResolvePublishActivity(const NwbCausticResolveParams params, const 
         }
         return anyActive;
     }
+#if NWB_CAUSTIC_RESOLVE_USE_LDS_TILE
+    GroupMemoryBarrierWithGroupSync();
+    if(threadIndex == 0u)
+        g_NwbCausticResolveTileColor[0u] = 0u;
+    GroupMemoryBarrierWithGroupSync();
+    if(localActive)
+        InterlockedOr(g_NwbCausticResolveTileColor[0u], 1u);
+    GroupMemoryBarrierWithGroupSync();
+    const u32 outActive = g_NwbCausticResolveTileColor[0u];
+#else
     if(threadIndex == 0u)
         g_NwbCausticResolveOutputActivity = 0u;
     GroupMemoryBarrierWithGroupSync();
@@ -163,6 +184,7 @@ b8 NwbCausticResolvePublishActivity(const NwbCausticResolveParams params, const 
         InterlockedOr(g_NwbCausticResolveOutputActivity, 1u);
     GroupMemoryBarrierWithGroupSync();
     const u32 outActive = g_NwbCausticResolveOutputActivity;
+#endif
     if(threadIndex == 0u){
         const u32 tilesX = (params.halfWidth + s_ShaderCausticResolveGroupSize - 1u) / s_ShaderCausticResolveGroupSize;
         activityOutput.storeUniform(group.y * tilesX + group.x, outActive);

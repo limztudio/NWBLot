@@ -191,7 +191,7 @@ VectorHalf NwbRefractionFallbackAttenuation(const VectorHalf tint, const f16 ior
     return VectorHalf((clampedTint * (fresnel * fresnel)).xyz, 0.0h);
 }
 
-b8 NwbRefractionLoadEntryOptionalInstance(
+b8 NwbRefractionLoadEntryOptionalInstance<const b8 loadTint>(
     const NwbMeshViewBuffer view,
     const GpuTexture2D<f32x4> refractionDepth,
     const GpuTexture2D<f32x4> refractionNormalIor,
@@ -218,7 +218,11 @@ b8 NwbRefractionLoadEntryOptionalInstance(
         entry.frontBoundary = NwbAvboitUnpackRefractionFrontBoundary(packedIdentity);
         entry.capBoundary = NwbAvboitUnpackRefractionCapBoundary(packedIdentity);
     }
-    const VectorSingle tintSample = VectorSingle(refractionTintCoverage.loadUniform(texel));
+    if(loadTint){
+        const VectorSingle tintSample = VectorSingle(refractionTintCoverage.loadUniform(texel));
+        const VectorHalf tint = Saturate(VectorHalf(cast<f16>(tintSample.x), cast<f16>(tintSample.y), cast<f16>(tintSample.z), 0.0h));
+        entry.tint = f16x4(tint.x, tint.y, tint.z, 0.0h);
+    }
     const VectorSingle position = NwbRefractionReconstruct(view, width, height, pixel, depth);
     entry.position = f32x4(position.x, position.y, position.z, 0.0f);
     const VectorSingle cameraPosition = VectorSingle(view.cameraPosition);
@@ -233,8 +237,6 @@ b8 NwbRefractionLoadEntryOptionalInstance(
         resolvedNormal = VectorSingle((-rawNormal).xyz, 0.0f);
     entry.normal = f32x4(resolvedNormal.x, resolvedNormal.y, resolvedNormal.z, 0.0f);
     entry.ior = Clamp(cast<f16>(normalIor.w), 1.0h, s_RefractionIorMax);
-    const VectorHalf tint = Saturate(VectorHalf(cast<f16>(tintSample.x), cast<f16>(tintSample.y), cast<f16>(tintSample.z), 0.0h));
-    entry.tint = f16x4(tint.x, tint.y, tint.z, 0.0h);
     entry.cosine = cast<f16>(Saturate(Abs(incidentDotNormal)));
     entry.bias = Max(s_RefractionMinDistance, entry.cameraDistance * s_RefractionBiasDistanceScale);
     return true;
@@ -251,7 +253,7 @@ b8 NwbRefractionLoadEntry(
     const u32x2u pixel,
     mut NwbRefractionEntry entry
 ){
-    return NwbRefractionLoadEntryOptionalInstance(view, refractionDepth, refractionNormalIor, refractionInstance, refractionTintCoverage, width, height, pixel, true, entry);
+    return NwbRefractionLoadEntryOptionalInstance<true>(view, refractionDepth, refractionNormalIor, refractionInstance, refractionTintCoverage, width, height, pixel, true, entry);
 }
 
 VectorHalf NwbRefractionBackgroundForEntry(

@@ -96,7 +96,7 @@ u32 NwbCsgTryExactCapsuleInterval(const VectorSingle rayOrigin, const VectorSing
     return NwbCsgAnalyticCapsule(o3, d3, radius, halfHeight, interval);
 }
 
-u32 NwbCsgTryBuiltInAnalyticIntervalClipped(
+u32 NwbCsgTryBuiltInAnalyticIntervalClippedImpl<const b8 allowBox>(
     const VectorSingle rayOrigin,
     const VectorSingle rayDirection,
     const NwbCsgCutter cutter,
@@ -106,14 +106,16 @@ u32 NwbCsgTryBuiltInAnalyticIntervalClipped(
 ){
     interval = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
     const u32 flags = NwbUnpackU16Hi(cutter.localHalfExtentsZFlags);
-    const u32 builtInMask = s_ShaderCsgCutterFlagExactBox | s_ShaderCsgCutterFlagExactSphere | s_ShaderCsgCutterFlagExactCapsule;
+    u32 builtInMask = s_ShaderCsgCutterFlagExactSphere | s_ShaderCsgCutterFlagExactCapsule;
+    if(allowBox)
+        builtInMask |= s_ShaderCsgCutterFlagExactBox;
     if((flags & builtInMask) == 0u)
         return s_CsgIntervalResultUnhandled;
 
     const VectorSingle param0 = VectorSingle(cutter.parameter0);
     const VectorSingle origin = VectorSingle(NwbCsgTransformWorldToShape(rayOrigin, cutter).xyz, 0.0f);
     const VectorSingle direction = VectorSingle(NwbCsgTransformWorldVectorToShape(rayDirection, cutter).xyz, 0.0f);
-    const b8 isBox = (flags & s_ShaderCsgCutterFlagExactBox) != 0u;
+    const b8 isBox = allowBox && (flags & s_ShaderCsgCutterFlagExactBox) != 0u;
     const b8 isSphere = !isBox && (flags & s_ShaderCsgCutterFlagExactSphere) != 0u;
     VectorSingle he3 = VectorSingle(param0.xyz, 0.0f);
     if(isSphere)
@@ -207,6 +209,17 @@ u32 NwbCsgTryBuiltInAnalyticIntervalClipped(
     return s_CsgIntervalResultOk;
 }
 
+u32 NwbCsgTryBuiltInAnalyticIntervalClipped(
+    const VectorSingle rayOrigin,
+    const VectorSingle rayDirection,
+    const NwbCsgCutter cutter,
+    const f32 clipMin,
+    const f32 clipMax,
+    mut VectorSingle interval
+){
+    return NwbCsgTryBuiltInAnalyticIntervalClippedImpl<true>(rayOrigin, rayDirection, cutter, clipMin, clipMax, interval);
+}
+
 u32 NwbCsgTryBuiltInAnalyticInterval(const VectorSingle rayOrigin, const VectorSingle rayDirection, const NwbCsgCutter cutter, mut VectorSingle interval){
     return NwbCsgTryBuiltInAnalyticIntervalClipped(rayOrigin, rayDirection, cutter, -s_FloatMax, s_FloatMax, interval);
 }
@@ -253,7 +266,7 @@ u32 NwbCsgExactBoxUniqueCapNormal(const NwbCsgCutter cutter, const VectorSingle 
     return 0u;
 }
 
-b8 NwbCsgTryEvaluateBuiltInLocalDistance(const u32 cutterFlags, const VectorSingle localP, const NwbCsgCutter cutter, mut f32 outDistance){
+b8 NwbCsgTryEvaluateBuiltInLocalDistanceImpl<const b8 allowBox>(const u32 cutterFlags, const VectorSingle localP, const NwbCsgCutter cutter, mut f32 outDistance){
     outDistance = s_ShaderCsgInvalidDistance;
     if((cutterFlags & s_ShaderCsgCutterFlagExactSphere) != 0u){
         outDistance = Length(localP.xyz) - cutter.parameter0.x;
@@ -266,13 +279,17 @@ b8 NwbCsgTryEvaluateBuiltInLocalDistance(const u32 cutterFlags, const VectorSing
         outDistance = Length(q.xyz) - radius;
         return true;
     }
-    if((cutterFlags & s_ShaderCsgCutterFlagExactBox) != 0u){
+    if(allowBox && (cutterFlags & s_ShaderCsgCutterFlagExactBox) != 0u){
         const VectorSingle q = Abs(VectorSingle(localP.xyz, 0.0f)) - VectorSingle(cutter.parameter0.x, cutter.parameter0.y, cutter.parameter0.z, 0.0f);
         const VectorSingle outside = Max(q, VectorSingle(0.0f));
         outDistance = Length(outside.xyz) + Min(Max(q.x, Max(q.y, q.z)), 0.0f);
         return true;
     }
     return false;
+}
+
+b8 NwbCsgTryEvaluateBuiltInLocalDistance(const u32 cutterFlags, const VectorSingle localP, const NwbCsgCutter cutter, mut f32 outDistance){
+    return NwbCsgTryEvaluateBuiltInLocalDistanceImpl<true>(cutterFlags, localP, cutter, outDistance);
 }
 
 #if !NWB_CSG_EXACT_BOX_ONLY
@@ -451,6 +468,9 @@ b8 NwbCsgFastCutterClearOnWindow(
             const VectorSingle pCyl = origin + direction * tCyl;
             const f32 dyCyl = Max(Abs(pCyl.y) - halfHeight, 0.0f);
             minDistSq = Min(minDistSq, pCyl.x * pCyl.x + pCyl.z * pCyl.z + dyCyl * dyCyl);
+        }
+        else if(dXzSq > 0.0f){
+            return false;
         }
     }
     const f32 maxAbsT = Max(Abs(tLo), Abs(tHi));

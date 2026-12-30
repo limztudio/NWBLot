@@ -109,9 +109,9 @@ void NwbGiSwDiscoverPlanarQuads(const u32 localIndex, const NwbRayTraceMaterialC
         const u32 instIdx = NwbBvhLeafPrimitive(node);
         if(instIdx >= instanceCount)
             continue;
-        const NwbRtMaterialPtrView matPtrs = NwbRtLoadMaterialPtrs(slots.instanceMaterial.slot, instIdx);
-        if((matPtrs.flags & (s_ShaderRtInstanceMaterialFlagTransparent | s_ShaderRtInstanceMaterialFlagCsgShadow)) != 0u){
-            if((matPtrs.flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u && (matPtrs.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) == 0u){
+        const u32 matFlags = GpuBuffer<u32>(slots.instanceMaterial.slot).loadUniform(instIdx * 16u + 1u);
+        if((matFlags & (s_ShaderRtInstanceMaterialFlagTransparent | s_ShaderRtInstanceMaterialFlagCsgShadow)) != 0u){
+            if((matFlags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u && (matFlags & s_ShaderRtInstanceMaterialFlagCsgShadow) == 0u){
                 u32 prev = 0u;
                 InterlockedExchange(g_NwbGiSwAllNonCsgPlanar, 0u, prev);
             }
@@ -122,7 +122,9 @@ void NwbGiSwDiscoverPlanarQuads(const u32 localIndex, const NwbRayTraceMaterialC
         VectorSingle rowU = VectorSingle(0.0f);
         VectorSingle rowV = VectorSingle(0.0f);
         f32x4u uvBounds = f32x4u(0.0f);
-        const NwbBvhNode root = matPtrs.nodesPtr[0u];
+        const u32x2u nodesPtrRaw = GpuBuffer<u32x2u>(slots.instanceMaterial.slot).loadUniform(instIdx * 8u + 7u);
+        const Ptr<NwbBvhNode> nodesPtr = bit_cast<Ptr<NwbBvhNode>>(nodesPtrRaw);
+        const NwbBvhNode root = nodesPtr[0u];
         const u32 planarCode = NwbBvhMeshRootPlanarAxisCode(root);
         if(planarCode != 0u){
             const u32 ax = planarCode - 1u;
@@ -234,33 +236,35 @@ void NwbGiSwInitShared(const u32 localIndex, const NwbRayTraceMaterialContextSlo
 void NwbGiSwStreamInitShared(const u32 localIndex, const NwbRayTraceMaterialContextSlots slots){
 #if NWB_GI_CSG_STREAM
     if(slots.csgContext.valid()){
-        const NwbCsgRayContextHeader csgH = NwbCsgRayLoadHeader(slots.csgContext.slot);
-        const b8 canCache = NwbCsgRaySupportsActiveReceiverBounds(csgH) && csgH.activeReceiverCount <= s_GiSwStreamMaxLdsReceivers;
         if(localIndex == 0u){
+            const NwbCsgRayContextHeader initH = NwbCsgRayLoadHeader(slots.csgContext.slot);
             g_NwbGiSwSceneRoot = slots.sceneBvhNodes.loadUniform(0u);
-            g_NwbGiSwCsgHeader = csgH;
+            g_NwbGiSwCsgHeader = initH;
             u32 hasBounds = 0u;
-            if(canCache)
+            if(NwbCsgRaySupportsActiveReceiverBounds(initH) && initH.activeReceiverCount <= s_GiSwStreamMaxLdsReceivers)
                 hasBounds = 1u;
             g_NwbGiSwStreamHasRecBounds = hasBounds;
             g_NwbGiSwPlanarCount = 0u;
             g_NwbGiSwAllNonCsgPlanar = 1u;
         }
-        if(canCache && localIndex < csgH.activeReceiverCount){
-            const u32 baseElem = (csgH.activeReceiverWorldBoundsByteOffset >> 4u) + localIndex * 2u;
+        GroupMemoryBarrierWithGroupSync();
+        if(g_NwbGiSwStreamHasRecBounds != 0u && localIndex < g_NwbGiSwCsgHeader.activeReceiverCount){
+            const u32 baseElem = (g_NwbGiSwCsgHeader.activeReceiverWorldBoundsByteOffset >> 4u) + localIndex * 2u;
             g_NwbGiSwStreamRecMin[localIndex] = GpuBuffer<f32x4u>(slots.csgContext.slot).loadUniform(baseElem);
             g_NwbGiSwStreamRecMax[localIndex] = GpuBuffer<f32x4u>(slots.csgContext.slot).loadUniform(baseElem + 1u);
-            g_NwbGiSwStreamRecInst[localIndex] = NwbCsgRayActiveInstance(slots.csgContext.slot, csgH, localIndex);
+            g_NwbGiSwStreamRecInst[localIndex] = NwbCsgRayActiveInstance(slots.csgContext.slot, g_NwbGiSwCsgHeader, localIndex);
         }
     }
-    else if(localIndex == 0u){
-        g_NwbGiSwSceneRoot = slots.sceneBvhNodes.loadUniform(0u);
-        g_NwbGiSwCsgHeader = NwbCsgRayContextHeader();
-        g_NwbGiSwStreamHasRecBounds = 0u;
-        g_NwbGiSwPlanarCount = 0u;
-        g_NwbGiSwAllNonCsgPlanar = 0u;
+    else{
+        if(localIndex == 0u){
+            g_NwbGiSwSceneRoot = slots.sceneBvhNodes.loadUniform(0u);
+            g_NwbGiSwCsgHeader = NwbCsgRayContextHeader();
+            g_NwbGiSwStreamHasRecBounds = 0u;
+            g_NwbGiSwPlanarCount = 0u;
+            g_NwbGiSwAllNonCsgPlanar = 0u;
+        }
+        GroupMemoryBarrierWithGroupSync();
     }
-    GroupMemoryBarrierWithGroupSync();
     NwbGiSwDiscoverPlanarQuads(localIndex, slots);
 #else
     NwbGiSwInitShared(localIndex, slots);
@@ -368,7 +372,14 @@ b8 NwbGiSwSceneNextLeafClosest(
 
     [loop] while(state.stackPointer > 0u){
         --state.stackPointer;
+#if NWB_GI_CSG_STREAM
+        const u32 packedNode = g_NwbGiSwSceneStack[state.stackPointer * s_GiSwSharedGroupSize + lane];
+        const u32 nodeIndex = packedNode & 0xffffu;
+        if(F16ToF32(packedNode >> 16u) > state.maximum)
+            continue;
+#else
         const u32 nodeIndex = g_NwbGiSwSceneStack[state.stackPointer * s_GiSwSharedGroupSize + lane];
+#endif
         NwbBvhNode node;
         if(nodeIndex == 0u){
             node = g_NwbGiSwSceneRoot;
@@ -394,12 +405,21 @@ b8 NwbGiSwSceneNextLeafClosest(
             if(!NwbBvhPickNearChildFma(inverseDirection, minBias, state.minimum, state.maximum, node, leftNode, right, rightNode, descendNode, farChild, farEntryT, bothHit))
                 break;
             if(bothHit){
+#if NWB_GI_CSG_STREAM
+                if(state.stackPointer == s_GiSwSharedSceneStackSize || farChild > 0xffffu){
+                    state.overflow = true;
+                    state.stackPointer = 0u;
+                    return false;
+                }
+                g_NwbGiSwSceneStack[state.stackPointer * s_GiSwSharedGroupSize + lane] = farChild | (NwbPackHalfBitsRoundDownNonNegative(Max(farEntryT, 0.0f)) << 16u);
+#else
                 if(state.stackPointer == s_GiSwSharedSceneStackSize){
                     state.overflow = true;
                     state.stackPointer = 0u;
                     return false;
                 }
                 g_NwbGiSwSceneStack[state.stackPointer * s_GiSwSharedGroupSize + lane] = farChild;
+#endif
                 ++state.stackPointer;
             }
             node = descendNode;
@@ -420,7 +440,14 @@ b8 NwbGiSwSceneNextLeafOccluded(
 
     [loop] while(state.stackPointer > 0u){
         --state.stackPointer;
+#if NWB_GI_CSG_STREAM
+        const u32 packedNode = g_NwbGiSwSceneStack[state.stackPointer * s_GiSwSharedGroupSize + lane];
+        const u32 nodeIndex = packedNode & 0xffffu;
+        if(F16ToF32(packedNode >> 16u) > state.maximum)
+            continue;
+#else
         const u32 nodeIndex = g_NwbGiSwSceneStack[state.stackPointer * s_GiSwSharedGroupSize + lane];
+#endif
         NwbBvhNode node;
         if(nodeIndex == 0u){
             node = g_NwbGiSwSceneRoot;
@@ -446,12 +473,21 @@ b8 NwbGiSwSceneNextLeafOccluded(
             if(!NwbBvhPickNearChildFma(inverseDirection, minBias, state.minimum, state.maximum, node, leftNode, right, rightNode, descendNode, farChild, farEntryT, bothHit))
                 break;
             if(bothHit){
+#if NWB_GI_CSG_STREAM
+                if(state.stackPointer == s_GiSwSharedSceneStackSize || farChild > 0xffffu){
+                    state.overflow = true;
+                    state.stackPointer = 0u;
+                    return false;
+                }
+                g_NwbGiSwSceneStack[state.stackPointer * s_GiSwSharedGroupSize + lane] = farChild | (NwbPackHalfBitsRoundDownNonNegative(Max(farEntryT, 0.0f)) << 16u);
+#else
                 if(state.stackPointer == s_GiSwSharedSceneStackSize){
                     state.overflow = true;
                     state.stackPointer = 0u;
                     return false;
                 }
                 g_NwbGiSwSceneStack[state.stackPointer * s_GiSwSharedGroupSize + lane] = farChild;
+#endif
                 ++state.stackPointer;
             }
             node = descendNode;
@@ -535,7 +571,7 @@ void NwbGiSwInstanceClosest(
     if(s_GiSwActiveMeshStackSize == 0u)
         return;
 #if NWB_GI_CSG_STREAM
-    if(csgCutPossible && (slots.instanceMaterial.loadUniform(instanceIndex).flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u){
+    if(csgCutPossible && (GpuBuffer<u32>(slots.instanceMaterial.slot).loadUniform(instanceIndex * 16u + 1u) & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u){
         NwbCsgRayBoundary boundary;
         const u32 streamStatus = NwbCsgRayTryResolveBoundaryStreamingSwFromHeaderLds(slots.csgContext.slot, g_NwbGiSwCsgHeader, slots.instanceMaterial.slot, instanceIndex, lane, worldOrigin, worldDirection, minimum, closest.distance, false, canKeepFastHit, fastHintT, boundary);
         if(streamStatus == 2u){
@@ -796,7 +832,7 @@ NwbGiTraceHit NwbGiSwTraceClosest(
         if(hasFastHint && fastHintHit){
             const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
             const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);
-            if((slots.instanceMaterial.loadUniform(fastHintInst).flags & s_ShaderRtInstanceMaterialFlagCsgShadow) == 0u){
+            if((GpuBuffer<u32>(slots.instanceMaterial.slot).loadUniform(fastHintInst * 16u + 1u) & s_ShaderRtInstanceMaterialFlagCsgShadow) == 0u){
                 closest.hit = true;
                 closest.instance = fastHintInst;
                 closest.primitive = fastHintPrim;
@@ -956,7 +992,7 @@ NwbGiTraceHit NwbGiSwTraceClosest(
     {
         const NwbCsgRayContextHeader csgH = g_NwbGiSwCsgHeader;
         if(closest.hit){
-            const u32 hitFlags = slots.instanceMaterial.loadUniform(closest.instance).flags;
+            const u32 hitFlags = GpuBuffer<u32>(slots.instanceMaterial.slot).loadUniform(closest.instance * 16u + 1u);
             const b8 hitIsCsg = (hitFlags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u;
             const b8 hitIsTrans = (hitFlags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
             if(

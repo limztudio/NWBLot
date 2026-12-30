@@ -31,7 +31,9 @@ CsgIntervalDispatchPushConstants ResolveCsgIntervalDispatchPushConstants(
     const u32 csgPeelLayerCount,
     const u32 receiverCount,
     const GpuConstant<NwbMeshViewBuffer> meshView,
-    const GpuConstant<CsgClipContextSlots> csgContext
+    const GpuConstant<CsgClipContextSlots> csgContext,
+    const GpuRWTexture2DArray<u32> receiverEventCount,
+    const GpuRWTexture2DArray<u32x2u> receiverEventData
 ){
     const CsgWorkRect workRect = workRegion.resolveRect(frameWidth, frameHeight);
     CsgIntervalDispatchPushConstants pushConstants;
@@ -45,6 +47,8 @@ CsgIntervalDispatchPushConstants ResolveCsgIntervalDispatchPushConstants(
     pushConstants.workExtentY = cast<u32>(Max(workRect.height(), 0));
     pushConstants.meshView = meshView;
     pushConstants.csgContext = csgContext;
+    pushConstants.receiverEventCount = receiverEventCount;
+    pushConstants.receiverEventData = receiverEventData;
     return pushConstants;
 }
 
@@ -58,7 +62,9 @@ CsgClipContextSlots ResolveCsgClipContextSlots(
     const GpuRWTexture2DArray<f32x4> removedIntervalDepth,
     const GpuRWTexture2DArray<f32x4> removedIntervalCapNormal,
     const GpuRWTexture2DArray<u32x2u> removedIntervalData,
-    const GpuRWTexture2DArray<u32x2u> removedIntervalCount
+    const GpuRWTexture2DArray<u32x2u> removedIntervalCount,
+    const GpuRWTexture2DArray<u32> receiverEventCount,
+    const GpuRWTexture2DArray<u32x2u> receiverEventData
 ){
     CsgClipContextSlots contextSlots;
     contextSlots.receiverRanges = receiverRanges;
@@ -71,6 +77,8 @@ CsgClipContextSlots ResolveCsgClipContextSlots(
     contextSlots.removedIntervalCapNormal = removedIntervalCapNormal;
     contextSlots.removedIntervalData = removedIntervalData;
     contextSlots.removedIntervalCount = removedIntervalCount;
+    contextSlots.receiverEventCount = receiverEventCount;
+    contextSlots.receiverEventData = receiverEventData;
     return contextSlots;
 }
 

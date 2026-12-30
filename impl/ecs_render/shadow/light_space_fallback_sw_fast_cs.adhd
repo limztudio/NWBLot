@@ -484,16 +484,6 @@ u32 NwbSwShadowTestOpaqueMeshFast(
     return 0u;
 }
 
-b8 NwbSwFastClipAlpha(const f32 a, const f32 b, mut f32 ioLo, mut f32 ioHi){
-    if(a > 1.0e-12f)
-        ioHi = Min(ioHi, b / a);
-    else if(a < -1.0e-12f)
-        ioLo = Max(ioLo, b / a);
-    else if(b < 0.0f)
-        return false;
-    return ioLo <= ioHi;
-}
-
 b8 NwbSwFastPointHullHitsAabb(
     const VectorSingle oMin,
     const VectorSingle oMax,
@@ -502,15 +492,25 @@ b8 NwbSwFastPointHullHitsAabb(
     const VectorSingle bMin,
     const VectorSingle bMax
 ){
-    f32 aLo = 0.0f;
-    f32 aHi = 1.0f;
-    if(!NwbSwFastClipAlpha(lMin.x - oMin.x, bMax.x - oMin.x, aLo, aHi)) return false;
-    if(!NwbSwFastClipAlpha(oMax.x - lMax.x, oMax.x - bMin.x, aLo, aHi)) return false;
-    if(!NwbSwFastClipAlpha(lMin.y - oMin.y, bMax.y - oMin.y, aLo, aHi)) return false;
-    if(!NwbSwFastClipAlpha(oMax.y - lMax.y, oMax.y - bMin.y, aLo, aHi)) return false;
-    if(!NwbSwFastClipAlpha(lMin.z - oMin.z, bMax.z - oMin.z, aLo, aHi)) return false;
-    if(!NwbSwFastClipAlpha(oMax.z - lMax.z, oMax.z - bMin.z, aLo, aHi)) return false;
-    return true;
+    const VectorSingle eps = VectorSingle(1.0e-12f);
+    const VectorSingle negEps = VectorSingle(-1.0e-12f);
+    const VectorSingle zero = VectorSingle(0.0f);
+    const VectorSingle one = VectorSingle(1.0f);
+    const VectorSingle a0 = lMin - oMin;
+    const VectorSingle b0 = bMax - oMin;
+    const VectorSingle a1 = oMax - lMax;
+    const VectorSingle b1 = oMax - bMin;
+    const VectorSingle q0 = b0 / Select(Abs(a0) > eps, a0, one);
+    const VectorSingle q1 = b1 / Select(Abs(a1) > eps, a1, one);
+    const VectorSingle hiVec = Min(Select(a0 > eps, q0, one), Select(a1 > eps, q1, one));
+    const VectorSingle loVec = Max(Select(a0 < negEps, q0, zero), Select(a1 < negEps, q1, zero));
+    const VectorSingle degFail0 = Select(Abs(a0) <= eps, b0, zero);
+    const VectorSingle degFail1 = Select(Abs(a1) <= eps, b1, zero);
+    if(Any(Min(degFail0, degFail1).xyz < zero.xyz))
+        return false;
+    const f32 aLo = Max(zero.x, Max(loVec.x, Max(loVec.y, loVec.z)));
+    const f32 aHi = Min(one.x, Min(hiVec.x, Min(hiVec.y, hiVec.z)));
+    return aLo <= aHi;
 }
 
 u32 NwbSwShadowOpaqueBlockedCsgFast(
@@ -1007,7 +1007,7 @@ b8 NwbLightSpaceSwFastTracePixel<const b8 directMode>(
                 f32 cutEntryT = minimum;
                 f32 cutExitT = maximum;
                 b8 cutsPossible = false;
-                if(hitsGlobalReceiver)
+                if(currentPose && hitsGlobalReceiver && (g_NwbSwFastOrdCount >= 32u || (laneCandMask >> g_NwbSwFastOrdCount) != 0u))
                     cutsPossible = NwbSwShadowOpaqueCutterSegment(origin, direction, minimum, maximum, cutEntryT, cutExitT);
                 const u32 blockStatus = NwbSwShadowOpaqueBlockedCsgFast(
                     contextSlots, csgContext.slot, localIndex, params.instanceCount,

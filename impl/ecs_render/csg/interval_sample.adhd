@@ -41,11 +41,10 @@ CsgIntervalSampleStateGpuData NwbCsgIntervalSampleStateCurrent(const u32 csgCont
 void NwbCsgMarkReceiverSurfaceEvent(const u32 csgContextHeapSlot, const u32 viewHeapSlot, const VectorSingle rasterPosition, const VectorSingle worldPosition, const u32 receiverIndex, const b8 frontFace){
     const u32x2u pixel = u32x2u(cast<u32>(rasterPosition.x), cast<u32>(rasterPosition.y));
     const CsgClipContextSlots csgSlots = NwbCsgClipContextSlotsCurrent(csgContextHeapSlot);
-    DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(csgSlots.deferredBindlessResources);
-    GpuRWTexture2DArray<u32x2u> receiverEventData = resources.csgReceiverEventData;
+    GpuRWTexture2DArray<u32x2u> receiverEventData = csgSlots.receiverEventData;
     const u32 layerCount = s_ShaderCsgReceiverEventLayerCount;
 
-    GpuRWTexture2DArray<u32> receiverEventCount = resources.csgReceiverEventCount;
+    GpuRWTexture2DArray<u32> receiverEventCount = csgSlots.receiverEventCount;
     const u32 eventIndex = receiverEventCount.atomicAddUniform(u32x3u(pixel.x, pixel.y, 0u), 1u);
     if(eventIndex >= layerCount)
         return;

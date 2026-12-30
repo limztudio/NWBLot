@@ -31,7 +31,7 @@ b8 NwbMeshletConeCullEnabled(const NwbMeshDrawPushConstants push){
 }
 
 b8 NwbMeshSphereOutsideFrustum(const u32 viewHeapSlot, const VectorSingle center, const f32 radius){
-    for(u32 planeIndex = 0u; planeIndex < s_ShaderMeshViewFrustumPlaneCount; ++planeIndex){
+    [force_unroll] for(u32 planeIndex = 0u; planeIndex < s_ShaderMeshViewFrustumPlaneCount; ++planeIndex){
         const VectorSingle plane = NwbMeshFrustumPlane(viewHeapSlot, planeIndex);
         if(Dot(plane.xyz, center.xyz) + plane.w < -radius)
             return true;
@@ -108,8 +108,11 @@ b8 NwbMeshCsgWorkRectCull(const NwbMeshDrawPushConstants push, const NwbMeshletC
     if(!NwbMeshCsgWorkRectCullEnabled(push))
         return false;
 
-    const NwbCsgReceiverRange receiverRange = NwbCsgReceiverRanges(instance.geometryHeapSlots[s_ShaderMeshInstanceCsgContextHeapSlot]).loadUniform(NwbMeshInstanceIndex(push));
-    if(receiverRange.rangeInfo.y == 0u || receiverRange.screenWorkRect.z <= receiverRange.screenWorkRect.x || receiverRange.screenWorkRect.w <= receiverRange.screenWorkRect.y)
+    const u32 rangesSlot = NwbCsgReceiverRanges(instance.geometryHeapSlots[s_ShaderMeshInstanceCsgContextHeapSlot]).slot;
+    const u32 instIdx = NwbMeshInstanceIndex(push);
+    const u32x4u rangeInfo = GpuBuffer<u32x4u>(rangesSlot).loadUniform(instIdx * 8u + 0u);
+    const u32x4u screenWorkRect = GpuBuffer<u32x4u>(rangesSlot).loadUniform(instIdx * 8u + 7u);
+    if(rangeInfo.y == 0u || screenWorkRect.z <= screenWorkRect.x || screenWorkRect.w <= screenWorkRect.y)
         return true;
 
     const VectorSingle viewportRect = VectorSingle(push.viewportRect);
@@ -133,10 +136,10 @@ b8 NwbMeshCsgWorkRectCull(const NwbMeshDrawPushConstants push, const NwbMeshletC
 
     const f32 invVw = 1.0f / vw;
     const f32 invVh = 1.0f / vh;
-    const f32 minX = cast<f32>(receiverRange.screenWorkRect.x) - 1.0f;
-    const f32 minY = cast<f32>(receiverRange.screenWorkRect.y) - 1.0f;
-    const f32 maxX = cast<f32>(receiverRange.screenWorkRect.z) + 1.0f;
-    const f32 maxY = cast<f32>(receiverRange.screenWorkRect.w) + 1.0f;
+    const f32 minX = cast<f32>(screenWorkRect.x) - 1.0f;
+    const f32 minY = cast<f32>(screenWorkRect.y) - 1.0f;
+    const f32 maxX = cast<f32>(screenWorkRect.z) + 1.0f;
+    const f32 maxY = cast<f32>(screenWorkRect.w) + 1.0f;
     const f32 ndcMinX = ((minX - vx0) * invVw) * 2.0f - 1.0f;
     const f32 ndcMaxX = ((maxX - vx0) * invVw) * 2.0f - 1.0f;
     const f32 ndcMinY = ((vy1 - maxY) * invVh) * 2.0f - 1.0f;

@@ -20,7 +20,7 @@ const u32 s_ShadowUpsampleMaxTileSide = 7u;
 const u32 s_ShadowUpsampleBatchSlots = 4u;
 const u32 s_ShadowUpsampleLocalSide = 5u;
 #else
-const u32 s_ShadowUpsampleMaxTileSide = s_ShadowUpsampleGroupSpan + 2u * cast<u32>(s_ShadowResolveGuidedRadius);
+const u32 s_ShadowUpsampleMaxTileSide = 11u;
 const u32 s_ShadowUpsampleBatchSlots = 2u;
 const u32 s_ShadowUpsampleLocalSide = 9u;
 #endif
@@ -306,14 +306,21 @@ void NwbShadowUpsampleLoadCombinedSlot(
     }
 #else
     VectorHalf vis0 = VectorHalf(1.0h);
+    VectorHalf vis1 = VectorHalf(1.0h);
+    b8 hasTap1 = false;
     for(u32 index = lane; index < tileTexels; index += threadCount){
         const i32x2u tap = NwbShadowUpsampleTileTap(index, tileExtent, minGroupBase, maxHw, maxHh);
         const VectorSingle s = VectorSingle(inputColor.loadUniform(i32x4u(tap.x, tap.y, cast<i32>(slot), 0)));
         const f16 opaque = cast<f16>(s.w);
         const VectorHalf vis = VectorHalf(opaque, cast<f16>(s.x), cast<f16>(s.y), cast<f16>(s.z));
         g_NwbShadowUpsampleVis[visBase + index] = f16x4(vis.x, vis.y, vis.z, vis.w);
-        if(index == lane)
+        if(index == lane){
             vis0 = vis;
+        }
+        else if(index == lane + threadCount){
+            vis1 = vis;
+            hasTap1 = true;
+        }
         if(opaque != 1.0h)
             localOpaqueFlags |= 1u;
         if(opaque != 0.0h)
@@ -341,8 +348,8 @@ void NwbShadowUpsampleLoadCombinedSlot(
             cast<f16>(WaveReadLaneFirst(cast<f32>(vis0.z))),
             cast<f16>(WaveReadLaneFirst(cast<f32>(vis0.w)))
         );
-        b8 localNonUniform = lane < tileTexels && Any(vis0 != resolvedAnchor);
-        for(u32 index = lane + threadCount; index < tileTexels; index += threadCount){
+        b8 localNonUniform = (lane < tileTexels && Any(vis0 != resolvedAnchor)) || (hasTap1 && Any(vis1 != resolvedAnchor));
+        for(u32 index = lane + threadCount * 2u; index < tileTexels; index += threadCount){
             if(Any(VectorHalf(g_NwbShadowUpsampleVis[visBase + index]) != resolvedAnchor))
                 localNonUniform = true;
         }
@@ -435,7 +442,7 @@ void NwbShadowGuidedUpsampleRun(
     const f32 groupEndX = cast<f32>(groupID.x * groupSpan + (groupSpan - 1u)) * invFactor;
     const f32 groupEndY = cast<f32>(groupID.y * groupSpan + (groupSpan - 1u)) * invFactor;
     const i32x2u minGroupBase = i32x2u(cast<i32>(Round(groupBaseX)) - s_ShadowResolveGuidedRadius, cast<i32>(Round(groupBaseY)) - s_ShadowResolveGuidedRadius);
-#if NWB_SHADOW_RESOLVE_CHANNELS == 4 && NWB_SHADOW_UPSAMPLE_FACTOR4
+#if NWB_SHADOW_RESOLVE_CHANNELS == 4
     const i32x2u tileExtent = i32x2u(cast<i32>(s_ShadowUpsampleMaxTileSide), cast<i32>(s_ShadowUpsampleMaxTileSide));
     const u32 tileTexels = s_ShadowUpsampleMaxTileTexels;
 #else
@@ -741,12 +748,6 @@ void NwbShadowGuidedUpsampleRun(
         const u32 slot1 = slotBase + 1u;
         const b8 hasSlot1 = slot1 < slotEnd;
 
-        if(!depthLoaded){
-            if(!NwbShadowUpsampleLoadQuadDepth(params, depth, basePixelX, basePixelY, lane, singleWaveTile, slotBase, slotEnd, visibilityStorage, qBgMask))
-                return;
-            depthLoaded = true;
-        }
-
         VectorHalf resolvedAnchor0 = VectorHalf(1.0h);
         b8 nonUniform0 = false;
         NwbShadowUpsampleLoadCombinedSlot(
@@ -783,6 +784,12 @@ void NwbShadowGuidedUpsampleRun(
             if(!singleWaveTile && slotBase + s_ShadowUpsampleBatchSlots < slotEnd)
                 GroupMemoryBarrierWithGroupSync();
             continue;
+        }
+
+        if(!depthLoaded){
+            if(!NwbShadowUpsampleLoadQuadDepth(params, depth, basePixelX, basePixelY, lane, singleWaveTile, slotBase, slotEnd, visibilityStorage, qBgMask))
+                return;
+            depthLoaded = true;
         }
 
         if(!nonUniform0 && (!hasSlot1 || !nonUniform1)){

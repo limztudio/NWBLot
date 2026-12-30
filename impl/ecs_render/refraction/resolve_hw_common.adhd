@@ -339,7 +339,7 @@ b8 NwbRefractionLoadStreamOrCachedEntry(
     return false;
 #elif NWB_REFRACTION_CSG_STREAM || (NWB_REFRACTION_CSG_DEFERRED_RESUME && NWB_REFRACTION_ALL_TRANSPARENT_REFRACTIVE)
     const b8 loadInstance = !(streamState.mode == s_ShaderRefractionStreamModeCsg && streamState.assocValid);
-    return NwbRefractionLoadEntryOptionalInstance(view.loadUniform(), refractionDepth, refractionNormalIor, refractionInstance, refractionTintCoverage, width, height, pixel, loadInstance, outEntry);
+    return NwbRefractionLoadEntryOptionalInstance<false>(view.loadUniform(), refractionDepth, refractionNormalIor, refractionInstance, refractionTintCoverage, width, height, pixel, loadInstance, outEntry);
 #else
     return NwbRefractionLoadEntry(view.loadUniform(), refractionDepth, refractionNormalIor, refractionInstance, refractionTintCoverage, width, height, pixel, outEntry);
 #endif
@@ -838,7 +838,7 @@ b8 NwbRefractionTryResolveHardware(
                     if(!insideCutsPossible)
                         csgCertified = true;
                 }
-                else if(NwbCsgRayMissCertified(csgContextSlot, NWB_REFR_HDR(postCsgHeader), origin, rayDirection, minimum, maximum)){
+                else if((traceMask & (s_ShaderRtCsgOpaqueInstanceMask | s_ShaderRtCsgTransparentInstanceMask)) == 0u){
                     csgCertified = true;
                 }
 #else
@@ -982,7 +982,7 @@ b8 NwbRefractionTryResolveHardware(
                 bgExcludeInst
             );
 #else
-            if(!skippedQuery || needEntry){
+            if(bgIsCsg || needEntry){
                 f32 hitTol = 0.0f;
                 if(needEntry)
                     hitTol = associationTolerance;
@@ -1082,7 +1082,12 @@ b8 NwbRefractionTryResolveHardware(
                 u32 excludeBgInst = s_ShaderCsgRayInvalidIndex;
                 if(!needEntry && !insideVolume && association.valid && !exitedViaCap)
                     excludeBgInst = association.primaryInstance;
-                if(NwbCsgRayFindSingleContainingReceiverExclude(csgContextSlot, NWB_REFR_HDR(csgHeader), p0, pEnd, s_ShaderCsgBoundsEpsilon, excludeBgInst, containInst)){
+                const u32 containStatus = NwbCsgRayClassifyContainingReceiverExclude(csgContextSlot, NWB_REFR_HDR(csgHeader), p0, pEnd, s_ShaderCsgBoundsEpsilon, excludeBgInst, containInst);
+                if(containStatus == 0u){
+                    if(!skippedQuery && NwbCsgRaySupportsGlobalFastPath(NWB_REFR_HDR(csgHeader)))
+                        csgCertified = true;
+                }
+                else if(containStatus == 1u){
                     tryStream = true;
                     nonCsgCheck = true;
                     streamInst = containInst;

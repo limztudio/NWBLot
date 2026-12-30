@@ -4,8 +4,7 @@
 
 class NwbLightSpaceCaptureVertex{
     [semantic("SV_Position")] public f32x4 position = f32x4(0.0f);
-    [semantic("TEXCOORD0")] public u32 primitiveBase = 0u;
-    [semantic("TEXCOORD1")] public u32 instanceIndex = 0u;
+    [semantic("TEXCOORD0")] public u32 packedInstPrim = 0u;
 }
 
 

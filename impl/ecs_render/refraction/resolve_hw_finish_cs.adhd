@@ -172,7 +172,7 @@ class RefractionResolveHwScreenFallbackPipeline{
         }
         else{
             NwbRefractionEntry entry;
-            if(!NwbRefractionLoadEntry(viewData, refractionDepth, refractionNormalIor, refractionInstance, refractionTintCoverage, width, height, pixel, entry)){
+            if(!NwbRefractionLoadEntryOptionalInstance<true>(viewData, refractionDepth, refractionNormalIor, refractionInstance, refractionTintCoverage, width, height, pixel, false, entry)){
                 outputImage.storeUniform(pixel, f32x4(0.0f));
                 return;
             }
